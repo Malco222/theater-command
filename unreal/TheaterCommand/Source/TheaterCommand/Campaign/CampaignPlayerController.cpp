@@ -216,6 +216,9 @@ void ACampaignPlayerController::RefreshOpening(bool bShow)
 	}
 
 	Opening.SavedLine = FText::FromString(Mode->DescribeSavedCampaign());
+	// (The front door, 25 November 2026.) Each map keeps its own wars: where the other map has one kept, a line beside
+	// CONTINUE says so, and how to go on with it. Empty in a game that has only ever played one map.
+	Opening.ContinueNote = FText::FromString(Mode->OtherMapNote());
 	ReadSavedWars(); // (release 1.5.1)
 	Opening.Door = Rules->LessonDoor(); // (rules 84.3.3: FIRST COMMAND's words, lit until the ten are done)
 	Opening.bCanReturn = Rules->IsRunning();
@@ -361,6 +364,7 @@ void ACampaignPlayerController::ShowOpeningTab(int32 Tab)
 	{
 		RefreshCustom(); // (release 2: a battle of your own, page 4 (3 is 1.5.1's saved wars), its page made from the rules' offer)
 	}
+	MapSavedWars(); // (the front door: the page of saved wars, as it is shown, learns which wars are another map's)
 	++Opening.Revision;
 }
 
@@ -1429,9 +1433,18 @@ void ACampaignPlayerController::ContinueCampaign()
 	{
 		return;
 	}
-	BeginWar([](ACampaignGameMode& Laid)
+	BeginWar([this](ACampaignGameMode& Laid)
 	{
-		return Laid.ContinueCampaign();
+		// (The front door, 25 November 2026.) Where the war cannot be continued the screen says why, beside CONTINUE,
+		// where it used to stay silent: it was saved on another map, or it could not be read.
+		FString Why;
+		if (Laid.ContinueCampaign(Why))
+		{
+			return true;
+		}
+		Opening.ContinueNote = FText::FromString(Why);
+		++Opening.Revision;
+		return false;
 	}, false, false);
 }
 
@@ -1574,6 +1587,16 @@ void ACampaignPlayerController::ReadSavedWars()
 	Opening.SavedWars = Mode ? Mode->SavedWars() : TArray<FSavedWar>();
 	Opening.SavesBytes = Mode ? Mode->SavedWarsBytes() : 0;
 	Opening.FreeBytes = Mode ? Mode->FreeDiskBytes() : -1;
+	MapSavedWars(); // (the front door)
+}
+
+void ACampaignPlayerController::MapSavedWars()
+{
+	ACampaignGameMode* Mode = GetMode();
+	if (Mode && Opening.Tab == 3)
+	{
+		Mode->FitSavedWars(Opening.SavedWars);
+	}
 }
 
 void ACampaignPlayerController::ShowSavedWars()
@@ -1607,6 +1630,7 @@ void ACampaignPlayerController::SaveWar()
 	ReadSavedWars();
 	Opening.AskDelete.Empty();
 	Opening.Tab = 3;
+	MapSavedWars(); // (the front door: the page is shown now)
 	++Opening.Revision;
 }
 
@@ -1616,6 +1640,18 @@ void ACampaignPlayerController::AskToLoadWar(const FString& Id)
 	if (!Mode || Opening.bWorking)
 	{
 		return;
+	}
+	// (The front door, 25 November 2026.) A war of another map than the one on the table is not loaded, and nothing is
+	// asked about the campaign kept by itself: its row says why, and so does the note. (Its LOAD is greyed; this is for
+	// a press that comes another way.)
+	for (const FSavedWar& War : Opening.SavedWars)
+	{
+		if (War.Id == Id && War.bOther)
+		{
+			Opening.SavesNote = FText::FromString(War.Why);
+			++Opening.Revision;
+			return;
+		}
 	}
 	Opening.AskDelete.Empty();
 	Opening.AskLoad = Id;

@@ -71,6 +71,12 @@ public:
 
 	/** One line about a saved campaign ("Germany, October 1939"), or empty if the text is not a campaign that can be continued. */
 	FString DescribeSave(const FString& SaveText);
+	/**
+	 * (The front door, 25 November 2026.) Which map a saved campaign was saved on, and whether it can be continued on
+	 * the map the rules play now, without loading it (TC.peekChart): see FSaveChart. Each map keeps its own wars, and
+	 * CONTINUE, LOAD and the page of saved wars ask this before they lay one on the table.
+	 */
+	FSaveChart PeekChart(const FString& SaveText);
 
 	/** Picks a saved campaign up where it was left. */
 	bool Load(const FString& SaveText);

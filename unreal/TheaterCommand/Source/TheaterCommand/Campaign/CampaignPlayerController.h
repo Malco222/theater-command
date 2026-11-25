@@ -409,6 +409,10 @@ struct FOpening
 	// (The front door.) The rules play one map and the table has laid another: the sentence that says so, shown under
 	// the pages' row. While it stands no grand campaign is begun (a start-up fault: empty in a game whose files agree).
 	FText ChartFault;
+	// (The front door.) One line beside CONTINUE, on the screen a game opens with: that the OTHER map has a war kept,
+	// and how to go on with it (each map keeps its own wars); or, after CONTINUE was pressed and could not continue,
+	// why. Empty where there is nothing to say.
+	FText ContinueNote;
 	// How hard the war is to be: the levels, easiest first, and the one chosen.
 	TArray<FGrandLevel> Levels;
 	int32 LevelIndex = INDEX_NONE;
@@ -1724,6 +1728,12 @@ public:
 private:
 	// (Release 1.5.1) The saved wars read afresh for the menu; and one laid on the table.
 	void ReadSavedWars();
+	/**
+	 * (The front door.) Marks, in the list of saved wars, the ones saved on another map than the one on the table
+	 * (ACampaignGameMode::FitSavedWars), while their page is the one shown: a war that does not say its map has to be
+	 * read to learn it, once a run, and that is not done for a page nobody is looking at.
+	 */
+	void MapSavedWars();
 	void LoadWar(const FString& Id);
 	void WheelUp();
 	void WheelDown();

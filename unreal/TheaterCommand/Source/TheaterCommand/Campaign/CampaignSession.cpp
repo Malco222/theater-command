@@ -514,6 +514,29 @@ FString FCampaignSession::DescribeSave(const FString& SaveText)
 	return FString::Printf(TEXT("%s, %s%s"), *Who, *Date, !Name.IsEmpty() && bFreePlay ? TEXT(", free play") : TEXT(""));
 }
 
+FSaveChart FCampaignSession::PeekChart(const FString& SaveText)
+{
+	FSaveChart Out;
+	FString Json, Error;
+	TSharedPtr<FJsonObject> Object;
+	Settle(); // (an order still being answered on the rules' thread comes first, as for every other call)
+	if (!bReady || SaveText.IsEmpty() || !Host->Call(TEXT("peekChart"), FString::Printf(TEXT("[%s]"), *JsonQuote(SaveText)), Json, Error))
+	{
+		return Out; // (rules that have no such reading: the caller judges as it did before the door)
+	}
+	Out.bAsked = true;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Object) || !Object.IsValid())
+	{
+		return Out; // (no saved war of this game's)
+	}
+	Out.bValid = true;
+	Object->TryGetStringField(TEXT("chart"), Out.Chart);
+	Object->TryGetStringField(TEXT("now"), Out.Now);
+	Object->TryGetBoolField(TEXT("fits"), Out.bFits);
+	Object->TryGetStringField(TEXT("why"), Out.Why);
+	return Out;
+}
+
 bool FCampaignSession::Load(const FString& SaveText)
 {
 	FString Json, Error;

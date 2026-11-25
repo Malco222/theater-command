@@ -145,6 +145,12 @@ void ACampaignGameMode::InitGame(const FString& MapName, const FString& Options,
 		{
 			UE_LOG(LogTheater, Error, TEXT("The rules could not be started: %s"), *Error);
 		}
+		else
+		{
+			// (The front door, 25 November 2026.) Each map keeps its own wars: the files are put in order once, now that
+			// the rules can say which map a war was saved on, and before any war can be begun or saved.
+			SettleAutosaves();
+		}
 		// Normally the opening screen asks which campaign to play. "-TheaterNation=FRA" on the command line skips it
 		// and starts the grand campaign as that country in September 1939.
 		FString Human;
@@ -397,10 +403,114 @@ bool ACampaignGameMode::StartCampaign(const FString& Human, int32 From, const FS
 
 FString ACampaignGameMode::SaveFile()
 {
+	// (The front door, 25 November 2026.) Each map keeps its own campaign: this is the file of the map the table laid.
+	// With the whole world off it is campaign.json, as it always was.
+	return SaveFileOf(FCampaignMapData::ChartChoice().bWholeLaid);
+}
+
+FString ACampaignGameMode::SaveFileOf(bool bWhole)
+{
 	// A run that only takes pictures keeps its own save, so that it never writes over the player's campaign.
 	FString Shots;
 	const bool bPictures = FParse::Value(FCommandLine::Get(), TEXT("TheaterShots="), Shots, false);
+	// (The front door.) The whole world's war is kept beside the smaller map's, never over it: a change of map under
+	// OPTIONS loses nothing, and CONTINUE picks up the war of the map that is on the table.
+	if (bWhole)
+	{
+		return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Campaign"), bPictures ? TEXT("campaign-pictures-whole.json") : TEXT("campaign-whole.json"));
+	}
 	return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Campaign"), bPictures ? TEXT("campaign-pictures.json") : TEXT("campaign.json"));
+}
+
+void ACampaignGameMode::SettleAutosaves()
+{
+	// (The front door, 25 November 2026.) Before each map had its own file, the game kept every war in campaign.json,
+	// the whole world's too (a development run with -TheaterFar, or stage.json "far"). Such a war belongs in the whole
+	// world's file now. It is moved there where that file holds nothing; where it holds a war already, this one is
+	// kept as a saved war instead (once: not again while it is still kept word for word). Nothing is deleted. A game
+	// whose campaign.json holds a war of the smaller map, or none, does nothing here.
+	const FChartChoice& Laid = FCampaignMapData::ChartChoice();
+	const FString Small = SaveFileOf(false), Whole = SaveFileOf(true);
+	FString Text;
+	bool bWholeInSmall = false;
+	// (Only a war saved on the wider chart can be the whole world's, and such a war says "world":1: one saved on
+	// Europe alone is not asked about.)
+	if (Session.IsValid() && FPaths::FileExists(Small) && FFileHelper::LoadFileToString(Text, *Small) && Text.Contains(TEXT("\"world\":1")))
+	{
+		const FSaveChart Peeked = Session->PeekChart(Text);
+		bWholeInSmall = Peeked.bValid && Peeked.Chart == TEXT("whole");
+	}
+	if (bWholeInSmall)
+	{
+		FSavedWar Kept;
+		if (!FPaths::FileExists(Whole) && IFileManager::Get().Move(*Whole, *Small, false, true))
+		{
+			bWholeInSmall = false; // (it is in its own place now)
+			UE_LOG(LogTheater, Display, TEXT("Each map keeps its own wars: the whole-world war that was kept in %s is now kept in %s."), *Small, *Whole);
+		}
+		else if (!IsFileKeptAsWar(Small) && WriteSavedWar(Text, Kept))
+		{
+			UE_LOG(LogTheater, Display, TEXT("Each map keeps its own wars: the whole-world war kept in %s is kept as the saved war %s as well, for %s holds another."), *Small, *Kept.Id, *Whole);
+		}
+	}
+	// Whether the OTHER map has a war kept: the opening screen says so beside CONTINUE, and how to go on with it.
+	// (A whole-world war still in the smaller map's file is not a war of the smaller map: it is among the saved wars.)
+	const FString& Other = Laid.bWholeLaid ? Small : Whole;
+	if (IFileManager::Get().FileSize(*Other) > 0 && !(Laid.bWholeLaid && bWholeInSmall))
+	{
+		OtherMapLine = Laid.bWholeLaid
+			? FString::Printf(TEXT("A war on the map of %s is kept. To go on with it, switch 'The map: the whole world' OFF in OPTIONS and start the game again."), Laid.bWideAsked ? TEXT("Europe and the Americas") : TEXT("Europe"))
+			: FString(TEXT("A war on the whole world's map is kept. To go on with it, switch 'The map: the whole world' ON in OPTIONS and start the game again."));
+	}
+}
+
+bool ACampaignGameMode::FitsTable(const FString& Text, FString& Why, FString* OutChart)
+{
+	// (The front door, 25 November 2026.) A war is continued on the map it was saved on. The rules say which map that
+	// is, and whether it is the one they play (TC.peekChart): where it is not, the sentence is theirs. What they cannot
+	// know is a table laid with Europe alone, which has not the provinces and seas of a war saved on a wider map
+	// (rules version 74): that is judged here, as it always was. A war saved on Europe alone plays on any table, with
+	// the world beyond as its backdrop.
+	const FChartChoice& Laid = FCampaignMapData::ChartChoice();
+	const FSaveChart Peeked = Session.IsValid() ? Session->PeekChart(Text) : FSaveChart();
+	if (!Peeked.bAsked)
+	{
+		// (Rules that cannot be asked, the stand-in's: judged as before the door, by the save's own mark.)
+		if (Text.Contains(TEXT("\"world\":1")) && !Laid.bWideLaid)
+		{
+			Why = TEXT("That war was saved on the whole world's map, and this game is laid with Europe alone.");
+			return false;
+		}
+		return true;
+	}
+	if (!Peeked.bValid)
+	{
+		Why = TEXT("That saved war could not be read.");
+		return false;
+	}
+	if (OutChart)
+	{
+		*OutChart = Peeked.Chart;
+	}
+	if (Laid.bWideLaid && !Peeked.Now.IsEmpty() && Peeked.Now != Laid.LaidWord())
+	{
+		// (The rules play another map than the table laid: the opening screen says so, and no war is laid on the wrong ground.)
+		Why = TEXT("The rules and the map do not agree, so no saved war is laid out. Quit and start the game again.");
+		return false;
+	}
+	if (!Peeked.bFits)
+	{
+		Why = Peeked.Why.IsEmpty() ? FString(TEXT("That saved war could not be read.")) : Peeked.Why;
+		return false;
+	}
+	if (!Laid.bWideLaid && Peeked.Chart != TEXT("europe"))
+	{
+		Why = Peeked.Chart == TEXT("whole")
+			? TEXT("That war was saved on the whole world's map, and this game is laid with Europe alone.")
+			: TEXT("That war was saved on the map of Europe and the Americas, and this game is laid with Europe alone.");
+		return false;
+	}
+	return true;
 }
 
 void ACampaignGameMode::SaveCampaign(bool bAside)
@@ -531,10 +641,16 @@ bool ACampaignGameMode::WriteSavedWar(const FString& Text, FSavedWar& Out)
 		UE_LOG(LogTheater, Warning, TEXT("The war could not be saved to %s"), *(Folder / (Id + TEXT(".json"))));
 		return false;
 	}
-	FFileHelper::SaveStringToFile(Line, *(Folder / (Id + TEXT(".txt"))), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	// (The front door, 25 November 2026.) The map it was saved on is written under its line, in the rules' own word
+	// ("europe", "americas" or "whole"), so that the page of saved wars knows a war of the other map without reading
+	// the war itself. Rules that cannot say leave the line alone, as it always was.
+	const FSaveChart Peeked = Session->PeekChart(Text);
+	const FString Chart = Peeked.bValid ? Peeked.Chart : FString();
+	FFileHelper::SaveStringToFile(Chart.IsEmpty() ? Line : Line + TEXT("\n") + Chart, *(Folder / (Id + TEXT(".txt"))), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 	Out.Id = Id;
 	Out.Line = Line;
 	Out.When = Now;
+	Out.Chart = Chart;
 	UE_LOG(LogTheater, Display, TEXT("War saved as %s: %s"), *Id, *Line);
 	return true;
 }
@@ -570,6 +686,16 @@ TArray<FSavedWar> ACampaignGameMode::SavedWars() const
 			continue;
 		}
 		FFileHelper::LoadFileToString(War.Line, *(Folder / (War.Id + TEXT(".txt"))));
+		// (The front door.) Under its line, where SAVE wrote it: the map it was saved on. A war saved before that has
+		// the one line, and its map is asked about when the page is shown (FitSavedWars).
+		TArray<FString> Parts;
+		War.Line.ParseIntoArray(Parts, TEXT("\n"), false);
+		if (Parts.Num() > 1)
+		{
+			const FString Under = Parts[1].TrimStartAndEnd();
+			War.Line = Parts[0];
+			War.Chart = Under == TEXT("europe") || Under == TEXT("americas") || Under == TEXT("whole") ? Under : FString();
+		}
 		War.Line.TrimStartAndEndInline();
 		if (War.Line.IsEmpty())
 		{
@@ -597,11 +723,9 @@ bool ACampaignGameMode::LoadSavedWar(const FString& Id, FString& Why)
 		Why = TEXT("That saved war could not be read.");
 		return false;
 	}
-	// (as CONTINUE: a war saved on the wider world is not laid on a table of Europe alone)
-	// (The front door: by what the table laid, not by the command line.)
-	if (Text.Contains(TEXT("\"world\":1")) && !FCampaignMapData::ChartChoice().bWideLaid)
+	// (as CONTINUE: a war is laid on the map it was saved on, and Why says so where this table is another's)
+	if (!FitsTable(Text, Why))
 	{
-		Why = TEXT("That war was saved on the whole world's map, and this game is laid with Europe alone.");
 		return false;
 	}
 	if (!Session->Load(Text))
@@ -646,10 +770,16 @@ int64 ACampaignGameMode::FreeDiskBytes() const
 
 bool ACampaignGameMode::IsAutosaveKept()
 {
-	FString Kept;
 	WaitForSave(); // (release 2, tc.Speed.SaveAside: the save is read once it is wholly written)
+	return IsFileKeptAsWar(SaveFile());
+}
+
+bool ACampaignGameMode::IsFileKeptAsWar(const FString& Path) const
+{
+	// (The same reading IsAutosaveKept always made, of any file: the front door asks it of the smaller map's file too.)
+	FString Kept;
 	const FString Folder = SavedWarsFolder();
-	const int64 Size = IFileManager::Get().FileSize(*SaveFile());
+	const int64 Size = IFileManager::Get().FileSize(*Path);
 	if (Size <= 0)
 	{
 		return false;
@@ -662,7 +792,7 @@ bool ACampaignGameMode::IsAutosaveKept()
 		FString Text;
 		if (IFileManager::Get().FileSize(*(Folder / File)) == Size && FFileHelper::LoadFileToString(Text, *(Folder / File)))
 		{
-			if (Kept.IsEmpty() && !FFileHelper::LoadFileToString(Kept, *SaveFile()))
+			if (Kept.IsEmpty() && !FFileHelper::LoadFileToString(Kept, *Path))
 			{
 				return false;
 			}
@@ -675,29 +805,86 @@ bool ACampaignGameMode::IsAutosaveKept()
 	return false;
 }
 
-bool ACampaignGameMode::ContinueCampaign()
+bool ACampaignGameMode::ContinueCampaign(FString& Why)
 {
 	FString Text;
 	WaitForSave(); // (tc.Speed.SaveAside: the save is read once it is wholly written)
 	if (!Session.IsValid() || !FFileHelper::LoadFileToString(Text, *SaveFile()))
 	{
+		Why = TEXT("That saved war could not be read.");
 		return false;
 	}
 	// (Rules version 74: a campaign saved on the wider world has provinces and seas a table laid with Europe alone
 	// does not have. It is not continued there. The other way round is no trouble: a campaign saved on Europe
 	// alone plays on, with the world beyond as its backdrop.)
-	// (The front door: by what the table laid, not by the command line.)
-	if (Text.Contains(TEXT("\"world\":1")) && !FCampaignMapData::ChartChoice().bWideLaid)
+	// (The front door, 25 November 2026: by the rules' own reading of the war's map, set against what the table laid;
+	// and the screen is told why, where it was silent.)
+	if (!FitsTable(Text, Why))
 	{
-		UE_LOG(LogTheater, Display, TEXT("The saved campaign is played on the wider world, and this table is laid with Europe alone: it is not continued."));
+		UE_LOG(LogTheater, Display, TEXT("The saved campaign is not continued: %s"), *Why);
 		return false;
 	}
 	if (!Session->Load(Text))
 	{
+		Why = TEXT("That saved war could not be read.");
 		return false;
 	}
 	LayOutWar();
 	return true;
+}
+
+void ACampaignGameMode::FitSavedWars(TArray<FSavedWar>& Wars)
+{
+	// (The front door, 25 November 2026.) Each map keeps its own wars, and the page lists them all: a war of another
+	// map than the one on the table is marked, so that its LOAD is greyed and its row says why. The page does not read
+	// every saved war each time it opens. A war SAVE wrote since the door says its map beside it. One saved before
+	// that is read once a run to learn it (and only asked of the rules where it was saved on a wider map at all). The
+	// sentence for a map is asked of the rules once a run too, of the first such war met.
+	if (!Session.IsValid())
+	{
+		return;
+	}
+	const FChartChoice& Laid = FCampaignMapData::ChartChoice();
+	const FString Folder = SavedWarsFolder();
+	for (FSavedWar& War : Wars)
+	{
+		FString Text;
+		const FString File = Folder / (War.Id + TEXT(".json"));
+		if (War.Chart.IsEmpty())
+		{
+			if (!WarCharts.Contains(War.Id))
+			{
+				FString Found;
+				if (FFileHelper::LoadFileToString(Text, *File))
+				{
+					Found = Text.Contains(TEXT("\"world\":1")) ? Session->PeekChart(Text).Chart : FString(TEXT("europe"));
+				}
+				WarCharts.Add(War.Id, Found); // (empty where it could not be told: not asked again this run)
+			}
+			War.Chart = WarCharts.FindRef(War.Id);
+		}
+		const bool bWholeWar = War.Chart == TEXT("whole");
+		if ((!bWholeWar && War.Chart != TEXT("americas")) || (Laid.bWideLaid && bWholeWar == Laid.bWholeLaid))
+		{
+			continue; // (Europe's own, this map's, or not known: LOAD is offered, and says so itself where it cannot)
+		}
+		// Another map's. Why it cannot be loaded here is asked once a run for each map.
+		if (!ChartWhys.Contains(War.Chart))
+		{
+			FString Said;
+			if ((!Text.IsEmpty() || FFileHelper::LoadFileToString(Text, *File)) && FitsTable(Text, Said))
+			{
+				continue; // (the rules say it can be laid after all: LOAD is offered)
+			}
+			if (Said.IsEmpty())
+			{
+				continue; // (it could not be read from the disk: LOAD says so)
+			}
+			ChartWhys.Add(War.Chart, Said);
+		}
+		War.bOther = true;
+		War.Why = ChartWhys.FindRef(War.Chart);
+	}
 }
 
 bool ACampaignGameMode::RestoreCampaign(const FString& SaveText)

@@ -2452,4 +2452,28 @@ struct FSavedWar
 	FString Id; // its files' name, without the ending: war-20261124-184012
 	FString Line; // what it is, as CONTINUE says it: "Germany, July 1940, free play"
 	FDateTime When; // when it was saved, by the computer's own clock
+	// (The front door, 25 November 2026.) Each map keeps its own wars, and the page lists them all. Chart is the map this
+	// one was saved on, in the rules' own word ("europe", "americas" or "whole"): SAVE writes it as the second line of
+	// the .txt from now on, and a war saved before that is asked about once a run, when the page is first shown (empty
+	// until then, and where it cannot be told). bOther: it is another map's than the one on the table, and LOAD is
+	// greyed for it; Why is the sentence that says so, under its name.
+	FString Chart;
+	bool bOther = false;
+	FString Why;
+};
+
+/**
+ * (The front door, 25 November 2026.) What the rules say of a saved war's text without loading it (TC.peekChart):
+ * which map it was saved on, which map they play now, whether it can be continued on that one, and the sentence that
+ * says why not. bAsked is false where the rules have no such reading (the stand-in, or a rules file from before the
+ * door); bValid is false where the text is no saved war of this game's.
+ */
+struct FSaveChart
+{
+	bool bAsked = false;
+	bool bValid = false;
+	FString Chart; // "europe", "americas" or "whole"
+	FString Now; // the map the rules play: "americas" or "whole"
+	bool bFits = false;
+	FString Why;
 };

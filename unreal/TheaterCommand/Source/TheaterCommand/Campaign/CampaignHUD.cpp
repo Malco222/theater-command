@@ -9863,6 +9863,19 @@ namespace
 										.Visibility_Lambda([this]() { return Controller.IsValid() && !Controller->GetOpening().ChartFault.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; })
 										.Text_Lambda([this]() { return Controller.IsValid() ? Controller->GetOpening().ChartFault : FText::GetEmpty(); })
 									]
+									// (The front door.) And the line beside CONTINUE, on the screen a game opens with: the other map has
+									// a war kept, and how to go on with it; or why CONTINUE could not continue (ContinueNote). It too takes
+									// no room while there is nothing to say, and gives way to the line above.
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 8.0f, 10.0f, 0.0f)
+									[
+										SNew(STextBlock).Font(Font(TEXT("Italic"), 12)).ColorAndOpacity(Muted).AutoWrapText(true).Justification(ETextJustify::Right)
+										.Visibility_Lambda([this]()
+										{
+											return Controller.IsValid() && !Controller->GetOpening().bCanReturn && Controller->GetOpening().ChartFault.IsEmpty()
+												&& !Controller->GetOpening().ContinueNote.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed;
+										})
+										.Text_Lambda([this]() { return Controller.IsValid() ? Controller->GetOpening().ContinueNote : FText::GetEmpty(); })
+									]
 									// What the page offers. (The UI director, on build 1596.) The list stands above the settings, never
 									// under them: its area ends 12 above the panel's top edge. Where it runs on below what shows, a plate
 									// counts what is below ("24 MORE ▼"); a click on the plate scrolls it down by one row of cards. (03:48:
@@ -21934,11 +21947,13 @@ namespace
 						[
 							SNew(SBox).WidthOverride(112.0f)
 							[
-								SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(6.0f, 7.0f)).IsFocusable(false).HAlign(HAlign_Center)
-								.ToolTipText(FText::FromString(TEXT("Lay this war on the table again, as it stood when it was saved.")))
+								// (The front door, 25 November 2026.) A war saved on another map than the one on the table: its LOAD
+								// is greyed, as the kit greys a button that cannot be pressed, and says why where the pointer rests.
+								SNew(SButton).ButtonStyle(War.bOther ? &PlainButton : &EndMonthStyle).ContentPadding(FMargin(6.0f, 7.0f)).IsFocusable(false).HAlign(HAlign_Center).IsEnabled(!War.bOther)
+								.ToolTipText(FText::FromString(War.bOther ? War.Why : FString(TEXT("Lay this war on the table again, as it stood when it was saved."))))
 								.OnClicked_Lambda([this, Id]() { if (Controller.IsValid()) { Controller->AskToLoadWar(Id); } return FReply::Handled(); })
 								[
-									SNew(STextBlock).Text(FText::FromString(TEXT("LOAD"))).Font(Font(TEXT("Bold"), 11, 160)).ColorAndOpacity(BrightBrass)
+									SNew(STextBlock).Text(FText::FromString(TEXT("LOAD"))).Font(Font(TEXT("Bold"), 11, 160)).ColorAndOpacity(War.bOther ? Faint : BrightBrass)
 								]
 							]
 						];
@@ -21954,23 +21969,30 @@ namespace
 							]
 						];
 					}
+					// What the row says: the war's line, and when it was saved. (The front door, 25 November 2026: for a war of
+					// another map than the one on the table, why it cannot be loaded here stands between the two.)
+					TSharedRef<SVerticalBox> WarWords = SNew(SVerticalBox);
+					WarWords->AddSlot().AutoHeight()
+					[
+						Folding(TEXT("Saves.Line"), SNew(STextBlock).Text(FText::FromString(War.Line)).Font(Font(TEXT("Bold"), 13)).ColorAndOpacity(Cream).AutoWrapText(true))
+					];
+					if (War.bOther)
+					{
+						WarWords->AddSlot().AutoHeight().Padding(0.0f, 3.0f, 0.0f, 0.0f)
+						[
+							Folding(TEXT("Saves.Why"), SNew(STextBlock).Text(FText::FromString(War.Why)).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted).AutoWrapText(true))
+						];
+					}
+					WarWords->AddSlot().AutoHeight().Padding(0.0f, 3.0f, 0.0f, 0.0f)
+					[
+						SNew(STextBlock).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(bJust ? BrightBrass : Muted)
+						.Text(FText::FromString(bJust ? When + TEXT("  \u00B7  JUST SAVED") : When))
+					];
 					Cells.Add(
 						SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(14.0f, 9.0f, 10.0f, 10.0f))
 						[
 							SNew(SHorizontalBox)
-							+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(0.0f, 0.0f, 12.0f, 0.0f)
-							[
-								SNew(SVerticalBox)
-								+ SVerticalBox::Slot().AutoHeight()
-								[
-									Folding(TEXT("Saves.Line"), SNew(STextBlock).Text(FText::FromString(War.Line)).Font(Font(TEXT("Bold"), 13)).ColorAndOpacity(Cream).AutoWrapText(true))
-								]
-								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 3.0f, 0.0f, 0.0f)
-								[
-									SNew(STextBlock).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(bJust ? BrightBrass : Muted)
-									.Text(FText::FromString(bJust ? When + TEXT("  \u00B7  JUST SAVED") : When))
-								]
-							]
+							+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(0.0f, 0.0f, 12.0f, 0.0f)[WarWords]
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Answers]
 						]);
 				}

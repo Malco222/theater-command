@@ -82,8 +82,11 @@ public:
 	 */
 	bool StartCampaign(const FString& Human, int32 From, const FString& ViewMode, int32 Seed = 1939, const FString& Level = FString(), const FString& Depth = FString(), int32 History = 0, bool bFirstCommand = false);
 
-	/** Picks up the campaign saved on this computer. */
-	bool ContinueCampaign();
+	/**
+	 * Picks up the campaign saved on this computer. (The front door, 25 November 2026: where it cannot, Why is the
+	 * sentence that says why, for the opening screen: it is another map's war, or it could not be read.)
+	 */
+	bool ContinueCampaign(FString& Why);
 	/** (The playtester's click-through.) The campaign as it stood when this text was saved, laid on the table again. */
 	bool RestoreCampaign(const FString& SaveText);
 
@@ -123,12 +126,47 @@ public:
 	 */
 	int64 SavedWarsBytes() const;
 	int64 FreeDiskBytes() const;
+	/**
+	 * (The front door, 25 November 2026.) Each map keeps its own wars. Marks, in a list from SavedWars, the wars saved
+	 * on another map than the one on the table (bOther, with Why, the sentence that says so), so that the page greys
+	 * their LOAD. A war that does not say its map (one saved before the door) is asked about once a run, and so is the
+	 * sentence for each map: the page does not read every saved war each time it opens.
+	 */
+	void FitSavedWars(TArray<FSavedWar>& Wars);
+	/**
+	 * (The front door.) Where the OTHER map has a war the game keeps by itself, the line that says so and how to go on
+	 * with it, for the opening screen beside CONTINUE; empty where it has none. Found once, at start-up (SettleAutosaves).
+	 */
+	const FString& OtherMapNote() const { return OtherMapLine; }
 
 private:
 	void LayOutWar();
 	bool bLayInSteps = false;
 	TArray<TFunction<void()>> LaySteps;
+	/**
+	 * Where the game keeps the campaign by itself. (The front door: each map has its own. campaign.json for Europe and
+	 * for Europe with the Americas, as ever; campaign-whole.json where the whole world is laid. A run that takes
+	 * pictures keeps its own of each.)
+	 */
 	static FString SaveFile();
+	/** The file of the whole world's map (bWhole), or of the smaller map. SaveFile is the one of the map on the table. */
+	static FString SaveFileOf(bool bWhole);
+	/**
+	 * (The front door.) Done once, when the rules are ready and before any war can be begun or saved. A whole-world war
+	 * found in the smaller map's file (campaign.json, where the game kept every war before each map had its own) is
+	 * moved to the whole world's file; where that file already holds a war, it is kept as a saved war instead. Nothing
+	 * is deleted. It also finds whether the other map has a war kept (OtherMapNote).
+	 */
+	void SettleAutosaves();
+	/** Whether a saved war's text can be laid on this table. Where it cannot, Why says why. OutChart, where asked for, is given the map it was saved on. */
+	bool FitsTable(const FString& Text, FString& Why, FString* OutChart = nullptr);
+	/** Whether the war in this file is kept as a saved war too, word for word. */
+	bool IsFileKeptAsWar(const FString& Path) const;
+	FString OtherMapLine;
+	/** (FitSavedWars) By a saved war's id: the map of a war that does not say it, as the rules answered (empty: they could not tell). */
+	TMap<FString, FString> WarCharts;
+	/** (FitSavedWars) By a map's word: why a war of that map cannot be loaded on this table. */
+	TMap<FString, FString> ChartWhys;
 	/** (tc.Speed.SaveAside) The text onto the disk on a worker thread, after any written before it: a file beside the save, then put in its place. */
 	void WriteSave(FString&& Text);
 	/** Waits for a save still being written, where there is one: before the save is read, or one is written at once. */
