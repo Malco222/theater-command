@@ -11,6 +11,7 @@
 #include "Campaign/CampaignEnvironment.h"
 #include "Campaign/CampaignGameMode.h"
 #include "Campaign/CampaignMapActor.h"
+#include "Campaign/CampaignMapData.h"
 #include "Campaign/CampaignSession.h"
 #include "Campaign/EnemyMoves.h" // (release 2, the enemy's month near you)
 #include "Campaign/FilmCritic.h" // film critic: the development facts (-FilmCritic)
@@ -320,6 +321,36 @@ void ACampaignPlayerController::TakeGrandNations(TArray<FGrandNation>&& Listed)
 	}
 	Opening.GrandNote = bAmerica ? FText::GetEmpty() : FText::FromString(
 		TEXT("The United States is not on this map yet, so it is not on the list. When the world map is in, it will be here from the first day."));
+	CheckChart(); // (the front door: the rules have just said which map they play)
+}
+
+void ACampaignPlayerController::CheckChart()
+{
+	// (The front door, 25 November 2026.) The table laid its map before the rules loaded, and the rules were told which
+	// (FCampaignSession::Prepare). They answer with the map they play each time they list the countries. The two are the
+	// same unless the rules' file was built for another map than the one it was told: then a war begun would put armies
+	// on ground the table does not have, or leave the table's far ground with nobody on it. So the screen says so, in
+	// one sentence under the pages' row, and no grand campaign is begun (AskToBegin, BeginGrandCampaign, BeginFirstCommand).
+	// History's own scenarios are fought on Europe's map on any table, and are begun as ever.
+	const ACampaignGameMode* Mode = GetMode();
+	const FCampaignSession* Rules = Mode ? Mode->GetSession() : nullptr;
+	const FString Said = Rules ? Rules->GetRulesChart() : FString();
+	const FChartChoice& Table = FCampaignMapData::ChartChoice();
+	const bool bRulesWhole = Said == TEXT("whole");
+	if (!Table.bWideLaid || (!bRulesWhole && Said != TEXT("americas")) || bRulesWhole == Table.bWholeLaid)
+	{
+		Opening.ChartFault = FText::GetEmpty();
+		return;
+	}
+	const bool bFirst = Opening.ChartFault.IsEmpty();
+	Opening.ChartFault = FText::FromString(FString::Printf(
+		TEXT("The rules and the map do not agree: the rules play %s, and the table is laid with %s. A war begun now would be fought on the wrong map, so none is begun. Quit and start the game again. If this line is still here, the game's rules file has to be built again."),
+		bRulesWhole ? TEXT("the whole world") : TEXT("Europe and the Americas"), Table.bWholeLaid ? TEXT("the whole world") : TEXT("Europe and the Americas")));
+	if (bFirst)
+	{
+		// (said once, as an error, so that a run that takes pictures stops on it)
+		UE_LOG(LogTheater, Error, TEXT("The rules play the %s chart and the table laid the %s chart: no grand campaign is begun. The rules' file (Content/Rules/campaign-rules.js) was not built for the map it was told to play."), *Said, Table.LaidWord());
+	}
 }
 
 void ACampaignPlayerController::ShowOpeningTab(int32 Tab)
@@ -1295,7 +1326,8 @@ void ACampaignPlayerController::PressDesk(const FString& Id)
 void ACampaignPlayerController::BeginGrandCampaign(bool bWatch, const FString& DepthWord)
 {
 	ACampaignGameMode* Mode = GetMode();
-	if (!Mode || Opening.bWorking || !Opening.Years.IsValidIndex(Opening.YearIndex) || (!bWatch && !Opening.Nations.IsValidIndex(Opening.NationIndex)))
+	// (The front door: nor where the rules play another map than the table laid; the screen says so. See CheckChart.)
+	if (!Mode || Opening.bWorking || !Opening.ChartFault.IsEmpty() || !Opening.Years.IsValidIndex(Opening.YearIndex) || (!bWatch && !Opening.Nations.IsValidIndex(Opening.NationIndex)))
 	{
 		return;
 	}
@@ -1446,6 +1478,10 @@ void ACampaignPlayerController::AskToBegin(int32 Kind, int32 GroupIndex, int32 S
 	if (Opening.bWorking && Kind != 3)
 	{
 		return; // (tc.Speed.NationsAside: the list of countries is still being worked out, and the grand wars wait for it)
+	}
+	if (!Opening.ChartFault.IsEmpty() && Kind != 3)
+	{
+		return; // (the front door: the rules play another map than the table laid, and the screen says so: no grand campaign is begun)
 	}
 	Opening.AskKind = Kind;
 	Opening.AskGroup = GroupIndex;
@@ -1616,7 +1652,7 @@ void ACampaignPlayerController::BeginFirstCommand()
 	// notes are on, and the ten are armed again if all were done.
 	ACampaignGameMode* Mode = GetMode();
 	FCampaignSession* Rules = GetSession();
-	if (!Mode || !Rules || Opening.bWorking)
+	if (!Mode || !Rules || Opening.bWorking || !Opening.ChartFault.IsEmpty()) // (the front door: nor on the wrong map, see CheckChart)
 	{
 		return;
 	}

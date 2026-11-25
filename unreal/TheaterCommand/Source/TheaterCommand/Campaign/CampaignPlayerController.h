@@ -406,6 +406,9 @@ struct FOpening
 	TArray<FOpeningNation> Nations;
 	int32 NationIndex = INDEX_NONE; // the country chosen, if one is
 	FText GrandNote; // a word about who is missing from the list, if anyone is
+	// (The front door.) The rules play one map and the table has laid another: the sentence that says so, shown under
+	// the pages' row. While it stands no grand campaign is begun (a start-up fault: empty in a game whose files agree).
+	FText ChartFault;
 	// How hard the war is to be: the levels, easiest first, and the one chosen.
 	TArray<FGrandLevel> Levels;
 	int32 LevelIndex = INDEX_NONE;
@@ -2005,6 +2008,11 @@ private:
 	void AskGrandNations();
 	/** The list of countries laid on the opening screen; the country chosen stays chosen where it is still there. */
 	void TakeGrandNations(TArray<FGrandNation>&& Listed);
+	/**
+	 * (The front door.) Sets the map the rules have just said they play (TC.grand's "chart") against the map the table
+	 * laid, and writes Opening.ChartFault where they differ: no war is begun on the wrong ground.
+	 */
+	void CheckChart();
 	bool bNationsAsked = false; // (tc.Speed.NationsAside) a list of countries is being worked out on the rules' thread
 	/**
 	 * (Release 2, tc.Speed.WarSpread; the UI director's bar: every press answers within a tenth of a second.) A war

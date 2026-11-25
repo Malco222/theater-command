@@ -89,22 +89,118 @@ FString FCampaignMapData::ResolveDataFile(const FString& FileName, const FString
 	return FPaths::ConvertRelativePathToFull(Repo);
 }
 
+// ---- (The front door, 25 November 2026) Which map this run lays: FChartChoice ---------------------------------------
+
+namespace
+{
+	/**
+	 * Whether a player who has chosen nothing gets the whole world. Off today. Release 2's ship list turns it on once
+	 * the whole world has passed the Mac and the art director; until then the whole world is the player's own choice
+	 * under OPTIONS ("The map: the whole world").
+	 */
+	const bool bWholeWorldByDefault = false;
+
+	/** A run that takes pictures ("-TheaterShots="). It leaves the player's kept choice alone, as it keeps its own options and its own campaign. */
+	bool TakesPictures()
+	{
+		FString Shots;
+		return FParse::Value(FCommandLine::Get(), TEXT("TheaterShots="), Shots, false);
+	}
+
+	/** The player's kept choice of map: a small file of its own beside the options, as the month at sea's is (subscene.json). */
+	FString ChartFile()
+	{
+		return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Campaign"), TEXT("chart.json"));
+	}
+
+	/** What is kept for the next start (true: the whole world): as read when the wish was made, and as the player has changed it since. */
+	bool& KeptWhole()
+	{
+		static bool bKept = false;
+		return bKept;
+	}
+
+	/**
+	 * data/campaign/stage.json "far". It is the rules' own switch, read when their bundle is built (src/campaign/stage.ts);
+	 * the table reads the same file, so that it knows which map the rules play where they are told nothing.
+	 */
+	bool ReadStageFar()
+	{
+		TSharedPtr<FJsonObject> Stage;
+		FString Ignored;
+		bool bOn = false;
+		const FString StagePath = FCampaignMapData::ResolveDataFile(TEXT("stage.json"), TEXT("data/campaign"));
+		return FPaths::FileExists(StagePath) && ReadJsonFile(StagePath, Stage, Ignored) && Stage->TryGetBoolField(TEXT("far"), bOn) && bOn;
+	}
+
+	/** The wish, made once: see FCampaignMapData::ChartChoice for the order it is read in. */
+	FChartChoice MakeChartWish()
+	{
+		FChartChoice Wish;
+		Wish.bWideAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterWorld"));
+		Wish.bStageFar = ReadStageFar();
+#if !UE_BUILD_SHIPPING
+		// First, in a development build: -TheaterFar beside -TheaterWorld is the whole world for this run, as it was
+		// before the door. (Alone it does nothing, as before.)
+		Wish.bForced = Wish.bWideAsked && FParse::Param(FCommandLine::Get(), TEXT("TheaterFar"));
+#endif
+		// Last, where the player has kept nothing: the game's own default, and stage.json "far" beside -TheaterWorld
+		// as it always was.
+		KeptWhole() = bWholeWorldByDefault || (Wish.bWideAsked && Wish.bStageFar);
+		// Between them, the player's kept choice. (A run that takes pictures starts from the choice as it comes, whatever
+		// he has kept, so that its pictures are the same every time.)
+		const FString Kept = ChartFile();
+		TSharedPtr<FJsonObject> Object;
+		FString Ignored;
+		bool bChosen = false;
+		if (!TakesPictures() && FPaths::FileExists(Kept) && ReadJsonFile(Kept, Object, Ignored) && Object->TryGetBoolField(TEXT("whole"), bChosen))
+		{
+			KeptWhole() = bChosen;
+		}
+		Wish.bWholeWished = Wish.bForced || KeptWhole();
+		return Wish;
+	}
+
+	/** The run's one record of its map: the wish, made the first time anyone asks, and what LoadMap then laid. */
+	FChartChoice& TheChart()
+	{
+		static FChartChoice Choice = MakeChartWish();
+		return Choice;
+	}
+}
+
+const FChartChoice& FCampaignMapData::ChartChoice()
+{
+	return TheChart();
+}
+
+bool FCampaignMapData::ChartKept()
+{
+	TheChart(); // (the wish is made first: making it reads what is kept)
+	return KeptWhole();
+}
+
+void FCampaignMapData::KeepChart(bool bWhole)
+{
+	TheChart(); // (the wish is made first, from what was kept before this press)
+	KeptWhole() = bWhole;
+	if (TakesPictures())
+	{
+		return; // (the player's file is his: a run that takes pictures remembers the press for the run alone)
+	}
+	FFileHelper::SaveStringToFile(FString::Printf(TEXT("{\"whole\":%s}\n"), bWhole ? TEXT("true") : TEXT("false")), *ChartFile(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+}
+
+bool FCampaignMapData::HasWholeChart()
+{
+	return FPaths::FileExists(ResolveDataFile(TEXT("world-whole.json"), TEXT("src/generated")));
+}
+
 bool FCampaignMapData::FarSwitch()
 {
-	// (Release 2, the whole world.) The rules' own switch is data/campaign/stage.json, read when their bundle is built
-	// (src/campaign/stage.ts): the table reads the same file, so that the two never disagree about which chart is played.
-	// Outside a shipping build -TheaterFar turns it on for a run, and the session tells the rules the same before they load.
-#if !UE_BUILD_SHIPPING
-	if (FParse::Param(FCommandLine::Get(), TEXT("TheaterFar")))
-	{
-		return true;
-	}
-#endif
-	TSharedPtr<FJsonObject> Stage;
-	FString Ignored;
-	bool bOn = false;
-	const FString StagePath = ResolveDataFile(TEXT("stage.json"), TEXT("data/campaign"));
-	return FPaths::FileExists(StagePath) && ReadJsonFile(StagePath, Stage, Ignored) && Stage->TryGetBoolField(TEXT("far"), bOn) && bOn;
+	// (Release 2, the whole world.) It read stage.json and -TheaterFar itself. Since the front door there is one answer,
+	// made once (ChartChoice): the player's choice under OPTIONS stands between those two.
+	return TheChart().bWholeWished;
 }
 
 bool FCampaignMapData::Load(FString& OutError)
@@ -190,8 +286,11 @@ bool FCampaignMapData::LoadMap(const FString& Path, FString& OutError)
 	Width = Root->GetNumberField(TEXT("width"));
 	Height = Root->GetNumberField(TEXT("height"));
 	// The world the map lies in: itself, or (with -TheaterWorld) the frame of the whole-world map with Europe set in it.
-	bWorld = FParse::Param(FCommandLine::Get(), TEXT("TheaterWorld"));
-	bFar = bWorld && FarSwitch();
+	// (The front door.) Which it is comes from the run's one answer, made once (ChartChoice). The whole world brings the
+	// wider chart with it, whether -TheaterWorld was given or not; without the whole world, bWorld is what it always was.
+	FChartChoice& Choice = TheChart();
+	bWorld = Choice.bWideAsked || Choice.bWholeWished;
+	bFar = Choice.bWholeWished;
 	WorldMinX = bWorld ? -500.0 : 0.0;
 	WorldMinY = 0.0;
 	WorldWidth = bWorld ? 9256.14 : Width;
@@ -315,6 +414,10 @@ bool FCampaignMapData::LoadMap(const FString& Path, FString& OutError)
 		{
 			UE_LOG(LogTheater, Warning, TEXT("The far side is on but there is no whole-world chart at %s: the table keeps the Americas'."), *WidePath);
 			WidePath = ResolveDataFile(TEXT("world-americas.json"), TEXT("src/generated"));
+			// (The front door.) What is laid is then the Americas' map and nothing of the far side: its countries are
+			// not read, the eye keeps the Americas' seam, and the rules, the saves and the OPTIONS row are told so
+			// (FChartChoice). Before, the table went on as if the far side were on, over a chart that did not have it.
+			bFar = false;
 		}
 		if (!FPaths::FileExists(WidePath))
 		{
@@ -452,6 +555,17 @@ bool FCampaignMapData::LoadMap(const FString& Path, FString& OutError)
 		{
 			UE_LOG(LogTheater, Warning, TEXT("No wider chart at %s (%s): the world beyond Europe has no provinces."), *WidePath, *WideError);
 		}
+	}
+	// (The front door.) What the table laid, written down for everyone who asks after this: the session tells the rules,
+	// the saves take their names from it, and the OPTIONS row says it.
+	Choice.bLaid = true;
+	Choice.bWideLaid = bWorld;
+	Choice.bWholeLaid = bFar;
+	if (Choice.bWholeWished)
+	{
+		UE_LOG(LogTheater, Display, TEXT("The map: the whole world was wished for this run (%s), and the table laid %s."),
+			Choice.bForced ? TEXT("-TheaterFar") : TEXT("the choice kept under OPTIONS, the game's default or stage.json"),
+			bFar ? TEXT("it") : TEXT("Europe and the Americas, for the whole world's chart is not in this build"));
 	}
 	if (Regions.Num() == 0 || Width <= 0.0 || Height <= 0.0)
 	{

@@ -9854,6 +9854,15 @@ namespace
 											]
 										]
 									]
+									// (The front door, 25 November 2026.) One line under the pages' row, on every page, and only while
+									// there is something to say: it takes no room otherwise, so the card stands as it always did. Here:
+									// the rules play another map than the table laid, and no grand campaign is begun (ChartFault).
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 8.0f, 10.0f, 0.0f)
+									[
+										SNew(STextBlock).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(Cream).AutoWrapText(true).Justification(ETextJustify::Right)
+										.Visibility_Lambda([this]() { return Controller.IsValid() && !Controller->GetOpening().ChartFault.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; })
+										.Text_Lambda([this]() { return Controller.IsValid() ? Controller->GetOpening().ChartFault : FText::GetEmpty(); })
+									]
 									// What the page offers. (The UI director, on build 1596.) The list stands above the settings, never
 									// under them: its area ends 12 above the panel's top edge. Where it runs on below what shows, a plate
 									// counts what is below ("24 MORE ▼"); a click on the plate scrolls it down by one row of cards. (03:48:
@@ -22199,6 +22208,12 @@ namespace
 				];
 				Starts->AddSlot().AutoHeight()[YearRow];
 
+				if (!Opening.ChartFault.IsEmpty())
+				{
+					// (The front door.) The rules play another map than the table laid: no country is offered, and nothing
+					// is begun. The sentence that says so stands under the pages' row.
+					return;
+				}
 				if (Opening.bWorking)
 				{
 					Starts->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 70.0f, 0.0f, 0.0f)

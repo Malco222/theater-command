@@ -13,6 +13,7 @@
 #include "Campaign/CampaignEnvironment.h"
 #include "Campaign/CampaignHUD.h"
 #include "Campaign/CampaignMapActor.h"
+#include "Campaign/CampaignMapData.h"
 #include "Campaign/CampaignPhotographer.h"
 #include "Campaign/CampaignPlayerController.h"
 #include "Campaign/CampaignSession.h"
@@ -597,7 +598,8 @@ bool ACampaignGameMode::LoadSavedWar(const FString& Id, FString& Why)
 		return false;
 	}
 	// (as CONTINUE: a war saved on the wider world is not laid on a table of Europe alone)
-	if (Text.Contains(TEXT("\"world\":1")) && !FParse::Param(FCommandLine::Get(), TEXT("TheaterWorld")))
+	// (The front door: by what the table laid, not by the command line.)
+	if (Text.Contains(TEXT("\"world\":1")) && !FCampaignMapData::ChartChoice().bWideLaid)
 	{
 		Why = TEXT("That war was saved on the whole world's map, and this game is laid with Europe alone.");
 		return false;
@@ -684,7 +686,8 @@ bool ACampaignGameMode::ContinueCampaign()
 	// (Rules version 74: a campaign saved on the wider world has provinces and seas a table laid with Europe alone
 	// does not have. It is not continued there. The other way round is no trouble: a campaign saved on Europe
 	// alone plays on, with the world beyond as its backdrop.)
-	if (Text.Contains(TEXT("\"world\":1")) && !FParse::Param(FCommandLine::Get(), TEXT("TheaterWorld")))
+	// (The front door: by what the table laid, not by the command line.)
+	if (Text.Contains(TEXT("\"world\":1")) && !FCampaignMapData::ChartChoice().bWideLaid)
 	{
 		UE_LOG(LogTheater, Display, TEXT("The saved campaign is played on the wider world, and this table is laid with Europe alone: it is not continued."));
 		return false;

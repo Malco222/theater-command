@@ -48,6 +48,12 @@ public:
 	 * bAside false, or the rules not ready or not given aside, asks it at once and gives it to Then before returning.
 	 */
 	void GrandNationsAside(int32 From, int32 Seed, bool bAside, TFunction<void(TArray<FGrandNation>)>&& Then);
+	/**
+	 * (The front door.) The map the rules say they play, in their own word: "europe", "americas" or "whole", as
+	 * TC.grand last answered it. Empty until it has answered, and from rules that do not say. The door sets it against
+	 * the map the table laid (FCampaignMapData::ChartChoice), and begins no war where the two differ.
+	 */
+	const FString& GetRulesChart() const { return RulesChart; }
 
 	/** Starts a new campaign. Human is the nation the player leads, or empty to watch. From is the month to take over in. */
 	/** bFirstCommand (rules 84.3.3): the campaign FIRST COMMAND opened, marked as its, with the ten notes armed again once all are done. */
@@ -519,6 +525,8 @@ private:
 	bool bReady = false;
 	bool bRunning = false;
 	TArray<FGrandYear> Years;
+	/** (The front door) TC.grand's "chart" as last read: see GetRulesChart. */
+	FString RulesChart;
 	TArray<FGrandLevel> Levels;
 	FString DefaultLevel;
 	TArray<FGrandLevel> Depths;
