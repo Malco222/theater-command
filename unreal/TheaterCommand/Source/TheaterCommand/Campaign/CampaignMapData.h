@@ -88,7 +88,11 @@ struct FChartChoice
 	bool bWholeWished = false;
 	/** (Development builds.) -TheaterFar beside -TheaterWorld wished it, whatever the player has kept under OPTIONS. */
 	bool bForced = false;
-	/** data/campaign/stage.json "far" as the game found it: the map the rules' bundle plays where it is told nothing. */
+	/**
+	 * data/campaign/stage.json "far" as the game found it: the map the rules' bundle plays where it is told nothing.
+	 * Read beside -TheaterWorld and nowhere else, as it always was, so false on a launch of Europe alone whatever the
+	 * file says.
+	 */
 	bool bStageFar = false;
 	/** What the table laid, once it has (FCampaignMapData::LoadMap): the wider chart at all, and the whole world's. */
 	bool bLaid = false;
@@ -114,8 +118,12 @@ public:
 	static const FChartChoice& ChartChoice();
 	/** What the player has kept under OPTIONS for the next start: true for the whole world. Where he has kept nothing, what a start lays untold. */
 	static bool ChartKept();
-	/** Keeps the player's choice in a small file of its own, Saved/Campaign/chart.json. A run that takes pictures keeps it for the run alone. */
-	static void KeepChart(bool bWhole);
+	/**
+	 * Keeps the player's choice in a small file of its own, Saved/Campaign/chart.json. A run that takes pictures keeps
+	 * it for the run alone. False where the file could not be written: the choice is then not taken at all, so that
+	 * the OPTIONS row never says ON for a next start that would lay the other map.
+	 */
+	static bool KeepChart(bool bWhole);
 	/** Whether the whole world's chart (world-whole.json) is in this build. Without it the whole world cannot be laid. */
 	static bool HasWholeChart();
 

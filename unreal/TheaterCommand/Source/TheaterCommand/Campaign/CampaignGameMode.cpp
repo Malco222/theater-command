@@ -448,20 +448,67 @@ void ACampaignGameMode::SettleAutosaves()
 			bWholeInSmall = false; // (it is in its own place now)
 			UE_LOG(LogTheater, Display, TEXT("Each map keeps its own wars: the whole-world war that was kept in %s is now kept in %s."), *Small, *Whole);
 		}
-		else if (!IsFileKeptAsWar(Small) && WriteSavedWar(Text, Kept))
+		else if (IsFileKeptAsWar(Small))
+		{
+			// (It is already among the saved wars, word for word, from an earlier start: nothing of it can be lost.)
+		}
+		else if (WriteSavedWar(Text, Kept))
 		{
 			UE_LOG(LogTheater, Display, TEXT("Each map keeps its own wars: the whole-world war kept in %s is kept as the saved war %s as well, for %s holds another."), *Small, *Kept.Id, *Whole);
+		}
+		else
+		{
+			// Neither place would take it (a full disk, or a folder that cannot be written). It is left exactly where it
+			// is, and while that stands this run keeps no campaign of its own in that file (SaveCampaign), so that the
+			// war in it is still there at the next start, when this is tried again.
+			bWholeWarStranded = true;
+			UE_LOG(LogTheater, Warning, TEXT("The whole-world war kept in %s could neither be moved to %s nor kept as a saved war. It is left where it is, and this run keeps no campaign of its own in that file."), *Small, *Whole);
 		}
 	}
 	// Whether the OTHER map has a war kept: the opening screen says so beside CONTINUE, and how to go on with it.
 	// (A whole-world war still in the smaller map's file is not a war of the smaller map: it is among the saved wars.)
-	const FString& Other = Laid.bWholeLaid ? Small : Whole;
-	if (IFileManager::Get().FileSize(*Other) > 0 && !(Laid.bWholeLaid && bWholeInSmall))
+	FString Shots;
+	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterShots="), Shots, false))
 	{
-		OtherMapLine = Laid.bWholeLaid
-			? FString::Printf(TEXT("A war on the map of %s is kept. To go on with it, switch 'The map: the whole world' OFF in OPTIONS and start the game again."), Laid.bWideAsked ? TEXT("Europe and the Americas") : TEXT("Europe"))
-			: FString(TEXT("A war on the whole world's map is kept. To go on with it, switch 'The map: the whole world' ON in OPTIONS and start the game again."));
+		return; // (a run that takes pictures says nothing of the other map, so that its pictures come out the same every time)
 	}
+	const FString& Other = Laid.bWholeLaid ? Small : Whole;
+	if (IFileManager::Get().FileSize(*Other) <= 0 || (Laid.bWholeLaid && bWholeInSmall))
+	{
+		return;
+	}
+	// Which map that war was saved on, asked of the war itself and not guessed from this run's: a map's file holds the
+	// wars begun on it, and a historical scenario, which is fought on Europe's map on any table, is kept there too.
+	FString OtherText;
+	const FSaveChart OtherPeek = Session.IsValid() && FFileHelper::LoadFileToString(OtherText, *Other) ? Session->PeekChart(OtherText) : FSaveChart();
+	const FString Word = OtherPeek.bValid ? OtherPeek.Chart : FString();
+	OtherMapWar = FString::Printf(TEXT("A war on %s is kept."), Word == TEXT("whole") ? TEXT("the whole-world map")
+		: Word == TEXT("americas") ? TEXT("the map of Europe and the Americas")
+		: Word == TEXT("europe") ? TEXT("the map of Europe alone") : TEXT("the game's other map"));
+	// The file it is in is the other map's, so the row is switched the other way to reach it. Whether that would lay the
+	// ground that war was fought on: a war of Europe alone is laid on any table, and any other war wants its own map.
+	bOtherMapWhole = !Laid.bWholeLaid;
+	const FString Would = bOtherMapWhole ? FString(TEXT("whole")) : FString(Laid.bWideAsked ? TEXT("americas") : TEXT("europe"));
+	bOtherMapReachable = (Word.IsEmpty() || Word == TEXT("europe") || Word == Would) && (!bOtherMapWhole || FCampaignMapData::HasWholeChart());
+}
+
+FString ACampaignGameMode::OtherMapNote() const
+{
+	if (OtherMapWar.IsEmpty())
+	{
+		return FString();
+	}
+	if (!bOtherMapReachable)
+	{
+		// (It is kept, and nothing has been done to it, but neither map this game lays has the ground it was fought on.)
+		return OtherMapWar + TEXT(" Neither map this game lays has the ground it was fought on.");
+	}
+	if (FCampaignMapData::ChartKept() == bOtherMapWhole)
+	{
+		// (The row is switched that way already: telling him to switch what he has switched would not be true.)
+		return OtherMapWar + TEXT(" Quit and start the game again to go on with it.");
+	}
+	return OtherMapWar + FString::Printf(TEXT(" To go on with it, switch 'The map: the whole world' %s in OPTIONS and start the game again."), bOtherMapWhole ? TEXT("ON") : TEXT("OFF"));
 }
 
 bool ACampaignGameMode::FitsTable(const FString& Text, FString& Why, FString* OutChart)
@@ -478,7 +525,7 @@ bool ACampaignGameMode::FitsTable(const FString& Text, FString& Why, FString* Ou
 		// (Rules that cannot be asked, the stand-in's: judged as before the door, by the save's own mark.)
 		if (Text.Contains(TEXT("\"world\":1")) && !Laid.bWideLaid)
 		{
-			Why = TEXT("That war was saved on the whole world's map, and this game is laid with Europe alone.");
+			Why = TEXT("That war was saved on the whole-world map, and this game is laid with Europe alone.");
 			return false;
 		}
 		return true;
@@ -506,7 +553,7 @@ bool ACampaignGameMode::FitsTable(const FString& Text, FString& Why, FString* Ou
 	if (!Laid.bWideLaid && Peeked.Chart != TEXT("europe"))
 	{
 		Why = Peeked.Chart == TEXT("whole")
-			? TEXT("That war was saved on the whole world's map, and this game is laid with Europe alone.")
+			? TEXT("That war was saved on the whole-world map, and this game is laid with Europe alone.")
 			: TEXT("That war was saved on the map of Europe and the Americas, and this game is laid with Europe alone.");
 		return false;
 	}
@@ -518,6 +565,14 @@ void ACampaignGameMode::SaveCampaign(bool bAside)
 	THEATER_SPEED_SCOPE(SaveCampaign); // (release 2, map run 7: the monthly save, written out, named in the speed log)
 	if (!Session.IsValid() || !Session->IsRunning())
 	{
+		return;
+	}
+	if (bWholeWarStranded && !FCampaignMapData::ChartChoice().bWholeLaid)
+	{
+		// (The front door.) A whole-world war is still kept in this map's file, because it could be put nowhere else
+		// (SettleAutosaves). Nothing of the player's is written over: this campaign is not kept by itself, and the next
+		// start tries again to put that war in its own place.
+		UE_LOG(LogTheater, Warning, TEXT("The campaign is not kept by itself: a whole-world war is still kept in %s and would be written over."), *SaveFile());
 		return;
 	}
 	const int32 Asked = ++SavesAsked;
@@ -868,17 +923,18 @@ void ACampaignGameMode::FitSavedWars(TArray<FSavedWar>& Wars)
 		{
 			continue; // (Europe's own, this map's, or not known: LOAD is offered, and says so itself where it cannot)
 		}
-		// Another map's. Why it cannot be loaded here is asked once a run for each map.
+		// Another map's. Why it cannot be loaded here is asked once a run for each map, of a war the rules could read:
+		// a war of that map whose own text is damaged says "could not be read", which is true of it and of no other.
 		if (!ChartWhys.Contains(War.Chart))
 		{
-			FString Said;
-			if ((!Text.IsEmpty() || FFileHelper::LoadFileToString(Text, *File)) && FitsTable(Text, Said))
+			FString Said, OfMap;
+			if ((!Text.IsEmpty() || FFileHelper::LoadFileToString(Text, *File)) && FitsTable(Text, Said, &OfMap))
 			{
 				continue; // (the rules say it can be laid after all: LOAD is offered)
 			}
-			if (Said.IsEmpty())
+			if (Said.IsEmpty() || OfMap != War.Chart)
 			{
-				continue; // (it could not be read from the disk: LOAD says so)
+				continue; // (it could not be read, from the disk or by the rules: LOAD says so, of this war alone)
 			}
 			ChartWhys.Add(War.Chart, Said);
 		}

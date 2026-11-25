@@ -135,9 +135,11 @@ public:
 	void FitSavedWars(TArray<FSavedWar>& Wars);
 	/**
 	 * (The front door.) Where the OTHER map has a war the game keeps by itself, the line that says so and how to go on
-	 * with it, for the opening screen beside CONTINUE; empty where it has none. Found once, at start-up (SettleAutosaves).
+	 * with it, for the opening screen beside CONTINUE; empty where it has none. Which war it is was found once, at
+	 * start-up (SettleAutosaves); what to do about it follows the choice kept under OPTIONS, which the player can
+	 * change while the screen is open.
 	 */
-	const FString& OtherMapNote() const { return OtherMapLine; }
+	FString OtherMapNote() const;
 
 private:
 	void LayOutWar();
@@ -162,7 +164,17 @@ private:
 	bool FitsTable(const FString& Text, FString& Why, FString* OutChart = nullptr);
 	/** Whether the war in this file is kept as a saved war too, word for word. */
 	bool IsFileKeptAsWar(const FString& Path) const;
-	FString OtherMapLine;
+	/** (OtherMapNote) What war the other map has kept, in one sentence; empty where it has none. */
+	FString OtherMapWar;
+	/** Whether that war's file is the whole world's (so the row is switched ON to reach it), and whether switching lays the ground it was fought on. */
+	bool bOtherMapWhole = false;
+	bool bOtherMapReachable = false;
+	/**
+	 * (SettleAutosaves) A whole-world war is still kept in the smaller map's file, because it could neither be moved to
+	 * the whole world's file nor kept as a saved war. While this stands the campaign is not kept by itself in that file,
+	 * so that nothing of the player's is written over before the next start can try again.
+	 */
+	bool bWholeWarStranded = false;
 	/** (FitSavedWars) By a saved war's id: the map of a war that does not say it, as the rules answered (empty: they could not tell). */
 	TMap<FString, FString> WarCharts;
 	/** (FitSavedWars) By a map's word: why a war of that map cannot be loaded on this table. */

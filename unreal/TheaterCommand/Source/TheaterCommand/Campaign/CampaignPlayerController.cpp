@@ -670,7 +670,7 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			: Table.bWideLaid ? TEXT("The map is Europe and the Americas.") : TEXT("The map is Europe."));
 		if (!FCampaignMapData::HasWholeChart())
 		{
-			MapWords += TEXT(" The whole world's map is not in this build."); // (and the row cannot be switched ON: PressOption)
+			MapWords += TEXT(" The whole-world map is not in this build."); // (and the row cannot be switched ON: PressOption)
 		}
 		else if (Table.bForced)
 		{
@@ -679,9 +679,12 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 		}
 		else if (bKeptWhole == Table.bWholeLaid)
 		{
+			// (On a launch of Europe alone the whole world brings the Americas with it, so they are named too: what the
+			// switch adds is said as it is.)
 			MapWords += bKeptWhole
 				? FString::Printf(TEXT(" Switch this OFF to go back to %s. It takes hold the next time the game is started. Each map keeps its own wars."), Smaller)
-				: FString(TEXT(" Switch this ON to add Asia, the Pacific and Japan: the whole world, with Japan as an eighth great power you can lead. It takes hold the next time the game is started. Each map keeps its own wars."));
+				: FString::Printf(TEXT(" Switch this ON to add %sAsia, the Pacific and Japan: the whole world, with Japan as an eighth great power you can lead. It takes hold the next time the game is started. Each map keeps its own wars."),
+					Table.bWideAsked ? TEXT("") : TEXT("the Americas, "));
 		}
 		else
 		{
@@ -902,11 +905,18 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 	else if (Id == TEXT("wholeworld")) // (the front door, 25 November 2026)
 	{
 		// What is switched is what is KEPT for the next start; the table of this run stays as it was laid. It cannot be
-		// switched ON in a build that has no chart of the whole world (the row says so); OFF it always can.
+		// switched ON in a build that has no chart of the whole world (the row says so); OFF it always can. Where the
+		// file could not be written the choice is not taken at all, and the row stays as it was (KeepChart).
 		const bool bKeptWhole = FCampaignMapData::ChartKept();
 		if (bKeptWhole || FCampaignMapData::HasWholeChart())
 		{
 			FCampaignMapData::KeepChart(!bKeptWhole);
+		}
+		if (Mode)
+		{
+			// (The line beside CONTINUE about the other map's war tells the player what to do next: it follows the
+			// choice just made, so that it never asks him to switch what he has switched.)
+			Opening.ContinueNote = FText::FromString(Mode->OtherMapNote());
 		}
 		++Opening.Revision;
 		return; // (kept in a file of its own, Saved/Campaign/chart.json, not with the options: it is read before the table is built)

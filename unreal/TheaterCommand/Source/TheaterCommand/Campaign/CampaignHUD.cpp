@@ -21953,7 +21953,7 @@ namespace
 							[
 								// (The front door, 25 November 2026.) A war saved on another map than the one on the table: its LOAD
 								// is greyed, as the kit greys a button that cannot be pressed, and says why where the pointer rests.
-								SNew(SButton).ButtonStyle(War.bOther ? &PlainButton : &EndMonthStyle).ContentPadding(FMargin(6.0f, 7.0f)).IsFocusable(false).HAlign(HAlign_Center).IsEnabled(!War.bOther)
+								SNew(SButton).ButtonStyle(War.bOther ? &LeftCard : &EndMonthStyle).ContentPadding(FMargin(6.0f, 7.0f)).IsFocusable(false).HAlign(HAlign_Center).IsEnabled(!War.bOther)
 								.ToolTipText(FText::FromString(War.bOther ? War.Why : FString(TEXT("Lay this war on the table again, as it stood when it was saved."))))
 								.OnClicked_Lambda([this, Id]() { if (Controller.IsValid()) { Controller->AskToLoadWar(Id); } return FReply::Handled(); })
 								[

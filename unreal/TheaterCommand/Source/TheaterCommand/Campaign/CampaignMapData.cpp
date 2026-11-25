@@ -97,6 +97,11 @@ namespace
 	 * Whether a player who has chosen nothing gets the whole world. Off today. Release 2's ship list turns it on once
 	 * the whole world has passed the Mac and the art director; until then the whole world is the player's own choice
 	 * under OPTIONS ("The map: the whole world").
+	 *
+	 * This constant is the switch to turn for that, and data/campaign/stage.json is not: stage.json is read where the
+	 * game's own files lie beside it, which a packaged game has not, and a player who switched the row OFF would then
+	 * be told nothing while the rules played the whole world over a smaller table (the screen would say they do not
+	 * agree, and no war could be begun).
 	 */
 	const bool bWholeWorldByDefault = false;
 
@@ -122,7 +127,9 @@ namespace
 
 	/**
 	 * data/campaign/stage.json "far". It is the rules' own switch, read when their bundle is built (src/campaign/stage.ts);
-	 * the table reads the same file, so that it knows which map the rules play where they are told nothing.
+	 * the table reads the same file, so that it knows which map the rules play where they are told nothing. It is read
+	 * where it always was read, beside -TheaterWorld and nowhere else, so that a launch of Europe alone opens the files
+	 * it always opened and no others.
 	 */
 	bool ReadStageFar()
 	{
@@ -138,7 +145,7 @@ namespace
 	{
 		FChartChoice Wish;
 		Wish.bWideAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterWorld"));
-		Wish.bStageFar = ReadStageFar();
+		Wish.bStageFar = Wish.bWideAsked && ReadStageFar(); // (read beside -TheaterWorld, where it always was read, and nowhere else)
 #if !UE_BUILD_SHIPPING
 		// First, in a development build: -TheaterFar beside -TheaterWorld is the whole world for this run, as it was
 		// before the door. (Alone it does nothing, as before.)
@@ -180,20 +187,31 @@ bool FCampaignMapData::ChartKept()
 	return KeptWhole();
 }
 
-void FCampaignMapData::KeepChart(bool bWhole)
+bool FCampaignMapData::KeepChart(bool bWhole)
 {
 	TheChart(); // (the wish is made first, from what was kept before this press)
-	KeptWhole() = bWhole;
 	if (TakesPictures())
 	{
-		return; // (the player's file is his: a run that takes pictures remembers the press for the run alone)
+		KeptWhole() = bWhole;
+		return true; // (the player's file is his: a run that takes pictures remembers the press for the run alone)
 	}
-	FFileHelper::SaveStringToFile(FString::Printf(TEXT("{\"whole\":%s}\n"), bWhole ? TEXT("true") : TEXT("false")), *ChartFile(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	// The choice is the file: where it could not be written, it is not taken, so that the row never says ON for a next
+	// start that would lay the other map.
+	if (!FFileHelper::SaveStringToFile(FString::Printf(TEXT("{\"whole\":%s}\n"), bWhole ? TEXT("true") : TEXT("false")), *ChartFile(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+	{
+		UE_LOG(LogTheater, Warning, TEXT("The choice of map could not be kept in %s: the next start lays the map this one laid."), *ChartFile());
+		return false;
+	}
+	KeptWhole() = bWhole;
+	return true;
 }
 
 bool FCampaignMapData::HasWholeChart()
 {
-	return FPaths::FileExists(ResolveDataFile(TEXT("world-whole.json"), TEXT("src/generated")));
+	// (Asked by the OPTIONS row and by the door's note, every time the screen is laid out: the disk is read once a run.
+	// A chart that is in the build is in it for the whole run, as the map laid from it is.)
+	static const bool bHas = FPaths::FileExists(ResolveDataFile(TEXT("world-whole.json"), TEXT("src/generated")));
+	return bHas;
 }
 
 bool FCampaignMapData::FarSwitch()
