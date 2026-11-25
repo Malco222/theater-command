@@ -515,7 +515,7 @@ FString ACampaignGameMode::OtherMapNote() const
 		// A war of another map that is kept there, a historical scenario say, is not called a whole-world war.)
 		return OtherMapWar + (bOtherWarWhole
 			? TEXT(" It is a whole-world war, and this build has no whole-world map, so it cannot be continued here.")
-			: TEXT(" It is kept with the whole-world map's wars, and this build has no whole-world map, so it cannot be continued here."));
+			: TEXT(" It was saved among the whole-world map's wars, and this build has no whole-world map, so it cannot be continued here."));
 	}
 	if (!bOtherMapReachable)
 	{
