@@ -624,6 +624,41 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 				Now.bSpyLies ? TEXT("ON") : TEXT("OFF"), Now.bSpyLies);
 		}
 	}
+	// (The front door, 25 November 2026; Brian: "why can't you play as Japan?") Which map the game lays: the whole world,
+	// with Asia, the Pacific and Japan, or the smaller map. It is here with or without a war, the first of the game's own
+	// rows. ON and OFF are what the player has KEPT for the next start (FCampaignMapData::ChartKept), in a small file of
+	// its own (Saved/Campaign/chart.json): the table is built before these options are read, and is built once, so the
+	// choice takes hold the next time the game is started. The words say first which map is on the table now.
+	{
+		const FChartChoice& Table = FCampaignMapData::ChartChoice();
+		const bool bKeptWhole = FCampaignMapData::ChartKept();
+		// (The smaller map of this run: Europe with the Americas where the game was started with -TheaterWorld, Europe alone otherwise.)
+		const TCHAR* const Smaller = Table.bWideAsked ? TEXT("Europe and the Americas") : TEXT("Europe");
+		FString MapWords(Table.bWholeLaid ? TEXT("The map is the whole world: Asia, the Pacific and Japan are on it, and Japan can be led.")
+			: Table.bWideLaid ? TEXT("The map is Europe and the Americas.") : TEXT("The map is Europe."));
+		if (!FCampaignMapData::HasWholeChart())
+		{
+			MapWords += TEXT(" The whole world's map is not in this build."); // (and the row cannot be switched ON: PressOption)
+		}
+		else if (Table.bForced)
+		{
+			// (Development builds only.)
+			MapWords += TEXT(" This run was started with -TheaterFar, which lays the whole world whatever is switched here.");
+		}
+		else if (bKeptWhole == Table.bWholeLaid)
+		{
+			MapWords += bKeptWhole
+				? FString::Printf(TEXT(" Switch this OFF to go back to %s. It takes hold the next time the game is started. Each map keeps its own wars."), Smaller)
+				: FString(TEXT(" Switch this ON to add Asia, the Pacific and Japan: the whole world, with Japan as an eighth great power you can lead. It takes hold the next time the game is started. Each map keeps its own wars."));
+		}
+		else
+		{
+			MapWords += bKeptWhole
+				? FString(TEXT(" You have switched this ON. Quit and start the game again, and the whole world is laid."))
+				: FString::Printf(TEXT(" You have switched this OFF. Quit and start the game again, and %s."), Table.bWideAsked ? TEXT("Europe and the Americas are laid") : TEXT("Europe is laid"));
+		}
+		Add(TEXT("wholeworld"), TEXT("The map: the whole world"), *MapWords, bKeptWhole ? TEXT("ON") : TEXT("OFF"), bKeptWhole);
+	}
 	Add(TEXT("music"), TEXT("Music"), TEXT("The game's own score, which follows the war. Key M."), bMusic ? TEXT("ON") : TEXT("OFF"), bMusic);
 	Add(TEXT("loud"), TEXT("How loud the music plays"), TEXT("From soft, under the sounds of the table, to full."), Loud == 0 ? TEXT("SOFT") : Loud == 1 ? TEXT("MIDDLE") : TEXT("FULL"), bMusic);
 	Add(TEXT("sounds"), TEXT("Sounds"), TEXT("Boots, engines, guns, aircraft and the click of every button. Key N."), CampaignSounds::IsOn() ? TEXT("ON") : TEXT("OFF"), CampaignSounds::IsOn());
@@ -831,6 +866,18 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		}
 		++Opening.Revision;
 		return; // (kept by the session in its own file, not with the options)
+	}
+	else if (Id == TEXT("wholeworld")) // (the front door, 25 November 2026)
+	{
+		// What is switched is what is KEPT for the next start; the table of this run stays as it was laid. It cannot be
+		// switched ON in a build that has no chart of the whole world (the row says so); OFF it always can.
+		const bool bKeptWhole = FCampaignMapData::ChartKept();
+		if (bKeptWhole || FCampaignMapData::HasWholeChart())
+		{
+			FCampaignMapData::KeepChart(!bKeptWhole);
+		}
+		++Opening.Revision;
+		return; // (kept in a file of its own, Saved/Campaign/chart.json, not with the options: it is read before the table is built)
 	}
 	else if (Id == TEXT("adviser"))
 	{
