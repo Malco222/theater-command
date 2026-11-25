@@ -1932,6 +1932,10 @@ struct FGrandNation
 	FString Nation;
 	FString Name;
 	FString Blurb; // a word about a great power; empty for the rest
+	// (The front door, 25 November 2026.) A far seat's own line for the door, as the rules tell it (TC.grand's "door"):
+	// a client's tie, a dominion's place, which paths stand open to it. Shown after its blurb once it is picked. Empty
+	// for every country of the smaller maps.
+	FString DoorLine;
 	FString Standing; // "At peace", or who it is at war with
 	bool bMajor = false;
 	bool bSmall = false; // a small country whose path is its own to choose

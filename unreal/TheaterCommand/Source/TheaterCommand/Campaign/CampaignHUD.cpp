@@ -21174,6 +21174,9 @@ namespace
 			// the foot of the first row of the smaller nations, on the grand campaign's page (the great powers above it),
 			// or of its first row on another page, with the plate's band under it. The rest of the card does not change
 			// with the card's height, or with the nation picked, so this holds still as the card grows.
+			// (The front door, 25 November 2026: the great powers are one row however many they are, seven or the whole
+			// world's eight, laid in as many columns: see LayOutOpening. So the row after it is still the first of the
+			// smaller nations.)
 			// (08:57: margins before a row; capped at 09:04.) On the grand campaign's page the margins give to bring in a
 			// second whole row of the smaller nations, never a third: where the 48s show fewer and standing up to 16
 			// from the screen's top and foot shows two, the card stands as tall as the two rows and their plate's band, and
@@ -21729,6 +21732,7 @@ namespace
 		 * the flag and the name only, 93 high in the frame's own measure, seven great powers to
 		 * a row and the others eight; the name wraps onto a second line rather than run past the card. Its status line and
 		 * its sentence are in the summary at the panel's foot once it is picked, and on its hover before.
+		 * (The front door, 25 November 2026: on the whole world the great powers are eight to the row, Japan the eighth.)
 		 */
 		TSharedRef<SWidget> MakeNation(const FOpeningNation& Nation, int32 Index, bool bChosen)
 		{
@@ -22229,6 +22233,16 @@ namespace
 					]
 				];
 				Starts->AddSlot().AutoHeight()[YearRow];
+				if (!Opening.YearsOnly.IsEmpty())
+				{
+					// (The front door, 25 November 2026.) On the whole world the row has one year, and the rules say why in a
+					// sentence of their own: it stands under the row, in the page's own italics. With every year on offer
+					// there is no such sentence and no such line, and the page stands as it did.
+					Starts->AddSlot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 0.0f)
+					[
+						Folding(TEXT("Grand.YearsOnly"), SNew(STextBlock).Text(Opening.YearsOnly).Font(Font(TEXT("Italic"), 12)).ColorAndOpacity(Muted).AutoWrapText(true))
+					];
+				}
 
 				if (!Opening.ChartFault.IsEmpty())
 				{
@@ -22255,8 +22269,13 @@ namespace
 				// (The UI director, on build 1596.) The great powers in one row of seven compact cards, in the list's own
 				// order; the smaller nations after them in the same cards, eight to a row. (03:53: the label and the row
 				// about 120 in all.)
+				// (The front door, 25 November 2026.) The row has as many columns as there are great powers, and never
+				// fewer than seven: seven on the smaller maps, where nothing moves, and eight on the whole world, where
+				// Japan is the eighth and each card is as wide as a smaller nation's. So the great powers are always the
+				// list's one first row, and the first row of the smaller nations the one after it, which is what the
+				// card's height is measured by (LookAtList).
 				Starts->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 4.0f)[ListHead(TEXT("THE GREAT POWERS"))];
-				AddGrid(Great, 7);
+				AddGrid(Great, FMath::Max(7, Great.Num()));
 				if (Small.Num() > 0)
 				{
 					// (03:53: the label says it; the note that was under it is gone.)
@@ -22439,6 +22458,16 @@ namespace
 						Part->AddSlot().AutoHeight().Padding(0.0f, 4.0f, 0.0f, 0.0f)
 						[
 							SNew(STextBlock).Text(Nation.Blurb).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted).WrapTextAt_Lambda(Wide)
+						];
+					}
+					// (The front door, 25 November 2026.) A far seat's own line, as the rules tell it: a client's tie, a
+					// dominion's place, which paths stand open to it. After the card's sentence, in the same hand. Only the
+					// whole world's seats have one, so on the smaller maps the summary is as high as it was.
+					if (!Nation.DoorLine.IsEmpty())
+					{
+						Part->AddSlot().AutoHeight().Padding(0.0f, 4.0f, 0.0f, 0.0f)
+						[
+							SNew(STextBlock).Text(Nation.DoorLine).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted).WrapTextAt_Lambda(Wide)
 						];
 					}
 					// The facts: the date and what the country has, "September 1939 · 30 corps, 36 provinces". (The UI director,

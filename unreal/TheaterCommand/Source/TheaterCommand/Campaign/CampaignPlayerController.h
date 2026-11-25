@@ -299,6 +299,7 @@ struct FOpeningNation
 	FString Tag;
 	FText Name;
 	FText Blurb;
+	FText DoorLine; // (the front door) a far seat's own line, as the rules tell it: shown after its blurb once it is picked; empty for most
 	FText Standing; // "At peace", or who it is at war with
 	FText Strength; // "30 corps, 36 provinces"
 	bool bMajor = false;
@@ -403,9 +404,15 @@ struct FOpening
 	int32 Tab = 0; // 0: the grand campaign, 1: the historical scenarios, 2: the options, 3: the saved wars (release 1.5.1), 4: a battle of your own (release 2)
 	TArray<FOpeningYear> Years;
 	int32 YearIndex = 0;
+	// (The front door, 25 November 2026.) With the whole world on the years are September 1939 alone: the rules' own
+	// sentence that says so, shown under the row of years. Empty where every year is offered.
+	FText YearsOnly;
 	TArray<FOpeningNation> Nations;
 	int32 NationIndex = INDEX_NONE; // the country chosen, if one is
-	FText GrandNote; // a word about who is missing from the list, if anyone is
+	// A word about who is missing from the list, if anyone is. (The front door: after the game's own note, what the
+	// rules say of it, a line each: where Japan and the Pacific are, on the map of Europe and the Americas; and the
+	// great powers that can be led, but not from the year picked.)
+	FText GrandNote;
 	// (The front door.) The rules play one map and the table has laid another: the sentence that says so, shown under
 	// the pages' row. While it stands no grand campaign is begun (a start-up fault: empty in a game whose files agree).
 	FText ChartFault;

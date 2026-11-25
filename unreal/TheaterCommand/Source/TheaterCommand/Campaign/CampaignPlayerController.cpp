@@ -186,6 +186,7 @@ void ACampaignPlayerController::RefreshOpening(bool bShow)
 		Out.Note = FText::FromString(Year.Note);
 		Out.From = Year.From;
 	}
+	Opening.YearsOnly = FText::FromString(Rules->GrandYearsOnly()); // (the front door: on the whole world, the rules' sentence that September 1939 is the one day)
 	// How hard it can be made; the fair level is offered unless another was picked before.
 	Opening.Levels = Rules->GrandLevels();
 	if (!Opening.Levels.IsValidIndex(Opening.LevelIndex))
@@ -310,6 +311,7 @@ void ACampaignPlayerController::TakeGrandNations(TArray<FGrandNation>&& Listed)
 		Out.Tag = Nation.Nation;
 		Out.Name = FText::FromString(Nation.Name);
 		Out.Blurb = FText::FromString(Nation.Blurb);
+		Out.DoorLine = FText::FromString(Nation.DoorLine); // (the front door: a far seat's own line)
 		Out.Standing = FText::FromString(Nation.Standing);
 		// (the UI director, 10:57 on build 1638: provinces, as the brief of round 1 asked, not territories)
 		Out.Strength = FText::FromString(FString::Printf(TEXT("%d corps, %d %s"), Nation.Corps, Nation.Regions, Nation.Regions == 1 ? TEXT("province") : TEXT("provinces")));
@@ -324,6 +326,32 @@ void ACampaignPlayerController::TakeGrandNations(TArray<FGrandNation>&& Listed)
 	}
 	Opening.GrandNote = bAmerica ? FText::GetEmpty() : FText::FromString(
 		TEXT("The United States is not on this map yet, so it is not on the list. When the world map is in, it will be here from the first day."));
+	// (The front door, 25 November 2026; Brian: "why can't you play as Japan?") After that note, what the rules
+	// themselves say of who is not on the list, a line each. First their line about the map this game is not on: on
+	// Europe with the Americas, that Japan, China and the Pacific are on the whole-world map, and that OPTIONS switches
+	// it on. It is left out of a build that has no chart of the whole world, where OPTIONS cannot switch it on and says
+	// so. Then the great powers that can be led, but not from the year picked ("Poland can be led from 1939."). Where
+	// the rules say neither, the note stands exactly as it did.
+	const ACampaignGameMode* Mode = GetMode();
+	const FCampaignSession* Rules = Mode ? Mode->GetSession() : nullptr;
+	TArray<FString> NoteLines;
+	if (!Opening.GrandNote.IsEmpty())
+	{
+		NoteLines.Add(Opening.GrandNote.ToString());
+	}
+	const int32 OwnLines = NoteLines.Num();
+	if (Rules && !Rules->GetRulesBeyond().IsEmpty() && FCampaignMapData::HasWholeChart())
+	{
+		NoteLines.Add(Rules->GetRulesBeyond());
+	}
+	if (Rules && Rules->GetRulesAbsent().Num() > 0)
+	{
+		NoteLines.Add(FString::Join(Rules->GetRulesAbsent(), TEXT(" ")));
+	}
+	if (NoteLines.Num() > OwnLines)
+	{
+		Opening.GrandNote = FText::FromString(FString::Join(NoteLines, TEXT("\n")));
+	}
 	CheckChart(); // (the front door: the rules have just said which map they play)
 }
 
