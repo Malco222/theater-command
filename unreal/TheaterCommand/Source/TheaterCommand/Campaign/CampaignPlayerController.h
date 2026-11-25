@@ -2030,6 +2030,12 @@ private:
 	 * laid, and writes Opening.ChartFault where they differ: no war is begun on the wrong ground.
 	 */
 	void CheckChart();
+	/**
+	 * (The front door; the UI director's mark of 25 November 2026.) The line under the countries about the whole-world
+	 * map as it should read now: the rules' own sentence, or, where the player has switched the whole world ON under
+	 * OPTIONS and not yet started the game again, that a new start is all it wants. Empty where there is no such line.
+	 */
+	FString BeyondLine() const;
 	bool bNationsAsked = false; // (tc.Speed.NationsAside) a list of countries is being worked out on the rules' thread
 	/**
 	 * (Release 2, tc.Speed.WarSpread; the UI director's bar: every press answers within a tenth of a second.) A war

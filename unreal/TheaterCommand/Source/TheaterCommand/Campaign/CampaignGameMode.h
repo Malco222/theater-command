@@ -171,6 +171,8 @@ private:
 	bool bOtherMapReachable = false;
 	/** That war's file is the whole world's and this build has no chart of the whole world: said in its own words, whatever war it is. */
 	bool bOtherMapNoChart = false;
+	/** That war was itself saved on the whole-world map (its file may hold a war of Europe alone, a historical scenario). */
+	bool bOtherWarWhole = false;
 	/**
 	 * (SettleAutosaves) A whole-world war is still kept in the smaller map's file, because it could neither be moved to
 	 * the whole world's file nor kept as a saved war. While this stands the campaign is not kept by itself in that file,

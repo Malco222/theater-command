@@ -236,6 +236,23 @@ void ACampaignPlayerController::RefreshOpening(bool bShow)
 	}
 }
 
+FString ACampaignPlayerController::BeyondLine() const
+{
+	// (The front door; the UI director's mark of 25 November 2026.) The rules' line says to switch the whole world ON
+	// and start the game again. Once the player has switched it ON, all that is left to do is the new start, and the
+	// line says only that. It is left out of a build that has no chart of the whole world, where OPTIONS cannot switch
+	// it on and says so.
+	const ACampaignGameMode* Mode = GetMode();
+	const FCampaignSession* Rules = Mode ? Mode->GetSession() : nullptr;
+	if (!Rules || Rules->GetRulesBeyond().IsEmpty() || !FCampaignMapData::HasWholeChart())
+	{
+		return FString();
+	}
+	return FCampaignMapData::ChartKept()
+		? FString(TEXT("Japan, China and the Pacific are on the whole-world map. Start the game again to lead them."))
+		: Rules->GetRulesBeyond();
+}
+
 void ACampaignPlayerController::LoadGrandNations()
 {
 	ACampaignGameMode* Mode = GetMode();
@@ -340,9 +357,10 @@ void ACampaignPlayerController::TakeGrandNations(TArray<FGrandNation>&& Listed)
 		NoteLines.Add(Opening.GrandNote.ToString());
 	}
 	const int32 OwnLines = NoteLines.Num();
-	if (Rules && !Rules->GetRulesBeyond().IsEmpty() && FCampaignMapData::HasWholeChart())
+	const FString Beyond = BeyondLine(); // (the rules' line, or "start the game again" where the row is switched ON already)
+	if (!Beyond.IsEmpty())
 	{
-		NoteLines.Add(Rules->GetRulesBeyond());
+		NoteLines.Add(Beyond);
 	}
 	if (Rules && Rules->GetRulesAbsent().Num() > 0)
 	{
@@ -689,13 +707,13 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 		else
 		{
 			MapWords += bKeptWhole
-				? FString(TEXT(" You have switched this ON. Quit and start the game again, and the whole world is laid."))
-				: FString::Printf(TEXT(" You have switched this OFF. Quit and start the game again, and %s."), Table.bWideAsked ? TEXT("Europe and the Americas are laid") : TEXT("Europe is laid"));
+				? FString(TEXT(" You have switched this ON. Quit and start the game again, and the whole world is on the table."))
+				: FString::Printf(TEXT(" You have switched this OFF. Quit and start the game again, and %s."), Table.bWideAsked ? TEXT("Europe and the Americas are on the table") : TEXT("Europe is on the table"));
 		}
 		if (FCampaignMapData::ChartKeepRefused())
 		{
 			// (The press was not taken, and the row stays as it was: it says why, where it used to stay silent.)
-			MapWords += TEXT(" Your last choice here could not be kept: the game's Saved folder cannot be written.");
+			MapWords += TEXT(" Your last choice here could not be saved: the game cannot write to its Saved folder.");
 		}
 		Add(TEXT("wholeworld"), TEXT("The map: the whole world"), *MapWords, bKeptWhole ? TEXT("ON") : TEXT("OFF"), bKeptWhole);
 	}
@@ -913,9 +931,17 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		// switched ON in a build that has no chart of the whole world (the row says so); OFF it always can. Where the
 		// file could not be written the choice is not taken at all, and the row stays as it was (KeepChart).
 		const bool bKeptWhole = FCampaignMapData::ChartKept();
+		const FString BeyondWas = BeyondLine();
 		if (bKeptWhole || FCampaignMapData::HasWholeChart())
 		{
 			FCampaignMapData::KeepChart(!bKeptWhole);
+		}
+		// (The picker's line about the whole-world map follows the choice just made, as the line beside CONTINUE does:
+		// the list of countries is not asked for again for it.)
+		const FString BeyondNow = BeyondLine();
+		if (!BeyondWas.IsEmpty() && !BeyondNow.IsEmpty() && !BeyondWas.Equals(BeyondNow, ESearchCase::CaseSensitive))
+		{
+			Opening.GrandNote = FText::FromString(Opening.GrandNote.ToString().Replace(*BeyondWas, *BeyondNow, ESearchCase::CaseSensitive));
 		}
 		if (Mode)
 		{

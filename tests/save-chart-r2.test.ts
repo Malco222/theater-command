@@ -39,7 +39,7 @@ describe('a saved war knows its map, with the whole world off', () => {
     expect(loadGame(whole)).toBeNull();
     expect(TC().peek(whole)).toBeNull();
     expect(TC().load(whole)).toBeNull();
-    expect(TC().peekChart(whole)).toEqual({ chart: 'whole', now: 'americas', fits: false, why: 'This war was saved on the whole-world map. Switch the whole world on under OPTIONS to continue it.' });
+    expect(TC().peekChart(whole)).toEqual({ chart: 'whole', now: 'americas', fits: false, why: "This war was saved on the whole-world map. To continue it, switch 'The map: the whole world' ON in OPTIONS and start the game again." });
   }, 300000);
 
   it('text that is no save has no map', () => {

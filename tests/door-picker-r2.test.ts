@@ -36,7 +36,7 @@ describe('the country picker with the whole world off', () => {
       expect(a.line, a.nat).toMatch(/^[A-Z].* can be led from \d{4}( or \d{4})*\.$/);
     }
     // The line about Japan's map is said in every year.
-    expect(d.beyond).toBe('Japan, China and the Pacific are on the whole-world map. Switch the whole world on under OPTIONS to lead them.');
+    expect(d.beyond).toBe("Japan, China and the Pacific are on the whole-world map. To lead them, switch 'The map: the whole world' ON in OPTIONS and start the game again.");
   }, 900000);
 
   it('1941 is the third year on the row', () => {

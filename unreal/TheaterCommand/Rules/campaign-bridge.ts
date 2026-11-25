@@ -2442,7 +2442,7 @@ function grandGame(from: number, seed: number, human: string | null): Game {
  * are offered only in the years the data gives them. Every other country is offered whenever it is still there.
  */
 /** With the whole world off: where Japan is. The door shows it under the countries (the owner's question of 24 November 2026, "why can't you play as Japan?"). */
-const BEYOND_THE_CHART = 'Japan, China and the Pacific are on the whole-world map. Switch the whole world on under OPTIONS to lead them.';
+const BEYOND_THE_CHART = "Japan, China and the Pacific are on the whole-world map. To lead them, switch 'The map: the whole world' ON in OPTIONS and start the game again.";
 /**
  * (The front door, 25 November 2026.) The 3D game's own words for a control named in a far seat's line, where they
  * are not the browser's, as the lessons have theirs (LESSON_NAMES_3D). The browser game has "Your path" on its top
@@ -2450,7 +2450,7 @@ const BEYOND_THE_CHART = 'Japan, China and the Pacific are on the whole-world ma
  * its top bar opens that. A line that names no control is given as it is.
  */
 const DOOR_WORDS_3D: [string, string][] = [
-  ['Open Your path on the top bar.', "Open DIPLOMACY on the top bar: YOUR COUNTRY'S PATH is there."],
+  ['Open Your path on the top bar.', "Open DIPLOMACY on the top bar and choose YOUR COUNTRY'S PATH."],
 ];
 const doorWords3D = (line: string): string => DOOR_WORDS_3D.reduce((said, [was, now]) => said.replace(was, now), line);
 function grand(from = 1, seed = 1939, world = false) {
@@ -2632,8 +2632,8 @@ function reportOfSave(s: Game): { report: typeof lastMonth; card: MonthCard | nu
  * its month, and the next autosave kept it so. Now the save says which map it is, the game says the true sentence,
  * and peek and load leave a war of the other map alone.
  */
-const SAVED_ON_WHOLE = 'This war was saved on the whole-world map. Switch the whole world on under OPTIONS to continue it.';
-const SAVED_ON_AMERICAS = 'This war was saved on the map of Europe and the Americas. Switch the whole world off under OPTIONS to continue it.';
+const SAVED_ON_WHOLE = "This war was saved on the whole-world map. To continue it, switch 'The map: the whole world' ON in OPTIONS and start the game again.";
+const SAVED_ON_AMERICAS = "This war was saved on the map of Europe and the Americas. To continue it, switch 'The map: the whole world' OFF in OPTIONS and start the game again.";
 function peekChart(text: string) {
   const chart = saveChart(text);
   if (!chart) return null;

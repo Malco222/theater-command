@@ -492,6 +492,7 @@ void ACampaignGameMode::SettleAutosaves()
 	// (A build with no chart of the whole world cannot lay the whole world's file at all, whatever war is in it: that
 	// is said in its own words, for a war of Europe alone has its ground on every table.)
 	bOtherMapNoChart = bOtherMapWhole && !FCampaignMapData::HasWholeChart();
+	bOtherWarWhole = Word == TEXT("whole");
 	bOtherMapReachable = (Word.IsEmpty() || Word == TEXT("europe") || Word == Would) && !bOtherMapNoChart;
 }
 
@@ -502,7 +503,7 @@ FString ACampaignGameMode::OtherMapNote() const
 		// (A whole-world war sits where this map's war belongs and could be put nowhere else: SettleAutosaves. While
 		// that stands the game keeps no war of this map by itself, SaveCampaign, and the player is told so here, on the
 		// line beside CONTINUE, before he begins one. It comes before any word of the other map's war.)
-		return FString(TEXT("A war on the whole-world map is kept in this map's place and could not be moved, so a war begun here is not kept by itself. Make room on the disk, and the game tries again at the next month's end."));
+		return FString(TEXT("A whole-world war is kept where this map's war belongs and could not be moved, so a war begun here will not be kept by itself. Make room on the disk: the game tries again at each month's end."));
 	}
 	if (OtherMapWar.IsEmpty())
 	{
@@ -510,13 +511,16 @@ FString ACampaignGameMode::OtherMapNote() const
 	}
 	if (bOtherMapNoChart)
 	{
-		// (It is kept, and nothing has been done to it, but its file is the whole world's and this build has no such map.)
-		return OtherMapWar + TEXT(" It is among the whole-world map's wars, and this build has no whole-world map.");
+		// (It is kept, and nothing has been done to it, but its file is the whole world's and this build has no such map.
+		// A war of another map that is kept there, a historical scenario say, is not called a whole-world war.)
+		return OtherMapWar + (bOtherWarWhole
+			? TEXT(" It is a whole-world war, and this build has no whole-world map, so it cannot be continued here.")
+			: TEXT(" It is kept with the whole-world map's wars, and this build has no whole-world map, so it cannot be continued here."));
 	}
 	if (!bOtherMapReachable)
 	{
 		// (It is kept, and nothing has been done to it, but neither map this game lays has the ground it was fought on.)
-		return OtherMapWar + TEXT(" Neither map this game lays has the ground it was fought on.");
+		return OtherMapWar + TEXT(" Neither map in this game has the ground it was fought on.");
 	}
 	if (FCampaignMapData::ChartKept() == bOtherMapWhole)
 	{

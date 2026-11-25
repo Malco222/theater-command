@@ -48,8 +48,8 @@ describe('the country picker on the whole-world map', () => {
     expect(d.nations.some((n) => /Your path on the top bar/.test(n.door))).toBe(false);
     const pointing = d.nations.filter((n) => /Open /.test(n.door));
     expect(pointing.map((n) => n.nat).sort()).toEqual(['AFG', 'CHN', 'IRN', 'IRQ', 'LBR', 'SAU', 'YEM']);
-    for (const n of pointing) expect(n.door, n.nat).toMatch(/ Open DIPLOMACY on the top bar: YOUR COUNTRY'S PATH is there\.$/);
-    expect(d.nations.find((n) => n.nat === 'CHN')!.door).toBe("At war with Japan from the first day, in neither alliance. Join the Allies, join the Axis, or fight on alone. Open DIPLOMACY on the top bar: YOUR COUNTRY'S PATH is there.");
+    for (const n of pointing) expect(n.door, n.nat).toMatch(/ Open DIPLOMACY on the top bar and choose YOUR COUNTRY'S PATH\.$/);
+    expect(d.nations.find((n) => n.nat === 'CHN')!.door).toBe("At war with Japan from the first day, in neither alliance. Join the Allies, join the Axis, or fight on alone. Open DIPLOMACY on the top bar and choose YOUR COUNTRY'S PATH.");
     // A line that names no control is the data's own, word for word.
     expect(d.nations.find((n) => n.nat === 'AUS')!.door).toBe("A dominion: at war with Germany beside Britain from the first day, and a member of the Allies for good. Britain's later wars are yours to join when you choose.");
     // And it is true: China's player finds his country's path open in the foreign office on his first day.
