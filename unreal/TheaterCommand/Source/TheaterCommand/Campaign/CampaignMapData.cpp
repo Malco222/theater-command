@@ -125,6 +125,13 @@ namespace
 		return bKept;
 	}
 
+	/** Whether the last press of the OPTIONS row could not be kept (chart.json could not be written): the row says so until a press is kept. */
+	bool& KeepRefused()
+	{
+		static bool bRefused = false;
+		return bRefused;
+	}
+
 	/**
 	 * data/campaign/stage.json "far". It is the rules' own switch, read when their bundle is built (src/campaign/stage.ts);
 	 * the table reads the same file, so that it knows which map the rules play where they are told nothing. It is read
@@ -200,10 +207,17 @@ bool FCampaignMapData::KeepChart(bool bWhole)
 	if (!FFileHelper::SaveStringToFile(FString::Printf(TEXT("{\"whole\":%s}\n"), bWhole ? TEXT("true") : TEXT("false")), *ChartFile(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
 	{
 		UE_LOG(LogTheater, Warning, TEXT("The choice of map could not be kept in %s: the next start lays the map this one laid."), *ChartFile());
+		KeepRefused() = true;
 		return false;
 	}
+	KeepRefused() = false;
 	KeptWhole() = bWhole;
 	return true;
+}
+
+bool FCampaignMapData::ChartKeepRefused()
+{
+	return KeepRefused();
 }
 
 bool FCampaignMapData::HasWholeChart()

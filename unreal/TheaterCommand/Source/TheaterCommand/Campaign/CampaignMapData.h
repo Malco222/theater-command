@@ -124,6 +124,8 @@ public:
 	 * the OPTIONS row never says ON for a next start that would lay the other map.
 	 */
 	static bool KeepChart(bool bWhole);
+	/** Whether the last press of that row could not be kept, because the file could not be written: the row then says so, in place of staying silent. */
+	static bool ChartKeepRefused();
 	/** Whether the whole world's chart (world-whole.json) is in this build. Without it the whole world cannot be laid. */
 	static bool HasWholeChart();
 

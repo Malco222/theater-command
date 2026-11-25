@@ -692,6 +692,11 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 				? FString(TEXT(" You have switched this ON. Quit and start the game again, and the whole world is laid."))
 				: FString::Printf(TEXT(" You have switched this OFF. Quit and start the game again, and %s."), Table.bWideAsked ? TEXT("Europe and the Americas are laid") : TEXT("Europe is laid"));
 		}
+		if (FCampaignMapData::ChartKeepRefused())
+		{
+			// (The press was not taken, and the row stays as it was: it says why, where it used to stay silent.)
+			MapWords += TEXT(" Your last choice here could not be kept: the game's Saved folder cannot be written.");
+		}
 		Add(TEXT("wholeworld"), TEXT("The map: the whole world"), *MapWords, bKeptWhole ? TEXT("ON") : TEXT("OFF"), bKeptWhole);
 	}
 	Add(TEXT("music"), TEXT("Music"), TEXT("The game's own score, which follows the war. Key M."), bMusic ? TEXT("ON") : TEXT("OFF"), bMusic);
@@ -915,8 +920,13 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (Mode)
 		{
 			// (The line beside CONTINUE about the other map's war tells the player what to do next: it follows the
-			// choice just made, so that it never asks him to switch what he has switched.)
-			Opening.ContinueNote = FText::FromString(Mode->OtherMapNote());
+			// choice just made, so that it never asks him to switch what he has switched. Where there is no such war
+			// the line is left as it stands: it may be saying why CONTINUE could not continue.)
+			const FString MapNote = Mode->OtherMapNote();
+			if (!MapNote.IsEmpty())
+			{
+				Opening.ContinueNote = FText::FromString(MapNote);
+			}
 		}
 		++Opening.Revision;
 		return; // (kept in a file of its own, Saved/Campaign/chart.json, not with the options: it is read before the table is built)

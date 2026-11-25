@@ -169,10 +169,14 @@ private:
 	/** Whether that war's file is the whole world's (so the row is switched ON to reach it), and whether switching lays the ground it was fought on. */
 	bool bOtherMapWhole = false;
 	bool bOtherMapReachable = false;
+	/** That war's file is the whole world's and this build has no chart of the whole world: said in its own words, whatever war it is. */
+	bool bOtherMapNoChart = false;
 	/**
 	 * (SettleAutosaves) A whole-world war is still kept in the smaller map's file, because it could neither be moved to
 	 * the whole world's file nor kept as a saved war. While this stands the campaign is not kept by itself in that file,
-	 * so that nothing of the player's is written over before the next start can try again.
+	 * so that nothing of the player's is written over, and the opening screen says so beside CONTINUE (OtherMapNote).
+	 * Each time the campaign would be kept, the game tries again to keep that war as a saved war (SaveCampaign); once
+	 * it is, this is over and the campaign is kept as ever.
 	 */
 	bool bWholeWarStranded = false;
 	/** (FitSavedWars) By a saved war's id: the map of a war that does not say it, as the rules answered (empty: they could not tell). */
