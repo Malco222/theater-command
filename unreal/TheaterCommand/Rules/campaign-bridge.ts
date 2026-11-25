@@ -9,7 +9,7 @@
 //
 //   TC.starts()                         -> { years: [{ year, title, from, note }], groups: [{ title, from, view, sides: [{ nat, name, blurb, aims }] }] }
 //                                          (with the whole world on, `years` is September 1939 alone and `only` is the line that says so; else `only` is '')
-//   TC.grand(from, seed, world)         -> { from, chart, beyond, nations: [{ nat, name, major, small, blurb, door, standing, corps, regions }], absent: [{ nat, name, years, line }] }: who can be led in the grand campaign from that month; 'door' is a far seat's own words under its blurb, 'absent' the seats of other years, 'beyond' the line about the map this game is not on
+//   TC.grand(from, seed, world)         -> { from, chart, beyond, nations: [{ nat, name, major, small, blurb, door, standing, corps, regions }], absent: [{ nat, name, years, line }] }: who can be led in the grand campaign from that month; 'door' is a far seat's own words under its blurb (a control they name is named as the 3D game names it), 'absent' the seats of other years, 'beyond' the line about the map this game is not on
 //   TC.nationsBook(world)               -> [{ tag, name, adjective, colour, alignment }]: every country the rules know (the running campaign's, else a first day's on that chart)
 //   TC.start({ human, from, view, seed }) -> view. view 'grand' is the grand campaign: history up to `from`, and free play after it
 //   TC.save()                           -> { text }: the whole campaign as text
@@ -2443,6 +2443,16 @@ function grandGame(from: number, seed: number, human: string | null): Game {
  */
 /** With the whole world off: where Japan is. The door shows it under the countries (the owner's question of 24 November 2026, "why can't you play as Japan?"). */
 const BEYOND_THE_CHART = 'Japan, China and the Pacific are on the whole-world map. Switch the whole world on under OPTIONS to lead them.';
+/**
+ * (The front door, 25 November 2026.) The 3D game's own words for a control named in a far seat's line, where they
+ * are not the browser's, as the lessons have theirs (LESSON_NAMES_3D). The browser game has "Your path" on its top
+ * bar. The 3D game keeps a small country's path in the foreign office, under YOUR COUNTRY'S PATH, and DIPLOMACY on
+ * its top bar opens that. A line that names no control is given as it is.
+ */
+const DOOR_WORDS_3D: [string, string][] = [
+  ['Open Your path on the top bar.', "Open DIPLOMACY on the top bar: YOUR COUNTRY'S PATH is there."],
+];
+const doorWords3D = (line: string): string => DOOR_WORDS_3D.reduce((said, [was, now]) => said.replace(was, now), line);
 function grand(from = 1, seed = 1939, world = false) {
   wideWorld = world === true;
   const h = grandGame(from, seed, null);
@@ -2465,7 +2475,8 @@ function grand(from = 1, seed = 1939, world = false) {
         abilities: abilityLines(nat),
         blurb: GRAND.nations.find((x) => x.id === nat)?.years[year] ?? '',
         // A far seat's own words for the door (a client's tie, a dominion's place): the browser shows them after the blurb.
-        door: FAR_PATHS[nat] ?? '',
+        // (The front door: with the 3D game's own name for the control they point to, where they point to one.)
+        door: doorWords3D(FAR_PATHS[nat] ?? ''),
         standing: foes.length ? theWords(`At war with ${listNames(foes.map((f) => h.nations[f].name))}`) : 'At peace',
         corps: h.corps.filter((c) => c.nat === nat).length,
         regions: h.regions.filter((r) => r.ctrl === nat).length,
