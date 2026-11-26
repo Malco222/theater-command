@@ -361,6 +361,13 @@ namespace LandKit
 		 * her maker's) on that one too; the mark at her file's mark places, with bMarks. Empty: as before. */
 		NationKit::Coat Own;
 		bool bOwnMachine = false;
+		/** Paint and marks the same in every year (release 2, on its own switch, the trial word "anyyear"; Brian, 26
+		 * November 2026: "have the paint be on it regardless of the year"; the art director's ruling of the same day): no
+		 * coat and no mark is chosen by the battle's month. A coat follows the field's ground where her file or her army
+		 * has one for it (the first of that ground's rows); else it is the first her file's rows name, and Germany's is
+		 * tank grey for the whole war on every model. Her mark is the first her army painted (the British flash). The
+		 * month still chooses her parts (a long gun, skirts): those are not paint. Off: by the month, as before. */
+		bool bAnyYear = false;
 	};
 
 	class Model
@@ -947,6 +954,9 @@ namespace LandKit
 		 * everything but looks. Unset: as before. Set before Load. */
 		std::function<std::string(const std::string& ModelName, const std::string& Nation)> OwnMachine;
 		std::function<NationKit::Coat(const std::string& Nation)> OwnCoat;
+		/** Paint and marks the same in every year (release 2, the trial word "anyyear"; Dress::bAnyYear): on, no vehicle's
+		 * coat or mark is chosen by the battle's month. Off unless set; set before Load. */
+		bool bAnyYear = false;
 
 	private:
 		std::vector<Vehicle> All;

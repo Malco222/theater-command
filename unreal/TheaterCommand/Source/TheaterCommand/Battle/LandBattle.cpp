@@ -6702,6 +6702,13 @@ void ALandBattle::MakeArmour()
 	bShadeRings = ArmourInk.IsValid() && ShadeRing != 0;
 	UE_LOG(LogTheater, Display, TEXT("Land battle: from the general's height the vehicles' footprint shade is %s"),
 		bShadeRings ? TEXT("a soft ring round each (-TheaterLandShadeRing=0 off)") : TEXT("the whole shade, 1.4 times as big"));
+	// Paint and marks the same in every year (release 2, on trial: "-TheaterLandTrial=anyyear", off until the art
+	// director and a Mac reading pass; Brian, 26 November 2026: "have the paint be on it regardless of the year", and
+	// the art director's ruling of the same day): no vehicle's coat or mark is chosen by the battle's month (LandKit's
+	// Dress::bAnyYear). A British tank wears her flash in 1940, a German one her grey in 1944, and only the ground
+	// changes a coat (the desert's). "-TheaterLandNoAnyYear" off whatever the trial.
+	Armour->bAnyYear = LandParts::OnTrial("anyyear") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoAnyYear"));
+	UE_LOG(LogTheater, Log, TEXT("Land battle: paint and marks in every year %s"), Armour->bAnyYear ? TEXT("ON (-TheaterLandTrial=anyyear, release 2): no coat or mark by the battle's month") : TEXT("off (by the month, as before)"));
 	std::string Error;
 	{
 		// How a pierced tank ends by the face struck (the modeller's measured odds: a rear hit on a Tiger or a Panther
