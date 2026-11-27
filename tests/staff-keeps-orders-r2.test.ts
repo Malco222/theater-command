@@ -15,8 +15,12 @@
 //           page still says it waits in harbour;
 //   B       flying the strike wing of a fleet he has ordered, or of a task force, is borrowing that fleet (the design
 //           director, 26 November 2026 17:19Z): the carriers' staff (seaStaff) flies it from where it lies, at sea too.
+//   item 7  the carriers' desk sends a fleet out into a sea its admirals keep their fleets out of, the enemy's bombers
+//           commanding it (the design director, 26 November 2026 17:57Z: every sortie reads navalAI's keep-out, navy.ts
+//           keptOut; the carriers' sortie is the base game's, so it takes this switch's row).
 import { describe, expect, it } from 'vitest';
 import stage from '../data/campaign/stage.json';
+import { CARRIERS } from '../src/campaign/air';
 import { seaStaff } from '../src/campaign/carriers';
 import { setDesk } from '../src/campaign/depth';
 import { handOver, staffMonth } from '../src/campaign/desks';
@@ -25,7 +29,8 @@ import { fleetWhy, setFleetWhy } from '../src/campaign/fleetwhy';
 import { createGame, relocate, setWar } from '../src/campaign/game';
 import { aiMines, setSeaMines } from '../src/campaign/mines';
 import {
-  atSea, fleetsOf, keepsHarbour, keptByHand, keptByOrder, navalAI, sail, setStaffKeepsOrders, staffKeepsOrdersOn, staffLeaves,
+  NAVY, airOver, atSea, fleetPower, fleetsOf, keepsHarbour, keptByHand, keptByOrder, keptOut, navalAI, sail, seaSide, setStaffKeepsOrders,
+  staffKeepsOrdersOn, staffLeaves,
 } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { aiShadows, setShadow, shadowsFollow } from '../src/campaign/shadow';
@@ -358,15 +363,19 @@ describe('a fleet his admirals send out says why (fleetwhy.ts, ruling 8)', () =>
   it('sent out to fly its carriers\' strikes: off, the same stale reason; on, it says why', () => {
     for (const on of [false, true]) {
       const { g, home } = keptIn(on);
+      // (A German squadron identified in the Iceland Gap, off the Home Fleet's beat: its admirals weigh no reason to go
+      // there, and the carriers' desk sends it out to strike from the North Atlantic, a sea no enemy bomber commands.
+      // The Skagerrak, which German bombers command, is a sea it is no longer sent into with the switch on: item 7, below.)
       const prey = g.fleets.find((f) => f.nat === 'GER' && f.name !== 'Battle Fleet' && f.ships.ca + f.ships.dd > 0)!;
-      expect(sail(g, prey, sea(g, 'Skagerrak'), 'patrol')).toBe(true);
+      prey.zone = sea(g, 'Iceland Gap'); prey.stance = 'patrol'; (prey.seen ??= {}).UK = g.turn;
       navalAI(g, 'UK');
       expect(atSea(home)).toBe(false);
       const said = fleetWhy(g, home);
       seaStaff(g, 'UK', 'decks');
       expect(atSea(home)).toBe(true);
-      expect(home.zone).toBe(sea(g, 'Skagerrak'));
-      if (on) expect(fleetWhy(g, home)).toMatch(/^Your admirals: it puts out into the Skagerrak so that its carriers' aircraft can strike /);
+      expect(home.zone).toBe(sea(g, 'North Atlantic'));
+      expect(keptOut(g, home, home.zone, false)).toBeNull();
+      if (on) expect(fleetWhy(g, home)).toMatch(/^Your admirals: it puts out into the North Atlantic so that its carriers' aircraft can strike /);
       else expect(fleetWhy(g, home)).toBe(said);
     }
   });
@@ -415,6 +424,41 @@ describe('the carriers\' staff flies no strike wing of a fleet with his order (r
         expect(flown, kept).toEqual([]);
         expect(JSON.stringify(g.airFleets.filter((w) => w.ship === home.id)), kept).toBe(before);
       }
+    }
+  });
+});
+
+describe('the carriers\' sortie reads navalAI\'s keep-out (item 7, design director 26 Nov 17:57Z)', () => {
+  // (The carriers' sortie, seaStaff, is the base game's: it runs with the shore guns off. So its mend takes this switch's
+  // row: one desk does not override another's hold on a fleet. It reads navalAI's own test, navy.ts keptOut.)
+  it('his admirals keep the Home Fleet in; German bombers command the Skagerrak, where German ships lie in reach: off, the carriers\' desk sends it out there to strike; on, it does not', () => {
+    for (const on of [false, true]) {
+      const g = britain();
+      setStaffKeepsOrders(g, on);
+      expect(setDesk(g, 'navy', true)).toBe(true);
+      const home = named(g, 'Home Fleet');
+      const ger = named(g, 'Battle Fleet');
+      expect(sail(g, ger, home.station, 'patrol')).toBe(true);
+      ger.ships.bb += 30;
+      const prey = g.fleets.find((f) => f.nat === 'GER' && f.name !== 'Battle Fleet' && f.ships.ca + f.ships.dd > 0)!;
+      const skag = sea(g, 'Skagerrak');
+      expect(sail(g, prey, skag, 'patrol')).toBe(true);
+      // Germany's bombers over the Skagerrak, by more than the admirals' margin (navy.json air.avoid).
+      for (let k = 0; k < 40 && airOver(g, skag, 'UK', true) - airOver(g, skag, 'UK', false) <= NAVY.air.avoid + 5; k++) g.nations.GER.air *= 1.5;
+      expect(keptOut(g, home, skag, false)).toBe('air');
+      navalAI(g, 'UK');
+      expect(atSea(home)).toBe(false);
+      // The carriers' own sortie test still lets it out there: its side would be much the stronger with it.
+      expect(seaSide(g, skag, 'UK', false).total + fleetPower(g, home)).toBeGreaterThanOrEqual(CARRIERS.ai.sortie * seaSide(g, skag, 'UK', true).total);
+      seaStaff(g, 'UK', 'decks');
+      if (!on) {
+        expect(atSea(home)).toBe(true);
+        expect(home.zone).toBe(skag);
+        continue;
+      }
+      expect(home.zone === skag && atSea(home)).toBe(false);
+      // Wherever else it may go, it goes only where navalAI's own test lets a fleet go.
+      if (atSea(home)) expect(keptOut(g, home, home.zone, false)).toBeNull();
     }
   });
 });

@@ -19,7 +19,7 @@ import { fleetHulls } from './hulls';
 import { SIGHT, fogOn, sightOf } from './intel';
 import {
   laneCounts,
-  CLASSES, FLEETS, NAVY, atSea, boatsOut, closedTo, patrolRow, fuelLine, torpedoWords, escort, fit, afloatWatch, fleetPower, fleetReach, fleetsOf, harbourPatrol, huntShareOf, huntShareSunk, huntersIn, keptAfloat, keptByHand, laneLoss, openFleetRows, quality, screenGap, seaRng,
+  CLASSES, FLEETS, NAVY, atSea, boatsOut, closedTo, patrolRow, fuelLine, torpedoWords, escort, fit, afloatWatch, fleetPower, fleetReach, fleetsOf, harbourPatrol, homeAt, huntShareOf, huntShareSunk, huntersIn, keptAfloat, keptByHand, keptOut, laneLoss, openFleetRows, quality, screenGap, seaRng,
   passageWhy, sail, seaReckoned, seaRoutes, seaSide, seaWar, shipCount, shipList, sinkShips, torpedoRisk, whyNotEscort, staffKeepsOrdersOn, staffLeaves, namedCrossingSeas, type GunLine,
 } from './navy';
 import { lanesTo } from './resources';
@@ -1013,7 +1013,12 @@ export function shoreAI(g: Game, nat: string, gunline: GunLine | null = null): v
     for (const z of fleetReach(g, f)) {
       // (The shore guns, ruling 6: no fleet puts out to stand in under a gale.)
       if (on && inGale(g, z)) continue;
-      if (seaSide(g, z, nat, false).total + mine < FLEETS.ai.sortie * seaReckoned(g, z, nat).total) continue;
+      const own = seaSide(g, z, nat, false).total + mine, foe = seaReckoned(g, z, nat).total;
+      if (own < FLEETS.ai.sortie * foe) continue;
+      // (The shore guns, only with them on: no fleet puts out into a sea its admirals keep out of, the enemy's bombers
+      // commanding it or its own aircraft lately struck there, read by navalAI's own test [navy.ts keptOut; the design
+      // director's item 7, 26 November 2026 17:57Z].)
+      if (on && keptOut(g, f, z, homeAt(g, nat, z, own, foe))) continue;
       for (const id of g.seas[z].coast) {
         const v = worth(g.regions[id]);
         if (on && v > 0 && keptFor(f, z, g.regions[id])) continue;

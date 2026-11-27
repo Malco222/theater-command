@@ -23,7 +23,7 @@ import {
 import { raidFogOn, staffLook, staffWeigh, type StaffLook } from './airfog';
 import { allied, atWar, headline } from './game';
 import { INTEL, agentsOf, atWork, fogOn } from './intel';
-import { CLASSES, FLEETS, NAVY, airOver, atSea, fleetName, fleetPower, fleetReach, fleetsOf, inPassage, keptByHand, orderedTo, passageWhy, sail, seaReckoned, seaSide, shipCount, shipList, surfaceShips, zoneOf, staffKeepsOrdersOn, staffLeaves } from './navy';
+import { CLASSES, FLEETS, NAVY, airOver, atSea, fleetName, fleetPower, fleetReach, fleetsOf, inPassage, keptByHand, orderedTo, passageWhy, sail, seaReckoned, seaSide, shipCount, shipList, surfaceShips, zoneOf, staffKeepsOrdersOn, staffLeaves, homeAt, keptOut } from './navy';
 import { seaWhat, seaWhere } from './sea-words';
 import { RES, needOf } from './resources';
 import type { AirFleet, AirMission, Fleet, Game, Region, Ships } from './types';
@@ -938,7 +938,14 @@ export function seaStaff(g: Game, nat: string, what: 'all' | 'decks' | 'land' = 
     const keep = { zone: c.zone, stance: c.stance };
     let at = -1, plan: Blow | null = null;
     for (const z of fleetReach(g, c)) {
-      if (seaSide(g, z, nat, false).total + power < A.sortie * seaReckoned(g, z, nat).total) continue;
+      const own = seaSide(g, z, nat, false).total + power, foe = seaReckoned(g, z, nat).total;
+      if (own < A.sortie * foe) continue;
+      // (The staff keeps to fleets with an order, release 2, only with it on: the carriers' desk does not send out a fleet
+      // into a sea the admirals keep their fleets out of, the enemy's bombers commanding it or its own aircraft lately
+      // struck there; one desk does not override another's hold on a fleet. It reads navalAI's own test [navy.ts keptOut;
+      // the design director's item 7, 26 November 2026 17:57Z: this sortie is the base game's, run with the shore guns
+      // off, so it takes this switch's row]. Off, as before.)
+      if (staffKeepsOrdersOn(g) && keptOut(g, c, z, homeAt(g, nat, z, own, foe))) continue;
       // Weighed as it would be with the fleet there, and then everything is put back.
       c.zone = z; c.stance = 'patrol';
       const b = bestBlow(g, nat, lead, escorts, hit);

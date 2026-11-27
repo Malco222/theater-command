@@ -6524,6 +6524,27 @@ function invadedHere(g: Game, z: number, nat: string): boolean {
 }
 
 /**
+ * True where the homeland is being invaded across sea z (invadedHere) and the side of `nat`, with the fleet there, has a
+ * fighting chance: `own`, its strength in the sea with the fleet, at least half the enemy's (`foe`). Nothing keeps the
+ * admirals' fleet out of such a sea (keptOut), and it is the heaviest reason they weigh (navalAI).
+ */
+export const homeAt = (g: Game, nat: string, z: number, own: number, foe: number): boolean => invadedHere(g, z, nat) && own >= 0.5 * foe;
+
+/**
+ * What keeps a fleet of the computer's admirals out of sea z (navalAI's own test, and the one every sortie reads: the
+ * design director's item 7, 26 November 2026 17:57Z, "the same function, never a copy"): 'air' where the enemy's
+ * bombers command it (his aircraft over it outweigh its own side's by more than navy.json air.avoid), 'struck' where
+ * aircraft struck this fleet in that sea within carriers.json ai.shy months (the grand campaign), or null where nothing
+ * does. Neither holds where the homeland is being invaded across the sea and the fleet has a fighting chance there
+ * (`invaded`: homeAt). Read-only.
+ */
+export function keptOut(g: Game, f: Fleet, z: number, invaded: boolean): 'air' | 'struck' | null {
+  if (airOver(g, z, f.nat, true) - airOver(g, z, f.nat, false) > NAVY.air.avoid && !invaded) return 'air';
+  if (f.struck && f.struck[2] === z && g.turn - f.struck[0] <= CARRIERS.ai.shy && !invaded && carrierRules(g)) return 'struck';
+  return null;
+}
+
+/**
  * True where a sea lies off a port this nation's side stands round and ships can still feed (the grand campaign):
  * such a town is never starved while one sea off it is open, so a fleet is wanted there to close it.
  */
@@ -6961,10 +6982,12 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
       const e = seaReckoned(g, z, nat);
       const own = seaSide(g, z, nat, false).total + (f.zone === z && atSea(f) ? 0 : mine);
       // Keep out of water the enemy's bombers command, unless the homeland is being invaded across it and there is a fighting chance.
-      const invaded = invadedHere(g, z, nat) && own >= 0.5 * e.total;
-      if (airOver(g, z, nat, true) - airOver(g, z, nat, false) > NAVY.air.avoid && !invaded) { shy++; continue; }
-      // A fleet that aircraft have just struck in a sea keeps out of it for a while (the grand campaign).
-      if (f.struck && f.struck[2] === z && g.turn - f.struck[0] <= CARRIERS.ai.shy && !invaded && carrierRules(g)) continue;
+      // A fleet that aircraft have just struck in a sea keeps out of it for a while (the grand campaign). (keptOut, the
+      // one reading every sortie takes.)
+      const invaded = homeAt(g, nat, z, own, e.total);
+      const out = keptOut(g, f, z, invaded);
+      if (out === 'air') { shy++; continue; }
+      if (out) continue;
       // Enemy surface ships that could be brought to battle here. Submarines are no quarry for a battle fleet.
       let quarry = 0;
       for (const x of g.fleets) if (x.zone === z && atSea(x) && surfaceShips(x) > 0 && atWar(g, x.nat, nat)) quarry += fleetReckoned(g, x, nat);
@@ -6996,7 +7019,7 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
     // sails with a lane of its own side's that the raiders are bleeding and nobody guards, anywhere in its reach; and
     // failing that its destroyers hunt the submarines at work on its beat.
     if (seaWar(g) && f.duty === 'patrol' && !f.tied && bv <= 5) {
-      const clear = (z: number): boolean => !(airOver(g, z, nat, true) - airOver(g, z, nat, false) > NAVY.air.avoid) && !(f.struck && f.struck[2] === z && g.turn - f.struck[0] <= CARRIERS.ai.shy && carrierRules(g));
+      const clear = (z: number): boolean => keptOut(g, f, z, false) === null;
       const bare = FLEETS.ai.guard ? laneUnguarded(g, f, reach.filter(clear)) : null;
       if (bare && escort(g, f, bare.id)) { say(`It guards ${bare.name}: raiders are sinking its cargoes, and no other ship of yours guards it.`); continue; }
       // (The far side: it hunts wherever the enemy's boats are out within its reach, not on its own beat alone.)
