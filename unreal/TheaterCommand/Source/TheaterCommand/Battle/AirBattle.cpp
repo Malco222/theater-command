@@ -705,6 +705,24 @@ static FString SteadyEyeSky(FAirBattleState& S, double Distance, double Away)
 	return Part;
 }
 
+// (release 2: Brian, 27 November 2026 01:18:42Z to 01:18:58Z, "how about opening bomb bay doors and dropping bombs?",
+// "the lead plane should always be the one to drop first", "then they close the bomb bay doors") The Battle rules card's
+// "Bomb bay doors shut once the bay is clear" (FLandLive's rule "flyBombRun"; -TheaterAirBombRun on, -TheaterAirNoBombRun
+// off), read once as a battle opens into AirShow::Show::SetBombRun: on, a bomber's doors stay open a moment after her
+// last bomb and then shut; off, they shut as it goes, as before. Said in the log only when on: off, the log is as it was.
+static bool BombRunOn()
+{
+	return FLandLive::RuleNow(TEXT("flyBombRun"));
+}
+
+static void LogBombRun(const AirShow::Show& Show)
+{
+	if (Show.BombRun())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Bomb bay doors shut once the bay is clear\" (flyBombRun) on: each bomber's doors held open %.1f air s after her last bomb."), Show.StickSteady);
+	}
+}
+
 void AAirBattle::ReplayWhenReady(const FString& Key)
 {
 	PendingReplay = Key;
@@ -758,6 +776,8 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	S.Show.SetBoxKeep(BoxKeepOn());
 	S.bSteadyEye = SteadyEyeOn();
 	LogRows(S);
+	S.Show.SetBombRun(BombRunOn());
+	LogBombRun(S.Show);
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, S.Recording.Views.front().Groups, S.Recording.Seed);
 	S.Desk.Begin(S.Board, S.Recording.Views.front().Head.Me);
 	S.Card = S.Desk.CardOf(S.Recording.Card);
@@ -817,6 +837,8 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	S.Show.SetBoxKeep(BoxKeepOn());
 	S.bSteadyEye = SteadyEyeOn();
 	LogRows(S);
+	S.Show.SetBombRun(BombRunOn());
+	LogBombRun(S.Show);
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, First.Groups, 0);
 	S.Desk.Begin(S.Board, First.Head.Me);
 	// (Release 2, the scramble offer; Brian, 24 November 2026 22:21Z: "i want every air battle playable". With the Battle

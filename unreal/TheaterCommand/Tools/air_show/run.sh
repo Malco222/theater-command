@@ -202,6 +202,39 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
   "$HERE/air_b17_fine_test.cpp" "$SRC/Battle/AirNoseArt.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_b17_fine_test"
 "$OUT/air_b17_fine_test" "$ROOT/Content/Models" "$ROOT/Content/Data/NoseArt" "$SRC" || STATUS=1
+# The bomb run (Battle/AirShow's Bays and DropOnLead; the rules card's "Bomb bay doors shut once the bay is clear",
+# flyBombRun, Show::SetBombRun; Brian, 27 November 2026 01:18:42Z to 01:18:58Z: "how about opening bomb bay doors and
+# dropping bombs?", "the lead plane should always be the one to drop first", "then they close the bomb bay doors";
+# air_bomb_run_test.cpp says how it is judged). Bremen's B-17s and Oahu's level bombers, the row off and on: the lead's
+# stick first, or in his place the next at the head of the box when he is down, none before him; the box's doors open
+# together and full open before her first bomb; the bombs leaving level and nosing down; her doors shutting as her last
+# bomb leaves (off) or StickSteady after it (on). With the row off its report is ccc391215's to the byte
+# (data/bomb-run-off-ccc391215.txt); and the show's own checks with it on over every recording given
+# (AIR_SHOW_BOMB_RUN=1, their reports and tracks in $OUT/bomb-run).
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_bomb_run_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_bomb_run_test"
+"$OUT/air_bomb_run_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 || STATUS=1
+"$OUT/air_bomb_run_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 || STATUS=1
+if ! { "$OUT/air_bomb_run_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 0 && "$OUT/air_bomb_run_test" "$ROOT/Content/Data/AirBattles/oahu.json" 0; } > "$OUT/bomb-run-off.txt"; then
+  echo "FAIL: air_bomb_run_test failed with the bomb run's row off ($OUT/bomb-run-off.txt)"
+  STATUS=1
+elif ! cmp -s "$OUT/bomb-run-off.txt" "$HERE/data/bomb-run-off-ccc391215.txt"; then
+  echo "FAIL: with the bomb run's row off, air_bomb_run_test's report is not data/bomb-run-off-ccc391215.txt's"
+  STATUS=1
+else
+  echo "pass: with the bomb run's row off, Bremen's and Oahu's runs are ccc391215's, to the byte"
+fi
+mkdir -p "$OUT/bomb-run"
+for F in "$@"; do
+  if AIR_SHOW_BOMB_RUN=1 "$OUT/air_show_test" "$F" "$OUT/bomb-run" > "$OUT/bomb-run/$(basename "$F" .json).txt"; then
+    echo "pass: with the bomb run's row on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with the bomb run's row on, the show over $(basename "$F") ($OUT/bomb-run/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/bomb-run/$(basename "$F" .json).txt" || true
+    STATUS=1
+  fi
+done
 mkdir -p "$OUT/b17fine"
 AIR_SHOW_B17_FINE=1 "$OUT/air_show_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$OUT/b17fine" || STATUS=1
 # Turning airscrews (the Battle rules card's "Turning airscrews", row flyPropSpin; Brian, 26 November 2026 04:00Z: "the

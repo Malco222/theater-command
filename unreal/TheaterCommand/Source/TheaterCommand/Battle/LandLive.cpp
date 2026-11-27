@@ -219,6 +219,16 @@ namespace
 		// "fly" only so that FLandLive::Start passes it over with the air battles' other switches. The air battle reads it
 		// once a battle (AAirBattle::PropSpinOn); it is never sent to the land rules.)
 		{ TEXT("flyPropSpin"), TEXT("Turning airscrews"), TEXT("Every aircraft's airscrews are drawn turning at every distance: a soft haze far off, a blurred sweep close to; an engine stopped with its blades feathered shows them standing still. Off: past 300 m the blades stand still."), TEXT("TheaterAirNoPropSpin"), false, TEXT("TheaterAirPropSpin") },
+		// (Bomb bay doors shut once the bay is clear, release 2: Brian, 27 November 2026 01:18:42Z, "how about opening bomb
+		// bay doors and dropping bombs?", 01:18:50Z "the lead plane should always be the one to drop first", 01:18:58Z
+		// "then they close the bomb bay doors". A bomber's doors stay open a moment after her last bomb, while her
+		// bombardier sees the bay clear, and then shut as she turns away with her box, as the 8th Air Force's bombardiers
+		// did (AirShow::Show::SetBombRun); the doors opening together on the run and the lead's stick first, or his
+		// deputy's when he is down, were there before and stay either way. Looks only: nothing the rules count reads it.
+		// Off until the Mac and the art director pass it, then this row flips to on in one line; -TheaterAirBombRun turns
+		// it on for a run, -TheaterAirNoBombRun off. The air battle reads it once as a battle opens; it is never sent to
+		// the land rules.)
+		{ TEXT("flyBombRun"), TEXT("Bomb bay doors shut once the bay is clear"), TEXT("In the battle in the air, each bomber keeps her bomb bay doors open for a moment after her last bomb, while her bombardier sees that all have gone, and then closes them as she turns for home. Off: her doors start to close as her last bomb leaves, as before."), TEXT("TheaterAirNoBombRun"), false, TEXT("TheaterAirBombRun") },
 		// (Old wrecks, Brian 23 November 20:09Z: starts off as Scarred ground does, until the effects thread's wrecks pass the
 		// art director and 45 fps; -TheaterLandRuleOldWrecks turns it on for a run. The 3D's -TheaterLandOldWrecks=N and
 		// -TheaterLandOldWreckMonths=M stand-ins are other flags.)
@@ -426,7 +436,7 @@ bool FLandLive::Start(const FString& InKey, int32 InSeed, const FString& InMe, b
 		if (RuleKey.StartsWith(TEXT("fly"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("noseArt"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("unitColours"), ESearchCase::CaseSensitive)
 			|| RuleKey.Equals(TEXT("b17Fine"), ESearchCase::CaseSensitive))
 		{
-			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, noseArt, unitColours, b17Fine and those to come; the campaign and the air battle read them, the land rules never do)
+			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyBombRun, noseArt, unitColours, b17Fine and those to come; the campaign and the air battle read them, the land rules never do)
 		}
 		const bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
 		Switches += FString::Printf(TEXT(",\"%s\":%s"), LandRuleTable[R].Key, bOn ? TEXT("true") : TEXT("false"));

@@ -638,6 +638,22 @@ namespace AirShow
 		double LowFallM = 400.0;
 		double StickSteady = 1.5, RunBankMost = 2.0, RallyBankMost = 20.0, HeavyBankMost = 30.0, HeavyRollMost = 5.0;
 		/**
+		 * The bomb run, its doors shut once the bay is clear (FLandLive's row flyBombRun; Brian, 27 November 2026, 01:18:42Z
+		 * "how about opening bomb bay doors and dropping bombs?", 01:18:50Z "the lead plane should always be the one to
+		 * drop first", 01:18:58Z "then they close the bomb bay doors"). On, a level bomber's doors stay open StickSteady
+		 * air seconds after her last bomb, while her bombardier sees that all her bombs have gone, and only then start
+		 * to shut, as she rolls into her box's rally turn (AIR-SCENE.md item 8 has it so): "the bomb bay is checked to
+		 * see that all bombs have gone and then the doors are closed" (b17flyingfortress.de, the bombing mission); after
+		 * "Bombs Away" the bombardier "will take down his necessary data and close his doors" (the 303rd Bomb Group's
+		 * bombardiers' SOP, 15 October 1944). Off, they start to shut as her last bomb leaves (Tools/air_show/
+		 * air_bomb_run_test: 0.03 air s after it over Bremen), as before, to the byte. The rest of what Brian asked was
+		 * there before, and stays as it was either way (AIR-SCENE.md item 83): the box's doors open together on the run,
+		 * the lead's stick first and each of the others DropOnLeadLeast to DropOnLeadMost after it, the next at the head
+		 * of the box dropping first in his place when he is down, each bomb leaving level and nosing down as it falls.
+		 */
+		void SetBombRun(bool bOn) { bBombRun = bOn; }
+		bool BombRun() const { return bBombRun; }
+		/**
 		 * Smooth flying (Brian, 24 November, on the film of a raid flown from the campaign: "why is the plane shaking in
 		 * the test video?", "i want the flying to be smooth and very realistic"). Measured (Tools/air_show/
 		 * air_smooth_probe): every fighter in formation kicked its wings up to 2 degrees in one frame, five times a
@@ -1202,6 +1218,7 @@ namespace AirShow
 		bool bSmooth = true;                 // (SetSmooth)
 		bool bBoxKeep = true;                // (SetBoxKeep)
 		long PilotSteps = 0;                 // the pilots' steps flown so far (Craft::PlaceStep)
+		bool bBombRun = false;               // (SetBombRun)
 		/** How far ahead of the battle time shown the formations' velocities are read (GroupVelocity): PathSpan where
 		 * the views in hand reach that far (a live raid's always do: its rules run a battle second ahead), less where a
 		 * recording's next view has yet to come, and never moved faster than the clock, so that a view's coming is

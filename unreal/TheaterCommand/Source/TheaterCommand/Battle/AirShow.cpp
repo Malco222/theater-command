@@ -5005,7 +5005,10 @@ namespace AirShow
 			const bool bOnRun = bLevel && !C.bDropped && ((!bBoxDone && Run >= 1.0 - Lead && Run > 0.0) || C.DropDue >= 0.0);
 			// (held open through the stick; as its last bomb leaves her bombardier closes them, shut BayShutS later, while
 			// she still flies wings level on her heading StickSteady more, and then she rolls into her box's rally turn)
-			const bool bWant = (bLevel && bOnRun) || (C.bStickBay && C.StickLeft > 0);
+			// (the bomb run, SetBombRun: held open StickSteady after her last bomb, while her bombardier sees the bay clear;
+			// off, shut as it goes, as before)
+			const bool bClearing = bBombRun && C.bStickBay && C.StickLeft == 0 && C.StickDone >= 0.0 && AirT < C.StickDone + StickSteady;
+			const bool bWant = (bLevel && bOnRun) || (C.bStickBay && C.StickLeft > 0) || bClearing;
 			if (Dt > 0.0) C.Bay = bWant ? std::min(1.0, C.Bay + Dt / std::max(0.1, BayOpenS)) : std::max(0.0, C.Bay - Dt / std::max(0.1, BayShutS));
 			// (her doors full open on her run: from now her heading is held until her stick has gone, Pilot)
 			if (bOnRun && C.Bay >= 1.0 && !C.bRunHeld) { C.bRunHeld = true; C.RunHdg = C.Hdg; }

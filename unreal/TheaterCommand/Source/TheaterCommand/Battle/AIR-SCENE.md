@@ -1578,3 +1578,50 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    guess: ground smoke or rain behind a bomber may draw over its discs there, as over the air fight's tracers today);
    no ghost trail behind the haze when the camera pans with the formation (TSR, a guess); no grey checkered discs
    anywhere (M_ScrewHaze missing on a copy). Off: the picture exactly as before, compared with the branch's base.
+
+83. **The bomb run: the doors open, the lead drops first, the doors shut once the bay is clear** (release 2; Brian, 27
+   November 2026 01:18:42Z: "how about opening bomb bay doors and dropping bombs?", 01:18:50Z: "the lead plane should
+   always be the one to drop first", 01:18:58Z: "then they close the bomb bay doors"). Most of it was there before
+   (item 8, and the drop on the lead's), and stays as it was with the row on or off. Measured as it is
+   (Tools/air_show/air_bomb_run_test, Bremen's B-17s, the row off):
+   - the doors: the box's doors open together on its run (BayLead, 10 air s before the run is done): they start to open
+     10.0 to 11.4 air s before her first bomb, within 0.0 air s of each other, and are full open 7.5 to 9.0 before it;
+   - the lead first (Show::DropOnLead): the bomber at the head of the box (Show::BoxLead, the first place of the box
+     flying hers) lets his stick go first, and each of the others hers as her bombardier sees his bombs leave,
+     DropOnLeadLeast to DropOnLeadMost after his first. Over Bremen the box's lead as it set out (13) was shot down
+     before the drop, and the next at its head (17) dropped first, the rest 0.67 to 1.47 air s after him (the middle
+     0.87), none before; over Oahu the Kates' the same (0.93 to 1.73 s after their lead's). The 303rd Bomb Group's
+     bombardiers' SOP of 15 October 1944 has it so: "all wing Bombardiers will drop their bombs on their respective
+     section Leader's release", and a deputy takes the lead when he is down ("The Leader of the Low Squadron will be
+     the Deputy Leader if the Leader aborts or cannot bomb before the I.P.");
+   - the bombs: each leaves level with her and noses down as it falls (0.3 degrees nose down as it leaves, 7.0 a
+     second into the fall, 20.0 at 3 s, 36.6 at 6 s, the middles of 96 bombs); a bomber with no bay (Oahu's Kates,
+     each with her one bomb slung under her) has no doors;
+   - the doors shut: they started to shut 0.03 air s after her last bomb and were shut 2.5 air s (BayShutS) later,
+     where item 8 has them start "about 1.5 s after the last bomb". That is the one thing built here.
+   **Bomb bay doors shut once the bay is clear** (FLandLive's rule `flyBombRun`; `-TheaterAirBombRun` on for a run,
+   `-TheaterAirNoBombRun` off; AirShow::Show::SetBombRun, off in the flight core too), off until the Mac and the art
+   director pass it, read once as a battle opens (AAirBattle::BeginReplay, BeginLive), never sent to the land rules.
+   Looks only: nothing the rules count reads it, and no aircraft flies differently for it (air_show_test's tracks with
+   it on are the tracks with it off). On, a level bomber's doors stay open StickSteady (1.5 air s) after her last
+   bomb, while her bombardier sees that all her bombs have gone and she still flies wings level on her heading, and
+   only then start to shut, as she rolls into her box's rally turn (Show::Bays): "the bomb bay is checked to see that
+   all bombs have gone and then the doors are closed" (b17flyingfortress.de, the bombing mission), and after "Bombs
+   Away" the bombardier "will take down his necessary data and close his doors and shut off the power switches" (the
+   303rd's bombardiers' SOP). Over Bremen, on: they start to shut 1.53 air s after her last bomb and are shut 2.5 air s
+   later (open 15.7 to 17.1 air s in all, where they were 14.2 to 15.6). Off: as before, to the byte. The log, only
+   with it on: "Air battle: "Bomb bay doors shut once the bay is clear" (flyBombRun) on: each bomber's doors held open
+   1.5 air s after her last bomb."
+   The cloud tests (run.sh): air_bomb_run_test over Bremen and Oahu with the row on (the bomber at the head of the box
+   first, none before him; the box's doors open together, within a second, and full open before her first bomb; her
+   doors start to shut StickSteady after her last bomb, and are shut within BayShutS more; the bombs leave level and
+   nose down), its report with the row off to the byte with ccc391215's (data/bomb-run-off-ccc391215.txt), and
+   air_show_test over every recording with it on (AIR_SHOW_BOMB_RUN=1: each bay's doors shut within StickSteady and
+   BayShutS of her last bomb).
+   Not built, for Brian: how long before the release the real doors stood open (the run from the IP was minutes;
+   here they open 10 s before, BayLead); the deputy here is the next at the head of the box, where the 303rd's was the
+   low squadron's leader; and an He 111 stowed her bombs nose up in cells and they left her tail first, where here
+   every bomb leaves level.
+   Look for (`-TheaterAirBombRun`, then `-TheaterAirNoBombRun`): Bremen's B-17s on their run from a chase on one and
+   from the strategy camera: the box's doors swinging down together; the lead's stick first, then the rest; after her
+   last bomb her doors still open a breath while she flies on level, then shutting slowly as she rolls into the turn.
