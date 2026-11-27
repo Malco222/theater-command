@@ -773,6 +773,12 @@ namespace AirShow
 		void SetGunLine(bool bOn) { bGunLine = bOn; }
 		bool GunLine() const { return bGunLine; }
 		double GunLineM = 5.0, GunLineWait = 0.75;
+		/** (SetGunLine) Whether a loss whose time is up still waits for a window's line to clear (Advance): GiveGunners
+		 * marked it at the air time Marked (its Held's LineWaitAt, -1: never) in a frame's FireGuns, a window bearing on
+		 * its fighter with a friend in his line, and Advance reads the mark at Now, the next frame, its clock Step on. The
+		 * mark of the frame before, and a tenth of a second more, at whatever pace the clock runs: x4 at a low frame rate,
+		 * or the x10 run home. */
+		static bool LineWaits(double Marked, double Now, double Step) { return Marked >= 0.0 && Marked >= Now - Step - 0.1; }
 		/**
 		 * Drop on the lead and the rally (Brian, 22 November 04:11Z). A level bombing box lets its bombs go on its lead:
 		 * his stick first, and each of the others as her bombardier sees his bombs leave, DropOnLeadLeast to
@@ -1158,6 +1164,7 @@ namespace AirShow
 			/** (SetGunLine) The air time his line was first crossed by a friend, of the frames it has been crossed since
 			 * he last fired (-1: clear); and whether it ever has been. */
 			double LineSince = -1.0;
+			double LineLast = -1.0; // (the air time a friend in his line last held him: -1, never)
 			bool bLineWaited = false;
 			bool bLineEvent = false; // (its Held's bLineEvent, kept while it is booked)
 		};

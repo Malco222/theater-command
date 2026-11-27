@@ -406,7 +406,32 @@ int main(int Argc, char** Argv)
 	int Plays = 2;
 	if (const char* P = std::getenv("AIR_GUN_LINE_PLAYS")) Plays = std::max(1, std::atoi(P));
 	const bool bTell = std::getenv("AIR_GUN_LINE_TELL") != nullptr;
+	// (AIR_GUN_LINE_WANT_KILLS=1, as run.sh flies its fixture whose battle counts gunners' kills: the recording must give
+	// the kill rows below kills to judge, and the row on must have flown its waits for a friend's line, not passed them as
+	// 0 of 0)
+	const bool bWantKills = std::getenv("AIR_GUN_LINE_WANT_KILLS") && std::string(std::getenv("AIR_GUN_LINE_WANT_KILLS")) == "1";
 	int Failed = 0;
+	// The hold of a loss whose time is up while a window bears on its fighter with a friend in its line (Show::Advance,
+	// Show::LineWaits): GiveGunners marks it in one frame's FireGuns, and Advance reads the mark the next frame, its clock
+	// a frame's air time on. No recording's play comes to it, so it is asked here: it must read the mark of the frame
+	// before at every pace the game runs, 60 and 30 frames a second at x1 (0.033 and 0.067 air s a frame), x4 at 30 and
+	// at 10 or fewer (0.133; 0.4, AirDesk's real step held to 0.1 s), the x10 run home at 60 and at 10 (0.333, 2.0); and
+	// never a mark older than the frame before by more than a tenth of a second, nor none (-1).
+	{
+		std::string Bad;
+		for (const double AirDt : { 2.0 / 60.0, 2.0 / 30.0, 4.0 / 30.0, 0.4, 20.0 / 60.0, 2.0 })
+		{
+			const double Marked = 700.0, Next = Marked + AirDt;
+			char Buf[96];
+			std::snprintf(Buf, sizeof Buf, " %.3f", AirDt);
+			if (!AirShow::Show::LineWaits(Marked, Next, AirDt)) Bad += std::string(Buf) + " (the frame before's mark not read)";
+			if (AirShow::Show::LineWaits(Marked, Next + AirDt + 0.11, AirDt)) Bad += std::string(Buf) + " (a mark a frame and 0.11 s older than that read)";
+			if (AirShow::Show::LineWaits(-1.0, Next, AirDt)) Bad += std::string(Buf) + " (no mark read)";
+		}
+		std::printf("%s the hold of a loss whose time is up reads the window's mark of the frame before at every pace (0.033 to 2.0 air s a frame)%s\n", Bad.empty() ? "ok  " : "FAIL",
+		            Bad.empty() ? "" : (": at" + Bad).c_str());
+		Failed += Bad.empty() ? 0 : 1;
+	}
 	// The row as the game reads it (AIR_GUN_LINE_SOURCE: Source/TheaterCommand, as run.sh sets it). Text, not compiled
 	// here: the card's row off unless asked and its flags, never sent to the land rules (a "fly" row), read as each battle
 	// opens (a recording's and a live one's), and the flight core's switch off unless set.
@@ -512,6 +537,8 @@ int main(int Argc, char** Argv)
 		const long OnWaited = Sum(On, [](const LineWatch& W) { return W.Check.GunLineKills; }), OnHanded = Sum(On, [](const LineWatch& W) { return W.Check.GunLineKillsHanded; });
 		const long OnHeldStruck = Sum(On, [](const LineWatch& W) { return W.Check.GunLineKillsStruck; }), OnHeldUnstruck = Sum(On, [](const LineWatch& W) { return W.Check.GunLineKillsUnstruck; });
 		const long OffFalls = Sum(Off, [](const LineWatch& W) { return W.Check.Falls; }), OnFalls = Sum(On, [](const LineWatch& W) { return W.Check.Falls; });
+		const long OnSkips = Sum(On, [](const LineWatch& W) { return W.Check.GunLineSkips; });
+		const long OnHandedAll = Sum(On, [](const LineWatch& W) { return W.Check.GunLineHanded; });
 		std::printf("  over the plays, off then on: gunners' stream frames %ld, %ld; crossing a friend %ld (%s), %ld (%s); streams crossing a friend %ld, %ld; rounds through or within 3 m of one %ld, %ld;"
 		            " ended within 6 m of one %ld, %ld; fire share %s, %s; gunners' kills seen struck first %ld, %ld of %ld; of the kills shown, their gunner's stream crossing a friend %ld, %ld;"
 		            " with the row on, counted kills that waited for a friend %ld, handed to another window %ld, of all a friend held then struck %ld, shown with no strike %ld; falls %ld, %ld\n",
@@ -519,12 +546,12 @@ int main(int Argc, char** Argv)
 		            Pc(OffMounts, OffSees).c_str(), Pc(OnMounts, OnSees).c_str(), OffSeen, OnSeen, OffKills, OffKillsCrossing, OnKillsCrossing, OnWaited, OnHanded, OnHeldStruck, OnHeldUnstruck, OffFalls, OnFalls);
 		struct Row
 		{
-			const char* Name;
+			std::string Name;
 			bool bOk;
 			std::string Got, Want;
 		};
 		const long SeenFloor = OffSeen - (OffSeen + 9) / 10;
-		const std::vector<Row> Rows = {
+		std::vector<Row> Rows = {
 			{ "row on: no gunner fires with a friend in his line", OnCross3 == 0, std::to_string(OnCross3) + " stream frames of " + std::to_string(OnFrames), "0 within 3 m of her reach (the row holds at 5)" },
 			{ "row on: no gunner's round is drawn through or by a friend", OnNear == 0, std::to_string(OnNear) + " rounds through or within 3 m of a friend's airframe", "0" },
 			{ "no strike is drawn on a friend", OnFriendStrikes == 0, std::to_string(OnFriendStrikes) + ", off and on", "0" },
@@ -534,9 +561,19 @@ int main(int Argc, char** Argv)
 			  std::to_string(OnHeldUnstruck) + " of " + std::to_string(OnHeldStruck + OnHeldUnstruck) + " a friend in a line held, shown with no strike", "0 (each struck by a window with a clear line)" },
 			{ "a model falls as often either way", OnFalls == OffFalls, std::to_string(OnFalls) + " (off " + std::to_string(OffFalls) + ")", "the same" },
 		};
+		if (bWantKills)
+		{
+			// (the kill rows above judge something: the battle counts gunners' kills in these plays; and with the row on a
+			// window was passed over for a friend in its line to a counted fighter, GiveGunners, a counted burst waited
+			// for one, FireGuns, and one was handed back to be taken up by a window with a clear line)
+			Rows.push_back({ "the battle counts gunners' kills here (AIR_GUN_LINE_WANT_KILLS)", OffKills > 0, std::to_string(OffKills) + " over the plays",
+			                 "at least 1, or the kill rows above pass as 0 of 0" });
+			Rows.push_back({ "row on: windows passed over for a friend in their line, counted bursts that waited for one, bursts handed back", OnSkips > 0 && OnWaited > 0 && OnHandedAll > 0,
+			                 std::to_string(OnSkips) + " windows, " + std::to_string(OnWaited) + " bursts, " + std::to_string(OnHandedAll) + " handed back", "at least 1 of each" });
+		}
 		for (const Row& R : Rows)
 		{
-			std::printf("  %s %s: %s (want %s)\n", R.bOk ? "ok  " : "FAIL", R.Name, R.Got.c_str(), R.Want.c_str());
+			std::printf("  %s %s: %s (want %s)\n", R.bOk ? "ok  " : "FAIL", R.Name.c_str(), R.Got.c_str(), R.Want.c_str());
 			Failed += R.bOk ? 0 : 1;
 		}
 	}

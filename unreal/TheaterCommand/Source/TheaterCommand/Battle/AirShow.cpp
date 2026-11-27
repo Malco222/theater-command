@@ -7632,8 +7632,12 @@ namespace AirShow
 					// (he lost it, or could not get on it, before a round struck: another may take it up; what he
 					// has in the air may yet land)
 					// (the row "flyGunLine": nor when a friend has been in his line GunLineWait or more with no round of it
-					// struck: handed back, for a window with a clear line to take up, as one lost is)
-					const bool bHandBack = bGunLine && S->First < 0.0 && S->LineSince >= 0.0 && AirT - S->LineSince >= GunLineWait;
+					// struck: handed back, for a window with a clear line to take up, as one lost is. Counted from his true
+					// aim, OnAt, not from his ranging stream, which reaches past the fighter where GiveGunners never looked;
+					// and only while a friend still held him the frame before, FireGuns' last, not a line that has cleared
+					// while his gun was off it)
+					const bool bHandBack = bGunLine && S->First < 0.0 && S->LineSince >= 0.0 && AirT - std::max(S->LineSince, S->OnAt) >= GunLineWait
+						&& S->LineLast >= AirT - Dt - 1e-6;
 					if (bHandBack) Handing.insert(S->Id);
 					if ((bBears || bComing) && (S->First >= 0.0 || AirT - S->Booked < 7.0) && !bHandBack)
 					{
@@ -7769,6 +7773,7 @@ namespace AirShow
 				{
 					Check.GunLineCarrying++;
 					if (S->LineSince < 0.0) S->LineSince = AirT;
+					S->LineLast = AirT;
 					if (!S->bLineWaited)
 					{
 						S->bLineWaited = true;
@@ -8166,8 +8171,9 @@ namespace AirShow
 			// (its time up, a fighter the gunners are to have and one coming into their reach: until it is there)
 			if (Later[K].bForShot && !bEnded && Later[K].At <= AirT && AwaitsGunners(Later[K])) Later[K].At = AirT + 0.25;
 			// (the row "flyGunLine": its time up while a window bears on a fighter it is for, a friend in his line: until
-			// that line clears, never more than 30 s in all, as above; LineWaitAt is never set with the row off)
-			if (bGunLine && Later[K].bForShot && !bEnded && Later[K].At <= AirT && Later[K].LineWaitAt >= AirT - 0.1 && AirT - Later[K].Since < 30.0)
+			// that line clears, never more than 30 s in all, as above; LineWaitAt is never set with the row off. Marked in
+			// the last frame's FireGuns, AirDt ago: LineWaits)
+			if (bGunLine && Later[K].bForShot && !bEnded && Later[K].At <= AirT && LineWaits(Later[K].LineWaitAt, AirT, AirDt) && AirT - Later[K].Since < 30.0)
 			{
 				if (!Later[K].bLineHeldOn && Later[K].E.What == "air:lost") Check.GunLineHeldOn++;
 				Later[K].bLineHeldOn = true;

@@ -1718,3 +1718,16 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    from the close view on a bomber in the box as the fighters come through: off, now and then a stream from a waist or
    tail gun runs along or past the next bomber's wing, or stops on her; on, none does, and the box still fires on every
    fighter that comes in. The fighters the gunners bring down still go down (the dispatch tells the same losses).
+   Mended after review (row on only; off is still the head's to the byte: track CSVs and the air show and gun line
+   tests' row-off reports match on Bremen, Midway and Oahu, timings aside). The hold of a loss whose time is up while a
+   window bears with a friend in its line read GiveGunners' mark, made a frame earlier, only when a frame was 0.1 air s or
+   shorter, so at x4 below 40 frames a second or in the x10 run home it never held; it now reads the mark of the frame
+   before at any pace (Show::LineWaits). A gunner hands a counted burst back only GunLineWait after his true aim (OnAt),
+   not while still ranging past the fighter where GiveGunners never looked, and only if a friend held him the frame
+   before (Shot::LineLast), not a line that cleared while his gun was off it: over four row-on plays the typical join's
+   hand-backs went from 4 (two while ranging, two 0.2 and 0.6 s after his last hold, one booked again to the same mount
+   the next frame) to 3, the escorted join's from 1 to 0, none early or stale; seen struck first and no loss shown
+   without its strike as before. run.sh now also flies the gun line test on Tools/air_show/data/bremen-b17-typical.json
+   (the Content raids count no gunners' kill, so their kill checks passed as 0 of 0) with AIR_GUN_LINE_WANT_KILLS=1,
+   failing unless kills are counted there and a window was passed over, a counted burst waited and one was handed back;
+   and the test asks LineWaits directly at every pace from 0.033 to 2.0 air s a frame, since no play reaches that hold.
