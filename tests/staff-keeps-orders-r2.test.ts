@@ -14,7 +14,8 @@
 //   why     a fleet his admirals said waits in harbour is sent out (to shell, or to fly its carriers' strikes) and its
 //           page still says it waits in harbour;
 //   B       flying the strike wing of a fleet he has ordered, or of a task force, is borrowing that fleet (the design
-//           director, 26 November 2026 17:19Z): the carriers' staff (seaStaff) flies it from where it lies, at sea too.
+//           director, 26 November 2026 17:19Z): the carriers' staff (seaStaff) flies it from where it lies, at sea too;
+//           and with the air war handed too, the air staff (airAI's raids) flies it on a raid of its own.
 //   item 5  handing him the navy clears every fleet's own order (1.5.1), but a task force stays his, month after month
 //           (the design director, 26 November 2026 17:57Z: pinned here);
 //   item 6  the shadow relay's fresh squadron (shadow.ts reliefFor) is taken from harbour whatever its orders: a fleet he
@@ -25,7 +26,7 @@
 //           keptOut; the carriers' sortie is the base game's, so it takes this switch's row).
 import { describe, expect, it } from 'vitest';
 import stage from '../data/campaign/stage.json';
-import { CARRIERS } from '../src/campaign/air';
+import { CARRIERS, airAI } from '../src/campaign/air';
 import { seaStaff } from '../src/campaign/carriers';
 import { setDesk } from '../src/campaign/depth';
 import { handOver, staffMonth } from '../src/campaign/desks';
@@ -468,6 +469,54 @@ describe('the carriers\' staff flies no strike wing of a fleet with his order (r
         expect(flown, kept).toEqual([]);
         expect(JSON.stringify(g.airFleets.filter((w) => w.ship === home.id)), kept).toBe(before);
       }
+    }
+  });
+});
+
+describe('nor does the air staff (ruling B: whichever desk flies it)', () => {
+  it('his hand-ordered carrier fleet, a task force the same, the navy and the air war with his staff: off, the air staff flies its wing on a raid; on, nothing flies from it and its wings are untouched', () => {
+    for (const kept of ['hand', 'task'] as const) {
+      for (const on of [false, true]) {
+        const g = britain();
+        setStaffKeepsOrders(g, on);
+        setTaskForce(g, true);
+        expect(setDesk(g, 'navy', true)).toBe(true);
+        expect(setDesk(g, 'air', true)).toBe(true);
+        const home = named(g, 'Home Fleet');
+        expect(home.ships.cv).toBeGreaterThan(0);
+        expect(orderFleet(g, home.id, sea(g, 'North Sea'), 'patrol')).toBe(true);
+        if (kept === 'task') { expect(makeTask(g, home)).toBe(true); delete home.ordered; }
+        expect(staffLeaves(g, home)).toBe(on);
+        const wings = g.airFleets.filter((w) => w.ship === home.id);
+        expect(wings.some((w) => w.kind === 'bmr')).toBe(true);
+        // His land bombers have flown this month: only the carriers' wings are left to lead a raid.
+        for (const w of g.airFleets) if (w.nat === 'UK' && w.ship === undefined && w.kind !== 'ftr') w.flew = g.turn;
+        const before = JSON.stringify(wings);
+        const reports = g.airReports.length;
+        airAI(g, 'UK');
+        const flown = g.airReports.slice(reports).filter((r) => r.attNat === 'UK' && r.att.some((s) => wings.some((w) => w.id === s.id)));
+        if (!on) {
+          expect(flown.length, kept).toBeGreaterThan(0);
+          continue;
+        }
+        expect(flown, kept).toEqual([]);
+        expect(JSON.stringify(g.airFleets.filter((w) => w.ship === home.id)), kept).toBe(before);
+      }
+    }
+  });
+  it('a carrier fleet he has not ordered is the staff\'s as before, on and off: its wing is reset and may fly', () => {
+    for (const on of [false, true]) {
+      const g = britain();
+      setStaffKeepsOrders(g, on);
+      expect(setDesk(g, 'navy', true)).toBe(true);
+      expect(setDesk(g, 'air', true)).toBe(true);
+      const home = named(g, 'Home Fleet');
+      expect(sail(g, home, sea(g, 'North Sea'), 'patrol')).toBe(true);
+      expect(staffLeaves(g, home)).toBe(false);
+      const wing = g.airFleets.find((w) => w.ship === home.id && w.kind === 'bmr')!;
+      wing.mission = 'rest';
+      airAI(g, 'UK');
+      expect(wing.mission, String(on)).not.toBe('rest');
     }
   });
 });

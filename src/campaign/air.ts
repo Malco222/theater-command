@@ -27,7 +27,10 @@ import { fighterMonth, fighterTypesOn, lawK, typeEdge } from './fighters';
 import { armsOf, intoPool, unitsDecide, wayNow } from './units';
 import { SKY } from '../battle/air/book';
 import { dcOf, flakMul, hasTech, shipKit, shipRule, type GunStage, type ShipResearch } from './tech';
-import { NAVY, afloatWatch, aswKit, atSea, fleetsNamed, passageWhy, keptAfloat, keptAfloatPast, shipCount, shipList, sinkShips, surfaceShips, toughOf, wholeShares, zoneOf } from './navy';
+import {
+  NAVY, afloatWatch, aswKit, atSea, fleetsNamed, passageWhy, keptAfloat, keptAfloatPast, shipCount, shipList, sinkShips, staffKeepsOrdersOn, staffLeaves, surfaceShips,
+  toughOf, wholeShares, zoneOf,
+} from './navy';
 import { patrolFigures, patrolMet, patrolOn, patrolReach, patrolStaff } from './seapatrol';
 import { fleetKnown, seaStaff, syncWings } from './carriers';
 import { muster, theUnit, trainedEdge } from './bombers';
@@ -4049,7 +4052,16 @@ export function airAI(g: Game, nat: string, ph?: PlanPhase | null, skies?: numbe
   const n = g.nations[nat];
   // His air staff leaves the carriers' wings to whoever runs his navy.
   // (Air campaigns, ruling 236.2: a group flying in a campaign is the campaign's, and the staff leaves it alone.)
-  const mine = airFleetsOf(g, nat).filter((f) => (!afloat(f) || !byHand(g, nat, 'navy')) && !inCampaign(g, f));
+  // (The staff keeps to fleets with an order, release 2, only with it on: flying the strike wing of a fleet the player
+  // has ordered, or of a task force, is borrowing that fleet [the design director's ruling B, 26 November 2026 17:19Z],
+  // whichever desk flies it. The air desk leaves the wings of every carrier the carriers' desk passes over, with the one
+  // test both use [navy.ts staffLeaves: his own order, a task force, a fleet of a navy that keeps its harbours], as it
+  // leaves them all while his navy is in his own hands. Off, nothing is read and every wing is the air desk's as before.)
+  const lent = (f: AirFleet): boolean => {
+    const c = staffKeepsOrdersOn(g) && afloat(f) ? carrierOf(g, f) : null;
+    return !!c && staffLeaves(g, c);
+  };
+  const mine = airFleetsOf(g, nat).filter((f) => (!afloat(f) || !byHand(g, nat, 'navy')) && !inCampaign(g, f) && !lent(f));
   // A group that has flown this month already stays away until the next.
   for (const f of mine) if (f.flew !== g.turn) { f.mission = 'support'; f.target = -1; }
   // (Its ground support is decided afresh each month, once its fighters are based: closeStaff.)
