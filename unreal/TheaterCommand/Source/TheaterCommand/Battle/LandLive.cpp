@@ -246,6 +246,17 @@ namespace
 		// director pass it, then this row flips to on in one line; -TheaterAirBoxKeep turns it on for a run,
 		// -TheaterAirNoBoxKeep off. The air battle reads it once as a battle opens; it is never sent to the land rules.)
 		{ TEXT("flyBoxKeep"), TEXT("Each bomber keeps her place in her box"), TEXT("In the battle in the air, each bomber keeps her own place in her box as it loses others, and closes up gently instead of weaving across it. Off: the bombers renumber their places at each loss and weave to them, as before."), TEXT("TheaterAirNoBoxKeep"), false, TEXT("TheaterAirBoxKeep") },
+		// (Bombers fly a tight combat box, release 2: Brian, 27 November 2026 01:22:39Z, with a picture of the Bremen raid,
+		// "why are all the bombers skattered like this? was this normal?". A day bomber box is laid at the 8th Air Force's
+		// own spacing, the B-17 Pilot Training Manual's and the 303rd Bomb Group's: 50 feet off the next one's wingtip
+		// and tail, each flight 75 feet over or under the next, instead of from the rules' own width and depth, which
+		// spread Bremen's 24 three times as wide as a real box; it opens to the 1942 spacing only when the rules have it
+		// loose, and spreads when they have it broken (AirShow::Show::SetTightBox). Not by night, nor a torpedo or dive
+		// bombers' group. Looks only: the rules' counts are untouched. It needs the row above on as well (with it off the
+		// stragglers fall out of the box across it). Off until the Mac and the art director pass it, then this row flips to
+		// on in one line; -TheaterAirTightBox turns it on for a run, -TheaterAirNoTightBox off. The air battle reads it once
+		// as a battle opens; it is never sent to the land rules.)
+		{ TEXT("flyTightBox"), TEXT("Bombers fly a tight combat box"), TEXT("In the battle in the air, a day bomber box flies as close as the real ones did, 50 feet between wingtips and each flight stepped 75 feet up or down, and opens out only when the battle has it shaken or broken. Needs the row above on. Off: the box spread as wide as the battle's own width, as before."), TEXT("TheaterAirNoTightBox"), false, TEXT("TheaterAirTightBox") },
 		// (Japan's own tank and gun, release 2: the Japan and Pacific thread's finding of 25 November, that Japan fought
 		// in a borrowed light tank and a German howitzer. Looks only, a campaign battle's only, off until the art
 		// director and a Mac reading pass them; -TheaterLandRuleJapan turns it on for a run.)
@@ -426,7 +437,7 @@ bool FLandLive::Start(const FString& InKey, int32 InSeed, const FString& InMe, b
 		if (RuleKey.StartsWith(TEXT("fly"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("noseArt"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("unitColours"), ESearchCase::CaseSensitive)
 			|| RuleKey.Equals(TEXT("b17Fine"), ESearchCase::CaseSensitive))
 		{
-			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, noseArt, unitColours, b17Fine and those to come; the campaign and the air battle read them, the land rules never do)
+			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, noseArt, unitColours, b17Fine and those to come; the campaign and the air battle read them, the land rules never do)
 		}
 		const bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
 		Switches += FString::Printf(TEXT(",\"%s\":%s"), LandRuleTable[R].Key, bOn ? TEXT("true") : TEXT("false"));

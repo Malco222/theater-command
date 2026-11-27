@@ -614,6 +614,7 @@ namespace
 		Show.DeckReach = Like.DeckReach;
 		Show.DeckBase = Like.DeckBase;
 		Show.MostGuns = Like.MostGuns;
+		Show.SetTightBox(Like.TightBox());
 		double Lower = 0.0;
 		if (LowTo > 0.0)
 		{
@@ -696,6 +697,9 @@ int main(int Argc, char** Argv)
 	AirShow::Show Show(Rec.Seed ? Rec.Seed : 238);
 	AirFeed::Apply(Rec.Board, Show);
 	Show.Eye = AirShow::Vec(Rec.Board.TargetX, Rec.Board.TargetY - 6000.0, 5000.0);
+	// (the tight combat box, Show::SetTightBox: AIR_SHOW_TIGHT_BOX=1 plays the recording with its row on, every check
+	// as it is; unset, the show as it was)
+	if (const char* Tight = std::getenv("AIR_SHOW_TIGHT_BOX")) Show.SetTightBox(std::string(Tight) == "1");
 	// Each bomber's bay, as the scene hands it to the core from the shape it draws (its model files beside the
 	// recordings: Content/Data/AirBattles -> Content/Models; the scene's names for the battle's models).
 	{

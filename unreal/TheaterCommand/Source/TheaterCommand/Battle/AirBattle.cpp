@@ -679,10 +679,26 @@ static bool BoxKeepOn()
 	return FLandLive::RuleNow(TEXT("flyBoxKeep"));
 }
 
+// (release 2: Brian, 27 November 2026 01:22:39Z, with a picture of the Bremen raid, "why are all the bombers skattered
+// like this? was this normal?") The Battle rules card's "Bombers fly a tight combat box" (FLandLive's rule "flyTightBox";
+// -TheaterAirTightBox on, -TheaterAirNoTightBox off), read once as a battle opens into AirShow::Show::SetTightBox: on, a
+// day bomber box is laid at the 8th Air Force's own spacing (AirShow::TightSlotOf), and wants "Each bomber keeps her
+// place in her box" on with it; off, the box is laid from the rules' width and depth as it was.
+static bool TightBoxOn()
+{
+	return FLandLive::RuleNow(TEXT("flyTightBox"));
+}
+
 // (the two rows, in the log as a battle opens: the camera in use and each row's state, for the Mac's check; only with
 // either row on, so that with both off the log is as it was, line for line)
 static void LogRows(const FAirBattleState& S)
 {
+	// (the tight combat box's row: a line of its own, only with it on, so that the line below is as it was)
+	if (S.Show.TightBox())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Bombers fly a tight combat box\" (flyTightBox) on%s."),
+			S.Show.Smooth() && S.Show.BoxKeep() ? TEXT("") : TEXT("; \"Each bomber keeps her place in her box\" (flyBoxKeep) is not flying with it, so a bomber falling out of the box drops back across it"));
+	}
 	if (!S.bSteadyEye && !S.Show.BoxKeep())
 	{
 		return;
@@ -756,6 +772,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	AirFeed::Apply(S.Board, S.Show);
 	S.Show.SetSmooth(!AirOldFlying());
 	S.Show.SetBoxKeep(BoxKeepOn());
+	S.Show.SetTightBox(TightBoxOn());
 	S.bSteadyEye = SteadyEyeOn();
 	LogRows(S);
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, S.Recording.Views.front().Groups, S.Recording.Seed);
@@ -815,6 +832,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	AirFeed::Apply(S.Board, S.Show);
 	S.Show.SetSmooth(!AirOldFlying());
 	S.Show.SetBoxKeep(BoxKeepOn());
+	S.Show.SetTightBox(TightBoxOn());
 	S.bSteadyEye = SteadyEyeOn();
 	LogRows(S);
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, First.Groups, 0);

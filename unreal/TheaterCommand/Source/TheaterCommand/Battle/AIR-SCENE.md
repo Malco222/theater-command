@@ -1578,3 +1578,69 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    guess: ground smoke or rain behind a bomber may draw over its discs there, as over the air fight's tracers today);
    no ghost trail behind the haze when the camera pans with the formation (TSR, a guess); no grey checkered discs
    anywhere (M_ScrewHaze missing on a copy). Off: the picture exactly as before, compared with the branch's base.
+
+81. **Bombers fly a tight combat box** (release 2; Brian, 27 November 2026 01:22:39Z, with a picture of the Bremen
+   B-17 raid: "why are all the bombers skattered like this? was this normal?"). It was not: the box was laid from the
+   rules' own width and depth, 1,826 feet wide for Bremen's twelve and 3,547 for a group of 24, a wingman 151 to 195
+   feet off his leader's wingtip, where the 8th Air Force's boxes flew 50. A row of the Battle rules card, off until
+   the Mac and the art director pass it, read once as a battle opens (AAirBattle::BeginReplay, BeginLiveCall), never
+   sent to the land rules (FLandLive::Start leaves every row whose key starts with "fly" out). Looks only: nothing the
+   rules count reads it, and every fall, parachute and hit is the same with it on or off (the sticks drawn are the
+   same on the two recorded raids of 24; over Bremen one more of the box lets hers go with it, 9 where 8 were).
+   **Bombers fly a tight combat box** (FLandLive's rule `flyTightBox`; `-TheaterAirTightBox` on for a run,
+   `-TheaterAirNoTightBox` off; AirShow::Show::SetTightBox, off in the flight core too). It needs the row above, each
+   bomber keeps her place in her box (`flyBoxKeep`), on as well: with that one off the box is tight but a bomber
+   falling out of it drops back across it, and on the three recorded Bremen raids two bombers came within 1.2 spans
+   level of each other in 154 to 894 frames a battle (to 0.06 spans). The log says so as a battle opens: "Air battle:
+   "Bombers fly a tight combat box" (flyTightBox) on.", and with flyBoxKeep off (or not flying smooth) the line goes
+   on "; "Each bomber keeps her place in her box" (flyBoxKeep) is not flying with it, so a bomber falling out of the
+   box drops back across it".
+   On: a day bomber box (not by night, and not a torpedo or dive bombers' group, which flew their own runs and keep
+   SlotOf's places) is laid as the real ones were (AirShow::TightSlotOf): a wingman level with his leader, 50 feet
+   (TightClearM) clear of his wingtip and his tail (the B-17 Pilot Training Manual, Headquarters AAF 1943, "Formation
+   Flying": "50 feet clearance between the wingtip of the lead airplane and the wing airplane", "between the tail of
+   the lead airplane and the nose of the wing airplane", and "maintain this horizontal clearance whenever vertical
+   clearance is less than 50 feet"); each flight 75 feet up or down from the one beside it (the 303rd Bomb Group's
+   formation SOP of 15 October 1944: the high flight "high (approximately 75 feet) and to the right", the low ones
+   "low (approximately 75 feet)"; "as shallow as possible"), each flight at a height of its own; the next row of
+   flights 100 feet (TightRowM) behind and a whole stack 150 feet (TightStepM) (the manual's high and low squadrons,
+   "150 feet above and 100 feet behind" and below); a second box of 24 in trail 50 feet behind the first's last tails
+   and four stacks under it. A box the rules have shaken ("loose") opens to the 1942 group's 100 feet (TightLooseM);
+   one come apart ("broken", or in a rout) twice as wide and a third higher, each bomber a little off her place.
+   (Roger Freeman's Mighty Eighth War Manual, pp. 42-43, as the Wikipedia article "Combat box" quotes it: the early
+   group "600 ft high, 500 ft deep, and nearly 2,500 ft across", the 27-plane box of 1945 "750 ft vertically, 650 ft
+   from front to back, and 1,170 ft laterally".)
+   With the box that close, three things move as well, each only with the row on. One falling out of it (a straggler,
+   Show::Reconcile) first drops back level where she is till she is behind its last row (Craft::bStragOut,
+   TightTailOf), and only then goes down, never down through the flight under her. A replacement for a lost place
+   (FreeSlot) is made in its own lane 250 m behind the box and is not made while a straggler is still inside it
+   (StragInBox; over Bremen one was made 0.03 spans from a straggler for 4 air seconds). One joining comes up her own
+   lane, straight behind her place at its height (Show::TightJoin): off it, she drops back level where she is till she
+   is behind the last row, crosses to her lane there and only then closes up; while the box turns to rally she waits
+   behind it, flying its turn where she is (over Bremen, matching the swing of her waiting place 200 m behind the lead,
+   a B-17 ahead of her box slid in across its lanes to 0.73 spans level from one of its low flight). And a fighter on a
+   line through a bomber of the box within 1.5 air seconds (ClearAheadT) pulls his nose over her or pushes it under
+   her, whichever side of her he is on, to pass 12 m (ClearMissM) clear (Show::ClearOfBox): only his line, never his
+   target, and never on his run in, with a burst the battle counted on him or his fall told, nor with rounds in the
+   air about his way (pulled out of their way regardless, over Bremen two rounds ended on a fighter with no strike
+   drawn).
+   Measured (air_tight_box_test, flyBoxKeep on, before and after): Bremen's twelve, 1,826 feet wide, 1,238 deep and
+   289 high, to 818, 399 and 225; the nearest bomber at her own height 97 m (3.1 spans) to 60 m (1.9 spans), the
+   wingtip gap 151 feet to 50 and nose to tail 115 to 50. The two recorded raids of 24 (one escorted): 3,547 feet wide,
+   1,239 deep and 537 high, to 1,226, 499 and 525; wingtip gap 195 feet to 50. The closest two bombers ever came within
+   50 feet of each other's height: 1.06, 1.10 and 1.10 spans level, in 9, 119 and 119 frames under 1.2 spans; on, 1.46,
+   1.48 and 1.35, in none. The fighters' passes: 68, 175 and 108 to 67, 189 and 112. Still open: a fighter is drawn
+   through a bomber's airframe in 2, 1 and 6 quarter seconds a battle where the box as it was had 0, 0 and 1, each on
+   his run in, held on his line by rounds counted on him, or with rounds in the air about him, where a pull would
+   draw a hit the rules did not count or miss one they did.
+   Off: the box as it was, to the byte (air_tight_box_test's report with the row off is bd9c59553's,
+   data/tight-box-off-bd9c59553.txt; air_show_test's tracks too). The cloud tests (run.sh): air_tight_box_test
+   --slots (every bomber model's box, tight, shaken and broken, against the manual's clearances), Bremen and Oahu
+   flown with it on (in her box, never two within 50 feet of height closer than 1.2 spans level; the nearest at her
+   height at the manual's wing position; no wider than the early group's 2,500 feet; the fighters still fly their
+   passes), the report with it off to the byte, and air_show_test over every recording with it on
+   (AIR_SHOW_TIGHT_BOX=1).
+   Look for (`-TheaterAirBoxKeep -TheaterAirTightBox`, then `-TheaterAirBoxKeep` alone): Bremen's B-17s from the
+   strategy camera and from a chase on one, the box a close block of four flights stepped up and down, wingtips 50 feet
+   apart; one hit falling back out of it behind and under, not down through it; a replacement coming up from behind in
+   her own lane; the fighters going through and past it, over and under the bombers, not through one.

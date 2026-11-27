@@ -126,6 +126,41 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
   "$HERE/air_zoom_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_zoom_test"
 "$OUT/air_zoom_test" || STATUS=1
+# The tight combat box (Battle/AirShow's SetTightBox, the rules card's "Bombers fly a tight combat box", flyTightBox;
+# Brian, 27 November 2026 01:22:39Z, with a picture of the Bremen raid: "why are all the bombers skattered like this? was
+# this normal?"; air_tight_box_test.cpp says how it is judged). Every bomber model's box, tight, loose, broken and
+# routing, never two within 50 ft of each other's height closer than 1.2 spans level (--slots); Bremen's B-17s and
+# Oahu's level bombers with it on and "Each bomber keeps her place in her box" on: never two that close in the box,
+# the nearest at her height at the manual's wing position, the box no wider than 2,500 ft, the fighters still flying
+# their passes; with it off, its report to the byte bd9c59553's (data/tight-box-off-bd9c59553.txt: Bremen with the
+# place row off and on, Oahu with it on); and the show's own checks with it on over every recording given
+# (AIR_SHOW_TIGHT_BOX=1, their reports and tracks in $OUT/tight-box).
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_tight_box_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_tight_box_test"
+"$OUT/air_tight_box_test" --slots || STATUS=1
+"$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 1 || STATUS=1
+"$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 1 || STATUS=1
+if ! { "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 0 0 && "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 0 \
+       && "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 0; } > "$OUT/tight-box-off.txt"; then
+  echo "FAIL: air_tight_box_test did not run with the tight box off"
+  STATUS=1
+elif ! cmp -s "$OUT/tight-box-off.txt" "$HERE/data/tight-box-off-bd9c59553.txt"; then
+  echo "FAIL: with the tight box off, air_tight_box_test's report is not data/tight-box-off-bd9c59553.txt's"
+  STATUS=1
+else
+  echo "pass: with the tight box off, Bremen's and Oahu's boxes are bd9c59553's, to the byte"
+fi
+mkdir -p "$OUT/tight-box"
+for F in "$@"; do
+  if AIR_SHOW_TIGHT_BOX=1 "$OUT/air_show_test" "$F" "$OUT/tight-box" > "$OUT/tight-box/$(basename "$F" .json).txt"; then
+    echo "pass: with the tight box on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with the tight box on, the show over $(basename "$F") ($OUT/tight-box/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/tight-box/$(basename "$F" .json).txt" || true
+    STATUS=1
+  fi
+done
 # A raid on troops (Battle/AirMarks, Battle/AirShowTroops; Brian, 24 November 2026: "if a bomber group is bombing troops
 # instead of a factory or town and they get intercepted than i want that playable"): every hit on a piece of the column
 # shown once as its bomb or rounds arrive, every other bomb clear of every piece, the strafing pass within the flight's

@@ -451,6 +451,36 @@ namespace AirShow
 	std::string FileOf(const std::string& Kind, bool bFine);
 	/** Where a slot of a group's formation lies (the flyover frames its lead three by it). */
 	Vec SlotOf(const Group& G, int Slot);
+	/**
+	 * Where a slot of a day bomber box lies at the real spacing of the 8th Air Force's combat box (Show::SetTightBox;
+	 * Brian, 27 November 2026 01:22:39Z, with a picture of the Bremen raid: "why are all the bombers skattered like
+	 * this? was this normal?"). SlotOf's eight vics of three in the same order (the lead; the high flight to the right
+	 * and the low to the left; the low-low behind them; then the flights outboard of those), each flight at a height
+	 * of its own, and spaced as
+	 * the B-17 Pilot Training Manual (Headquarters AAF, 1943) and the 303rd Bomb Group's own SOP (15 October 1944) fly
+	 * them, from the model's span and length, never from the rules' w and d:
+	 * - a wingman level with his leader (the manual: "on the level of the lead airplane"), TightClearM (50 feet) clear of
+	 *   his wingtip across and of his tail behind;
+	 * - each flight's leader TightClearM outboard of the wingman of the flight beside it, stepped TightStepM / 2 (75
+	 *   feet, the 303rd's high and low flights) up or down; the next row of flights TightRowM (100 feet, the manual's
+	 *   high and low squadrons "100 feet behind") behind; a whole stack, TightStepM (150 feet, the manual's squadrons
+	 *   "150 feet above" and below the lead);
+	 * - a second box of 24 in trail TightClearM behind the last of the first, four stacks under it (a combat wing's
+	 *   low group).
+	 * A box the rules have shaken (extra.box "loose": the group wavering) opens to the 1942 spacing, TightLooseM (100
+	 * feet) clear where the tight box keeps TightClearM; one come apart ("broken": routing, or the group in a rout)
+	 * spreads twice as wide and a third higher, as the early 1942 group stood ("nearly 2,500 ft across", "600 ft high":
+	 * Freeman, The Mighty Eighth War Manual, p. 42), each aircraft off her place as SlotOf has a broken box. A level
+	 * box only: a torpedo or dive bombers' group is laid as SlotOf lays it. Never two within 50 feet of each other's height closer
+	 * than 1.2 spans level (Tools/air_show/air_tight_box_test --slots).
+	 */
+	Vec TightSlotOf(const Group& G, int Slot);
+	/** How far behind the lead's place a tight box's last row is, and a straggler's two lengths and 50 feet more. */
+	double TightTailOf(const Group& G, double Long);
+	constexpr double TightClearM = 50.0 * 0.3048, TightLooseM = 100.0 * 0.3048, TightRowM = 100.0 * 0.3048, TightStepM = 150.0 * 0.3048;
+	/** In a box that tight a fighter's dive after his pass, or his way past, can lie through a bomber of a lower
+	 * flight: he looks ClearAheadT air seconds ahead and passes ClearMissM over or under her (Show::ClearOfBox). */
+	constexpr double ClearAheadT = 1.5, ClearMissM = 12.0;
 	/** Whether a point of an aircraft's own frame lies in its airframe (the fuselage, the wing, the tailplane, the
 	 * fin), grown by Grow metres all round: what a round strikes, and what a stream laid to miss is kept clear of. */
 	bool InAirframe(const Shape& S, const Vec& Point, double Grow = 0.0);
@@ -689,6 +719,21 @@ namespace AirShow
 		 */
 		void SetBoxKeep(bool bOn) { bBoxKeep = bOn; }
 		bool BoxKeep() const { return bBoxKeep; }
+		/**
+		 * The tight combat box (Brian, 27 November 2026 01:22:39Z, with a picture of the Bremen B-17 raid: "why are all
+		 * the bombers skattered like this? was this normal?"): a day bomber box laid at the real spacing (TightSlotOf)
+		 * instead of from the rules' w and d (SlotOf, which stood a box of 24 B-17s 3,550 ft wide, each wingman 195 ft
+		 * off his leader's wingtip, where the 8th Air Force flew 50; 1,170 ft across for a box of 27 in 1945). A night
+		 * raid (bNight: a bomber stream flew no box) keeps SlotOf's. Every place a bomber is asked to be goes through
+		 * SlotPlace, so the box keeping her place (SetBoxKeep), the replacements closing up, the drop on the lead and
+		 * the rally all fly it. Off here; the air battle sets it from the Battle rules card's "Bombers fly a tight
+		 * combat box" (FLandLive's rule "flyTightBox", off until the Mac and the art director pass it). Off: every box
+		 * laid as before, to the byte. Looks only: nothing the rules count reads it.
+		 */
+		void SetTightBox(bool bOn) { bTightBox = bOn; }
+		bool TightBox() const { return bTightBox; }
+		/** The raid is flown by night (the place's night; AirFeed::Apply sets it): the bombers fly no tight box. */
+		bool bNight = false;
 		double PathSpan = 0.5, RollDamping = 0.7;
 		double SlotCloseMost = 4.0, SlotPull = 0.08, SlotAheadMost = 8.0, SlotAheadPull = 0.3, StragAheadMost = 60.0, StragAheadPull = 2.0;
 		double SlotRollMost = 20.0, TorpedoLineMost = 5.0, BoxTurnMost = 3.0;
@@ -896,6 +941,7 @@ namespace AirShow
 			long PlaceStep = -1;
 			bool bPlaceStrag = false;
 			double StragBack = 0.0, StragDown = 0.0; // a straggler's distance behind and below, as her box's view last had it
+			bool bStragOut = false;  // (the tight combat box: a straggler dropped back behind its last row, to go down from there)
 			// The fighter pilots (AirShow.cpp, the pilots' section):
 			int Lead = 0;            // the leader he flies on; his own key: he leads his pair (or his vic). 0: not yet paired
 			int Wing = 0;            // a leader's (first) wingman, 0: none
@@ -1201,6 +1247,7 @@ namespace AirShow
 		double ViewT = 0.0;                  // the battle time of the view the groups shown now are read from
 		bool bSmooth = true;                 // (SetSmooth)
 		bool bBoxKeep = true;                // (SetBoxKeep)
+		bool bTightBox = false;              // (SetTightBox)
 		long PilotSteps = 0;                 // the pilots' steps flown so far (Craft::PlaceStep)
 		/** How far ahead of the battle time shown the formations' velocities are read (GroupVelocity): PathSpan where
 		 * the views in hand reach that far (a live raid's always do: its rules run a battle second ahead), less where a
@@ -1236,6 +1283,16 @@ namespace AirShow
 		void Reconcile(const Group& G, Band& B);
 		Craft& Make(const Group& G, const Vec& At, double Hdg, double Spd, Role Doing);
 		Vec SlotPlace(const Group& G, int Slot) const;
+		/** The tight combat box (SetTightBox) keeps this group's bombers each in her own place (Reconcile); and the first
+		 * place none of its flying holds (Asking's own not counted). */
+		bool TightKept(const Group& G) const;
+		int FreeSlot(int GroupId, const Craft* Asking = nullptr) const;
+		/** One of the group's bombers falling out of her tight box still drops back through it level (Craft::bStragOut). */
+		bool StragInBox(int GroupId) const;
+		/** Where one joining a tight box (SetTightBox) makes for: her own place once she is in her lane behind it, else
+		 * back behind its last row first, and there while bHold (its rally turn); bInLane says which. Off, or not
+		 * joining, Place. */
+		Vec TightJoin(const Craft& C, const Group& G, const Vec& Place, bool& bInLane, bool bHold = false) const;
 		/** A bomber's place in her box this step, flying smooth (SetSmooth): Want's, ahead, right and up of the box's
 		 * middle (Mid) along its heading (Face), or on her way to it when it has moved, its own velocity added to ToVel.
 		 * Ahead is how fast it may go ahead or back (metres an air second) and AheadPull how quickly it may change
@@ -1246,6 +1303,9 @@ namespace AirShow
 		Cmd Toward(const Craft& C, const Vec& To, double Speed) const;
 		double ClimbMost(const Craft& C) const;
 		void Fly(Craft& C, const Cmd& K, double Dt, bool bCheck);
+		/** The tight combat box (SetTightBox): a fighter on a line through a bomber of one, within ClearAheadT, pulls
+		 * his nose over or under her by ClearMissM (Fly). Off, never called. */
+		void ClearOfBox(const Craft& C, Cmd& K) const;
 		void Pilot(Craft& C, double Dt);
 		bool Fights(const Group& G, int Id) const;
 		// The fighter pilots (AirShow.cpp, the pilots' section).
