@@ -1093,6 +1093,8 @@ export interface ShoreReport {
   result: string;
   /** Damaged cities (the grand campaign with its switch): what the shells did to the town, in percent points added, and where it now stands. */
   city?: { region: number; added: number; now: number };
+  /** The shore guns (release 2, fleets.ts shoreSpot; written only with them on): the share of the effect the spotting of the fall of shot kept, 0..1. */
+  spot?: number;
 }
 
 /** A battleship or a carrier that went down: her name (null once the record of names runs out), her crew and the men lost with her (hulls.ts). */

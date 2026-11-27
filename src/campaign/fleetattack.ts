@@ -22,6 +22,7 @@ import data from '../../data/campaign/fleetattack.json';
 import type { TicketLine } from '../core/ticket';
 import { fleetKnown, fleetsSeen, seaPicture, type SeaKnown } from './carriers';
 import { allied, atWar, headline, worksFor } from './game';
+import { coastBatteries, shoreGunsOn } from './fleets';
 import { fogOn } from './intel';
 import { CLASSES, NAVY, airOver, atSea, cutOff, passageWhy, fleetAction, fleetName, fleetPower, fleetReach, hasSought, markSought, sail, seaRng, shipCount, surfaceShips } from './navy';
 import { lossAt, oddsSwing, oddsWord, shares, type SeaPlanFleet, type SeaPlanSide } from './seaplan';
@@ -82,7 +83,10 @@ function groundOf(g: Game, f: Fleet, t: Fleet): Ground | null {
   const zone = reach.includes(t.home) ? t.home : r.seas.find((z) => reach.includes(z));
   if (zone === undefined) return null;
   const lv = r.fort && worksFor(g, r, r.ctrl) ? r.fort.lv : 0;
-  return { harbour: true, zone, port: t.port, shore: lv * FLEET_ATTACK.gunsPerLevel, anchor: FLEET_ATTACK.atAnchor };
+  // (The shore guns, release 2; the design director's ruling 7, 26 November 2026: with them on, the harbour's batteries
+  // are the one model of a coast's guns that the shelling reads too, fleets.ts coastBatteries. Off, as before.)
+  const shore = shoreGunsOn(g) ? coastBatteries(g, r, f.nat).guns : lv * FLEET_ATTACK.gunsPerLevel;
+  return { harbour: true, zone, port: t.port, shore, anchor: FLEET_ATTACK.atAnchor };
 }
 
 /** The player's own fleet, in his own month, or null. */

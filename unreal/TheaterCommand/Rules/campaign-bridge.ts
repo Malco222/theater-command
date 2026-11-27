@@ -197,6 +197,7 @@ import { ROADS, roadsSet, seatGoals, seatLeftWords, seatOrder, seatView, setRoad
 import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
 import { orderCarrierStrikeFleet } from '../../../src/campaign/turn';
 import { galeLine, galeSeas, heavySeasOn, setHeavySeas } from '../../../src/campaign/heavyseas';
+import { setShoreGuns, shoreGunsOn } from '../../../src/campaign/fleets';
 import { setVoyageLog, voyageLines, voyageOn } from '../../../src/campaign/voyage';
 import { ownWaterOn, sailorsOn, seaOrdersOn, setOwnWater, setSailors, setSeaOrders } from '../../../src/battle/sea/ticket';
 import { bomberOf, fighterOf } from '../../../src/battle/air/doctrine';
@@ -9471,7 +9472,8 @@ function fleetPage(s: Game, id: number): Page | null {
     if (w?.can.town && w.town) lines.push(w.town.works >= 0.5 ? `The defences of ${townName(s.regions[r])} would lose about ${Math.round(w.town.works)}% of their works.` : townHitText(s, s.regions[r], w.town, 'shells', false));
     if (c?.can.city) lines.push(`Its city would lose about ${share(c.output)} of its output for a month.`);
     const reply = t ?? w ?? c;
-    if (reply && reply.fort > 0) lines.push(`A fortress of level ${reply.fort} answers: it is likely to sink about ${share(reply.reply)} of the cruisers and destroyers.`);
+    // (The shore guns, ruling 7: with them on, a fleet with battleships pays the batteries in readiness. Off, wear is absent.)
+    if (reply && reply.fort > 0) lines.push(`A fortress of level ${reply.fort} answers: it is likely to sink about ${share(reply.reply)} of the cruisers and destroyers.${reply.wear ? ` Its battleships are not sunk, but their fire costs the fleet about ${share(reply.wear)} more of its readiness.` : ''}`);
     return {
       nat: s.regions[r].ctrl, title: s.regions[r].name, lines,
       buttons: [
@@ -9728,15 +9730,20 @@ function shellPage(s: Game, id: number, region: number): Page | null {
     rows.push({
       nat: r.ctrl, title: what === 'troops' ? 'The troops on the coast' : what === 'town' ? 'The town\'s defences' : 'The city and its works',
       // (the town's forecast is the rules' own sentence, which the plan's own line repeats: it is said once)
-      lines: [does, plan.fort > 0 ? `A fortress of level ${plan.fort} answers: it is likely to sink about ${share(plan.reply)} of the cruisers and destroyers that stand in.` : 'No fortress answers from the shore.', ...plan.lines.filter((l) => l.effect !== does).map((l) => `${l.label}: ${l.value}${l.effect ? ` (${l.effect})` : ''}`)],
+      lines: [does, plan.fort > 0 ? `A fortress of level ${plan.fort} answers: it is likely to sink about ${share(plan.reply)} of the cruisers and destroyers that stand in.${plan.wear ? ` Its battleships are not sunk, but their fire costs the fleet about ${share(plan.wear)} more of its readiness.` : ''}` : 'No fortress answers from the shore.', ...plan.lines.filter((l) => l.effect !== does).map((l) => `${l.label}: ${l.value}${l.effect ? ` (${l.effect})` : ''}`)],
       buttons: [{ label: what === 'troops' ? 'SHELL THE TROOPS' : what === 'town' ? 'SHELL THE DEFENCES' : 'SHELL THE CITY', act: `fleetshell:${id}:${region}:${what}`, ok: !plan.why, tip: plan.why ?? (what === 'town' ? TOWN_SHELL_TIP : 'The fleet stands in and opens fire. Its guns speak once a month.') }],
     });
   }
   // (Ruling 9: where nothing can be shelled, the rules' own reason, not a general line.)
   const why = rows.length || card.shelled ? null : previewBombard(s, id, region)?.why ?? null;
+  // (The shore guns, ruling 1, only with them on: the headline names the weight of fire, the effect, and the bar is on the
+  // Heavy guns line against the raw weight it is tested on. The words are plain sentences for the UI director to word.)
+  const sg = shoreGunsOn(s);
   return {
-    id: `shell:${id}:${region}`, title: `SHELL ${r.name.toUpperCase()}?`, headline: `${card.name}, with guns of weight ${Math.round(card.guns)}`,
-    note: 'A fleet with heavy guns can stand in to an enemy coast and shell it: the troops in the open there, the defences of its town, or the docks and works of its city. Battleships and cruisers do the work; a fortress on the coast shoots back.',
+    id: `shell:${id}:${region}`, title: `SHELL ${r.name.toUpperCase()}?`, headline: sg ? `${card.name}: weight of fire ${Math.round(card.guns)}` : `${card.name}, with guns of weight ${Math.round(card.guns)}`,
+    note: sg
+      ? 'A fleet with heavy guns can stand in to a coast and shell it: enemy troops in its fields, whoever holds the town, the defences of an enemy town, or the docks and works of an enemy city. One battleship, or four cruisers, can fire; what the shells do goes by the weight of fire and by who sees the fall of shot. A gale or a sea the enemy holds keeps the ships off; a fortress on the coast shoots back.'
+      : 'A fleet with heavy guns can stand in to an enemy coast and shell it: the troops in the open there, the defences of its town, or the docks and works of its city. Battleships and cruisers do the work; a fortress on the coast shoots back.',
     top: [{ label: 'THE FLEET\'S OTHER ORDERS', act: `open:fleet:${id}`, ok: true, tip: '' }],
     sections: [{ heading: 'WHAT TO SHELL', text: rows.length ? '' : card.shelled ? 'Its guns have spoken this month: they can speak again next month.' : why ?? 'There is nothing there the guns can reach.', rows }],
   };
@@ -13046,6 +13053,16 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = ok ? `Its new home port is ${s.regions[r]?.name ?? 'there'}.` : shutLine(s, s.human ?? '', s.regions[r]) || 'It cannot move its base there now.';
     return { ok, note, fly, flies, open: `fleet:${part[1]}`, view: view() };
   }
+  if (part[0] === 'shoregunsrule') {
+    // (Release 2, fleets.ts; the design director's ruling 0 on the shore guns, 26 November 2026) Switched in any month.
+    // Held back from the ship list (R2_SHIP below, and Release2Ship.cpp has no row for it) until it is passed.
+    setShoreGuns(s, part[1] === 'on');
+    ok = true;
+    note = shoreGunsOn(s)
+      ? 'The shore guns are on: one battleship, or four cruisers, can shell a coast, and enemy troops in the fields of a town of your side can be shelled. Spotters ashore and aircraft overhead make the shells tell; a gale or a sea the enemy holds keeps the ships from standing in; the batteries of a fortress wear battleships and sink lighter ships.'
+      : 'The shore guns are off: shelling a coast is as it was.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'fleetmines') {
     // (Release 2, mines.ts) 'fleetmines:<fleet>:<sea>' sails it there and lays a field.
     const id = Number(part[1]), z = Number(part[2]);
@@ -15365,6 +15382,9 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).wingByDate = (on: boolean) => { const s = game(); setWingByDate(s, !!on); return { on: wingByDateOn(s) }; };
 // (Release 2, harbourstrike.ts) TC.carrierStrike(on) at any time; the options page uses act('carrierstrikerule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).carrierStrike = (on: boolean) => { const s = game(); setCarrierStrike(s, !!on); return { on: carrierStrikeOn(s) }; };
+// (Release 2, fleets.ts) The shore guns: TC.shoreGuns(on) at any time; the options page uses act('shoregunsrule:on' / ':off').
+// Not in R2_SHIP: held back until it is passed (the design director's ruling 0, 26 November 2026).
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).shoreGuns = (on: boolean) => { const s = game(); setShoreGuns(s, !!on); return { on: shoreGunsOn(s) }; };
 // (Release 2, fleetwhy.ts) The admirals' reasons: TC.fleetWhy(on) at any time; the options page uses act('fleetwhyrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).fleetWhy = (on: boolean) => { const s = game(); setFleetWhy(s, !!on); return { on: fleetWhyOn(s) }; };
 // (Release 2, teams.ts) Machine-gun and mortar brigades: TC.supportTeams(on) at any time; the options page uses act('teamsrule:on' / ':off').

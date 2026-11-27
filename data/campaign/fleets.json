@@ -19,7 +19,15 @@
     "minReady": 0.4,
     "troops": { "scale": 150, "perDiv": 10, "max": 0.3, "str": 0.25, "dug": 0.6, "fort": 0.4, "floor": 0.3 },
     "city": { "scale": 250, "max": 0.45 },
-    "reply": 0.012
+    "reply": 0.012,
+    "shoreGuns": {
+      "_about": "Shore guns (Release 2; Brian 26 November 2026 03:49Z, 'battleships should be able to bombard coastal towns and troops near them'; the design director's rulings 0-7 and 8(c)(d), 04:58Z and 05:03Z). Read only with its switch on (stage.json 'shoreGuns', the war's flag 'shoreGuns', fleets.ts shoreGunsOn); off, nothing here is read and every war is the war without it. The same for every nation and side. 'least': the raw weight of guns a fleet needs to shell a coast (a battleship counts 10, a cruiser 3, a destroyer 0.4, before anything else): one battleship of any navy, or four cruisers. What the shells do still goes by the weight of fire, the raw weight by the navy's quality and the ships' readiness. Troops standing in a province's fields at war with the fleet can be shelled whoever holds its town (besiegers of a port of its own side too); the works of a city or a town's defences only where an enemy holds them. 'spot': the fall of shot is seen and corrected by 'base', 'ashore' more where troops of the fleet's own side (not fortress crews) stand in the province or one bordering it by land, and 'air' more for eyes in the air: a carrier with aircraft aboard, or its side holding the sky over the province (not under a closed sky there, with the weather on). The cut on troops is taken by it; the works of a town and a city's streets, big fixed targets, by half its shortfall. A gale over the fleet's sea, or a sea closed to its nation, keeps it from standing in that month. 'batteries': the one model of a coast's guns, for every use. A fortress of level L whose works serve a holder at war with the fleet has batteries of weight L x 'guns': worth that to the defence of a harbour attacked (fleetattack.ts), and sinking 'sink' of the cruisers and destroyers that stand in for each point of it, at most 'most'. Battleships are not sunk by them: the fleet loses 'bbWear' x that share of its readiness. 'pierce': heavy shells reach troops under shelter: a dug-in or fortress corps' share of the cut is raised toward the whole by 'pierce' x the battleships' share of the raw weight.",
+      "_M": "spot.base, spot.ashore, spot.air and pierce are the design's starting values, marked M by the design director (26 November 2026): to be measured at the gate, or read by the historian.",
+      "least": 10,
+      "spot": { "base": 0.6, "ashore": 0.2, "air": 0.2 },
+      "pierce": 0.3,
+      "batteries": { "guns": 6, "sink": 0.002, "most": 0.5, "bbWear": 2 }
+    }
   },
   "ai": { "bombard": true, "ready": 0.75, "sortie": 1.5, "guard": true, "hunt": true, "allies": true },
   "roles": {

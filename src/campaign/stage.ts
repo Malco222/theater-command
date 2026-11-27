@@ -223,3 +223,8 @@ export const FLAKGROUND_STAGE: boolean = staged('TC_FLAKGROUND', 'flakGround');
 // until its screen passes the Mac (his 13:39Z of that day). Forced by TC_OFFERS.
 /** True where new grand campaigns open with the player's dated rows as offers (stage.json 'offers'). */
 export const OFFERS_STAGE: boolean = staged('TC_OFFERS', 'offers');
+// Shore guns (release 2; Brian 26 November 2026 03:49Z, "battleships should be able to bombard coastal towns and troops
+// near them"; the design director's ruling 0, 04:58Z): the grand campaigns opened while this is true carry the flag
+// 'shoreGuns' (fleets.ts shoreGunsOn). Forced by TC_SHOREGUNS.
+/** True where new grand campaigns open with the shore guns (stage.json 'shoreGuns'). */
+export const SHOREGUNS_STAGE: boolean = staged('TC_SHOREGUNS', 'shoreGuns');

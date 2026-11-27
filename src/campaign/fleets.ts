@@ -10,13 +10,14 @@ import { byHand } from './depth';
 import { tenthPct } from '../core/math';
 import { turnToDate, type TicketLine } from '../core/ticket';
 import fleetData from '../../data/campaign/fleets.json';
-import { AIRWAR, carrierRules, raid as stopOutput } from './air';
+import { AIRWAR, carrierRules, raid as stopOutput, skyOver } from './air';
 import { bareBrief, bareLine, bareOf, deckWorth, fleetKnown, moveWings, seaPicture, wingCards, wingShare, wingsAshore, type WingCard } from './carriers';
 import { allied, atWar, headline, placeName, routineNews, worksFor } from './game';
+import { inGale } from './heavyseas';
 import { SIGHT, fogOn, sightOf } from './intel';
 import {
   laneCounts,
-  CLASSES, FLEETS, NAVY, atSea, boatsOut, patrolRow, fuelLine, torpedoWords, escort, fit, afloatWatch, fleetPower, fleetReach, fleetsOf, harbourPatrol, huntShareOf, huntShareSunk, huntersIn, keptAfloat, keptByHand, laneLoss, openFleetRows, quality, screenGap, seaRng,
+  CLASSES, FLEETS, NAVY, atSea, boatsOut, closedTo, patrolRow, fuelLine, torpedoWords, escort, fit, afloatWatch, fleetPower, fleetReach, fleetsOf, harbourPatrol, huntShareOf, huntShareSunk, huntersIn, keptAfloat, keptByHand, laneLoss, openFleetRows, quality, screenGap, seaRng,
   passageWhy, sail, seaReckoned, seaRoutes, seaSide, seaWar, shipCount, shipList, sinkShips, torpedoRisk, whyNotEscort,
 } from './navy';
 import { lanesTo } from './resources';
@@ -26,12 +27,36 @@ import { townName } from './towns';
 import { cityHit, type CityHit } from './repairs';
 import { joinStars, splitStars, starRow, type StarRow } from './stars';
 import type { Corps, Fleet, Game, Region, ShipClass, Ships, ShoreReport, Stance, FleetStance } from './types';
-import { skyAtSea, skyBattleLine, zoneOfSea } from './weather';
+import { skyAt, skyAtSea, skyBattleLine, zoneOfSea } from './weather';
 import { seaWhat, seaWhere } from './sea-words';
 import { FAR_SEAS_FIRST } from './world';
 
 // Read straight from the data, so that nothing here depends on the order the modules are loaded in.
 const B = (fleetData as unknown as typeof FLEETS).bombard;
+
+/**
+ * The shore guns' own figures (release 2; the design director's rulings 0-7, 26 November 2026), in fleets.json's
+ * bombard.shoreGuns. Read only with the switch on. spot and pierce are marked M there: to be measured.
+ */
+export const SHORE = (fleetData as unknown as { bombard: { shoreGuns: {
+  least: number;
+  spot: { base: number; ashore: number; air: number };
+  pierce: number;
+  batteries: { guns: number; sink: number; most: number; bbWear: number };
+} } }).bombard.shoreGuns;
+
+/**
+ * Shore guns (release 2; Brian 26 November 2026 03:49Z, "battleships should be able to bombard coastal towns and troops
+ * near them"; the design director's ruling 0, 04:58Z): the grand campaign, with the war's flag 'shoreGuns'. Off, nothing
+ * of the shore guns is read, no die is thrown for them, and every war is the war without them.
+ */
+export const shoreGunsOn = (g: Game): boolean => g.flags.open === 1 && g.flags.shoreGuns === 1;
+
+/** Turns the shore guns on or off in a campaign under way. Nothing is kept by them but the flag. */
+export function setShoreGuns(g: Game, on: boolean): void {
+  if (on) g.flags.shoreGuns = 1;
+  else delete g.flags.shoreGuns;
+}
 const none = (): Ships => ({ bb: 0, cv: 0, ca: 0, dd: 0, ss: 0 });
 const cap = (s: string): string => s[0].toUpperCase() + s.slice(1);
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
@@ -313,32 +338,153 @@ export type ShoreTarget = 'troops' | 'city' | 'town';
 
 const foesAt = (g: Game, r: Region, nat: string): Corps[] => r.units.filter((u) => !u.dead && atWar(g, nat, u.nat));
 
+// ---- The shore guns (release 2): the bar, the spotters, the sea, the batteries and the heavy shells -----------------
+//
+// The design director's rulings of 26 November 2026 (04:58Z and 05:03Z) on Brian's "battleships should be able to
+// bombard coastal towns and troops near them". Each is read only with the switch on (shoreGunsOn); off, the shelling is
+// the shelling it always was. The figures are fleets.json's bombard.shoreGuns.
+
+const pct = (x: number): string => `${Math.round(x * 100)}%`;
+const tenthOf = (x: number): string => `${Math.round(x * 10) / 10}`;
+
+/** The raw weight of a fleet's guns, which the bar to shell reads (ruling 1): a battleship 10, a cruiser 3, a destroyer 0.4. */
+export const rawGuns = (f: Fleet): number => gunsRaw(f.ships);
+
+/** The battleships' share of a fleet's raw weight of guns: what of its fire is heavy shells (ruling 7). */
+const heavyShare = (f: Fleet): number => {
+  const raw = gunsRaw(f.ships);
+  return raw > 0 ? (f.ships.bb * B.guns.bb) / raw : 0;
+};
+
+/** True where provinces a and b border by land, with no short crossing between them. */
+const byLand = (g: Game, a: number, b: number): boolean => !g.links.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+
+/** Who sees a fleet's fall of shot on a coast (ruling 5), and the share of the effect on troops it keeps for it. */
+export interface ShoreSpot {
+  /** 0..1, at most 1: base, more for troops of its side ashore, more for eyes in the air. Works and streets keep half the shortfall more. */
+  spot: number;
+  /** Troops of the fleet's own side (no fortress crews) in the province or one bordering it by land. */
+  ashore: boolean;
+  /** Eyes in the air: aircraft from its carriers, or its side's holding the sky over the province; null for none. */
+  air: 'carrier' | 'sky' | null;
+  /** True where those aircraft are kept down by a closed sky over the province (only with the weather on). */
+  closed: boolean;
+}
+
+/**
+ * The spotting of a fleet's guns on a coast (ruling 5, the shore guns): the forces there, never the fog. One rule for
+ * every side: the computer's admirals see their fall of shot as the player's do.
+ */
+export function shoreSpot(g: Game, f: Fleet, r: Region): ShoreSpot {
+  const P = SHORE.spot;
+  const ours = (c: Corps): boolean => !c.dead && c.kind !== 'fort' && allied(g, c.nat, f.nat);
+  const ashore = r.units.some(ours) || r.nb.some((j) => byLand(g, r.id, j) && g.regions[j].units.some(ours));
+  // A carrier with aircraft aboard (not its decks' worth, which every fleet has), or the sky over the province its side's.
+  const sky = skyOver(g, r.id);
+  const air = f.ships.cv > 0 && wingShare(g, f) > 0 ? 'carrier' : sky !== null && allied(g, sky, f.nat) ? 'sky' : null;
+  // (With the weather off the sky is not read: skyAt is clear.)
+  const closed = air !== null && skyAt(g, r.id) === 'closed';
+  return { spot: Math.min(1, P.base + (ashore ? P.ashore : 0) + (air && !closed ? P.air : 0)), ashore, air, closed };
+}
+
+/** What the works of a town and a city's streets keep of a shelling under this spotting: half the shortfall (ruling 5). */
+const worksSpot = (sp: ShoreSpot): number => 1 - (1 - sp.spot) / 2;
+
+/** The spotting in words, for the shell card. */
+function spotWords(sp: ShoreSpot): string {
+  const eyes = sp.air === 'carrier' ? 'aircraft from its carriers' : sp.air === 'sky' ? 'aircraft of its side, which hold the sky' : '';
+  const seen = [sp.ashore ? 'troops of its side ashore' : '', eyes && !sp.closed ? eyes : ''].filter(Boolean);
+  const words = seen.length ? cap(seen.join(' and ')) : 'Nobody ashore or overhead to see the fall of shot';
+  return sp.closed ? `${words}; ${eyes} cannot fly under the closed sky` : words;
+}
+
+/**
+ * Why a fleet cannot stand in to a coast of its sea this month for the sea itself (ruling 6, the shore guns): a gale over
+ * it, or the enemy's ships and aircraft holding it. Null where it can. The same for every side.
+ */
+export function whyNotStandIn(g: Game, f: Fleet): string | null {
+  const sea = seaWhat(g.seas[f.zone].name);
+  if (inGale(g, f.zone)) return `A gale blows over ${sea}: the ${f.name} cannot stand in to the coast this month.`;
+  if (closedTo(g, f.zone, f.nat)) return `The enemy's ships and aircraft hold ${sea}: the ${f.name} cannot stand in to the coast under them this month.`;
+  return null;
+}
+
+/** A coast's batteries as they stand against a nation's ships: the one model every use reads (ruling 7, the shore guns). */
+export interface Batteries {
+  /** The level of the fortress whose works serve a holder at war with that nation; 0 where none answers. */
+  lv: number;
+  /** Their weight of guns: what they add to the defence of the harbour, where a fleet lying there is attacked. */
+  guns: number;
+  /** The share of the cruisers and destroyers standing in to shell the coast that they sink, before the ships' own damage control. */
+  sink: number;
+}
+
+/**
+ * The batteries of a coast against nation `nat`'s ships (ruling 7, the shore guns): a fortress of level L whose works
+ * serve a holder at war with it has guns of weight L x batteries.guns. The shelling's toll and the harbour attack
+ * (fleetattack.ts) both read this. Battleships are not sunk by them: a fleet with battleships pays in readiness.
+ */
+export function coastBatteries(g: Game, r: Region, nat: string): Batteries {
+  const T = SHORE.batteries;
+  const lv = r.fort && worksFor(g, r, r.ctrl) && atWar(g, nat, r.ctrl) ? r.fort.lv : 0;
+  const guns = lv * T.guns;
+  return { lv, guns, sink: Math.min(T.most, guns * T.sink) };
+}
+
+/**
+ * The staff's named beaches (ai.ts takeAim; the flags st:aim and st:quay, as navy.ts crossings reads them), still in
+ * enemy hands: the computer's admirals shell them the month before the landing (ruling 8(d), the shore guns).
+ */
+function beachesOf(g: Game, nat: string): Set<number> {
+  const out = new Set<number>();
+  for (const sfx of ['', ':o']) {
+    const aim = g.regions[(g.flags[`st:aim:${nat}${sfx}`] ?? 0) - 1], quay = g.regions[(g.flags[`st:quay:${nat}${sfx}`] ?? 0) - 1];
+    if (aim && quay && atWar(g, nat, aim.ctrl)) out.add(aim.id);
+  }
+  return out;
+}
+
 /**
  * Why a fleet cannot shell a coast, or null if it can. With no target named it asks only whether there is anything
  * there to shell. 'viewer' is the nation giving the order when the fog of war applies to it: troops it has not seen cannot be aimed at.
+ * ('sight' is that viewer's sight already worked out, where a caller asks of many coasts at once.)
  */
-export function whyNotBombard(g: Game, f: Fleet, r: Region, what?: ShoreTarget, viewer: string | null = null): string | null {
+export function whyNotBombard(g: Game, f: Fleet, r: Region, what?: ShoreTarget, viewer: string | null = null, sight?: Uint8Array): string | null {
   if (!seaWar(g)) return 'Fleets shell a coast only in the grand campaign.';
   if (!shipCount(f.ships)) return `The ${f.name} has no ships.`;
   // (A fleet in passage to a new base does nothing on its way: release 2, the far chart.)
   if (f.stance === 'passage') return passageWhy(g, f);
   if (!atSea(f)) return `The ${f.name} is in harbour. Send it to sea off the coast first.`;
   if (!r.seas.includes(f.zone)) return `The ${f.name} is ${seaWhere(g.seas[f.zone].name)}, and ${r.name} is not on that sea.`;
+  const on = shoreGunsOn(g);
   // (Release 2: the UI director's wording mark of 17:23Z, 25 November 2026. The place keeps its article, and no verb
   // agrees with a plural name: "The enemy does not hold the Midlands.")
-  if (!atWar(g, f.nat, r.ctrl)) return `The enemy does not hold ${placeName(r.name)}.`;
-  if (gunsRaw(f.ships) < B.least) return `The ${f.name} has too few heavy guns to shell a coast: that is work for battleships and cruisers.`;
+  // (Ruling 2(a), the shore guns: the troops standing in a province's fields at war with the fleet can be shelled
+  // whoever holds its town, as the carrier's ground raid reads them; a city or a town's defences only where an enemy holds them.)
+  if (!atWar(g, f.nat, r.ctrl) && (!on || what === 'city' || what === 'town' || !foesAt(g, r, f.nat).length)) {
+    return on && !what ? `${r.name} is not in enemy hands, and no enemy troops stand in its fields.` : `The enemy does not hold ${placeName(r.name)}.`;
+  }
+  // (Ruling 1: the bar reads the raw weight, one battleship of any navy or four cruisers; the effect goes by the weight of fire.)
+  if (on && gunsRaw(f.ships) < SHORE.least) return `The ${f.name} has too few heavy guns to shell a coast: their raw weight is ${tenthOf(gunsRaw(f.ships))}, and ${SHORE.least} is needed (one battleship, or four cruisers).`;
+  if (!on && gunsRaw(f.ships) < B.least) return `The ${f.name} has too few heavy guns to shell a coast: that is work for battleships and cruisers.`;
   if (f.shelled === g.turn) return `The ${f.name} has already shelled a coast this month.`;
   if (g.flags[`shell:${r.id}`] === g.turn) return `${r.name} has already been shelled this month.`;
+  // (Ruling 6: a gale over its sea, or a sea the enemy holds, keeps it from standing in.)
+  if (on) {
+    const sea = whyNotStandIn(g, f);
+    if (sea) return sea;
+  }
   if (f.ready < B.minReady) return `The ${f.name} is too worn for it. Bring it home to refit.`;
-  const seen = viewer === null || sightOf(g, viewer)[r.id] !== SIGHT.none;
+  const seen = viewer === null || (sight ?? sightOf(g, viewer))[r.id] !== SIGHT.none;
   const troops = seen && foesAt(g, r, f.nat).length > 0;
   if (what === 'troops' && !troops) return viewer === null ? `No enemy troops stand at ${r.name}.` : `No enemy troops have been seen at ${r.name}.`;
   if (what === 'city' && r.fac <= 0) return `${r.name} has no industry for the guns to hit.`;
   const town = siegeRules(g) && townHeld(g, r);
   if (what === 'town' && !siegeRules(g)) return 'Towns are shelled only in the grand campaign.';
   if (what === 'town' && !town) return `Nobody holds ${townName(r)}: an army can walk in.`;
-  if (!what && !troops && r.fac <= 0 && !town) return `There is nothing at ${r.name} worth the shells: no enemy troops in sight and no industry.`;
+  // (On a coast its own side holds, only the troops in its fields are there to be shelled: ruling 2(a).)
+  const held = !on || atWar(g, f.nat, r.ctrl);
+  if (!what && !troops && (!held || (r.fac <= 0 && !town))) return `There is nothing at ${r.name} worth the shells: no enemy troops in sight and no industry.`;
   return null;
 }
 
@@ -368,6 +514,11 @@ export interface ShorePlan {
   /** The fleet's readiness afterwards. */
   ready: number;
   lines: TicketLine[];
+  /** The shore guns (release 2), only with them on: the spotting of the fall of shot, the raw weight the bar reads, the batteries' guns, and the readiness the batteries' fire costs a fleet with battleships. */
+  spot?: ShoreSpot;
+  raw?: number;
+  batteries?: number;
+  wear?: number;
 }
 
 /** The cut in organisation for troops in the open at this coast under guns of this weight. */
@@ -377,34 +528,63 @@ function shellCut(r: Region, foes: Corps[], weight: number): number {
   return divs > 0 ? Math.min(T.max, weight / (T.scale + T.perDiv * divs)) * (AIRWAR.ground.cover[r.terrain] ?? 1) : 0;
 }
 const shelter = (c: Corps): number => (c.kind === 'fort' ? B.troops.fort : c.dug ? B.troops.dug : 1);
+/** Shelter against heavy shells (ruling 7, the shore guns): a sheltered corps' share is raised toward the whole by `pierce`. */
+const shelterUnder = (c: Corps, pierce: number): number => {
+  const s = shelter(c);
+  return s < 1 ? s + (1 - s) * pierce : s;
+};
 /** The share of the cruisers and destroyers standing in that a fortress of this level sinks, before the ships' own damage control. */
 const shoreReply = (fort: number): number => Math.min(0.5, B.reply * fort);
 
 /** What shelling a coast would do. Nothing is changed. With no target named, the troops are chosen if any are there. */
 export function planBombard(g: Game, f: Fleet, r: Region, what?: ShoreTarget, viewer: string | null = null): ShorePlan {
+  const on = shoreGunsOn(g);
   const seen = viewer === null || sightOf(g, viewer)[r.id] !== SIGHT.none;
   const foes = seen ? foesAt(g, r, f.nat) : [];
   const can = { troops: whyNotBombard(g, f, r, 'troops', viewer) === null, city: whyNotBombard(g, f, r, 'city', viewer) === null, town: whyNotBombard(g, f, r, 'town', viewer) === null };
   // With no target named: the troops in the open if there are any, then a town under siege, then the factories.
   const pick: ShoreTarget = what ?? (can.troops ? 'troops' : can.town && besieged(g, r) ? 'town' : can.city ? 'city' : can.town ? 'town' : 'troops');
   const guns = gunWeight(g, f);
-  const town = siegeRules(g) && townHeld(g, r) ? planTownHit(g, r, 'shell', townShare('shell', guns)) : null;
+  // (The shore guns, ruling 5: the spotters' share of the effect; ruling 2(a): a coast of its own side's has only its troops to shell.)
+  const sp = on ? shoreSpot(g, f, r) : null;
+  const works = sp ? worksSpot(sp) : 1;
+  const held = !on || atWar(g, f.nat, r.ctrl);
+  const town = held && siegeRules(g) && townHeld(g, r) ? planTownHit(g, r, 'shell', sp ? townShare('shell', guns) * works : townShare('shell', guns)) : null;
   const total = g.regions.reduce((s, x) => s + (x.ctrl === r.ctrl ? x.fac : 0), 0);
-  const output = r.fac > 0 ? Math.min(B.city.max, guns / B.city.scale) : 0;
-  const fort = r.fort && worksFor(g, r, r.ctrl) ? r.fort.lv : 0;
+  const output = held && r.fac > 0 ? (sp ? Math.min(B.city.max, guns / B.city.scale) * works : Math.min(B.city.max, guns / B.city.scale)) : 0;
+  // (Ruling 7: one model of the coast's batteries; a fleet with battleships pays in readiness, and its battleships are never sunk.)
+  const bat = on ? coastBatteries(g, r, f.nat) : null;
+  const fort = bat ? bat.lv : r.fort && worksFor(g, r, r.ctrl) ? r.fort.lv : 0;
+  const reply = (bat ? bat.sink : shoreReply(fort)) / dcOf(g, f.nat);
+  const wear = bat && f.ships.bb > 0 ? SHORE.batteries.bbWear * reply : 0;
+  const cut = shellCut(r, foes, guns);
   const plan: ShorePlan = {
     why: whyNotBombard(g, f, r, what ?? (can.troops || can.city || can.town ? pick : undefined), viewer), fleet: f.id, region: r.id, what: pick, can, town, guns,
-    cut: shellCut(r, foes, guns), corps: foes.length, divs: foes.reduce((s, c) => s + c.divs, 0),
+    cut: sp ? cut * sp.spot : cut, corps: foes.length, divs: foes.reduce((s, c) => s + c.divs, 0),
     output, nation: total > 0 ? output * (r.fac / total) : 0,
-    fort, reply: shoreReply(fort) / dcOf(g, f.nat), ready: Math.max(0, f.ready - B.ready), lines: [],
+    fort, reply, ready: Math.max(0, bat ? f.ready - B.ready - wear : f.ready - B.ready), lines: [],
   };
-  const heavy = `${shipList({ ...none(), bb: f.ships.bb, ca: f.ships.ca })}`;
-  plan.lines.push({ label: 'Guns', value: cap(heavy), effect: `Weight of fire ${Math.round(guns)}: a battleship counts ${B.guns.bb}, a cruiser ${B.guns.ca}` });
+  if (sp && bat) { plan.spot = sp; plan.raw = gunsRaw(f.ships); plan.batteries = bat.guns; plan.wear = wear; }
+  if (!sp) {
+    const heavy = `${shipList({ ...none(), bb: f.ships.bb, ca: f.ships.ca })}`;
+    plan.lines.push({ label: 'Guns', value: cap(heavy), effect: `Weight of fire ${Math.round(guns)}: a battleship counts ${B.guns.bb}, a cruiser ${B.guns.ca}` });
+  } else {
+    // (Ruling 1: the bar and the effect, each by its own name, and no figure set against a bar it is not tested against.)
+    plan.lines.push({ label: 'Heavy guns', value: cap(shipList({ ...none(), bb: f.ships.bb, ca: f.ships.ca, dd: f.ships.dd })), effect: `Raw weight ${tenthOf(gunsRaw(f.ships))}, where ${SHORE.least} is needed to shell a coast: a battleship counts ${B.guns.bb}, a cruiser ${B.guns.ca}, a destroyer ${B.guns.dd}` });
+    plan.lines.push({ label: 'Weight of fire', value: `${Math.round(guns)}`, effect: 'The raw weight by its navy\'s quality, its readiness and its fuel: what the shells do goes by this' });
+    plan.lines.push({ label: 'Spotting', value: spotWords(sp), effect: pick === 'troops' ? `The troops take ${pct(sp.spot)} of what the guns could do to them` : `The works take ${pct(works)} of what the guns could do to them` });
+  }
   if (pick === 'troops') {
     const cover = AIRWAR.ground.cover[r.terrain] ?? 1;
     if (cover < 1) plan.lines.push({ label: 'Ground', value: cap(r.terrain), effect: `Cover takes ${Math.round((1 - cover) * 100)}% off the effect` });
     plan.lines.push({ label: 'Troops', value: `${plural(plan.corps, 'corps', 'corps')}, ${plural(plan.divs, 'division')}`, effect: plan.cut > 0 ? `Organisation cut by about ${Math.round(plan.cut * 100)}%` : 'Nothing to hit' });
     if (foes.some((c) => c.dug || c.kind === 'fort')) plan.lines.push({ label: 'Shelter', value: foes.some((c) => c.kind === 'fort') ? 'Fortress troops under concrete' : 'Troops dug in', effect: `Dug in they lose ${Math.round(B.troops.dug * 100)}% as much, in a fortress ${Math.round(B.troops.fort * 100)}%` });
+    // (Ruling 7: heavy shells reach troops under shelter, by the battleships' share of the weight.)
+    const heavy = sp ? heavyShare(f) : 0;
+    if (heavy > 0 && foes.some((c) => c.dug || c.kind === 'fort')) {
+      const p = SHORE.pierce * heavy, up = (s: number): number => s + (1 - s) * p;
+      plan.lines.push({ label: 'Heavy shells', value: `The battleships fire ${pct(heavy)} of the weight`, effect: `Their shells reach troops under shelter: dug in they lose ${pct(up(B.troops.dug))} as much, in a fortress ${pct(up(B.troops.fort))}` });
+    }
   } else if (pick === 'town') {
     const v = siegeView(g, r.id)!;
     plan.lines.push({ label: 'The town', value: `${townName(r)}, ${v.sizeWord.toLowerCase()}: troops inside fight ${Math.round((v.bonus - 1) * 100)}% stronger${townWorksPhrase(g, r)}`, effect: `A weight of fire of ${SIEGE.bombard.shellFull} breaks down ${SIEGE.breach.shell}% of its works, less its share; never more than ${SIEGE.breach.most}% in all` });
@@ -412,7 +592,8 @@ export function planBombard(g: Game, f: Fleet, r: Region, what?: ShoreTarget, vi
   } else {
     plan.lines.push({ label: 'Industry', value: plural(r.fac, 'factory', 'factories'), effect: output > 0 ? `${Math.round(output * 100)}% of its output stopped for a month: ${tenthPct(plan.nation)} of ${g.nations[r.ctrl].adj} production` : 'Nothing to hit' });
   }
-  if (fort > 0) plan.lines.push({ label: 'Shore batteries', value: `Fortress level ${fort}`, effect: `About ${Math.round(plan.reply * 100)}% of the cruisers and destroyers that stand in are likely to be sunk` });
+  if (fort > 0 && !bat) plan.lines.push({ label: 'Shore batteries', value: `Fortress level ${fort}`, effect: `About ${Math.round(plan.reply * 100)}% of the cruisers and destroyers that stand in are likely to be sunk` });
+  if (fort > 0 && bat) plan.lines.push({ label: 'Shore batteries', value: `Fortress level ${fort}: guns of weight ${Math.round(bat.guns)}`, effect: `About ${pct(plan.reply)} of the cruisers and destroyers that stand in are likely to be sunk${wear > 0 ? `; its battleships are not sunk, but their fire costs the fleet about ${pct(wear)} more of its readiness` : ''}` });
   plan.lines.push({ label: 'Readiness', value: `${Math.round(f.ready * 100)}% now`, effect: `${Math.round(plan.ready * 100)}% afterwards: a bombardment wears the ships and empties the magazines` });
   return plan;
 }
@@ -423,14 +604,19 @@ export function bombard(g: Game, f: Fleet, r: Region, what: ShoreTarget, viewer:
   const plan = planBombard(g, f, r, what, viewer);
   const rng = seaRng(g, `shell:${f.id}:${r.id}`);
   const before = { ...f.ships };
-  const defNat = r.ctrl;
+  // (The shore guns, ruling 2(a): troops shelled in the fields of a coast of the fleet's own side are their own nation's.)
+  const sp = plan.spot ?? null;
+  const defNat = !sp || atWar(g, f.nat, r.ctrl) ? r.ctrl : foesAt(g, r, f.nat)[0]?.nat ?? r.ctrl;
   let cut = 0, divs = 0, output = 0, nation = 0, works: number | undefined, result: string;
   let city: CityHit | null = null;
   if (what === 'troops') {
     const foes = foesAt(g, r, f.nat);
-    const base = shellCut(r, foes, plan.guns) * rng.range(0.85, 1.15);
+    const drawn = shellCut(r, foes, plan.guns) * rng.range(0.85, 1.15);
+    // (The shore guns: the spotters' share, ruling 5; heavy shells through shelter, ruling 7.)
+    const base = sp ? drawn * sp.spot : drawn;
+    const pierce = sp ? SHORE.pierce * heavyShare(f) : 0;
     for (const c of foes) {
-      const k = base * shelter(c);
+      const k = base * (sp ? shelterUnder(c, pierce) : shelter(c));
       c.org = Math.max(Math.min(c.org, B.troops.floor), c.org - k);
       c.str = Math.max(0.05, c.str * (1 - k * B.troops.str));
       divs += c.divs;
@@ -440,7 +626,8 @@ export function bombard(g: Game, f: Fleet, r: Region, what: ShoreTarget, viewer:
       ? `The shelling cut the organisation of ${foes.length === 1 ? foes[0].name : `the ${foes.length} corps`} at ${r.name} by ${Math.round(cut * 100)}%${foes.some((c) => c.dug || c.kind === 'fort') ? ', less where they are dug in or under concrete' : ''}. They fight the weaker for it until they have rested.`
       : 'The guns found little to hit.';
   } else if (what === 'town') {
-    const hit = hitTown(g, r, 'shell', townShare('shell', plan.guns) * rng.range(0.85, 1.15));
+    const share = townShare('shell', plan.guns);
+    const hit = hitTown(g, r, 'shell', (sp ? share * worksSpot(sp) : share) * rng.range(0.85, 1.15));
     works = hit.works; cut = hit.org; divs = hit.divs;
     result = townHitText(g, r, hit, 'shells', true);
     // Damaged cities: the shells that break down its works fall on its streets too.
@@ -450,20 +637,23 @@ export function bombard(g: Game, f: Fleet, r: Region, what: ShoreTarget, viewer:
     stopOutput(g, f.nat, r.ctrl, nation);
     result = output > 0 ? `The shelling stopped ${Math.round(output * 100)}% of ${r.name}'s output for a month: ${tenthPct(nation)} of ${g.nations[r.ctrl].adj} production.` : '';
     // Damaged cities: the shells on the works leave the town damaged until it is repaired.
-    city = cityHit(g, r, 'shellCity', plan.guns);
+    city = cityHit(g, r, 'shellCity', sp ? plan.guns * worksSpot(sp) : plan.guns);
   }
   if (city) result = `${result} ${city.words}`.trim();
   // Ruling 240 (C3): the fleet's damage control eases the batteries' toll, on the same draws (the forecast's `reply`
   // is the eased figure); the ships it kept afloat are told in the report and in the news.
   const kept = none();
-  const sunk = plan.reply > 0 ? sinkShips(f, shoreReply(plan.fort), rng, ['ca', 'dd'], dcOf(g, f.nat), kept) : none();
+  const sunk = plan.reply > 0 ? sinkShips(f, sp ? coastBatteries(g, r, f.nat).sink : shoreReply(plan.fort), rng, ['ca', 'dd'], dcOf(g, f.nat), kept) : none();
   if (shipCount(sunk)) result += ` The shore batteries sank ${shipList(sunk)}.`;
+  // (The shore guns, ruling 7: the batteries' fire on the battleships costs the fleet readiness, never a battleship.)
+  const wear = plan.wear ?? 0;
+  if (wear > 0) result += ` The shore batteries' fire cost the fleet ${pct(wear)} of its readiness: its battleships were hit, and none was sunk.`;
   afloatWatch.tell?.({ route: 'shore', nat: f.nat, sunk, saved: kept });
   // (Rider 3 of 22 November: the report tells what happened, so its line is in the past, in the fleet form.)
   const afloat = keptAfloat(f, kept, 'fleet', true);
   if (afloat) result += ` ${afloat}`;
   f.shelled = g.turn;
-  f.ready = Math.max(0, f.ready - B.ready);
+  f.ready = Math.max(0, sp ? f.ready - B.ready - wear : f.ready - B.ready);
   // A fleet that stands in to shell a coast is seen from it: the coast's holder has it identified this month.
   if (carrierRules(g)) (f.seen ??= {})[defNat] = g.turn;
   g.flags[`shell:${r.id}`] = g.turn;
@@ -474,6 +664,8 @@ export function bombard(g: Game, f: Fleet, r: Region, what: ShoreTarget, viewer:
   };
   if (works !== undefined) rep.works = works;
   if (city) rep.city = { region: city.region, added: city.added, now: city.now };
+  // (The shore guns, ruling 0: written only with them on.)
+  if (sp) rep.spot = sp.spot;
   g.shoreReports.push(rep);
   const adj = g.nations[defNat].adj;
   // (Rider 3: 'its' only where the sentence just before names the fleet; after the batteries' line, "the fleet's".)
@@ -643,28 +835,48 @@ export function openEscorts(g: Game): void {
 /** A computer admiral shells the troops on a coast its own army, or an ally's, stands beside. */
 export function shoreAI(g: Game, nat: string): void {
   if (!seaWar(g) || !FLEETS.ai.bombard || byHand(g, nat, 'navy') || !g.nations[nat]?.atWar.length) return;
+  // (The shore guns, release 2, only with them on: the bar is theirs (ruling 1); the admiral aims at what his own side
+  // has seen, as the player aims at what his has (the parity of ruling 5); he shells the enemy troops round his own
+  // side's coastal towns (8(c)) and, the month before the landing, the beach his own staff has named (8(d)).)
+  const on = shoreGunsOn(g);
+  const viewer = on ? nat : null;
+  const least = on ? SHORE.least : B.least;
+  let sight: Uint8Array | null = null;
+  const sightNow = (): Uint8Array => (sight ??= sightOf(g, nat));
+  const seen = (r: Region): boolean => sightNow()[r.id] !== SIGHT.none;
+  const beaches = on ? beachesOf(g, nat) : new Set<number>();
   // Only where the army can follow it up: enemy troops on a coast with one of its own side's armies beside them.
   // A town its own side stands round counts too: the guns break down its works for the assault.
   const sieged = (r: Region): boolean => besieged(g, r) && allied(g, nat, besiegerOf(g, r) ?? '') && townHeld(g, r) && breachOf(g, r) * 100 <= SIEGE.breach.most - 10;
   const aim = (r: Region): ShoreTarget => (sieged(r) ? 'town' : 'troops');
   const worth = (r: Region): number => {
+    // (8(c)) Enemy troops round a coastal town of its own side's: the town itself follows it up.
+    if (on && !atWar(g, nat, r.ctrl)) {
+      if (!allied(g, nat, r.ctrl) || g.flags[`shell:${r.id}`] === g.turn || !seen(r)) return 0;
+      return foesAt(g, r, nat).reduce((s, c) => s + c.divs, 0);
+    }
     if (!atWar(g, nat, r.ctrl) || g.flags[`shell:${r.id}`] === g.turn) return 0;
+    if (on && !seen(r)) return 0;
     if (sieged(r)) return planTownHit(g, r, 'shell', 1).divs;
-    if (!r.nb.some((j) => g.regions[j].units.some((u) => !u.dead && u.kind !== 'fort' && allied(g, u.nat, nat)))) return 0;
+    // (8(d)) On the beach of its own staff's crossing the landing force follows it up.
+    if (!beaches.has(r.id) && !r.nb.some((j) => g.regions[j].units.some((u) => !u.dead && u.kind !== 'fort' && allied(g, u.nat, nat)))) return 0;
     return foesAt(g, r, nat).reduce((s, c) => s + c.divs, 0);
   };
+  // (8(d)) The beach comes before any other coast; then the most divisions.
+  const ahead = (r: Region, v: number, best: Region | null, bv: number): boolean =>
+    v > 0 && (best === null || (beaches.has(r.id) && !beaches.has(best.id)) || (beaches.has(r.id) === beaches.has(best.id) && v > bv));
   for (const f of fleetsOf(g, nat)) {
-    if (f.ready < FLEETS.ai.ready || f.shelled === g.turn || gunsRaw(f.ships) < B.least) continue;
+    if (f.ready < FLEETS.ai.ready || f.shelled === g.turn || gunsRaw(f.ships) < least) continue;
     if (atSea(f)) {
       if (f.stance !== 'patrol' || seaSide(g, f.zone, nat, false).total < seaReckoned(g, f.zone, nat).total) continue;
       let best: Region | null = null, bv = 0;
       for (const id of g.seas[f.zone].coast) {
         const r = g.regions[id];
-        if (whyNotBombard(g, f, r, aim(r))) continue;
+        if (whyNotBombard(g, f, r, aim(r), viewer, on ? sightNow() : undefined)) continue;
         const v = worth(r);
-        if (v > bv) { bv = v; best = r; }
+        if (on ? ahead(r, v, best, bv) : v > bv) { bv = v; best = r; }
       }
-      if (best) bombard(g, f, best, aim(best));
+      if (best) bombard(g, f, best, aim(best), viewer);
       continue;
     }
     // A fleet lying in harbour with the guns for it puts to sea for the month to shell such a coast, but only into
@@ -674,12 +886,18 @@ export function shoreAI(g: Game, nat: string): void {
     const mine = fleetPower(g, f);
     let at = -1, best: Region | null = null, bv = 0;
     for (const z of fleetReach(g, f)) {
+      // (The shore guns, ruling 6: no fleet puts out to stand in under a gale.)
+      if (on && inGale(g, z)) continue;
       if (seaSide(g, z, nat, false).total + mine < FLEETS.ai.sortie * seaReckoned(g, z, nat).total) continue;
       for (const id of g.seas[z].coast) {
         const v = worth(g.regions[id]);
-        if (v > bv) { bv = v; best = g.regions[id]; at = z; }
+        if (on ? ahead(g.regions[id], v, best, bv) : v > bv) { bv = v; best = g.regions[id]; at = z; }
       }
     }
-    if (best && sail(g, f, at, 'patrol')) bombard(g, f, best, aim(best));
+    if (best && sail(g, f, at, 'patrol')) {
+      // (A fleet at sea sees the coasts of its sea: the sight is worked out again.)
+      sight = null;
+      bombard(g, f, best, aim(best), viewer);
+    }
   }
 }
