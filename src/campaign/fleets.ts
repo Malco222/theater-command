@@ -461,6 +461,21 @@ export function coastBatteries(g: Game, r: Region, nat: string): Batteries {
 }
 
 /**
+ * The harm by class of a coast's batteries in a fight they are a part of: the attack on a fleet in a defended harbour
+ * (fleetattack.ts; ruling 7, the one model of a coast's batteries, and the design director's item 3, 26 November 2026
+ * 17:57Z: harm by class, the stand-in for armour, read the same in the shelling, the gunfire from the sea and the harbour
+ * attack). `share` is the batteries' part of the defence's weight (their guns over the whole of it), and `p` the share of
+ * each class the fight sinks of an attacking fleet of `nat`'s. Its cruisers and destroyers sink at p, as before. Its
+ * battleships sink only at the part that is not the batteries' (`bb`): what the batteries would have sunk of them, p x
+ * share, is the reply, and after the fleet's damage control it wears the fleet instead, bbWear times it (`wear`, for a
+ * fleet with battleships), as a shelling's reply does. Read-only.
+ */
+export function batteriesHarm(g: Game, nat: string, share: number, p: number): { bb: number; reply: number; wear: number } {
+  const reply = (p * share) / dcOf(g, nat);
+  return { bb: p * (1 - share), reply, wear: SHORE.batteries.bbWear * reply };
+}
+
+/**
  * The staff's named beaches (ai.ts takeAim; the flags st:aim and st:quay, as navy.ts crossings reads them), still in
  * enemy hands: the computer's admirals shell them the month before the landing (ruling 8(d), the shore guns).
  */

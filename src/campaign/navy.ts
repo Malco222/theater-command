@@ -30,7 +30,7 @@ import { SIZE_FEW, SIZE_SMALL, capOver, deckWorth, fleetFound, fleetKnown, seaPi
 import { COMMAND } from './commanders';
 import { nameLosses, nameSide } from './hulls';
 import { storyConvoy, storyEdge, storySea } from './stories';
-import { shoreGunsOn } from './fleets';
+import { batteriesHarm, shoreGunsOn } from './fleets';
 import { bookSeaAction, loseStars, mendStars } from './stars';
 import { seaHead, seaIs, seaPlural, seaWhat, seaWhere } from './sea-words';
 import { fleetWhyOn } from './fleetwhy';
@@ -3587,6 +3587,17 @@ export function sinkShips(f: Fleet, frac: number, rng: Rng, list: ShipClass[] = 
   return out;
 }
 
+/**
+ * sinkShips, with the battleships at a share of their own (`bb`): the same draws in the same order as sinkShips over
+ * every class (the shore guns' harbour batteries, fleetAction).
+ */
+function sinkClassed(f: Fleet, frac: number, bb: number, rng: Rng, dc: number, saved?: Ships): Ships {
+  const out = sinkShips(f, bb, rng, ['bb'], dc, saved);
+  const rest = sinkShips(f, frac, rng, CLASSES.filter((c) => c !== 'bb'), dc, saved);
+  for (const c of CLASSES) out[c] += rest[c];
+  return out;
+}
+
 const COUNT_WORD = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
 
 /** "A cruiser", "an ...": a count of one is "a" wherever it stands (the UI director's rider 2 of 22 November). */
@@ -6334,8 +6345,8 @@ export const seaField: { fought?: (m: SeaMeeting) => SeaFought | undefined } = {
  * (`dc`, `kept`: ruling 240); the ships the field sank are the field's, and so are those its damage control kept
  * afloat there (SeaFought.kept).
  */
-function sinkFought(f: Fleet, p: SeaFought, frac: number, rng: Rng, dc = 1, kept?: Ships): Ships {
-  const out = p.toDice ? sinkShips(f, frac, rng, CLASSES, dc, kept) : sinkShips(f, frac, rng, ['ss'], dc, kept);
+function sinkFought(f: Fleet, p: SeaFought, frac: number, rng: Rng, dc = 1, kept?: Ships, bb?: number): Ships {
+  const out = p.toDice ? (bb === undefined ? sinkShips(f, frac, rng, CLASSES, dc, kept) : sinkClassed(f, frac, bb, rng, dc, kept)) : sinkShips(f, frac, rng, ['ss'], dc, kept);
   if (kept && !p.toDice) for (const c of SURFACE) kept[c] += p.kept?.[f.id]?.[c] ?? 0;
   const there = p.sunk[f.id] ?? {};
   for (const c of SURFACE) {
@@ -6442,7 +6453,18 @@ export function fleetAction(g: Game, zone: Game['seas'][number], nat: string, mi
   // ships it kept afloat, fleet by fleet. (An action fought out on the field sinks what the field sank, and keeps afloat
   // what its damage control kept there; handed back to the dice, the dice sink with damage control, as here.)
   const keptA = mine.map(() => none()), keptD = met.map(() => none());
-  mine.forEach((f, i) => { att[i].sunk = played ? sinkFought(f, played, won ? light : hard, rng, dcOf(g, f.nat), keptA[i]) : sinkShips(f, won ? light : hard, rng, CLASSES, dcOf(g, f.nat), keptA[i]); });
+  // (The shore guns, release 2, only with them on: a harbour's batteries harm by class [ruling 7; the design director's
+  // item 3, 26 November 2026 17:57Z]. Of what the fight sinks of the attackers, the batteries' share of the defence sinks
+  // no battleship and wears its fleet instead: fleets.ts batteriesHarm, read on the dice, here and in the forecast. The
+  // same draws in the same order. An action fought out on the field sinks what the field sank. Off, or with no batteries,
+  // nothing here changes.)
+  const bat = at && at.shore > 0 && shoreGunsOn(g) && (!played || played.toDice) ? at.shore / D : 0;
+  const pA = won ? light : hard;
+  mine.forEach((f, i) => {
+    att[i].sunk = bat > 0
+      ? played ? sinkFought(f, played, pA, rng, dcOf(g, f.nat), keptA[i], batteriesHarm(g, f.nat, bat, pA).bb) : sinkClassed(f, pA, batteriesHarm(g, f.nat, bat, pA).bb, rng, dcOf(g, f.nat), keptA[i])
+      : played ? sinkFought(f, played, won ? light : hard, rng, dcOf(g, f.nat), keptA[i]) : sinkShips(f, won ? light : hard, rng, CLASSES, dcOf(g, f.nat), keptA[i]);
+  });
   met.forEach((f, i) => { def[i].sunk = played ? sinkFought(f, played, won ? hard : light, rng, dcOf(g, f.nat), keptD[i]) : sinkShips(f, won ? hard : light, rng, CLASSES, dcOf(g, f.nat), keptD[i]); });
   if (afloatWatch.tell) { mine.forEach((f, i) => afloatWatch.tell!({ route: 'action', nat: f.nat, sunk: att[i].sunk, saved: keptA[i] })); met.forEach((f, i) => afloatWatch.tell!({ route: 'action', nat: f.nat, sunk: def[i].sunk, saved: keptD[i] })); }
   const total = (sides: SeaSide[]): Ships => { const t = none(); for (const s of sides) for (const c of CLASSES) t[c] += s.sunk[c]; return t; };
@@ -6461,6 +6483,10 @@ export function fleetAction(g: Game, zone: Game['seas'][number], nat: string, mi
   if (worn.length) lines.push({ label: 'Readiness', value: `${worn.map((f) => f.name).join(', ')} not fully fit for sea`, effect: 'A fleet in need of refit fights below its strength' });
   mine.forEach((f, i) => afterAction(g, f, att[i], won, rng, keptA[i].bb + keptA[i].cv));
   met.forEach((f, i) => afterAction(g, f, def[i], !won, rng, keptD[i].bb + keptD[i].cv));
+  // (The shore guns, with a harbour's batteries harming by class: each attacking fleet that brought battleships in pays
+  // the batteries' wear on them in readiness. No die.)
+  const struckBy = bat > 0 ? mine.map((f, i) => (att[i].ships.bb > 0 ? batteriesHarm(g, f.nat, bat, pA).wear : 0)) : [];
+  struckBy.forEach((w, i) => { if (w > 0) mine[i].ready = Math.max(0, mine[i].ready - w); });
   // Fleets that have fought are in contact: each side has the other identified this month (the grand campaign's search at sea).
   if (carrierRules(g)) {
     for (const f of mine) for (const e of met) (f.seen ??= {})[e.nat] = g.turn;
@@ -6482,7 +6508,10 @@ export function fleetAction(g: Game, zone: Game['seas'][number], nat: string, mi
     const n = airA > 0.5 || airD > 0.5 ? 2 : 1;
     // (1.5.3, playtest #26) "The Battle Fleet was caught", not "The the Battle Fleet": a fleet's name brings its own article.
     lines.splice(n, 0, { label: 'In harbour', value: `${cap(names(met))} ${met.length === 1 ? 'was' : 'were'} caught at anchor at ${at.port}`, effect: `Ships at anchor fight at ${Math.round(at.anchor * 100)}% of their weight` });
-    if (at.shore > 0) lines.splice(n + 1, 0, { label: 'Shore batteries', value: `The guns of ${at.port} fire on the attackers`, effect: `Worth ${Math.round(at.shore)} to the defence` });
+    // (The shore guns, with the batteries harming by class: the line says what their fire cost the battleships' fleets.)
+    const hit = mine.flatMap((f, i) => ((struckBy[i] ?? 0) > 0 ? [`${fleetName(f)} ${Math.round(struckBy[i] * 100)}%`] : []));
+    const struck = hit.length ? `. They sank no battleship: their fire on the battleships cost ${hit.length === 1 ? hit[0] : `${hit.slice(0, -1).join(', ')} and ${hit[hit.length - 1]}`} of readiness` : '';
+    if (at.shore > 0) lines.splice(n + 1, 0, { label: 'Shore batteries', value: `The guns of ${at.port} fire on the attackers`, effect: `Worth ${Math.round(at.shore)} to the defence${struck}` });
   }
   g.seaReports.push(rep);
   const win = won ? mine : met, lose = won ? met : mine;

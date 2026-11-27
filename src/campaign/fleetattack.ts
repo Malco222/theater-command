@@ -22,7 +22,7 @@ import data from '../../data/campaign/fleetattack.json';
 import type { TicketLine } from '../core/ticket';
 import { fleetKnown, fleetsSeen, seaPicture, type SeaKnown } from './carriers';
 import { allied, atWar, headline, worksFor } from './game';
-import { coastBatteries, shoreGunsOn } from './fleets';
+import { batteriesHarm, coastBatteries, shoreGunsOn } from './fleets';
 import { fogOn } from './intel';
 import { CLASSES, NAVY, airOver, atSea, cutOff, passageWhy, fleetAction, fleetName, fleetPower, fleetReach, hasSought, markSought, sail, seaRng, shipCount, surfaceShips } from './navy';
 import { lossAt, oddsSwing, oddsWord, shares, type SeaPlanFleet, type SeaPlanSide } from './seaplan';
@@ -179,6 +179,11 @@ export interface FleetAttackPlan {
   /** In harbour: what the port's batteries add to the defence, and the share of their weight ships at anchor fight with. */
   shore: number;
   anchor: number;
+  /**
+   * The shore guns (release 2), only with them on and batteries there: the readiness the batteries' fire on its
+   * battleships is likely to cost the fleet ordered, which they do not sink (0 for a fleet without battleships).
+   */
+  wear?: number;
   /** Enemy forces with the target not identified: not in the figures. */
   reported: number;
   /** Our strength to his: the worst the dice can make it, as it stands, and the best. Null with nothing of his known. */
@@ -251,13 +256,25 @@ export function planFleetAttack(g: Game, id: number, target: number, viewer: str
   if (!at.harbour && A >= B.evadeAt * D) plan.slips = B.evade;
   let wins = 0;
   const lo = zero(), lt = zero();
+  // (The shore guns, release 2, only with them on: the harbour's batteries harm by class, as the fight reads them [ruling
+  // 7; the design director's item 3, 26 November 2026 17:57Z; navy.ts fleetAction, fleets.ts batteriesHarm]: the
+  // batteries' share of the defence sinks no battleship of ours, and wears the fleet that brought them instead.)
+  const bat = at.harbour && at.shore > 0 && shoreGunsOn(g) ? at.shore / D : 0;
+  const oursAt = (share: number, to?: (x: number) => number): Ships => {
+    const a = lossAt(g, mine, share, to);
+    if (bat > 0) a.bb = lossAt(g, mine, batteriesHarm(g, f.nat, bat, share).bb, to).bb;
+    return a;
+  };
+  let wear = 0;
   for (let k = 0; k < STEPS; k++) {
     const r = mid * (SWING[0] + ((k + 0.5) / STEPS) * (SWING[1] - SWING[0]));
     if (r >= 1) wins++;
     const s = shares(r);
-    const a = lossAt(g, mine, s.ours), d = lossAt(g, met, s.theirs);
+    const a = bat > 0 ? oursAt(s.ours) : lossAt(g, mine, s.ours), d = lossAt(g, met, s.theirs);
     for (const c of CLASSES) { lo[c] += a[c] / STEPS; lt[c] += d[c] / STEPS; }
+    if (bat > 0 && f.ships.bb > 0) wear += batteriesHarm(g, f.nat, bat, s.ours).wear / STEPS;
   }
+  if (bat > 0) plan.wear = wear;
   plan.win = wins / STEPS;
   plan.verdict = VERDICT.find(([v]) => plan.win >= v)![1];
   const each = (s: Ships): Ships => { const out = zero(); for (const c of CLASSES) out[c] = Math.round(s[c]); return out; };
@@ -267,7 +284,7 @@ export function planFleetAttack(g: Game, id: number, target: number, viewer: str
   plan.risk = { ours: atRisk(lo, plan.likely.ours), theirs: atRisk(lt, plan.likely.theirs) };
   const worst = shares(plan.odds.low), best = shares(plan.odds.high);
   plan.range = {
-    ours: [lossAt(g, mine, best.ours, Math.floor), lossAt(g, mine, worst.ours, Math.ceil)],
+    ours: bat > 0 ? [oursAt(best.ours, Math.floor), oursAt(worst.ours, Math.ceil)] : [lossAt(g, mine, best.ours, Math.floor), lossAt(g, mine, worst.ours, Math.ceil)],
     theirs: [lossAt(g, met, worst.theirs, Math.floor), lossAt(g, met, best.theirs, Math.ceil)],
   };
 
@@ -278,7 +295,9 @@ export function planFleetAttack(g: Game, id: number, target: number, viewer: str
     // (1.5.3, playtest #25) The harbour of a fleet only reported is not named, though a fleet identified lies there with it.
     const port = identified(g, viewer)(t) ? at.port : null;
     plan.lines.push({ label: 'In harbour', value: `${cap(listNames(met))} at anchor ${port ? `at ${port}` : 'in harbour'}`, effect: `Ships at anchor fight at ${pct(at.anchor)} of their weight` });
-    if (at.shore > 0) plan.lines.push({ label: 'Shore batteries', value: port ? `The guns of ${port}` : 'The harbour\'s guns', effect: `Worth ${Math.round(at.shore)} to the defence` });
+    // (The shore guns, with the batteries harming by class: the line says what their fire is likely to cost the fleet.)
+    const struck = bat > 0 && f.ships.bb > 0 ? `. They sink no battleship: their fire on the battleships is likely to cost ${fleetName(f)} about ${pct(wear)} more of its readiness` : '';
+    if (at.shore > 0) plan.lines.push({ label: 'Shore batteries', value: port ? `The guns of ${port}` : 'The harbour\'s guns', effect: `Worth ${Math.round(at.shore)} to the defence${struck}` });
   }
   if (airA > 0.5 || airD > 0.5) plan.lines.push({ label: 'Air', value: airA > airD ? 'You have the stronger air cover from the coast' : airD > airA ? 'The enemy has the stronger air cover from the coast' : 'Even', effect: `Worth ${Math.round(airA)} against ${Math.round(airD)}` });
   // (1.5.3, playtest #33) Where both ends of the swing read the same, they are said once: "More than 10 to 1 all day";

@@ -6,11 +6,17 @@
 //           homeland against an invasion across that sea, as its staff's own plan names that job for it (navalAI's
 //           reasons for its sea; navy.ts NamedJobs), keeps the readiness for it after a shelling, as on the named
 //           crossing (the same 0.4-after test);
+//   item 3  ruling 7's one model of a coast's batteries in the attack on a fleet in a defended harbour (fleetattack.ts):
+//           harm by class, as in the shelling and the gunfire from the sea; the batteries' share of the defence sinks
+//           no battleship and wears its fleet instead, the cruisers and destroyers as before, on the card and in the fight;
 //   item 7  every sortie reads navalAI's keep-out through the same function (navy.ts keptOut): shoreAI's, with the shore
 //           guns on (the carriers' sortie runs in the base game, so it takes staffKeepsOrders' row).
 import { describe, expect, it } from 'vitest';
 import { createGame, relocate, setWar } from '../src/campaign/game';
-import { SHORE, rawGuns, setShoreGuns, shoreAI } from '../src/campaign/fleets';
+import { SHORE, batteriesHarm, coastBatteries, rawGuns, setShoreGuns, shoreAI } from '../src/campaign/fleets';
+import { orderFleetAttack, planFleetAttack } from '../src/campaign/fleetattack';
+import { shares } from '../src/campaign/seaplan';
+import { dcOf } from '../src/campaign/tech';
 import { setHeavySeas } from '../src/campaign/heavyseas';
 import { setFog } from '../src/campaign/intel';
 import { FLEETS, NAVY, airOver, atSea, fleetPower, homeAt, keptOut, navalAI, sail, seaSide, zoneOf, type NamedJobs } from '../src/campaign/navy';
@@ -209,5 +215,87 @@ describe('the jobs the staff\'s own plan names for a fleet: a blockade, the home
     navalAI(a, 'GER');
     navalAI(b, 'GER', undefined, null, new Map());
     expect(saveGame(b)).toBe(saveGame(a));
+  });
+});
+
+describe('the batteries of a harbour attacked harm by class (item 3, design director 26 Nov 17:57Z)', () => {
+  /** Germany at the table in her own month; the Home Fleet in Scapa Flow under a strong fortress; the Battle Fleet, ten battleships, sent at it. */
+  let germanySave = '';
+  function scapa(on: boolean): { g: Game; battle: Fleet; home: Fleet; r: Region } {
+    if (!germanySave) {
+      const g0 = startOpen(createGame(3, 'GER'));
+      for (let k = 0; !humanUp(g0) && k < 50; k++) stepAI(g0);
+      germanySave = saveGame(g0);
+    }
+    const g = loadGame(germanySave)!;
+    setFog(g, false);
+    setShoreGuns(g, on);
+    const battle = named(g, 'Battle Fleet'), home = named(g, 'Home Fleet');
+    sail(g, home, home.home, 'port');
+    battle.ships.bb = 10; battle.ready = 1;
+    const r = g.regions[home.base];
+    r.fort = { lv: 8, vs: [] };
+    return { g, battle, home, r };
+  }
+
+  it('the share: the battleships sink only at the part that is not the batteries\', and the rest wears the fleet, twice the reply after its damage control', () => {
+    const { g } = scapa(true);
+    const p = 0.4, share = 0.25, dc = dcOf(g, 'GER');
+    const h = batteriesHarm(g, 'GER', share, p);
+    expect(h.bb).toBeCloseTo(p * (1 - share), 12);
+    expect(h.reply).toBeCloseTo((p * share) / dc, 12);
+    expect(h.wear).toBeCloseTo(SHORE.batteries.bbWear * h.reply, 12);
+    // Batteries that were the whole of the defence would sink no battleship at all.
+    expect(batteriesHarm(g, 'GER', 1, p).bb).toBe(0);
+  });
+
+  it('the card: the same batteries, fewer battleships likely lost, the cruisers and destroyers as before, and the wear said; off, the card it was', () => {
+    const off = scapa(false), on = scapa(true);
+    const p0 = planFleetAttack(off.g, off.battle.id, off.home.id, null)!, p1 = planFleetAttack(on.g, on.battle.id, on.home.id, null)!;
+    expect(p1.shore).toBe(coastBatteries(on.g, on.r, 'GER').guns);
+    expect(p1.shore).toBe(p0.shore);
+    expect(p1.theirs.total).toBeCloseTo(p0.theirs.total, 9);
+    expect(p1.win).toBe(p0.win);
+    expect(p0.wear).toBeUndefined();
+    expect(p1.wear!).toBeGreaterThan(0);
+    for (const c of ['cv', 'ca', 'dd'] as const) expect(p1.likely.ours[c], c).toBe(p0.likely.ours[c]);
+    expect(p1.likely.ours.bb).toBeLessThanOrEqual(p0.likely.ours.bb);
+    expect(p1.likely.theirs).toEqual(p0.likely.theirs);
+    expect(p1.range.ours[1].bb).toBeLessThanOrEqual(p0.range.ours[1].bb);
+    const line = (p: typeof p0): string => p.lines.find((l) => l.label === 'Shore batteries')!.effect!;
+    expect(line(p0)).toBe(`Worth ${Math.round(p0.shore)} to the defence`);
+    expect(line(p1)).toMatch(new RegExp(`^Worth ${Math.round(p1.shore)} to the defence\\. They sink no battleship: their fire on the battleships is likely to cost the Battle Fleet about \\d+% more of its readiness$`));
+  });
+
+  it('the fight: the same dice, the cruisers and destroyers and the enemy\'s losses as before, no more battleships lost, and the fleet worn by the batteries\' share', () => {
+    const off = scapa(false), on = scapa(true);
+    const bb = off.battle.ships.bb;
+    const r0 = orderFleetAttack(off.g, off.battle.id, off.home.id)!.report!, r1 = orderFleetAttack(on.g, on.battle.id, on.home.id)!.report!;
+    expect(r1.odds).toBe(r0.odds);
+    expect(r1.won).toBe(r0.won);
+    expect(r1.dPower).toBeCloseTo(r0.dPower, 9);
+    expect(r1.def.map((x) => x.sunk)).toEqual(r0.def.map((x) => x.sunk));
+    for (const c of ['cv', 'ca', 'dd', 'ss'] as const) expect(r1.att[0].sunk[c], c).toBe(r0.att[0].sunk[c]);
+    expect(r1.att[0].sunk.bb).toBeLessThanOrEqual(r0.att[0].sunk.bb);
+    expect(on.battle.ships.bb).toBe(bb - r1.att[0].sunk.bb);
+    const share = on.r.fort!.lv * SHORE.batteries.guns / r1.dPower;
+    const wear = batteriesHarm(on.g, 'GER', share, shares(r1.odds).ours).wear;
+    expect(wear).toBeGreaterThan(0);
+    expect(on.battle.ready).toBeCloseTo(Math.max(0, off.battle.ready - wear), 12);
+    const line = (r: typeof r0): string => r.lines.find((l) => l.label === 'Shore batteries')!.effect!;
+    expect(line(r0)).toBe(`Worth ${on.r.fort!.lv * SHORE.batteries.guns} to the defence`);
+    expect(line(r1)).toBe(`${line(r0)}. They sank no battleship: their fire on the battleships cost the Battle Fleet ${Math.round(wear * 100)}% of readiness`);
+  });
+
+  it('the battleships\' losses fall by the batteries\' share, over many fights', () => {
+    let lost0 = 0, lost1 = 0;
+    for (let t = 0; t < 12; t++) {
+      const off = scapa(false), on = scapa(true);
+      off.g.turn += t; on.g.turn += t;
+      lost0 += orderFleetAttack(off.g, off.battle.id, off.home.id)!.report!.att[0].sunk.bb;
+      lost1 += orderFleetAttack(on.g, on.battle.id, on.home.id)!.report!.att[0].sunk.bb;
+    }
+    expect(lost0).toBeGreaterThan(0);
+    expect(lost1).toBeLessThan(lost0);
   });
 });
