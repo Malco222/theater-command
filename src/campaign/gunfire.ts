@@ -158,15 +158,16 @@ export function gunfireLine(g: Game, gf: Gunfire, works: number): TicketLine | n
 /**
  * The landing's own line under the shore guns (ruling 4): every nation lands at 'assault' strength and the gunfire of
  * the ships off the beach raises it; and, where landing ships alone used to lift this nation's landings higher, the card
- * says why the landing is weaker than it was. (Plain words for now, for the UI director.)
+ * states the rule as it is, so he sees why the landing is weaker than it was [the UI director's words, 26 November 2026
+ * 17:59Z: a card states the rule; "no longer" is a patch note].
  */
 export function landingWords(g: Game, gf: Gunfire, nat: string, sea: number): string {
   const n = gf.att.n;
   const now = n > 0
-    ? `Attack cut to ${pct(sea)}, and the gunfire of the ships off the beach brings it back to ${pct(sea * (1 + n))}`
+    ? `Attack cut to ${pct(sea)}; the guns of the ships off the beach bring it back to ${pct(sea * (1 + n))}`
     : `Attack cut to ${pct(sea)}: no fleet with heavy guns stands off the beach to cover it`;
   const was = craftOf(g, nat);
-  return was > sea ? `${now}. Landing ships no longer lift a landing to ${pct(was)} by themselves: only the guns off the beach raise it` : now;
+  return was > sea ? `${now}. Landing ships alone do not raise it; only the guns off the beach do` : now;
 }
 
 /**

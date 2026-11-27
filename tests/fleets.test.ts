@@ -280,7 +280,10 @@ describe('shelling a coast', () => {
     // Where the fleet is comes first, as the UI director's sea words say it (13:29Z): "in the X", "off the Y".
     expect(whyNotBombard(g, med, r, 'troops')).toBe(`The ${med.name} is in the ${g.seas[med.zone].name}, and ${r.name} is not on that sea.`);
     const own = g.seas[z].coast.map((id) => g.regions[id]).find((x) => x.ctrl === 'UK')!;
-    expect(whyNotBombard(g, home, own)).toBe(`The enemy does not hold ${placeName(own.name)}.`);
+    // (A coast of its own side's with no enemy on it says so, the shore guns on or off: the design director's item 9 of 26
+    // November 2026 17:57Z, in the UI director's words of that hour. Any other coast not in enemy hands keeps "The enemy
+    // does not hold ...", the mark of 25 November.)
+    expect(whyNotBombard(g, home, own)).toBe(`${placeName(own.name, true)} is not in enemy hands, and no enemy troops stand there.`);
     home.ready = 0.3;
     expect(whyNotBombard(g, home, r, 'troops')).toMatch(/too worn/);
     home.ready = 1;

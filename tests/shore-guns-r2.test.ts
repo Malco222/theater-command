@@ -22,7 +22,7 @@ import {
 import { createGame, relocate } from '../src/campaign/game';
 import { setHeavySeas } from '../src/campaign/heavyseas';
 import { SIGHT, setFog, sightOf } from '../src/campaign/intel';
-import { FLEETS, closedTo, sail, zoneOf } from '../src/campaign/navy';
+import { FLEETS, closedTo, fleetName, sail, zoneOf } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { SHOREGUNS_STAGE } from '../src/campaign/stage';
 import { startOpen } from '../src/campaign/staff';
@@ -32,6 +32,8 @@ import { setWeather, skyAt } from '../src/campaign/weather';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 // (Read as text the way the other tests read a source, Vite's '?raw' import, which tests/ahead/raw.d.ts declares for tsc.)
 import shipList from '../unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp?raw';
+
+const cap = (t: string): string => t[0].toUpperCase() + t.slice(1);
 
 const B = FLEETS.bombard;
 type Call = (...a: unknown[]) => unknown;
@@ -128,12 +130,12 @@ describe('the bar to shell reads the raw weight of guns (ruling 1)', () => {
       const bb = detach(g, home, { bb: 1 })!, ca3 = detach(g, home, { ca: 3 })!, ca4 = detach(g, home, { ca: 4 })!;
       expect([rawGuns(bb), rawGuns(ca3), rawGuns(ca4)]).toEqual([10, 9, 12]);
       if (!on) {
-        for (const f of [bb, ca3, ca4]) expect(whyNotBombard(g, f, r, 'troops')).toMatch(/that is work for battleships and cruisers/);
+        for (const f of [bb, ca3, ca4]) expect(whyNotBombard(g, f, r, 'troops')).toBe(`${cap(fleetName(f))} has too few heavy guns to shell a coast: their raw weight is ${rawGuns(f)}, and 20 is needed (two battleships, or seven cruisers).`);
         continue;
       }
       expect(whyNotBombard(g, bb, r, 'troops')).toBeNull();
       expect(whyNotBombard(g, ca4, r, 'troops')).toBeNull();
-      expect(whyNotBombard(g, ca3, r, 'troops')).toBe(`The ${ca3.name} has too few heavy guns to shell a coast: their raw weight is 9, and ${SHORE.least} is needed (one battleship, or four cruisers).`);
+      expect(whyNotBombard(g, ca3, r, 'troops')).toBe(`${cap(fleetName(ca3))} has too few heavy guns to shell a coast: their raw weight is 9, and ${SHORE.least} is needed (one battleship, or four cruisers).`);
     }
   });
 
@@ -149,8 +151,8 @@ describe('the bar to shell reads the raw weight of guns (ruling 1)', () => {
     const labels = plan.lines.map((l) => l.label);
     expect(labels).not.toContain('Guns');
     const heavy = plan.lines.find((l) => l.label === 'Heavy guns')!;
-    expect(heavy.value).toBe('1 battleship');
-    expect(heavy.effect).toMatch(new RegExp(`^Raw weight 10, where ${SHORE.least} is needed`));
+    expect(heavy.value).toBe(`Raw weight 10: ${SHORE.least} is needed to shell a coast`);
+    expect(heavy.effect).toBe('A battleship counts 10, a cruiser 3, a destroyer 0.4');
     const fire = plan.lines.find((l) => l.label === 'Weight of fire')!;
     expect(fire.value).toBe(`${Math.round(gunWeight(g, bb))}`);
     expect(fire.effect).not.toMatch(/needed/);
@@ -190,7 +192,7 @@ describe('troops in the fields of a town of his own side (ruling 2(a))', () => {
       expect(g.headlines.some((h) => h.text.includes('shells the German troops at Lincolnshire'))).toBe(true);
       // With no enemy in its fields there is nothing there to shell.
       const anglia = place(g, 'East Anglia');
-      expect(whyNotBombard(g, home, anglia)).toBe('East Anglia is not in enemy hands, and no enemy troops stand in its fields.');
+      expect(whyNotBombard(g, home, anglia)).toBe('East Anglia is not in enemy hands, and no enemy troops stand there.');
     }
   });
 });
@@ -290,7 +292,7 @@ describe('a gale, or a sea the enemy holds (ruling 6)', () => {
       ger.ships.bb = 80;
       expect(closedTo(g, z, 'UK')).toBe(true);
       const why = whyNotBombard(g, home, r, 'troops');
-      if (on) expect(why).toBe(`The enemy's ships and aircraft hold the North Sea: the ${home.name} cannot stand in to the coast under them this month.`);
+      if (on) expect(why).toBe(`The enemy's fleets hold the North Sea: the ${home.name} cannot stand in to the coast this month.`);
       else expect(why).toBeNull();
     }
   });
@@ -313,15 +315,15 @@ describe('the coast\'s batteries: one model for every use (ruling 7)', () => {
     expect(p0.wear).toBeUndefined();
     expect(p1.wear).toBeCloseTo(SHORE.batteries.bbWear * p1.reply, 12);
     expect(p1.ready).toBeCloseTo(p0.ready - p1.wear!, 12);
-    expect(p1.lines.find((l) => l.label === 'Shore batteries')!.effect).toMatch(/its battleships are not sunk/);
+    expect(p1.lines.find((l) => l.label === 'Shore batteries')!.effect).toMatch(/; the batteries do not sink battleships, but their fire costs the fleet about \d+% more of its readiness$/);
     for (const [k, { g, home, r }] of plans.entries()) {
       const ready = home.ready, bb = home.ships.bb;
       const rep = bombard(g, home, r, 'troops')!;
       expect(home.ships.bb).toBe(bb);
       expect(rep.sunk.bb).toBe(0);
       expect(home.ready).toBeCloseTo(ready - B.ready - (k ? p1.wear! : 0), 12);
-      if (k) expect(rep.result).toMatch(/its battleships were hit, and none was sunk/);
-      else expect(rep.result).not.toMatch(/battleships were hit/);
+      if (k) expect(rep.result).toMatch(bb === 1 ? / The shore batteries hit the battleship but did not sink it, and cost the fleet \d+% more of its readiness\./ : / The shore batteries hit the battleships but sank none of them, and cost the fleet \d+% more of its readiness\./);
+      else expect(rep.result).not.toMatch(/hit the battleship/);
     }
     // A fleet with no battleships pays nothing more.
     const { g, home } = off(true);
@@ -510,7 +512,8 @@ describe('the shell card through the bridge (ruling 1, 5, 6, 7)', () => {
     setShoreGuns(g, false);
     TC().load(saveGame(g));
     const was = TC().page(`shell:${home.id}:${r.id}`) as Page;
-    expect(was.headline).toBe(`Home Fleet, with guns of weight ${Math.round(gunWeight(g, home))}`);
+    // (the headline names the weight of fire on and off alike: the UI director's words, 26 November 2026 17:57Z)
+    expect(was.headline).toBe(`Home Fleet: weight of fire ${Math.round(gunWeight(g, home))}`);
     expect(was.sections[0].rows[0].lines.some((l) => l.startsWith('Guns: '))).toBe(true);
     expect(was.sections[0].rows[0].lines.some((l) => l.startsWith('Spotting: '))).toBe(false);
   });

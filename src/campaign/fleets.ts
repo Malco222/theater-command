@@ -19,7 +19,7 @@ import { fleetHulls } from './hulls';
 import { SIGHT, fogOn, sightOf } from './intel';
 import {
   laneCounts,
-  CLASSES, FLEETS, NAVY, atSea, boatsOut, closedTo, patrolRow, fuelLine, torpedoWords, escort, fit, afloatWatch, fleetPower, fleetReach, fleetsOf, harbourPatrol, homeAt, huntShareOf, huntShareSunk, huntersIn, keptAfloat, keptByHand, keptOut, laneLoss, openFleetRows, quality, screenGap, seaRng,
+  CLASSES, FLEETS, NAVY, atSea, boatsOut, closedTo, patrolRow, fuelLine, torpedoWords, escort, fit, afloatWatch, fleetName, fleetPower, fleetReach, fleetsOf, harbourPatrol, homeAt, huntShareOf, huntShareSunk, huntersIn, keptAfloat, keptByHand, keptOut, laneLoss, openFleetRows, quality, screenGap, seaRng,
   passageWhy, sail, seaReckoned, seaRoutes, seaSide, seaWar, shipCount, shipList, sinkShips, torpedoRisk, whyNotEscort, staffKeepsOrdersOn, staffLeaves, namedCrossingSeas, type GunLine, type NamedJobs,
 } from './navy';
 import { lanesTo } from './resources';
@@ -351,7 +351,27 @@ const foesAt = (g: Game, r: Region, nat: string): Corps[] => r.units.filter((u) 
 // the shelling it always was. The figures are fleets.json's bombard.shoreGuns.
 
 const pct = (x: number): string => `${Math.round(x * 100)}%`;
-const tenthOf = (x: number): string => `${Math.round(x * 10) / 10}`;
+const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+/** A count in words to ten and in figures from 11 (the UI director's rule). */
+export const countWords = (n: number): string => (Number.isInteger(n) && n >= 0 && n <= 10 ? COUNT_WORDS[n] : `${n}`);
+
+/**
+ * Why a fleet with too few heavy guns cannot shell, by the measure the bar reads: its raw weight, rounded down so that a
+ * fleet refused never reads the bar itself, against the bar `least`, with what makes that weight in battleships or in
+ * cruisers. One form with the shore guns on and off [the UI director's words, 26 November 2026 17:57Z, on the design
+ * director's ruling 217: say the measure, not a ship class].
+ */
+function tooFewGuns(f: Fleet, least: number): string {
+  const bb = Math.ceil(least / B.guns.bb), ca = Math.ceil(least / B.guns.ca);
+  return `${cap(fleetName(f))} has too few heavy guns to shell a coast: their raw weight is ${Math.floor(gunsRaw(f.ships))}, and ${least} is needed (${countWords(bb)} battleship${bb === 1 ? '' : 's'}, or ${countWords(ca)} cruiser${ca === 1 ? '' : 's'}).`;
+}
+
+/**
+ * A coast not in enemy hands with no enemy troops standing on it, in the rules' words: said of a coast of the fleet's own
+ * side with no enemy on it, with the shore guns on or off, so the map's notice there says that no enemy is on that coast
+ * [the design director's item 9, 26 November 2026 17:57Z; the UI director's words, 17:57Z].
+ */
+export const noEnemyThere = (r: Region): string => `${placeName(r.name, true)} is not in enemy hands, and no enemy troops stand there.`;
 
 /** The raw weight of a fleet's guns, which the bar to shell reads (ruling 1): a battleship 10, a cruiser 3, a destroyer 0.4. */
 export const rawGuns = (f: Fleet): number => gunsRaw(f.ships);
@@ -419,22 +439,43 @@ export function shoreSpot(g: Game, f: Fleet, r: Region, sky: SkyRead): ShoreSpot
  */
 const worksSpot = (sp: ShoreSpot): number => 1 - (1 - sp.spot) * SHORE.spot.works;
 
-/** The spotting in words, for the shell card. */
+/** The spotting in words, for the shell card [the UI director's words, 26 November 2026 17:57Z]. */
 function spotWords(sp: ShoreSpot): string {
-  const eyes = sp.air === 'carrier' ? 'aircraft from its carriers' : sp.air === 'sky' ? 'aircraft of its side, which hold the sky' : '';
-  const seen = [sp.ashore ? 'troops of its side ashore' : '', eyes && !sp.closed ? eyes : ''].filter(Boolean);
+  const eyes = sp.air === 'carrier' ? 'aircraft from its carriers' : sp.air === 'sky' ? 'its side\'s aircraft, which hold the sky' : '';
+  const seen = [sp.ashore ? 'its side\'s troops ashore' : '', eyes && !sp.closed ? eyes : ''].filter(Boolean);
   const words = seen.length ? cap(seen.join(' and ')) : 'Nobody ashore or overhead to see the fall of shot';
-  return sp.closed ? `${words}; ${eyes} cannot fly under the closed sky` : words;
+  return sp.closed ? `${words}; ${sp.air === 'carrier' ? 'its carriers\' aircraft' : 'its side\'s aircraft'} cannot fly under the closed sky` : words;
+}
+
+/** What the spotting leaves the troops or the works of what the guns could do: the Spotting line's effect. */
+const spotTake = (who: 'troops' | 'works', x: number): string =>
+  x >= 1 ? `The ${who} take all that the guns can do to them` : `The ${who} take about ${pct(x)} of what the guns could do to them`;
+
+/**
+ * What holds a sea closed to a nation (navy.ts closedTo, which weighs the enemy's fleets at sea there and its aircraft in
+ * reach of it together): 'ships' where the enemy's fleets alone would close it, 'air' where its aircraft alone would,
+ * 'both' where each would or only the two together do; null where the sea is open to it. Read-only. So the refusal
+ * names only what holds the sea [the UI director's words, 26 November 2026 17:57Z: one form for each cause].
+ */
+export function seaHeldBy(g: Game, z: number, nat: string): 'ships' | 'air' | 'both' | null {
+  if (!closedTo(g, z, nat)) return null;
+  const e = seaSide(g, z, nat, true), own = seaSide(g, z, nat, false).total;
+  const alone = (x: number): boolean => x >= NAVY.closed.min && x >= NAVY.closed.ratio * own;
+  const ships = alone(e.ships), air = alone(e.air);
+  return ships === air ? 'both' : ships ? 'ships' : 'air';
 }
 
 /**
  * Why a fleet cannot stand in to a coast of its sea this month for the sea itself (ruling 6, the shore guns): a gale over
- * it, or the enemy's ships and aircraft holding it. Null where it can. The same for every side.
+ * it, or the enemy holding it, with its fleets, its aircraft or both. Null where it can. The same for every side.
  */
 export function whyNotStandIn(g: Game, f: Fleet): string | null {
-  const sea = seaWhat(g.seas[f.zone].name);
-  if (inGale(g, f.zone)) return `A gale blows over ${sea}: the ${f.name} cannot stand in to the coast this month.`;
-  if (closedTo(g, f.zone, f.nat)) return `The enemy's ships and aircraft hold ${sea}: the ${f.name} cannot stand in to the coast under them this month.`;
+  const sea = seaWhat(g.seas[f.zone].name), name = fleetName(f);
+  if (inGale(g, f.zone)) return `A gale blows over ${sea}: ${name} cannot stand in to the coast this month.`;
+  const by = seaHeldBy(g, f.zone, f.nat);
+  if (by === 'ships') return `The enemy's fleets hold ${sea}: ${name} cannot stand in to the coast this month.`;
+  if (by === 'air') return `Enemy aircraft hold the sky over ${sea}: ${name} cannot stand in to the coast under them this month.`;
+  if (by === 'both') return `The enemy's ships and aircraft hold ${sea}: ${name} cannot stand in to the coast this month.`;
   return null;
 }
 
@@ -509,11 +550,15 @@ export function whyNotBombard(g: Game, f: Fleet, r: Region, what?: ShoreTarget, 
   // (Ruling 2(a), the shore guns: the troops standing in a province's fields at war with the fleet can be shelled
   // whoever holds its town, as the carrier's ground raid reads them; a city or a town's defences only where an enemy holds them.)
   if (!atWar(g, f.nat, r.ctrl) && (!on || what === 'city' || what === 'town' || !foesAt(g, r, f.nat).length)) {
-    return on && !what ? `${r.name} is not in enemy hands, and no enemy troops stand in its fields.` : `The enemy does not hold ${placeName(r.name)}.`;
+    // (Item 9 of the design director's 26 November 2026 17:57Z, the switch on or off: a coast of its own side's with no
+    // enemy on it says that no enemy is there. Any other coast not in enemy hands keeps the sentence of the 25 November mark.)
+    const quiet = !foesAt(g, r, f.nat).length;
+    return quiet && ((on && !what) || allied(g, f.nat, r.ctrl)) ? noEnemyThere(r) : `The enemy does not hold ${placeName(r.name)}.`;
   }
-  // (Ruling 1: the bar reads the raw weight, one battleship of any navy or four cruisers; the effect goes by the weight of fire.)
-  if (on && gunsRaw(f.ships) < SHORE.least) return `The ${f.name} has too few heavy guns to shell a coast: their raw weight is ${tenthOf(gunsRaw(f.ships))}, and ${SHORE.least} is needed (one battleship, or four cruisers).`;
-  if (!on && gunsRaw(f.ships) < B.least) return `The ${f.name} has too few heavy guns to shell a coast: that is work for battleships and cruisers.`;
+  // (Ruling 1: the bar reads the raw weight, one battleship of any navy or four cruisers; the effect goes by the weight of
+  // fire. Off, the bar is two battleships, read on the raw weight as before; the sentence says the measure, on and off.)
+  if (on && gunsRaw(f.ships) < SHORE.least) return tooFewGuns(f, SHORE.least);
+  if (!on && gunsRaw(f.ships) < B.least) return tooFewGuns(f, B.least);
   if (f.shelled === g.turn) return `The ${f.name} has already shelled a coast this month.`;
   if (g.flags[`shell:${r.id}`] === g.turn) return `${r.name} has already been shelled this month.`;
   // (Ruling 6: a gale over its sea, or a sea the enemy holds, keeps it from standing in.)
@@ -616,10 +661,11 @@ export function planBombard(g: Game, f: Fleet, r: Region, what?: ShoreTarget, vi
     const heavy = `${shipList({ ...none(), bb: f.ships.bb, ca: f.ships.ca })}`;
     plan.lines.push({ label: 'Guns', value: cap(heavy), effect: `Weight of fire ${Math.round(guns)}: a battleship counts ${B.guns.bb}, a cruiser ${B.guns.ca}` });
   } else {
-    // (Ruling 1: the bar and the effect, each by its own name, and no figure set against a bar it is not tested against.)
-    plan.lines.push({ label: 'Heavy guns', value: cap(shipList({ ...none(), bb: f.ships.bb, ca: f.ships.ca, dd: f.ships.dd })), effect: `Raw weight ${tenthOf(gunsRaw(f.ships))}, where ${SHORE.least} is needed to shell a coast: a battleship counts ${B.guns.bb}, a cruiser ${B.guns.ca}, a destroyer ${B.guns.dd}` });
-    plan.lines.push({ label: 'Weight of fire', value: `${Math.round(guns)}`, effect: 'The raw weight by its navy\'s quality, its readiness and its fuel: what the shells do goes by this' });
-    plan.lines.push({ label: 'Spotting', value: spotWords(sp), effect: pick === 'troops' ? `The troops take ${pct(sp.spot)} of what the guns could do to them` : `The works take ${pct(works)} of what the guns could do to them` });
+    // (Ruling 1: the bar and the effect, each by its own name, and no figure set against a bar it is not tested against.
+    // The raw weight is rounded down, as the refusal gives it. The UI director's words, 26 November 2026 17:57Z.)
+    plan.lines.push({ label: 'Heavy guns', value: `Raw weight ${Math.floor(gunsRaw(f.ships))}: ${SHORE.least} is needed to shell a coast`, effect: `A battleship counts ${B.guns.bb}, a cruiser ${B.guns.ca}, a destroyer ${B.guns.dd}` });
+    plan.lines.push({ label: 'Weight of fire', value: `${Math.round(guns)}`, effect: 'The raw weight, scaled by its navy\'s quality, its readiness and its fuel: what the shells do goes by this' });
+    plan.lines.push({ label: 'Spotting', value: spotWords(sp), effect: pick === 'troops' ? spotTake('troops', sp.spot) : spotTake('works', works) });
   }
   if (pick === 'troops') {
     const cover = AIRWAR.ground.cover[r.terrain] ?? 1;
@@ -640,7 +686,7 @@ export function planBombard(g: Game, f: Fleet, r: Region, what?: ShoreTarget, vi
     plan.lines.push({ label: 'Industry', value: plural(r.fac, 'factory', 'factories'), effect: output > 0 ? `${Math.round(output * 100)}% of its output stopped for a month: ${tenthPct(plan.nation)} of ${g.nations[r.ctrl].adj} production` : 'Nothing to hit' });
   }
   if (fort > 0 && !bat) plan.lines.push({ label: 'Shore batteries', value: `Fortress level ${fort}`, effect: `About ${Math.round(plan.reply * 100)}% of the cruisers and destroyers that stand in are likely to be sunk` });
-  if (fort > 0 && bat) plan.lines.push({ label: 'Shore batteries', value: `Fortress level ${fort}: guns of weight ${Math.round(bat.guns)}`, effect: `About ${pct(plan.reply)} of the cruisers and destroyers that stand in are likely to be sunk${wear > 0 ? `; its battleships are not sunk, but their fire costs the fleet about ${pct(wear)} more of its readiness` : ''}` });
+  if (fort > 0 && bat) plan.lines.push({ label: 'Shore batteries', value: `Fortress level ${fort}: guns of weight ${Math.round(bat.guns)}`, effect: `About ${pct(plan.reply)} of the cruisers and destroyers that stand in are likely to be sunk${wear > 0 ? `; the batteries do not sink battleships, but their fire costs the fleet about ${pct(wear)} more of its readiness` : ''}` });
   plan.lines.push({ label: 'Readiness', value: `${Math.round(f.ready * 100)}% now`, effect: `${Math.round(plan.ready * 100)}% afterwards: a bombardment wears the ships and empties the magazines` });
   return plan;
 }
@@ -745,7 +791,12 @@ export function bombard(g: Game, f: Fleet, r: Region, what: ShoreTarget, viewer:
   if (shipCount(sunk)) result += ` The shore batteries sank ${shipList(sunk)}.`;
   // (The shore guns, ruling 7: the batteries' fire on the battleships costs the fleet readiness, never a battleship.)
   const wear = plan.wear ?? 0;
-  if (wear > 0) result += ` The shore batteries' fire cost the fleet ${pct(wear)} of its readiness: its battleships were hit, and none was sunk.`;
+  // (The UI director's words, 26 November 2026 17:57Z.)
+  if (wear > 0) {
+    result += before.bb === 1
+      ? ` The shore batteries hit the battleship but did not sink it, and cost the fleet ${pct(wear)} more of its readiness.`
+      : ` The shore batteries hit the battleships but sank none of them, and cost the fleet ${pct(wear)} more of its readiness.`;
+  }
   afloatWatch.tell?.({ route: 'shore', nat: f.nat, sunk, saved: kept });
   // (Rider 3 of 22 November: the report tells what happened, so its line is in the past, in the fleet form.)
   const afloat = keptAfloat(f, kept, 'fleet', true);
@@ -937,12 +988,12 @@ export function openEscorts(g: Game): void {
 
 /**
  * The admirals' reason for a fleet of the player's they send out of harbour to shell a coast (the staff keeps to fleets
- * with an order, ruling 8; fleetwhy.ts). The words are plain sentences for the UI director to word.
+ * with an order, ruling 8; fleetwhy.ts) [the UI director's words, 26 November 2026 17:57Z].
  */
 const sortieWhy = (g: Game, z: number, r: Region, what: ShoreTarget): string =>
   what === 'town'
     ? `It puts out into ${seaWhat(g.seas[z].name)} to shell the defences of ${townName(r)}, which your army is besieging.`
-    : `It puts out into ${seaWhat(g.seas[z].name)} to shell the enemy troops on the coast at ${r.name}.`;
+    : `It puts out into ${seaWhat(g.seas[z].name)} to shell the enemy troops in ${placeName(r.name)}.`;
 
 /**
  * A fleet's readiness after it has shelled coast r with the shore guns on: the shelling's own cost, and the wear of the

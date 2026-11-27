@@ -31,7 +31,7 @@ import { setDesk } from '../src/campaign/depth';
 import { handOver, staffMonth } from '../src/campaign/desks';
 import { detach, shoreAI } from '../src/campaign/fleets';
 import { fleetWhy, setFleetWhy } from '../src/campaign/fleetwhy';
-import { createGame, relocate, setWar } from '../src/campaign/game';
+import { createGame, placeName, relocate, setWar } from '../src/campaign/game';
 import { setFog } from '../src/campaign/intel';
 import { aiMines, setSeaMines } from '../src/campaign/mines';
 import {
@@ -400,7 +400,7 @@ describe('a fleet his admirals send out says why (fleetwhy.ts, ruling 8)', () =>
       shoreAI(g, 'UK');
       expect(atSea(home)).toBe(true);
       expect(shelledBy(g, 'UK')).toEqual(['Home Fleet']);
-      expect(fleetWhy(g, home)).toBe(on ? `Your admirals: it puts out into the Baltic Sea to shell the enemy troops on the coast at ${coast.name}.` : said);
+      expect(fleetWhy(g, home)).toBe(on ? `Your admirals: it puts out into the Baltic Sea to shell the enemy troops in ${placeName(coast.name)}.` : said);
     }
   });
 

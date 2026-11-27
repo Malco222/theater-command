@@ -8,7 +8,7 @@
 //                card, and the card carries the port's order: no order is lost (the 3D: RightClickOn, the tip, the paint);
 //   the web game the tray's figure and the empty list of coasts read the raw bar and the rules' own reasons.
 import { describe, expect, it } from 'vitest';
-import { createGame, relocate } from '../src/campaign/game';
+import { createGame, placeName, relocate } from '../src/campaign/game';
 import { SHORE, bombardTargets, detach, gunWeight, rawGuns, setShoreGuns, shoreAI, shoreSpot, whyNotBombard } from '../src/campaign/fleets';
 import { gunfireOver } from '../src/campaign/gunfire';
 import { setHeavySeas } from '../src/campaign/heavyseas';
@@ -250,6 +250,10 @@ describe('a red coast that is also the fleet\'s harbour or a port it could make 
     const port = card.sections.find((x) => x.heading === 'OR THE PORT')!;
     expect(port.rows.length).toBe(1);
     expect(port.rows[0].buttons).toEqual([expect.objectContaining({ label: 'INTO HARBOUR HERE', act: `fleet:${home.id}:${home.home}:port`, ok: true })]);
+    // (the UI director's words, 26 November 2026 17:57Z: one word for the home port on the row, the line and the button)
+    expect(port.rows[0].title).toBe(`${placeName(r.name, true)}: the fleet's home port`);
+    expect(port.rows[0].lines).toEqual(['The Home Fleet can come into harbour here instead and lie there for the month: a fleet in harbour refits quickly, but its guns stay silent.']);
+    expect(port.rows[0].buttons[0].tip).toBe(`The Home Fleet returns to harbour at ${home.port}.`);
     // The press is the map's own FleetToHarbour order (forceOrder 'fleet:<id>:<home>:port'): the same war after it.
     const out = TC().act(`fleet:${home.id}:${home.home}:port`) as Out;
     expect(out.ok).toBe(true);
@@ -266,10 +270,13 @@ describe('a red coast that is also the fleet\'s harbour or a port it could make 
     expect((TC().fleetInHand(home.id) as Hand).coasts).toContain(r.id);
     const card = TC().page(`shell:${home.id}:${r.id}`) as Page;
     const port = card.sections.find((x) => x.heading === 'OR THE PORT')!;
-    expect(port.rows[0].buttons).toEqual([expect.objectContaining({ label: 'MAKE IT THE FLEET\'S HOME', act: `fleetbase:${home.id}:${r.id}`, ok: true })]);
+    expect(port.rows[0].buttons).toEqual([expect.objectContaining({ label: 'MAKE IT THE HOME PORT', act: `fleetbase:${home.id}:${r.id}`, ok: true })]);
+    expect(port.rows[0].title).toBe(`${placeName(r.name, true)}: a friendly port`);
+    expect(port.rows[0].lines).toEqual([`The Home Fleet can make ${placeName(r.name)} its home port instead and lie in harbour there for the month. Its guns stay silent.`]);
     const out = TC().act(`fleetbase:${home.id}:${r.id}`) as Out;
     expect(out.ok).toBe(true);
-    expect(out.note).toBe(`Home Fleet moves its base to ${r.name}, and lies in harbour there for the month.`);
+    expect(out.note).toBe(`The Home Fleet moves its base to ${placeName(r.name)} and lies in harbour there for the month.`);
+    expect(out.note).toBe(port.rows[0].buttons[0].tip);
     expect(out.open).toBe(`fleet:${home.id}`);
     const viaCard = (TC().save() as { text: string }).text;
     TC().load(before);

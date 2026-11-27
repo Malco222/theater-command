@@ -16270,7 +16270,7 @@ void ACampaignPlayerController::RightClickOn(int32 RegionId, int32 Sea, bool bOn
 			// only the lit ships stand in; those left behind are split off first.) (The shore guns' review mends, 26 November
 			// 2026: tested before its own harbour and the ports it could make its home, as the pointer and the tip test it. A
 			// coast red for enemy troops in the fields of a port of his side's opens the card, and the card carries the
-			// port's own order too: INTO HARBOUR HERE, or MAKE IT THE FLEET'S HOME.)
+			// port's own order too: INTO HARBOUR HERE, or MAKE IT THE HOME PORT.)
 			const FString Card = FString::Printf(TEXT("shell:%d:%d"), FleetInHand, RegionId);
 			if (SplitOffStaying(Card))
 			{
@@ -16288,6 +16288,8 @@ void ACampaignPlayerController::RightClickOn(int32 RegionId, int32 Sea, bool bOn
 		else if (const FString* Why = Held ? FleetHand.NoShell.Find(RegionId) : nullptr)
 		{
 			// (Ruling 9 of the shore guns, 26 November 2026) A coast of its sea its guns cannot reach now: the rules' reason.
+			// A coast of his own side's with no enemy on it, not its harbour nor a port it could make its home, says that no
+			// enemy is on that coast (the design director's item 9, 26 November 2026 17:57Z): the rules put it in NoShell.
 			Notify(*Why, 6.0);
 		}
 		else

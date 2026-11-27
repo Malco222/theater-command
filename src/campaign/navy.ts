@@ -7052,8 +7052,9 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
       if (duty(f) === 'patrol' && own >= e.total && (theirs.off.has(z) || theirs.way.has(z))) add(theirs.off.has(z) ? 40 : 25, () => `It patrols ${sea} to cover an ally's landing.`);
       if (invaded) { add(60, () => `It patrols ${sea}: the enemy is crossing it to invade the homeland.`); if (named) (jobs ??= []).push('invasion'); }
       // (The shore guns, release 2, ruling 8(f): a fleet with the guns for it stands off the coastal battles of its
-      // staff's main effort, where its side is not the weaker, to give them gunfire from the sea.)
-      if (gunline && duty(f) === 'patrol' && own >= e.total && gunline.seas.has(z) && gunline.fits(f, z)) add(gunline.weight, () => `It patrols ${sea} to give the army's battles on its coast gunfire from the sea.`);
+      // staff's main effort, where its side is not the weaker, to give them gunfire from the sea. Its reason in the UI
+      // director's words, 26 November 2026 17:57Z: the main effort is always its own staff's, so the army is his.)
+      if (gunline && duty(f) === 'patrol' && own >= e.total && gunline.seas.has(z) && gunline.fits(f, z)) add(gunline.weight, () => `It stays on patrol ${at} to give your army's battles on that coast gunfire from the sea.`);
       // A port the army stands round and cannot starve while ships reach it: close the sea off it, if the fleet can live there.
       if (duty(f) === 'patrol' && own >= NAVY.battle.seek * e.total && blockadeWanted(g, z, nat)) { add(SIEGE.ai.sea.blockade, () => `It patrols ${sea} to blockade the port your army is besieging.`); if (named) (jobs ??= []).push('blockade'); }
       if (z === f.station && duty(f) === 'patrol' && (quarry <= 0 || own >= 0.7 * e.total)) add(5, () => `It patrols ${sea}, its usual beat: no other sea in its reach needs it more.`); // the usual beat

@@ -245,7 +245,7 @@ describe('outside a battle, the air rules\' reading against the nations shelled 
     const text = saveGame(g);
     const plan = planBombard(g, sq, r, 'troops', 'UK');
     expect(plan.spot).toEqual({ spot: Math.min(1, P.base + P.ashore + P.air), ashore: true, air: 'sky', closed: false });
-    expect(plan.lines.find((l) => l.label === 'Spotting')!.value).toBe('Troops of its side ashore and aircraft of its side, which hold the sky');
+    expect(plan.lines.find((l) => l.label === 'Spotting')!.value).toBe('Its side\'s troops ashore and its side\'s aircraft, which hold the sky');
     // The shelling applies what the card says.
     expect(bombard(g, sq, r, 'troops', 'UK')!.spot).toBe(plan.spot!.spot);
     // Germany has won the sky over Kent: Fighter Command's fighters are still there, but the sky is not his side's.
@@ -256,7 +256,7 @@ describe('outside a battle, the air rules\' reading against the nations shelled 
     expect(fightersOver(h, r.id, 'GER')).toBeGreaterThanOrEqual(AIR.sky.least);
     const lost = planBombard(h, hsq, hr, 'troops', 'UK');
     expect(lost.spot).toEqual({ spot: P.base + P.ashore, ashore: true, air: null, closed: false });
-    expect(lost.lines.find((l) => l.label === 'Spotting')!.value).toBe('Troops of its side ashore');
+    expect(lost.lines.find((l) => l.label === 'Spotting')!.value).toBe('Its side\'s troops ashore');
     expect(lost.cut).toBeCloseTo(plan.cut * (P.base + P.ashore) / Math.min(1, P.base + P.ashore + P.air), 12);
   });
 
@@ -285,7 +285,7 @@ describe('outside a battle, the air rules\' reading against the nations shelled 
     g.sky[r.id] = { nat: 'UK', turn: g.turn };
     const plan = planBombard(g, sq, r, 'city');
     expect(plan.spot!.air).toBe('sky');
-    expect(plan.lines.find((l) => l.label === 'Spotting')!.value).toBe('Aircraft of its side, which hold the sky');
+    expect(plan.lines.find((l) => l.label === 'Spotting')!.value).toBe('Its side\'s aircraft, which hold the sky');
   });
 });
 

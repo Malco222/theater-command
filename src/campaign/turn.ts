@@ -41,7 +41,7 @@ import { foundBureau, setTeams } from './research';
 import { startResearch, stopResearch, techView, whyNotResearch, type TechView } from './tech';
 import { keepsStores, seaLanes, stores, type Lane, type StoresView } from './resources';
 import {
-  bombard, bombardTargets, detach, escortLane, escortLanes, fleetCard, merge, mergeTargets, planBombard, planEscort, seaOptions, whyNotBombard, whyNotDetach, whyNotMerge,
+  bombard, bombardTargets, countWords, detach, escortLane, escortLanes, fleetCard, merge, mergeTargets, noEnemyThere, planBombard, planEscort, seaOptions, whyNotBombard, whyNotDetach, whyNotMerge,
   type EscortLane, type EscortPlan, type FleetCard, type SeaOption, type ShorePlan, type ShoreTarget,
 } from './fleets';
 import {
@@ -2052,15 +2052,20 @@ export function previewBombard(g: Game, id: number, region: number, what?: Shore
 /**
  * The coasts of the sea one of the player's fleets is in that it cannot shell now, each with the rules' reason, for the
  * map to say where the fleet is set down on one (ruling 9 of the shore guns, 26 November 2026). His own side's coasts
- * with no enemy standing on them are left out: an order given there is not a shelling. Nothing is changed.
+ * with no enemy standing on them are left out, unless `quiet` is asked for: then each says that no enemy is on that
+ * coast, in harbour or at sea, in place of the map's general notice (the design director's item 9, 26 November 2026
+ * 17:57Z, the switch on or off). Nothing is changed.
  */
-export function shellRefusals(g: Game, id: number): { region: number; why: string }[] {
+export function shellRefusals(g: Game, id: number, quiet = false): { region: number; why: string }[] {
   const f = myFleet(g, id);
   if (!f) return [];
   const out: { region: number; why: string }[] = [];
   for (const rid of g.seas[f.zone]?.coast ?? []) {
     const r = g.regions[rid];
-    if (allied(g, f.nat, r.ctrl) && !r.units.some((u) => !u.dead && atWar(g, f.nat, u.nat))) continue;
+    if (allied(g, f.nat, r.ctrl) && !r.units.some((u) => !u.dead && atWar(g, f.nat, u.nat))) {
+      if (quiet) out.push({ region: rid, why: noEnemyThere(r) });
+      continue;
+    }
     const why = whyNotBombard(g, f, r, undefined, f.nat);
     if (why) out.push({ region: rid, why });
   }
@@ -2073,7 +2078,6 @@ export function shellRefusals(g: Game, id: number): { region: number; why: strin
  * gives them): in harbour, the harbour's sentence; at sea, each reason the rules give for the coasts of its sea that are
  * the enemy's or have enemy troops in their fields, once, the first three; and where there are none, that no coast of
  * its sea is the enemy's or has enemy troops on it. The bar is the rules' own, on the raw weight. Nothing is changed.
- * (Plain words for now, for the UI director.)
  */
 export function noCoastWhy(g: Game, id: number): string {
   const f = myFleet(g, id);
@@ -2084,7 +2088,8 @@ export function noCoastWhy(g: Game, id: number): string {
   if (!refused.length) return `No coast of ${sea} is in enemy hands, and no enemy troops stand on one.`;
   const said = [...new Set(refused.map((x) => x.why))].slice(0, 3);
   const rest = refused.filter((x) => !said.includes(x.why)).length;
-  return `${said.join(' ')}${rest ? ` Nor can ${rest} other coast${rest === 1 ? '' : 's'} of ${sea} be shelled, each for a reason of ${rest === 1 ? 'its' : 'their'} own.` : ''}`;
+  // (The UI director's words, 26 November 2026 17:57Z.)
+  return `${said.join(' ')}${rest ? (rest === 1 ? ` Nor can one other coast of ${sea} be shelled, for a reason of its own.` : ` Nor can ${countWords(rest)} other coasts of ${sea} be shelled, each for its own reason.`) : ''}`;
 }
 
 /** Stands one of the player's fleets in to an enemy coast to shell it. */

@@ -199,7 +199,7 @@ describe('gunfire support in a land battle on the coast (ruling 3)', () => {
       const ger = named(g, 'Battle Fleet', 'GER');
       expect(sail(g, ger, zoneOf(g, 'nsea'), 'patrol')).toBe(true);
       // (Off the British fleets' coast, the North Sea is theirs: the German fleet could not stand in there anyway.)
-      expect(gunfireOver(g, new Set(['UK']), new Set(['GER']), r, {}, null)!.def.held.map((h) => h.why)).toEqual(["The enemy's ships and aircraft hold the North Sea: the Battle Fleet cannot stand in to the coast under them this month."]);
+      expect(gunfireOver(g, new Set(['UK']), new Set(['GER']), r, {}, null)!.def.held.map((h) => h.why)).toEqual(["The enemy's fleets hold the North Sea: the Battle Fleet cannot stand in to the coast this month."]);
       setHeavySeas(g, true);
       const a = assess(g, [uk], r);
       expect('sea' in a).toBe(false);
@@ -216,7 +216,7 @@ describe('gunfire support in a land battle on the coast (ruling 3)', () => {
       const a = assess(g, [uk], r);
       expect(a.sea!.att.fleets).toEqual([]);
       expect(a.sea!.def.fleets.map((k) => k.name)).toEqual(['Battle Fleet']);
-      expect(a.lines.find((l) => l.label === 'Gunfire from the sea')!.effect).toMatch(/The enemy's ships and aircraft hold the North Sea: the Home Fleet cannot stand in/);
+      expect(a.lines.find((l) => l.label === 'Gunfire from the sea')!.effect).toMatch(/The enemy's fleets hold the North Sea: the Home Fleet cannot stand in/);
     }
   });
 
@@ -302,7 +302,7 @@ describe('landings by the guns offshore (ruling 4)', () => {
     expect(a.sea!.att.n).toBeCloseTo(S.most.landing * Math.min(1, a.sea!.att.W / S.full), 12);
     expect(a.A / p0.assess!.A).toBeCloseTo(1 + a.sea!.att.n, 9);
     const line = a.lines.find((l) => l.label === 'Landing')!;
-    expect(line.effect).toBe(`Attack cut to 60%, and the gunfire of the ships off the beach brings it back to ${Math.round(0.6 * (1 + a.sea!.att.n) * 100)}%`);
+    expect(line.effect).toBe(`Attack cut to 60%; the guns of the ships off the beach bring it back to ${Math.round(0.6 * (1 + a.sea!.att.n) * 100)}%`);
     expect(a.lines.find((l) => l.label === 'Gunfire from the sea')!.effect).toMatch(/^Landing up 25%/);
     const res = landCorps(g, [uk], r);
     expect(res.ok).toBe(true);
@@ -316,11 +316,11 @@ describe('landings by the guns offshore (ruling 4)', () => {
     const none = { ...gf, att: { ...gf.att, n: 0 } };
     const turn = g.turn;
     g.turn = 46;
-    expect(landingWords(g, none, 'UK', 0.6)).toBe('Attack cut to 60%: no fleet with heavy guns stands off the beach to cover it. Landing ships no longer lift a landing to 80% by themselves: only the guns off the beach raise it');
+    expect(landingWords(g, none, 'UK', 0.6)).toBe('Attack cut to 60%: no fleet with heavy guns stands off the beach to cover it. Landing ships alone do not raise it; only the guns off the beach do');
     expect(landingWords(g, none, 'GER', 0.6)).toBe('Attack cut to 60%: no fleet with heavy guns stands off the beach to cover it');
     g.turn = turn;
     const said = planLanding(g, [uk], r).assess!.lines.find((l) => l.label === 'Landing')!.effect!;
-    expect(said).toMatch(/^Attack cut to 60%, and the gunfire of the ships off the beach brings it back to \d+%$/);
+    expect(said).toMatch(/^Attack cut to 60%; the guns of the ships off the beach bring it back to \d+%$/);
     TC().load(saveGame(g));
     const card = TC().landingPlan([uk.id], r.id) as { ok: boolean; lines: string[] };
     expect(card.ok).toBe(true);

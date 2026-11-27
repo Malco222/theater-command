@@ -7,7 +7,7 @@
 // interface only: no switch, and nothing in the saved war changes until something is pressed.
 import { describe, expect, it } from 'vitest';
 import { allied, atWar, createGame } from '../src/campaign/game';
-import { planBombard, whyNotBombard } from '../src/campaign/fleets';
+import { noEnemyThere, planBombard, whyNotBombard } from '../src/campaign/fleets';
 import { zoneOf } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { townHitText } from '../src/campaign/siege';
@@ -133,7 +133,7 @@ describe('the town\'s defences on the shell card and the fleet\'s page', () => {
 });
 
 describe('the coasts a fleet in hand cannot shell, with the rules\' reason', () => {
-  it('lists every coast of its sea it cannot shell, each with whyNotBombard\'s sentence, and leaves out its own side\'s quiet coasts', () => {
+  it('lists every coast of its sea it cannot shell, each with whyNotBombard\'s sentence; its own side\'s quiet coasts say no enemy is there', () => {
     const { g, home } = offTheTown();
     TC().load(saveGame(g));
     const hand = TC().fleetInHand(home.id) as Hand;
@@ -147,7 +147,9 @@ describe('the coasts a fleet in hand cannot shell, with the rules\' reason', () 
         expect(hand.coasts).toContain(id);
         expect(told.has(id)).toBe(false);
       } else if (quiet) {
-        expect(told.has(id)).toBe(false);
+        // (the design director's item 9, 26 November 2026 17:57Z: his own side's coast with no enemy on it says so)
+        expect(told.get(id)).toBe(noEnemyThere(r));
+        expect(told.get(id)).toBe(why);
       } else {
         expect(told.get(id)).toBe(why);
       }
@@ -157,9 +159,10 @@ describe('the coasts a fleet in hand cannot shell, with the rules\' reason', () 
       expect(sea).toContain(x.region);
       expect(hand.coasts).not.toContain(x.region);
     }
-    // a neutral's coast is refused in the rules' words (the Play line's "The enemy does not hold ..."); Britain's own are left to the map's general notice
-    expect([...told.values()].some((w) => /^The enemy does not hold /.test(w))).toBe(true);
-    expect(hand.noShell.some((x) => g.regions[x.region].ctrl === 'UK')).toBe(false);
+    // a neutral's coast is refused in the rules' words ("The enemy does not hold ...", the UI director's mark of 25
+    // November); Britain's own say that no enemy is there
+    expect([...told.values()].some((w) => /^The enemy does not hold .*\.$/.test(w))).toBe(true);
+    expect(hand.noShell.filter((x) => g.regions[x.region].ctrl === 'UK').map((x) => x.why)).toContainEqual(expect.stringMatching(/is not in enemy hands, and no enemy troops stand there\.$/));
   });
 
   it('says why: in harbour, too few heavy guns, its guns already spoken', () => {

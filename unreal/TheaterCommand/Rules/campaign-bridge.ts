@@ -198,7 +198,7 @@ import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
 import { orderCarrierStrikeFleet } from '../../../src/campaign/turn';
 import { galeLine, galeSeas, heavySeasOn, setHeavySeas } from '../../../src/campaign/heavyseas';
 import { setShoreGuns, shoreGunsOn, shoreScene } from '../../../src/campaign/fleets';
-import { setStaffKeepsOrders, staffKeepsOrdersOn } from '../../../src/campaign/navy';
+import { fleetName, setStaffKeepsOrders, staffKeepsOrdersOn } from '../../../src/campaign/navy';
 import { setVoyageLog, voyageLines, voyageOn } from '../../../src/campaign/voyage';
 import { ownWaterOn, sailorsOn, seaOrdersOn, setOwnWater, setSailors, setSeaOrders } from '../../../src/battle/sea/ticket';
 import { bomberOf, fighterOf } from '../../../src/battle/air/doctrine';
@@ -9377,8 +9377,10 @@ function fleetInHand(id: number) {
       seas: (o?.seas ?? []).map((z) => ({ zone: z.zone, name: z.name, surface: z.surface, subs: z.subs, meet: z.meet, hunt: z.hunt, torpedo: z.torpedo, reported: z.reported ?? 0, search: z.search ?? '' })),
       coasts: o?.coasts ?? [], merge: o?.merge ?? [], split: !!o?.split, canOrder: !!o,
       // (Ruling 9 of the shore guns, 26 November 2026) The coasts of its sea it cannot shell now, each with the rules'
-      // reason: the map says it where the fleet is set down on one, in place of its general notice. Read, never written.
-      noShell: grand ? shellRefusals(s, id) : [],
+      // reason: the map says it where the fleet is set down on one, in place of its general notice. A coast of his own
+      // side's with no enemy on it says that no enemy is there (the design director's item 9, 26 November 2026 17:57Z,
+      // the switch on or off). Read, never written.
+      noShell: grand ? shellRefusals(s, id, true) : [],
       // (Release 2, fleetattack.ts) The enemy fleets it can be dropped on to attack now, and why it stays put this
       // month once it has attacked. Empty while the switch is off.
       fleetAttack: fleetAttackOn(s), attack: o?.attack ?? [], held: o?.held ?? '',
@@ -9399,8 +9401,10 @@ function fleetInHand(id: number) {
   }
 }
 const cap1 = (t: string): string => (t ? t[0].toUpperCase() + t.slice(1) : t);
-/** (Ruling 9 of the shore guns, 26 November 2026) The tip of the town's own row on the shell card and on the fleet's page. */
-const TOWN_SHELL_TIP = 'The guns fall on the town\'s works and the troops inside: its walls are broken down for the army that storms it.';
+/** (Ruling 9 of the shore guns, 26 November 2026) The tip of the town's own row on the shell card and on the fleet's page [the UI director's words, 17:57Z]. */
+const TOWN_SHELL_TIP = 'The guns fall on the town\'s works and the troops behind them, and break down the defences an army must storm.';
+/** (The shore guns' review mends) A fleet made at home in a new port: the shell card's tip for it and the order's answer, the UI director's words of 26 November 2026 17:57Z. */
+const rebaseWords = (f: { name: string }, r: { name: string }): string => `${cap1(fleetName(f))} moves its base to ${placeName(r.name)} and lies in harbour there for the month.`;
 
 /** A fleet's orders, all in one room: what it is, the seas in its reach and what it would meet, lanes to escort, coasts to shell, splitting and joining. */
 /** (1.5.2) The cut-off line at the head of the fleet page's note, with a space after it; empty when it is not cut off. */
@@ -9473,12 +9477,13 @@ function fleetPage(s: Game, id: number): Page | null {
     const t = previewBombard(s, id, r, 'troops'), w = previewBombard(s, id, r, 'town'), c = previewBombard(s, id, r, 'city');
     const lines: string[] = [];
     if (t?.can.troops) lines.push(`The troops there (${t.corps} corps, ${t.divs} division${t.divs === 1 ? '' : 's'}) would lose about ${share(t.cut)} of their order.`);
-    // (Ruling 9 of the shore guns, 26 November 2026: the town's defences, the rules' third target, as the web game offers it.)
-    if (w?.can.town && w.town) lines.push(w.town.works >= 0.5 ? `The defences of ${townName(s.regions[r])} would lose about ${Math.round(w.town.works)}% of their works.` : townHitText(s, s.regions[r], w.town, 'shells', false));
+    // (Ruling 9 of the shore guns, 26 November 2026: the town's defences, the rules' third target, as the web game offers it.
+    // The UI director's words, 17:57Z: the rules' own verb.)
+    if (w?.can.town && w.town) lines.push(w.town.works >= 0.5 ? `The shelling would break down about ${Math.round(w.town.works)}% of ${townName(s.regions[r])}'s works.` : townHitText(s, s.regions[r], w.town, 'shells', false));
     if (c?.can.city) lines.push(`Its city would lose about ${share(c.output)} of its output for a month.`);
     const reply = t ?? w ?? c;
     // (The shore guns, ruling 7: with them on, a fleet with battleships pays the batteries in readiness. Off, wear is absent.)
-    if (reply && reply.fort > 0) lines.push(`A fortress of level ${reply.fort} answers: it is likely to sink about ${share(reply.reply)} of the cruisers and destroyers.${reply.wear ? ` Its battleships are not sunk, but their fire costs the fleet about ${share(reply.wear)} more of its readiness.` : ''}`);
+    if (reply && reply.fort > 0) lines.push(`A fortress of level ${reply.fort} answers: it is likely to sink about ${share(reply.reply)} of the cruisers and destroyers.${reply.wear ? ` The batteries do not sink battleships, but their fire costs the fleet about ${share(reply.wear)} more of its readiness.` : ''}`);
     return {
       nat: s.regions[r].ctrl, title: s.regions[r].name, lines,
       buttons: [
@@ -9738,39 +9743,41 @@ function shellPage(s: Game, id: number, region: number): Page | null {
     rows.push({
       nat: flag, title: what === 'troops' ? 'The troops on the coast' : what === 'town' ? 'The town\'s defences' : 'The city and its works',
       // (the town's forecast is the rules' own sentence, which the plan's own line repeats: it is said once)
-      lines: [does, plan.fort > 0 ? `A fortress of level ${plan.fort} answers: it is likely to sink about ${share(plan.reply)} of the cruisers and destroyers that stand in.${plan.wear ? ` Its battleships are not sunk, but their fire costs the fleet about ${share(plan.wear)} more of its readiness.` : ''}` : 'No fortress answers from the shore.', ...plan.lines.filter((l) => l.effect !== does).map((l) => `${l.label}: ${l.value}${l.effect ? ` (${l.effect})` : ''}`)],
+      lines: [does, plan.fort > 0 ? `A fortress of level ${plan.fort} answers: it is likely to sink about ${share(plan.reply)} of the cruisers and destroyers that stand in.${plan.wear ? ` The batteries do not sink battleships, but their fire costs the fleet about ${share(plan.wear)} more of its readiness.` : ''}` : 'No fortress answers from the shore.', ...plan.lines.filter((l) => l.effect !== does).map((l) => `${l.label}: ${l.value}${l.effect ? ` (${l.effect})` : ''}`)],
       buttons: [{ label: what === 'troops' ? 'SHELL THE TROOPS' : what === 'town' ? 'SHELL THE DEFENCES' : 'SHELL THE CITY', act: `fleetshell:${id}:${region}:${what}`, ok: !plan.why, tip: plan.why ?? (what === 'town' ? TOWN_SHELL_TIP : 'The fleet stands in and opens fire. Its guns speak once a month.') }],
     });
   }
   // (The shore guns' review mends, 26 November 2026, only where a coast red on the map is also his fleet's own harbour or
   // a port it could make its home: enemy troops in the fields of a port of his side's (ruling 2(a)). The press on it opens
   // this card, as the crosshair says, and the card gives the other order the port offers, the same order the map would
-  // give: none is lost. Off, a coast to shell is never his side's, and these rows never appear. Plain words for now, for
-  // the UI director.)
+  // give: none is lost. Off, a coast to shell is never his side's, and these rows never appear. The UI director's words,
+  // 17:57Z: one word for the home port on the row, the line and the button.)
   const port: PageRow[] = [];
   const f = s.fleets.find((x) => x.id === id);
   const o = f && allied(s, f.nat, r.ctrl) ? fleetOptions(s, id) : null;
   if (f && o?.coasts.includes(region)) {
+    const who = cap1(fleetName(f));
     if (region === f.base) {
       // (held after its attack, or cut off beyond a shut strait: 1.5.2's fleetWhyId, as the map's own harbour tip says it)
       const held = fleetWhyId(s, id);
-      port.push({ nat: card.nat, title: `${r.name}: the fleet's own harbour`, lines: [`${card.name} can come in here instead, and lie in harbour for the month: a fleet in harbour refits quickly, and its guns stay silent.`],
-        buttons: [{ label: 'INTO HARBOUR HERE', act: `fleet:${id}:${f.home}:port`, ok: !held, tip: held || `${card.name} returns to harbour at ${f.port}.` }] });
+      port.push({ nat: card.nat, title: `${placeName(r.name, true)}: the fleet's home port`, lines: [`${who} can come into harbour here instead and lie there for the month: a fleet in harbour refits quickly, but its guns stay silent.`],
+        buttons: [{ label: 'INTO HARBOUR HERE', act: `fleet:${id}:${f.home}:port`, ok: !held, tip: held || `${who} returns to harbour at ${f.port}.` }] });
     } else if (o.ports.includes(region)) {
-      port.push({ nat: card.nat, title: `${r.name}: a port of your side`, lines: [`${card.name} can make ${r.name} its home port instead, and lie in harbour there for the month: its guns stay silent.`],
-        buttons: [{ label: 'MAKE IT THE FLEET\'S HOME', act: `fleetbase:${id}:${region}`, ok: true, tip: `${card.name} moves its base to ${r.name}, and lies in harbour there for the month.` }] });
+      port.push({ nat: card.nat, title: `${placeName(r.name, true)}: a friendly port`, lines: [`${who} can make ${placeName(r.name)} its home port instead and lie in harbour there for the month. Its guns stay silent.`],
+        buttons: [{ label: 'MAKE IT THE HOME PORT', act: `fleetbase:${id}:${region}`, ok: true, tip: rebaseWords(f, r) }] });
     }
   }
   // (Ruling 9: where nothing can be shelled, the rules' own reason, not a general line.)
   const why = rows.length || card.shelled ? null : previewBombard(s, id, region)?.why ?? null;
-  // (The shore guns, ruling 1, only with them on: the headline names the weight of fire, the effect, and the bar is on the
-  // Heavy guns line against the raw weight it is tested on. The words are plain sentences for the UI director to word.)
+  // (The shore guns, ruling 1: the headline names the weight of fire, the effect, with them on and off alike (the UI
+  // director's words, 26 November 2026 17:57Z, on the design director's ruling 217: each weight by its own name); with
+  // them on, the bar is on the Heavy guns line against the raw weight it is tested on. The note says the measure.)
   const sg = shoreGunsOn(s);
   return {
-    id: `shell:${id}:${region}`, title: `SHELL ${r.name.toUpperCase()}?`, headline: sg ? `${card.name}: weight of fire ${Math.round(card.guns)}` : `${card.name}, with guns of weight ${Math.round(card.guns)}`,
+    id: `shell:${id}:${region}`, title: `SHELL ${r.name.toUpperCase()}?`, headline: `${card.name}: weight of fire ${Math.round(card.guns)}`,
     note: sg
-      ? 'A fleet with heavy guns can stand in to a coast and shell it: enemy troops in its fields, whoever holds the town, the defences of an enemy town, or the docks and works of an enemy city. One battleship, or four cruisers, can fire; what the shells do goes by the weight of fire and by who sees the fall of shot. A gale or a sea the enemy holds keeps the ships off; a fortress on the coast shoots back.'
-      : 'A fleet with heavy guns can stand in to an enemy coast and shell it: the troops in the open there, the defences of its town, or the docks and works of its city. Battleships and cruisers do the work; a fortress on the coast shoots back.',
+      ? 'A fleet with enough heavy guns can stand in to a coast and shell it: the enemy\'s troops there, whoever holds the ground, the defences of an enemy town, or the docks and works of an enemy city. The weight of its guns decides how much they do; someone to see the fall of shot makes them tell; a fortress on the coast shoots back.'
+      : 'A fleet with enough heavy guns can stand in to an enemy coast and shell it: the enemy troops there, the defences of its town, or the docks and works of its city. The weight of its guns decides how much they do, and a fortress on the coast shoots back.',
     top: [{ label: 'THE FLEET\'S OTHER ORDERS', act: `open:fleet:${id}`, ok: true, tip: '' }],
     sections: [
       { heading: 'WHAT TO SHELL', text: rows.length ? '' : card.shelled ? 'Its guns have spoken this month: they can speak again next month.' : why ?? 'There is nothing there the guns can reach.', rows },
@@ -13085,23 +13092,26 @@ function act(action: string, region = -1, fought?: FoughtAir) {
   }
   if (part[0] === 'shoregunsrule') {
     // (Release 2, fleets.ts; the design director's ruling 0 on the shore guns, 26 November 2026) Switched in any month.
-    // Held back from the ship list (R2_SHIP below, and Release2Ship.cpp has no row for it) until it is passed.
+    // Held back from the ship list (R2_SHIP below, and Release2Ship.cpp has no row for it) until it is passed. The OPTIONS
+    // row's name, for when the 3D carries it: 'Fleets shell coasts by the weight of their guns'. Its notes are the UI
+    // director's words (26 November 2026 17:57Z and 17:59Z).
     setShoreGuns(s, part[1] === 'on');
     ok = true;
     note = shoreGunsOn(s)
-      ? 'The shore guns are on: one battleship, or four cruisers, can shell a coast, and enemy troops in the fields of a town of your side can be shelled. Spotters ashore and aircraft overhead make the shells tell; a gale or a sea the enemy holds keeps the ships from standing in; the batteries of a fortress wear battleships and sink lighter ships.'
-      : 'The shore guns are off: shelling a coast is as it was.';
+      ? 'The shore guns are on: one battleship, or four cruisers, can shell a coast, and enemy troops on a coast can be shelled whoever holds the ground. Someone ashore or overhead to see the fall of shot makes the shells tell, and battleships\' shells reach troops under shelter. A gale, or an enemy holding the sea or the sky over it, keeps the ships from standing in. A fortress\'s batteries wear battleships and sink lighter ships. Fleets off a coast give gunfire to your army\'s battles there, and only the guns off a beach raise a landing against a defended shore.'
+      : 'The shore guns are off: shelling a coast, and landings, are as before.';
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'staffkeepsordersrule') {
     // (Release 2, navy.ts staffLeaves; the design director's ruling 8, 26 November 2026) Switched in any month. Its own
     // row, apart from the shore guns. Held back from the ship list (R2_SHIP below, and Release2Ship.cpp has no row for it)
-    // until it is passed. The words are plain sentences for the UI director to word.
+    // until it is passed. Its notes are the UI director's words (26 November 2026 17:59Z): the navy that sends out no
+    // surface ships is one whose government is treating for peace (fleets.json 'harbour', ruling 233(k)).
     setStaffKeepsOrders(s, part[1] === 'on');
     ok = true;
     note = staffKeepsOrdersOn(s)
-      ? 'Your orders are your own: where your admirals run the navy, they leave alone every fleet you have ordered yourself or made a task force, at sea as in harbour, and a fleet they send out says why. No staff takes a fleet out of a navy that keeps its harbours.'
-      : 'Your admirals take fleets as before: they may shell with a fleet you ordered yourself that is at sea, and order a task force once you hand them the navy afresh.';
+      ? 'Your orders are your own: where your admirals run the navy, they leave alone every fleet you have ordered yourself or made into a task force, at sea or in harbour, and every fleet they send out says why. No staff sends out the surface ships of a navy whose government is treating for peace.'
+      : 'Your admirals take fleets as before: they may shell a coast with a fleet at sea that you ordered yourself, and they give orders to your task forces once you hand them the navy again.';
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'fleetmines') {
@@ -14137,12 +14147,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = ok ? `${fleetView(s, Number(part[1]))?.name ?? 'The fleet'} is your admirals' to sail again from next month${plan ? `, and goes to ${plan.region.name} as the staff's plan has it` : ''}.` : 'It cannot be handed back now.';
     return { ok, note, fly, flies: [], open: `fleet:${part[1]}`, view: view() };
   } else if (part[0] === 'fleetbase') {
-    // (The shore guns' review mends, 26 November 2026: the shell card's MAKE IT THE FLEET'S HOME row, where a red coast is
+    // (The shore guns' review mends, 26 November 2026: the shell card's MAKE IT THE HOME PORT row, where a red coast is
     // also a port the fleet could make its home. The same order the map's FleetToNewBase gives through forceOrder, and
-    // refused in the same words as forceOrder's (1.5.2 fleetWhyId: held after its attack, or cut off).)
-    const was = fleetView(s, Number(part[1]));
+    // refused in the same words as forceOrder's (1.5.2 fleetWhyId: held after its attack, or cut off). The answer is the
+    // button's tip, the UI director's words of 17:57Z.)
+    const was = s.fleets.find((x) => x.id === Number(part[1]));
+    const to = s.regions[Number(part[2])];
     ok = orderRebase(s, Number(part[1]), Number(part[2]));
-    note = ok ? `${was?.name ?? 'The fleet'} moves its base to ${s.regions[Number(part[2])]?.name ?? 'its new port'}, and lies in harbour there for the month.` : fleetWhyId(s, Number(part[1])) || 'The fleet cannot move its base there now.';
+    note = ok && was && to ? rebaseWords(was, to) : fleetWhyId(s, Number(part[1])) || 'The fleet cannot move its base there now.';
     return { ok, note, fly, flies: [], open: `fleet:${part[1]}`, view: view() };
   } else if (part[0] === 'fleetescort') {
     ok = orderEscort(s, Number(part[1]), part.slice(2).join(':'));
