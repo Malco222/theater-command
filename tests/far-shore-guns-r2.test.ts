@@ -7,18 +7,21 @@ import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 
 import { beforeAll, describe, expect, it } from 'vitest';
+import { plannedStrike } from '../src/campaign/carriers';
+import { setDesk } from '../src/campaign/depth';
 import { handOver } from '../src/campaign/desks';
 import { setShoreGuns, shoreAI, whyNotBombard } from '../src/campaign/fleets';
 import { assess, atWar, createGame, declareWar, relocate, resolveBattle } from '../src/campaign/game';
 import { gunfireOver } from '../src/campaign/gunfire';
 import { setHeavySeas } from '../src/campaign/heavyseas';
+import { forwardBase } from '../src/campaign/harbourstrike';
 import { setStop } from '../src/campaign/history';
-import { NAVY, atSea, fleetReach, inPassage, keptByHand, keptByOrder, namedCrossingSeas, navalUpkeep, orderedTo, passageWhy, sail, seaPath, setStaffKeepsOrders, zoneOf } from '../src/campaign/navy';
+import { NAVY, atSea, fleetReach, inPassage, keptByHand, keptByOrder, namedCrossingSeas, navalUpkeep, orderedTo, passageWhy, rebase, sail, seaPath, setStaffKeepsOrders, staffLeaves, zoneOf } from '../src/campaign/navy';
 import { hopAims } from '../src/campaign/pacific';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { makeTask, releaseTask, setTaskForce } from '../src/campaign/taskforce';
-import { beginHuman, humanUp, orderFleet, orderRebase, stepAI } from '../src/campaign/turn';
+import { beginHuman, humanUp, orderFleet, orderRebase, orderTaskForce, stepAI } from '../src/campaign/turn';
 import type { Corps, Fleet, Game, Region } from '../src/campaign/types';
 
 /** Japan at the table on the far chart, at war with China from the start (seed 3: September 1939), in its month. */
@@ -229,5 +232,59 @@ describe('the book\'s base moves wait for a task force of his after the hand-ove
       navalUpkeep(g, 'UK');
       expect([atSea(cf), cf.cruised !== undefined]).toEqual([!on, !on]);
     }
+  });
+});
+
+describe('the plan\'s carrier strike leaves a task force of his (staffKeepsOrders, ruling B)', () => {
+  /**
+   * Japan with its navy under the admirals (seed 3, September 1939), its Mobile Fleet moved to the base from which its
+   * aircraft reach Pearl Harbor, America's Pacific fleets at anchor there and the two at war (as Play's own
+   * far-plan-strike-kept-r2 sets it, at the first month). He sends the Mobile Fleet out on patrol in its own sea by his
+   * own order and, `task`, makes it a task force; then he takes the navy back and hands it afresh to the admirals, which
+   * clears his orders and keeps the task force's (desks.ts handOver).
+   */
+  function striking(on: boolean, task: boolean): { g: Game; mf: Fleet } {
+    const g = japan();
+    beginHuman(g);
+    expect(setDesk(g, 'navy', true)).toBe(true);
+    setTaskForce(g, true);
+    setStaffKeepsOrders(g, on);
+    const mf = named(g, 'JAP', 'Mobile Fleet'), pearl = g.byName['Pearl Harbor'];
+    const fb = forwardBase(g, mf, pearl)!;
+    expect(fb).toBeTruthy();
+    expect(rebase(g, mf, fb, true)).toBe(true);
+    if (!atWar(g, 'JAP', 'USA')) declareWar(g, 'JAP', 'USA');
+    const sea = g.seas.findIndex((z) => z.key === 'hawaii');
+    for (const f of g.fleets.filter((x) => x.nat === 'USA' && (x.name === 'Pacific Fleet' || x.name === 'Pacific Carrier Fleet'))) {
+      f.base = pearl.id; f.port = 'Pearl Harbor'; f.home = sea; f.zone = sea; f.station = sea; f.stance = 'port';
+      delete f.passage;
+    }
+    expect(orderFleet(g, mf.id, mf.home, 'patrol')).toBe(true);
+    if (task) expect(orderTaskForce(g, mf.id)).toBe(true);
+    expect(setDesk(g, 'navy', false)).toBe(true);
+    expect(handOver(g, 'navy', true)).toBe(true);
+    expect([keptByHand(g, mf), staffLeaves(g, mf)]).toEqual([false, on && task]);
+    return { g, mf };
+  }
+  const HOME = { base: 'Hiroshima', port: 'Kure', home: 'inland', words: 'The carrier striking force comes home to Kure' };
+  const struck = (g: Game, f: Fleet): boolean => g.airFleets.some((w) => w.ship === f.id && w.mission === 'harbour' && w.target === g.byName['Pearl Harbor'].id && w.flew === g.turn);
+
+  it('off, or a fleet with no standing order of his: the plan flies its strike wing at the harbour (the controls)', () => {
+    for (const [on, task] of [[false, true], [true, false]] as const) {
+      const { g, mf } = striking(on, task);
+      expect(plannedStrike(g, 'JAP', 'Mobile Fleet', 'Pearl Harbor', HOME)).toBe(true);
+      expect(struck(g, mf)).toBe(true);
+    }
+  });
+
+  it('on, a task force of his after the hand-over is his: its wing is not flown, it is not moved, and he is told', () => {
+    const { g, mf } = striking(true, true);
+    const was = { zone: mf.zone, stance: mf.stance, base: mf.base, task: mf.task };
+    const news = g.headlines.length;
+    expect(plannedStrike(g, 'JAP', 'Mobile Fleet', 'Pearl Harbor', HOME)).toBe(false);
+    expect(struck(g, mf)).toBe(false);
+    expect({ zone: mf.zone, stance: mf.stance, base: mf.base, task: mf.task }).toEqual(was);
+    expect(g.airFleets.filter((w) => w.ship === mf.id).every((w) => w.flew !== g.turn)).toBe(true);
+    expect(g.headlines.slice(news).map((h) => h.text)).toEqual(['The staff\'s plan has the Mobile Fleet strike Pearl Harbor from the air as war comes. It is a task force under your standing order, so the plan\'s strike is not flown.']);
   });
 });

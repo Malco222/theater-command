@@ -850,8 +850,12 @@ export function plannedStrike(g: Game, nat: string, fleet: string, harbour: stri
   if (!c || !r || c.ships.cv <= 0 || !atWar(g, nat, r.ctrl) || !shipsInPort(g, r.id, nat).length) return false;
   // (A fleet the player keeps under his own orders is not sailed by the plan, nor left at sea after: the audit's
   // re-check of 25 November 2026. He is told; with carrier strikes on, its own page offers the strike.)
-  if (keptByHand(g, c)) {
-    headline(g, 'info', `The staff's plan has ${fleetName(c)} strike ${r.name} from the air as war comes. You keep it under your own orders, so the plan's strike is not flown.`, nat);
+  // (With the staff keeping to fleets with an order, nor is any fleet no staff may take, by the one test every staff
+  // reads (staffLeaves): flying the strike wing of a task force of his is borrowing it, and a task force stays his after
+  // he hands the navy over [ruling B and item 5, the design director 26 November 2026 17:19Z and 17:57Z; the join onto
+  // the Play line, 27 November 2026]. Off, staffLeaves is false and only a fleet kept by hand is left.)
+  if (keptByHand(g, c) || staffLeaves(g, c)) {
+    if (c.nat === g.human) headline(g, 'info', `The staff's plan has ${fleetName(c)} strike ${r.name} from the air as war comes. ${keptByHand(g, c) ? 'You keep it under your own orders' : 'It is a task force under your standing order'}, so the plan's strike is not flown.`, nat);
     return false;
   }
   const lead = wingOf(g, c.id, 'bmr'), cap = wingOf(g, c.id, 'ftr');
