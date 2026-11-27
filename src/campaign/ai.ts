@@ -24,11 +24,11 @@ import { SUPPORT } from './support';
 import { aiBridges, aiEngineers } from './engineers';
 import { byHand } from './depth';
 import { gunlineOf } from './gunfire';
-import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaPath, shipCount, shipsFor, useLift, whyNotLand } from './navy';
+import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaPath, shipCount, shipsFor, useLift, whyNotLand, type NamedJobs } from './navy';
 import { harbourShut } from './neutralports';
 import { WAVE, beachOpen, waveOn } from './secondwave';
 import { cratesLeft, cratesSailed } from './cratedair';
-import { shoreAI } from './fleets';
+import { shoreAI, shoreGunsOn } from './fleets';
 import { plannedStrike } from './carriers';
 import { ordersIssued } from './captured';
 import { readinessMonth } from './readiness';
@@ -1242,8 +1242,11 @@ function mainCampaign(g: Game, nat: string): void {
   // main effort, by its own plan at its own sight. Off, no such seas, and the fleets are ordered as before. Ruling 8(e):
   // the same seas are a job the staff has named, for which shoreAI holds a fleet's readiness back.)
   const gunline = gunlineOf(g, nat, ph);
-  navalAI(g, nat, cover.length ? [...cover, ...(ph?.fleets ?? [])] : ph?.fleets, gunline);
-  shoreAI(g, nat, gunline);
+  // (Ruling 8(e), the design director's item 1 of 17:57Z: the jobs its admirals name for each fleet as they choose its
+  // sea, a blockade or the homeland's cover, are jobs shoreAI holds a fleet's readiness back for. Off, none is kept.)
+  const named: NamedJobs | null = shoreGunsOn(g) ? new Map() : null;
+  navalAI(g, nat, cover.length ? [...cover, ...(ph?.fleets ?? [])] : ph?.fleets, gunline, named);
+  shoreAI(g, nat, gunline, named);
   // (A landing plan holds the sky it lands under: its air staff is told the shores it still owes a landing on. Rider b631 (iv) to ruling 234.)
   airAI(g, nat, ph, planSkies(g, nat, ph, FR));
   if (open) homeAgain(g, nat);

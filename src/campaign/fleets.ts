@@ -20,7 +20,7 @@ import { SIGHT, fogOn, sightOf } from './intel';
 import {
   laneCounts,
   CLASSES, FLEETS, NAVY, atSea, boatsOut, closedTo, patrolRow, fuelLine, torpedoWords, escort, fit, afloatWatch, fleetPower, fleetReach, fleetsOf, harbourPatrol, homeAt, huntShareOf, huntShareSunk, huntersIn, keptAfloat, keptByHand, keptOut, laneLoss, openFleetRows, quality, screenGap, seaRng,
-  passageWhy, sail, seaReckoned, seaRoutes, seaSide, seaWar, shipCount, shipList, sinkShips, torpedoRisk, whyNotEscort, staffKeepsOrdersOn, staffLeaves, namedCrossingSeas, type GunLine,
+  passageWhy, sail, seaReckoned, seaRoutes, seaSide, seaWar, shipCount, shipList, sinkShips, torpedoRisk, whyNotEscort, staffKeepsOrdersOn, staffLeaves, namedCrossingSeas, type GunLine, type NamedJobs,
 } from './navy';
 import { lanesTo } from './resources';
 import { SIEGE, besieged, besiegerOf, breachOf, hitTown, planTownHit, siegeRules, siegeView, townHeld, townHitText, townShare, townWorksPhrase, type TownHit, garrisonOf } from './siege';
@@ -936,9 +936,10 @@ const readyAfter = (g: Game, f: Fleet, r: Region): number =>
 /**
  * A computer admiral shells the troops on a coast its own army, or an ally's, stands beside. 'gunline' is the seas
  * off the coastal battles of its staff's main effort that its admirals stood fleets on this month (ruling 8(f);
- * gunfire.ts gunlineOf): null with the shore guns off, or with no such battle.
+ * gunfire.ts gunlineOf): null with the shore guns off, or with no such battle. 'named' is the jobs its admirals named
+ * for each fleet as they chose its sea this month (navalAI; navy.ts NamedJobs): null with the shore guns off.
  */
-export function shoreAI(g: Game, nat: string, gunline: GunLine | null = null): void {
+export function shoreAI(g: Game, nat: string, gunline: GunLine | null = null, named: NamedJobs | null = null): void {
   if (!seaWar(g) || !FLEETS.ai.bombard || byHand(g, nat, 'navy') || !g.nations[nat]?.atWar.length) return;
   // (The shore guns, release 2, only with them on: the bar is theirs (ruling 1); the admiral aims at what his own side
   // has seen, as the player aims at what his has (the parity of ruling 5); he shells the enemy troops round his own
@@ -979,11 +980,14 @@ export function shoreAI(g: Game, nat: string, gunline: GunLine | null = null): v
   // bar of its own. It shells at the rule's own readiness, as the player may, and holds a fleet back only for a job it
   // has named: a fleet its admirals have sent into harbour to refit sails again at their sortieAt (navalAI), and a fleet
   // standing on a sea of its staff's named crossing (or an ally's it covers, as navalAI covers it), or off the coastal
-  // battles of its main effort (8(f)), keeps the readiness to give that job gunfire after it has shelled.)
+  // battles of its main effort (8(f)), keeps the readiness to give that job gunfire after it has shelled. So does a
+  // fleet its admirals sent this month to blockade a port its army stands round, or to cover the homeland against an
+  // invasion across that sea, where its staff's own plan named that job for it as they chose its sea (navalAI, `named`;
+  // the design director's item 1, 26 November 2026 17:57Z). Where those are orders, ruling 8 covers them: staffLeaves.)
   const bar = on ? B.minReady : FLEETS.ai.ready;
   const jobs = on ? namedCrossingSeas(g, nat) : null;
   if (jobs && gunline) for (const z of gunline.seas) jobs.add(z);
-  const keptFor = (f: Fleet, z: number, r: Region): boolean => !!jobs && jobs.has(z) && readyAfter(g, f, r) < B.minReady;
+  const keptFor = (f: Fleet, z: number, r: Region): boolean => ((!!jobs && jobs.has(z)) || named?.get(f.id)?.zone === z) && readyAfter(g, f, r) < B.minReady;
   // (The sea scene's record: the player's nation here is his staff's, with the navy desk handed to them.)
   const by: ShoreBy = nat === g.human ? 'staff' : 'ai';
   for (const f of fleetsOf(g, nat)) {

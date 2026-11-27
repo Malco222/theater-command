@@ -6884,11 +6884,25 @@ export const staffLeaves = (g: Game, f: Fleet): boolean => staffKeepsOrdersOn(g)
  */
 export interface GunLine { seas: Set<number>; weight: number; fits: (f: Fleet, z: number) => boolean }
 
+/** A job the staff's own plan names for a fleet when its admirals choose its sea (navalAI): a blockade, or the cover of the homeland against an invasion. */
+export type NamedJob = 'blockade' | 'invasion';
+
+/**
+ * The jobs the staff's own plan named for its fleets this month, fleet by fleet (the shore guns, ruling 8(e) as the
+ * design director made it plain, 26 November 2026 17:57Z, item 1): the sea navalAI sent each fleet to, where blockading a
+ * port its army stands round (blockadeWanted), or covering the homeland against the enemy crossing that sea to invade it
+ * (homeAt), was among the reasons it weighed for that sea. shoreAI holds such a fleet's readiness back for its job, as it
+ * does for the named crossing. Kept for the month in memory only, never saved, and filled only where it is asked for (the
+ * shore guns on).
+ */
+export type NamedJobs = Map<number, { zone: number; jobs: NamedJob[] }>;
+
 /**
  * Orders for one computer-run nation's fleets. Named orders from the plan come first. 'gunline': the seas off the
- * coastal battles of its staff's main effort (the shore guns; absent with them off).
+ * coastal battles of its staff's main effort (the shore guns; absent with them off). 'named': where it is given (the
+ * shore guns on), the jobs among the reasons for each fleet's sea are written into it for shoreAI (NamedJobs).
  */
-export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: string; stance: Stance }[], gunline?: GunLine | null): void {
+export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: string; stance: Stance }[], gunline?: GunLine | null, named?: NamedJobs | null): void {
   // The player's fleets are his own to order, unless he has handed the navy to his admirals (depth.ts).
   if (byHand(g, nat, 'navy')) return;
   const n = g.nations[nat];
@@ -6977,6 +6991,8 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
     let best = -1, bv = 0;
     // (Release 2, fleetwhy.ts) What weighed most in the sea chosen, and whether enemy bombers kept it out of any sea.
     let bestWhy = '', shy = 0;
+    // (The shore guns, ruling 8(e), only where 'named' is given: the jobs among the reasons for the sea chosen.)
+    let bestJobs: NamedJob[] | null = null;
     for (const z of tied ? [f.station] : reach) {
       // (The enemy under your fog, release 2: the enemy his side has found, here and in the quarry below.)
       const e = seaReckoned(g, z, nat);
@@ -6994,6 +7010,7 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
       let v = 0;
       // (each reason's weight, and its words for the admirals' note: the heaviest is the one given)
       let top = 0, why = '';
+      let jobs: NamedJob[] | null = null;
       const sea = says ? what(z) : '', at = says ? where(z) : '';
       const add = (w: number, words: () => string): void => { v += w; if (says && w > top) { top = w; why = words(); } };
       // (The admirals' words use only what their own side has found, the design director's 19:14Z: an enemy fleet nobody
@@ -7004,14 +7021,14 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
       if (duty(f) === 'patrol' && own >= e.total && (cross.off.has(z) || cross.way.has(z))) add(cross.off.has(z) ? 40 : 25, cross.off.has(z) ? () => `It stands ${at}, off the beach your army means to land on.` : () => `It patrols ${sea}, which your army's landing must cross.`);
       // An ally's second front, in a month when its own staff has named none (ruling 233(v)).
       if (duty(f) === 'patrol' && own >= e.total && (theirs.off.has(z) || theirs.way.has(z))) add(theirs.off.has(z) ? 40 : 25, () => `It patrols ${sea} to cover an ally's landing.`);
-      if (invaded) add(60, () => `It patrols ${sea}: the enemy is crossing it to invade the homeland.`);
+      if (invaded) { add(60, () => `It patrols ${sea}: the enemy is crossing it to invade the homeland.`); if (named) (jobs ??= []).push('invasion'); }
       // (The shore guns, release 2, ruling 8(f): a fleet with the guns for it stands off the coastal battles of its
       // staff's main effort, where its side is not the weaker, to give them gunfire from the sea.)
-      if (gunline && f.duty === 'patrol' && own >= e.total && gunline.seas.has(z) && gunline.fits(f, z)) add(gunline.weight, () => `It patrols ${sea} to give the army's battles on its coast gunfire from the sea.`);
+      if (gunline && duty(f) === 'patrol' && own >= e.total && gunline.seas.has(z) && gunline.fits(f, z)) add(gunline.weight, () => `It patrols ${sea} to give the army's battles on its coast gunfire from the sea.`);
       // A port the army stands round and cannot starve while ships reach it: close the sea off it, if the fleet can live there.
-      if (duty(f) === 'patrol' && own >= NAVY.battle.seek * e.total && blockadeWanted(g, z, nat)) add(SIEGE.ai.sea.blockade, () => `It patrols ${sea} to blockade the port your army is besieging.`);
+      if (duty(f) === 'patrol' && own >= NAVY.battle.seek * e.total && blockadeWanted(g, z, nat)) { add(SIEGE.ai.sea.blockade, () => `It patrols ${sea} to blockade the port your army is besieging.`); if (named) (jobs ??= []).push('blockade'); }
       if (z === f.station && duty(f) === 'patrol' && (quarry <= 0 || own >= 0.7 * e.total)) add(5, () => `It patrols ${sea}, its usual beat: no other sea in its reach needs it more.`); // the usual beat
-      if (v > bv) { bv = v; best = z; bestWhy = why; }
+      if (v > bv) { bv = v; best = z; bestWhy = why; bestJobs = jobs; }
     }
     // With no enemy fleet to fight, a fleet whose beat is on a lane the raiders are bleeding guards the cargoes instead.
     if (lane && duty(f) === 'patrol' && bv <= 5 && laneLoss(g, lane.to, lane.zones, lane.id).raid > 0 && escort(g, f, lane.id)) { say(`It guards ${lane.name}: raiders are sinking cargoes on its beat, and there is no enemy fleet to fight.`); continue; }
@@ -7026,8 +7043,10 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
       const z = !FLEETS.ai.hunt ? -1 : farOn(g) ? huntingSea(g, f, reach.filter(clear)) : huntingGround(g, f, [...beat].filter((x) => reach.includes(x) && clear(x)));
       if (z >= 0 && sail(g, f, z, 'hunt')) { const on = beat.has(z) ? ', on its beat' : ''; say(says && subsFound(z) ? `Its destroyers hunt the submarines found ${where(z)}${on}.` : `Its destroyers sweep ${where(z)} for submarines${on}.`); continue; }
     }
-    if (best >= 0 && sail(g, f, best, 'patrol')) say(bestWhy || `It patrols ${what(best)}.`);
-    else home(shy > 0 ? 'Enemy bombers command the seas in its reach, so it waits in harbour.' : 'Nothing in its reach is worth the risk this month, so it waits in harbour.');
+    if (best >= 0 && sail(g, f, best, 'patrol')) {
+      say(bestWhy || `It patrols ${what(best)}.`);
+      if (named && bestJobs) named.set(f.id, { zone: best, jobs: bestJobs });
+    } else home(shy > 0 ? 'Enemy bombers command the seas in its reach, so it waits in harbour.' : 'Nothing in its reach is worth the risk this month, so it waits in harbour.');
   }
 }
 

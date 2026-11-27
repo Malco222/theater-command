@@ -24,11 +24,11 @@ import { INTEL, abroad, agentsOf, arrest, atWork, enemySends, foesFound, intelRu
 import { doublesOn, watchersOn } from './secretwar';
 import { cabinetOff, cheapestCivic, officeSecure, setCabinet, setCanFall, townAsked } from './government';
 import { airAI, airFleetsOf } from './air';
-import { atSea, crossingsOf, fleetsOf, monthsLong, navalAI, plannedCrossing } from './navy';
+import { atSea, crossingsOf, fleetsOf, monthsLong, navalAI, plannedCrossing, type NamedJobs } from './navy';
 import { seaHead, seaIs, seaPlural, seaWhat, seaWhere } from './sea-words';
 import { landingForce } from './staff';
 import { staysOut } from './history';
-import { shoreAI } from './fleets';
+import { shoreAI, shoreGunsOn } from './fleets';
 import { seaStaff } from './carriers';
 import { gatherMonth } from './readiness';
 import { MEN_PER_DIV, STACK, type AirReport, type Build, type Game, type Nation, type Region } from './types';
@@ -538,8 +538,11 @@ function air(g: Game, nat: string): string | null {
 function navy(g: Game, nat: string): string | null {
   const was = new Map(fleetsOf(g, nat).map((f) => [f.id, { zone: f.zone, stance: f.stance }]));
   const shore = g.shoreReports.length, strikes = g.airReports.length;
-  navalAI(g, nat);
-  shoreAI(g, nat);
+  // (The shore guns, ruling 8(e), the design director's item 1 of 17:57Z: the jobs his admirals name for each fleet as they
+  // choose its sea are jobs shoreAI holds its readiness back for. Off, none is kept.)
+  const named: NamedJobs | null = shoreGunsOn(g) ? new Map() : null;
+  navalAI(g, nat, undefined, null, named);
+  shoreAI(g, nat, null, named);
   // The carriers go with the navy: their strikes are the admirals' to fly.
   seaStaff(g, nat, 'decks');
   const did: string[] = [];

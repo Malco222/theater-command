@@ -2,14 +2,19 @@
 // readings, on Brian's "battleships should be able to bombard coastal towns and troops near them" (03:49Z). Each is
 // behind the switch the ruling names ('shoreGuns' here; 'staffKeepsOrders' in tests/staff-keeps-orders-r2.test.ts);
 // off, every war plays as it did:
+//   item 1  ruling 8(e)'s jobs: a fleet its admirals send to blockade a port its army stands round, or to cover the
+//           homeland against an invasion across that sea, as its staff's own plan names that job for it (navalAI's
+//           reasons for its sea; navy.ts NamedJobs), keeps the readiness for it after a shelling, as on the named
+//           crossing (the same 0.4-after test);
 //   item 7  every sortie reads navalAI's keep-out through the same function (navy.ts keptOut): shoreAI's, with the shore
 //           guns on (the carriers' sortie runs in the base game, so it takes staffKeepsOrders' row).
 import { describe, expect, it } from 'vitest';
-import { createGame, relocate } from '../src/campaign/game';
+import { createGame, relocate, setWar } from '../src/campaign/game';
 import { SHORE, rawGuns, setShoreGuns, shoreAI } from '../src/campaign/fleets';
 import { setHeavySeas } from '../src/campaign/heavyseas';
 import { setFog } from '../src/campaign/intel';
-import { FLEETS, NAVY, airOver, atSea, fleetPower, homeAt, keptOut, sail, seaSide, zoneOf } from '../src/campaign/navy';
+import { FLEETS, NAVY, airOver, atSea, fleetPower, homeAt, keptOut, navalAI, sail, seaSide, zoneOf, type NamedJobs } from '../src/campaign/navy';
+import { besieged, besiegerOf, feeders } from '../src/campaign/siege';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
@@ -117,5 +122,92 @@ describe('every sortie reads navalAI\'s keep-out, by its one function (item 7, d
       expect(shelledBy(g, 'GER', from)).toEqual([]);
       expect(atSea(ger)).toBe(false);
     }
+  });
+});
+
+describe('the jobs the staff\'s own plan names for a fleet: a blockade, the homeland\'s cover (item 1, design director 26 Nov 17:57Z)', () => {
+  /** Britain's fleets in harbour, no crossing named, Germany's Battle Fleet on patrol in the North Sea, fit. */
+  function northSea(): { g: Game; ger: Fleet; z: number } {
+    const g = britain();
+    setShoreGuns(g, true);
+    setHeavySeas(g, false);
+    setFog(g, true);
+    const z = zoneOf(g, 'nsea');
+    for (const f of g.fleets) if (f.nat === 'UK' || f.nat === 'FRA') sail(g, f, f.home, 'port');
+    for (const k of Object.keys(g.flags)) if (k.startsWith('st:aim:') || k.startsWith('st:quay:')) delete g.flags[k];
+    const ger = named(g, 'Battle Fleet');
+    ger.ships.bb = 6; ger.ready = 1;
+    delete ger.shelled;
+    expect(sail(g, ger, z, 'patrol')).toBe(true);
+    return { g, ger, z };
+  }
+  /** Whether the Battle Fleet shells a coast at readiness `ready`, after navalAI has named its jobs (or with `jobs` given). */
+  const shells = (g: Game, ger: Fleet, ready: number, jobs: NamedJobs): number[] => {
+    const h = loadGame(saveGame(g))!;
+    const f = h.fleets.find((x) => x.id === ger.id)!;
+    f.ready = ready;
+    const from = h.shoreReports.length;
+    shoreAI(h, 'GER', null, jobs);
+    return h.shoreReports.slice(from).filter((x) => x.fleet === f.name).map((x) => x.region);
+  };
+
+  it('a blockade: the admirals send the Battle Fleet to close the Skagerrak off Oslo, which German troops stand round; it keeps the readiness for it after a shelling', () => {
+    const { g, ger } = northSea();
+    // Germany at war with Norway, a German corps in the fields of Oslo, whose town the Norwegians hold and feed by sea.
+    setWar(g, 'GER', 'NOR');
+    const oslo = place(g, 'Oslo');
+    const away = g.regions.find((x) => x.ctrl === 'NOR' && x.id !== oslo.id && !oslo.nb.includes(x.id))!;
+    for (const u of [...oslo.units]) relocate(g, u, away);
+    put(g, 'GER', oslo);
+    expect(besieged(g, oslo) && besiegerOf(g, oslo) === 'GER' && feeders(g, oslo).length > 0).toBe(true);
+    const skag = zoneOf(g, 'skag');
+    expect(oslo.seas).toEqual([skag]);
+    // (A battle fleet the admirals give a patrol's duties: only such a fleet is sent to blockade.)
+    ger.duty = 'patrol';
+    const jobs: NamedJobs = new Map();
+    navalAI(g, 'GER', undefined, null, jobs);
+    expect(ger.zone).toBe(skag);
+    expect(atSea(ger)).toBe(true);
+    expect(jobs.get(ger.id)).toEqual({ zone: skag, jobs: ['blockade'] });
+    // Under the bar after the shelling (0.45 less 0.1): held back for the blockade. Over it: it shells a coast of the
+    // Skagerrak (the Norwegians round Oslo, or the defences of the town).
+    expect(shells(g, ger, 0.45, jobs)).toEqual([]);
+    const coast = shells(g, ger, 0.55, jobs);
+    expect(coast.length).toBe(1);
+    expect(g.regions[coast[0]].seas).toContain(skag);
+    // The job is the fleet's, as its staff's plan named it: the same fleet on the same sea with no job named for it shells.
+    expect(shells(g, ger, 0.45, new Map())).toEqual(coast);
+  });
+
+  it('the homeland\'s cover: the enemy holds a coast of Germany\'s on the North Sea, and the Battle Fleet sent to cover it keeps the readiness for it', () => {
+    const { g, ger, z } = northSea();
+    const bremen = place(g, 'Bremen');
+    for (const u of [...bremen.units]) relocate(g, u, g.regions.find((r) => r.ctrl === 'GER' && !r.seas.length && r.id !== bremen.id)!);
+    bremen.ctrl = 'UK';
+    put(g, 'UK', bremen);
+    const nb = bremen.nb.map((j) => g.regions[j]).find((x) => x.ctrl === 'GER' && !linked(g, bremen.id, x.id))!;
+    put(g, 'GER', nb);
+    expect(homeAt(g, 'GER', z, 1, 0)).toBe(true);
+    const jobs: NamedJobs = new Map();
+    navalAI(g, 'GER', undefined, null, jobs);
+    expect(ger.zone).toBe(z);
+    expect(jobs.get(ger.id)?.zone).toBe(z);
+    expect(jobs.get(ger.id)?.jobs).toContain('invasion');
+    expect(shells(g, ger, 0.45, jobs)).toEqual([]);
+    expect(shells(g, ger, 0.55, jobs)).toEqual([bremen.id]);
+    expect(shells(g, ger, 0.45, new Map())).toEqual([bremen.id]);
+  });
+
+  it('a fleet sent for nothing but its usual beat names no job; and the admirals name none with the shore guns off', () => {
+    const { g, ger } = northSea();
+    const jobs: NamedJobs = new Map();
+    navalAI(g, 'GER', undefined, null, jobs);
+    expect(jobs.has(ger.id)).toBe(false);
+    // Off, the month's orders are the same, whether a record is asked for or not: the record writes nothing in the game.
+    const a = northSea().g, b = loadGame(saveGame(a))!;
+    setShoreGuns(a, false); setShoreGuns(b, false);
+    navalAI(a, 'GER');
+    navalAI(b, 'GER', undefined, null, new Map());
+    expect(saveGame(b)).toBe(saveGame(a));
   });
 });
