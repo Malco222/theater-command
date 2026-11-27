@@ -7,7 +7,8 @@
 //                  still come up against the foe, at least AIR.sky.least of them; fewer, and nobody holds it;
 //   closed sky     with weather on, nothing comes up under a closed sky, so where nobody has won it nobody holds it;
 //   third power    a power at no war with the foe puts up no fighters against it, so it adds nothing.
-// One rule for every side: the same reading over a British coast and a German one. Nothing calls it yet.
+// One rule for every side: the same reading over a British coast and a German one. The shore guns read it for their eyes
+// in the air outside a battle (fleets.ts shoreSpot), and the sea scene's record for its sky (fleets.ts skyLook).
 import { afterEach, describe, expect, it } from 'vitest';
 import { AIR, fightersOver, skyHeld, skyOver } from '../src/campaign/air';
 import { allied, atWar, createGame, setWar } from '../src/campaign/game';
@@ -90,6 +91,11 @@ describe('the air rules\' reading of who holds the sky against a foe (skyHeld)',
   });
 
   it('gives the sky to nobody under a closed sky (weather on) where nobody has won it', () => {
+    // (The pin is the narrower one, as the air rules thread wrote it, 26 November 2026 17:27Z: "under a closed sky nobody
+    // holds it (fightersOver is 0, weather on)", read where nobody has won the sky. skyHeld, to the letter, reads skyOver
+    // first, so a sky an invader has won stays his side's under a closed sky too; this test does not pin that either way.
+    // The shore guns keep their eyes in the air down under a closed sky by their own test, fleets.ts shoreSpot's `closed`.
+    // Whether a won sky is anybody's under a closed sky is the air rules thread's to rule.)
     const shut = weathered('nwe', 'closed');
     const kent = at(shut, 'Kent');
     expect(skyAt(shut, kent)).toBe('closed');
