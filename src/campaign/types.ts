@@ -1137,7 +1137,11 @@ export interface ShoreLook {
   by: ShoreBy;
   /** Every battleship, cruiser and destroyer that stood in, battleships first: one entry a ship. Carriers and submarines stand in but fire nothing, and are left out. */
   fired: ShoreShip[];
-  /** The ships of the fleet split off and kept out of the shelling, by class. The rules stand the whole fleet in, so every count is 0. */
+  /**
+   * The ships of the fleet split off and kept out of the shelling, by class. The rules stand the whole fleet in, so every
+   * count is 0: where the 3D leaves ships behind, it splits them off first as a fleet of their own, and the rules keep no
+   * record of which fleet a squadron was split from.
+   */
   split: Ships;
   /** The coast's batteries: their fortress level (0 for none), and whether they fired back (always, where the level is above 0). */
   fort: { level: number; fired: boolean };
@@ -1147,9 +1151,13 @@ export interface ShoreLook {
     /** The ships hit that the fleet's damage control kept afloat (ruling 240), by class. */
     kept: Ships;
     /**
-     * The final share the rules applied, 0..1, used as it is: troops, the cut in organisation (at most about 0.3; the
-     * draw of +-15% follows the cap, so up to 0.345); a city, the share of its output stopped (at most 0.45); a town's
-     * defences, the share of a bombardment in full laid on its works (siege.ts TownHit.share).
+     * The final share the rules applied, 0..1, used as it is: troops, the cut in organisation laid on the corps the guns
+     * chiefly fell on (the one of most divisions, the first of them in the province's list where two have as many; the
+     * record keeps no list by corps), after its shelter: dug in or under concrete it takes less, and with the shore guns
+     * on the battleships' heavy shells reach through some of that (at most about 0.3; the draw of +-15% follows the cap,
+     * so up to 0.345; a corps already worn to the floor of organisation loses no more than it has above it); a city, the
+     * share of its output stopped (at most 0.45); a town's defences, the share of a bombardment in full laid on its works
+     * (siege.ts TownHit.share).
      */
     share: number;
     /** The readiness the batteries' fire on its battleships cost the fleet (the shore guns, ruling 7: struck, never sunk). Absent where none. */

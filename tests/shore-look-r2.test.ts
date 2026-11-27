@@ -7,7 +7,7 @@ import hullData from '../data/campaign/hulls.json';
 import { hashString } from '../src/core/rng';
 import { skyHeld, skyOver } from '../src/campaign/air';
 import { setDesk } from '../src/campaign/depth';
-import { bombard, detach, planBombard, setShoreGuns, shoreAI, shoreScene } from '../src/campaign/fleets';
+import { SHORE, bombard, detach, heavyShare, planBombard, setShoreGuns, shoreAI, shoreScene } from '../src/campaign/fleets';
 import { createGame, relocate } from '../src/campaign/game';
 import { inGale, setHeavySeas } from '../src/campaign/heavyseas';
 import { hullAt, type HullRow } from '../src/campaign/hulls';
@@ -132,6 +132,8 @@ describe('his own shelling, through the bridge', () => {
       expect(look.fort).toEqual({ level: 3, fired: true });
       expect(look.outcome.sunk).toEqual(rep.sunk);
       expect(look.outcome.sunk.bb).toBe(0);
+      // (The troops put at Hamburg are in the open, and the most of the corps there: their share is the whole cut. Under
+      // shelter it is less: below.)
       expect(look.outcome.share).toBe(rep.cut);
       expect(look.outcome.share).toBeGreaterThan(0);
       expect(look.outcome.share).toBeLessThanOrEqual(B.troops.max * 1.15 + 1e-12);
@@ -175,6 +177,39 @@ describe('his own shelling, through the bridge', () => {
 });
 
 describe('the share the rules applied, and the sea', () => {
+  it('troops: the share laid on the corps the guns chiefly fell on (most divisions), after its shelter, as its organisation lost it; on and off', () => {
+    shoreScene.on = true;
+    for (const on of [false, true]) {
+      for (const dugChief of [true, false]) {
+        const { g, home } = northSea(on);
+        const r = place(g, 'Hamburg');
+        // Only two German corps at Hamburg: one of three divisions, one of one; the dug-in one is the larger or the smaller.
+        const away = g.regions.find((x) => x.ctrl === 'GER' && x.id !== r.id && !r.nb.includes(x.id) && !x.seas.length)!;
+        for (const u of [...r.units]) if (!u.dead && u.nat === 'GER') relocate(g, u, away);
+        const big = put(g, 'GER', r), small = put(g, 'GER', r);
+        big.divs = 3; small.divs = 1;
+        (dugChief ? big : small).dug = true;
+        expect(r.units.filter((u) => !u.dead && u.nat === 'GER').map((u) => u.id).sort()).toEqual([big.id, small.id].sort());
+        const shelterOf = B.troops.dug + (on ? (1 - B.troops.dug) * SHORE.pierce * heavyShare(home) : 0);
+        const rep = bombard(g, home, r, 'troops')!;
+        expect(rep).not.toBeNull();
+        expect(rep.cut).toBeGreaterThan(0);
+        // (Each fell from 0.9, and no cut reaches the floor of organisation from there.)
+        expect(0.9 - rep.cut).toBeGreaterThan(B.troops.floor);
+        const lost = (c: Corps): number => 0.9 - c.org;
+        const look = rep.look!;
+        expect(look.outcome.share, `on ${on}, the chief dug in ${dugChief}`).toBeCloseTo(lost(big), 12);
+        expect(look.outcome.share).toBeCloseTo(rep.cut * (dugChief ? shelterOf : 1), 12);
+        // The two corps took different shares: the other's is not the one written.
+        expect(lost(small)).toBeCloseTo(rep.cut * (dugChief ? 1 : shelterOf), 12);
+        if (dugChief) expect(look.outcome.share).toBeLessThan(rep.cut);
+        else expect(look.outcome.share).toBe(rep.cut);
+        // (The report itself is as before: its cut is the shelling's share in the open.)
+        expect(rep.cut).toBeLessThanOrEqual(B.troops.max * 1.15 + 1e-12);
+      }
+    }
+  });
+
   it('a town\'s defences: the share of a bombardment in full laid on its works; a city: its output stopped', () => {
     shoreScene.on = true;
     const { g, home } = northSea(true);

@@ -760,14 +760,17 @@ export function bombard(g: Game, f: Fleet, r: Region, what: ShoreTarget, viewer:
     // (The shore guns: the spotters' share, ruling 5; heavy shells through shelter, ruling 7.)
     const base = sp ? drawn * sp.spot : drawn;
     const pierce = sp ? SHORE.pierce * heavyShare(f) : 0;
+    // (The sea scene's record: the share laid on the corps the guns chiefly fell on, the one of most divisions, after its
+    // shelter; the record keeps no list by corps. The sea scene's ask, amended 27 November 2026.)
+    let chief = -1;
     for (const c of foes) {
       const k = base * (sp ? shelterUnder(c, pierce) : shelter(c));
       c.org = Math.max(Math.min(c.org, B.troops.floor), c.org - k);
       c.str = Math.max(0.05, c.str * (1 - k * B.troops.str));
       divs += c.divs;
+      if (c.divs > chief) { chief = c.divs; applied = k; }
     }
     cut = base;
-    applied = base;
     result = cut > 0
       ? `The shelling cut the organisation of ${foes.length === 1 ? foes[0].name : `the ${foes.length} corps`} at ${r.name} by ${Math.round(cut * 100)}%${foes.some((c) => c.dug || c.kind === 'fort') ? ', less where they are dug in or under concrete' : ''}. They fight the weaker for it until they have rested.`
       : 'The guns found little to hit.';
