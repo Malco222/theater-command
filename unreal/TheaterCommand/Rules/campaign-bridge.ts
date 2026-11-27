@@ -157,7 +157,7 @@ import { seaOpenAt } from '../../../src/campaign/navy';
 import { LANE_NO_STAFF, LANE_UNCOUNTED, laneCarries } from '../../../src/campaign/navy';
 import { NAVY, subScene } from '../../../src/campaign/navy';
 import { subSceneOf } from './sub-scene'; // D1 (ruling 241): the month's submarine scene, staged; look only
-import { chanceOn, headline, offersOn } from '../../../src/campaign/game';
+import { chanceOn, headline, offersOn, setTrueReach, trueReach, trueReachSettable } from '../../../src/campaign/game';
 // (Rules 84.2.6) Britain by the name the news gives her, every name's article where it follows a word, and a dominion's mother country.
 import { ENGINEERS_ALONE, GUNS_ALONE, corpsNamed, gunsRule, newsName, placeName, theWords } from '../../../src/campaign/game';
 import { CHART_NOW, answersOf, attachWorld, closedCountry, motherLine, patronOf } from '../../../src/campaign/world';
@@ -174,7 +174,7 @@ import grandData from '../../../data/campaign/grand.json';
 import setupBook from '../../../data/campaign/setup-1939.json';
 import { turnToDate } from '../../../src/core/ticket';
 import { TRADE as TRADE_RULES, dealsOf as tradeDealsOf, housesOf as tradeHousesOf, tradePath as tradePathOf, tradeRules as tradeIsOn, whyNoTrade as whyNoTradeWith } from '../../../src/campaign/trade';
-import { civicAdvice, civicLine, civicReady, civicSum as civicSumOf, setSettledTowns, settledTownsOn } from '../../../src/campaign/buildings';
+import { civicAdvice, civicLine, civicReady, civicSum as civicSumOf, hospitalNear, setSettledTowns, settledTownsOn } from '../../../src/campaign/buildings';
 import { addQueue, dropQueue, nextQueued, queueHeads, queueOf, queuedAt, queuedName, setTownQueue, townQueueOn, whyNotQueue } from '../../../src/campaign/townqueue';
 import { cityDefences, cityDefencesOn, flakGroundOn, lightsAt, radarLays, setCityDefences, townWorksAt } from '../../../src/campaign/citydefences';
 // (Rules 84.3.3) FIRST COMMAND: the first hour's ten staff notes, one list for both games.
@@ -194,6 +194,12 @@ import { airNamesOn, setAirNames } from '../../../src/campaign/airnames';
 import { markedOn, setMarked } from '../../../src/campaign/marked';
 import { thePlace } from '../../../src/campaign/bombers';
 import { kitLine, pressedOn, setPressed } from '../../../src/campaign/pressed';
+import { diaryEntries, diaryOn, setDiary } from '../../../src/campaign/diary';
+import { chanceWords as heldChanceWords, heldOn, heldRibbon, setHeld } from '../../../src/campaign/heldline';
+import { setWorn, wornLine, wornOn, WORN } from '../../../src/campaign/wornout';
+import { HOSP, hospOn, setHosp, woundedLine } from '../../../src/campaign/fieldhospitals';
+import { interceptsOn, setIntercepts } from '../../../src/campaign/intercepts';
+import { FIRES, burningAt, dumpFiresOn, setDumpFires } from '../../../src/campaign/dumpfires';
 import { cancelDump, dumpPlaces, dumpPrice, dumpsOf, dumpsOn as dumpsAreOn, dumpsView, firstFront, frontsAt, logisticsSet, lorryPool, orderDump, poolOn as lorryPoolOn, setLogistics, setLorryFirst, shiftOn as lorryShiftOn, wagonsOn as wagonsAreOn, whyNoDump, LOGI, type LogisticsSwitch } from '../../../src/campaign/logistics';
 import { railheads } from '../../../src/campaign/rails';
 import { fuelMet, laneNotCounted } from '../../../src/campaign/resources';
@@ -812,7 +818,9 @@ function drawView(step = false) {
       ...((c as { town?: unknown }).town && c.nat === s.human ? { apOut: (() => { try { return apForOrders(s, c); } catch { return 0; } })() } : {}),
       // Its story so far: how seasoned it is, the name the army gives it, and the honours on its colours.
       xp: Math.round(c.xp * 100), grade: grade(c.xp), nick: c.nick ?? null,
-      honours: honoursOf(s, c).filter((a) => !a.old).map((a) => ({ title: awardTitle(s, a), ribbon: honourDef(a.hon)?.ribbon ?? ['#b08d57', '#f2ead6'] })),
+      honours: [...honoursOf(s, c).filter((a) => !a.old).map((a) => ({ title: awardTitle(s, a), ribbon: honourDef(a.hon)?.ribbon ?? ['#b08d57', '#f2ead6'] })),
+        // (Release 2, heldline.ts, behind its switch) The 'held the line' medal, as one more ribbon.
+        ...(() => { const h = heldRibbon(s, c); return h ? [h] : []; })()],
       dim: false,
       // (Version 84) the weapons it carries; and whether it has begun to dig where the first month's digging shows no works (the open desert)
       carry: carriedBy(s, c), digging: !c.dug && ((c as { digging?: number }).digging ?? 0) > 0,
@@ -825,6 +833,12 @@ function drawView(step = false) {
       // (Release 2, pressed.ts, behind its switch) The captured tanks it has pressed into service, as its card's line:
       // "14 captured Soviet tanks in its own colours." Absent where it has none.
       ...(c.kit && pressedOn(s) && (c.nat === s.human || (s.human && c.joint === s.human)) ? { kit: kitLine(s, c) } : {}),
+      // (Release 2, wornout.ts, behind its switch) What its months in the line have taken off its edge, as its card's line:
+      // "Worn out: 6% weaker after 5 months in the line. A month at rest brings it back." Absent where it has lost none.
+      ...(c.spent && (c.nat === s.human || (s.human && c.joint === s.human)) ? { worn: wornLine(c) } : {}),
+      // (Release 2, fieldhospitals.ts, behind its switch) Its wounded, as its card's line: "Wounded: 3,400 men in the
+      // hospitals; about 900 rejoin next month." Absent where it has none.
+      ...(c.wd && (c.nat === s.human || (s.human && c.joint === s.human)) ? { wounded: woundedLine(s, c, c.supplied, hospitalNear(s, c, (h) => h === c.nat || allied(s, h, c.nat))) } : {}),
       ...markOf(c),
       ...(fresh.has(c.id) ? { ready: true } : {}),
       // (Release 2, breakup.ts; Brian 24 November 2026 18:02Z) Where breaking corps up is on: why this corps cannot have
@@ -980,6 +994,12 @@ function drawView(step = false) {
           const worth = r.worth ?? (r.won ? 1 : 0);
           if (known && worth > 0) out.set(reg.id, (out.get(reg.id) ?? 0) + worth);
         }
+        // (Release 2, dumpfires.ts, behind its switch) Forward dumps set burning this month or last, where the player can know of it.
+        if (dumpFiresOn(s)) for (const f of s.dumpFires ?? []) {
+          if (f.turn < s.turn - 1 || !s.regions[f.region]) continue;
+          const known = !s.human || f.nat === s.human || allied(s, f.nat, s.human) || f.mine === 1 || seen[f.region] > 0;
+          if (known) out.set(f.region, (out.get(f.region) ?? 0) + FIRES.smoke);
+        }
         return [...out].flat();
       } catch { return []; }
     })(),
@@ -1069,7 +1089,7 @@ function drawView(step = false) {
     columns: (() => { try { return columnsView(s).map((v) => ({ nat: v.nat, side: v.side, path: v.points.flat(), lorries: v.lorries, lost: v.lost, share: Math.round(v.share * 100) / 100, hits: v.hits.flatMap((h) => [h.x, h.y, h.by === 'air' ? 1 : 2, h.lost]), horse: v.horse, fill: v.fill, fromDump: v.fromDump })); } catch { return []; } })(),
     // (Release 2, logistics.ts) The forward dumps the player can see: where, whose, the division-months in them, and
     // whether they are still being brought up. Empty while the dumps are off.
-    dumps: (() => { try { return dumpsView(s).map((d) => ({ nat: d.nat, side: d.side, x: d.x, y: d.y, region: d.region, stock: d.stock, filling: d.filling })); } catch { return []; } })(),
+    dumps: (() => { try { return dumpsView(s).map((d) => ({ nat: d.nat, side: d.side, x: d.x, y: d.y, region: d.region, stock: d.stock, filling: d.filling, ...(burningAt(s, d.nat, d.region) ? { burning: 1 } : {}) })); } catch { return []; } })(),
     // (Release 2, nicknames.ts) Whether the names corps earn are shown on the flags on the table.
     nickFlags: nicknamesOn(s),
     // (Release 2, airnames.ts) Whether new air groups are named with their arms' own numbers and words.
@@ -1124,6 +1144,14 @@ function drawView(step = false) {
     // (Release 2, pressed.ts) Whether captured tanks are pressed into service; (airpages.ts) whether a bomber group's page has THE CREWS.
     pressedTanks: pressedOn(s),
     crewRoll: crewRollOn(s),
+    // (Release 2) The war diary (diary.ts), the 'held the line' medal (heldline.ts) and supply dumps that burn (dumpfires.ts).
+    warDiary: diaryOn(s), heldLine: heldOn(s), dumpFires: dumpFiresOn(s),
+    // (Release 2, batch 3) Worn out in the line (wornout.ts).
+    wornOut: wornOn(s),
+    // (Release 2, batch 3) Field hospitals (fieldhospitals.ts).
+    fieldHospitals: hospOn(s),
+    // (Release 2, batch 3) Radio intercepts (intercepts.ts): words only.
+    intercepts: interceptsOn(s),
     // (Release 2, townqueue.ts) Whether the player can queue the next buildings for his towns.
     townQueue: townQueueOn(s),
     // (Release 2, citydefences.ts) Whether searchlights can be built, the guns fight by night by what they see and a
@@ -1134,6 +1162,10 @@ function drawView(step = false) {
     r2Switches: s.flags.open === 1,
     columnsOn: columnsAreOn(s),
     columnsCan: columnsSettable(s),
+    // (Release 2, game.ts) True reach as the options page shows it: whether it runs, and whether it can still be switched
+    // (only as a September 1939 war opens, in its first month).
+    trueReachOn: trueReach(s),
+    trueReachCan: trueReachSettable(s),
     // (Release 2, logistics.ts) The three supply orders' switches as thrown (each does something only with the columns on).
     lorryShiftSet: logisticsSet(s, 'lorryShift'),
     wagonsSet: logisticsSet(s, 'wagons'),
@@ -5737,6 +5769,26 @@ function battleReportPage(s: Game, id: number): Page | null {
 }
 
 /** The month's report: what every nation did while the player waited, each with a way to go and look. */
+/** (Release 2, diary.ts) The war diary: one entry for each month gone, the latest first, by year. Null with the switch off. */
+function diaryPage(s: Game): Page | null {
+  if (!s.human || !diaryOn(s)) return null;
+  const all = diaryEntries(s);
+  const years: { heading: string; text: string; rows: PageRow[] }[] = [];
+  for (const e of all) {
+    const y = String(turnToDate(e.t).year);
+    const last = years[years.length - 1];
+    if (last?.heading === y) last.text += `\n\n${e.text}`;
+    else years.push({ heading: y, text: e.text, rows: [] });
+  }
+  return {
+    id: 'diary', title: `THE WAR DIARY  \u00B7  ${(s.nations[s.human]?.name ?? s.human).toUpperCase()}`,
+    headline: all.length ? `${all.length} month${all.length === 1 ? '' : 's'} set down` : 'Nothing set down yet',
+    note: 'Kept month by month as the war goes: the best of each month and the worst of it, in the words of the time.',
+    top: lastMonth ? [{ label: "THE MONTH'S REPORT", act: 'open:reports', ok: true, tip: '' }] : [],
+    sections: years.length ? years : [{ heading: 'THE FIRST ENTRY', text: 'The first entry is set down when your next month opens.', rows: [] }],
+  };
+}
+
 function reportsPage(s: Game): Page | null {
   if (!lastMonth) return null;
   const row = (r: { nat: string; note: string; region: number }): PageRow => ({
@@ -5767,7 +5819,8 @@ function reportsPage(s: Game): Page | null {
     id: 'reports', title: `THE MONTH'S REPORT  \u00B7  ${lastMonth.date.toUpperCase()}`,
     headline: lastMonth.rows.length ? `${mine.length ? `${mine.length} report${mine.length === 1 ? '' : 's'} from your own fronts` : 'Nothing touched your own fronts'}, ${rest.length} from elsewhere` : 'A quiet month',
     note: 'What every nation did while your month was closed, as it was shown on the table. Your own fronts come first.',
-    top: [],
+    // (Release 2, diary.ts) The war diary's door, where it is on.
+    top: diaryOn(s) ? [{ label: 'THE WAR DIARY', act: 'open:diary', ok: true, tip: 'One entry for each month: its best and its worst, set down at the time.' }] : [],
     sections: [
       { heading: 'FORMATIONS OFFERED', text: '', rows: offered },
       { heading: 'YOUR FRONTS', text: mine.length ? '' : 'No enemy moved against you, and none of your ground changed hands.', rows: mine },
@@ -7535,7 +7588,7 @@ function page(id: string, region = -1) {
   const s = game();
   const part = id.split(':');
   const p = id === 'repairs' ? repairsPage(s) : id === 'lorries' ? lorriesPage(s) : id === 'atom' ? atomPage(s) : id === 'staff' ? staffPage(s) : id === 'cabinet' ? cabinetPage(s) : id === 'men' ? menPage(s) : id === 'trade' ? tradePage(s) : id === 'towns' ? townsPage(s) : id === 'home' ? homePage(s) : part[0] === 'town' ? townPage(s, Number(part[1]))
-    : id === 'spies' ? spiesPage(s, region) : id === 'crossings' ? crossingsPage(s) : id === 'lastact' ? lastActPage(s) : id === 'forces' ? forcesPage(s) : id === 'reports' ? reportsPage(s) : part[0] === 'battle' ? battleReportPage(s, Number(part[1])) : id === 'goals' ? goalsPage(s) : id === 'heroes' ? heroesPage(s) : part[0] === 'fleet' ? fleetPage(s, Number(part[1])) : part[0] === 'fleetattack' ? fleetAttackPage(s, Number(part[1]), Number(part[2])) : part[0] === 'shell' ? shellPage(s, Number(part[1]), Number(part[2]))
+    : id === 'spies' ? spiesPage(s, region) : id === 'crossings' ? crossingsPage(s) : id === 'lastact' ? lastActPage(s) : id === 'forces' ? forcesPage(s) : id === 'reports' ? reportsPage(s) : id === 'diary' ? diaryPage(s) : part[0] === 'battle' ? battleReportPage(s, Number(part[1])) : id === 'goals' ? goalsPage(s) : id === 'heroes' ? heroesPage(s) : part[0] === 'fleet' ? fleetPage(s, Number(part[1])) : part[0] === 'fleetattack' ? fleetAttackPage(s, Number(part[1]), Number(part[2])) : part[0] === 'shell' ? shellPage(s, Number(part[1]), Number(part[2]))
     : airPage(s, id, region) ? airPage(s, id, region)
     : id === 'airfield' ? airfieldPage(s, region)
     : part[0] === 'raid' ? raidPage(s, part[1] as AirMission, Number(part[2]))
@@ -8231,6 +8284,17 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'Conquered towns stay as they were: of the buildings only administration and medicine can go up there, and no factories, shipyards or fortifications.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  // (The UI director's words for the notes below, 27 Nov 2026 16:03Z: ui-director/units-decide-true-reach-rows-UI-MARKS.md, "True reach as built".)
+  if (part[0] === 'truereachrule') {
+    // (Release 2, game.ts) True reach, switched only as a September 1939 war opens (trueReachSettable).
+    ok = setTrueReach(s, part[1] === 'on');
+    note = !ok
+      ? 'Whether supply ships need a way through can be set only in the first month of a campaign begun in September 1939.'
+      : trueReach(s)
+        ? "Supply ships now need a way through: a port is fed only by ships that can sail there by seas open to them, its allies' too, so a port the enemy cuts off by sea lives on its own stores."
+        : 'Supply ships no longer need a way through: ports are fed as before.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'columns') {
     // (Release 2, columns.ts) Supply columns, switched in the campaign's opening month only.
     ok = setColumns(s, part[1] === 'on');
@@ -8257,6 +8321,58 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = crewRollOn(s)
       ? "Bomber crews by name: a bomber group's page has THE CREWS, its bombers one by one with the missions each has flown and how near each crew is to the end of its tour."
       : "Bomber crews by name are off: the group's page has no list of its crews. Their tours go on as before.";
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'diaryrule') {
+    // (Release 2, diary.ts) The war diary, switched in any month: words only.
+    ok = setDiary(s, part[1] === 'on');
+    note = diaryOn(s)
+      ? "The war diary is on: as each of your months opens, one entry for the month gone, its best and its worst, in the news and on THE WAR DIARY (from the month's report)."
+      : 'The war diary is off, and what was set down in it is gone.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'heldlinerule') {
+    // (Release 2, heldline.ts) The 'held the line' medal, switched in any month.
+    ok = setHeld(s, part[1] === 'on');
+    note = heldOn(s)
+      ? "Held the line is on: a corps that holds its ground when the attack had three chances in four of carrying it, or better, earns the medal, and its morale settles a little higher for the rest of the war. The same for every army."
+      : 'Held the line is off: no medal is given, and those given are taken back.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'wornoutrule') {
+    // (Release 2, wornout.ts) Worn out in the line, switched in any month.
+    ok = setWorn(s, part[1] === 'on');
+    note = wornOn(s)
+      // (The design director, 18:51Z: words true by the code. Rest is one fact, read by morale and wear alike.)
+      ? `Worn out in the line is on: every month a corps fights, or marches or goes without supply with the enemy next door, it loses a little of its edge, up to ${Math.round(WORN.most * 100)}% weaker. A whole month in supply with no march and no fight brings it all back, even in the line. The same for every army.`
+      : 'Worn out in the line is off: every corps has its edge back.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'interceptsrule') {
+    // (Release 2, intercepts.ts) Radio intercepts, switched in any month. Words only.
+    ok = setIntercepts(s, part[1] === 'on');
+    note = interceptsOn(s)
+      ? "Radio intercepts are on: when an enemy staff orders a main effort against you, and your codebreakers have built more of the Intelligence branch than it has of counter-intelligence, you may overhear the order where your front touches it. An enemy that has turned one of your agents can feed you a false one, and a false one always comes through unusually clear."
+      : 'Radio intercepts are off: you learn an enemy\'s plans only from an agent on its books or from an ally.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'hospitalsrule') {
+    // (Release 2, fieldhospitals.ts) Field hospitals, switched in any month.
+    ok = setHosp(s, part[1] === 'on');
+    note = hospOn(s)
+      ? `Field hospitals are on: of what a corps loses in battle, about ${Math.round(HOSP.wounded * 100)} in 100 are wounded who can come back. While the corps is in supply about ${Math.round(HOSP.back * 100)} in 100 of them rejoin it each month, free, and more with a Medicine building near; cut off, some are lost. The same for every army.`
+      : 'Field hospitals are off: battle losses are gone for good, and only new drafts refill a corps.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'dumpfiresrule') {
+    // (Release 2, dumpfires.ts) Supply dumps that burn, switched in any month. They need the forward dumps, which a war
+    // takes only as it opens: the setter will not turn them on in a war without them.
+    ok = setDumpFires(s, part[1] === 'on');
+    note = dumpFiresOn(s)
+      ? `Supply dumps that burn are on: a forward dump badly bombed burns on the map, and the corps that draw their supply on it have ${FIRES.slow === 1 ? 'one move' : `${FIRES.slow} moves`} less the month after. The same for every army.`
+      : part[1] === 'on' && !dumpsAreOn(s)
+        ? 'Supply dumps that burn need the forward dumps, which a war takes only as it opens. This war has none, so they stay off. They reach new wars.'
+        : 'Supply dumps that burn are off: a bombed dump loses what burned, and no more.';
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'pressedtanksrule') {
@@ -8974,10 +9090,16 @@ function record(id: number) {
     xp: Math.round(c.xp * 100),
     grade: grade(c.xp),
     notes,
-    honours: honoursOf(s, c).map((a) => ({
+    honours: [...honoursOf(s, c).map((a) => ({
       title: awardTitle(s, a), name: honourDef(a.hon)?.name ?? '', citation: citation(s, a), date: dateOf(a.turn),
       ribbon: honourDef(a.hon)?.ribbon ?? ['#b08d57', '#f2ead6'], old: !!a.old,
     })),
+      // (Release 2, heldline.ts, behind its switch) The 'held the line' medal and its citation.
+      ...(() => {
+        const h = heldRibbon(s, c);
+        if (!h || !c.held) return [];
+        return [{ title: h.title, name: 'Held the line', citation: `${c.name} held its ground at ${s.regions[c.held.at]?.name ?? 'the line'} with ${heldChanceWords(c.held.chance)} of holding it, and was still in the line when it was over.`, date: dateOf(c.held.turn), ribbon: h.ribbon, old: false }];
+      })()],
     diary: (c.log ?? []).slice(-14).reverse().map((line) => ({ date: dateOf(line[0]), text: diaryText(s, c, line) })),
   };
 }
@@ -9457,6 +9579,16 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).homeFront = () => homeBoard(game());
 // (Release 2, airpages.ts) The bomber crews' page: TC.crewRoll(on) at any time; the options page uses act('crewrollrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).crewRoll = (on: boolean) => { const s = game(); setCrewRoll(s, !!on); return { on: crewRollOn(s) }; };
+// (Release 2) The war diary, the 'held the line' medal and supply dumps that burn: TC.<name>(on) at any time; the options page uses act('<id>rule:on' / ':off').
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).warDiary = (on: boolean) => { const s = game(); setDiary(s, !!on); return { on: diaryOn(s) }; };
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).heldLine = (on: boolean) => { const s = game(); setHeld(s, !!on); return { on: heldOn(s) }; };
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).dumpFires = (on: boolean) => { const s = game(); setDumpFires(s, !!on); return { on: dumpFiresOn(s) }; };
+// (Release 2, batch 3) Worn out in the line: TC.wornOut(on) at any time; the options page uses act('wornoutrule:on' / ':off').
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).wornOut = (on: boolean) => { const s = game(); setWorn(s, !!on); return { on: wornOn(s) }; };
+// (Release 2, batch 3) Field hospitals: TC.fieldHospitals(on) at any time; the options page uses act('hospitalsrule:on' / ':off').
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).fieldHospitals = (on: boolean) => { const s = game(); setHosp(s, !!on); return { on: hospOn(s) }; };
+// (Release 2, batch 3) Radio intercepts: TC.intercepts(on) at any time; the options page uses act('interceptsrule:on' / ':off').
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).intercepts = (on: boolean) => { const s = game(); setIntercepts(s, !!on); return { on: interceptsOn(s) }; };
 // (Release 2, pressed.ts) Captured tanks pressed into service: TC.pressedTanks(on) at any time; the options page uses
 // act('pressedtanksrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).pressedTanks = (on: boolean) => { const s = game(); setPressed(s, !!on); return { on: pressedOn(s) }; };
@@ -9466,7 +9598,7 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 // first time an older war (1.5, 1.5.1) is played in release 2, or the first time a war is played in a build whose list
 // has newly gained it. Each is then marked in the war (g.flags['r2:<id>']), so that a switch he turns off afterwards
 // stays off, through every save and load. A switch that can be set only in a war's opening month
-// (the supply columns and their three orders) is left as it is in an older war. Fleets sent straight at the enemy and
+// (the supply columns and their three orders; true reach, which takes only as a September 1939 war opens) is left as it is in an older war. Fleets sent straight at the enemy and
 // breaking corps up are not here: they are already on unless he turned them off. The secret war is not here either: a
 // new war reads it from its own setting, and an older war cannot take it. A parent switch comes before the one that
 // needs it (rearguards before the bridges blown behind them, shadowing before the relay, the columns before their orders).
@@ -9500,6 +9632,19 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   pressedtanksrule: (s) => setPressed(s, true) && pressedOn(s),
   // (Release 2, airpages.ts: the bomber crews' page, switched in any month; it shows records and moves nothing.)
   crewrollrule: (s) => setCrewRoll(s, true) && crewRollOn(s),
+  diaryrule: (s) => setDiary(s, true) && diaryOn(s),
+  heldlinerule: (s) => setHeld(s, true) && heldOn(s),
+  dumpfiresrule: (s) => setDumpFires(s, true) && dumpFiresOn(s),
+  // (Release 2, game.ts trueReach: true reach on the old chart, taken only as a September 1939 war opens
+  // (trueReachSettable), so an older war and a later start are left as they are. The design director's 480-war fairness
+  // gate passed 15:53Z 27 Nov 2026: it ships ON, with its Options row (act('truereachrule:on' / ':off'), turn 1 only).)
+  truereachrule: (s) => setTrueReach(s, true) && trueReach(s),
+  // (Release 2, batch 3: worn out in the line, switched in any month; OFF on the Play list until the DD's gate passes.)
+  wornoutrule: (s) => setWorn(s, true) && wornOn(s),
+  // (Release 2, batch 3: field hospitals, switched in any month; OFF on the Play list until the DD's gate passes.)
+  hospitalsrule: (s) => setHosp(s, true) && hospOn(s),
+  // (Release 2, batch 3: radio intercepts, words only, switched in any month; ON after the Mac check.)
+  interceptsrule: (s) => setIntercepts(s, true) && interceptsOn(s),
 };
 function r2Ship(ids: string[]) {
   const s = game();

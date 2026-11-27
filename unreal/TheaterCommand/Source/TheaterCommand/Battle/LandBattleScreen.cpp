@@ -12,6 +12,7 @@
 #include "Misc/Paths.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
+#include "TheaterCommand.h"
 
 namespace
 {
@@ -123,6 +124,87 @@ namespace
 	{
 		return Action == TEXT("general:allback:yes") || Action == TEXT("general:allback:no");
 	}
+
+	/** What may go to the engine's batcher. It stops the game on the render thread ("RenderBatch.NumIndices > 0") when a
+	 * batch comes out with no triangle in it, so nothing that can make none is handed over: a box with no area, words
+	 * with no ink in them, a line with no length; nor any place that is not a number. The first few of each kind that the
+	 * engine would not have left out by itself are written to the log ("LAND SCREEN GUARD"), so a run names what the
+	 * screen tried to draw; an empty box and empty words, which the engine drops, are left out in silence. */
+	bool DrawnBox(double X, double Y, double Wd, double Ht)
+	{
+		if (!FMath::IsFinite(X) || !FMath::IsFinite(Y) || !FMath::IsFinite(Wd) || !FMath::IsFinite(Ht))
+		{
+			static int32 Told = 0;
+			if (Told < 8)
+			{
+				++Told;
+				UE_LOG(LogTheater, Display, TEXT("LAND SCREEN GUARD: a box left undrawn, not a number (%f by %f at %f, %f)"), Wd, Ht, X, Y);
+			}
+			return false;
+		}
+		return Wd > 0.0 && Ht > 0.0;
+	}
+
+	bool DrawnWords(const FString& Words, double X, double Y)
+	{
+		if (!FMath::IsFinite(X) || !FMath::IsFinite(Y))
+		{
+			static int32 ToldPlace = 0;
+			if (ToldPlace < 8)
+			{
+				++ToldPlace;
+				UE_LOG(LogTheater, Display, TEXT("LAND SCREEN GUARD: words left undrawn, their place not a number (%f, %f), %d letters"), X, Y, Words.Len());
+			}
+			return false;
+		}
+		for (int32 K = 0; K < Words.Len(); ++K)
+		{
+			if (!FChar::IsWhitespace(Words[K]))
+			{
+				return true;
+			}
+		}
+		if (Words.Len() > 0)
+		{
+			static int32 ToldBlank = 0;
+			if (ToldBlank < 8)
+			{
+				++ToldBlank;
+				UE_LOG(LogTheater, Display, TEXT("LAND SCREEN GUARD: words left undrawn, all white space (%d letters) at %f, %f"), Words.Len(), X, Y);
+			}
+		}
+		return false;
+	}
+
+	/** A line's points, less those that are no number and those lying on the point before them (within a hundredth of a
+	 * pixel): with fewer than two left there is no line to draw. */
+	TArray<FVector2D> DrawnLine(const TArray<FVector2D>& Points)
+	{
+		TArray<FVector2D> Kept;
+		Kept.Reserve(Points.Num());
+		for (const FVector2D& P : Points)
+		{
+			if (!FMath::IsFinite(P.X) || !FMath::IsFinite(P.Y))
+			{
+				continue;
+			}
+			if (Kept.Num() > 0 && FVector2D::DistSquared(Kept.Last(), P) <= 1.0e-4)
+			{
+				continue;
+			}
+			Kept.Add(P);
+		}
+		if (Points.Num() >= 2 && Kept.Num() < 2)
+		{
+			static int32 Told = 0;
+			if (Told < 8)
+			{
+				++Told;
+				UE_LOG(LogTheater, Display, TEXT("LAND SCREEN GUARD: a line left undrawn, no length (%d points, %d left; the first at %f, %f)"), Points.Num(), Kept.Num(), Points[0].X, Points[0].Y);
+			}
+		}
+		return Kept;
+	}
 }
 
 void SLandBattleScreen::Construct(const FArguments& Args)
@@ -167,11 +249,17 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	auto WideOf = [&Measure, TextScale](const FString& Words, const FSlateFontInfo& Face) { return static_cast<double>(Measure->Measure(Words, Face, TextScale).X) / TextScale; };
 	auto Fill = [&](double X, double Y, double Wd, double Ht, const FLinearColor& Ink, int32 Layer)
 	{
-		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(FVector2D(Wd, Ht), FSlateLayoutTransform(FVector2D(X, Y))), &Solid, ESlateDrawEffect::None, Ink);
+		if (DrawnBox(X, Y, Wd, Ht))
+		{
+			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(FVector2D(Wd, Ht), FSlateLayoutTransform(FVector2D(X, Y))), &Solid, ESlateDrawEffect::None, Ink);
+		}
 	};
 	auto Write = [&](const FString& Words, double X, double Y, const FSlateFontInfo& Face, const FLinearColor& Ink, int32 Layer)
 	{
-		FSlateDrawElement::MakeText(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(FVector2D(1400.0, 60.0), FSlateLayoutTransform(FVector2D(X, Y))), Words, Face, ESlateDrawEffect::None, Ink);
+		if (DrawnWords(Words, X, Y))
+		{
+			FSlateDrawElement::MakeText(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(FVector2D(1400.0, 60.0), FSlateLayoutTransform(FVector2D(X, Y))), Words, Face, ESlateDrawEffect::None, Ink);
+		}
 	};
 	auto Centred = [&](const FString& Words, double Middle, double Y, const FSlateFontInfo& Face, const FLinearColor& Ink, int32 Layer)
 	{
@@ -225,6 +313,10 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			}
 		}
 		Fill(X - 1.0, Y - 1.0, Wd + 2.0, Ht + 2.0, Brass, Layer);
+		if (!DrawnBox(X, Y, Wd, Ht))
+		{
+			return;
+		}
 		if (bFlagMade[Side])
 		{
 			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + Layer + 1, Geometry.ToPaintGeometry(FVector2D(Wd, Ht), FSlateLayoutTransform(FVector2D(X, Y))), &FlagBrush[Side], ESlateDrawEffect::None, FLinearColor::White);
@@ -273,6 +365,13 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	bControlsOnTop = Tops.Num() > 0 && Size.X - 22.0 - TopsW >= Size.X * 0.5 + 190.0 + 10.0 + 27.0 + 14.0;
 	if (bGeneral)
 	{
+		// (the keel: one real piece on his screen's lowest layer, made before anything else of it. The engine begins a
+		// window's drawing at the first batch made on its lowest layer whatever that batch holds, and leaves the empty
+		// ones out only after it (UE 5.8, FSlateBatchData::MergeRenderBatches: FirstRenderBatchIndex is set before the
+		// loop that skips them); where that first batch has no triangle the game stops on the render thread,
+		// "RenderBatch.NumIndices > 0". His screen's layers 1 to 3 are mostly lines, and a line can come out empty; a
+		// box cannot. One pixel under the top bar's corner, all but clear.)
+		FSlateDrawElement::MakeBox(OutDrawElements, LayerId, Geometry.ToPaintGeometry(FVector2D(1.0, 1.0), FSlateLayoutTransform(FVector2D(0.0, 0.0))), &Solid, ESlateDrawEffect::None, FLinearColor(0.0f, 0.0f, 0.0f, 0.02f));
 		CardsH = PaintGeneral(Geometry, OutDrawElements, LayerId);
 		LayerId += 18;
 	}
@@ -644,17 +743,24 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	auto WideOf = [&Measure, TextScale](const FString& Words, const FSlateFontInfo& Face) { return static_cast<double>(Measure->Measure(Words, Face, TextScale).X) / TextScale; };
 	auto Fill = [&](double X, double Y, double Wd, double Ht, const FLinearColor& Ink, int32 Layer)
 	{
-		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(FVector2D(Wd, Ht), FSlateLayoutTransform(FVector2D(X, Y))), &Solid, ESlateDrawEffect::None, Ink);
+		if (DrawnBox(X, Y, Wd, Ht))
+		{
+			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(FVector2D(Wd, Ht), FSlateLayoutTransform(FVector2D(X, Y))), &Solid, ESlateDrawEffect::None, Ink);
+		}
 	};
 	auto Write = [&](const FString& Words, double X, double Y, const FSlateFontInfo& Face, const FLinearColor& Ink, int32 Layer)
 	{
-		FSlateDrawElement::MakeText(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(FVector2D(1400.0, 60.0), FSlateLayoutTransform(FVector2D(X, Y))), Words, Face, ESlateDrawEffect::None, Ink);
+		if (DrawnWords(Words, X, Y))
+		{
+			FSlateDrawElement::MakeText(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(FVector2D(1400.0, 60.0), FSlateLayoutTransform(FVector2D(X, Y))), Words, Face, ESlateDrawEffect::None, Ink);
+		}
 	};
 	auto Lines = [&](const TArray<FVector2D>& Points, const FLinearColor& Ink, float Thick, int32 Layer)
 	{
-		if (Points.Num() >= 2)
+		const TArray<FVector2D> Trimmed = DrawnLine(Points);
+		if (Trimmed.Num() >= 2)
 		{
-			FSlateDrawElement::MakeLines(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(), Points, ESlateDrawEffect::None, Ink, true, Thick);
+			FSlateDrawElement::MakeLines(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(), Trimmed, ESlateDrawEffect::None, Ink, true, Thick);
 		}
 	};
 	auto Local = [&](double Px, double Py) { return ToLocal(Geometry, FVector2D(Px, Py)); };
@@ -1422,7 +1528,10 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		const double Wd = FilmW, Ht = FilmH, X = FilmX, Y = FilmY;
 		Fill(X - 2.0, Y - 2.0, Wd + 4.0, Ht + 4.0, Brass, 10);
 		Fill(X - 1.0, Y - 1.0, Wd + 2.0, Ht + 2.0, DeskInk, 11);
-		FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 12, Geometry.ToPaintGeometry(FVector2D(Wd, Ht), FSlateLayoutTransform(FVector2D(X, Y))), &CornerBrush, ESlateDrawEffect::IgnoreTextureAlpha, FLinearColor::White);
+		if (DrawnBox(X, Y, Wd, Ht))
+		{
+			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 12, Geometry.ToPaintGeometry(FVector2D(Wd, Ht), FSlateLayoutTransform(FVector2D(X, Y))), &CornerBrush, ESlateDrawEffect::IgnoreTextureAlpha, FLinearColor::White);
+		}
 		// (its name and its key on a small plate at its foot)
 		const FSlateFontInfo FilmFace = Typed(10.0f, true, 30);
 		const FString FilmWords = TEXT("THE FILM: C FILLS THE SCREEN");

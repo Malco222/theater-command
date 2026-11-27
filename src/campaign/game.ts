@@ -80,6 +80,11 @@ import { frontOfRow, onLiveFront } from './planfronts';
 import { bookKept } from './stations';
 import { floorWords, witherAt, witherDrop, witherFed, witherMonth, withered } from './wither';
 import { pressTanks, pressedMonth, pressedOn, pressedWords } from './pressed';
+import { slowedByFire, FIRES } from './dumpfires';
+import { heldTheLine, heldWords } from './heldline';
+import { edge, wornMonth } from './wornout';
+import { hospOn, woundedBook, woundedMonth } from './fieldhospitals';
+import { diaryMonth } from './diary';
 
 /** Rules for campaigning deep inside the Soviet Union. See data/campaign/east.json. */
 export const EASTERN = eastData as unknown as {
@@ -680,15 +685,47 @@ export const natIndex = (g: Game, nat: string): number => Object.keys(g.nations)
  * picture writes the holder's place (`stores:by:<id>`, natIndex) beside the month, whoever's ships carried them. Stores
  * whose record names another nation were never his, however the port came to him (a battle, a fall, a hand-back, a
  * treaty or the last act), and stores with no record (filled with true reach off, or in a save from before the record)
- * charge nothing until the holder's own next fill writes one: the conservative reading. A port captured in or after
- * the month of the fill (Region.since) charges nothing either: a port lost and retaken by battle since its holder last
- * filled it, and stores a new holder filled in the very month he took the port.
+ * charge nothing until the holder's own next fill writes one: the conservative reading. A port that has changed
+ * hands since the fill charges nothing either: a port lost and retaken by battle since its holder last filled it. By
+ * the order of events, not the month (keptStoresHis): stores a new holder filled after taking the port are his, in the
+ * very month he took it too.
  */
 export function keptStoresRun(g: Game, r: Region, drawn = false): number {
+  if (!r.overseas || !r.port || !worksKept(r) || !keptStoresHis(g, r)) return 0;
+  return Math.min(portKeep(g, r), Math.max(0, g.turn - (drawn ? 0 : 1) - g.flags[storesKey(r.id)]));
+}
+/**
+ * True where a port's kept stores are its present holder's: the record of the fill names him, and the fill came after
+ * the port's last capture (Region.since). The one reading of whose stores they are, under true reach (the design
+ * director's ruling of 22:08Z, 25 November 2026: "one town, one larder, one reading: the window feeds only the holder
+ * who filled it, as the guard charges only that holder"): the guard charges by it (keptStoresRun), and the supply
+ * picture's window opens the quay by it (computeSupply), as does a fortress crew's living on the port's stores
+ * (onPortStores). Whether the fill came after the capture goes by the order of events, never by the month (the design
+ * director's ruling of 26 November 2026, 03:36Z: "a fill made before the capture in that month is the old holder's; a
+ * fill made after it is the captor's"). The fill records the port's last change of hands as it stood when the stores
+ * were filled (`stores:at:<id>`, Region.since at the fill), and a taking by battle strikes that record (capture). So the
+ * stores are the holder's where the record still reads the port's present since: nothing has changed hands since the
+ * fill. A captor whose own ships fill the port in the very month he takes it has such a record, and the stores are his
+ * from that fill; stores filled earlier that month, before he took it, name the old holder and are not. A record from
+ * before the order was kept (no `stores:at`) reads by the month, as it did: his only where the fill's month is later
+ * than the capture's. A since moved by a hand-over to the nation that already held the port is no capture
+ * (keptStoresHolder), and a taking by battle strikes that hand-over's mark as it strikes the fill's record.
+ */
+export function keptStoresHis(g: Game, r: Region): boolean {
   const last = g.flags[storesKey(r.id)];
-  if (!r.overseas || !r.port || !worksKept(r) || last === undefined || last <= r.since) return 0;
-  if (Object.keys(g.nations)[g.flags[storesByKey(r.id)] ?? -1] !== r.ctrl) return 0;
-  return Math.min(portKeep(g, r), Math.max(0, g.turn - (drawn ? 0 : 1) - last));
+  if (last === undefined || Object.keys(g.nations)[g.flags[storesByKey(r.id)] ?? -1] !== r.ctrl) return false;
+  const at = g.flags[storesAtKey(r.id)];
+  return (at !== undefined ? at === r.since : last > r.since) || g.flags[storesHeldKey(r.id)] === r.since;
+}
+/**
+ * A treaty, a cession or an annexation that hands a port to the nation already holding it moves Region.since though
+ * nothing changes hands (claims.ts treaty, diplomacy.ts transfer). Under true reach, kept stores that were the holder's
+ * stay his: the month is marked (`stores:held:<id>`), and keptStoresHis reads a since of that month as no capture, so
+ * the window still feeds him and the guard still charges him. Called before the hand-over writes since. Nothing off
+ * true reach.
+ */
+export function keptStoresHolder(g: Game, r: Region, to: string): void {
+  if (trueReach(g) && r.ctrl === to && keptStoresHis(g, r)) g.flags[storesHeldKey(r.id)] = g.turn;
 }
 /**
  * A fortress crew in a fortified port overseas living on the port's stores this month (07:12Z): the sea behind it is
@@ -699,7 +736,8 @@ export function keptStoresRun(g: Game, r: Region, drawn = false): number {
 export function onPortStores(g: Game, c: Corps): boolean {
   if (!fortRow(g, c) || !c.supplied) return false;
   const r = g.regions[c.reg], last = g.flags[`stores:${r.id}`];
-  return r.overseas && !!r.port && !!r.fort && last !== undefined && last < g.turn && g.turn - last <= portKeep(g, r);
+  // (Under true reach only where the window feeds the port: its kept stores are the present holder's, keptStoresHis.)
+  return r.overseas && !!r.port && !!r.fort && last !== undefined && last < g.turn && g.turn - last <= portKeep(g, r) && (!trueReach(g) || keptStoresHis(g, r));
 }
 export function fortShare(g: Game, defenders: Corps[]): number {
   let all = 0, forts = 0;
@@ -1033,6 +1071,11 @@ const depotKey = (id: number): string => (depotKeys[id] ??= 'depot:' + id);
 const storesKey = (id: number): string => (storesKeys[id] ??= `stores:${id}`);
 // (Whose stores they are, under true reach: keptStoresRun. It begins with "stores:" so that a load keeps it with the month.)
 const storesByKey = (id: number): string => (storesByKeys[id] ??= `stores:by:${id}`);
+// (The month a hand-over to the nation already holding the port moved Region.since: keptStoresHolder. "stores:" too.)
+const storesHeldKey = (id: number): string => `stores:held:${id}`;
+// (The Region.since the port had when its stores were filled, under true reach: keptStoresHis. "stores:" too.)
+const storesAtKeys: string[] = [];
+const storesAtKey = (id: number): string => (storesAtKeys[id] ??= `stores:at:${id}`);
 
 /** One country's supply picture from its stores outward over the provinces its roads may pass, and its lines' lengths. */
 function drawSupply(g: Game, id: string, pass: Uint8Array, seeds: number[], heads: number[], wide: boolean, long: string[], deep: Uint8Array, sand: Uint8Array, rail: RailNow): { ok: Uint8Array; reach: Float32Array; east: boolean } {
@@ -1070,16 +1113,27 @@ function drawSupply(g: Game, id: string, pass: Uint8Array, seeds: number[], head
  * 2026): a sea the shutting power holds closed to the nation fed is closed to every ship carrying it stores, whatever
  * the flag. An ally's ships feed a port for another nation (the supply picture's holder's and mates' quays) only by a
  * way that stays open with the seas closed to the nation fed closed to them too; paper reach is not reach. One rule
- * for both charts: on wherever the far side is on, and on the old chart under Units decide with its own sub-flag
- * 'trueReach' (stage.json), off until its gate passes. Every history stop alike.
+ * for both charts: on wherever the far side is on, and on the old chart with its own flag 'trueReach', with Units
+ * decide or without it (stage.json; the bridge's ship list 'truereachrule'), off until its gate passes. Every history
+ * stop alike. (With Units decide on, the reading is the one the 96- and 48-war gates measured, unchanged.)
  */
-export const trueReach = (g: Game): boolean => farOn(g) || (unitsDecide(g) && g.flags.trueReach === 1);
+export const trueReach = (g: Game): boolean => farOn(g) || (g.flags.open === 1 && g.flags.trueReach === 1);
 /**
- * Sets the old chart's sub-flag of true reach, for tests and the bench: only in a grand campaign with Units decide
- * (returns whether it was set). The supply picture is drawn afresh at its next asking.
+ * Whether true reach can be switched on by hand or by the ship list: in a grand campaign that opened on the first day
+ * (September 1939, no `openFrom`), and only in that opening month. Kept stores filled with the rule off carry no
+ * record of whose they are (`stores:by:`), and under true reach such stores feed nobody (keptStoresHis), so a war
+ * switched on later would find its cut-off ports hungry at once. A later start is the same case: its history months
+ * were all filled with the rule off (flags.open is laid only at startOpen), so it is left as it is until the design
+ * director rules how a later start should take the rule.
+ */
+export const trueReachSettable = (g: Game): boolean => g.flags.open === 1 && g.turn === 1 && g.flags.openFrom === undefined;
+/**
+ * Sets the old chart's flag of true reach (returns whether it was set): on only where trueReachSettable, off in any
+ * month of a grand campaign; never outside one. With or without Units decide. The supply picture is drawn afresh at
+ * its next asking.
  */
 export function setTrueReach(g: Game, on: boolean): boolean {
-  if (!unitsDecide(g)) return false;
+  if (on ? !trueReachSettable(g) : g.flags.open !== 1) return false;
   if (on) g.flags.trueReach = 1;
   else delete g.flags.trueReach;
   g.supplyDirty = true;
@@ -1341,9 +1395,13 @@ export function computeSupply(g: Game): void {
             // Under true reach the fill records whose stores they are: the holder's, whoever's ships carried them.
             g.flags[storesKey(r.id)] = g.turn;
             g.flags[storesByKey(r.id)] = (places ??= new Map(Object.keys(g.nations).map((n, i) => [n, i]))).get(r.ctrl)!;
+            // (And the port's last change of hands as it stood at the fill, so that a fill made after a capture in the
+            // very month of the capture reads as the captor's: keptStoresHis.)
+            g.flags[storesAtKey(r.id)] = r.since;
           }
         }
-        else if (g.turn - (g.flags[storesKey(r.id)] ?? -99) <= portKeep(g, r)) quay = true;
+        // (Under true reach the kept stores feed only the holder who filled them, the guard's own reading: keptStoresHis.)
+        else if (g.turn - (g.flags[storesKey(r.id)] ?? -99) <= portKeep(g, r) && (!truly || keptStoresHis(g, r))) quay = true;
       }
       if (!depot && !quay) continue;
       // A pocket that has eaten its stores feeds nobody (the grand campaign): its depot is a name, and no ship comes in.
@@ -1928,6 +1986,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   // Tanks that cannot get over a river whose bridges are down are no help to the infantry that does.
   const armsA = wide ? combinedArms(g, land ? attackers.filter((c) => !noCrossing(g, c.kind, c.reg, target.id)) : attackers, target, false) : null, armsD = wide && !town ? combinedArms(g, defenders, target, true) : null;
   let tooSteep = 0, noBridge = 0, overBridges = 0, inBoats = 0, sneaked = false, giftA = 1, giftD = 1, shortA = 1, shortD = 1, spied = '', streets = false;
+  // (Release 2, wornout.ts) The most any corps of each side has lost of its edge to its months in the line: 0 with the switch off.
+  let spentA = 0, spentD = 0;
   // (Brian, 22 November, release 2: 'Busier, mostly watchers'.) An enemy watcher on the player's ground that mapped its defences.
   let watched: { nat: string; by: string; found: boolean; mul: number } | null = null;
   // Armies that have outrun their railhead: how far the worst of them is from it, and what it is worth there.
@@ -2008,6 +2068,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     if (wide) { const spy = intelAttack(g, c.nat, target); if (spy) { p *= spy.mul; if (spy.foe) { if (!watched || (watched.by !== spy.foe && c.nat === spy.foe)) watched = { nat: spy.foe, by: c.nat, found: !!spy.found, mul: spy.mul }; } else spied = spy.agent; } }
     // Troops in good heart hit harder, and shaken ones do not (the grand campaign: nobody else carries morale).
     p *= heart(c);
+    // (Release 2, wornout.ts, behind its switch) Months in the line wear a corps' edge down: exactly 1 with the switch off.
+    if (c.spent) { p *= edge(c); spentA = Math.max(spentA, c.spent); }
     if (g.nations[c.nat].slowCommand) p *= 0.85;
     p *= techMul(g, c.nat, 'doctrine');
     if (opts.sea !== undefined) p *= opts.sea;
@@ -2094,6 +2156,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     if (wide) { const gift = traitDefence(g, d, target); if (gift !== 1) { p *= gift; giftD = Math.max(giftD, gift); } }
     if (wide) { const short = shortDefence(g, d); if (short !== 1) { p *= short; shortD = Math.min(shortD, short); } }
     p *= heart(d);
+    if (d.spent) { p *= edge(d); spentD = Math.max(spentD, d.spent); }
     const proud = storyDefence(g, d, target, attackers);
     if (proud !== 1) { p *= proud; proudD = Math.max(proudD, proud); }
     const lead = cmdDefence(g, d);
@@ -2439,6 +2502,14 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     const value = [say(heartA, 'Attackers'), say(heartD, heartA === null ? 'Defenders' : 'defenders')].filter(Boolean).join(', ');
     const effect = [fx(heartA, 'Attack'), fx(heartD, 'defence')].filter(Boolean).join(', ');
     lines.push({ label: 'Morale', value, effect: effect ? effect[0].toUpperCase() + effect.slice(1) : undefined });
+  }
+  // (Release 2, wornout.ts) Worn out in the line: said only where a corps of either side has lost some of its edge.
+  if (spentA > 0 || spentD > 0) {
+    const pct = (x: number): number => Math.round(x * 100);
+    lines.push({
+      label: 'Worn out', value: [spentA > 0 ? `Attackers worn by months in the line` : '', spentD > 0 ? `${spentA > 0 ? 'defenders' : 'Defenders'} worn by months in the line` : ''].filter(Boolean).join(', '),
+      effect: [spentA > 0 ? `Attack cut by up to ${pct(spentA)}%` : '', spentD > 0 ? `${spentA > 0 ? 'defence' : 'Defence'} cut by up to ${pct(spentD)}%` : ''].filter(Boolean).join(', '),
+    });
   }
   if (spied) lines.push({ label: 'Intelligence', value: `Agent ${spied} has mapped the defences of ${target.name}`, effect: `Attack up ${Math.round(INTEL.battle.attack * 100)}%` });
   // (The tell for a hidden watcher: the battle shows that the enemy knew the defences, and so where to hunt.)
@@ -3088,8 +3159,10 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
       : attOut !== null && R < 1.2 ? pursuitScale(attackers, attackers.map((c, i) => attPart(c, i)), attackers.map((c) => attPlain(c)), 0.6, 1, opts.field.att, attOut)
       : fieldScale(attackers, attackers.map((c, i) => Math.min(0.6, attFrac * attW[i] * tollFor(a.faced?.toll, c) * cmdLoss(g, c))), opts.field.att, opts.field.whole);
   attackers.forEach((c, i) => {
-    const before = men(c);
+    const before = men(c), had = c.str;
     c.str *= 1 - Math.min(0.6, attFrac * attW[i] * attK * tollFor(a.faced?.toll, c) * cmdLoss(g, c));
+    // (Release 2, fieldhospitals.ts, behind its switch) Of what the fight took, the wounded who can come back.
+    woundedBook(g, c, had - c.str);
     c.org = clamp(c.org - (0.1 + 0.08 / RL) * cmdSteady(g, c) * nerve(c), 0, 1);
     c.xp = Math.min(1, c.xp + 0.05);
     c.fought = true;
@@ -3112,9 +3185,10 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
       : defOut !== null && win ? pursuitScale(defenders, defenders.map((c, i) => defPart(c, i)), defenders.map((c) => defPlain(c)), 0.8, a.weight, opts.field.def, defOut)
       : fieldScale(defenders, defenders.map((c, i) => Math.min(0.8, defPart(c, i)) * a.weight), opts.field.def, opts.field.whole);
   defenders.forEach((c, i) => {
-    const before = men(c);
+    const before = men(c), had = c.str;
     // (The grand campaign: a light blow costs the defence in proportion to its weight. Everywhere else the weight is 1.)
     c.str *= 1 - Math.min(0.8, defK * defFrac * defW[i] * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caught) * stood * cmdLoss(g, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready)) * a.weight;
+    woundedBook(g, c, had - c.str);
     c.org = clamp(c.org - clamp(0.18 + 0.14 * RL, 0.2, 0.75) * stood * cmdSteady(g, c) * nerve(c) * a.weight, 0, 1);
     c.xp = Math.min(1, c.xp + 0.04);
     c.fought = true;
@@ -3361,6 +3435,12 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
     const words = took ? pressedWords(g, took, target.name) : '';
     if (took && words) headline(g, 'info', words, took.took.some((t) => g.corps.find((c) => c.id === t.id)?.nat === g.human) ? g.human! : took.from, target.id);
   } else capturedKit(g, rep, target);
+  // (Release 2, heldline.ts: a defence that held against long odds earns its corps the 'held the line' medal.)
+  {
+    const held = heldTheLine(g, rep, defenders, chanceOn(a.odds, a.dice));
+    const words = held.length ? heldWords(g, held, target.name) : '';
+    if (words) headline(g, 'info', words, g.human!, target.id);
+  }
   // The generals' luck on the main fronts is counted off the main fronts' own battles, for the same reason.
   if (aside) g.flags.asideBattles = (g.flags.asideBattles ?? 0) + 1;
   if (late) { g.flags.lateBattles = (g.flags.lateBattles ?? 0) + 1; g.flags[`fought:${target.theatre}`] = (g.flags[`fought:${target.theatre}`] ?? 0) + 1; }
@@ -3488,6 +3568,15 @@ export function capture(g: Game, r: Region, nat: string): void {
   const owner = g.nations[r.owner];
   r.ctrl = owner.alive && allied(g, nat, r.owner) ? r.owner : nat;
   r.since = g.turn;
+  // (A taking strikes the record of when the port's stores were filled, which only true reach writes: a fill made before this
+  // taking is never read as made after it, even where the port is back with its filler inside the month. The taker's
+  // own next fill writes the record afresh. keptStoresHis.)
+  if (g.flags[storesAtKey(r.id)] !== undefined) delete g.flags[storesAtKey(r.id)];
+  // (And it strikes the mark of a hand-over to the port's own holder (keptStoresHolder), which is written by the month:
+  // left standing, a port handed to its holder, then lost by battle and retaken in that same month, would read the
+  // stores from before the loss as his, since the retaking's month is the marked month again. The independent check
+  // of 26 November 2026. Only true reach writes the mark.)
+  if (g.flags[storesHeldKey(r.id)] !== undefined) delete g.flags[storesHeldKey(r.id)];
   // And in whose turn of the month it fell, so that the alarm can tell a fall the player has seen from one since he
   // last ended his month (danger.ts homeAlarms; the design director's ruling of 17 November, by the order of play).
   // Read by nothing that moves a die.
@@ -6315,6 +6404,8 @@ export function startPhase(g: Game, nat: string): void {
   cutOffNews(g);
   // Supply columns (release 2, columns.ts): the month's lorries go out from the railhead to the corps beyond it, and some are caught on the road.
   columnsMonth(g, nat);
+  // (Release 2, dumpfires.ts) Where its forward dumps were set burning, the corps that drew on them move slower this month.
+  const slowed = slowedByFire(g, nat);
   // The month's production comes in, and in the grand campaign the forces are paid out of it. Losses are made good
   // from what is left. A treasury that is empty pays nobody: no drafts go out, the armies rest badly and men drift away.
   // Trade agreements are looked over first: what war has ended, what the sea lets through (the grand campaign).
@@ -6334,6 +6425,8 @@ export function startPhase(g: Game, nat: string): void {
   // (Release 2, pressed.ts: captured tanks in service break down for want of parts before the month's drafts make the
   // corps good. Nothing with its switch off.)
   pressedMonth(g, nat);
+  // (Release 2, diary.ts) The player's month opens: the month gone is set down in his war diary.
+  diaryMonth(g, nat, (text) => headline(g, 'info', text, nat));
   const perDiv = PRODUCTION.replacementCost;
   const tempo = freshOffensive(g, nat);
   const army = g.corps.filter((c) => c.nat === nat);
@@ -6347,13 +6440,18 @@ export function startPhase(g: Game, nat: string): void {
   // The player's ministers and his decrees on the call-up quicken them, or slow them (the grand campaign).
   const drafts = draftsMul(g, nat) * traitDrafts(g, nat) * supDrafts(g, nat) * civicDrafts(g, nat) * govMul(g, nat, 'drafts');
   // A hospital in a resting corps' province, or beside it, sends more of its men back and rests it better.
-  const ward = (c: Corps): { drafts: number; org: number } => (restedMonth(g, c) ? hospitalWorth(hospitalNear(g, c, (h) => h === nat || allied(g, h, nat))) : { drafts: 1, org: 0 });
+  // (Release 2, fieldhospitals.ts: under its switch the quicker drafts, which stood in for the wounded, go; the rest stays.)
+  const friendlyTo = (h: string): boolean => h === nat || allied(g, h, nat);
+  const ward = (c: Corps): { drafts: number; org: number } => (restedMonth(g, c) ? ((w) => (hospOn(g) ? { drafts: 1, org: w.org } : w))(hospitalWorth(hospitalNear(g, c, friendlyTo))) : { drafts: 1, org: 0 });
   // A corps that has spent the whole month out of the line takes in its drafts faster (the grand campaign).
   // (A fortress crew living on its port's stores is cut off for its drafts and its rest, 07:12Z.)
   const stored = new Set(army.filter((c) => onPortStores(g, c)));
   // (A corps the stood war rows drew the record's divisions out of by share is made good only to the share still its
   // own: drawn.ts ownShare, the design director's ruling of 19:03Z, 25 November 2026.)
   const wantOf = (c: Corps): number => (c.supplied && !stored.has(c) && !(c.lean && nat === g.human) && !shutIn(g, c) && !inPocket(g, c) ? Math.min(Math.max(0, (c.full ?? 1) * ownShare(c) - c.str) * c.divs, 0.2 * drafts * restedDrafts(g, c) * ward(c).drafts * c.divs * lineStrength(g, c).mul * columnShare(g, c) * (g.regions[c.reg].overseas ? DESERT.replace : 1)) : 0);
+  // (Release 2, fieldhospitals.ts, behind its switch) The wounded who recover rejoin first, free, while the corps' drafts
+  // can reach it; the drafts then fill only what they leave short. Cut off, some of the waiting wounded are lost.
+  if (hospOn(g)) for (const c of army) if (c.wd) woundedMonth(g, c, c.supplied && !stored.has(c) && !shutIn(g, c) && !inPocket(g, c), (c.full ?? 1) * ownShare(c) - c.str, hospitalNear(g, c, friendlyTo));
   // A volunteer legion's drafts come from its own home's reserve, not the patron's (legions.ts; release 2, switched off in release 1).
   const want = army.map((c) => (c.vol ? 0 : wantOf(c)));
   const volWant = army.map((c) => (c.vol ? wantOf(c) : 0));
@@ -6436,10 +6534,12 @@ export function startPhase(g: Game, nat: string): void {
     const schooled = schoolMonth(g, c, knew);
     // How worn its uniforms and kit look after the month gone (release 2, looks only): a whole term at school is a refit.
     wearMonth(g, c, had, schooled);
+    // (Release 2, wornout.ts, behind its switch) Its months in the line wear its edge down; a month at rest brings it back.
+    wornMonth(g, c);
     c.fought = false;
     if (c.blows !== undefined) delete c.blows;
     if (c.gaveWay) delete c.gaveWay;
-    c.ap = c.apMax = 4 + (tempo && KIND[c.kind].mobile ? 1 : 0) + cmdAp(g, c) - (fuelSlows(g, c) ? 1 : 0);
+    c.ap = c.apMax = 4 + (tempo && KIND[c.kind].mobile ? 1 : 0) + cmdAp(g, c) - (fuelSlows(g, c) ? 1 : 0) - (slowed?.has(c.id) ? FIRES.slow : 0);
     // A corps with an ally's army marches in that army's month, not in its own (the grand campaign).
     if (jointHold(g, c)) c.ap = 0;
     // A garrison keeps to its town until it is ordered out.
