@@ -23,12 +23,13 @@ import {
 import { raidFogOn, staffLook, staffWeigh, type StaffLook } from './airfog';
 import { allied, atWar, headline } from './game';
 import { INTEL, agentsOf, atWork, fogOn } from './intel';
-import { CLASSES, FLEETS, NAVY, airOver, atSea, fleetName, fleetPower, fleetReach, fleetsOf, inPassage, keptByHand, orderedTo, passageWhy, sail, seaReckoned, seaSide, shipCount, shipList, surfaceShips, zoneOf } from './navy';
+import { CLASSES, FLEETS, NAVY, airOver, atSea, fleetName, fleetPower, fleetReach, fleetsOf, inPassage, keptByHand, orderedTo, passageWhy, sail, seaReckoned, seaSide, shipCount, shipList, surfaceShips, zoneOf, staffKeepsOrdersOn, staffLeaves } from './navy';
 import { seaWhat, seaWhere } from './sea-words';
 import { RES, needOf } from './resources';
 import type { AirFleet, AirMission, Fleet, Game, Region, Ships } from './types';
 import { weatherOn, whyNotSky, zoneOfSea } from './weather';
 import { inCampaign } from './aircampaigns';
+import { fleetWhyOn } from './fleetwhy';
 
 type WingKind = 'ftr' | 'bmr';
 const KINDS: WingKind[] = ['ftr', 'bmr'];
@@ -881,6 +882,17 @@ export function plannedStrike(g: Game, nat: string, fleet: string, harbour: stri
 }
 
 /**
+ * The admirals' reason for a carrier fleet of the player's they send out of harbour to strike (the staff keeps to fleets
+ * with an order, ruling 8; fleetwhy.ts). The words are plain sentences for the UI director to word.
+ */
+function strikeWhy(g: Game, z: number, b: Blow): string {
+  const out = `It puts out into ${seaWhat(g.seas[z]?.name ?? 'sea')} so that its carriers' aircraft can strike`;
+  if (b.m === 'harbour') return `${out} the enemy ships in harbour at ${g.regions[b.t]?.name ?? 'an enemy port'}.`;
+  if (b.m === 'strike') return `${out} the enemy's shipping ${seaWhere(g.seas[b.t]?.name ?? 'sea')}.`;
+  return `${out} an enemy fleet found within their reach.`;
+}
+
+/**
  * The computer's strikes on ships for one nation, flown at once as the player's are. Each carrier fleet's strike
  * wing goes for the best fleet its side has found in reach, or for ships in a harbour; a carrier fleet lying in
  * harbour with nothing in reach puts to sea for the month to strike, where its side would be much the stronger.
@@ -915,6 +927,9 @@ export function seaStaff(g: Game, nat: string, what: 'all' | 'decks' | 'land' = 
     if (here) { send(here); continue; }
     // In harbour with nothing in reach: a sortie, into a sea where its side would be much the stronger with it there.
     if (atSea(c) || !(A.sortie > 0) || c.duty === 'raid' || c.ready < FLEETS.ai.ready || keptByHand(g, c)) continue;
+    // (The staff keeps to fleets with an order, release 2, ruling 8, only with it on: nor a task force of the player's,
+    // nor a fleet of a navy that keeps its harbours.)
+    if (staffLeaves(g, c)) continue;
     const power = fleetPower(g, c);
     const keep = { zone: c.zone, stance: c.stance };
     let at = -1, plan: Blow | null = null;
@@ -927,6 +942,9 @@ export function seaStaff(g: Game, nat: string, what: 'all' | 'decks' | 'land' = 
       if (b && (!plan || b.v > plan.v)) { plan = b; at = z; }
     }
     if (plan && sail(g, c, at, 'patrol')) {
+      // (The staff keeps to fleets with an order, ruling 8, only with it on: a fleet of the player's his admirals send
+      // out has its reason written again, for the one they gave it was 'in harbour'.)
+      if (staffKeepsOrdersOn(g) && nat === g.human && fleetWhyOn(g)) c.why = [g.turn, strikeWhy(g, at, plan)];
       const b = bestBlow(g, nat, lead, escorts, hit);
       if (b) send(b);
     }

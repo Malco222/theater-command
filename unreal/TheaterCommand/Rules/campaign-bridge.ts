@@ -198,6 +198,7 @@ import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
 import { orderCarrierStrikeFleet } from '../../../src/campaign/turn';
 import { galeLine, galeSeas, heavySeasOn, setHeavySeas } from '../../../src/campaign/heavyseas';
 import { setShoreGuns, shoreGunsOn } from '../../../src/campaign/fleets';
+import { setStaffKeepsOrders, staffKeepsOrdersOn } from '../../../src/campaign/navy';
 import { setVoyageLog, voyageLines, voyageOn } from '../../../src/campaign/voyage';
 import { ownWaterOn, sailorsOn, seaOrdersOn, setOwnWater, setSailors, setSeaOrders } from '../../../src/battle/sea/ticket';
 import { bomberOf, fighterOf } from '../../../src/battle/air/doctrine';
@@ -13070,6 +13071,17 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'The shore guns are off: shelling a coast is as it was.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'staffkeepsordersrule') {
+    // (Release 2, navy.ts staffLeaves; the design director's ruling 8, 26 November 2026) Switched in any month. Its own
+    // row, apart from the shore guns. Held back from the ship list (R2_SHIP below, and Release2Ship.cpp has no row for it)
+    // until it is passed. The words are plain sentences for the UI director to word.
+    setStaffKeepsOrders(s, part[1] === 'on');
+    ok = true;
+    note = staffKeepsOrdersOn(s)
+      ? 'Your orders are your own: where your admirals run the navy, they leave alone every fleet you have ordered yourself or made a task force, at sea as in harbour, and a fleet they send out says why. No staff takes a fleet out of a navy that keeps its harbours.'
+      : 'Your admirals take fleets as before: they may shell with a fleet you ordered yourself that is at sea, and order a task force once you hand them the navy afresh.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'fleetmines') {
     // (Release 2, mines.ts) 'fleetmines:<fleet>:<sea>' sails it there and lays a field.
     const id = Number(part[1]), z = Number(part[2]);
@@ -15392,6 +15404,9 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 // (Release 2, fleets.ts) The shore guns: TC.shoreGuns(on) at any time; the options page uses act('shoregunsrule:on' / ':off').
 // Not in R2_SHIP: held back until it is passed (the design director's ruling 0, 26 November 2026).
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).shoreGuns = (on: boolean) => { const s = game(); setShoreGuns(s, !!on); return { on: shoreGunsOn(s) }; };
+// (Release 2, navy.ts) The staff keeps to fleets with an order: TC.staffKeepsOrders(on) at any time; the options page uses
+// act('staffkeepsordersrule:on' / ':off'). Not in R2_SHIP: held back until it is passed (the design director's ruling 8).
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).staffKeepsOrders = (on: boolean) => { const s = game(); setStaffKeepsOrders(s, !!on); return { on: staffKeepsOrdersOn(s) }; };
 // (Release 2, fleetwhy.ts) The admirals' reasons: TC.fleetWhy(on) at any time; the options page uses act('fleetwhyrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).fleetWhy = (on: boolean) => { const s = game(); setFleetWhy(s, !!on); return { on: fleetWhyOn(s) }; };
 // (Release 2, teams.ts) Machine-gun and mortar brigades: TC.supportTeams(on) at any time; the options page uses act('teamsrule:on' / ':off').

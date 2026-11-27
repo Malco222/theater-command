@@ -18,7 +18,7 @@ import { aAn } from './articles';
 import data from '../../data/campaign/mines.json';
 import { Rng, hashString } from '../core/rng';
 import { allied, atWar, headline } from './game';
-import { NAVY, atSea, fleetName, fleetReach, fleetReckoned, fleetSpotted, inPassage, passageNext, passageWhy, sail, shipCount } from './navy';
+import { NAVY, atSea, fleetName, fleetReach, fleetReckoned, fleetSpotted, inPassage, passageNext, passageWhy, sail, shipCount, staffLeaves } from './navy';
 import { seaWhere } from './sea-words';
 import { loseStars, mendStars } from './stars';
 import type { Fleet, Game, ShipClass } from './types';
@@ -194,8 +194,10 @@ export function aiMines(g: Game, nat: string): void {
   if (!seaMinesOn(g) || nat === g.human || !g.nations[nat]?.atWar.length) return;
   if ((g.mines ?? []).filter((m) => m.nat === nat).length >= MINES.ai.most) return;
   if (new Rng(hashString(`mineai:${g.seed}:${g.turn}:${nat}`)).next() >= MINES.ai.chance) return;
+  // (The staff keeps to fleets with an order, release 2, ruling 8, only with it on: no surface fleet of a navy that
+  // keeps its harbours puts out to lay a field; its submarines keep the sea.)
   const layers = g.fleets
-    .filter((f) => f.nat === nat && minelayer(f) && f.shadow === undefined && !f.tied && f.stance !== 'escort' && f.ready >= MINES.ai.ready && f.mined !== g.turn)
+    .filter((f) => f.nat === nat && minelayer(f) && f.shadow === undefined && !f.tied && f.stance !== 'escort' && f.ready >= MINES.ai.ready && f.mined !== g.turn && !staffLeaves(g, f))
     .sort((a, b) => b.ready - a.ready || a.id - b.id);
   if (!layers.length) return;
   const have = new Set((g.mines ?? []).filter((m) => m.nat === nat).map((m) => m.z));

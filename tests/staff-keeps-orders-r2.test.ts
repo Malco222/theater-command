@@ -1,0 +1,401 @@
+// The staff keeps to fleets with an order (release 2; the design director's ruling 8, 26 November 2026 05:03Z, on Brian's
+// "battleships should be able to bombard coastal towns and troops near them" of 03:49Z): "the staff never borrows a
+// fleet that has an order or keeps harbour; a player's order is his." One fault, behind its own switch, the war's flag
+// 'staffKeepsOrders' (stage.json 'staffKeepsOrders', false), apart from the shore guns and held back from the ship list.
+// Each case is shown as it is on the base with the switch off (cd095d639 does the same: the identity kit says so), and
+// mended with it on:
+//   (a)     a navy that keeps its harbours (fleets.json 'harbour': the computer's Italy once Mussolini has fallen) puts
+//           a surface fleet out to shell a coast (shoreAI), to lay mines (aiMines) or to shadow (aiShadows), and a
+//           shadow it set before keeps the sea;
+//   (b)     where his admirals run the navy, they shell with a fleet at sea that he ordered himself (shoreAI's at-sea
+//           branch tests no keptByHand);
+//   task    a task force is his order: they shell with it at sea, and once he hands them the navy afresh (which clears
+//           every fleet's own order, 1.5.1) they take it off its job;
+//   why     a fleet his admirals said waits in harbour is sent out (to shell, or to fly its carriers' strikes) and its
+//           page still says it waits in harbour.
+import { describe, expect, it } from 'vitest';
+import stage from '../data/campaign/stage.json';
+import { seaStaff } from '../src/campaign/carriers';
+import { setDesk } from '../src/campaign/depth';
+import { handOver, staffMonth } from '../src/campaign/desks';
+import { shoreAI } from '../src/campaign/fleets';
+import { fleetWhy, setFleetWhy } from '../src/campaign/fleetwhy';
+import { createGame, relocate, setWar } from '../src/campaign/game';
+import { aiMines, setSeaMines } from '../src/campaign/mines';
+import {
+  atSea, fleetsOf, keepsHarbour, keptByHand, keptByOrder, navalAI, sail, setStaffKeepsOrders, staffKeepsOrdersOn, staffLeaves,
+} from '../src/campaign/navy';
+import { loadGame, saveGame } from '../src/campaign/save';
+import { aiShadows, setShadow, shadowsFollow } from '../src/campaign/shadow';
+import { STAFFKEEPSORDERS_STAGE } from '../src/campaign/stage';
+import { startOpen } from '../src/campaign/staff';
+import { makeTask, onJob, setTaskForce } from '../src/campaign/taskforce';
+import { beginHuman, endHuman, humanUp, orderFleet, stepAI } from '../src/campaign/turn';
+import type { Corps, Fleet, Game, Region } from '../src/campaign/types';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+// (Read as text the way the other tests read a source, Vite's '?raw' import, which tests/ahead/raw.d.ts declares for tsc.)
+import shipList from '../unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp?raw';
+
+type Call = (...a: unknown[]) => unknown;
+const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
+
+/** A grand campaign with Britain at the table, played until she is at war with Germany and it is her month (seed 3: September 1939). */
+let britainSave = '';
+function britain(): Game {
+  if (!britainSave) {
+    const g = startOpen(createGame(3, 'UK'));
+    for (let m = 0; m < 12 && !britainSave; m++) {
+      let guard = 0;
+      while (!humanUp(g) && guard++ < 200) stepAI(g);
+      beginHuman(g);
+      if (g.nations.UK.atWar.length && g.nations.GER.atWar.includes('UK')) britainSave = saveGame(g);
+      else endHuman(g);
+    }
+    if (!britainSave) throw new Error('Britain never went to war');
+  }
+  return loadGame(britainSave)!;
+}
+/** A grand war nobody plays, 1943 by the clock: Britain at war with Germany and Italy, and Mussolini fallen. */
+function italyFallen(on: boolean): Game {
+  const g = startOpen(createGame(3, null));
+  setWar(g, 'GER', 'UK');
+  setWar(g, 'ITA', 'UK');
+  g.turn = 48;
+  g.flags['event:mussolini-falls'] = 48;
+  setStaffKeepsOrders(g, on);
+  expect(keepsHarbour(g, 'ITA')).toBe(true);
+  return g;
+}
+const sea = (g: Game, name: string): number => g.seas.findIndex((z) => z.name === name);
+const named = (g: Game, name: string): Fleet => g.fleets.find((f) => f.name === name)!;
+const place = (g: Game, name: string): Region => g.regions.find((r) => r.name === name)!;
+/** Puts a corps of `nat` on a province, fit and in the open. */
+function put(g: Game, nat: string, r: Region): Corps {
+  const c = g.corps.find((x) => x.nat === nat && !x.dead && x.kind === 'inf' && x.reg !== r.id)!;
+  relocate(g, c, r);
+  c.org = 0.9; c.dug = false;
+  expect(c.reg).toBe(r.id);
+  return c;
+}
+/** A corps of `nat` set down beside `coast`, on a neighbour cleared of anyone at war with it. */
+function beside(g: Game, nat: string, coast: Region): Corps {
+  const foe = (u: Corps): boolean => !u.dead && g.nations[nat].atWar.includes(u.nat);
+  const n = g.regions[coast.nb.find((j) => !g.regions[j].units.some(foe)) ?? coast.nb[0]];
+  const away = g.regions.find((r) => r.ctrl === 'GER' && r.id !== coast.id && r.id !== n.id && !coast.nb.includes(r.id) && !r.seas.length)!;
+  for (const u of [...n.units]) if (foe(u)) relocate(g, u, away);
+  return put(g, nat, n);
+}
+/**
+ * Britain at war, the navy handed to her admirals (her own month, before they have done its work), German troops on
+ * the coast of Schleswig-Holstein with a British corps beside them, and the Home Fleet on patrol in the North Sea.
+ */
+function handed(on: boolean, kept: 'hand' | 'task' | 'none'): { g: Game; home: Fleet } {
+  const g = britain();
+  setStaffKeepsOrders(g, on);
+  setTaskForce(g, true);
+  expect(setDesk(g, 'navy', true)).toBe(true);
+  const home = named(g, 'Home Fleet');
+  if (kept === 'none') expect(sail(g, home, sea(g, 'North Sea'), 'patrol')).toBe(true);
+  else expect(orderFleet(g, home.id, sea(g, 'North Sea'), 'patrol')).toBe(true);
+  if (kept === 'task') expect(makeTask(g, home)).toBe(true);
+  expect(keptByHand(g, home)).toBe(kept !== 'none');
+  const coast = place(g, 'Schleswig-Holstein');
+  put(g, 'GER', coast);
+  beside(g, 'UK', coast);
+  return { g, home };
+}
+const shelledBy = (g: Game, nat: string): string[] => g.shoreReports.filter((r) => r.nat === nat && r.turn === g.turn).map((r) => r.fleet);
+
+describe('the switch (ruling 8: its own row, apart from the shore guns)', () => {
+  it('ships off: no new war carries it, the ship list does not take it, and it is the grand campaign only', () => {
+    expect((stage as { staffKeepsOrders?: boolean }).staffKeepsOrders).toBe(false);
+    expect(STAFFKEEPSORDERS_STAGE).toBe(false);
+    const g = britain();
+    expect(g.flags.staffKeepsOrders).toBeUndefined();
+    expect(staffKeepsOrdersOn(g)).toBe(false);
+    setStaffKeepsOrders(g, true);
+    expect(g.flags.staffKeepsOrders).toBe(1);
+    expect(staffKeepsOrdersOn(g)).toBe(true);
+    // Not the shore guns' switch, nor tied to it.
+    expect(g.flags.shoreGuns).toBeUndefined();
+    setStaffKeepsOrders(g, false);
+    expect('staffKeepsOrders' in g.flags).toBe(false);
+    const h = createGame(3, 'UK');
+    setStaffKeepsOrders(h, true);
+    expect(staffKeepsOrdersOn(h)).toBe(false);
+    // Held back: the 3D's ship list neither has a row for it nor switches it on.
+    expect(shipList).toMatch(/EKind::CampaignRule/);
+    expect(shipList).not.toMatch(/staffkeepsorders/i);
+    TC().load(saveGame(g));
+    const before = (TC().save() as { text: string }).text;
+    expect(TC().r2Ship(['staffkeepsordersrule'])).toBeNull();
+    expect((TC().save() as { text: string }).text).toBe(before);
+  });
+
+  it('is switched in any month from OPTIONS, and by TC.staffKeepsOrders', () => {
+    TC().load(saveGame(britain()));
+    const on = TC().act('staffkeepsordersrule:on') as { ok: boolean; note: string };
+    expect(on.ok).toBe(true);
+    expect(on.note).toMatch(/^Your orders are your own/);
+    expect(loadGame((TC().save() as { text: string }).text)!.flags.staffKeepsOrders).toBe(1);
+    const no = TC().act('staffkeepsordersrule:off') as { ok: boolean; note: string };
+    expect(no.ok).toBe(true);
+    expect(no.note).toMatch(/as before/);
+    expect(loadGame((TC().save() as { text: string }).text)!.flags.staffKeepsOrders).toBeUndefined();
+    expect(TC().staffKeepsOrders(true)).toEqual({ on: true });
+    expect(TC().staffKeepsOrders(false)).toEqual({ on: false });
+  });
+
+  it('who is left alone: his own order, a task force, and the surface fleets of a navy that keeps harbour; off, nobody new', () => {
+    const { g, home } = handed(true, 'task');
+    expect(keptByOrder(g, home)).toBe(true);
+    // Handed the navy afresh, the fleet's own order is cleared (1.5.1); the task force is still his order.
+    delete home.ordered;
+    expect(keptByHand(g, home)).toBe(false);
+    expect(keptByOrder(g, home)).toBe(true);
+    expect(staffLeaves(g, home)).toBe(true);
+    setStaffKeepsOrders(g, false);
+    expect(keptByOrder(g, home)).toBe(false);
+    expect(staffLeaves(g, home)).toBe(false);
+    const ita = italyFallen(true);
+    for (const f of fleetsOf(ita, 'ITA')) expect(staffLeaves(ita, f), f.name).toBe(f.duty !== 'raid');
+    // A computer's fleets carry no order of a player's, and a navy that does not keep harbour is anyone's.
+    for (const f of fleetsOf(ita, 'GER')) expect(staffLeaves(ita, f), f.name).toBe(false);
+    setStaffKeepsOrders(ita, false);
+    for (const f of fleetsOf(ita, 'ITA')) expect(staffLeaves(ita, f)).toBe(false);
+  });
+});
+
+describe('(a) a navy that keeps its harbours sends no surface fleet out', () => {
+  it('to shell: off, the admirals keep the Italian fleet in and then shoreAI sorties it to shell Sidi Barrani; on, it stays in', () => {
+    for (const on of [false, true]) {
+      const g = italyFallen(on);
+      for (const f of g.fleets) if (f.nat === 'UK' || f.nat === 'FRA') sail(g, f, f.home, 'port');
+      put(g, 'UK', place(g, 'Sidi Barrani'));
+      navalAI(g, 'ITA');
+      const first = named(g, '1st Fleet');
+      expect(atSea(first)).toBe(false);
+      shoreAI(g, 'ITA');
+      if (!on) {
+        expect(atSea(first)).toBe(true);
+        expect(shelledBy(g, 'ITA')).toEqual(['1st Fleet']);
+        continue;
+      }
+      expect(fleetsOf(g, 'ITA').filter((f) => f.duty !== 'raid').some(atSea)).toBe(false);
+      expect(shelledBy(g, 'ITA')).toEqual([]);
+    }
+  });
+
+  it('nor shells with one that is out: a fleet of such a navy at sea is not stood in to a coast', () => {
+    for (const on of [false, true]) {
+      const g = italyFallen(on);
+      for (const f of g.fleets) if (f.nat === 'UK' || f.nat === 'FRA') sail(g, f, f.home, 'port');
+      put(g, 'UK', place(g, 'Sidi Barrani'));
+      const first = named(g, '1st Fleet');
+      expect(sail(g, first, sea(g, 'Libyan Sea'), 'patrol')).toBe(true);
+      shoreAI(g, 'ITA');
+      expect(shelledBy(g, 'ITA')).toEqual(on ? [] : ['1st Fleet']);
+    }
+  });
+
+  it('to lay mines: off, a surface fleet sails to lay a field; on, none does (its submarines may)', () => {
+    const laid = (on: boolean): string[] => {
+      const out: string[] = [];
+      for (let t = 48; t < 60; t++) {
+        const g = italyFallen(on);
+        g.turn = t; g.flags['event:mussolini-falls'] = t;
+        setSeaMines(g, true);
+        navalAI(g, 'ITA');
+        const was = new Map(fleetsOf(g, 'ITA').map((f) => [f.id, atSea(f)]));
+        aiMines(g, 'ITA');
+        for (const f of fleetsOf(g, 'ITA')) if (f.mined === t && !was.get(f.id)) out.push(`${f.duty}`);
+      }
+      return out;
+    };
+    expect(laid(false)).toContain('patrol');
+    expect(laid(true).filter((d) => d !== 'raid')).toEqual([]);
+  });
+
+  it('to shadow: off, a cruiser fleet is set on the Mediterranean Fleet; on, none is', () => {
+    for (const on of [false, true]) {
+      const g = italyFallen(on);
+      setShadow(g, true);
+      const med = named(g, 'Mediterranean Fleet');
+      expect(sail(g, med, sea(g, 'Ionian Sea'), 'patrol')).toBe(true);
+      navalAI(g, 'ITA');
+      const second = named(g, '2nd Fleet');
+      expect(atSea(second)).toBe(false);
+      aiShadows(g, 'ITA');
+      expect(second.shadow).toBe(on ? undefined : med.id);
+      expect(atSea(second)).toBe(!on);
+    }
+  });
+
+  it('and a shadow it set before Mussolini fell comes in; off, it keeps the sea', () => {
+    for (const on of [false, true]) {
+      const g = italyFallen(on);
+      delete g.flags['event:mussolini-falls'];
+      setShadow(g, true);
+      const med = named(g, 'Mediterranean Fleet');
+      expect(sail(g, med, sea(g, 'Ionian Sea'), 'patrol')).toBe(true);
+      aiShadows(g, 'ITA');
+      const second = named(g, '2nd Fleet');
+      expect(second.shadow).toBe(med.id);
+      g.flags['event:mussolini-falls'] = 48;
+      g.turn++;
+      shadowsFollow(g, 'ITA');
+      navalAI(g, 'ITA');
+      shoreAI(g, 'ITA');
+      aiShadows(g, 'ITA');
+      expect(second.shadow).toBe(on ? undefined : med.id);
+      expect(atSea(second)).toBe(!on);
+    }
+  });
+});
+
+describe('(b) where his admirals run the navy, a fleet he ordered himself is his at sea too', () => {
+  it('off, they shell with the Home Fleet he sent to the North Sea; on, they leave it', () => {
+    for (const on of [false, true]) {
+      const { g, home } = handed(on, 'hand');
+      const ready = home.ready;
+      staffMonth(g);
+      expect(shelledBy(g, 'UK')).toEqual(on ? [] : ['Home Fleet']);
+      expect(home.shelled).toBe(on ? undefined : g.turn);
+      expect(home.ready === ready).toBe(on);
+      expect(home.zone).toBe(sea(g, 'North Sea'));
+    }
+  });
+
+  it('on, a fleet he has not ordered is theirs as before: they shell with it', () => {
+    const { g, home } = handed(true, 'none');
+    staffMonth(g);
+    expect(shelledBy(g, 'UK')).toEqual(['Home Fleet']);
+    expect(home.shelled).toBe(g.turn);
+  });
+});
+
+describe('a task force is his order (ruling 8)', () => {
+  it('at sea: off, his admirals shell with it; on, they leave it', () => {
+    for (const on of [false, true]) {
+      const { g, home } = handed(on, 'task');
+      expect(home.task).toEqual({ zone: sea(g, 'North Sea'), stance: 'patrol' });
+      staffMonth(g);
+      expect(shelledBy(g, 'UK')).toEqual(on ? [] : ['Home Fleet']);
+    }
+  });
+
+  it('handed the navy afresh: off, the admirals take it off its job; on, it keeps to its job and they give it no reason', () => {
+    for (const on of [false, true]) {
+      const g = britain();
+      setStaffKeepsOrders(g, on);
+      setTaskForce(g, true);
+      setFleetWhy(g, true);
+      const home = named(g, 'Home Fleet');
+      const gap = sea(g, 'Iceland Gap');
+      expect(orderFleet(g, home.id, gap, 'patrol')).toBe(true);
+      expect(makeTask(g, home)).toBe(true);
+      // He hands the navy to his admirals in his own month: every fleet's own order is cleared (1.5.1), and they go to work at once.
+      expect(handOver(g, 'navy', true, true)).toBe(true);
+      expect(home.ordered).toBeUndefined();
+      expect(home.task).toEqual({ zone: gap, stance: 'patrol' });
+      if (!on) {
+        expect(onJob(home)).toBe(false);
+        expect(fleetWhy(g, home)).toMatch(/^Your admirals: it patrols the North Sea/);
+        continue;
+      }
+      expect(onJob(home)).toBe(true);
+      expect(home.zone).toBe(gap);
+      expect(fleetWhy(g, home)).toBe('');
+    }
+  });
+
+  it('in harbour after the navy is handed afresh: off, shoreAI sorties it; on, it stays', () => {
+    for (const on of [false, true]) {
+      const { g, home } = handed(on, 'task');
+      // (in harbour, fit, its job out of the way: as a task force waits when it cannot go back to its job)
+      expect(sail(g, home, home.home, 'port')).toBe(true);
+      delete home.ordered;
+      shoreAI(g, 'UK');
+      expect(shelledBy(g, 'UK')).toEqual(on ? [] : ['Home Fleet']);
+      expect(atSea(home)).toBe(!on);
+    }
+  });
+});
+
+describe('a fleet his admirals send out says why (fleetwhy.ts, ruling 8)', () => {
+  /** A German battle fleet far too strong for the Home Fleet on its beat keeps it in; German troops on the Baltic coast, a British corps beside them. */
+  function keptIn(on: boolean): { g: Game; home: Fleet } {
+    const g = britain();
+    setStaffKeepsOrders(g, on);
+    setFleetWhy(g, true);
+    expect(setDesk(g, 'navy', true)).toBe(true);
+    const home = named(g, 'Home Fleet');
+    const ger = named(g, 'Battle Fleet');
+    expect(sail(g, ger, home.station, 'patrol')).toBe(true);
+    ger.ships.bb += 30;
+    return { g, home };
+  }
+
+  it('sent out to shell: off, its page still says it waits in harbour; on, it says it puts out to shell', () => {
+    for (const on of [false, true]) {
+      const { g, home } = keptIn(on);
+      const coast = g.seas[sea(g, 'Baltic Sea')].coast.map((id) => g.regions[id]).find((r) => r.ctrl === 'GER' && r.nb.length > 0)!;
+      put(g, 'GER', coast);
+      beside(g, 'UK', coast);
+      navalAI(g, 'UK');
+      expect(atSea(home)).toBe(false);
+      const said = fleetWhy(g, home);
+      expect(said).toMatch(/so it waits in harbour\.$/);
+      shoreAI(g, 'UK');
+      expect(atSea(home)).toBe(true);
+      expect(shelledBy(g, 'UK')).toEqual(['Home Fleet']);
+      expect(fleetWhy(g, home)).toBe(on ? `Your admirals: it puts out into the Baltic Sea to shell the enemy troops on the coast at ${coast.name}.` : said);
+    }
+  });
+
+  it('sent out to fly its carriers\' strikes: off, the same stale reason; on, it says why', () => {
+    for (const on of [false, true]) {
+      const { g, home } = keptIn(on);
+      const prey = g.fleets.find((f) => f.nat === 'GER' && f.name !== 'Battle Fleet' && f.ships.ca + f.ships.dd > 0)!;
+      expect(sail(g, prey, sea(g, 'Skagerrak'), 'patrol')).toBe(true);
+      navalAI(g, 'UK');
+      expect(atSea(home)).toBe(false);
+      const said = fleetWhy(g, home);
+      seaStaff(g, 'UK', 'decks');
+      expect(atSea(home)).toBe(true);
+      expect(home.zone).toBe(sea(g, 'Skagerrak'));
+      if (on) expect(fleetWhy(g, home)).toMatch(/^Your admirals: it puts out into the Skagerrak so that its carriers' aircraft can strike /);
+      else expect(fleetWhy(g, home)).toBe(said);
+    }
+  });
+
+  it('only with the admirals\' reasons on: with them off nothing is written', () => {
+    const { g, home } = keptIn(true);
+    setFleetWhy(g, false);
+    const coast = g.seas[sea(g, 'Baltic Sea')].coast.map((id) => g.regions[id]).find((r) => r.ctrl === 'GER' && r.nb.length > 0)!;
+    put(g, 'GER', coast);
+    beside(g, 'UK', coast);
+    navalAI(g, 'UK');
+    shoreAI(g, 'UK');
+    expect(atSea(home)).toBe(true);
+    expect(home.why).toBeUndefined();
+  });
+});
+
+describe('it changes nothing else', () => {
+  it('a war he plays with the navy handed and no fleet of his own ordering plays the same with it on or off', () => {
+    const play = (on: boolean): Game => {
+      const g = britain();
+      setStaffKeepsOrders(g, on);
+      expect(handOver(g, 'navy', true, true)).toBe(true);
+      for (let m = 0; m < 3; m++) {
+        endHuman(g);
+        for (let k = 0; !humanUp(g) && k < 200; k++) stepAI(g);
+        beginHuman(g);
+      }
+      setStaffKeepsOrders(g, false);
+      return g;
+    };
+    expect(saveGame(play(true))).toBe(saveGame(play(false)));
+  }, 120_000);
+});

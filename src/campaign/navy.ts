@@ -6817,6 +6817,34 @@ export function markSought(g: Game, fs: Fleet[]): void {
   if (seekOnceOn(g)) for (const f of fs) f.sought = g.turn;
 }
 
+// The staff keeps to fleets with an order (release 2; the design director's ruling 8, 26 November 2026 05:03Z: "the
+// staff never borrows a fleet that has an order or keeps harbour; a player's order is his"). Behind its own switch, the
+// war's flag 'staffKeepsOrders' (stage.json, false; held back from the ship list). Off, nothing here is read and every
+// staff takes its fleets as before.
+
+/** True where the staff keeps to fleets with an order: the grand campaign, with the switch on. */
+export const staffKeepsOrdersOn = (g: Game): boolean => g.flags.open === 1 && g.flags.staffKeepsOrders === 1;
+
+/** Turns the staff's keeping to fleets with an order on or off in a campaign under way. */
+export function setStaffKeepsOrders(g: Game, on: boolean): void {
+  if (on) g.flags.staffKeepsOrders = 1;
+  else delete g.flags.staffKeepsOrders;
+}
+
+/**
+ * True for a fleet of the player's that carries his own order: one he ordered himself (keptByHand), and, with the
+ * switch on, a task force, whose standing job is his order until he changes it (taskforce.ts), even after he has
+ * handed the navy afresh to his admirals, who then take every other fleet (1.5.1).
+ */
+export const keptByOrder = (g: Game, f: Fleet): boolean => keptByHand(g, f) || (staffKeepsOrdersOn(g) && f.nat === g.human && f.task !== undefined);
+
+/**
+ * True for a fleet no staff may take for its own work, with the switch on: one carrying the player's order (keptByOrder),
+ * at sea as in harbour, or a surface fleet of a navy that keeps its harbours (keepsHarbour; its submarines keep the
+ * sea). Off, false: each staff tests what it tested before.
+ */
+export const staffLeaves = (g: Game, f: Fleet): boolean => staffKeepsOrdersOn(g) && (keptByOrder(g, f) || (f.duty !== 'raid' && keepsHarbour(g, f.nat)));
+
 /**
  * The seas off the coastal battles of a staff's main effort, where its admirals stand fleets with the guns for it (the
  * shore guns, release 2, ruling 8(f); gunfire.ts gunlineOf): the reason's weight among the others they weigh, and
@@ -6841,8 +6869,9 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
   // (Release 2, fleetwhy.ts) The admirals' reason for each of the player's fleets, in a sentence, where that is switched on.
   const says = nat === g.human && fleetWhyOn(g);
   for (const f of fleetsOf(g, nat)) {
-    // A fleet the player has ordered himself stays where he sent it (1.5.1).
-    if (keptByHand(g, f)) continue;
+    // A fleet the player has ordered himself stays where he sent it (1.5.1). (With the staff keeping to fleets with an
+    // order, his task forces too: ruling 8, keptByOrder.)
+    if (keptByOrder(g, f)) continue;
     // A computer's shadow keeps to its quarry (release 2, shadow.ts aiShadows: it brings the worn home itself).
     if (f.shadow !== undefined) continue;
     const say = (why: string): void => { if (says) f.why = [g.turn, why]; };

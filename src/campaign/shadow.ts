@@ -27,7 +27,7 @@ import { Rng, hashString } from '../core/rng';
 import { fleetKnown } from './carriers';
 import { atWar, headline } from './game';
 import { HEAVY, inGale } from './heavyseas';
-import { atSea, fleetName, fleetReach, fleetReckoned, passageWhy, sail, shipCount, surfaceShips } from './navy';
+import { atSea, fleetName, fleetReach, fleetReckoned, passageWhy, sail, shipCount, surfaceShips, staffLeaves } from './navy';
 import { seaWhere } from './sea-words';
 import type { Fleet, Game } from './types';
 
@@ -206,9 +206,11 @@ export const allShadows = (g: Game, met: Fleet[]): boolean => shadowOn(g) && met
 export function aiShadows(g: Game, nat: string): void {
   if (!shadowOn(g) || nat === g.human || !g.nations[nat]?.atWar.length) return;
   const mine = g.fleets.filter((f) => f.nat === nat && shipCount(f.ships) > 0);
-  for (const f of mine) if (f.shadow !== undefined && f.ready < SHADOW.ai.home) { stopShadow(f); sail(g, f, f.home, 'port'); }
+  // (The staff keeps to fleets with an order, release 2, ruling 8, only with it on: a navy that keeps its harbours
+  // brings its shadows in, and sets no fleet on a new one.)
+  for (const f of mine) if (f.shadow !== undefined && (f.ready < SHADOW.ai.home || staffLeaves(g, f))) { stopShadow(f); sail(g, f, f.home, 'port'); }
   if (mine.filter((f) => f.shadow !== undefined).length >= SHADOW.ai.most) return;
-  const free = mine.filter((f) => f.shadow === undefined && shadowShips(f) && f.ready >= SHADOW.ai.ready && f.stance !== 'escort' && f.stance !== 'passage' && f.duty !== 'raid');
+  const free = mine.filter((f) => f.shadow === undefined && shadowShips(f) && f.ready >= SHADOW.ai.ready && f.stance !== 'escort' && f.stance !== 'passage' && f.duty !== 'raid' && !staffLeaves(g, f));
   if (!free.length) return;
   const prey = g.fleets
     .filter((t) => atSea(t) && atWar(g, nat, t.nat) && surfaceShips(t) > 0 && fleetKnown(g, t, nat) !== 'none')

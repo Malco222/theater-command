@@ -228,3 +228,9 @@ export const OFFERS_STAGE: boolean = staged('TC_OFFERS', 'offers');
 // 'shoreGuns' (fleets.ts shoreGunsOn). Forced by TC_SHOREGUNS.
 /** True where new grand campaigns open with the shore guns (stage.json 'shoreGuns'). */
 export const SHOREGUNS_STAGE: boolean = staged('TC_SHOREGUNS', 'shoreGuns');
+
+// The staff keeps to fleets with an order (release 2; the design director's ruling 8, 26 November 2026 05:03Z: "the
+// staff never borrows a fleet that has an order or keeps harbour; a player's order is his"): the grand campaigns opened
+// while this is true carry the flag 'staffKeepsOrders' (navy.ts staffKeepsOrdersOn). Forced by TC_STAFFKEEPSORDERS.
+/** True where new grand campaigns open with the staff keeping to fleets with an order (stage.json 'staffKeepsOrders'). */
+export const STAFFKEEPSORDERS_STAGE: boolean = staged('TC_STAFFKEEPSORDERS', 'staffKeepsOrders');

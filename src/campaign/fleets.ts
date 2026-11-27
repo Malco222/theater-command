@@ -18,7 +18,7 @@ import { SIGHT, fogOn, sightOf } from './intel';
 import {
   laneCounts,
   CLASSES, FLEETS, NAVY, atSea, boatsOut, closedTo, patrolRow, fuelLine, torpedoWords, escort, fit, afloatWatch, fleetPower, fleetReach, fleetsOf, harbourPatrol, huntShareOf, huntShareSunk, huntersIn, keptAfloat, keptByHand, laneLoss, openFleetRows, quality, screenGap, seaRng,
-  passageWhy, sail, seaReckoned, seaRoutes, seaSide, seaWar, shipCount, shipList, sinkShips, torpedoRisk, whyNotEscort,
+  passageWhy, sail, seaReckoned, seaRoutes, seaSide, seaWar, shipCount, shipList, sinkShips, torpedoRisk, whyNotEscort, staffKeepsOrdersOn, staffLeaves,
 } from './navy';
 import { lanesTo } from './resources';
 import { SIEGE, besieged, besiegerOf, breachOf, hitTown, planTownHit, siegeRules, siegeView, townHeld, townHitText, townShare, townWorksPhrase, type TownHit } from './siege';
@@ -30,6 +30,7 @@ import type { Corps, Fleet, Game, Region, ShipClass, Ships, ShoreReport, Stance,
 import { skyAt, skyAtSea, skyBattleLine, zoneOfSea } from './weather';
 import { seaWhat, seaWhere } from './sea-words';
 import { FAR_SEAS_FIRST } from './world';
+import { fleetWhyOn } from './fleetwhy';
 
 // Read straight from the data, so that nothing here depends on the order the modules are loaded in.
 const B = (fleetData as unknown as typeof FLEETS).bombard;
@@ -840,6 +841,15 @@ export function openEscorts(g: Game): void {
   }
 }
 
+/**
+ * The admirals' reason for a fleet of the player's they send out of harbour to shell a coast (the staff keeps to fleets
+ * with an order, ruling 8; fleetwhy.ts). The words are plain sentences for the UI director to word.
+ */
+const sortieWhy = (g: Game, z: number, r: Region, what: ShoreTarget): string =>
+  what === 'town'
+    ? `It puts out into ${seaWhat(g.seas[z].name)} to shell the defences of ${townName(r)}, which your army is besieging.`
+    : `It puts out into ${seaWhat(g.seas[z].name)} to shell the enemy troops on the coast at ${r.name}.`;
+
 /** A computer admiral shells the troops on a coast its own army, or an ally's, stands beside. */
 export function shoreAI(g: Game, nat: string): void {
   if (!seaWar(g) || !FLEETS.ai.bombard || byHand(g, nat, 'navy') || !g.nations[nat]?.atWar.length) return;
@@ -873,8 +883,14 @@ export function shoreAI(g: Game, nat: string): void {
   // (8(d)) The beach comes before any other coast; then the most divisions.
   const ahead = (r: Region, v: number, best: Region | null, bv: number): boolean =>
     v > 0 && (best === null || (beaches.has(r.id) && !beaches.has(best.id)) || (beaches.has(r.id) === beaches.has(best.id) && v > bv));
+  // (The staff keeps to fleets with an order, release 2, ruling 8, only with it on: a fleet of the player's he has
+  // ordered himself or made a task force is his, at sea as in harbour, and a navy that keeps its harbours sends out no
+  // surface fleet. A fleet his admirals send out has its reason written again: the one they gave it was 'in harbour'.)
+  const keeps = staffKeepsOrdersOn(g);
+  const says = keeps && nat === g.human && fleetWhyOn(g);
   for (const f of fleetsOf(g, nat)) {
     if (f.ready < FLEETS.ai.ready || f.shelled === g.turn || gunsRaw(f.ships) < least) continue;
+    if (keeps && staffLeaves(g, f)) continue;
     if (atSea(f)) {
       if (f.stance !== 'patrol' || seaSide(g, f.zone, nat, false).total < seaReckoned(g, f.zone, nat).total) continue;
       let best: Region | null = null, bv = 0;
@@ -905,6 +921,7 @@ export function shoreAI(g: Game, nat: string): void {
     if (best && sail(g, f, at, 'patrol')) {
       // (A fleet at sea sees the coasts of its sea: the sight is worked out again.)
       sight = null;
+      if (says) f.why = [g.turn, sortieWhy(g, at, best, aim(best))];
       bombard(g, f, best, aim(best), viewer);
     }
   }
