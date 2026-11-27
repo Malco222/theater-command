@@ -12,7 +12,9 @@
 //   task    a task force is his order: they shell with it at sea, and once he hands them the navy afresh (which clears
 //           every fleet's own order, 1.5.1) they take it off its job;
 //   why     a fleet his admirals said waits in harbour is sent out (to shell, or to fly its carriers' strikes) and its
-//           page still says it waits in harbour.
+//           page still says it waits in harbour;
+//   B       flying the strike wing of a fleet he has ordered, or of a task force, is borrowing that fleet (the design
+//           director, 26 November 2026 17:19Z): the carriers' staff (seaStaff) flies it from where it lies, at sea too.
 import { describe, expect, it } from 'vitest';
 import stage from '../data/campaign/stage.json';
 import { seaStaff } from '../src/campaign/carriers';
@@ -379,6 +381,41 @@ describe('a fleet his admirals send out says why (fleetwhy.ts, ruling 8)', () =>
     shoreAI(g, 'UK');
     expect(atSea(home)).toBe(true);
     expect(home.why).toBeUndefined();
+  });
+});
+
+describe('the carriers\' staff flies no strike wing of a fleet with his order (ruling B, design director 26 Nov 17:19Z)', () => {
+  it('his hand-ordered carrier fleet at sea, an enemy fleet in reach, the navy with his staff: off, they fly its strike wing; on, nothing flies from it and its wings are untouched', () => {
+    for (const kept of ['hand', 'task'] as const) {
+      for (const on of [false, true]) {
+        const g = britain();
+        setStaffKeepsOrders(g, on);
+        setTaskForce(g, true);
+        expect(setDesk(g, 'navy', true)).toBe(true);
+        const home = named(g, 'Home Fleet');
+        expect(home.ships.cv).toBeGreaterThan(0);
+        expect(orderFleet(g, home.id, sea(g, 'North Sea'), 'patrol')).toBe(true);
+        // A task force after he hands the navy afresh: its own order cleared (1.5.1), its job still his order.
+        if (kept === 'task') { expect(makeTask(g, home)).toBe(true); delete home.ordered; }
+        expect(keptByOrder(g, home)).toBe(on || kept === 'hand');
+        const prey = g.fleets.find((f) => f.nat === 'GER' && f.name !== 'Battle Fleet' && f.ships.ca + f.ships.dd > 0)!;
+        expect(sail(g, prey, sea(g, 'North Sea'), 'patrol')).toBe(true);
+        const wings = g.airFleets.filter((w) => w.ship === home.id);
+        expect(wings.some((w) => w.kind === 'bmr')).toBe(true);
+        const before = JSON.stringify(wings);
+        const reports = g.airReports.length;
+        seaStaff(g, 'UK', 'decks');
+        const flown = g.airReports.slice(reports).filter((r) => r.attNat === 'UK' && r.att.some((s) => wings.some((w) => w.id === s.id)));
+        expect(home.zone).toBe(sea(g, 'North Sea'));
+        if (!on) {
+          expect(flown.length, kept).toBeGreaterThan(0);
+          expect(wings.find((w) => w.kind === 'bmr')!.flew).toBe(g.turn);
+          continue;
+        }
+        expect(flown, kept).toEqual([]);
+        expect(JSON.stringify(g.airFleets.filter((w) => w.ship === home.id)), kept).toBe(before);
+      }
+    }
   });
 });
 

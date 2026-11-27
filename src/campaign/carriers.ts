@@ -920,6 +920,11 @@ export function seaStaff(g: Game, nat: string, what: 'all' | 'decks' | 'land' = 
   for (const c of what === 'land' ? [] : fleetsOf(g, nat)) {
     // (A carrier in passage to a new base flies nothing on its way: release 2, the far chart; air.ts whyNotMission.)
     if (c.ships.cv <= 0 || c.stance === 'passage') continue;
+    // (The staff keeps to fleets with an order, release 2, only with it on: flying the strike wing of a fleet the player
+    // has ordered, or of a task force, is borrowing that fleet [the design director's ruling B, 26 November 2026 17:19Z].
+    // Such a fleet, at sea or in harbour, is passed over before anything is picked for it, as shoreAI passes it over, and
+    // so is a fleet of a navy that keeps its harbours [ruling 8]. Off, staffLeaves is false: every carrier flies as before.)
+    if (staffLeaves(g, c)) continue;
     const lead = wingOf(g, c.id, 'bmr'), cap = wingOf(g, c.id, 'ftr');
     if (!fit(lead) || lead.bmr < 6) continue;
     const escorts = fit(cap) && cap.ftr > 0 ? [cap] : [];
@@ -927,9 +932,8 @@ export function seaStaff(g: Game, nat: string, what: 'all' | 'decks' | 'land' = 
     if (here) { send(here); continue; }
     // In harbour with nothing in reach: a sortie, into a sea where its side would be much the stronger with it there.
     if (atSea(c) || !(A.sortie > 0) || c.duty === 'raid' || c.ready < FLEETS.ai.ready || keptByHand(g, c)) continue;
-    // (The staff keeps to fleets with an order, release 2, ruling 8, only with it on: nor a task force of the player's,
-    // nor a fleet of a navy that keeps its harbours.)
-    if (staffLeaves(g, c)) continue;
+    // (With the staff keeping to fleets with an order, a task force of the player's and a fleet of a navy that keeps its
+    // harbours were passed over above, before the strike from where they lie.)
     const power = fleetPower(g, c);
     const keep = { zone: c.zone, stance: c.stance };
     let at = -1, plan: Blow | null = null;
