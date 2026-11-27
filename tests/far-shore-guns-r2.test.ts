@@ -7,16 +7,18 @@ import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 
 import { beforeAll, describe, expect, it } from 'vitest';
+import { handOver } from '../src/campaign/desks';
 import { setShoreGuns, shoreAI, whyNotBombard } from '../src/campaign/fleets';
 import { assess, atWar, createGame, declareWar, relocate, resolveBattle } from '../src/campaign/game';
 import { gunfireOver } from '../src/campaign/gunfire';
 import { setHeavySeas } from '../src/campaign/heavyseas';
 import { setStop } from '../src/campaign/history';
-import { NAVY, inPassage, namedCrossingSeas, passageWhy, seaPath } from '../src/campaign/navy';
+import { NAVY, atSea, fleetReach, inPassage, keptByHand, keptByOrder, namedCrossingSeas, navalUpkeep, orderedTo, passageWhy, sail, seaPath, setStaffKeepsOrders, zoneOf } from '../src/campaign/navy';
 import { hopAims } from '../src/campaign/pacific';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
-import { humanUp, orderRebase, stepAI } from '../src/campaign/turn';
+import { makeTask, releaseTask, setTaskForce } from '../src/campaign/taskforce';
+import { beginHuman, humanUp, orderFleet, orderRebase, stepAI } from '../src/campaign/turn';
 import type { Corps, Fleet, Game, Region } from '../src/campaign/types';
 
 /** Japan at the table on the far chart, at war with China from the start (seed 3: September 1939), in its month. */
@@ -132,5 +134,100 @@ describe('the staff shells the beach of a Pacific hop it has named, as it shells
     // (Ruling 8(e) already reads the hop as a named job: its beach's sea is among the staff's named crossing seas.)
     expect(namedCrossingSeas(g, 'USA').has(beach)).toBe(true);
     expect(shelled(g)).toEqual(['Guadalcanal:troops']);
+  });
+});
+
+describe('the book\'s base moves wait for a task force of his after the hand-over (staffKeepsOrders, ruling 8 and item 5)', () => {
+  /**
+   * Britain at the table on the far side at stop 1 (the book's dated rows: far-world.json moves the China Fleet to
+   * Mombasa in month 33), its China Fleet sent by his order to patrol the Natuna Sea and made a task force; the switch
+   * on or off.
+   */
+  let ukText = '';
+  function britain(on: boolean): { g: Game; cf: Fleet; singapore: number } {
+    if (!ukText) {
+      const g = startOpen(createGame(3, 'UK'));
+      setStop(g, 1, true);
+      for (let k = 0; !humanUp(g) && k < 400; k++) stepAI(g);
+      beginHuman(g);
+      ukText = saveGame(g);
+    }
+    const g = loadGame(ukText)!;
+    setStaffKeepsOrders(g, on);
+    setTaskForce(g, true);
+    const cf = named(g, 'UK', 'China Fleet');
+    const natuna = zoneOf(g, 'natuna');
+    expect(fleetReach(g, cf)).toContain(natuna);
+    expect(orderFleet(g, cf.id, natuna, 'patrol')).toBe(true);
+    expect(makeTask(g, cf)).toBe(true);
+    return { g, cf, singapore: cf.base };
+  }
+  const mombasa = (g: Game): number => g.byName['Mombasa'].id;
+
+  it('handed over before the row\'s month: with the switch on it waits, and is made once he releases the task force', () => {
+    for (const on of [false, true]) {
+      const { g, cf, singapore } = britain(on);
+      expect(handOver(g, 'navy', true)).toBe(true);
+      // (Handing the navy over clears his orders; a task force stays his with the switch on: item 5.)
+      expect([keptByHand(g, cf), keptByOrder(g, cf)]).toEqual([false, on]);
+      g.turn = 33;
+      const news = g.headlines.length;
+      navalUpkeep(g, 'UK');
+      if (!on) {
+        // (Off, as the Play line has it: the book's row moves the fleet that is not kept by hand.)
+        expect(cf.base).toBe(mombasa(g));
+        continue;
+      }
+      expect([cf.base, cf.stance, cf.task?.zone]).toEqual([singapore, 'patrol', zoneOf(g, 'natuna')]);
+      expect(cf.planBase?.base).toBe('Mombasa');
+      expect(g.headlines.slice(news).map((h) => h.text)).toContain(`After the raid on Ceylon the China Fleet withdraws to Kilindini, by the staff's plan. The China Fleet is a task force under your standing order, so it stays at ${g.regions[singapore].name}: release the task force and it goes to Mombasa, or move its base there yourself.`);
+      // Released, it is the admirals' again, and the move that waited is made the next month.
+      expect(releaseTask(g, cf)).toBe(true);
+      g.turn = 34;
+      navalUpkeep(g, 'UK');
+      expect([cf.base, cf.stance, cf.planBase]).toEqual([mombasa(g), 'port', undefined]);
+    }
+  });
+
+  it('a move that waited while the navy was his: made after the hand-over off, still waiting on the task force on', () => {
+    for (const on of [false, true]) {
+      const { g, cf, singapore } = britain(on);
+      g.turn = 33;
+      navalUpkeep(g, 'UK');
+      expect(cf.planBase?.base).toBe('Mombasa');
+      expect(handOver(g, 'navy', true)).toBe(true);
+      g.turn = 34;
+      navalUpkeep(g, 'UK');
+      if (on) {
+        expect([cf.base, cf.stance, cf.planBase?.base]).toEqual([singapore, 'patrol', 'Mombasa']);
+        expect(cf.task).toBeDefined();
+      } else expect(cf.base).toBe(mombasa(g));
+    }
+  });
+
+  it('no book row, strike\'s way home or gathering moves it: orderedTo refuses it as it refuses a fleet kept by hand', () => {
+    const { g, cf, singapore } = britain(true);
+    expect(handOver(g, 'navy', true)).toBe(true);
+    expect(orderedTo(g, cf, { base: 'Mombasa', port: 'Kilindini', home: 'zanzibar', words: 'The China Fleet moves its base' })).toBe(false);
+    expect(orderedTo(g, cf, { base: 'Mombasa', port: 'Kilindini', home: 'zanzibar', words: 'The China Fleet moves its base' }, undefined, true)).toBe(false);
+    expect([cf.base, cf.stance]).toEqual([singapore, 'patrol']);
+  });
+
+  it('nor does the staff send it out for a month at sea while it refits in harbour (the peace-month cruise)', () => {
+    for (const on of [false, true]) {
+      const { g, cf } = britain(on);
+      // (The cruise is the free stops' own month at sea: from stop 3 on, where the book does not keep the dates.)
+      expect(setStop(g, 3, true)).toBe(true);
+      // (Worn, the task force comes in to refit (taskforce.ts taskForcesMonth), its standing job kept.)
+      expect(sail(g, cf, cf.home, 'port')).toBe(true);
+      expect(cf.task).toBeDefined();
+      expect(handOver(g, 'navy', true)).toBe(true);
+      // (A cruise for a month of peace with Japan: Britain is at war with Germany, not with Japan, and its staff runs
+      // the navy, so the month counts as peace for it; its chance 1.)
+      expect(atWar(g, 'UK', 'JAP')).toBe(false);
+      cf.cruise = ['natuna', 1, 'JAP'];
+      navalUpkeep(g, 'UK');
+      expect([atSea(cf), cf.cruised !== undefined]).toEqual([!on, !on]);
+    }
   });
 });

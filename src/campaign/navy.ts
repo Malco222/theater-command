@@ -2810,13 +2810,17 @@ export function canSailTo(g: Game, f: Fleet, r: Region): boolean {
  * A fleet's base moved by order of its staff's book (navy.json 'moves', and the base a planned strike comes home to,
  * carriers.ts): to a harbour its country holds, the sea it lies on named. It lies in harbour there, and the news
  * says so. False where the place is not its country's, or it is there already. `friend`: for a row of the book
- * marked 'ally', whether the harbour's holder is one whose harbour the fleet may take. False for a fleet the player
- * keeps by hand.
+ * marked 'ally', whether the harbour's holder is one whose harbour the fleet may take. False for a fleet that carries
+ * the player's own order (keptByOrder: kept by hand, and with the staff keeping to fleets with an order, a task force).
  */
 export function orderedTo(g: Game, f: Fleet, m: { base: string; port: string; home: string; words: string }, friend?: (holder: string) => boolean, voyage = false): boolean {
   // (A fleet the player has ordered himself is his until he hands it back: no book row moves it, as no admiral does.
   // 1.5.1, Brian 24 November 2026 18:32Z, "they dont stay where they were moved"; navalAI skips it the same way.)
-  if (keptByHand(g, f)) return false;
+  // (So is a task force of his after he has handed the navy to his admirals, with the staff keeping to fleets with an
+  // order: navalAI skips it by keptByOrder, and so do the book's moves, the readiness gather and a planned strike's way
+  // home, which all come here [ruling 8 and item 5, the design director 26 November 2026 05:03Z and 17:57Z; the join
+  // onto the Play line, 27 November 2026]. Off, keptByOrder is keptByHand.)
+  if (keptByOrder(g, f)) return false;
   const r = g.byName[m.base], sea = zoneOf(g, m.home);
   if (!r || (r.ctrl !== f.nat && !friend?.(r.ctrl)) || r.id === f.base || sea < 0) return false;
   // (`voyage`, release 2, the far chart: the readiness gather and a strike's way home are made in their month only
@@ -2871,7 +2875,9 @@ export function bookWaits(g: Game, f: Fleet, m: { base: string; port: string; ho
   const name = fleetName(f), at = f.base >= 0 ? g.regions[f.base].name : f.port;
   headline(g, 'info', byHand(g, f.nat, 'navy')
     ? `${m.words}, by the staff's plan. You run the navy yourself: ${name} stays at ${at} until you move its base to ${r.name} (its page offers the move).`
-    : `${m.words}, by the staff's plan. You keep ${name} under your own orders, so it stays at ${at}: hand it back to your admirals and it goes to ${r.name}, or move its base there yourself.`, f.nat);
+    : keptByHand(g, f) ? `${m.words}, by the staff's plan. You keep ${name} under your own orders, so it stays at ${at}: hand it back to your admirals and it goes to ${r.name}, or move its base there yourself.`
+    // (A task force of his after the navy was handed over, with the staff keeping to fleets with an order: keptByOrder.)
+    : `${m.words}, by the staff's plan. ${cap(name)} is a task force under your standing order, so it stays at ${at}: release the task force and it goes to ${r.name}, or move its base there yourself.`, f.nat);
 }
 
 /** A base move of the staff's book that waits on one of the player's fleets (bookWaits), or null: none, or it is there. */
@@ -3863,8 +3869,9 @@ export function navalUpkeep(g: Game, nat: string): void {
   // (A base move that waited for him is made once the fleet is his admirals' again: handed back, or the navy handed them.
   // It is the book's, so only at stops 1 and 2: with the dial turned past them since, it is dropped. The design
   // director's ruling of 16:05Z, 25 November 2026, 3a, and the fourth review's 6.)
+  // (A task force of his waits too, with the staff keeping to fleets with an order, until he releases it: keptByOrder.)
   for (const f of fleetsOf(g, nat)) {
-    if (!f.planBase || keptByHand(g, f) || byHand(g, nat, 'navy')) continue;
+    if (!f.planBase || keptByOrder(g, f) || byHand(g, nat, 'navy')) continue;
     const b = f.planBase;
     delete f.planBase;
     if (stopOf(g) <= 2) orderedTo(g, f, b);
@@ -3904,7 +3911,7 @@ export function navalUpkeep(g: Game, nat: string): void {
     const friend = m.ally ? (holder: string): boolean => allied(g, nat, holder) && (foe === undefined || atWar(g, holder, foe)) : undefined;
     if (!f || m.base === undefined || m.port === undefined || m.home === undefined) continue;
     const row = { base: m.base, port: m.port, home: m.home, words: m.words };
-    if (byHand(g, nat, 'navy') || keptByHand(g, f)) bookWaits(g, f, row);
+    if (byHand(g, nat, 'navy') || keptByOrder(g, f)) bookWaits(g, f, row);
     else orderedTo(g, f, row, friend);
   }
   if (!stopDef(g).book) {
@@ -3938,9 +3945,10 @@ export function navalUpkeep(g: Game, nat: string): void {
     } else f.ready = Math.min(1, f.ready + NAVY.ready.port);
     // A month of peace at sea is a cruise, not a patrol: it wears nothing, and the ships are simply not in harbour.
     // (It takes a fleet lying in harbour, as every fleet of a country at war with nobody does: one its admiral has at
-    // sea in another war stays where he sent it; nor does a fleet the player keeps by hand go out on the book's word.)
+    // sea in another war stays where he sent it; nor does a fleet the player keeps by hand go out on the book's word,
+    // nor, with the staff keeping to fleets with an order, a task force of his refitting in harbour: keptByOrder.)
     const z = out.get(f.id);
-    if (z !== undefined && !keptByHand(g, f) && f.base >= 0 && shipCount(f.ships) > 0 && !atSea(f)) { f.zone = z; f.stance = 'patrol'; f.cruised = g.turn; if (n.atWar.length) g.supplyDirty = true; }
+    if (z !== undefined && !keptByOrder(g, f) && f.base >= 0 && shipCount(f.ships) > 0 && !atSea(f)) { f.zone = z; f.stance = 'patrol'; f.cruised = g.turn; if (n.atWar.length) g.supplyDirty = true; }
   }
   // The grand campaign: the destroyers hunt before the month's cargoes are counted, and thin screens pay for it.
   // (Release 2, ruling 241: with the convoy battle on, a night the player fought on one of this nation's routes is
