@@ -20,7 +20,7 @@ import { allied, atWar, headline } from './game';
 import { coastBatteries, gunWeight, heavyShare, rawGuns, shoreGunsOn, shoreSpot, whyNotStandIn, type SHORE as ShoreFigures } from './fleets';
 import { inGale } from './heavyseas';
 import { SIGHT, sightOf } from './intel';
-import { afloatWatch, atSea, craftOf, fleetName, keptAfloat, seaRng, shipCount, shipList, sinkShips, type FLEETS as FleetFigures, type GunLine } from './navy';
+import { afloatWatch, atSea, craftOf, fleetName, inPassage, keptAfloat, seaRng, shipCount, shipList, sinkShips, type FLEETS as FleetFigures, type GunLine } from './navy';
 import { dcOf } from './tech';
 import type { Fleet, Game, PlanPhase, Region, Ships } from './types';
 
@@ -64,8 +64,8 @@ export interface SeaSide {
 export interface Gunfire { att: SeaSide; def: SeaSide; landing: boolean }
 
 /**
- * One side's gunfire over a land battle in province `r` (ruling 3): the fleets at sea on its seas, of the side's nations
- * or of an ally at war with the other side, that pass the bar to shell (the raw weight of guns, ruling 1), have the
+ * One side's gunfire over a land battle in province `r` (ruling 3): the fleets at sea on its seas (none in passage to a
+ * new base, which is only crossing it), of the side's nations or of an ally at war with the other side, that pass the bar to shell (the raw weight of guns, ruling 1), have the
  * readiness to shell, can stand in this month (no gale over their sea, no sea the enemy holds: ruling 6) and have not
  * fired this battle-week. Each is worth its weight of fire by its spotting (ruling 5) and by the cover of the ground.
  * `sky` is true where the battle's own reckoning gives this side the sky (ruling A): its fleets' eyes in the air.
@@ -76,7 +76,10 @@ function sideOf(g: Game, nats: Set<string>, enemies: Set<string>, r: Region, mos
   const cover = AIRWAR.ground.cover[r.terrain] ?? 1;
   let heavy = 0;
   for (const f of g.fleets) {
-    if (!atSea(f) || !r.seas.includes(f.zone) || !shipCount(f.ships) || !g.nations[f.nat]?.alive) continue;
+    // (A fleet in passage to a new base is only crossing the sea it is on: it holds no sea and does nothing on its way,
+    // as the shelling of the same coast refuses it, so it is not off the coast for this either [release 2, the far
+    // chart; the join of the shore guns onto the Play line, 27 November 2026]. No fleet is in passage on the old chart.)
+    if (!atSea(f) || inPassage(f) || !r.seas.includes(f.zone) || !shipCount(f.ships) || !g.nations[f.nat]?.alive) continue;
     const ours = nats.has(f.nat) || ([...nats].some((x) => allied(g, x, f.nat)) && [...enemies].some((e) => atWar(g, f.nat, e)));
     if (!ours || ![...enemies].some((e) => atWar(g, f.nat, e)) || rawGuns(f) < SHORE.least) continue;
     // (A fleet with the guns for it that does not fire is named, with the reason, so the card says why.)
