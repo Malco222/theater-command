@@ -577,6 +577,19 @@ namespace AirShow
 		long StreamSteps = 0, HeldSteps = 0; // a stream's frames wanted; those not fired, no line clear of every airframe being open
 		long WideSteps = 0, ShortSteps = 0; // those laid off their aim to pass clear of an aircraft; those ended short of one farther on
 		long GroundSteps = 0;              // those ending on the ground or the sea
+		/** (Release 2) Gunners hold fire with a friend in the line (Show::SetGunLine; all 0 with it off): a gunner's
+		 * stream steps held for a friend in his line (in HeldSteps too), and of them those carrying a burst the battle
+		 * counted; the mounts passed over in giving one, their line to the fighter crossed by a friend; the bursts the
+		 * battle counted whose gunner held for one, and the losses among them; those handed back for another window, and
+		 * the losses among them. */
+		long GunLineSteps = 0, GunLineCarrying = 0, GunLineSkips = 0;
+		int GunLineBursts = 0, GunLineKills = 0, GunLineHanded = 0, GunLineKillsHanded = 0;
+		/** (and the losses held on past their time for a window's line to clear; those the battle named a bomber for that
+		 * went to another of her box, every window of hers that bore having a friend in its line) */
+		int GunLineHeldOn = 0, GunLineNamedElsewhere = 0;
+		/** (and of the gunners' losses a friend in a line held, those then seen struck by a gunner's burst, and those shown
+		 * with no burst, their time up: the hold's own losses, which the row is to have none of) */
+		int GunLineKillsStruck = 0, GunLineKillsUnstruck = 0;
 		double MostLay = 0.0;              // degrees, the most a fighter's fixed guns were laid off his nose
 		int StrikesDropped = 0;            // strikes not drawn, an aircraft already going down being in the way
 		int StrikesWide = 0;               // strikes not drawn, the aircraft having turned out of the rounds' way while they flew
@@ -737,6 +750,29 @@ namespace AirShow
 		double PathSpan = 0.5, RollDamping = 0.7;
 		double SlotCloseMost = 4.0, SlotPull = 0.08, SlotAheadMost = 8.0, SlotAheadPull = 0.3, StragAheadMost = 60.0, StragAheadPull = 2.0;
 		double SlotRollMost = 20.0, TorpedoLineMost = 5.0, BoxTurnMost = 3.0;
+		/**
+		 * Gunners hold fire with a friend in the line (the Battle rules card's "Gunners hold fire with a friend in the
+		 * line", FLandLive's rule "flyGunLine", AIR-SCENE.md item 82; Brian, 27 November 2026 01:17:18Z: "make sure the
+		 * bomber gunners dont shoot at the other bombers when trying to hit a fighter"). The coordinator: real turrets had
+		 * interrupter cams and fire-cut zones for their own aircraft, and gunners held fire when a friendly plane was in
+		 * the line. Measured with it off (Tools/air_show/air_gun_line_test, three plays): on the escorted Bremen raid one
+		 * gunner's stream in six (1212 of 7195) passed within 5 m of the reach of another bomber or an escort, 6.9% of
+		 * the gunners' stream frames, and 2843 rounds went by a friend's airframe within 3 m (none through her, none
+		 * striking her); with it on, 21 streams did for a frame or two, none within 3 m, and no round within 3 m.
+		 * With this on, a bomber's gunner fires no stream whose rounds pass within GunLineM metres of a friend's reach
+		 * (half her span or length, the larger; any aircraft of his own side but his own, flying, falling or an escort),
+		 * from his muzzle out to where his rounds end (on the fighter, short of an aircraft farther on, or their
+		 * tracer's life): he holds (FriendInLine). A burst the battle counted is never dropped by it: it is given only to
+		 * a window whose line to the fighter is clear of friends (GiveGunners); a gunner carrying one whose line a friend
+		 * crosses holds for it to clear, and after GunLineWait air seconds with no round of it struck or on its way he
+		 * hands it back, to be taken up by another window with a clear line, all within the hold the battle's count
+		 * already has (Unbook; the battle's end, the bomb run's limits and the 30 s most are untouched). Looks only:
+		 * who falls, when the battle has it, and every hit are the battle's. Off (the default, and the air battle's
+		 * until the playtester passes it): the gunners fire as they always have, to the byte.
+		 */
+		void SetGunLine(bool bOn) { bGunLine = bOn; }
+		bool GunLine() const { return bGunLine; }
+		double GunLineM = 5.0, GunLineWait = 0.75;
 		/**
 		 * Drop on the lead and the rally (Brian, 22 November 04:11Z). A level bombing box lets its bombs go on its lead:
 		 * his stick first, and each of the others as her bombardier sees his bombs leave, DropOnLeadLeast to
@@ -1086,6 +1122,12 @@ namespace AirShow
 			/** A loss with no burst to bring it down, its aircraft chosen: that aircraft, its own guns given a frame to
 			 * stop before it goes (Release). */
 			int Fell = -1;
+			/** (SetGunLine) The air time a gunner's window last bore on a fighter it waits for, his line to it crossed
+			 * by a friend (GiveGunners): it waits on for that line to clear, never more than 30 s in all (-1: never). */
+			double LineWaitAt = -1.0;
+			bool bLineHeldOn = false;
+			/** (SetGunLine) A gunner held for a friend in his line with it, or a window was passed over for one. */
+			bool bLineEvent = false;
 		};
 
 		/** A hit the battle counted, being shown: the burst that carries it (see "The gunnery" in AirShow.cpp). */
@@ -1113,6 +1155,11 @@ namespace AirShow
 			double LastLand = -1e9;  // the air time the last of its true rounds lands
 			int Sent = 0, Landed = 0;
 			bool bDone = false;
+			/** (SetGunLine) The air time his line was first crossed by a friend, of the frames it has been crossed since
+			 * he last fired (-1: clear); and whether it ever has been. */
+			double LineSince = -1.0;
+			bool bLineWaited = false;
+			bool bLineEvent = false; // (its Held's bLineEvent, kept while it is booked)
 		};
 		/** Rounds on their way to an aircraft: when they land, and where on it. */
 		struct Landing
@@ -1249,6 +1296,10 @@ namespace AirShow
 		bool bBoxKeep = true;                // (SetBoxKeep)
 		bool bTightBox = false;              // (SetTightBox)
 		long PilotSteps = 0;                 // the pilots' steps flown so far (Craft::PlaceStep)
+		bool bGunLine = false;               // (SetGunLine: off unless set)
+		/** (SetGunLine) The bursts a gunner handed back, a friend in his line: their Moments, ended so, do not keep the
+		 * fighter from his box's other windows as a fighter lost lately does (GiveGunners). Empty with the row off. */
+		std::set<int> LineHanded;
 		/** How far ahead of the battle time shown the formations' velocities are read (GroupVelocity): PathSpan where
 		 * the views in hand reach that far (a live raid's always do: its rules run a battle second ahead), less where a
 		 * recording's next view has yet to come, and never moved faster than the clock, so that a view's coming is
@@ -1531,6 +1582,11 @@ namespace AirShow
 		/** Whether a line out of a window (its own frame) clears its own fuselage, fin and wings; with Dt, as she will
 		 * lie that many seconds on as well, rolling and turning as she is. */
 		static bool OwnClear(const Craft& C, const Vec& Station, const Vec& Way, double Dt = 0.0);
+		/** (SetGunLine) The first friend of C's (an aircraft of her side, any but her) that a round leaving B along Way
+		 * passes within GunLineM metres of the reach of (half her span or her length, the larger; one going down, with
+		 * the room its fall may take), in its first For seconds of flight, each flying on as it flies: its key, 0 for
+		 * none. */
+		int FriendInLine(const Craft& C, const Barrel& B, const Vec& Way, double For) const;
 		/** A held event shown without its burst (no gun came to bear in time): on one a burst of those guns struck a
 		 * little while ago, if there is one. */
 		void ReleaseUnstruck(const Held& H);

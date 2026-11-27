@@ -615,6 +615,7 @@ namespace
 		Show.DeckBase = Like.DeckBase;
 		Show.MostGuns = Like.MostGuns;
 		Show.SetTightBox(Like.TightBox());
+		Show.SetGunLine(Like.GunLine()); // (the row "flyGunLine" as the first play flies it: off unless AIR_SHOW_GUN_LINE=1)
 		double Lower = 0.0;
 		if (LowTo > 0.0)
 		{
@@ -700,6 +701,13 @@ int main(int Argc, char** Argv)
 	// (the tight combat box, Show::SetTightBox: AIR_SHOW_TIGHT_BOX=1 plays the recording with its row on, every check
 	// as it is; unset, the show as it was)
 	if (const char* Tight = std::getenv("AIR_SHOW_TIGHT_BOX")) Show.SetTightBox(std::string(Tight) == "1");
+	// (AIR_SHOW_GUN_LINE=1: the battle as the Battle rules card's "Gunners hold fire with a friend in the line" flies it,
+	// AirShow::Show::SetGunLine, as AAirBattle sets it when the row is on: every check below holds with it too)
+	if (const char* Line = std::getenv("AIR_SHOW_GUN_LINE"); Line && std::string(Line) == "1")
+	{
+		Show.SetGunLine(true);
+		std::printf("(gunners hold fire with a friend in the line)\n");
+	}
 	// Each bomber's bay, as the scene hands it to the core from the shape it draws (its model files beside the
 	// recordings: Content/Data/AirBattles -> Content/Models; the scene's names for the battle's models).
 	{

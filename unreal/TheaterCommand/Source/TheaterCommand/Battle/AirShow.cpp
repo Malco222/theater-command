@@ -6525,6 +6525,7 @@ namespace AirShow
 		S.HeldUntil = H.At;
 		S.HeldSince = H.Since;
 		S.bMore = H.bMore;
+		S.bLineEvent = H.bLineEvent;
 		S.Shooter = Shooter.Key;
 		S.Mount = Mount;
 		S.By = Shooter.Group;
@@ -6822,6 +6823,7 @@ namespace AirShow
 			{
 				Check.ToGunsStruck++;
 				if (BoxOf(S.E) >= 0) Check.GunnerKillsSeen++;
+				if (bGunLine && BoxOf(S.E) >= 0 && (S.bLineEvent || S.bLineWaited)) Check.GunLineKillsStruck++;
 				Check.FallsHeld++;
 				Band& B = Bands[S.E.Unit];
 				B.Pending = std::max(0, B.Pending - 1);
@@ -6858,6 +6860,7 @@ namespace AirShow
 		H.bForShot = true;
 		H.bMore = S.bMore;
 		H.Since = S.HeldSince;
+		H.bLineEvent = S.bLineEvent || S.bLineWaited;
 		Later.push_back(H);
 	}
 
@@ -6874,6 +6877,7 @@ namespace AirShow
 			Check.FallsHeld++;
 		}
 		const int Box = BoxOf(E);
+		if (bGunLine && bLost && Box >= 0 && H.bLineEvent) Check.GunLineKillsUnstruck++;
 		const int Guns = Box >= 0 ? Box : E.By;
 		const bool bLights = E.Mark == "smoke" || E.Mark == "fireout";
 		int Best = -1;
@@ -6980,6 +6984,45 @@ namespace AirShow
 		return !RayMeets(C.Form, Then(Station), Then(Way), 2.0, 40.0, 0.35);
 	}
 
+	int Show::FriendInLine(const Craft& C, const Barrel& B, const Vec& Way, double For) const
+	{
+		// (the row "flyGunLine", SetGunLine; Brian, 27 November 2026 01:17:18Z: "make sure the bomber gunners dont shoot
+		// at the other bombers when trying to hit a fighter") Every aircraft of his own side but his own: the bombers of
+		// his box and of the others, an escort in the fight about them, one going down. His rounds as the kit flies
+		// them, slowing and falling, and the friend flying on as it flies (as Meets reckons a round's pass by an
+		// aircraft): no nearer than GunLineM metres outside her reach, from his muzzle to For seconds on.
+		const Vec V0 = Way * B.Mv + B.Carry;
+		const double Speed0 = std::max(1.0, Len(V0));
+		const Vec Along = V0 * (1.0 / Speed0);
+		const double Upto = Clamp(For, 0.0, B.Fl.Life), Far = Speed0 * Upto;
+		const double D = std::max(1e-6, B.Fl.Drag);
+		for (const auto& Pair : Crafts)
+		{
+			const Craft& Q = Pair.second;
+			if (Q.Key == C.Key || Q.Key == B.Own || Q.Side != C.Side || Q.Doing == Role::Gone || !Q.bShown) continue;
+			Vec At = Q.P, Vel = Q.GunV, Acc = Q.GunA;
+			double Room = 0.0;
+			if (Q.Doing == Role::Fall) FallOf(Q, At, Vel, Acc, Room);
+			const double Clear = 0.5 * std::max(Q.Form.Span, Q.Form.Long) + GunLineM + Room;
+			// (nowhere near his line: behind his gun, past where his rounds end, or off to a side of it)
+			const double Wide = Clear + (Len(Vel) + 45.0) * Upto + 10.0;
+			const Vec Rel = At - B.At;
+			const double On = Rel.Dot(Along);
+			if (On < -Wide || On > Far + Wide || Rel.Dot(Rel) - On * On > Wide * Wide) continue;
+			const Vec Jerk = Q.Doing == Role::Fall ? Vec() : Q.GunJ;
+			Nearest P = PassBy(B, Way, At, Vel, Acc, Jerk);
+			double Off = Len(P.Off);
+			if (P.T > Upto)
+			{
+				// (its nearest pass comes after his rounds end: the nearest of theirs is where they end)
+				const double T = Upto, E = std::exp(-D * T), Kt = (1.0 - E) / D;
+				Off = Len(B.At - At + V0 * Kt - Vec(0.0, 0.0, 0.5 * B.Fl.Drop * T * T) - Vel * T - Acc * (0.5 * T * T) - Jerk * (T * T * T / 6.0));
+			}
+			if (Off < Clear) return Q.Key;
+		}
+		return 0;
+	}
+
 	bool Show::Bears(const Craft& C, const MountAt& M, const Loadout& L, const Craft& Foe) const
 	{
 		const Gun& Row = *M.Row;
@@ -7037,7 +7080,8 @@ namespace AirShow
 				// (one a gunner has just lost, throwing itself about: not given to another until it flies steadily
 				// enough to be hit)
 				bool bLostLately = false;
-				for (const Moment& Told : Seen) bLostLately = bLostLately || (Told.Victim == X.Key && Told.Gun >= 0 && Told.Stage == -1 && AirT - Told.Ended < 6.0);
+				// (the row "flyGunLine": not one a gunner handed back, a friend in his line; LineHanded is empty with it off)
+				for (const Moment& Told : Seen) bLostLately = bLostLately || (Told.Victim == X.Key && Told.Gun >= 0 && Told.Stage == -1 && AirT - Told.Ended < 6.0 && !LineHanded.count(Told.Id));
 				if (bLostLately && X.GunErr > 0.2) continue;
 				const Held& H = Later[static_cast<size_t>(At)];
 				const Vec Xv = X.GunV;
@@ -7045,6 +7089,7 @@ namespace AirShow
 				MountAt BestM;
 				double BestScore = 1e18;
 				bool bNamedComing = false;
+				bool bNamedCrossed = false; // (the row "flyGunLine": a window of the named bomber's bore, a friend in its line)
 				// (on its run in, or on the wing of one: where it will be in a few seconds can be told)
 				const Craft* Runs = X.Step == Phase::Wing ? Find(X.Lead) : &X;
 				const bool bRunsIn = Runs && Runs->Step == Phase::Run;
@@ -7100,6 +7145,17 @@ namespace AirShow
 						{
 							const Met Mt = Meets(B, Way, 0.4, 0.0);
 							if (Mt.Key != X.Key) Score += 60.0;
+							// (the row "flyGunLine": never his while a friend is in his line to it, a bomber of his box
+							// or an escort; it waits for a window with a clear one, FireGuns)
+							if (bGunLine && FriendInLine(C, B, Way, Tof))
+							{
+								Check.GunLineSkips++;
+								// (and it waits on for that line to clear, as one coming into its gunners' reach does)
+								Later[static_cast<size_t>(At)].LineWaitAt = AirT;
+								Later[static_cast<size_t>(At)].bLineEvent = true;
+								bNamedCrossed = bNamedCrossed || bNamed;
+								continue;
+							}
 						}
 						if (Score < BestScore) { BestScore = Score; Best = &C; BestM = M; }
 					}
@@ -7107,6 +7163,7 @@ namespace AirShow
 				if (!Best) continue;
 				// (coming into the arcs of the bomber the battle names: hers to have, until the wait is all but over)
 				if (bNamedComing && BestScore > -500.0 && (H.At > AirT + 0.3 || AwaitsGunners(H))) continue;
+				if (bNamedCrossed && BestScore > -500.0 && H.E.What == "air:lost") Check.GunLineNamedElsewhere++;
 				Shot* S = ShotOf(Book(At, *Best, X, Best->Key * 64 + BestM.Index, BestM.Window, BestM.Station));
 				S->OnAt = AirT + Shots.U(1.0, 1.4);
 				if (Moment* Told = MomentOf(S->Id)) Told->StrikeAt = S->OnAt + Len(X.P - Best->P) / 700.0;
@@ -7145,6 +7202,7 @@ namespace AirShow
 		};
 		std::vector<Want> Asked;
 		std::set<int> Touched;
+		std::set<int> Handing; // (the row "flyGunLine": bursts handed back this frame, a friend in their gunner's line)
 		// How far off his nose a fighter's fixed guns may be laid: to bring a burst the battle counted on to its mark,
 		// and to take a miss clear of the aircraft he fires at. Guns were harmonised and aircraft skidded by more.
 		const double LayHit = 3.0 * Deg, LayAsk = 2.4 * Deg, LayMiss = 2.5 * Deg;
@@ -7573,7 +7631,11 @@ namespace AirShow
 					const bool bComing = V && Live(*V) && V->bShown && AirT - S->Booked < 2.5 && Lays[Key].Fired < S->Booked;
 					// (he lost it, or could not get on it, before a round struck: another may take it up; what he
 					// has in the air may yet land)
-					if ((bBears || bComing) && (S->First >= 0.0 || AirT - S->Booked < 7.0))
+					// (the row "flyGunLine": nor when a friend has been in his line GunLineWait or more with no round of it
+					// struck: handed back, for a window with a clear line to take up, as one lost is)
+					const bool bHandBack = bGunLine && S->First < 0.0 && S->LineSince >= 0.0 && AirT - S->LineSince >= GunLineWait;
+					if (bHandBack) Handing.insert(S->Id);
+					if ((bBears || bComing) && (S->First >= 0.0 || AirT - S->Booked < 7.0) && !bHandBack)
 					{
 						Man.X = V;
 						Man.Shot = S->Id;
@@ -7696,6 +7758,28 @@ namespace AirShow
 					continue;
 				}
 			}
+			// (the row "flyGunLine", SetGunLine: no friend in his line, from his muzzle out to where these rounds end, on
+			// the fighter, short of one farther on, or at their tracer's life. He holds; a burst the battle counted waits
+			// for it to clear, and is handed back after GunLineWait, above)
+			if (bGunLine && FriendInLine(C, B, Way, End > 0.0 ? End : B.Fl.Life))
+			{
+				Check.HeldSteps++;
+				Check.GunLineSteps++;
+				if (S)
+				{
+					Check.GunLineCarrying++;
+					if (S->LineSince < 0.0) S->LineSince = AirT;
+					if (!S->bLineWaited)
+					{
+						S->bLineWaited = true;
+						Check.GunLineBursts++;
+						Check.GunLineKills += S->E.What == "air:lost" ? 1 : 0;
+					}
+				}
+				else G.HoldUntil = std::max(G.HoldUntil, AirT + 0.25);
+				continue;
+			}
+			if (S && bGunLine) S->LineSince = -1.0;
 			const bool bLow = !bStrikes && Low(B, Way);
 			bool bDown = false;
 			const int Of = std::max(1, static_cast<int>(Row.At.size()));
@@ -7814,7 +7898,16 @@ namespace AirShow
 			if (Each.bDone || Each.First >= 0.0 || Touched.count(Each.Id)) continue;
 			bool bOnWay = false;
 			for (const Landing& St : InFlight) bOnWay = bOnWay || St.Shot == Each.Id;
-			if (!bOnWay) Unbook(Each, true);
+			if (bOnWay) continue;
+			// (the row "flyGunLine": one handed back, a friend in his line, is no fighter lost lately to his box's other
+			// windows, GiveGunners)
+			if (Handing.count(Each.Id))
+			{
+				LineHanded.insert(Each.Id);
+				Check.GunLineHanded++;
+				Check.GunLineKillsHanded += Each.E.What == "air:lost" ? 1 : 0;
+			}
+			Unbook(Each, true);
 		}
 	}
 
@@ -8072,6 +8165,14 @@ namespace AirShow
 		{
 			// (its time up, a fighter the gunners are to have and one coming into their reach: until it is there)
 			if (Later[K].bForShot && !bEnded && Later[K].At <= AirT && AwaitsGunners(Later[K])) Later[K].At = AirT + 0.25;
+			// (the row "flyGunLine": its time up while a window bears on a fighter it is for, a friend in his line: until
+			// that line clears, never more than 30 s in all, as above; LineWaitAt is never set with the row off)
+			if (bGunLine && Later[K].bForShot && !bEnded && Later[K].At <= AirT && Later[K].LineWaitAt >= AirT - 0.1 && AirT - Later[K].Since < 30.0)
+			{
+				if (!Later[K].bLineHeldOn && Later[K].E.What == "air:lost") Check.GunLineHeldOn++;
+				Later[K].bLineHeldOn = true;
+				Later[K].At = AirT + 0.25;
+			}
 			// (its time up with a fighter going in on one of them: a few seconds more, once, for his guns to bear)
 			if (Later[K].bForShot && !bEnded && Later[K].At <= AirT && !Later[K].bMore && Inbound(Later[K].E))
 			{

@@ -1660,3 +1660,61 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    along her old lane, which its replacement then comes up; one going down behind the box past the lane of a flight
    under her; one swept through a joiner waiting out the rally); holding the replacement till the straggler is clear of
    the lanes left 9 of 30, moved the rest elsewhere and failed the recording's own dice, and is not in.
+
+82. **Gunners hold fire with a friend in the line** (release 2; Brian, 27 November 2026 01:17:18Z: "make sure the bomber
+   gunners dont shoot at the other bombers when trying to hit a fighter"). Real turrets had interrupter cams and
+   fire-cut zones for their own aircraft, and gunners held fire when a friendly plane was in the line. The scene's
+   gunners already never fired through their own aircraft (Show::OwnClear) and no round was ever drawn through another
+   aircraft (Meets keeps a stream 0.4 to 0.7 m off every airframe, and ends a miss short of one farther on), but nothing
+   kept a stream off a friend by more than that. Measured with the row off (Tools/air_show/air_gun_line_test, three
+   plays of each raid at the air show test's own dice, a friend being any aircraft of the gunner's side but his own: the
+   bombers of his box and the others, an escort, one going down): on the Bremen raid one gunner's stream in eight (352
+   of 2780) passed within 5 m of a friend's reach, 4.8% of the gunners' stream frames, with 840 rounds within 3 m of a
+   friend's airframe and 140 ended within 6 m of one; on the typical join (bremen-b17-typical) one in six (1025 of
+   6323), 6.5%, 2502 rounds; on the escorted join one in six (1212 of 7195), 6.9%, 2843 rounds; on the Hampshire day
+   raid one in ten (377 of 3917), 3.1%, 422 rounds; Oahu 1.9% and Midway 1.2% of the frames (two plays). Of the gunners'
+   kills the battle counted, 2 of 9 on the typical join and 2 of 9 on the escorted were struck by a stream that had
+   crossed a friend. No strike was ever drawn on a friend, and today's checks ("no round is drawn through an aircraft
+   that flies on") hold for other bombers too: what Brian saw was streams grazing them, and streams that stop on a
+   bomber's skin (ended short of her) as if they struck her.
+   How: AAirBattle reads the Battle rules card's **Gunners hold fire with a friend in the line** (FLandLive's rule
+   `flyGunLine`, never sent to the land rules) once as a battle opens (BeginReplay, BeginLiveCall: GunLineRead) into
+   AirShow::Show::SetGunLine. On, in FireGuns a bomber's gunner fires no stream whose rounds, flown as the kit flies
+   them and each friend flying on as it flies (Show::FriendInLine, PassBy), pass within GunLineM (5 m) of a friend's
+   reach (half her span or her length, the larger; a falling one with her fall's room), from his muzzle out to where
+   that stream's rounds end (on the fighter, short of an aircraft farther on, or their tracer's life): he holds. A burst
+   the battle counted is never dropped by it: GiveGunners gives it only to a window whose line to the fighter is clear
+   of friends (the named bomber's other windows first, as before); a gunner carrying one whose line a friend crosses
+   holds, and after GunLineWait (0.75 air s) with none of its rounds struck or on their way hands it back (Unbook), to
+   be taken up by a window with a clear line; a loss whose time runs out while a window bears on its fighter with a
+   friend in the line waits on for the line to clear, 0.25 s at a time, never past 30 s from when it was first held nor
+   past the battle's end (the limits AwaitsGunners and Unbook already keep). Who falls, when the battle has it, and
+   every hit are the battle's either way. Off (the default): the gunners fire as they always have, to the byte (the
+   base's track CSVs and the air show test's report, its timings aside, match the head's, every recording). With it on:
+   no gunner's stream frame has a friend within 3 m of her reach of its line, and a few dozen in all (10, 22, 23 and 0
+   frames of some 120,000 to 250,000 a raid) within 5 m, a friend having turned toward the line after the hold looked;
+   no round within 3 m of a friend's airframe (none through, none striking, as before). The gunners fire a little less,
+   one to three points of the frames a fighter is in a window's arc: Bremen 48.6% to 45.9%, typical 38.3% to 36.6%,
+   escorted 40.4% to 38.1%, Hampshire 49.4% to 47.9%, Oahu 45.7% to 44.7%, Midway 41.3% to 40.8%. Of the gunners' kills
+   the battle counted, 5 on the typical join waited for a friend to clear (3 handed to another window) and 2 on the
+   escorted (1 handed); every loss a friend's line held was then seen struck (4 typical, 5 escorted), none shown without
+   its burst. Seen struck first: typical 9 of 9 either way; escorted 7 of 9 against 9 of 9 off (over six plays 13
+   against 15 of 18). The two shown with no strike were never held by the row: released at their time, as today, with no
+   window bearing on their fighter, the fight having flown on differently from the moment an earlier kill waited (the
+   off plays lose some the same way, 3 of 18 over six). Falls, losses and hits the same, every play.
+   `-TheaterAirGunLine` on for a run, `-TheaterAirNoGunLine` off, `-TheaterRulesFlip=flyGunLine` clicks the card's
+   switch. With it on, the log as a battle opens has "Air battle: gunners hold fire with a friend in the line: on ...";
+   off, the log is as it was.
+   The cloud test: Tools/air_show/air_gun_line_test.cpp in run.sh, beside the others: each recording flown with the row
+   off and on, the same dice, watched as the eye sees it; with it on, no gunner's stream frame with a friend within 3 m
+   of her reach of its line, no gunner's round through or within 3 m of a friend's airframe, no strike on a friend, no
+   gunners' kill the battle counted shown without its burst because the hold kept it, as many seen struck first as off
+   (less one in ten for the dice), as many falls (run.sh flies the Bremen raid, Midway and Oahu, two plays each; on the
+   escorted join, which it does not fly, that floor fails, 7 against 9, as above); and the row's text in the game (the
+   card's row off unless asked, read as each battle opens). Then the Bremen raid through the whole show with the row on
+   (AIR_SHOW_GUN_LINE=1), every check of the air show test holding. AIR_GUN_LINE_PLAYS=N flies more plays;
+   AIR_GUN_LINE_TELL=1 tells each case.
+   Look for, on the Mac (`-TheaterAirBattle=bremen-b17 -TheaterAirGunLine`, then the same with `-TheaterAirNoGunLine`),
+   from the close view on a bomber in the box as the fighters come through: off, now and then a stream from a waist or
+   tail gun runs along or past the next bomber's wing, or stops on her; on, none does, and the box still fires on every
+   fighter that comes in. The fighters the gunners bring down still go down (the dispatch tells the same losses).
