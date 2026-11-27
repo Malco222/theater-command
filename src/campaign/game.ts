@@ -2241,9 +2241,32 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   // Massed guns: in the attack they break up works and trenches, in the defence they thicken the line they stand in.
   // Only the grand campaign raises artillery, so a battle without any is worked out exactly as it always was.
   const gunsA = gunsIn(attackers), gunsD = gunsIn(defenders);
+  // The air over the battle, reckoned once, here, before anything reads it: the gunfire from the sea below takes its
+  // eyes in the air from it, and the strengths and the card's 'Air' line further down from the same reckoning.
+  const aAir = airOf(g, aN, dN), dAir = airOf(g, dN, aN);
+  let airEdge = (aAir - dAir) / (aAir + dAir + 1);
+  // Whoever has won the sky over this ground in the air war has it in the land battle too. In the grand campaign's air
+  // war it counts for whichever side holds it, and the whole air effect is fitted to the record (ruling 227, b433).
+  const sky = skyOver(g, target.id), S = skyOnLand(g);
+  // (And in the air war a side with overwhelming air over the battle holds its sky, unless it is fought for: b444.)
+  const byNumbers = sky === null && S.both ? skyByNumbers(g, aN, dN, target.id) : null;
+  const skyWon = byNumbers === 'att' || (sky !== null && [...aN].some((n) => allied(g, n, sky)));
+  const skyLost = byNumbers === 'def' || (S.both && sky !== null && !skyWon && [...dN].some((n) => allied(g, n, sky)));
+  if (skyWon) airEdge = Math.min(1, airEdge + S.land);
+  if (skyLost) airEdge = Math.max(-1, airEdge - S.land);
+  // Weather (ruling 127): a closed sky over the battle grounds both air forces, and cloud halves what they lend.
+  const wxSky = !weatherOn(g) ? 'clear' : opts.storm !== undefined ? 'closed' : skyAt(g, target.id);
+  // (Release 2, wxstations.ts: under cloud an attacker with a forecast picks the day that suits his air force.)
+  if (wxSky !== 'clear') airEdge *= pickedDay(g, attNat, zoneOfRegion(g, target.id), skySupport(wxSky), airEdge);
+  // (Who holds the sky is said from the air war alone: the groups on call over the battle do not change it.)
+  const skyEdge = airEdge;
+  // The side the card's 'Air' line says holds the sky: a sky won in the air war, or held by numbers, or the air edge
+  // past the card's 0.15 either way; 'Contested' is neither side's. (The shore guns' eyes in the air in a battle read
+  // this and nothing else: the design director's ruling A, 26 November 2026 17:19Z.)
+  const skySide: 'att' | 'def' | null = skyWon ? 'att' : skyLost ? 'def' : skyEdge > 0.15 ? 'att' : skyEdge < -0.15 ? 'def' : null;
   // Gunfire from the sea (the shore guns, release 2; the design director's rulings 3 and 4, 26 November 2026): each
   // side's fleets at sea off a coastal province. Off, or inland, it is null and nothing below moves.
-  const naval = gunfireOver(g, aN, dN, target, opts);
+  const naval = gunfireOver(g, aN, dN, target, opts, skySide);
   const gunSoften = gunsA ? Math.min(GUNS.softenMost, GUNS.soften * gunsA) : 0;
   // (The battleships' heavy shells break the works with the attack's own guns, and never past the guns' own cap: the
   // same works are priced once.)
@@ -2534,27 +2557,10 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   // (foreseen.ts, behind its switch: the guard fighting beside an army that expects the attack expects it too. `waited` is exactly 1 with the switch off.)
   const watch = town ? guardPower(g, target) * walls : guarded > 0 ? guardPower(g, target) * guardWalls * waited : 0;
   if (watch > 0) { rawD += watch; cmdD += watch; D += watch; }
-  const aAir = airOf(g, aN, dN), dAir = airOf(g, dN, aN);
-  let airEdge = (aAir - dAir) / (aAir + dAir + 1);
-  // Whoever has won the sky over this ground in the air war has it in the land battle too. In the grand campaign's air
-  // war it counts for whichever side holds it, and the whole air effect is fitted to the record (ruling 227, b433).
-  const sky = skyOver(g, target.id), S = skyOnLand(g);
-  // (And in the air war a side with overwhelming air over the battle holds its sky, unless it is fought for: b444.)
-  const byNumbers = sky === null && S.both ? skyByNumbers(g, aN, dN, target.id) : null;
-  const skyWon = byNumbers === 'att' || (sky !== null && [...aN].some((n) => allied(g, n, sky)));
-  const skyLost = byNumbers === 'def' || (S.both && sky !== null && !skyWon && [...dN].some((n) => allied(g, n, sky)));
-  if (skyWon) airEdge = Math.min(1, airEdge + S.land);
-  if (skyLost) airEdge = Math.max(-1, airEdge - S.land);
-  // Weather (ruling 127): a closed sky over the battle grounds both air forces, and cloud halves what they lend.
-  const wxSky = !weatherOn(g) ? 'clear' : opts.storm !== undefined ? 'closed' : skyAt(g, target.id);
-  // (Release 2, wxstations.ts: under cloud an attacker with a forecast picks the day that suits his air force.)
-  if (wxSky !== 'clear') airEdge *= pickedDay(g, attNat, zoneOfRegion(g, target.id), skySupport(wxSky), airEdge);
   // Close air support (Brian's ask of 2026-11-18): each side's fighter groups on ground support within reach of the
   // battle add to its side of the air edge. Only this term reaches past the sky's clamp at 1 (the design director's
   // b536): ground attack paid most where the sky was already won. Off, or with nobody on call, nothing here changes.
   let close: CloseAir | undefined;
-  // (Who holds the sky is said from the air war alone: the groups on call over the battle do not change it.)
-  const skyEdge = airEdge;
   if (closeRules(g) && opts.storm === undefined) {
     const att = closeOf(g, aN, dN, target.id, skyLost), def = closeOf(g, dN, aN, target.id, skyWon);
     if (att.groups.length || def.groups.length) {
@@ -2764,7 +2770,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   const closeWords = close ? onCall(close.att.strikes, 'attack') + onCall(close.def.strikes, 'defence') : '';
   // (The shore guns, ruling 3: who fires from the sea for each side, and what the heavy shells add on the works.)
   const seaLine = naval ? gunfireLine(g, naval, town || (target.fort && (fortFaced || roundFaced)) || dugIn || guarded > 0 ? soften - gunSoften : 0) : null;
-  if (wxSky !== 'closed') lines.push({ label: 'Air', value: (byNumbers ? `The ${byNumbers === 'att' ? 'attacker' : 'defender'}'s air force holds the sky here by its numbers` : skyWon || skyLost ? `The ${g.nations[sky!].adj} air force has won the sky here` : skyEdge > 0.15 ? 'Attacker holds the sky' : skyEdge < -0.15 ? 'Defender holds the sky' : 'Contested') + closeWords, effect: Math.abs(airEdge) > 0.05 ? `${airEdge > 0 ? 'Attack' : 'Defence'} strengthened by about ${Math.round(Math.abs(airEdge) * S.attack * 100)}%` : undefined });
+  if (wxSky !== 'closed') lines.push({ label: 'Air', value: (byNumbers ? `The ${byNumbers === 'att' ? 'attacker' : 'defender'}'s air force holds the sky here by its numbers` : skyWon || skyLost ? `The ${g.nations[sky!].adj} air force has won the sky here` : skySide === 'att' ? 'Attacker holds the sky' : skySide === 'def' ? 'Defender holds the sky' : 'Contested') + closeWords, effect: Math.abs(airEdge) > 0.05 ? `${airEdge > 0 ? 'Attack' : 'Defence'} strengthened by about ${Math.round(Math.abs(airEdge) * S.attack * 100)}%` : undefined });
   if (seaLine) lines.push(seaLine);
   const gens = commandersIn(g, attackers), dgens = commandersIn(g, defenders);
   if (gens || dgens) {

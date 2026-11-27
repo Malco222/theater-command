@@ -76,7 +76,7 @@ describe('the switch off', () => {
     const a = assess(g, [uk], r);
     expect('sea' in a).toBe(false);
     expect(a.lines.map((l) => l.label)).not.toContain('Gunfire from the sea');
-    expect(gunfireOver(g, new Set(['UK']), new Set(['GER']), r, {})).toBeNull();
+    expect(gunfireOver(g, new Set(['UK']), new Set(['GER']), r, {}, null)).toBeNull();
     const rep = resolveBattle(g, [uk], r);
     expect('sea' in rep).toBe(false);
     expect('fired' in home).toBe(false);
@@ -95,7 +95,7 @@ describe('the switch off', () => {
     const { g, uk } = bremen(true);
     const inland = place(g, 'Hanover');
     expect(inland.seas.length).toBe(0);
-    expect(gunfireOver(g, new Set(['UK']), new Set(['GER']), inland, {})).toBeNull();
+    expect(gunfireOver(g, new Set(['UK']), new Set(['GER']), inland, {}, null)).toBeNull();
     expect(g.corps.includes(uk)).toBe(true);
   });
 });
@@ -106,8 +106,9 @@ describe('gunfire support in a land battle on the coast (ruling 3)', () => {
     const a0 = assess(was.g, [was.uk], was.r);
     const { g, home, r, uk } = bremen(true);
     const a = assess(g, [uk], r);
-    const sp = shoreSpot(g, home, r);
-    // Troops of its side beside the coast, and aircraft from its carriers: the fall of shot is seen in full. Plains: no cover.
+    const sp = shoreSpot(g, home, r, false);
+    // Troops of its side beside the coast, and aircraft from its carriers (whatever the battle's sky): the fall of shot is
+    // seen in full. Plains: no cover.
     expect(sp.spot).toBe(1);
     const W = gunWeight(g, home) * sp.spot;
     expect(W).toBeGreaterThan(S.full);
@@ -198,12 +199,12 @@ describe('gunfire support in a land battle on the coast (ruling 3)', () => {
       const ger = named(g, 'Battle Fleet', 'GER');
       expect(sail(g, ger, zoneOf(g, 'nsea'), 'patrol')).toBe(true);
       // (Off the British fleets' coast, the North Sea is theirs: the German fleet could not stand in there anyway.)
-      expect(gunfireOver(g, new Set(['UK']), new Set(['GER']), r, {})!.def.held.map((h) => h.why)).toEqual(["The enemy's ships and aircraft hold the North Sea: the Battle Fleet cannot stand in to the coast under them this month."]);
+      expect(gunfireOver(g, new Set(['UK']), new Set(['GER']), r, {}, null)!.def.held.map((h) => h.why)).toEqual(["The enemy's ships and aircraft hold the North Sea: the Battle Fleet cannot stand in to the coast under them this month."]);
       setHeavySeas(g, true);
       const a = assess(g, [uk], r);
       expect('sea' in a).toBe(false);
       expect(a.lines.find((l) => l.label === 'Gunfire from the sea')!.effect).toMatch(/^A gale blows over the North Sea: the Home Fleet cannot stand in to the coast this month/);
-      expect(gunfireOver(g, new Set(['UK']), new Set(['GER']), r, {})!.def.held.map((h) => h.why)).toEqual(['A gale blows over the North Sea: the Battle Fleet cannot stand in to the coast this month.']);
+      expect(gunfireOver(g, new Set(['UK']), new Set(['GER']), r, {}, null)!.def.held.map((h) => h.why)).toEqual(['A gale blows over the North Sea: the Battle Fleet cannot stand in to the coast this month.']);
     }
     // A sea the enemy holds.
     {
@@ -311,7 +312,7 @@ describe('landings by the guns offshore (ruling 4)', () => {
 
   it('the card says why a landing is weaker than it was, and the landing card in the 3D says it too', () => {
     const { g, r, uk } = beach(true);
-    const gf = gunfireOver(g, new Set(['UK']), new Set(['GER']), r, { sea: 0.6 })!;
+    const gf = gunfireOver(g, new Set(['UK']), new Set(['GER']), r, { sea: 0.6 }, 'att')!;
     const none = { ...gf, att: { ...gf.att, n: 0 } };
     const turn = g.turn;
     g.turn = 46;

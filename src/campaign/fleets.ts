@@ -10,7 +10,7 @@ import { byHand } from './depth';
 import { tenthPct } from '../core/math';
 import { turnToDate, type TicketLine } from '../core/ticket';
 import fleetData from '../../data/campaign/fleets.json';
-import { AIRWAR, carrierRules, raid as stopOutput, skyOver } from './air';
+import { AIRWAR, carrierRules, raid as stopOutput, skyHeld } from './air';
 import { bareBrief, bareLine, bareOf, deckWorth, fleetKnown, moveWings, seaPicture, wingCards, wingShare, wingsAshore, type WingCard } from './carriers';
 import { allied, atWar, headline, placeName, routineNews, worksFor } from './game';
 import { inGale } from './heavyseas';
@@ -368,17 +368,31 @@ export interface ShoreSpot {
   spot: number;
   /** Troops of the fleet's own side (no fortress crews) in the province or one bordering it by land: in its fields, or inside its town. */
   ashore: boolean;
-  /** Eyes in the air: aircraft from its carriers, or its side's holding the sky over the province; null for none. */
+  /** Eyes in the air: aircraft from its carriers, or its side's holding the sky over the province (as the sky is read: SkyRead); null for none. */
   air: 'carrier' | 'sky' | null;
   /** True where those aircraft are kept down by a closed sky over the province (only with the weather on). */
   closed: boolean;
 }
 
 /**
- * The spotting of a fleet's guns on a coast (ruling 5, the shore guns): the forces there, never the fog. One rule for
- * every side: the computer's admirals see their fall of shot as the player's do.
+ * How the sky over a coast is read for a fleet's eyes in the air (the design director's ruling A, 26 November 2026
+ * 17:19Z: one rule for every side, so the holder of a coast can earn them over it as an invader can). In a land battle,
+ * the battle's own reckoning: true where the battle card's 'Air' line gives the fleet's side the sky (game.ts assess,
+ * worked out once there; 'Contested' gives it to neither side). Outside a battle, the nations shelled: the nations of
+ * the troops shelled, or the holder of the town or city; the fleet's side holds the sky only where the air rules' own
+ * reading (air.ts skyHeld) gives it the sky against every one of them.
  */
-export function shoreSpot(g: Game, f: Fleet, r: Region): ShoreSpot {
+export type SkyRead = boolean | readonly string[];
+
+/** The nations a shelling is aimed at, for the sky's reading (ruling A): the troops' own nations, or the holder of the town or city. */
+const shelledNats = (r: Region, what: ShoreTarget, foes: Corps[]): string[] => (what === 'troops' ? [...new Set(foes.map((c) => c.nat))] : [r.ctrl]);
+
+/**
+ * The spotting of a fleet's guns on a coast (ruling 5, the shore guns): the forces there, never the fog. One rule for
+ * every side: the computer's admirals see their fall of shot as the player's do. `sky` is how the sky over the coast is
+ * read (SkyRead): the battle's own reckoning in a land battle, the nations shelled outside one.
+ */
+export function shoreSpot(g: Game, f: Fleet, r: Region, sky: SkyRead): ShoreSpot {
   const P = SHORE.spot;
   const ours = (c: Corps): boolean => !c.dead && c.kind !== 'fort' && allied(g, c.nat, f.nat);
   // (The shore guns' review mends, 26 November 2026: the corps inside a town are troops ashore as much as those in its
@@ -387,8 +401,10 @@ export function shoreSpot(g: Game, f: Fleet, r: Region): ShoreSpot {
   const at = (x: Region): boolean => x.units.some(ours) || garrisonOf(x).some(ours);
   const ashore = at(r) || r.nb.some((j) => byLand(g, r.id, j) && at(g.regions[j]));
   // A carrier with aircraft aboard (not its decks' worth, which every fleet has), or the sky over the province its side's.
-  const sky = skyOver(g, r.id);
-  const air = f.ships.cv > 0 && wingShare(g, f) > 0 ? 'carrier' : sky !== null && allied(g, sky, f.nat) ? 'sky' : null;
+  // (Ruling A, 26 November 2026 17:19Z: the sky as the battle reckons it, or outside a battle as the air rules read it
+  // against each nation shelled, in place of an invader's won sky alone.)
+  const held = (): boolean => (typeof sky === 'boolean' ? sky : sky.length > 0 && sky.every((foe) => skyHeld(g, f.nat, r.id, foe)));
+  const air = f.ships.cv > 0 && wingShare(g, f) > 0 ? 'carrier' : held() ? 'sky' : null;
   // (With the weather off the sky is not read: skyAt is clear.)
   const closed = air !== null && skyAt(g, r.id) === 'closed';
   return { spot: Math.min(1, P.base + (ashore ? P.ashore : 0) + (air && !closed ? P.air : 0)), ashore, air, closed };
@@ -556,7 +572,7 @@ export function planBombard(g: Game, f: Fleet, r: Region, what?: ShoreTarget, vi
   const pick: ShoreTarget = what ?? (can.troops ? 'troops' : can.town && besieged(g, r) ? 'town' : can.city ? 'city' : can.town ? 'town' : 'troops');
   const guns = gunWeight(g, f);
   // (The shore guns, ruling 5: the spotters' share of the effect; ruling 2(a): a coast of its own side's has only its troops to shell.)
-  const sp = on ? shoreSpot(g, f, r) : null;
+  const sp = on ? shoreSpot(g, f, r, shelledNats(r, pick, foes)) : null;
   const works = sp ? worksSpot(sp) : 1;
   const held = !on || atWar(g, f.nat, r.ctrl);
   const town = held && siegeRules(g) && townHeld(g, r) ? planTownHit(g, r, 'shell', sp ? townShare('shell', guns) * works : townShare('shell', guns)) : null;

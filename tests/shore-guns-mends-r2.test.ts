@@ -177,9 +177,9 @@ describe('a town\'s garrison spots for the guns (ruling 5)', () => {
   it('the corps inside the town are troops ashore, as those in its fields are; fortress crews are not', () => {
     const { g, r, bbs } = malta();
     const P = SHORE.spot;
-    expect(shoreSpot(g, bbs, r)).toEqual({ spot: P.base, ashore: false, air: null, closed: false });
+    expect(shoreSpot(g, bbs, r, ['GER'])).toEqual({ spot: P.base, ashore: false, air: null, closed: false });
     const uk = put(g, 'UK', r);
-    expect(shoreSpot(g, bbs, r).ashore).toBe(true);
+    expect(shoreSpot(g, bbs, r, ['GER']).ashore).toBe(true);
     r.units.splice(r.units.indexOf(uk), 1);
     joinTown(g, r, uk);
     expect(garrisonOf(r)).toContain(uk);
@@ -187,10 +187,10 @@ describe('a town\'s garrison spots for the guns (ruling 5)', () => {
     // The case ruling 2(a) opened: his own garrison in the town, the enemy in its fields.
     put(g, 'GER', r);
     expect(whyNotBombard(g, bbs, r, 'troops', 'UK')).toBeNull();
-    expect(shoreSpot(g, bbs, r)).toEqual({ spot: P.base + P.ashore, ashore: true, air: null, closed: false });
+    expect(shoreSpot(g, bbs, r, ['GER'])).toEqual({ spot: P.base + P.ashore, ashore: true, air: null, closed: false });
     const kind = uk.kind;
     uk.kind = 'fort';
-    expect(shoreSpot(g, bbs, r).ashore).toBe(false);
+    expect(shoreSpot(g, bbs, r, ['GER']).ashore).toBe(false);
     uk.kind = kind;
   });
 
@@ -202,7 +202,7 @@ describe('a town\'s garrison spots for the guns (ruling 5)', () => {
     put(g, 'GER', r);
     const P = SHORE.spot;
     const cover = AIRWAR.ground.cover[r.terrain] ?? 1;
-    const gf = gunfireOver(g, new Set(['GER']), new Set(['UK']), r, {})!;
+    const gf = gunfireOver(g, new Set(['GER']), new Set(['UK']), r, {}, null)!;
     const k = gf.def.fleets.find((x) => x.id === bbs.id)!;
     expect(k).toBeDefined();
     expect(k.W).toBeCloseTo(gunWeight(g, bbs) * (P.base + P.ashore) * cover, 9);
@@ -215,11 +215,11 @@ describe('a town\'s garrison spots for the guns (ruling 5)', () => {
     const bbs = detach(g, home, { bb: 2 })!;
     const r = place(g, 'Hamburg');
     const nb = r.nb.map((j) => g.regions[j]).find((x) => x.ctrl === 'GER' && !linked(g, r.id, x.id))!;
-    expect(shoreSpot(g, bbs, r).ashore).toBe(false);
+    expect(shoreSpot(g, bbs, r, ['GER']).ashore).toBe(false);
     const uk = put(g, 'UK', nb);
     nb.units.splice(nb.units.indexOf(uk), 1);
     joinTown(g, nb, uk);
-    expect(shoreSpot(g, bbs, r).ashore).toBe(true);
+    expect(shoreSpot(g, bbs, r, ['GER']).ashore).toBe(true);
   });
 });
 

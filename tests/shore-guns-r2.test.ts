@@ -202,7 +202,7 @@ describe('spotting the fall of shot (ruling 5)', () => {
     put(g, 'GER', r);
     const bbs = detach(g, home, { bb: 2 })!;
     const P = SHORE.spot;
-    const alone = shoreSpot(g, bbs, r);
+    const alone = shoreSpot(g, bbs, r, ['GER']);
     expect(alone).toEqual({ spot: P.base, ashore: false, air: null, closed: false });
     // The cut on troops keeps the spotting's share of what it was.
     setShoreGuns(g, false);
@@ -220,24 +220,24 @@ describe('spotting the fall of shot (ruling 5)', () => {
     const nb = r.nb.map((j) => g.regions[j]).find((x) => x.ctrl === 'GER' && !g.links.some(([a, b]) => (a === r.id && b === x.id) || (a === x.id && b === r.id)))!;
     const ours = put(g, 'UK', nb);
     expect(nb.units).toContain(ours);
-    expect(shoreSpot(g, bbs, r)).toEqual({ spot: P.base + P.ashore, ashore: true, air: null, closed: false });
+    expect(shoreSpot(g, bbs, r, ['GER'])).toEqual({ spot: P.base + P.ashore, ashore: true, air: null, closed: false });
     // Fortress crews are no spotters.
     const kind = ours.kind;
     ours.kind = 'fort';
-    expect(shoreSpot(g, bbs, r).ashore).toBe(false);
+    expect(shoreSpot(g, bbs, r, ['GER']).ashore).toBe(false);
     ours.kind = kind;
     // His side holds the sky over the coast: eyes in the air without a carrier. An ally's sky counts as his own.
     const sky = g.sky[r.id];
     g.sky[r.id] = { nat: 'UK', turn: g.turn };
-    expect(shoreSpot(g, bbs, r)).toEqual({ spot: Math.min(1, P.base + P.ashore + P.air), ashore: true, air: 'sky', closed: false });
+    expect(shoreSpot(g, bbs, r, ['GER'])).toEqual({ spot: Math.min(1, P.base + P.ashore + P.air), ashore: true, air: 'sky', closed: false });
     g.sky[r.id] = { nat: 'FRA', turn: g.turn };
-    expect(shoreSpot(g, bbs, r).air).toBe(g.nations.FRA.alive && g.nations.FRA.atWar.includes('GER') ? 'sky' : null);
+    expect(shoreSpot(g, bbs, r, ['GER']).air).toBe(g.nations.FRA.alive && g.nations.FRA.atWar.includes('GER') ? 'sky' : null);
     if (sky) g.sky[r.id] = sky; else delete g.sky[r.id];
-    expect(shoreSpot(g, bbs, r).air).toBeNull();
+    expect(shoreSpot(g, bbs, r, ['GER']).air).toBeNull();
     // The Home Fleet's carriers have their aircraft aboard: eyes in the air.
     expect(home.ships.cv).toBeGreaterThan(0);
     expect(carrierRules(g) ? wingShare(g, home) : 1).toBeGreaterThan(0);
-    const both = shoreSpot(g, home, r);
+    const both = shoreSpot(g, home, r, ['GER']);
     expect(both).toEqual({ spot: Math.min(1, P.base + P.ashore + P.air), ashore: true, air: 'carrier', closed: false });
     const rep = bombard(g, home, r, 'troops')!;
     expect(rep.spot).toBe(both.spot);
@@ -257,10 +257,10 @@ describe('spotting the fall of shot (ruling 5)', () => {
     const h = loadGame(saveGame(g))!;
     h.turn = closedAt;
     const fleet = named(h, 'Home Fleet');
-    expect(shoreSpot(h, fleet, h.regions[r.id]).air).toBe('carrier');
-    expect(shoreSpot(h, fleet, h.regions[r.id]).closed).toBe(false);
+    expect(shoreSpot(h, fleet, h.regions[r.id], ['GER']).air).toBe('carrier');
+    expect(shoreSpot(h, fleet, h.regions[r.id], ['GER']).closed).toBe(false);
     setWeather(h, true);
-    const sp = shoreSpot(h, fleet, h.regions[r.id]);
+    const sp = shoreSpot(h, fleet, h.regions[r.id], ['GER']);
     expect(sp.closed).toBe(true);
     expect(sp.spot).toBe(SHORE.spot.base);
   });

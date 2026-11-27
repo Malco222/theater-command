@@ -68,8 +68,9 @@ export interface Gunfire { att: SeaSide; def: SeaSide; landing: boolean }
  * or of an ally at war with the other side, that pass the bar to shell (the raw weight of guns, ruling 1), have the
  * readiness to shell, can stand in this month (no gale over their sea, no sea the enemy holds: ruling 6) and have not
  * fired this battle-week. Each is worth its weight of fire by its spotting (ruling 5) and by the cover of the ground.
+ * `sky` is true where the battle's own reckoning gives this side the sky (ruling A): its fleets' eyes in the air.
  */
-function sideOf(g: Game, nats: Set<string>, enemies: Set<string>, r: Region, most: number, attack: boolean): SeaSide {
+function sideOf(g: Game, nats: Set<string>, enemies: Set<string>, r: Region, most: number, attack: boolean, sky: boolean): SeaSide {
   const out: SeaSide = { W: 0, n: 0, soften: 0, fleets: [], held: [] };
   const stamp = g.turn * 10 + g.week;
   const cover = AIRWAR.ground.cover[r.terrain] ?? 1;
@@ -82,7 +83,7 @@ function sideOf(g: Game, nats: Set<string>, enemies: Set<string>, r: Region, mos
     const why = whyNotStandIn(g, f)
       ?? (f.ready < B.minReady ? `${cap(fleetName(f))} is too worn to stand in to the coast.` : f.fired === stamp ? `${cap(fleetName(f))} has given gunfire to a battle this week already.` : null);
     if (why) { out.held.push({ id: f.id, why }); continue; }
-    const W = gunWeight(g, f) * shoreSpot(g, f, r).spot * cover;
+    const W = gunWeight(g, f) * shoreSpot(g, f, r, sky).spot * cover;
     if (W <= 0) continue;
     // (Ruling 7: the one model of the coast's batteries answers it as it answers a shelling; its battleships pay in readiness.)
     const sink = coastBatteries(g, r, f.nat).sink;
@@ -104,13 +105,16 @@ function sideOf(g: Game, nats: Set<string>, enemies: Set<string>, r: Region, mos
  * The gunfire from the sea over a land battle in province `target`, for the attack (of `att`'s nations) and the defence
  * (of `def`'s): rulings 3 and 4. Null with the shore guns off or in a province with no coast, so a battle without them is
  * worked out exactly as it always was. A landing from the sea (not an airborne one) takes the landing's larger share.
+ * `sky` is the battle's own reckoning of who holds the sky over it, the side its card's 'Air' line names ('att' or
+ * 'def'), or null where that line says 'Contested': worked out once in game.ts assess and never again here, so the card
+ * and the result agree (the design director's ruling A, 26 November 2026 17:19Z). A landing reads it the same.
  */
-export function gunfireOver(g: Game, att: Set<string>, def: Set<string>, target: Region, opts: { sea?: number; air?: boolean }): Gunfire | null {
+export function gunfireOver(g: Game, att: Set<string>, def: Set<string>, target: Region, opts: { sea?: number; air?: boolean }, sky: 'att' | 'def' | null): Gunfire | null {
   if (!shoreGunsOn(g) || !target.seas.length) return null;
   const landing = opts.sea !== undefined && !opts.air;
   return {
-    att: sideOf(g, att, def, target, landing ? S.most.landing : S.most.attack, true),
-    def: sideOf(g, def, att, target, S.most.defence, false),
+    att: sideOf(g, att, def, target, landing ? S.most.landing : S.most.attack, true, sky === 'att'),
+    def: sideOf(g, def, att, target, S.most.defence, false, sky === 'def'),
     landing,
   };
 }
