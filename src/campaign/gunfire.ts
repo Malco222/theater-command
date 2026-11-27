@@ -230,9 +230,12 @@ export function hisGunline(g: Game, nat: string): GunLine | null {
 }
 
 /**
- * The provinces where corps of `nat` have fought since its last month: every battle booked this month or the last with a
- * corps of that nation on either side, the attack or the defence, as the air staff reads a live front (air.ts
- * raidStaff's 'fought'): not a battle given up without a fight, nor the town's own guard alone. Read-only.
+ * The provinces where corps of `nat` are fighting (ruling 8(f) for his staff): every battle booked this month or the
+ * last with a corps of that nation on either side, the attack or the defence, not one given up without a fight nor the
+ * town's own guard alone; kept only while a corps of that nation still stands there to fight it, on the province itself
+ * (a fortress it holds too) or a field corps of its beside it. That is the air staff's live front (air.ts raidStaff:
+ * its 'fought', this month or the last, read against its 'front', the ground beside its own field corps as they stand
+ * now). Every one is a battle already fought, so never one he has not yet ordered. Read-only.
  */
 export function foughtBattles(g: Game, nat: string): number[] {
   const out = new Set<number>();
@@ -241,7 +244,10 @@ export function foughtBattles(g: Game, nat: string): number[] {
     if (b.yielded) continue;
     if (b.attackers.some((u) => u.nat === nat && !u.guard) || b.defenders.some((u) => u.nat === nat && !u.guard)) out.add(b.region);
   }
-  return [...out];
+  // (Still his corps' battle: one of his on it, or a field corps of his beside it, as raidStaff's front is built. The
+  // review of 27 November 2026: a battle his corps lost and marched away from, or died after, is no battle of theirs.)
+  const there = (id: number): boolean => g.corps.some((c) => c.nat === nat && !c.dead && (c.reg === id || (c.kind !== 'fort' && g.regions[id].nb.includes(c.reg))));
+  return [...out].filter(there);
 }
 
 /**
