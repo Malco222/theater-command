@@ -5389,7 +5389,7 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 	TArray<FSortie> Sorties;
 	FActExtras Extras;
 	const bool bOk = Session->Act(Action, PageRegion(Page.Id), Note, &Sorties, &Next, &Extras);
-	// (the attack card's order is its own id; the shelling card "shell:F:R" gives "fleetshell:F:R:troops" or ":city")
+	// (the attack card's order is its own id; the shelling card "shell:F:R" gives "fleetshell:F:R:troops", ":town" or ":city")
 	if (bOk && HeldBackSquadron != INDEX_NONE && (Action == HeldBackCard || Action.StartsWith(TEXT("fleet") + HeldBackCard + TEXT(":"))))
 	{
 		// The card's own order went ahead: the split it was made for stands.
@@ -16262,6 +16262,11 @@ void ACampaignPlayerController::RightClickOn(int32 RegionId, int32 Sea, bool bOn
 		else if (Held && Held->Bases.Contains(RegionId))
 		{
 			FleetToNewBase(RegionId);
+		}
+		else if (const FString* Why = Held ? FleetHand.NoShell.Find(RegionId) : nullptr)
+		{
+			// (Ruling 9 of the shore guns, 26 November 2026) A coast of its sea its guns cannot reach now: the rules' reason.
+			Notify(*Why, 6.0);
 		}
 		else
 		{

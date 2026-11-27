@@ -530,6 +530,9 @@ struct FFleetHand
 	TArray<FFleetShipClass> Classes;
 	TArray<FFleetSea> Seas;
 	TArray<int32> Coasts; // enemy coasts it could shell from where it is
+	// (Ruling 9 of the shore guns, 26 November 2026) The coasts of its sea it cannot shell now, each with the rules' reason:
+	// said where the fleet is set down or right-clicked on one, in place of the general notice.
+	TMap<int32, FString> NoShell;
 	// (Release 2, fleetattack.ts) Dropped on an enemy fleet, it attacks at once: the enemy fleets it can be sent at now,
 	// whether that is switched on, and why it stays where it is this month once it has attacked.
 	bool bFleetAttack = false;

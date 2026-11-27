@@ -6378,6 +6378,21 @@ FFleetHand FCampaignSession::FleetInHand(int32 FleetId)
 			Out.Coasts.Add(FMath::RoundToInt32(Value->AsNumber()));
 		}
 	}
+	// (Ruling 9 of the shore guns, 26 November 2026) The coasts of its sea it cannot shell now, with the rules' reason for each.
+	const TArray<TSharedPtr<FJsonValue>>* NoShell = nullptr;
+	if (Object->TryGetArrayField(TEXT("noShell"), NoShell))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *NoShell)
+		{
+			const TSharedPtr<FJsonObject> Entry = Value->AsObject();
+			int32 Region = INDEX_NONE;
+			FString Why;
+			if (Entry.IsValid() && Entry->TryGetNumberField(TEXT("region"), Region) && Entry->TryGetStringField(TEXT("why"), Why) && !Why.IsEmpty())
+			{
+				Out.NoShell.Add(Region, Why);
+			}
+		}
+	}
 	return Out;
 }
 

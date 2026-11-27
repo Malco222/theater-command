@@ -122,7 +122,7 @@ import { setTankStand, setTankWorth, tankStandOn, tankWorthOn } from '../../../s
 import { briefTicket } from '../../../src/campaign/facing';
 import { seatLeftOpen, type SeatOpen } from '../../../src/campaign/seat';
 import { guardFor, leftBehind, leftEmpty, realUnit, type LeftEmpty } from '../../../src/campaign/leftempty';
-import { guardMen, guardOf, garrisonOf, previewSally, salliers } from '../../../src/campaign/siege';
+import { guardMen, guardOf, garrisonOf, previewSally, salliers, townHitText } from '../../../src/campaign/siege';
 import { GROUND, groundRules, groundSays } from '../../../src/campaign/ground';
 import { blocked, bridgeDown, crossingsOf, riverBetween, riverName, riverNotes, riversOf } from '../../../src/campaign/rivers';
 import { cutRail, railCut, railLinks, railNote, railsAt, ruinedAt, workingFactories, type RailCause } from '../../../src/campaign/rails';
@@ -164,7 +164,7 @@ import { seaOfferCalls } from './sea-offer'; // (release 2, the month that stops
 import { scrambleCalls } from './scramble-demo'; // (release 2, the scramble offer's stand-in: a demonstration, nothing booked)
 import { formationOffers, whyNotAnswerOffers, type RowOffer } from '../../../src/campaign/turn';
 import { DIV_WORD, askDecline, askForm, asideLines, cardRowOf, headOf, noteOf, offerCalls, offerLines, offersLook, type OffersLook } from './offers-look'; // (release 2, the whole world: formations offered out of the player's own corps, ruling B8)
-import { fleetOptions, fleetView, orderBombard, orderEscort, orderFleetAttackNow, orderMerge, orderSplit, previewBombard, previewFleetAttack, whyNotSplit } from '../../../src/campaign/turn';
+import { fleetOptions, fleetView, orderBombard, orderEscort, orderFleetAttackNow, orderMerge, orderSplit, previewBombard, previewFleetAttack, shellRefusals, whyNotSplit } from '../../../src/campaign/turn';
 import { fleetAttackOn, setFleetAttack, whyNotFleetAttack } from '../../../src/campaign/fleetattack';
 import { breakUp as breakCorps, breakUpOn, rejoin as rejoinCorps, rejoinTargets, setBreakUp, whyNotBreakUp, whyNotRejoin } from '../../../src/campaign/breakup';
 import { setTaskForce, taskForceOn, taskLine } from '../../../src/campaign/taskforce';
@@ -9370,6 +9370,9 @@ function fleetInHand(id: number) {
       cards: card.cards.map((c) => ({ cls: c.cls, label: c.label, count: c.count, lost: c.lost, role: c.role, brief: c.brief, stars: c.stars ?? null })),
       seas: (o?.seas ?? []).map((z) => ({ zone: z.zone, name: z.name, surface: z.surface, subs: z.subs, meet: z.meet, hunt: z.hunt, torpedo: z.torpedo, reported: z.reported ?? 0, search: z.search ?? '' })),
       coasts: o?.coasts ?? [], merge: o?.merge ?? [], split: !!o?.split, canOrder: !!o,
+      // (Ruling 9 of the shore guns, 26 November 2026) The coasts of its sea it cannot shell now, each with the rules'
+      // reason: the map says it where the fleet is set down on one, in place of its general notice. Read, never written.
+      noShell: grand ? shellRefusals(s, id) : [],
       // (Release 2, fleetattack.ts) The enemy fleets it can be dropped on to attack now, and why it stays put this
       // month once it has attacked. Empty while the switch is off.
       fleetAttack: fleetAttackOn(s), attack: o?.attack ?? [], held: o?.held ?? '',
@@ -9390,6 +9393,8 @@ function fleetInHand(id: number) {
   }
 }
 const cap1 = (t: string): string => (t ? t[0].toUpperCase() + t.slice(1) : t);
+/** (Ruling 9 of the shore guns, 26 November 2026) The tip of the town's own row on the shell card and on the fleet's page. */
+const TOWN_SHELL_TIP = 'The guns fall on the town\'s works and the troops inside: its walls are broken down for the army that storms it.';
 
 /** A fleet's orders, all in one room: what it is, the seas in its reach and what it would meet, lanes to escort, coasts to shell, splitting and joining. */
 /** (1.5.2) The cut-off line at the head of the fleet page's note, with a space after it; empty when it is not cut off. */
@@ -9459,16 +9464,19 @@ function fleetPage(s: Game, id: number): Page | null {
     buttons: [{ label: l.bound ? 'ITS ESCORT NOW' : 'ESCORT THIS LANE', act: `fleetescort:${id}:${l.lane}`, ok: up && !l.why && !l.bound, tip: l.why ?? 'The fleet is bound to the lane and sails with its convoys: fewer cargoes are sunk, and it fights only for them.' }],
   }));
   const coasts: PageRow[] = (o?.coasts ?? []).map((r) => {
-    const t = previewBombard(s, id, r, 'troops'), c = previewBombard(s, id, r, 'city');
+    const t = previewBombard(s, id, r, 'troops'), w = previewBombard(s, id, r, 'town'), c = previewBombard(s, id, r, 'city');
     const lines: string[] = [];
     if (t?.can.troops) lines.push(`The troops there (${t.corps} corps, ${t.divs} division${t.divs === 1 ? '' : 's'}) would lose about ${share(t.cut)} of their order.`);
+    // (Ruling 9 of the shore guns, 26 November 2026: the town's defences, the rules' third target, as the web game offers it.)
+    if (w?.can.town && w.town) lines.push(w.town.works >= 0.5 ? `The defences of ${townName(s.regions[r])} would lose about ${Math.round(w.town.works)}% of their works.` : townHitText(s, s.regions[r], w.town, 'shells', false));
     if (c?.can.city) lines.push(`Its city would lose about ${share(c.output)} of its output for a month.`);
-    const reply = t ?? c;
+    const reply = t ?? w ?? c;
     if (reply && reply.fort > 0) lines.push(`A fortress of level ${reply.fort} answers: it is likely to sink about ${share(reply.reply)} of the cruisers and destroyers.`);
     return {
       nat: s.regions[r].ctrl, title: s.regions[r].name, lines,
       buttons: [
         { label: 'SHELL THE TROOPS', act: `fleetshell:${id}:${r}:troops`, ok: up && !!t?.can.troops && !t.why, tip: t?.why ?? 'The guns fall on the troops in the open: they fight the weaker for it until they have rested.' },
+        ...(w?.can.town ? [{ label: 'SHELL THE DEFENCES', act: `fleetshell:${id}:${r}:town`, ok: up && !w.why, tip: w.why ?? TOWN_SHELL_TIP }] : []),
         { label: 'SHELL THE CITY', act: `fleetshell:${id}:${r}:city`, ok: up && !!c?.can.city && !c.why, tip: c?.why ?? 'The guns fall on its docks and works: part of its output is stopped for a month.' },
       ],
     };
@@ -9709,22 +9717,28 @@ function shellPage(s: Game, id: number, region: number): Page | null {
   if (!card || card.nat !== s.human || !r) return null;
   const share = (x: number): string => `${Math.round(x * 100)}%`;
   const rows: PageRow[] = [];
-  for (const what of ['troops', 'city'] as const) {
+  // (Ruling 9 of the shore guns, 26 November 2026: the town's defences are the rules' third target, in the web game's
+  // order, so a coast that is red for its town alone opens a card with something on it.)
+  for (const what of ['troops', 'town', 'city'] as const) {
     const plan = previewBombard(s, id, region, what);
-    if (!plan || !plan.can[what]) continue;
+    if (!plan || !plan.can[what] || (what === 'town' && !plan.town)) continue;
     const does = what === 'troops' ? `The troops there (${plan.corps} corps, ${plan.divs} division${plan.divs === 1 ? '' : 's'}) would lose about ${share(plan.cut)} of their order, and fight the weaker for it until they have rested.`
+      : what === 'town' ? townHitText(s, r, plan.town!, 'shells', false)
       : `About ${share(plan.output)} of ${r.name}'s output would be stopped for a month: ${(plan.nation * 100).toFixed(1)}% of ${s.nations[r.ctrl]?.adj ?? 'the enemy\'s'} production.`;
     rows.push({
-      nat: r.ctrl, title: what === 'troops' ? 'The troops on the coast' : 'The city and its works',
-      lines: [does, plan.fort > 0 ? `A fortress of level ${plan.fort} answers: it is likely to sink about ${share(plan.reply)} of the cruisers and destroyers that stand in.` : 'No fortress answers from the shore.', ...plan.lines.map((l) => `${l.label}: ${l.value}${l.effect ? ` (${l.effect})` : ''}`)],
-      buttons: [{ label: what === 'troops' ? 'SHELL THE TROOPS' : 'SHELL THE CITY', act: `fleetshell:${id}:${region}:${what}`, ok: !plan.why, tip: plan.why ?? 'The fleet stands in and opens fire. Its guns speak once a month.' }],
+      nat: r.ctrl, title: what === 'troops' ? 'The troops on the coast' : what === 'town' ? 'The town\'s defences' : 'The city and its works',
+      // (the town's forecast is the rules' own sentence, which the plan's own line repeats: it is said once)
+      lines: [does, plan.fort > 0 ? `A fortress of level ${plan.fort} answers: it is likely to sink about ${share(plan.reply)} of the cruisers and destroyers that stand in.` : 'No fortress answers from the shore.', ...plan.lines.filter((l) => l.effect !== does).map((l) => `${l.label}: ${l.value}${l.effect ? ` (${l.effect})` : ''}`)],
+      buttons: [{ label: what === 'troops' ? 'SHELL THE TROOPS' : what === 'town' ? 'SHELL THE DEFENCES' : 'SHELL THE CITY', act: `fleetshell:${id}:${region}:${what}`, ok: !plan.why, tip: plan.why ?? (what === 'town' ? TOWN_SHELL_TIP : 'The fleet stands in and opens fire. Its guns speak once a month.') }],
     });
   }
+  // (Ruling 9: where nothing can be shelled, the rules' own reason, not a general line.)
+  const why = rows.length || card.shelled ? null : previewBombard(s, id, region)?.why ?? null;
   return {
     id: `shell:${id}:${region}`, title: `SHELL ${r.name.toUpperCase()}?`, headline: `${card.name}, with guns of weight ${Math.round(card.guns)}`,
-    note: 'A fleet with heavy guns can stand in to an enemy coast and shell it: the troops in the open there, or the docks and works of its city. Battleships and cruisers do the work; a fortress on the coast shoots back.',
+    note: 'A fleet with heavy guns can stand in to an enemy coast and shell it: the troops in the open there, the defences of its town, or the docks and works of its city. Battleships and cruisers do the work; a fortress on the coast shoots back.',
     top: [{ label: 'THE FLEET\'S OTHER ORDERS', act: `open:fleet:${id}`, ok: true, tip: '' }],
-    sections: [{ heading: 'WHAT TO SHELL', text: rows.length ? '' : card.shelled ? 'Its guns have spoken this month: they can speak again next month.' : 'There is nothing there the guns can reach.', rows }],
+    sections: [{ heading: 'WHAT TO SHELL', text: rows.length ? '' : card.shelled ? 'Its guns have spoken this month: they can speak again next month.' : why ?? 'There is nothing there the guns can reach.', rows }],
   };
 }
 
@@ -14069,9 +14083,12 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = ok ? `${fleetView(s, Number(part[1]))?.doing ?? 'The fleet is bound to the lane'}.` : fleetWhyId(s, Number(part[1])) || 'It cannot escort that lane now.';
     return { ok, note, fly, flies: [], open: `fleet:${part[1]}`, view: view() };
   } else if (part[0] === 'fleetshell') {
-    const rep2 = orderBombard(s, Number(part[1]), Number(part[2]), part[3] as 'troops' | 'city');
+    // (Ruling 9 of the shore guns, 26 November 2026: 'town' is the town's defences, the card's third row. A target the
+    // rules do not know is refused, never taken for the city.)
+    const what = part[3] === 'troops' || part[3] === 'town' || part[3] === 'city' ? part[3] : null;
+    const rep2 = what ? orderBombard(s, Number(part[1]), Number(part[2]), what) : null;
     ok = !!rep2;
-    note = rep2 ? rep2.result : previewBombard(s, Number(part[1]), Number(part[2]), part[3] as 'troops' | 'city')?.why ?? 'The coast cannot be shelled now.';
+    note = rep2 ? rep2.result : (what ? previewBombard(s, Number(part[1]), Number(part[2]), what)?.why : null) ?? 'The coast cannot be shelled now.';
     // (the map shows the guns falling on the coast)
     return { ok, note, fly, flies: [], open: '', shell: ok ? Number(part[2]) : -1, view: view() };
   } else if (part[0] === 'fleetattack') {

@@ -40,7 +40,7 @@ import { foundBureau, setTeams } from './research';
 import { startResearch, stopResearch, techView, whyNotResearch, type TechView } from './tech';
 import { keepsStores, seaLanes, stores, type Lane, type StoresView } from './resources';
 import {
-  bombard, bombardTargets, detach, escortLane, escortLanes, fleetCard, merge, mergeTargets, planBombard, planEscort, seaOptions, whyNotDetach, whyNotMerge,
+  bombard, bombardTargets, detach, escortLane, escortLanes, fleetCard, merge, mergeTargets, planBombard, planEscort, seaOptions, whyNotBombard, whyNotDetach, whyNotMerge,
   type EscortLane, type EscortPlan, type FleetCard, type SeaOption, type ShorePlan, type ShoreTarget,
 } from './fleets';
 import {
@@ -2046,6 +2046,24 @@ export function orderEscort(g: Game, id: number, lane: string): boolean {
 export function previewBombard(g: Game, id: number, region: number, what?: ShoreTarget): ShorePlan | null {
   const f = myFleet(g, id);
   return f ? planBombard(g, f, g.regions[region], what, f.nat) : null;
+}
+
+/**
+ * The coasts of the sea one of the player's fleets is in that it cannot shell now, each with the rules' reason, for the
+ * map to say where the fleet is set down on one (ruling 9 of the shore guns, 26 November 2026). His own side's coasts
+ * with no enemy standing on them are left out: an order given there is not a shelling. Nothing is changed.
+ */
+export function shellRefusals(g: Game, id: number): { region: number; why: string }[] {
+  const f = myFleet(g, id);
+  if (!f) return [];
+  const out: { region: number; why: string }[] = [];
+  for (const rid of g.seas[f.zone]?.coast ?? []) {
+    const r = g.regions[rid];
+    if (allied(g, f.nat, r.ctrl) && !r.units.some((u) => !u.dead && atWar(g, f.nat, u.nat))) continue;
+    const why = whyNotBombard(g, f, r, undefined, f.nat);
+    if (why) out.push({ region: rid, why });
+  }
+  return out;
 }
 
 /** Stands one of the player's fleets in to an enemy coast to shell it. */
