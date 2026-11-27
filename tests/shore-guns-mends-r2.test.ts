@@ -8,12 +8,12 @@
 //                card, and the card carries the port's order: no order is lost (the 3D: RightClickOn, the tip, the paint);
 //   the web game the tray's figure and the empty list of coasts read the raw bar and the rules' own reasons.
 import { describe, expect, it } from 'vitest';
-import { createGame, placeName, relocate } from '../src/campaign/game';
+import { atWar, createGame, declareWar, placeName, relocate } from '../src/campaign/game';
 import { SHORE, bombardTargets, detach, gunWeight, rawGuns, setShoreGuns, shoreAI, shoreSpot, whyNotBombard } from '../src/campaign/fleets';
 import { gunfireOver } from '../src/campaign/gunfire';
 import { setHeavySeas } from '../src/campaign/heavyseas';
 import { setFog } from '../src/campaign/intel';
-import { FLEETS, NAVY, baseTargets, namedCrossingSeas, sail, zoneOf, type GunLine } from '../src/campaign/navy';
+import { FLEETS, NAVY, baseTargets, cutOff, cutOffHomeTip, harbourFor, namedCrossingSeas, rebase, sail, zoneOf, type GunLine } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { garrisonOf, joinTown } from '../src/campaign/siege';
 import { startOpen } from '../src/campaign/staff';
@@ -283,6 +283,41 @@ describe('a red coast that is also the fleet\'s harbour or a port it could make 
     expect((TC().forceOrder(`fleetbase:${home.id}:${r.id}`) as Out).ok).toBe(true);
     expect((TC().save() as { text: string }).text).toBe(viaCard);
     expect(loadGame(viaCard)!.fleets.find((x) => x.id === home.id)!.base).toBe(r.id);
+  });
+
+  it('cut off beyond a shut strait with its home port on its side, the card brings it in as the fleet page does', () => {
+    // (Italy's 2nd Fleet based at Spanish Morocco, held by Italy here, and out on the seas off Iberia when Italy goes to
+    // war with Britain, who holds Gibraltar: cut off, as fleet-cut-off-152 sets it, with its own base on both sides of
+    // the strait. A British corps in Spanish Morocco's fields makes the base a red coast.)
+    const g = startOpen(createGame(3, 'ITA'));
+    for (let k = 0; !humanUp(g) && k < 60; k++) stepAI(g);
+    beginHuman(g);
+    const f = g.fleets.find((x) => x.nat === 'ITA' && x.name === '2nd Fleet')!;
+    const sm = place(g, 'Spanish Morocco');
+    sm.ctrl = 'ITA';
+    expect(rebase(g, f, sm)).toBe(true);
+    expect(sail(g, f, zoneOf(g, 'iberia'), 'patrol')).toBe(true);
+    if (!atWar(g, 'ITA', 'UK')) declareWar(g, 'ITA', 'UK');
+    setShoreGuns(g, true);
+    setHeavySeas(g, false);
+    f.ships.bb = Math.max(f.ships.bb, 2);
+    f.ready = 0.9;
+    put(g, 'UK', sm);
+    expect(cutOff(g, f)).toBe(true);
+    expect(harbourFor(g, f)?.id).toBe(sm.id);
+    TC().load(saveGame(g));
+    const before = (TC().save() as { text: string }).text;
+    expect((TC().fleetInHand(f.id) as Hand).coasts).toContain(sm.id);
+    const card = TC().page(`shell:${f.id}:${sm.id}`) as Page;
+    const port = card.sections.find((x) => x.heading === 'OR THE PORT')!;
+    const fleetPage = TC().page(`fleet:${f.id}`) as Page & { top: Button[] };
+    const back = fleetPage.top.find((b) => b.label === 'RETURN TO HARBOUR')!;
+    expect(back).toEqual(expect.objectContaining({ act: `fleet:${f.id}:${f.home}:port`, ok: true, tip: cutOffHomeTip(g, f) }));
+    expect(port.rows[0].buttons).toEqual([expect.objectContaining({ label: 'INTO HARBOUR HERE', act: back.act, ok: true, tip: cutOffHomeTip(g, f) })]);
+    const out = TC().act(back.act) as Out;
+    expect(out.ok).toBe(true);
+    expect(loadGame((TC().save() as { text: string }).text)!.fleets.find((x) => x.id === f.id)!.stance).toBe('port');
+    TC().load(before);
   });
 
   it('with the switch off his own ports are never red, and the card has no port rows', () => {

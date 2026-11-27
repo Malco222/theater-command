@@ -9758,10 +9758,13 @@ function shellPage(s: Game, id: number, region: number): Page | null {
   if (f && o?.coasts.includes(region)) {
     const who = cap1(fleetName(f));
     if (region === f.base) {
-      // (held after its attack, or cut off beyond a shut strait: 1.5.2's fleetWhyId, as the map's own harbour tip says it)
-      const held = fleetWhyId(s, id);
+      // (Held after its attack, or cut off beyond a shut strait with no friendly harbour on its side to take it: refused
+      // as the fleet page's RETURN TO HARBOUR and the map's pointer refuse it. Cut off with one, it comes in there, and
+      // the tip says so in the fleet page's words [1.5.2; the join of the shore guns onto the Play line, 27 November 2026].)
+      const cut = cutOff(s, f), haven = cut ? harbourFor(s, f) : null;
+      const held = o.held || (cut && !haven ? 'Cut off beyond a shut strait, and no friendly harbour on its side can take it.' : '');
       port.push({ nat: card.nat, title: `${placeName(r.name, true)}: the fleet's home port`, lines: [`${who} can come into harbour here instead and lie there for the month: a fleet in harbour refits quickly, but its guns stay silent.`],
-        buttons: [{ label: 'INTO HARBOUR HERE', act: `fleet:${id}:${f.home}:port`, ok: !held, tip: held || `${who} returns to harbour at ${f.port}.` }] });
+        buttons: [{ label: 'INTO HARBOUR HERE', act: `fleet:${id}:${f.home}:port`, ok: !held, tip: held || (cut ? cutOffHomeTip(s, f) : `${who} returns to harbour at ${f.port}.`) }] });
     } else if (o.ports.includes(region)) {
       port.push({ nat: card.nat, title: `${placeName(r.name, true)}: a friendly port`, lines: [`${who} can make ${placeName(r.name)} its home port instead and lie in harbour there for the month. Its guns stay silent.`],
         buttons: [{ label: 'MAKE IT THE HOME PORT', act: `fleetbase:${id}:${region}`, ok: true, tip: rebaseWords(f, r) }] });
