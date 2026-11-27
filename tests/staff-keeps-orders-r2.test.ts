@@ -15,6 +15,9 @@
 //           page still says it waits in harbour;
 //   B       flying the strike wing of a fleet he has ordered, or of a task force, is borrowing that fleet (the design
 //           director, 26 November 2026 17:19Z): the carriers' staff (seaStaff) flies it from where it lies, at sea too.
+//   item 6  the shadow relay's fresh squadron (shadow.ts reliefFor) is taken from harbour whatever its orders: a fleet he
+//           keeps there by his own order, a task force of his, a surface fleet of a navy that keeps its harbours (the
+//           design director, 26 November 2026 17:57Z: the same fault as ruling 8's, read by the same staffLeaves);
 //   item 7  the carriers' desk sends a fleet out into a sea its admirals keep their fleets out of, the enemy's bombers
 //           commanding it (the design director, 26 November 2026 17:57Z: every sortie reads navalAI's keep-out, navy.ts
 //           keptOut; the carriers' sortie is the base game's, so it takes this switch's row).
@@ -24,20 +27,21 @@ import { CARRIERS } from '../src/campaign/air';
 import { seaStaff } from '../src/campaign/carriers';
 import { setDesk } from '../src/campaign/depth';
 import { handOver, staffMonth } from '../src/campaign/desks';
-import { shoreAI } from '../src/campaign/fleets';
+import { detach, shoreAI } from '../src/campaign/fleets';
 import { fleetWhy, setFleetWhy } from '../src/campaign/fleetwhy';
 import { createGame, relocate, setWar } from '../src/campaign/game';
+import { setFog } from '../src/campaign/intel';
 import { aiMines, setSeaMines } from '../src/campaign/mines';
 import {
   NAVY, airOver, atSea, fleetPower, fleetsOf, keepsHarbour, keptByHand, keptByOrder, keptOut, navalAI, sail, seaSide, setStaffKeepsOrders,
   staffKeepsOrdersOn, staffLeaves,
 } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { aiShadows, setShadow, shadowsFollow } from '../src/campaign/shadow';
+import { SHADOW, aiShadows, setShadow, setShadowRelay, shadowsFollow } from '../src/campaign/shadow';
 import { STAFFKEEPSORDERS_STAGE } from '../src/campaign/stage';
 import { startOpen } from '../src/campaign/staff';
 import { makeTask, onJob, setTaskForce } from '../src/campaign/taskforce';
-import { beginHuman, endHuman, humanUp, orderFleet, stepAI } from '../src/campaign/turn';
+import { beginHuman, endHuman, humanUp, orderFleet, orderShadowFleet, stepAI } from '../src/campaign/turn';
 import type { Corps, Fleet, Game, Region } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 // (Read as text the way the other tests read a source, Vite's '?raw' import, which tests/ahead/raw.d.ts declares for tsc.)
@@ -424,6 +428,67 @@ describe('the carriers\' staff flies no strike wing of a fleet with his order (r
         expect(flown, kept).toEqual([]);
         expect(JSON.stringify(g.airFleets.filter((w) => w.ship === home.id)), kept).toBe(before);
       }
+    }
+  });
+});
+
+describe('the shadow relay takes no relief the staff must leave (item 6, design director 26 Nov 17:57Z)', () => {
+  it('a squadron he keeps in harbour by his own order, a task force of his, the cruisers of a navy that keeps its harbours: off, each takes over the shadow; on, none does', () => {
+    const took = (on: boolean, kept: 'hand' | 'task' | 'harbour'): boolean => {
+      if (kept === 'harbour') {
+        // Italy's 2nd Fleet set on the Mediterranean Fleet before Mussolini fell, a fresh Italian cruiser squadron in harbour.
+        const g = italyFallen(on);
+        delete g.flags['event:mussolini-falls'];
+        setShadow(g, true);
+        setShadowRelay(g, true);
+        const med = named(g, 'Mediterranean Fleet');
+        expect(sail(g, med, sea(g, 'Ionian Sea'), 'patrol')).toBe(true);
+        aiShadows(g, 'ITA');
+        const second = named(g, '2nd Fleet');
+        expect(second.shadow).toBe(med.id);
+        const spare = detach(g, named(g, '1st Fleet'), { ca: 2 }, '7th Cruiser Division')!;
+        expect(atSea(spare)).toBe(false);
+        spare.ready = 1;
+        const h = loadGame(saveGame(g))!;
+        h.turn += SHADOW.relay.months;
+        h.flags['event:mussolini-falls'] = 48;
+        expect(staffLeaves(h, h.fleets.find((f) => f.id === spare.id)!)).toBe(on);
+        shadowsFollow(h, 'ITA');
+        expect(h.fleets.find((f) => f.id === second.id)!.shadow).toBeUndefined();
+        return h.fleets.some((f) => f.nat === 'ITA' && f.shadow === med.id);
+      }
+      // His 1st Cruiser Squadron shadows the German Battle Fleet by his order; his 2nd lies fit in harbour.
+      const g = britain();
+      setStaffKeepsOrders(g, on);
+      setTaskForce(g, true);
+      setShadow(g, true);
+      setShadowRelay(g, true);
+      setFog(g, false);
+      const home = named(g, 'Home Fleet');
+      const sq = detach(g, home, { ca: 2 }, '1st Cruiser Squadron')!;
+      const rest = detach(g, home, { ca: 2 }, '2nd Cruiser Squadron')!;
+      const battle = named(g, 'Battle Fleet');
+      expect(orderShadowFleet(g, sq.id, battle.id)).toBe(true);
+      if (kept === 'hand') expect(orderFleet(g, rest.id, rest.home, 'port')).toBe(true);
+      else {
+        // A task force waiting in harbour, its own order cleared as the navy is handed afresh (1.5.1).
+        expect(orderFleet(g, rest.id, sea(g, 'North Sea'), 'patrol')).toBe(true);
+        expect(makeTask(g, rest)).toBe(true);
+        expect(sail(g, rest, rest.home, 'port')).toBe(true);
+        delete rest.ordered;
+      }
+      expect(atSea(rest)).toBe(false);
+      rest.ready = 1;
+      expect(staffLeaves(g, rest)).toBe(on);
+      const h = loadGame(saveGame(g))!;
+      h.turn += SHADOW.relay.months;
+      shadowsFollow(h, 'UK');
+      expect(h.fleets.find((f) => f.id === sq.id)!.shadow).toBeUndefined();
+      return h.fleets.find((f) => f.id === rest.id)!.shadow === battle.id;
+    };
+    for (const kept of ['hand', 'task', 'harbour'] as const) {
+      expect(took(false, kept), `${kept}, off`).toBe(true);
+      expect(took(true, kept), `${kept}, on`).toBe(false);
     }
   });
 });

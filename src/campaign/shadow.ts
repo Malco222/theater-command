@@ -132,8 +132,12 @@ const fuelLeft = (g: Game, f: Fleet): number => Math.max(0, SHADOW.relay.months 
 
 /** The fresh fleet that would take over shadow `f`'s quarry `t` now: a cruiser fleet of its country in harbour, the readiest. */
 function reliefFor(g: Game, f: Fleet, t: Fleet): Fleet | undefined {
+  // (The staff keeps to fleets with an order, release 2, only with it on: the relief is never a fleet the player keeps in
+  // harbour by his own order, nor a task force of his, nor a surface fleet of a navy that keeps its harbours: the one
+  // test every staff reads, navy.ts staffLeaves [the design director's item 6, 26 November 2026 17:57Z, the same fault
+  // as ruling 8's]. Off, staffLeaves is false and the relief is chosen as before.)
   return g.fleets
-    .filter((r) => r.id !== f.id && r.nat === f.nat && r.shadow === undefined && r.stance === 'port' && !r.tied && r.ready >= SHADOW.relay.ready && ruleOut(g, r, t) === null)
+    .filter((r) => r.id !== f.id && r.nat === f.nat && r.shadow === undefined && r.stance === 'port' && !r.tied && r.ready >= SHADOW.relay.ready && ruleOut(g, r, t) === null && !staffLeaves(g, r))
     .sort((a, b) => b.ready - a.ready || a.id - b.id)[0];
 }
 
