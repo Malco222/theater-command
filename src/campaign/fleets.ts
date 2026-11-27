@@ -26,7 +26,8 @@ import { lanesTo } from './resources';
 import { SIEGE, besieged, besiegerOf, breachOf, hitTown, planTownHit, siegeRules, siegeView, townHeld, townHitText, townShare, townWorksPhrase, type TownHit, garrisonOf } from './siege';
 import { hopAims } from './pacific';
 import { dcOf } from './tech';
-import { townName } from './towns';
+import { inOrAt, townName } from './towns';
+import { cityDefences } from './citydefences';
 import { cityHit, type CityHit } from './repairs';
 import { joinStars, splitStars, starRow, type StarRow } from './stars';
 import { SHORESCENE_ENV } from './stage';
@@ -754,6 +755,10 @@ export function bombard(g: Game, f: Fleet, r: Region, what: ShoreTarget, viewer:
   let city: CityHit | null = null;
   // (The sea scene's record: the final share the rules applied, as ShoreLook.outcome.share reads it.)
   let applied = 0;
+  // (City defences, release 2, only with its switch on: the troops' place takes "in" with the article where it has one,
+  // in the report's line, the news and the month's summary alike, as the raids' lines read it [towns.ts inOrAt; the UI
+  // director, 27 November 2026 04:49Z]. Off, "at", as shipped.)
+  const where = cityDefences(g) ? inOrAt(r) : `at ${r.name}`;
   if (what === 'troops') {
     const foes = foesAt(g, r, f.nat);
     const drawn = shellCut(r, foes, plan.guns) * rng.range(0.85, 1.15);
@@ -772,7 +777,7 @@ export function bombard(g: Game, f: Fleet, r: Region, what: ShoreTarget, viewer:
     }
     cut = base;
     result = cut > 0
-      ? `The shelling cut the organisation of ${foes.length === 1 ? foes[0].name : `the ${foes.length} corps`} at ${r.name} by ${Math.round(cut * 100)}%${foes.some((c) => c.dug || c.kind === 'fort') ? ', less where they are dug in or under concrete' : ''}. They fight the weaker for it until they have rested.`
+      ? `The shelling cut the organisation of ${foes.length === 1 ? foes[0].name : `the ${foes.length} corps`} ${where} by ${Math.round(cut * 100)}%${foes.some((c) => c.dug || c.kind === 'fort') ? ', less where they are dug in or under concrete' : ''}. They fight the weaker for it until they have rested.`
       : 'The guns found little to hit.';
   } else if (what === 'town') {
     const share = townShare('shell', plan.guns);
@@ -828,12 +833,12 @@ export function bombard(g: Game, f: Fleet, r: Region, what: ShoreTarget, viewer:
   const adj = g.nations[defNat].adj;
   // (Rider 3: 'its' only where the sentence just before names the fleet; after the batteries' line, "the fleet's".)
   const news = `${what === 'troops'
-    ? `The ${f.name} shells the ${adj} troops at ${r.name} from ${seaWhat(g.seas[f.zone].name)}.${shipCount(sunk) ? ` The shore batteries sink ${shipList(sunk)}.` : ''}`
+    ? `The ${f.name} shells the ${adj} troops ${where} from ${seaWhat(g.seas[f.zone].name)}.${shipCount(sunk) ? ` The shore batteries sink ${shipList(sunk)}.` : ''}`
     : what === 'town' ? `The ${f.name} shells the defences of ${townName(r)} from ${seaWhat(g.seas[f.zone].name)}.${shipCount(sunk) ? ` The shore batteries sink ${shipList(sunk)}.` : ''}`
     : `The ${f.name} shells the factories and docks of ${r.name}.${shipCount(sunk) ? ` The shore batteries sink ${shipList(sunk)}.` : ''}`}${afloat ? ` ${keptAfloat(f, kept, shipCount(sunk) ? "fleet's" : 'its')}` : ''}`;
   // The same ships shelling the same shore month after month are one line of the month's summary; a ship lost is news.
   if (shipCount(sunk)) headline(g, 'battle', news, f.nat, r.id, { arm: 'sea', won: defNat, lost: f.nat });
-  else routineNews(g, `shell:${f.nat}:${what}:${r.id}`, 'battle', news, what === 'troops' ? `the ${adj} troops at ${r.name} shelled from the sea` : what === 'town' ? `the defences of ${townName(r)} shelled from the sea` : `${r.name} shelled from the sea`, f.nat, r.id, { arm: 'sea' });
+  else routineNews(g, `shell:${f.nat}:${what}:${r.id}`, 'battle', news, what === 'troops' ? `the ${adj} troops ${where} shelled from the sea` : what === 'town' ? `the defences of ${townName(r)} shelled from the sea` : `${r.name} shelled from the sea`, f.nat, r.id, { arm: 'sea' });
   return rep;
 }
 
