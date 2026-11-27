@@ -5392,7 +5392,7 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 	// (the attack card's order is its own id; the shelling card "shell:F:R" gives "fleetshell:F:R:troops", ":town" or ":city",
 	// and, where its coast is also the fleet's harbour or a port it could make its home, "fleet:F:Z:port" or "fleetbase:F:R":
 	// the shore guns' review mends, 26 November 2026)
-	const bShellCardPort = HeldBackCard.StartsWith(TEXT("shell:"))
+	const bool bShellCardPort = HeldBackCard.StartsWith(TEXT("shell:"))
 		&& ((Action.StartsWith(FString::Printf(TEXT("fleet:%d:"), HeldBackFrom)) && Action.EndsWith(TEXT(":port")))
 			|| Action.StartsWith(FString::Printf(TEXT("fleetbase:%d:"), HeldBackFrom)));
 	if (bOk && HeldBackSquadron != INDEX_NONE && (Action == HeldBackCard || Action.StartsWith(TEXT("fleet") + HeldBackCard + TEXT(":")) || bShellCardPort))
