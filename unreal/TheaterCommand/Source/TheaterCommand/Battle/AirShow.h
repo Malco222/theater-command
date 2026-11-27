@@ -590,6 +590,17 @@ namespace AirShow
 		/** (and of the gunners' losses a friend in a line held, those then seen struck by a gunner's burst, and those shown
 		 * with no burst, their time up: the hold's own losses, which the row is to have none of) */
 		int GunLineKillsStruck = 0, GunLineKillsUnstruck = 0;
+		/** (and, for the gun line test's timing rows, air_gun_line_test: each frame a gunner carrying a burst the battle
+		 * counted held for a friend in his line, 'h'; each frame, once one had held him, that his line was clear and he
+		 * fired on, 'c'; the burst handed back, 'g'. Each with the burst, the air time and his true aim, OnAt. Written only
+		 * with the row on and read by nothing in the show: empty with it off) */
+		struct LineMark
+		{
+			int Id = 0;
+			char What = 'h';
+			double T = 0.0, OnAt = 0.0;
+		};
+		std::vector<LineMark> GunLineMarks;
 		double MostLay = 0.0;              // degrees, the most a fighter's fixed guns were laid off his nose
 		int StrikesDropped = 0;            // strikes not drawn, an aircraft already going down being in the way
 		int StrikesWide = 0;               // strikes not drawn, the aircraft having turned out of the rounds' way while they flew

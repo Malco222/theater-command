@@ -267,9 +267,12 @@ AIR_GUN_LINE_SOURCE="$SRC" "$OUT/air_gun_line_test" "$@" || STATUS=1
 # typical Bremen join, whose battle counts three a play (data/bremen-b17-typical.json, md5 514174b8e75c705e8e1975e7ff91627a,
 # the joins' bremen-b17-typical.json as it is), flown the same way with AIR_GUN_LINE_WANT_KILLS=1: it fails unless the
 # battle counts gunners' kills there and, with the row on, a window was passed over for a friend in its line, a counted
-# burst waited for one and one was handed back (GiveGunners, FireGuns). Not the escorted join: there the seen-struck
-# floor fails, 7 against 9 (AIR-SCENE.md item 82), for a person to decide.
-AIR_GUN_LINE_WANT_KILLS=1 "$OUT/air_gun_line_test" "$HERE/data/bremen-b17-typical.json" || STATUS=1
+# burst waited for one and one was handed back (GiveGunners, FireGuns). Each hand-back is timed by the core's marks: none
+# sooner than GunLineWait after the later of the hold's first frame and the gunner's true aim, none without a friend
+# holding him the frame before. Three plays, not two: only in the third (at 30 frames a second) is a burst handed back
+# whose hold began before its gunner's true aim, so with two the true-aim half of that timing would go untried. Not the
+# escorted join: there the seen-struck floor fails, 7 against 9 (AIR-SCENE.md item 82), for a person to decide.
+AIR_GUN_LINE_PLAYS=3 AIR_GUN_LINE_WANT_KILLS=1 "$OUT/air_gun_line_test" "$HERE/data/bremen-b17-typical.json" || STATUS=1
 mkdir -p "$OUT/gunline"
 AIR_SHOW_GUN_LINE=1 "$OUT/air_show_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$OUT/gunline" || STATUS=1
 # The sky's picture (the clouds as the scene lays and turns them, drawn by a small software painter): AIR_SKY_PICTURES=1.

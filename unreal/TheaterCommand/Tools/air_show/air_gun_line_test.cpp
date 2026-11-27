@@ -27,8 +27,11 @@
 // clearance; 2 m for the eye's reading of the core's flight from frame to frame), any gunner's round is drawn through
 // or within 3 m of a friend's airframe, any strike is drawn on a friend, or fewer of the gunners' kills the battle
 // counted are seen struck first than with it off, over the plays together, by more than one in ten (the dice: the
-// plays' fights go otherwise once a stream is held). With the row off it only reports: that off is today's, to the byte,
-// is the base's track set beside the head's (the NOTES of the join).
+// plays' fights go otherwise once a stream is held). It fails too where a burst the battle counted is handed back to
+// another window sooner than GunLineWait after the later of the first frame a friend held its gunner and his true aim
+// (OnAt), or with no friend holding him the frame before, timed by the core's own marks of each hold, clear and
+// hand-back (Checks::GunLineMarks, kept only with the row on) against the frames FireGuns ran in. With the row off it
+// only reports: that off is today's, to the byte, is the base's track set beside the head's (the NOTES of the join).
 
 #include "Battle/AirFeed.h"
 #include "Battle/AirGround.h"
@@ -87,6 +90,9 @@ namespace
 		long KillsShown = 0, KillsCrossing = 0;
 		AirShow::Checks Check;
 		double Fps = 60.0;
+		// The air times of the frames FireGuns ran in (the air clock moved on), in order; and the row's GunLineWait.
+		std::vector<double> Fired;
+		double Wait = 0.75;
 
 		void Frame(const AirShow::Show& Show)
 		{
@@ -340,6 +346,7 @@ namespace
 		Show.DeckReach = Set.DeckReach;
 		Show.DeckBase = Set.DeckBase;
 		Show.SetGunLine(bRow);
+		Out.Wait = Show.GunLineWait;
 		size_t Taken = 0;
 		auto TakeNext = [&]()
 		{
@@ -354,7 +361,9 @@ namespace
 		{
 			T = std::min(EndT, T + Dt);
 			while (Taken < Rec.Views.size() && Rec.Views[Taken - 1].Head.T <= T + 1e-9) TakeNext();
+			const double Was = Show.AirNow();
 			Show.Advance(T);
+			if (Show.AirNow() > Was) Out.Fired.push_back(Show.AirNow());
 			Out.Frame(Show);
 			Show.Effects.clear();
 		}
@@ -375,6 +384,84 @@ namespace
 		long All = 0;
 		for (const auto& [Window, Steps] : C.GunnerSees) All += Steps;
 		return All;
+	}
+
+	/** The row on's hand-backs timed by the core's own marks of them (Checks::GunLineMarks, kept only with the row on): a
+	 * burst handed back ('g') at air time T, its gunner's hold the run of frames a friend held him ('h') since his line
+	 * was last clear ('c'). The hand-back must come GunLineWait or more after the later of the run's first frame and his
+	 * true aim (OnAt), and a friend must have held him in the frame before T (the last FireGuns ran in). */
+	struct HandTiming
+	{
+		long Handed = 0;   // bursts handed back
+		long Early = 0;    // of those, sooner than GunLineWait after the later of the hold's first frame and his true aim
+		long Stale = 0;    // of those, with no friend holding him in the frame before
+		long FromAim = 0;  // of those, whose wait counted from his true aim (it came after the hold's first frame)
+		double Least = 1e9; // air seconds, the least a hand-back came after its time (negative: before it)
+	};
+	HandTiming TimeHandBacks(const LineWatch& W, bool bTell)
+	{
+		HandTiming Out;
+		const std::vector<AirShow::Checks::LineMark>& Marks = W.Check.GunLineMarks;
+		if (bTell)
+		{
+			// (AIR_GUN_LINE_TELL: each run of holds, a friend in a counted burst's gunner's line, until his line was
+			// clear or the burst handed back or done)
+			std::map<int, std::pair<double, double>> Runs; // (by burst: the run's first and last hold)
+			std::map<int, double> AimOf;
+			std::map<int, long> FramesOf;
+			auto Tell = [&](int Id, const char* Ended)
+			{
+				const auto R = Runs.find(Id);
+				if (R == Runs.end()) return;
+				std::fprintf(stderr, "gun line: burst %d held by a friend from %.3f to %.3f (%ld frames), true aim %.3f%s, %s\n", Id, R->second.first, R->second.second, FramesOf[Id], AimOf[Id],
+				             R->second.first < AimOf[Id] ? " (the hold began before it)" : "", Ended);
+				Runs.erase(R);
+				FramesOf.erase(Id);
+			};
+			for (const AirShow::Checks::LineMark& M : Marks)
+			{
+				AimOf[M.Id] = M.OnAt;
+				if (M.What == 'h')
+				{
+					if (!Runs.count(M.Id)) Runs[M.Id] = { M.T, M.T };
+					Runs[M.Id].second = M.T;
+					FramesOf[M.Id]++;
+				}
+				else Tell(M.Id, M.What == 'c' ? "his line then clear" : "then handed back");
+			}
+			std::vector<int> Open;
+			for (const auto& R : Runs) Open.push_back(R.first);
+			for (int Id : Open) Tell(Id, "not cleared nor handed back after");
+		}
+		for (size_t K = 0; K < Marks.size(); ++K)
+		{
+			const AirShow::Checks::LineMark& G = Marks[K];
+			if (G.What != 'g') continue;
+			++Out.Handed;
+			double Since = -1.0, HeldLast = -1.0;
+			for (size_t J = 0; J < K; ++J)
+			{
+				const AirShow::Checks::LineMark& M = Marks[J];
+				if (M.Id != G.Id) continue;
+				if (M.What == 'c') Since = -1.0;
+				if (M.What != 'h') continue;
+				if (Since < 0.0) Since = M.T;
+				HeldLast = M.T;
+			}
+			const auto At = std::lower_bound(W.Fired.begin(), W.Fired.end(), G.T - 1e-9);
+			const double Before = At != W.Fired.begin() && At != W.Fired.end() && std::abs(*At - G.T) < 1e-9 ? *(At - 1) : -1.0;
+			const double From = std::max(Since, G.OnAt);
+			const bool bEarly = Since < 0.0 || G.T - From < W.Wait - 1e-9;
+			const bool bStale = Before < 0.0 || HeldLast < 0.0 || std::abs(HeldLast - Before) > 1e-9;
+			Out.Early += bEarly ? 1 : 0;
+			Out.Stale += bStale ? 1 : 0;
+			Out.FromAim += Since >= 0.0 && G.OnAt > Since ? 1 : 0;
+			Out.Least = std::min(Out.Least, Since < 0.0 ? -1e9 : G.T - From - W.Wait);
+			if (bTell || bEarly || bStale)
+				std::fprintf(stderr, "gun line: burst %d handed back at %.3f: held by a friend since %.3f, true aim %.3f, so due at %.3f%s; held last at %.3f, the frame before %.3f%s\n", G.Id, G.T, Since, G.OnAt,
+				             From + W.Wait, bEarly ? " (SOONER)" : "", HeldLast, Before, bStale ? " (NOT HELD THE FRAME BEFORE)" : "");
+		}
+		return Out;
 	}
 
 	void Report(const char* Name, const LineWatch& W)
@@ -539,6 +626,19 @@ int main(int Argc, char** Argv)
 		const long OffFalls = Sum(Off, [](const LineWatch& W) { return W.Check.Falls; }), OnFalls = Sum(On, [](const LineWatch& W) { return W.Check.Falls; });
 		const long OnSkips = Sum(On, [](const LineWatch& W) { return W.Check.GunLineSkips; });
 		const long OnHandedAll = Sum(On, [](const LineWatch& W) { return W.Check.GunLineHanded; });
+		// (the row on's hand-backs timed by its marks, over the plays together)
+		HandTiming Timed;
+		double Wait = 0.75;
+		for (const LineWatch& W : On)
+		{
+			const HandTiming One = TimeHandBacks(W, bTell);
+			Timed.Handed += One.Handed;
+			Timed.Early += One.Early;
+			Timed.Stale += One.Stale;
+			Timed.FromAim += One.FromAim;
+			Timed.Least = std::min(Timed.Least, One.Least);
+			Wait = W.Wait;
+		}
 		std::printf("  over the plays, off then on: gunners' stream frames %ld, %ld; crossing a friend %ld (%s), %ld (%s); streams crossing a friend %ld, %ld; rounds through or within 3 m of one %ld, %ld;"
 		            " ended within 6 m of one %ld, %ld; fire share %s, %s; gunners' kills seen struck first %ld, %ld of %ld; of the kills shown, their gunner's stream crossing a friend %ld, %ld;"
 		            " with the row on, counted kills that waited for a friend %ld, handed to another window %ld, of all a friend held then struck %ld, shown with no strike %ld; falls %ld, %ld\n",
@@ -561,6 +661,24 @@ int main(int Argc, char** Argv)
 			  std::to_string(OnHeldUnstruck) + " of " + std::to_string(OnHeldStruck + OnHeldUnstruck) + " a friend in a line held, shown with no strike", "0 (each struck by a window with a clear line)" },
 			{ "a model falls as often either way", OnFalls == OffFalls, std::to_string(OnFalls) + " (off " + std::to_string(OffFalls) + ")", "the same" },
 		};
+		{
+			// The hand-back's timing (FireGuns), from the core's marks: never sooner than GunLineWait after the later of the
+			// hold's first frame and his true aim (not his ranging stream before it), and only while a friend held him the
+			// frame before (not a hold left over after his line cleared). With AIR_GUN_LINE_WANT_KILLS the fixture must
+			// hand one back, and the marks must count every hand-back the core counts, so neither row passes as 0 of 0.
+			char Buf[64];
+			std::snprintf(Buf, sizeof Buf, "%.2f", Wait);
+			const std::string WaitS = Buf;
+			std::snprintf(Buf, sizeof Buf, "%+.3f", Timed.Handed > 0 ? Timed.Least : 0.0);
+			const bool bSeen = Timed.Handed == OnHandedAll && (!bWantKills || Timed.Handed > 0);
+			const std::string Seen = bWantKills ? ", and at least 1 handed back" : "";
+			const std::string Of = " of " + std::to_string(Timed.Handed) + " handed back (the core counts " + std::to_string(OnHandedAll) + ")";
+			Rows.push_back({ "row on: a burst is handed back only once a friend has held its gunner " + WaitS + " s, counted from his true aim if that is later", bSeen && Timed.Early == 0,
+			                 std::to_string(Timed.Early) + Of + " came sooner; " + std::to_string(Timed.FromAim) + " counted from his true aim; the least time to spare " + Buf + " s",
+			                 "0 sooner" + Seen });
+			Rows.push_back({ "row on: a burst is handed back only while a friend held its gunner the frame before", bSeen && Timed.Stale == 0,
+			                 std::to_string(Timed.Stale) + Of + " with no friend holding him the frame before", "0" + Seen });
+		}
 		if (bWantKills)
 		{
 			// (the kill rows above judge something: the battle counts gunners' kills in these plays; and with the row on a

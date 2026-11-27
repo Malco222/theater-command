@@ -7772,6 +7772,7 @@ namespace AirShow
 				if (S)
 				{
 					Check.GunLineCarrying++;
+					Check.GunLineMarks.push_back({ S->Id, 'h', AirT, S->OnAt });
 					if (S->LineSince < 0.0) S->LineSince = AirT;
 					S->LineLast = AirT;
 					if (!S->bLineWaited)
@@ -7784,7 +7785,12 @@ namespace AirShow
 				else G.HoldUntil = std::max(G.HoldUntil, AirT + 0.25);
 				continue;
 			}
-			if (S && bGunLine) S->LineSince = -1.0;
+			if (S && bGunLine)
+			{
+				// (Checks::GunLineMarks: his line clear again, once a friend had held him on this one)
+				if (S->bLineWaited) Check.GunLineMarks.push_back({ S->Id, 'c', AirT, S->OnAt });
+				S->LineSince = -1.0;
+			}
 			const bool bLow = !bStrikes && Low(B, Way);
 			bool bDown = false;
 			const int Of = std::max(1, static_cast<int>(Row.At.size()));
@@ -7911,6 +7917,7 @@ namespace AirShow
 				LineHanded.insert(Each.Id);
 				Check.GunLineHanded++;
 				Check.GunLineKillsHanded += Each.E.What == "air:lost" ? 1 : 0;
+				Check.GunLineMarks.push_back({ Each.Id, 'g', AirT, Each.OnAt });
 			}
 			Unbook(Each, true);
 		}

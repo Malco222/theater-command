@@ -1731,3 +1731,6 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    (the Content raids count no gunners' kill, so their kill checks passed as 0 of 0) with AIR_GUN_LINE_WANT_KILLS=1,
    failing unless kills are counted there and a window was passed over, a counted burst waited and one was handed back;
    and the test asks LineWaits directly at every pace from 0.033 to 2.0 air s a frame, since no play reaches that hold.
+   Two rows now time each hand-back by the core's marks (Checks::GunLineMarks, row on only): none sooner than
+   GunLineWait after the later of the hold's first frame and the true aim, none without a hold the frame before (that
+   fixture flown three plays, as only the third hands back a burst held before its true aim).
