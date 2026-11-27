@@ -23,7 +23,9 @@
 //           design director, 26 November 2026 17:57Z: the same fault as ruling 8's, read by the same staffLeaves);
 //   item 7  the carriers' desk sends a fleet out into a sea its admirals keep their fleets out of, the enemy's bombers
 //           commanding it (the design director, 26 November 2026 17:57Z: every sortie reads navalAI's keep-out, navy.ts
-//           keptOut; the carriers' sortie is the base game's, so it takes this switch's row).
+//           keptOut; the carriers' sortie is the base game's, so it takes this switch's row); and so do the staff's other
+//           sorties, all the base game's: the minelayer (aiMines), the cruisers set on a quarry (aiShadows) and the
+//           shadow relay's relief from harbour (reliefFor).
 import { describe, expect, it } from 'vitest';
 import stage from '../data/campaign/stage.json';
 import { CARRIERS, airAI } from '../src/campaign/air';
@@ -613,6 +615,111 @@ describe('the carriers\' sortie reads navalAI\'s keep-out (item 7, design direct
       expect(home.zone === skag && atSea(home)).toBe(false);
       // Wherever else it may go, it goes only where navalAI's own test lets a fleet go.
       if (atSea(home)) expect(keptOut(g, home, home.zone, false)).toBeNull();
+    }
+  });
+});
+
+describe('the staff\'s other sorties read navalAI\'s keep-out too (item 7, design director 26 Nov 17:57Z: every sortie)', () => {
+  // (The minelayer, the shadow and the relay's relief are the base game's sorties, run with the shore guns off: their mend
+  // takes this switch's row, as the carriers' does. Each reads navalAI's own test, navy.ts keptOut, for every nation.)
+  /** A grand war nobody plays, 1942 by the clock: Britain at war with Germany and Italy, Mussolini still in power. */
+  function med(on: boolean, turn = 41): Game {
+    const g = startOpen(createGame(3, null));
+    setWar(g, 'GER', 'UK');
+    setWar(g, 'ITA', 'UK');
+    g.turn = turn;
+    setStaffKeepsOrders(g, on);
+    expect(keepsHarbour(g, 'ITA')).toBe(false);
+    return g;
+  }
+  /** Britain's bombers made to command sea `z` against Italy's fleets, by more than the admirals' margin (navy.json air.avoid). */
+  function command(g: Game, z: number): void {
+    for (let k = 0; k < 40 && airOver(g, z, 'ITA', true) - airOver(g, z, 'ITA', false) <= NAVY.air.avoid + 5; k++) g.nations.UK.air *= 1.5;
+  }
+
+  it('the minelayer: off, Italy\'s admirals send the 1st Fleet to lay off the Mediterranean Fleet\'s harbour though British bombers command that sea; on, no fleet lays there; with no bombers there, it lays there on and off', () => {
+    const east = (g: Game): number => sea(g, 'Eastern Mediterranean');
+    // The month the admirals lay a field (their own draw, mines.json ai.chance), as the base plays it.
+    const laidIn = (g: Game): Fleet[] => fleetsOf(g, 'ITA').filter((f) => f.mined === g.turn);
+    let month = -1;
+    for (let t = 40; t < 60 && month < 0; t++) {
+      const g = med(false, t);
+      setSeaMines(g, true);
+      aiMines(g, 'ITA');
+      if (laidIn(g).some((f) => f.zone === east(g))) month = t;
+    }
+    expect(month).toBeGreaterThanOrEqual(0);
+    for (const bombers of [false, true]) {
+      for (const on of [false, true]) {
+        const g = med(on, month);
+        setSeaMines(g, true);
+        const first = named(g, '1st Fleet');
+        expect(atSea(first)).toBe(false);
+        if (bombers) command(g, east(g));
+        expect(keptOut(g, first, east(g), false)).toBe(bombers ? 'air' : null);
+        aiMines(g, 'ITA');
+        const laid = laidIn(g);
+        if (!bombers || !on) {
+          expect(laid.map((f) => f.name), `bombers ${bombers}, on ${on}`).toEqual(['1st Fleet']);
+          expect(first.zone).toBe(east(g));
+          expect(atSea(first)).toBe(true);
+          continue;
+        }
+        expect(laid.some((f) => f.zone === east(g))).toBe(false);
+        expect((g.mines ?? []).some((m) => m.nat === 'ITA' && m.z === east(g))).toBe(false);
+        // Wherever else a field is laid, it is laid only where navalAI's own test lets a fleet go.
+        for (const f of laid) expect(keptOut(g, f, f.zone, false)).toBeNull();
+      }
+    }
+  });
+
+  it('the shadow: off, Italy\'s 2nd Fleet is set on the Mediterranean Fleet in the Libyan Sea though British bombers command it; on, it is not; with no bombers there, it is on and off', () => {
+    for (const bombers of [false, true]) {
+      for (const on of [false, true]) {
+        const g = med(on);
+        setShadow(g, true);
+        const fleet = named(g, 'Mediterranean Fleet'), libyan = sea(g, 'Libyan Sea');
+        expect(sail(g, fleet, libyan, 'patrol')).toBe(true);
+        const second = named(g, '2nd Fleet');
+        expect(atSea(second)).toBe(false);
+        if (bombers) command(g, libyan);
+        expect(keptOut(g, second, libyan, false)).toBe(bombers ? 'air' : null);
+        aiShadows(g, 'ITA');
+        const set = !bombers || !on;
+        expect(second.shadow, `bombers ${bombers}, on ${on}`).toBe(set ? fleet.id : undefined);
+        expect(atSea(second) && second.zone === libyan).toBe(set);
+        expect(fleetsOf(g, 'ITA').some((f) => f.shadow !== undefined && atSea(f) && f.zone === libyan)).toBe(set);
+      }
+    }
+  });
+
+  it('the relay\'s relief: off, a fresh Italian cruiser squadron takes over the shadow in the Libyan Sea though British bombers now command it; on, none is sent and contact is lost; with no bombers there, it takes over on and off', () => {
+    for (const bombers of [false, true]) {
+      for (const on of [false, true]) {
+        const g = med(on);
+        setShadow(g, true);
+        setShadowRelay(g, true);
+        const fleet = named(g, 'Mediterranean Fleet'), libyan = sea(g, 'Libyan Sea');
+        expect(sail(g, fleet, libyan, 'patrol')).toBe(true);
+        aiShadows(g, 'ITA');
+        const second = named(g, '2nd Fleet');
+        expect(second.shadow).toBe(fleet.id);
+        const spare = detach(g, named(g, '1st Fleet'), { ca: 2 }, '7th Cruiser Division')!;
+        expect(atSea(spare)).toBe(false);
+        spare.ready = 1;
+        const h = loadGame(saveGame(g))!;
+        h.turn += SHADOW.relay.months;
+        const relief = h.fleets.find((f) => f.id === spare.id)!;
+        if (bombers) command(h, libyan);
+        expect(keptOut(h, relief, libyan, false)).toBe(bombers ? 'air' : null);
+        expect(staffLeaves(h, relief)).toBe(false);
+        shadowsFollow(h, 'ITA');
+        expect(h.fleets.find((f) => f.id === second.id)!.shadow).toBeUndefined();
+        const took = !bombers || !on;
+        expect(relief.shadow, `bombers ${bombers}, on ${on}`).toBe(took ? fleet.id : undefined);
+        expect(atSea(relief) && relief.zone === libyan).toBe(took);
+        expect(h.fleets.some((f) => f.nat === 'ITA' && f.shadow === fleet.id)).toBe(took);
+      }
     }
   });
 });

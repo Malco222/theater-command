@@ -27,7 +27,7 @@ import { Rng, hashString } from '../core/rng';
 import { fleetKnown } from './carriers';
 import { atWar, headline } from './game';
 import { HEAVY, inGale } from './heavyseas';
-import { atSea, fleetName, fleetReach, fleetReckoned, passageWhy, sail, shipCount, surfaceShips, staffLeaves } from './navy';
+import { atSea, fleetName, fleetReach, fleetReckoned, passageWhy, sail, shipCount, surfaceShips, staffLeaves, homeAt, keptOut, seaSide, staffKeepsOrdersOn, seaReckoned } from './navy';
 import { seaWhere } from './sea-words';
 import type { Fleet, Game } from './types';
 
@@ -100,6 +100,22 @@ export function whyNotShadow(g: Game, id: number, target: number): string | null
   return ruleOut(g, f, g.fleets.find((x) => x.id === target));
 }
 
+/**
+ * True where the staff keeps to fleets with an order (release 2, only with it on) and the sea `f` would watch `t` from is
+ * one the admirals keep their fleets out of, the enemy's bombers commanding it or its own aircraft lately struck there:
+ * a shadow the staff sets, and the relay's relief, are not sent into it; one desk does not override another's hold on a
+ * fleet. It reads navalAI's own test as the carriers' sortie reads it, its side's strength there counted with it
+ * [navy.ts keptOut; the design director's item 7, 26 November 2026 17:57Z: every sortie; these are the base game's, so
+ * they take this switch's row]. Off, nothing is read. Read-only.
+ */
+function keptFrom(g: Game, f: Fleet, t: Fleet): boolean {
+  if (!staffKeepsOrdersOn(g)) return false;
+  const z = watchSea(g, f, t);
+  if (z < 0) return false;
+  const own = seaSide(g, z, f.nat, false).total + (f.zone === z && atSea(f) ? 0 : fleetPower(g, f)), foe = seaReckoned(g, z, f.nat).total; // (the enemy his side has found, as navalAI counts him: the enemy under your fog)
+  return keptOut(g, f, z, homeAt(g, f.nat, z, own, foe)) !== null;
+}
+
 /** Sets `f` on `t`: it sails to the sea it watches from, on patrol, and has `t` in contact from now. */
 function setOn(g: Game, f: Fleet, t: Fleet): boolean {
   const z = watchSea(g, f, t);
@@ -135,9 +151,10 @@ function reliefFor(g: Game, f: Fleet, t: Fleet): Fleet | undefined {
   // (The staff keeps to fleets with an order, release 2, only with it on: the relief is never a fleet the player keeps in
   // harbour by his own order, nor a task force of his, nor a surface fleet of a navy that keeps its harbours: the one
   // test every staff reads, navy.ts staffLeaves [the design director's item 6, 26 November 2026 17:57Z, the same fault
-  // as ruling 8's]. Off, staffLeaves is false and the relief is chosen as before.)
+  // as ruling 8's]. Off, staffLeaves is false and the relief is chosen as before.) Nor is it sent into a sea the admirals
+  // keep their fleets out of (keptFrom, item 7; off, nothing is read).
   return g.fleets
-    .filter((r) => r.id !== f.id && r.nat === f.nat && r.shadow === undefined && r.stance === 'port' && !r.tied && r.ready >= SHADOW.relay.ready && ruleOut(g, r, t) === null && !staffLeaves(g, r))
+    .filter((r) => r.id !== f.id && r.nat === f.nat && r.shadow === undefined && r.stance === 'port' && !r.tied && r.ready >= SHADOW.relay.ready && ruleOut(g, r, t) === null && !staffLeaves(g, r) && !keptFrom(g, r, t))
     .sort((a, b) => b.ready - a.ready || a.id - b.id)[0];
 }
 
@@ -220,7 +237,8 @@ export function aiShadows(g: Game, nat: string): void {
     .filter((t) => atSea(t) && atWar(g, nat, t.nat) && surfaceShips(t) > 0 && fleetKnown(g, t, nat) !== 'none')
     .sort((a, b) => fleetReckoned(g, b, nat) - fleetReckoned(g, a, nat) || a.id - b.id);
   for (const t of prey) {
-    const f = free.find((x) => ruleOut(g, x, t) === null);
+    // (With the staff keeping to fleets with an order, no shadow is set into a sea the admirals keep out of: keptFrom, item 7.)
+    const f = free.find((x) => ruleOut(g, x, t) === null && !keptFrom(g, x, t));
     if (f && setOn(g, f, t)) return;
   }
 }
