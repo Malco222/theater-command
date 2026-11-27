@@ -25,6 +25,7 @@
 import data from '../../data/campaign/shadow.json';
 import { Rng, hashString } from '../core/rng';
 import { fleetKnown } from './carriers';
+import { byHand } from './depth';
 import { atWar, headline } from './game';
 import { HEAVY, inGale } from './heavyseas';
 import { atSea, fleetName, fleetReach, fleetReckoned, passageWhy, sail, shipCount, surfaceShips, staffLeaves, homeAt, keptOut, seaSide, staffKeepsOrdersOn, seaReckoned } from './navy';
@@ -106,10 +107,12 @@ export function whyNotShadow(g: Game, id: number, target: number): string | null
  * a shadow the staff sets, and the relay's relief, are not sent into it; one desk does not override another's hold on a
  * fleet. It reads navalAI's own test as the carriers' sortie reads it, its side's strength there counted with it
  * [navy.ts keptOut; the design director's item 7, 26 November 2026 17:57Z: every sortie; these are the base game's, so
- * they take this switch's row]. Off, nothing is read. Read-only.
+ * they take this switch's row]. Never read for a fleet of a player who keeps the navy in his own hand: no admirals of
+ * his are at work, navalAI keeps none of his fleets out of a sea, and the relay carrying his own order on is his order
+ * [the mend review, 27 November 2026; ruling 8: "a player's order is his"]. Off, nothing is read. Read-only.
  */
 function keptFrom(g: Game, f: Fleet, t: Fleet): boolean {
-  if (!staffKeepsOrdersOn(g)) return false;
+  if (!staffKeepsOrdersOn(g) || byHand(g, f.nat, 'navy')) return false;
   const z = watchSea(g, f, t);
   if (z < 0) return false;
   const own = seaSide(g, z, f.nat, false).total + (f.zone === z && atSea(f) ? 0 : fleetPower(g, f)), foe = seaReckoned(g, z, f.nat).total; // (the enemy his side has found, as navalAI counts him: the enemy under your fog)

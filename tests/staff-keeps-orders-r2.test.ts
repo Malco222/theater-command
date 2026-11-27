@@ -25,12 +25,15 @@
 //           commanding it (the design director, 26 November 2026 17:57Z: every sortie reads navalAI's keep-out, navy.ts
 //           keptOut; the carriers' sortie is the base game's, so it takes this switch's row); and so do the staff's other
 //           sorties, all the base game's: the minelayer (aiMines), the cruisers set on a quarry (aiShadows) and the
-//           shadow relay's relief from harbour (reliefFor).
+//           shadow relay's relief from harbour (reliefFor);
+//   review  that keep-out is navalAI's, read where navalAI reads it (the mend review, 27 November 2026): it holds no
+//           raider's submarines, which navalAI sails to their station whatever aircraft are over it, and no fleet of a
+//           player who keeps the navy in his own hand, where no admirals of his are at work.
 import { describe, expect, it } from 'vitest';
 import stage from '../data/campaign/stage.json';
 import { CARRIERS, airAI } from '../src/campaign/air';
 import { seaStaff } from '../src/campaign/carriers';
-import { setDesk } from '../src/campaign/depth';
+import { byHand, setDesk } from '../src/campaign/depth';
 import { handOver, staffMonth } from '../src/campaign/desks';
 import { detach, shoreAI } from '../src/campaign/fleets';
 import { fleetWhy, setFleetWhy } from '../src/campaign/fleetwhy';
@@ -42,7 +45,7 @@ import {
   staffKeepsOrdersOn, staffLeaves,
 } from '../src/campaign/navy';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { SHADOW, aiShadows, setShadow, setShadowRelay, shadowsFollow } from '../src/campaign/shadow';
+import { SHADOW, aiShadows, setShadow, setShadowRelay, shadowLine, shadowsFollow } from '../src/campaign/shadow';
 import { STAFFKEEPSORDERS_STAGE } from '../src/campaign/stage';
 import { startOpen } from '../src/campaign/staff';
 import { makeTask, onJob, setTaskForce } from '../src/campaign/taskforce';
@@ -667,10 +670,87 @@ describe('the staff\'s other sorties read navalAI\'s keep-out too (item 7, desig
         }
         expect(laid.some((f) => f.zone === east(g))).toBe(false);
         expect((g.mines ?? []).some((m) => m.nat === 'ITA' && m.z === east(g))).toBe(false);
-        // Wherever else a field is laid, it is laid only where navalAI's own test lets a fleet go.
-        for (const f of laid) expect(keptOut(g, f, f.zone, false)).toBeNull();
+        // Wherever else a field is laid, it is laid only where navalAI's own test lets a fleet go (a raider's boats it
+        // never keeps out: the mend review, 27 Nov).
+        for (const f of laid) if (f.duty !== 'raid') expect(keptOut(g, f, f.zone, false)).toBeNull();
       }
     }
+  });
+
+  it('the minelayer\'s keep-out is navalAI\'s, so it is a surface fleet\'s: a raider\'s submarines lay where they did, on and off, as navalAI sends that raider into the same sea under the same bombers (the mend review, 27 Nov)', () => {
+    // (Italy's Submarine Fleet is given the 1st Fleet's port, so that it reaches the Eastern Mediterranean, and every
+    // surface fleet is worn below the admirals' bar to lay (mines.json ai.ready), so that the boats are the layer.)
+    const subs = (g: Game): Fleet => fleetsOf(g, 'ITA').find((f) => f.name === 'Submarine Fleet')!;
+    const boats = (on: boolean, t: number): Game => {
+      const g = med(on, t);
+      setSeaMines(g, true);
+      const first = named(g, '1st Fleet'), s = subs(g);
+      expect(s.duty).toBe('raid');
+      s.base = first.base; s.home = first.home; s.port = first.port; s.zone = first.zone;
+      for (const f of fleetsOf(g, 'ITA')) if (f.ships.ss === 0) f.ready = 0.6;
+      command(g, sea(g, 'Eastern Mediterranean'));
+      return g;
+    };
+    let month = -1;
+    for (let t = 40; t < 70 && month < 0; t++) {
+      const g = boats(false, t);
+      aiMines(g, 'ITA');
+      if (subs(g).mined === t) month = t;
+    }
+    expect(month).toBeGreaterThanOrEqual(0);
+    const east = (g: Game): number => sea(g, 'Eastern Mediterranean');
+    const fields: string[][] = [];
+    for (const on of [false, true]) {
+      const g = boats(on, month);
+      const s = subs(g);
+      expect(keptOut(g, s, east(g), false)).toBe('air');
+      aiMines(g, 'ITA');
+      expect(s.mined, `on ${on}`).toBe(month);
+      expect(s.zone).toBe(east(g));
+      expect(atSea(s)).toBe(true);
+      fields.push((g.mines ?? []).filter((m) => m.nat === 'ITA').map((m) => g.seas[m.z].name));
+    }
+    expect(fields[1]).toEqual(fields[0]);
+    expect(fields[0]).toContain('Eastern Mediterranean');
+    // navalAI, the switch on, sends that same raider (its station there) to raid in that sea under those bombers.
+    const g = boats(true, month);
+    const s = subs(g);
+    s.station = east(g);
+    s.ready = 1;
+    navalAI(g, 'ITA');
+    expect(keptOut(g, s, east(g), false)).toBe('air');
+    expect([s.zone, s.stance]).toEqual([east(g), 'raid']);
+    // The same for Germany's U-boat Fleet, raiding where it lies under British bombers: it lays where it did, on and off.
+    const uboats = (on: boolean, t: number): { g: Game; ub: Fleet } => {
+      const h = startOpen(createGame(3, null));
+      setWar(h, 'GER', 'UK');
+      h.turn = t;
+      setStaffKeepsOrders(h, on);
+      setSeaMines(h, true);
+      for (const f of fleetsOf(h, 'GER')) if (f.duty !== 'raid') f.ready = 0.6;
+      const ub = named(h, 'U-boat Fleet');
+      expect(ub.duty).toBe('raid');
+      const wa = sea(h, 'Western Approaches');
+      for (let k = 0; k < 40 && airOver(h, wa, 'GER', true) - airOver(h, wa, 'GER', false) <= NAVY.air.avoid + 5; k++) h.nations.UK.air *= 1.5;
+      return { g: h, ub };
+    };
+    let laidAt = -1;
+    for (let t = 40; t < 70 && laidAt < 0; t++) {
+      const { g: h, ub } = uboats(false, t);
+      aiMines(h, 'GER');
+      if (ub.mined === t) laidAt = t;
+    }
+    expect(laidAt).toBeGreaterThanOrEqual(0);
+    const where: string[] = [];
+    for (const on of [false, true]) {
+      const { g: h, ub } = uboats(on, laidAt);
+      expect(atSea(ub)).toBe(true);
+      aiMines(h, 'GER');
+      expect(ub.mined, `on ${on}`).toBe(laidAt);
+      expect(keptOut(h, ub, ub.zone, false)).toBe('air');
+      where.push(h.seas[ub.zone].name);
+    }
+    expect(where[1]).toBe(where[0]);
   });
 
   it('the shadow: off, Italy\'s 2nd Fleet is set on the Mediterranean Fleet in the Libyan Sea though British bombers command it; on, it is not; with no bombers there, it is on and off', () => {
@@ -721,6 +801,59 @@ describe('the staff\'s other sorties read navalAI\'s keep-out too (item 7, desig
         expect(h.fleets.some((f) => f.nat === 'ITA' && f.shadow === fleet.id)).toBe(took);
       }
     }
+  });
+
+  it('the relay\'s relief for a shadow he ordered, his navy in his own hand: no admirals\' keep-out is read, so a fresh squadron takes over on and off; with the navy handed to his admirals it is read (the mend review, 27 Nov)', () => {
+    // (While he keeps the navy no admirals of his are at work: navalAI returns at its first line, and no keep-out holds
+    // any fleet of his. The relay carrying his own order on is his, ruling 8: "a player's order is his".)
+    const relay = (on: boolean, desk: boolean): { took: boolean; line: string; news: string[] } => {
+      const g = britain();
+      setWar(g, 'ITA', 'UK');
+      setStaffKeepsOrders(g, on);
+      setShadow(g, true);
+      setShadowRelay(g, true);
+      const mf = named(g, 'Mediterranean Fleet'), libyan = sea(g, 'Libyan Sea');
+      expect(sail(g, mf, mf.home, 'port')).toBe(true);
+      const seventh = detach(g, mf, { ca: 2 }, '7th Cruiser Squadron')!;
+      const fifteenth = detach(g, mf, { ca: 2 }, '15th Cruiser Squadron')!;
+      const quarry = named(g, '1st Fleet');
+      expect(sail(g, quarry, libyan, 'patrol')).toBe(true);
+      expect(orderShadowFleet(g, seventh.id, quarry.id)).toBe(true);
+      expect(seventh.zone).toBe(libyan);
+      fifteenth.ready = 1;
+      const h = loadGame(saveGame(g))!;
+      h.turn += SHADOW.relay.months;
+      if (desk) expect(setDesk(h, 'navy', true)).toBe(true);
+      expect(byHand(h, 'UK', 'navy')).toBe(!desk);
+      // Italy's bombers over the Libyan Sea, by more than the admirals' margin (navy.json air.avoid).
+      for (let k = 0; k < 40 && airOver(h, libyan, 'UK', true) - airOver(h, libyan, 'UK', false) <= NAVY.air.avoid + 5; k++) h.nations.ITA.air *= 1.5;
+      const relief = h.fleets.find((f) => f.id === fifteenth.id)!;
+      expect(atSea(relief)).toBe(false);
+      expect(keptOut(h, relief, libyan, false)).toBe('air');
+      expect(staffLeaves(h, relief)).toBe(false);
+      const line = shadowLine(h, h.fleets.find((f) => f.id === seventh.id)!);
+      const n = h.headlines.length;
+      shadowsFollow(h, 'UK');
+      expect(h.fleets.find((f) => f.id === seventh.id)!.shadow).toBeUndefined();
+      const took = relief.shadow === quarry.id;
+      if (took) {
+        expect(relief.zone).toBe(libyan);
+        expect(relief.ordered).toBe(true);
+      }
+      return { took, line, news: h.headlines.slice(n).map((x) => x.text) };
+    };
+    for (const on of [false, true]) {
+      const r = relay(on, false);
+      expect(r.took, `his own hand, on ${on}`).toBe(true);
+      expect(r.line).toContain('15th Cruiser Squadron, in harbour at');
+      expect(r.news.some((x) => x.includes('takes over shadowing') && x.includes('Contact is kept'))).toBe(true);
+    }
+    // (Handed to his admirals, the relief is theirs to send, and their keep-out holds, as for any staff sortie; whether
+    // a relief carrying his order on is his there too is the design director's to say.)
+    expect(relay(false, true).took).toBe(true);
+    const handed = relay(true, true);
+    expect(handed.took).toBe(false);
+    expect(handed.line).toContain('no fresh cruiser fleet lies in harbour to take over');
   });
 });
 

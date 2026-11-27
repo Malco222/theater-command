@@ -211,6 +211,10 @@ export function aiMines(g: Game, nat: string): void {
   // not override another's hold on a fleet. It reads navalAI's own test as the carriers' sortie reads it, its side's
   // strength there counted with it [navy.ts keptOut; the design director's item 7, 26 November 2026 17:57Z: every
   // sortie; this one is the base game's, so it takes this switch's row]. Off, nothing is read and the layer is as before.)
+  // A raider's boats are not held by it: navalAI never reads the keep-out for a raider, but sails it to its station
+  // whatever aircraft are over it, and the other sorties leave raiders out before they read it; so its submarines lay
+  // where they did [the mend review, 27 November 2026: navalAI's own keep-out, read as navalAI reads it, for every
+  // nation].
   const keeps = staffKeepsOrdersOn(g);
   const keptFrom = (f: Fleet, z: number): boolean => {
     const own = seaSide(g, z, nat, false).total + (f.zone === z && atSea(f) ? 0 : fleetPower(g, f)), foe = seaReckoned(g, z, nat).total; // (the enemy his side has found, as navalAI counts him: the enemy under your fog)
@@ -218,7 +222,7 @@ export function aiMines(g: Game, nat: string): void {
   };
   for (const z of want) {
     if (have.has(z)) continue;
-    const f = layers.find((x) => ruleOut(g, x, z) === null && !(keeps && keptFrom(x, z)));
+    const f = layers.find((x) => ruleOut(g, x, z) === null && !(keeps && x.duty !== 'raid' && keptFrom(x, z)));
     if (f && lay(g, f, z)) return;
   }
 }
