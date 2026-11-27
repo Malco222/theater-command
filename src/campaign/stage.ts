@@ -37,6 +37,14 @@ const subForced = C.process?.env?.TC_SUBSCENE ?? (globalThis as { TC_SUBSCENE?: 
 /** True where a run outside the browser starts with the submarine scene's record on. */
 export const SUBSCENE_ENV: boolean = subForced !== undefined && !!subForced && subForced !== '0';
 
+// The sea scene's record of a shelling (release 2, the shore guns; the sea scene thread's ask, 26 November 2026) is a
+// viewing setting as the submarine scene's is, kept outside the rules' save: the screen sets fleets.ts shoreScene before
+// the start. A run outside the browser can start with it on: TC_SHORESCENE=1 node ...
+const shoreForced = C.process?.env?.TC_SHORESCENE ?? (globalThis as { TC_SHORESCENE?: unknown }).TC_SHORESCENE;
+
+/** True where a run outside the browser starts with the sea scene's record of each shelling on. */
+export const SHORESCENE_ENV: boolean = shoreForced !== undefined && !!shoreForced && shoreForced !== '0';
+
 // The fortress rows (data/campaign/stage.json 'fortRows'): forced by TC_FORTS, as the far side's switch is by TC_FAR.
 const forts = (globalThis as { TC_FORTS?: unknown }).TC_FORTS ?? G.process?.env?.TC_FORTS;
 /** True where a grand campaign opens with the fortress rows (the flag is set as it opens: game.ts fortRows). */

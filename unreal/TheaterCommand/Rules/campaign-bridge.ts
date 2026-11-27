@@ -197,7 +197,7 @@ import { ROADS, roadsSet, seatGoals, seatLeftWords, seatOrder, seatView, setRoad
 import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
 import { orderCarrierStrikeFleet } from '../../../src/campaign/turn';
 import { galeLine, galeSeas, heavySeasOn, setHeavySeas } from '../../../src/campaign/heavyseas';
-import { setShoreGuns, shoreGunsOn } from '../../../src/campaign/fleets';
+import { setShoreGuns, shoreGunsOn, shoreScene } from '../../../src/campaign/fleets';
 import { setStaffKeepsOrders, staffKeepsOrdersOn } from '../../../src/campaign/navy';
 import { setVoyageLog, voyageLines, voyageOn } from '../../../src/campaign/voyage';
 import { ownWaterOn, sailorsOn, seaOrdersOn, setOwnWater, setSailors, setSeaOrders } from '../../../src/battle/sea/ticket';
@@ -14155,8 +14155,9 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const rep2 = what ? orderBombard(s, Number(part[1]), Number(part[2]), what) : null;
     ok = !!rep2;
     note = rep2 ? rep2.result : (what ? previewBombard(s, Number(part[1]), Number(part[2]), what)?.why : null) ?? 'The coast cannot be shelled now.';
-    // (the map shows the guns falling on the coast)
-    return { ok, note, fly, flies: [], open: '', shell: ok ? Number(part[2]) : -1, view: view() };
+    // (the map shows the guns falling on the coast; `report` is the new report's id in g.shoreReports, -1 where none was
+    // made, so the sea scene can stage that shelling: the sea scene thread's ask of 26 November 2026)
+    return { ok, note, fly, flies: [], open: '', shell: ok ? Number(part[2]) : -1, report: rep2 ? rep2.id : -1, view: view() };
   } else if (part[0] === 'fleetattack') {
     // (Release 2, fleetattack.ts) The fleet sent straight at an enemy fleet: fought at once. The map shows the guns over
     // the water and the ships that went down, as it does for the month's fights at sea.
@@ -15384,6 +15385,13 @@ const seaTable = seaOfferCalls({
 // is written and every save is as before, and the stager stands in from its data rows. The setting is the viewer's and
 // lives outside the save: the screen sets it at start and again after every load.
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).subSceneOn = (on: boolean) => { subScene.on = !!on; return { on: subScene.on }; };
+// (Release 2, the shore guns; the sea scene thread's ask of 26 November 2026) The sea scene's record of each shelling:
+// TC.shoreSceneOn(on) turns it on or off (fleets.ts shoreScene). On, every shelling's report (g.shoreReports, his own,
+// his staff's and the computer's) carries `look`, the facts the rules fixed, read by no rule; off, nothing is written and
+// every save is as before. As the submarine scene's (CampaignSession.cpp TellSubScene): the setting is the viewer's and
+// lives outside the save, so the screen is to tell the rules before every start and again after every load. Off until
+// the screen says so (no screen asks it yet: the sea scene's own piece of the 3D).
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).shoreSceneOn = (on: boolean) => { shoreScene.on = !!on; return { on: shoreScene.on }; };
 Object.assign((globalThis as Record<string, unknown>).TC as object, bargainCalls(game, view)); // (release 2: a neutral's bargains and volunteer legions on the map, Rules/bargains-look.ts)
 Object.assign((globalThis as Record<string, unknown>).TC as object, scrambleCalls(game, battleTable.airStartOn)); // (release 2: the scramble offer's stand-in, Rules/scramble-demo.ts)
 // (Release 2, the whole world; ruling B8 of 25 November 2026) TC.offers(), TC.offerTake(ids | 'all'), TC.offerDecline(ids | 'all'):

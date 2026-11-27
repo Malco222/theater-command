@@ -8,9 +8,10 @@ import type { Game, LostHull, SeaSide, Ships } from './types';
 import { farOn } from './world';
 
 type Big = 'bb' | 'cv';
-/** A change to a ship from a month on (the historian's check): a new name ('name') or a move to another fleet ('fleet'). */
-interface Later { from: number; name?: string; fleet?: string }
-export interface HullRow { name: string; crew: number; from?: number; fleet?: string; pair?: boolean; type?: 'battlecruiser'; later?: Later[] }
+/** A change to a ship from a month on (the historian's check): a new name ('name'), a move to another fleet ('fleet'), or a refit's number of main guns ('guns'). */
+interface Later { from: number; name?: string; fleet?: string; guns?: number }
+/** A ship of the record. `mm` and `guns`, her main guns' bore and number, wait for the historian's bores (the sea scene's ask): no row carries them yet. */
+export interface HullRow { name: string; crew: number; from?: number; fleet?: string; pair?: boolean; type?: 'battlecruiser'; later?: Later[]; mm?: number; guns?: number }
 const HULLS = data as unknown as { share: Record<Big, number[]>; crew: Record<Big, number>; navies: Record<string, Partial<Record<Big, HullRow[]>>>;
   /** The far chart's fleet for a class of a navy's ships, where it differs from the old chart's fleet the rows name: [nation][class][old fleet] = far fleet. */
   far?: Record<string, Partial<Record<Big, Record<string, string>>>> };
@@ -20,6 +21,29 @@ export function hullAt(r: HullRow, turn: number): { name: string; fleet?: string
   let name = r.name, fleet = r.fleet;
   for (const x of r.later ?? []) if (x.from <= turn) { name = x.name ?? name; fleet = x.fleet ?? fleet; }
   return { name, fleet };
+}
+
+/**
+ * The battleships of a fleet in a month as the record names them, for the sea scene's record of a shelling (release 2,
+ * fleets.ts shoreLook): the rows of her nation afloat that month (joined, and never named lost) whose fleet that month is
+ * this fleet, in the record's order, at most `n`, each with her bore and number of main guns where her row carries them.
+ * A look only: nothing is marked and nothing drawn. Fewer than `n` where the record puts fewer in the fleet.
+ */
+export function fleetHulls(g: Game, nat: string, fleet: string, n: number): { name: string; mm?: number; guns?: number }[] {
+  const out: { name: string; mm?: number; guns?: number }[] = [];
+  const rows = HULLS.navies[nat]?.bb ?? [];
+  // (On the far chart her fleet is the far chart's for the old chart's fleet the row names, as nameLosses reads it.)
+  const far = farOn(g) ? HULLS.far?.[nat]?.bb : undefined;
+  for (let i = 0; i < rows.length && out.length < n; i++) {
+    const r = rows[i];
+    if ((r.from ?? 1) > g.turn || g.flags[`hull:${nat}:bb:${i}`] !== undefined) continue;
+    const at = hullAt(r, g.turn);
+    if ((at.fleet !== undefined && far?.[at.fleet] !== undefined ? far[at.fleet] : at.fleet) !== fleet) continue;
+    let guns = r.guns;
+    for (const x of r.later ?? []) if (x.from <= g.turn && x.guns !== undefined) guns = x.guns;
+    out.push({ name: at.name, ...(r.mm !== undefined ? { mm: r.mm } : {}), ...(guns !== undefined ? { guns } : {}) });
+  }
+  return out;
 }
 
 /** A number from 0 to 1 that the same game and key always give, drawn apart from the war's own dice. */

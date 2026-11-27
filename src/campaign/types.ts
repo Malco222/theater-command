@@ -1105,6 +1105,76 @@ export interface ShoreReport {
   city?: { region: number; added: number; now: number };
   /** The shore guns (release 2, fleets.ts shoreSpot; written only with them on): the share of the effect the spotting of the fall of shot kept, 0..1. */
   spot?: number;
+  /**
+   * The sea scene's record of this shelling (release 2, fleets.ts shoreLook; the sea scene thread's ask of 26 November
+   * 2026): written only while the 3D's scene record is on (fleets.ts shoreScene, set by TC.shoreSceneOn before the
+   * start), read by no rule. Off, it is never written and every save is as before.
+   */
+  look?: ShoreLook;
+}
+
+/** Whose shelling it was: the player's own order ('hand'), his staff's with the navy desk handed to them ('staff'), or a computer nation's ('ai'). */
+export type ShoreBy = 'hand' | 'staff' | 'ai';
+
+/** A ship that fired in a shelling, as the sea scene stages her (ShoreLook.fired). Only battleships, cruisers and destroyers carry shore guns. */
+export interface ShoreShip {
+  cls: 'bb' | 'ca' | 'dd';
+  /** A battleship's name that month where the record of names (hulls.json) puts her in this fleet; absent for any other. */
+  name?: string;
+  /** Her main guns' bore in millimetres and their number, from her hulls.json row where it carries them; absent until the historian's bores are in. */
+  mm?: number;
+  guns?: number;
+}
+
+/**
+ * A shelling as the sea scene stages it (release 2, the shore guns; the sea scene thread's ask, 26 November 2026, and
+ * the navy rulings of 13:47Z): the facts fixed by the rules, so the scene draws what was done. A record only: no rule
+ * reads it, and nothing here moves a die.
+ */
+export interface ShoreLook {
+  /** The fleet's id (the report keeps its name). */
+  fleetId: number;
+  by: ShoreBy;
+  /** Every battleship, cruiser and destroyer that stood in, battleships first: one entry a ship. Carriers and submarines stand in but fire nothing, and are left out. */
+  fired: ShoreShip[];
+  /** The ships of the fleet split off and kept out of the shelling, by class. The rules stand the whole fleet in, so every count is 0. */
+  split: Ships;
+  /** The coast's batteries: their fortress level (0 for none), and whether they fired back (always, where the level is above 0). */
+  fort: { level: number; fired: boolean };
+  outcome: {
+    /** What the batteries sank (cruisers and destroyers only; the report's `sunk`). */
+    sunk: Ships;
+    /** The ships hit that the fleet's damage control kept afloat (ruling 240), by class. */
+    kept: Ships;
+    /**
+     * The final share the rules applied, 0..1, used as it is: troops, the cut in organisation (at most about 0.3; the
+     * draw of +-15% follows the cap, so up to 0.345); a city, the share of its output stopped (at most 0.45); a town's
+     * defences, the share of a bombardment in full laid on its works (siege.ts TownHit.share).
+     */
+    share: number;
+    /** The readiness the batteries' fire on its battleships cost the fleet (the shore guns, ruling 7: struck, never sunk). Absent where none. */
+    struck?: number;
+  };
+  conditions: {
+    /** Never written: the rules keep no hour of the day. */
+    hour?: number;
+    /** 'gale' where a gale blows over the fleet's sea this month (heavyseas.ts inGale), else 'normal': the rules keep no other state of the sea. With the shore guns on, a gale stops the guns, so a report is never 'gale'. */
+    sea: 'gale' | 'normal';
+    /** The shore guns on only: shoreSpot's share, 0..1, of the effect the spotting of the fall of shot kept (the report's `spot`). Absent with them off: the rules read no spotting. */
+    spot?: number;
+    /** The shore guns on only: the eyes in the air that spotted for the guns (shoreSpot's), 'carrier' or 'sky', or null for none (a closed sky keeps them down). Absent with them off. */
+    air?: 'carrier' | 'sky' | null;
+    /**
+     * The sky over the coast for the fleet's side, as the air rules read it: 'closed' under a closed sky (only with the
+     * weather on), 'won' where an invader of its side has won it (air.ts skyOver), 'held' where nobody has won it and its
+     * side holds it against every nation shelled (air.ts skyHeld), else null.
+     */
+    sky: 'held' | 'won' | 'closed' | null;
+  };
+  /** A number for staging, the same for the same war, month, fleet and coast: a hash of those, never one of the war's dice. */
+  seed: number;
+  /** Never written: the rules keep no count of salvos for a shelling. */
+  salvos?: number;
 }
 
 /** A battleship or a carrier that went down: her name (null once the record of names runs out), her crew and the men lost with her (hulls.ts). */

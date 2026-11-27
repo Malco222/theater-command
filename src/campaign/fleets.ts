@@ -8,12 +8,14 @@
 
 import { byHand } from './depth';
 import { tenthPct } from '../core/math';
+import { hashString } from '../core/rng';
 import { turnToDate, type TicketLine } from '../core/ticket';
 import fleetData from '../../data/campaign/fleets.json';
-import { AIRWAR, carrierRules, raid as stopOutput, skyHeld } from './air';
+import { AIRWAR, carrierRules, raid as stopOutput, skyHeld, skyOver } from './air';
 import { bareBrief, bareLine, bareOf, deckWorth, fleetKnown, moveWings, seaPicture, wingCards, wingShare, wingsAshore, type WingCard } from './carriers';
 import { allied, atWar, headline, placeName, routineNews, worksFor } from './game';
 import { inGale } from './heavyseas';
+import { fleetHulls } from './hulls';
 import { SIGHT, fogOn, sightOf } from './intel';
 import {
   laneCounts,
@@ -26,7 +28,8 @@ import { dcOf } from './tech';
 import { townName } from './towns';
 import { cityHit, type CityHit } from './repairs';
 import { joinStars, splitStars, starRow, type StarRow } from './stars';
-import type { Corps, Fleet, Game, Region, ShipClass, Ships, ShoreReport, Stance, FleetStance } from './types';
+import { SHORESCENE_ENV } from './stage';
+import type { Corps, Fleet, Game, Region, ShipClass, Ships, ShoreBy, ShoreLook, ShoreReport, ShoreShip, Stance, FleetStance } from './types';
 import { skyAt, skyAtSea, skyBattleLine, zoneOfSea } from './weather';
 import { seaWhat, seaWhere } from './sea-words';
 import { FAR_SEAS_FIRST } from './world';
@@ -624,8 +627,54 @@ export function planBombard(g: Game, f: Fleet, r: Region, what?: ShoreTarget, vi
   return plan;
 }
 
-/** Stands a fleet in to a coast and shells the troops there, or the works of its city. Returns the report, or null if it cannot be done. */
-export function bombard(g: Game, f: Fleet, r: Region, what: ShoreTarget, viewer: string | null = null): ShoreReport | null {
+// ---- The sea scene's record of a shelling (release 2, the shore guns) ------------------------------------------
+// The sea scene thread stages a look-only bombardment from a shelling's report (its ask of 26 November 2026, and the
+// navy rulings of 13:47Z). As with the submarine scene's record (navy.ts subScene), its viewing setting lives outside the
+// rules' save and no rule reads what is written: while it is on, each shelling's report carries `look`, the facts the
+// rules fixed; off, nothing is written and every save is as before.
+
+/** The sea scene's record of each shelling: set by the screen before the start (TC.shoreSceneOn; a run outside the browser by TC_SHORESCENE=1). */
+export const shoreScene = { on: SHORESCENE_ENV };
+
+/** The sky over a coast for a fleet's side, as the air rules read it against the nations shelled (ShoreLook.conditions.sky). */
+function skyLook(g: Game, f: Fleet, r: Region, nats: readonly string[]): ShoreLook['conditions']['sky'] {
+  if (skyAt(g, r.id) === 'closed') return 'closed';
+  const won = skyOver(g, r.id);
+  if (won !== null) return allied(g, won, f.nat) ? 'won' : null;
+  return nats.length > 0 && nats.every((foe) => skyHeld(g, f.nat, r.id, foe)) ? 'held' : null;
+}
+
+/** The ships that fired, battleships first, one entry a ship: a battleship named where the record puts her in this fleet. */
+function firedOf(g: Game, f: Fleet, ships: Ships): ShoreShip[] {
+  const named = fleetHulls(g, f.nat, f.name, ships.bb);
+  const out: ShoreShip[] = [];
+  for (let k = 0; k < ships.bb; k++) out.push({ cls: 'bb', ...(named[k] ?? {}) });
+  for (const cls of ['ca', 'dd'] as const) for (let k = 0; k < ships[cls]; k++) out.push({ cls });
+  return out;
+}
+
+/** A shelling as the sea scene stages it, from what bombard fixed: read only, nothing drawn and nothing changed. */
+function shoreLook(g: Game, f: Fleet, r: Region, what: ShoreTarget, by: ShoreBy, ships: Ships, plan: ShorePlan, sunk: Ships, kept: Ships, share: number, wear: number): ShoreLook {
+  const sp = plan.spot;
+  return {
+    fleetId: f.id, by, fired: firedOf(g, f, ships), split: none(),
+    fort: { level: plan.fort, fired: plan.reply > 0 },
+    outcome: { sunk: { ...sunk }, kept: { ...kept }, share, ...(wear > 0 ? { struck: wear } : {}) },
+    conditions: {
+      sea: inGale(g, f.zone) ? 'gale' : 'normal',
+      ...(sp ? { spot: sp.spot, air: sp.closed ? null : sp.air } : {}),
+      sky: skyLook(g, f, r, shelledNats(r, what, foesAt(g, r, f.nat))),
+    },
+    seed: hashString(`shore:${g.seed}:${g.turn}:${f.id}:${r.id}`),
+  };
+}
+
+/**
+ * Stands a fleet in to a coast and shells the troops there, or the works of its city. Returns the report, or null if it
+ * cannot be done. `by` is whose shelling it is, for the sea scene's record only: by default the player's own order for
+ * his nation's fleet, a computer's for any other.
+ */
+export function bombard(g: Game, f: Fleet, r: Region, what: ShoreTarget, viewer: string | null = null, by?: ShoreBy): ShoreReport | null {
   if (whyNotBombard(g, f, r, what, viewer)) return null;
   const plan = planBombard(g, f, r, what, viewer);
   const rng = seaRng(g, `shell:${f.id}:${r.id}`);
@@ -635,6 +684,8 @@ export function bombard(g: Game, f: Fleet, r: Region, what: ShoreTarget, viewer:
   const defNat = !sp || atWar(g, f.nat, r.ctrl) ? r.ctrl : foesAt(g, r, f.nat)[0]?.nat ?? r.ctrl;
   let cut = 0, divs = 0, output = 0, nation = 0, works: number | undefined, result: string;
   let city: CityHit | null = null;
+  // (The sea scene's record: the final share the rules applied, as ShoreLook.outcome.share reads it.)
+  let applied = 0;
   if (what === 'troops') {
     const foes = foesAt(g, r, f.nat);
     const drawn = shellCut(r, foes, plan.guns) * rng.range(0.85, 1.15);
@@ -648,6 +699,7 @@ export function bombard(g: Game, f: Fleet, r: Region, what: ShoreTarget, viewer:
       divs += c.divs;
     }
     cut = base;
+    applied = base;
     result = cut > 0
       ? `The shelling cut the organisation of ${foes.length === 1 ? foes[0].name : `the ${foes.length} corps`} at ${r.name} by ${Math.round(cut * 100)}%${foes.some((c) => c.dug || c.kind === 'fort') ? ', less where they are dug in or under concrete' : ''}. They fight the weaker for it until they have rested.`
       : 'The guns found little to hit.';
@@ -655,11 +707,13 @@ export function bombard(g: Game, f: Fleet, r: Region, what: ShoreTarget, viewer:
     const share = townShare('shell', plan.guns);
     const hit = hitTown(g, r, 'shell', (sp ? share * worksSpot(sp) : share) * rng.range(0.85, 1.15));
     works = hit.works; cut = hit.org; divs = hit.divs;
+    applied = hit.share;
     result = townHitText(g, r, hit, 'shells', true);
     // Damaged cities: the shells that break down its works fall on its streets too.
     city = cityHit(g, r, 'shell', hit.share);
   } else {
     output = plan.output; nation = plan.nation;
+    applied = output;
     stopOutput(g, f.nat, r.ctrl, nation);
     result = output > 0 ? `The shelling stopped ${Math.round(output * 100)}% of ${r.name}'s output for a month: ${tenthPct(nation)} of ${g.nations[r.ctrl].adj} production.` : '';
     // Damaged cities: the shells on the works leave the town damaged until it is repaired.
@@ -692,6 +746,8 @@ export function bombard(g: Game, f: Fleet, r: Region, what: ShoreTarget, viewer:
   if (city) rep.city = { region: city.region, added: city.added, now: city.now };
   // (The shore guns, ruling 0: written only with them on.)
   if (sp) rep.spot = sp.spot;
+  // (The sea scene's record, release 2: written only while the 3D's scene record is on, and read by no rule.)
+  if (shoreScene.on) rep.look = shoreLook(g, f, r, what, by ?? (f.nat === g.human ? 'hand' : 'ai'), before, plan, sunk, kept, applied, wear);
   g.shoreReports.push(rep);
   const adj = g.nations[defNat].adj;
   // (Rider 3: 'its' only where the sentence just before names the fleet; after the batteries' line, "the fleet's".)
@@ -928,6 +984,8 @@ export function shoreAI(g: Game, nat: string, gunline: GunLine | null = null): v
   const jobs = on ? namedCrossingSeas(g, nat) : null;
   if (jobs && gunline) for (const z of gunline.seas) jobs.add(z);
   const keptFor = (f: Fleet, z: number, r: Region): boolean => !!jobs && jobs.has(z) && readyAfter(g, f, r) < B.minReady;
+  // (The sea scene's record: the player's nation here is his staff's, with the navy desk handed to them.)
+  const by: ShoreBy = nat === g.human ? 'staff' : 'ai';
   for (const f of fleetsOf(g, nat)) {
     if (f.ready < bar || f.shelled === g.turn || gunsRaw(f.ships) < least) continue;
     if (keeps && staffLeaves(g, f)) continue;
@@ -941,7 +999,7 @@ export function shoreAI(g: Game, nat: string, gunline: GunLine | null = null): v
         const v = worth(r);
         if (on ? ahead(r, v, best, bv) : v > bv) { bv = v; best = r; }
       }
-      if (best) bombard(g, f, best, aim(best), viewer);
+      if (best) bombard(g, f, best, aim(best), viewer, by);
       continue;
     }
     // A fleet lying in harbour with the guns for it puts to sea for the month to shell such a coast, but only into
@@ -966,7 +1024,7 @@ export function shoreAI(g: Game, nat: string, gunline: GunLine | null = null): v
       // (A fleet at sea sees the coasts of its sea: the sight is worked out again.)
       sight = null;
       if (says) f.why = [g.turn, sortieWhy(g, at, best, aim(best))];
-      bombard(g, f, best, aim(best), viewer);
+      bombard(g, f, best, aim(best), viewer, by);
     }
   }
 }
