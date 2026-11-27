@@ -1625,3 +1625,9 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    Look for (`-TheaterAirBombRun`, then `-TheaterAirNoBombRun`): Bremen's B-17s on their run from a chase on one and
    from the strategy camera: the box's doors swinging down together; the lead's stick first, then the rest; after her
    last bomb her doors still open a breath while she flies on level, then shutting slowly as she rolls into the turn.
+   Mended after review: the row's Unreal side had no cloud test (the runs above set the row on the Show directly), so
+   a battle that stopped reading the card, or a row that shipped on, would have passed every check. air_bomb_run_test
+   --source now reads LandLive.cpp and AirBattle.cpp, as air_b17_fine_test does for its row, and fails unless the row
+   is on the card off by default (-TheaterAirNoBombRun, false, -TheaterAirBombRun) under its "fly" key, the battle
+   reads flyBombRun, and BeginReplay and BeginLiveCall each set it on the Show after AirFeed::Apply, saying so in the
+   log only when on. run.sh calls it on its own, outside the byte-held row-off report. Nothing in the game changed.

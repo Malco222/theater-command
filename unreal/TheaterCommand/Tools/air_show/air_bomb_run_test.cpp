@@ -21,6 +21,10 @@
 // last bomb leaves, as before. run.sh holds its report with the row off to the byte with what ccc391215's own Battle
 // files gave (data/bomb-run-off-ccc391215.txt); built against Battle files from before the row
 // (AIR_PROBE_NO_BOMB_RUN_ROW), the row is never set.
+//
+// Or: air_bomb_run_test --source <Source/TheaterCommand>, the row's Unreal side read from its source (SourceChecks):
+// the row on the card and off by default, the air battle reading it, and setting it on the Show as each battle opens.
+// run.sh calls it on its own, so the row-off report above stays the byte-held one.
 
 #include "Battle/AirFeed.h"
 #include "Battle/AirGround.h"
@@ -77,13 +81,85 @@ namespace
 		double FirstAt = -1.0;
 		int LeadThen = -1;      // the bomber at its head as its first bomb left
 	};
+
+	bool ReadText(const std::string& Path, std::string& Out)
+	{
+		std::ifstream In(Path, std::ios::binary);
+		if (!In) return false;
+		std::stringstream Text;
+		Text << In.rdbuf();
+		Out = Text.str();
+		return true;
+	}
+
+	/** Where Word stands in Text, each time, in order. */
+	std::vector<size_t> Places(const std::string& Text, const std::string& Word)
+	{
+		std::vector<size_t> At;
+		for (size_t P = Text.find(Word); P != std::string::npos; P = Text.find(Word, P + Word.size())) At.push_back(P);
+		return At;
+	}
+
+	/** Whether a function's body (from its heading to its closing brace in the first column) holds At. */
+	bool Within(const std::string& Text, const std::string& Heading, size_t At)
+	{
+		const size_t From = Text.find(Heading);
+		if (From == std::string::npos) return false;
+		const size_t To = Text.find("\n}\n", From);
+		return At > From && At < To;
+	}
+
+	void SourceCheck(bool bOk, const char* What, const std::string& Detail, int& Failed)
+	{
+		std::printf("  %s: %s (%s)\n", bOk ? "pass" : "FAIL", What, Detail.c_str());
+		if (!bOk) ++Failed;
+	}
+
+	/**
+	 * The row's Unreal side, from its source (air_bomb_run_test --source <Source/TheaterCommand>; it cannot be built
+	 * here). As air_b17_fine_test does for the finer B-17's row, these count lines of text: they show the lines are
+	 * there, not that the code behaves, and a harmless reformat breaks them (then mend the text here). The row-off runs
+	 * above set the row on the Show directly, so without these a battle that never read the card, or a row that shipped
+	 * on, would pass every check.
+	 */
+	int SourceChecks(const std::string& Source)
+	{
+		std::string Rules, Battle;
+		const bool bRead = ReadText(Source + "/Battle/LandLive.cpp", Rules) && ReadText(Source + "/Battle/AirBattle.cpp", Battle);
+		std::printf("the bomb run's row on the Unreal side, from its source (%s)\n", Source.c_str());
+		int Failed = 0;
+		SourceCheck(bRead, "LandLive.cpp and AirBattle.cpp read", Source + "/Battle", Failed);
+		if (bRead)
+		{
+			const size_t Row = Places(Rules, "TEXT(\"flyBombRun\"), TEXT(\"Bomb bay doors shut once the bay is clear\")").size();
+			const size_t Off = Places(Rules, "TEXT(\"TheaterAirNoBombRun\"), false, TEXT(\"TheaterAirBombRun\")").size();
+			const size_t Skip = Places(Rules, "if (RuleKey.StartsWith(TEXT(\"fly\"), ESearchCase::CaseSensitive)").size();
+			SourceCheck(Row == 1 && Off == 1 && Skip == 1, "the row on the card, off unless asked (-TheaterAirBombRun), and never sent to the land rules (its \"fly\" key)",
+				std::to_string(Row) + " row, " + std::to_string(Off) + " off by default, " + std::to_string(Skip) + " skip in LandLive.cpp", Failed);
+			const size_t Read = Places(Battle, "return FLandLive::RuleNow(TEXT(\"flyBombRun\"));").size();
+			SourceCheck(Read == 1, "the air battle reads the card's flyBombRun", std::to_string(Read) + " in AirBattle.cpp", Failed);
+			const std::vector<size_t> Fed = Places(Battle, "AirFeed::Apply(S.Board, S.Show);");
+			const std::vector<size_t> Set = Places(Battle, "S.Show.SetBombRun(BombRunOn());");
+			const bool bEach = Fed.size() == 2 && Set.size() == 2 && Within(Battle, "bool AAirBattle::BeginReplay(", Fed[0])
+				&& Within(Battle, "bool AAirBattle::BeginReplay(", Set[0]) && Fed[0] < Set[0] && Within(Battle, "bool AAirBattle::BeginLiveCall(", Fed[1])
+				&& Within(Battle, "bool AAirBattle::BeginLiveCall(", Set[1]) && Fed[1] < Set[1];
+			SourceCheck(bEach, "the row set on the Show as each battle opens (a recording's, BeginReplay, and a live one's, BeginLiveCall), after the board is fed to it",
+				std::to_string(Set.size()) + " SetBombRun, " + std::to_string(Fed.size()) + " AirFeed::Apply in AirBattle.cpp", Failed);
+			const size_t Said = Places(Battle, "if (Show.BombRun())").size(), Logs = Places(Battle, "LogBombRun(S.Show);").size();
+			SourceCheck(Said == 1 && Logs == 2, "said in the log only with the row on (off, the log is as it was)",
+				std::to_string(Said) + " guard, " + std::to_string(Logs) + " LogBombRun in AirBattle.cpp", Failed);
+		}
+		std::printf("%s\n", Failed ? "SOME CHECKS FAILED" : "ALL CHECKS PASSED");
+		return Failed ? 1 : 0;
+	}
 }
 
 int main(int Argc, char** Argv)
 {
+	if (Argc == 3 && std::string(Argv[1]) == "--source") return SourceChecks(Argv[2]);
 	if (Argc < 3)
 	{
-		std::fprintf(stderr, "usage: air_bomb_run_test <recording.json> <bomb run 0|1> [fps]\n");
+		std::fprintf(stderr, "usage: air_bomb_run_test <recording.json> <bomb run 0|1> [fps]\n       air_bomb_run_test --source <Source/TheaterCommand>\n");
 		return 2;
 	}
 	const std::string Path = Argv[1];

@@ -225,6 +225,9 @@ elif ! cmp -s "$OUT/bomb-run-off.txt" "$HERE/data/bomb-run-off-ccc391215.txt"; t
 else
   echo "pass: with the bomb run's row off, Bremen's and Oahu's runs are ccc391215's, to the byte"
 fi
+# (its Unreal side, from the source: the row on the card, off by default, read by the air battle and set on the Show as
+# a recording's battle and a live one open; on its own, outside the byte-held report above)
+"$OUT/air_bomb_run_test" --source "$SRC" || STATUS=1
 mkdir -p "$OUT/bomb-run"
 for F in "$@"; do
   if AIR_SHOW_BOMB_RUN=1 "$OUT/air_show_test" "$F" "$OUT/bomb-run" > "$OUT/bomb-run/$(basename "$F" .json).txt"; then
