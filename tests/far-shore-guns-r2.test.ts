@@ -7,11 +7,13 @@ import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 
 import { beforeAll, describe, expect, it } from 'vitest';
-import { setShoreGuns, whyNotBombard } from '../src/campaign/fleets';
-import { assess, atWar, createGame, relocate, resolveBattle } from '../src/campaign/game';
+import { setShoreGuns, shoreAI, whyNotBombard } from '../src/campaign/fleets';
+import { assess, atWar, createGame, declareWar, relocate, resolveBattle } from '../src/campaign/game';
 import { gunfireOver } from '../src/campaign/gunfire';
 import { setHeavySeas } from '../src/campaign/heavyseas';
-import { inPassage, passageWhy } from '../src/campaign/navy';
+import { setStop } from '../src/campaign/history';
+import { NAVY, inPassage, namedCrossingSeas, passageWhy, seaPath } from '../src/campaign/navy';
+import { hopAims } from '../src/campaign/pacific';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { humanUp, orderRebase, stepAI } from '../src/campaign/turn';
@@ -73,5 +75,62 @@ describe('a fleet in passage gives no gunfire from the sea (the shore guns, ruli
     expect(f.fired).toBeUndefined();
     expect(f.ready).toBe(1);
     expect(inPassage(f)).toBe(true);
+  });
+});
+
+describe('the staff shells the beach of a Pacific hop it has named, as it shells its named crossing (ruling 8(d))', () => {
+  /**
+   * The far side at stop 1, August 1942 (month 36), Japan at war with the Allies and holding Guadalcanal with a corps on
+   * it in the open; America's Pacific Fleet on patrol, fit, on the sea off the beach on the way from Samoa. `how`: how
+   * America's staff names the crossing from Samoa to Guadalcanal: a Pacific hop (pacific.ts, st:hop and st:hopQ), the
+   * second front's crossing (ai.ts takeAim, st:aim and st:quay), or none.
+   */
+  function solomons(how: 'hop' | 'aim' | 'none'): { g: Game; f: Fleet; gu: Region; beach: number } {
+    const g = startOpen(createGame(3, null));
+    setStop(g, 1, true);
+    g.turn = 36;
+    for (const e of ['USA', 'UK', 'NED', 'AUS', 'NZL']) if (!atWar(g, 'JAP', e)) declareWar(g, 'JAP', e);
+    g.turn = 36;
+    setShoreGuns(g, true);
+    setHeavySeas(g, false);
+    const gu = g.byName['Guadalcanal'], samoa = g.byName['Samoa'];
+    gu.ctrl = 'JAP';
+    g.byName['Guam'].ctrl = 'JAP';
+    for (const k of Object.keys(g.flags)) if (k.startsWith('st:aim') || k.startsWith('st:quay') || k.startsWith('st:hop')) delete g.flags[k];
+    if (how === 'hop') { g.flags['st:hop:USA:0'] = gu.id + 1; g.flags['st:hopQ:USA:0'] = samoa.id + 1; }
+    if (how === 'aim') { g.flags['st:aim:USA'] = gu.id + 1; g.flags['st:quay:USA'] = samoa.id + 1; }
+    const path = seaPath(g, 'USA', samoa, gu, { max: NAVY.landing.range, surprise: true })!;
+    expect(path).not.toBeNull();
+    const beach = path[path.length - 1];
+    const c = g.corps.find((x) => x.nat === 'JAP' && !x.dead && x.kind === 'inf')!;
+    relocate(g, c, gu);
+    c.org = 0.9; c.dug = false;
+    const f = named(g, 'USA', 'Pacific Fleet');
+    for (const x of g.fleets) if (x.nat !== 'USA' && x.zone === beach) { x.zone = x.home; x.stance = 'port'; }
+    f.base = g.byName['Pearl Harbor'].id; f.port = 'Pearl Harbor';
+    f.zone = beach; f.station = beach; f.stance = 'patrol'; f.ready = 1;
+    delete f.shelled;
+    f.ships.bb = Math.max(f.ships.bb, 4);
+    return { g, f, gu, beach };
+  }
+  const shelled = (g: Game): string[] => {
+    const from = g.shoreReports.length;
+    shoreAI(g, 'USA');
+    return g.shoreReports.slice(from).filter((x) => x.nat === 'USA').map((x) => `${g.regions[x.region].name}:${x.what}`);
+  };
+
+  it('its named crossing\'s beach is shelled before the landing; with no crossing named nothing is (the controls)', () => {
+    const aim = solomons('aim');
+    expect(whyNotBombard(aim.g, aim.f, aim.gu, 'troops', 'USA')).toBeNull();
+    expect(shelled(aim.g)).toEqual(['Guadalcanal:troops']);
+    expect(shelled(solomons('none').g)).toEqual([]);
+  });
+
+  it('a hop named to the same beach is a named crossing for the guns as it is for the fleets held ready off it', () => {
+    const { g, gu, beach } = solomons('hop');
+    expect(hopAims(g, 'USA').map((a) => a.to.id)).toEqual([gu.id]);
+    // (Ruling 8(e) already reads the hop as a named job: its beach's sea is among the staff's named crossing seas.)
+    expect(namedCrossingSeas(g, 'USA').has(beach)).toBe(true);
+    expect(shelled(g)).toEqual(['Guadalcanal:troops']);
   });
 });

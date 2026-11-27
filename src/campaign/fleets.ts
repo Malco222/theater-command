@@ -24,6 +24,7 @@ import {
 } from './navy';
 import { lanesTo } from './resources';
 import { SIEGE, besieged, besiegerOf, breachOf, hitTown, planTownHit, siegeRules, siegeView, townHeld, townHitText, townShare, townWorksPhrase, type TownHit, garrisonOf } from './siege';
+import { hopAims } from './pacific';
 import { dcOf } from './tech';
 import { townName } from './towns';
 import { cityHit, type CityHit } from './repairs';
@@ -521,7 +522,9 @@ export function batteriesHarm(g: Game, nat: string, share: number, p: number): {
  * enemy hands: the computer's admirals shell them before the landing (ruling 8(d), the shore guns), every month the
  * crossing stays named, and not the month it is not. The flags are the whole of it: a beach lapses when the staff gives
  * it up (takeAim's half year, the crossing's own life) or lands, and shoreAI keeps no count of months of its own [the
- * design director's item 4, 26 November 2026 17:57Z].
+ * design director's item 4, 26 November 2026 17:57Z]. The Pacific's hops are beaches too, each a crossing of its own,
+ * as crossings and the air staff read them (pacific.ts hopAims, a shore still the enemy's): none while the far side is
+ * off [the join of the shore guns onto the Play line, 27 November 2026].
  */
 function beachesOf(g: Game, nat: string): Set<number> {
   const out = new Set<number>();
@@ -529,6 +532,7 @@ function beachesOf(g: Game, nat: string): Set<number> {
     const aim = g.regions[(g.flags[`st:aim:${nat}${sfx}`] ?? 0) - 1], quay = g.regions[(g.flags[`st:quay:${nat}${sfx}`] ?? 0) - 1];
     if (aim && quay && atWar(g, nat, aim.ctrl)) out.add(aim.id);
   }
+  for (const { to } of hopAims(g, nat)) out.add(to.id);
   return out;
 }
 
