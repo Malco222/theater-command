@@ -23,6 +23,15 @@ import { startOpen } from '../src/campaign/staff';
 import { makeTask, releaseTask, setTaskForce } from '../src/campaign/taskforce';
 import { beginHuman, humanUp, orderFleet, orderRebase, orderTaskForce, stepAI } from '../src/campaign/turn';
 import type { Corps, Fleet, Game, Region } from '../src/campaign/types';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+type Page = { sections: { heading: string; rows: { lines: string[] }[] }[] } | null;
+const TC = (): { load: (t: string) => unknown; page: (id: string) => Page } => (globalThis as unknown as { TC: { load: (t: string) => unknown; page: (id: string) => Page } }).TC;
+/** The fleet page's THE STAFF'S PLAN row as the 3D shows it, read from the war's save. */
+const planRow = (g: Game, f: Fleet): string[] | undefined => {
+  TC().load(saveGame(g));
+  return TC().page(`fleet:${f.id}`)?.sections.find((x) => x.heading === "THE STAFF'S PLAN")?.rows[0]?.lines;
+};
 
 /** Japan at the table on the far chart, at war with China from the start (seed 3: September 1939), in its month. */
 let japanText = '';
@@ -179,11 +188,15 @@ describe('the book\'s base moves wait for a task force of his after the hand-ove
       if (!on) {
         // (Off, as the Play line has it: the book's row moves the fleet that is not kept by hand.)
         expect(cf.base).toBe(mombasa(g));
+        expect(planRow(g, cf)).toBeUndefined();
         continue;
       }
       expect([cf.base, cf.stance, cf.task?.zone]).toEqual([singapore, 'patrol', zoneOf(g, 'natuna')]);
       expect(cf.planBase?.base).toBe('Mombasa');
       expect(g.headlines.slice(news).map((h) => h.text)).toContain(`After the raid on Ceylon the China Fleet withdraws to Kilindini, by the staff's plan. The China Fleet is a task force under your standing order, so it stays at ${g.regions[singapore].name}: release the task force and it goes to Mombasa, or move its base there yourself.`);
+      // (His fleet page says it as the news does: release the task force, not hand it back, which he cannot do now
+      // that the hand-over has cleared his order [the review of the Play-line head, 27 November 2026].)
+      expect(planRow(g, cf)?.[1]).toBe("It is a task force under your standing order: release the task force and it goes there with your admirals' next month.");
       // Released, it is the admirals' again, and the move that waited is made the next month.
       expect(releaseTask(g, cf)).toBe(true);
       g.turn = 34;

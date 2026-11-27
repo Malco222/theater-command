@@ -198,7 +198,7 @@ import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
 import { orderCarrierStrikeFleet } from '../../../src/campaign/turn';
 import { galeLine, galeSeas, heavySeasOn, setHeavySeas } from '../../../src/campaign/heavyseas';
 import { setShoreGuns, shoreGunsOn, shoreScene } from '../../../src/campaign/fleets';
-import { fleetName, setStaffKeepsOrders, staffKeepsOrdersOn } from '../../../src/campaign/navy';
+import { fleetName, keptByOrder, setStaffKeepsOrders, staffKeepsOrdersOn } from '../../../src/campaign/navy';
 import { setVoyageLog, voyageLines, voyageOn } from '../../../src/campaign/voyage';
 import { ownWaterOn, sailorsOn, seaOrdersOn, setOwnWater, setSailors, setSeaOrders } from '../../../src/battle/sea/ticket';
 import { bomberOf, fighterOf } from '../../../src/battle/air/doctrine';
@@ -9567,7 +9567,12 @@ function fleetPage(s: Game, id: number): Page | null {
     nat: card.nat, title: waits.region.name,
     lines: [
       `${waits.words} (${turnToDate(waits.turn).label}).`,
-      staffRunsDesk(s, 'navy') ? 'You keep it under your own orders: hand it back to your admirals and it goes there with their next month.' : 'You run the navy yourself: the move is yours to make.',
+      // (With the staff keeping to fleets with an order, a task force of his waits too, after the hand-over: navy.ts
+      // keptByOrder, as bookWaits's news says it [the review of the join onto the Play line, 27 November 2026]. Off, a
+      // fleet that waits under his admirals is one he keeps by hand, as before.)
+      !staffRunsDesk(s, 'navy') ? 'You run the navy yourself: the move is yours to make.'
+        : fb && !fleetKeptByHand(s, id) && keptByOrder(s, fb) ? 'It is a task force under your standing order: release the task force and it goes there with your admirals\' next month.'
+        : 'You keep it under your own orders: hand it back to your admirals and it goes there with their next month.',
     ],
     buttons: [{ label: `MOVE BASE TO ${waits.region.name.toUpperCase()}`, act: `fleetbookbase:${id}`, ok: up && !passing, tip: moveTip(waits.region, 'Its new home port, where the staff\'s plan has it. It spends the month in harbour there.') }],
   }] : [];
