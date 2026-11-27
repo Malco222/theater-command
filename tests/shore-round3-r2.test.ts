@@ -6,26 +6,33 @@
 //           homeland against an invasion across that sea, as its staff's own plan names that job for it (navalAI's
 //           reasons for its sea; navy.ts NamedJobs), keeps the readiness for it after a shelling, as on the named
 //           crossing (the same 0.4-after test);
+//   item 2  the battleships' wear is bbWear (2) x the batteries' reply after the fleet's damage control, in a shelling,
+//           the gunfire from the sea and a harbour attacked (as built; pinned here);
 //   item 3  ruling 7's one model of a coast's batteries in the attack on a fleet in a defended harbour (fleetattack.ts):
 //           harm by class, as in the shelling and the gunfire from the sea; the batteries' share of the defence sinks
 //           no battleship and wears its fleet instead, the cruisers and destroyers as before, on the card and in the fight;
 //   item 4  the staff shells its named beach every month the crossing stays named, and stops the month it is not: the
 //           flags st:aim and st:quay are the whole of it, and shoreAI keeps no count of months of its own;
 //   item 7  every sortie reads navalAI's keep-out through the same function (navy.ts keptOut): shoreAI's, with the shore
-//           guns on (the carriers' sortie runs in the base game, so it takes staffKeepsOrders' row).
-import { describe, expect, it } from 'vitest';
+//           guns on (the carriers' sortie runs in the base game, so it takes staffKeepsOrders' row);
+//   item 8  the sky over a coast is held only if it is held against each foe whose troops are shelled, each read through
+//           air.ts skyHeld (fleets.ts shoreSpot, as round 2 built it; its test stays in tests/shore-eyes-r2.test.ts, "with
+//           troops of more than one nation shelled, the sky must be held against every one of them").
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createGame, relocate, setWar } from '../src/campaign/game';
-import { SHORE, batteriesHarm, coastBatteries, rawGuns, setShoreGuns, shoreAI } from '../src/campaign/fleets';
+import { SHORE, batteriesHarm, bombard, coastBatteries, planBombard, rawGuns, setShoreGuns, shoreAI } from '../src/campaign/fleets';
+import { assess } from '../src/campaign/game';
 import { orderFleetAttack, planFleetAttack } from '../src/campaign/fleetattack';
 import { shares } from '../src/campaign/seaplan';
-import { dcOf } from '../src/campaign/tech';
+import { SHIP_RESEARCH, dcOf, techOf } from '../src/campaign/tech';
+import { CARRIERS } from '../src/campaign/air';
 import { setHeavySeas } from '../src/campaign/heavyseas';
 import { setFog } from '../src/campaign/intel';
 import { FLEETS, NAVY, airOver, atSea, fleetPower, homeAt, keptOut, navalAI, sail, seaSide, zoneOf, type NamedJobs } from '../src/campaign/navy';
 import { besieged, besiegerOf, feeders } from '../src/campaign/siege';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
-import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
+import { beginHuman, endHuman, humanUp, orderFleet, stepAI } from '../src/campaign/turn';
 import type { Corps, Fleet, Game, Region } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -340,5 +347,72 @@ describe('the named beach is shelled every month the crossing stays named (item 
     // The quay given up is the crossing given up too.
     delete g.flags['st:quay:GER'];
     expect(month()).toEqual([]);
+  });
+});
+
+describe('the battleships\' wear is twice the batteries\' reply after damage control (item 2, design director 26 Nov 17:57Z)', () => {
+  const R = SHIP_RESEARCH()!;
+  let was = false;
+  beforeEach(() => { was = R.dc.on; });
+  afterEach(() => { R.dc.on = was; });
+  /** Damage control researched by a nation, with its switch on (ruling 240). */
+  const give = (g: Game, nat: string): void => { R.dc.on = true; const t = techOf(g, nat)!; if (!t.done.includes('damagecontrol')) t.done.push('damagecontrol'); };
+
+  it('a shelling: bbWear x the batteries\' share of the light ships after damage control, forecast and paid alike', () => {
+    const g = britain();
+    setShoreGuns(g, true);
+    setHeavySeas(g, false);
+    const home = named(g, 'Home Fleet');
+    expect(orderFleet(g, home.id, zoneOf(g, 'nsea'), 'patrol')).toBe(true);
+    const r = place(g, 'Hamburg');
+    put(g, 'GER', r);
+    r.fort = { lv: 4, vs: [] };
+    const plain = planBombard(g, home, r, 'troops');
+    expect(dcOf(g, 'UK')).toBe(1);
+    give(g, 'UK');
+    const dc = dcOf(g, 'UK');
+    expect(dc).toBe(CARRIERS.strike.dc);
+    expect(dc).toBeGreaterThan(1);
+    const sink = coastBatteries(g, r, 'UK').sink;
+    const plan = planBombard(g, home, r, 'troops');
+    expect(plan.reply).toBeCloseTo(sink / dc, 12);
+    expect(plan.wear!).toBeCloseTo(SHORE.batteries.bbWear * (sink / dc), 12);
+    expect(plan.wear!).toBeCloseTo(plain.wear! / dc, 12);
+    const ready = home.ready;
+    bombard(g, home, r, 'troops');
+    expect(home.ready).toBeCloseTo(ready - FLEETS.bombard.ready - plan.wear!, 12);
+  });
+
+  it('the gunfire from the sea in a battle at Bremen: the same figure', () => {
+    const g = britain();
+    setShoreGuns(g, true);
+    setHeavySeas(g, false);
+    const home = named(g, 'Home Fleet');
+    expect(home.zone).toBe(zoneOf(g, 'nsea'));
+    const r = place(g, 'Bremen');
+    const uk = g.corps.find((c) => c.name === 'Northern Command')!;
+    relocate(g, uk, place(g, 'Hanover'));
+    const ger = g.corps.find((c) => c.nat === 'GER' && c.kind === 'inf' && !c.dead && !g.regions[c.reg].seas.length)!;
+    relocate(g, ger, r);
+    r.fort = { lv: 4, vs: [] };
+    give(g, 'UK');
+    const dc = dcOf(g, 'UK');
+    const k = assess(g, [uk], r).sea!.att.fleets.find((x) => x.id === home.id)!;
+    expect(k.sink).toBe(coastBatteries(g, r, 'UK').sink);
+    expect(k.reply).toBeCloseTo(k.sink / dc, 12);
+    expect(k.wear).toBeCloseTo(SHORE.batteries.bbWear * (k.sink / dc), 12);
+  });
+
+  it('a harbour attacked: the batteries\' share of the fight\'s losses, after damage control, the same way', () => {
+    const g = britain();
+    setShoreGuns(g, true);
+    give(g, 'UK');
+    const dc = dcOf(g, 'UK');
+    for (const [share, p] of [[0.2, 0.5], [0.35, 0.18], [0.1, 0.03]]) {
+      const h = batteriesHarm(g, 'UK', share, p);
+      expect(h.reply).toBeCloseTo((p * share) / dc, 12);
+      expect(h.wear).toBeCloseTo(SHORE.batteries.bbWear * h.reply, 12);
+    }
+    expect(SHORE.batteries.bbWear).toBe(2);
   });
 });

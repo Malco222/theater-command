@@ -15,6 +15,8 @@
 //           page still says it waits in harbour;
 //   B       flying the strike wing of a fleet he has ordered, or of a task force, is borrowing that fleet (the design
 //           director, 26 November 2026 17:19Z): the carriers' staff (seaStaff) flies it from where it lies, at sea too.
+//   item 5  handing him the navy clears every fleet's own order (1.5.1), but a task force stays his, month after month
+//           (the design director, 26 November 2026 17:57Z: pinned here);
 //   item 6  the shadow relay's fresh squadron (shadow.ts reliefFor) is taken from harbour whatever its orders: a fleet he
 //           keeps there by his own order, a task force of his, a surface fleet of a navy that keeps its harbours (the
 //           design director, 26 November 2026 17:57Z: the same fault as ruling 8's, read by the same staffLeaves);
@@ -317,6 +319,44 @@ describe('a task force is his order (ruling 8)', () => {
       expect(onJob(home)).toBe(true);
       expect(home.zone).toBe(gap);
       expect(fleetWhy(g, home)).toBe('');
+    }
+  });
+
+  it('stays his after the navy is handed over, month after month (item 5, design director 26 Nov 17:57Z): his other fleets\' orders are cleared, the task force is not the admirals\'', () => {
+    for (const on of [false, true]) {
+      const g = britain();
+      setStaffKeepsOrders(g, on);
+      setTaskForce(g, true);
+      setFleetWhy(g, true);
+      const home = named(g, 'Home Fleet');
+      const gap = sea(g, 'Iceland Gap');
+      expect(orderFleet(g, home.id, gap, 'patrol')).toBe(true);
+      expect(makeTask(g, home)).toBe(true);
+      // Another fleet he ordered himself, and no task force.
+      const other = fleetsOf(g, 'UK').find((f) => f.id !== home.id && f.duty !== 'raid')!;
+      expect(orderFleet(g, other.id, atSea(other) ? other.zone : sea(g, 'North Sea'), 'patrol')).toBe(true);
+      expect(keptByHand(g, other)).toBe(true);
+      expect(handOver(g, 'navy', true, true)).toBe(true);
+      // Handing the navy over clears every fleet's own order (1.5.1), on and off alike.
+      expect(home.ordered).toBeUndefined();
+      expect(other.ordered).toBeUndefined();
+      expect(keptByHand(g, other)).toBe(false);
+      expect(keptByOrder(g, other)).toBe(false);
+      for (let m = 0; m < 3; m++) {
+        endHuman(g);
+        let guard = 0;
+        while (!humanUp(g) && guard++ < 200) stepAI(g);
+        beginHuman(g);
+        expect(g.fleets.includes(home), `month ${m}`).toBe(true);
+        expect(home.task, `month ${m}`).toEqual({ zone: gap, stance: 'patrol' });
+        expect(keptByOrder(g, home), `month ${m}`).toBe(on);
+        expect(staffLeaves(g, home), `month ${m}`).toBe(on);
+        if (!on) continue;
+        // His: on its job, or in harbour to refit as a task force does; the admirals give it no reason of theirs.
+        expect(home.zone === gap || !atSea(home), `month ${m}: ${home.zone}`).toBe(true);
+        expect(fleetWhy(g, home), `month ${m}`).toBe('');
+        expect(shelledBy(g, 'UK'), `month ${m}`).not.toContain('Home Fleet');
+      }
     }
   });
 
