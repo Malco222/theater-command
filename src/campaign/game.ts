@@ -2067,6 +2067,13 @@ export interface Assessment {
    * weight and the share they add to its strength. Unset with the shore guns off, or where no fleet fires.
    */
   sea?: Gunfire;
+  /**
+   * The side the battle's own reckoning gives the sky, the one the card's 'Air' line names ('att', 'def', or null where
+   * it is contested): the reading the gunfire from the sea takes its eyes in the air from, and the one the landing card
+   * says (the shore guns, release 2; the design director's ruling A, 26 November 2026 17:19Z: one sky reading per
+   * battle). Set only where the gunfire is reckoned, the shore guns on and the province on a sea; unset everywhere else.
+   */
+  skySide?: 'att' | 'def' | null;
   /** With "Tanks can hold against tanks" (tankcard.ts): what the defending armour's worth was multiplied by against this attack's armour, already in D; the ticket shares the defence out by it. Unset where it is 1. */
   stand?: number;
   /** With "The odds count how good the tanks are" (tankcard.ts): what each side's strength was multiplied by for its tanks against the other's, already in A, D and odds. The field weighs its own shells and is laid at the power before it (Reckoning.tanks). */
@@ -2982,7 +2989,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   const overrun = gunsRule(g) && !town && !guarded && defenders.some((c) => c.kind === 'art' || isTeam(c)) && defenders.every((c) => c.kind === 'art' || c.kind === 'eng' || isTeam(c));
   if (overrun) lines.push(GUNS_OVERRUN);
   if (overrun) dice = today;
-  return { A, D, odds: overrun ? Math.max(A / D, OVERRUN_ODDS / dice[0]) : A / D, lines, defenders, dice, ...(dice !== today ? { luck: today } : {}), prepared, works, wear, weight, tired, faced, ...(overrun ? { overrun } : {}), ...(guarded > 0 ? { guard: guarded } : {}), ...(close ? { air: close } : {}), ...(teamFx ? { teamFire: teamFx } : {}), ...(stand !== 1 ? { stand } : {}), ...(tanksFx ? { tanks: tanksFx } : {}), ...(gunfireTells(naval) ? { sea: naval } : {}) };
+  return { A, D, odds: overrun ? Math.max(A / D, OVERRUN_ODDS / dice[0]) : A / D, lines, defenders, dice, ...(dice !== today ? { luck: today } : {}), prepared, works, wear, weight, tired, faced, ...(overrun ? { overrun } : {}), ...(guarded > 0 ? { guard: guarded } : {}), ...(close ? { air: close } : {}), ...(teamFx ? { teamFire: teamFx } : {}), ...(stand !== 1 ? { stand } : {}), ...(tanksFx ? { tanks: tanksFx } : {}), ...(gunfireTells(naval) ? { sea: naval } : {}), ...(naval ? { skySide } : {}) };
 }
 
 function reportUnit(c: Corps): ReportUnit {

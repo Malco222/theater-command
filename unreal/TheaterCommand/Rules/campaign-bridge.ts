@@ -6348,7 +6348,12 @@ function landingCard(s: Game, cs: Corps[], to: number, look = false) {
         ? `${p.risk >= 0.2 ? 'The crossing is dangerous' : 'The crossing carries some risk'}: about ${Math.max(1, Math.round(p.risk * 100))} in 100 of the force would be caught at sea by enemy ships and aircraft.`
         : `The crossing is dangerous: about ${Math.round(p.risk * 100)} in 100 of the men could be lost to enemy ships and aircraft on the way.`) : 'The crossing is safe.');
     if (p.sortie > 0 && !p.surprise && !p.air) lines.push('Enemy warships within reach will put to sea against it.');
-    lines.push(p.sky ? 'You hold the sky over the beach.' : 'You do not hold the sky over the beach.');
+    // (The shore guns, release 2, only with them on: where the battle on the beach is reckoned, the card says the sky that
+    // battle's own reckoning gives his side, the one the guns off the beach take their eyes in the air from and its 'Air'
+    // line names [the design director's ruling A, 26 November 2026 17:19Z: one sky reading per battle]. Off, or with no
+    // battle on the beach, it is the sky won in the air war, as before.)
+    const holdsSky = shoreGunsOn(s) && fought && fought.skySide !== undefined ? fought.skySide === 'att' : p.sky;
+    lines.push(holdsSky ? 'You hold the sky over the beach.' : 'You do not hold the sky over the beach.');
     lines.push(p.defended ? `The coast is defended: the troops must fight their way ashore${fought ? `, at odds of ${fought.odds.toFixed(1)} to 1${worn ? ' once the crossing has taken its share' : ''}${lead ? '' : `: ${chanceSaid}`}` : ''}.` : 'The coast is undefended: they land unopposed.');
     // (What the fight itself is likely to cost in men, each way: the attack card's own bill, game.ts battleCost. The men lost at sea come on top.)
     if (bill?.won) lines.push(`${bill.lost ? 'If it carries' : 'It should carry'}: you lose about ${roughMen(bill.won.ours)} men in the fight for the beach.`);

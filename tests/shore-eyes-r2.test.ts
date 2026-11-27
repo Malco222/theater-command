@@ -4,7 +4,8 @@
 // a fault against one rule for every side. With the switch on:
 //   in a battle    gunfire from the sea reads the battle's own reckoning of the sky (game.ts assess), worked out once
 //                  there, the one the battle card's 'Air' line shows: the side it says holds the sky has eyes in the
-//                  air, the other side has not, and 'Contested' gives them to neither; a landing reads the same;
+//                  air, the other side has not, and 'Contested' gives them to neither; a landing reads the same,
+//                  and its card says that same sky over the beach (it said only a sky won in the air war);
 //   outside one    a shelling reads the air rules' own reading (air.ts skyHeld) against the nations shelled, the troops'
 //                  nations or the holder of the town or city: the holder of a port whose fighters still come up has
 //                  them when it shells the besiegers in its fields, and a sky the enemy has won denies them; where the
@@ -24,8 +25,11 @@ import { garrisonOf, joinTown } from '../src/campaign/siege';
 import { startOpen } from '../src/campaign/staff';
 import { beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
 import type { Corps, Fleet, Game, Region } from '../src/campaign/types';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 const P = SHORE.spot;
+type Call = (...a: unknown[]) => unknown;
+const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
 
 /** A grand campaign with Britain at the table, played until she is at war with Germany and it is her month (seed 3: September 1939). Played once, then read back from its save for each case. */
 let britainText: string | null = null;
@@ -200,6 +204,51 @@ describe('in a battle, the battle\'s own sky (ruling A)', () => {
     expect(ours.air).toBe('Attacker holds the sky');
     expect(ours.att).toBeCloseTo(P.base + P.air, 9);
     expect(ours.def).toBeCloseTo(P.base + P.ashore, 9);
+  });
+
+  it('the landing card says the sky the guns read: nobody has won it and the British are ahead on the edge, and it says he holds it; off, as before', () => {
+    const HOLD = 'You hold the sky over the beach.', NOT = 'You do not hold the sky over the beach.';
+    const card = (on: boolean, airs: Record<string, number>, won = false): { lines: string[]; air: string; a: ReturnType<typeof assess>; sky: boolean; att: number } => {
+      const s = bremen(on, airs);
+      if (won) s.g.sky[s.r.id] = { nat: 'UK', turn: s.g.turn };
+      const port = s.g.regions.find((x) => x.ctrl === 'UK' && x.port && x.seas.includes(zoneOf(s.g, 'nsea')))!;
+      relocate(s.g, s.uk, port);
+      const p = planLanding(s.g, [s.uk], s.r);
+      expect(p.why).toBeNull();
+      expect(p.defended).toBe(true);
+      TC().load(saveGame(s.g));
+      const out = TC().landingPlan([s.uk.id], s.r.id) as { ok: boolean; lines: string[] };
+      expect(out.ok).toBe(true);
+      expect(out.lines.filter((l) => l === HOLD || l === NOT).length).toBe(1);
+      const a = p.assess!;
+      const f = a.sea?.att.fleets.find((x) => x.id === s.ours.id);
+      return { lines: out.lines, air: a.lines.find((l) => l.label === 'Air')!.value, a, sky: p.sky, att: f ? kept(s.g, f.W, s.ours, s.r) : -1 };
+    };
+    // Nobody has won the sky over Bremen (skyOver names nobody: the old reading said he did not hold it), and the
+    // British are ahead on the air edge: the battle's 'Air' line, the guns' eyes and the card all say his side holds it.
+    const ahead = card(true, { UK: 2 });
+    expect(ahead.sky).toBe(false);
+    expect(ahead.air).toBe('Attacker holds the sky');
+    expect(ahead.a.skySide).toBe('att');
+    expect(ahead.att).toBeCloseTo(P.base + P.air, 9);
+    expect(ahead.lines).toContain(HOLD);
+    // The Germans ahead, or the sky contested: he does not hold it, and his guns have no eyes in the air.
+    for (const airs of [{ GER: 2 }, {}] as Record<string, number>[]) {
+      const c = card(true, airs);
+      expect(c.a.skySide).toBe(airs.GER ? 'def' : null);
+      expect(c.att).toBeCloseTo(P.base, 9);
+      expect(c.lines).toContain(NOT);
+    }
+    // Won by his side in the air war, whatever the edge: he holds it, as the card always said.
+    const won = card(true, { GER: 2 }, true);
+    expect(won.a.skySide).toBe('att');
+    expect(won.lines).toContain(HOLD);
+    // Off: no reckoning is passed on, and the card reads the sky won in the air war alone, as before.
+    const off = card(false, { UK: 2 });
+    expect('skySide' in off.a).toBe(false);
+    expect(off.air).toBe('Attacker holds the sky');
+    expect(off.lines).toContain(NOT);
+    expect(card(false, { GER: 2 }, true).lines).toContain(HOLD);
   });
 
   it('gunfireOver takes the reading it is given and works out none of its own', () => {
