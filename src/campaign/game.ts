@@ -22,6 +22,7 @@ import { attackNoted, expectedLine, foreseenMul } from './foreseen';
 import { afterBattle, cmdAp, cmdAttack, cmdCutOff, cmdDefence, cmdLine, cmdLoss, cmdRally, cmdSteady, cmdWinter, commandersIn, generalOf, monthlyCommand, seat } from './commanders';
 import { AIR, airOnFall, airUpkeep, bookCloseAir, closeEdge, closeOf, closeRules, closeStrikes, ratedAir, setupAir, skyByNumbers, skyOnLand, skyOver, type CloseAir } from './air';
 import { syncWings } from './carriers';
+import { bookGunfire, gunfireLine, gunfireOver, gunfireTells, landingWords, type Gunfire } from './gunfire';
 import { researchTick, setupResearch, techMul, techNotes } from './research';
 import { locked, techTick, winterReady } from './tech';
 import { liftDates } from './lift';
@@ -2061,6 +2062,11 @@ export interface Assessment {
    * Unset with the switch off, in a fight that is not a field battle, and where neither side brings teams.
    */
   teamFire?: TeamFire;
+  /**
+   * Gunfire from the sea (the shore guns, release 2, gunfire.ts): each side's fleets off the coast that fire, their
+   * weight and the share they add to its strength. Unset with the shore guns off, or where no fleet fires.
+   */
+  sea?: Gunfire;
   /** With "Tanks can hold against tanks" (tankcard.ts): what the defending armour's worth was multiplied by against this attack's armour, already in D; the ticket shares the defence out by it. Unset where it is 1. */
   stand?: number;
   /** With "The odds count how good the tanks are" (tankcard.ts): what each side's strength was multiplied by for its tanks against the other's, already in A, D and odds. The field weighs its own shells and is laid at the power before it (Reckoning.tanks). */
@@ -2235,7 +2241,13 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   // Massed guns: in the attack they break up works and trenches, in the defence they thicken the line they stand in.
   // Only the grand campaign raises artillery, so a battle without any is worked out exactly as it always was.
   const gunsA = gunsIn(attackers), gunsD = gunsIn(defenders);
-  const soften = gunsA ? Math.min(GUNS.softenMost, GUNS.soften * gunsA) : 0;
+  // Gunfire from the sea (the shore guns, release 2; the design director's rulings 3 and 4, 26 November 2026): each
+  // side's fleets at sea off a coastal province. Off, or inland, it is null and nothing below moves.
+  const naval = gunfireOver(g, aN, dN, target, opts);
+  const gunSoften = gunsA ? Math.min(GUNS.softenMost, GUNS.soften * gunsA) : 0;
+  // (The battleships' heavy shells break the works with the attack's own guns, and never past the guns' own cap: the
+  // same works are priced once.)
+  const soften = naval && naval.att.soften > 0 ? Math.max(gunSoften, Math.min(GUNS.softenMost, 1 - (1 - gunSoften) * (1 - naval.att.soften))) : gunSoften;
   const thicken = gunsD ? Math.min(GUNS.thickenMost, GUNS.thicken * gunsD) : 0;
   // Support teams (release 2, teams.ts): the defence's machine-gun brigades against men on foot, the attack's mortar
   // brigades against fieldworks. None exist unless the teams are switched on, so both are 0 and nothing below moves.
@@ -2562,6 +2574,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   const stormA = Math.max(1, (1 + STORM.attack * underStorm) / (caughtOut ? SILENCE.surprise : 1));
   if (underStorm > 0) A *= stormA;
   D *= 1 - S.defence * airEdge;
+  // (The shore guns, rulings 3 and 4: each side's gunfire from the sea raises its strength, the landing's by more.)
+  if (naval) { A *= 1 + naval.att.n; D *= 1 + naval.def.n; }
   D = Math.max(D, 0.01);
   // Support teams (release 2, behind `teams`, off: teamfire.ts; the design director, 25 November 21:40Z and 21:47Z). A
   // battle in the field, as the field will share each side out (ticket.ts sideOf: a corps' own weight, the defence's by
@@ -2687,12 +2701,13 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   if (coastOut) lines.push({ label: 'Coast defences', value: 'The fortress troops man the works that face the sea', effect: 'They take no part in this fight' });
   // (The guns thicken the line of the corps beside them: where they stand alone there is nobody to say it of.)
   const beside = thicken > 0 && defenders.some((d) => d.kind !== 'art');
-  if (soften || beside) lines.push({
+  // (The shore guns: this line is the guns ashore; what the ships' shells add to them is on the line of gunfire from the sea.)
+  if (gunSoften || beside) lines.push({
     label: 'Artillery',
-    value: soften && beside ? 'Massed guns on both sides' : soften ? 'Massed guns support the attack' : 'Massed guns stand in the defence',
+    value: gunSoften && beside ? 'Massed guns on both sides' : gunSoften ? 'Massed guns support the attack' : 'Massed guns stand in the defence',
     effect: [
-      soften ? town ? `The bombardment takes ${Math.round(soften * 100)}% off the worth of the town to its defenders` : (target.fort && (fortFaced || roundFaced)) || dugIn ? `The bombardment takes ${Math.round(soften * 100)}% off the worth of the ${target.fort && (fortFaced || roundFaced) ? (dugIn ? 'fortifications and fieldworks' : 'fortifications') : 'fieldworks'}` : 'There are no fortifications or fieldworks here for the guns to break' : '',
-      beside ? `${soften ? 'the' : 'The'} other defenders fight ${Math.round(thicken * 100)}% stronger under their own guns` : '',
+      gunSoften ? town ? `The bombardment takes ${Math.round(gunSoften * 100)}% off the worth of the town to its defenders` : (target.fort && (fortFaced || roundFaced)) || dugIn ? `The bombardment takes ${Math.round(gunSoften * 100)}% off the worth of the ${target.fort && (fortFaced || roundFaced) ? (dugIn ? 'fortifications and fieldworks' : 'fortifications') : 'fieldworks'}` : 'There are no fortifications or fieldworks here for the guns to break' : '',
+      beside ? `${gunSoften ? 'the' : 'The'} other defenders fight ${Math.round(thicken * 100)}% stronger under their own guns` : '',
     ].filter(Boolean).join('; '),
   });
   // (Support teams, release 2 behind `teams`: what each side's own machine guns and mortars do to the odds, in whole points.)
@@ -2747,7 +2762,10 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   if (wxLine) lines.push({ label: 'The sky', value: wxLine, ...(picked ? { effect: skyEdge > 0 ? 'Your forecast picks the clearest days, for your aircraft' : 'Your forecast picks the greyest days, against theirs' } : {}) });
   const onCall = (n: number, who: string): string => (n ? `; ${n === 1 ? 'an air strike' : `${n} air strikes`} on call for the ${who}` : '');
   const closeWords = close ? onCall(close.att.strikes, 'attack') + onCall(close.def.strikes, 'defence') : '';
+  // (The shore guns, ruling 3: who fires from the sea for each side, and what the heavy shells add on the works.)
+  const seaLine = naval ? gunfireLine(g, naval, town || (target.fort && (fortFaced || roundFaced)) || dugIn || guarded > 0 ? soften - gunSoften : 0) : null;
   if (wxSky !== 'closed') lines.push({ label: 'Air', value: (byNumbers ? `The ${byNumbers === 'att' ? 'attacker' : 'defender'}'s air force holds the sky here by its numbers` : skyWon || skyLost ? `The ${g.nations[sky!].adj} air force has won the sky here` : skyEdge > 0.15 ? 'Attacker holds the sky' : skyEdge < -0.15 ? 'Defender holds the sky' : 'Contested') + closeWords, effect: Math.abs(airEdge) > 0.05 ? `${airEdge > 0 ? 'Attack' : 'Defence'} strengthened by about ${Math.round(Math.abs(airEdge) * S.attack * 100)}%` : undefined });
+  if (seaLine) lines.push(seaLine);
   const gens = commandersIn(g, attackers), dgens = commandersIn(g, defenders);
   if (gens || dgens) {
     const up = rawA > 0 ? Math.round((cmdA / rawA - 1) * 100) : 0, dup = rawD > 0 ? Math.round((cmdD / rawD - 1) * 100) : 0;
@@ -2773,7 +2791,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     ? { label: 'Airborne assault', value: 'By parachute and glider, without heavy weapons', effect: `Attack cut to ${Math.round(opts.sea * 100)}%` }
     : opts.surprise
       ? { label: 'Landing', value: 'From the sea, on the day war is declared', effect: 'The defenders are caught unready: the landing fights at full strength' }
-      : { label: 'Landing', value: 'From the sea, against a defended shore', effect: `Attack cut to ${Math.round(opts.sea * 100)}%` });
+      // (The shore guns, ruling 4: the guns off the beach raise it, and the card says why a landing is weaker than it was.)
+      : { label: 'Landing', value: 'From the sea, against a defended shore', effect: naval ? landingWords(g, naval, attNat, opts.sea) : `Attack cut to ${Math.round(opts.sea * 100)}%` });
   if (calm > 1) lines.push({ label: 'The forecast', value: 'The landing waits for the calmest days of the month', effect: `Attack up ${Math.round((calm - 1) * 100)}%` });
   if (underStorm > 0) {
     const off = Math.round(STORM.surprise * underStorm * 100);
@@ -2957,7 +2976,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   const overrun = gunsRule(g) && !town && !guarded && defenders.some((c) => c.kind === 'art' || isTeam(c)) && defenders.every((c) => c.kind === 'art' || c.kind === 'eng' || isTeam(c));
   if (overrun) lines.push(GUNS_OVERRUN);
   if (overrun) dice = today;
-  return { A, D, odds: overrun ? Math.max(A / D, OVERRUN_ODDS / dice[0]) : A / D, lines, defenders, dice, ...(dice !== today ? { luck: today } : {}), prepared, works, wear, weight, tired, faced, ...(overrun ? { overrun } : {}), ...(guarded > 0 ? { guard: guarded } : {}), ...(close ? { air: close } : {}), ...(teamFx ? { teamFire: teamFx } : {}), ...(stand !== 1 ? { stand } : {}), ...(tanksFx ? { tanks: tanksFx } : {}) };
+  return { A, D, odds: overrun ? Math.max(A / D, OVERRUN_ODDS / dice[0]) : A / D, lines, defenders, dice, ...(dice !== today ? { luck: today } : {}), prepared, works, wear, weight, tired, faced, ...(overrun ? { overrun } : {}), ...(guarded > 0 ? { guard: guarded } : {}), ...(close ? { air: close } : {}), ...(teamFx ? { teamFire: teamFx } : {}), ...(stand !== 1 ? { stand } : {}), ...(tanksFx ? { tanks: tanksFx } : {}), ...(gunfireTells(naval) ? { sea: naval } : {}) };
 }
 
 function reportUnit(c: Corps): ReportUnit {
@@ -3830,6 +3849,8 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   }
   // Close air support: the groups that flew over the battle pay for it, once (air.json 'close').
   if (a.air) { bookCloseAir(g, a.air, opts.closeSorties, target.id); rep.air = { att: a.air.att.strikes, def: a.air.def.strikes }; }
+  // Gunfire from the sea (the shore guns, release 2): the fleets that fired over the battle pay for it, once.
+  if (a.sea) { const sea = bookGunfire(g, a.sea, target, { att: attNat, def: defNat }); if (sea) rep.sea = sea; }
   // Damaged cities (the grand campaign with its switch): a battle in the province leaves its town damaged, the more so
   // when it is fought for the town itself or at its gates, and the attackers' guns add to it.
   const fight = town ? (win ? 'storm' : 'repulsed') : inField || relief || opts.sally ? 'streets' : 'field';

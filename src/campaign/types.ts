@@ -869,6 +869,11 @@ export interface BattleReport {
   city?: { region: number; added: number; now: number };
   /** Close air support (the grand campaign, air.json 'close'): the air strikes each side's groups on ground support flew over the battle. */
   air?: { att: number; def: number };
+  /**
+   * Gunfire from the sea (the shore guns, release 2, gunfire.ts; written only where a fleet fired): the share each side's
+   * fleets offshore added to its strength, 0..most.
+   */
+  sea?: { att: number; def: number };
   /** The garrison of a besieged town came out against the army round it. */
   sally?: boolean;
   /**
@@ -1003,6 +1008,11 @@ export interface Fleet extends Storied {
   reach?: number;
   /** Month the fleet last shelled a coast: its guns speak once a month (the grand campaign). */
   shelled?: number;
+  /**
+   * The battle-week it last gave gunfire from the sea to a land battle, as month x 10 + week: one battle a week (the shore
+   * guns, release 2, gunfire.ts; written only with them on).
+   */
+  fired?: number;
   /** The month each nation last had this fleet in contact: it fought it, was shelled by it, or was struck by its aircraft (the grand campaign). */
   seen?: Record<string, number>;
   /** The month it was last struck from the air, how many times that month (a fleet struck once is scattered and warned), and the sea it was in (-1 in harbour). */

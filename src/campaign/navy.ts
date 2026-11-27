@@ -30,6 +30,7 @@ import { SIZE_FEW, SIZE_SMALL, capOver, deckWorth, fleetFound, fleetKnown, seaPi
 import { COMMAND } from './commanders';
 import { nameLosses, nameSide } from './hulls';
 import { storyConvoy, storyEdge, storySea } from './stories';
+import { shoreGunsOn } from './fleets';
 import { bookSeaAction, loseStars, mendStars } from './stars';
 import { seaHead, seaIs, seaPlural, seaWhat, seaWhere } from './sea-words';
 import { fleetWhyOn } from './fleetwhy';
@@ -1680,6 +1681,21 @@ const dropKey = (g: Game, nat: string): string => `drop:${nat}:${g.turn}`;
  * landing ships built for the work and the naval gunfire to cover them, from the month it has them.
  */
 export function assaultStrength(g: Game, nat: string, to?: Region): number {
+  // (The shore guns, release 2; the design director's ruling 4, 26 November 2026: with them on there is no dated row,
+  // at any stop of the dial. Every nation lands at 'assault', and the gunfire of the fleets off the beach raises it in
+  // the battle itself: gunfire.ts, game.ts assess. Brought onto the December rules on 26 December: the Pacific's own
+  // craft (pacific.ts shoreFreeOn, by ships or by study) came after that ruling and are read by craftOf alone while the
+  // shore guns are on; whether a studied craft should still count beside the guns is the design director's to say.)
+  if (shoreGunsOn(g)) return NAVY.landing.assault;
+  return craftOf(g, nat, to);
+}
+
+/**
+ * What the row of landing ships (navy.json landing.craft) gives a nation's landings now, or 'assault' where it
+ * gives nothing: the strength its landings fought at before the shore guns. With them on only the card reads it, to
+ * say why a landing is weaker than it was (gunfire.ts landingWords).
+ */
+export function craftOf(g: Game, nat: string, to?: Region): number {
   let s = NAVY.landing.assault;
   // (On a shore `to` of the Pacific's ground where a country's own ships decide, pacific.ts shoreFreeOn, no month is
   // read: a country has such craft from the first day, as Japan had, or once it has studied them, whoever it is. By the
@@ -6801,8 +6817,18 @@ export function markSought(g: Game, fs: Fleet[]): void {
   if (seekOnceOn(g)) for (const f of fs) f.sought = g.turn;
 }
 
-/** Orders for one computer-run nation's fleets. Named orders from the plan come first. */
-export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: string; stance: Stance }[]): void {
+/**
+ * The seas off the coastal battles of a staff's main effort, where its admirals stand fleets with the guns for it (the
+ * shore guns, release 2, ruling 8(f); gunfire.ts gunlineOf): the reason's weight among the others they weigh, and
+ * which fleets fit (the guns to shell, the readiness for it, no gale over the sea).
+ */
+export interface GunLine { seas: Set<number>; weight: number; fits: (f: Fleet, z: number) => boolean }
+
+/**
+ * Orders for one computer-run nation's fleets. Named orders from the plan come first. 'gunline': the seas off the
+ * coastal battles of its staff's main effort (the shore guns; absent with them off).
+ */
+export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: string; stance: Stance }[], gunline?: GunLine | null): void {
   // The player's fleets are his own to order, unless he has handed the navy to his admirals (depth.ts).
   if (byHand(g, nat, 'navy')) return;
   const n = g.nations[nat];
@@ -6916,6 +6942,9 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
       // An ally's second front, in a month when its own staff has named none (ruling 233(v)).
       if (duty(f) === 'patrol' && own >= e.total && (theirs.off.has(z) || theirs.way.has(z))) add(theirs.off.has(z) ? 40 : 25, () => `It patrols ${sea} to cover an ally's landing.`);
       if (invaded) add(60, () => `It patrols ${sea}: the enemy is crossing it to invade the homeland.`);
+      // (The shore guns, release 2, ruling 8(f): a fleet with the guns for it stands off the coastal battles of its
+      // staff's main effort, where its side is not the weaker, to give them gunfire from the sea.)
+      if (gunline && f.duty === 'patrol' && own >= e.total && gunline.seas.has(z) && gunline.fits(f, z)) add(gunline.weight, () => `It patrols ${sea} to give the army's battles on its coast gunfire from the sea.`);
       // A port the army stands round and cannot starve while ships reach it: close the sea off it, if the fleet can live there.
       if (duty(f) === 'patrol' && own >= NAVY.battle.seek * e.total && blockadeWanted(g, z, nat)) add(SIEGE.ai.sea.blockade, () => `It patrols ${sea} to blockade the port your army is besieging.`);
       if (z === f.station && duty(f) === 'patrol' && (quarry <= 0 || own >= 0.7 * e.total)) add(5, () => `It patrols ${sea}, its usual beat: no other sea in its reach needs it more.`); // the usual beat

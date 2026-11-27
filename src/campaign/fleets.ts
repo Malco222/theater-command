@@ -43,6 +43,8 @@ export const SHORE = (fleetData as unknown as { bombard: { shoreGuns: {
   spot: { base: number; ashore: number; air: number; works: number };
   pierce: number;
   batteries: { guns: number; sink: number; most: number; bbWear: number };
+  /** Gunfire from the sea in a land battle (rulings 3, 4 and 8(f); gunfire.ts). Every figure is marked M. */
+  support: { full: number; most: { attack: number; defence: number; landing: number }; soften: number; ready: number; effort: number };
 } } }).bombard.shoreGuns;
 
 /**
@@ -351,7 +353,7 @@ const tenthOf = (x: number): string => `${Math.round(x * 10) / 10}`;
 export const rawGuns = (f: Fleet): number => gunsRaw(f.ships);
 
 /** The battleships' share of a fleet's raw weight of guns: what of its fire is heavy shells (ruling 7). */
-const heavyShare = (f: Fleet): number => {
+export const heavyShare = (f: Fleet): number => {
   const raw = gunsRaw(f.ships);
   return raw > 0 ? (f.ships.bb * B.guns.bb) / raw : 0;
 };
@@ -733,6 +735,8 @@ export function detach(g: Game, f: Fleet, take: Partial<Ships>, name?: string): 
   };
   if (f.stance === 'escort' && f.lane !== undefined) sq.lane = f.lane;
   if (f.shelled !== undefined) sq.shelled = f.shelled;
+  // (The shore guns: a squadron split from a fleet that gave gunfire this battle-week has fired with it; gunfire.ts.)
+  if (f.fired !== undefined) sq.fired = f.fired;
   // A squadron split from a fleet that attacked this month has attacked with it (release 2, fleetattack.ts).
   if (f.attacked !== undefined) sq.attacked = f.attacked;
   if (f.seen) sq.seen = { ...f.seen };
@@ -771,6 +775,7 @@ export function merge(g: Game, a: Fleet, b: Fleet): boolean {
   if (!b.admiral && a.admiral) b.admiral = a.admiral;
   if (a.shelled !== undefined && (b.shelled ?? -1) < a.shelled) b.shelled = a.shelled;
   if (a.attacked !== undefined && (b.attacked ?? -1) < a.attacked) b.attacked = a.attacked;
+  if (a.fired !== undefined && (b.fired ?? -1) < a.fired) b.fired = a.fired;
   b.fought = Math.max(b.fought, a.fought);
   for (const [k, t] of Object.entries(a.seen ?? {})) if ((b.seen?.[k] ?? -99) < t) (b.seen ??= {})[k] = t;
   if (a.struck && (!b.struck || b.struck[0] < a.struck[0] || (b.struck[0] === a.struck[0] && b.struck[1] < a.struck[1]))) b.struck = [a.struck[0], a.struck[1], a.struck[2]];

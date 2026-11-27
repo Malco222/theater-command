@@ -4198,6 +4198,10 @@ function emptiesRow(s: Game, corps: Corps[], cardIds: number[], lead: number | u
   if (alone) lines.unshift(alone);
   if (more > 0) lines.push(`${more === 1 ? 'One more province' : `${more} more provinces`} would be left the same way.`);
   // What losing it would do: said once, of the worst, or of them together where only together they close the road.
+    // (The shore guns, release 2; the design director's ruling 4, 26 November 2026: the rules' own words for what the
+    // guns off the beach bring, and why a landing is weaker than it was. Plain words for now, for the UI director.)
+    const beach = fought && !p.surprise && !p.air && shoreGunsOn(s) ? fought.lines.find((l) => l.label === 'Landing')?.effect : undefined;
+    if (beach) lines.push(`${beach}.`);
   const worstOf = inOrder.find((p) => p.cut || p.strands) ?? inOrder[0], worstName = s.regions[worstOf.region].name, left = worstOf.strands;
   const red = ofSeat || !!alone || worstOf.cut || !!left || all.cutTogether;
   const leftWords = left ? `your ${left.corps === 1 ? 'corps' : `${left.corps} corps`} at ${s.regions[left.region].name}` : '';

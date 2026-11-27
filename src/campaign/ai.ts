@@ -23,6 +23,7 @@ import { groundRules, isFoot } from './ground';
 import { SUPPORT } from './support';
 import { aiBridges, aiEngineers } from './engineers';
 import { byHand } from './depth';
+import { gunlineOf } from './gunfire';
 import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, landCorps, landingOpts, landingTargets, liftLeft, navalAI, onOwnShipping, planLanding, rebase, seaPath, shipCount, shipsFor, useLift, whyNotLand } from './navy';
 import { harbourShut } from './neutralports';
 import { WAVE, beachOpen, waveOn } from './secondwave';
@@ -1237,7 +1238,9 @@ function mainCampaign(g: Game, nat: string): void {
   for (const s of ph?.strikes ?? []) plannedStrike(g, nat, s.fleet, s.harbour, s.home);
   // (By the book the record's covering fleets take their seas first: stations.ts. None with the far side off.)
   const cover = bookFleets(g, nat);
-  navalAI(g, nat, cover.length ? [...cover, ...(ph?.fleets ?? [])] : ph?.fleets);
+  // (The shore guns, release 2, ruling 8(f): the admirals stand fleets with guns off the coastal battles of the staff's
+  // main effort, by its own plan at its own sight. Off, no such seas, and the fleets are ordered as before.)
+  navalAI(g, nat, cover.length ? [...cover, ...(ph?.fleets ?? [])] : ph?.fleets, gunlineOf(g, nat, ph));
   shoreAI(g, nat);
   // (A landing plan holds the sky it lands under: its air staff is told the shores it still owes a landing on. Rider b631 (iv) to ruling 234.)
   airAI(g, nat, ph, planSkies(g, nat, ph, FR));
