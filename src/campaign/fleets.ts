@@ -477,7 +477,10 @@ export function batteriesHarm(g: Game, nat: string, share: number, p: number): {
 
 /**
  * The staff's named beaches (ai.ts takeAim; the flags st:aim and st:quay, as navy.ts crossings reads them), still in
- * enemy hands: the computer's admirals shell them the month before the landing (ruling 8(d), the shore guns).
+ * enemy hands: the computer's admirals shell them before the landing (ruling 8(d), the shore guns), every month the
+ * crossing stays named, and not the month it is not. The flags are the whole of it: a beach lapses when the staff gives
+ * it up (takeAim's half year, the crossing's own life) or lands, and shoreAI keeps no count of months of its own [the
+ * design director's item 4, 26 November 2026 17:57Z].
  */
 function beachesOf(g: Game, nat: string): Set<number> {
   const out = new Set<number>();
@@ -958,7 +961,7 @@ export function shoreAI(g: Game, nat: string, gunline: GunLine | null = null, na
   if (!seaWar(g) || !FLEETS.ai.bombard || byHand(g, nat, 'navy') || !g.nations[nat]?.atWar.length) return;
   // (The shore guns, release 2, only with them on: the bar is theirs (ruling 1); the admiral aims at what his own side
   // has seen, as the player aims at what his has (the parity of ruling 5); he shells the enemy troops round his own
-  // side's coastal towns (8(c)) and, the month before the landing, the beach his own staff has named (8(d)).)
+  // side's coastal towns (8(c)) and, every month the crossing stays named, the beach his own staff has named (8(d)).)
   const on = shoreGunsOn(g);
   const viewer = on ? nat : null;
   const least = on ? SHORE.least : B.least;

@@ -9,6 +9,8 @@
 //   item 3  ruling 7's one model of a coast's batteries in the attack on a fleet in a defended harbour (fleetattack.ts):
 //           harm by class, as in the shelling and the gunfire from the sea; the batteries' share of the defence sinks
 //           no battleship and wears its fleet instead, the cruisers and destroyers as before, on the card and in the fight;
+//   item 4  the staff shells its named beach every month the crossing stays named, and stops the month it is not: the
+//           flags st:aim and st:quay are the whole of it, and shoreAI keeps no count of months of its own;
 //   item 7  every sortie reads navalAI's keep-out through the same function (navy.ts keptOut): shoreAI's, with the shore
 //           guns on (the carriers' sortie runs in the base game, so it takes staffKeepsOrders' row).
 import { describe, expect, it } from 'vitest';
@@ -297,5 +299,46 @@ describe('the batteries of a harbour attacked harm by class (item 3, design dire
     }
     expect(lost0).toBeGreaterThan(0);
     expect(lost1).toBeLessThan(lost0);
+  });
+});
+
+describe('the named beach is shelled every month the crossing stays named (item 4, design director 26 Nov 17:57Z)', () => {
+  it('month after month while the flags stand, past any half year of its own, and not the month the crossing is no longer named', () => {
+    const g = britain();
+    setShoreGuns(g, true);
+    setHeavySeas(g, false);
+    setFog(g, true);
+    const z = zoneOf(g, 'nsea');
+    for (const f of g.fleets) if (f.nat === 'UK' || f.nat === 'FRA') sail(g, f, f.home, 'port');
+    for (const k of Object.keys(g.flags)) if (k.startsWith('st:aim') || k.startsWith('st:quay')) delete g.flags[k];
+    const ger = named(g, 'Battle Fleet');
+    ger.ships.bb = 6;
+    expect(sail(g, ger, z, 'patrol')).toBe(true);
+    // British troops on the beach of Yorkshire, and no German army beside it: the beach is the only reason to shell it.
+    const york = place(g, 'Yorkshire'), bremen = place(g, 'Bremen');
+    put(g, 'UK', york);
+    expect(york.nb.some((j) => g.regions[j].units.some((u) => !u.dead && u.nat === 'GER'))).toBe(false);
+    g.flags['st:aim:GER'] = york.id + 1;
+    g.flags['st:aimAt:GER'] = g.turn;
+    g.flags['st:quay:GER'] = bremen.id + 1;
+    const month = (): number[] => {
+      g.turn++;
+      ger.ready = 1;
+      const from = g.shoreReports.length;
+      shoreAI(g, 'GER');
+      return g.shoreReports.slice(from).filter((r) => r.nat === 'GER' && r.fleet === ger.name).map((r) => r.region);
+    };
+    // Nine months running, the flags standing: the beach every month (the half year a beach stays named is takeAim's,
+    // which gives the beach up by deleting the flags; shoreAI counts nothing of its own).
+    for (let m = 0; m < 9; m++) expect(month(), `month ${m}`).toEqual([york.id]);
+    // The staff no longer names the crossing: no shelling of the beach that month.
+    delete g.flags['st:aim:GER'];
+    expect(month()).toEqual([]);
+    // Named again, shelled again at once.
+    g.flags['st:aim:GER'] = york.id + 1;
+    expect(month()).toEqual([york.id]);
+    // The quay given up is the crossing given up too.
+    delete g.flags['st:quay:GER'];
+    expect(month()).toEqual([]);
   });
 });
