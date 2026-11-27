@@ -30,6 +30,7 @@ import { landingForce } from './staff';
 import { staysOut } from './history';
 import { shoreAI, shoreGunsOn } from './fleets';
 import { seaStaff } from './carriers';
+import { hisGunline } from './gunfire';
 import { gatherMonth } from './readiness';
 import { MEN_PER_DIV, STACK, type AirReport, type Build, type Game, type Nation, type Region } from './types';
 import { aiRepair } from './repairs';
@@ -541,8 +542,12 @@ function navy(g: Game, nat: string): string | null {
   // (The shore guns, ruling 8(e), the design director's item 1 of 17:57Z: the jobs his admirals name for each fleet as they
   // choose its sea are jobs shoreAI holds its readiness back for. Off, none is kept.)
   const named: NamedJobs | null = shoreGunsOn(g) ? new Map() : null;
-  navalAI(g, nat, undefined, null, named);
-  shoreAI(g, nat, null, named);
+  // (Ruling 8(f) for his staff, the design director, 27 November 2026 04:24Z: they stand his fleets with guns off the
+  // battles his corps are fighting on a coast, at his own sight, as the computer's admirals stand theirs off their plan's
+  // main effort; the same step makes the gunline (gunfire.ts hisGunline). Null with the shore guns off: as before.)
+  const gunline = hisGunline(g, nat);
+  navalAI(g, nat, undefined, gunline, named);
+  shoreAI(g, nat, gunline, named);
   // The carriers go with the navy: their strikes are the admirals' to fly.
   seaStaff(g, nat, 'decks');
   const did: string[] = [];

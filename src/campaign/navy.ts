@@ -6916,7 +6916,8 @@ export const staffLeaves = (g: Game, f: Fleet): boolean => staffKeepsOrdersOn(g)
 
 /**
  * The seas off the coastal battles of a staff's main effort, where its admirals stand fleets with the guns for it (the
- * shore guns, release 2, ruling 8(f); gunfire.ts gunlineOf): the reason's weight among the others they weigh, and
+ * shore guns, release 2, ruling 8(f); gunfire.ts gunlineOf), or, for the player's own staff, off the battles his corps
+ * are fighting on a coast (gunfire.ts hisGunline, the same step): the reason's weight among the others they weigh, and
  * which fleets fit (the guns to shell, the readiness for it, no gale over the sea).
  */
 export interface GunLine { seas: Set<number>; weight: number; fits: (f: Fleet, z: number) => boolean }
@@ -7061,7 +7062,9 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
       if (invaded) { add(60, () => `It patrols ${sea}: the enemy is crossing it to invade the homeland.`); if (named) (jobs ??= []).push('invasion'); }
       // (The shore guns, release 2, ruling 8(f): a fleet with the guns for it stands off the coastal battles of its
       // staff's main effort, where its side is not the weaker, to give them gunfire from the sea. Its reason in the UI
-      // director's words, 26 November 2026 17:57Z: the main effort is always its own staff's, so the army is his.)
+      // director's words, 26 November 2026 17:57Z: the main effort is always its own staff's, so the army is his. For
+      // the player's own staff, the battles his corps are fighting on that coast: the design director, 27 November 2026
+      // 04:24Z; the reason is written only for his fleets, so it shows now that his desk passes his gunline.)
       if (gunline && duty(f) === 'patrol' && own >= e.total && gunline.seas.has(z) && gunline.fits(f, z)) add(gunline.weight, () => `It stays on patrol ${at} to give your army's battles on that coast gunfire from the sea.`);
       // A port the army stands round and cannot starve while ships reach it: close the sea off it, if the fleet can live there.
       if (duty(f) === 'patrol' && own >= NAVY.battle.seek * e.total && blockadeWanted(g, z, nat)) { add(SIEGE.ai.sea.blockade, () => `It patrols ${sea} to blockade the port your army is besieging.`); if (named) (jobs ??= []).push('blockade'); }

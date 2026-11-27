@@ -208,15 +208,53 @@ export function bookGunfire(g: Game, gf: Gunfire | undefined, r: Region, foes: {
  * Where a computer staff's admirals stand their fleets with guns (ruling 8(f)): the seas off the coastal battles of its
  * main effort, by its own plan (air.ts effortBattles, as its air staff reads it) and at its own sight. A fleet fits that
  * has the guns to shell and the readiness for it, and no gale over the sea. Null with the shore guns off, or with no such
- * battle: the admirals then weigh their seas exactly as they always did.
+ * battle: the admirals then weigh their seas exactly as they always did. (Its source is its plan's main effort, not its
+ * battles this month; the step that makes a gunline of them is gunlineFrom, the one his staff's gunline calls too.)
  */
 export function gunlineOf(g: Game, nat: string, ph?: PlanPhase | null): GunLine | null {
   if (!shoreGunsOn(g) || !ph) return null;
-  const battles = effortBattles(g, nat, ph).filter((id) => g.regions[id].seas.length > 0);
-  if (!battles.length) return null;
+  return gunlineFrom(g, nat, effortBattles(g, nat, ph));
+}
+
+/**
+ * Where the player's own staff stand his fleets with guns, the navy handed to them (ruling 8(f) for his staff, the
+ * design director, 27 November 2026 04:24Z, the second option): the seas off the battles his corps are fighting on a
+ * coast, read at his own sight. He makes no plan (22 November) and they make him none, nor any forecast: the battles are
+ * the ones fought by his corps since his last month (foughtBattles), never one he has not yet ordered. The step that
+ * makes the gunline is the computer's own (gunlineFrom); only the source differs. Null with the shore guns off, or with
+ * no such battle: his admirals then weigh their seas as they always did.
+ */
+export function hisGunline(g: Game, nat: string): GunLine | null {
+  if (!shoreGunsOn(g)) return null;
+  return gunlineFrom(g, nat, foughtBattles(g, nat));
+}
+
+/**
+ * The provinces where corps of `nat` have fought since its last month: every battle booked this month or the last with a
+ * corps of that nation on either side, the attack or the defence, as the air staff reads a live front (air.ts
+ * raidStaff's 'fought'): not a battle given up without a fight, nor the town's own guard alone. Read-only.
+ */
+export function foughtBattles(g: Game, nat: string): number[] {
+  const out = new Set<number>();
+  for (let i = g.reports.length - 1; i >= 0 && g.reports[i].turn >= g.turn - 1; i--) {
+    const b = g.reports[i];
+    if (b.yielded) continue;
+    if (b.attackers.some((u) => u.nat === nat && !u.guard) || b.defenders.some((u) => u.nat === nat && !u.guard)) out.add(b.region);
+  }
+  return [...out];
+}
+
+/**
+ * The one step from a staff's battles to its gunline (ruling 8(f)): the coastal ones, at the staff's own sight, give the
+ * seas off them; the reason weighs 'effort' among the admirals' others; a fleet fits that has the guns to shell, the
+ * readiness for it, and no gale over the sea. Null with no such battle. Read-only.
+ */
+function gunlineFrom(g: Game, nat: string, battles: number[]): GunLine | null {
+  const coast = battles.filter((id) => g.regions[id].seas.length > 0);
+  if (!coast.length) return null;
   const sight = sightOf(g, nat);
   const seas = new Set<number>();
-  for (const id of battles) if (sight[id] !== SIGHT.none) for (const z of g.regions[id].seas) seas.add(z);
+  for (const id of coast) if (sight[id] !== SIGHT.none) for (const z of g.regions[id].seas) seas.add(z);
   if (!seas.size) return null;
   return { seas, weight: S.effort, fits: (f: Fleet, z: number) => rawGuns(f) >= SHORE.least && f.ready >= B.minReady && !inGale(g, z) };
 }
