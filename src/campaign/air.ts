@@ -1150,6 +1150,13 @@ export function skyDenies(g: Game, nat: string, region: number): boolean {
   return fightersOver(g, region, nat) >= AIR.sky.least;
 }
 
+/** Whether `nat`'s side holds the sky over a province this month against `foe`: an invader of its side has won it (skyOver), or nobody has won it, `nat` stands with the holder, and the holder's fighters still come up against `foe` (skyDenies). */
+export function skyHeld(g: Game, nat: string, region: number, foe: string): boolean {
+  const won = skyOver(g, region);
+  if (won !== null) return allied(g, won, nat);
+  return allied(g, nat, g.regions[region].ctrl) && skyDenies(g, foe, region);
+}
+
 // ---- The air over a Pacific sea (rulings 184 and 187; the planner's paper 10, section 4) ------------------------------
 
 /**
