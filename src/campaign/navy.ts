@@ -6780,6 +6780,17 @@ function alliesCrossings(g: Game, nat: string): { off: Set<number>; way: Set<num
 }
 
 /**
+ * The seas of the crossing a nation's staff has named, as navalAI covers it: its own (the sea off the beach and those on
+ * the way), or, in a month when its own staff has named none, an ally's (ruling 233(v)). The shore guns read it (ruling
+ * 8(e), fleets.ts shoreAI): a job the staff has named, for which it holds a fleet's readiness back.
+ */
+export function namedCrossingSeas(g: Game, nat: string): Set<number> {
+  const own = crossings(g, nat);
+  const c = own.off.size || own.way.size ? own : alliesCrossings(g, nat);
+  return new Set([...c.off, ...c.way]);
+}
+
+/**
  * Ruling 233(k), the grand campaign: a computer's navy whose government has changed and is treating for peace keeps
  * its harbours (fleets.json 'harbour': the country and the event). The Italian fleet did not come out after 25 July
  * 1943. Its surface fleets lie in port and come out against no landing; its submarines keep the sea. A player's

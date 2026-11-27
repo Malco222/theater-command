@@ -1239,9 +1239,11 @@ function mainCampaign(g: Game, nat: string): void {
   // (By the book the record's covering fleets take their seas first: stations.ts. None with the far side off.)
   const cover = bookFleets(g, nat);
   // (The shore guns, release 2, ruling 8(f): the admirals stand fleets with guns off the coastal battles of the staff's
-  // main effort, by its own plan at its own sight. Off, no such seas, and the fleets are ordered as before.)
-  navalAI(g, nat, cover.length ? [...cover, ...(ph?.fleets ?? [])] : ph?.fleets, gunlineOf(g, nat, ph));
-  shoreAI(g, nat);
+  // main effort, by its own plan at its own sight. Off, no such seas, and the fleets are ordered as before. Ruling 8(e):
+  // the same seas are a job the staff has named, for which shoreAI holds a fleet's readiness back.)
+  const gunline = gunlineOf(g, nat, ph);
+  navalAI(g, nat, cover.length ? [...cover, ...(ph?.fleets ?? [])] : ph?.fleets, gunline);
+  shoreAI(g, nat, gunline);
   // (A landing plan holds the sky it lands under: its air staff is told the shores it still owes a landing on. Rider b631 (iv) to ruling 234.)
   airAI(g, nat, ph, planSkies(g, nat, ph, FR));
   if (open) homeAgain(g, nat);

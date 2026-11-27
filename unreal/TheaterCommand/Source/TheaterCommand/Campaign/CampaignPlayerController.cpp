@@ -5389,8 +5389,13 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 	TArray<FSortie> Sorties;
 	FActExtras Extras;
 	const bool bOk = Session->Act(Action, PageRegion(Page.Id), Note, &Sorties, &Next, &Extras);
-	// (the attack card's order is its own id; the shelling card "shell:F:R" gives "fleetshell:F:R:troops", ":town" or ":city")
-	if (bOk && HeldBackSquadron != INDEX_NONE && (Action == HeldBackCard || Action.StartsWith(TEXT("fleet") + HeldBackCard + TEXT(":"))))
+	// (the attack card's order is its own id; the shelling card "shell:F:R" gives "fleetshell:F:R:troops", ":town" or ":city",
+	// and, where its coast is also the fleet's harbour or a port it could make its home, "fleet:F:Z:port" or "fleetbase:F:R":
+	// the shore guns' review mends, 26 November 2026)
+	const bShellCardPort = HeldBackCard.StartsWith(TEXT("shell:"))
+		&& ((Action.StartsWith(FString::Printf(TEXT("fleet:%d:"), HeldBackFrom)) && Action.EndsWith(TEXT(":port")))
+			|| Action.StartsWith(FString::Printf(TEXT("fleetbase:%d:"), HeldBackFrom)));
+	if (bOk && HeldBackSquadron != INDEX_NONE && (Action == HeldBackCard || Action.StartsWith(TEXT("fleet") + HeldBackCard + TEXT(":")) || bShellCardPort))
 	{
 		// The card's own order went ahead: the split it was made for stands.
 		HeldBackSquadron = HeldBackFrom = INDEX_NONE;
@@ -12151,7 +12156,21 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			if (FleetInHand != INDEX_NONE)
 			{
 				const FViewFleet* Held = View.Fleets.FindByPredicate([this](const FViewFleet& Each) { return Each.Id == FleetInHand; });
-				if (Held && Held->Base == TipRegion)
+				if (Held && FleetHand.bGrand && !FleetHand.bShelled && FleetHand.Coasts.Contains(TipRegion))
+				{
+					// (The shore guns' review mends, 26 November 2026: the order RightClickOn follows. A coast that is also its
+					// own harbour, or a port it could make its home, names the card's other order too.)
+					Line += FString::Printf(TEXT("\nRight-click: %s stands in to shell this coast. You are shown what it would do first."), *Held->Name);
+					if (Held->Base == TipRegion)
+					{
+						Line += TEXT(" The same card can bring it into harbour here instead.");
+					}
+					else if (Held->Bases.Contains(TipRegion))
+					{
+						Line += TEXT(" The same card can make this its home port instead.");
+					}
+				}
+				else if (Held && Held->Base == TipRegion)
 				{
 					// (1.5.2, the release review) Held where this month's battle left it, or cut off beyond a shut strait, its own
 					// harbour says what a right-click there does (or why it does nothing), as the tray's RETURN TO HARBOUR does.
@@ -12159,10 +12178,6 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 						: !FleetHand.HomeTip.IsEmpty() ? FString::Printf(TEXT("\nRight-click: %s sails for harbour. %s"), *Held->Name, *FleetHand.HomeTip)
 						: !FleetHand.Cut.IsEmpty() ? FString::Printf(TEXT("\n%s"), *FleetHand.Cut)
 						: FString::Printf(TEXT("\nRight-click: %s returns to harbour here."), *Held->Name);
-				}
-				else if (Held && FleetHand.bGrand && !FleetHand.bShelled && FleetHand.Coasts.Contains(TipRegion))
-				{
-					Line += FString::Printf(TEXT("\nRight-click: %s stands in to shell this coast. You are shown what it would do first."), *Held->Name);
 				}
 				else if (Held && Held->Bases.Contains(TipRegion))
 				{
@@ -12964,6 +12979,10 @@ void ACampaignPlayerController::LayOutFleet()
 		TArray<FReachRegion> Ports;
 		for (int32 PortRegion : Fleet->Bases)
 		{
+			if (!FleetHand.bShelled && FleetHand.Coasts.Contains(PortRegion))
+			{
+				continue; // (the shore guns' review mends, 26 November 2026: red only, as its press opens the shell card, which carries the port's order)
+			}
 			FReachRegion Entry;
 			Entry.Region = PortRegion;
 			Entry.Previous = Fleet->Base;
@@ -16245,19 +16264,22 @@ void ACampaignPlayerController::RightClickOn(int32 RegionId, int32 Sea, bool bOn
 		{
 			OrderFleetTo(Sea);
 		}
-		else if (Held && RegionId == Held->Base)
-		{
-			FleetToHarbour();
-		}
 		else if (Held && FleetHand.bGrand && !FleetHand.bShelled && FleetHand.Coasts.Contains(RegionId))
 		{
 			// An enemy coast its guns can reach: the question is put first, with what the shelling would do. (Release 2:
-			// only the lit ships stand in; those left behind are split off first.)
+			// only the lit ships stand in; those left behind are split off first.) (The shore guns' review mends, 26 November
+			// 2026: tested before its own harbour and the ports it could make its home, as the pointer and the tip test it. A
+			// coast red for enemy troops in the fields of a port of his side's opens the card, and the card carries the
+			// port's own order too: INTO HARBOUR HERE, or MAKE IT THE FLEET'S HOME.)
 			const FString Card = FString::Printf(TEXT("shell:%d:%d"), FleetInHand, RegionId);
 			if (SplitOffStaying(Card))
 			{
 				OpenPage(Card);
 			}
+		}
+		else if (Held && RegionId == Held->Base)
+		{
+			FleetToHarbour();
 		}
 		else if (Held && Held->Bases.Contains(RegionId))
 		{

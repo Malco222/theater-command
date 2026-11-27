@@ -14,7 +14,7 @@ import {
   type AirfieldCard, type AirfieldRow, type BaseOption, type DayNight, type GroupJob, type GroupRow, type RaidKind, type RaidKindView, type RaidPlan, type RaidReplay, type RaidTarget,
 } from './airwar';
 import { beachOpen } from './secondwave';
-import { NAVY, adrift, baseTargets, canPass, cutOff, fleetName, inPassage, laneNear, laneSteps, laneStepsFrom, passageWhy, scuttleFleet, turnBack, crossingsOf, gateHolder, gateShutSince, gatesTick, setGate, landCorps, landingTargets, planCrossing, planLanding, rebase, sail, seaBattles, canShip, type CrossingOutlook, type Landing, type LandingPlan } from './navy';
+import { NAVY, adrift, baseTargets, canPass, cutOff, fleetName, inPassage, laneNear, laneSteps, laneStepsFrom, passageWhy, scuttleFleet, turnBack, crossingsOf, gateHolder, gateShutSince, gatesTick, setGate, landCorps, landingTargets, planCrossing, planLanding, rebase, sail, seaBattles, canShip, type CrossingOutlook, type Landing, type LandingPlan, atSea } from './navy';
 import { DIFFICULTY, levelOf, setLevel, whyNotLevel, type Level } from './difficulty';
 import { assignGeneral, promote, relieve, sack, spendPoint } from './commanders';
 import {
@@ -36,6 +36,7 @@ import { cityOrders, ordersAt, type CityOrders, type OrderLine } from './orders'
 import { blocked, blowBridges, crossingOf, whyNotBlow } from './rivers';
 import { cancelJob, jobsFor, orderJob, type JobKind, type JobOffer } from './engineers';
 import { tearUp, whyNotCutRail } from './rails';
+import { seaWhat } from './sea-words';
 import { foundBureau, setTeams } from './research';
 import { startResearch, stopResearch, techView, whyNotResearch, type TechView } from './tech';
 import { keepsStores, seaLanes, stores, type Lane, type StoresView } from './resources';
@@ -2064,6 +2065,26 @@ export function shellRefusals(g: Game, id: number): { region: number; why: strin
     if (why) out.push({ region: rid, why });
   }
   return out;
+}
+
+/**
+ * Why one of the player's fleets has no coast of its sea to shell now, in the rules' own sentences (whyNotBombard), for
+ * the web game's empty list of coasts with the shore guns on (the shore guns' review mends, 26 November 2026, as the 3D
+ * gives them): in harbour, the harbour's sentence; at sea, each reason the rules give for the coasts of its sea that are
+ * the enemy's or have enemy troops in their fields, once, the first three; and where there are none, that no coast of
+ * its sea is the enemy's or has enemy troops on it. The bar is the rules' own, on the raw weight. Nothing is changed.
+ * (Plain words for now, for the UI director.)
+ */
+export function noCoastWhy(g: Game, id: number): string {
+  const f = myFleet(g, id);
+  if (!f) return '';
+  if (!atSea(f)) return whyNotBombard(g, f, g.regions[f.base], undefined, f.nat) ?? '';
+  const sea = seaWhat(g.seas[f.zone]?.name ?? 'sea');
+  const refused = shellRefusals(g, id);
+  if (!refused.length) return `No coast of ${sea} is in enemy hands, and no enemy troops stand on one.`;
+  const said = [...new Set(refused.map((x) => x.why))].slice(0, 3);
+  const rest = refused.filter((x) => !said.includes(x.why)).length;
+  return `${said.join(' ')}${rest ? ` Nor can ${rest} other coast${rest === 1 ? '' : 's'} of ${sea} be shelled, each for a reason of ${rest === 1 ? 'its' : 'their'} own.` : ''}`;
 }
 
 /** Stands one of the player's fleets in to an enemy coast to shell it. */

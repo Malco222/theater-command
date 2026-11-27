@@ -18,10 +18,10 @@ import { SIGHT, fogOn, sightOf } from './intel';
 import {
   laneCounts,
   CLASSES, FLEETS, NAVY, atSea, boatsOut, closedTo, patrolRow, fuelLine, torpedoWords, escort, fit, afloatWatch, fleetPower, fleetReach, fleetsOf, harbourPatrol, huntShareOf, huntShareSunk, huntersIn, keptAfloat, keptByHand, laneLoss, openFleetRows, quality, screenGap, seaRng,
-  passageWhy, sail, seaReckoned, seaRoutes, seaSide, seaWar, shipCount, shipList, sinkShips, torpedoRisk, whyNotEscort, staffKeepsOrdersOn, staffLeaves,
+  passageWhy, sail, seaReckoned, seaRoutes, seaSide, seaWar, shipCount, shipList, sinkShips, torpedoRisk, whyNotEscort, staffKeepsOrdersOn, staffLeaves, namedCrossingSeas, type GunLine,
 } from './navy';
 import { lanesTo } from './resources';
-import { SIEGE, besieged, besiegerOf, breachOf, hitTown, planTownHit, siegeRules, siegeView, townHeld, townHitText, townShare, townWorksPhrase, type TownHit } from './siege';
+import { SIEGE, besieged, besiegerOf, breachOf, hitTown, planTownHit, siegeRules, siegeView, townHeld, townHitText, townShare, townWorksPhrase, type TownHit, garrisonOf } from './siege';
 import { dcOf } from './tech';
 import { townName } from './towns';
 import { cityHit, type CityHit } from './repairs';
@@ -366,7 +366,7 @@ const byLand = (g: Game, a: number, b: number): boolean => !g.links.some(([x, y]
 export interface ShoreSpot {
   /** 0..1, at most 1: base, more for troops of its side ashore, more for eyes in the air. Works and streets keep half the shortfall more. */
   spot: number;
-  /** Troops of the fleet's own side (no fortress crews) in the province or one bordering it by land. */
+  /** Troops of the fleet's own side (no fortress crews) in the province or one bordering it by land: in its fields, or inside its town. */
   ashore: boolean;
   /** Eyes in the air: aircraft from its carriers, or its side's holding the sky over the province; null for none. */
   air: 'carrier' | 'sky' | null;
@@ -381,7 +381,11 @@ export interface ShoreSpot {
 export function shoreSpot(g: Game, f: Fleet, r: Region): ShoreSpot {
   const P = SHORE.spot;
   const ours = (c: Corps): boolean => !c.dead && c.kind !== 'fort' && allied(g, c.nat, f.nat);
-  const ashore = r.units.some(ours) || r.nb.some((j) => byLand(g, r.id, j) && g.regions[j].units.some(ours));
+  // (The shore guns' review mends, 26 November 2026: the corps inside a town are troops ashore as much as those in its
+  // fields. A garrison is not among `units` (siege.ts), so it is read as well: the fleet that shells the besiegers of its
+  // own side's port is spotted by the garrison, and a town's defence gets the same spotters as the storm.)
+  const at = (x: Region): boolean => x.units.some(ours) || garrisonOf(x).some(ours);
+  const ashore = at(r) || r.nb.some((j) => byLand(g, r.id, j) && at(g.regions[j]));
   // A carrier with aircraft aboard (not its decks' worth, which every fleet has), or the sky over the province its side's.
   const sky = skyOver(g, r.id);
   const air = f.ships.cv > 0 && wingShare(g, f) > 0 ? 'carrier' : sky !== null && allied(g, sky, f.nat) ? 'sky' : null;
@@ -850,8 +854,19 @@ const sortieWhy = (g: Game, z: number, r: Region, what: ShoreTarget): string =>
     ? `It puts out into ${seaWhat(g.seas[z].name)} to shell the defences of ${townName(r)}, which your army is besieging.`
     : `It puts out into ${seaWhat(g.seas[z].name)} to shell the enemy troops on the coast at ${r.name}.`;
 
-/** A computer admiral shells the troops on a coast its own army, or an ally's, stands beside. */
-export function shoreAI(g: Game, nat: string): void {
+/**
+ * A fleet's readiness after it has shelled coast r with the shore guns on: the shelling's own cost, and the wear of the
+ * coast's batteries on its battleships (ruling 7), as planBombard forecasts it.
+ */
+const readyAfter = (g: Game, f: Fleet, r: Region): number =>
+  Math.max(0, f.ready - B.ready - (f.ships.bb > 0 ? SHORE.batteries.bbWear * (coastBatteries(g, r, f.nat).sink / dcOf(g, f.nat)) : 0));
+
+/**
+ * A computer admiral shells the troops on a coast its own army, or an ally's, stands beside. 'gunline' is the seas
+ * off the coastal battles of its staff's main effort that its admirals stood fleets on this month (ruling 8(f);
+ * gunfire.ts gunlineOf): null with the shore guns off, or with no such battle.
+ */
+export function shoreAI(g: Game, nat: string, gunline: GunLine | null = null): void {
   if (!seaWar(g) || !FLEETS.ai.bombard || byHand(g, nat, 'navy') || !g.nations[nat]?.atWar.length) return;
   // (The shore guns, release 2, only with them on: the bar is theirs (ruling 1); the admiral aims at what his own side
   // has seen, as the player aims at what his has (the parity of ruling 5); he shells the enemy troops round his own
@@ -888,8 +903,17 @@ export function shoreAI(g: Game, nat: string): void {
   // surface fleet. A fleet his admirals send out has its reason written again: the one they gave it was 'in harbour'.)
   const keeps = staffKeepsOrdersOn(g);
   const says = keeps && nat === g.human && fleetWhyOn(g);
+  // (Ruling 8(e), the shore guns, only with them on (the shore guns' review mends, 26 November 2026): the staff has no
+  // bar of its own. It shells at the rule's own readiness, as the player may, and holds a fleet back only for a job it
+  // has named: a fleet its admirals have sent into harbour to refit sails again at their sortieAt (navalAI), and a fleet
+  // standing on a sea of its staff's named crossing (or an ally's it covers, as navalAI covers it), or off the coastal
+  // battles of its main effort (8(f)), keeps the readiness to give that job gunfire after it has shelled.)
+  const bar = on ? B.minReady : FLEETS.ai.ready;
+  const jobs = on ? namedCrossingSeas(g, nat) : null;
+  if (jobs && gunline) for (const z of gunline.seas) jobs.add(z);
+  const keptFor = (f: Fleet, z: number, r: Region): boolean => !!jobs && jobs.has(z) && readyAfter(g, f, r) < B.minReady;
   for (const f of fleetsOf(g, nat)) {
-    if (f.ready < FLEETS.ai.ready || f.shelled === g.turn || gunsRaw(f.ships) < least) continue;
+    if (f.ready < bar || f.shelled === g.turn || gunsRaw(f.ships) < least) continue;
     if (keeps && staffLeaves(g, f)) continue;
     if (atSea(f)) {
       if (f.stance !== 'patrol' || seaSide(g, f.zone, nat, false).total < seaReckoned(g, f.zone, nat).total) continue;
@@ -897,6 +921,7 @@ export function shoreAI(g: Game, nat: string): void {
       for (const id of g.seas[f.zone].coast) {
         const r = g.regions[id];
         if (whyNotBombard(g, f, r, aim(r), viewer, on ? sightNow() : undefined)) continue;
+        if (on && keptFor(f, f.zone, r)) continue;
         const v = worth(r);
         if (on ? ahead(r, v, best, bv) : v > bv) { bv = v; best = r; }
       }
@@ -907,6 +932,8 @@ export function shoreAI(g: Game, nat: string): void {
     // a sea where its side would be much the stronger with it there. Raiders keep to their own work, and a fleet the
     // player keeps in harbour by his own order stays there (1.5.1).
     if (f.duty === 'raid' || !(FLEETS.ai.sortie > 0) || keptByHand(g, f)) continue;
+    // ((8(e)) A fleet in harbour short of the readiness its admirals sail again at is refitting by their own order.)
+    if (on && f.ready < NAVY.ready.sortieAt) continue;
     const mine = fleetPower(g, f);
     let at = -1, best: Region | null = null, bv = 0;
     for (const z of fleetReach(g, f)) {
@@ -915,6 +942,7 @@ export function shoreAI(g: Game, nat: string): void {
       if (seaSide(g, z, nat, false).total + mine < FLEETS.ai.sortie * seaReckoned(g, z, nat).total) continue;
       for (const id of g.seas[z].coast) {
         const v = worth(g.regions[id]);
+        if (on && v > 0 && keptFor(f, z, g.regions[id])) continue;
         if (on ? ahead(g.regions[id], v, best, bv) : v > bv) { bv = v; best = g.regions[id]; at = z; }
       }
     }

@@ -9742,6 +9742,25 @@ function shellPage(s: Game, id: number, region: number): Page | null {
       buttons: [{ label: what === 'troops' ? 'SHELL THE TROOPS' : what === 'town' ? 'SHELL THE DEFENCES' : 'SHELL THE CITY', act: `fleetshell:${id}:${region}:${what}`, ok: !plan.why, tip: plan.why ?? (what === 'town' ? TOWN_SHELL_TIP : 'The fleet stands in and opens fire. Its guns speak once a month.') }],
     });
   }
+  // (The shore guns' review mends, 26 November 2026, only where a coast red on the map is also his fleet's own harbour or
+  // a port it could make its home: enemy troops in the fields of a port of his side's (ruling 2(a)). The press on it opens
+  // this card, as the crosshair says, and the card gives the other order the port offers, the same order the map would
+  // give: none is lost. Off, a coast to shell is never his side's, and these rows never appear. Plain words for now, for
+  // the UI director.)
+  const port: PageRow[] = [];
+  const f = s.fleets.find((x) => x.id === id);
+  const o = f && allied(s, f.nat, r.ctrl) ? fleetOptions(s, id) : null;
+  if (f && o?.coasts.includes(region)) {
+    if (region === f.base) {
+      // (held after its attack, or cut off beyond a shut strait: 1.5.2's fleetWhyId, as the map's own harbour tip says it)
+      const held = fleetWhyId(s, id);
+      port.push({ nat: card.nat, title: `${r.name}: the fleet's own harbour`, lines: [`${card.name} can come in here instead, and lie in harbour for the month: a fleet in harbour refits quickly, and its guns stay silent.`],
+        buttons: [{ label: 'INTO HARBOUR HERE', act: `fleet:${id}:${f.home}:port`, ok: !held, tip: held || `${card.name} returns to harbour at ${f.port}.` }] });
+    } else if (o.ports.includes(region)) {
+      port.push({ nat: card.nat, title: `${r.name}: a port of your side`, lines: [`${card.name} can make ${r.name} its home port instead, and lie in harbour there for the month: its guns stay silent.`],
+        buttons: [{ label: 'MAKE IT THE FLEET\'S HOME', act: `fleetbase:${id}:${region}`, ok: true, tip: `${card.name} moves its base to ${r.name}, and lies in harbour there for the month.` }] });
+    }
+  }
   // (Ruling 9: where nothing can be shelled, the rules' own reason, not a general line.)
   const why = rows.length || card.shelled ? null : previewBombard(s, id, region)?.why ?? null;
   // (The shore guns, ruling 1, only with them on: the headline names the weight of fire, the effect, and the bar is on the
@@ -9753,7 +9772,10 @@ function shellPage(s: Game, id: number, region: number): Page | null {
       ? 'A fleet with heavy guns can stand in to a coast and shell it: enemy troops in its fields, whoever holds the town, the defences of an enemy town, or the docks and works of an enemy city. One battleship, or four cruisers, can fire; what the shells do goes by the weight of fire and by who sees the fall of shot. A gale or a sea the enemy holds keeps the ships off; a fortress on the coast shoots back.'
       : 'A fleet with heavy guns can stand in to an enemy coast and shell it: the troops in the open there, the defences of its town, or the docks and works of its city. Battleships and cruisers do the work; a fortress on the coast shoots back.',
     top: [{ label: 'THE FLEET\'S OTHER ORDERS', act: `open:fleet:${id}`, ok: true, tip: '' }],
-    sections: [{ heading: 'WHAT TO SHELL', text: rows.length ? '' : card.shelled ? 'Its guns have spoken this month: they can speak again next month.' : why ?? 'There is nothing there the guns can reach.', rows }],
+    sections: [
+      { heading: 'WHAT TO SHELL', text: rows.length ? '' : card.shelled ? 'Its guns have spoken this month: they can speak again next month.' : why ?? 'There is nothing there the guns can reach.', rows },
+      ...(port.length ? [{ heading: 'OR THE PORT', text: '', rows: port }] : []),
+    ],
   };
 }
 
@@ -14113,6 +14135,14 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     ok = handBackFleet(s, Number(part[1]));
     const fw = s.fleets.find((x) => x.id === Number(part[1])), plan = fw ? bookBaseOf(s, fw) : null;
     note = ok ? `${fleetView(s, Number(part[1]))?.name ?? 'The fleet'} is your admirals' to sail again from next month${plan ? `, and goes to ${plan.region.name} as the staff's plan has it` : ''}.` : 'It cannot be handed back now.';
+    return { ok, note, fly, flies: [], open: `fleet:${part[1]}`, view: view() };
+  } else if (part[0] === 'fleetbase') {
+    // (The shore guns' review mends, 26 November 2026: the shell card's MAKE IT THE FLEET'S HOME row, where a red coast is
+    // also a port the fleet could make its home. The same order the map's FleetToNewBase gives through forceOrder, and
+    // refused in the same words as forceOrder's (1.5.2 fleetWhyId: held after its attack, or cut off).)
+    const was = fleetView(s, Number(part[1]));
+    ok = orderRebase(s, Number(part[1]), Number(part[2]));
+    note = ok ? `${was?.name ?? 'The fleet'} moves its base to ${s.regions[Number(part[2])]?.name ?? 'its new port'}, and lies in harbour there for the month.` : fleetWhyId(s, Number(part[1])) || 'The fleet cannot move its base there now.';
     return { ok, note, fly, flies: [], open: `fleet:${part[1]}`, view: view() };
   } else if (part[0] === 'fleetescort') {
     ok = orderEscort(s, Number(part[1]), part.slice(2).join(':'));

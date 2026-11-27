@@ -32,7 +32,7 @@ import {
   armyAt, corpsDetail, moodOf, prize, prizesNear, townIn, towns, attackOutlook, openingForce, corpsKnownAs, knowledgeOf,
   fieldworksLeft, foldChoicesAt, orderFold, orderProbe, orderSwap, softenOptions, swapChoices, swapWhy,
   joinOffers, jointForce, lending, orderJoin, orderJoinAll, orderSendBack,
-  fleetOptions, fleetView, lanesToGuard, orderBombard, orderEscort, orderMerge, orderScuttle, orderSplit, previewBombard, whyNotSplit,
+  fleetOptions, fleetView, lanesToGuard, noCoastWhy, orderBombard, orderEscort, orderMerge, orderScuttle, orderSplit, previewBombard, whyNotSplit,
   footingOf, orderFootingTo, cabinetBillOf, cabinetIsOff, callUpOf, governmentOf, headWantedOf, manpowerOf, officeIsSecure, orderAppoint, orderCabinet, orderCallUp, orderDecree, orderEarlyClass, orderOffice, orderPromise, orderSetAside, orderStandBy, orderTakeBack, promiseTargetsOf, promiseTermsOf, whyNotOrderPromise, buildingTips, orderBuilding, orderEndTrade, orderTrade, townBuildings, tradeLedger, type BuildingTip, type TownBuildings,
   leagueInvites, leaguePartners, orderLeagueInvite, orderPath, paths, whyNotLeagueInvite,
   orderResearch, orderStopResearch,
@@ -106,7 +106,7 @@ import {
   type CrossingAccount, type CrossingOutlook, type SeaHold,
 } from '../navy';
 import { LANE_NO_STAFF, LANE_UNCOUNTED, laneCarries } from '../navy';
-import { bombard, fleetDoing, squadronName, type FleetCard, type ShipCard } from '../fleets';
+import { SHORE, bombard, fleetDoing, rawGuns, shoreGunsOn, squadronName, type FleetCard, type ShipCard } from '../fleets';
 import { phaseFor, theatrePhases } from '../ai';
 import { SIDE_NAME, shareWords } from '../domination';
 import { GOALS, GOAL_KEYS, GOAL_NAME, goalChecks, goalEndsIn, goalOf, goalState, goalWhen, judgeGoals, openGoals, weeksLasted } from '../goals';
@@ -2647,7 +2647,11 @@ function drawFleetTray(f: Fleet): void {
   const screen = pieces && heavy > 0
     ? bar('Screen', 1 - card.screen.gap, card.screen.gap > 0.4 ? 'low' : 'org', card.screen.word, `${card.screen.have} destroyers for ${heavy} heavy ships; ${card.screen.need} would screen them fully. A fleet short of destroyers can lose a heavy ship to a submarine${card.screen.risk >= 0.01 ? `: about ${Math.round(card.screen.risk * 100)}% this month where it is` : ''}.`)
     : '';
-  const tally = `<div class="tsum"><small class="tcount">${card.ships} ship${card.ships === 1 ? '' : 's'} · fleet strength ${num(card.power)}${pieces && card.guns >= FLEETS.bombard.least ? ` · guns ${num(card.guns)}` : ''}${card.boatsOut !== undefined ? ` · <span title="The boats out raid shipping, can be found and sunk, and burn fuel like ships at sea. The rest are on passage to the patrol and back, or refitting at the base.">${boatsOutWords(card.boatsOut, f.ships.ss)}</span>` : ''}</small>
+  // (The shore guns' review mends, 26 November 2026, only with them on: the bar is the rules' own, on the raw weight
+  // (ruling 1), and the figure shown is named for what it is, the weight of fire. Off, the line as it was.)
+  const sg = shoreGunsOn(g);
+  const guns = !pieces ? '' : sg ? (rawGuns(f) >= SHORE.least ? ` · weight of fire ${num(card.guns)}` : '') : card.guns >= FLEETS.bombard.least ? ` · guns ${num(card.guns)}` : '';
+  const tally = `<div class="tsum"><small class="tcount">${card.ships} ship${card.ships === 1 ? '' : 's'} · fleet strength ${num(card.power)}${guns}${card.boatsOut !== undefined ? ` · <span title="The boats out raid shipping, can be found and sunk, and burn fuel like ships at sea. The rest are on passage to the patrol and back, or refitting at the base.">${boatsOutWords(card.boatsOut, f.ships.ss)}</span>` : ''}</small>
     <span class="m3 wide">${bar('Ready', card.ready, card.ready < 0.5 ? 'low' : '', `${Math.round(card.ready * 100)}%`, 'How fit for sea the ships are. A fleet in harbour refits quickly.')}${screen}${card.deckRoom > 0 ? bar('Aircraft', card.decks, card.decks < 0.5 ? 'low' : 'mor', `${num(card.aboard)} of ${num(card.deckRoom)} aboard`, 'The aircraft aboard its carriers against what the decks can carry. A wing is made up to strength only while the fleet lies in harbour, and a carrier with empty decks is worth far less in a fight.') : ''}</span>${card.bare ? `<small class="tcount wingbare" title="${esc(card.bare)}">${WARN_SIGN}${esc(card.bareBrief)}</small>` : ''}</div>`;
   const now = fleetStance(f);
   const ord = (s: Stance, label: string): string => `<button class="${now === s ? 'on' : ''}" data-act="stance" data-stance="${s}" title="${esc(FLEETS.orders[s].blurb)}">${label}</button>`;
@@ -5901,7 +5905,9 @@ function fleetOrders(f: Fleet): string {
   }
   if (pieces) {
     const card = fleetView(g, f.id)!;
-    const none = !atSea(f) ? 'In harbour. Send the fleet to sea off an enemy coast first.' : card.guns < FLEETS.bombard.least * 0.5 || f.ships.bb + f.ships.ca <= 0 ? 'Too few heavy guns: shelling a coast is work for battleships and cruisers.' : card.shelled ? 'Its guns have already spoken this month.' : 'No enemy coast on this sea has troops in sight or industry to hit.';
+    // (The shore guns' review mends, 26 November 2026, only with them on: the rules' own reason, as the 3D gives it, with
+    // the bar on the raw weight. Off, the lines as they were.)
+    const none = shoreGunsOn(g) ? esc(noCoastWhy(g, f.id)) : !atSea(f) ? 'In harbour. Send the fleet to sea off an enemy coast first.' : card.guns < FLEETS.bombard.least * 0.5 || f.ships.bb + f.ships.ca <= 0 ? 'Too few heavy guns: shelling a coast is work for battleships and cruisers.' : card.shelled ? 'Its guns have already spoken this month.' : 'No enemy coast on this sea has troops in sight or industry to hit.';
     out += `<h3>Coasts under its guns</h3>${o.coasts.length ? o.coasts.map((id) => {
       const r = g.regions[id];
       const p = previewBombard(g, f.id, id)!;
