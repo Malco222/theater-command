@@ -131,10 +131,11 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 # this normal?"; air_tight_box_test.cpp says how it is judged). Every bomber model's box, tight, loose, broken and
 # routing, never two within 50 ft of each other's height closer than 1.2 spans level (--slots); Bremen's B-17s and
 # Oahu's level bombers with it on and "Each bomber keeps her place in her box" on: never two that close in the box,
-# the nearest at her height at the manual's wing position, the box no wider than 2,500 ft, the fighters still flying
-# their passes; with it off, its report to the byte bd9c59553's (data/tight-box-off-bd9c59553.txt: Bremen with the
-# place row off and on, Oahu with it on); and the show's own checks with it on over every recording given
-# (AIR_SHOW_TIGHT_BOX=1, their reports and tracks in $OUT/tight-box).
+# nor any two of it flying (a straggler going out and one joining too), the nearest at her height at the manual's wing
+# position, the box no wider than 2,500 ft, the fighters still flying their passes; with it off, its report to the
+# byte bd9c59553's (data/tight-box-off-bd9c59553.txt: Bremen with the place row off and on, Oahu with it on); and the
+# show's own checks with it on over every recording given (AIR_SHOW_TIGHT_BOX=1, their reports and tracks in
+# $OUT/tight-box).
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
   "$HERE/air_tight_box_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_tight_box_test"

@@ -1644,3 +1644,19 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    strategy camera and from a chase on one, the box a close block of four flights stepped up and down, wingtips 50 feet
    apart; one hit falling back out of it behind and under, not down through it; a replacement coming up from behind in
    her own lane; the fighters going through and past it, over and under the bombers, not through one.
+   Mended after review (each only with the row on). Over Oahu air_show_test failed two checks with it on: the fights
+   drawn about the tight box put the battle's 72.9 s loss for the Zeros and its 36.2 s one for the 15th on a Zero and
+   a Warhawk fighting at 410 and 519 m over the torpedo Kates (with the box as it was, on one at 3,111 m and one at
+   3,429 m), and still flying at their looks' 66 and 60 degrees down, never under 35 m/s, they struck 55 and 20 s
+   early; such a fall now holds its nose no steeper than the battle's time allows at that pace (Show::PilotFall). And
+   the deck checks' own plays never had the row: with the deck laid where the row's falls began, a Kate hit in her
+   pilots 3 m under its base reared up 90 m into a tile; the plays now carry the main play's row, and a fall begun under
+   the deck's base never climbs back into it. A bomber falling out of the box again starts inside it (air:straggle
+   clears Craft::bStragOut, which a straggler taken back or regained kept, letting a replacement be made in her lane).
+   air_tight_box_test now also fails on any two of a kept box flying within 1.2 spans level, a straggler and one
+   joining too (a joiner flown straight to her place: 95 frames over Bremen, where the in-box count stayed 0); its
+   sixth argument plays the show on dice of its own. Still open: over Bremen at 30 such dice, 14 still bring a
+   straggler and a joiner that close (a wingman moving up to lead her flight who falls out on her way and drops back
+   along her old lane, which its replacement then comes up; one going down behind the box past the lane of a flight
+   under her; one swept through a joiner waiting out the rally); holding the replacement till the straggler is clear of
+   the lanes left 9 of 30, moved the rest elsewhere and failed the recording's own dice, and is not in.

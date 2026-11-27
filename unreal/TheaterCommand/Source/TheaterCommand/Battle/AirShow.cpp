@@ -4291,8 +4291,29 @@ namespace AirShow
 				break;
 			}
 			// (no steeper than the drop allows at its speed, no shallower than the drop asks)
-			const double Want = Nose * Deg;
-			C.Gam += (Want - C.Gam) * std::min(1.0, Dt * (C.Falling == FallHow::Pilot ? 1.2 : 0.6));
+			double Want = Nose * Deg;
+			const double GamRate = C.Falling == FallHow::Pilot ? 1.2 : 0.6;
+			if (bTightBox)
+			{
+				// (the tight combat box, SetTightBox: the fights are drawn about the bombers where the box lays them, so
+				// which aircraft of a group the battle's loss falls on changes with it, and it may be one fighting low.
+				// Over Oahu, the Warhawks down after the torpedo Kates at 400 to 600 m and a Zero come down on them from
+				// 5,000 m as a wingman were the ones under the other side's guns as the battle's 72.9 s burning fall for
+				// the Zeros and its 36.2 s one for the 15th came (with the box as it was, a Zero at 3,111 m and a Warhawk
+				// at 3,429 m). Still flying, at their looks' 66 and 60 degrees down and never slower than 35 m/s along
+				// them, they came down at 30 m/s from 410 and 519 m and struck 55 and 20 s before the battle's time. The
+				// nose is held no steeper than the battle's time allows at that slowest pace, so such a fall comes down
+				// no faster than the drop asks: on the battle's time, or, begun too low for it, as slowly as an aeroplane
+				// comes down, 8 m/s)
+				Want = std::max(Want, -std::asin(std::min(1.0, Sink / 35.0)));
+				// (and one begun under the deck's laid base, on down for good (DeckFor, IntoDeck: never ended in a tile),
+				// never climbs back up into it: a Kate whose pilots were hit (look 3) 3 m under the base reared up as a
+				// heavy does and rose 90 m into the tile over her, drawn falling inside the cloud for 1.3 air s. Within
+				// what her climb would still carry her and 10 m of the base, she holds her nose no higher than level)
+				if (C.FallDeck <= 0.0 && DeckBase > 0.0 && (CloudTop > 0.0 || DeckAt) && C.P.Z + C.Spd * std::max(0.0, std::sin(C.Gam)) / GamRate + 10.0 >= DeckBase)
+					Want = std::min(Want, 0.0);
+			}
+			C.Gam += (Want - C.Gam) * std::min(1.0, Dt * GamRate);
 			C.Bank += (Bank * Deg - C.Bank) * std::min(1.0, Dt * 1.5);
 			C.Hdg = Wrap(C.Hdg + Turn * Dt);
 			const double Down = std::max(std::sin(-C.Gam), 0.05);
@@ -5521,6 +5542,10 @@ namespace AirShow
 				Craft& C = *Find(Each);
 				if (C.StragId >= 0) continue;
 				C.Doing = Role::Straggle;
+				// (the tight combat box: she falls out from inside her box, not yet dropped back behind its last row,
+				// StragInBox; a bomber that went out behind it once, was taken back or regained and falls out again would
+				// otherwise carry her old bStragOut, and a replacement be made in the lane she now drops back along)
+				C.bStragOut = false;
 				C.Step = Phase::None;
 				C.bFiring = false;
 				C.GunErr = 9.0;

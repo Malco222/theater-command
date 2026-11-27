@@ -14,12 +14,14 @@
 // still find their lanes through and past the box: the passes flown and the bursts, and how close an enemy fighter
 // comes to a bomber of the box, every quarter of an air second.
 //
-// Usage: air_tight_box_test <recording.json> <box keep: 0|1> <tight box: 0|1> [frames a second, 30] [x speed, 1]
+// Usage: air_tight_box_test <recording.json> <box keep: 0|1> <tight box: 0|1> [frames a second, 30] [x speed, 1] [show seed]
 //        air_tight_box_test --slots     (the tight box's slots alone, every bomber model and box state)
 // "box keep" is the card's "Each bomber keeps her place in her box" (flyBoxKeep, AirShow::Show::SetBoxKeep). With the
 // tight box on it is a check (exit 1 on a failure); off, it only reports, and run.sh holds that report to the byte with
 // what bd9c59553's own Battle files gave (data/tight-box-off-bd9c59553.txt). Built against Battle files from before the
-// row (AIR_PROBE_NO_TIGHT_ROW), the tight box is never set.
+// row (AIR_PROBE_NO_TIGHT_ROW), the tight box is never set. "show seed" plays the show on dice of its own instead of
+// the recording's (the battle's events are the recording's either way): which bomber falls out, which is made in her
+// place and when, and so where a straggler and one joining the box meet, are the show's.
 //
 // The real figures (each the source's own words; AIR-SCENE.md item 81 has them all):
 //  - the B-17 Pilot Training Manual (Headquarters AAF, Office of Flying Safety, 1943; "Formation Flying"): wing
@@ -41,6 +43,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -146,13 +149,14 @@ int main(int Argc, char** Argv)
 	if (Argc > 1 && std::string(Argv[1]) == "--slots") return Slots();
 	if (Argc < 4)
 	{
-		std::fprintf(stderr, "usage: air_tight_box_test <recording.json> <box keep 0|1> <tight box 0|1> [fps] [speed]\n       air_tight_box_test --slots\n");
+		std::fprintf(stderr, "usage: air_tight_box_test <recording.json> <box keep 0|1> <tight box 0|1> [fps] [speed] [show seed]\n       air_tight_box_test --slots\n");
 		return 2;
 	}
 	const std::string Path = Argv[1];
 	const bool bKeep = std::string(Argv[2]) == "1", bTight = std::string(Argv[3]) == "1";
 	const double Fps = Argc > 4 ? std::atof(Argv[4]) : 30.0;
 	const double Speed = Argc > 5 ? std::atof(Argv[5]) : 1.0;
+	const uint64_t SeedGiven = Argc > 6 ? std::strtoull(Argv[6], nullptr, 10) : 0;
 
 	std::ifstream In(Path, std::ios::binary);
 	if (!In) { std::fprintf(stderr, "cannot read %s\n", Path.c_str()); return 2; }
@@ -162,7 +166,7 @@ int main(int Argc, char** Argv)
 	std::string Error;
 	if (!AirFeed::ReadRecording(Buffer.str(), Rec, Error)) { std::fprintf(stderr, "%s: %s\n", Path.c_str(), Error.c_str()); return 2; }
 
-	AirShow::Show Show(Rec.Seed ? Rec.Seed : 238);
+	AirShow::Show Show(SeedGiven ? SeedGiven : Rec.Seed ? Rec.Seed : 238);
 	AirFeed::Apply(Rec.Board, Show);
 	Show.SetSmooth(true);
 	Show.SetBoxKeep(bKeep);
@@ -361,7 +365,8 @@ int main(int Argc, char** Argv)
 	for (const Episode& E : Told)
 		std::fprintf(stderr, "air %.1f to %.1f: %d and %d, %.2f spans level at the closest, %.1f m apart in height, %.0f and %.0f m from their slots%s\n", E.From, E.To, E.A, E.B, E.Least, E.Dz, E.GapA, E.GapB, E.What.c_str());
 	const AirShow::Checks& C = Show.Checked();
-	std::printf("%s, flyBoxKeep %s, flyTightBox %s, %.0f frames a second x%.0f: %ld frames to battle %.1f s\n", Rec.Key.c_str(), bKeep ? "on" : "off", bTight ? "on" : "off", Fps, Speed, Frames, EndT);
+	std::printf("%s, flyBoxKeep %s, flyTightBox %s, %.0f frames a second x%.0f%s: %ld frames to battle %.1f s\n", Rec.Key.c_str(), bKeep ? "on" : "off", bTight ? "on" : "off", Fps, Speed,
+		SeedGiven ? (", show seed " + std::to_string(SeedGiven)).c_str() : "", Frames, EndT);
 	std::printf("  counted: falls %d, told and not shown %d, parachutes %d, hits survived shown %d, fires out %d, back in formation %d, sticks %d, bombs %d\n",
 		C.Falls, C.LostUnshown, C.Chutes, C.HitsShown, C.FiresOut, C.Regained, C.Sticks, C.Bombs);
 	std::printf("  the fighters: passes %d, waves opened on a box %d, fighters' bursts %d (%d struck), gunners' bursts %d (%d struck), falls to fighters %d (%d under their guns)\n",
@@ -397,12 +402,19 @@ int main(int Argc, char** Argv)
 		// as shallow as possible, the 303rd's own SOP); and the fighters still flying their passes on it.
 		const double Wing = std::hypot(R.Span + 50.0 * Feet, R.Long + 50.0 * Feet);
 		const bool bLevel = R.LevelClose == 0;
+		// (and with each bomber keeping her place, SetBoxKeep, which the tight box wants on with it: never two of it
+		// flying that close, a straggler going out of it and one joining it too. Those two are what StragInBox, a
+		// straggler's level drop back to behind the last row (Craft::bStragOut) and the joiner's lane (TightJoin) keep
+		// apart; counted in the box alone, a straggler and a joiner that met level in its lanes were never seen)
+		const bool bLevelAny = !bKeep || R.LevelCloseAny == 0;
 		const bool bNear = R.NearLevel.Q(0.5) <= Wing * 1.34 && R.NearLevel.Q(0.5) >= Wing * 0.66;
 		const bool bWide = Ft(R.Wide.Q(0.5)) <= 2500.0;
 		std::printf("    %s: in her box, never two within 50 ft of height closer than %.1f spans level (%ld frames)\n", bLevel ? "pass" : "FAIL", LeastSpans, R.LevelClose);
+		if (bKeep)
+			std::printf("    %s: nor any two of it flying, a straggler going out and one joining too (%ld frames)\n", bLevelAny ? "pass" : "FAIL", R.LevelCloseAny);
 		std::printf("    %s: the nearest bomber at her height at the manual's wing position, %.0f m, within a third (%.0f m)\n", bNear ? "pass" : "FAIL", Wing, R.NearLevel.Q(0.5));
 		std::printf("    %s: the box no wider than the early group's 2,500 ft (%.0f ft)\n", bWide ? "pass" : "FAIL", Ft(R.Wide.Q(0.5)));
-		Failed += (bLevel ? 0 : 1) + (bNear ? 0 : 1) + (bWide ? 0 : 1);
+		Failed += (bLevel ? 0 : 1) + (bLevelAny ? 0 : 1) + (bNear ? 0 : 1) + (bWide ? 0 : 1);
 	}
 	if (bTight)
 	{

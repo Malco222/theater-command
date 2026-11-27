@@ -3321,6 +3321,9 @@ int main(int Argc, char** Argv)
 			Flown Out;
 			AirShow::Show Decked(Rec.Seed ? Rec.Seed : 238);
 			AirFeed::Apply(Rec.Board, Decked);
+			// (the main play's rows, as the gunnery's plays have them: with AIR_SHOW_TIGHT_BOX=1 the deck is laid where
+			// that play's falls began, and its falls are flown as that play flies them)
+			Decked.SetTightBox(Show.TightBox());
 			Decked.Ground = Ground;
 			Decked.CloudTop = Test.DeckTop;
 			Decked.DeckAt = [&Test](double X, double Y)
@@ -3567,6 +3570,7 @@ int main(int Argc, char** Argv)
 				++Tried;
 				AirShow::Show Stepped(Rec.Seed ? Rec.Seed : 238);
 				AirFeed::Apply(Rec.Board, Stepped);
+				Stepped.SetTightBox(Show.TightBox()); // (the main play's rows, as FlyUnder)
 				Stepped.Eye = MainEye;
 				Stepped.DeckAt = [SX, LowFoot, LowHide](double X, double)
 				{
