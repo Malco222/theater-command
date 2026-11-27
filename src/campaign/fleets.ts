@@ -36,11 +36,11 @@ const B = (fleetData as unknown as typeof FLEETS).bombard;
 
 /**
  * The shore guns' own figures (release 2; the design director's rulings 0-7, 26 November 2026), in fleets.json's
- * bombard.shoreGuns. Read only with the switch on. spot and pierce are marked M there: to be measured.
+ * bombard.shoreGuns. Read only with the switch on. spot (works too) and pierce are marked M there: to be measured.
  */
 export const SHORE = (fleetData as unknown as { bombard: { shoreGuns: {
   least: number;
-  spot: { base: number; ashore: number; air: number };
+  spot: { base: number; ashore: number; air: number; works: number };
   pierce: number;
   batteries: { guns: number; sink: number; most: number; bbWear: number };
 } } }).bombard.shoreGuns;
@@ -387,8 +387,11 @@ export function shoreSpot(g: Game, f: Fleet, r: Region): ShoreSpot {
   return { spot: Math.min(1, P.base + (ashore ? P.ashore : 0) + (air && !closed ? P.air : 0)), ashore, air, closed };
 }
 
-/** What the works of a town and a city's streets keep of a shelling under this spotting: half the shortfall (ruling 5). */
-const worksSpot = (sp: ShoreSpot): number => 1 - (1 - sp.spot) / 2;
+/**
+ * What the works of a town and a city's streets keep of a shelling under this spotting (ruling 5): big fixed targets, they
+ * lose only spot.works (a half) of the shortfall. (The figure is in fleets.json with the others, not here: 26 November 2026.)
+ */
+const worksSpot = (sp: ShoreSpot): number => 1 - (1 - sp.spot) * SHORE.spot.works;
 
 /** The spotting in words, for the shell card. */
 function spotWords(sp: ShoreSpot): string {

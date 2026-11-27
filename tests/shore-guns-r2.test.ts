@@ -11,7 +11,6 @@
 //   ruling 8   the computer's admirals aim at their own sight, shell round their own side's towns, and shell the beach of
 //              their own staff's crossing.
 // Off, every piece is as it was (tests/fleets.test.ts and tests/damage-control-240.test.ts pin that, unchanged).
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import stage from '../data/campaign/stage.json';
 import { carrierRules } from '../src/campaign/air';
@@ -31,6 +30,8 @@ import { beginHuman, endHuman, humanUp, orderFleet, runTurnAI, stepAI } from '..
 import type { Corps, Fleet, Game, Region } from '../src/campaign/types';
 import { setWeather, skyAt } from '../src/campaign/weather';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
+// (Read as text the way the other tests read a source, Vite's '?raw' import, which tests/ahead/raw.d.ts declares for tsc.)
+import shipList from '../unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp?raw';
 
 const B = FLEETS.bombard;
 type Call = (...a: unknown[]) => unknown;
@@ -84,8 +85,8 @@ describe('the switch (ruling 0)', () => {
     setShoreGuns(h, true);
     expect(shoreGunsOn(h)).toBe(false);
     // Held back: the 3D's ship list neither has a row for it nor switches it on.
-    const cpp = readFileSync(new URL('../unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp', import.meta.url), 'utf8');
-    expect(cpp).not.toMatch(/shoreguns/i);
+    expect(shipList).toMatch(/EKind::CampaignRule/);
+    expect(shipList).not.toMatch(/shoreguns/i);
     TC().load(saveGame(g));
     const before = (TC().save() as { text: string }).text;
     expect(TC().r2Ship(['shoregunsrule'])).toBeNull();
@@ -213,7 +214,8 @@ describe('spotting the fall of shot (ruling 5)', () => {
     expect(plan.lines.find((l) => l.label === 'Spotting')!.value).toBe('Nobody ashore or overhead to see the fall of shot');
     // The works of a city, a big fixed target, keep half the shortfall.
     expect(cityOff).toBeGreaterThan(0);
-    expect(planBombard(g, bbs, r, 'city').output).toBeCloseTo(cityOff * (1 - (1 - P.base) / 2), 12);
+    expect(P.works).toBe(0.5);
+    expect(planBombard(g, bbs, r, 'city').output).toBeCloseTo(cityOff * (1 - (1 - P.base) * P.works), 12);
     // His troops on the border by land.
     const nb = r.nb.map((j) => g.regions[j]).find((x) => x.ctrl === 'GER' && !g.links.some(([a, b]) => (a === r.id && b === x.id) || (a === x.id && b === r.id)))!;
     const ours = put(g, 'UK', nb);
@@ -469,6 +471,22 @@ describe('a war played with the shore guns on', () => {
 });
 
 describe('the shell card through the bridge (ruling 1, 5, 6, 7)', () => {
+  it('on a coast of his own side, the troops\' row carries the flag of the enemy in its fields (ruling 2(a))', () => {
+    const { g, home } = off(true);
+    const york = place(g, 'Lincolnshire');
+    expect(york.ctrl).toBe('UK');
+    put(g, 'GER', york);
+    TC().load(saveGame(g));
+    const card = TC().page(`shell:${home.id}:${york.id}`) as { sections: { rows: { nat: string; title: string }[] }[] };
+    expect(card.sections[0].rows.map((x) => [x.title, x.nat])).toEqual([['The troops on the coast', 'GER']]);
+    // On an enemy's coast the row is its holder's, as before.
+    const hamburg = place(g, 'Hamburg');
+    put(g, 'GER', hamburg);
+    TC().load(saveGame(g));
+    const there = TC().page(`shell:${home.id}:${hamburg.id}`) as { sections: { rows: { nat: string; title: string }[] }[] };
+    expect(there.sections[0].rows.find((x) => x.title === 'The troops on the coast')!.nat).toBe(hamburg.ctrl);
+  });
+
   it('names the bar and the effect apart, says the spotting, and gives the gale\'s reason where the ships cannot stand in', () => {
     const { g, home } = off(true);
     const r = place(g, 'Hamburg');

@@ -9727,8 +9727,11 @@ function shellPage(s: Game, id: number, region: number): Page | null {
     const does = what === 'troops' ? `The troops there (${plan.corps} corps, ${plan.divs} division${plan.divs === 1 ? '' : 's'}) would lose about ${share(plan.cut)} of their order, and fight the weaker for it until they have rested.`
       : what === 'town' ? townHitText(s, r, plan.town!, 'shells', false)
       : `About ${share(plan.output)} of ${r.name}'s output would be stopped for a month: ${(plan.nation * 100).toFixed(1)}% of ${s.nations[r.ctrl]?.adj ?? 'the enemy\'s'} production.`;
+    // (The shore guns, ruling 2(a): on a coast of his own side's the troops to be shelled are the enemy's in its fields,
+    // and their row carries their flag, as the report's defNat does. Off, only an enemy's coast is shelled: its holder's.)
+    const flag = what === 'troops' && !atWar(s, card.nat, r.ctrl) ? r.units.find((u) => !u.dead && atWar(s, card.nat, u.nat))?.nat ?? r.ctrl : r.ctrl;
     rows.push({
-      nat: r.ctrl, title: what === 'troops' ? 'The troops on the coast' : what === 'town' ? 'The town\'s defences' : 'The city and its works',
+      nat: flag, title: what === 'troops' ? 'The troops on the coast' : what === 'town' ? 'The town\'s defences' : 'The city and its works',
       // (the town's forecast is the rules' own sentence, which the plan's own line repeats: it is said once)
       lines: [does, plan.fort > 0 ? `A fortress of level ${plan.fort} answers: it is likely to sink about ${share(plan.reply)} of the cruisers and destroyers that stand in.${plan.wear ? ` Its battleships are not sunk, but their fire costs the fleet about ${share(plan.wear)} more of its readiness.` : ''}` : 'No fortress answers from the shore.', ...plan.lines.filter((l) => l.effect !== does).map((l) => `${l.label}: ${l.value}${l.effect ? ` (${l.effect})` : ''}`)],
       buttons: [{ label: what === 'troops' ? 'SHELL THE TROOPS' : what === 'town' ? 'SHELL THE DEFENCES' : 'SHELL THE CITY', act: `fleetshell:${id}:${region}:${what}`, ok: !plan.why, tip: plan.why ?? (what === 'town' ? TOWN_SHELL_TIP : 'The fleet stands in and opens fire. Its guns speak once a month.') }],
