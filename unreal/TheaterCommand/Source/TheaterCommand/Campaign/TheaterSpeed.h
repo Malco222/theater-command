@@ -225,8 +225,10 @@ class APlayerController;
  *                         guardian's audit, 28 November: moderate while the chip was still slowed, and the chip
  *                         answers more work in 25 to 110 s), so a lifted step is on trial for tc.Speed.PaceTrial
  *                         seconds (150; 0 none), judged in stretches of five seconds: the first stretch under 95 in
- *                         100 of the frames the lifted step asks takes the step back and counts as a relapse, and no
- *                         further step is lifted while one is on trial. The pace
+ *                         100 of the frames the lifted step asks takes the step back (a relapse if it had held a
+ *                         stretch first; tried again after the plain rest if it fell at once), and no further step
+ *                         is lifted while one is on trial. Only a lift that leaves the pace's own cap is tried, and
+ *                         frames the system held (the window not in front, the cap's wait overrun) are left out. The pace
  *                         only ever asks for fewer frames: it does not take the place of the screen's refresh unless
  *                         its cap is under 60, and a t.MaxFPS already at or under its cap is left. tc.Speed.PaceTry
  *                         (0, 1, 2; -1 the Mac's own) tells the pace a heat for a test, for tc.Speed.PaceTryFor seconds
@@ -241,8 +243,8 @@ class APlayerController;
  *                         lighter history, the set the Mac's S1b prices and pictures as "lean". Each setting is laid
  *                         at the rank it already has, so nothing is held against a later change of its quality group;
  *                         one set by hand or by -TheaterSet is left alone. The lift puts back only a setting that
- *                         still reads as it was laid: one changed since is left and named, and the line counts what
- *                         was read back. Not laid where the battle keeps the map's light (-TheaterLandMapLight). It
+ *                         still reads as it was laid and whose quality group has not been laid again since: one
+ *                         changed since is left and named, and the line counts what was read back. Not laid where the battle keeps the map's light (-TheaterLandMapLight). It
  *                         changes the picture a little: off until the art director has passed the pairs.
  * And the log's line on held frames, each five seconds: the cap in force, how long the engine waited each frame to
  * keep to it and by how much its waits overran what it asked, and in how many frames the game's window was in front.
