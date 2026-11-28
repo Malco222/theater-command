@@ -957,7 +957,7 @@ int main(int argc, char** argv)
 	// Release 2's battle acoustics (LandSound's bTravel, bTails, bEcho; the scene's -TheaterLandSoundTravel,
 	// -TheaterLandSoundTails, -TheaterLandSoundEcho): off here as in the game unless asked for,
 	// LAND_PLAY_ACOUSTICS=travel,tails,echo (any of them, or "all"). The echoes ask the field what stands where, as the
-	// scene does (ALandBattle::BeginSound's twin of this). LAND_PLAY_TAKES_DUMP=file writes every take started, the ear
+	// scene does (ALandBattle::Open's twin of this, which sets it only with the echoes on). LAND_PLAY_TAKES_DUMP=file writes every take started, the ear
 	// and the beds a frame, for the clip renderer (Tools/land_sound/render_clip.py): asked or not, nothing else changes.
 	const std::string AcousticsAsked = std::getenv("LAND_PLAY_ACOUSTICS") ? std::getenv("LAND_PLAY_ACOUSTICS") : "";
 	auto AcousticsHas = [&AcousticsAsked](const char* Word) { return AcousticsAsked == "all" || ("," + AcousticsAsked + ",").find(std::string(",") + Word + ",") != std::string::npos; };
@@ -986,6 +986,12 @@ int main(int argc, char** argv)
 	std::FILE* TakesDump = std::getenv("LAND_PLAY_TAKES_DUMP") ? std::fopen(std::getenv("LAND_PLAY_TAKES_DUMP"), "w") : nullptr;
 	double EchoLookMs = 0.0, EchoLookSlowest = 0.0;
 	int EchoesBadLag = 0, EchoTakesSeen = 0;
+	// (and from the take list alone: reports marked as held for their crossing; echoes laid within 0.15 s of another echo
+	// of the same piece at the same pitch; every echo's own stretch of sounding, by its share, for the places at once)
+	int CrossedSeen = 0, EchoOnEcho = 0;
+	std::map<std::string, std::vector<std::pair<double, double>>> EchoAt;
+	std::vector<std::pair<double, double>> EchoSpansSmall, EchoSpansBig, TailSpans;
+	int TailTakesSeen = 0;
 	// (and a hedge cutter's gap, once torn, its floor, as the scene's PlayWorld and eye take it: the holes set below)
 	const LandCrater::Field* GapHoles = nullptr;
 	int GapsTorn = 0;
@@ -2279,6 +2285,9 @@ int main(int argc, char** argv)
 		if (Ear.CameraHeight < 4.0) Ear.At = Pose.Eye;
 		const int LooksWere = Mix.EchoLooks;
 		const double CoverMsWere = CoverMs;
+		// (release 2, the reports' crossing: those that have reached the ear by this frame are given their voice
+		// first, as the scene does once a frame before it hears the frame's own noises; nothing waits with it off)
+		Mix.Arrive(Real, Speed, Ear, Takes);
 		for (const LandPlay::Noise& N : Noises) Mix.Hear(N, Real, Battle, Speed, Ear, Takes);
 		if (Mix.EchoLooks > LooksWere)
 		{
@@ -2476,8 +2485,32 @@ int main(int argc, char** argv)
 			// (release 2's acoustics: an echo is the one copy made on purpose, the sound itself come back off a wood or
 			// a wall, softer, duller and from another place; it is held to its own rule where the takes are heard above,
 			// never within that 0.15 s of the sound it copies, and is no copy against any other here)
-			if (T.bEcho) continue;
+			if (T.bCrossed) ++CrossedSeen;
+			if (T.bEcho)
+			{
+				// (but echoes among themselves keep the rule: the same piece at the same pitch never within 0.15 s, a gun's
+				// second face the same way round or another gun's echo; and each one's stretch of sounding is kept, as
+				// long as the scene's player plays it, for the places at once)
+				const double EchoStarts = Real + T.Delay;
+				char EchoPiece[32];
+				std::snprintf(EchoPiece, sizeof(EchoPiece), "@%.3f", T.From);
+				std::vector<std::pair<double, double>>& Others = EchoAt[T.Name + EchoPiece];
+				for (const auto& Copy : Others)
+				{
+					if (std::fabs(EchoStarts - Copy.first) < 0.15 - 1e-9 && Copy.second > 0.0 && std::abs(T.Pitch / Copy.second - 1.0) < 0.035) ++EchoOnEcho;
+				}
+				Others.push_back({ EchoStarts, T.Pitch });
+				const double EchoPlays = T.Cut > 0.0 ? T.Cut + T.CutFade : std::max(0.05, (Mix.Length(T.Name) - T.From) / std::max(0.01, T.Pitch));
+				(T.Family == "small_arms" || T.Family == "mg" || T.Family == "sniper" ? EchoSpansSmall : EchoSpansBig).push_back({ EchoStarts, EchoStarts + EchoPlays });
+				continue;
+			}
 			const double Starts = Real + T.Delay;
+			// (release 2's tails: each one's stretch of sounding, as long as the scene's player plays it, for their places at once)
+			if (T.bTail)
+			{
+				++TailTakesSeen;
+				TailSpans.push_back({ Starts, Starts + (T.Cut > 0.0 ? T.Cut + T.CutFade : std::max(0.05, (Mix.Length(T.Name) - T.From) / std::max(0.01, T.Pitch))) });
+			}
 			char Piece[32];
 			std::snprintf(Piece, sizeof(Piece), "@%.3f", T.From);
 			const double Plays = T.Cut > 0.0 ? T.Cut : std::max(0.02, Mix.Length(T.Name) - T.From);
@@ -2601,6 +2634,19 @@ int main(int argc, char** argv)
 		BlockHeat += 3.0 * Fighting * Dt / 6.0;
 	}
 
+	// (release 2, the reports' crossing: the film runs 6 battle seconds past the battle's end and no report waits
+	// over 3 s of life, so none is still on its way; one that were is given its voice here, out of the film's counts)
+	int StillCrossing = 0;
+	if (Mix.NextArrival() >= 0.0)
+	{
+		std::vector<LandSound::Take> Late;
+		LandSound::Listener End;
+		End.At = Vec(0.0, 0.0, 1.6);
+		End.CameraHeight = 1.6;
+		Mix.Arrive(Real + 3600.0, 1.0, End, Late);
+		StillCrossing = static_cast<int>(Late.size());
+		Fault("a small-arms report was still crossing the ground when the film ended");
+	}
 	// Every round fired once and landed once (the replay's own count: the cursor passes each).
 	if (Play.RoundsPlayed() != static_cast<int>(Rec.Rounds.size())) Fault("not every round was fired");
 	int ShellEvents = 0;
@@ -2611,6 +2657,13 @@ int main(int argc, char** argv)
 	if (Mix.ShotsOnScreenDropped > 0) Fault("a shot on the screen was dropped");
 	// (release 2's acoustics: the echoes the battle's own frames started, before the probes below hear a few more)
 	const int EchoesInBattle = Mix.Echoes;
+	struct AcousticsHeard
+	{
+		int Travelled, Again, AgainMost, Ahead, Behind, Tails, TailsFaint, TailsShared, TailsFull, TailsUnder, Echoes, Woods, Walls, Hedges, Full, Under, Faint, OnAnother, MostASecond, Looks, Cells, Faces;
+		double MostTravel, MostBehind;
+	};
+	const AcousticsHeard Ac{ Mix.Travelled, Mix.CrossedAgain, Mix.CrossedAgainMost, Mix.CracksBeforeThump, Mix.CracksAfterThump, Mix.Tails, Mix.TailsFaint, Mix.TailsShared, Mix.TailsFull, Mix.TailsUnder, Mix.Echoes, Mix.EchoesWoods, Mix.EchoesWalls, Mix.EchoesHedges,
+		Mix.EchoesFull, Mix.EchoesUnder, Mix.EchoesFaint, Mix.EchoesOnAnother, Mix.EchoesMostASecond, Mix.EchoLooks, Mix.EchoCellsAsked, Mix.EchoFaces, Mix.MostTravel, Mix.CrackMostBehind };
 	if (SameTakeTooSoon > 0) Fault("the same take started twice within 0.15 s");
 	if (ShortestShot < 3.0) Fault("the camera cut within 3 s");
 	if (std::abs(KnotStart - 0.5) > 0.06) Fault("the bar did not start level");
@@ -2957,10 +3010,13 @@ int main(int argc, char** argv)
 		Lead.Track = -1;
 		Cue.clear();
 		Mix.Hear(Lead, 10020.0, 10020.0, 1.0, Near, Cue);
+		// (release 2, the reports' crossing: with it on the round is heard as its report reaches the ear, 8 m off)
+		Mix.Arrive(10021.0, 1.0, Near, Cue);
 		const bool bLeaderQuiet = std::none_of(Cue.begin(), Cue.end(), [](const LandSound::Take& K) { return K.Family == "small_arms"; });
 		Lead.Role = "rifle";
 		Cue.clear();
 		Mix.Hear(Lead, 10030.0, 10030.0, 1.0, Near, Cue);
+		Mix.Arrive(10031.0, 1.0, Near, Cue);
 		const bool bRiflemanHeard = !Cue.empty();
 		// (a vehicle cue with no recording: the mix names it silent, so nothing missing is asked for)
 		if (!Mix.CueTake("field_gun_breech").empty() && !Mix.Length("field_gun_breech")) Fault("the field gun's breech cue asks for a take that is not in Sounds/Real");
@@ -3053,13 +3109,33 @@ int main(int argc, char** argv)
 		if (!bLife) Fault("a bang's delay after its flash changed with the battle clock's pace against life's (Mixer::Life)");
 		// Release 2's battle acoustics: what the run heard of them, and the probes that hold each part to its word.
 		if (TakesDump) { std::fclose(TakesDump); TakesDump = nullptr; }
-		std::printf("acoustics: %d small-arms reports held for their crossing (the longest %.2f s); cracks ahead of their own gun's report %d, behind it %d; %d bursts ended in their recording's tail (%d too faint at the ear for one, %d on another gun's tail of the same recording); echoes %d (woods %d, houses %d, hedgerows %d), left out with every echo voice of their share sounding %d, under what a busy share asks %d, too faint %d, at most %d started in a second; %d looks for faces, %d cells of the field asked in %.2f ms in all (%.3f ms the slowest frame's look), %d faces at the last look\n",
-			Mix.Travelled, Mix.MostTravel, Mix.CracksBeforeThump, Mix.CracksAfterThump, Mix.Tails, Mix.TailsFaint, Mix.TailsShared, Mix.Echoes, Mix.EchoesWoods, Mix.EchoesWalls, Mix.EchoesHedges, Mix.EchoesFull, Mix.EchoesUnder, Mix.EchoesFaint, Mix.EchoesMostASecond,
-			Mix.EchoLooks, Mix.EchoCellsAsked, EchoLookMs, EchoLookSlowest, Mix.EchoFaces);
-		if (!Mix.bTravel && Mix.Travelled > 0) Fault("a small-arms report was held for its crossing with the acoustics' travel off");
-		if (!Mix.bTails && Mix.Tails > 0) Fault("a burst was given a tail with the acoustics' tails off");
-		if (!Mix.bEcho && (Mix.Echoes > 0 || Mix.EchoLooks > 0 || EchoTakesSeen > 0)) Fault("an echo was started, or the field asked for its faces, with the acoustics' echoes off");
-		if (Mix.bTravel && Mix.CracksAfterThump > 0) Fault("with the reports' crossing on, a round's crack was started after its own gun's report (a bullet outruns its sound)");
+		// (the places echoes held at once, from the take list: each echo sounding as long as its player plays it)
+		auto MostAtOnce = [](std::vector<std::pair<double, double>> Spans)
+		{
+			std::vector<std::pair<double, int>> Edges;
+			for (const auto& Span : Spans) { Edges.push_back({ Span.first, 1 }); Edges.push_back({ Span.second, -1 }); }
+			std::sort(Edges.begin(), Edges.end());
+			int Sounding = 0, Most = 0;
+			for (const auto& Edge : Edges) { Sounding += Edge.second; Most = std::max(Most, Sounding); }
+			return Most;
+		};
+		std::vector<std::pair<double, double>> EchoSpansAll = EchoSpansSmall;
+		EchoSpansAll.insert(EchoSpansAll.end(), EchoSpansBig.begin(), EchoSpansBig.end());
+		const int EchoSmallAtOnce = MostAtOnce(EchoSpansSmall), EchoBigAtOnce = MostAtOnce(EchoSpansBig), EchoAllAtOnce = MostAtOnce(EchoSpansAll);
+		const int TailsAtOnce = MostAtOnce(TailSpans);
+		std::printf("acoustics: %d small-arms reports held for their crossing (the longest %.2f s), %d given their voice as they reached the ear (the rest past hearing, crowded out off the screen or carried by a clip's cue by then), %d still crossing at the film's end, %d waits of a step by rifle reports that found every pitch of their moment taken (%d steps at the most for one); cracks ahead of their own gun's report %d, behind it %d (%.3f s at the latest, the same-take rule's hold); %d bursts ended in their recording's tail (%d too faint at the ear for one, %d on another gun's tail of the same recording, %d with every tail's place sounding, %d under what a busy share asks; at most %d tails sounding at once); echoes %d (woods %d, houses %d, hedgerows %d), left out with every echo voice of their share sounding %d, under what a busy share asks %d, too faint %d, on another echo of the same piece %d, at most %d started in a second, at most %d sounding at once (small arms' %d, the guns' and blasts' %d); %d looks for faces, %d cells of the field asked in %.2f ms in all (%.3f ms the slowest frame's look, the field's answers alone), %d faces at the last look\n",
+			Ac.Travelled, Ac.MostTravel, CrossedSeen, StillCrossing, Ac.Again, Ac.AgainMost, Ac.Ahead, Ac.Behind, Ac.MostBehind, Ac.Tails, Ac.TailsFaint, Ac.TailsShared, Ac.TailsFull, Ac.TailsUnder, TailsAtOnce, Ac.Echoes, Ac.Woods, Ac.Walls, Ac.Hedges, Ac.Full, Ac.Under, Ac.Faint, Ac.OnAnother, Ac.MostASecond,
+			EchoAllAtOnce, EchoSmallAtOnce, EchoBigAtOnce, Ac.Looks, Ac.Cells, EchoLookMs, EchoLookSlowest, Ac.Faces);
+		if (!Mix.bTravel && (Ac.Travelled > 0 || CrossedSeen > 0 || StillCrossing > 0 || Ac.Again > 0)) Fault("a small-arms report was held for its crossing, or marked as held, with the acoustics' travel off");
+		if (!Mix.bTails && (Ac.Tails > 0 || TailTakesSeen > 0)) Fault("a burst was given a tail with the acoustics' tails off");
+		if (TailTakesSeen != Ac.Tails) Fault("the tails started are not the tails counted");
+		if (TailsAtOnce > Mix.TailPlaces()) Fault("more tails sounded at once than their places (land.acoustics.tails.most)");
+		if (!Mix.bEcho && (Ac.Echoes > 0 || Ac.Looks > 0 || EchoTakesSeen > 0)) Fault("an echo was started, or the field asked for its faces, with the acoustics' echoes off");
+		if (Ac.AgainMost > 3) Fault("a rifle's report waited more steps for a free pitch than the same-take rule's window holds");
+		if (CrossedSeen > Ac.Travelled) Fault("more reports were given their voice on arrival than were held for their crossing");
+		if (Mix.bTravel && Ac.MostBehind > Mix.SameTakeHoldMost() + 1e-6) Fault("with the reports' crossing on, a round's crack was started after its own gun's report by more than the same-take rule can hold it (a bullet outruns its sound)");
+		if (EchoOnEcho > 0) Fault("an echo was started within 0.15 s of another echo of the same piece at the same pitch");
+		if (EchoSmallAtOnce > Mix.EchoPlacesSmall() || EchoBigAtOnce > Mix.EchoPlaces() - Mix.EchoPlacesSmall() || EchoAllAtOnce > Mix.EchoPlaces()) Fault("more echoes sounded at once than their places (land.acoustics.echo.most, mostSmallArms)");
 		if (EchoesBadLag > 0) Fault("an echo was started within 0.15 real seconds of its own sound, without one, at another pitch, or with the echoes off (or a take that is no echo was dulled)");
 		if (EchoTakesSeen != EchoesInBattle) Fault("the echoes started are not the echoes counted");
 		if (Mix.bEcho && EchoLookSlowest > 2.0) Fault("a look for the echoes' faces took over 2 ms of a frame");
@@ -3083,6 +3159,19 @@ int main(int argc, char** argv)
 				AcEar.At = Vec(0.0, 0.0, 1.6);
 				AcEar.CameraHeight = 1.6;
 				std::vector<LandSound::Take> AcCue;
+				// (a rifle's or a machine gun's report is given its voice when it reaches the ear: the flash queues it and
+				// Mixer::Arrive hands it over at its moment, as the scene's and this film's frames do. Here the probe steps
+				// the mixer's clock to that moment and sets what arrived, the report with its tail and its echoes, on the
+				// flash's clock, so every take below reads as seconds after its flash. The wait, or -1 where none waits)
+				auto Cross = [](LandSound::Mixer& M, double Flash, double Pace, const LandSound::Listener& E, std::vector<LandSound::Take>& Out) -> double
+				{
+					const double Due = M.NextArrival();
+					if (Due < 0.0) return -1.0;
+					const size_t Were = Out.size();
+					M.Arrive(Due, Pace, E, Out);
+					for (size_t K = Were; K < Out.size(); ++K) Out[K].Delay += Due - Flash;
+					return Due - Flash;
+				};
 				// (a rifle 343 m off to the west, its round passing 3 m from the ear: the crack at the round's flight, the
 				// report a second after the flash, an echo of it off a face later still)
 				LandPlay::Noise AcShot;
@@ -3093,6 +3182,10 @@ int main(int argc, char** argv)
 				AcShot.To = Vec(60.0, 3.0, 1.5);
 				AcShot.bMiss = true;
 				AcProbe.Hear(AcShot, 300.0, 300.0, 1.0, AcEar, AcCue);
+				// (at the flash nothing of the gun's own is heard yet: only its round's crack)
+				bool bHeldAtFlash = true, bMarked = false;
+				for (const LandSound::Take& T : AcCue) if (!AcProbe.InList("crack.single", T.Name)) bHeldAtFlash = false;
+				const double AcWait = Cross(AcProbe, 300.0, 1.0, AcEar, AcCue);
 				double AcReport = -1.0, AcCrack = -1.0, AcEcho = -1.0, NearReport = -1.0, EchoUnder = 0.0;
 				int EchoFrom = 0;
 				bool bFarEcho = false;
@@ -3100,9 +3193,9 @@ int main(int argc, char** argv)
 				{
 					if (T.bEcho) bFarEcho = true;
 					else if (AcProbe.InList("crack.single", T.Name)) AcCrack = T.Delay;
-					else if (AcReport < 0.0 && T.Family == "small_arms") AcReport = T.Delay;
+					else if (AcReport < 0.0 && T.Family == "small_arms") { AcReport = T.Delay; bMarked = T.bCrossed; }
 				}
-				const bool bCrossed = std::fabs(AcReport - 1.0) < 0.06, bCrackFirst = AcCrack >= 0.0 && AcCrack < AcReport && std::fabs(AcCrack - 343.0 / 760.0) < 0.05;
+				const bool bCrossed = std::fabs(AcReport - 1.0) < 0.06 && std::fabs(AcWait - AcReport) < 1e-9 && bHeldAtFlash && bMarked && AcProbe.NextArrival() < 0.0, bCrackFirst = AcCrack >= 0.0 && AcCrack < AcReport && std::fabs(AcCrack - 343.0 / 760.0) < 0.05;
 				// (a rifle 60 m off to the west: thrown back by the house's near wall, some 57 m east of the ear (the face
 				// is set half a look's step short of the first cell of house), the way round twice that longer, a third
 				// of a second behind its report and softer by that way and the wall's 9 dB; the rifle 343 m off is thrown
@@ -3112,6 +3205,7 @@ int main(int argc, char** argv)
 				AcClose.To = Vec(-60.0, -200.0, 1.5);
 				AcCue.clear();
 				AcProbe.Hear(AcClose, 320.0, 320.0, 1.0, AcEar, AcCue);
+				Cross(AcProbe, 320.0, 1.0, AcEar, AcCue);
 				double EchoAtEar = 0.0, ReportAtEar = 0.0, EchoWay = 0.0;
 				bool bAtWall = false;
 				for (const LandSound::Take& T : AcCue)
@@ -3141,6 +3235,7 @@ int main(int argc, char** argv)
 				AcFast.bTravel = true;
 				AcCue.clear();
 				AcFast.Hear(AcShot, 300.0, 300.0, 2.0, AcEar, AcCue);
+				Cross(AcFast, 300.0, 2.0, AcEar, AcCue);
 				double FastReport = -1.0;
 				for (const LandSound::Take& T : AcCue) if (FastReport < 0.0 && T.Family == "small_arms" && !AcFast.InList("crack.single", T.Name)) FastReport = T.Delay;
 				const bool bClock = std::fabs(FastReport - 0.5) < 0.04;
@@ -3158,20 +3253,24 @@ int main(int argc, char** argv)
 				{
 					AcCue.clear();
 					AcProbe.Hear(AcBurst, 400.0 + AcTry * 5.0, 400.0 + AcTry * 5.0, 1.0, AcEar, AcCue);
+					Cross(AcProbe, 400.0 + AcTry * 5.0, 1.0, AcEar, AcCue);
 					const LandSound::Take* AcCut = nullptr;
 					for (const LandSound::Take& T : AcCue)
 					{
 						if (!AcCut && T.Family == "mg" && T.Cut > 0.0 && !T.bEcho) { AcCut = &T; continue; }
 						if (AcCut && !T.bEcho && T.Name == AcCut->Name && T.From > AcCut->From + AcCut->Cut && T.Cut <= 0.0 && std::fabs(T.Delay - (AcCut->Delay + AcCut->Cut)) < 1e-6 && T.FadeIn > 0.0) bTail = true;
-						if (AcCut && T.bEcho && T.Name == AcCut->Name && std::fabs(T.Cut - AcCut->Cut) < 1e-9 && std::fabs(T.From - AcCut->From) < 1e-9 && T.Delay > AcCut->Delay + 0.12 - 1e-9 && T.LpfHz > 0.0) bBurstEcho = true;
+						if (AcCut && T.bEcho && T.Name == AcCut->Name && std::fabs(T.Cut - AcCut->Cut) < 1e-9 && std::fabs(T.From - AcCut->From) < 1e-9 && T.Delay > AcCut->Delay + 0.15 - 1e-9 && T.LpfHz > 0.0) bBurstEcho = true;
 					}
 					bTailListed = bTailListed || bTail;
 				}
-				// (a tank's gun 150 m west: thrown back by two faces a quarter apart, the wood's and the house's)
+				// (a tank's gun 150 m west: the wood's face and the house's are a quarter apart, but their ways round differ
+				// by 0.03 s, and two echoes of one report at one pitch that near would be the same piece laid on itself:
+				// the louder is heard, the other left out)
 				LandPlay::Noise AcGun = AcShot;
 				AcGun.Weapon = "tank";
 				AcGun.At = AcGun.From = Vec(-150.0, 0.0, 2.0);
 				AcCue.clear();
+				const int OnAnotherWere = AcProbe.EchoesOnAnother;
 				AcProbe.Hear(AcGun, 500.0, 500.0, 1.0, AcEar, AcCue);
 				int GunEchoes = 0, GunWood = 0, GunHouse = 0;
 				double GunDirect = -1.0, GunEchoLate = 0.0;
@@ -3181,7 +3280,24 @@ int main(int argc, char** argv)
 					else if (GunDirect < 0.0 && T.Family == "big_guns") GunDirect = T.Delay;
 				}
 				// (the house 60 m east of the ear, the gun 150 m west: the way round is 210 + 60 m against 150, 0.35 s late)
-				const bool bGun = GunEchoes == 2 && GunWood == 1 && GunHouse == 1;
+				const bool bGunWest = GunEchoes == 1 && AcProbe.EchoesOnAnother > OnAnotherWere;
+				// (the same gun 150 m south: the house's way round is 0.2 s behind the report and the wood's 0.57 s, so both
+				// are heard, one echo each, the rule's gap and more apart)
+				LandPlay::Noise AcGunSouth = AcGun;
+				AcGunSouth.At = AcGunSouth.From = Vec(0.0, -150.0, 2.0);
+				AcCue.clear();
+				AcProbe.Hear(AcGunSouth, 550.0, 550.0, 1.0, AcEar, AcCue);
+				int SouthEchoes = 0, SouthWood = 0, SouthHouse = 0;
+				double SouthFirst = 1e9, SouthLast = -1e9;
+				for (const LandSound::Take& T : AcCue)
+				{
+					if (!T.bEcho) continue;
+					++SouthEchoes;
+					if (T.At.Y > 50.0) ++SouthWood; else if (T.At.X > 30.0) ++SouthHouse;
+					SouthFirst = std::min(SouthFirst, T.Delay);
+					SouthLast = std::max(SouthLast, T.Delay);
+				}
+				const bool bGun = bGunWest && SouthEchoes == 2 && SouthWood == 1 && SouthHouse == 1 && SouthLast - SouthFirst >= AcProbe.EchoLeastLag() - 1e-9;
 				// (a camera 300 m up hears no echo; a mixer with no field hears none)
 				LandSound::Listener AcHigh = AcEar;
 				AcHigh.CameraHeight = 300.0;
@@ -3190,15 +3306,66 @@ int main(int argc, char** argv)
 				AcProbe.Hear(AcGun, 600.0, 600.0, 1.0, AcHigh, AcCue);
 				bool bHighEcho = false;
 				for (const LandSound::Take& T : AcCue) bHighEcho = bHighEcho || T.bEcho;
+				// (a hidden sniper 500 m west, his round passing 5 m from the ear and landing 20 m east of it: his report is
+				// heard where the round lands, after the round's flight there and the crossing from there, so the crack
+				// comes first; the recorded battles hold no sniper's round, so only this probe walks that path)
+				LandPlay::Noise AcSniper = AcShot;
+				AcSniper.At = AcSniper.From = Vec(-500.0, 0.0, 1.5);
+				AcSniper.To = Vec(20.0, 5.0, 1.5);
+				AcSniper.bSniper = AcSniper.bHidden = true;
+				AcCue.clear();
+				const int BehindWere = AcProbe.CracksAfterThump;
+				AcProbe.Hear(AcSniper, 700.0, 700.0, 1.0, AcEar, AcCue);
+				Cross(AcProbe, 700.0, 1.0, AcEar, AcCue);
+				double SniperReport = -1.0, SniperCrack = -1.0;
+				bool bSniperAtRound = false;
+				for (const LandSound::Take& T : AcCue)
+				{
+					if (T.bEcho) continue;
+					if (AcProbe.InList("crack.single", T.Name)) SniperCrack = T.Delay;
+					else if (SniperReport < 0.0 && (T.Family == "sniper" || T.Family == "small_arms")) { SniperReport = T.Delay; bSniperAtRound = (T.At - Vec(20.0, 5.0, 3.0)).Length() < 0.01; }
+				}
+				const double SniperWant = (AcSniper.To - AcSniper.From).Length() / 760.0 + (Vec(20.0, 5.0, 3.0) - AcEar.At).Length() / 343.0;
+				const bool bSniper = bSniperAtRound && SniperCrack >= 0.0 && SniperCrack < SniperReport && std::fabs(SniperReport - SniperWant) < 0.06 && AcProbe.CracksAfterThump == BehindWere;
+				// (a round that strikes the ground 5 m from the ear, with the battle clock at four times life's pace: its
+				// strike in the dirt is timed on that clock as its crack is, a quarter of its flight. The pack has no
+				// approved recording of a round into earth yet (land.groundStrikes.dirt is empty), so the probe's mix
+				// lists a name of its own there)
+				std::string StrikeText = MixText;
+				const size_t DirtAt = StrikeText.find("\"dirt\": []");
+				if (DirtAt != std::string::npos) StrikeText.replace(DirtAt, 10, "\"dirt\": [\"strike_probe\"]");
+				LandSound::Mixer AcQuick;
+				AcQuick.Begin(StrikeText, 7, ProbeError);
+				AcQuick.bTravel = true;
+				LandPlay::Noise AcStrike = AcShot;
+				AcStrike.At = AcStrike.From = Vec(-400.0, 0.0, 1.5);
+				AcStrike.To = Vec(5.0, 1.0, 0.0);
+				AcCue.clear();
+				AcQuick.Hear(AcStrike, 300.0, 300.0, 4.0, AcEar, AcCue);
+				Cross(AcQuick, 300.0, 4.0, AcEar, AcCue);
+				double StrikeAt = -1.0, QuickCrack = -1.0, QuickReport = -1.0;
+				for (const LandSound::Take& T : AcCue)
+				{
+					if (T.Name == "strike_probe") StrikeAt = T.Delay;
+					else if (AcQuick.InList("crack.single", T.Name)) QuickCrack = T.Delay;
+					else if (QuickReport < 0.0 && T.bCrossed) QuickReport = T.Delay;
+				}
+				const double StrikeWant = (AcStrike.To - AcStrike.From).Length() / 760.0 / 4.0;
+				const bool bStrike = DirtAt != std::string::npos && StrikeAt >= 0.0 && std::fabs(StrikeAt - StrikeWant) < 0.06 && QuickCrack >= 0.0 && QuickCrack <= StrikeAt + 1e-9 && StrikeAt < QuickReport
+					&& std::fabs(QuickReport - 400.0 / 343.0 / 4.0) < 0.04;
+				std::printf("acoustics, more probes: a tank's gun 150 m south thrown back by %d faces (the wood %d, the house %d), %.2f s apart; a hidden sniper 500 m off heard where his round lands at %.2f s, his round's crack at %.2f s; at four times life's pace a round's crack at %.3f s, its strike in the ground at %.3f s, its gun's report at %.3f s\n",
+					SouthEchoes, SouthWood, SouthHouse, SouthEchoes == 2 ? SouthLast - SouthFirst : 0.0, SniperReport, SniperCrack, QuickCrack, StrikeAt, QuickReport);
 				std::printf("acoustics, probes: a rifle 343 m off heard %.2f s after its flash (%.2f s at twice life's pace), its round's crack at %.2f s, %s; a rifle 60 m off heard at %.2f s and thrown back at %.2f s off the %s, %.1f dB under its report at the ear; a cut burst %s and is thrown back cut the same %s; a tank's gun 150 m off thrown back by %d faces (the wood %d, the house %d), the later %.2f s after its flash; from 300 m up %s\n",
 					AcReport, FastReport, AcCrack, bFarEcho ? "an echo (WRONG: too faint to hear)" : "no echo (too faint)", NearReport, AcEcho, EchoFrom == 1 ? "wood" : EchoFrom == 2 ? "house" : "?", EchoUnder, bTail ? "ends in its own tail" : "has NO tail", bBurstEcho ? "yes" : "NO", GunEchoes, GunWood, GunHouse, GunEchoLate, bHighEcho ? "an echo (WRONG)" : "no echo");
-				if (!bCrossed) Fault("acoustics: a rifle's report 343 m off was not held a second for its crossing");
+				if (!bCrossed) Fault("acoustics: a rifle's report 343 m off was not held a second for its crossing and given its voice as it reached the ear (nothing of the gun's own at its flash, the report marked as crossed, none left waiting)");
 				if (!bCrackFirst) Fault("acoustics: the round's crack did not come at its flight, ahead of its gun's report");
 				if (!bClock) Fault("acoustics: the report's crossing did not halve with the battle clock at twice life's pace");
 				if (!bEchoRight) Fault("acoustics: a rifle 60 m off was not thrown back by the house, the longer way's time behind its report and the wall's and the way's loss under it (or the far rifle was thrown back at all)");
 				if (!bTail) Fault("acoustics: a cut machine-gun burst did not end in its recording's own tail");
 				if (!bBurstEcho) Fault("acoustics: a cut burst's echo was not the burst cut the same, later and dulled");
-				if (!bGun) Fault("acoustics: a tank's gun was not thrown back by the wood's edge and the house, one echo each");
+				if (!bGun) Fault("acoustics: a tank's gun 150 m south was not thrown back by the wood's edge and the house, one echo each and the rule's gap apart (or 150 m west, their ways round 0.03 s apart, by both or neither)");
+				if (!bSniper) Fault("acoustics: a hidden sniper's report was not heard where his round lands, after the round's flight and the crossing from there, behind his round's crack");
+				if (!bStrike) Fault("acoustics: with the clock at four times life's pace a round's strike in the ground was not timed on that clock, after its crack and ahead of its gun's report");
 				if (bHighEcho) Fault("acoustics: an echo was started for a camera over cameraBelow");
 			}
 			else Fault("acoustics: the probe's mixer could not read the mix");

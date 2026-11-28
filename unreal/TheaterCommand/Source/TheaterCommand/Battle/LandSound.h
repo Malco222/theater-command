@@ -49,9 +49,14 @@ namespace LandSound
 		int Track = -1;
 		/** Release 2's battle acoustics (land.acoustics): an echo thrown back by a wood's edge or a house is the same
 		 * recording dulled and thinned as that face does it, a low-pass and a high-pass over the whole take (Hz; 0: none),
-		 * and bEcho says it is one (the scene's count; never a shot of its own). Every other take: 0, 0, false. */
+		 * and bEcho says it is one (for the test's checks and the clip tool; never a shot of its own). Every other take:
+		 * 0, 0, false. bCrossed: a gun's own report given its voice as it reached the ear, after its crossing (bTravel,
+		 * Mixer::Arrive), for the test; false with the travel off. */
 		double LpfHz = 0.0, HpfHz = 0.0;
 		bool bEcho = false;
+		bool bCrossed = false;
+		/** Release 2 (land.acoustics.tails): a cut burst's own dying echo, laid on as the cut fades; for the test. */
+		bool bTail = false;
 	};
 
 	/** A loop under the battle and its level now (a bed or the place's air), dB; Silent when it should not play. */
@@ -124,8 +129,22 @@ namespace LandSound
 		 * woods, off houses and off hedgerows; echoes left out with every echo voice sounding, and as too faint to hear;
 		 * the most echoes started in any one real second; the faces found round the ear at the last look, the looks
 		 * taken, and the cells of the field asked for their cover in all. */
-		int Travelled = 0, CracksBeforeThump = 0, CracksAfterThump = 0, Tails = 0, TailsFaint = 0, TailsShared = 0, Echoes = 0, EchoesWoods = 0, EchoesWalls = 0, EchoesHedges = 0, EchoesFull = 0, EchoesUnder = 0, EchoesFaint = 0, EchoesMostASecond = 0, EchoFaces = 0, EchoLooks = 0, EchoCellsAsked = 0;
+		int Travelled = 0, CracksBeforeThump = 0, CracksAfterThump = 0, Tails = 0, TailsFaint = 0, TailsShared = 0, TailsFull = 0, TailsUnder = 0, Echoes = 0, EchoesWoods = 0, EchoesWalls = 0, EchoesHedges = 0, EchoesFull = 0, EchoesUnder = 0, EchoesFaint = 0, EchoesMostASecond = 0, EchoFaces = 0, EchoLooks = 0, EchoCellsAsked = 0;
 		double MostTravel = 0.0;
+		// (travel: rifle reports that reached the ear with every pitch of their moment taken and waited a step of the
+		// same-take rule's hold to be tried again, counted a wait; and the most waits one report had)
+		int CrossedAgain = 0, CrossedAgainMost = 0;
+		/** And: the latest a round's crack was started behind its own report's arrival (real seconds; with the travel on
+		 * only the same-take rule's hold can put it there); faces left out as too near in time to another echo of the
+		 * same piece at the same pitch. */
+		int EchoesOnAnother = 0;
+		double CrackMostBehind = 0.0;
+		/** Release 2 (bTravel): a rifle's or a machine gun's report is given its voice when it reaches the ear, not at
+		 * its flash. Arrive starts the reports that have arrived by now: call it once a frame, before the frame's
+		 * noises (Hear calls it too, so a frame with a noise never misses one). Nothing waits with the travel off.
+		 * NextArrival: when the next waiting report arrives (real seconds; negative: none waits), for the test. */
+		void Arrive(double Now, double Speed, const Listener& Ear, std::vector<Take>& Out);
+		double NextArrival() const;
 		/** The family's loss over distance as the scene's players have it (ALandBattle::FamilyOf: none to `full`, then
 		 * falling evenly in decibels to -60 at `silent`), dB at Far metres: the echoes' own level is worked from it. */
 		double LossDb(const std::string& FamilyName, double Far) const;
@@ -162,6 +181,13 @@ namespace LandSound
 		/** The mix's listener.heightFactor: the ear stands over the looked-at ground by this times the camera's
 		 * height over it. */
 		double EarHeightFactor() const { return HeightFactor; }
+		/** For the test: the longest the same-take rule holds a take (real seconds), the echoes' places at once (all, and
+		 * the small arms' share of them), and the least an echo lags its own sound (real seconds). */
+		double SameTakeHoldMost() const { return std::max(MostHold, ClearWithin); }
+		int EchoPlaces() const { return EchoMost; }
+		int TailPlaces() const { return TailMost; }
+		int EchoPlacesSmall() const { return EchoMostSmall; }
+		double EchoLeastLag() const { return EchoLagLeast; }
 		/** A blast close enough to dull the ears (the mix's shellShock), taken once: its low-pass, and how long down,
 		 * held and back (seconds). False when none is due. */
 		bool TakeShellShock(double& OutLpfHz, double& OutDown, double& OutHold, double& OutBack, double& OutDb);
@@ -298,6 +324,11 @@ namespace LandSound
 		struct TailPart { double From = 0.0, Long = 0.0, Db = 0.0; };
 		std::map<std::string, TailPart> TailOf;
 		double TailFadeIn = 0.03, TailFloorDb = -24.0;
+		// (at most TailMost tails sounding at once, and the fuller that share the louder the burst must reach the ear
+		// to be given one, up to TailFloorBusyDb as the last place goes: tails.most, floorDbBusy. 0: no tail)
+		int TailMost = 8;
+		double TailFloorBusyDb = -12.0;
+		std::vector<double> TailEnds;
 		std::map<std::string, std::vector<std::pair<double, double>>> TailsLaid;
 		// (echoes: the faces are looked for along EchoRays bearings round the ear out to EchoReach, a step at a time,
 		// again when the ear has moved EchoLookMoved or after EchoLookEvery seconds; none with the camera over EchoBelow;
@@ -320,6 +351,21 @@ namespace LandSound
 		double WallsAt = -1e9, EchoLast = -1e9;
 		bool bWallsLooked = false;
 		std::vector<double> EchoEnds, EchoEndsSmall;
+		// (travel: the shots whose reports are still crossing the ground, a heap by when each arrives; bArrived while one
+		// of them is being given its voice)
+		struct Waiting { double Due = 0.0; long long Order = 0; LandPlay::Noise Shot; double Battle = 0.0; int Again = 0; };
+		std::vector<Waiting> Crossing;
+		static bool Later(const Waiting& A, const Waiting& B) { return A.Due > B.Due || (A.Due == B.Due && A.Order > B.Order); }
+		long long CrossingOrder = 0;
+		bool bArrived = false;
+		// (the one being given its voice: its place in the order, and the times it has waited a step more already)
+		long long ArrivedOrder = 0;
+		int ArrivedAgain = 0;
+		void ShoutsOver(const LandPlay::Noise& N, const std::string& Army, double Far, double Now, const Listener& Ear, std::vector<Take>& Out);
+		// (the echoes lately started, piece -> (starts, pitch): one echo is never laid within EchoLagLeast of another echo
+		// of the same piece at the same pitch, a gun's second face or another gun's)
+		std::map<std::string, std::vector<std::pair<double, double>>> EchoCopies;
+		double EchoCopiesSweptAt = 0.0;
 		std::vector<double> EchoStarts;
 		struct CoverCell { int What = 0; double Z = 0.0; };
 		std::map<std::pair<int, int>, CoverCell> CoverSeen;
@@ -346,6 +392,8 @@ namespace LandSound
 		/** The last Start found its take past its family's silent distance. */
 		bool bLastTooFar = false;
 		bool bLastMerged = false;  // the last Start heard its shot in a copy already sounding (a volley)
+		std::string LastMergedName; // (and under which recording, nearer than its family's far takes or not: for a take-back)
+		bool bLastMergedNear = false;
 		uint64_t Dice = 0x9E3779B97F4A7C15ull;
 
 		double Roll();
@@ -370,7 +418,7 @@ namespace LandSound
 		void Count(double Now, const std::string& WeightKey, double Far);
 		void Crack(const LandPlay::Noise& N, double Now, const Listener& Ear, std::vector<Take>& Out, double Speed = 1.0, double ReportDelay = -1.0);
 		/** A round that missed and struck the ground near the ear: the strike in the earth, sometimes a whine off. */
-		void Strike(const LandPlay::Noise& N, double Now, const Listener& Ear, std::vector<Take>& Out);
+		void Strike(const LandPlay::Noise& N, double Now, const Listener& Ear, std::vector<Take>& Out, double Speed = 1.0);
 		/** A ricochet's whine off At (a piece of groundStrikes.whines), Delay real seconds from now, if the gap allows and
 		 * the roll falls under Chance: false if none. */
 		bool WhineOff(const Vec& At, double Far, double Now, double Delay, double Db, double Chance, std::vector<Take>& Out);

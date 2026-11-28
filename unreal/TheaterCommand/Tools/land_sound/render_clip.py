@@ -32,6 +32,9 @@ from scipy.ndimage import minimum_filter1d
 from scipy.signal import butter, sosfilt
 
 RATE = 48000
+# (a bed: rows further apart than this are two stretches of it, each faded in and out over BED_FADE seconds)
+BED_GAP = 0.1
+BED_FADE = 2.0
 _cache = {}
 
 
@@ -203,8 +206,20 @@ def main():
                 continue
             at = np.array([r[0] for r in rows])
             level = np.array([10.0 ** ((r[1] + buses.get("bed", 0.0)) / 20.0) for r in rows])
-            # (silent before its first frame and after its last, as the scene's bed players fade)
-            gain = np.interp(times, at, level, left=0.0, right=0.0)
+            # (the list holds a bed's row only for the frames it is asked for. Each unbroken run of rows is one stretch of
+            # it sounding: faded in over 2 s where the run begins after the battle's first frame, followed to the run's
+            # last row and faded out over 2 s from there, as the scene's bed players do (ALandBattle's beds); silent
+            # between runs, however far apart their rows lie)
+            gain = np.zeros(length)
+            breaks = np.flatnonzero(np.diff(at) > BED_GAP) + 1
+            for run_at, run_level in zip(np.split(at, breaks), np.split(level, breaks)):
+                first, last = run_at[0], run_at[-1]
+                run = np.interp(times, run_at, run_level, left=0.0, right=0.0)
+                if frames and first > frames[0] + BED_GAP:
+                    run *= np.clip((times - first) / BED_FADE, 0.0, 1.0)
+                tail = (times > last) & (times < last + BED_FADE)
+                run[tail] = run_level[-1] * (1.0 - (times[tail] - last) / BED_FADE)
+                gain += run
             if gain.max() <= 0.0:
                 continue
             index = (np.arange(length) + int(args.start * RATE)) % len(data)
