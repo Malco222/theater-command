@@ -267,7 +267,6 @@ struct FRulesHost::FImpl
 		Helper = Child;
 		ToHelper = In[1];
 		FromHelper = Out[0];
-		TheaterSpeed::NoteRulesHelper(static_cast<int32>(Helper), true);
 		fcntl(ToHelper, F_SETNOSIGPIPE, 1); // (a helper that has gone is an error to report, never a signal that ends the game)
 		fcntl(ToHelper, F_SETFD, FD_CLOEXEC);
 		fcntl(FromHelper, F_SETFD, FD_CLOEXEC);
@@ -278,6 +277,9 @@ struct FRulesHost::FImpl
 			StopHelper();
 			return false;
 		}
+		// (Told to the speed log only once it has answered: a helper that never did is not one the rules ran in, and
+		// the log's line on the machine stays as it is with the rules inside the game.)
+		TheaterSpeed::NoteRulesHelper(static_cast<int32>(Helper), true);
 		return true;
 	}
 
