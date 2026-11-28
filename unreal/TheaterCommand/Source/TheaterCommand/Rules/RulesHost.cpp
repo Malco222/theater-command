@@ -1,6 +1,7 @@
 #include "Rules/RulesHost.h"
 
 #include "TheaterCommand.h"
+#include "Campaign/TheaterSpeed.h" // (NoteRulesHelper: the speed log gives the helper's work as a figure of its own)
 #include "Misc/FileHelper.h"
 #include "Misc/ScopeLock.h"
 
@@ -266,6 +267,7 @@ struct FRulesHost::FImpl
 		Helper = Child;
 		ToHelper = In[1];
 		FromHelper = Out[0];
+		TheaterSpeed::NoteRulesHelper(static_cast<int32>(Helper), true);
 		fcntl(ToHelper, F_SETNOSIGPIPE, 1); // (a helper that has gone is an error to report, never a signal that ends the game)
 		fcntl(ToHelper, F_SETFD, FD_CLOEXEC);
 		fcntl(FromHelper, F_SETFD, FD_CLOEXEC);
@@ -281,6 +283,10 @@ struct FRulesHost::FImpl
 
 	void StopHelper()
 	{
+		if (Helper > 0)
+		{
+			TheaterSpeed::NoteRulesHelper(static_cast<int32>(Helper), false); // (first, while it still runs: its last reading)
+		}
 		if (ToHelper >= 0)
 		{
 			close(ToHelper); // (its line ends: the helper reads that and goes)

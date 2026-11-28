@@ -248,7 +248,8 @@ class APlayerController;
  * keep to it and by how much its waits overran what it asked, and in how many frames the game's window was in front.
  * And the log's line on the machine itself, each five seconds, on a Mac: the system's own word on its heat (nominal,
  * moderate, heavy, trapping, sleeping: a Mac with no fan slows its own chip when it is hot) and how many of the chip's
- * cores the game and the other programs kept busy. Capture 3's four runs were on a Mac that slowed part way through
+ * cores the game and the other programs kept busy; and, where the rules run in their helper, the helper's own share
+ * after them (it is a process of its own, and was counted among the other programs until 28 November). Capture 3's four runs were on a Mac that slowed part way through
  * the first, and nothing in the log said so but the chip's time for the same view.
  * And two for measuring only, which change the picture and are not to be left off without the art director:
  *   tc.Speed.TownShadows  1 (default): the near towns throw shadows. 0: they do not.
@@ -266,6 +267,11 @@ namespace TheaterSpeed
 
 	/** Once a frame, from the player's controller: keeps the frame count, and writes the summary when it is due. */
 	void NoteFrame(float DeltaSeconds, UWorld* World);
+
+	/** The rules' helper (the JavaScript shell FRulesHost starts, a process of its own): begun (true), or about to be
+	 * ended (false, told while it still runs). The log's line on the machine then gives its work as a figure of its
+	 * own, "; the game's rules helper 0.007, counted with neither", and no longer among "other programs". Any thread. */
+	void NoteRulesHelper(int32 ProcessId, bool bBegun);
 
 	/** tc.Speed.LeanLand: a land battle's lighter frame, laid once the battle has set everything of its own (its light,
 	 * its picture's size) and lifted as it ends, before the battle's own trims are put back. Nothing with the switch

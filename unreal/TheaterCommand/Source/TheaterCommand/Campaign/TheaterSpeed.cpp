@@ -33,6 +33,11 @@
 #include <mach/processor_info.h>
 #include <mach/vm_map.h>
 #include <notify.h> // (notify_register_check, notify_get_state: the system's own word on how hot it is)
+#include <mach/mach_time.h> // (mach_timebase_info: a process's time is told in the chip's own ticks, not nanoseconds)
+// (proc_pid_rusage, the time another process has had: the rules' helper. Declared here as libproc.h declares it, and
+// not by including that header, which brings sys/param.h's MIN, MAX and the rest into this file. Its types and
+// RUSAGE_INFO_V2 are sys/resource.h's, above.)
+extern "C" int proc_pid_rusage(int pid, int flavor, rusage_info_t* buffer);
 #endif
 
 CSV_DEFINE_CATEGORY(Theater, true);
@@ -213,8 +218,14 @@ namespace
 		uint64 AllTicks = 0; // (...and at work or idle)
 		int32 Cores = 0;
 		bool bValid = false;
+		double HelperSeconds = 0.0; // (the seconds of a core's time the rules' helpers have had, those running and those ended)
+		bool bHelperTold = false; // (...and whether there is or has been one to tell of)
 	};
 	FMachineReading MachineWas; // (as it stood at the last five seconds' end)
+	FCriticalSection HelpersGuard; // (the rules' helpers: FRulesHost tells of them from whichever thread makes or ends it)
+	TArray<int32> Helpers; // (...the processes running now)
+	double HelpersEndedSeconds = 0.0; // (...and the time those since ended had had, so that the sum never falls)
+	bool bHelperEver = false;
 	FCriticalSection KindsGuard;
 	TMap<FName, FIntPoint> KindsNow; // (still models handed over since the last frame's count, by kind: how many, and their points)
 
@@ -900,6 +911,42 @@ namespace TheaterSpeed
 		}
 	}
 
+	/** The seconds of a core's time a process has had since it began, user's and system's together; under 0 where it is not told. HelpersGuard held. */
+	static double ProcessSeconds(int32 ProcessId)
+	{
+#if PLATFORM_MAC
+		struct rusage_info_v2 Info;
+		if (proc_pid_rusage(ProcessId, RUSAGE_INFO_V2, reinterpret_cast<rusage_info_t*>(&Info)) == 0)
+		{
+			// (the two times are in the chip's own ticks, mach_absolute_time's: 125/3 ns each on Apple's chips, 1 on Intel's)
+			static mach_timebase_info_data_t Base = { 0, 0 };
+			if (Base.denom == 0)
+			{
+				mach_timebase_info(&Base);
+			}
+			if (Base.denom != 0)
+			{
+				return static_cast<double>(Info.ri_user_time + Info.ri_system_time) * static_cast<double>(Base.numer) / static_cast<double>(Base.denom) * 1e-9;
+			}
+		}
+#endif
+		return -1.0;
+	}
+
+	void NoteRulesHelper(int32 ProcessId, bool bBegun)
+	{
+		FScopeLock Lock(&HelpersGuard);
+		if (bBegun)
+		{
+			Helpers.AddUnique(ProcessId);
+			bHelperEver = true;
+		}
+		else if (Helpers.Remove(ProcessId) > 0)
+		{
+			HelpersEndedSeconds += FMath::Max(ProcessSeconds(ProcessId), 0.0); // (its last reading, while it still runs)
+		}
+	}
+
 	// (The second speed detective's, 18 November 2026, after capture 3: four runs on build 1688 in which the same
 	// work on the same view took the graphics chip 12 ms at the first run's start and 21 to 25 ms from its second
 	// minute to the fourth run's end, and the same load's SetLand 224, 293, 386 and 367 ms. The Mac has no fan and
@@ -911,6 +958,18 @@ namespace TheaterSpeed
 	{
 		FMachineReading Seen;
 		Seen.Clock = FPlatformTime::Seconds();
+		{
+			// (The rules' helper is a process of its own, the JavaScript shell FRulesHost starts: its work is not in this
+			// program's time, and was counted among "other programs", against the quiet a fair timing asks for. The
+			// speed guardian, 28 November.)
+			FScopeLock Lock(&HelpersGuard);
+			Seen.bHelperTold = bHelperEver;
+			Seen.HelperSeconds = HelpersEndedSeconds;
+			for (const int32 ProcessId : Helpers)
+			{
+				Seen.HelperSeconds += FMath::Max(ProcessSeconds(ProcessId), 0.0);
+			}
+		}
 #if PLATFORM_MAC
 		struct rusage Usage;
 		if (getrusage(RUSAGE_SELF, &Usage) == 0)
@@ -1724,8 +1783,12 @@ namespace TheaterSpeed
 			{
 				const double BusyCores = static_cast<double>(Machine.Cores) * static_cast<double>(Machine.BusyTicks - MachineWas.BusyTicks) / static_cast<double>(Machine.AllTicks - MachineWas.AllTicks);
 				const double GameCores = FMath::Max(Machine.GameSeconds - MachineWas.GameSeconds, 0.0) / (Machine.Clock - MachineWas.Clock);
-				UE_LOG(LogTheater, Display, TEXT("Speed: the machine: heat %s; of its %d cores the game kept %.1f busy and other programs %.1f"),
-					*HeatWord, Machine.Cores, GameCores, FMath::Max(BusyCores - GameCores, 0.0));
+				// (the rules' helper apart, where there is or has been one: the line's first part reads as it did, and
+				// "other programs" no longer holds the game's own helper)
+				const double HelperCores = FMath::Max(Machine.HelperSeconds - MachineWas.HelperSeconds, 0.0) / (Machine.Clock - MachineWas.Clock);
+				const FString Helper = Machine.bHelperTold ? FString::Printf(TEXT("; the game's rules helper %.3f, counted with neither"), HelperCores) : FString();
+				UE_LOG(LogTheater, Display, TEXT("Speed: the machine: heat %s; of its %d cores the game kept %.1f busy and other programs %.1f%s"),
+					*HeatWord, Machine.Cores, GameCores, FMath::Max(BusyCores - GameCores - HelperCores, 0.0), *Helper);
 			}
 			else if (Heat >= 0)
 			{
