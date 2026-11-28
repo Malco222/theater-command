@@ -11554,9 +11554,14 @@ void ALandBattle::PlaySound(double RealDt)
 	// (the fighters on call, as FlyOver drew them: their own takes, and the ground's guns firing up at them as this
 	// frame's noises; release 2 sound check, -TheaterLandAirSound)
 	SoundOverhead(Ear.At.X, Ear.At.Y, Ear.At.Z);
+	// Sound (R2), battle acoustics: the rifles' and machine guns' reports that have crossed the ground to the ear by
+	// this frame are given their voice now, ahead of the frame's own noises (-TheaterLandSoundTravel; with it off
+	// nothing waits and this starts nothing).
+	const double SoundPace = FMath::Max(0.25 / S.Life, S.SpeedNow / S.Life);
+	S.Mix.Arrive(S.Real, SoundPace, Ear, S.Takes);
 	for (const LandPlay::Noise& N : S.Noises)
 	{
-		S.Mix.Hear(N, S.Real, S.Battle, FMath::Max(0.25 / S.Life, S.SpeedNow / S.Life), Ear, S.Takes);
+		S.Mix.Hear(N, S.Real, S.Battle, SoundPace, Ear, S.Takes);
 	}
 	// The beds by how much of the battle is fighting round the ear, and the ground the ear stands on.
 	int32 Fighting = 0, Blocks = 0;
@@ -11758,8 +11763,9 @@ void ALandBattle::LogSound() const
 	if (S.Mix.bTravel || S.Mix.bTails || S.Mix.bEcho)
 	{
 		// (Sound (R2), battle acoustics: what each part did, for the Mac listen's log)
-		UE_LOG(LogTheater, Display, TEXT("Land battle sound, acoustics: %d reports crossed the ground (the longest %.2f s), %d cracks ahead of their report, %d behind; %d bursts' tails (%d too faint for one, %d on another gun's); %d echoes (%d off woods, %d off houses, %d off hedgerows; %d too faint, %d over the most at once, %d under what a busy share asks, the most in a second %d), %d faces round the ear on %d looks, %d places of the field asked"),
-			S.Mix.Travelled, S.Mix.MostTravel, S.Mix.CracksBeforeThump, S.Mix.CracksAfterThump, S.Mix.Tails, S.Mix.TailsFaint, S.Mix.TailsShared, S.Mix.Echoes, S.Mix.EchoesWoods, S.Mix.EchoesWalls, S.Mix.EchoesHedges,
+		UE_LOG(LogTheater, Display, TEXT("Land battle sound, acoustics: %d reports crossed the ground (the longest %.2f s; %d waits of a step for a free pitch, %d steps at the most), %d cracks ahead of their report, %d behind (%.3f s at the latest); %d bursts' tails (%d too faint for one, %d on another gun's, %d with every tail's place sounding, %d under what a busy share asks); %d echoes (%d off woods, %d off houses, %d off hedgerows; %d too faint, %d over the most at once, %d under what a busy share asks, the most in a second %d), %d faces round the ear on %d looks, %d places of the field asked"),
+			S.Mix.Travelled, S.Mix.MostTravel, S.Mix.CrossedAgain, S.Mix.CrossedAgainMost, S.Mix.CracksBeforeThump, S.Mix.CracksAfterThump, S.Mix.CrackMostBehind, S.Mix.Tails, S.Mix.TailsFaint, S.Mix.TailsShared,
+			S.Mix.TailsFull, S.Mix.TailsUnder, S.Mix.Echoes, S.Mix.EchoesWoods, S.Mix.EchoesWalls, S.Mix.EchoesHedges,
 			S.Mix.EchoesFaint, S.Mix.EchoesFull, S.Mix.EchoesUnder, S.Mix.EchoesMostASecond, S.Mix.EchoFaces, S.Mix.EchoLooks, S.Mix.EchoCellsAsked);
 	}
 	if (bPoolVoices)

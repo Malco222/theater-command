@@ -127,8 +127,8 @@ int main(int argc, char** argv)
 		Scenes.push_back(S);
 	}
 	{
-		// (a section's rifles 30 to 70 m off to the south and west, firing away from the ear, a ragged dozen shots)
-		Scene S{ "near-rifles", "A section's rifles 30 to 70 m off fire a ragged dozen shots, away from the ear", 14.0, {} };
+		// (a section's rifles 45 to 70 m off to the south and west, firing away from the ear, a ragged dozen shots)
+		Scene S{ "near-rifles", "A section's rifles 45 to 70 m off fire a ragged dozen shots, away from the ear", 14.0, {} };
 		const double Where[][2] = { { -40.0, -20.0 }, { -55.0, -35.0 }, { -30.0, -45.0 }, { -65.0, -10.0 }, { -48.0, -52.0 } };
 		const double When[] = { 1.0, 1.9, 2.5, 3.8, 4.4, 5.9, 6.3, 7.6, 8.8, 9.3, 10.6, 11.5 };
 		for (int K = 0; K < 12; ++K)
@@ -175,6 +175,8 @@ int main(int argc, char** argv)
 			for (double Real = Dt; Real < S.Long; Real += Dt)
 			{
 				std::vector<LandSound::Take> Takes;
+				// (the reports that have crossed the ground to the ear by this frame, given their voice as the game does)
+				Mix.Arrive(Real, 1.0, Ear, Takes);
 				while (Next < S.Cues.size() && S.Cues[Next].At <= Real)
 				{
 					LandPlay::Noise N = S.Cues[Next].What;
