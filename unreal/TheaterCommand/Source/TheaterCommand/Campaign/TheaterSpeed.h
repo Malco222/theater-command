@@ -229,9 +229,9 @@ class APlayerController;
  *                         stretch first; no relapse if it fell at once, but such falls one after another are tried
  *                         again after the plain rest, twice it, then four times it), and no further step is lifted
  *                         while one is on trial. Only a lift that leaves the pace's own cap is tried. Frames the
- *                         system held (the window not in front, the cap's wait overrun, a quarter of a second or
- *                         more) are left out; a stretch or a trial with over a tenth of its seconds left out is not
- *                         judged, and the lift stands. Once the Mac has said nominal heat for a plain rest together
+ *                         system held (the window not in front, the cap's wait overrun) and hitches (three frames'
+ *                         time or more) are left out; a stretch or a trial with over a tenth of its seconds left
+ *                         out is not judged, and the lift stands. Once the Mac has said nominal heat for a plain rest together
  *                         the longer rests learnt of a warm Mac are let go: that is its real word for cool (the
  *                         relapses of steps lifted on nominal itself are kept). The pace
  *                         only ever asks for fewer frames: it does not take the place of the screen's refresh unless
