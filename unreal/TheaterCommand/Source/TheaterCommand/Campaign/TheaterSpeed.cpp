@@ -19,6 +19,7 @@
 #include "Misc/ScopeRWLock.h" // (FRWLock)
 #include "Misc/App.h" // (FApp::IsUnattended: a test's run keeps the engine's clear-out every minute, tc.Speed.TidyAside)
 #include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h" // (GConfig, the scalability file: which quality group names a setting, tc.Speed.LeanLand's lift)
 #include "Misc/Parse.h"
 #include "ProceduralMeshComponent.h"
 #include "RenderTimer.h"
@@ -175,7 +176,7 @@ namespace
 		TEXT("tc.Speed.Pace: the seconds the Mac must say a lower heat, together, before one step of the pace is lifted (5 to 600)."));
 	TAutoConsoleVariable<float> CVarPaceTrial(
 		TEXT("tc.Speed.PaceTrial"), 150.0f,
-		TEXT("tc.Speed.Pace: a step just lifted is on trial for this many seconds (15 to 600; 0 no trial), counted from 3 s after the lift, in stretches of five seconds. If the game makes under 95 in 100 of the frames a second the lifted step asks in any one stretch, the step is taken back and the rest before the next lift is doubled; no further step is lifted while one is on trial. (The Mac's word on its heat is coarse: it has said moderate while its chip was still slowed, and the chip slows 25 to 110 s after the work rises. The trial is the check that a lift had room, and it lasts as long as the Mac takes to answer.) No trial where the lift leaves no cap in force, or no higher one."));
+		TEXT("tc.Speed.Pace: a step just lifted is on trial for this many seconds (15 to 600; 0 no trial), counted from 3 s after the lift, in stretches of five seconds. If the game makes under 95 in 100 of the frames a second the lifted step asks in any one stretch, the step is taken back; if it had held a stretch first and then fell, that is a relapse and the rest before the next lift is doubled. No further step is lifted while one is on trial. Frames the system held are left out: a frame of a quarter of a second or more, one with the game's window not in front, one whose wait for the cap overran by 2 ms or more. (The Mac's word on its heat is coarse: it has said moderate while its chip was still slowed, and the chip slows 25 to 110 s after the work rises. The trial is the check that a lift had room, and it lasts as long as the Mac takes to answer.) No trial where the cap the lift leaves is not the pace's own (a lift to none, or to tc.Speed.FrameCap's own cap), or is no higher."));
 	TAutoConsoleVariable<int32> CVarPaceTry(
 		TEXT("tc.Speed.PaceTry"), -1,
 		TEXT("tc.Speed.Pace, for a test: the heat the pace is told (0 nominal, 1 moderate, 2 heavy) in place of the Mac's own word; -1 the Mac's own."));
@@ -314,12 +315,14 @@ namespace
 	int32 PaceTrialAsks = 0; // (...the frames a second the lifted step is to hold)
 	int32 PaceTrialBlocks = 0; // (...how many stretches of five seconds have been judged)
 	double PaceTrialLowest = 0.0; // (...and the fewest frames a second any of them made)
+	double PaceTrialOut = 0.0; // (...and the seconds of frames left out of the count: long ones, the window not in front, the cap's wait overrun)
 	struct FLeanKept
 	{
 		FString Name, Was, Laid;
 		EConsoleVariableFlags By = ECVF_SetByScalability;
 	};
 	TArray<FLeanKept> LeanKept; // (tc.Speed.LeanLand: each setting laid: as it stood before, as it read once laid, and the rank it was laid at)
+	TMap<FString, FString> LeanGroups; // (...and each quality group's level, sg.*, as the lay found it)
 	TArray<FString> LeanSayNames; // (...the settings the log is to read back two seconds after a lay or a lift)
 	double LeanSayAt = 0.0; // (...and when; 0: nothing owed)
 	bool bLeanSayLaid = false; // (...after a lay, or after a lift)
@@ -1145,6 +1148,16 @@ namespace TheaterSpeed
 		}
 		TArray<FString> Each;
 		CVarLeanLandSet.GetValueOnGameThread().ParseIntoArray(Each, TEXT(";"), true);
+		// (each quality group's level as it stands now, for the lift: see LeanGroupLaidAgain)
+		LeanGroups.Reset();
+		IConsoleManager::Get().ForEachConsoleObjectThatStartsWith(FConsoleObjectVisitor::CreateLambda(
+			[](const TCHAR* GroupName, IConsoleObject* Object)
+			{
+				if (const IConsoleVariable* Group = Object ? Object->AsVariable() : nullptr)
+				{
+					LeanGroups.Add(FString(GroupName), Group->GetString());
+				}
+			}), TEXT("sg."));
 		FString Laid;
 		for (const FString& One : Each)
 		{
@@ -1184,9 +1197,32 @@ namespace TheaterSpeed
 	}
 
 	/**
+	 * tc.Speed.LeanLand: true where a quality group (sg.*) has changed its level since the lay and, at the level it has
+	 * now, names this setting in the scalability file: the group has laid the setting again, though it may read the same
+	 * as this file laid it (the group's value at that level and the lean one the same number). Such a setting is the
+	 * group's now and is not put back. Nothing changes a group's level during a battle but a hand at the console.
+	 */
+	static bool LeanGroupLaidAgain(const FString& Name)
+	{
+		for (const TPair<FString, FString>& Group : LeanGroups)
+		{
+			const IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(*Group.Key);
+			FString Names;
+			if (Variable && Variable->GetString() != Group.Value && GConfig
+				&& GConfig->GetString(*FString::Printf(TEXT("%s@%s"), *Group.Key.RightChop(3), *Variable->GetString()), *Name, Names, GScalabilityIni))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * tc.Speed.LeanLand: each setting laid goes back to how it stood, at the rank it was laid at, if it still reads as
 	 * this file laid it. One that reads otherwise was changed since by something else (its quality group laid again, a
 	 * hand at the console): its value is that change's, and what stood before the battle is stale; it is left and named.
+	 * So is one that reads the same but whose quality group has changed its level since and names it at the new level
+	 * (LeanGroupLaidAgain: the group's value there and the lean one the same number).
 	 * One that still reads as laid but has since been given a higher rank at or below code's is put back at that rank,
 	 * which it holds already (a set at the rank it was laid at would be ignored without a word); above code's, a hand
 	 * set it, and it is left. What is read back is what the line counts.
@@ -1206,7 +1242,8 @@ namespace TheaterSpeed
 			}
 			const uint32 RankNow = static_cast<uint32>(Variable->GetFlags()) & static_cast<uint32>(ECVF_SetByMask);
 			const bool bAsLaid = Variable->GetString() == Kept.Laid;
-			if (bAsLaid && RankNow <= static_cast<uint32>(ECVF_SetByCode))
+			const bool bGroupAgain = bAsLaid && RankNow == static_cast<uint32>(ECVF_SetByScalability) && LeanGroupLaidAgain(Kept.Name);
+			if (bAsLaid && !bGroupAgain && RankNow <= static_cast<uint32>(ECVF_SetByCode))
 			{
 				Variable->Set(*Kept.Was, static_cast<EConsoleVariableFlags>(FMath::Max(RankNow, static_cast<uint32>(Kept.By))));
 				if (Variable->GetString() == Kept.Was)
@@ -1216,7 +1253,8 @@ namespace TheaterSpeed
 				}
 			}
 			Left += FString::Printf(TEXT("%s%s left at %s (%s)"), Left.IsEmpty() ? TEXT("") : TEXT(", "), *Kept.Name, *Variable->GetString(),
-				!bAsLaid ? TEXT("changed since it was laid") : RankNow > static_cast<uint32>(ECVF_SetByCode) ? TEXT("set by hand since") : TEXT("the set was not taken"));
+				!bAsLaid ? TEXT("changed since it was laid") : bGroupAgain ? TEXT("its quality group laid again since")
+				: RankNow > static_cast<uint32>(ECVF_SetByCode) ? TEXT("set by hand since") : TEXT("the set was not taken"));
 		}
 		if (LeanKept.Num() > 0)
 		{
@@ -1225,6 +1263,7 @@ namespace TheaterSpeed
 			OweLeanSay(false);
 		}
 		LeanKept.Reset();
+		LeanGroups.Reset();
 	}
 
 	/**
@@ -1283,7 +1322,7 @@ namespace TheaterSpeed
 	/** tc.Speed.Pace: no lifted step is on trial. */
 	static void EndPaceTrial()
 	{
-		PaceTrialFrom = PaceTrialLast = PaceTrialSeconds = PaceTrialLowest = 0.0;
+		PaceTrialFrom = PaceTrialLast = PaceTrialSeconds = PaceTrialLowest = PaceTrialOut = 0.0;
 		PaceTrialFrames = PaceTrialAsks = PaceTrialBlocks = 0;
 	}
 
@@ -1300,12 +1339,16 @@ namespace TheaterSpeed
 	 * still slowed, heavy for 100 s with no step; the guardian's P64b, 28 November: 17.0 ms at heat 1 against 17.4 at
 	 * heat 2, and runs of heat 1 of 65 to 95 s three times in twenty minutes). So a lifted step is on trial
 	 * (tc.Speed.PaceTrial, 150 s): the frames made under the lifted cap are counted in stretches of five seconds, the
-	 * budget's own measure, and the first stretch under 95 in 100 of the cap takes the step back and counts as a
-	 * relapse. The trial lasts minutes and not seconds because the Mac answers more work in 25 to 110 s (P64: 13.7 to
-	 * 18.8 ms within 45 s of heat 2): a lift can hold for a quarter of a minute and sag in the next. No further step
-	 * is lifted while one is on trial. The engine's idle time under a cap is no measure of room for this: it is the
-	 * game thread's wait, and a chip with a millisecond to spare under the cap shows the same wait as one with ten.
-	 * ApplyFrameCap puts the cap in force.
+	 * budget's own measure, and the first stretch under 95 in 100 of the cap takes the step back; a step that had held
+	 * a stretch before it fell counts as a relapse, one that fell at once does not (see where it is judged). The trial
+	 * lasts minutes and not seconds because the Mac answers more work in 25 to 110 s (P64: 13.7 to 18.8 ms within 45 s
+	 * of heat 2): a lift can hold for a quarter of a minute and sag in the next. No further step is lifted while one
+	 * is on trial. Only a lift that leaves the pace's own cap in force is tried (hot to warm): a cap of
+	 * tc.Speed.FrameCap's, or none, is not the pace's to judge. Frames the system held are left out of the count (the
+	 * window not in front, the cap's wait overrun, a quarter of a second or more), and a trial with no five seconds
+	 * counted ends unjudged, the lift standing. The engine's idle time under a cap is no measure of room for this: it
+	 * is the game thread's wait, and a chip with a millisecond to spare under the cap shows the same wait as one with
+	 * ten. ApplyFrameCap puts the cap in force.
 	 *
 	 * (Called once a frame from the player's tick, which does not run while the engine is paused: the whole-look
 	 * timing's held views. A gap of more than five seconds between reads is taken for such a pause or a long hitch: its
@@ -1330,10 +1373,21 @@ namespace TheaterSpeed
 		{
 			const double Took = PaceTrialLast > 0.0 ? Now - PaceTrialLast : 0.0;
 			PaceTrialLast = Now;
-			if (Took > 0.0 && Took < 0.25)
+			// (A frame the system held is no word on the chip. A game under a cap sleeps between frames, and macOS
+			// stretches the sleeps when the screen is dark or the window hidden: capture 4's run Q, 21 to 26 frames a
+			// second at nominal heat. The engine's wait before this frame and its overrun are the same NoteFrame reads
+			// for the held-frames line. 2 ms: the engine's own wait lands well inside that on a lit screen; the line's
+			// "waits overran by" on a capped run is the check of it.)
+			const bool bInFront = FSlateApplication::IsInitialized() && FSlateApplication::Get().IsActive();
+			const double Overran = FApp::GetIdleTime() > 0.0 ? FMath::Max(FApp::GetIdleTimeOvershoot(), 0.0) : 0.0;
+			if (Took > 0.0 && Took < 0.25 && bInFront && Overran < 0.002)
 			{
 				PaceTrialSeconds += Took;
 				++PaceTrialFrames;
+			}
+			else
+			{
+				PaceTrialOut += FMath::Min(Took, 5.0);
 			}
 		}
 		if (PaceReadAt > 0.0 && Now - PaceReadAt < 1.0)
@@ -1372,15 +1426,21 @@ namespace TheaterSpeed
 		FString Trial; // (the trial a lift begins)
 		const double TrialFor = static_cast<double>(FMath::Clamp(CVarPaceTrial.GetValueOnGameThread(), 15.0f, 600.0f));
 		const double Stretch = 5.0; // (the budget's own measure: the lowest five seconds)
+		if (PaceTrialFrom > 0.0 && CVarPaceTrial.GetValueOnGameThread() <= 0.0f)
+		{
+			EndPaceTrial(); // (trials switched off while one was open: it ends unjudged, and the lift stands)
+		}
 		if (PaceTrialFrom > 0.0 && Now >= PaceTrialFrom && Want <= PaceLevel)
 		{
 			const int32 Asks = PaceTrialAsks;
 			const double Since = Now - (PaceTrialFrom - 3.0); // (seconds since the lift)
-			if (!bCapSetMax || CapInForce != Asks)
+			const IConsoleVariable* MaxNow = IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"));
+			if (!bCapSetMax || CapInForce != Asks || !MaxNow || !FMath::IsNearlyEqual(MaxNow->GetFloat(), static_cast<float>(Asks), 0.5f))
 			{
-				// (the lifted cap was not taken, t.MaxFPS set by hand or lower already, or has changed since: the frames
+				// (the lifted cap was not taken, t.MaxFPS set by hand or at or under it already, or it has changed since,
+				// by the switches or by a hand at the console, which this file's own marks do not see: the frames
 				// counted are another cap's and say nothing of this step)
-				UE_LOG(LogTheater, Display, TEXT("Speed: the pace: the lifted step's trial not judged, its %d frames a second not the cap in force (tc.Speed.Pace)"), Asks);
+				UE_LOG(LogTheater, Display, TEXT("Speed: the pace: the lifted step's trial not judged, its %d frames a second not a cap the game put in force (tc.Speed.Pace)"), Asks);
 				EndPaceTrial();
 			}
 			else
@@ -1398,23 +1458,30 @@ namespace TheaterSpeed
 				}
 				if (bFell)
 				{
-					Found = FString::Printf(TEXT("the lifted step made %.1f frames a second in five seconds, %.0f s after it was lifted, where %d were asked, and is taken back; "), Rate, Since, Asks);
+					// (A step that held a stretch and then fell is the Mac answering the lift with heat: a relapse, and
+					// the rest is doubled, so that the pace does not swing. One that fell in its first stretch never had
+					// the room, the chip still slowed or the scene too heavy for it on any chip: it is taken back and
+					// tried again after the plain rest, which costs a few seconds at the same frames or a few more, so
+					// that the pace lets go soon after the scene lightens and not eight minutes after.)
+					const bool bHeldFirst = PaceTrialBlocks >= 2;
+					Found = FString::Printf(TEXT("the lifted step made %.1f frames a second in five seconds, %.0f s after it was lifted, where %d were asked, and is taken back%s; "),
+						Rate, Since, Asks, bHeldFirst ? TEXT(", a relapse: it had held at first") : TEXT(""));
 					EndPaceTrial();
 					PaceLevel = FMath::Min(PaceLevel + 1, 2);
-					PaceRelapses = FMath::Min(PaceRelapses + 1, 3);
-					PaceLiftedAt = 0.0; // (this lift is weighed: a relapse)
-					PaceLowerSince = 0.0; // (the rest, now doubled, begins again below)
+					PaceRelapses = bHeldFirst ? FMath::Min(PaceRelapses + 1, 3) : PaceRelapses;
+					PaceLiftedAt = 0.0; // (this lift is weighed)
+					PaceLowerSince = 0.0; // (the rest begins again below)
 				}
 				else if (Now - PaceTrialFrom >= TrialFor)
 				{
 					if (PaceTrialBlocks > 0)
 					{
-						UE_LOG(LogTheater, Display, TEXT("Speed: the pace: %s holds, its lowest five seconds %.1f frames a second of %d stretches in %.0f s where %d were asked (tc.Speed.Pace)"),
-							Steps[PaceLevel], PaceTrialLowest, PaceTrialBlocks, Since, Asks);
+						UE_LOG(LogTheater, Display, TEXT("Speed: the pace: %s holds, its lowest five seconds %.1f frames a second of %d stretches in %.0f s where %d were asked, %.0f s of frames left out (tc.Speed.Pace)"),
+							Steps[PaceLevel], PaceTrialLowest, PaceTrialBlocks, Since, Asks, PaceTrialOut);
 					}
 					else
 					{
-						UE_LOG(LogTheater, Display, TEXT("Speed: the pace: the lifted step's trial not judged, no five seconds of frames under a quarter of a second each in %.0f s (tc.Speed.Pace)"), Since);
+						UE_LOG(LogTheater, Display, TEXT("Speed: the pace: the lifted step's trial not judged, no five seconds of frames counted in %.0f s, %.0f s left out (a quarter of a second or more, the window not in front, or the wait for the cap overrun) (tc.Speed.Pace)"), Since, PaceTrialOut);
 					}
 					EndPaceTrial();
 				}
@@ -1447,11 +1514,14 @@ namespace TheaterSpeed
 				const int32 After = CapWanted(PaceLevel, bPacedAfter);
 				PaceLiftedAt = Now;
 				PaceLowerSince = Want < PaceLevel ? Now : 0.0;
-				if (CVarPaceTrial.GetValueOnGameThread() > 0.0f && Before > 0 && After > Before)
+				// (On trial only where the cap the lift leaves is the pace's own: hot to warm. A lift that hands the cap
+				// back to tc.Speed.FrameCap, or to none, is not tried against a number the game may never have made
+				// on a cool chip: Normandy makes 51 to 55 a second flat out and cool, under tc.Speed.FrameCap 60.)
+				if (CVarPaceTrial.GetValueOnGameThread() > 0.0f && bPacedAfter && Before > 0 && After > Before)
 				{
 					PaceTrialFrom = Now + 3.0;
 					PaceTrialAsks = After;
-					Trial = FString::Printf(TEXT("; the lifted step is on trial for %.0f s: taken back if any five seconds of them make under %.1f frames a second"), TrialFor, 0.95 * static_cast<double>(After));
+					Trial = FString::Printf(TEXT("; the lifted step is on trial for %.0f s, no further step lifted meanwhile: taken back if any five seconds of them make under %.1f frames a second"), TrialFor, 0.95 * static_cast<double>(After));
 				}
 			}
 		}
@@ -1463,8 +1533,9 @@ namespace TheaterSpeed
 		{
 			const int32 Cap = PaceCapAt(PaceLevel);
 			const FString Asks = Cap > 0 ? FString::Printf(TEXT("the pace asks for no more than %d frames a second"), Cap) : FString(TEXT("the pace asks for nothing, the frames as tc.Speed.FrameCap has them"));
-			UE_LOG(LogTheater, Display, TEXT("Speed: the pace: %s, was %s (heat %d of 4%s): %s%s; a step is lifted after %.0f s of lower heat%s (tc.Speed.Pace)"),
-				Steps[PaceLevel], Steps[Was], PaceHeat, Tried >= 0 ? TEXT(", told by tc.Speed.PaceTry") : TEXT(""), *Found, *Asks, PaceRestNow(), *Trial);
+			const FString HeatSaid = PaceHeat < 0 ? FString(TEXT("heat not told")) : FString::Printf(TEXT("heat %d of 4"), PaceHeat);
+			UE_LOG(LogTheater, Display, TEXT("Speed: the pace: %s, was %s (%s%s): %s%s; a step is lifted after %.0f s of lower heat%s (tc.Speed.Pace)"),
+				Steps[PaceLevel], Steps[Was], *HeatSaid, Tried >= 0 ? TEXT(", told by tc.Speed.PaceTry") : TEXT(""), *Found, *Asks, PaceRestNow(), *Trial);
 		}
 	}
 
@@ -1516,7 +1587,7 @@ namespace TheaterSpeed
 			{
 				// (the pace only ever asks for fewer frames: a limit already at or under its own, a tester's or a
 				// player's, is not raised because the Mac is warming)
-				UE_LOG(LogTheater, Display, TEXT("Speed: %s left at %.0f, lower already than the %d asked (%s)"), MaxName, CapMaxWas, Want, Why);
+				UE_LOG(LogTheater, Display, TEXT("Speed: %s left at %.0f, at or under the %d asked already (%s)"), MaxName, CapMaxWas, Want, Why);
 				return;
 			}
 			MaxFPS->Set(static_cast<float>(Want), ECVF_SetByCode);
@@ -1811,7 +1882,7 @@ namespace TheaterSpeed
 				// (tc.Speed.Pace on: its step, and whether the cap in force is its own. Off, the line is as it was.)
 				// (its cap is its own only where t.MaxFPS took it: one set by hand, or lower already, stands in its place)
 				Cap += FString::Printf(TEXT(", tc.Speed.Pace at step %d of 2%s"), PaceLevel,
-					!bCapPaced ? TEXT("") : bCapSetMax ? TEXT(" and the cap its own") : TEXT(" and its cap not in force, t.MaxFPS standing as it was set elsewhere"));
+					!bCapPaced ? TEXT("") : bCapSetMax && FMath::IsNearlyEqual(MaxNow, static_cast<float>(CapInForce), 0.5f) ? TEXT(" and the cap its own") : TEXT(" and its cap not in force, t.MaxFPS standing as it was set elsewhere"));
 			}
 			UE_LOG(LogTheater, Display, TEXT("Speed: held frames: tc.Speed.FrameCap %s (t.MaxFPS %.0f, r.VSync %d); the engine waited %.1f ms a frame to keep to it, its waits overran by %.1f; the game's window in front in %d of %d frames"),
 				*Cap, MaxNow, SyncNow, WindowIdle / Frames, WindowOverslept / Frames, WindowInFront, WindowFrames);
