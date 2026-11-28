@@ -222,9 +222,11 @@ class APlayerController;
  *                         force as tc.Speed.FrameCap's is, and a lower tc.Speed.FrameCap stands. A step is lifted once
  *                         the Mac has said the lower level for tc.Speed.PaceRest seconds together (60), twice as long
  *                         for each time it warmed again soon after a lift. The Mac's word is coarse (the speed
- *                         guardian's audit, 28 November: moderate while the chip was still slowed), so a lifted step is
- *                         on trial for tc.Speed.PaceTrial seconds (15; 0 none): if the game does not hold 95 in 100 of
- *                         the frames the lifted step asks, the step is taken back and counted as a relapse. The pace
+ *                         guardian's audit, 28 November: moderate while the chip was still slowed, and the chip
+ *                         answers more work in 25 to 110 s), so a lifted step is on trial for tc.Speed.PaceTrial
+ *                         seconds (150; 0 none), judged in stretches of five seconds: the first stretch under 95 in
+ *                         100 of the frames the lifted step asks takes the step back and counts as a relapse, and no
+ *                         further step is lifted while one is on trial. The pace
  *                         only ever asks for fewer frames: it does not take the place of the screen's refresh unless
  *                         its cap is under 60, and a t.MaxFPS already at or under its cap is left. tc.Speed.PaceTry
  *                         (0, 1, 2; -1 the Mac's own) tells the pace a heat for a test. The same picture either way;
