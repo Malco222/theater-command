@@ -229,7 +229,8 @@ class APlayerController;
  *                         further step is lifted while one is on trial. The pace
  *                         only ever asks for fewer frames: it does not take the place of the screen's refresh unless
  *                         its cap is under 60, and a t.MaxFPS already at or under its cap is left. tc.Speed.PaceTry
- *                         (0, 1, 2; -1 the Mac's own) tells the pace a heat for a test. The same picture either way;
+ *                         (0, 1, 2; -1 the Mac's own) tells the pace a heat for a test, for tc.Speed.PaceTryFor seconds
+ *                         (0: for good) and nominal after, so that one run walks a lift. The same picture either way;
  *                         nothing is done where the machine does not tell its heat. With the switch off the log is as
  *                         it was, letter for letter. It is ticked from the player's tick, which stands still while the
  *                         engine is paused (the whole-look timing's held views): so does the pace.
