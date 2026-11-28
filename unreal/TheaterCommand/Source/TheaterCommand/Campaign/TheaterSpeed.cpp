@@ -174,6 +174,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarPaceTry(
 		TEXT("tc.Speed.PaceTry"), -1,
 		TEXT("tc.Speed.Pace, for a test: the heat the pace is told (0 nominal, 1 moderate, 2 heavy) in place of the Mac's own word; -1 the Mac's own."));
+	TAutoConsoleVariable<float> CVarPaceTryFor(
+		TEXT("tc.Speed.PaceTryFor"), 0.0f,
+		TEXT("tc.Speed.Pace, for a test: the seconds tc.Speed.PaceTry's heat is told, counted from the pace's first read of it; after them the pace is told nominal heat. 0: for good. So that one run from the command line walks a step up, the rest, a lift and its trial: tc.Speed.PaceTry=2, tc.Speed.PaceTryFor=30, tc.Speed.PaceRest=10, tc.Speed.PaceTrial=20."));
 
 	TAutoConsoleVariable<int32> CVarLeanLand(
 		TEXT("tc.Speed.LeanLand"), 0,
@@ -292,6 +295,7 @@ namespace
 	double PaceReadAt = 0.0; // (...when the heat was last read: once a second)
 	double PaceLowerSince = 0.0; // (...since when the heat has been below the step in force; 0: it is not)
 	double PaceLiftedAt = 0.0; // (...when a step was last lifted and not yet weighed as held or relapsed; 0: none is)
+	double PaceTryBegan = 0.0; // (...when tc.Speed.PaceTry's heat was first read, for tc.Speed.PaceTryFor; 0: none is told)
 	double PaceTrialFrom = 0.0; // (...a step just lifted is on trial: from when its frames are counted; 0: none is)
 	double PaceTrialLast = 0.0; // (...when the last frame of the trial was seen)
 	double PaceTrialSeconds = 0.0; // (...the seconds the frames counted in the stretch under way took: a frame of a quarter of a second or more is no frame of the pace's)
@@ -1259,7 +1263,7 @@ namespace TheaterSpeed
 			PaceLevel = 0;
 			PaceHeat = -1;
 			PaceRelapses = 0;
-			PaceReadAt = PaceLowerSince = PaceLiftedAt = 0.0;
+			PaceReadAt = PaceLowerSince = PaceLiftedAt = PaceTryBegan = 0.0;
 			EndPaceTrial();
 			return;
 		}
@@ -1285,7 +1289,23 @@ namespace TheaterSpeed
 			PaceTrialFrames = 0;
 		}
 		PaceReadAt = Now;
-		const int32 Tried = CVarPaceTry.GetValueOnGameThread();
+		int32 Tried = CVarPaceTry.GetValueOnGameThread();
+		if (Tried < 0)
+		{
+			PaceTryBegan = 0.0;
+		}
+		else
+		{
+			if (PaceTryBegan <= 0.0)
+			{
+				PaceTryBegan = Now;
+			}
+			const double TryFor = static_cast<double>(CVarPaceTryFor.GetValueOnGameThread());
+			if (TryFor > 0.0 && Now - PaceTryBegan >= TryFor)
+			{
+				Tried = 0; // (the told heat's seconds are up: nominal from here, for the rest, the lift and its trial)
+			}
+		}
 		PaceHeat = Tried >= 0 ? Tried : ReadHeat();
 		const int32 Want = FMath::Clamp(PaceHeat, 0, 2); // (not told: none)
 		const int32 Was = PaceLevel;
