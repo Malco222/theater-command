@@ -226,9 +226,14 @@ class APlayerController;
  *                         answers more work in 25 to 110 s), so a lifted step is on trial for tc.Speed.PaceTrial
  *                         seconds (150; 0 none), judged in stretches of five seconds: the first stretch under 95 in
  *                         100 of the frames the lifted step asks takes the step back (a relapse if it had held a
- *                         stretch first; tried again after the plain rest if it fell at once), and no further step
- *                         is lifted while one is on trial. Only a lift that leaves the pace's own cap is tried, and
- *                         frames the system held (the window not in front, the cap's wait overrun) are left out. The pace
+ *                         stretch first; no relapse if it fell at once, but such falls one after another are tried
+ *                         again after the plain rest, twice it, then four times it), and no further step is lifted
+ *                         while one is on trial. Only a lift that leaves the pace's own cap is tried. Frames the
+ *                         system held (the window not in front, the cap's wait overrun, a quarter of a second or
+ *                         more) are left out; a stretch or a trial with over a tenth of its seconds left out is not
+ *                         judged, and the lift stands. Once the Mac has said nominal heat for a plain rest together
+ *                         the longer rests learnt of a warm Mac are let go: that is its real word for cool (the
+ *                         relapses of steps lifted on nominal itself are kept). The pace
  *                         only ever asks for fewer frames: it does not take the place of the screen's refresh unless
  *                         its cap is under 60, and a t.MaxFPS already at or under its cap is left. tc.Speed.PaceTry
  *                         (0, 1, 2; -1 the Mac's own) tells the pace a heat for a test, for tc.Speed.PaceTryFor seconds

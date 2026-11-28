@@ -173,10 +173,10 @@ namespace
 		TEXT("tc.Speed.Pace: the frames a second the game holds itself to while the Mac says heavy heat or worse (20 to 240; 0 none). A lower tc.Speed.FrameCap stands."));
 	TAutoConsoleVariable<float> CVarPaceRest(
 		TEXT("tc.Speed.PaceRest"), 60.0f,
-		TEXT("tc.Speed.Pace: the seconds the Mac must say a lower heat, together, before one step of the pace is lifted (5 to 600)."));
+		TEXT("tc.Speed.Pace: the seconds the Mac must say a lower heat, together, before one step of the pace is lifted (5 to 600). Twice as long for each relapse, to eight times, and to four times where lifted steps fall at once on trial one after another. Once the Mac has said nominal heat for a plain rest together, what was learnt of a warm Mac is let go; the relapses of steps lifted on nominal itself are kept."));
 	TAutoConsoleVariable<float> CVarPaceTrial(
 		TEXT("tc.Speed.PaceTrial"), 150.0f,
-		TEXT("tc.Speed.Pace: a step just lifted is on trial for this many seconds (15 to 600; 0 no trial), counted from 3 s after the lift, in stretches of five seconds. If the game makes under 95 in 100 of the frames a second the lifted step asks in any one stretch, the step is taken back; if it had held a stretch first and then fell, that is a relapse and the rest before the next lift is doubled. No further step is lifted while one is on trial. Frames the system held are left out: a frame of a quarter of a second or more, one with the game's window not in front, one whose wait for the cap overran by 2 ms or more. (The Mac's word on its heat is coarse: it has said moderate while its chip was still slowed, and the chip slows 25 to 110 s after the work rises. The trial is the check that a lift had room, and it lasts as long as the Mac takes to answer.) No trial where the cap the lift leaves is not the pace's own (a lift to none, or to tc.Speed.FrameCap's own cap), or is no higher."));
+		TEXT("tc.Speed.Pace: a step just lifted is on trial for this many seconds (15 to 600; 0 no trial), counted from 3 s after the lift, in stretches of five seconds. If the game makes under 95 in 100 of the frames a second the lifted step asks in any one stretch, the step is taken back; if it had held a stretch first and then fell, that is a relapse and the rest before the next lift is doubled. No further step is lifted while one is on trial. A step that falls in its first stretch is no relapse, but such falls one after another are spaced: the plain rest, twice it, then four times it. Frames the system held are left out: a frame of a quarter of a second or more, one with the game's window not in front, one whose wait for the cap overran by 2 ms or more; a stretch with over a tenth of its seconds left out is not judged, and a trial with over a tenth of its seconds left out ends unjudged, the lift standing. (The Mac's word on its heat is coarse: it has said moderate while its chip was still slowed, and the chip slows 25 to 110 s after the work rises. The trial is the check that a lift had room, and it lasts as long as the Mac takes to answer.) No trial where the cap the lift leaves is not the pace's own (a lift to none, or to tc.Speed.FrameCap's own cap), or is no higher."));
 	TAutoConsoleVariable<int32> CVarPaceTry(
 		TEXT("tc.Speed.PaceTry"), -1,
 		TEXT("tc.Speed.Pace, for a test: the heat the pace is told (0 nominal, 1 moderate, 2 heavy) in place of the Mac's own word; -1 the Mac's own."));
@@ -304,6 +304,10 @@ namespace
 	int32 PaceLevel = 0; // (tc.Speed.Pace: the step in force: 0 none, 1 the warm pace, 2 the hot one)
 	int32 PaceHeat = -1; // (...the heat it was last told: the Mac's own word, or tc.Speed.PaceTry's)
 	int32 PaceRelapses = 0; // (...how many times running the Mac warmed again soon after a step was lifted, to three)
+	int32 PaceCoolRelapses = 0; // (...and how many of them after a step lifted while the Mac said nominal: nominal heat does not let these go)
+	bool bPaceLiftCool = false; // (...whether the step last lifted was lifted while the Mac said nominal)
+	int32 PaceFalls = 0; // (...how many lifted steps running fell in their first stretch on trial, to three: the tries are spaced)
+	double PaceNominalSince = 0.0; // (...since when the Mac has said nominal heat; 0: it does not; -1: it has for a plain rest, and the longer rests were let go)
 	double PaceReadAt = 0.0; // (...when the heat was last read: once a second)
 	double PaceLowerSince = 0.0; // (...since when the heat has been below the step in force; 0: it is not)
 	double PaceLiftedAt = 0.0; // (...when a step was last lifted and not yet weighed as held or relapsed; 0: none is)
@@ -316,6 +320,7 @@ namespace
 	int32 PaceTrialBlocks = 0; // (...how many stretches of five seconds have been judged)
 	double PaceTrialLowest = 0.0; // (...and the fewest frames a second any of them made)
 	double PaceTrialOut = 0.0; // (...and the seconds of frames left out of the count: long ones, the window not in front, the cap's wait overrun)
+	double PaceTrialStretchOut = 0.0; // (...those of them in the stretch under way)
 	struct FLeanKept
 	{
 		FString Name, Was, Laid;
@@ -1290,10 +1295,23 @@ namespace TheaterSpeed
 		LeanSayNames.Reset();
 	}
 
-	/** tc.Speed.Pace: the seconds of a lower heat before a step is lifted, now: twice as long for each relapse. */
+	/** tc.Speed.Pace: the plain rest, the seconds of a lower heat before a step is lifted. */
+	static double PaceRestPlain()
+	{
+		return static_cast<double>(FMath::Clamp(CVarPaceRest.GetValueOnGameThread(), 5.0f, 600.0f));
+	}
+
+	/**
+	 * tc.Speed.Pace: the seconds of a lower heat before a step is lifted, now. Twice as long for each relapse (to eight
+	 * times); and where lifted steps have fallen at once on trial, one after another, the tries are spaced: the plain
+	 * rest after the first, twice it after the second, four times from the third, and no longer. What was learnt of a
+	 * warm Mac is let go once the Mac has said nominal heat for a plain rest together (TickPace); the relapses of
+	 * steps lifted on that very word are not, or a Mac that cools at 50 and warms again let go would swing for good.
+	 */
 	static double PaceRestNow()
 	{
-		return static_cast<double>(FMath::Clamp(CVarPaceRest.GetValueOnGameThread(), 5.0f, 600.0f)) * static_cast<double>(1 << FMath::Clamp(PaceRelapses, 0, 3));
+		const int32 Doubled = FMath::Max3(FMath::Clamp(PaceRelapses, 0, 3), FMath::Clamp(PaceCoolRelapses, 0, 3), FMath::Clamp(PaceFalls - 1, 0, 2));
+		return PaceRestPlain() * static_cast<double>(1 << Doubled);
 	}
 
 	/** tc.Speed.Pace: the frames a second a step of the pace asks the game to hold itself to; 0 none. */
@@ -1322,7 +1340,7 @@ namespace TheaterSpeed
 	/** tc.Speed.Pace: no lifted step is on trial. */
 	static void EndPaceTrial()
 	{
-		PaceTrialFrom = PaceTrialLast = PaceTrialSeconds = PaceTrialLowest = PaceTrialOut = 0.0;
+		PaceTrialFrom = PaceTrialLast = PaceTrialSeconds = PaceTrialLowest = PaceTrialOut = PaceTrialStretchOut = 0.0;
 		PaceTrialFrames = PaceTrialAsks = PaceTrialBlocks = 0;
 	}
 
@@ -1340,19 +1358,23 @@ namespace TheaterSpeed
 	 * heat 2, and runs of heat 1 of 65 to 95 s three times in twenty minutes). So a lifted step is on trial
 	 * (tc.Speed.PaceTrial, 150 s): the frames made under the lifted cap are counted in stretches of five seconds, the
 	 * budget's own measure, and the first stretch under 95 in 100 of the cap takes the step back; a step that had held
-	 * a stretch before it fell counts as a relapse, one that fell at once does not (see where it is judged). The trial
-	 * lasts minutes and not seconds because the Mac answers more work in 25 to 110 s (P64: 13.7 to 18.8 ms within 45 s
-	 * of heat 2): a lift can hold for a quarter of a minute and sag in the next. No further step is lifted while one
-	 * is on trial. Only a lift that leaves the pace's own cap in force is tried (hot to warm): a cap of
-	 * tc.Speed.FrameCap's, or none, is not the pace's to judge. Frames the system held are left out of the count (the
-	 * window not in front, the cap's wait overrun, a quarter of a second or more), and a trial with no five seconds
-	 * counted ends unjudged, the lift standing. The engine's idle time under a cap is no measure of room for this: it
-	 * is the game thread's wait, and a chip with a millisecond to spare under the cap shows the same wait as one with
-	 * ten. ApplyFrameCap puts the cap in force.
+	 * a stretch before it fell counts as a relapse, one that fell at once does not, but falls at once one after another
+	 * are spaced (see where it is judged, and PaceRestNow). The trial lasts minutes and not seconds because the Mac
+	 * answers more work in 25 to 110 s (P64: 13.7 to 18.8 ms within 45 s of heat 2): a lift can hold for a quarter of a
+	 * minute and sag in the next. No further step is lifted while one is on trial. Only a lift that leaves the pace's
+	 * own cap in force is tried (hot to warm): a cap of tc.Speed.FrameCap's, or none, is not the pace's to judge.
+	 * Frames the system held are left out of the count (the window not in front, the cap's wait overrun, a quarter of
+	 * a second or more); a stretch with over a tenth of its seconds left out is not judged, and a trial with over a
+	 * tenth of its seconds left out, or with no five seconds counted, ends unjudged, the lift standing. Nominal heat
+	 * for a plain rest together lets the longer rests learnt of a warm Mac go: it is the Mac's real word for cool
+	 * (the relapses of steps lifted on nominal itself are kept, and counted apart). The engine's idle time
+	 * under a cap is no measure of room for this: it is the game thread's wait, and a chip with a millisecond to spare
+	 * under the cap shows the same wait as one with ten. ApplyFrameCap puts the cap in force.
 	 *
 	 * (Called once a frame from the player's tick, which does not run while the engine is paused: the whole-look
 	 * timing's held views. A gap of more than five seconds between reads is taken for such a pause or a long hitch: its
-	 * unseen seconds are not counted as rest, and a trial's stretch under way is begun again.)
+	 * unseen seconds are not counted as rest nor as nominal heat, a trial's stretch under way is begun again, and the
+	 * seconds go with the trial's left out.)
 	 */
 	static void TickPace(double Now)
 	{
@@ -1364,8 +1386,9 @@ namespace TheaterSpeed
 			}
 			PaceLevel = 0;
 			PaceHeat = -1;
-			PaceRelapses = 0;
-			PaceReadAt = PaceLowerSince = PaceLiftedAt = PaceTryBegan = 0.0;
+			PaceRelapses = PaceCoolRelapses = PaceFalls = 0;
+			bPaceLiftCool = false;
+			PaceReadAt = PaceLowerSince = PaceLiftedAt = PaceTryBegan = PaceNominalSince = 0.0;
 			EndPaceTrial();
 			return;
 		}
@@ -1387,7 +1410,8 @@ namespace TheaterSpeed
 			}
 			else
 			{
-				PaceTrialOut += FMath::Min(Took, 5.0);
+				PaceTrialOut += Took; // (in full: a pause's unseen seconds are no part of what the trial saw)
+				PaceTrialStretchOut += Took;
 			}
 		}
 		if (PaceReadAt > 0.0 && Now - PaceReadAt < 1.0)
@@ -1397,8 +1421,9 @@ namespace TheaterSpeed
 		static const TCHAR* const Steps[] = { TEXT("none"), TEXT("the warm pace"), TEXT("the hot pace") };
 		if (PaceReadAt > 0.0 && Now - PaceReadAt > 5.0)
 		{
-			PaceLowerSince = 0.0;
-			PaceTrialLast = PaceTrialSeconds = 0.0;
+			PaceLowerSince = PaceNominalSince = 0.0;
+			PaceTrialOut += PaceTrialSeconds; // (the stretch begun again: what it had counted is not judged)
+			PaceTrialLast = PaceTrialSeconds = PaceTrialStretchOut = 0.0;
 			PaceTrialFrames = 0;
 		}
 		PaceReadAt = Now;
@@ -1422,6 +1447,32 @@ namespace TheaterSpeed
 		PaceHeat = Tried >= 0 ? Tried : ReadHeat();
 		const int32 Want = FMath::Clamp(PaceHeat, 0, 2); // (not told: none)
 		const int32 Was = PaceLevel;
+		if (Want > 0)
+		{
+			PaceNominalSince = 0.0;
+		}
+		else if (PaceNominalSince == 0.0)
+		{
+			PaceNominalSince = Now;
+		}
+		else if (PaceNominalSince > 0.0 && Now - PaceNominalSince >= PaceRestPlain())
+		{
+			// (Nominal for a plain rest together is the Mac's real word for cool, where a lower word of the warm ones
+			// is not (the speed guardian, 28 November). What the pace had learnt of relapses and falls was learnt of a
+			// warm Mac and is let go, once for each spell of nominal: the game is not held at 45 on a cool Mac long
+			// after the battle, and the next battle begins with the plain rest. Not let go: the relapses of steps
+			// lifted on nominal itself. A Mac that cools to nominal at 50 and warms again 40 s after it is let go
+			// would otherwise swing every two minutes for the whole sitting, and those rests are what stops it.)
+			const double RestWas = PaceRestNow();
+			const int32 Relapses = PaceRelapses, Falls = PaceFalls;
+			PaceRelapses = PaceFalls = 0;
+			if (PaceRestNow() < RestWas)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Speed: the pace: the Mac has said nominal heat for %.0f s: the longer rest learnt of a warm Mac is let go (%d relapses, %d falls at once), a step is lifted after %.0f s of lower heat, was %.0f (tc.Speed.Pace)"),
+					Now - PaceNominalSince, Relapses, Falls, PaceRestNow(), RestWas);
+			}
+			PaceNominalSince = -1.0;
+		}
 		FString Found; // (what a trial found, where it takes the step back)
 		FString Trial; // (the trial a lift begins)
 		const double TrialFor = static_cast<double>(FMath::Clamp(CVarPaceTrial.GetValueOnGameThread(), 15.0f, 600.0f));
@@ -1445,32 +1496,57 @@ namespace TheaterSpeed
 			}
 			else
 			{
+				// (The frames left out are the ones the player saw late. Where they are more than a tenth of a trial the
+				// trial ends unjudged, and where they are more than a tenth of a stretch the stretch is not judged: a
+				// lifted step is not to pass on a hand-picked remainder, at a cap the player did not get, nor to fall
+				// on one. The speed guardian, 28 November.)
 				double Rate = 0.0;
 				bool bFell = false;
 				if (PaceTrialSeconds >= Stretch)
 				{
-					Rate = static_cast<double>(PaceTrialFrames) / PaceTrialSeconds;
-					PaceTrialLowest = PaceTrialBlocks == 0 ? Rate : FMath::Min(PaceTrialLowest, Rate);
-					++PaceTrialBlocks;
-					PaceTrialSeconds = 0.0;
+					if (PaceTrialStretchOut <= 0.1 * (PaceTrialSeconds + PaceTrialStretchOut))
+					{
+						Rate = static_cast<double>(PaceTrialFrames) / PaceTrialSeconds;
+						PaceTrialLowest = PaceTrialBlocks == 0 ? Rate : FMath::Min(PaceTrialLowest, Rate);
+						++PaceTrialBlocks;
+						bFell = Rate < 0.95 * static_cast<double>(Asks);
+					}
+					else
+					{
+						PaceTrialOut += PaceTrialSeconds; // (not judged: its seconds go with the ones left out)
+					}
+					PaceTrialSeconds = PaceTrialStretchOut = 0.0;
 					PaceTrialFrames = 0;
-					bFell = Rate < 0.95 * static_cast<double>(Asks);
 				}
 				if (bFell)
 				{
 					// (A step that held a stretch and then fell is the Mac answering the lift with heat: a relapse, and
 					// the rest is doubled, so that the pace does not swing. One that fell in its first stretch never had
 					// the room, the chip still slowed or the scene too heavy for it on any chip: it is taken back and
-					// tried again after the plain rest, which costs a few seconds at the same frames or a few more, so
-					// that the pace lets go soon after the scene lightens and not eight minutes after.)
+					// is no relapse, so that the pace lets go soon after the scene lightens and not eight minutes
+					// after. But the Mac's word can flip between moderate and heavy for twenty minutes over a chip that
+					// stays slowed (P64b), and a try a minute for a whole sitting is eight seconds of uneven pace a
+					// minute where evenness is the point: falls at once, one after another, are spaced, the plain rest,
+					// then twice, then four times it and no longer. See PaceRestNow.)
 					const bool bHeldFirst = PaceTrialBlocks >= 2;
 					Found = FString::Printf(TEXT("the lifted step made %.1f frames a second in five seconds, %.0f s after it was lifted, where %d were asked, and is taken back%s; "),
 						Rate, Since, Asks, bHeldFirst ? TEXT(", a relapse: it had held at first") : TEXT(""));
 					EndPaceTrial();
 					PaceLevel = FMath::Min(PaceLevel + 1, 2);
-					PaceRelapses = bHeldFirst ? FMath::Min(PaceRelapses + 1, 3) : PaceRelapses;
+					if (bHeldFirst)
+					{
+						int32& Relapses = bPaceLiftCool ? PaceCoolRelapses : PaceRelapses;
+						Relapses = FMath::Min(Relapses + 1, 3);
+					}
+					PaceFalls = bHeldFirst ? 0 : FMath::Min(PaceFalls + 1, 3);
 					PaceLiftedAt = 0.0; // (this lift is weighed)
 					PaceLowerSince = 0.0; // (the rest begins again below)
+				}
+				else if (PaceTrialOut > 0.1 * TrialFor)
+				{
+					UE_LOG(LogTheater, Display, TEXT("Speed: the pace: the lifted step's trial not judged, %.0f s of frames left out in %.0f s, over a tenth of its %.0f s (a quarter of a second or more, the window not in front, or the wait for the cap overrun): the lift stands (tc.Speed.Pace)"),
+						PaceTrialOut, Since, TrialFor);
+					EndPaceTrial();
 				}
 				else if (Now - PaceTrialFrom >= TrialFor)
 				{
@@ -1478,10 +1554,11 @@ namespace TheaterSpeed
 					{
 						UE_LOG(LogTheater, Display, TEXT("Speed: the pace: %s holds, its lowest five seconds %.1f frames a second of %d stretches in %.0f s where %d were asked, %.0f s of frames left out (tc.Speed.Pace)"),
 							Steps[PaceLevel], PaceTrialLowest, PaceTrialBlocks, Since, Asks, PaceTrialOut);
+						PaceFalls = 0;
 					}
 					else
 					{
-						UE_LOG(LogTheater, Display, TEXT("Speed: the pace: the lifted step's trial not judged, no five seconds of frames counted in %.0f s, %.0f s left out (a quarter of a second or more, the window not in front, or the wait for the cap overrun) (tc.Speed.Pace)"), Since, PaceTrialOut);
+						UE_LOG(LogTheater, Display, TEXT("Speed: the pace: the lifted step's trial not judged, no five seconds of frames counted in %.0f s, %.0f s left out (a quarter of a second or more, the window not in front, or the wait for the cap overrun): the lift stands (tc.Speed.Pace)"), Since, PaceTrialOut);
 					}
 					EndPaceTrial();
 				}
@@ -1493,7 +1570,8 @@ namespace TheaterSpeed
 			{
 				// (one lift is weighed once: a relapse if the Mac warms again within two rests of it, and held if later)
 				const bool bRelapse = Now - PaceLiftedAt < 2.0 * PaceRestNow();
-				PaceRelapses = bRelapse ? FMath::Min(PaceRelapses + 1, 3) : FMath::Max(PaceRelapses - 1, 0);
+				int32& Relapses = bPaceLiftCool ? PaceCoolRelapses : PaceRelapses; // (counted with the word the step was lifted on)
+				Relapses = bRelapse ? FMath::Min(Relapses + 1, 3) : FMath::Max(Relapses - 1, 0);
 				PaceLiftedAt = 0.0;
 			}
 			PaceLevel = Want;
@@ -1513,6 +1591,7 @@ namespace TheaterSpeed
 				--PaceLevel;
 				const int32 After = CapWanted(PaceLevel, bPacedAfter);
 				PaceLiftedAt = Now;
+				bPaceLiftCool = Want <= 0;
 				PaceLowerSince = Want < PaceLevel ? Now : 0.0;
 				// (On trial only where the cap the lift leaves is the pace's own: hot to warm. A lift that hands the cap
 				// back to tc.Speed.FrameCap, or to none, is not tried against a number the game may never have made
@@ -1534,8 +1613,11 @@ namespace TheaterSpeed
 			const int32 Cap = PaceCapAt(PaceLevel);
 			const FString Asks = Cap > 0 ? FString::Printf(TEXT("the pace asks for no more than %d frames a second"), Cap) : FString(TEXT("the pace asks for nothing, the frames as tc.Speed.FrameCap has them"));
 			const FString HeatSaid = PaceHeat < 0 ? FString(TEXT("heat not told")) : FString::Printf(TEXT("heat %d of 4"), PaceHeat);
-			UE_LOG(LogTheater, Display, TEXT("Speed: the pace: %s, was %s (%s%s): %s%s; a step is lifted after %.0f s of lower heat%s (tc.Speed.Pace)"),
-				Steps[PaceLevel], Steps[Was], *HeatSaid, Tried >= 0 ? TEXT(", told by tc.Speed.PaceTry") : TEXT(""), *Found, *Asks, PaceRestNow(), *Trial);
+			const double Rest = PaceRestNow();
+			const double RestCool = PaceRestPlain() * static_cast<double>(1 << FMath::Clamp(PaceCoolRelapses, 0, 3)); // (what nominal heat leaves of it)
+			const FString Cool = Rest > RestCool ? FString::Printf(TEXT(", %.0f s once the Mac has said nominal for %.0f s"), RestCool, PaceRestPlain()) : FString();
+			UE_LOG(LogTheater, Display, TEXT("Speed: the pace: %s, was %s (%s%s): %s%s; a step is lifted after %.0f s of lower heat%s%s (tc.Speed.Pace)"),
+				Steps[PaceLevel], Steps[Was], *HeatSaid, Tried >= 0 ? TEXT(", told by tc.Speed.PaceTry") : TEXT(""), *Found, *Asks, Rest, *Cool, *Trial);
 		}
 	}
 
