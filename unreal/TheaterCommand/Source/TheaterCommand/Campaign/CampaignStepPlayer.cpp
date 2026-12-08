@@ -918,9 +918,10 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 	}
 	else if (Verb == TEXT("point-at") || Verb == TEXT("click-mark"))
 	{
-		// "airfield Washington", "gate Panama Canal", or a province's name
+		// "airfield Washington", "gate Panama Canal", "agent Stockholm" (release 2: a click on his agent standing in that
+		// province takes him up, as a press on his piece or the flag over it does), or a province's name
 		FString Kind, Name;
-		if (!Step.Target.Split(TEXT(" "), &Kind, &Name) || (Kind != TEXT("airfield") && Kind != TEXT("gate")))
+		if (!Step.Target.Split(TEXT(" "), &Kind, &Name) || (Kind != TEXT("airfield") && Kind != TEXT("gate") && Kind != TEXT("agent")))
 		{
 			Kind.Reset();
 			Name = Step.Target;
@@ -963,6 +964,14 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 			else if (Kind == TEXT("airfield"))
 			{
 				Player.ClickAirfield(Region);
+			}
+			else if (Kind == TEXT("agent"))
+			{
+				if (!Player.PickUpAgentIn(Region))
+				{
+					bMissing = true;
+					Note = TEXT("no agent of yours stands there");
+				}
 			}
 			else
 			{

@@ -4007,6 +4007,7 @@ namespace
 			GlanceCell = FSlateRoundedBoxBrush(FLinearColor::White, 3.0f);
 			GlanceDot = FSlateRoundedBoxBrush(FLinearColor::White, 3.0f);
 			GlanceRing = FSlateRoundedBoxBrush(FLinearColor::Transparent, 3.0f, FLinearColor(FColor::FromHex(TEXT("5D4C37"))), 1.2f);
+			AgentFrame = FSlateRoundedBoxBrush(FLinearColor::White, 2.5f); // (release 2: the frame of the flag over a spy)
 			SetVisibility(EVisibility::HitTestInvisible);
 		}
 
@@ -4052,11 +4053,15 @@ namespace
 			// (the UI director's read of run 7, 22 November: mend 3. And where each town's plate is drawn, with its province,
 			// in the screen's own units: the town's paper card on the pointer stands clear of it.)
 			TArray<TPair<int32, FBox2D>> PlateBoxes;
+			// (release 2, the flag over a spy: where each is drawn, with its agent, in the window's own pixels: a flag picks
+			// its agent up as his piece does)
+			TArray<TPair<int32, FBox2D>> AgentFlagBoxes;
 			if (Plates.Num() == 0)
 			{
 				Controller->NoteGateMarks(GateBoxes, Geometry.Scale);
 				Controller->NoteFieldBadges(FieldBoxes);
 				Controller->NoteTownPlateBoxes(PlateBoxes);
+				Controller->NoteAgentFlags(AgentFlagBoxes);
 				DrawnTownPlates.Reset();
 				return LayerId;
 			}
@@ -4398,6 +4403,45 @@ namespace
 			};
 			for (const FTownPlate& Each : Plates)
 			{
+				if (Each.bAgentFlag)
+				{
+					// (Release 2; Brian, 8 December 2026: "i want a country icon over a spy so you can see them better and
+					// know which country they are from".) The flag of the country an agent works for, in a thin frame on a
+					// short stem over the crown of his hat: his own in the kit's brass, an enemy agent's in its country's
+					// colour, as the rims of their bases are. From high up, a smaller flag over his sign's disc, without the
+					// stem. It never moves aside: it is where he is. A frame or a page over it hides it.
+					const FSlateBrush* Cloth = GateFlag(Each.Flag);
+					if (!Cloth)
+					{
+						continue; // (the flag's picture is not painted yet: asked again next time)
+					}
+					const bool bSmall = Each.bAgentSign;
+					const double ClothWide = bSmall ? 18.0 : 24.0, ClothHigh = ClothWide * 2.0 / 3.0, Rim = 1.5;
+					const double Wide = ClothWide + 2.0 * Rim, High = ClothHigh + 2.0 * Rim;
+					const double Stem = bSmall ? 11.0 : 6.0; // (from his sign's middle: its disc is 9 across from there; or a stem from his crown)
+					const FVector2D Foot(Each.At.X / Scale, Each.At.Y / Scale);
+					const FVector2D Corner(Foot.X - Wide * 0.5, Foot.Y - Stem - High);
+					const FBox2D Whole(Corner - FVector2D(1.0, 1.0), FVector2D(Corner.X + Wide + 1.0, bSmall ? Corner.Y + High + 1.0 : Foot.Y));
+					if (UnderFrame(Frame, Whole))
+					{
+						continue;
+					}
+					const FLinearColor Shadow = FLinearColor(FColor::FromHex(TEXT("0E0B08"))).CopyWithNewOpacity(0.85f);
+					const FLinearColor RimInk = Each.bAgentFoe ? Each.Colour.CopyWithNewOpacity(1.0f) : FLinearColor(FColor::FromHex(TEXT("E0B872")));
+					if (!bSmall)
+					{
+						TArray<FVector2D> StemLine;
+						StemLine.Add(FVector2D(Foot.X, Foot.Y - 0.5));
+						StemLine.Add(FVector2D(Foot.X, Corner.Y + High));
+						FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 1, Geometry.ToPaintGeometry(), StemLine, ESlateDrawEffect::None, Shadow, true, 3.2f);
+						FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 2, Geometry.ToPaintGeometry(), StemLine, ESlateDrawEffect::None, RimInk, true, 1.4f);
+					}
+					FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 1, Geometry.ToPaintGeometry(FVector2D(Wide + 2.0, High + 2.0), FSlateLayoutTransform(Corner - FVector2D(1.0, 1.0))), &AgentFrame, ESlateDrawEffect::None, Shadow);
+					FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2, Geometry.ToPaintGeometry(FVector2D(Wide, High), FSlateLayoutTransform(Corner)), &AgentFrame, ESlateDrawEffect::None, RimInk);
+					FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 3, Geometry.ToPaintGeometry(FVector2D(ClothWide, ClothHigh), FSlateLayoutTransform(Corner + FVector2D(Rim, Rim))), Cloth, ESlateDrawEffect::None, FLinearColor::White);
+					AgentFlagBoxes.Add(TPair<int32, FBox2D>(Each.Agent, FBox2D(Whole.Min * Scale, Whole.Max * Scale)));
+					continue;
+				}
 				if (Each.bOrders && Each.Name.IsEmpty())
 				{
 					// (a badge by itself, where its city's name plate is not shown from this height)
@@ -4705,6 +4749,7 @@ namespace
 			Controller->NoteGateMarks(GateBoxes, Scale);
 			Controller->NoteFieldBadges(FieldBoxes);
 			Controller->NoteTownPlateBoxes(PlateBoxes);
+			Controller->NoteAgentFlags(AgentFlagBoxes);
 			DrawnTownPlates = Taken;
 			return LayerId + 1;
 		}
@@ -4722,7 +4767,8 @@ namespace
 		// (Release 2, the city at a glance.) The plate, lit and bare; the glow of the lit edge; the damaged cell; the far dots.
 		FSlateBrush GlancePlate, GlanceLit, GlanceBare, GlanceGlow, GlanceCell, GlanceDot, GlanceRing;
 		mutable TMap<FString, TSharedPtr<FSlateBrush>> GateFlags;
-		/** The holder's flag, as the map keeps it; nothing until the picture is ready. */
+		FSlateBrush AgentFrame; // (release 2) the frame of the flag over a spy, tinted brass or his country's colour
+		/** The holder's flag, as the map keeps it; nothing until the picture is ready. (Also the flag over a spy.) */
 		const FSlateBrush* GateFlag(const FString& Tag) const
 		{
 			if (const TSharedPtr<FSlateBrush>* Found = GateFlags.Find(Tag))

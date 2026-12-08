@@ -460,6 +460,13 @@ struct FTownPlate
 	bool bGateOpen = true;
 	int32 Gate = INDEX_NONE;
 	FString Flag;
+	// (Release 2; Brian, 8 December 2026, "a country icon over a spy".) Not a town: the flag over an agent's piece, Flag his
+	// country's; At the crown of his hat, or with bAgentSign the middle of his sign from high up. Agent is his id as the
+	// map's AgentAtRay gives it; bAgentFoe an enemy agent his hunters uncovered (its frame in Colour, his country's).
+	bool bAgentFlag = false;
+	bool bAgentSign = false;
+	bool bAgentFoe = false;
+	int32 Agent = INDEX_NONE;
 };
 
 /** (Release 2, the city at a glance; the art director's spec, section 3.) One line of the paper card over a town: a mark in words. */
@@ -1063,6 +1070,28 @@ public:
 	 * badge is under the pointer, or none: the pointer on a badge points at its airfield.
 	 */
 	void NoteFieldBadges(const TArray<TPair<int32, FBox2D>>& Badges) { FieldBadges = Badges; }
+	/**
+	 * (Release 2; Brian, 8 December 2026, "a country icon over a spy so you can see them better".) Where the flags over the
+	 * agents were last drawn, each with its agent's id as the map's AgentAtRay gives it, in the window's own pixels: told by
+	 * the screen as it paints them. A flag is part of its agent: the pointer on it points at him, and a press takes him up.
+	 */
+	void NoteAgentFlags(const TArray<TPair<int32, FBox2D>>& Flags) { AgentFlagBoxes = Flags; }
+	int32 AgentFlagUnder(const FVector2D& Pointer) const
+	{
+		for (int32 Index = AgentFlagBoxes.Num() - 1; Index >= 0; --Index) // (the last drawn lies on top)
+		{
+			if (AgentFlagBoxes[Index].Value.IsInside(Pointer))
+			{
+				return AgentFlagBoxes[Index].Key;
+			}
+		}
+		return INDEX_NONE;
+	}
+	/**
+	 * (Release 2; Brian, 8 December 2026.) The flags over the agents, under tc.Map.AgentFlags (-TheaterAgentFlags for a
+	 * run; the release 2 ship list turns it on): each agent on the map wears his country's flag over his hat.
+	 */
+	static bool IsAgentFlagStyle();
 	/**
 	 * (The UI director's read of run 7, 22 November: mend 3.) Where the towns' plates were last drawn, each with its
 	 * province, in the screen's own units: told by the screen as it paints them. And the plate of the town whose paper
@@ -2197,6 +2226,7 @@ private:
 	// (Ruling 86.) The gates' marks as last drawn; the gate under the pointer, and what its box says.
 	TArray<TPair<int32, FBox2D>> GateMarks;
 	TArray<TPair<int32, FBox2D>> FieldBadges; // (the UI director's HUD read, 22 November: mend 1) the airfields' badges as last drawn, by province
+	TArray<TPair<int32, FBox2D>> AgentFlagBoxes; // (release 2, the flag over a spy) the agents' flags as last drawn, by agent
 	TArray<TPair<int32, FBox2D>> TownPlateBoxes; // (the UI director's read of run 7, 22 November: mend 3) the towns' plates as last drawn, by province
 	int32 StagedGate = INDEX_NONE;
 	int32 HoverGate = INDEX_NONE;
