@@ -6,11 +6,18 @@
 
 # 001: the table as it opens (Germany, September 1939, seed 1)
 start	GER 1939-09 seed 1
-# 002: Berlin picked: the province panel
-select-province	Berlin
-# 003: TROOPS: the board beside the panel (who holds Berlin, what forms there, a card for each corps to raise)
+# 002: the opening flight over the frontiers (THE SITUATION) skipped, as Space does: until it ends no click reaches the
+# table, and it outlasts a step's 45 seconds of waiting (the Mac, 8 December 2026: Berlin's click was lost under it)
+key	space
+# 003: Berlin's town clicked: the province panel, and the army that stands in Berlin in hand with its tray
+click-mark	Berlin
+# 004: Esc puts the army down: the panel stays, and the foot of the screen is free (the board, like the town's plots,
+# gives the foot to an army in hand)
+close
+# 005: TROOPS: the board beside the panel (who holds Berlin, what forms there, a card for each corps to raise)
 press	TROOPS
-# 004: an infantry corps raised here: it joins the NOW shelf as an open card with its months left and TAKE BACK
-press	Infantry
-# 005: XIX Corps' army in hand: its corps as brackets of division cards, row under row, the army's figures over them
+# 006: a mountain corps raised here: it joins the NOW shelf as an open card with its months left and TAKE BACK (in
+# September 1939 the treasury, 4,414, meets only the mountain corps' 3,400: infantry asks 4,800 and says so)
+press	Mountain
+# 007: XIX Corps' army in hand: its corps as brackets of division cards, row under row, the army's figures over them
 select-unit	XIX Corps
