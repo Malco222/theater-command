@@ -224,6 +224,8 @@ public:
 
 	/** The player's books for this month. */
 	FLedger Ledger();
+	/** (Release 2, tc.UI.Boards) A town's BUILD board: what stands, what is going up, and a card for every building and works it can take, with what each earns a month. INDEX_NONE is the capital. */
+	FBuildBoard BuildBoard(int32 RegionId);
 
 	/** The foreign office: the powers at war and every country at peace, as the player sees them. */
 	FDiplomacy Diplomacy();

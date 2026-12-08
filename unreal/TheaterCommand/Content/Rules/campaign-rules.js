@@ -123936,7 +123936,23 @@
         home: s.regions[p.id].owner === me
       })),
       orders: orders2,
-      onOrder: orders2.reduce((sum3, o) => sum3 + o.cost, 0)
+      onOrder: orders2.reduce((sum3, o) => sum3 + o.cost, 0),
+      // (Release 2, the MONEY board) The quickest ways to earn more, and what the savings buy month by month.
+      ...((money4, net) => {
+        let ways = [];
+        try {
+          ways = L3.budget ? waysToEarn(s, me, money4, net) : [];
+        } catch {
+          ways = [];
+        }
+        let track = [];
+        try {
+          track = L3.budget ? savingsTrack(s, me, money4, net, ways) : [];
+        } catch {
+          track = [];
+        }
+        return { ways, track, atWar: s.nations[me].atWar.length > 0 };
+      })(inHand(L3.treasury), shown(L3.net))
     };
   }
   function ordersBookOf(s) {
@@ -129458,6 +129474,235 @@ ${standing6}`,
       home: h
     };
   }
+  function netGainBy(s, nat, change) {
+    const before = ledger(s, nat).net;
+    const undo = change();
+    let after = before;
+    try {
+      after = ledger(s, nat).net;
+    } finally {
+      undo();
+    }
+    return Math.round((after - before) * BUDGET.scale);
+  }
+  var civicTry = (s, line, region) => () => {
+    const k = `cv:${line}:${region}`, was = s.flags[k], any = s.flags["cv:any"];
+    s.flags["cv:any"] = 1;
+    s.flags[k] = (was ?? 0) + 1;
+    return () => {
+      if (was === void 0) delete s.flags[k];
+      else s.flags[k] = was;
+      if (any === void 0) delete s.flags["cv:any"];
+      else s.flags["cv:any"] = any;
+    };
+  };
+  var factoryTry = (s, region) => () => {
+    const r = s.regions[region];
+    r.fac += 1;
+    return () => {
+      r.fac -= 1;
+    };
+  };
+  var MONTH_SHORT = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+  function savedBy(s, money4, net, cost) {
+    if (cost <= money4) return { when: "NOW", months: 0, month: "" };
+    if (net <= 0) return { when: "", months: -1, month: "" };
+    const m = Math.ceil((cost - money4) / net);
+    const d = turnToDate(s.turn + m), now = turnToDate(s.turn);
+    return { when: `${MONTH_SHORT[d.month]}${d.year !== now.year ? ` ${d.year}` : ""}`, months: m, month: d.label };
+  }
+  function paybackWords(cost, months4, gain) {
+    if (gain <= 0) return "";
+    const m = months4 + cost / gain;
+    return m < 18 ? `about ${Math.max(1, Math.round(m))} months` : `about ${Math.round(m / 12)} years`;
+  }
+  var BOARD_DOES = {
+    school: "Research goes faster.",
+    camp: "New corps start better trained.",
+    hospital: "Wounded men return sooner.",
+    yard: "Ships are built and mended here.",
+    aa: "Guns against bombers.",
+    field: "Air groups can be based here.",
+    strip: "Air groups can be based here.",
+    lights: "Searchlights over the town.",
+    fort: "The town holds out longer."
+  };
+  function buildBoard(s, at4) {
+    const me = s.human ? s.nations[s.human] : null;
+    if (!me || !me.alive || !budgeted(s)) return null;
+    const region = at4 >= 0 ? at4 : me.capital;
+    const r = s.regions[region];
+    const t = r ? townBuildings(s, region) : null;
+    if (!r || !t || !t.mine) return null;
+    const up = humanUp(s) && !onEve(s);
+    const L3 = ledger(s, me.id);
+    const money4 = inHand(me.pp), net = shown(L3.net);
+    const atPeace = !me.atWar.length;
+    const cash = (n) => n.toLocaleString("en-US");
+    const cards = [];
+    const sayMoney = (cost, poor) => {
+      if (!poor) return "";
+      const w = savedBy(s, money4, net, cost);
+      return w.months > 0 ? ` You hold ${cash(money4)}. At ${cash(net)} a month you can order it in ${w.month}.` : ` You hold ${cash(money4)}, and the treasury is not growing.`;
+    };
+    for (const o of t.offers) {
+      const cost = shown(o.cost);
+      const open3 = o.why === null || o.poor;
+      const gain = open3 && (o.line === "market" || o.line === "farm" || o.line === "hall") ? netGainBy(s, me.id, civicTry(s, o.line, region)) : 0;
+      const does = gain > 0 ? o.line === "hall" ? "a month, and favour" : "a month" : BOARD_DOES[o.line] ?? (o.effect || o.blurb);
+      const back = paybackWords(cost, o.months, gain);
+      const why = !up ? "It is not your month." : o.poor ? `${cash(Math.max(1, cost - money4))} short.${sayMoney(cost, true)}` : o.why ?? "";
+      cards.push({
+        key: `civic:${o.line}`,
+        kind: "civic",
+        pic: o.line,
+        name: o.label,
+        label: `${o.name.toUpperCase()}  ·  LEVEL ${o.level} OF 3`,
+        cost,
+        months: o.months,
+        gain,
+        does,
+        tip: `${cash(cost)}, and it is up in ${monthsWords(o.months)}. ${o.effect}${gain > 0 ? ` In all it adds about ${cash(gain)} a month to what is left.` : ""}${back ? ` It pays for itself in ${back}.` : ""}${o.level === 1 ? " It takes a free plot." : ""}`,
+        ok: up && o.why === null,
+        poor: o.poor,
+        why,
+        when: o.poor || o.why === null ? savedBy(s, money4, net, cost).when : "",
+        act: `civic:${region}:${o.line}`,
+        shelf: !open3 ? "not" : gain > 0 ? "money" : "forces",
+        best: false
+      });
+    }
+    for (const o of arsenalOffers(s, region)) {
+      if (o.group !== "works") continue;
+      const what = o.key.slice(5);
+      const cost = shown(o.cost);
+      const here = o.at === region;
+      const open3 = here && (!o.why || o.poor);
+      const gain = open3 && what === "factory" ? netGainBy(s, me.id, factoryTry(s, region)) : 0;
+      const does = gain > 0 ? atPeace ? "a month, more at war" : "a month" : BOARD_DOES[what] ?? o.blurb;
+      const back = paybackWords(cost, o.months, gain);
+      const why = !up ? "It is not your month." : o.poor ? `${cash(Math.max(1, cost - money4))} short.${sayMoney(cost, true)}` : !here ? o.why || `It cannot be built at ${r.name}.` : o.why ?? "";
+      cards.push({
+        key: o.key,
+        kind: "works",
+        pic: what === "strip" ? "field" : what,
+        name: o.label,
+        label: o.size ? o.size.toUpperCase() : "WORKS",
+        cost,
+        months: o.months,
+        gain,
+        does,
+        tip: `${cash(cost)}, and it is ready in ${monthsWords(o.months)}. ${o.blurb}${gain > 0 ? ` It adds about ${cash(gain)} a month to what is left${atPeace ? ", and about twice that once the country is at war: at peace industry runs at half speed" : ""}.` : ""}${back ? ` It pays for itself in ${back}.` : ""}${o.upkeep ? ` It costs ${cash(shown(o.upkeep))} a month to man.` : ""}${o.note ? ` ${o.note}` : ""} Works need no plot.`,
+        ok: up && here && !o.why,
+        poor: here && o.poor,
+        why,
+        when: open3 ? savedBy(s, money4, net, cost).when : "",
+        act: o.key,
+        shelf: !open3 ? "not" : gain > 0 ? "money" : "forces",
+        best: false
+      });
+    }
+    const fieldOpen = cards.some((c) => (c.key === "work:field" || c.key === "work:strip") && c.shelf !== "not");
+    if (fieldOpen) {
+      for (let i = cards.length - 1; i >= 0; i--) if ((cards[i].key === "work:field" || cards[i].key === "work:strip") && cards[i].shelf === "not") cards.splice(i, 1);
+    }
+    let best = null;
+    for (const c of cards) if (c.shelf === "money" && (!best || c.cost / c.gain < best.cost / best.gain)) best = c;
+    if (best) best.best = true;
+    cards.sort((a, b) => a.shelf === b.shelf ? a.shelf === "money" ? a.cost / a.gain - b.cost / b.gain : 0 : ["money", "forces", "not"].indexOf(a.shelf) - ["money", "forces", "not"].indexOf(b.shelf));
+    const lv = (n) => n > 0 ? `level ${n}` : "none";
+    const yard = yardLevel(s, r);
+    const works2 = [
+      { label: "Factories", value: String(r.fac) },
+      { label: "Airfields", value: lv(workLevel(s, "field", region)) },
+      { label: "Anti-aircraft guns", value: lv(workLevel(s, "aa", region)) },
+      { label: "Fortifications", value: lv(r.fort?.lv ?? 0) },
+      { label: "Harbour", value: !r.port ? "none" : yard > 0 ? `shipyard ${yard}` : "quays" }
+    ];
+    const book3 = ordersBookOf(s);
+    const going = me.queue.filter((b) => b.region === region && (b.what === "civic" || b.what === "work")).sort((a, b) => a.eta - b.eta).map((b) => {
+      const l = orderLine(s, b, book3);
+      return `${l.words || b.name.split(" at ")[0]}, ready ${l.due}`;
+    });
+    const pays = new Map(L3.provinces.map((p) => [p.id, p.total]));
+    const towns2 = s.regions.filter((x) => x.ctrl === me.id).map((x) => ({ x, t: townBuildings(s, x.id) })).filter(({ t: tb }) => !!tb && tb.mine && tb.plots.length > 0).sort((a, b) => (pays.get(b.x.id) ?? 0) - (pays.get(a.x.id) ?? 0) || a.x.id - b.x.id).map(({ x, t: tb }) => ({ region: x.id, town: tb.town, free: tb.free, can: tb.offers.filter((o) => o.why === null || o.poor).length, here: x.id === region }));
+    return {
+      region,
+      town: t.town,
+      province: r.name,
+      size: t.size,
+      nation: me.name,
+      up,
+      money: money4,
+      net,
+      free: t.free,
+      plots: t.plots.map((p) => ({ s: !p.line ? "free" : p.building ? "going" : "built", line: p.line ?? "", name: p.line ? p.level > 0 ? p.label : p.name : "Free plot", level: p.level, months: p.building ? Math.max(0, p.due - s.turn) : 0 })),
+      works: works2,
+      going,
+      cards,
+      towns: towns2
+    };
+  }
+  function waysToEarn(s, nat, money4, net) {
+    const n = s.nations[nat];
+    const out = [];
+    const lines2 = ["market", "farm", "hall"];
+    const found2 = { market: [], farm: [], hall: [] };
+    for (const r of s.regions) {
+      if (r.ctrl !== nat) continue;
+      const t = townBuildings(s, r.id);
+      if (!t || !t.mine) continue;
+      for (const o of t.offers) {
+        if (!lines2.includes(o.line) || !(o.why === null || o.poor)) continue;
+        const undo = civicTry(s, o.line, r.id)();
+        let after = 0;
+        try {
+          after = townMoney(s, r, nat);
+        } finally {
+          undo();
+        }
+        found2[o.line].push({ r, town: t.town, o, rough: after - townMoney(s, r, nat) });
+      }
+    }
+    for (const line of lines2) {
+      const all = found2[line].sort((a, b) => b.rough - a.rough || a.o.cost - b.o.cost || a.r.id - b.r.id);
+      for (const f of all.slice(0, line === "farm" ? 1 : 3)) {
+        const gain = netGainBy(s, nat, civicTry(s, line, f.r.id));
+        if (gain <= 0) continue;
+        const cost = shown(f.o.cost);
+        out.push({ region: f.r.id, town: f.town, line, name: f.o.label, cost, months: f.o.months, gain, back: paybackWords(cost, f.o.months, gain), when: savedBy(s, money4, net, cost).when, anywhere: line === "farm" && all.length > 1, war: false });
+      }
+    }
+    const fac = [n.capital, -1].map((at4) => arsenalOffers(s, at4).find((o) => o.key === "work:factory")).find((o) => !!o && o.at >= 0 && (!o.why || o.poor));
+    if (fac && fac.at >= 0 && (!fac.why || fac.poor)) {
+      const gain = netGainBy(s, nat, factoryTry(s, fac.at));
+      const cost = shown(fac.cost);
+      if (gain > 0) out.push({ region: fac.at, town: townBuildings(s, fac.at)?.town ?? s.regions[fac.at].name, line: "factory", name: fac.label, cost, months: fac.months, gain, back: paybackWords(cost, fac.months, gain), when: savedBy(s, money4, net, cost).when, anywhere: false, war: !n.atWar.length });
+    }
+    return out.sort((a, b) => a.cost / a.gain - b.cost / b.gain || a.region - b.region).slice(0, 6);
+  }
+  function savingsTrack(s, nat, money4, net, ways) {
+    const buys = ways.map((w) => ({ label: w.name, cost: w.cost, sign: w.line }));
+    for (const o of arsenalOffers(s, -1)) {
+      if (o.group !== "army" || !o.key.startsWith("corps:") || o.why && !o.poor) continue;
+      buys.push({ label: o.label, cost: shown(o.cost), sign: o.key.slice(6) });
+    }
+    const seen2 = /* @__PURE__ */ new Set();
+    const list6 = [...buys.slice(0, ways.length), ...buys.slice(ways.length).sort((a, b) => a.cost - b.cost)].filter((b) => seen2.has(b.label) ? false : (seen2.add(b.label), true));
+    const steps = Array.from({ length: 9 }, (_, k) => {
+      const d = turnToDate(s.turn + k);
+      const month3 = d.label.split(" ")[0].slice(0, 3);
+      return { date: k === 0 || d.month === 0 ? `${month3} ${d.year}` : month3, money: money4 + net * k, buy: "", cost: 0, sign: "" };
+    });
+    for (const b of list6) {
+      const first2 = steps.findIndex((st) => st.money >= b.cost);
+      if (first2 < 0) continue;
+      const slot = steps.findIndex((st, k) => k >= first2 && !st.buy);
+      if (slot < 0) continue;
+      Object.assign(steps[slot], { buy: b.label, cost: b.cost, sign: b.sign });
+    }
+    return steps;
+  }
   function tradePage(s) {
     const b = tradeLedger(s);
     if (!b) return null;
@@ -132041,6 +132286,7 @@ ${standing6}`,
     return { set, on: logisticsSet(s, which) };
   };
   globalThis.TC.homeFront = () => homeBoard(game());
+  globalThis.TC.buildBoard = (region) => buildBoard(game(), typeof region === "number" ? region : -1);
   globalThis.TC.crewRoll = (on2) => {
     const s = game();
     setCrewRoll(s, !!on2);

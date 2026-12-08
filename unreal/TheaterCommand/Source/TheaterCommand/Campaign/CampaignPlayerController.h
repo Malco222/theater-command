@@ -1171,6 +1171,18 @@ public:
 	 * a board of cards at the screen's foot, and the army tray's divisions are cards in rows under their corps.
 	 */
 	static bool IsUnitBoardStyle();
+	/**
+	 * (Release 2; Brian, 8 December 2026: "i didnt see any options to further build new buildings in stockholm to increase
+	 * the monthly income"; his pick at 22:23Z, "Build the three boards".) One place each for troops, buildings and money,
+	 * under tc.UI.Boards (-TheaterBoards for a run; the release 2 ship list turns it on): the top bar's TROOPS, BUILD and
+	 * MONEY doors in place of ARSENAL and LEDGER, a town's BUILD tab opens a board of its buildings and works at the
+	 * screen's foot with what each earns a month, and the ledger is the MONEY board.
+	 */
+	static bool IsBoardsStyle();
+	/** (tc.UI.Boards) Opens a town's BUILD board: the town picked and shown, its panel on BUILD. INDEX_NONE is the capital. */
+	void OpenBuildBoard(int32 RegionId);
+	/** (tc.UI.Boards) A card's press on the BUILD board: a town building ("civic:<region>:<line>") or one of the arsenal's works ("work:factory"), in the town picked. */
+	void OrderOnBuildBoard(const FString& Act);
 	void OpenTownCard();
 	void CloseTownCard();
 	bool IsTownCardOpen() const { return bTownCardOpen && IsTownBarShown(); }
