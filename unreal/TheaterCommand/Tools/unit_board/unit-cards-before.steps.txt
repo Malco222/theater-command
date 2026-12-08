@@ -1,0 +1,9 @@
+# The unit cards steps as they were before (run with -TheaterR2Without=unitboard): the ORDER tab in place of TROOPS,
+# pressed by its full label ("ORDER  4"): a bare ORDER also finds the year card's ON ORDER, hidden under the panel.
+start	GER 1939-09 seed 1
+key	space
+click-mark	Berlin
+close
+press	ORDER  4
+press	Mountain
+select-unit	XIX Corps
