@@ -13,6 +13,7 @@ import { addCorps, allied, atWar, bloc, capture, declareWar, endVoyages, headlin
 import { leagueMonth, ownPath, playersOwn, spared, standsWith } from './league';
 import { turnToDate } from '../core/ticket';
 import { alertNation, traitsMonth } from './traits';
+import { keepsWatch } from './watch';
 import { techMonth } from './tech';
 import { fleetsOnFall, gateShutSince } from './navy';
 import { airOnFall } from './air';
@@ -387,8 +388,9 @@ export const sneakOn = (g: Game, by: string, on: string): boolean => g.flags.ope
 /** Whether a declaration of war today would catch the other country unready: it is at peace with the declarer and with all his allies. */
 export function wouldSurprise(g: Game, by: string, on: string): boolean {
   const B = g.nations[on];
-  // A nation whose codebreakers read the other side's signals is never caught unready.
-  return g.flags.open === 1 && !!B && !alertNation(g, on) && !B.atWar.some((x) => x === by || allied(g, x, by));
+  // A nation whose codebreakers read the other side's signals is never caught unready; nor one that keeps a watch on
+  // its frontier (release 2, watch.ts).
+  return g.flags.open === 1 && !!B && !alertNation(g, on) && !keepsWatch(g, on) && !B.atWar.some((x) => x === by || allied(g, x, by));
 }
 
 /** One neutral's answer to an attack on a country outside both blocs: how its opinion moves and where that leaves it. */

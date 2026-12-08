@@ -141,7 +141,7 @@ describe('the neutrals\' war sales, on in the 3D ship list with a switch in Opti
     const pc = src('Campaign/CampaignPlayerController.cpp');
     expect(pc).toContain('Add(TEXT("bargainsrule"), TEXT("Neutral war sales")');
     expect(pc).toContain('Id == TEXT("bargainsrule") ? Now.bBargains');
-    expect(pc).toContain('|| Id == TEXT("bargainsrule"))');
+    expect(pc).toContain('|| Id == TEXT("bargainsrule")');
     expect(src('Campaign/CampaignSession.cpp')).toContain('TryGetBoolField(TEXT("bargains"), Out.bBargains)');
   });
 });

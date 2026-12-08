@@ -487,7 +487,12 @@ namespace Bargains
 		}
 		const int Term = std::max(1, Book.Term);
 		const int Now = std::clamp(Term - Row.MonthsLeft + 1, 1, Term);
-		return "held by " + TheNameOf(Book, Row.Buyer) + ", " + std::to_string(Now) + " of " + std::to_string(Term) + (Term == 1 ? " month" : " months");
+		const std::string Months = std::to_string(Now) + " of " + std::to_string(Term) + (Term == 1 ? " month" : " months");
+		if (!Row.HalfBuyer.empty())
+		{
+			return "half to " + TheNameOf(Book, Row.Buyer) + ", half to " + TheNameOf(Book, Row.HalfBuyer) + ", " + Months;
+		}
+		return "held by " + TheNameOf(Book, Row.Buyer) + ", " + Months;
 	}
 
 	std::string RivalHint(const FRow& Row)
@@ -1038,7 +1043,15 @@ namespace Bargains
 		}
 
 		// Who holds it, and the rule over the rows.
-		D.push_back(TextDraw(At(0.0, Card::HeldY), HeldLine(Row, Book), HeldFace(Px), FInk{ Kit::HeldInk, 1.0f }, Measure));
+		// (A term sold half to each side names both buyers: where that and its months are wider than the card, the months
+		// go first, then the words are cut at the last whole word that fits.)
+		std::string Held = HeldLine(Row, Book), HeldFit;
+		if (!Row.HalfBuyer.empty() && Measure(Held, HeldFace(Px)).X > Card::InnerW * Px)
+		{
+			Held = "half to " + TheNameOf(Book, Row.Buyer) + ", half to " + TheNameOf(Book, Row.HalfBuyer);
+		}
+		FitLine(Held, HeldFace(Px), Card::InnerW * Px, Measure, HeldFit);
+		D.push_back(TextDraw(At(0.0, Card::HeldY), HeldFit, HeldFace(Px), FInk{ Kit::HeldInk, 1.0f }, Measure));
 		D.push_back(BoxDraw(Box(0.0, Card::RuleY, Card::InnerW, 1.0), Brass, FInk{ Kit::Brass700, 0.0f }, 0.0, 0.0));
 
 		// The rows: the viewer's own, the bids it sees from the highest, then the others it does not see.
@@ -1186,6 +1199,34 @@ namespace Bargains
 		if (bOthers)
 		{
 			Paragraph(RivalHint(Row), 4);
+		}
+
+		// (Release 2, split the sale.) Over the foot, "Sell half to each", the same quiet button: live where a bid stands
+		// from each side, else in the dim ink of what cannot be pressed, with the reason as one more line of the hint.
+		if (Round.bAccept && Row.Split)
+		{
+			const bool bCan = Row.Split->empty();
+			if (!bCan)
+			{
+				Paragraph(*Row.Split, Card::MostCanBidLines);
+			}
+			const FFace Foot = KitButtonFace(Px);
+			const std::string Words = Caps("Sell half to each");
+			const FPt Size = Measure(Words, Foot);
+			Y += Card::FootGap;
+			const FPt TopLeft{ (OX + Card::InnerW) * Px - Size.X, (OY + Y) * Px };
+			D.push_back(TextDraw(TopLeft, Words, Foot, FInk{ bCan ? Kit::Ink600 : Kit::DimInk, 1.0f }, Measure));
+			const double Under = Size.Y / Px + Card::FootLine;
+			if (bCan)
+			{
+				D.push_back(BoxDraw(FRect{ TopLeft.X, (OY + Y + Under) * Px, Size.X, Card::FootLine * Px }, Brass, FInk{ Kit::Brass700, 0.0f }, 0.0, 0.0));
+			}
+			FButton Split;
+			Split.Act = EAct::Split;
+			Split.At = FRect{ TopLeft.X, TopLeft.Y, Size.X, (Under + Card::FootLine) * Px };
+			Split.bLive = bCan;
+			Out.Buttons.push_back(std::move(Split));
+			Y += Under + Card::FootLine;
 		}
 
 		// The seller's foot, "Sell to nobody": the kit's quiet button on paper (its words in capitals as every kit button
