@@ -11,7 +11,7 @@ import setup from '../../data/campaign/setup-1939.json';
 import rivalsData from '../../data/campaign/rivals.json';
 import { roomAt } from './islands';
 import type { Build, Corps, Game, Kind, Region, ShipClass, Terrain } from './types';
-import { addCorps, allied, armySize, fights, headline, roomless } from './game';
+import { addCorps, allied, armySize, fights, headline, roomless, theName } from './game';
 import { reformNames } from './drawn';
 import { DIPLOMACY, tradePartners } from './diplomacy';
 import { campXp, civicSum, deliverCivic, hallShare, settledFor, settledTownsOn } from './buildings';
@@ -32,6 +32,8 @@ import { TECH, locked, whyNoPara } from './tech';
 import { fieldOut, keepsStores, shortOfOil, supIncome } from './resources';
 import { SIEGE, besieged } from './siege';
 import { atomBill } from './atom';
+import { watchBill } from './watch';
+import { SURPLUS, surplusDue } from './surplus';
 import { prizeIncome, prizeOut, prizeRules } from './prizes';
 import { govMul } from './government';
 import { MANPOWER, drawMen, menSpare, ownMen, raisable, returnMen } from './manpower';
@@ -356,6 +358,9 @@ export function upkeep(g: Game, nat: string): LedgerLine[] {
   // What the atomic project drew this month, its plants or the making of more bombs (release 2, atom.ts).
   const atom = atomBill(g, nat);
   if (atom > 0) out.push({ key: 'atom', label: 'The atomic plants', amount: atom });
+  // The border watch on its frontier, for a country at peace that keeps one (release 2, watch.ts).
+  const watch = watchBill(g, nat);
+  if (watch > 0) out.push({ key: 'watch', label: 'The border watch', amount: watch });
   return out;
 }
 
@@ -669,6 +674,8 @@ export function cancelBuild(g: Game, nat: string, id: number): boolean {
 export function deliver(g: Game, nat: string): void {
   const n = g.nations[nat];
   if (!n.queue.length) return;
+  // (Release 2, surplus arms: an order whose seller has gone to war is paid back; one that is due is paid for. surplus.ts.)
+  surplusDue(g, nat);
   const due = n.queue.filter((b) => b.eta <= g.turn);
   if (!due.length) return;
   n.queue = n.queue.filter((b) => b.eta > g.turn);
@@ -705,6 +712,12 @@ export function deliver(g: Game, nat: string): void {
     const c = addCorps(g, nat, b.name, b.kind!, b.divs!, at.id, { xp: (nat === g.human ? raisedXp(g, nat) : FRESH.xp) + campXp(g, at.id), airborne: b.airborne });
     c.org = FRESH.org;
     if (b.elite) c.elite = b.elite;
+    // (Release 2, surplus arms: second-hand tanks from a great power's stocks, some worn out. surplus.ts.)
+    if (b.surplus) {
+      c.str = SURPLUS.worn;
+      if (nat === g.human) headline(g, 'info', `${b.name} forms at ${at.name} with older tanks from ${theName(g.nations[b.surplus])}: ${Math.round(SURPLUS.worn * 100)}% of them are fit to fight, and the drafts make up the rest. It is ready for orders.`, nat, at.id, { ready: 'corps', unit: c.id });
+      continue;
+    }
     const old = b.revive !== undefined ? fallenOf(g, b.revive) : undefined;
     if (old && old.heir === undefined) inherit(g, c, old.id);
     if (nat === g.human) headline(g, 'info', old ? `${b.name} is raised again at ${at.name}, ${g.turn - old.turn} months after it was lost at ${g.regions[old.reg].name}. It carries the old colours and is ready for orders.` : `${b.name} has finished forming at ${at.name} and is ready for orders.`, nat, at.id, { ready: 'corps', unit: c.id });

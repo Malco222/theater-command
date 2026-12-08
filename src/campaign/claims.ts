@@ -17,6 +17,7 @@ import { deterred } from './league';
 import { fronts, launch, ops } from './staff';
 import type { Game, Region } from './types';
 import { feedClaims, lapseFeedClaims } from './bargains';
+import { keepsWatch, watchOdds } from './watch';
 
 const listOf = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const cap = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -175,8 +176,9 @@ export function moment(g: Game, a: Ambition): string | null {
   // has no front to weigh: it is weakly held when few stand on it.
   // (The front the claimed ground lies on, weighed against what stands on the line and a province behind it.)
   const f = fronts(g, a.nat, { extra: new Set([a.on]) }).find((x) => x.enemies.includes(a.on) && held.some((r) => x.depth[r.id] > 0));
-  const thin = held.every((r) => r.units.reduce((s, u) => s + (u.nat === a.on && !u.dead ? u.divs : 0), 0) <= C.thin);
-  const good = f ? f.near >= C.odds : thin;
+  // (Release 2, the border watch: a manned frontier is never held by a handful of troops, and a claim on it needs more odds. watch.ts.)
+  const thin = !keepsWatch(g, a.on) && held.every((r) => r.units.reduce((s, u) => s + (u.nat === a.on && !u.dead ? u.divs : 0), 0) <= C.thin);
+  const good = f ? f.near >= C.odds * watchOdds(g, a.on) : thin;
   // Where anything goes each claimant bides its own time, some for years: the month is dealt from the war's seed.
   const waited = g.turn >= 3 + Math.floor(dialDraw(g, 'wait', a.id) * (S.wait ?? 0));
   if (busy.length) {
@@ -204,8 +206,15 @@ function feedMoment(g: Game, a: Ambition): string | null {
   const held = stillHeld(g, a);
   if (!held.length || collapseScore(g, a.nat) / n.resilience >= C.weak) return null;
   const f = fronts(g, a.nat, { extra: new Set([a.on]) }).find((x) => x.enemies.includes(a.on) && held.some((r) => x.depth[r.id] > 0));
-  if (!f || f.near < C.odds) return null;
+  if (!f || f.near < C.odds * watchOdds(g, a.on)) return null;
   return `${theName(H, true)}'s frontier is thinly held`;
+}
+
+/** The countries a claim can be pressed on this month (the border watch's reason, watch.ts watchMonth). */
+export function claimedNow(g: Game): Set<string> {
+  const out = new Set<string>();
+  for (const a of [...HISTORY.ambitions, ...feedClaims(g)] as Ambition[]) if (readable(g, a)) out.add(a.on);
+  return out;
 }
 
 /** The claimant takes the field: war on the holder, a side if the holder has enemies, and an offensive pressed for a season. */

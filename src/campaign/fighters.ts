@@ -223,6 +223,16 @@ export function sellerType(g: Game, nat: string): string | null {
   return Object.entries(row.mix).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
+/**
+ * (Release 2, surplus arms; surplus.ts) The type a great power sells from its old stocks: the one it flies least of in
+ * this month's mix, the type it is retiring; its only type where it flies one. Null where it has no ladder.
+ */
+export function olderSellerType(g: Game, nat: string): string | null {
+  const row = FIGHTERS.ladders[nat] ? landRow(g, nat) : null;
+  if (!row) return null;
+  return Object.entries(row.mix).sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0] ?? null;
+}
+
 /** A bought wing of `count` fighters of type `mark` joins group `f` of `had` fighters: its share of the group is kept. */
 export function joinBought(f: AirFleet, mark: string, had: number, count: number): void {
   const all = had + count;

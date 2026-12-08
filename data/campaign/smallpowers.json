@@ -1,0 +1,18 @@
+{
+  "_about": "Release 2: three of Brian's ideas for the smaller countries, approved 8 December 2026 23:03Z ('do all 3'), each behind its own switch (the Options page; on in the 3D game's ship list). The grand campaign only. Rules in src/campaign/surplus.ts, src/campaign/watch.ts and src/campaign/bargains.ts (split).",
+  "surplus": {
+    "_note": "Surplus arms (surplus.ts): a smaller power (not one of diplomacy.json's majors) may buy a great power's older fighters or tanks from its stocks, cheaply, delivered some months later. The seller is a great power that stands, is at war with nobody (a power at war keeps its old machines) and is not allied to a country at war with the buyer. 'price' is a share of the buyer's own price for the same unit (the new-built wing's ARSENAL price, the corps' corpsCost); 'months' from order to arrival, by kind; 'worn' the share of a new unit's machines that arrive fit (second-hand stock): a wing of fighters arrives with that share of a new wing's aircraft, a tank corps at that strength, filled up by the ordinary drafts. One order of each kind on the way at a time. The buyer pays as it orders; the seller is paid as the arms are handed over. If the seller is at war with anyone, or has fallen, before they are handed over, it keeps them and the money goes back to the buyer. The tanks come with no technology: a country may buy a tank corps it cannot build. The crews are the buyer's own men, from its reserve. As with wings bought abroad (arsenal.json smallAir.abroad), it is the PLAYER'S own order: no computer staff buys surplus, so a war fought by staffs alone is the war it was.",
+    "price": 0.6,
+    "months": { "ftr": 3, "arm": 4 },
+    "worn": 0.8
+  },
+  "watch": {
+    "_note": "The border watch (watch.ts): a country at peace outside both alliances (not one of the majors) may pay every month to man its frontier. While it keeps the watch (1) a declaration of war on it is no surprise: the attacker's surprise ('relations.json sneak') does not apply to it, as it does not to a country whose codebreakers read the attacker's signals; (2) a claim on its ground (claims.ts, the history dial's stops 4 and 5, and the bargains' claims for patience spent) needs 'odds' times the odds a claim otherwise needs, and its ground is never 'held by a handful of troops'. It costs 'share' of the country's income a month, shown on its books as 'The border watch'. It stands down by itself when the country goes to war, joins an alliance, or its treasury is in debt. A computer-run country keeps the watch while a claim on its ground can be pressed (claims.ts readable), or while a great power's patience with it (bargains.ts) is at half or less, and its month's money covers the cost; otherwise it stands its watch down. Its standing is the same for every seat.",
+    "share": 0.2,
+    "odds": 2
+  },
+  "split": {
+    "_note": "Split the sale (bargains.ts): when bids for a neutral's goods stand from both sides of the war (an Axis-side bidder and an Allied-side bidder), the seller may sell half to each: the best bid of each side buys half the goods for half its bid, for the term. Neither side's patience with the seller falls for those goods, and its opinion is drawn neither way. A right to a base is not split. A computer-run seller splits when the armies of both sides stand at its door (bargains.ts fearOf of each side's best bidder), at stops 3 to 5; at stops 1 and 2 it follows the record. If either buyer can no longer take its half, the term ends and a new round opens. A buyer whose production depends on the goods (a row's 'output') loses half of that share once its stocks run out ('lag'), as it would lose the whole with none.",
+    "part": 0.5
+  }
+}

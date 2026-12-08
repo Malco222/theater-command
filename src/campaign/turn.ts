@@ -84,7 +84,8 @@ import { MANPOWER, callEarly, classGapUntil, classNow, earlyClass, earlyGap, man
 import { commandView, crossingWord, handOver, setDepth, setStaffCap, staffMonth, type CommandView, type CrossingWord } from './desks';
 import { dropBehind, pressQueue } from './townqueue';
 import { HISTORY, dialView, setStop, whyNotStop, type DialView, type Stop } from './history';
-import { claimsView, historyMonth, type ClaimView } from './claims';
+import { claimedNow, claimsView, historyMonth, type ClaimView } from './claims';
+import { watchMonth, watchOn } from './watch';
 import { finishMonthEnd, finishMonthOpen } from './finish';
 import { staffRuns, type DeskId } from './depth';
 import { makeTask, releaseTask, retask, taskForcesMonth, whyNotTask } from './taskforce';
@@ -150,6 +151,8 @@ function closePhase(g: Game, nat: string): void {
     monthlyDiplomacy(g);
     // A neutral's bargains (release 2, switched off in release 1): terms end, bids open and close, patience moves.
     bargainsMonth(g);
+    // The border watch (release 2, switched off unless set): a watch stands down or is taken up, before the claims are read.
+    if (watchOn(g)) watchMonth(g, claimedNow(g));
     // Volunteer legions (release 2, switched off in release 1): they reach the line, come home, or are sent.
     legionsMonth(g);
     // The Winter War: the peace of Moscow, or the offer of it to a player on either side (ruling 228, 1b).

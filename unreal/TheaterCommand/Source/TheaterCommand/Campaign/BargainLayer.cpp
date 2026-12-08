@@ -1084,6 +1084,9 @@ namespace BargainLayer
 			case Bargains::EAct::Nobody:
 				bOk = Session->BargainSell(Id, FString(), Note);
 				break;
+			case Bargains::EAct::Split:
+				bOk = Session->BargainSell(Id, TEXT("split"), Note);
+				break;
 			case Bargains::EAct::None:
 				return;
 			}
