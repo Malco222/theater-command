@@ -1188,6 +1188,24 @@ function drawView(step = false) {
 const shown = (pp: number): number => Math.round(pp * BUDGET.scale);
 const inHand = (pp: number): number => (pp >= 0 ? Math.floor(pp * BUDGET.scale + 1e-6) : shown(pp));
 
+/** What a nation's treasury gains in a month, after its forces are paid for, in production points (0 where there is no ledger). */
+const netOf = (s: Game, nat: string): number => { try { return ledgerOf(s, nat).net; } catch { return 0; } };
+/**
+ * The words for an order the treasury cannot pay for yet: how far short it is, what the treasury holds, and how many
+ * months of saving that is at this month's earnings. (Brian, 8 December 2026, as Sweden: "i also couldnt build any
+ * units". A smaller country at peace earns little, and its cheapest corps was months of saving away without a word of
+ * how many.) `net` is asked for only when an order is short, as the ledger is long to work out.
+ */
+function shortWords(cost: number, pp: number, net: () => number, locale = 'en'): string {
+  const have = inHand(pp), short = Math.max(1, shown(cost) - have), gain = shown(net());
+  const months = gain > 0 ? Math.ceil(short / gain - 1e-9) : 0;
+  const when = gain <= 0 ? ' At this month\'s earnings it is not growing.'
+    : ` It gains about ${gain.toLocaleString(locale)} a month, so this is ${months === 1 ? 'a month' : `${months} months`} of saving away.`;
+  return `${short.toLocaleString(locale)} short: the treasury holds ${have.toLocaleString(locale)}.${when}`;
+}
+/** netOf asked once, and only if asked: one ledger for a whole list of offers. */
+const netOnce = (s: Game, nat: string): (() => number) => { let v: number | null = null; return () => (v ??= netOf(s, nat)); };
+
 /**
  * The player's treasury in a few numbers, for the plate that is always on screen: what is in hand, what comes
  * in each month, what the forces cost, and what is left. `budget` is true in the grand campaign, where upkeep
@@ -1649,7 +1667,7 @@ function glanceAir(s: Game, id: number, see: GlanceSight, up: boolean) {
     const sky = skyOver(s, id);
     const going = s.nations[r.ctrl]?.queue.filter((b) => b.what === 'work' && b.item === 'aa' && b.region === id).length ?? 0;
     const o = see.own ? arsenalOffers(s, id).find((x) => x.key === 'work:aa' && x.at === id) : undefined;
-    const short = o && up && o.poor && shown(o.cost) > inHand(s.nations[me].pp) ? `${(shown(o.cost) - inHand(s.nations[me].pp)).toLocaleString('en')} short: the treasury holds ${inHand(s.nations[me].pp).toLocaleString('en')}.` : '';
+    const short = o && up && o.poor && shown(o.cost) > inHand(s.nations[me].pp) ? shortWords(o.cost, s.nations[me].pp, () => netOf(s, me)) : '';
     // (The UI director, 25 Nov 2026 19:10Z, section B: the built guns first, the light guns every town has named apart.
     // words is her sentence and base the standing light guns: the 3D shelf is to draw words. Until its C++ reads words
     // it prints light as a number ("N light guns, no heavy ones"), so light stays what it was, the larger of the built
@@ -1734,6 +1752,7 @@ function offerSign(s: Game, key: string, kind?: string): string {
 function glanceCan(s: Game, id: number, up: boolean) {
   const me = s.human;
   if (!me) return [];
+  const net = netOnce(s, me);
   let all: ReturnType<typeof arsenalOffers> = [];
   try { all = arsenalOffers(s, id); } catch { all = []; }
   const purse = inHand(s.nations[me].pp);
@@ -1741,7 +1760,7 @@ function glanceCan(s: Game, id: number, up: boolean) {
   // harbour the town has not got stays on the ORDER page, which says why)
   return all.filter((o) => o.at === id && o.key !== 'work:aa' && o.key !== 'work:repair' && (o.why === null || o.poor)).map((o) => ({
     key: o.key, group: o.group, sign: offerSign(s, o.key, o.kind), star: o.key === 'elite', label: o.label, size: o.size, cost: shown(o.cost), months: o.months,
-    why: !up ? 'It is not your month.' : o.poor && shown(o.cost) > purse ? `${(shown(o.cost) - purse).toLocaleString('en')} short: the treasury holds ${purse.toLocaleString('en')}.` : o.why ?? '',
+    why: !up ? 'It is not your month.' : o.poor && shown(o.cost) > purse ? shortWords(o.cost, s.nations[me].pp, net) : o.why ?? '',
   }));
 }
 
@@ -5116,6 +5135,7 @@ function arsenal(region = -1) {
   const me = s.human;
   if (!me) return null;
   const up = humanUp(s) && !onEve(s);
+  const net = netOnce(s, me);
   return {
     budget: budgeted(s),
     money: inHand(s.nations[me].pp),
@@ -5126,7 +5146,7 @@ function arsenal(region = -1) {
       // (Version 59: what it takes from the reserve of men, said with its note)
       note: [o.note, (o as { men?: number }).men ? `Takes ${Math.round((o as { men?: number }).men!).toLocaleString('en-US')} men from the reserve.` : ''].filter(Boolean).join(' '),
       // (Versions 65 and 67) where money is the only thing in the way, how far short the treasury is and what it holds
-      why: up ? (o.poor && shown(o.cost) > inHand(s.nations[me].pp) ? `${(shown(o.cost) - inHand(s.nations[me].pp)).toLocaleString('en')} short: the treasury holds ${inHand(s.nations[me].pp).toLocaleString('en')}.` : o.why) : 'It is not your month.', poor: o.poor,
+      why: up ? (o.poor && shown(o.cost) > inHand(s.nations[me].pp) ? shortWords(o.cost, s.nations[me].pp, net) : o.why) : 'It is not your month.', poor: o.poor,
     })),
     orders: ((book) => s.nations[me].queue.map((b) => ({ ...orderLine(s, b, book), cost: shown(b.cost) })))(ordersBookOf(s)),
   };
@@ -6984,6 +7004,7 @@ function homeBoard(s: Game): HomeBoard | null {
   if (!me || !me.alive || !townBuildings(s, me.capital)) return null;
   const up = humanUp(s) && !onEve(s);
   const notUp = 'It is not your month.';
+  const earns = netOnce(s, me.id);
   const advice = civicAdvice(s, me.id);
   const rank = new Map<string, number>(advice.lines.map((l, i) => [l, i]));
   const place = new Map<number, number>(advice.home.map((id, i) => [id, i]));
@@ -6998,7 +7019,7 @@ function homeBoard(s: Game): HomeBoard | null {
     if (!t || !t.mine || !t.plots.length) continue;
     const asBuild = (o: (typeof t.offers)[number]): HomeBuild => ({
       line: o.line, name: o.name, label: o.label, cost: shown(o.cost), months: o.months, effect: o.effect,
-      ok: up && o.why === null, why: !up ? notUp : o.poor ? `${Math.max(1, shown(o.cost) - inHand(me.pp)).toLocaleString('en-US')} short: the treasury holds ${inHand(me.pp).toLocaleString('en-US')}.` : o.why ?? '', act: `civic:${r.id}:${o.line}`,
+      ok: up && o.why === null, why: !up ? notUp : o.poor ? shortWords(o.cost, me.pp, earns, 'en-US') : o.why ?? '', act: `civic:${r.id}:${o.line}`,
     });
     const open = t.offers.filter((o) => o.why === null || o.poor).sort((a, b) => (rank.get(a.line) ?? 99) - (rank.get(b.line) ?? 99));
     const b = me.queue.find((x) => x.what === 'civic' && x.region === r.id);
@@ -7041,7 +7062,7 @@ function homeBoard(s: Game): HomeBoard | null {
   const money = inHand(me.pp);
   const raise: HomeRaise[] = arsenalOffers(s, -1).filter((o) => o.group !== 'works').map((o) => ({
     key: o.key, group: o.group, label: o.label, cost: shown(o.cost), months: o.months, where: s.regions[o.at]?.name ?? '', note: o.note,
-    ok: up && !o.why, why: !up ? notUp : o.poor && shown(o.cost) > money ? `${(shown(o.cost) - money).toLocaleString('en-US')} short: the treasury holds ${money.toLocaleString('en-US')}.` : o.why ?? '', act: `home:order:${o.key}`,
+    ok: up && !o.why, why: !up ? notUp : o.poor && shown(o.cost) > money ? shortWords(o.cost, me.pp, earns, 'en-US') : o.why ?? '', act: `home:order:${o.key}`,
   }));
   const plan = againPlan(s);
   const total = plan ? plan.go.reduce((sum, x) => sum + shown(x.cost), 0) : 0;
@@ -8863,9 +8884,16 @@ function tech() {
   const me = s.human ? s.nations[s.human] : null;
   if (!t || !me) return { ok: false };
   const up = humanUp(s) && !onEve(s);
+  // (Brian, 8 December 2026, as Sweden: "I wasn't able to pick 2 research options". The browser's tree says which of a
+  // smaller country's teams is its secret service's and works the Intelligence branch alone (rider b542); the 3D tree
+  // counted it with the others and never said so. spyNote is that line, and which team is the idle one.)
+  const spyNote = !t.spyTeams ? ''
+    : `${t.spyTeams === 1 ? `One of your ${t.teams} research teams is the secret service's own: it works` : `${t.spyTeams} of your ${t.teams} research teams are the secret service's own: they work`} only on the Intelligence branch.`
+      + (t.spyFree > 0 && t.free === 0 ? ` ${t.spyFree === 1 ? 'It is the team standing idle: give it a project' : 'They are the teams standing idle: give them projects'} from the Intelligence branch.` : '');
   return {
     ok: true, nation: me.name, date: turnToDate(s.turn).label, up,
     teams: t.teams, busy: t.busy, idle: Math.max(0, t.teams - t.busy), done: t.done, total: t.total,
+    spyTeams: t.spyTeams, spyFree: t.spyFree, free: t.free, spyNote,
     eras: t.eras,
     branches: t.branches,
     nodes: t.nodes.map((n) => ({

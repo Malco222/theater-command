@@ -5545,6 +5545,13 @@ FResearch FCampaignSession::Research()
 		Object->TryGetNumberField(TEXT("total"), Out.Total);
 		Object->TryGetStringArrayField(TEXT("eras"), Out.Eras);
 		Out.Note = TEXT("Each research team works on one technology at a time, and a team with nothing to do stays idle until you give it work. A technology begun before its time takes longer. Rest the mouse on one to read what it is.");
+		// (Brian, 8 December 2026, as Sweden: a smaller country's second team is its secret service's, for the Intelligence
+		// branch alone. The rules' line says so, and which team is idle, ahead of the note.)
+		FString SpyNote;
+		if (Object->TryGetStringField(TEXT("spyNote"), SpyNote) && !SpyNote.IsEmpty())
+		{
+			Out.Note = SpyNote + TEXT(" ") + Out.Note;
+		}
 		const TArray<TSharedPtr<FJsonValue>>* Branches = nullptr;
 		if (Object->TryGetArrayField(TEXT("branches"), Branches))
 		{

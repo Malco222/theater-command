@@ -1,0 +1,82 @@
+// Brian, 8 December 2026, playing the 3D game as Sweden: "I wasn't able to pick 2 research options. I also couldnt build
+// any units". Both were the rules working as built, with the screens not saying why:
+//  1. A smaller country's second research team is its secret service's, and works the Intelligence branch alone (rider
+//     b542). The browser's tree said so; the 3D tree counted it with the others, and every other row said "Every research
+//     team is busy" while the header showed a team idle. Now the row and the tree's note say which team is free and what
+//     it can take.
+//  2. Sweden at peace earns about 554 a month and begins with one month's earnings; the cheapest corps costs 1,800. The
+//     build screens said how far short the treasury was; they now say how many months of saving that is.
+import { describe, expect, it } from 'vitest';
+import { createGame } from '../src/campaign/game';
+import { startOpen } from '../src/campaign/staff';
+import { startResearch, whyNotResearch } from '../src/campaign/tech';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+type Call = (...a: unknown[]) => any;
+const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
+interface Node { id: string; branch: string; state: string; can: boolean; why: string }
+const node = (id: string): Node => (TC().tech().nodes as Node[]).find((n) => n.id === id)!;
+
+describe('a smaller country\'s secret service team, on the 3D research tree', () => {
+  it('says which team is the secret service\'s, which is idle, and what the free one can take', () => {
+    TC().start({ human: 'SWE', view: 'grand', world: true, from: 1 });
+    const t0 = TC().tech();
+    expect(t0.ok).toBe(true);
+    expect(t0.teams).toBe(2);
+    expect(t0.spyTeams).toBe(1);
+    expect(t0.spyNote).toBe("One of your 2 research teams is the secret service's own: it works only on the Intelligence branch.");
+
+    // One project for the ordinary team: the other rows name the free team and its branch, not "every team is busy".
+    expect(TC().techStart('tanks').ok).toBe(true);
+    const t1 = TC().tech();
+    expect(t1.idle).toBe(1);
+    expect(t1.free).toBe(0);
+    expect(t1.spyFree).toBe(1);
+    expect(t1.spyNote).toMatch(/It is the team standing idle: give it a project from the Intelligence branch\.$/);
+    const motor = node('motor');
+    expect(motor.can).toBe(false);
+    expect(motor.why).toBe("Your one research team is busy. The secret service's team is free, but it works only on the Intelligence branch: give it a project there. For this one, wait for a research team to finish, or stop a project.");
+    const agents = node('agents');
+    expect(agents.branch).toBe('intel');
+    expect(agents.can).toBe(true);
+
+    // The secret service's team at work too: now every team is busy, and the rows say so as before.
+    expect(TC().techStart('agents').ok).toBe(true);
+    const t2 = TC().tech();
+    expect(t2.idle).toBe(0);
+    expect(t2.spyNote).toBe("One of your 2 research teams is the secret service's own: it works only on the Intelligence branch.");
+    expect(node('motor').why).toBe('Every research team is busy. Wait for one to finish, or stop a project.');
+  });
+
+  it('leaves a great power\'s words as they were: it has no secret service team', () => {
+    const g = startOpen(createGame(3, 'GER'));
+    const ready = ['institutes', 'motor', 'smg', 'heavyguns'].filter((id) => whyNotResearch(g, 'GER', id) === null);
+    let started = 0;
+    for (const id of ready) if (startResearch(g, 'GER', id)) started++;
+    expect(started).toBeGreaterThan(0);
+    const left = ['staff', 'depth', 'sonar', 'fleetsubs'].map((id) => whyNotResearch(g, 'GER', id)).filter((w) => w && /busy/.test(w));
+    expect(left.length).toBeGreaterThan(0);
+    for (const w of left) expect(w).toBe('Every research team is busy. Wait for one to finish, or stop a project.');
+  });
+});
+
+describe('an order the treasury cannot pay for yet says how many months of saving it is', () => {
+  it('Sweden in September 1939: short, what is held, the month\'s earnings and the months', () => {
+    TC().start({ human: 'SWE', view: 'grand', world: true, from: 1 });
+    const a = TC().arsenal(-1);
+    const net = Math.round(TC().ledger().net);
+    expect(net).toBeGreaterThan(0);
+    const short = (a.offers as { key: string; cost: number; why: string }[]).filter((o) => /short: the treasury holds/.test(o.why));
+    expect(short.map((o) => o.key)).toEqual(expect.arrayContaining(['corps:inf', 'corps:eng']));
+    for (const o of short) {
+      const m = /^([\d,]+) short: the treasury holds ([\d,]+)\. It gains about ([\d,]+) a month, so this is (a month|(\d+) months) of saving away\.$/.exec(o.why);
+      expect(m, o.why).not.toBeNull();
+      const gap = Number(m![1].replace(/,/g, '')), have = Number(m![2].replace(/,/g, '')), gain = Number(m![3].replace(/,/g, ''));
+      expect(gap).toBe(o.cost - have);
+      expect(Math.abs(gain - net)).toBeLessThanOrEqual(1);
+      expect(m![5] ? Number(m![5]) : 1).toBe(Math.ceil(gap / gain));
+    }
+    // The engineers: 1,800 against 553 held and about 554 a month.
+    expect(short.find((o) => o.key === 'corps:eng')!.why).toMatch(/so this is 3 months of saving away\.$/);
+  });
+});
