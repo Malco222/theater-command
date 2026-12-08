@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of c8bd97290 2026-11-27. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e1692c94b 2026-12-08. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -52929,6 +52929,13 @@
     g2.bargains = { rows: {}, patience: {}, generic, got: {} };
     bargainsFirstDay(g2);
   }
+  function setBargains(g2, on2) {
+    if (g2.flags.open !== 1) return bargainRules(g2);
+    if (!on2) g2.flags.bargains = 0;
+    else if (g2.bargains) g2.flags.bargains = 1;
+    else startBargains(g2);
+    return bargainRules(g2);
+  }
   function bargainsFirstDay(g2) {
     if (!bargainRules(g2)) return;
     const ctx = /* @__PURE__ */ new Map();
@@ -64329,7 +64336,13 @@
     if (held3) return held3;
     const lacks = t.needs.filter((x) => !s.done.includes(x));
     if (lacks.length) return `Needs ${and(lacks.map((x) => BY_ID[x]?.name ?? x))} first.`;
-    if (!forSpyTeam(g2, nat, s, t) && teamWork(s).length >= teamsOf(g2, nat)) return "Every research team is busy. Wait for one to finish, or stop a project.";
+    if (!forSpyTeam(g2, nat, s, t) && teamWork(s).length >= teamsOf(g2, nat)) {
+      if (spyWork(s).length < spyTeamsOf(g2, nat)) {
+        const own = teamsOf(g2, nat) === 1 ? "Your one research team is busy" : "All your research teams are busy";
+        return `${own}. The secret service's team is free, but it works only on the Intelligence branch: give it a project there. For this one, wait for a research team to finish, or stop a project.`;
+      }
+      return "Every research team is busy. Wait for one to finish, or stop a project.";
+    }
     return null;
   }
   function startResearch(g2, nat, id) {
@@ -123806,6 +123819,8 @@
       fieldHospitals: hospOn(s),
       // (Release 2, batch 3) Radio intercepts (intercepts.ts): words only.
       intercepts: interceptsOn(s),
+      // (Release 2, bargains.ts; Brian 8 December 2026) Whether the neutrals sell their goods to the countries at war.
+      bargains: bargainRules(s),
       // (Release 2, townqueue.ts) Whether the player can queue the next buildings for his towns.
       townQueue: townQueueOn(s),
       // (Release 2, citydefences.ts) Whether searchlights can be built, the guns fight by night by what they see and a
@@ -123855,6 +123870,23 @@
   }
   var shown = (pp) => Math.round(pp * BUDGET.scale);
   var inHand = (pp) => pp >= 0 ? Math.floor(pp * BUDGET.scale + 1e-6) : shown(pp);
+  var netOf = (s, nat) => {
+    try {
+      return ledger(s, nat).net;
+    } catch {
+      return 0;
+    }
+  };
+  function shortWords(cost, pp, net, locale = "en") {
+    const have = inHand(pp), short = Math.max(1, shown(cost) - have), gain = shown(net());
+    const months4 = gain > 0 ? Math.ceil(short / gain - 1e-9) : 0;
+    const when = gain <= 0 ? " At this month's earnings it is not growing." : ` It gains about ${gain.toLocaleString(locale)} a month, so this is ${months4 === 1 ? "a month" : `${months4} months`} of saving away.`;
+    return `${short.toLocaleString(locale)} short: the treasury holds ${have.toLocaleString(locale)}.${when}`;
+  }
+  var netOnce = (s, nat) => {
+    let v = null;
+    return () => v ?? (v = netOf(s, nat));
+  };
   function treasuryOf(s, nat) {
     const L3 = ledger(s, nat);
     return {
@@ -124314,7 +124346,7 @@
       const sky = skyOver(s, id);
       const going = s.nations[r.ctrl]?.queue.filter((b) => b.what === "work" && b.item === "aa" && b.region === id).length ?? 0;
       const o = see.own ? arsenalOffers(s, id).find((x) => x.key === "work:aa" && x.at === id) : void 0;
-      const short = o && up && o.poor && shown(o.cost) > inHand(s.nations[me].pp) ? `${(shown(o.cost) - inHand(s.nations[me].pp)).toLocaleString("en")} short: the treasury holds ${inHand(s.nations[me].pp).toLocaleString("en")}.` : "";
+      const short = o && up && o.poor && shown(o.cost) > inHand(s.nations[me].pp) ? shortWords(o.cost, s.nations[me].pp, () => netOf(s, me)) : "";
       const base = standingGuns(), n = (x) => x.toLocaleString("en-US");
       const words2 = guns2.all ? `About ${n(guns2.all)} guns built round ${townName(r)}, ${n(guns2.heavy)} of them heavy, and the ${n(base)} light guns every town has.` : `Only the ${n(base)} light guns every town has.`;
       return {
@@ -124374,6 +124406,7 @@
   function glanceCan(s, id, up) {
     const me = s.human;
     if (!me) return [];
+    const net = netOnce(s, me);
     let all = [];
     try {
       all = arsenalOffers(s, id);
@@ -124390,7 +124423,7 @@
       size: o.size,
       cost: shown(o.cost),
       months: o.months,
-      why: !up ? "It is not your month." : o.poor && shown(o.cost) > purse ? `${(shown(o.cost) - purse).toLocaleString("en")} short: the treasury holds ${purse.toLocaleString("en")}.` : o.why ?? ""
+      why: !up ? "It is not your month." : o.poor && shown(o.cost) > purse ? shortWords(o.cost, s.nations[me].pp, net) : o.why ?? ""
     }));
   }
   function orderLine(s, b, book3 = ordersBookOf(s)) {
@@ -127447,6 +127480,7 @@ ${next.text}` : ""}` : next ? next.also : "";
     const me = s.human;
     if (!me) return null;
     const up = humanUp(s) && !onEve(s);
+    const net = netOnce(s, me);
     return {
       budget: budgeted(s),
       money: inHand(s.nations[me].pp),
@@ -127466,7 +127500,7 @@ ${next.text}` : ""}` : next ? next.also : "";
         // (Version 59: what it takes from the reserve of men, said with its note)
         note: [o.note, o.men ? `Takes ${Math.round(o.men).toLocaleString("en-US")} men from the reserve.` : ""].filter(Boolean).join(" "),
         // (Versions 65 and 67) where money is the only thing in the way, how far short the treasury is and what it holds
-        why: up ? o.poor && shown(o.cost) > inHand(s.nations[me].pp) ? `${(shown(o.cost) - inHand(s.nations[me].pp)).toLocaleString("en")} short: the treasury holds ${inHand(s.nations[me].pp).toLocaleString("en")}.` : o.why : "It is not your month.",
+        why: up ? o.poor && shown(o.cost) > inHand(s.nations[me].pp) ? shortWords(o.cost, s.nations[me].pp, net) : o.why : "It is not your month.",
         poor: o.poor
       })),
       orders: ((book3) => s.nations[me].queue.map((b) => ({ ...orderLine(s, b, book3), cost: shown(b.cost) })))(ordersBookOf(s))
@@ -128821,6 +128855,7 @@ ${standing6}`,
     const date2 = (turn2) => turnToDate(turn2).label;
     const n = t.plots.length;
     const me = t.mine ? s.human : null;
+    const net = netOnce(s, me ?? "");
     const plots2 = t.plots.map((p, i) => p.line ? {
       nat: "",
       title: `Plot ${i + 1}  ·  ${p.name}: ${p.level > 0 ? p.label : "being built"}${p.level > 0 ? `  (level ${p.level} of 3)` : ""}`,
@@ -128839,7 +128874,10 @@ ${standing6}`,
         title: `${o.name}${o.has ? `  ·  ${o.hasLabel}` : ""}`,
         lines: lines2,
         buttons: [
-          ...top || going ? [] : [{ label: o.has ? "RAISE" : "BUILD", act: `civic:${region}:${o.line}`, ok: up && o.why === null, tip: !up ? "It is not your month." : o.why ?? `${o.label}: ${o.effect}` }],
+          // (Brian, 8 December 2026, as Sweden: "i didnt see any options to further build new buildings in stockholm": in
+          // his first month every BUILD here was shut with "The treasury cannot cover it." The tip says how far short and
+          // how many months of saving, as the arsenal's does.)
+          ...top || going ? [] : [{ label: o.has ? "RAISE" : "BUILD", act: `civic:${region}:${o.line}`, ok: up && o.why === null, tip: !up ? "It is not your month." : o.poor && me ? shortWords(o.cost, s.nations[me].pp, net) : o.why ?? `${o.label}: ${o.effect}` }],
           ...queueWhy === null ? [{ label: "QUEUE", act: `queue:${region}:${o.line}`, ok: up, tip: !up ? "It is not your month." : `${queued2}, queued here: ordered for you at the opening of a month once the builders are free and the treasury can pay, at that day's price.` }] : []
         ]
       };
@@ -129094,6 +129132,7 @@ ${standing6}`,
     const me = s.human ? s.nations[s.human] : null;
     if (!me || !townBuildings(s, me.capital)) return null;
     const up = humanUp(s) && !onEve(s);
+    const net = netOnce(s, me.id);
     const tips = buildingTips(s, 8);
     const going = me.queue.filter((b) => b.what === "civic");
     const rows = tips.map((tip) => {
@@ -129103,7 +129142,7 @@ ${standing6}`,
         title: `${o.name}: ${o.label}  ·  ${tip.town}${tip.town === tip.province ? "" : `, ${tip.province}`}`,
         lines: [`${moneyWords(o.cost)}  ·  ${monthsWords(o.months)}`, o.effect],
         buttons: [
-          { label: o.has ? "RAISE" : "BUILD", act: `civic:${tip.region}:${o.line}`, ok: up && o.why === null, tip: !up ? "It is not your month." : o.why ?? o.blurb },
+          { label: o.has ? "RAISE" : "BUILD", act: `civic:${tip.region}:${o.line}`, ok: up && o.why === null, tip: !up ? "It is not your month." : o.poor && s.human ? shortWords(o.cost, s.nations[s.human].pp, net) : o.why ?? o.blurb },
           { label: "TOWN PLAN", act: `open:town:${tip.region}`, ok: true, tip: "Every plot of this town and everything that could be built there." }
         ]
       };
@@ -129201,6 +129240,7 @@ ${standing6}`,
     if (!me || !me.alive || !townBuildings(s, me.capital)) return null;
     const up = humanUp(s) && !onEve(s);
     const notUp = "It is not your month.";
+    const earns = netOnce(s, me.id);
     const advice = civicAdvice(s, me.id);
     const rank2 = new Map(advice.lines.map((l, i) => [l, i]));
     const place3 = new Map(advice.home.map((id, i) => [id, i]));
@@ -129224,7 +129264,7 @@ ${standing6}`,
         months: o.months,
         effect: o.effect,
         ok: up && o.why === null,
-        why: !up ? notUp : o.poor ? `${Math.max(1, shown(o.cost) - inHand(me.pp)).toLocaleString("en-US")} short: the treasury holds ${inHand(me.pp).toLocaleString("en-US")}.` : o.why ?? "",
+        why: !up ? notUp : o.poor ? shortWords(o.cost, me.pp, earns, "en-US") : o.why ?? "",
         act: `civic:${r.id}:${o.line}`
       });
       const open3 = t.offers.filter((o) => o.why === null || o.poor).sort((a, b2) => (rank2.get(a.line) ?? 99) - (rank2.get(b2.line) ?? 99));
@@ -129285,7 +129325,7 @@ ${standing6}`,
       where: s.regions[o.at]?.name ?? "",
       note: o.note,
       ok: up && !o.why,
-      why: !up ? notUp : o.poor && shown(o.cost) > money4 ? `${(shown(o.cost) - money4).toLocaleString("en-US")} short: the treasury holds ${money4.toLocaleString("en-US")}.` : o.why ?? "",
+      why: !up ? notUp : o.poor && shown(o.cost) > money4 ? shortWords(o.cost, me.pp, earns, "en-US") : o.why ?? "",
       act: `home:order:${o.key}`
     }));
     const plan = againPlan(s);
@@ -130588,6 +130628,11 @@ ${standing6}`,
       note4 = wornOn(s) ? `Worn out in the line is on: every month a corps fights, or marches or goes without supply with the enemy next door, it loses a little of its edge, up to ${Math.round(WORN.most * 100)}% weaker. A whole month in supply with no march and no fight brings it all back, even in the line. The same for every army.` : "Worn out in the line is off: every corps has its edge back.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
+    if (part[0] === "bargainsrule") {
+      ok2 = setBargains(s, part[1] === "on") === (part[1] === "on");
+      note4 = bargainRules(s) ? "Neutral war sales are on: a country outside the war sells its goods (Swedish iron ore, Turkish chrome, Spanish wolfram, Argentine beef and the rest) to one country at war for a term, for money every month. When a term ends the countries at war bid and the seller chooses; where you are the seller, you choose." : "Neutral war sales are off: no neutral sells to the countries at war, and no bids are made.";
+      return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
+    }
     if (part[0] === "interceptsrule") {
       ok2 = setIntercepts(s, part[1] === "on");
       note4 = interceptsOn(s) ? "Radio intercepts are on: when an enemy staff orders a main effort against you, and your codebreakers have built more of the Intelligence branch than it has of counter-intelligence, you may overhear the order where your front touches it. An enemy that has turned one of your agents can feed you a false one, and a false one always comes through unusually clear." : "Radio intercepts are off: you learn an enemy's plans only from an agent on its books or from an ally.";
@@ -131164,6 +131209,7 @@ ${standing6}`,
     const me = s.human ? s.nations[s.human] : null;
     if (!t || !me) return { ok: false };
     const up = humanUp(s) && !onEve(s);
+    const spyNote = !t.spyTeams ? "" : `${t.spyTeams === 1 ? `One of your ${t.teams} research teams is the secret service's own: it works` : `${t.spyTeams} of your ${t.teams} research teams are the secret service's own: they work`} only on the Intelligence branch.` + (t.spyFree > 0 && t.free === 0 ? ` ${t.spyFree === 1 ? "It is the team standing idle: give it a project" : "They are the teams standing idle: give them projects"} from the Intelligence branch.` : "");
     return {
       ok: true,
       nation: me.name,
@@ -131174,6 +131220,10 @@ ${standing6}`,
       idle: Math.max(0, t.teams - t.busy),
       done: t.done,
       total: t.total,
+      spyTeams: t.spyTeams,
+      spyFree: t.spyFree,
+      free: t.free,
+      spyNote,
       eras: t.eras,
       branches: t.branches,
       nodes: t.nodes.map((n) => ({
@@ -132123,7 +132173,11 @@ ${standing6}`,
     // (Release 2, batch 3: field hospitals, switched in any month; OFF on the Play list until the DD's gate passes.)
     hospitalsrule: (s) => setHosp(s, true) && hospOn(s),
     // (Release 2, batch 3: radio intercepts, words only, switched in any month; ON after the Mac check.)
-    interceptsrule: (s) => setIntercepts(s, true) && interceptsOn(s)
+    interceptsrule: (s) => setIntercepts(s, true) && interceptsOn(s),
+    // (Release 2, bargains.ts: a neutral's war sales, Brian's yes of 22 November 2026; switched in any month, so an older
+    // war takes it too, from the month it is switched. Brian, 8 December 2026, as Sweden: "couldnt build any units": the
+    // ore Sweden sells to the countries at war pays for its army, as it did.)
+    bargainsrule: (s) => setBargains(s, true)
   };
   function r2Ship(ids2) {
     const s = game();
