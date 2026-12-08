@@ -7,14 +7,16 @@
 
 # 001: Sweden, September 1939: the secret service opens the war with agents already at work on the map
 start	SWE 1939-09 seed 1
-# 002: Stockholm close up: your agent on guard under a Swedish flag in brass, the uncovered German agent under his own
-look-at	Stockholm near
-# 003: the same from the middle distance
+# 002: Stockholm: your agent on guard under a Swedish flag in brass, the uncovered German agent beside him under his own
+# (they stand at one spot, west of the town, so the German flag steps aside, its stem slanting down; from near, the two
+# stand behind the left-hand panels in Brian's window, so the middle distance is the close look)
 look-at	Stockholm middle
-# 004: from high up the agents are signs, each with a smaller flag over it
+# 003: from high up the agents are signs, each with a smaller flag over it, side by side where two share a spot
 look-at	Stockholm far
-# 005: back down to Stockholm
-look-at	Stockholm near
+# 004: your agent watching Berlin, under his Swedish flag among the German armies
+look-at	Berlin middle
+# 005: back to Stockholm
+look-at	Stockholm middle
 # 006: a click on your agent takes him up: his card opens
 click-mark	agent Stockholm
 # 007: over to Oslo (neutral Norway) with him in hand
