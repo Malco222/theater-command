@@ -1380,6 +1380,7 @@ struct FCampaignView
 	bool bWornOut = false; // (release 2, wornout.ts; Brian 27 November 2026 17:10Z) worn out in the line
 	bool bFieldHospitals = false; // (release 2, fieldhospitals.ts; Brian 27 November 2026 17:10Z) field hospitals
 	bool bIntercepts = false; // (release 2, intercepts.ts; Brian 27 November 2026 17:10Z) radio intercepts, words only
+	bool bBargains = false; // (release 2, bargains.ts; Brian 8 December 2026, as Sweden) the neutrals sell their goods to the countries at war
 	bool bTownQueue = false; // (release 2, townqueue.ts) the player can queue the next buildings for his towns
 	bool bCityDefences = false; // (release 2, citydefences.ts) searchlights, the guns by night by what they see, a garrison's town works (the town's guns on tanks: sub-switch flakGround, off)
 	// (Release 2) The options page's two switches: shown in a grand campaign only; the columns can be thrown in its

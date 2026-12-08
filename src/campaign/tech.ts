@@ -323,7 +323,16 @@ export function whyNotResearch(g: Game, nat: string, id: string): string | null 
   if (held) return held;
   const lacks = t.needs.filter((x) => !s.done.includes(x));
   if (lacks.length) return `Needs ${and(lacks.map((x) => BY_ID[x]?.name ?? x))} first.`;
-  if (!forSpyTeam(g, nat, s, t) && teamWork(s).length >= teamsOf(g, nat)) return 'Every research team is busy. Wait for one to finish, or stop a project.';
+  if (!forSpyTeam(g, nat, s, t) && teamWork(s).length >= teamsOf(g, nat)) {
+    // (Brian, 8 December 2026, as Sweden: "I wasn't able to pick 2 research options". A smaller country's second team
+    // is its secret service's, which works the Intelligence branch alone (rider b542). Where that team stands free the
+    // row says so, and what it can be given, instead of saying that every team is busy.)
+    if (spyWork(s).length < spyTeamsOf(g, nat)) {
+      const own = teamsOf(g, nat) === 1 ? 'Your one research team is busy' : 'All your research teams are busy';
+      return `${own}. The secret service's team is free, but it works only on the Intelligence branch: give it a project there. For this one, wait for a research team to finish, or stop a project.`;
+    }
+    return 'Every research team is busy. Wait for one to finish, or stop a project.';
+  }
   return null;
 }
 
