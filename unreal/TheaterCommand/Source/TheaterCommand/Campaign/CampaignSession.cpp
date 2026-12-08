@@ -532,7 +532,8 @@ namespace
 		static const TSet<FString> Questions = { TEXT("previewAttack"), TEXT("takeOutlook"), TEXT("reach"), TEXT("marchPlan"), TEXT("railTip"), TEXT("lead"),
 			TEXT("stands"), TEXT("province"), TEXT("railShow"), TEXT("garrisonWhy"), TEXT("gateLeft"),
 			TEXT("bargainsLook"), // R2 bargains hook: the map's look at the bargains (changes nothing; Campaign/BargainCalls.cpp)
-			TEXT("warFleetAttack") }; // (release 2) a fleet set down on a fleet at peace: read on a copy, the save as it was
+			TEXT("warFleetAttack"), // (release 2) a fleet set down on a fleet at peace: read on a copy, the save as it was
+			TEXT("buildBoard") }; // (release 2, tc.UI.Boards) a town's BUILD board: each card's earnings read with it built and undone at once, the save as it was
 		return Questions.Contains(Function);
 	}
 
@@ -4212,6 +4213,150 @@ FLedger FCampaignSession::Ledger()
 			Entry->TryGetStringField(TEXT("due"), Due);
 			Entry->TryGetNumberField(TEXT("cost"), Line.Amount);
 			Line.Label = FString::Printf(TEXT("%s, %s, due %s"), *Name, *Where, *Due);
+		}
+	}
+	// (Release 2, the MONEY board) The ways to earn more and the savings track.
+	Object->TryGetBoolField(TEXT("atWar"), Out.bAtWar);
+	const TArray<TSharedPtr<FJsonValue>>* Ways = nullptr;
+	if (Object->TryGetArrayField(TEXT("ways"), Ways))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Ways)
+		{
+			const TSharedPtr<FJsonObject> Entry = Value->AsObject();
+			if (!Entry.IsValid())
+			{
+				continue;
+			}
+			FMoneyWay& Way = Out.Ways.AddDefaulted_GetRef();
+			Entry->TryGetNumberField(TEXT("region"), Way.Region);
+			Entry->TryGetStringField(TEXT("town"), Way.Town);
+			Entry->TryGetStringField(TEXT("line"), Way.Line);
+			Entry->TryGetStringField(TEXT("name"), Way.Name);
+			Entry->TryGetStringField(TEXT("back"), Way.Back);
+			Entry->TryGetStringField(TEXT("when"), Way.When);
+			Entry->TryGetNumberField(TEXT("cost"), Way.Cost);
+			Entry->TryGetNumberField(TEXT("months"), Way.Months);
+			Entry->TryGetNumberField(TEXT("gain"), Way.Gain);
+			Entry->TryGetBoolField(TEXT("anywhere"), Way.bAnywhere);
+			Entry->TryGetBoolField(TEXT("war"), Way.bWar);
+		}
+	}
+	const TArray<TSharedPtr<FJsonValue>>* Track = nullptr;
+	if (Object->TryGetArrayField(TEXT("track"), Track))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Track)
+		{
+			const TSharedPtr<FJsonObject> Entry = Value->AsObject();
+			if (!Entry.IsValid())
+			{
+				continue;
+			}
+			FMoneyStep& Step = Out.Track.AddDefaulted_GetRef();
+			Entry->TryGetStringField(TEXT("date"), Step.Date);
+			Entry->TryGetStringField(TEXT("buy"), Step.Buy);
+			Entry->TryGetStringField(TEXT("sign"), Step.Sign);
+			Entry->TryGetNumberField(TEXT("money"), Step.Money);
+			Entry->TryGetNumberField(TEXT("cost"), Step.Cost);
+		}
+	}
+	return Out;
+}
+
+FBuildBoard FCampaignSession::BuildBoard(int32 RegionId)
+{
+	FBuildBoard Out;
+	TSharedPtr<FJsonObject> Object;
+	if (!CallRules(TEXT("buildBoard"), FString::Printf(TEXT("[%d]"), RegionId == INDEX_NONE ? -1 : RegionId), Object) || !Object.IsValid())
+	{
+		return Out;
+	}
+	Out.bValid = Object->TryGetNumberField(TEXT("region"), Out.Region) && Out.Region != INDEX_NONE;
+	Object->TryGetStringField(TEXT("town"), Out.Town);
+	Object->TryGetStringField(TEXT("province"), Out.Province);
+	Object->TryGetStringField(TEXT("size"), Out.Size);
+	Object->TryGetStringField(TEXT("nation"), Out.Nation);
+	Object->TryGetBoolField(TEXT("up"), Out.bUp);
+	Object->TryGetNumberField(TEXT("money"), Out.Money);
+	Object->TryGetNumberField(TEXT("net"), Out.Net);
+	Object->TryGetNumberField(TEXT("free"), Out.Free);
+	Object->TryGetStringArrayField(TEXT("going"), Out.Going);
+	const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+	if (Object->TryGetArrayField(TEXT("plots"), Values))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject> Entry = Value->AsObject();
+			if (!Entry.IsValid())
+			{
+				continue;
+			}
+			FHomePlot& Plot = Out.Plots.AddDefaulted_GetRef();
+			Entry->TryGetStringField(TEXT("s"), Plot.State);
+			Entry->TryGetStringField(TEXT("line"), Plot.Line);
+			Entry->TryGetStringField(TEXT("name"), Plot.Name);
+			Entry->TryGetNumberField(TEXT("level"), Plot.Level);
+			Entry->TryGetNumberField(TEXT("months"), Plot.Months);
+		}
+	}
+	Values = nullptr;
+	if (Object->TryGetArrayField(TEXT("works"), Values))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject> Entry = Value->AsObject();
+			FString Label, Said;
+			if (Entry.IsValid() && Entry->TryGetStringField(TEXT("label"), Label) && Entry->TryGetStringField(TEXT("value"), Said))
+			{
+				Out.Works.Emplace(Label, Said);
+			}
+		}
+	}
+	Values = nullptr;
+	if (Object->TryGetArrayField(TEXT("cards"), Values))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject> Entry = Value->AsObject();
+			if (!Entry.IsValid())
+			{
+				continue;
+			}
+			FBoardCard& Card = Out.Cards.AddDefaulted_GetRef();
+			Entry->TryGetStringField(TEXT("key"), Card.Key);
+			Entry->TryGetStringField(TEXT("kind"), Card.Kind);
+			Entry->TryGetStringField(TEXT("pic"), Card.Pic);
+			Entry->TryGetStringField(TEXT("name"), Card.Name);
+			Entry->TryGetStringField(TEXT("label"), Card.Label);
+			Entry->TryGetStringField(TEXT("does"), Card.Does);
+			Entry->TryGetStringField(TEXT("tip"), Card.Tip);
+			Entry->TryGetStringField(TEXT("why"), Card.Why);
+			Entry->TryGetStringField(TEXT("when"), Card.When);
+			Entry->TryGetStringField(TEXT("act"), Card.Act);
+			Entry->TryGetStringField(TEXT("shelf"), Card.Shelf);
+			Entry->TryGetNumberField(TEXT("cost"), Card.Cost);
+			Entry->TryGetNumberField(TEXT("months"), Card.Months);
+			Entry->TryGetNumberField(TEXT("gain"), Card.Gain);
+			Entry->TryGetBoolField(TEXT("ok"), Card.bOk);
+			Entry->TryGetBoolField(TEXT("poor"), Card.bPoor);
+			Entry->TryGetBoolField(TEXT("best"), Card.bBest);
+		}
+	}
+	Values = nullptr;
+	if (Object->TryGetArrayField(TEXT("towns"), Values))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject> Entry = Value->AsObject();
+			if (!Entry.IsValid())
+			{
+				continue;
+			}
+			FBoardTown& Town = Out.Towns.AddDefaulted_GetRef();
+			Entry->TryGetNumberField(TEXT("region"), Town.Region);
+			Entry->TryGetStringField(TEXT("town"), Town.Town);
+			Entry->TryGetNumberField(TEXT("free"), Town.Free);
+			Entry->TryGetNumberField(TEXT("can"), Town.Can);
+			Entry->TryGetBoolField(TEXT("here"), Town.bHere);
 		}
 	}
 	return Out;

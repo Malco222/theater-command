@@ -351,6 +351,27 @@ struct FLedgerProvince
 	int32 Land = 0, Port = 0, Oil = 0, Factories = 0, Capital = 0, Total = 0;
 };
 
+/**
+ * (Release 2, the MONEY board; Brian, 8 December 2026: "Build the three boards".) One way to earn more: a town building
+ * that pays, or a factory, where it can go up, with what it would add to the month's balance (the rules' books read
+ * with it built and undone), how long it takes to pay for itself, and the month the savings reach its price.
+ */
+struct FMoneyWay
+{
+	int32 Region = INDEX_NONE;
+	FString Town, Line, Name, Back, When;
+	int32 Cost = 0, Months = 0, Gain = 0;
+	bool bAnywhere = false; // farms pay the same anywhere: one card for them
+	bool bWar = false; // a factory at peace: it pays about twice as much at war
+};
+
+/** (Release 2, the MONEY board) A month on the savings track: what the treasury would hold if nothing were spent, and the first thing it could buy then. */
+struct FMoneyStep
+{
+	FString Date, Buy, Sign;
+	int32 Money = 0, Cost = 0;
+};
+
 /** The player's books: where the money comes from, what the forces cost, what is left, and what is on order. */
 struct FLedger
 {
@@ -366,7 +387,13 @@ struct FLedger
 	TArray<FLedgerProvince> Provinces; // richest first
 	TArray<FLedgerLine> Orders; // what is on order: Label is what and where, Amount what was paid
 	int32 Revision = 0;
+	// (Release 2, the MONEY board, tc.UI.Boards) The quickest ways to earn more, what the savings buy month by month, and
+	// whether the country is at war (at peace its industry runs at half speed).
+	TArray<FMoneyWay> Ways;
+	TArray<FMoneyStep> Track;
+	bool bAtWar = false;
 };
+
 
 /** A fleet: whose, where, what it is doing, and its ships by class. */
 struct FViewFleet
@@ -924,6 +951,45 @@ struct FHomeBoard
 	// (Release 2, the desk split) The strip's heading and its two halves; where the rules send none, the one button above.
 	FString StaffHead;
 	TArray<FHomeDesk> StaffDesks;
+};
+
+/**
+ * (Release 2, the BUILD board, tc.UI.Boards) One card: the next level of a town building, or one of the arsenal's works,
+ * with what it earns a month (Gain, where it pays) or what it does, its price and months, and when the savings reach it.
+ */
+struct FBoardCard
+{
+	FString Key; // "civic:market", "work:factory"
+	FString Kind; // civic or works
+	FString Pic; // its picture: the line ("market") or the works ("factory", "aa", "field", "fort", "yard", "lights")
+	FString Name, Label, Does, Tip, Why, When, Act;
+	FString Shelf; // money (it pays), forces (it does something else), not (it cannot go up here)
+	int32 Cost = 0, Months = 0, Gain = 0;
+	bool bOk = false, bPoor = false, bBest = false;
+};
+
+/** (Release 2, the BUILD board) One of the player's towns, for the strip of towns under it. */
+struct FBoardTown
+{
+	int32 Region = INDEX_NONE;
+	FString Town;
+	int32 Free = 0, Can = 0;
+	bool bHere = false;
+};
+
+/** (Release 2, the BUILD board) A town of the player's: what stands, what is going up, and every card it can take. */
+struct FBuildBoard
+{
+	bool bValid = false;
+	int32 Region = INDEX_NONE;
+	FString Town, Province, Size, Nation;
+	bool bUp = false;
+	int32 Money = 0, Net = 0, Free = 0;
+	TArray<FHomePlot> Plots;
+	TArray<TPair<FString, FString>> Works; // "Factories", "1"; "Harbour", "none"
+	TArray<FString> Going;
+	TArray<FBoardCard> Cards;
+	TArray<FBoardTown> Towns;
 };
 
 struct FOfficePage
