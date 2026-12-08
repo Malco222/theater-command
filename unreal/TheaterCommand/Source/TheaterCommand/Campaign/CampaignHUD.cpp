@@ -4432,6 +4432,7 @@ namespace
 				}
 				return Whole;
 			};
+			TArray<FBox2D> SpyCloths; // (the spies' flags drawn so far, so that two at one spot stand side by side)
 			for (const FTownPlate& Each : Plates)
 			{
 				if (Each.bAgentFlag)
@@ -4440,7 +4441,9 @@ namespace
 					// know which country they are from".) The flag of the country an agent works for, in a thin frame on a
 					// short stem over the crown of his hat: his own in the kit's brass, an enemy agent's in its country's
 					// colour, as the rims of their bases are. From high up, a smaller flag over his sign's disc, without the
-					// stem. It never moves aside: it is where he is. A frame or a page over it hides it.
+					// stem. It stays where he is; only when two spies stand at one spot (his own guard and an enemy agent in
+					// the same town) does the later flag step a flag's width to one side, a little higher, its stem slanting
+					// down to him, so that both read. A frame or a page over it hides it.
 					const FSlateBrush* Cloth = GateFlag(Each.Flag);
 					if (!Cloth)
 					{
@@ -4451,19 +4454,37 @@ namespace
 					const double Wide = ClothWide + 2.0 * Rim, High = ClothHigh + 2.0 * Rim;
 					const double Stem = bSmall ? 11.0 : 6.0; // (from his sign's middle: its disc is 9 across from there; or a stem from his crown)
 					const FVector2D Foot(Each.At.X / Scale, Each.At.Y / Scale);
-					const FVector2D Corner(Foot.X - Wide * 0.5, Foot.Y - Stem - High);
-					const FBox2D Whole(Corner - FVector2D(1.0, 1.0), FVector2D(Corner.X + Wide + 1.0, bSmall ? Corner.Y + High + 1.0 : Foot.Y));
+					FVector2D Corner(Foot.X - Wide * 0.5, Foot.Y - Stem - High);
+					bool bAside = false;
+					for (int32 TryAt = 0; TryAt < 5; ++TryAt)
+					{
+						// (where it would stand: over him, then a flag's width right, left, two right, two left)
+						const double FlagAside = TryAt == 0 ? 0.0 : static_cast<double>((TryAt + 1) / 2) * (Wide + 3.0) * ((TryAt % 2) == 1 ? 1.0 : -1.0);
+						const double FlagLift = TryAt == 0 ? 0.0 : (bSmall ? 8.0 : 4.0);
+						const FVector2D FlagTry(Foot.X - Wide * 0.5 + FlagAside, Foot.Y - Stem - High - FlagLift);
+						const FBox2D FlagRoom(FlagTry - FVector2D(1.0, 1.0), FlagTry + FVector2D(Wide + 1.0, High + 1.0));
+						if (!SpyCloths.ContainsByPredicate([&FlagRoom](const FBox2D& Other) { return Other.Intersect(FlagRoom); }))
+						{
+							Corner = FlagTry;
+							bAside = TryAt > 0;
+							break;
+						}
+					}
+					const FBox2D Whole(Corner - FVector2D(1.0, 1.0), FVector2D(Corner.X + Wide + 1.0, (bSmall || bAside) ? Corner.Y + High + 1.0 : Foot.Y));
 					if (UnderFrame(Frame, Whole))
 					{
 						continue;
 					}
+					SpyCloths.Add(FBox2D(Corner, Corner + FVector2D(Wide, High)));
 					const FLinearColor Shadow = FLinearColor(FColor::FromHex(TEXT("0E0B08"))).CopyWithNewOpacity(0.85f);
 					const FLinearColor RimInk = Each.bAgentFoe ? Each.Colour.CopyWithNewOpacity(1.0f) : FLinearColor(FColor::FromHex(TEXT("E0B872")));
-					if (!bSmall)
+					if (!bSmall || bAside)
 					{
+						// (his stem: straight up from his crown, or slanting to a flag that stepped aside; from high up, from
+						// the top of his sign's disc)
 						TArray<FVector2D> StemLine;
-						StemLine.Add(FVector2D(Foot.X, Foot.Y - 0.5));
-						StemLine.Add(FVector2D(Foot.X, Corner.Y + High));
+						StemLine.Add(FVector2D(Foot.X, bSmall ? Foot.Y - 9.0 : Foot.Y - 0.5));
+						StemLine.Add(FVector2D(Corner.X + Wide * 0.5, Corner.Y + High));
 						FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 1, Geometry.ToPaintGeometry(), StemLine, ESlateDrawEffect::None, Shadow, true, 3.2f);
 						FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 2, Geometry.ToPaintGeometry(), StemLine, ESlateDrawEffect::None, RimInk, true, 1.4f);
 					}
