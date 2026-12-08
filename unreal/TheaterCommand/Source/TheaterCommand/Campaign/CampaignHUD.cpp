@@ -3626,7 +3626,11 @@ namespace
 				TArray<FVector2D> Points = Mark.Line;
 				if (Mark.bClosed && Points.Num() > 2)
 				{
-					Points.Add(Points[0]);
+					// (The Mac, 8 December 2026: OPEN THE TOWN crashed here. Add(Points[0]) hands the array a reference into
+					// itself, and a full array moves before it copies, which the engine's check stops. The corner is copied
+					// out first.)
+					const FVector2D First = Points[0];
+					Points.Add(First);
 				}
 				if (Points.Num() >= 2)
 				{
@@ -11523,7 +11527,7 @@ namespace
 							return FReply::Handled();
 						})
 						[
-							SNew(STextBlock).Text(FText::FromString(Town.Free > 0 ? FString::Printf(TEXT("%s %d"), *Town.Town, Town.Free) : Town.Town)).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(Town.bHere ? BrightBrass : Cream)
+							SNew(STextBlock).Text(FText::FromString(Town.Free > 0 ? FString::Printf(TEXT("%s %d"), *Town.Town, Town.Free) : Town.Town)).Font(Font(Town.bHere ? TEXT("Bold") : TEXT("Regular"), 9)).ColorAndOpacity(Town.bHere ? OnBrass : Cream) // (the Mac's pictures: brass on the lit brass chip was blank)
 						]
 					];
 				}
@@ -11588,19 +11592,37 @@ namespace
 						]
 					];
 				}
-				// (what it earns, big, where it pays; else what it does; where it cannot go up, why)
+				// (what it earns, big, where it pays, "a month" beside it and the rest under it; else what it does; where it cannot
+				// go up, why. The Mac's pictures, 8 December 2026: "a month, more at war" wrapped over the figure.)
+				FString PerMonth = Card.Does, Besides;
+				if (!Card.Does.Split(TEXT(", "), &PerMonth, &Besides))
+				{
+					PerMonth = Card.Does;
+					Besides.Reset();
+				}
 				TSharedRef<SWidget> Says = Card.Gain > 0 && !bNot
-					? StaticCastSharedRef<SWidget>(SNew(SHorizontalBox)
-						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)
+					? StaticCastSharedRef<SWidget>(SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()
 						[
-							SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("+%d"), Card.Gain))).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(Gain)
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)
+							[
+								SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("+%d"), Card.Gain))).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(Gain)
+							]
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(3.0f, 0.0f, 0.0f, 1.0f)
+							[
+								SNew(STextBlock).Text(FText::FromString(PerMonth)).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(Muted)
+							]
 						]
-						+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Bottom).Padding(3.0f, 0.0f, 0.0f, 1.0f)
+						+ SVerticalBox::Slot().AutoHeight()
 						[
-							SNew(STextBlock).Text(FText::FromString(Card.Does)).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(Muted).AutoWrapText(true)
+							SNew(STextBlock).Text(FText::FromString(Besides)).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(Muted).AutoWrapText(true)
+							.Visibility(Besides.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible)
 						])
 					: StaticCastSharedRef<SWidget>(SNew(STextBlock).Text(FText::FromString(bNot ? Card.Why : Card.Does)).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(bNot ? Faint : Muted).AutoWrapText(true));
-				const FString When = Card.When.IsEmpty() ? FString() : Card.When == TEXT("NOW") ? FString(Card.bOk ? TEXT("BUILD NOW") : TEXT("PAID FOR NOW")) : FString::Printf(TEXT("YOURS IN %s"), *Card.When);
+				// (The Mac's pictures: "YOURS IN JAN 1940" was cut at the card's edge. A month with its year goes under the words.)
+				const FString When = Card.When.IsEmpty() ? FString() : Card.When == TEXT("NOW") ? FString(Card.bOk ? TEXT("BUILD NOW") : TEXT("PAID FOR NOW"))
+					: Card.When.Contains(TEXT(" ")) ? FString::Printf(TEXT("YOURS IN\n%s"), *Card.When) : FString::Printf(TEXT("YOURS IN %s"), *Card.When);
 				const FString Tip = FString::Printf(TEXT("%s  ·  %s\n%s%s"), *Card.Name, *Card.Label, *Card.Tip, Card.Why.IsEmpty() ? TEXT("") : *FString::Printf(TEXT("\n%s"), *Card.Why));
 				return SNew(SBox).WidthOverride(CardWide)
 					[
@@ -11632,8 +11654,8 @@ namespace
 							[
 								SNew(SBox).MinDesiredHeight(14.0f)
 								[
-									SNew(STextBlock).Text(FText::FromString(Card.Name)).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity(bNot ? Faint : Card.bOk || Card.bPoor ? Cream : Muted)
-									.AutoWrapText(true).LineHeightPercentage(0.95f)
+									SNew(STextBlock).Text(FText::FromString(Card.Name)).Font(Font(TEXT("Bold"), 9)).ColorAndOpacity(bNot ? Faint : Card.bOk || Card.bPoor ? Cream : Muted)
+									.AutoWrapText(true).LineHeightPercentage(0.95f).WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping) // (the Mac's pictures: "Fortificatio")
 								]
 							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 1.0f, 1.0f, 0.0f)
@@ -11665,55 +11687,80 @@ namespace
 						]
 					];
 			};
-			FBoardShelf Money, Forces, Not;
+			FBoardShelf Money, Forces;
 			Money.Head = TEXT("MORE MONEY");
 			Forces.Head = TEXT("STRONGER FORCES");
-			Not.Head = TEXT("NOT HERE");
-			int32 Open = 0;
+			int32 Open = 0, Shown = 0;
+			TArray<FString> NotHere;
 			for (const FBoardCard& Card : Board.Cards)
 			{
+				if (Card.Shelf == TEXT("not"))
+				{
+					// (The Mac's pictures, 8 December 2026: a shelf of locked cards made the board a row taller for a word.
+					// What cannot go up here is a line under the cards, with why.)
+					NotHere.Add(Card.Why.IsEmpty() ? Card.Name : FString::Printf(TEXT("%s (%s)"), *Card.Name, *Card.Why.TrimChar(TEXT('.'))));
+					continue;
+				}
 				Open += Card.bOk ? 1 : 0;
-				(Card.Shelf == TEXT("money") ? Money : Card.Shelf == TEXT("not") ? Not : Forces).Cards.Add(MakeCard(Card));
+				++Shown;
+				(Card.Shelf == TEXT("money") ? Money : Forces).Cards.Add(MakeCard(Card));
 			}
 			Money.Empty = TEXT("Nothing here would add to the month's money now.");
 
-			// As many cards to a row as there is room for between the panel and the NOW shelf on the left and the small map on
-			// the right (the troops board's measure: the shelves scroll where they would stand taller than the doors allow).
-			const double Room = BoardRight() - 24.0 - 406.0 - 40.0 - 33.0 - NowWide;
-			const int32 Across = FMath::Clamp(static_cast<int32>(Room / (CardWide + 6.0)), 3, 8);
-			Money.Across = Forces.Across = Not.Across = Across;
+			// As many cards to a row as there is room for beside the panel and the NOW shelf. (The Mac's pictures, 8 December
+			// 2026: held to the troops board's measure, short of the small map, Stockholm's eleven cards stood three to a row,
+			// five rows high, and the board climbed to the doors and over the small map.) Where the board, laid out to the
+			// screen's right edge, stays below the small map, it takes the whole width: Stockholm's board is two rows then.
+			// Else it keeps short of the small map, as the troops board does, and its shelves scroll under the doors.
+			const double ScreenWide = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().X : 0.0;
+			const double ScreenHigh = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y : 0.0;
+			const double Beside = 24.0 + 406.0 + 40.0 + 33.0 + NowWide; // (the screen's margin, the panel, the board's padding, the hairline, NOW)
+			const int32 Most = FMath::Max3(3, Money.Cards.Num(), Forces.Cards.Num());
+			auto AcrossTo = [&](double Right) { return FMath::Clamp(static_cast<int32>((Right - Beside + 6.0) / (CardWide + 6.0)), 3, Most); };
+			auto RowsOf = [](const FBoardShelf& One, int32 Across) { return FMath::DivideAndRoundUp(FMath::Max(1, One.Cards.Num()), Across); };
+			int32 Across = AcrossTo(BoardRight());
+			const FBox2D Small = InFrame(SmallMapPiece);
+			const int32 Wider = AcrossTo((ScreenWide > 200.0 ? ScreenWide : 1477.0) - 24.0);
+			if (Wider > Across)
+			{
+				// (the board's height at that width: its head, rule and hint 111, each shelf's head 26 and its rows of cards 176)
+				const double Shelves = 26.0 * 2.0 + 8.0 + 176.0 * (RowsOf(Money, Wider) + RowsOf(Forces, Wider)) + (NotHere.Num() > 0 ? 30.0 : 0.0);
+				const double Top = (ScreenHigh > 200.0 ? ScreenHigh : 900.0) - 24.0 - 111.0 - FMath::Max(Shelves, 330.0);
+				if (!Small.bIsValid || Top > Small.Max.Y + 12.0)
+				{
+					Across = Wider;
+				}
+			}
+			Money.Across = Forces.Across = Across;
+			const float ShelfWide = Across * (CardWide + 6.0f) - 6.0f;
 			FBoardShelf Shelf;
 			Shelf.Head = TEXT("BUILD HERE");
-			Shelf.Figure = FString::Printf(TEXT("what each one earns or does, a month  ·  %d can go up now"), Open);
+			Shelf.Figure = FString::Printf(TEXT("%d of %d can go up now"), Open, Shown);
 			Shelf.Across = 1;
-			if (Money.Cards.Num() + Not.Cards.Num() <= Across && Not.Cards.Num() > 0)
+			Shelf.Cards.Add(BoardShelf(Money));
+			if (Forces.Cards.Num() > 0)
 			{
-				// (the money and what cannot go up here share the first row, where there is room)
-				Money.Across = FMath::Max(1, Money.Cards.Num());
-				Not.Across = FMath::Max(1, Not.Cards.Num());
-				Shelf.Cards.Add(SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top)[BoardShelf(Money)]
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(18.0f, 0.0f, 0.0f, 0.0f)[BoardShelf(Not)]);
-				if (Forces.Cards.Num() > 0)
-				{
-					Shelf.Cards.Add(SNew(SBox).Padding(FMargin(0.0f, 8.0f, 0.0f, 0.0f))[BoardShelf(Forces)]);
-				}
+				Shelf.Cards.Add(SNew(SBox).Padding(FMargin(0.0f, 8.0f, 0.0f, 0.0f))[BoardShelf(Forces)]);
 			}
-			else
+			if (NotHere.Num() > 0)
 			{
-				Shelf.Cards.Add(BoardShelf(Money));
-				if (Forces.Cards.Num() > 0)
-				{
-					Shelf.Cards.Add(SNew(SBox).Padding(FMargin(0.0f, 8.0f, 0.0f, 0.0f))[BoardShelf(Forces)]);
-				}
-				if (Not.Cards.Num() > 0)
-				{
-					Shelf.Cards.Add(SNew(SBox).Padding(FMargin(0.0f, 8.0f, 0.0f, 0.0f))[BoardShelf(Not)]);
-				}
+				Shelf.Cards.Add(SNew(SBox).WidthOverride(ShelfWide).Padding(FMargin(0.0f, 10.0f, 0.0f, 0.0f))
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 1.0f, 8.0f, 0.0f)
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("NOT HERE"))).Font(SmallCaps()).ColorAndOpacity(Muted)
+						]
+						+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Top)
+						[
+							SNew(STextBlock).Text(FText::FromString(FString::Join(NotHere, TEXT("  ·  ")))).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Faint).AutoWrapText(true)
+						]
+					]);
 			}
 
+			// (the hint short: the board is as wide as its longest line, and a long one pushed it over the small map)
 			LayOutBoardFrame(UnitBoardBox.ToSharedRef(), Tag, Board.Town, TEXT("BUILD"), Now, Shelf,
-				TEXT("Click a card to build it here. A town building takes a free plot; works such as factories need none. An amber price is more than you hold today: the month under it is when your savings reach it."));
+				TEXT("Click a card to build it here. An amber price: the month under it is when your savings reach it."));
 		}
 
 		/** (tc.UI.UnitBoard) How wide the army's rows of cards stand: the cards laid end to end, or the room the screen has, whichever is less. */
@@ -18633,10 +18680,17 @@ namespace
 							SNew(SImage).Image(Sign).ColorAndOpacity(Brass)
 						]
 					]
+					// (The Mac's pictures, 8 December 2026: "Engineer corps 1,80" lost its price's last figures in the narrow
+					// column. The name wraps; the price keeps its own room at the right.)
 					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 					[
-						SNew(STextBlock).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Cream)
-						.Text(FText::FromString(bBuy ? FString::Printf(TEXT("%s  %s"), *Step.Buy, *Cash(Step.Cost)) : FString()))
+						SNew(STextBlock).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Cream).AutoWrapText(true)
+						.Text(FText::FromString(bBuy ? Step.Buy : FString()))
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)
+					[
+						SNew(STextBlock).Font(Typed(10)).ColorAndOpacity(Muted)
+						.Text(FText::FromString(bBuy ? Cash(Step.Cost) : FString()))
 					]
 				];
 			}
