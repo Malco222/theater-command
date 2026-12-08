@@ -1227,6 +1227,60 @@ namespace
 		LayCard(Sell, Seller, KitMeasure, 1.0, Card);
 		CHECK(Card.Rows == 0 && TextNamed(Card, "No bids yet.") && Card.Buttons.size() == 1 && Card.Buttons[0].Act == EAct::Nobody && TextNamed(Card, "SELL TO NOBODY"));
 
+		// (Release 2, split the sale; Brian 8 December 2026 23:03Z.) With the switch on, the seller's card has "Sell half to
+		// each" over the foot, the same quiet button at the card's right: live where a bid stands from each side.
+		FBook Halves = Seller;
+		Halves.Nations.push_back(Nation("FRA", "France", "French", -1));
+		FRow Half = Sell;
+		Half.Round = Round({ { "GER", 3.0 }, { "FRA", 2.0 } }, std::nullopt, "It is yours to sell.", true);
+		Half.Split = std::string();
+		LayCard(Half, Halves, KitMeasure, 1.0, Card);
+		CHECK(Card.Buttons.size() == 4 && Card.Buttons[2].Act == EAct::Split && Card.Buttons[2].bLive && Card.Buttons.back().Act == EAct::Nobody);
+		CHECK(Near(Card.Buttons[2].At.Right(), 11.0 + 208.0) && Card.Buttons[2].At.Bottom() <= Card.Buttons.back().At.Y + 1e-9);
+		if (const FDraw* Words = TextNamed(Card, "SELL HALF TO EACH"))
+		{
+			CHECK(Words->Fill.Srgb == Kit::Ink600 && Words->Font.Spacing == 100);
+		}
+		else
+		{
+			CHECK(false);
+		}
+		// One side alone bids: the button stands dim and cannot be pressed, and the hint says why.
+		Half.Round = Round({ { "GER", 3.0 } }, std::nullopt, "It is yours to sell.", true);
+		Half.Split = std::string("A sale is split only between the two sides: a bid has to stand from each.");
+		LayCard(Half, Halves, KitMeasure, 1.0, Card);
+		CHECK(Card.Buttons.size() == 3 && Card.Buttons[1].Act == EAct::Split && !Card.Buttons[1].bLive && Card.Buttons.back().Act == EAct::Nobody);
+		if (const FDraw* Words = TextNamed(Card, "SELL HALF TO EACH"))
+		{
+			CHECK(Words->Fill.Srgb == Kit::DimInk);
+		}
+		else
+		{
+			CHECK(false);
+		}
+		bool bWhy = false;
+		for (const FDraw* Line : TextsInFace(Card, HintFace(1.0), Kit::HintInk))
+		{
+			bWhy = bWhy || Line->Text.rfind("A sale is split", 0) == 0;
+		}
+		CHECK(bWhy);
+		// The switch off (no split on the card): the card as it was.
+		Half.Split.reset();
+		LayCard(Half, Halves, KitMeasure, 1.0, Card);
+		CHECK(Card.Buttons.size() == 2 && !TextNamed(Card, "SELL HALF TO EACH"));
+		// A term sold half to each side names both buyers, on one line no wider than the card.
+		Half.Buyer = "GER";
+		Half.HalfBuyer = "FRA";
+		Half.MonthsLeft = 1;
+		LayCard(Half, Halves, KitMeasure, 1.0, Card);
+		bool bHeld = false;
+		for (const FDraw* Line : TextsInFace(Card, HeldFace(1.0), Kit::HeldInk))
+		{
+			bHeld = bHeld || (Line->Text.rfind("half to Germany, half to France", 0) == 0 && Line->At.W <= 208.0 + 1e-9);
+		}
+		CHECK(bHeld);
+		CHECK(HeldLine(Half, Halves) == "half to Germany, half to France, 12 of 12 months");
+
 		// Why the viewer may not bid leads the hint, two lines at most.
 		FRow Cannot = RowOf(Book, "por-wolfram");
 		Cannot.Round = Round({ { "GER", 2.0 } }, std::nullopt, "No way is open for the goods between Switzerland and the United Kingdom, and none will be while the sea is closed to them and the passes are shut.");

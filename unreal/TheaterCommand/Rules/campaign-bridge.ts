@@ -188,7 +188,9 @@ import type { BattleReport, Build, Corps, Game, Kind, Posture, Region } from '..
 import { seaWhat, seaWhere } from '../../../src/campaign/sea-words';
 import { patrolLoss } from '../../../src/campaign/seapatrol';
 import { bargainCalls } from './bargains-look';
-import { bargainRules, setBargains } from '../../../src/campaign/bargains';
+import { bargainRules, setBargains, setSplitSale, splitSaleOn, SPLIT } from '../../../src/campaign/bargains';
+import { WATCH, keepsWatch, orderWatch, setWatch, watchCost, watchOn, whyNoWatch } from '../../../src/campaign/watch';
+import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
 import { columnsOn as columnsAreOn, columnsSettable, columnsView, setColumns } from '../../../src/campaign/columns';
 import { nicknamesOn, setNicknames } from '../../../src/campaign/nicknames';
 import { airNamesOn, setAirNames } from '../../../src/campaign/airnames';
@@ -1155,6 +1157,8 @@ function drawView(step = false) {
     intercepts: interceptsOn(s),
     // (Release 2, bargains.ts; Brian 8 December 2026) Whether the neutrals sell their goods to the countries at war.
     bargains: bargainRules(s),
+    // (Release 2; Brian 8 December 2026 23:03Z, "do all 3") Split the sale, the border watch, surplus arms: the switches as set.
+    splitSale: splitSaleOn(s), borderWatch: watchOn(s), surplusArms: surplusOn(s),
     // (Release 2, townqueue.ts) Whether the player can queue the next buildings for his towns.
     townQueue: townQueueOn(s),
     // (Release 2, citydefences.ts) Whether searchlights can be built, the guns fight by night by what they see and a
@@ -5281,6 +5285,8 @@ function pagesOf(s: Game): { id: string; label: string }[] {
   try { if (pictureGov(s)?.mine) out.push({ id: 'cabinet', label: 'THE CABINET' }); } catch { /* no government in this game */ }
   // Towns to build up and trade agreements (the grand campaign).
   if (pictureTrade(s)) out.push({ id: 'trade', label: 'TRADE AGREEMENTS' });
+  // (Release 2, surplus.ts and watch.ts) A smaller country's arms from abroad and its border watch.
+  if (abroadPage(s)) out.push({ id: 'abroad', label: 'ARMS AND THE BORDER' });
   if (homeFrontOn() && s.nations[s.human]?.alive && townBuildings(s, s.nations[s.human].capital)) out.push({ id: 'home', label: 'THE HOME FRONT' });
   if (s.nations[s.human] && townBuildings(s, s.nations[s.human].capital)) out.push({ id: 'towns', label: 'TOWNS TO BUILD UP' });
   if (pictureDamaged(s).length) out.push({ id: 'repairs', label: 'DAMAGED TOWNS' });
@@ -6765,6 +6771,61 @@ function atomPage(s: Game): Page | null {
 }
 
 /**
+ * (Release 2; Brian, 8 December 2026 23:03Z, "do all 3") ARMS AND THE BORDER: a smaller country's purchases from a
+ * great power's old stocks (surplus.ts) and the watch on its frontier (watch.ts). Null where neither applies.
+ */
+function abroadPage(s: Game): Page | null {
+  const nat = s.human;
+  const me = nat ? s.nations[nat] : null;
+  if (!nat || !me?.alive) return null;
+  const buys = surplusBuyer(s, nat);
+  const watchable = watchOn(s) && whyNoWatch(s, nat) === null;
+  if (!buys && !watchable) return null;
+  const up = humanUp(s) && !onEve(s);
+  const notUp = 'It is not your month.';
+  const sections: Page['sections'] = [];
+  const top: PageButton[] = [];
+  if (buys) {
+    const offers = surplusOffers(s, nat);
+    const sellers = [...new Set(offers.map((o) => o.seller))];
+    const rows: PageRow[] = sellers.map((seller) => ({
+      nat: seller, title: `FROM ${theName(s, seller).toUpperCase()}${/S$/i.test(theName(s, seller)) ? "'" : "'S"} OLD STOCKS`,
+      lines: offers.filter((o) => o.seller === seller).map((o) => `${o.kind === 'ftr' ? `${surplusCount()} older fighters` : 'A corps of older tanks'}: ${moneyWords(o.cost)}, arriving in ${o.months} months.`),
+      buttons: offers.filter((o) => o.seller === seller).map((o) => ({
+        label: o.kind === 'ftr' ? 'BUY FIGHTERS' : 'BUY TANKS', act: `surplus:buy:${seller}:${o.kind}`, ok: up && o.why === null,
+        tip: !up ? notUp : o.why ?? `${o.kind === 'ftr' ? `${surplusCount()} fighters` : 'A tank corps, crewed by your own men'} from ${theName(s, seller)}, for ${moneyWords(o.cost)}. If ${theName(s, seller)} goes to war before they arrive, it keeps them and the money comes back.`,
+      })),
+    }));
+    for (const o of surplusOrders(s, nat)) rows.push({ nat: o.seller, title: o.name.toUpperCase(), lines: [`On the way from ${theName(s, o.seller)}: arrives in ${o.arrives}.`], buttons: [] });
+    sections.push({
+      heading: 'ARMS FROM ABROAD',
+      text: sellers.length
+        ? `A great power at war with nobody sells from its old stocks: the fighters it is retiring, or older tanks, at ${Math.round(SURPLUS.price * 100)}% of what the same would cost you new. They arrive ${SURPLUS.months.ftr} months (fighters) or ${SURPLUS.months.arm} months (tanks) later, ${Math.round(SURPLUS.worn * 100)}% of them fit to fight. Tanks need no technology of yours. One order of each kind at a time.`
+        : 'No great power sells from its old stocks now: every one is at war, or stands with your enemies.',
+      rows,
+    });
+  }
+  if (watchable) {
+    const kept = keepsWatch(s, nat);
+    const cost = watchCost(s, nat);
+    sections.push({
+      heading: 'THE BORDER WATCH',
+      text: `Men on every road in, for ${Math.round(WATCH.share * 100)}% of your income a month (${moneyWords(cost)} now). While the watch is kept nobody catches you by surprise when war comes, and a great power needs ${WATCH.odds === 2 ? 'twice' : `${WATCH.odds} times`} the odds before it presses a claim on your ground. Claims on a neutral's ground are pressed only at the Loose and Anything goes settings of the history dial. It stands down by itself if you go to war or the treasury falls into debt.`,
+      rows: [{ nat, title: kept ? 'THE WATCH IS KEPT' : 'NO WATCH IS KEPT', lines: [kept ? `It costs ${moneyWords(cost)} this month.` : 'Your frontier is guarded only by the troops that stand on it.'], buttons: [] }],
+    });
+    top.push(kept
+      ? { label: 'STAND THE WATCH DOWN', act: 'watch:off', ok: up, tip: !up ? notUp : 'Save the money: the frontier is left to the troops that stand on it.' }
+      : { label: 'KEEP A WATCH', act: 'watch:on', ok: up, tip: !up ? notUp : `Costs ${moneyWords(cost)} a month at today's income.` });
+  }
+  return {
+    id: 'abroad', title: 'ARMS AND THE BORDER',
+    headline: buys && watchable ? 'Older arms from the great powers, and a watch on your frontier' : buys ? 'Older arms from the great powers' : 'A watch on your frontier',
+    note: 'Every country plays by the same rules.',
+    top, sections,
+  };
+}
+
+/**
  * (Release 2, columns.ts and logistics.ts) The supply columns: what last month's columns brought the corps beyond the
  * railhead and what caught them, the front the lorries go to first, and the forward dumps.
  */
@@ -7853,7 +7914,7 @@ function page(id: string, region = -1) {
     : id === 'airfield' ? airfieldPage(s, region)
     : part[0] === 'raid' ? raidPage(s, part[1] as AirMission, Number(part[2]))
     : part[0] === 'rebase' ? rebasePage(s, Number(part[1])) : part[0] === 'fold' ? foldPage(s, Number(part[1]))
-    : id === 'offers' ? offersPage(s) : null;
+    : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : null;
   // (Release 2, atom.ts) THE ATOMIC PROJECT opened with a bomb in hand: the chip under END THE MONTH has done its work.
   if (p && id === 'atom' && s.human) { const a = s.nations[s.human]?.atom; if (a && (a.bombs ?? 0) > 0) a.seen = s.turn; }
   // An air group's row carries a large picture of its own machine, wherever the row is of an air group by name:
@@ -8606,6 +8667,46 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       // (The design director, 18:51Z: words true by the code. Rest is one fact, read by morale and wear alike.)
       ? `Worn out in the line is on: every month a corps fights, or marches or goes without supply with the enemy next door, it loses a little of its edge, up to ${Math.round(WORN.most * 100)}% weaker. A whole month in supply with no march and no fight brings it all back, even in the line. The same for every army.`
       : 'Worn out in the line is off: every corps has its edge back.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'splitsalerule') {
+    // (Release 2, bargains.ts; Brian 8 December 2026 23:03Z) Split the sale, switched in any month.
+    ok = setSplitSale(s, part[1] === 'on') === (part[1] === 'on');
+    note = splitSaleOn(s)
+      ? `Split the sale is on: when bids stand from both sides for a neutral's goods, the seller may sell half to each. Each side's best bidder takes half the goods for half its bid, and neither side's patience with the seller falls for it.${bargainRules(s) ? '' : ' It works only with Neutral war sales on.'}`
+      : 'Split the sale is off: a neutral sells each of its goods to one buyer.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'borderwatchrule') {
+    // (Release 2, watch.ts; Brian 8 December 2026 23:03Z) The border watch, switched in any month.
+    ok = setWatch(s, part[1] === 'on') === (part[1] === 'on');
+    note = watchOn(s)
+      ? `The border watch is on: a country at peace outside both alliances may pay ${Math.round(WATCH.share * 100)}% of its income a month to man its frontier. While it does, nobody catches it by surprise, and a great power needs ${WATCH.odds === 2 ? 'twice' : `${WATCH.odds} times`} the odds before it presses a claim on its ground.`
+      : 'The border watch is off: no country keeps one, and none is paid for.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'surplusrule') {
+    // (Release 2, surplus.ts; Brian 8 December 2026 23:03Z) Surplus arms, switched in any month.
+    ok = setSurplus(s, part[1] === 'on') === (part[1] === 'on');
+    note = surplusOn(s)
+      ? `Surplus arms are on: a smaller country may buy a great power's older fighters or tanks at ${Math.round(SURPLUS.price * 100)}% of their price new, from any great power at war with nobody. They arrive ${SURPLUS.months.ftr} to ${SURPLUS.months.arm} months later, ${Math.round(SURPLUS.worn * 100)}% of them fit to fight. See ARMS AND THE BORDER in the foreign office.`
+      : 'Surplus arms are off: nothing new is bought from old stocks. What is on the way still comes.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'watch' && (part[1] === 'on' || part[1] === 'off')) {
+    // (Release 2, watch.ts) The player keeps a watch on his frontier, or stands it down.
+    const nat = s.human;
+    const why = !nat || !humanUp(s) || onEve(s) ? 'It is not your month.' : orderWatch(s, nat, part[1] === 'on');
+    ok = why === null;
+    note = why ?? (part[1] === 'on' ? `The border watch is kept: men on every road in, at ${moneyWords(watchCost(s, nat!))} a month.` : 'The border watch stands down.');
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'surplus' && part[1] === 'buy') {
+    // (Release 2, surplus.ts) The player buys from a great power's old stocks: 'surplus:buy:<seller>:<ftr|arm>'.
+    const nat = s.human;
+    const why = !nat || !humanUp(s) || onEve(s) ? 'It is not your month.' : orderSurplus(s, nat, part[2], part[3] as SurplusKind);
+    ok = why === null;
+    note = why ?? `Ordered from ${theName(s, part[2])}'s old stocks: ${part[3] === 'ftr' ? `${surplusCount()} fighters arrive in ${SURPLUS.months.ftr} months` : `a corps of tanks arrives in ${SURPLUS.months.arm} months`}. If ${theName(s, part[2])} goes to war first, it keeps them and the money comes back.`;
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'bargainsrule') {
@@ -9926,6 +10027,11 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // war takes it too, from the month it is switched. Brian, 8 December 2026, as Sweden: "couldnt build any units": the
   // ore Sweden sells to the countries at war pays for its army, as it did.)
   bargainsrule: (s) => setBargains(s, true),
+  // (Release 2: Brian's "do all 3" of 8 December 2026 23:03Z, each switched in any month: split the sale, the border
+  // watch, surplus arms.)
+  splitsalerule: (s) => setSplitSale(s, true),
+  borderwatchrule: (s) => setWatch(s, true),
+  surplusrule: (s) => setSurplus(s, true),
 };
 function r2Ship(ids: string[]) {
   const s = game();

@@ -83,6 +83,13 @@ namespace Bargains
 		FCargo Cargo;
 		/** The seller's public leaning, -100 (the Allies) to +100 (the Axis). */
 		double Lean = 0;
+		/**
+		 * (Release 2, split the sale; Brian 8 December 2026 23:03Z.) The buyer of the other half where the term is sold half
+		 * to each side ("" for a whole sale); and on the seller's own card while the switch is on, whether it may sell half
+		 * to each: "" it may, else why not (unset where the switch is off, or the viewer is not the seller).
+		 */
+		std::string HalfBuyer;
+		std::optional<std::string> Split;
 		/** The line the goods follow, seller first (empty where nothing is drawn); the sea where most are lost; where it was cut. */
 		FPath Path;
 		std::optional<FSeaMark> Loss, Cut;

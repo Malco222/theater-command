@@ -550,6 +550,19 @@ namespace Bargains
 				R.Cargo.Pp = MaybeNumber(*C, "pp");
 			}
 			R.Lean = NumberOf(V, "lean");
+			R.HalfBuyer = TextOf(V, "halfBuyer");
+			// (split the sale: null, he may split; a reason, why not; left out, no split on this card)
+			if (const FValue* Split = V.Get("split"))
+			{
+				if (Split->IsString())
+				{
+					R.Split = Split->Text;
+				}
+				else if (Split->Kind == FValue::EKind::Null)
+				{
+					R.Split = std::string();
+				}
+			}
 			const std::vector<FValue>& Flat = ListOf(V, "path");
 			R.Path.reserve(Flat.size() / 2);
 			for (size_t K = 0; K + 1 < Flat.size(); K += 2)

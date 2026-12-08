@@ -312,6 +312,11 @@ export interface BargainHeld {
   shut?: number;
   /** A round of bids: the month it opened, each bidder's offer a month, and the month the seller in the player's seat was reminded. */
   round?: { opened: number; bids: Record<string, number>; reminded?: number };
+  /**
+   * (Release 2, split the sale; Brian 8 December 2026) The term's other buyer when the seller sold half to each side:
+   * its bid, and how its half goes. 'buyer' then has the other half. Absent for a term sold whole.
+   */
+  half?: { buyer: string; price: number; way: 'land' | 'sea' | 'none'; seas: number[]; lost: number; share: number; shut?: number };
 }
 
 /** Every bargain's state, and each great power's patience with a seller that feeds its enemy. */
@@ -407,6 +412,8 @@ export interface Build {
   cadre?: number;
   /** A wing bought abroad (arsenal.json smallAir.abroad): the great power that sells it. */
   from?: string;
+  /** (Release 2, surplus arms; surplus.ts) Bought from this great power's old stocks: paid back if it is at war before they arrive. */
+  surplus?: string;
   /** Its fighters' type, the seller's in production in the order month (the switch 'Fighter types'; the design director, 23 Nov 07:00Z). */
   mark?: string;
 }
