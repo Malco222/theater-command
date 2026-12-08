@@ -1,8 +1,8 @@
 # The three boards' places as they were before (run with -TheaterR2Without=boards and without -TheaterBoards): the top
-# bar's ARSENAL and LEDGER, Stockholm's panel on its BUILD list, its town plan, and the ledger.
+# bar's ARSENAL and LEDGER, Stockholm's panel on its BUILD list, its town card (OPEN THE TOWN), and the ledger.
 start	SWE 1939-09 seed 1
 key	space
 open-page	buildboard
-press	TOWN PLAN
+press	OPEN THE TOWN
 close
 open-page	ledger

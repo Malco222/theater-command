@@ -25,3 +25,7 @@ open-page	buildboard
 press	Market hall
 # 010: the MONEY board after the order
 open-page	ledger
+# 011-012: Stockholm's panel again, then OPEN THE TOWN on its street: the town card with its plots outlined (this
+# crashed the game before the fix of 9 December 2026: the outline's last corner)
+open-page	buildboard
+press	OPEN THE TOWN
