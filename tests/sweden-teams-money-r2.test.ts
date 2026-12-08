@@ -6,10 +6,17 @@
 //     it can take.
 //  2. Sweden at peace earns about 554 a month and begins with one month's earnings; the cheapest corps costs 1,800. The
 //     build screens said how far short the treasury was; they now say how many months of saving that is.
+//  3. Brian's "yes" (8 December 2026) to the neutrals' war sales (bargains.ts, his yes of 22 November): on in the 3D
+//     ship list, with its own switch in Options. Sweden sells its ore to Germany and earns about 900 a month.
 import { describe, expect, it } from 'vitest';
 import { createGame } from '../src/campaign/game';
 import { startOpen } from '../src/campaign/staff';
 import { startResearch, whyNotResearch } from '../src/campaign/tech';
+import { bargainRules } from '../src/campaign/bargains';
+import { loadGame } from '../src/campaign/save';
+import type { Game } from '../src/campaign/types';
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Call = (...a: unknown[]) => any;
@@ -100,5 +107,41 @@ describe('the town plan says how many months of saving a building is (Brian: "i 
     TC().endMonth();
     const later = (TC().page('town:126', -1) as typeof page).sections.find((x) => x.heading === 'WHAT CAN BE BUILT HERE')!.rows;
     for (const r of later) expect(r.buttons.find((x) => x.label === 'BUILD')!.ok, r.title).toBe(true);
+  });
+});
+
+describe('the neutrals\' war sales, on in the 3D ship list with a switch in Options', () => {
+  it('pays Sweden for its ore from the first month, and the player\'s off stays off', () => {
+    TC().start({ human: 'SWE', view: 'grand', world: true, from: 1 });
+    const read = (): Game => loadGame((TC().save() as { text: string }).text)!;
+    const peace = (TC().ledger() as { net: number }).net;
+    expect(bargainRules(read())).toBe(false);
+    expect(TC().r2Ship(['bargainsrule'])).not.toBeNull();
+    expect(bargainRules(read())).toBe(true);
+    const sales = (TC().ledger() as { net: number }).net;
+    expect(sales).toBeGreaterThan(peace + 250);
+    // Engineers or a fighter wing (1,800) in November 1939, two months sooner than without.
+    TC().endMonth(); TC().endMonth();
+    expect((TC().arsenal(-1) as { offers: { key: string; why?: string }[] }).offers.some((o) => o.key === 'corps:eng' && !o.why)).toBe(true);
+
+    const off = TC().act('bargainsrule:off') as { ok: boolean; note: string; view: { bargains: boolean } };
+    expect(off.ok).toBe(true);
+    expect(off.view.bargains).toBe(false);
+    expect(off.note).toMatch(/^Neutral war sales are off/);
+    expect(TC().r2Ship(['bargainsrule'])).toBeNull();
+    expect(bargainRules(read())).toBe(false);
+    const on = TC().act('bargainsrule:on') as { ok: boolean; view: { bargains: boolean } };
+    expect(on.ok).toBe(true);
+    expect(on.view.bargains).toBe(true);
+  });
+
+  it('the Options row, the view field and the ship list name the same switch', () => {
+    const src = (p: string): string => (readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/${p}`, import.meta.url), 'utf8') as string);
+    expect(src('Release2Ship.cpp')).toMatch(/\{ TEXT\("bargains"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("bargainsrule"\), true,/);
+    const pc = src('Campaign/CampaignPlayerController.cpp');
+    expect(pc).toContain('Add(TEXT("bargainsrule"), TEXT("Neutral war sales")');
+    expect(pc).toContain('Id == TEXT("bargainsrule") ? Now.bBargains');
+    expect(pc).toContain('|| Id == TEXT("bargainsrule"))');
+    expect(src('Campaign/CampaignSession.cpp')).toContain('TryGetBoolField(TEXT("bargains"), Out.bBargains)');
   });
 });

@@ -1359,6 +1359,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("wornOut"), Out.bWornOut); // (release 2, wornout.ts)
 	Object->TryGetBoolField(TEXT("fieldHospitals"), Out.bFieldHospitals); // (release 2, fieldhospitals.ts)
 	Object->TryGetBoolField(TEXT("intercepts"), Out.bIntercepts); // (release 2, intercepts.ts)
+	Object->TryGetBoolField(TEXT("bargains"), Out.bBargains); // (release 2, bargains.ts: the neutrals' war sales)
 	Object->TryGetBoolField(TEXT("townQueue"), Out.bTownQueue); // (release 2, townqueue.ts)
 	Object->TryGetBoolField(TEXT("cityDefences"), Out.bCityDefences); // (release 2, citydefences.ts)
 	Object->TryGetBoolField(TEXT("r2Switches"), Out.bR2Switches);

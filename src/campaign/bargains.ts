@@ -699,6 +699,20 @@ export function startBargains(g: Game): void {
 }
 
 /**
+ * The Options switch (release 2; Brian, 8 December 2026: "yes" to the neutrals' war sales, asked as Sweden). On opens the
+ * bargains as startBargains does, or takes up again a book kept from an earlier "on"; off stops every sale and bid from
+ * that month (the book is kept, unread, so the save stays whole and a later "on" goes on from it). Any month of a grand
+ * campaign. Returns whether the bargains are on after the switch.
+ */
+export function setBargains(g: Game, on: boolean): boolean {
+  if (g.flags.open !== 1) return bargainRules(g);
+  if (!on) g.flags.bargains = 0;
+  else if (g.bargains) g.flags.bargains = 1;
+  else startBargains(g);
+  return bargainRules(g);
+}
+
+/**
  * The agreements standing on a campaign's first day, by the record: every row with no term yet whose record names a
  * buyer that day. Run as the bargains open, and again once a new campaign's dial is set (turn.ts orderHistory, fresh):
  * a campaign begun in 1940 or 1941 is opened before its stop is, and the record's buyers are read at that stop.
