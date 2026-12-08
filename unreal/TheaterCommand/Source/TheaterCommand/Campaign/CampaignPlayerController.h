@@ -1136,6 +1136,12 @@ public:
 	 * province panel, not a bar that stands whenever the town is picked; Esc or its close puts it away.
 	 */
 	static bool IsTownCardStyle();
+	/**
+	 * (Release 2; Brian, 8 December 2026, "the building units UI could be a lot more user friendly".) The unit cards,
+	 * under tc.UI.UnitBoard (-TheaterUnitBoard for a run; the release 2 ship list turns it on): a town's TROOPS tab opens
+	 * a board of cards at the screen's foot, and the army tray's divisions are cards in rows under their corps.
+	 */
+	static bool IsUnitBoardStyle();
 	void OpenTownCard();
 	void CloseTownCard();
 	bool IsTownCardOpen() const { return bTownCardOpen && IsTownBarShown(); }
