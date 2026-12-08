@@ -3413,6 +3413,35 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 			}
 		}
 	}
+	// (Release 2; Brian, 8 December 2026: "i want a country icon over a spy so you can see them better and know which
+	// country they are from".) Each agent on the map wears his country's flag: over his hat from where he plays, over his
+	// sign from high up, at any height his piece or sign is shown. Handed over last, so that it lies over the names: the
+	// flag is small, and an agent stands clear of his town's roofs and plate already.
+	if (IsAgentFlagStyle())
+	{
+		TArray<ACampaignMapActor::FAgentFlagSpot> Spies;
+		Map->GetAgentFlags(Spies);
+		for (const ACampaignMapActor::FAgentFlagSpot& Spy : Spies)
+		{
+			FVector2D Screen;
+			if (!OneView.Project(Spy.At, Screen) || Screen.X < -40.0 || Screen.X > Width + 40.0 || Screen.Y < -20.0 || Screen.Y > Height + 60.0)
+			{
+				continue;
+			}
+			FTownPlate& Flag = Out.AddDefaulted_GetRef();
+			Flag.At = Screen;
+			Flag.bAgentFlag = true;
+			Flag.bAgentSign = Spy.bSign;
+			Flag.bAgentFoe = Spy.bFoe;
+			Flag.Agent = Spy.Id;
+			Flag.Flag = Spy.Tag;
+			Flag.Rank = 1100;
+			if (const FCampaignNation* Nation = Data.FindNation(Spy.Tag))
+			{
+				Flag.Colour = FLinearColor(Nation->Color);
+			}
+		}
+	}
 }
 
 int32 ACampaignPlayerController::GateUnder(const FVector2D& Pointer) const
@@ -4491,6 +4520,23 @@ void ACampaignPlayerController::StageCaught(int32 RegionId)
 		Session->StageCaught(RegionId);
 		ShowWar(Session->GetView(), TArray<FCorpsMove>());
 	}
+}
+
+namespace
+{
+	// (Release 2; Brian, 8 December 2026 22:36Z: "i want a country icon over a spy so you can see them better and know which
+	// country they are from".) Each agent on the map wears his country's flag over his hat: the player's own in a brass
+	// frame, an enemy agent his hunters uncovered in its country's colour, as their bases' rims are. -TheaterAgentFlags for
+	// a run.
+	TAutoConsoleVariable<int32> CVarAgentFlags(
+		TEXT("tc.Map.AgentFlags"), 0,
+		TEXT("1 hangs each agent's country flag over his piece on the map (over his sign from high up), and the flag picks him up like his piece; 0 no flag, as before (as -TheaterAgentFlags)."));
+}
+
+bool ACampaignPlayerController::IsAgentFlagStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterAgentFlags"));
+	return bAsked || CVarAgentFlags.GetValueOnGameThread() != 0;
 }
 
 const FViewAgent* ACampaignPlayerController::GetAgentInHand() const
@@ -6992,6 +7038,17 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			// the pointer is on his own body.
 			bool bOnHisBody = false;
 			PointedAgent = Map->AgentAtRay(RayOrigin, RayDirection, &bOnHisBody);
+			if (IsAgentFlagStyle())
+			{
+				// (Release 2, the flag over a spy.) The flag over him is his as much as his hat is: on it, the pointer is on
+				// him, over a flag of an army's too (his is drawn over everything on the table).
+				const int32 OnHisFlag = AgentFlagUnder(Mouse);
+				if (OnHisFlag != INDEX_NONE)
+				{
+					PointedAgent = OnHisFlag;
+					bOnHisBody = true;
+				}
+			}
 			if (PointedAgent != INDEX_NONE && PointedPiece && !bOnHisBody)
 			{
 				PointedAgent = INDEX_NONE;
