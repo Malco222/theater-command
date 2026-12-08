@@ -11730,9 +11730,9 @@ namespace
 			}
 			Money.Empty = TEXT("Nothing here would add to the month's money now.");
 
-			// As many cards to a row as the screen has room for beside the panel and the NOW shelf.
-			const double Screen = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().X : 0.0;
-			const double Room = (Screen > 200.0 ? Screen : 1477.0) - 48.0 - 406.0 - 40.0 - 33.0 - NowWide;
+			// As many cards to a row as there is room for between the panel and the NOW shelf on the left and the small map on
+			// the right (the troops board's measure: the shelves scroll where they would stand taller than the doors allow).
+			const double Room = BoardRight() - 24.0 - 406.0 - 40.0 - 33.0 - NowWide;
 			const int32 Across = FMath::Clamp(static_cast<int32>(Room / (CardWide + 6.0)), 3, 8);
 			Money.Across = Forces.Across = Not.Across = Across;
 			FBoardShelf Shelf;
