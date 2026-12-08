@@ -10052,10 +10052,52 @@ namespace
 					if (bBoard)
 					{
 						// (Release 2, tc.UI.UnitBoard) The board beside the panel holds them; the panel says where they are.
+						// (The Mac's pictures, 8 December 2026: with the army in Berlin in hand the board stays put away, the
+						// bottom being the army's, and the note said it stood beside the panel. It says so now, and the button
+						// puts the army down, or closes the look, or puts the fleet down, and the board comes up.)
 						ProvinceBox->AddSlot().AutoHeight().Padding(0.0f, 10.0f, 0.0f, 0.0f)
 						[
 							SNew(STextBlock).Font(Font(TEXT("Italic"), 11)).ColorAndOpacity(Muted).AutoWrapText(true)
-							.Text(FText::FromString(TEXT("The troops board stands beside this panel: who holds the town, what forms there, and a card for each corps you can raise here.")))
+							.Text_Lambda([this]()
+							{
+								const bool bHeld = Controller.IsValid() && Controller->IsTrayShown();
+								return FText::FromString(bHeld
+									? TEXT("The troops board stands here once the bottom of the screen is free: who holds the town, what forms there, and a card for each corps you can raise here.")
+									: TEXT("The troops board stands beside this panel: who holds the town, what forms there, and a card for each corps you can raise here."));
+							})
+						];
+						ProvinceBox->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 8.0f, 0.0f, 0.0f)
+						[
+							SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
+							.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsTrayShown() ? EVisibility::Visible : EVisibility::Collapsed; })
+							.OnClicked_Lambda([this]()
+							{
+								if (Controller.IsValid())
+								{
+									if (Controller->HasFleetInHand())
+									{
+										Controller->PutDownFleet();
+									}
+									else if (Controller->GetArmyTray().bLook)
+									{
+										Controller->StopLooking();
+									}
+									else
+									{
+										Controller->PutDownArmy();
+									}
+								}
+								return FReply::Handled();
+							})
+							[
+								SNew(STextBlock).Font(SmallCaps()).ColorAndOpacity(Muted)
+								.Text_Lambda([this]()
+								{
+									const bool bFleet = Controller.IsValid() && Controller->HasFleetInHand();
+									const bool bLook = Controller.IsValid() && Controller->GetArmyTray().bLook;
+									return FText::FromString(bFleet ? TEXT("PUT THE FLEET DOWN") : bLook ? TEXT("CLOSE THE LOOK") : TEXT("PUT THE ARMY DOWN"));
+								})
+							]
 						];
 						LayOutUnitBoard(Info, Recruits);
 					}
@@ -10923,8 +10965,15 @@ namespace
 				+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(56.0f).HeightOverride(2.0f)[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(BrightBrass)]]
 				+ SHorizontalBox::Slot().FillWidth(1.0f)[SNew(SBox).HeightOverride(2.0f)[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(Edge700)]]
 			];
+			// (The Mac's pictures, 8 December 2026: Berlin's board stood so tall that it climbed over the doors at the top.
+			// The shelves stop where the board's top would come within reach of the doors, and scroll past that.)
 			Box->AddSlot().AutoHeight()
 			[
+				SNew(SBox).MaxDesiredHeight_Lambda([this]() { return FOptionalSize(BoardShelvesHigh()); })
+				[
+				SNew(SScrollBox)
+				+ SScrollBox::Slot()
+				[
 				SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top)[BoardShelf(Now)]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Fill).Padding(16.0f, 0.0f, 16.0f, 0.0f)
@@ -10932,10 +10981,12 @@ namespace
 					SNew(SBox).WidthOverride(1.0f)[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(FLinearColor(FColor::FromHex(TEXT("4B3D2D"))))]
 				]
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top)[BoardShelf(Shelf)]
+				]
+				]
 			];
 			if (!Hint.IsEmpty())
 			{
-				Box->AddSlot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 0.0f)
+				Box->AddSlot().AutoHeight().Padding(0.0f, 12.0f, 0.0f, 3.0f)
 				[
 					SNew(STextBlock).Text(FText::FromString(Hint)).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Muted)
 				];
@@ -10957,6 +11008,25 @@ namespace
 			}
 			const int32 Month = Treasury.bBudget ? Treasury.Net : Treasury.Gross;
 			return FString::Printf(TEXT("%s%s a month"), Month < 0 ? TEXT("−") : TEXT("+"), *FText::AsNumber(FMath::Abs(Month)).ToString());
+		}
+
+		/** (tc.UI.UnitBoard) Where a board or the army's rows must stop on the right, in the frame's measure: 12 short of the small map while it is up (it and its buttons stand top right), else 24 short of the screen's edge. */
+		double BoardRight() const
+		{
+			const double Screen = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().X : 0.0;
+			const FBox2D Small = InFrame(SmallMapPiece);
+			const double Limit = (Screen > 200.0 ? Screen : 1477.0) - 24.0;
+			return Small.bIsValid ? FMath::Min(Limit, Small.Min.X - 12.0) : Limit;
+		}
+
+		/** (tc.UI.UnitBoard) How tall a board's shelves may stand before they scroll: its top is kept 16 under the doors (110 from the top at the least). */
+		float BoardShelvesHigh() const
+		{
+			const double High = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y : 900.0;
+			const FBox2D Doors = InFrame(TopDoorsPiece);
+			const double Top = FMath::Max(110.0, Doors.bIsValid ? Doors.Max.Y + 16.0 : 0.0);
+			// (under the shelves: the screen's margin 24, the board's padding 28, its head 34, the rule 24 and the hint 34)
+			return static_cast<float>(FMath::Max(200.0, (High > 200.0 ? High : 900.0) - Top - 24.0 - 28.0 - 34.0 - 24.0 - 34.0));
 		}
 
 		/** (tc.UI.UnitBoard) A card's picture in its well: the game's own model of the kind, or the plain drawing where there is none yet. Dim below 1 lays it out faded. */
@@ -11043,7 +11113,8 @@ namespace
 								[
 									SNew(SBox).MinDesiredHeight(26.0f)
 									[
-										SNew(STextBlock).Text(FText::FromString(Card.Name)).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity(Cream).AutoWrapText(true).LineHeightPercentage(0.95f)
+										SNew(STextBlock).Text(FText::FromString(Card.Name)).Font(Font(TEXT("Bold"), 9)).ColorAndOpacity(Cream).AutoWrapText(true).LineHeightPercentage(0.95f)
+										.WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping) // (the Mac's pictures: "Jagdgeschwader" was cut to "Jagdgeschwa")
 									]
 								]
 								+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 1.0f, 1.0f, 0.0f)
@@ -11076,7 +11147,8 @@ namespace
 							[
 								SNew(SBox).MinDesiredHeight(26.0f)
 								[
-									SNew(STextBlock).Text(FText::FromString(Order.Name)).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity(Muted).AutoWrapText(true).LineHeightPercentage(0.95f)
+									SNew(STextBlock).Text(FText::FromString(Order.Name)).Font(Font(TEXT("Bold"), 9)).ColorAndOpacity(Muted).AutoWrapText(true).LineHeightPercentage(0.95f)
+									.WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
 								]
 							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 2.0f, 1.0f, 0.0f)
@@ -11111,7 +11183,6 @@ namespace
 						]
 					]);
 			}
-			Now.Across = FMath::Clamp(Now.Cards.Num(), 1, 2);
 
 			// RAISE HERE: a card for each kind of corps.
 			FBoardShelf Raise;
@@ -11184,7 +11255,7 @@ namespace
 								SNew(SBox).MinDesiredHeight(26.0f)
 								[
 									SNew(STextBlock).Text(FText::FromString(Name)).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity(bLocked ? Faint : Option.bEnabled ? Cream : Muted)
-									.AutoWrapText(true).LineHeightPercentage(0.95f)
+									.AutoWrapText(true).LineHeightPercentage(0.95f).WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
 								]
 							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 1.0f, 1.0f, 0.0f)
@@ -11215,10 +11286,26 @@ namespace
 			Raise.Figure = Recruits.Num() == 0 ? FString() : FString::Printf(TEXT("%d of %d can be raised now"), Open, Recruits.Num());
 			Raise.Empty = TEXT("No corps can be raised in this town.");
 
-			// As many cards to a row as the screen has room for beside the panel and the NOW shelf (the frame is 900 high).
-			const double Screen = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().X : 0.0;
-			const double Room = (Screen > 200.0 ? Screen : 1477.0) - 48.0 - 406.0 - 40.0 - 33.0 - (Now.Cards.Num() > 0 ? Now.Across * (CardWide + 6.0) : 196.0);
-			Raise.Across = FMath::Clamp(static_cast<int32>(Room / (CardWide + 6.0)), 2, 7);
+			// The columns the screen has between the panel and the small map (the screen's margin, the panel and its gap, the
+			// board's padding, the hairline and its room), shared by the shelves. (The Mac's pictures, 8 December 2026: at two
+			// NOW cards to a row Berlin's nine stood five deep beside a half-empty RAISE shelf, and the board climbed over
+			// the doors.) NOW takes two rows where it can and RAISE one; where both do not fit, RAISE folds to two rows
+			// first, then NOW gives up columns and grows a row at a time (the shelves scroll past the board's height).
+			const double Room = BoardRight() - 24.0 - 406.0 - 40.0 - 33.0;
+			const int32 Columns = FMath::Max(3, static_cast<int32>((Room + 6.0) / (CardWide + 6.0)));
+			const int32 NowCount = Now.Cards.Num(), RaiseCount = Raise.Cards.Num();
+			int32 NowCols = NowCount > 0 ? FMath::DivideAndRoundUp(NowCount, 2) : 2; // (a shelf with none shows its line, two columns wide)
+			int32 RaiseCols = RaiseCount > 0 ? RaiseCount : 2;
+			if (NowCols + RaiseCols > Columns && RaiseCount > 2)
+			{
+				RaiseCols = FMath::Max(2, FMath::DivideAndRoundUp(RaiseCount, 2));
+			}
+			if (NowCols + RaiseCols > Columns)
+			{
+				NowCols = FMath::Max(1, Columns - RaiseCols);
+			}
+			Now.Across = NowCols;
+			Raise.Across = RaiseCols;
 
 			LayOutBoardFrame(UnitBoardBox.ToSharedRef(), Tag, Town, TEXT("TROOPS"), Now, Raise,
 				TEXT("Click a card to raise that corps here. Point at a card for what it is, what it costs and what it needs."));
@@ -11236,9 +11323,10 @@ namespace
 					Natural += static_cast<float>(Kids->GetChildAt(Index)->GetDesiredSize().X) + (Index > 0 ? 8.0f : 0.0f);
 				}
 			}
-			const float Screen = ScreenRoot.IsValid() ? static_cast<float>(ScreenRoot->GetTickSpaceGeometry().GetLocalSize().X) : 0.0f;
+			// (The Mac's pictures, 8 December 2026: beside a town's panel the rows ran under the small map and grew up over it
+			// and its buttons. They stop 12 short of it now, and fold to another row there.)
 			const bool bPanel = Controller.IsValid() && Controller->GetRegionPanel().bVisible;
-			const float Room = (Screen > 200.0f ? Screen : 1477.0f) - 48.0f - 28.0f - 12.0f - (bPanel ? 406.0f : 0.0f);
+			const float Room = static_cast<float>(BoardRight()) - 24.0f - 28.0f - 12.0f - (bPanel ? 406.0f : 0.0f);
 			return FMath::Max(320.0f, FMath::Min(Natural + 2.0f, Room)); // (+2: a hair, so a row that just fits is not folded by rounding)
 		}
 
