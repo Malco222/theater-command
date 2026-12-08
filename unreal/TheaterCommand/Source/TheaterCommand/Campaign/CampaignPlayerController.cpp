@@ -1955,6 +1955,23 @@ bool ACampaignPlayerController::IsTownCardStyle()
 
 namespace
 {
+	// (Release 2; Brian, 8 December 2026: "the building units UI could be a lot more user friendly. I like this UI for when
+	// you click on an army and can see each of the units"; his pick of the mockups, 22:04Z: "Build it as drawn".) One card
+	// for each unit, the same for troops to raise and for the army in hand: a town's TROOPS tab opens a board of cards at
+	// the screen's foot, and the army tray's divisions are cards in rows under their corps. -TheaterUnitBoard for a run.
+	TAutoConsoleVariable<int32> CVarUnitBoard(
+		TEXT("tc.UI.UnitBoard"), 0,
+		TEXT("1 shows the unit cards: a town's TROOPS tab opens a board at the screen's foot (what stands and forms there, and a card for each kind of corps to raise), and the army tray's divisions are cards in rows under their corps; 0 the ORDER list and the tray's single row as before (as -TheaterUnitBoard)."));
+}
+
+bool ACampaignPlayerController::IsUnitBoardStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterUnitBoard"));
+	return bAsked || CVarUnitBoard.GetValueOnGameThread() != 0;
+}
+
+namespace
+{
 	// (Release 2; the UI director's seamless plan for Brian's 25 November ask, fix 4: one NEXT.) Tab past the armies
 	// goes round the month's list; off until the art director has passed the Mac's stills; -TheaterNextAll for a run.
 	TAutoConsoleVariable<int32> CVarNextAll(
