@@ -6575,6 +6575,7 @@ function townPage(s: Game, region: number): Page | null {
   const date = (turn: number): string => turnToDate(turn).label;
   const n = t.plots.length;
   const me = t.mine ? s.human : null;
+  const net = netOnce(s, me ?? '');
   const plots: PageRow[] = t.plots.map((p, i) => p.line
     ? {
       nat: '', title: `Plot ${i + 1}  \u00B7  ${p.name}: ${p.level > 0 ? p.label : 'being built'}${p.level > 0 ? `  (level ${p.level} of 3)` : ''}`,
@@ -6594,7 +6595,10 @@ function townPage(s: Game, region: number): Page | null {
     return {
       nat: '', title: `${o.name}${o.has ? `  \u00B7  ${o.hasLabel}` : ''}`, lines,
       buttons: [
-        ...(top || going ? [] : [{ label: o.has ? 'RAISE' : 'BUILD', act: `civic:${region}:${o.line}`, ok: up && o.why === null, tip: !up ? 'It is not your month.' : o.why ?? `${o.label}: ${o.effect}` }]),
+        // (Brian, 8 December 2026, as Sweden: "i didnt see any options to further build new buildings in stockholm": in
+        // his first month every BUILD here was shut with "The treasury cannot cover it." The tip says how far short and
+        // how many months of saving, as the arsenal's does.)
+        ...(top || going ? [] : [{ label: o.has ? 'RAISE' : 'BUILD', act: `civic:${region}:${o.line}`, ok: up && o.why === null, tip: !up ? 'It is not your month.' : o.poor && me ? shortWords(o.cost, s.nations[me].pp, net) : o.why ?? `${o.label}: ${o.effect}` }]),
         ...(queueWhy === null ? [{ label: 'QUEUE', act: `queue:${region}:${o.line}`, ok: up, tip: !up ? 'It is not your month.' : `${queued}, queued here: ordered for you at the opening of a month once the builders are free and the treasury can pay, at that day's price.` }] : []),
       ],
     };
@@ -6857,6 +6861,7 @@ function townsPage(s: Game): Page | null {
   const me = s.human ? s.nations[s.human] : null;
   if (!me || !townBuildings(s, me.capital)) return null;
   const up = humanUp(s) && !onEve(s);
+  const net = netOnce(s, me.id);
   const tips = buildingTips(s, 8);
   const going = me.queue.filter((b) => (b as { what?: string }).what === 'civic');
   const rows: PageRow[] = tips.map((tip) => {
@@ -6865,7 +6870,7 @@ function townsPage(s: Game): Page | null {
       nat: '', title: `${o.name}: ${o.label}  \u00B7  ${tip.town}${tip.town === tip.province ? '' : `, ${tip.province}`}`,
       lines: [`${moneyWords(o.cost)}  \u00B7  ${monthsWords(o.months)}`, o.effect],
       buttons: [
-        { label: o.has ? 'RAISE' : 'BUILD', act: `civic:${tip.region}:${o.line}`, ok: up && o.why === null, tip: !up ? 'It is not your month.' : o.why ?? o.blurb },
+        { label: o.has ? 'RAISE' : 'BUILD', act: `civic:${tip.region}:${o.line}`, ok: up && o.why === null, tip: !up ? 'It is not your month.' : o.poor && s.human ? shortWords(o.cost, s.nations[s.human].pp, net) : o.why ?? o.blurb },
         { label: 'TOWN PLAN', act: `open:town:${tip.region}`, ok: true, tip: 'Every plot of this town and everything that could be built there.' },
       ],
     };

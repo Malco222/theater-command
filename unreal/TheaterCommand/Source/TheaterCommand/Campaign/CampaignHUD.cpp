@@ -9958,11 +9958,18 @@ namespace
 						ProvinceBox->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 6.0f, 0.0f, 0.0f)
 						[
 							SNew(SButton).ButtonStyle(Info.bPlotsMine && Info.PlotsCanBuild > 0 ? &EndMonthStyle : &PlainButton).ContentPadding(FMargin(12.0f, 5.0f)).IsFocusable(false)
-							.ToolTipText(FText::FromString(TEXT("The town plan: every plot, what stands on it, and everything that could be built here: commerce, farming, learning, training, medicine and administration.")))
+							.ToolTipText(FText::FromString(Info.bPlotsMine && Info.PlotsCanBuild == 0 && Info.PlotsFree > 0
+								? TEXT("The town plan: every plot, what stands on it, and everything that could be built here: commerce, farming, learning, training, medicine and administration. The treasury cannot pay for any of it this month: the plan says how many months of saving each building is.")
+								: TEXT("The town plan: every plot, what stands on it, and everything that could be built here: commerce, farming, learning, training, medicine and administration.")))
 							.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->OpenTownPlan(); } return FReply::Handled(); })
 							[
-								SNew(STextBlock).Font(SmallCaps()).ColorAndOpacity(Info.bPlotsMine && Info.PlotsCanBuild > 0 ? BrightBrass : Muted)
-								.Text(FText::FromString(Info.bPlotsMine && Info.PlotsCanBuild > 0 ? FString::Printf(TEXT("TOWN PLAN  \u00B7  %d TO BUILD"), Info.PlotsCanBuild) : FString(TEXT("TOWN PLAN"))))
+								// (Brian, 8 December 2026, as Sweden: "i didnt see any options to further build new buildings in stockholm".
+								// Free plots of his own that the treasury cannot pay for yet read as a dead grey TOWN PLAN: they now say how
+								// many plots are free, in brass.)
+								SNew(STextBlock).Font(SmallCaps()).ColorAndOpacity(Info.bPlotsMine && Info.PlotsCanBuild > 0 ? BrightBrass : Info.bPlotsMine && Info.PlotsFree > 0 ? Brass : Muted)
+								.Text(FText::FromString(Info.bPlotsMine && Info.PlotsCanBuild > 0 ? FString::Printf(TEXT("TOWN PLAN  \u00B7  %d TO BUILD"), Info.PlotsCanBuild)
+									: Info.bPlotsMine && Info.PlotsFree > 0 ? FString::Printf(TEXT("TOWN PLAN  \u00B7  %d FREE PLOT%s"), Info.PlotsFree, Info.PlotsFree == 1 ? TEXT("") : TEXT("S"))
+									: FString(TEXT("TOWN PLAN"))))
 							]
 						];
 					}

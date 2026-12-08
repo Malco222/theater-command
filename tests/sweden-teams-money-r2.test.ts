@@ -80,3 +80,25 @@ describe('an order the treasury cannot pay for yet says how many months of savin
     expect(short.find((o) => o.key === 'corps:eng')!.why).toMatch(/so this is 3 months of saving away\.$/);
   });
 });
+
+describe('the town plan says how many months of saving a building is (Brian: "i didnt see any options to further build new buildings in stockholm")', () => {
+  it('Stockholm in September 1939: every building is short, and each says by how much and for how long', () => {
+    TC().start({ human: 'SWE', view: 'grand', world: true, from: 1 });
+    const page = TC().page('town:126', -1) as { sections: { heading: string; rows: { title: string; buttons: { label: string; ok: boolean; tip: string }[] }[] }[] };
+    const offers = page.sections.find((x) => x.heading === 'WHAT CAN BE BUILT HERE')!.rows;
+    expect(offers.length).toBeGreaterThan(0);
+    for (const r of offers) {
+      const b = r.buttons.find((x) => x.label === 'BUILD')!;
+      expect(b.ok, r.title).toBe(false);
+      expect(b.tip, r.title).toMatch(/^[\d,]+ short: the treasury holds 553\. It gains about [\d,]+ a month, so this is (a month|\d+ months) of saving away\.$/);
+    }
+    expect(offers.find((r) => r.title.startsWith('Commerce'))!.buttons[0].tip).toMatch(/^347 short: the treasury holds 553\. .* so this is a month of saving away\.$/);
+    // The same on the page of the best place for each kind of building.
+    const towns = TC().page('towns', -1) as { sections: { rows: { buttons: { label: string; tip: string }[] }[] }[] };
+    for (const r of towns.sections[0].rows) expect(r.buttons.find((x) => x.label === 'BUILD')!.tip).toMatch(/short: the treasury holds 553\. It gains about/);
+    // A month later the treasury covers every one of them.
+    TC().endMonth();
+    const later = (TC().page('town:126', -1) as typeof page).sections.find((x) => x.heading === 'WHAT CAN BE BUILT HERE')!.rows;
+    for (const r of later) expect(r.buttons.find((x) => x.label === 'BUILD')!.ok, r.title).toBe(true);
+  });
+});
