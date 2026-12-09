@@ -1,0 +1,35 @@
+# The unit cards' second three ideas (release 2, unitcards.ts; Brian, 9 December 2026 20:49Z "yes to add"): RETRAIN AS
+# and SPECIALTY on an army's corps card, and - / + under the TROOPS board's raise cards.
+# Run like unit-cards.steps.txt: -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by 878). The
+# release 2 ship list turns the switches on (retrainrule, owncorpsrule, traitsrule); the save beside this file has all
+# six unit-card switches on already.
+# The save: Germany, September 1939, seed 1, as it opens, with one change: the Berlin garrison (one infantry division,
+# standing in Berlin) made a veteran, so that its card offers a specialty. Checked in node on this branch's bundle: its
+# card offers RETRAIN AS MOUNTAIN 1,020, MOTORISED 1,500, TANKS 1,980 (back seasoned) and SPECIALTY STREETS, RIVERS,
+# WINTER, ROUGH GROUND; TANKS says "ready January 1940". On the TROOPS board (treasury 4,418) infantry at 2 divisions is
+# 3,200 and can be raised though 3 cannot (4,800); the mountain corps at 1 division is 1,700, 5 months.
+
+# 001: the table as it opens (Germany, September 1939, seed 1)
+start	GER 1939-09 seed 1
+# 002: the opening flight skipped
+key	space
+# 003: the save with the Berlin garrison a veteran
+load	unit-cards-ideas-2.save.json
+# 004: Berlin clicked: the army in Berlin in hand; the Berlin garrison's card with RETRAIN AS and SPECIALTY rows
+click-mark	Berlin
+# 005: STREETS picked: the brass STREET FIGHTERS tag by its name, and a tick on STREETS (it can be changed this month)
+press	STREETS
+# 006: TANKS 1,980: "Retraining as tanks: ready January 1940" and CALL BACK; the card takes no orders
+press	TANKS 1,980
+# 007: CALL BACK: the money back, and the RETRAIN AS row again
+press	CALL BACK
+# 008: Esc puts the army down, so the board can stand at the foot of the screen
+close
+# 009: TROOPS: each raise card with - 3 DIV + (or 2 DIV) under it, and + VETERANS
+press	TROOPS
+# 010: - on the infantry card: 2 divisions, 3,200, 5 mo, the price in brass (3 divisions is short of money)
+press	−
+# 011: - on the mountain card: 1 division, 1,700, 5 mo
+press	−#2
+# 012: + VETERANS on the mountain card: a one-division mountain corps raised round XIX Corps' veterans, on the NOW shelf
+press	+ VETERANS#2
