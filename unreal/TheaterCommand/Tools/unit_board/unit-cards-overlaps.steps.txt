@@ -1,0 +1,19 @@
+# Unit cards, the overlap fix (b4fb803; the Mac's pictures of 8 December 2026): the army's rows beside Berlin's panel
+# stop short of the small map; with the army in hand the TROOPS tab says the board waits and offers PUT THE ARMY DOWN;
+# the board's NOW shelf spreads wider (no longer five rows deep over the doors); long names break inside their cards.
+# Run like unit-cards.steps.txt: -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by 878).
+
+# 001: the table as it opens (Germany, September 1939, seed 1)
+start	GER 1939-09 seed 1
+# 002: the opening flight skipped
+key	space
+# 003: Berlin clicked: the panel, and the army in Berlin in hand: its rows of cards beside the panel, short of the small map
+click-mark	Berlin
+# 004: TROOPS with the army still in hand: the note says the board waits for the foot of the screen, with the button
+press	TROOPS
+# 005: the button: the army is put down and the board stands beside the panel (Berlin's nine cards, wider rows)
+press	PUT THE ARMY DOWN
+# 006: a mountain corps raised: ten cards on the NOW shelf
+press	Mountain
+# 007: XIX Corps' army in hand: its division cards, short of the small map
+select-unit	XIX Corps
