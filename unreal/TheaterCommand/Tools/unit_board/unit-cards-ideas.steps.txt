@@ -4,7 +4,7 @@
 # release 2 ship list turns the three switches on (vetcadresrule, rushrule, refillrule).
 # Checked in node on the rules bundle of this branch: in Berlin in September 1939 only the mountain corps can be paid
 # for (3,400 of 4,418); its + VETERANS names XIX Corps (seasoned), and the new corps would start trained. Raised so,
-# XIX Corps gives a tenth of its men, so it stands at 90% and its card offers REFILL (240). RUSH costs 850 a month;
+# XIX Corps gives a tenth of its men, so it stands at 90% and its card offers REFILL (160). RUSH costs 850 a month;
 # after the mountain corps the treasury pays for one of the two, so the game is kept before RUSH and brought back for REFILL.
 
 # 001: the table as it opens (Germany, September 1939, seed 1)
@@ -25,7 +25,7 @@ snapshot	raised
 press	RUSH
 # 009: back to before the rush
 restore	raised
-# 010: XIX Corps' army in hand: its card at 90% with REFILL 240 beside SEND TO SCHOOL
+# 010: XIX Corps' army in hand: its card at 90% with REFILL 160 beside SEND TO SCHOOL
 select-unit	XIX Corps
 # 011: REFILL pressed: the card says TAKE BACK, the replacements on their way
 press	REFILL
