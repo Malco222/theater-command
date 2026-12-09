@@ -28,7 +28,7 @@ import { crown, warGoesOn } from './domination';
 import { afterFall, recordFall, rememberWars, retaken, standsFreed } from './liberation';
 import { honour } from './guarantees';
 import { MORALE, forceMorale, heart, moraleBattle, moraleCapital, moraleMonth, moraleWord, nerve, raiseMorale, restedDrafts, restedMonth, restedOrg } from './morale';
-import { civicDrafts, civicSum, handedOver, holdersNow, hospitalNear, hospitalWorth } from './buildings';
+import { civicDrafts, civicSum, growTowns, handedOver, holdersNow, hospitalNear, hospitalWorth } from './buildings';
 import { tradeTick } from './trade';
 import { divisionsOf, growCorps, numberCorps, numbersUnderFlag } from './armies';
 import { DRAWN, corpsInContact, countingFor, formsAny, heldAlready, heldLine, joinNames, joinsAlone, keepCounted, layOnce, namesNow, ownShare, rowOver } from './drawn';
@@ -6579,6 +6579,8 @@ export function startPhase(g: Game, nat: string): void {
     }
   }
   deliver(g, nat);
+  // (Towns that grow: a busy town opens a new building plot now and then. Off, nothing is counted.)
+  for (const x of growTowns(g, nat)) if (nat === g.human) headline(g, 'info', x.words, nat, x.region);
   engineersMonth(g, nat);
   if (nat !== g.human) n.pp = Math.min(n.pp, PRODUCTION.aiBank[canBuildYet(g, nat) ? 1 : 0]);
   n.armyPeak = Math.max(n.armyPeak, armySize(g, nat));

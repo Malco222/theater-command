@@ -220,18 +220,20 @@ describe('the BUILD board and the switches (3D bridge)', () => {
     expect(v).not.toBeNull();
     expect(v).toMatchObject({ secondYard: true, townTitles: true, bombedBuildings: true });
     const b = TC().buildBoard(-1);
-    expect(b.yard).toMatchObject({ has: false, gangs: 1, cost: CIVIC.yard.cost * 100 });
+    const yardOf = (x: { extras: { key: string }[] }): any => x.extras.find((e) => e.key === 'yard');
+    expect(yardOf(b)).toMatchObject({ has: false, says: '' });
+    expect(yardOf(b).choices[0]).toMatchObject({ label: 'SECOND YARD', cost: CIVIC.yard.cost * 100 });
     expect(b.titles).toEqual([]);
     expect(b.gangs).toBe(1);
     expect(b.cards.every((c: { repair: boolean; title: string }) => c.repair === false && typeof c.title === 'string')).toBe(true);
-    const r = TC().act(b.yard.act, b.region);
+    const r = TC().act(yardOf(b).choices[0].act, b.region);
     expect(r.ok).toBe(true);
     const after = TC().buildBoard(-1);
-    expect(after.yard).toMatchObject({ has: true, gangs: 2 });
+    expect(yardOf(after)).toMatchObject({ has: true, says: 'TWO GANGS OF BUILDERS', choices: [] });
     expect(after.gangs).toBe(2);
     // a switch turned off from OPTIONS stays off
     expect(TC().act('secondyardrule:off', -1).view.secondYard).toBe(false);
-    expect(TC().buildBoard(-1).yard).toBeNull();
+    expect(yardOf(TC().buildBoard(-1))).toBeUndefined();
     expect(TC().act('towntitlesrule:off', -1).view.townTitles).toBe(false);
     expect(TC().act('bombedbuildingsrule:off', -1).view.bombedBuildings).toBe(false);
   });

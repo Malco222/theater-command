@@ -11503,9 +11503,15 @@ namespace
 						SNew(SVerticalBox)
 						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
 						[
-							SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("PLOTS  ·  %s"), *Board.Size.ToUpper()))).Font(SmallCaps()).ColorAndOpacity(Muted)
+							SNew(STextBlock).Text(FText::FromString(Board.Grown > 0 ? FString::Printf(TEXT("PLOTS  ·  %s  ·  %d GROWN"), *Board.Size.ToUpper(), Board.Grown) : FString::Printf(TEXT("PLOTS  ·  %s"), *Board.Size.ToUpper()))).Font(SmallCaps()).ColorAndOpacity(Muted)
 						]
 						+ SVerticalBox::Slot().AutoHeight()[Plots]
+						// (Release 2, towns that grow: how the town opens its next plot, in a line.)
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, Board.Grow.IsEmpty() ? 0.0f : 4.0f, 0.0f, 0.0f)
+						[
+							SNew(STextBlock).Text(FText::FromString(Board.Grow)).Font(Font(TEXT("Italic"), 9)).ColorAndOpacity(Muted).AutoWrapText(true)
+							.Visibility(Board.Grow.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible)
+						]
 						// (Release 2, town titles: a badge for each title the town carries.)
 						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)
 						[
@@ -11534,50 +11540,90 @@ namespace
 					.Text(FText::FromString(Board.Going.Num() > 0 ? FString::Printf(TEXT("Going up: %s."), *FString::Join(Board.Going, TEXT("; ")))
 						: Board.Gangs > 1 ? FString(TEXT("Going up: nothing. Two buildings can go up here at a time.")) : FString(TEXT("Going up: nothing. A town puts up one building at a time."))))
 				];
-				if (Board.Yard.bShow)
+				// (Release 2, Brian 9 December 2026: a second builders' yard, a governor and air-raid shelters, each bought once from
+				// here where its switch is on and the town can take it. What stands is in brass; the buttons buy it.)
+				for (const FBoardExtra& Extra : Board.Extras)
 				{
-					// (Release 2, a second builders' yard: bought once from here, at a city or a capital.)
-					const FBoardYard& Yard = Board.Yard;
-					const FLinearColor PriceInk = Yard.bOk ? BrightBrass : Amber;
-					TSharedRef<SWidget> YardRow = Yard.bHas
-						? StaticCastSharedRef<SWidget>(SNew(STextBlock).Text(FText::FromString(TEXT("TWO GANGS OF BUILDERS"))).Font(Typed(8, true)).ColorAndOpacity(BrightBrass).ToolTipText(FText::FromString(Yard.Tip)))
-						: StaticCastSharedRef<SWidget>(SNew(SButton).ButtonStyle(&TownLook().Seg).ContentPadding(FMargin(6.0f, 3.0f)).IsFocusable(false)
-							.ToolTipText(FText::FromString(Yard.Why.IsEmpty() ? Yard.Tip : FString::Printf(TEXT("%s\n%s"), *Yard.Tip, *Yard.Why)))
-							.OnClicked_Lambda([this, Act = Yard.Act, bCan = Yard.bOk, Why = Yard.Why]()
-							{
-								if (Controller.IsValid())
-								{
-									if (bCan)
-									{
-										Controller->OrderOnBuildBoard(Act);
-									}
-									else
-									{
-										Controller->SayWhy(Why);
-									}
-								}
-								return FReply::Handled();
-							})
-							[
-								SNew(SHorizontalBox)
+					TSharedRef<SVerticalBox> Block = SNew(SVerticalBox);
+					if (Extra.bHas && !Extra.Says.IsEmpty())
+					{
+						Block->AddSlot().AutoHeight()
+						[
+							SNew(STextBlock).Text(FText::FromString(Extra.Says)).Font(Typed(8, true)).ColorAndOpacity(BrightBrass).ToolTipText(FText::FromString(Extra.Tip))
+						];
+					}
+					if (!Extra.Line.IsEmpty())
+					{
+						Block->AddSlot().AutoHeight().Padding(0.0f, Extra.bHas ? 1.0f : 0.0f, 0.0f, 0.0f)
+						[
+							SNew(STextBlock).Text(FText::FromString(Extra.Line)).Font(Font(TEXT("Italic"), 9)).ColorAndOpacity(Muted).AutoWrapText(true).ToolTipText(FText::FromString(Extra.Tip))
+						];
+					}
+					if (Extra.Choices.Num() > 0)
+					{
+						TSharedRef<SWrapBox> Buttons = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(4.0f, 4.0f));
+						for (const FBoardChoice& Choice : Extra.Choices)
+						{
+							const FLinearColor PriceInk = Choice.bOk ? BrightBrass : Choice.bPoor ? Amber : Faint;
+							const FString Tip = Choice.Why.IsEmpty() ? Choice.Tip : FString::Printf(TEXT("%s\n%s"), *Choice.Tip, *Choice.Why);
+							TSharedRef<SHorizontalBox> Face = SNew(SHorizontalBox)
 								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 								[
-									SNew(STextBlock).Text(FText::FromString(TEXT("SECOND YARD"))).Font(Typed(8, true)).ColorAndOpacity(Cream)
-								]
-								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 3.0f, 0.0f)
+									SNew(STextBlock).Text(FText::FromString(Choice.Label)).Font(Typed(8, true)).ColorAndOpacity(Choice.bOn ? OnBrass : Choice.bOk || Choice.bPoor ? Cream : Faint)
+								];
+							if (!Choice.bOn)
+							{
+								Face->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 3.0f, 0.0f)
 								[
 									SNew(SBox).WidthOverride(6.0f).HeightOverride(6.0f)[SNew(SBorder).BorderImage(&DotBrush).BorderBackgroundColor(PriceInk)]
-								]
-								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+								];
+								Face->AddSlot().AutoWidth().VAlign(VAlign_Center)
 								[
-									SNew(STextBlock).Text(FText::AsNumber(Yard.Cost)).Font(Font(TEXT("Bold"), 9)).ColorAndOpacity(PriceInk)
-								]
-								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(5.0f, 0.0f, 0.0f, 0.0f)
+									SNew(STextBlock).Text(FText::AsNumber(Choice.Cost)).Font(Font(TEXT("Bold"), 9)).ColorAndOpacity(PriceInk)
+								];
+								if (Choice.bPoor && !Choice.When.IsEmpty() && Choice.When != TEXT("NOW"))
+								{
+									Face->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(5.0f, 0.0f, 0.0f, 0.0f)
+									[
+										SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("IN %s"), *Choice.When))).Font(Typed(8, true)).ColorAndOpacity(Amber)
+									];
+								}
+							}
+							Buttons->AddSlot()
+							[
+								SNew(SButton).ButtonStyle(Choice.bOn ? &TownLook().SegOn : &TownLook().Seg).ContentPadding(FMargin(6.0f, 3.0f)).IsFocusable(false)
+								.ToolTipText(FText::FromString(Tip))
+								.OnClicked_Lambda([this, Act = Choice.Act, bCan = Choice.bOk, bOn = Choice.bOn, Why = Choice.Why]()
+								{
+									if (Controller.IsValid() && !bOn)
+									{
+										if (bCan)
+										{
+											Controller->OrderOnBuildBoard(Act);
+										}
+										else
+										{
+											Controller->SayWhy(Why);
+										}
+									}
+									return FReply::Handled();
+								})
 								[
-									SNew(STextBlock).Text(FText::FromString(Yard.bOk || Yard.When.IsEmpty() || Yard.When == TEXT("NOW") ? FString() : FString::Printf(TEXT("IN %s"), *Yard.When))).Font(Typed(8, true)).ColorAndOpacity(Amber)
+									Face
 								]
-							]);
-					Works->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 5.0f, 0.0f, 0.0f)[YardRow];
+							];
+						}
+						Block->AddSlot().AutoHeight().Padding(0.0f, Extra.bHas || !Extra.Line.IsEmpty() ? 3.0f : 0.0f, 0.0f, 0.0f)[Buttons];
+					}
+					Works->AddSlot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 0.0f)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 2.0f)
+						[
+							SNew(STextBlock).Text(FText::FromString(Extra.Head)).Font(SmallCaps()).ColorAndOpacity(Muted).ToolTipText(FText::FromString(Extra.Tip))
+						]
+						+ SVerticalBox::Slot().AutoHeight()[Block]
+					];
 				}
 				Now.Cards.Add(SNew(SBox).WidthOverride(NowWide)[Works]);
 			}

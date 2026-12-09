@@ -472,6 +472,13 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 				Now.bTownTitles ? TEXT("ON") : TEXT("OFF"), Now.bTownTitles);
 			Add(TEXT("bombedbuildingsrule"), TEXT("Bombed buildings"), TEXT("A heavy bombing raid can bring one of a town's buildings down a level, for every country alike. What came down lies in rubble and is rebuilt for half its price, in half the time. Farms lie outside the towns and are never hit. It needs damaged cities. It can be switched in any month."),
 				Now.bBombedBuildings ? TEXT("ON") : TEXT("OFF"), Now.bBombedBuildings);
+			// (Release 2, buildings.ts; Brian 9 December 2026, "yes to add") Three more ideas for a town, each its own row.
+			Add(TEXT("townsgrowrule"), TEXT("Towns that grow"), TEXT("A busy town grows: once every plot is built and its buildings stand at level 2 on average, it opens a new building plot after nine months, up to two more. A town in ruins or held by an enemy does not grow. Every country's towns grow the same way. It can be switched in any month."),
+				Now.bTownsGrow ? TEXT("ON") : TEXT("OFF"), Now.bTownsGrow);
+			Add(TEXT("governorsrule"), TEXT("Town governors"), TEXT("A town can be given a governor, paid for once on its BUILD board: a builder (its buildings go up in two-thirds of the time), a merchant (its shops and taxes earn 30% more) or a hard-liner (troops there keep their morale when the war goes badly, and a conquered town gives up more). A country keeps one, and one more for every eight home towns. A governor goes when his town changes hands. It can be switched in any month."),
+				Now.bGovernors ? TEXT("ON") : TEXT("OFF"), Now.bGovernors);
+			Add(TEXT("sheltersrule"), TEXT("Air-raid shelters"), TEXT("A town can dig air-raid shelters, paid for once on its BUILD board: a raid is then half as likely to bring one of its buildings down. It needs bombed buildings. The computer digs them in towns that have been bombed. It can be switched in any month."),
+				Now.bShelters ? TEXT("ON") : TEXT("OFF"), Now.bShelters);
 			// (Release 2, pressed.ts; Brian 27 November 2026 05:23Z) The beaten side's repairable tanks join the winner's armour.
 			Add(TEXT("pressedtanksrule"), TEXT("Captured tanks join the army"), TEXT("After a land battle, a quarter of the beaten side's tanks knocked out on the field can be got running again. They join the winner's own armoured and motorised corps that fought, up to the strength each is short of, each worth half one of its own: no spare parts, and a crew new to it. Each month a tenth of them break down, twice that out of supply. In battle a few of the corps' tanks are drawn as the captured make in its own colours. Every country's armies work the same way. It can be switched in any month."),
 				Now.bPressedTanks ? TEXT("ON") : TEXT("OFF"), Now.bPressedTanks);
@@ -855,7 +862,7 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the campaign, not with the options)
 	}
-	else if (Id == TEXT("secondyardrule") || Id == TEXT("towntitlesrule") || Id == TEXT("bombedbuildingsrule"))
+	else if (Id == TEXT("secondyardrule") || Id == TEXT("towntitlesrule") || Id == TEXT("bombedbuildingsrule") || Id == TEXT("townsgrowrule") || Id == TEXT("governorsrule") || Id == TEXT("sheltersrule"))
 	{
 		// (Release 2, buildings.ts; Brian 9 December 2026 18:14Z, "yes to 1 and 2") A second builders' yard, town titles and
 		// bombed buildings, each its own row, in any month. (Their own branch here, so that the long list above stays as it is.)
@@ -863,7 +870,8 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		{
 			FString Note;
 			const FCampaignView& Now = Session->GetView();
-			const bool bOn = Id == TEXT("secondyardrule") ? Now.bSecondYard : Id == TEXT("towntitlesrule") ? Now.bTownTitles : Now.bBombedBuildings;
+			const bool bOn = Id == TEXT("secondyardrule") ? Now.bSecondYard : Id == TEXT("towntitlesrule") ? Now.bTownTitles : Id == TEXT("bombedbuildingsrule") ? Now.bBombedBuildings
+				: Id == TEXT("townsgrowrule") ? Now.bTownsGrow : Id == TEXT("governorsrule") ? Now.bGovernors : Now.bShelters;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
 				ShowWar(Session->GetView(), TArray<FCorpsMove>());
