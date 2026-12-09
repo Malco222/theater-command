@@ -9039,7 +9039,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     // (Release 2, spycraft.ts: a night drop, 'spy:drop:<id>' with the province.)
     const why = s.human ? whyNotDrop(s, s.human, Number(part[2]), region) : 'There is nobody at the table.';
     ok = why === null && dropAgent(s, s.human!, Number(part[2]), region);
-    note = ok ? `The agent is dropped by parachute over ${s.regions[region] ? placeName(s.regions[region].name) : 'the province'} tonight, and is at work there this month.` : why ?? 'The agent cannot be dropped there.';
+    note = ok ? `Dropped over ${s.regions[region] ? placeName(s.regions[region].name) : 'the province'} tonight: at work there this month.` : why ?? 'The agent cannot be dropped there.';
   }
   else if (part[0] === 'spy' && part[1] === 'cover') {
     // (Release 2, spycraft.ts: 'spy:cover:<id>:<plain|diplomat|journalist|business>'.)

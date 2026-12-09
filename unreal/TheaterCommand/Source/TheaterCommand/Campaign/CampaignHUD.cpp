@@ -2752,7 +2752,8 @@ namespace
 					// (The UI director's read of run 7, 22 November: CORPS and DIVISIONS stood 4 apart and read as one phrase.
 					// IN SIGHT is the only head; each row says its army in one cell at the right, as the plates say a garrison
 					// ("1 corps", the plates' dot, "3 div"): the figures bold, the words plain. A long name folds, never the cell.)
-					Write(TEXT("IN SIGHT"), 132.0, 90.0, Head12, Brass, 2);
+					// (Release 2, spycraft.ts: an agent who reports rarely sends last month's news; the head says so, as the room does)
+					Write(Agent->Radio == TEXT("rarely") ? TEXT("IN SIGHT LAST MONTH") : TEXT("IN SIGHT"), 132.0, 90.0, Head12, Brass, 2);
 					// (the rows as SightRows lays them, which the card's height reads too: a name too long to stand beside its
 					// figures takes the column's width, and the figures go on a line of their own under it, at the right)
 					const TArray<FSightRow> Sight = SightRows(*Agent);
@@ -3317,7 +3318,9 @@ namespace
 			const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
 			// (measured in the faces they are painted in: Head12 and Small12 of the paint, letter spacing and all)
 			const FSlateFontInfo HeadFace = Typed(12.0f * 0.75f, true, 80), NoteFace = Typed(12.0f * 0.75f);
-			auto WideIn = [&Measure](const FString& Words, const FSlateFontInfo& Face) { return static_cast<double>(Measure->Measure(Words, Face).X); };
+			// (The Mac's first pictures, 9 December: the labels drew wider than they measured, more for longer words, so the 0 of
+			// NIGHT DROP's 300 stood past its chip's edge and BUSINESSMAN touched its own. A chip's label is given an eighth more.)
+			auto WideIn = [&Measure](const FString& Words, const FSlateFontInfo& Face) { return static_cast<double>(Measure->Measure(Words, Face).X) * 1.125; };
 			const double Left = 18.0, Right = 681.0;
 			double X = Left, Y = Top + 12.0;
 			bool bLineUsed = false;
@@ -3328,7 +3331,7 @@ namespace
 				double Need = WideIn(Head, HeadFace) + 8.0;
 				for (const FString& Label : Labels)
 				{
-					Need += WideIn(Label, HeadFace) + CraftPad + 8.0 + 6.0;
+					Need += WideIn(Label, HeadFace) + CraftPad + 12.0 + 6.0;
 				}
 				if (bLineUsed && X + 18.0 + Need > Right)
 				{
@@ -3347,7 +3350,7 @@ namespace
 			};
 			auto Chip = [&](int32 Code, const FString& Label, const FString& Tip, const FString& Act, bool bLit, bool bOk)
 			{
-				const double W = WideIn(Label, HeadFace) + CraftPad + 8.0;
+				const double W = WideIn(Label, HeadFace) + CraftPad + 12.0;
 				if (X + W > Right)
 				{
 					NewLine();
