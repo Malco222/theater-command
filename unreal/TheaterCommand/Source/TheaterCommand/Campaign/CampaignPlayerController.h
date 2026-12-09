@@ -1335,6 +1335,17 @@ public:
 	void SendAgentTo(int32 RegionId);
 	/** Gives the agent in hand his work where he stands, by the rules' own order. */
 	void SetAgentWork(const FString& Act);
+	/**
+	 * (Release 2, spycraft.ts; Brian 9 December 2026: yes to Night drop.) How the agent in hand goes where the next
+	 * right-click sends him: by road (false, as before) or dropped by parachute by night (true). The card's GO BY chips
+	 * set it; it goes back to the road when he is put down or once he is dropped.
+	 */
+	void SetAgentDrop(bool bDrop);
+	bool IsAgentDrop() const { return bAgentDrop && AgentInHand != INDEX_NONE; }
+	/** Whether the agent in hand can be sent at all now (at work, night drops on): the card shows its GO BY chips. */
+	bool CanAgentDrop() const;
+	/** (For the photographer: a step's agent-card.) Presses a chip of the agent card by its words, as a click on it does. False where none can be pressed. */
+	bool PressAgentCraft(const FString& Words);
 	/** The army in hand is told to stand this month, or the order is taken back: it leaves the round until the next month. */
 	void StandThisMonth();
 	bool IsStandingThisMonth() const;
@@ -2210,6 +2221,7 @@ private:
 	int32 FleetInHand = INDEX_NONE; // the fleet picked up, by its id
 	int32 AgentInHand = INDEX_NONE; // (ruling 153) the agent picked up, by his id
 	bool bAgentHeld = false, bAgentWasInHand = false; // the left button went down on an agent's piece; and he was in hand already, so a plain click puts him down
+	bool bAgentDrop = false; // (release 2, spycraft.ts) the next right-click drops the agent in hand by parachute instead of sending him by road
 	FString FleetNext = TEXT("patrol");
 	mutable FVector2D SeaAskedAt = FVector2D(-1.0e6, -1.0e6); // where the rules were last asked which sea lies under the pointer
 	mutable int32 SeaAsked = INDEX_NONE;

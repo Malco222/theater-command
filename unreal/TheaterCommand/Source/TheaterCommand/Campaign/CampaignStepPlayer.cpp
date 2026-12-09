@@ -1025,6 +1025,16 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else if (Page == TEXT("region")) { Note = TEXT("the province's card is the table's own panel here: it opens with a click on the province"); }
 		else { Player.OpenPage(Page); }
 	}
+	else if (Verb == TEXT("agent-card"))
+	{
+		// (release 2, spycraft.ts: a chip on the card of the agent in hand, by its words: ROAD, NIGHT DROP, a cover such as
+		// DIPLOMAT, OFTEN or RARELY. The card is drawn, not built of buttons, so press cannot find them.)
+		if (!Player.PressAgentCraft(Step.Target))
+		{
+			bMissing = true;
+			Note = TEXT("no agent in hand, or no chip with those words on the card that can be pressed");
+		}
+	}
 	else if (Verb == TEXT("press"))
 	{
 		// (release 2, the scramble offer: LEAVE IT TO THE STAFF on a SCRAMBLE card runs the month on from there, so its step
