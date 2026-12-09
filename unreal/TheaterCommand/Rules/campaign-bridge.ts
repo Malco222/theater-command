@@ -174,7 +174,7 @@ import grandData from '../../../data/campaign/grand.json';
 import setupBook from '../../../data/campaign/setup-1939.json';
 import { turnToDate } from '../../../src/core/ticket';
 import { TRADE as TRADE_RULES, dealsOf as tradeDealsOf, housesOf as tradeHousesOf, tradePath as tradePathOf, tradeRules as tradeIsOn, whyNoTrade as whyNoTradeWith } from '../../../src/campaign/trade';
-import { civicAdvice, civicLine, civicReady, civicSum as civicSumOf, hospitalNear, setSettledTowns, settledTownsOn } from '../../../src/campaign/buildings';
+import { civicAdvice, civicLine, civicReady, civicSum as civicSumOf, hospitalNear, setSettledTowns, settledTownsOn, townMoney } from '../../../src/campaign/buildings';
 import { addQueue, dropQueue, nextQueued, queueHeads, queueOf, queuedAt, queuedName, setTownQueue, townQueueOn, whyNotQueue } from '../../../src/campaign/townqueue';
 import { cityDefences, cityDefencesOn, flakGroundOn, lightsAt, radarLays, setCityDefences, townWorksAt } from '../../../src/campaign/citydefences';
 // (Rules 84.3.3) FIRST COMMAND: the first hour's ten staff notes, one list for both games.
@@ -1259,6 +1259,14 @@ function ledger() {
     })),
     orders,
     onOrder: orders.reduce((sum, o) => sum + o.cost, 0),
+    // (Release 2, the MONEY board) The quickest ways to earn more, and what the savings buy month by month.
+    ...((money, net) => {
+      let ways: MoneyWay[] = [];
+      try { ways = L.budget ? waysToEarn(s, me, money, net) : []; } catch { ways = []; }
+      let track: ReturnType<typeof savingsTrack> = [];
+      try { track = L.budget ? savingsTrack(s, me, money, net, ways) : []; } catch { track = []; }
+      return { ways, track, atWar: s.nations[me].atWar.length > 0 };
+    })(inHand(L.treasury), shown(L.net)),
   };
 }
 
@@ -7175,6 +7183,229 @@ function homePage(s: Game): (Page & { home: HomeBoard }) | null {
   };
 }
 
+// ---- The three boards: TROOPS, BUILD and MONEY (release 2; Brian, 8 December 2026) -------------------------------
+// Brian, 22:03Z: "i didnt see any options to further build new buildings in stockholm to increase the monthly income";
+// 22:23Z he picked "Build the three boards": one place each for raising troops, putting up buildings and seeing where
+// the money comes from. Display only: the town plan's and the arsenal's own offers, prices and orders, laid out a town
+// at a time with what each one earns a month and the month the savings reach its price. Nothing here changes a rule.
+
+/** What a change would add to the month's net, in the player's money: the change is made, the books read, and it is undone at once. */
+function netGainBy(s: Game, nat: string, change: () => () => void): number {
+  const before = ledgerOf(s, nat).net;
+  const undo = change();
+  let after = before;
+  try { after = ledgerOf(s, nat).net; } finally { undo(); }
+  return Math.round((after - before) * BUDGET.scale);
+}
+/** One more level of a line of town building in a province, as a change netGainBy makes and undoes. */
+const civicTry = (s: Game, line: string, region: number) => (): (() => void) => {
+  const k = `cv:${line}:${region}`, was = s.flags[k], any = s.flags['cv:any'];
+  s.flags['cv:any'] = 1;
+  s.flags[k] = (was ?? 0) + 1;
+  return () => {
+    if (was === undefined) delete s.flags[k]; else s.flags[k] = was;
+    if (any === undefined) delete s.flags['cv:any']; else s.flags['cv:any'] = any;
+  };
+};
+/** One more factory in a province, the same way. */
+const factoryTry = (s: Game, region: number) => (): (() => void) => {
+  const r = s.regions[region];
+  r.fac += 1;
+  return () => { r.fac -= 1; };
+};
+
+const MONTH_SHORT = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+/** When the savings reach a price, if nothing is spent meanwhile: NOW, a month ("OCT", "FEB 1940"), or '' where the month's balance never gets there. */
+function savedBy(s: Game, money: number, net: number, cost: number): { when: string; months: number; month: string } {
+  if (cost <= money) return { when: 'NOW', months: 0, month: '' };
+  if (net <= 0) return { when: '', months: -1, month: '' };
+  const m = Math.ceil((cost - money) / net);
+  const d = turnToDate(s.turn + m), now = turnToDate(s.turn);
+  return { when: `${MONTH_SHORT[d.month]}${d.year !== now.year ? ` ${d.year}` : ''}`, months: m, month: d.label };
+}
+/** How long a building takes to pay for itself: its months going up and its price over what it earns. */
+function paybackWords(cost: number, months: number, gain: number): string {
+  if (gain <= 0) return '';
+  const m = months + cost / gain;
+  return m < 18 ? `about ${Math.max(1, Math.round(m))} months` : `about ${Math.round(m / 12)} years`;
+}
+
+interface BoardCard {
+  key: string; kind: 'civic' | 'works'; pic: string; name: string; label: string;
+  cost: number; months: number; gain: number; does: string; tip: string;
+  ok: boolean; poor: boolean; why: string; when: string; act: string; shelf: 'money' | 'forces' | 'not'; best: boolean;
+}
+interface BuildBoard {
+  region: number; town: string; province: string; size: string; nation: string; up: boolean;
+  money: number; net: number; free: number;
+  plots: { s: 'built' | 'going' | 'free'; line: string; name: string; level: number; months: number }[];
+  works: { label: string; value: string }[];
+  going: string[];
+  cards: BoardCard[];
+  towns: { region: number; town: string; free: number; can: number; here: boolean }[];
+}
+
+/** Each kind of town building and works in a few words, for its card: what it does where it earns nothing. */
+const BOARD_DOES: Record<string, string> = {
+  school: 'Research goes faster.', camp: 'New corps start better trained.', hospital: 'Wounded men return sooner.',
+  yard: 'Ships are built and mended here.', aa: 'Guns against bombers.', field: 'Air groups can be based here.', strip: 'Air groups can be based here.',
+  lights: 'Searchlights over the town.', fort: 'The town holds out longer.',
+};
+
+/** (The BUILD board) One of the player's towns: what stands, what can go up, and what each one earns or does a month. Region -1 is the capital. */
+function buildBoard(s: Game, at: number): BuildBoard | null {
+  const me = s.human ? s.nations[s.human] : null;
+  if (!me || !me.alive || !budgeted(s)) return null;
+  const region = at >= 0 ? at : me.capital;
+  const r = s.regions[region];
+  const t = r ? townBuildings(s, region) : null;
+  if (!r || !t || !t.mine) return null;
+  const up = humanUp(s) && !onEve(s);
+  const L = ledgerOf(s, me.id);
+  const money = inHand(me.pp), net = shown(L.net);
+  const atPeace = !me.atWar.length;
+  const cash = (n: number): string => n.toLocaleString('en-US');
+  const cards: BoardCard[] = [];
+  const sayMoney = (cost: number, poor: boolean): string => {
+    if (!poor) return '';
+    const w = savedBy(s, money, net, cost);
+    return w.months > 0 ? ` You hold ${cash(money)}. At ${cash(net)} a month you can order it in ${w.month}.` : ` You hold ${cash(money)}, and the treasury is not growing.`;
+  };
+  // The town's own buildings, a line each (the next level of it).
+  for (const o of t.offers) {
+    const cost = shown(o.cost);
+    const open = o.why === null || o.poor;
+    const gain = open && (o.line === 'market' || o.line === 'farm' || o.line === 'hall') ? netGainBy(s, me.id, civicTry(s, o.line, region)) : 0;
+    const does = gain > 0 ? (o.line === 'hall' ? 'a month, and favour' : 'a month') : BOARD_DOES[o.line] ?? (o.effect || o.blurb);
+    const back = paybackWords(cost, o.months, gain);
+    const why = !up ? 'It is not your month.' : o.poor ? `${cash(Math.max(1, cost - money))} short.${sayMoney(cost, true)}` : o.why ?? '';
+    cards.push({
+      key: `civic:${o.line}`, kind: 'civic', pic: o.line, name: o.label, label: `${o.name.toUpperCase()}  ·  LEVEL ${o.level} OF 3`,
+      cost, months: o.months, gain, does,
+      tip: `${cash(cost)}, and it is up in ${monthsWords(o.months)}. ${o.effect}${gain > 0 ? ` In all it adds about ${cash(gain)} a month to what is left.` : ''}${back ? ` It pays for itself in ${back}.` : ''}${o.level === 1 ? ' It takes a free plot.' : ''}`,
+      ok: up && o.why === null, poor: o.poor, why, when: o.poor || o.why === null ? savedBy(s, money, net, cost).when : '',
+      act: `civic:${region}:${o.line}`, shelf: !open ? 'not' : gain > 0 ? 'money' : 'forces', best: false,
+    });
+  }
+  // The arsenal's works for the town: factories, the shipyard, guns, airfields, searchlights and fortifications.
+  for (const o of arsenalOffers(s, region)) {
+    if (o.group !== 'works') continue;
+    const what = o.key.slice(5);
+    const cost = shown(o.cost);
+    const here = o.at === region;
+    const open = here && (!o.why || o.poor);
+    const gain = open && what === 'factory' ? netGainBy(s, me.id, factoryTry(s, region)) : 0;
+    const does = gain > 0 ? (atPeace ? 'a month, more at war' : 'a month') : BOARD_DOES[what] ?? o.blurb;
+    const back = paybackWords(cost, o.months, gain);
+    const why = !up ? 'It is not your month.' : o.poor ? `${cash(Math.max(1, cost - money))} short.${sayMoney(cost, true)}` : !here ? (o.why || `It cannot be built at ${r.name}.`) : o.why ?? '';
+    cards.push({
+      key: o.key, kind: 'works', pic: what === 'strip' ? 'field' : what, name: o.label, label: o.size ? o.size.toUpperCase() : 'WORKS',
+      cost, months: o.months, gain, does,
+      tip: `${cash(cost)}, and it is ready in ${monthsWords(o.months)}. ${o.blurb}${gain > 0 ? ` It adds about ${cash(gain)} a month to what is left${atPeace ? ', and about twice that once the country is at war: at peace industry runs at half speed' : ''}.` : ''}${back ? ` It pays for itself in ${back}.` : ''}${o.upkeep ? ` It costs ${cash(shown(o.upkeep))} a month to man.` : ''}${o.note ? ` ${o.note}` : ''} Works need no plot.`,
+      ok: up && here && !o.why, poor: here && o.poor, why, when: open ? savedBy(s, money, net, cost).when : '',
+      act: o.key, shelf: !open ? 'not' : gain > 0 ? 'money' : 'forces', best: false,
+    });
+  }
+  // (an airfield is offered as a field strip or as concrete, whichever this ground takes: the one that cannot be had is left off)
+  const fieldOpen = cards.some((c) => (c.key === 'work:field' || c.key === 'work:strip') && c.shelf !== 'not');
+  if (fieldOpen) for (let i = cards.length - 1; i >= 0; i--) if ((cards[i].key === 'work:field' || cards[i].key === 'work:strip') && cards[i].shelf === 'not') cards.splice(i, 1);
+  // The quickest to pay for itself, among those that earn.
+  let best: BoardCard | null = null;
+  for (const c of cards) if (c.shelf === 'money' && (!best || c.cost / c.gain < best.cost / best.gain)) best = c;
+  if (best) best.best = true;
+  cards.sort((a, b) => (a.shelf === b.shelf ? (a.shelf === 'money' ? a.cost / a.gain - b.cost / b.gain : 0) : ['money', 'forces', 'not'].indexOf(a.shelf) - ['money', 'forces', 'not'].indexOf(b.shelf)));
+  const lv = (n: number): string => (n > 0 ? `level ${n}` : 'none');
+  const yard = yardLevel(s, r);
+  const works = [
+    { label: 'Factories', value: String(r.fac) },
+    { label: 'Airfields', value: lv(workLevel(s, 'field', region)) },
+    { label: 'Anti-aircraft guns', value: lv(workLevel(s, 'aa', region)) },
+    { label: 'Fortifications', value: lv(r.fort?.lv ?? 0) },
+    { label: 'Harbour', value: !r.port ? 'none' : yard > 0 ? `shipyard ${yard}` : 'quays' },
+  ];
+  const book = ordersBookOf(s);
+  const going = me.queue.filter((b) => b.region === region && (b.what === 'civic' || b.what === 'work')).sort((a, b) => a.eta - b.eta)
+    .map((b) => { const l = orderLine(s, b, book); return `${l.words || b.name.split(' at ')[0]}, ready ${l.due}`; });
+  const pays = new Map<number, number>(L.provinces.map((p) => [p.id, p.total]));
+  const towns = s.regions.filter((x) => x.ctrl === me.id).map((x) => ({ x, t: townBuildings(s, x.id) })).filter(({ t: tb }) => !!tb && tb.mine && tb.plots.length > 0)
+    .sort((a, b) => (pays.get(b.x.id) ?? 0) - (pays.get(a.x.id) ?? 0) || a.x.id - b.x.id)
+    .map(({ x, t: tb }) => ({ region: x.id, town: tb!.town, free: tb!.free, can: tb!.offers.filter((o) => o.why === null || o.poor).length, here: x.id === region }));
+  return {
+    region, town: t.town, province: r.name, size: t.size, nation: me.name, up, money, net, free: t.free,
+    plots: t.plots.map((p) => ({ s: !p.line ? 'free' as const : p.building ? 'going' as const : 'built' as const, line: p.line ?? '', name: p.line ? (p.level > 0 ? p.label : p.name) : 'Free plot', level: p.level, months: p.building ? Math.max(0, p.due - s.turn) : 0 })),
+    works, going, cards, towns,
+  };
+}
+
+interface MoneyWay { region: number; town: string; line: string; name: string; cost: number; months: number; gain: number; back: string; when: string; anywhere: boolean; war: boolean }
+/**
+ * (The MONEY board) The quickest ways to earn more, across all the player's towns: the town buildings that pay (a
+ * market, farms, a town hall) where each can go up, and a factory where the arsenal would put one, each priced by what
+ * it would add to the month's balance. Quickest to pay for itself first.
+ */
+function waysToEarn(s: Game, nat: string, money: number, net: number): MoneyWay[] {
+  const n = s.nations[nat];
+  const out: MoneyWay[] = [];
+  const lines = ['market', 'farm', 'hall'];
+  const found: Record<string, { r: Region; town: string; o: NonNullable<ReturnType<typeof townBuildings>>['offers'][number]; rough: number }[]> = { market: [], farm: [], hall: [] };
+  for (const r of s.regions) {
+    if (r.ctrl !== nat) continue;
+    const t = townBuildings(s, r.id);
+    if (!t || !t.mine) continue;
+    for (const o of t.offers) {
+      if (!lines.includes(o.line) || !(o.why === null || o.poor)) continue;
+      // (a rough order first, the town's own takings with the level added, so that only the likeliest are priced in full)
+      const undo = civicTry(s, o.line, r.id)();
+      let after = 0;
+      try { after = townMoney(s, r, nat); } finally { undo(); }
+      found[o.line].push({ r, town: t.town, o, rough: after - townMoney(s, r, nat) });
+    }
+  }
+  for (const line of lines) {
+    const all = found[line].sort((a, b) => b.rough - a.rough || a.o.cost - b.o.cost || a.r.id - b.r.id);
+    // (farms pay the same anywhere: one card for them, wherever it can go up first)
+    for (const f of all.slice(0, line === 'farm' ? 1 : 3)) {
+      const gain = netGainBy(s, nat, civicTry(s, line, f.r.id));
+      if (gain <= 0) continue;
+      const cost = shown(f.o.cost);
+      out.push({ region: f.r.id, town: f.town, line, name: f.o.label, cost, months: f.o.months, gain, back: paybackWords(cost, f.o.months, gain), when: savedBy(s, money, net, cost).when, anywhere: line === 'farm' && all.length > 1, war: false });
+    }
+  }
+  // (a factory where the arsenal would put one: the capital first, as the arsenal's own pick needs a province)
+  const fac = [n.capital, -1].map((at) => arsenalOffers(s, at).find((o) => o.key === 'work:factory')).find((o) => !!o && o.at >= 0 && (!o.why || o.poor));
+  if (fac && fac.at >= 0 && (!fac.why || fac.poor)) {
+    const gain = netGainBy(s, nat, factoryTry(s, fac.at));
+    const cost = shown(fac.cost);
+    if (gain > 0) out.push({ region: fac.at, town: townBuildings(s, fac.at)?.town ?? s.regions[fac.at].name, line: 'factory', name: fac.label, cost, months: fac.months, gain, back: paybackWords(cost, fac.months, gain), when: savedBy(s, money, net, cost).when, anywhere: false, war: !n.atWar.length });
+  }
+  return out.sort((a, b) => a.cost / a.gain - b.cost / b.gain || a.region - b.region).slice(0, 6);
+}
+
+/** (The MONEY board) The treasury month by month if nothing is spent, and the first thing each month could buy: the ways to earn, and the corps. */
+function savingsTrack(s: Game, nat: string, money: number, net: number, ways: MoneyWay[]) {
+  const buys: { label: string; cost: number; sign: string }[] = ways.map((w) => ({ label: w.name, cost: w.cost, sign: w.line }));
+  for (const o of arsenalOffers(s, -1)) {
+    if (o.group !== 'army' || !o.key.startsWith('corps:') || (o.why && !o.poor)) continue;
+    buys.push({ label: o.label, cost: shown(o.cost), sign: o.key.slice(6) });
+  }
+  // (the ways to earn first, quickest to pay for itself first, then the corps, cheapest first; each kind once)
+  const seen = new Set<string>();
+  const list = [...buys.slice(0, ways.length), ...buys.slice(ways.length).sort((a, b) => a.cost - b.cost)].filter((b) => (seen.has(b.label) ? false : (seen.add(b.label), true)));
+  const steps = Array.from({ length: 9 }, (_, k) => {
+    const d = turnToDate(s.turn + k);
+    const month = d.label.split(' ')[0].slice(0, 3);
+    return { date: k === 0 || d.month === 0 ? `${month} ${d.year}` : month, money: money + net * k, buy: '', cost: 0, sign: '' };
+  });
+  for (const b of list) {
+    const first = steps.findIndex((st) => st.money >= b.cost);
+    if (first < 0) continue;
+    const slot = steps.findIndex((st, k) => k >= first && !st.buy);
+    if (slot < 0) continue;
+    Object.assign(steps[slot], { buy: b.label, cost: b.cost, sign: b.sign });
+  }
+  return steps;
+}
+
 /** The player's trade: agreements in force and how the goods travel, and every country he could sign with. */
 function tradePage(s: Game): Page | null {
   const b = tradeLedger(s);
@@ -9621,6 +9852,8 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).logistics = (which: LogisticsSwitch, on: boolean) => { const s = game(); const set = setLogistics(s, which, !!on); return { set, on: logisticsSet(s, which) }; };
 // (Release 2, the home front board.) TC.homeFront() answers the board alone, or null where there is none; the room is page('home').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).homeFront = () => homeBoard(game());
+// (Release 2, the BUILD board) TC.buildBoard(region): one of the player's towns, what stands and what can go up with what each earns; -1 is the capital.
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).buildBoard = (region: number) => buildBoard(game(), typeof region === 'number' ? region : -1);
 // (Release 2, airpages.ts) The bomber crews' page: TC.crewRoll(on) at any time; the options page uses act('crewrollrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).crewRoll = (on: boolean) => { const s = game(); setCrewRoll(s, !!on); return { on: crewRollOn(s) }; };
 // (Release 2) The war diary, the 'held the line' medal and supply dumps that burn: TC.<name>(on) at any time; the options page uses act('<id>rule:on' / ':off').

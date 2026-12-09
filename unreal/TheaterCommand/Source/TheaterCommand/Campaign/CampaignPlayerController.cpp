@@ -1955,6 +1955,87 @@ bool ACampaignPlayerController::IsTownCardStyle()
 
 namespace
 {
+	// (Release 2; Brian, 8 December 2026: "the building units UI could be a lot more user friendly. I like this UI for when
+	// you click on an army and can see each of the units"; his pick of the mockups, 22:04Z: "Build it as drawn".) One card
+	// for each unit, the same for troops to raise and for the army in hand: a town's TROOPS tab opens a board of cards at
+	// the screen's foot, and the army tray's divisions are cards in rows under their corps. -TheaterUnitBoard for a run.
+	TAutoConsoleVariable<int32> CVarUnitBoard(
+		TEXT("tc.UI.UnitBoard"), 0,
+		TEXT("1 shows the unit cards: a town's TROOPS tab opens a board at the screen's foot (what stands and forms there, and a card for each kind of corps to raise), and the army tray's divisions are cards in rows under their corps; 0 the ORDER list and the tray's single row as before (as -TheaterUnitBoard)."));
+}
+
+bool ACampaignPlayerController::IsUnitBoardStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterUnitBoard"));
+	return bAsked || CVarUnitBoard.GetValueOnGameThread() != 0;
+}
+
+namespace
+{
+	// (Release 2; Brian, 8 December 2026, 22:03Z: "i didnt see any options to further build new buildings in stockholm to
+	// increase the monthly income"; 22:23Z, of the mockups: "Build the three boards".) One place each for raising troops,
+	// putting up buildings and seeing the money. -TheaterBoards for a run; the ship list's row "boards" sets it.
+	TAutoConsoleVariable<int32> CVarBoards(
+		TEXT("tc.UI.Boards"), 0,
+		TEXT("1 shows the three boards: TROOPS, BUILD and MONEY doors on the top bar, a town's BUILD tab as a board of its buildings and works with what each earns a month and when the savings reach its price, and the ledger as the MONEY board (ways to earn more, what the savings buy); 0 ARSENAL, LEDGER and the BUILD list as before (as -TheaterBoards)."));
+}
+
+bool ACampaignPlayerController::IsBoardsStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterBoards"));
+	return bAsked || CVarBoards.GetValueOnGameThread() != 0;
+}
+
+void ACampaignPlayerController::OpenBuildBoard(int32 RegionId)
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Session->GetView().Human.IsEmpty())
+	{
+		return;
+	}
+	const int32 Town = RegionId != INDEX_NONE ? RegionId : Session->BuildBoard(INDEX_NONE).Region;
+	if (Town == INDEX_NONE)
+	{
+		Notify(TEXT("There is no town of yours to build in."), 4.0);
+		return;
+	}
+	ClosePage();
+	CloseArsenal();
+	CloseDiplomacy();
+	CloseResearch();
+	CloseGenerals();
+	CampaignSounds::Play(this, TEXT("click"), 0.6f);
+	ShowProvince(Town); // (closes the ledger, picks the town and flies to it)
+	SetProvinceTab(2);
+}
+
+void ACampaignPlayerController::OrderOnBuildBoard(const FString& Act)
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || Act.IsEmpty() || SelectedRegion == INDEX_NONE)
+	{
+		return;
+	}
+	if (!Act.StartsWith(TEXT("civic:")))
+	{
+		OrderHere(Act); // (the arsenal's works, in the town picked: the arsenal's own press)
+		return;
+	}
+	FString Note;
+	const int32 Where = SelectedRegion;
+	if (Session->Act(Act, Where, Note))
+	{
+		// The builders are seen to start at once, at the town's edge, and heard.
+		ShowWar(Session->GetView(), TArray<FCorpsMove>());
+		CampaignSounds::Play(this, TEXT("stamp"), 0.6f);
+		CampaignSounds::PlayLater(this, TEXT("hammer"), 0.25f, 0.6f);
+	}
+	RefreshRegionPanel(Where);
+	Notify(Note.IsEmpty() ? FString(TEXT("That cannot be built now.")) : Note, 5.0);
+}
+
+namespace
+{
 	// (Release 2; the UI director's seamless plan for Brian's 25 November ask, fix 4: one NEXT.) Tab past the armies
 	// goes round the month's list; off until the art director has passed the Mac's stills; -TheaterNextAll for a run.
 	TAutoConsoleVariable<int32> CVarNextAll(
