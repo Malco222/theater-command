@@ -569,6 +569,16 @@ export interface Corps extends Storied {
   cadreAt?: number;
   /** (Release 2, unitcards.ts, behind its switch) Replacements paid for and on their way: men in divisions' worth, the money, the month sent. */
   refill?: { men: number; paid: number; turn: number };
+  /**
+   * (Release 2, unitcards.ts 'Retrain a corps', behind its switch) Being retrained at home as another arm: the arm, the
+   * month it is done, what was paid, the month it was ordered. It takes no orders meanwhile. Never set with the switch off.
+   */
+  retrain?: { to: Kind; eta: number; paid: number; from: number };
+  /**
+   * (Release 2, unitcards.ts 'Battle traits', behind its switch) The one battle specialty a veteran corps has taken, and
+   * the month it took it. Never set with the switch off.
+   */
+  trait?: { k: string; turn: number };
   /** Sent home on a bond tour or to the training schools: out of the line until this month. */
   leave?: number;
   /**

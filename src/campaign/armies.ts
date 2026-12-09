@@ -37,6 +37,7 @@ import legionRows from '../../data/campaign/legions.json';
 import { hashString } from '../core/rng';
 import { FAR_STAGE } from './stage';
 import { turnToDate } from '../core/ticket';
+import { ARM_WORDS as RETRAIN_WORDS } from './unitcards';
 import { KIND, MEN_PER_DIV, type Corps, type Game, type Kind } from './types';
 import { allied, atWar, men } from './game';
 import { generalOf } from './commanders';
@@ -497,6 +498,8 @@ export function whyNotOrder(g: Game, c: Corps): string | null {
   if (c.kind === 'fort') return FORT_NO_ORDERS;
   if (c.leave !== undefined) return `It is at home, out of the line, and takes no orders until ${turnToDate(c.leave).label}.`;
   if (c.school) return 'It is at the battle schools this month, and takes no orders until it is back. Call it back to march or fight now; it will have had no term.';
+  // (Release 2, unitcards.ts, behind its switch.)
+  if (c.retrain) return `It is retraining at home as ${RETRAIN_WORDS[c.retrain.to] ?? 'another arm'} until ${turnToDate(c.retrain.eta).label}, and takes no orders until it is done.${c.retrain.from === g.turn ? ' Call it back this month to have the money back.' : ''}`;
   // (Ruling 173(e), the whole-world chart: a withered island garrison only defends.)
   if (withered(g, c)) return 'Cut off and out of stores, it holds where it stands. It cannot attack, march or sail until stores reach it by sea.';
   if (c.town !== undefined) return garrisonLine(g, [c]);

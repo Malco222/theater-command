@@ -11723,16 +11723,69 @@ namespace
 				const FString VetTip = bVetLit
 					? FString::Printf(TEXT("Raise it round veterans of %s, for the same price: it starts %s. %s gives a tenth of its men and a little of its edge, and cannot give again for six months."), *Option.VetFrom, *Option.VetGrade.ToLower(), *Option.VetFrom)
 					: Option.VetWhy;
+				// (Release 2, unitcards.ts; Brian 9 December 2026 20:49Z: "Build your own corps".) Where the rules sent sizes, - and +
+				// under the card pick it, one division at a time: the card's divisions, price and months follow the size picked,
+				// and RAISE and VETERANS order it at that size. The arm's own size is the card as before.
+				const TArray<FProvinceOption::FSize> SizeChoices = bLocked ? TArray<FProvinceOption::FSize>() : Option.Sizes;
+				const bool bSized = SizeChoices.Num() > 0;
+				const int32 OwnDivs = Option.Divisions;
+				auto ChosenSize = [this, Kind = Option.Action, OwnDivs, SizeChoices, Cost = Option.Cost, Months = Option.Months, bOk = Option.bEnabled, Why = Option.Why]() -> FProvinceOption::FSize
+				{
+					const int32* Want = BoardDivs.Find(Kind);
+					const int32 Divs = Want ? *Want : OwnDivs;
+					for (const FProvinceOption::FSize& SizeRow : SizeChoices)
+					{
+						if (SizeRow.Divs == Divs)
+						{
+							return SizeRow;
+						}
+					}
+					FProvinceOption::FSize Usual;
+					Usual.Divs = OwnDivs;
+					Usual.Cost = Cost;
+					Usual.Months = Months;
+					Usual.bOk = bOk;
+					Usual.Why = Why;
+					return Usual;
+				};
+				TSharedRef<SWidget> Sizer = !bSized
+					? StaticCastSharedRef<SWidget>(SNew(SSpacer).Size(FVector2D(0.0, 0.0)))
+					: StaticCastSharedRef<SWidget>(SNew(SHorizontalBox)
+						.ToolTipText(FText::FromString(TEXT("Pick its size, one division at a time: each costs its share of the price, and a corps bigger than its arm's usual takes a month longer for each extra division.")))
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+						[
+							SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(7.0f, 0.0f)).IsFocusable(false)
+							.IsEnabled_Lambda([ChosenSize, Least = SizeChoices[0].Divs]() { return ChosenSize().Divs > Least; })
+							.OnClicked_Lambda([this, ChosenSize, Kind = Option.Action, Least = SizeChoices[0].Divs]() { BoardDivs.Add(Kind, FMath::Max(Least, ChosenSize().Divs - 1)); return FReply::Handled(); })
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("\u2212"))).Font(Font(TEXT("Bold"), 11)).ColorAndOpacity(BrightBrass)
+							]
+						]
+						+ SHorizontalBox::Slot().FillWidth(1.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)
+						[
+							SNew(STextBlock).Font(SmallCaps()).ColorAndOpacity(Cream)
+							.Text_Lambda([ChosenSize]() { const int32 Divs = ChosenSize().Divs; return FText::FromString(FString::Printf(TEXT("%d DIV"), Divs)); })
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+						[
+							SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(7.0f, 0.0f)).IsFocusable(false)
+							.IsEnabled_Lambda([ChosenSize, Most = SizeChoices.Last().Divs]() { return ChosenSize().Divs < Most; })
+							.OnClicked_Lambda([this, ChosenSize, Kind = Option.Action, Most = SizeChoices.Last().Divs]() { BoardDivs.Add(Kind, FMath::Min(Most, ChosenSize().Divs + 1)); return FReply::Handled(); })
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("+"))).Font(Font(TEXT("Bold"), 11)).ColorAndOpacity(BrightBrass)
+							]
+						]);
 				TSharedRef<SWidget> Veterans = !Option.bVetKnown || bLocked
 					? StaticCastSharedRef<SWidget>(SNew(SSpacer).Size(FVector2D(0.0, 0.0)))
 					: StaticCastSharedRef<SWidget>(SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(5.0f, 2.0f)).IsFocusable(false).HAlign(HAlign_Center)
 						.IsEnabled(bVetLit)
 						.ToolTipText(FText::FromString(VetTip))
-						.OnClicked_Lambda([this, Action = Option.Action]()
+						.OnClicked_Lambda([this, Action = Option.Action, ChosenSize, OwnDivs]()
 						{
 							if (Controller.IsValid())
 							{
-								Controller->UnitCardOrder(FString::Printf(TEXT("vetraise:%s"), *Action));
+								const int32 Divs = ChosenSize().Divs;
+								Controller->UnitCardOrder(Divs == OwnDivs ? FString::Printf(TEXT("vetraise:%s"), *Action) : FString::Printf(TEXT("vetraise:%s:%d"), *Action, Divs));
 							}
 							return FReply::Handled();
 						})
@@ -11746,12 +11799,25 @@ namespace
 						[
 							SNew(SButton).ButtonStyle(bLocked ? &Look.Locked : &TownLook().Row).ContentPadding(FMargin(5.0f, 5.0f, 5.0f, 6.0f)).IsFocusable(false)
 							.ToolTipText(FText::FromString(Tip))
-							.OnClicked_Lambda([this, Action = Option.Action, bCan = Option.bEnabled, Why = Option.Why]()
+							.OnClicked_Lambda([this, Action = Option.Action, bCan = Option.bEnabled, Why = Option.Why, ChosenSize, OwnDivs]()
 							{
 								// (one that cannot be ordered can still be pressed, and says why)
 								if (Controller.IsValid())
 								{
-									if (bCan)
+									// (release 2, 'Build your own corps': at the size picked, 'inf:4', where it is not the arm's own)
+									const FProvinceOption::FSize Picked = ChosenSize();
+									if (Picked.Divs != OwnDivs)
+									{
+										if (Picked.bOk)
+										{
+											Controller->ProvinceAction(FString::Printf(TEXT("%s:%d"), *Action, Picked.Divs));
+										}
+										else
+										{
+											Controller->SayWhy(Picked.Why);
+										}
+									}
+									else if (bCan)
 									{
 										Controller->ProvinceAction(Action);
 									}
@@ -11779,7 +11845,7 @@ namespace
 								+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 1.0f, 1.0f, 0.0f)
 								[
 									SNew(STextBlock).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(bLocked ? Faint : Muted)
-									.Text(FText::FromString(FString::Printf(TEXT("%d division%s"), Option.Divisions, Option.Divisions == 1 ? TEXT("") : TEXT("s"))))
+									.Text_Lambda([ChosenSize]() { const int32 Divs = ChosenSize().Divs; return FText::FromString(FString::Printf(TEXT("%d division%s"), Divs, Divs == 1 ? TEXT("") : TEXT("s"))); })
 								]
 								+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 4.0f, 1.0f, 0.0f)
 								[
@@ -11790,15 +11856,20 @@ namespace
 									]
 									+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 									[
-										SNew(STextBlock).Text(FText::AsNumber(Option.Cost)).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity(PriceInk)
+										SNew(STextBlock).Text_Lambda([ChosenSize]() { return FText::AsNumber(ChosenSize().Cost); }).Font(Font(TEXT("Bold"), 10))
+										.ColorAndOpacity_Lambda([ChosenSize, PriceInk, OwnDivs]() { const FProvinceOption::FSize Picked = ChosenSize(); return FSlateColor(Picked.Divs == OwnDivs ? PriceInk : Picked.bOk ? BrightBrass : Faint); })
 									]
 									+ SHorizontalBox::Slot().FillWidth(1.0f)[SNew(SSpacer)]
 									+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
 									[
-										SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d mo"), Option.Months))).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(bLocked ? Faint : Muted)
+										SNew(STextBlock).Text_Lambda([ChosenSize]() { const int32 Months = ChosenSize().Months; return FText::FromString(FString::Printf(TEXT("%d mo"), Months)); }).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(bLocked ? Faint : Muted)
 									]
 								]
 							]
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, bSized ? 3.0f : 0.0f, 0.0f, 0.0f)
+						[
+							Sizer
 						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 3.0f, 0.0f, 0.0f)
 						[
@@ -23144,6 +23215,50 @@ namespace
 							[this, Id = Card.CorpsId]() { if (Controller.IsValid()) { Controller->HoldAsRearguard(Id, true); } })
 				];
 			}
+			// (Release 2, unitcards.ts; Brian 9 December 2026 20:49Z "yes to add".) RETRAIN AS, a row of its own where one
+			// can be ordered now; while it retrains, its line and CALL BACK. Each with a backing that keeps its press.
+			TSharedRef<SHorizontalBox> RetrainRow = SNew(SHorizontalBox);
+			const bool bRetrainRow = !Card.bLook && Controller.IsValid() && (Card.RetrainPicks.Num() > 0 || !Card.RetrainLine.IsEmpty());
+			if (bRetrainRow)
+			{
+				RetrainRow->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 6.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(Card.RetrainLine.IsEmpty() ? FString(TEXT("RETRAIN AS")) : Card.RetrainLine)).Font(Card.RetrainLine.IsEmpty() ? SmallCaps() : Font(TEXT("Italic"), 9)).ColorAndOpacity(Card.RetrainLine.IsEmpty() ? Muted : BrightBrass)
+				];
+				for (const FCardPick& Arm : Card.RetrainPicks)
+				{
+					RetrainRow->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 4.0f, 0.0f)
+					[
+						BreakButton(Arm.Label, Arm.Tip, Arm.bLit, [this, Action = Arm.Action]() { if (Controller.IsValid()) { Controller->UnitCardOrder(Action); } })
+					];
+				}
+				if (Card.bRetrainBack)
+				{
+					RetrainRow->AddSlot().AutoWidth().VAlign(VAlign_Center)
+					[
+						BreakButton(TEXT("CALL BACK"), TEXT("Call it back from retraining: it was sent this month, so the money comes back and it is free to march."), true,
+							[this, Id = Card.CorpsId]() { if (Controller.IsValid()) { Controller->UnitCardOrder(FString::Printf(TEXT("retrain:back:%d"), Id)); } })
+					];
+				}
+			}
+			// (Release 2, unitcards.ts) Battle traits: the four specialties for a veteran of his to pick from, in a row of their own.
+			TSharedRef<SHorizontalBox> TraitRow = SNew(SHorizontalBox);
+			const bool bTraitRow = !Card.bLook && Controller.IsValid() && Card.TraitPicks.Num() > 0;
+			if (bTraitRow)
+			{
+				TraitRow->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 6.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("SPECIALTY"))).Font(SmallCaps()).ColorAndOpacity(Muted)
+					.ToolTipText(FText::FromString(TEXT("A veteran corps learns one trade, and fights stronger where it applies.")))
+				];
+				for (const FCardPick& Trade : Card.TraitPicks)
+				{
+					TraitRow->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 4.0f, 0.0f)
+					[
+						BreakButton(Trade.Label, Trade.Tip, Trade.bLit || Trade.bOn, [this, Action = Trade.Action]() { if (Controller.IsValid()) { Controller->UnitCardOrder(Action); } })
+					];
+				}
+			}
 			if (!Card.bLook && Card.RejoinId != INDEX_NONE && Controller.IsValid())
 			{
 				bBreakRow = true;
@@ -23194,7 +23309,7 @@ namespace
 			// (Release 2: the battle schools. A corps at the schools takes no orders, but its card stays pressable for its
 			// BRING BACK: a press on the rest of the card does nothing.)
 			const TSharedRef<SButton> Whole = SNew(SButton).ButtonStyle(bGoing ? &PickedCard : &LeftCard).ContentPadding(FMargin(8.0f, 6.0f, 4.0f, 7.0f))
-				.IsFocusable(false).IsEnabled((Card.bCanOrder || Card.bLook || Card.bAtSchool) && Card.Apart.IsEmpty())
+				.IsFocusable(false).IsEnabled((Card.bCanOrder || Card.bLook || Card.bAtSchool || Card.bRetraining) && Card.Apart.IsEmpty())
 				.ToolTipText(Card.bUnknown ? FText::FromString(Tip) : !Card.Apart.IsEmpty() ? FText::FromString(Card.Apart) : FText::GetEmpty())
 				.OnHovered_Lambda([this, Id = Card.CorpsId]() { if (Controller.IsValid()) { Controller->ShowCorpsModel(Id); } })
 				.OnClicked_Lambda([this, Id = Card.CorpsId, bCardTakesPress = Card.bCanOrder || Card.bLook]()
@@ -23241,6 +23356,13 @@ namespace
 							SNew(STextBlock).Visibility(Card.bNew ? EVisibility::Visible : EVisibility::Collapsed)
 							.Text(FText::FromString(TEXT("NEW"))).Font(SmallCaps()).ColorAndOpacity(BrightBrass)
 							.ToolTipText(FText::FromString(TEXT("New this month: handed over as your month opened, and ready for its first orders. Its flagpole wears a brass NEW tag until the month ends.")))
+						]
+						// ---- (release 2, unitcards.ts) The battle specialty it fights with, in brass: STREET FIGHTERS.
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
+						[
+							SNew(STextBlock).Visibility(Card.TraitTag.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible)
+							.Text(FText::FromString(Card.TraitTag)).Font(SmallCaps()).ColorAndOpacity(BrightBrass)
+							.ToolTipText(FText::FromString(Card.TraitTip))
 						]
 						// ---- (end release 2)
 						+ SHorizontalBox::Slot().FillWidth(1.0f)[SNew(SSpacer)]
@@ -23329,6 +23451,15 @@ namespace
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, bRearRow ? 6.0f : 0.0f, 4.0f, 0.0f)
 					[
 						bRearRow ? StaticCastSharedRef<SWidget>(RearRow) : SNullWidget::NullWidget
+					]
+					// (release 2, unitcards.ts) RETRAIN AS, or its line while it retrains; and the specialties to pick from
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, bRetrainRow ? 6.0f : 0.0f, 4.0f, 0.0f)
+					[
+						bRetrainRow ? StaticCastSharedRef<SWidget>(RetrainRow) : SNullWidget::NullWidget
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, bTraitRow ? 6.0f : 0.0f, 4.0f, 0.0f)
+					[
+						bTraitRow ? StaticCastSharedRef<SWidget>(TraitRow) : SNullWidget::NullWidget
 					]
 				];
 			if (!Card.bUnknown)
@@ -23549,6 +23680,8 @@ namespace
 			int32 Part = INDEX_NONE; // which of its divisions, or none for the corps' own card
 		};
 		TArray<FBigCardTarget> BigCardTargets;
+		// (Release 2, unitcards.ts 'Build your own corps') The size picked with - and + on each RAISE HERE card, by arm, until changed.
+		TMap<FString, int32> BoardDivs;
 		int32 BigCardCorps = INDEX_NONE, BigCardPart = INDEX_NONE, BigCardRevision = -1;
 		TWeakPtr<SWidget> TrayPiece; // the army's tray: the bigger card stands on its top edge
 		FSlateBrush BigCardBrush; // the bigger card's backing: leather that lets nothing through

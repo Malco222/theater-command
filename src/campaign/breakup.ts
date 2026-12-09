@@ -41,6 +41,7 @@ export function whyNotBreakUp(g: Game, c: Corps | undefined, slots: number[]): s
   if (c.joint !== undefined) return "It marches with an ally's army, and takes that army's orders.";
   if (c.leave !== undefined) return 'It is at home, out of the line.';
   if (c.school) return 'It is at the battle schools this month.';
+  if (c.retrain) return 'It is retraining at home.';
   const picked = new Set(slots);
   if (picked.size === 0 || [...picked].some((i) => !Number.isInteger(i) || i < 0 || i >= c.divs)) return 'Pick the divisions to split off.';
   if (picked.size >= c.divs) return 'Some divisions have to stay with the corps.';
@@ -117,7 +118,7 @@ export function whyNotRejoin(g: Game, part: Corps | undefined, into: Corps | und
   if (part.reg !== into.reg || part.town !== undefined || into.town !== undefined) return 'The two must stand together in the field, in the same province.';
   if (part.kind !== into.kind) return 'The two must be of the same kind.';
   if (part.joint !== undefined || into.joint !== undefined) return "A corps marching with an ally's army cannot be put back together.";
-  if (part.leave !== undefined || into.leave !== undefined || part.school || into.school) return 'Both must be in the line.';
+  if (part.leave !== undefined || into.leave !== undefined || part.school || into.school || part.retrain || into.retrain) return 'Both must be in the line.';
   const most = Math.max(part.whole?.length ?? part.divs, into.whole?.length ?? into.divs);
   if (part.divs + into.divs > most) return `Together they would be bigger than the corps was: ${most} divisions at most.`;
   return null;

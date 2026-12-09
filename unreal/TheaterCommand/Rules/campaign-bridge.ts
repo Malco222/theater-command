@@ -197,6 +197,8 @@ import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusO
 import {
   CADRE, RUSH, REFILL, cancelRefill, orderRefill, orderRush, orderVetCorps, refillOn, refillTerms, rushLeft, rushOn, rushPrice, setRefill, setRush, setVetCadres,
   vetCadresOn, vetTerms, whyNoRefill, whyNoRush, whyNoVet,
+  ARM_CARDS, ARM_WORDS, RETRAIN, SIZES, TRAITS, TRAIT_KEYS, cancelRetrain, orderRetrain, orderSizedCorps, orderTrait, orderVetSized, ownCorpsOn, retrainKinds, retrainOn,
+  retrainTerms, setOwnCorps, setRetrain, setTraits, sizeTerms, traitOf, traitsOn, whyNoRetrain, whyNoSize, whyNoTrait,
 } from '../../../src/campaign/unitcards';
 import { columnsOn as columnsAreOn, columnsSettable, columnsView, setColumns } from '../../../src/campaign/columns';
 import { nicknamesOn, setNicknames } from '../../../src/campaign/nicknames';
@@ -855,6 +857,29 @@ function drawView(step = false) {
       ...(refillOn(s) && c.nat === s.human
         ? { refill: !!c.refill, refillCost: shown(c.refill ? c.refill.paid : refillTerms(s, c).price), refillWhy: c.refill ? '' : !humanUp(s) || onEve(s) ? 'It is not your month.' : whyNoRefill(s, c) ?? '' }
         : {}),
+      // (Release 2, unitcards.ts, behind its switch) Retrain a corps: the arm it is retraining as and when it is done
+      // (CALL BACK in the month it was sent), or the arms it could be retrained as, each with its price, months and why not.
+      ...(retrainOn(s) && c.nat === s.human && retrainKinds(c).length
+        ? {
+          retrain: c.retrain ? { to: c.retrain.to, word: ARM_WORDS[c.retrain.to] ?? c.retrain.to, due: turnToDate(c.retrain.eta).label, back: c.retrain.from === s.turn && humanUp(s) && !onEve(s) } : null,
+          retrainTo: c.retrain ? [] : retrainKinds(c).map((k) => {
+            const t = retrainTerms(s, c, k);
+            const no = !humanUp(s) || onEve(s) ? 'It is not your month.' : whyNoRetrain(s, c, k);
+            return { kind: k, word: ARM_WORDS[k] ?? k, card: ARM_CARDS[k] ?? k.toUpperCase(), cost: shown(t?.price ?? 0), months: t?.months ?? 0, grade: t ? grade(t.xp) : '', ok: !no, why: no ?? '' };
+          }),
+        }
+        : {}),
+      // (Release 2, unitcards.ts, behind its switch) Battle traits: the specialty it fights with ('' none), and for a
+      // veteran of the player's without one (or one taken this month), the four to pick from.
+      ...(traitsOn(s) && (c.nat === s.human || (s.human && c.joint === s.human))
+        ? {
+          trait: traitOf(s, c) ?? '', traitName: traitOf(s, c) ? TRAITS.list[traitOf(s, c)!]?.short ?? '' : '',
+          traitText: traitOf(s, c) ? `${TRAITS.list[traitOf(s, c)!]?.name}: ${Math.round(TRAITS.gain * 100)}% stronger ${TRAITS.list[traitOf(s, c)!]?.text}.` : '',
+          traits: c.nat === s.human && (!c.trait || c.trait.turn === s.turn) && c.xp >= TRAITS.minXp - 1e-9 && humanUp(s) && !onEve(s)
+            ? TRAIT_KEYS.map((k) => ({ k, card: TRAITS.list[k].card, name: TRAITS.list[k].name, text: `${Math.round(TRAITS.gain * 100)}% stronger ${TRAITS.list[k].text}.`, ok: !whyNoTrait(s, c, k), why: whyNoTrait(s, c, k) ?? '', on: c.trait?.k === k }))
+            : [],
+        }
+        : {}),
       // How worn its uniforms and kit look (release 2, looks only): 0.1 fresh to 1 after six weeks in the line.
       wear: wearOf(c), fresh: c.fresh ?? 0,
       // (Release 2, pressed.ts, behind its switch) The captured tanks it has pressed into service, as its card's line:
@@ -1190,6 +1215,9 @@ function drawView(step = false) {
     // (Release 2; Brian 9 December 2026 17:59Z, yes to all three) The unit cards' ideas: veteran cadres, rush orders,
     // refill from the card (unitcards.ts): the switches as set.
     vetCadres: vetCadresOn(s), rushOrders: rushOn(s), refillCards: refillOn(s),
+    // (Release 2; Brian 9 December 2026 20:49Z "yes to add") The second three: retrain a corps, build your own corps,
+    // battle traits (unitcards.ts): the switches as set.
+    retrainCorps: retrainOn(s), ownCorps: ownCorpsOn(s), battleTraits: traitsOn(s),
     // (Release 2, townqueue.ts) Whether the player can queue the next buildings for his towns.
     townQueue: townQueueOn(s),
     // (Release 2, citydefences.ts) Whether searchlights can be built, the guns fight by night by what they see and a
@@ -4623,6 +4651,21 @@ function province(id: number) {
             vetFrom: vt?.donor.name ?? '',
             vetGrade: vt ? grade(vt.xp) : '',
           } : {}),
+          // (Release 2, unitcards.ts 'Build your own corps', behind its switch) The sizes the card's - and + step through:
+          // each with its price, its months and whether it can be ordered here now (the arm's own size is RAISE's own yes).
+          ...(ownCorpsOn(s) && me ? {
+            sizes: Array.from({ length: SIZES.most - SIZES.least + 1 }, (_, i) => SIZES.least + i).map((d) => {
+              const t = sizeTerms(s, me, kind, d);
+              const own = d === spec.divs;
+              const no = own ? null : whyNoSize(s, me, kind, d);
+              return {
+                divs: d, cost: own ? shown(price) : shown(t?.cost ?? 0), months: own ? spec.months : t?.months ?? spec.months,
+                keep: budgeted(s) ? shown(corpsUpkeep(kind, d, 1)) : 0,
+                ok: own ? up && !!o && !o.why && here : up && !!o && !o.why && here && !no,
+                why: own ? why : !up ? 'It is not your month.' : !o ? 'It cannot be ordered now.' : o.why ? o.why : !here ? `${short}.${o.at >= 0 ? ` Raise it at ${s.regions[o.at].name}.` : ''}` : no ?? '',
+              };
+            }),
+          } : {}),
         };
       });
     })() : [],
@@ -5176,7 +5219,9 @@ function land() {
 
 function raise(kind: Kind, region: number) {
   const s = game();
-  const b = orderBuildCorps(s, kind, region);
+  // (Release 2, unitcards.ts 'Build your own corps', behind its switch) 'inf:4': a corps of four divisions.
+  const [k, d] = String(kind).split(':');
+  const b = d !== undefined && ownCorpsOn(s) && humanUp(s) ? orderSizedCorps(s, s.human!, k as Kind, region, Number(d)) : orderBuildCorps(s, k as Kind, region);
   return { ok: !!b, name: b?.name ?? '', due: b ? turnToDate(b.eta).label : '', view: view() };
 }
 
@@ -8953,6 +8998,45 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     }
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'retrainrule' || part[0] === 'owncorpsrule' || part[0] === 'traitsrule') {
+    // (Release 2, unitcards.ts; Brian 9 December 2026 20:49Z "yes to add") The second three, each switched in any month.
+    const on = part[1] === 'on';
+    if (part[0] === 'retrainrule') {
+      ok = setRetrain(s, on) === on;
+      note = retrainOn(s)
+        ? `Retraining is on: a corps standing quiet at home can be retrained as another arm, infantry as tanks or cavalry as motorised infantry. It keeps its name, its record and its men, and ${Math.round(RETRAIN.keep * 100)}% of its experience, for ${Math.round(RETRAIN.price * 100)}% of a new corps' price. Press RETRAIN on its card.`
+        : 'Retraining is off: a corps keeps its arm. One already retraining finishes.';
+    } else if (part[0] === 'owncorpsrule') {
+      ok = setOwnCorps(s, on) === on;
+      note = ownCorpsOn(s)
+        ? `Build your own corps is on: pick a new corps' size on its card, ${SIZES.least} to ${SIZES.most} divisions, each at its share of the price. A corps bigger than its arm's usual takes ${SIZES.slower === 1 ? 'a month' : `${SIZES.slower} months`} longer for each extra division.`
+        : 'Build your own corps is off: new corps are raised at their arm\'s usual size. Those already ordered form as ordered.';
+    } else {
+      ok = setTraits(s, on) === on;
+      note = traitsOn(s)
+        ? `Battle traits are on: a corps that becomes ${grade(TRAITS.minXp).toLowerCase()} learns one specialty, street fighting, river crossing, winter fighting or rough ground, and fights ${Math.round(TRAITS.gain * 100)}% stronger where it applies. Pick yours on its card; every army's veterans learn theirs.`
+        : 'Battle traits are off: no specialty counts in battle. Those already learned are kept for when they are on again.';
+    }
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'retrain' || part[0] === 'trait') {
+    // (Release 2, unitcards.ts) 'retrain:<corps id>:<arm>', 'retrain:back:<corps id>' and 'trait:<corps id>:<specialty>'.
+    const nat = s.human;
+    let why: string | null = !nat || !humanUp(s) || onEve(s) ? 'It is not your month.' : null;
+    const back = part[1] === 'back';
+    const id = Number(back ? part[2] : part[1]);
+    const c = s.corps.find((x) => x.id === id);
+    if (!why && part[0] === 'retrain') {
+      why = back ? cancelRetrain(s, id) : orderRetrain(s, id, part[2] as Kind);
+      if (!why && c) note = back ? `${c.name} is called back from retraining, and the money returned.` : `${c.name} is retraining at ${s.regions[c.reg]?.name ?? 'home'} as ${ARM_WORDS[part[2]] ?? part[2]}, ready by ${turnToDate(c.retrain!.eta).label}. It takes no orders until then.`;
+    } else if (!why) {
+      why = orderTrait(s, id, part[2]);
+      if (!why && c) note = `${c.name} has taken up ${TRAITS.list[part[2]].name.toLowerCase()}: it fights ${Math.round(TRAITS.gain * 100)}% stronger ${TRAITS.list[part[2]].text}.`;
+    }
+    ok = why === null;
+    if (why) note = why;
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'vetraise' || part[0] === 'rush' || part[0] === 'refill') {
     // (Release 2, unitcards.ts) The player's orders from the cards: 'vetraise:<kind>' (with the province as region),
     // 'rush:<order id>', 'refill:<corps id>' and 'refill:back:<corps id>'.
@@ -8961,7 +9045,10 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     if (!why && part[0] === 'vetraise') {
       const t = vetTerms(s, nat!, part[1] as Kind, region);
       why = whyNoVet(s, nat!, part[1] as Kind);
-      const b = why ? null : orderVetCorps(s, nat!, part[1] as Kind, region);
+      // ('vetraise:<kind>:<divisions>': at the size picked on the card, release 2's 'Build your own corps'.)
+      const sized = part[2] !== undefined && ownCorpsOn(s) ? Number(part[2]) : null;
+      if (!why && sized !== null && sized !== PRODUCTION.builds[part[1] as Kind]?.divs) why = whyNoSize(s, nat!, part[1] as Kind, sized);
+      const b = why ? null : sized !== null ? orderVetSized(s, nat!, part[1] as Kind, region, sized) : orderVetCorps(s, nat!, part[1] as Kind, region);
       if (!why && !b) why = 'That corps cannot be raised here now.';
       if (b && t) note = `${b.name} is raised round veterans of ${t.donor.name}, and forms at ${s.regions[b.region].name} by ${turnToDate(b.eta).label}, ${grade(t.xp).toLowerCase()}. ${t.donor.name} gives ${Math.round(CADRE.str * 100)}% of its men.`;
     } else if (!why && part[0] === 'rush') {
@@ -10405,6 +10492,11 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   vetcadresrule: (s) => setVetCadres(s, true),
   rushrule: (s) => setRush(s, true),
   refillrule: (s) => setRefill(s, true),
+  // (Release 2: Brian's "yes to add" of 9 December 2026 20:49Z, the second three unit card ideas, each switched in any
+  // month: retrain a corps, build your own corps, battle traits.)
+  retrainrule: (s) => setRetrain(s, true),
+  owncorpsrule: (s) => setOwnCorps(s, true),
+  traitsrule: (s) => setTraits(s, true),
 };
 function r2Ship(ids: string[]) {
   const s = game();

@@ -84,6 +84,19 @@ struct FViewDivision
 	bool bHardened = false;
 };
 
+/**
+ * (Release 2, unitcards.ts) One choice on a corps' card: an arm it could be retrained as ('Key' the arm, 'Word' it in
+ * words, with its price, months and the grade it comes back at), or a battle specialty ('Key', 'Card' its button, 'Word'
+ * its name, 'Text' what it does, 'bOn' the one taken). bOk: it can be chosen now; else Why says why not.
+ */
+struct FCorpsChoice
+{
+	FString Key, Word, Card, Text, Grade, Why;
+	int32 Cost = 0, Months = 0;
+	bool bOk = false;
+	bool bOn = false;
+};
+
 struct FViewCorps
 {
 	int32 Id = INDEX_NONE;
@@ -152,6 +165,19 @@ struct FViewCorps
 	bool bRefill = false;
 	int32 RefillCost = 0;
 	FString RefillWhy;
+	// (Release 2, unitcards.ts; Brian 9 December 2026 20:49Z) Retrain a corps, sent only with the switch on and only for his
+	// own corps of an arm that can be retrained: the arm it is retraining as and when it is done (CALL BACK in the month it
+	// was sent), or the arms it could be retrained as, each with its price, months, the grade it comes back at and why not.
+	bool bRetrainKnown = false;
+	bool bRetraining = false;
+	FString RetrainWord, RetrainDue;
+	bool bRetrainBack = false;
+	TArray<FCorpsChoice> RetrainTo;
+	// Battle traits, sent only with the switch on, for his corps: the specialty it fights with (empty: none), its short name
+	// and its line; and, for a veteran of his without one (or one taken this month), the four to pick from.
+	bool bTraitKnown = false;
+	FString Trait, TraitName, TraitText;
+	TArray<FCorpsChoice> Traits;
 	// (Release 2, breakup.ts; Brian 24 November 2026 18:02Z) Where breaking corps up is on, for his own corps: whether
 	// divisions can be split off it now (BreakWhy empty) and the corps it could rejoin here, if any.
 	bool bBreakKnown = false;
@@ -1519,6 +1545,10 @@ struct FCampaignView
 	bool bVetCadres = false;
 	bool bRushOrders = false;
 	bool bRefillCards = false;
+	// (Release 2, unitcards.ts; Brian 9 December 2026 20:49Z "yes to add") Retrain a corps, build your own corps, battle traits.
+	bool bRetrainCorps = false;
+	bool bOwnCorps = false;
+	bool bBattleTraits = false;
 	bool bTownQueue = false; // (release 2, townqueue.ts) the player can queue the next buildings for his towns
 	bool bCityDefences = false; // (release 2, citydefences.ts) searchlights, the guns by night by what they see, a garrison's town works (the town's guns on tanks: sub-switch flakGround, off)
 	// (Release 2) The options page's two switches: shown in a grand campaign only; the columns can be thrown in its
@@ -1916,6 +1946,15 @@ struct FProvinceOption
 	FString VetWhy;
 	FString VetFrom;
 	FString VetGrade;
+	// (Release 2, unitcards.ts 'Build your own corps', sent only with the switch on) The sizes its - and + step through,
+	// each with its price, months, upkeep, and whether it can be ordered here now (the arm's own size is RAISE's own yes).
+	struct FSize
+	{
+		int32 Divs = 0, Cost = 0, Months = 0, Keep = 0;
+		bool bOk = false;
+		FString Why;
+	};
+	TArray<FSize> Sizes;
 };
 
 /** One thing the arsenal offers: a corps, a wing of aircraft, ships, or a work for a province. */

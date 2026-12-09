@@ -1380,6 +1380,10 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("vetCadres"), Out.bVetCadres);
 	Object->TryGetBoolField(TEXT("rushOrders"), Out.bRushOrders);
 	Object->TryGetBoolField(TEXT("refillCards"), Out.bRefillCards);
+	// (Release 2, unitcards.ts; Brian 9 December 2026 20:49Z "yes to add") The second three.
+	Object->TryGetBoolField(TEXT("retrainCorps"), Out.bRetrainCorps);
+	Object->TryGetBoolField(TEXT("ownCorps"), Out.bOwnCorps);
+	Object->TryGetBoolField(TEXT("battleTraits"), Out.bBattleTraits);
 	Object->TryGetBoolField(TEXT("townQueue"), Out.bTownQueue); // (release 2, townqueue.ts)
 	Object->TryGetBoolField(TEXT("cityDefences"), Out.bCityDefences); // (release 2, citydefences.ts)
 	Object->TryGetBoolField(TEXT("r2Switches"), Out.bR2Switches);
@@ -2017,6 +2021,62 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 			C.bRefillKnown = Unit->TryGetBoolField(TEXT("refill"), C.bRefill);
 			Unit->TryGetNumberField(TEXT("refillCost"), C.RefillCost);
 			Unit->TryGetStringField(TEXT("refillWhy"), C.RefillWhy);
+			// (Release 2, unitcards.ts) Retrain a corps and battle traits: sent only with their switches on, for his corps.
+			{
+				const TArray<TSharedPtr<FJsonValue>>* RetrainList = nullptr;
+				C.bRetrainKnown = Unit->TryGetArrayField(TEXT("retrainTo"), RetrainList);
+				if (C.bRetrainKnown && RetrainList)
+				{
+					for (const TSharedPtr<FJsonValue>& RetrainValue : *RetrainList)
+					{
+						const TSharedPtr<FJsonObject> RetrainObject = RetrainValue.IsValid() ? RetrainValue->AsObject() : nullptr;
+						if (!RetrainObject.IsValid())
+						{
+							continue;
+						}
+						FCorpsChoice& RetrainPick = C.RetrainTo.AddDefaulted_GetRef();
+						RetrainObject->TryGetStringField(TEXT("kind"), RetrainPick.Key);
+						RetrainObject->TryGetStringField(TEXT("word"), RetrainPick.Word);
+						RetrainObject->TryGetStringField(TEXT("card"), RetrainPick.Card);
+						RetrainObject->TryGetNumberField(TEXT("cost"), RetrainPick.Cost);
+						RetrainObject->TryGetNumberField(TEXT("months"), RetrainPick.Months);
+						RetrainObject->TryGetStringField(TEXT("grade"), RetrainPick.Grade);
+						RetrainObject->TryGetBoolField(TEXT("ok"), RetrainPick.bOk);
+						RetrainObject->TryGetStringField(TEXT("why"), RetrainPick.Why);
+					}
+				}
+				const TSharedPtr<FJsonObject>* RetrainNow = nullptr;
+				if (Unit->TryGetObjectField(TEXT("retrain"), RetrainNow) && RetrainNow && RetrainNow->IsValid())
+				{
+					C.bRetraining = true;
+					(*RetrainNow)->TryGetStringField(TEXT("word"), C.RetrainWord);
+					(*RetrainNow)->TryGetStringField(TEXT("due"), C.RetrainDue);
+					(*RetrainNow)->TryGetBoolField(TEXT("back"), C.bRetrainBack);
+				}
+				C.bTraitKnown = Unit->TryGetStringField(TEXT("trait"), C.Trait);
+				Unit->TryGetStringField(TEXT("traitName"), C.TraitName);
+				Unit->TryGetStringField(TEXT("traitText"), C.TraitText);
+				const TArray<TSharedPtr<FJsonValue>>* TraitList = nullptr;
+				if (Unit->TryGetArrayField(TEXT("traits"), TraitList) && TraitList)
+				{
+					for (const TSharedPtr<FJsonValue>& TraitValue : *TraitList)
+					{
+						const TSharedPtr<FJsonObject> TraitObject = TraitValue.IsValid() ? TraitValue->AsObject() : nullptr;
+						if (!TraitObject.IsValid())
+						{
+							continue;
+						}
+						FCorpsChoice& TraitPick = C.Traits.AddDefaulted_GetRef();
+						TraitObject->TryGetStringField(TEXT("k"), TraitPick.Key);
+						TraitObject->TryGetStringField(TEXT("card"), TraitPick.Card);
+						TraitObject->TryGetStringField(TEXT("name"), TraitPick.Word);
+						TraitObject->TryGetStringField(TEXT("text"), TraitPick.Text);
+						TraitObject->TryGetBoolField(TEXT("ok"), TraitPick.bOk);
+						TraitObject->TryGetStringField(TEXT("why"), TraitPick.Why);
+						TraitObject->TryGetBoolField(TEXT("on"), TraitPick.bOn);
+					}
+				}
+			}
 			// (Release 2, breakup.ts) Sent only for his own corps, and only where breaking corps up is on.
 			C.bBreakKnown = Unit->TryGetStringField(TEXT("breakWhy"), C.BreakWhy);
 			{
@@ -3887,6 +3947,26 @@ FProvinceInfo FCampaignSession::Province(int32 RegionId)
 			Spec->TryGetStringField(TEXT("vetWhy"), Option.VetWhy);
 			Spec->TryGetStringField(TEXT("vetFrom"), Option.VetFrom);
 			Spec->TryGetStringField(TEXT("vetGrade"), Option.VetGrade);
+			// (Release 2, unitcards.ts) Build your own corps: the sizes, sent only with the switch on.
+			const TArray<TSharedPtr<FJsonValue>>* SizeList = nullptr;
+			if (Spec->TryGetArrayField(TEXT("sizes"), SizeList) && SizeList)
+			{
+				for (const TSharedPtr<FJsonValue>& SizeValue : *SizeList)
+				{
+					const TSharedPtr<FJsonObject> SizeObject = SizeValue.IsValid() ? SizeValue->AsObject() : nullptr;
+					if (!SizeObject.IsValid())
+					{
+						continue;
+					}
+					FProvinceOption::FSize& SizeRow = Option.Sizes.AddDefaulted_GetRef();
+					SizeObject->TryGetNumberField(TEXT("divs"), SizeRow.Divs);
+					SizeObject->TryGetNumberField(TEXT("cost"), SizeRow.Cost);
+					SizeObject->TryGetNumberField(TEXT("months"), SizeRow.Months);
+					SizeObject->TryGetNumberField(TEXT("keep"), SizeRow.Keep);
+					SizeObject->TryGetBoolField(TEXT("ok"), SizeRow.bOk);
+					SizeObject->TryGetStringField(TEXT("why"), SizeRow.Why);
+				}
+			}
 			Option.Cost = Cost;
 			Option.Months = Months;
 			Option.Divisions = Divisions;
