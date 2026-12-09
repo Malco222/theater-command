@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of e2eba6485 2026-12-09. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 9d2266dd0 2026-12-09. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -65826,6 +65826,7 @@
     if (!a) return "There is no such agent.";
     const r = g2.regions[to];
     if (!r) return "Pick a province.";
+    if (!atWork(g2, a) && a.recover === g2.turn) return `${a.name} is taking up a new cover ${waitWords(g2, a)}.`;
     if (!atWork(g2, a)) return `${a.name} is ${a.born + INTEL.agents.train === a.ready && a.xp === 0 && !a.months ? "in training" : "on the road"} ${waitWords(g2, a)}.`;
     if (a.came === g2.turn) return `${a.name} arrived ${inOrAt(g2.regions[a.reg])} this month: the agent can move on next month.`;
     if (a.reg === to) return `${a.name} is already ${inOrAt(r)}.`;
@@ -131846,7 +131847,7 @@ ${standing6}`,
     } else if (part[0] === "spy" && part[1] === "drop") {
       const why = s.human ? whyNotDrop(s, s.human, Number(part[2]), region) : "There is nobody at the table.";
       ok2 = why === null && dropAgent(s, s.human, Number(part[2]), region);
-      note4 = ok2 ? `The agent is dropped by parachute over ${s.regions[region] ? placeName2(s.regions[region].name) : "the province"} tonight, and is at work there this month.` : why ?? "The agent cannot be dropped there.";
+      note4 = ok2 ? `Dropped over ${s.regions[region] ? placeName2(s.regions[region].name) : "the province"} tonight: at work there this month.` : why ?? "The agent cannot be dropped there.";
     } else if (part[0] === "spy" && part[1] === "cover") {
       const why = s.human ? whyNotCover(s, s.human, Number(part[2]), part[3]) : "There is nobody at the table.";
       ok2 = why === null && takeCover(s, s.human, Number(part[2]), part[3]);
