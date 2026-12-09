@@ -7318,7 +7318,10 @@ namespace
 							.Visibility_Lambda([this, Region]()
 							{
 								const FRegionPanelInfo* Info = Region();
-								return bUnitBoardUp && Info && Info->bVisible && Controller.IsValid() && !Controller->IsTrayShown() && (ACampaignPlayerController::IsUnitBoardStyle() || ACampaignPlayerController::IsBoardsStyle())
+								// (tc.UI.Boards; the Mac's pictures, 9 December 2026: OPEN THE TOWN stood the town card beside the board, off
+								// the screen's right edge. The board gives way to the card while it is open, and comes back when it closes.)
+								return bUnitBoardUp && Info && Info->bVisible && Controller.IsValid() && !Controller->IsTrayShown() && !Controller->IsTownCardOpen()
+									&& (ACampaignPlayerController::IsUnitBoardStyle() || ACampaignPlayerController::IsBoardsStyle())
 									? EVisibility::Visible : EVisibility::Collapsed;
 							})
 							.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); }) // the board is not the map
@@ -11654,8 +11657,9 @@ namespace
 							[
 								SNew(SBox).MinDesiredHeight(14.0f)
 								[
-									SNew(STextBlock).Text(FText::FromString(Card.Name)).Font(Font(TEXT("Bold"), 9)).ColorAndOpacity(bNot ? Faint : Card.bOk || Card.bPoor ? Cream : Muted)
-									.AutoWrapText(true).LineHeightPercentage(0.95f).WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping) // (the Mac's pictures: "Fortificatio")
+									// (the Mac's pictures: "Fortificatio", then "Fortification" and its "s" alone: a long single word a size smaller)
+									SNew(STextBlock).Text(FText::FromString(Card.Name)).Font(Font(TEXT("Bold"), !Card.Name.Contains(TEXT(" ")) && Card.Name.Len() > 11 ? 8 : 9)).ColorAndOpacity(bNot ? Faint : Card.bOk || Card.bPoor ? Cream : Muted)
+									.AutoWrapText(true).LineHeightPercentage(0.95f).WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
 								]
 							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 1.0f, 1.0f, 0.0f)
@@ -11691,14 +11695,22 @@ namespace
 			Money.Head = TEXT("MORE MONEY");
 			Forces.Head = TEXT("STRONGER FORCES");
 			int32 Open = 0, Shown = 0;
-			TArray<FString> NotHere;
+			TArray<FString> NotWhy;
+			TArray<TArray<FString>> NotNames;
 			for (const FBoardCard& Card : Board.Cards)
 			{
 				if (Card.Shelf == TEXT("not"))
 				{
 					// (The Mac's pictures, 8 December 2026: a shelf of locked cards made the board a row taller for a word.
-					// What cannot go up here is a line under the cards, with why.)
-					NotHere.Add(Card.Why.IsEmpty() ? Card.Name : FString::Printf(TEXT("%s (%s)"), *Card.Name, *Card.Why.TrimChar(TEXT('.'))));
+					// What cannot go up here is a line under the cards, with why; on 9 December the builders' one reason
+					// stood seven times over, once for each town building, so the names that share a reason share it.)
+					const FString Why = Card.Why.TrimChar(TEXT('.'));
+					const int32 At = NotWhy.AddUnique(Why);
+					if (!NotNames.IsValidIndex(At))
+					{
+						NotNames.SetNum(At + 1);
+					}
+					NotNames[At].Add(Card.Name);
 					continue;
 				}
 				Open += Card.bOk ? 1 : 0;
@@ -11706,6 +11718,13 @@ namespace
 				(Card.Shelf == TEXT("money") ? Money : Forces).Cards.Add(MakeCard(Card));
 			}
 			Money.Empty = TEXT("Nothing here would add to the month's money now.");
+			TArray<FString> NotHere;
+			for (int32 Index = 0; Index < NotWhy.Num(); ++Index)
+			{
+				const TArray<FString>& Names = NotNames[Index];
+				const FString Which = Names.Num() > 3 ? FString::Printf(TEXT("%d buildings"), Names.Num()) : FString::Join(Names, TEXT(", "));
+				NotHere.Add(NotWhy[Index].IsEmpty() ? Which : FString::Printf(TEXT("%s: %s"), *Which, *NotWhy[Index]));
+			}
 
 			// As many cards to a row as there is room for beside the panel and the NOW shelf. (The Mac's pictures, 8 December
 			// 2026: held to the troops board's measure, short of the small map, Stockholm's eleven cards stood three to a row,
