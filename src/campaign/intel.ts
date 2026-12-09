@@ -496,6 +496,8 @@ export function whyNotSend(g: Game, nat: string, id: number, to: number): string
   if (!a) return 'There is no such agent.';
   const r = g.regions[to];
   if (!r) return 'Pick a province.';
+  // (Spycraft, release 2: an agent quiet abroad while a new cover takes has not moved: the Mac's pictures, 9 December.)
+  if (!atWork(g, a) && a.recover === g.turn) return `${a.name} is taking up a new cover ${waitWords(g, a)}.`;
   if (!atWork(g, a)) return `${a.name} is ${a.born + INTEL.agents.train === a.ready && a.xp === 0 && !a.months ? 'in training' : 'on the road'} ${waitWords(g, a)}.`;
   // (Spycraft, release 2: an agent who arrived at once, dropped by night or on a press pass, moves on next month.)
   if (a.came === g.turn) return `${a.name} arrived ${inOrAt(g.regions[a.reg])} this month: the agent can move on next month.`;

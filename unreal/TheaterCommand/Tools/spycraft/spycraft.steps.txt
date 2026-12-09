@@ -23,17 +23,21 @@ order-province	Ruhr
 look-at	Ruhr near
 # 010: the Ruhr agent put down
 close
-# 011: the agent in Rome (Italy is not at war) taken up
+# 011: over to Rome (Italy is not at war)
+look-at	Rome middle
+# 012: the agent in Rome taken up
 click-mark	agent Rome
-# 012: COVER DIPLOMAT: half the chance of being caught at peace; the card says the agent is quiet a month while it takes
+# 013: COVER DIPLOMAT: half the chance of being caught at peace; the card's foot says the agent is taking up a new cover
 agent-card	DIPLOMAT
-# 013: put down
+# 014: put down
 close
-# 014: the agent in Berlin taken up
+# 015: over to Berlin
+look-at	Berlin middle
+# 016: the agent in Berlin taken up
 click-mark	agent Berlin
-# 015: REPORTS RARELY: safer, but the German armies in sight are last month's news
+# 017: REPORTS RARELY: safer, and IN SIGHT LAST MONTH: the German armies in sight are last month's news
 agent-card	RARELY
-# 016: put down
+# 018: put down
 close
-# 017: the secret service again: the lines say the new cover and the way each agent reports
+# 019: the secret service again: the lines say the new cover and the way each agent reports
 open-page	spies

@@ -4661,7 +4661,7 @@ FString ACampaignPlayerController::GetAgentHint() const
 	}
 	// (Release 2, spycraft.ts: with GO BY NIGHT DROP chosen on the card, the right-click drops him.)
 	return IsAgentDrop()
-		? FString(TEXT("Right-click enemy or neutral ground in your bombers' reach: the agent is dropped there tonight, at work this month. Esc puts the piece down."))
+		? FString(TEXT("Right-click where the agent should be dropped tonight: at work there this month. Esc puts the piece down."))
 		: FString(TEXT("Right-click where the agent should go, or drag the piece there: a month on the road. Esc puts the piece down."));
 }
 
