@@ -13,13 +13,13 @@
 load	six-ideas.save.json
 # 002: the opening flight skipped, as Space does
 key	space
-# 003: Stockholm's board: PLOTS · CITY · 1 GROWN and the line on how it grows, the MARKET TOWN badge, the rubble plot,
+# 003: Stockholm's board: the line under the plots says it has grown 1 plot and how it grows another, the MARKET TOWN badge, the rubble plot,
 # the technical school's REPAIR card at half price; under the works BUILDERS (SECOND YARD 1,500), GOVERNOR (BUILDER,
 # MERCHANT, HARD-LINER, 500 each) and SHELTERS (600)
 open-page	buildboard
 # 004: SECOND YARD bought (005, 007, 009, 011 and 013 bring the next button into view): "TWO GANGS OF BUILDERS", the treasury down 1,500
 press	SECOND YARD
-# 006: a merchant named: "GOVERNOR · MERCHANT" and his name; the MERCHANT button lit
+# 006: a merchant named: his name and what he does under GOVERNOR; the MERCHANT button lit
 scroll-to	MERCHANT
 press	MERCHANT
 # 008: shelters dug: "AIR-RAID SHELTERS DUG"

@@ -7349,8 +7349,8 @@ function buildBoard(s: Game, at: number): BuildBoard | null {
     const does: Record<GovernorKind, string> = { builder: 'buildings go up faster.', merchant: 'the town earns more.', hard: 'order holds when the war goes badly.' };
     const tip = `A governor runs ${t.town}: ${cash(cost)} to name one, paid once, and he serves until the town changes hands. Your country can keep ${most} (one, and one more for every ${G.per} home towns); ${named} ${named === 1 ? 'is' : 'are'} named.`;
     extras.push({
-      key: 'governor', head: 'GOVERNOR', has: !!now, says: now ? `GOVERNOR  ·  ${governorWord(now).toUpperCase()}` : '',
-      line: now ? `${name || 'The governor'}, a ${governorWord(now)}: ${does[now]}` : `None named here: ${named} of your ${most} are named.`,
+      key: 'governor', head: 'GOVERNOR', has: !!now, says: '',
+      line: now ? `${name || 'The governor'}, a ${governorWord(now)}: ${does[now]}` : `None here yet. You have named ${named} of the ${most} your country can keep.`,
       tip,
       choices: GOVERNOR_KINDS.map((k) => choice(k === 'hard' ? 'HARD-LINER' : k.toUpperCase(), cost, `civic:${region}:gov:${k}`, `${what[k]} ${now && now !== k ? `He replaces the ${governorWord(now)}. ` : ''}${tip}`, now === k ? null : whyNotGovernor(s, me.id, region, k), now === k)),
     });
@@ -7365,8 +7365,8 @@ function buildBoard(s: Game, at: number): BuildBoard | null {
   // (Towns that grow: how this town gains its next plot, in a sentence.)
   const gr = growthOf(s, region);
   const grow = !gr ? '' : gr.full ? `${t.town} has grown all it can: ${gr.grown} plot${gr.grown === 1 ? '' : 's'} more than when the war began.`
-    : gr.counting ? `${t.town} is busy and growing: a new plot opens in ${monthsWords(gr.left)}.`
-    : `${t.town} grows a new plot after ${CIVIC.grow.months} months with every plot built and its buildings at level ${CIVIC.grow.levels} on average.`;
+    : `${gr.grown > 0 ? `${t.town} has grown ${gr.grown} plot${gr.grown === 1 ? '' : 's'}. ` : ''}${gr.counting ? `It is busy and growing: a new plot opens in ${monthsWords(gr.left)}.`
+      : `${gr.grown > 0 ? 'It grows another' : `${t.town} grows a new plot`} after ${CIVIC.grow.months} months with every plot built and its buildings at level ${CIVIC.grow.levels} on average.`}`;
   return {
     region, town: t.town, province: r.name, size: t.size, nation: me.name, up, money, net, free: t.free,
     plots: t.plots.map((p) => ({ s: !p.line ? 'free' as const : p.building ? 'going' as const : p.level <= 0 && (p.rubble ?? 0) > 0 ? 'rubble' as const : 'built' as const, line: p.line ?? '', name: p.line ? (p.level > 0 ? p.label : p.name) : 'Free plot', level: p.level, months: p.building ? Math.max(0, p.due - s.turn) : 0, rubble: p.rubble ?? 0 })),
@@ -8174,7 +8174,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const me = s.human, r = s.regions[at];
     const why = !me ? 'There is no player.' : !humanUp(s) ? 'It is not your month.' : whyNotYard(s, me, at) ?? (s.nations[me].pp < CIVIC.yard.cost ? 'The treasury cannot cover it.' : null);
     ok = !why && !!me && buyYard(s, me, at);
-    note = ok ? `${townName(r)} has a second builders' yard: two of its buildings can go up at the same time from now.` : why ?? 'That cannot be built now.';
+    note = ok ? `${townName(r)} now has two gangs of builders.` : why ?? 'That cannot be built now.';
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'civic' && part[2] === 'shelter') {
@@ -8183,7 +8183,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const me = s.human, r = s.regions[at];
     const why = !me ? 'There is no player.' : !humanUp(s) ? 'It is not your month.' : whyNotShelter(s, me, at) ?? (s.nations[me].pp < CIVIC.shelters.cost ? 'The treasury cannot cover it.' : null);
     ok = !why && !!me && buyShelter(s, me, at);
-    note = ok ? `${townName(r)} has dug its air-raid shelters: a raid is half as likely to bring one of its buildings down from now.` : why ?? 'That cannot be dug now.';
+    note = ok ? `${townName(r)} has dug its air-raid shelters.` : why ?? 'That cannot be dug now.';
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'civic' && part[2] === 'gov') {
