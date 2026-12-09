@@ -252,7 +252,10 @@ namespace Bargains
 	std::string TheNameOf(const FBook& Book, std::string_view Tag);
 	std::string AdjOf(const FBook& Book, std::string_view Tag);
 
-	/** "held by Britain, 5 of 12 months" (n = clamp(Term - MonthsLeft + 1, 1, Term)), or "no buyer yet". */
+	/**
+	 * "held by Britain, 5 of 12 months" (n = clamp(Term - MonthsLeft + 1, 1, Term)), or "no buyer yet"; a term sold half
+	 * to each side: "half to Germany, half to France, 5 of 12 months".
+	 */
 	std::string HeldLine(const FRow& Row, const FBook& Book);
 
 	/** "Rival bids show with an agent in Lisbon, or in the bidder's capital." */
@@ -494,6 +497,7 @@ namespace Bargains
 		Plus, // bargainBid(id, Pp): one step up (Steps[0] where the viewer has not bid)
 		Accept, // bargainSell(id, Buyer)
 		Nobody, // bargainSell(id, null)
+		Split, // bargainSell(id, "split"): half to each side (release 2, split the sale)
 	};
 
 	struct FButton

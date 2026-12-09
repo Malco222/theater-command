@@ -188,6 +188,9 @@ import type { BattleReport, Build, Corps, Game, Kind, Posture, Region } from '..
 import { seaWhat, seaWhere } from '../../../src/campaign/sea-words';
 import { patrolLoss } from '../../../src/campaign/seapatrol';
 import { bargainCalls } from './bargains-look';
+import { bargainRules, setBargains, setSplitSale, splitSaleOn, SPLIT } from '../../../src/campaign/bargains';
+import { WATCH, keepsWatch, orderWatch, setWatch, watchCost, watchOn, whyNoWatch } from '../../../src/campaign/watch';
+import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
 import { columnsOn as columnsAreOn, columnsSettable, columnsView, setColumns } from '../../../src/campaign/columns';
 import { nicknamesOn, setNicknames } from '../../../src/campaign/nicknames';
 import { airNamesOn, setAirNames } from '../../../src/campaign/airnames';
@@ -1152,6 +1155,10 @@ function drawView(step = false) {
     fieldHospitals: hospOn(s),
     // (Release 2, batch 3) Radio intercepts (intercepts.ts): words only.
     intercepts: interceptsOn(s),
+    // (Release 2, bargains.ts; Brian 8 December 2026) Whether the neutrals sell their goods to the countries at war.
+    bargains: bargainRules(s),
+    // (Release 2; Brian 8 December 2026 23:03Z, "do all 3") Split the sale, the border watch, surplus arms: the switches as set.
+    splitSale: splitSaleOn(s), borderWatch: watchOn(s), surplusArms: surplusOn(s),
     // (Release 2, townqueue.ts) Whether the player can queue the next buildings for his towns.
     townQueue: townQueueOn(s),
     // (Release 2, citydefences.ts) Whether searchlights can be built, the guns fight by night by what they see and a
@@ -1187,6 +1194,24 @@ function drawView(step = false) {
 /** Money as the player sees it: a production point is shown as BUDGET.scale (a hundred), in whole numbers. */
 const shown = (pp: number): number => Math.round(pp * BUDGET.scale);
 const inHand = (pp: number): number => (pp >= 0 ? Math.floor(pp * BUDGET.scale + 1e-6) : shown(pp));
+
+/** What a nation's treasury gains in a month, after its forces are paid for, in production points (0 where there is no ledger). */
+const netOf = (s: Game, nat: string): number => { try { return ledgerOf(s, nat).net; } catch { return 0; } };
+/**
+ * The words for an order the treasury cannot pay for yet: how far short it is, what the treasury holds, and how many
+ * months of saving that is at this month's earnings. (Brian, 8 December 2026, as Sweden: "i also couldnt build any
+ * units". A smaller country at peace earns little, and its cheapest corps was months of saving away without a word of
+ * how many.) `net` is asked for only when an order is short, as the ledger is long to work out.
+ */
+function shortWords(cost: number, pp: number, net: () => number, locale = 'en'): string {
+  const have = inHand(pp), short = Math.max(1, shown(cost) - have), gain = shown(net());
+  const months = gain > 0 ? Math.ceil(short / gain - 1e-9) : 0;
+  const when = gain <= 0 ? ' At this month\'s earnings it is not growing.'
+    : ` It gains about ${gain.toLocaleString(locale)} a month, so this is ${months === 1 ? 'a month' : `${months} months`} of saving away.`;
+  return `${short.toLocaleString(locale)} short: the treasury holds ${have.toLocaleString(locale)}.${when}`;
+}
+/** netOf asked once, and only if asked: one ledger for a whole list of offers. */
+const netOnce = (s: Game, nat: string): (() => number) => { let v: number | null = null; return () => (v ??= netOf(s, nat)); };
 
 /**
  * The player's treasury in a few numbers, for the plate that is always on screen: what is in hand, what comes
@@ -1649,7 +1674,7 @@ function glanceAir(s: Game, id: number, see: GlanceSight, up: boolean) {
     const sky = skyOver(s, id);
     const going = s.nations[r.ctrl]?.queue.filter((b) => b.what === 'work' && b.item === 'aa' && b.region === id).length ?? 0;
     const o = see.own ? arsenalOffers(s, id).find((x) => x.key === 'work:aa' && x.at === id) : undefined;
-    const short = o && up && o.poor && shown(o.cost) > inHand(s.nations[me].pp) ? `${(shown(o.cost) - inHand(s.nations[me].pp)).toLocaleString('en')} short: the treasury holds ${inHand(s.nations[me].pp).toLocaleString('en')}.` : '';
+    const short = o && up && o.poor && shown(o.cost) > inHand(s.nations[me].pp) ? shortWords(o.cost, s.nations[me].pp, () => netOf(s, me)) : '';
     // (The UI director, 25 Nov 2026 19:10Z, section B: the built guns first, the light guns every town has named apart.
     // words is her sentence and base the standing light guns: the 3D shelf is to draw words. Until its C++ reads words
     // it prints light as a number ("N light guns, no heavy ones"), so light stays what it was, the larger of the built
@@ -1734,6 +1759,7 @@ function offerSign(s: Game, key: string, kind?: string): string {
 function glanceCan(s: Game, id: number, up: boolean) {
   const me = s.human;
   if (!me) return [];
+  const net = netOnce(s, me);
   let all: ReturnType<typeof arsenalOffers> = [];
   try { all = arsenalOffers(s, id); } catch { all = []; }
   const purse = inHand(s.nations[me].pp);
@@ -1741,7 +1767,7 @@ function glanceCan(s: Game, id: number, up: boolean) {
   // harbour the town has not got stays on the ORDER page, which says why)
   return all.filter((o) => o.at === id && o.key !== 'work:aa' && o.key !== 'work:repair' && (o.why === null || o.poor)).map((o) => ({
     key: o.key, group: o.group, sign: offerSign(s, o.key, o.kind), star: o.key === 'elite', label: o.label, size: o.size, cost: shown(o.cost), months: o.months,
-    why: !up ? 'It is not your month.' : o.poor && shown(o.cost) > purse ? `${(shown(o.cost) - purse).toLocaleString('en')} short: the treasury holds ${purse.toLocaleString('en')}.` : o.why ?? '',
+    why: !up ? 'It is not your month.' : o.poor && shown(o.cost) > purse ? shortWords(o.cost, s.nations[me].pp, net) : o.why ?? '',
   }));
 }
 
@@ -5116,6 +5142,7 @@ function arsenal(region = -1) {
   const me = s.human;
   if (!me) return null;
   const up = humanUp(s) && !onEve(s);
+  const net = netOnce(s, me);
   return {
     budget: budgeted(s),
     money: inHand(s.nations[me].pp),
@@ -5126,7 +5153,7 @@ function arsenal(region = -1) {
       // (Version 59: what it takes from the reserve of men, said with its note)
       note: [o.note, (o as { men?: number }).men ? `Takes ${Math.round((o as { men?: number }).men!).toLocaleString('en-US')} men from the reserve.` : ''].filter(Boolean).join(' '),
       // (Versions 65 and 67) where money is the only thing in the way, how far short the treasury is and what it holds
-      why: up ? (o.poor && shown(o.cost) > inHand(s.nations[me].pp) ? `${(shown(o.cost) - inHand(s.nations[me].pp)).toLocaleString('en')} short: the treasury holds ${inHand(s.nations[me].pp).toLocaleString('en')}.` : o.why) : 'It is not your month.', poor: o.poor,
+      why: up ? (o.poor && shown(o.cost) > inHand(s.nations[me].pp) ? shortWords(o.cost, s.nations[me].pp, net) : o.why) : 'It is not your month.', poor: o.poor,
     })),
     orders: ((book) => s.nations[me].queue.map((b) => ({ ...orderLine(s, b, book), cost: shown(b.cost) })))(ordersBookOf(s)),
   };
@@ -5250,6 +5277,8 @@ function pagesOf(s: Game): { id: string; label: string }[] {
   try { if (pictureGov(s)?.mine) out.push({ id: 'cabinet', label: 'THE CABINET' }); } catch { /* no government in this game */ }
   // Towns to build up and trade agreements (the grand campaign).
   if (pictureTrade(s)) out.push({ id: 'trade', label: 'TRADE AGREEMENTS' });
+  // (Release 2, surplus.ts and watch.ts) A smaller country's arms from abroad and its border watch.
+  if (abroadPage(s)) out.push({ id: 'abroad', label: 'ARMS AND THE BORDER' });
   if (homeFrontOn() && s.nations[s.human]?.alive && townBuildings(s, s.nations[s.human].capital)) out.push({ id: 'home', label: 'THE HOME FRONT' });
   if (s.nations[s.human] && townBuildings(s, s.nations[s.human].capital)) out.push({ id: 'towns', label: 'TOWNS TO BUILD UP' });
   if (pictureDamaged(s).length) out.push({ id: 'repairs', label: 'DAMAGED TOWNS' });
@@ -6555,6 +6584,7 @@ function townPage(s: Game, region: number): Page | null {
   const date = (turn: number): string => turnToDate(turn).label;
   const n = t.plots.length;
   const me = t.mine ? s.human : null;
+  const net = netOnce(s, me ?? '');
   const plots: PageRow[] = t.plots.map((p, i) => p.line
     ? {
       nat: '', title: `Plot ${i + 1}  \u00B7  ${p.name}: ${p.level > 0 ? p.label : 'being built'}${p.level > 0 ? `  (level ${p.level} of 3)` : ''}`,
@@ -6574,7 +6604,10 @@ function townPage(s: Game, region: number): Page | null {
     return {
       nat: '', title: `${o.name}${o.has ? `  \u00B7  ${o.hasLabel}` : ''}`, lines,
       buttons: [
-        ...(top || going ? [] : [{ label: o.has ? 'RAISE' : 'BUILD', act: `civic:${region}:${o.line}`, ok: up && o.why === null, tip: !up ? 'It is not your month.' : o.why ?? `${o.label}: ${o.effect}` }]),
+        // (Brian, 8 December 2026, as Sweden: "i didnt see any options to further build new buildings in stockholm": in
+        // his first month every BUILD here was shut with "The treasury cannot cover it." The tip says how far short and
+        // how many months of saving, as the arsenal's does.)
+        ...(top || going ? [] : [{ label: o.has ? 'RAISE' : 'BUILD', act: `civic:${region}:${o.line}`, ok: up && o.why === null, tip: !up ? 'It is not your month.' : o.poor && me ? shortWords(o.cost, s.nations[me].pp, net) : o.why ?? `${o.label}: ${o.effect}` }]),
         ...(queueWhy === null ? [{ label: 'QUEUE', act: `queue:${region}:${o.line}`, ok: up, tip: !up ? 'It is not your month.' : `${queued}, queued here: ordered for you at the opening of a month once the builders are free and the treasury can pay, at that day's price.` }] : []),
       ],
     };
@@ -6730,6 +6763,61 @@ function atomPage(s: Game): Page | null {
 }
 
 /**
+ * (Release 2; Brian, 8 December 2026 23:03Z, "do all 3") ARMS AND THE BORDER: a smaller country's purchases from a
+ * great power's old stocks (surplus.ts) and the watch on its frontier (watch.ts). Null where neither applies.
+ */
+function abroadPage(s: Game): Page | null {
+  const nat = s.human;
+  const me = nat ? s.nations[nat] : null;
+  if (!nat || !me?.alive) return null;
+  const buys = surplusBuyer(s, nat);
+  const watchable = watchOn(s) && whyNoWatch(s, nat) === null;
+  if (!buys && !watchable) return null;
+  const up = humanUp(s) && !onEve(s);
+  const notUp = 'It is not your month.';
+  const sections: Page['sections'] = [];
+  const top: PageButton[] = [];
+  if (buys) {
+    const offers = surplusOffers(s, nat);
+    const sellers = [...new Set(offers.map((o) => o.seller))];
+    const rows: PageRow[] = sellers.map((seller) => ({
+      nat: seller, title: `FROM ${theName(s, seller).toUpperCase()}${/S$/i.test(theName(s, seller)) ? "'" : "'S"} OLD STOCKS`,
+      lines: offers.filter((o) => o.seller === seller).map((o) => `${o.kind === 'ftr' ? `${surplusCount()} older fighters` : 'A corps of older tanks'}: ${moneyWords(o.cost)}, arriving in ${o.months} months.`),
+      buttons: offers.filter((o) => o.seller === seller).map((o) => ({
+        label: o.kind === 'ftr' ? 'BUY FIGHTERS' : 'BUY TANKS', act: `surplus:buy:${seller}:${o.kind}`, ok: up && o.why === null,
+        tip: !up ? notUp : o.why ?? `${o.kind === 'ftr' ? `${surplusCount()} fighters` : 'A tank corps, crewed by your own men'} from ${theName(s, seller)}, for ${moneyWords(o.cost)}. If ${theName(s, seller)} goes to war before they arrive, it keeps them and the money comes back.`,
+      })),
+    }));
+    for (const o of surplusOrders(s, nat)) rows.push({ nat: o.seller, title: o.name.toUpperCase(), lines: [`On the way from ${theName(s, o.seller)}: arrives in ${o.arrives}.`], buttons: [] });
+    sections.push({
+      heading: 'ARMS FROM ABROAD',
+      text: sellers.length
+        ? `A great power at war with nobody sells from its old stocks: the fighters it is retiring, or older tanks, at ${Math.round(SURPLUS.price * 100)}% of what the same would cost you new. They arrive ${SURPLUS.months.ftr} months (fighters) or ${SURPLUS.months.arm} months (tanks) later, ${Math.round(SURPLUS.worn * 100)}% of them fit to fight. Tanks need no technology of yours. One order of each kind at a time.`
+        : 'No great power sells from its old stocks now: every one is at war, or stands with your enemies.',
+      rows,
+    });
+  }
+  if (watchable) {
+    const kept = keepsWatch(s, nat);
+    const cost = watchCost(s, nat);
+    sections.push({
+      heading: 'THE BORDER WATCH',
+      text: `Men on every road in, for ${Math.round(WATCH.share * 100)}% of your income a month (${moneyWords(cost)} now). While the watch is kept nobody catches you by surprise when war comes, and a great power needs ${WATCH.odds === 2 ? 'twice' : `${WATCH.odds} times`} the odds before it presses a claim on your ground. Claims on a neutral's ground are pressed only at the Loose and Anything goes settings of the history dial. It stands down by itself if you go to war or the treasury falls into debt.`,
+      rows: [{ nat, title: kept ? 'THE WATCH IS KEPT' : 'NO WATCH IS KEPT', lines: [kept ? `It costs ${moneyWords(cost)} this month.` : 'Your frontier is guarded only by the troops that stand on it.'], buttons: [] }],
+    });
+    top.push(kept
+      ? { label: 'STAND THE WATCH DOWN', act: 'watch:off', ok: up, tip: !up ? notUp : 'Save the money: the frontier is left to the troops that stand on it.' }
+      : { label: 'KEEP A WATCH', act: 'watch:on', ok: up, tip: !up ? notUp : `Costs ${moneyWords(cost)} a month at today's income.` });
+  }
+  return {
+    id: 'abroad', title: 'ARMS AND THE BORDER',
+    headline: buys && watchable ? 'Old arms from abroad, a watch at home' : buys ? 'Old arms from the great powers' : 'A watch on your frontier',
+    note: 'Every country plays by the same rules.',
+    top, sections,
+  };
+}
+
+/**
  * (Release 2, columns.ts and logistics.ts) The supply columns: what last month's columns brought the corps beyond the
  * railhead and what caught them, the front the lorries go to first, and the forward dumps.
  */
@@ -6837,6 +6925,7 @@ function townsPage(s: Game): Page | null {
   const me = s.human ? s.nations[s.human] : null;
   if (!me || !townBuildings(s, me.capital)) return null;
   const up = humanUp(s) && !onEve(s);
+  const net = netOnce(s, me.id);
   const tips = buildingTips(s, 8);
   const going = me.queue.filter((b) => (b as { what?: string }).what === 'civic');
   const rows: PageRow[] = tips.map((tip) => {
@@ -6845,7 +6934,7 @@ function townsPage(s: Game): Page | null {
       nat: '', title: `${o.name}: ${o.label}  \u00B7  ${tip.town}${tip.town === tip.province ? '' : `, ${tip.province}`}`,
       lines: [`${moneyWords(o.cost)}  \u00B7  ${monthsWords(o.months)}`, o.effect],
       buttons: [
-        { label: o.has ? 'RAISE' : 'BUILD', act: `civic:${tip.region}:${o.line}`, ok: up && o.why === null, tip: !up ? 'It is not your month.' : o.why ?? o.blurb },
+        { label: o.has ? 'RAISE' : 'BUILD', act: `civic:${tip.region}:${o.line}`, ok: up && o.why === null, tip: !up ? 'It is not your month.' : o.poor && s.human ? shortWords(o.cost, s.nations[s.human].pp, net) : o.why ?? o.blurb },
         { label: 'TOWN PLAN', act: `open:town:${tip.region}`, ok: true, tip: 'Every plot of this town and everything that could be built there.' },
       ],
     };
@@ -6984,6 +7073,7 @@ function homeBoard(s: Game): HomeBoard | null {
   if (!me || !me.alive || !townBuildings(s, me.capital)) return null;
   const up = humanUp(s) && !onEve(s);
   const notUp = 'It is not your month.';
+  const earns = netOnce(s, me.id);
   const advice = civicAdvice(s, me.id);
   const rank = new Map<string, number>(advice.lines.map((l, i) => [l, i]));
   const place = new Map<number, number>(advice.home.map((id, i) => [id, i]));
@@ -6998,7 +7088,7 @@ function homeBoard(s: Game): HomeBoard | null {
     if (!t || !t.mine || !t.plots.length) continue;
     const asBuild = (o: (typeof t.offers)[number]): HomeBuild => ({
       line: o.line, name: o.name, label: o.label, cost: shown(o.cost), months: o.months, effect: o.effect,
-      ok: up && o.why === null, why: !up ? notUp : o.poor ? `${Math.max(1, shown(o.cost) - inHand(me.pp)).toLocaleString('en-US')} short: the treasury holds ${inHand(me.pp).toLocaleString('en-US')}.` : o.why ?? '', act: `civic:${r.id}:${o.line}`,
+      ok: up && o.why === null, why: !up ? notUp : o.poor ? shortWords(o.cost, me.pp, earns, 'en-US') : o.why ?? '', act: `civic:${r.id}:${o.line}`,
     });
     const open = t.offers.filter((o) => o.why === null || o.poor).sort((a, b) => (rank.get(a.line) ?? 99) - (rank.get(b.line) ?? 99));
     const b = me.queue.find((x) => x.what === 'civic' && x.region === r.id);
@@ -7041,7 +7131,7 @@ function homeBoard(s: Game): HomeBoard | null {
   const money = inHand(me.pp);
   const raise: HomeRaise[] = arsenalOffers(s, -1).filter((o) => o.group !== 'works').map((o) => ({
     key: o.key, group: o.group, label: o.label, cost: shown(o.cost), months: o.months, where: s.regions[o.at]?.name ?? '', note: o.note,
-    ok: up && !o.why, why: !up ? notUp : o.poor && shown(o.cost) > money ? `${(shown(o.cost) - money).toLocaleString('en-US')} short: the treasury holds ${money.toLocaleString('en-US')}.` : o.why ?? '', act: `home:order:${o.key}`,
+    ok: up && !o.why, why: !up ? notUp : o.poor && shown(o.cost) > money ? shortWords(o.cost, me.pp, earns, 'en-US') : o.why ?? '', act: `home:order:${o.key}`,
   }));
   const plan = againPlan(s);
   const total = plan ? plan.go.reduce((sum, x) => sum + shown(x.cost), 0) : 0;
@@ -7593,7 +7683,7 @@ function page(id: string, region = -1) {
     : id === 'airfield' ? airfieldPage(s, region)
     : part[0] === 'raid' ? raidPage(s, part[1] as AirMission, Number(part[2]))
     : part[0] === 'rebase' ? rebasePage(s, Number(part[1])) : part[0] === 'fold' ? foldPage(s, Number(part[1]))
-    : id === 'offers' ? offersPage(s) : null;
+    : id === 'offers' ? offersPage(s) : id === 'abroad' ? abroadPage(s) : null;
   // (Release 2, atom.ts) THE ATOMIC PROJECT opened with a bomb in hand: the chip under END THE MONTH has done its work.
   if (p && id === 'atom' && s.human) { const a = s.nations[s.human]?.atom; if (a && (a.bombs ?? 0) > 0) a.seen = s.turn; }
   // An air group's row carries a large picture of its own machine, wherever the row is of an air group by name:
@@ -8348,6 +8438,54 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'Worn out in the line is off: every corps has its edge back.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'splitsalerule') {
+    // (Release 2, bargains.ts; Brian 8 December 2026 23:03Z) Split the sale, switched in any month.
+    ok = setSplitSale(s, part[1] === 'on') === (part[1] === 'on');
+    note = splitSaleOn(s)
+      ? `Split the sale is on: when bids stand from both sides for a neutral's goods, the seller may sell half to each. Each side's best bidder takes half the goods for half its bid, and neither side's patience with the seller falls for it.${bargainRules(s) ? '' : ' It works only with Neutral war sales on.'}`
+      : 'Split the sale is off: a neutral sells each of its goods to one buyer.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'borderwatchrule') {
+    // (Release 2, watch.ts; Brian 8 December 2026 23:03Z) The border watch, switched in any month.
+    ok = setWatch(s, part[1] === 'on') === (part[1] === 'on');
+    note = watchOn(s)
+      ? `The border watch is on: a country at peace outside both alliances may pay ${Math.round(WATCH.share * 100)}% of its income a month to man its frontier. While it does, nobody catches it by surprise, and a great power needs ${WATCH.odds === 2 ? 'twice' : `${WATCH.odds} times`} the odds before it presses a claim on its ground.`
+      : 'The border watch is off: no country keeps one, and none is paid for.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'surplusrule') {
+    // (Release 2, surplus.ts; Brian 8 December 2026 23:03Z) Surplus arms, switched in any month.
+    ok = setSurplus(s, part[1] === 'on') === (part[1] === 'on');
+    note = surplusOn(s)
+      ? `Surplus arms are on: a smaller country may buy a great power's older fighters or tanks at ${Math.round(SURPLUS.price * 100)}% of their price new, from any great power at war with nobody. They arrive ${SURPLUS.months.ftr} to ${SURPLUS.months.arm} months later, ${Math.round(SURPLUS.worn * 100)}% of them fit to fight. See ARMS AND THE BORDER in the foreign office.`
+      : 'Surplus arms are off: nothing new is bought from old stocks. What is on the way still comes.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'watch' && (part[1] === 'on' || part[1] === 'off')) {
+    // (Release 2, watch.ts) The player keeps a watch on his frontier, or stands it down.
+    const nat = s.human;
+    const why = !nat || !humanUp(s) || onEve(s) ? 'It is not your month.' : orderWatch(s, nat, part[1] === 'on');
+    ok = why === null;
+    note = why ?? (part[1] === 'on' ? `The border watch is kept: men on every road in, at ${moneyWords(watchCost(s, nat!))} a month.` : 'The border watch stands down.');
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'surplus' && part[1] === 'buy') {
+    // (Release 2, surplus.ts) The player buys from a great power's old stocks: 'surplus:buy:<seller>:<ftr|arm>'.
+    const nat = s.human;
+    const why = !nat || !humanUp(s) || onEve(s) ? 'It is not your month.' : orderSurplus(s, nat, part[2], part[3] as SurplusKind);
+    ok = why === null;
+    note = why ?? `Ordered from ${theName(s, part[2])}'s old stocks: ${part[3] === 'ftr' ? `${surplusCount()} fighters arrive in ${SURPLUS.months.ftr} months` : `a corps of tanks arrives in ${SURPLUS.months.arm} months`}. If ${theName(s, part[2])} goes to war first, it keeps them and the money comes back.`;
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'bargainsrule') {
+    // (Release 2, bargains.ts; Brian 8 December 2026, as Sweden) The neutrals' war sales, switched in any month.
+    ok = setBargains(s, part[1] === 'on') === (part[1] === 'on');
+    note = bargainRules(s)
+      ? 'Neutral war sales are on: a country outside the war sells its goods (Swedish iron ore, Turkish chrome, Spanish wolfram, Argentine beef and the rest) to one country at war for a term, for money every month. When a term ends the countries at war bid and the seller chooses; where you are the seller, you choose.'
+      : 'Neutral war sales are off: no neutral sells to the countries at war, and no bids are made.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'interceptsrule') {
     // (Release 2, intercepts.ts) Radio intercepts, switched in any month. Words only.
     ok = setIntercepts(s, part[1] === 'on');
@@ -8863,9 +9001,16 @@ function tech() {
   const me = s.human ? s.nations[s.human] : null;
   if (!t || !me) return { ok: false };
   const up = humanUp(s) && !onEve(s);
+  // (Brian, 8 December 2026, as Sweden: "I wasn't able to pick 2 research options". The browser's tree says which of a
+  // smaller country's teams is its secret service's and works the Intelligence branch alone (rider b542); the 3D tree
+  // counted it with the others and never said so. spyNote is that line, and which team is the idle one.)
+  const spyNote = !t.spyTeams ? ''
+    : `${t.spyTeams === 1 ? `One of your ${t.teams} research teams is the secret service's own: it works` : `${t.spyTeams} of your ${t.teams} research teams are the secret service's own: they work`} only on the Intelligence branch.`
+      + (t.spyFree > 0 && t.free === 0 ? ` ${t.spyFree === 1 ? 'It is the team standing idle: give it a project' : 'They are the teams standing idle: give them projects'} from the Intelligence branch.` : '');
   return {
     ok: true, nation: me.name, date: turnToDate(s.turn).label, up,
     teams: t.teams, busy: t.busy, idle: Math.max(0, t.teams - t.busy), done: t.done, total: t.total,
+    spyTeams: t.spyTeams, spyFree: t.spyFree, free: t.free, spyNote,
     eras: t.eras,
     branches: t.branches,
     nodes: t.nodes.map((n) => ({
@@ -9645,6 +9790,15 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   hospitalsrule: (s) => setHosp(s, true) && hospOn(s),
   // (Release 2, batch 3: radio intercepts, words only, switched in any month; ON after the Mac check.)
   interceptsrule: (s) => setIntercepts(s, true) && interceptsOn(s),
+  // (Release 2, bargains.ts: a neutral's war sales, Brian's yes of 22 November 2026; switched in any month, so an older
+  // war takes it too, from the month it is switched. Brian, 8 December 2026, as Sweden: "couldnt build any units": the
+  // ore Sweden sells to the countries at war pays for its army, as it did.)
+  bargainsrule: (s) => setBargains(s, true),
+  // (Release 2: Brian's "do all 3" of 8 December 2026 23:03Z, each switched in any month: split the sale, the border
+  // watch, surplus arms.)
+  splitsalerule: (s) => setSplitSale(s, true),
+  borderwatchrule: (s) => setWatch(s, true),
+  surplusrule: (s) => setSurplus(s, true),
 };
 function r2Ship(ids: string[]) {
   const s = game();

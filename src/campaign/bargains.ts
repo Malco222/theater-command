@@ -34,6 +34,7 @@ import { fronts } from './staff';
 import { knowsBooks } from './intel';
 import { LEGIONS, legionFeeds } from './legions';
 import type { BargainBook, BargainHeld, Game, Nation } from './types';
+import smallData from '../../data/campaign/smallpowers.json';
 
 export interface BargainRow {
   id: string;
@@ -65,6 +66,28 @@ export const BARGAINS = data as unknown as {
 export const bargainRules = (g: Game): boolean => g.flags.open === 1 && g.flags.bargains === 1 && !!g.bargains;
 
 const book = (g: Game): BargainBook => g.bargains!;
+
+// ---- Split the sale (release 2; Brian, 8 December 2026: "do all 3"; data/campaign/smallpowers.json 'split') ---------
+
+/** The share of the goods each half of a split sale takes. */
+export const SPLIT = (smallData as unknown as { split: { part: number } }).split;
+/** The switch 'Split the sale', as set: read with bargainRules for whether a seller may split now (splitRules). */
+export const splitSaleOn = (g: Game): boolean => g.flags.open === 1 && g.flags.splitsale === 1;
+/** True while a seller may sell half to each side: the bargains on, and the switch. */
+export const splitRules = (g: Game): boolean => bargainRules(g) && splitSaleOn(g);
+/** The Options switch: any month of a grand campaign. A term already sold half to each runs its year. Returns the switch as set. */
+export function setSplitSale(g: Game, on: boolean): boolean {
+  if (g.flags.open !== 1) return false;
+  g.flags.splitsale = on ? 1 : 0;
+  return splitSaleOn(g);
+}
+
+/** Each country taking a term's goods: its price a month, the share of its goods that arrives, and its part of the goods. */
+export function takersOf(h: BargainHeld | undefined): { nat: string; price: number; share: number; part: number }[] {
+  if (!h?.buyer) return [];
+  if (!h.half) return [{ nat: h.buyer, price: h.price, share: h.share, part: 1 }];
+  return [{ nat: h.buyer, price: h.price, share: h.share, part: SPLIT.part }, { nat: h.half.buyer, price: h.half.price, share: h.half.share, part: SPLIT.part }];
+}
 const r2 = (x: number): number => Math.round(x * 100) / 100;
 const side = (n: Nation | undefined): number => { const b = n ? bloc(n) : null; return b === 'axis' ? 1 : b === 'allies' ? -1 : 0; };
 const The = (n: Nation): string => theName(n, true);
@@ -278,18 +301,24 @@ const named = (row: BargainRow): boolean => !row.generic;
 
 /** Refreshes how a bargain's goods go to its buyer this month. */
 function refresh(g: Game, row: BargainRow, h: BargainHeld, ctx: TradeCtx): void {
-  if (!h.buyer) { h.way = 'none'; h.seas = []; h.lost = 0; h.share = 0; return; }
+  if (!h.buyer) { h.way = 'none'; h.seas = []; h.lost = 0; h.share = 0; delete h.half; return; }
   const r = routeOf(g, row, h.buyer, ctx);
   h.way = r.way; h.seas = r.seas; h.lost = r.lost;
   // (A right to a base ships nothing for raiders to sink: it is paid in full while it holds, and nothing while its way is shut.)
   h.share = r.way === 'none' ? 0 : row.gives.base ? 1 : 1 - r.lost;
+  // (Split the sale: the other half goes its own way, to its own buyer.)
+  if (h.half) {
+    const q = routeOf(g, row, h.half.buyer, ctx);
+    h.half.way = q.way; h.half.seas = q.seas; h.half.lost = q.lost;
+    h.half.share = q.way === 'none' ? 0 : 1 - q.lost;
+  }
 }
 
 /** Starts a term: the seller sells to this buyer (or to nobody) for the next 'term' months. */
 function setTerm(g: Game, row: BargainRow, buyer: string | null, price: number, ctx: TradeCtx, quiet = false, from = g.turn): void {
   const h = held(g, row.id), was = h.buyer;
   h.buyer = buyer; h.price = buyer ? price : 0; h.since = from; h.until = from + BARGAINS.term - 1;
-  delete h.round; delete h.shut;
+  delete h.round; delete h.shut; delete h.half;
   refresh(g, row, h, ctx);
   if (quiet) return;
   const S = g.nations[row.seller], B = buyer ? g.nations[buyer] : null;
@@ -322,15 +351,86 @@ function openRound(g: Game, row: BargainRow, ctx: TradeCtx): void {
 /** Ends a term: nobody buys from now until a round chooses again. Its seller and buyer, if one is the player, are told why. */
 function endTerm(g: Game, row: BargainRow, h: BargainHeld, why: string): void {
   if (h.buyer && g.human && (g.human === h.buyer || g.human === row.seller)) headline(g, 'info', why, g.human, capOf(g, row.seller));
+  if (h.half && g.human && g.human === h.half.buyer) headline(g, 'info', why, g.human, capOf(g, row.seller));
   h.buyer = null; h.price = 0; h.share = 0; h.way = 'none'; h.seas = []; h.lost = 0;
-  delete h.shut;
+  delete h.shut; delete h.half;
+}
+
+/** True while one buyer could still take a term's goods, its way aside (for the words when a split term ends). */
+function stillTakesOne(g: Game, row: BargainRow, nat: string): boolean {
+  const B = g.nations[nat];
+  return !!B && B.alive && !B.dormant && !atWar(g, nat, row.seller);
 }
 
 /** True while the buyer of a term can still take the goods. */
 function stillTakes(g: Game, row: BargainRow, h: BargainHeld): boolean {
   const B = h.buyer ? g.nations[h.buyer] : undefined;
   if (!B || !B.alive || B.dormant || atWar(g, h.buyer!, row.seller)) return false;
+  // (Split the sale: if either half's buyer can no longer take it, the term ends and a new round opens.)
+  if (h.half) {
+    const H = g.nations[h.half.buyer];
+    if (!H || !H.alive || H.dormant || atWar(g, h.half.buyer, row.seller) || (h.half.shut ?? 0) >= BARGAINS.cutMonths) return false;
+  }
   return (h.shut ?? 0) < BARGAINS.cutMonths;
+}
+
+// ---- Split the sale ------------------------------------------------------------------------------------------------
+
+/**
+ * The best bid of each side of the war for a split sale, the Axis side's and the Allied side's (highest offer, then
+ * by name), or null where the bids do not stand from both sides, the switch is off, or the bargain is a right to a base.
+ */
+export function splitBids(g: Game, row: BargainRow, bids: Record<string, number>): { axis: string; allies: string } | null {
+  if (!splitRules(g) || row.gives.base) return null;
+  let axis: string | null = null, allies: string | null = null;
+  for (const [b, p] of Object.entries(bids).sort(([x], [y]) => (x < y ? -1 : 1))) {
+    const s = side(g.nations[b]);
+    if (s > 0 && (axis === null || p > bids[axis])) axis = b;
+    if (s < 0 && (allies === null || p > bids[allies])) allies = b;
+  }
+  return axis && allies ? { axis, allies } : null;
+}
+
+/**
+ * The two halves a computer-run seller sells, the higher bid first, or null: it splits only when the armies of both
+ * sides stand at its door (fearOf of each side's best bidder), and at stops 1 and 2 never (it follows the record).
+ */
+export function computerSplits(g: Game, row: BargainRow, bids: Record<string, number>): [string, string] | null {
+  if (stopOf(g) <= 2) return null;
+  const two = splitBids(g, row, bids);
+  if (!two || fearOf(g, row.seller, two.axis) < 1 || fearOf(g, row.seller, two.allies) < 1) return null;
+  return bids[two.axis] >= bids[two.allies] ? [two.axis, two.allies] : [two.allies, two.axis];
+}
+
+/** Starts a term sold half to each side: each buyer takes half the goods for half its bid. */
+function setSplit(g: Game, row: BargainRow, a: string, b: string, bids: Record<string, number>, ctx: TradeCtx, from = g.turn): void {
+  setTerm(g, row, a, bids[a], ctx, true, from);
+  const h = held(g, row.id);
+  h.half = { buyer: b, price: bids[b], way: 'none', seas: [], lost: 0, share: 0 };
+  refresh(g, row, h, ctx);
+  const S = g.nations[row.seller], A = g.nations[a], B = g.nations[b], me = g.human;
+  const plain = `${S.name} sells ${row.name} half to ${theName(A)} and half to ${theName(B)} for a year.`;
+  if (me && (me === row.seller || me === a || me === b)) {
+    const priced = me === row.seller ? ` ${The(A)} pays ${money(bids[a] * SPLIT.part)} a month and ${theName(B)} ${money(bids[b] * SPLIT.part)}; neither side's patience with you falls for it.` : ` Your half costs ${money(bids[me] * SPLIT.part)} a month.`;
+    headline(g, 'info', plain + priced, me, capOf(g, row.seller));
+  } else if (named(row)) headline(g, 'event', plain, row.seller, capOf(g, row.seller));
+}
+
+/** The seller in the player's seat sells half to each side, from the bids that stand. Returns why not, or null. */
+export function chooseSplit(g: Game, seller: string, id: string): string | null {
+  if (!bargainRules(g)) return 'There are no bargains in this campaign.';
+  if (!splitSaleOn(g)) return 'Splitting a sale is switched off in Options.';
+  const row = rowById(g, id), h = row ? book(g).rows[row.id] : undefined;
+  if (!row || row.seller !== seller || !h?.round) return 'No round of bids is open for it.';
+  if (row.gives.base) return 'A right to a base goes to one country: it cannot be split.';
+  const ok: Record<string, number> = {};
+  for (const [b, p] of Object.entries(h.round.bids)) if (whyNoBargain(g, row, b) === null) ok[b] = p;
+  const two = splitBids(g, row, ok);
+  if (!two) return 'A sale is split only between the two sides: a bid has to stand from each.';
+  const [a, b] = ok[two.axis] >= ok[two.allies] ? [two.axis, two.allies] : [two.allies, two.axis];
+  // (As a whole sale: chosen in his own month, the year counted from next month.)
+  setSplit(g, row, a, b, ok, new Map(), g.turn + 1);
+  return null;
 }
 
 // ---- The month -----------------------------------------------------------------------------------------------------
@@ -359,8 +459,13 @@ export function bargainsMonth(g: Game): void {
       // At stops 1 and 2 the record's buyer keeps its term the same way while its way is shut: it pays nothing until it opens.
       const seasonal = (row.replaces === 'ore' && st.buyer === NAVY.ore.to) || bookBuyer(g, row, st.buyer);
       st.shut = st.way === 'none' && !seasonal ? (st.shut ?? 0) + 1 : 0;
+      if (st.half) {
+        const halfSeasonal = (row.replaces === 'ore' && st.half.buyer === NAVY.ore.to) || bookBuyer(g, row, st.half.buyer);
+        st.half.shut = st.half.way === 'none' && !halfSeasonal ? (st.half.shut ?? 0) + 1 : 0;
+      }
       if (!stillTakes(g, row, st)) {
-        endTerm(g, row, st, `${theName(g.nations[st.buyer], true)} can no longer take ${S.name}'s ${row.name}: the term is at an end.`);
+        const gone = st.half && stillTakesOne(g, row, st.buyer) ? st.half.buyer : st.buyer;
+        endTerm(g, row, st, `${theName(g.nations[gone], true)} can no longer take ${S.name}'s ${row.name}: the term is at an end.`);
         st.until = g.turn - 1;
       }
     }
@@ -386,6 +491,9 @@ export function bargainsMonth(g: Game): void {
       // (A computer's seller takes only the bids that can still be taken. The player's bids stand while he waits: he is
       // refused one that cannot be taken when he chooses it.)
       for (const b of Object.keys(st.round.bids)) if (whyNoBargain(g, row, b, ctx) !== null) delete st.round.bids[b];
+      // (Split the sale: a computer's seller with the armies of both sides at its door sells half to each.)
+      const halves = computerSplits(g, row, st.round.bids);
+      if (halves) { setSplit(g, row, halves[0], halves[1], st.round.bids, ctx); continue; }
       const buyer = sellerChoice(g, row, st.round.bids);
       setTerm(g, row, buyer, buyer ? st.round.bids[buyer] : 0, ctx);
       continue;
@@ -405,7 +513,9 @@ function dependence(g: Game): void {
   const bk = book(g);
   for (const row of rowsOf(g)) {
     const h = bk.rows[row.id];
-    if (row.output && h?.buyer && h.share > 0 && row.output[h.buyer]) bk.got[`${row.id}:${h.buyer}`] = g.turn;
+    // (Split the sale: a half keeps no stocks full. Its buyer's month is not counted, so once the stocks of its last whole
+    // term run out it loses half the production the good kept going: bargainOutputLoss.)
+    for (const t of takersOf(h)) if (row.output && t.share > 0 && t.part >= 1 && row.output[t.nat]) bk.got[`${row.id}:${t.nat}`] = g.turn;
   }
 }
 
@@ -414,14 +524,16 @@ function goodwill(g: Game): void {
   const bk = book(g);
   const pulls = new Map<string, number>();
   for (const row of rowsOf(g)) {
-    const h = bk.rows[row.id];
-    if (!h?.buyer || h.share <= 0) continue;
-    const s = side(g.nations[h.buyer]);
-    if (s !== 0) pulls.set(row.seller, (pulls.get(row.seller) ?? 0) + s);
+    // (Split the sale: the two halves go to the two sides, and their pulls cancel.)
+    for (const t of takersOf(bk.rows[row.id])) {
+      if (t.share <= 0) continue;
+      const s = side(g.nations[t.nat]);
+      if (s !== 0) pulls.set(row.seller, (pulls.get(row.seller) ?? 0) + s * t.part);
+    }
   }
   for (const [seller, s] of [...pulls].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const S = g.nations[seller];
-    if (!S || ownPath(g, seller) || seller === g.human) continue;
+    if (!S || Math.abs(s) < 1e-9 || ownPath(g, seller) || seller === g.human) continue;
     const d = BARGAINS.pull * Math.sign(s);
     S.opinion = Math.max(-100, Math.min(100, S.opinion + d));
     S.home = Math.max(-100, Math.min(100, S.home + d / 3));
@@ -437,7 +549,8 @@ function patience(g: Game): void {
   const feeds = new Map<string, Set<string>>(), loud = new Set<string>(), fallOf = new Map<string, number>(), legion = new Map<string, string>();
   for (const row of rowsOf(g)) {
     const h = bk.rows[row.id];
-    if (!h?.buyer || h.share <= 0) continue;
+    // (Split the sale: goods sold half to each side cost the seller neither side's patience.)
+    if (!h?.buyer || h.share <= 0 || h.half) continue;
     for (const p of majorsOf(g)) {
       const N = g.nations[p];
       if (!N?.alive || N.dormant || p === row.seller || !atWar(g, p, h.buyer) || atWar(g, p, row.seller)) continue;
@@ -513,8 +626,8 @@ export function bargainSales(g: Game, nat: string): number {
   let s = 0;
   for (const row of rowsOf(g)) {
     if (row.seller !== nat || !sells(g, nat)) continue;
-    const h = book(g).rows[row.id];
-    if (h?.buyer) s += h.price * h.share;
+    // (Split the sale: each half pays half its bid for the half of the goods that arrives.)
+    for (const t of takersOf(book(g).rows[row.id])) s += t.price * t.share * t.part;
   }
   return s;
 }
@@ -524,8 +637,8 @@ export function bargainCost(g: Game, nat: string): number {
   if (!bargainRules(g)) return 0;
   let s = 0;
   for (const row of rowsOf(g)) {
-    const h = book(g).rows[row.id];
-    if (h?.buyer === nat && sells(g, row.seller)) s += h.price * h.share;
+    if (!sells(g, row.seller)) continue;
+    for (const t of takersOf(book(g).rows[row.id])) if (t.nat === nat) s += t.price * t.share * t.part;
   }
   return s;
 }
@@ -535,10 +648,10 @@ export function bargainGoodsMoney(g: Game, nat: string): number {
   if (!bargainRules(g) || keepsStores(g, nat)) return 0;
   let s = 0;
   for (const row of rowsOf(g)) {
-    const h = book(g).rows[row.id];
-    if (h?.buyer !== nat || row.inLane?.includes(nat) || !sells(g, row.seller)) continue;
+    const t = takersOf(book(g).rows[row.id]).find((x) => x.nat === nat);
+    if (!t || row.inLane?.includes(nat) || !sells(g, row.seller)) continue;
     const goods = goodsOf(g, row);
-    s += (goods.sup + goods.oil) * BARGAINS.asMoney * h.share;
+    s += (goods.sup + goods.oil) * BARGAINS.asMoney * t.share * t.part;
   }
   return s;
 }
@@ -551,17 +664,19 @@ export function bargainLanes(g: Game, nat: string): Lane[] {
   if (!bargainRules(g) || !keepsStores(g, nat)) return [];
   const out: Lane[] = [];
   for (const row of rowsOf(g)) {
-    const h = book(g).rows[row.id];
-    if (h?.buyer !== nat || row.inLane?.includes(nat) || !sells(g, row.seller)) continue;
+    const h0 = book(g).rows[row.id], t = takersOf(h0).find((x) => x.nat === nat);
+    if (!h0 || !t || row.inLane?.includes(nat) || !sells(g, row.seller)) continue;
+    // (Split the sale: the half's own way, and half the goods.)
+    const h = h0.half && h0.half.buyer === nat ? { ...h0.half, until: h0.until } : h0;
     const goods = goodsOf(g, row);
     if (goods.sup <= 0 && goods.oil <= 0) continue;
-    const full = { oil: goods.oil, sup: goods.sup };
+    const full = { oil: goods.oil * t.part, sup: goods.sup * t.part };
     const state = h.share <= 0 ? 'cut' : h.lost >= TRADE.sea.raided ? 'raided' : 'open';
     const why = state === 'cut' ? 'No way is open for the goods.' : state === 'raided' ? `${Math.round(h.lost * 100)}% of the cargoes are sunk on the way.` : row.replaces === 'ore' && h.way === 'sea' && oreRoute(g) === 'narvik' ? 'Coming through Narvik while the Baltic is frozen.' : '';
     out.push({
       id: row.replaces && dealBuyer(row) === nat ? row.replaces : `bargain:${row.id}`, path: [], kind: 'land', name: row.name, from: g.nations[row.seller].name, to: nat,
       // (No price: the depots' books are open to more eyes than the sealed bid. bargainsView tells it to those who may see it.)
-      text: `Bought from ${theName(g.nations[row.seller])}, to ${turnToDate(h.until).label}.`, zones: [],
+      text: `Bought from ${theName(g.nations[row.seller])}${t.part < 1 ? ', half of it' : ''}, to ${turnToDate(h.until).label}.`, zones: [],
       full, flow: h.share, oil: full.oil * h.share, sup: full.sup * h.share, raid: 0, guard: 0, state, why,
     });
   }
@@ -583,9 +698,10 @@ export function bargainOutputLoss(g: Game, nat: string): number {
     if (!selling && (row.replaces || allied(g, nat, row.seller))) continue;
     // (Nor once the seller has fallen and its capital is held by the buyer or the buyer's side: the mines are theirs.)
     if (!selling && !g.nations[row.seller]?.alive && heldBySide(g, nat, row.seller)) continue;
-    const h = book(g).rows[row.id];
-    if (selling && h?.buyer === nat && h.share > 0) continue;
-    if (g.turn - last > (row.lag ?? 0)) s += out;
+    const mine = selling ? takersOf(book(g).rows[row.id]).find((t) => t.nat === nat && t.share > 0) : undefined;
+    if (mine && mine.part >= 1) continue;
+    // (Split the sale: a half keeps half the production going.)
+    if (g.turn - last > (row.lag ?? 0)) s += out * (mine ? 1 - mine.part : 1);
   }
   return s;
 }
@@ -699,6 +815,20 @@ export function startBargains(g: Game): void {
 }
 
 /**
+ * The Options switch (release 2; Brian, 8 December 2026: "yes" to the neutrals' war sales, asked as Sweden). On opens the
+ * bargains as startBargains does, or takes up again a book kept from an earlier "on"; off stops every sale and bid from
+ * that month (the book is kept, unread, so the save stays whole and a later "on" goes on from it). Any month of a grand
+ * campaign. Returns whether the bargains are on after the switch.
+ */
+export function setBargains(g: Game, on: boolean): boolean {
+  if (g.flags.open !== 1) return bargainRules(g);
+  if (!on) g.flags.bargains = 0;
+  else if (g.bargains) g.flags.bargains = 1;
+  else startBargains(g);
+  return bargainRules(g);
+}
+
+/**
  * The agreements standing on a campaign's first day, by the record: every row with no term yet whose record names a
  * buyer that day. Run as the bargains open, and again once a new campaign's dial is set (turn.ts orderHistory, fresh):
  * a campaign begun in 1940 or 1941 is opened before its stop is, and the record's buyers are read at that stop.
@@ -742,6 +872,7 @@ export function placeBid(g: Game, buyer: string, id: string, pp: number): string
 /** The seller in the player's seat chooses a buyer from the bids that stand, or nobody. Returns why not, or null. */
 export function chooseBuyer(g: Game, seller: string, id: string, buyer: string | null): string | null {
   if (!bargainRules(g)) return 'There are no bargains in this campaign.';
+  if (buyer === 'split') return chooseSplit(g, seller, id);
   const row = rowById(g, id), h = row ? book(g).rows[row.id] : undefined;
   if (!row || row.seller !== seller || !h?.round) return 'No round of bids is open for it.';
   if (buyer !== null) {
@@ -774,6 +905,10 @@ export interface BargainView {
   base: number;
   /** Each great power's patience with the seller (0-100), where some has been lost: null where the viewer cannot see it. */
   patience: { nat: string; left: number | null }[];
+  /** (Split the sale) The country that buys the other half this term, or null for a term sold whole. 'buyer' has the first half. */
+  halfBuyer: string | null;
+  /** (Split the sale) The seller's card: why it cannot sell half to each side now, or null when it can. Absent from any other viewer's card. */
+  split?: string | null;
 }
 
 /** True when the viewer can see a bid: it is the seller's, its own, or an agent of its is at work in the seller's or the bidder's capital. */
@@ -825,7 +960,10 @@ export function bargainsView(g: Game, viewer: string | null = g.human): BargainV
     const patience = Object.entries(book(g).patience).filter(([k]) => k.endsWith(`:${row.seller}`))
       .map(([k, v]) => ({ nat: k.split(':')[0], left: seesPatience(g, viewer, row.seller, k.split(':')[0]) ? v : null }))
       .sort((a, b) => (a.left === null ? 1 : 0) - (b.left === null ? 1 : 0) || (a.left ?? 0) - (b.left ?? 0) || (a.nat < b.nat ? -1 : 1));
+    // (Split the sale: the seller's own card says whether it can sell half to each side now.)
+    const split = viewer === row.seller && h.round && splitSaleOn(g) ? (row.gives.base ? 'A right to a base goes to one country: it cannot be split.' : splitBids(g, row, h.round.bids) ? null : 'A sale is split only between the two sides: a bid has to stand from each.') : undefined;
     out.push({
+      halfBuyer: h.half?.buyer ?? null, ...(split !== undefined ? { split } : {}),
       id: row.id, seller: row.seller, sellerName: S.name, capital: S.capital, name: row.name, sign: row.sign,
       buyer: h.buyer, price: h.buyer && viewer && seesBid(g, viewer, row, h.buyer) ? h.price : null, monthsLeft: h.buyer ? Math.max(0, h.until - g.turn + 1) : 0, way: h.way,
       state: !h.buyer ? 'none' : h.share <= 0 ? 'cut' : h.lost >= TRADE.sea.raided ? 'raided' : 'open',
