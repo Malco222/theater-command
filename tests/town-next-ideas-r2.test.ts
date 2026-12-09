@@ -245,13 +245,14 @@ describe('the BUILD board and the switches (3D bridge)', () => {
     expect(keys).toContain('governor');
     const gov = b.extras.find((x: { key: string }) => x.key === 'governor');
     expect(gov).toMatchObject({ has: false, says: '' });
+    expect(gov.line).toMatch(/^None here yet\. You have named 0 of the \d+ your country can keep\.$/);
     expect(gov.choices.map((c: { label: string }) => c.label)).toEqual(['BUILDER', 'MERCHANT', 'HARD-LINER']);
     expect(gov.choices[1]).toMatchObject({ cost: CIVIC.governors.cost * 100, on: false });
     const r = TC().act(gov.choices[1].act, b.region);
     expect(r.ok).toBe(true);
     expect(r.note).toMatch(/a merchant, now governs/);
     const after = TC().buildBoard(-1).extras.find((x: { key: string }) => x.key === 'governor');
-    expect(after).toMatchObject({ has: true, says: 'GOVERNOR  ·  MERCHANT' });
+    expect(after).toMatchObject({ has: true, says: '' });
     expect(after.choices[1].on).toBe(true);
     expect(after.line).toMatch(/a merchant: the town earns more\./);
     // the yard is one of the same row of things

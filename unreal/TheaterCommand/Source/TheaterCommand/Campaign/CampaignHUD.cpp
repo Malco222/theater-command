@@ -12025,7 +12025,7 @@ namespace
 						SNew(SVerticalBox)
 						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
 						[
-							SNew(STextBlock).Text(FText::FromString(Board.Grown > 0 ? FString::Printf(TEXT("PLOTS  ·  %s  ·  %d GROWN"), *Board.Size.ToUpper(), Board.Grown) : FString::Printf(TEXT("PLOTS  ·  %s"), *Board.Size.ToUpper()))).Font(SmallCaps()).ColorAndOpacity(Muted)
+							SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("PLOTS  ·  %s"), *Board.Size.ToUpper()))).Font(SmallCaps()).ColorAndOpacity(Muted) // (release 2, towns that grow: the line under the plots says what has grown; "· 1 GROWN" was cut at the column's edge)
 						]
 						+ SVerticalBox::Slot().AutoHeight()[Plots]
 						// (Release 2, towns that grow: how the town opens its next plot, in a line.)
@@ -12231,14 +12231,25 @@ namespace
 				}
 				if (Card.bBest || Card.bRepair)
 				{
-					// (Release 2, bombed buildings: a level the bombs brought down is rebuilt at half the price, and says so here.)
+					// (Release 2, bombed buildings: a level the bombs brought down is rebuilt at half the price, and says so here.
+					// Both at once, REPAIR on the left and BEST on the right: "BEST · REPAIR" was cut at the picture's edge.)
 					Over->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(3.0f)
 					[
 						SNew(SBorder).BorderImage(&BadgeBrush).Padding(FMargin(4.0f, 0.0f))
 						[
-							SNew(STextBlock).Text(FText::FromString(Card.bBest && Card.bRepair ? TEXT("BEST · REPAIR") : Card.bRepair ? TEXT("REPAIR") : TEXT("BEST RETURN"))).Font(Typed(8, true)).ColorAndOpacity(OnBrass)
+							SNew(STextBlock).Text(FText::FromString(Card.bRepair ? TEXT("REPAIR") : TEXT("BEST RETURN"))).Font(Typed(8, true)).ColorAndOpacity(OnBrass)
 						]
 					];
+					if (Card.bBest && Card.bRepair)
+					{
+						Over->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(3.0f)
+						[
+							SNew(SBorder).BorderImage(&BadgeBrush).Padding(FMargin(4.0f, 0.0f)).ToolTipText(FText::FromString(TEXT("The quickest of these to pay for itself.")))
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("BEST"))).Font(Typed(8, true)).ColorAndOpacity(OnBrass)
+							]
+						];
+					}
 				}
 				if (bNot)
 				{
