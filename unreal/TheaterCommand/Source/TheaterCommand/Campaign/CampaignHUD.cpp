@@ -2889,6 +2889,44 @@ namespace
 				}
 			}
 
+			// ---- (Release 2, spycraft.ts; Brian 9 December 2026 17:59Z: yes to Night drop, Cover stories and Radio hunters.)
+			// The tradecraft band over the foot: the cover he works under and how often he reports, each a row of chips with
+			// the one in force lit; how the next right-click sends him, by road or dropped by night; and, in amber, what the
+			// vans and a landing do to him here this month. Absent with the three switches off, and the card as it was.
+			{
+				const FCraftLaid Craft = LayCraft(*Agent, BandTop(*Agent));
+				if (Craft.High > 0.0)
+				{
+					Fill(18.0, Craft.Top + 3.0, 663.0, 1.0, Desk700, 2);
+					for (const FCraftWords& Head : Craft.Heads)
+					{
+						Write(Head.Text, Head.X, Head.Y, Head12, Brass, 2);
+					}
+					for (const FCraftChip& Chip : Craft.Chips)
+					{
+						const bool bLive = Chip.bOk || Chip.bLit;
+						const bool bPointed = Over == Chip.Code && Chip.bOk && !Chip.bLit;
+						const FVector2D Size = Chip.Box.GetSize();
+						Fill(Chip.Box.Min.X, Chip.Box.Min.Y, Size.X, Size.Y, Chip.bLit ? Desk700 : Desk800, 2);
+						Edge(Chip.Box.Min.X + 0.5, Chip.Box.Min.Y + 0.5, Size.X - 1.0, Size.Y - 1.0, Chip.bLit || bPointed ? BrightBrass : Brass700, Chip.bLit ? 1.5f : 1.0f, 3);
+						if (Chip.bLit)
+						{
+							Disc(Chip.Box.Min.X + 9.0, Chip.Box.GetCenter().Y, 3.0, BrightBrass, 3);
+						}
+						else if (!bLive)
+						{
+							Sign(5, Chip.Box.Min.X + 9.0, Chip.Box.GetCenter().Y, Dim, 3);
+						}
+						Write(Chip.Label, Chip.Box.Min.X + CraftPad, Chip.Box.Min.Y + 5.0, Head12, Chip.bLit ? BrightBrass : bPointed ? BrightBrass : bLive ? Cream : Dim, 3);
+					}
+					for (const FCraftWords& Note : Craft.Notes)
+					{
+						Sign(2, Note.X + 6.0, Note.Y + 6.0, Amber, 2);
+						Write(Note.Text, Note.X + 16.0, Note.Y, Small12, Amber, 2);
+					}
+				}
+			}
+
 			// ---- The foot: how he is sent; or, while he cannot be, the rules' own reason.
 			Write(Player->GetAgentHint(), 18.0, 298.0 + Grow - Drop, Hint14, Muted, 2);
 			return LayerId + 6;
@@ -2915,6 +2953,18 @@ namespace
 				else if (Over == -2)
 				{
 					Says = TEXT("Your agents, and recruiting more.");
+				}
+				else if (Agent && Over <= CraftCodeFirst)
+				{
+					// (Release 2, spycraft.ts: the chip's long sentence, and why it cannot be taken now)
+					for (const FCraftChip& Chip : LayCraft(*Agent, BandTop(*Agent)).Chips)
+					{
+						if (Chip.Code == Over)
+						{
+							Says = Chip.Tip;
+							break;
+						}
+					}
 				}
 				SetToolTipText(FText::FromString(Says));
 			}
@@ -2943,6 +2993,27 @@ namespace
 			{
 				const FString Act = Agent->Work[Pressed].Act; // (kept: the order lays the view out afresh)
 				Player->SetAgentWork(Act);
+			}
+			else if (Agent && Pressed <= CraftCodeFirst)
+			{
+				// (Release 2, spycraft.ts) GO BY road or night drop is the hand's, for the next right-click; a cover or a way
+				// of reporting is the rules' order, as a row of work is.
+				if (Pressed == CraftRoad || Pressed == CraftNight)
+				{
+					Player->SetAgentDrop(Pressed == CraftNight);
+				}
+				else
+				{
+					for (const FCraftChip& Chip : LayCraft(*Agent, BandTop(*Agent)).Chips)
+					{
+						if (Chip.Code == Pressed && Chip.bOk && !Chip.bLit)
+						{
+							const FString Act = Chip.Act; // (kept: the order lays the view out afresh)
+							Player->SetAgentWork(Act);
+							break;
+						}
+					}
+				}
 			}
 			return FReply::Handled();
 		}
@@ -3180,8 +3251,182 @@ namespace
 			return !Cause.IsEmpty() ? Cause : !Agent.bAbroad && Agent.bAtWork ? Agent.Will : FString(); // (on the road, the left column says it)
 		}
 
-		/** How much taller than the sheet's 327 the card stands: what the rows and the whole sentence under them need past 296. */
-		static double Grown(const FViewAgent& Agent)
+		/**
+		 * How much taller than the sheet's 327 the card stands: what the rows and the whole sentence under them need past
+		 * 296; and (release 2, spycraft.ts) the tradecraft band under them, where any of its switches is on.
+		 */
+		double Grown(const FViewAgent& Agent) const
+		{
+			return BaseGrown(Agent) + LayCraft(Agent, 0.0).High;
+		}
+
+		/** Where the tradecraft band begins, on the sheet under the fact strip: under everything the card held before it. */
+		static double BandTop(const FViewAgent& Agent)
+		{
+			return 296.0 + BaseGrown(Agent) - (StripOf(Agent).bRiskUnder ? StripLine : 0.0);
+		}
+
+		/**
+		 * (Release 2, spycraft.ts; Brian 9 December 2026: yes to Night drop, Cover stories and Radio hunters.) The band as
+		 * the card lays it from Top: COVER and its four chips, REPORTS and its two, on one line where they fit; then GO BY,
+		 * ROAD and NIGHT DROP with its price, where he can be dropped; and the amber notes (the vans where he stands, the
+		 * landing this month), where they fit on that line, else on one of their own. Nothing, and no height, with the three
+		 * switches off. The paint, the pointer, a press and the card's height all read it from here.
+		 */
+		struct FCraftChip
+		{
+			FBox2D Box = FBox2D(ForceInit);
+			int32 Code = -1;
+			FString Label, Tip, Act;
+			bool bLit = false, bOk = false;
+		};
+		struct FCraftWords
+		{
+			FString Text;
+			double X = 0.0, Y = 0.0;
+		};
+		struct FCraftLaid
+		{
+			double Top = 0.0, High = 0.0;
+			TArray<FCraftWords> Heads, Notes;
+			TArray<FCraftChip> Chips;
+		};
+		static constexpr int32 CraftCodeFirst = -10, CraftRoad = -30, CraftNight = -31; // covers -10 down, ways of reporting -20 down
+		static constexpr double CraftLine = 28.0, CraftChipHigh = 22.0, CraftPad = 20.0;
+
+		FCraftLaid LayCraft(const FViewAgent& Agent, double Top) const
+		{
+			FCraftLaid Laid;
+			Laid.Top = Top;
+			const FCampaignSession* Session = Player.IsValid() ? Player->GetSession() : nullptr;
+			const bool bDrop = Session && Player->CanAgentDrop();
+			const bool bNight = bDrop && Player->IsAgentDrop();
+			TArray<FString> Notes;
+			if (Agent.bVans && Agent.bAbroad)
+			{
+				Notes.Add(Agent.Radio == TEXT("rarely") ? FString(TEXT("Radio-detection vans here")) : FString(TEXT("Radio-detection vans here: report rarely")));
+			}
+			if (Agent.Landing > 0)
+			{
+				Notes.Add(FString::Printf(TEXT("Landing: +%d%% caught this month"), Agent.Landing));
+			}
+			if (Agent.Covers.Num() == 0 && Agent.Radios.Num() == 0 && !bDrop && Notes.Num() == 0)
+			{
+				return Laid;
+			}
+			const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+			// (measured in the faces they are painted in: Head12 and Small12 of the paint, letter spacing and all)
+			const FSlateFontInfo HeadFace = Typed(12.0f * 0.75f, true, 80), NoteFace = Typed(12.0f * 0.75f);
+			auto WideIn = [&Measure](const FString& Words, const FSlateFontInfo& Face) { return static_cast<double>(Measure->Measure(Words, Face).X); };
+			const double Left = 18.0, Right = 681.0;
+			double X = Left, Y = Top + 12.0;
+			bool bLineUsed = false;
+			auto NewLine = [&]() { X = Left; Y += CraftLine; bLineUsed = false; };
+			// (a head and its first chip keep together: a group that will not fit the rest of the line starts the next)
+			auto Group = [&](const FString& Head, const TArray<FString>& Labels)
+			{
+				double Need = WideIn(Head, HeadFace) + 8.0;
+				for (const FString& Label : Labels)
+				{
+					Need += WideIn(Label, HeadFace) + CraftPad + 8.0 + 6.0;
+				}
+				if (bLineUsed && X + 18.0 + Need > Right)
+				{
+					NewLine();
+				}
+				else if (bLineUsed)
+				{
+					X += 18.0;
+				}
+				FCraftWords& Words = Laid.Heads.AddDefaulted_GetRef();
+				Words.Text = Head;
+				Words.X = X;
+				Words.Y = Y + 5.0;
+				X += WideIn(Head, HeadFace) + 8.0;
+				bLineUsed = true;
+			};
+			auto Chip = [&](int32 Code, const FString& Label, const FString& Tip, const FString& Act, bool bLit, bool bOk)
+			{
+				const double W = WideIn(Label, HeadFace) + CraftPad + 8.0;
+				if (X + W > Right)
+				{
+					NewLine();
+				}
+				FCraftChip& Made = Laid.Chips.AddDefaulted_GetRef();
+				Made.Box = FBox2D(FVector2D(X, Y), FVector2D(X + W, Y + CraftChipHigh));
+				Made.Code = Code;
+				Made.Label = Label;
+				Made.Tip = Tip;
+				Made.Act = Act;
+				Made.bLit = bLit;
+				Made.bOk = bOk;
+				X += W + 6.0;
+				bLineUsed = true;
+			};
+			auto TipOf = [](const FAgentCraft& Craft)
+			{
+				return Craft.bNow || Craft.Why.IsEmpty() ? Craft.Text : Craft.Text + TEXT(" ") + Craft.Why;
+			};
+			if (Agent.Covers.Num() > 0)
+			{
+				TArray<FString> Labels;
+				for (const FAgentCraft& Craft : Agent.Covers)
+				{
+					Labels.Add(Craft.Label.ToUpper());
+				}
+				Group(TEXT("COVER"), Labels);
+				for (int32 K = 0; K < Agent.Covers.Num(); ++K)
+				{
+					const FAgentCraft& Craft = Agent.Covers[K];
+					Chip(CraftCodeFirst - K, Labels[K], TipOf(Craft), Craft.Act, Craft.bNow, Craft.bOk);
+				}
+			}
+			if (Agent.Radios.Num() > 0)
+			{
+				TArray<FString> Labels;
+				for (const FAgentCraft& Craft : Agent.Radios)
+				{
+					Labels.Add(Craft.Label.ToUpper());
+				}
+				Group(TEXT("REPORTS"), Labels);
+				for (int32 K = 0; K < Agent.Radios.Num(); ++K)
+				{
+					const FAgentCraft& Craft = Agent.Radios[K];
+					Chip(CraftCodeFirst - 10 - K, Labels[K], TipOf(Craft), Craft.Act, Craft.bNow, Craft.bOk);
+				}
+			}
+			if (bDrop)
+			{
+				const FCampaignView& View = Session->GetView();
+				const FString Night = FString::Printf(TEXT("NIGHT DROP  \u00B7  %s"), *FText::AsNumber(View.SpyDropCost).ToString());
+				Group(TEXT("GO BY"), { FString(TEXT("ROAD")), Night });
+				Chip(CraftRoad, TEXT("ROAD"), TEXT("The next right-click sends the agent by road: a month on the road, as always."), FString(), !bNight, true);
+				Chip(CraftNight, Night, FString::Printf(TEXT("The next right-click drops the agent by parachute, by night, onto enemy or neutral ground within your bombers' reach: at work there this month, for %s. The landing adds %d%% to the chance of being caught in the first month."), *FText::AsNumber(View.SpyDropCost).ToString(), View.SpyDropRisk), FString(), bNight, true);
+			}
+			for (const FString& Note : Notes)
+			{
+				const double W = 16.0 + WideIn(Note, NoteFace);
+				if (bLineUsed && X + 18.0 + W > Right)
+				{
+					NewLine();
+				}
+				else if (bLineUsed)
+				{
+					X += 18.0;
+				}
+				FCraftWords& Words = Laid.Notes.AddDefaulted_GetRef();
+				Words.Text = Note;
+				Words.X = X;
+				Words.Y = Y + 5.0;
+				X += W;
+				bLineUsed = true;
+			}
+			Laid.High = Y + CraftChipHigh + 6.0 - Top;
+			return Laid;
+		}
+
+		/** How much taller than the sheet's 327 the card stood before the tradecraft band: what the rows and the whole sentence under them need past 296. */
+		static double BaseGrown(const FViewAgent& Agent)
 		{
 			// (and the list of armies in sight on the left, whose rows grow where a long name takes a line of its own)
 			// (and the fact strip's second line, where the risk stands under the work: everything under the strip moves down by it)
@@ -3204,6 +3449,18 @@ namespace
 				return -2;
 			}
 			const FViewAgent* Agent = Player.IsValid() ? Player->GetAgentInHand() : nullptr;
+			if (Agent)
+			{
+				// (Release 2, spycraft.ts: the tradecraft band's chips, on the sheet under the strip)
+				const FVector2D OnSheet = Here - FVector2D(0.0, StripOf(*Agent).bRiskUnder ? StripLine : 0.0);
+				for (const FCraftChip& Chip : LayCraft(*Agent, BandTop(*Agent)).Chips)
+				{
+					if (Chip.Box.IsInside(OnSheet))
+					{
+						return Chip.Code;
+					}
+				}
+			}
 			if (Agent && RowsShown(*Agent))
 			{
 				const TArray<FBox2D> Rows = RowBoxes(*Agent);

@@ -1176,6 +1176,17 @@ struct FAgentWork
 	int32 Caught = 0, Success = -1; // (Success is under nothing for work that is not tried once: watching, reading, guarding)
 };
 
+/**
+ * (Release 2, spycraft.ts; Brian 9 December 2026: yes to Cover stories and Radio hunters.) One cover an agent can work
+ * under, or one way it can report: its id ("diplomat", "rarely"), its label and words, the act that takes it, and why
+ * it cannot be taken now.
+ */
+struct FAgentCraft
+{
+	FString Id, Label, Text, Why, Act;
+	bool bOk = false, bNow = false;
+};
+
 /** An army one of his agents has in sight: where, whose, and how strong. */
 struct FAgentSight
 {
@@ -1203,6 +1214,14 @@ struct FViewAgent
 	FString Will; // what the work he does (or will take up) is, in the rules' words
 	TArray<FAgentWork> Work;
 	TArray<FAgentSight> Sees;
+	// (Release 2, spycraft.ts) With cover stories on: the cover he works under ("plain", "diplomat", "journalist",
+	// "business") and the four he can take. With radio hunters on: how often he reports ("often", "rarely"), the two
+	// ways, and whether radio-detection vans are on the roads where he stands. Landing: the night drop's added chance
+	// of being caught this month, in percent (0 without one). Empty and false with the switches off.
+	FString Cover, Radio;
+	TArray<FAgentCraft> Covers, Radios;
+	bool bVans = false;
+	int32 Landing = 0;
 };
 
 /** (Ruling 159.) Where one of his agents was caught this month: a mark stands there until the month turns, with the rules' sentence on the pointer. */
@@ -1462,6 +1481,10 @@ struct FCampaignView
 	// (Release 2, the spies thread of 24 November 2026) The secret war's one switch on the options page: whether any of
 	// release 2's spying is on in this campaign, and whether it can still be switched (its opening month only).
 	bool bSecretWar = false, bSecretWarCan = false;
+	// (Release 2, spycraft.ts; Brian 9 December 2026: yes to three spy ideas) Night drops, cover stories, radio hunters:
+	// each its own switch on the options page, any month of a grand campaign.
+	bool bSpyDrop = false, bSpyCover = false, bSpyRadio = false;
+	int32 SpyDropCost = 0, SpyDropRisk = 0; // a night drop's price as the interface shows money, and the landing's added chance of being caught, in percent
 	TMap<FString, FIntVector> DesignYears; // by nation: the year its tank, fighter and bomber designs have reached
 	FString Level; // the difficulty the grand campaign is on ("Colonel"); empty in a scenario
 	// (rules version 66) How deep the player plays: the depth's name ("Theatre command", or "Your own mix"), the plain

@@ -108,6 +108,12 @@ public:
 	void StageCaught(int32 RegionId);
 	/** (Ruling 163.) Why the player's agent cannot be sent to this province, in the rules' words; empty where he can go. */
 	FString WhyNotSendAgent(int32 AgentId, int32 RegionId);
+	/**
+	 * (Release 2, spycraft.ts; Brian 9 December 2026: yes to Night drop.) Whether night drops are on, why the player's
+	 * agent cannot be dropped on this province (empty where it can), the price as the interface shows money, and the
+	 * landing's added chance of being caught, in percent. False with the switch off.
+	 */
+	bool WhyNotDropAgent(int32 AgentId, int32 RegionId, FString& OutWhy, int32& OutCost, int32& OutRisk);
 
 	/** Orders the given corps to march to a region. Returns the marches that actually happened. */
 	/** OutNote: what the rules say of the order where it needs saying (Version 65: a full province next door, and the swap offered). */

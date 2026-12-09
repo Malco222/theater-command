@@ -1372,6 +1372,11 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	// (Release 2, the spies thread of 24 November 2026) The secret war's one switch, and whether it can still be thrown.
 	Object->TryGetBoolField(TEXT("secretWar"), Out.bSecretWar);
 	Object->TryGetBoolField(TEXT("secretWarCan"), Out.bSecretWarCan);
+	Object->TryGetBoolField(TEXT("spyDrop"), Out.bSpyDrop);
+	Object->TryGetBoolField(TEXT("spyCover"), Out.bSpyCover);
+	Object->TryGetBoolField(TEXT("spyRadio"), Out.bSpyRadio);
+	Object->TryGetNumberField(TEXT("spyDropCost"), Out.SpyDropCost);
+	Object->TryGetNumberField(TEXT("spyDropRisk"), Out.SpyDropRisk);
 	const TSharedPtr<FJsonObject>* Designs = nullptr;
 	if (Object->TryGetObjectField(TEXT("designs"), Designs))
 	{
@@ -1420,6 +1425,37 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 				Entry->TryGetStringField(TEXT("stuck"), Agent.Stuck);
 				Entry->TryGetStringField(TEXT("home"), Agent.Home);
 				Entry->TryGetStringField(TEXT("will"), Agent.Will);
+				// (Release 2, spycraft.ts) The cover, the wireless, the vans, the landing.
+				Entry->TryGetStringField(TEXT("cover"), Agent.Cover);
+				Entry->TryGetStringField(TEXT("radio"), Agent.Radio);
+				Entry->TryGetBoolField(TEXT("vans"), Agent.bVans);
+				Entry->TryGetNumberField(TEXT("landing"), Agent.Landing);
+				auto ReadCraft = [&Entry](const TCHAR* Key, TArray<FAgentCraft>& Into)
+				{
+					const TArray<TSharedPtr<FJsonValue>>* CraftTold = nullptr;
+					if (!Entry->TryGetArrayField(Key, CraftTold))
+					{
+						return;
+					}
+					for (const TSharedPtr<FJsonValue>& Each : *CraftTold)
+					{
+						const TSharedPtr<FJsonObject> Row = Each->AsObject();
+						if (!Row.IsValid())
+						{
+							continue;
+						}
+						FAgentCraft& Craft = Into.AddDefaulted_GetRef();
+						Row->TryGetStringField(TEXT("id"), Craft.Id);
+						Row->TryGetStringField(TEXT("label"), Craft.Label);
+						Row->TryGetStringField(TEXT("text"), Craft.Text);
+						Row->TryGetStringField(TEXT("why"), Craft.Why);
+						Row->TryGetStringField(TEXT("act"), Craft.Act);
+						Row->TryGetBoolField(TEXT("ok"), Craft.bOk);
+						Row->TryGetBoolField(TEXT("now"), Craft.bNow);
+					}
+				};
+				ReadCraft(TEXT("covers"), Agent.Covers);
+				ReadCraft(TEXT("radios"), Agent.Radios);
 				const TArray<TSharedPtr<FJsonValue>> *WorkTold = nullptr, *SeesTold = nullptr;
 				if (Entry->TryGetArrayField(TEXT("work"), WorkTold))
 				{
@@ -2266,6 +2302,23 @@ FString FCampaignSession::WhyNotSendAgent(int32 AgentId, int32 RegionId)
 		Object->TryGetStringField(TEXT("why"), Why);
 	}
 	return Why;
+}
+
+bool FCampaignSession::WhyNotDropAgent(int32 AgentId, int32 RegionId, FString& OutWhy, int32& OutCost, int32& OutRisk)
+{
+	OutWhy.Reset();
+	OutCost = 0;
+	OutRisk = 0;
+	bool bOn = false;
+	TSharedPtr<FJsonObject> Object;
+	if (CallRules(TEXT("agentWhy"), FString::Printf(TEXT("[%d,%d]"), AgentId, RegionId), Object))
+	{
+		Object->TryGetBoolField(TEXT("dropOn"), bOn);
+		Object->TryGetStringField(TEXT("dropWhy"), OutWhy);
+		Object->TryGetNumberField(TEXT("dropCost"), OutCost);
+		Object->TryGetNumberField(TEXT("dropRisk"), OutRisk);
+	}
+	return bOn;
 }
 
 FString FCampaignSession::StageRecon(int32 RegionId)

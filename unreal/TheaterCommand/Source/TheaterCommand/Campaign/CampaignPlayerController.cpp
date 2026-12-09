@@ -530,6 +530,14 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 					? TEXT("Your service opens the war with agents already at work on the map: one on guard at home, one hunting enemy agents on your front, and others watching your likeliest enemies. Every country at war with you sends agents of its own, and the ones your hunters uncover stand on the map to be arrested or turned. Agents can steal the enemy's orders. Off, you recruit and send agents as before, and the enemy's saboteurs are only a chance each month. It can be switched in the campaign's first month only.")
 					: TEXT("Your service opened the war with agents already at work; every country at war with you sends agents of its own, which your hunters can uncover, arrest or turn; agents can steal the enemy's orders. It was set as this campaign opened, and stays as it was set."),
 				Now.bSecretWar ? TEXT("ON") : TEXT("OFF"), Now.bSecretWar);
+			// (Release 2, spycraft.ts; Brian 9 December 2026 17:59Z: yes to Night drop, Cover stories and Radio hunters.)
+			// Each its own switch, any month; they work with the secret service's agents, so a campaign with none has nothing to show.
+			Add(TEXT("spydroprule"), TEXT("Night drops"), *FString::Printf(TEXT("An agent can be dropped by parachute, by night, onto enemy or neutral ground within your bombers' reach of one of your airfields. The agent is at work there the same month instead of a month on the road, for %s, but the landing is the danger: %d%% more chance of being caught in the first month. Pick the agent up, choose NIGHT DROP on the card, and right-click where to drop. It can be switched in any month."), *FText::AsNumber(Now.SpyDropCost).ToString(), Now.SpyDropRisk),
+				Now.bSpyDrop ? TEXT("ON") : TEXT("OFF"), Now.bSpyDrop);
+			Add(TEXT("spycoverrule"), TEXT("Cover stories"), TEXT("Each agent can work under a cover, chosen on the agent's card. A diplomat is caught half as often in a country at peace with yours and, if caught there, is expelled and comes home rather than being lost, but only watches and reads the books. A journalist reaches a country at peace with yours the same month, and is caught a quarter more often. A businessman reads a government's books in any of its towns with industry, not only its capital, but in a country at war with yours is caught a quarter more often. Abroad, a new cover takes a month. It can be switched in any month."),
+				Now.bSpyCover ? TEXT("ON") : TEXT("OFF"), Now.bSpyCover);
+			Add(TEXT("spyradiorule"), TEXT("Radio hunters"), TEXT("Each agent abroad reports by wireless often, with fresh news, or rarely: caught less often, but the armies the agent watches are known only as last month's report. Radio-detection vans, built in the secret service, help your hunters find enemy agents at home; a country at war with you builds its own once it has met your agents, and an agent there who reports often is in more danger. It can be switched in any month."),
+				Now.bSpyRadio ? TEXT("ON") : TEXT("OFF"), Now.bSpyRadio);
 		}
 	}
 	Add(TEXT("music"), TEXT("Music"), TEXT("The game's own score, which follows the war. Key M."), bMusic ? TEXT("ON") : TEXT("OFF"), bMusic);
@@ -830,6 +838,27 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 				{
 					RefreshOrders();
 				}
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("spydroprule") || Id == TEXT("spycoverrule") || Id == TEXT("spyradiorule"))
+	{
+		// (Release 2, spycraft.ts; Brian 9 December 2026: yes to three spy ideas) Each in any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const FCampaignView& Was = Session->GetView();
+			const bool bOn = Id == TEXT("spydroprule") ? Was.bSpyDrop : Id == TEXT("spycoverrule") ? Was.bSpyCover : Was.bSpyRadio;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				bAgentDrop = false;
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
 			}
 			if (!Note.IsEmpty())
 			{
@@ -4626,7 +4655,62 @@ FString ACampaignPlayerController::GetAgentHint() const
 	// (Ruling 169(a).) How he is sent, in the army card's own words with his time added; while he cannot be sent, the
 	// rules' own reason stands there instead. (The UI director's HUD read, 22 November: the line names the piece, not a
 	// man; "drag him there ... Esc puts him down" fixed the agent as one.)
-	return !Agent->Stuck.IsEmpty() ? Agent->Stuck : FString(TEXT("Right-click where the agent should go, or drag the piece there: a month on the road. Esc puts the piece down."));
+	if (!Agent->Stuck.IsEmpty())
+	{
+		return Agent->Stuck;
+	}
+	// (Release 2, spycraft.ts: with GO BY NIGHT DROP chosen on the card, the right-click drops him.)
+	return IsAgentDrop()
+		? FString(TEXT("Right-click enemy or neutral ground in your bombers' reach: the agent is dropped there tonight, at work this month. Esc puts the piece down."))
+		: FString(TEXT("Right-click where the agent should go, or drag the piece there: a month on the road. Esc puts the piece down."));
+}
+
+void ACampaignPlayerController::SetAgentDrop(bool bDrop)
+{
+	if (bAgentDrop != bDrop && AgentInHand != INDEX_NONE)
+	{
+		CampaignSounds::Play(this, TEXT("click"), 0.6f);
+	}
+	bAgentDrop = bDrop && CanAgentDrop();
+}
+
+bool ACampaignPlayerController::PressAgentCraft(const FString& Words)
+{
+	const FViewAgent* Agent = GetAgentInHand();
+	if (!Agent)
+	{
+		return false;
+	}
+	const FString Want = Words.TrimStartAndEnd().ToUpper();
+	if (Want == TEXT("ROAD") || Want.StartsWith(TEXT("NIGHT DROP")))
+	{
+		if (!CanAgentDrop())
+		{
+			return false;
+		}
+		SetAgentDrop(Want != TEXT("ROAD"));
+		return true;
+	}
+	for (const TArray<FAgentCraft>* Chips : { &Agent->Covers, &Agent->Radios })
+	{
+		for (const FAgentCraft& Craft : *Chips)
+		{
+			if (Craft.Label.ToUpper() == Want && Craft.bOk && !Craft.bNow)
+			{
+				const FString Act = Craft.Act; // (kept: the order lays the view out afresh)
+				SetAgentWork(Act);
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+bool ACampaignPlayerController::CanAgentDrop() const
+{
+	const FCampaignSession* Session = GetSession();
+	const FViewAgent* Agent = GetAgentInHand();
+	return Session && Agent && Session->GetView().bSpyDrop && Agent->bAtWork && Agent->Stuck.IsEmpty();
 }
 
 bool ACampaignPlayerController::GetAgentInHandBox(FBox2D& OutBox) const
@@ -4660,6 +4744,7 @@ bool ACampaignPlayerController::PickUpAgent(int32 AgentId)
 	RegionPanel.bVisible = false;
 	RegionPanel.Revision = ++PanelRevision;
 	AgentInHand = AgentId;
+	bAgentDrop = false;
 	Map->SetAgentInHand(AgentId);
 	return true;
 }
@@ -4679,6 +4764,7 @@ void ACampaignPlayerController::PutDownAgent()
 	}
 	AgentInHand = INDEX_NONE;
 	bAgentHeld = false;
+	bAgentDrop = false;
 	if (Map.IsValid())
 	{
 		Map->SetAgentInHand(INDEX_NONE);
@@ -4694,17 +4780,30 @@ void ACampaignPlayerController::SendAgentTo(int32 RegionId)
 		return;
 	}
 	Map->ReturnAgent();
-	// (Ruling 163: an agent may go anywhere but his own province and a dormant country's ground. Where the rules
-	// refuse, the reason is theirs, and he stays in hand.)
-	const FString Refused = Session->WhyNotSendAgent(AgentInHand, RegionId);
+	// (Release 2, spycraft.ts: with GO BY NIGHT DROP chosen on his card, he is dropped by parachute, and the rules' own
+	// refusals for a drop are said, and he stays in hand.)
+	const bool bDrop = IsAgentDrop();
+	FString Refused;
+	if (bDrop)
+	{
+		int32 Cost = 0, Risk = 0;
+		Session->WhyNotDropAgent(AgentInHand, RegionId, Refused, Cost, Risk);
+	}
+	else
+	{
+		// (Ruling 163: an agent may go anywhere but his own province and a dormant country's ground. Where the rules
+		// refuse, the reason is theirs, and he stays in hand.)
+		Refused = Session->WhyNotSendAgent(AgentInHand, RegionId);
+	}
 	if (!Refused.IsEmpty())
 	{
 		Notify(Refused, 6.0);
 		return;
 	}
 	FString Note;
-	if (Session->Act(FString::Printf(TEXT("spy:send:%d"), AgentInHand), RegionId, Note))
+	if (Session->Act(bDrop ? FString::Printf(TEXT("spy:drop:%d"), AgentInHand) : FString::Printf(TEXT("spy:send:%d"), AgentInHand), RegionId, Note))
 	{
+		bAgentDrop = false;
 		// (Release 2, the spies thread, 22 November: he stays in hand once sent, so his card stays up with the work that
 		// can be chosen where he is going: pick up, right-click, choose, in one sitting. Esc or a click puts him down. A
 		// second right-click meets the rules' own refusal: he is on the road.)
@@ -8186,8 +8285,21 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			// journey, their own reason.
 			if (AgentInHand != INDEX_NONE)
 			{
-				const FString Refused = Session->WhyNotSendAgent(AgentInHand, TipRegion);
-				Line += TEXT("\n") + (Refused.IsEmpty() ? FString(TEXT("Right-click: the agent goes here, a month on the road.")) : Refused);
+				if (IsAgentDrop())
+				{
+					// (Release 2, spycraft.ts: the night drop, its price and the landing's risk, or the rules' refusal.)
+					FString Refused;
+					int32 Cost = 0, Risk = 0;
+					Session->WhyNotDropAgent(AgentInHand, TipRegion, Refused, Cost, Risk);
+					Line += TEXT("\n") + (Refused.IsEmpty()
+						? FString::Printf(TEXT("Right-click: the agent is dropped here by parachute tonight and is at work this month. Costs %s; the landing adds %d%% to the chance of being caught the first month."), *FText::AsNumber(Cost).ToString(), Risk)
+						: Refused);
+				}
+				else
+				{
+					const FString Refused = Session->WhyNotSendAgent(AgentInHand, TipRegion);
+					Line += TEXT("\n") + (Refused.IsEmpty() ? FString(TEXT("Right-click: the agent goes here, a month on the road.")) : Refused);
+				}
 			}
 			// (Release 2, the art director's read of run 2, 22 November: mend 1.) Under the paper card the dark slip said the
 			// city again. Where the card shows, the slip's lines that the card lacks (what the place pays, a cut railway,
