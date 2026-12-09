@@ -1,0 +1,39 @@
+# Spycraft (release 2, spycraft.ts; Brian, 9 December 2026 17:59Z: yes to three spy ideas, Night drop, Cover stories and
+# Radio hunters). Run with the release 2 ship list (it turns all three on) beside -TheaterShots=<folder>
+# -TheaterSteps=<this file>, both as ABSOLUTE paths (the game starts in the engine's folder), in Brian's window (1441 by
+# 878). A second run with -TheaterR2Without=spydrop,spycover,spyradio takes the card as it was, for side by side.
+
+# 001: Britain, September 1939: the secret service opens the war with agents at work on the map
+start	UK 1939-09 seed 1
+# 002: the secret service: BUILD RADIO-DETECTION VANS at the top, each agent's cover and reports in a line, DROP and COVER buttons
+open-page	spies
+# 003: back to the map
+close
+# 004: London: a click on the agent at home takes the agent up: the card has COVER, REPORTS and GO BY under the work
+click-mark	agent London
+# 005: GO BY NIGHT DROP: the chip lights, and the card's foot says the next right-click drops the agent
+agent-card	NIGHT DROP
+# 006: over to the Ruhr, in the bombers' reach of the airfields in eastern England
+look-at	Ruhr middle
+# 007: the pointer on the Ruhr: the tip says dropped by parachute tonight, at work this month, the price and the landing's risk
+point-at	Ruhr
+# 008: the right-click: the agent is dropped; the card says at work in the Ruhr this month, and the landing's +15% in amber
+order-province	Ruhr
+# 009: the Ruhr close up: the agent stands there already, this month, under the British flag
+look-at	Ruhr near
+# 010: the Ruhr agent put down
+close
+# 011: the agent in Rome (Italy is not at war) taken up
+click-mark	agent Rome
+# 012: COVER DIPLOMAT: half the chance of being caught at peace; the card says the agent is quiet a month while it takes
+agent-card	DIPLOMAT
+# 013: put down
+close
+# 014: the agent in Berlin taken up
+click-mark	agent Berlin
+# 015: REPORTS RARELY: safer, but the German armies in sight are last month's news
+agent-card	RARELY
+# 016: put down
+close
+# 017: the secret service again: the lines say the new cover and the way each agent reports
+open-page	spies
