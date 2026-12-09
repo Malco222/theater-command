@@ -7417,10 +7417,10 @@ namespace
 								// the rows scroll.
 								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 10.0f, 0.0f, 0.0f)
 								[
-									SNew(SBox)
+									SAssignNew(CardRowsBox, SBox)
 									.Visibility_Lambda([this]() { return bWrapCards ? EVisibility::Visible : EVisibility::Collapsed; })
 									.WidthOverride_Lambda([this]() { return FOptionalSize(CardRowsWide()); })
-									.MaxDesiredHeight_Lambda([this]() { return FOptionalSize(FMath::Max(260.0f, (ScreenRoot.IsValid() ? static_cast<float>(ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y) : 900.0f) * 0.5f)); })
+									.MaxDesiredHeight_Lambda([this]() { return FOptionalSize(CardRowsHigh()); })
 									[
 										SNew(SScrollBox)
 										+ SScrollBox::Slot()[SAssignNew(CardsWrap, SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(8.0f, 8.0f))]
@@ -10062,7 +10062,7 @@ namespace
 							{
 								const bool bHeld = Controller.IsValid() && Controller->IsTrayShown();
 								return FText::FromString(bHeld
-									? TEXT("The troops board stands here once the bottom of the screen is free: who holds the town, what forms there, and a card for each corps you can raise here.")
+									? TEXT("Put the army down to see the troops board here.") // (one line: the panel climbed over the money card with three)
 									: TEXT("The troops board stands beside this panel: who holds the town, what forms there, and a card for each corps you can raise here."));
 							})
 						];
@@ -11069,6 +11069,39 @@ namespace
 		}
 
 		/**
+		 * (tc.UI.UnitBoard) A name as a card's narrow face shows it. A word too long for the card (past 12 letters) takes
+		 * its usual short form, as the staffs wrote it ("Jagdgeschwader 1" is "JG 1", "1. Fliegerdivision" is "1. Fl.Div.");
+		 * a long word with none still breaks inside the card. The tip keeps the whole name. (The second pictures, 9
+		 * December 2026: "Jagdgeschwade / r / 1".)
+		 */
+		static FString CardName(const FString& Name)
+		{
+			struct FShortForm { const TCHAR* Long; const TCHAR* Short; };
+			static const FShortForm Forms[] = {
+				{ TEXT("Sturzkampfgeschwader"), TEXT("StG") }, { TEXT("Zerstörergeschwader"), TEXT("ZG") }, { TEXT("Kampfgeschwader"), TEXT("KG") },
+				{ TEXT("Jagdgeschwader"), TEXT("JG") }, { TEXT("Nachtjagdgeschwader"), TEXT("NJG") }, { TEXT("Transportgeschwader"), TEXT("TG") },
+				{ TEXT("Fliegerdivision"), TEXT("Fl.Div.") }, { TEXT("Panzerdivision"), TEXT("Pz.Div.") }, { TEXT("Infanteriedivision"), TEXT("Inf.Div.") },
+				{ TEXT("Gebirgsdivision"), TEXT("Geb.Div.") }, { TEXT("Fallschirmjäger"), TEXT("Fsch.Jg.") }, { TEXT("Expeditionary"), TEXT("Exped.") } };
+			TArray<FString> Words;
+			Name.ParseIntoArray(Words, TEXT(" "));
+			for (FString& Word : Words)
+			{
+				if (Word.Len() > 12)
+				{
+					for (const FShortForm& Form : Forms)
+					{
+						if (Word.Equals(Form.Long, ESearchCase::IgnoreCase))
+						{
+							Word = Form.Short;
+							break;
+						}
+					}
+				}
+			}
+			return Words.Num() > 0 ? FString::Join(Words, TEXT(" ")) : Name;
+		}
+
+		/**
 		 * (Release 2, tc.UI.UnitBoard; Brian, 8 December 2026: "the building units UI could be a lot more user friendly. I
 		 * like this UI for when you click on an army and can see each of the units".) The town's TROOPS board, beside the
 		 * province panel while it stands on TROOPS. IN <TOWN> NOW: the corps that hold the town, and those forming there,
@@ -11101,6 +11134,7 @@ namespace
 				{
 					const float Left = FMath::Clamp(Card.Share, 0.0f, 1.0f);
 					Now.Cards.Add(SNew(SBox).WidthOverride(CardWide)
+						.ToolTipText(FText::FromString(Card.Line.IsEmpty() ? Card.Name : FString::Printf(TEXT("%s\n%s"), *Card.Name, *Card.Line)))
 						[
 							SNew(SBorder).BorderImage(&TownLook().Tile).Padding(FMargin(5.0f, 5.0f, 5.0f, 6.0f))
 							[
@@ -11113,7 +11147,7 @@ namespace
 								[
 									SNew(SBox).MinDesiredHeight(26.0f)
 									[
-										SNew(STextBlock).Text(FText::FromString(Card.Name)).Font(Font(TEXT("Bold"), 9)).ColorAndOpacity(Cream).AutoWrapText(true).LineHeightPercentage(0.95f)
+										SNew(STextBlock).Text(FText::FromString(CardName(Card.Name))).Font(Font(TEXT("Bold"), 9)).ColorAndOpacity(Cream).AutoWrapText(true).LineHeightPercentage(0.95f)
 										.WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping) // (the Mac's pictures: "Jagdgeschwader" was cut to "Jagdgeschwa")
 									]
 								]
@@ -11147,7 +11181,7 @@ namespace
 							[
 								SNew(SBox).MinDesiredHeight(26.0f)
 								[
-									SNew(STextBlock).Text(FText::FromString(Order.Name)).Font(Font(TEXT("Bold"), 9)).ColorAndOpacity(Muted).AutoWrapText(true).LineHeightPercentage(0.95f)
+									SNew(STextBlock).Text(FText::FromString(CardName(Order.Name))).Font(Font(TEXT("Bold"), 9)).ColorAndOpacity(Muted).AutoWrapText(true).LineHeightPercentage(0.95f)
 									.WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
 								]
 							]
@@ -11326,8 +11360,33 @@ namespace
 			// (The Mac's pictures, 8 December 2026: beside a town's panel the rows ran under the small map and grew up over it
 			// and its buttons. They stop 12 short of it now, and fold to another row there.)
 			const bool bPanel = Controller.IsValid() && Controller->GetRegionPanel().bVisible;
-			const float Room = static_cast<float>(BoardRight()) - 24.0f - 28.0f - 12.0f - (bPanel ? 406.0f : 0.0f);
+			// (The second pictures, 9 December: the army's orders, "If attacked ... GARRISON BERLIN ... PUT DOWN", make the
+			// tray wider than that beside a town's panel whatever its rows do. Where they do, the rows take the tray's
+			// width, which costs no more room and keeps the tray low; CardRowsHigh keeps it under the small map.)
+			const float Screen = ScreenRoot.IsValid() ? static_cast<float>(ScreenRoot->GetTickSpaceGeometry().GetLocalSize().X) : 0.0f;
+			const float Widest = (Screen > 200.0f ? Screen : 1477.0f) - 48.0f - 28.0f - 12.0f - (bPanel ? 406.0f : 0.0f);
+			const float Orders = TrayOrders.IsValid() ? static_cast<float>(TrayOrders->GetDesiredSize().X) : 0.0f;
+			const float Room = FMath::Min(Widest, FMath::Max(static_cast<float>(BoardRight()) - 24.0f - 28.0f - 12.0f - (bPanel ? 406.0f : 0.0f), Orders));
 			return FMath::Max(320.0f, FMath::Min(Natural + 2.0f, Room)); // (+2: a hair, so a row that just fits is not folded by rounding)
+		}
+
+		/**
+		 * (tc.UI.UnitBoard) How tall the army's rows may stand before they scroll: half the screen; and where the tray
+		 * reaches in under the small map (its orders can make it that wide), no taller than keeps the tray's top 10 under
+		 * the small map and its buttons. The tray's parts above and below the rows stay as they are; only the rows give.
+		 * (The second pictures, 9 December 2026: XIX Corps' tray stood over the small map's CAPITAL.)
+		 */
+		float CardRowsHigh() const
+		{
+			const double High = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y : 900.0;
+			float Most = FMath::Max(260.0f, static_cast<float>((High > 200.0 ? High : 900.0) * 0.5));
+			const FBox2D Small = InFrame(SmallMapPiece), Held = InFrame(TrayPiece), Rows = InFrame(CardRowsBox);
+			if (Small.bIsValid && Held.bIsValid && Rows.bIsValid && Held.Max.X > Small.Min.X - 12.0)
+			{
+				const double Above = Rows.Min.Y - Held.Min.Y, Below = Held.Max.Y - Rows.Max.Y;
+				Most = FMath::Min(Most, static_cast<float>(FMath::Max(110.0, Held.Max.Y - (Small.Max.Y + 10.0) - Above - Below)));
+			}
+			return Most;
 		}
 
 		/**
@@ -22351,6 +22410,7 @@ namespace
 		TSharedPtr<SVerticalBox> UnitBoardBox;
 		bool bUnitBoardUp = false;
 		TSharedPtr<SWrapBox> CardsWrap;
+		TSharedPtr<SBox> CardRowsBox; // (tc.UI.UnitBoard) the box the army's rows stand in: CardRowsHigh measures the tray by it
 		bool bWrapCards = false;
 		TSharedPtr<SHorizontalBox> TrayFigures;
 		// (tc.UI.TownCard) The building chosen on the town card, for the plot and the town it was chosen on: the card
