@@ -34,6 +34,7 @@ import { SIEGE, besieged } from './siege';
 import { atomBill } from './atom';
 import { watchBill } from './watch';
 import { SURPLUS, surplusDue } from './surplus';
+import { formedWith, vetCancelled } from './unitcards';
 import { prizeIncome, prizeOut, prizeRules } from './prizes';
 import { govMul } from './government';
 import { MANPOWER, drawMen, menSpare, ownMen, raisable, returnMen } from './manpower';
@@ -660,6 +661,8 @@ export function cancelBuild(g: Game, nat: string, id: number): boolean {
   n.pp += n.queue[i].cost;
   // The men called up for a corps that was paid for go back to the reserve.
   if (n.queue[i].what === 'corps' && n.queue[i].cost > 0) returnMen(g, nat, n.queue[i].divs ?? 0);
+  // (Release 2, unitcards.ts) The veterans given for its cadre go back to the corps that gave them.
+  if (n.queue[i].vet !== undefined) vetCancelled(g, nat, n.queue[i]);
   if (n.queue[i].cadre !== undefined) { /* the cadre keeps its own name and number: nothing to hand back */ }
   else if (n.queue[i].elite) g.flags[`elite:${nat}`] = (g.flags[`elite:${nat}`] ?? 1) - 1;
   else if (n.queue[i].airborne) g.flags[`para:${nat}`] = (g.flags[`para:${nat}`] ?? 1) - 1;
@@ -705,7 +708,9 @@ export function deliver(g: Game, nat: string): void {
       if (i < 0) continue;
       const c = n.cadres!.splice(i, 1)[0];
       reform(g, c, at);
-      if (nat === g.human) headline(g, 'info', `${c.name} has been raised again round its cadre at ${at.name}, and is ready for orders.`, nat, at.id, { ready: 'corps', unit: c.id });
+      // (Release 2, unitcards.ts: a rush order's cost in training. '' for an order that was not rushed.)
+      const how = formedWith(g, c, b);
+      if (nat === g.human) headline(g, 'info', `${c.name} has been raised again round its cadre at ${at.name}, and is ready for orders.${how}`, nat, at.id, { ready: 'corps', unit: c.id });
       continue;
     }
     // The player's new corps are as well trained as the instructors he has sent home can make them.
@@ -720,7 +725,9 @@ export function deliver(g: Game, nat: string): void {
     }
     const old = b.revive !== undefined ? fallenOf(g, b.revive) : undefined;
     if (old && old.heir === undefined) inherit(g, c, old.id);
-    if (nat === g.human) headline(g, 'info', old ? `${b.name} is raised again at ${at.name}, ${g.turn - old.turn} months after it was lost at ${g.regions[old.reg].name}. It carries the old colours and is ready for orders.` : `${b.name} has finished forming at ${at.name} and is ready for orders.`, nat, at.id, { ready: 'corps', unit: c.id });
+    // (Release 2, unitcards.ts: what veterans brought it, and what a rush order cost it. '' for neither.)
+    const how = formedWith(g, c, b);
+    if (nat === g.human) headline(g, 'info', old ? `${b.name} is raised again at ${at.name}, ${g.turn - old.turn} months after it was lost at ${g.regions[old.reg].name}. It carries the old colours and is ready for orders.${how}` : `${b.name} has finished forming at ${at.name} and is ready for orders.${how}`, nat, at.id, { ready: 'corps', unit: c.id });
   }
   const line = airLine(air);
   if (line) headline(g, 'info', line.text, nat, line.region, { ready: 'air' });

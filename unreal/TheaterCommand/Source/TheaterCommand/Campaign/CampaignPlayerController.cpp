@@ -503,6 +503,13 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 				Now.bBorderWatch ? TEXT("ON") : TEXT("OFF"), Now.bBorderWatch);
 			Add(TEXT("surplusrule"), TEXT("Surplus arms"), TEXT("A small country can buy a great power's older fighters or tanks for a little over half the new price. A great power at peace and not on the other side of the buyer's enemies sells; the fighters or the tank corps arrive a few months later, a little worn, and the money goes to the seller when they arrive. If the seller goes to war first, the order is cancelled and paid back. Order them in the foreign office, in the room ARMS AND THE BORDER. Only the player orders them: the computer's small countries never do. This changes how campaigns turn out. It can be switched in any month."),
 				Now.bSurplusArms ? TEXT("ON") : TEXT("OFF"), Now.bSurplusArms);
+			// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z, yes to all three unit card ideas.)
+			Add(TEXT("vetcadresrule"), TEXT("Veteran cadres"), TEXT("A new corps can be raised round men from one of your seasoned corps. Press VETERANS under a corps' card on a town's TROOPS board: the most experienced corps that can spare them gives a tenth of its men and a little of its edge, and the new corps forms with a good share of their experience. A corps gives once in six months. Only you order it: the computer's armies never do. It can be switched in any month."),
+				Now.bVetCadres ? TEXT("ON") : TEXT("OFF"), Now.bVetCadres);
+			Add(TEXT("rushrule"), TEXT("Rush orders"), TEXT("A corps that is forming can be brought on a month sooner, for a quarter of a new corps' price each month, up to half its months. It starts a little greener for the time it did not spend on the ranges. Press RUSH on its card in IN TOWN NOW on the TROOPS board. Only you order it: the computer's armies never do. It can be switched in any month."),
+				Now.bRushOrders ? TEXT("ON") : TEXT("OFF"), Now.bRushOrders);
+			Add(TEXT("refillrule"), TEXT("Refill from the card"), TEXT("A worn corps can be sent every man it is short of at once, for twice what the month's drafts cost. Press REFILL on its card in the army tray. The men reach it whole as your next month opens, if its supply line is open; if not, the money comes back. Only you order it: the computer's armies never do. It can be switched in any month."),
+				Now.bRefillCards ? TEXT("ON") : TEXT("OFF"), Now.bRefillCards);
 			// (Release 2, townqueue.ts; Brian 25 November 2026 13:41Z: "easy to manage the cities") What each town builds next, in order.
 			Add(TEXT("townqueuerule"), TEXT("Building queues"), TEXT("Each of your towns can be given its next buildings in order. At the opening of your month, once a town's builders are free and the treasury can pay, the next on its list is ordered for you at that day's price, as if you had pressed BUILD yourself. One the treasury cannot pay for yet waits at the head of its town's list. Your staff never touches a queue. It can be switched in any month."),
 				Now.bTownQueue ? TEXT("ON") : TEXT("OFF"), Now.bTownQueue);
@@ -802,7 +809,7 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the campaign, not with the options)
 	}
-	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule"))
+	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule"))
 	{
 		// (Release 2) Earned names, fleet attacks and breaking corps up, in any month; supply columns, in the campaign's first month only (the rules say so if not).
 		if (FCampaignSession* Session = GetSession())
@@ -811,7 +818,8 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 			const FCampaignView& Now = Session->GetView();
 			const bool bOn = Id == TEXT("nicknames") ? Now.bNickFlags : Id == TEXT("airnames") ? Now.bAirNames : Id == TEXT("fleetattackrule") ? Now.bFleetAttack : Id == TEXT("breakuprule") ? Now.bBreakUp : Id == TEXT("marked") ? Now.bMarkedOn : Id == TEXT("taskforcerule") ? Now.bTaskForce : Id == TEXT("fleetwhyrule") ? Now.bFleetWhy : Id == TEXT("rearguardrule") ? Now.bRearguard : Id == TEXT("teamsrule") ? Now.bSupportTeams : Id == TEXT("settledtownsrule") ? Now.bSettledTowns : Id == TEXT("pressedtanksrule") ? Now.bPressedTanks : Id == TEXT("crewrollrule") ? Now.bCrewRoll : Id == TEXT("diaryrule") ? Now.bWarDiary : Id == TEXT("heldlinerule") ? Now.bHeldLine : Id == TEXT("dumpfiresrule") ? Now.bDumpFires : Id == TEXT("truereachrule") ? Now.bTrueReachOn : Id == TEXT("wornoutrule") ? Now.bWornOut : Id == TEXT("hospitalsrule") ? Now.bFieldHospitals : Id == TEXT("interceptsrule") ? Now.bIntercepts : Id == TEXT("townqueuerule") ? Now.bTownQueue
 				: Id == TEXT("rearbridgesrule") ? Now.bRearBridges : Id == TEXT("shadowrule") ? Now.bShadowRule : Id == TEXT("voyagelogrule") ? Now.bVoyageLog : Id == TEXT("sailorsrule") ? Now.bSailors : Id == TEXT("ownwaterrule") ? Now.bOwnWater
-				: Id == TEXT("seaminesrule") ? Now.bSeaMines : Id == TEXT("heavyseasrule") ? Now.bHeavySeas : Id == TEXT("shadowrelayrule") ? Now.bShadowRelay : Id == TEXT("seekoncerule") ? Now.bSeekOnce : Id == TEXT("beatreachrule") ? Now.bBeatReach : Id == TEXT("atomrule") ? Now.bAtomBomb : Id == TEXT("carrierstrikerule") ? Now.bCarrierStrike : Id == TEXT("wingbydaterule") ? Now.bWingByDate : Id == TEXT("citydefencesrule") ? Now.bCityDefences : Id == TEXT("bargainsrule") ? Now.bBargains : Id == TEXT("splitsalerule") ? Now.bSplitSale : Id == TEXT("borderwatchrule") ? Now.bBorderWatch : Id == TEXT("surplusrule") ? Now.bSurplusArms : Now.bColumnsOn;
+				: Id == TEXT("seaminesrule") ? Now.bSeaMines : Id == TEXT("heavyseasrule") ? Now.bHeavySeas : Id == TEXT("shadowrelayrule") ? Now.bShadowRelay : Id == TEXT("seekoncerule") ? Now.bSeekOnce : Id == TEXT("beatreachrule") ? Now.bBeatReach : Id == TEXT("atomrule") ? Now.bAtomBomb : Id == TEXT("carrierstrikerule") ? Now.bCarrierStrike : Id == TEXT("wingbydaterule") ? Now.bWingByDate : Id == TEXT("citydefencesrule") ? Now.bCityDefences : Id == TEXT("bargainsrule") ? Now.bBargains : Id == TEXT("splitsalerule") ? Now.bSplitSale : Id == TEXT("borderwatchrule") ? Now.bBorderWatch : Id == TEXT("surplusrule") ? Now.bSurplusArms
+				: Id == TEXT("vetcadresrule") ? Now.bVetCadres : Id == TEXT("rushrule") ? Now.bRushOrders : Id == TEXT("refillrule") ? Now.bRefillCards : Now.bColumnsOn;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
 				const bool bBreakUpRow = Id == TEXT("breakuprule");
@@ -2757,6 +2765,48 @@ namespace
 			// (a whole army at the schools is only looked at: its tray says why it takes no orders, in the rules' sentence)
 			Card.NoOrders = Unit.NoOrders;
 		}
+		// (Release 2, unitcards.ts: refill from the card.) Only where the rules sent it: the switch on, and his own corps.
+		// A corps at full strength shows no button at all; one the rules refuse shows it unlit, with their reason.
+		Card.RefillLabel.Reset();
+		Card.RefillTip.Reset();
+		Card.bRefillLit = false;
+		Card.bRefillSent = false;
+		if (Unit.bRefillKnown && !Card.bLook && !Unit.RefillWhy.StartsWith(TEXT("It is at full strength")))
+		{
+			const FString Price = FText::AsNumber(Unit.RefillCost).ToString();
+			Card.bRefillSent = Unit.bRefill;
+			Card.bRefillLit = Unit.bRefill || Unit.RefillWhy.IsEmpty();
+			Card.RefillLabel = Unit.bRefill ? FString(TEXT("TAKE BACK")) : FString::Printf(TEXT("REFILL %s"), *Price);
+			Card.RefillTip = Unit.bRefill
+				? FString::Printf(TEXT("Its replacements are on their way and reach it whole as your next month opens. Take them back: the %s comes back to the treasury."), *Price)
+				: Unit.RefillWhy.IsEmpty()
+					? FString::Printf(TEXT("Send it every man it is short of now, for %s: twice what the month's drafts cost, but all at once and over their monthly limit. They reach it as your next month opens, if its supply line is still open; if not, the money comes back. New men thin out what it has learned, as drafts do."), *Price)
+					: Unit.RefillWhy;
+		}
+	}
+}
+
+void ACampaignPlayerController::UnitCardOrder(const FString& Action)
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || IsAnswering())
+	{
+		return;
+	}
+	// (a raise card's VETERANS is given in the town in view; RUSH and REFILL name their order or corps)
+	const int32 Region = Map.IsValid() ? Map->GetSelectedRegion() : SelectedRegion;
+	FString Note;
+	const bool bOk = Session->Act(Action, Action.StartsWith(TEXT("vetraise:")) ? Region : INDEX_NONE, Note);
+	CampaignSounds::Play(this, bOk ? TEXT("stamp") : TEXT("click"), 0.6f);
+	if (bOk)
+	{
+		ShowWar(Session->GetView(), TArray<FCorpsMove>());
+		RefreshOrders(); // (the cards dealt again: REFILL turns to TAKE BACK, the forming card's months go down)
+	}
+	RefreshRegionPanel(Region);
+	if (!Note.IsEmpty())
+	{
+		Notify(Note, 7.0);
 	}
 }
 

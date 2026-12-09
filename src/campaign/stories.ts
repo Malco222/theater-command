@@ -193,6 +193,9 @@ export function diaryText(g: Game, u: { kind?: unknown; ships?: unknown; ftr?: u
     case 'folded': return `Took in the men of ${corpsNamed(g, n)} at ${at}.`;
     case 'cadre': return `Its men went to ${corpsNamed(g, n)} at ${at}. A cadre was kept to raise it again.`;
     case 'rebuilt': return `Raised again round its cadre at ${at}.`;
+    // (Release 2, unitcards.ts: veteran cadres, behind its switch.)
+    case 'vetcadre': return `Formed at ${at} round veterans of ${corpsNamed(g, n)}.`;
+    case 'gavecadre': return `Gave some of its veterans to a new corps forming at ${at}.`;
     case 'destroyed': return `Destroyed ${atIn('at')}.`;
     case 'surrendered': return `Laid down its arms at ${at}.`;
     case 'starved': return `Cut off and out of supply, laid down its arms at ${at}.`;

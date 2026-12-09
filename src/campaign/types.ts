@@ -416,6 +416,14 @@ export interface Build {
   surplus?: string;
   /** Its fighters' type, the seller's in production in the order month (the switch 'Fighter types'; the design director, 23 Nov 07:00Z). */
   mark?: string;
+  /** (Release 2, unitcards.ts, behind its switch) Raised round veterans: the corps that gave them, the experience they bring, the men they count for, and what the giver lost [strength, experience]. */
+  vet?: number;
+  vetXp?: number;
+  vetMen?: number;
+  vetLost?: [number, number];
+  /** (Release 2, unitcards.ts, behind its switch) Months cut off its forming by rush orders, and what they cost (part of 'cost'). */
+  rush?: number;
+  rushPaid?: number;
 }
 
 /** One line of a unit's diary: the month, what happened, where (a region, or a sea for a fleet), and a number that goes with it. */
@@ -557,6 +565,10 @@ export interface Corps extends Storied {
   home?: number;
   /** The player's standing order to take no drafts, so that the veterans are not thinned out with green men. No computer nation sets it. */
   lean?: boolean;
+  /** (Release 2, unitcards.ts, behind its switch) The month it last gave men to a new corps' cadre: it gives again only some months later. */
+  cadreAt?: number;
+  /** (Release 2, unitcards.ts, behind its switch) Replacements paid for and on their way: men in divisions' worth, the money, the month sent. */
+  refill?: { men: number; paid: number; turn: number };
   /** Sent home on a bond tour or to the training schools: out of the line until this month. */
   leave?: number;
   /**
