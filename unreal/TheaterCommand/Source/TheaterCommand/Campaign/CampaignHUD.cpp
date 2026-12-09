@@ -7775,9 +7775,14 @@ namespace
 									SAssignNew(TrayFigures, SHorizontalBox)
 									.Visibility_Lambda([this]() { return bWrapCards && TrayFigures.IsValid() && TrayFigures->GetChildren()->Num() > 0 ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 								]
+								// (tc.UI.UnitBoard; the Mac's pictures, 9 December 2026: beside Berlin's panel PUT DOWN stood out past the
+								// tray's edge, and the orders alone carried the tray in under the small map, where its rows had to scroll.)
+								// The orders fold onto a second line at OrdersRoom: short of the small map, and never past the screen.
 								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 9.0f, 0.0f, 0.0f)
 								[
-									SAssignNew(TrayOrders, SHorizontalBox)
+									SAssignNew(TrayOrders, SWrapBox)
+									.PreferredSize_Lambda([this]() { return OrdersRoom(); })
+									.InnerSlotPadding(FVector2D(0.0f, 6.0f))
 								]
 								// (Ruling 118; the railway brief, section 2a.) Under the chips: what the trains will do for the army this month.
 								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 0.0f)
@@ -10817,18 +10822,18 @@ namespace
 						return;
 					}
 					const FString Line = FString::Printf(TEXT("%d OF %d %s %s"), Held.Going, Held.GoingOf, bShips ? (Held.GoingOf == 1 ? TEXT("SHIP") : TEXT("SHIPS")) : TEXT("CORPS"), bShips ? TEXT("SAIL") : TEXT("GOING"));
-					TrayOrders->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(22.0f, 0.0f, 8.0f, 0.0f)
+					TrayOrders->AddSlot().VAlign(VAlign_Center).Padding(22.0f, 0.0f, 8.0f, 0.0f)
 					[
 						SNew(STextBlock).Text(FText::FromString(Line)).Font(SmallCaps()).ColorAndOpacity(Held.Going < Held.GoingOf ? BrightBrass : Muted)
 						.ToolTipText(FText::FromString(bShips
 							? TEXT("Click a ship's card to leave it behind, or to bring it back. Only the lit ships sail with the next order; the rest stay where they are, as a squadron of their own.")
 							: TEXT("Click a corps' card to leave it behind, or to bring it back. Only the lit corps go with the next order; the rest stay where they are.")))
 					];
-					TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 4.0f, 0.0f)[OrderButton(TEXT("ALL"), Held.Going == Held.GoingOf, [this]() { if (Controller.IsValid()) { Controller->PickGoing(1); } })];
-					TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 4.0f, 0.0f)[OrderButton(TEXT("NONE"), Held.Going == 0, [this]() { if (Controller.IsValid()) { Controller->PickGoing(0); } })];
+					TrayOrders->AddSlot().Padding(0.0f, 0.0f, 4.0f, 0.0f)[OrderButton(TEXT("ALL"), Held.Going == Held.GoingOf, [this]() { if (Controller.IsValid()) { Controller->PickGoing(1); } })];
+					TrayOrders->AddSlot().Padding(0.0f, 0.0f, 4.0f, 0.0f)[OrderButton(TEXT("NONE"), Held.Going == 0, [this]() { if (Controller.IsValid()) { Controller->PickGoing(0); } })];
 					if (bShips)
 					{
-						TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 4.0f, 0.0f)[OrderButton(TEXT("HALF"), false, [this]() { if (Controller.IsValid()) { Controller->PickGoing(2); } })];
+						TrayOrders->AddSlot().Padding(0.0f, 0.0f, 4.0f, 0.0f)[OrderButton(TEXT("HALF"), false, [this]() { if (Controller.IsValid()) { Controller->PickGoing(2); } })];
 					}
 				};
 				// (1.5.2) A fleet's order: dimmed where the rules refuse it (InWhy, its tip then), else with its own tip (InTip). The
@@ -10844,36 +10849,36 @@ namespace
 				{
 					// A fleet in hand: what it does at sea, the way home, and a card for each ship. (1.5.2) Held where this month's
 					// battle left it, or cut off beyond a shut strait, the orders refused are dimmed, each saying why, as its page does.
-					TrayOrders->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 9.0f, 0.0f)
+					TrayOrders->AddSlot().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 9.0f, 0.0f)
 					[
 						SNew(STextBlock).Text(FText::FromString(TEXT("At sea:"))).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Muted)
 					];
-					TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 5.0f, 0.0f)
+					TrayOrders->AddSlot().Padding(0.0f, 0.0f, 5.0f, 0.0f)
 					[
 						FleetButton(TEXT("PATROL"), Army.FleetNext == TEXT("patrol"), Army.FleetSeaWhy, TEXT("Seeks out the enemy's warships in its sea and guards the convoys that cross it."),
 							[this]() { if (Controller.IsValid()) { Controller->SetFleetStance(TEXT("patrol")); } })
 					];
-					TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, Army.bFleetGrand ? 5.0f : 22.0f, 0.0f)
+					TrayOrders->AddSlot().Padding(0.0f, 0.0f, Army.bFleetGrand ? 5.0f : 22.0f, 0.0f)
 					[
 						FleetButton(TEXT("RAID SHIPPING"), Army.FleetNext == TEXT("raid"), Army.FleetSeaWhy, TEXT("Goes for merchant ships and keeps clear of a fight with the enemy fleet."),
 							[this]() { if (Controller.IsValid()) { Controller->SetFleetStance(TEXT("raid")); } })
 					];
 					if (Army.bFleetGrand)
 					{
-						TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 22.0f, 0.0f)
+						TrayOrders->AddSlot().Padding(0.0f, 0.0f, 22.0f, 0.0f)
 						[
 							FleetButton(TEXT("HUNT SUBMARINES"), Army.FleetNext == TEXT("hunt"), Army.FleetSeaWhy, TEXT("Its destroyers sweep the sea for submarines: the more destroyers, the more it sinks. The pointer over a sea says what hunting there would do."),
 								[this]() { if (Controller.IsValid()) { Controller->SetFleetStance(TEXT("hunt")); } })
 						];
 					}
-					TrayOrders->AddSlot().AutoWidth()
+					TrayOrders->AddSlot()
 					[
 						FleetButton(TEXT("RETURN TO HARBOUR"), Army.FleetStance == TEXT("port"), Army.FleetHomeWhy, !Army.FleetHomeTip.IsEmpty() ? Army.FleetHomeTip : FString(TEXT("Safe from the enemy fleet, and takes no part at sea.")),
 							[this]() { if (Controller.IsValid()) { Controller->FleetToHarbour(); } })
 					];
 					if (Army.bFleetGrand)
 					{
-						TrayOrders->AddSlot().AutoWidth().Padding(22.0f, 0.0f, 0.0f, 0.0f)
+						TrayOrders->AddSlot().Padding(22.0f, 0.0f, 0.0f, 0.0f)
 						[
 							SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 							.ToolTipText(FText::FromString(TEXT("Everything this fleet could be told to do: every sea in reach with the enemy known there, shipping lanes to escort, coasts to shell, and splitting ships off or joining another fleet.")))
@@ -10886,7 +10891,7 @@ namespace
 					if (Army.FleetAircraft > 0)
 					{
 						// A fleet with carriers: the way to its aircraft.
-						TrayOrders->AddSlot().AutoWidth().Padding(6.0f, 0.0f, 0.0f, 0.0f)
+						TrayOrders->AddSlot().Padding(6.0f, 0.0f, 0.0f, 0.0f)
 						[
 							SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 							.ToolTipText(FText::FromString(TEXT("The fighters and strike aircraft its carriers bring. Send them to search a sea for the enemy, to strike a fleet your side has found, or to raid ships in a harbour.")))
@@ -10899,14 +10904,14 @@ namespace
 					}
 					if (!Army.FleetWarning.IsEmpty())
 					{
-						TrayOrders->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(16.0f, 0.0f, 0.0f, 0.0f)
+						TrayOrders->AddSlot().VAlign(VAlign_Center).Padding(16.0f, 0.0f, 0.0f, 0.0f)
 						[
 							SNew(STextBlock).Text(Army.FleetWarning).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Alarm)
 						];
 					}
 					AddGoing(Army, true);
-					TrayOrders->AddSlot().FillWidth(1.0f)[SNew(SSpacer)];
-					TrayOrders->AddSlot().AutoWidth().Padding(22.0f, 0.0f, 8.0f, 0.0f)
+					// (tc.UI.UnitBoard, the Mac's pictures of 9 December: the orders stand in a wrap box now, which has no stretching gap: PUT DOWN follows the chips.)
+					TrayOrders->AddSlot().Padding(22.0f, 0.0f, 8.0f, 0.0f)
 					[
 						OrderButton(TEXT("PUT DOWN"), false, [this]() { if (Controller.IsValid()) { Controller->PutDownFleet(); } })
 					];
@@ -10985,45 +10990,45 @@ namespace
 				// (an army only being looked at has no orders to give: its cards, and a way to put them away)
 				if (!Army.bLook)
 				{
-				TrayOrders->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 9.0f, 0.0f)
+				TrayOrders->AddSlot().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 9.0f, 0.0f)
 				[
 					SNew(STextBlock).Text(FText::FromString(TEXT("If attacked:"))).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Muted)
 				];
 				if (Controller.IsValid() && Controller->IsAutoDig())
 				{
 					// (Version 58, the grand campaign: whoever stands a month digs in unasked, so there are two orders, not three)
-					TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 5.0f, 0.0f)
+					TrayOrders->AddSlot().Padding(0.0f, 0.0f, 5.0f, 0.0f)
 					[
 						OrderButton(TEXT("STAND AND DIG IN"), Army.Posture != TEXT("back"), [this]() { if (Controller.IsValid()) { Controller->SetStance(TEXT("stand")); } })
 					];
 				}
 				else
 				{
-				TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 5.0f, 0.0f)
+				TrayOrders->AddSlot().Padding(0.0f, 0.0f, 5.0f, 0.0f)
 				[
 					OrderButton(TEXT("STAND"), Army.Posture == TEXT("stand"), [this]() { if (Controller.IsValid()) { Controller->SetStance(TEXT("stand")); } })
 				];
-				TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 5.0f, 0.0f)
+				TrayOrders->AddSlot().Padding(0.0f, 0.0f, 5.0f, 0.0f)
 				[
 					OrderButton(TEXT("DIG IN"), Army.Posture == TEXT("dig"), [this]() { if (Controller.IsValid()) { Controller->SetStance(TEXT("dig")); } })
 				];
 				}
-				TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 22.0f, 0.0f)
+				TrayOrders->AddSlot().Padding(0.0f, 0.0f, 22.0f, 0.0f)
 				[
 					OrderButton(TEXT("FALL BACK"), Army.Posture == TEXT("back"), [this]() { if (Controller.IsValid()) { Controller->SetStance(TEXT("back")); } })
 				];
-				TrayOrders->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 9.0f, 0.0f)
+				TrayOrders->AddSlot().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 9.0f, 0.0f)
 				[
 					SNew(STextBlock).Text(FText::FromString(TEXT("Travel:"))).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Muted)
 				];
 				// (Ruling 118: the BY RAIL switch is gone. Inside the march's reach a right-click marches; beyond it a
 				// right-click takes the train. The line under the chips says what the trains will do.)
-				TrayOrders->AddSlot().AutoWidth()
+				TrayOrders->AddSlot()
 				[
 					OrderButton(TEXT("BY SEA"), Army.bBySea, [this]() { if (Controller.IsValid()) { Controller->ToggleSea(); } })
 				];
 				// Drafts: taken as they come, or none, to keep the veterans together.
-				TrayOrders->AddSlot().AutoWidth().Padding(22.0f, 0.0f, 0.0f, 0.0f)
+				TrayOrders->AddSlot().Padding(22.0f, 0.0f, 0.0f, 0.0f)
 				[
 					SNew(SBox).ToolTipText(FText::FromString(TEXT("Lit: these corps keep their veterans together and take no drafts, so they stay seasoned but do not recover their strength. Unlit: they take drafts as they come, their ranks fill, and the new men water down their experience.")))
 					[
@@ -11033,7 +11038,7 @@ namespace
 				// Allied corps beside the army that could be asked to march with it.
 				if (!Army.JoinButton.IsEmpty())
 				{
-					TrayOrders->AddSlot().AutoWidth().Padding(22.0f, 0.0f, 0.0f, 0.0f)
+					TrayOrders->AddSlot().Padding(22.0f, 0.0f, 0.0f, 0.0f)
 					[
 						SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 						.ToolTipText(FText::FromString(TEXT("An ally's corps standing here can march with your army: it keeps its own flag and pay, but takes your orders, attacks beside your corps, and the ground you take together is yours. It goes home when you send it back, or if it is left a month with none of your troops beside it. It does not sail, dig in or get promoted.")))
@@ -11050,7 +11055,7 @@ namespace
 				// FIELD and FOLD WORN CORPS are plain. STAND AND DIG IN is lit as the chosen half of its pair.)
 				if (!Army.StormButton.IsEmpty())
 				{
-					TrayOrders->AddSlot().AutoWidth().Padding(22.0f, 0.0f, 0.0f, 0.0f)
+					TrayOrders->AddSlot().Padding(22.0f, 0.0f, 0.0f, 0.0f)
 					[
 						SNew(SButton).ButtonStyle(Army.bStormFavoured ? &EndMonthStyle : &PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 						.ToolTipText(Army.StormTip)
@@ -11062,7 +11067,7 @@ namespace
 				}
 				if (!Army.GarrisonButton.IsEmpty())
 				{
-					TrayOrders->AddSlot().AutoWidth().Padding(22.0f, 0.0f, 0.0f, 0.0f)
+					TrayOrders->AddSlot().Padding(22.0f, 0.0f, 0.0f, 0.0f)
 					[
 						SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 						.ToolTipText(Army.GarrisonTip)
@@ -11074,7 +11079,7 @@ namespace
 				}
 				if (!Army.FieldButton.IsEmpty())
 				{
-					TrayOrders->AddSlot().AutoWidth().Padding(22.0f, 0.0f, 0.0f, 0.0f)
+					TrayOrders->AddSlot().Padding(22.0f, 0.0f, 0.0f, 0.0f)
 					[
 						SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 						.ToolTipText(FText::FromString(TEXT("The corps in hand leave the town and stand in the open country of the province again, where they can march and attack.")))
@@ -11087,7 +11092,7 @@ namespace
 				// (Version 64) Two corps of the army worn thin: the card that makes one of them.
 				if (!Army.FoldButton.IsEmpty())
 				{
-					TrayOrders->AddSlot().AutoWidth().Padding(22.0f, 0.0f, 0.0f, 0.0f)
+					TrayOrders->AddSlot().Padding(22.0f, 0.0f, 0.0f, 0.0f)
 					[
 						SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 						.ToolTipText(Army.FoldTip)
@@ -11103,10 +11108,10 @@ namespace
 				{
 					AddGoing(Army, false);
 				}
-				TrayOrders->AddSlot().FillWidth(1.0f)[SNew(SSpacer)];
+				// (and here: a wrap box has no stretching gap, so CLOSE or PUT DOWN follows the chips, and folds with them.)
 				if (!Army.PendingButton.IsEmpty())
 				{
-					TrayOrders->AddSlot().AutoWidth().Padding(22.0f, 0.0f, 6.0f, 0.0f)
+					TrayOrders->AddSlot().Padding(22.0f, 0.0f, 6.0f, 0.0f)
 					[
 						SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(14.0f, 4.0f)).IsFocusable(false)
 						.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->ConfirmPending(); } return FReply::Handled(); })
@@ -11115,7 +11120,7 @@ namespace
 						]
 					];
 				}
-				TrayOrders->AddSlot().AutoWidth().Padding(Army.PendingButton.IsEmpty() ? 22.0f : 0.0f, 0.0f, 8.0f, 0.0f)
+				TrayOrders->AddSlot().Padding(Army.PendingButton.IsEmpty() ? 22.0f : 0.0f, 0.0f, 8.0f, 0.0f)
 				[
 					OrderButton(Army.bLook ? TEXT("CLOSE") : TEXT("PUT DOWN"), false, [this, bLook = Army.bLook]() { if (Controller.IsValid()) { if (bLook) { Controller->StopLooking(); } else { Controller->PutDownArmy(); } } })
 				];
@@ -12447,6 +12452,27 @@ namespace
 			// (the hint short: the board is as wide as its longest line, and a long one pushed it over the small map)
 			LayOutBoardFrame(UnitBoardBox.ToSharedRef(), Tag, Board.Town, TEXT("BUILD"), Now, Shelf,
 				TEXT("Click a card to build it here. An amber price: the month under it is when your savings reach it."));
+		}
+
+		/**
+		 * (tc.UI.UnitBoard; the Mac's pictures, 9 December 2026 night) How wide the army's orders may run before they fold
+		 * onto a second line. Beside a town's panel "If attacked ... GARRISON BERLIN ... PUT DOWN" ran past the tray's right
+		 * edge, and carried the tray in under the small map, where CardRowsHigh had to cut its rows short and HOLD AS
+		 * REARGUARD fell below the fold. They fold short of the small map now (BoardRight, less the tray's own right padding
+		 * of 10 and a hair), so the tray keeps to its left and its rows may stand as tall as half the screen. Switched off
+		 * (the old tray), the orders keep to one line as before.
+		 */
+		float OrdersRoom() const
+		{
+			if (!ACampaignPlayerController::IsUnitBoardStyle())
+			{
+				return 100000.0f;
+			}
+			const bool bPanel = Controller.IsValid() && Controller->GetRegionPanel().bVisible;
+			const FBox2D Orders = InFrame(TrayOrders);
+			// (where the row starts: read where it stands; before its first frame, the tray's margin and padding, beside the panel if it is up)
+			const double Left = Orders.bIsValid ? Orders.Min.X : 24.0 + 18.0 + (bPanel ? 366.0 : 0.0);
+			return static_cast<float>(FMath::Max(320.0, BoardRight() - 10.0 - 2.0 - Left));
 		}
 
 		/** (tc.UI.UnitBoard) How wide the army's rows of cards stand: the cards laid end to end, or the room the screen has, whichever is less. */
@@ -23820,7 +23846,7 @@ namespace
 		TMap<FString, TSharedPtr<FSlateBrush>> FlagBrushes;
 		int32 ShownOpening = -1;
 		TSharedPtr<SVerticalBox> ProvinceBox;
-		TSharedPtr<SHorizontalBox> TrayOrders;
+		TSharedPtr<SWrapBox> TrayOrders; // (tc.UI.UnitBoard, 9 December 2026: a wrap box, so the orders fold short of the small map)
 		TSharedPtr<SHorizontalBox> TrayRail;
 		TSharedPtr<SVerticalBox> TownBarBox;
 		int32 ShownTownBar = -1;

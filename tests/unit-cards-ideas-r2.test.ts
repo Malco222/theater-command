@@ -285,7 +285,8 @@ describe('the 3D game: the ship list, Options, the cards\' fields and their orde
     expect(inf.vetOk).toBe(true);
     const r = TC().act('vetraise:inf', cap);
     expect(r.ok).toBe(true);
-    expect(r.note).toMatch(/round veterans of/);
+    expect(r.note).toMatch(/forms by .*, round veterans of /);
+    expect(r.note.length).toBeLessThan(80); // (one line at the top of the screen: the Mac's pictures of 9 December)
     const order = r.view.treasury?.orders?.find((o: { vetFrom?: string }) => o.vetFrom) ?? TC().province(cap).forming.find((o: { vetFrom?: string }) => o.vetFrom);
     expect(order.rushCost).toBeGreaterThan(0);
     expect(order.rushWhy).toBe('');

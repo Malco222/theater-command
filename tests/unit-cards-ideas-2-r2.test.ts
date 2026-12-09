@@ -314,7 +314,8 @@ describe('the 3D game: the ship list, Options, the cards\' fields and their orde
     expect((picked.view.corps as { id: number; trait?: string }[]).find((c) => c.id === id)!.trait).toBe('river');
     const sent = TC().act(`retrain:${id}:arm`);
     expect(sent.ok, sent.note).toBe(true);
-    expect(sent.note).toMatch(/retraining at .* as tanks/);
+    expect(sent.note).toMatch(/retrains as tanks, ready by /);
+    expect(sent.note.length).toBeLessThan(80); // (one line at the top of the screen)
     const back = TC().act(`retrain:back:${id}`);
     expect(back.ok, back.note).toBe(true);
     const p = TC().province(cap);
