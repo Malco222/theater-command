@@ -4630,8 +4630,9 @@ function province(id: number) {
               return {
                 divs: d, cost: own ? shown(price) : shown(t?.cost ?? 0), months: own ? spec.months : t?.months ?? spec.months,
                 keep: budgeted(s) ? shown(corpsUpkeep(kind, d, 1)) : 0,
-                ok: own ? up && !!o && !o.why && here : up && !!o && !o.why && here && !no,
-                why: own ? why : !up ? 'It is not your month.' : !o ? 'It cannot be ordered now.' : o.why ? o.why : !here ? `${short}.${o.at >= 0 ? ` Raise it at ${s.regions[o.at].name}.` : ''}` : no ?? '',
+                // (another size's own price is its own yes: the arm's offer being short of money says nothing of it)
+                ok: own ? up && !!o && !o.why && here : up && !!o && (!o.why || o.poor) && here && !no,
+                why: own ? why : !up ? 'It is not your month.' : !o ? 'It cannot be ordered now.' : o.why && !o.poor ? o.why : !here ? `${short}.${o.at >= 0 ? ` Raise it at ${s.regions[o.at].name}.` : ''}` : no ?? '',
               };
             }),
           } : {}),

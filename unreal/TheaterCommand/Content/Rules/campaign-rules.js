@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 7b1be2d 2026-12-09. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of d6dadff 2026-12-09. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -127728,8 +127728,9 @@ ${next.text}` : ""}` : next ? next.also : "";
                   cost: own ? shown(price) : shown(t?.cost ?? 0),
                   months: own ? spec2.months : t?.months ?? spec2.months,
                   keep: budgeted(s) ? shown(corpsUpkeep(kind, d, 1)) : 0,
-                  ok: own ? up && !!o && !o.why && here : up && !!o && !o.why && here && !no,
-                  why: own ? why : !up ? "It is not your month." : !o ? "It cannot be ordered now." : o.why ? o.why : !here ? `${short}.${o.at >= 0 ? ` Raise it at ${s.regions[o.at].name}.` : ""}` : no ?? ""
+                  // (another size's own price is its own yes: the arm's offer being short of money says nothing of it)
+                  ok: own ? up && !!o && !o.why && here : up && !!o && (!o.why || o.poor) && here && !no,
+                  why: own ? why : !up ? "It is not your month." : !o ? "It cannot be ordered now." : o.why && !o.poor ? o.why : !here ? `${short}.${o.at >= 0 ? ` Raise it at ${s.regions[o.at].name}.` : ""}` : no ?? ""
                 };
               })
             } : {}
