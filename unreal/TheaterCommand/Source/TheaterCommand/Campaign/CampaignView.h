@@ -986,12 +986,24 @@ struct FBoardCard
 	FString Title;
 };
 
-/** (Release 2, a second builders' yard) The town's yard as its BUILD board shows it; bShow false where it is not offered. */
-struct FBoardYard
+/** (Release 2: a second builders' yard, a governor, air-raid shelters) One button a town's BUILD board offers beside its buildings. */
+struct FBoardChoice
 {
-	bool bShow = false, bHas = false, bOk = false, bPoor = false;
-	int32 Gangs = 1, Cost = 0;
-	FString Why, When, Act, Tip;
+	FString Label, Why, When, Act, Tip;
+	int32 Cost = 0;
+	bool bOk = false, bPoor = false, bOn = false; // bOn: this one is already in place (a governor of this kind)
+};
+
+/**
+ * (Release 2, Brian 9 December 2026) A thing a town can be given that is not a building on a plot: its second builders'
+ * yard, its governor, its air-raid shelters. Says is what stands, in brass ("TWO GANGS OF BUILDERS"), or empty; Line a
+ * sentence under it; Choices the buttons that buy it.
+ */
+struct FBoardExtra
+{
+	FString Key, Head, Says, Line, Tip;
+	bool bHas = false;
+	TArray<FBoardChoice> Choices;
 };
 
 /** (Release 2, the BUILD board) One of the player's towns, for the strip of towns under it. */
@@ -1019,7 +1031,9 @@ struct FBuildBoard
 	TArray<FBoardTown> Towns;
 	TArray<FString> Titles; // (release 2, town titles) "Market town", "College town"
 	int32 Gangs = 1; // (release 2, a second builders' yard) buildings that can go up here at once
-	FBoardYard Yard;
+	TArray<FBoardExtra> Extras; // (release 2) its second yard, governor and shelters, where offered
+	int32 Grown = 0; // (release 2, towns that grow) plots gained by growing
+	FString Grow; // how the town grows its next plot, in a sentence; empty with the switch off
 };
 
 struct FOfficePage
@@ -1487,6 +1501,7 @@ struct FCampaignView
 	bool bWingByDate = false; // (release 2, carriers.ts) a navy's carrier wing changes by date (the switch as set)
 	bool bSettledTowns = false; // (release 2, buildings.ts) a conquered town held three months can put up every building
 	bool bSecondYard = false, bTownTitles = false, bBombedBuildings = false; // (release 2, buildings.ts; Brian 9 December 2026) a second builders' yard, town titles, bombed buildings
+	bool bTownsGrow = false, bGovernors = false, bShelters = false; // (release 2, buildings.ts; Brian 9 December 2026, "yes to add") towns that grow, town governors, air-raid shelters
 	bool bPressedTanks = false; // (release 2, pressed.ts; Brian 27 November 2026 05:23Z) captured tanks join the winner's armour
 	bool bCrewRoll = false; // (release 2, airpages.ts; Brian 27 November 2026 05:23Z) a bomber group's crews page
 	bool bWarDiary = false; // (release 2, diary.ts; Brian 27 November 2026 13:40Z) the war diary

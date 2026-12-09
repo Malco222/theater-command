@@ -1359,6 +1359,9 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("secondYard"), Out.bSecondYard); // (release 2, buildings.ts: Brian 9 December 2026)
 	Object->TryGetBoolField(TEXT("townTitles"), Out.bTownTitles);
 	Object->TryGetBoolField(TEXT("bombedBuildings"), Out.bBombedBuildings);
+	Object->TryGetBoolField(TEXT("townsGrow"), Out.bTownsGrow); // (release 2, buildings.ts: Brian 9 December 2026, "yes to add")
+	Object->TryGetBoolField(TEXT("governors"), Out.bGovernors);
+	Object->TryGetBoolField(TEXT("shelters"), Out.bShelters);
 	Object->TryGetBoolField(TEXT("pressedTanks"), Out.bPressedTanks); // (release 2, pressed.ts)
 	Object->TryGetBoolField(TEXT("crewRoll"), Out.bCrewRoll); // (release 2, airpages.ts)
 	Object->TryGetBoolField(TEXT("warDiary"), Out.bWarDiary); // (release 2, diary.ts)
@@ -4378,22 +4381,51 @@ FBuildBoard FCampaignSession::BuildBoard(int32 RegionId)
 			Entry->TryGetNumberField(TEXT("rubble"), Plot.Rubble);
 		}
 	}
-	// (Release 2, Brian 9 December 2026) The town's titles, its gangs of builders and its second yard.
+	// (Release 2, Brian 9 December 2026) The town's titles, its gangs of builders, how it grows, and its yard, governor and shelters.
 	Object->TryGetStringArrayField(TEXT("titles"), Out.Titles);
 	Object->TryGetNumberField(TEXT("gangs"), Out.Gangs);
-	const TSharedPtr<FJsonObject>* Yard = nullptr;
-	if (Object->TryGetObjectField(TEXT("yard"), Yard) && Yard && Yard->IsValid())
+	Object->TryGetNumberField(TEXT("grown"), Out.Grown);
+	Object->TryGetStringField(TEXT("grow"), Out.Grow);
+	Values = nullptr;
+	if (Object->TryGetArrayField(TEXT("extras"), Values))
 	{
-		Out.Yard.bShow = true;
-		(*Yard)->TryGetBoolField(TEXT("has"), Out.Yard.bHas);
-		(*Yard)->TryGetBoolField(TEXT("ok"), Out.Yard.bOk);
-		(*Yard)->TryGetBoolField(TEXT("poor"), Out.Yard.bPoor);
-		(*Yard)->TryGetNumberField(TEXT("gangs"), Out.Yard.Gangs);
-		(*Yard)->TryGetNumberField(TEXT("cost"), Out.Yard.Cost);
-		(*Yard)->TryGetStringField(TEXT("why"), Out.Yard.Why);
-		(*Yard)->TryGetStringField(TEXT("when"), Out.Yard.When);
-		(*Yard)->TryGetStringField(TEXT("act"), Out.Yard.Act);
-		(*Yard)->TryGetStringField(TEXT("tip"), Out.Yard.Tip);
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject> Entry = Value->AsObject();
+			if (!Entry.IsValid())
+			{
+				continue;
+			}
+			FBoardExtra& Extra = Out.Extras.AddDefaulted_GetRef();
+			Entry->TryGetStringField(TEXT("key"), Extra.Key);
+			Entry->TryGetStringField(TEXT("head"), Extra.Head);
+			Entry->TryGetBoolField(TEXT("has"), Extra.bHas);
+			Entry->TryGetStringField(TEXT("says"), Extra.Says);
+			Entry->TryGetStringField(TEXT("line"), Extra.Line);
+			Entry->TryGetStringField(TEXT("tip"), Extra.Tip);
+			const TArray<TSharedPtr<FJsonValue>>* Choices = nullptr;
+			if (Entry->TryGetArrayField(TEXT("choices"), Choices))
+			{
+				for (const TSharedPtr<FJsonValue>& Each : *Choices)
+				{
+					const TSharedPtr<FJsonObject> One = Each->AsObject();
+					if (!One.IsValid())
+					{
+						continue;
+					}
+					FBoardChoice& Choice = Extra.Choices.AddDefaulted_GetRef();
+					One->TryGetStringField(TEXT("label"), Choice.Label);
+					One->TryGetNumberField(TEXT("cost"), Choice.Cost);
+					One->TryGetBoolField(TEXT("ok"), Choice.bOk);
+					One->TryGetBoolField(TEXT("poor"), Choice.bPoor);
+					One->TryGetBoolField(TEXT("on"), Choice.bOn);
+					One->TryGetStringField(TEXT("why"), Choice.Why);
+					One->TryGetStringField(TEXT("when"), Choice.When);
+					One->TryGetStringField(TEXT("act"), Choice.Act);
+					One->TryGetStringField(TEXT("tip"), Choice.Tip);
+				}
+			}
+		}
 	}
 	Values = nullptr;
 	if (Object->TryGetArrayField(TEXT("works"), Values))

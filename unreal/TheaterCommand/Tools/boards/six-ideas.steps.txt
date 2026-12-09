@@ -1,0 +1,37 @@
+# Six ideas for a town (release 2; Brian 9 December 2026: 18:14Z "yes to 1 and 2" for a second builders' yard, town
+# titles and bombed buildings; 20:49Z "yes to add", confirmed 23:02Z, for towns that grow, town governors and air-raid
+# shelters), on the BUILD board. Run with -TheaterBoards (or the release 2 ship list, which turns it and the six rules
+# on) beside -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by 878). Each step's picture is
+# step-NNN.png, NNN the step's number.
+#
+# six-ideas.save.json is Sweden in September 1939 as the rules begin it, with the six switches on and, set by hand so
+# that one board shows all six at once: Stockholm's commerce at its third level (a market town), its technical school
+# flattened by bombs (rubble on its plot), one plot grown, Gothenburg's merchant quarter brought down to a market hall,
+# and 4,500 in the treasury.
+
+# 001: the saved game
+load	six-ideas.save.json
+# 002: the opening flight skipped, as Space does
+key	space
+# 003: Stockholm's board: PLOTS · CITY · 1 GROWN and the line on how it grows, the MARKET TOWN badge, the rubble plot,
+# the technical school's REPAIR card at half price; under the works BUILDERS (SECOND YARD 1,500), GOVERNOR (BUILDER,
+# MERCHANT, HARD-LINER, 500 each) and SHELTERS (600)
+open-page	buildboard
+# 004: SECOND YARD bought (005, 007, 009, 011 and 013 bring the next button into view): "TWO GANGS OF BUILDERS", the treasury down 1,500
+press	SECOND YARD
+# 006: a merchant named: "GOVERNOR · MERCHANT" and his name; the MERCHANT button lit
+scroll-to	MERCHANT
+press	MERCHANT
+# 008: shelters dug: "AIR-RAID SHELTERS DUG"
+scroll-to	SHELTERS
+press	SHELTERS
+# 010: the technical school rebuilt out of the rubble (500, 2 months)
+scroll-to	Technical school
+press	Technical school
+# 012: the town hall ordered too: two buildings going up at once
+scroll-to	Town hall
+press	Town hall
+# 014: Gothenburg from the strip of towns (Stockholm's chip has a brass dot for its title): its merchant quarter's
+# REPAIR card, its own GOVERNOR row (every governor Sweden can keep may be named), no SECOND YARD (a town, not a city)
+scroll-to	Gothenburg
+press	Gothenburg

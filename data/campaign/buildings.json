@@ -11,6 +11,26 @@
   "yard": { "cost": 15, "size": "city" },
   "titles": { "level": 3, "bonus": 0.2, "names": { "market": "Market town", "farm": "Farm town", "school": "College town", "camp": "Garrison town", "hospital": "Hospital town", "hall": "County town" } },
   "bombed": { "full": 12, "most": 0.5, "price": 0.5, "time": 0.5 },
+  "_next": "Three more ideas for a town (release 2; Brian 9 December 2026 20:49Z 'yes to add', confirmed 23:02Z; each ON with its own Options switch; buildings.ts). TOWNS THAT GROW (switch 'townsGrow'): a home town whose every plot is built and whose buildings stand at 'grow.levels' levels a plot on average, and that lies less than 'grow.ruin' in ruins, counts a month towards growing; after 'grow.months' such months it gains a building plot (flag 'cvg:<region>', at most 'grow.most'), and counts again. Every country alike. TOWN GOVERNORS (switch 'governors'): a country names a governor to one of its towns for 'governors.cost', paid once (flags 'gov:<region>' the kind, 'govt:<region>' the month), at most 'governors.least' and one more for every 'governors.per' home towns. A BUILDER puts up the town's buildings in 'builder.time' of the months; a MERCHANT makes its shops and its taxes pay 'merchant.money' more; a HARD-LINER keeps order: the corps of his country in the province gain 'hard.morale' morale a month while their morale is below its usual level, and on conquered ground the province pays 'hard.occupied' more of its worth. A governor goes when the town changes hands. The computer names merchants and builders in its richest towns. AIR-RAID SHELTERS (switch 'shelters', read with bombed buildings): a town or bigger ('shelters.size') can dig shelters for 'shelters.cost', paid once (flag 'cvs:<region>'): the chance that a raid brings one of its buildings down is 'shelters.cut' of what it would be. The computer digs them in towns bombed in the last 'shelters.recent' months. Off: nothing of any of them is read.",
+  "grow": { "months": 9, "most": 2, "levels": 2, "ruin": 0.25 },
+  "governors": { "cost": 5, "least": 1, "per": 8, "builder": { "time": 0.67 }, "merchant": { "money": 0.3 }, "hard": { "morale": 0.03, "occupied": 0.2 },
+    "names": {
+      "SWE": { "first": ["Karl", "Gustaf", "Nils", "Olof", "Sven", "Lars", "Johan", "Per", "Ivar", "Harald"], "last": ["Lindqvist", "Bergstrom", "Holmgren", "Nyberg", "Ekman", "Sjoberg", "Wallin", "Lundgren", "Hedlund", "Sandell"] },
+      "NOR": { "first": ["Haakon", "Olav", "Einar", "Trygve", "Arne", "Sigurd", "Knut", "Ragnar"], "last": ["Haugen", "Bakke", "Solberg", "Dahl", "Strand", "Lie", "Moen", "Berg"] },
+      "DEN": { "first": ["Christian", "Niels", "Poul", "Henrik", "Jens", "Viggo", "Aage", "Erling"], "last": ["Kjaer", "Lund", "Holm", "Moller", "Bech", "Krogh", "Vinther", "Dam"] },
+      "NED": { "first": ["Willem", "Hendrik", "Cornelis", "Jacob", "Pieter", "Gerrit", "Dirk", "Maarten"], "last": ["de Vries", "van Dijk", "Bakker", "Visser", "Smit", "Mulder", "de Graaf", "Kuiper"] },
+      "BEL": { "first": ["Albert", "Leon", "Emile", "Gaston", "Jozef", "Raymond", "Marcel", "Victor"], "last": ["Peeters", "Janssens", "Dubois", "Lambert", "Claes", "Wouters", "Lemaire", "Goossens"] },
+      "SUI": { "first": ["Hans", "Walter", "Ernst", "Rudolf", "Max", "Fritz", "Otto", "Emil"], "last": ["Keller", "Brunner", "Huber", "Meier", "Baumann", "Frei", "Gerber", "Steiner"] },
+      "ESP": { "first": ["Jose", "Manuel", "Francisco", "Antonio", "Rafael", "Luis", "Miguel", "Fernando"], "last": ["Navarro", "Ortega", "Herrera", "Castro", "Moreno", "Iglesias", "Vidal", "Serrano"] },
+      "POR": { "first": ["Joao", "Antonio", "Manuel", "Jose", "Fernando", "Carlos", "Rui", "Luis"], "last": ["Almeida", "Carvalho", "Ribeiro", "Pereira", "Sousa", "Lopes", "Matos", "Teixeira"] },
+      "TUR": { "first": ["Mehmet", "Ahmet", "Mustafa", "Ali", "Hasan", "Huseyin", "Kemal", "Osman"], "last": ["Yilmaz", "Kaya", "Demir", "Sahin", "Celik", "Aydin", "Ozturk", "Arslan"] },
+      "USA": { "first": ["James", "John", "Robert", "William", "George", "Thomas", "Harold", "Walter"], "last": ["Whitfield", "Carver", "Hollis", "Bradford", "Prescott", "Garrison", "Wheeler", "Lowell"] },
+      "GRE": { "first": ["Georgios", "Ioannis", "Konstantinos", "Dimitrios", "Nikolaos", "Panagiotis", "Vasilios", "Christos"], "last": ["Papadopoulos", "Georgiou", "Dimitriou", "Nikolaou", "Ioannidis", "Vlachos", "Antoniou", "Karalis"] },
+      "YUG": { "first": ["Milan", "Dragan", "Petar", "Stevan", "Ante", "Josip", "Branko", "Milos"], "last": ["Petrovic", "Jovanovic", "Markovic", "Horvat", "Kovacevic", "Nikolic", "Babic", "Simic"] },
+      "BUL": { "first": ["Ivan", "Georgi", "Dimitar", "Petar", "Hristo", "Todor", "Stoyan", "Nikola"], "last": ["Ivanov", "Petrov", "Georgiev", "Dimitrov", "Stoyanov", "Todorov", "Kolev", "Marinov"] }
+    }
+  },
+  "shelters": { "cost": 6, "size": "town", "cut": 0.5, "recent": 6 },
   "plots": { "village": 1, "town": 2, "city": 3, "capital": 4 },
   "place": { "base": 0.6, "per": 0.75 },
   "lines": [

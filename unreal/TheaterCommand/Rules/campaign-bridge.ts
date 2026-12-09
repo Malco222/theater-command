@@ -175,7 +175,8 @@ import grandData from '../../../data/campaign/grand.json';
 import setupBook from '../../../data/campaign/setup-1939.json';
 import { turnToDate } from '../../../src/core/ticket';
 import { TRADE as TRADE_RULES, dealsOf as tradeDealsOf, housesOf as tradeHousesOf, tradePath as tradePathOf, tradeRules as tradeIsOn, whyNoTrade as whyNoTradeWith } from '../../../src/campaign/trade';
-import { CIVIC, bombedOn, buyYard, civicAdvice, civicLine, civicReady, civicSum as civicSumOf, gangsAt, hasYard, hospitalNear, setBombed, setSettledTowns, setTitles, setYards, settledTownsOn, titlesOn, townMoney, townTitles, whyNotYard, yardsOn } from '../../../src/campaign/buildings';
+import { CIVIC, GOVERNOR_KINDS, appointGovernor, bombedOn, buyShelter, buyYard, civicAdvice, civicLine, civicReady, civicSum as civicSumOf, gangsAt, governorName, governorOf, governorWord, governorsMost, governorsOf, governorsOn, growthOf, hasShelter, hasYard, hospitalNear, setBombed, setGovernors, setSettledTowns, setShelters, setTitles, setTownsGrow, setYards, settledTownsOn, sheltersOn, titlesOn, townMoney, townTitles, townsGrowOn, whyNotGovernor, whyNotShelter, whyNotYard, yardsOn } from '../../../src/campaign/buildings';
+import type { GovernorKind } from '../../../src/campaign/buildings';
 import { addQueue, dropQueue, nextQueued, queueHeads, queueOf, queuedAt, queuedName, setTownQueue, townQueueOn, whyNotQueue } from '../../../src/campaign/townqueue';
 import { cityDefences, cityDefencesOn, flakGroundOn, lightsAt, radarLays, setCityDefences, townWorksAt } from '../../../src/campaign/citydefences';
 // (Rules 84.3.3) FIRST COMMAND: the first hour's ten staff notes, one list for both games.
@@ -1168,6 +1169,8 @@ function drawView(step = false) {
     settledTowns: settledTownsOn(s),
     // (Release 2, buildings.ts; Brian 9 December 2026) A second builders' yard, town titles, bombed buildings.
     secondYard: yardsOn(s), townTitles: titlesOn(s), bombedBuildings: bombedOn(s),
+    // (Release 2, buildings.ts; Brian 9 December 2026, "yes to add") Towns that grow, town governors, air-raid shelters.
+    townsGrow: townsGrowOn(s), governors: governorsOn(s), shelters: sheltersOn(s),
     // (Release 2, pressed.ts) Whether captured tanks are pressed into service; (airpages.ts) whether a bomber group's page has THE CREWS.
     pressedTanks: pressedOn(s),
     crewRoll: crewRollOn(s),
@@ -7359,8 +7362,14 @@ interface BoardCard {
   /** (Release 2, Brian 9 December 2026) A level in rubble, rebuilt for less; the title this level earns the town ('MARKET TOWN'), or ''. */
   repair: boolean; title: string;
 }
-/** (A second builders' yard) The town's yard as the board shows it: null where the switch is off or the town is too small for one. */
-interface BoardYard { has: boolean; gangs: number; cost: number; ok: boolean; poor: boolean; why: string; when: string; act: string; tip: string }
+/** (Release 2: a second builders' yard, a governor, air-raid shelters) One button the town's board offers beside its buildings. */
+interface BoardChoice { label: string; cost: number; ok: boolean; poor: boolean; on: boolean; why: string; when: string; act: string; tip: string }
+/**
+ * (Release 2, Brian 9 December 2026) A thing a town can be given that is not a building on a plot, as its board shows
+ * it: what stands ('says', brass) or nothing, a line of words under it, and the buttons that buy it. Each is left off
+ * where its switch is off or the town cannot take it.
+ */
+interface BoardExtra { key: 'yard' | 'governor' | 'shelter'; head: string; has: boolean; says: string; line: string; tip: string; choices: BoardChoice[] }
 interface BuildBoard {
   region: number; town: string; province: string; size: string; nation: string; up: boolean;
   money: number; net: number; free: number;
@@ -7369,8 +7378,10 @@ interface BuildBoard {
   going: string[];
   cards: BoardCard[];
   towns: { region: number; town: string; free: number; can: number; here: boolean; title: string }[];
-  /** (Town titles) The titles this town carries ('Market town'); (a second builders' yard) its yard, or null. */
-  titles: string[]; yard: BoardYard | null; gangs: number;
+  /** (Town titles) The titles this town carries ('Market town'); (release 2) its yard, governor and shelters, where offered. */
+  titles: string[]; extras: BoardExtra[]; gangs: number;
+  /** (Towns that grow) The plots this town has gained by growing, and a sentence on how it grows ('' with the switch off). */
+  grown: number; grow: string;
 }
 
 /** Each kind of town building and works in a few words, for its card: what it does where it earns nothing. */
@@ -7460,24 +7471,57 @@ function buildBoard(s: Game, at: number): BuildBoard | null {
   const towns = s.regions.filter((x) => x.ctrl === me.id).map((x) => ({ x, t: townBuildings(s, x.id) })).filter(({ t: tb }) => !!tb && tb.mine && tb.plots.length > 0)
     .sort((a, b) => (pays.get(b.x.id) ?? 0) - (pays.get(a.x.id) ?? 0) || a.x.id - b.x.id)
     .map(({ x, t: tb }) => ({ region: x.id, town: tb!.town, free: tb!.free, can: tb!.offers.filter((o) => o.why === null || o.poor).length, here: x.id === region, title: townTitles(s, x.id)[0]?.title ?? '' }));
-  // (A second builders' yard: offered at a city or a capital with the switch on; once it stands, the board says so.)
-  let yard: BoardYard | null = null;
-  const yardWhy = whyNotYard(s, me.id, region);
-  if (yardsOn(s) && (hasYard(s, region) || yardWhy === null)) {
-    const has = hasYard(s, region), cost = shown(CIVIC.yard.cost), poor = !has && cost > money;
-    yard = {
-      has, gangs: gangsAt(s, region), cost, ok: up && !has && !poor, poor, act: `civic:${region}:yard`,
-      why: has ? '' : !up ? 'It is not your month.' : poor ? `${cash(Math.max(1, cost - money))} short.${sayMoney(cost, true)}` : '',
-      when: has ? '' : savedBy(s, money, net, cost).when,
-      tip: has ? `${t.town} keeps two gangs of builders: two of its buildings go up at the same time, never two levels of one kind.`
-        : `A second builders' yard at ${t.town}: ${cash(cost)}, paid once. Two of its buildings then go up at the same time, never two levels of one kind. Only a city or a capital can keep two gangs.`,
+  // (Release 2: a second builders' yard, a governor and air-raid shelters, each where its switch is on and the town can take it.)
+  const extras: BoardExtra[] = [];
+  const choice = (label: string, cost: number, act: string, tip: string, why: string | null, on = false): BoardChoice => {
+    const poor = !on && why === null && cost > money;
+    return {
+      label, cost, act, tip, on, poor, ok: up && !on && why === null && !poor,
+      why: on ? '' : !up ? 'It is not your month.' : why ?? (poor ? `${cash(Math.max(1, cost - money))} short.${sayMoney(cost, true)}` : ''),
+      when: on || why !== null ? '' : savedBy(s, money, net, cost).when,
     };
+  };
+  if (yardsOn(s) && (hasYard(s, region) || whyNotYard(s, me.id, region) === null)) {
+    const has = hasYard(s, region), cost = shown(CIVIC.yard.cost);
+    const tip = has ? `${t.town} keeps two gangs of builders: two of its buildings go up at the same time, never two levels of one kind.`
+      : `A second builders' yard at ${t.town}: ${cash(cost)}, paid once. Two of its buildings then go up at the same time, never two levels of one kind. Only a city or a capital can keep two gangs.`;
+    extras.push({ key: 'yard', head: 'BUILDERS', has, says: has ? 'TWO GANGS OF BUILDERS' : '', line: '', tip, choices: has ? [] : [choice('SECOND YARD', cost, `civic:${region}:yard`, tip, null)] });
   }
+  if (governorsOn(s)) {
+    const now = governorOf(s, r), name = governorName(s, r), cost = shown(CIVIC.governors.cost);
+    const G = CIVIC.governors, most = governorsMost(s, me.id), named = governorsOf(s, me.id).length;
+    const what: Record<GovernorKind, string> = {
+      builder: `A builder: the town's buildings go up in two-thirds of the time.`,
+      merchant: `A merchant: the town's shops and taxes earn ${Math.round(G.merchant.money * 100)}% more.`,
+      hard: `A hard-liner: when the war goes badly, troops in the town hold their morale better, and a conquered town gives up ${Math.round(G.hard.occupied * 100)}% more.`,
+    };
+    const does: Record<GovernorKind, string> = { builder: 'buildings go up faster.', merchant: 'the town earns more.', hard: 'order holds when the war goes badly.' };
+    const tip = `A governor runs ${t.town}: ${cash(cost)} to name one, paid once, and he serves until the town changes hands. Your country can keep ${most} (one, and one more for every ${G.per} home towns); ${named} ${named === 1 ? 'is' : 'are'} named.`;
+    extras.push({
+      key: 'governor', head: 'GOVERNOR', has: !!now, says: now ? `GOVERNOR  ·  ${governorWord(now).toUpperCase()}` : '',
+      line: now ? `${name || 'The governor'}, a ${governorWord(now)}: ${does[now]}` : `None named here: ${named} of your ${most} are named.`,
+      tip,
+      choices: GOVERNOR_KINDS.map((k) => choice(k === 'hard' ? 'HARD-LINER' : k.toUpperCase(), cost, `civic:${region}:gov:${k}`, `${what[k]} ${now && now !== k ? `He replaces the ${governorWord(now)}. ` : ''}${tip}`, now === k ? null : whyNotGovernor(s, me.id, region, k), now === k)),
+    });
+  }
+  if (sheltersOn(s) && (hasShelter(s, region) || whyNotShelter(s, me.id, region) === null)) {
+    const has = hasShelter(s, region), cost = shown(CIVIC.shelters.cost);
+    const half = Math.round((1 - CIVIC.shelters.cut) * 100);
+    const tip = has ? `${t.town} has its air-raid shelters: a raid is ${half}% less likely to bring one of its buildings down.`
+      : `Air-raid shelters at ${t.town}: ${cash(cost)}, dug once. A raid is then ${half}% less likely to bring one of its buildings down. Farms lie outside the town and are never hit.`;
+    extras.push({ key: 'shelter', head: 'SHELTERS', has, says: has ? 'AIR-RAID SHELTERS DUG' : '', line: '', tip, choices: has ? [] : [choice('SHELTERS', cost, `civic:${region}:shelter`, tip, null)] });
+  }
+  // (Towns that grow: how this town gains its next plot, in a sentence.)
+  const gr = growthOf(s, region);
+  const grow = !gr ? '' : gr.full ? `${t.town} has grown all it can: ${gr.grown} plot${gr.grown === 1 ? '' : 's'} more than when the war began.`
+    : gr.counting ? `${t.town} is busy and growing: a new plot opens in ${monthsWords(gr.left)}.`
+    : `${t.town} grows a new plot after ${CIVIC.grow.months} months with every plot built and its buildings at level ${CIVIC.grow.levels} on average.`;
   return {
     region, town: t.town, province: r.name, size: t.size, nation: me.name, up, money, net, free: t.free,
     plots: t.plots.map((p) => ({ s: !p.line ? 'free' as const : p.building ? 'going' as const : p.level <= 0 && (p.rubble ?? 0) > 0 ? 'rubble' as const : 'built' as const, line: p.line ?? '', name: p.line ? (p.level > 0 ? p.label : p.name) : 'Free plot', level: p.level, months: p.building ? Math.max(0, p.due - s.turn) : 0, rubble: p.rubble ?? 0 })),
     works, going, cards, towns,
-    titles: townTitles(s, region).map((x) => x.title), yard, gangs: gangsAt(s, region),
+    titles: townTitles(s, region).map((x) => x.title), extras, gangs: gangsAt(s, region),
+    grown: gr?.grown ?? 0, grow,
   };
 }
 
@@ -8282,6 +8326,25 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = ok ? `${townName(r)} has a second builders' yard: two of its buildings can go up at the same time from now.` : why ?? 'That cannot be built now.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'civic' && part[2] === 'shelter') {
+    // (Release 2, air-raid shelters) Dug once, in one of the player's towns, from the BUILD board.
+    const at = Number(part[1]);
+    const me = s.human, r = s.regions[at];
+    const why = !me ? 'There is no player.' : !humanUp(s) ? 'It is not your month.' : whyNotShelter(s, me, at) ?? (s.nations[me].pp < CIVIC.shelters.cost ? 'The treasury cannot cover it.' : null);
+    ok = !why && !!me && buyShelter(s, me, at);
+    note = ok ? `${townName(r)} has dug its air-raid shelters: a raid is half as likely to bring one of its buildings down from now.` : why ?? 'That cannot be dug now.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'civic' && part[2] === 'gov') {
+    // (Release 2, town governors) A governor named to one of the player's towns, from the BUILD board.
+    const at = Number(part[1]), kind = part[3] as GovernorKind;
+    const me = s.human, r = s.regions[at];
+    const why = !me ? 'There is no player.' : !humanUp(s) ? 'It is not your month.' : whyNotGovernor(s, me, at, kind) ?? (s.nations[me].pp < CIVIC.governors.cost ? 'The treasury cannot cover it.' : null);
+    ok = !why && !!me && appointGovernor(s, me, at, kind);
+    const name = ok ? governorName(s, r) : '';
+    note = ok ? `${name || 'A governor'}, a ${governorWord(kind)}, now governs ${townName(r)}.` : why ?? 'No governor can be named now.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'civic') {
     // A building ordered in one of the player's towns.
     const at = Number(part[1]);
@@ -8720,6 +8783,31 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = bombedOn(s)
       ? "A heavy bombing raid can bring one of a town's buildings down a level. What came down lies in rubble and is rebuilt for half its price, in half the time. Farms lie outside the towns and are never hit."
       : "Bombs damage a town's pay until it is repaired, but its buildings stand.";
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  // (Release 2, buildings.ts; Brian 9 December 2026, "yes to add": three more ideas for a town, each switched in any month.)
+  if (part[0] === 'townsgrowrule') {
+    setTownsGrow(s, part[1] === 'on');
+    ok = true;
+    note = townsGrowOn(s)
+      ? `A busy town grows: once every plot is built, at level ${CIVIC.grow.levels} on average, it opens a new plot after ${CIVIC.grow.months} months, up to ${CIVIC.grow.most} more. A town in ruins or held by an enemy does not grow.`
+      : 'Towns keep the plots they began the war with. Plots already grown are kept and come back if this is switched on again.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'governorsrule') {
+    setGovernors(s, part[1] === 'on');
+    ok = true;
+    note = governorsOn(s)
+      ? `A town can be given a governor for ${shown(CIVIC.governors.cost).toLocaleString('en-US')}, paid once: a builder (buildings go up faster), a merchant (the town earns more) or a hard-liner (order when the war goes badly). Name one on a town's BUILD board.`
+      : 'Towns run themselves. Governors already named come back if this is switched on again.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'sheltersrule') {
+    setShelters(s, part[1] === 'on');
+    ok = true;
+    note = sheltersOn(s)
+      ? `A town can dig air-raid shelters for ${shown(CIVIC.shelters.cost).toLocaleString('en-US')}, paid once: a raid is then half as likely to bring one of its buildings down. Dig them on a town's BUILD board.`
+      : 'No town digs shelters. Shelters already dug come back if this is switched on again.';
     return { ok, note, fly, flies, open, view: view() };
   }
   // (The UI director's words for the notes below, 27 Nov 2026 16:03Z: ui-director/units-decide-true-reach-rows-UI-MARKS.md, "True reach as built".)
@@ -10200,6 +10288,10 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   secondyardrule: (s) => { setYards(s, true); return yardsOn(s); },
   towntitlesrule: (s) => { setTitles(s, true); return titlesOn(s); },
   bombedbuildingsrule: (s) => { setBombed(s, true); return bombedOn(s); },
+  // (Release 2, buildings.ts; Brian 9 December 2026, "yes to add": towns that grow, town governors, air-raid shelters.)
+  townsgrowrule: (s) => { setTownsGrow(s, true); return townsGrowOn(s); },
+  governorsrule: (s) => { setGovernors(s, true); return governorsOn(s); },
+  sheltersrule: (s) => { setShelters(s, true); return sheltersOn(s); },
   // (Release 2, townqueue.ts: a queue for a town, switched in any month, so an older war takes it too.)
   townqueuerule: (s) => { setTownQueue(s, true); return townQueueOn(s); },
   citydefencesrule: (s) => { setCityDefences(s, true); return cityDefencesOn(s); },
