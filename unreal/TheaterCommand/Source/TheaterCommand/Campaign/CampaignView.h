@@ -1535,6 +1535,10 @@ struct FCampaignView
 	// each its own switch on the options page, any month of a grand campaign.
 	bool bSpyDrop = false, bSpyCover = false, bSpyRadio = false;
 	int32 SpyDropCost = 0, SpyDropRisk = 0; // a night drop's price as the interface shows money, and the landing's added chance of being caught, in percent
+	// (Release 2, spyops.ts; Brian 9 December 2026: yes to Dummy armies, Arm the resistance, Prisoner swaps) Each its own
+	// switch on the options page, any month of a grand campaign; the two prices as the interface shows money.
+	bool bOpsDummy = false, bOpsArms = false, bOpsSwap = false;
+	int32 OpsDummyCost = 0, OpsArmsCost = 0;
 	TMap<FString, FIntVector> DesignYears; // by nation: the year its tank, fighter and bomber designs have reached
 	FString Level; // the difficulty the grand campaign is on ("Colonel"); empty in a scenario
 	// (rules version 66) How deep the player plays: the depth's name ("Theatre command", or "Your own mix"), the plain

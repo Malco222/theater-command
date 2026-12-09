@@ -1393,6 +1393,11 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("spyRadio"), Out.bSpyRadio);
 	Object->TryGetNumberField(TEXT("spyDropCost"), Out.SpyDropCost);
 	Object->TryGetNumberField(TEXT("spyDropRisk"), Out.SpyDropRisk);
+	Object->TryGetBoolField(TEXT("opsDummy"), Out.bOpsDummy); // (release 2, spyops.ts: dummy armies)
+	Object->TryGetBoolField(TEXT("opsArms"), Out.bOpsArms); // (release 2, spyops.ts: arm the resistance)
+	Object->TryGetBoolField(TEXT("opsSwap"), Out.bOpsSwap); // (release 2, spyops.ts: prisoner swaps)
+	Object->TryGetNumberField(TEXT("opsDummyCost"), Out.OpsDummyCost);
+	Object->TryGetNumberField(TEXT("opsArmsCost"), Out.OpsArmsCost);
 	const TSharedPtr<FJsonObject>* Designs = nullptr;
 	if (Object->TryGetObjectField(TEXT("designs"), Designs))
 	{

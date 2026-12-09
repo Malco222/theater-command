@@ -29,6 +29,7 @@ import { TECH, shelved, spyOf, techById, workOf } from './tech';
 import { AIRV, airPiece, fieldWrecked, groupsOnField, wreckField } from './airversion';
 import { DOUBLES, NETWORK, SECRET_PARTS, SMALLER, WATCHERS, doublesOn, everyoneOn, huntersOn, networkOn, ordersKnown, ordersOn, pruneOrders, secretWarSettable, setSecretWar, watchersOn, type DoublesRules, type NetworkRules, type WatchersRules } from './secretwar';
 import { fieldOrder } from './air';
+import { armsOn, armsRisk, holdAgent, holdFoe, opsMonth, swapOn } from './spyops';
 import { COVERS, COVER_WORDS, RADIOS, RADIO_WORDS, VANS_TEXT, businessBooks, computerVans, coverBar, coverOf, craftRisk, dropRisk, expelled, hasVans, huntBoost, lateNews, pressPass, radioOf, radioOn, coverOn, dropOn, vansCost, whyNotCover, whyNotRadio, whyNotVans, type Cover, type Radio } from './spycraft';
 
 interface MissionRow { caught: number; success?: number; gain?: number; months?: number; cut?: number }
@@ -710,6 +711,8 @@ export function caughtChance(g: Game, a: Agent, m: Mission = a.mission): number 
   // (Spycraft, release 2: the agent's cover and wireless, and a night drop's landing. Nothing with their switches off.)
   if (coverOn(g) || radioOn(g)) p *= craftRisk(g, a);
   if (dropOn(g)) p += dropRisk(g, a);
+  // (Secret operations, release 2: a drop of rifles to the partisans brings the agent into the open, this month and next.)
+  if (armsOn(g)) p += armsRisk(g, a);
   return clamp(p, 0, 0.95);
 }
 
@@ -1345,7 +1348,9 @@ export function arrest(g: Game, nat: string, id: number): boolean {
   const foes = g.intel.foes!, f = foes.find((x) => x.id === id)!;
   foes.splice(foes.indexOf(f), 1);
   const F = g.nations[f.nat], r = g.regions[f.reg];
-  const text = `${aAn(F?.adj ?? 'enemy', true)} ${F?.adj ?? 'enemy'} agent is arrested at ${r.name}.`;
+  // (Secret operations, release 2: prisoner swaps. The agent is held, to be traded for one of the player's.)
+  if (swapOn(g)) holdFoe(g, f);
+  const text = `${aAn(F?.adj ?? 'enemy', true)} ${F?.adj ?? 'enemy'} agent is arrested at ${r.name}${swapOn(g) ? ' and held, to be traded for one of yours' : ''}.`;
   note(g, { name: '', nat }, r.id, 'arrested', text, true);
   headline(g, 'info', text, nat, r.id);
   return true;
@@ -1590,13 +1595,18 @@ export function intelTick(g: Game, nat: string): void {
       const changed = was === 'orders' ? cancelOrders(g, a) : '';
       // (Brian, 18 November: a great power that catches a spy at its plans may declare war on the country that sent it.)
       const war = isTheft(was) && theftWar(g, a, r.ctrl);
-      lose(g, a, `Agent ${a.name} is caught at ${r.name} by ${host.adj} counter-intelligence. Nothing more is heard.${changed}${war ? ` ${host.name} declares war on ${g.nations[nat].name} over the attempt on its plans.` : resent(g, a, r.ctrl)}`, 'caught');
+      const after = `${changed}${war ? ` ${host.name} declares war on ${g.nations[nat].name} over the attempt on its plans.` : resent(g, a, r.ctrl)}`;
+      // (Secret operations, release 2: prisoner swaps. The agent is held by the country that caught it, to be traded home.)
+      if (swapOn(g)) holdAgent(g, a, r.ctrl, `Agent ${a.name} is caught at ${r.name} by ${host.adj} counter-intelligence and held prisoner.${after}`);
+      else lose(g, a, `Agent ${a.name} is caught at ${r.name} by ${host.adj} counter-intelligence. Nothing more is heard.${after}`, 'caught');
       if (war) { g.flags[`provoked:${r.ctrl}:${nat}`] = g.turn; declareWar(g, r.ctrl, nat); }
       continue;
     }
     // (Spycraft, release 2: the landing counts in the first month after a night drop only.)
     if (a.drop !== undefined && a.drop < g.turn) delete a.drop;
     if (a.came !== undefined && a.came < g.turn) delete a.came;
+    // (Secret operations, release 2: a drop of rifles exposes the agent in its month and the next only.)
+    if (a.armed !== undefined && a.armed < g.turn) delete a.armed;
     a.months = (a.months ?? 0) + 1;
     if (a.months % INTEL.agents.watch === 0) learn(g, a, 1);
     // THE TELL: each month after it is turned, the agent files a quiet report too good to be true, as a loyal agent never does.
@@ -1605,6 +1615,8 @@ export function intelTick(g: Game, nat: string): void {
   if (doubles) doublesMonth(g, nat);
   // (Spycraft, release 2: the countries at war with him that have met his agents build radio-detection vans.)
   if (radioOn(g)) computerVans(g, nat);
+  // (Secret operations, release 2: dummy armies, armed partisans and prisoners, each with its own switch.)
+  opsMonth(g, nat);
   for (const k of Object.keys(g.intel.heat)) if (g.intel.heat[+k] <= g.turn) delete g.intel.heat[+k];
   // (A field wrecked in an earlier month is mended: its mark goes.)
   if (airPiece(g, 'field')) for (const k of Object.keys(g.flags)) if (k.startsWith('wreck:') && (g.flags[k] ?? 0) < g.turn) delete g.flags[k];

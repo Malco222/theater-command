@@ -105,6 +105,7 @@ import { GROUND, groundRules, groundSays } from '../../../src/campaign/ground';
 import { blocked, bridgeDown, crossingsOf, riverBetween, riverName, riverNotes, riversOf } from '../../../src/campaign/rivers';
 import { cutRail, railCut, railLinks, railNote, railsAt, ruinedAt, workingFactories, type RailCause } from '../../../src/campaign/rails';
 import { INTEL as SERVICE, agentAt, corpsKnown, cutSays, cutsKnown, layNetwork, orderSecretWar } from '../../../src/campaign/intel';
+import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView, setArmsRule, setDummyRule, setSwapRule, swapAgent, swapOn, whyNotArm, whyNotDummy, whyNotSwap } from '../../../src/campaign/spyops';
 import { SPYCRAFT, buildVans, coverOn, dropAgent, dropCost, dropOn, dropRiskPct, radioOn, setCoverRule, setDropRule, setRadio, setRadioRule, takeCover, vansCost, whyNotCover, whyNotDrop, whyNotRadio, whyNotVans, type Cover, type Radio } from '../../../src/campaign/spycraft';
 import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar';
 import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll } from '../../../src/campaign/navy';
@@ -1213,6 +1214,8 @@ function drawView(step = false) {
     secretWarCan: (() => { try { return secretWarSettable(s); } catch { return false; } })(),
     // (Release 2, spycraft.ts; Brian 9 December 2026: yes to three spy ideas) Night drop, cover stories, radio hunters: the switches as set.
     spyDrop: dropOn(s), spyCover: coverOn(s), spyRadio: radioOn(s), spyDropCost: dropCost(), spyDropRisk: dropRiskPct(),
+    // (Release 2, spyops.ts; Brian 9 December 2026: yes to Dummy armies, Arm the resistance, Prisoner swaps: each its Options row.)
+    opsDummy: dummyOn(s), opsArms: armsOn(s), opsSwap: swapOn(s), opsDummyCost: dummyCost(), opsArmsCost: armsCost(),
     // Research teams of the player's with nothing to do: they never choose their own work, so the game says so.
     idle: panel(() => s.human ? pictureIdle(s, s.human) : 0),
     // The members of the League, the third alliance: their ground is shown in its own colour.
@@ -5571,11 +5574,15 @@ function barredLine(missions: { id: string; ok: boolean; now: boolean; why: stri
   ].filter(Boolean).join(' ');
 }
 
+const aAnWord = (w: string): string => (/^[AEIOU]/i.test(w) ? 'an' : 'a');
+
 function spiesPage(s: Game, region: number): Page | null {
   const room = secretService(s);
   if (!room) return null;
   const up = humanUp(s) && !onEve(s);
   const here = s.regions[region];
+  // (Release 2, spyops.ts) Dummy armies, armed partisans and prisoners, where their switches are on.
+  const ops = opsView(s, s.human ?? '', region);
   const rows: PageRow[] = room.agents.map((a) => {
     const whySend = here ? whyNotSendAgent(s, a.id, region) : 'Pick the agent up on the map and right-click where they should go; or click a province on the map and open the room again.';
     const buttons: PageButton[] = a.missions.filter((m) => m.now || m.ok).map((m) => ({
@@ -5591,6 +5598,11 @@ function spiesPage(s: Game, region: number): Page | null {
     }
     for (const c of a.covers ?? []) if (!c.now && c.ok) buttons.push({ label: c.id === 'plain' ? 'DROP THE COVER' : `COVER: ${c.label.toUpperCase()}`, act: `spy:cover:${a.id}:${c.id}`, ok: up, tip: c.text });
     for (const r of a.radios ?? []) if (!r.now) buttons.push({ label: r.id === 'rarely' ? 'REPORT RARELY' : 'REPORT OFTEN', act: `spy:radio:${a.id}:${r.id}`, ok: up && r.ok, tip: r.ok ? r.text : `${r.text} ${r.why}` });
+    // (Release 2, spyops.ts: arm the resistance) Rifles for the partisans, for an agent at work in occupied ground.
+    if (armsOn(s) && s.human && a.atWork && a.abroad) {
+      const whyArm = whyNotArm(s, s.human, a.id);
+      if (whyArm === null || !/occupied ground/.test(whyArm)) buttons.push({ label: `ARM THE PARTISANS  \u00B7  ${armsCost().toLocaleString('en-US')}`, act: `spy:arms:${a.id}`, ok: up && whyArm === null, tip: whyArm ?? (ops.arms?.text ?? '') });
+    }
     buttons.push({ label: 'RETIRE', act: `spy:retire:${a.id}`, ok: up, tip: 'The agent leaves the service, which frees a place in it.', danger: true });
     // (The UI director, 22 November: "Berlin, in Germany: watching and reporting."; an agent at home cannot be caught,
     // so that line is only for one abroad.)
@@ -5635,6 +5647,8 @@ function spiesPage(s: Game, region: number): Page | null {
       { label: `RECRUIT AN AGENT  \u00B7  ${Math.round(room.cost).toLocaleString('en-US')}`, act: 'spy:recruit', ok: up && room.whyNotRecruit === null, tip: room.whyNotRecruit ?? 'A new agent joins the service, at home, and can be sent abroad.' },
       // (Release 2, spycraft.ts: radio hunters) The player's own vans, once.
       ...(room.vans && !room.vans.have ? [{ label: `BUILD RADIO-DETECTION VANS  \u00B7  ${room.vans.cost.toLocaleString('en-US')}`, act: 'spy:vans', ok: up && room.vans.why === null, tip: room.vans.why ?? room.vans.text }] : []),
+      // (Release 2, spyops.ts: dummy armies) On the province picked on the map.
+      ...(ops.dummy ? [{ label: here ? `DUMMY ARMY ${inOrAt(here).toUpperCase()}  \u00B7  ${ops.dummy.cost.toLocaleString('en-US')}` : `SET OUT A DUMMY ARMY  \u00B7  ${ops.dummy.cost.toLocaleString('en-US')}`, act: 'spy:dummy', ok: up && !!here && ops.dummy.why === null, tip: here ? ops.dummy.why ?? ops.dummy.text : `Click a province of yours on the front, then open the secret service again. ${ops.dummy.text}` }] : []),
       { label: room.fog ? 'LIFT THE FOG OF WAR' : 'LAY THE FOG OF WAR AGAIN', act: room.fog ? 'fog:off' : 'fog:on', ok: true, tip: room.fog ? 'Show every army on the map, as before spies were in the game. Agents and sabotage go on either way.' : 'Hide again what your armies and agents cannot see.' },
     ],
     sections: [
@@ -5646,6 +5660,17 @@ function spiesPage(s: Game, region: number): Page | null {
       { heading: "THE SERVICE'S FILE", text: notes.length ? notes.join('\n') : 'Nothing has been reported yet.', rows: [] },
       // (the chance by country, Brian's, kept here so the head note stays at about 30 words)
       ...(room.threat.foes.length > 1 || room.watchHelp || room.turnedHelp ? [{ heading: 'HOW THE ENEMY SPIES ON YOU', text: [room.threat.foes.length > 1 ? `The chance of a strike at home each month, by country: ${who}.` : '', room.watchHelp, room.turnedHelp].filter(Boolean).join(' '), rows: [] }] : []),
+      // (Release 2, spyops.ts) The dummy armies standing, the partisans armed, the prisoners both ways.
+      ...(ops.dummy ? [{ heading: 'DUMMY ARMIES', text: ops.dummy.text, rows: ops.dummy.list.map((d) => ({ nat: s.human ?? '', title: `Dummy army ${inOrAt(s.regions[d.reg])}`, lines: [`${d.left === 1 ? 'Packed away at the end of this month.' : `Stands ${inWords(d.left)} more months.`} ${d.text}`], buttons: [] })) }] : []),
+      ...(ops.arms && ops.arms.list.length ? [{ heading: 'ARMED PARTISANS', text: ops.arms.text, rows: ops.arms.list.map((x) => ({ nat: s.regions[x.reg].owner, title: `Partisans ${inOrAt(s.regions[x.reg])}`, lines: [`Armed for ${x.left === 1 ? 'this month' : `${inWords(x.left)} more months`}. ${x.burned > 0 ? `Last month the partisans there and beside it burned ${x.burned.toLocaleString('en-US')} enemy lorries.` : 'No enemy column has been caught there yet.'}`], buttons: [] })) }] : []),
+      ...(ops.swap && (ops.swap.held.length || ops.swap.cells.length) ? [{
+        heading: 'PRISONERS', text: `${ops.swap.text}${ops.swap.cells.length ? ` You hold: ${ops.swap.cells.map((c) => `${aAnWord(c.adj)} ${c.adj} agent, arrested ${inOrAt(s.regions[c.at])}`).join('; ')}.` : ''}`,
+        rows: ops.swap.held.map((h) => ({
+          nat: h.by, title: `Agent ${h.name}, held by ${h.byName}`,
+          lines: [`Caught ${inOrAt(s.regions[h.at])} in ${turnToDate(h.since).label}. ${h.danger}`],
+          buttons: [{ label: `TRADE FOR ${aAnWord(s.nations[h.by]?.adj ?? 'enemy').toUpperCase()} ${(s.nations[h.by]?.adj ?? 'enemy').toUpperCase()} AGENT`, act: `spy:swap:${h.id}`, ok: up && h.why === null, tip: h.why ?? 'One for one: the enemy agent you hold goes home, and yours comes home on the road, with all its experience.' }],
+        })),
+      }] : []),
       // (Release 2, spycraft.ts: radio hunters) What the vans do, and whether his are built.
       ...(room.vans ? [{ heading: 'RADIO-DETECTION VANS', text: `${room.vans.have ? 'Your vans are on the roads. ' : ''}${room.vans.text}`, rows: [] }] : []),
     ],
@@ -9171,6 +9196,17 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     }
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'dummyrule' || part[0] === 'armsrule' || part[0] === 'swaprule') {
+    // (Release 2, spyops.ts; Brian 9 December 2026: yes to Dummy armies, Arm the resistance, Prisoner swaps) Each in any month.
+    const on = part[1] === 'on';
+    ok = part[0] === 'dummyrule' ? setDummyRule(s, on) : part[0] === 'armsrule' ? setArmsRule(s, on) : setSwapRule(s, on);
+    note = part[0] === 'dummyrule'
+      ? (dummyOn(s) ? `Dummy armies are on: in the secret service, set out rubber tanks and a radio unit on a province of yours on the front, for ${dummyCost().toLocaleString('en-US')}, and the enemy beside it sends its reserves that way.` : 'Dummy armies are off: the enemy weighs only what is really there.')
+      : part[0] === 'armsrule'
+        ? (armsOn(s) ? `Arming the resistance is on: an agent in occupied ground can call for rifles for the partisans, for ${armsCost().toLocaleString('en-US')}.` : 'Arming the resistance is off: the partisans fight as before.')
+        : (swapOn(s) ? 'Prisoner swaps are on: an agent of yours caught abroad is held, and can be traded home for an enemy agent you hold.' : 'Prisoner swaps are off: an agent caught is lost, and one arrested is ended, as before.');
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'spydroprule' || part[0] === 'spycoverrule' || part[0] === 'spyradiorule') {
     // (Release 2, spycraft.ts; Brian 9 December 2026: yes to Night drop, Cover stories and Radio hunters) Each switched in any month.
     const on = part[1] === 'on';
@@ -9280,6 +9316,24 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const why = s.human ? whyNotVans(s, s.human) : 'There is nobody at the table.';
     ok = why === null && buildVans(s, s.human!);
     note = ok ? 'Radio-detection vans are on the roads: your hunters find enemy agents more often.' : why ?? 'The vans cannot be built now.';
+  }
+  else if (action === 'spy:dummy') {
+    // (Release 2, spyops.ts: a dummy army on the province, 'spy:dummy' with the province.)
+    const why = s.human ? whyNotDummy(s, s.human, region) : 'There is nobody at the table.';
+    ok = why === null && !!buildDummy(s, s.human!, region);
+    note = ok ? `A dummy army is set out ${s.regions[region] ? inOrAt(s.regions[region]) : 'there'}: the enemy beside it will see an army gathering.` : why ?? 'No dummy army can be set out there.';
+  }
+  else if (part[0] === 'spy' && part[1] === 'arms') {
+    // (Release 2, spyops.ts: 'spy:arms:<id>', rifles for the partisans where the agent stands.)
+    const why = s.human ? whyNotArm(s, s.human, Number(part[2])) : 'There is nobody at the table.';
+    ok = why === null && armPartisans(s, s.human!, Number(part[2]));
+    note = ok ? 'Rifles are dropped to the partisans tonight: they ambush more enemy supply columns for months.' : why ?? 'No rifles can be dropped now.';
+  }
+  else if (part[0] === 'spy' && part[1] === 'swap') {
+    // (Release 2, spyops.ts: 'spy:swap:<id>', one of his agents held abroad traded for an enemy agent he holds.)
+    const why = s.human ? whyNotSwap(s, s.human, Number(part[2])) : 'There is nobody at the table.';
+    ok = why === null && swapAgent(s, s.human!, Number(part[2]));
+    note = ok ? '' : why ?? 'That trade cannot be made now.';
   }
   else if (part[0] === 'spy' && part[1] === 'mission') { ok = orderAgentMission(s, Number(part[2]), part[3] as Parameters<typeof orderAgentMission>[2]); note = ok ? 'The agent has new orders.' : 'The agent cannot take that work now.'; }
   else if (part[0] === 'spy' && part[1] === 'turn') { const why = whyNotTurnAgent(s, Number(part[2])); ok = orderTurn(s, Number(part[2])); note = ok ? '' : why ?? 'The agent cannot be turned now.'; }
@@ -10323,6 +10377,11 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   spydroprule: (s) => setDropRule(s, true),
   spycoverrule: (s) => setCoverRule(s, true),
   spyradiorule: (s) => setRadioRule(s, true),
+  // (Release 2, spyops.ts: Brian's yes of 9 December 2026 20:49Z (confirmed 23:02Z) to three more spy ideas, each switched
+  // in any month of a grand campaign: dummy armies, arming the resistance, prisoner swaps.)
+  dummyrule: (s) => setDummyRule(s, true),
+  armsrule: (s) => setArmsRule(s, true),
+  swaprule: (s) => setSwapRule(s, true),
   // (Release 2, bargains.ts: a neutral's war sales, Brian's yes of 22 November 2026; switched in any month, so an older
   // war takes it too, from the month it is switched. Brian, 8 December 2026, as Sweden: "couldnt build any units": the
   // ore Sweden sells to the countries at war pays for its army, as it did.)
