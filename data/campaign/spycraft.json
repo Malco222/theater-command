@@ -1,0 +1,20 @@
+{
+  "_about": "Spycraft (release 2; Brian, 9 December 2026 17:59Z, yes to three spy ideas: Night drop, Cover stories and Radio hunters). The grand campaign only, and only ever for or against the player's own agents, like the rest of the secret war: the computer's services keep no agents of their own, so a war nobody plays is untouched. Each part has its own switch, kept with each campaign in g.flags ('spy:drop', 'spy:cover', 'spy:radio'), set by the release 2 ship list and turned off or on again in Options in any month. With all three off, every war plays out exactly as before. The rules are in src/campaign/spycraft.ts.",
+  "drop": {
+    "_about": "NIGHT DROP: an agent at work can be parachuted by night onto foreign ground (not his own side's) within a bomber's reach (air.json nations bmrRange, in km from the middle of the province) of a province his country holds with an airfield. He is at work there at once, this month, instead of a month on the road. It costs 'cost' (production points, shown times the budget scale), and the landing is the danger: the chance he is caught in his first month there is 'risk' more (added, before the cap). Every other refusal is the road's own (intel.ts whyNotSend).",
+    "cost": 3,
+    "risk": 0.15
+  },
+  "cover": {
+    "_about": "COVER STORIES: each agent works under a cover, 'plain' (a face in the crowd: as before) or one of three. A DIPLOMAT is caught 'caught' as often and, caught in a country at peace with his own, is expelled and comes home instead of being lost (the host still protests); he watches and reads the books but never sabotages, steals plans or orders (an embassy keeps its hands clean); at war the embassies are shut and the cover counts for nothing. A JOURNALIST travels openly on a press pass: sent to a country at peace with his own he is at work the same month; he asks questions, and is caught 'caught' as often everywhere. A BUSINESSMAN reads a government's books in any of its towns with industry, not only in its capital; at war his trade is suspect, and he is caught 'war' as often in a country at war with his own. A cover is changed at home at once; abroad the agent goes quiet for 'settle' months while he becomes someone else.",
+    "settle": 1,
+    "diplomat": { "caught": 0.5 },
+    "journalist": { "caught": 1.25 },
+    "business": { "war": 1.25 }
+  },
+  "radio": {
+    "_about": "RADIO HUNTERS: an agent abroad reports by wireless OFTEN (as before: fresh news) or RARELY: he is caught 'rarely' as often, but the corps he has in view are known only as last month's report (a strength band, intel.json reports), never fresh. A country can build RADIO-DETECTION VANS once, for 'vans.cost' (production points): in its country an agent who reports often is caught 'vans.often' as often, one who reports rarely 'vans.rarely' (times his own), and its own hunters, searching for enemy agents at home, find them 'vans.hunt' as often (the chance capped as before). The player builds his in the secret service; a computer country at war with him builds its vans as soon as it can pay, once one of his agents works on its ground or it has caught one.",
+    "rarely": 0.6,
+    "vans": { "cost": 20, "often": 1.6, "rarely": 1.25, "hunt": 1.5 }
+  }
+}

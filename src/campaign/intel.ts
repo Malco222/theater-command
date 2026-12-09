@@ -29,6 +29,7 @@ import { TECH, shelved, spyOf, techById, workOf } from './tech';
 import { AIRV, airPiece, fieldWrecked, groupsOnField, wreckField } from './airversion';
 import { DOUBLES, NETWORK, SECRET_PARTS, SMALLER, WATCHERS, doublesOn, everyoneOn, huntersOn, networkOn, ordersKnown, ordersOn, pruneOrders, secretWarSettable, setSecretWar, watchersOn, type DoublesRules, type NetworkRules, type WatchersRules } from './secretwar';
 import { fieldOrder } from './air';
+import { COVERS, COVER_WORDS, RADIOS, RADIO_WORDS, VANS_TEXT, businessBooks, computerVans, coverBar, coverOf, craftRisk, dropRisk, expelled, hasVans, huntBoost, lateNews, pressPass, radioOf, radioOn, coverOn, dropOn, vansCost, whyNotCover, whyNotRadio, whyNotVans, type Cover, type Radio } from './spycraft';
 
 interface MissionRow { caught: number; success?: number; gain?: number; months?: number; cut?: number }
 
@@ -293,7 +294,19 @@ export function reconnoitre(g: Game): void {
   // (Fog on raids: last month's photographs still show the ground, so the armies on it are still named.)
   if (g.flags.rfog === 1) for (const id of photographedBy(g, me)) if (!photographed.includes(id)) photographed.push(id);
   for (const id of cover(g, photographed)) identify(g, g.regions[id].units, me, 'air');
-  for (const id of cover(g, agentsOf(g, me).filter((a) => atWork(g, a)).map((a) => a.reg))) identify(g, g.regions[id].units, me, 'agent');
+  // (Spycraft, release 2: an agent abroad who reports rarely sends last month's news: the corps in view are known as a
+  // month-old report, unless something fresher names them.)
+  const late = radioOn(g) ? agentsOf(g, me).filter((a) => atWork(g, a) && lateNews(g, a)) : [];
+  for (const id of cover(g, agentsOf(g, me).filter((a) => atWork(g, a) && !late.includes(a)).map((a) => a.reg))) identify(g, g.regions[id].units, me, 'agent');
+  if (late.length) {
+    const K = (g.intel.known ??= {}), H = (g.intel.how ??= {});
+    for (const id of cover(g, late.map((a) => a.reg))) {
+      for (const c of g.regions[id].units) {
+        if (c.dead || allied(g, c.nat, me)) continue;
+        if (K[c.id] === undefined || K[c.id] < g.turn - 1) { K[c.id] = g.turn - 1; H[c.id] = 'agent'; }
+      }
+    }
+  }
   const known = g.intel.known;
   if (!known) return;
   const alive = new Set<number>();
@@ -418,6 +431,8 @@ export const mostAgents = (nat: string, g?: Game): number => (INTEL.agents.most[
 export const agentCost = (): number => Math.round(INTEL.agents.cost * BUDGET.scale);
 
 const find = (g: Game, nat: string, id: number): Agent | undefined => (intelRules(g) ? g.intel.agents.find((a) => a.id === id && a.nat === nat) : undefined);
+/** One of a nation's agents by its number (spycraft.ts). */
+export const agentById = find;
 
 /** Where a new agent is trained and a recalled one goes: the capital while it is held, else any home ground, else an ally's capital. */
 export function homeBase(g: Game, nat: string): number {
@@ -430,7 +445,7 @@ export function homeBase(g: Game, nat: string): number {
   return friend ? friend.id : -1;
 }
 
-function note(g: Game, a: { name: string; nat: string }, reg: number, what: string, text: string, good: boolean): void {
+export function note(g: Game, a: { name: string; nat: string }, reg: number, what: string, text: string, good: boolean): void {
   const N = g.intel.notes;
   N.push({ turn: g.turn, agent: a.name, nat: a.nat, reg, what, text, good });
   if (N.length > KEEP_NOTES) N.splice(0, N.length - KEEP_NOTES);
@@ -482,6 +497,8 @@ export function whyNotSend(g: Game, nat: string, id: number, to: number): string
   const r = g.regions[to];
   if (!r) return 'Pick a province.';
   if (!atWork(g, a)) return `${a.name} is ${a.born + INTEL.agents.train === a.ready && a.xp === 0 && !a.months ? 'in training' : 'on the road'} ${waitWords(g, a)}.`;
+  // (Spycraft, release 2: an agent who arrived at once, dropped by night or on a press pass, moves on next month.)
+  if (a.came === g.turn) return `${a.name} arrived ${inOrAt(g.regions[a.reg])} this month: the agent can move on next month.`;
   if (a.reg === to) return `${a.name} is already ${inOrAt(r)}.`;
   if (g.nations[r.ctrl]?.dormant) return `There is nothing ${inOrAt(r)} to watch.`;
   return null;
@@ -491,9 +508,14 @@ export function whyNotSend(g: Game, nat: string, id: number, to: number): string
 export function sendAgent(g: Game, nat: string, id: number, to: number): boolean {
   if (whyNotSend(g, nat, id, to)) return false;
   const a = find(g, nat, id)!;
+  // (Spycraft, release 2: a journalist's press pass takes the agent to a country at peace with his own at once.)
+  const press = pressPass(g, a, to);
   a.reg = to;
-  a.ready = g.turn + INTEL.agents.travel;
+  a.ready = g.turn + (press ? 0 : INTEL.agents.travel);
   a.mission = abroad(g, a) ? 'watch' : 'guard';
+  if (a.drop !== undefined) delete a.drop;
+  if (a.recover !== undefined) delete a.recover;
+  if (press) a.came = g.turn; else if (a.came !== undefined) delete a.came;
   return true;
 }
 
@@ -683,6 +705,9 @@ export function caughtChance(g: Game, a: Agent, m: Mission = a.mission): number 
   if ((g.intel.heat[r.id] ?? 0) > g.turn) p *= K.heat;
   p *= 1 - INTEL.skill.caught * (skillOf(a) - 1);
   p *= spyOf(g, a.nat).caught;
+  // (Spycraft, release 2: the agent's cover and wireless, and a night drop's landing. Nothing with their switches off.)
+  if (coverOn(g) || radioOn(g)) p *= craftRisk(g, a);
+  if (dropOn(g)) p += dropRisk(g, a);
   return clamp(p, 0, 0.95);
 }
 
@@ -718,9 +743,13 @@ export function whyNotMission(g: Game, nat: string, id: number, m: Mission): str
   if (!abroad(g, a)) return `${a.name} is on friendly ground. Send the agent abroad first.`;
   if (m === 'watch') return null;
   if (m === 'books') {
-    if (!host?.alive || host.capital !== r.id || r.owner !== r.ctrl) return 'A government keeps its books in its capital. Send the agent to one.';
+    // (Spycraft, release 2: a businessman reads them in any of the government's towns with industry.)
+    if (host?.alive && r.owner === r.ctrl && host.capital !== r.id && coverOn(g) && businessBooks(g, a, r)) return null;
+    if (!host?.alive || host.capital !== r.id || r.owner !== r.ctrl) return coverOn(g) ? "A government keeps its books in its capital. Send the agent to one, or give the agent a businessman's cover: a businessman reads them in any town with industry." : 'A government keeps its books in its capital. Send the agent to one.';
     return null;
   }
+  // (Spycraft, release 2: a diplomat's cover keeps the agent to watching and the books.)
+  if (coverOn(g)) { const bar = coverBar(g, a, m); if (bar) return bar; }
   if (m === 'orders') {
     if (!ordersOn(g)) return 'Not in this campaign.';
     if (!atWar(g, nat, r.ctrl)) return peaceWords(host);
@@ -847,7 +876,7 @@ export function knowsBooks(g: Game, of: string, viewer: string | null = g.human)
 /** The viewer's agents at work reading this nation's books in its capital, loyal or not. */
 const readers = (g: Game, of: string, viewer: string | null): Agent[] => {
   const n = g.nations[of];
-  return !n?.alive || n.capital < 0 ? [] : agentsOf(g, viewer).filter((a) => a.reg === n.capital && a.mission === 'books' && atWork(g, a) && g.regions[a.reg].ctrl === of);
+  return !n?.alive || n.capital < 0 ? [] : agentsOf(g, viewer).filter((a) => (a.reg === n.capital || (coverOn(g) && businessBooks(g, a, g.regions[a.reg]))) && a.mission === 'books' && atWork(g, a) && g.regions[a.reg].ctrl === of);
 };
 
 /** The viewer's double agent at work in this nation's service, or null (double agents, Brian, 22 November, release 2). */
@@ -898,7 +927,7 @@ export function booksOf(g: Game, of: string, viewer: string | null = g.human): B
   const n = g.nations[of];
   if (!intelRules(g) || !n?.alive || !knowsBooks(g, of, viewer)) return null;
   const L = ledger(g, of);
-  const a = agentsOf(g, viewer).find((x) => x.reg === n.capital && x.mission === 'books' && atWork(g, x));
+  const a = agentsOf(g, viewer).find((x) => (x.reg === n.capital || (coverOn(g) && businessBooks(g, x, g.regions[x.reg]) && g.regions[x.reg].ctrl === of)) && x.mission === 'books' && atWork(g, x));
   const d = a ? null : doubleIn(g, of, viewer);
   const lie = booksLie(g, of, viewer) ? 1 - DOUBLES().lie : 1;
   return {
@@ -1098,7 +1127,9 @@ function foesMonth(g: Game, nat: string): void {
     for (const f of foes) {
       if (f.found !== undefined) continue;
       const base = f.reg === a.reg ? SECRET.hunters.here : r.nb.includes(f.reg) ? SECRET.hunters.near : 0;
-      if (base <= 0 || draw(g, g.turn, 'hunt', a.id, f.id) >= clamp(base + SECRET.hunters.skill * (skillOf(a) - 1), 0, 0.95)) continue;
+      // (Spycraft, release 2: radio-detection vans of his own help his hunters.)
+      const boost = radioOn(g) ? huntBoost(g, nat) : 1;
+      if (base <= 0 || draw(g, g.turn, 'hunt', a.id, f.id) >= clamp((base + SECRET.hunters.skill * (skillOf(a) - 1)) * boost, 0, 0.95)) continue;
       f.found = g.turn;
       const F = g.nations[f.nat], at = g.regions[f.reg];
       const text = f.kind === 'watch'
@@ -1538,8 +1569,21 @@ export function intelTick(g: Game, nat: string): void {
     if (caught && doubles && r.ctrl !== g.human && atWar(g, nat, r.ctrl) && draw(g, g.turn, a.id, 'turned') < DOUBLES().share) {
       a.turned = g.turn;
       a.turnedFor = r.ctrl;
+    } else if (caught && coverOn(g) && expelled(g, a) && homeBase(g, nat) >= 0) {
+      // (Spycraft, release 2: a diplomat caught in a country at peace with his own is expelled, and comes home.)
+      const host = g.nations[r.ctrl];
+      a.reg = homeBase(g, nat);
+      a.ready = g.turn + INTEL.agents.travel;
+      a.mission = 'guard';
+      delete a.drop;
+      const text = `Agent ${a.name} is found out at ${r.name}, and ${host.adj} authorities expel the agent as a diplomat. The agent is on the way home.${resent(g, a, r.ctrl)}`;
+      note(g, a, r.id, 'expelled', text, false);
+      headline(g, 'event', text, nat, r.id);
+      continue;
     } else if (caught) {
       const host = g.nations[r.ctrl];
+      // (Spycraft, release 2: a country that has caught one of his agents builds radio-detection vans as soon as it can.)
+      if (radioOn(g)) g.flags[`spycaught:${r.ctrl}`] = g.turn;
       // (Caught at the field: the enemy changes the orders it may have read.)
       const changed = was === 'orders' ? cancelOrders(g, a) : '';
       // (Brian, 18 November: a great power that catches a spy at its plans may declare war on the country that sent it.)
@@ -1548,12 +1592,17 @@ export function intelTick(g: Game, nat: string): void {
       if (war) { g.flags[`provoked:${r.ctrl}:${nat}`] = g.turn; declareWar(g, r.ctrl, nat); }
       continue;
     }
+    // (Spycraft, release 2: the landing counts in the first month after a night drop only.)
+    if (a.drop !== undefined && a.drop < g.turn) delete a.drop;
+    if (a.came !== undefined && a.came < g.turn) delete a.came;
     a.months = (a.months ?? 0) + 1;
     if (a.months % INTEL.agents.watch === 0) learn(g, a, 1);
     // THE TELL: each month after it is turned, the agent files a quiet report too good to be true, as a loyal agent never does.
     if (a.turned !== undefined && a.turned < g.turn) note(g, a, r.id, 'quiet', `Agent ${a.name}, ${r.name}: all quiet, and the ${g.nations[r.ctrl]?.adj ?? 'enemy'} forces there are weaker than we feared.`, true);
   }
   if (doubles) doublesMonth(g, nat);
+  // (Spycraft, release 2: the countries at war with him that have met his agents build radio-detection vans.)
+  if (radioOn(g)) computerVans(g, nat);
   for (const k of Object.keys(g.intel.heat)) if (g.intel.heat[+k] <= g.turn) delete g.intel.heat[+k];
   // (A field wrecked in an earlier month is mended: its mark goes.)
   if (airPiece(g, 'field')) for (const k of Object.keys(g.flags)) if (k.startsWith('wreck:') && (g.flags[k] ?? 0) < g.turn) delete g.flags[k];
@@ -1586,6 +1635,18 @@ export interface AgentView {
   missions: MissionOffer[];
   /** The armies the agent has in sight where it stands: one row for each nation's force. */
   sees: { reg: number; nat: string; corps: number; divs: number }[];
+  /**
+   * (Spycraft, release 2; spycraft.ts.) With cover stories on: the cover the agent works under and the four it can
+   * take, each with its words and the reason it cannot. With radio hunters on: how often the agent reports, the two
+   * choices, and whether the country it stands in has radio-detection vans. landing: the added chance of being caught
+   * this month after a night drop, 0 without one.
+   */
+  cover?: Cover;
+  covers?: { id: Cover; label: string; text: string; ok: boolean; why: string; now: boolean }[];
+  radio?: Radio;
+  radios?: { id: Radio; label: string; text: string; ok: boolean; why: string; now: boolean }[];
+  vans?: boolean;
+  landing?: number;
 }
 
 export interface SpyRoom {
@@ -1612,6 +1673,11 @@ export interface SpyRoom {
   watchHelp?: string;
   /** With stolen orders (ruling 135): THE ENEMY'S ORDERS. */
   orders?: { text: string; target: number; turn: number; done?: string }[];
+  /**
+   * (Spycraft, release 2; with radio hunters on.) The player's own radio-detection vans: whether they are built, the
+   * reason they cannot be, their cost, and what they do in a sentence.
+   */
+  vans?: { have: boolean; why: string | null; cost: number; text: string };
   /**
    * With double agents (Brian, 22 November, release 2): the player's double agents in enemy services, and a plain
    * line for the room's help saying that his own agents can be turned and how to tell. Nothing here, or anywhere the
@@ -1663,11 +1729,14 @@ function viewOf(g: Game, a: Agent): AgentView {
   // (With work chosen on the road, the design director's line: what the agent will do on arrival.)
   const chosen = !work && !training && a.mission !== (out ? 'watch' : 'guard');
   const to = placeName(r.name), label = MISSION_TEXT[a.mission].label.toLowerCase();
-  const doing = !work ? (chosen ? `On the road to ${to}: will ${label} there on arrival` : `${training ? 'In training' : `On the road to ${to}`}: at work ${a.ready - g.turn <= 1 ? 'next month' : `in ${countWord(a.ready - g.turn)} months`}`)
+  // (Spycraft, release 2: an agent quiet abroad while a new cover takes is not on the road.)
+  const settling = !work && a.recover === g.turn && coverOn(g);
+  const doing = settling ? `Taking up the new cover ${inOrAt(r)}: at work again ${a.ready - g.turn <= 1 ? 'next month' : `in ${countWord(a.ready - g.turn)} months`}`
+    : !work ? (chosen ? `On the road to ${to}: will ${label} there on arrival` : `${training ? 'In training' : `On the road to ${to}`}: at work ${a.ready - g.turn <= 1 ? 'next month' : `in ${countWord(a.ready - g.turn)} months`}`)
     : `${a.mission === 'guard' ? 'On guard' : a.mission === 'hunt' ? 'Hunting enemy agents' : a.mission === 'watch' ? 'Watching' : a.mission === 'books' ? 'Reading the books' : a.mission === 'orders' ? 'Stealing the orders: tried each month' : MISSION_TEXT[a.mission].label + ': tried next month'} ${inOrAt(r)}`;
   // (The UI director, 22 November, release 2: the room's status line, "Berlin, in Germany: watching and reporting.",
   // so what the agent does, without the place the line has already named.)
-  const status = training ? 'in training' : !work ? (chosen ? `on the road, and will ${label} there on arrival` : 'on the road')
+  const status = training ? 'in training' : settling ? 'taking up a new cover' : !work ? (chosen ? `on the road, and will ${label} there on arrival` : 'on the road')
     : a.mission === 'watch' ? 'watching and reporting' : a.mission === 'orders' ? 'trying each month to steal the orders'
       : a.mission === 'guard' || a.mission === 'hunt' || a.mission === 'books' ? MISSION_TEXT[a.mission].doing : `will try to ${label} next month`;
   return {
@@ -1675,6 +1744,16 @@ function viewOf(g: Game, a: Agent): AgentView {
     reg: a.reg, where: r.name, host: r.ctrl, abroad: out, atWork: work, training, wait: Math.max(0, a.ready - g.turn),
     mission: a.mission, doing, status, caught: work ? caughtChance(g, a) : 0, rest: Math.max(0, (a.rest ?? 0) - g.turn),
     missions: offers, sees,
+    ...(coverOn(g) ? {
+      cover: coverOf(g, a),
+      covers: COVERS.map((c) => { const why = whyNotCover(g, a.nat, a.id, c); return { id: c, label: COVER_WORDS[c].label, text: COVER_WORDS[c].text, ok: why === null, why: why ?? '', now: coverOf(g, a) === c }; }),
+    } : {}),
+    ...(radioOn(g) ? {
+      radio: radioOf(g, a),
+      radios: RADIOS.map((x) => { const why = whyNotRadio(g, a.nat, a.id, x); return { id: x, label: RADIO_WORDS[x].label, text: RADIO_WORDS[x].text, ok: why === null, why: why ?? '', now: radioOf(g, a) === x }; }),
+      vans: out && hasVans(g, r.ctrl),
+    } : {}),
+    ...(dropOn(g) && dropRisk(g, a) > 0 ? { landing: dropRisk(g, a) } : {}),
   };
 }
 
@@ -1698,6 +1777,7 @@ export function spyRoom(g: Game, nat: string | null = g.human): SpyRoom | null {
     } : {}),
     ...(watchersOn(g) ? { watchHelp: watchHelp(g) } : {}),
     ...(ordersOn(g) ? { orders: enemyOrders(g, nat) } : {}),
+    ...(radioOn(g) ? { vans: { have: hasVans(g, nat), why: whyNotVans(g, nat), cost: vansCost(), text: VANS_TEXT } } : {}),
     ...(doublesOn(g) ? {
       doubles: doublesOf(g, nat).map((d) => ({ id: d.id, name: d.name, of: d.of, since: d.since, text: theWords(`Double agent ${d.name}, in the ${g.nations[d.of]?.adj ?? 'enemy'} service since ${monthOf(d.since)}: they warn of every new ${g.nations[d.of]?.adj ?? 'enemy'} agent sent against you, and open ${g.nations[d.of]?.name ?? 'that country'}'s books.`) })),
       turnedHelp: TURNED_HELP,

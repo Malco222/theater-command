@@ -2064,6 +2064,18 @@ export interface Agent {
    * war with (intel.ts layNetwork), so that the options page can take the network back in the campaign's first month.
    */
   net?: boolean;
+  /**
+   * (Spycraft, release 2; Brian, 9 December 2026: yes to Night drop, Cover stories and Radio hunters. spycraft.ts.)
+   * drop: the month the agent was parachuted in, while the landing still counts. cover: the cover the agent works
+   * under, unset for plain. radio: 'rarely' for an agent who reports rarely, unset for often. recover: the month the
+   * agent took up a new cover abroad, quiet until the next. came: the month the agent arrived at once (a night drop, a
+   * press pass), so that it does not move on again before the next.
+   */
+  drop?: number;
+  came?: number;
+  cover?: 'diplomat' | 'journalist' | 'business';
+  radio?: 'rarely';
+  recover?: number;
 }
 
 /**
