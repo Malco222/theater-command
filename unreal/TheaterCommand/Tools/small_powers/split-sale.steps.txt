@@ -1,0 +1,17 @@
+# Split the sale on the 3D bargain card (release 2; Brian, 8 December 2026 23:03Z: "when both sides bid for your ore, you
+# can sell half to each"). Run with the release 2 ship list (it turns the switch on) beside -TheaterShots=<folder>
+# -TheaterSteps=<this file, an ABSOLUTE path>, in Brian's window (1441 by 878). Each step's picture is step-NNN.png.
+# Turkey, not Sweden: in this war Britain has no way to Sweden's ore by sea, so only Germany and Italy bid for it, and
+# the card's SELL HALF TO EACH stands dim with the reason. Turkey's chrome is bid for by both sides in October 1939.
+# A seller's own card opens itself once a month by its capital; the step player cannot press the card's drawn buttons,
+# so the split itself is held by the cloud's tests (tests/small-powers-r2.test.ts, Tools/bargains).
+
+# 001: Turkey, September 1939, seed 1
+start	TUR 1939-09 seed 1
+# 002: the opening flight skipped, as Space does
+key	space
+# 003-004: October 1939: the chrome's round is open, Germany, Britain, France and Canada bidding
+end-month
+look-at	Ankara middle
+# 005: closer: the card by Ankara, every bid with ACCEPT, and over SELL TO NOBODY the new SELL HALF TO EACH
+look-at	Ankara near
