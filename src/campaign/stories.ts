@@ -28,7 +28,7 @@ import { markBattle, markFallen, marksMonth } from './marked';
 import { roomAt } from './islands';
 import {
   type AirFleet, type Award, type BattleReport, type BomberRow, type BomberShot, type Cash, type Corps, type DiaryLine, type Fallen, type Fleet, type Game, type Moment,
-  type Region, type Rivalry, type Storied, type Stories, type UnitKind,
+  type Kind, type Region, type Rivalry, type Storied, type Stories, type UnitKind,
 } from './types';
 
 export interface HonourDef {
@@ -152,6 +152,12 @@ const corpsNamed = (g: Game, id: number | undefined): string =>
 /** Writes a line in a corps' diary from outside this file: what happened, where, and a number that goes with it. */
 export function noteCorps(g: Game, c: Corps, what: string, where: number, n?: number): void { note(g, c, what, where, n); }
 
+/** (Release 2, unitcards.ts) The arms a corps can be retrained as, in the order a diary line numbers them, and their words. */
+export const RETRAINED: Kind[] = ['inf', 'mtn', 'mot', 'arm', 'cav'];
+const RETRAINED_WORDS = ['infantry', 'mountain troops', 'motorised infantry', 'tanks', 'cavalry'];
+/** (Release 2, unitcards.ts) The battle specialties as a diary line numbers them (unitcards.json 'traits', in order). */
+const TRAIT_WORDS = ['street fighting', 'river crossing', 'winter fighting', 'fighting on rough ground'];
+
 /** One line of a diary as a sentence. */
 export function diaryText(g: Game, u: { kind?: unknown; ships?: unknown; ftr?: unknown }, line: DiaryLine): string {
   const [, what, where, n] = line;
@@ -196,6 +202,9 @@ export function diaryText(g: Game, u: { kind?: unknown; ships?: unknown; ftr?: u
     // (Release 2, unitcards.ts: veteran cadres, behind its switch.)
     case 'vetcadre': return `Formed at ${at} round veterans of ${corpsNamed(g, n)}.`;
     case 'gavecadre': return `Gave some of its veterans to a new corps forming at ${at}.`;
+    // (Release 2, unitcards.ts: retraining and battle specialties, behind their switches.)
+    case 'retrained': return `Retrained at ${at} as ${RETRAINED_WORDS[n ?? 0] ?? 'another arm'}.`;
+    case 'trait': return `Took up ${TRAIT_WORDS[n ?? 0] ?? 'a battle specialty'} as its specialty, at ${at}.`;
     case 'destroyed': return `Destroyed ${atIn('at')}.`;
     case 'surrendered': return `Laid down its arms at ${at}.`;
     case 'starved': return `Cut off and out of supply, laid down its arms at ${at}.`;
@@ -651,6 +660,7 @@ export function whyNoSchool(g: Game, c: Corps): string | null {
   if (c.kind === 'fort') return 'A fortress stays where it is.';
   if (c.school) return 'It is at the battle schools already.';
   if (c.leave !== undefined) return 'It is at home, out of the line, already.';
+  if (c.retrain) return 'It is retraining at home.';
   if (c.joint !== undefined) return "It marches with an ally's army, and takes that army's orders.";
   if (c.job) return 'Its engineers have work in hand here.';
   if (!atHome(g, c)) return "The battle schools are at home: the corps must stand on its own country's soil.";

@@ -404,7 +404,8 @@ export function runTurnAI(g: Game): void {
 
 export function canOrder(g: Game, c: Corps): boolean {
   // A corps sent home on a bond tour or to the schools takes no orders until it is back; nor does one at the battle schools this month.
-  if (c.dead || g.human === null || current(g) !== g.human || c.kind === 'fort' || c.leave !== undefined || c.school) return false;
+  // (And one retraining at home as another arm: release 2, unitcards.ts.)
+  if (c.dead || g.human === null || current(g) !== g.human || c.kind === 'fort' || c.leave !== undefined || c.school || c.retrain) return false;
   // (The far side: Vichy's corps that stayed at their posts in Indochina on the demand take no orders from Japan, pacific.ts atItsPost.)
   if (atItsPost(c)) return false;
   // An ally's corps that marches with the player's army takes his orders too (the grand campaign).

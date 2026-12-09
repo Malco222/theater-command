@@ -516,23 +516,26 @@ export const canRaise = (g: Game, nat: string, r: Region): boolean => isHome(g, 
  * Orders a new corps. The points are paid now; the corps arrives in a few months. 'revive' names a destroyed
  * formation on the memorial wall: the new corps is raised under its name and carries its colours.
  */
-export function orderCorps(g: Game, nat: string, kind: Kind, region: number, revive?: number): Build | null {
+export function orderCorps(g: Game, nat: string, kind: Kind, region: number, revive?: number, sized?: { divs: number; cost: number; months: number }): Build | null {
   const n = g.nations[nat];
   const spec = specOf(g, kind);
   const r = g.regions[region];
-  const cost = corpsCost(g, nat, kind);
+  // (Release 2, unitcards.ts 'Build your own corps', behind its switch: a corps of the player's own size, with its own
+  // price and months. Absent, the kind's own.)
+  const cost = sized ? sized.cost : corpsCost(g, nat, kind);
+  const divs = sized ? sized.divs : spec?.divs ?? 0;
   if (!n.alive || !spec || !r || !canRaiseKind(g, nat, r, kind) || n.pp < cost) return null;
   // In the grand campaign tanks and lorried infantry wait on the technology that makes them.
   if (locked(g, nat, `corps:${kind}`)) return null;
   // And every new corps is filled from the reserve of men: with none left, none is raised.
-  if (raisable(g, nat, spec.divs) < 1) return null;
+  if (raisable(g, nat, divs) < 1) return null;
   const old = revive !== undefined ? revivable(g, nat, kind).find((f) => f.id === revive) : undefined;
   if (revive !== undefined && !old) return null;
   n.pp -= cost;
-  drawMen(g, nat, spec.divs);
+  drawMen(g, nat, divs);
   // A support team is numbered apart from the corps (release 2), so no corps' number, nor the computer's tank cadence, moves.
   const name = old ? old.name : isTeam({ kind }) ? teamName(g, nat, kind as TeamKind) : corpsName(nat, kind, n.corpsNo++);
-  const b: Build = { id: g.nextBuild++, what: 'corps', kind, divs: spec.divs, name, region, ordered: g.turn, eta: g.turn + spec.months, cost };
+  const b: Build = { id: g.nextBuild++, what: 'corps', kind, divs, name, region, ordered: g.turn, eta: g.turn + (sized ? sized.months : spec.months), cost };
   if (old) b.revive = old.id;
   n.queue.push(b);
   return b;

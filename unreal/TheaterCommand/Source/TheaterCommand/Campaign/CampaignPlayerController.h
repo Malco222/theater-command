@@ -60,6 +60,16 @@ struct FRegionPanelInfo
 	int32 Revision = 0;
 };
 
+/** (Release 2, unitcards.ts) One button on a corps' card in the tray: RETRAIN AS an arm, or a battle specialty. */
+struct FCardPick
+{
+	FString Label;
+	FString Tip; // unlit: the rules' reason, word for word
+	FString Action; // what UnitCardOrder sends: 'retrain:<id>:<arm>', 'trait:<id>:<specialty>'
+	bool bLit = false;
+	bool bOn = false; // the specialty it has taken (this month, and so still changeable)
+};
+
 /** One corps of a picked-up army, as a card in the tray. */
 struct FTrayCard
 {
@@ -112,6 +122,16 @@ struct FTrayCard
 	FString RefillTip;
 	bool bRefillLit = false;
 	bool bRefillSent = false;
+	// (Release 2, unitcards.ts; Brian 9 December 2026 20:49Z "yes to add": retrain a corps, battle traits.) RETRAIN AS buttons
+	// where one can be ordered now; or, while it retrains, its line and CALL BACK in the month it was sent. The specialties
+	// to pick from for a veteran of his; the one it fights with as a brass tag (TraitTag, its line the tip).
+	TArray<FCardPick> RetrainPicks;
+	FString RetrainLine;
+	bool bRetraining = false;
+	bool bRetrainBack = false;
+	TArray<FCardPick> TraitPicks;
+	FString TraitTag;
+	FString TraitTip;
 	// (Release 2, breakup.ts) Its division tiles can be picked and split off (bCanBreak), or why not; the corps it could rejoin.
 	bool bCanBreak = false;
 	FString BreakWhy;

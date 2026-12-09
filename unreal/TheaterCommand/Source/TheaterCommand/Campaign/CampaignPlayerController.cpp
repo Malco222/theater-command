@@ -510,6 +510,13 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 				Now.bRushOrders ? TEXT("ON") : TEXT("OFF"), Now.bRushOrders);
 			Add(TEXT("refillrule"), TEXT("Refill from the card"), TEXT("A worn corps can be sent every man it is short of at once, for twice what the month's drafts cost. Press REFILL on its card in the army tray. The men reach it whole as your next month opens, if its supply line is open; if not, the money comes back. Only you order it: the computer's armies never do. It can be switched in any month."),
 				Now.bRefillCards ? TEXT("ON") : TEXT("OFF"), Now.bRefillCards);
+			// (Release 2, unitcards.ts; Brian 9 December 2026 20:49Z "yes to add": the second three unit card ideas.)
+			Add(TEXT("retrainrule"), TEXT("Retrain a corps"), TEXT("A corps standing quiet at home, in supply, can be retrained as another arm: infantry as tanks or lorried infantry, cavalry as motorised. Press its RETRAIN AS button on its card in the army tray. It keeps its name, its record and its men, and most of its experience; it pays a share of a new corps' price, and takes no orders for a few months. Driven from home or cut off meanwhile, the retraining is cut short and the money lost. Only you order it: the computer's armies never do. It can be switched in any month."),
+				Now.bRetrainCorps ? TEXT("ON") : TEXT("OFF"), Now.bRetrainCorps);
+			Add(TEXT("owncorpsrule"), TEXT("Build your own corps"), TEXT("Pick a new corps' size on its card on a town's TROOPS board, one division at a time with - and +, from one division to four. Each division costs its share of the price, and a corps bigger than its arm's usual takes a month longer for each extra division. Only you order it: the computer's armies raise theirs at the usual size. It can be switched in any month."),
+				Now.bOwnCorps ? TEXT("ON") : TEXT("OFF"), Now.bOwnCorps);
+			Add(TEXT("traitsrule"), TEXT("Battle traits"), TEXT("A corps that becomes a veteran learns one specialty: street fighting, river crossing, winter fighting, or rough ground (forest, hills, mountains, marsh). It fights 15% stronger where its trade applies, and keeps it while it stays seasoned. Pick yours on its card in the army tray. Every army's veterans learn one: the computer's by where they stand. This changes how campaigns turn out. It can be switched in any month."),
+				Now.bBattleTraits ? TEXT("ON") : TEXT("OFF"), Now.bBattleTraits);
 			// (Release 2, townqueue.ts; Brian 25 November 2026 13:41Z: "easy to manage the cities") What each town builds next, in order.
 			Add(TEXT("townqueuerule"), TEXT("Building queues"), TEXT("Each of your towns can be given its next buildings in order. At the opening of your month, once a town's builders are free and the treasury can pay, the next on its list is ordered for you at that day's price, as if you had pressed BUILD yourself. One the treasury cannot pay for yet waits at the head of its town's list. Your staff never touches a queue. It can be switched in any month."),
 				Now.bTownQueue ? TEXT("ON") : TEXT("OFF"), Now.bTownQueue);
@@ -809,7 +816,7 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the campaign, not with the options)
 	}
-	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule"))
+	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule") || Id == TEXT("retrainrule") || Id == TEXT("owncorpsrule") || Id == TEXT("traitsrule"))
 	{
 		// (Release 2) Earned names, fleet attacks and breaking corps up, in any month; supply columns, in the campaign's first month only (the rules say so if not).
 		if (FCampaignSession* Session = GetSession())
@@ -819,7 +826,8 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 			const bool bOn = Id == TEXT("nicknames") ? Now.bNickFlags : Id == TEXT("airnames") ? Now.bAirNames : Id == TEXT("fleetattackrule") ? Now.bFleetAttack : Id == TEXT("breakuprule") ? Now.bBreakUp : Id == TEXT("marked") ? Now.bMarkedOn : Id == TEXT("taskforcerule") ? Now.bTaskForce : Id == TEXT("fleetwhyrule") ? Now.bFleetWhy : Id == TEXT("rearguardrule") ? Now.bRearguard : Id == TEXT("teamsrule") ? Now.bSupportTeams : Id == TEXT("settledtownsrule") ? Now.bSettledTowns : Id == TEXT("pressedtanksrule") ? Now.bPressedTanks : Id == TEXT("crewrollrule") ? Now.bCrewRoll : Id == TEXT("diaryrule") ? Now.bWarDiary : Id == TEXT("heldlinerule") ? Now.bHeldLine : Id == TEXT("dumpfiresrule") ? Now.bDumpFires : Id == TEXT("truereachrule") ? Now.bTrueReachOn : Id == TEXT("wornoutrule") ? Now.bWornOut : Id == TEXT("hospitalsrule") ? Now.bFieldHospitals : Id == TEXT("interceptsrule") ? Now.bIntercepts : Id == TEXT("townqueuerule") ? Now.bTownQueue
 				: Id == TEXT("rearbridgesrule") ? Now.bRearBridges : Id == TEXT("shadowrule") ? Now.bShadowRule : Id == TEXT("voyagelogrule") ? Now.bVoyageLog : Id == TEXT("sailorsrule") ? Now.bSailors : Id == TEXT("ownwaterrule") ? Now.bOwnWater
 				: Id == TEXT("seaminesrule") ? Now.bSeaMines : Id == TEXT("heavyseasrule") ? Now.bHeavySeas : Id == TEXT("shadowrelayrule") ? Now.bShadowRelay : Id == TEXT("seekoncerule") ? Now.bSeekOnce : Id == TEXT("beatreachrule") ? Now.bBeatReach : Id == TEXT("atomrule") ? Now.bAtomBomb : Id == TEXT("carrierstrikerule") ? Now.bCarrierStrike : Id == TEXT("wingbydaterule") ? Now.bWingByDate : Id == TEXT("citydefencesrule") ? Now.bCityDefences : Id == TEXT("bargainsrule") ? Now.bBargains : Id == TEXT("splitsalerule") ? Now.bSplitSale : Id == TEXT("borderwatchrule") ? Now.bBorderWatch : Id == TEXT("surplusrule") ? Now.bSurplusArms
-				: Id == TEXT("vetcadresrule") ? Now.bVetCadres : Id == TEXT("rushrule") ? Now.bRushOrders : Id == TEXT("refillrule") ? Now.bRefillCards : Now.bColumnsOn;
+				: Id == TEXT("vetcadresrule") ? Now.bVetCadres : Id == TEXT("rushrule") ? Now.bRushOrders : Id == TEXT("refillrule") ? Now.bRefillCards
+				: Id == TEXT("retrainrule") ? Now.bRetrainCorps : Id == TEXT("owncorpsrule") ? Now.bOwnCorps : Id == TEXT("traitsrule") ? Now.bBattleTraits : Now.bColumnsOn;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
 				const bool bBreakUpRow = Id == TEXT("breakuprule");
@@ -2782,6 +2790,56 @@ namespace
 				: Unit.RefillWhy.IsEmpty()
 					? FString::Printf(TEXT("Send it every man it is short of now, for %s: twice what the month's drafts cost, but all at once and over their monthly limit. They reach it as your next month opens, if its supply line is still open; if not, the money comes back. New men thin out what it has learned, as drafts do."), *Price)
 					: Unit.RefillWhy;
+		}
+		// (Release 2, unitcards.ts: retrain a corps.) Only where the rules sent it: the switch on, his own corps of an arm that
+		// can be retrained. RETRAIN AS buttons only where one can be ordered now (a quiet month at home), so that a card in the
+		// line is not crowded with unlit ones; while it retrains, its line, and CALL BACK in the month it was sent.
+		Card.RetrainPicks.Reset();
+		Card.RetrainLine.Reset();
+		Card.bRetraining = Unit.bRetraining;
+		Card.bRetrainBack = false;
+		if (Unit.bRetrainKnown && !Card.bLook)
+		{
+			if (Unit.bRetraining)
+			{
+				Card.RetrainLine = FString::Printf(TEXT("Retraining as %s: ready %s"), *Unit.RetrainWord, *Unit.RetrainDue);
+				Card.bRetrainBack = Unit.bRetrainBack;
+				if (Card.NoOrders.IsEmpty())
+				{
+					Card.NoOrders = Unit.NoOrders;
+				}
+			}
+			else if (Unit.RetrainTo.ContainsByPredicate([](const FCorpsChoice& Arm) { return Arm.bOk; }))
+			{
+				for (const FCorpsChoice& Arm : Unit.RetrainTo)
+				{
+					FCardPick& Pick = Card.RetrainPicks.AddDefaulted_GetRef();
+					const FString Price = FText::AsNumber(Arm.Cost).ToString();
+					Pick.Label = FString::Printf(TEXT("%s %s"), Arm.Card.IsEmpty() ? *Arm.Word.ToUpper() : *Arm.Card, *Price);
+					Pick.Action = FString::Printf(TEXT("retrain:%d:%s"), Unit.Id, *Arm.Key);
+					Pick.bLit = Arm.bOk;
+					Pick.Tip = Arm.bOk
+						? FString::Printf(TEXT("Retrain it here as %s, for %s: %d month%s out of the line, taking no orders. It keeps its name, its record and its men, and comes back %s. Driven from home or cut off before then, the retraining is cut short and the money lost. Called back this month, the money comes back."), *Arm.Word, *Price, Arm.Months, Arm.Months == 1 ? TEXT("") : TEXT("s"), *Arm.Grade.ToLower())
+						: Arm.Why;
+				}
+			}
+		}
+		// (Release 2, unitcards.ts: battle traits.) The specialty it fights with, as a tag; the four to pick from for a veteran of his.
+		Card.TraitPicks.Reset();
+		Card.TraitTag = Unit.TraitName.ToUpper();
+		Card.TraitTip = Unit.TraitText;
+		if (!Card.bLook)
+		{
+			for (const FCorpsChoice& Trade : Unit.Traits)
+			{
+				FCardPick& Pick = Card.TraitPicks.AddDefaulted_GetRef();
+				Pick.Label = Trade.bOn ? FString::Printf(TEXT("\u2713 %s"), *Trade.Card) : Trade.Card;
+				Pick.Action = FString::Printf(TEXT("trait:%d:%s"), Unit.Id, *Trade.Key);
+				Pick.bLit = Trade.bOk;
+				Pick.bOn = Trade.bOn;
+				Pick.Tip = Trade.bOn ? FString::Printf(TEXT("%s: %s It can be changed until your month ends."), *Trade.Word, *Trade.Text)
+					: Trade.bOk ? FString::Printf(TEXT("%s: %s A corps learns one trade, and keeps it while it stays seasoned."), *Trade.Word, *Trade.Text) : Trade.Why;
+			}
 		}
 	}
 }

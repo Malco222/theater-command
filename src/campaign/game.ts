@@ -2,7 +2,7 @@
 // battle is auto-resolved, and how a nation falls. The same battle maths will sit under
 // the playable 3D battles later, so that skipping a battle and fighting it are the same fight.
 
-import { refillMonth } from './unitcards';
+import { refillMonth, retrainMonth, traitAttackMul, traitDefenceMul, traitMonth, traitNamesOf } from './unitcards';
 import { FORT_XP, crewFed, crewMonth, fortsMonth, portStores } from './fortrows';
 import capData from '../../data/campaign/capitulations.json';
 import { chartDist, chartDist2 } from './wrap';
@@ -1989,6 +1989,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   let tooSteep = 0, noBridge = 0, overBridges = 0, inBoats = 0, sneaked = false, giftA = 1, giftD = 1, shortA = 1, shortD = 1, spied = '', streets = false;
   // (Release 2, wornout.ts) The most any corps of each side has lost of its edge to its months in the line: 0 with the switch off.
   let spentA = 0, spentD = 0;
+  // (Release 2, unitcards.ts) The most a veteran's battle specialty adds on each side: exactly 1 with the switch off.
+  let specA = 1, specD = 1;
   // (Brian, 22 November, release 2: 'Busier, mostly watchers'.) An enemy watcher on the player's ground that mapped its defences.
   let watched: { nat: string; by: string; found: boolean; mul: number } | null = null;
   // Armies that have outrun their railhead: how far the worst of them is from it, and what it is worth there.
@@ -2063,6 +2065,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     if (wide && sneakOn(g, c.nat, target.ctrl)) { p *= RELATIONS.sneak.attack; sneaked = true; }
     // What its nation does best, and what it is itself if it is one of the nation's special formations (the grand campaign).
     if (wide) { const gift = traitAttack(g, c, target, !land); if (gift !== 1) { p *= gift; giftA = Math.max(giftA, gift); } }
+    // (Release 2, unitcards.ts, behind its switch) A veteran corps' battle specialty, where the fight is its trade.
+    if (wide && c.trait) { const spec = traitAttackMul(g, c, target, town, land); if (spec !== 1) { p *= spec; specA = Math.max(specA, spec); } }
     // Tanks without fuel and troops without shells: a nation whose depots are empty fights weaker (the grand campaign).
     if (wide) { const short = shortAttack(g, c); if (short !== 1) { p *= short; shortA = Math.min(shortA, short); } }
     // An agent at work in the province has mapped its defences for the attackers (the grand campaign).
@@ -2155,6 +2159,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
       if (head.defence < 1) { p *= head.defence; roadD = Math.max(roadD, head.road); railD = Math.min(railD, head.defence); }
     }
     if (wide) { const gift = traitDefence(g, d, target); if (gift !== 1) { p *= gift; giftD = Math.max(giftD, gift); } }
+    if (wide && d.trait) { const spec = traitDefenceMul(g, d, target, town); if (spec !== 1) { p *= spec; specD = Math.max(specD, spec); } }
     if (wide) { const short = shortDefence(g, d); if (short !== 1) { p *= short; shortD = Math.min(shortD, short); } }
     p *= heart(d);
     if (d.spent) { p *= edge(d); spentD = Math.max(spentD, d.spent); }
@@ -2479,6 +2484,14 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     lines.push({
       label: 'Abilities and technology', value: [a.length ? `Attacking: ${say(a)}` : '', d.length ? `Defending: ${say(d)}` : ''].filter(Boolean).join('. '),
       effect: [giftA !== 1 ? `Attack up as much as ${Math.round((giftA - 1) * 100)}% for the corps it covers` : '', giftD !== 1 ? `${giftA !== 1 ? 'defence' : 'Defence'} up as much as ${Math.round((giftD - 1) * 100)}% for the corps it covers` : ''].filter(Boolean).join(', '),
+    });
+  }
+  // (Release 2, unitcards.ts) Battle specialties: said only where a veteran's trade told in this fight.
+  if (specA > 1 || specD > 1) {
+    const a = specA > 1 ? traitNamesOf(g, attackers, (c) => traitAttackMul(g, c, target, town, land)) : [], d = specD > 1 ? traitNamesOf(g, defenders, (c) => traitDefenceMul(g, c, target, town)) : [];
+    lines.push({
+      label: 'Battle specialty', value: [a.length ? `Attacking: ${a.join(', ')}` : '', d.length ? `Defending: ${d.join(', ')}` : ''].filter(Boolean).join('. '),
+      effect: [specA > 1 ? `Attack up ${Math.round((specA - 1) * 100)}% for those corps` : '', specD > 1 ? `${specA > 1 ? 'defence' : 'Defence'} up ${Math.round((specD - 1) * 100)}% for those corps` : ''].filter(Boolean).join(', '),
     });
   }
   if (shortA < 1 || shortD < 1) {
@@ -6540,6 +6553,10 @@ export function startPhase(g: Game, nat: string): void {
     wearMonth(g, c, had, schooled);
     // (Release 2, wornout.ts, behind its switch) Its months in the line wear its edge down; a month at rest brings it back.
     wornMonth(g, c);
+    // (Release 2, unitcards.ts, behind their switches) A corps retraining at home goes on with it, finishes as its new
+    // arm, or is cut short; a veteran's battle specialty is taken, or lost to green drafts. Nothing with none set.
+    const training = retrainMonth(g, c);
+    traitMonth(g, c, knew);
     c.fought = false;
     if (c.blows !== undefined) delete c.blows;
     if (c.gaveWay) delete c.gaveWay;
@@ -6550,6 +6567,8 @@ export function startPhase(g: Game, nat: string): void {
     if (c.town) c.ap = 0;
     // A withered island garrison only defends: it neither attacks, marches nor sails (ruling 173(e), rider (o)(3)).
     if (far && withered(g, c)) c.ap = 0;
+    // A corps retraining at home takes no orders until it is done (release 2, unitcards.ts).
+    if (training) c.ap = 0;
   });
   if (drafted_ > 0) drawMen(g, nat, drafted_);
   if (menRules(g) && nat === g.human) {
