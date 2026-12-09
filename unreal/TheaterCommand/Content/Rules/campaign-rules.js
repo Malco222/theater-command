@@ -129360,7 +129360,7 @@ ${standing6}`,
     return {
       id: "abroad",
       title: "ARMS AND THE BORDER",
-      headline: buys && watchable ? "Older arms from the great powers, and a watch on your frontier" : buys ? "Older arms from the great powers" : "A watch on your frontier",
+      headline: buys && watchable ? "Old arms from abroad, a watch at home" : buys ? "Old arms from the great powers" : "A watch on your frontier",
       note: "Every country plays by the same rules.",
       top,
       sections
