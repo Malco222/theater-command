@@ -11,9 +11,9 @@ key	space
 click-mark	Berlin
 # 004: TROOPS with the army still in hand: the note says the board waits for the foot of the screen, with the button
 press	TROOPS
-# 005: the button: the army is put down and the board stands beside the panel (Berlin's nine cards, wider rows)
+# 005: the button: the army is put down and the board stands beside the panel (Berlin's eight cards, wider rows)
 press	PUT THE ARMY DOWN
-# 006: a mountain corps raised: ten cards on the NOW shelf
+# 006: a mountain corps raised: nine cards on the NOW shelf
 press	Mountain
 # 007: XIX Corps' army in hand: its division cards, short of the small map
 select-unit	XIX Corps
