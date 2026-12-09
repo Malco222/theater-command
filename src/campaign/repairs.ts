@@ -8,7 +8,7 @@
 
 import { DAMAGE, battlePoints, damageCity, damageKey, damageOf, damageRules, damageWords, lastHit, raidPoints, setDamage, shellCityPoints, shellPoints, siegeGunPoints, townRaidPoints, type FightKind } from './citydamage';
 import { income, provinceYield } from './economy';
-import { townMoney } from './buildings';
+import { bombBuildings, townMoney } from './buildings';
 import { besieged } from './siege';
 import { byHand } from './depth';
 import { townName, townSize, type TownSize } from './towns';
@@ -72,7 +72,13 @@ export interface CityHit { region: number; added: number; now: number; worth: nu
 /** Damages a town by a hit of this kind and weight. Null outside the rules or where it did nothing. */
 export function cityHit(g: Game, r: Region, kind: HitKind, weight: number, stopped = 0, night = false): CityHit | null {
   if (!damageRules(g)) return null;
-  return hurt(g, r, hitPoints(kind, weight, stopped, night));
+  const hit = hurt(g, r, hitPoints(kind, weight, stopped, night));
+  // (Bombed buildings, release 2: the bombs of a raid on a town may bring one of its buildings down a level.)
+  if (hit && (kind === 'raid' || kind === 'town')) {
+    const fell = bombBuildings(g, r, hit.added);
+    if (fell) hit.words += ` ${fell}`;
+  }
+  return hit;
 }
 
 /**

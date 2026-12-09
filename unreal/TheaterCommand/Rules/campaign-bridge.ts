@@ -174,7 +174,7 @@ import grandData from '../../../data/campaign/grand.json';
 import setupBook from '../../../data/campaign/setup-1939.json';
 import { turnToDate } from '../../../src/core/ticket';
 import { TRADE as TRADE_RULES, dealsOf as tradeDealsOf, housesOf as tradeHousesOf, tradePath as tradePathOf, tradeRules as tradeIsOn, whyNoTrade as whyNoTradeWith } from '../../../src/campaign/trade';
-import { civicAdvice, civicLine, civicReady, civicSum as civicSumOf, hospitalNear, setSettledTowns, settledTownsOn, townMoney } from '../../../src/campaign/buildings';
+import { CIVIC, bombedOn, buyYard, civicAdvice, civicLine, civicReady, civicSum as civicSumOf, gangsAt, hasYard, hospitalNear, setBombed, setSettledTowns, setTitles, setYards, settledTownsOn, titlesOn, townMoney, townTitles, whyNotYard, yardsOn } from '../../../src/campaign/buildings';
 import { addQueue, dropQueue, nextQueued, queueHeads, queueOf, queuedAt, queuedName, setTownQueue, townQueueOn, whyNotQueue } from '../../../src/campaign/townqueue';
 import { cityDefences, cityDefencesOn, flakGroundOn, lightsAt, radarLays, setCityDefences, townWorksAt } from '../../../src/campaign/citydefences';
 // (Rules 84.3.3) FIRST COMMAND: the first hour's ten staff notes, one list for both games.
@@ -1141,6 +1141,8 @@ function drawView(step = false) {
     beatReach: beatReachOn(s),
     // (Release 2, buildings.ts) Whether a conquered town can put up every kind of building once it has settled.
     settledTowns: settledTownsOn(s),
+    // (Release 2, buildings.ts; Brian 9 December 2026) A second builders' yard, town titles, bombed buildings.
+    secondYard: yardsOn(s), townTitles: titlesOn(s), bombedBuildings: bombedOn(s),
     // (Release 2, pressed.ts) Whether captured tanks are pressed into service; (airpages.ts) whether a bomber group's page has THE CREWS.
     pressedTanks: pressedOn(s),
     crewRoll: crewRollOn(s),
@@ -7205,15 +7207,21 @@ interface BoardCard {
   key: string; kind: 'civic' | 'works'; pic: string; name: string; label: string;
   cost: number; months: number; gain: number; does: string; tip: string;
   ok: boolean; poor: boolean; why: string; when: string; act: string; shelf: 'money' | 'forces' | 'not'; best: boolean;
+  /** (Release 2, Brian 9 December 2026) A level in rubble, rebuilt for less; the title this level earns the town ('MARKET TOWN'), or ''. */
+  repair: boolean; title: string;
 }
+/** (A second builders' yard) The town's yard as the board shows it: null where the switch is off or the town is too small for one. */
+interface BoardYard { has: boolean; gangs: number; cost: number; ok: boolean; poor: boolean; why: string; when: string; act: string; tip: string }
 interface BuildBoard {
   region: number; town: string; province: string; size: string; nation: string; up: boolean;
   money: number; net: number; free: number;
-  plots: { s: 'built' | 'going' | 'free'; line: string; name: string; level: number; months: number }[];
+  plots: { s: 'built' | 'going' | 'free' | 'rubble'; line: string; name: string; level: number; months: number; rubble: number }[];
   works: { label: string; value: string }[];
   going: string[];
   cards: BoardCard[];
-  towns: { region: number; town: string; free: number; can: number; here: boolean }[];
+  towns: { region: number; town: string; free: number; can: number; here: boolean; title: string }[];
+  /** (Town titles) The titles this town carries ('Market town'); (a second builders' yard) its yard, or null. */
+  titles: string[]; yard: BoardYard | null; gangs: number;
 }
 
 /** Each kind of town building and works in a few words, for its card: what it does where it earns nothing. */
@@ -7250,12 +7258,14 @@ function buildBoard(s: Game, at: number): BuildBoard | null {
     const does = gain > 0 ? (o.line === 'hall' ? 'a month, and favour' : 'a month') : BOARD_DOES[o.line] ?? (o.effect || o.blurb);
     const back = paybackWords(cost, o.months, gain);
     const why = !up ? 'It is not your month.' : o.poor ? `${cash(Math.max(1, cost - money))} short.${sayMoney(cost, true)}` : o.why ?? '';
+    const repair = !!o.repair;
     cards.push({
-      key: `civic:${o.line}`, kind: 'civic', pic: o.line, name: o.label, label: `${o.name.toUpperCase()}  ·  LEVEL ${o.level} OF 3`,
+      key: `civic:${o.line}`, kind: 'civic', pic: o.line, name: o.label, label: `${o.name.toUpperCase()}  ·  ${repair ? 'REBUILD ' : ''}LEVEL ${o.level} OF 3`,
       cost, months: o.months, gain, does,
-      tip: `${cash(cost)}, and it is up in ${monthsWords(o.months)}. ${o.effect}${gain > 0 ? ` In all it adds about ${cash(gain)} a month to what is left.` : ''}${back ? ` It pays for itself in ${back}.` : ''}${o.level === 1 ? ' It takes a free plot.' : ''}`,
+      tip: `${repair ? 'The bombs brought it down: it is rebuilt out of the rubble at half the price, in half the time. ' : ''}${cash(cost)}, and it is up in ${monthsWords(o.months)}. ${o.effect}${gain > 0 ? ` In all it adds about ${cash(gain)} a month to what is left.` : ''}${back ? ` It pays for itself in ${back}.` : ''}${o.level === 1 && !repair ? ' It takes a free plot.' : ''}`,
       ok: up && o.why === null, poor: o.poor, why, when: o.poor || o.why === null ? savedBy(s, money, net, cost).when : '',
       act: `civic:${region}:${o.line}`, shelf: !open ? 'not' : gain > 0 ? 'money' : 'forces', best: false,
+      repair, title: o.title ? o.title.toUpperCase() : '',
     });
   }
   // The arsenal's works for the town: factories, the shipyard, guns, airfields, searchlights and fortifications.
@@ -7274,7 +7284,7 @@ function buildBoard(s: Game, at: number): BuildBoard | null {
       cost, months: o.months, gain, does,
       tip: `${cash(cost)}, and it is ready in ${monthsWords(o.months)}. ${o.blurb}${gain > 0 ? ` It adds about ${cash(gain)} a month to what is left${atPeace ? ', and about twice that once the country is at war: at peace industry runs at half speed' : ''}.` : ''}${back ? ` It pays for itself in ${back}.` : ''}${o.upkeep ? ` It costs ${cash(shown(o.upkeep))} a month to man.` : ''}${o.note ? ` ${o.note}` : ''} Works need no plot.`,
       ok: up && here && !o.why, poor: here && o.poor, why, when: open ? savedBy(s, money, net, cost).when : '',
-      act: o.key, shelf: !open ? 'not' : gain > 0 ? 'money' : 'forces', best: false,
+      act: o.key, shelf: !open ? 'not' : gain > 0 ? 'money' : 'forces', best: false, repair: false, title: '',
     });
   }
   // (an airfield is offered as a field strip or as concrete, whichever this ground takes: the one that cannot be had is left off)
@@ -7286,13 +7296,13 @@ function buildBoard(s: Game, at: number): BuildBoard | null {
   if (best) best.best = true;
   cards.sort((a, b) => (a.shelf === b.shelf ? (a.shelf === 'money' ? a.cost / a.gain - b.cost / b.gain : 0) : ['money', 'forces', 'not'].indexOf(a.shelf) - ['money', 'forces', 'not'].indexOf(b.shelf)));
   const lv = (n: number): string => (n > 0 ? `level ${n}` : 'none');
-  const yard = yardLevel(s, r);
+  const slips = yardLevel(s, r);
   const works = [
     { label: 'Factories', value: String(r.fac) },
     { label: 'Airfields', value: lv(workLevel(s, 'field', region)) },
     { label: 'Anti-aircraft guns', value: lv(workLevel(s, 'aa', region)) },
     { label: 'Fortifications', value: lv(r.fort?.lv ?? 0) },
-    { label: 'Harbour', value: !r.port ? 'none' : yard > 0 ? `shipyard ${yard}` : 'quays' },
+    { label: 'Harbour', value: !r.port ? 'none' : slips > 0 ? `shipyard ${slips}` : 'quays' },
   ];
   const book = ordersBookOf(s);
   const going = me.queue.filter((b) => b.region === region && (b.what === 'civic' || b.what === 'work')).sort((a, b) => a.eta - b.eta)
@@ -7300,11 +7310,25 @@ function buildBoard(s: Game, at: number): BuildBoard | null {
   const pays = new Map<number, number>(L.provinces.map((p) => [p.id, p.total]));
   const towns = s.regions.filter((x) => x.ctrl === me.id).map((x) => ({ x, t: townBuildings(s, x.id) })).filter(({ t: tb }) => !!tb && tb.mine && tb.plots.length > 0)
     .sort((a, b) => (pays.get(b.x.id) ?? 0) - (pays.get(a.x.id) ?? 0) || a.x.id - b.x.id)
-    .map(({ x, t: tb }) => ({ region: x.id, town: tb!.town, free: tb!.free, can: tb!.offers.filter((o) => o.why === null || o.poor).length, here: x.id === region }));
+    .map(({ x, t: tb }) => ({ region: x.id, town: tb!.town, free: tb!.free, can: tb!.offers.filter((o) => o.why === null || o.poor).length, here: x.id === region, title: townTitles(s, x.id)[0]?.title ?? '' }));
+  // (A second builders' yard: offered at a city or a capital with the switch on; once it stands, the board says so.)
+  let yard: BoardYard | null = null;
+  const yardWhy = whyNotYard(s, me.id, region);
+  if (yardsOn(s) && (hasYard(s, region) || yardWhy === null)) {
+    const has = hasYard(s, region), cost = shown(CIVIC.yard.cost), poor = !has && cost > money;
+    yard = {
+      has, gangs: gangsAt(s, region), cost, ok: up && !has && !poor, poor, act: `civic:${region}:yard`,
+      why: has ? '' : !up ? 'It is not your month.' : poor ? `${cash(Math.max(1, cost - money))} short.${sayMoney(cost, true)}` : '',
+      when: has ? '' : savedBy(s, money, net, cost).when,
+      tip: has ? `${t.town} keeps two gangs of builders: two of its buildings go up at the same time, never two levels of one kind.`
+        : `A second builders' yard at ${t.town}: ${cash(cost)}, paid once. Two of its buildings then go up at the same time, never two levels of one kind. Only a city or a capital can keep two gangs.`,
+    };
+  }
   return {
     region, town: t.town, province: r.name, size: t.size, nation: me.name, up, money, net, free: t.free,
-    plots: t.plots.map((p) => ({ s: !p.line ? 'free' as const : p.building ? 'going' as const : 'built' as const, line: p.line ?? '', name: p.line ? (p.level > 0 ? p.label : p.name) : 'Free plot', level: p.level, months: p.building ? Math.max(0, p.due - s.turn) : 0 })),
+    plots: t.plots.map((p) => ({ s: !p.line ? 'free' as const : p.building ? 'going' as const : p.level <= 0 && (p.rubble ?? 0) > 0 ? 'rubble' as const : 'built' as const, line: p.line ?? '', name: p.line ? (p.level > 0 ? p.label : p.name) : 'Free plot', level: p.level, months: p.building ? Math.max(0, p.due - s.turn) : 0, rubble: p.rubble ?? 0 })),
     works, going, cards, towns,
+    titles: townTitles(s, region).map((x) => x.title), yard, gangs: gangsAt(s, region),
   };
 }
 
@@ -8100,6 +8124,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     }
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'civic' && part[2] === 'yard') {
+    // (Release 2, a second builders' yard) Paid once, at one of the player's cities, from the BUILD board.
+    const at = Number(part[1]);
+    const me = s.human, r = s.regions[at];
+    const why = !me ? 'There is no player.' : !humanUp(s) ? 'It is not your month.' : whyNotYard(s, me, at) ?? (s.nations[me].pp < CIVIC.yard.cost ? 'The treasury cannot cover it.' : null);
+    ok = !why && !!me && buyYard(s, me, at);
+    note = ok ? `${townName(r)} has a second builders' yard: two of its buildings can go up at the same time from now.` : why ?? 'That cannot be built now.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'civic') {
     // A building ordered in one of the player's towns.
     const at = Number(part[1]);
@@ -8513,6 +8546,31 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = settledTownsOn(s)
       ? 'Conquered towns settle: a few months after you take a town, every kind of building and works can go up there. Its schools, drill grounds and trade houses then serve you as at home; its pay stays at the conquered share.'
       : 'Conquered towns stay as they were: of the buildings only administration and medicine can go up there, and no factories, shipyards or fortifications.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  // (Release 2, buildings.ts; Brian 9 December 2026 18:14Z, "yes to 1 and 2": three ideas for a town's buildings, each switched in any month.)
+  if (part[0] === 'secondyardrule') {
+    setYards(s, part[1] === 'on');
+    ok = true;
+    note = yardsOn(s)
+      ? `A city or a capital can be given a second builders' yard for ${shown(CIVIC.yard.cost).toLocaleString('en-US')}, paid once: two of its buildings then go up at the same time, never two levels of one line. Press SECOND YARD on its BUILD board.`
+      : 'Every town puts up one building at a time. A yard already paid for stays with its town and works again if this is switched back on.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'towntitlesrule') {
+    setTitles(s, part[1] === 'on');
+    ok = true;
+    note = titlesOn(s)
+      ? 'A town with all three buildings of one kind (a market hall, a merchant quarter and an exchange) earns a title, such as market town, college town or garrison town, and that kind of building does a fifth more there. The title shows on the BUILD board.'
+      : 'Towns carry no titles, and every building does as much in one town as in another of its size.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'bombedbuildingsrule') {
+    setBombed(s, part[1] === 'on');
+    ok = true;
+    note = bombedOn(s)
+      ? "A heavy bombing raid can bring one of a town's buildings down a level. What came down lies in rubble and is rebuilt for half its price, in half the time. Farms lie outside the towns and are never hit."
+      : "Bombs damage a town's pay until it is repaired, but its buildings stand.";
     return { ok, note, fly, flies, open, view: view() };
   }
   // (The UI director's words for the notes below, 27 Nov 2026 16:03Z: ui-director/units-decide-true-reach-rows-UI-MARKS.md, "True reach as built".)
@@ -9852,6 +9910,10 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   fleetwhyrule: (s) => { setFleetWhy(s, true); return fleetWhyOn(s); },
   teamsrule: (s) => { setTeams(s, true); return teamsOn(s); },
   settledtownsrule: (s) => { setSettledTowns(s, true); return settledTownsOn(s); },
+  // (Release 2, buildings.ts; Brian 9 December 2026: three ideas for a town's buildings, switched in any month, so an older war takes them too.)
+  secondyardrule: (s) => { setYards(s, true); return yardsOn(s); },
+  towntitlesrule: (s) => { setTitles(s, true); return titlesOn(s); },
+  bombedbuildingsrule: (s) => { setBombed(s, true); return bombedOn(s); },
   // (Release 2, townqueue.ts: a queue for a town, switched in any month, so an older war takes it too.)
   townqueuerule: (s) => { setTownQueue(s, true); return townQueueOn(s); },
   citydefencesrule: (s) => { setCityDefences(s, true); return cityDefencesOn(s); },
