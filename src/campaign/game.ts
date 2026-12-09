@@ -2,6 +2,7 @@
 // battle is auto-resolved, and how a nation falls. The same battle maths will sit under
 // the playable 3D battles later, so that skipping a battle and fighting it are the same fight.
 
+import { refillMonth } from './unitcards';
 import { FORT_XP, crewFed, crewMonth, fortsMonth, portStores } from './fortrows';
 import capData from '../../data/campaign/capitulations.json';
 import { chartDist, chartDist2 } from './wrap';
@@ -6453,7 +6454,10 @@ export function startPhase(g: Game, nat: string): void {
   // can reach it; the drafts then fill only what they leave short. Cut off, some of the waiting wounded are lost.
   if (hospOn(g)) for (const c of army) if (c.wd) woundedMonth(g, c, c.supplied && !stored.has(c) && !shutIn(g, c) && !inPocket(g, c), (c.full ?? 1) * ownShare(c) - c.str, hospitalNear(g, c, friendlyTo));
   // A volunteer legion's drafts come from its own home's reserve, not the patron's (legions.ts; release 2, switched off in release 1).
-  const want = army.map((c) => (c.vol ? 0 : wantOf(c)));
+  // (Release 2, unitcards.ts, behind its switch) Replacements the player sent from a corps' card reach it first, all at
+  // once, where its supply line reaches it; that corps asks the month's drafts for nothing more. None sent: nothing.
+  const refilled = refillMonth(g, nat, (c) => c.supplied && !stored.has(c) && !shutIn(g, c) && !inPocket(g, c));
+  const want = army.map((c) => (c.vol || refilled.has(c.id) ? 0 : wantOf(c)));
   const volWant = army.map((c) => (c.vol ? wantOf(c) : 0));
   const asked = want.reduce((s, x) => s + x, 0);
   // The month's class comes of age and joins the reserve, and the men the armies ask for are taken from it (the

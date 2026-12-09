@@ -106,6 +106,12 @@ struct FTrayCard
 	bool bSchoolLit = false;
 	bool bAtSchool = false; // at the schools: it takes no orders, but its card still takes the press of BRING BACK
 	// ---- (end of the battle schools)
+	// (Release 2, unitcards.ts: refill from the card.) REFILL with its price, or TAKE BACK while the replacements are on
+	// their way; unlit, the rules' reason is its tip. No label, no button: the switch off, a corps not his, or one at full strength.
+	FString RefillLabel;
+	FString RefillTip;
+	bool bRefillLit = false;
+	bool bRefillSent = false;
 	// (Release 2, breakup.ts) Its division tiles can be picked and split off (bCanBreak), or why not; the corps it could rejoin.
 	bool bCanBreak = false;
 	FString BreakWhy;
@@ -987,6 +993,12 @@ public:
 	void ToggleDrafts();
 	/** (Release 2: the battle schools.) A corps card's SEND TO SCHOOL, or its BRING BACK while the corps is there. */
 	void SchoolCorps(int32 CorpsId);
+	/**
+	 * (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z) An order from a unit card: VETERANS on a raise card
+	 * ("vetraise:<kind>", in the town in view), RUSH on a forming card ("rush:<order id>"), REFILL or TAKE BACK on a
+	 * corps card ("refill:<corps id>", "refill:back:<corps id>"). The rules say yes or why not.
+	 */
+	void UnitCardOrder(const FString& Action);
 	/** On the eve of war: the army is placed as the staff advises. */
 	void PlaceByPlan();
 	bool HasEvePlan() const;

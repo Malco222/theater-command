@@ -11579,7 +11579,9 @@ namespace
 				const FString When = Order.Months <= 0 ? FString(TEXT("ready now")) : FString::Printf(TEXT("ready %s"), *Order.Due);
 				const FString Left = Order.Months <= 0 ? FString(TEXT("now")) : FString::Printf(TEXT("%d mo left"), Order.Months);
 				Now.Cards.Add(SNew(SBox).WidthOverride(CardWide)
-					.ToolTipText(FText::FromString(FString::Printf(TEXT("%s%s\nForming here: %s."), *Order.Name, Order.Words.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" (%s)"), *Order.Words), *When)))
+					.ToolTipText(FText::FromString(FString::Printf(TEXT("%s%s\nForming here: %s.%s%s"), *Order.Name, Order.Words.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" (%s)"), *Order.Words), *When,
+						Order.VetFrom.IsEmpty() ? TEXT("") : *FString::Printf(TEXT("\nRound veterans of %s."), *Order.VetFrom),
+						Order.Rushed <= 0 ? TEXT("") : *FString::Printf(TEXT("\nRushed %d month%s sooner."), Order.Rushed, Order.Rushed == 1 ? TEXT("") : TEXT("s")))))
 					[
 						SNew(SBorder).BorderImage(&Look.Ghost).Padding(FMargin(5.0f, 5.0f, 5.0f, 6.0f))
 						[
@@ -11623,6 +11625,28 @@ namespace
 								})
 								[
 									SNew(STextBlock).Text(FText::FromString(TEXT("TAKE BACK"))).Font(SmallCaps()).ColorAndOpacity(Muted)
+								]
+							]
+							// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z: "Rush order".) A month sooner, for its price;
+							// unlit with the rules' reason once it cannot go faster. Only where the rules sent it: the switch on.
+							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 4.0f, 0.0f, 0.0f)
+							[
+								SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(7.0f, 2.0f)).IsFocusable(false)
+								.Visibility(Order.bRushKnown && (Order.RushLeft > 0 || Order.Rushed > 0) ? EVisibility::Visible : EVisibility::Collapsed)
+								.IsEnabled(Order.RushWhy.IsEmpty())
+								.ToolTipText(FText::FromString(Order.RushWhy.IsEmpty()
+									? FString::Printf(TEXT("Bring it on a month sooner, for %s. It starts a little greener for the time it does not spend on the ranges. %d more month%s can be cut."), *FText::AsNumber(Order.RushCost).ToString(), Order.RushLeft, Order.RushLeft == 1 ? TEXT("") : TEXT("s"))
+									: Order.RushWhy))
+								.OnClicked_Lambda([this, Id = Order.Id]()
+								{
+									if (Controller.IsValid())
+									{
+										Controller->UnitCardOrder(FString::Printf(TEXT("rush:%d"), Id));
+									}
+									return FReply::Handled();
+								})
+								[
+									SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("RUSH %s"), *FText::AsNumber(Order.RushCost).ToString()))).Font(SmallCaps()).ColorAndOpacity(Order.RushWhy.IsEmpty() ? BrightBrass : Faint)
 								]
 							]
 						]
@@ -11669,62 +11693,92 @@ namespace
 						]
 					];
 				}
-				Raise.Cards.Add(SNew(SBox).WidthOverride(CardWide)
-					[
-						SNew(SButton).ButtonStyle(bLocked ? &Look.Locked : &TownLook().Row).ContentPadding(FMargin(5.0f, 5.0f, 5.0f, 6.0f)).IsFocusable(false)
-						.ToolTipText(FText::FromString(Tip))
-						.OnClicked_Lambda([this, Action = Option.Action, bCan = Option.bEnabled, Why = Option.Why]()
+				// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z: "Veteran cadres".) VETERANS under the card: the same corps,
+				// raised round men from the corps the rules name, starting at the grade they say. Unlit with their reason.
+				const bool bVetLit = Option.bVetKnown && Option.bVetOk;
+				const FString VetTip = bVetLit
+					? FString::Printf(TEXT("Raise it round veterans of %s, for the same price: it starts %s. %s gives a tenth of its men and a little of its edge, and cannot give again for six months."), *Option.VetFrom, *Option.VetGrade.ToLower(), *Option.VetFrom)
+					: Option.VetWhy;
+				TSharedRef<SWidget> Veterans = !Option.bVetKnown || bLocked
+					? StaticCastSharedRef<SWidget>(SNew(SSpacer).Size(FVector2D(0.0, 0.0)))
+					: StaticCastSharedRef<SWidget>(SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(5.0f, 2.0f)).IsFocusable(false).HAlign(HAlign_Center)
+						.IsEnabled(bVetLit)
+						.ToolTipText(FText::FromString(VetTip))
+						.OnClicked_Lambda([this, Action = Option.Action]()
 						{
-							// (one that cannot be ordered can still be pressed, and says why)
 							if (Controller.IsValid())
 							{
-								if (bCan)
-								{
-									Controller->ProvinceAction(Action);
-								}
-								else
-								{
-									Controller->SayWhy(Why);
-								}
+								Controller->UnitCardOrder(FString::Printf(TEXT("vetraise:%s"), *Action));
 							}
 							return FReply::Handled();
 						})
 						[
-							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight()
+							SNew(STextBlock).Text(FText::FromString(TEXT("+ VETERANS"))).Font(SmallCaps()).ColorAndOpacity(bVetLit ? BrightBrass : Faint)
+						]);
+				Raise.Cards.Add(SNew(SBox).WidthOverride(CardWide)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(SButton).ButtonStyle(bLocked ? &Look.Locked : &TownLook().Row).ContentPadding(FMargin(5.0f, 5.0f, 5.0f, 6.0f)).IsFocusable(false)
+							.ToolTipText(FText::FromString(Tip))
+							.OnClicked_Lambda([this, Action = Option.Action, bCan = Option.bEnabled, Why = Option.Why]()
+							{
+								// (one that cannot be ordered can still be pressed, and says why)
+								if (Controller.IsValid())
+								{
+									if (bCan)
+									{
+										Controller->ProvinceAction(Action);
+									}
+									else
+									{
+										Controller->SayWhy(Why);
+									}
+								}
+								return FReply::Handled();
+							})
 							[
-								UnitWell(Tag, Option.Action, PictureWide, PictureHigh, bLocked ? 0.35f : 1.0f, Over)
-							]
-							+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 5.0f, 1.0f, 0.0f)
-							[
-								SNew(SBox).MinDesiredHeight(26.0f)
+								SNew(SVerticalBox)
+								+ SVerticalBox::Slot().AutoHeight()
 								[
-									SNew(STextBlock).Text(FText::FromString(Name)).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity(bLocked ? Faint : Option.bEnabled ? Cream : Muted)
-									.AutoWrapText(true).LineHeightPercentage(0.95f).WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
+									UnitWell(Tag, Option.Action, PictureWide, PictureHigh, bLocked ? 0.35f : 1.0f, Over)
+								]
+								+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 5.0f, 1.0f, 0.0f)
+								[
+									SNew(SBox).MinDesiredHeight(26.0f)
+									[
+										SNew(STextBlock).Text(FText::FromString(Name)).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity(bLocked ? Faint : Option.bEnabled ? Cream : Muted)
+										.AutoWrapText(true).LineHeightPercentage(0.95f).WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
+									]
+								]
+								+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 1.0f, 1.0f, 0.0f)
+								[
+									SNew(STextBlock).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(bLocked ? Faint : Muted)
+									.Text(FText::FromString(FString::Printf(TEXT("%d division%s"), Option.Divisions, Option.Divisions == 1 ? TEXT("") : TEXT("s"))))
+								]
+								+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 4.0f, 1.0f, 0.0f)
+								[
+									SNew(SHorizontalBox)
+									+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 4.0f, 0.0f)
+									[
+										SNew(SBox).WidthOverride(7.0f).HeightOverride(7.0f)[SNew(SBorder).BorderImage(&DotBrush).BorderBackgroundColor(PriceInk)]
+									]
+									+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+									[
+										SNew(STextBlock).Text(FText::AsNumber(Option.Cost)).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity(PriceInk)
+									]
+									+ SHorizontalBox::Slot().FillWidth(1.0f)[SNew(SSpacer)]
+									+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
+									[
+										SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d mo"), Option.Months))).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(bLocked ? Faint : Muted)
+									]
 								]
 							]
-							+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 1.0f, 1.0f, 0.0f)
-							[
-								SNew(STextBlock).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(bLocked ? Faint : Muted)
-								.Text(FText::FromString(FString::Printf(TEXT("%d division%s"), Option.Divisions, Option.Divisions == 1 ? TEXT("") : TEXT("s"))))
-							]
-							+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 4.0f, 1.0f, 0.0f)
-							[
-								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 4.0f, 0.0f)
-								[
-									SNew(SBox).WidthOverride(7.0f).HeightOverride(7.0f)[SNew(SBorder).BorderImage(&DotBrush).BorderBackgroundColor(PriceInk)]
-								]
-								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-								[
-									SNew(STextBlock).Text(FText::AsNumber(Option.Cost)).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity(PriceInk)
-								]
-								+ SHorizontalBox::Slot().FillWidth(1.0f)[SNew(SSpacer)]
-								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
-								[
-									SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d mo"), Option.Months))).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(bLocked ? Faint : Muted)
-								]
-							]
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 3.0f, 0.0f, 0.0f)
+						[
+							Veterans
 						]
 					]);
 			}
@@ -23045,6 +23099,31 @@ namespace
 							]
 						]
 						// ---- (end of the battle schools)
+						// ---- (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z: "Refill from the card".) REFILL with its
+						// price, or TAKE BACK while the men are on their way; unlit, the rules' reason is its tip. Its backing
+						// keeps a press on it, as the school button's does. No label, no button.
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
+						[
+							SNew(SBorder).BorderImage(&NoBrush).Padding(FMargin(0.0f))
+							.Visibility(Card.RefillLabel.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible)
+							.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+							.OnMouseDoubleClick_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+							[
+								SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(6.0f, 1.0f)).IsFocusable(false).IsEnabled(Card.bRefillLit)
+								.ToolTipText(FText::FromString(Card.RefillTip))
+								.OnClicked_Lambda([this, Id = Card.CorpsId, bBack = Card.bRefillSent]()
+								{
+									if (Controller.IsValid())
+									{
+										Controller->UnitCardOrder(bBack ? FString::Printf(TEXT("refill:back:%d"), Id) : FString::Printf(TEXT("refill:%d"), Id));
+									}
+									return FReply::Handled();
+								})
+								[
+									SNew(STextBlock).Text(FText::FromString(Card.RefillLabel)).Font(SmallCaps()).ColorAndOpacity(Card.bRefillSent ? Muted : Card.bRefillLit ? BrightBrass : Faint)
+								]
+							]
+						]
 						// The way to the corps' service record: its honours and its diary.
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 4.0f, 0.0f)
 						[

@@ -660,6 +660,12 @@ namespace
 		Object->TryGetStringField(TEXT("words"), Line.Words);
 		Object->TryGetBoolField(TEXT("star"), Line.bStar);
 		Object->TryGetNumberField(TEXT("share"), Line.Share);
+		// (Release 2, unitcards.ts) Rush orders: sent only with the switch on, for a corps of his own that is forming.
+		Line.bRushKnown = Object->TryGetStringField(TEXT("rushWhy"), Line.RushWhy);
+		Object->TryGetNumberField(TEXT("rushCost"), Line.RushCost);
+		Object->TryGetNumberField(TEXT("rushed"), Line.Rushed);
+		Object->TryGetNumberField(TEXT("rushLeft"), Line.RushLeft);
+		Object->TryGetStringField(TEXT("vetFrom"), Line.VetFrom);
 		return Line;
 	}
 
@@ -1364,6 +1370,10 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("splitSale"), Out.bSplitSale); // (release 2, bargains.ts: split the sale)
 	Object->TryGetBoolField(TEXT("borderWatch"), Out.bBorderWatch); // (release 2, watch.ts: the armed watch)
 	Object->TryGetBoolField(TEXT("surplusArms"), Out.bSurplusArms); // (release 2, surplus.ts: surplus arms)
+	// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z) The unit cards' three ideas.
+	Object->TryGetBoolField(TEXT("vetCadres"), Out.bVetCadres);
+	Object->TryGetBoolField(TEXT("rushOrders"), Out.bRushOrders);
+	Object->TryGetBoolField(TEXT("refillCards"), Out.bRefillCards);
 	Object->TryGetBoolField(TEXT("townQueue"), Out.bTownQueue); // (release 2, townqueue.ts)
 	Object->TryGetBoolField(TEXT("cityDefences"), Out.bCityDefences); // (release 2, citydefences.ts)
 	Object->TryGetBoolField(TEXT("r2Switches"), Out.bR2Switches);
@@ -1992,6 +2002,10 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 			C.bSchoolKnown = Unit->TryGetBoolField(TEXT("school"), C.bSchool);
 			Unit->TryGetStringField(TEXT("schoolTo"), C.SchoolTo);
 			Unit->TryGetStringField(TEXT("schoolWhy"), C.SchoolWhy);
+			// (Release 2, unitcards.ts) Refill from the card: sent only with the switch on, for his own corps.
+			C.bRefillKnown = Unit->TryGetBoolField(TEXT("refill"), C.bRefill);
+			Unit->TryGetNumberField(TEXT("refillCost"), C.RefillCost);
+			Unit->TryGetStringField(TEXT("refillWhy"), C.RefillWhy);
 			// (Release 2, breakup.ts) Sent only for his own corps, and only where breaking corps up is on.
 			C.bBreakKnown = Unit->TryGetStringField(TEXT("breakWhy"), C.BreakWhy);
 			{
@@ -3857,6 +3871,11 @@ FProvinceInfo FCampaignSession::Province(int32 RegionId)
 			Spec->TryGetNumberField(TEXT("divs"), Divisions);
 			Spec->TryGetBoolField(TEXT("ok"), Option.bEnabled);
 			Spec->TryGetStringField(TEXT("why"), Option.Why);
+			// (Release 2, unitcards.ts) Veteran cadres: sent only with the switch on.
+			Option.bVetKnown = Spec->TryGetBoolField(TEXT("vetOk"), Option.bVetOk);
+			Spec->TryGetStringField(TEXT("vetWhy"), Option.VetWhy);
+			Spec->TryGetStringField(TEXT("vetFrom"), Option.VetFrom);
+			Spec->TryGetStringField(TEXT("vetGrade"), Option.VetGrade);
 			Option.Cost = Cost;
 			Option.Months = Months;
 			Option.Divisions = Divisions;

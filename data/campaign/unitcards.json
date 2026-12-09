@@ -1,0 +1,6 @@
+{
+  "_about": "Release 2, the unit cards' three ideas (Brian, 9 December 2026 17:59Z, yes to all three; src/campaign/unitcards.ts). Each has its own switch, on in the release 2 list, with an Options row to turn it off. 'cadre': a new corps raised round men taken from a seasoned corps. A donor must be at least minXp (0.4 = Seasoned) and at least minStr strong; it gives str of its strength (a tenth of its men) and loses xp of its experience (its best sergeants go), and may give again only after 'every' months. The new corps starts at its usual training plus 'share' of the way from there to the donor's. The donor's men count towards the new corps, so the reserve gives that many fewer. 'rush': each month cut off a corps' forming costs 'price' of a new corps of its kind; at most 'most' of its months can be cut, never below one; each month cut takes 'xp' off the experience it forms with (less time on the ranges). 'refill': replacements sent to one worn corps at once, ahead of the month's drafts, at 'premium' times the drafts' price per division's worth; a corps short of less than 'least' of its strength has nothing to refill.",
+  "cadre": { "minXp": 0.4, "minStr": 0.35, "str": 0.1, "xp": 0.03, "share": 0.5, "every": 6 },
+  "rush": { "price": 0.25, "xp": 0.02, "most": 0.5 },
+  "refill": { "premium": 2, "least": 0.05 }
+}

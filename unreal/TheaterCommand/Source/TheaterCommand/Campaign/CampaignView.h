@@ -146,6 +146,12 @@ struct FViewCorps
 	FString SchoolTo; // the grade a month there brings it to ("Veteran")
 	FString SchoolWhy; // the rules' sentence why it cannot go; empty if it can (and for one already there)
 	// ---- (end of the battle schools)
+	// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z) Refill from the card, sent only with the switch on and only for
+	// his own corps: replacements on their way (TAKE BACK), what they cost, and why none can be sent (empty where they can).
+	bool bRefillKnown = false;
+	bool bRefill = false;
+	int32 RefillCost = 0;
+	FString RefillWhy;
 	// (Release 2, breakup.ts; Brian 24 November 2026 18:02Z) Where breaking corps up is on, for his own corps: whether
 	// divisions can be split off it now (BreakWhy empty) and the corps it could rejoin here, if any.
 	bool bBreakKnown = false;
@@ -173,6 +179,14 @@ struct FOrderLine
 	FString Words; // what it is, in a few words
 	bool bStar = false; // a special formation
 	float Share = 0.0f; // how far along it is, 0 to 1
+	// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z) Rush orders, for a corps of his own that is forming: sent only
+	// with the switch on. What a month sooner costs, why not (empty where it can), months cut so far and still to cut.
+	bool bRushKnown = false;
+	int32 RushCost = 0;
+	FString RushWhy;
+	int32 Rushed = 0;
+	int32 RushLeft = 0;
+	FString VetFrom; // (veteran cadres) the corps whose veterans it forms round; empty for one of new men
 };
 
 /** What one of the player's cities has on order, for its one badge on the map (rulings 46 and 57). */
@@ -1469,6 +1483,10 @@ struct FCampaignView
 	bool bSplitSale = false; // (release 2, bargains.ts; Brian 8 December 2026 23:03Z) a neutral can sell half its goods to each side
 	bool bBorderWatch = false; // (release 2, watch.ts; Brian 8 December 2026 23:03Z) a neutral can pay to keep an armed watch at its border
 	bool bSurplusArms = false; // (release 2, surplus.ts; Brian 8 December 2026 23:03Z) a small country can buy a great power's older fighters or tanks
+	// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z, yes to all three) Veteran cadres, rush orders, refill from the card.
+	bool bVetCadres = false;
+	bool bRushOrders = false;
+	bool bRefillCards = false;
 	bool bTownQueue = false; // (release 2, townqueue.ts) the player can queue the next buildings for his towns
 	bool bCityDefences = false; // (release 2, citydefences.ts) searchlights, the guns by night by what they see, a garrison's town works (the town's guns on tanks: sub-switch flakGround, off)
 	// (Release 2) The options page's two switches: shown in a grand campaign only; the columns can be thrown in its
@@ -1855,6 +1873,13 @@ struct FProvinceOption
 	bool bEnabled = false;
 	// For a corps to raise: what it costs, how long it takes, how many divisions, and what it costs to keep.
 	int32 Cost = 0, Months = 0, Divisions = 0, Keep = 0;
+	// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z) Veteran cadres, sent only with the switch on: whether it can be
+	// raised round veterans now, why not, the corps that would give them, and the grade it would start at.
+	bool bVetKnown = false;
+	bool bVetOk = false;
+	FString VetWhy;
+	FString VetFrom;
+	FString VetGrade;
 };
 
 /** One thing the arsenal offers: a corps, a wing of aircraft, ships, or a work for a province. */

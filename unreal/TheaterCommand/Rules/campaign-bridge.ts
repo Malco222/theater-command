@@ -192,6 +192,10 @@ import { bargainCalls } from './bargains-look';
 import { bargainRules, setBargains, setSplitSale, splitSaleOn, SPLIT } from '../../../src/campaign/bargains';
 import { WATCH, keepsWatch, orderWatch, setWatch, watchCost, watchOn, whyNoWatch } from '../../../src/campaign/watch';
 import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
+import {
+  CADRE, RUSH, REFILL, cancelRefill, orderRefill, orderRush, orderVetCorps, refillOn, refillTerms, rushLeft, rushOn, rushPrice, setRefill, setRush, setVetCadres,
+  vetCadresOn, vetTerms, whyNoRefill, whyNoRush, whyNoVet,
+} from '../../../src/campaign/unitcards';
 import { columnsOn as columnsAreOn, columnsSettable, columnsView, setColumns } from '../../../src/campaign/columns';
 import { nicknamesOn, setNicknames } from '../../../src/campaign/nicknames';
 import { airNamesOn, setAirNames } from '../../../src/campaign/airnames';
@@ -844,6 +848,11 @@ function drawView(step = false) {
       lean: !!c.lean,
       // (Release 2) the battle schools: at them this month, the grade a month there brings it to, and why it cannot go ('' if it can).
       school: !!c.school, schoolTo: grade(drillTo(c.xp)), schoolWhy: c.nat === s.human && !c.school ? whyNoSchool(s, c) ?? '' : '',
+      // (Release 2, unitcards.ts, behind its switch) Refill from the card: replacements on their way (TAKE BACK), what they
+      // cost, and why none can be sent ('' if they can). Absent with the switch off, and on other countries' corps.
+      ...(refillOn(s) && c.nat === s.human
+        ? { refill: !!c.refill, refillCost: shown(c.refill ? c.refill.paid : refillTerms(s, c).price), refillWhy: c.refill ? '' : !humanUp(s) || onEve(s) ? 'It is not your month.' : whyNoRefill(s, c) ?? '' }
+        : {}),
       // How worn its uniforms and kit look (release 2, looks only): 0.1 fresh to 1 after six weeks in the line.
       wear: wearOf(c), fresh: c.fresh ?? 0,
       // (Release 2, pressed.ts, behind its switch) The captured tanks it has pressed into service, as its card's line:
@@ -1172,6 +1181,9 @@ function drawView(step = false) {
     bargains: bargainRules(s),
     // (Release 2; Brian 8 December 2026 23:03Z, "do all 3") Split the sale, the border watch, surplus arms: the switches as set.
     splitSale: splitSaleOn(s), borderWatch: watchOn(s), surplusArms: surplusOn(s),
+    // (Release 2; Brian 9 December 2026 17:59Z, yes to all three) The unit cards' ideas: veteran cadres, rush orders,
+    // refill from the card (unitcards.ts): the switches as set.
+    vetCadres: vetCadresOn(s), rushOrders: rushOn(s), refillCards: refillOn(s),
     // (Release 2, townqueue.ts) Whether the player can queue the next buildings for his towns.
     townQueue: townQueueOn(s),
     // (Release 2, citydefences.ts) Whether searchlights can be built, the guns fight by night by what they see and a
@@ -1804,6 +1816,13 @@ function orderLine(s: Game, b: Build, book: CityBook[] = ordersBookOf(s)) {
     due: turnToDate(b.eta).label, months, cost: b.cost, canCancel: b.ordered === s.turn && humanUp(s),
     sign: shownAs?.mark ?? '', star: !!shownAs?.elite, words: upFirst(shownAs?.label ?? b.name),
     share: shownAs ? Math.min(1, Math.max(0, shownAs.done / shownAs.need)) : b.eta > b.ordered ? Math.min(1, Math.max(0, (s.turn - b.ordered) / (b.eta - b.ordered))) : 1,
+    // (Release 2, unitcards.ts, behind its switch) A corps of the player's that is forming can be rushed a month sooner:
+    // what a month costs, why not ('' if it can), the months already cut, and whether it formed round veterans. Absent
+    // with the switches off.
+    ...(rushOn(s) && b.what === 'corps' && s.human && s.nations[s.human]?.queue.includes(b)
+      ? { rushCost: shown(rushPrice(s, s.human, b)), rushWhy: !humanUp(s) || onEve(s) ? 'It is not your month.' : whyNoRush(s, s.human, b) ?? '', rushed: b.rush ?? 0, rushLeft: rushLeft(s, b) }
+      : {}),
+    ...(b.vet !== undefined ? { vetFrom: s.corps.find((c) => c.id === b.vet)?.name ?? '' } : {}),
   };
 }
 
@@ -4580,12 +4599,22 @@ function province(id: number) {
             : o.poor && n ? `Needs ${shown(price).toLocaleString('en-US')}; the treasury has ${inHand(n.pp).toLocaleString('en-US')}.`
               : o.why ? o.why
                 : !here ? `${short}.${o.at >= 0 ? ` Raise it at ${s.regions[o.at].name}.` : ''}` : '';
+        // (Release 2, unitcards.ts, behind its switch) Raised round veterans: the corps that would give them, the grade
+        // the new corps would start at, and whether it can be (the same yes as RAISE, and a corps that can spare men).
+        const vt = vetCadresOn(s) && me ? vetTerms(s, me, kind, id) : null;
+        const vetNo = vetCadresOn(s) && me ? whyNoVet(s, me, kind) : null;
         return {
           kind, label: spec.label, divs: spec.divs, cost: shown(price), months: spec.months, blurb: spec.blurb,
           // What the new corps will cost to keep each month once it has arrived (nothing in the scenarios).
           keep: budgeted(s) ? shown(corpsUpkeep(kind, spec.divs, 1)) : 0,
           ok: up && !!o && !o.why && here,
           why,
+          ...(vetCadresOn(s) ? {
+            vetOk: up && !!o && !o.why && here && !vetNo && !!vt,
+            vetWhy: why || vetNo || '',
+            vetFrom: vt?.donor.name ?? '',
+            vetGrade: vt ? grade(vt.xp) : '',
+          } : {}),
         };
       });
     })() : [],
@@ -8723,6 +8752,53 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'Surplus arms are off: nothing new is bought from old stocks. What is on the way still comes.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'vetcadresrule' || part[0] === 'rushrule' || part[0] === 'refillrule') {
+    // (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z, yes to all three) The unit cards' ideas, each switched in any month.
+    const on = part[1] === 'on';
+    if (part[0] === 'vetcadresrule') {
+      ok = setVetCadres(s, on) === on;
+      note = vetCadresOn(s)
+        ? `Veteran cadres are on: a new corps can be raised round men from a corps that is ${grade(CADRE.minXp).toLowerCase()} or better. The new corps starts with some of their experience; the old one gives ${Math.round(CADRE.str * 100)}% of its men and can give again after ${CADRE.every} months. Press VETERANS on a corps' card on the TROOPS board.`
+        : 'Veteran cadres are off: new corps are raised from new men. A corps already forming round veterans still forms.';
+    } else if (part[0] === 'rushrule') {
+      ok = setRush(s, on) === on;
+      note = rushOn(s)
+        ? `Rush orders are on: a corps that is forming can be brought on a month sooner for ${Math.round(RUSH.price * 100)}% of a new corps' price, at most ${Math.round(RUSH.most * 100)}% of its months, and it starts a little greener. Press RUSH on its card.`
+        : 'Rush orders are off: corps form in their own time. Months already cut stay cut.';
+    } else {
+      ok = setRefill(s, on) === on;
+      note = refillOn(s)
+        ? `Refill from the card is on: a worn corps can be sent its replacements at once, at ${REFILL.premium === 2 ? 'twice' : `${REFILL.premium} times`} the drafts' price. They reach it whole as your next month opens, if its supply line is open. Press REFILL on its card.`
+        : 'Refill from the card is off: worn corps are made good by the month\'s drafts. Replacements already paid for still go out.';
+    }
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'vetraise' || part[0] === 'rush' || part[0] === 'refill') {
+    // (Release 2, unitcards.ts) The player's orders from the cards: 'vetraise:<kind>' (with the province as region),
+    // 'rush:<order id>', 'refill:<corps id>' and 'refill:back:<corps id>'.
+    const nat = s.human;
+    let why: string | null = !nat || !humanUp(s) || onEve(s) ? 'It is not your month.' : null;
+    if (!why && part[0] === 'vetraise') {
+      const t = vetTerms(s, nat!, part[1] as Kind, region);
+      why = whyNoVet(s, nat!, part[1] as Kind);
+      const b = why ? null : orderVetCorps(s, nat!, part[1] as Kind, region);
+      if (!why && !b) why = 'That corps cannot be raised here now.';
+      if (b && t) note = `${b.name} is raised round veterans of ${t.donor.name}, and forms at ${s.regions[b.region].name} by ${turnToDate(b.eta).label}, ${grade(t.xp).toLowerCase()}. ${t.donor.name} gives ${Math.round(CADRE.str * 100)}% of its men.`;
+    } else if (!why && part[0] === 'rush') {
+      const b = s.nations[nat!].queue.find((x) => x.id === Number(part[1]));
+      why = orderRush(s, nat!, Number(part[1]));
+      if (!why && b) note = `${b.name} is rushed: it now forms by ${turnToDate(b.eta).label}.`;
+    } else if (!why && part[0] === 'refill') {
+      const back = part[1] === 'back';
+      const id = Number(back ? part[2] : part[1]);
+      const c = s.corps.find((x) => x.id === id);
+      why = back ? cancelRefill(s, id) : orderRefill(s, id);
+      if (!why && c) note = back ? `${c.name}'s replacements are called back, and the money returned.` : `Replacements are on their way to ${c.name}: they reach it whole as your next month opens.`;
+    }
+    ok = why === null;
+    if (why) note = why;
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'watch' && (part[1] === 'on' || part[1] === 'off')) {
     // (Release 2, watch.ts) The player keeps a watch on his frontier, or stands it down.
     const nat = s.human;
@@ -10102,6 +10178,11 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   splitsalerule: (s) => setSplitSale(s, true),
   borderwatchrule: (s) => setWatch(s, true),
   surplusrule: (s) => setSurplus(s, true),
+  // (Release 2: Brian's yes of 9 December 2026 17:59Z to all three unit card ideas, each switched in any month: veteran
+  // cadres, rush orders, refill from the card.)
+  vetcadresrule: (s) => setVetCadres(s, true),
+  rushrule: (s) => setRush(s, true),
+  refillrule: (s) => setRefill(s, true),
 };
 function r2Ship(ids: string[]) {
   const s = game();
