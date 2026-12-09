@@ -7146,7 +7146,11 @@ namespace
 						SNew(SBox).WidthOverride(360.0f)
 						.Visibility_Lambda([this]()
 						{
-							return Controller.IsValid() && Controller->GetAdviser().bOn && Controller->IsMapShown() && (!ScreenFold.bFolded || ScreenFold.bChiefOpen) ? EVisibility::Visible : EVisibility::Collapsed;
+							// (Release 2, spycraft: the Mac's pictures, 9 December 2026.) While an agent is in hand his card stands
+							// in the army card's seat and reaches up over this box (the more so with its COVER row), leaving only the
+							// tops of the heading's letters showing: the chief steps aside until the piece is put down.
+							const bool bAgentCard = Controller.IsValid() && Controller->HasAgentInHand() && Controller->GetAgentInHand();
+							return Controller.IsValid() && !bAgentCard && Controller->GetAdviser().bOn && Controller->IsMapShown() && (!ScreenFold.bFolded || ScreenFold.bChiefOpen) ? EVisibility::Visible : EVisibility::Collapsed;
 						})
 						[
 							SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(18.0f, 12.0f, 14.0f, 13.0f))
