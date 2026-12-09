@@ -105,6 +105,7 @@ import { GROUND, groundRules, groundSays } from '../../../src/campaign/ground';
 import { blocked, bridgeDown, crossingsOf, riverBetween, riverName, riverNotes, riversOf } from '../../../src/campaign/rivers';
 import { cutRail, railCut, railLinks, railNote, railsAt, ruinedAt, workingFactories, type RailCause } from '../../../src/campaign/rails';
 import { INTEL as SERVICE, agentAt, corpsKnown, cutSays, cutsKnown, layNetwork, orderSecretWar } from '../../../src/campaign/intel';
+import { SPYCRAFT, buildVans, coverOn, dropAgent, dropCost, dropOn, dropRiskPct, radioOn, setCoverRule, setDropRule, setRadio, setRadioRule, takeCover, vansCost, whyNotCover, whyNotDrop, whyNotRadio, whyNotVans, type Cover, type Radio } from '../../../src/campaign/spycraft';
 import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar';
 import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll } from '../../../src/campaign/navy';
 import { gateBar, gateSpot, gateViews } from '../../../src/campaign/gates';
@@ -344,7 +345,10 @@ function agentsOnMap(s: Game, up: boolean) {
   type Work = { id: string; label: string; text: string; why: string; ok: boolean; now: boolean; caught: number; success: number; act: string };
   type Seen = { region: number; name: string; nat: string; corps: number; divs: number };
   type Piece = { id: number; name: string; rank: string; skill: number; ranks: number; xp: number; next: number; toward: string; region: number; where: string; host: string; hostName: string;
-    abroad: boolean; atWork: boolean; wait: number; mission: string; doing: string; status: string; caught: number; rest: number; stuck: string; home: string; will: string; work: Work[]; sees: Seen[] };
+    abroad: boolean; atWork: boolean; wait: number; mission: string; doing: string; status: string; caught: number; rest: number; stuck: string; home: string; will: string; work: Work[]; sees: Seen[];
+    // (Release 2, spycraft.ts) The agent's cover and wireless, each choice with its act; the vans where the agent stands; a night drop's landing.
+    cover: string; covers: Craft[]; radio: string; radios: Craft[]; vans: boolean; landing: number };
+  type Craft = { id: string; label: string; text: string; why: string; ok: boolean; now: boolean; act: string };
   const none = { agents: [] as Piece[], agentMarks: [] as { region: number; text: string }[] };
   try {
     const room = pictureSpies(s);
@@ -362,12 +366,16 @@ function agentsOnMap(s: Game, up: boolean) {
         abroad: a.abroad, atWork: a.atWork, wait: a.wait, mission: a.mission, doing: a.doing,
         // (the room's status line without its place, "watching and reporting": the card says it after the place)
         status: a.status, caught: pct100(a.caught), rest: a.rest,
-        stuck: !live || !a.atWork ? whyNotSendAgent(s, a.id, a.reg) ?? '' : '',
+        // (Release 2, spycraft.ts: an agent dropped or on a press pass this month moves on next month; the rules say so here too.)
+        stuck: !live || !a.atWork || s.intel.agents.some((x) => x.id === a.id && x.came === s.turn) ? whyNotSendAgent(s, a.id, a.reg) ?? '' : '',
         home: a.abroad ? '' : home,
         // (what the work he will take up is, in the rules' words: for the card of an agent still on the road)
         will: a.missions.find((m) => m.id === a.mission)?.text ?? '',
         work: [...a.missions].filter((m) => m.ok || m.now || !WORK_NEVER.test(m.why)).sort((x, y) => firstUp(x) - firstUp(y)).map((m) => ({ id: m.id, label: m.label, text: m.text, why: m.why, ok: live && m.ok && !m.now, now: m.now, caught: pct100(m.caught), success: m.success === null ? -1 : pct100(m.success), act: `spy:mission:${a.id}:${m.id}` })),
         sees: a.sees.map((x) => ({ region: x.reg, name: s.regions[x.reg]?.name ?? '', nat: x.nat, corps: x.corps, divs: Math.round(x.divs) })),
+        cover: a.cover ?? '', radio: a.radio ?? '', vans: !!a.vans, landing: pct100(a.landing ?? 0),
+        covers: (a.covers ?? []).map((c) => ({ id: c.id, label: c.label, text: c.text, why: c.why, ok: live && c.ok && !c.now, now: c.now, act: `spy:cover:${a.id}:${c.id}` })),
+        radios: (a.radios ?? []).map((c) => ({ id: c.id, label: c.label, text: c.text, why: c.why, ok: live && c.ok && !c.now, now: c.now, act: `spy:radio:${a.id}:${c.id}` })),
       })),
       agentMarks: room.notes.filter((n) => n.what === 'caught' && n.turn === s.turn).map((n) => ({ region: n.reg, text: theWords(n.text) })),
     };
@@ -400,7 +408,12 @@ function foesOnMap(s: Game) {
 
 /** (Ruling 163.) Why the player's agent cannot be sent to this province, in the rules' words; empty where he can go. */
 function agentWhy(id: number, region: number) {
-  try { return { why: whyNotSendAgent(game(), id, region) ?? '' }; } catch { return { why: '' }; }
+  // (Release 2, spycraft.ts: with night drops on, also why the agent cannot be dropped there, empty where it can, and the price.)
+  try {
+    const s = game();
+    const drop = dropOn(s) && s.human ? { dropOn: true, dropWhy: whyNotDrop(s, s.human, id, region) ?? '', dropCost: dropCost(), dropRisk: dropRiskPct() } : { dropOn: false, dropWhy: '', dropCost: 0, dropRisk: 0 };
+    return { why: whyNotSendAgent(s, id, region) ?? '', ...drop };
+  } catch { return { why: '', dropOn: false, dropWhy: '', dropCost: 0, dropRisk: 0 }; }
 }
 
 /**
@@ -1181,6 +1194,8 @@ function drawView(step = false) {
     // any of release 2's spying is on in this campaign, and whether it can still be switched (its opening month only).
     secretWar: (() => { try { return secretWarOn(s); } catch { return false; } })(),
     secretWarCan: (() => { try { return secretWarSettable(s); } catch { return false; } })(),
+    // (Release 2, spycraft.ts; Brian 9 December 2026: yes to three spy ideas) Night drop, cover stories, radio hunters: the switches as set.
+    spyDrop: dropOn(s), spyCover: coverOn(s), spyRadio: radioOn(s), spyDropCost: dropCost(), spyDropRisk: dropRiskPct(),
     // Research teams of the player's with nothing to do: they never choose their own work, so the game says so.
     idle: panel(() => s.human ? pictureIdle(s, s.human) : 0),
     // The members of the League, the third alliance: their ground is shown in its own colour.
@@ -5534,11 +5549,22 @@ function spiesPage(s: Game, region: number): Page | null {
       tip: `${m.text}${m.success !== null ? ` Chance of success ${pct(m.success)}.` : ''}${a.abroad ? ` Chance of being caught ${pct(m.caught)}.` : ''}${m.ok ? '' : ` ${m.why}`}`,
     }));
     buttons.push({ label: here ? `SEND TO ${here.name.toUpperCase()}` : 'SEND TO A PROVINCE', act: `spy:send:${a.id}`, ok: up && !!here && whySend === null && here.id !== a.reg, tip: whySend ?? `The agent travels to ${here ? placeName(here.name) : 'the province selected on the map'} and sets to work there.` });
+    // (Release 2, spycraft.ts; Brian 9 December 2026: yes to Night drop, Cover stories and Radio hunters.) The night drop
+    // beside SEND; a cover the agent can take now; the other way to report.
+    if (dropOn(s) && here && s.human && here.id !== a.reg) {
+      const whyDrop = whyNotDrop(s, s.human, a.id, region);
+      buttons.push({ label: `DROP ON ${here.name.toUpperCase()} BY NIGHT  \u00B7  ${dropCost().toLocaleString('en-US')}`, act: `spy:drop:${a.id}`, ok: up && whyDrop === null, tip: whyDrop ?? `A bomber drops the agent by parachute over ${placeName(here.name)} tonight: at work there this month, not next. The landing adds ${dropRiskPct()}% to the chance of being caught in the first month.` });
+    }
+    for (const c of a.covers ?? []) if (!c.now && c.ok) buttons.push({ label: c.id === 'plain' ? 'DROP THE COVER' : `COVER: ${c.label.toUpperCase()}`, act: `spy:cover:${a.id}:${c.id}`, ok: up, tip: c.text });
+    for (const r of a.radios ?? []) if (!r.now) buttons.push({ label: r.id === 'rarely' ? 'REPORT RARELY' : 'REPORT OFTEN', act: `spy:radio:${a.id}:${r.id}`, ok: up && r.ok, tip: r.ok ? r.text : `${r.text} ${r.why}` });
     buttons.push({ label: 'RETIRE', act: `spy:retire:${a.id}`, ok: up, tip: 'The agent leaves the service, which frees a place in it.', danger: true });
     // (The UI director, 22 November: "Berlin, in Germany: watching and reporting."; an agent at home cannot be caught,
     // so that line is only for one abroad.)
     const lines = [`${placeName(a.where, true)}, ${a.host === s.human ? 'at home' : `in ${theName(s, a.host)}`}: ${a.status}.`];
     if (a.wait > 0) lines.push(`At work in ${a.wait === 1 ? 'a month' : `${inWords(a.wait)} months`}.`);
+    // (Release 2, spycraft.ts) The cover and the wireless, in one line, where either is on.
+    const craft = [a.cover ? `Cover: ${a.cover === 'plain' ? 'none, a face in the crowd' : (a.covers ?? []).find((c) => c.id === a.cover)?.label.toLowerCase() ?? a.cover}.` : '', a.radio ? `Reports ${a.radio === 'rarely' ? 'rarely: last month\'s news, and safer' : 'often: fresh news'}.${a.vans ? ' Radio-detection vans are on the roads here.' : ''}` : '', a.landing ? `The night drop's landing adds ${pct(a.landing)} this month.` : ''].filter(Boolean).join(' ');
+    if (craft) lines.push(craft);
     if (a.atWork && a.abroad) lines.push(`Chance of being caught this month: ${pct(a.caught)}.${a.rest > 0 ? ` Lying low for ${a.rest === 1 ? 'another month' : `${inWords(a.rest)} more months`} before another act of sabotage.` : ''}`);
     // (an agent in training has the month's wait above and no work yet; one on the road can be given its work for where
     // it is going, as the design director ruled on 22 November, so its row says what the rest would need there)
@@ -5573,6 +5599,8 @@ function spiesPage(s: Game, region: number): Page | null {
     note: `Agents abroad see through the fog of war, read the enemy's books${room.orders ? ', steal orders' : ''} and sabotage. At home they stand guard. ${room.threat.foes.length ? `Enemy strike at home this month: ${pct(room.threat.chance)}, with ${room.threat.guards === 1 ? 'one agent' : `${inWords(room.threat.guards)} agents`} on guard.` : 'No enemy service is working against you at home this month.'}`,
     top: [
       { label: `RECRUIT AN AGENT  \u00B7  ${Math.round(room.cost).toLocaleString('en-US')}`, act: 'spy:recruit', ok: up && room.whyNotRecruit === null, tip: room.whyNotRecruit ?? 'A new agent joins the service, at home, and can be sent abroad.' },
+      // (Release 2, spycraft.ts: radio hunters) The player's own vans, once.
+      ...(room.vans && !room.vans.have ? [{ label: `BUILD RADIO-DETECTION VANS  \u00B7  ${room.vans.cost.toLocaleString('en-US')}`, act: 'spy:vans', ok: up && room.vans.why === null, tip: room.vans.why ?? room.vans.text }] : []),
       { label: room.fog ? 'LIFT THE FOG OF WAR' : 'LAY THE FOG OF WAR AGAIN', act: room.fog ? 'fog:off' : 'fog:on', ok: true, tip: room.fog ? 'Show every army on the map, as before spies were in the game. Agents and sabotage go on either way.' : 'Hide again what your armies and agents cannot see.' },
     ],
     sections: [
@@ -5584,6 +5612,8 @@ function spiesPage(s: Game, region: number): Page | null {
       { heading: "THE SERVICE'S FILE", text: notes.length ? notes.join('\n') : 'Nothing has been reported yet.', rows: [] },
       // (the chance by country, Brian's, kept here so the head note stays at about 30 words)
       ...(room.threat.foes.length > 1 || room.watchHelp || room.turnedHelp ? [{ heading: 'HOW THE ENEMY SPIES ON YOU', text: [room.threat.foes.length > 1 ? `The chance of a strike at home each month, by country: ${who}.` : '', room.watchHelp, room.turnedHelp].filter(Boolean).join(' '), rows: [] }] : []),
+      // (Release 2, spycraft.ts: radio hunters) What the vans do, and whether his are built.
+      ...(room.vans ? [{ heading: 'RADIO-DETECTION VANS', text: `${room.vans.have ? 'Your vans are on the roads. ' : ''}${room.vans.text}`, rows: [] }] : []),
     ],
   };
 }
@@ -8919,6 +8949,17 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     }
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'spydroprule' || part[0] === 'spycoverrule' || part[0] === 'spyradiorule') {
+    // (Release 2, spycraft.ts; Brian 9 December 2026: yes to Night drop, Cover stories and Radio hunters) Each switched in any month.
+    const on = part[1] === 'on';
+    ok = (part[0] === 'spydroprule' ? setDropRule(s, on) : part[0] === 'spycoverrule' ? setCoverRule(s, on) : setRadioRule(s, on));
+    note = part[0] === 'spydroprule'
+      ? (dropOn(s) ? `Night drops are on: an agent can be parachuted onto foreign ground within a bomber's reach of one of your airfields, at work the same month, for ${dropCost().toLocaleString('en-US')}; the landing adds ${dropRiskPct()}% to the chance of being caught in the first month.` : 'Night drops are off: agents go by road.')
+      : part[0] === 'spycoverrule'
+        ? (coverOn(s) ? 'Cover stories are on: each agent can work as a diplomat, a journalist or a businessman, each with its own risks and openings, or plain as before.' : 'Cover stories are off: every agent works plain, as before.')
+        : (radioOn(s) ? `Radio hunters are on: an agent abroad reports often, or rarely and safer with last month's news; a country can build radio-detection vans for ${vansCost().toLocaleString('en-US')}.` : 'Radio hunters are off: agents report as before and no vans are on the roads.');
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'air') {
     const f = s.airFleets.find((x) => x.id === Number(part[1]));
     const m = part[2] as AirMission, t = Number(part[3]);
@@ -8994,6 +9035,30 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = ok ? '' : why || 'That cannot be done now.';
   } else if (action === 'spy:recruit') { const a = orderRecruitAgent(s); ok = !!a; note = a ? `${a.name} joins the service.` : 'No agent could be recruited.'; }
   else if (part[0] === 'spy' && part[1] === 'send') { const why = whyNotSendAgent(s, Number(part[2]), region); ok = orderSendAgent(s, Number(part[2]), region); note = ok ? `The agent sets out for ${s.regions[region]?.name ?? 'the province'}.` : why ?? 'The agent cannot go there.'; }
+  else if (part[0] === 'spy' && part[1] === 'drop') {
+    // (Release 2, spycraft.ts: a night drop, 'spy:drop:<id>' with the province.)
+    const why = s.human ? whyNotDrop(s, s.human, Number(part[2]), region) : 'There is nobody at the table.';
+    ok = why === null && dropAgent(s, s.human!, Number(part[2]), region);
+    note = ok ? `The agent is dropped by parachute over ${s.regions[region] ? placeName(s.regions[region].name) : 'the province'} tonight, and is at work there this month.` : why ?? 'The agent cannot be dropped there.';
+  }
+  else if (part[0] === 'spy' && part[1] === 'cover') {
+    // (Release 2, spycraft.ts: 'spy:cover:<id>:<plain|diplomat|journalist|business>'.)
+    const why = s.human ? whyNotCover(s, s.human, Number(part[2]), part[3] as Cover) : 'There is nobody at the table.';
+    ok = why === null && takeCover(s, s.human!, Number(part[2]), part[3] as Cover);
+    note = ok ? '' : why ?? 'The agent cannot take that cover now.';
+  }
+  else if (part[0] === 'spy' && part[1] === 'radio') {
+    // (Release 2, spycraft.ts: 'spy:radio:<id>:<often|rarely>'.)
+    const why = s.human ? whyNotRadio(s, s.human, Number(part[2]), part[3] as Radio) : 'There is nobody at the table.';
+    ok = why === null && setRadio(s, s.human!, Number(part[2]), part[3] as Radio);
+    note = ok ? '' : why ?? 'The agent cannot change how it reports now.';
+  }
+  else if (action === 'spy:vans') {
+    // (Release 2, spycraft.ts: the player's own radio-detection vans.)
+    const why = s.human ? whyNotVans(s, s.human) : 'There is nobody at the table.';
+    ok = why === null && buildVans(s, s.human!);
+    note = ok ? 'Radio-detection vans are on the roads: your hunters find enemy agents more often.' : why ?? 'The vans cannot be built now.';
+  }
   else if (part[0] === 'spy' && part[1] === 'mission') { ok = orderAgentMission(s, Number(part[2]), part[3] as Parameters<typeof orderAgentMission>[2]); note = ok ? 'The agent has new orders.' : 'The agent cannot take that work now.'; }
   else if (part[0] === 'spy' && part[1] === 'turn') { const why = whyNotTurnAgent(s, Number(part[2])); ok = orderTurn(s, Number(part[2])); note = ok ? '' : why ?? 'The agent cannot be turned now.'; }
   else if (part[0] === 'spy' && part[1] === 'arrest') { const why = whyNotArrestAgent(s, Number(part[2])); ok = orderArrest(s, Number(part[2])); note = ok ? '' : why ?? 'The agent cannot be arrested now.'; }
@@ -10023,6 +10088,11 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   hospitalsrule: (s) => setHosp(s, true) && hospOn(s),
   // (Release 2, batch 3: radio intercepts, words only, switched in any month; ON after the Mac check.)
   interceptsrule: (s) => setIntercepts(s, true) && interceptsOn(s),
+  // (Release 2, spycraft.ts: Brian's yes of 9 December 2026 17:59Z to three spy ideas, each switched in any month of a
+  // grand campaign: the night drop, cover stories, radio hunters.)
+  spydroprule: (s) => setDropRule(s, true),
+  spycoverrule: (s) => setCoverRule(s, true),
+  spyradiorule: (s) => setRadioRule(s, true),
   // (Release 2, bargains.ts: a neutral's war sales, Brian's yes of 22 November 2026; switched in any month, so an older
   // war takes it too, from the month it is switched. Brian, 8 December 2026, as Sweden: "couldnt build any units": the
   // ore Sweden sells to the countries at war pays for its army, as it did.)
