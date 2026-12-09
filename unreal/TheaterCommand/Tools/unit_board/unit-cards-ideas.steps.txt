@@ -1,0 +1,31 @@
+# The unit cards' three ideas (release 2, unitcards.ts; Brian, 9 December 2026 17:59Z, yes to all three): + VETERANS
+# under the TROOPS board's raise cards, RUSH on a forming card, REFILL on an army's corps card.
+# Run like unit-cards.steps.txt: -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by 878). The
+# release 2 ship list turns the three switches on (vetcadresrule, rushrule, refillrule).
+# Checked in node on the rules bundle of this branch: in Berlin in September 1939 only the mountain corps can be paid
+# for (3,400 of 4,418); its + VETERANS names XIX Corps (seasoned), and the new corps would start trained. Raised so,
+# XIX Corps gives a tenth of its men, so it stands at 90% and its card offers REFILL (240). RUSH costs 850 a month;
+# after the mountain corps the treasury pays for one of the two, so the game is kept before RUSH and brought back for REFILL.
+
+# 001: the table as it opens (Germany, September 1939, seed 1)
+start	GER 1939-09 seed 1
+# 002: the opening flight skipped
+key	space
+# 003: Berlin clicked: the panel, and the army in Berlin in hand
+click-mark	Berlin
+# 004: Esc puts the army down, so the board can stand at the foot of the screen
+close
+# 005: TROOPS: each raise card with + VETERANS under it (the mountain corps' lit; the rest unlit, short of money)
+press	TROOPS
+# 006: the mountain corps raised round XIX Corps' veterans: its forming card on the NOW shelf, with TAKE BACK and RUSH 850
+press	+ VETERANS#2
+# 007: the game kept here
+snapshot	raised
+# 008: RUSH: a month sooner (5 months left becomes 4); RUSH now unlit, the treasury short for a second month
+press	RUSH
+# 009: back to before the rush
+restore	raised
+# 010: XIX Corps' army in hand: its card at 90% with REFILL 240 beside SEND TO SCHOOL
+select-unit	XIX Corps
+# 011: REFILL pressed: the card says TAKE BACK, the replacements on their way
+press	REFILL
