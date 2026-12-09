@@ -2076,6 +2076,42 @@ export interface Agent {
   cover?: 'diplomat' | 'journalist' | 'business';
   radio?: 'rarely';
   recover?: number;
+  /**
+   * (Secret operations, release 2; Brian, 9 December 2026: yes to Dummy armies, Arm the resistance, Prisoner swaps.
+   * spyops.ts.) The month the agent last called for rifles for the partisans, while the drop still exposes the agent.
+   */
+  armed?: number;
+}
+
+/** (Secret operations, release 2: dummy armies, spyops.ts.) Rubber tanks and a radio unit playing an army, on one province. */
+export interface DummyArmy {
+  id: number;
+  /** Whose it is, and the province it stands on. */
+  nat: string;
+  reg: number;
+  /** The month it was set out, and the last month it stands. */
+  built: number;
+  until: number;
+  /** The enemy divisions in the provinces beside it as it was set out, for the report of what it has drawn. */
+  faced: number;
+}
+
+/** (Secret operations, release 2: prisoner swaps, spyops.ts.) One of the player's agents held by the country that caught it. */
+export interface HeldAgent {
+  agent: Agent;
+  /** The country holding it, the province it was caught in, and the month. */
+  by: string;
+  at: number;
+  since: number;
+}
+
+/** (Secret operations, release 2: prisoner swaps.) An enemy agent the player's hunters arrested, held for a trade. */
+export interface HeldFoe {
+  id: number;
+  nat: string;
+  /** Where it was arrested, and the month. */
+  reg: number;
+  since: number;
 }
 
 /**
@@ -2198,6 +2234,14 @@ export interface Intel {
   /** The player's double agents in enemy services (Brian, 22 November, release 2), and the next id. */
   doubles?: DoubleAgent[];
   doubleNext?: number;
+  /**
+   * (Secret operations, release 2; spyops.ts, each with its own switch.) The player's dummy armies and the next id; his
+   * agents held prisoner abroad; the enemy agents he holds.
+   */
+  dummies?: DummyArmy[];
+  dummyNext?: number;
+  held?: HeldAgent[];
+  cells?: HeldFoe[];
 }
 
 export const MEN_PER_DIV = 15000;

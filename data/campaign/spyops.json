@@ -1,0 +1,25 @@
+{
+  "_about": "Secret operations (release 2; Brian, 9 December 2026 20:49Z 'yes to add', confirmed 23:02Z: yes to three ideas, Dummy armies, Arm the resistance and Prisoner swaps). The grand campaign only, for and against the player's own service, like the rest of the secret war. Each has its own switch, kept with each campaign in g.flags ('ops:dummy', 'ops:arms', 'ops:swap'), set by the release 2 ship list and turned off or on again in Options in any month. With all three off, every war plays out exactly as before. The rules are in src/campaign/spyops.ts.",
+  "dummy": {
+    "_about": "DUMMY ARMIES: on a province of his on the front (his own side holds it, and it borders ground of a country at war with him), the player sets out rubber tanks, empty tents and a radio unit playing an army's traffic, for 'cost' (production points, shown times the budget scale). For 'months' months every computer staff at war with him whose ground borders it weighs it as 'corps' corps of his typical strength standing there, and sends its reserves toward it (ai.ts defend). At most 'most' at a time. Each month the enemy may see through it: 'blown' a month, or 'watcher' where one of its agents watches that province or one beside it. Lost with the province.",
+    "cost": 6,
+    "months": 3,
+    "most": 2,
+    "corps": 3,
+    "blown": 0.12,
+    "watcher": 0.5
+  },
+  "arms": {
+    "_about": "ARM THE RESISTANCE: an agent of his at work in occupied ground (held by a country at war with his, its people another country's, not the occupier's friends) can call for rifles to be dropped to the partisans by night, for 'cost', from an airfield of his within a bomber's reach (as a night drop). For 'months' months the partisans there are 'add' stronger on the occupier's roads (columns.ts partisansAt: they burn more of its supply columns), and 'near' stronger in the provinces beside it; the troops holding the ground down cut it as they cut the bands. The drop brings the agent into the open: 'risk' more chance of being caught (added) that month and the next. Once a month for each agent. Nothing comes of it with the supply columns switched off.",
+    "cost": 4,
+    "months": 6,
+    "add": 0.3,
+    "near": 0.12,
+    "risk": 0.08
+  },
+  "swap": {
+    "_about": "PRISONER SWAPS: an agent of his caught abroad is held prisoner by the country that caught it, instead of being lost; an enemy agent his hunters arrest is held by him. He can trade one enemy agent he holds for one of his own that agent's country holds: his comes home on the road, with all the experience it had. A country at war with him may shoot a prisoner of his: 'shot' a month. A country at peace with him sends one home after 'sentence' months in prison. A prisoner is freed, and comes home, when the country holding it falls or becomes his ally.",
+    "shot": 0.08,
+    "sentence": 12
+  }
+}

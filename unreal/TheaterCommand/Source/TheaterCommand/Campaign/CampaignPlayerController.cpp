@@ -538,6 +538,14 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 				Now.bSpyCover ? TEXT("ON") : TEXT("OFF"), Now.bSpyCover);
 			Add(TEXT("spyradiorule"), TEXT("Radio hunters"), TEXT("Each agent abroad reports by wireless often, with fresh news, or rarely: caught less often, but the armies the agent watches are known only as last month's report. Radio-detection vans, built in the secret service, help your hunters find enemy agents at home; a country at war with you builds its own once it has met your agents, and an agent there who reports often is in more danger. It can be switched in any month."),
 				Now.bSpyRadio ? TEXT("ON") : TEXT("OFF"), Now.bSpyRadio);
+			// (Release 2, spyops.ts; Brian 9 December 2026 20:49Z, confirmed 23:02Z: yes to Dummy armies, Arm the resistance and
+			// Prisoner swaps.) Each its own switch, any month; all three are worked from the secret service's page.
+			Add(TEXT("dummyrule"), TEXT("Dummy armies"), *FString::Printf(TEXT("In the secret service, set out rubber tanks, empty tents and a radio unit playing an army's traffic on a province of yours on the front, for %s. For three months the enemy beside it weighs it as a real army and sends its reserves that way, unless it sees through it, which is likelier where one of its agents watches. Two at a time. It can be switched in any month."), *FText::AsNumber(Now.OpsDummyCost).ToString()),
+				Now.bOpsDummy ? TEXT("ON") : TEXT("OFF"), Now.bOpsDummy);
+			Add(TEXT("armsrule"), TEXT("Arm the resistance"), *FString::Printf(TEXT("An agent of yours at work in occupied ground can call for rifles to be dropped to the partisans by night, for %s, from an airfield of yours within a bomber's reach. For six months they ambush more of the occupier's supply columns there and beside it. Meeting them brings the agent into the open: more chance of being caught that month and the next. It works only with the supply columns on. It can be switched in any month."), *FText::AsNumber(Now.OpsArmsCost).ToString()),
+				Now.bOpsArms ? TEXT("ON") : TEXT("OFF"), Now.bOpsArms);
+			Add(TEXT("swaprule"), TEXT("Prisoner swaps"), TEXT("An agent of yours caught abroad is held prisoner instead of being lost, and an enemy agent your hunters arrest is held by you. In the secret service, trade one for one: yours comes home with all its experience. A country at war with you may shoot a prisoner; one at peace sends the agent home after a year. It can be switched in any month."),
+				Now.bOpsSwap ? TEXT("ON") : TEXT("OFF"), Now.bOpsSwap);
 		}
 	}
 	Add(TEXT("music"), TEXT("Music"), TEXT("The game's own score, which follows the war. Key M."), bMusic ? TEXT("ON") : TEXT("OFF"), bMusic);
@@ -838,6 +846,26 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 				{
 					RefreshOrders();
 				}
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("dummyrule") || Id == TEXT("armsrule") || Id == TEXT("swaprule"))
+	{
+		// (Release 2, spyops.ts; Brian 9 December 2026: yes to Dummy armies, Arm the resistance, Prisoner swaps) Each in any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const FCampaignView& Was = Session->GetView();
+			const bool bOn = Id == TEXT("dummyrule") ? Was.bOpsDummy : Id == TEXT("armsrule") ? Was.bOpsArms : Was.bOpsSwap;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
 			}
 			if (!Note.IsEmpty())
 			{
