@@ -8588,10 +8588,10 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const c = s.corps.find((x) => x.id === id);
     if (!why && part[0] === 'retrain') {
       why = back ? cancelRetrain(s, id) : orderRetrain(s, id, part[2] as Kind);
-      if (!why && c) note = back ? `${c.name} is called back from retraining, and the money returned.` : `${c.name} is retraining at ${s.regions[c.reg]?.name ?? 'home'} as ${ARM_WORDS[part[2]] ?? part[2]}, ready by ${turnToDate(c.retrain!.eta).label}. It takes no orders until then.`;
+      if (!why && c) note = back ? `${c.name} is called back from retraining, and the money returned.` : `${c.name} retrains as ${ARM_WORDS[part[2]] ?? part[2]}, ready by ${turnToDate(c.retrain!.eta).label}.`;
     } else if (!why) {
       why = orderTrait(s, id, part[2]);
-      if (!why && c) note = `${c.name} has taken up ${TRAITS.list[part[2]].name.toLowerCase()}: it fights ${Math.round(TRAITS.gain * 100)}% stronger ${TRAITS.list[part[2]].text}.`;
+      if (!why && c) note = `${c.name} takes up ${TRAITS.list[part[2]].name.toLowerCase()}: ${Math.round(TRAITS.gain * 100)}% stronger there.`;
     }
     ok = why === null;
     if (why) note = why;
@@ -8610,7 +8610,8 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       if (!why && sized !== null && sized !== PRODUCTION.builds[part[1] as Kind]?.divs) why = whyNoSize(s, nat!, part[1] as Kind, sized);
       const b = why ? null : sized !== null ? orderVetSized(s, nat!, part[1] as Kind, region, sized) : orderVetCorps(s, nat!, part[1] as Kind, region);
       if (!why && !b) why = 'That corps cannot be raised here now.';
-      if (b && t) note = `${b.name} is raised round veterans of ${t.donor.name}, and forms at ${s.regions[b.region].name} by ${turnToDate(b.eta).label}, ${grade(t.xp).toLowerCase()}. ${t.donor.name} gives ${Math.round(CADRE.str * 100)}% of its men.`;
+      // (Short, the Mac's pictures of 9 December: the long note ran under NEXT ARMY. The place, the grade and the men given are on the card.)
+      if (b && t) note = `${b.name} forms by ${turnToDate(b.eta).label}, round veterans of ${t.donor.name}.`;
     } else if (!why && part[0] === 'rush') {
       const b = s.nations[nat!].queue.find((x) => x.id === Number(part[1]));
       why = orderRush(s, nat!, Number(part[1]));
@@ -8620,7 +8621,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       const id = Number(back ? part[2] : part[1]);
       const c = s.corps.find((x) => x.id === id);
       why = back ? cancelRefill(s, id) : orderRefill(s, id);
-      if (!why && c) note = back ? `${c.name}'s replacements are called back, and the money returned.` : `Replacements are on their way to ${c.name}: they reach it whole as your next month opens.`;
+      if (!why && c) note = back ? `${c.name}'s replacements are called back, and the money returned.` : `Replacements reach ${c.name} whole as your next month opens.`;
     }
     ok = why === null;
     if (why) note = why;

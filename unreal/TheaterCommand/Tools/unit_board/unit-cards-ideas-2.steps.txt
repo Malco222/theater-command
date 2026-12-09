@@ -15,9 +15,12 @@ start	GER 1939-09 seed 1
 key	space
 # 003: the save with the Berlin garrison a veteran
 load	unit-cards-ideas-2.save.json
-# 004: Berlin clicked: the army in Berlin in hand; the Berlin garrison's card with RETRAIN AS and SPECIALTY rows
+# 004: Berlin clicked: the army in Berlin in hand; the Berlin garrison's card with RETRAIN AS and SPECIALTY rows. The
+# army's orders fold onto a second line short of the small map: PUT DOWN inside the tray's right edge, the tray left of
+# the small map (the Mac's pictures of 9 December: PUT DOWN stood out past the edge)
 click-mark	Berlin
-# 005: STREETS picked: the brass STREET FIGHTERS tag by its name, and a tick on STREETS (it can be changed this month)
+# 005: STREETS picked: the brass STREET FIGHTERS tag by its name, and a tick on STREETS (it can be changed this month);
+# the news line on one line, clear of NEXT ARMY
 press	STREETS
 # 006: TANKS 1,980: "Retraining as tanks: ready January 1940" and CALL BACK; the card takes no orders
 press	TANKS 1,980
@@ -31,5 +34,9 @@ press	TROOPS
 press	−
 # 011: - on the mountain card: 1 division, 1,700, 5 mo
 press	−#2
-# 012: + VETERANS on the mountain card: a one-division mountain corps raised round XIX Corps' veterans, on the NOW shelf
+# 012: + VETERANS on the mountain card: a one-division mountain corps raised round XIX Corps' veterans, on the NOW shelf;
+# the news line short ("... forms by ..., round veterans of XIX Corps."), clear of NEXT ARMY
 press	+ VETERANS#2
+# 013: XIX Corps' army in hand beside Berlin's panel: its orders on two lines, the tray left of the small map, and its
+# card whole with HOLD AS REARGUARD showing, no scroll (the Mac's pictures of 9 December: it fell below the fold)
+select-unit	XIX Corps
