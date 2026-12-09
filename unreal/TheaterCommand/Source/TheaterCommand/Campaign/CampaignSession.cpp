@@ -1356,6 +1356,9 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("carrierStrike"), Out.bCarrierStrike); // (release 2, harbourstrike.ts)
 	Object->TryGetBoolField(TEXT("wingByDate"), Out.bWingByDate); // (release 2, carriers.ts)
 	Object->TryGetBoolField(TEXT("settledTowns"), Out.bSettledTowns); // (release 2, buildings.ts)
+	Object->TryGetBoolField(TEXT("secondYard"), Out.bSecondYard); // (release 2, buildings.ts: Brian 9 December 2026)
+	Object->TryGetBoolField(TEXT("townTitles"), Out.bTownTitles);
+	Object->TryGetBoolField(TEXT("bombedBuildings"), Out.bBombedBuildings);
 	Object->TryGetBoolField(TEXT("pressedTanks"), Out.bPressedTanks); // (release 2, pressed.ts)
 	Object->TryGetBoolField(TEXT("crewRoll"), Out.bCrewRoll); // (release 2, airpages.ts)
 	Object->TryGetBoolField(TEXT("warDiary"), Out.bWarDiary); // (release 2, diary.ts)
@@ -4372,7 +4375,25 @@ FBuildBoard FCampaignSession::BuildBoard(int32 RegionId)
 			Entry->TryGetStringField(TEXT("name"), Plot.Name);
 			Entry->TryGetNumberField(TEXT("level"), Plot.Level);
 			Entry->TryGetNumberField(TEXT("months"), Plot.Months);
+			Entry->TryGetNumberField(TEXT("rubble"), Plot.Rubble);
 		}
+	}
+	// (Release 2, Brian 9 December 2026) The town's titles, its gangs of builders and its second yard.
+	Object->TryGetStringArrayField(TEXT("titles"), Out.Titles);
+	Object->TryGetNumberField(TEXT("gangs"), Out.Gangs);
+	const TSharedPtr<FJsonObject>* Yard = nullptr;
+	if (Object->TryGetObjectField(TEXT("yard"), Yard) && Yard && Yard->IsValid())
+	{
+		Out.Yard.bShow = true;
+		(*Yard)->TryGetBoolField(TEXT("has"), Out.Yard.bHas);
+		(*Yard)->TryGetBoolField(TEXT("ok"), Out.Yard.bOk);
+		(*Yard)->TryGetBoolField(TEXT("poor"), Out.Yard.bPoor);
+		(*Yard)->TryGetNumberField(TEXT("gangs"), Out.Yard.Gangs);
+		(*Yard)->TryGetNumberField(TEXT("cost"), Out.Yard.Cost);
+		(*Yard)->TryGetStringField(TEXT("why"), Out.Yard.Why);
+		(*Yard)->TryGetStringField(TEXT("when"), Out.Yard.When);
+		(*Yard)->TryGetStringField(TEXT("act"), Out.Yard.Act);
+		(*Yard)->TryGetStringField(TEXT("tip"), Out.Yard.Tip);
 	}
 	Values = nullptr;
 	if (Object->TryGetArrayField(TEXT("works"), Values))
@@ -4415,6 +4436,8 @@ FBuildBoard FCampaignSession::BuildBoard(int32 RegionId)
 			Entry->TryGetBoolField(TEXT("ok"), Card.bOk);
 			Entry->TryGetBoolField(TEXT("poor"), Card.bPoor);
 			Entry->TryGetBoolField(TEXT("best"), Card.bBest);
+			Entry->TryGetBoolField(TEXT("repair"), Card.bRepair);
+			Entry->TryGetStringField(TEXT("title"), Card.Title);
 		}
 	}
 	Values = nullptr;
@@ -4433,6 +4456,7 @@ FBuildBoard FCampaignSession::BuildBoard(int32 RegionId)
 			Entry->TryGetNumberField(TEXT("free"), Town.Free);
 			Entry->TryGetNumberField(TEXT("can"), Town.Can);
 			Entry->TryGetBoolField(TEXT("here"), Town.bHere);
+			Entry->TryGetStringField(TEXT("title"), Town.Title);
 		}
 	}
 	return Out;

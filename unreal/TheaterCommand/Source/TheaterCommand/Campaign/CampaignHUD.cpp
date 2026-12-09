@@ -11842,6 +11842,27 @@ namespace
 			return Pic == TEXT("factory") ? FString(TEXT("factory")) : Pic == TEXT("field") ? FString(TEXT("ftr")) : Pic == TEXT("yard") ? FString(TEXT("dd")) : FString(TEXT("defence"));
 		}
 
+		/** (Release 2, town titles; Brian 9 December 2026) A brass badge for each title a town carries ("MARKET TOWN"), side by side; nothing where it has none. */
+		TSharedRef<SWidget> TitleBadges(const TArray<FString>& Titles, const FLinearColor& Ink) const
+		{
+			if (Titles.Num() == 0)
+			{
+				return SNullWidget::NullWidget;
+			}
+			TSharedRef<SWrapBox> Row = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(4.0f, 3.0f));
+			for (const FString& Title : Titles)
+			{
+				Row->AddSlot()
+				[
+					SNew(SBorder).BorderImage(&BadgeBrush).Padding(FMargin(5.0f, 1.0f)).ToolTipText(FText::FromString(FString::Printf(TEXT("A %s: all three of its buildings of that kind stand, and they do a fifth more here."), *Title.ToLower())))
+					[
+						SNew(STextBlock).Text(FText::FromString(Title.ToUpper())).Font(Typed(8, true)).ColorAndOpacity(Ink)
+					]
+				];
+			}
+			return Row;
+		}
+
 		/**
 		 * (Release 2, tc.UI.Boards; Brian, 8 December 2026: "i didnt see any options to further build new buildings in
 		 * stockholm to increase the monthly income"; his pick at 22:23Z, "Build the three boards".) The town's BUILD board,
@@ -11874,11 +11895,15 @@ namespace
 				{
 					const FHomePlot& Plot = Board.Plots[Index];
 					const bool bFree = Plot.State == TEXT("free"), bGoing = Plot.State == TEXT("going");
-					const FString File = bFree ? FString(TEXT("row-lot.jpg")) : bGoing && Plot.Level <= 0 ? FString(TEXT("row-going.jpg")) : FString::Printf(TEXT("row-%s.jpg"), *Plot.Line);
-					const FString Word = bFree ? FString(TEXT("FREE")) : bGoing ? FString::Printf(TEXT("%d MO"), FMath::Max(1, Plot.Months)) : FString::Printf(TEXT("LEVEL %d"), Plot.Level);
+					// (Release 2, bombed buildings: a building flattened to its plot keeps it, in rubble, until it is rebuilt.)
+					const bool bRubble = Plot.State == TEXT("rubble");
+					const FString File = bFree ? FString(TEXT("row-lot.jpg")) : bGoing && Plot.Level <= 0 && Plot.Rubble <= 0 ? FString(TEXT("row-going.jpg")) : FString::Printf(TEXT("row-%s.jpg"), *Plot.Line);
+					const FString Word = bFree ? FString(TEXT("FREE")) : bGoing ? FString::Printf(TEXT("%d MO"), FMath::Max(1, Plot.Months)) : bRubble ? FString(TEXT("RUBBLE")) : FString::Printf(TEXT("LEVEL %d"), Plot.Level);
+					const FString Ruin = Plot.Rubble > 0 ? FString::Printf(TEXT(" The bombs brought %d level%s of it down: %s rebuilt at half the price."), Plot.Rubble, Plot.Rubble == 1 ? TEXT("") : TEXT("s"), Plot.Rubble == 1 ? TEXT("it is") : TEXT("they are")) : FString();
 					const FString Tip = bFree ? FString(TEXT("A free plot: a town building goes up on it."))
-						: bGoing ? FString::Printf(TEXT("%s: going up, %d month%s left."), *Plot.Name, FMath::Max(1, Plot.Months), Plot.Months == 1 ? TEXT("") : TEXT("s"))
-						: FString::Printf(TEXT("%s, level %d of 3."), *Plot.Name, Plot.Level);
+						: bGoing ? FString::Printf(TEXT("%s: going up, %d month%s left.%s"), *Plot.Name, FMath::Max(1, Plot.Months), Plot.Months == 1 ? TEXT("") : TEXT("s"), *Ruin)
+						: bRubble ? FString::Printf(TEXT("%s: flattened by bombs. The plot stays its own until it is rebuilt.%s"), *Plot.Name, *Ruin)
+						: FString::Printf(TEXT("%s, level %d of 3.%s"), *Plot.Name, Plot.Level, *Ruin);
 					Plots->AddSlot().AutoWidth().Padding(Index > 0 ? 4.0f : 0.0f, 0.0f, 0.0f, 0.0f)
 					[
 						SNew(SBox).WidthOverride(48.0f).ToolTipText(FText::FromString(Tip))
@@ -11886,11 +11911,11 @@ namespace
 							SNew(SVerticalBox)
 							+ SVerticalBox::Slot().AutoHeight()
 							[
-								SNew(SBorder).BorderImage(&TownLook().Well).Padding(FMargin(1.0f))[BoardPicture(File, TEXT("civic-market"), 46.0f, 34.0f, bFree ? 0.7f : 1.0f)]
+								SNew(SBorder).BorderImage(&TownLook().Well).Padding(FMargin(1.0f))[BoardPicture(File, TEXT("civic-market"), 46.0f, 34.0f, bFree ? 0.7f : bRubble ? 0.35f : 1.0f)]
 							]
 							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 2.0f, 0.0f, 0.0f)
 							[
-								SNew(STextBlock).Text(FText::FromString(Word)).Font(Typed(8, true)).ColorAndOpacity(bFree ? Muted : bGoing ? BrightBrass : Cream)
+								SNew(STextBlock).Text(FText::FromString(Word)).Font(Typed(8, true)).ColorAndOpacity(bFree ? Muted : bGoing ? BrightBrass : bRubble ? Amber : Cream)
 							]
 						]
 					];
@@ -11903,6 +11928,11 @@ namespace
 							SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("PLOTS  ·  %s"), *Board.Size.ToUpper()))).Font(SmallCaps()).ColorAndOpacity(Muted)
 						]
 						+ SVerticalBox::Slot().AutoHeight()[Plots]
+						// (Release 2, town titles: a badge for each title the town carries.)
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)
+						[
+							TitleBadges(Board.Titles, OnBrass)
+						]
 					]);
 			}
 			{
@@ -11923,8 +11953,54 @@ namespace
 				Works->AddSlot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 0.0f)
 				[
 					SNew(STextBlock).Font(Font(TEXT("Italic"), 9)).ColorAndOpacity(Muted).AutoWrapText(true)
-					.Text(FText::FromString(Board.Going.Num() > 0 ? FString::Printf(TEXT("Going up: %s."), *FString::Join(Board.Going, TEXT("; "))) : FString(TEXT("Going up: nothing. A town puts up one building at a time."))))
+					.Text(FText::FromString(Board.Going.Num() > 0 ? FString::Printf(TEXT("Going up: %s."), *FString::Join(Board.Going, TEXT("; ")))
+						: Board.Gangs > 1 ? FString(TEXT("Going up: nothing. Two buildings can go up here at a time.")) : FString(TEXT("Going up: nothing. A town puts up one building at a time."))))
 				];
+				if (Board.Yard.bShow)
+				{
+					// (Release 2, a second builders' yard: bought once from here, at a city or a capital.)
+					const FBoardYard& Yard = Board.Yard;
+					const FLinearColor PriceInk = Yard.bOk ? BrightBrass : Amber;
+					TSharedRef<SWidget> YardRow = Yard.bHas
+						? StaticCastSharedRef<SWidget>(SNew(STextBlock).Text(FText::FromString(TEXT("TWO GANGS OF BUILDERS"))).Font(Typed(8, true)).ColorAndOpacity(BrightBrass).ToolTipText(FText::FromString(Yard.Tip)))
+						: StaticCastSharedRef<SWidget>(SNew(SButton).ButtonStyle(&TownLook().Seg).ContentPadding(FMargin(6.0f, 3.0f)).IsFocusable(false)
+							.ToolTipText(FText::FromString(Yard.Why.IsEmpty() ? Yard.Tip : FString::Printf(TEXT("%s\n%s"), *Yard.Tip, *Yard.Why)))
+							.OnClicked_Lambda([this, Act = Yard.Act, bCan = Yard.bOk, Why = Yard.Why]()
+							{
+								if (Controller.IsValid())
+								{
+									if (bCan)
+									{
+										Controller->OrderOnBuildBoard(Act);
+									}
+									else
+									{
+										Controller->SayWhy(Why);
+									}
+								}
+								return FReply::Handled();
+							})
+							[
+								SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+								[
+									SNew(STextBlock).Text(FText::FromString(TEXT("SECOND YARD"))).Font(Typed(8, true)).ColorAndOpacity(Cream)
+								]
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 3.0f, 0.0f)
+								[
+									SNew(SBox).WidthOverride(6.0f).HeightOverride(6.0f)[SNew(SBorder).BorderImage(&DotBrush).BorderBackgroundColor(PriceInk)]
+								]
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+								[
+									SNew(STextBlock).Text(FText::AsNumber(Yard.Cost)).Font(Font(TEXT("Bold"), 9)).ColorAndOpacity(PriceInk)
+								]
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(5.0f, 0.0f, 0.0f, 0.0f)
+								[
+									SNew(STextBlock).Text(FText::FromString(Yard.bOk || Yard.When.IsEmpty() || Yard.When == TEXT("NOW") ? FString() : FString::Printf(TEXT("IN %s"), *Yard.When))).Font(Typed(8, true)).ColorAndOpacity(Amber)
+								]
+							]);
+					Works->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 5.0f, 0.0f, 0.0f)[YardRow];
+				}
 				Now.Cards.Add(SNew(SBox).WidthOverride(NowWide)[Works]);
 			}
 			if (Board.Towns.Num() > 1)
@@ -11942,7 +12018,7 @@ namespace
 					Towns->AddSlot()
 					[
 						SNew(SButton).ButtonStyle(Town.bHere ? &TownLook().SegOn : &TownLook().Seg).ContentPadding(FMargin(6.0f, 2.0f)).IsFocusable(false)
-						.ToolTipText(FText::FromString(FString::Printf(TEXT("%s: %d free plot%s, %d building%s that can go up now or once the money is there. Click to open its board."), *Town.Town, Town.Free, Town.Free == 1 ? TEXT("") : TEXT("s"), Town.Can, Town.Can == 1 ? TEXT("") : TEXT("s"))))
+						.ToolTipText(FText::FromString(FString::Printf(TEXT("%s%s: %d free plot%s, %d building%s that can go up now or once the money is there. Click to open its board."), *Town.Town, *(Town.Title.IsEmpty() ? FString() : FString::Printf(TEXT(", a %s"), *Town.Title.ToLower())), Town.Free, Town.Free == 1 ? TEXT("") : TEXT("s"), Town.Can, Town.Can == 1 ? TEXT("") : TEXT("s"))))
 						.OnClicked_Lambda([this, Region = Town.Region, bHere = Town.bHere]()
 						{
 							if (Controller.IsValid() && !bHere)
@@ -11952,7 +12028,19 @@ namespace
 							return FReply::Handled();
 						})
 						[
-							SNew(STextBlock).Text(FText::FromString(Town.Free > 0 ? FString::Printf(TEXT("%s %d"), *Town.Town, Town.Free) : Town.Town)).Font(Font(Town.bHere ? TEXT("Bold") : TEXT("Regular"), 9)).ColorAndOpacity(Town.bHere ? OnBrass : Cream) // (the Mac's pictures: brass on the lit brass chip was blank)
+							SNew(SHorizontalBox)
+							// (Release 2, town titles: a brass dot before a town that carries one)
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 3.0f, 0.0f)
+							[
+								SNew(SBox).WidthOverride(5.0f).HeightOverride(5.0f).Visibility(Town.Title.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible)
+								[
+									SNew(SBorder).BorderImage(&DotBrush).BorderBackgroundColor(Town.bHere ? OnBrass : BrightBrass)
+								]
+							]
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+							[
+								SNew(STextBlock).Text(FText::FromString(Town.Free > 0 ? FString::Printf(TEXT("%s %d"), *Town.Town, Town.Free) : Town.Town)).Font(Font(Town.bHere ? TEXT("Bold") : TEXT("Regular"), 9)).ColorAndOpacity(Town.bHere ? OnBrass : Cream) // (the Mac's pictures: brass on the lit brass chip was blank)
+							]
 						]
 					];
 				}
@@ -11995,13 +12083,14 @@ namespace
 						]
 					];
 				}
-				if (Card.bBest)
+				if (Card.bBest || Card.bRepair)
 				{
+					// (Release 2, bombed buildings: a level the bombs brought down is rebuilt at half the price, and says so here.)
 					Over->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(3.0f)
 					[
 						SNew(SBorder).BorderImage(&BadgeBrush).Padding(FMargin(4.0f, 0.0f))
 						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("BEST RETURN"))).Font(Typed(8, true)).ColorAndOpacity(OnBrass)
+							SNew(STextBlock).Text(FText::FromString(Card.bBest && Card.bRepair ? TEXT("BEST · REPAIR") : Card.bRepair ? TEXT("REPAIR") : TEXT("BEST RETURN"))).Font(Typed(8, true)).ColorAndOpacity(OnBrass)
 						]
 					];
 				}
@@ -12088,6 +12177,19 @@ namespace
 							[
 								SNew(SBox).MinDesiredHeight(26.0f)[Says]
 							]
+							// (Release 2, town titles: the title this level earns the town, in brass)
+							+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 2.0f, 1.0f, 0.0f)
+							[
+								SNew(SHorizontalBox).Visibility(Card.Title.IsEmpty() || bNot ? EVisibility::Collapsed : EVisibility::HitTestInvisible)
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 4.0f, 0.0f)
+								[
+									SNew(SBox).WidthOverride(5.0f).HeightOverride(5.0f)[SNew(SBorder).BorderImage(&DotBrush).BorderBackgroundColor(BrightBrass)]
+								]
+								+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+								[
+									SNew(STextBlock).Text(FText::FromString(Card.Title)).Font(Typed(8, true)).ColorAndOpacity(BrightBrass).AutoWrapText(true)
+								]
+							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 4.0f, 1.0f, 0.0f)
 							[
 								SNew(SHorizontalBox)
@@ -12126,7 +12228,9 @@ namespace
 					// (The Mac's pictures, 8 December 2026: a shelf of locked cards made the board a row taller for a word.
 					// What cannot go up here is a line under the cards, with why; on 9 December the builders' one reason
 					// stood seven times over, once for each town building, so the names that share a reason share it.)
-					const FString Why = Card.Why.TrimChar(TEXT('.'));
+					// (the Mac's pictures, 9 December 2026: "Technical school: Needs a city: Gothenburg is a town" read clumsily; a
+					// reason's own colon becomes a semicolon, so that only the name is followed by one)
+					const FString Why = Card.Why.TrimChar(TEXT('.')).Replace(TEXT(": "), TEXT("; "));
 					const int32 At = NotWhy.AddUnique(Why);
 					if (!NotNames.IsValidIndex(At))
 					{

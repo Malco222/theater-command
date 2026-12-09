@@ -876,10 +876,11 @@ struct FHomeBuild
 /** A plot of a town, as a mark on its row. */
 struct FHomePlot
 {
-	FString State; // "built", "going" or "free"
+	FString State; // "built", "going" or "free" (the BUILD board: also "rubble", a building the bombs flattened to its plot)
 	FString Line, Name;
 	int32 Level = 0;
 	int32 Months = 0; // months left, where something is going up
+	int32 Rubble = 0; // (release 2, bombed buildings) levels of it lying in rubble, to be rebuilt
 };
 
 /** (Release 2, a queue for a town: townqueue.ts) A building queued in a town, in its order, with the press that takes it off. */
@@ -980,6 +981,17 @@ struct FBoardCard
 	FString Shelf; // money (it pays), forces (it does something else), not (it cannot go up here)
 	int32 Cost = 0, Months = 0, Gain = 0;
 	bool bOk = false, bPoor = false, bBest = false;
+	// (Release 2, Brian 9 December 2026) A level the bombs brought down, rebuilt for half; the title this level earns the town ("MARKET TOWN").
+	bool bRepair = false;
+	FString Title;
+};
+
+/** (Release 2, a second builders' yard) The town's yard as its BUILD board shows it; bShow false where it is not offered. */
+struct FBoardYard
+{
+	bool bShow = false, bHas = false, bOk = false, bPoor = false;
+	int32 Gangs = 1, Cost = 0;
+	FString Why, When, Act, Tip;
 };
 
 /** (Release 2, the BUILD board) One of the player's towns, for the strip of towns under it. */
@@ -989,6 +1001,7 @@ struct FBoardTown
 	FString Town;
 	int32 Free = 0, Can = 0;
 	bool bHere = false;
+	FString Title; // (release 2, town titles) "Market town", or empty
 };
 
 /** (Release 2, the BUILD board) A town of the player's: what stands, what is going up, and every card it can take. */
@@ -1004,6 +1017,9 @@ struct FBuildBoard
 	TArray<FString> Going;
 	TArray<FBoardCard> Cards;
 	TArray<FBoardTown> Towns;
+	TArray<FString> Titles; // (release 2, town titles) "Market town", "College town"
+	int32 Gangs = 1; // (release 2, a second builders' yard) buildings that can go up here at once
+	FBoardYard Yard;
 };
 
 struct FOfficePage
@@ -1470,6 +1486,7 @@ struct FCampaignView
 	bool bCarrierStrike = false; // (release 2, harbourstrike.ts) a carrier fleet's page offers a strike on an enemy harbour (the switch as set)
 	bool bWingByDate = false; // (release 2, carriers.ts) a navy's carrier wing changes by date (the switch as set)
 	bool bSettledTowns = false; // (release 2, buildings.ts) a conquered town held three months can put up every building
+	bool bSecondYard = false, bTownTitles = false, bBombedBuildings = false; // (release 2, buildings.ts; Brian 9 December 2026) a second builders' yard, town titles, bombed buildings
 	bool bPressedTanks = false; // (release 2, pressed.ts; Brian 27 November 2026 05:23Z) captured tanks join the winner's armour
 	bool bCrewRoll = false; // (release 2, airpages.ts; Brian 27 November 2026 05:23Z) a bomber group's crews page
 	bool bWarDiary = false; // (release 2, diary.ts; Brian 27 November 2026 13:40Z) the war diary

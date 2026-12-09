@@ -465,6 +465,13 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, buildings.ts; Brian 24 November 2026 18:12Z and 18:13Z) Conquered towns settle, after a short wait.
 			Add(TEXT("settledtownsrule"), TEXT("Conquered towns settle"), TEXT("A town taken from another country can put up every kind of building once it has been held three months: markets, schools, drill grounds, hospitals, administration, factories, shipyards and forts. Until then it can put up only an administration and a hospital, and its panel says how many months are left. Every country's conquests settle the same way. It can be switched in any month."),
 				Now.bSettledTowns ? TEXT("ON") : TEXT("OFF"), Now.bSettledTowns);
+			// (Release 2, buildings.ts; Brian 9 December 2026 18:14Z, "yes to 1 and 2") Three ideas for a town's buildings, each its own row.
+			Add(TEXT("secondyardrule"), TEXT("Second builders' yards"), TEXT("A city or a capital can be given a second builders' yard, paid for once on its BUILD board. Two of its buildings then go up at the same time, but never two levels of the same kind. A yard stays with its town. It can be switched in any month."),
+				Now.bSecondYard ? TEXT("ON") : TEXT("OFF"), Now.bSecondYard);
+			Add(TEXT("towntitlesrule"), TEXT("Town titles"), TEXT("A town with all three buildings of one kind earns a title: a market hall, a merchant quarter and an exchange make a market town, and so on for a college town, a garrison town, a farm town, a hospital town and a county town. That kind of building does a fifth more in a town that carries its title. Titles show on the BUILD board. It can be switched in any month."),
+				Now.bTownTitles ? TEXT("ON") : TEXT("OFF"), Now.bTownTitles);
+			Add(TEXT("bombedbuildingsrule"), TEXT("Bombed buildings"), TEXT("A heavy bombing raid can bring one of a town's buildings down a level, for every country alike. What came down lies in rubble and is rebuilt for half its price, in half the time. Farms lie outside the towns and are never hit. It needs damaged cities. It can be switched in any month."),
+				Now.bBombedBuildings ? TEXT("ON") : TEXT("OFF"), Now.bBombedBuildings);
 			// (Release 2, pressed.ts; Brian 27 November 2026 05:23Z) The beaten side's repairable tanks join the winner's armour.
 			Add(TEXT("pressedtanksrule"), TEXT("Captured tanks join the army"), TEXT("After a land battle, a quarter of the beaten side's tanks knocked out on the field can be got running again. They join the winner's own armoured and motorised corps that fought, up to the strength each is short of, each worth half one of its own: no spare parts, and a crew new to it. Each month a tenth of them break down, twice that out of supply. In battle a few of the corps' tanks are drawn as the captured make in its own colours. Every country's armies work the same way. It can be switched in any month."),
 				Now.bPressedTanks ? TEXT("ON") : TEXT("OFF"), Now.bPressedTanks);
@@ -886,6 +893,31 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 			{
 				PutDownAgent();
 				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("secondyardrule") || Id == TEXT("towntitlesrule") || Id == TEXT("bombedbuildingsrule"))
+	{
+		// (Release 2, buildings.ts; Brian 9 December 2026 18:14Z, "yes to 1 and 2") A second builders' yard, town titles and
+		// bombed buildings, each its own row, in any month. (Their own branch here, so that the long list above stays as it is.)
+		if (FCampaignSession* Session = GetSession())
+		{
+			FString Note;
+			const FCampaignView& Now = Session->GetView();
+			const bool bOn = Id == TEXT("secondyardrule") ? Now.bSecondYard : Id == TEXT("towntitlesrule") ? Now.bTownTitles : Now.bBombedBuildings;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+				if (SelectedRegion != INDEX_NONE)
+				{
+					RefreshRegionPanel(SelectedRegion); // (the BUILD board's yard button and titles follow the switch)
+				}
 			}
 			if (!Note.IsEmpty())
 			{
