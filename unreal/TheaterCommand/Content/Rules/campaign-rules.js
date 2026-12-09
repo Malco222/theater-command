@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 14b6a4776 2026-12-09. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 4bd0a35af 2026-12-09. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -32105,6 +32105,36 @@
     },
     _settle: "Conquered towns settle (release 2; Brian 24 November 2026 18:13Z: every kind of building in a conquered city, after a short wait). With the switch 'settledTowns' (stage.json; buildings.ts settledFor): a town its holder took from another country can put up every line of building, and the military works (factories, shipyards and their slips, fortifications), once it has been held 'months' months since it last changed hands (Region.since, or the month a country's fall or a pact handed it over: flag 'hand:<id>', written only with the switch on). Until then only the lines marked 'occupied' can be set up there, as without the switch. Once settled, its buildings serve the holder as at home (learning, training, trade houses), while its shops and farms still pay at the conquered share (budget.json occupied, raised by an administration) and its administration still adds that share in place of taxes. One rule for every country. Off: nothing here is read. G: the wait, a short one as Brian asked.",
     settle: { months: 3 },
+    _three: "Three ideas for a town's buildings (release 2; Brian 9 December 2026 18:14Z, 'yes to 1 and 2', each ON with its own Options switch; buildings.ts). SECOND BUILDERS' YARD (switch 'secondYard'): a city or a capital ('yard.size') can be given a second gang of builders, paid for once ('yard.cost'), so that two of its buildings go up at the same time; never two levels of one line at once. Its flag 'cvy:<region>' stays with the town whoever holds it. The computer's builders are counted country-wide (ai.gang), so a yard would give them nothing and they never buy one. TOWN TITLES (switch 'townTitles'): a town whose line of building stands at its 'titles.level' (all three of its buildings: a market hall, a merchant quarter and an exchange) is a market town, a college town, a garrison town and so on ('titles.names'), and that line does 'titles.bonus' more there: its pay, its supplies, its research, its drill, its wards, its taxes. A town can carry a title for each of its plots. BOMBED BUILDINGS (switch 'bombedBuildings', read only with damaged cities on): a bombing raid on a town (by day or night, or on a besieged town) that leaves 'bombed.full' points of ruin brings one of its town buildings down a level with a chance of 'bombed.most' (less for a lighter raid), the bigger buildings likelier; never the farms, which lie outside the town. The level is lost and stands in rubble (flag 'cvr:<line>:<region>', the levels to rebuild): rebuilding a level in rubble costs 'bombed.price' of its price and takes 'bombed.time' of its months (at least one), and a plot in rubble stays the line's. A raid brings down one building at most. The computer's staffs rebuild rubble before anything new. Off: nothing of any of the three is read.",
+    yard: { cost: 15, size: "city" },
+    titles: { level: 3, bonus: 0.2, names: { market: "Market town", farm: "Farm town", school: "College town", camp: "Garrison town", hospital: "Hospital town", hall: "County town" } },
+    bombed: { full: 12, most: 0.5, price: 0.5, time: 0.5 },
+    _next: "Three more ideas for a town (release 2; Brian 9 December 2026 20:49Z 'yes to add', confirmed 23:02Z; each ON with its own Options switch; buildings.ts). TOWNS THAT GROW (switch 'townsGrow'): a home town whose every plot is built and whose buildings stand at 'grow.levels' levels a plot on average, and that lies less than 'grow.ruin' in ruins, counts a month towards growing; after 'grow.months' such months it gains a building plot (flag 'cvg:<region>', at most 'grow.most'), and counts again. Every country alike. TOWN GOVERNORS (switch 'governors'): a country names a governor to one of its towns for 'governors.cost', paid once (flags 'gov:<region>' the kind, 'govt:<region>' the month), at most 'governors.least' and one more for every 'governors.per' home towns. A BUILDER puts up the town's buildings in 'builder.time' of the months; a MERCHANT makes its shops and its taxes pay 'merchant.money' more; a HARD-LINER keeps order: the corps of his country in the province gain 'hard.morale' morale a month while their morale is below its usual level, and on conquered ground the province pays 'hard.occupied' more of its worth. A governor goes when the town changes hands. The computer names merchants and builders in its richest towns. AIR-RAID SHELTERS (switch 'shelters', read with bombed buildings): a town or bigger ('shelters.size') can dig shelters for 'shelters.cost', paid once (flag 'cvs:<region>'): the chance that a raid brings one of its buildings down is 'shelters.cut' of what it would be. The computer digs them in towns bombed in the last 'shelters.recent' months. Off: nothing of any of them is read.",
+    grow: { months: 9, most: 2, levels: 2, ruin: 0.25 },
+    governors: {
+      cost: 5,
+      least: 1,
+      per: 8,
+      builder: { time: 0.67 },
+      merchant: { money: 0.3 },
+      hard: { morale: 0.03, occupied: 0.2 },
+      names: {
+        SWE: { first: ["Karl", "Gustaf", "Nils", "Olof", "Sven", "Lars", "Johan", "Per", "Ivar", "Harald"], last: ["Lindqvist", "Bergstrom", "Holmgren", "Nyberg", "Ekman", "Sjoberg", "Wallin", "Lundgren", "Hedlund", "Sandell"] },
+        NOR: { first: ["Haakon", "Olav", "Einar", "Trygve", "Arne", "Sigurd", "Knut", "Ragnar"], last: ["Haugen", "Bakke", "Solberg", "Dahl", "Strand", "Lie", "Moen", "Berg"] },
+        DEN: { first: ["Christian", "Niels", "Poul", "Henrik", "Jens", "Viggo", "Aage", "Erling"], last: ["Kjaer", "Lund", "Holm", "Moller", "Bech", "Krogh", "Vinther", "Dam"] },
+        NED: { first: ["Willem", "Hendrik", "Cornelis", "Jacob", "Pieter", "Gerrit", "Dirk", "Maarten"], last: ["de Vries", "van Dijk", "Bakker", "Visser", "Smit", "Mulder", "de Graaf", "Kuiper"] },
+        BEL: { first: ["Albert", "Leon", "Emile", "Gaston", "Jozef", "Raymond", "Marcel", "Victor"], last: ["Peeters", "Janssens", "Dubois", "Lambert", "Claes", "Wouters", "Lemaire", "Goossens"] },
+        SUI: { first: ["Hans", "Walter", "Ernst", "Rudolf", "Max", "Fritz", "Otto", "Emil"], last: ["Keller", "Brunner", "Huber", "Meier", "Baumann", "Frei", "Gerber", "Steiner"] },
+        ESP: { first: ["Jose", "Manuel", "Francisco", "Antonio", "Rafael", "Luis", "Miguel", "Fernando"], last: ["Navarro", "Ortega", "Herrera", "Castro", "Moreno", "Iglesias", "Vidal", "Serrano"] },
+        POR: { first: ["Joao", "Antonio", "Manuel", "Jose", "Fernando", "Carlos", "Rui", "Luis"], last: ["Almeida", "Carvalho", "Ribeiro", "Pereira", "Sousa", "Lopes", "Matos", "Teixeira"] },
+        TUR: { first: ["Mehmet", "Ahmet", "Mustafa", "Ali", "Hasan", "Huseyin", "Kemal", "Osman"], last: ["Yilmaz", "Kaya", "Demir", "Sahin", "Celik", "Aydin", "Ozturk", "Arslan"] },
+        USA: { first: ["James", "John", "Robert", "William", "George", "Thomas", "Harold", "Walter"], last: ["Whitfield", "Carver", "Hollis", "Bradford", "Prescott", "Garrison", "Wheeler", "Lowell"] },
+        GRE: { first: ["Georgios", "Ioannis", "Konstantinos", "Dimitrios", "Nikolaos", "Panagiotis", "Vasilios", "Christos"], last: ["Papadopoulos", "Georgiou", "Dimitriou", "Nikolaou", "Ioannidis", "Vlachos", "Antoniou", "Karalis"] },
+        YUG: { first: ["Milan", "Dragan", "Petar", "Stevan", "Ante", "Josip", "Branko", "Milos"], last: ["Petrovic", "Jovanovic", "Markovic", "Horvat", "Kovacevic", "Nikolic", "Babic", "Simic"] },
+        BUL: { first: ["Ivan", "Georgi", "Dimitar", "Petar", "Hristo", "Todor", "Stoyan", "Nikola"], last: ["Ivanov", "Petrov", "Georgiev", "Dimitrov", "Stoyanov", "Todorov", "Kolev", "Marinov"] }
+      }
+    },
+    shelters: { cost: 6, size: "town", cut: 0.5, recent: 6 },
     plots: { village: 1, town: 2, city: 3, capital: 4 },
     place: { base: 0.6, per: 0.75 },
     lines: [
@@ -39297,7 +39327,12 @@
   }
   function cityHit(g2, r, kind, weight6, stopped = 0, night = false) {
     if (!damageRules(g2)) return null;
-    return hurt(g2, r, hitPoints(kind, weight6, stopped, night));
+    const hit = hurt(g2, r, hitPoints(kind, weight6, stopped, night));
+    if (hit && (kind === "raid" || kind === "town")) {
+      const fell2 = bombBuildings(g2, r, hit.added);
+      if (fell2) hit.words += ` ${fell2}`;
+    }
+    return hit;
   }
   function battleHit(g2, r, kind, divs, guns2) {
     if (!damageRules(g2)) return null;
@@ -46830,6 +46865,7 @@
       unpaid: "Unpaid: the treasury is empty",
       winter: "A winter without winter kit",
       general: "A general the men trust",
+      governor: "A hard-liner governs the town",
       heldline: "Held the line against long odds",
       time: "The mood settling"
     }
@@ -46838,7 +46874,7 @@
   // ../../src/campaign/morale.ts
   var MORALE = morale_default;
   var moraleRules = (g2) => g2.flags.open === 1;
-  var MONTHLY = /* @__PURE__ */ new Set(["home", "friends", "alone", "rested", "cutOff", "unpaid", "winter", "general", "time"]);
+  var MONTHLY = /* @__PURE__ */ new Set(["home", "friends", "alone", "rested", "cutOff", "unpaid", "winter", "general", "governor", "time"]);
   var r3 = (x) => Math.round(x * 1e3) / 1e3;
   var named = (table, x) => {
     let out = table[0][1];
@@ -46914,6 +46950,7 @@
     if (facts.owed > 0) feel(c, "unpaid", M2.unpaid * facts.owed);
     if (facts.cold) feel(c, "winter", M2.winter);
     if (cmdRally(g2, c) > 1) feel(c, "general", M2.general);
+    if (here.ctrl === c.nat && c.mor < MORALE.level && hardLinerAt(g2, here)) feel(c, "governor", CIVIC.governors.hard.morale);
     if (!c.mw.length) delete c.mw;
   }
   var lower = (s) => s[0].toLowerCase() + s.slice(1);
@@ -61359,6 +61396,223 @@
     const left = settleLeft(g2, nat, r);
     return `${townName(r)} is still settling after it was taken: works can go up there in ${left} ${left === 1 ? "month" : "months"}.`;
   }
+  var yardsOn = (g2) => g2.flags.open === 1 && g2.flags.secondYard === 1;
+  function setYards(g2, on2) {
+    if (on2) g2.flags.secondYard = 1;
+    else delete g2.flags.secondYard;
+  }
+  var titlesOn = (g2) => g2.flags.open === 1 && g2.flags.townTitles === 1;
+  function setTitles(g2, on2) {
+    if (on2) g2.flags.townTitles = 1;
+    else delete g2.flags.townTitles;
+  }
+  var bombedOn = (g2) => g2.flags.open === 1 && g2.flags.bombedBuildings === 1;
+  function setBombed(g2, on2) {
+    if (on2) g2.flags.bombedBuildings = 1;
+    else delete g2.flags.bombedBuildings;
+  }
+  var yardKey = (region) => flagName("cvy:", region);
+  var rubbleKey = (line, region) => flagName(`cvr:${line}:`, region);
+  var hasYard = (g2, region) => g2.flags[yardKey(region)] === 1;
+  var gangsAt = (g2, region) => yardsOn(g2) && hasYard(g2, region) ? 2 : 1;
+  var rubbleOf = (g2, line, region) => bombedOn(g2) ? g2.flags[rubbleKey(line, region)] ?? 0 : 0;
+  var titled = (g2, lv) => lv >= CIVIC.titles.level && titlesOn(g2) ? lv * (1 + CIVIC.titles.bonus) : lv;
+  var titleOf = (line) => CIVIC.titles.names[line] ?? "";
+  function townTitles(g2, region) {
+    if (!titlesOn(g2) || !g2.flags["cv:any"]) return [];
+    const out = [];
+    for (const l of CIVIC.lines) if ((g2.flags[key5(l.id, region)] ?? 0) >= CIVIC.titles.level && titleOf(l.id)) out.push({ line: l.id, title: titleOf(l.id) });
+    return out;
+  }
+  function civicPrice(g2, l, region, level) {
+    let cost = l.cost[level - 1], months4 = l.months[level - 1];
+    const repair = rubbleOf(g2, l.id, region) > 0;
+    if (repair) {
+      const B3 = CIVIC.bombed;
+      cost = Math.round(cost * B3.price * 10) / 10;
+      months4 = Math.max(1, Math.ceil(months4 * B3.time));
+    }
+    const r = g2.regions[region];
+    if (r && governorOf(g2, r) === "builder") months4 = Math.max(1, Math.round(months4 * CIVIC.governors.builder.time));
+    return { cost, months: months4, repair };
+  }
+  function whyNotYard(g2, nat, region) {
+    const r = g2.regions[region], n = g2.nations[nat];
+    if (!yardsOn(g2)) return "Second builders' yards are switched off. They can be switched on in OPTIONS.";
+    if (!r || !n?.alive) return "There is no such town.";
+    if (r.ctrl !== nat) return `${r.name} is not yours.`;
+    if (hasYard(g2, region)) return `${townName(r)} has its second builders' yard.`;
+    const size = townSize(g2, r);
+    if (SIZES.indexOf(size) < SIZES.indexOf(CIVIC.yard.size)) return `Only a city or a capital can keep two gangs of builders: ${townName(r)} is a ${size}.`;
+    return null;
+  }
+  function buyYard(g2, nat, region) {
+    const n = g2.nations[nat];
+    if (!n || whyNotYard(g2, nat, region) !== null || n.pp < CIVIC.yard.cost) return false;
+    n.pp -= CIVIC.yard.cost;
+    g2.flags[yardKey(region)] = 1;
+    return true;
+  }
+  function plotsTaken(g2, nat, r) {
+    let k = 0;
+    for (const l of CIVIC.lines) if (g2.flags["cv:any"] && (g2.flags[key5(l.id, r.id)] ?? 0) > 0 || rubbleOf(g2, l.id, r.id) > 0) k++;
+    for (const b of building(g2, nat, r.id)) if (b.item && civicLevel(g2, b.item, r.id) === 0 && rubbleOf(g2, b.item, r.id) === 0) k++;
+    return k;
+  }
+  function bombBuildings(g2, r, added) {
+    if (!bombedOn(g2) || !g2.flags["cv:any"] || !(added > 0)) return "";
+    const B3 = CIVIC.bombed;
+    const standing6 = CIVIC.lines.filter((l) => l.id !== "farm" && (g2.flags[key5(l.id, r.id)] ?? 0) > 0);
+    if (!standing6.length) return "";
+    const rng = new Rng(hashString(`bombed:${g2.seed}:${g2.turn}:${r.id}:${Math.round(added * 10)}`));
+    if (!rng.chance(B3.most * Math.min(1, added / B3.full) * (hasShelter(g2, r.id) ? CIVIC.shelters.cut : 1))) return "";
+    let roll4 = rng.next() * standing6.reduce((t, l) => t + (g2.flags[key5(l.id, r.id)] ?? 0), 0);
+    let hit = standing6[standing6.length - 1];
+    for (const l of standing6) {
+      roll4 -= g2.flags[key5(l.id, r.id)] ?? 0;
+      if (roll4 < 0) {
+        hit = l;
+        break;
+      }
+    }
+    const lv = g2.flags[key5(hit.id, r.id)] ?? 0;
+    if (lv <= 1) delete g2.flags[key5(hit.id, r.id)];
+    else g2.flags[key5(hit.id, r.id)] = lv - 1;
+    g2.flags[rubbleKey(hit.id, r.id)] = (g2.flags[rubbleKey(hit.id, r.id)] ?? 0) + 1;
+    const name = hit.levels[lv - 1].toLowerCase(), town = townName(r);
+    return lv <= 1 ? `The bombs flattened the ${name} at ${town}: its plot lies in rubble until it is rebuilt, at half the price.` : `The bombs brought down the ${name} at ${town}: it stands as a ${hit.levels[lv - 2].toLowerCase()} until it is rebuilt, at half the price.`;
+  }
+  var townsGrowOn = (g2) => g2.flags.open === 1 && g2.flags.townsGrow === 1;
+  function setTownsGrow(g2, on2) {
+    if (on2) g2.flags.townsGrow = 1;
+    else delete g2.flags.townsGrow;
+  }
+  var governorsOn = (g2) => g2.flags.open === 1 && g2.flags.governors === 1;
+  function setGovernors(g2, on2) {
+    if (on2) g2.flags.governors = 1;
+    else delete g2.flags.governors;
+  }
+  var sheltersOn = (g2) => g2.flags.open === 1 && g2.flags.shelters === 1;
+  function setShelters(g2, on2) {
+    if (on2) g2.flags.shelters = 1;
+    else delete g2.flags.shelters;
+  }
+  var grownKey = (region) => flagName("cvg:", region);
+  var growingKey = (region) => flagName("cvgm:", region);
+  var govKey = (region) => flagName("gov:", region);
+  var govWhenKey = (region) => flagName("govt:", region);
+  var govWhoKey = (region) => flagName("govn:", region);
+  var shelterKey = (region) => flagName("cvs:", region);
+  var grownAt = (g2, region) => townsGrowOn(g2) ? g2.flags[grownKey(region)] ?? 0 : 0;
+  var hasShelter = (g2, region) => sheltersOn(g2) && g2.flags[shelterKey(region)] === 1;
+  var GOVERNOR_KINDS = ["builder", "merchant", "hard"];
+  var KIND_WORD3 = { builder: "builder", merchant: "merchant", hard: "hard-liner" };
+  var governorWord = (k) => KIND_WORD3[k];
+  function governorOf(g2, r) {
+    if (!governorsOn(g2)) return null;
+    const k = g2.flags[govKey(r.id)];
+    if (!k) return null;
+    const who = Object.keys(g2.nations)[(g2.flags[govWhoKey(r.id)] ?? 0) - 1];
+    return who === r.ctrl ? GOVERNOR_KINDS[k - 1] ?? null : null;
+  }
+  function governorName(g2, r) {
+    const pool = commanders_default.names[r.ctrl] ?? CIVIC.governors.names?.[r.ctrl];
+    if (!pool || !governorOf(g2, r)) return "";
+    const rng = new Rng(hashString(`gov:${g2.seed}:${r.id}:${g2.flags[govWhenKey(r.id)] ?? 0}`));
+    return `${rng.pick(pool.first)} ${rng.pick(pool.last)}`;
+  }
+  function governorsMost(g2, nat) {
+    const G5 = CIVIC.governors;
+    let home = 0;
+    for (const r of g2.regions) if (r.ctrl === nat && r.owner === nat) home++;
+    return G5.least + Math.floor(home / G5.per);
+  }
+  function governorsOf(g2, nat) {
+    if (!governorsOn(g2)) return [];
+    const out = [];
+    for (const r of g2.regions) if (r.ctrl === nat && g2.flags[govKey(r.id)] && governorOf(g2, r)) out.push(r.id);
+    return out;
+  }
+  function whyNotGovernor(g2, nat, region, kind) {
+    const r = g2.regions[region], n = g2.nations[nat];
+    if (!governorsOn(g2)) return "Town governors are switched off. They can be switched on in OPTIONS.";
+    if (!r || !n?.alive || !GOVERNOR_KINDS.includes(kind)) return "There is no such town.";
+    if (r.ctrl !== nat) return `${r.name} is not yours.`;
+    const now = governorOf(g2, r);
+    if (now === kind) return `A ${governorWord(kind)} already governs ${townName(r)}.`;
+    const most = governorsMost(g2, nat);
+    if (!now && governorsOf(g2, nat).length >= most) return `Every governor your country can keep is named: ${most}, one for every ${CIVIC.governors.per} home towns and one more.`;
+    return null;
+  }
+  function appointGovernor(g2, nat, region, kind) {
+    const n = g2.nations[nat];
+    if (!n || whyNotGovernor(g2, nat, region, kind) !== null || n.pp < CIVIC.governors.cost) return false;
+    n.pp -= CIVIC.governors.cost;
+    g2.flags[govKey(region)] = GOVERNOR_KINDS.indexOf(kind) + 1;
+    g2.flags[govWhenKey(region)] = g2.turn;
+    g2.flags[govWhoKey(region)] = Object.keys(g2.nations).indexOf(nat) + 1;
+    return true;
+  }
+  var merchantLift = (g2, r) => governorOf(g2, r) === "merchant" ? 1 + CIVIC.governors.merchant.money : 1;
+  function hardLinerAt(g2, r) {
+    return governorOf(g2, r) === "hard";
+  }
+  function whyNotShelter(g2, nat, region) {
+    const r = g2.regions[region], n = g2.nations[nat];
+    if (!sheltersOn(g2)) return "Air-raid shelters are switched off. They can be switched on in OPTIONS.";
+    if (!bombedOn(g2)) return "Bombs bring no town buildings down in this war, so shelters would do nothing. (Bombed buildings is off in OPTIONS.)";
+    if (!r || !n?.alive) return "There is no such town.";
+    if (r.ctrl !== nat) return `${r.name} is not yours.`;
+    if (hasShelter(g2, region)) return `${townName(r)} has its shelters.`;
+    const size = townSize(g2, r);
+    if (SIZES.indexOf(size) < SIZES.indexOf(CIVIC.shelters.size)) return `A ${size} has too few buildings for shelters to be worth digging.`;
+    return null;
+  }
+  function buyShelter(g2, nat, region) {
+    const n = g2.nations[nat];
+    if (!n || whyNotShelter(g2, nat, region) !== null || n.pp < CIVIC.shelters.cost) return false;
+    n.pp -= CIVIC.shelters.cost;
+    g2.flags[shelterKey(region)] = 1;
+    return true;
+  }
+  function growthOf(g2, region) {
+    const r = g2.regions[region];
+    if (!townsGrowOn(g2) || !r) return null;
+    const G5 = CIVIC.grow, grown = grownAt(g2, region), counted3 = g2.flags[growingKey(region)] ?? 0;
+    return { grown, counting: busyTown(g2, r), counted: counted3, left: Math.max(1, G5.months - counted3), full: grown >= G5.most };
+  }
+  function busyTown(g2, r) {
+    if (r.owner !== r.ctrl || !g2.flags["cv:any"]) return false;
+    const G5 = CIVIC.grow;
+    let lines2 = 0, levels2 = 0;
+    for (const l of CIVIC.lines) {
+      const lv = g2.flags[key5(l.id, r.id)] ?? 0;
+      if (lv > 0) {
+        lines2++;
+        levels2 += lv;
+      }
+    }
+    const plots2 = plotsOf(g2, r);
+    return lines2 >= plots2 && levels2 >= plots2 * G5.levels && keepOf(g2, r) > 1 - G5.ruin;
+  }
+  function growTowns(g2, nat) {
+    if (!townsGrowOn(g2) || !g2.flags["cv:any"]) return [];
+    const G5 = CIVIC.grow, out = [];
+    for (const r of g2.regions) {
+      if (r.ctrl !== nat || r.owner !== nat) continue;
+      const grown = g2.flags[grownKey(r.id)] ?? 0;
+      if (grown >= G5.most || !busyTown(g2, r)) continue;
+      const counted3 = (g2.flags[growingKey(r.id)] ?? 0) + 1;
+      if (counted3 < G5.months) {
+        g2.flags[growingKey(r.id)] = counted3;
+        continue;
+      }
+      delete g2.flags[growingKey(r.id)];
+      g2.flags[grownKey(r.id)] = grown + 1;
+      out.push({ region: r.id, words: `${townName(r)} has grown: a new building plot is open there.` });
+    }
+    return out;
+  }
   var civicLevel = (g2, line, region) => g2.flags["cv:any"] ? g2.flags[key5(line, region)] ?? 0 : 0;
   function civicAt(g2, region) {
     if (!g2.flags["cv:any"]) return [];
@@ -61369,36 +61623,40 @@
     }
     return out;
   }
-  var plotsOf = (g2, r) => CIVIC.plots[townSize(g2, r)];
+  var plotsOf = (g2, r) => CIVIC.plots[townSize(g2, r)] + grownAt(g2, r.id);
   var building = (g2, nat, region) => g2.nations[nat]?.queue.filter((b) => b.what === "civic" && b.region === region) ?? [];
   var placeWorth = (r) => CIVIC.place.base + LAND3[r.terrain] / CIVIC.place.per;
-  function effectOf(g2, l, r, nat, keeps) {
+  function effectOf(g2, l, r, nat, keeps, next = 1) {
     const own = r.owner === nat;
     const bits = [];
-    const cash = (x) => `${Math.round(x * 100)}`;
-    const pct15 = (x) => `${Math.round(x * 1e3) / 10}%`;
-    const keep3 = keepOf(g2, r);
+    const step2 = titled(g2, next) - titled(g2, next - 1);
+    const cash = (x) => `${Math.round(x * step2 * 100)}`;
+    const pct15 = (x) => `${Math.round(x * step2 * 1e3) / 10}%`;
+    const keep3 = keepOf(g2, r) * merchantLift(g2, r);
     if (l.money) bits.push(`${cash(l.money * placeWorth(r) * (own ? 1 : OCCUPIED) * keep3)} more a month`);
     if (l.trade) bits.push(`trade agreements worth ${pct15(l.trade)} more`);
-    if (l.sup) bits.push(keeps ? `${l.sup.toFixed(1)} more supplies a month` : `${cash(l.moneyElse ?? 0)} more a month`);
+    if (l.sup) bits.push(keeps ? `${(l.sup * step2).toFixed(1)} more supplies a month` : `${cash(l.moneyElse ?? 0)} more a month`);
     if (l.research) bits.push(`research ${pct15(l.research)} faster`);
     if (l.xp && (own || !settledTownsOn(g2))) bits.push("corps raised here start more experienced");
     if (l.drafts) bits.push(`replacements ${pct15(l.drafts)} faster`);
     if (l.rest) bits.push(`corps resting here or beside it recover ${pct15(l.rest)} faster`);
     if (own && l.tax) bits.push(`${cash(l.tax * keep3)} more tax a month`);
-    if (own && l.pc) bits.push(`${l.pc.toFixed(2)} political capital a month`);
+    if (own && l.pc) bits.push(`${(l.pc * step2).toFixed(2)} political capital a month`);
     if (!own && l.occupiedShare) bits.push(`the province pays ${pct15(l.occupiedShare)} more of its worth`);
     const s = bits.join(", ");
-    return s ? `${s[0].toUpperCase()}${s.slice(1)}.` : "";
+    const title = step2 > 1 && titleOf(l.id) ? ` It makes ${townName(r)} a ${titleOf(l.id).toLowerCase()}: the whole line does a ${CIVIC.titles.bonus === 0.2 ? "fifth" : `${Math.round(CIVIC.titles.bonus * 100)}%`} more there.` : "";
+    return s ? `${s[0].toUpperCase()}${s.slice(1)}.${title}` : title.trim();
   }
   function doesOf(g2, l, r, lv, keeps) {
     const own = r.owner === r.ctrl;
+    const named5 = titled(g2, lv) > lv ? titleOf(l.id) : "";
+    lv = titled(g2, lv);
     const serve = own || settledFor(g2, r.ctrl, r);
     const share = own ? 1 : OCCUPIED;
     const bits = [];
     const cash = (x) => `${Math.round(x * 100)}`;
     const pct15 = (x) => `${Math.round(x * 1e3) / 10}%`;
-    const keep3 = keepOf(g2, r);
+    const keep3 = keepOf(g2, r) * merchantLift(g2, r);
     if (l.money) bits.push(`pays ${cash(l.money * lv * placeWorth(r) * share * keep3)} a month`);
     if (serve && l.trade) bits.push(`trade agreements worth ${pct15(l.trade * lv)} more`);
     if (l.sup) bits.push(keeps ? `sends ${(l.sup * lv * share).toFixed(1)} supplies a month` : `pays ${cash((l.moneyElse ?? 0) * lv * share)} a month`);
@@ -61411,7 +61669,7 @@
     if (!own && l.occupiedShare) bits.push(`the province pays ${pct15(l.occupiedShare * lv)} more of its worth`);
     if (!bits.length) return "Stands idle under occupation.";
     const s = bits.join(", ");
-    return `${s[0].toUpperCase()}${s.slice(1)}.`;
+    return `${s[0].toUpperCase()}${s.slice(1)}.${named5 ? ` As a ${named5.toLowerCase()} the town has from it a ${CIVIC.titles.bonus === 0.2 ? "fifth" : `${Math.round(CIVIC.titles.bonus * 100)}%`} more.` : ""}`;
   }
   function whyNotCivic(g2, nat, r, line, ahead2) {
     const n = g2.nations[nat], l = lineOf2(line);
@@ -61429,13 +61687,18 @@
     const size = townSize(g2, r);
     if (l.size && SIZES.indexOf(size) < SIZES.indexOf(l.size)) return `Needs a ${l.size}: ${townName(r)} is a ${size}.`;
     if (l.ground && !l.ground.includes(r.terrain)) return "The ground here will not carry it.";
-    if (ahead2) return lv === 0 && ahead2.plots >= plotsOf(g2, r) ? `Every building plot at ${townName(r)} is taken or spoken for. A bigger place has more.` : null;
+    const rubble = rubbleOf(g2, line, r.id) > 0;
+    if (ahead2) return lv === 0 && !rubble && ahead2.plots >= plotsOf(g2, r) ? `Every building plot at ${townName(r)} is taken or spoken for. A bigger place has more.` : null;
     const busy = building(g2, nat, r.id);
-    if (busy.length) return `The builders at ${townName(r)} are busy with the ${busy[0].name.split(" at ")[0].toLowerCase()}.`;
-    if (lv === 0 && civicAt(g2, r.id).length >= plotsOf(g2, r)) return `Every building plot at ${townName(r)} is taken. A bigger place has more.`;
+    if (busy.length >= gangsAt(g2, r.id)) return `The builders at ${townName(r)} are busy with the ${busy[0].name.split(" at ")[0].toLowerCase()}${busy.length > 1 ? ` and the ${busy[1].name.split(" at ")[0].toLowerCase()}` : ""}.`;
+    const same4 = busy.find((b) => b.item === line);
+    if (same4) return `The builders at ${townName(r)} are already at work on the ${same4.name.split(" at ")[0].toLowerCase()}: one level at a time.`;
+    if (lv === 0 && !rubble && plotsTaken(g2, nat, r) >= plotsOf(g2, r)) return `Every building plot at ${townName(r)} is taken. A bigger place has more.`;
     return null;
   }
   var civicGoing = (g2, nat, region) => building(g2, nat, region)[0] ?? null;
+  var civicGoingAll = (g2, nat, region) => building(g2, nat, region);
+  var buildersFull = (g2, nat, region) => building(g2, nat, region).length >= gangsAt(g2, region);
   var civicLine = (id) => lineOf2(id);
   function civicOffers(g2, nat, region, keeps = false) {
     const r = g2.regions[region], n = g2.nations[nat];
@@ -61443,11 +61706,15 @@
     return CIVIC.lines.map((l) => {
       const has = civicLevel(g2, l.id, region);
       const next = Math.min(TOP2, has + 1);
-      const cost = l.cost[next - 1], months4 = l.months[next - 1];
+      const { cost, months: months4, repair } = civicPrice(g2, l, region, next);
       let why = whyNotCivic(g2, nat, r, l.id);
       const poor = why === null && n.pp < cost;
       if (poor) why = "The treasury cannot cover it.";
-      return { line: l.id, name: l.name, label: l.levels[next - 1], level: next, has, hasLabel: has ? l.levels[has - 1] : "", cost, months: months4, effect: effectOf(g2, l, r, nat, keeps), blurb: l.blurb, why, poor };
+      const title = titlesOn(g2) && has < CIVIC.titles.level && next >= CIVIC.titles.level ? titleOf(l.id) : "";
+      const out = { line: l.id, name: l.name, label: l.levels[next - 1], level: next, has, hasLabel: has ? l.levels[has - 1] : "", cost, months: months4, effect: effectOf(g2, l, r, nat, keeps, next), blurb: l.blurb, why, poor };
+      if (repair) out.repair = true;
+      if (title) out.title = title;
+      return out;
     });
   }
   function plotsAt(g2, region, keeps = false) {
@@ -61456,8 +61723,17 @@
     const busy = building(g2, r.ctrl, region);
     const out = civicAt(g2, region).map(({ line, level }) => {
       const b = busy.find((x) => x.item === line.id);
-      return { line: line.id, name: line.name, label: line.levels[level - 1], level, building: !!b, due: b?.eta ?? -1, does: doesOf(g2, line, r, level, keeps) };
+      const p = { line: line.id, name: line.name, label: line.levels[level - 1], level, building: !!b, due: b?.eta ?? -1, does: doesOf(g2, line, r, level, keeps) };
+      const rubble = rubbleOf(g2, line.id, region);
+      if (rubble > 0) p.rubble = rubble;
+      return p;
     });
+    if (bombedOn(g2)) for (const l of CIVIC.lines) {
+      const rubble = rubbleOf(g2, l.id, region);
+      if (rubble <= 0 || out.some((p) => p.line === l.id)) continue;
+      const b = busy.find((x) => x.item === l.id);
+      out.push({ line: l.id, name: l.name, label: l.levels[0], level: 0, building: !!b, due: b?.eta ?? -1, does: "", rubble });
+    }
     for (const b of busy) {
       if (out.some((p) => p.line === b.item)) continue;
       const l = lineOf2(b.item ?? "");
@@ -61471,10 +61747,10 @@
     const n = g2.nations[nat], r = g2.regions[region], l = lineOf2(line);
     if (!n || !r || !l || whyNotCivic(g2, nat, r, line) !== null) return null;
     const next = civicLevel(g2, line, region) + 1;
-    const cost = l.cost[next - 1];
+    const { cost, months: months4 } = civicPrice(g2, l, region, next);
     if (n.pp < cost) return null;
     n.pp -= cost;
-    const b = { id: g2.nextBuild++, what: "civic", item: line, name: `${l.levels[next - 1]} at ${townName(r)}`, region, ordered: g2.turn, eta: g2.turn + l.months[next - 1], cost };
+    const b = { id: g2.nextBuild++, what: "civic", item: line, name: `${l.levels[next - 1]} at ${townName(r)}`, region, ordered: g2.turn, eta: g2.turn + months4, cost };
     n.queue.push(b);
     return b;
   }
@@ -61484,7 +61760,13 @@
     const lv = Math.min(TOP2, civicLevel(g2, l.id, r.id) + 1);
     g2.flags["cv:any"] = 1;
     g2.flags[key5(l.id, r.id)] = lv;
-    return `The ${l.levels[lv - 1].toLowerCase()} at ${townName(r)} is finished.`;
+    const rubble = rubbleOf(g2, l.id, r.id);
+    if (rubble > 0) {
+      if (rubble <= 1) delete g2.flags[rubbleKey(l.id, r.id)];
+      else g2.flags[rubbleKey(l.id, r.id)] = rubble - 1;
+    }
+    const title = titlesOn(g2) && lv === CIVIC.titles.level && titleOf(l.id) ? ` ${townName(r)} is now a ${titleOf(l.id).toLowerCase()}.` : "";
+    return `The ${l.levels[lv - 1].toLowerCase()} at ${townName(r)} is ${rubble > 0 ? "rebuilt" : "finished"}.${title}`;
   }
   var ZERO = { commerce: 0, farms: 0, tax: 0, sup: 0, research: 0, drafts: 0, trade: 0, pc: 0, houses: 0, count: 0 };
   function civicSum(g2, nat, keeps = false) {
@@ -61494,11 +61776,12 @@
     for (const r of g2.regions) {
       if (r.ctrl !== nat) continue;
       const own = r.owner === nat;
-      const keep3 = keepOf(g2, r);
+      const keep3 = keepOf(g2, r) * merchantLift(g2, r);
       for (const l of CIVIC.lines) {
-        const lv = g2.flags[key5(l.id, r.id)] ?? 0;
-        if (lv <= 0) continue;
+        const at4 = g2.flags[key5(l.id, r.id)] ?? 0;
+        if (at4 <= 0) continue;
         s.count++;
+        const lv = at4 >= TOP2 ? titled(g2, at4) : at4;
         if (l.money) s.commerce += l.money * lv * placeWorth(r) * (own ? 1 : OCCUPIED) * keep3;
         if (l.sup) {
           if (keeps) s.sup += l.sup * lv * (own ? 1 : OCCUPIED);
@@ -61506,7 +61789,7 @@
         }
         if (!own && !settledFor(g2, nat, r)) continue;
         if (l.trade) s.trade += l.trade * lv;
-        if (l.house && lv >= l.house && (r.port || g2.nations[nat].capital === r.id)) s.houses++;
+        if (l.house && at4 >= l.house && (r.port || g2.nations[nat].capital === r.id)) s.houses++;
         if (l.research) s.research += l.research * lv;
         if (l.drafts) s.drafts += l.drafts * lv;
         if (!own) continue;
@@ -61526,12 +61809,12 @@
     const own = r.owner === nat;
     let m = 0;
     for (const l of CIVIC.lines) {
-      const lv = g2.flags[key5(l.id, r.id)] ?? 0;
+      const lv = titled(g2, g2.flags[key5(l.id, r.id)] ?? 0);
       if (lv <= 0) continue;
       if (l.money) m += l.money * lv * placeWorth(r) * (own ? 1 : OCCUPIED);
       if (own && l.tax) m += l.tax * lv;
     }
-    return m;
+    return m * merchantLift(g2, r);
   }
   function civicHouses(g2, nat) {
     if (!g2.flags["cv:any"] || !civicRules(g2)) return 0;
@@ -61551,14 +61834,14 @@
   var civicDrafts = (g2, nat) => 1 + civicSum(g2, nat).drafts;
   function campXp(g2, region) {
     const l = lineOf2("camp");
-    return l?.xp ? l.xp * civicLevel(g2, "camp", region) : 0;
+    return l?.xp ? l.xp * titled(g2, civicLevel(g2, "camp", region)) : 0;
   }
   function hospitalNear(g2, c, friendly2) {
     if (!g2.flags["cv:any"] || !civicRules(g2)) return 0;
     const r = g2.regions[c.reg];
     let best = friendly2(r.ctrl) ? civicLevel(g2, "hospital", r.id) : 0;
     for (const j of r.nb) if (friendly2(g2.regions[j].ctrl)) best = Math.max(best, civicLevel(g2, "hospital", j));
-    return best;
+    return titled(g2, best);
   }
   function hospitalWorth(level) {
     const l = lineOf2("hospital");
@@ -61566,7 +61849,8 @@
   }
   function hallShare(g2, r) {
     const l = lineOf2("hall");
-    return l?.occupiedShare ? l.occupiedShare * civicLevel(g2, "hall", r.id) : 0;
+    const hard = r.owner !== r.ctrl && governorOf(g2, r) === "hard" ? CIVIC.governors.hard.occupied : 0;
+    return (l?.occupiedShare ? l.occupiedShare * titled(g2, civicLevel(g2, "hall", r.id)) : 0) + hard;
   }
   function civicAdvice(g2, nat) {
     const n = g2.nations[nat];
@@ -61602,6 +61886,23 @@
     if (wait) return;
     const worth3 = (r) => (g2.nations[nat].capital === r.id ? 100 : 0) + r.vp * 3 + r.fac * 2 + LAND3[r.terrain] * 10 + (r.port ? 1 : 0);
     const home = g2.regions.filter((r) => r.ctrl === nat && r.owner === nat).sort((a, b) => worth3(b) - worth3(a) || a.id - b.id);
+    const spare = (cost) => (g2.flags[purse] ?? 0) >= cost && n.pp >= cost + A.reserve;
+    if (sheltersOn(g2) && bombedOn(g2) && spare(CIVIC.shelters.cost)) {
+      const hit = home.slice(0, 30).find((r) => {
+        const when = lastHit(g2, r);
+        if (when === void 0 || g2.turn - when > CIVIC.shelters.recent) return false;
+        const levels2 = civicAt(g2, r.id).reduce((t, x) => t + x.level, 0);
+        return levels2 >= 2 && whyNotShelter(g2, nat, r.id) === null;
+      });
+      if (hit && buyShelter(g2, nat, hit.id)) g2.flags[purse] -= CIVIC.shelters.cost;
+    }
+    if (governorsOn(g2) && spare(CIVIC.governors.cost) && governorsOf(g2, nat).length < governorsMost(g2, nat)) {
+      const town = home.slice(0, 30).find((r) => !governorOf(g2, r) && civicAt(g2, r.id).length > 0);
+      if (town) {
+        const kind = civicLevel(g2, "market", town.id) > 0 ? "merchant" : "builder";
+        if (appointGovernor(g2, nat, town.id, kind)) g2.flags[purse] -= CIVIC.governors.cost;
+      }
+    }
     const gangs = 1 + Math.floor(home.length / A.gang);
     const built = {};
     for (const r of home) for (const { line, level } of civicAt(g2, r.id)) built[line.id] = (built[line.id] ?? 0) + level;
@@ -61612,7 +61913,17 @@
       const have = g2.flags[purse];
       const lines2 = Object.keys(A.mix).sort((x, y) => (built[x] ?? 0) / A.mix[x] - (built[y] ?? 0) / A.mix[y] || A.mix[y] - A.mix[x]);
       let pick5 = null;
-      for (const line of lines2) {
+      if (bombedOn(g2)) {
+        for (const r of open3.slice(0, 30)) {
+          if (!CIVIC.lines.some((l) => rubbleOf(g2, l.id, r.id) > 0)) continue;
+          const o = civicOffers(g2, nat, r.id, keeps).find((x) => x.repair && (x.why === null || x.poor));
+          if (o) {
+            pick5 = { r, o };
+            break;
+          }
+        }
+      }
+      if (!pick5) for (const line of lines2) {
         for (const r of open3.slice(0, 30)) {
           const o = civicOffers(g2, nat, r.id, keeps).find((x) => x.line === line);
           if (o && (o.why === null || o.poor)) {
@@ -81959,6 +82270,7 @@
       }
     }
     deliver(g2, nat);
+    for (const x of growTowns(g2, nat)) if (nat === g2.human) headline(g2, "info", x.words, nat, x.region);
     engineersMonth(g2, nat);
     if (nat !== g2.human) n.pp = Math.min(n.pp, PRODUCTION.aiBank[canBuildYet(g2, nat) ? 1 : 0]);
     n.armyPeak = Math.max(n.armyPeak, armySize(g2, nat));
@@ -87923,8 +88235,9 @@
   function aheadAt(g2, nat, region) {
     const level = {};
     const lines2 = new Set(civicAt(g2, region).map((x) => x.line.id));
-    const going = civicGoing(g2, nat, region);
-    if (going?.item) {
+    for (const l of CIVIC.lines) if (rubbleOf(g2, l.id, region) > 0) lines2.add(l.id);
+    for (const going of civicGoingAll(g2, nat, region)) {
+      if (!going.item) continue;
       level[going.item] = Math.max(level[going.item] ?? 0, civicLevel(g2, going.item, region) + 1);
       lines2.add(going.item);
     }
@@ -87941,7 +88254,7 @@
     const why = whyNotCivic(g2, nat, r, line, aheadAt(g2, nat, region));
     if (why) return why;
     const level = nextQueued(g2, nat, region, line);
-    if (!civicGoing(g2, nat, region) && !queuedAt(g2, nat, region).length && level === civicLevel(g2, line, region) + 1 && n.pp >= l.cost[level - 1]) {
+    if (!buildersFull(g2, nat, region) && !civicGoingAll(g2, nat, region).some((b) => b.item === line) && !queuedAt(g2, nat, region).length && level === civicLevel(g2, line, region) + 1 && n.pp >= civicPrice(g2, l, region, level).cost) {
       return "The builders are free and the treasury can pay: BUILD puts it up now.";
     }
     return null;
@@ -87975,7 +88288,7 @@
   }
   function dropBehind(g2, nat, region, line) {
     const all = queueOf(g2, nat);
-    let top = civicLevel(g2, line, region) + (civicGoing(g2, nat, region)?.item === line ? 1 : 0);
+    let top = civicLevel(g2, line, region) + (civicGoingAll(g2, nat, region).some((b) => b.item === line) ? 1 : 0);
     const gone = [];
     for (const q of all) {
       if (q.region !== region || q.line !== line) continue;
@@ -87992,11 +88305,12 @@
     const out = [], seen2 = /* @__PURE__ */ new Set();
     for (const q of queueOf(g2, nat)) {
       if (seen2.has(q.region)) continue;
-      const l = civicLine(q.line), going = civicGoing(g2, nat, q.region);
-      const ahead2 = civicLevel(g2, q.line, q.region) + (going?.item === q.line ? 1 : 0);
+      const l = civicLine(q.line), all = civicGoingAll(g2, nat, q.region);
+      const going = buildersFull(g2, nat, q.region) ? civicGoing(g2, nat, q.region) : all.find((b) => b.item === q.line) ?? null;
+      const ahead2 = civicLevel(g2, q.line, q.region) + (all.some((b) => b.item === q.line) ? 1 : 0);
       if (!l || q.level <= ahead2) continue;
       seen2.add(q.region);
-      const lv = Math.min(q.level, ahead2 + 1), cost = Math.round(l.cost[lv - 1] * BUDGET.scale);
+      const lv = Math.min(q.level, ahead2 + 1), cost = Math.round(civicPrice(g2, l, q.region, lv).cost * BUDGET.scale);
       out.push({ q, name: queuedName(g2, { ...q, level: lv }), cost, short: going ? 0 : Math.max(0, cost - money3(n.pp)), after: going ? going.name.split(" at ")[0].toLowerCase() : "" });
     }
     return out;
@@ -88022,7 +88336,7 @@
         out.add(q);
         continue;
       }
-      if (civicGoing(g2, nat, q.region)) {
+      if (buildersFull(g2, nat, q.region) || civicGoingAll(g2, nat, q.region).some((b) => b.item === q.line)) {
         done.add(q.region);
         continue;
       }
@@ -88032,13 +88346,17 @@
         dropped.push(`${upFirst4(queuedName(g2, q))} comes off the queue. ${why}`);
         continue;
       }
-      done.add(q.region);
-      const cost = l.cost[now];
+      const cost = civicPrice(g2, l, q.region, now + 1).cost;
       if (n.pp < cost) {
+        done.add(q.region);
         waits2.push({ name: queuedName(g2, { ...q, level: now + 1 }), cost });
         continue;
       }
-      if (!orderCivic(g2, nat, q.region, q.line)) continue;
+      if (!orderCivic(g2, nat, q.region, q.line)) {
+        done.add(q.region);
+        continue;
+      }
+      if (buildersFull(g2, nat, q.region)) done.add(q.region);
       begun2.push(queuedName(g2, { ...q, level: now + 1 }));
       if (now + 1 >= q.level) out.add(q);
     }
@@ -91925,7 +92243,7 @@
     const s = ["th", "st", "nd", "rd"], v = n % 100;
     return n + (s[(v - 20) % 10] || s[v] || s[0]);
   };
-  var KIND_WORD3 = { inf: "Infantry", mtn: "Mountain", cav: "Cavalry", eng: "Engineers", mot: "Motorized", arm: "Armoured", art: "Artillery", fort: "Fortress" };
+  var KIND_WORD4 = { inf: "Infantry", mtn: "Mountain", cav: "Cavalry", eng: "Engineers", mot: "Motorized", arm: "Armoured", art: "Artillery", fort: "Fortress" };
   var TEAM_WORD = { mg: "Machine-Gun Battalion", mor: "Mortar Battalion", snp: "Sniper Detachment" };
   var teamOf = (f) => TEAMS2.includes(f.kind) ? f.kind : void 0;
   function partsFor(forces2, least = LAND.blocks.least) {
@@ -91958,7 +92276,7 @@
     }
     if (k === "inf" && nat === "SOV") return "Rifle";
     if (k === "mtn" && nat === "SOV") return "Mountain Rifle";
-    return KIND_WORD3[k];
+    return KIND_WORD4[k];
   }
   function regimentWord(nat, kind, n, i, ym) {
     const o = ORD4(n);
@@ -124569,6 +124887,14 @@
       beatReach: beatReachOn(s),
       // (Release 2, buildings.ts) Whether a conquered town can put up every kind of building once it has settled.
       settledTowns: settledTownsOn(s),
+      // (Release 2, buildings.ts; Brian 9 December 2026) A second builders' yard, town titles, bombed buildings.
+      secondYard: yardsOn(s),
+      townTitles: titlesOn(s),
+      bombedBuildings: bombedOn(s),
+      // (Release 2, buildings.ts; Brian 9 December 2026, "yes to add") Towns that grow, town governors, air-raid shelters.
+      townsGrow: townsGrowOn(s),
+      governors: governorsOn(s),
+      shelters: sheltersOn(s),
       // (Release 2, pressed.ts) Whether captured tanks are pressed into service; (airpages.ts) whether a bomber group's page has THE CREWS.
       pressedTanks: pressedOn(s),
       crewRoll: crewRollOn(s),
@@ -130407,24 +130733,27 @@ ${standing6}`,
       const does = gain > 0 ? o.line === "hall" ? "a month, and favour" : "a month" : BOARD_DOES[o.line] ?? (o.effect || o.blurb);
       const back = paybackWords(cost, o.months, gain);
       const why = !up ? "It is not your month." : o.poor ? `${cash(Math.max(1, cost - money5))} short.${sayMoney(cost, true)}` : o.why ?? "";
+      const repair = !!o.repair;
       cards.push({
         key: `civic:${o.line}`,
         kind: "civic",
         pic: o.line,
         name: o.label,
-        label: `${o.name.toUpperCase()}  ·  LEVEL ${o.level} OF 3`,
+        label: `${o.name.toUpperCase()}  ·  ${repair ? "REBUILD " : ""}LEVEL ${o.level} OF 3`,
         cost,
         months: o.months,
         gain,
         does,
-        tip: `${cash(cost)}, and it is up in ${monthsWords(o.months)}. ${o.effect}${gain > 0 ? ` In all it adds about ${cash(gain)} a month to what is left.` : ""}${back ? ` It pays for itself in ${back}.` : ""}${o.level === 1 ? " It takes a free plot." : ""}`,
+        tip: `${repair ? "The bombs brought it down: it is rebuilt out of the rubble at half the price, in half the time. " : ""}${cash(cost)}, and it is up in ${monthsWords(o.months)}. ${o.effect}${gain > 0 ? ` In all it adds about ${cash(gain)} a month to what is left.` : ""}${back ? ` It pays for itself in ${back}.` : ""}${o.level === 1 && !repair ? " It takes a free plot." : ""}`,
         ok: up && o.why === null,
         poor: o.poor,
         why,
         when: o.poor || o.why === null ? savedBy(s, money5, net, cost).when : "",
         act: `civic:${region}:${o.line}`,
         shelf: !open3 ? "not" : gain > 0 ? "money" : "forces",
-        best: false
+        best: false,
+        repair,
+        title: o.title ? o.title.toUpperCase() : ""
       });
     }
     for (const o of arsenalOffers(s, region)) {
@@ -130454,7 +130783,9 @@ ${standing6}`,
         when: open3 ? savedBy(s, money5, net, cost).when : "",
         act: o.key,
         shelf: !open3 ? "not" : gain > 0 ? "money" : "forces",
-        best: false
+        best: false,
+        repair: false,
+        title: ""
       });
     }
     const fieldOpen = cards.some((c) => (c.key === "work:field" || c.key === "work:strip") && c.shelf !== "not");
@@ -130466,13 +130797,13 @@ ${standing6}`,
     if (best) best.best = true;
     cards.sort((a, b) => a.shelf === b.shelf ? a.shelf === "money" ? a.cost / a.gain - b.cost / b.gain : 0 : ["money", "forces", "not"].indexOf(a.shelf) - ["money", "forces", "not"].indexOf(b.shelf));
     const lv = (n) => n > 0 ? `level ${n}` : "none";
-    const yard = yardLevel(s, r);
+    const slips = yardLevel(s, r);
     const works2 = [
       { label: "Factories", value: String(r.fac) },
       { label: "Airfields", value: lv(workLevel(s, "field", region)) },
       { label: "Anti-aircraft guns", value: lv(workLevel(s, "aa", region)) },
       { label: "Fortifications", value: lv(r.fort?.lv ?? 0) },
-      { label: "Harbour", value: !r.port ? "none" : yard > 0 ? `shipyard ${yard}` : "quays" }
+      { label: "Harbour", value: !r.port ? "none" : slips > 0 ? `shipyard ${slips}` : "quays" }
     ];
     const book3 = ordersBookOf(s);
     const going = me.queue.filter((b) => b.region === region && (b.what === "civic" || b.what === "work")).sort((a, b) => a.eta - b.eta).map((b) => {
@@ -130480,7 +130811,55 @@ ${standing6}`,
       return `${l.words || b.name.split(" at ")[0]}, ready ${l.due}`;
     });
     const pays = new Map(L3.provinces.map((p) => [p.id, p.total]));
-    const towns2 = s.regions.filter((x) => x.ctrl === me.id).map((x) => ({ x, t: townBuildings(s, x.id) })).filter(({ t: tb }) => !!tb && tb.mine && tb.plots.length > 0).sort((a, b) => (pays.get(b.x.id) ?? 0) - (pays.get(a.x.id) ?? 0) || a.x.id - b.x.id).map(({ x, t: tb }) => ({ region: x.id, town: tb.town, free: tb.free, can: tb.offers.filter((o) => o.why === null || o.poor).length, here: x.id === region }));
+    const towns2 = s.regions.filter((x) => x.ctrl === me.id).map((x) => ({ x, t: townBuildings(s, x.id) })).filter(({ t: tb }) => !!tb && tb.mine && tb.plots.length > 0).sort((a, b) => (pays.get(b.x.id) ?? 0) - (pays.get(a.x.id) ?? 0) || a.x.id - b.x.id).map(({ x, t: tb }) => ({ region: x.id, town: tb.town, free: tb.free, can: tb.offers.filter((o) => o.why === null || o.poor).length, here: x.id === region, title: townTitles(s, x.id)[0]?.title ?? "" }));
+    const extras = [];
+    const choice = (label, cost, act2, tip, why, on2 = false) => {
+      const poor = !on2 && why === null && cost > money5;
+      return {
+        label,
+        cost,
+        act: act2,
+        tip,
+        on: on2,
+        poor,
+        ok: up && !on2 && why === null && !poor,
+        why: on2 ? "" : !up ? "It is not your month." : why ?? (poor ? `${cash(Math.max(1, cost - money5))} short.${sayMoney(cost, true)}` : ""),
+        when: on2 || why !== null ? "" : savedBy(s, money5, net, cost).when
+      };
+    };
+    if (yardsOn(s) && (hasYard(s, region) || whyNotYard(s, me.id, region) === null)) {
+      const has = hasYard(s, region), cost = shown(CIVIC.yard.cost);
+      const tip = has ? `${t.town} keeps two gangs of builders: two of its buildings go up at the same time, never two levels of one kind.` : `A second builders' yard at ${t.town}: ${cash(cost)}, paid once. Two of its buildings then go up at the same time, never two levels of one kind. Only a city or a capital can keep two gangs.`;
+      extras.push({ key: "yard", head: "BUILDERS", has, says: has ? "TWO GANGS OF BUILDERS" : "", line: "", tip, choices: has ? [] : [choice("SECOND YARD", cost, `civic:${region}:yard`, tip, null)] });
+    }
+    if (governorsOn(s)) {
+      const now = governorOf(s, r), name = governorName(s, r), cost = shown(CIVIC.governors.cost);
+      const G5 = CIVIC.governors, most = governorsMost(s, me.id), named5 = governorsOf(s, me.id).length;
+      const what = {
+        builder: `A builder: the town's buildings go up in two-thirds of the time.`,
+        merchant: `A merchant: the town's shops and taxes earn ${Math.round(G5.merchant.money * 100)}% more.`,
+        hard: `A hard-liner: when the war goes badly, troops in the town hold their morale better, and a conquered town gives up ${Math.round(G5.hard.occupied * 100)}% more.`
+      };
+      const does = { builder: "buildings go up faster.", merchant: "the town earns more.", hard: "order holds when the war goes badly." };
+      const tip = `A governor runs ${t.town}: ${cash(cost)} to name one, paid once, and he serves until the town changes hands. Your country can keep ${most} (one, and one more for every ${G5.per} home towns); ${named5} ${named5 === 1 ? "is" : "are"} named.`;
+      extras.push({
+        key: "governor",
+        head: "GOVERNOR",
+        has: !!now,
+        says: now ? `GOVERNOR  ·  ${governorWord(now).toUpperCase()}` : "",
+        line: now ? `${name || "The governor"}, a ${governorWord(now)}: ${does[now]}` : `None named here: ${named5} of your ${most} are named.`,
+        tip,
+        choices: GOVERNOR_KINDS.map((k) => choice(k === "hard" ? "HARD-LINER" : k.toUpperCase(), cost, `civic:${region}:gov:${k}`, `${what[k]} ${now && now !== k ? `He replaces the ${governorWord(now)}. ` : ""}${tip}`, now === k ? null : whyNotGovernor(s, me.id, region, k), now === k))
+      });
+    }
+    if (sheltersOn(s) && (hasShelter(s, region) || whyNotShelter(s, me.id, region) === null)) {
+      const has = hasShelter(s, region), cost = shown(CIVIC.shelters.cost);
+      const half = Math.round((1 - CIVIC.shelters.cut) * 100);
+      const tip = has ? `${t.town} has its air-raid shelters: a raid is ${half}% less likely to bring one of its buildings down.` : `Air-raid shelters at ${t.town}: ${cash(cost)}, dug once. A raid is then ${half}% less likely to bring one of its buildings down. Farms lie outside the town and are never hit.`;
+      extras.push({ key: "shelter", head: "SHELTERS", has, says: has ? "AIR-RAID SHELTERS DUG" : "", line: "", tip, choices: has ? [] : [choice("SHELTERS", cost, `civic:${region}:shelter`, tip, null)] });
+    }
+    const gr = growthOf(s, region);
+    const grow2 = !gr ? "" : gr.full ? `${t.town} has grown all it can: ${gr.grown} plot${gr.grown === 1 ? "" : "s"} more than when the war began.` : gr.counting ? `${t.town} is busy and growing: a new plot opens in ${monthsWords(gr.left)}.` : `${t.town} grows a new plot after ${CIVIC.grow.months} months with every plot built and its buildings at level ${CIVIC.grow.levels} on average.`;
     return {
       region,
       town: t.town,
@@ -130491,11 +130870,16 @@ ${standing6}`,
       money: money5,
       net,
       free: t.free,
-      plots: t.plots.map((p) => ({ s: !p.line ? "free" : p.building ? "going" : "built", line: p.line ?? "", name: p.line ? p.level > 0 ? p.label : p.name : "Free plot", level: p.level, months: p.building ? Math.max(0, p.due - s.turn) : 0 })),
+      plots: t.plots.map((p) => ({ s: !p.line ? "free" : p.building ? "going" : p.level <= 0 && (p.rubble ?? 0) > 0 ? "rubble" : "built", line: p.line ?? "", name: p.line ? p.level > 0 ? p.label : p.name : "Free plot", level: p.level, months: p.building ? Math.max(0, p.due - s.turn) : 0, rubble: p.rubble ?? 0 })),
       works: works2,
       going,
       cards,
-      towns: towns2
+      towns: towns2,
+      titles: townTitles(s, region).map((x) => x.title),
+      extras,
+      gangs: gangsAt(s, region),
+      grown: gr?.grown ?? 0,
+      grow: grow2
     };
   }
   function waysToEarn(s, nat, money5, net) {
@@ -130886,7 +131270,7 @@ ${standing6}`,
       const stops = raidTargetsFor(s, k, -1);
       const here = stops.find((t) => t.id === target);
       const lead2 = p.seats.find((x) => x.picked && x.kind !== "ftr") ?? p.seats.find((x) => x.picked);
-      const titled = (t, fallback) => {
+      const titled2 = (t, fallback) => {
         const name = t?.name ?? fallback;
         if (kind !== "fleet") return { title: name, who: "" };
         const sea2 = (s.seas[t?.zone ?? -1]?.name ?? "").replace(/^the /i, "");
@@ -130904,7 +131288,7 @@ ${standing6}`,
         kind,
         kindLabel: raidMenu(s).find((x) => x.key === kind)?.label ?? "",
         why: p.why ?? "",
-        target: { id: target, name: here?.name ?? p.place, km: Math.round(here?.km ?? 0), holder: here?.holder ?? "", sort: raidSort(s, kind, target), act: "", now: true, picture: picture(target, here?.holder ?? ""), ...titled(here, p.place) },
+        target: { id: target, name: here?.name ?? p.place, km: Math.round(here?.km ?? 0), holder: here?.holder ?? "", sort: raidSort(s, kind, target), act: "", now: true, picture: picture(target, here?.holder ?? ""), ...titled2(here, p.place) },
         // (about twenty words of prose on the card at most: the first sentence of what a hit would do; the rest is on the pointer)
         what: here?.what ?? "",
         effect: p.why ? "" : bomb ? p.effects[0] ?? "" : ((t) => {
@@ -130949,7 +131333,7 @@ ${standing6}`,
         strip: stops.slice(0, 10).map((t) => {
           let q = previewRaid(s, k, t.id, p.picked);
           if (q.why || !q.picked.length) q = previewRaid(s, k, t.id);
-          return { id: t.id, name: t.name, km: Math.round(t.km), holder: t.holder, sort: raidSort(s, kind, t.id), act: link(t.id, keep3(q.picked)), now: t.id === target, picture: picture(t.id, t.holder), guns: gunsOf2(t.id), ...titled(t, t.name) };
+          return { id: t.id, name: t.name, km: Math.round(t.km), holder: t.holder, sort: raidSort(s, kind, t.id), act: link(t.id, keep3(q.picked)), now: t.id === target, picture: picture(t.id, t.holder), guns: gunsOf2(t.id), ...titled2(t, t.name) };
         }),
         seats: p.seats.map((x) => {
           const stays = !!dn && kind === "night" && dn.home.includes(x.id);
@@ -131349,6 +131733,31 @@ ${standing6}`,
       }
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
+    if (part[0] === "civic" && part[2] === "yard") {
+      const at4 = Number(part[1]);
+      const me = s.human, r = s.regions[at4];
+      const why = !me ? "There is no player." : !humanUp(s) ? "It is not your month." : whyNotYard(s, me, at4) ?? (s.nations[me].pp < CIVIC.yard.cost ? "The treasury cannot cover it." : null);
+      ok2 = !why && !!me && buyYard(s, me, at4);
+      note4 = ok2 ? `${townName(r)} has a second builders' yard: two of its buildings can go up at the same time from now.` : why ?? "That cannot be built now.";
+      return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
+    }
+    if (part[0] === "civic" && part[2] === "shelter") {
+      const at4 = Number(part[1]);
+      const me = s.human, r = s.regions[at4];
+      const why = !me ? "There is no player." : !humanUp(s) ? "It is not your month." : whyNotShelter(s, me, at4) ?? (s.nations[me].pp < CIVIC.shelters.cost ? "The treasury cannot cover it." : null);
+      ok2 = !why && !!me && buyShelter(s, me, at4);
+      note4 = ok2 ? `${townName(r)} has dug its air-raid shelters: a raid is half as likely to bring one of its buildings down from now.` : why ?? "That cannot be dug now.";
+      return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
+    }
+    if (part[0] === "civic" && part[2] === "gov") {
+      const at4 = Number(part[1]), kind = part[3];
+      const me = s.human, r = s.regions[at4];
+      const why = !me ? "There is no player." : !humanUp(s) ? "It is not your month." : whyNotGovernor(s, me, at4, kind) ?? (s.nations[me].pp < CIVIC.governors.cost ? "The treasury cannot cover it." : null);
+      ok2 = !why && !!me && appointGovernor(s, me, at4, kind);
+      const name = ok2 ? governorName(s, r) : "";
+      note4 = ok2 ? `${name || "A governor"}, a ${governorWord(kind)}, now governs ${townName(r)}.` : why ?? "No governor can be named now.";
+      return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
+    }
     if (part[0] === "civic") {
       const at4 = Number(part[1]);
       const before = townBuildings(s, at4)?.offers.find((o) => o.line === part[2]);
@@ -131689,6 +132098,42 @@ ${standing6}`,
       setSettledTowns(s, part[1] === "on");
       ok2 = true;
       note4 = settledTownsOn(s) ? "Conquered towns settle: a few months after you take a town, every kind of building and works can go up there. Its schools, drill grounds and trade houses then serve you as at home; its pay stays at the conquered share." : "Conquered towns stay as they were: of the buildings only administration and medicine can go up there, and no factories, shipyards or fortifications.";
+      return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
+    }
+    if (part[0] === "secondyardrule") {
+      setYards(s, part[1] === "on");
+      ok2 = true;
+      note4 = yardsOn(s) ? `A city or a capital can be given a second builders' yard for ${shown(CIVIC.yard.cost).toLocaleString("en-US")}, paid once: two of its buildings then go up at the same time, never two levels of one line. Press SECOND YARD on its BUILD board.` : "Every town puts up one building at a time. A yard already paid for stays with its town and works again if this is switched back on.";
+      return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
+    }
+    if (part[0] === "towntitlesrule") {
+      setTitles(s, part[1] === "on");
+      ok2 = true;
+      note4 = titlesOn(s) ? "A town with all three buildings of one kind (a market hall, a merchant quarter and an exchange) earns a title, such as market town, college town or garrison town, and that kind of building does a fifth more there. The title shows on the BUILD board." : "Towns carry no titles, and every building does as much in one town as in another of its size.";
+      return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
+    }
+    if (part[0] === "bombedbuildingsrule") {
+      setBombed(s, part[1] === "on");
+      ok2 = true;
+      note4 = bombedOn(s) ? "A heavy bombing raid can bring one of a town's buildings down a level. What came down lies in rubble and is rebuilt for half its price, in half the time. Farms lie outside the towns and are never hit." : "Bombs damage a town's pay until it is repaired, but its buildings stand.";
+      return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
+    }
+    if (part[0] === "townsgrowrule") {
+      setTownsGrow(s, part[1] === "on");
+      ok2 = true;
+      note4 = townsGrowOn(s) ? `A busy town grows: once every plot is built, at level ${CIVIC.grow.levels} on average, it opens a new plot after ${CIVIC.grow.months} months, up to ${CIVIC.grow.most} more. A town in ruins or held by an enemy does not grow.` : "Towns keep the plots they began the war with. Plots already grown are kept and come back if this is switched on again.";
+      return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
+    }
+    if (part[0] === "governorsrule") {
+      setGovernors(s, part[1] === "on");
+      ok2 = true;
+      note4 = governorsOn(s) ? `A town can be given a governor for ${shown(CIVIC.governors.cost).toLocaleString("en-US")}, paid once: a builder (buildings go up faster), a merchant (the town earns more) or a hard-liner (order when the war goes badly). Name one on a town's BUILD board.` : "Towns run themselves. Governors already named come back if this is switched on again.";
+      return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
+    }
+    if (part[0] === "sheltersrule") {
+      setShelters(s, part[1] === "on");
+      ok2 = true;
+      note4 = sheltersOn(s) ? `A town can dig air-raid shelters for ${shown(CIVIC.shelters.cost).toLocaleString("en-US")}, paid once: a raid is then half as likely to bring one of its buildings down. Dig them on a town's BUILD board.` : "No town digs shelters. Shelters already dug come back if this is switched on again.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
     if (part[0] === "truereachrule") {
@@ -133331,6 +133776,32 @@ ${standing6}`,
     settledtownsrule: (s) => {
       setSettledTowns(s, true);
       return settledTownsOn(s);
+    },
+    // (Release 2, buildings.ts; Brian 9 December 2026: three ideas for a town's buildings, switched in any month, so an older war takes them too.)
+    secondyardrule: (s) => {
+      setYards(s, true);
+      return yardsOn(s);
+    },
+    towntitlesrule: (s) => {
+      setTitles(s, true);
+      return titlesOn(s);
+    },
+    bombedbuildingsrule: (s) => {
+      setBombed(s, true);
+      return bombedOn(s);
+    },
+    // (Release 2, buildings.ts; Brian 9 December 2026, "yes to add": towns that grow, town governors, air-raid shelters.)
+    townsgrowrule: (s) => {
+      setTownsGrow(s, true);
+      return townsGrowOn(s);
+    },
+    governorsrule: (s) => {
+      setGovernors(s, true);
+      return governorsOn(s);
+    },
+    sheltersrule: (s) => {
+      setShelters(s, true);
+      return sheltersOn(s);
     },
     // (Release 2, townqueue.ts: a queue for a town, switched in any month, so an older war takes it too.)
     townqueuerule: (s) => {
