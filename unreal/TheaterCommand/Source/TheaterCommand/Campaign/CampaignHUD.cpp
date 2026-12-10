@@ -11096,12 +11096,15 @@ namespace
 			return Small.bIsValid ? FMath::Min(Limit, Small.Min.X - 12.0) : Limit;
 		}
 
-		/** (tc.UI.UnitBoard) How tall a board's shelves may stand before they scroll: its top is kept 16 under the doors (110 from the top at the least). */
+		/** (tc.UI.UnitBoard) How tall a board's shelves may stand before they scroll: its top is kept 16 under the doors and clear of the news line's row (156 from the top at the least). */
 		float BoardShelvesHigh() const
 		{
 			const double High = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y : 900.0;
 			const FBox2D Doors = InFrame(TopDoorsPiece);
-			const double Top = FMath::Max(110.0, Doors.bIsValid ? Doors.Max.Y + 16.0 : 0.0);
+			// (The Mac's pictures, 10 December 2026: Paris's board stood so tall that its top covered the lower half of the
+			// news line, "September 1939. You lead France.", which stands 112 from the top (NoticeGap) and is a line high.
+			// The board keeps that row clear always, so it does not jump as news comes and goes.)
+			const double Top = FMath::Max(156.0, Doors.bIsValid ? Doors.Max.Y + 16.0 : 0.0);
 			// (under the shelves: the screen's margin 24, the board's padding 28, its head 34, the rule 24 and the hint 34)
 			return static_cast<float>(FMath::Max(200.0, (High > 200.0 ? High : 900.0) - Top - 24.0 - 28.0 - 34.0 - 24.0 - 34.0));
 		}
