@@ -257,7 +257,8 @@ export function checkLies(g: Game, photographed: Set<number>): void {
 
 /** A ghost's record for the report: how sure, and the words of its source. */
 export function sourceWords(g: Game, a: Agent | undefined, eyes: boolean, late: boolean): string {
-  const who = a ? `Agent ${a.name}, ${rankOf(a)}` : 'An agent no longer in your service';
+  // (The Mac's pictures of 10 December: the first rank is itself called "Agent", which read "Agent Thimble, Agent".)
+  const who = a ? `Agent ${a.name}, ${skillOf(a) <= 1 ? 'new to the work' : rankOf(a)}` : 'An agent no longer in your service';
   return `${who} · ${eyes ? 'seen with its own eyes' : 'heard next door'} · ${late ? "last month's news" : 'this month'}`;
 }
 
