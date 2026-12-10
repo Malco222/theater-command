@@ -254,7 +254,11 @@ describe('the 3D bridge', () => {
     expect(JSON.stringify(tc.page('spies', at))).toMatch(/DUMMY ARMY (IN|AT) LORRAINE/);
     const set = tc.act('spy:dummy', at);
     expect(set.ok).toBe(true);
-    expect(JSON.stringify(tc.page('spies', at))).toMatch(/Dummy army (in|at) Lorraine/);
+    const after = tc.page('spies', at);
+    expect(JSON.stringify(after)).toMatch(/Dummy army (in|at) Lorraine/);
+    // A section with rows stands above the agents.
+    const heads = after.sections.map((x: { heading: string }) => x.heading);
+    expect(heads.indexOf('DUMMY ARMIES')).toBeLessThan(heads.indexOf('YOUR AGENTS'));
   });
 });
 
@@ -275,6 +279,9 @@ describe('the 3D game is wired for all three', () => {
   it('ships each ON in release 2, with its Options row and its view field', () => {
     const src = (f: string): string => readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/${f}`, import.meta.url), 'utf8');
     const ship = src('Release2Ship.cpp'), pc = src('Campaign/CampaignPlayerController.cpp'), cs = src('Campaign/CampaignSession.cpp');
+    // (The Mac's pictures: taking up the army on a front province must give the secret service that province.)
+    expect(src('Campaign/CampaignPlayerController.h')).toContain('Id == TEXT("spies") ? ArmyRegion : SelectedRegion');
+    expect(pc).toContain('Session->Act(Action, PageRegion(Page.Id)');
     for (const [row, id, field, flag] of [['dummyarmies', 'dummyrule', 'opsDummy', 'bOpsDummy'], ['armresistance', 'armsrule', 'opsArms', 'bOpsArms'], ['prisonerswaps', 'swaprule', 'opsSwap', 'bOpsSwap']]) {
       expect(ship).toMatch(new RegExp(`\\{ TEXT\\("${row}"\\), EKind::CampaignRule, TEXT\\(""\\), TEXT\\(""\\), TEXT\\("${id}"\\), true,`));
       expect(pc).toContain(`Add(TEXT("${id}")`);

@@ -163,11 +163,15 @@ function dummyMonth(g: Game, nat: string): void {
   }
 }
 
-/** What a dummy army has drawn, in a sentence: the enemy divisions beside it now and when it was set out. */
+/**
+ * The enemy divisions beside a dummy army now and when it was set out, in a sentence. (The Mac's pictures, 9 December
+ * 2026: the count is not all the dummy's doing, since the enemy brings troops up for its own reasons too, so the line
+ * says what stands there and claims nothing.)
+ */
 export function drawnWords(g: Game, d: DummyArmy): string {
   const now = facing(g, d.nat, d.reg);
-  if (now > d.faced) return `The enemy beside it has ${now} divisions now, ${now - d.faced} more than when it was set out.`;
-  return `The enemy beside it has ${now} division${now === 1 ? '' : 's'}, as many as when it was set out or fewer.`;
+  const word = (n: number): string => `${n} division${n === 1 ? '' : 's'}`;
+  return now === d.faced ? `The enemy beside it has ${word(now)}, as when it was set out.` : `The enemy beside it has ${word(now)} now; it had ${d.faced} when it was set out.`;
 }
 
 // ---- Arm the resistance ----------------------------------------------------------------------------------

@@ -6,23 +6,26 @@
 
 # 001: France, September 1939
 start	FRA 1939-09 seed 1
-# 002: Lorraine picked on the map (the French army there is taken up, and the province is the one picked)
-select-province	Lorraine
-# 003: the secret service: DUMMY ARMY IN LORRAINE at the top, with its price
+# 002: over to Lorraine
+look-at	Lorraine middle
+# 003: a click on Lorraine's ground: the province is picked and the French army there taken up (the Mac's pictures of
+# 9 December: select-province met the opening card over the table)
+click-mark	Lorraine
+# 004: the secret service: DUMMY ARMY IN LORRAINE at the top, with its price
 open-page	spies
-# 004: pressed: the dummy army is set out, and the page's DUMMY ARMIES section lists it with the German divisions beside it
+# 005: pressed: the dummy army is set out, and the page's DUMMY ARMIES section stands above YOUR AGENTS with its row
 press	DUMMY ARMY IN LORRAINE
-# 005: back to the map
+# 006: back to the map
 close
-# 006: Lorraine and the Saar from the middle height: the German divisions facing it now
+# 007: Lorraine and the Saar from the middle height: the German divisions facing it now
 look-at	Lorraine middle
-# 007-009: three months on
+# 008-009: two months on (a dummy army stands three months, this one and two more)
 end-month
 end-month
-end-month
-# 010: Lorraine and the Saar again: more German divisions beside it than three months before
+# 010: Lorraine and the Saar again
 look-at	Lorraine middle
-# 011: Lorraine picked again
-select-province	Lorraine
-# 012: the secret service: the dummy army's line says how many German divisions face it now, and how many more than at first
+# 011: Lorraine picked again, by a click on its ground
+click-mark	Lorraine
+# 012: the secret service: the dummy army's row says it is packed away at the end of this month, and the German
+# divisions beside it now and when it was set out
 open-page	spies

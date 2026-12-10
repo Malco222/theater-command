@@ -5638,6 +5638,22 @@ function spiesPage(s: Game, region: number): Page | null {
   const orders = room.orders ?? [];
   // (Brian, 22 November, release 2: every country at war with him spies on him, a smaller one less.) Who, and how often.
   const who = room.threat.foes.map((f) => `${theName(s, f)} ${pct(room.threat.rate[f] ?? 0)}`).join(', ');
+  // (Release 2, spyops.ts) The dummy armies standing, the partisans armed, the prisoners both ways. (The Mac's pictures,
+  // 9 December 2026: a section with rows stands above YOUR AGENTS, where it is seen without scrolling past every agent;
+  // one with only its words stays below.)
+  const opsSections: { heading: string; text: string; rows: PageRow[] }[] = [
+      ...(ops.dummy ? [{ heading: 'DUMMY ARMIES', text: ops.dummy.text, rows: ops.dummy.list.map((d) => ({ nat: s.human ?? '', title: `Dummy army ${inOrAt(s.regions[d.reg])}`, lines: [`${d.left === 1 ? 'Packed away at the end of this month.' : `Stands ${inWords(d.left)} more months.`} ${d.text}`], buttons: [] })) }] : []),
+      ...(ops.arms && ops.arms.list.length ? [{ heading: 'ARMED PARTISANS', text: ops.arms.text, rows: ops.arms.list.map((x) => ({ nat: s.regions[x.reg].owner, title: `Partisans ${inOrAt(s.regions[x.reg])}`, lines: [`Armed for ${x.left === 1 ? 'this month' : `${inWords(x.left)} more months`}. ${x.burned > 0 ? `Last month the partisans there and beside it burned ${x.burned.toLocaleString('en-US')} enemy lorries.` : 'No enemy column has been caught there yet.'}`], buttons: [] })) }] : []),
+      ...(ops.swap && (ops.swap.held.length || ops.swap.cells.length) ? [{
+        heading: 'PRISONERS', text: `${ops.swap.text}${ops.swap.cells.length ? ` You hold: ${ops.swap.cells.map((c) => `${aAnWord(c.adj)} ${c.adj} agent, arrested ${inOrAt(s.regions[c.at])}`).join('; ')}.` : ''}`,
+        rows: ops.swap.held.map((h) => ({
+          nat: h.by, title: `Agent ${h.name}, held by ${h.byName}`,
+          lines: [`Caught ${inOrAt(s.regions[h.at])} in ${turnToDate(h.since).label}. ${h.danger}`],
+          buttons: [{ label: `TRADE FOR ${aAnWord(s.nations[h.by]?.adj ?? 'enemy').toUpperCase()} ${(s.nations[h.by]?.adj ?? 'enemy').toUpperCase()} AGENT`, act: `spy:swap:${h.id}`, ok: up && h.why === null, tip: h.why ?? 'One for one: the enemy agent you hold goes home, and yours comes home on the road, with all its experience.' }],
+        })),
+      }] : []),
+  ];
+  const opsFirst = opsSections.filter((x) => x.rows.length), opsAfter = opsSections.filter((x) => !x.rows.length);
   return {
     id: 'spies', title: 'THE SECRET SERVICE',
     headline: `${room.agents.length} of ${room.most} agents in the service`,
@@ -5653,6 +5669,7 @@ function spiesPage(s: Game, region: number): Page | null {
     ],
     sections: [
       // (The UI director, 22 November, release 2: one sentence here; how the enemy spies on him has its own last section.)
+      ...opsFirst,
       { heading: 'YOUR AGENTS', text: rows.length ? (here ? `Your agents stand on the map: click one to pick it up and right-click where the agent should go, or send one to ${placeName(here.name)} from here.` : 'Your agents stand on the map: click one to pick it up, then right-click where the agent should go, or drag the piece there.') : 'The service has no agents yet: recruit one above, and the new agent stands on the map at home.', rows },
       ...(found.length ? [{ heading: 'ENEMY AGENTS UNCOVERED', text: `Your hunters have found these enemy agents on your ground. ${room.watchHelp ? 'A saboteur strikes when their time comes, and a watcher helps their side attack, unless they are arrested first.' : 'Each strikes when their time comes unless they are arrested first.'}${room.doubles ? ' One can be turned instead, to work for you inside their own service.' : ''}`, rows: found }] : []),
       ...(doubles.length ? [{ heading: 'DOUBLE AGENTS', text: 'Enemy agents you have turned. Each works for you inside their own service until that service stops trusting them.', rows: doubles }] : []),
@@ -5660,17 +5677,7 @@ function spiesPage(s: Game, region: number): Page | null {
       { heading: "THE SERVICE'S FILE", text: notes.length ? notes.join('\n') : 'Nothing has been reported yet.', rows: [] },
       // (the chance by country, Brian's, kept here so the head note stays at about 30 words)
       ...(room.threat.foes.length > 1 || room.watchHelp || room.turnedHelp ? [{ heading: 'HOW THE ENEMY SPIES ON YOU', text: [room.threat.foes.length > 1 ? `The chance of a strike at home each month, by country: ${who}.` : '', room.watchHelp, room.turnedHelp].filter(Boolean).join(' '), rows: [] }] : []),
-      // (Release 2, spyops.ts) The dummy armies standing, the partisans armed, the prisoners both ways.
-      ...(ops.dummy ? [{ heading: 'DUMMY ARMIES', text: ops.dummy.text, rows: ops.dummy.list.map((d) => ({ nat: s.human ?? '', title: `Dummy army ${inOrAt(s.regions[d.reg])}`, lines: [`${d.left === 1 ? 'Packed away at the end of this month.' : `Stands ${inWords(d.left)} more months.`} ${d.text}`], buttons: [] })) }] : []),
-      ...(ops.arms && ops.arms.list.length ? [{ heading: 'ARMED PARTISANS', text: ops.arms.text, rows: ops.arms.list.map((x) => ({ nat: s.regions[x.reg].owner, title: `Partisans ${inOrAt(s.regions[x.reg])}`, lines: [`Armed for ${x.left === 1 ? 'this month' : `${inWords(x.left)} more months`}. ${x.burned > 0 ? `Last month the partisans there and beside it burned ${x.burned.toLocaleString('en-US')} enemy lorries.` : 'No enemy column has been caught there yet.'}`], buttons: [] })) }] : []),
-      ...(ops.swap && (ops.swap.held.length || ops.swap.cells.length) ? [{
-        heading: 'PRISONERS', text: `${ops.swap.text}${ops.swap.cells.length ? ` You hold: ${ops.swap.cells.map((c) => `${aAnWord(c.adj)} ${c.adj} agent, arrested ${inOrAt(s.regions[c.at])}`).join('; ')}.` : ''}`,
-        rows: ops.swap.held.map((h) => ({
-          nat: h.by, title: `Agent ${h.name}, held by ${h.byName}`,
-          lines: [`Caught ${inOrAt(s.regions[h.at])} in ${turnToDate(h.since).label}. ${h.danger}`],
-          buttons: [{ label: `TRADE FOR ${aAnWord(s.nations[h.by]?.adj ?? 'enemy').toUpperCase()} ${(s.nations[h.by]?.adj ?? 'enemy').toUpperCase()} AGENT`, act: `spy:swap:${h.id}`, ok: up && h.why === null, tip: h.why ?? 'One for one: the enemy agent you hold goes home, and yours comes home on the road, with all its experience.' }],
-        })),
-      }] : []),
+      ...opsAfter,
       // (Release 2, spycraft.ts: radio hunters) What the vans do, and whether his are built.
       ...(room.vans ? [{ heading: 'RADIO-DETECTION VANS', text: `${room.vans.have ? 'Your vans are on the roads. ' : ''}${room.vans.text}`, rows: [] }] : []),
     ],
@@ -9321,7 +9328,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     // (Release 2, spyops.ts: a dummy army on the province, 'spy:dummy' with the province.)
     const why = s.human ? whyNotDummy(s, s.human, region) : 'There is nobody at the table.';
     ok = why === null && !!buildDummy(s, s.human!, region);
-    note = ok ? `A dummy army is set out ${s.regions[region] ? inOrAt(s.regions[region]) : 'there'}: the enemy beside it will see an army gathering.` : why ?? 'No dummy army can be set out there.';
+    note = ok ? `A dummy army stands ${s.regions[region] ? inOrAt(s.regions[region]) : 'there'} now.` : why ?? 'No dummy army can be set out there.';
   }
   else if (part[0] === 'spy' && part[1] === 'arms') {
     // (Release 2, spyops.ts: 'spy:arms:<id>', rifles for the partisans where the agent stands.)
