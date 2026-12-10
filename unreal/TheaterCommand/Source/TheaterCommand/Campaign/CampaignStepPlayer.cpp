@@ -1010,6 +1010,14 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else if (Page == TEXT("staff")) { Player.OpenStaff(); }
 		else if (Page == TEXT("ledger")) { Player.OpenLedger(); }
 		else if (Page == TEXT("buildboard")) { Player.OpenBuildBoard(INDEX_NONE); } // (release 2, tc.UI.Boards: the top bar's BUILD, the capital's board)
+		else if (Page.StartsWith(TEXT("buildboard ")))
+		{
+			// "buildboard Nancy": that town's BUILD board, for a town past the strip's first nine chips (release 2, 10
+			// December 2026: the rail ideas' pictures)
+			const FString Name = Step.Target.Mid(11).TrimStartAndEnd();
+			if (Find(Name) && Region != INDEX_NONE) { Player.OpenBuildBoard(Region); }
+			else { bMissing = true; Note = TEXT("no province of that name"); }
+		}
 		else if (Page == TEXT("news") || Page == TEXT("battles")) { Player.OpenReports(); }
 		else if (Page == TEXT("generals")) { Player.OpenGenerals(); }
 		else if (Page == TEXT("honours")) { Player.OpenRoll(); }

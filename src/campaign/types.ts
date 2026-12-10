@@ -405,6 +405,8 @@ export interface Build {
   airborne?: boolean;
   /** A corps raised again round its cadre (the grand campaign): the id of the corps that was folded away. */
   cadre?: number;
+  /** (Release 2, railtowns.ts) The months a town building has slipped because its town's railway was cut: at most rail.cut.slip. */
+  slip?: number;
   /** A wing bought abroad (arsenal.json smallAir.abroad): the great power that sells it. */
   from?: string;
   /** Its fighters' type, the seller's in production in the order month (the switch 'Fighter types'; the design director, 23 Nov 07:00Z). */
@@ -1982,6 +1984,11 @@ export interface Game {
    * 'townQueue', and only while something is queued.
    */
   townQueue?: Record<string, { region: number; line: string; level: number }[]>;
+  /**
+   * (Release 2, railtowns.ts; Brian 10 December 2026) Factories on the trains: each evacuated from a threatened town,
+   * by nation, the province it left, the one it goes to and the month it arrives. Kept only while one is under way.
+   */
+  evacs?: { nat: string; from: number; to: number; due: number }[];
   links: [number, number][];
   /** The chart's west edge. 0 on the map of Europe; further west (negative) once the wider world is attached (world.ts). */
   x0: number;

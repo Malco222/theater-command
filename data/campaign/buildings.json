@@ -31,6 +31,10 @@
     }
   },
   "shelters": { "cost": 6, "size": "town", "cut": 0.5, "recent": 6 },
+  "_rail": "Three more ideas for a town (release 2; Brian 10 December 2026 13:27Z 'yes to all'; each ON with its own Options switch; railtowns.ts). RAIL TOWNS (switch 'railTowns'): a town on the railway whose own line works gets its materials by train, so its town buildings cost 'rail.station.price' of their price; a junction, where 'rail.junction.lines' lines or more meet, 'rail.junction.price', and a building of two months or more goes up 'rail.junction.sooner' month sooner. Where the town's line is cut (bombed, torn up by retreating troops, blown by saboteurs) a building ordered there takes 'rail.cut.slow' times as long, and each building going up there slips a month in every month the line stays cut, at most 'rail.cut.slip' months in all. EVACUATE THE WORKS (switch 'evacWorks'): a home town with a working factory and the enemy in it or next door can send one factory a month by train to the safest home town its working lines reach; the factory earns nothing for 'evac.months' months and starts work there when it arrives (it is lost if that town has fallen by then). The computer does it only when the enemy next door outnumbers its troops in and around the town 'evac.outnumbered' to 1. BUILDERS OR SOLDIERS (switch 'buildersSoldiers'): a town where 'raise.many' corps or more are ordered raised in one month loses the men off its building sites: every town building going up there slips 'raise.months' month. Off: nothing of any of them is read.",
+  "rail": { "station": { "price": 0.9 }, "junction": { "lines": 4, "price": 0.8, "sooner": 1 }, "cut": { "slow": 1.5, "slip": 2 } },
+  "evac": { "months": 3, "outnumbered": 1.5 },
+  "raise": { "many": 2, "months": 1 },
   "plots": { "village": 1, "town": 2, "city": 3, "capital": 4 },
   "place": { "base": 0.6, "per": 0.75 },
   "lines": [

@@ -1,0 +1,26 @@
+# Three railway ideas for a town (release 2; Brian 10 December 2026 13:27Z "yes to all": rail towns, evacuate the
+# works, builders or soldiers), on the BUILD board. Run with -TheaterBoards (or the release 2 ship list, which turns it
+# and the three rules on) beside -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by 878).
+# Each step's picture is step-NNN.png, NNN the step's number.
+#
+# rail-ideas.save.json is France in September 1939 as the rules begin it, with the nine town switches on and, set by
+# hand so that each idea shows: Strasbourg's railway cut by bombs with a market hall going up there, a market hall going
+# up at Paris and one corps (XXXI) ordered raised at Paris this month. The treasury is what France begins with.
+
+# 001: the saved game
+load	rail-ideas.save.json
+# 002: the opening flight skipped, as Space does
+key	space
+# 003: Paris's board (the capital's): RAIL JUNCTION in brass after the title, the line under it (5 railway lines meet at
+# Paris: its town buildings cost 20% less and go up a month sooner), and under "Going up" the amber warning that one
+# more corps raised here this month would make its market hall a month later
+open-page	buildboard
+# 004: Nancy's board (a border town, the Germans next door): ON THE RAILWAY, and under the works THE WORKS row,
+# "The enemy is at the door. 1 factory at work here.", with EVACUATE TO BORDEAUX (no price)
+open-page	buildboard Nancy
+# 005, 006: the factory sent: THE WORKS says ON THE TRAINS, "1 factory to Bordeaux, at work in December 1939."
+scroll-to	EVACUATE TO BORDEAUX
+press	EVACUATE TO BORDEAUX
+# 007: Strasbourg's board: LINE CUT in amber, the line under it (no materials come by train: new buildings take half
+# again as long, and those going up slip a month each month it stays cut), its market hall under "Going up"
+open-page	buildboard Strasbourg

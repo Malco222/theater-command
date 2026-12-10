@@ -1020,6 +1020,8 @@ struct FBuildBoard
 	TArray<FBoardExtra> Extras; // (release 2) its second yard, governor and shelters, where offered
 	int32 Grown = 0; // (release 2, towns that grow) plots gained by growing
 	FString Grow; // how the town grows its next plot, in a sentence; empty with the switch off
+	FString RailWord, RailLine; // (release 2, rail towns) "RAIL JUNCTION", "ON THE RAILWAY" or "LINE CUT", and its sentence; empty off the net
+	FString Raise; // (release 2, builders or soldiers) the warning about raising corps here this month, or empty
 };
 
 struct FOfficePage
@@ -1469,6 +1471,7 @@ struct FCampaignView
 	bool bSettledTowns = false; // (release 2, buildings.ts) a conquered town held three months can put up every building
 	bool bSecondYard = false, bTownTitles = false, bBombedBuildings = false; // (release 2, buildings.ts; Brian 9 December 2026) a second builders' yard, town titles, bombed buildings
 	bool bTownsGrow = false, bGovernors = false, bShelters = false; // (release 2, buildings.ts; Brian 9 December 2026, "yes to add") towns that grow, town governors, air-raid shelters
+	bool bRailTowns = false, bEvacWorks = false, bBuildersSoldiers = false; // (release 2, railtowns.ts; Brian 10 December 2026, "yes to all") rail towns, evacuate the works, builders or soldiers
 	bool bPressedTanks = false; // (release 2, pressed.ts; Brian 27 November 2026 05:23Z) captured tanks join the winner's armour
 	bool bCrewRoll = false; // (release 2, airpages.ts; Brian 27 November 2026 05:23Z) a bomber group's crews page
 	bool bWarDiary = false; // (release 2, diary.ts; Brian 27 November 2026 13:40Z) the war diary

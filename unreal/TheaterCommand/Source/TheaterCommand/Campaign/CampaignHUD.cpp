@@ -11517,6 +11517,19 @@ namespace
 						[
 							TitleBadges(Board.Titles, OnBrass)
 						]
+						// (Release 2, rail towns: what the railway does for the town's building, a word in brass, or amber where the line is cut, and its sentence.)
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, Board.RailWord.IsEmpty() ? 0.0f : 5.0f, 0.0f, 0.0f)
+						[
+							SNew(SVerticalBox).Visibility(Board.RailWord.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible)
+							+ SVerticalBox::Slot().AutoHeight()
+							[
+								SNew(STextBlock).Text(FText::FromString(Board.RailWord)).Font(Typed(8, true)).ColorAndOpacity(Board.RailWord == TEXT("LINE CUT") ? Amber : BrightBrass).ToolTipText(FText::FromString(Board.RailLine))
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 1.0f, 0.0f, 0.0f)
+							[
+								SNew(STextBlock).Text(FText::FromString(Board.RailLine)).Font(Font(TEXT("Italic"), 9)).ColorAndOpacity(Muted).AutoWrapText(true)
+							]
+						]
 					]);
 			}
 			{
@@ -11540,6 +11553,14 @@ namespace
 					.Text(FText::FromString(Board.Going.Num() > 0 ? FString::Printf(TEXT("Going up: %s."), *FString::Join(Board.Going, TEXT("; ")))
 						: Board.Gangs > 1 ? FString(TEXT("Going up: nothing. Two buildings can go up here at a time.")) : FString(TEXT("Going up: nothing. A town puts up one building at a time."))))
 				];
+				if (!Board.Raise.IsEmpty())
+				{
+					// (Release 2, builders or soldiers: corps raised here this month take the men off the building sites.)
+					Works->AddSlot().AutoHeight().Padding(0.0f, 4.0f, 0.0f, 0.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(Board.Raise)).Font(Font(TEXT("Italic"), 9)).ColorAndOpacity(Amber).AutoWrapText(true)
+					];
+				}
 				// (Release 2, Brian 9 December 2026: a second builders' yard, a governor and air-raid shelters, each bought once from
 				// here where its switch is on and the town can take it. What stands is in brass; the buttons buy it.)
 				for (const FBoardExtra& Extra : Board.Extras)
@@ -11571,7 +11592,7 @@ namespace
 								[
 									SNew(STextBlock).Text(FText::FromString(Choice.Label)).Font(Typed(8, true)).ColorAndOpacity(Choice.bOn ? OnBrass : Choice.bOk || Choice.bPoor ? Cream : Faint)
 								];
-							if (!Choice.bOn)
+							if (!Choice.bOn && Choice.Cost > 0) // (release 2, evacuate the works: a choice that costs no money shows no price)
 							{
 								Face->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 3.0f, 0.0f)
 								[

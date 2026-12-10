@@ -28,6 +28,7 @@ import { crown, warGoesOn } from './domination';
 import { afterFall, recordFall, rememberWars, retaken, standsFreed } from './liberation';
 import { honour } from './guarantees';
 import { MORALE, forceMorale, heart, moraleBattle, moraleCapital, moraleMonth, moraleWord, nerve, raiseMorale, restedDrafts, restedMonth, restedOrg } from './morale';
+import { railTownsMonth } from './railtowns';
 import { civicDrafts, civicSum, growTowns, handedOver, holdersNow, hospitalNear, hospitalWorth } from './buildings';
 import { tradeTick } from './trade';
 import { divisionsOf, growCorps, numberCorps, numbersUnderFlag } from './armies';
@@ -6578,6 +6579,8 @@ export function startPhase(g: Game, nat: string): void {
       if (nat === g.human) headline(g, 'info', `The books balance again: the treasury is out of debt.`, nat);
     }
   }
+  // (Rail towns, evacuated works, builders or soldiers: what arrives and what slips, before the month's deliveries.)
+  railTownsMonth(g, nat);
   deliver(g, nat);
   // (Towns that grow: a busy town opens a new building plot now and then. Off, nothing is counted.)
   for (const x of growTowns(g, nat)) if (nat === g.human) headline(g, 'info', x.words, nat, x.region);
