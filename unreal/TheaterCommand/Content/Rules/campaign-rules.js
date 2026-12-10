@@ -129257,6 +129257,7 @@ ${next.text}` : ""}` : next ? next.also : "";
   var orList = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs[xs.length - 1]}`;
   var NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
   var inWords2 = (n) => NUMBER_WORDS[n] ?? String(n);
+  var monthAndMore = (left) => left <= 1 ? "this month" : left === 2 ? "this month and next" : `this month and ${inWords2(left - 1)} more`;
   function barredLine(missions, o) {
     const atPeace = (m) => /^You are at peace with /.test(m.why);
     const peace = `You are at peace with ${o.host}: sabotage would be an act of war.`;
@@ -129340,8 +129341,8 @@ ${next.text}` : ""}` : next ? next.also : "";
     const orders2 = room2.orders ?? [];
     const who = room2.threat.foes.map((f) => `${theName2(s, f)} ${pct14(room2.threat.rate[f] ?? 0)}`).join(", ");
     const opsSections = [
-      ...ops2.dummy ? [{ heading: "DUMMY ARMIES", text: ops2.dummy.text, rows: ops2.dummy.list.map((d) => ({ nat: s.human ?? "", title: `Dummy army ${inOrAt(s.regions[d.reg])}`, lines: [`${d.left === 1 ? "Packed away at the end of this month." : `Stands ${inWords2(d.left)} more months.`} ${d.text}`], buttons: [] })) }] : [],
-      ...ops2.arms && ops2.arms.list.length ? [{ heading: "ARMED PARTISANS", text: ops2.arms.text, rows: ops2.arms.list.map((x) => ({ nat: s.regions[x.reg].owner, title: `Partisans ${inOrAt(s.regions[x.reg])}`, lines: [`Armed for ${x.left === 1 ? "this month" : `${inWords2(x.left)} more months`}. ${x.burned > 0 ? `Last month the partisans there and beside it burned ${x.burned.toLocaleString("en-US")} enemy lorries.` : "No enemy column has been caught there yet."}`], buttons: [] })) }] : [],
+      ...ops2.dummy ? [{ heading: "DUMMY ARMIES", text: ops2.dummy.text, rows: ops2.dummy.list.map((d) => ({ nat: s.human ?? "", title: `Dummy army ${inOrAt(s.regions[d.reg])}`, lines: [`${d.left === 1 ? "Packed away at the end of this month." : `Stands ${monthAndMore(d.left)}.`} ${d.text}`], buttons: [] })) }] : [],
+      ...ops2.arms && ops2.arms.list.length ? [{ heading: "ARMED PARTISANS", text: ops2.arms.text, rows: ops2.arms.list.map((x) => ({ nat: s.regions[x.reg].owner, title: `Partisans ${inOrAt(s.regions[x.reg])}`, lines: [`Armed for ${monthAndMore(x.left)}. ${x.burned > 0 ? `Last month the partisans there and beside it burned ${x.burned.toLocaleString("en-US")} enemy lorries.` : "No enemy column has been caught there yet."}`], buttons: [] })) }] : [],
       ...ops2.swap && (ops2.swap.held.length || ops2.swap.cells.length) ? [{
         heading: "PRISONERS",
         text: `${ops2.swap.text}${ops2.swap.cells.length ? ` You hold: ${ops2.swap.cells.map((c) => `${aAnWord(c.adj)} ${c.adj} agent, arrested ${inOrAt(s.regions[c.at])}`).join("; ")}.` : ""}`,
