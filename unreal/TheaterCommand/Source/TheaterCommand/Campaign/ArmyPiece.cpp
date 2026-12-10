@@ -1075,9 +1075,11 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 		const bool bMarkNew = MarkedTown.IsEmpty() && bTagNew;
 		const bool bMarkReported = MarkedTown.IsEmpty() && !bTagNew;
 		const FString MarkShown = bMarkReported ? FString(TEXT("REPORTED")) : bMarkNew ? FString(TEXT("NEW")) : MarkedTown.ToUpper();
-		const double MarkLetterWanted = PlateHeight * 0.5;
+		// (Release 2, spyreport.ts: the Mac's pictures of 10 December found REPORTED, eight letters, lettered too small to
+		// read at the table's usual height: a report's tag may run longer than a town's, and its letters stand taller.)
+		const double MarkLetterWanted = PlateHeight * (bMarkReported ? 0.62 : 0.5);
 		const double MarkWanted = MarkLetterWanted * (0.9 + 0.62 * MarkShown.Len());
-		const double MarkWide = FMath::Min(MarkWanted, FlagWidth * 1.1);
+		const double MarkWide = FMath::Min(MarkWanted, FlagWidth * (bMarkReported ? 2.0 : 1.1));
 		const double MarkLetter = MarkLetterWanted * MarkWide / MarkWanted;
 		const double MarkHigh = FMath::Max(MarkLetter * 1.55, MarkLetterWanted * 1.2);
 		const double MarkTail = MarkHigh * 0.45;
