@@ -13,11 +13,12 @@ import { townName, townSize } from '../../campaign/towns';
 import { SIEGE, guardForce, guardMen, guardOf, guardPower } from '../../campaign/siege';
 import { stopOf } from '../../campaign/history';
 import { techRules } from '../../campaign/tech';
-import { isFoot } from '../../campaign/ground';
+import { isFoot, lentDiv } from '../../campaign/ground';
+import { lentShare } from '../../campaign/unitcards';
 import { SUPPORT } from '../../campaign/support';
 import { canOrder, jointForce, orderAttack, previewAttack } from '../../campaign/turn';
 import { corpsKnown, oddsBand } from '../../campaign/intel';
-import { KIND, type BattleReport, type Corps, type Game, type Region } from '../../campaign/types';
+import { KIND, MEN_PER_DIV, type BattleReport, type Corps, type Game, type Kind, type Region } from '../../campaign/types';
 import type { AirOnCall, FieldResult, FieldTicket, ForceKit, ForceTicket, SideTicket } from '../core/types';
 import { streetsOf, type LandPlace } from './field';
 import { LAND } from './rules';
@@ -48,9 +49,28 @@ function pierceKit(g: Game, c: Corps): { kit: ForceKit } | Record<string, never>
   return Object.keys(kit).length ? { kit } : {};
 }
 
-function sideOf(g: Game, nat: string, cs: Corps[], weigh: (c: Corps) => number, crosses?: (c: Corps) => boolean): SideTicket {
+/**
+ * (Release 2, unitcards.ts 'Battle groups', behind its switch) The id a battle group's lent division goes by on the
+ * field: no corps' own and no town guard's, so nothing books the field's bill for it on its own. Its strength is a share
+ * of its battle group's (Corps.lent), so the battle group's bill is its bill too.
+ */
+export const lentForce = (c: Corps): number => -500_000 - c.id;
+
+/**
+ * What each corps' lent division weighs on the field beside the corps' own weight ('weigh'), by what one division of
+ * each arm is worth on this side ('arm': its attack or its defence): 0 for a corps with none, and for all with the switch off.
+ */
+const lentWeights = (g: Game, cs: Corps[], weigh: (c: Corps) => number, arm: (k: Kind) => number): number[] =>
+  cs.map((c) => (lentDiv(g, c) ? weigh(c) * lentShare(g, c, arm) : 0));
+
+/** A side's whole weight on the field: its corps, and their lent divisions. */
+const sideWeight = (g: Game, cs: Corps[], weigh: (c: Corps) => number, arm: (k: Kind) => number): number =>
+  cs.reduce((a, c) => a + weigh(c), 0) + lentWeights(g, cs, weigh, arm).reduce((a, b) => a + b, 0);
+
+function sideOf(g: Game, nat: string, cs: Corps[], weigh: (c: Corps) => number, arm: (k: Kind) => number, crosses?: (c: Corps) => boolean): SideTicket {
   const N = g.nations[nat];
-  const w = cs.map(weigh), tot = w.reduce((a, b) => a + b, 0) || 1;
+  const w = cs.map(weigh), lent = lentWeights(g, cs, weigh, arm);
+  const tot = w.reduce((a, b) => a + b, 0) + lent.reduce((a, b) => a + b, 0) || 1;
   const forces: ForceTicket[] = cs.map((c, i) => ({
     corps: c.id, name: c.name, nat: c.nat, kind: c.kind, divs: c.divs, men: men(c), str: c.str, org: c.org, xp: c.xp,
     ...(c.mor !== undefined ? { mor: c.mor } : {}), ...(c.dug ? { dug: true } : {}), ...(c.dn !== undefined ? { first: c.dn } : {}),
@@ -65,6 +85,20 @@ function sideOf(g: Game, nat: string, cs: Corps[], weigh: (c: Corps) => number, 
     ...(c.fresh ? { fresh: c.fresh } : {}),
     ...pierceKit(g, c),
   }));
+  // (Release 2, unitcards.ts 'Battle groups') Each lent division on the field as a block of its own arm, beside its battle
+  // group's: on-screen, what the card counted (Brian's standing rule of 22 November: the numbers are the units brought).
+  for (let i = cs.length - 1; i >= 0; i--) {
+    const c = cs[i], ld = lentDiv(g, c);
+    if (!ld || !c.lent || !(lent[i] > 0)) continue;
+    const menOf = Math.round(ld.w * MEN_PER_DIV);
+    forces.splice(i + 1, 0, {
+      corps: lentForce(c), name: c.lent.name, nat: c.nat, kind: ld.kind, divs: 1, men: menOf, str: ld.w, org: c.org, xp: c.lent.xp,
+      ...(c.mor !== undefined ? { mor: c.mor } : {}), ...(c.dug ? { dug: true } : {}),
+      divisions: [{ name: c.lent.name, short: c.lent.name.replace(' Division', ''), str: ld.w, xp: c.lent.xp, men: menOf }],
+      share: lent[i] / tot, battles: 0,
+      ...(crosses && !crosses(c) ? { cross: false } : {}),
+    });
+  }
   // The general of the strongest corps commands on the field.
   const lead = cs.map((c) => generalOf(g, c)).filter((x) => !!x).sort((a, b) => b!.level - a!.level)[0] ?? null;
   // What a computer general's style grows by besides its army's experience (styles.ts): the doctrines its nation holds.
@@ -150,13 +184,15 @@ export function landTicket(g: Game, chosen: Corps[], target: Region): FieldTicke
   const band = oddsBand(g, a.defenders, a.odds, target.id, g.human);
   const cardAir = (a as { air?: CardAir }).air;
   const weighDef = (c: Corps): number => corpsBase(g, c) * KIND[c.kind].def * (1 + 0.25 * Math.min(1, worksOf(c)));
+  // (What one division of an arm is worth on each side, for a battle group's lent division: its arm's attack, or its defence.)
+  const atkArm = (k: Kind): number => KIND[k].atk, defArm = (k: Kind): number => KIND[k].def;
   const t: FieldTicket<LandPlace> = {
     domain: 'land', kind: 'field', seed: hashString(`field:${g.seed}:${g.turn}:${target.id}:${attNat}`) >>> 0,
     turn: g.turn, date: date.label, title: `The Battle of ${target.name}`, place,
     // The card's river line counts the corps that cross as those with the river between them and the place (assess in
     // game.ts): the field lays the river before those, and no others.
-    att: { ...sideOf(g, attNat, going, (c) => corpsBase(g, c) * KIND[c.kind].atk, crossing ? (c) => !!riverBetween(g, c.reg, target.id) : undefined), ...onCall(cardAir?.att) },
-    def: { ...withGuard(g, target, a.guard ?? 0, a.defenders.reduce((s, c) => s + weighDef(c), 0), sideOf(g, defNat, a.defenders, weighDef)), ...onCall(cardAir?.def) },
+    att: { ...sideOf(g, attNat, going, (c) => corpsBase(g, c) * KIND[c.kind].atk, atkArm, crossing ? (c) => !!riverBetween(g, c.reg, target.id) : undefined), ...onCall(cardAir?.att) },
+    def: { ...withGuard(g, target, a.guard ?? 0, sideWeight(g, a.defenders, weighDef, defArm), sideOf(g, defNat, a.defenders, weighDef, defArm)), ...onCall(cardAir?.def) },
     reckoning: { A: a.A, D: a.D, odds: a.odds, dice: [a.dice[0], a.dice[1]], even: evenOdds(a.dice), ...(a.luck ? { luck: [a.luck[0], a.luck[1]] as [number, number] } : {}), ...(band.exact ? {} : { seen: band.mid }), ...(a.teamFire ? { teamFire: { att: a.teamFire.att, def: a.teamFire.def } } : {}) },
     // (Support teams on the card, release 2 behind `teams`: the card's term for them rides with the reckoning, so the field
     // lays its blocks at the power before it: Reckoning.teamFire, read by sim.ts only when own-team blocks are on the ticket.)

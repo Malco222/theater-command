@@ -30,6 +30,7 @@ import { chartDist } from './wrap';
 import { mendStars } from './stars';
 import { MEN_PER_DIV, type AirFleet, type Build, type Fleet, type Game, type Kind, type Region, type ShipClass } from './types';
 import { fighterTypesOn, joinBought, sellerType } from './fighters';
+import { HAND_DOWN, handDownPrice } from './unitcards';
 
 export type Wing = 'ftr' | 'bmr';
 export type Hull = ShipClass | 'tp';
@@ -657,12 +658,13 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
     const need = needsOf(g, kind);
     const at = raiseSite(g, nat, kind, sel);
     const where = at >= 0 ? g.regions[at].name : '';
-    const cost = corpsCost(g, nat, kind);
+    // (Release 2, unitcards.ts 'Hand-me-down guns', behind its switch: old guns waiting in the depot where it would form up take their share off.)
+    const listed = corpsCost(g, nat, kind), cost = handDownPrice(g, nat, kind, at, listed);
     const held = gate(`corps:${kind}`);
     out.push({
       key: `corps:${kind}`, group: 'army', label: spec.label, blurb: spec.blurb, size: plural(spec.divs, 'division'), cost, months: spec.months,
       upkeep: budgeted(g) ? corpsUpkeep(kind, spec.divs) : 0, at,
-      note: at < 0 ? '' : `Forms up at ${where}${need && at !== sel && r && canRaise(g, nat, r) ? `: ${r.name} has not the ${plural(need, 'factory', 'factories')} this needs` : ''}.`,
+      note: at < 0 ? '' : `Forms up at ${where}${need && at !== sel && r && canRaise(g, nat, r) ? `: ${r.name} has not the ${plural(need, 'factory', 'factories')} this needs` : ''}.${cost < listed ? ` Old guns wait in its depot: ${Math.round(HAND_DOWN.off * 100)}% off.` : ''}`,
       why: held?.why ?? (at < 0 ? (need ? `Needs a home province with ${plural(need, 'factory', 'factories')}. Build factories in a city first.` : 'There is no home ground left to raise troops on.') : noMen(spec.divs) ?? poor(cost)),
       ...(held ? { tech: held.tech } : {}),
       ...menFor(spec.divs),

@@ -21,7 +21,7 @@ import { seaIncomeLoss } from './navy';
 import { techMul } from './research';
 import { fallenOf, inherit, noteCorps, raisedXp, revivable } from './stories';
 import { airLine, deliverArsenal, worksUpkeep, type AirDelivery } from './arsenal';
-import { barredKind } from './ground';
+import { barredKind, lentDiv } from './ground';
 import { workingFactories } from './rails';
 import { damageOf } from './citydamage';
 import { incomeMul, levelOf } from './difficulty';
@@ -34,7 +34,7 @@ import { SIEGE, besieged } from './siege';
 import { atomBill } from './atom';
 import { watchBill } from './watch';
 import { SURPLUS, surplusDue } from './surplus';
-import { formedWith, vetCancelled } from './unitcards';
+import { formedWith, handDownCancelled, handDownPrice, handDownTaken, vetCancelled } from './unitcards';
 import { prizeIncome, prizeOut, prizeRules } from './prizes';
 import { govMul } from './government';
 import { MANPOWER, drawMen, menSpare, ownMen, raisable, returnMen } from './manpower';
@@ -336,6 +336,9 @@ export function upkeep(g: Game, nat: string): LedgerLine[] {
     const row = (land[c.kind] ??= { divs: 0, cost: 0 });
     row.divs += c.divs;
     row.cost += corpsUpkeep(c.kind, c.divs, c.str);
+    // (Release 2, unitcards.ts 'Battle groups', behind its switch) A division lent to a corps of another arm is kept as its own arm.
+    const lent = lentDiv(g, c);
+    if (lent) { const r2 = (land[lent.kind] ??= { divs: 0, cost: 0 }); r2.divs += 1; r2.cost += corpsUpkeep(lent.kind, 1, lent.w); }
   }
   for (const kind of Object.keys(KIND_LABEL) as Kind[]) {
     const row = land[kind];
@@ -522,7 +525,10 @@ export function orderCorps(g: Game, nat: string, kind: Kind, region: number, rev
   const r = g.regions[region];
   // (Release 2, unitcards.ts 'Build your own corps', behind its switch: a corps of the player's own size, with its own
   // price and months. Absent, the kind's own.)
-  const cost = sized ? sized.cost : corpsCost(g, nat, kind);
+  const listed = sized ? sized.cost : corpsCost(g, nat, kind);
+  // (Release 2, unitcards.ts 'Hand-me-down guns', behind its switch: old guns left in this depot by a corps that
+  // retrained take a share off. With none there, or the switch off, the price as it was.)
+  const cost = handDownPrice(g, nat, kind, region, listed);
   const divs = sized ? sized.divs : spec?.divs ?? 0;
   if (!n.alive || !spec || !r || !canRaiseKind(g, nat, r, kind) || n.pp < cost) return null;
   // In the grand campaign tanks and lorried infantry wait on the technology that makes them.
@@ -537,6 +543,7 @@ export function orderCorps(g: Game, nat: string, kind: Kind, region: number, rev
   const name = old ? old.name : isTeam({ kind }) ? teamName(g, nat, kind as TeamKind) : corpsName(nat, kind, n.corpsNo++);
   const b: Build = { id: g.nextBuild++, what: 'corps', kind, divs, name, region, ordered: g.turn, eta: g.turn + (sized ? sized.months : spec.months), cost };
   if (old) b.revive = old.id;
+  if (cost < listed) handDownTaken(g, nat, b);
   n.queue.push(b);
   return b;
 }
@@ -666,6 +673,8 @@ export function cancelBuild(g: Game, nat: string, id: number): boolean {
   if (n.queue[i].what === 'corps' && n.queue[i].cost > 0) returnMen(g, nat, n.queue[i].divs ?? 0);
   // (Release 2, unitcards.ts) The veterans given for its cadre go back to the corps that gave them.
   if (n.queue[i].vet !== undefined) vetCancelled(g, nat, n.queue[i]);
+  // (Release 2, unitcards.ts) The old guns it was raised on go back to the depot.
+  if (n.queue[i].handDown !== undefined) handDownCancelled(g, nat, n.queue[i]);
   if (n.queue[i].cadre !== undefined) { /* the cadre keeps its own name and number: nothing to hand back */ }
   else if (n.queue[i].elite) g.flags[`elite:${nat}`] = (g.flags[`elite:${nat}`] ?? 1) - 1;
   else if (n.queue[i].airborne) g.flags[`para:${nat}`] = (g.flags[`para:${nat}`] ?? 1) - 1;

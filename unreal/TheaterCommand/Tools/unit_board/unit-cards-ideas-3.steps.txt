@@ -1,0 +1,36 @@
+# The unit cards' third three ideas (release 2, unitcards.ts; Brian, 10 December 2026 13:26Z "yes to all"): old habits
+# and battle groups on an army's corps cards, and OLD GUNS on the TROOPS board's infantry card.
+# Run like unit-cards.steps.txt: -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by 878). The
+# release 2 ship list turns the switches on (habitsrule, handdownrule, groupsrule); the save beside this file has all
+# nine unit-card switches on already.
+# The save: Germany, September 1939, seed 1, as it opens, with two changes: II Corps (three infantry divisions) brought
+# to Berlin and retrained there as tanks, just finished (so it fights its first battle the old way, and its old rifles
+# and guns wait in Berlin's depot); III Corps (three infantry divisions) brought to Berlin beside it. Checked in node on
+# this branch's bundle: II Corps' card says "Old habits: its first battle as tanks, 12% weaker, unless a general who
+# knows tanks leads it." and offers LEND A DIVISION TO BERLIN GARRISON, III CORPS; III Corps' card offers LEND A
+# DIVISION TO II CORPS. The division II Corps lends is the 23rd Panzer Division. On the TROOPS board the infantry card
+# costs 3,360 (4,800 less 30%) with OLD GUNS on its picture.
+
+# 001: the table as it opens (Germany, September 1939, seed 1)
+start	GER 1939-09 seed 1
+# 002: the opening flight skipped
+key	space
+# 003: the save with II Corps just retrained as tanks in Berlin, III Corps beside it
+load	unit-cards-ideas-3.save.json
+# 004: Berlin clicked: the army in Berlin in hand. II Corps' card with its old habits line (muted italic) and LEND A
+# DIVISION TO with BERLIN GARRISON and III CORPS; III Corps' card with LEND A DIVISION TO II CORPS. The rows fold inside
+# the card; nothing runs past the tray's right edge or under the small map
+click-mark	Berlin
+# 005: III CORPS on II Corps' card: II Corps lends the 23rd Panzer Division. III Corps' card: "Battle group: the 23rd
+# Panzer Division of II Corps fights with it." in brass, and CALL BACK lit; II Corps' card: "Lent the 23rd Panzer
+# Division to III Corps, as a battle group." and CALL BACK, with one division tile fewer (two). The news line ("II Corps
+# lends the 23rd Panzer Division to III Corps.") on one line, clear of NEXT ARMY
+press	III CORPS
+# 006: CALL BACK: the division back with II Corps (three tiles again), the LEND A DIVISION TO rows again, the news
+# ("The 23rd Panzer Division is back with II Corps.") on one line
+press	CALL BACK
+# 007: Esc puts the army down, so the board can stand at the foot of the screen
+close
+# 008: TROOPS: the infantry raise card with OLD GUNS on the foot of its picture and 3,360 in brass (4,800 less 30%); the
+# other cards as before
+press	TROOPS

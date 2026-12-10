@@ -65,7 +65,7 @@ struct FCardPick
 {
 	FString Label;
 	FString Tip; // unlit: the rules' reason, word for word
-	FString Action; // what UnitCardOrder sends: 'retrain:<id>:<arm>', 'trait:<id>:<specialty>'
+	FString Action; // what UnitCardOrder sends: 'retrain:<id>:<arm>', 'trait:<id>:<specialty>', 'lend:<id>:<to>'
 	bool bLit = false;
 	bool bOn = false; // the specialty it has taken (this month, and so still changeable)
 };
@@ -133,6 +133,14 @@ struct FTrayCard
 	TArray<FCardPick> TraitPicks;
 	FString TraitTag;
 	FString TraitTip;
+	// (Release 2, unitcards.ts; Brian 10 December 2026 13:26Z "yes to all": old habits, battle groups.) Its old habits'
+	// line (empty where it fights as its arm); its battle group's line, with CALL BACK (lit where both stand, else its tip
+	// says why not); and LEND A DIVISION TO buttons, one for each corps of the other arm beside it ('lend:<id>:<to>').
+	FString HabitLine;
+	FString GroupLine;
+	bool bGroupBack = false;
+	FString GroupBackTip;
+	TArray<FCardPick> LendPicks;
 	// (Release 2, breakup.ts) Its division tiles can be picked and split off (bCanBreak), or why not; the corps it could rejoin.
 	bool bCanBreak = false;
 	FString BreakWhy;

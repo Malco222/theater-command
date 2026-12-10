@@ -205,6 +205,9 @@ export function diaryText(g: Game, u: { kind?: unknown; ships?: unknown; ftr?: u
     // (Release 2, unitcards.ts: retraining and battle specialties, behind their switches.)
     case 'retrained': return `Retrained at ${at} as ${RETRAINED_WORDS[n ?? 0] ?? 'another arm'}.`;
     case 'trait': return `Took up ${TRAIT_WORDS[n ?? 0] ?? 'a battle specialty'} as its specialty, at ${at}.`;
+    // (Release 2, unitcards.ts: battle groups, behind its switch.)
+    case 'lentdiv': return `Lent one of its divisions to ${corpsNamed(g, n)} at ${at}, to fight as a battle group.`;
+    case 'gotdiv': return `Took a division of ${corpsNamed(g, n)} under its command at ${at}, as a battle group.`;
     case 'destroyed': return `Destroyed ${atIn('at')}.`;
     case 'surrendered': return `Laid down its arms at ${at}.`;
     case 'starved': return `Cut off and out of supply, laid down its arms at ${at}.`;

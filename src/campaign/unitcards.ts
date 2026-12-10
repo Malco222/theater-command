@@ -29,7 +29,11 @@ import { forgetMarch } from './marches';
 import { locked } from './tech';
 import { riverBetween } from './rivers';
 import { turnToDate } from '../core/ticket';
-import type { Build, Corps, Game, Kind, Region } from './types';
+import { divisionsOf } from './armies';
+import { KIND, type Build, type Corps, type Game, type Kind, type Region } from './types';
+import { COMMAND, generalOf } from './commanders';
+import { techMul } from './research';
+import { lentDiv } from './ground';
 
 export const CADRE = (data as unknown as { cadre: { minXp: number; minStr: number; str: number; xp: number; share: number; every: number } }).cadre;
 export const RUSH = (data as unknown as { rush: { price: number; xp: number; most: number } }).rush;
@@ -369,6 +373,7 @@ export function whyNoRetrain(g: Game, c: Corps, to: Kind): string | null {
   if (c.leave !== undefined) return 'It is at home, out of the line, already.';
   if (c.joint !== undefined) return "It marches with an ally's army, and takes that army's orders.";
   if (c.job) return 'Its engineers have work in hand here.';
+  if (c.lent || c.lending !== undefined) return 'It fights as part of a battle group: call the lent division back first.';
   if (!atHome(g, c)) return "Retraining is done at home: the corps must stand on its own country's soil.";
   if (inLine(g, c)) return 'It stands in the line, face to face with the enemy: pull it back from the front first.';
   if (c.town !== undefined) return 'A garrison keeps to its town: order it out to take the field first.';
@@ -432,11 +437,19 @@ export function retrainMonth(g: Game, c: Corps): boolean {
   }
   if (g.turn < r.eta) return true;
   const t = retrainTerms(g, c, r.to);
+  const was = c.kind;
   delete c.retrain;
   c.kind = r.to;
   if (t) c.xp = t.xp;
   noteCorps(g, c, 'retrained', c.reg, Math.max(0, RETRAINED.indexOf(r.to)));
-  if (c.nat === g.human) headline(g, 'info', `${c.name} has finished retraining at ${place} as ${to}. It keeps its name and its record, ${grade(c.xp).toLowerCase()}, and is ready for orders.`, c.nat, c.reg);
+  // (Release 2, the third three, behind their switches) Its first battle it fights the old way; its old guns stay in the depot.
+  if (oldHabitsOn(g)) c.habit = { was, turn: g.turn };
+  leaveGuns(g, c, was);
+  if (c.nat === g.human) {
+    const habit = habitMul(g, c) < 1 ? ` It fights its first battle the old way, unless a general who knows ${to} leads it.` : '';
+    const guns = depotAt(g, c.nat, was, c.reg) === g.turn ? ` Its old guns wait in the depot: the next corps of ${ARM_WORDS[was] ?? 'its old arm'} raised there costs ${Math.round(HAND_DOWN.off * 100)}% less.` : '';
+    headline(g, 'info', `${c.name} has finished retraining at ${place} as ${to}. It keeps its name and its record, ${grade(c.xp).toLowerCase()}, and is ready for orders.${habit}${guns}`, c.nat, c.reg);
+  }
   return false;
 }
 
@@ -453,15 +466,19 @@ export function sizeTerms(g: Game, nat: string, kind: Kind, divs: number): { div
   };
 }
 
-/** Why a corps of this arm cannot be raised at this size, apart from what any new corps needs; null when it can. */
-export function whyNoSize(g: Game, nat: string, kind: Kind, divs: number): string | null {
+/**
+ * Why a corps of this arm cannot be raised at this size, apart from what any new corps needs; null when it can. (Named,
+ * the place it would be raised: old guns in its depot take their share off the price, as orderCorps does.)
+ */
+export function whyNoSize(g: Game, nat: string, kind: Kind, divs: number, region = -1): string | null {
   if (!ownCorpsOn(g)) return 'Building your own corps is switched off in Options.';
   if (!mine(g, nat)) return 'Only your own corps can be built to size.';
   if (isTeam({ kind }) || kind === 'fort') return 'A support team is one brigade.';
   if (!specOf(g, kind)) return 'That arm cannot be raised.';
   if (!Number.isInteger(divs) || divs < SIZES.least || divs > SIZES.most) return `A corps has ${SIZES.least} to ${SIZES.most} divisions.`;
   const t = sizeTerms(g, nat, kind, divs)!;
-  if (g.nations[nat].pp < t.cost) return `A corps of ${divs} division${divs === 1 ? '' : 's'} costs ${money(t.cost)}; the treasury has ${money(g.nations[nat].pp)}.`;
+  const cost = handDownPrice(g, nat, kind, region, t.cost);
+  if (g.nations[nat].pp < cost) return `A corps of ${divs} division${divs === 1 ? '' : 's'} costs ${money(cost)}; the treasury has ${money(g.nations[nat].pp)}.`;
   if (menLeft(g, nat) < divs - 1e-9) return `The reserve of men cannot fill ${divs} divisions.`;
   return null;
 }
@@ -471,7 +488,7 @@ export function orderSizedCorps(g: Game, nat: string, kind: Kind, region: number
   const spec = specOf(g, kind);
   if (!spec) return null;
   if (divs === spec.divs) return orderCorps(g, nat, kind, region);
-  if (whyNoSize(g, nat, kind, divs) !== null) return null;
+  if (whyNoSize(g, nat, kind, divs, region) !== null) return null;
   return orderCorps(g, nat, kind, region, undefined, sizeTerms(g, nat, kind, divs)!);
 }
 
@@ -480,7 +497,7 @@ export function orderVetSized(g: Game, nat: string, kind: Kind, region: number, 
   const spec = specOf(g, kind);
   if (!spec) return null;
   if (divs === spec.divs) return orderVetCorps(g, nat, kind, region);
-  if (whyNoSize(g, nat, kind, divs) !== null) return null;
+  if (whyNoSize(g, nat, kind, divs, region) !== null) return null;
   return orderVetCorps(g, nat, kind, region, sizeTerms(g, nat, kind, divs)!);
 }
 
@@ -581,3 +598,276 @@ export function traitDefenceMul(g: Game, d: Corps, target: Region, town: boolean
 export function traitNamesOf(g: Game, cs: Corps[], mul: (c: Corps) => number): string[] {
   return cs.filter((c) => mul(c) > 1).map((c) => `${c.name} (${TRAITS.list[traitOf(g, c)!]?.short.toLowerCase() ?? 'specialists'})`);
 }
+
+// ---- The third three (release 2) --------------------------------------------------------------------------------
+// (Brian, 10 December 2026 13:26Z, "yes to all": each on in the release 2 list, with an Options row to turn it off.)
+//
+// - Old habits ('oldHabits'): a corps that has just finished retraining fights its first battle the old way, a little
+//   weaker attacking and holding, unless its general knows its new arm (a leader of fast troops for tanks and lorried
+//   infantry; any general for men on foot). One battle, or some months, and it has learned.
+// - Hand-me-down guns ('handDown'): a retrained corps leaves its old arm's guns in the depot where it retrained; the next
+//   corps of that arm the player raises there within the year costs less.
+// - Battle groups ('battleGroups'): one of the player's corps lends one division to a corps of the other arm in the same
+//   province, tanks to men on foot or men on foot to tanks. The division counts with the battle group's combined arms
+//   and fights, bleeds and is filled up with it, until it is called back where both stand; if its own corps is lost it
+//   stays with the battle group for good, and if the battle group is lost it goes home to its own corps where that
+//   stands beside it. Battle rules are every nation's; only the player gives these orders.
+//
+// None moves anything while its switch is off: the fields they set (Corps habit, lent, lending; Build handDown; the
+// depots' flags 'hd:...') are never set then.
+
+export const HABITS = (data as unknown as { habits: { mul: number; months: number } }).habits;
+export const HAND_DOWN = (data as unknown as { handDown: { off: number; months: number } }).handDown;
+export const GROUPS = (data as unknown as { groups: { keep: number; arms: Kind[]; foot: Kind[] } }).groups;
+
+/** 'Old habits', as set. */
+export const oldHabitsOn = (g: Game): boolean => g.flags.open === 1 && g.flags.oldHabits === 1;
+/** 'Hand-me-down guns', as set. */
+export const handDownOn = (g: Game): boolean => g.flags.open === 1 && g.flags.handDown === 1;
+/** 'Battle groups', as set. */
+export const battleGroupsOn = (g: Game): boolean => g.flags.open === 1 && g.flags.battleGroups === 1;
+
+/** The Options switch. Off, no corps fights the old way; those that would have keep the habit for when it is on again. */
+export function setOldHabits(g: Game, on: boolean): boolean {
+  if (g.flags.open !== 1) return false;
+  g.flags.oldHabits = on ? 1 : 0;
+  return oldHabitsOn(g);
+}
+/** The Options switch. Off, the old guns are not used and no more are left; those in the depots stay for when it is on again. */
+export function setHandDown(g: Game, on: boolean): boolean {
+  if (g.flags.open !== 1) return false;
+  g.flags.handDown = on ? 1 : 0;
+  return handDownOn(g);
+}
+/** The Options switch. Off, every lent division goes back to its own corps at once, wherever the two stand. */
+export function setBattleGroups(g: Game, on: boolean): boolean {
+  if (g.flags.open !== 1) return false;
+  if (!on) for (const c of [...g.corps]) if (c.lent) endGroup(g, c, false);
+  g.flags.battleGroups = on ? 1 : 0;
+  return battleGroupsOn(g);
+}
+
+// ---- Old habits -------------------------------------------------------------------------------------------------
+
+/** The men of each arm, for the battle's ticket ("tank crews new to infantry"). */
+const MEN_WORDS: Record<string, string> = { inf: 'infantrymen', mtn: 'mountain men', mot: 'lorried infantry', arm: 'tank crews', cav: 'cavalrymen' };
+
+/** True where this corps' general knows its arm: a leader of fast troops for tanks and lorried infantry; any general for men on foot. */
+export function knowsArm(g: Game, c: Corps): boolean {
+  const gen = generalOf(g, c);
+  if (!gen) return false;
+  if (!KIND[c.kind].mobile) return true;
+  return gen.rec.fast > 0 || gen.traits.some((t) => COMMAND.traits[t]?.mobile);
+}
+
+/** What its old habits cost a newly retrained corps in battle: exactly 1 once it has learned, under a general who knows its arm, or with the switch off. */
+export const habitMul = (g: Game, c: Corps): number => (c.habit && oldHabitsOn(g) && !knowsArm(g, c) ? HABITS.mul : 1);
+
+/** The corps of these that fought the old way in this fight, by name and what they were, for the battle's ticket. */
+export const habitNamesOf = (g: Game, cs: Corps[]): string[] =>
+  cs.filter((c) => habitMul(g, c) < 1).map((c) => `${c.name} (${MEN_WORDS[c.habit!.was] ?? 'old hands'} new to ${ARM_WORDS[c.kind] ?? 'the arm'})`);
+
+/**
+ * The month opens (game.ts, the month's drafts, before retraining): a corps that fought in the month gone, or has had
+ * its months, has learned its new arm. (Its first fight is the one it fought the old way.)
+ */
+export function habitMonth(g: Game, c: Corps): void {
+  if (!c.habit) return;
+  if (!c.fought && g.turn - c.habit.turn < HABITS.months) return;
+  const fought = c.fought;
+  delete c.habit;
+  if (fought && c.nat === g.human && oldHabitsOn(g)) headline(g, 'info', `${c.name} has its first battle as ${ARM_WORDS[c.kind] ?? 'its new arm'} behind it: the old habits are gone.`, c.nat, c.reg);
+}
+
+// ---- Hand-me-down guns ------------------------------------------------------------------------------------------
+
+const depotKey = (nat: string, region: number, kind: string): string => `hd:${nat}:${region}:${kind}`;
+
+/** The month a retrained corps left this arm's guns in the depot here, while they wait there still (and the switch is on); null where none do. */
+export function depotAt(g: Game, nat: string, kind: string, region: number): number | null {
+  if (!handDownOn(g) || region < 0) return null;
+  const t = g.flags[depotKey(nat, region, kind)];
+  const r = g.regions[region];
+  if (t === undefined || !r || r.ctrl !== nat || g.turn - t >= HAND_DOWN.months) return null;
+  return t;
+}
+
+/** What a new corps of this arm raised here costs, with the old guns in the depot taken off: the price as it was where there are none. */
+export const handDownPrice = (g: Game, nat: string, kind: string, region: number, cost: number): number =>
+  (cost > 0 && depotAt(g, nat, kind, region) !== null ? tenth(cost * (1 - HAND_DOWN.off)) : cost);
+
+/** A corps was ordered on the old guns (economy.ts orderCorps): they go with it, out of the depot. */
+export function handDownTaken(g: Game, nat: string, b: Build): void {
+  const t = depotAt(g, nat, b.kind ?? '', b.region);
+  if (t === null) return;
+  b.handDown = t;
+  delete g.flags[depotKey(nat, b.region, b.kind ?? '')];
+}
+
+/** An order raised on the old guns was taken back in the month it was given (economy.ts cancelBuild): they go back to the depot. */
+export function handDownCancelled(g: Game, nat: string, b: Build): void {
+  if (b.handDown === undefined) return;
+  g.flags[depotKey(nat, b.region, b.kind ?? '')] = b.handDown;
+}
+
+/** A corps has finished retraining (retrainMonth): it leaves its old arm's guns in the depot where it stands. */
+function leaveGuns(g: Game, c: Corps, was: Kind): void {
+  if (!handDownOn(g) || c.nat !== g.human) return;
+  g.flags[depotKey(c.nat, c.reg, was)] = g.turn;
+}
+
+// ---- Battle groups ----------------------------------------------------------------------------------------------
+
+const TANKS = new Set<Kind>(GROUPS.arms), FOOT_ARMS = new Set<Kind>(GROUPS.foot);
+/** True where these two arms make a battle group: tanks with men on foot. */
+const pairs = (a: Kind, b: Kind): boolean => (TANKS.has(a) && FOOT_ARMS.has(b)) || (FOOT_ARMS.has(a) && TANKS.has(b));
+/** A division of each arm, as the news and the ticket say it. */
+export const DIV_WORDS: Record<string, string> = { inf: 'infantry', mtn: 'mountain', mot: 'motorised', arm: 'tank', cav: 'cavalry' };
+
+/** Why this corps cannot be part of a battle group now, apart from the other corps; null where it can. */
+function whyNotGrouped(g: Game, c: Corps): string | null {
+  if (c.dead || !mine(g, c.nat)) return 'Only your own corps make battle groups.';
+  if (!TANKS.has(c.kind) && !FOOT_ARMS.has(c.kind)) return 'A battle group is tanks with men on foot.';
+  if (c.retrain) return 'It is retraining.';
+  if (c.school) return 'It is at the battle schools this month.';
+  if (c.leave !== undefined) return 'It is at home, out of the line.';
+  if (c.town !== undefined) return 'A garrison keeps to its town: order it out to take the field first.';
+  if (c.joint !== undefined) return "It marches with an ally's army, and takes that army's orders.";
+  if (c.vol || c.raised) return "It answers to another country's army.";
+  return null;
+}
+
+/** Why this corps cannot lend one of its divisions to that one now (or to any, with none named); null where it can. */
+export function whyNoLend(g: Game, c: Corps, to?: Corps): string | null {
+  if (!battleGroupsOn(g)) return 'Battle groups are switched off in Options.';
+  const own = whyNotGrouped(g, c);
+  if (own) return own;
+  if (c.lending !== undefined) return `It has lent a division to ${g.corps.find((x) => x.id === c.lending)?.name ?? 'another corps'} already.`;
+  if (c.lent) return 'It has a division of another arm with it already.';
+  if (c.divs < GROUPS.keep + 1) return 'It has only one division: none to spare.';
+  if (!to) return null;
+  if (to.id === c.id) return 'A corps cannot lend to itself.';
+  const theirs = whyNotGrouped(g, to);
+  if (theirs) return `${to.name}: ${theirs[0].toLowerCase()}${theirs.slice(1)}`;
+  if (!pairs(c.kind, to.kind)) return 'A battle group is tanks with men on foot: these two are not.';
+  if (to.reg !== c.reg) return 'The two corps must stand in the same province.';
+  if (to.lent) return `${to.name} has a division of another arm with it already.`;
+  if (to.lending !== undefined) return `${to.name} has lent one of its own divisions.`;
+  return null;
+}
+
+/** The corps this one could lend a division to now: the player's own, of the other arm, beside it. */
+export const lendTargets = (g: Game, c: Corps): Corps[] =>
+  (whyNoLend(g, c) ? [] : g.regions[c.reg]?.units.filter((x) => x !== c && whyNoLend(g, c, x) === null) ?? []);
+
+/** One of the player's corps lends a division to a corps of the other arm beside it: the two fight as a battle group. */
+export function orderLend(g: Game, id: number, toId: number): string | null {
+  const c = g.corps.find((x) => x.id === id && !x.dead), to = g.corps.find((x) => x.id === toId && !x.dead);
+  if (!c || !to) return 'There is no such corps.';
+  const why = whyNoLend(g, c, to);
+  if (why) return why;
+  // (The division that goes is the corps' last by number: it takes its place again when it comes back.)
+  const name = divisionsOf(g, c)[c.divs - 1]?.name ?? `${DIV_WORDS[c.kind] ?? 'lent'} division`;
+  c.divs -= 1;
+  c.lending = to.id;
+  to.lent = { from: c.id, kind: c.kind, rel: c.str / Math.max(0.05, to.str), xp: c.xp, turn: g.turn, name };
+  noteCorps(g, c, 'lentdiv', c.reg, to.id);
+  noteCorps(g, to, 'gotdiv', to.reg, c.id);
+  return null;
+}
+
+/** The lent division's strength now: it shares its battle group's losses and drafts. */
+const lentStr = (c: Corps): number => (c.lent ? Math.min(1, Math.max(0, c.lent.rel * c.str)) : 0);
+
+/** Takes a division of this strength and experience into a corps, as one of its own. */
+function takeIn(c: Corps, str: number, xp: number): void {
+  c.str = (c.str * c.divs + str) / (c.divs + 1);
+  c.xp = (c.xp * c.divs + xp) / (c.divs + 1);
+  c.divs += 1;
+}
+
+/**
+ * Ends the battle group this corps is part of. Called back ('gone' false): the lent division goes home to its own
+ * corps. Lost ('gone' true, game.ts removeCorps): a division it had lent stays with its battle group for good, and one
+ * lent to it goes home to its own corps where that stands beside it, if enough of it is left, and is lost otherwise.
+ */
+export function endGroup(g: Game, c: Corps, gone: boolean): void {
+  if (c.lending !== undefined) {
+    const to = g.corps.find((x) => x.id === c.lending && x !== c && !x.dead);
+    delete c.lending;
+    if (to?.lent && to.lent.from === c.id) {
+      const str = lentStr(to), xp = to.lent.xp;
+      delete to.lent;
+      if (gone) takeIn(to, str, xp); else takeIn(c, str, xp);
+    }
+  }
+  if (c.lent) {
+    const from = g.corps.find((x) => x.id === c.lent!.from && x !== c && !x.dead);
+    const str = lentStr(c), xp = c.lent.xp;
+    delete c.lent;
+    if (from && from.lending === c.id) {
+      delete from.lending;
+      if (!gone || (from.reg === c.reg && str >= 0.1)) takeIn(from, str, xp);
+    }
+  }
+}
+
+/** The two halves of the battle group this corps is part of: the corps that lent the division and the one it fights with. */
+export function groupOf(g: Game, c: Corps): { from: Corps; to: Corps } | null {
+  const to = c.lending !== undefined ? g.corps.find((x) => x.id === c.lending && !x.dead) : c.lent ? c : undefined;
+  const from = c.lent ? g.corps.find((x) => x.id === c.lent!.from && !x.dead) : c.lending !== undefined ? c : undefined;
+  return to?.lent && from && from.lending === to.id && to.lent.from === from.id ? { from, to } : null;
+}
+
+/** Why the division lent in this corps' battle group cannot be called back now; null where it can. */
+export function whyNoCallBack(g: Game, c: Corps): string | null {
+  const pair = c.nat === g.human ? groupOf(g, c) : null;
+  if (!pair) return 'It is not part of a battle group.';
+  const { from, to } = pair;
+  if (from.reg !== to.reg) return `The division comes back where both stand: ${from.name} is at ${g.regions[from.reg]?.name ?? 'another place'}.`;
+  return null;
+}
+
+/** Calls a lent division back to its own corps (either corps may be named): where both stand. */
+export function orderCallBack(g: Game, id: number): string | null {
+  const c = g.corps.find((x) => x.id === id && !x.dead);
+  if (!c) return 'There is no such corps.';
+  const why = whyNoCallBack(g, c);
+  if (why) return why;
+  endGroup(g, groupOf(g, c)!.to, false);
+  return null;
+}
+
+/** A battle group as its corps' card says it: the division with it, or the division it has lent; '' for neither. */
+export function groupLine(g: Game, c: Corps): string {
+  const pair = groupOf(g, c);
+  if (!pair || !c.lent && c.lending === undefined) return '';
+  return c.lent ? `Battle group: the ${pair.to.lent!.name} of ${pair.from.name} fights with it.` : `Lent the ${pair.to.lent!.name} to ${pair.to.name}, as a battle group.`;
+}
+
+/** The month opens (game.ts, the month's drafts): a battle group whose other half has gone without word (at sea, struck off) ends. */
+export function groupMonth(g: Game, c: Corps): void {
+  if (c.lent && !g.corps.some((x) => x.id === c.lent!.from && !x.dead && x.lending === c.id)) delete c.lent;
+  if (c.lending !== undefined && !g.corps.some((x) => x.id === c.lending && !x.dead && x.lent?.from === c.id)) delete c.lending;
+}
+
+/**
+ * What its lent division adds to a battle group in this fight, as a share of the corps' own weight there: the
+ * division's strength, training and kit against the corps' own, and what each arm is worth on this ground beside these
+ * arms ('arm', for one division of an arm). 0 where it has none, or with the switch off.
+ */
+export function lentShare(g: Game, c: Corps, arm: (k: Kind) => number): number {
+  const ld = lentDiv(g, c);
+  if (!ld || !c.lent) return 0;
+  const kit = (k: Kind): number => techMul(g, c.nat, k === 'arm' || k === 'mot' ? 'armour' : 'infantry');
+  const own = c.divs * c.str * (0.85 + 0.4 * c.xp) * kit(c.kind) * arm(c.kind);
+  if (own <= 1e-9) return 0;
+  return (ld.w * (0.85 + 0.4 * c.lent.xp) * kit(ld.kind) * arm(ld.kind)) / own;
+}
+
+/** The battle groups of these that fought in this fight, by name and the division with them, for the battle's ticket. */
+export const groupNamesOf = (g: Game, cs: Corps[]): string[] =>
+  cs.filter((c) => lentDiv(g, c)).map((c) => {
+    const word = DIV_WORDS[c.lent!.kind] ?? 'lent';
+    return `${c.name} with ${/^[aeiou]/.test(word) ? 'an' : 'a'} ${word} division of ${g.corps.find((x) => x.id === c.lent!.from)?.name ?? 'another corps'}`;
+  });

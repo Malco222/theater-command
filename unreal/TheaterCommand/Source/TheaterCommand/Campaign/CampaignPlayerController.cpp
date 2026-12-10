@@ -538,6 +538,13 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 				Now.bOwnCorps ? TEXT("ON") : TEXT("OFF"), Now.bOwnCorps);
 			Add(TEXT("traitsrule"), TEXT("Battle traits"), TEXT("A corps that becomes a veteran learns one specialty: street fighting, river crossing, winter fighting, or rough ground (forest, hills, mountains, marsh). It fights 15% stronger where its trade applies, and keeps it while it stays seasoned. Pick yours on its card in the army tray. Every army's veterans learn one: the computer's by where they stand. This changes how campaigns turn out. It can be switched in any month."),
 				Now.bBattleTraits ? TEXT("ON") : TEXT("OFF"), Now.bBattleTraits);
+			// (Release 2, unitcards.ts; Brian 10 December 2026 13:26Z "yes to all": the third three unit card ideas.)
+			Add(TEXT("habitsrule"), TEXT("Old habits"), TEXT("A corps that has just retrained as another arm fights its first battle the old way, 12% weaker attacking and holding, unless a general who knows its new arm leads it: a leader of fast troops for tanks and lorried infantry, any general for men on foot. One battle and it has learned. Only your corps retrain, so only yours feel it. It can be switched in any month."),
+				Now.bOldHabits ? TEXT("ON") : TEXT("OFF"), Now.bOldHabits);
+			Add(TEXT("handdownrule"), TEXT("Hand-me-down guns"), TEXT("A corps that retrains leaves its old guns in the depot of the town where it retrained. The next corps of that arm you raise there within a year costs 30% less: OLD GUNS shows on its card on the town's TROOPS board. It can be switched in any month."),
+				Now.bHandDownGuns ? TEXT("ON") : TEXT("OFF"), Now.bHandDownGuns);
+			Add(TEXT("groupsrule"), TEXT("Battle groups"), TEXT("One of your corps can lend one division to a corps of the other arm in the same province, tanks to men on foot or men on foot to tanks. Press LEND A DIVISION on its card in the army tray. The division fights with its battle group, counts with it for combined arms, and shares its losses; CALL BACK brings it home where both stand. Switched off, every lent division goes home. It can be switched in any month."),
+				Now.bBattleGroups ? TEXT("ON") : TEXT("OFF"), Now.bBattleGroups);
 			// (Release 2, townqueue.ts; Brian 25 November 2026 13:41Z: "easy to manage the cities") What each town builds next, in order.
 			Add(TEXT("townqueuerule"), TEXT("Building queues"), TEXT("Each of your towns can be given its next buildings in order. At the opening of your month, once a town's builders are free and the treasury can pay, the next on its list is ordered for you at that day's price, as if you had pressed BUILD yourself. One the treasury cannot pay for yet waits at the head of its town's list. Your staff never touches a queue. It can be switched in any month."),
 				Now.bTownQueue ? TEXT("ON") : TEXT("OFF"), Now.bTownQueue);
@@ -856,7 +863,7 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the campaign, not with the options)
 	}
-	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule") || Id == TEXT("retrainrule") || Id == TEXT("owncorpsrule") || Id == TEXT("traitsrule"))
+	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule") || Id == TEXT("retrainrule") || Id == TEXT("owncorpsrule") || Id == TEXT("traitsrule") || Id == TEXT("habitsrule") || Id == TEXT("handdownrule") || Id == TEXT("groupsrule"))
 	{
 		// (Release 2) Earned names, fleet attacks and breaking corps up, in any month; supply columns, in the campaign's first month only (the rules say so if not).
 		if (FCampaignSession* Session = GetSession())
@@ -867,7 +874,8 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 				: Id == TEXT("rearbridgesrule") ? Now.bRearBridges : Id == TEXT("shadowrule") ? Now.bShadowRule : Id == TEXT("voyagelogrule") ? Now.bVoyageLog : Id == TEXT("sailorsrule") ? Now.bSailors : Id == TEXT("ownwaterrule") ? Now.bOwnWater
 				: Id == TEXT("seaminesrule") ? Now.bSeaMines : Id == TEXT("heavyseasrule") ? Now.bHeavySeas : Id == TEXT("shadowrelayrule") ? Now.bShadowRelay : Id == TEXT("seekoncerule") ? Now.bSeekOnce : Id == TEXT("beatreachrule") ? Now.bBeatReach : Id == TEXT("atomrule") ? Now.bAtomBomb : Id == TEXT("carrierstrikerule") ? Now.bCarrierStrike : Id == TEXT("wingbydaterule") ? Now.bWingByDate : Id == TEXT("citydefencesrule") ? Now.bCityDefences : Id == TEXT("bargainsrule") ? Now.bBargains : Id == TEXT("splitsalerule") ? Now.bSplitSale : Id == TEXT("borderwatchrule") ? Now.bBorderWatch : Id == TEXT("surplusrule") ? Now.bSurplusArms
 				: Id == TEXT("vetcadresrule") ? Now.bVetCadres : Id == TEXT("rushrule") ? Now.bRushOrders : Id == TEXT("refillrule") ? Now.bRefillCards
-				: Id == TEXT("retrainrule") ? Now.bRetrainCorps : Id == TEXT("owncorpsrule") ? Now.bOwnCorps : Id == TEXT("traitsrule") ? Now.bBattleTraits : Now.bColumnsOn;
+				: Id == TEXT("retrainrule") ? Now.bRetrainCorps : Id == TEXT("owncorpsrule") ? Now.bOwnCorps : Id == TEXT("traitsrule") ? Now.bBattleTraits
+				: Id == TEXT("habitsrule") ? Now.bOldHabits : Id == TEXT("handdownrule") ? Now.bHandDownGuns : Id == TEXT("groupsrule") ? Now.bBattleGroups : Now.bColumnsOn;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
 				const bool bBreakUpRow = Id == TEXT("breakuprule");
@@ -3013,6 +3021,26 @@ namespace
 				Pick.bOn = Trade.bOn;
 				Pick.Tip = Trade.bOn ? FString::Printf(TEXT("%s: %s It can be changed until your month ends."), *Trade.Word, *Trade.Text)
 					: Trade.bOk ? FString::Printf(TEXT("%s: %s A corps learns one trade, and keeps it while it stays seasoned."), *Trade.Word, *Trade.Text) : Trade.Why;
+			}
+		}
+		// (Release 2, unitcards.ts: old habits, battle groups.) Only where the rules sent them: the switches on, his own corps.
+		Card.HabitLine = Card.bLook ? FString() : Unit.Habit;
+		Card.GroupLine.Reset();
+		Card.bGroupBack = false;
+		Card.GroupBackTip.Reset();
+		Card.LendPicks.Reset();
+		if (Unit.bGroupKnown && !Card.bLook)
+		{
+			Card.GroupLine = Unit.Group;
+			Card.bGroupBack = Unit.bGroupBack;
+			Card.GroupBackTip = Unit.bGroupBack ? FString(TEXT("Call the lent division back to its own corps: the two stand together here.")) : Unit.GroupBackWhy;
+			for (const FCorpsChoice& Mate : Unit.LendTo)
+			{
+				FCardPick& Pick = Card.LendPicks.AddDefaulted_GetRef();
+				Pick.Label = Mate.Word.ToUpper();
+				Pick.Action = FString::Printf(TEXT("lend:%d:%s"), Unit.Id, *Mate.Key);
+				Pick.bLit = true;
+				Pick.Tip = FString::Printf(TEXT("Lend one %s division to %s, beside it here. They fight as a battle group, stronger together where both arms help; the division shares its battle group's losses, and comes back with CALL BACK where both stand."), *Mate.Card, *Mate.Word);
 			}
 		}
 	}

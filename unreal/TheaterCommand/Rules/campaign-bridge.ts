@@ -201,6 +201,8 @@ import {
   vetCadresOn, vetTerms, whyNoRefill, whyNoRush, whyNoVet,
   ARM_CARDS, ARM_WORDS, RETRAIN, SIZES, TRAITS, TRAIT_KEYS, cancelRetrain, orderRetrain, orderSizedCorps, orderTrait, orderVetSized, ownCorpsOn, retrainKinds, retrainOn,
   retrainTerms, setOwnCorps, setRetrain, setTraits, sizeTerms, traitOf, traitsOn, whyNoRetrain, whyNoSize, whyNoTrait,
+  DIV_WORDS, HABITS, HAND_DOWN, battleGroupsOn, depotAt, groupLine, groupOf, habitMul, handDownOn, handDownPrice, lendTargets, oldHabitsOn,
+  orderCallBack, orderLend, setBattleGroups, setHandDown, setOldHabits, whyNoCallBack, whyNoLend,
 } from '../../../src/campaign/unitcards';
 import { columnsOn as columnsAreOn, columnsSettable, columnsView, setColumns } from '../../../src/campaign/columns';
 import { nicknamesOn, setNicknames } from '../../../src/campaign/nicknames';
@@ -882,6 +884,24 @@ function drawView(step = false) {
             : [],
         }
         : {}),
+      // (Release 2, unitcards.ts, behind their switches; Brian 10 December 2026 13:26Z "yes to all") The third three. Old
+      // habits: a newly retrained corps that would fight its first battle the old way, as its card's line (absent where
+      // it would not). Battle groups: the division lent to it or by it, as its card's line, with CALL BACK where both
+      // stand ('' and false where neither); and for a corps that can spare a division, the corps of the other arm beside
+      // it it could lend one to, each with why not ('' where it can).
+      ...(c.nat === s.human && habitMul(s, c) < 1 ? { habit: `Old habits: its first battle as ${ARM_WORDS[c.kind] ?? 'its new arm'}, ${Math.round((1 - HABITS.mul) * 100)}% weaker, unless a general who knows ${ARM_WORDS[c.kind] ?? 'the arm'} leads it.` } : {}),
+      ...(battleGroupsOn(s) && c.nat === s.human
+        ? (() => {
+          const pair = groupOf(s, c);
+          const mine = humanUp(s) && !onEve(s);
+          return {
+            group: groupLine(s, c),
+            groupBack: !!pair && mine && !whyNoCallBack(s, c),
+            groupBackWhy: !pair ? '' : !mine ? 'It is not your month.' : whyNoCallBack(s, c) ?? '',
+            lendTo: pair || !mine || whyNoLend(s, c) ? [] : lendTargets(s, c).map((x) => ({ id: x.id, name: x.name, word: DIV_WORDS[c.kind] ?? '' })),
+          };
+        })()
+        : {}),
       // How worn its uniforms and kit look (release 2, looks only): 0.1 fresh to 1 after six weeks in the line.
       wear: wearOf(c), fresh: c.fresh ?? 0,
       // (Release 2, pressed.ts, behind its switch) The captured tanks it has pressed into service, as its card's line:
@@ -1222,6 +1242,9 @@ function drawView(step = false) {
     // (Release 2; Brian 9 December 2026 20:49Z "yes to add") The second three: retrain a corps, build your own corps,
     // battle traits (unitcards.ts): the switches as set.
     retrainCorps: retrainOn(s), ownCorps: ownCorpsOn(s), battleTraits: traitsOn(s),
+    // (Release 2; Brian 10 December 2026 13:26Z "yes to all") The third three: old habits, hand-me-down guns, battle
+    // groups (unitcards.ts): the switches as set.
+    oldHabits: oldHabitsOn(s), handDownGuns: handDownOn(s), battleGroups: battleGroupsOn(s),
     // (Release 2, townqueue.ts) Whether the player can queue the next buildings for his towns.
     townQueue: townQueueOn(s),
     // (Release 2, citydefences.ts) Whether searchlights can be built, the guns fight by night by what they see and a
@@ -4686,6 +4709,9 @@ function province(id: number) {
           keep: budgeted(s) ? shown(corpsUpkeep(kind, spec.divs, 1)) : 0,
           ok: up && !!o && !o.why && here,
           why,
+          // (Release 2, unitcards.ts 'Hand-me-down guns', behind its switch) Old guns of this arm wait in this town's
+          // depot: the card's OLD GUNS tag, and its words. Absent where none do.
+          ...(handDownOn(s) && me && depotAt(s, me, kind, id) !== null ? { oldGuns: `Old guns wait in the depot here: ${Math.round(HAND_DOWN.off * 100)}% off the next corps of ${ARM_WORDS[kind] ?? 'this arm'}.` } : {}),
           ...(vetCadresOn(s) ? {
             vetOk: up && !!o && !o.why && here && !vetNo && !!vt,
             vetWhy: why || vetNo || '',
@@ -4698,9 +4724,10 @@ function province(id: number) {
             sizes: Array.from({ length: SIZES.most - SIZES.least + 1 }, (_, i) => SIZES.least + i).map((d) => {
               const t = sizeTerms(s, me, kind, d);
               const own = d === spec.divs;
-              const no = own ? null : whyNoSize(s, me, kind, d);
+              const no = own ? null : whyNoSize(s, me, kind, d, id);
               return {
-                divs: d, cost: own ? shown(price) : shown(t?.cost ?? 0), months: own ? spec.months : t?.months ?? spec.months,
+                // (the old guns in this depot take their share off every size: release 2, 'Hand-me-down guns')
+                divs: d, cost: own ? shown(price) : shown(handDownPrice(s, me, kind, id, t?.cost ?? 0)), months: own ? spec.months : t?.months ?? spec.months,
                 keep: budgeted(s) ? shown(corpsUpkeep(kind, d, 1)) : 0,
                 // (another size's own price is its own yes: the arm's offer being short of money says nothing of it)
                 ok: own ? up && !!o && !o.why && here : up && !!o && (!o.why || o.poor) && here && !no,
@@ -9161,6 +9188,44 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     }
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'habitsrule' || part[0] === 'handdownrule' || part[0] === 'groupsrule') {
+    // (Release 2, unitcards.ts; Brian 10 December 2026 13:26Z "yes to all") The third three, each switched in any month.
+    const on = part[1] === 'on';
+    if (part[0] === 'habitsrule') {
+      ok = setOldHabits(s, on) === on;
+      note = oldHabitsOn(s)
+        ? `Old habits are on: a corps that has just retrained fights its first battle the old way, ${Math.round((1 - HABITS.mul) * 100)}% weaker, unless a general who knows its new arm leads it. One battle and it has learned.`
+        : 'Old habits are off: a retrained corps fights as its new arm from the first.';
+    } else if (part[0] === 'handdownrule') {
+      ok = setHandDown(s, on) === on;
+      note = handDownOn(s)
+        ? `Hand-me-down guns are on: a corps that retrains leaves its old guns in the depot there, and the next corps of that arm raised there within ${HAND_DOWN.months} months costs ${Math.round(HAND_DOWN.off * 100)}% less.`
+        : 'Hand-me-down guns are off: every new corps is paid for in full. The guns already in the depots stay there.';
+    } else {
+      ok = setBattleGroups(s, on) === on;
+      note = battleGroupsOn(s)
+        ? 'Battle groups are on: a corps can lend one division to a corps of the other arm beside it, tanks to men on foot or men on foot to tanks. They fight together, stronger where both arms help. Press LEND A DIVISION on its card.'
+        : 'Battle groups are off: every lent division has gone back to its own corps.';
+    }
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'lend') {
+    // (Release 2, unitcards.ts 'Battle groups') 'lend:<corps id>:<to corps id>' and 'lend:back:<corps id>' (either half).
+    const nat = s.human;
+    let why: string | null = !nat || !humanUp(s) || onEve(s) ? 'It is not your month.' : null;
+    const back = part[1] === 'back';
+    const c = s.corps.find((x) => x.id === Number(back ? part[2] : part[1]));
+    const pair = c && back ? groupOf(s, c) : null;
+    const lentName = pair?.to.lent?.name ?? 'lent division';
+    if (!why) why = back ? orderCallBack(s, Number(part[2])) : orderLend(s, Number(part[1]), Number(part[2]));
+    if (!why && c) {
+      const to = back ? pair?.to : s.corps.find((x) => x.id === Number(part[2]));
+      note = back ? `The ${lentName} is back with ${pair?.from.name ?? 'its own corps'}.` : `${c.name} lends the ${to?.lent?.name ?? 'division'} to ${to?.name ?? 'its battle group'}.`;
+    }
+    ok = why === null;
+    if (why) note = why;
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'retrain' || part[0] === 'trait') {
     // (Release 2, unitcards.ts) 'retrain:<corps id>:<arm>', 'retrain:back:<corps id>' and 'trait:<corps id>:<specialty>'.
     const nat = s.human;
@@ -9189,7 +9254,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       why = whyNoVet(s, nat!, part[1] as Kind);
       // ('vetraise:<kind>:<divisions>': at the size picked on the card, release 2's 'Build your own corps'.)
       const sized = part[2] !== undefined && ownCorpsOn(s) ? Number(part[2]) : null;
-      if (!why && sized !== null && sized !== PRODUCTION.builds[part[1] as Kind]?.divs) why = whyNoSize(s, nat!, part[1] as Kind, sized);
+      if (!why && sized !== null && sized !== PRODUCTION.builds[part[1] as Kind]?.divs) why = whyNoSize(s, nat!, part[1] as Kind, sized, region);
       const b = why ? null : sized !== null ? orderVetSized(s, nat!, part[1] as Kind, region, sized) : orderVetCorps(s, nat!, part[1] as Kind, region);
       if (!why && !b) why = 'That corps cannot be raised here now.';
       // (Short, the Mac's pictures of 9 December: the long note ran under NEXT ARMY. The place, the grade and the men given are on the card.)
@@ -10665,6 +10730,11 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   retrainrule: (s) => setRetrain(s, true),
   owncorpsrule: (s) => setOwnCorps(s, true),
   traitsrule: (s) => setTraits(s, true),
+  // (Release 2: Brian's "yes to all" of 10 December 2026 13:26Z, the third three unit card ideas, each switched in any
+  // month: old habits, hand-me-down guns, battle groups.)
+  habitsrule: (s) => setOldHabits(s, true),
+  handdownrule: (s) => setHandDown(s, true),
+  groupsrule: (s) => setBattleGroups(s, true),
 };
 function r2Ship(ids: string[]) {
   const s = game();
