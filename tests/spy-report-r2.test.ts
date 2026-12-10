@@ -1,0 +1,307 @@
+// The intelligence report (release 2; Brian, 9 December 2026 23:04Z: "Some of it is real and some is fake. Depending on
+// your spy's skills as well as the counter spy's putting fake info out there"; 10 December 13:00Z he picked "Ghosts on
+// map and in odds"), behind its own switch in the campaign (spyreport.ts). Off, every war plays out as before.
+import { afterEach, describe, expect, it } from 'vitest';
+import { createGame, atWar } from '../src/campaign/game';
+import { skillOf } from '../src/campaign/intel';
+import { LIES, checkLies, ciOf, ciWord, ghostShare, ghostTicket, ghostsOf, gradeOf, liesMonth, liesOn, noteFought, reportView, setLiesRule, trustOf } from '../src/campaign/spyreport';
+import { loadGame, saveGame } from '../src/campaign/save';
+import { startOpen } from '../src/campaign/staff';
+import { attackOutlook, beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
+import type { Agent, Corps, Game, Ghost } from '../src/campaign/types';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
+
+type Call = (...a: unknown[]) => any;
+const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
+
+const free = (seed = 7, human: string | null = 'FRA'): Game => startOpen(createGame(seed, human));
+const keep = structuredClone(LIES);
+afterEach(() => {
+  Object.assign(LIES.plant, structuredClone(keep.plant));
+  LIES.see = [...keep.see];
+  LIES.seeCi = keep.seeCi;
+});
+const field = (g: Game, nat: string, reg: number): Corps[] => g.regions[reg].units.filter((c) => !c.dead && c.nat === nat && c.kind !== 'fort');
+/** A province of Germany's with German troops in the field there. */
+const germanArmy = (g: Game): number => {
+  const r = g.regions.find((x) => x.ctrl === 'GER' && field(g, 'GER', x.id).length > 0);
+  expect(r).toBeTruthy();
+  return r!.id;
+};
+const plant = (g: Game, reg: number, xp = 0, nat = 'FRA'): Agent => {
+  const a: Agent = { id: g.intel.next++, nat, name: `Test ${g.intel.next}`, xp, reg, ready: g.turn, mission: 'watch', born: g.turn - 5 };
+  g.intel.agents.push(a);
+  return a;
+};
+/** A ghost fed to an agent: always fed, never seen through. */
+const fooled = (g: Game, a: Agent): Ghost => {
+  LIES.plant.chance = 100;
+  LIES.see = [0, 0, 0];
+  liesMonth(g, 'FRA');
+  const x = (g.intel.ghosts ?? []).find((y) => y.by === a.id);
+  expect(x).toBeTruthy();
+  return x!;
+};
+function nextMonth(g: Game): void {
+  endHuman(g);
+  let guard = 0;
+  while (!humanUp(g) && guard++ < 60) stepAI(g);
+  beginHuman(g);
+}
+
+describe('the switch', () => {
+  it('is off in a new campaign, takes only in the grand campaign, and is kept with the save', () => {
+    const g = free();
+    expect(liesOn(g)).toBe(false);
+    expect(reportView(g, new Set())).toBeNull();
+    expect(setLiesRule(g, true)).toBe(true);
+    expect(liesOn(loadGame(saveGame(g))!)).toBe(true);
+    setLiesRule(g, false);
+    expect(liesOn(g)).toBe(false);
+    const old = createGame(7, 'FRA');
+    expect(setLiesRule(old, true)).toBe(false);
+    expect(liesOn(old)).toBe(false);
+  });
+});
+
+describe('plants', () => {
+  it('a country at war feeds one to an agent in its ground, where its troops stand, as a ghost the player believes', () => {
+    const g = free(); setLiesRule(g, true);
+    expect(atWar(g, 'FRA', 'GER')).toBe(true);
+    const reg = germanArmy(g);
+    const a = plant(g, reg);
+    const x = fooled(g, a);
+    expect(x.nat).toBe('GER');
+    expect(field(g, 'GER', x.reg).length).toBeGreaterThan(0);
+    expect(x.corps).toBeGreaterThanOrEqual(1);
+    expect(x.corps).toBeLessThanOrEqual(LIES.plant.most);
+    expect(x.out).toBeUndefined();
+    expect(ghostsOf(g).map((y) => y.id)).toContain(x.id);
+    // Never more than one at a time on the same army.
+    liesMonth(g, 'FRA');
+    const here = ghostsOf(g).filter((y) => y.reg === x.reg && y.nat === 'GER');
+    expect(here.length).toBe(1);
+    // The computer's countries never see a ghost.
+    expect(ghostsOf(g, 'GER')).toEqual([]);
+  });
+  it('an agent that sees through it notes so, and the map shows nothing', () => {
+    const g = free(); setLiesRule(g, true);
+    const a = plant(g, germanArmy(g));
+    LIES.plant.chance = 100; LIES.see = [1, 1, 1]; LIES.seeCi = 0;
+    liesMonth(g, 'FRA');
+    const x = g.intel.ghosts!.find((y) => y.by === a.id)!;
+    expect(x.out?.how).toBe('seen');
+    expect(ghostsOf(g)).toEqual([]);
+    expect(g.intel.records?.[a.id]?.saw).toBe(1);
+  });
+  it('a better agent and weaker counter-intelligence see through more of them', () => {
+    const g = free();
+    const see = (rank: number, ci: number): number => LIES.see[rank - 1] * (1 - LIES.seeCi * ci);
+    expect(see(3, ciOf(g, 'GER'))).toBeGreaterThan(see(1, ciOf(g, 'GER')));
+    expect(ciOf(g, 'GER')).toBeGreaterThan(ciOf(g, 'BEL') - 1e-9);
+    expect(['STRONG', 'FAIR', 'WEAK']).toContain(ciWord(g, 'GER'));
+  });
+  it('not one die is thrown with the switch off', () => {
+    const g = free();
+    plant(g, germanArmy(g));
+    LIES.plant.chance = 100; LIES.see = [0, 0, 0];
+    const before = saveGame(g);
+    liesMonth(g, 'FRA');
+    checkLies(g, new Set(g.regions.map((r) => r.id)));
+    noteFought(g, g.corps);
+    expect(saveGame(g)).toBe(before);
+  });
+});
+
+describe('checks', () => {
+  it('an air photograph finds a plant out; the agent fooled is trusted less for a few months', () => {
+    const g = free(); setLiesRule(g, true);
+    const a = plant(g, germanArmy(g));
+    const x = fooled(g, a);
+    const was = trustOf(g, a, 'GER', true, false, false);
+    checkLies(g, new Set([x.reg]));
+    expect(x.out?.how).toBe('air');
+    expect(x.out?.text).toMatch(/air photograph/i);
+    expect(ghostsOf(g)).toEqual([]);
+    expect(g.intel.records?.[a.id]?.wrong).toBe(1);
+    expect(trustOf(g, a, 'GER', true, false, false)).toBeCloseTo(was - LIES.trust.fooled, 6);
+    g.turn += LIES.plant.memory;
+    expect(trustOf(g, a, 'GER', true, false, false)).toBeCloseTo(was, 6);
+  });
+  it('a battle with the army finds it out', () => {
+    const g = free(); setLiesRule(g, true);
+    const a = plant(g, germanArmy(g));
+    const x = fooled(g, a);
+    noteFought(g, field(g, 'GER', x.reg));
+    expect(x.out?.how).toBe('battle');
+    expect(x.out?.text).toMatch(/battle/i);
+  });
+  it('a second agent standing there finds it out, or agrees with it and lifts its grade', () => {
+    const g = free(); setLiesRule(g, true);
+    const a = plant(g, germanArmy(g));
+    const x = fooled(g, a);
+    LIES.plant.chance = 0;
+    const b = plant(g, x.reg);
+    LIES.see = [0, 0, 0];
+    liesMonth(g, 'FRA');
+    expect(x.out).toBeUndefined();
+    expect(x.agree).toBe(b.id);
+    const c = plant(g, x.reg, 0);
+    LIES.see = [1, 1, 1]; LIES.seeCi = 0;
+    liesMonth(g, 'FRA');
+    expect(x.out?.how).toBe('agent');
+    expect(x.out?.text).toContain(c.name);
+  });
+  it('grades by the source only: rank, counter-intelligence, eyes, fresh news, a second agent', () => {
+    const g = free();
+    const green = plant(g, germanArmy(g), 0), old = plant(g, germanArmy(g), 1000);
+    expect(skillOf(old)).toBeGreaterThan(skillOf(green));
+    expect(trustOf(g, old, 'GER', true, false, false)).toBeGreaterThan(trustOf(g, green, 'GER', true, false, false));
+    expect(trustOf(g, green, 'GER', true, false, false)).toBeGreaterThan(trustOf(g, green, 'GER', false, false, false));
+    expect(trustOf(g, green, 'GER', true, false, false)).toBeGreaterThan(trustOf(g, green, 'GER', true, true, false));
+    expect(trustOf(g, green, 'GER', true, false, true)).toBeGreaterThan(trustOf(g, green, 'GER', true, false, false));
+    expect([gradeOf(0.9), gradeOf(0.6), gradeOf(0.4), gradeOf(0.1)]).toEqual(['SURE', 'LIKELY', 'POSSIBLE', 'DOUBTFUL']);
+  });
+});
+
+describe('the odds', () => {
+  it('a ghost reported with the defence is counted in the attack card, with a line on the ticket', () => {
+    const g = free(1, 'FRA'); setLiesRule(g, true);
+    let pair: { c: Corps; to: number } | null = null;
+    for (const c of g.corps) {
+      if (pair || c.dead || c.nat !== 'FRA' || c.kind === 'fort') continue;
+      for (const j of g.regions[c.reg].nb) {
+        if (g.regions[j].ctrl === 'GER' && field(g, 'GER', j).length && attackOutlook(g, [c], g.regions[j])) { pair = { c, to: j }; break; }
+      }
+    }
+    expect(pair).toBeTruthy();
+    const { c, to } = pair!;
+    const a = plant(g, to);
+    const before = attackOutlook(g, [c], g.regions[to])!;
+    (g.intel.ghosts ??= []).push({ id: 1, nat: 'GER', reg: to, corps: 2, divs: 6, kind: 'arm', by: a.id, turn: g.turn, eyes: true });
+    const gh = ghostShare(g, to, field(g, 'GER', to))!;
+    expect(gh.share).toBeGreaterThan(0);
+    expect(gh.share).toBeLessThan(1);
+    const after = attackOutlook(g, [c], g.regions[to])!;
+    expect(after.odds).toBeLessThan(before.odds);
+    expect(after.lines.some((l) => l.label === 'Reported')).toBe(true);
+    expect(ghostTicket(g, gh).value).toMatch(/2 armoured corps, about 6 divisions more here/);
+    // Off again, the odds are the staff's own.
+    setLiesRule(g, false);
+    expect(attackOutlook(g, [c], g.regions[to])!.odds).toBeCloseTo(before.odds, 9);
+  });
+});
+
+describe('the report', () => {
+  it('lists every army in view as reported (ghosts counted in), with FALSE lines for those found out', () => {
+    const g = free(); setLiesRule(g, true);
+    const a = plant(g, germanArmy(g));
+    const x = fooled(g, a);
+    const real = field(g, 'GER', x.reg).length;
+    let v = reportView(g, new Set())!;
+    const line = v.lines.find((l) => l.reg === x.reg && l.nat === 'GER')!;
+    expect(line.checked).toBe('NOT YET');
+    expect(line.what).toMatch(new RegExp(`^${real + x.corps} corps`));
+    expect(line.open).toBe(true);
+    expect(v.seen).toBe(1);
+    expect(v.ci.map((c) => c.nat)).toContain('GER');
+    checkLies(g, new Set([x.reg]));
+    v = reportView(g, new Set([x.reg]))!;
+    const fake = v.lines.find((l) => l.checked === 'FALSE')!;
+    expect(fake.why).toMatch(/air photograph/i);
+    const now = v.lines.find((l) => l.reg === x.reg && l.nat === 'GER' && l.checked !== 'FALSE')!;
+    expect(now.checked).toBe('CONFIRMED');
+    expect(now.what).toMatch(new RegExp(`^${real} corps`));
+    expect(v.records.find((r) => r.name === a.name)?.wrong).toBe(1);
+  });
+});
+
+describe('the 3D bridge', () => {
+  it('switches from Options, opens the report from the secret service, and puts ghosts on the map', () => {
+    const tc = TC();
+    tc.start({ human: 'FRA', view: 'grand', world: true, from: 1, seed: 7 });
+    tc.r2Ship(['liesrule']);
+    let v = tc.view();
+    expect(v.spyLies).toBe(true);
+    const off = tc.act('liesrule:off');
+    expect(off.ok).toBe(true);
+    expect(off.view.spyLies).toBe(false);
+    expect(tc.page('spyreport', -1)?.id).toBeUndefined();
+    tc.act('liesrule:on');
+    v = tc.view();
+    expect(v.spyLies).toBe(true);
+    expect(JSON.stringify(tc.page('spies', -1))).toMatch(/INTELLIGENCE REPORT/);
+    const page = tc.page('spyreport', -1);
+    expect(page.id).toBe('spyreport');
+    const heads = page.sections.map((x: { heading: string }) => x.heading);
+    expect(heads).toContain('WHAT YOUR AGENTS FOUND');
+    expect(heads).toContain('WHAT MAKES A REPORT SURE');
+    expect(heads).toContain("YOUR AGENTS' RECORDS");
+  });
+  it('a ghost stands with the enemy army on the map, with its source, until found out', () => {
+    const tc = TC();
+    tc.start({ human: 'FRA', view: 'grand', world: true, from: 1, seed: 7 });
+    tc.r2Ship(['liesrule']);
+    tc.act('fog:off');
+    // (The bridge keeps its war to itself: the plant is made on its save and the war taken up again.)
+    const g = loadGame(tc.save().text)!;
+    const a = plant(g, germanArmy(g));
+    const x = fooled(g, a);
+    tc.load(saveGame(g));
+    // (Its network's other agents may be fed plants of their own the same month: this one's stand in its province.)
+    const ghosts = tc.view().corps.filter((c: { reported?: string; reg: number }) => c.reported && c.reg === x.reg);
+    expect(ghosts.length).toBe(x.corps);
+    expect(ghosts.every((c: { reg: number; nat: string; id: number }) => c.reg === x.reg && c.nat === 'GER' && c.id < 0)).toBe(true);
+    expect(ghosts[0].reported).toContain(`Agent ${a.name}`);
+    // On the report: the line not checked, with PHOTOGRAPH IT.
+    const rows = tc.page('spyreport', -1).sections.find((x: { heading: string }) => x.heading === 'WHAT YOUR AGENTS FOUND').rows;
+    const row = rows.find((r: { title: string }) => r.title.startsWith(g.regions[x.reg].name));
+    expect(row.buttons[0].label).toBe('PHOTOGRAPH IT');
+    expect(row.lines.join(' ')).toMatch(/How sure: [\u25CF\u25CB]{4}/);
+    checkLies(g, new Set([x.reg]));
+    tc.load(saveGame(g));
+    expect(tc.view().corps.filter((c: { reported?: string; reg: number }) => c.reported && c.reg === x.reg)).toEqual([]);
+  });
+});
+
+describe('with the switch off', () => {
+  it('half a year of war plays out exactly as it did (France, autumn 1939)', () => {
+    const play = (on: boolean): string => {
+      const g = free(11, 'FRA');
+      if (on) { setLiesRule(g, true); setLiesRule(g, false); }
+      for (let m = 0; m < 6; m++) nextMonth(g);
+      return saveGame(g);
+    };
+    expect(play(true)).toBe(play(false));
+  }, 300000);
+  it('half a year with it on runs clean and leaves only what it should in the save', () => {
+    const g = free(7, 'FRA'); setLiesRule(g, true);
+    for (let m = 0; m < 6; m++) nextMonth(g);
+    for (const x of g.intel.ghosts ?? []) {
+      expect(g.regions[x.reg]).toBeTruthy();
+      expect(x.corps).toBeGreaterThanOrEqual(1);
+    }
+    expect(liesOn(loadGame(saveGame(g))!)).toBe(true);
+  }, 300000);
+});
+
+describe('the 3D game is wired', () => {
+  it('ships ON in release 2, with its Options row, its view field, ghost pieces and cards, and the page tones', () => {
+    const src = (f: string): string => readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/${f}`, import.meta.url), 'utf8');
+    const ship = src('Release2Ship.cpp'), pc = src('Campaign/CampaignPlayerController.cpp'), cs = src('Campaign/CampaignSession.cpp');
+    expect(ship).toMatch(/\{ TEXT\("falsereports"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("liesrule"\), true,/);
+    expect(pc).toContain('Add(TEXT("liesrule")');
+    expect(pc).toContain('Id == TEXT("liesrule")');
+    expect(cs).toContain('TryGetBoolField(TEXT("spyLies"), Out.bSpyLies)');
+    expect(cs).toContain('TryGetStringField(TEXT("reported"), C.ReportedBy)');
+    const piece = src('Campaign/ArmyPiece.cpp');
+    expect(piece).toContain('TEXT("REPORTED")');
+    expect(piece).toContain('bTagReported |= Unit.bReported');
+    expect(pc).toContain('Card.Reported = Unit.ReportedBy');
+    const hud = src('Campaign/CampaignHUD.cpp');
+    expect(hud).toContain('Entry.Tones[LineAt] == TEXT("green")');
+    expect(hud).toContain('Entry.Tones[LineAt] == TEXT("red")');
+  });
+});

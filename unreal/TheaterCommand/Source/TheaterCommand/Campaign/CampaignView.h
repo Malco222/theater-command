@@ -125,6 +125,11 @@ struct FViewCorps
 	FString Marked; // (release 2, the marked army; marked.ts) an enemy corps that took one of his towns: that town ("Paris"); empty otherwise
 	FString Kit; // (release 2, pressed.ts) its captured tanks pressed into service, as its card says them ("14 captured Soviet tanks in its own colours."); empty otherwise
 	bool bReady = false; // (release 2, new units ready; Brian 24 Nov 18:30Z) his corps handed over as this month opened: NEW on its pole
+	// (Release 2, spyreport.ts; Brian 10 December 2026: ghosts on the map and in the odds) An army one of his agents reported
+	// that nobody has checked yet, and that may not be there at all: drawn pale with a "?" and a REPORTED tag beside the
+	// real enemy in the province. ReportedBy is the source and how sure ("Agent Moreau · DOUBTFUL"). Never his own.
+	bool bReported = false;
+	FString ReportedBy;
 	TArray<FHonourRibbon> Honours;
 	// The player's own corps, where the rules keep them (the grand campaign): morale and rest with their words, and its divisions.
 	float Morale = -1.0f; // 0 to 1, or -1 where no morale is kept
@@ -1489,6 +1494,9 @@ struct FCampaignView
 	// switch on the options page, any month of a grand campaign; the two prices as the interface shows money.
 	bool bOpsDummy = false, bOpsArms = false, bOpsSwap = false;
 	int32 OpsDummyCost = 0, OpsArmsCost = 0;
+	// (Release 2, spyreport.ts; Brian 10 December 2026) False reports: enemy counter-spies feed his agents armies that are
+	// not there; the intelligence report grades each sighting. Its own switch on the options page, any month.
+	bool bSpyLies = false;
 	TMap<FString, FIntVector> DesignYears; // by nation: the year its tank, fighter and bomber designs have reached
 	FString Level; // the difficulty the grand campaign is on ("Colonel"); empty in a scenario
 	// (rules version 66) How deep the player plays: the depth's name ("Theatre command", or "Your own mix"), the plain

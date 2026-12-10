@@ -1,0 +1,44 @@
+# The intelligence report (release 2, spyreport.ts; Brian, 9 December 2026 23:04Z: "Some of it is real and some is
+# fake"; 10 December 13:00Z he picked ghosts on the map and in the odds). Run with the release 2 ship list (it turns
+# False reports on) beside -TheaterShots=<folder> -TheaterSteps=<this file>, both as ABSOLUTE paths (the game starts in
+# the engine's folder), in Brian's window (1441 by 878). France, September 1939, seed 2: the French network watches
+# Berlin and Stettin; in the cloud's run German counter-intelligence feeds Agent Thimble three armoured corps more at
+# Berlin as October opens (the plant's dice are the seed's, the month's and the agent's own, so the Mac should match).
+
+# 001: France, September 1939
+start	FRA 1939-09 seed 2
+# 002: the secret service: INTELLIGENCE REPORT at the top
+open-page	spies
+# 003: the report as the war opens: German counter-intelligence's strength, each army in view with its source and
+# how sure (four pips), nothing found false yet
+open-page	spyreport
+# 004: the foot of the report: what makes a report sure, and the agents' records
+scroll-to	WHAT MAKES A REPORT SURE
+# 005: back to the map
+close
+# 006: October 1939
+end-month
+# 007: Berlin from the middle height: the German army there with its plate counting the reported corps ("?") and a
+# pale REPORTED tag on its pole
+look-at	Berlin middle
+# 008: Berlin close up
+look-at	Berlin near
+# 009: a click on Berlin's ground: the German army looked at; the reported corps are cards of question marks marked
+# "Reported only: Agent ... · likely", and the line under the title counts them apart
+click-mark	Berlin
+# 010: the report in October: Berlin's line counts the plant in (4 corps, 3 armoured), LIKELY, Checked: not yet, with
+# PHOTOGRAPH IT (out of the French aircraft's reach in 1939: its tip says so)
+open-page	spyreport
+# 011: back to the map
+close
+# 012-013: two months on: a plant that is not checked stands three months, and a second agent there may find it out
+end-month
+end-month
+# 014: the report in December: lines found out stamped FALSE in red with what found them out, the agents' records
+open-page	spyreport
+# 015: the foot of the report again
+scroll-to	YOUR AGENTS' RECORDS
+# 016: back to the map
+close
+# 017: the game menu, for the Options page's False reports row (ON)
+key	escape

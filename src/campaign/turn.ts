@@ -44,6 +44,7 @@ import {
   turnFoe, whyNotArrest, whyNotMission, whyNotRecruit, whyNotSend, whyNotTurn, type ArmySeen, type Books, type CityReport, type Known, type SpyRoom,
 } from './intel';
 import { turnToDate, type TicketLine } from '../core/ticket';
+import { ghostShare, ghostTicket } from './spyreport';
 import { couldJoin, joinArmy, leaveArmy, lendLimit, lentBy, whyNotJoin } from './joint';
 import { phaseFor, runAI } from './ai';
 import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName, soreAtShut, soreForget, soreList, warForecast, wouldResent, type WarForecast } from './diplomacy';
@@ -592,7 +593,12 @@ export function openingForce(g: Game, picked: Corps[], target: Region): { corps:
 }
 
 /** An assessment as the player's staff can report it: exact where every defender is identified, a band where not. */
-function outlookOf(g: Game, a: Assessment, target: Region, going: Corps[] = []): Outlook {
+function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[] = []): Outlook {
+  // (The intelligence report, release 2; Brian, 10 December 2026: ghosts in the odds.) A plant his agent swallowed is
+  // part of the defence as he believes it: the odds and the bill are reckoned against it, and a line on the ticket
+  // says so. The battle itself meets only what is there. Nothing with the switch off.
+  const ghost = ghostShare(g, target.id, believed.defenders, g.human);
+  const a: Assessment = ghost ? { ...believed, odds: believed.odds * ghost.share, lines: [...believed.lines, ghostTicket(g, ghost)] } : believed;
   // The run of the day's luck comes with the assessment: wider in the streets of a town, and on a line that is dug in and fed.
   const dice = a.dice;
   const chanceAt = (odds: number): number => chanceOn(odds, dice);

@@ -83,6 +83,7 @@ struct FTrayCard
 	FString Ally; // an ally's corps marching with the army: its own country's tag
 	bool bLook = false; // a card of an army only being looked at: it cannot be given orders from here
 	bool bUnknown = false; // a corps in view that nobody has identified
+	FString Reported; // (release 2, spyreport.ts) a corps only an agent reported, not checked: the source and how sure ("Agent Moreau · doubtful"); shown as bUnknown is
 	int32 Stale = 0; // known from a report this many months old
 	float Morale = 1.0f; // 0..1: how well it holds together
 	// Where the rules keep morale and rest (the grand campaign): both, with their words and why; and each division.
