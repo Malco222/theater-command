@@ -22,20 +22,23 @@ click-mark	Berlin
 # 005: STREETS picked: the brass STREET FIGHTERS tag by its name, and a tick on STREETS (it can be changed this month);
 # the news line on one line, clear of NEXT ARMY
 press	STREETS
-# 006: TANKS 1,980: "Retraining as tanks: ready January 1940" and CALL BACK; the card takes no orders
+# 006: TANKS 1,980: "Retraining as tanks: ready January 1940" and CALL BACK; the card takes no orders, its short line
+# "Retraining as tanks, ready January 1940: no orders till then." whole
 press	TANKS 1,980
-# 007: CALL BACK: the money back, and the RETRAIN AS row again
+# 007: CALL BACK: the money back, and the RETRAIN AS row again; the garrison back with the army (not "staying behind"),
+# GARRISON BERLIN still offered (the Mac's pictures of 10 December), the news on one line
 press	CALL BACK
 # 008: Esc puts the army down, so the board can stand at the foot of the screen
 close
 # 009: TROOPS: each raise card with - 3 DIV + (or 2 DIV) under it, and + VETERANS
 press	TROOPS
-# 010: - on the infantry card: 2 divisions, 3,200, 5 mo, the price in brass (3 divisions is short of money)
+# 010: - on the infantry card: 2 divisions, 3,200, 5 mo, the price in brass (3 divisions is short of money); its name lit
+# and the brass + on it, and the shelf's head "2 of 4 can be raised now" (the Mac's pictures of 10 December)
 press	−
 # 011: - on the mountain card: 1 division, 1,700, 5 mo
 press	−#2
-# 012: + VETERANS on the mountain card: a one-division mountain corps raised round XIX Corps' veterans, on the NOW shelf;
-# the news line short ("... forms by ..., round veterans of XIX Corps."), clear of NEXT ARMY
+# 012: + VETERANS on the mountain card: a one-division mountain corps raised round the Berlin garrison's veterans, on the NOW shelf;
+# the news ("... forms by ..., round veterans of Berlin garrison.": the save made the garrison the veteran) clear of NEXT ARMY
 press	+ VETERANS#2
 # 013: XIX Corps' army in hand beside Berlin's panel: its orders on two lines, the tray left of the small map, and its
 # card whole with HOLD AS REARGUARD showing, no scroll (the Mac's pictures of 9 December: it fell below the fold)
