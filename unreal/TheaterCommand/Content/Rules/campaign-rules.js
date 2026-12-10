@@ -65340,7 +65340,7 @@
     if (c.kind === "fort") return FORT_NO_ORDERS;
     if (c.leave !== void 0) return `It is at home, out of the line, and takes no orders until ${turnToDate(c.leave).label}.`;
     if (c.school) return "It is at the battle schools this month, and takes no orders until it is back. Call it back to march or fight now; it will have had no term.";
-    if (c.retrain) return `It is retraining at home as ${ARM_WORDS[c.retrain.to] ?? "another arm"} until ${turnToDate(c.retrain.eta).label}, and takes no orders until it is done.${c.retrain.from === g2.turn ? " Call it back this month to have the money back." : ""}`;
+    if (c.retrain) return `Retraining as ${ARM_WORDS[c.retrain.to] ?? "another arm"}, ready ${turnToDate(c.retrain.eta).label}: no orders till then.`;
     if (withered(g2, c)) return "Cut off and out of stores, it holds where it stands. It cannot attack, march or sail until stores reach it by sea.";
     if (c.town !== void 0) return garrisonLine(g2, [c]);
     return null;
@@ -133510,7 +133510,7 @@ ${standing6}`,
       const c = s.corps.find((x) => x.id === id);
       if (!why && part[0] === "retrain") {
         why = back ? cancelRetrain(s, id) : orderRetrain(s, id, part[2]);
-        if (!why && c) note4 = back ? `${c.name} is called back from retraining, and the money returned.` : `${c.name} retrains as ${ARM_WORDS[part[2]] ?? part[2]}, ready by ${turnToDate(c.retrain.eta).label}.`;
+        if (!why && c) note4 = back ? `${c.name} is back from retraining; the money is returned.` : `${c.name} retrains as ${ARM_WORDS[part[2]] ?? part[2]}, ready by ${turnToDate(c.retrain.eta).label}.`;
       } else if (!why) {
         why = orderTrait(s, id, part[2]);
         if (!why && c) note4 = `${c.name} takes up ${TRAITS2.list[part[2]].name.toLowerCase()}: ${Math.round(TRAITS2.gain * 100)}% stronger there.`;

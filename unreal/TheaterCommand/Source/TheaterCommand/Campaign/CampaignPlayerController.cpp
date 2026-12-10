@@ -3030,7 +3030,40 @@ void ACampaignPlayerController::UnitCardOrder(const FString& Action)
 	FString Note;
 	const bool bOk = Session->Act(Action, Action.StartsWith(TEXT("vetraise:")) ? Region : INDEX_NONE, Note);
 	CampaignSounds::Play(this, bOk ? TEXT("stamp") : TEXT("click"), 0.6f);
-	if (bOk)
+	bool bTakenUp = false;
+	if (bOk && Action.StartsWith(TEXT("retrain:back:")))
+	{
+		// (Release 2, 'Retrain a corps'; the Mac's pictures of 10 December: after CALL BACK the corps came back "staying
+		// behind" and the army's GARRISON button went.) Called back, it is ready for orders again: it rejoins the army in
+		// hand as a corps back from the battle schools does (Campaign/BattleSchool decides which side of the walls).
+		const int32 BackId = FCString::Atoi(*Action.Mid(13));
+		if (const FViewCorps* Back = Session->GetView().Corps.FindByPredicate([BackId](const FViewCorps& Each) { return Each.Id == BackId; }))
+		{
+			BattleSchool::FHandFacts HandBack;
+			HandBack.bNoHand = ArmyRegion == INDEX_NONE;
+			HandBack.bHandHere = ArmyRegion == Back->Region;
+			HandBack.bBackInTown = Back->bInTown;
+			for (const int32 HeldId : PickedCorps)
+			{
+				if (const FViewCorps* Held = Session->GetView().Corps.FindByPredicate([HeldId](const FViewCorps& Each) { return Each.Id == HeldId; }))
+				{
+					(Held->bInTown ? HandBack.bHandInTown : HandBack.bHandInField) = true;
+				}
+			}
+			const BattleSchool::EBackInHand BackStep = BattleSchool::HandOnBack(HandBack);
+			if (BackStep == BattleSchool::EBackInHand::Join)
+			{
+				PickedCorps.AddUnique(BackId);
+			}
+			else if (BackStep == BattleSchool::EBackInHand::PickUp)
+			{
+				const int32 BackRegion = Back->Region;
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+				bTakenUp = PickUpArmyIn(BackRegion); // (it prefers the army in the field, and deals the cards itself)
+			}
+		}
+	}
+	if (bOk && !bTakenUp)
 	{
 		ShowWar(Session->GetView(), TArray<FCorpsMove>());
 		RefreshOrders(); // (the cards dealt again: REFILL turns to TAKE BACK, the forming card's months go down)

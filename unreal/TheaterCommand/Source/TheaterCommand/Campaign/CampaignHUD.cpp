@@ -11713,7 +11713,9 @@ namespace
 			for (const FProvinceOption* Each : Recruits)
 			{
 				const FProvinceOption& Option = *Each;
-				Open += Option.bEnabled ? 1 : 0;
+				// (release 2, 'Build your own corps'; the Mac's pictures of 10 December: a smaller size that fits the money makes the card
+				// one that can be raised now, as its price already said)
+				Open += Option.bEnabled || Option.Sizes.ContainsByPredicate([](const FProvinceOption::FSize& Each) { return Each.bOk; }) ? 1 : 0;
 				const FString Name = (Option.Label.StartsWith(TEXT("Raise: ")) ? Option.Label.Mid(7) : Option.Label).Replace(TEXT(" corps"), TEXT(""));
 				// (money is the only thing in the way: the rules' words say what the treasury holds, or how much is short)
 				const bool bShort = !Option.bEnabled && (Option.Why.Contains(TEXT("treasury")) || Option.Why.Contains(TEXT(" short")));
@@ -11723,17 +11725,6 @@ namespace
 				const FLinearColor PriceInk = Option.bEnabled ? BrightBrass : bShort ? Amber : Faint;
 				TSharedRef<SOverlay> Over = SNew(SOverlay)
 					+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(3.0f)[UnitSign(Option.Action, bLocked ? Faint : Cream)];
-				if (Option.bEnabled)
-				{
-					// (the brass plate: this one can be raised now)
-					Over->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(3.0f)
-					[
-						SNew(SBorder).BorderImage(&BadgeBrush).Padding(FMargin(5.0f, -1.0f, 5.0f, 0.0f))
-						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("+"))).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(OnBrass)
-						]
-					];
-				}
 				if (bLocked)
 				{
 					Over->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Center)
@@ -11777,6 +11768,19 @@ namespace
 					Usual.Why = Why;
 					return Usual;
 				};
+				// (the brass plate: this one can be raised now, at the size picked on the card; the Mac's pictures of 10 December:
+				// at a smaller size that fits the money the price turned brass and the card stayed unlit)
+				if (!bLocked && (Option.bEnabled || bSized))
+				{
+					Over->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(3.0f)
+					[
+						SNew(SBorder).BorderImage(&BadgeBrush).Padding(FMargin(5.0f, -1.0f, 5.0f, 0.0f))
+						.Visibility_Lambda([ChosenSize]() { return ChosenSize().bOk ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("+"))).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(OnBrass)
+						]
+					];
+				}
 				TSharedRef<SWidget> Sizer = !bSized
 					? StaticCastSharedRef<SWidget>(SNew(SSpacer).Size(FVector2D(0.0, 0.0)))
 					: StaticCastSharedRef<SWidget>(SNew(SHorizontalBox)
@@ -11867,7 +11871,7 @@ namespace
 								[
 									SNew(SBox).MinDesiredHeight(26.0f)
 									[
-										SNew(STextBlock).Text(FText::FromString(Name)).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity(bLocked ? Faint : Option.bEnabled ? Cream : Muted)
+										SNew(STextBlock).Text(FText::FromString(Name)).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity_Lambda([ChosenSize, bLocked]() { return FSlateColor(bLocked ? Faint : ChosenSize().bOk ? Cream : Muted); })
 										.AutoWrapText(true).LineHeightPercentage(0.95f).WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
 									]
 								]

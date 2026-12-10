@@ -123,7 +123,7 @@ describe('retrain a corps', () => {
     expect(g.nations.GER.pp).toBeCloseTo(pp - t.price, 5);
     expect(c.retrain?.to).toBe('arm');
     expect(canOrder(g, c)).toBe(false);
-    expect(whyNotOrder(g, c)).toMatch(/retraining at home as tanks/);
+    expect(whyNotOrder(g, c)).toMatch(/^Retraining as tanks, ready .*: no orders till then\./);
     // Called back in the month it was sent: the money comes back and it is free.
     expect(cancelRetrain(g, c.id)).toBeNull();
     expect(g.nations.GER.pp).toBeCloseTo(pp, 5);

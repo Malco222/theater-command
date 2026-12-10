@@ -9170,7 +9170,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const c = s.corps.find((x) => x.id === id);
     if (!why && part[0] === 'retrain') {
       why = back ? cancelRetrain(s, id) : orderRetrain(s, id, part[2] as Kind);
-      if (!why && c) note = back ? `${c.name} is called back from retraining, and the money returned.` : `${c.name} retrains as ${ARM_WORDS[part[2]] ?? part[2]}, ready by ${turnToDate(c.retrain!.eta).label}.`;
+      if (!why && c) note = back ? `${c.name} is back from retraining; the money is returned.` : `${c.name} retrains as ${ARM_WORDS[part[2]] ?? part[2]}, ready by ${turnToDate(c.retrain!.eta).label}.`;
     } else if (!why) {
       why = orderTrait(s, id, part[2]);
       if (!why && c) note = `${c.name} takes up ${TRAITS.list[part[2]].name.toLowerCase()}: ${Math.round(TRAITS.gain * 100)}% stronger there.`;
