@@ -14,6 +14,7 @@ import { keepOf, lastHit } from './citydamage';
 import commandersData from '../../data/campaign/commanders.json';
 import { flagName } from './flagnames';
 import { Rng, hashString } from '../core/rng';
+import { railTerms } from './railtowns';
 
 export interface CivicLine {
   id: string;
@@ -52,6 +53,9 @@ export const CIVIC = data as unknown as {
   grow: { months: number; most: number; levels: number; ruin: number };
   governors: { cost: number; least: number; per: number; builder: { time: number }; merchant: { money: number }; hard: { morale: number; occupied: number }; names?: Record<string, { first: string[]; last: string[] }> };
   shelters: { cost: number; size: TownSize; cut: number; recent: number };
+  rail: { station: { price: number }; junction: { lines: number; price: number; sooner: number }; cut: { slow: number; slip: number } };
+  evac: { months: number; outnumbered: number };
+  raise: { many: number; months: number };
 };
 
 const LAND = (budgetData as unknown as { land: Record<Terrain, number>; occupied: number }).land;
@@ -173,6 +177,8 @@ export function civicPrice(g: Game, l: CivicLine, region: number, level: number)
   // (A builder governor puts the town's buildings up sooner.)
   const r = g.regions[region];
   if (r && governorOf(g, r) === 'builder') months = Math.max(1, Math.round(months * CIVIC.governors.builder.time));
+  // (Rail towns: materials by train make it cheaper, and sooner at a junction; a cut line makes it slower.)
+  ({ cost, months } = railTerms(g, region, cost, months));
   return { cost, months, repair };
 }
 

@@ -179,6 +179,7 @@ import { turnToDate } from '../../../src/core/ticket';
 import { TRADE as TRADE_RULES, dealsOf as tradeDealsOf, housesOf as tradeHousesOf, tradePath as tradePathOf, tradeRules as tradeIsOn, whyNoTrade as whyNoTradeWith } from '../../../src/campaign/trade';
 import { CIVIC, GOVERNOR_KINDS, appointGovernor, bombedOn, buyShelter, buyYard, civicAdvice, civicLine, civicReady, civicSum as civicSumOf, gangsAt, governorName, governorOf, governorWord, governorsMost, governorsOf, governorsOn, growthOf, hasShelter, hasYard, hospitalNear, setBombed, setGovernors, setSettledTowns, setShelters, setTitles, setTownsGrow, setYards, settledTownsOn, sheltersOn, titlesOn, townMoney, townTitles, townsGrowOn, whyNotGovernor, whyNotShelter, whyNotYard, yardsOn } from '../../../src/campaign/buildings';
 import type { GovernorKind } from '../../../src/campaign/buildings';
+import { buildersSoldiersOn, evacTarget, evacWorksOn, evacsOf, evacuateWorks, railTownsOn, railWords, raiseWords, setBuildersSoldiers, setEvacWorks, setRailTowns, threatened, whyNotEvacuate } from '../../../src/campaign/railtowns';
 import { addQueue, dropQueue, nextQueued, queueHeads, queueOf, queuedAt, queuedName, setTownQueue, townQueueOn, whyNotQueue } from '../../../src/campaign/townqueue';
 import { cityDefences, cityDefencesOn, flakGroundOn, lightsAt, radarLays, setCityDefences, townWorksAt } from '../../../src/campaign/citydefences';
 // (Rules 84.3.3) FIRST COMMAND: the first hour's ten staff notes, one list for both games.
@@ -1198,6 +1199,8 @@ function drawView(step = false) {
     secondYard: yardsOn(s), townTitles: titlesOn(s), bombedBuildings: bombedOn(s),
     // (Release 2, buildings.ts; Brian 9 December 2026, "yes to add") Towns that grow, town governors, air-raid shelters.
     townsGrow: townsGrowOn(s), governors: governorsOn(s), shelters: sheltersOn(s),
+    // (Release 2, railtowns.ts; Brian 10 December 2026, "yes to all") Rail towns, evacuate the works, builders or soldiers.
+    railTowns: railTownsOn(s), evacWorks: evacWorksOn(s), buildersSoldiers: buildersSoldiersOn(s),
     // (Release 2, pressed.ts) Whether captured tanks are pressed into service; (airpages.ts) whether a bomber group's page has THE CREWS.
     pressedTanks: pressedOn(s),
     crewRoll: crewRollOn(s),
@@ -7530,7 +7533,7 @@ interface BoardChoice { label: string; cost: number; ok: boolean; poor: boolean;
  * it: what stands ('says', brass) or nothing, a line of words under it, and the buttons that buy it. Each is left off
  * where its switch is off or the town cannot take it.
  */
-interface BoardExtra { key: 'yard' | 'governor' | 'shelter'; head: string; has: boolean; says: string; line: string; tip: string; choices: BoardChoice[] }
+interface BoardExtra { key: 'yard' | 'governor' | 'shelter' | 'evac'; head: string; has: boolean; says: string; line: string; tip: string; choices: BoardChoice[] }
 interface BuildBoard {
   region: number; town: string; province: string; size: string; nation: string; up: boolean;
   money: number; net: number; free: number;
@@ -7543,6 +7546,8 @@ interface BuildBoard {
   titles: string[]; extras: BoardExtra[]; gangs: number;
   /** (Towns that grow) The plots this town has gained by growing, and a sentence on how it grows ('' with the switch off). */
   grown: number; grow: string;
+  /** (Rail towns) The railway's word for the town ('RAIL JUNCTION', 'ON THE RAILWAY', 'LINE CUT') and its sentence, '' off the net or switched off; (builders or soldiers) the warning about raising corps here this month, or ''. */
+  railWord: string; railLine: string; raise: string;
 }
 
 /** Each kind of town building and works in a few words, for its card: what it does where it earns nothing. */
@@ -7672,6 +7677,25 @@ function buildBoard(s: Game, at: number): BuildBoard | null {
       : `Air-raid shelters at ${t.town}: ${cash(cost)}, dug once. A raid is then ${half}% less likely to bring one of its buildings down. Farms lie outside the town and are never hit.`;
     extras.push({ key: 'shelter', head: 'SHELTERS', has, says: has ? 'AIR-RAID SHELTERS DUG' : '', line: '', tip, choices: has ? [] : [choice('SHELTERS', cost, `civic:${region}:shelter`, tip, null)] });
   }
+  // (Evacuate the works: with the enemy at the door, a factory can go by train to the rear; what is on the trains from here.)
+  if (evacWorksOn(s)) {
+    const away = evacsOf(s, me.id).filter((e) => e.from === region);
+    const why = whyNotEvacuate(s, me.id, region);
+    const open = why === null || (threatened(s, r, me.id) && workingFactories(s, r) > 0);
+    if (open || away.length) {
+      const to = why === null ? evacTarget(s, me.id, region) : null;
+      const tip = `With the enemy at the door, one of ${t.town}'s factories a month can go by train to the safest town of yours its working lines reach. It earns nothing for ${monthsWords(CIVIC.evac.months)} on the way, then works there; it is lost if that town falls first.`;
+      const onWay = away.map((e) => `1 factory to ${townName(s.regions[e.to])}, at work in ${turnToDate(e.due).label}`).join('; ');
+      extras.push({
+        key: 'evac', head: 'THE WORKS', has: away.length > 0, says: away.length ? 'ON THE TRAINS' : '',
+        line: away.length ? `${onWay}.` : `The enemy is at the door. ${workingFactories(s, r)} factor${workingFactories(s, r) === 1 ? 'y' : 'ies'} at work here.`,
+        tip,
+        choices: open ? [choice(to ? `EVACUATE TO ${townName(to).toUpperCase()}` : 'EVACUATE', 0, `civic:${region}:evac`, `${to ? `To ${townName(to)}. ` : ''}${tip}`, why)] : [],
+      });
+    }
+  }
+  // (Rail towns: what the railway does for the town's building, in a word and a sentence.)
+  const rw = railWords(s, r);
   // (Towns that grow: how this town gains its next plot, in a sentence.)
   const gr = growthOf(s, region);
   const grow = !gr ? '' : gr.full ? `${t.town} has grown all it can: ${gr.grown} plot${gr.grown === 1 ? '' : 's'} more than when the war began.`
@@ -7683,6 +7707,7 @@ function buildBoard(s: Game, at: number): BuildBoard | null {
     works, going, cards, towns,
     titles: townTitles(s, region).map((x) => x.title), extras, gangs: gangsAt(s, region),
     grown: gr?.grown ?? 0, grow,
+    railWord: rw?.word ?? '', railLine: rw?.line ?? '', raise: raiseWords(s, me.id, r),
   };
 }
 
@@ -8496,6 +8521,16 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = ok ? `${townName(r)} has dug its air-raid shelters.` : why ?? 'That cannot be dug now.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'civic' && part[2] === 'evac') {
+    // (Release 2, evacuate the works) One of a threatened town's factories by train to the rear, from the BUILD board.
+    const at = Number(part[1]);
+    const me = s.human, r = s.regions[at];
+    const why = !me ? 'There is no player.' : !humanUp(s) ? 'It is not your month.' : whyNotEvacuate(s, me, at);
+    const to = !why && me ? evacuateWorks(s, me, at) : null;
+    ok = !!to;
+    note = to ? `A factory leaves ${townName(r)} by train for ${townName(to)}.` : why ?? 'The works cannot be moved now.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'civic' && part[2] === 'gov') {
     // (Release 2, town governors) A governor named to one of the player's towns, from the BUILD board.
     const at = Number(part[1]), kind = part[3] as GovernorKind;
@@ -8947,6 +8982,31 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     return { ok, note, fly, flies, open, view: view() };
   }
   // (Release 2, buildings.ts; Brian 9 December 2026, "yes to add": three more ideas for a town, each switched in any month.)
+  // (Release 2, railtowns.ts; Brian 10 December 2026, "yes to all": rail towns, evacuate the works, builders or soldiers, each switched in any month.)
+  if (part[0] === 'railtownsrule') {
+    setRailTowns(s, part[1] === 'on');
+    ok = true;
+    note = railTownsOn(s)
+      ? 'Towns on a working railway get their materials by train: town buildings cost 10% less there, and at a junction of four lines or more 20% less and a month sooner. Where a town\'s line is cut, its building slows until engineers relay it.'
+      : 'A town builds at the same price and speed whatever its railway.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'evacworksrule') {
+    setEvacWorks(s, part[1] === 'on');
+    ok = true;
+    note = evacWorksOn(s)
+      ? `With the enemy at a town's door, one of its factories a month can go by train to the safest town your lines reach: ${CIVIC.evac.months} months without its output, and it works again there. Press EVACUATE on the town's BUILD board.`
+      : 'Factories stay where they are. Those already on the trains still arrive.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'builderssoldiersrule') {
+    setBuildersSoldiers(s, part[1] === 'on');
+    ok = true;
+    note = buildersSoldiersOn(s)
+      ? `Raising ${CIVIC.raise.many} corps or more at one town in a month takes the men off its building sites: what is going up there will be a month later.`
+      : 'Raising corps takes no men off the building sites.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'townsgrowrule') {
     setTownsGrow(s, part[1] === 'on');
     ok = true;
@@ -10541,6 +10601,10 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   bombedbuildingsrule: (s) => { setBombed(s, true); return bombedOn(s); },
   // (Release 2, buildings.ts; Brian 9 December 2026, "yes to add": towns that grow, town governors, air-raid shelters.)
   townsgrowrule: (s) => { setTownsGrow(s, true); return townsGrowOn(s); },
+  // (Release 2, railtowns.ts; Brian 10 December 2026, "yes to all": rail towns, evacuate the works, builders or soldiers.)
+  railtownsrule: (s) => { setRailTowns(s, true); return railTownsOn(s); },
+  evacworksrule: (s) => { setEvacWorks(s, true); return evacWorksOn(s); },
+  builderssoldiersrule: (s) => { setBuildersSoldiers(s, true); return buildersSoldiersOn(s); },
   governorsrule: (s) => { setGovernors(s, true); return governorsOn(s); },
   sheltersrule: (s) => { setShelters(s, true); return sheltersOn(s); },
   // (Release 2, townqueue.ts: a queue for a town, switched in any month, so an older war takes it too.)

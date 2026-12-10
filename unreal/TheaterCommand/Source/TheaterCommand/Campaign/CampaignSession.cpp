@@ -1362,6 +1362,9 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("townsGrow"), Out.bTownsGrow); // (release 2, buildings.ts: Brian 9 December 2026, "yes to add")
 	Object->TryGetBoolField(TEXT("governors"), Out.bGovernors);
 	Object->TryGetBoolField(TEXT("shelters"), Out.bShelters);
+	Object->TryGetBoolField(TEXT("railTowns"), Out.bRailTowns); // (release 2, railtowns.ts: Brian 10 December 2026, "yes to all")
+	Object->TryGetBoolField(TEXT("evacWorks"), Out.bEvacWorks);
+	Object->TryGetBoolField(TEXT("buildersSoldiers"), Out.bBuildersSoldiers);
 	Object->TryGetBoolField(TEXT("pressedTanks"), Out.bPressedTanks); // (release 2, pressed.ts)
 	Object->TryGetBoolField(TEXT("crewRoll"), Out.bCrewRoll); // (release 2, airpages.ts)
 	Object->TryGetBoolField(TEXT("warDiary"), Out.bWarDiary); // (release 2, diary.ts)
@@ -4474,6 +4477,9 @@ FBuildBoard FCampaignSession::BuildBoard(int32 RegionId)
 	Object->TryGetNumberField(TEXT("gangs"), Out.Gangs);
 	Object->TryGetNumberField(TEXT("grown"), Out.Grown);
 	Object->TryGetStringField(TEXT("grow"), Out.Grow);
+	Object->TryGetStringField(TEXT("railWord"), Out.RailWord); // (release 2, rail towns; builders or soldiers)
+	Object->TryGetStringField(TEXT("railLine"), Out.RailLine);
+	Object->TryGetStringField(TEXT("raise"), Out.Raise);
 	Values = nullptr;
 	if (Object->TryGetArrayField(TEXT("extras"), Values))
 	{

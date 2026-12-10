@@ -9,6 +9,7 @@ import { seat } from './commanders';
 import { FIELDS } from './research';
 import { newStories } from './stories';
 import { openSmallAir, restoreWorks } from './arsenal';
+import { restoreEvacs } from './railtowns';
 import { resetRailheads } from './rails';
 import { openAirWar, openWorldAir } from './air';
 import { openCarriers } from './carriers';
@@ -119,6 +120,8 @@ export function saveGame(g: Game): string {
     mines: g.flags.open === 1 && g.flags.seaMines === 1 && g.mines?.length ? g.mines : undefined,
     // A queue for a town (release 2, townqueue.ts): kept only with that switch on and something queued.
     townQueue: g.flags.open === 1 && g.flags.townQueue === 1 && g.townQueue ? g.townQueue : undefined,
+    // Factories on the trains (release 2, railtowns.ts): kept only while one is under way, so a save without them is written as it always was.
+    evacs: g.flags.open === 1 && g.evacs?.length ? g.evacs : undefined,
     headlines: g.headlines,
     reports: g.reports.slice(-KEEP_REPORTS),
   });
@@ -243,6 +246,7 @@ function readSave(text: string, promote: boolean): Game | null {
   for (const k of Object.keys(g.flags)) if (k.startsWith('harbour:') && g.regions[+k.slice(8)]) g.regions[+k.slice(8)].port = true;
   // And what the player's treasury has built on it: the factories added since the game began.
   restoreWorks(g);
+  restoreEvacs(g);
   // A save from an older build may lack fields added since; the fresh game fills them in.
   for (const [id, n] of Object.entries(d.nations as Record<string, any>)) g.nations[id] = { ...g.nations[id], ...n };
   // The distances to each capital are counted from the capitals the save brings (the fresh game counted them from the
@@ -345,6 +349,8 @@ function readSave(text: string, promote: boolean): Game | null {
   if (Array.isArray(d.mines)) g.mines = d.mines;
   // (A queue for a town, release 2.) As saved; a save without it has nothing queued.
   if (d.townQueue && typeof d.townQueue === 'object') g.townQueue = d.townQueue;
+  // (Factories on the trains, release 2.) As saved; a save without them has none under way.
+  if (Array.isArray(d.evacs) && d.evacs.length) g.evacs = d.evacs;
   if (Array.isArray(d.fleets)) { g.fleets = d.fleets; g.nextFleet = d.nextFleet; g.seaReports = d.seaReports ?? []; g.shoreReports = d.shoreReports ?? []; g.convoys = d.convoys ?? {}; }
   // A grand campaign saved before carriers had aircraft of their own: every carrier fleet is given its wings.
   if (g.flags.open === 1) openCarriers(g);
