@@ -23344,9 +23344,10 @@ namespace
 		TSharedRef<SWidget> MakeCard(const FTrayCard& Card)
 		{
 			// (a card of an army only being looked at is shown as plainly as one in hand, where it is known)
-			const bool bGoing = Card.bLook ? !Card.bUnknown : (Card.bPicked && Card.bCanOrder);
+			// (release 2, spyreport.ts: a corps only reported is lettered as plainly as one known, so its source can be read)
+			const bool bGoing = Card.bLook ? (!Card.bUnknown || !Card.Reported.IsEmpty()) : (Card.bPicked && Card.bCanOrder);
 			const FLinearColor Ink = bGoing ? Cream : Muted;
-			const FString MovesLine = Card.bLook ? (!Card.Reported.IsEmpty() ? FString::Printf(TEXT("%s? Reported only: %s"), *Card.Kind.ToString(), *Card.Reported) // (release 2, spyreport.ts)
+			const FString MovesLine = Card.bLook ? (!Card.Reported.IsEmpty() ? FString::Printf(TEXT("about %d division%s? Reported only: %s"), Card.Divisions, Card.Divisions == 1 ? TEXT("") : TEXT("s"), *Card.Reported) // (release 2, spyreport.ts)
 					: Card.bUnknown ? FString(TEXT("kind and strength not known"))
 					: Card.Stale > 0 ? FString::Printf(TEXT("from a report %d month%s old"), Card.Stale, Card.Stale == 1 ? TEXT("") : TEXT("s")) : FString(TEXT("as it stands today")))
 				: !Card.bCanOrder ? (!Card.NoOrders.IsEmpty() ? Card.NoOrders : FString(Card.KindId == TEXT("fort") ? TEXT("fortress troops: they do not move") : TEXT("holds its ground")))
@@ -23378,7 +23379,8 @@ namespace
 			// (Release 2, tc.UI.UnitBoard) a big corps' cards fold, six to a row
 			TSharedRef<SVerticalBox> DivisionRows = SNew(SVerticalBox) + SVerticalBox::Slot().AutoHeight()[Divisions];
 			TSharedRef<SHorizontalBox> DivisionRow = Divisions;
-			const int32 Count = Card.Parts.Num() > 0 ? FMath::Min(Card.Parts.Num(), 12) : FMath::Clamp(Card.Divisions, 1, 12);
+			// (release 2, spyreport.ts: a corps only reported is one tile of a question mark, its divisions said in its line)
+			const int32 Count = !Card.Reported.IsEmpty() ? 1 : Card.Parts.Num() > 0 ? FMath::Min(Card.Parts.Num(), 12) : FMath::Clamp(Card.Divisions, 1, 12);
 			for (int32 Division = 0; Division < Count; ++Division)
 			{
 				// Each division is named and has its own strength and its own stripes, where the rules keep them.
@@ -23857,7 +23859,8 @@ namespace
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 1.0f, 4.0f, 5.0f)
 					[
 						SNew(STextBlock).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(bGoing ? BrightBrass : Faint)
-						.Text(FText::FromString(FString::Printf(TEXT("%s  \u00B7  %s  \u00B7  %s"), *Card.Kind.ToString(), *Card.Grade.ToString(), *MovesLine)))
+						// (the parts it has, joined: a corps with no grade known leaves no empty gap between the dots)
+						.Text(FText::FromString(FString::Join(TArray<FString>({ Card.Kind.ToString(), Card.Grade.ToString(), MovesLine }).FilterByPredicate([](const FString& Part) { return !Part.IsEmpty(); }), TEXT("  \u00B7  "))))
 					]
 					+ SVerticalBox::Slot().AutoHeight()[BargainLayer::TrayLine(Card.CorpsId)] // R2 bargains hook: a legion's Courier line (collapsed for any other corps)
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 4.0f, Card.bMood ? 6.0f : 0.0f)[Mood]

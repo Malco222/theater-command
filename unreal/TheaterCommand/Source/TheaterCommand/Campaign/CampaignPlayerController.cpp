@@ -9890,7 +9890,7 @@ void ACampaignPlayerController::LayOutLook()
 	Tray.Hint = FText::FromString(!RulesSay.IsEmpty() ? *RulesSay
 		: bAllFortress ? TEXT("Fortress troops man their works and do not move.")
 		: bMine ? TEXT("This army has used its month, or holds its ground: it can be given no orders now.")
-		: Reported > 0 ? TEXT("Not yours to command. The corps marked REPORTED are an agent's report that nobody has checked, and may not be there at all: your attack odds count them until an air photograph, a second agent or a battle shows the truth.")
+		: Reported > 0 ? TEXT("Not yours to command. Corps marked ? are only reported: an air photo, a second agent or a battle checks them.")
 		: Unknown > 0 ? TEXT("Not yours to command. A battle, an agent on watch or a reconnaissance flight would show what the unidentified corps are.")
 		: TEXT("Not yours to command."));
 	// The model of its first known corps stands beside the cards.
