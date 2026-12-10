@@ -2392,7 +2392,7 @@ void ACampaignPlayerController::OpenPage(const FString& Id)
 	CloseResearch();
 	CloseGenerals();
 	const int32 Revision = Page.Revision + 1;
-	Page = Session->Page(Id, SelectedRegion);
+	Page = Session->Page(Id, PageRegion(Id));
 	Page.Revision = Revision;
 	bPageOpen = Page.bValid;
 	PageTrail.Reset(); // (release 2, tc.UI.Ease: a page opened from outside its rooms begins a new way back)
@@ -2443,7 +2443,7 @@ bool ACampaignPlayerController::StepBackPage()
 	while (PageTrail.Num() > 0)
 	{
 		const FString Back = PageTrail.Pop();
-		FOfficePage Was = Session->Page(Back, SelectedRegion);
+		FOfficePage Was = Session->Page(Back, PageRegion(Back));
 		if (Was.bValid)
 		{
 			if (HeldBackSquadron != INDEX_NONE && Back != HeldBackCard)
@@ -2554,7 +2554,7 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 		CampaignSounds::Play(this, TEXT("click"), 0.6f);
 		const int32 Opened = Page.Revision + 1;
 		const FString Left = Page.Id, Into = Action.Mid(5);
-		Page = Session->Page(Into, SelectedRegion);
+		Page = Session->Page(Into, PageRegion(Into));
 		Page.Revision = Opened;
 		bPageOpen = Page.bValid;
 		if (IsEaseStyle() && bPageOpen && Left != Into)
@@ -2579,7 +2579,7 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 	FString Note, Next;
 	TArray<FSortie> Sorties;
 	FActExtras Extras;
-	const bool bOk = Session->Act(Action, SelectedRegion, Note, &Sorties, &Next, &Extras);
+	const bool bOk = Session->Act(Action, PageRegion(Page.Id), Note, &Sorties, &Next, &Extras);
 	// (the attack card's order is its own id; the shelling card "shell:F:R" gives "fleetshell:F:R:troops" or ":city")
 	if (bOk && HeldBackSquadron != INDEX_NONE && (Action == HeldBackCard || Action.StartsWith(TEXT("fleet") + HeldBackCard + TEXT(":"))))
 	{
@@ -2704,7 +2704,7 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 	{
 		// The rules say which room comes next: back to the group once it has its orders.
 		const int32 Opened = Page.Revision + 1;
-		const FOfficePage Then = Session->Page(Next, SelectedRegion);
+		const FOfficePage Then = Session->Page(Next, PageRegion(Next));
 		if (Then.bValid)
 		{
 			Page = Then;
@@ -2714,7 +2714,7 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 	}
 	const FString Id = Page.Id;
 	const int32 Revision = Page.Revision + 1;
-	Page = Session->Page(Id, SelectedRegion);
+	Page = Session->Page(Id, PageRegion(Id));
 	Page.Revision = Revision;
 	bPageOpen = Page.bValid;
 	LessonPageChanged();

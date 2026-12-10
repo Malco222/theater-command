@@ -2305,6 +2305,12 @@ private:
 	FTownBar TownBar;
 	bool bTownCardOpen = false; // (tc.UI.TownCard) the town card stands open over the map
 	int32 SelectedRegion = INDEX_NONE;
+	/**
+	 * (Release 2, spyops.ts: the Mac's pictures of 9 December 2026.) The province a room is opened for: the one picked on
+	 * the map; for the secret service with none picked, the province of the army in hand (taking up an army does not pick
+	 * its province, and every front province has an army on it, so a dummy army could never be set out there).
+	 */
+	int32 PageRegion(const FString& Id) const { return SelectedRegion == INDEX_NONE && Id == TEXT("spies") ? ArmyRegion : SelectedRegion; }
 	int32 SizedForWidth = 0;
 	int32 SizedForHeight = 0;
 	FVector2D PressPosition = FVector2D::ZeroVector;
