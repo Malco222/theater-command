@@ -104,7 +104,8 @@ import { guardMen, guardOf, garrisonOf, previewSally, salliers } from '../../../
 import { GROUND, groundRules, groundSays } from '../../../src/campaign/ground';
 import { blocked, bridgeDown, crossingsOf, riverBetween, riverName, riverNotes, riversOf } from '../../../src/campaign/rivers';
 import { cutRail, railCut, railLinks, railNote, railsAt, ruinedAt, workingFactories, type RailCause } from '../../../src/campaign/rails';
-import { INTEL as SERVICE, agentAt, corpsKnown, cutSays, cutsKnown, layNetwork, orderSecretWar } from '../../../src/campaign/intel';
+import { INTEL as SERVICE, agentAt, corpsKnown, cutSays, cutsKnown, layNetwork, orderSecretWar, photographedNow } from '../../../src/campaign/intel';
+import { GRADE_PIPS, ghostGrade, ghostShare, ghostsOf, liesOn, reportView, setLiesRule } from '../../../src/campaign/spyreport';
 import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView, setArmsRule, setDummyRule, setSwapRule, swapAgent, swapOn, whyNotArm, whyNotDummy, whyNotSwap } from '../../../src/campaign/spyops';
 import { SPYCRAFT, buildVans, coverOn, dropAgent, dropCost, dropOn, dropRiskPct, radioOn, setCoverRule, setDropRule, setRadio, setRadioRule, takeCover, vansCost, whyNotCover, whyNotDrop, whyNotRadio, whyNotVans, type Cover, type Radio } from '../../../src/campaign/spycraft';
 import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar';
@@ -903,7 +904,7 @@ function drawView(step = false) {
       // and why it cannot be ordered to ('' if it can).
       ...(c.nat === s.human && rearguardOn(s) ? { rear: isRearguard(s, c), rearWhy: c.rear ? '' : up ? whyNotRearguardOf(s, c.id) ?? '' : 'It is not your month.' } : {}),
       ...(c.nat === s.human || (s.human && c.joint === s.human) ? cardOf(s, c) : {}),
-    }); }),
+    }); }).concat(ghostCorps(s, seen) as never[]),
     // The fleets, and the sea each is in (a fleet in harbour lies at its base), and the air fleets on their airfields.
     // (Version 53: only the fleets the player's side has found. One that is only reported is a flag and a rough
     // size: its ships are not counted, and what it is about is not known. One not found is not on the table.)
@@ -1244,6 +1245,8 @@ function drawView(step = false) {
     spyDrop: dropOn(s), spyCover: coverOn(s), spyRadio: radioOn(s), spyDropCost: dropCost(), spyDropRisk: dropRiskPct(),
     // (Release 2, spyops.ts; Brian 9 December 2026: yes to Dummy armies, Arm the resistance, Prisoner swaps: each its Options row.)
     opsDummy: dummyOn(s), opsArms: armsOn(s), opsSwap: swapOn(s), opsDummyCost: dummyCost(), opsArmsCost: armsCost(),
+    // (Release 2, spyreport.ts; Brian 10 December 2026: false reports, ghosts on the map and in the odds) its Options switch.
+    spyLies: liesOn(s),
     // Research teams of the player's with nothing to do: they never choose their own work, so the game says so.
     idle: panel(() => s.human ? pictureIdle(s, s.human) : 0),
     // The members of the League, the third alliance: their ground is shown in its own colour.
@@ -3057,6 +3060,38 @@ function stageGuns(region: number, level: number) {
   return { ok: !!s.regions[region], view: view() };
 }
 
+/**
+ * (Release 2, spyreport.ts; Brian, 10 December 2026: "Ghosts on map and in odds".) The plants his agents swallowed, as
+ * corps on his map: each ghost's corps stand with the army it was reported with, so that army's plate counts them,
+ * with a question mark and a REPORTED tag. Their numbers are made up (never a corps' own), and nothing can be done
+ * with them. None with the switch off, and none on ground he cannot see.
+ */
+function ghostCorps(s: Game, seen: Uint8Array) {
+  const out: object[] = [];
+  for (const x of ghostsOf(s, s.human)) {
+    if (!seen[x.reg]) continue;
+    const by = s.intel.agents.find((a) => a.id === x.by && a.nat === s.human);
+    const each = Math.max(1, Math.round(x.divs / x.corps));
+    for (let k = 0; k < x.corps; k++) {
+      out.push({
+        id: -(1000000 + x.id * 8 + k), nat: x.nat, name: 'Reported, not confirmed', kind: x.kind, elite: '', divs: each, str: 1, org: 0.5, reg: x.reg,
+        ap: 0, apMax: 0, gen: null, posture: 'stand', canOrder: false, supplied: true, men: each * 15000, xp: 0, grade: '', nick: null, honours: [], dim: false,
+        reported: `${by ? `Agent ${by.name}` : 'An agent'} · ${ghostGrade(s, x).toLowerCase()}`,
+      });
+    }
+  }
+  return out;
+}
+
+/** (Release 2, spyreport.ts) The attack card's rows for the ghosts reported with the defence: counted in its odds, never fought. */
+function ghostDefenders(s: Game, to: number, defenders: Corps[]) {
+  const gh = ghostShare(s, to, defenders, s.human);
+  if (!gh) return [];
+  // (The card's roster gives the arm, the divisions and the men after the name, as for a corps it knows: the men as the
+  // map's plate counts them, so the strength line adds up.)
+  return gh.list.map((x) => ({ id: -(1000000 + x.id * 8), nat: x.nat, name: `Reported, not confirmed (${x.corps === 1 ? 'one corps' : `${inWords(x.corps)} corps`}, ${ghostGrade(s, x).toLowerCase()})`, kind: x.kind, divs: x.divs, men: Math.max(1, Math.round(x.divs / x.corps)) * x.corps * 15000, gen: null }));
+}
+
 /** (For the photographer only.) Flies a reconnaissance flight over a province by the rules' own sendScout, with the first of the player's air groups that can go. */
 function stageRecon(region: number) {
   const s = game();
@@ -3487,21 +3522,24 @@ function preview(ids: number[], to: number, open = false, glance = false) {
       exact: false, lo: look.lo, hi: look.hi, chance: look.chance, chanceLo: look.chanceLo, chanceHi: look.chanceHi, note: `${look.note}${look.wide && look.narrow ? ` ${look.narrow}` : ''}`, even,
       lines: briefTicket([...look.lines, ...(frontLine(s, ids, to) ? [frontLine(s, ids, to)!] : []), ...evenLine], look.face),
       attackers: corps.map((c) => ({ id: c.id, name: corpsNamed(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null })),
-      defenders: a.defenders.map(named),
+      defenders: [...a.defenders.map(named), ...ghostDefenders(s, to, a.defenders)],
     };
   }
+  const seenOdds = look?.odds ?? a.odds;
   return {
     ...pct,
-    allies, exact: true, lo: a.odds, hi: a.odds, chance: look?.chance ?? 0, chanceLo: look?.chance ?? 0, chanceHi: look?.chance ?? 0, note: '', even,
+    // (The intelligence report, release 2: a ghost reported with the defence is in the odds he is shown, and on the ticket.
+    // Without one, the outlook's odds and lines are the assessment's own.)
+    allies, exact: true, lo: seenOdds, hi: seenOdds, chance: look?.chance ?? 0, chanceLo: look?.chance ?? 0, chanceHi: look?.chance ?? 0, note: '', even,
     region: to,
     // What taking the place is worth, in a sentence, for the screen that asks whether to attack.
     prize: prizeLine(s, to),
     attack: a.A,
-    defence: a.D,
-    odds: a.odds,
-    lines: briefTicket([...a.lines, ...(frontLine(s, ids, to) ? [frontLine(s, ids, to)!] : []), ...evenLine], look?.face),
+    defence: seenOdds !== a.odds && seenOdds > 0 ? a.A / seenOdds : a.D,
+    odds: seenOdds,
+    lines: briefTicket([...(look?.lines ?? a.lines), ...(frontLine(s, ids, to) ? [frontLine(s, ids, to)!] : []), ...evenLine], look?.face),
     attackers: corps.map((c) => ({ id: c.id, name: corpsNamed(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null })),
-    defenders: a.defenders.map((c) => ({ id: c.id, nat: c.nat, name: corpsNamed(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null })),
+    defenders: [...a.defenders.map((c) => ({ id: c.id, nat: c.nat, name: corpsNamed(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null })), ...ghostDefenders(s, to, a.defenders)],
   };
 }
 
@@ -5624,6 +5662,47 @@ function barredLine(missions: { id: string; ok: boolean; now: boolean; why: stri
 
 const aAnWord = (w: string): string => (/^[AEIOU]/i.test(w) ? 'an' : 'a');
 
+/**
+ * (Release 2, spyreport.ts; Brian, 9 December 2026 23:04Z: "How do we have the spy intel show in a report? Some of it is
+ * real and some is fake", and his pick of 10 December 13:00Z, ghosts on the map and in the odds.) THE INTELLIGENCE
+ * REPORT: each enemy's counter-intelligence, every army his agents have in view as reported, graded by its source and
+ * stamped where it is checked, with PHOTOGRAPH IT on each line still open; what makes a report sure; his agents' records.
+ */
+function spyReportPage(s: Game): Page | null {
+  const v = reportView(s, photographedNow(s));
+  if (!v || !s.human) return null;
+  const up = humanUp(s);
+  // Where a reconnaissance flight of his could go this month (none on another's month).
+  let reach = new Set<number>();
+  try { if (up) reach = new Set(raidStopsFor(s, 'recon', -1).filter((t) => !t.sea).map((t) => t.id)); } catch { reach = new Set(); }
+  const pips = (n: number): string => '\u25CF'.repeat(n) + '\u25CB'.repeat(4 - n);
+  const tone = (grade: string): string => (grade === 'SURE' ? 'green' : grade === 'LIKELY' ? '' : grade === 'POSSIBLE' ? 'amber' : 'red');
+  const rows: PageRow[] = v.lines.map((l) => {
+    const nat = s.nations[l.nat];
+    const stamp = l.checked === 'FALSE' ? 'FALSE' : l.checked === 'CONFIRMED' ? 'CONFIRMED' : 'Checked: not yet';
+    const lines = [l.source, `How sure: ${pips(GRADE_PIPS[l.grade])}  ${l.grade}`, `${stamp}${l.why && l.checked !== 'NOT YET' ? `: ${l.why}` : ''}`, ...(l.checked === 'NOT YET' && l.why ? [l.why] : [])];
+    const tones = ['muted', tone(l.grade), l.checked === 'FALSE' ? 'red' : l.checked === 'CONFIRMED' ? 'green' : 'muted', ...(l.checked === 'NOT YET' && l.why ? ['muted'] : [])];
+    const can = l.open && reach.has(l.reg);
+    return {
+      nat: l.nat, title: `${l.place}  \u00B7  ${nat?.adj ?? l.nat}: ${l.what}`, lines, tones,
+      buttons: l.open ? [{ label: 'PHOTOGRAPH IT', act: `spyrep:photo:${l.reg}`, ok: can, tip: can ? `A few aircraft fly over ${placeName(l.place)}: every army there and beside it is seen as it is, and a false report is found out. They may not all come back.` : up ? `No air group of yours can reach ${placeName(l.place)} this month, or every group has flown its reconnaissance.` : 'It is not your month.' }] : [],
+    };
+  });
+  const date = turnToDate(s.turn).label;
+  return {
+    id: 'spyreport', title: 'THE SECRET SERVICE  \u00B7  INTELLIGENCE REPORT',
+    headline: `${date}: what your agents found`,
+    note: `Not all of it is true. Enemy counter-intelligence plants false news: rubber tanks, a radio unit playing a corps' traffic. A better agent sees through more of it, and the service grades every line by how far it trusts the source. ${v.seen ? `${v.seen === 1 ? 'One line not checked stands' : 'Lines not checked stand'} on your map with a question mark and a REPORTED tag, and your attack odds count ${v.seen === 1 ? 'it' : 'them'}, until checked.` : 'A line not checked stands on your map with a question mark, and your attack odds count it, until checked.'}`,
+    top: [{ label: 'BACK TO THE SECRET SERVICE', act: 'open:spies', ok: true, tip: '' }],
+    sections: [
+      ...(v.ci.length ? [{ heading: 'ENEMY COUNTER-INTELLIGENCE', text: '', rows: v.ci.map((c) => ({ nat: c.nat, title: `${s.nations[c.nat]?.adj ?? c.nat} counter-intelligence: ${c.word}`, lines: [c.text], tones: [c.word === 'STRONG' ? 'red' : c.word === 'FAIR' ? 'amber' : ''], buttons: [] })) }] : []),
+      { heading: 'WHAT YOUR AGENTS FOUND', text: rows.length ? '' : 'None of your agents abroad has an army in view this month. Send agents to watch enemy ground, and their reports come in here.', rows },
+      { heading: 'WHAT MAKES A REPORT SURE', text: "Your agent's rank against the enemy's counter-intelligence. Seen with its own eyes beats heard next door. This month's news beats last month's. A second agent who reports the same moves a line up a grade, though both can be fooled. An agent once fooled is trusted less for a few months. An air photograph, a second agent who sees through it, or a battle finds a false line out: then it leaves your map.", rows: [] },
+      { heading: "YOUR AGENTS' RECORDS", text: v.records.length ? v.records.map((r) => `${r.name}: ${r.saw ? `saw through ${r.saw === 1 ? 'one plant' : `${inWords(r.saw)} plants`}` : 'has seen through no plant yet'}${r.wrong ? `, fooled ${r.wrong === 1 ? 'once' : r.wrong === 2 ? 'twice' : `${inWords(r.wrong)} times`}` : ''}.`).join(' ') : 'No plant has been seen through or found out yet.', rows: [] },
+    ],
+  };
+}
+
 function spiesPage(s: Game, region: number): Page | null {
   const room = secretService(s);
   if (!room) return null;
@@ -5711,6 +5790,8 @@ function spiesPage(s: Game, region: number): Page | null {
       { label: `RECRUIT AN AGENT  \u00B7  ${Math.round(room.cost).toLocaleString('en-US')}`, act: 'spy:recruit', ok: up && room.whyNotRecruit === null, tip: room.whyNotRecruit ?? 'A new agent joins the service, at home, and can be sent abroad.' },
       // (Release 2, spycraft.ts: radio hunters) The player's own vans, once.
       ...(room.vans && !room.vans.have ? [{ label: `BUILD RADIO-DETECTION VANS  \u00B7  ${room.vans.cost.toLocaleString('en-US')}`, act: 'spy:vans', ok: up && room.vans.why === null, tip: room.vans.why ?? room.vans.text }] : []),
+      // (Release 2, spyreport.ts: the intelligence report) What his agents found, true and false.
+      ...(liesOn(s) ? [{ label: 'INTELLIGENCE REPORT', act: 'open:spyreport', ok: true, tip: 'What your agents found this month, graded by how far the service trusts each source: some of it may be false.' }] : []),
       // (Release 2, spyops.ts: dummy armies) On the province picked on the map.
       ...(ops.dummy ? [{ label: here ? `DUMMY ARMY ${inOrAt(here).toUpperCase()}  \u00B7  ${ops.dummy.cost.toLocaleString('en-US')}` : `SET OUT A DUMMY ARMY  \u00B7  ${ops.dummy.cost.toLocaleString('en-US')}`, act: 'spy:dummy', ok: up && !!here && ops.dummy.why === null, tip: here ? ops.dummy.why ?? ops.dummy.text : `Click a province of yours on the front, then open the secret service again. ${ops.dummy.text}` }] : []),
       { label: room.fog ? 'LIFT THE FOG OF WAR' : 'LAY THE FOG OF WAR AGAIN', act: room.fog ? 'fog:off' : 'fog:on', ok: true, tip: room.fog ? 'Show every army on the map, as before spies were in the game. Agents and sabotage go on either way.' : 'Hide again what your armies and agents cannot see.' },
@@ -8116,7 +8197,7 @@ function page(id: string, region = -1) {
   const s = game();
   const part = id.split(':');
   const p = id === 'repairs' ? repairsPage(s) : id === 'lorries' ? lorriesPage(s) : id === 'atom' ? atomPage(s) : id === 'staff' ? staffPage(s) : id === 'cabinet' ? cabinetPage(s) : id === 'men' ? menPage(s) : id === 'trade' ? tradePage(s) : id === 'towns' ? townsPage(s) : id === 'home' ? homePage(s) : part[0] === 'town' ? townPage(s, Number(part[1]))
-    : id === 'spies' ? spiesPage(s, region) : id === 'crossings' ? crossingsPage(s) : id === 'lastact' ? lastActPage(s) : id === 'forces' ? forcesPage(s) : id === 'reports' ? reportsPage(s) : id === 'diary' ? diaryPage(s) : part[0] === 'battle' ? battleReportPage(s, Number(part[1])) : id === 'goals' ? goalsPage(s) : id === 'heroes' ? heroesPage(s) : part[0] === 'fleet' ? fleetPage(s, Number(part[1])) : part[0] === 'fleetattack' ? fleetAttackPage(s, Number(part[1]), Number(part[2])) : part[0] === 'shell' ? shellPage(s, Number(part[1]), Number(part[2]))
+    : id === 'spies' ? spiesPage(s, region) : id === 'spyreport' ? spyReportPage(s) : id === 'crossings' ? crossingsPage(s) : id === 'lastact' ? lastActPage(s) : id === 'forces' ? forcesPage(s) : id === 'reports' ? reportsPage(s) : id === 'diary' ? diaryPage(s) : part[0] === 'battle' ? battleReportPage(s, Number(part[1])) : id === 'goals' ? goalsPage(s) : id === 'heroes' ? heroesPage(s) : part[0] === 'fleet' ? fleetPage(s, Number(part[1])) : part[0] === 'fleetattack' ? fleetAttackPage(s, Number(part[1]), Number(part[2])) : part[0] === 'shell' ? shellPage(s, Number(part[1]), Number(part[2]))
     : airPage(s, id, region) ? airPage(s, id, region)
     : id === 'airfield' ? airfieldPage(s, region)
     : part[0] === 'raid' ? raidPage(s, part[1] as AirMission, Number(part[2]))
@@ -8174,7 +8255,7 @@ const runsLine = (lead: string, desk: string): string => (lead.toLowerCase().end
 function deskOfPage(id: string): DeskId | null {
   const head = id.split(':')[0];
   // (Release 2, the desk split: trade and the towns are towns and trade's; THE HOME FRONT carries both halves on its own strip.)
-  return head === 'spies' ? 'spies' : head === 'trade' || head === 'towns' ? 'towns' : head === 'airfield' ? 'air' : head === 'fleet' ? 'navy' : null;
+  return head === 'spies' || head === 'spyreport' ? 'spies' : head === 'trade' || head === 'towns' ? 'towns' : head === 'airfield' ? 'air' : head === 'fleet' ? 'navy' : null;
 }
 
 /** (Release 2, the desk split) True where recruitment's staff told towns and trade's month in its own line this month, as the one desk did. */
@@ -9294,6 +9375,12 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     }
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'liesrule') {
+    // (Release 2, spyreport.ts; Brian 10 December 2026: false reports, ghosts on the map and in the odds) In any month.
+    ok = setLiesRule(s, part[1] === 'on');
+    note = liesOn(s) ? "False reports are on: the enemy's counter-intelligence plants false news on your agents, and what they swallow stands on your map and in your odds until it is checked. The intelligence report grades every line." : 'False reports are off: every report of your agents is true, as before.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'dummyrule' || part[0] === 'armsrule' || part[0] === 'swaprule') {
     // (Release 2, spyops.ts; Brian 9 December 2026: yes to Dummy armies, Arm the resistance, Prisoner swaps) Each in any month.
     const on = part[1] === 'on';
@@ -9414,6 +9501,18 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const why = s.human ? whyNotVans(s, s.human) : 'There is nobody at the table.';
     ok = why === null && buildVans(s, s.human!);
     note = ok ? 'Radio-detection vans are on the roads: your hunters find enemy agents more often.' : why ?? 'The vans cannot be built now.';
+  }
+  else if (part[0] === 'spyrep' && part[1] === 'photo') {
+    // (Release 2, spyreport.ts: 'spyrep:photo:<province>', a reconnaissance flight over a reported army, by the first group that can go.)
+    const at = Number(part[2]);
+    let said = '';
+    for (const f of s.airFleets) {
+      if (f.nat !== s.human || !s.regions[at]) continue;
+      const flown = sendScout(s, f.id, at);
+      if (flown.ok) { said = flown.text; break; }
+    }
+    ok = !!said;
+    note = ok ? said : `No air group of yours can photograph ${s.regions[at] ? placeName(s.regions[at].name) : 'that province'} this month.`;
   }
   else if (action === 'spy:dummy') {
     // (Release 2, spyops.ts: a dummy army on the province, 'spy:dummy' with the province.)
@@ -10477,6 +10576,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   spyradiorule: (s) => setRadioRule(s, true),
   // (Release 2, spyops.ts: Brian's yes of 9 December 2026 20:49Z (confirmed 23:02Z) to three more spy ideas, each switched
   // in any month of a grand campaign: dummy armies, arming the resistance, prisoner swaps.)
+  // (Release 2, spyreport.ts: Brian's question of 9 December 2026 23:04Z and his pick of 10 December 13:00Z, "Ghosts on
+  // map and in odds": reports can be false, switched in any month of a grand campaign.)
+  liesrule: (s) => setLiesRule(s, true),
   dummyrule: (s) => setDummyRule(s, true),
   armsrule: (s) => setArmsRule(s, true),
   swaprule: (s) => setSwapRule(s, true),

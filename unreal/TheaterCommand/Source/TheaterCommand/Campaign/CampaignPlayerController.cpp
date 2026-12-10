@@ -574,6 +574,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 				Now.bOpsArms ? TEXT("ON") : TEXT("OFF"), Now.bOpsArms);
 			Add(TEXT("swaprule"), TEXT("Prisoner swaps"), TEXT("An agent of yours caught abroad is held prisoner instead of being lost, and an enemy agent your hunters arrest is held by you. In the secret service, trade one for one: yours comes home with all its experience. A country at war with you may shoot a prisoner; one at peace sends the agent home after a year. It can be switched in any month."),
 				Now.bOpsSwap ? TEXT("ON") : TEXT("OFF"), Now.bOpsSwap);
+			// (Release 2, spyreport.ts; Brian 9 December 2026 23:04Z, ghosts picked 10 December 13:00Z.)
+			Add(TEXT("liesrule"), TEXT("False reports"), TEXT("Enemy counter-spies feed your agents armies that are not there, more often the stronger their counter-intelligence and the greener your agent. The secret service's INTELLIGENCE REPORT grades each sighting from SURE to DOUBTFUL by the source, never by whether it is true. An army only reported stands on your map as a pale ghost with a question mark and counts in your attack odds until an air photograph, a second agent or a battle checks it. It can be switched in any month."),
+				Now.bSpyLies ? TEXT("ON") : TEXT("OFF"), Now.bSpyLies);
 		}
 	}
 	Add(TEXT("music"), TEXT("Music"), TEXT("The game's own score, which follows the war. Key M."), bMusic ? TEXT("ON") : TEXT("OFF"), bMusic);
@@ -885,13 +888,14 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the campaign, not with the options)
 	}
-	else if (Id == TEXT("dummyrule") || Id == TEXT("armsrule") || Id == TEXT("swaprule"))
+	else if (Id == TEXT("dummyrule") || Id == TEXT("armsrule") || Id == TEXT("swaprule") || Id == TEXT("liesrule"))
 	{
 		// (Release 2, spyops.ts; Brian 9 December 2026: yes to Dummy armies, Arm the resistance, Prisoner swaps) Each in any month.
+		// (Release 2, spyreport.ts; Brian 10 December 2026) False reports, the same way.
 		if (FCampaignSession* Session = GetSession())
 		{
 			const FCampaignView& Was = Session->GetView();
-			const bool bOn = Id == TEXT("dummyrule") ? Was.bOpsDummy : Id == TEXT("armsrule") ? Was.bOpsArms : Was.bOpsSwap;
+			const bool bOn = Id == TEXT("dummyrule") ? Was.bOpsDummy : Id == TEXT("armsrule") ? Was.bOpsArms : Id == TEXT("swaprule") ? Was.bOpsSwap : Was.bSpyLies;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
@@ -9711,7 +9715,7 @@ void ACampaignPlayerController::LayOutLook()
 	const FCampaignView& View = Session->GetView();
 	const FCampaignNation* Nation = Map->GetData().FindNation(LookNation);
 	const FString Adjective = Nation && !Nation->Adjective.IsEmpty() ? Nation->Adjective : LookNation;
-	int32 Known = 0, Unknown = 0, Divisions = 0, Reports = 0;
+	int32 Known = 0, Unknown = 0, Divisions = 0, Reports = 0, Reported = 0, ReportedDivisions = 0;
 	FString General;
 	for (const FViewCorps& Unit : View.Corps)
 	{
@@ -9722,7 +9726,19 @@ void ACampaignPlayerController::LayOutLook()
 		FTrayCard Card;
 		Card.CorpsId = Unit.Id;
 		Card.bLook = true;
-		if (Unit.bDim)
+		if (Unit.bReported)
+		{
+			// (Release 2, spyreport.ts; Brian 10 December 2026: ghosts on the map and in the odds) A corps only an agent of his
+			// reported, which nobody has checked: drawn as one not identified, with what was reported and by whom.
+			Card.bUnknown = true;
+			Card.Reported = Unit.ReportedBy;
+			Card.Name = FText::FromString(TEXT("Reported, not confirmed"));
+			Card.Kind = FText::FromString(FCampaignMapData::CorpsKindLabel(Unit.Kind));
+			Card.Divisions = Unit.Divisions;
+			++Reported;
+			ReportedDivisions += Unit.Divisions;
+		}
+		else if (Unit.bDim)
 		{
 			Card.bUnknown = true;
 			Card.Name = FText::FromString(TEXT("Not identified"));
@@ -9783,9 +9799,11 @@ void ACampaignPlayerController::LayOutLook()
 	Tray.Color = Nation ? FLinearColor(Nation->Color) : FLinearColor::Gray;
 	Tray.Tag = LookNation;
 	Tray.Title = FText::FromString(General.IsEmpty() ? FString::Printf(TEXT("%s army"), *Adjective) : General);
-	const FString Size = Unknown == 0 ? FString::Printf(TEXT("%d corps, %d division%s%s"), Known, Divisions, Divisions == 1 ? TEXT("") : TEXT("s"), Reports > 0 ? TEXT(" (from reports gone stale)") : TEXT(""))
+	const FString Size = (Unknown == 0 ? FString::Printf(TEXT("%d corps, %d division%s%s"), Known, Divisions, Divisions == 1 ? TEXT("") : TEXT("s"), Reports > 0 ? TEXT(" (from reports gone stale)") : TEXT(""))
 		: Known == 0 ? FString::Printf(TEXT("%d corps, none identified"), Unknown)
-		: FString::Printf(TEXT("%d corps: %d identified, %d not"), Known + Unknown, Known, Unknown);
+		: FString::Printf(TEXT("%d corps: %d identified, %d not"), Known + Unknown, Known, Unknown))
+		// (release 2, spyreport.ts) and what an agent reported beside them, not checked
+		+ (Reported > 0 ? FString::Printf(TEXT("; %d more reported (about %d division%s), not checked"), Reported, ReportedDivisions, ReportedDivisions == 1 ? TEXT("") : TEXT("s")) : FString());
 	Tray.Subtitle = FText::FromString(CampaignText::Phrases(FString::Printf(TEXT("%s army at %s  \u00B7  %s"), *Adjective, *Where, *Size)));
 	Tray.PendingButton = FText::GetEmpty();
 	Tray.JoinButton = FText::GetEmpty();
@@ -9802,6 +9820,7 @@ void ACampaignPlayerController::LayOutLook()
 	Tray.Hint = FText::FromString(!RulesSay.IsEmpty() ? *RulesSay
 		: bAllFortress ? TEXT("Fortress troops man their works and do not move.")
 		: bMine ? TEXT("This army has used its month, or holds its ground: it can be given no orders now.")
+		: Reported > 0 ? TEXT("Not yours to command. The corps marked REPORTED are an agent's report that nobody has checked, and may not be there at all: your attack odds count them until an air photograph, a second agent or a battle shows the truth.")
 		: Unknown > 0 ? TEXT("Not yours to command. A battle, an agent on watch or a reconnaissance flight would show what the unidentified corps are.")
 		: TEXT("Not yours to command."));
 	// The model of its first known corps stands beside the cards.

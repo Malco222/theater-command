@@ -18104,7 +18104,10 @@ namespace
 						// due). A row that says nothing is set muted throughout, as every page always was.
 						const FString& Line = Entry.Lines[LineAt];
 						const FLinearColor LineInk = !Entry.Tones.IsValidIndex(LineAt) || Entry.Tones[LineAt] == TEXT("muted") ? Muted
-							: Entry.Tones[LineAt] == TEXT("amber") ? FLinearColor(FColor(224, 161, 60)) : Cream;
+							: Entry.Tones[LineAt] == TEXT("amber") ? FLinearColor(FColor(224, 161, 60))
+							// (release 2, spyreport.ts: a line checked true or found out false, and how sure a report is)
+							: Entry.Tones[LineAt] == TEXT("green") ? FLinearColor(FColor::FromHex(TEXT("8FBF6A")))
+							: Entry.Tones[LineAt] == TEXT("red") ? FLinearColor(FColor(214, 76, 60)) : Cream;
 						Words->AddSlot().AutoHeight().Padding(0.0f, 1.0f, 0.0f, 0.0f)
 						[
 							SNew(STextBlock).Text(FText::FromString(Line)).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(LineInk).AutoWrapText(true)
@@ -22996,7 +22999,8 @@ namespace
 			// (a card of an army only being looked at is shown as plainly as one in hand, where it is known)
 			const bool bGoing = Card.bLook ? !Card.bUnknown : (Card.bPicked && Card.bCanOrder);
 			const FLinearColor Ink = bGoing ? Cream : Muted;
-			const FString MovesLine = Card.bLook ? (Card.bUnknown ? FString(TEXT("kind and strength not known"))
+			const FString MovesLine = Card.bLook ? (!Card.Reported.IsEmpty() ? FString::Printf(TEXT("%s? Reported only: %s"), *Card.Kind.ToString(), *Card.Reported) // (release 2, spyreport.ts)
+					: Card.bUnknown ? FString(TEXT("kind and strength not known"))
 					: Card.Stale > 0 ? FString::Printf(TEXT("from a report %d month%s old"), Card.Stale, Card.Stale == 1 ? TEXT("") : TEXT("s")) : FString(TEXT("as it stands today")))
 				: !Card.bCanOrder ? (!Card.NoOrders.IsEmpty() ? Card.NoOrders : FString(Card.KindId == TEXT("fort") ? TEXT("fortress troops: they do not move") : TEXT("holds its ground")))
 				: (!Card.bPicked ? FString(TEXT("staying behind"))
@@ -23006,7 +23010,8 @@ namespace
 			const FLinearColor StrengthInk = Card.Strength < 0.4f ? Alarm : FLinearColor(FColor::FromHex(TEXT("8FBF6A")));
 			const FLinearColor MoraleInk = Card.Morale < 0.4f ? Alarm : FLinearColor(FColor::FromHex(TEXT("6FA3D8")));
 			const int32 Pips = FMath::Clamp(1 + Card.Experience / 22, 1, 5);
-			const FString Tip = Card.bUnknown ? FString(TEXT("A corps in plain view that nobody has identified: its kind and its strength are not known. A battle, an agent on watch or a reconnaissance flight would show what it is."))
+			const FString Tip = !Card.Reported.IsEmpty() ? FString::Printf(TEXT("Reported, not confirmed: %s, about %d division%s (%s). Enemy counter-spies plant false armies on agents, so it may not be there at all. Your attack odds count it until an air photograph, a second agent there or a battle shows the truth: the secret service's INTELLIGENCE REPORT has the line."), *Card.Kind.ToString(), Card.Divisions, Card.Divisions == 1 ? TEXT("") : TEXT("s"), *Card.Reported)
+				: Card.bUnknown ? FString(TEXT("A corps in plain view that nobody has identified: its kind and its strength are not known. A battle, an agent on watch or a reconnaissance flight would show what it is."))
 				: FString::Printf(TEXT("%s: %s, %d division%s. Strength %s%d%%%s. %s.%s"),
 				*Card.Name.ToString(), *Card.Kind.ToString(), Card.Divisions, Card.Divisions == 1 ? TEXT("") : TEXT("s"),
 				Card.Stale > 0 ? TEXT("about ") : TEXT(""), FMath::RoundToInt32(Card.Strength * 100.0f),

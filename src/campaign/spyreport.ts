@@ -1,0 +1,372 @@
+// The intelligence report (release 2; Brian, 9 December 2026 23:04Z: "How do we have the spy intel show in a report?
+// Some of it is real and some is fake. Depending on your spy's skills as well as the counter spy's putting fake info
+// out there." On 10 December 13:00Z he picked "Ghosts on map and in odds"). The numbers and their rules' words are in
+// data/campaign/spyreport.json.
+//
+// Until now nothing the player's service told him was ever false: every band of his staff's estimates held the truth.
+// With this switch on, each country at war with him plants false news on his agents in its ground, as he can plant a
+// dummy army on it (spyops.ts): more corps reported where it has troops. Like a conjurer's patter: the better the
+// conjurer, the more of the audience sees the dove appear; the sharper the eye in the front row, the likelier it
+// catches the sleeve. A plant his agent swallows is a ghost: it stands on his map with the army it was reported with,
+// and his attack odds count it, until he checks it (an air photograph, a second agent standing there, or a battle).
+// The report grades every line by what his service can know of its source (rank, the enemy's counter-intelligence,
+// seen there or heard next door, fresh or a month old, a second agent agreeing), never by whether it is true: a sure
+// line can still be false, and a doubtful one true, at the odds the grade says.
+//
+// The grand campaign only, and only ever against the player's own service. One switch in g.flags, 'spy:lies': the
+// release 2 ship list sets it, Options turns it off or on in any month. Off, nothing here is read, no die is thrown,
+// and every war plays out exactly as before. The hooks: intel.ts (identify: where he fought; reconnoitre: what is
+// checked; the month: plants and second agents), turn.ts (the attack card's odds), the 3D bridge (the map's ghosts,
+// the report page).
+
+import data from '../../data/campaign/spyreport.json';
+import { Rng, hashString } from '../core/rng';
+import type { Agent, Corps, Game, Ghost } from './types';
+import type { TicketLine } from '../core/ticket';
+import { allied, atWar, headline } from './game';
+import { inOrAt } from './towns';
+import { INTEL, abroad, agentsOf, atWork, intelRules, note, rankOf, skillOf } from './intel';
+import { hasVans, lateNews } from './spycraft';
+
+export const LIES = data as unknown as {
+  ci: { base: number; vans: number; great: number; most: number; strong: number; fair: number };
+  plant: { chance: number; near: number; front: number; most: number; fooled: number; memory: number };
+  see: number[];
+  seeCi: number;
+  keep: number;
+  trust: { start: number; rank: number; ci: number; eyes: number; near: number; late: number; fooled: number; agree: number };
+  grades: { sure: number; likely: number; possible: number };
+};
+const P = LIES.plant, T = LIES.trust;
+
+// ---- The switch ---------------------------------------------------------------------------------------
+
+/** False reports are in this campaign. */
+export const liesOn = (g: Game): boolean => intelRules(g) && g.flags['spy:lies'] === 1;
+
+/** The Options switch. Off, every report is true again and the ghosts leave the map; on again, those still reported come back. */
+export function setLiesRule(g: Game, on: boolean): boolean {
+  if (!intelRules(g)) return false;
+  if (on) g.flags['spy:lies'] = 1; else delete g.flags['spy:lies'];
+  return liesOn(g) === on;
+}
+
+const draw = (g: Game, ...key: (string | number)[]): number => new Rng(hashString(`spyreport:${g.seed}:${key.join(':')}`)).next();
+
+// ---- Counter-intelligence -------------------------------------------------------------------------------
+
+/** A great power's service: the countries with a number of agents of their own in intel.json. */
+const greatPower = (nat: string): boolean => INTEL.agents.most[nat] !== undefined && nat !== '_default';
+
+/** How hard a country's counter-intelligence works to feed his agents false news: 0 to ci.most. */
+export function ciOf(g: Game, nat: string): number {
+  const C = LIES.ci;
+  return Math.min(C.most, C.base + (hasVans(g, nat) ? C.vans : 0) + (greatPower(nat) ? C.great : 0));
+}
+
+/** STRONG, FAIR or WEAK. */
+export function ciWord(g: Game, nat: string): 'STRONG' | 'FAIR' | 'WEAK' {
+  const v = ciOf(g, nat);
+  return v >= LIES.ci.strong ? 'STRONG' : v >= LIES.ci.fair ? 'FAIR' : 'WEAK';
+}
+
+// ---- Grades ------------------------------------------------------------------------------------------
+
+export type Grade = 'SURE' | 'LIKELY' | 'POSSIBLE' | 'DOUBTFUL';
+export const GRADE_PIPS: Record<Grade, number> = { SURE: 4, LIKELY: 3, POSSIBLE: 2, DOUBTFUL: 1 };
+
+/** An agent fooled by a plant found out in the last few months. */
+const fooledLately = (g: Game, a: Agent): boolean => (g.intel.fooled?.[a.id] ?? -99) > g.turn - P.memory;
+
+/**
+ * How far the service trusts a line, from what it can know of the source alone: the agent's rank, the country's
+ * counter-intelligence, seen there or heard next door, fresh or a month old, fooled lately, a second agent agreeing.
+ */
+export function trustOf(g: Game, a: Agent | undefined, host: string, eyes: boolean, late: boolean, agree: boolean): number {
+  const skill = a ? skillOf(a) : 1;
+  return T.start + T.rank * (skill - 1) - T.ci * ciOf(g, host) + (eyes ? T.eyes : -T.near) - (late ? T.late : 0) - (a && fooledLately(g, a) ? T.fooled : 0) + (agree ? T.agree : 0);
+}
+
+export function gradeOf(trust: number): Grade {
+  const G = LIES.grades;
+  return trust >= G.sure ? 'SURE' : trust >= G.likely ? 'LIKELY' : trust >= G.possible ? 'POSSIBLE' : 'DOUBTFUL';
+}
+
+// ---- Ghosts -------------------------------------------------------------------------------------------
+
+/** The provinces an agent at work has in view: its own, and those around it (intel.json sight.full rings). */
+function viewOf(g: Game, a: Agent): number[] {
+  const out = new Set<number>([a.reg]);
+  let ring = [a.reg];
+  for (let d = 1; d <= INTEL.sight.full && ring.length; d++) {
+    const next: number[] = [];
+    for (const id of ring) for (const j of g.regions[id].nb) if (!out.has(j)) { out.add(j); next.push(j); }
+    ring = next;
+  }
+  return [...out].sort((x, y) => x - y);
+}
+
+/** A country's troops in the field in a province (not fortress troops, not a town's garrison). */
+const troopsOf = (g: Game, nat: string, reg: number): Corps[] => g.regions[reg].units.filter((c) => !c.dead && c.nat === nat && c.kind !== 'fort');
+
+/** How many divisions a usual corps of this country has, at least 1. */
+function usualDivs(g: Game, nat: string): number {
+  let sum = 0, n = 0;
+  for (const c of g.corps) if (!c.dead && c.nat === nat && c.kind !== 'fort') { sum += c.divs; n++; }
+  return Math.max(1, Math.round(n ? sum / n : 3));
+}
+
+/** True where the province borders ground of the player's side. */
+const onHisFront = (g: Game, me: string, reg: number): boolean => g.regions[reg].nb.some((j) => { const c = g.regions[j].ctrl; return c === me || (!!c && allied(g, c, me)); });
+
+/** Why a ghost no longer stands, worked out from the war as it is now: '' where it still does. */
+function goneNow(g: Game, x: Ghost): string {
+  const me = g.human;
+  if (!me) return 'gone';
+  const r = g.regions[x.reg];
+  if (r.ctrl === me || allied(g, r.ctrl, me) || !troopsOf(g, x.nat, x.reg).length) return 'gone';
+  if (x.turn + LIES.keep <= g.turn) return 'old';
+  return '';
+}
+
+/** The ghosts the player believes in now: reported, not found out, with the army they were reported with still there. */
+export function ghostsOf(g: Game, viewer: string | null = g.human): Ghost[] {
+  if (!liesOn(g) || viewer === null || viewer !== g.human) return [];
+  return (g.intel.ghosts ?? []).filter((x) => !x.out && !goneNow(g, x));
+}
+
+/** The live ghosts of one province, of countries at war with the viewer: corps and divisions they add, and their lines. */
+export function ghostAt(g: Game, reg: number, viewer: string | null = g.human): { corps: number; divs: number; list: Ghost[] } | null {
+  const list = ghostsOf(g, viewer).filter((x) => x.reg === reg);
+  if (!list.length) return null;
+  return { corps: list.reduce((s, x) => s + x.corps, 0), divs: list.reduce((s, x) => s + x.divs, 0), list };
+}
+
+const agentOf = (g: Game, x: Ghost): Agent | undefined => g.intel.agents.find((a) => a.id === x.by && a.nat === g.human);
+
+/** The grade the service gives a ghost: the same as a true line from the same source would get. */
+export function ghostGrade(g: Game, x: Ghost): Grade {
+  return gradeOf(trustOf(g, agentOf(g, x), x.nat, x.eyes, !!x.late, x.agree !== undefined));
+}
+
+/** What a ghost claims, in words: "2 armoured corps, about 8 divisions". */
+export function ghostWords(x: Pick<Ghost, 'corps' | 'divs' | 'kind'>): string {
+  const kind = x.kind === 'arm' ? 'armoured ' : '';
+  return `${x.corps} ${kind}corps, about ${x.divs} division${x.divs === 1 ? '' : 's'}`;
+}
+
+function record(g: Game, a: Agent | undefined, field: 'wrong' | 'saw'): void {
+  if (!a) return;
+  const r = ((g.intel.records ??= {})[a.id] ??= { wrong: 0, saw: 0 });
+  r[field]++;
+}
+
+/** Stamps a ghost false: found out by an air photograph, a second agent, a battle there, or by taking the ground. */
+function foundOut(g: Game, x: Ghost, how: NonNullable<Ghost['out']>['how'], text: string): void {
+  x.out = { turn: g.turn, how, text };
+  const a = agentOf(g, x);
+  record(g, a, 'wrong');
+  if (a) (g.intel.fooled ??= {})[a.id] = g.turn;
+  const me = g.human;
+  if (me) headline(g, 'info', text, me, x.reg);
+}
+
+/**
+ * The month's plants, for the player's month: each country at war with him may feed a plant to each agent of his at
+ * work in its ground. A plant the agent sees through is noted as such; one it swallows becomes a ghost. Then every
+ * live ghost meets the player's other agents standing where it stands: one who sees through it finds it out, one who
+ * does not agrees with it. Ghosts gone stale or with their army gone are let go.
+ */
+export function liesMonth(g: Game, nat: string): void {
+  if (!liesOn(g) || nat !== g.human) return;
+  const me = nat;
+  const all = g.intel.ghosts ??= [];
+  // Reports of armies that have moved on, or gone stale, are let go: the ghosts found out stay one more month for the report.
+  for (const x of [...all]) {
+    if (x.out ? x.out.turn < g.turn - 1 : !!goneNow(g, x)) all.splice(all.indexOf(x), 1);
+  }
+  const mine = agentsOf(g, me).filter((a) => atWork(g, a) && abroad(g, a) && a.turned === undefined).sort((x, y) => x.id - y.id);
+  for (const a of mine) {
+    const host = g.regions[a.reg].ctrl;
+    if (!host || !atWar(g, me, host)) continue;
+    const ci = ciOf(g, host);
+    if (draw(g, g.turn, a.id, 'plant') >= ci * P.chance * (fooledLately(g, a) ? P.fooled : 1)) continue;
+    // Where: a province in the agent's view where the host's troops stand, beside the agent likelier than its own,
+    // and one on the player's front likelier still.
+    // (One plant at a time on an army: a province already carrying a live ghost of this country's is passed over.)
+    const places = viewOf(g, a).filter((reg) => troopsOf(g, host, reg).length > 0 && !all.some((y) => !y.out && y.reg === reg && y.nat === host && !goneNow(g, y))).map((reg) => ({ reg, w: (reg === a.reg ? 1 : P.near) * (onHisFront(g, me, reg) ? P.front : 1) }));
+    if (!places.length) continue;
+    let roll = draw(g, g.turn, a.id, 'where') * places.reduce((s, p) => s + p.w, 0), reg = places[places.length - 1].reg;
+    for (const p of places) { roll -= p.w; if (roll < 0) { reg = p.reg; break; } }
+    const corps = 1 + Math.min(P.most - 1, Math.floor(draw(g, g.turn, a.id, 'size') * P.most));
+    const x: Ghost = {
+      id: g.intel.ghostNext ?? 1, nat: host, reg, corps, divs: corps * usualDivs(g, host), kind: draw(g, g.turn, a.id, 'kind') < 0.4 ? 'arm' : 'inf',
+      by: a.id, turn: g.turn, eyes: reg === a.reg, ...(lateNews(g, a) ? { late: true } : {}),
+    };
+    g.intel.ghostNext = x.id + 1;
+    const see = (LIES.see[skillOf(a) - 1] ?? LIES.see[0]) * (1 - LIES.seeCi * ci);
+    const F = g.nations[host];
+    if (draw(g, g.turn, a.id, 'see') < see) {
+      x.out = { turn: g.turn, how: 'seen', text: `Agent ${a.name} saw through a plant ${inOrAt(g.regions[reg])}: ${F.adj} counter-intelligence put out news of ${ghostWords(x)} there, but no trains had come in to carry them.` };
+      record(g, a, 'saw');
+      note(g, a, reg, 'plant', x.out.text, true);
+    }
+    all.push(x);
+  }
+  // A second agent standing where a live ghost stands looks for it: found out, or agreed with.
+  for (const x of all) {
+    if (x.out || goneNow(g, x)) continue;
+    for (const b of mine) {
+      if (b.id === x.by || b.reg !== x.reg || x.agree === b.id) continue;
+      const ci = ciOf(g, x.nat);
+      const see = (LIES.see[skillOf(b) - 1] ?? LIES.see[0]) * (1 - LIES.seeCi * ci);
+      const by = agentOf(g, x);
+      if (draw(g, g.turn, x.id, b.id, 'second') < see) {
+        record(g, b, 'saw');
+        foundOut(g, x, 'agent', `Agent ${b.name}, there in person, found no sign of the ${ghostWords(x)} ${by ? `Agent ${by.name} reported` : 'reported'} ${inOrAt(g.regions[x.reg])}: a ${g.nations[x.nat].adj} plant.`);
+        break;
+      }
+      x.agree = b.id;
+    }
+  }
+  if (!all.length) delete g.intel.ghosts;
+}
+
+/**
+ * A battle: identify() hands over the corps each side met, where they stood. A live ghost reported with an army his
+ * side has just fought is found out there and then: the battle met what was there, and no more.
+ */
+export function noteFought(g: Game, corps: Corps[]): void {
+  if (!liesOn(g) || !g.intel.ghosts?.length) return;
+  for (const x of g.intel.ghosts) {
+    if (x.out || goneNow(g, x) || !corps.some((c) => c.reg === x.reg && c.nat === x.nat)) continue;
+    const by = agentOf(g, x), real = troopsOf(g, x.nat, x.reg);
+    foundOut(g, x, 'battle', `The battle ${inOrAt(g.regions[x.reg])} met ${real.length} corps, ${real.reduce((s, c) => s + c.divs, 0)} divisions, not the ${ghostWords(x)} ${by ? `Agent ${by.name} reported` : 'reported'} there: a ${g.nations[x.nat].adj} plant.`);
+  }
+}
+
+/** The checks of the moment, as reports come in (reconnoitre): every live ghost in a province photographed this month is found out. */
+export function checkLies(g: Game, photographed: Set<number>): void {
+  if (!liesOn(g) || !g.intel.ghosts?.length) return;
+  for (const x of g.intel.ghosts) {
+    if (x.out || goneNow(g, x) || !photographed.has(x.reg)) continue;
+    const by = agentOf(g, x), real = troopsOf(g, x.nat, x.reg);
+    foundOut(g, x, 'air', `An air photograph ${inOrAt(g.regions[x.reg])} found ${real.length} corps, ${real.reduce((s, c) => s + c.divs, 0)} divisions, not the ${ghostWords(x)} ${by ? `Agent ${by.name} reported` : 'reported'}: the rest were rubber tanks and empty tents, a ${g.nations[x.nat].adj} plant.`);
+  }
+}
+
+/** A ghost's record for the report: how sure, and the words of its source. */
+export function sourceWords(g: Game, a: Agent | undefined, eyes: boolean, late: boolean): string {
+  const who = a ? `Agent ${a.name}, ${rankOf(a)}` : 'An agent no longer in your service';
+  return `${who} · ${eyes ? 'seen with its own eyes' : 'heard next door'} · ${late ? "last month's news" : 'this month'}`;
+}
+
+/** The odds a ghost puts on an attack: the share of the defence that is real, 1 with none. */
+export function ghostShare(g: Game, reg: number, defenders: Corps[], viewer: string | null = g.human): { share: number; corps: number; divs: number; list: Ghost[] } | null {
+  const at = ghostAt(g, reg, viewer);
+  if (!at) return null;
+  const list = at.list.filter((x) => defenders.some((c) => c.nat === x.nat));
+  if (!list.length) return null;
+  const real = defenders.reduce((s, c) => s + c.divs * Math.max(0.05, c.str), 0);
+  const divs = list.reduce((s, x) => s + x.divs, 0);
+  return { share: real > 0 ? real / (real + divs) : 1, corps: list.reduce((s, x) => s + x.corps, 0), divs, list };
+}
+
+/** The attack card's line for a ghost counted in its odds. */
+export function ghostTicket(g: Game, gh: { corps: number; divs: number; list: Ghost[] }): TicketLine {
+  const x = gh.list[0], a = agentOf(g, x);
+  const who = gh.list.length > 1 ? 'Your agents report' : a ? `Agent ${a.name} reports` : 'A report says';
+  const grade = gh.list.map((y) => ghostGrade(g, y)).sort((p, q) => GRADE_PIPS[q] - GRADE_PIPS[p])[0];
+  return {
+    label: 'Reported',
+    value: `${who} ${ghostWords({ corps: gh.corps, divs: gh.divs, kind: gh.list.every((y) => y.kind === 'arm') ? 'arm' : 'inf' })} more here: ${grade.toLowerCase()}, not checked`,
+    effect: 'Counted in these odds. An air photograph, a second agent there or a probe would show whether they are there.',
+  };
+}
+
+// ---- The report ---------------------------------------------------------------------------------------
+
+/** One line of the intelligence report: where, what was reported, by whom and how, how sure, and whether it is checked. */
+export interface ReportLine {
+  reg: number;
+  place: string;
+  nat: string;
+  what: string;
+  source: string;
+  grade: Grade;
+  checked: 'NOT YET' | 'CONFIRMED' | 'FALSE';
+  /** For a line checked: what found it out or bore it out. For one not checked and doubtful: why the service doubts it. */
+  why: string;
+  /** Not checked, on ground at war with him: an air photograph would check it. */
+  open: boolean;
+}
+
+/** The report's head: each country at war with him whose ground his agents work in, and how hard it plants false news. */
+export interface CiLine { nat: string; word: 'STRONG' | 'FAIR' | 'WEAK'; text: string; agents: number }
+
+export interface ReportView { lines: ReportLine[]; ci: CiLine[]; records: { name: string; saw: number; wrong: number }[]; seen: number }
+
+/** The best agent of his reporting on a province: one standing there before one next door, the higher rank first. */
+function sourceFor(g: Game, mine: Agent[], reg: number): Agent | undefined {
+  const here = mine.filter((a) => a.reg === reg), near = mine.filter((a) => a.reg !== reg && g.regions[a.reg].nb.includes(reg));
+  const best = (xs: Agent[]): Agent | undefined => [...xs].sort((p, q) => skillOf(q) - skillOf(p) || p.id - q.id)[0];
+  return best(here) ?? best(near);
+}
+
+/** What a force is, in the report's words: "3 corps (1 armoured), 9 divisions". */
+function forceWords(corps: number, armoured: number, divs: number): string {
+  return `${corps} corps${armoured > 0 && armoured < corps ? ` (${armoured} armoured)` : armoured === corps && corps > 0 ? ', armoured' : ''}, ${divs} division${divs === 1 ? '' : 's'}`;
+}
+
+/**
+ * The intelligence report: every foreign army his agents at work have in view, as reported (the plants they swallowed
+ * counted in), graded by its source; the lines found out this month and last, stamped FALSE; the lines borne out by
+ * an air photograph or a battle this month, CONFIRMED. Null with the switch off.
+ */
+export function reportView(g: Game, photographed: Set<number>): ReportView | null {
+  const me = g.human;
+  if (!liesOn(g) || !me) return null;
+  const mine = agentsOf(g, me).filter((a) => atWork(g, a) && abroad(g, a));
+  const view = new Set<number>();
+  for (const a of mine) for (const reg of viewOf(g, a)) view.add(reg);
+  const live = ghostsOf(g, me);
+  const lines: ReportLine[] = [];
+  for (const reg of [...view].sort((x, y) => x - y)) {
+    const r = g.regions[reg];
+    const nats = [...new Set(r.units.filter((c) => !c.dead && c.kind !== 'fort' && !allied(g, c.nat, me)).map((c) => c.nat))].sort();
+    for (const nat of nats) {
+      const real = troopsOf(g, nat, reg);
+      const ghosts = live.filter((x) => x.reg === reg && x.nat === nat);
+      const x = ghosts[0];
+      const a = x ? agentOf(g, x) : sourceFor(g, mine, reg);
+      const eyes = x ? x.eyes : !!a && a.reg === reg;
+      const late = x ? !!x.late : !!a && lateNews(g, a);
+      const grade = gradeOf(trustOf(g, a, nat, eyes, late, !!x && x.agree !== undefined));
+      const corps = real.length + ghosts.reduce((s, y) => s + y.corps, 0);
+      const armoured = real.filter((c) => c.kind === 'arm').length + ghosts.filter((y) => y.kind === 'arm').reduce((s, y) => s + y.corps, 0);
+      const divs = Math.round(real.reduce((s, c) => s + c.divs, 0) + ghosts.reduce((s, y) => s + y.divs, 0));
+      const fought = real.some((c) => g.intel.how?.[c.id] === 'battle' && g.intel.known?.[c.id] === g.turn);
+      const sure = !ghosts.length && (photographed.has(reg) || fought);
+      const doubt = !sure && grade === 'DOUBTFUL' && a ? `${a.name} ${eyes ? 'saw it, but its cover is thin here and the enemy is good at this' : 'heard it next door: nobody has seen it with their own eyes'}${late ? ", and it is last month's news" : ''}.` : '';
+      lines.push({
+        reg, place: r.name, nat, what: forceWords(corps, armoured, divs), source: sourceWords(g, a, eyes, late), grade,
+        checked: sure ? 'CONFIRMED' : 'NOT YET', why: sure ? (photographed.has(reg) ? 'An air photograph this month shows it as reported.' : 'Your troops fought it this month: it is as reported.') : doubt,
+        open: !sure && atWar(g, me, nat),
+      });
+    }
+  }
+  for (const x of g.intel.ghosts ?? []) {
+    if (!x.out || x.out.turn < g.turn - 1) continue;
+    const a = agentOf(g, x);
+    lines.push({ reg: x.reg, place: g.regions[x.reg].name, nat: x.nat, what: ghostWords(x), source: sourceWords(g, a, x.eyes, !!x.late), grade: ghostGrade(g, x), checked: 'FALSE', why: x.out.text, open: false });
+  }
+  const order = { 'NOT YET': 0, CONFIRMED: 1, FALSE: 2 } as const;
+  lines.sort((p, q) => order[p.checked] - order[q.checked] || GRADE_PIPS[p.grade] - GRADE_PIPS[q.grade] || (p.place < q.place ? -1 : p.place > q.place ? 1 : 0) || (p.nat < q.nat ? -1 : 1));
+  const hosts = [...new Set(mine.map((a) => g.regions[a.reg].ctrl).filter((h) => !!h && atWar(g, me, h)))].sort();
+  const ci = hosts.map((h): CiLine => {
+    const word = ciWord(g, h), n = mine.filter((a) => g.regions[a.reg].ctrl === h).length;
+    return { nat: h, word, agents: n, text: `${hasVans(g, h) ? 'Radio-detection vans on the roads.' : 'No radio-detection vans.'} Plants false news ${word === 'STRONG' ? 'often' : word === 'FAIR' ? 'now and then' : 'rarely'}. Your agents there: ${n}.` };
+  });
+  const records = agentsOf(g, me).map((a) => ({ name: a.name, saw: g.intel.records?.[a.id]?.saw ?? 0, wrong: g.intel.records?.[a.id]?.wrong ?? 0 })).filter((r) => r.saw + r.wrong > 0).sort((p, q) => (p.name < q.name ? -1 : 1));
+  return { lines, ci, records, seen: live.length };
+}

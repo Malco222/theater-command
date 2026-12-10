@@ -1402,6 +1402,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("opsSwap"), Out.bOpsSwap); // (release 2, spyops.ts: prisoner swaps)
 	Object->TryGetNumberField(TEXT("opsDummyCost"), Out.OpsDummyCost);
 	Object->TryGetNumberField(TEXT("opsArmsCost"), Out.OpsArmsCost);
+	Object->TryGetBoolField(TEXT("spyLies"), Out.bSpyLies); // (release 2, spyreport.ts: false reports)
 	const TSharedPtr<FJsonObject>* Designs = nullptr;
 	if (Object->TryGetObjectField(TEXT("designs"), Designs))
 	{
@@ -2108,6 +2109,8 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 			Unit->TryGetStringField(TEXT("mark"), C.Marked); // (release 2, the marked army) absent unless it took one of his towns
 			Unit->TryGetStringField(TEXT("kit"), C.Kit); // (release 2, pressed.ts) absent unless his corps has captured tanks in its colours
 			Unit->TryGetBoolField(TEXT("ready"), C.bReady); // (release 2, new units ready) absent unless handed over as his month opened
+			Unit->TryGetStringField(TEXT("reported"), C.ReportedBy); // (release 2, spyreport.ts) absent unless an unchecked agent's report
+			C.bReported = !C.ReportedBy.IsEmpty();
 			C.Honours = ReadRibbons(Unit, TEXT("honours"));
 			{
 				double Morale = -1.0, Rest = -1.0;

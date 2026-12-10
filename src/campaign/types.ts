@@ -2105,6 +2105,30 @@ export interface Agent {
   armed?: number;
 }
 
+/**
+ * (The intelligence report, release 2: spyreport.ts.) A plant a country at war with the player fed one of his agents:
+ * more corps reported with its troops in a province than stand there.
+ */
+export interface Ghost {
+  id: number;
+  /** Whose plant it is, and the province of its troops it was reported with. */
+  nat: string;
+  reg: number;
+  /** What it claims: corps, divisions, and armour ('arm') or not ('inf'). */
+  corps: number;
+  divs: number;
+  kind: 'arm' | 'inf';
+  /** The agent it was fed to; the month; whether the agent stood there; whether it came as last month's news. */
+  by: number;
+  turn: number;
+  eyes: boolean;
+  late?: boolean;
+  /** A second agent standing there who did not see through it, and so agrees. */
+  agree?: number;
+  /** Found out (or seen through as it was fed): the month, how, and the line of news. */
+  out?: { turn: number; how: 'air' | 'agent' | 'battle' | 'seen'; text: string };
+}
+
 /** (Secret operations, release 2: dummy armies, spyops.ts.) Rubber tanks and a radio unit playing an army, on one province. */
 export interface DummyArmy {
   id: number;
@@ -2262,6 +2286,16 @@ export interface Intel {
    */
   dummies?: DummyArmy[];
   dummyNext?: number;
+  /**
+   * (The intelligence report, release 2; Brian, 10 December 2026: ghosts on the map and in the odds. spyreport.ts.)
+   * The plants fed to his agents: those swallowed stand as ghosts until found out; those seen through, and those found
+   * out, stay a month for the report. records: for each agent, the plants it saw through and the times it was found
+   * fooled. fooled: the month each agent was last found fooled.
+   */
+  ghosts?: Ghost[];
+  ghostNext?: number;
+  records?: Record<number, { wrong: number; saw: number }>;
+  fooled?: Record<number, number>;
   held?: HeldAgent[];
   cells?: HeldFoe[];
 }

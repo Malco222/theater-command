@@ -154,7 +154,7 @@ void AArmyPiece::SetArmy(ACampaignMapActor* Map, const FCampaignNation& Nation, 
 		{
 			General = Unit.General; // the first general named is the senior one
 		}
-		NewSignature += FString::Printf(TEXT("|%d%s%s%s"), Unit.Id, Unit.bDim ? TEXT("?") : TEXT(""), Unit.Stale > 0 ? TEXT("~") : TEXT(""), *Unit.Ally); // (what is known of it is part of how it looks)
+		NewSignature += FString::Printf(TEXT("|%d%s%s%s%s"), Unit.Id, Unit.bDim ? TEXT("?") : TEXT(""), Unit.Stale > 0 ? TEXT("~") : TEXT(""), Unit.bReported ? TEXT("r") : TEXT(""), *Unit.Ally); // (what is known of it is part of how it looks)
 		if (!Unit.Vol.IsEmpty())
 		{
 			NewSignature += TEXT("^") + Unit.Vol; // R2 bargains hook: a legion's home pennant is part of how it looks (never in release 1)
@@ -178,9 +178,9 @@ void AArmyPiece::SetArmy(ACampaignMapActor* Map, const FCampaignNation& Nation, 
 		int32 Known = 0, Dug = 0, Done = 0, Digging = 0, Starved = 0, Own = 0, Resting = 0, Tired = 0;
 		for (const FViewCorps& Unit : Corps)
 		{
-			if (Unit.bDim || Unit.Stale > 0)
+			if (Unit.bDim || Unit.Stale > 0 || Unit.bReported)
 			{
-				continue; // (only what is known of it as it is today)
+				continue; // (only what is known of it as it is today: never an agent's report nobody has checked)
 			}
 			++Known;
 			Dug += Unit.bDug ? 1 : 0;
@@ -210,7 +210,7 @@ void AArmyPiece::SetArmy(ACampaignMapActor* Map, const FCampaignNation& Nation, 
 		bool bCounted = false;
 		for (const FViewCorps& Unit : Corps)
 		{
-			if (Unit.bDim || Unit.Stale > 0 || Unit.bInTown || Unit.Kind == TEXT("fort"))
+			if (Unit.bDim || Unit.Stale > 0 || Unit.bReported || Unit.bInTown || Unit.Kind == TEXT("fort"))
 			{
 				continue;
 			}
@@ -247,7 +247,7 @@ void AArmyPiece::SetArmy(ACampaignMapActor* Map, const FCampaignNation& Nation, 
 		int32 Counted = 0;
 		for (const FViewCorps& Unit : Corps)
 		{
-			if (!Unit.bDim && Unit.Stale <= 0)
+			if (!Unit.bDim && Unit.Stale <= 0 && !Unit.bReported)
 			{
 				Left += FMath::Clamp(Unit.Strength, 0.0f, 1.0f);
 				++Counted;
@@ -334,6 +334,21 @@ void AArmyPiece::SetArmy(ACampaignMapActor* Map, const FCampaignNation& Nation, 
 	if (bTagNew)
 	{
 		NewSignature += TEXT("|new");
+	}
+	// (Release 2, spyreport.ts; Brian, 10 December 2026: ghosts on the map and in the odds) An enemy army some of whose corps
+	// only an agent of his reported, and nobody has checked: a pale tag lettered REPORTED in the same place. Only where no
+	// red mark hangs; his own armies are never reported.
+	bTagReported = false;
+	if (What == 0 && !bGlimpsed && MarkedTown.IsEmpty() && !bTagNew)
+	{
+		for (const FViewCorps& Unit : Corps)
+		{
+			bTagReported |= Unit.bReported;
+		}
+	}
+	if (bTagReported)
+	{
+		NewSignature += TEXT("|rep");
 	}
 	// The standard shows the army's strength to the nearest thousand, so it is remade when that changes.
 	NewSignature += FString::Printf(TEXT("|%dk"), FMath::RoundToInt32(Men / 1000.0f));
@@ -791,7 +806,7 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 		for (const FViewCorps& Unit : Corps)
 		{
 			Dim += Unit.bDim ? 1 : 0;
-			bStale |= Unit.Stale > 0;
+			bStale |= Unit.Stale > 0 || Unit.bReported; // (release 2, spyreport.ts: a reported army's count is in doubt as a stale one's is)
 		}
 		if (Corps.Num() > 0 && Dim == Corps.Num())
 		{
@@ -1054,10 +1069,12 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 	// flag's, swallow-tailed at its free end, edged in near-black, and lettered with the town in cream capitals. A long
 	// name is lettered smaller rather than run wider than the flag.
 	// (Release 2, new units ready) His own new army wears the same tag in brass, lettered NEW in near-black.
-	if (What == 0 && !bGlimpsed && (!MarkedTown.IsEmpty() || bTagNew))
+	// (Release 2, spyreport.ts) An army an agent reported that nobody has checked: the same tag in pale paper, lettered REPORTED.
+	if (What == 0 && !bGlimpsed && (!MarkedTown.IsEmpty() || bTagNew || bTagReported))
 	{
-		const bool bMarkNew = MarkedTown.IsEmpty();
-		const FString MarkShown = bMarkNew ? FString(TEXT("NEW")) : MarkedTown.ToUpper();
+		const bool bMarkNew = MarkedTown.IsEmpty() && bTagNew;
+		const bool bMarkReported = MarkedTown.IsEmpty() && !bTagNew;
+		const FString MarkShown = bMarkReported ? FString(TEXT("REPORTED")) : bMarkNew ? FString(TEXT("NEW")) : MarkedTown.ToUpper();
 		const double MarkLetterWanted = PlateHeight * 0.5;
 		const double MarkWanted = MarkLetterWanted * (0.9 + 0.62 * MarkShown.Len());
 		const double MarkWide = FMath::Min(MarkWanted, FlagWidth * 1.1);
@@ -1066,7 +1083,7 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 		const double MarkTail = MarkHigh * 0.45;
 		const double MarkNear = Pole.Y - 0.2 * U; // (against the pole)
 		const FVector MarkAt(Pole.X, MarkNear - MarkWide * 0.5, FlagAt.Z + FlagHeight * 0.5 - MarkHigh * 0.5);
-		const FLinearColor MarkRed = bMarkNew ? BrassPaint : FLinearColor(FColor(176, 30, 26)); // (brass for his own new army)
+		const FLinearColor MarkRed = bMarkReported ? FLinearColor(FColor(206, 200, 184)) : bMarkNew ? BrassPaint : FLinearColor(FColor(176, 30, 26)); // (brass for his own new army, pale paper for a report)
 		const FLinearColor MarkEdge(FColor::FromHex(TEXT("15130F")));
 		Staff.Box(MarkAt - StandardFoot, FVector(0.2 * U, MarkWide, MarkHigh), MarkRed);
 		for (const double MarkEdgeAt : { -0.5, 0.5 })
@@ -1088,7 +1105,7 @@ void AArmyPiece::Rebuild(ACampaignMapActor* Map, const FCampaignNation& Nation)
 		MarkLabel->SetupAttachment(Standard);
 		MarkLabel->SetText(FText::FromString(MarkShown));
 		MarkLabel->SetWorldSize(static_cast<float>(MarkLetter));
-		MarkLabel->SetTextRenderColor(FColor::FromHex(bMarkNew ? TEXT("15130F") : TEXT("F4F0E4")));
+		MarkLabel->SetTextRenderColor(FColor::FromHex(bMarkNew || bMarkReported ? TEXT("15130F") : TEXT("F4F0E4")));
 		if (UMaterialInterface* Unlit = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineMaterials/UnlitText.UnlitText")))
 		{
 			MarkLabel->SetTextMaterial(Unlit);

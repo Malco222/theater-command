@@ -30,6 +30,7 @@ import { AIRV, airPiece, fieldWrecked, groupsOnField, wreckField } from './airve
 import { DOUBLES, NETWORK, SECRET_PARTS, SMALLER, WATCHERS, doublesOn, everyoneOn, huntersOn, networkOn, ordersKnown, ordersOn, pruneOrders, secretWarSettable, setSecretWar, watchersOn, type DoublesRules, type NetworkRules, type WatchersRules } from './secretwar';
 import { fieldOrder } from './air';
 import { armsOn, armsRisk, holdAgent, holdFoe, opsMonth, swapOn } from './spyops';
+import { checkLies, liesMonth, noteFought } from './spyreport';
 import { COVERS, COVER_WORDS, RADIOS, RADIO_WORDS, VANS_TEXT, businessBooks, computerVans, coverBar, coverOf, craftRisk, dropRisk, expelled, hasVans, huntBoost, lateNews, pressPass, radioOf, radioOn, coverOn, dropOn, vansCost, whyNotCover, whyNotRadio, whyNotVans, type Cover, type Radio } from './spycraft';
 
 interface MissionRow { caught: number; success?: number; gain?: number; months?: number; cut?: number }
@@ -252,6 +253,8 @@ export function identify(g: Game, corps: Corps[], by: string | null, how: Source
     (g.intel.known ??= {})[c.id] = g.turn;
     (g.intel.how ??= {})[c.id] = how;
   }
+  // (The intelligence report, release 2: a battle finds out any plant reported with the army it met. Nothing with its switch off.)
+  if (how === 'battle') noteFought(g, corps);
 }
 
 /**
@@ -283,6 +286,15 @@ export function reportSource(g: Game, c: Corps, viewer: string | null = g.human)
   return g.intel.how?.[c.id] ?? 'battle';
 }
 
+/** (The intelligence report, release 2.) The provinces the player's aircraft have photographed this month, with the ground beside each. */
+export function photographedNow(g: Game): Set<number> {
+  const me = g.human;
+  if (!me || !intelRules(g)) return new Set();
+  const photographed = Object.entries(g.intel.scout ?? {}).filter(([, turn]) => turn === g.turn).map(([id]) => +id);
+  if (g.flags.rfog === 1) for (const id of photographedBy(g, me)) if (!photographed.includes(id)) photographed.push(id);
+  return cover(g, photographed);
+}
+
 /**
  * Brings the player's reports up to date: every foreign corps an agent at work has in view, or that aircraft have
  * photographed this month, is identified now. Reports too old to be worth anything, and those of corps that are no
@@ -294,7 +306,10 @@ export function reconnoitre(g: Game): void {
   const photographed = Object.entries(g.intel.scout ?? {}).filter(([, turn]) => turn === g.turn).map(([id]) => +id);
   // (Fog on raids: last month's photographs still show the ground, so the armies on it are still named.)
   if (g.flags.rfog === 1) for (const id of photographedBy(g, me)) if (!photographed.includes(id)) photographed.push(id);
-  for (const id of cover(g, photographed)) identify(g, g.regions[id].units, me, 'air');
+  const shot = cover(g, photographed);
+  for (const id of shot) identify(g, g.regions[id].units, me, 'air');
+  // (The intelligence report, release 2: the photographs find out any plant reported there. Nothing with its switch off.)
+  checkLies(g, shot);
   // (Spycraft, release 2: an agent abroad who reports rarely sends last month's news: the corps in view are known as a
   // month-old report, unless something fresher names them.)
   const late = radioOn(g) ? agentsOf(g, me).filter((a) => atWork(g, a) && lateNews(g, a)) : [];
@@ -1617,6 +1632,8 @@ export function intelTick(g: Game, nat: string): void {
   if (radioOn(g)) computerVans(g, nat);
   // (Secret operations, release 2: dummy armies, armed partisans and prisoners, each with its own switch.)
   opsMonth(g, nat);
+  // (The intelligence report, release 2: the enemy's plants on his agents, and his second agents' looks. Nothing with its switch off.)
+  liesMonth(g, nat);
   for (const k of Object.keys(g.intel.heat)) if (g.intel.heat[+k] <= g.turn) delete g.intel.heat[+k];
   // (A field wrecked in an earlier month is mended: its mark goes.)
   if (airPiece(g, 'field')) for (const k of Object.keys(g.flags)) if (k.startsWith('wreck:') && (g.flags[k] ?? 0) < g.turn) delete g.flags[k];

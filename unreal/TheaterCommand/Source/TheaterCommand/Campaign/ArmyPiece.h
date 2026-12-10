@@ -373,6 +373,7 @@ private:
 	TObjectPtr<UTextRenderComponent> MarkLabel;
 	FString MarkedTown; // empty for none
 	bool bTagNew = false; // (release 2, new units ready) one of his corps handed over this month: a brass NEW tag in the same place
+	bool bTagReported = false; // (release 2, spyreport.ts) an enemy army with corps only an agent reported, not checked: a pale REPORTED tag in the same place
 	bool bRemoveOnArrival = false;
 	bool bLiftOnMarch = true;
 	bool bSailing = false; // (release 2) a fleet under sail: see SailAlong
