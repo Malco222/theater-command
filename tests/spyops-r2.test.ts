@@ -256,6 +256,8 @@ describe('the 3D bridge', () => {
     expect(set.ok).toBe(true);
     const after = tc.page('spies', at);
     expect(JSON.stringify(after)).toMatch(/Dummy army (in|at) Lorraine/);
+    // (The Mac: set out in September, packed away at the end of November: "this month and two more", not "three more months".)
+    expect(JSON.stringify(after)).toMatch(/Stands this month and two more\./);
     // A section with rows stands above the agents.
     const heads = after.sections.map((x: { heading: string }) => x.heading);
     expect(heads.indexOf('DUMMY ARMIES')).toBeLessThan(heads.indexOf('YOUR AGENTS'));
@@ -282,6 +284,11 @@ describe('the 3D game is wired for all three', () => {
     // (The Mac's pictures: taking up the army on a front province must give the secret service that province.)
     expect(src('Campaign/CampaignPlayerController.h')).toContain('Id == TEXT("spies") ? ArmyRegion : SelectedRegion');
     expect(pc).toContain('Session->Act(Action, PageRegion(Page.Id)');
+    // (The Mac: what a button on an open room did is said over the room, not under its card.)
+    const hud = src('Campaign/CampaignHUD.cpp');
+    expect(hud).toContain('bool NoticeOverRoom() const');
+    expect(hud).toContain('NoticeOverRoom() ? EVisibility::HitTestInvisible : EVisibility::Collapsed');
+    expect(hud).toContain('!Controller->GetNewsreel().bOn && !NoticeOverRoom() ?');
     for (const [row, id, field, flag] of [['dummyarmies', 'dummyrule', 'opsDummy', 'bOpsDummy'], ['armresistance', 'armsrule', 'opsArms', 'bOpsArms'], ['prisonerswaps', 'swaprule', 'opsSwap', 'bOpsSwap']]) {
       expect(ship).toMatch(new RegExp(`\\{ TEXT\\("${row}"\\), EKind::CampaignRule, TEXT\\(""\\), TEXT\\(""\\), TEXT\\("${id}"\\), true,`));
       expect(pc).toContain(`Add(TEXT("${id}")`);

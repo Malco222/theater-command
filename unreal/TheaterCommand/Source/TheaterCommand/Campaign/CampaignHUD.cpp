@@ -7076,7 +7076,7 @@ namespace
 						{
 							// (release 2: while the watch near him offers TAKE ME THERE, its button can be pressed; the rest stays out of the pointer's way)
 							// (and while the READY plate offers SHOW ME, its button: new units ready)
-							return Controller.IsValid() && !Controller->GetNotice().IsEmpty() && !Controller->GetNewsreel().bOn ? (Controller->CanTakeMeThere() || Controller->CanShowReady() ? EVisibility::SelfHitTestInvisible : EVisibility::HitTestInvisible) : EVisibility::Collapsed;
+							return Controller.IsValid() && !Controller->GetNotice().IsEmpty() && !Controller->GetNewsreel().bOn && !NoticeOverRoom() ? (Controller->CanTakeMeThere() || Controller->CanShowReady() ? EVisibility::SelfHitTestInvisible : EVisibility::HitTestInvisible) : EVisibility::Collapsed;
 						})
 						[
 							SNew(SVerticalBox)
@@ -9868,6 +9868,19 @@ namespace
 						]
 					]
 
+					// (Release 2; seen on the Mac, 10 December 2026.) What a button on an open room just did: the news line
+					// stands at the top of the map, under the room's card, so while a room is open it is said here instead,
+					// over the room at the foot of the screen, for the same few seconds. It never takes the pointer.
+					+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(FMargin(24.0f, 0.0f, 24.0f, 18.0f))
+					[
+						SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(24.0f, 10.0f))
+						.Visibility_Lambda([this]() { return NoticeOverRoom() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+						[
+							SNew(STextBlock).Font(Typed(13)).ColorAndOpacity(Cream).Justification(ETextJustify::Center).LineHeightPercentage(1.1f).WrapTextAt(900.0f)
+							.Text_Lambda([this]() { return Controller.IsValid() ? Controller->GetNotice() : FText::GetEmpty(); })
+						]
+					]
+
 					// (Release 2, tc.Speed.WarSpread; the UI director's bar: every press answers within a tenth of a
 					// second.) A war begun or continued: the plate stands over the opening screen at once, and the war
 					// is laid on the map under it, a step a frame, until it is entered.
@@ -11203,6 +11216,13 @@ namespace
 		{
 			FramePieces.Add(Widget);
 			return Widget;
+		}
+
+		/** (Release 2) A room is open over the map, with news to tell: the news line is said over the room, at its foot. */
+		bool NoticeOverRoom() const
+		{
+			if (!Controller.IsValid() || Controller->GetNotice().IsEmpty() || Controller->GetNewsreel().bOn || Controller->GetOpening().bVisible) { return false; }
+			return Controller->IsPageOpen() || Controller->IsDiplomacyOpen() || Controller->IsGeneralsOpen() || Controller->IsResearchOpen() || Controller->IsLedgerOpen() || Controller->IsArsenalOpen();
 		}
 
 		/**
