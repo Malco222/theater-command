@@ -5549,6 +5549,8 @@ const orList = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.s
 // (The UI director, 22 November: a count in a sentence is a word, "Four more need", "with one agent on guard".)
 const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const inWords = (n: number): string => NUMBER_WORDS[n] ?? String(n);
+/** Months still to run, this month counted: "this month", "this month and next", "this month and two more". */
+const monthAndMore = (left: number): string => (left <= 1 ? 'this month' : left === 2 ? 'this month and next' : `this month and ${inWords(left - 1)} more`);
 function barredLine(missions: { id: string; ok: boolean; now: boolean; why: string }[], o: { host: string; restSaid: boolean }): string {
   const atPeace = (m: { why: string }): boolean => /^You are at peace with /.test(m.why);
   const peace = `You are at peace with ${o.host}: sabotage would be an act of war.`;
@@ -5642,8 +5644,8 @@ function spiesPage(s: Game, region: number): Page | null {
   // 9 December 2026: a section with rows stands above YOUR AGENTS, where it is seen without scrolling past every agent;
   // one with only its words stays below.)
   const opsSections: { heading: string; text: string; rows: PageRow[] }[] = [
-      ...(ops.dummy ? [{ heading: 'DUMMY ARMIES', text: ops.dummy.text, rows: ops.dummy.list.map((d) => ({ nat: s.human ?? '', title: `Dummy army ${inOrAt(s.regions[d.reg])}`, lines: [`${d.left === 1 ? 'Packed away at the end of this month.' : `Stands ${inWords(d.left)} more months.`} ${d.text}`], buttons: [] })) }] : []),
-      ...(ops.arms && ops.arms.list.length ? [{ heading: 'ARMED PARTISANS', text: ops.arms.text, rows: ops.arms.list.map((x) => ({ nat: s.regions[x.reg].owner, title: `Partisans ${inOrAt(s.regions[x.reg])}`, lines: [`Armed for ${x.left === 1 ? 'this month' : `${inWords(x.left)} more months`}. ${x.burned > 0 ? `Last month the partisans there and beside it burned ${x.burned.toLocaleString('en-US')} enemy lorries.` : 'No enemy column has been caught there yet.'}`], buttons: [] })) }] : []),
+      ...(ops.dummy ? [{ heading: 'DUMMY ARMIES', text: ops.dummy.text, rows: ops.dummy.list.map((d) => ({ nat: s.human ?? '', title: `Dummy army ${inOrAt(s.regions[d.reg])}`, lines: [`${d.left === 1 ? 'Packed away at the end of this month.' : `Stands ${monthAndMore(d.left)}.`} ${d.text}`], buttons: [] })) }] : []),
+      ...(ops.arms && ops.arms.list.length ? [{ heading: 'ARMED PARTISANS', text: ops.arms.text, rows: ops.arms.list.map((x) => ({ nat: s.regions[x.reg].owner, title: `Partisans ${inOrAt(s.regions[x.reg])}`, lines: [`Armed for ${monthAndMore(x.left)}. ${x.burned > 0 ? `Last month the partisans there and beside it burned ${x.burned.toLocaleString('en-US')} enemy lorries.` : 'No enemy column has been caught there yet.'}`], buttons: [] })) }] : []),
       ...(ops.swap && (ops.swap.held.length || ops.swap.cells.length) ? [{
         heading: 'PRISONERS', text: `${ops.swap.text}${ops.swap.cells.length ? ` You hold: ${ops.swap.cells.map((c) => `${aAnWord(c.adj)} ${c.adj} agent, arrested ${inOrAt(s.regions[c.at])}`).join('; ')}.` : ''}`,
         rows: ops.swap.held.map((h) => ({
