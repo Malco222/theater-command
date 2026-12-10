@@ -11,16 +11,18 @@
 load	rail-ideas.save.json
 # 002: the opening flight skipped, as Space does
 key	space
-# 003: Paris's board (the capital's): RAIL JUNCTION in brass after the title, the line under it (5 railway lines meet at
+# 003: Paris's board (the capital's): RAIL JUNCTION in brass under the plots, the line under it (5 railway lines meet at
 # Paris: its town buildings cost 20% less and go up a month sooner), and under "Going up" the amber warning that one
 # more corps raised here this month would make its market hall a month later
 open-page	buildboard
-# 004: Nancy's board (a border town, the Germans next door): ON THE RAILWAY, and under the works THE WORKS row,
+# 004: Nancy's board (its province, Lorraine: a border town, the Germans next door): ON THE RAILWAY, its market hall
+# and town hall a tenth cheaper, and under the works THE WORKS row,
 # "The enemy is at the door. 1 factory at work here.", with EVACUATE TO BORDEAUX (no price)
-open-page	buildboard Nancy
-# 005, 006: the factory sent: THE WORKS says ON THE TRAINS, "1 factory to Bordeaux, at work in December 1939."
+open-page	buildboard Lorraine
+# 005, 006: the factory sent: THE WORKS says ON THE TRAINS, "1 factory to Bordeaux, at work in December 1939." Under NOT HERE the
+# factory says its factory went by train to the rear.
 scroll-to	EVACUATE TO BORDEAUX
 press	EVACUATE TO BORDEAUX
-# 007: Strasbourg's board: LINE CUT in amber, the line under it (no materials come by train: new buildings take half
+# 007: Strasbourg's board (its province, Alsace): LINE CUT in amber, the line under it (no materials come by train: new buildings take half
 # again as long, and those going up slip a month each month it stays cut), its market hall under "Going up"
-open-page	buildboard Strasbourg
+open-page	buildboard Alsace

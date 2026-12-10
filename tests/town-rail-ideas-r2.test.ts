@@ -6,6 +6,7 @@
 // Off, nothing of any of them is read.
 import { describe, expect, it } from 'vitest';
 import { CIVIC, civicPrice, orderCivic } from '../src/campaign/buildings';
+import { offers } from '../src/campaign/arsenal';
 import { orderCorps } from '../src/campaign/economy';
 import { atWar, createGame, relocate } from '../src/campaign/game';
 import { cutRail, mendRail, railsAt, workingFactories } from '../src/campaign/rails';
@@ -137,6 +138,18 @@ describe('evacuate the works', () => {
       cutRail(g, other.id, 'bombed');
       expect(whyNotEvacuate(g, 'POL', other.id)).toMatch(/railway is cut/);
     }
+  });
+
+  it('a small town whose only factory went by train says why it cannot build another', () => {
+    const g = grand();
+    setEvacWorks(g, true);
+    const town = home(g, 'POL').find((r) => r.terrain !== 'urban' && !r.cap && r.vp < 2 && !r.overseas)!;
+    expect(town).toBeTruthy();
+    town.fac = 0;
+    const why = () => offers(g, 'POL', town.id).find((o) => o.key === 'work:factory')!.why;
+    expect(why()).toMatch(/^Factories are built in cities/);
+    g.flags[`evf:${town.id}`] = -1;
+    expect(why()).toMatch(/^Its factory went by train to the rear/);
   });
 
   it('the computer sends its works away only where it is outnumbered', () => {
