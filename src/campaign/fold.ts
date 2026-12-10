@@ -32,6 +32,8 @@ export function whyNotFold(g: Game, keep: Corps, gone: Corps): string | null {
   // A volunteer legion keeps its own name and flag (legions.ts; release 2): it is never folded into its patron's corps.
   if ((keep.vol ?? '') !== (gone.vol ?? '')) return 'Volunteers fold only into a legion of their own country.';
   if (keep.joint || gone.joint) return 'A corps marching with an ally cannot be folded.';
+  // (Release 2, unitcards.ts 'Battle groups') A division lent or borrowed is called back first.
+  if (keep.lent || gone.lent || keep.lending !== undefined || gone.lending !== undefined) return 'One of them is part of a battle group: call the lent division back first.';
   // (The far side: Vichy's corps at their posts in Indochina are folded into nobody, nor anybody into them: pacific.ts atItsPost.)
   if (atItsPost(keep) || atItsPost(gone)) return postWords(atItsPost(keep) ? keep : gone, 'post') ?? 'It takes no orders.';
   if (keep.leave !== undefined || gone.leave !== undefined) return 'A corps at home cannot be folded.';

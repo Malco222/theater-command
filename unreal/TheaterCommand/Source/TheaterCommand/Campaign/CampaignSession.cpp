@@ -1377,6 +1377,9 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("retrainCorps"), Out.bRetrainCorps);
 	Object->TryGetBoolField(TEXT("ownCorps"), Out.bOwnCorps);
 	Object->TryGetBoolField(TEXT("battleTraits"), Out.bBattleTraits);
+	Object->TryGetBoolField(TEXT("oldHabits"), Out.bOldHabits);
+	Object->TryGetBoolField(TEXT("handDownGuns"), Out.bHandDownGuns);
+	Object->TryGetBoolField(TEXT("battleGroups"), Out.bBattleGroups);
 	Object->TryGetBoolField(TEXT("townQueue"), Out.bTownQueue); // (release 2, townqueue.ts)
 	Object->TryGetBoolField(TEXT("cityDefences"), Out.bCityDefences); // (release 2, citydefences.ts)
 	Object->TryGetBoolField(TEXT("r2Switches"), Out.bR2Switches);
@@ -2026,6 +2029,36 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 						TraitObject->TryGetBoolField(TEXT("ok"), TraitPick.bOk);
 						TraitObject->TryGetStringField(TEXT("why"), TraitPick.Why);
 						TraitObject->TryGetBoolField(TEXT("on"), TraitPick.bOn);
+					}
+				}
+			}
+			// (Release 2, unitcards.ts) The third three: old habits and battle groups, sent only with their switches on, for his corps.
+			{
+				Unit->TryGetStringField(TEXT("habit"), C.Habit);
+				C.bGroupKnown = Unit->TryGetStringField(TEXT("group"), C.Group);
+				Unit->TryGetBoolField(TEXT("groupBack"), C.bGroupBack);
+				Unit->TryGetStringField(TEXT("groupBackWhy"), C.GroupBackWhy);
+				const TArray<TSharedPtr<FJsonValue>>* LendList = nullptr;
+				if (Unit->TryGetArrayField(TEXT("lendTo"), LendList) && LendList)
+				{
+					for (const TSharedPtr<FJsonValue>& LendValue : *LendList)
+					{
+						const TSharedPtr<FJsonObject> LendObject = LendValue.IsValid() ? LendValue->AsObject() : nullptr;
+						if (!LendObject.IsValid())
+						{
+							continue;
+						}
+						double LendNumber = -1.0;
+						LendObject->TryGetNumberField(TEXT("id"), LendNumber);
+						if (LendNumber < 0.0)
+						{
+							continue;
+						}
+						FCorpsChoice& LendPick = C.LendTo.AddDefaulted_GetRef();
+						LendPick.Key = FString::FromInt(static_cast<int32>(LendNumber));
+						LendObject->TryGetStringField(TEXT("name"), LendPick.Word);
+						LendObject->TryGetStringField(TEXT("word"), LendPick.Card);
+						LendPick.bOk = true;
 					}
 				}
 			}
@@ -3882,6 +3915,8 @@ FProvinceInfo FCampaignSession::Province(int32 RegionId)
 			Spec->TryGetStringField(TEXT("vetWhy"), Option.VetWhy);
 			Spec->TryGetStringField(TEXT("vetFrom"), Option.VetFrom);
 			Spec->TryGetStringField(TEXT("vetGrade"), Option.VetGrade);
+			// (Release 2, unitcards.ts) Hand-me-down guns: sent only with the switch on, where old guns wait in the depot.
+			Spec->TryGetStringField(TEXT("oldGuns"), Option.OldGuns);
 			// (Release 2, unitcards.ts) Build your own corps: the sizes, sent only with the switch on.
 			const TArray<TSharedPtr<FJsonValue>>* SizeList = nullptr;
 			if (Spec->TryGetArrayField(TEXT("sizes"), SizeList) && SizeList)

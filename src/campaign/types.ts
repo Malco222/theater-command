@@ -424,6 +424,8 @@ export interface Build {
   /** (Release 2, unitcards.ts, behind its switch) Months cut off its forming by rush orders, and what they cost (part of 'cost'). */
   rush?: number;
   rushPaid?: number;
+  /** (Release 2, unitcards.ts 'Hand-me-down guns', behind its switch) Raised on old guns from the depot: the month they were left there. */
+  handDown?: number;
 }
 
 /** One line of a unit's diary: the month, what happened, where (a region, or a sea for a fleet), and a number that goes with it. */
@@ -579,6 +581,19 @@ export interface Corps extends Storied {
    * the month it took it. Never set with the switch off.
    */
   trait?: { k: string; turn: number };
+  /**
+   * (Release 2, unitcards.ts 'Old habits', behind its switch) Newly retrained: the arm it was, and the month it finished.
+   * Until its first battle it fights the old way, unless a general who knows its new arm leads it. Never set with the switch off.
+   */
+  habit?: { was: Kind; turn: number };
+  /**
+   * (Release 2, unitcards.ts 'Battle groups', behind its switch) A division of another arm lent to it by one of the
+   * player's corps: the lender, that division's arm, its strength as a share of this corps' own (so it shares this
+   * corps' losses and drafts), its experience, the month it came, its name. Never set with the switch off.
+   */
+  lent?: { from: number; kind: Kind; rel: number; xp: number; turn: number; name: string };
+  /** (Release 2, unitcards.ts 'Battle groups') The corps it has lent one of its divisions to. Never set with the switch off. */
+  lending?: number;
   /** Sent home on a bond tour or to the training schools: out of the line until this month. */
   leave?: number;
   /**

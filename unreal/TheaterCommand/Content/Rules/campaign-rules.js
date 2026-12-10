@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of d6dadffe 2026-12-09. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 425a44db 2026-12-10. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -1231,7 +1231,11 @@
     _about2: "The second three (Brian, 9 December 2026 20:49Z 'yes to add', confirmed 23:02Z): 'retrain': a corps of the player's at home, in supply and quiet all month, is retrained as another arm ('kinds'), keeping its name, record and men. It costs 'price' of a new corps of the new arm (for as many divisions as it has), takes 'months' of that arm's forming months (at least one), and comes back with 'keep' of its experience (never less than a new corps'). It takes no orders meanwhile, and if it is not on its own soil when the months are up the retraining is cut short and the money is lost. 'sizes': a corps raised at the size the player picks, 'least' to 'most' divisions, each at its share of the arm's price; 'slower' more months for every division over the arm's own. 'traits': a corps that reaches 'minXp' (0.6 = Veteran) may take one specialty: 'gain' more strength where it applies, kept while its experience stays at or over 'keep'. A computer staff's veteran corps take theirs by where they stand; the player picks his.",
     retrain: { price: 0.6, months: 0.5, keep: 0.85, kinds: ["inf", "mtn", "mot", "arm"], from: ["inf", "mtn", "mot", "arm", "cav"] },
     sizes: { least: 1, most: 4, slower: 1 },
-    traits: { minXp: 0.6, keep: 0.4, gain: 0.15, list: { street: { name: "Street fighting", short: "Street fighters", card: "STREETS", text: "attacking or holding towns and city ground" }, river: { name: "River crossing", short: "River crossers", card: "RIVERS", text: "attacking over a river, by bridge or by boat" }, winter: { name: "Winter fighting", short: "Winter fighters", card: "WINTER", text: "attacking or holding on frozen ground" }, rough: { name: "Rough ground", short: "Hill and forest fighters", card: "ROUGH GROUND", text: "attacking or holding in forest, hills, mountains and marsh" } } }
+    traits: { minXp: 0.6, keep: 0.4, gain: 0.15, list: { street: { name: "Street fighting", short: "Street fighters", card: "STREETS", text: "attacking or holding towns and city ground" }, river: { name: "River crossing", short: "River crossers", card: "RIVERS", text: "attacking over a river, by bridge or by boat" }, winter: { name: "Winter fighting", short: "Winter fighters", card: "WINTER", text: "attacking or holding on frozen ground" }, rough: { name: "Rough ground", short: "Hill and forest fighters", card: "ROUGH GROUND", text: "attacking or holding in forest, hills, mountains and marsh" } } },
+    _about3: "The third three (Brian, 10 December 2026 13:26Z, 'yes to all'): 'habits': a corps that has just finished retraining fights its first battle the old way, 'mul' of its strength attacking and holding, unless its general knows the new arm (a leader of fast troops for tanks and motorised infantry, any other general for men on foot); after one battle, or 'months' months, it has learned. 'handDown': a retrained corps leaves its old arm's guns in the depot where it retrained; the next corps of that arm the player raises there within 'months' months costs 'off' less. 'groups': one of the player's corps lends one division to a corps of the other arm in the same province, tanks to men on foot or men on foot to tanks, to fight as a battle group; the lender keeps at least 'keep' divisions. The division counts with the battle group's combined arms and shares its losses and its drafts; it comes back when called back where both stand, and goes to the battle group for good if its own corps is lost.",
+    habits: { mul: 0.88, months: 6 },
+    handDown: { off: 0.3, months: 12 },
+    groups: { keep: 1, arms: ["arm"], foot: ["inf", "mtn", "mot", "cav"] }
   };
 
   // ../../data/campaign/depth.json
@@ -32592,7 +32596,8 @@
   var KINDS = Object.keys(KIND);
   var groundSays = (g2, r) => groundRules(g2) ? GROUND.says[steep(g2, r) ? "steep" : r.terrain] : "";
   var isFoot = (c, defending = false) => FOOT.has(c.kind) || defending && c.kind === "fort";
-  function combinedArms(g2, cs, r, defending) {
+  var lentDiv = (g2, c) => c.lent && g2.flags.open === 1 && g2.flags.battleGroups === 1 ? { kind: c.lent.kind, w: Math.min(1, Math.max(0, c.lent.rel * c.str)) } : null;
+  function combinedArms(g2, cs, r, defending, lentOk) {
     if (!groundRules(g2)) return null;
     let foot = 0, tanks = 0;
     for (const c of cs) {
@@ -32600,6 +32605,11 @@
       const w = c.divs * c.str;
       if (c.kind === "arm") tanks += w;
       else if (isFoot(c, defending)) foot += w;
+      const lent = lentDiv(g2, c);
+      if (lent && !(!defending && barredKind(g2, lent.kind, r)) && (!lentOk || lentOk(c, lent.kind))) {
+        if (lent.kind === "arm") tanks += lent.w;
+        else if (FOOT.has(lent.kind)) foot += lent.w;
+      }
     }
     if (tanks <= 0) return null;
     const A = GROUND.arms;
@@ -60336,7 +60346,7 @@
       const need = needsOf(g2, kind);
       const at4 = raiseSite(g2, nat, kind, sel);
       const where = at4 >= 0 ? g2.regions[at4].name : "";
-      const cost = corpsCost(g2, nat, kind);
+      const listed10 = corpsCost(g2, nat, kind), cost = handDownPrice(g2, nat, kind, at4, listed10);
       const held3 = gate(`corps:${kind}`);
       out.push({
         key: `corps:${kind}`,
@@ -60348,7 +60358,7 @@
         months: spec2.months,
         upkeep: budgeted(g2) ? corpsUpkeep(kind, spec2.divs) : 0,
         at: at4,
-        note: at4 < 0 ? "" : `Forms up at ${where}${need && at4 !== sel && r && canRaise(g2, nat, r) ? `: ${r.name} has not the ${plural4(need, "factory", "factories")} this needs` : ""}.`,
+        note: at4 < 0 ? "" : `Forms up at ${where}${need && at4 !== sel && r && canRaise(g2, nat, r) ? `: ${r.name} has not the ${plural4(need, "factory", "factories")} this needs` : ""}.${cost < listed10 ? ` Old guns wait in its depot: ${Math.round(HAND_DOWN.off * 100)}% off.` : ""}`,
         why: held3?.why ?? (at4 < 0 ? need ? `Needs a home province with ${plural4(need, "factory", "factories")}. Build factories in a city first.` : "There is no home ground left to raise troops on." : noMen(spec2.divs) ?? poor(cost)),
         ...held3 ? { tech: held3.tech } : {},
         ...menFor(spec2.divs)
@@ -63875,6 +63885,11 @@
         return `Retrained at ${at4} as ${RETRAINED_WORDS[n ?? 0] ?? "another arm"}.`;
       case "trait":
         return `Took up ${TRAIT_WORDS[n ?? 0] ?? "a battle specialty"} as its specialty, at ${at4}.`;
+      // (Release 2, unitcards.ts: battle groups, behind its switch.)
+      case "lentdiv":
+        return `Lent one of its divisions to ${corpsNamed(g2, n)} at ${at4}, to fight as a battle group.`;
+      case "gotdiv":
+        return `Took a division of ${corpsNamed(g2, n)} under its command at ${at4}, as a battle group.`;
       case "destroyed":
         return `Destroyed ${atIn("at")}.`;
       case "surrendered":
@@ -74387,7 +74402,7 @@
   var SHIP_LABEL = { bb: "Battleships", cv: "Carriers", ca: "Cruisers", dd: "Destroyers", ss: "Submarines" };
   var corpsUpkeep = (kind, divs, str = 1) => (BUDGET.upkeep.corps[kind] ?? BUDGET.upkeep.corps.inf) * divs * str;
   function upkeep(g2, nat) {
-    var _a;
+    var _a, _b;
     if (!budgeted(g2)) return [];
     const n = g2.nations[nat];
     const peace = n.atWar.length ? 1 : BUDGET.upkeep.peace;
@@ -74398,6 +74413,12 @@
       const row2 = land2[_a = c.kind] ?? (land2[_a] = { divs: 0, cost: 0 });
       row2.divs += c.divs;
       row2.cost += corpsUpkeep(c.kind, c.divs, c.str);
+      const lent = lentDiv(g2, c);
+      if (lent) {
+        const r24 = land2[_b = lent.kind] ?? (land2[_b] = { divs: 0, cost: 0 });
+        r24.divs += 1;
+        r24.cost += corpsUpkeep(lent.kind, 1, lent.w);
+      }
     }
     for (const kind of Object.keys(KIND_LABEL)) {
       const row2 = land2[kind];
@@ -74565,7 +74586,8 @@
     const n = g2.nations[nat];
     const spec2 = specOf(g2, kind);
     const r = g2.regions[region];
-    const cost = sized ? sized.cost : corpsCost(g2, nat, kind);
+    const listed10 = sized ? sized.cost : corpsCost(g2, nat, kind);
+    const cost = handDownPrice(g2, nat, kind, region, listed10);
     const divs = sized ? sized.divs : spec2?.divs ?? 0;
     if (!n.alive || !spec2 || !r || !canRaiseKind(g2, nat, r, kind) || n.pp < cost) return null;
     if (locked(g2, nat, `corps:${kind}`)) return null;
@@ -74577,6 +74599,7 @@
     const name = old ? old.name : isTeam({ kind }) ? teamName(g2, nat, kind) : corpsName(nat, kind, n.corpsNo++);
     const b = { id: g2.nextBuild++, what: "corps", kind, divs, name, region, ordered: g2.turn, eta: g2.turn + (sized ? sized.months : spec2.months), cost };
     if (old) b.revive = old.id;
+    if (cost < listed10) handDownTaken(g2, nat, b);
     n.queue.push(b);
     return b;
   }
@@ -74685,6 +74708,7 @@
     n.pp += n.queue[i].cost;
     if (n.queue[i].what === "corps" && n.queue[i].cost > 0) returnMen(g2, nat, n.queue[i].divs ?? 0);
     if (n.queue[i].vet !== void 0) vetCancelled(g2, nat, n.queue[i]);
+    if (n.queue[i].handDown !== void 0) handDownCancelled(g2, nat, n.queue[i]);
     if (n.queue[i].cadre !== void 0) {
     } else if (n.queue[i].elite) g2.flags[`elite:${nat}`] = (g2.flags[`elite:${nat}`] ?? 1) - 1;
     else if (n.queue[i].airborne) g2.flags[`para:${nat}`] = (g2.flags[`para:${nat}`] ?? 1) - 1;
@@ -75600,6 +75624,7 @@
     if ((keep3.elite ?? "") !== (gone.elite ?? "") || !!keep3.airborne !== !!gone.airborne) return "A special formation folds only into another of its own.";
     if ((keep3.vol ?? "") !== (gone.vol ?? "")) return "Volunteers fold only into a legion of their own country.";
     if (keep3.joint || gone.joint) return "A corps marching with an ally cannot be folded.";
+    if (keep3.lent || gone.lent || keep3.lending !== void 0 || gone.lending !== void 0) return "One of them is part of a battle group: call the lent division back first.";
     if (atItsPost(keep3) || atItsPost(gone)) return postWords(atItsPost(keep3) ? keep3 : gone, "post") ?? "It takes no orders.";
     if (keep3.leave !== void 0 || gone.leave !== void 0) return "A corps at home cannot be folded.";
     if (!keep3.supplied || !gone.supplied) return "Cut off, the cadre has no way home.";
@@ -84085,6 +84110,7 @@
     if (c.leave !== void 0) return "It is at home, out of the line, already.";
     if (c.joint !== void 0) return "It marches with an ally's army, and takes that army's orders.";
     if (c.job) return "Its engineers have work in hand here.";
+    if (c.lent || c.lending !== void 0) return "It fights as part of a battle group: call the lent division back first.";
     if (!atHome(g2, c)) return "Retraining is done at home: the corps must stand on its own country's soil.";
     if (inLine2(g2, c)) return "It stands in the line, face to face with the enemy: pull it back from the front first.";
     if (c.town !== void 0) return "A garrison keeps to its town: order it out to take the field first.";
@@ -84138,11 +84164,18 @@
     }
     if (g2.turn < r.eta) return true;
     const t = retrainTerms(g2, c, r.to);
+    const was = c.kind;
     delete c.retrain;
     c.kind = r.to;
     if (t) c.xp = t.xp;
     noteCorps(g2, c, "retrained", c.reg, Math.max(0, RETRAINED.indexOf(r.to)));
-    if (c.nat === g2.human) headline(g2, "info", `${c.name} has finished retraining at ${place3} as ${to}. It keeps its name and its record, ${grade(c.xp).toLowerCase()}, and is ready for orders.`, c.nat, c.reg);
+    if (oldHabitsOn(g2)) c.habit = { was, turn: g2.turn };
+    leaveGuns(g2, c, was);
+    if (c.nat === g2.human) {
+      const habit = habitMul(g2, c) < 1 ? ` It fights its first battle the old way, unless a general who knows ${to} leads it.` : "";
+      const guns2 = depotAt(g2, c.nat, was, c.reg) === g2.turn ? ` Its old guns wait in the depot: the next corps of ${ARM_WORDS[was] ?? "its old arm"} raised there costs ${Math.round(HAND_DOWN.off * 100)}% less.` : "";
+      headline(g2, "info", `${c.name} has finished retraining at ${place3} as ${to}. It keeps its name and its record, ${grade(c.xp).toLowerCase()}, and is ready for orders.${habit}${guns2}`, c.nat, c.reg);
+    }
     return false;
   }
   function sizeTerms(g2, nat, kind, divs) {
@@ -84154,14 +84187,15 @@
       months: spec2.months + Math.max(0, divs - spec2.divs) * SIZES2.slower
     };
   }
-  function whyNoSize(g2, nat, kind, divs) {
+  function whyNoSize(g2, nat, kind, divs, region = -1) {
     if (!ownCorpsOn(g2)) return "Building your own corps is switched off in Options.";
     if (!mine3(g2, nat)) return "Only your own corps can be built to size.";
     if (isTeam({ kind }) || kind === "fort") return "A support team is one brigade.";
     if (!specOf(g2, kind)) return "That arm cannot be raised.";
     if (!Number.isInteger(divs) || divs < SIZES2.least || divs > SIZES2.most) return `A corps has ${SIZES2.least} to ${SIZES2.most} divisions.`;
     const t = sizeTerms(g2, nat, kind, divs);
-    if (g2.nations[nat].pp < t.cost) return `A corps of ${divs} division${divs === 1 ? "" : "s"} costs ${money3(t.cost)}; the treasury has ${money3(g2.nations[nat].pp)}.`;
+    const cost = handDownPrice(g2, nat, kind, region, t.cost);
+    if (g2.nations[nat].pp < cost) return `A corps of ${divs} division${divs === 1 ? "" : "s"} costs ${money3(cost)}; the treasury has ${money3(g2.nations[nat].pp)}.`;
     if (menLeft(g2, nat) < divs - 1e-9) return `The reserve of men cannot fill ${divs} divisions.`;
     return null;
   }
@@ -84169,14 +84203,14 @@
     const spec2 = specOf(g2, kind);
     if (!spec2) return null;
     if (divs === spec2.divs) return orderCorps(g2, nat, kind, region);
-    if (whyNoSize(g2, nat, kind, divs) !== null) return null;
+    if (whyNoSize(g2, nat, kind, divs, region) !== null) return null;
     return orderCorps(g2, nat, kind, region, void 0, sizeTerms(g2, nat, kind, divs));
   }
   function orderVetSized(g2, nat, kind, region, divs) {
     const spec2 = specOf(g2, kind);
     if (!spec2) return null;
     if (divs === spec2.divs) return orderVetCorps(g2, nat, kind, region);
-    if (whyNoSize(g2, nat, kind, divs) !== null) return null;
+    if (whyNoSize(g2, nat, kind, divs, region) !== null) return null;
     return orderVetCorps(g2, nat, kind, region, sizeTerms(g2, nat, kind, divs));
   }
   var TRAIT_KEYS = Object.keys(TRAITS2.list);
@@ -84242,6 +84276,183 @@
   function traitNamesOf(g2, cs, mul2) {
     return cs.filter((c) => mul2(c) > 1).map((c) => `${c.name} (${TRAITS2.list[traitOf(g2, c)]?.short.toLowerCase() ?? "specialists"})`);
   }
+  var HABITS = unitcards_default.habits;
+  var HAND_DOWN = unitcards_default.handDown;
+  var GROUPS = unitcards_default.groups;
+  var oldHabitsOn = (g2) => g2.flags.open === 1 && g2.flags.oldHabits === 1;
+  var handDownOn = (g2) => g2.flags.open === 1 && g2.flags.handDown === 1;
+  var battleGroupsOn = (g2) => g2.flags.open === 1 && g2.flags.battleGroups === 1;
+  function setOldHabits(g2, on2) {
+    if (g2.flags.open !== 1) return false;
+    g2.flags.oldHabits = on2 ? 1 : 0;
+    return oldHabitsOn(g2);
+  }
+  function setHandDown(g2, on2) {
+    if (g2.flags.open !== 1) return false;
+    g2.flags.handDown = on2 ? 1 : 0;
+    return handDownOn(g2);
+  }
+  function setBattleGroups(g2, on2) {
+    if (g2.flags.open !== 1) return false;
+    if (!on2) {
+      for (const c of [...g2.corps]) if (c.lent) endGroup(g2, c, false);
+    }
+    g2.flags.battleGroups = on2 ? 1 : 0;
+    return battleGroupsOn(g2);
+  }
+  var MEN_WORDS = { inf: "infantrymen", mtn: "mountain men", mot: "lorried infantry", arm: "tank crews", cav: "cavalrymen" };
+  function knowsArm(g2, c) {
+    const gen = generalOf(g2, c);
+    if (!gen) return false;
+    if (!KIND[c.kind].mobile) return true;
+    return gen.rec.fast > 0 || gen.traits.some((t) => COMMAND.traits[t]?.mobile);
+  }
+  var habitMul = (g2, c) => c.habit && oldHabitsOn(g2) && !knowsArm(g2, c) ? HABITS.mul : 1;
+  var habitNamesOf = (g2, cs) => cs.filter((c) => habitMul(g2, c) < 1).map((c) => `${c.name} (${MEN_WORDS[c.habit.was] ?? "old hands"} new to ${ARM_WORDS[c.kind] ?? "the arm"})`);
+  function habitMonth(g2, c) {
+    if (!c.habit) return;
+    if (!c.fought && g2.turn - c.habit.turn < HABITS.months) return;
+    const fought2 = c.fought;
+    delete c.habit;
+    if (fought2 && c.nat === g2.human && oldHabitsOn(g2)) headline(g2, "info", `${c.name} has its first battle as ${ARM_WORDS[c.kind] ?? "its new arm"} behind it: the old habits are gone.`, c.nat, c.reg);
+  }
+  var depotKey = (nat, region, kind) => `hd:${nat}:${region}:${kind}`;
+  function depotAt(g2, nat, kind, region) {
+    if (!handDownOn(g2) || region < 0) return null;
+    const t = g2.flags[depotKey(nat, region, kind)];
+    const r = g2.regions[region];
+    if (t === void 0 || !r || r.ctrl !== nat || g2.turn - t >= HAND_DOWN.months) return null;
+    return t;
+  }
+  var handDownPrice = (g2, nat, kind, region, cost) => cost > 0 && depotAt(g2, nat, kind, region) !== null ? tenth2(cost * (1 - HAND_DOWN.off)) : cost;
+  function handDownTaken(g2, nat, b) {
+    const t = depotAt(g2, nat, b.kind ?? "", b.region);
+    if (t === null) return;
+    b.handDown = t;
+    delete g2.flags[depotKey(nat, b.region, b.kind ?? "")];
+  }
+  function handDownCancelled(g2, nat, b) {
+    if (b.handDown === void 0) return;
+    g2.flags[depotKey(nat, b.region, b.kind ?? "")] = b.handDown;
+  }
+  function leaveGuns(g2, c, was) {
+    if (!handDownOn(g2) || c.nat !== g2.human) return;
+    g2.flags[depotKey(c.nat, c.reg, was)] = g2.turn;
+  }
+  var TANKS = new Set(GROUPS.arms);
+  var FOOT_ARMS = new Set(GROUPS.foot);
+  var pairs = (a, b) => TANKS.has(a) && FOOT_ARMS.has(b) || FOOT_ARMS.has(a) && TANKS.has(b);
+  var DIV_WORDS = { inf: "infantry", mtn: "mountain", mot: "motorised", arm: "tank", cav: "cavalry" };
+  function whyNotGrouped(g2, c) {
+    if (c.dead || !mine3(g2, c.nat)) return "Only your own corps make battle groups.";
+    if (!TANKS.has(c.kind) && !FOOT_ARMS.has(c.kind)) return "A battle group is tanks with men on foot.";
+    if (c.retrain) return "It is retraining.";
+    if (c.school) return "It is at the battle schools this month.";
+    if (c.leave !== void 0) return "It is at home, out of the line.";
+    if (c.town !== void 0) return "A garrison keeps to its town: order it out to take the field first.";
+    if (c.joint !== void 0) return "It marches with an ally's army, and takes that army's orders.";
+    if (c.vol || c.raised) return "It answers to another country's army.";
+    return null;
+  }
+  function whyNoLend(g2, c, to) {
+    if (!battleGroupsOn(g2)) return "Battle groups are switched off in Options.";
+    const own = whyNotGrouped(g2, c);
+    if (own) return own;
+    if (c.lending !== void 0) return `It has lent a division to ${g2.corps.find((x) => x.id === c.lending)?.name ?? "another corps"} already.`;
+    if (c.lent) return "It has a division of another arm with it already.";
+    if (c.divs < GROUPS.keep + 1) return "It has only one division: none to spare.";
+    if (!to) return null;
+    if (to.id === c.id) return "A corps cannot lend to itself.";
+    const theirs = whyNotGrouped(g2, to);
+    if (theirs) return `${to.name}: ${theirs[0].toLowerCase()}${theirs.slice(1)}`;
+    if (!pairs(c.kind, to.kind)) return "A battle group is tanks with men on foot: these two are not.";
+    if (to.reg !== c.reg) return "The two corps must stand in the same province.";
+    if (to.lent) return `${to.name} has a division of another arm with it already.`;
+    if (to.lending !== void 0) return `${to.name} has lent one of its own divisions.`;
+    return null;
+  }
+  var lendTargets = (g2, c) => whyNoLend(g2, c) ? [] : g2.regions[c.reg]?.units.filter((x) => x !== c && whyNoLend(g2, c, x) === null) ?? [];
+  function orderLend(g2, id, toId) {
+    const c = g2.corps.find((x) => x.id === id && !x.dead), to = g2.corps.find((x) => x.id === toId && !x.dead);
+    if (!c || !to) return "There is no such corps.";
+    const why = whyNoLend(g2, c, to);
+    if (why) return why;
+    const name = divisionsOf(g2, c)[c.divs - 1]?.name ?? `${DIV_WORDS[c.kind] ?? "lent"} division`;
+    c.divs -= 1;
+    c.lending = to.id;
+    to.lent = { from: c.id, kind: c.kind, rel: c.str / Math.max(0.05, to.str), xp: c.xp, turn: g2.turn, name };
+    noteCorps(g2, c, "lentdiv", c.reg, to.id);
+    noteCorps(g2, to, "gotdiv", to.reg, c.id);
+    return null;
+  }
+  var lentStr = (c) => c.lent ? Math.min(1, Math.max(0, c.lent.rel * c.str)) : 0;
+  function takeIn(c, str, xp) {
+    c.str = (c.str * c.divs + str) / (c.divs + 1);
+    c.xp = (c.xp * c.divs + xp) / (c.divs + 1);
+    c.divs += 1;
+  }
+  function endGroup(g2, c, gone) {
+    if (c.lending !== void 0) {
+      const to = g2.corps.find((x) => x.id === c.lending && x !== c && !x.dead);
+      delete c.lending;
+      if (to?.lent && to.lent.from === c.id) {
+        const str = lentStr(to), xp = to.lent.xp;
+        delete to.lent;
+        if (gone) takeIn(to, str, xp);
+        else takeIn(c, str, xp);
+      }
+    }
+    if (c.lent) {
+      const from2 = g2.corps.find((x) => x.id === c.lent.from && x !== c && !x.dead);
+      const str = lentStr(c), xp = c.lent.xp;
+      delete c.lent;
+      if (from2 && from2.lending === c.id) {
+        delete from2.lending;
+        if (!gone || from2.reg === c.reg && str >= 0.1) takeIn(from2, str, xp);
+      }
+    }
+  }
+  function groupOf(g2, c) {
+    const to = c.lending !== void 0 ? g2.corps.find((x) => x.id === c.lending && !x.dead) : c.lent ? c : void 0;
+    const from2 = c.lent ? g2.corps.find((x) => x.id === c.lent.from && !x.dead) : c.lending !== void 0 ? c : void 0;
+    return to?.lent && from2 && from2.lending === to.id && to.lent.from === from2.id ? { from: from2, to } : null;
+  }
+  function whyNoCallBack(g2, c) {
+    const pair2 = c.nat === g2.human ? groupOf(g2, c) : null;
+    if (!pair2) return "It is not part of a battle group.";
+    const { from: from2, to } = pair2;
+    if (from2.reg !== to.reg) return `The division comes back where both stand: ${from2.name} is at ${g2.regions[from2.reg]?.name ?? "another place"}.`;
+    return null;
+  }
+  function orderCallBack(g2, id) {
+    const c = g2.corps.find((x) => x.id === id && !x.dead);
+    if (!c) return "There is no such corps.";
+    const why = whyNoCallBack(g2, c);
+    if (why) return why;
+    endGroup(g2, groupOf(g2, c).to, false);
+    return null;
+  }
+  function groupLine(g2, c) {
+    const pair2 = groupOf(g2, c);
+    if (!pair2 || !c.lent && c.lending === void 0) return "";
+    return c.lent ? `Battle group: the ${pair2.to.lent.name} of ${pair2.from.name} fights with it.` : `Lent the ${pair2.to.lent.name} to ${pair2.to.name}, as a battle group.`;
+  }
+  function groupMonth(g2, c) {
+    if (c.lent && !g2.corps.some((x) => x.id === c.lent.from && !x.dead && x.lending === c.id)) delete c.lent;
+    if (c.lending !== void 0 && !g2.corps.some((x) => x.id === c.lending && !x.dead && x.lent?.from === c.id)) delete c.lending;
+  }
+  function lentShare(g2, c, arm2) {
+    const ld = lentDiv(g2, c);
+    if (!ld || !c.lent) return 0;
+    const kit = (k) => techMul(g2, c.nat, k === "arm" || k === "mot" ? "armour" : "infantry");
+    const own = c.divs * c.str * (0.85 + 0.4 * c.xp) * kit(c.kind) * arm2(c.kind);
+    if (own <= 1e-9) return 0;
+    return ld.w * (0.85 + 0.4 * c.lent.xp) * kit(ld.kind) * arm2(ld.kind) / own;
+  }
+  var groupNamesOf = (g2, cs) => cs.filter((c) => lentDiv(g2, c)).map((c) => {
+    const word3 = DIV_WORDS[c.lent.kind] ?? "lent";
+    return `${c.name} with ${/^[aeiou]/.test(word3) ? "an" : "a"} ${word3} division of ${g2.corps.find((x) => x.id === c.lent.from)?.name ?? "another corps"}`;
+  });
 
   // ../../src/battle/land/wrecks.ts
   var AFV_PER_DIV = { arm: 150, mot: 40 };
@@ -86227,7 +86438,7 @@
   var depotKeys = [];
   var storesKeys = [];
   var storesByKeys = [];
-  var depotKey = (id) => depotKeys[id] ?? (depotKeys[id] = "depot:" + id);
+  var depotKey2 = (id) => depotKeys[id] ?? (depotKeys[id] = "depot:" + id);
   var storesKey = (id) => storesKeys[id] ?? (storesKeys[id] = `stores:${id}`);
   var storesByKey = (id) => storesByKeys[id] ?? (storesByKeys[id] = `stores:by:${id}`);
   var storesHeldKey = (id) => `stores:held:${id}`;
@@ -86304,7 +86515,7 @@
       if (field4) own[r.id] = numberOf(r.ctrl);
       if (long.includes(r.owner)) deep[r.id] = 1;
       sand[r.id] = (r.overseas ? 1 : 0) | (sandRules(r) ? 2 : 0);
-      if (r.port || r.ctrl === r.owner && (r.cap || r.fac >= 3 || !!g2.flags[depotKey(r.id)])) {
+      if (r.port || r.ctrl === r.owner && (r.cap || r.fac >= 3 || !!g2.flags[depotKey2(r.id)])) {
         sources.push(r.id);
         sourceRoad.push(k);
         (sourcesBy[k] ?? (sourcesBy[k] = [])).push(r.id);
@@ -86495,7 +86706,7 @@
         const r = g2.regions[at4];
         const shut = !!field4 && field4[r.id] !== r.ctrl;
         const home2 = !shut && r.ctrl === id && r.owner === id;
-        const depot = home2 && (r.cap || r.fac >= 3 || !!g2.flags[depotKey(r.id)]);
+        const depot = home2 && (r.cap || r.fac >= 3 || !!g2.flags[depotKey2(r.id)]);
         let quay = !!open3 && r.port && r.seas.some((z) => open3[z]);
         let by2 = quay ? 1 : 0;
         if (!quay && !shut && r.overseas && r.port && r.ctrl !== id && (quay = feeds(r.ctrl, id, r))) by2 = 2;
@@ -86817,7 +87028,7 @@
     const aN = new Set(attackers2.map((c) => c.nat)), dN = new Set(defenders.map((c) => c.nat));
     if (town && !dN.size) dN.add(target.ctrl);
     const served = !!target.fort && (dN.size ? [...dN].some((d) => worksFor(g2, target, d)) : worksFor(g2, target, target.ctrl));
-    const defHasArmor = defenders.some((d) => d.kind === "arm");
+    const defHasArmor = defenders.some((d) => d.kind === "arm" || lentDiv(g2, d)?.kind === "arm");
     const openDesert = !town && target.terrain === DESERT.terrain && !target.fort && attackers2.some((c) => KIND[c.kind].mobile);
     let turned = false, turnedTo = 1, fewGuns = false;
     const tempo = [...dN].some((d) => freshOffensive(g2, attNat, d)) || freshOffensive(g2, attNat, target.ctrl);
@@ -86837,7 +87048,7 @@
     const morUp = morA ? Math.min(TEAMS.card.mor.most, TEAMS.card.mor.perDiv * morA) : 0;
     const wide3 = groundRules(g2);
     const land2 = opts.sea === void 0;
-    const armsA = wide3 ? combinedArms(g2, land2 ? attackers2.filter((c) => !noCrossing(g2, c.kind, c.reg, target.id)) : attackers2, target, false) : null, armsD = wide3 && !town ? combinedArms(g2, defenders, target, true) : null;
+    const armsA = wide3 ? combinedArms(g2, land2 ? attackers2.filter((c) => !noCrossing(g2, c.kind, c.reg, target.id)) : attackers2, target, false, land2 ? (c, k) => !noCrossing(g2, k, c.reg, target.id) : void 0) : null, armsD = wide3 && !town ? combinedArms(g2, defenders, target, true) : null;
     let tooSteep = 0, noBridge = 0, overBridges = 0, inBoats = 0, sneaked = false, giftA = 1, giftD = 1, shortA = 1, shortD = 1, spied = "", streets = false;
     let spentA = 0, spentD = 0;
     let specA = 1, specD = 1;
@@ -86866,6 +87077,20 @@
     const rushed = town && g2.flags[`siege:${target.id}`] === g2.turn ? SIEGE.assault.hasty[townSize(g2, target)] : 1;
     const hasty = rushed < 1;
     const flak = town ? townFlakCut(g2, target) : 0;
+    let habA = 1, habD = 1;
+    const grpA = [], grpD = [];
+    const armAt = (k) => {
+      let m = KIND[k].atk * groundAttack(g2, k, target) * (armsA ? k === "arm" ? armsA.armour : isFoot({ kind: k }) ? armsA.infantry : 1 : 1) * (tempo && KIND[k].mobile ? 1.2 : 1);
+      if (k !== "arm") return m;
+      if (town) return m * SIEGE.assault.armour * (flak > 0 ? 1 - flak : 1);
+      if (target.terrain === "mountain" || target.terrain === "urban" || target.terrain === "marsh") return m * 0.6;
+      if (at4 ? at4.strength < 1 : !defHasArmor) m *= 1 + 0.25 * (at4 ? 1 - at4.strength : 1);
+      if (at4 && at4.alone > 0) {
+        const old = armsA ? armsA.alone : 1;
+        if (1 - at4.alone < old) m *= (1 - at4.alone) / old;
+      }
+      return m;
+    };
     for (const c of attackers2) {
       if (wide3 && barred(g2, c, target)) {
         tooSteep++;
@@ -86893,6 +87118,11 @@
           }
         }
         if (mined !== 1) p *= mined;
+        const lent = lentDiv(g2, c);
+        if (lent && !barredKind(g2, lent.kind, target) && !(land2 && noCrossing(g2, lent.kind, c.reg, target.id))) {
+          p *= 1 + lentShare(g2, c, armAt);
+          grpA.push(c);
+        }
       }
       if (c.kind === "arm") {
         if (town) {
@@ -86937,6 +87167,13 @@
         if (spec2 !== 1) {
           p *= spec2;
           specA = Math.max(specA, spec2);
+        }
+      }
+      if (c.habit) {
+        const old = habitMul(g2, c);
+        if (old !== 1) {
+          p *= old;
+          habA = Math.min(habA, old);
         }
       }
       if (wide3) {
@@ -87010,6 +87247,7 @@
     const crewWalls = town && served && target.fort && fortRows(g2) ? 1 + (FORT_MUL[target.fort.lv] - 1) * (1 - breachOf(g2, target)) * (1 - clamp(breach2 ? 1 - (1 - soften) * (1 - breach2) : soften, 0, 1)) : 0;
     let crewP = 0, townP = 0;
     let D2 = 0, thin = 1, readyD = 0, dugD = 0, worksD = 0, tiredD = 0, tiredMost = 0;
+    const armHeld = (k) => KIND[k].def * (town ? 1 : groundDefence(g2, k, target) * (armsD ? k === "arm" ? armsD.armour : isFoot({ kind: k }, true) ? armsD.infantry : 1 : 1));
     let coastOut = false;
     for (const d of defenders) {
       if (d.bookCoast && !town && opts.sea === void 0 && target.fort && !fortFaced) {
@@ -87028,6 +87266,13 @@
         const suits = groundDefence(g2, d.kind, target);
         if (suits !== 1) p *= suits;
         if (armsD) p *= d.kind === "arm" ? armsD.armour : isFoot(d, true) ? armsD.infantry : 1;
+      }
+      if (wide3) {
+        const lent = lentDiv(g2, d);
+        if (lent) {
+          p *= 1 + lentShare(g2, d, armHeld);
+          grpD.push(d);
+        }
       }
       if (d.dug) {
         const dug = wide3 ? 1 + (DUG_IN - 1) * Math.min(1, Math.max(0, (d.dugFor ?? 1) - wornBy)) : DUG_IN;
@@ -87084,6 +87329,13 @@
         if (spec2 !== 1) {
           p *= spec2;
           specD = Math.max(specD, spec2);
+        }
+      }
+      if (d.habit) {
+        const old = habitMul(g2, d);
+        if (old !== 1) {
+          p *= old;
+          habD = Math.min(habD, old);
         }
       }
       if (wide3) {
@@ -87413,6 +87665,22 @@
         effect: [specA > 1 ? `Attack up ${Math.round((specA - 1) * 100)}% for those corps` : "", specD > 1 ? `${specA > 1 ? "defence" : "Defence"} up ${Math.round((specD - 1) * 100)}% for those corps` : ""].filter(Boolean).join(", ")
       });
     }
+    if (habA < 1 || habD < 1) {
+      const a = habA < 1 ? habitNamesOf(g2, attackers2) : [], d = habD < 1 ? habitNamesOf(g2, defenders) : [];
+      lines2.push({
+        label: "Old habits",
+        value: [a.length ? `Attacking: ${a.join(", ")}` : "", d.length ? `Defending: ${d.join(", ")}` : ""].filter(Boolean).join(". "),
+        effect: [habA < 1 ? `Attack down ${Math.round((1 - habA) * 100)}% for those corps` : "", habD < 1 ? `${habA < 1 ? "defence" : "Defence"} down ${Math.round((1 - habD) * 100)}% for those corps` : ""].filter(Boolean).join(", ")
+      });
+    }
+    if (grpA.length || grpD.length) {
+      const a = groupNamesOf(g2, grpA), d = groupNamesOf(g2, grpD);
+      lines2.push({
+        label: "Battle groups",
+        value: [a.length ? `Attacking: ${a.join(", ")}` : "", d.length ? `Defending: ${d.join(", ")}` : ""].filter(Boolean).join(". "),
+        effect: "Each lent division fights beside its battle group and counts with it for combined arms"
+      });
+    }
     if (shortA < 1 || shortD < 1) {
       const worst = (cs) => {
         let fuel = 1, sup = 1;
@@ -87508,6 +87776,7 @@
     return { name: c.name, nat: c.nat, kind: c.kind, divs: c.divs, men: men(c), lost: 0, fate: "" };
   }
   function removeCorps(g2, c) {
+    if (c.lent || c.lending !== void 0) endGroup(g2, c, true);
     c.dead = true;
     if (farOn(g2)) witherDrop(g2, c, true);
     const gen = generalOf(g2, c);
@@ -89299,6 +89568,7 @@
     if (!g2.atSea.length) delete g2.atSea;
   }
   function putToSea(g2, c, to, months4) {
+    if (c.lent || c.lending !== void 0) endGroup(g2, c, false);
     const gen = generalOf(g2, c);
     if (gen) {
       gen.corps = -1;
@@ -90225,6 +90495,8 @@
       const schooled = schoolMonth(g2, c, knew);
       wearMonth(g2, c, had, schooled);
       wornMonth(g2, c);
+      habitMonth(g2, c);
+      groupMonth(g2, c);
       const training2 = retrainMonth(g2, c);
       traitMonth(g2, c, knew);
       c.fought = false;
@@ -91393,14 +91665,14 @@
         };
         const right2 = runs(ends[-1]), left = runs(ends[1]);
         pieces.push([...right2, ...left].map((o) => o.cells));
-        const pairs2 = [];
+        const pairs3 = [];
         right2.forEach((a, ia) => left.forEach((b, ib) => {
           const d = Math.abs(a.s - b.s);
-          if (d <= 6 * hw + 2 * cell) pairs2.push([d, ia, ib]);
+          if (d <= 6 * hw + 2 * cell) pairs3.push([d, ia, ib]);
         }));
-        pairs2.sort((p, q) => p[0] - q[0] || p[1] - q[1] || p[2] - q[2]);
+        pairs3.sort((p, q) => p[0] - q[0] || p[1] - q[1] || p[2] - q[2]);
         const usedR = /* @__PURE__ */ new Set(), usedL = /* @__PURE__ */ new Set();
-        for (const [, ia, ib] of pairs2) {
+        for (const [, ia, ib] of pairs3) {
           if (usedR.has(ia) || usedL.has(ib)) continue;
           usedR.add(ia);
           usedL.add(ib);
@@ -92358,9 +92630,13 @@
     const kit = { ...done.includes(T.antiTank) ? { atGuns: true } : {}, ...done.includes(T.tankDestroyers) ? { atTd: true } : {}, ...done.includes(T.handHeld) ? { atHand: true } : {} };
     return Object.keys(kit).length ? { kit } : {};
   }
-  function sideOf7(g2, nat, cs, weigh3, crosses2) {
+  var lentForce = (c) => -5e5 - c.id;
+  var lentWeights = (g2, cs, weigh3, arm2) => cs.map((c) => lentDiv(g2, c) ? weigh3(c) * lentShare(g2, c, arm2) : 0);
+  var sideWeight = (g2, cs, weigh3, arm2) => cs.reduce((a, c) => a + weigh3(c), 0) + lentWeights(g2, cs, weigh3, arm2).reduce((a, b) => a + b, 0);
+  function sideOf7(g2, nat, cs, weigh3, arm2, crosses2) {
     const N = g2.nations[nat];
-    const w = cs.map(weigh3), tot = w.reduce((a, b) => a + b, 0) || 1;
+    const w = cs.map(weigh3), lent = lentWeights(g2, cs, weigh3, arm2);
+    const tot = w.reduce((a, b) => a + b, 0) + lent.reduce((a, b) => a + b, 0) || 1;
     const forces2 = cs.map((c, i) => ({
       corps: c.id,
       name: c.name,
@@ -92385,6 +92661,28 @@
       ...c.fresh ? { fresh: c.fresh } : {},
       ...pierceKit(g2, c)
     }));
+    for (let i = cs.length - 1; i >= 0; i--) {
+      const c = cs[i], ld = lentDiv(g2, c);
+      if (!ld || !c.lent || !(lent[i] > 0)) continue;
+      const menOf = Math.round(ld.w * MEN_PER_DIV);
+      forces2.splice(i + 1, 0, {
+        corps: lentForce(c),
+        name: c.lent.name,
+        nat: c.nat,
+        kind: ld.kind,
+        divs: 1,
+        men: menOf,
+        str: ld.w,
+        org: c.org,
+        xp: c.lent.xp,
+        ...c.mor !== void 0 ? { mor: c.mor } : {},
+        ...c.dug ? { dug: true } : {},
+        divisions: [{ name: c.lent.name, short: c.lent.name.replace(" Division", ""), str: ld.w, xp: c.lent.xp, men: menOf }],
+        share: lent[i] / tot,
+        battles: 0,
+        ...crosses2 && !crosses2(c) ? { cross: false } : {}
+      });
+    }
     const lead2 = cs.map((c) => generalOf(g2, c)).filter((x) => !!x).sort((a, b) => b.level - a.level)[0] ?? null;
     const doctrine = techRules(g2) ? DOCTRINES.filter((id) => !!N?.tech?.done.includes(id)) : [];
     return {
@@ -92448,6 +92746,7 @@
     const band2 = oddsBand(g2, a.defenders, a.odds, target.id, g2.human);
     const cardAir = a.air;
     const weighDef = (c) => corpsBase(g2, c) * KIND[c.kind].def * (1 + 0.25 * Math.min(1, worksOf(c)));
+    const atkArm = (k) => KIND[k].atk, defArm = (k) => KIND[k].def;
     const t = {
       domain: "land",
       kind: "field",
@@ -92458,8 +92757,8 @@
       place: place3,
       // The card's river line counts the corps that cross as those with the river between them and the place (assess in
       // game.ts): the field lays the river before those, and no others.
-      att: { ...sideOf7(g2, attNat, going, (c) => corpsBase(g2, c) * KIND[c.kind].atk, crossing2 ? (c) => !!riverBetween(g2, c.reg, target.id) : void 0), ...onCall(cardAir?.att) },
-      def: { ...withGuard(g2, target, a.guard ?? 0, a.defenders.reduce((s, c) => s + weighDef(c), 0), sideOf7(g2, defNat, a.defenders, weighDef)), ...onCall(cardAir?.def) },
+      att: { ...sideOf7(g2, attNat, going, (c) => corpsBase(g2, c) * KIND[c.kind].atk, atkArm, crossing2 ? (c) => !!riverBetween(g2, c.reg, target.id) : void 0), ...onCall(cardAir?.att) },
+      def: { ...withGuard(g2, target, a.guard ?? 0, sideWeight(g2, a.defenders, weighDef, defArm), sideOf7(g2, defNat, a.defenders, weighDef, defArm)), ...onCall(cardAir?.def) },
       reckoning: { A: a.A, D: a.D, odds: a.odds, dice: [a.dice[0], a.dice[1]], even: evenOdds(a.dice), ...a.luck ? { luck: [a.luck[0], a.luck[1]] } : {}, ...band2.exact ? {} : { seen: band2.mid }, ...a.teamFire ? { teamFire: { att: a.teamFire.att, def: a.teamFire.def } } : {} },
       // (Support teams on the card, release 2 behind `teams`: the card's term for them rides with the reckoning, so the field
       // lays its blocks at the power before it: Reckoning.teamFire, read by sim.ts only when own-team blocks are on the ticket.)
@@ -94528,16 +94827,16 @@
 
   // ../../src/battle/land/crew-names.ts
   var same3 = (xs) => xs.map((name) => ({ name, en: name }));
-  var pairs = (xs) => xs.map(([name, en]) => ({ name, en }));
+  var pairs2 = (xs) => xs.map(([name, en]) => ({ name, en }));
   var CREW_NAMES = {
     USA: same3(["Alabama Belle", "Ace High", "Atlas", "Buckeye", "Blue Ridge Rambler", "Brass Hat", "Cactus Kate", "Cornhusker", "Cyclone", "Dakota Dust", "Desert Rose", "Dixie Doodle", "Erie Lass", "Eight Ball", "Jersey Lightning", "Lone Star Lady", "Lucky Seven", "Ozark Queen", "Prairie Fire", "Texas Twister"]),
     UK: same3(["Agincourt", "Ardent", "Aberdour", "Badger", "Bramble", "Kent Lass", "Wolfhound", "Cheshire Cat", "Clydesdale", "Cormorant", "Doughty", "Dorset Lad", "Hambledon", "Heather", "Kestrel", "Moorhen", "Wayfarer", "Stalwart", "Tynesider", "Moorland"]),
     FRA: same3(["Aunis", "Quercy", "Vivarais", "Rouergue", "Limousin", "Morvan", "Durance", "Ardèche", "Vézère", "Loing", "Autan", "Bise", "Orage", "Grêle", "Sologne", "Camargue", "Cévennes", "Margeride", "Bigorre", "Dombes"]),
-    SOV: pairs([["Za Rodinu", "For the Motherland"], ["Mstitel", "Avenger"], ["Smelyy", "Bold"], ["Vpered na zapad", "Forward to the West"], ["Za nashu Moskvu", "For our Moscow"], ["Za Odessu", "For Odessa"], ["Bogatyr", "Warrior of the old tales"], ["Sokol", "Falcon"], ["Burya", "Storm"], ["Molniya", "Lightning"], ["Podarok frontu", "A gift to the front"], ["Kolkhoznik", "The collective farmer"], ["Ne otstupim", "We will not retreat"], ["Pobeda", "Victory"], ["Sibiryak", "The Siberian"], ["Volga", "Volga"], ["Groza", "Thunderstorm"], ["Druzhba", "Friendship"], ["Za Tulu", "For Tula"], ["Ural", "Ural"]]),
-    GER: pairs([["Liesel", "Liesel"], ["Gretl", "Gretl"], ["Annemie", "Annemie"], ["Bärbel", "Bärbel"], ["Rübezahl", "Mountain spirit of the old tales"], ["Gewitter", "Thunderstorm"], ["Hagelschlag", "Hailstorm"], ["Stier", "Bull"], ["Igel", "Hedgehog"], ["Kuckuck", "Cuckoo"], ["Heimweh", "Homesick"], ["Schwarzwald", "Black Forest"], ["Allgäu", "Allgäu"], ["Waldschrat", "Forest goblin"], ["Kleiner Bär", "Little bear"], ["Spätzle", "Noodles"], ["Wetterhexe", "Weather witch"], ["Dickhäuter", "Thick-skin"], ["Feldmaus", "Field mouse"], ["Nebelkrähe", "Hooded crow"]]),
-    ITA: pairs([["Rosina", "Rosina"], ["Ninetta", "Ninetta"], ["Vesuvio", "Vesuvius"], ["Etna", "Etna"], ["Tuono", "Thunder"], ["Leone", "Lion"], ["Cicala", "Cicada"], ["Grillo", "Cricket"]]),
-    JAP: pairs([["Inoshishi", "Boar"], ["Washi", "Eagle"], ["Hōō", "Phoenix"], ["Fūjin", "Wind spirit"], ["Raijin", "Thunder spirit"], ["Shishi", "Lion"], ["Ōkami", "Wolf"], ["Kiji", "Pheasant"], ["Fuji", "Mount Fuji"], ["Taka", "Hawk"]]),
-    POL: pairs([["Ryś", "Lynx"], ["Kania", "Kite"], ["Dzik", "Boar"], ["Smok", "Dragon"], ["Wisła", "Vistula"], ["Warta", "Warta"], ["Mazur", "The Masurian"], ["Kurpie", "Kurpie"], ["Wawel", "Wawel"], ["Jadzia", "Jadzia"], ["Halinka", "Halinka"], ["Kasia", "Kasia"], ["Śmiały", "Bold"], ["Wierny", "Faithful"], ["Bystry", "Swift"], ["Sokół", "Falcon"], ["Góral", "Highlander"]])
+    SOV: pairs2([["Za Rodinu", "For the Motherland"], ["Mstitel", "Avenger"], ["Smelyy", "Bold"], ["Vpered na zapad", "Forward to the West"], ["Za nashu Moskvu", "For our Moscow"], ["Za Odessu", "For Odessa"], ["Bogatyr", "Warrior of the old tales"], ["Sokol", "Falcon"], ["Burya", "Storm"], ["Molniya", "Lightning"], ["Podarok frontu", "A gift to the front"], ["Kolkhoznik", "The collective farmer"], ["Ne otstupim", "We will not retreat"], ["Pobeda", "Victory"], ["Sibiryak", "The Siberian"], ["Volga", "Volga"], ["Groza", "Thunderstorm"], ["Druzhba", "Friendship"], ["Za Tulu", "For Tula"], ["Ural", "Ural"]]),
+    GER: pairs2([["Liesel", "Liesel"], ["Gretl", "Gretl"], ["Annemie", "Annemie"], ["Bärbel", "Bärbel"], ["Rübezahl", "Mountain spirit of the old tales"], ["Gewitter", "Thunderstorm"], ["Hagelschlag", "Hailstorm"], ["Stier", "Bull"], ["Igel", "Hedgehog"], ["Kuckuck", "Cuckoo"], ["Heimweh", "Homesick"], ["Schwarzwald", "Black Forest"], ["Allgäu", "Allgäu"], ["Waldschrat", "Forest goblin"], ["Kleiner Bär", "Little bear"], ["Spätzle", "Noodles"], ["Wetterhexe", "Weather witch"], ["Dickhäuter", "Thick-skin"], ["Feldmaus", "Field mouse"], ["Nebelkrähe", "Hooded crow"]]),
+    ITA: pairs2([["Rosina", "Rosina"], ["Ninetta", "Ninetta"], ["Vesuvio", "Vesuvius"], ["Etna", "Etna"], ["Tuono", "Thunder"], ["Leone", "Lion"], ["Cicala", "Cicada"], ["Grillo", "Cricket"]]),
+    JAP: pairs2([["Inoshishi", "Boar"], ["Washi", "Eagle"], ["Hōō", "Phoenix"], ["Fūjin", "Wind spirit"], ["Raijin", "Thunder spirit"], ["Shishi", "Lion"], ["Ōkami", "Wolf"], ["Kiji", "Pheasant"], ["Fuji", "Mount Fuji"], ["Taka", "Hawk"]]),
+    POL: pairs2([["Ryś", "Lynx"], ["Kania", "Kite"], ["Dzik", "Boar"], ["Smok", "Dragon"], ["Wisła", "Vistula"], ["Warta", "Warta"], ["Mazur", "The Masurian"], ["Kurpie", "Kurpie"], ["Wawel", "Wawel"], ["Jadzia", "Jadzia"], ["Halinka", "Halinka"], ["Kasia", "Kasia"], ["Śmiały", "Bold"], ["Wierny", "Faithful"], ["Bystry", "Swift"], ["Sokół", "Falcon"], ["Góral", "Highlander"]])
   };
 
   // ../../src/battle/land/crews.ts
@@ -96699,8 +96998,8 @@
       const u = sq.u, b = this.b, t = b.t, B3 = LAND.bearers, f = b.field;
       if (!sq.brs) {
         const cand = sq.men.filter((m) => m.j !== void 0 && m.role === "rifle" && !m.pr && !m.scout && !m.lead && m.fell === void 0).sort((a, c) => roll(this.seed, u.id, a.n, 73) - roll(this.seed, u.id, c.n, 73) || a.n - c.n);
-        const pairs2 = Math.min(Math.floor(cand.length / 2), Math.max(1, Math.round(bearerShare(u.nat) * sq.m0 / B3.litter)));
-        sq.brs = cand.slice(0, 2 * pairs2);
+        const pairs3 = Math.min(Math.floor(cand.length / 2), Math.max(1, Math.round(bearerShare(u.nat) * sq.m0 / B3.litter)));
+        sq.brs = cand.slice(0, 2 * pairs3);
         for (const m of sq.brs) m.br = true;
       }
       const carries2 = sq.carries ?? (sq.carries = []);
@@ -97074,17 +97373,17 @@
           if (rest.length) teams2.push(rest.slice(0, 2));
           const arms = [[], []];
           rest.slice(2).forEach((x, i) => arms[i % 2].push(x));
-          const pairs2 = [[], []];
+          const pairs3 = [[], []];
           arms.forEach((arm2, a) => {
-            for (let i = 0; i < arm2.length; i += 2) pairs2[a].push(arm2.slice(i, i + 2));
-            const last = pairs2[a][pairs2[a].length - 1];
-            if (last && last.length === 1 && pairs2[a].length > 1) {
-              pairs2[a].pop();
-              pairs2[a][pairs2[a].length - 1].push(last[0]);
+            for (let i = 0; i < arm2.length; i += 2) pairs3[a].push(arm2.slice(i, i + 2));
+            const last = pairs3[a][pairs3[a].length - 1];
+            if (last && last.length === 1 && pairs3[a].length > 1) {
+              pairs3[a].pop();
+              pairs3[a][pairs3[a].length - 1].push(last[0]);
             }
           });
           for (const g2 of guns2) teams2.push([g2]);
-          for (let i = 0; i < Math.max(pairs2[0].length, pairs2[1].length); i++) for (const a of [0, 1]) if (pairs2[a][i]) teams2.push(pairs2[a][i]);
+          for (let i = 0; i < Math.max(pairs3[0].length, pairs3[1].length); i++) for (const a of [0, 1]) if (pairs3[a][i]) teams2.push(pairs3[a][i]);
           teams2.forEach((team, ti) => {
             for (const x of team) M2.teams.set(x, [ti, teams2.length, men2.indexOf(x)]);
           });
@@ -119664,6 +119963,7 @@
     if (c.leave !== void 0) return "It is at home, out of the line.";
     if (c.school) return "It is at the battle schools this month.";
     if (c.retrain) return "It is retraining at home.";
+    if (c.lent || c.lending !== void 0) return "It is part of a battle group: call the lent division back first.";
     const picked = new Set(slots);
     if (picked.size === 0 || [...picked].some((i) => !Number.isInteger(i) || i < 0 || i >= c.divs)) return "Pick the divisions to split off.";
     if (picked.size >= c.divs) return "Some divisions have to stay with the corps.";
@@ -119742,6 +120042,7 @@
     if (part.kind !== into.kind) return "The two must be of the same kind.";
     if (part.joint !== void 0 || into.joint !== void 0) return "A corps marching with an ally's army cannot be put back together.";
     if (part.leave !== void 0 || into.leave !== void 0 || part.school || into.school || part.retrain || into.retrain) return "Both must be in the line.";
+    if (part.lent || into.lent || part.lending !== void 0 || into.lending !== void 0) return "One of them is part of a battle group: call the lent division back first.";
     const most = Math.max(part.whole?.length ?? part.divs, into.whole?.length ?? into.divs);
     if (part.divs + into.divs > most) return `Together they would be bigger than the corps was: ${most} divisions at most.`;
     return null;
@@ -124153,6 +124454,22 @@
             traitText: traitOf(s, c) ? `${TRAITS2.list[traitOf(s, c)]?.name}: ${Math.round(TRAITS2.gain * 100)}% stronger ${TRAITS2.list[traitOf(s, c)]?.text}.` : "",
             traits: c.nat === s.human && (!c.trait || c.trait.turn === s.turn) && c.xp >= TRAITS2.minXp - 1e-9 && humanUp(s) && !onEve(s) ? TRAIT_KEYS.map((k) => ({ k, card: TRAITS2.list[k].card, name: TRAITS2.list[k].name, text: `${Math.round(TRAITS2.gain * 100)}% stronger ${TRAITS2.list[k].text}.`, ok: !whyNoTrait(s, c, k), why: whyNoTrait(s, c, k) ?? "", on: c.trait?.k === k })) : []
           } : {},
+          // (Release 2, unitcards.ts, behind their switches; Brian 10 December 2026 13:26Z "yes to all") The third three. Old
+          // habits: a newly retrained corps that would fight its first battle the old way, as its card's line (absent where
+          // it would not). Battle groups: the division lent to it or by it, as its card's line, with CALL BACK where both
+          // stand ('' and false where neither); and for a corps that can spare a division, the corps of the other arm beside
+          // it it could lend one to, each with why not ('' where it can).
+          ...c.nat === s.human && habitMul(s, c) < 1 ? { habit: `Old habits: its first battle as ${ARM_WORDS[c.kind] ?? "its new arm"}, ${Math.round((1 - HABITS.mul) * 100)}% weaker, unless a general who knows ${ARM_WORDS[c.kind] ?? "the arm"} leads it.` } : {},
+          ...battleGroupsOn(s) && c.nat === s.human ? (() => {
+            const pair2 = groupOf(s, c);
+            const mine5 = humanUp(s) && !onEve(s);
+            return {
+              group: groupLine(s, c),
+              groupBack: !!pair2 && mine5 && !whyNoCallBack(s, c),
+              groupBackWhy: !pair2 ? "" : !mine5 ? "It is not your month." : whyNoCallBack(s, c) ?? "",
+              lendTo: pair2 || !mine5 || whyNoLend(s, c) ? [] : lendTargets(s, c).map((x) => ({ id: x.id, name: x.name, word: DIV_WORDS[c.kind] ?? "" }))
+            };
+          })() : {},
           // How worn its uniforms and kit look (release 2, looks only): 0.1 fresh to 1 after six weeks in the line.
           wear: wearOf(c),
           fresh: c.fresh ?? 0,
@@ -124581,6 +124898,11 @@
       retrainCorps: retrainOn(s),
       ownCorps: ownCorpsOn(s),
       battleTraits: traitsOn(s),
+      // (Release 2; Brian 10 December 2026 13:26Z "yes to all") The third three: old habits, hand-me-down guns, battle
+      // groups (unitcards.ts): the switches as set.
+      oldHabits: oldHabitsOn(s),
+      handDownGuns: handDownOn(s),
+      battleGroups: battleGroupsOn(s),
       // (Release 2, townqueue.ts) Whether the player can queue the next buildings for his towns.
       townQueue: townQueueOn(s),
       // (Release 2, citydefences.ts) Whether searchlights can be built, the guns fight by night by what they see and a
@@ -127710,6 +128032,9 @@ ${next.text}` : ""}` : next ? next.also : "";
             keep: budgeted(s) ? shown(corpsUpkeep(kind, spec2.divs, 1)) : 0,
             ok: up && !!o && !o.why && here,
             why,
+            // (Release 2, unitcards.ts 'Hand-me-down guns', behind its switch) Old guns of this arm wait in this town's
+            // depot: the card's OLD GUNS tag, and its words. Absent where none do.
+            ...handDownOn(s) && me && depotAt(s, me, kind, id) !== null ? { oldGuns: `Old guns wait in the depot here: ${Math.round(HAND_DOWN.off * 100)}% off the next corps of ${ARM_WORDS[kind] ?? "this arm"}.` } : {},
             ...vetCadresOn(s) ? {
               vetOk: up && !!o && !o.why && here && !vetNo && !!vt,
               vetWhy: why || vetNo || "",
@@ -127722,10 +128047,11 @@ ${next.text}` : ""}` : next ? next.also : "";
               sizes: Array.from({ length: SIZES2.most - SIZES2.least + 1 }, (_, i) => SIZES2.least + i).map((d) => {
                 const t = sizeTerms(s, me, kind, d);
                 const own = d === spec2.divs;
-                const no = own ? null : whyNoSize(s, me, kind, d);
+                const no = own ? null : whyNoSize(s, me, kind, d, id);
                 return {
+                  // (the old guns in this depot take their share off every size: release 2, 'Hand-me-down guns')
                   divs: d,
-                  cost: own ? shown(price) : shown(t?.cost ?? 0),
+                  cost: own ? shown(price) : shown(handDownPrice(s, me, kind, id, t?.cost ?? 0)),
                   months: own ? spec2.months : t?.months ?? spec2.months,
                   keep: budgeted(s) ? shown(corpsUpkeep(kind, d, 1)) : 0,
                   // (another size's own price is its own yes: the arm's offer being short of money says nothing of it)
@@ -130566,12 +130892,12 @@ ${standing6}`,
     const pct15 = (x) => `${Math.round(x * 100)}%`;
     const num9 = (n) => Math.round(n).toLocaleString("en");
     const corpsOfId = (id) => s.corps.find((c) => c.id === id);
-    const pairs2 = /* @__PURE__ */ new Map();
+    const pairs3 = /* @__PURE__ */ new Map();
     for (const v of vs) {
       const k = [v.keep, v.gone].sort((a, b) => a - b).join(":");
-      (pairs2.get(k) ?? pairs2.set(k, []).get(k)).push(v);
+      (pairs3.get(k) ?? pairs3.set(k, []).get(k)).push(v);
     }
-    const sections = [...pairs2.values()].map((p) => {
+    const sections = [...pairs3.values()].map((p) => {
       const a = corpsOfId(p[0].keep), b = corpsOfId(p[0].gone);
       return {
         heading: a && b ? `${a.name.toUpperCase()} AND ${b.name.toUpperCase()}` : "TWO CORPS",
@@ -131515,6 +131841,36 @@ ${standing6}`,
       }
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
+    if (part[0] === "habitsrule" || part[0] === "handdownrule" || part[0] === "groupsrule") {
+      const on2 = part[1] === "on";
+      if (part[0] === "habitsrule") {
+        ok2 = setOldHabits(s, on2) === on2;
+        note4 = oldHabitsOn(s) ? `Old habits are on: a corps that has just retrained fights its first battle the old way, ${Math.round((1 - HABITS.mul) * 100)}% weaker, unless a general who knows its new arm leads it. One battle and it has learned.` : "Old habits are off: a retrained corps fights as its new arm from the first.";
+      } else if (part[0] === "handdownrule") {
+        ok2 = setHandDown(s, on2) === on2;
+        note4 = handDownOn(s) ? `Hand-me-down guns are on: a corps that retrains leaves its old guns in the depot there, and the next corps of that arm raised there within ${HAND_DOWN.months} months costs ${Math.round(HAND_DOWN.off * 100)}% less.` : "Hand-me-down guns are off: every new corps is paid for in full. The guns already in the depots stay there.";
+      } else {
+        ok2 = setBattleGroups(s, on2) === on2;
+        note4 = battleGroupsOn(s) ? "Battle groups are on: a corps can lend one division to a corps of the other arm beside it, tanks to men on foot or men on foot to tanks. They fight together, stronger where both arms help. Press LEND A DIVISION on its card." : "Battle groups are off: every lent division has gone back to its own corps.";
+      }
+      return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
+    }
+    if (part[0] === "lend") {
+      const nat = s.human;
+      let why = !nat || !humanUp(s) || onEve(s) ? "It is not your month." : null;
+      const back = part[1] === "back";
+      const c = s.corps.find((x) => x.id === Number(back ? part[2] : part[1]));
+      const pair2 = c && back ? groupOf(s, c) : null;
+      const lentName = pair2?.to.lent?.name ?? "lent division";
+      if (!why) why = back ? orderCallBack(s, Number(part[2])) : orderLend(s, Number(part[1]), Number(part[2]));
+      if (!why && c) {
+        const to = back ? pair2?.to : s.corps.find((x) => x.id === Number(part[2]));
+        note4 = back ? `The ${lentName} is back with ${pair2?.from.name ?? "its own corps"}.` : `${c.name} lends the ${to?.lent?.name ?? "division"} to ${to?.name ?? "its battle group"}.`;
+      }
+      ok2 = why === null;
+      if (why) note4 = why;
+      return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
+    }
     if (part[0] === "retrain" || part[0] === "trait") {
       const nat = s.human;
       let why = !nat || !humanUp(s) || onEve(s) ? "It is not your month." : null;
@@ -131539,7 +131895,7 @@ ${standing6}`,
         const t = vetTerms(s, nat, part[1], region);
         why = whyNoVet(s, nat, part[1]);
         const sized = part[2] !== void 0 && ownCorpsOn(s) ? Number(part[2]) : null;
-        if (!why && sized !== null && sized !== PRODUCTION.builds[part[1]]?.divs) why = whyNoSize(s, nat, part[1], sized);
+        if (!why && sized !== null && sized !== PRODUCTION.builds[part[1]]?.divs) why = whyNoSize(s, nat, part[1], sized, region);
         const b = why ? null : sized !== null ? orderVetSized(s, nat, part[1], region, sized) : orderVetCorps(s, nat, part[1], region);
         if (!why && !b) why = "That corps cannot be raised here now.";
         if (b && t) note4 = `${b.name} forms by ${turnToDate(b.eta).label}, round veterans of ${t.donor.name}.`;
@@ -133136,7 +133492,12 @@ ${standing6}`,
     // month: retrain a corps, build your own corps, battle traits.)
     retrainrule: (s) => setRetrain(s, true),
     owncorpsrule: (s) => setOwnCorps(s, true),
-    traitsrule: (s) => setTraits(s, true)
+    traitsrule: (s) => setTraits(s, true),
+    // (Release 2: Brian's "yes to all" of 10 December 2026 13:26Z, the third three unit card ideas, each switched in any
+    // month: old habits, hand-me-down guns, battle groups.)
+    habitsrule: (s) => setOldHabits(s, true),
+    handdownrule: (s) => setHandDown(s, true),
+    groupsrule: (s) => setBattleGroups(s, true)
   };
   function r2Ship(ids2) {
     const s = game();

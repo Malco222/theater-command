@@ -178,6 +178,16 @@ struct FViewCorps
 	bool bTraitKnown = false;
 	FString Trait, TraitName, TraitText;
 	TArray<FCorpsChoice> Traits;
+	// (Release 2, unitcards.ts; Brian 10 December 2026 13:26Z "yes to all") The third three, sent only with their switches
+	// on and only for his corps. Old habits: its card's line where it would fight its first battle the old way (empty where
+	// not). Battle groups: the division lent to it or by it, as its card's line (empty: neither); CALL BACK where both
+	// stand, and why not; and the corps of the other arm beside it it could lend a division to (Key its id, Word its name,
+	// Card the division's arm: "tank", "infantry").
+	FString Habit;
+	bool bGroupKnown = false;
+	FString Group, GroupBackWhy;
+	bool bGroupBack = false;
+	TArray<FCorpsChoice> LendTo;
 	// (Release 2, breakup.ts; Brian 24 November 2026 18:02Z) Where breaking corps up is on, for his own corps: whether
 	// divisions can be split off it now (BreakWhy empty) and the corps it could rejoin here, if any.
 	bool bBreakKnown = false;
@@ -1432,6 +1442,10 @@ struct FCampaignView
 	bool bRetrainCorps = false;
 	bool bOwnCorps = false;
 	bool bBattleTraits = false;
+	// (Release 2, unitcards.ts; Brian 10 December 2026 13:26Z "yes to all") Old habits, hand-me-down guns, battle groups.
+	bool bOldHabits = false;
+	bool bHandDownGuns = false;
+	bool bBattleGroups = false;
 	bool bTownQueue = false; // (release 2, townqueue.ts) the player can queue the next buildings for his towns
 	bool bCityDefences = false; // (release 2, citydefences.ts) searchlights, the guns by night by what they see, a garrison's town works (the town's guns on tanks: sub-switch flakGround, off)
 	// (Release 2) The options page's two switches: shown in a grand campaign only; the columns can be thrown in its
@@ -1821,6 +1835,9 @@ struct FProvinceOption
 	FString VetWhy;
 	FString VetFrom;
 	FString VetGrade;
+	// (Release 2, unitcards.ts 'Hand-me-down guns', sent only with the switch on) Old guns of this arm wait in this town's
+	// depot: the card's OLD GUNS tag and its words (the price shown is already the lower one). Empty where none do.
+	FString OldGuns;
 	// (Release 2, unitcards.ts 'Build your own corps', sent only with the switch on) The sizes its - and + step through,
 	// each with its price, months, upkeep, and whether it can be ordered here now (the arm's own size is RAISE's own yes).
 	struct FSize

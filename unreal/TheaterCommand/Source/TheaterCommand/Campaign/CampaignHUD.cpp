@@ -11269,7 +11269,9 @@ namespace
 				const bool bShort = !Option.bEnabled && (Option.Why.Contains(TEXT("treasury")) || Option.Why.Contains(TEXT(" short")));
 				const bool bWait = !Option.bEnabled && Option.Why.StartsWith(TEXT("It is not your month"));
 				const bool bLocked = !Option.bEnabled && !bShort && !bWait;
-				const FString Tip = Option.Why.IsEmpty() ? FString::Printf(TEXT("%s\n%s"), *Option.Label, *Option.Detail) : FString::Printf(TEXT("%s\n%s\n%s"), *Option.Label, *Option.Detail, *Option.Why);
+				const FString PlainTip = Option.Why.IsEmpty() ? FString::Printf(TEXT("%s\n%s"), *Option.Label, *Option.Detail) : FString::Printf(TEXT("%s\n%s\n%s"), *Option.Label, *Option.Detail, *Option.Why);
+				// (release 2, 'Hand-me-down guns': old guns of this arm in the town's depot, said under the rest)
+				const FString Tip = Option.OldGuns.IsEmpty() ? PlainTip : FString::Printf(TEXT("%s\n%s"), *PlainTip, *Option.OldGuns);
 				const FLinearColor PriceInk = Option.bEnabled ? BrightBrass : bShort ? Amber : Faint;
 				TSharedRef<SOverlay> Over = SNew(SOverlay)
 					+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(3.0f)[UnitSign(Option.Action, bLocked ? Faint : Cream)];
@@ -11326,6 +11328,18 @@ namespace
 						.Visibility_Lambda([ChosenSize]() { return ChosenSize().bOk ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 						[
 							SNew(STextBlock).Text(FText::FromString(TEXT("+"))).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(OnBrass)
+						]
+					];
+				}
+				// (Release 2, unitcards.ts; Brian 10 December 2026 13:26Z: "Hand-me-down guns".) OLD GUNS at the foot of the picture:
+				// a corps that retrained here left this arm's guns in the depot, and the price shown is already the lower one.
+				if (!Option.OldGuns.IsEmpty())
+				{
+					Over->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(3.0f)
+					[
+						SNew(SBorder).BorderImage(&BadgeBrush).Padding(FMargin(4.0f, 0.0f, 4.0f, 0.0f)).Visibility(EVisibility::HitTestInvisible)
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("OLD GUNS"))).Font(SmallCaps()).ColorAndOpacity(OnBrass)
 						]
 					];
 				}
@@ -22089,6 +22103,49 @@ namespace
 					];
 				}
 			}
+			// (Release 2, unitcards.ts; Brian 10 December 2026 13:26Z "yes to all".) Old habits' line; the battle group's line
+			// with CALL BACK; LEND A DIVISION TO and a button for each corps of the other arm beside it, folding to the card.
+			TSharedRef<SVerticalBox> GroupRows = SNew(SVerticalBox);
+			const bool bGroupRows = !Card.bLook && Controller.IsValid() && (!Card.HabitLine.IsEmpty() || !Card.GroupLine.IsEmpty() || Card.LendPicks.Num() > 0);
+			if (bGroupRows)
+			{
+				if (!Card.HabitLine.IsEmpty())
+				{
+					GroupRows->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(Card.HabitLine)).Font(Font(TEXT("Italic"), 9)).ColorAndOpacity(Muted).AutoWrapText(true)
+					];
+				}
+				if (!Card.GroupLine.IsEmpty())
+				{
+					GroupRows->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 3.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(Card.GroupLine)).Font(Font(TEXT("Italic"), 9)).ColorAndOpacity(BrightBrass).AutoWrapText(true)
+					];
+					GroupRows->AddSlot().AutoHeight().HAlign(HAlign_Left)
+					[
+						BreakButton(TEXT("CALL BACK"), Card.GroupBackTip, Card.bGroupBack,
+							[this, Id = Card.CorpsId]() { if (Controller.IsValid()) { Controller->UnitCardOrder(FString::Printf(TEXT("lend:back:%d"), Id)); } })
+					];
+				}
+				if (Card.LendPicks.Num() > 0)
+				{
+					TSharedRef<SWrapBox> LendWrap = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(4.0f, 4.0f));
+					LendWrap->AddSlot().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 2.0f, 0.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("LEND A DIVISION TO"))).Font(SmallCaps()).ColorAndOpacity(Muted)
+						.ToolTipText(FText::FromString(TEXT("Tanks with men on foot fight stronger together: lend one division to a corps of the other arm beside it.")))
+					];
+					for (const FCardPick& Mate : Card.LendPicks)
+					{
+						LendWrap->AddSlot().VAlign(VAlign_Center)
+						[
+							BreakButton(Mate.Label, Mate.Tip, Mate.bLit, [this, Action = Mate.Action]() { if (Controller.IsValid()) { Controller->UnitCardOrder(Action); } })
+						];
+					}
+					GroupRows->AddSlot().AutoHeight()[LendWrap];
+				}
+			}
 			if (!Card.bLook && Card.RejoinId != INDEX_NONE && Controller.IsValid())
 			{
 				bBreakRow = true;
@@ -22290,6 +22347,11 @@ namespace
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, bTraitRow ? 6.0f : 0.0f, 4.0f, 0.0f)
 					[
 						bTraitRow ? StaticCastSharedRef<SWidget>(TraitRow) : SNullWidget::NullWidget
+					]
+					// (release 2, unitcards.ts) old habits; the battle group and CALL BACK; LEND A DIVISION TO
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, bGroupRows ? 6.0f : 0.0f, 4.0f, 0.0f)
+					[
+						bGroupRows ? StaticCastSharedRef<SWidget>(GroupRows) : SNullWidget::NullWidget
 					]
 				];
 			if (!Card.bUnknown)
