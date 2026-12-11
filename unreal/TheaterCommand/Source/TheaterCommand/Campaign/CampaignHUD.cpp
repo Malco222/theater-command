@@ -51,6 +51,8 @@
 #include "Widgets/SCanvas.h"
 #include "Widgets/Text/SRichTextBlock.h"
 #include "Widgets/Text/STextBlock.h"
+#include "Misc/ScopeExit.h"
+#include "Campaign/SteadyLayout.h"
 
 namespace
 {
@@ -9983,6 +9985,18 @@ namespace
 		virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override
 		{
 			SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
+			// (Release 2, 10 December 2026: Brian, "when picking a faction, the screen would jump around a lot. Every time you
+			// clicked to the next faction in the menu ... Make sure this is fixed throughout the game in all the menus".) Once
+			// this frame's menus and boards are laid out below, anything new is measured, and every new line that folds and
+			// every new box of buttons is told the width it will be drawn at (see SteadyLayout.h), so a menu laid out afresh
+			// after a click is drawn whole and folded right on its very first frame, not a few frames later.
+			ON_SCOPE_EXIT
+			{
+				SteadyLayout::Hold(*this, GetPrepassLayoutScaleMultiplier(), [this, &AllottedGeometry](const TSet<TSharedRef<SWidget>>& Find, TMap<TSharedRef<SWidget>, FArrangedWidget>& Found)
+				{
+					FindChildGeometries(AllottedGeometry, Find, Found);
+				});
+			};
 			TakeOwedPortrait(); // (release 2, tc.Speed.PicturesAside: one picture a frame, owed by a card laid before this frame)
 			UpdateBigCard();
 			UpdateFold(InDeltaTime); // (release 2: before the staff's note, which stands under the date card)
@@ -20798,6 +20812,29 @@ namespace
 			}
 		}
 
+		/** Shows or hides the opening card's page (its list and its foot), for a page laid out afresh: see LayOutOpening. */
+		void ShowList(bool bShow)
+		{
+			const float Opacity = bShow ? 1.0f : 0.0f;
+			if (ListArea.IsValid())
+			{
+				ListArea->SetRenderOpacity(Opacity);
+			}
+			if (OpeningFoot.IsValid())
+			{
+				OpeningFoot->SetRenderOpacity(Opacity);
+			}
+			if (bShow && OpeningCardBox.IsValid())
+			{
+				OpeningCardBox->SetRenderOpacity(1.0f);
+				bCardEverShown = true;
+			}
+			bListHidden = !bShow;
+			bListSecondHold = false;
+			ListShowIn = 0;
+			ListHiddenFrames = 0;
+		}
+
 		/**
 		 * (The UI director, on build 1596.) Whether the opening card's list runs on below what shows, how many cards are
 		 * not wholly in sight below, and how high the list stands: looked at once a frame, from where the list's rows
@@ -20811,6 +20848,13 @@ namespace
 		 */
 		void LookAtList()
 		{
+			const bool bRanOn = bListRunsOn; // (as the list stood last frame: kept while a click's new page settles, below)
+			const int32 WasBelow = ListBelow;
+			// (a new page comes into sight two frames after it has settled, or half a second after it was laid out at most)
+			if (bListHidden && ((ListShowIn > 0 && --ListShowIn == 0) || ++ListHiddenFrames > 40))
+			{
+				ShowList(true);
+			}
 			bListRunsOn = false;
 			ListBelow = 0;
 			if (!StartsScroll.IsValid() || !Starts.IsValid() || !ListArea.IsValid() || !Controller.IsValid() || !Controller->GetOpening().bVisible)
@@ -20935,6 +20979,58 @@ namespace
 				OpeningHigh = ScreenHigh;
 				OpeningSettle = FMath::Max(OpeningSettle, 3);
 			}
+			// (Release 2, 10 December 2026: Brian, "when picking a faction, the screen would jump around a lot. Every time
+			// you clicked to the next faction in the menu".) A click lays the card out afresh, and for a few frames what
+			// it measures wanders: the new lines take their sizes, the card is drawn a hair larger or smaller for what it
+			// then needs, its text is measured again at that scale, and the list's view, standing a few units either side
+			// of a tall block of the list (the two sides on ONE BATTLE), sprang 214 units up and down with it, the MORE
+			// plate and all under it with it, five to seven frames on every click. Now, after a click, the card, the list's
+			// view and its plate stand as they stood until what the card measures holds still for three frames running
+			// (at most twelve), and then take it in one step; and what the card needs grows as before but shrinks only for
+			// a page that needs much less, so a click that changes nothing the card holds moves nothing.
+			if (ListHold > 0)
+			{
+				--ListHold;
+				const float EndNow = ListFeet.Num() > 0 ? ListFeet.Last() : 0.0f;
+				const bool bSame = EndNow > 0.5f && FMath::Abs(EndNow - ListHeldEnd) <= 0.5f && FMath::Abs(Need - ListHeldNeed) <= 0.5f;
+				ListHeldSame = bSame ? ListHeldSame + 1 : 0;
+				ListHeldEnd = EndNow;
+				ListHeldNeed = Need;
+				if (ListHold > 0 && ListHeldSame < 2)
+				{
+					bListRunsOn = bRanOn;
+					ListBelow = WasBelow;
+					return;
+				}
+				ListHold = 0;
+				OpeningSettle = 0;
+				// (grows for a real need, a line or more; shrinks only for a page that needs much less. Drawn a hair smaller,
+				// the card's lines are rounded to whole pixels of a smaller size and it measures a few units more, so a card
+				// left free to follow every unit crept larger frame by frame, or rocked)
+				const float Was = OpeningNeed;
+				if (EndNow > 0.5f && (Need > OpeningNeed + NeedSlack || Need < OpeningNeed - 24.0f))
+				{
+					OpeningNeed = Need;
+				}
+				Need = OpeningNeed;
+				// A new page, still out of sight: the card takes its new height unseen, and the page is measured once more
+				// at the scale the card is then drawn at, before it is shown.
+				if (bListHidden && !bListSecondHold && !FMath::IsNearlyEqual(Was, OpeningNeed, 0.5f))
+				{
+					bListSecondHold = true;
+					ListHold = 8;
+					ListHeldSame = 0;
+					ListHeldEnd = -1.0f;
+					ListHeldNeed = -1.0f;
+					bListRunsOn = bRanOn;
+					ListBelow = WasBelow;
+					return;
+				}
+				if (bListHidden && ListShowIn == 0)
+				{
+					ListShowIn = 2; // (the list's view takes its height this frame, drawn the next: shown after that)
+				}
+			}
 			// (The checker's note E.) Drawn smaller, the card's text is measured at the scale it is drawn at, a line a whole
 			// pixel high, so what it needs moves a little with the scale, and the scale with what it needs: left free, it
 			// could tremble between two scales for good. For its first frames after it is laid out it takes what it
@@ -20942,8 +21038,10 @@ namespace
 			// (Release 1, 22 November 2026.) Those first frames count only once the list has its size: a list just laid
 			// out that still measures as nothing would drop the card to its least height for a frame, and stand it up
 			// again on the next, a jump on every click.
+			// (Release 2, 10 December 2026: grows only by more than NeedSlack, under half a line, after its first frames: the
+			// creep of a few units a frame as it is drawn smaller moved every line on the card, 8 frames after a click.)
 			const bool bListMeasured = ListFeet.Num() > 0 && ListFeet.Last() > 0.5f;
-			if ((OpeningSettle > 0 && bListMeasured) || Need > OpeningNeed)
+			if ((OpeningSettle > 0 && bListMeasured) || Need > OpeningNeed + NeedSlack)
 			{
 				OpeningNeed = Need;
 			}
@@ -21403,6 +21501,27 @@ namespace
 			ListRows.Reset();
 			ListHeads.Reset();
 			OpeningSettle = 3; // (see LookAtList)
+			// (Release 2, 10 December 2026) A card already measured holds as it stood while the new page settles (LookAtList).
+			// A page opened afresh (another tab, or the card's first showing) is all new lines, each finding its size: it is
+			// laid out and measured out of sight, under the title and the tabs, and shown when it has settled, so it comes
+			// into sight whole, a moment after the click, rather than in sight and jumping into place.
+			const bool bNewPage = Opening.Tab != ListTab;
+			if ((OpeningNeed > 0.0f && ListViewHigh >= 0.0f) || bNewPage)
+			{
+				ListHold = 12;
+				ListHeldSame = 0;
+				ListHeldEnd = -1.0f;
+				ListHeldNeed = -1.0f;
+			}
+			if (bNewPage)
+			{
+				ShowList(false);
+				// (its very first showing: the title and the tabs too, which move with the card as it finds its height)
+				if (!bCardEverShown && OpeningCardBox.IsValid())
+				{
+					OpeningCardBox->SetRenderOpacity(0.0f);
+				}
+			}
 			// (The checker's note: a new page opens at its top, not at the last page's place.)
 			if (Opening.Tab != ListTab && StartsScroll.IsValid())
 			{
@@ -23698,6 +23817,15 @@ namespace
 		TSharedPtr<SBox> OpeningCardBox;
 		float OpeningNeed = 0.0f;
 		int32 OpeningSettle = 0; // (frames after a laying out in which what is measured is taken as it is)
+		int32 ListHold = 0; // (frames left in which the card stands as it stood while a click's new page settles: see LookAtList)
+		static constexpr float NeedSlack = 10.0f; // (what the card needs grows only by more than this, after its first frames)
+		bool bCardEverShown = false; // (the card's first showing is laid out out of sight, title and all: see LayOutOpening)
+		bool bListHidden = false; // (a new page laid out out of sight until it settles: see LayOutOpening)
+		bool bListSecondHold = false; // (it has been measured once more at the card's new height)
+		int32 ListShowIn = 0; // (frames until it is shown)
+		int32 ListHiddenFrames = 0;
+		int32 ListHeldSame = 0; // (frames running in which what it measured held still)
+		float ListHeldEnd = -1.0f, ListHeldNeed = -1.0f; // (what it measured last frame, while held)
 		double OpeningHigh = 0.0; // (the screen's height the card was last measured for)
 		TArray<TPair<TWeakPtr<SWidget>, int32>> ListRows;
 		bool bListRunsOn = false;
