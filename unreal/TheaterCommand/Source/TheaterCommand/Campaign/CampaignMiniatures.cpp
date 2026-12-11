@@ -4,6 +4,7 @@
 #include "Campaign/StreetLife.h"
 #include "Campaign/GrandCity.h"
 #include "Campaign/CampaignUnitTable.h"
+#include "Battle/AirLooks.h"
 #include "TheaterCommand.h"
 #include "Dom/JsonObject.h"
 #include "Misc/FileHelper.h"
@@ -1291,6 +1292,7 @@ bool FMiniatureMesh::bTrialTank = false;
 bool FMiniatureMesh::bCodeBuilt = false;
 bool FMiniatureMesh::bOldPieces = false;
 bool FMiniatureMesh::bTorpedoLoad = false;
+bool FMiniatureMesh::bMarkFit = false;
 
 int32 FMiniatureMesh::SchemeOf(const FString& Name)
 {
@@ -1305,6 +1307,64 @@ int32 FMiniatureMesh::SchemeOf(const FString& Name)
 	const TArray<int32>* Froms = SchemeMonths().Find(Kind);
 	// (one look for the whole war: no scheme by the month, as Sculpted paints it)
 	return Froms && !UnitTable::OneLook() ? SchemeStanding(*Froms) : 0;
+}
+
+namespace
+{
+	/** (Sweden's marks by date, where her own crowned mark is worn (close to: an air battle, the parade): under the wings
+	 * and on the fuselage only before December 1944; with one look, the last of them, upper wings too. The map keeps its
+	 * upper marks, the only ones seen from above there. hhogman.se, Swedish markings: Go 248/1940, A65/1944.) */
+	bool SwedenUnderOnly(const FString& Tag, bool bAircraft)
+	{
+		return bAircraft && Tag == TEXT("SWE") && UnitTable::CloseMarks() && !UnitTable::OneLook() && UnitTable::Month() < 1944 * 12 + 11;
+	}
+
+	/** The row flyMarkFit's skin: a sculpted model's own points, faces and facings (metres, its frame), brought in once. */
+	struct FMarkSkin
+	{
+		bool bMade = false;
+		std::vector<AirLooks::Vec3> Points, Facings;
+		std::vector<int> Triangles;
+	};
+
+	/** (the row flyMarkFit) The mark Fresh laid from its point First on, flat through Middle facing Facing, laid onto the
+	 * curve of the model's own skin under it (AirLooks::Drape): each point moved along the facing only, so the mark keeps
+	 * its size and shape seen square on. */
+	void DrapeMark(FMiniatureMesh& Fresh, int32 First, const FVector& Middle, const FVector& Facing, double Radius, const FRaw& Raw, FMarkSkin& Skin)
+	{
+		if (First >= Fresh.Vertices.Num())
+		{
+			return;
+		}
+		if (!Skin.bMade)
+		{
+			Skin.bMade = true;
+			Skin.Points.reserve(static_cast<size_t>(Raw.Points.Num()));
+			Skin.Facings.reserve(static_cast<size_t>(Raw.Facings.Num()));
+			for (const FVector& P : Raw.Points)
+			{
+				Skin.Points.push_back({ P.X, P.Y, P.Z });
+			}
+			for (const FVector& F : Raw.Facings)
+			{
+				Skin.Facings.push_back({ F.X, F.Y, F.Z });
+			}
+			Skin.Triangles.assign(Raw.Triangles.GetData(), Raw.Triangles.GetData() + Raw.Triangles.Num());
+		}
+		std::vector<AirLooks::Vec3> Mark;
+		Mark.reserve(static_cast<size_t>(Fresh.Vertices.Num() - First));
+		for (int32 K = First; K < Fresh.Vertices.Num(); ++K)
+		{
+			Mark.push_back({ Fresh.Vertices[K].X, Fresh.Vertices[K].Y, Fresh.Vertices[K].Z });
+		}
+		const FVector Out = Facing.GetSafeNormal();
+		AirLooks::Drape(Mark, 0, { Middle.X, Middle.Y, Middle.Z }, { Out.X, Out.Y, Out.Z }, Radius, Skin.Points, Skin.Triangles, &Skin.Facings);
+		for (int32 K = First; K < Fresh.Vertices.Num(); ++K)
+		{
+			const AirLooks::Vec3& P = Mark[static_cast<size_t>(K - First)];
+			Fresh.Vertices[K] = FVector(P.X, P.Y, P.Z);
+		}
+	}
 }
 
 bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVector& Where, double Metre, double Turn, bool bFar, const TArray<FLinearColor>* Kit)
@@ -1351,7 +1411,8 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 	// (and by whether it is painted with one look for the whole war: see UnitTable::OneLook)
 	const FString Key = (Era > 0 ? FString::Printf(TEXT("%s|%s|%d"), *Which, *Tag, Era) : Which + TEXT("|") + Tag) + (bWash ? TEXT("|wash") : TEXT(""))
 		+ (UnitTable::CloseMarks() ? TEXT("|close") : TEXT("")) + (Livery > 0 ? FString::Printf(TEXT("|scheme%d"), Livery) : FString())
-		+ (UnitTable::OneLook() ? TEXT("|one") : TEXT(""));
+		+ (UnitTable::OneLook() ? TEXT("|one") : TEXT(""))
+		+ (bMarkFit && Raw->bAircraft ? TEXT("|fit") : TEXT("")) + (SwedenUnderOnly(Tag, Raw->bAircraft) ? TEXT("|underonly") : TEXT(""));
 	FMiniatureMesh* Model = Painted.Find(Key);
 	if (!Model)
 	{
@@ -1614,6 +1675,7 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 		// number on each side that reads the right way from either.
 		if (Raw->bAircraft)
 		{
+			FMarkSkin Skin; // (the row flyMarkFit: the model's faces, brought in once for all its marks when the first is laid)
 			const int32 Number = 1 + static_cast<int32>(GetTypeHash(Tag + Name) % 14);
 			// (its number in its scheme's ink where the standing scheme gives one: white on olive drab, black on bare metal)
 			if (Livery > 0 && Raw->Schemes.IsValidIndex(Livery - 1) && Raw->Schemes[Livery - 1].bInk)
@@ -1644,6 +1706,13 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 				else if (Mark.Tag == TEXT("UK-FIN") && Era > 0 && bHasFin)
 				{
 					What = TEXT("FIN:") + Tag;
+				}
+				// (Sweden's three crowns, the order Go 248/1940: under the wings and on the fuselage only, until the upper wings
+				// had them again (order A65/1944, December 1944, after three S 16s were lost in May and June): hhogman.se's
+				// Swedish markings page. Her own mark on an upper wing is left off before then.)
+				if (What == Tag && Mark.Facing.Z > 0.7 && SwedenUnderOnly(Tag, Raw->bAircraft))
+				{
+					continue;
 				}
 				for (const double Hand : { 1.0, -1.0 })
 				{
@@ -1746,7 +1815,13 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 					}
 					else
 					{
+						const int32 MarkFirst = Fresh.Vertices.Num();
 						Fresh.Marking(At, Mark.Radius, What, Facing, Mark.Curve, Hand < 0.0 && (What.EndsWith(TEXT("-FIN")) || What.StartsWith(TEXT("FIN:"))));
+						// (the row flyMarkFit: a flat mark laid onto the curve of the skin under it, the model's own faces)
+						if (bMarkFit && Mark.Curve <= 0.0)
+						{
+							DrapeMark(Fresh, MarkFirst, At, Facing, Mark.Radius, *Raw, Skin);
+						}
 					}
 				}
 			}

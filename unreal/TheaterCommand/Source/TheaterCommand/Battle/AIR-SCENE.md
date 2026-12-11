@@ -2138,3 +2138,158 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    aboard; a wing coming off with its shower of panels; a fighter firing close, a grey line streaming back from each
    wing's guns, cases falling from under the wings; light and medium flak small and grey. Frame times in a dogfight
    close to the eye against the off run.
+85. **Far airscrews a faint blur** (release 2; Brian, 27 November 2026 01:23:16Z: "yeah the far propellers don't move
+   and dont look good"; his picture of the Overview showed each far B-17's airscrew as a big solid disc with a yellow
+   rim). What draws those discs: past 300 m from the eye (450 going out) every aircraft is a copy of its far shape
+   (FMiniatureMesh's far mesh, AirParts::ShapeOf, StillOf, the copies' instanced mesh), all on the aircraft's own solid
+   ink (M_MapSurface). The newer models' far meshes carry their modeller's blur disc, painted blur (3A3A36) with a ring
+   of blur_tip (D9B224 yellow on the American and British ones, B4281F red on the Japanese), and the solid ink draws it
+   as a solid disc (the file's "clear" is not read), the blades standing still behind it. That is the base's drawing,
+   in every build played (a15b57beb, before "Turning airscrews"; that commit is not in this repository, and the far
+   path is the same in this branch's base) and in the next one with the row `flyPropSpin` off; and with that row on
+   whenever M_ScrewHaze is missing. It is not that row's drawing (its haze is grey, 222224, with no yellow), so this is
+   a row of its own and that one is left as it was. On the finer B-17 the solid disc stands 108 levels of 255 off the
+   sky at 434 m and 91 at 832 m, its rim 16 and 12 levels redder than blue on the disc's mean (the cloud test's own
+   painter, 1,008 pixels a radian, the disc 8.2 and 4.3 pixels across). And close to, on her near shape, each hub's 84
+   painted marks (decal and decal_rim, 42 and 42, about half the radius out on each blade) stayed where they were when
+   the blades were taken out to turn as the disc: standing still in the turning disc, with "Turning airscrews" on or
+   off. The Wellington has the same, on two hubs. Looks only: nothing the rules count reads it.
+   How: AAirBattle::PropBlurOn reads the Battle rules card's **Far airscrews a faint blur** (FLandLive's rule
+   `flyPropBlur`; its key begins "fly" so that FLandLive::Start passes it over; never sent to the land rules) once a
+   battle, beside PropSpinOn, as its first shape is made. On, every shape is kept under a key of its own (`|blur`), and:
+   - its far shape loses its blades and its blur disc as "Turning airscrews" takes them (AirScrew::StripScrews,
+     TakeFarScrews; the far machinery of that row runs with either row on: ScrewHazeInk, FarScrews for one on its own
+     mesh, a feathered bomber's own mesh with its blades standing, the sort against the clouds), and the copies draw
+     each airscrew as a faint grey disc in their place (AirScrew::MakeBlurDisc: the haze's rings and 288 triangles,
+     colour 28282A, alpha 0/30/42/0 out from the boss, the tips' band a little stronger) on M_ScrewHaze. It stands 6.3
+     and 5.7 levels off the sky at 434 and 832 m (that row's haze 12.5 and 11.5), red and blue within a level: a grey
+     shimmer at most, no yellow. Without M_ScrewHaze the log says so once and the far shapes stay as before.
+   - its near shape loses the marks inside its discs with the blades (AirScrew::BladeDecals: the finer B-17's 336, the
+     Wellington's 168, every mark either carries; no other aircraft has any, and no far mesh has a mark in a disc).
+   - its near discs (the old disc, or "Turning airscrews"' smear with that row on too) carry the tips' own paint as a
+     faint arc behind each blade, turning with it (AirScrew::MakeTipArcs, 384 triangles, alpha at most 100 of 255 just
+     behind the blade, a faint ring between): the paint read from the file (AirScrew::TipColour: blade_tip, else
+     blur_tip, where the near mesh paints it: C9A030 on the finer B-17 and the Wellington, yellow on the Dauntless,
+     Devastator, Hellcat, Hurricane, Mustang, Spitfire, Warhawk and Wildcat, red on the Betty, Kate, Nell, Val and Zero;
+     none, no arc, on the rest, the Bf 109 and Fw 190 among them), made linear as the aircraft's own ink makes it
+     (Power 2.2), since the airscrews' ink takes a colour's bytes as light. On the old disc the tips' band is 7.4, 5.7
+     and 3.6 levels toward the paint at 50, 150 and 280 m, no pixel moved more than 24 by it; only the near shape has
+     it (under 300 m), never the copies.
+   The near smear stays "Turning airscrews"' alone; both rows on, the far disc is this row's.
+   `-TheaterAirPropBlur` on for a run, `-TheaterAirNoPropBlur` off, `-TheaterRulesFlip=flyPropBlur` clicks the card's
+   switch.
+   The cloud test: Tools/air_show/air_prop_blur_test.cpp in run.sh (every aircraft in Content/Models and Old: the marks
+   found and nothing painted blade, blur or mark left standing in a disc with the row on; no mark in a far disc; the
+   tips' paint as filed; the far disc against today's solid one and against the haze at 434 and 832 m; the tips' arc
+   seen and faint at 50, 150 and 280 m on the old disc and the smear, and turning; the Unreal side's lines from their
+   source). air_prop_spin_test's lines for the far guards now read the shared ones ("either row on"). The row off was
+   proved on the plain C++ side: the base's and the head's air_screw_test, air_prop_spin_test and the light test built
+   with AIR_LIGHT_SCREWS give the same output (AirScrew's additions are new functions only, and PaintKinds' new Decal
+   list is read by nothing else); the Unreal side is read from its source, and the Mac's run 1 below against a build of
+   the branch's base is the real proof.
+   The Mac's run (build_content.sh first, for M_ScrewHaze): the Bremen raid with the finer B-17, the Overview and a ride:
+   1. `-TheaterAirBattle=bremen-b17 -TheaterAirB17Fine -TheaterAirTimeEye=both -TheaterAirNoPropBlur`
+   2. `-TheaterAirBattle=bremen-b17 -TheaterAirB17Fine -TheaterAirTimeEye=both -TheaterAirPropBlur`
+   3. stills by hand: `-TheaterAirBattle=bremen-b17 -TheaterAirB17Fine -TheaterAirPropBlur`, and the same with
+      `-TheaterAirPropSpin` too.
+   Pass: run 1 as before (the picture and the log); run 2's "time eye" frames a second within 1 of run 1's, the log
+   "far airscrews a faint blur: on" with M_ScrewHaze. By eye (a still each, for the art director): at the Overview no
+   solid disc and no yellow rim on any B-17, a faint grey shimmer at each engine, or none; close to, no marks standing
+   still in a turning disc, a faint yellow arc at the tips that turns; a bomber crossing 300 m with no jump that
+   catches the eye from the near disc's faint arc to the far grey disc; no grey checkered discs (M_ScrewHaze missing
+   on a copy). The grey and the alphas are the
+   cloud painter's guess of how M_ScrewHaze lights them; the Mac's eye is the judge, and BlurRgb and BlurAlpha
+   (AirScrew.h) are the numbers to turn.
+   Mended after review (the test only; no game code changed, the row off as before): the cloud test's check that the
+   tips' arc turns measured the arc laid over the disc, and the disc changes the tips' band by itself when it turns, so
+   it passed with the arc standing still or drawn as an even ring. It now turns the arc alone over the sky (its band
+   changes 2.7, 1.3 and 0.4 levels a frame at 50, 150 and 280 m; a still arc 0, an even ring 0.11 at most), checks that
+   round its ring the arc is strongest just behind each blade (alpha 85 against 19, falling once a blade), and reads from
+   AirBattle.cpp that the arc is laid into the turning disc's own section 0. And B1's rule that no blade mark is left
+   standing was the test's own copy: the test now also reads the game's lines (the marks looked up by the triangle, the
+   near shape's keep test with `!bMark`). Each new check fails on a broken copy and passes on the branch.
+
+   **The blade marks mend (a fault in his game, no row; 27 November 2026).** The art director's P48 stills of the close
+   B-17 (r2-play c6eb5a021, the same on his Play icon) showed a red disc in a white ring on her lower fuselage under the
+   wing root and two small red marks under the chin. They are the makers' marks painted on each airscrew blade (paints
+   decal 9E3A2F and decal_rim CFCABA, 84 triangles a hub on the finer B-17 and the Wellington; the only red-and-white
+   paint in B17Fine.json, all of it inside the four airscrew discs). The near shape has taken its blades out to turn as
+   a disc since release 1.5, whatever the rows, but left the marks behind, standing still about half the radius out.
+   Mend: TakeScrews finds the marks (BladeDecals) always and drops them with the blades; only the tips' arc waits for
+   "flyPropBlur". With the row off the near B-17 and Wellington lose those 672 still triangles and nothing else; every
+   other aircraft carries no mark and is drawn as before. Test: air_prop_blur_test's "the blade marks mend" (the marks
+   found before the row's test, the tips' paint inside it; fails on the old lines). The Mac's still to judge it: a close
+   B-17 at the P48 nose-art eye, engines turning, no still red disc anywhere on her.
+64. **Oil and fuel at the hit, and contrails** (release 2; Brian, 26 November 2026: more of a film's dramatic detail in the
+   battles). The scene side of two of the effects kit's air parts (the effects thread's fe0997e89, on its line
+   d1e18fa5f: AirHit's Part, kit row `air_hit.spurt`; VapourMove and VapourStop, kit row `air_vapour`; both off in the
+   kit's recipe and turned on only by the overlays the rows lay). Every new call into the kit is guarded with requires(),
+   as AirParts::TrailStart is: on a kit without them the scene builds and the calls do nothing. Looks only: nothing the
+   rules count reads either row. Number 62 was skipped: 61 and 63 are other branches' and 62 may be held.
+   - The row **Oil and fuel at the hit** (FLandLive's rule `flyOilFilm`, off; `-TheaterAirOilFilm` on for a run,
+     `-TheaterAirNoOilFilm` off). On: the Hit case of PlayEffects hands the kit the strike's own Part (fuel, oil, coolant,
+     skin: the flight core's Fx Part) through AirParts::AirHit, and battle-fx-air-spurt.json is laid on both kits
+     (Effects and GroundFx) before their Begin: fuel a torn white vapour whipping back past the tail, oil a thin brown
+     spray, coolant a white glycol puff. Off: no Part, nothing laid, the call as it always was. The windscreen's oil film
+     and the cowling's smears are to join this row later.
+   - The row **Contrails** (`flyVapour`, off; `-TheaterAirVapour`, `-TheaterAirNoVapour`). On: battle-fx-air-vapour.json
+     laid on both kits; in Draw's plane loop, before it parts near shapes from far copies, every aircraft shown, not
+     falling, not on the ground, whose PlaneOut::Vapour is over 0 goes to the air's kit's VapourMove each frame: its place
+     and velocity, Vapour as the strength, its live engines (AirShow::ShapeOf, placed as Show::Local places a point, a
+     dead one left out, at most four), the laid sky's cover (AirSky::Day::CoverLaid: the kit's stand-in for humidity) and
+     its span. One that trailed the frame before and does not now is told VapourStop once. The scene holds only the last
+     frame's keys (in the battle's state), so a replay's clock sought back and a new battle leave nothing stale; the kit
+     drops its own pieces laid after the moment.
+     How Vapour is made (unchanged): AirShow.cpp's PlaneOut, `clamp((Z - TrailM) / 600, 0, 1)`, 0 falling, gone, on the
+     ground or with every engine dead; TrailM is the day's height from AirFeed::TrailHeight (by the weather zone, month and
+     latitude: north Europe 4,600 m in winter, 6,100 m spring and autumn, 7,600 m summer; the tropics and subtropics
+     9,000 m; elsewhere 6,000, 7,300, 8,500 m), with the historian. Before this row nothing in the scene drew it (the
+     flight core made it for the kit's trail to come), so nothing is drawn twice.
+     `-TheaterAirTrailM=<metres>` (development only, no row) puts the day's height for a run in place of the table's
+     (0: no trails); the log says both.
+   For the Mac: see the branch's NOTES (air-r2-fxparts) for the legs; the bar is 45 frames a second over the worst 5 s.
+86. **The aircraft's looks of 11 December** (release 2; Brian, 11 December 2026, after a raid on his Play build: "The
+   B-17s ... propellers wouldn't spin when flak was going on", "instead just round circles", "The B-17s didn't have nose
+   art", "None of the planes also showed bullet holes or damage when they got hit", "I also want the bombers at high
+   altitude to have white vapor trails", "the round logo on the british plane was bigger than the wing", "swedens wing
+   logos are wrong. it should be their color blue with the 3 gold crowns"). Branch air/planelooks; the plain arithmetic
+   in Battle/AirLooks (built by the cloud test as the game builds it); each look behind a row of its own, keys beginning
+   "fly" (never sent to the land rules), shipped ON in Release2Ship.cpp, off = as before to the byte. Looks only: nothing
+   the rules count reads any of them.
+   - **Airscrews a soft blur close to** (`flyPropSoft`; `-TheaterAirPropSoft`, `-TheaterAirNoPropSoft`). His four black
+     discs were the modeller's blur disc drawn solid on the aircraft's own ink: a far shape (a B-17 past the eight finer
+     ones near the eye draws hers even at 90 m), whose blur is stripped only with `flyPropSpin` or `flyPropBlur` on and
+     M_ScrewHaze loaded. On: the near disc is MakeDisc's near disc recoloured, grey 46 (as light) at alpha 0.07 between
+     the arcs and up to 0.45 just behind each blade (the smear: 8 at up to 0.85); a shape whose airscrews cannot be
+     turned (near: none found; far: neither row, no M_ScrewHaze, or its far screws not its near ones) loses its blur
+     triangles all the same (AirParts::TakeBlurOnly, AirLooks::BlurOnly: every corner a blur paint), its blades standing
+     still. `flyPropBlur` (item 85) ships ON too, a new key so no card flip of his holds it off.
+   - **Nose art painted on the skin** (`flyNoseArtSkin`, with `noseArt` shipped ON again). P48's grey chequer was
+     M_TallyMark's picture not reaching its ink (M_TallyMark is not in the repository). On: each painting is cut into
+     cells on its panel (AirLooks::PaintPanel: about 2 cm, at most 16,000 a side, the B-17's 2.7 m2 panel at 3.4 cm), each
+     cell the painting's average there, clear cells left out, a vertex-coloured mesh on PlaneInk; no picture, no
+     M_TallyMark. The paintings and their names are the modeller's own (Content/Data/NoseArt).
+   - **Bullet holes on every aircraft near you** (`flyHitSkin`). M_HitMark is not in the repository either, and the
+     decals went only on a near shape (the eight finer B-17s at most), never on the copies. On: each counted strike's
+     soot (her paint darkened, drawn out toward the tail), torn bare metal and near-black hole (a star for a shell) is a
+     small mesh on PlaneInk (AirLooks::LayStrike, 4 to 10 mm off the skin), on whichever shape she is drawn with, laid
+     again when she changes shape; the nearest 16 struck within 400 m are held off the copies. Smoke, glycol, fuel and
+     fire trails were already the flight core's; `flyOilFilm` (item 64) ships ON for the spray at the hit.
+   - **Wing marks lie on the skin** (`flyMarkFit`). Every mark's size is its real one (the Spitfire's upper roundel 56 in
+     across on a 1.89 m chord), and none overhangs its wing in plan (228 marks, every model, near and far); but each is a
+     flat disc at its middle's tangent, and on a cambered wing its front rim stood 6.5 cm off a Spitfire's skin, 18.5 cm
+     off a Lancaster's: seen from behind and above, past the wing's crest. On: each flat mark's points are moved along
+     its facing onto the skin under them (AirLooks::Drape, the model's own triangles), the middle's own small lift kept.
+   - **Contrails** (`flyVapour`, item 64) ships ON, with a hold: a bomber that has begun trailing keeps a faint trail
+     (strength 0.05) down to 150 m under the day's height, so one flying at the height does not blink.
+   - **Sweden's crowns** (a plain fix, no row). The battle never set close marks, so a Swedish aircraft wore the map's
+     hand-drawn yellow disc with blue to 0.82 and no crowns. ShapeFor now builds with UnitTable's close marks, as the
+     parade does (Sweden is the only "as built" country, so no other mark changes): three yellow crowns, two over one,
+     each with a narrow black edge, on the blue in a yellow ring; under the wings (tops toward the leading edge) and on
+     the fuselage, the upper wings only from December 1944 (hhogman.se, Swedish markings: Go 248/1940, A65/1944).
+   The cloud test: Tools/air_show/air_looks_test.cpp in run.sh (AIR_LOOKS_PICTURES=1 for the before and after sheets).
+   The Mac (build without build_content.sh, as Play does): the Bremen raid with the finer B-17, `-TheaterAirBattle=bremen-b17`;
+   the log says each row "on"; stills: a B-17 at 50 to 150 m with engines turning (grey see-through discs, faint arcs that
+   turn, no black disc), the Overview (no solid disc), her nose close (a painting, no chequer), a struck bomber at 100 to
+   400 m (holes and soot), a raid over the trail height (four white trails a bomber), a Spitfire from behind and above
+   (no rim past the leading edge), and a Swedish aircraft from below (crowns).

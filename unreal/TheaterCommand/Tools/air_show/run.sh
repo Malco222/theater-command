@@ -328,6 +328,14 @@ AIR_SHOW_FLAK_HITS=1 AIR_SHOW_FALL_LOOKS=1 "$OUT/air_show_test" "$FK/Data/AirBat
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
   "$HERE/air_prop_spin_test.cpp" "$SRC/Battle/AirScrew.cpp" -o "$OUT/air_prop_spin_test"
 "$OUT/air_prop_spin_test" "$SRC" "$ROOT"/Content/Models/*.json "$ROOT"/Content/Models/Old/*.json || STATUS=1
+# Far airscrews a faint blur (the Battle rules card's row flyPropBlur; Brian, 27 November 2026 01:23:16Z: "yeah the far
+# propellers don't move and dont look good"): past 300 m the modeller's blur disc, drawn solid with its yellow rim, and
+# the still blades give way to a faint grey disc, 3 to 10 levels off the sky with no yellow; close to, the blades'
+# painted marks go with the blades (none left standing in a disc) and the tips' paint is a faint arc that turns; the
+# row off draws what it drew before (its source). Content/Models and Old.
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_prop_blur_test.cpp" "$SRC/Battle/AirScrew.cpp" -o "$OUT/air_prop_blur_test"
+"$OUT/air_prop_blur_test" "$SRC" "$ROOT"/Content/Models/*.json "$ROOT"/Content/Models/Old/*.json || STATUS=1
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -DAIR_LIGHT_SCREWS -I"$SRC" \
   "$HERE/air_light_test.cpp" "$SRC/Battle/AirLight.cpp" "$SRC/Battle/AirScrew.cpp" -o "$OUT/air_light_screws_test"
 "$OUT/air_light_screws_test" "$ROOT"/Content/Models/*.json "$ROOT"/Content/Models/Old/*.json || STATUS=1
@@ -404,6 +412,24 @@ for R in "$ROOT/Content/Data/AirBattles/bremen-b17.json:bremen" "$HERE/data/raid
 done
 mkdir -p "$OUT/pilots"
 AIR_SHOW_PILOTS=1 "$OUT/air_show_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$OUT/pilots" || STATUS=1
+# The aircraft's looks of 11 December 2026 (Brian's raid on his Play build: "propellers wouldn't spin", "didn't have nose
+# art", "None of the planes also showed bullet holes", "the round logo on the british plane was bigger than the wing",
+# "swedens wing logos are wrong"), each behind its row of the Battle rules card (flyPropSoft, flyNoseArtSkin, flyHitSkin,
+# flyMarkFit; Sweden's crowns a plain fix): the arithmetic of Battle/AirLooks built as the game builds it, every model's
+# marks laid on its skin, and the game's side read from its source. AIR_LOOKS_PICTURES=1 for the before and after sheets
+# in $OUT/looks (Tools/air_show/air_looks_pictures.py, a painting from Content/Data/NoseArt/art-001.png; needs PIL).
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_looks_test.cpp" "$SRC/Battle/AirLooks.cpp" "$SRC/Battle/AirNoseArt.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_looks_test"
+if [ "${AIR_LOOKS_PICTURES:-}" = "1" ]; then
+  mkdir -p "$OUT/looks"
+  python3 -c "import sys; from PIL import Image; im = Image.open(sys.argv[1]).convert('RGBA'); open(sys.argv[2], 'wb').write(im.tobytes()); print(im.width, im.height)" \
+    "$ROOT/Content/Data/NoseArt/art-001.png" "$OUT/looks/art-001.rgba" > "$OUT/looks/art-001.size" || STATUS=1
+  "$OUT/air_looks_test" "$SRC" "$ROOT/Content" "$OUT/looks" "$OUT/looks/art-001.rgba" $(cat "$OUT/looks/art-001.size") || STATUS=1
+  python3 "$HERE/air_looks_pictures.py" "$OUT/looks" "$ROOT/Content/Data/Campaign/unit-table.json" || STATUS=1
+else
+  "$OUT/air_looks_test" "$SRC" "$ROOT/Content" || STATUS=1
+fi
 # The sky's picture (the clouds as the scene lays and turns them, drawn by a small software painter): AIR_SKY_PICTURES=1.
 if [ "${AIR_SKY_PICTURES:-}" = "1" ]; then
   $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \

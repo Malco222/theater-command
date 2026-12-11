@@ -164,6 +164,10 @@ struct FAirBattleState
 	 * made (AAirBattle::PropSpinOn): -1 not yet read, 0 off, 1 on. Looks only: nothing the rules count reads it. */
 	int PropSpinOn = -1;
 
+	/** The Battle rules card's "Far airscrews a faint blur" (rule "flyPropBlur", release 2), read with PropSpinOn
+	 * (AAirBattle::PropBlurOn): -1 not yet read, 0 off, 1 on. Looks only: nothing the rules count reads it. */
+	int PropBlurOn = -1;
+
 	/** The bombers' nose art (AirBattleNoseArt.cpp, release 2): its switch as read when the battle's first frame was drawn
 	 * (-1 not yet read, 0 off, 1 on); the list and the panels' text (Content/Data/NoseArt), read then; each model's panel
 	 * once asked for (Cols 0: none); whether each model the battle names has one; and which painting each aircraft wears. */
@@ -193,6 +197,32 @@ struct FAirBattleState
 	AirUnitColours::Look UnitColoursLook;
 	std::string UnitColoursKind;
 	std::set<std::string> UnitColoursLogged;
+
+	/** The effects kit's air parts of 26 November (Brian: more of a film's dramatic detail in the battles), each behind its
+	 * row on the Battle rules card, read once as the battle opens, before its kits begin (AirBattle.cpp's AirRowsRead): -1 not
+	 * yet read, 0 off (every frame as before), 1 on. OilFilmOn, the row "flyOilFilm": a strike's Part (fuel, oil, coolant)
+	 * handed to the kit's AirHit, and battle-fx-air-spurt.json laid on both kits. Looks only. */
+	int OilFilmOn = -1;
+	/** VapourOn, the row "flyVapour": the kit's contrails (VapourMove, VapourStop) for every aircraft over the day's trail
+	 * height, near shapes and far copies alike, and battle-fx-air-vapour.json laid on both kits (AAirBattle::Draw).
+	 * VapourKeys: the aircraft the kit was told trail on the last frame drawn (sorted), rebuilt every frame from that frame
+	 * alone (VapourWas the frame before, kept only to spare an allocation), so a clock sought back or a battle closed leaves
+	 * nothing stale: a key that trails no longer is stopped once. VapourEngines: each model's engines in its own frame
+	 * (AirShow::ShapeOf), asked once a battle (its B-17 follows the row b17Fine, read as the battle began). */
+	int VapourOn = -1;
+	std::vector<int> VapourKeys;
+	std::vector<int> VapourWas;
+	std::map<std::pair<std::string, bool>, std::vector<AirShow::Vec>> VapourEngines;
+
+	/** The aircraft's looks of 11 December 2026 (Brian's raid of 10 December; Battle/AirLooks.h), each behind its row on
+	 * the Battle rules card: -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only: nothing the rules count
+	 * reads them. PropSoftOn, the row "flyPropSoft", read with PropSpinOn as the first shape is made
+	 * (AAirBattle::PropSoftOn); the others with the kit's rows as the battle opens (AirRowsRead): NoseArtSkinOn
+	 * ("flyNoseArtSkin"), HitSkinOn ("flyHitSkin"), MarkFitOn ("flyMarkFit"). */
+	int PropSoftOn = -1;
+	int NoseArtSkinOn = -1;
+	int HitSkinOn = -1;
+	int MarkFitOn = -1;
 
 	/** His side's own groups of one kind, as shown now. */
 	std::vector<int> MineOf(bool bFighter) const

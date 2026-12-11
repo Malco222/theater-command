@@ -196,6 +196,42 @@ namespace
 		// on for a run, -TheaterAirNoNoseArt off. The air battle reads it (AAirBattle::DrawNoseArt); it is never sent to the
 		// land rules.)
 		{ TEXT("noseArt"), TEXT("Bomber nose art"), TEXT("American bombers in the air battles wear painted nose art, each crew's own picture and name. Off: every bomber's nose is bare."), TEXT("TheaterAirNoNoseArt"), false, TEXT("TheaterAirNoseArt") },
+		// (Oil and fuel at the hit, release 2: Brian, 26 November 2026, more of a film's dramatic detail in the battles. On: a
+		// strike that finds fuel, oil or coolant (the battle's own Hit, its Part) throws its spray from the hole, the effects
+		// kit's air_hit.spurt, its look laid over the recipe as the air battle begins (battle-fx-air-spurt.json, on both of
+		// the battle's kits); the windscreen's oil film and the cowling's smears join this row later. Looks only: nothing the
+		// rules count reads it. Off until the Mac holds 45 fps with it and the art director has passed it, then this row flips
+		// to on in one line; -TheaterAirOilFilm turns it on for a run, -TheaterAirNoOilFilm off. NOT a fly-it-yourself row:
+		// its key begins "fly" only so that FLandLive::Start passes it over with the air battles' other switches. The air
+		// battle reads it once a battle (AirBattle.cpp's AirRowsRead); it is never sent to the land rules.)
+		{ TEXT("flyOilFilm"), TEXT("Oil and fuel at the hit"), TEXT("In the battle in the air, rounds that hole a fuel tank, an oil line or a radiator throw a spray of fuel, oil or glycol from the hole. Off: every strike on an aircraft looks the same."), TEXT("TheaterAirNoOilFilm"), false, TEXT("TheaterAirOilFilm") },
+		// (Contrails, release 2: Brian, 26 November 2026, more of a film's dramatic detail in the battles. On: every aircraft
+		// over the day's trail height (AirFeed's TrailHeight, by the place's weather zone and month) lays the effects kit's
+		// contrails, air_vapour, near or far, its look laid over the recipe as the air battle begins (battle-fx-air-vapour.json,
+		// on both of the battle's kits). Looks only: nothing the rules count reads it. Off until the Mac holds 45 fps with it
+		// and the art director has passed it, then this row flips to on in one line; -TheaterAirVapour turns it on for a run,
+		// -TheaterAirNoVapour off. NOT a fly-it-yourself row: its key begins "fly" only so that FLandLive::Start passes it
+		// over. The air battle reads it once a battle (AirBattle.cpp's AirRowsRead); it is never sent to the land rules.)
+		{ TEXT("flyVapour"), TEXT("Contrails"), TEXT("In the battle in the air, aircraft flying high enough on a cold day draw white vapour trails behind their engines, which hang in the sky and spread. Off: no vapour trails."), TEXT("TheaterAirNoVapour"), false, TEXT("TheaterAirVapour") },
+		// (The aircraft's looks of 11 December 2026, release 2: Brian's raid of 10 December on his Play build. Each looks only:
+		// nothing the rules count reads them. Their keys begin "fly" only so that FLandLive::Start passes them over; the air
+		// battle reads each once a battle (AirBattle.cpp); none is ever sent to the land rules. Battle/AirLooks.h.)
+		// - flyPropSoft (Brian: "the propellers wouldn't spin", four black discs bigger than the props): an airscrew close to
+		//   a see-through grey blur with faint arcs behind its blades, in place of the near-black smear; and no modeller's
+		//   blur disc is ever drawn solid, near or far, even where its blades cannot be turned.
+		{ TEXT("flyPropSoft"), TEXT("Airscrews a soft blur close to"), TEXT("In the battle in the air, a turning airscrew seen close is a see-through grey blur with a faint arc behind each blade, and no airscrew is ever drawn as a solid disc. Off: close to, the dark smear of Turning airscrews."), TEXT("TheaterAirNoPropSoft"), false, TEXT("TheaterAirPropSoft") },
+		// - flyNoseArtSkin (Brian: "The B-17s didn't have nose art"; the Mac's P48 close-ups showed a grey chequered panel):
+		//   each painting painted into a fine mesh of its own on the bomber's own paint (her ink, M_MapSurface), not a
+		//   picture handed to M_TallyMark. Needs the row noseArt on (it says whether bombers wear nose art at all).
+		{ TEXT("flyNoseArtSkin"), TEXT("Nose art painted on the skin"), TEXT("With Bomber nose art on, each painting is painted into the bomber's own skin instead of a picture laid over it, so it shows on every computer. Off: the picture on its panel."), TEXT("TheaterAirNoNoseArtSkin"), false, TEXT("TheaterAirNoseArtSkin") },
+		// - flyHitSkin (Brian: "None of the planes also showed bullet holes or damage when they got hit"): each strike's hole,
+		//   torn bare metal and soot laid as a small mesh on the aircraft's own paint (needs no M_HitMark), on her far shape
+		//   as well as her near one; a struck aircraft within 400 m stays on her own mesh so they show.
+		{ TEXT("flyHitSkin"), TEXT("Bullet holes on every aircraft near you"), TEXT("In the battle in the air, every hit an aircraft takes leaves its holes, torn metal and soot on its skin, on every aircraft within 400 m of the eye. Off: the holes are drawn only on the closest aircraft, and only where the decal ink was built."), TEXT("TheaterAirNoHitSkin"), false, TEXT("TheaterAirHitSkin") },
+		// - flyMarkFit (Brian: "the round logo on the british plane was bigger than the wing"): each national mark laid on
+		//   the curve of the skin under it (AirLooks::Drape) instead of a flat disc standing off a cambered wing, whose
+		//   front edge stood up to 6.5 cm off a Spitfire's wing and 18.5 cm off a Lancaster's, showing past it from behind.
+		{ TEXT("flyMarkFit"), TEXT("Wing marks lie on the skin"), TEXT("Every aircraft's national marks follow the curve of its wings and tail instead of standing flat over them, so none shows past a leading edge. Off: flat marks as before."), TEXT("TheaterAirNoMarkFit"), false, TEXT("TheaterAirMarkFit") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the
@@ -254,6 +290,16 @@ namespace
 		{ TEXT("flyBombEye"), TEXT("The camera watches the bomb run"), TEXT("In the battle in the air, the camera goes to your first bomber box as it reaches the target: beside its lead plane as her bomb bay doors open and her bombs go first and the rest of the box follows, then held in the sky where the bombs left, watching them fall away and burst across the ground, then back. Picking a group, a drag or a zoom gives you the camera back. Off: the camera stays where you left it."), TEXT("TheaterAirNoBombEye"), false, TEXT("TheaterAirBombEye") },
 		{ TEXT("flyBombBreak"), TEXT("A break in the clouds over the target"), TEXT("In the battle in the air, on a day raid on a target on land, a solid layer of cloud below the bombers opens over the target, as it does over ships, so the bombardiers and you can see the ground and the bombs bursting. Off: the cloud can hide the target."), TEXT("TheaterAirNoBombBreak"), false, TEXT("TheaterAirBombBreak") },
 		{ TEXT("flyRaidClock"), TEXT("Countdown to the target"), TEXT("In the battle in the air, a line under the clock counts down until your bombers are over the target, then until their bombs go, says Bombs away, then counts down until they are clear of the target area. It runs in the battle's own time, as the clock does, at every speed. Off: no countdown."), TEXT("TheaterAirNoRaidClock"), false, TEXT("TheaterAirRaidClock") },
+		// (Far airscrews a faint blur, release 2: Brian, 27 November 2026 01:23:16Z, "yeah the far propellers don't move and
+		// dont look good"; his picture of the Overview showed each far B-17's airscrew a big solid disc with a yellow rim,
+		// the modeller's blur disc drawn on the far shape's solid ink, as every build played draws it and as "Turning
+		// airscrews" does too without its haze's ink. On: past 300 m no solid disc and no still blades, each airscrew a
+		// faint grey disc on the copies (M_ScrewHaze); close to, the blades' painted marks (the finer B-17's, the
+		// Wellington's) go with the blades and the tips' paint is a faint arc on the turning disc. Looks only: nothing the
+		// rules count reads it. Off until the Mac and the art director have passed it (AIR-SCENE.md item 85);
+		// -TheaterAirPropBlur turns it on for a run, -TheaterAirNoPropBlur off. NOT a fly-it-yourself row: its key begins
+		// "fly" only so that FLandLive::Start passes it over. The air battle reads it once a battle (AAirBattle::PropBlurOn).)
+		{ TEXT("flyPropBlur"), TEXT("Far airscrews a faint blur"), TEXT("Past 300 m each aircraft's airscrews are drawn as a faint, see-through grey disc in place of the solid disc with its yellow rim and the blades standing still; close to, the blades' painted marks turn away with them and the yellow tips show as a faint arc. Off: the far airscrews as before."), TEXT("TheaterAirNoPropBlur"), false, TEXT("TheaterAirPropBlur") },
 		// (Old wrecks, Brian 23 November 20:09Z: starts off as Scarred ground does, until the effects thread's wrecks pass the
 		// art director and 45 fps; -TheaterLandRuleOldWrecks turns it on for a run. The 3D's -TheaterLandOldWrecks=N and
 		// -TheaterLandOldWreckMonths=M stand-ins are other flags.)

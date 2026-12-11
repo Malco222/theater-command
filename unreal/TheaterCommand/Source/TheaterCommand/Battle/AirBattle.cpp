@@ -11,6 +11,8 @@
 #include "Battle/AirLight.h"
 #include "Battle/AirLand.h"
 #include "Battle/AirScrew.h"
+#include "Battle/AirLooks.h"
+#include "Misc/ScopeExit.h"
 #include "Battle/AirStage.h"
 #include "Battle/LandLive.h"
 #include "Battle/ShipGuns.h"
@@ -280,6 +282,51 @@ namespace AirParts
 		else
 		{
 			Kit->TrailStart(Now, Id, At, Velocity, Kind);
+		}
+	}
+
+	/** Rounds striking an aircraft, with what they found there (the effects kit's AirHit Part, fe0997e89 on the effects line
+	 * d1e18fa5f; Brian, 26 November: more of a film's dramatic detail): Part the Hit's own ("fuel", "oil", "coolant";
+	 * "skin" draws the strike as before). With the kit's air_hit.spurt on (battle-fx-air-spurt.json, laid by the row
+	 * flyOilFilm) the spray that leaves the hole. No Part (the row off), or an older kit: the call made as it always was. */
+	template <typename TKit>
+	static void AirHit(TKit* Kit, double Now, const FVector& At, const FVector& Normal, const FVector& Velocity, const FString& Kind, const FString& Part)
+	{
+		if constexpr (requires(TKit* K) { K->AirHit(0.0, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FString(), FString()); })
+		{
+			if (!Part.IsEmpty())
+			{
+				Kit->AirHit(Now, At, Normal, Velocity, Kind, Part);
+				return;
+			}
+		}
+		Kit->AirHit(Now, At, Normal, Velocity, Kind);
+	}
+
+	/** Contrails (the effects kit's VapourMove and VapourStop, fe0997e89 on the effects line d1e18fa5f; the row flyVapour):
+	 * every frame for an aircraft over the day's trail height, its place, velocity, strength (PlaneOut::Vapour), its LIVE
+	 * engines' places, the day's cloud cover and its span; VapourStop once when it trails no longer. Made where the kit has
+	 * the calls; an older kit draws none. */
+	template <typename TKit>
+	static void VapourMove(TKit* Kit, double Now, int32 Key, const FVector& At, const FVector& Velocity, float Strength, const TArray<FVector>& Engines, float Cover, float SpanMetres)
+	{
+		if constexpr (requires(TKit* K) { K->VapourMove(0.0, int32(0), FVector::ZeroVector, FVector::ZeroVector, 0.0f, TArray<FVector>(), 0.0f, 0.0f); })
+		{
+			Kit->VapourMove(Now, Key, At, Velocity, Strength, Engines, Cover, SpanMetres);
+		}
+	}
+
+	/** (air/planelooks) A contrail held this far under the day's trail height once it has begun, at this faint strength:
+	 * PlaneOut::Vapour is 0 at the height and full 600 m over it, so a bomber at the height blinked its trails on and off. */
+	constexpr double VapourHoldM = 150.0;
+	constexpr double VapourHeldStrength = 0.05;
+
+	template <typename TKit>
+	static void VapourStop(TKit* Kit, int32 Key)
+	{
+		if constexpr (requires(TKit* K) { K->VapourStop(int32(0)); })
+		{
+			Kit->VapourStop(Key);
 		}
 	}
 
@@ -1119,6 +1166,72 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	return true;
 }
 
+// (Release 2, the effects kit's air parts of 26 November; Brian: more of a film's dramatic detail in the battles.) The Battle
+// rules card's rows for them, read once a battle as it opens, before its kits begin, into its state (each -1 until read).
+// Said only when on: off, the battle and its log are as before, to the byte.
+static void AirRowsRead(FAirBattleState& S)
+{
+	if (S.OilFilmOn < 0)
+	{
+		S.OilFilmOn = FLandLive::RuleNow(TEXT("flyOilFilm")) ? 1 : 0;
+		if (S.OilFilmOn == 1)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: oil and fuel at the hit: on (the Battle rules card's row flyOilFilm, or -TheaterAirOilFilm): each strike's Part to the effects kit, battle-fx-air-spurt.json laid on both kits."));
+		}
+	}
+	if (S.VapourOn < 0)
+	{
+		S.VapourOn = FLandLive::RuleNow(TEXT("flyVapour")) ? 1 : 0;
+		S.VapourKeys.clear();
+		S.VapourWas.clear();
+		if (S.VapourOn == 1)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: contrails: on (the Battle rules card's row flyVapour, or -TheaterAirVapour): every aircraft over the day's trail height, %.0f m, to the effects kit's VapourMove; battle-fx-air-vapour.json laid on both kits."),
+				S.Show.TrailM);
+		}
+	}
+	// (The aircraft's looks of 11 December 2026, Brian's raid of 10 December; Battle/AirLooks.h. Each said only when on.)
+	if (S.NoseArtSkinOn < 0)
+	{
+		S.NoseArtSkinOn = FLandLive::RuleNow(TEXT("flyNoseArtSkin")) ? 1 : 0;
+		if (S.NoseArtSkinOn == 1)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: nose art painted on the skin: on (the Battle rules card's row flyNoseArtSkin, or -TheaterAirNoseArtSkin): each painting a mesh of its own on her own ink, no picture and no M_TallyMark (with Bomber nose art on)."));
+		}
+	}
+	if (S.HitSkinOn < 0)
+	{
+		S.HitSkinOn = FLandLive::RuleNow(TEXT("flyHitSkin")) ? 1 : 0;
+		if (S.HitSkinOn == 1)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: bullet holes on every aircraft near you: on (the Battle rules card's row flyHitSkin, or -TheaterAirHitSkin): each strike's hole, torn metal and soot a mesh on her own ink, near and far shapes, within 400 m of the eye."));
+		}
+	}
+	if (S.MarkFitOn < 0)
+	{
+		S.MarkFitOn = FLandLive::RuleNow(TEXT("flyMarkFit")) ? 1 : 0;
+		if (S.MarkFitOn == 1)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: wing marks lie on the skin: on (the Battle rules card's row flyMarkFit, or -TheaterAirMarkFit): each flat national mark laid onto the curve of the skin under it."));
+		}
+	}
+}
+
+// (development only, no row) "-TheaterAirTrailM=<metres>": the day's vapour-trail height for this run in place of AirFeed's
+// table (AirFeed::TrailHeight, by the place's weather zone and month; its heights are the historian's and stay as they
+// are), so that a raid flown under the day's height can be seen trailing (or, with a height over it, not). 0: no trails
+// that day. It reaches only PlaneOut::Vapour, which only the contrails (the row flyVapour) draw: nothing counted reads it.
+static void AirTrailHeightAsked(FAirBattleState& S)
+{
+	double Metres = 0.0;
+	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirTrailM="), Metres))
+	{
+		const double Was = S.Show.TrailM;
+		S.Show.TrailM = FMath::Clamp(Metres, 0.0, 20000.0);
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the day's vapour-trail height %.0f m (-TheaterAirTrailM; the table's %.0f m)."), S.Show.TrailM, Was);
+	}
+}
+
 bool AAirBattle::Open(const FString& Why)
 {
 	UWorld* Here = GetWorld();
@@ -1257,6 +1370,8 @@ bool AAirBattle::Open(const FString& Why)
 	// The effects: the kit's own, drawn out to the air distance, on the air clock (its mesh, the one it hangs on Root,
 	// drawn behind the clouds while the eye is under them: DrawSky).
 	const TArray<TObjectPtr<USceneComponent>> BeforeAir = Root->GetAttachChildren();
+	AirTrailHeightAsked(S); // (-TheaterAirTrailM, development only: nothing without the word)
+	AirRowsRead(S); // (the rows of the kit's air parts: their looks are laid over the recipe before each kit begins)
 	Effects = MakeUnique<FBattleEffects>();
 	// (the Battle rules card's rows that change the recipe, ShowRowsRead: each overlay laid over both kits, the air's and
 	// the ground's, so a burst or a gun drawn by either is drawn alike; none on, the recipe as it was)
@@ -1276,6 +1391,14 @@ bool AAirBattle::Open(const FString& Why)
 		}
 	};
 	LayRows(*Effects);
+	if (S.OilFilmOn == 1)
+	{
+		Effects->LayOver(TEXT("battle-fx-air-spurt.json")); // (the kit's spray at the hit, air_hit.spurt: the row flyOilFilm)
+	}
+	if (S.VapourOn == 1)
+	{
+		Effects->LayOver(TEXT("battle-fx-air-vapour.json")); // (the kit's contrails, air_vapour, and their haze: the row flyVapour)
+	}
 	if (!Effects->Begin(Root, UnitsPerMetre, [this](const FVector& Point)
 		{
 			return FVector(Point.X, Point.Y, Stage && Stage->IsRaised() ? Stage->GroundZ(Point) : 0.0);
@@ -1312,6 +1435,14 @@ bool AAirBattle::Open(const FString& Why)
 		TArray<TObjectPtr<USceneComponent>> Before = Root->GetAttachChildren();
 		GroundFx = MakeUnique<FBattleEffects>();
 		LayRows(*GroundFx);
+		if (S.OilFilmOn == 1)
+		{
+			GroundFx->LayOver(TEXT("battle-fx-air-spurt.json")); // (a strike KitAt hands this kit sprays as the other's does)
+		}
+		if (S.VapourOn == 1)
+		{
+			GroundFx->LayOver(TEXT("battle-fx-air-vapour.json")); // (laid as on the air's kit, so the two read the same recipe)
+		}
 		if (GroundFx->Begin(Root, UnitsPerMetre, [this](const FVector& Point)
 			{
 				return FVector(Point.X, Point.Y, Stage && Stage->IsRaised() ? Stage->GroundZ(Point) : 0.0);
@@ -3628,8 +3759,13 @@ void AAirBattle::DrawSky()
 		{
 			RainShafts->SetTranslucentSortPriority(Want == 1 ? -21 : -12);
 		}
-		// (the airscrews' discs and haze, the row "flyPropSpin" on, with the air fight's)
-		if (State && State->PropSpinOn == 1)
+		// (the airscrews' discs and haze, the row "flyPropSpin" or "flyPropBlur" on, with the air fight's)
+		if (State && (State->PropSpinOn == 1 || State->PropBlurOn == 1))
+		{
+			ResortScrews();
+		}
+		// (and the near soft discs of "flyPropSoft" with the other two off)
+		else if (State && State->PropSoftOn == 1)
 		{
 			ResortScrews();
 		}
@@ -4480,9 +4616,65 @@ bool AAirBattle::PropSpinOn()
 	return State->PropSpinOn == 1;
 }
 
+bool AAirBattle::PropSoftOn()
+{
+	if (!State)
+	{
+		return false;
+	}
+	if (State->PropSoftOn < 0)
+	{
+		State->PropSoftOn = DiscInk && FLandLive::RuleNow(TEXT("flyPropSoft")) ? 1 : 0;
+		if (State->PropSoftOn == 1)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: airscrews a soft blur close to: on (the Battle rules card's row flyPropSoft, or -TheaterAirPropSoft): close to, each airscrew a see-through grey blur with faint blade arcs (never over %.2f); no modeller's blur disc drawn solid, near or far."),
+				AirLooks::SoftMost);
+		}
+	}
+	return State->PropSoftOn == 1;
+}
+
 UMaterialInterface* AAirBattle::ScrewHazeInk() const
 {
-	return State && State->PropSpinOn == 1 ? ScrewHaze.Get() : nullptr;
+	return State && (State->PropSpinOn == 1 || State->PropBlurOn == 1) ? ScrewHaze.Get() : nullptr;
+}
+
+bool AAirBattle::PropBlurOn()
+{
+	// The Battle rules card's "Far airscrews a faint blur" (FLandLive's rule "flyPropBlur", release 2; Brian, 27 November
+	// 2026 01:23:16Z: "yeah the far propellers don't move and dont look good", his picture of the Overview each far B-17's
+	// airscrew a big solid disc with a yellow rim, the modeller's blur disc drawn on the far shape's solid ink): read
+	// once a battle with PropSpinOn (ShapeFor), so that every shape it makes follows it. Without the airscrews' own ink
+	// (DiscInk) no screw is found, and the row stays off. Said only when on: off, the battle's log is as it was before.
+	if (!State)
+	{
+		return false;
+	}
+	if (State->PropBlurOn < 0)
+	{
+		State->PropBlurOn = DiscInk && FLandLive::RuleNow(TEXT("flyPropBlur")) ? 1 : 0;
+		if (State->PropBlurOn == 1)
+		{
+			if (!ScrewHaze)
+			{
+				// (the same see-through ink as "flyPropSpin"'s haze, Tools/build_content.py's M_ScrewHaze)
+				if (UMaterialInterface* Haze = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_ScrewHaze.M_ScrewHaze"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+				{
+					ScrewHaze = UMaterialInstanceDynamic::Create(Haze, this);
+					ScrewHaze->SetScalarParameterValue(TEXT("Brightness"), 1.0f);
+				}
+			}
+			if (ScrewHaze)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Air battle: far airscrews a faint blur: on (the Battle rules card's Far airscrews a faint blur, or -TheaterAirPropBlur): past 300 m no solid disc and no still blades, each airscrew a faint grey disc (M_ScrewHaze); close to, the tips' paint is a faint arc."));
+			}
+			else
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Air battle: far airscrews a faint blur: on, but /Game/Campaign/Materials/M_ScrewHaze is missing (run Tools/build_content.sh): past 300 m the airscrews stay as before (no faint disc to put in their place); close to, the marks go and the tips' arc is drawn."));
+			}
+		}
+	}
+	return State->PropBlurOn == 1;
 }
 
 FString AAirBattle::ModelFor(const FString& Model, const FString& Nation, bool bFighter) const
@@ -4536,8 +4728,13 @@ namespace AirParts
 			FVector Hub = FVector::ZeroVector;
 			double Radius = 0.0;
 			int32 Blades = 3;
+			/** Its tips' paint as the file gives it (the row "flyPropBlur", AirScrew::TipColour; alpha 0: none, no arc). */
+			FColor Tip = FColor(0, 0, 0, 0);
 		};
 		TArray<FScrewAt> Screws;
+		/** A far shape stripped with the row "flyPropBlur" on: its airscrews drawn as the faint grey disc
+		 * (AirScrew::MakeBlurDisc), not "flyPropSpin"'s haze. */
+		bool bBlurDisc = false;
 		/** Its bomb bay (the modeller's batch of 21 November: the file's near.part and parts): each door's triangles,
 		 * taken out of the near shape to turn about its hinge (Pivot, Axis, at most Most degrees), and the load racked
 		 * in the bay, hidden once her stick begins to fall. In the shape's frame. */
@@ -4586,9 +4783,14 @@ namespace AirParts
 	/**
 	 * A sculpted aircraft's airscrews (Battle/AirScrew), found by the paints its file gives the points the model was made
 	 * from, in order: their blades are taken out of its near shape, which turns them as discs. Read wrong (its points
-	 * not in the file's order, a screw that is not one) and the blades stay where they are, standing still.
+	 * not in the file's order, a screw that is not one) and the blades stay where they are, standing still. The blades'
+	 * painted marks always go with them (AirScrew's BladeDecals: the finer B-17's and the Wellington's 84 a screw; a
+	 * named mend of a fault in his game, 27 November 2026: left behind, they stood still half the radius out in the
+	 * turning disc, and on the close B-17 read as a red disc in a white ring under the wing root and two red marks under
+	 * the chin, the art director's P48 find). With the row "flyPropBlur" on (bPropBlur) each screw is also given its
+	 * tips' paint (TipColour) for the disc's arc.
 	 */
-	static void TakeScrews(FShape& Shape, const FMiniatureMesh& Made, const FString& Kind, const FVector& Middle, double Fit, double U)
+	static void TakeScrews(FShape& Shape, const FMiniatureMesh& Made, const FString& Kind, const FVector& Middle, double Fit, double U, bool bPropBlur = false)
 	{
 		FString Text;
 		if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Models") / (Kind + TEXT(".json")))))
@@ -4627,13 +4829,23 @@ namespace AirParts
 		}
 		TArray<int32> Kept;
 		Kept.Reserve(Shape.Triangles.Num());
+		// (the blades' painted marks in the discs go with the blades, row or no row: the blade marks mend; the row
+		// "flyPropBlur": the tips' paint, off none)
+		const std::vector<bool> Marks = AirScrew::BladeDecals(Points, Paints, Are, Triangles, Found.Screws);
+		unsigned char Tip[3] = { 0, 0, 0 };
+		bool bTip = false;
+		if (bPropBlur)
+		{
+			bTip = AirScrew::TipColour(FileText, Paints, Tip);
+		}
 		// (the blades go, and with them the model's own painted blur disc where it has one: the turning disc stands
 		// in for both, and the blur would draw solid here)
 		auto IsBlur = [&](int32 Point) { return Point >= 0 && static_cast<size_t>(Point) < Paints.size() && Are.IsBlur(Paints[static_cast<size_t>(Point)]); };
 		for (int32 T = 0; T + 2 < Shape.Triangles.Num(); T += 3)
 		{
 			const bool bBlur = IsBlur(Made.Triangles[T]) && IsBlur(Made.Triangles[T + 1]) && IsBlur(Made.Triangles[T + 2]);
-			if (!Found.BladeTriangle[static_cast<size_t>(T / 3)] && !bBlur)
+			const bool bMark = !Marks.empty() && Marks[static_cast<size_t>(T / 3)];
+			if (!Found.BladeTriangle[static_cast<size_t>(T / 3)] && !bBlur && !bMark)
 			{
 				Kept.Append({ Shape.Triangles[T], Shape.Triangles[T + 1], Shape.Triangles[T + 2] });
 			}
@@ -4645,8 +4857,57 @@ namespace AirParts
 			At.Hub = (FVector(S.Hub.X, S.Hub.Y, S.Hub.Z) - Middle) * Fit;
 			At.Radius = S.Radius * Fit;
 			At.Blades = S.Blades;
+			if (bTip)
+			{
+				At.Tip = FColor(Tip[0], Tip[1], Tip[2], 255);
+			}
 			Shape.Screws.Add(At);
 		}
+	}
+
+	/**
+	 * (the row "flyPropSoft", Battle/AirLooks.h) The modeller's own blur disc taken out of a shape whose airscrews are not
+	 * turned (near: its screws not found; far: the rows that strip it off, M_ScrewHaze missing, or its far screws not its
+	 * near ones): on the aircraft's solid ink it is a black disc with a yellow rim, bigger than the blades. Its blades stay,
+	 * standing still, as before. Only a shape whose triangles are still its mesh's, one for one. True when any went.
+	 */
+	static bool TakeBlurOnly(FShape& Shape, const FMiniatureMesh& Mesh, const FString& Kind, bool bFarMesh)
+	{
+		static const bool bOldVehicles = FParse::Param(FCommandLine::Get(), TEXT("TheaterOldVehicles"));
+		FString Path = FPaths::ProjectContentDir() / TEXT("Models") / (Kind + TEXT(".json"));
+		if (bFarMesh && bOldVehicles && FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("Models") / TEXT("Old") / (Kind + TEXT(".json"))))
+		{
+			Path = FPaths::ProjectContentDir() / TEXT("Models") / TEXT("Old") / (Kind + TEXT(".json"));
+		}
+		FString Text;
+		if (Shape.Triangles.Num() != Mesh.Triangles.Num() || !FFileHelper::LoadFileToString(Text, *Path))
+		{
+			return false;
+		}
+		const std::string FileText(TCHAR_TO_UTF8(*Text));
+		const std::vector<int> Paints = bFarMesh ? AirScrew::FarPaints(FileText) : AirScrew::NearPaints(FileText);
+		const AirScrew::PaintsAre Are = AirScrew::PaintKinds(FileText);
+		if (Paints.empty() || static_cast<int32>(Paints.size()) > Mesh.Vertices.Num())
+		{
+			return false;
+		}
+		const std::vector<int> Triangles(Mesh.Triangles.GetData(), Mesh.Triangles.GetData() + Mesh.Triangles.Num());
+		const std::vector<bool> Blur = AirLooks::BlurOnly(Paints, Are, Triangles);
+		TArray<int32> Kept;
+		Kept.Reserve(Shape.Triangles.Num());
+		for (int32 T = 0; T + 2 < Shape.Triangles.Num(); T += 3)
+		{
+			if (!Blur[static_cast<size_t>(T / 3)])
+			{
+				Kept.Append({ Shape.Triangles[T], Shape.Triangles[T + 1], Shape.Triangles[T + 2] });
+			}
+		}
+		if (Kept.Num() == Shape.Triangles.Num())
+		{
+			return false;
+		}
+		Shape.Triangles = MoveTemp(Kept);
+		return true;
 	}
 
 	/**
@@ -5478,7 +5739,8 @@ namespace AirParts
 			return nullptr;
 		}
 		// (the row "flyPropSpin": each airscrew an even haze at its hub, a second section on its own see-through ink, Haze;
-		// the far shape's only, the light shape has no screws. Each face its own corners, facing its own way.)
+		// the far shape's only, the light shape has no screws. Each face its own corners, facing its own way. A far shape
+		// the row "flyPropBlur" stripped draws the faint grey disc in its place, bBlurDisc.)
 		const bool bHaze = Haze && Shape.Screws.Num() > 0;
 		if (bHaze)
 		{
@@ -5486,7 +5748,7 @@ namespace AirParts
 			Attributes.GetPolygonGroupMaterialSlotNames()[Hazed] = TEXT("Haze");
 			for (const FShape::FScrewAt& Screw : Shape.Screws)
 			{
-				const AirScrew::DiscMade Disc = AirScrew::MakeDisc(Screw.Radius, Screw.Blades, true);
+				const AirScrew::DiscMade Disc = Shape.bBlurDisc ? AirScrew::MakeBlurDisc(Screw.Radius, Screw.Blades) : AirScrew::MakeDisc(Screw.Radius, Screw.Blades, true);
 				const int32 Many = static_cast<int32>(Disc.Points.size());
 				TArray<FVertexInstanceID> Faces;
 				Faces.SetNum(Many * 2);
@@ -5547,14 +5809,31 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	// (and one of a torpedo group a shape of its own: a model with both loads in its file carries its torpedo there,
 	// its bombs anywhere else; FMiniatureMesh::bTorpedoLoad)
 	// (and with the Battle rules card's "Turning airscrews" on, a shape of its own too, its far shape without its blades:
-	// the shapes are kept for the whole run, and a battle with the row off must draw what it drew before)
+	// the shapes are kept for the whole run, and a battle with the row off must draw what it drew before; so too with
+	// "Far airscrews a faint blur", its far shape without its blades and blur disc, its near one without the marks)
 	const bool bScrews = PropSpinOn();
-	const FString ShapeKey = (bStandIn ? FString::Printf(TEXT("%s@%.1f|%s"), *Name, Span, *Model) : Name) + (Scheme > 0 ? FString::Printf(TEXT("|scheme%d"), Scheme) : FString())
-		+ (bTorpedo ? TEXT("|torpedo") : TEXT("")) + (bScrews ? TEXT("|screws") : TEXT(""));
+	const bool bBlur = PropBlurOn();
+	// (and so with the aircraft's looks of 11 December (Battle/AirLooks.h): "Airscrews a soft blur close to", no blur disc
+	// solid anywhere; "Wing marks lie on the skin", her marks laid on its curve)
+	const bool bSoft = PropSoftOn();
+	const bool bFit = State && State->MarkFitOn == 1;
+	const FString KeyBefore = (bStandIn ? FString::Printf(TEXT("%s@%.1f|%s"), *Name, Span, *Model) : Name) + (Scheme > 0 ? FString::Printf(TEXT("|scheme%d"), Scheme) : FString())
+		+ (bTorpedo ? TEXT("|torpedo") : TEXT("")) + (bBlur ? TEXT("|blur") : TEXT("")) + (bScrews ? TEXT("|screws") : TEXT(""));
+	const FString ShapeKey = KeyBefore + (bSoft ? TEXT("|soft") : TEXT("")) + (bFit ? TEXT("|fit") : TEXT(""));
 	TMap<FString, AirParts::FShape>& Shapes = AirParts::Shapes();
 	if (!Shapes.Contains(ShapeKey))
 	{
 		FMiniatureMesh::bTorpedoLoad = bTorpedo;
+		FMiniatureMesh::bMarkFit = bFit;
+		// (an aircraft in the battle is seen close: it wears its country's own layered mark where the map keeps the simpler
+		// one drawn by hand, Sweden's three crowns (UnitTable::SetCloseMarks, as the parade does); put back after)
+		const bool bCloseBefore = ::UnitTable::CloseMarks();
+		::UnitTable::SetCloseMarks(true);
+		ON_SCOPE_EXIT
+		{
+			::UnitTable::SetCloseMarks(bCloseBefore);
+			FMiniatureMesh::bMarkFit = false;
+		};
 		FMiniatureMesh Made;
 		Made.Vehicle(Name, FVector::ZeroVector, UnitsPerMetre, 0.0, true);
 		AirParts::FShape Near;
@@ -5570,7 +5849,13 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 			Name.Split(TEXT(":"), &Kind, &Whose);
 			if (DiscInk)
 			{
-				AirParts::TakeScrews(Near, Made, Kind, Middle, Fit, UnitsPerMetre);
+				AirParts::TakeScrews(Near, Made, Kind, Middle, Fit, UnitsPerMetre, bBlur);
+			}
+			// (the row "flyPropSoft": where its airscrews could not be found to turn, its modeller's blur disc goes all the
+			// same, and its blades stand still as before: never a solid disc)
+			if (bSoft && Near.Screws.Num() == 0 && AirParts::TakeBlurOnly(Near, Made, Kind, false))
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Air battle: airscrews a soft blur: %s's airscrews are not found to turn, so close to its blades stand still; its blur disc is taken out."), *ShapeKey);
 			}
 			FColor Navy;
 			const bool bNavy = bStandIn && AirParts::NavyCoat(Nation, Model, Navy);
@@ -5596,19 +5881,31 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 					AirParts::Recoat(Away.Colors, FMiniatureMesh::VehicleColour(Nation).ToFColor(true), Navy);
 				}
 				// (the row "flyPropSpin": its airscrews out of the far shape as well, to turn as its copies' haze; only with
-				// the haze's ink there to draw them, else the far shape keeps its blades: never no airscrew at all)
-				if (bScrews && Near.Screws.Num() > 0 && ScrewHazeInk())
+				// the haze's ink there to draw them, else the far shape keeps its blades: never no airscrew at all. The row
+				// "flyPropBlur" the same, its copies drawing the faint grey disc in their place, bBlurDisc.)
+				bool bFarTaken = false;
+				if ((bScrews || bBlur) && Near.Screws.Num() > 0 && ScrewHazeInk())
 				{
 					const int32 Before = Away.Triangles.Num() / 3;
+					const TCHAR* Row = bBlur ? TEXT("far airscrews a faint blur") : TEXT("turning airscrews");
 					if (AirParts::TakeFarScrews(Away, Far, Near, Kind, Middle, Fit))
 					{
-						UE_LOG(LogTheater, Display, TEXT("Air battle: turning airscrews: %s's far shape %d triangles, %d after its %d airscrews' blades and blur disc are taken out."),
-							*ShapeKey, Before, Away.Triangles.Num() / 3, Away.Screws.Num());
+						bFarTaken = true;
+						Away.bBlurDisc = bBlur;
+						UE_LOG(LogTheater, Display, TEXT("Air battle: %s: %s's far shape %d triangles, %d after its %d airscrews' blades and blur disc are taken out."),
+							Row, *ShapeKey, Before, Away.Triangles.Num() / 3, Away.Screws.Num());
 					}
 					else
 					{
-						UE_LOG(LogTheater, Warning, TEXT("Air battle: turning airscrews: %s's far airscrews are not its near ones, so its far shape keeps its blades standing still."), *ShapeKey);
+						UE_LOG(LogTheater, Warning, TEXT("Air battle: %s: %s's far airscrews are not its near ones, so its far shape keeps its blades standing still."), Row, *ShapeKey);
 					}
+				}
+				// (the row "flyPropSoft": a far shape that keeps its blades (the rows above off, M_ScrewHaze missing, or its
+				// far screws not its near ones) loses its modeller's blur disc all the same, drawn solid on the copies' ink:
+				// Brian's four black discs of 10 December)
+				if (bSoft && !bFarTaken && AirParts::TakeBlurOnly(Away, Far, Kind, true))
+				{
+					UE_LOG(LogTheater, Display, TEXT("Air battle: airscrews a soft blur: %s's far shape keeps its blades but not its blur disc (no haze to draw in its place)."), *ShapeKey);
 				}
 				Shapes.Add(ShapeKey + TEXT("|far"), MoveTemp(Away));
 			}
@@ -5651,6 +5948,10 @@ UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model,
 			if (Old->NoseArt.IsValid())
 			{
 				Old->NoseArt->DestroyComponent();
+			}
+			if (Old->StrikeSkin.IsValid())
+			{
+				Old->StrikeSkin->DestroyComponent(); // (the row "flyHitSkin": laid again on her new skin)
 			}
 			Struck = MoveTemp(Old->Marks);
 			for (FPlaneMade::FMark& Mark : Struck)
@@ -5754,10 +6055,27 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 			TArray<FColor> Colours;
 			// (the row "flyPropSpin": its stronger smear, sorted against the clouds as the air fight's effects are)
 			const bool bSmear = State && State->PropSpinOn == 1;
-			AirParts::DiscOf(Screw.Radius, Screw.Blades, Points, Triangles, Normals, Colours, bSmear);
+			// (the row "flyPropSoft": a see-through grey blur with faint arcs behind its blades in place of either disc)
+			const bool bSoft = State && State->PropSoftOn == 1;
+			if (bSoft)
+			{
+				AirParts::LayDisc(AirLooks::MakeSoftDisc(Screw.Radius, Screw.Blades), FVector::ZeroVector, Points, Triangles, Normals, Colours);
+			}
+			else
+			{
+				AirParts::DiscOf(Screw.Radius, Screw.Blades, Points, Triangles, Normals, Colours, bSmear);
+			}
+			// (the row "flyPropBlur": its tips' paint a faint arc behind each blade, laid over the disc, turning with it;
+			// close to only, the far copies' disc is grey. Sorted as "flyPropSpin"'s, either row on.)
+			const bool bTips = State && State->PropBlurOn == 1 && Screw.Tip.A > 0;
+			if (bTips)
+			{
+				const unsigned char Tip[3] = { Screw.Tip.R, Screw.Tip.G, Screw.Tip.B };
+				AirParts::LayDisc(AirScrew::MakeTipArcs(Screw.Radius, Screw.Blades, Tip), FVector::ZeroVector, Points, Triangles, Normals, Colours);
+			}
 			Disc->CreateMeshSection(0, Points, Triangles, Normals, TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>(), false);
 			Disc->SetMaterial(0, DiscInk);
-			if (bSmear)
+			if (bSmear || bSoft || (State && State->PropBlurOn == 1))
 			{
 				Disc->SetTranslucentSortPriority(ScrewSort());
 			}
@@ -5902,7 +6220,8 @@ void AAirBattle::FarScrews(FPlaneMade& Made, UProceduralMeshComponent* Mesh, con
 		{
 			if ((Still & (1 << K)) == 0)
 			{
-				AirParts::LayDisc(AirScrew::MakeDisc(Far->Screws[K].Radius, Far->Screws[K].Blades, true), Far->Screws[K].Hub, Points, Triangles, Normals, Colours);
+				AirParts::LayDisc(Far->bBlurDisc ? AirScrew::MakeBlurDisc(Far->Screws[K].Radius, Far->Screws[K].Blades) : AirScrew::MakeDisc(Far->Screws[K].Radius, Far->Screws[K].Blades, true),
+					Far->Screws[K].Hub, Points, Triangles, Normals, Colours);
 			}
 		}
 		if (Triangles.Num() > 0)
@@ -6359,11 +6678,58 @@ void AAirBattle::Draw(double Real)
 	const double Enlarged = FMath::Tan(FMath::DegreesToRadians(55.0 * 0.5)) / FMath::Tan(FMath::DegreesToRadians(Lens * 0.5));
 	CopiesDrawn = 0;
 	TSet<int32> Seen;
+	// Contrails (the row flyVapour; the effects kit's VapourMove): this frame's trailing aircraft, from this frame alone.
+	const bool bVapourDraw = S.VapourOn == 1 && Effects;
+	const float VapourCover = bVapourDraw ? static_cast<float>(S.Sky.Sky.CoverLaid()) : 0.0f;
+	TArray<FVector> VapourLive;
+	if (bVapourDraw)
+	{
+		S.VapourWas.swap(S.VapourKeys);
+		S.VapourKeys.clear();
+	}
 	for (const AirShow::PlaneOut& P : S.Show.Planes())
 	{
 		Seen.Add(P.Key);
 		// (laid each frame, so an aircraft's nation is always this battle's: the pre-check on round 16)
 		GunNations.Add(P.Key, AirParts::KitNation(P.Nation));
+		// Its contrail, with the row flyVapour: every aircraft over the day's trail height (PlaneOut::Vapour above 0), a near
+		// shape or a far copy alike, to the air's kit, which draws it in the world out to its own 15 km (so the overview,
+		// where nine in ten have no mesh of their own, sees them too). Its live engines placed as the flight core places a
+		// point on it (AirShow::Show::Local: X forward, Y right, Z up, by heading, climb and bank), at most four, a dead one
+		// left out (no strip). Not shown, falling or on the ground: none this frame, and the kit told once (below the loop).
+		// (with a hold of AirParts::VapourHoldM under the height for one that trailed: one flying at the height itself
+		// does not blink its trails on and off; air/planelooks)
+		const bool bVapourHeld = bVapourDraw && P.Vapour <= 0.0 && S.Show.TrailM > 0.0 && P.At.Z > S.Show.TrailM - AirParts::VapourHoldM
+			&& std::binary_search(S.VapourWas.begin(), S.VapourWas.end(), P.Key);
+		if (bVapourDraw && P.bShown && !P.bFalling && !P.bOnGround && (P.Vapour > 0.0 || bVapourHeld))
+		{
+			const std::pair<std::string, bool> VapourWhich(P.Model, P.bFighter);
+			auto VapourShape = S.VapourEngines.find(VapourWhich);
+			if (VapourShape == S.VapourEngines.end())
+			{
+				VapourShape = S.VapourEngines.emplace(VapourWhich, AirShow::ShapeOf(P.Model, P.bFighter).Engines).first;
+			}
+			const double TrailHdg = FMath::DegreesToRadians(P.Heading), TrailGam = FMath::DegreesToRadians(P.Pitch), TrailBnk = FMath::DegreesToRadians(P.Bank);
+			const AirShow::Vec TrailAhead(FMath::Sin(TrailHdg) * FMath::Cos(TrailGam), FMath::Cos(TrailHdg) * FMath::Cos(TrailGam), FMath::Sin(TrailGam));
+			const AirShow::Vec TrailRight0(FMath::Cos(TrailHdg), -FMath::Sin(TrailHdg), 0.0);
+			const AirShow::Vec TrailUp0 = TrailRight0.Cross(TrailAhead);
+			const AirShow::Vec TrailRight = TrailRight0 * FMath::Cos(TrailBnk) - TrailUp0 * FMath::Sin(TrailBnk);
+			const AirShow::Vec TrailUp = TrailUp0 * FMath::Cos(TrailBnk) + TrailRight0 * FMath::Sin(TrailBnk);
+			VapourLive.Reset();
+			for (size_t EngineN = 0; EngineN < VapourShape->second.size() && VapourLive.Num() < 4; ++EngineN)
+			{
+				if (std::find(P.DeadEngines.begin(), P.DeadEngines.end(), static_cast<int>(EngineN) + 1) == P.DeadEngines.end())
+				{
+					const AirShow::Vec& Engine0 = VapourShape->second[EngineN];
+					const AirShow::Vec TrailAt = P.At + TrailAhead * Engine0.X + TrailRight * Engine0.Y + TrailUp * Engine0.Z;
+					VapourLive.Add(World(TrailAt.X, TrailAt.Y, TrailAt.Z));
+				}
+			}
+			const AirShow::Vec TrailVel = TrailAhead * P.Speed;
+			AirParts::VapourMove(Effects.Get(), S.Show.AirNow(), P.Key, World(P.At.X, P.At.Y, P.At.Z), WorldVector(TrailVel.X, TrailVel.Y, TrailVel.Z),
+				static_cast<float>(FMath::Max(P.Vapour, bVapourHeld ? AirParts::VapourHeldStrength : 0.0)), VapourLive, VapourCover, static_cast<float>(P.Span));
+			S.VapourKeys.push_back(P.Key);
+		}
 		TObjectPtr<UProceduralMeshComponent>* Have = Planes.Find(P.Key);
 		if (!P.bShown)
 		{
@@ -6412,9 +6778,13 @@ void AAirBattle::Draw(double Real)
 		// ridden one never: B17FineNearRoom, the rule "b17Fine")
 		const bool bNearShape = Lit && Lit->bTwoShapes && (bRidden || Away < (Lit->bNear ? 450.0 : 300.0) || (Lit->bNear && Lit->bBay && P.Bay > 0.0))
 			&& (bRidden || B17FineNearRoom(*Lit));
-		// (the row "flyPropSpin": one with an engine stopped and feathered stays on its own mesh, where its still blades are)
-		const bool bFeatheredFar = S.PropSpinOn == 1 && P.bFeathered && !P.DeadEngines.empty() && ScrewHazeInk();
-		if (bCopiesOn && Lit && Lit->bTwoShapes && !bNearShape && !bFeatheredFar)
+		// (the row "flyPropSpin", or "flyPropBlur": one with an engine stopped and feathered stays on its own mesh, where its
+		// still blades are)
+		const bool bFeatheredFar = (S.PropSpinOn == 1 || S.PropBlurOn == 1) && P.bFeathered && !P.DeadEngines.empty() && ScrewHazeInk();
+		// (the row "flyHitSkin": one struck, among the nearest MostMarkHeld within MarkNearM, stays on her own mesh, where her
+		// strikes are laid: DrawMarks, the frame before)
+		const bool bStruckHeld = S.HitSkinOn == 1 && MarkHeld.Contains(P.Key);
+		if (bCopiesOn && Lit && Lit->bTwoShapes && !bNearShape && !bFeatheredFar && !bStruckHeld)
 		{
 			const bool bLightWanted = Away * Enlarged > LightFromM * (Lit->bCopy && Lit->bLight ? 0.9 : 1.0);
 			UStaticMesh* Still = bLightWanted ? PlaneStill(Lit->Shape, true) : nullptr;
@@ -6432,6 +6802,10 @@ void AAirBattle::Draw(double Real)
 					PlaneNear(P.Key, Mesh, false);
 					Mesh->SetVisibility(false);
 					ShowDiscs(*Lit, false);
+					if (Lit->StrikeSkin.IsValid())
+					{
+						Lit->StrikeSkin->SetVisibility(false); // (the row "flyHitSkin": her strikes go with her own mesh)
+					}
 					Lit->bCopy = true;
 				}
 				Lit->bLight = bLight;
@@ -6457,7 +6831,7 @@ void AAirBattle::Draw(double Real)
 			if (Lit->bTwoShapes)
 			{
 				PlaneNear(P.Key, Mesh, bNearShape);
-				if (S.PropSpinOn == 1)
+				if (S.PropSpinOn == 1 || S.PropBlurOn == 1)
 				{
 					FarScrews(*Lit, Mesh, P, !bNearShape);
 				}
@@ -6518,6 +6892,20 @@ void AAirBattle::Draw(double Real)
 				}
 				const double Own = bStill ? Turning->Phase : bDead ? FMath::Fmod(RealT * Turns * 0.45 * 360.0 + Turning->Phase, 360.0) : Angle;
 				Disc->SetRelativeRotation(FRotator(0.0, 0.0, Own + K * 23.0));
+			}
+		}
+	}
+	// (the row flyVapour) Each aircraft that trailed the frame before and does not now (under the trail height, falling,
+	// hidden, landed, or gone from the show) told once: no new strips; what is in the air lives out its life. Held from one
+	// frame to the next only, so a clock sought back reads the frame it lands on, and the kit clears its own pieces.
+	if (bVapourDraw)
+	{
+		std::sort(S.VapourKeys.begin(), S.VapourKeys.end());
+		for (const int VapourGone : S.VapourWas)
+		{
+			if (!std::binary_search(S.VapourKeys.begin(), S.VapourKeys.end(), VapourGone))
+			{
+				AirParts::VapourStop(Effects.Get(), VapourGone);
 			}
 		}
 	}
@@ -7017,7 +7405,10 @@ void AAirBattle::PlayEffects()
 			MarkStrike(E); // (kept on the aircraft it struck, and laid on its skin while it is near: AirBattleMarks.cpp)
 			if (FBattleEffects* Kit = KitAt(At))
 			{
-				Kit->AirHit(Now, At, WorldVector(E.Normal.X, E.Normal.Y, E.Normal.Z).GetSafeNormal(), WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), AirParts::Wide(E.What));
+				// (with the row flyOilFilm, what the rounds found there, fuel, oil, coolant or skin: the kit's spray at the hit,
+				// air_hit.spurt; off, no Part and the call as it always was)
+				AirParts::AirHit(Kit, Now, At, WorldVector(E.Normal.X, E.Normal.Y, E.Normal.Z).GetSafeNormal(), WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), AirParts::Wide(E.What),
+					S.OilFilmOn == 1 ? AirParts::Wide(E.Part) : FString());
 			}
 			// Rounds striking a plane, heard near the eye (mix.json air.roundsHit: within `within` metres, no closer together
 			// than `every`). A strike on the ridden aircraft is heard at the eye, unplaced, as its own guns are. Until the
