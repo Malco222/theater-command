@@ -257,6 +257,32 @@ namespace
 		// on in one line; -TheaterAirTightBox turns it on for a run, -TheaterAirNoTightBox off. The air battle reads it once
 		// as a battle opens; it is never sent to the land rules.)
 		{ TEXT("flyTightBox"), TEXT("Bombers fly a tight combat box"), TEXT("In the battle in the air, a day bomber box flies as close as the real ones did, 50 feet between wingtips and each flight stepped 75 feet up or down, and opens out only when the battle has it shaken or broken. Needs the row above on. Off: the box spread as wide as the battle's own width, as before."), TEXT("TheaterAirNoTightBox"), false, TEXT("TheaterAirTightBox") },
+		// (The box closes up after a loss, release 2: Brian, 11 December 2026, after a 3D bomber raid, "when bombers get
+		// shot down, the formation should tighten back up to remain that box coverage to protect each other". In the tight
+		// combat box, a gap is filled from the rear, one bomber at a time by her own lane, and the box's lead lost with
+		// his flight, the high flight's leader takes his place, as the 303rd Bomb Group's formation SOP of October 1944
+		// has it (AirShow::Show::SetBoxClose). Looks only: the rules' counts are untouched. It needs the two rows above
+		// on. Ships on (Release2Ship.cpp); -TheaterAirBoxClose turns it on for a run, -TheaterAirNoBoxClose off. The air
+		// battle reads it once as a battle opens; it is never sent to the land rules.)
+		{ TEXT("flyBoxClose"), TEXT("The box closes up after a loss"), TEXT("In the battle in the air, when a bomber of a tight box is shot down or falls out, the one behind moves up into the gap a little later, by her own lane, and the high flight's leader takes the lead's place if he is lost. Needs the two rows above on. Off: the gaps stay open, as before."), TEXT("TheaterAirNoBoxClose"), false, TEXT("TheaterAirBoxClose") },
+		// (A bomber with an engine out loses her place, release 2: Brian, 11 December 2026, "When a bombers are hit, I
+		// want there to be realistic damage that if an engine goes out, they start slowing down and losing their spot in
+		// the formation, which makes it easier to be picked off". Who falls out, how far and when she is lost stay the
+		// battle's (its stragglers and their next loss, sim.ts); the scene shows a bomber it keeps in her box with an
+		// engine out sagging back and down in her place, one falling out going out to her side of the tight box before
+		// she goes down, and the fighters picking the one with an engine out a little sooner (AirShow::Show::SetStragFall).
+		// Looks only. Ships on (Release2Ship.cpp); -TheaterAirStragFall turns it on for a run, -TheaterAirNoStragFall off.
+		// The air battle reads it once as a battle opens; it is never sent to the land rules.)
+		{ TEXT("flyStragFall"), TEXT("A bomber with an engine out loses her place"), TEXT("In the battle in the air, a bomber with an engine out sags back and down in her box, her airscrew feathered and smoking; one that falls out goes out to the side of the box before she drops, and the enemy's fighters go for her first. Off: as before."), TEXT("TheaterAirNoStragFall"), false, TEXT("TheaterAirStragFall") },
+		// (Escorts fly over their bombers, release 2: Brian, 11 December 2026, "When the battle began, the fighters that
+		// were covering the bombers were way out ahead, which seems not realistic. The fighters should be flying above the
+		// bombers to protect them in a realistic manner, not way out in advance". Every escort is made at its station over
+		// its box as the battle opens, and a sweep (the battle's 1944 role, 7 km ahead) flies over and a little ahead of its
+		// box, weaving, until the enemy's fighters come near, then goes out to meet them (AirShow::Show::SetEscortOver).
+		// Looks only: the battle's roles and counts are untouched. Ships on (Release2Ship.cpp); -TheaterAirEscortOver
+		// turns it on for a run, -TheaterAirNoEscortOver off. The air battle reads it once as a battle opens; it is never
+		// sent to the land rules.)
+		{ TEXT("flyEscortOver"), TEXT("Escorts fly over their bombers"), TEXT("In the battle in the air, the fighters escorting a raid fly above and beside their bombers from the start, weaving, and a sweep goes out ahead only when the enemy's fighters come near. Off: a sweep flies its whole way 7 km out in front of the bombers, as before."), TEXT("TheaterAirNoEscortOver"), false, TEXT("TheaterAirEscortOver") },
 		// (Japan's own tank and gun, release 2: the Japan and Pacific thread's finding of 25 November, that Japan fought
 		// in a borrowed light tank and a German howitzer. Looks only, a campaign battle's only, off until the art
 		// director and a Mac reading pass them; -TheaterLandRuleJapan turns it on for a run.)

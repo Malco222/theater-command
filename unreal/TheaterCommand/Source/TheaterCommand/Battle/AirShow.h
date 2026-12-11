@@ -621,6 +621,16 @@ namespace AirShow
 		int StrafeRounds = 0;              // rounds of the passes landed (Hit effects on the ground)
 		int StrafeOnPieces = 0;            // of those, on a piece with no hit counted (none, by construction)
 		int MarkGunFrames = 0;             // frames the column's light flak fired
+		// (release 2, the air formation thread of 11 December 2026: Show::SetBoxClose, SetStragFall, SetEscortOver)
+		int BoxMoves = 0;                  // bombers sent up from the rear of a tight box into a gap ahead (SetBoxClose)
+		int DeputyMoves = 0;               // the box's lead's place taken by the deputy, a flight leader of the second row
+		int LeadToJoiner = 0;              // the box's lead's place given to one still joining it while one of it flew her place
+		long CloseHeldSteps = 0;           // Reconcile's steps a gap waited for a straggler near the box, one joining or a run
+		int Sagging = 0;                   // bombers flying their place with an engine out, sagging back in it (SetStragFall)
+		int StragsOut = 0;                 // stragglers that went out to their dead engine's side behind a tight box before going down
+		long SweepStationSteps = 0;        // a sweeping escort's pilots' steps flown on station over its bombers (SetEscortOver)
+		int EscortsMadeOnStation = 0;      // escorts made at their station over their bombers as the battle opened
+		std::map<int, int> Gaps;           // each tight box's gaps now, by group: places none holds ahead of the last one held
 	};
 
 	/** The cloud deck as drawn over a board point (Show::DeckAt): its tile's foot and the height where it hides what
@@ -756,6 +766,74 @@ namespace AirShow
 		 */
 		void SetTightBox(bool bOn) { bTightBox = bOn; }
 		bool TightBox() const { return bTightBox; }
+		/**
+		 * The box closes up after a loss (Brian, 11 December 2026: "when bombers get shot down, the formation should
+		 * tighten back up to remain that box coverage to protect each other"). In the tight combat box (SetTightBox,
+		 * with SetBoxKeep and smooth flying), whose gaps stayed open as a box shot about flew on with its holes:
+		 * - "aircraft move up from the rear to fill the vacancies" (the 303rd Bomb Group's formation SOP of 15 October
+		 *   1944): BoxCloseWait air seconds after a gap opens, the bomber flying the rearmost place of the box moves up
+		 *   into the foremost gap, one at a time, by the way one joining the box comes (TightJoin: back level behind its
+		 *   last row, across to the gap's lane there, and up it; each lane is one place's alone, at its own flight's
+		 *   height), her place eased as ever (PlaceWant): never through another's place;
+		 * - the box's lead lost and his own flight with him, "the Leader of the High Section takes over the Lead of the
+		 *   group" (the same SOP): the high flight's leader, else the low flight's, moves into the lead's place, the
+		 *   deputy, and never one still joining the box (with the tight box off, the least-cost places of SetBoxKeep give
+		 *   the lead's place to one joining only when no other can take it);
+		 * - none of it, and no replacement made, while a straggler of the box is still in it or behind it within its
+		 *   width and above its lowest flight (StragNear): one coming up a lane would meet her there; nor while the box
+		 *   is on its run or rallying, or the rules have it broken; and a straggler out behind the box gives her place up
+		 *   (Craft::bSlotGiven), taken back she takes the first free one.
+		 * Off here; the air battle sets it from the Battle rules card's "The box closes up after a loss" (FLandLive's rule
+		 * "flyBoxClose"). Off: the box's gaps as before, to the byte. Looks only: nothing the rules count reads it.
+		 */
+		void SetBoxClose(bool bOn) { bBoxClose = bOn; }
+		bool BoxClose() const { return bBoxClose; }
+		double BoxCloseWait = 4.0;
+		/**
+		 * A bomber with an engine out loses her place (Brian, 11 December 2026: "if an engine goes out, they start
+		 * slowing down and losing their spot in the formation, which makes it easier to be picked off"). Who falls out of
+		 * a box, how far back and down and when she is lost are the battle's (its stragglers, sim.ts straggle(), and the
+		 * oldest seen of them its box's next loss, nextDown); with this on the scene shows it so:
+		 * - one the battle keeps in her box with a dead engine (a fire put out, its airscrew feathered: the battle's hit
+		 *   survived) labours in her place: she sags SagBackM back along her own lane and SagDownM down, eased, as a
+		 *   B-17 held on three engines with the others' power up (Air Force Magazine, October 1963, "The Forts Come
+		 *   Home": "For twenty minutes, adding power to the other three engines, Christensen managed to keep 741 within
+		 *   the protecting firepower");
+		 * - one falling out of a tight box drops back level through it as before (her flight's height is hers alone;
+		 *   the next is 75 feet under her, and the manual's 50 feet the least between two level), and once behind its
+		 *   last row goes out to her own side of it, past its widest place and StragClearM more, no faster across than
+		 *   StragOutMost, before she goes down: out of every lane a bomber joining it or moving up in it comes by;
+		 * - the enemy fighters going in on a box pick a bomber with an engine out a little sooner (MarkBomber), as they
+		 *   did the cripples (the stragglers were already their first mark).
+		 * Off here; the air battle sets it from the card's "A bomber with an engine out loses her place" (FLandLive's rule
+		 * "flyStragFall"). Off: as before, to the byte.
+		 */
+		void SetStragFall(bool bOn) { bStragFall = bOn; }
+		bool StragFall() const { return bStragFall; }
+		double SagBackM = 25.0, SagDownM = 3.0, StragClearM = 60.0, StragOutMost = 8.0, StragOutPull = 0.25;
+		/**
+		 * Escorts fly over their bombers (Brian, 11 December 2026: "the fighters that were covering the bombers were way
+		 * out ahead, which seems not realistic. The fighters should be flying above the bombers to protect them in a
+		 * realistic manner, not way out in advance"). The battle's escort roles are its own (doctrine.ts escortRoles):
+		 * close and top cover are flown at their stations over the box (EscortStation); a free sweep, which the battle
+		 * places 7 km ahead of its box from the first second (book.ts SKY.escort.ahead), flew there in the scene too.
+		 * With this on:
+		 * - every escort of a box is made at its station as the battle opens, not at the battle's place for its group
+		 *   (close escort's 1,500 m out level beside the box, climbing to its station);
+		 * - a sweeping escort flies over its box and a little ahead, SweepOverM over it and SweepAheadM ahead (Brian's
+		 *   "above the bombers ..., not way out in advance"; the 8th's fighters of 1943 and early 1944 flew "directly over
+		 *   the top" and beside their boxes, Caidin's Black Thursday has it, and only a squadron "well out in front"), its
+		 *   fours spread across it and weaving (SweepOutM, SweepSwingM, SweepLegS), while the enemy's nearest fighters are more than
+		 *   SweepOutFrom metres from the box; as they come within it, it goes out to the battle's place for it, all the
+		 *   way there with them SweepOutTo off: ahead to meet them, as the sweeps of 1944 did ("they would fly ahead, look
+		 *   for German fighters, and attack them where they found them": Doolittle, as Air & Space Forces Magazine,
+		 *   March 2018, "Targeting the Luftwaffe", has it). In a fight, as before.
+		 * Off here; the air battle sets it from the card's "Escorts fly over their bombers" (FLandLive's rule
+		 * "flyEscortOver"). Off: as before, to the byte. Looks only: the battle's roles and its counts are untouched.
+		 */
+		void SetEscortOver(bool bOn) { bEscortOver = bOn; }
+		bool EscortOver() const { return bEscortOver; }
+		double SweepAheadM = 1000.0, SweepOverM = 1500.0, SweepOutM = 1200.0, SweepSwingM = 700.0, SweepLegS = 40.0, SweepOutFrom = 30000.0, SweepOutTo = 12000.0;
 		/** The raid is flown by night (the place's night; AirFeed::Apply sets it): the bombers fly no tight box. */
 		bool bNight = false;
 		double PathSpan = 0.5, RollDamping = 0.7;
@@ -997,6 +1075,9 @@ namespace AirShow
 			bool bPlaceStrag = false;
 			double StragBack = 0.0, StragDown = 0.0; // a straggler's distance behind and below, as her box's view last had it
 			bool bStragOut = false;  // (the tight combat box: a straggler dropped back behind its last row, to go down from there)
+			bool bSlotGiven = false; // (SetBoxClose: a straggler out behind her tight box has given her place up)
+			bool bMoving = false;    // (SetBoxClose: sent up from the rear of her box into a gap ahead, still on her way)
+			bool bStragClear = false; // (SetStragFall: a straggler behind her tight box gone out clear of its width, to go down)
 			// The fighter pilots (AirShow.cpp, the pilots' section):
 			int Lead = 0;            // the leader he flies on; his own key: he leads his pair (or his vic). 0: not yet paired
 			int Wing = 0;            // a leader's (first) wingman, 0: none
@@ -1125,6 +1206,7 @@ namespace AirShow
 			double RallyAt = -1.0, RallyWay = 0.0;
 			bool bRallied = false;
 			bool bTurnDone = false;   // (its lead rolled out on his heading for home: the turn is over, he closes on his place)
+			double CloseAt = -1.0;    // (SetBoxClose: the air time the bomber at the rear of the box moves up into a gap; -1: none open)
 		};
 
 		struct Held
@@ -1315,6 +1397,9 @@ namespace AirShow
 		bool bSmooth = true;                 // (SetSmooth)
 		bool bBoxKeep = true;                // (SetBoxKeep)
 		bool bTightBox = false;              // (SetTightBox)
+		bool bBoxClose = false;              // (SetBoxClose)
+		bool bStragFall = false;             // (SetStragFall)
+		bool bEscortOver = false;            // (SetEscortOver)
 		long PilotSteps = 0;                 // the pilots' steps flown so far (Craft::PlaceStep)
 		bool bGunLine = true;                // (SetGunLine: on for everyone, a fault mended; off only in a test)
 		/** (SetGunLine) The bursts a gunner handed back, a friend in his line: their Moments, ended so, do not keep the
@@ -1360,6 +1445,18 @@ namespace AirShow
 		int FreeSlot(int GroupId, const Craft* Asking = nullptr) const;
 		/** One of the group's bombers falling out of her tight box still drops back through it level (Craft::bStragOut). */
 		bool StragInBox(int GroupId) const;
+		/** (SetBoxClose) One of the group's stragglers still where a bomber joining its tight box or moving up in it comes:
+		 * in it, or behind it within its width and not yet a stack under its lowest flight. */
+		bool StragNear(const Group& G, bool bInBox = true) const;
+		/** (the tight combat box) One of the group's bombers flying her place out of its lane (across or in height), on
+		 * her way to it: a wingman moved up to lead her flight. */
+		bool LaneLeft(const Group& G) const;
+		/** (SetBoxClose) The tight box's gaps closed up (Reconcile, after its places are kept): the deputy into the lead's
+		 * place, and the rearmost into the foremost gap, one at a time. */
+		void CloseUp(const Group& G, Band& B, bool bAirborne);
+		/** (SetEscortOver) A sweeping escort's place over and ahead of its box, going out to the battle's own place for it
+		 * as the enemy's fighters come near (false: not a sweep, or no box). */
+		bool SweepStation(const Craft& C, const Group& G, Vec& To, Vec& ToVel) const;
 		/** Where one joining a tight box (SetTightBox) makes for: her own place once she is in her lane behind it, else
 		 * back behind its last row first, and there while bHold (its rally turn); bInLane says which. Off, or not
 		 * joining, Place. */
@@ -1676,6 +1773,11 @@ namespace AirShow
 		/** While a box turns for home on its lead (and keeps on him after): his place, heading and way, for a bomber
 		 * falling back behind it; false otherwise (the box's own, as the battle has it). */
 		bool RallyFrame(int GroupId, Vec& At, double& Face, Vec& Vel) const;
+		/** The tight combat box's own frame: the place its lead's slot (0) has, and its heading. While it turns for home
+		 * (RallyFrame) that is the place slot 0 would have on its lead as he flies, wherever in the box he is: RallyFrame's
+		 * own is the lead's, and with the box's lead lost he may be a wingman's place 47 m across and 38 m back. Off the
+		 * rally, the group's own; the same then as before. */
+		bool BoxFrame(const Group& G, Vec& Zero, double& Face, Vec& Vel) const;
 		/** How fast a box's frame turns now (radians an air second): its lead's turn while it turns for home
 		 * (RallyFrame), else its heading's between the views either side of now. */
 		double BoxTurnRate(int GroupId) const;

@@ -91,6 +91,8 @@ namespace
 		long FighterNear = 0, FighterThrough = 0;  // quarter-second samples of an enemy fighter within 600 m, and inside the box's own bounds
 		long FighterOneSpan = 0;                   // (and within one of the bomber's spans of one)
 		long FighterInside = 0;                    // (and drawn through one: its middle in her airframe, grown by its half span)
+		long GapSeconds = 0, GapSampled = 0;       // (AIR_BOX_ROWS: the box's gaps, Checks::Gaps, summed an air second; the seconds read)
+		long GapOpen = 0;                          // (and the seconds it flew with one or more)
 	};
 }
 
@@ -170,12 +172,25 @@ int main(int Argc, char** Argv)
 	AirFeed::Apply(Rec.Board, Show);
 	Show.SetSmooth(true);
 	Show.SetBoxKeep(bKeep);
+	// (the air formation thread's rows, 11 December 2026: "The box closes up after a loss", AIR_BOX_CLOSE=1, and "A bomber
+	// with an engine out loses her place", AIR_STRAG_FALL=1 (AirShow::Show::SetBoxClose, SetStragFall); either set, its
+	// lines and gates are added to the report, which is otherwise as it was)
+	const bool bRows = std::getenv("AIR_BOX_CLOSE") || std::getenv("AIR_STRAG_FALL");
+	const bool bCloseUp = std::getenv("AIR_BOX_CLOSE") && std::string(std::getenv("AIR_BOX_CLOSE")) == "1";
+	const bool bSag = std::getenv("AIR_STRAG_FALL") && std::string(std::getenv("AIR_STRAG_FALL")) == "1";
 #ifndef AIR_PROBE_NO_TIGHT_ROW
 	Show.SetTightBox(bTight);
 	// (the gunners' hold for a friend in the line, on for everyone since 11 December 2026, a fault mended: on with the
 	// tight box, as the game flies them; off with it off, whose report run.sh holds to the byte as bd9c59553 gave it,
 	// before the hold)
 	Show.SetGunLine(bTight);
+#endif
+#ifndef AIR_PROBE_NO_FORMATION_ROWS
+	Show.SetBoxClose(bCloseUp);
+	Show.SetStragFall(bSag);
+#else
+	(void)bCloseUp;
+	(void)bSag;
 #endif
 	Show.Eye = AirShow::Vec(Rec.Board.TargetX, Rec.Board.TargetY - 6000.0, 5000.0);
 	const std::shared_ptr<const AirGround::BoardLand> BoardGround =
@@ -323,6 +338,14 @@ int main(int Argc, char** Argv)
 				}
 			}
 			if (!bRead) continue;
+			if (bRows)
+			{
+				const auto Gp = Ck.Gaps.find(Id);
+				const int Gaps = Gp == Ck.Gaps.end() ? 0 : Gp->second;
+				R.GapSeconds += Gaps;
+				R.GapOpen += Gaps > 0 ? 1 : 0;
+				++R.GapSampled;
+			}
 			++R.Samples;
 			double Lo[3] = { 1e9, 1e9, 1e9 }, Hi[3] = { -1e9, -1e9, -1e9 };
 			for (size_t I = 0; I < Box.size(); ++I)
@@ -393,6 +416,9 @@ int main(int Argc, char** Argv)
 			R.LevelLeast, R.LevelLeastA, R.LevelLeastB, R.LevelLeastT, LeastSpans, R.LevelClose, R.LevelCloseAny, R.LevelFrames);
 		std::printf("    enemy fighters: the closest %.0f m; %ld quarter seconds within 600 m, %ld inside the box's bounds, %ld within a span of a bomber, %ld through a bomber's airframe\n",
 			R.FighterLeast, R.FighterNear, R.FighterThrough, R.FighterOneSpan, R.FighterInside);
+		if (bRows)
+			std::printf("    its gaps (places none of it holds ahead of the last it holds): %.2f on average a second, one or more %ld of %ld air seconds\n",
+				R.GapSampled ? static_cast<double>(R.GapSeconds) / static_cast<double>(R.GapSampled) : 0.0, R.GapOpen, R.GapSampled);
 		if (!bTight) continue;
 		// (a torpedo or dive bombers' group is no combat box: laid as it was, TightSlotOf)
 		if (R.Strike == "torpedo" || R.Strike == "dive")
@@ -419,6 +445,18 @@ int main(int Argc, char** Argv)
 		std::printf("    %s: the nearest bomber at her height at the manual's wing position, %.0f m, within a third (%.0f m)\n", bNear ? "pass" : "FAIL", Wing, R.NearLevel.Q(0.5));
 		std::printf("    %s: the box no wider than the early group's 2,500 ft (%.0f ft)\n", bWide ? "pass" : "FAIL", Ft(R.Wide.Q(0.5)));
 		Failed += (bLevel ? 0 : 1) + (bLevelAny ? 0 : 1) + (bNear ? 0 : 1) + (bWide ? 0 : 1);
+	}
+	if (bRows)
+	{
+		std::printf("  the box closing up (flyBoxClose %s): moved up from the rear %d, deputies into the lead's place %d, the lead's place given to one joining %d, steps a gap or a replacement waited %ld\n",
+			bCloseUp ? "on" : "off", C.BoxMoves, C.DeputyMoves, C.LeadToJoiner, C.CloseHeldSteps);
+		std::printf("  an engine out (flyStragFall %s): labouring in their places %d, stragglers out to the side before going down %d\n", bSag ? "on" : "off", C.Sagging, C.StragsOut);
+		if (bCloseUp && bTight && bKeep)
+		{
+			const bool bLead = C.LeadToJoiner == 0;
+			std::printf("  %s: the box's lead's place never given to one joining it while one of it flies her place (%d)\n", bLead ? "pass" : "FAIL", C.LeadToJoiner);
+			Failed += bLead ? 0 : 1;
+		}
 	}
 	if (bTight)
 	{

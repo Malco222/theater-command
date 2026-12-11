@@ -689,6 +689,53 @@ static bool TightBoxOn()
 	return FLandLive::RuleNow(TEXT("flyTightBox"));
 }
 
+// (release 2: Brian, 11 December 2026, after a 3D bomber raid on his Play build) Three rows of the Battle rules card,
+// each read once as a battle opens into AirShow::Show, looks only (the rules' counts untouched):
+// - "The box closes up after a loss" (FLandLive's rule "flyBoxClose"; -TheaterAirBoxClose on, -TheaterAirNoBoxClose
+//   off): "when bombers get shot down, the formation should tighten back up to remain that box coverage to protect each
+//   other"; SetBoxClose, in the tight box only;
+// - "A bomber with an engine out loses her place" ("flyStragFall"; -TheaterAirStragFall, -TheaterAirNoStragFall): "if an
+//   engine goes out, they start slowing down and losing their spot in the formation, which makes it easier to be picked
+//   off"; SetStragFall;
+// - "Escorts fly over their bombers" ("flyEscortOver"; -TheaterAirEscortOver, -TheaterAirNoEscortOver): "The fighters
+//   should be flying above the bombers to protect them in a realistic manner, not way out in advance"; SetEscortOver.
+// Off, each as before to the byte.
+static bool BoxCloseOn()
+{
+	return FLandLive::RuleNow(TEXT("flyBoxClose"));
+}
+
+static bool StragFallOn()
+{
+	return FLandLive::RuleNow(TEXT("flyStragFall"));
+}
+
+static bool EscortOverOn()
+{
+	return FLandLive::RuleNow(TEXT("flyEscortOver"));
+}
+
+// (the three rows in the log as a battle opens, each a line of its own and only when on, for the Mac's check: with all
+// three off the log is as it was, line for line)
+static void FormationSay(const AirShow::Show& Show)
+{
+	if (Show.BoxClose())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"The box closes up after a loss\" (flyBoxClose) on%s."),
+			Show.TightBox() && Show.Smooth() && Show.BoxKeep() ? TEXT("") : TEXT("; it closes only the tight box (flyTightBox, with flyBoxKeep), which is not flying, so nothing closes"));
+	}
+	if (Show.StragFall())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"A bomber with an engine out loses her place\" (flyStragFall) on: one kept in her box with an engine out sags %.0f m back and %.0f m down; one falling out of a tight box goes %.0f m clear of its side before she drops."),
+			Show.SagBackM, Show.SagDownM, Show.StragClearM);
+	}
+	if (Show.EscortOver())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Escorts fly over their bombers\" (flyEscortOver) on: escorts made at their stations; a sweep %.0f m over and %.0f m ahead of its box until the enemy's fighters are within %.0f km."),
+			Show.SweepOverM, Show.SweepAheadM, Show.SweepOutFrom / 1000.0);
+	}
+}
+
 // (the two rows, in the log as a battle opens: the camera in use and each row's state, for the Mac's check; only with
 // either row on, so that with both off the log is as it was, line for line)
 static void LogRows(const FAirBattleState& S)
@@ -787,9 +834,13 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	S.Show.SetSmooth(!AirOldFlying());
 	S.Show.SetBoxKeep(BoxKeepOn());
 	S.Show.SetTightBox(TightBoxOn());
+	S.Show.SetBoxClose(BoxCloseOn());
+	S.Show.SetStragFall(StragFallOn());
+	S.Show.SetEscortOver(EscortOverOn());
 	S.bSteadyEye = SteadyEyeOn();
 	LogRows(S);
 	GunLineSay(S.Show);
+	FormationSay(S.Show);
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, S.Recording.Views.front().Groups, S.Recording.Seed);
 	S.Desk.Begin(S.Board, S.Recording.Views.front().Head.Me);
 	S.Card = S.Desk.CardOf(S.Recording.Card);
@@ -848,9 +899,13 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	S.Show.SetSmooth(!AirOldFlying());
 	S.Show.SetBoxKeep(BoxKeepOn());
 	S.Show.SetTightBox(TightBoxOn());
+	S.Show.SetBoxClose(BoxCloseOn());
+	S.Show.SetStragFall(StragFallOn());
+	S.Show.SetEscortOver(EscortOverOn());
 	S.bSteadyEye = SteadyEyeOn();
 	LogRows(S);
 	GunLineSay(S.Show);
+	FormationSay(S.Show);
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, First.Groups, 0);
 	S.Desk.Begin(S.Board, First.Head.Me);
 	// (Release 2, the scramble offer; Brian, 24 November 2026 22:21Z: "i want every air battle playable". With the Battle
