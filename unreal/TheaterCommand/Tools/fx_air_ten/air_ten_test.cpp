@@ -11,6 +11,11 @@
 //      closing into one, one strip far off, widening, life by cover, the room (oldest first), VapourStop, a dead
 //      engine, the clock gone back, and the rigs' counts and cost.
 //
+//   C. a ship's far guns (game.air_far.guns_still_below_mps; Brian's Pearl Harbor 06b, 11 December: a long cream slab
+//      over a ship at anchor's deck, out past her bow toward the aircraft): a gun past guns_from_m on a ship at anchor
+//      lays no piece that stays with her, and flies its tracers; an aircraft's far gun, and every near gun, as before to
+//      the byte; with the key at 0, the bars as before.
+//
 //   AIR_TEN_BENCH=1: what one vapour piece costs to lay, with each of its looks taken off (no checks).
 //
 //     Tools/fx_air_ten/run.sh [out folder]
@@ -719,6 +724,124 @@ namespace
 			std::printf("  info %-66s %s\n", R == 0 ? "the box (36 bombers, 16 fighters), 2 km abeam: its cost a frame" : "68 all trailing, 2 km abeam: its cost a frame", Fmt("most %.0f pieces; %.3f ms a frame more (%.3f with the row off)", static_cast<double>(Most), Cost, MsOff).c_str());
 		}
 	}
+	// -----------------------------------------------------------------------------------------------------------------
+	// C. A ship's far guns (game.air_far.guns_still_below_mps)
+
+	/** One gun of Kind firing at Rate a minute from Muzzle toward Aim, carried at Carry, for 6 s at 30 frames a second,
+	 * seen from EyeAt (carried too) looking at the muzzle: the streaks it laid that rest with the gun and that fly away
+	 * from it, the longest resting one, the most pieces alight at once, and the frames' hashes folded. */
+	struct GunRun
+	{
+		size_t Resting = 0, Flying = 0, Most = 0;
+		double LongestRest = 0.0;
+		uint64_t All = 0;
+	};
+	GunRun GunPlay(const JsonRecipe& R, const Vec& Muzzle, const Vec& Aim, const Vec& Carry, const Vec& EyeAt, const char* Kind, double Rate, double Mv)
+	{
+		Battle Fx;
+		Begin(Fx, R);
+		GunRun Out;
+		Out.All = 1469598103934665603ull;
+		Fx.Draw(0.0, Eye(EyeAt, Muzzle)); // (the kit knows the eye from the first round)
+		for (int F = 0; F <= 180; ++F)
+		{
+			const double T = F / 30.0;
+			const Vec At = Muzzle + Carry * T;
+			const size_t From = Fx.Bits.size();
+			Fx.AirGun(T, 5, At, Aim + Carry * T, Carry, Kind, Rate, Mv, "us");
+			for (size_t I = From; I < Fx.Bits.size(); ++I)
+			{
+				const Bit& B = Fx.Bits[I];
+				if (B.Form != Bit::Shape::Streak)
+				{
+					continue;
+				}
+				if ((B.Vel - Carry).Length() < 1.0)
+				{
+					++Out.Resting;
+					Out.LongestRest = std::max(Out.LongestRest, 2.0 * B.HalfLength);
+				}
+				else
+				{
+					++Out.Flying;
+				}
+			}
+			const int N = Fx.Draw(T, Eye(EyeAt + Carry * T, At));
+			Out.Most = std::max(Out.Most, Fx.Bits.size());
+			Out.All = (Out.All ^ Hash(Fx, N)) * 1099511628211ull;
+		}
+		return Out;
+	}
+
+	/** A harbour: 64 light guns (8 ships at anchor, 8 mounts each, 40 mm at 140 a minute) on one aircraft 1.3 km off,
+	 * 10 s, seen from 1.7 km and more: the most pieces alight at once, the most far standing tracers, and the tracers
+	 * of the nearest ship (1.7 km) and the farthest (3.5 km) alight at the end. */
+	void HarbourPlay(const JsonRecipe& R, size_t& Most, size_t& MostStill, size_t& NearLit, size_t& FarLit)
+	{
+		Battle Fx;
+		Begin(Fx, R);
+		Most = MostStill = NearLit = FarLit = 0;
+		const Vec EyeAt(-400.0, -1650.0, 136.0), Plane(1285.0, 0.0, 47.0);
+		Fx.Draw(0.0, Eye(EyeAt, Vec(0.0, 0.0, 12.0)));
+		for (int F = 0; F <= 300; ++F)
+		{
+			const double T = F / 30.0;
+			for (int G = 0; G < 64; ++G)
+			{
+				const Vec Mount(-120.0 * (G / 8) + 20.0 * (G % 8), 260.0 * (G / 8), 12.0);
+				Fx.AirGun(T, 100 + G, Mount, Plane, Vec(0.0, 0.0, 0.0), "aa40", 140.0, 823.0, "us");
+			}
+			Fx.Draw(T, Eye(EyeAt, Vec(0.0, 0.0, 12.0)));
+			Most = std::max(Most, Fx.Bits.size());
+			MostStill = std::max(MostStill, Fx.FarStillEnds.size());
+		}
+		for (const Bit& B : Fx.Bits)
+		{
+			if (B.bFired && B.Born + B.Life > 10.0)
+			{
+				NearLit += B.Origin.Y < 100.0 ? 1u : 0u;
+				FarLit += B.Origin.Y > 1700.0 ? 1u : 0u;
+			}
+		}
+	}
+
+	void PartC(const char* Base)
+	{
+		std::printf("C. A ship's far guns (game.air_far.guns_still_below_mps)\n");
+		const JsonRecipe Shipped = With(Base, {});
+		JsonRecipe Dashes = Shipped;
+		Dashes.Numbers["game.air_far.guns_still_below_mps"] = 0.0;
+		Check(Shipped.Get("game.air_far.guns_on", 0.0) == 1.0 && Shipped.Get("game.air_far.guns_still_below_mps", 0.0) == 30.0, "the shipped recipe: far guns on, a gun slower than 30 m/s stands", Fmt("guns_on %.0f, %.0f m/s", Shipped.Get("game.air_far.guns_on", 0.0), Shipped.Get("game.air_far.guns_still_below_mps", 0.0)));
+		// (Brian's 06b as the Mac's log has it: a battleship at anchor, her light guns on a torpedo aircraft 1,285 m off and
+		// 47 m up; the eye 1.7 km from her)
+		const Vec Ship(0.0, 0.0, 12.0), Plane(1285.0, 0.0, 47.0), Still(0.0, 0.0, 0.0), Far(-400.0, -1650.0, 136.0);
+		const GunRun Was = GunPlay(Dashes, Ship, Plane, Still, Far, "aa40", 140.0, 823.0);
+		Check(Was.Resting > 0 && Was.LongestRest > 80.0, "key at 0, as before: her gun 1.7 km off lays bars that stay with her", Fmt("%.0f bars, %.0f m long", static_cast<double>(Was.Resting), Was.LongestRest));
+		const GunRun Now = GunPlay(Shipped, Ship, Plane, Still, Far, "aa40", 140.0, 823.0);
+		Check(Now.Resting == 0 && Now.Flying >= 8, "shipped: no piece stays with her; her tracers fly (6 s, 140 a minute)", Fmt("%.0f resting, %.0f tracers", static_cast<double>(Now.Resting), static_cast<double>(Now.Flying)));
+		Check(Now.Most <= 40, "shipped: at most 40 of her gun's pieces alight at once", Fmt("most %.0f (the bars: %.0f)", static_cast<double>(Now.Most), static_cast<double>(Was.Most)));
+		const GunRun HmgWas = GunPlay(Dashes, Ship, Plane, Still, Far, "hmg", 550.0, 887.0);
+		const GunRun HmgNow = GunPlay(Shipped, Ship, Plane, Still, Far, "hmg", 550.0, 887.0);
+		Check(HmgWas.Resting > 0 && HmgNow.Resting == 0 && HmgNow.Flying > 0, "her .50s too: bars before, tracers now", Fmt("%.0f bars before; %.0f resting, %.0f tracers now", static_cast<double>(HmgWas.Resting), static_cast<double>(HmgNow.Resting), static_cast<double>(HmgNow.Flying)));
+		const Vec Near(-200.0, -700.0, 60.0);
+		const GunRun NearWas = GunPlay(Dashes, Ship, Plane, Still, Near, "aa40", 140.0, 823.0);
+		const GunRun NearNow = GunPlay(Shipped, Ship, Plane, Still, Near, "aa40", 140.0, 823.0);
+		Check(NearWas.All == NearNow.All, "her gun 730 m off (near): frames as before", Hex(NearNow.All));
+		// (an aircraft's far gun keeps its dashes: a fighter at 120 m/s firing ahead, 2 km abeam)
+		const Vec Fighter(0.0, 0.0, 1000.0), Ahead(600.0, 0.0, 1000.0), Flying(120.0, 0.0, 0.0), Abeam(0.0, -2000.0, 1000.0);
+		const GunRun AirWas = GunPlay(Dashes, Fighter, Ahead, Flying, Abeam, "hmg", 800.0, 887.0);
+		const GunRun AirNow = GunPlay(Shipped, Fighter, Ahead, Flying, Abeam, "hmg", 800.0, 887.0);
+		Check(AirWas.All == AirNow.All && AirNow.Resting > 0, "an aircraft's far gun 2 km off: its dashes, frames as before", Fmt("%.0f dashes, ", static_cast<double>(AirNow.Resting)) + Hex(AirNow.All));
+		// (their own room, guns_still_most: a harbour of 64 far guns)
+		size_t HarbourWas = 0, HarbourNow = 0, StillNow = 0, StillOpen = 0, OpenMost = 0, NearNowLit = 0, FarNowLit = 0, NearOpenLit = 0, FarOpenLit = 0;
+		HarbourPlay(Dashes, HarbourWas, StillOpen, NearOpenLit, FarOpenLit);
+		HarbourPlay(Shipped, HarbourNow, StillNow, NearNowLit, FarNowLit);
+		JsonRecipe Open = Shipped;
+		Open.Numbers["game.air_far.guns_still_most"] = 0.0;
+		HarbourPlay(Open, OpenMost, StillOpen, NearOpenLit, FarOpenLit);
+		Check(StillNow <= 600 && HarbourNow <= 700, "a harbour, 64 far guns: their tracers no more than 600 alight", Fmt("%.0f tracers, %.0f pieces at most (the bars %.0f; no room of their own %.0f)", static_cast<double>(StillNow), static_cast<double>(HarbourNow), static_cast<double>(HarbourWas), static_cast<double>(OpenMost)));
+		Check(NearNowLit * 10 >= NearOpenLit * 9 && FarNowLit < FarOpenLit, "the nearest ship keeps her fire; the farthest go without first", Fmt("nearest %.0f of %.0f, farthest %.0f of %.0f", static_cast<double>(NearNowLit), static_cast<double>(NearOpenLit), static_cast<double>(FarNowLit), static_cast<double>(FarOpenLit)));
+	}
 }
 
 int main(int Argc, char** Argv)
@@ -737,6 +860,7 @@ int main(int Argc, char** Argv)
 	}
 	PartA(Argv[1]);
 	PartB(Argv[1]);
+	PartC(Argv[1]);
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;
 }

@@ -5309,7 +5309,10 @@
    "guns_on": 1,
    "guns_from_m": 1500,
    "guns_dash_s": 0.2,
-   "guns_dash_flight_s": 0.12
+   "guns_dash_flight_s": 0.12,
+   "_guns_still": "The ships' far guns (Brian's Pearl Harbor 06b, 11 Dec): guns_still_below_mps: a far gun whose carrier is slower than this, a ship or a gun on the ground, flies its own tracers instead of the dashes (one in its row's tracer_every, the far tracer's dash, flying out and burning out at burn_out_m, under the same cap on tracers alight, the farthest guns going without first; no flash, smoke, cases or hose). The dashes are carried with the gun, so a ship's stood still and stacked: a solid bar per mount re-laid every guns_dash_s, about 100 m long at gun-deck height, the cream slab over her deck and out past her bow toward the aircraft. Aircraft (40 m/s and up) keep the dashes. 0: dashes for every far gun, as before. guns_still_most: no more than this many of those tracers alight at once (a ship's 40 mm keeps some 15 alight where her dashes were 2, and the ships' guns draw up to 64 streams); past 0.4 of it the guns farthest from the eye go without first, so the ship in the picture keeps her fire, and when full a round goes without its tracer. Cloud rig, a harbour of 64 far 40 mm streams firing 10 s: at most 571 pieces against the dashes' 81 and 1,080 with no room of their own; the nearest ship (1.7 km) keeps 127 of her 131 tracers, the farthest (3.5 km) none; 0: only the air look's own cap (air_guns.tracers.most).",
+   "guns_still_below_mps": 30,
+   "guns_still_most": 600
   },
   "from_above": {
    "on": 0,

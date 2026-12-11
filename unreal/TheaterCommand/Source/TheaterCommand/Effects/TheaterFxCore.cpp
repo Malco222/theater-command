@@ -377,6 +377,13 @@ namespace TheaterFx
 		FarGunFromM = Num("game.air_far.guns_on", 0.0) >= 0.5 ? SafeNum(Num("game.air_far.guns_from_m", 1500.0), 1.0, 1.0e6, 1500.0) : 0.0;
 		FarGunDashS = SafeNum(Num("game.air_far.guns_dash_s", 0.2), 0.03, 2.0, 0.2);
 		FarGunFlightS = SafeNum(Num("game.air_far.guns_dash_flight_s", 0.12), 0.01, 2.0, 0.12);
+		// (Brian's Pearl Harbor 06b, 11 Dec: a ship at anchor past guns_from_m wore a long cream slab over her deck, out past
+		// her bow toward the aircraft. Her guns' dashes are carried with her, so standing still they stacked: one solid bar
+		// per mount, re-laid every guns_dash_s, the whole time she fired. A far gun slower than guns_still_below_mps flies
+		// its tracers instead, one in its row's tracer_every, with no flash, smoke or hose; 0: dashes for every far gun)
+		FarGunStillMps = SafeNum(Num("game.air_far.guns_still_below_mps", 0.0), 0.0, 1000.0, 0.0);
+		FarGunStillMost = static_cast<int>(SafeNum(Num("game.air_far.guns_still_most", 0.0), 0.0, 6000.0, 0.0)); // (their own room; 0: none)
+		FarStillEnds.clear();
 		AirGlowSoft = SafeNum(Num("air_guns.tracers.glow_soft", 0.0), 0.0, 1.0, 0.0);
 		AirFarPx = SafeNum(Num("air_guns.tracers.one_fan_px", 0.0), 0.0, 64.0, 0.0);
 		TracerHues.clear();
@@ -586,6 +593,7 @@ namespace TheaterFx
 		GlanceAt = -1.0e18;
 		GlanceSame = 0;
 		AirTracerEnds.clear();
+		FarStillEnds.clear();
 		HoseEnds.clear();
 		GunRounds.clear();
 		Firings.clear();
@@ -6185,7 +6193,24 @@ namespace TheaterFx
 		{
 			// (the far form, game.air_far: no rounds flown past guns_from_m, one dash along the aim every guns_dash_s in
 			// the tracer's colour; the gun takes up its rounds again where the dashes leave off)
-			for (int Dashed = 0; F->Next <= Now && Dashed < 8; ++Dashed)
+			const bool bStanding = FarGunStillMps > 0.0 && Carry.Length() < FarGunStillMps;
+			if (bStanding)
+			{
+				// (a standing gun, a ship's or one on the ground: its rounds on their own clock as near, only the tracers
+				// flown; see FarGunTracer)
+				const double Lapse = Now - F->Last;
+				for (int Fired = 0; F->Next <= Now && Fired < 64; ++Fired)
+				{
+					const double K = Lapse > 1e-9 ? Clamp01((F->Next - F->Last) / Lapse) : 1.0;
+					if (F->Count++ % Row.OneIn == 0)
+					{
+						FarGunTracer(F->Next, F->Muzzle + (Muzzle - F->Muzzle) * K, (F->Dir + (Dir - F->Dir) * K).Unit(Dir), F->Carry + (Carry - F->Carry) * K, Row, Mps, D, *Hue);
+					}
+					F->Next += Gap;
+				}
+				F->bHose = false; // (nearer again, her hose starts afresh)
+			}
+			for (int Dashed = 0; !bStanding && F->Next <= Now && Dashed < 8; ++Dashed)
 			{
 				const double K = Now - F->Last > 1e-9 ? Clamp01((F->Next - F->Last) / (Now - F->Last)) : 1.0;
 				FarGunDash(F->Next, F->Muzzle + (Muzzle - F->Muzzle) * K, (F->Dir + (Dir - F->Dir) * K).Unit(Dir), F->Carry + (Carry - F->Carry) * K, Row, Mps, *Hue);
@@ -6255,6 +6280,53 @@ namespace TheaterFx
 		B.bLight = true;
 		B.Glow = 2;
 		Bits.push_back(B);
+	}
+
+	void Battle::FarGunTracer(double T, const Vec& At, const Vec& Way, const Vec& Carry, const AirRow& Row, double Mps, Dice& D, const TracerHue& Hue)
+	{
+		// (a far standing gun's tracer, game.air_far.guns_still_below_mps: the round's own tracer, as AirRound flies it,
+		// its spread, its speed, the cap on tracers alight with the farthest guns going without first; no flash, smoke,
+		// cases or hose, which the far form has always left out. Seen from 1.7 km a 40 mm's tracer is the far tracer's
+		// short dash, flying out along the aim and burning out at its row's burn_out_m, so a ship's fire reads as strings
+		// of separate sparks leaving her deck, never one bar)
+		const Vec Aim = (Way + Vec(D.Bell(), D.Bell(), D.Bell()) * Row.Spread).Unit(Way);
+		const Vec Vel = Aim * Mps + Carry;
+		AirTracerEnds.erase(std::remove_if(AirTracerEnds.begin(), AirTracerEnds.end(), [T](double End) { return !(End > T) || End > T + 40.0; }), AirTracerEnds.end());
+		const double Fill = AirTracerMost > 0 ? static_cast<double>(AirTracerEnds.size()) / AirTracerMost : 1.0;
+		if (Fill > 0.7)
+		{
+			const double Far = bEyeKnown ? (LastEye - At).Length() : 0.0;
+			const double Reach = AirTracerNear + (std::max(AirBeyond(), AirTracerNear) - AirTracerNear) * Clamp01((1.0 - Fill) / 0.3);
+			if (!(Far <= Reach) || AirTracerEnds.size() >= static_cast<size_t>(2 * AirTracerMost))
+			{
+				return;
+			}
+		}
+		if (FarGunStillMost > 0)
+		{
+			// (their own room, guns_still_most: a harbour of far ships firing would fill the tracers' cap, and these lay
+			// some eight times the pieces the dashes did. As it fills past 0.4 the guns farthest from the eye go without
+			// first (sooner than the cap's 0.7: these burn for seconds, so the room is slow to empty), so the ship in the
+			// picture keeps her fire; full, a round goes without its tracer)
+			FarStillEnds.erase(std::remove_if(FarStillEnds.begin(), FarStillEnds.end(), [T](double End) { return !(End > T) || End > T + 40.0; }), FarStillEnds.end());
+			const double Crowd = static_cast<double>(FarStillEnds.size()) / FarGunStillMost;
+			if (Crowd > 0.4)
+			{
+				const double EyeOff = bEyeKnown ? (LastEye - At).Length() : 0.0;
+				const double KeepTo = FarGunFromM + (std::max(AirBeyond(), FarGunFromM) - FarGunFromM) * Clamp01((1.0 - Crowd) / 0.6);
+				if (!(EyeOff <= KeepTo) || !(Crowd < 1.0))
+				{
+					return;
+				}
+			}
+		}
+		const double GoesOut = T + BurnLife(Row, Vel.Length());
+		AirTracerEnds.push_back(GoesOut);
+		if (FarGunStillMost > 0)
+		{
+			FarStillEnds.push_back(GoesOut);
+		}
+		AirTracer(T, At, Vel.Unit(Aim), Vel, Row, Hue, AirOneFanBeyond > 0.0 && bEyeKnown && !((LastEye - At).Length() <= AirOneFanBeyond));
 	}
 
 	void Battle::AirGunStop(int Gun)
