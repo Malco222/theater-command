@@ -3884,10 +3884,14 @@ void AAirBattle::Tick(float DeltaSeconds)
 		}
 	}
 	S.Desk.Reach(S.Show.Shown());
-	// (release 2, row flyBombEye: the bomb run watched, read before the frame's effects are played and cleared; off,
-	// nothing)
+	// (release 2, row flyBombEye: the bomb run watched, read before the frame's effects are played and cleared; his
+	// close view or the flyover while it is on gives it up, as AimEye returns before BombEyeAim in them; off, nothing)
 	if (S.bBombEye)
 	{
+		if ((S.bClose || S.bFlying) && S.BombEye.Now().What != AirDesk::BombEye::Part::None)
+		{
+			S.BombEye.GiveUp();
+		}
 		S.BombEye.Watch(S.Show, S.Desk.MySideIndex());
 	}
 	PlayEffects();
