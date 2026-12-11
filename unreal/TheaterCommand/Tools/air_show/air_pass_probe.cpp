@@ -244,7 +244,11 @@ int main(int Argc, char** Argv)
 			{
 				S.RunTurn -= 360.0;
 				if (bOnBox && G.Doing == AirShow::Act::Fight && bTurnCounted && P.Task != "going home") ++FullCircles;
-				if (P.Task == "going home" && FromBox < 6000.0) ++HomeCircles;
+				if (P.Task == "going home" && FromBox < 6000.0)
+				{
+					++HomeCircles;
+					if (std::getenv("AIR_PASS_LIST")) std::printf("home circle %d at %.1f, %.0f m from a box\n", P.Key, Air, FromBox);
+				}
 			}
 			if (P.Task == "going home")
 			{

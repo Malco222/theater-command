@@ -213,8 +213,10 @@
 			// His aim on her lead, passing her by on the outside of the box, by her half span and 20 m or so from 450 m
 			// in (inside his sight's reach), and a little the way he will break: he fires on her and goes by her, never into her, and
 			// what misses her goes on into empty sky, not into the bombers beyond her. A hit owed is laid true
-			// (Squeeze); his aim only passes her by.
-			const Vec Aim = Tp + Tv * (Dist / 800.0) + PassBy(C, *T, Dist);
+			// (Squeeze); his aim only passes her by. (With a loss or a hit the battle has counted on the box at his
+			// group's guns, or his burst carrying one, he goes in on her as one who means to hit: no passing by.)
+			const bool bOwed = DueAllOn(E.Id, G.Id) > 0 || Carrying(C.Key, -1) != nullptr;
+			const Vec Aim = Tp + Tv * (Dist / 800.0) + (bOwed ? Vec() : PassBy(C, *T, Dist));
 			// (in at full throttle, his dive's speed kept; from behind he throttles back inside 450 m, to hold his fire
 			// on her a second or two at a closing of some 50 m/s; coming up at her from below he keeps his speed, to
 			// hold his nose up on her)
@@ -337,7 +339,10 @@
 			Ease(C, K, 60.0 * Deg);
 			FlyIt(K, 220.0);
 			C.Task = "breaking";
-			if ((Flat(Rel) > 1600.0 && C.StepT > 3.0) || C.StepT > 10.0)
+			// (a loss the battle has counted on the box at his group's guns and nobody going in: round again as soon as
+			// he is clear of its gunners' reach, a kilometre out)
+			const bool bDueNow = DueAllOn(E.Id, G.Id) > RunsOn(E.Id, G.Id) && Flat(Rel) > 1000.0;
+			if ((Flat(Rel) > 1600.0 && C.StepT > 3.0) || C.StepT > 10.0 || bDueNow)
 			{
 				C.Step = Phase::Setup;
 				C.StepT = 0.0;
@@ -387,8 +392,8 @@
 			// A loss the battle has counted on this box at his group's guns, which the scene has yet to show, and
 			// nobody going in: with the speed and the height for it he goes in now, from where he stands.
 			const double Off = Len(Box - C.P);
-			// (the box before him, within 60 degrees of his nose, and not far: never a stern chase from behind it)
-			if (DueAllOn(E.Id, G.Id) > RunsOn(E.Id, G.Id) && Off < 2000.0 && C.Spd > 114.0 && C.P.Z > Box.Z - 200.0 && (Box - C.P).Dot(Ahead(C.Hdg)) > 0.5 * Off)
+			// (the box before him, within 70 degrees of his nose, and not far: never a stern chase from behind it)
+			if (DueAllOn(E.Id, G.Id) > RunsOn(E.Id, G.Id) && Off < 2600.0 && C.Spd > 114.0 && C.P.Z > Box.Z - 300.0 && (Box - C.P).Dot(Ahead(C.Hdg)) > 0.34 * Off)
 			{
 				StartRun(C, G, E, "opening");
 				break;
