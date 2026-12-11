@@ -10854,22 +10854,38 @@ namespace
 							Shown = Shown.Left(Stop + 1);
 						}
 						const bool bStrong = Army.bRailCan && !Army.RailStrong.IsEmpty() && Shown.StartsWith(Army.RailStrong);
-						TrayRail->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 7.0f, 9.0f, 0.0f)
+						// (tc.UI.UnitBoard; the Mac's pictures of the unit cards' third three, 11 December 2026: beside Berlin's panel
+						// "By rail this month to 16 more places: right-click a station dot. It takes the whole month." ran on one
+						// line to the small map's edge and carried the tray in under it, so CardRowsHigh cut the army's rows to a
+						// strip 160 high and every corps' card wanted the wheel.) With the unit cards, the line folds where the
+						// orders above it fold (OrdersRoom), less the piece of railway and the bold words at its head; the first
+						// line keeps its place, as before, and a second stands under it. Switched off, it keeps to one line.
+						TSharedPtr<STextBlock> RailHead;
+						TrayRail->AddSlot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 9.0f, 9.0f, 0.0f)
 						[
 							SNew(SBox).WidthOverride(27.0f).HeightOverride(10.0f)[Piece]
 						];
 						if (bStrong)
 						{
-							TrayRail->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 7.0f, 0.0f, 0.0f)
+							TrayRail->AddSlot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 7.0f, 0.0f, 0.0f)
 							[
-								SNew(STextBlock).Text(FText::FromString(Army.RailStrong)).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity(RailLit)
+								SAssignNew(RailHead, STextBlock).Text(FText::FromString(Army.RailStrong)).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity(RailLit)
 							];
 						}
-						TrayRail->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 7.0f, 0.0f, 0.0f)
+						TrayRail->AddSlot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 7.0f, 0.0f, 0.0f)
 						[
 							SNew(STextBlock).Text(FText::FromString(bStrong ? Shown.Mid(Army.RailStrong.Len()) : Shown)).Font(Font(TEXT("Regular"), 10))
 							.ColorAndOpacity(Army.bRailCan ? FLinearColor(FColor(214, 206, 188)) : FLinearColor(FColor(162, 153, 135)))
 							.ToolTipText(FText::FromString(Army.RailLine))
+							.WrapTextAt_Lambda([this, RailHead]()
+							{
+								if (!ACampaignPlayerController::IsUnitBoardStyle())
+								{
+									return 0.0f;
+								}
+								const float Head = RailHead.IsValid() ? static_cast<float>(RailHead->GetDesiredSize().X) : 0.0f;
+								return FMath::Max(160.0f, OrdersRoom() - 27.0f - 9.0f - Head);
+							})
 						];
 					}
 				}
