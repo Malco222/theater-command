@@ -799,6 +799,13 @@ namespace TheaterFx
 			std::string Name;
 			double Rate = 800.0, Mps = 870.0, Flash = 0.45, Strike = 0.8, Drag = 0.36, Drop = 9.81, TracerS = 2.4, Spread = 0.004;
 			double SmokeS = 0.8, SmokeAlpha = 0.1, Lamp = 0.0, FlashLeastPx = 0.0; // (FlashLeastPx: the flash never under this on the screen, a twinkle far off)
+			// (gun smoke as a stream, "Gun smoke trails", battle-fx-air-guns.json: within SmokeWithin metres of the eye
+			// (0: everywhere) one round in SmokeEveryNear smokes (0: SmokeEvery), each such puff drawn back along the gun's
+			// path over SmokeSmear of the way to the last smoked round, so a firing gun trails one thin line; SmokeR0,
+			// SmokeR1 its width at the muzzle and grown (0: the flash's, as before). SmokeSmear 0, or past SmokeWithin:
+			// round puffs, one in SmokeEvery, as before)
+			double SmokeSmear = 0.0, SmokeR0 = 0.0, SmokeR1 = 0.0, SmokeWithin = 0.0;
+			int SmokeEveryNear = 0;
 			int OneIn = 5, SmokeEvery = 3, Licks = 0;
 			// (the close view, art director 04:40Z: a heavy machine gun's flicker gains CloseLicks side licks and a lamp of
 			// CloseLamp when the eye is within LicksWithin metres of it; every round drops its spent case and belt link
@@ -1724,7 +1731,7 @@ namespace TheaterFx
 		/** An air gun's tracer in a nation's colours (the air look): see Bit::BySpeed. */
 		void AirTracer(double Born, const Vec& Start, const Vec& Way, const Vec& Vel, const AirRow& Row, const TracerHue& Hue, bool bOneFan = false);
 		const AirRow& AirRowOf(const std::string& Kind);
-		void AirRound(double T, const Vec& At, const Vec& Dir, const Vec& Carry, const AirRow& Row, double Mps, bool bTracer, bool bSmoke, Dice& D, const TracerHue* Hue = nullptr);
+		void AirRound(double T, const Vec& At, const Vec& Dir, const Vec& Carry, const AirRow& Row, double Mps, bool bTracer, bool bSmoke, Dice& D, const TracerHue* Hue = nullptr, double SmokeGapS = 0.0);
 		// (fx-air r2: a ship gun's hose, the line from this round back to the last; where a hose's two ends are now, as one
 		// streak to lay (false: nothing to lay); how long a tracer burns, to its row's burn_out_m; a column puff's paling)
 		void HoseLink(double T, Firing& F, const Vec& At, const Vec& Vel, const AirRow& Row, const TracerHue* Hue, double Gap);
