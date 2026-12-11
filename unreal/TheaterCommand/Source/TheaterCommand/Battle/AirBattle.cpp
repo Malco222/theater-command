@@ -1043,6 +1043,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	S.Show.SetBombRun(BombRunOn());
 	LogBombRun(S.Show);
 	ShowRowsRead(S);
+	CameraRowsRead(); // (the camera's five rows, read once as the battle opens: AirBattleCamera.cpp; all off, nothing changes)
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, S.Recording.Views.front().Groups, S.Recording.Seed);
 	S.bBombEye = BombEyeOn();
 	S.SkyPlace.bBreak = BombBreakOn() && AirFeed::BreakOver(S.Board, S.Recording.Views.front().Groups);
@@ -1118,6 +1119,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	S.Show.SetBombRun(BombRunOn());
 	LogBombRun(S.Show);
 	ShowRowsRead(S);
+	CameraRowsRead(); // (the camera's five rows, read once as the battle opens: AirBattleCamera.cpp; all off, nothing changes)
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, First.Groups, 0);
 	S.bBombEye = BombEyeOn();
 	S.SkyPlace.bBreak = BombBreakOn() && AirFeed::BreakOver(S.Board, First.Groups);
@@ -4164,7 +4166,10 @@ void AAirBattle::Tick(float DeltaSeconds)
 	// (and at the player's pace while the strike is on and 5 s after, so the bombs and the dives are seen at the
 	// battle's own pace: the flight core's Show::StrikeOn, the realism audit's 4.2)
 	S.Clock.bStrike = S.Show.StrikeOn();
-	const double Run = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
+	const double Asked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
+	// (the row "flyPaceEase", Brian's item 14: the pace eased between the clock's speeds, never a twentyfold step between two
+	// frames as the formations meet or the fight winds down: AirDesk::PaceEase; off, as it was)
+	const double Run = S.bPaceEase ? S.Pace.Step(Asked, Real) : Asked;
 	const double End = S.bReplay ? S.Recording.Views.back().Head.T : 1e18;
 	S.BattleT = FMath::Min(End, S.BattleT + Run);
 	Feed();
@@ -4213,6 +4218,12 @@ void AAirBattle::Tick(float DeltaSeconds)
 		S.bFlyTried = true;
 		if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterNoFlyover")) && S.Fly.Begin(S.Show.Groups(), S.Board.TargetX, S.Board.TargetY, S.Board.PlaceKind == "harbour"))
 		{
+			// (the row "flyClimbShot", Brian's item 15: where no guard is up to show, the defence's squadron climbing toward
+			// the raid, staged and drawn only in its shot: AirDesk::Flyover::BeginClimb and Climbers, Draw; off, as it was)
+			if (S.bClimbShot && S.Fly.BeginClimb(S.Board, S.Show.Groups()))
+			{
+				UE_LOG(LogTheater, Display, TEXT("Air battle: the flyover's third shot, the defence climbing toward the raid (\"The defence climbs in the opening\", flyClimbShot)."));
+			}
 			S.bFlying = true;
 			S.FlyT = 0.0;
 			S.GlideT = -1.0;
@@ -6687,7 +6698,21 @@ void AAirBattle::Draw(double Real)
 		S.VapourWas.swap(S.VapourKeys);
 		S.VapourKeys.clear();
 	}
-	for (const AirShow::PlaneOut& P : S.Show.Planes())
+	// (the row "flyClimbShot": the defence's squadron in the flyover's climbing shot drawn with the rest, staged, never
+	// the rules': AirDesk::Flyover::Climbers, keys from ClimbKey; hidden again with the shot, as any aircraft not drawn is.
+	// The aircraft copied only while that shot runs; off, the flight core's own list, as it was)
+	std::vector<AirShow::PlaneOut> WithClimb;
+	if (S.bClimbShot && S.bFlying && S.GlideT < 0.0 && S.Fly.Climbing())
+	{
+		const std::vector<AirShow::PlaneOut> Climbers = S.Fly.Climbers(S.FlyT);
+		if (!Climbers.empty())
+		{
+			WithClimb = S.Show.Planes();
+			WithClimb.insert(WithClimb.end(), Climbers.begin(), Climbers.end());
+		}
+	}
+	const std::vector<AirShow::PlaneOut>& Drawn = WithClimb.empty() ? S.Show.Planes() : WithClimb;
+	for (const AirShow::PlaneOut& P : Drawn)
 	{
 		Seen.Add(P.Key);
 		// (laid each frame, so an aircraft's nation is always this battle's: the pre-check on round 16)
@@ -7942,9 +7967,25 @@ void AAirBattle::AimEye(double Real)
 	// near the middle of the picture; a fall, a straggle or a limp cuts to the next, never a swoop. (Not while the
 	// flyover's glide runs, which is at this function's end: a ride asked for during the flyover, a C pressed while the
 	// battle loaded or a ride picture come due, starts when the glide is done. The cloud pre-check's catch, 17:05Z.)
+	// (the row "flyLockOn", Brian's item 25: an aircraft clicked, the eye on a boom about it, dragged round it and zoomed
+	// by the wheel: AirBattleCamera.cpp, AimLock. Off, LockKey is never set)
+	if (S.LockKey >= 0 && !S.bFlying && !S.bClose && AimLock(Real))
+	{
+		return;
+	}
 	if (S.bClose && !S.bFlying)
 	{
 		const std::vector<AirShow::PlaneOut>& Out = S.Show.Planes();
+		// (the row "flyFollowKeep", Brian's item 13: the squadron the close view rides from his hand, or the one he follows,
+		// is his choice from then on, as one he rode by its tag is; off, as it was)
+		if (S.bFollowKeep && S.RideGroup < 0)
+		{
+			const int Pin = !S.Hand.empty() ? S.Hand.front() : S.Watch;
+			if (Pin >= 0 && !AirDesk::RideLine(Out, Pin).empty())
+			{
+				S.RideGroup = Pin;
+			}
+		}
 		auto Find = [&Out](int Key) -> const AirShow::PlaneOut*
 		{
 			for (const AirShow::PlaneOut& P : Out)
@@ -7979,7 +8020,48 @@ void AAirBattle::AimEye(double Real)
 			// The squadron he rides (the chase view), else the group in hand: the next of its aircraft along its line
 			// from the one lost, so that a fall steps on to its wingman, not back to its leader.
 			const int Squadron = S.RideGroup >= 0 ? S.RideGroup : !S.Hand.empty() ? S.Hand.front() : -1;
-			if (Squadron >= 0)
+			// (the row "flyFollowKeep": the squadron he chose kept to, AirDesk::KeepRide: the next of it clear of every ball,
+			// else the one ridden kept while it flies (the eye stands off the ball); with none of it left up, the nearest
+			// squadron of its side and kind, said on the screen. Before, a ball in the way or its last aircraft left the
+			// view to any aircraft of his side, the plate still naming his squadron. Off, as it was)
+			bool bKept = false;
+			if (Squadron >= 0 && S.bFollowKeep)
+			{
+				std::vector<int> Unclear;
+				for (const AirShow::PlaneOut& P : Out)
+				{
+					if (P.Group == Squadron && !RideClear(P))
+					{
+						Unclear.push_back(P.Key);
+					}
+				}
+				const AirDesk::RideKept Kept = AirDesk::KeepRide(Out, Squadron, S.Subject.Plane, bLost, Unclear);
+				if (Kept.bStay)
+				{
+					bKept = true;
+					S.Subject.Since = 0.0;
+				}
+				else if (Kept.Plane >= 0)
+				{
+					bKept = true;
+					Next.Plane = Kept.Plane;
+					const AirShow::PlaneOut* Then = Find(Kept.Plane);
+					Next.Other = Then ? Then->Target : -1;
+				}
+				else if (Squadron == S.RideGroup)
+				{
+					int32 Plane = -1;
+					S.RideGroup = FollowOn(Squadron, Plane);
+					if (Plane >= 0)
+					{
+						bKept = true;
+						Next.Plane = Plane;
+						const AirShow::PlaneOut* Then = Find(Plane);
+						Next.Other = Then ? Then->Target : -1;
+					}
+				}
+			}
+			else if (Squadron >= 0)
 			{
 				const int Key = AirDesk::RideStep(Out, Squadron, S.Subject.Plane, 1);
 				const AirShow::PlaneOut* Then = Key >= 0 ? Find(Key) : nullptr;
@@ -7993,7 +8075,7 @@ void AAirBattle::AimEye(double Real)
 					S.RideGroup = -1; // (none of the squadron left up: the view picks the fight again)
 				}
 			}
-			if (Next.Plane < 0)
+			if (Next.Plane < 0 && !bKept)
 			{
 				// (his own side's aircraft first: the picture rides with his men; the other side's when his have none up,
 				// or when a picture run's ride asks for theirs)
@@ -8141,15 +8223,23 @@ void AAirBattle::AimEye(double Real)
 	int Count = 0;
 	AirShow::Vec Sum;
 	std::vector<int> Picked;
+	// (the row "flyFollowKeep", Brian's item 13: the squadron last clicked, his or the enemy's, kept to until he clicks
+	// another or presses Esc, or it has none left up: then the nearest of its side and kind, said; a click on the sky
+	// no longer takes the camera to the fight. AirBattleCamera.cpp, FollowWatch. Off, Watch is -1 and this is as it was)
+	if (S.Watch >= 0)
+	{
+		FollowWatch();
+	}
 	for (const auto& Pair : S.Show.Groups())
 	{
 		const AirShow::Group& G = Pair.second;
 		const bool bInHand = std::find(S.Hand.begin(), S.Hand.end(), G.Id) != S.Hand.end();
-		if (G.Doing == AirShow::Act::Down || G.Doing == AirShow::Act::Idle)
+		const bool bWatched = S.Watch >= 0 && G.Id == S.Watch;
+		if ((G.Doing == AirShow::Act::Down || G.Doing == AirShow::Act::Idle) && !bWatched)
 		{
 			continue;
 		}
-		if (!S.Hand.empty() ? bInHand : G.Doing == AirShow::Act::Fight)
+		if (S.Watch >= 0 ? bWatched : !S.Hand.empty() ? bInHand : G.Doing == AirShow::Act::Fight)
 		{
 			Sum = Sum + AirShow::Vec(G.X, G.Y, G.Alt);
 			Picked.push_back(G.Id);
@@ -8592,6 +8682,11 @@ void AAirBattle::AimEye(double Real)
 			Lens->SetFieldOfView(static_cast<float>(FMath::Lerp(AirDesk::Flyover::Lens, 55.0, Eased)));
 		}
 	}
+	// (the row "flyLockOn": let go of an aircraft, the eye glides from where it was into this view: LockGlide; off, never)
+	if (S.LockGlideT >= 0.0)
+	{
+		LockGlide(Real, From, LookAt);
+	}
 }
 
 void AAirBattle::TimeEyeAim(double Real)
@@ -8778,6 +8873,13 @@ void AAirBattle::TimeEyeAim(double Real)
 
 void AAirBattle::Orbit(const FVector2D& DeltaPixels)
 {
+	// (the row "flyLockOn": flying with an aircraft, the drag turns the eye round it, Battle/FreeEye; off, never)
+	if (State.IsValid() && State->LockKey >= 0)
+	{
+		State->LockTurn += DeltaPixels.X * 0.25;
+		State->LockTilt += DeltaPixels.Y * 0.2;
+		return;
+	}
 	Yaw += DeltaPixels.X * 0.25;
 	Pitch = FMath::Clamp(Pitch - DeltaPixels.Y * 0.2, -80.0, 10.0);
 }
@@ -8795,6 +8897,12 @@ UTexture2D* AAirBattle::FlagPicture(const FString& Tag)
 
 void AAirBattle::Zoom(float Steps)
 {
+	// (the row "flyLockOn": flying with an aircraft, the wheel draws the eye in and out along its boom; off, never)
+	if (State.IsValid() && State->LockKey >= 0)
+	{
+		State->LockZoom += Steps;
+		return;
+	}
 	// (the raid camera's row on, and flying smooth: the scroll sets where the zoom is going, from where it was already
 	// going, and AimEye eases it there, AirDesk::Overview::ZoomEase; a notch landed whole in one frame, the picture
 	// stepping 15% at each. Off, as it was)
@@ -8878,6 +8986,11 @@ void AAirBattle::PlaceTags()
 			break;
 		}
 	}
+	// (the row "flyLockOn": the label of the aircraft flown with, under it: AirBattleCamera.cpp, CameraTags; off, never)
+	if (S.LockKey >= 0)
+	{
+		CameraTags();
+	}
 }
 
 int32 AAirBattle::TagUnder(const FVector2D& Pixel) const
@@ -8926,6 +9039,12 @@ bool AAirBattle::BoardUnder(const FVector2D& Pixel, double Height, FVector2D& Ou
 void AAirBattle::PickAt(const FVector2D& Pixel, bool bAdd)
 {
 	FAirBattleState& S = *State;
+	// (the rows "flyLockOn" and "flyFollowKeep", Brian's items 25 and 13: a click on an aircraft flies with it, a click off
+	// it lets go, and a squadron is taken only on its tag as drawn: AirBattleCamera.cpp, PickCamera. Off, as it was)
+	if ((S.bLockOn || S.bFollowKeep) && PickCamera(Pixel, bAdd))
+	{
+		return;
+	}
 	const int32 Id = TagUnder(Pixel);
 	const AirDesk::Tag* Tag = Id >= 0 ? S.TagOf(Id) : nullptr;
 	if (!bAdd)
@@ -8954,6 +9073,12 @@ void AAirBattle::RideAt(const FVector2D& Pixel)
 	{
 		return;
 	}
+	// (the rows "flyLockOn" and "flyFollowKeep": a double click rides the aircraft under it, or with the follow's row the
+	// squadron whose tag is drawn there, never the nearest formation's: AirBattleCamera.cpp, RideCamera. Off, as it was)
+	if ((S.bLockOn || S.bFollowKeep) && RideCamera(Pixel))
+	{
+		return;
+	}
 	const int32 Id = TagUnder(Pixel);
 	if (Id < 0 || !S.TagOf(Id))
 	{
@@ -8972,6 +9097,11 @@ void AAirBattle::RideAt(const FVector2D& Pixel)
 void AAirBattle::RideOn(int32 Group, int32 Key)
 {
 	FAirBattleState& S = *State;
+	// (the row "flyLockOn": a ride takes the eye off the aircraft flown with, a cut as every ride is; off, never locked)
+	if (S.bLockOn)
+	{
+		LockDrop();
+	}
 	S.bClose = true;
 	S.RideGroup = Group;
 	S.Subject = AirDesk::Subject();
@@ -9053,6 +9183,13 @@ void AAirBattle::Press(const FString& Button)
 		}
 		return;
 	}
+	// (the rows "flyLockOn" and "flyFollowKeep": Esc lets go of the aircraft flown with, or of the squadron followed:
+	// AirBattleCamera.cpp, CameraPress; off, neither is ever pressed)
+	if (Button == TEXT("unlock") || Button == TEXT("unwatch"))
+	{
+		CameraPress(Button);
+		return;
+	}
 	if (S.bCard)
 	{
 		if (Button == TEXT("continue"))
@@ -9063,6 +9200,16 @@ void AAirBattle::Press(const FString& Button)
 	}
 	if (Button == TEXT("ride"))
 	{
+		// (the rows "flyLockOn" and "flyFollowKeep": into the close view the lock is dropped, a cut; out of it the strategy
+		// view follows the squadron ridden. Off, as it was)
+		if (S.bLockOn)
+		{
+			LockDrop();
+		}
+		if (S.bFollowKeep && S.bClose && S.RiddenGroup() >= 0)
+		{
+			S.Watch = S.RiddenGroup();
+		}
 		S.bClose = !S.bClose;
 		bRideOther = bRideOther && S.bClose; // (a ride taken off ends a ride of the other side's; the next is his own)
 		S.Subject = AirDesk::Subject();

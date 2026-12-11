@@ -4098,6 +4098,12 @@ namespace AirShow
 			if (!T)
 			{
 				BreakOff(true);
+				// (SetNoStall: the step flown on as he was flying, not stood still in the air; he breaks from the next)
+				if (bNoStall)
+				{
+					Fly(C, C.Flown, Dt, true);
+					C.Task = "breaking";
+				}
 				break;
 			}
 			const bool bStrafe = T->Doing == Role::Ground;

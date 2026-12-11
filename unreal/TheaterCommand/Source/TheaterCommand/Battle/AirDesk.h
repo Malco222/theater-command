@@ -500,12 +500,56 @@ namespace AirDesk
 		/** The shot T real seconds after Begin, on the groups and their planes as they are now. */
 		Shot At(double T, const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes) const;
 		/** When the shots end (the glide to the strategy view follows). */
-		double Length() const { return RaidLong + TargetLong + (Guard >= 0 ? GuardLong : 0.0); }
+		double Length() const { return RaidLong + TargetLong + (Guard >= 0 ? GuardLong : 0.0) + (bClimb ? ClimbLong : 0.0); }
 		int RaidGroup() const { return Raid; }
 		int GuardGroup() const { return Guard; }
+		/**
+		 * (11 December 2026, Brian's item 15: "it shows a clip of the bombers, and then the ground, which is supposed to
+		 * show the fighters ascending to go intercept the bombers. However, no fighters are ever shown"; the Battle rules
+		 * card's "The defence climbs in the opening", row flyClimbShot; the camera helper) The third shot where no guard
+		 * is up to show: in a campaign raid the raider's view hides the defence until it is seen (the rules' view, sim.ts
+		 * sees), so Begin finds no guard and the opening was the raid and the target alone. Where the board says the
+		 * defender has fighters in the air as the battle opens (place.starts without wait: up at their band, and with
+		 * radar climbing at once to meet the raid, sim.ts think), none of them yet seen, this shot shows one of its
+		 * squadrons climbing toward the raid from the start nearest the target: ClimbCount aircraft of the defender's
+		 * main fighter (place.models) in its nation's formation (FormationOf), ClimbRate metres a second up a path flown
+		 * at ClimbSpeed, seen from its right rear quarter (ClimbQuarter) and a little above (ClimbLookDown), their wings and backs
+		 * against the cloud or the ground under them; where its band lies just
+		 * under the cloud or in it, from just under the cloud's base, so the lead flies up into it. False (no shot,
+		 * the opening as it was) where the guard is up, the defender has no such fighters (all on the ground, waiting for
+		 * the raid to come near: Bremen's and Pearl Harbor's), or the board does not say. A staging: the aircraft are not
+		 * the rules' (the raider's view does not hold them), drawn only in this shot (Climbers), never counted.
+		 */
+		static constexpr double ClimbLong = 3.5;
+		static constexpr double ClimbRate = 15.0, ClimbSpeed = 80.0, ClimbLookDown = 10.0, ClimbShare = 0.70, ClimbBelowCloud = 45.0;
+		/** The climb's shot seen from this many degrees off the squadron's tail (its right rear quarter): from dead astern
+		 * a climbing four is a row of wings edge on, its climb unseen, and from under it, looking up as steeply as it climbs,
+		 * the same (the test's drawings of 11 December). */
+		static constexpr double ClimbQuarter = 35.0;
+		/** Under a cloud (its base over the squadron) the eye may not stand in it: from ClimbLookUnder degrees under the
+		 * squadron instead, steeper than its climb so that the wings still show (their undersides), never within ClimbUnderBase
+		 * metres of the base, and ClimbUnderBack times farther off (seen from under, its fours lie up the picture too). */
+		static constexpr double ClimbLookUnder = 25.0, ClimbUnderBase = 30.0, ClimbUnderBack = 1.3;
+		bool BeginClimb(const AirFeed::Sky& Board, const std::map<int, AirShow::Group>& Groups);
+		bool Climbing() const { return bClimb; }
+		/** The climbing squadron T real seconds after Begin (the battle runs at x1 under the shots: the aircraft fly at
+		 * their own speed), keys from ClimbKey; empty outside the climb's shot. */
+		std::vector<AirShow::PlaneOut> Climbers(double T) const;
+		static constexpr int ClimbKey = 900000;
+		/** The climb's formation by nation and date, for the shot and its test: the aircraft's slots, metres right, ahead
+		 * and up of the leader's, in its sections (vics of three or fours). */
+		static std::vector<AirShow::Vec> FormationOf(const std::string& Nation, int Year, int Month, double Span);
 
 	private:
 		int Raid = -1, Guard = -1;
+		/** The climb (BeginClimb): its squadron's model, nation and span, where its leader starts and the way it climbs. */
+		bool bClimb = false;
+		std::string ClimbModel, ClimbNation;
+		double ClimbSpan = 11.0, ClimbHeading = 0.0;
+		/** The cloud's base over the squadron as it starts (no cloud over it: far above everything). */
+		double ClimbCeiling = 1e9;
+		AirShow::Vec ClimbFrom;
+		std::vector<AirShow::Vec> ClimbSlots;
 		double TargetX = 0.0, TargetY = 0.0;
 		bool bOverHarbour = false;
 		AirShow::Vec RaidAt;   // where the raid was at Begin
@@ -597,4 +641,91 @@ namespace AirDesk
 		Shot Out;
 		void Fall(const AirShow::Show& Show, double Air);
 	};
+	// ---- The camera (11 December 2026, Brian's items 13, 14 and 25 after his play of a 3D air battle; the camera helper,
+	// branch air/camera). Each behind its own row of the Battle rules card, read by AAirBattle as a battle opens. ----
+
+	/**
+	 * (item 14: "The planes were skipping around as well too"; the row "flyPaceEase", "The clock eases between its
+	 * speeds") The clock's pace eased between its speeds. Clock::Step runs x10 until the formations meet and drops to
+	 * the player's own pace in one frame (x10 is 10 battle seconds a real second; x1 at the board's scale 2 is 0.5, so
+	 * the picture slowed twentyfold between two frames), and as the fight winds down it jumps back to x10 the same way:
+	 * every aircraft's speed across the picture stepped at once, and the strategy camera, eased on its aircraft, swung
+	 * on past them (the smooth probe on the game's clock: its bombers 23.8 px off their place at most, against 4.7 at a
+	 * steady x1). Step takes Clock::Step's battle seconds for the frame and gives the battle seconds to run: the pace
+	 * (battle seconds a real second) follows the asked one no faster than twentyfold in TwentyfoldS real seconds, on a
+	 * log scale (x10 to x1 over 1 s, about 5% a frame at 60 frames a second), so it never steps. Held (0) is held at
+	 * once, and a clock coming off held takes the asked pace at once (the player's own key). The cost: some 2.5 battle
+	 * seconds more pass in the real second after the meeting than at x1 (3.2 against 0.5).
+	 */
+	class PaceEase
+	{
+	public:
+		static constexpr double TwentyfoldS = 1.0;
+		double Step(double Battle, double Real);
+		/** The pace now, battle seconds a real second (-1 before the first frame, or after a hold). */
+		double Pace() const { return Now; }
+
+	private:
+		double Now = -1.0;
+	};
+
+	/**
+	 * (item 13: "when I was trying to watch one squadron, it would jump to another one randomly"; the row
+	 * "flyFollowKeep", "A squadron you follow stays followed") The chase view's next aircraft when the one it rides is
+	 * lost (down, falling, landed) or must be cut from (a fuel ball's flash, the camera rules' 13), keeping to the
+	 * squadron he chose. Before, a squadron whose next aircraft stood inside a ball's reach, or whose only aircraft left
+	 * was the one cut from, was left for any aircraft of his side the fight offered (ChooseRide), its plate still naming
+	 * the squadron chosen. Here: the next along its line (RideLine, going round) that stands clear of every ball
+	 * (Unclear holds those that do not); with none clear, the one ridden kept if it still flies (bStay: the eye stands
+	 * off the ball, as it does for a lone aircraft), else the next all the same. Plane -1: the squadron has none left
+	 * to ride.
+	 */
+	struct RideKept
+	{
+		int Plane = -1;
+		bool bStay = false;
+	};
+	RideKept KeepRide(const std::vector<AirShow::PlaneOut>& Planes, int Squadron, int Current, bool bLost, const std::vector<int>& Unclear);
+	/**
+	 * Where to go when a squadron followed has none left in the air: the nearest aircraft to From of another squadron
+	 * of the same side and kind (fighters, bombers) that can be ridden, else of the same side, else none (-1, -1). Its
+	 * squadron in Group, the aircraft in Plane.
+	 */
+	struct Nearest
+	{
+		int Group = -1, Plane = -1;
+	};
+	Nearest NearestSquadron(const std::vector<AirShow::PlaneOut>& Planes, int Side, bool bFighter, int Except, const AirShow::Vec& From);
+	/** "No. 92 Squadron has no aircraft left in the air. Now following No. 222 Squadron." (Next empty: "... The view
+	 * follows the fight.") */
+	std::string GoneWords(const std::string& Gone, const std::string& Next);
+
+	/**
+	 * (item 25: "if you click on a plane it locks on to it and you can follow around it with a 360 view. if you click
+	 * off it then you can move around again"; the row "flyLockOn", "Click an aircraft to fly with it") The aircraft
+	 * under a click: each drawn aircraft's spot on the picture (its middle, and Radius its half span there, held to at
+	 * least PickLeast pixels so a far one can be hit), the click inside the spot nearest its middle for its size, the
+	 * nearer the eye on a tie. -1 none.
+	 */
+	struct Spot
+	{
+		int Key = -1;
+		double X = 0.0, Y = 0.0, Radius = 0.0, Depth = 0.0;
+	};
+	constexpr double PickLeast = 14.0;
+	int PlaneAt(const std::vector<Spot>& Spots, double X, double Y);
+	/** The aircraft's type as a reader knows it: the German makers' with a space (Bf 109, He 111, Ju 88, Fw 190), the
+	 * American Army's with a stroke (B-17, P-51), the naval codes with their names (A6M Zero, F4F Wildcat). */
+	std::string ModelName(const std::string& Model);
+	/** The lock's label, its parts joined by a dot and empty ones left out: the type, the squadron, and who flies her
+	 * where the battle knows (the group's named ace in its lead, a bomber's name). */
+	std::string LockLabel(const std::string& Model, const std::string& Unit, const std::string& Who);
+	/**
+	 * The locked view's settings for Battle/FreeEye (the boom about the aircraft): its lens the strategy camera's 55
+	 * degrees across at the screen's aspect, held still; the boom from AnchorClear out to 3 km; the first framing four
+	 * spans behind and 12 degrees above; the eye kept LockClear spans off the aircraft (never inside a wing). A shot-down
+	 * aircraft is held LockFallS real seconds, then the lock lets go.
+	 */
+	constexpr double LockLens = 55.0, LockArmSpans = 4.0, LockLookDown = 12.0, LockClear = 1.2, LockFallS = 4.0, LockGlideS = 0.8;
+	double LockFov(double LensAcross, double Aspect);
 }

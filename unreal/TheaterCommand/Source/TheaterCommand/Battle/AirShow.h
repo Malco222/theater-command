@@ -910,6 +910,18 @@ namespace AirShow
 		 */
 		void SetFlakHits(bool bOn) { bFlakHits = bOn; }
 		bool FlakHitsOn() const { return bFlakHits; }
+		/**
+		 * (11 December 2026, Brian's item 14: "The planes were skipping around as well too"; the camera helper) A fighter
+		 * on his firing run whose target has gone (shot down by another, or out of the box) with none other before his
+		 * nose breaks off; as it was, that step set the break and flew nothing, so he stood still in the air for one frame
+		 * and went on from there (the smooth probe: 4 to 6 times a set piece, Bremen's Fw 190s, Midway's Zeros, Pearl
+		 * Harbor's Warhawks, every one of them that path), a hitch seen most in the chase view riding him. On, he flies
+		 * that step on as he was flying (his last command) and breaks from the next. Off here (every test and probe as it
+		 * was, to the byte); the air battle sets it from the Battle rules card's "No fighter stops in the air" (FLandLive's
+		 * rule "flyNoStall").
+		 */
+		void SetNoStall(bool bOn) { bNoStall = bOn; }
+		bool NoStall() const { return bNoStall; }
 		double PathSpan = 0.5, RollDamping = 0.7;
 		double SlotCloseMost = 4.0, SlotPull = 0.08, SlotAheadMost = 8.0, SlotAheadPull = 0.3, StragAheadMost = 60.0, StragAheadPull = 2.0;
 		double SlotRollMost = 20.0, TorpedoLineMost = 5.0, BoxTurnMost = 3.0;
@@ -1504,6 +1516,7 @@ namespace AirShow
 		bool bGoHome = false;                // (SetGoHome)
 		bool bFallLooks = false;             // (SetFallLooks)
 		bool bFlakHits = false;              // (SetFlakHits)
+		bool bNoStall = false;               // (SetNoStall)
 		long PilotSteps = 0;                 // the pilots' steps flown so far (Craft::PlaceStep)
 		bool bGunLine = true;                // (SetGunLine: on for everyone, a fault mended; off only in a test)
 		/** (SetGunLine) The bursts a gunner handed back, a friend in his line: their Moments, ended so, do not keep the

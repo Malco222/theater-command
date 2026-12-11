@@ -1069,6 +1069,42 @@ private:
 	int32 TagUnder(const FVector2D& Pixel) const;
 	/** The close view on, riding aircraft Key of squadron Group, chosen by him (kept until he steps or it is gone). */
 	void RideOn(int32 Group, int32 Key);
+	// ---- The camera (11 December 2026, Brian's items 13, 14, 15 and 25 after his play of a 3D air battle; the camera
+	// helper, Battle/AirBattleCamera.cpp). Each behind its own row of the Battle rules card, read once as a battle opens;
+	// with a row off, its part is never called, or returns at once, and the scene is as it was. ----
+	/** The camera's rows read into the battle's state ("flyPaceEase", "flyNoStall", "flyFollowKeep", "flyClimbShot",
+	 * "flyLockOn"; FLandLive::RuleNow), the flight core's SetNoStall with them; one log line when any is on. */
+	void CameraRowsRead();
+	/** A single click, with the lock's row or the follow's on: true when the camera took it (an aircraft flown with or
+	 * let go, a squadron followed, the sky clicked), so PickAt does nothing more; false, the old pick. */
+	bool PickCamera(const FVector2D& Pixel, bool bAdd);
+	/** A double click, with the lock's row or the follow's on: true when the camera took it (the aircraft under it ridden,
+	 * or with the follow's row the squadron whose tag is drawn there, never the nearest formation's within 60 px). */
+	bool RideCamera(const FVector2D& Pixel);
+	/** A tag as drawn under the pixel (TagUnder's first half: never the nearest formation's): -1 none. */
+	int32 TagBoxUnder(const FVector2D& Pixel) const;
+	/** The aircraft drawn under the pixel, flying and shown (AirDesk::PlaneAt on each one's spot): its key, -1 none. */
+	int32 PlaneUnder(const FVector2D& Pixel) const;
+	/** The row "flyLockOn": the eye on a boom about aircraft Key (FreeEye), its label made; a second aircraft is a skip. */
+	void LockOn(int32 Key);
+	/** Let go of the aircraft flown with: the eye glides back into the strategy view (LockGlide), on its squadron with
+	 * the follow's row on. Why, for the log. */
+	void LockLetGo(const TCHAR* Why);
+	/** The lock dropped at once, no glide (a ride, a cut as every ride is). */
+	void LockDrop();
+	/** The locked view's frame (AimEye, before the close view): false when nothing is locked, or it has just let go. */
+	bool AimLock(double Real);
+	/** The glide from the lock's last eye into the strategy view's (From looking at Look), at the end of AimEye. */
+	void LockGlide(double Real, const FVector& From, const FVector& Look);
+	/** The lock's label's place on the screen, under its aircraft (PlaceTags). */
+	void CameraTags();
+	/** The row "flyFollowKeep" in the strategy view: the squadron followed (Watch) still up, else the nearest (FollowOn). */
+	void FollowWatch();
+	/** Squadron Gone has none left in the air: the nearest aircraft to the eye of another squadron of its side and kind,
+	 * said on the screen (AirDesk::GoneWords). Returns its squadron (-1 none), its aircraft in OutPlane. */
+	int32 FollowOn(int32 Gone, int32& OutPlane);
+	/** The camera's buttons: "unlock" (Esc, flying with an aircraft), "unwatch" (Esc, following a squadron). */
+	void CameraPress(const FString& Button);
 	FString ModelFor(const FString& Model, const FString& Nation, bool bFighter) const;
 	/** The Battle rules card's "Finer B-17" (rule "b17Fine"), read once as a battle begins into its state's B17FineOn and
 	 * the flight core's AirShow::SetFineB17; off when the file is not in the build. */

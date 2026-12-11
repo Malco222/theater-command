@@ -457,6 +457,46 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 			Write(Hint, RideL + 12.0, RideT + 136.0, SmallCaps(), Muted, 7);
 		}
 	}
+	// ---- The camera's plates (11 December 2026, the camera helper; Brian's items 25 and 13). Flying with an aircraft (the
+	// row "flyLockOn"): top right, where the chase view's plate stands, what it is and how to turn round it and let go,
+	// and its label under it as it flies. Following a squadron in the strategy view (the row "flyFollowKeep"): one line
+	// there, which and how to let go. Kept clear of the tags as the chase view's plate is. Off, neither is ever set. ----
+	if (!S.bCard && !S.bClose && S.LockKey >= 0)
+	{
+		const FSlateFontInfo NameFace = Serif(TEXT("Bold"), 13.0f), LabelFace = Typed(9.5f);
+		const FString Kicker = TEXT("FLYING WITH");
+		const FString Name = Wide(S.LockLabel);
+		const FString Hint = TEXT("DRAG TO TURN ROUND IT \u00B7 WHEEL TO ZOOM \u00B7 CLICK THE SKY OR PRESS ESC TO LET GO");
+		const double Inner = FMath::Max(FMath::Max(WideOf(Kicker, SmallCaps()), WideOf(Hint, SmallCaps())), WideOf(Name, NameFace));
+		const double PW = Inner + 24.0, PH = 68.0;
+		RideR = Size.X - 22.0;
+		RideL = RideR - PW;
+		RideT = BarH + 12.0;
+		RideB = RideT + PH;
+		Fill(RideL, RideT, PW, PH, FLinearColor(Plate.R, Plate.G, Plate.B, 0.92f), 6);
+		Fill(RideL, RideT, PW, 1.0, Brass, 7);
+		Write(Kicker, RideL + 12.0, RideT + 9.0, SmallCaps(), BrightBrass, 7);
+		Write(Name, RideL + 12.0, RideT + 23.0, NameFace, Cream, 7);
+		Write(Hint, RideL + 12.0, RideT + 48.0, SmallCaps(), Muted, 7);
+		if (S.LockLabelAt.X >= 0.0 && !Name.IsEmpty())
+		{
+			const FVector2D At = ToLocal(Geometry, S.LockLabelAt);
+			OnPlate(Name, At.X - WideOf(Name, LabelFace) * 0.5, At.Y + 4.0, LabelFace, Paper, 18.0, 4);
+		}
+	}
+	else if (!S.bCard && !S.bClose && S.Watch >= 0)
+	{
+		if (const AirDesk::Tag* Watched = S.TagOf(S.Watch))
+		{
+			const FString FollowLine = TEXT("FOLLOWING ") + Wide(Watched->Name).ToUpper() + TEXT(" \u00B7 ESC TO LET GO");
+			const double FollowWd = WideOf(FollowLine, SmallCaps());
+			RideR = Size.X - 22.0;
+			RideL = RideR - FollowWd - 12.0;
+			RideT = BarH + 12.0;
+			RideB = RideT + 20.0;
+			OnPlate(FollowLine, RideL + 6.0, RideT + 2.0, SmallCaps(), Watched->bMine ? BrightBrass : Paper, 20.0, 6);
+		}
+	}
 
 	// ---- The dispatches' place: bottom left, newest last, fading as they age. In the close view they keep clear of the
 	// ridden aircraft (the Mac's release 2 check: they covered it in Bremen, Midway and Oahu 03 and 05): their lines
@@ -1117,6 +1157,16 @@ FReply SAirBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& E
 		else if (S && S->bClose && !S->bCard)
 		{
 			Battle->Press(TEXT("ride")); // (out of the close view, back to the strategy view)
+		}
+		// (the rows "flyLockOn" and "flyFollowKeep": let go of the aircraft flown with, else of the squadron followed; off,
+		// neither is ever set)
+		else if (S && S->LockKey >= 0 && !S->bCard)
+		{
+			Battle->Press(TEXT("unlock"));
+		}
+		else if (S && S->Watch >= 0 && !S->bCard)
+		{
+			Battle->Press(TEXT("unwatch"));
 		}
 		return FReply::Handled();
 	}
