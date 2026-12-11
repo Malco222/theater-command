@@ -805,8 +805,9 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Air battle: the rules were not told the Battle rules card's air rules (%s): %s"), *RulesArgs, *RulesError);
 		}
-		else
+		else if (RulesArgs.Contains(TEXT("true")))
 		{
+			// (in the log only with a row on, for the Mac's check, so that with all three off the log is as it was)
 			UE_LOG(LogTheater, Display, TEXT("Air battle: the air rules %s (flyRealUnits, flyDayLuck, flyAces): the rules answer %s"), *RulesArgs, *RulesReply);
 		}
 	}
