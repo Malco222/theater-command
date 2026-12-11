@@ -405,6 +405,7 @@ int main(int Argc, char** Argv)
 
 	std::printf("== %s (air seconds; fighters of groups fighting a bomber box)\n", Rec.Key.c_str());
 	std::printf("fighter-seconds in the fight %.0f; on a pass at a bomber %.0f (%.1f%%)\n", InFight, OnPass, InFight > 0 ? 100.0 * OnPass / InFight : 0.0);
+	std::printf("fighter-seconds with guns firing on a bomber %.0f; between passes, about a box, %.0f\n", FireFrames, GapSeconds);
 	for (const auto& Pair : ByTask) std::printf("  %-22s %7.0f s  %5.1f%%\n", Pair.first.c_str(), Pair.second, InFight > 0 ? 100.0 * Pair.second / InFight : 0.0);
 	std::printf("share on a pass at a moment (once an air second, 4 or more in the fight): median %.2f, p10 %.2f, p90 %.2f (%zu moments)\n", Pct(ShareSamples, 0.5), Pct(ShareSamples, 0.1),
 		Pct(ShareSamples, 0.9), ShareSamples.size());
