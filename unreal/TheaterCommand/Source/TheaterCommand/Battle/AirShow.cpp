@@ -854,6 +854,8 @@ namespace AirShow
 		const bool bAirborne = !(G.Doing == Act::Idle || (G.Alt < 30.0 && G.Job == "wait"));
 		std::vector<int> Keys = LiveOf(G.Id);
 		int Want = G.Doing == Act::Down ? 0 : std::max(0, G.Figures);
+		// (SetGoHome: the pairs gone home with their guns empty are not made again; half the group is always shown)
+		if (bGoHome && B.WentHome > 0) Want = std::max(Want / 2, Want - B.WentHome);
 		// Models already fallen for losses the group's figures have not yet shown stand for those losses.
 		if (B.LastFigures >= 0 && G.Figures < B.LastFigures)
 		{
@@ -2115,11 +2117,17 @@ namespace AirShow
 			if (C.Group == G.Id && C.bFighter && Live(C) && C.Doing != Role::Ground && C.Lead == C.Key) Leaders.push_back(&C);
 		}
 		std::stable_sort(Leaders.begin(), Leaders.end(), [](const Craft* A, const Craft* Bc) { return A->bDry != Bc->bDry ? A->bDry : A->Thrift > Bc->Thrift; });
-		const int Most = static_cast<int>(Leaders.size()) / 2;
+		int Most = static_cast<int>(Leaders.size()) / 2;
+		// (SetGoHome: each pilot's guns run dry from a third of the group's ammunition left to the last of it, by his own
+		// share, so pairs leave one by one; up to half the group's leaders, those gone home counted, until the battle
+		// calls the whole group spent)
+		const int Gone_ = bGoHome ? Bands[G.Id].HomeLeaders : 0;
+		if (bGoHome) Most = std::max(0, (static_cast<int>(Leaders.size()) + Gone_) / 2 - Gone_);
 		int Dry = 0;
 		for (Craft* L : Leaders)
 		{
-			const bool bNow = L->bDry || (Dry < Most && G.Ammo < L->Thrift);
+			const double Empty = bGoHome ? 0.02 + 2.5 * (L->Thrift - 0.02) : L->Thrift;
+			const bool bNow = L->bDry || (Dry < Most && G.Ammo < Empty);
 			if (bNow) Dry++;
 			if (bNow && !L->bDry) Check.Dry++;
 			L->bDry = bNow;
@@ -3048,6 +3056,12 @@ namespace AirShow
 			C.Target = -1;
 		}
 		C.Task = "going home";
+		// (SetGoHome: a pair whose guns are empty goes home, AirShowHitRun.inl)
+		if (bGoHome && !C.bHurt && !(Follow && Follow->bHurt))
+		{
+			FlyHomeward(C, G, Follow, Dt);
+			return;
+		}
 		// A model of a big group stands for several aircraft: the one hit hard, and the wingman seeing him home, are
 		// gone for good, and the next of the group closes up in their place. In a small group every model is one
 		// aircraft the battle still counts, so he stands off the fight until the group goes home.

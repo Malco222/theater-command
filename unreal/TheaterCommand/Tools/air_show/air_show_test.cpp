@@ -607,6 +607,8 @@ namespace
 		Out.Fps = Fps;
 		AirShow::Show Show(Seed);
 		AirFeed::Apply(Rec.Board, Show);
+		Show.SetHitRun(Like.HitRun());
+		Show.SetGoHome(Like.GoHome());
 		Show.Eye = Like.Eye;
 		Show.Ground = Like.Ground;
 		Show.CloudTop = Like.CloudTop;
@@ -657,6 +659,21 @@ namespace
 	}
 }
 
+// (AIR_SHOW_PILOTS=1: the fighter pilots' rows of 11 December on, as AAirBattle sets them when they are on: the
+// hit-and-run passes, flyHitRun, Show::SetHitRun; the pairs with empty guns going home, flyGoHome, Show::SetGoHome;
+// and the desk's words for them, flyHomeWords, AirDesk::Desk::SetHomeWords)
+static bool PilotsRows()
+{
+	const char* On = std::getenv("AIR_SHOW_PILOTS");
+	return On && std::string(On) == "1";
+}
+static void PilotsRows(AirShow::Show& S)
+{
+	if (!PilotsRows()) return;
+	S.SetHitRun(true);
+	S.SetGoHome(true);
+}
+
 int main(int Argc, char** Argv)
 {
 	if (Argc < 2)
@@ -695,6 +712,8 @@ int main(int Argc, char** Argv)
 
 	AirShow::Show Show(Rec.Seed ? Rec.Seed : 238);
 	AirFeed::Apply(Rec.Board, Show);
+	PilotsRows(Show);
+	if (PilotsRows()) std::printf("(the fighter pilots' rows: hit and run, going home, the words for it)\n");
 	Show.Eye = AirShow::Vec(Rec.Board.TargetX, Rec.Board.TargetY - 6000.0, 5000.0);
 	// Each bomber's bay, as the scene hands it to the core from the shape it draws (its model files beside the
 	// recordings: Content/Data/AirBattles -> Content/Models; the scene's names for the battle's models).
@@ -3669,7 +3688,9 @@ int main(int Argc, char** Argv)
 	{
 		AirShow::Show Shown(Rec.Seed ? Rec.Seed : 238);
 		AirFeed::Apply(Rec.Board, Shown);
+		PilotsRows(Shown);
 		AirDesk::Desk Desk;
+		Desk.SetHomeWords(PilotsRows());
 		Desk.Begin(Rec.Board, Rec.Views.front().Head.Me);
 		// (the tug-of-war bar as the other side's player would see it: the same views read by a desk of his)
 		AirDesk::Desk Other;

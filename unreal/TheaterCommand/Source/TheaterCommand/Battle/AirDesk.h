@@ -153,6 +153,17 @@ namespace AirDesk
 		 */
 		void SetDefendRead(bool bOn) { bDefendRead = bOn; }
 		bool DefendRead() const { return bDefendRead && MyIndex == 1; }
+		/**
+		 * (The pilots, 11 December 2026; Brian: "After a certain amount of fighters head home, there should be a
+		 * notification that they're retreating back to refuel".) The turn for home in plain words: a group the battle
+		 * calls spent "is out of ammunition and heading home" (air:spent), one short of fuel "is short of fuel and
+		 * turning for home" (air:bingo), and part of a group gone home with its guns empty (the show's air:homeward,
+		 * Show::SetGoHome) "Part of II./JG 1 is out of ammunition and heading home to rearm and refuel", each group by
+		 * the name the battle calls it (sim.called; his own by its own). The scene sets it from FLandLive's rule
+		 * "flyHomeWords"; unset, every word is as it was and air:homeward is not said.
+		 */
+		void SetHomeWords(bool bOn) { bHomeWords = bOn; }
+		bool HomeWords() const { return bHomeWords; }
 		const std::map<int, AirFeed::Label>& Labels() const { return LabelsNow; }
 		const AirFeed::Top& Head() const { return HeadNow; }
 		/**
@@ -183,6 +194,7 @@ namespace AirDesk
 		int MyIndex = 0;
 		std::string Settled;                   // the after card's winner, once read (SettleFrom)
 		bool bDefendRead = false;              // (release 2, the scramble offer) read for the defender (SetDefendRead)
+		bool bHomeWords = false;               // (the pilots: the turn for home in plain words, SetHomeWords)
 		bool bStarted = false;
 		double KnotShown = 0.5;                // the bar's knot as drawn, eased toward KnotOf
 		std::map<int, std::string> Called;     // sim.called: kept, as the view sends only what changed

@@ -1057,6 +1057,10 @@ namespace AirShow
 			double RallyAt = -1.0, RallyWay = 0.0;
 			bool bRallied = false;
 			bool bTurnDone = false;   // (its lead rolled out on his heading for home: the turn is over, he closes on his place)
+			/** (SetGoHome) A fighter group: the models gone home from its fight with their guns empty, never made again,
+			 * and of them the leaders; whether the dispatch that part of it has turned for home has been sent. */
+			int WentHome = 0, HomeLeaders = 0;
+			bool bHomeSaid = false;
 		};
 
 		struct Held

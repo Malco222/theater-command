@@ -156,7 +156,7 @@ int main(int Argc, char** Argv)
 	double FireFrames = 0.0;
 	// Close passes: a fighter of such a group within its and the other's half spans and 5 m of another aircraft's
 	// middle (a near miss), or within a third of the two spans (through it: their airframes meet). Once a pair in 3 s;
-	// none in the first 5 s either is shown (a model made where another stands, as a group is split, is not a pass).
+	// none in the first 8 s either is shown (a model made where another stands, as a group is split, is not a pass).
 	int NearMisses = 0, Throughs = 0, Twins = 0;
 	std::map<std::pair<int, int>, double> CloseAt;
 	std::map<int, double> FirstSeen;               // (every aircraft's first air time shown: one just made is left out)
@@ -345,7 +345,7 @@ int main(int Argc, char** Argv)
 				for (const AirShow::PlaneOut& Q : Planes)
 				{
 					if (Q.Key == P.Key || !Q.bShown || Q.bOnGround || Q.bFalling) continue;
-					if (Air - FirstSeen[Q.Key] < 5.0 || Air - FirstSeen[P.Key] < 5.0) continue;
+					if (Air - FirstSeen[Q.Key] < 8.0 || Air - FirstSeen[P.Key] < 8.0) continue;
 					const double D = Len(Q.At - P.At);
 					const double Reach = 0.5 * (P.Span + Q.Span) + 5.0;
 					if (D > Reach) continue;

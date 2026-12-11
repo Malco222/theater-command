@@ -191,6 +191,34 @@ namespace AirDesk
 	void Desk::Say(const std::string& What, const std::string& Text, int Side, int Unit)
 	{
 		if (Text.empty() || What == "air:rejoin" || What == "air:ship-hit") return;
+		// (SetHomeWords: the turn for home in plain words, the group by the name the battle calls it)
+		if (What == "air:homeward" || (bHomeWords && (What == "air:spent" || What == "air:bingo")))
+		{
+			if (!bHomeWords) return;
+			std::string Plain = Text;
+			auto Swap = [&Plain](const std::string& From, const std::string& To)
+			{
+				const size_t At = Plain.find(From);
+				if (At != std::string::npos) Plain.replace(At, From.size(), To);
+			};
+			Swap(" has fought itself out and breaks off for home.", " is out of ammunition and heading home.");
+			Swap(" have fought themselves out and break off for home.", " are out of ammunition and heading home.");
+			Swap(" is short of fuel and turns for home.", " is short of fuel and turning for home.");
+			Swap(" are short of fuel and turn for home.", " are short of fuel and turning for home.");
+			if (Plain.find("{N}") != std::string::npos)
+			{
+				const auto Cn = Called.find(Unit);
+				const auto Ln = LabelsNow.find(Unit);
+				const std::string Name = Side != MyIndex && Cn != Called.end() && !Cn->second.empty() ? Cn->second : Ln != LabelsNow.end() ? Ln->second.Name : std::string();
+				if (Name.empty()) return;
+				Swap("{N}", Name);
+			}
+			if (Plain != Text)
+			{
+				Say(What + ":plain", Plain, Side, Unit);
+				return;
+			}
+		}
 		if (What == "air:engage")
 		{
 			// (shown the first time each escort group breaks away; the scene shows the rest)

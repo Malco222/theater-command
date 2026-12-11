@@ -399,3 +399,79 @@
 		}
 		}
 	}
+
+	// Going home (SetGoHome; Brian, 11 December 2026: "When a fighter is out of ammo, or fuel they should leave the battle
+	// and go home"; "After a certain amount of fighters head home, there should be a notification that they're retreating
+	// back to refuel"). The battle's ledger of fight left (sim.ts, kit and vig: a group's ammunition, view extra.ammo)
+	// runs a group dry over about four minutes of contact; the record has single-engined fighters of the war firing out
+	// their ammunition in 15 to 30 seconds of trigger time (NOTES.md), spent over several passes, and a pilot whose guns
+	// were empty broke off at once and went home with his wingman. So, with SetGoHome on, the pairs whose guns run dry
+	// (SetSpent: by each pilot's own share, from a third of the group's ammunition left) turn for home together, the
+	// wingman on his leader, and fly a straight line out of the fight, letting down gently, never circling by it; out of
+	// it (7 km from the fight or 70 s on) they are gone from the fight for good (Leave: they fly on out of sight) and no
+	// model is made in their place (Reconcile). Once a quarter of a group's models have gone, the dispatch says so in
+	// plain words (air:homeward; the desk puts the group's name in, AirDesk::Desk::Say).
+
+	void Show::FlyHomeward(Craft& C, const Group& G, Craft* Follow, double Dt)
+	{
+		C.Task = "going home";
+		Band& B = Bands[G.Id];
+		auto Gone = [&](Craft& Q)
+		{
+			Leave(Q);
+			if (Q.Doing != Role::Home) return;
+			B.WentHome++;
+			if (Q.Lead == Q.Key)
+			{
+				B.HomeLeaders++;
+				// (his wingman with him: not left behind to fight on alone)
+				Craft* Wm = Q.Wing ? Find(Q.Wing) : nullptr;
+				if (Wm && Wm->Doing == Role::Fight && Wm->Lead == Q.Key)
+				{
+					Leave(*Wm);
+					if (Wm->Doing == Role::Home) B.WentHome++;
+				}
+			}
+			// (a quarter of the group gone home, two at the least: the dispatch, once)
+			if (!B.bHomeSaid && B.WentHome >= 2 && 4 * B.WentHome >= std::max(1, G.Figures + B.WentHome))
+			{
+				B.bHomeSaid = true;
+				Fx& D = Emit(FxKind::Dispatch, Vec(G.X, G.Y, G.Alt), "air:homeward", G.Id);
+				D.Text = "Part of {N} is out of ammunition and heading home to rearm and refuel.";
+				D.Side = G.Side;
+			}
+		};
+		// The wingman on his leader, in formation, all the way; his leader gone, he goes with him.
+		if (Follow && Follow != &C)
+		{
+			if (Follow->Doing == Role::Home)
+			{
+				if (C.StepT > 1.0) Gone(C);
+				if (C.Doing == Role::Home) return;
+			}
+			else if (Live(*Follow) && Follow->Step == Phase::Away)
+			{
+				WingOn(C, *Follow, 70.0, 60.0, Dt);
+				return;
+			}
+		}
+		// Home: away from the target, as one going home flies on out of sight (Pilot, FlyHome), the one heading held
+		// from the moment he turns for it, a little lower, at cruising speed.
+		if (C.HomeAt < 0.0)
+		{
+			C.HomeAt = AirT;
+			const Vec Away = Norm(Vec(C.P.X - TargetX, C.P.Y - TargetY, 0.0), Ahead(G.Face + Pi));
+			C.HomeHdg = std::atan2(Away.X, Away.Y);
+		}
+		Cmd K;
+		K.Hdg = C.HomeHdg;
+		const double Cruise = std::max(GroundAt(C.P.X, C.P.Y) + 900.0, G.Alt - 800.0);
+		K.Gam = std::min(Clamp((Cruise - C.P.Z) / 800.0, -6.0 * Deg, 4.0 * Deg), std::max(0.0, ClimbMost(C)));
+		K.Spd = 125.0;
+		Ease(C, K, 35.0 * Deg);
+		MindGround(C, K);
+		Fly(C, K, Dt, true);
+		// (out of the fight: gone from it for good, flown on out of sight; never while a burst the battle counted is on
+		// him, Leave)
+		if (Flat(C.P - Vec(G.X, G.Y, 0.0)) > 7000.0 || AirT - C.HomeAt > 70.0) Gone(C);
+	}
