@@ -2120,3 +2120,25 @@ because the lamps went to the strongest flashes alone.
   - Every default lamp of a scripted land and sea fight, held to the kit before the rule byte for byte.
 - Preview: `FX_GUN=naval_heavy` on the sea shot.
 - Notes for the sea scene: `/mnt/project-files/sea-storm-night/effects-lamps-for-sea.md`.
+
+## Tracers as thin sparks (fx-air-tracers.json; the row flyTracerLook, pass 2 of Brian's item 27)
+
+Brian, 11 December 2026: "the fire from the machine guns didn't look that real also". `fx-air-tracers.json` (the game's
+`Content/Effects/battle-fx-air-tracers.json`, the same bytes) is laid over the recipe by the air battle when the Battle
+rules card's "Tracers as thin sparks" is on (release 2 ships it on). Its `what` and `sources` say why each number.
+
+- `air_guns.tracers`: `streak_s` 1/60 s (was 1/30: about 15 m for a .50, as a camera's 1/48 to 1/60 s exposure draws
+  it), `body_px` 5.4 and `core_px` 2.8 (were 9.6 and 3.2), `one_fan_px` 4 (was 5.5); `nations.us.ship` and
+  `nations.gb.ship` red-orange (US and British ships' light AA had kept the nation's pale aircraft colours).
+- `air_guns.cannon20`: `streak_s` 1/60 s, `tracer_wide` 1.25. `air_guns.aa25` and `aa40`: `hose` 0 (no line joining
+  a ship gun's rounds: laid on an aircraft near the eye, those lines were solid beams across the screen), `streak_s`
+  0.012, `tracer_wide` 1.15 and 1.35 (were 1.5 and 2.0).
+- `game.air_far.guns_spark` (new; 0 or missing: as before): past `guns_from_m` a gun's tracer rounds (one in its row's
+  `tracer_every`) fly as one-fan sparks (`Battle::FarGunSpark`: the round's spread, speed and drop, burning out as
+  near tracers do) instead of a standing dash every `guns_dash_s` (on a ship, a still bar over her deck).
+  `guns_spark_most` (300): no more alight at once; they count in the near tracers' room too (`most`).
+
+Preview: `FX_GUNS_EYE=x,y,z`, or `FX_GUNS_EYE_PLANE=t` with `FX_GUNS_EYE_OFF=x,y,z`, puts the guns shot's eye there (the
+dive bomber's place at t s), `FX_GUNS_LOOK=x,y,z` its look; `FX_AIM_YAW` (and `FX_AIM_UP`) lays the air shot's guns
+that many degrees round from the nose, as a gunner's; `FX_BURST=on,off` fires in bursts. None set: the shots as before.
+Test: `unreal/TheaterCommand/Tools/fx_air_ten/run.sh`, part C.
