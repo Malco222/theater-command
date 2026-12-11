@@ -17,6 +17,7 @@ import type { Game } from '../../src/campaign/types';
 import { AirSim } from '../../src/battle/air/sim';
 import { airTicket } from '../../src/battle/air/ticket';
 import { airRules } from '../../src/battle/air/rules';
+import { cloudOf } from '../../src/battle/air/sky';
 import { fighterGuns, bomberGuns } from '../../src/battle/air/guns';
 import type { AirPlace } from '../../src/battle/air/types';
 import type { FieldTicket } from '../../src/battle/core/types';
@@ -24,9 +25,11 @@ import type { FieldTicket } from '../../src/battle/core/types';
 export type Ticket = FieldTicket<AirPlace>;
 
 /** The stand-in day raid on Bremen as the stock film flies it: escorted (every fighter that can go) or the bombers alone. */
-export function bremen(escorted: boolean): { g: Game; t: Ticket } {
+export function bremen(escorted: boolean, defence = 1): { g: Game; t: Ticket; at: { x: number; y: number } } {
   const g = startOpen(createGame(7, 'UK'));
   setWar(g, 'UK', 'GER');
+  // (A lighter defence, for a raid the cap on a box's losses does not bound: the defender's fighters cut before the card is made.)
+  if (defence !== 1) for (const f of g.airFleets) if (f.nat === 'GER') f.ftr = Math.round(f.ftr * defence);
   g.flags.airBattles = 1;
   const at = raidTargets(g, 'bomb', 'UK').find((x) => planRaid(g, 'bomb', x.id, undefined, 'UK').place === 'Bremen')!;
   const day = planRaid(g, 'bomb', at.id, undefined, 'UK');
@@ -51,23 +54,30 @@ export function bremen(escorted: boolean): { g: Game; t: Ticket } {
     if (seats) bombers[x.corps] = seats;
   }
   if (Object.keys(bombers).length) P.bombers = bombers; else delete P.bombers;
-  return { g, t };
+  return { g, t, at: { x: g.regions[at.id].x, y: g.regions[at.id].y } };
 }
 
-export interface Flown { seed: number; bmrLost: number; escLost: number; defLost: number; dropped: number; flew: { bmr: number; esc: number; def: number }; day?: unknown; aces?: unknown }
+export interface Flown { won: boolean; seed: number; bmrLost: number; escLost: number; defLost: number; dropped: number; aimed: number; flew: { bmr: number; esc: number; def: number }; day?: { aim: number; told: string[] }; cover: number }
 
-/** One battle, the computer on both sides, to its end. */
-export function flyOnce(t: Ticket, seed: number, show = false): Flown {
-  const s = new AirSim({ ...t, seed }, { show });
+/**
+ * One battle, the computer on both sides, to its end. Each seed is its own day, as each battle's seed is in the game:
+ * given the target's map point, its sky is drawn from that seed as airTicket draws it (sky.ts cloudOf).
+ */
+export function flyOnce(t: Ticket, seed: number, show = false, at?: { x: number; y: number }): Flown {
+  const place = at && t.place.when ? { ...t.place, cloud: cloudOf(at.x, at.y, t.place.when, seed) } : t.place;
+  const s = new AirSim({ ...t, seed, place }, { show });
   s.ai.att = true; s.ai.def = true;
   let guard = 0;
   while (!s.over && guard++ < 200_000) s.step();
   const o = s.outcome();
   const sum = (side: 'att' | 'def', k: 'lostFtr' | 'lostBmr' | 'flewFtr' | 'flewBmr') => o.groups.filter((x) => x.side === side).reduce((a, x) => a + x[k], 0);
   return {
-    seed, bmrLost: sum('att', 'lostBmr'), escLost: sum('att', 'lostFtr'), defLost: sum('def', 'lostFtr'), dropped: o.dropped,
+    won: s.over ? s.over.winner === 'att' : false, seed, bmrLost: sum('att', 'lostBmr'), escLost: sum('att', 'lostFtr'), defLost: sum('def', 'lostFtr'), dropped: o.dropped,
+    // The bombs on target: the bombers that dropped, each at the day's aim (1 with the day rules off).
+    aimed: Math.round(o.dropped * (o.day?.aim ?? 1) * 10) / 10,
     flew: { bmr: sum('att', 'flewBmr'), esc: sum('att', 'flewFtr'), def: sum('def', 'flewFtr') },
-    ...((s as unknown as { day?: unknown }).day ? { day: (s as unknown as { day?: unknown }).day } : {}),
+    cover: place.cloud?.cover ?? -1,
+    ...(o.day ? { day: o.day } : {}),
   };
 }
 
@@ -80,16 +90,28 @@ if (!process.env.VITEST) {
   const n = Number(process.argv[2] ?? 200);
   const rules = (process.argv[3] ?? '').split(',').map((x) => x.trim()).filter(Boolean);
   airRules(Object.fromEntries(rules.map((k) => [k, true])));
+  const defence = Number(process.argv[4] ?? 1);
+  const both: Flown[][] = [];
   for (const escorted of [true, false]) {
-    const { t } = bremen(escorted);
+    const { t, at } = bremen(escorted, defence);
     const runs: Flown[] = [];
-    for (let k = 0; k < n; k++) runs.push(flyOnce(t, (t.seed + k * 7919) >>> 0));
+    for (let k = 0; k < n; k++) runs.push(flyOnce(t, (t.seed + k * 7919) >>> 0, false, at));
     const f = runs[0].flew;
     console.log(`\n${escorted ? 'ESCORTED' : 'UNESCORTED'} Bremen raid, rules [${rules.join(',')}], ${n} seeds: ${f.bmr} bombers, ${f.esc} escorts, ${f.def} defenders; card: bombers lost ${t.place.forecast.bmr.toFixed(1)}, escorts ${t.place.forecast.ftr.toFixed(1)}, defenders ${t.place.forecast.foe.toFixed(1)}`);
     console.log(`  bombers lost   ${spreadOf(runs.map((r) => r.bmrLost))}`);
     if (f.esc) console.log(`  escorts lost   ${spreadOf(runs.map((r) => r.escLost))}`);
     console.log(`  defenders lost ${spreadOf(runs.map((r) => r.defLost))}`);
-    console.log(`  bombs on target (bombers that dropped) ${spreadOf(runs.map((r) => r.dropped))}`);
+    console.log(`  bombers over the target (dropped) ${spreadOf(runs.map((r) => r.dropped))}`);
+    console.log(`  bombs on target (dropped x the day's aim) ${spreadOf(runs.map((r) => r.aimed))}`);
+    // Who came off better: the defence's losses over the raid's (bombers and escorts), each day.
+    const ratio = runs.map((r) => (r.defLost + 1) / (r.bmrLost + r.escLost + 1));
+    console.log(`  defenders lost / raiders lost ${spreadOf(ratio.map((x) => Math.round(x * 100)))} (x100)`);
+    console.log(`  days the bombers lost under half the card: ${runs.filter((r) => r.bmrLost < t.place.forecast.bmr / 2).length}; over half again: ${runs.filter((r) => r.bmrLost > t.place.forecast.bmr * 1.5).length}`);
+    console.log(`  the raid won (the battle's own verdict): ${runs.filter((r) => r.won).length} of ${n}`);
     if (process.env.SPREAD_JSON) console.log(JSON.stringify(runs));
+    both.push(runs);
   }
+  // The same days (seeds, so the same cloud), escorted and not: how often the escort saved bombers.
+  const [e, u] = both;
+  console.log(`\nSame day, escorted against unescorted: the escorted raid lost fewer bombers on ${e.filter((r, k) => r.bmrLost < u[k].bmrLost).length} of ${n}, as many on ${e.filter((r, k) => r.bmrLost === u[k].bmrLost).length}, more on ${e.filter((r, k) => r.bmrLost > u[k].bmrLost).length}; it won on ${e.filter((r) => r.won).length}, the unescorted on ${u.filter((r) => r.won).length}`);
 }

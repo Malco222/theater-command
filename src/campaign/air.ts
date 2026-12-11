@@ -3359,7 +3359,8 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
   const bombed = fix ? fix.through()
     : Math.max(0, Math.min(a.B, a.B - lostB + (staff ? Math.min(lostB, battle?.lostAfter ?? 0) - staff.away : 0)));
   // (A group caught on its way carries no bombs to drop: ferry.ts.)
-  const through = transit ? 0 : bombed * (night ? C.night.accuracy : dayAim(g, nat, m)) * techMul(g, nat, 'bombers') * a.aim;
+  // (The air battle's switch 'day': fought, the bombs fall as the day's cloud let them, FoughtAir.day.)
+  const through = transit ? 0 : bombed * (night ? C.night.accuracy : dayAim(g, nat, m)) * techMul(g, nat, 'bombers') * a.aim * (battle?.day?.aim ?? 1);
 
   // What the bombers did.
   let result = '', value = 0, ground = 0, shipsSunk = 0, notable = false;

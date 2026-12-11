@@ -20,7 +20,8 @@ import { TroopBook, TROOPS, type MarkNews, type MarkWhat } from './troops';
 import { coolOf, crewOf, fateOf, fighterEngines, freshMemory, hitOf, kindOf, ramShare, seaAt, type FateMemory, type Scene } from './fates';
 import { bomberGuns, fighterGuns, type GunKind } from './guns';
 import { airRules, type AirRule } from './rules';
-import { splitUnits, squadOf } from './squadrons';
+import { partsOf, splitUnits, squadOf } from './squadrons';
+import { cloudDay, controlWords, dayLines, DAY, drawRows, leadWords, meetWords, cloudWords, type DayCloud, type DayDraw } from './day';
 import type { AirAim, AirHitWho, AirJob, AirOutcome, AirPlace, AirUnit, BomberTold, Fall, FallHow, Straggler } from './types';
 import type { BomberSeat } from '../../campaign/types';
 import { afterWords, bombWorth, railChanceOf, ruinChanceOf, staffHow, troopCutOf } from '../../campaign/airfought';
@@ -270,6 +271,15 @@ export class AirSim implements BattleSim<AirUnit> {
    * battle is the one it always was.
    */
   readonly rules: Record<AirRule, boolean>;
+  /**
+   * (Switch 'day', day.ts) The day the battle drew, null off: the cloud as counted, each defending group's controller
+   * and each escort's rendezvous (by group id), and the groups told as well led or ragged at their first fight.
+   */
+  private day: { cloud: DayCloud | null; raid: boolean; control: Map<number, DayDraw>; meet: Map<number, DayDraw>; well: number[]; ragged: number[]; met: Set<number> } | null = null;
+  /** (Switch 'day') Groups held back: by group id, how long (battle seconds), until when (null: from when it is scrambled), and whether it waits on the ground. */
+  private holds = new Map<number, { kind: 'control' | 'meet'; how: string; delay: number; at: number | null; ground: boolean }>();
+  /** (Switch 'day') Escorts going after their bombers after a late rendezvous, until they reach their box. */
+  private catching = new Set<number>();
 
   constructor(ticket: FieldTicket<AirPlace>, opts: { show?: boolean; look?: number } = {}) {
     this.ticket = ticket;
@@ -396,6 +406,14 @@ export class AirSim implements BattleSim<AirUnit> {
       u.x = b.x + Math.sin(hd) * d; u.y = Math.max(0, b.y + Math.cos(hd) * d); u.homeX = u.x;
       if (u.job.top) { u.band = u.to; u.alt = SKY.bands.alt[u.band]; }
     }
+    // (Switch 'day', day.ts; Brian, 11 December 2026: "I don't want every outcome of every air battle to be exactly the
+    // same") The day's cloud, controllers and rendezvous, from a stream of their own (fork 89): each group's fight as the
+    // day lets it be, and those held back held. The bombs fall as the cloud lets them, here as in the campaign (FoughtAir.day).
+    if (this.rules.day) {
+      this.day = this.layDay();
+      const aim = this.day.cloud?.aim ?? 1;
+      if (this.place.bombs && aim !== 1) this.place = { ...this.place, bombs: { ...this.place.bombs, hit: this.place.bombs.hit * aim } };
+    }
     this.start = this.expect();
     for (const u of this.units) this.mor0.set(u.id, u.mor);
     this.through0 = this.throughNow(this.place.forecast.bmr);
@@ -452,6 +470,112 @@ export class AirSim implements BattleSim<AirUnit> {
         v.face = this.place.starts[v.corps]?.over ? v.face : bearing(v.x, v.y, T.x, T.y);
       });
     }
+  }
+
+  /**
+   * (Switch 'day', day.ts) The battle's day, drawn once as it opens from a stream of its own (fork 89 of its seed; no
+   * other throw moves): the cloud over the target as it counts (every group's fight x find: the fewer the defence finds,
+   * the less either side does), each defending fighter group's controller and each escort's rendezvous (its fight x
+   * its row's share, and those held back held for a share of the bombers' time to the target). Told as it stands:
+   * the cloud and any group already in the air held back now, those on the ground as they are scrambled.
+   */
+  private layDay(): NonNullable<AirSim['day']> {
+    const P = this.place, T = SKY.target, rng = new Rng(this.ticket.seed).fork(89);
+    const raid = this.units.some((u) => u.side === 'att' && u.air === 'bmr');
+    const cloud = P.cloud ? cloudDay(P.cloud) : null;
+    const find = cloud?.find ?? 1;
+    // The bombers' time to the target (battle seconds), or with no bombers the raid's fighters'.
+    const lead = this.units.filter((u) => u.side === 'att' && (raid ? u.air === 'bmr' : true));
+    const toT = lead.length ? Math.max(...lead.map((u) => dist(u.x, u.y, T.x, T.y) / ((u.air === 'bmr' ? SKY.speed.bmr : SKY.speed.ftr) * SKY.scale))) : 0;
+    const control = new Map<number, DayDraw>(), meet = new Map<number, DayDraw>();
+    for (const u of this.units) {
+      if (u.air !== 'ftr') continue;
+      const table = u.side === 'def' ? DAY.control : u.job.do === 'escort' ? DAY.meet : null;
+      if (!table) continue;
+      // (One draw for each tactical group it is: a Geschwader's Gruppen each had their own controller.)
+      const d = drawRows(table, Array.from({ length: partsOf(u.n0, u.nat) }, () => [rng.next(), rng.next()] as [number, number]));
+      (u.side === 'def' ? control : meet).set(u.id, d);
+      if (d.hold > 0 && toT > 0) {
+        const ground = u.job.do === 'wait';
+        const delay = Math.round(d.hold * toT * 10) / 10;
+        this.holds.set(u.id, { kind: u.side === 'def' ? 'control' : 'meet', how: d.how, delay, at: ground ? null : delay, ground });
+      }
+    }
+    for (const u of this.units) {
+      const m = find * (control.get(u.id)?.kit ?? 1) * (meet.get(u.id)?.kit ?? 1);
+      if (m === 1) continue;
+      u.kit = { ftr: u.kit.ftr * m, bmr: u.kit.bmr * m };
+      u.kit0 = u.kit.ftr + u.kit.bmr;
+    }
+    if (cloud) this.say('air:day', null, cloudWords(placeName(P.name), this.when.month, cloud, raid), { x: T.x, y: T.y, day: 'cloud', cover: cloud.cover, find: cloud.find, aim: cloud.aim });
+    for (const [id, h] of this.holds) {
+      if (h.ground) continue;
+      const u = this.unit(id)!;
+      const box = u.job.do === 'escort' && u.job.on !== undefined ? this.unit(u.job.on) : undefined;
+      const words = h.kind === 'meet' ? meetWords(h.how, 'held', box ? subjectOf(this.called(box)).whom : 'the bombers') : controlWords(h.how, false, 'held');
+      this.say('air:day', u, told(this.called(u), words), { day: h.kind, how: h.how, hold: h.delay });
+    }
+    return { cloud, raid, control, meet, well: [], ragged: [], met: new Set() };
+  }
+
+  /** (Switch 'day') Whether a group is held back now: on the ground (it waits there) or orbiting where it is. */
+  private heldNow(u: AirUnit): boolean {
+    if (!this.holds.size) return false;
+    const h = this.holds.get(u.id);
+    return !!h && h.at !== null && this.t < h.at;
+  }
+
+  /** (Switch 'day') Lets go each group whose hold is over, and tells an escort that has caught up with its bombers. */
+  private dayHolds(): void {
+    let up = false;
+    for (const [id, h] of [...this.holds]) {
+      if (h.at === null || this.t < h.at) continue;
+      this.holds.delete(id);
+      const u = this.unit(id);
+      if (!u || off(u)) continue;
+      if (h.ground) {
+        u.job = { do: 'patrol', x: SKY.target.x, y: SKY.target.y };
+        u.band = 0; u.to = 1; u.alt = SKY.bands.alt[0];
+        up = true;
+      }
+      const words = h.kind === 'meet' ? meetWords(h.how, 'go', '') : controlWords(h.how, h.ground, 'go');
+      this.say('air:day', u, told(this.called(u), words), { day: h.kind, how: h.how }, h.ground ? C.scramble : undefined);
+      if (h.kind === 'meet') this.catching.add(id);
+    }
+    if (up) this.think('def');
+    for (const id of [...this.catching]) {
+      const u = this.unit(id), box = u && u.job.do === 'escort' && u.job.on !== undefined ? this.unit(u.job.on) : undefined;
+      if (!u || off(u) || !box || off(box) || u.job.do !== 'escort') { this.catching.delete(id); continue; }
+      if (dist(u.x, u.y, box.x, box.y) > SKY.escort.near) continue;
+      this.catching.delete(id);
+      this.say('air:day', u, told(this.called(u), meetWords('late', 'met', subjectOf(this.called(box)).whom)), { day: 'meet', with: box.id });
+    }
+  }
+
+  /** (Switch 'day') A group's first fight: its leaders that day (its luck, told when well off even) and a defender its controller brought in well. Once each. */
+  private dayMet(x: AirUnit): void {
+    const D = this.day!;
+    if (D.met.has(x.id)) return;
+    D.met.add(x.id);
+    const lead = leadWords(x.air === 'bmr', x.luck);
+    if (lead) {
+      (x.luck > 1 ? D.well : D.ragged).push(x.id);
+      this.say('air:day', x, told(this.called(x), lead), { day: 'lead', luck: Math.round(x.luck * 100) / 100 });
+    }
+    const c = D.control.get(x.id);
+    const well = c ? controlWords(c.how, false, 'met') : '';
+    if (well) this.say('air:day', x, told(this.called(x), well), { day: 'control', how: c!.how });
+  }
+
+  /** (Switch 'day') What the day did, for the after card (day.ts dayLines). */
+  private dayTold(): string[] {
+    const D = this.day!;
+    const name = (id: number): string => { const u = this.unit(id); return u ? subjectOf(u.name).whom : ''; };
+    const rows = (m: Map<number, DayDraw>): [string, string][] => [...m].map(([id, d]) => [name(id), d.how] as [string, string]);
+    return dayLines({
+      place: placeName(this.place.name), month: this.when.month, cloud: D.cloud, raid: D.raid,
+      control: rows(D.control), meet: rows(D.meet), well: D.well.map(name), ragged: D.ragged.map(name), adj: this.ticket.def.adj,
+    });
   }
 
   /** The boxes (a fighter group's squadrons) its models fly in now (AR2). */
@@ -714,8 +838,9 @@ export class AirSim implements BattleSim<AirUnit> {
     for (const side of ['att', 'def'] as Side[]) if (this.ai[side] && this.t >= this.thinkAt) this.think(side);
     if (this.t >= this.thinkAt) this.thinkAt = this.t + SKY.think;
     this.scramble();
+    if (this.holds.size || this.catching.size) this.dayHolds();
     if (this.troops) this.strafeDue();
-    for (const u of this.units) if (!off(u)) this.fly(u, dt);
+    for (const u of this.units) if (!off(u) && !this.heldNow(u)) this.fly(u, dt);
     this.touch();
     this.wear(dt);
     for (const u of this.units) if (!off(u)) this.settle(u, dt);
@@ -782,6 +907,13 @@ export class AirSim implements BattleSim<AirUnit> {
     this.scrambled = true;
     for (const u of this.units) {
       if (u.job.do !== 'wait') continue;
+      // (Switch 'day') A group its controller holds back stays on the ground for its hold (dayHolds lets it go).
+      const h = this.holds.get(u.id);
+      if (h && h.at === null) {
+        h.at = this.t + h.delay;
+        this.say('air:day', u, told(this.called(u), controlWords(h.how, true, 'held')), { day: 'control', how: h.how });
+        continue;
+      }
       u.job = { do: 'patrol', x: SKY.target.x, y: SKY.target.y };
       u.band = 0; u.to = 1; u.alt = SKY.bands.alt[0];
       this.say('air:scramble', u, told(this.called(u), '{N} [is|are] scrambled late and [climbs|climb] to meet the raid.'), undefined, C.scramble);
@@ -1146,6 +1278,7 @@ export class AirSim implements BattleSim<AirUnit> {
           const extra = x.air === 'bmr' ? { with: other.id, ...how } : this.show ? { with: other.id, ...how } : undefined;
           this.say('contact', x, told(this.called(x), '{N} [is|are] in a fight.'), extra, x.air === 'bmr' ? C.onBombers : C.dogfight);
           if (this.metAt === null) this.metAt = this.t;
+          if (this.day) this.dayMet(x);
         }
       }
     }
@@ -2456,6 +2589,8 @@ export class AirSim implements BattleSim<AirUnit> {
       ...(this.troops ? { strafed: this.strafed, troops: { cut: troopCutOf(this.troops.law, att.reduce((s, u) => s + u.dropped, 0), this.strafed) } } : {}),
       ...(this.troops?.law.reach ? { strafers: [...this.firedOn].sort((x, y) => x - y), strafeFire: this.fireOwed } : {}),
       ...(this.place.bombs ? { rolls: this.staff ? { ...(this.railCut ? { rail: 0 } : {}), ...(this.ruined ? { ruin: 0 } : {}) } : { ...this.rolls }, railCut: this.railCut, ruined: this.ruined } : {}),
+      // (Switch 'day') The day's aim for the campaign's bombs (a raid on a province), and its account for the after card.
+      ...(this.day ? { day: { aim: this.place.bombs ? this.day.cloud?.aim ?? 1 : 1, told: this.dayTold() } } : {}),
     };
   }
 

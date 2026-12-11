@@ -1,0 +1,167 @@
+// The day of an air battle (switch 'day', rules.ts; Brian, 11 December 2026, the rules helper's item 21: "I don't want
+// every outcome of every air battle to be exactly the same. I want the variables to be realistic ... sometimes the
+// bombers to do better and the fighters to do better, but in a realistic manner").
+//
+// Off the switch, the same raid flown again on another day scatters only by the battle's small dice: each group's luck
+// at its first fight (±15%, never told) and whole aircraft falling by chance. Real raids on the same target with much
+// the same forces came out very differently (the Eighth's four raids on Bremen of autumn 1943: from 1% to 7.5% of the
+// bombers lost, data/battle/air-day.json), and for reasons the crews could name. On the switch, each battle draws its
+// day from a stream of its own (fork 89 of the battle's seed; no other draw moves) and tells it:
+//
+// - the cloud over the target (the sky the battle already drew, sky.ts, until now shown and never counted): the more
+//   cloud, the fewer of the defence's fighters find the bombers, and the wider the bombs fall;
+// - each defending group's controller: brought in well, as usual, late, or sent after a feint;
+// - each escort group's rendezvous: on time, late, or missed;
+// - each group's leaders, at its first fight: the luck the battle always drew, now told when it is well off even.
+//
+// Each is mean one over the days that place sees (air-day.json), so the raid card stays the average day and the
+// forces still decide: a strong escorted raid still usually beats a weak defence. What a day draws moves what each
+// group can do in the battle (its kit, sim.ts arm) and when it comes into the fight, never what was sent.
+
+import data from '../../../data/battle/air-day.json';
+import { coverOf, type AirCloud } from './sky';
+
+interface Row { how: string; p: number; kit: number; hold?: [number, number] }
+interface DayBook { cloud: { find: number; aim: number; findRange: [number, number]; aimRange: [number, number] }; control: Row[]; meet: Row[]; lead: number }
+export const DAY: DayBook = data as unknown as DayBook;
+
+const clamp = (v: number, [a, b]: [number, number]): number => Math.max(a, Math.min(b, v));
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/**
+ * The mean of 1 - k x cover over the days a place sees that month: the deck's chance of a deck day, and each kind's
+ * cover over its whole draw (sky.ts coverOf). Where the campaign's weather chose the kind of sky (and its card priced
+ * it), over that kind's days only.
+ */
+export function cloudMean(c: AirCloud, k: number): number {
+  const N = 200;
+  const over = (kind: AirCloud['kind']): number => {
+    let s = 0;
+    for (let i = 0; i < N; i++) s += 1 - k * coverOf(kind, c.chance, (i + 0.5) / N);
+    return s / N;
+  };
+  return c.weather ? over(c.kind) : c.chance * over('deck') + (1 - c.chance) * over('cumulus');
+}
+
+/** The day's cloud as the battle counts it: its eighths, how well the defence finds the raid, how well the bombs fall. */
+export interface DayCloud { cover: number; eighths: number; find: number; aim: number; usual: number }
+
+export function cloudDay(c: AirCloud): DayCloud {
+  const C = DAY.cloud;
+  const find = clamp((1 - C.find * c.cover) / cloudMean(c, C.find), C.findRange);
+  const aim = clamp((1 - C.aim * c.cover) / cloudMean(c, C.aim), C.aimRange);
+  // The usual cover there that month (the mean of the cover itself), for the words.
+  const usual = (1 - cloudMean(c, 1));
+  return { cover: c.cover, eighths: Math.round(Math.max(0, Math.min(1, c.cover)) * 8), find: r3(find), aim: r3(aim), usual: r3(usual) };
+}
+
+const r3 = (x: number): number => Math.round(x * 1000) / 1000;
+
+/** One group's day from a table (the controller's or the rendezvous): its row, its share of the fight, and how long it is held back as a share of the bombers' time to the target. */
+export interface DayDraw { how: string; kit: number; hold: number }
+
+/** The row for a draw u (0..1) by the rows' chances; v (0..1) places its hold within the row's range. The fight's share is over the table's mean, so the average day is the card's. */
+export function drawRow(table: Row[], u: number, v: number): DayDraw {
+  const all = table.reduce((s, r) => s + r.p, 0);
+  const mean = table.reduce((s, r) => s + r.p * r.kit, 0) / all;
+  let at = u * all, row = table[table.length - 1];
+  for (const r of table) { if (at < r.p) { row = r; break; } at -= r.p; }
+  return { how: row.how, kit: r3(row.kit / mean), hold: row.hold ? r3(row.hold[0] + v * (row.hold[1] - row.hold[0])) : 0 };
+}
+
+/**
+ * A group of k tactical groups' day (squadrons.ts partsOf: a Geschwader's Gruppen each had their own controller, the
+ * escort's groups their own rendezvous): k rows, its share of the fight their mean. It flies as one, so it is held
+ * back only as long as most of them were (the median hold: one Gruppe sent after a feint does not keep the other three
+ * on the ground), and told as the worst of those that held it back, else 'well' where the mean is well up. One
+ * tactical group is its one row.
+ */
+export function drawRows(table: Row[], draws: [number, number][]): DayDraw {
+  const rows = draws.map(([u, v]) => drawRow(table, u, v));
+  if (rows.length === 1) return rows[0];
+  const kit = r3(rows.reduce((s, r) => s + r.kit, 0) / rows.length);
+  const hs = rows.map((r) => r.hold).sort((a, b) => a - b), mid = (hs.length - 1) / 2;
+  const hold = r3((hs[Math.floor(mid)] + hs[Math.ceil(mid)]) / 2);
+  const order = table.map((r) => r.how);
+  const worst = hold > 0 ? rows.filter((r) => r.hold > 0).sort((a, b) => order.indexOf(b.how) - order.indexOf(a.how))[0] : undefined;
+  return { how: worst ? worst.how : kit >= 1.1 ? table[0].how : table.find((r) => r.kit === 1 && !r.hold)?.how ?? rows[0].how, kit, hold };
+}
+
+// ---- The words. {N} is the group as told() names it (names.ts), [one|many] its verb.
+
+/** The cloud over the target, told as the battle opens. */
+export function cloudWords(place: string, month: number, d: DayCloud, raid: boolean): string {
+  const sky = d.eighths === 0 ? 'A clear sky' : d.eighths === 8 ? 'Ten-tenths cloud' : `${d.eighths}/8 cloud`;
+  const when = MONTHS[((month % 12) + 12) % 12];
+  const more = d.cover > d.usual + 0.15, less = d.cover < d.usual - 0.15;
+  const usual = more ? `, more than usual for ${when}` : less ? `, less than usual for ${when}` : `, about usual for ${when}`;
+  const then = d.find >= 1.1
+    ? raid ? ': the defence will find the bombers easily, and the bomb aimers will see their aiming point.' : ': the fighters will find each other easily.'
+    : d.find <= 0.9
+      ? raid ? ': the controllers will struggle to bring their fighters onto the bombers, and the bomb aimers to see the target.' : ': the fighters will struggle to find each other.'
+      : '.';
+  return `${sky} over ${place}${usual}${then}`;
+}
+
+/** A defending group held back by its controller: as it is kept back, and as it goes at last. */
+export function controlWords(how: string, onGround: boolean, at: 'held' | 'go' | 'met'): string {
+  if (at === 'met') return how === 'well' ? '{N}, well placed by [its|their] controller, [comes|come] in on the raid in strength.' : '';
+  if (how === 'astray') return at === 'held'
+    ? '{N} [has|have] been sent after a feint and [is|are] far from the raid.'
+    : '{N}, back from chasing a feint, [turns|turn] for the raid at last.';
+  if (onGround) return at === 'held'
+    ? '{N} [is|are] still on the ground: [its|their] controller has not placed the raid yet.'
+    : '{N} [takes|take] off late and [climbs|climb] to meet the raid.';
+  return at === 'held'
+    ? '{N} [is|are] orbiting [its|their] beacon, waiting for [its|their] controller\'s vector.'
+    : '{N} [has|have] [its|their] vector at last and [turns|turn] for the raid.';
+}
+
+/** An escort group late at the rendezvous or missing it: as the raid sets out, as it goes after the bombers, and as it catches them up. */
+export function meetWords(how: string, at: 'held' | 'go' | 'met', box: string): string {
+  if (at === 'met') return `{N} [has|have] caught up with ${box}.`;
+  if (how === 'missed') return at === 'held'
+    ? '{N} [has|have] missed the rendezvous: the bombers go on without [it|them].'
+    : '{N} [has|have] found the bomber stream at last and [races|race] after it.';
+  return at === 'held'
+    ? '{N} [is|are] late at the rendezvous: the bombers fly on alone for now.'
+    : '{N} [sets|set] out after the bombers at full throttle.';
+}
+
+/** A group's leaders that day, from its luck at its first fight: '' when it is near even. */
+export function leadWords(bomber: boolean, luck: number): string {
+  if (Math.abs(luck - 1) < DAY.lead) return '';
+  if (bomber) return luck > 1 ? 'The gunners of {n} are shooting well today.' : '{N} [is|are] flying a loose formation today: [its|their] gunners cannot cover each other.';
+  return luck > 1 ? '{N} [is|are] well led today: [its|their] attacks go in hard and together.' : '{N} [goes|go] in piecemeal today: [its|their] leader cannot hold [it|them] together.';
+}
+
+/**
+ * The after card's account of the day (at most four lines): the cloud, the controllers, the escort's rendezvous and the
+ * leaders, each only where it moved something.
+ */
+export function dayLines(o: { place: string; month: number; cloud: DayCloud | null; raid: boolean; control: [string, string][]; meet: [string, string][]; well: string[]; ragged: string[]; adj: string }): string[] {
+  const out: string[] = [];
+  const list = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  if (o.cloud) {
+    const c = o.cloud, when = MONTHS[((o.month % 12) + 12) % 12];
+    const sky = c.eighths === 0 ? 'a clear sky' : c.eighths === 8 ? 'ten-tenths cloud' : `${c.eighths}/8 cloud`;
+    const pct = (x: number): string => `${Math.round(x * 100)}%`;
+    if (c.find >= 1.1 || c.find <= 0.9 || (o.raid && (c.aim >= 1.1 || c.aim <= 0.9))) {
+      out.push(`The day: ${sky} over ${o.place} (usually ${Math.round(c.usual * 8)}/8 in ${when}). The fighters found each other at ${pct(c.find)} of a usual day${o.raid ? `, and the bombs fell at ${pct(c.aim)} of a usual day's aim` : ''}.`);
+    } else out.push(`The day: ${sky} over ${o.place}, about usual for ${when}.`);
+  }
+  const how = (k: string): string[] => o.control.filter(([, h]) => h === k).map(([n]) => n);
+  const parts = [
+    how('well').length ? `brought ${list(how('well'))} in well` : '',
+    how('late').length ? `held ${list(how('late'))} back too long` : '',
+    how('astray').length ? `sent ${list(how('astray'))} after a feint` : '',
+  ].filter(Boolean);
+  if (parts.length) out.push(`The ${o.adj} controllers ${list(parts)}.`);
+  const late = o.meet.filter(([, h]) => h === 'late').map(([n]) => n), missed = o.meet.filter(([, h]) => h === 'missed').map(([n]) => n);
+  const m = late.length && missed.length ? `${list(late)} came late to the rendezvous and ${list(missed)} missed it`
+    : late.length ? `${list(late)} came late to the rendezvous` : missed.length ? `${list(missed)} missed the rendezvous` : '';
+  if (m) out.push(`The escort: ${m}.`);
+  const l = [o.well.length ? `well led: ${list(o.well)}` : '', o.ragged.length ? `ragged: ${list(o.ragged)}` : ''].filter(Boolean);
+  if (l.length) out.push(`On the day, ${l.join('; ')}.`);
+  return out.slice(0, 4);
+}
