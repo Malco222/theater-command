@@ -689,6 +689,32 @@ namespace AirShow
 		 */
 		void SetBoxKeep(bool bOn) { bBoxKeep = bOn; }
 		bool BoxKeep() const { return bBoxKeep; }
+		/**
+		 * Hit and run (Brian, 11 December 2026: "the fighters fly around aimlessly and don't have direct aggressive
+		 * strafing runs at the bombers, and then peel off. They seem to just go around in circles"). A fighter's passes
+		 * at a bomber box in the air are flown as the record has them (AirShowHitRun.inl, FlyHitRun): from a perch out
+		 * of its gunners' reach, by the pass the battle names (head-on from 2.6 km ahead on its flank, turning in; high
+		 * astern from 1.6 km behind and 750 m over; the front quarter, the beam, below), in at full throttle, a short
+		 * burst opened and held by how fast he closes, a break at the last moment under the box or over it, away
+		 * until he is clear of its gunners, then back round its flank outside their reach to his perch, never circling
+		 * on it, for the next pass; his wingman's guns with his, each on his own bomber; nobody flown through another
+		 * aircraft. Off here, so every test and probe plays as before unless it asks; the air battle sets it from
+		 * FLandLive's rule "flyHitRun" (on in release 2). Off: the passes as before, to the byte.
+		 */
+		void SetHitRun(bool bOn) { bHitRun = bOn; }
+		bool HitRun() const { return bHitRun; }
+		/**
+		 * Going home (Brian, 11 December 2026: "When a fighter is out of ammo, or fuel they should leave the battle and
+		 * go home"). A pair whose guns are empty forms up, the wingman on his leader, and flies home out of the fight in
+		 * a straight line, climbing or letting down gently, until it is out of sight (AirShowHitRun.inl, FlyHomeward);
+		 * every pilot's guns run dry by his own share of the group's ammunition, from a quarter of it left to the
+		 * last of it, so a group spent by the battle thins out pair by pair rather than all at once. Each such pair is
+		 * gone from the fight for good: no model is made to take its place. Off here; the air battle sets it from
+		 * FLandLive's rule "flyGoHome" (on in release 2). Off: as before (the dry stand off the fight, round and round),
+		 * to the byte.
+		 */
+		void SetGoHome(bool bOn) { bGoHome = bOn; }
+		bool GoHome() const { return bGoHome; }
 		double PathSpan = 0.5, RollDamping = 0.7;
 		double SlotCloseMost = 4.0, SlotPull = 0.08, SlotAheadMost = 8.0, SlotAheadPull = 0.3, StragAheadMost = 60.0, StragAheadPull = 2.0;
 		double SlotRollMost = 20.0, TorpedoLineMost = 5.0, BoxTurnMost = 3.0;
@@ -943,6 +969,13 @@ namespace AirShow
 			double PassAt = -1.0;    // the air time his last pass on a box began
 			double YoYo = 0.0;       // air seconds left of a pull up and over, to stay behind a turning enemy
 			double YoYoNext = 0.0;
+			// (hit and run, SetHitRun: after his break, 0 diving away from the box, 1 round its flank to his perch; this
+			// pass's break chosen, and the metres under (minus) or over the bomber his aim passes it by)
+			int HitLeg = 0;
+			bool bHitChosen = false;
+			double HitBy = 0.0;
+			// (going home, SetGoHome: the air time he turned for home, -1 not yet, and his heading home)
+			double HomeAt = -1.0, HomeHdg = 0.0;
 			const char* Task = "";
 			double Weave = 0.0;      // its own phase in an escort's weave
 			bool bDropped = false;   // its bombs gone
@@ -1201,6 +1234,8 @@ namespace AirShow
 		double ViewT = 0.0;                  // the battle time of the view the groups shown now are read from
 		bool bSmooth = true;                 // (SetSmooth)
 		bool bBoxKeep = true;                // (SetBoxKeep)
+		bool bHitRun = false;                // (SetHitRun)
+		bool bGoHome = false;                // (SetGoHome)
 		long PilotSteps = 0;                 // the pilots' steps flown so far (Craft::PlaceStep)
 		/** How far ahead of the battle time shown the formations' velocities are read (GroupVelocity): PathSpan where
 		 * the views in hand reach that far (a live raid's always do: its rules run a battle second ahead), less where a
@@ -1284,6 +1319,18 @@ namespace AirShow
 		void WingOn(Craft& C, const Craft& L, double Back, double Wide, double Dt);
 		bool FlyGuard(Craft& C, const Group& G, double Dt);
 		void FlyPass(Craft& C, const Group& G, const Group& E, double Dt);
+		/** (SetHitRun) A pass at a box of bombers in the air, hit and run (AirShowHitRun.inl): perch, run, break, away,
+		 * round the flank and back to the perch. */
+		void FlyHitRun(Craft& C, const Group& G, const Group& E, double Dt);
+		/** Where his aim passes a bomber by, from her lead (AirShowHitRun.inl). */
+		Vec PassBy(const Craft& C, const Craft& T, double Dist) const;
+		/** Where a hit-and-run pass is flown from about the box, out of its gunners' reach. */
+		Vec HitPerch(const Craft& C, const std::string& Pass, const Vec& Box, const Vec& Fb, const Vec& Rb) const;
+		/** Not through another aircraft: his command pushed down or pulled up past any of the box or of its hunters that
+		 * his way would bring within their half spans and 15 m in the next 2.5 s. True: it did. */
+		bool HitClear(const Craft& C, Cmd& K, int Box) const;
+		/** (SetGoHome) A pair with its guns empty on its way home, out of the fight and out of sight. */
+		void FlyHomeward(Craft& C, const Group& G, Craft* Follow, double Dt);
 		bool FlyDuel(Craft& C, const Group& G, const Group& E, double Dt);
 		void TailChase(Craft& C, Craft& T, const Group& G, double Dt);
 		void BoomZoom(Craft& C, Craft& T, const Group& G, double Dt);

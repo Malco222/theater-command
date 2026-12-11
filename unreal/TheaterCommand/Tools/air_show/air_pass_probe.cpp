@@ -19,7 +19,8 @@
 // (Show::SetHitRun), AIR_PASS_HOME=1 with the going home (Show::SetGoHome), as the rows flyHitRun and flyGoHome do.
 // The gates (run.sh): AIR_PASS_GATE=1 fails the run unless, with the rows on, the share of attackers on a pass is at
 // least AIR_PASS_SHARE (0.25), the full circles in the gaps come under AIR_PASS_CIRCLES a fighter-minute (0.5), every
-// pass longer than 4 s fires (silent passes at most AIR_PASS_SILENT, 10%), and no fighter going home circles by the fight.
+// pass longer than 4 s fires (silent passes at most AIR_PASS_SILENT, 10%), no fighter going home circles by the fight,
+// and no fighter flies through another aircraft (its middle within a third of the two spans of the other's).
 #include "Battle/AirFeed.h"
 #include "Battle/AirGround.h"
 #include "Battle/AirShow.h"
@@ -87,6 +88,8 @@ namespace
 		bool bHomeFar = false;
 		double PassNear = 1e9, PassOff = 1e9; // (the pass's nearest to its bomber, and its nose's nearest on it, degrees)
 		bool bPassWing = false;
+		double PassMay = 0.0;
+		double Born = -1.0;     // (the air time it was first seen)   // (air seconds of the pass with his group's fire on the bomber's group: the battle lets it fire)
 	};
 }
 
@@ -146,10 +149,18 @@ int main(int Argc, char** Argv)
 	int Passes = 0, PassesFired = 0, PassesSilent = 0, ShortPasses = 0, BreaksUnder = 0, BreaksOver = 0, BreaksLevel = 0;
 	int LeadPasses = 0, LeadFired = 0, LeadSilent = 0, WingPasses = 0, WingFired = 0, WingSilent = 0;
 	std::vector<double> SilentNear, SilentOff;
+	int SilentBarred = 0;   // (silent passes the battle never let fire: no fire of his group's on that box)
 	int FullCircles = 0, HomeCircles = 0;
 	double GapSeconds = 0.0, HomeNear = 0.0, HomeFrames = 0.0;
 	std::map<std::string, int> FireFrom;          // fire frames by the side of the bomber they come from
 	double FireFrames = 0.0;
+	// Close passes: a fighter of such a group within its and the other's half spans and 5 m of another aircraft's
+	// middle (a near miss), or within a third of the two spans (through it: their airframes meet). Once a pair in 3 s;
+	// none in the first 5 s either is shown (a model made where another stands, as a group is split, is not a pass).
+	int NearMisses = 0, Throughs = 0, Twins = 0;
+	std::map<std::pair<int, int>, double> CloseAt;
+	std::map<int, double> FirstSeen;               // (every aircraft's first air time shown: one just made is left out)
+	std::vector<double> CloseDist;
 	int CsvEvery = std::max(1, static_cast<int>(std::lround(Fps / 4.0))), FrameNo = 0;
 	double NextShare = 0.0;
 
@@ -162,7 +173,11 @@ int main(int Argc, char** Argv)
 		const double Air = Show.AirNow();
 		const std::vector<AirShow::PlaneOut>& Planes = Show.Planes();
 		std::map<int, const AirShow::PlaneOut*> ByKey;
-		for (const AirShow::PlaneOut& P : Planes) ByKey[P.Key] = &P;
+		for (const AirShow::PlaneOut& P : Planes)
+		{
+			ByKey[P.Key] = &P;
+			if (P.bShown && !FirstSeen.count(P.Key)) FirstSeen[P.Key] = Air;
+		}
 		// The boxes now: their middles and headings.
 		struct BoxNow
 		{
@@ -259,6 +274,11 @@ int main(int Argc, char** Argv)
 				S.PassNear = 1e9;
 				S.PassOff = 1e9;
 				S.bPassWing = P.Leader >= 0;
+				S.PassMay = 0.0;
+			}
+			if (bPass && Tg)
+			{
+				for (const AirShow::Fire& F : G.Firing) if (F.On == Tg->Group && F.Rate > 0.0) { S.PassMay += Dt; break; }
 			}
 			if (bPass && Tg)
 			{
@@ -290,9 +310,9 @@ int main(int Argc, char** Argv)
 				const double L = Air - S.PassFrom;
 				PassLen.push_back(L);
 				++Passes;
-				if (std::getenv("AIR_PASS_LIST")) std::printf("pass %d %s %.1f-%.1f fired %d near %.0f off %.0f ends %s\n", P.Key, P.Leader >= 0 ? "wing" : "lead", S.PassFrom, Air, S.bPassFired ? 1 : 0, S.PassNear, S.PassOff, P.Task.c_str());
+				if (std::getenv("AIR_PASS_LIST")) std::printf("pass %d %s %.1f-%.1f fired %d near %.0f off %.0f may %.1f ends %s\n", P.Key, P.Leader >= 0 ? "wing" : "lead", S.PassFrom, Air, S.bPassFired ? 1 : 0, S.PassNear, S.PassOff, S.PassMay, P.Task.c_str());
 				if (S.bPassFired) ++PassesFired;
-				else if (L > 4.0) { ++PassesSilent; SilentNear.push_back(S.PassNear); SilentOff.push_back(S.PassOff); }
+				else if (L > 4.0) { ++PassesSilent; SilentNear.push_back(S.PassNear); SilentOff.push_back(S.PassOff); if (S.PassMay < 0.5) ++SilentBarred; }
 				else ++ShortPasses;
 				(S.bPassWing ? WingPasses : LeadPasses)++;
 				if (S.bPassFired) (S.bPassWing ? WingFired : LeadFired)++;
@@ -319,6 +339,28 @@ int main(int Argc, char** Argv)
 				if (Dz < -150.0) ++BreaksUnder;
 				else if (Dz > 150.0) ++BreaksOver;
 				else ++BreaksLevel;
+			}
+			if (bOnBox && G.Doing == AirShow::Act::Fight)
+			{
+				for (const AirShow::PlaneOut& Q : Planes)
+				{
+					if (Q.Key == P.Key || !Q.bShown || Q.bOnGround || Q.bFalling) continue;
+					if (Air - FirstSeen[Q.Key] < 5.0 || Air - FirstSeen[P.Key] < 5.0) continue;
+					const double D = Len(Q.At - P.At);
+					const double Reach = 0.5 * (P.Span + Q.Span) + 5.0;
+					if (D > Reach) continue;
+					const std::pair<int, int> Pair(std::min(P.Key, Q.Key), std::max(P.Key, Q.Key));
+					const auto Was = CloseAt.find(Pair);
+					const bool bNew = Was == CloseAt.end() || Air - Was->second > 3.0;
+					CloseAt[Pair] = Air;
+					if (!bNew) continue;
+					// (two drawn at one place, a model made on another as the battle splits or joins a group: not flown)
+					if (D < 1.0) { ++Twins; continue; }
+					++NearMisses;
+					CloseDist.push_back(D);
+					if (D < (P.Span + Q.Span) / 3.0) ++Throughs;
+					if (std::getenv("AIR_PASS_LIST")) std::printf("close %d %s %d %s %.1f m at %.1f\n", P.Key, P.Task.c_str(), Q.Key, Q.bFighter ? "fighter" : "bomber", D, Air);
+				}
 			}
 			S.Was = P.Task;
 			if (Csv.is_open() && FrameNo % CsvEvery == 0 && bOnBox && BoxId >= 0)
@@ -357,6 +399,7 @@ int main(int Argc, char** Argv)
 		Pct(ShareSamples, 0.9), ShareSamples.size());
 	std::printf("passes %d: fired %d, silent (over 4 s, never fired) %d, short (4 s or less, not fired) %d\n", Passes, PassesFired, PassesSilent, ShortPasses);
 	std::printf("  leaders' passes %d: fired %d, silent %d; wingmen's %d: fired %d, silent %d\n", LeadPasses, LeadFired, LeadSilent, WingPasses, WingFired, WingSilent);
+	std::printf("  silent passes the battle gave no fire on that box: %d\n", SilentBarred);
 	std::printf("  silent passes: nearest to the bomber m p10 %.0f median %.0f p90 %.0f; nose's nearest on it inside 900 m deg median %.0f p90 %.0f\n", Pct(SilentNear, 0.1), Pct(SilentNear, 0.5),
 		Pct(SilentNear, 0.9), Pct(SilentOff, 0.5), Pct(SilentOff, 0.9));
 	std::printf("pass length s: p10 %.1f median %.1f p90 %.1f\n", Pct(PassLen, 0.1), Pct(PassLen, 0.5), Pct(PassLen, 0.9));
@@ -371,6 +414,8 @@ int main(int Argc, char** Argv)
 	const double Minutes = InFight / 60.0;
 	std::printf("full circles flown by the fight (positioning, breaking, standing off): %d, %.2f a fighter-minute\n", FullCircles, Minutes > 0 ? FullCircles / Minutes : 0.0);
 	std::printf("going home: %.0f fighter-s, %.0f of them within 5 km of a box; circles within 6 km %d\n", HomeFrames, HomeNear, HomeCircles);
+	std::printf("close passes (inside half the spans and 5 m of another aircraft): %d, through an airframe %d; m median %.1f (and %d drawn on one another, under 1 m)\n", NearMisses, Throughs,
+		Pct(CloseDist, 0.5), Twins);
 
 	if (EnvOn("AIR_PASS_GATE"))
 	{
@@ -382,6 +427,7 @@ int main(int Argc, char** Argv)
 		if (Circles > EnvNum("AIR_PASS_CIRCLES", 0.5)) { std::printf("FAIL: %.2f full circles a fighter-minute, wanted %.2f or under\n", Circles, EnvNum("AIR_PASS_CIRCLES", 0.5)); ++Fail; }
 		if (Silent > EnvNum("AIR_PASS_SILENT", 0.10)) { std::printf("FAIL: %.1f%% of passes silent, wanted %.0f%% or under\n", 100.0 * Silent, 100.0 * EnvNum("AIR_PASS_SILENT", 0.10)); ++Fail; }
 		if (HomeCircles > 0) { std::printf("FAIL: %d circles flown going home within 6 km of a box\n", HomeCircles); ++Fail; }
+		if (Throughs > 0) { std::printf("FAIL: %d fighters flown through another aircraft\n", Throughs); ++Fail; }
 		if (Fail) return 1;
 		std::printf("pass: the attacks are passes, fired, broken off and flown again, and the fighters going home leave\n");
 	}

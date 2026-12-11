@@ -2335,7 +2335,9 @@ namespace AirShow
 				const Craft* V = Find(Mine->Victim);
 				if (V && Live(*V) && Solve(Sight, *V, WalkOf(*Mine), Way, Tof)) FineAim(C, Way, Dt);
 			}
-			else if (!C.bScored && Mark(C, Sight, T.Group, Range * 1.2, 12.0 * Deg, false, At, Way, Tof)) FineAim(C, Way, Dt);
+			// (SetHitRun: on his pass at a box, only for a hit owed: otherwise he lays his burst by the bomber as he goes
+			// by her, as his pass has it, and its rounds are seen to miss)
+			else if (!C.bScored && (!bHitRun || T.bFighter || C.Step != Phase::Run || DueAllOn(T.Group, C.Group) > 0) && Mark(C, Sight, T.Group, Range * 1.2, 12.0 * Deg, false, At, Way, Tof)) FineAim(C, Way, Dt);
 		}
 		const Vec Aim = T.P + Velocity(T) * (Dist / 800.0);
 		const double Off = std::acos(Clamp(Ahead(C.Hdg, C.Gam).Dot(Norm(Aim - C.P)), -1.0, 1.0));
@@ -3167,7 +3169,8 @@ namespace AirShow
 		// own sight on to it, as each of a pair going in took his own shot, then closes up on his leader again. (Held
 		// on his station, his nose lies along his leader's and never comes on.)
 		bool bOwn = false;
-		if (bGoing && DueAllOn(T->Group, G.Id) > 0 && Len(L.P - C.P) < 400.0)
+		// (SetHitRun: on a box of bombers, every pass, each of a pair or four on his own bomber)
+		if (bGoing && (DueAllOn(T->Group, G.Id) > 0 || (bHitRun && !T->bFighter && T->Doing != Role::Ground && L.Step == Phase::Run)) && Len(L.P - C.P) < 400.0)
 		{
 			const Vec Rel = T->P - C.P;
 			const double Dist = Len(Rel);
@@ -3175,7 +3178,9 @@ namespace AirShow
 			bOwn = Dist < 1.5 * Range && Dist > 110.0 + 0.9 * std::max(0.0, Closing) && Rel.Dot(Ahead(C.Hdg, C.Gam)) > 0.7 * Dist;
 			if (bOwn)
 			{
-				Cmd K = Toward(C, T->P + Velocity(*T) * (Dist / 800.0), std::max(108.0, Len(Velocity(L))));
+				// (SetHitRun: a hit owed aside, he aims to pass her by, as his leader does; PassBy)
+				const bool bBy = bHitRun && !T->bFighter && DueAllOn(T->Group, G.Id) <= 0;
+				Cmd K = bBy ? Toward(C, T->P + Velocity(*T) * (Dist / 800.0) + PassBy(C, *T, Dist), std::max(108.0, Len(Velocity(L)))) : Toward(C, T->P + Velocity(*T) * (Dist / 800.0), std::max(108.0, Len(Velocity(L))));
 				Bear(C, K);
 				MindGround(C, K, 120.0);
 				Fly(C, K, Dt, true);
@@ -3292,6 +3297,16 @@ namespace AirShow
 
 	void Show::FlyPass(Craft& C, const Group& G, const Group& E, double Dt)
 	{
+		// (SetHitRun: at a box of bombers in the air, hit and run; AirShowHitRun.inl)
+		if (bHitRun && !E.bFighter)
+		{
+			const auto Aloft_ = Aloft.find(E.Id);
+			if (Aloft_ != Aloft.end() && Aloft_->second > 0)
+			{
+				FlyHitRun(C, G, E, Dt);
+				return;
+			}
+		}
 		Band& B = Bands[G.Id];
 		Wave& W = B.Waves[E.Id];
 		const Vec Box(E.X, E.Y, E.Alt), Fb = Ahead(E.Face), Rb = RightOf(E.Face), Bv = GroupVelocity(E.Id);
@@ -7144,6 +7159,8 @@ namespace AirShow
 					Check.HeldSteps++;
 					C.bFiring = false;
 					C.Burst = 0.0;
+					// (SetHitRun: and goes back on it as soon as the line clears, a quarter of a second on, while his pass lasts)
+					if (bHitRun && C.Step == Phase::Run) C.Rest = std::min(C.Rest, 0.25);
 					continue;
 				}
 				if (End > 0.0) Check.ShortSteps++;
@@ -8153,4 +8170,7 @@ namespace AirShow
 		}
 		Emit(FxKind::Flak, Burst, "heavy");
 	}
+
+	// Hit and run, and going home (SetHitRun, SetGoHome): kept in a file of their own.
+#include "Battle/AirShowHitRun.inl"
 }
