@@ -6202,8 +6202,9 @@ void AAirBattle::Draw(double Real)
 		}
 		// The near shape within 300 m of the eye (and for the ridden aircraft), the far one past 450 m.
 		// (the timing eye's "box" rider, -TheaterAirTimeEye, ridden as the close view rides: TimeEyeKey is -1 otherwise)
-		const bool bRidden = (S.bClose && S.Subject.Plane == P.Key) || (TimeEyeKey >= 0 && P.Key == TimeEyeKey)
-			|| (bBombEyeOn && S.BombEye.Now().Plane == P.Key); // (release 2, row flyBombEye: the bomber the bomb run's eye goes with)
+		// (release 2, row flyBombEye: the bomber the bomb run's eye goes with, ridden as the close view's)
+		const bool bRidden = (S.bClose && S.Subject.Plane == P.Key) || (bBombEyeOn && S.BombEye.Now().Plane == P.Key)
+			|| (TimeEyeKey >= 0 && P.Key == TimeEyeKey);
 		// (held on the near shape while its bay doors are open: the far shape has no bay, the art director, 06:48Z)
 		// (a finer B-17 past the most close-up copies a battle keeps stays on her far shape, as a copy with the rest; the
 		// ridden one never: B17FineNearRoom, the rule "b17Fine")
