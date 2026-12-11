@@ -1622,8 +1622,9 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    squadron of the defender's main fighter (place.models) in its nation's formation of the month (fours: German,
    Finnish, RAF from mid-1941, American from 1942, Soviet from 1943, Japanese from 1944; else vics), climbing at 15 m/s
    on an 80 m/s path from the start nearest the target, its band (or just under the cloud's base where its band is in
-   the cloud) toward the raid, seen from its right rear quarter (35 degrees off its tail) and below, the sky above them. Staged: drawn
-   only in its shot (Draw adds them, keys from 900000; hidden with the shot), never counted. Set pieces: Bremen and Oahu
+   the cloud) toward the raid, seen from its right rear quarter (35 degrees off its tail) and 10 degrees above, so the
+   wings read as wings (from astern and below they were edge-on); from 25 degrees under them, the cloud's base over
+   them, when their climb would take the eye into it. Staged: drawn only in its shot (Draw adds them, keys from 900000; hidden with the shot), never counted. Set pieces: Bremen and Oahu
    (defence on the ground) and Midway (its guard seen) unchanged.
    **Click an aircraft to fly with it** (`flyLockOn`, item 25, "if you click on a plane it locks on to it and you can
    follow around it with a 360 view. if you click off it then you can move around again"; `-TheaterAirLockOn`,
