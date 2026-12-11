@@ -6051,7 +6051,16 @@ namespace TheaterFx
 		}
 		const std::string P = "air_guns." + Kind + ".";
 		AirRow R;
-		if (Kind != "hmg" && !Has(P + "muzzle_mps"))
+		const size_t Kept = Kind.size() > 5 ? Kind.rfind("/kept") : std::string::npos;
+		if (Kept != std::string::npos && Kept + 5 == Kind.size())
+		{
+			// ("Falling cases", battle-fx-air-cases.json: "<kind>/kept", a gun whose spent cases and links fall inside the
+			// aircraft, a bomber's hand-held gun at a waist window: its kind's row, no case or link thrown out)
+			R = AirRowOf(Kind.substr(0, Kept));
+			R.CaseM = 0.0;
+			R.LinkM = 0.0;
+		}
+		else if (Kind != "hmg" && !Has(P + "muzzle_mps"))
 		{
 			R = AirRowOf("hmg"); // (a kind the recipe does not know fires as a heavy machine gun)
 		}
@@ -6071,6 +6080,12 @@ namespace TheaterFx
 			R.SmokeEvery = static_cast<int>(SafeNum(Num(P + "smoke_every", 3.0), 1.0, 1.0e6, 3.0));
 			R.SmokeS = SafeNum(Num(P + "smoke_s", 0.8), 0.0, 60.0, 0.8);
 			R.SmokeAlpha = SafeNum(Num(P + "smoke_alpha", 0.1), 0.0, 1.0, 0.1);
+			// (the smoke as a stream, AirRow::SmokeSmear: each its row's own, else air_guns.smoke_*; none, as before)
+			R.SmokeSmear = SafeNum(Num(P + "smoke_smear", Num("air_guns.smoke_smear", 0.0)), 0.0, 4.0, 0.0);
+			R.SmokeR0 = SafeNum(Num(P + "smoke_r0_m", 0.0), 0.0, 5.0, 0.0);
+			R.SmokeR1 = SafeNum(Num(P + "smoke_r1_m", 0.0), 0.0, 20.0, 0.0);
+			R.SmokeWithin = SafeNum(Num(P + "smoke_within_m", Num("air_guns.smoke_within_m", 0.0)), 0.0, 20000.0, 0.0);
+			R.SmokeEveryNear = static_cast<int>(SafeNum(Num(P + "smoke_every_near", 0.0), 0.0, 1.0e6, 0.0));
 			R.Licks = static_cast<int>(SafeNum(Num(P + "licks", 0.0), 0.0, 16.0, 0.0)); // (held to 16: a wild recipe value asked a billion licks a shot, the fuzz of 22 November)
 			R.Lamp = SafeNum(Num(P + "lamp", 0.0), 0.0, 100.0, 0.0);
 			R.FlashLeastPx = SafeNum(Num(P + "flash_least_px", Num("air_guns.flash_least_px", 0.0)), 0.0, 100.0, 0.0);
@@ -6182,6 +6197,10 @@ namespace TheaterFx
 			return;
 		}
 		const double Between = Now - F->Last;
+		// ("Gun smoke trails", AirRow::SmokeSmear: within SmokeWithin of the eye a gun smokes one round in SmokeEveryNear and
+		// each smoked puff is drawn back to the last; else one in SmokeEvery, round, as before)
+		const bool bStream = Row.SmokeSmear > 0.0 && !(Row.SmokeWithin > 0.0 && bEyeKnown && !((LastEye - Muzzle).Length() <= Row.SmokeWithin));
+		const int SmokeOne = bStream && Row.SmokeEveryNear > 0 ? Row.SmokeEveryNear : Row.SmokeEvery;
 		for (int Fired = 0; F->Next <= Now && Fired < 64; ++Fired)
 		{
 			const double K = Between > 1e-9 ? Clamp01((F->Next - F->Last) / Between) : 1.0;
@@ -6189,7 +6208,7 @@ namespace TheaterFx
 			const Vec Way = (F->Dir + (Dir - F->Dir) * K).Unit(Dir);
 			const Vec By = F->Carry + (Carry - F->Carry) * K;
 			const int Which = F->Count++;
-			AirRound(F->Next, At, Way, By, Row, Mps, Which % Row.OneIn == 0, Which % Row.SmokeEvery == 0, D, Hue);
+			AirRound(F->Next, At, Way, By, Row, Mps, Which % Row.OneIn == 0, Which % SmokeOne == 0, D, Hue, bStream ? Gap * SmokeOne : 0.0);
 			if (Row.Hose > 0.0)
 			{
 				HoseLink(F->Next, *F, At, Way * Mps + By, Row, Hue, Gap); // (fx-air r2: the hose back to the last round)
@@ -6399,7 +6418,7 @@ namespace TheaterFx
 		A *= 1.0 - std::clamp(B.ThinUp, 0.0, 1.0) * Share;
 	}
 
-	void Battle::AirRound(double T, const Vec& At, const Vec& Dir, const Vec& Carry, const AirRow& Row, double Mps, bool bTracer, bool bSmoke, Dice& D, const TracerHue* Hue)
+	void Battle::AirRound(double T, const Vec& At, const Vec& Dir, const Vec& Carry, const AirRow& Row, double Mps, bool bTracer, bool bSmoke, Dice& D, const TracerHue* Hue, double SmokeGapS)
 	{
 		// the flicker: a tongue along the bore, under one frame, carried with the aircraft so it stays on the gun
 		// (machine guns, passed 21:07Z); cannon have their own flash
@@ -6563,6 +6582,24 @@ namespace TheaterFx
 			B.Hold = 0.15;
 			B.Heart = 0.6;
 			B.Rim = 0.0;
+			// ("Gun smoke trails": the smoke left in the air as the gun flies on is one thin line behind it, as in
+			// the gun camera films, each puff drawn back to the last smoked round along the way the aircraft flew. Its dice
+			// are thrown only with the row on; off, or past SmokeWithin, the round puff as before, by the same dice)
+			const double Speed = Carry.Length();
+			if (SmokeGapS > 0.0 && Speed > 1.0)
+			{
+				B.Born = T; // (from the muzzle at once: the line runs up to the gun)
+				B.Along = Carry * (1.0 / Speed);
+				B.Smear = std::min(Row.SmokeSmear * Speed * SmokeGapS, 200.0);
+				if (Row.SmokeR0 > 0.0)
+				{
+					B.R0 = Row.SmokeR0 * D.U(0.85, 1.15);
+				}
+				if (Row.SmokeR1 > 0.0)
+				{
+					B.R1 = std::max(B.R0, Row.SmokeR1 * D.U(0.8, 1.25));
+				}
+			}
 			Bits.push_back(B);
 		}
 		if (bTracer)
@@ -6986,8 +7023,33 @@ namespace TheaterFx
 	{
 		// (a burst's smoke keeps its dark until its thick time, then greys, widens and thins into the air: linger.flak)
 		const size_t First = Bits.size();
+		// (flak by its size, "Flak by its size", battle-fx-air-flak.json; ported from pass 2's 8e1ed40ea, 4d5deff70 and
+		// 2fa097147: a kind with a row of its own, which before burst as heavy, lingers on a count of its own and leaves
+		// the shared count, LingerNo, where heavy would have: heavy laid and lingered dry, taken away with its lamp, the
+		// shared dice put back; so every cloud lingered after it is as before, piece for piece. Without the rows: as before)
+		const bool bOwnCount = Kind && *Kind && std::string(Kind) != "heavy" && Has(std::string("air_flak.") + Kind + ".long_m");
+		uint64_t LingerAfter = LingerNo;
+		if (bOwnCount)
+		{
+			const uint64_t SeedsWas = Seeds;
+			const size_t FlashesWas = Flashes.size();
+			AirFlakLaid(Now, At, "heavy");
+			LingerFrom(First, LingerOf("flak"), Now, At, 1.0, 0.0);
+			Bits.erase(Bits.begin() + static_cast<std::ptrdiff_t>(First), Bits.end());
+			Flashes.erase(Flashes.begin() + static_cast<std::ptrdiff_t>(FlashesWas), Flashes.end());
+			Seeds = SeedsWas;
+			LingerAfter = LingerNo;
+			LingerNo = Mix64(PlaceKey(At) ^ (static_cast<uint64_t>(static_cast<int64_t>(std::clamp(Now, 0.0, 1.0e9) * 1000.0)) + 0xF1A4C0ull));
+		}
 		AirFlakLaid(Now, At, Kind);
-		LingerFrom(First, LingerOf("flak"), Now, At, 1.0, 0.0);
+		// (a kind with its own linger.flak.by.<kind>.gone_s lingers by that row; any other, heavy too, by linger.flak as
+		// before. Asked by name only where the row is: by a name with none, LingerOf would take no linger at all)
+		const std::string LingerName = Kind && *Kind && Has(std::string("linger.flak.by.") + Kind + ".gone_s") ? std::string(Kind) : std::string();
+		LingerFrom(First, LingerOf("flak", LingerName), Now, At, 1.0, 0.0);
+		if (bOwnCount)
+		{
+			LingerNo = LingerAfter;
+		}
 	}
 
 	void Battle::AirFlakLaid(double Now, const Vec& At, const char* Kind)

@@ -605,6 +605,8 @@ namespace AirShow
 		int StrikesDropped = 0;            // strikes not drawn, an aircraft already going down being in the way
 		int StrikesWide = 0;               // strikes not drawn, the aircraft having turned out of the rounds' way while they flew
 		int HitsToFlak = 0, FlakStrikes = 0; // hits survived and bombers put out of their box by flak; the splinters drawn on them
+		int FlakKillsShown = 0;              // (SetFlakHits) losses to flak whose shell was drawn hitting: the burst off the part, its splinters
+		int FlakFalls = 0, FlakFallsToShips = 0; // falls begun that the battle gave to flak; those a ship's guns were seen to bring down
 		int HitsToNobody = 0;              // hits survived that nothing was firing to make: the mark shows, no strike is drawn
 		// (Release 2) A raid on troops (AirMarks; only where the sky has marks):
 		int MarkHitsTold = 0;              // air:mark-hit events played
@@ -863,6 +865,7 @@ namespace AirShow
 		double JoinCloseMost = 8.0, JoinEase = 0.5;
 		/** The raid is flown by night (the place's night; AirFeed::Apply sets it): the bombers fly no tight box. */
 		bool bNight = false;
+		/**
 		 * Hit and run (Brian, 11 December 2026: "the fighters fly around aimlessly and don't have direct aggressive
 		 * strafing runs at the bombers, and then peel off. They seem to just go around in circles"). A fighter's passes
 		 * at a bomber box in the air are flown as the record has them (AirShowHitRun.inl, FlyHitRun): from a perch out
@@ -888,6 +891,25 @@ namespace AirShow
 		 */
 		void SetGoHome(bool bOn) { bGoHome = bOn; }
 		bool GoHome() const { return bGoHome; }
+		/**
+		 * Varied shoot-downs (the Battle rules card's "Varied shoot-downs", FLandLive's rule "flyFallLooks"; Brian, 11
+		 * December 2026: "I don't want every air battle to be the same"). On, each Fall effect carries what the effects
+		 * kit needs to draw the way down the battle ruled rather than one of three: Nth its look (0 to 3, the battle's
+		 * own) and Part where it was hit ("bay": blown up with its bombs aboard). No dice are thrown for it and nothing
+		 * flies differently. Off (here, until the scene sets it): the Fall effect as before, to the byte.
+		 */
+		void SetFallLooks(bool bOn) { bFallLooks = bOn; }
+		bool FallLooks() const { return bFallLooks; }
+		/**
+		 * Flak that hits (the Battle rules card's "Flak that hits", FLandLive's rule "flyFlakHits"; Brian,
+		 * 11 December 2026: "i never saw flak shoot down a plane or do any damage"). On, a loss the battle gives to flak
+		 * is seen to be flak's: the battery's salvo bursts about it, the shell that hits bursts off the part the battle
+		 * names (the engine that then burns, the wing that comes off, the tail; under the bay of one blown apart) and its
+		 * splinters strike the skin there; and its dispatch begins "Flak:". All on its own dice (FlakDice), so nothing
+		 * else in the show moves. Off (here, until the scene sets it): one heavy burst at the airframe's middle, as before.
+		 */
+		void SetFlakHits(bool bOn) { bFlakHits = bOn; }
+		bool FlakHitsOn() const { return bFlakHits; }
 		double PathSpan = 0.5, RollDamping = 0.7;
 		double SlotCloseMost = 4.0, SlotPull = 0.08, SlotAheadMost = 8.0, SlotAheadPull = 0.3, StragAheadMost = 60.0, StragAheadPull = 2.0;
 		double SlotRollMost = 20.0, TorpedoLineMost = 5.0, BoxTurnMost = 3.0;
@@ -1467,6 +1489,7 @@ namespace AirShow
 			std::vector<Vec> Spots;
 			std::string Size;        // the Flak effect's kind: light, medium, heavy
 			std::string Part;        // what the splinters find there: skin, fuel, oil, coolant
+			bool bKill = false;      // (SetFlakHits) the shell that brought it down: drawn though it is now falling
 		};
 		std::vector<FlakHit> FlakHits;
 		double ShownT = 0.0, AirT = 0.0;
@@ -1479,6 +1502,8 @@ namespace AirShow
 		bool bEscortOver = false;            // (SetEscortOver)
 		bool bHitRun = false;                // (SetHitRun)
 		bool bGoHome = false;                // (SetGoHome)
+		bool bFallLooks = false;             // (SetFallLooks)
+		bool bFlakHits = false;              // (SetFlakHits)
 		long PilotSteps = 0;                 // the pilots' steps flown so far (Craft::PlaceStep)
 		bool bGunLine = true;                // (SetGunLine: on for everyone, a fault mended; off only in a test)
 		/** (SetGunLine) The bursts a gunner handed back, a friend in his line: their Moments, ended so, do not keep the
@@ -1782,6 +1807,7 @@ namespace AirShow
 		void LandStrikes();
 		/** Whether a strike there would be drawn on, or by, an aircraft already going down. */
 		bool Masked(const Vec& At) const;
+		bool MaskedBut(const Vec& At, int Own) const;
 		/** The damage of the bursts that have struck: the fall, the mark, the bomber out of its box. */
 		void BeginDamage();
 		void Unbook(Shot& S, bool bHoldAgain);
@@ -1819,7 +1845,7 @@ namespace AirShow
 		void ShipFire(double Dt);
 		/** A plane the battle says flak brought down: under the nearest ship's light guns, their streams on it and its
 		 * hits seen as it goes; else the one heavy burst laid on it, as before. */
-		void FlakKill(const Craft& C);
+		void FlakKill(const Craft& C, const Event& E);
 		/** The ships' gun crews and their directors (ShipGuns::Gunnery), with their own dice, so the rest of the show
 		 * plays as it did. */
 		ShipGuns::Gunnery Gunners;

@@ -2077,3 +2077,64 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    burst, a roll away under the box or a pull up over it, straight out, then wide round its flank 1.5 to 3 km out for
    the next pass, no fighter turning circles by it; later, pairs of them leaving in a straight line and the
    dispatch "Part of ... is out of ammunition and heading home to rearm and refuel."; no fighter seen through a bomber.
+63. **Shoot-downs, flak and guns** (release 2; Brian, 11 December 2026, after a raid of the 3D bombers: "I want there to
+   be dramatic explosions and planes being shot down, as I don't want every air battle to be the same", "i never saw
+   flak shoot down a plane or do any damage", "the fire from the machine guns didn't look that real also", "it would be
+   cool to see the shell casings fall out of the machine guns on the fighters if that was realistic"). Five rows of the
+   Battle rules card, each usable without the others, off in LandLive.cpp and shipped on in Release2Ship.cpp; each read
+   once as a battle opens (AAirBattle's ShowRowsRead, in BeginReplay and BeginLiveCall, after LogRows), never sent to
+   the land rules. Looks and words only: the rules decide every loss, its way down and who brought it down, and the
+   scene draws that; nothing the rules count reads these rows. Off, each is today's picture to the byte (the cloud
+   tests below).
+   **Varied shoot-downs** (`flyFallLooks`; `-TheaterAirFallLooks` / `-TheaterAirNoFallLooks`;
+   AirShow::Show::SetFallLooks). The kit's ruled looks (air_debris.explode by look 0 to 3, bombs aboard, and
+   air_debris.ways: wing, tail, breakup, struck, collide) were never reached: the scene sent only explode, burn or spin,
+   with no look, so every explosion was look 1 and a break-up was thrown as an explosion. On: each Fall carries the
+   battle's look (Fx.Nth) and the part the battle names (Fx.Part, "bay" for one blown up with her bombs aboard); the Fall
+   case calls the kit's 9-argument AirFall (AirParts::AirFallLook) with the way down for a wing, the tail, a break-up,
+   struck or a collision, else explode, burn or spin; a burning one that blows apart on its way down sends a Blast with
+   Text "look", thrown by its look as one blown up at once is, where the debris budget (S.Debris) takes it.
+   **Flak that hits** (`flyFlakHits`; `-TheaterAirFlakHits` / `-TheaterAirNoFlakHits`; AirShow::Show::SetFlakHits). Off,
+   a loss the battle gives to flak (1 to 4 a battle in the rules' own counts; Bremen's recording none) laid one heavy
+   burst inside the airframe, with no splinters, and the dispatch never said flak; light and medium flak burst as heavy.
+   On (Show::FlakKill, on its own dice): the battery's salvo bursts about her at once (heavy 2 to 4 more bursts 15 to 60
+   m off; medium and light a short string along her path), the shell that hits bursts off the part the battle names
+   (heavy 4 to 7 m off the skin, medium 2 to 3.5, light 1 to 2; one blown apart, broken up or struck hit square, under
+   her middle) and its splinters strike that part (4 to 8, 3 to 5 or 2 to 3 Hit "flak", drawn though she is now falling,
+   FlakHit::bKill); the burst never sits in a model of her box. A kill under a ship's guns stays the ships'. The
+   dispatch starts "Flak: " (the UI director may want other words). Every other burst is a miss, as before.
+   **Flak by its size** (`flyFlakLook`; `-TheaterAirFlakLook` / `-TheaterAirNoFlakLook`): lays
+   Content/Effects/battle-fx-air-flak.json over both kits before they begin (pass 2's air_flak medium and light rows and
+   their linger): a 37 mm's smaller grey puff, a 20 mm's small one, each thinning sooner; the heavy burst and its 25 s
+   hang as they were. The kit's AirFlak draws a kind without its row as heavy, so without the overlay nothing changes.
+   **Gun smoke trails** (`flyGunSmoke`; `-TheaterAirGunSmoke` / `-TheaterAirNoGunSmoke`): lays battle-fx-air-guns.json.
+   Off, each third round's smoke was a round puff of alpha 0.07 to 0.1, some 30 m apart: unseen in the preview. On,
+   within smoke_within_m (400 m) of the eye every round of a heavy machine gun or cannon smokes and every second round of
+   a rifle-calibre gun (smoke_every_near), each puff drawn back along the gun's path (AirRow::SmokeSmear, Bit.Smear) so
+   the puffs join into one thin grey line from the muzzle, thin there (smoke_r0_m) and widening (smoke_r1_m), alpha
+   0.26 to 0.4; past 400 m as before. The flash, the one-in-five tracer and the cannon's burst on the strike are
+   unchanged.
+   **Falling cases** (`flyGunCases`; `-TheaterAirGunCases` / `-TheaterAirNoGunCases`): lays battle-fx-air-cases.json:
+   spent cases and links from the wing guns' chutes seen out to 90 m (was 60), never under 1.6 px, glinting more; a
+   bomber's hand-held waist gun (Fx.Text "hand") is sent as "<kind>/kept" and throws none (AirRowOf: the row's own,
+   without cases or links), as its cases fell to the floor inside.
+   The log: with any of the five on, "Air battle: "Varied shoot-downs" (flyFallLooks) on; ..." names each; with all off
+   the log is as it was. The overlays are loaded by FBattleEffects::LayOver, so the Mac must have the three JSON files in
+   Content/Effects (they are plain files, no .uasset).
+   Cost: the flak rows add at most one burst and a few splinter hits per loss to flak (a handful a battle). The gun
+   smoke is the cost: near the eye about three times the puffs a gun laid (an eight-gun fighter firing about 100 alight
+   instead of 30), each a little longer-lived; they are the first thing the kit sheds when its room fills (RoomGate at
+   four fifths of MaxPuffs), so the worst frame is bounded as before, but a dogfight close to the eye on the MacBook Air
+   is where to look. The cases: more drawn between 60 and 90 m, shed at three fifths full as before.
+   The cloud tests (run.sh): every battle with the rows off is today's report to the byte apart from the wall-clock
+   lines; flak-kills (Tools/air_show/flak_kills_recording.py makes Bremen with every second bomber loss given to flak)
+   runs with both core rows on (AIR_SHOW_FLAK_HITS=1 AIR_SHOW_FALL_LOOKS=1): each loss to flak not under a ship's guns
+   is seen hit, its splinters on her airframe, a burst beside her and its dispatch saying flak; each fall carries a look
+   0 to 3 and the bombs aboard where the battle says. The pictures are tools/battle-fx/preview (`FX_FLAK_KIND=light`
+   for the flak rows) and the combatfx notes folder.
+   Look for (`-TheaterAirBattle=bremen-b17` with all five on, then `-TheaterAirNoFallLooks -TheaterAirNoFlakHits
+   -TheaterAirNoFlakLook -TheaterAirNoGunSmoke -TheaterAirNoGunCases`): the log line; a B-17 hit by flak, the burst
+   beside the engine that then burns and the dispatch "Flak: ..."; two explosions that differ, a bigger one with bombs
+   aboard; a wing coming off with its shower of panels; a fighter firing close, a grey line streaming back from each
+   wing's guns, cases falling from under the wings; light and medium flak small and grey. Frame times in a dogfight
+   close to the eye against the off run.
