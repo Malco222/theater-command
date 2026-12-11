@@ -1837,3 +1837,190 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    air_show_test over the 1944 set piece fails the same three checks with the rows off as on (the stage ground and sky
    paint look for /Stages/oahu.json beside a recording kept outside Content, and its gunners' kills seen struck), so
    run.sh flies that recording through the escort test only.
+83. **The bomb run: the doors open, the lead drops first, the doors shut once the bay is clear** (release 2; Brian, 27
+   November 2026 01:18:42Z: "how about opening bomb bay doors and dropping bombs?", 01:18:50Z: "the lead plane should
+   always be the one to drop first", 01:18:58Z: "then they close the bomb bay doors"). Most of it was there before
+   (item 8, and the drop on the lead's), and stays as it was with the row on or off. Measured as it is
+   (Tools/air_show/air_bomb_run_test, Bremen's B-17s, the row off):
+   - the doors: the box's doors open together on its run (BayLead, 10 air s before the run is done): they start to open
+     10.0 to 11.4 air s before her first bomb, within 0.0 air s of each other, and are full open 7.5 to 9.0 before it;
+   - the lead first (Show::DropOnLead): the bomber at the head of the box (Show::BoxLead, the first place of the box
+     flying hers) lets his stick go first, and each of the others hers as her bombardier sees his bombs leave,
+     DropOnLeadLeast to DropOnLeadMost after his first. Over Bremen the box's lead as it set out (13) was shot down
+     before the drop, and the next at its head (17) dropped first, the rest 0.67 to 1.47 air s after him (the middle
+     0.87), none before; over Oahu the Kates' the same (0.93 to 1.73 s after their lead's). The 303rd Bomb Group's
+     bombardiers' SOP of 15 October 1944 has it so: "all wing Bombardiers will drop their bombs on their respective
+     section Leader's release", and a deputy takes the lead when he is down ("The Leader of the Low Squadron will be
+     the Deputy Leader if the Leader aborts or cannot bomb before the I.P.");
+   - the bombs: each leaves level with her and noses down as it falls (0.3 degrees nose down as it leaves, 7.0 a
+     second into the fall, 20.0 at 3 s, 36.6 at 6 s, the middles of 96 bombs); a bomber with no bay (Oahu's Kates,
+     each with her one bomb slung under her) has no doors;
+   - the doors shut: they started to shut 0.03 air s after her last bomb and were shut 2.5 air s (BayShutS) later,
+     where item 8 has them start "about 1.5 s after the last bomb". That is the one thing built here.
+   **Bomb bay doors shut once the bay is clear** (FLandLive's rule `flyBombRun`; `-TheaterAirBombRun` on for a run,
+   `-TheaterAirNoBombRun` off; AirShow::Show::SetBombRun, off in the flight core too), off until the Mac and the art
+   director pass it, read once as a battle opens (AAirBattle::BeginReplay, BeginLive), never sent to the land rules.
+   Looks only: nothing the rules count reads it, and no aircraft flies differently for it (air_show_test's tracks with
+   it on are the tracks with it off). On, a level bomber's doors stay open StickSteady (1.5 air s) after her last
+   bomb, while her bombardier sees that all her bombs have gone and she still flies wings level on her heading, and
+   only then start to shut, as she rolls into her box's rally turn (Show::Bays): "the bomb bay is checked to see that
+   all bombs have gone and then the doors are closed" (b17flyingfortress.de, the bombing mission), and after "Bombs
+   Away" the bombardier "will take down his necessary data and close his doors and shut off the power switches" (the
+   303rd's bombardiers' SOP). Over Bremen, on: they start to shut 1.53 air s after her last bomb and are shut 2.5 air s
+   later (open 15.7 to 17.1 air s in all, where they were 14.2 to 15.6). Off: as before, to the byte. The log, only
+   with it on: "Air battle: "Bomb bay doors shut once the bay is clear" (flyBombRun) on: each bomber's doors held open
+   1.5 air s after her last bomb."
+   The cloud tests (run.sh): air_bomb_run_test over Bremen and Oahu with the row on (the bomber at the head of the box
+   first, none before him; the box's doors open together, within a second, and full open before her first bomb; her
+   doors start to shut StickSteady after her last bomb, and are shut within BayShutS more; the bombs leave level and
+   nose down), its report with the row off to the byte with ccc391215's (data/bomb-run-off-ccc391215.txt), and
+   air_show_test over every recording with it on (AIR_SHOW_BOMB_RUN=1: each bay's doors shut within StickSteady and
+   BayShutS of her last bomb).
+   Not built, for Brian: how long before the release the real doors stood open (the run from the IP was minutes;
+   here they open 10 s before, BayLead); the deputy here is the next at the head of the box, where the 303rd's was the
+   low squadron's leader; and an He 111 stowed her bombs nose up in cells and they left her tail first, where here
+   every bomb leaves level.
+   Look for (`-TheaterAirBombRun`, then `-TheaterAirNoBombRun`): Bremen's B-17s on their run from a chase on one and
+   from the strategy camera: the box's doors swinging down together; the lead's stick first, then the rest; after her
+   last bomb her doors still open a breath while she flies on level, then shutting slowly as she rolls into the turn.
+   Mended after review: the row's Unreal side had no cloud test (the runs above set the row on the Show directly), so
+   a battle that stopped reading the card, or a row that shipped on, would have passed every check. air_bomb_run_test
+   --source now reads LandLive.cpp and AirBattle.cpp, as air_b17_fine_test does for its row, and fails unless the row
+   is on the card off by default (-TheaterAirNoBombRun, false, -TheaterAirBombRun) under its "fly" key, the battle
+   reads flyBombRun, and BeginReplay and BeginLiveCall each set it on the Show after AirFeed::Apply, saying so in the
+   log only when on. run.sh calls it on its own, outside the byte-held row-off report. Nothing in the game changed.
+84. **The raids' slower pace** (Brian, 27 November 2026 01:19:44Z: "the bombers look like they are going to fast past
+   the clouds", and 01:19:53Z: "lets try making the 1/2 speed the normal speed of their flight"; 26 November 04:15:36Z:
+   "i still think it runs better at 1/2 speed visually"). With the Battle rules card's **Raids fly at the slower, real
+   pace** on (rule `airRealPace`), the x1 he sees runs what x1/2 runs today, half of real time; the other buttons scale
+   from it: x1/2 a quarter of real time, x2 real time (today's x1), x4 today's x2. The buttons' words, the keys 1 to 4
+   and the top-left tag stay. The run-up's and the run home's x10 is ten battle seconds a real second, the battle's own
+   pace and not a player's button, and stays; so does the hold while a question stands. The flyover runs at x1 with the
+   buttons. Looks only: the same battle seconds are flown, nothing counted reads the clock, and the falling bomb's rush
+   near the eye (timed for real time) is played at real time only: the x1 button off, the x2 on (Clock::AtRealTime).
+   What was measured first (Tools/air_show/air_real_pace_test.cpp, the code the game runs, every recording and the He 111
+   minute of data/raid-steps.json at 60 frames a second through the game's clock):
+   - x1 is real time: a battle second is the board's scale of air seconds (2 in every recording), and the clock runs
+     Real x speed / scale battle seconds, so an air second a real second.
+   - Every bomber flies at 85.0 m/s in the scene at x1 (306 km/h, 190 mph): the rules' one bomber speed, 170 board metres
+     a battle second, whatever the type. The B-17 is 6% over the top of her real 240-290 km/h true at 25,000 ft (15% over
+     its middle), the He 111 inside its 300-350; the B5N, D3A, SBD and TBD fly it too. Not twice too fast.
+   - The wind carries cumulus 3.6 m/s (3 east, 2 south: 4% of the bombers' speed, toward or across them by their
+     course); a deck never drifts. Not the cause.
+   - The clouds are the weather's: Bremen's deck tiles 1.1 to 1.4 km across (middle 1.26), 670 m apart, base 900 m and top
+     2,000 m; Pearl Harbor's and Midway's cumulus 100 m to 3.5 km (by count most small: middle 170 m, the 90th 810 m),
+     tops 1,820 and 2,060 m; Hampshire's 100 to 400 m, top 2,000 m.
+   - What makes them rush is the height between. The box flies at 4,500 m (the rules' middle band, where these raids
+     fly), the cloud tops 2.4 to 2.7 km under it; the films' B-17s at 25,000 ft (7,620 m) had 5.6 km under them. The
+     fastest tenth of the clouds in the strategy view's picture (the 55 degree lens, 12 degrees down, the box framed at
+     its type's width) go past at 0.24 to 0.43 degrees a second looking along the course and 0.52 to 0.58 abeam at x1;
+     the same picture of a B-17 box at 25,000 ft and a true 270 km/h over the same day's clouds gives 0.14 to 0.16 and
+     0.27 to 0.30. At today's x1/2: 0.12 to 0.21 and 0.26 to 0.29, the films' own. The close view: 0.25 to 0.47 at x1,
+     0.13 to 0.23 at x1/2.
+   So the fix is the clock, as Brian asked, and no truth fix: the box's height is the rules' own band (they count by it) and
+   the clouds' heights the weather table's; a per-type cruise (the B-17's 6%) is the rules'.
+   The cost: a raid takes twice as long to watch at x1. Bremen 296 real seconds at x1 off, 554 on; Pearl Harbor 472 and
+   915; Midway 292 and 548 (the run-up's x10, 23 to 38 s, the same).
+   How: AAirBattle::RealPaceRead reads the card's row (FLandLive's rule `airRealPace`, never sent to the land rules) once
+   as a battle begins (BeginReplay, BeginLiveCall) into its clock, AirDesk::Clock::SetRealPace: the share of each button's
+   pace that is run, 1 off and 0.5 on. A picture run (-TheaterAirBattleShots), the timing eye (-TheaterAirTimeEye, whose
+   word is now read once in TimeEyeAsked for both) and a run of fixed steps (FApp::IsBenchmarking or
+   FApp::UseFixedTimeStep: -benchmark, -UseFixedTimeStep, -Deterministic; a bare -fps=N only sets the step's length)
+   keep x1 at real time whatever the row says, for their pictures, ride holds and marks are timed at it; the log says
+   so ("Air battle: the slower pace: on, but this is a picture run ..."). Off (the default), the step is today's to the
+   last bit (multiplied by 1), the log as it was.
+   `-TheaterAirRealPace` on for a run, `-TheaterAirNoRealPace` off, `-TheaterRulesFlip=airRealPace` clicks the card's
+   switch.
+   The cloud test: Tools/air_show/air_real_pace_test.cpp in run.sh: the clock at every button and phase (450 cases: off as
+   it was, on half wherever the player's pace runs, the same where it is held or runs x10, the tag the same), the
+   Unreal side's lines from their source, and each recording flown at x1 off, x1/2 off and x1 on: x1 on is today's x1/2
+   frame for frame, the bombers at half their speed a real second, and the counted results the same at every pace (a
+   model falls for every aircraft lost, as many from each group, the hits and parachutes shown). The row off was proved
+   byte for byte: the test built on the base (AIR_REAL_PACE_BASE) and on the row's head, and the air show, smooth flying
+   and sky chip tests' outputs, the same.
+   The Mac's check: `-TheaterAirBattle=bremen-b17 -TheaterAirRealPace` by hand, the box from the strategy view through the
+   run-in, at x1 and x2 (x2 should look as x1 looks today); then `-TheaterAirNoRealPace` (the picture and the log as
+   before). Send back "Air battle: the slower pace: on ..." and whether the bomb's rush plays at x2 and not at x1.
+   Mended after review (air-r2-pace-fix): the engine steps fixed for -benchmark without setting UseFixedTimeStep (it
+   reads FApp::IsBenchmarking as well), so a -benchmark run with the row on ran x1 at half of real time; RealPaceRead
+   now tests both flags. And the step player's air-wait (CampaignStepPlayer), which gave up after 15 real minutes,
+   waits 30 where the battle's clock runs the slower pace (FStepPlayer::AirWaitMost), for Pearl Harbor at x1 with it
+   takes 915 s; its note then says "waited 30 minutes". With the row off, or on a run that keeps x1 at real time,
+   every wait is 15 minutes as before, and the land-wait is untouched. The pace test reads both from their source.
+   Mended on joining Brian's Play build (air/bombs, 11 December 2026, his item 23: "make the current 1/2x speed the
+   default 1x speed. the planes go to fast over the clouds and doesnt look realistic"): with box keep on (flyBoxKeep,
+   on in his build) the pace test failed over data/raid-steps.json, "falls 6, 7, 7 ... each group's falls the same:
+   no". Nothing counted differed: raid-steps is a minute cut before the battle's end, and a loss of group 6 told in
+   its last seconds was drawn falling at 258.7 s at x1/2 while x1 still held it for the guns to bear at the cut.
+   The check now counts each group's losses drawn falling or still held at the end (AirShow::Show::LossesHeld, a
+   read only), and lets the parachutes differ by up to ten (a B-17's crew) for each loss held at one pace and not
+   the other; with nothing held at the end, as before to the letter (Bremen, Midway and Pearl Harbor: 0 held). No
+   flying changed.
+85. **The bomb run seen: the camera on the run, a break in the clouds over the target, and the countdown** (Brian, 11
+   December 2026, of his Play build e75e34e85: "I didn't see any bomber drop any of their bombs and it would be fun to
+   be able to see the bombs hitting the ground as well too as they pass", "When the bombers were over their target, I
+   never saw them open the bomb bay doors or drop their bombs", and "When the bombers are flying on a raid, it should
+   have a countdown how long until they're over their target and dropping their bombs").
+   Why he saw none: the flight had it all. His raid of 25 November (Epirus, a live battle recorded through the rules
+   bundle and played through the flight core) called its bombs at 393 to 401 battle s and ended at 488 s; the core
+   drew 54 sticks, 648 bombs, every box's doors open 7.5 to 9.4 air s before its first bomb, none through shut doors,
+   each lead first. The camera never looked: the strategy camera stands some 830 m off the crowd, 12 degrees down,
+   so at the first bomb the ground under the box is 8.5 picture-halves below the middle, out of the picture; every
+   bomber is on her far shape there (the near one, the only one with a bay, within 300 m); a 2 m bomb is a pixel or
+   two; on a deck day (Epirus, Bremen) the bursts are under the cloud; and nothing turned the camera to the run.
+   Item 83's lead, mended (row flyBombRun): with box keep on (flyBoxKeep) Bremen's lead and the one first in his slot
+   both fell before the drop, the slot passed to a joiner, and the next by number (Show::BoxLead) dropped first from
+   82 m behind the head of the box. On, the bomber nearest the box's head place drops first (Show::BoxHead, joiners
+   counted; Bremen 51, Oahu's Kates their lead); off, e75e34e85's to the byte (its report kept as
+   data/bomb-run-off-e75e34e85.txt, in place of item 83's ccc391215 one, its two FAILs and all).
+   **The camera watches the bomb run** (rule `flyBombEye`; `-TheaterAirBombEye` / `-TheaterAirNoBombEye`):
+   AirDesk::BombEye, once a battle, on the strategy camera with nothing in his hand. As his first level box's doors
+   start to open (a bomber with no bay: as its first bomb goes) the eye cuts to beside the bomber who leads its drop
+   (Show::RunLead: the one who let go first, the deputy in her place when she is down), a little ahead of her, three
+   spans out on the side away from her box and under her, her bay in the middle of a 50 degree lens: her doors swing
+   down, her stick goes first, the box's after hers, her doors shut; half an air second after they are shut (no bay:
+   2.5 s after her bomb; 40 s at most) it cuts to the fall: the eye stops in the sky 400 m behind the stick's middle,
+   150 m out and 50 m under it, and watches the sticks fall away from it, the box flying on above, then the bursts
+   walking across the ground, the lens closing from 45 to 32 degrees as they go further off (about 2.6 km of ground
+   across the picture); 6 air s after the last burst (75 s at most) the strategy camera again. A stopped eye because
+   a bomb falls behind the bomber that let it go (over Bremen some 800 m by the ground): from beside her the stick and
+   where it strikes are some 50 degrees apart. The bomber it goes with is drawn as the ridden one (her near shape, her
+   bay). Any hand on the camera once it is on (a group picked or let go, the close view, a drag, the wheel) gives it up
+   for the battle (BombEye::GiveUp); a group already in his hand as it starts is no hand on it, and a zoom still on its
+   way holds it back until it is done; the flyover, a picture run and the timing eye never take it. At x1 with the slower
+   pace it holds the camera some 70 to 115 real s (Bremen 106: the run 32, the fall 74).
+   **A break in the clouds over the target** (rule `flyBombBreak`; `-TheaterAirBombBreak` / `-TheaterAirNoBombBreak`):
+   a day level raid on land (AirFeed::BreakOver: not by night, not ships, not a fight for the sky, level bombers of
+   the raider's in the first view) lays the ships' hole in a deck over its aim point (AirSky::Placing::bBreak: the
+   ragged edge 3.6 km out, none within 2.6 km, its few scraps). Over Bremen's deck the fall's eye saw 12 of its box's
+   108 bursts without it, 104 with it. Bombardiers bombed visually where they could see; a deck over the target sent
+   them to radar ("PFF") or home: the break stands for the days the game flies by sight.
+   **Countdown to the target** (rule `flyRaidClock`; `-TheaterAirRaidClock` / `-TheaterAirNoRaidClock`):
+   AirDesk::RaidClock, a line under the clock's tag in SAirBattleScreen, in battle seconds as the clock counts them,
+   so it runs down at every pace (the slower pace's halves, x10 in the run-up, held while a question stands): "OVER
+   THE TARGET IN 4:12" (his first box still to bomb, the way to the target ring on its course at its speed), "ON THE
+   BOMB RUN: BOMBS AWAY IN 0:19" (inside the ring, the rest of the rules' 45 air s run, to the view that brings the
+   word), "BOMBS AWAY" 8 battle s, then the next box's "NEXT BOX ...", "LEAVING THE TARGET AREA IN 1:05" (every box
+   bombed, the last still in the flak's ring) and "CLEAR OF THE TARGET AREA" 10 s; torpedo bombers "ON THE TORPEDO
+   RUN: TORPEDOES AWAY IN", "TORPEDOES AWAY". A box's time in the ring is the rules' own: first seen inside, the time
+   since it crossed the ring back along its course; then each view's step; a box held at its lane's end beside the
+   ring (a stream of ten) on its run there. Nothing for a raid without bombers of his on their way.
+   Each row is read once as a battle opens, never sent to the land rules, said in the log only when on, and the
+   release 2 ship list ships all four on, with item 84's airRealPace. Off, each is as before, to the byte: the show,
+   smooth flying and sky tests in run.sh hold it (nothing of the three runs off; RunLead and the band's LeadKey are
+   reads only).
+   The cloud tests (run.sh): Tools/air_show/air_bomb_eye_test over each recording at x1 with the slower pace, as
+   AAirBattle::Tick plays it (Bremen, Oahu, Midway; and Brian's Epirus raid by hand): the eye on the run as the first
+   doors open, with the bomber who drops first, her in the middle of the picture 40 to 160 m off with the eye under
+   her on every frame, her doors seen open and shut, her stick in the picture as it leaves, the fall's bombs and the
+   box's bursts in the picture, seen through the deck with the break, the watch ended and never taken again; the
+   countdown against the rules' own ring, drop and flak ring (Bremen: in the ring at 371 s, bombs at 394 s, counted to
+   the second; the run down a battle second for each the clock runs, at x10 as at x1); and --source, the rows on the
+   card and the scene's hooks. Tools/air_show/bomb_eye_picture.py draws the eye's frames and who dropped when from the
+   test's dump.
+   Look for (`-TheaterAirBattle=bremen-b17 -TheaterAirBombRun -TheaterAirBombEye -TheaterAirBombBreak
+   -TheaterAirRaidClock`, at x1): the top bar's countdown from the start; at the doors the cut to beside the lead, her
+   doors down, her stick first, the box's after; her doors shut; the cut to the fall, the sticks dropping away through
+   the hole in the deck and the bursts walking across the town, plumes rising; then the strategy camera; a drag in the
+   middle of it gives the camera back at once. Send back the log's "the bomb run's eye on group ..." line, the frame
+   rate through the fall, and whether the doors read at the run's distance.

@@ -269,6 +269,42 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
   "$HERE/air_b17_fine_test.cpp" "$SRC/Battle/AirNoseArt.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_b17_fine_test"
 "$OUT/air_b17_fine_test" "$ROOT/Content/Models" "$ROOT/Content/Data/NoseArt" "$SRC" || STATUS=1
+# The bomb run (Battle/AirShow's Bays and DropOnLead; the rules card's "Bomb bay doors shut once the bay is clear",
+# flyBombRun, Show::SetBombRun; Brian, 27 November 2026 01:18:42Z to 01:18:58Z: "how about opening bomb bay doors and
+# dropping bombs?", "the lead plane should always be the one to drop first", "then they close the bomb bay doors";
+# air_bomb_run_test.cpp says how it is judged). Bremen's B-17s and Oahu's level bombers, the row on: the lead's stick
+# first, or in his place the one at the head of the box when he is down (Show::BoxHead), none before him; the box's
+# doors open together and full open before her first bomb; the bombs leaving level and nosing down; her doors shutting
+# StickSteady after her last bomb. With the row off its report is e75e34e85's (Brian's Play build) to the byte
+# (data/bomb-run-off-e75e34e85.txt), its known fault and all: with box keep on (flyBoxKeep) both leads fall before the
+# drop and the first in the dead lead's slot by number drops first, while another is at the head of the box, so the
+# row-off report holds two FAILs and its exit is not the gate; and the show's own checks with it on over every
+# recording given (AIR_SHOW_BOMB_RUN=1, their reports and tracks in $OUT/bomb-run).
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_bomb_run_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_bomb_run_test"
+"$OUT/air_bomb_run_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 || STATUS=1
+"$OUT/air_bomb_run_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 || STATUS=1
+{ "$OUT/air_bomb_run_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 0 || true; "$OUT/air_bomb_run_test" "$ROOT/Content/Data/AirBattles/oahu.json" 0 || true; } > "$OUT/bomb-run-off.txt"
+if ! cmp -s "$OUT/bomb-run-off.txt" "$HERE/data/bomb-run-off-e75e34e85.txt"; then
+  echo "FAIL: with the bomb run's row off, air_bomb_run_test's report is not data/bomb-run-off-e75e34e85.txt's"
+  STATUS=1
+else
+  echo "pass: with the bomb run's row off, Bremen's and Oahu's runs are e75e34e85's, to the byte"
+fi
+# (its Unreal side, from the source: the row on the card, off by default, read by the air battle and set on the Show as
+# a recording's battle and a live one open; on its own, outside the byte-held report above)
+"$OUT/air_bomb_run_test" --source "$SRC" || STATUS=1
+mkdir -p "$OUT/bomb-run"
+for F in "$@"; do
+  if AIR_SHOW_BOMB_RUN=1 "$OUT/air_show_test" "$F" "$OUT/bomb-run" > "$OUT/bomb-run/$(basename "$F" .json).txt"; then
+    echo "pass: with the bomb run's row on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with the bomb run's row on, the show over $(basename "$F") ($OUT/bomb-run/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/bomb-run/$(basename "$F" .json).txt" || true
+    STATUS=1
+  fi
+done
 mkdir -p "$OUT/b17fine"
 AIR_SHOW_B17_FINE=1 "$OUT/air_show_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$OUT/b17fine" || STATUS=1
 # Turning airscrews (the Battle rules card's "Turning airscrews", row flyPropSpin; Brian, 26 November 2026 04:00Z: "the
@@ -314,6 +350,30 @@ AIR_GUN_LINE_BOXKEEP=0 AIR_GUN_LINE_PLAYS=3 AIR_GUN_LINE_WANT_KILLS=1 "$OUT/air_
 AIR_GUN_LINE_TIGHT=1 AIR_GUN_LINE_PLAYS=3 AIR_GUN_LINE_WANT_KILLS=1 "$OUT/air_gun_line_test" "$HERE/data/bremen-b17-typical.json" || STATUS=1
 mkdir -p "$OUT/gunline"
 AIR_SHOW_GUN_LINE=0 "$OUT/air_show_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$OUT/gunline" || STATUS=1
+# The raids' slower pace (the Battle rules card's "Raids fly at the slower, real pace", row airRealPace, AIR-SCENE.md item
+# 84; Brian, 27 November 2026 01:19:53Z: "lets try making the 1/2 speed the normal speed of their flight"): the clock at
+# every button and phase with the row off and on, the Unreal side's lines, and each recording given and the He 111 minute
+# (data/raid-steps.json) flown at x1 off, x1/2 off and x1 on: the bombers' speed in the scene, the clouds and how fast they
+# go past the box, x1 on the same as today's x1/2 frame for frame, and the counted results the same at every pace.
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_real_pace_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_real_pace_test"
+"$OUT/air_real_pace_test" "$SRC" "$@" "$HERE/data/raid-steps.json" || STATUS=1
+# The bomb run watched, a break in the clouds over the target and the countdown to the target (the Battle rules card's
+# "The camera watches the bomb run", "A break in the clouds over the target" and "Countdown to the target", rows
+# flyBombEye, flyBombBreak and flyRaidClock, AIR-SCENE.md item 85; Brian, 11 December 2026: "When the bombers were over
+# their target, I never saw them open the bomb bay doors or drop their bombs", and "it should have a countdown how long
+# until they're over their target and dropping their bombs"): each recording given played at x1 with the slower pace,
+# the bomb run's row on, as the scene plays it; the eye on the lead's doors and stick, then the fall and its bursts, seen
+# through the deck where the break is laid; the countdown against when the rules truly reach the ring, drop and leave;
+# and the rows' Unreal side from its source. Off, none of it runs (the show's and the sky's tests above hold that).
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_bomb_eye_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_bomb_eye_test"
+for F in "$@"; do
+  AIR_SHOW_OUT="$OUT" "$OUT/air_bomb_eye_test" "$F" 30 1 || STATUS=1
+done
+"$OUT/air_bomb_eye_test" --source "$SRC" || STATUS=1
 # The sky's picture (the clouds as the scene lays and turns them, drawn by a small software painter): AIR_SKY_PICTURES=1.
 if [ "${AIR_SKY_PICTURES:-}" = "1" ]; then
   $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \

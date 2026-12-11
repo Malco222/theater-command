@@ -112,6 +112,11 @@ struct FAirBattleState
 	 * art director pass it), read once as the battle opens: on, and flying smooth, the strategy camera is Over's;
 	 * off, AimEye's as it was (30899121's), to the byte. */
 	bool bSteadyEye = false;
+	/** (Release 2) The Battle rules card's "The camera watches the bomb run" (FLandLive's rule "flyBombEye"), read once as
+	 * the battle opens, and the watch (AirDesk::BombEye: AAirBattle::Tick, BombEyeAim, Draw). Off, nothing of it runs. */
+	bool bBombEye = false;
+	AirDesk::BombEye BombEye;
+	std::vector<int> BombEyeHand; // (the groups in his hand as the watch's eye was last on: a pick since gives it up)
 	/** With it on, where the player's wheel or trackpad has asked his zoom to go (AAirBattle::Zoom; -1 nowhere, the zoom
 	 * at rest) and the speed of its logarithm a second on its way there (AirDesk::Overview::ZoomEase, in AimEye). */
 	double ZoomWant = -1.0, ZoomVel = 0.0;

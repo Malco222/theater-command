@@ -208,6 +208,15 @@ namespace
 		// Bremen raid's 12 B-17s, AIR-SCENE.md item 60; a 50-bomber raid's cost is arithmetic) and the art director has passed it, then this row flips to on in one line;
 		// -TheaterAirB17Fine turns it on for a run, -TheaterAirNoB17Fine off. The air battle reads it once as it starts
 		// (AAirBattle::B17FineRead); the campaign map keeps the older one; it is never sent to the land rules.)
+		// (The raids' slower pace, AIR-SCENE.md item 84: Brian, 27 November 2026 01:19:44Z, "the bombers look like they are
+		// going to fast past the clouds", and 01:19:53Z, "lets try making the 1/2 speed the normal speed of their flight";
+		// 26 November 04:15:36Z, "i still think it runs better at 1/2 speed visually". The x1 he sees runs what x1/2 runs
+		// today (half of real time); x1/2, x2 and x4 scale from it; the run-up's x10 stays; the buttons' words stay. Looks
+		// only: the same battle seconds are flown and nothing counted reads it. Off until Brian has flown a raid with it,
+		// then this row flips to on in one line; -TheaterAirRealPace turns it on for a run, -TheaterAirNoRealPace off. The
+		// air battle reads it once as it starts (AAirBattle::RealPaceRead); a picture run, the timing eye and a run of
+		// fixed steps keep x1 at real time; it is never sent to the land rules.)
+		{ TEXT("airRealPace"), TEXT("Raids fly at the slower, real pace"), TEXT("In the air battles x1 runs at half of real time, the pace x1/2 ran, so the bombers drift past the clouds as in the wartime films; x1/2, x2 and x4 scale from it (x2 is real time), the run-up's x10 stays. The same battle, slower to watch. Off: x1 is real time."), TEXT("TheaterAirNoRealPace"), false, TEXT("TheaterAirRealPace") },
 		{ TEXT("b17Fine"), TEXT("Finer B-17"), TEXT("The B-17s in the air battles are drawn as the newer, finer model: her riveted skin, her own engines, nose-art panel and kill tally. Slower to draw. Off: the older B-17."), TEXT("TheaterAirNoB17Fine"), false, TEXT("TheaterAirB17Fine") },
 		// (Turning airscrews, release 2: Brian, 26 November 2026 04:00Z, "the b-17 propellers didnt look like they were
 		// spinning". Past 300 m from the eye, the whole of the Overview, every aircraft was drawn from its far shape, which
@@ -219,6 +228,32 @@ namespace
 		// "fly" only so that FLandLive::Start passes it over with the air battles' other switches. The air battle reads it
 		// once a battle (AAirBattle::PropSpinOn); it is never sent to the land rules.)
 		{ TEXT("flyPropSpin"), TEXT("Turning airscrews"), TEXT("Every aircraft's airscrews are drawn turning at every distance: a soft haze far off, a blurred sweep close to; an engine stopped with its blades feathered shows them standing still. Off: past 300 m the blades stand still."), TEXT("TheaterAirNoPropSpin"), false, TEXT("TheaterAirPropSpin") },
+		// (Bomb bay doors shut once the bay is clear, release 2: Brian, 27 November 2026 01:18:42Z, "how about opening bomb
+		// bay doors and dropping bombs?", 01:18:50Z "the lead plane should always be the one to drop first", 01:18:58Z
+		// "then they close the bomb bay doors". A bomber's doors stay open a moment after her last bomb, while her
+		// bombardier sees the bay clear, and then shut as she turns away with her box, as the 8th Air Force's bombardiers
+		// did (AirShow::Show::SetBombRun); the doors opening together on the run and the lead's stick first, or his
+		// deputy's when he is down, were there before and stay either way. Looks only: nothing the rules count reads it.
+		// Off until the Mac and the art director pass it, then this row flips to on in one line; -TheaterAirBombRun turns
+		// it on for a run, -TheaterAirNoBombRun off. The air battle reads it once as a battle opens; it is never sent to
+		// the land rules.)
+		{ TEXT("flyBombRun"), TEXT("Bomb bay doors shut once the bay is clear"), TEXT("In the battle in the air, the bomber at the head of each box drops first, the deputy in his place if the lead has been shot down, and each bomber keeps her bomb bay doors open for a moment after her last bomb, while her bombardier sees that all have gone, and then closes them as she turns for home. Off: her doors start to close as her last bomb leaves, and with the lead shot down the next by number drops first, wherever she is, as before."), TEXT("TheaterAirNoBombRun"), false, TEXT("TheaterAirBombRun") },
+		// (The bomb run watched, a break in the clouds over the target, and the countdown to the target, release 2: Brian,
+		// 11 December 2026, of his Play build: "When the bombers were over their target, I never saw them open the bomb
+		// bay doors or drop their bombs", "it would be fun to be able to see the bombs hitting the ground as well too as
+		// they pass", and "When the bombers are flying on a raid, it should have a countdown how long until they're over
+		// their target and dropping their bombs". Three rows, each usable without the others; looks only, nothing the
+		// rules count reads them. The camera: once a battle, from the first box's doors opening, the eye beside and under
+		// its lead, then held in the sky where the bombs left as they fall and burst (AirDesk::BombEye). The break: a deck
+		// keeps the ships' hole over a level raid's target on land by day (AirSky::Placing::bBreak). The countdown: a line
+		// under the clock's tag (AirDesk::RaidClock), in the clock's own battle seconds. Off on the card as before; the
+		// release 2 ship list starts all three on (Release2Ship.cpp); -TheaterAirBombEye, -TheaterAirBombBreak and -TheaterAirRaidClock
+		// turn each on for a run, -TheaterAirNoBombEye, -TheaterAirNoBombBreak and -TheaterAirNoRaidClock off. Their keys
+		// begin "fly" so that FLandLive::Start passes them over; the air battle reads them once a battle, never the land
+		// rules. AIR-SCENE.md item 85.)
+		{ TEXT("flyBombEye"), TEXT("The camera watches the bomb run"), TEXT("In the battle in the air, the camera goes to your first bomber box as it reaches the target: beside its lead plane as her bomb bay doors open and her bombs go first and the rest of the box follows, then held in the sky where the bombs left, watching them fall away and burst across the ground, then back. Picking a group, a drag or a zoom gives you the camera back. Off: the camera stays where you left it."), TEXT("TheaterAirNoBombEye"), false, TEXT("TheaterAirBombEye") },
+		{ TEXT("flyBombBreak"), TEXT("A break in the clouds over the target"), TEXT("In the battle in the air, on a day raid on a target on land, a solid layer of cloud below the bombers opens over the target, as it does over ships, so the bombardiers and you can see the ground and the bombs bursting. Off: the cloud can hide the target."), TEXT("TheaterAirNoBombBreak"), false, TEXT("TheaterAirBombBreak") },
+		{ TEXT("flyRaidClock"), TEXT("Countdown to the target"), TEXT("In the battle in the air, a line under the clock counts down until your bombers are over the target, then until their bombs go, says Bombs away, then counts down until they are clear of the target area. It runs in the battle's own time, as the clock does, at every speed. Off: no countdown."), TEXT("TheaterAirNoRaidClock"), false, TEXT("TheaterAirRaidClock") },
 		// (Old wrecks, Brian 23 November 20:09Z: starts off as Scarred ground does, until the effects thread's wrecks pass the
 		// art director and 45 fps; -TheaterLandRuleOldWrecks turns it on for a run. The 3D's -TheaterLandOldWrecks=N and
 		// -TheaterLandOldWreckMonths=M stand-ins are other flags.)
@@ -461,9 +496,9 @@ bool FLandLive::Start(const FString& InKey, int32 InSeed, const FString& InMe, b
 	{
 		const FString RuleKey(LandRuleTable[R].Key);
 		if (RuleKey.StartsWith(TEXT("fly"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("noseArt"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("unitColours"), ESearchCase::CaseSensitive)
-			|| RuleKey.Equals(TEXT("b17Fine"), ESearchCase::CaseSensitive))
+			|| RuleKey.Equals(TEXT("b17Fine"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("airRealPace"), ESearchCase::CaseSensitive))
 		{
-			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, noseArt, unitColours, b17Fine and those to come; the campaign and the air battle read them, the land rules never do)
+			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
 		}
 		const bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
 		Switches += FString::Printf(TEXT(",\"%s\":%s"), LandRuleTable[R].Key, bOn ? TEXT("true") : TEXT("false"));

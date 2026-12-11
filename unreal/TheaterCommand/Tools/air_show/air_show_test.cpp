@@ -619,6 +619,7 @@ namespace
 		Show.SetBoxClose(Like.BoxClose());
 		Show.SetStragFall(Like.StragFall());
 		Show.SetEscortOver(Like.EscortOver());
+		Show.SetBombRun(Like.BombRun());
 		double Lower = 0.0;
 		if (LowTo > 0.0)
 		{
@@ -718,6 +719,9 @@ int main(int Argc, char** Argv)
 		Show.SetGunLine(std::string(Line) == "1");
 		std::printf(Show.GunLine() ? "(gunners hold fire with a friend in the line)\n" : "(gunners fire as before they held for a friend in the line)\n");
 	}
+	// (the bomb run's doors, Show::SetBombRun: AIR_SHOW_BOMB_RUN=1 plays the recording with its row on, every check as
+	// it is but the doors' shutting, held StickSteady more; unset, the show as it was)
+	if (const char* BombRun = std::getenv("AIR_SHOW_BOMB_RUN")) Show.SetBombRun(std::string(BombRun) == "1");
 	// Each bomber's bay, as the scene hands it to the core from the shape it draws (its model files beside the
 	// recordings: Content/Data/AirBattles -> Content/Models; the scene's names for the battle's models).
 	{
@@ -1104,7 +1108,7 @@ int main(int Argc, char** Argv)
 					BayShutAt[P.Key] = Show.AirNow();
 					BayShutMost = std::max(BayShutMost, Show.AirNow() - Gone->second);
 				}
-				else if (Show.AirNow() > Gone->second + Show.BayShutS + 0.1) BayShutLate.insert(P.Key);
+				else if (Show.AirNow() > Gone->second + Show.BayShutS + (Show.BombRun() ? Show.StickSteady : 0.0) + 0.1) BayShutLate.insert(P.Key);
 			}
 			const auto Open = BayOpenAt.find(P.Key);
 			if (Open != BayOpenAt.end() && (Gone == BombsGoneAt.end() || Show.AirNow() < Gone->second + 1.0))
@@ -1906,7 +1910,8 @@ int main(int Argc, char** Argv)
 		}(),
 		{ "each bay's doors shut within BayShutS of her last bomb", BayShutLate.empty(),
 		  std::to_string(BayShutAt.size()) + " shut, the last " + Num(BayShutMost, 2) + " air s after her last bomb; " + std::to_string(BayShutLate.size()) + " still open past it",
-		  "shut within BayShutS (2.5 air s) and a frame, none open past it" },
+		  Show.BombRun() ? "shut within StickSteady and BayShutS (4.0 air s: held open while the bay is seen clear, Show::SetBombRun) and a frame, none open past it"
+		                 : "shut within BayShutS (2.5 air s) and a frame, none open past it" },
 		[&]() {
 			bool bTight = true;
 			std::string Boxes;

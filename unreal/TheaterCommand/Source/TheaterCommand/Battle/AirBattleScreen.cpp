@@ -351,6 +351,14 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		PanelRight = FMath::Max(PanelRight, OnPlate(Wide(S.ClockTag), 22.0, Y, Typed(10.0f, true, 30), BrightBrass, 19.0, 2));
 		Y += 22.0;
 	}
+	// (release 2, the Battle rules card's "Countdown to the target", row flyRaidClock: AirDesk::RaidClock's line, "OVER THE
+	// TARGET IN 4:12", "BOMBS AWAY", "LEAVING THE TARGET AREA IN 1:05", a size up from the clock's tag; empty with the
+	// row off, and nothing drawn)
+	if (!W.RunLine.empty())
+	{
+		PanelRight = FMath::Max(PanelRight, OnPlate(Wide(W.RunLine), 22.0, Y, Typed(12.0f, true, 30), Cream, 22.0, 2));
+		Y += 26.0;
+	}
 	if (!W.Kicker.empty())
 	{
 		PanelRight = FMath::Max(PanelRight, OnPlate(Wide(W.Kicker), 22.0, Y, SmallCaps(), Muted, 17.0, 2));

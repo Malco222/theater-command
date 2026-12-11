@@ -5573,6 +5573,53 @@ namespace AirShow
 		return Best;
 	}
 
+	std::map<int, int> Show::LossesHeld() const
+	{
+		std::map<int, int> Yet;
+		for (const auto& [Id, B] : Bands)
+			if (B.Pending + B.Extra > 0) Yet[Id] = B.Pending + B.Extra;
+		return Yet;
+	}
+
+	int Show::RunLead(int GroupId) const
+	{
+		const auto B = Bands.find(GroupId);
+		if (B != Bands.end() && B->second.LeadKey >= 0)
+		{
+			const auto C = Crafts.find(B->second.LeadKey);
+			if (C != Crafts.end() && C->second.bShown && C->second.Doing != Role::Fall && C->second.Doing != Role::Gone) return C->second.Key;
+		}
+		const Craft* L = bBombRun ? BoxHead(GroupId) : BoxLead(GroupId);
+		return L ? L->Key : -1;
+	}
+
+	const Show::Craft* Show::BoxHead(int GroupId) const
+	{
+		// (with box keep on, the lead shot down a few seconds before the drop, his slot went to the next by its cost
+		// to fly to, and she was still on her way up to it as the bombs were called, 82 m off it: over Bremen 49 had
+		// it, but 51, closing up to her own place, was 7 m from his and the eye saw her at the head of the box, 49
+		// dropping behind her; Tools/air_show/air_bomb_run_test, Bremen and Oahu. So one closing up to her place counts
+		// here too: the eye cannot tell her from the rest, and the one it sees at the head drops first)
+		const auto G = Now.find(GroupId);
+		const auto M = Members.find(GroupId);
+		if (G == Now.end() || M == Members.end()) return nullptr;
+		const Vec Head = SlotPlace(G->second, 0);
+		const Craft* Best = nullptr;
+		double Least = 0.0;
+		for (int Key : M->second)
+		{
+			const Craft& C = Crafts.find(Key)->second;
+			if (C.bFighter || C.Doing != Role::Slot) continue;
+			const double D = (C.P - Head).Dot(C.P - Head);
+			if (!Best || D < Least || (D == Least && (C.Slot < Best->Slot || (C.Slot == Best->Slot && C.Key < Best->Key))))
+			{
+				Best = &C;
+				Least = D;
+			}
+		}
+		return Best;
+	}
+
 	double Show::BoxTurnRate(int GroupId) const
 	{
 		// (on its lead while it turns for home, RallyFrame: his own turn; else its heading's between the views either side
@@ -5824,7 +5871,10 @@ namespace AirShow
 			const bool bOnRun = bLevel && !C.bDropped && ((!bBoxDone && Run >= 1.0 - Lead && Run > 0.0) || C.DropDue >= 0.0);
 			// (held open through the stick; as its last bomb leaves her bombardier closes them, shut BayShutS later, while
 			// she still flies wings level on her heading StickSteady more, and then she rolls into her box's rally turn)
-			const bool bWant = (bLevel && bOnRun) || (C.bStickBay && C.StickLeft > 0);
+			// (the bomb run, SetBombRun: held open StickSteady after her last bomb, while her bombardier sees the bay clear;
+			// off, shut as it goes, as before)
+			const bool bClearing = bBombRun && C.bStickBay && C.StickLeft == 0 && C.StickDone >= 0.0 && AirT < C.StickDone + StickSteady;
+			const bool bWant = (bLevel && bOnRun) || (C.bStickBay && C.StickLeft > 0) || bClearing;
 			if (Dt > 0.0) C.Bay = bWant ? std::min(1.0, C.Bay + Dt / std::max(0.1, BayOpenS)) : std::max(0.0, C.Bay - Dt / std::max(0.1, BayShutS));
 			// (her doors full open on her run: from now her heading is held until her stick has gone, Pilot)
 			if (bOnRun && C.Bay >= 1.0 && !C.bRunHeld) { C.bRunHeld = true; C.RunHdg = C.Hdg; }
@@ -6218,7 +6268,10 @@ namespace AirShow
 			// his bombs leave, a moment after his first (her own moment, from her key: no draw of the dice). Holding
 			// his heading wings level meanwhile, as on her run. (A box jettisoning, a torpedo strike and a fighter
 			// group's bombs go at once, as before; so do the bombs of a box with nobody in his place to lead it.)
-			const Craft* Lead = !bJettison && Strike != "torpedo" && GroupIt != Now.end() && !GroupIt->second.bFighter ? BoxLead(E.Unit) : nullptr;
+			// (with the bomb run's row on, SetBombRun, the bomber at the head of the box as the bombs are called, BoxHead:
+			// his lead, or the deputy in his place when he is down; off, the first in her place by slot, as before)
+			const bool bBoxDrops = !bJettison && Strike != "torpedo" && GroupIt != Now.end() && !GroupIt->second.bFighter;
+			const Craft* Lead = !bBoxDrops ? nullptr : bBombRun ? BoxHead(E.Unit) : BoxLead(E.Unit);
 			if (Lead)
 			{
 				Craft& L = *Find(Lead->Key);
@@ -6228,6 +6281,7 @@ namespace AirShow
 				// (his first bomb's time: still to come while his doors open, or just gone; each bomb after it StickGap on)
 				const double First = bLedAlready ? B.LeadBombAt : L.StickNext - (L.StickSize - L.StickLeft) * StickGap;
 				B.LeadBombAt = First;
+				B.LeadKey = L.Key;
 				for (int Key : Keys)
 				{
 					Craft& C = *Find(Key);

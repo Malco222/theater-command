@@ -702,6 +702,25 @@ namespace AirShow
 		double LowFallM = 400.0;
 		double StickSteady = 1.5, RunBankMost = 2.0, RallyBankMost = 20.0, HeavyBankMost = 30.0, HeavyRollMost = 5.0;
 		/**
+		 * The bomb run, its doors shut once the bay is clear (FLandLive's row flyBombRun; Brian, 27 November 2026, 01:18:42Z
+		 * "how about opening bomb bay doors and dropping bombs?", 01:18:50Z "the lead plane should always be the one to
+		 * drop first", 01:18:58Z "then they close the bomb bay doors"). On, a level bomber's doors stay open StickSteady
+		 * air seconds after her last bomb, while her bombardier sees that all her bombs have gone, and only then start
+		 * to shut, as she rolls into her box's rally turn (AIR-SCENE.md item 8 has it so): "the bomb bay is checked to
+		 * see that all bombs have gone and then the doors are closed" (b17flyingfortress.de, the bombing mission); after
+		 * "Bombs Away" the bombardier "will take down his necessary data and close his doors" (the 303rd Bomb Group's
+		 * bombardiers' SOP, 15 October 1944). Off, they start to shut as her last bomb leaves (Tools/air_show/
+		 * air_bomb_run_test: 0.03 air s after it over Bremen), as before, to the byte. The rest of what Brian asked was
+		 * there before, and stays as it was either way (AIR-SCENE.md item 83): the box's doors open together on the run,
+		 * the lead's stick first and each of the others DropOnLeadLeast to DropOnLeadMost after it, each bomb leaving
+		 * level and nosing down as it falls. On, too, the one who drops first is the bomber at the head of the box as the
+		 * bombs are called (BoxHead): his lead, or when he is down the one in his place; off, the first in her place by
+		 * slot (BoxLead), as before, who with box keep on (SetBoxKeep) can still be on her way up to his place while
+		 * another is at the head (Bremen and Oahu, both leads shot down before the drop: AIR-SCENE.md item 85).
+		 */
+		void SetBombRun(bool bOn) { bBombRun = bOn; }
+		bool BombRun() const { return bBombRun; }
+		/**
 		 * Smooth flying (Brian, 24 November, on the film of a raid flown from the campaign: "why is the plane shaking in
 		 * the test video?", "i want the flying to be smooth and very realistic"). Measured (Tools/air_show/
 		 * air_smooth_probe): every fighter in formation kicked its wings up to 2 degrees in one frame, five times a
@@ -977,6 +996,15 @@ namespace AirShow
 		/** The groups as shown now (interpolated), for labels and the camera. */
 		const std::map<int, Group>& Groups() const { return Now; }
 		const Checks& Checked() const { return Check; }
+		/** Each group's losses the battle has told that are still held for the guns to bear, the models yet to fall
+		 * (its held losses and the further models of a held loss of several), by group; a group with none is left out.
+		 * For a window of a battle cut before its end (Tools/air_show/air_real_pace_test): a loss told in its last
+		 * seconds may be drawn falling before the cut at one pace and held a moment past it at another. */
+		std::map<int, int> LossesHeld() const;
+		/** A level bombing box's bomber who leads its drop (the bomb run watched, AirDesk::BombEye): once its bombs are
+		 * called, the one who let go first, while she flies; before that, the one who will (BoxHead with the bomb run's
+		 * row on, BoxLead off), or the next in her place when she is down. -1: none in their places. A read only. */
+		int RunLead(int GroupId) const;
 		/** The ships' guns' own count (the cloud test reads it). */
 		const ShipGuns::Tally& ShipTally() const { return Gunners.Tallied(); }
 		/** One line an aircraft: its role, its phase (a falling one's way down), its quarry (a debug overlay; the cloud
@@ -1211,6 +1239,7 @@ namespace AirShow
 			 * it began (-1: not begun), the way round (+1 to the right), and whether it is over (the box on its own
 			 * places again). */
 			double LeadBombAt = -1.0;
+			int LeadKey = -1;         // (and the bomber who let go first, its lead or the one in his place: RunLead)
 			double RallyAt = -1.0, RallyWay = 0.0;
 			bool bRallied = false;
 			bool bTurnDone = false;   // (its lead rolled out on his heading for home: the turn is over, he closes on his place)
@@ -1417,6 +1446,7 @@ namespace AirShow
 		/** (SetGunLine) The bursts a gunner handed back, a friend in his line: their Moments, ended so, do not keep the
 		 * fighter from his box's other windows as a fighter lost lately does (GiveGunners). Empty with the row off. */
 		std::set<int> LineHanded;
+		bool bBombRun = false;               // (SetBombRun)
 		/** How far ahead of the battle time shown the formations' velocities are read (GroupVelocity): PathSpan where
 		 * the views in hand reach that far (a live raid's always do: its rules run a battle second ahead), less where a
 		 * recording's next view has yet to come, and never moved faster than the clock, so that a view's coming is
@@ -1786,6 +1816,12 @@ namespace AirShow
 		void DropOnLead();
 		/** A level bombing box's lead: its first craft in its place, by slot (null: none in their places). */
 		const Craft* BoxLead(int GroupId) const;
+		/** With the bomb run's row on (SetBombRun), the bomber at the head of a level box as its bombs are called: of
+		 * those in their places (as BoxLead), the one nearest the lead's place, where the battle has the box (SlotPlace's
+		 * slot 0), one still closing up to her place too, the lower slot on a tie. His lead when he is flying; when he is
+		 * down, the deputy at the head of the box in his place, though the slot he leaves may not yet have gone to her
+		 * (null: none in their places). */
+		const Craft* BoxHead(int GroupId) const;
 		/** A bomber in her place after her box has bombed: its rally turn for home on its lead. False when the box is
 		 * not rallying (she keeps her place in the battle's formation as before). */
 		bool Rally(Craft& C, const Group& G, Band& B, double Dt);
