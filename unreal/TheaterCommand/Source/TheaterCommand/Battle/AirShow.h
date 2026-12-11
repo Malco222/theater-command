@@ -810,6 +810,11 @@ namespace AirShow
 		/** The groups as shown now (interpolated), for labels and the camera. */
 		const std::map<int, Group>& Groups() const { return Now; }
 		const Checks& Checked() const { return Check; }
+		/** Each group's losses the battle has told that are still held for the guns to bear, the models yet to fall
+		 * (its held losses and the further models of a held loss of several), by group; a group with none is left out.
+		 * For a window of a battle cut before its end (Tools/air_show/air_real_pace_test): a loss told in its last
+		 * seconds may be drawn falling before the cut at one pace and held a moment past it at another. */
+		std::map<int, int> LossesHeld() const;
 		/** The ships' guns' own count (the cloud test reads it). */
 		const ShipGuns::Tally& ShipTally() const { return Gunners.Tallied(); }
 		/** One line an aircraft: its role, its phase (a falling one's way down), its quarry (a debug overlay; the cloud

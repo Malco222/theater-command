@@ -1689,3 +1689,12 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    waits 30 where the battle's clock runs the slower pace (FStepPlayer::AirWaitMost), for Pearl Harbor at x1 with it
    takes 915 s; its note then says "waited 30 minutes". With the row off, or on a run that keeps x1 at real time,
    every wait is 15 minutes as before, and the land-wait is untouched. The pace test reads both from their source.
+   Mended on joining Brian's Play build (air/bombs, 11 December 2026, his item 23: "make the current 1/2x speed the
+   default 1x speed. the planes go to fast over the clouds and doesnt look realistic"): with box keep on (flyBoxKeep,
+   on in his build) the pace test failed over data/raid-steps.json, "falls 6, 7, 7 ... each group's falls the same:
+   no". Nothing counted differed: raid-steps is a minute cut before the battle's end, and a loss of group 6 told in
+   its last seconds was drawn falling at 258.7 s at x1/2 while x1 still held it for the guns to bear at the cut.
+   The check now counts each group's losses drawn falling or still held at the end (AirShow::Show::LossesHeld, a
+   read only), and lets the parachutes differ by up to ten (a B-17's crew) for each loss held at one pace and not
+   the other; with nothing held at the end, as before to the letter (Bremen, Midway and Pearl Harbor: 0 held). No
+   flying changed.

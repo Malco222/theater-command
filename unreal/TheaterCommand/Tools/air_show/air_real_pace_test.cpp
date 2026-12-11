@@ -142,6 +142,8 @@ namespace
 		AirShow::Checks C;
 		std::map<int, double> FellAt;                       // key: the battle second its fall was first drawn
 		std::map<int, int> FallsOf;                         // group: its models drawn falling
+		std::map<int, int> HeldOf;                          // group: its losses still held for the guns at the end (Show::LossesHeld)
+		int Held = 0;                                       // those, all groups
 		std::string Digest;                                 // every 600th frame's places, to the millimetre
 		std::set<std::string> Tags;
 	};
@@ -304,6 +306,10 @@ namespace
 		}
 		Out.BattleS = T - Rec.Views.front().Head.T;
 		Out.C = Show.Checked();
+#ifndef AIR_REAL_PACE_BASE
+		Out.HeldOf = Show.LossesHeld();
+		for (const auto& [Id, N] : Out.HeldOf) Out.Held += N;
+#endif
 		return Out;
 	}
 
@@ -597,14 +603,28 @@ int main(int Argc, char** Argv)
 			return !bWhole || (P.C.Falls >= B.EventsLost - 2 && P.C.Falls <= B.EventsLost + 2 && P.C.LostUnshown == B.EventsNoModel && P.C.HitsShown >= B.EventsHits * 9 / 10 && P.C.Chutes >= B.EventsChutes * 8 / 10);
 		};
 		// (which model of a formation falls for its group's loss is the show's to choose, as she flies: the group's count of
-		// them is the battle's)
-		const bool bSameFalls = Off1.FallsOf == On1.FallsOf && Off1.FallsOf == OffHalf.FallsOf;
+		// them is the battle's. A loss is drawn falling, or at the end still held for the guns to bear, Show::LossesHeld:
+		// a window cut before the battle's end, raid-steps' minute, can end with one told in its last seconds drawn
+		// falling at one pace and held a moment past the cut at another; with box keep on, x1 held one of group 6's
+		// there that x1/2 had drawn falling at 258.7 s, and this check failed falls 6, 7, 7 though nothing counted
+		// differed. A held loss has opened no parachutes yet: those may differ by up to a crew of ten, a B-17's, for
+		// each loss held at one pace and not the other. Where nothing is held at the end, as before to the letter.)
+		auto Owed = [](const Play& P)
+		{
+			std::map<int, int> All = P.FallsOf;
+			for (const auto& [Id, N] : P.HeldOf) All[Id] += N;
+			return All;
+		};
+		const bool bSameFalls = Owed(Off1) == Owed(On1) && Owed(Off1) == Owed(OffHalf);
+		const int HeldApart = std::abs(Off1.Held - On1.Held);
+		const bool bSameChutes = std::abs(Off1.C.Chutes - On1.C.Chutes) <= 10 * HeldApart;
 		Checks.push_back({ Key + "the counted results kept at every pace (ruling 217)", Counted(Off1) && Counted(OffHalf) && Counted(On1) && bSameFalls
-			&& Off1.C.Falls == On1.C.Falls && Off1.C.LostUnshown == On1.C.LostUnshown && Off1.C.HitsShown == On1.C.HitsShown && Off1.C.Chutes == On1.C.Chutes,
-			"falls " + std::to_string(Off1.C.Falls) + ", " + std::to_string(OffHalf.C.Falls) + ", " + std::to_string(On1.C.Falls) + " (the battle's " + std::to_string(B.EventsLost) + (bWhole ? "" : ", the window not run to the battle's end") + "); hits shown " +
+			&& Off1.C.Falls + Off1.Held == On1.C.Falls + On1.Held && Off1.C.LostUnshown == On1.C.LostUnshown && Off1.C.HitsShown == On1.C.HitsShown && bSameChutes,
+			"falls " + std::to_string(Off1.C.Falls) + ", " + std::to_string(OffHalf.C.Falls) + ", " + std::to_string(On1.C.Falls) + " (the battle's " + std::to_string(B.EventsLost) + (bWhole ? "" : ", the window not run to the battle's end") + "); still held for the guns at the end " +
+				std::to_string(Off1.Held) + ", " + std::to_string(OffHalf.Held) + ", " + std::to_string(On1.Held) + "; hits shown " +
 				std::to_string(Off1.C.HitsShown) + ", " + std::to_string(OffHalf.C.HitsShown) + ", " + std::to_string(On1.C.HitsShown) + "; parachutes " + std::to_string(Off1.C.Chutes) + ", " +
-				std::to_string(OffHalf.C.Chutes) + ", " + std::to_string(On1.C.Chutes) + "; each group's falls the same: " + (bSameFalls ? "yes" : "no"),
-			"a model falls for every aircraft lost (within 2), 9 hits in 10 shown, 8 parachutes in 10, as many falling from each group, row on as off" });
+				std::to_string(OffHalf.C.Chutes) + ", " + std::to_string(On1.C.Chutes) + "; each group's falls, drawn or held, the same: " + (bSameFalls ? "yes" : "no"),
+			"a model falls for every aircraft lost (within 2), 9 hits in 10 shown, 8 parachutes in 10, as many falling or held from each group, row on as off" });
 		Checks.push_back({ Key + "the whole battle flown, at every pace", std::fabs(Off1.BattleS - On1.BattleS) < 1e-6 && std::fabs(Off1.BattleS - OffHalf.BattleS) < 1e-6,
 			std::to_string(Off1.BattleS) + ", " + std::to_string(OffHalf.BattleS) + ", " + std::to_string(On1.BattleS) + " battle seconds", "the same" });
 		Checks.push_back({ Key + "x1 with the row on is today's x1/2, frame for frame", On1.Digest == OffHalf.Digest && On1.Frames == OffHalf.Frames && On1.FellAt == OffHalf.FellAt,

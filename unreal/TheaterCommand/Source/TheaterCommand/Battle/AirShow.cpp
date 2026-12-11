@@ -4805,6 +4805,14 @@ namespace AirShow
 		return Best;
 	}
 
+	std::map<int, int> Show::LossesHeld() const
+	{
+		std::map<int, int> Yet;
+		for (const auto& [Id, B] : Bands)
+			if (B.Pending + B.Extra > 0) Yet[Id] = B.Pending + B.Extra;
+		return Yet;
+	}
+
 	const Show::Craft* Show::BoxHead(int GroupId) const
 	{
 		// (with box keep on, the lead shot down a few seconds before the drop, his slot went to the next by its cost
