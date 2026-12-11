@@ -810,7 +810,7 @@ namespace AirShow
 		 */
 		void SetStragFall(bool bOn) { bStragFall = bOn; }
 		bool StragFall() const { return bStragFall; }
-		double SagBackM = 25.0, SagDownM = 3.0, StragClearM = 60.0, StragOutMost = 8.0, StragOutPull = 0.25;
+		double SagBackM = 25.0, SagDownM = 3.0, StragClearM = 60.0, StragOutMost = 8.0, StragOutPull = 0.25, StragApartSpans = 2.5;
 		/**
 		 * Escorts fly over their bombers (Brian, 11 December 2026: "the fighters that were covering the bombers were way
 		 * out ahead, which seems not realistic. The fighters should be flying above the bombers to protect them in a
@@ -834,6 +834,9 @@ namespace AirShow
 		void SetEscortOver(bool bOn) { bEscortOver = bOn; }
 		bool EscortOver() const { return bEscortOver; }
 		double SweepAheadM = 1000.0, SweepOverM = 1500.0, SweepOutM = 1200.0, SweepSwingM = 700.0, SweepLegS = 40.0, SweepOutFrom = 30000.0, SweepOutTo = 12000.0;
+		/** (the tight combat box, LaneBusy) How near her lane's height (a little under half a stack: the next flight is
+		 * half a stack off) and how near level one out of her place holds back the next made for it. */
+		double LaneBusyM = TightStepM * 0.45, LaneBusyNear = 400.0;
 		/** The raid is flown by night (the place's night; AirFeed::Apply sets it): the bombers fly no tight box. */
 		bool bNight = false;
 		double PathSpan = 0.5, RollDamping = 0.7;
@@ -1207,6 +1210,10 @@ namespace AirShow
 			bool bRallied = false;
 			bool bTurnDone = false;   // (its lead rolled out on his heading for home: the turn is over, he closes on his place)
 			double CloseAt = -1.0;    // (SetBoxClose: the air time the bomber at the rear of the box moves up into a gap; -1: none open)
+			/** (the tight combat box in its rally, BoxFrame) Its frame as it last had a lead to fly it on: the place its
+			 * lead's slot has, its heading and way, and the air time (-1: none yet). */
+			Vec KeepZero, KeepVel;
+			double KeepFace = 0.0, KeepT = -1.0;
 		};
 
 		struct Held
@@ -1451,6 +1458,11 @@ namespace AirShow
 		/** (the tight combat box) One of the group's bombers flying her place out of its lane (across or in height), on
 		 * her way to it: a wingman moved up to lead her flight. */
 		bool LaneLeft(const Group& G) const;
+		/** (the tight combat box) One of the group's bombers out of her place, joining it or falling out of it, at the
+		 * height of the lane of its place Slot (within LaneBusyM) and within LaneBusyNear metres level of where one made
+		 * for it would come up: no other is made for it yet. Each flight's height is its own, so one joining comes up her
+		 * lane level only with her own flight. */
+		bool LaneBusy(const Group& G, int Slot, double Behind = 250.0) const;
 		/** (SetBoxClose) The tight box's gaps closed up (Reconcile, after its places are kept): the deputy into the lead's
 		 * place, and the rearmost into the foremost gap, one at a time. */
 		void CloseUp(const Group& G, Band& B, bool bAirborne);
@@ -1776,7 +1788,9 @@ namespace AirShow
 		/** The tight combat box's own frame: the place its lead's slot (0) has, and its heading. While it turns for home
 		 * (RallyFrame) that is the place slot 0 would have on its lead as he flies, wherever in the box he is: RallyFrame's
 		 * own is the lead's, and with the box's lead lost he may be a wingman's place 47 m across and 38 m back. Off the
-		 * rally, the group's own; the same then as before. */
+		 * rally, the group's own; the same then as before. In the rally with none of it left flying her place to lead it
+		 * (the last fallen out), the frame it last had flown on at its way (Band::KeepZero), never the battle's own,
+		 * kilometres off and already turned for home. */
 		bool BoxFrame(const Group& G, Vec& Zero, double& Face, Vec& Vel) const;
 		/** How fast a box's frame turns now (radians an air second): its lead's turn while it turns for home
 		 * (RallyFrame), else its heading's between the views either side of now. */
