@@ -463,6 +463,23 @@ namespace AirParts
 		}
 	}
 
+	/** (Varied shoot-downs, flyFallLooks) The same with the fall's look, 0 to 3, and its bombs aboard, for the kit whose
+	 * AirFall takes them (the art director's ruling of 15:02Z 20 November: the explosion's size, hang and fuel streaks by
+	 * the look, bigger with the bombs; the ways down, a wing, the tail, a break-up, struck, a collision, each its own);
+	 * a kit without them draws Kind as AirFall above. */
+	template <typename TKit>
+	static void AirFallLook(TKit* Kit, double Now, int32 Id, const FVector& At, const FVector& Velocity, const FString& Kind, float SpanMetres, double DeckZ, int32 Look, bool bBombs)
+	{
+		if constexpr (requires(TKit* K) { K->AirFall(0.0, 0, FVector::ZeroVector, FVector::ZeroVector, FString(), 0.0f, 0.0, 0, false); })
+		{
+			Kit->AirFall(Now, Id, At, Velocity, Kind, SpanMetres, DeckZ, Look, bBombs);
+		}
+		else
+		{
+			AirFall(Kit, Now, Id, At, Velocity, Kind, SpanMetres, DeckZ);
+		}
+	}
+
 	template <typename TKit>
 	static void AirFallMove(TKit* Kit, double Now, int32 Id, const FVector& At, const FVector& Velocity)
 	{
@@ -679,6 +696,61 @@ static bool BoxKeepOn()
 	return FLandLive::RuleNow(TEXT("flyBoxKeep"));
 }
 
+// (Brian, 11 December 2026, after a raid of the 3D bombers: "I want there to be dramatic explosions and planes being shot
+// down", "i never saw flak shoot down a plane or do any damage", "the fire from the machine guns didn't look that real",
+// "see the shell casings fall out of the machine guns") The Battle rules card's rows that change only what is shown,
+// each read once as a battle opens (-TheaterAir<Name> on, -TheaterAirNo<Name> off):
+//  - "Varied shoot-downs" (flyFallLooks): AirShow::Show::SetFallLooks, each fall's debris row by the battle's way down
+//    and look, its bombs aboard (the Fall case of PlayEffects);
+//  - "Flak that hits" (flyFlakHits): AirShow::Show::SetFlakHits, a loss to flak seen hit by its shell and told so;
+//  - "Flak by its size" (flyFlakLook): the kits' battle-fx-air-flak.json, light and medium flak each its own burst,
+//    heavy flak's smoke hanging longer;
+//  - "Gun smoke trails" (flyGunSmoke): the kits' battle-fx-air-guns.json, each gun's smoke a streak behind it;
+//  - "Falling cases" (flyGunCases): the kits' battle-fx-air-cases.json, a fighter's spent cases and links seen falling
+//    from her chutes farther off.
+static bool FallLooksOn()
+{
+	return FLandLive::RuleNow(TEXT("flyFallLooks"));
+}
+
+static bool FlakHitsOn()
+{
+	return FLandLive::RuleNow(TEXT("flyFlakHits"));
+}
+
+static bool FlakLookOn()
+{
+	return FLandLive::RuleNow(TEXT("flyFlakLook"));
+}
+
+static bool GunSmokeOn()
+{
+	return FLandLive::RuleNow(TEXT("flyGunSmoke"));
+}
+
+static bool GunCasesOn()
+{
+	return FLandLive::RuleNow(TEXT("flyGunCases"));
+}
+
+// (those rows, read into the battle's state and its flight core, and in the log as a battle opens; only with one on, so
+// that with all off the log is as it was, line for line)
+static void ShowRowsRead(FAirBattleState& S)
+{
+	S.Show.SetFallLooks(FallLooksOn());
+	S.Show.SetFlakHits(FlakHitsOn());
+	S.bFlakLook = FlakLookOn();
+	S.bGunSmoke = GunSmokeOn();
+	S.bGunCases = GunCasesOn();
+	if (!S.Show.FallLooks() && !S.Show.FlakHitsOn() && !S.bFlakLook && !S.bGunSmoke && !S.bGunCases)
+	{
+		return;
+	}
+	UE_LOG(LogTheater, Display, TEXT("Air battle: \"Varied shoot-downs\" (flyFallLooks) %s; \"Flak that hits\" (flyFlakHits) %s; \"Flak by its size\" (flyFlakLook) %s; \"Gun smoke trails\" (flyGunSmoke) %s; \"Falling cases\" (flyGunCases) %s."),
+		S.Show.FallLooks() ? TEXT("on") : TEXT("off"), S.Show.FlakHitsOn() ? TEXT("on") : TEXT("off"), S.bFlakLook ? TEXT("on") : TEXT("off"),
+		S.bGunSmoke ? TEXT("on") : TEXT("off"), S.bGunCases ? TEXT("on") : TEXT("off"));
+}
+
 // (the two rows, in the log as a battle opens: the camera in use and each row's state, for the Mac's check; only with
 // either row on, so that with both off the log is as it was, line for line)
 static void LogRows(const FAirBattleState& S)
@@ -758,6 +830,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	S.Show.SetBoxKeep(BoxKeepOn());
 	S.bSteadyEye = SteadyEyeOn();
 	LogRows(S);
+	ShowRowsRead(S);
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, S.Recording.Views.front().Groups, S.Recording.Seed);
 	S.Desk.Begin(S.Board, S.Recording.Views.front().Head.Me);
 	S.Card = S.Desk.CardOf(S.Recording.Card);
@@ -817,6 +890,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	S.Show.SetBoxKeep(BoxKeepOn());
 	S.bSteadyEye = SteadyEyeOn();
 	LogRows(S);
+	ShowRowsRead(S);
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, First.Groups, 0);
 	S.Desk.Begin(S.Board, First.Head.Me);
 	// (Release 2, the scramble offer; Brian, 24 November 2026 22:21Z: "i want every air battle playable". With the Battle
@@ -998,6 +1072,24 @@ bool AAirBattle::Open(const FString& Why)
 	// drawn behind the clouds while the eye is under them: DrawSky).
 	const TArray<TObjectPtr<USceneComponent>> BeforeAir = Root->GetAttachChildren();
 	Effects = MakeUnique<FBattleEffects>();
+	// (the Battle rules card's rows that change the recipe, ShowRowsRead: each overlay laid over both kits, the air's and
+	// the ground's, so a burst or a gun drawn by either is drawn alike; none on, the recipe as it was)
+	auto LayRows = [&S](FBattleEffects& Kit)
+	{
+		if (S.bFlakLook)
+		{
+			Kit.LayOver(TEXT("battle-fx-air-flak.json"));
+		}
+		if (S.bGunSmoke)
+		{
+			Kit.LayOver(TEXT("battle-fx-air-guns.json"));
+		}
+		if (S.bGunCases)
+		{
+			Kit.LayOver(TEXT("battle-fx-air-cases.json"));
+		}
+	};
+	LayRows(*Effects);
 	if (!Effects->Begin(Root, UnitsPerMetre, [this](const FVector& Point)
 		{
 			return FVector(Point.X, Point.Y, Stage && Stage->IsRaised() ? Stage->GroundZ(Point) : 0.0);
@@ -1033,6 +1125,7 @@ bool AAirBattle::Open(const FString& Why)
 		// while the air fight lies over them: its mesh is the one it hangs on Root.
 		TArray<TObjectPtr<USceneComponent>> Before = Root->GetAttachChildren();
 		GroundFx = MakeUnique<FBattleEffects>();
+		LayRows(*GroundFx);
 		if (GroundFx->Begin(Root, UnitsPerMetre, [this](const FVector& Point)
 			{
 				return FVector(Point.X, Point.Y, Stage && Stage->IsRaised() ? Stage->GroundZ(Point) : 0.0);
@@ -6486,7 +6579,10 @@ void AAirBattle::PlayEffects()
 			{
 				GunKits.Add(E.Key, Kit);
 				const FString* Nation = GunNations.Find(E.Key / 64); // (the gun's key names its aircraft: Key * 64 + gun)
-				AirParts::AirGun(Kit, Now, E.Key, At, World(E.Aim.X, E.Aim.Y, E.Aim.Z), WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), AirParts::Wide(E.What), static_cast<float>(E.Rate),
+				// ("Falling cases", flyGunCases: a bomber's hand-held gun, at a waist window, kept its spent cases inside;
+				// the kit throws none for "<kind>/kept", battle-fx-air-cases.json)
+				const FString GunKind = S.bGunCases && E.Text == "hand" ? AirParts::Wide(E.What) + TEXT("/kept") : AirParts::Wide(E.What);
+				AirParts::AirGun(Kit, Now, E.Key, At, World(E.Aim.X, E.Aim.Y, E.Aim.Z), WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), GunKind, static_cast<float>(E.Rate),
 				                 static_cast<float>(E.Mv * U), Nation ? *Nation : FString());
 			}
 			// The burst heard (mix.json air.gunsByCalibre): takes laid end to end while the trigger is down, each the
@@ -6872,14 +6968,41 @@ void AAirBattle::PlayEffects()
 			{
 				if (AirParts::HasAirFall(Kit) && S.Debris.Take(Now, E))
 				{
-					AirParts::AirFall(Kit, Now, E.Key, At, WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), AirParts::Wide(E.What), static_cast<float>(E.Size), World(0.0, 0.0, E.Deck).Z);
-					if (E.What == "explode")
+					if (S.Show.FallLooks())
 					{
-						BlastsTaken.Add(E.Key);
+						// (Varied shoot-downs, flyFallLooks: the way down the battle ruled, not one of three. A wing, the tail, a
+						// break-up, struck or a collision throws its own burst of torn panels and sheds a few more as it falls
+						// (air_debris.ways; the big pieces are the flight core's); blown up, its fireball, hang and fuel streaks
+						// by its look, bigger with the bombs aboard; burning or spinning, as before)
+						const bool bWay = E.Text == "wing" || E.Text == "tail" || E.Text == "breakup" || E.Text == "struck" || E.Text == "collide";
+						AirParts::AirFallLook(Kit, Now, E.Key, At, WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), AirParts::Wide(bWay ? E.Text : E.What), static_cast<float>(E.Size),
+							World(0.0, 0.0, E.Deck).Z, E.Nth, E.Part == "bay");
+						if (!bWay && E.What == "explode")
+						{
+							BlastsTaken.Add(E.Key);
+						}
+						else if (E.What == "explode")
+						{
+							// (broken up or cut in two: the core's big pieces fall from here and the model is gone, so its
+							// burst of panels is all the row throws)
+							AirParts::AirFallStop(Kit, E.Key);
+						}
+						else
+						{
+							FallsOn.Add(E.Key, Kit);
+						}
 					}
 					else
 					{
-						FallsOn.Add(E.Key, Kit);
+						AirParts::AirFall(Kit, Now, E.Key, At, WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), AirParts::Wide(E.What), static_cast<float>(E.Size), World(0.0, 0.0, E.Deck).Z);
+						if (E.What == "explode")
+						{
+							BlastsTaken.Add(E.Key);
+						}
+						else
+						{
+							FallsOn.Add(E.Key, Kit);
+						}
 					}
 				}
 			}
@@ -6919,6 +7042,18 @@ void AAirBattle::PlayEffects()
 			}
 			if (FBattleEffects* const Kit = KitAt(At))
 			{
+				// (Varied shoot-downs, flyFallLooks: one burning that blows apart on its way down blows apart by its look,
+				// as one blown up at once does, where the kit has room for its pieces; the core says so, Text "look")
+				if (E.Text == "look" && AirParts::HasAirFall(Kit))
+				{
+					AirShow::Fx Blown = E;
+					Blown.What = "explode";
+					if (S.Debris.Take(Now, Blown))
+					{
+						AirParts::AirFallLook(Kit, Now, E.Key, At, WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z), TEXT("explode"), static_cast<float>(E.Size), World(0.0, 0.0, E.Deck).Z, E.Nth, false);
+						break;
+					}
+				}
 				const FVector Velocity = WorldVector(E.Vel.X, E.Vel.Y, E.Vel.Z);
 				for (int32 K = 0; K < 4; ++K)
 				{

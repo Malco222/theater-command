@@ -112,6 +112,12 @@ struct FAirBattleState
 	 * art director pass it), read once as the battle opens: on, and flying smooth, the strategy camera is Over's;
 	 * off, AimEye's as it was (30899121's), to the byte. */
 	bool bSteadyEye = false;
+	/** The Battle rules card's rows that change only the effects kits' recipe (AAirBattle's ShowRowsRead, read once as the
+	 * battle opens; each laid over both kits in Open before they begin): "Flak by its size" (flyFlakLook,
+	 * battle-fx-air-flak.json), "Gun smoke trails" (flyGunSmoke, battle-fx-air-guns.json), "Falling cases"
+	 * (flyGunCases, battle-fx-air-cases.json). Off, the kits' recipe as it was, to the byte. ("Varied shoot-downs" and
+	 * "Flak that hits" are the flight core's: Show.FallLooks(), Show.FlakHitsOn().) */
+	bool bFlakLook = false, bGunSmoke = false, bGunCases = false;
 	/** With it on, where the player's wheel or trackpad has asked his zoom to go (AAirBattle::Zoom; -1 nowhere, the zoom
 	 * at rest) and the speed of its logarithm a second on its way there (AirDesk::Overview::ZoomEase, in AimEye). */
 	double ZoomWant = -1.0, ZoomVel = 0.0;

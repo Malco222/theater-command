@@ -246,6 +246,19 @@ namespace
 		// director pass it, then this row flips to on in one line; -TheaterAirBoxKeep turns it on for a run,
 		// -TheaterAirNoBoxKeep off. The air battle reads it once as a battle opens; it is never sent to the land rules.)
 		{ TEXT("flyBoxKeep"), TEXT("Each bomber keeps her place in her box"), TEXT("In the battle in the air, each bomber keeps her own place in her box as it loses others, and closes up gently instead of weaving across it. Off: the bombers renumber their places at each loss and weave to them, as before."), TEXT("TheaterAirNoBoxKeep"), false, TEXT("TheaterAirBoxKeep") },
+		// (The battle in the air's shoot-downs, flak and guns, release 2: Brian, 11 December 2026, after a raid of the 3D
+		// bombers: "I want there to be dramatic explosions and planes being shot down, as I don't want every air battle to
+		// be the same", "i never saw flak shoot down a plane or do any damage", "the fire from the machine guns didn't
+		// look that real also", "it would be cool to see the shell casings fall out of the machine guns on the fighters
+		// if that was realistic". Looks only, each its own row: the rules' counts and ways down are untouched (the show
+		// draws what they decided). Off here; Release2Ship.cpp ships them on. -TheaterAir<Name> turns one on for a run,
+		// -TheaterAirNo<Name> off. The air battle reads them once as a battle opens (AAirBattle's ShowRowsRead); they are
+		// never sent to the land rules.)
+		{ TEXT("flyFallLooks"), TEXT("Varied shoot-downs"), TEXT("In the battle in the air, each aircraft shot down goes the way the battle says, each its own: a fireball as big as the blast was, bigger with its bombs still aboard, with burning fuel streaking out of it; a wing or the tail torn off, a break-up or a collision with its own shower of torn panels. Off: every one throws the same debris."), TEXT("TheaterAirNoFallLooks"), false, TEXT("TheaterAirFallLooks") },
+		{ TEXT("flyFlakHits"), TEXT("Flak that hits"), TEXT("In the battle in the air, an aircraft the flak brings down is seen hit: the battery's salvo bursts round it, the shell that hits bursts beside the engine, wing or tail that then fails and its splinters strike there, and the news of the loss says flak. Off: one burst inside the aircraft, no splinters, and the news does not say flak."), TEXT("TheaterAirNoFlakHits"), false, TEXT("TheaterAirFlakHits") },
+		{ TEXT("flyFlakLook"), TEXT("Flak by its size"), TEXT("In the battle in the air, light and medium flak burst as their own smaller grey puffs that soon thin away, and only the heavy guns' shells as big black bursts. Off: every flak burst is a heavy gun's."), TEXT("TheaterAirNoFlakLook"), false, TEXT("TheaterAirFlakLook") },
+		{ TEXT("flyGunSmoke"), TEXT("Gun smoke trails"), TEXT("In the battle in the air, each firing gun trails a thin line of grey smoke behind it, as in the gun camera films. Off: small round puffs that are hard to see."), TEXT("TheaterAirNoGunSmoke"), false, TEXT("TheaterAirGunSmoke") },
+		{ TEXT("flyGunCases"), TEXT("Falling cases"), TEXT("In the battle in the air, a fighter's spent cartridge cases and links stream from under it as it fires, seen out to 90 m; a bomber's hand-held waist guns keep theirs inside. Off: seen only within 60 m, fainter, and from every gun."), TEXT("TheaterAirNoGunCases"), false, TEXT("TheaterAirGunCases") },
 		// (Japan's own tank and gun, release 2: the Japan and Pacific thread's finding of 25 November, that Japan fought
 		// in a borrowed light tank and a German howitzer. Looks only, a campaign battle's only, off until the art
 		// director and a Mac reading pass them; -TheaterLandRuleJapan turns it on for a run.)
