@@ -4,6 +4,7 @@
 // each its own air group of the battle, named as its air force named it, on its own airfield; the campaign's count is
 // the same and the battle hands every part's losses back to the group it came from.
 import { afterEach, describe, expect, it } from 'vitest';
+// @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { AirSim } from '../src/battle/air/sim';
 import { airRules, airRulesOff } from '../src/battle/air/rules';
