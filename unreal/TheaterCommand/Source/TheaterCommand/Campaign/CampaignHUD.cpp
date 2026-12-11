@@ -7555,7 +7555,8 @@ namespace
 						// it is, and OPEN. A click opens the card again for this look.
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0.0f, 0.0f, 16.0f, 0.0f)
 						[
-							Piece(SNew(SBox).WidthOverride(240.0f)
+							// (the Mac's pictures of 11 December: at 240 wide its foot read "GERMANY · ENEMY · CAPITA": it grows to fit)
+							Piece(SAssignNew(TownTab, SBox).MinDesiredWidth(220.0f)
 							.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsTownTucked() ? EVisibility::Visible : EVisibility::Collapsed; })
 							[
 								SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0.0f)).IsFocusable(false)
@@ -11242,7 +11243,16 @@ namespace
 							ShowBrush->DrawAs = ESlateBrushDrawType::Image;
 						}
 						ShowBrush->SetResourceObject(Stand);
+						// (Release 2, tc.UI.CalmLook; the Mac's pictures of 11 December: with the town card opened again beside
+						// the army looked at, the reported card fell to a third row below the tray's foot.) There the turning
+						// model stands down: the garrison's own card has its picture, and the reported card keeps the first row.
+						const bool bReportedHere = Army.bLook && Controller->GetArmyTray().Cards.ContainsByPredicate([](const FTrayCard& Each) { return Each.ReportedCorps > 0; });
 						AddCard(SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(5.0f))
+							.Visibility_Lambda([this, bReportedHere]()
+							{
+								const bool bTownBeside = bReportedHere && Controller.IsValid() && Controller->GetRegionPanel().bVisible && !Controller->IsTownTucked();
+								return bTownBeside ? EVisibility::Collapsed : EVisibility::Visible;
+							})
 							[
 								SNew(SVerticalBox)
 								+ SVerticalBox::Slot().AutoHeight()[SNew(SPortrait).Picture(ShowBrush).Size(FVector2D(194.0, 120.0))]
@@ -12211,7 +12221,9 @@ namespace
 			// (The Mac's pictures, 8 December 2026: beside a town's panel the rows ran under the small map and grew up over it
 			// and its buttons. They stop 12 short of it now, and fold to another row there.)
 			const bool bPanel = Controller.IsValid() && Controller->GetRegionPanel().bVisible;
-			const float Room = static_cast<float>(BoardRight()) - 24.0f - 28.0f - 12.0f - (bPanel ? 406.0f : 0.0f);
+			// (release 2, tc.UI.CalmLook: the panel folded to its tab takes only the tab's room)
+			const float Beside = !bPanel ? 0.0f : Controller->IsTownTucked() && TownTab.IsValid() ? static_cast<float>(TownTab->GetDesiredSize().X) + 16.0f : 406.0f;
+			const float Room = static_cast<float>(BoardRight()) - 24.0f - 28.0f - 12.0f - Beside;
 			return FMath::Max(320.0f, FMath::Min(Natural + 2.0f, Room)); // (+2: a hair, so a row that just fits is not folded by rounding)
 		}
 
@@ -22724,11 +22736,11 @@ namespace
 			return SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(9.0f, 7.0f, 12.0f, 8.0f)).ToolTipText(FText::FromString(Tip))
 				[
 					SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 0.0f, 11.0f, 0.0f)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 0.0f, 9.0f, 0.0f)
 					[
 						SNew(SBorder).BorderImage(&TownLook().Well).Padding(FMargin(1.0f))
 						[
-							SNew(SBox).WidthOverride(76.0f).HeightOverride(46.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							SNew(SBox).WidthOverride(54.0f).HeightOverride(46.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)
 							[
 								SNew(STextBlock).Text(FText::FromString(TEXT("?"))).Font(Font(TEXT("Bold"), 24)).ColorAndOpacity(Amber)
 							]
@@ -23552,6 +23564,7 @@ namespace
 		TSharedPtr<SVerticalBox> UnitBoardBox;
 		bool bUnitBoardUp = false;
 		TSharedPtr<SWrapBox> CardsWrap;
+		TSharedPtr<SBox> TownTab; // (release 2, tc.UI.CalmLook) the province's card folded to a tab
 		bool bWrapCards = false;
 		TSharedPtr<SHorizontalBox> TrayFigures;
 		// (tc.UI.TownCard) The building chosen on the town card, for the plot and the town it was chosen on: the card
