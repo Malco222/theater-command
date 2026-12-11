@@ -12621,7 +12621,9 @@ namespace
 			const FBox2D Orders = InFrame(TrayOrders);
 			// (where the row starts: read where it stands; before its first frame, the tray's margin and padding, beside the panel if it is up)
 			const double Left = Orders.bIsValid ? Orders.Min.X : 24.0 + 18.0 + (bPanel ? 366.0 : 0.0);
-			return static_cast<float>(FMath::Max(320.0, BoardRight() - 10.0 - 2.0 - Left));
+			// (the Mac's pictures of 11 December 2026: the tray still stood 9 from the small map, inside CardRowsHigh's 12, so
+			// its rows were cut to a strip: 6 more of margin keeps it clear)
+			return static_cast<float>(FMath::Max(320.0, BoardRight() - 10.0 - 8.0 - Left));
 		}
 
 		/** (tc.UI.UnitBoard) How wide the army's rows of cards stand: the cards laid end to end, or the room the screen has, whichever is less. */
@@ -12660,7 +12662,9 @@ namespace
 			const double High = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y : 900.0;
 			float Most = FMath::Max(260.0f, static_cast<float>((High > 200.0 ? High : 900.0) * 0.5));
 			const FBox2D Small = InFrame(SmallMapPiece), Held = InFrame(TrayPiece), Rows = InFrame(CardRowsBox);
-			if (Small.bIsValid && Held.bIsValid && Rows.bIsValid && Held.Max.X > Small.Min.X - 12.0)
+			// (the Mac's pictures of 11 December 2026: a tray that stands clear of the small map, if only just, keeps its rows
+			// tall; only one that truly reaches in under it gives them up)
+			if (Small.bIsValid && Held.bIsValid && Rows.bIsValid && Held.Max.X > Small.Min.X - 2.0)
 			{
 				const double Above = Rows.Min.Y - Held.Min.Y, Below = Held.Max.Y - Rows.Max.Y;
 				Most = FMath::Min(Most, static_cast<float>(FMath::Max(110.0, Held.Max.Y - (Small.Max.Y + 10.0) - Above - Below)));

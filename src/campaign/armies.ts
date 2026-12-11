@@ -345,7 +345,7 @@ function characters(id: number, n: number, salt: string): number[] {
   return top > 0 ? off.map((x) => x / top) : off;
 }
 
-const stripesOf = (xp: number): number => {
+export const stripesOf = (xp: number): number => {
   let k = 0;
   STORIES.grades.forEach(([from], i) => { if (xp >= from) k = i; });
   return k;
