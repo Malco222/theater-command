@@ -374,6 +374,8 @@ namespace AirShow
 					}
 				}
 			}
+			// (the rules' aces: the first ace a view names for a group is the one painted on its first aircraft)
+			if (!G.AceName.empty()) PaintedAce.emplace(Pair.first, G.AceName);
 			Now[Pair.first] = G;
 		}
 		if (B)
@@ -1013,9 +1015,24 @@ namespace AirShow
 			// behind the one before, as the bombers' boxes fly (AR2, the view's extra.boxes): a big group is a stream,
 			// never one line abreast growing with it. Each box is laid out alike.
 			constexpr int FighterBox = 20;
-			const int Trail = Slot / FighterBox;
-			Slot %= FighterBox;
+			// (The rules' tactical units, the Battle rules card's row flyRealUnits; the rules helper's item 19 of Brian's
+			// list of 11 December 2026: "the fighter wings are too big with 100 fighters". A group the rules send with its
+			// squadrons, extra.squad, flies as them: each squadron its models (SquadOf), laid as a box below, the second
+			// to the right and behind, stepped up, the third to the left and higher, the next three behind those, as a
+			// Gruppe's Staffeln or a fighter group's squadrons flew in to an attack. Without it, the boxes of 20 as before.)
+			const int Unit = G.SquadOf > 0 ? G.SquadOf : FighterBox;
+			const int Trail = Slot / Unit;
+			Slot %= Unit;
 			Bk = Trail * 4.5;
+			double SqR = 0.0, SqH = 0.0;
+			if (G.SquadOf > 0)
+			{
+				const int Col = Trail % 3, Row = Trail / 3;
+				static const double Across[3] = { 0.0, 6.5, -6.5 };
+				SqR = Across[Col];
+				Bk = Row * 5.0 + (Col > 0 ? 2.5 : 0.0);
+				SqH = Col * 10.0 + Row * 5.0;
+			}
 			if (G.Form == "line")
 			{
 				// Fours in line astern, the fours abreast.
@@ -1042,6 +1059,11 @@ namespace AirShow
 				Rt = (Three[K][0] + (V % 2 == 0 ? -1.0 : 1.0) * ((V + 1) / 2) * 1.5) * Tight;
 				Bk += (Three[K][1] + V * 0.3) * Tight;
 				Hi = Three[K][2] + V * 0.5;
+			}
+			if (G.SquadOf > 0)
+			{
+				Rt += SqR;
+				Hi += SqH;
 			}
 		}
 		double Loose = G.Box == "loose" ? 1.5 : G.Box == "broken" ? 2.2 : 1.0;
@@ -1133,6 +1155,7 @@ namespace AirShow
 		}
 		C.LastP = At;
 		Members[C.Group].push_back(C.Key);
+		FirstOf.emplace(C.Group, C.Key);
 		return Crafts[C.Key] = C;
 	}
 
@@ -5040,13 +5063,45 @@ namespace AirShow
 
 	int Show::PickToFall(const Event& E, int Victim)
 	{
+		// (Release 2, the rules' aces, the Battle rules card's row flyAces; Brian's item 22 of 11 December 2026: "see them
+		// perform and watch how they do and if they survive the battle".) A group's first aircraft wears its ace's name and
+		// victories (AAirBattle AceLead). The loss the rules say was that ace (extra.aceDown) is that aircraft, while it
+		// flies; while he lives, any other loss of the group is another of its aircraft, while another is left. So the
+		// painted aircraft goes down when, and only when, the dispatches say he did. A group no view named an ace for
+		// (every older recording, the row off) has no painted aircraft, and nothing here moves.
+		int AceKey = -1;
+		const auto Painted = PaintedAce.find(E.Unit);
+		const bool bHis = Painted != PaintedAce.end() && !E.AceDown.empty() && E.AceDown == Painted->second && E.Models > 0;
+		const auto Gone = AceGone.find(E.Unit);
+		if (Painted != PaintedAce.end() && Gone == AceGone.end())
+		{
+			const auto First = FirstOf.find(E.Unit);
+			const Craft* L = First != FirstOf.end() ? Find(First->second) : nullptr;
+			if (L && L->Group == E.Unit && Live(*L)) AceKey = L->Key;
+			if (bHis)
+			{
+				// (his, even on his way home, hit or his guns empty: he is caught there)
+				const bool bTake = L && L->Group == E.Unit && (AceKey >= 0 || L->Doing == Role::Home);
+				AceGone[E.Unit] = bTake ? L->Key : -1;
+				if (bTake) return L->Key;
+				AceKey = -1;
+			}
+		}
+		else if (bHis && Gone != AceGone.end() && Gone->second >= 0)
+		{
+			// (his loss asked for again, held a frame for its own guns to stop: the same aircraft, while it is not yet falling)
+			const Craft* L = Find(Gone->second);
+			if (L && L->Group == E.Unit && (Live(*L) || L->Doing == Role::Home)) return L->Key;
+		}
+		const bool bSpareAce = AceKey >= 0 && LiveOf(E.Unit).size() > 1;
 		// (the one the burst that carried this loss struck)
-		if (Victim >= 0)
+		if (Victim >= 0 && !(bSpareAce && Victim == AceKey))
 		{
 			const Craft* V = Find(Victim);
 			if (V && V->Group == E.Unit && Live(*V)) return Victim;
 		}
 		std::vector<int> Keys = LiveOf(E.Unit);
+		if (bSpareAce) Keys.erase(std::remove(Keys.begin(), Keys.end(), AceKey), Keys.end());
 		if (Keys.empty()) return -1;
 		if (E.Strag >= 0)
 		{
@@ -6172,6 +6227,7 @@ namespace AirShow
 				More.Text.clear();
 				// (the bomber the battle named is the first: the rest are others of the group)
 				More.BomberArt = -1;
+				More.AceDown.clear();
 				for (int K = 1; K < E.Models; ++K)
 				{
 					const int Next = PickToFall(More, -1);

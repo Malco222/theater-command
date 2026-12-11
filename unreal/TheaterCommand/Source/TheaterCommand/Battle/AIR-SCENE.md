@@ -2358,3 +2358,23 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    meeting, the clock dropping from x10 with no leap; following a squadron through the fight, a click on the sky, its
    last aircraft shot down; a lock on a bomber and on a fighter, a full turn round each, zoom in to the clearance and
    out, one followed down; each row off (`-TheaterAirNo...`) as before.
+**The air rules rows in the scene (the air rules helper, release 2; Brian's list of 11 December 2026, items 19, 21 and
+22).** Three rows of the Battle rules card change what the rules count, not only what the scene shows: "Fighters fly in
+their real units" (flyRealUnits), "Every battle has its day" (flyDayLuck) and "Aces and veteran crews" (flyAces), off
+on the card, ON in Release2Ship.cpp. AAirBattle::BeginLiveCall tells the rules all three before a battle in the air
+opens (TC.airRules; with all off nothing is sent that the rules read, and the log is as it was). What the scene does
+with what they send (nothing of it is in any recording today, so every golden stands):
+- A fighter group's squadrons (view extra.squad, AirFeed into Group SquadOf and SquadNames): SlotOf lays the group as
+  squadrons of SquadOf models, the second to the right, a little back and stepped up, the third to the left and higher,
+  the next three behind, instead of boxes of 20. A Gruppe of 40 at Bremen is three Staffeln of seven models.
+- A box's veteran crews still flying (extra.vets) and a fighter group's ace (extra.ace, item 44) on its desk tag:
+  "41 aircraft, ace Hptm. Werner Wendt (22)", "16 aircraft, 5 veteran crews".
+- The rules' lines 'air:day' (the cloud, a controller, a rendezvous, the leaders), 'air:ace' (an ace scores or falls)
+  and 'air:vet' (a veteran crew's gunners score, or the crew goes down) are dispatches like any other.
+- An ace's painted aircraft (item 44: his group's first) flies while the rules say he lives: PickToFall gives every
+  other loss of his group to another of its aircraft while another is left. The loss the rules say was his (air:lost
+  extra.aceDown, his name; the rules make it take a model) takes his aircraft, even on its way home, so it goes down
+  when, and only when, the dispatch says he did. The models each group loses are the same as without an ace
+  (air_ace_fall_probe in run.sh, which gives an ace to every fighter group of each recording: Bremen, Oahu and Midway,
+  where two of the nine groups' first aircraft fell for a common pilot's loss before). Look for, with flyAces on in a
+  campaign raid against a group with a record: his marks never go down with an aircraft unless the dispatch names him.

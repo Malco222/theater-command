@@ -856,6 +856,20 @@ static void ShowRowsRead(FAirBattleState& S)
 		S.bGunSmoke ? TEXT("on") : TEXT("off"), S.bGunCases ? TEXT("on") : TEXT("off"));
 }
 
+// (Release 2, the rules helper's items 19, 21 and 22 of Brian's list of 11 December 2026.) The Battle rules card's three
+// air rules rows, which the rules count, not the show: "Fighters fly in their real units" (flyRealUnits; -TheaterAirRealUnits
+// on, -TheaterAirNoRealUnits off), "Every battle has its day" (flyDayLuck; -TheaterAirDayLuck, -TheaterAirNoDayLuck) and
+// "Aces and veteran crews" (flyAces; -TheaterAirAces, -TheaterAirNoAces). Read once as a battle opens and told to the
+// rules before it starts (TC.airRules, src/battle/air/rules.ts): the battle is fought to its end by the rules it opened
+// with. A rules bundle without TC.airRules answers an error, which is logged, and the battle opens as before.
+static FString AirRulesArgs()
+{
+	const bool bUnits = FLandLive::RuleNow(TEXT("flyRealUnits"));
+	const bool bDay = FLandLive::RuleNow(TEXT("flyDayLuck"));
+	const bool bAces = FLandLive::RuleNow(TEXT("flyAces"));
+	return FString::Printf(TEXT("[{\"units\":%s,\"day\":%s,\"aces\":%s}]"), bUnits ? TEXT("true") : TEXT("false"), bDay ? TEXT("true") : TEXT("false"), bAces ? TEXT("true") : TEXT("false"));
+}
+
 // (the two rows, in the log as a battle opens: the camera in use and each row's state, for the Mac's check; only with
 // either row on, so that with both off the log is as it was, line for line)
 static void LogRows(const FAirBattleState& S)
@@ -1075,6 +1089,20 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 		return false;
 	}
 	FString Reply, Error;
+	// (the Battle rules card's air rules rows, told to the rules before the battle opens: AirRulesArgs)
+	{
+		const FString RulesArgs = AirRulesArgs();
+		FString RulesReply, RulesError;
+		if (!Session->CallBattle(TEXT("airRules"), RulesArgs, RulesReply, RulesError))
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Air battle: the rules were not told the Battle rules card's air rules (%s): %s"), *RulesArgs, *RulesError);
+		}
+		else if (RulesArgs.Contains(TEXT("true")))
+		{
+			// (in the log only with a row on, for the Mac's check, so that with all three off the log is as it was)
+			UE_LOG(LogTheater, Display, TEXT("Air battle: the air rules %s (flyRealUnits, flyDayLuck, flyAces): the rules answer %s"), *RulesArgs, *RulesReply);
+		}
+	}
 	if (!Session->CallBattle(Function, ArgumentsJson, Reply, Error))
 	{
 		UE_LOG(LogTheater, Warning, TEXT("Air battle: TC.%s failed: %s"), *Function, *Error);

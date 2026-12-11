@@ -576,6 +576,9 @@ namespace
 		static const TSet<FString> Own = {
 			TEXT("customOffer"), TEXT("customArmy"), TEXT("customCheck"), TEXT("customLook"), TEXT("customWhy"), TEXT("customAirStart"),
 			TEXT("battleTick"), TEXT("battleSpeed"), TEXT("battleOrder"), TEXT("battleView"), TEXT("battleEnd"),
+			// (the air rules helper, 11 December 2026: the Battle rules card's air rules rows, told to the rules as any air
+			// battle opens, a battle of your own too (AAirBattle::BeginLiveCall, TC.airRules); it touches no war)
+			TEXT("airRules"),
 		};
 		return Own.Contains(Function);
 	}
