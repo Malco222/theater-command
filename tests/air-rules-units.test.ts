@@ -140,6 +140,10 @@ describe("the 3D game's side (Unreal-only files, read as text: they cannot be bu
     expect(at).toBeGreaterThan(0);
     expect(at).toBeLessThan(start);
     expect(sky).toContain('[{\\"units\\":%s,\\"day\\":%s,\\"aces\\":%s}]');
+    // A battle of your own opens with no war running: the call must be among those answered then.
+    const own = src('Campaign/CampaignSession.cpp');
+    const set = own.slice(own.indexOf('bool IsOwnBattle('), own.indexOf('return Own.Contains(Function);'));
+    expect(set).toContain('TEXT("airRules")');
   });
   it("the show reads a group's squadrons and a box's veteran crews", () => {
     const feed = src('Battle/AirFeed.cpp');
