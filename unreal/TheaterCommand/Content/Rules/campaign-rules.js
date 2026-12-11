@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of fb11c7492 2026-12-11. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 787281c5a 2026-12-11. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -56360,7 +56360,8 @@
     if (up.length) out.push(`Aces: ${list6(up.map((a) => `${a.name} (${a.group}) ${a.scored ? `shot down ${a.scored}, now ${a.kills}` : `scored nothing, still ${a.kills}`}${a.fell ? ", shot down but safe" : ""}`))}.`);
     const dead = o.aces.filter((a) => a.fell && !a.back);
     if (dead.length) out.push(`Killed: ${list6(dead.map((a) => `${a.name} (${a.group}), ${a.kills} victories`))}.`);
-    if (o.vets.flew) out.push(`Veteran crews: ${o.vets.flew} flew, ${o.vets.flew - o.vets.lost.length} came home${o.vets.lost.length ? `; lost ${list6(o.vets.lost)}` : ""}.`);
+    const shot = o.vets.shot ? `, their gunners shot down ${o.vets.shot}` : "";
+    if (o.vets.flew) out.push(`Veteran crews: ${o.vets.flew} flew, ${o.vets.flew - o.vets.lost.length} came home${shot}${o.vets.lost.length ? `; lost ${list6(o.vets.lost)}` : ""}.`);
     return out;
   }
 
@@ -114115,14 +114116,25 @@
         }
       }
     }
-    /** (Switch 'aces') A group's ace on its lead aircraft: its best living one, his victories now, and whose (those before this battle counted as the enemy's of today's). */
+    /**
+     * (Switch 'aces') A group's ace on its lead aircraft: its best living one by his record before the battle (so the one
+     * painted stays the one painted while he lives, AirShow PickToFall), his victories now, and whose (those before this
+     * battle counted as the enemy's of today's).
+     */
     aceView(u) {
-      const a = (this.aces.get(u.id) ?? []).filter((x) => !x.fell).sort((x, y) => y.kills + y.scored - (x.kills + x.scored))[0];
+      const a = (this.aces.get(u.id) ?? []).filter((x) => !x.fell).sort((x, y) => y.kills - x.kills)[0];
       if (!a) return {};
       const foe = this.ticket[u.side === "att" ? "def" : "att"].nat;
       const by2 = { ...a.by };
       by2[foe] = (by2[foe] ?? 0) + a.kills;
       return { ace: { name: a.name, kills: a.kills + a.scored, by: by2 } };
+    }
+    /** (Switch 'aces') A box's veteran crews still in its formation. */
+    vetsFlying(b) {
+      const B3 = this.seated.get(b.id);
+      if (!B3) return 0;
+      const tour = ACES.vet.from * tourOf(b.nat);
+      return B3.form.filter((k) => B3.all[k].crew >= tour).length;
     }
     /** (Switch 'aces') What the battle hands back of its aces and veteran crews, and the after card's lines on them. */
     acesBack() {
@@ -114131,18 +114143,20 @@
         const u = this.unit(id);
         for (const a of list6) seen2.push({ corps: a.corps, slot: a.slot, name: a.name, scored: a.scored, fell: a.fell, back: a.back, group: subjectOf(u.name).whom, kills: a.kills + a.scored });
       }
-      let flew = 0;
+      let flew = 0, shot = 0;
       const lost = [];
       for (const [id, n] of this.vets) {
         flew += n;
         const u = this.unit(id), B3 = this.seated.get(id);
         if (!B3) continue;
+        const tour = ACES.vet.from * tourOf(u.nat);
         for (const k of B3.fell) {
           const b = B3.all[k];
-          if (b.crew >= ACES.vet.from * tourOf(u.nat)) lost.push(b.name ? `${b.name} (${b.crew} ${B3.flown}s)` : `a crew of ${b.crew} ${B3.flown}s`);
+          if (b.crew >= tour) lost.push(b.name ? `${b.name} (${b.crew} ${B3.flown}s)` : `a crew of ${b.crew} ${B3.flown}s`);
         }
+        for (const [k, by2] of B3.shot) if (B3.all[k].crew >= tour) shot += Object.values(by2).reduce((t, x) => t + x, 0);
       }
-      return { seen: seen2.map(({ corps, slot, name, scored, fell: fell2, back }) => ({ corps, slot, name, scored, fell: fell2, back })), told: aceLines({ aces: seen2, vets: { flew, lost } }) };
+      return { seen: seen2.map(({ corps, slot, name, scored, fell: fell2, back }) => ({ corps, slot, name, scored, fell: fell2, back })), told: aceLines({ aces: seen2, vets: { flew, lost, shot } }) };
     }
     /** The boxes (a fighter group's squadrons) its models fly in now (AR2). */
     boxesOf(u) {
@@ -114154,10 +114168,10 @@
      * model that falls; one that was not shown brings none down. It keeps one model while it has an aircraft left, and
      * none once it has none: the last loss brings down whatever is left. At one model an aircraft it is the aircraft left.
      */
-    modelsAfter(u, s) {
+    modelsAfter(u, s, ace = false) {
       if (u.n <= 0) return 0;
       const fell2 = u.figures0 - u.figures, owed = Math.floor((u.n0 - u.n) / u.per + 0.5);
-      const down = s ? this.stragShown.delete(s.id) ? 1 : 0 : owed > fell2 ? 1 : 0;
+      const down = s ? this.stragShown.delete(s.id) ? 1 : 0 : owed > fell2 || ace && owed >= fell2 ? 1 : 0;
       return Math.max(1, u.figures - down);
     }
     /**
@@ -115077,7 +115091,7 @@
           const ace = this.aceRng ? this.aceLoss(u, by2, fall2.back) : void 0;
           const alt = s ? Math.max(0, this.shownAlt(u) - s.down) : this.shownAlt(u);
           const before = u.figures;
-          u.figures = this.modelsAfter(u, s);
+          u.figures = this.modelsAfter(u, s, !!ace?.fell);
           lost.push({ u, fall: fall2, by: by2, s, alt, fid: this.fid++, seat: seat5, gun: gun2, models: before - u.figures, ...ace ? { ace } : {} });
         }
         if (this.show && owed > 0 && u.n > 0) hit.push([u, owed, due]);
@@ -115166,7 +115180,7 @@
         const loud = fall2.how === "explode" || fall2.how === "breakup" || fall2.how === "collide";
         const B3 = L3.seat >= 0 ? this.seated.get(u.id) : void 0;
         const named5 = { ...B3 ? { bomber: toldOf(B3, L3.seat) } : {}, ...L3.gun ? { gunner: { box: L3.gun[0], ...toldOf(this.seated.get(L3.gun[0]), L3.gun[1]) } } : {} };
-        this.say("air:lost", u, text, { ...fall2, air: u.air, alt: L3.alt, models: L3.models, ...fall2.chutes ? { chuteCue: C4.chutes } : {}, ...who, ...named5 }, loud ? C4.explode : C4.down);
+        this.say("air:lost", u, text, { ...fall2, air: u.air, alt: L3.alt, models: L3.models, ...fall2.chutes ? { chuteCue: C4.chutes } : {}, ...who, ...named5, ...L3.ace?.fell ? { aceDown: L3.ace.fell.name } : {} }, loud ? C4.explode : C4.down);
         if (this.aceRng) this.aceSay(L3);
         if (B3 && L3.seat < SKY.named.lines && B3.all[L3.seat].name && B3.all[L3.seat].missions >= B3.told) {
           const b = B3.all[L3.seat];
@@ -115496,11 +115510,26 @@
       const box = this.unit(by2), B3 = this.seated.get(by2);
       const pool = B3.form.length ? B3.form : box.strag.map((s) => this.stragSeat.get(s.id)).filter((k2) => k2 !== void 0);
       if (!pool.length) return null;
-      const k = pool[this.gunRng.int(pool.length)];
+      const k = this.vets.has(box.id) ? this.vetGunner(B3, box, pool) : pool[this.gunRng.int(pool.length)];
       const got = B3.shot.get(k) ?? {};
       got[u.nat] = (got[u.nat] ?? 0) + 1;
       B3.shot.set(k, got);
       return [box.id, k];
+    }
+    /**
+     * (Switch 'aces') Which bomber's gunners got a fighter in a box with veteran crews: a veteran crew's gunners at
+     * 1 + ACES.vet.guns times a green crew's, the very share by which they make the box shoot harder (layAces), so the
+     * box's kills are its crews' as they shot. From the gunners' own stream; with the switch off it is never called.
+     */
+    vetGunner(B3, box, pool) {
+      const V = ACES.vet, tour = V.from * tourOf(box.nat);
+      const w = (k) => B3.all[k].crew >= tour ? 1 + V.guns : 1;
+      let x = this.gunRng.next() * pool.reduce((t, k) => t + w(k), 0);
+      for (const k of pool) {
+        x -= w(k);
+        if (x < 0) return k;
+      }
+      return pool[pool.length - 1];
     }
     /** Where a straggler is: behind its box along its heading, and below it. */
     stragAt(b, s) {
@@ -115576,8 +115605,8 @@
         // seconds of it left in 'holdLeft'; between passes 'holdIn' is the air seconds until the next, SKY.flak.hold).
         flak: u.side === "att" && this.place.gunLoss > 0 && !done && !away(u) && !this.held.has(u.id) && dist(u.x, u.y, SKY.target.x, SKY.target.y) <= SKY.flakR ? SKY.flak.kinds[this.shownBand(u)] : [],
         ...this.heldLook(u, done),
-        // (Switch 'aces') The veteran crews flying in it, for its tag.
-        ...this.vets.has(u.id) ? { vets: this.vets.get(u.id) } : {}
+        // (Switch 'aces') The veteran crews flying in it now, for its tag: 0 once the last of them is down or out of it.
+        ...this.vets.has(u.id) ? { vets: this.vetsFlying(u) } : {}
       };
     }
     /**
