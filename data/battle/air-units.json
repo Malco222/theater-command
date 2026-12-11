@@ -1,0 +1,22 @@
+{
+  "_about": "How each air force flew its fighters into a fight (the rules helper, item 19 of Brian's list of 11 December 2026: \"the fighter wings are too big with 100 fighters\"; src/battle/air/squadrons.ts, switch 'units'). The campaign keeps its fighters in air groups of up to 250 aircraft (airwar.json groups.most, the commands of air.json split by ruling 220's ladders), and those counts stand: what changes is how they come up. With the switch on, a campaign group of more than one and a half of its air force's tactical groups comes into an air battle as several of them, each with its own name, its own airfield on the board and its own fight; it never comes as one block of 100 or 160. 'group' is the aircraft a tactical group put into the air (the unit that took off and fought together: a Gruppe, a wing, a group, a regiment, a sentai); 'sq' the aircraft of one of its squadrons in the air (a Staffel, a squadron, a squadriglia, a chutai, an eskadrilya), which the 3D game lays as one formation of its fours or threes; 'word' and 'sqWord' what the air force called them. Figures are the organisational figures of the standard histories (L, as read, not measured by the helper): Luftwaffe Staffel about 12 in the air, Gruppe three Staffeln and the Stab, 30 to 40 (Murray, Strategy for Defeat, 1983, app. 1; the Schwarm of four and the Rotte of two); RAF squadron 12 in the air of 16 to 20 on strength, wing three squadrons, 36 (Bungay, The Most Dangerous Enemy, 2000; the Duxford and Biggin Hill wings); USAAF squadron 16 in the air in four flights of four, group three squadrons, 48, with A and B groups flown when a group had 75 or more (Maurer, Air Force Combat Units of World War II, 1961; Freeman, The Mighty Eighth War Diary, 1981); VVS regiment 20 to 40 after the cuts of August 1941, its eskadrilyas of 9 to 12, flying as a strike group and a cover group (Hardesty, Red Phoenix, 1982); Regia Aeronautica squadriglia 9 to 12, gruppo two or three of them, about 27 (Shores, Regia Aeronautica, 1976); Japanese army sentai three chutai, about 36, navy fighter units in chutai of 9 (Hata and Izawa, Japanese Naval Aces and Fighter Units, 1989); Armee de l'Air groupe de chasse two escadrilles, about 26; Flygvapnet flottilj three divisioner of about 12; Finnish lentolaivue three or four flights, about 24. A nation not listed flies '_default'. G for the split rule itself (1.5 tactical groups), M for the figures.",
+  "split": 1.5,
+  "nations": {
+    "_default": { "group": 36, "sq": 12, "word": "Group", "sqWord": "Squadron" },
+    "GER": { "group": 40, "sq": 12, "word": "Gruppe", "sqWord": "Staffel" },
+    "UK": { "group": 36, "sq": 12, "word": "Wing", "sqWord": "Squadron" },
+    "CAN": { "group": 36, "sq": 12, "word": "Wing", "sqWord": "Squadron" },
+    "AUS": { "group": 36, "sq": 12, "word": "Wing", "sqWord": "Squadron" },
+    "NZL": { "group": 36, "sq": 12, "word": "Wing", "sqWord": "Squadron" },
+    "SAF": { "group": 36, "sq": 12, "word": "Wing", "sqWord": "Squadron" },
+    "USA": { "group": 48, "sq": 16, "word": "Group", "sqWord": "Squadron" },
+    "SOV": { "group": 32, "sq": 10, "word": "Group", "sqWord": "Eskadrilya" },
+    "ITA": { "group": 27, "sq": 9, "word": "Gruppo", "sqWord": "Squadriglia" },
+    "JAP": { "group": 36, "sq": 12, "word": "Sentai", "sqWord": "Chutai" },
+    "FRA": { "group": 26, "sq": 13, "word": "Groupe", "sqWord": "Escadrille" },
+    "VIC": { "group": 26, "sq": 13, "word": "Groupe", "sqWord": "Escadrille" },
+    "SWE": { "group": 36, "sq": 12, "word": "Flottilj", "sqWord": "Division" },
+    "FIN": { "group": 24, "sq": 8, "word": "Lentolaivue", "sqWord": "Lentue" },
+    "POL": { "group": 20, "sq": 10, "word": "Dywizjon", "sqWord": "Eskadra" }
+  }
+}

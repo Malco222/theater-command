@@ -66,6 +66,15 @@ export const SKY = {
   /** Bomber boxes fly as one stream, side by side this many metres apart. */
   stream: 1_500,
   /**
+   * (Switch 'units', squadrons.ts) Where a defending campaign group's tactical groups stand on the board: each on its own
+   * field, 'arc' radians apart round the target along the ring its group's field stands on, and 'step' metres nearer
+   * and farther by turns (the board squeezes a field's real distance five times, SKY.fields, so a fifth of a radian at
+   * 25 km is a field some 25 km from the next, as a Geschwader's Gruppen were based); a fleet's own cover 'abreast'
+   * metres apart over its ships; none nearer the board's edge than 'edge'. G: laid to the record's spacing of Gruppen
+   * fields, not measured.
+   */
+  parts: { arc: 0.2, step: 2_000, abreast: 1_500, edge: 2_000 },
+  /**
    * Flak by height: the low band takes the most, the high the least. Fighters take this share of what bombers do.
    * kinds (shown only): the guns that reach each band, for the effects kit's AirFlak bursts round a box on its run in
    * (the art director's flak brief, sections 3 and 4): light guns reach the low band only, medium the low and middle,

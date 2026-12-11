@@ -19,6 +19,8 @@ import { ShipBook, splitWings } from './ships';
 import { TroopBook, TROOPS, type MarkNews, type MarkWhat } from './troops';
 import { coolOf, crewOf, fateOf, fighterEngines, freshMemory, hitOf, kindOf, ramShare, seaAt, type FateMemory, type Scene } from './fates';
 import { bomberGuns, fighterGuns, type GunKind } from './guns';
+import { airRules, type AirRule } from './rules';
+import { splitUnits, squadOf } from './squadrons';
 import type { AirAim, AirHitWho, AirJob, AirOutcome, AirPlace, AirUnit, BomberTold, Fall, FallHow, Straggler } from './types';
 import type { BomberSeat } from '../../campaign/types';
 import { afterWords, bombWorth, railChanceOf, ruinChanceOf, staffHow, troopCutOf } from '../../campaign/airfought';
@@ -262,6 +264,12 @@ export class AirSim implements BattleSim<AirUnit> {
    */
   private after = new Map<number, number>();
   private skill = new Map<number, number>();
+  /**
+   * The air battle's own rule switches as the battle began (rules.ts; the rules helper's items 19, 21 and 22 of Brian's
+   * list of 11 December 2026): read once, so a battle is fought to its end by the rules it opened with. All off, the
+   * battle is the one it always was.
+   */
+  readonly rules: Record<AirRule, boolean>;
 
   constructor(ticket: FieldTicket<AirPlace>, opts: { show?: boolean; look?: number } = {}) {
     this.ticket = ticket;
@@ -269,6 +277,7 @@ export class AirSim implements BattleSim<AirUnit> {
     this.show = opts.show ?? true;
     this.look = Math.max(1, opts.look ?? SKY.look.all);
     this.when = ticket.place.when ?? { year: 1939, month: 8 };
+    this.rules = airRules();
     this.rng = new Rng(ticket.seed);
     this.fallRng = this.rng.fork(7);
     this.lossRng = this.rng.fork(11);
@@ -328,6 +337,10 @@ export class AirSim implements BattleSim<AirUnit> {
         if (kind === 'ftr') this.skill.set(u.id, Math.round(clamp01(SKY.pilots.base + SKY.pilots.leader * f.xp + SKY.pilots.ready * f.org) * 100) / 100);
       }
     }
+    // (Switch 'units', squadrons.ts; Brian, 11 December 2026: "the fighter wings are too big with 100 fighters") A
+    // campaign fighter group bigger than one and a half of its air force's tactical groups comes up as its Gruppen,
+    // wings or groups, each its own air group of the battle; the count is the campaign's.
+    if (this.rules.units) this.spreadParts(splitUnits(this.units, (n) => this.drawn('ftr', n), () => id++));
     // A strike on ships: each carrier group's bombers split by kind, and the ships under attack with the battle's throws.
     if (this.place.ships) {
       const sp = splitWings(this.units, this.place.ships, (n) => this.drawn('bmr', n), () => id++);
@@ -404,6 +417,41 @@ export class AirSim implements BattleSim<AirUnit> {
     const box = Math.min(figures, L.box[kind]);
     const rows = Math.min(L.rows[kind], box), cols = Math.ceil(box / rows);
     return { figures0: figures, figures, per, w: cols * L.gap[kind], d: rows * L.gap[kind] };
+  }
+
+  /**
+   * (Switch 'units', squadrons.ts) A campaign fighter group come up as its tactical groups: each has its group's pilots
+   * (skill), and a defender's each its own airfield, along the ring its group's stands on round the target, a fifth of a
+   * radian apart, nearer and farther by turns, as a Geschwader's Gruppen flew from fields of their own (I./JG 1 at one,
+   * II./JG 1 at the next) and so came up to the raid one after another. A fleet's own cover over its ships stands abreast
+   * there. The raid's own parts are laid in the stream with its other escorts (below). No throw is drawn.
+   */
+  private spreadParts(sp: { units: AirUnit[]; parts: Map<number, AirUnit[]> }): void {
+    this.units = sp.units;
+    const T = SKY.target, P = SKY.parts;
+    for (const group of sp.parts.values()) {
+      const K = group.length, u0 = group[0];
+      const x0 = u0.x, y0 = u0.y, r0 = dist(x0, y0, T.x, T.y), a0 = Math.atan2(y0 - T.y, x0 - T.x);
+      const sk = this.skill.get(u0.id);
+      group.forEach((v, j) => {
+        if (sk !== undefined) this.skill.set(v.id, sk);
+        if (v.side !== 'def') return;
+        const off = j - (K - 1) / 2;
+        let x: number, y: number;
+        if (this.place.starts[v.corps]?.over || r0 < 1) {
+          // (abreast of its fellows, across the line from the target to where it stands)
+          const across = a0 + Math.PI / 2;
+          x = x0 + Math.cos(across) * off * P.abreast; y = y0 + Math.sin(across) * off * P.abreast;
+        } else {
+          const a = a0 + off * P.arc, r = Math.max(SKY.contact.day * 2, r0 + (j % 2 ? P.step : -P.step) * (K > 1 ? 1 : 0));
+          x = T.x + Math.cos(a) * r; y = T.y + Math.sin(a) * r;
+        }
+        v.x = Math.max(P.edge, Math.min(SKY.w - P.edge, x)); v.y = Math.max(P.edge, Math.min(SKY.h - P.edge, y));
+        v.homeX = v.x; v.homeY = v.y;
+        if (v.job.do === 'patrol') v.job = { do: 'patrol', x: v.x, y: v.y };
+        v.face = this.place.starts[v.corps]?.over ? v.face : bearing(v.x, v.y, T.x, T.y);
+      });
+    }
   }
 
   /** The boxes (a fighter group's squadrons) its models fly in now (AR2). */
@@ -1853,6 +1901,8 @@ export class AirSim implements BattleSim<AirUnit> {
         // R3: the leader's choice ('aim', 'threat', and an escort's 'answer'; types.ts AirAim), read off what the rules hold.
         ...this.choiceOf(u),
         fire: u.fire.map((f) => ({ ...f, rate: Math.round(f.rate * 10_000) / 10_000 })),
+        // (Switch 'units', squadrons.ts) Its squadrons as the 3D game lays them: models a squadron, and their names.
+        ...(this.rules.units ? { squad: squadOf(u.name, u.nat, u.n0, u.figures0) } : {}),
       };
       return;
     }
