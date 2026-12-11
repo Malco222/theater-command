@@ -54,16 +54,22 @@ function geschwader(name: string): string | null {
 
 /**
  * The k-th (from 1) of a campaign group's K tactical groups, named as its air force wrote it: a Geschwader's Gruppen
- * "I./JG 1"; an American fighter group's A and B groups (flown so when a group had the aircraft, 1944-45); any other
- * the group's name and the part's place in it, in its air force's word ("No. 11 Group, 2nd Wing").
+ * "I./JG 1"; an American fighter group's A and B groups (flown so when a group had the aircraft, 1944-45); a group
+ * already named for its air force's tactical unit, its parts by number ("No. 1 Wing RCAF (2 of 3)"); any other the
+ * group's name and the part's place in it, in its air force's word ("No. 11 Group, 2nd Wing").
  */
 export function partName(parent: string, nat: string, k: number, K: number): string {
   if (K <= 1) return parent;
   const G = geschwader(parent);
   if (G) return `${roman(k)}./${G}`;
-  if (nat === 'USA' && /(Fighter|Pursuit) Group$|\b[FP]G$/.test(parent) && K <= LETTER.length) return `${parent} ${LETTER[k - 1]}`;
+  // (An American group flew as an A and a B group, never more: a bigger one is numbered, as below.)
+  if (nat === 'USA' && /(Fighter|Pursuit) Group$|\b[FP]G$/.test(parent) && K === 2) return `${parent} ${LETTER[k - 1]}`;
   if (nat === 'GER') return `${roman(k)}. Gruppe, ${parent}`;
-  return `${parent}, ${ordinal(k)} ${tacticalOf(nat).word}`;
+  // (A parent already named for the air force's tactical unit, 'No. 1 Wing RCAF', 'Flygflottilj F 1': never 'a wing of a
+  // wing', but its parts by number.)
+  const word = tacticalOf(nat).word;
+  if (parent.toLowerCase().includes(word.toLowerCase())) return `${parent} (${k} of ${K})`;
+  return `${parent}, ${ordinal(k)} ${word}`;
 }
 
 /**

@@ -54,6 +54,13 @@ describe('tactical units: words and sizes (data/battle/air-units.json)', () => {
     expect(partName('56th Fighter Group', 'USA', 2, 2)).toBe('56th Fighter Group B');
     expect(partName('No. 11 Group', 'UK', 2, 3)).toBe('No. 11 Group, 2nd Wing');
     expect(partName('Jagdgeschwader 1', 'GER', 1, 1)).toBe('Jagdgeschwader 1');
+    // An American group flew as an A and a B group, never an E; a bigger one is numbered.
+    expect(partName('1st Pursuit Group', 'USA', 5, 5)).toBe('1st Pursuit Group (5 of 5)');
+    // Never a wing of a wing, a flottilj of a flottilj.
+    expect(partName('No. 1 Wing RCAF', 'CAN', 2, 3)).toBe('No. 1 Wing RCAF (2 of 3)');
+    expect(partName('Flygflottilj F 1', 'SWE', 1, 2)).toBe('Flygflottilj F 1 (1 of 2)');
+    // A Soviet air division fought as its regiments.
+    expect(partName('11th Fighter Aviation Division', 'SOV', 2, 11)).toBe('11th Fighter Aviation Division, 2nd Regiment');
     // A Gruppe's Staffeln number on from the Gruppe before; at the battle's scale each its share of the models.
     expect(squadOf('II./JG 1', 'GER', 40, 20)).toEqual({ of: 7, aircraft: 12, names: ['4./JG 1', '5./JG 1', '6./JG 1'] });
     expect(squadOf('354th Fighter Group', 'USA', 48, 24).names).toEqual(['1st Squadron', '2nd Squadron', '3rd Squadron']);

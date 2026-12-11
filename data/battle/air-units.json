@@ -10,7 +10,7 @@
     "NZL": { "group": 36, "sq": 12, "word": "Wing", "sqWord": "Squadron" },
     "SAF": { "group": 36, "sq": 12, "word": "Wing", "sqWord": "Squadron" },
     "USA": { "group": 48, "sq": 16, "word": "Group", "sqWord": "Squadron" },
-    "SOV": { "group": 32, "sq": 10, "word": "Group", "sqWord": "Eskadrilya" },
+    "SOV": { "group": 32, "sq": 10, "word": "Regiment", "sqWord": "Eskadrilya" },
     "ITA": { "group": 27, "sq": 9, "word": "Gruppo", "sqWord": "Squadriglia" },
     "JAP": { "group": 36, "sq": 12, "word": "Sentai", "sqWord": "Chutai" },
     "FRA": { "group": 26, "sq": 13, "word": "Groupe", "sqWord": "Escadrille" },
