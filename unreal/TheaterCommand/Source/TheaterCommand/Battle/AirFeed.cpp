@@ -574,6 +574,14 @@ namespace AirFeed
 		return P;
 	}
 
+	bool BreakOver(const Sky& S, const std::vector<AirShow::Group>& First)
+	{
+		if (S.bNight || S.PlaceKind == "harbour" || S.PlaceKind == "fleet" || S.PlaceKind == "sky" || S.PlaceKind == "superiority") return false;
+		for (const AirShow::Group& G : First)
+			if (G.Side == 0 && !G.bFighter && G.Strike != "dive" && G.Strike != "torpedo") return true;
+		return false;
+	}
+
 	void Apply(const Sky& S, AirShow::Show& Show)
 	{
 		Show.SetBoard(S.TargetX, S.TargetY, S.FlakR, S.Scale);

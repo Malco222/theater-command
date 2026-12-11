@@ -125,6 +125,10 @@ namespace AirFeed
 	 * bombers in the first view: the lowest above 2,000 m, and the highest at 2,000 m or lower; the middle band if it
 	 * has none) and whether it is a strike at ships. The caller adds the sun and the ground. */
 	AirSky::Placing PlacingOf(const Sky& S, const std::vector<AirShow::Group>& First, uint64_t Seed);
+	/** (Release 2, row flyBombBreak) A raid that would keep a break in a deck over its target (AirSky::Placing::bBreak):
+	 * by day, on a target on land (not ships, not a fight for the sky), with level bombers of the raider's in the first
+	 * view. */
+	bool BreakOver(const Sky& S, const std::vector<AirShow::Group>& First);
 
 	/** A side's bar under HOW NEAR TO BREAKING OFF, and why (ammo or nerve). */
 	struct Near

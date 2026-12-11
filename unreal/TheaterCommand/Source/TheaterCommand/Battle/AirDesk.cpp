@@ -128,6 +128,7 @@ namespace AirDesk
 		Said.clear();
 		EngagedOnce.clear();
 		Ahead.clear();
+		Raid.Begin(Board, MyIndex);
 	}
 
 	void Desk::Take(const AirFeed::Frame& View)
@@ -189,6 +190,7 @@ namespace AirDesk
 		// struck: Struck)
 		for (const auto& Pair : View.Head.Called) Called[Pair.first] = Pair.second;
 		for (const AirFeed::Label& L : View.Labels) LabelsNow[L.Id] = L;
+		if (bRaidClock) Raid.Read(View);
 	}
 
 	void Desk::Say(const std::string& What, const std::string& Text, int Side, int Unit)
@@ -252,6 +254,7 @@ namespace AirDesk
 		Out.TheirBar = Theirs.At;
 		Out.ClockTag = ClockTag;
 		Out.Clock = Elapsed(H.T);
+		if (bRaidClock) Out.RunLine = Raid.Line();
 		Out.bOver = H.bOver;
 
 		// The aim slip (b397): what the raid is for, how it stands, the aircraft lost.
@@ -1389,5 +1392,405 @@ namespace AirDesk
 	{
 		if (!(Real > 0.0) || !std::isfinite(Want)) return Shown;
 		return Shown + (Want - Shown) * (1.0 - std::exp(-std::min(Real, 0.1) / KnotLag));
+	}
+
+	// ---------------------------------------------------------------------------------------------------------------
+	// The raid's countdown (release 2, row flyRaidClock).
+
+	void RaidClock::Begin(const AirFeed::Sky& Board, int MyIndex)
+	{
+		TargetX = Board.TargetX;
+		TargetY = Board.TargetY;
+		TargetR = Board.TargetR > 0.0 ? Board.TargetR : 6000.0;
+		FlakR = std::max(TargetR, Board.FlakR > 0.0 ? Board.FlakR : 12000.0);
+		Scale = std::max(0.1, Board.Scale);
+		Mine = MyIndex;
+		Boxes.clear();
+		ViewStep = 1.0;
+		LastT = LastInFlak = -1.0;
+		What = Part::None;
+		LeftS = 0.0;
+		bNext = false;
+	}
+
+	double RaidClock::Pace(const Box& B) const
+	{
+		// (the view's speed is metres a battle second, the rules' u.speed; none given, or standing: the cruise)
+		return B.Speed > 1.0 ? B.Speed : CruiseM * Scale;
+	}
+
+	double RaidClock::ToRing(const Box& B) const
+	{
+		// (on its course, Face clockwise from north as the rules' bearing gives it, to where it crosses the ring; a course
+		// that misses the ring or leads away, the straight way to it; a box held at its lane's end beside the ring, on
+		// its run there)
+		const double Dx = B.X - TargetX, Dy = B.Y - TargetY, Vx = std::sin(B.Face), Vy = std::cos(B.Face);
+		const double C = Dx * Dx + Dy * Dy - TargetR * TargetR;
+		if (C <= 0.0 || B.bHold) return 0.0;
+		const double Bh = Dx * Vx + Dy * Vy, Disc = Bh * Bh - C;
+		const double Way = Disc >= 0.0 && -Bh - std::sqrt(Disc) > 0.0 ? -Bh - std::sqrt(Disc) : std::sqrt(Dx * Dx + Dy * Dy) - TargetR;
+		return Way / Pace(B);
+	}
+
+	double RaidClock::ToDrop(const Box& B) const
+	{
+		// (the rest of its run: the view's run where it gives one (a level, dive or torpedo strike's share of SKY.run),
+		// else the battle seconds it has held inside the ring, as the rules count u.run; inside, to the view that will
+		// bring its word: the first on the views' step at or after the rules' step that ends its run)
+		const double Held = B.Run > 0.0 ? B.Run * RunS / Scale : B.InRing;
+		const double Ring = ToRing(B), Rest = std::max(0.0, RunS / Scale - Held);
+		if (Ring > 0.0) return Ring + Rest;
+		// (the run ends on a rules' step: the view's run comes rounded, a thousandth of the whole)
+		const double Steps = RulesStep * std::round(Rest / RulesStep);
+		return ViewStep * std::ceil(Steps / ViewStep - 1e-6);
+	}
+
+	void RaidClock::Read(const AirFeed::Frame& View)
+	{
+		const double T = View.Head.T;
+		const double Dt = LastT < 0.0 ? 0.0 : std::clamp(T - LastT, 0.0, 1.0);
+		if (Dt > 1e-6) ViewStep = std::max(0.05, Dt);
+		LastT = T;
+		for (const AirShow::Group& G : View.Groups)
+		{
+			if (G.bFighter || G.Side != Mine) continue;
+			Box& B = Boxes[G.Id];
+			B.X = G.X;
+			B.Y = G.Y;
+			B.Face = G.Face;
+			B.Speed = G.Speed;
+			B.Run = G.Run;
+			B.bTorpedo = G.Strike == "torpedo";
+			B.bAlive = G.Figures > 0 && G.Doing != AirShow::Act::Down;
+			// (on its way and inside the ring after this step's move, as the rules add dt to u.run, or standing at its
+			// lane's end beside the ring, a stream's edge box; turned for home without bombing, it is out of the raid's
+			// count)
+			const double Dx = G.X - TargetX, Dy = G.Y - TargetY, R2 = Dx * Dx + Dy * Dy;
+			const bool bOnWay = !B.bDropped && !B.bOut && G.Job != "home";
+			B.bHold = bOnWay && G.Speed <= 1.0 && R2 > TargetR * TargetR && R2 <= FlakR * FlakR;
+			if (bOnWay && (R2 <= TargetR * TargetR || B.bHold))
+			{
+				if (B.bIn) B.InRing += Dt;
+				else
+				{
+					// (first seen inside: the time since it crossed the ring, back along its course at its pace, within
+					// the last step)
+					const double Vx = std::sin(G.Face), Vy = std::cos(G.Face), Bh = Dx * Vx + Dy * Vy;
+					const double Back = B.bHold ? 0.0 : Bh + std::sqrt(std::max(0.0, Bh * Bh - (R2 - TargetR * TargetR)));
+					const double Since = Back / Pace(B);
+					B.InRing = Dt > 0.0 ? std::min(Since, Dt) : std::min(Since, RunS / Scale);
+					B.bIn = true;
+				}
+			}
+			if (!B.bDropped && G.Job == "home") B.bOut = true;
+		}
+		for (const AirShow::Event& E : View.Events)
+		{
+			const auto It = Boxes.find(E.Unit);
+			if (It == Boxes.end()) continue;
+			if (E.What == "air:bombs" && !It->second.bDropped)
+			{
+				It->second.bDropped = true;
+				It->second.DroppedT = T;
+			}
+			else if (E.What == "air:jettison" && !It->second.bDropped) It->second.bOut = true;
+		}
+		// The line, for the first box of his still to bomb; then each drop; then his boxes on their way out.
+		double LastDrop = -1.0, Soonest = 1e18, OutLeft = -1.0;
+		const Box* First = nullptr;
+		bool bAnyDropped = false, bLastTorpedo = false;
+		for (const auto& [Id, B] : Boxes)
+		{
+			if (B.bDropped)
+			{
+				bAnyDropped = true;
+				if (B.DroppedT > LastDrop) bLastTorpedo = B.bTorpedo;
+				LastDrop = std::max(LastDrop, B.DroppedT);
+				const double Dx = B.X - TargetX, Dy = B.Y - TargetY, C = Dx * Dx + Dy * Dy - FlakR * FlakR;
+				if (B.bAlive && C < 0.0)
+				{
+					const double Bh = Dx * std::sin(B.Face) + Dy * std::cos(B.Face);
+					OutLeft = std::max(OutLeft, (-Bh + std::sqrt(std::max(0.0, Bh * Bh - C))) / Pace(B));
+				}
+				continue;
+			}
+			if (!B.bAlive || B.bOut) continue;
+			const double Left = ToDrop(B);
+			if (Left < Soonest) { Soonest = Left; First = &B; }
+		}
+		if (OutLeft >= 0.0) LastInFlak = T;
+		const Part Was = What;
+		const double WasLeft = LeftS;
+		bNext = bAnyDropped;
+		bTorpedoes = false;
+		if (bAnyDropped && T - LastDrop < AwayHoldS)
+		{
+			What = Part::BombsAway;
+			LeftS = 0.0;
+			bTorpedoes = bLastTorpedo;
+		}
+		else if (First)
+		{
+			const double Ring = ToRing(*First);
+			What = Ring > 0.0 ? Part::ToTarget : Part::OnRun;
+			LeftS = Ring > 0.0 ? Ring : Soonest;
+			bTorpedoes = First->bTorpedo;
+		}
+		else if (OutLeft >= 0.0)
+		{
+			What = Part::Leaving;
+			LeftS = OutLeft;
+		}
+		else if (bAnyDropped && LastInFlak >= 0.0 && T - LastInFlak < ClearHoldS)
+		{
+			What = Part::Clear;
+			LeftS = 0.0;
+		}
+		else
+		{
+			What = Part::None;
+			LeftS = 0.0;
+		}
+		// (a count never ticks up for a second's wobble of its speed or course, as a box climbs or turns: within 3 s
+		// over where it would have run down to, it runs down from there; a real change, more)
+		if (What == Was && (What == Part::ToTarget || What == Part::Leaving))
+		{
+			const double Ran = WasLeft - Dt;
+			if (LeftS > Ran && LeftS - Ran < 3.0) LeftS = std::max(0.0, Ran);
+		}
+	}
+
+	std::string RaidClock::Line() const
+	{
+		const int S = static_cast<int>(std::ceil(std::max(0.0, LeftS) - 1e-9));
+		char Clock[32];
+		std::snprintf(Clock, sizeof Clock, "%d:%02d", S / 60, S % 60);
+		switch (What)
+		{
+		case Part::ToTarget: return std::string(bNext ? "NEXT BOX OVER THE TARGET IN " : "OVER THE TARGET IN ") + Clock;
+		case Part::OnRun:
+			if (bTorpedoes) return std::string(bNext ? "NEXT BOX ON ITS TORPEDO RUN: TORPEDOES AWAY IN " : "ON THE TORPEDO RUN: TORPEDOES AWAY IN ") + Clock;
+			return std::string(bNext ? "NEXT BOX ON ITS BOMB RUN: BOMBS AWAY IN " : "ON THE BOMB RUN: BOMBS AWAY IN ") + Clock;
+		case Part::BombsAway: return bTorpedoes ? "TORPEDOES AWAY" : "BOMBS AWAY";
+		case Part::Leaving: return std::string("LEAVING THE TARGET AREA IN ") + Clock;
+		case Part::Clear: return "CLEAR OF THE TARGET AREA";
+		default: return std::string();
+		}
+	}
+
+	// ---------------------------------------------------------------------------------------------------------------
+	// The bomb run, watched (release 2, row flyBombEye).
+
+	void BombEye::GiveUp()
+	{
+		bOver = true;
+		if (EndAt < 0.0) EndAt = LastAir;
+		Out = Shot();
+	}
+
+	void BombEye::Watch(const AirShow::Show& Show, int MySide)
+	{
+		const double Air = Show.AirNow();
+		LastAir = Air;
+		Out.bCut = false;
+		if (bOver)
+		{
+			Out = Shot();
+			return;
+		}
+		const std::vector<AirShow::PlaneOut>& Planes = Show.Planes();
+		const std::map<int, AirShow::Group>& Groups = Show.Groups();
+		auto Level = [](const AirShow::Group& G) { return !G.bFighter && G.Strike != "dive" && G.Strike != "torpedo"; };
+		if (Watched < 0)
+		{
+			// (his first level box whose doors start to open, or whose first bomb has gone where she has no bay; the
+			// other side's only when he has none)
+			bool bHis = false;
+			for (const auto& [Id, G] : Groups) bHis = bHis || (Level(G) && G.Side == MySide);
+			std::map<int, int> GroupOf;
+			for (const AirShow::PlaneOut& P : Planes) GroupOf[P.Key] = P.Group;
+			std::map<int, bool> Bombing;
+			for (const AirShow::Thing& T : Show.Things())
+				if (T.Kind == AirShow::ThingKind::Bomb && !T.bTorpedo && GroupOf.count(T.Key)) Bombing[GroupOf[T.Key]] = true;
+			for (const AirShow::PlaneOut& P : Planes)
+				if (P.bShown && !P.bFalling && P.Bay > 0.0) Bombing[P.Group] = true;
+			for (const auto& [Id, G] : Groups)
+			{
+				if (!Level(G) || (bHis && G.Side != MySide) || !Bombing.count(Id)) continue;
+				Watched = Id;
+				break;
+			}
+			if (Watched < 0)
+			{
+				Out = Shot();
+				return;
+			}
+			RunFrom = Air;
+			Out.What = Part::Run;
+			Out.bCut = true;
+		}
+		auto Find = [&Planes](int Key) -> const AirShow::PlaneOut*
+		{
+			for (const AirShow::PlaneOut& P : Planes)
+				if (P.Key == Key) return &P;
+			return nullptr;
+		};
+		const int Now = Show.RunLead(Watched);
+		const AirShow::PlaneOut* L = Now >= 0 ? Find(Now) : nullptr;
+		if (L && (!L->bShown || L->bFalling || L->bOnGround)) L = nullptr;
+		if (L && Now != Lead)
+		{
+			// (a new bomber to go with: on the side away from her box's middle, so the box stands beyond her)
+			if (Lead >= 0) Out.bCut = true;
+			Lead = Now;
+			AirShow::Vec Mid;
+			int N = 0;
+			for (const AirShow::PlaneOut& P : Planes)
+				if (P.Group == Watched && P.bShown && !P.bFalling) { Mid = Mid + P.At; ++N; }
+			const double H = L->Heading * 3.14159265358979323846 / 180.0;
+			const AirShow::Vec Right(std::cos(H), -std::sin(H), 0.0);
+			Hand = N > 0 && (Mid * (1.0 / N) - L->At).Dot(Right) > 0.0 ? -1.0 : 1.0;
+		}
+		if (Out.What == Part::Run)
+		{
+			if (!L || Air - RunFrom > RunMostS)
+			{
+				Out.What = Part::Fall;
+				Out.bCut = true;
+				FallFrom = Air;
+			}
+			else
+			{
+				bHadBay = bHadBay || L->Bay > 0.0;
+				// (her doors shut once her stick is gone; a bomber with no bay, her bomb gone)
+				if (L->bBombsGone && (L->Bay <= 0.0 || !bHadBay) && GoneAt < 0.0) GoneAt = Air;
+				if (GoneAt >= 0.0 && Air - GoneAt >= (bHadBay ? ShutHoldS : NoBayHoldS))
+				{
+					Out.What = Part::Fall;
+					Out.bCut = true;
+					FallFrom = Air;
+				}
+				else
+				{
+					const double H = L->Heading * 3.14159265358979323846 / 180.0;
+					const AirShow::Vec Fwd(std::sin(H), std::cos(H), 0.0), Right(std::cos(H), -std::sin(H), 0.0), Up(0.0, 0.0, 1.0);
+					// (a small bomber's eye as far off as a 20 m one's, and the look a quarter of that under her, so that
+					// her bombs stay in the picture for their first two seconds' fall, some 20 m)
+					const double Size = std::max(RunLeastM, L->Span);
+					Out.Plane = L->Key;
+					Out.Eye = L->At + Fwd * (Size * RunAhead) + Right * (Hand * Size * RunSide) - Up * (Size * RunBelow);
+					Out.Look = L->At - Up * (Size * 0.25) - Fwd * (Size * 0.1);
+					Out.Lens = RunLens;
+					return;
+				}
+			}
+		}
+		Fall(Show, Air);
+	}
+
+	void BombEye::Fall(const AirShow::Show& Show, double Air)
+	{
+		const std::vector<AirShow::PlaneOut>& Planes = Show.Planes();
+		std::map<int, int> GroupOf;
+		const AirShow::PlaneOut* L = nullptr;
+		for (const AirShow::PlaneOut& P : Planes)
+		{
+			GroupOf[P.Key] = P.Group;
+			if (P.Key == Lead && P.bShown && !P.bFalling && !P.bOnGround) L = &P;
+		}
+		// The box's bombs as they fall now, their middle, and where they will strike (a stone's fall from where each is:
+		// which bursts are the box's, not the show's own fall)
+		AirShow::Vec Mid, Land;
+		int Falling = 0;
+		for (const AirShow::Thing& T : Show.Things())
+		{
+			if (T.Kind != AirShow::ThingKind::Bomb || T.bTorpedo) continue;
+			const auto Of = GroupOf.find(T.Key);
+			if (Of == GroupOf.end() || Of->second != Watched) continue;
+			const double Floor = Show.Ground ? Show.Ground(T.At.X, T.At.Y) : 0.0;
+			const double H = std::max(0.0, T.At.Z - Floor), G = 9.81;
+			const double Left = (T.Vel.Z + std::sqrt(T.Vel.Z * T.Vel.Z + 2.0 * G * H)) / G;
+			Mid = Mid + T.At;
+			Land = Land + AirShow::Vec(T.At.X + T.Vel.X * Left, T.At.Y + T.Vel.Y * Left, Floor);
+			++Falling;
+		}
+		if (Falling > 0)
+		{
+			Mid = Mid * (1.0 / Falling);
+			Land = Land * (1.0 / Falling);
+		}
+		// (where the eye stops: behind the stick's middle along her heading, out to her side and a little under it; her
+		// gone, the box's heading, else where the eye was)
+		if (!bFallEye)
+		{
+			double Heading = L ? L->Heading : 0.0;
+			bool bHeading = L != nullptr;
+			if (!bHeading)
+			{
+				const auto G = Show.Groups().find(Watched);
+				if (G != Show.Groups().end()) { Heading = G->second.Face * 180.0 / 3.14159265358979323846; bHeading = true; }
+			}
+			const AirShow::Vec From = Falling > 0 ? Mid : L ? L->At : Out.Eye;
+			const double H = Heading * 3.14159265358979323846 / 180.0;
+			const AirShow::Vec Fwd(std::sin(H), std::cos(H), 0.0), Right(std::cos(H), -std::sin(H), 0.0);
+			FallEye = bHeading ? From - Fwd * FallBackM + Right * (Hand * FallSideM) - AirShow::Vec(0.0, 0.0, FallBelowM) : Out.Eye;
+			bFallEye = true;
+		}
+		// (its bursts: those that come down near where its bombs will strike, or near where the eye looks)
+		const AirShow::Vec Near = Falling > 0 ? Land : LookNow;
+		for (const AirShow::Fx& E : Show.Effects)
+		{
+			if (E.Kind != AirShow::FxKind::BombHit) continue;
+			if (!(Falling > 0 || bLook) || std::hypot(E.At.X - Near.X, E.At.Y - Near.Y) > BurstNearM) continue;
+			Bursts.push_back(E.At);
+			LastBurst = Air;
+			++BurstsSeen;
+		}
+		// (the look: on the middle of the falling bombs; once they strike, between them and the latest dozen bursts, as
+		// the bursts walk across the ground; the bombs all down, on the bursts)
+		AirShow::Vec Want = LookNow;
+		bool bWant = bLook;
+		if (!Bursts.empty())
+		{
+			AirShow::Vec Sum;
+			const size_t From = Bursts.size() > 12 ? Bursts.size() - 12 : 0;
+			for (size_t K = From; K < Bursts.size(); ++K) Sum = Sum + Bursts[K];
+			Want = Sum * (1.0 / static_cast<double>(Bursts.size() - From));
+			if (Falling > 0) Want = (Want + Mid) * 0.5;
+			bWant = true;
+		}
+		else if (Falling > 0)
+		{
+			Want = Mid;
+			bWant = true;
+		}
+		const bool bFirst = Out.bCut || !bLook;
+		const double Dt = std::clamp(Air - (FallSeen < 0.0 ? Air : FallSeen), 0.0, 1.0);
+		if (bWant)
+		{
+			LookNow = bFirst ? Want : LookNow + (Want - LookNow) * (1.0 - std::exp(-Dt / LookEase));
+			bLook = true;
+		}
+		FallSeen = Air;
+		const bool bDone = (Falling == 0 && LastBurst >= 0.0 && Air - LastBurst > FallHoldS) || Air - FallFrom > FallMostS
+			|| (Falling == 0 && Bursts.empty() && Air - FallFrom > 5.0) || !bLook;
+		if (bDone)
+		{
+			bOver = true;
+			EndAt = Air;
+			Out = Shot();
+			return;
+		}
+		// (the lens: FallAcrossM of ground across the picture where it looks, within FallLens and FallLensFar, eased as
+		// the look is)
+		const AirShow::Vec Off = LookNow - FallEye;
+		const double Far = std::sqrt(Off.Dot(Off));
+		const double LensWant = std::clamp(2.0 * std::atan(0.5 * FallAcrossM / std::max(1.0, Far)) * 180.0 / 3.14159265358979323846, FallLensFar, FallLens);
+		LensNow = bFirst ? LensWant : LensNow + (LensWant - LensNow) * (1.0 - std::exp(-Dt / LookEase));
+		Out.What = Part::Fall;
+		Out.Lens = LensNow;
+		Out.Look = LookNow;
+		Out.Eye = FallEye;
+		Out.Plane = L ? L->Key : -1;
 	}
 }

@@ -4813,6 +4813,18 @@ namespace AirShow
 		return Yet;
 	}
 
+	int Show::RunLead(int GroupId) const
+	{
+		const auto B = Bands.find(GroupId);
+		if (B != Bands.end() && B->second.LeadKey >= 0)
+		{
+			const auto C = Crafts.find(B->second.LeadKey);
+			if (C != Crafts.end() && C->second.bShown && C->second.Doing != Role::Fall && C->second.Doing != Role::Gone) return C->second.Key;
+		}
+		const Craft* L = bBombRun ? BoxHead(GroupId) : BoxLead(GroupId);
+		return L ? L->Key : -1;
+	}
+
 	const Show::Craft* Show::BoxHead(int GroupId) const
 	{
 		// (with box keep on, the lead shot down a few seconds before the drop, his slot went to the next by its cost
@@ -5443,6 +5455,7 @@ namespace AirShow
 				// (his first bomb's time: still to come while his doors open, or just gone; each bomb after it StickGap on)
 				const double First = bLedAlready ? B.LeadBombAt : L.StickNext - (L.StickSize - L.StickLeft) * StickGap;
 				B.LeadBombAt = First;
+				B.LeadKey = L.Key;
 				for (int Key : Keys)
 				{
 					Craft& C = *Find(Key);

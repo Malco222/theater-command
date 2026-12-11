@@ -815,6 +815,10 @@ namespace AirShow
 		 * For a window of a battle cut before its end (Tools/air_show/air_real_pace_test): a loss told in its last
 		 * seconds may be drawn falling before the cut at one pace and held a moment past it at another. */
 		std::map<int, int> LossesHeld() const;
+		/** A level bombing box's bomber who leads its drop (the bomb run watched, AirDesk::BombEye): once its bombs are
+		 * called, the one who let go first, while she flies; before that, the one who will (BoxHead with the bomb run's
+		 * row on, BoxLead off), or the next in her place when she is down. -1: none in their places. A read only. */
+		int RunLead(int GroupId) const;
 		/** The ships' guns' own count (the cloud test reads it). */
 		const ShipGuns::Tally& ShipTally() const { return Gunners.Tallied(); }
 		/** One line an aircraft: its role, its phase (a falling one's way down), its quarry (a debug overlay; the cloud
@@ -1045,6 +1049,7 @@ namespace AirShow
 			 * it began (-1: not begun), the way round (+1 to the right), and whether it is over (the box on its own
 			 * places again). */
 			double LeadBombAt = -1.0;
+			int LeadKey = -1;         // (and the bomber who let go first, its lead or the one in his place: RunLead)
 			double RallyAt = -1.0, RallyWay = 0.0;
 			bool bRallied = false;
 			bool bTurnDone = false;   // (its lead rolled out on his heading for home: the turn is over, he closes on his place)

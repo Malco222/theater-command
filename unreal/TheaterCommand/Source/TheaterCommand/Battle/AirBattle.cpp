@@ -724,6 +724,48 @@ static void LogBombRun(const AirShow::Show& Show)
 	}
 }
 
+// (release 2: Brian, 11 December 2026, of his Play build: "When the bombers were over their target, I never saw them
+// open the bomb bay doors or drop their bombs", "it would be fun to be able to see the bombs hitting the ground as well
+// too as they pass", and "When the bombers are flying on a raid, it should have a countdown how long until they're over
+// their target and dropping their bombs") Three rows of the Battle rules card, each read once as a battle opens, each
+// usable without the others, never sent to the land rules (their "fly" keys), said in the log only when on:
+// "The camera watches the bomb run" (flyBombEye; -TheaterAirBombEye / -TheaterAirNoBombEye): AirDesk::BombEye, the
+// strategy camera taken once a battle to the first box's run and its bombs' fall (Tick, AimEye's BombEyeAim, Draw's
+// ridden bomber); "A break in the clouds over the target" (flyBombBreak; -TheaterAirBombBreak / -TheaterAirNoBombBreak):
+// a deck keeps the ships' hole over a level raid's target on land (AirSky::Placing::bBreak, AirFeed::BreakOver);
+// "Countdown to the target" (flyRaidClock; -TheaterAirRaidClock / -TheaterAirNoRaidClock): AirDesk::RaidClock's line
+// under the clock's tag (SAirBattleScreen). Off, each is as before, to the byte.
+static bool BombEyeOn()
+{
+	return FLandLive::RuleNow(TEXT("flyBombEye"));
+}
+
+static bool BombBreakOn()
+{
+	return FLandLive::RuleNow(TEXT("flyBombBreak"));
+}
+
+static bool RaidClockOn()
+{
+	return FLandLive::RuleNow(TEXT("flyRaidClock"));
+}
+
+static void LogBombSight(const FAirBattleState& S, bool bClock)
+{
+	if (S.bBombEye)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"The camera watches the bomb run\" (flyBombEye) on: once a battle, the first box's doors, its lead's stick and its bombs' fall."));
+	}
+	if (S.SkyPlace.bBreak)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"A break in the clouds over the target\" (flyBombBreak) on: a deck keeps a hole over the target."));
+	}
+	if (bClock)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Countdown to the target\" (flyRaidClock) on."));
+	}
+}
+
 void AAirBattle::ReplayWhenReady(const FString& Key)
 {
 	PendingReplay = Key;
@@ -781,6 +823,11 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	S.Show.SetBombRun(BombRunOn());
 	LogBombRun(S.Show);
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, S.Recording.Views.front().Groups, S.Recording.Seed);
+	S.bBombEye = BombEyeOn();
+	S.SkyPlace.bBreak = BombBreakOn() && AirFeed::BreakOver(S.Board, S.Recording.Views.front().Groups);
+	S.Desk.SetRaidClock(RaidClockOn());
+	LogBombSight(S, RaidClockOn());
+	bBombEyeOn = false;
 	S.Desk.Begin(S.Board, S.Recording.Views.front().Head.Me);
 	S.Card = S.Desk.CardOf(S.Recording.Card);
 	S.BattleT = S.Recording.Views.front().Head.T;
@@ -843,6 +890,11 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	S.Show.SetBombRun(BombRunOn());
 	LogBombRun(S.Show);
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, First.Groups, 0);
+	S.bBombEye = BombEyeOn();
+	S.SkyPlace.bBreak = BombBreakOn() && AirFeed::BreakOver(S.Board, First.Groups);
+	S.Desk.SetRaidClock(RaidClockOn());
+	LogBombSight(S, RaidClockOn());
+	bBombEyeOn = false;
 	S.Desk.Begin(S.Board, First.Head.Me);
 	// (Release 2, the scramble offer; Brian, 24 November 2026 22:21Z: "i want every air battle playable". With the Battle
 	// rules card's "Scramble your fighters" on, a battle he fights as the defender reads as his: the staff's chance his own,
@@ -3832,6 +3884,12 @@ void AAirBattle::Tick(float DeltaSeconds)
 		}
 	}
 	S.Desk.Reach(S.Show.Shown());
+	// (release 2, row flyBombEye: the bomb run watched, read before the frame's effects are played and cleared; off,
+	// nothing)
+	if (S.bBombEye)
+	{
+		S.BombEye.Watch(S.Show, S.Desk.MySideIndex());
+	}
 	PlayEffects();
 	S.Desk.Struck(S.Show.Marks(), S.Show.MarksCut()); // (release 2: a raid on troops' column as drawn struck, for its words; returns at once on any other raid)
 	S.Desk.Write(Real, S.Show.Groups(), S.ClockTag, S.Words);
@@ -6140,7 +6198,8 @@ void AAirBattle::Draw(double Real)
 		}
 		// The near shape within 300 m of the eye (and for the ridden aircraft), the far one past 450 m.
 		// (the timing eye's "box" rider, -TheaterAirTimeEye, ridden as the close view rides: TimeEyeKey is -1 otherwise)
-		const bool bRidden = (S.bClose && S.Subject.Plane == P.Key) || (TimeEyeKey >= 0 && P.Key == TimeEyeKey);
+		const bool bRidden = (S.bClose && S.Subject.Plane == P.Key) || (TimeEyeKey >= 0 && P.Key == TimeEyeKey)
+			|| (bBombEyeOn && S.BombEye.Now().Plane == P.Key); // (release 2, row flyBombEye: the bomber the bomb run's eye goes with)
 		// (held on the near shape while its bay doors are open: the far shape has no bay, the art director, 06:48Z)
 		// (a finer B-17 past the most close-up copies a battle keeps stays on her far shape, as a copy with the rest; the
 		// ridden one never: B17FineNearRoom, the rule "b17Fine")
@@ -7134,6 +7193,69 @@ void AAirBattle::PlayEffects()
 	S.Show.Effects.clear();
 }
 
+bool AAirBattle::BombEyeAim(double Real)
+{
+	// The bomb run watched (release 2, row flyBombEye; AirDesk::BombEye says where the eye stands and looks). Only on
+	// the strategy camera with nothing in his hand, never in the flyover, a picture run or the timing eye; his own
+	// camera (a group in hand, the close view, a drag or the wheel) gives it up for the battle, and the strategy camera
+	// starts afresh, as after the flyover.
+	FAirBattleState& S = *State;
+	UCameraComponent* Lens = Eye->GetCameraComponent();
+	const AirDesk::BombEye::Shot& Shot = S.BombEye.Now();
+	const FVector Asked(Distance, Yaw, Pitch);
+	const bool bHis = !S.Hand.empty() || S.bClose || S.bFlying || !ShotFolder.IsEmpty() || TimeEyeKey >= 0 || S.ZoomWant >= 0.0
+		|| (bBombEyeOn && !Asked.Equals(BombEyeAsked, 1e-3));
+	if (Shot.What == AirDesk::BombEye::Part::None || bHis)
+	{
+		if (bHis && Shot.What != AirDesk::BombEye::Part::None)
+		{
+			S.BombEye.GiveUp();
+			UE_LOG(LogTheater, Display, TEXT("Air battle: the bomb run's eye given up: the camera is his."));
+		}
+		if (bBombEyeOn)
+		{
+			bBombEyeOn = false;
+			bLookSet = false;
+			AirParts::TellCut(GetWorld());
+		}
+		return false;
+	}
+	if (!bBombEyeOn)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the bomb run's eye on group %d, bomber %d."), S.BombEye.Box(), Shot.Plane);
+	}
+	const double U = UnitsPerMetre;
+	FVector Where = World(Shot.Eye.X, Shot.Eye.Y, Shot.Eye.Z);
+	const FVector Look = World(Shot.Look.X, Shot.Look.Y, Shot.Look.Z);
+	if (Stage && Stage->IsRaised())
+	{
+		Where.Z = FMath::Max(Where.Z, Stage->GroundZ(Where) + 60.0 * U);
+	}
+	// (the camera rules' 13: never within twice a fuel ball's width in its first 2 s; it stands off along the line from it)
+	for (const FFuelBallNear& Ball : BallsNear)
+	{
+		const FVector Off = Where - Ball.At;
+		if (Off.Size() < Ball.Reach)
+		{
+			Where = Ball.At + (Off.IsNearlyZero() ? FVector::UpVector : Off.GetSafeNormal()) * (Ball.Reach * 1.05);
+		}
+	}
+	const bool bCut = Shot.bCut || !bBombEyeOn;
+	if (bCut)
+	{
+		AirParts::TellCut(GetWorld());
+	}
+	const FRotator Facing = (Look - Where).Rotation();
+	BombEyeFacing = bCut ? Facing : FMath::RInterpTo(BombEyeFacing, Facing, static_cast<float>(Real), 8.0f);
+	Eye->SetActorLocationAndRotation(Where, BombEyeFacing);
+	Lens->SetFieldOfView(static_cast<float>(Shot.Lens));
+	Lens->PostProcessSettings.bOverride_MotionBlurAmount = true;
+	Lens->PostProcessSettings.MotionBlurAmount = 0.0f;
+	BombEyeAsked = Asked;
+	bBombEyeOn = true;
+	return true;
+}
+
 void AAirBattle::AimEye(double Real)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_AimEye);
@@ -7360,6 +7482,11 @@ void AAirBattle::AimEye(double Real)
 			return;
 		}
 		S.bClose = false;
+	}
+	// (release 2, row flyBombEye: the bomb run watched on the strategy camera, AirDesk::BombEye; off, nothing)
+	if (S.bBombEye && BombEyeAim(Real))
+	{
+		return;
 	}
 	Lens->SetFieldOfView(55.0f);
 	Lens->PostProcessSettings.MotionBlurAmount = 0.0f;

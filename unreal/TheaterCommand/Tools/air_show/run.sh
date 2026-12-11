@@ -260,6 +260,21 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
   "$HERE/air_real_pace_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_real_pace_test"
 "$OUT/air_real_pace_test" "$SRC" "$@" "$HERE/data/raid-steps.json" || STATUS=1
+# The bomb run watched, a break in the clouds over the target and the countdown to the target (the Battle rules card's
+# "The camera watches the bomb run", "A break in the clouds over the target" and "Countdown to the target", rows
+# flyBombEye, flyBombBreak and flyRaidClock, AIR-SCENE.md item 85; Brian, 11 December 2026: "When the bombers were over
+# their target, I never saw them open the bomb bay doors or drop their bombs", and "it should have a countdown how long
+# until they're over their target and dropping their bombs"): each recording given played at x1 with the slower pace,
+# the bomb run's row on, as the scene plays it; the eye on the lead's doors and stick, then the fall and its bursts, seen
+# through the deck where the break is laid; the countdown against when the rules truly reach the ring, drop and leave;
+# and the rows' Unreal side from its source. Off, none of it runs (the show's and the sky's tests above hold that).
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_bomb_eye_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_bomb_eye_test"
+for F in "$@"; do
+  AIR_SHOW_OUT="$OUT" "$OUT/air_bomb_eye_test" "$F" 30 1 || STATUS=1
+done
+"$OUT/air_bomb_eye_test" --source "$SRC" || STATUS=1
 # The sky's picture (the clouds as the scene lays and turns them, drawn by a small software painter): AIR_SKY_PICTURES=1.
 if [ "${AIR_SKY_PICTURES:-}" = "1" ]; then
   $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
