@@ -21140,20 +21140,21 @@ namespace
 				// spare, under half a line, as drawn a hair smaller its lines are rounded to whole pixels of a smaller size and it
 				// measures a few units more; a card fitted to the unit crept larger frame by frame, or rocked. Release 2, 11
 				// December 2026: a card left a few units short of its row, to stop that creep, showed the row under MORE, with a
-				// band of empty card above the plate, as ONE BATTLE's two sides did. It shrinks only for a click on the same page
-				// that needs much less: on another tab it keeps its size, so the title and the tabs hold still, unless the new
-				// page's first row needs more.)
+				// band of empty card above the plate, as ONE BATTLE's two sides did. After a click it never shrinks: a page that
+				// needs less keeps the card's size, so the title and the tabs hold still. Shrunk to the grand campaign's need
+				// on the click after coming back from ONE BATTLE, it moved every line on the card. So it grows at most once a
+				// page, the first time that page is opened, and holds still after that. A window drawn to a new size measures
+				// afresh, below.)
 				const float Was = OpeningNeed;
-				if (EndNow > 0.5f)
+				if (EndNow > 0.5f && Need > OpeningNeed + 0.5f)
 				{
-					if (Need > OpeningNeed + 0.5f)
-					{
-						OpeningNeed = Need + NeedSlack;
-					}
-					else if (!(bListHidden && bCardEverShown) && Need < OpeningNeed - NeedSlack - 24.0f)
-					{
-						OpeningNeed = Need + NeedSlack;
-					}
+					OpeningNeed = Need + NeedSlack;
+				}
+				static const bool bWatchCard = FParse::Param(FCommandLine::Get(), TEXT("TheaterLayoutWatch"));
+				if (bWatchCard)
+				{
+					UE_LOG(LogTemp, Log, TEXT("Opening card: tab %d, page needs %.1f, card %.1f -> %.1f, list hidden %d, second hold %d, screen %.1f, rows %d"),
+						Controller.IsValid() ? Controller->GetOpening().Tab : -1, Need, Was, OpeningNeed, bListHidden ? 1 : 0, bListSecondHold ? 1 : 0, ScreenHigh, ListRows.Num());
 				}
 				Need = OpeningNeed;
 				// A new page, still out of sight: the card takes its new height unseen, and the page is measured once more
