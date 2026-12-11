@@ -251,14 +251,15 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -DAIR_LIGHT_SCREWS -I"$SRC" \
   "$HERE/air_light_test.cpp" "$SRC/Battle/AirLight.cpp" "$SRC/Battle/AirScrew.cpp" -o "$OUT/air_light_screws_test"
 "$OUT/air_light_screws_test" "$ROOT"/Content/Models/*.json "$ROOT"/Content/Models/Old/*.json || STATUS=1
-# Gunners hold fire with a friend in the line (the Battle rules card's "Gunners hold fire with a friend in the line", row
-# flyGunLine, AirShow::Show::SetGunLine, AIR-SCENE.md item 82; Brian, 27 November 2026 01:17:18Z: "make sure the bomber
-# gunners dont shoot at the other bombers when trying to hit a fighter"): each recording given flown with the row off and
-# on, two plays each with the same dice, watched as the eye sees it. With it on: no gunner's stream frame with a friend
-# within 3 m of her reach of its line, no gunner's round drawn through or within 3 m of a friend, no strike drawn on one,
-# no gunners' kill the battle counted lost to the hold, as many seen struck first as with it off (less one in ten for the
-# dice), as many falls (air_gun_line_test.cpp; AIR_GUN_LINE_PLAYS=N for more plays). Then the Bremen raid through the
-# whole show with the row on (AIR_SHOW_GUN_LINE=1): every check above holds with it too.
+# Gunners hold fire with a friend in the line (AirShow::Show::SetGunLine, AIR-SCENE.md item 82; Brian, 27 November 2026
+# 01:17:18Z: "make sure the bomber gunners dont shoot at the other bombers when trying to hit a fighter"; a fault mended,
+# on for everyone with no row, the design director 28 November 02:14Z): each recording given flown with the hold off (a
+# test's SetGunLine(false), the gunners as they fired before it) and on, two plays each with the same dice, watched as the
+# eye sees it. With it on: no gunner's stream frame with a friend within 3 m of her reach of its line, no gunner's round
+# drawn through or within 3 m of a friend, no strike drawn on one, no gunners' kill the battle counted lost to the hold,
+# as many seen struck first as with it off (less one in ten for the dice), as many falls (air_gun_line_test.cpp;
+# AIR_GUN_LINE_PLAYS=N for more plays). Then the Bremen raid through the whole show with the hold off
+# (AIR_SHOW_GUN_LINE=0; the show above flies it on): every check above holds either way.
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
   "$HERE/air_gun_line_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_gun_line_test"
@@ -272,9 +273,16 @@ AIR_GUN_LINE_SOURCE="$SRC" "$OUT/air_gun_line_test" "$@" || STATUS=1
 # holding him the frame before. Three plays, not two: only in the third (at 30 frames a second) is a burst handed back
 # whose hold began before its gunner's true aim, so with two the true-aim half of that timing would go untried. Not the
 # escorted join: there the seen-struck floor fails, 7 against 9 (AIR-SCENE.md item 82), for a person to decide.
-AIR_GUN_LINE_PLAYS=3 AIR_GUN_LINE_WANT_KILLS=1 "$OUT/air_gun_line_test" "$HERE/data/bremen-b17-typical.json" || STATUS=1
+# Flown twice (the air formation thread, 11 December 2026): as the test was first built, the boxes flown as before each
+# bomber kept her place (AIR_GUN_LINE_BOXKEEP=0: 65 windows passed over, 5 bursts waited, 3 handed back, e28af7996's
+# figures to the last); and as the game ships, each keeping her place in the tight combat box (AIR_GUN_LINE_TIGHT=1).
+# Box keeping alone, as the game flew before the tight box, hands none back in these three plays: its box stays where it
+# is and the friends cross the gunners' lines less (148 windows, 2 bursts, 0 handed back), so the hand-back's timing
+# goes untried there; nothing is wrong in it.
+AIR_GUN_LINE_BOXKEEP=0 AIR_GUN_LINE_PLAYS=3 AIR_GUN_LINE_WANT_KILLS=1 "$OUT/air_gun_line_test" "$HERE/data/bremen-b17-typical.json" || STATUS=1
+AIR_GUN_LINE_TIGHT=1 AIR_GUN_LINE_PLAYS=3 AIR_GUN_LINE_WANT_KILLS=1 "$OUT/air_gun_line_test" "$HERE/data/bremen-b17-typical.json" || STATUS=1
 mkdir -p "$OUT/gunline"
-AIR_SHOW_GUN_LINE=1 "$OUT/air_show_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$OUT/gunline" || STATUS=1
+AIR_SHOW_GUN_LINE=0 "$OUT/air_show_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$OUT/gunline" || STATUS=1
 # The sky's picture (the clouds as the scene lays and turns them, drawn by a small software painter): AIR_SKY_PICTURES=1.
 if [ "${AIR_SKY_PICTURES:-}" = "1" ]; then
   $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \

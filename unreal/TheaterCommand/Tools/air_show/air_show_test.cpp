@@ -701,12 +701,13 @@ int main(int Argc, char** Argv)
 	// (the tight combat box, Show::SetTightBox: AIR_SHOW_TIGHT_BOX=1 plays the recording with its row on, every check
 	// as it is; unset, the show as it was)
 	if (const char* Tight = std::getenv("AIR_SHOW_TIGHT_BOX")) Show.SetTightBox(std::string(Tight) == "1");
-	// (AIR_SHOW_GUN_LINE=1: the battle as the Battle rules card's "Gunners hold fire with a friend in the line" flies it,
-	// AirShow::Show::SetGunLine, as AAirBattle sets it when the row is on: every check below holds with it too)
-	if (const char* Line = std::getenv("AIR_SHOW_GUN_LINE"); Line && std::string(Line) == "1")
+	// (the gunners hold fire with a friend in the line, AirShow::Show::SetGunLine: on for everyone since the design
+	// director ruled it a fault mended, 28 November 2026 02:14Z; AIR_SHOW_GUN_LINE=0 plays the battle as the gunners fired
+	// before it, AIR_SHOW_GUN_LINE=1 as the game does: every check below holds either way)
+	if (const char* Line = std::getenv("AIR_SHOW_GUN_LINE"))
 	{
-		Show.SetGunLine(true);
-		std::printf("(gunners hold fire with a friend in the line)\n");
+		Show.SetGunLine(std::string(Line) == "1");
+		std::printf(Show.GunLine() ? "(gunners hold fire with a friend in the line)\n" : "(gunners fire as before they held for a friend in the line)\n");
 	}
 	// Each bomber's bay, as the scene hands it to the core from the shape it draws (its model files beside the
 	// recordings: Content/Data/AirBattles -> Content/Models; the scene's names for the battle's models).

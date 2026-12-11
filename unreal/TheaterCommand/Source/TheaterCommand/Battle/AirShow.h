@@ -778,8 +778,10 @@ namespace AirShow
 		 * crosses holds for it to clear, and after GunLineWait air seconds with no round of it struck or on its way he
 		 * hands it back, to be taken up by another window with a clear line, all within the hold the battle's count
 		 * already has (Unbook; the battle's end, the bomb run's limits and the 30 s most are untouched). Looks only:
-		 * who falls, when the battle has it, and every hit are the battle's. Off (the default, and the air battle's
-		 * until the playtester passes it): the gunners fire as they always have, to the byte.
+		 * who falls, when the battle has it, and every hit are the battle's. On by default, for everyone, with no row
+		 * of the Battle rules card (the design director's ruling, 28 November 2026 02:14Z: a fault mended, not a choice;
+		 * the air formation thread of 11 December carried it into the game): AAirBattle never sets it. Off (a test's
+		 * SetGunLine(false) only): the gunners fire as they did before it, to the byte.
 		 */
 		void SetGunLine(bool bOn) { bGunLine = bOn; }
 		bool GunLine() const { return bGunLine; }
@@ -1314,7 +1316,7 @@ namespace AirShow
 		bool bBoxKeep = true;                // (SetBoxKeep)
 		bool bTightBox = false;              // (SetTightBox)
 		long PilotSteps = 0;                 // the pilots' steps flown so far (Craft::PlaceStep)
-		bool bGunLine = false;               // (SetGunLine: off unless set)
+		bool bGunLine = true;                // (SetGunLine: on for everyone, a fault mended; off only in a test)
 		/** (SetGunLine) The bursts a gunner handed back, a friend in his line: their Moments, ended so, do not keep the
 		 * fighter from his box's other windows as a fighter lost lately does (GiveGunners). Empty with the row off. */
 		std::set<int> LineHanded;

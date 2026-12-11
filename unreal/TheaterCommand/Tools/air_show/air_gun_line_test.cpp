@@ -1,9 +1,13 @@
-// Gunners hold fire with a friend in the line (the Battle rules card's "Gunners hold fire with a friend in the line",
-// FLandLive's rule "flyGunLine", AIR-SCENE.md item 82; AirShow::Show::SetGunLine, release 2; Brian, 27 November 2026
-// 01:17:18Z: "make sure the bomber gunners dont shoot at the other bombers when trying to hit a fighter").
+// Gunners hold fire with a friend in the line (AIR-SCENE.md item 82; AirShow::Show::SetGunLine, release 2; Brian, 27
+// November 2026 01:17:18Z: "make sure the bomber gunners dont shoot at the other bombers when trying to hit a fighter").
+// Built as a row of the Battle rules card, "flyGunLine"; the design director ruled it a fault mended (28 November 2026
+// 02:14Z), so it is on for everyone in the flight core with no row, and "the row off" below is a test's
+// SetGunLine(false), the gunners as they fired before it.
 //
 //   air_gun_line_test <recording.json> [more recordings]
-//   (AIR_GUN_LINE_SOURCE=<Source/TheaterCommand> checks the row's text in the game as well)
+//   (AIR_GUN_LINE_SOURCE=<Source/TheaterCommand> checks the mend's text in the game as well; AIR_GUN_LINE_BOXKEEP=0 flies
+//   the boxes as they flew before each bomber kept her place, the picture this test was first built on;
+//   AIR_GUN_LINE_TIGHT=1 flies the tight combat box, as the game ships it)
 //
 // Each recording is flown with the row off and with it on, play K with the same dice either way, as the air show test
 // flies its gunnery plays (its eye over the target, the board's ground, the day's cloud deck, the kit's gun budget):
@@ -346,6 +350,11 @@ namespace
 		Show.DeckReach = Set.DeckReach;
 		Show.DeckBase = Set.DeckBase;
 		Show.SetGunLine(bRow);
+		// (the box as the game flies it: each bomber keeping her place, flyBoxKeep, on in the flight core and in the
+		// game, unless AIR_GUN_LINE_BOXKEEP=0, the picture this test was first built on; the tight combat box,
+		// flyTightBox, with AIR_GUN_LINE_TIGHT=1)
+		if (const char* Keep = std::getenv("AIR_GUN_LINE_BOXKEEP")) Show.SetBoxKeep(std::string(Keep) != "0");
+		if (const char* Tight = std::getenv("AIR_GUN_LINE_TIGHT")) Show.SetTightBox(std::string(Tight) == "1");
 		Out.Wait = Show.GunLineWait;
 		size_t Taken = 0;
 		auto TakeNext = [&]()
@@ -519,9 +528,11 @@ int main(int Argc, char** Argv)
 		            Bad.empty() ? "" : (": at" + Bad).c_str());
 		Failed += Bad.empty() ? 0 : 1;
 	}
-	// The row as the game reads it (AIR_GUN_LINE_SOURCE: Source/TheaterCommand, as run.sh sets it). Text, not compiled
-	// here: the card's row off unless asked and its flags, never sent to the land rules (a "fly" row), read as each battle
-	// opens (a recording's and a live one's), and the flight core's switch off unless set.
+	// The mend as the game has it (AIR_GUN_LINE_SOURCE: Source/TheaterCommand, as run.sh sets it). Text, not compiled
+	// here. The design director ruled the gunners' hold a fault mended (28 November 2026 02:14Z): on for everyone, with no
+	// row of the Battle rules card. So no "flyGunLine" row on the card, and the "fly" rows still never sent to the land
+	// rules; the air battle never sets it, and says it in the log as each battle opens (a recording's and a live one's);
+	// the flight core's switch on unless a test sets it off.
 	if (const char* Source = std::getenv("AIR_GUN_LINE_SOURCE"))
 	{
 		auto Text = [](const std::string& File)
@@ -538,12 +549,11 @@ int main(int Argc, char** Argv)
 			return N;
 		};
 		const std::string Rules = Text(std::string(Source) + "/Battle/LandLive.cpp"), Battle = Text(std::string(Source) + "/Battle/AirBattle.cpp"), Core = Text(std::string(Source) + "/Battle/AirShow.h");
-		const bool bCard = Count(Rules, "{ TEXT(\"flyGunLine\"), TEXT(\"Gunners hold fire with a friend in the line\"),") == 1 && Count(Rules, "TEXT(\"TheaterAirNoGunLine\"), false, TEXT(\"TheaterAirGunLine\") }") == 1
-			&& Count(Rules, "RuleKey.StartsWith(TEXT(\"fly\"), ESearchCase::CaseSensitive)") == 1;
-		const bool bRead = Count(Battle, "GunLineRead(S.Show);") == 2 && Count(Battle, "Show.SetGunLine(FLandLive::RuleNow(TEXT(\"flyGunLine\")));") == 1;
-		const bool bCore = Count(Core, "bool bGunLine = false;") == 1;
-		std::printf("the row in the game's source: %s the card's row, off unless asked (-TheaterAirGunLine, -TheaterAirNoGunLine), never sent to the land rules; %s read as each battle opens; %s the flight core's"
-		            " switch off unless set\n", bCard ? "ok  " : "FAIL", bRead ? "ok  " : "FAIL", bCore ? "ok  " : "FAIL");
+		const bool bCard = Count(Rules, "flyGunLine") == 0 && Count(Rules, "GunLine") == 0 && Count(Rules, "RuleKey.StartsWith(TEXT(\"fly\"), ESearchCase::CaseSensitive)") == 1;
+		const bool bRead = Count(Battle, "GunLineSay(S.Show);") == 2 && Count(Battle, "SetGunLine(") == 0 && Count(Battle, "flyGunLine") == 0;
+		const bool bCore = Count(Core, "bool bGunLine = true;") == 1 && Count(Core, "bool bGunLine = false;") == 0;
+		std::printf("the mend in the game's source: %s no row on the Battle rules card (a fault mended, on for everyone); %s the air battle never sets it, and says it as each battle opens; %s the flight core's"
+		            " switch on unless a test sets it off\n", bCard ? "ok  " : "FAIL", bRead ? "ok  " : "FAIL", bCore ? "ok  " : "FAIL");
 		Failed += (bCard ? 0 : 1) + (bRead ? 0 : 1) + (bCore ? 0 : 1);
 	}
 	for (int A = 1; A < Argc; ++A)

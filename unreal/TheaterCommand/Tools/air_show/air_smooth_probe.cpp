@@ -506,6 +506,12 @@ namespace Shake
 #ifndef AIR_PROBE_NO_BOX_ROW
 		Show.SetBoxKeep(bBoxRow);
 #endif
+#ifndef AIR_PROBE_NO_GUN_LINE
+		// (the gunners' hold for a friend in the line, on for everyone since 11 December 2026, a fault mended, off here:
+		// this probe measures the flying and the cameras, and run.sh holds its reports to the byte as builds from before
+		// the hold gave them; the hold has its own test, air_gun_line_test, and the show's checks fly it on)
+		Show.SetGunLine(false);
+#endif
 		Show.Eye = AirShow::Vec(Rec.Board.TargetX, Rec.Board.TargetY - 6000.0, 5000.0);
 		const std::shared_ptr<const AirGround::BoardLand> BoardGround =
 			Rec.Board.StageKey.empty() ? std::make_shared<const AirGround::BoardLand>(Rec.Board.Land) : std::shared_ptr<const AirGround::BoardLand>();
@@ -1138,6 +1144,9 @@ int main(int Argc, char** Argv)
 	Show.SetSmooth(!bOld);
 #ifndef AIR_PROBE_NO_BOX_ROW
 	Show.SetBoxKeep(BoxRowOn());
+#endif
+#ifndef AIR_PROBE_NO_GUN_LINE
+	Show.SetGunLine(false);              // (the gunners' hold off, as above: the reports held from before it)
 #endif
 	Show.Eye = AirShow::Vec(Rec.Board.TargetX, Rec.Board.TargetY - 6000.0, 5000.0);
 	const std::shared_ptr<const AirGround::BoardLand> BoardGround =

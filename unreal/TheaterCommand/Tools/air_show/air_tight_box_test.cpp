@@ -172,6 +172,10 @@ int main(int Argc, char** Argv)
 	Show.SetBoxKeep(bKeep);
 #ifndef AIR_PROBE_NO_TIGHT_ROW
 	Show.SetTightBox(bTight);
+	// (the gunners' hold for a friend in the line, on for everyone since 11 December 2026, a fault mended: on with the
+	// tight box, as the game flies them; off with it off, whose report run.sh holds to the byte as bd9c59553 gave it,
+	// before the hold)
+	Show.SetGunLine(bTight);
 #endif
 	Show.Eye = AirShow::Vec(Rec.Board.TargetX, Rec.Board.TargetY - 6000.0, 5000.0);
 	const std::shared_ptr<const AirGround::BoardLand> BoardGround =

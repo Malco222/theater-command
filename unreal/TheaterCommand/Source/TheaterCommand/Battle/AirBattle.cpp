@@ -722,18 +722,16 @@ static FString SteadyEyeSky(FAirBattleState& S, double Distance, double Away)
 }
 
 // (release 2: Brian, 27 November 2026 01:17:18Z, "make sure the bomber gunners dont shoot at the other bombers when trying
-// to hit a fighter") The Battle rules card's "Gunners hold fire with a friend in the line" (FLandLive's rule "flyGunLine";
-// -TheaterAirGunLine on for a run, -TheaterAirNoGunLine off), read once as a battle opens into AirShow::Show::SetGunLine:
-// on, a bomber's gunner fires no stream whose rounds would pass within a few metres of a bomber of his box or an escort,
-// and a kill the battle gave the gunners waits for, or goes to, a window with a clear line; off, they fire as they did.
-// Looks only: the battle's count of who falls, when, and every hit is the same either way. One line in the log as it
-// opens, only with it on, so that with it off the log is as it was, line for line.
-static void GunLineRead(AirShow::Show& Show)
+// to hit a fighter") A bomber's gunner fires no stream whose rounds would pass within a few metres of a bomber of his box
+// or an escort, and a kill the battle gave the gunners waits for, or goes to, a window with a clear line
+// (AirShow::Show::SetGunLine). The design director ruled it a fault mended (28 November 2026 02:14Z): on for everyone in
+// the flight core, with no row of the Battle rules card. Looks only: the battle's count of who falls, when, and every hit
+// is the same either way. One line in the log as a battle opens, for the Mac's check.
+static void GunLineSay(const AirShow::Show& Show)
 {
-	Show.SetGunLine(FLandLive::RuleNow(TEXT("flyGunLine")));
 	if (Show.GunLine())
 	{
-		UE_LOG(LogTheater, Display, TEXT("Air battle: gunners hold fire with a friend in the line: on (the Battle rules card's row, or -TheaterAirGunLine): no gunner's stream within %.0f m of a friend's wing tips."), Show.GunLineM);
+		UE_LOG(LogTheater, Display, TEXT("Air battle: gunners hold fire with a friend in the line (a fault mended, on for everyone): no gunner's stream within %.0f m of a friend's wing tips."), Show.GunLineM);
 	}
 }
 
@@ -791,7 +789,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	S.Show.SetTightBox(TightBoxOn());
 	S.bSteadyEye = SteadyEyeOn();
 	LogRows(S);
-	GunLineRead(S.Show);
+	GunLineSay(S.Show);
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, S.Recording.Views.front().Groups, S.Recording.Seed);
 	S.Desk.Begin(S.Board, S.Recording.Views.front().Head.Me);
 	S.Card = S.Desk.CardOf(S.Recording.Card);
@@ -852,7 +850,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	S.Show.SetTightBox(TightBoxOn());
 	S.bSteadyEye = SteadyEyeOn();
 	LogRows(S);
-	GunLineRead(S.Show);
+	GunLineSay(S.Show);
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, First.Groups, 0);
 	S.Desk.Begin(S.Board, First.Head.Me);
 	// (Release 2, the scramble offer; Brian, 24 November 2026 22:21Z: "i want every air battle playable". With the Battle

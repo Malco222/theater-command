@@ -231,15 +231,6 @@ namespace
 		// stop lands, the Mac holds 45 fps, the art director and a playtest pass it (ruling 217); -TheaterAirRuleDefend turns
 		// it on for a run. The campaign reads it (AAirBattle::DefendOn), as flyLive; it is never sent to the land rules.)
 		{ TEXT("flyDefend"), TEXT("Scramble your fighters"), TEXT("When an enemy raid on your ground meets your fighters, the month stops on a SCRAMBLE card: take it and you fly your fighters against the raid in the battle in the air. Off: your staff meets every enemy raid."), TEXT("TheaterAirNoRuleDefend"), false, TEXT("TheaterAirRuleDefend") },
-		// (release 2: Brian, 27 November 2026 01:17:18Z, "make sure the bomber gunners dont shoot at the other bombers when
-		// trying to hit a fighter". Real turrets had interrupter cams and fire-cut zones, and gunners held fire when a
-		// friendly plane was in the line: in the battle in the air a bomber's gunner fires no stream that would pass within
-		// a few metres of a bomber of his box or an escort, AirShow::Show::SetGunLine, AIR-SCENE.md item 82. Looks only: who
-		// falls, when, and every hit are the battle's either way; a kill the battle gave the gunners waits for, or goes to, a
-		// window with a clear line. Off until the playtester passes it (ruling 217), then this row flips to on in one line;
-		// -TheaterAirGunLine turns it on for a run, -TheaterAirNoGunLine off. The air battle reads it once as it opens; it is
-		// never sent to the land rules.)
-		{ TEXT("flyGunLine"), TEXT("Gunners hold fire with a friend in the line"), TEXT("In the battle in the air, a bomber's gunner holds his fire while another bomber of his box or one of your escorts is in his line of fire, and a fighter his box is to bring down waits for a gunner with a clear line. Off: the gunners fire past their own aircraft as before."), TEXT("TheaterAirNoGunLine"), false, TEXT("TheaterAirGunLine") },
 		// (The raid camera holds steady, release 2: Brian, 26 November 2026 04:11Z, watching a raid, "the bombing video
 		// camera is super choppy", "the german planes kept hopping forward like it was buffering". The strategy camera
 		// goes with the aircraft it is on (AirDesk::Overview) instead of taking its crowd's middle whole, which jumped the

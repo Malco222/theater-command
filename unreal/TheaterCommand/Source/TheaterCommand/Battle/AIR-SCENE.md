@@ -1677,9 +1677,8 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    crossed a friend. No strike was ever drawn on a friend, and today's checks ("no round is drawn through an aircraft
    that flies on") hold for other bombers too: what Brian saw was streams grazing them, and streams that stop on a
    bomber's skin (ended short of her) as if they struck her.
-   How: AAirBattle reads the Battle rules card's **Gunners hold fire with a friend in the line** (FLandLive's rule
-   `flyGunLine`, never sent to the land rules) once as a battle opens (BeginReplay, BeginLiveCall: GunLineRead) into
-   AirShow::Show::SetGunLine. On, in FireGuns a bomber's gunner fires no stream whose rounds, flown as the kit flies
+   How (on for everyone, with no row, since 11 December 2026: see the end of this item; it was first the card's row
+   `flyGunLine`, read as a battle opened into AirShow::Show::SetGunLine): on, in FireGuns a bomber's gunner fires no stream whose rounds, flown as the kit flies
    them and each friend flying on as it flies (Show::FriendInLine, PassBy), pass within GunLineM (5 m) of a friend's
    reach (half her span or her length, the larger; a falling one with her fall's room), from his muzzle out to where
    that stream's rounds end (on the fighter, short of an aircraft farther on, or their tracer's life): he holds. A burst
@@ -1689,7 +1688,7 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    be taken up by a window with a clear line; a loss whose time runs out while a window bears on its fighter with a
    friend in the line waits on for the line to clear, 0.25 s at a time, never past 30 s from when it was first held nor
    past the battle's end (the limits AwaitsGunners and Unbook already keep). Who falls, when the battle has it, and
-   every hit are the battle's either way. Off (the default): the gunners fire as they always have, to the byte (the
+   every hit are the battle's either way. Off (now a test's SetGunLine(false) only): the gunners fire as they had, to the byte (the
    base's track CSVs and the air show test's report, its timings aside, match the head's, every recording). With it on:
    no gunner's stream frame has a friend within 3 m of her reach of its line, and a few dozen in all (10, 22, 23 and 0
    frames of some 120,000 to 250,000 a raid) within 5 m, a friend having turned toward the line after the hold looked;
@@ -1702,21 +1701,22 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    against 15 of 18). The two shown with no strike were never held by the row: released at their time, as today, with no
    window bearing on their fighter, the fight having flown on differently from the moment an earlier kill waited (the
    off plays lose some the same way, 3 of 18 over six). Falls, losses and hits the same, every play.
-   `-TheaterAirGunLine` on for a run, `-TheaterAirNoGunLine` off, `-TheaterRulesFlip=flyGunLine` clicks the card's
-   switch. With it on, the log as a battle opens has "Air battle: gunners hold fire with a friend in the line: on ...";
-   off, the log is as it was.
+   There is no switch or command line for it now (it had `-TheaterAirGunLine`, `-TheaterAirNoGunLine` and the card's
+   row); the log as a battle opens has "Air battle: gunners hold fire with a friend in the line (a fault mended, on for
+   everyone): ..." (AirBattle.cpp, GunLineSay).
    The cloud test: Tools/air_show/air_gun_line_test.cpp in run.sh, beside the others: each recording flown with the row
    off and on, the same dice, watched as the eye sees it; with it on, no gunner's stream frame with a friend within 3 m
    of her reach of its line, no gunner's round through or within 3 m of a friend's airframe, no strike on a friend, no
    gunners' kill the battle counted shown without its burst because the hold kept it, as many seen struck first as off
    (less one in ten for the dice), as many falls (run.sh flies the Bremen raid, Midway and Oahu, two plays each; on the
-   escorted join, which it does not fly, that floor fails, 7 against 9, as above); and the row's text in the game (the
-   card's row off unless asked, read as each battle opens). Then the Bremen raid through the whole show with the row on
-   (AIR_SHOW_GUN_LINE=1), every check of the air show test holding. AIR_GUN_LINE_PLAYS=N flies more plays;
+   escorted join, which it does not fly, that floor fails, 7 against 9, as above); and the game's text (no card row,
+   no SetGunLine in AirBattle.cpp, on in the core and logged as each battle opens). Then the Bremen raid through the
+   whole show with it off (AIR_SHOW_GUN_LINE=0, the old picture; every other run of the air show test flies it on, as
+   the game does), every check of the air show test holding. AIR_GUN_LINE_PLAYS=N flies more plays;
    AIR_GUN_LINE_TELL=1 tells each case.
-   Look for, on the Mac (`-TheaterAirBattle=bremen-b17 -TheaterAirGunLine`, then the same with `-TheaterAirNoGunLine`),
-   from the close view on a bomber in the box as the fighters come through: off, now and then a stream from a waist or
-   tail gun runs along or past the next bomber's wing, or stops on her; on, none does, and the box still fires on every
+   Look for, on the Mac (`-TheaterAirBattle=bremen-b17`), from the close view on a bomber in the box as the fighters
+   come through: before it, now and then a stream from a waist or tail gun ran along or past the next bomber's wing, or
+   stopped on her; now none does, and the box still fires on every
    fighter that comes in. The fighters the gunners bring down still go down (the dispatch tells the same losses).
    Mended after review (row on only; off is still the head's to the byte: track CSVs and the air show and gun line
    tests' row-off reports match on Bremen, Midway and Oahu, timings aside). The hold of a loss whose time is up while a
@@ -1734,3 +1734,13 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    Two rows now time each hand-back by the core's marks (Checks::GunLineMarks, row on only): none sooner than
    GunLineWait after the later of the hold's first frame and the true aim, none without a hold the frame before (that
    fixture flown three plays, as only the third hands back a burst held before its true aim).
+   A fault mended, on for everyone (the design director's ruling of 28 November 2026 02:14Z, carried into the game by
+   the air formation thread of 11 December 2026): AirShow::Show's bGunLine is true from the start and AAirBattle never
+   sets it; the card's row `flyGunLine` and its command lines are gone. SetGunLine(false) is a test's old picture only:
+   the reports run.sh holds to the byte from builds before the hold (air_smooth_probe's shake reports, air_eye_probe's
+   frames, air_tight_box_test's with the tight box off) are flown with it off, and say so where they set it; every other
+   test and the show's checks fly it on. The gun line test's kill fixture on the typical join flies as its numbers
+   were taken, the bombers' place row off (AIR_GUN_LINE_BOXKEEP=0: 65 windows passed over, 5 counted bursts waited, 3
+   handed back), and again with the tight box on (AIR_GUN_LINE_TIGHT=1: 203, 6 and 5); with the place row on and the
+   tight box off the fighters there come through where no held window hands one back (148, 2 and 0), which its
+   hand-back rows cannot time.
