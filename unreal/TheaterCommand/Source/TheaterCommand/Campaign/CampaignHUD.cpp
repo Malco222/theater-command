@@ -7549,13 +7549,60 @@ namespace
 						SNew(SHorizontalBox)
 						.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetOpening().bVisible ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible; })
 
+						// (Release 2, tc.UI.CalmLook; Brian, 11 December 2026 04:55Z, of a German army looked at beside Berlin's
+						// town card: "the user interface in #2 picture is very overwhelming and cluttered".) While another
+						// country's army is looked at on ground not his, the province's card folds to this tab: its name, whose
+						// it is, and OPEN. A click opens the card again for this look.
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0.0f, 0.0f, 16.0f, 0.0f)
+						[
+							Piece(SNew(SBox).WidthOverride(240.0f)
+							.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsTownTucked() ? EVisibility::Visible : EVisibility::Collapsed; })
+							[
+								SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0.0f)).IsFocusable(false)
+								.ToolTipText(FText::FromString(TEXT("The province's card, folded while you look at this army. Click to open it.")))
+								.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->UntuckTown(); } return FReply::Handled(); })
+								[
+									SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(14.0f, 9.0f, 14.0f, 10.0f))
+									[
+										SNew(SVerticalBox)
+										+ SVerticalBox::Slot().AutoHeight()
+										[
+											SNew(SHorizontalBox)
+											+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 8.0f, 0.0f)
+											[
+												SNew(SBox).WidthOverride(24.0f).HeightOverride(16.0f)
+												[
+													SNew(SImage).Image_Lambda([this, Region]() { const FRegionPanelInfo* Info = Region(); return FlagBrush(Info ? Info->OwnerTag : FString()); })
+												]
+											]
+											+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+											[
+												SNew(STextBlock).Font(Font(TEXT("Regular"), 17)).ColorAndOpacity(Cream)
+												.Text_Lambda([Region]() { const FRegionPanelInfo* Info = Region(); return Info ? Info->Name : FText::GetEmpty(); })
+											]
+											+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
+											[
+												SNew(STextBlock).Text(FText::FromString(TEXT("OPEN"))).Font(SmallCaps()).ColorAndOpacity(BrightBrass)
+											]
+										]
+										+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 4.0f, 0.0f, 0.0f)
+										[
+											SNew(STextBlock).Font(SmallCaps()).ColorAndOpacity(Muted)
+											.Text_Lambda([Region]() { const FRegionPanelInfo* Info = Region(); return Info ? FText::FromString(Info->OwnerLine.ToString().ToUpper()) : FText::GetEmpty(); })
+										]
+									]
+								]
+							])
+						]
+
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0.0f, 0.0f, 16.0f, 0.0f)
 						[
 							Piece(SAssignNew(EaseWidget[EasePanel][0], SBox).WidthOverride(390.0f) // (release 2, tc.UI.Ease: it fades and slides in)
-							.Visibility_Lambda([Region]()
+							.Visibility_Lambda([this, Region]()
 							{
 								const FRegionPanelInfo* Info = Region();
-								return Info && Info->bVisible ? EVisibility::Visible : EVisibility::Collapsed;
+								// (release 2, tc.UI.CalmLook: folded to its tab while another country's army there is looked at)
+								return Info && Info->bVisible && !(Controller.IsValid() && Controller->IsTownTucked()) ? EVisibility::Visible : EVisibility::Collapsed;
 							})
 							[
 								SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(20.0f, 14.0f, 20.0f, 16.0f))
@@ -11144,10 +11191,19 @@ namespace
 				{
 					TrayFigures->ClearChildren();
 					const TArray<FTrayCard>& InHand = Controller->GetArmyTray().Cards;
-					int32 Men = 0, Divisions = 0;
-					bool bKnown = true, bReported = false;
+					int32 Men = 0, Divisions = 0, Corps = 0;
+					bool bKnown = true, bReported = false, bAnyReported = false;
 					for (const FTrayCard& Card : InHand)
 					{
+						// (Release 2, tc.UI.CalmLook; Brian 11 Dec 2026: the figures counted the reported corps and disagreed
+						// with the line over the cards.) What is only reported is not counted; where there is any, the line
+						// over the cards says what is seen and what is reported, and these figures stand down.
+						if (ACampaignPlayerController::IsCalmLookStyle() && !Card.Reported.IsEmpty())
+						{
+							bAnyReported = true;
+							continue;
+						}
+						++Corps;
 						Men += Card.Men;
 						Divisions += Card.Divisions;
 						bKnown = bKnown && !Card.bUnknown;
@@ -11164,14 +11220,14 @@ namespace
 							SNew(STextBlock).Text(FText::FromString(Label)).Font(SmallCaps()).ColorAndOpacity(Muted)
 						];
 					};
-					if (bWrapCards && InHand.Num() > 0)
+					if (bWrapCards && Corps > 0 && !bAnyReported)
 					{
 						if (bKnown && Men > 0)
 						{
 							Figure(FText::AsNumber(bReported && Men >= 1000 ? FMath::RoundToInt32(Men / 1000.0) * 1000 : Men).ToString(), bReported ? TEXT("MEN, ABOUT") : TEXT("MEN"));
 						}
 						Figure(FString::FromInt(Divisions), Divisions == 1 ? TEXT("DIVISION") : TEXT("DIVISIONS"));
-						Figure(FString::FromInt(InHand.Num()), TEXT("CORPS"));
+						Figure(FString::FromInt(Corps), TEXT("CORPS"));
 					}
 				}
 				// The model of the corps pointed at, large and turning, with its name under it.
@@ -22630,12 +22686,92 @@ namespace
 		}
 
 		/**
+		 * (Release 2, tc.UI.CalmLook; Brian, 11 December 2026 04:55Z: "the user interface in #2 picture is very overwhelming
+		 * and cluttered", of three reported corps drawn as three cards of three question marks each.) Everything an agent
+		 * reported in the army looked at that nobody has checked, as one card: one question mark, what was reported, who
+		 * reported it and how they knew, how sure in pips and a word, and that the attack odds count it until it is checked.
+		 */
+		TSharedRef<SWidget> MakeReportedCard(const FTrayCard& Card)
+		{
+			const FLinearColor Amber(FColor(232, 168, 62));
+			const FString Words = FString::Printf(TEXT("%d %scorps, about %d division%s"), Card.ReportedCorps, Card.KindId == TEXT("arm") ? TEXT("armoured ") : TEXT(""),
+				Card.Divisions, Card.Divisions == 1 ? TEXT("") : TEXT("s"));
+			// (a bundle older than this card sends only the one line: it stands in for the parts)
+			const FString Source = Card.ReportedFrom.IsEmpty() ? Card.Reported
+				: FString::Join(TArray<FString>({ Card.ReportedFrom, Card.ReportedHow }).FilterByPredicate([](const FString& Part) { return !Part.IsEmpty(); }), TEXT("  \u00B7  "));
+			const FString Them = Card.ReportedCorps == 1 ? TEXT("it") : TEXT("them");
+			const FString Tip = FString::Printf(TEXT("Reported, not checked: %s. Enemy counter-spies plant false armies on agents, so %s may not be there at all. Your attack odds count %s until an air photograph, a second agent there or a battle shows the truth. The secret service's INTELLIGENCE REPORT has each line."),
+				*Words, Card.ReportedCorps == 1 ? TEXT("it") : TEXT("they"), *Them);
+			TSharedRef<SHorizontalBox> Sure = SNew(SHorizontalBox);
+			if (Card.ReportedSure > 0)
+			{
+				Sure->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 7.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("HOW SURE"))).Font(SmallCaps()).ColorAndOpacity(Muted)
+				];
+				for (int32 Pip = 0; Pip < 4; ++Pip)
+				{
+					Sure->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 3.0f, 0.0f)
+					[
+						SNew(SBox).WidthOverride(10.0f).HeightOverride(6.0f)[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(Pip < Card.ReportedSure ? Amber : FLinearColor(1.0f, 1.0f, 1.0f, 0.12f))]
+					];
+				}
+				Sure->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(5.0f, 0.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(Card.ReportedGrade.ToUpper())).Font(SmallCaps()).ColorAndOpacity(Amber)
+				];
+			}
+			return SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(9.0f, 7.0f, 12.0f, 8.0f)).ToolTipText(FText::FromString(Tip))
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 0.0f, 11.0f, 0.0f)
+					[
+						SNew(SBorder).BorderImage(&TownLook().Well).Padding(FMargin(1.0f))
+						[
+							SNew(SBox).WidthOverride(76.0f).HeightOverride(46.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("?"))).Font(Font(TEXT("Bold"), 24)).ColorAndOpacity(Amber)
+							]
+						]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("REPORTED, NOT CHECKED"))).Font(SmallCaps()).ColorAndOpacity(Amber)
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 3.0f, 0.0f, 0.0f)
+						[
+							SNew(STextBlock).Text(FText::FromString(Words)).Font(Font(TEXT("Bold"), 11)).ColorAndOpacity(Cream)
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
+						[
+							SNew(STextBlock).Text(FText::FromString(Source)).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(Muted)
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, Card.ReportedSure > 0 ? 5.0f : 0.0f, 0.0f, 0.0f)
+						[
+							Sure
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)
+						[
+							SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("Your attack odds count %s until checked"), *Them))).Font(Font(TEXT("Italic"), 9)).ColorAndOpacity(Faint)
+						]
+					]
+				];
+		}
+
+		/**
 		 * One corps of the army in hand, as a card for each of its divisions: a picture of what it is, how much of
 		 * it is left, how well it holds together, and how seasoned it is. A click on any of them tells the corps to
 		 * come along or stay behind.
 		 */
 		TSharedRef<SWidget> MakeCard(const FTrayCard& Card)
 		{
+			if (Card.ReportedCorps > 0)
+			{
+				return MakeReportedCard(Card); // (release 2, tc.UI.CalmLook)
+			}
 			// (a card of an army only being looked at is shown as plainly as one in hand, where it is known)
 			// (release 2, spyreport.ts: a corps only reported is lettered as plainly as one known, so its source can be read)
 			const bool bGoing = Card.bLook ? (!Card.bUnknown || !Card.Reported.IsEmpty()) : (Card.bPicked && Card.bCanOrder);
@@ -23307,7 +23443,7 @@ namespace
 			case EaseResearch: return Controller->IsResearchOpen();
 			case EaseDiplomacy: return Controller->IsDiplomacyOpen();
 			case EaseGuide: return Controller->IsLessonGuideOpen();
-			case EasePanel: return Controller->GetRegionPanel().bVisible;
+			case EasePanel: return Controller->GetRegionPanel().bVisible && !Controller->IsTownTucked(); // (release 2, tc.UI.CalmLook: folded to its tab)
 			default: return false;
 			}
 		}

@@ -3020,11 +3020,16 @@ function ghostCorps(s: Game, seen: Uint8Array) {
     if (!seen[x.reg]) continue;
     const by = s.intel.agents.find((a) => a.id === x.by && a.nat === s.human);
     const each = Math.max(1, Math.round(x.divs / x.corps));
+    const grade = ghostGrade(s, x);
     for (let k = 0; k < x.corps; k++) {
       out.push({
         id: -(1000000 + x.id * 8 + k), nat: x.nat, name: 'Reported, not confirmed', kind: x.kind, elite: '', divs: each, str: 1, org: 0.5, reg: x.reg,
         ap: 0, apMax: 0, gen: null, posture: 'stand', canOrder: false, supplied: true, men: each * 15000, xp: 0, grade: '', nick: null, honours: [], dim: false,
-        reported: `${by ? `Agent ${by.name}` : 'An agent'} · ${ghostGrade(s, x).toLowerCase()}`,
+        reported: `${by ? `Agent ${by.name}` : 'An agent'} · ${grade.toLowerCase()}`,
+        // (Brian 11 Dec 2026 04:55Z, of the look tray: "very overwhelming and cluttered".) The parts of that line for the
+        // calm look's one card of everything reported: who, how they knew, how sure in words and in pips (1 to 4).
+        reportedFrom: by ? `Agent ${by.name}` : 'An agent', reportedHow: `${x.eyes ? 'seen with own eyes' : 'heard next door'}${x.late ? ", last month's news" : ''}`,
+        reportedGrade: grade, reportedSure: GRADE_PIPS[grade],
       });
     }
   }

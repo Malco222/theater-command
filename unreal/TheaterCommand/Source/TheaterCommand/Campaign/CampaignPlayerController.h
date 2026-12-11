@@ -84,6 +84,11 @@ struct FTrayCard
 	bool bLook = false; // a card of an army only being looked at: it cannot be given orders from here
 	bool bUnknown = false; // a corps in view that nobody has identified
 	FString Reported; // (release 2, spyreport.ts) a corps only an agent reported, not checked: the source and how sure ("Agent Moreau · doubtful"); shown as bUnknown is
+	// (Release 2, tc.UI.CalmLook) The one card of everything reported in the army looked at: how many corps it stands for
+	// (0 on any other card), who reported them and how they knew, and how sure, in a word and in pips (1 to 4).
+	int32 ReportedCorps = 0;
+	FString ReportedFrom, ReportedHow, ReportedGrade;
+	int32 ReportedSure = 0;
 	int32 Stale = 0; // known from a report this many months old
 	float Morale = 1.0f; // 0..1: how well it holds together
 	// Where the rules keep morale and rest (the grand campaign): both, with their words and why; and each division.
@@ -1173,6 +1178,17 @@ public:
 	 */
 	static bool IsUnitBoardStyle();
 	/**
+	 * (Release 2; Brian, 11 December 2026 04:55Z, of the look at a German army beside Berlin's town card: "the user
+	 * interface in #2 picture is very overwhelming and cluttered".) A calm look at another country's army, under
+	 * tc.UI.CalmLook (-TheaterCalmLook for a run; the release 2 ship list turns it on): the province's card folds to a
+	 * tab while an army not his is looked at on ground not his, everything only reported is one card, and one line says
+	 * what is seen and what is reported.
+	 */
+	static bool IsCalmLookStyle();
+	/** (tc.UI.CalmLook) The province's card is folded to its tab now; UntuckTown opens it again for this look. */
+	bool IsTownTucked() const;
+	void UntuckTown();
+	/**
 	 * (Release 2; Brian, 8 December 2026: "i didnt see any options to further build new buildings in stockholm to increase
 	 * the monthly income"; his pick at 22:23Z, "Build the three boards".) One place each for troops, buildings and money,
 	 * under tc.UI.Boards (-TheaterBoards for a run; the release 2 ship list turns it on): the top bar's TROOPS, BUILD and
@@ -2228,6 +2244,7 @@ private:
 	mutable int32 SeaAsked = INDEX_NONE;
 	int32 LookRegion = INDEX_NONE; // where the army being looked at stands, and whose it is
 	FString LookNation;
+	bool bTownUntucked = false; // (release 2, tc.UI.CalmLook) the province's tab was pressed open in this look
 	void LayOutLook();
 	FFleetHand FleetHand; // the fleet in hand as the rules describe it
 	TSet<int32> FleetStaying; // (release 2) the fleet tray's cards left behind, by their place in the tray

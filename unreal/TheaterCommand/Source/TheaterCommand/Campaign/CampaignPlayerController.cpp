@@ -2040,6 +2040,48 @@ bool ACampaignPlayerController::IsUnitBoardStyle()
 
 namespace
 {
+	// (Release 2; Brian, 11 December 2026 04:55Z, of the look at a German army with three reported corps beside Berlin's
+	// town card: "the user interface in #2 picture is very overwhelming and cluttered"; the sketch sent after it.) A calm
+	// look at another country's army. -TheaterCalmLook for a run; the ship list's row "calmlook" sets it.
+	TAutoConsoleVariable<int32> CVarCalmLook(
+		TEXT("tc.UI.CalmLook"), 0,
+		TEXT("1 looks calmly at another country's army: the province's card folds to a tab at the screen's foot while it is looked at on ground not yours (a click opens it), every corps only reported is one card with its source and how sure, and one line says what is seen and what is reported; 0 the card stays open, a card for each reported corps and the figures count them (as -TheaterCalmLook)."));
+}
+
+bool ACampaignPlayerController::IsCalmLookStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterCalmLook"));
+	return bAsked || CVarCalmLook.GetValueOnGameThread() != 0;
+}
+
+bool ACampaignPlayerController::IsTownTucked() const
+{
+	if (!IsCalmLookStyle() || bTownUntucked || LookRegion == INDEX_NONE || LookRegion != SelectedRegion || !RegionPanel.bVisible)
+	{
+		return false;
+	}
+	const FCampaignSession* Session = GetSession();
+	if (!Session)
+	{
+		return false;
+	}
+	// His own armies, and any army on his own ground, keep the card open: there is his town to see to.
+	const FCampaignView& View = Session->GetView();
+	const FString Stand = View.RegionStanding.IsValidIndex(LookRegion) ? View.RegionStanding[LookRegion] : FString();
+	return LookNation != View.Human && Stand != TEXT("own");
+}
+
+void ACampaignPlayerController::UntuckTown()
+{
+	if (IsTownTucked())
+	{
+		CampaignSounds::Play(this, TEXT("click"), 0.6f);
+		bTownUntucked = true;
+	}
+}
+
+namespace
+{
 	// (Release 2; Brian, 8 December 2026, 22:03Z: "i didnt see any options to further build new buildings in stockholm to
 	// increase the monthly income"; 22:23Z, of the mockups: "Build the three boards".) One place each for raising troops,
 	// putting up buildings and seeing the money. -TheaterBoards for a run; the ship list's row "boards" sets it.
@@ -9549,6 +9591,7 @@ void ACampaignPlayerController::LookAtArmy(int32 RegionId, const FString& Nation
 	}
 	LookRegion = RegionId;
 	LookNation = Nation;
+	bTownUntucked = false; // (release 2, tc.UI.CalmLook) each new look folds the card of ground not his to its tab
 	RefreshOrders();
 }
 
@@ -9569,10 +9612,45 @@ void ACampaignPlayerController::LayOutLook()
 	const FString Adjective = Nation && !Nation->Adjective.IsEmpty() ? Nation->Adjective : LookNation;
 	int32 Known = 0, Unknown = 0, Divisions = 0, Reports = 0, Reported = 0, ReportedDivisions = 0;
 	FString General;
+	// (Release 2, tc.UI.CalmLook; Brian 11 Dec 2026 04:55Z: "very overwhelming and cluttered".) Every corps only reported
+	// goes on one card, laid after those seen: how many, who reported them and how they knew, and how sure (the surest).
+	const bool bCalm = IsCalmLookStyle();
+	FTrayCard Gathered;
+	TSet<FString> Sources;
 	for (const FViewCorps& Unit : View.Corps)
 	{
 		if (Unit.Region != LookRegion || Unit.Nation != LookNation)
 		{
+			continue;
+		}
+		if (Unit.bReported && bCalm)
+		{
+			if (Gathered.ReportedCorps == 0)
+			{
+				Gathered.CorpsId = Unit.Id;
+				Gathered.bLook = true;
+				Gathered.bUnknown = true;
+				Gathered.Name = FText::FromString(TEXT("Reported, not checked"));
+				Gathered.Reported = Unit.ReportedBy;
+				Gathered.KindId = Unit.Kind;
+				Gathered.ReportedHow = Unit.ReportedHow;
+			}
+			else
+			{
+				Gathered.KindId = Gathered.KindId == Unit.Kind ? Gathered.KindId : FString(); // (armour and not: "corps")
+				Gathered.ReportedHow = Gathered.ReportedHow == Unit.ReportedHow ? Gathered.ReportedHow : FString();
+			}
+			if (Unit.ReportedSure > Gathered.ReportedSure)
+			{
+				Gathered.ReportedSure = Unit.ReportedSure;
+				Gathered.ReportedGrade = Unit.ReportedGrade;
+			}
+			Sources.Add(Unit.ReportedFrom);
+			Gathered.ReportedFrom = Sources.Num() > 1 ? FString::Printf(TEXT("%d agents"), Sources.Num()) : Unit.ReportedFrom;
+			++Gathered.ReportedCorps;
+			Gathered.Divisions += Unit.Divisions;
+			++Reported;
+			ReportedDivisions += Unit.Divisions;
 			continue;
 		}
 		FTrayCard Card;
@@ -9638,6 +9716,10 @@ void ACampaignPlayerController::LayOutLook()
 		}
 		Tray.Cards.Add(Card);
 	}
+	if (Gathered.ReportedCorps > 0)
+	{
+		Tray.Cards.Add(Gathered);
+	}
 	if (Tray.Cards.Num() == 0)
 	{
 		LookRegion = INDEX_NONE; // nobody stands there any more
@@ -9656,7 +9738,11 @@ void ACampaignPlayerController::LayOutLook()
 		: FString::Printf(TEXT("%d corps: %d identified, %d not"), Known + Unknown, Known, Unknown))
 		// (release 2, spyreport.ts) and what an agent reported beside them, not checked
 		+ (Reported > 0 ? FString::Printf(TEXT("; %d more reported (about %d division%s), not checked"), Reported, ReportedDivisions, ReportedDivisions == 1 ? TEXT("") : TEXT("s")) : FString());
-	Tray.Subtitle = FText::FromString(CampaignText::Phrases(FString::Printf(TEXT("%s army at %s  \u00B7  %s"), *Adjective, *Where, *Size)));
+	// (Release 2, tc.UI.CalmLook) With corps reported, one short line: what is seen, and what more is reported.
+	const int32 Seen = Known + Unknown;
+	const FString Calm = Seen == 0 ? FString::Printf(TEXT("%d corps reported, not checked"), Reported)
+		: FString::Printf(TEXT("%d corps seen%s  \u00B7  %d more reported, not checked"), Seen, Unknown > 0 ? *FString::Printf(TEXT(" (%d not identified)"), Unknown) : TEXT(""), Reported);
+	Tray.Subtitle = FText::FromString(CampaignText::Phrases(FString::Printf(TEXT("%s army at %s  \u00B7  %s"), *Adjective, *Where, bCalm && Reported > 0 ? *Calm : *Size)));
 	Tray.PendingButton = FText::GetEmpty();
 	Tray.JoinButton = FText::GetEmpty();
 	// (Ruling 176: a unit that takes no orders says why. Fortress troops never march, and the rules' sentence says so.)
@@ -9672,6 +9758,7 @@ void ACampaignPlayerController::LayOutLook()
 	Tray.Hint = FText::FromString(!RulesSay.IsEmpty() ? *RulesSay
 		: bAllFortress ? TEXT("Fortress troops man their works and do not move.")
 		: bMine ? TEXT("This army has used its month, or holds its ground: it can be given no orders now.")
+		: Reported > 0 && bCalm ? TEXT("Not yours to command.") // (release 2, tc.UI.CalmLook: the reported card says the rest)
 		: Reported > 0 ? TEXT("Not yours to command. Corps marked ? are only reported: an air photo, a second agent or a battle checks them.")
 		: Unknown > 0 ? TEXT("Not yours to command. A battle, an agent on watch or a reconnaissance flight would show what the unidentified corps are.")
 		: TEXT("Not yours to command."));

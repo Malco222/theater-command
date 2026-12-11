@@ -2031,6 +2031,13 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 			Unit->TryGetBoolField(TEXT("ready"), C.bReady); // (release 2, new units ready) absent unless handed over as his month opened
 			Unit->TryGetStringField(TEXT("reported"), C.ReportedBy); // (release 2, spyreport.ts) absent unless an unchecked agent's report
 			C.bReported = !C.ReportedBy.IsEmpty();
+			if (C.bReported) // (release 2, tc.UI.CalmLook) its parts, for the one card of everything reported
+			{
+				Unit->TryGetStringField(TEXT("reportedFrom"), C.ReportedFrom);
+				Unit->TryGetStringField(TEXT("reportedHow"), C.ReportedHow);
+				Unit->TryGetStringField(TEXT("reportedGrade"), C.ReportedGrade);
+				Unit->TryGetNumberField(TEXT("reportedSure"), C.ReportedSure);
+			}
 			C.Honours = ReadRibbons(Unit, TEXT("honours"));
 			{
 				double Morale = -1.0, Rest = -1.0;

@@ -130,6 +130,10 @@ struct FViewCorps
 	// real enemy in the province. ReportedBy is the source and how sure ("Agent Moreau · DOUBTFUL"). Never his own.
 	bool bReported = false;
 	FString ReportedBy;
+	// (Release 2, tc.UI.CalmLook; Brian 11 Dec 2026: the look tray was "very overwhelming and cluttered".) The parts of
+	// that line, for the one card of everything reported: "Agent Thimble", "seen with own eyes", "LIKELY", 3 (of 4).
+	FString ReportedFrom, ReportedHow, ReportedGrade;
+	int32 ReportedSure = 0;
 	TArray<FHonourRibbon> Honours;
 	// The player's own corps, where the rules keep them (the grand campaign): morale and rest with their words, and its divisions.
 	float Morale = -1.0f; // 0 to 1, or -1 where no morale is kept

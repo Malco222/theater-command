@@ -21,22 +21,28 @@ end-month
 look-at	Berlin middle
 # 007: Berlin close up
 look-at	Berlin near
-# 008: a click on Berlin's ground: the German army looked at; the reported corps are cards of question marks marked
-# "Reported only: Agent ... · likely", and the line under the title counts them apart
+# 008: a click on Berlin's ground: the German army looked at, calmly (Brian, 11 December 2026 04:55Z, of this picture:
+# "very overwhelming and cluttered"; tc.UI.CalmLook, ON in the ship list): Berlin's card folds to a small tab at the
+# bottom left (BERLIN, GERMANY · ENEMY · CAPITAL, OPEN); the garrison's card, then ONE card of everything reported
+# (REPORTED, NOT CHECKED: 3 armoured corps, about 9 divisions; Agent Thimble and how the agent knew; HOW SURE, pips,
+# LIKELY; your attack odds count them until checked); one line under the title, "1 corps seen · 3 more reported, not
+# checked", and no MEN / DIVISIONS / CORPS figures counting the reported corps in
 click-mark	Berlin
-# 009: the report in October: Berlin's line counts the plant in (4 corps, 3 armoured), LIKELY, Checked: not yet, with
+# 009: Berlin's tab pressed: the town card opens again beside the army, as before
+press	Berlin OPEN
+# 010: the report in October: Berlin's line counts the plant in (4 corps, 3 armoured), LIKELY, Checked: not yet, with
 # PHOTOGRAPH IT (out of the French aircraft's reach in 1939: its tip says so)
 open-page	spyreport
-# 010: back to the map
+# 011: back to the map
 close
-# 011-012: two months on: a plant that is not checked stands three months, and a second agent there may find it out
+# 012-013: two months on: a plant that is not checked stands three months, and a second agent there may find it out
 end-month
 end-month
-# 013: the report in December: lines found out stamped FALSE in red with what found them out, the agents' records
+# 014: the report in December: lines found out stamped FALSE in red with what found them out, the agents' records
 open-page	spyreport
-# 014: back to the map
+# 015: back to the map
 close
-# 015: the German army's cards put away (the Mac's pictures of 10 December: the first Escape closed them, not the menu)
+# 016: the German army's cards put away (the Mac's pictures of 10 December: the first Escape closed them, not the menu)
 key	escape
-# 016: the game menu, for the Options page's False reports row (ON)
+# 017: the game menu, for the Options page's False reports and calm look rows (ON)
 key	escape

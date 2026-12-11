@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createGame, atWar } from '../src/campaign/game';
 import { skillOf } from '../src/campaign/intel';
-import { LIES, checkLies, ciOf, ciWord, ghostShare, ghostTicket, ghostsOf, gradeOf, liesMonth, liesOn, noteFought, reportView, setLiesRule, trustOf } from '../src/campaign/spyreport';
+import { GRADE_PIPS, LIES, checkLies, ciOf, ciWord, ghostShare, ghostTicket, ghostsOf, gradeOf, liesMonth, liesOn, noteFought, reportView, setLiesRule, trustOf } from '../src/campaign/spyreport';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { attackOutlook, beginHuman, endHuman, humanUp, stepAI } from '../src/campaign/turn';
@@ -255,6 +255,12 @@ describe('the 3D bridge', () => {
     expect(ghosts.length).toBe(x.corps);
     expect(ghosts.every((c: { reg: number; nat: string; id: number }) => c.reg === x.reg && c.nat === 'GER' && c.id < 0)).toBe(true);
     expect(ghosts[0].reported).toContain(`Agent ${a.name}`);
+    // (Brian 11 Dec 2026: the calm look's one card of everything reported takes the line's parts.)
+    expect(ghosts[0].reportedFrom).toBe(`Agent ${a.name}`);
+    expect(ghosts[0].reportedHow).toMatch(/^(seen with own eyes|heard next door)/);
+    expect(['SURE', 'LIKELY', 'POSSIBLE', 'DOUBTFUL']).toContain(ghosts[0].reportedGrade);
+    expect(ghosts[0].reportedSure).toBe(GRADE_PIPS[ghosts[0].reportedGrade as keyof typeof GRADE_PIPS]);
+    expect(ghosts[0].reported).toContain(ghosts[0].reportedGrade.toLowerCase());
     // On the report: the line not checked, with PHOTOGRAPH IT.
     const rows = tc.page('spyreport', -1).sections.find((x: { heading: string }) => x.heading === 'WHAT YOUR AGENTS FOUND').rows;
     const row = rows.find((r: { title: string }) => r.title.startsWith(g.regions[x.reg].name));
@@ -303,5 +309,24 @@ describe('the 3D game is wired', () => {
     const hud = src('Campaign/CampaignHUD.cpp');
     expect(hud).toContain('Entry.Tones[LineAt] == TEXT("green")');
     expect(hud).toContain('Entry.Tones[LineAt] == TEXT("red")');
+  });
+  it('the calm look (Brian 11 Dec 2026: "very overwhelming and cluttered") ships ON with its Options row', () => {
+    const src = (f: string): string => readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/${f}`, import.meta.url), 'utf8');
+    const ship = src('Release2Ship.cpp'), pc = src('Campaign/CampaignPlayerController.cpp'), cs = src('Campaign/CampaignSession.cpp'), hud = src('Campaign/CampaignHUD.cpp');
+    expect(ship).toMatch(/\{ TEXT\("calmlook"\), EKind::Variable, TEXT\("Map: a calm look at enemy armies"\), TEXT\("[^"]+"\), TEXT\("tc\.UI\.CalmLook"\), true,/);
+    expect(pc).toContain('TEXT("tc.UI.CalmLook"), 0,');
+    expect(pc).toContain('TEXT("TheaterCalmLook")');
+    // The card of ground not his folds to a tab while an army not his is looked at; each new look folds it again.
+    expect(pc).toContain('return LookNation != View.Human && Stand != TEXT("own");');
+    expect(pc).toContain('bTownUntucked = false;');
+    expect(hud).toContain('Controller->UntuckTown()');
+    expect(hud).toContain('case EasePanel: return Controller->GetRegionPanel().bVisible && !Controller->IsTownTucked();');
+    // Every corps only reported is one card, and the figures do not count it.
+    expect(pc).toContain('Tray.Cards.Add(Gathered);');
+    expect(pc).toContain('more reported, not checked');
+    expect(hud).toContain('return MakeReportedCard(Card);');
+    expect(hud).toContain('TEXT("REPORTED, NOT CHECKED")');
+    expect(hud).toContain('if (ACampaignPlayerController::IsCalmLookStyle() && !Card.Reported.IsEmpty())');
+    for (const f of ['reportedFrom', 'reportedHow', 'reportedGrade', 'reportedSure']) expect(cs).toContain(`TEXT("${f}")`);
   });
 });
