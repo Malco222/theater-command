@@ -731,7 +731,7 @@ namespace AirShow
 		 * level and nosing down as it falls. On, too, the one who drops first is the bomber at the head of the box as the
 		 * bombs are called (BoxHead): his lead, or when he is down the one in his place; off, the first in her place by
 		 * slot (BoxLead), as before, who with box keep on (SetBoxKeep) can still be on her way up to his place while
-		 * another is at the head (Bremen and Oahu, both leads shot down before the drop: AIR-SCENE.md item 85).
+		 * another is at the head (Bremen and Oahu, both leads shot down before the drop: AIR-SCENE.md item 88).
 		 */
 		void SetBombRun(bool bOn) { bBombRun = bOn; }
 		bool BombRun() const { return bBombRun; }

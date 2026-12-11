@@ -1,4 +1,4 @@
-// The bomb run watched, a break in the clouds over the target, and the countdown to the target (AIR-SCENE.md item 85;
+// The bomb run watched, a break in the clouds over the target, and the countdown to the target (AIR-SCENE.md item 88;
 // Brian, 11 December 2026, of his Play build: "When the bombers were over their target, I never saw them open the bomb
 // bay doors or drop their bombs", "it would be fun to be able to see the bombs hitting the ground as well too as they
 // pass", and "When the bombers are flying on a raid, it should have a countdown how long until they're over their

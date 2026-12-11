@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Check pictures of the bomb run as the scene's eye watches it (the Battle rules card's "The camera watches the bomb run",
-row flyBombEye, AIR-SCENE.md item 85; Brian, 11 December 2026: "When the bombers were over their target, I never saw
+row flyBombEye, AIR-SCENE.md item 88; Brian, 11 December 2026: "When the bombers were over their target, I never saw
 them open the bomb bay doors or drop their bombs"), from the dump air_bomb_eye_test writes:
 
   Tools/air_show/run.sh                                   (or air_bomb_eye_test <recording> with AIR_SHOW_OUT set)

@@ -1745,7 +1745,7 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    tight box off the fighters there come through where no held window hands one back (148, 2 and 0), which its
    hand-back rows cannot time.
 
-83. **The box closes up, an engine out loses her place, escorts over their bombers** (release 2; Brian, 11 December
+87. **The box closes up, an engine out loses her place, escorts over their bombers** (release 2; Brian, 11 December
    2026, after a raid on his Play build: the bombers should be "stacked on top of each other and front and back ...
    rather than them being all side to side"; "when bombers get shot down, the formation should tighten back up to
    remain that box coverage to protect each other"; "if an engine goes out, they start slowing down and losing their
@@ -1956,7 +1956,7 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    read only), and lets the parachutes differ by up to ten (a B-17's crew) for each loss held at one pace and not
    the other; with nothing held at the end, as before to the letter (Bremen, Midway and Pearl Harbor: 0 held). No
    flying changed.
-85. **The bomb run seen: the camera on the run, a break in the clouds over the target, and the countdown** (Brian, 11
+88. **The bomb run seen: the camera on the run, a break in the clouds over the target, and the countdown** (Brian, 11
    December 2026, of his Play build e75e34e85: "I didn't see any bomber drop any of their bombs and it would be fun to
    be able to see the bombs hitting the ground as well too as they pass", "When the bombers were over their target, I
    never saw them open the bomb bay doors or drop their bombs", and "When the bombers are flying on a raid, it should
@@ -2024,7 +2024,7 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    the hole in the deck and the bursts walking across the town, plumes rising; then the strategy camera; a drag in the
    middle of it gives the camera back at once. Send back the log's "the bomb run's eye on group ..." line, the frame
    rate through the fall, and whether the doors read at the run's distance.
-63. **The fighter pilots: hit and run, empty guns go home, and the word when they do** (release 2; Brian, 11 December
+89. **The fighter pilots: hit and run, empty guns go home, and the word when they do** (release 2; Brian, 11 December
    2026: "the fighters fly around aimlessly and don't have direct aggressive strafing runs at the bombers, and then peel
    off. They seem to just go around in circles"; "When a fighter is out of ammo, or fuel they should leave the battle
    and go home"; "After a certain amount of fighters head home, there should be a notification that they're retreating
@@ -2077,7 +2077,7 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    burst, a roll away under the box or a pull up over it, straight out, then wide round its flank 1.5 to 3 km out for
    the next pass, no fighter turning circles by it; later, pairs of them leaving in a straight line and the
    dispatch "Part of ... is out of ammunition and heading home to rearm and refuel."; no fighter seen through a bomber.
-63. **Shoot-downs, flak and guns** (release 2; Brian, 11 December 2026, after a raid of the 3D bombers: "I want there to
+90. **Shoot-downs, flak and guns** (release 2; Brian, 11 December 2026, after a raid of the 3D bombers: "I want there to
    be dramatic explosions and planes being shot down, as I don't want every air battle to be the same", "i never saw
    flak shoot down a plane or do any damage", "the fire from the machine guns didn't look that real also", "it would be
    cool to see the shell casings fall out of the machine guns on the fighters if that was realistic"). Five rows of the
@@ -2248,7 +2248,7 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
      `-TheaterAirTrailM=<metres>` (development only, no row) puts the day's height for a run in place of the table's
      (0: no trails); the log says both.
    For the Mac: see the branch's NOTES (air-r2-fxparts) for the legs; the bar is 45 frames a second over the worst 5 s.
-86. **The aircraft's looks of 11 December** (release 2; Brian, 11 December 2026, after a raid on his Play build: "The
+91. **The aircraft's looks of 11 December** (release 2; Brian, 11 December 2026, after a raid on his Play build: "The
    B-17s ... propellers wouldn't spin when flak was going on", "instead just round circles", "The B-17s didn't have nose
    art", "None of the planes also showed bullet holes or damage when they got hit", "I also want the bombers at high
    altitude to have white vapor trails", "the round logo on the british plane was bigger than the wing", "swedens wing
@@ -2293,7 +2293,7 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    turn, no black disc), the Overview (no solid disc), her nose close (a painting, no chequer), a struck bomber at 100 to
    400 m (holes and soot), a raid over the trail height (four white trails a bomber), a Spitfire from behind and above
    (no rim past the leading edge), and a Swedish aircraft from below (crowns).
-63. **The camera after Brian's play of 11 December 2026** (the camera helper, branch air/camera; his items 13, 14, 15
+92. **The camera after Brian's play of 11 December 2026** (the camera helper, branch air/camera; his items 13, 14, 15
    and 25). Five rows of the Battle rules card (FLandLive, a block of their own after `flyBoxKeep`), each usable
    without the others, each read once as a battle opens (AAirBattle::CameraRowsRead, Battle/AirBattleCamera.cpp, after
    LogRows in BeginReplay and BeginLiveCall), never sent to the land rules; looks only: nothing the rules count reads

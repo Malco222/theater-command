@@ -382,7 +382,7 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 "$OUT/air_real_pace_test" "$SRC" "$@" "$HERE/data/raid-steps.json" || STATUS=1
 # The bomb run watched, a break in the clouds over the target and the countdown to the target (the Battle rules card's
 # "The camera watches the bomb run", "A break in the clouds over the target" and "Countdown to the target", rows
-# flyBombEye, flyBombBreak and flyRaidClock, AIR-SCENE.md item 85; Brian, 11 December 2026: "When the bombers were over
+# flyBombEye, flyBombBreak and flyRaidClock, AIR-SCENE.md item 88; Brian, 11 December 2026: "When the bombers were over
 # their target, I never saw them open the bomb bay doors or drop their bombs", and "it should have a countdown how long
 # until they're over their target and dropping their bombs"): each recording given played at x1 with the slower pace,
 # the bomb run's row on, as the scene plays it; the eye on the lead's doors and stick, then the fall and its bursts, seen

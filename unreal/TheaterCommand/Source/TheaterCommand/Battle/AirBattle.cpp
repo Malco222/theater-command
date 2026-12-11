@@ -934,6 +934,9 @@ static void GunLineSay(const AirShow::Show& Show)
 	if (Show.GunLine())
 	{
 		UE_LOG(LogTheater, Display, TEXT("Air battle: gunners hold fire with a friend in the line (a fault mended, on for everyone): no gunner's stream within %.0f m of a friend's wing tips."), Show.GunLineM);
+	}
+}
+
 // (release 2: Brian, 27 November 2026 01:18:42Z to 01:18:58Z, "how about opening bomb bay doors and dropping bombs?",
 // "the lead plane should always be the one to drop first", "then they close the bomb bay doors") The Battle rules card's
 // "Bomb bay doors shut once the bay is clear" (FLandLive's rule "flyBombRun"; -TheaterAirBombRun on, -TheaterAirNoBombRun
