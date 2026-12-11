@@ -581,6 +581,7 @@ namespace AirFeed
 		Show.Year = S.Year;
 		Show.Month = S.Month + 1; // (the place's month counts from 0, as the rules' calendar does)
 		Show.TrailM = S.TrailM;
+		Show.bNight = S.bNight; // (a bomber stream by night flies no tight box: Show::SetTightBox)
 		for (const auto& Pair : S.Guns)
 		{
 			const size_t Colon = Pair.first.find(':');

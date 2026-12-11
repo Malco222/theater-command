@@ -126,6 +126,73 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
   "$HERE/air_zoom_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_zoom_test"
 "$OUT/air_zoom_test" || STATUS=1
+# The tight combat box (Battle/AirShow's SetTightBox, the rules card's "Bombers fly a tight combat box", flyTightBox;
+# Brian, 27 November 2026 01:22:39Z, with a picture of the Bremen raid: "why are all the bombers skattered like this? was
+# this normal?"; air_tight_box_test.cpp says how it is judged). Every bomber model's box, tight, loose, broken and
+# routing, never two within 50 ft of each other's height closer than 1.2 spans level (--slots); Bremen's B-17s and
+# Oahu's level bombers with it on and "Each bomber keeps her place in her box" on: never two that close in the box,
+# nor any two of it flying (a straggler going out and one joining too), the nearest at her height at the manual's wing
+# position, the box no wider than 2,500 ft, the fighters still flying their passes; with it off, its report to the
+# byte bd9c59553's (data/tight-box-off-bd9c59553.txt: Bremen with the place row off and on, Oahu with it on); and the
+# show's own checks with it on over every recording given (AIR_SHOW_TIGHT_BOX=1, their reports and tracks in
+# $OUT/tight-box).
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_tight_box_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_tight_box_test"
+"$OUT/air_tight_box_test" --slots || STATUS=1
+"$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 1 || STATUS=1
+"$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 1 || STATUS=1
+if ! { "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 0 0 && "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 0 \
+       && "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 0; } > "$OUT/tight-box-off.txt"; then
+  echo "FAIL: air_tight_box_test did not run with the tight box off"
+  STATUS=1
+elif ! cmp -s "$OUT/tight-box-off.txt" "$HERE/data/tight-box-off-bd9c59553.txt"; then
+  echo "FAIL: with the tight box off, air_tight_box_test's report is not data/tight-box-off-bd9c59553.txt's"
+  STATUS=1
+else
+  echo "pass: with the tight box off, Bremen's and Oahu's boxes are bd9c59553's, to the byte"
+fi
+mkdir -p "$OUT/tight-box"
+for F in "$@"; do
+  if AIR_SHOW_TIGHT_BOX=1 "$OUT/air_show_test" "$F" "$OUT/tight-box" > "$OUT/tight-box/$(basename "$F" .json).txt"; then
+    echo "pass: with the tight box on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with the tight box on, the show over $(basename "$F") ($OUT/tight-box/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/tight-box/$(basename "$F" .json).txt" || true
+    STATUS=1
+  fi
+done
+# The formation rows (the air formation thread, 11 December 2026; Brian, 11 December, after a raid on his Play build:
+# the bombers "stacked on top of each other and front and back", the box tightening "back up" when bombers are shot
+# down, a bomber with an engine out slowing and losing her spot, easier to pick off, and the escorts "flying above the
+# bombers ... not way out in advance"): the Battle rules card's "The box closes up after a loss" (flyBoxClose), "A
+# bomber with an engine out loses her place" (flyStragFall) and "Escorts fly over their bombers" (flyEscortOver), all
+# three shipped on (Release2Ship). Bremen's B-17s and Oahu's level bombers in the tight box, each bomber keeping her
+# place, both box rows on (AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1): the tight box's gates above, the box's lead's place never
+# given to one joining it, and the box as many as the battle has (air_tight_box_test.cpp; the 30 show seeds of each,
+# its sixth argument, pass too). Each recording given and data/bremen-b17-1944.json (Bremen's set piece of
+# tools/air-record dated February 1944, when { year: 1944, month: 1 }, seed 388269: its American escort a free sweep,
+# doctrine.ts, which the battle places 7 km ahead of its box) with the escorts' row on: each escort made at its station
+# over its box, and through the approach above it and no more than 3 km ahead (air_escort_test.cpp). Then the show's
+# own checks over every recording given with all four rows on, as the game ships them ($OUT/formation).
+AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 1 || STATUS=1
+AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 1 || STATUS=1
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_escort_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_escort_test"
+for F in "$@" "$HERE/data/bremen-b17-1944.json"; do
+  "$OUT/air_escort_test" "$F" 1 || STATUS=1
+done
+mkdir -p "$OUT/formation"
+for F in "$@"; do
+  if AIR_SHOW_TIGHT_BOX=1 AIR_SHOW_BOX_CLOSE=1 AIR_SHOW_STRAG_FALL=1 AIR_SHOW_ESCORT_OVER=1 "$OUT/air_show_test" "$F" "$OUT/formation" > "$OUT/formation/$(basename "$F" .json).txt"; then
+    echo "pass: with the formation rows on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with the formation rows on, the show over $(basename "$F") ($OUT/formation/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/formation/$(basename "$F" .json).txt" || true
+    STATUS=1
+  fi
+done
 # A raid on troops (Battle/AirMarks, Battle/AirShowTroops; Brian, 24 November 2026: "if a bomber group is bombing troops
 # instead of a factory or town and they get intercepted than i want that playable"): every hit on a piece of the column
 # shown once as its bomb or rounds arrive, every other bomb clear of every piece, the strafing pass within the flight's
@@ -215,6 +282,38 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -DAIR_LIGHT_SCREWS -I"$SRC" \
   "$HERE/air_light_test.cpp" "$SRC/Battle/AirLight.cpp" "$SRC/Battle/AirScrew.cpp" -o "$OUT/air_light_screws_test"
 "$OUT/air_light_screws_test" "$ROOT"/Content/Models/*.json "$ROOT"/Content/Models/Old/*.json || STATUS=1
+# Gunners hold fire with a friend in the line (AirShow::Show::SetGunLine, AIR-SCENE.md item 82; Brian, 27 November 2026
+# 01:17:18Z: "make sure the bomber gunners dont shoot at the other bombers when trying to hit a fighter"; a fault mended,
+# on for everyone with no row, the design director 28 November 02:14Z): each recording given flown with the hold off (a
+# test's SetGunLine(false), the gunners as they fired before it) and on, two plays each with the same dice, watched as the
+# eye sees it. With it on: no gunner's stream frame with a friend within 3 m of her reach of its line, no gunner's round
+# drawn through or within 3 m of a friend, no strike drawn on one, no gunners' kill the battle counted lost to the hold,
+# as many seen struck first as with it off (less one in ten for the dice), as many falls (air_gun_line_test.cpp;
+# AIR_GUN_LINE_PLAYS=N for more plays). Then the Bremen raid through the whole show with the hold off
+# (AIR_SHOW_GUN_LINE=0; the show above flies it on): every check above holds either way.
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_gun_line_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_gun_line_test"
+AIR_GUN_LINE_SOURCE="$SRC" "$OUT/air_gun_line_test" "$@" || STATUS=1
+# The Content recordings' battles count no gunners' kill, so there the kill checks above pass as 0 of 0. Their fixture: the
+# typical Bremen join, whose battle counts three a play (data/bremen-b17-typical.json, md5 514174b8e75c705e8e1975e7ff91627a,
+# the joins' bremen-b17-typical.json as it is), flown the same way with AIR_GUN_LINE_WANT_KILLS=1: it fails unless the
+# battle counts gunners' kills there and, with the row on, a window was passed over for a friend in its line, a counted
+# burst waited for one and one was handed back (GiveGunners, FireGuns). Each hand-back is timed by the core's marks: none
+# sooner than GunLineWait after the later of the hold's first frame and the gunner's true aim, none without a friend
+# holding him the frame before. Three plays, not two: only in the third (at 30 frames a second) is a burst handed back
+# whose hold began before its gunner's true aim, so with two the true-aim half of that timing would go untried. Not the
+# escorted join: there the seen-struck floor fails, 7 against 9 (AIR-SCENE.md item 82), for a person to decide.
+# Flown twice (the air formation thread, 11 December 2026): as the test was first built, the boxes flown as before each
+# bomber kept her place (AIR_GUN_LINE_BOXKEEP=0: 65 windows passed over, 5 bursts waited, 3 handed back, e28af7996's
+# figures to the last); and as the game ships, each keeping her place in the tight combat box (AIR_GUN_LINE_TIGHT=1).
+# Box keeping alone, as the game flew before the tight box, hands none back in these three plays: its box stays where it
+# is and the friends cross the gunners' lines less (148 windows, 2 bursts, 0 handed back), so the hand-back's timing
+# goes untried there; nothing is wrong in it.
+AIR_GUN_LINE_BOXKEEP=0 AIR_GUN_LINE_PLAYS=3 AIR_GUN_LINE_WANT_KILLS=1 "$OUT/air_gun_line_test" "$HERE/data/bremen-b17-typical.json" || STATUS=1
+AIR_GUN_LINE_TIGHT=1 AIR_GUN_LINE_PLAYS=3 AIR_GUN_LINE_WANT_KILLS=1 "$OUT/air_gun_line_test" "$HERE/data/bremen-b17-typical.json" || STATUS=1
+mkdir -p "$OUT/gunline"
+AIR_SHOW_GUN_LINE=0 "$OUT/air_show_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$OUT/gunline" || STATUS=1
 # The sky's picture (the clouds as the scene lays and turns them, drawn by a small software painter): AIR_SKY_PICTURES=1.
 if [ "${AIR_SKY_PICTURES:-}" = "1" ]; then
   $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \

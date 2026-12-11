@@ -614,6 +614,11 @@ namespace
 		Show.DeckReach = Like.DeckReach;
 		Show.DeckBase = Like.DeckBase;
 		Show.MostGuns = Like.MostGuns;
+		Show.SetTightBox(Like.TightBox());
+		Show.SetGunLine(Like.GunLine()); // (the row "flyGunLine" as the first play flies it: off unless AIR_SHOW_GUN_LINE=1)
+		Show.SetBoxClose(Like.BoxClose());
+		Show.SetStragFall(Like.StragFall());
+		Show.SetEscortOver(Like.EscortOver());
 		double Lower = 0.0;
 		if (LowTo > 0.0)
 		{
@@ -696,6 +701,23 @@ int main(int Argc, char** Argv)
 	AirShow::Show Show(Rec.Seed ? Rec.Seed : 238);
 	AirFeed::Apply(Rec.Board, Show);
 	Show.Eye = AirShow::Vec(Rec.Board.TargetX, Rec.Board.TargetY - 6000.0, 5000.0);
+	// (the tight combat box, Show::SetTightBox: AIR_SHOW_TIGHT_BOX=1 plays the recording with its row on, every check
+	// as it is; unset, the show as it was)
+	if (const char* Tight = std::getenv("AIR_SHOW_TIGHT_BOX")) Show.SetTightBox(std::string(Tight) == "1");
+	// (the formation rows of 11 December 2026, Show::SetBoxClose, SetStragFall, SetEscortOver: AIR_SHOW_BOX_CLOSE=1,
+	// AIR_SHOW_STRAG_FALL=1 and AIR_SHOW_ESCORT_OVER=1 each play the recording with that row on, every check as it is;
+	// unset, the show as it was)
+	if (const char* Row = std::getenv("AIR_SHOW_BOX_CLOSE")) Show.SetBoxClose(std::string(Row) == "1");
+	if (const char* Row = std::getenv("AIR_SHOW_STRAG_FALL")) Show.SetStragFall(std::string(Row) == "1");
+	if (const char* Row = std::getenv("AIR_SHOW_ESCORT_OVER")) Show.SetEscortOver(std::string(Row) == "1");
+	// (the gunners hold fire with a friend in the line, AirShow::Show::SetGunLine: on for everyone since the design
+	// director ruled it a fault mended, 28 November 2026 02:14Z; AIR_SHOW_GUN_LINE=0 plays the battle as the gunners fired
+	// before it, AIR_SHOW_GUN_LINE=1 as the game does: every check below holds either way)
+	if (const char* Line = std::getenv("AIR_SHOW_GUN_LINE"))
+	{
+		Show.SetGunLine(std::string(Line) == "1");
+		std::printf(Show.GunLine() ? "(gunners hold fire with a friend in the line)\n" : "(gunners fire as before they held for a friend in the line)\n");
+	}
 	// Each bomber's bay, as the scene hands it to the core from the shape it draws (its model files beside the
 	// recordings: Content/Data/AirBattles -> Content/Models; the scene's names for the battle's models).
 	{
@@ -3317,6 +3339,12 @@ int main(int Argc, char** Argv)
 			Flown Out;
 			AirShow::Show Decked(Rec.Seed ? Rec.Seed : 238);
 			AirFeed::Apply(Rec.Board, Decked);
+			// (the main play's rows, as the gunnery's plays have them: with AIR_SHOW_TIGHT_BOX=1 the deck is laid where
+			// that play's falls began, and its falls are flown as that play flies them)
+			Decked.SetTightBox(Show.TightBox());
+			Decked.SetBoxClose(Show.BoxClose());
+			Decked.SetStragFall(Show.StragFall());
+			Decked.SetEscortOver(Show.EscortOver());
 			Decked.Ground = Ground;
 			Decked.CloudTop = Test.DeckTop;
 			Decked.DeckAt = [&Test](double X, double Y)
@@ -3563,6 +3591,10 @@ int main(int Argc, char** Argv)
 				++Tried;
 				AirShow::Show Stepped(Rec.Seed ? Rec.Seed : 238);
 				AirFeed::Apply(Rec.Board, Stepped);
+				Stepped.SetTightBox(Show.TightBox()); // (the main play's rows, as FlyUnder)
+				Stepped.SetBoxClose(Show.BoxClose());
+				Stepped.SetStragFall(Show.StragFall());
+				Stepped.SetEscortOver(Show.EscortOver());
 				Stepped.Eye = MainEye;
 				Stepped.DeckAt = [SX, LowFoot, LowHide](double X, double)
 				{
