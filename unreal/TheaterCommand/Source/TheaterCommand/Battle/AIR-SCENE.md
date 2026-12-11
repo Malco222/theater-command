@@ -2024,3 +2024,56 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    the hole in the deck and the bursts walking across the town, plumes rising; then the strategy camera; a drag in the
    middle of it gives the camera back at once. Send back the log's "the bomb run's eye on group ..." line, the frame
    rate through the fall, and whether the doors read at the run's distance.
+63. **The fighter pilots: hit and run, empty guns go home, and the word when they do** (release 2; Brian, 11 December
+   2026: "the fighters fly around aimlessly and don't have direct aggressive strafing runs at the bombers, and then peel
+   off. They seem to just go around in circles"; "When a fighter is out of ammo, or fuel they should leave the battle
+   and go home"; "After a certain amount of fighters head home, there should be a notification that they're retreating
+   back to refuel"). Three rows of the Battle rules card, each usable without the others, each read once as a battle
+   opens (AAirBattle's PilotRows, after the desk begins, in BeginReplay and BeginLiveCall), never sent to the land rules;
+   off in the flight core and on the card, shipped on by Release2Ship. Looks and words only: the rules' counts are
+   untouched, and every loss and hit the battle counts is shown as before (held for a fighter's guns, Squeeze, FireGuns).
+   **Fighters attack bombers hit and run** (FLandLive's rule `flyHitRun`; `-TheaterAirHitRun`, `-TheaterAirNoHitRun`;
+   AirShow::Show::SetHitRun; AirShowHitRun.inl's FlyHitRun, PassBy, HitPerch, HitClear). Before, FlyPass flew a pass as a
+   long chase from a set-up point steered on with Steer (a point carried with the box: the fighter turns round it), and
+   the beat's wait as turns by the box: on Bremen, 0.17 full circles a fighter-minute about the box, 35 of 49 passes
+   never fired. On, at a box in the air: from a perch out of its gunners' reach by the pass the battle names (head-on 2.6
+   km ahead and 1.3 km out on its flank; the front quarter; the beam; high astern 1.1 km behind and 550 m over; close
+   astern; below), S-turns there until the four's turn on the beat (or a loss owed: at once); in at full throttle, from
+   behind throttled to some 50 m/s of closing inside 450 m; fire opened by the closing (450 to 800 m), bursts of 0.8 to
+   1.4 s head-on, 1.2 to 2.2 s from behind; the break at the last moment (1.5 s of closing out, no nearer than 130 m,
+   close astern 100), under the box (rolled past the vertical and pulled through, the Abschwung) or over it, mostly
+   under; then straight out until 1.6 km off, climbing back as he goes, and back round the box's flank outside its
+   gunners' reach to his perch (never a stern chase from behind it, never circling on it). The aim passes the bomber by,
+   on the outside of the box (PassBy), so that his misses go into empty sky; a loss or hit the battle has counted is
+   laid true as before. His wingman takes his own bomber on each pass. HitClear pushes a pass down or up past any
+   aircraft his way would bring within their half spans and 15 m in the next 2.5 s. Off: FlyPass as before, to the
+   byte. On Bremen with the row on: 0.03 full circles a fighter-minute, 13 of 31 passes fired; the fighters on a pass
+   11.8% of the fight (19.2% before: the long chases were "on a pass" too); losses to guns seen struck first, over the
+   six gunnery plays, about 18 of 29 (22 before): a hit-and-run fighter is in range less of the time, and a loss the
+   battle owes him waits its 24 s (31 with one inbound) and is then shown without a strike (ReleaseUnstruck), as before.
+   **Fighters with empty guns go home** (`flyGoHome`; `-TheaterAirGoHome`, `-TheaterAirNoGoHome`; SetGoHome;
+   AirShowHitRun.inl's FlyHomeward). Before, a pair whose guns ran dry (SetSpent: only in the group's last 2 to 14% of
+   ammunition) stood off 2.6 km from the fight, round and round, until the group went home. On: each pilot's guns run
+   dry from a third of the group's ammunition left down to the last of it (his own share, Thrift), up to half the
+   group's leaders counting those gone; the pair turns for home together, the wingman on his leader, on a heading away
+   from the target held from the turn, at 125 m/s, letting down gently, and 7 km from the fight or 70 s on is gone from
+   it for good (Leave, then flown on out of sight as one going home); no model is made in its place while half the
+   group's models are still shown (Reconcile). Hurt fighters go home as before.
+   **Word when fighters turn for home** (`flyHomeWords`; `-TheaterAirHomeWords`, `-TheaterAirNoHomeWords`;
+   AirDesk::Desk::SetHomeWords). Once a quarter of a group's models have gone home with empty guns (two at least), the
+   show says so once (air:homeward) and the desk words it "Part of the 354th Fighter Group is out of ammunition and
+   heading home to rearm and refuel." (the group as the battle's own lines name it: names.ts subjectOf, ported in
+   AirDesk.cpp's WhomOf, the same on 31 names); the battle's own air:spent and air:bingo lines read "... is out of
+   ammunition and heading home." and "... is short of fuel and turning for home.". Off: air:homeward is never said and
+   the battle's lines are as it words them.
+   The log: with any of the three on, "Air battle: the fighter pilots' rows: hit and run (flyHitRun) on, ..."; all off,
+   the log is as it was. Cost: no draw, mesh or effect more; FlyHitRun's HitClear looks over the box and its hunters
+   within 700 m (a few dozen aircraft) once a step for each fighter on a hit-and-run pass.
+   The cloud tests (run.sh): air_pass_probe with the rows on, gated, on Bremen and the raid's minute; air_show_test on
+   Bremen with all three on (AIR_SHOW_PILOTS=1): every check as with them off, and the words. Every other check flies
+   them off.
+   Look for (`-TheaterAirBattle=bremen-b17`, then with `-TheaterAirNoHitRun -TheaterAirNoGoHome -TheaterAirNoHomeWords`):
+   the Fw 190s coming in on the B-17s from behind and above (the pass the battle names there, high astern), a short
+   burst, a roll away under the box or a pull up over it, straight out, then wide round its flank 1.5 to 3 km out for
+   the next pass, no fighter turning circles by it; later, pairs of them leaving in a straight line and the
+   dispatch "Part of ... is out of ammunition and heading home to rearm and refuel."; no fighter seen through a bomber.

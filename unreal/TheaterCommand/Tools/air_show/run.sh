@@ -374,6 +374,23 @@ for F in "$@"; do
   AIR_SHOW_OUT="$OUT" "$OUT/air_bomb_eye_test" "$F" 30 1 || STATUS=1
 done
 "$OUT/air_bomb_eye_test" --source "$SRC" || STATUS=1
+# The fighter pilots' rows (Brian, 11 December 2026: "the fighters fly around aimlessly ... They seem to just go around
+# in circles", "When a fighter is out of ammo, or fuel they should leave the battle and go home", "there should be a
+# notification that they're retreating back to refuel"): flyHitRun (AirShow::Show::SetHitRun), flyGoHome (SetGoHome)
+# and flyHomeWords (AirDesk::Desk::SetHomeWords). Off in the flight core, so every check above flies them off, as
+# before, to the byte. On: the pass probe (air_pass_probe.cpp) on Bremen and the raid's minute, gated: the fighters
+# about a box on a pass at least 8% of the time, full circles in the gaps under 0.10 a fighter-minute, no fighter going
+# home circling within 6 km of a box, none flown through another aircraft; and Bremen through air_show_test with all
+# three on (AIR_SHOW_PILOTS=1), every check as with them off and the dispatch's words checked.
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -DAIR_PASS_ROWS -I"$SRC" \
+  "$HERE/air_pass_probe.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_pass_probe"
+for R in "$ROOT/Content/Data/AirBattles/bremen-b17.json:bremen" "$HERE/data/raid-steps.json:steps"; do
+  AIR_PASS_ROW=1 AIR_PASS_HOME=1 AIR_PASS_GATE=1 AIR_PASS_SHARE=0.08 AIR_PASS_CIRCLES=0.10 AIR_PASS_SILENT=1 \
+    "$OUT/air_pass_probe" "${R%%:*}" 30 "$OUT/pilots-pass-${R##*:}.csv" || STATUS=1
+done
+mkdir -p "$OUT/pilots"
+AIR_SHOW_PILOTS=1 "$OUT/air_show_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$OUT/pilots" || STATUS=1
 # The sky's picture (the clouds as the scene lays and turns them, drawn by a small software painter): AIR_SKY_PICTURES=1.
 if [ "${AIR_SKY_PICTURES:-}" = "1" ]; then
   $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \

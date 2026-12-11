@@ -1232,6 +1232,8 @@ namespace AirShow
 		}
 		std::vector<int> Keys = LiveOf(G.Id);
 		int Want = G.Doing == Act::Down ? 0 : std::max(0, G.Figures);
+		// (SetGoHome: the pairs gone home with their guns empty are not made again; half the group is always shown)
+		if (bGoHome && B.WentHome > 0) Want = std::max(Want / 2, Want - B.WentHome);
 		// Models already fallen for losses the group's figures have not yet shown stand for those losses.
 		if (B.LastFigures >= 0 && G.Figures < B.LastFigures)
 		{
@@ -2839,11 +2841,17 @@ namespace AirShow
 			if (C.Group == G.Id && C.bFighter && Live(C) && C.Doing != Role::Ground && C.Lead == C.Key) Leaders.push_back(&C);
 		}
 		std::stable_sort(Leaders.begin(), Leaders.end(), [](const Craft* A, const Craft* Bc) { return A->bDry != Bc->bDry ? A->bDry : A->Thrift > Bc->Thrift; });
-		const int Most = static_cast<int>(Leaders.size()) / 2;
+		int Most = static_cast<int>(Leaders.size()) / 2;
+		// (SetGoHome: each pilot's guns run dry from a third of the group's ammunition left to the last of it, by his own
+		// share, so pairs leave one by one; up to half the group's leaders, those gone home counted, until the battle
+		// calls the whole group spent)
+		const int Gone_ = bGoHome ? Bands[G.Id].HomeLeaders : 0;
+		if (bGoHome) Most = std::max(0, (static_cast<int>(Leaders.size()) + Gone_) / 2 - Gone_);
 		int Dry = 0;
 		for (Craft* L : Leaders)
 		{
-			const bool bNow = L->bDry || (Dry < Most && G.Ammo < L->Thrift);
+			const double Empty = bGoHome ? 0.02 + 2.5 * (L->Thrift - 0.02) : L->Thrift;
+			const bool bNow = L->bDry || (Dry < Most && G.Ammo < Empty);
 			if (bNow) Dry++;
 			if (bNow && !L->bDry) Check.Dry++;
 			L->bDry = bNow;
@@ -3061,7 +3069,9 @@ namespace AirShow
 				const Craft* V = Find(Mine->Victim);
 				if (V && Live(*V) && Solve(Sight, *V, WalkOf(*Mine), Way, Tof)) FineAim(C, Way, Dt);
 			}
-			else if (!C.bScored && Mark(C, Sight, T.Group, Range * 1.2, 12.0 * Deg, false, At, Way, Tof)) FineAim(C, Way, Dt);
+			// (SetHitRun: on his pass at a box, only for a hit owed: otherwise he lays his burst by the bomber as he goes
+			// by her, as his pass has it, and its rounds are seen to miss)
+			else if (!C.bScored && (!bHitRun || T.bFighter || C.Step != Phase::Run || DueAllOn(T.Group, C.Group) > 0) && Mark(C, Sight, T.Group, Range * 1.2, 12.0 * Deg, false, At, Way, Tof)) FineAim(C, Way, Dt);
 		}
 		const Vec Aim = T.P + Velocity(T) * (Dist / 800.0);
 		const double Off = std::acos(Clamp(Ahead(C.Hdg, C.Gam).Dot(Norm(Aim - C.P)), -1.0, 1.0));
@@ -3772,6 +3782,12 @@ namespace AirShow
 			C.Target = -1;
 		}
 		C.Task = "going home";
+		// (SetGoHome: a pair whose guns are empty goes home, AirShowHitRun.inl)
+		if (bGoHome && !C.bHurt && !(Follow && Follow->bHurt))
+		{
+			FlyHomeward(C, G, Follow, Dt);
+			return;
+		}
 		// A model of a big group stands for several aircraft: the one hit hard, and the wingman seeing him home, are
 		// gone for good, and the next of the group closes up in their place. In a small group every model is one
 		// aircraft the battle still counts, so he stands off the fight until the group goes home.
@@ -3893,7 +3909,8 @@ namespace AirShow
 		// own sight on to it, as each of a pair going in took his own shot, then closes up on his leader again. (Held
 		// on his station, his nose lies along his leader's and never comes on.)
 		bool bOwn = false;
-		if (bGoing && DueAllOn(T->Group, G.Id) > 0 && Len(L.P - C.P) < 400.0)
+		// (SetHitRun: on a box of bombers, every pass, each of a pair or four on his own bomber)
+		if (bGoing && (DueAllOn(T->Group, G.Id) > 0 || (bHitRun && !T->bFighter && T->Doing != Role::Ground && L.Step == Phase::Run)) && Len(L.P - C.P) < 400.0)
 		{
 			const Vec Rel = T->P - C.P;
 			const double Dist = Len(Rel);
@@ -3901,7 +3918,9 @@ namespace AirShow
 			bOwn = Dist < 1.5 * Range && Dist > 110.0 + 0.9 * std::max(0.0, Closing) && Rel.Dot(Ahead(C.Hdg, C.Gam)) > 0.7 * Dist;
 			if (bOwn)
 			{
-				Cmd K = Toward(C, T->P + Velocity(*T) * (Dist / 800.0), std::max(108.0, Len(Velocity(L))));
+				// (SetHitRun: a hit owed aside, he aims to pass her by, as his leader does; PassBy)
+				const bool bBy = bHitRun && !T->bFighter && DueAllOn(T->Group, G.Id) <= 0;
+				Cmd K = bBy ? Toward(C, T->P + Velocity(*T) * (Dist / 800.0) + PassBy(C, *T, Dist), std::max(108.0, Len(Velocity(L)))) : Toward(C, T->P + Velocity(*T) * (Dist / 800.0), std::max(108.0, Len(Velocity(L))));
 				Bear(C, K);
 				MindGround(C, K, 120.0);
 				Fly(C, K, Dt, true);
@@ -4018,6 +4037,16 @@ namespace AirShow
 
 	void Show::FlyPass(Craft& C, const Group& G, const Group& E, double Dt)
 	{
+		// (SetHitRun: at a box of bombers in the air, hit and run; AirShowHitRun.inl)
+		if (bHitRun && !E.bFighter)
+		{
+			const auto Aloft_ = Aloft.find(E.Id);
+			if (Aloft_ != Aloft.end() && Aloft_->second > 0)
+			{
+				FlyHitRun(C, G, E, Dt);
+				return;
+			}
+		}
 		Band& B = Bands[G.Id];
 		Wave& W = B.Waves[E.Id];
 		const Vec Box(E.X, E.Y, E.Alt), Fb = Ahead(E.Face), Rb = RightOf(E.Face), Bv = GroupVelocity(E.Id);
@@ -8103,6 +8132,8 @@ namespace AirShow
 					Check.HeldSteps++;
 					C.bFiring = false;
 					C.Burst = 0.0;
+					// (SetHitRun: and goes back on it as soon as the line clears, a quarter of a second on, while his pass lasts)
+					if (bHitRun && C.Step == Phase::Run) C.Rest = std::min(C.Rest, 0.25);
 					continue;
 				}
 				if (End > 0.0) Check.ShortSteps++;
@@ -9170,4 +9201,7 @@ namespace AirShow
 		}
 		Emit(FxKind::Flak, Burst, "heavy");
 	}
+
+	// Hit and run, and going home (SetHitRun, SetGoHome): kept in a file of their own.
+#include "Battle/AirShowHitRun.inl"
 }

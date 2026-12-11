@@ -607,6 +607,8 @@ namespace
 		Out.Fps = Fps;
 		AirShow::Show Show(Seed);
 		AirFeed::Apply(Rec.Board, Show);
+		Show.SetHitRun(Like.HitRun());
+		Show.SetGoHome(Like.GoHome());
 		Show.Eye = Like.Eye;
 		Show.Ground = Like.Ground;
 		Show.CloudTop = Like.CloudTop;
@@ -663,6 +665,21 @@ namespace
 	}
 }
 
+// (AIR_SHOW_PILOTS=1: the fighter pilots' rows of 11 December on, as AAirBattle sets them when they are on: the
+// hit-and-run passes, flyHitRun, Show::SetHitRun; the pairs with empty guns going home, flyGoHome, Show::SetGoHome;
+// and the desk's words for them, flyHomeWords, AirDesk::Desk::SetHomeWords)
+static bool PilotsRows()
+{
+	const char* On = std::getenv("AIR_SHOW_PILOTS");
+	return On && std::string(On) == "1";
+}
+static void PilotsRows(AirShow::Show& S)
+{
+	if (!PilotsRows()) return;
+	S.SetHitRun(true);
+	S.SetGoHome(true);
+}
+
 int main(int Argc, char** Argv)
 {
 	if (Argc < 2)
@@ -701,6 +718,8 @@ int main(int Argc, char** Argv)
 
 	AirShow::Show Show(Rec.Seed ? Rec.Seed : 238);
 	AirFeed::Apply(Rec.Board, Show);
+	PilotsRows(Show);
+	if (PilotsRows()) std::printf("(the fighter pilots' rows: hit and run, going home, the words for it)\n");
 	Show.Eye = AirShow::Vec(Rec.Board.TargetX, Rec.Board.TargetY - 6000.0, 5000.0);
 	// (the tight combat box, Show::SetTightBox: AIR_SHOW_TIGHT_BOX=1 plays the recording with its row on, every check
 	// as it is; unset, the show as it was)
@@ -3701,12 +3720,53 @@ int main(int Argc, char** Argv)
 		if (!L.bOk) ++Failed;
 	}
 
+	// (AIR_SHOW_PILOTS=1: the turn for home in plain words, the desk's row flyHomeWords. A part of a fighter group gone
+	// home with its guns empty, the show's air:homeward, said with the group's name; the battle's own air:spent said as
+	// "is out of ammunition and heading home"; with the row off, the first is never said and the second as the battle
+	// words it.)
+	if (PilotsRows())
+	{
+		int Unit = -1, Side = 0;
+		for (const AirShow::Group& G : Rec.Views.front().Groups)
+			if (G.bFighter && Unit < 0) { Unit = G.Id; Side = G.Side; }
+		auto Heard = [&](bool bWords, std::vector<std::string>& Lines)
+		{
+			AirDesk::Desk D;
+			D.SetHomeWords(bWords);
+			D.Begin(Rec.Board, Rec.Views.front().Head.Me);
+			D.Take(Rec.Views.front());
+			const auto Ln = D.Labels().find(Unit);
+			const std::string Name = Ln != D.Labels().end() ? Ln->second.Name : std::string("the group");
+			D.Say("air:homeward", "Part of {n} is out of ammunition and heading home to rearm and refuel.", Side, Unit);
+			D.Say("air:spent", Name + " has fought itself out and breaks off for home.", Side, Unit);
+			D.Say("air:bingo", Name + " are short of fuel and turn for home.", Side, Unit);
+			AirDesk::Words W;
+			D.Write(0.0, std::map<int, AirShow::Group>(), "", W);
+			for (const AirDesk::Dispatch& Dp : W.Dispatches) Lines.push_back(Dp.Text);
+		};
+		std::vector<std::string> On, Off;
+		Heard(true, On);
+		Heard(false, Off);
+		auto Ends = [](const std::string& Line, const std::string& Tail)
+		{
+			return Line.size() >= Tail.size() && Line.compare(Line.size() - Tail.size(), Tail.size(), Tail) == 0;
+		};
+		const bool bOn = On.size() == 3 && On[0].rfind("Part of ", 0) == 0 && On[0].find("{N}") == std::string::npos && Ends(On[0], " is out of ammunition and heading home to rearm and refuel.")
+		                 && Ends(On[1], " is out of ammunition and heading home.") && Ends(On[2], " are short of fuel and turning for home.");
+		const bool bOff = Off.size() == 2 && Ends(Off[0], " has fought itself out and breaks off for home.") && Ends(Off[1], " are short of fuel and turn for home.");
+		const Limit L{ "the turn for home in plain words (flyHomeWords)", Unit >= 0 && bOn && bOff, (On.empty() ? std::string("nothing said") : On[0]) + (On.size() > 1 ? " / " + On[1] : std::string("")), "the group named, plain words; off, as the battle words it" };
+		std::printf("  %s %-58s %s (%s)\n", L.bOk ? "ok  " : "FAIL", L.Name, L.Got.c_str(), L.Want);
+		if (!L.bOk) ++Failed;
+	}
+
 	// The screen, as the player sees it: the battle on the screen's clock at x1 (real time) from the start to the end,
 	// the words at a few moments, and the after card.
 	{
 		AirShow::Show Shown(Rec.Seed ? Rec.Seed : 238);
 		AirFeed::Apply(Rec.Board, Shown);
+		PilotsRows(Shown);
 		AirDesk::Desk Desk;
+		Desk.SetHomeWords(PilotsRows());
 		Desk.Begin(Rec.Board, Rec.Views.front().Head.Me);
 		// (the tug-of-war bar as the other side's player would see it: the same views read by a desk of his)
 		AirDesk::Desk Other;

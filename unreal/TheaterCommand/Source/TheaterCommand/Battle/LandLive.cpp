@@ -318,6 +318,20 @@ namespace
 		// turns it on for a run, -TheaterAirNoEscortOver off. The air battle reads it once as a battle opens; it is never
 		// sent to the land rules.)
 		{ TEXT("flyEscortOver"), TEXT("Escorts fly over their bombers"), TEXT("In the battle in the air, the fighters escorting a raid fly above and beside their bombers from the start, weaving, and a sweep goes out ahead only when the enemy's fighters come near. Off: a sweep flies its whole way 7 km out in front of the bombers, as before."), TEXT("TheaterAirNoEscortOver"), false, TEXT("TheaterAirEscortOver") },
+		// (The fighter pilots, release 2: Brian, 11 December 2026, "the fighters fly around aimlessly and don't have direct
+		// aggressive strafing runs at the bombers, and then peel off. They seem to just go around in circles"; "When a
+		// fighter is out of ammo, or fuel they should leave the battle and go home"; "After a certain amount of fighters
+		// head home, there should be a notification that they're retreating back to refuel". Three rows, each its own:
+		// the hit-and-run passes at a bomber box (AirShow::Show::SetHitRun), the pairs with empty guns flown home out of
+		// the fight (AirShow::Show::SetGoHome), and the turn for home in plain words on the dispatches
+		// (AirDesk::Desk::SetHomeWords). Looks and words only: the rules' counts are untouched (the show draws what they
+		// decided). Off here, each as before to the byte; Release2Ship ships them on. -TheaterAirHitRun,
+		// -TheaterAirGoHome, -TheaterAirHomeWords turn each on for a run, -TheaterAirNoHitRun, -TheaterAirNoGoHome,
+		// -TheaterAirNoHomeWords off. The air battle reads them once as a battle opens; they are never sent to the land
+		// rules.)
+		{ TEXT("flyHitRun"), TEXT("Fighters attack bombers hit and run"), TEXT("In the battle in the air, fighters attack a box of bombers as the pilots of the war did: from a place out of its gunners' reach, a fast pass by the attack the battle names (head-on, from behind, the quarter, the beam or below), a short burst, a break under or over the box, away and back round its flank for the next. Off: the passes as before."), TEXT("TheaterAirNoHitRun"), false, TEXT("TheaterAirHitRun") },
+		{ TEXT("flyGoHome"), TEXT("Fighters with empty guns go home"), TEXT("In the battle in the air, a pair of fighters whose guns are empty leaves the fight together and flies home out of sight, instead of circling the fight with nothing left to fire. Off: they stand off the fight until their group goes home."), TEXT("TheaterAirNoGoHome"), false, TEXT("TheaterAirGoHome") },
+		{ TEXT("flyHomeWords"), TEXT("Word when fighters turn for home"), TEXT("In the battle in the air, the dispatches say in plain words when fighters turn for home: when part of a group has gone home to rearm and refuel, and when a group is out of ammunition or short of fuel. Off: the dispatches as before."), TEXT("TheaterAirNoHomeWords"), false, TEXT("TheaterAirHomeWords") },
 		// (Japan's own tank and gun, release 2: the Japan and Pacific thread's finding of 25 November, that Japan fought
 		// in a borrowed light tank and a German howitzer. Looks only, a campaign battle's only, off until the art
 		// director and a Mac reading pass them; -TheaterLandRuleJapan turns it on for a run.)
