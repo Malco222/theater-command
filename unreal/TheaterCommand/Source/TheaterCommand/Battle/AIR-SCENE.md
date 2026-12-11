@@ -1727,8 +1727,9 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    across the picture); 6 air s after the last burst (75 s at most) the strategy camera again. A stopped eye because
    a bomb falls behind the bomber that let it go (over Bremen some 800 m by the ground): from beside her the stick and
    where it strikes are some 50 degrees apart. The bomber it goes with is drawn as the ridden one (her near shape, her
-   bay). Any hand on the camera (a group in hand, the close view, a drag, the wheel, a zoom on its way) gives it up for
-   the battle (BombEye::GiveUp); the flyover, a picture run and the timing eye never take it. At x1 with the slower
+   bay). Any hand on the camera once it is on (a group picked or let go, the close view, a drag, the wheel) gives it up
+   for the battle (BombEye::GiveUp); a group already in his hand as it starts is no hand on it, and a zoom still on its
+   way holds it back until it is done; the flyover, a picture run and the timing eye never take it. At x1 with the slower
    pace it holds the camera some 70 to 115 real s (Bremen 106: the run 32, the fall 74).
    **A break in the clouds over the target** (rule `flyBombBreak`; `-TheaterAirBombBreak` / `-TheaterAirNoBombBreak`):
    a day level raid on land (AirFeed::BreakOver: not by night, not ships, not a fight for the sky, level bombers of

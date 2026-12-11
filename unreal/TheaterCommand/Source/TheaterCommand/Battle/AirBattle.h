@@ -1034,7 +1034,7 @@ private:
 	 * the camera is his (given up for the battle). Called in AimEye before the strategy camera. */
 	bool BombEyeAim(double Real);
 	/** (its eye on last frame; the strategy camera's distance, turn and tilt as it took the eye, a drag or the wheel since
-	 * giving it up; its facing, eased) */
+	 * giving it up (and the hand it took the eye with: FAirBattleState::BombEyeHand); its facing, eased) */
 	bool bBombEyeOn = false;
 	FVector BombEyeAsked = FVector::ZeroVector;
 	FRotator BombEyeFacing = FRotator::ZeroRotator;

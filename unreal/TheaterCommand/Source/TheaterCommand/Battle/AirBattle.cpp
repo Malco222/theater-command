@@ -7196,15 +7196,20 @@ void AAirBattle::PlayEffects()
 bool AAirBattle::BombEyeAim(double Real)
 {
 	// The bomb run watched (release 2, row flyBombEye; AirDesk::BombEye says where the eye stands and looks). Only on
-	// the strategy camera with nothing in his hand, never in the flyover, a picture run or the timing eye; his own
-	// camera (a group in hand, the close view, a drag or the wheel) gives it up for the battle, and the strategy camera
-	// starts afresh, as after the flyover.
+	// the strategy camera, never in the flyover, a picture run or the timing eye; his own camera once it is on (a group
+	// picked or let go, the close view, a drag or the wheel) gives it up for the battle, and the strategy camera starts
+	// afresh, as after the flyover. A group already in his hand as it starts is no hand on the camera; a zoom still on
+	// its way, it waits for it.
 	FAirBattleState& S = *State;
 	UCameraComponent* Lens = Eye->GetCameraComponent();
 	const AirDesk::BombEye::Shot& Shot = S.BombEye.Now();
 	const FVector Asked(Distance, Yaw, Pitch);
-	const bool bHis = !S.Hand.empty() || S.bClose || S.bFlying || !ShotFolder.IsEmpty() || TimeEyeKey >= 0 || S.ZoomWant >= 0.0
-		|| (bBombEyeOn && !Asked.Equals(BombEyeAsked, 1e-3));
+	const bool bHis = S.bClose || S.bFlying || !ShotFolder.IsEmpty() || TimeEyeKey >= 0
+		|| (bBombEyeOn && (S.Hand != S.BombEyeHand || S.ZoomWant >= 0.0 || !Asked.Equals(BombEyeAsked, 1e-3)));
+	if (!bBombEyeOn && !bHis && S.ZoomWant >= 0.0)
+	{
+		return false;
+	}
 	if (Shot.What == AirDesk::BombEye::Part::None || bHis)
 	{
 		if (bHis && Shot.What != AirDesk::BombEye::Part::None)
@@ -7252,6 +7257,7 @@ bool AAirBattle::BombEyeAim(double Real)
 	Lens->PostProcessSettings.bOverride_MotionBlurAmount = true;
 	Lens->PostProcessSettings.MotionBlurAmount = 0.0f;
 	BombEyeAsked = Asked;
+	S.BombEyeHand = S.Hand;
 	bBombEyeOn = true;
 	return true;
 }

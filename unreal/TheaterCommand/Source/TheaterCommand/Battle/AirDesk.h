@@ -532,9 +532,9 @@ namespace AirDesk
 	 *     closing as they go further off, so the ground the bursts fall on fills the picture the same); until FallHoldS
 	 *     after the last burst (FallMostS at most). A stopped eye keeps the stick and its bursts within a picture: a
 	 *     bomb falls behind the bomber that let it go, so from beside her the stick and where it strikes are far apart.
-	 * A box of the other side's when he has no level bombers (a defence). The scene uses it only on the strategy camera
-	 * with nothing in his hand; his own camera (a group in hand, the close view, a drag or the wheel) gives it up
-	 * (GiveUp) and it is not taken again that battle. Air seconds, from the show's clock.
+	 * A box of the other side's when he has no level bombers (a defence). The scene uses it only on the strategy camera;
+	 * his own camera once it is on (a group picked or let go, the close view, a drag or the wheel) gives it up (GiveUp)
+	 * and it is not taken again that battle. Air seconds, from the show's clock.
 	 */
 	class BombEye
 	{
