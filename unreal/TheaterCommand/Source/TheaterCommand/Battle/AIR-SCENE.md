@@ -1744,3 +1744,96 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    handed back), and again with the tight box on (AIR_GUN_LINE_TIGHT=1: 203, 6 and 5); with the place row on and the
    tight box off the fighters there come through where no held window hands one back (148, 2 and 0), which its
    hand-back rows cannot time.
+
+83. **The box closes up, an engine out loses her place, escorts over their bombers** (release 2; Brian, 11 December
+   2026, after a raid on his Play build: the bombers should be "stacked on top of each other and front and back ...
+   rather than them being all side to side"; "when bombers get shot down, the formation should tighten back up to
+   remain that box coverage to protect each other"; "if an engine goes out, they start slowing down and losing their
+   spot in the formation, which makes it easier to be picked off"; "the fighters that were covering the bombers were
+   way out ahead ... The fighters should be flying above the bombers to protect them in a realistic manner, not way out
+   in advance"). The air formation thread's work (branch air/formation; its NOTES.md in the air-fix-1211 notes).
+   Three rows of the Battle rules card under "Bombers fly a tight combat box", each read once as a battle opens
+   (AAirBattle, BeginReplay and BeginLiveCall, into AirShow::Show), never sent to the land rules, looks only, and with
+   the tight box itself shipped on (Release2Ship; item 81 is that box, its row `flyTightBox`):
+   - **The box closes up after a loss** (`flyBoxClose`; `-TheaterAirBoxClose` / `-TheaterAirNoBoxClose`;
+     Show::SetBoxClose, Show::CloseUp): in the tight box, BoxCloseWait (4 air s) after a gap opens the bomber of its
+     rearmost place moves up into the foremost gap, one at a time, back level behind the last row, across to the gap's
+     lane and up it; the box's lead lost with his flight, the high flight's leader takes his place (the 303rd Bomb
+     Group's formation SOP of 15 October 1944: "aircraft move up from the rear to fill the vacancies", "the Leader of
+     the High Section takes over the Lead of the group"), never one still joining it. No move while a straggler is in
+     or just behind the box in its lanes (StragNear), a wingman flies to lead her flight (LaneLeft), one joining is
+     still behind the last row, or the box is on its run, rallying or broken. Off: the gaps as before.
+   - **A bomber with an engine out loses her place** (`flyStragFall`; `-TheaterAirStragFall` / `-TheaterAirNoStragFall`;
+     Show::SetStragFall): one the battle keeps in her box with a dead engine (its fire out, the airscrew feathered)
+     sags SagBackM (25 m) back down her own lane and SagDownM (3 m) down, eased; one falling out of a tight box drops
+     back level through it and, behind its last row, goes out to her own side, past its widest place and StragClearM
+     (60 m) more (StragApartSpans between two going out on one side), before she goes down; the enemy fighters going in
+     on a box mark an engine-out bomber a little sooner (MarkBomber). Who falls out, how far and when she is lost stay
+     the battle's: sim.ts already makes a straggler the box's next loss (nextDown), and over 40 battles each (a German
+     He 111 raid on Alsace, a French raid on the Ruhr) a bomber out of her formation was lost about 410 and 109 times as
+     fast an aircraft-minute as one in it (0.0039 against 1.598, 0.0469 against 5.10), 53% and 42% of the losses
+     stragglers first; so no rules change. Off: as before.
+   - **Escorts fly over their bombers** (`flyEscortOver`; `-TheaterAirEscortOver` / `-TheaterAirNoEscortOver`;
+     Show::SetEscortOver): every escort of a box made at its station over the box as the battle opens (close escort was
+     made 1,500 m out level beside the box and climbed); a free sweep, which the rules place 7 km ahead of its box from
+     the first second (doctrine.ts escortRoles, the 1944 role; book.ts SKY.escort.ahead), flies SweepOverM (1,500 m)
+     over and SweepAheadM (1,000 m) ahead of its box, its fours spread across it and weaving, until the enemy's fighters
+     are within SweepOutFrom (30 km), and then goes out to the rules' place to meet them (Doolittle's sweeps, "they
+     would fly ahead, look for German fighters, and attack them where they found them": John T. Correll, "Targeting the
+     Luftwaffe", Air & Space Forces Magazine, March 2018). The rules' roles and counts untouched. Off: as before.
+   The log as a battle opens has a line for each row on ("Air battle: "The box closes up after a loss" (flyBoxClose)
+   on.", and so on, AirBattle.cpp FormationSay); with all three off it is as it was. Off, each row is the head's to
+   the byte (air_tight_box_test's report with the tight box off is still data/tight-box-off-bd9c59553.txt, the smooth
+   probe's and eye probe's golden reports hold).
+   With them, the tight box mended (with the box on, whether the rows are on or off; item 81's "Still open"):
+   - a replacement the battle has for the box waits only for its own lane (Show::LaneBusy: one out of her place at the
+     height of its lane, LaneBusyM, and within LaneBusyNear of where it comes up, now, 3 and 6 s on) and takes the first
+     free place whose lane is clear (FreeSlot from a place on), where it had waited for the whole box (StragInBox and
+     the rest): Bremen's box with the tight box on had flown 12.5% of the battle's bomber-seconds short of its count and
+     108 air s with under half of it (all rows on, 20.4% and 275 s, 1 or 2 sticks let go of 9); now 4.5% and 0 (rows
+     off) and 1.9% and 0 (rows on), 9 sticks; over the show's 30 dice at most 12.6% and 152 s (rows off) and 8.5% and
+     22 s (rows on); Oahu at most 1.9% and 0;
+   - one joining closes on her place no faster than JoinCloseMost (8 m/s) and eased to stop in it (JoinEase; one had
+     overrun her place by 80 m at 17 m/s); a wingman does not move up from the bomb run till the box has rallied (its
+     frame jumped 46 m from the lead to the box's place); the box's rally turn and a straggler's place in it are flown
+     with the turn's own rate (feed-forward), a straggler's bank no more than RallyBankMost and 5 degrees (one rolled to
+     30.6); a straggler held only by one joining under her;
+   - no replacement is made where rounds already on their way would come through her: in the tight box InStream flies
+     each round as the kit does, slowed and falling, to its own end (bSlowed; straight on, a fighter's burst a second
+     out was by, and over Bremen came through a B-17 made 250 m behind her place a moment later).
+   Measured (air_tight_box_test, both box rows on, against item 81's box): on the show's 30 dice, no two of a box and
+   none of it flying (a straggler and one joining too) within 50 feet of height closer than 1.2 spans level, Bremen and
+   Oahu, rows on and off (item 81 had 14 of 30 Bremen dice bringing a straggler and a joiner that close); Bremen's box
+   818 ft wide, 399 deep, 225 high, the nearest at her height 60 m. Places with an engine out sagging: 90 over Bremen's
+   30 dice, 270 over Oahu's; stragglers out to the side first: 83 and 54. The box's gaps (places none hold ahead of its
+   last): on the default dice 0.37 a second on average with the rows on, 0.88 off; over 30 dice a gap open in 27% of
+   Bremen's air seconds either way (one joining takes 30 to 40 s to come up 250 m), and moves up from the rear few (8
+   over Bremen's 30 dice, 49 over Oahu's): mostly the battle's replacements fill the gaps, up their own lanes. Escorts
+   (air_escort_test, Tools/air_show/data/bremen-b17-1944.json: Bremen's set piece of tools/air-record dated February
+   1944, seed 388269, whose American escort the rules fly as a sweep): row off, the sweep's first second 7,009 m ahead
+   of its box and 20 m over it, through the approach 6,991 m ahead and 20 m over; row on, made at its station, its first
+   second 1,048 m ahead, 1,142 m out and 1,572 m over, through the approach 1,055 m ahead and 1,572 m over. Close escorts
+   (Bremen, Oahu, Midway): off, their first second some 1,500 m out and level; on, at their station, 901 to 913 m over
+   and 1,254 to 1,261 m out. The gunners in the tight box (Brian's 27 November ask, item 82; the gun line test's kill
+   fixture with AIR_GUN_LINE_TIGHT=1): no round through or within 3 m of a friend's airframe, no strike on one, 213
+   windows passed over for a friend in the line, 6 counted bursts waited and 5 handed back (item 82 had 203, 6 and 5).
+   The cloud tests (run.sh, the block after the tight box's): air_tight_box_test on Bremen and Oahu with both box rows
+   (AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1): the tight box's gates, the lead's place never given to one joining while one of
+   the box flies hers, and as many as the battle has (no more than a tenth of its bomber-seconds short, no more than
+   30 air s with under half of it); air_escort_test over every recording and the 1944 set piece with the escorts' row
+   (each escort made at its station over its box, and through the approach over it and no more than 3 km ahead); and
+   air_show_test over every recording with all four rows on (AIR_SHOW_TIGHT_BOX=1 AIR_SHOW_BOX_CLOSE=1
+   AIR_SHOW_STRAG_FALL=1 AIR_SHOW_ESCORT_OVER=1; their reports and tracks in $OUT/formation). air_tight_box_test's sixth
+   argument flies the show's own dice; AIR_BOX_TELL=1 tells each episode.
+   Look for, on the Mac (`-TheaterAirBattle=bremen-b17`, the rows as shipped; then `-TheaterAirNoBoxClose
+   -TheaterAirNoStragFall -TheaterAirNoEscortOver` for the old picture): from behind and from the side, the box in
+   four flights stacked 75 feet over and under each other and a row behind, not spread across; a bomber hit with an
+   engine out, her airscrew feathered and smoking, a little back and down in her place, and one falling out going back
+   and out to her side before she goes down; a bomber lost, another coming up from behind in that place's lane to fill
+   it (through a rally she waits behind the box); the Mustangs over the box from the start, weaving, not ahead of it;
+   on the 1944 raid the sweep over and a little ahead, going out to meet the Focke-Wulfs as they come.
+   Still open: moves up from the rear are rare (above), so a box whose battle has no bombers left to send keeps a gap
+   in its front rows longer than the SOP's; a replacement waits 370 m behind the box through its whole rally turn;
+   air_show_test over the 1944 set piece fails the same three checks with the rows off as on (the stage ground and sky
+   paint look for /Stages/oahu.json beside a recording kept outside Content, and its gunners' kills seen struck), so
+   run.sh flies that recording through the escort test only.

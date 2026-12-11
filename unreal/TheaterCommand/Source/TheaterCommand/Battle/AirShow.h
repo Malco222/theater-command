@@ -779,10 +779,12 @@ namespace AirShow
 		 *   group" (the same SOP): the high flight's leader, else the low flight's, moves into the lead's place, the
 		 *   deputy, and never one still joining the box (with the tight box off, the least-cost places of SetBoxKeep give
 		 *   the lead's place to one joining only when no other can take it);
-		 * - none of it, and no replacement made, while a straggler of the box is still in it or behind it within its
-		 *   width and above its lowest flight (StragNear): one coming up a lane would meet her there; nor while the box
-		 *   is on its run or rallying, or the rules have it broken; and a straggler out behind the box gives her place up
-		 *   (Craft::bSlotGiven), taken back she takes the first free one.
+		 * - no move up while a straggler of the box is still in it or behind it within its width and above its lowest
+		 *   flight (StragNear), or a wingman flies to lead her flight (LaneLeft): one coming up a lane would meet her
+		 *   there; nor while the box is on its run or rallying, or the rules have it broken; and a straggler out behind
+		 *   the box gives her place up (Craft::bSlotGiven), taken back she takes the first free one. A replacement the
+		 *   battle still has for the box (Reconcile) waits only for its own lane (LaneBusy), with the tight box whether
+		 *   this is on or off: it takes the first free place whose lane is clear.
 		 * Off here; the air battle sets it from the Battle rules card's "The box closes up after a loss" (FLandLive's rule
 		 * "flyBoxClose"). Off: the box's gaps as before, to the byte. Looks only: nothing the rules count reads it.
 		 */
