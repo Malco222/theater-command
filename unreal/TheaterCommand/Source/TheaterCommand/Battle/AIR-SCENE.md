@@ -1578,3 +1578,68 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    guess: ground smoke or rain behind a bomber may draw over its discs there, as over the air fight's tracers today);
    no ghost trail behind the haze when the camera pans with the formation (TSR, a guess); no grey checkered discs
    anywhere (M_ScrewHaze missing on a copy). Off: the picture exactly as before, compared with the branch's base.
+
+63. **The camera after Brian's play of 11 December 2026** (the camera helper, branch air/camera; his items 13, 14, 15
+   and 25). Five rows of the Battle rules card (FLandLive, a block of their own after `flyBoxKeep`), each usable
+   without the others, each read once as a battle opens (AAirBattle::CameraRowsRead, Battle/AirBattleCamera.cpp, after
+   LogRows in BeginReplay and BeginLiveCall), never sent to the land rules; looks only: nothing the rules count reads
+   any of them. All shipped ON (Release2Ship.cpp). With a row off its part is never called or returns at once, and the
+   scene is as it was: the cloud goldens of run.sh are unchanged (their new switches, AirShow::Show::SetNoStall and
+   the probe's AIR_PACE_EASE and AIR_NO_STALL, default off). One log line as a battle opens, "Air battle: the camera's
+   rows: ...", only with one of them on.
+   **The clock eases between its speeds** (`flyPaceEase`, item 14, "The planes were skipping around"; `-TheaterAirPaceEase`,
+   `-TheaterAirNoPaceEase`). AirDesk::Clock::Step runs x10 until the formations meet, then the player's pace (x1 at the
+   board's scale 2 is 0.5 battle seconds a real second): a twentyfold step between two frames, every aircraft's speed
+   across the picture changing at once, and the strategy camera, eased on its aircraft, swinging on past them; the same
+   back to x10 as the fight winds down. On, Tick runs AirDesk::PaceEase on Step's answer: the pace follows the asked one
+   no faster than twentyfold a real second on a log scale (5% a frame at 60 fps, 35% on a 100 ms Mac hitch); held is
+   held at once, and off held the asked pace at once. Some 2.5 battle seconds more pass in the real second after the
+   meeting than at x1. Probe (the raid's minute on the game's own clock, fed live): the strategy camera's bombers off
+   their place at most 23.8 px to 6.1 at 60 fps, 23.6 to 5.3 on the Mac's pacer.
+   **No fighter stops in the air** (`flyNoStall`, item 14; `-TheaterAirStallMend`, `-TheaterAirNoStallMend`). A fighter on
+   its firing run whose target went down that step broke off with no flying that step: it stood still in the air one
+   frame, then went on (the flight core's PilotFight, Phase::Run). On (AirShow::Show::SetNoStall), that step is flown on
+   as it was flying, and it breaks from the next. Probe peaks (place HI, 60 fps x1, replayed): Bremen's Fw 190 1.47 m to
+   0.05, Oahu's P-40 1.22 to 0.05, Midway's Zero 1.28 to 0.05; such frames 4, 5 and 6 to none.
+   **A squadron you follow stays followed** (`flyFollowKeep`, item 13, "when I was trying to watch one squadron, it would
+   jump to another one randomly"; `-TheaterAirFollowKeep`, `-TheaterAirNoFollowKeep`). What jumped, from the code: in the
+   close view the next aircraft of the squadron ridden inside a fuel ball's reach, or its only one left the one cut
+   from, gave the view to any aircraft of his side (ChooseRide) while the plate still named his squadron; a squadron
+   wiped out let go silently; a single click picked the formation nearest within 60 px of it (TagUnder's fallback),
+   a double click its leader, not the aircraft clicked; in the strategy view a click on the sky emptied the hand and
+   the camera went to the fight, and the enemy's squadrons could not be followed at all. On: the squadron clicked, his
+   or the enemy's, is followed (FAirBattleState::Watch) in the strategy view and in the close view (AirDesk::KeepRide:
+   the next of it clear of every ball, else the one ridden kept while it flies, the eye standing off the ball) until he
+   clicks another, presses Esc (its plate says so: "FOLLOWING ... · ESC TO LET GO") or it has none left up: then the
+   note says so and the camera takes the nearest squadron of its side and kind (AirDesk::NearestSquadron, GoneWords).
+   A click takes a squadron only on its tag as drawn, or in the close view on one of its aircraft (that one ridden); a
+   double click rides the aircraft under it; the sky clicked empties the hand, the camera stays. Leaving the close view
+   follows the squadron ridden.
+   **The defence climbs in the opening** (`flyClimbShot`, item 15, "no fighters are ever shown"; `-TheaterAirClimbShot`,
+   `-TheaterAirNoClimbShot`). In a campaign raid the raider's view hides the defence until it is seen, so the flyover
+   found no guard and showed the raid and the target (9.5 s). On, where the board's place.starts has defending fighters
+   up as the battle opens and none is seen yet, a third shot of 3.5 s (AirDesk::Flyover::BeginClimb, Climbers): a
+   squadron of the defender's main fighter (place.models) in its nation's formation of the month (fours: German,
+   Finnish, RAF from mid-1941, American from 1942, Soviet from 1943, Japanese from 1944; else vics), climbing at 15 m/s
+   on an 80 m/s path from the start nearest the target, its band (or just under the cloud's base where its band is in
+   the cloud) toward the raid, seen from its right rear quarter (35 degrees off its tail) and below, the sky above them. Staged: drawn
+   only in its shot (Draw adds them, keys from 900000; hidden with the shot), never counted. Set pieces: Bremen and Oahu
+   (defence on the ground) and Midway (its guard seen) unchanged.
+   **Click an aircraft to fly with it** (`flyLockOn`, item 25, "if you click on a plane it locks on to it and you can
+   follow around it with a 360 view. if you click off it then you can move around again"; `-TheaterAirLockOn`,
+   `-TheaterAirNoLockOn`). In the strategy view a click on an aircraft (not a tag; AirDesk::PlaneAt on each one's spot,
+   its half span on the picture, at least 14 px) puts the eye on Battle/FreeEye's boom about it: from where the eye
+   stood, gliding to four spans behind and 12 degrees above; drag turns it all the way round (and from under it to
+   straight down), the wheel draws it from 6 m to 3 km, the eye never within 1.2 spans of it nor 20 m over the ground;
+   the lens the strategy camera's 55 degrees across. Its label under it (AirDesk::LockLabel: type, squadron, and its
+   ace's name in his group's lead), a plate top right with the keys. Shot down, the eye stays on the fall 4 s, then lets
+   go; a click on the sky or Esc lets go, the eye gliding into the strategy view in 0.8 s (on the aircraft's squadron
+   with the follow's row on); a click on another aircraft glides to it; C or a double click rides it.
+   The cloud tests (run.sh): air_camera_test (every part against the old way it replaces, on the raid's minute and every
+   recording) and air_smooth_probe's checks with AIR_PACE_EASE=1 and AIR_NO_STALL=1. Unreal-only (not compiled in the
+   cloud): AirBattleCamera.cpp (new), and AirBattle.h, AirBattle.cpp (Tick, Draw, AimEye, Orbit, Zoom, PlaceTags, PickAt,
+   RideAt, RideOn, Press), AirBattleScreen.cpp (Esc, the two plates), AirBattleState.h, LandLive.cpp, Release2Ship.cpp.
+   Look for on the Mac: a live campaign raid with the defence up (its third shot, the Spitfires climbing, framed); the
+   meeting, the clock dropping from x10 with no leap; following a squadron through the fight, a click on the sky, its
+   last aircraft shot down; a lock on a bomber and on a fighter, a full turn round each, zoom in to the clearance and
+   out, one followed down; each row off (`-TheaterAirNo...`) as before.

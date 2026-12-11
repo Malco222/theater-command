@@ -215,6 +215,23 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -DAIR_LIGHT_SCREWS -I"$SRC" \
   "$HERE/air_light_test.cpp" "$SRC/Battle/AirLight.cpp" "$SRC/Battle/AirScrew.cpp" -o "$OUT/air_light_screws_test"
 "$OUT/air_light_screws_test" "$ROOT"/Content/Models/*.json "$ROOT"/Content/Models/Old/*.json || STATUS=1
+# ---- The camera's rows (11 December 2026, the camera helper, branch air/camera: Brian's items 13, 14, 15 and 25; the
+# Battle rules card's flyPaceEase, flyNoStall, flyFollowKeep, flyClimbShot and flyLockOn, Battle/AirBattleCamera.cpp).
+# air_camera_test flies their plain C++ (AirDesk's PaceEase, KeepRide, NearestSquadron, GoneWords, Flyover::BeginClimb,
+# PlaneAt, ModelName, LockLabel, LockFov; the flight core's SetNoStall) on the raid's minute and every recording, each
+# against the old way it replaces; then the smooth probe's checks with the two smoothing rows on (AIR_PACE_EASE=1 on
+# the game's own clock, x10 to the player's pace at the meeting; AIR_NO_STALL=1). Off, the reports above are unchanged
+# to the byte (their goldens). ----
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_camera_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_camera_test"
+"$OUT/air_camera_test" --source "$SRC" "$HERE/data/raid-steps.json" "$ROOT"/Content/Data/AirBattles/*.json || STATUS=1
+for P in "60 game" "mac game"; do
+  AIR_PACE_EASE=1 AIR_NO_STALL=1 "$OUT/air_smooth_probe" --shake "$HERE/data/raid-steps.json" $P live 200 260 || STATUS=1
+done
+for R in bremen-b17 oahu midway-fleet; do
+  AIR_NO_STALL=1 "$OUT/air_smooth_probe" --shake "$ROOT/Content/Data/AirBattles/$R.json" 60 1 replay || STATUS=1
+done
 # The sky's picture (the clouds as the scene lays and turns them, drawn by a small software painter): AIR_SKY_PICTURES=1.
 if [ "${AIR_SKY_PICTURES:-}" = "1" ]; then
   $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
