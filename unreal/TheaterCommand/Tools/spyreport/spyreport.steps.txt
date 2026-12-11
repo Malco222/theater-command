@@ -44,5 +44,7 @@ open-page	spyreport
 close
 # 016: the German army's cards put away (the Mac's pictures of 10 December: the first Escape closed them, not the menu)
 key	escape
-# 017: the game menu, for the Options page's False reports and calm look rows (ON)
+# 017: Berlin's card put away (opened again at 009; the Mac's pictures of 11 December: the second Escape closed it)
+key	escape
+# 018: the game menu, for the Options page's False reports and calm look rows (ON)
 key	escape
