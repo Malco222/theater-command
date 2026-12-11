@@ -66,6 +66,7 @@ import { ferryOn, staffFerry } from './ferry';
 import { AIRNAMES, airBlocked, airNamesOn, nextNumber, type Label, type RungR2 } from './airnames';
 import { nicknamesOn } from './nicknames';
 import { airRaidFlown, airSupportFlown } from './airnicks';
+import { bookAces } from '../battle/air/aces';
 
 type Sched = [number, number, number][];
 interface NatSpec { quality: number; ftrRange: number; bmrRange: number }
@@ -3361,6 +3362,8 @@ export function fly(g: Game, nat: string, m: AirMission, target: number, fleets:
   // (A group caught on its way carries no bombs to drop: ferry.ts.)
   // (The air battle's switch 'day': fought, the bombs fall as the day's cloud let them, FoughtAir.day.)
   const through = transit ? 0 : bombed * (night ? C.night.accuracy : dayAim(g, nat, m)) * techMul(g, nat, 'bombers') * a.aim * (battle?.day?.aim ?? 1);
+  // (The air battle's switch 'aces': the aces it saw keep what they scored; one killed leaves his place to a new man.)
+  if (battle?.aces?.seen.length) bookAces(g, battle.aces.seen);
 
   // What the bombers did.
   let result = '', value = 0, ground = 0, shipsSunk = 0, notable = false;

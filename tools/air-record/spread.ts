@@ -25,9 +25,11 @@ import type { FieldTicket } from '../../src/battle/core/types';
 export type Ticket = FieldTicket<AirPlace>;
 
 /** The stand-in day raid on Bremen as the stock film flies it: escorted (every fighter that can go) or the bombers alone. */
-export function bremen(escorted: boolean, defence = 1): { g: Game; t: Ticket; at: { x: number; y: number } } {
+export function bremen(escorted: boolean, defence = 1, prep?: (g: Game) => void): { g: Game; t: Ticket; at: { x: number; y: number } } {
   const g = startOpen(createGame(7, 'UK'));
   setWar(g, 'UK', 'GER');
+  // (The game as a test wants it before the card is made: records for aces, bombers' missions for veteran crews.)
+  prep?.(g);
   // (A lighter defence, for a raid the cap on a box's losses does not bound: the defender's fighters cut before the card is made.)
   if (defence !== 1) for (const f of g.airFleets) if (f.nat === 'GER') f.ftr = Math.round(f.ftr * defence);
   g.flags.airBattles = 1;
