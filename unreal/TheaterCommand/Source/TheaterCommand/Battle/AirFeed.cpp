@@ -747,6 +747,13 @@ namespace AirFeed
 				for (size_t K = 0; K < By.Keys.size() && K < By.Values.size(); ++K)
 					if (const int V = By.Values[K].Int(0); V > 0) G.AceBy[By.Keys[K]] = V;
 			}
+			// (the rules' tactical units and veteran crews: a fighter group's squadrons, a box's veteran crews; AirShow.h)
+			if (const Json& Sq = X["squad"]; Sq.IsObject())
+			{
+				G.SquadOf = std::max(0, Sq["of"].Int(0));
+				for (const Json& Nm : Sq["names"].Items) if (Nm.IsString()) G.SquadNames.push_back(Nm.Text);
+			}
+			G.Vets = std::max(0, X["vets"].Int(0));
 
 			Label L;
 			L.Id = G.Id;

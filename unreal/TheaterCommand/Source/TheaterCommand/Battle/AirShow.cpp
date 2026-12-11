@@ -701,9 +701,24 @@ namespace AirShow
 			// behind the one before, as the bombers' boxes fly (AR2, the view's extra.boxes): a big group is a stream,
 			// never one line abreast growing with it. Each box is laid out alike.
 			constexpr int FighterBox = 20;
-			const int Trail = Slot / FighterBox;
-			Slot %= FighterBox;
+			// (The rules' tactical units, the Battle rules card's row flyRealUnits; the rules helper's item 19 of Brian's
+			// list of 11 December 2026: "the fighter wings are too big with 100 fighters". A group the rules send with its
+			// squadrons, extra.squad, flies as them: each squadron its models (SquadOf), laid as a box below, the second
+			// to the right and behind, stepped up, the third to the left and higher, the next three behind those, as a
+			// Gruppe's Staffeln or a fighter group's squadrons flew in to an attack. Without it, the boxes of 20 as before.)
+			const int Unit = G.SquadOf > 0 ? G.SquadOf : FighterBox;
+			const int Trail = Slot / Unit;
+			Slot %= Unit;
 			Bk = Trail * 4.5;
+			double SqR = 0.0, SqH = 0.0;
+			if (G.SquadOf > 0)
+			{
+				const int Col = Trail % 3, Row = Trail / 3;
+				static const double Across[3] = { 0.0, 6.5, -6.5 };
+				SqR = Across[Col];
+				Bk = Row * 5.0 + (Col > 0 ? 2.5 : 0.0);
+				SqH = Col * 10.0 + Row * 5.0;
+			}
 			if (G.Form == "line")
 			{
 				// Fours in line astern, the fours abreast.
@@ -730,6 +745,11 @@ namespace AirShow
 				Rt = (Three[K][0] + (V % 2 == 0 ? -1.0 : 1.0) * ((V + 1) / 2) * 1.5) * Tight;
 				Bk += (Three[K][1] + V * 0.3) * Tight;
 				Hi = Three[K][2] + V * 0.5;
+			}
+			if (G.SquadOf > 0)
+			{
+				Rt += SqR;
+				Hi += SqH;
 			}
 		}
 		double Loose = G.Box == "loose" ? 1.5 : G.Box == "broken" ? 2.2 : 1.0;

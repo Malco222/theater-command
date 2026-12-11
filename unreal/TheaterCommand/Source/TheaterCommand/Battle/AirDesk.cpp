@@ -339,6 +339,10 @@ namespace AirDesk
 			auto L = LabelsNow.find(G.Id);
 			const int N = L != LabelsNow.end() ? L->second.N : G.N;
 			T.Count = std::to_string(N) + " aircraft";
+			// (The rules' aces and veteran crews, the Battle rules card's row flyAces: its ace by name and victories, a
+			// box's veteran crews. The rules send them only with the row on, so with it off the tag is as it was.)
+			if (!G.AceName.empty()) T.Count += ", ace " + G.AceName + " (" + std::to_string(G.AceKills) + ")";
+			if (G.Vets > 0) T.Count += ", " + std::to_string(G.Vets) + (G.Vets == 1 ? " veteran crew" : " veteran crews");
 			if (G.State == "wavering") T.Doing = "wavering";
 			else if (G.State == "routing" || G.Job == "home") T.Doing = "heading home";
 			else if (G.Doing == AirShow::Act::Idle) T.Doing = "on the ground";

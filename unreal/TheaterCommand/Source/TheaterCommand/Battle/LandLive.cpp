@@ -246,6 +246,21 @@ namespace
 		// director pass it, then this row flips to on in one line; -TheaterAirBoxKeep turns it on for a run,
 		// -TheaterAirNoBoxKeep off. The air battle reads it once as a battle opens; it is never sent to the land rules.)
 		{ TEXT("flyBoxKeep"), TEXT("Each bomber keeps her place in her box"), TEXT("In the battle in the air, each bomber keeps her own place in her box as it loses others, and closes up gently instead of weaving across it. Off: the bombers renumber their places at each loss and weave to them, as before."), TEXT("TheaterAirNoBoxKeep"), false, TEXT("TheaterAirBoxKeep") },
+		// ---- (The air rules helper's three rows, release 2: Brian's list of 11 December 2026, items 19, 21 and 22. Each
+		// changes what the air battle counts, not only what it shows, so each is a rule of the rules (src/battle/air/rules.ts),
+		// off here until Release2Ship.cpp ships it; the air battle reads all three once as it opens and tells the rules
+		// (AAirBattle::BeginLiveCall, TC.airRules); never sent to the land rules. Their keys begin "fly" so that
+		// FLandLive::Start passes them over with the air battles' other switches.)
+		// Item 19, "the fighter wings are too big with 100 fighters": a campaign fighter group bigger than one and a half of
+		// its air force's tactical groups (a Gruppe of about 40, a wing of 36, an American group of 48) comes into the battle
+		// as those groups, each named as its air force named it (I./JG 1, II./JG 1), on its own field, flown in squadrons.
+		{ TEXT("flyRealUnits"), TEXT("Fighters fly in their real units"), TEXT("In the battle in the air, a big fighter command comes up as its real units: a Geschwader as its Gruppen of about forty, each from its own field and named as its air force named it, each flying as its Staffeln of about a dozen. The same aircraft in all. Off: each command comes up as one block."), TEXT("TheaterAirNoRealUnits"), false, TEXT("TheaterAirRealUnits") },
+		// Item 21, "I don't want every outcome of every air battle to be exactly the same": the cloud over the target, each
+		// defending group's controller and each escort's rendezvous are drawn for the day and told, the raid card the average day.
+		{ TEXT("flyDayLuck"), TEXT("Every battle has its day"), TEXT("In the battle in the air, the day has its say and the dispatches tell it: cloud over the target hides the bombers and spoils the bombing, a controller may bring his fighters in well or late, an escort may miss its rendezvous. On average the raid card holds. Off: only the battle's small dice."), TEXT("TheaterAirNoDayLuck"), false, TEXT("TheaterAirDayLuck") },
+		// Item 22, aces and veteran crews: a group's best pilots from its record, named, painted on its lead aircraft and
+		// told when they score or fall; veteran bomber crews shoot better and hold their box. Each side's whole is the card's.
+		{ TEXT("flyAces"), TEXT("Aces and veteran crews"), TEXT("In the battle in the air, a fighter group with a record has its aces: named on its tag and its lead aircraft, scoring at many times a common pilot's rate, and named in the dispatches when they score or fall. A bomber box's veteran crews shoot better and hold a tighter box. Off: every pilot and crew alike."), TEXT("TheaterAirNoAces"), false, TEXT("TheaterAirAces") },
 		// (Japan's own tank and gun, release 2: the Japan and Pacific thread's finding of 25 November, that Japan fought
 		// in a borrowed light tank and a German howitzer. Looks only, a campaign battle's only, off until the art
 		// director and a Mac reading pass them; -TheaterLandRuleJapan turns it on for a run.)

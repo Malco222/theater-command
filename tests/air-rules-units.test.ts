@@ -4,11 +4,13 @@
 // each its own air group of the battle, named as its air force named it, on its own airfield; the campaign's count is
 // the same and the battle hands every part's losses back to the group it came from.
 import { afterEach, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { AirSim } from '../src/battle/air/sim';
 import { airRules, airRulesOff } from '../src/battle/air/rules';
 import { evenShares, partName, partsOf, squadOf, tacticalOf } from '../src/battle/air/squadrons';
 import type { AirPlace } from '../src/battle/air/types';
 import type { FieldTicket } from '../src/battle/core/types';
+import { battleCalls } from '../unreal/TheaterCommand/Rules/battle-bridge';
 
 type Ticket = FieldTicket<AirPlace>;
 // The stand-in Bremen raid of the stock film (tools/air-record/spread.ts), imported as the module it is (tools/ is not in tsconfig).
@@ -110,5 +112,38 @@ describe('the Bremen raid with the switch (the stock film: 161 Fw 190s of "Jagdg
     expect(b / N).toBeLessThan(t.place.forecast.bmr * 1.2);
     expect(d / N).toBeGreaterThan(t.place.forecast.foe * 0.7);
     expect(d / N).toBeLessThan(t.place.forecast.foe * 1.3);
+  });
+});
+
+describe('the 3D game sets the switches through the battle bridge (TC.airRules)', () => {
+  it('those given are set, the others kept; with none it answers which are on', () => {
+    const TC = battleCalls({ game: () => null as never, attack: () => null });
+    expect(TC.airRules()).toEqual({ units: false, day: false, aces: false });
+    expect(TC.airRules({ units: true, day: true })).toEqual({ units: true, day: true, aces: false });
+    expect(TC.airRules({ day: false, aces: 1 })).toEqual({ units: true, day: false, aces: true });
+    expect(TC.airRules({ nonsense: true })).toEqual({ units: true, day: false, aces: true });
+    expect(TC.airRules({ units: false, aces: false })).toEqual({ units: false, day: false, aces: false });
+  });
+});
+
+describe("the 3D game's side (Unreal-only files, read as text: they cannot be built here)", () => {
+  const src = (f: string): string => readFileSync(`unreal/TheaterCommand/Source/TheaterCommand/${f}`, 'utf8');
+  it('three rows on the Battle rules card, off there, shipped on, and told to the rules before each battle in the air', () => {
+    const rows = src('Battle/LandLive.cpp'), ship = src('Release2Ship.cpp'), sky = src('Battle/AirBattle.cpp');
+    for (const [key, off, on] of [['flyRealUnits', 'TheaterAirNoRealUnits', 'TheaterAirRealUnits'], ['flyDayLuck', 'TheaterAirNoDayLuck', 'TheaterAirDayLuck'], ['flyAces', 'TheaterAirNoAces', 'TheaterAirAces']]) {
+      expect(rows).toMatch(new RegExp(`\\{ TEXT\\("${key}"\\), TEXT\\("[^"]+"\\), TEXT\\("[^"]+"\\), TEXT\\("${off}"\\), false, TEXT\\("${on}"\\) \\}`));
+      expect(ship).toMatch(new RegExp(`\\{ TEXT\\("${key}"\\), EKind::LandRule, TEXT\\(""\\), TEXT\\(""\\), TEXT\\("${key}"\\), true, `));
+      expect(sky).toContain(`FLandLive::RuleNow(TEXT("${key}"))`);
+    }
+    // Told before the battle's own call, in the shape TC.airRules takes.
+    const at = sky.indexOf('CallBattle(TEXT("airRules")'), start = sky.indexOf('CallBattle(Function, ArgumentsJson');
+    expect(at).toBeGreaterThan(0);
+    expect(at).toBeLessThan(start);
+    expect(sky).toContain('[{\\"units\\":%s,\\"day\\":%s,\\"aces\\":%s}]');
+  });
+  it("the show reads a group's squadrons and a box's veteran crews", () => {
+    const feed = src('Battle/AirFeed.cpp');
+    expect(feed).toContain('X["squad"]');
+    expect(feed).toContain('X["vets"]');
   });
 });

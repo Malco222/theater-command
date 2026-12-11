@@ -130,6 +130,15 @@ namespace AirShow
 		std::string AceName;
 		int AceKills = 0;
 		std::map<std::string, int> AceBy;
+		// (The rules' tactical units and veteran crews, release 2: the rules helper's items 19 and 22 of Brian's list of
+		// 11 December 2026; the rules send them only with their switches on, the Battle rules card's rows flyRealUnits
+		// and flyAces.) A fighter group's squadrons (extra.squad): the models in each, for SlotOf to lay them as squadrons
+		// of their own, echeloned and stepped up, instead of boxes of 20, and their names as its air force wrote them
+		// ("4./JG 1"). A bomber box's veteran crews (extra.vets), for its tag. 0 and empty in an older recording or with
+		// the switches off, and then nothing here moves a model.
+		int SquadOf = 0;
+		std::vector<std::string> SquadNames;
+		int Vets = 0;
 	};
 
 	/** One event of a view, with what the show needs of its extra. */
