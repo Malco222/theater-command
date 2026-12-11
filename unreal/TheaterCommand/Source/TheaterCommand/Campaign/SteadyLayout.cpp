@@ -2,12 +2,19 @@
 
 #include "Campaign/SteadyLayout.h"
 
+#include "CoreGlobals.h"
 #include "HAL/PlatformTime.h"
+#include "Layout/ArrangedChildren.h"
 #include "Layout/ArrangedWidget.h"
 #include "Layout/Geometry.h"
+#include "Rendering/DrawElements.h"
+#include "Types/PaintArgs.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Types/ISlateMetaData.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Widgets/Layout/SScrollBar.h"
+#include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SWrapBox.h"
 #include "Widgets/SWidget.h"
 #include "Widgets/Text/STextBlock.h"
@@ -57,6 +64,36 @@ namespace
 
 	const FName TextType(TEXT("STextBlock"));
 	const FName WrapType(TEXT("SWrapBox"));
+	const FName ScrollType(TEXT("SScrollBox"));
+	const FName BarType(TEXT("SScrollBar"));
+	const FName ScrollPanelType(TEXT("SScrollPanel"));
+
+	TMap<const SWidget*, FVector2D> ScrollSizes; // (each scroll box in sight, and its measure when last looked at)
+
+	/** A scroll box's own bar, among the few widgets that frame its list (not inside the list). */
+	SScrollBar* BarOf(SWidget& Widget, int32 Depth)
+	{
+		SScrollBar* Bar = nullptr;
+		if (FChildren* Children = Widget.GetChildren())
+		{
+			Children->ForEachWidget([&Bar, Depth](SWidget& Child)
+			{
+				if (Bar || Child.GetType() == ScrollPanelType)
+				{
+					return;
+				}
+				if (Child.GetType() == BarType)
+				{
+					Bar = static_cast<SScrollBar*>(&Child);
+				}
+				else if (Depth < 3)
+				{
+					Bar = BarOf(Child, Depth + 1);
+				}
+			});
+		}
+		return Bar;
+	}
 
 	// For the watch's note: how much is looked at, and how long it takes.
 	int32 Calls = 0;
@@ -75,7 +112,7 @@ namespace
 	 * before that frame is drawn). New lines and boxes not yet drawn are added to New; bMeasure is set where anything has
 	 * not been measured since it was laid out.
 	 */
-	void Look(SWidget& Widget, bool& bMeasure, TArray<TSharedRef<SWidget>>& New)
+	void Look(SWidget& Widget, bool& bMeasure, TArray<TSharedRef<SWidget>>& New, TArray<TSharedRef<SWidget>>& Scrolls)
 	{
 		++Looked;
 		if (Widget.GetVisibility() == EVisibility::Collapsed)
@@ -108,6 +145,10 @@ namespace
 				}
 			}
 		}
+		else if (Type == ScrollType)
+		{
+			Scrolls.Add(Widget.AsShared());
+		}
 		else if (Type == WrapType)
 		{
 			SWrapBox& Box = static_cast<SWrapBox&>(Widget);
@@ -124,9 +165,9 @@ namespace
 		}
 		if (FChildren* Children = Widget.GetChildren())
 		{
-			Children->ForEachWidget([&bMeasure, &New](SWidget& Child)
+			Children->ForEachWidget([&bMeasure, &New, &Scrolls](SWidget& Child)
 			{
-				Look(Child, bMeasure, New);
+				Look(Child, bMeasure, New, Scrolls);
 			});
 		}
 	}
@@ -134,28 +175,50 @@ namespace
 
 namespace SteadyLayout
 {
-	void Hold(SWidget& Root, float LayoutScale, TFunctionRef<void(const TSet<TSharedRef<SWidget>>&, TMap<TSharedRef<SWidget>, FArrangedWidget>&)> FindGeometries)
+	bool Hold(SWidget& Root, float LayoutScale, TFunctionRef<void(const TSet<TSharedRef<SWidget>>&, TMap<TSharedRef<SWidget>, FArrangedWidget>&)> FindGeometries)
 	{
 		static const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("TheaterSteadyOff")); // (for a test of the old way)
 		if (bOff)
 		{
-			return;
+			return false;
 		}
 		static const bool bNote = FParse::Param(FCommandLine::Get(), TEXT("TheaterLayoutWatch"));
 		const double Began = bNote ? FPlatformTime::Seconds() : 0.0;
 		bool bMeasure = false;
 		TArray<TSharedRef<SWidget>> New;
-		Look(Root, bMeasure, New);
-		if (bMeasure || New.Num() > 0)
+		TArray<TSharedRef<SWidget>> Scrolls;
+		Look(Root, bMeasure, New, Scrolls);
+		bool bMeasured = bMeasure || New.Num() > 0;
+		if (bMeasured)
 		{
 			Root.SlatePrepass(LayoutScale);
 			++Measured;
 		}
-		// The new lines and boxes: laid out on paper as the frame will be drawn, each is told the width it will be drawn
-		// at, and all is measured again. Twice at most, for a box whose width turns on a line beside it.
-		for (int32 Round = 0; Round < 2 && New.Num() > 0; ++Round)
+		// (Release 2, 11 December 2026.) A scroll box learns whether its list needs a scrollbar only as it is drawn, and
+		// shows the bar the frame after: a list that grew past its box stood a bar's width (11 pixels) to the side for a
+		// frame. Each scroll box newly in sight, or whose list was measured anew, is told now where it will be drawn.
+		TArray<TSharedRef<SWidget>> Check;
 		{
-			const TSet<TSharedRef<SWidget>> Find(New);
+			TMap<const SWidget*, FVector2D> SizesNow;
+			for (const TSharedRef<SWidget>& Scroll : Scrolls)
+			{
+				const FVector2D Size = Scroll->GetDesiredSize();
+				const FVector2D* Was = ScrollSizes.Find(&Scroll.Get());
+				if (bMeasured || !Was || !Was->Equals(Size, 0.5))
+				{
+					Check.Add(Scroll);
+				}
+				SizesNow.Add(&Scroll.Get(), Size);
+			}
+			ScrollSizes = MoveTemp(SizesNow);
+		}
+		// The new lines and boxes: laid out on paper as the frame will be drawn, each is told the width it will be drawn
+		// at, and all is measured again. Three times at most, for a box whose width turns on a line beside it, or a list
+		// narrowed by its new scrollbar.
+		for (int32 Round = 0; Round < 3 && New.Num() + Check.Num() > 0; ++Round)
+		{
+			TSet<TSharedRef<SWidget>> Find(New);
+			Find.Append(Check);
 			TMap<TSharedRef<SWidget>, FArrangedWidget> Found;
 			FindGeometries(Find, Found);
 			bool bChanged = false;
@@ -163,6 +226,21 @@ namespace SteadyLayout
 			{
 				const float Width = static_cast<float>(Each.Value.Geometry.GetLocalSize().X);
 				SWidget& Widget = Each.Key.Get();
+				if (Widget.GetType() == ScrollType)
+				{
+					// (as it ticks to be drawn, it sets its bar for the list it holds and the room it is given)
+					SScrollBar* Bar = BarOf(Widget, 0);
+					if (Bar && Width > 1.0f)
+					{
+						const bool bNeeded = Bar->IsNeeded();
+						Widget.Tick(Each.Value.Geometry, FSlateApplication::Get().GetCurrentTime(), 0.0f);
+						if (Bar->IsNeeded() != bNeeded)
+						{
+							bChanged = true;
+						}
+					}
+					continue;
+				}
 				const TSharedPtr<FSteadyHeld> Held = Widget.GetMetaData<FSteadyHeld>();
 				if (Width <= 1.0f || !Held.IsValid() || FMath::Abs(Held->Told - Width) <= 0.5f)
 				{
@@ -185,6 +263,8 @@ namespace SteadyLayout
 				break;
 			}
 			Root.SlatePrepass(LayoutScale);
+			bMeasured = true;
+			++Measured;
 		}
 		if (bNote)
 		{
@@ -199,5 +279,120 @@ namespace SteadyLayout
 				Spent = 0.0;
 			}
 		}
+		return bMeasured;
 	}
+}
+
+namespace
+{
+	TSet<const SWidget*> VeiledNow; // (drawn unseen in the last frame drawn)
+
+	/** Whether a panel drawn in AllottedGeometry stands in sight at all: shown, and with some size. */
+	bool HasRoom(const FGeometry& Geometry)
+	{
+		return Geometry.GetLocalSize().X > 1.0f && Geometry.GetLocalSize().Y > 1.0f;
+	}
+
+	FWidgetStyle Unseen(const FWidgetStyle& Style)
+	{
+		FWidgetStyle Out(Style);
+		Out.BlendOpacity(0.0f);
+		return Out;
+	}
+}
+
+namespace SteadyLayout
+{
+	bool IsVeiled(const SWidget& Widget)
+	{
+		return VeiledNow.Contains(&Widget);
+	}
+
+	void BeginVeils()
+	{
+		VeiledNow.Reset();
+	}
+
+	void MarkVeiled(const SWidget& Widget)
+	{
+		VeiledNow.Add(&Widget);
+	}
+}
+
+int32 SVeilOverlay::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect, FSlateWindowElementList& OutDrawElements,
+	int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const
+{
+	// (as SOverlay draws its slots, each over the last; a slot that has just come into sight is drawn unseen for its first frames)
+	SteadyLayout::BeginVeils();
+	static const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("TheaterSteadyOff"));
+	FArrangedChildren ArrangedChildren(EVisibility::Visible);
+	ArrangeChildren(AllottedGeometry, ArrangedChildren);
+	const uint64 Now = GFrameCounter;
+	TMap<const SWidget*, uint64> ShownNow;
+	int32 MaxLayerId = LayerId;
+	const FPaintArgs NewArgs = Args.WithNewParent(this);
+	const bool bChildrenEnabled = ShouldBeEnabled(bParentEnabled);
+	for (int32 ChildIndex = 0; ChildIndex < ArrangedChildren.Num(); ++ChildIndex)
+	{
+		FArrangedWidget& Each = ArrangedChildren[ChildIndex];
+		if (ChildIndex > 0)
+		{
+			MaxLayerId++;
+		}
+		const SWidget* Key = &Each.Widget.Get();
+		uint64 Until = 0;
+		if (HasRoom(Each.Geometry))
+		{
+			if (const uint64* Was = Shown.Find(Key))
+			{
+				Until = *Was;
+			}
+			else if (bStarted && !bOff)
+			{
+				Until = Now + SteadyLayout::VeilFrames; // (it has just come into sight)
+			}
+			ShownNow.Add(Key, Until);
+		}
+		const bool bVeiled = Now < Until;
+		if (bVeiled)
+		{
+			SteadyLayout::MarkVeiled(Each.Widget.Get());
+		}
+		const int32 Drawn = Each.Widget->Paint(NewArgs, Each.Geometry, MyCullingRect, OutDrawElements, MaxLayerId, bVeiled ? Unseen(InWidgetStyle) : InWidgetStyle, bChildrenEnabled);
+		const int32 OverlaySlotPadding = 10; // (as SOverlay: room for a slot's own layers)
+		MaxLayerId = Drawn + FMath::Min(FMath::Max((Drawn - MaxLayerId) / OverlaySlotPadding, 1) * OverlaySlotPadding, 100);
+	}
+	Shown = MoveTemp(ShownNow);
+	bStarted = true;
+	return MaxLayerId;
+}
+
+void SVeil::Construct(const FArguments& InArgs)
+{
+	ChildSlot
+	[
+		InArgs._Content.Widget
+	];
+}
+
+int32 SVeil::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect, FSlateWindowElementList& OutDrawElements,
+	int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const
+{
+	static const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("TheaterSteadyOff"));
+	const uint64 Now = GFrameCounter;
+	const bool bShown = ChildSlot.GetWidget()->GetVisibility().IsVisible() && HasRoom(AllottedGeometry);
+	const bool bWas = bWasShown && LastDrawn + 1 >= Now; // (shown in the frame before, and drawn in it)
+	if (bShown && !bWas && bStarted && !bOff)
+	{
+		Until = Now + SteadyLayout::VeilFrames;
+	}
+	bWasShown = bShown;
+	LastDrawn = Now;
+	bStarted = true;
+	if (bShown && Now < Until)
+	{
+		SteadyLayout::MarkVeiled(ChildSlot.GetWidget().Get());
+		return SCompoundWidget::OnPaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId, Unseen(InWidgetStyle), bParentEnabled);
+	}
+	return SCompoundWidget::OnPaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId, InWidgetStyle, bParentEnabled);
 }

@@ -1,5 +1,6 @@
 #include "Campaign/LayoutWatch.h"
 
+#include "Campaign/SteadyLayout.h"
 #include "TheaterCommand.h"
 #include "Containers/Ticker.h"
 #include "Engine/Engine.h"
@@ -57,9 +58,9 @@ namespace
 
 	void Gather(const TSharedRef<SWidget>& Widget, TMap<FString, int32>& Seen, FFrame& Into)
 	{
-		if (!Widget->GetVisibility().IsVisible() || Widget->GetRenderOpacity() <= 0.001f)
+		if (!Widget->GetVisibility().IsVisible() || Widget->GetRenderOpacity() <= 0.001f || SteadyLayout::IsVeiled(*Widget))
 		{
-			return;
+			return; // (put away, or drawn unseen: not in sight)
 		}
 		if (Widget->GetType() == FName(TEXT("STextBlock")))
 		{

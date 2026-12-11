@@ -6820,7 +6820,7 @@ namespace
 					return FrameScale(Size.Y);
 				})
 				[
-					SAssignNew(ScreenRoot, SOverlay)
+					SAssignNew(ScreenRoot, SVeilOverlay) // (release 2, 10 December 2026: a panel that opens comes into sight in its place: see SteadyLayout.h)
 
 					// Under everything else on the screen: the names lettered across the map, and over them the name
 					// plates of the towns on the table.
@@ -7647,6 +7647,9 @@ namespace
 						// out with the panel: LayOutUnitBoard.)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0.0f, 0.0f, 16.0f, 0.0f)
 						[
+							// (release 2, 10 December 2026: opened beside the panel, it comes into sight in its place: see SteadyLayout.h)
+							SNew(SVeil)
+							[
 							Piece(SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(20.0f, 14.0f, 20.0f, 14.0f))
 							.Visibility_Lambda([this, Region]()
 							{
@@ -7661,6 +7664,7 @@ namespace
 							[
 								SAssignNew(UnitBoardBox, SVerticalBox)
 							])
+							]
 						]
 
 						// The town of the province picked, when nothing is in hand: its building plots as pictures. A click on
@@ -9990,12 +9994,16 @@ namespace
 			// this frame's menus and boards are laid out below, anything new is measured, and every new line that folds and
 			// every new box of buttons is told the width it will be drawn at (see SteadyLayout.h), so a menu laid out afresh
 			// after a click is drawn whole and folded right on its very first frame, not a few frames later.
+			// And the pieces others are placed by (the date card the chief stands under, the tray the bigger card stands on,
+			// and the rest: see PlaceOf) are found where they will be drawn this frame, so what stands by them moves with
+			// them in the same frame, not a frame behind.
 			ON_SCOPE_EXIT
 			{
-				SteadyLayout::Hold(*this, GetPrepassLayoutScaleMultiplier(), [this, &AllottedGeometry](const TSet<TSharedRef<SWidget>>& Find, TMap<TSharedRef<SWidget>, FArrangedWidget>& Found)
+				const bool bMeasured = SteadyLayout::Hold(*this, GetPrepassLayoutScaleMultiplier(), [this, &AllottedGeometry](const TSet<TSharedRef<SWidget>>& Find, TMap<TSharedRef<SWidget>, FArrangedWidget>& Found)
 				{
 					FindChildGeometries(AllottedGeometry, Find, Found);
 				});
+				TakePlaces(AllottedGeometry, bMeasured);
 			};
 			TakeOwedPortrait(); // (release 2, tc.Speed.PicturesAside: one picture a frame, owed by a card laid before this frame)
 			UpdateBigCard();
@@ -11263,16 +11271,18 @@ namespace
 				}
 				return FMargin(24.0f, 112.0f, 24.0f, 0.0f);
 			}
-			const FGeometry& Frame = ScreenRoot->GetTickSpaceGeometry();
+			Follow(ScreenRoot);
+			const FGeometry& Frame = PlaceOf(*ScreenRoot);
 			const float Whole = static_cast<float>(Frame.GetLocalSize().X);
-			auto Edges = [&Frame](const TWeakPtr<SWidget>& Kept, float& OutLeft, float& OutRight)
+			auto Edges = [this, &Frame](const TWeakPtr<SWidget>& Kept, float& OutLeft, float& OutRight)
 			{
 				const TSharedPtr<SWidget> Widget = Kept.Pin();
 				if (!Widget.IsValid() || !Widget->GetVisibility().IsVisible())
 				{
 					return false;
 				}
-				const FGeometry& Its = Widget->GetTickSpaceGeometry();
+				Follow(Widget);
+				const FGeometry& Its = PlaceOf(*Widget);
 				if (Its.GetLocalSize().X < 1.0f || Its.GetLocalSize().Y < 1.0f)
 				{
 					return false;
@@ -13420,6 +13430,126 @@ namespace
 		}
 
 		/** A piece of the frame as it stands in the frame's own measure (900 high); invalid when it is not on the screen. */
+		/**
+		 * (Release 2, 10 December 2026: Brian, "Make sure this is fixed throughout the game in all the menus".) Where Widget
+		 * stands as this frame is drawn. Pieces are placed by others (the chief under the date card, the bigger card on the
+		 * tray, a board short of the small map), and each read where the other stood when last drawn: where that one changed,
+		 * the piece stood a frame where it had been, and jumped. Every piece read so is followed (Follow), and once this
+		 * frame's menus are laid out and measured, where any followed piece has changed, all are found where they will be
+		 * drawn (TakePlaces); from then on this frame, they are read there. Before that, or where none has changed, it is
+		 * where it was drawn last.
+		 */
+		const FGeometry& PlaceOf(const SWidget& Widget) const
+		{
+			if (PlacesFrame == GFrameCounter)
+			{
+				if (&Widget == this)
+				{
+					return PlacesSelf;
+				}
+				if (const FGeometry* At = Places.Find(&Widget))
+				{
+					return *At;
+				}
+			}
+			return Widget.GetTickSpaceGeometry();
+		}
+
+		/** Follows Widget: see PlaceOf. */
+		void Follow(const TSharedPtr<SWidget>& Widget) const
+		{
+			if (!Widget.IsValid())
+			{
+				return;
+			}
+			for (const TWeakPtr<SWidget>& Each : Followed)
+			{
+				if (Each.HasSameObject(Widget.Get()))
+				{
+					return;
+				}
+			}
+			Followed.Add(Widget);
+		}
+
+		/**
+		 * Once a frame, after its menus are laid out and measured: where any followed piece has come or gone or changed its
+		 * size since the last frame (or anything was measured afresh), finds them all where they will be drawn this frame,
+		 * and where any stands elsewhere than it was drawn, measures the overlay again by those places and finds them again
+		 * (so a piece placed by a piece placed by another is right too). See PlaceOf.
+		 */
+		void TakePlaces(const FGeometry& AllottedGeometry, bool bMeasured)
+		{
+			// (for the layout watch: how often the places are taken, and what it costs)
+			static const bool bNote = FParse::Param(FCommandLine::Get(), TEXT("TheaterLayoutWatch"));
+			static int32 Frames = 0, Taken = 0;
+			static double Spent = 0.0;
+			const double Began = bNote ? FPlatformTime::Seconds() : 0.0;
+			ON_SCOPE_EXIT
+			{
+				if (bNote)
+				{
+					Spent += FPlatformTime::Seconds() - Began;
+					if (++Frames % 600 == 0)
+					{
+						UE_LOG(LogTemp, Log, TEXT("Places: %d pieces followed; taken in %d of the last 600 frames; %.0f microseconds a frame."), Followed.Num(), Taken, Spent / 600.0 * 1.0e6);
+						Taken = 0;
+						Spent = 0.0;
+					}
+				}
+			};
+			bool bChanged = bMeasured;
+			TSet<TSharedRef<SWidget>> Find;
+			TMap<const SWidget*, FVector2D> Sizes;
+			for (int32 Index = Followed.Num() - 1; Index >= 0; --Index)
+			{
+				const TSharedPtr<SWidget> Widget = Followed[Index].Pin();
+				if (!Widget.IsValid())
+				{
+					Followed.RemoveAtSwap(Index);
+					continue;
+				}
+				const bool bShown = Widget->GetVisibility().IsVisible();
+				const FVector2D Size = bShown ? Widget->GetDesiredSize() : FVector2D(-1.0, -1.0);
+				const FVector2D* Was = FollowedSizes.Find(Widget.Get());
+				bChanged |= !Was || !Was->Equals(Size, 0.5);
+				Sizes.Add(Widget.Get(), Size);
+				if (bShown)
+				{
+					Find.Add(Widget.ToSharedRef());
+				}
+			}
+			FollowedSizes = MoveTemp(Sizes);
+			if (!bChanged || Find.Num() == 0)
+			{
+				return;
+			}
+			++Taken;
+			for (int32 Round = 0; Round < 2; ++Round)
+			{
+				TMap<TSharedRef<SWidget>, FArrangedWidget> Found;
+				FindChildGeometries(AllottedGeometry, Find, Found);
+				TMap<const SWidget*, FGeometry> Now;
+				bool bMoved = false;
+				for (const TPair<TSharedRef<SWidget>, FArrangedWidget>& Each : Found)
+				{
+					const FGeometry& At = Each.Value.Geometry;
+					const FGeometry& Before = PlaceOf(Each.Key.Get());
+					bMoved |= !FVector2D(At.GetAbsolutePosition()).Equals(FVector2D(Before.GetAbsolutePosition()), 0.5)
+						|| !FVector2D(At.GetAbsoluteSize()).Equals(FVector2D(Before.GetAbsoluteSize()), 0.5);
+					Now.Add(&Each.Key.Get(), At);
+				}
+				Places = MoveTemp(Now);
+				PlacesSelf = AllottedGeometry;
+				PlacesFrame = GFrameCounter;
+				if (!bMoved)
+				{
+					break;
+				}
+				SlatePrepass(GetPrepassLayoutScaleMultiplier()); // (what is sized by where they stand, by where they stand now)
+			}
+		}
+
 		FBox2D InFrame(const TWeakPtr<SWidget>& Kept) const
 		{
 			const TSharedPtr<SWidget> Widget = Kept.Pin();
@@ -13427,8 +13557,10 @@ namespace
 			{
 				return FBox2D(ForceInit);
 			}
-			const FGeometry& Root = ScreenRoot->GetTickSpaceGeometry();
-			const FGeometry& Own = Widget->GetTickSpaceGeometry();
+			Follow(Widget);
+			Follow(ScreenRoot);
+			const FGeometry& Root = PlaceOf(*ScreenRoot);
+			const FGeometry& Own = PlaceOf(*Widget);
 			const FVector2D At = Own.GetAbsolutePosition(), Size = Own.GetAbsoluteSize();
 			if (Size.X < 1.0 || Size.Y < 1.0)
 			{
@@ -21004,13 +21136,24 @@ namespace
 				}
 				ListHold = 0;
 				OpeningSettle = 0;
-				// (grows for a real need, a line or more; shrinks only for a page that needs much less. Drawn a hair smaller,
-				// the card's lines are rounded to whole pixels of a smaller size and it measures a few units more, so a card
-				// left free to follow every unit crept larger frame by frame, or rocked)
+				// (The card always stands tall enough for the page's first row of cards, whole: grown, it is given NeedSlack to
+				// spare, under half a line, as drawn a hair smaller its lines are rounded to whole pixels of a smaller size and it
+				// measures a few units more; a card fitted to the unit crept larger frame by frame, or rocked. Release 2, 11
+				// December 2026: a card left a few units short of its row, to stop that creep, showed the row under MORE, with a
+				// band of empty card above the plate, as ONE BATTLE's two sides did. It shrinks only for a click on the same page
+				// that needs much less: on another tab it keeps its size, so the title and the tabs hold still, unless the new
+				// page's first row needs more.)
 				const float Was = OpeningNeed;
-				if (EndNow > 0.5f && (Need > OpeningNeed + NeedSlack || Need < OpeningNeed - 24.0f))
+				if (EndNow > 0.5f)
 				{
-					OpeningNeed = Need;
+					if (Need > OpeningNeed + 0.5f)
+					{
+						OpeningNeed = Need + NeedSlack;
+					}
+					else if (!(bListHidden && bCardEverShown) && Need < OpeningNeed - NeedSlack - 24.0f)
+					{
+						OpeningNeed = Need + NeedSlack;
+					}
 				}
 				Need = OpeningNeed;
 				// A new page, still out of sight: the card takes its new height unseen, and the page is measured once more
@@ -21038,12 +21181,13 @@ namespace
 			// (Release 1, 22 November 2026.) Those first frames count only once the list has its size: a list just laid
 			// out that still measures as nothing would drop the card to its least height for a frame, and stand it up
 			// again on the next, a jump on every click.
-			// (Release 2, 10 December 2026: grows only by more than NeedSlack, under half a line, after its first frames: the
-			// creep of a few units a frame as it is drawn smaller moved every line on the card, 8 frames after a click.)
+			// (Release 2, 11 December 2026: with NeedSlack to spare, as above, so that the creep of a few units a frame as it is
+			// drawn smaller, which moved every line on the card 8 frames after a click, is taken up, and the first row of
+			// cards still shows whole.)
 			const bool bListMeasured = ListFeet.Num() > 0 && ListFeet.Last() > 0.5f;
-			if ((OpeningSettle > 0 && bListMeasured) || Need > OpeningNeed + NeedSlack)
+			if ((OpeningSettle > 0 && bListMeasured) || Need > OpeningNeed + 0.5f)
 			{
-				OpeningNeed = Need;
+				OpeningNeed = Need + NeedSlack;
 			}
 			if (OpeningSettle > 0 && bListMeasured)
 			{
@@ -21377,6 +21521,36 @@ namespace
 						return FText::FromString(Stock->Months < 0 ? FString(Stock->Net > 0.05f ? TEXT("growing") : TEXT("steady")) : FString::Printf(TEXT("%d months"), Stock->Months));
 					})
 				];
+		}
+
+		/**
+		 * (Release 2, 10 December 2026: Brian, "Make sure this is fixed throughout the game in all the menus".) What the
+		 * setting picked in the foot means (a difficulty, a depth, a stop of the history dial), in a line that folds as
+		 * Folding's do. It stands as tall as the tallest of what any of its settings says, the others laid under it unseen:
+		 * a click on COLONEL, whose saying folds to a second line where CAPTAIN's does not, grew the foot a line, and the
+		 * card with it, and the list above sprang to its new height, 88 to 121 units, scrolled down with MORE.
+		 */
+		TSharedRef<SWidget> Saying(const TCHAR* Place, const FString& Says, TFunctionRef<FString(int32)> Each, int32 Count)
+		{
+			TSharedRef<SOverlay> Box = SNew(SOverlay);
+			TSet<FString> Laid;
+			for (int32 Index = 0; Index < Count; ++Index)
+			{
+				const FString Other = Each(Index);
+				if (Other != Says && !Laid.Contains(Other))
+				{
+					Laid.Add(Other);
+					Box->AddSlot()
+					[
+						Folding(Place, SNew(STextBlock).Text(FText::FromString(Other)).Font(Font(TEXT("Italic"), 10)).AutoWrapText(true).Visibility(EVisibility::Hidden))
+					];
+				}
+			}
+			Box->AddSlot().VAlign(VAlign_Center)
+			[
+				Folding(Place, SNew(STextBlock).Text(FText::FromString(Says)).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Muted).AutoWrapText(true))
+			];
+			return Box;
 		}
 
 		/** The names of a country's abilities in a line: each ability's line begins with its name and a full stop. */
@@ -21992,7 +22166,7 @@ namespace
 					];
 					Difficulty->AddSlot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(10.0f, 0.0f, 0.0f, 0.0f)
 					[
-						Folding(TEXT("Foot.Difficulty"), SNew(STextBlock).Text(FText::FromString(Says)).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Muted).AutoWrapText(true))
+						Saying(TEXT("Foot.Difficulty"), Says, [&Opening](int32 Index) { return Opening.Levels.IsValidIndex(Index) ? Opening.Levels[Index].Blurb : FString(); }, Opening.Levels.Num())
 					];
 				}
 				// (Rules version 66) How deep it is played: three depths, the chosen one lit, with what it means beside them.
@@ -22025,7 +22199,7 @@ namespace
 					];
 					HowDeep->AddSlot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(10.0f, 0.0f, 0.0f, 0.0f)
 					[
-						Folding(TEXT("Foot.Depth"), SNew(STextBlock).Text(FText::FromString(Says)).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Muted).AutoWrapText(true))
+						Saying(TEXT("Foot.Depth"), Says, [&Opening](int32 Index) { return Opening.Depths.IsValidIndex(Index) ? Opening.Depths[Index].Under + TEXT(". ") + Opening.Depths[Index].Blurb : FString(); }, Opening.Depths.Num())
 					];
 				}
 				// (Rules version 70) The history dial: five stops, the chosen one lit, with what it means beside them.
@@ -22059,7 +22233,7 @@ namespace
 					];
 					Dial->AddSlot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(10.0f, 0.0f, 0.0f, 0.0f)
 					[
-						Folding(TEXT("Foot.History"), SNew(STextBlock).Text(FText::FromString(Says)).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Muted).AutoWrapText(true))
+						Saying(TEXT("Foot.History"), Says, [&Opening](int32 Index) { return Opening.Histories.IsValidIndex(Index) ? Opening.Histories[Index].Under + TEXT(". ") + Opening.Histories[Index].Blurb : FString(); }, Opening.Histories.Num())
 					];
 				}
 				Buttons->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(14.0f, 0.0f, 0.0f, 0.0f)
@@ -23725,8 +23899,10 @@ namespace
 				GEngine->GameViewport->GetViewportSize(Size);
 			}
 			// (window pixels to this screen's units: the frame's own scale and, on top of it, Unreal's for the window's size. The pre-checker's find of 18 November 2026: by the first alone these came out two thirds too large in Brian's window.)
-			const float Scale = FrameScale(Size.Y) * FMath::Max(GetTickSpaceGeometry().Scale, 0.01f);
-			const FVector2D At = (FVector2D(Tray->GetTickSpaceGeometry().GetAbsolutePosition()) - FVector2D(GetTickSpaceGeometry().GetAbsolutePosition())) / Scale;
+			Follow(Tray);
+			const FGeometry& Self = PlaceOf(*this);
+			const float Scale = FrameScale(Size.Y) * FMath::Max(Self.Scale, 0.01f);
+			const FVector2D At = (FVector2D(PlaceOf(*Tray).GetAbsolutePosition()) - FVector2D(Self.GetAbsolutePosition())) / Scale;
 			const float High = static_cast<float>(BigCardShow->GetDesiredSize().Y);
 			return FMargin(static_cast<float>(At.X), FMath::Max(static_cast<float>(At.Y) - High - 8.0f, 8.0f), 0.0f, 0.0f);
 		}
@@ -23818,7 +23994,7 @@ namespace
 		float OpeningNeed = 0.0f;
 		int32 OpeningSettle = 0; // (frames after a laying out in which what is measured is taken as it is)
 		int32 ListHold = 0; // (frames left in which the card stands as it stood while a click's new page settles: see LookAtList)
-		static constexpr float NeedSlack = 10.0f; // (what the card needs grows only by more than this, after its first frames)
+		static constexpr float NeedSlack = 10.0f; // (room the card is given to spare past what its first row needs: see LookAtList)
 		bool bCardEverShown = false; // (the card's first showing is laid out out of sight, title and all: see LayOutOpening)
 		bool bListHidden = false; // (a new page laid out out of sight until it settles: see LayOutOpening)
 		bool bListSecondHold = false; // (it has been measured once more at the card's new height)
@@ -23863,6 +24039,12 @@ namespace
 		TMap<FString, TSharedPtr<FSlateBrush>> LargePortraitBrushes; // (for the bigger unit card)
 		TArray<TPair<FString, bool>> OwedPortraits; // (tc.Speed.PicturesAside) the pictures cards are waiting for, in the order asked: the model, and whether large
 		TSharedPtr<SBox> BigCardShow;
+		// (Release 2, 10 December 2026) The pieces others are placed by, and where they stand this frame: see PlaceOf.
+		mutable TArray<TWeakPtr<SWidget>> Followed;
+		TMap<const SWidget*, FVector2D> FollowedSizes; // (their sizes when last looked at, or -1 put away)
+		TMap<const SWidget*, FGeometry> Places;
+		FGeometry PlacesSelf;
+		uint64 PlacesFrame = MAX_uint64;
 		TSharedPtr<SBorder> HoverTipBox;
 		struct FBigCardTarget
 		{
