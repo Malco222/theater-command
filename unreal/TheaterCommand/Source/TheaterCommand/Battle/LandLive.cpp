@@ -246,6 +246,29 @@ namespace
 		// director pass it, then this row flips to on in one line; -TheaterAirBoxKeep turns it on for a run,
 		// -TheaterAirNoBoxKeep off. The air battle reads it once as a battle opens; it is never sent to the land rules.)
 		{ TEXT("flyBoxKeep"), TEXT("Each bomber keeps her place in her box"), TEXT("In the battle in the air, each bomber keeps her own place in her box as it loses others, and closes up gently instead of weaving across it. Off: the bombers renumber their places at each loss and weave to them, as before."), TEXT("TheaterAirNoBoxKeep"), false, TEXT("TheaterAirBoxKeep") },
+		// ---- The camera (11 December 2026, the camera helper, branch air/camera; Brian's items 13, 14, 15 and 25 after his
+		// play of a 3D air battle). Five rows, each looks only: nothing the rules count reads them, and off each is the
+		// scene as it was. Each is read once as a battle opens (AAirBattle::CameraRowsRead, Battle/AirBattleCamera.cpp); its
+		// key begins "fly" so FLandLive::Start passes it over with the air battles' other switches; never sent to the land
+		// rules. -TheaterAir<Name> turns one on for a run, -TheaterAirNo<Name> off. ----
+		// (Item 14, "The planes were skipping around as well too": the clock ran x10 until the formations met and dropped to
+		// the player's pace in one frame, a twentyfold step, and jumped back the same way as the fight wound down; on, its
+		// pace eases between its speeds over about a second, AirDesk::PaceEase.)
+		{ TEXT("flyPaceEase"), TEXT("The clock eases between its speeds"), TEXT("In the battle in the air, when the clock slows from its fast run as the formations meet, or speeds up again as the fight winds down, it changes over about a second instead of at once, so the aircraft never leap or stall across the picture. Off: the clock steps between its speeds."), TEXT("TheaterAirNoPaceEase"), false, TEXT("TheaterAirPaceEase") },
+		// (Item 14: a fighter whose target went down in the middle of its firing pass stood still in the air for one frame
+		// before breaking away, the jump Brian saw; on, it flies that frame on as it was flying, AirShow::Show::SetNoStall.)
+		{ TEXT("flyNoStall"), TEXT("No fighter stops in the air"), TEXT("In the battle in the air, a fighter whose target goes down in the middle of its firing pass flies straight on into its break instead of standing still for a moment. Off: it pauses for one frame before it breaks."), TEXT("TheaterAirNoStallMend"), false, TEXT("TheaterAirStallMend") },
+		// (Item 13, "when I was trying to watch one squadron, it would jump to another one randomly": the squadron he picks,
+		// his or the enemy's, is kept to by both views until he picks another, presses Esc, or it has none left up; then
+		// the nearest of its side and kind, said on the screen. A click takes a squadron only on its tag as drawn.)
+		{ TEXT("flyFollowKeep"), TEXT("A squadron you follow stays followed"), TEXT("In the battle in the air, the camera stays with the squadron you clicked, yours or the enemy's, in the overview and behind its aircraft, until you click another or press Esc. If it loses every aircraft the camera says so and moves to the nearest squadron of the same kind. Off: the camera may move to another squadron or to the fight."), TEXT("TheaterAirNoFollowKeep"), false, TEXT("TheaterAirFollowKeep") },
+		// (Item 15, "no fighters are ever shown": where no defending fighters are seen yet, the opening's third shot shows
+		// a squadron of the defence's fighters that the board has up climbing toward the raid, staged, never counted;
+		// with none up, no such shot. AirDesk::Flyover::BeginClimb.)
+		{ TEXT("flyClimbShot"), TEXT("The defence climbs in the opening"), TEXT("In the opening shots of a raid, where the defending fighters are already in the air, a squadron of them is shown climbing in formation toward the bombers. Off: the opening shows the raid and its target only."), TEXT("TheaterAirNoClimbShot"), false, TEXT("TheaterAirClimbShot") },
+		// (Item 25, "if you click on a plane it locks on to it and you can follow around it with a 360 view. if you click off
+		// it then you can move around again": Battle/FreeEye's boom about the aircraft clicked, its label under it.)
+		{ TEXT("flyLockOn"), TEXT("Click an aircraft to fly with it"), TEXT("In the battle in the air, click an aircraft and the camera flies with it: drag to turn all the way round it, scroll to zoom, and a label says its type, squadron and pilot where known. Click the sky or press Esc to let go. Off: a click picks squadrons only."), TEXT("TheaterAirNoLockOn"), false, TEXT("TheaterAirLockOn") },
 		// (Japan's own tank and gun, release 2: the Japan and Pacific thread's finding of 25 November, that Japan fought
 		// in a borrowed light tank and a German howitzer. Looks only, a campaign battle's only, off until the art
 		// director and a Mac reading pass them; -TheaterLandRuleJapan turns it on for a run.)

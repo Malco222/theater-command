@@ -6,6 +6,7 @@
 #include "Battle/AirNoseArt.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirUnitColours.h"
+#include "Battle/FreeEye.h"
 
 #include <map>
 #include <memory>
@@ -182,6 +183,37 @@ struct FAirBattleState
 	AirUnitColours::Look UnitColoursLook;
 	std::string UnitColoursKind;
 	std::set<std::string> UnitColoursLogged;
+
+	// ---- The camera (11 December 2026, Brian's items 13, 14, 15 and 25 after his play of a 3D air battle; the camera
+	// helper, AirBattleCamera.cpp). Each row of the Battle rules card read once as the battle opens
+	// (AAirBattle::CameraRowsRead); off, nothing here is set and the scene is as it was. ----
+	/** "The clock eases between its speeds" (flyPaceEase, item 14): the clock's pace eased (AirDesk::PaceEase, Tick). */
+	bool bPaceEase = false;
+	AirDesk::PaceEase Pace;
+	/** "A squadron you follow stays followed" (flyFollowKeep, item 13): the chase view keeps to the squadron chosen
+	 * (AirDesk::KeepRide, AimEye), a click takes a squadron only on its tag, and the strategy camera keeps to the
+	 * squadron last clicked, his or the enemy's (Watch: -1 none, the fight), until he clicks another or presses Esc,
+	 * or it has none left in the air (then the nearest of the same side and kind, said on the screen). */
+	bool bFollowKeep = false;
+	int Watch = -1;
+	/** "The defence climbs in the opening" (flyClimbShot, item 15): the flyover's climb (AirDesk::Flyover::BeginClimb). */
+	bool bClimbShot = false;
+	/** "Click an aircraft to fly with it" (flyLockOn, item 25): the aircraft clicked (LockKey, -1 none) and the eye on a
+	 * boom about it (Battle/FreeEye: drag to turn round it, the wheel to zoom); the player's drag and wheel since the
+	 * last frame; the real seconds it has been falling or down (-1 flying: held LockFallS, then let go); its label and
+	 * where it is drawn (viewport pixels, under the aircraft; X -1 none); and the glide back to the strategy view after a
+	 * let go (LockGlideT -1 none). */
+	bool bLockOn = false;
+	FreeEye::Eye Lock;
+	int LockKey = -1;
+	bool bLockBegun = false;
+	double LockTurn = 0.0, LockTilt = 0.0, LockZoom = 0.0;
+	double LockFallT = -1.0;
+	std::string LockLabel;
+	FVector2D LockLabelAt = FVector2D(-1.0, -1.0);
+	double LockGlideT = -1.0;
+	FVector LockGlideEye = FVector::ZeroVector;
+	FRotator LockGlideFacing = FRotator::ZeroRotator;
 
 	/** His side's own groups of one kind, as shown now. */
 	std::vector<int> MineOf(bool bFighter) const
