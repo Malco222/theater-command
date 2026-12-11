@@ -315,6 +315,11 @@ namespace AirParts
 		}
 	}
 
+	/** (air/planelooks) A contrail held this far under the day's trail height once it has begun, at this faint strength:
+	 * PlaneOut::Vapour is 0 at the height and full 600 m over it, so a bomber at the height blinked its trails on and off. */
+	constexpr double VapourHoldM = 150.0;
+	constexpr double VapourHeldStrength = 0.05;
+
 	template <typename TKit>
 	static void VapourStop(TKit* Kit, int32 Key)
 	{
@@ -6365,7 +6370,11 @@ void AAirBattle::Draw(double Real)
 		// where nine in ten have no mesh of their own, sees them too). Its live engines placed as the flight core places a
 		// point on it (AirShow::Show::Local: X forward, Y right, Z up, by heading, climb and bank), at most four, a dead one
 		// left out (no strip). Not shown, falling or on the ground: none this frame, and the kit told once (below the loop).
-		if (bVapourDraw && P.bShown && !P.bFalling && !P.bOnGround && P.Vapour > 0.0)
+		// (with a hold of AirParts::VapourHoldM under the height for one that trailed: one flying at the height itself
+		// does not blink its trails on and off; air/planelooks)
+		const bool bVapourHeld = bVapourDraw && P.Vapour <= 0.0 && S.Show.TrailM > 0.0 && P.At.Z > S.Show.TrailM - AirParts::VapourHoldM
+			&& std::binary_search(S.VapourWas.begin(), S.VapourWas.end(), P.Key);
+		if (bVapourDraw && P.bShown && !P.bFalling && !P.bOnGround && (P.Vapour > 0.0 || bVapourHeld))
 		{
 			const std::pair<std::string, bool> VapourWhich(P.Model, P.bFighter);
 			auto VapourShape = S.VapourEngines.find(VapourWhich);
@@ -6391,7 +6400,7 @@ void AAirBattle::Draw(double Real)
 			}
 			const AirShow::Vec TrailVel = TrailAhead * P.Speed;
 			AirParts::VapourMove(Effects.Get(), S.Show.AirNow(), P.Key, World(P.At.X, P.At.Y, P.At.Z), WorldVector(TrailVel.X, TrailVel.Y, TrailVel.Z),
-				static_cast<float>(P.Vapour), VapourLive, VapourCover, static_cast<float>(P.Span));
+				static_cast<float>(FMath::Max(P.Vapour, bVapourHeld ? AirParts::VapourHeldStrength : 0.0)), VapourLive, VapourCover, static_cast<float>(P.Span));
 			S.VapourKeys.push_back(P.Key);
 		}
 		TObjectPtr<UProceduralMeshComponent>* Have = Planes.Find(P.Key);
