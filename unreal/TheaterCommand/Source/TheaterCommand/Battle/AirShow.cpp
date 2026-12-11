@@ -633,9 +633,9 @@ namespace AirShow
 		return Place + F * (Tail - C.Form.Long) + R * Across + Up * Upward;
 	}
 
-	int Show::FreeSlot(int GroupId, const Craft* Asking) const
+	int Show::FreeSlot(int GroupId, const Craft* Asking, int From) const
 	{
-		// (the first place of a group's formation that none of its own flying holds; Asking's own is not counted)
+		// (the first place of a group's formation, From on, that none of its own flying holds; Asking's own is not counted)
 		std::set<int> Taken;
 		bool bInPlace = false;
 		const auto M = Members.find(GroupId);
@@ -650,7 +650,7 @@ namespace AirShow
 			}
 		// (SetBoxClose: never the box's lead's place to one joining it while one of it flies her own; that is the
 		// deputy's, CloseUp)
-		int Slot = bBoxClose && bInPlace ? 1 : 0;
+		int Slot = std::max(From, bBoxClose && bInPlace ? 1 : 0);
 		while (Taken.count(Slot)) ++Slot;
 		return Slot;
 	}
@@ -718,19 +718,44 @@ namespace AirShow
 		Ref.Face = Face;
 		const Vec Lane = SlotPlace(Ref, Slot) - Vec(G.X, G.Y, G.Alt) + Zero;
 		const Vec Made = Lane - Ahead(Face) * Behind;
+		// (the box's widest place, for a straggler gone out past it, SetStragFall)
+		double Wide = 0.0;
+		for (int K = 0; K < std::max(3, std::max(G.Figures0, G.Figures)); ++K) Wide = std::max(Wide, std::fabs((TightSlotOf(G, K) - Vec(G.X, G.Y, G.Alt)).Dot(RightOf(G.Face))));
 		for (int Key : MembersOf(G.Id))
 		{
 			const Craft* C = Find(Key);
 			if (!C || C->bFighter || !Live(*C)) continue;
-			if (!(C->Doing == Role::Straggle || (C->Doing == Role::Slot && C->bJoining))) continue;
+			// (one out of her place: falling out of it, joining it or moving up in it, or flying her place out of its lane,
+			// a wingman moving up to lead her flight, LaneLeft)
+			const bool bStrag = C->Doing == Role::Straggle;
+			Vec Own;
+			if (C->Doing == Role::Slot && C->Slot >= 0) Own = SlotPlace(Ref, C->Slot) - Vec(G.X, G.Y, G.Alt) + Zero;
+			bool bOff = bStrag || (C->Doing == Role::Slot && C->bJoining);
+			if (!bOff && C->Doing == Role::Slot && C->Slot >= 0)
+				bOff = std::fabs((C->P - Own).Dot(RightOf(Face))) > C->Form.Span * 0.5 || std::fabs(C->P.Z - Own.Z) > TightStepM * 0.25;
+			if (!bOff) continue;
+			// (the heights she may yet come to: one joining or moving up, from her own to her place's lane, level along
+			// it as she comes; a straggler, her own and every one under it, as she goes down behind the box. One out to
+			// her side past its widest place first, SetStragFall, goes down only out there, clear of every lane, and
+			// level till then)
+			const double Across = (C->P - Zero).Dot(RightOf(Face));
+			const bool bOutside = bStrag && bStragFall && std::fabs(Across) > Wide + C->Form.Span * 1.2;
+			if (bOutside && C->bStragClear) continue;
+			const Vec Rel = Velocity(*C) - Vel;
+			double Low = std::min(C->P.Z, C->P.Z + Rel.Z * 6.0), High = std::max(C->P.Z, C->P.Z + Rel.Z * 6.0);
+			if (bStrag && !(bStragFall && !C->bStragClear && Rel.Z > -0.5)) Low = -1e9;
+			else if (!bStrag)
+			{
+				Low = std::min(Low, Own.Z);
+				High = std::max(High, Own.Z);
+			}
+			if (Lane.Z < Low - LaneBusyM || Lane.Z > High + LaneBusyM) continue;
 			// (behind her place, between it and where one made for it comes in, or near either; now, or where she will be
 			// in the box's frame in a few seconds: over Bremen, the box's frame turned about with the battle's, a straggler
 			// went through where one was made a moment after she had passed it, head on, 0.37 spans level)
-			const Vec Rel = Velocity(*C) - Vel;
 			for (const double Ahead_ : { 0.0, 3.0, 6.0 })
 			{
 				const Vec At = C->P + Rel * Ahead_;
-				if (std::fabs(At.Z - Lane.Z) >= LaneBusyM) continue;
 				const Vec D = At - Made;
 				const double Along = D.Dot(Ahead(Face));
 				if (Along > -LaneBusyNear && Along < Behind + LaneBusyNear && std::fabs(D.Dot(RightOf(Face))) < LaneBusyNear) return true;
@@ -1281,46 +1306,39 @@ namespace AirShow
 				// model takes the first place none of the box holds, and closes up from behind at its height, which only
 				// its own flight flies; else the next place, from behind and below, as before)
 				const bool bTight = TightKept(G);
-				// (nor while one of the box falls out of it, dropping back through it at her own height: the next model
-				// would come up the lane she drops back along. Made as she went, a B-17 closing up from behind met the
-				// one dropping back level with her, 0.03 spans apart, for 4 air seconds over Bremen)
-				if (bTight && bAirborne && bSmooth && bBoxKeep && StragInBox(G.Id)) break;
-				// (mended: nor while she is still behind it in its lanes, where it is made and comes up, StragNear. Made once
-				// she was out behind its last row, going down there through the heights of its lanes, a B-17 coming up
-				// her lane met one, 0.01 spans level, on 14 of 30 of the show's dice over Bremen)
-				if (bTight && bAirborne && bSmooth && bBoxKeep && StragNear(G))
+				// (nor where one of the box out of her place may yet come to the height of its lane, near where it comes up
+				// it, LaneBusy: one falling out of it, dropping back through it at her own height and then down behind it;
+				// one joining it or moving up in it, crossing to her lane behind its last row; a wingman moving up level to
+				// lead her flight. Each flight's height is its own (TightSlotOf), so the next model takes the first place
+				// none of the box holds whose lane is clear, and waits only when none is. Made as one fell out, a B-17
+				// closing up from behind met the one dropping back level with her, 0.03 spans apart, over Bremen; one made
+				// as one fell out behind the box came up her lane to her as she went down, 0.01 spans level, on 14 of 30 of
+				// the show's dice; held for any of these, the whole box waiting, Bremen's box flew 6 of the battle's 9 on its
+				// run and 1 of 9 with the box closing up, and let 1 stick go of 6)
+				int Slot = bTight ? FreeSlot(G.Id) : K;
+				if (bTight && bAirborne && bSmooth && bBoxKeep)
 				{
-					Check.CloseHeldSteps++;
-					break;
-				}
-				// (mended: nor while one of it is still on her way across to a place of her own flight, LaneLeft: a wingman
-				// moving up into her flight's lead's place leaves her own lane slowly, and one made in her place came up it
-				// to her, 0.70 spans level over Bremen)
-				if (bTight && bAirborne && bSmooth && bBoxKeep && LaneLeft(G))
-				{
-					Check.CloseHeldSteps++;
-					break;
-				}
-				// (SetBoxClose: nor while one of it moves up into a gap, crossing behind it to her new lane, CloseUp)
-				if (bBoxClose && bTight && bAirborne && bSmooth && bBoxKeep)
-				{
-					bool bMovingUp = false;
-					for (int Key : Keys) bMovingUp = bMovingUp || (Find(Key)->bMoving && Find(Key)->bJoining);
-					if (bMovingUp)
+					const int Laid = std::max(3, std::max(G.Figures0, G.Figures));
+					for (int Try = Slot;;)
+					{
+						if (!LaneBusy(G, Try))
+						{
+							Slot = Try;
+							break;
+						}
+						const int Next = FreeSlot(G.Id, nullptr, Try + 1);
+						if (Next >= Laid)
+						{
+							Slot = -1;
+							break;
+						}
+						Try = Next;
+					}
+					if (Slot < 0)
 					{
 						Check.CloseHeldSteps++;
 						break;
 					}
-				}
-				const int Slot = bTight ? FreeSlot(G.Id) : K;
-				// (mended: nor while another of it out of her place, joining it or falling out of it, is at the height of
-				// this one's lane and near where she comes up it, LaneBusy: two made for one flight at once, or one made as
-				// another joining it fell back through the box, came up at one height and met, 0.03 spans level over
-				// Bremen; one at a time, a flight's height is hers alone as she comes)
-				if (bTight && bAirborne && bSmooth && bBoxKeep && LaneBusy(G, Slot))
-				{
-					Check.CloseHeldSteps++;
-					break;
 				}
 				// (the box's lead's place given to one joining it while one of it flies her own place: counted, SetBoxClose)
 				bool bInPlace = false;
@@ -1442,6 +1460,11 @@ namespace AirShow
 				for (const auto& [Slot, C] : Holds) bOnWay = bOnWay || C->bMoving;
 				bOnWay = bOnWay || LaneLeft(G);
 			}
+			// (mended: nor from its bombs till its rally is over, its frame its lead's then, BoxFrame: a wingman moving up
+			// into her lost lead's place in the rally made the box's lead hers, and the frame went 46 m across with her
+			// from where she flew to her new place; one of her box flying hers in it was thrown across a lane, and met
+			// one held behind it there, 0.28 spans level over Bremen)
+			if (bSmooth && bBoxKeep && (B.bDropped || B.RallyAt >= 0.0) && !B.bRallied) bOnWay = true;
 			for (auto& [Slot, C] : Holds)
 			{
 				if (Slot % 3 == 0 || bOnWay) continue;
@@ -2046,7 +2069,7 @@ namespace AirShow
 			{
 				// (behind her box as it flies: on its lead while it turns for home, Rally)
 				Vec Box(G->X, G->Y, G->Alt), BoxVel = GV;
-				double Face = G->Face;
+				double Face = G->Face, StragSwing = 0.0;
 				// (the tight combat box: on the place its lead's slot has, BoxFrame. On the lead's own while it turned for
 				// home, with its lead lost and his deputy a wingman's place across, a straggler's place across her box,
 				// kept from before the turn, moved 47 m with it, into the lane one joining it was coming up over Bremen)
@@ -2095,12 +2118,21 @@ namespace AirShow
 						// (mended: and not down while one joining it, or moving up in it, is still behind its last row and
 						// not well ahead of her: she would go down through the height of that one's lane where she comes up
 						// it. Over Bremen, going down as one came up behind the box, a B-17 met her 0.63 spans level)
-						bool bLevel = !C.bStragOut, bHeld = false;
+						bool bLevel = !C.bStragOut, bHeld = false, bHeldOut = false;
 						for (int Key : MembersOf(C.Group))
 						{
 							const Craft* J = Find(Key);
 							if (!bLevel && J && J->Doing == Role::Slot && J->bJoining && (J->P - Box).Dot(F) < Tail + 2.0 * J->Form.Long
-								&& (J->P - C.P).Dot(F) < 3.0 * C.Form.Span) bHeld = true;
+								&& (J->P - C.P).Dot(F) < 3.0 * C.Form.Span)
+							{
+								// (mended: only one whose lane is under her height: one at it or over it she leaves as she
+								// goes down, and SetStragFall's way out across the box at her height is what it holds. Held
+								// level by one behind her at her own height, a B-17 over Bremen dropped back past her in the
+								// box's rally, 0.60 spans level)
+								const double JLane = J->Slot >= 0 ? Box.Z + (TightSlotOf(*G, J->Slot) - Vec(G->X, G->Y, G->Alt)).Z : J->P.Z;
+								if (!(bSmooth && bBoxKeep) || std::min(J->P.Z, JLane) < C.P.Z - LaneBusyM) bHeld = true;
+								else bHeldOut = true;
+							}
 						}
 						// (and straight back from her own place, not out to a side: across her box at her height she
 						// would cross her own flight, and another straggler going out the same way)
@@ -2131,16 +2163,21 @@ namespace AirShow
 							if (C.bStragOut)
 							{
 								// (and not out across the box's other lanes at her height while one joining it is still behind
-								// its last row and not well ahead of her: she holds where she is across, and goes on back)
-								const bool bWait = bHeld && !C.bStragClear;
-								To += RightOf(Face) * ((bWait && C.bPlaceStrag && !bFellOut ? C.PlaceAt.Y : Side * Clear) - C.StragFrom.Y);
+								// its last row and not well ahead of her: she goes on back down her own lane, which none joining
+								// comes up while she is near it (LaneBusy). Held where she was across, part way out, a B-17
+								// over Bremen dropped back past one held behind the box in its rally at her height, 0.60 spans
+								// level)
+								const bool bWait = (bHeld || bHeldOut) && !C.bStragClear;
+								To += RightOf(Face) * ((bWait ? C.StragFrom.Y : Side * Clear) - C.StragFrom.Y);
 								if (!C.bStragClear && std::fabs(C.PlaceAt.Y) >= Clear - StragClearM * 0.5 && C.bPlaceStrag)
 								{
 									C.bStragClear = true;
 									Check.StragsOut++;
 								}
-								// (out past its side she is out of every lane, and goes down whoever comes up them)
-								bLevel = !C.bStragClear;
+								// (out past its side she is out of every lane, and goes down whoever comes up them; held from
+								// going out by one at her height, and by none under it, she goes down where she is, out of its
+								// height)
+								bLevel = !C.bStragClear && !(bHeldOut && !bHeld);
 								bHeld = bHeld && bLevel;
 							}
 						}
@@ -2167,6 +2204,10 @@ namespace AirShow
 						const double Omega = L && std::fabs(L->Bank) < 80.0 * Deg ? Gee * std::tan(L->Bank) / std::max(L->Spd, 30.0) : 0.0;
 						const Vec Rr = L ? To - L->P : Vec();
 						BoxVel += Vec(Omega * Rr.Y, -Omega * Rr.X, 0.0);
+						// (mended: and turning at his rate, not only onto her heading, as the rest of it, Rally: a degree or
+						// two behind his turn, a B-17 falling out of her place on the outside of it slid 20 m out from her
+						// lane into the next of her flight's, 0.77 spans level from one flying his place over Bremen)
+						if (bSmooth && bBoxKeep) StragSwing = Omega;
 					}
 					const double Floor = std::max(GroundAt(C.P.X, C.P.Y), GroundAt(To.X, To.Y)) + TorpedoLowM;
 					if (To.Z < Floor)
@@ -2180,6 +2221,12 @@ namespace AirShow
 				// (below a box drawn low, a torpedo group's at wave-top: no lower than it, never into the sea)
 				To.Z = std::max(To.Z, std::max(GroundAt(C.P.X, C.P.Y), GroundAt(To.X, To.Y)) + TorpedoLowM);
 				Cmd K = Steer(C, To, BoxVel, 0.08, C.VMin, C.VMax);
+				if (StragSwing != 0.0)
+				{
+					const double S = std::max(C.Spd, 30.0);
+					K.bBank = true;
+					K.Bank = std::atan(S * Clamp(StragSwing + Wrap(K.Hdg - C.Hdg) * 0.8, -S / C.RMin, S / C.RMin) / Gee);
+				}
 				// (a torpedo plane on her group's run, hurt: slowing for the drop with the rest)
 				if (G->Strike == "torpedo" && !C.bDropped && G->Run > 0.3) K.Spd = std::min(K.Spd, TorpedoSpeed(C.Model));
 				Fly(C, K, Dt, true);
@@ -2302,7 +2349,17 @@ namespace AirShow
 		if (C.bJoining && JoinGap < 40.0 && bInLane) C.bJoining = false;
 		// (the deputy, SetBoxClose, on his way till he is in his place)
 		if (!C.bJoining && (!C.bMoving || Len(Want - C.P) < C.Form.Span * 0.5)) C.bMoving = false;
-		Fly(C, Steer(C, To, ToVel, Gap > 2000.0 ? 0.05 : 0.12, C.VMin, Gap > 300.0 ? C.VMax : C.VMax * 0.9), Dt, true);
+		// (the tight combat box, mended: one joining it closes on her place no faster than JoinCloseMost over her box, and
+		// slower as she nears it, to come into it without running on past it. Flat out, 17 m a second over her box 60 m
+		// behind her place as it bombed and turned to rally, a B-17 over Bremen ran 80 m on past it, held behind it in the
+		// rally, and dropped back through the place of one of her box)
+		double Most = Gap > 300.0 ? C.VMax : C.VMax * 0.9;
+		if (TightKept(*G) && bSmooth && bBoxKeep && !C.bFighter && C.bJoining)
+		{
+			const double Along = std::max(0.0, (To - C.P).Dot(Ahead(G->Face)));
+			Most = Clamp(Len(ToVel) + std::min(JoinCloseMost, std::sqrt(2.0 * JoinEase * Along)) + 1.0, C.VMin, Most);
+		}
+		Fly(C, Steer(C, To, ToVel, Gap > 2000.0 ? 0.05 : 0.12, C.VMin, Most), Dt, true);
 	}
 
 	void Show::PilotGround(Craft& C, const Group& G, double Dt)
@@ -5693,7 +5750,12 @@ namespace AirShow
 		}
 		Cmd K = Steer(C, To, ToVel, 0.12, Least, Most);
 		const double S = std::max(C.Spd, 30.0);
-		const double Want = std::atan(S * Clamp(Wrap(K.Hdg - C.Hdg) * 0.8, -S / C.RMin, S / C.RMin) / Gee);
+		// (the tight combat box, mended: turning at his rate as well as onto the heading she wants, not only by how far off
+		// it she is. Asked only for that, she flew a degree or two behind the box's turn all through it, and a wingman on
+		// its inside slid in at 2 m a second, to 1.15 spans level from her lead over Bremen, once the box flew as many on
+		// its run as the battle had)
+		const double Swing = TightKept(G) && bSmooth && bBoxKeep && bTurning ? Omega : 0.0;
+		const double Want = std::atan(S * Clamp(Swing + Wrap(K.Hdg - C.Hdg) * 0.8, -S / C.RMin, S / C.RMin) / Gee);
 		K.bBank = true;
 		K.Bank = Clamp(Want, -RallyBankMost * Deg, RallyBankMost * Deg);
 		// (in the turn every wing of the box goes down the lead's way, as a box turned: one ahead of her place or inside

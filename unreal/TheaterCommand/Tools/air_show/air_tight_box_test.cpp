@@ -216,6 +216,10 @@ int main(int Argc, char** Argv)
 	std::map<std::pair<int, int>, Episode> Episodes;
 	std::vector<Episode> Told;
 	const bool bTell = std::getenv("AIR_BOX_TELL") != nullptr;
+	// (AIR_BOX_ROWS: the box as many as the battle has it, each air second: the battle's bombers of it the show has not
+	// flying, summed; the seconds under half of them flying, the battle's four or more; the most short at once)
+	struct Shown { long Short = 0, Figures = 0, UnderHalf = 0; int Most = 0; };
+	std::map<int, Shown> Shortfall;
 	while (T < EndT - 1e-9)
 	{
 		T = std::min(EndT, T + Run);
@@ -236,6 +240,15 @@ int main(int Argc, char** Argv)
 				if (P.Group != Id || P.bFighter || !P.bShown || P.bFalling || P.bOnGround) continue;
 				Flying.push_back(&P);
 				if (!Ck.NotInBox.count(P.Key)) Box.push_back(&P);
+			}
+			if (bRead && bRows && G.Figures > 0)
+			{
+				Shown& Sh = Shortfall[Id];
+				const int Short = std::max(0, G.Figures - static_cast<int>(Flying.size()));
+				Sh.Short += Short;
+				Sh.Figures += G.Figures;
+				Sh.UnderHalf += G.Figures >= 4 && static_cast<int>(Flying.size()) * 2 < G.Figures ? 1 : 0;
+				Sh.Most = std::max(Sh.Most, Short);
 			}
 			if (Flying.size() < 2) continue;
 			Read& R = Reads[Id];
@@ -419,6 +432,10 @@ int main(int Argc, char** Argv)
 		if (bRows)
 			std::printf("    its gaps (places none of it holds ahead of the last it holds): %.2f on average a second, one or more %ld of %ld air seconds\n",
 				R.GapSampled ? static_cast<double>(R.GapSeconds) / static_cast<double>(R.GapSampled) : 0.0, R.GapOpen, R.GapSampled);
+		const Shown Sh = Shortfall.count(Id) ? Shortfall.at(Id) : Shown();
+		if (bRows)
+			std::printf("    as many as the battle has: %.1f%% of the battle's bomber-seconds not flying, the most short at once %d, under half flying %ld air seconds\n",
+				Sh.Figures ? 100.0 * static_cast<double>(Sh.Short) / static_cast<double>(Sh.Figures) : 0.0, Sh.Most, Sh.UnderHalf);
 		if (!bTight) continue;
 		// (a torpedo or dive bombers' group is no combat box: laid as it was, TightSlotOf)
 		if (R.Strike == "torpedo" || R.Strike == "dive")
@@ -445,6 +462,16 @@ int main(int Argc, char** Argv)
 		std::printf("    %s: the nearest bomber at her height at the manual's wing position, %.0f m, within a third (%.0f m)\n", bNear ? "pass" : "FAIL", Wing, R.NearLevel.Q(0.5));
 		std::printf("    %s: the box no wider than the early group's 2,500 ft (%.0f ft)\n", bWide ? "pass" : "FAIL", Ft(R.Wide.Q(0.5)));
 		Failed += (bLevel ? 0 : 1) + (bLevelAny ? 0 : 1) + (bNear ? 0 : 1) + (bWide ? 0 : 1);
+		// (both rows on, as the game ships them: the box as many as the battle has it, near enough. Its replacements held
+		// for the whole box while one of it was out of her place, Bremen's box flew 1 of the battle's 9 on its run, 275 air
+		// seconds under half of them, and let 1 stick go of 6; now each waits only for its own lane, LaneBusy)
+		if (bRows && bCloseUp && bSag && bKeep)
+		{
+			const bool bShown = Sh.Short * 10 <= Sh.Figures && Sh.UnderHalf <= 30;
+			std::printf("    %s: as many as the battle has, the battle's bomber-seconds not flying at most 10%% and under half of them flying at most 30 air s (%.1f%%, %ld)\n",
+				bShown ? "pass" : "FAIL", Sh.Figures ? 100.0 * static_cast<double>(Sh.Short) / static_cast<double>(Sh.Figures) : 0.0, Sh.UnderHalf);
+			Failed += bShown ? 0 : 1;
+		}
 	}
 	if (bRows)
 	{

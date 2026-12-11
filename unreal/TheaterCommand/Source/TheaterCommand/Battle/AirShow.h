@@ -837,6 +837,9 @@ namespace AirShow
 		/** (the tight combat box, LaneBusy) How near her lane's height (a little under half a stack: the next flight is
 		 * half a stack off) and how near level one out of her place holds back the next made for it. */
 		double LaneBusyM = TightStepM * 0.45, LaneBusyNear = 400.0;
+		/** (the tight combat box) One joining it closes on her place at most JoinCloseMost m/s over its way, and no faster
+		 * than she could ease off from at JoinEase m/s a second by the time she is in it. */
+		double JoinCloseMost = 8.0, JoinEase = 0.5;
 		/** The raid is flown by night (the place's night; AirFeed::Apply sets it): the bombers fly no tight box. */
 		bool bNight = false;
 		double PathSpan = 0.5, RollDamping = 0.7;
@@ -1449,7 +1452,7 @@ namespace AirShow
 		/** The tight combat box (SetTightBox) keeps this group's bombers each in her own place (Reconcile); and the first
 		 * place none of its flying holds (Asking's own not counted). */
 		bool TightKept(const Group& G) const;
-		int FreeSlot(int GroupId, const Craft* Asking = nullptr) const;
+		int FreeSlot(int GroupId, const Craft* Asking = nullptr, int From = 0) const;
 		/** One of the group's bombers falling out of her tight box still drops back through it level (Craft::bStragOut). */
 		bool StragInBox(int GroupId) const;
 		/** (SetBoxClose) One of the group's stragglers still where a bomber joining its tight box or moving up in it comes:
