@@ -1055,12 +1055,12 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	S.Show.SetEscortOver(EscortOverOn());
 	S.bSteadyEye = SteadyEyeOn();
 	LogRows(S);
+	CameraRowsRead(); // (the camera's five rows, read once as the battle opens: AirBattleCamera.cpp; all off, nothing changes)
 	GunLineSay(S.Show);
 	FormationSay(S.Show);
 	S.Show.SetBombRun(BombRunOn());
 	LogBombRun(S.Show);
 	ShowRowsRead(S);
-	CameraRowsRead(); // (the camera's five rows, read once as the battle opens: AirBattleCamera.cpp; all off, nothing changes)
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, S.Recording.Views.front().Groups, S.Recording.Seed);
 	S.bBombEye = BombEyeOn();
 	S.SkyPlace.bBreak = BombBreakOn() && AirFeed::BreakOver(S.Board, S.Recording.Views.front().Groups);
@@ -1145,12 +1145,12 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	S.Show.SetEscortOver(EscortOverOn());
 	S.bSteadyEye = SteadyEyeOn();
 	LogRows(S);
+	CameraRowsRead(); // (the camera's five rows, read once as the battle opens: AirBattleCamera.cpp; all off, nothing changes)
 	GunLineSay(S.Show);
 	FormationSay(S.Show);
 	S.Show.SetBombRun(BombRunOn());
 	LogBombRun(S.Show);
 	ShowRowsRead(S);
-	CameraRowsRead(); // (the camera's five rows, read once as the battle opens: AirBattleCamera.cpp; all off, nothing changes)
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, First.Groups, 0);
 	S.bBombEye = BombEyeOn();
 	S.SkyPlace.bBreak = BombBreakOn() && AirFeed::BreakOver(S.Board, First.Groups);
