@@ -74,7 +74,7 @@ namespace AirDesk
 		// subjectOf's whom, as the UI director ruled it (an ordinal group takes "the"; a code, a "No." name, the
 		// American navy's squadrons, "Force H", the RAF's commands and a name in its own language do not; any other
 		// does; a group named for its aircraft takes "the"; a fleet's carrier wing is "the Home Fleet's carrier fighters").
-		std::vector<std::string> WordsOf(const std::string& Name)
+		std::vector<std::string> NameWords(const std::string& Name)
 		{
 			std::vector<std::string> Out;
 			size_t From = 0;
@@ -109,7 +109,7 @@ namespace AirDesk
 
 		bool TakesThe(const std::string& Name)
 		{
-			const std::vector<std::string> W = WordsOf(Name);
+			const std::vector<std::string> W = NameWords(Name);
 			// An ordinal group, its nation word first as the battle calls it: "8th Bomb Group", "US Ninth Air Force",
 			// "VIII Bomber Command".
 			for (size_t K = 0; K < 3 && K + 1 < W.size(); ++K)
@@ -145,7 +145,7 @@ namespace AirDesk
 
 		std::string WhomOf(const std::string& Name)
 		{
-			const std::vector<std::string> W = WordsOf(Name);
+			const std::vector<std::string> W = NameWords(Name);
 			// (a fleet's carrier wing: "the Home Fleet's carrier fighters", "Force H's strike wing")
 			if (W.size() >= 3 && (W[W.size() - 2] == "carrier" || (W[W.size() - 2] == "strike" && W.back() == "wing")))
 			{
