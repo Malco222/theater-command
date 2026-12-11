@@ -6,6 +6,7 @@
 #include "Battle/AirNoseArt.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirUnitColours.h"
+#include "Battle/FreeEye.h"
 
 #include <map>
 #include <memory>
@@ -112,6 +113,17 @@ struct FAirBattleState
 	 * art director pass it), read once as the battle opens: on, and flying smooth, the strategy camera is Over's;
 	 * off, AimEye's as it was (30899121's), to the byte. */
 	bool bSteadyEye = false;
+	/** (Release 2) The Battle rules card's "The camera watches the bomb run" (FLandLive's rule "flyBombEye"), read once as
+	 * the battle opens, and the watch (AirDesk::BombEye: AAirBattle::Tick, BombEyeAim, Draw). Off, nothing of it runs. */
+	bool bBombEye = false;
+	AirDesk::BombEye BombEye;
+	std::vector<int> BombEyeHand; // (the groups in his hand as the watch's eye was last on: a pick since gives it up)
+	/** The Battle rules card's rows that change only the effects kits' recipe (AAirBattle's ShowRowsRead, read once as the
+	 * battle opens; each laid over both kits in Open before they begin): "Flak by its size" (flyFlakLook,
+	 * battle-fx-air-flak.json), "Gun smoke trails" (flyGunSmoke, battle-fx-air-guns.json), "Falling cases"
+	 * (flyGunCases, battle-fx-air-cases.json). Off, the kits' recipe as it was, to the byte. ("Varied shoot-downs" and
+	 * "Flak that hits" are the flight core's: Show.FallLooks(), Show.FlakHitsOn().) */
+	bool bFlakLook = false, bGunSmoke = false, bGunCases = false;
 	/** With it on, where the player's wheel or trackpad has asked his zoom to go (AAirBattle::Zoom; -1 nowhere, the zoom
 	 * at rest) and the speed of its logarithm a second on its way there (AirDesk::Overview::ZoomEase, in AimEye). */
 	double ZoomWant = -1.0, ZoomVel = 0.0;
@@ -153,6 +165,10 @@ struct FAirBattleState
 	 * made (AAirBattle::PropSpinOn): -1 not yet read, 0 off, 1 on. Looks only: nothing the rules count reads it. */
 	int PropSpinOn = -1;
 
+	/** The Battle rules card's "Far airscrews a faint blur" (rule "flyPropBlur", release 2), read with PropSpinOn
+	 * (AAirBattle::PropBlurOn): -1 not yet read, 0 off, 1 on. Looks only: nothing the rules count reads it. */
+	int PropBlurOn = -1;
+
 	/** The bombers' nose art (AirBattleNoseArt.cpp, release 2): its switch as read when the battle's first frame was drawn
 	 * (-1 not yet read, 0 off, 1 on); the list and the panels' text (Content/Data/NoseArt), read then; each model's panel
 	 * once asked for (Cols 0: none); whether each model the battle names has one; and which painting each aircraft wears. */
@@ -182,6 +198,62 @@ struct FAirBattleState
 	AirUnitColours::Look UnitColoursLook;
 	std::string UnitColoursKind;
 	std::set<std::string> UnitColoursLogged;
+
+	/** The effects kit's air parts of 26 November (Brian: more of a film's dramatic detail in the battles), each behind its
+	 * row on the Battle rules card, read once as the battle opens, before its kits begin (AirBattle.cpp's AirRowsRead): -1 not
+	 * yet read, 0 off (every frame as before), 1 on. OilFilmOn, the row "flyOilFilm": a strike's Part (fuel, oil, coolant)
+	 * handed to the kit's AirHit, and battle-fx-air-spurt.json laid on both kits. Looks only. */
+	int OilFilmOn = -1;
+	/** VapourOn, the row "flyVapour": the kit's contrails (VapourMove, VapourStop) for every aircraft over the day's trail
+	 * height, near shapes and far copies alike, and battle-fx-air-vapour.json laid on both kits (AAirBattle::Draw).
+	 * VapourKeys: the aircraft the kit was told trail on the last frame drawn (sorted), rebuilt every frame from that frame
+	 * alone (VapourWas the frame before, kept only to spare an allocation), so a clock sought back or a battle closed leaves
+	 * nothing stale: a key that trails no longer is stopped once. VapourEngines: each model's engines in its own frame
+	 * (AirShow::ShapeOf), asked once a battle (its B-17 follows the row b17Fine, read as the battle began). */
+	int VapourOn = -1;
+	std::vector<int> VapourKeys;
+	std::vector<int> VapourWas;
+	std::map<std::pair<std::string, bool>, std::vector<AirShow::Vec>> VapourEngines;
+
+	/** The aircraft's looks of 11 December 2026 (Brian's raid of 10 December; Battle/AirLooks.h), each behind its row on
+	 * the Battle rules card: -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only: nothing the rules count
+	 * reads them. PropSoftOn, the row "flyPropSoft", read with PropSpinOn as the first shape is made
+	 * (AAirBattle::PropSoftOn); the others with the kit's rows as the battle opens (AirRowsRead): NoseArtSkinOn
+	 * ("flyNoseArtSkin"), HitSkinOn ("flyHitSkin"), MarkFitOn ("flyMarkFit"). */
+	int PropSoftOn = -1;
+	int NoseArtSkinOn = -1;
+	int HitSkinOn = -1;
+	int MarkFitOn = -1;
+	// ---- The camera (11 December 2026, Brian's items 13, 14, 15 and 25 after his play of a 3D air battle; the camera
+	// helper, AirBattleCamera.cpp). Each row of the Battle rules card read once as the battle opens
+	// (AAirBattle::CameraRowsRead); off, nothing here is set and the scene is as it was. ----
+	/** "The clock eases between its speeds" (flyPaceEase, item 14): the clock's pace eased (AirDesk::PaceEase, Tick). */
+	bool bPaceEase = false;
+	AirDesk::PaceEase Pace;
+	/** "A squadron you follow stays followed" (flyFollowKeep, item 13): the chase view keeps to the squadron chosen
+	 * (AirDesk::KeepRide, AimEye), a click takes a squadron only on its tag, and the strategy camera keeps to the
+	 * squadron last clicked, his or the enemy's (Watch: -1 none, the fight), until he clicks another or presses Esc,
+	 * or it has none left in the air (then the nearest of the same side and kind, said on the screen). */
+	bool bFollowKeep = false;
+	int Watch = -1;
+	/** "The defence climbs in the opening" (flyClimbShot, item 15): the flyover's climb (AirDesk::Flyover::BeginClimb). */
+	bool bClimbShot = false;
+	/** "Click an aircraft to fly with it" (flyLockOn, item 25): the aircraft clicked (LockKey, -1 none) and the eye on a
+	 * boom about it (Battle/FreeEye: drag to turn round it, the wheel to zoom); the player's drag and wheel since the
+	 * last frame; the real seconds it has been falling or down (-1 flying: held LockFallS, then let go); its label and
+	 * where it is drawn (viewport pixels, under the aircraft; X -1 none); and the glide back to the strategy view after a
+	 * let go (LockGlideT -1 none). */
+	bool bLockOn = false;
+	FreeEye::Eye Lock;
+	int LockKey = -1;
+	bool bLockBegun = false;
+	double LockTurn = 0.0, LockTilt = 0.0, LockZoom = 0.0;
+	double LockFallT = -1.0;
+	std::string LockLabel;
+	FVector2D LockLabelAt = FVector2D(-1.0, -1.0);
+	double LockGlideT = -1.0;
+	FVector LockGlideEye = FVector::ZeroVector;
+	FRotator LockGlideFacing = FRotator::ZeroRotator;
 
 	/** His side's own groups of one kind, as shown now. */
 	std::vector<int> MineOf(bool bFighter) const

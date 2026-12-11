@@ -1,0 +1,49 @@
+bremen-b17, flyBoxKeep off, flyTightBox off, 30 frames a second x1: 30822 frames to battle 513.7 s
+  counted: falls 30, told and not shown 0, parachutes 44, hits survived shown 29, fires out 4, back in formation 0, sticks 8, bombs 96
+  the fighters: passes 77, waves opened on a box 7, fighters' bursts 89 (43 struck), gunners' bursts 860 (0 struck), falls to fighters 30 (24 under their guns)
+  group 2 303rd Bomb Group (B17, USA; span 31.6 m, length 22.7 m), 1004 air seconds read:
+    nearest bomber at her own height (within 50 ft): 97 m (317 ft, 3.1 spans) half the time, a tenth under 97 m; against her, the wingtip gap 151 ft, nose to tail 115 ft (the middles)
+    nearest bomber at any height, centre to centre: 97 m (318 ft), 20 ft above or below her (the middles)
+    the box: 1826 ft wide (556 m; a tenth over 1826 ft), 1238 ft deep (377 m), 289 ft high (88 m)
+    on the way in: nearest 97 m, 1826 ft wide, 289 ft high (8364 bomber-seconds); in the fight: nearest 97 m, 1543 ft wide, 186 ft high (1533)
+    from her own slot (not on the rally): 3 m half the time, a tenth over 3 m
+    within 50 ft of height: the closest two 0.66 spans level (keys 16 and 17, air 737 s); frames with two under 1.2 spans: 109 in the box, 1292 of any flying, of 30822
+    enemy fighters: the closest 18 m; 1927 quarter seconds within 600 m, 31 inside the box's bounds, 6 within a span of a bomber, 0 through a bomber's airframe
+bremen-b17, flyBoxKeep on, flyTightBox off, 30 frames a second x1: 30822 frames to battle 513.7 s
+  counted: falls 30, told and not shown 0, parachutes 44, hits survived shown 29, fires out 4, back in formation 0, sticks 8, bombs 96
+  the fighters: passes 68, waves opened on a box 7, fighters' bursts 97 (42 struck), gunners' bursts 638 (0 struck), falls to fighters 30 (24 under their guns)
+  group 2 303rd Bomb Group (B17, USA; span 31.6 m, length 22.7 m), 1004 air seconds read:
+    nearest bomber at her own height (within 50 ft): 97 m (317 ft, 3.1 spans) half the time, a tenth under 97 m; against her, the wingtip gap 151 ft, nose to tail 115 ft (the middles)
+    nearest bomber at any height, centre to centre: 97 m (318 ft), 20 ft above or below her (the middles)
+    the box: 1826 ft wide (556 m; a tenth over 1826 ft), 1238 ft deep (377 m), 289 ft high (88 m)
+    on the way in: nearest 97 m, 1826 ft wide, 289 ft high (8010 bomber-seconds); in the fight: nearest 97 m, 1311 ft wide, 196 ft high (1117)
+    from her own slot (not on the rally): 3 m half the time, a tenth over 3 m
+    within 50 ft of height: the closest two 1.06 spans level (keys 48 and 59, air 802 s); frames with two under 1.2 spans: 0 in the box, 9 of any flying, of 30822
+    enemy fighters: the closest 35 m; 1249 quarter seconds within 600 m, 36 inside the box's bounds, 0 within a span of a bomber, 0 through a bomber's airframe
+oahu, flyBoxKeep on, flyTightBox off, 30 frames a second x1: 27246 frames to battle 454.1 s
+  counted: falls 54, told and not shown 0, parachutes 27, hits survived shown 57, fires out 12, back in formation 0, sticks 26, bombs 17
+  the fighters: passes 24, waves opened on a box 20, fighters' bursts 45 (23 struck), gunners' bursts 175 (0 struck), falls to fighters 45 (12 under their guns)
+  group 2 Akagi and Kaga torpedo bombers (B5N, JAP; span 15.5 m, length 10.3 m), 888 air seconds read:
+    nearest bomber at her own height (within 50 ft): 97 m (317 ft, 6.2 spans) half the time, a tenth under 88 m; against her, the wingtip gap 204 ft, nose to tail 156 ft (the middles)
+    nearest bomber at any height, centre to centre: 97 m (318 ft), 10 ft above or below her (the middles)
+    the box: 1773 ft wide (540 m; a tenth over 2866 ft), 1197 ft deep (365 m), 143 ft high (43 m)
+    on the way in: nearest 97 m, 1773 ft wide, 143 ft high (6532 bomber-seconds); in the fight: nearest 97 m, 1773 ft wide, 37 ft high (2375)
+    from her own slot (not on the rally): 21 m half the time, a tenth over 93 m
+    within 50 ft of height: the closest two 0.00 spans level (keys 18 and 23, air 582 s); frames with two under 1.2 spans: 638 in the box, 638 of any flying, of 27246
+    enemy fighters: the closest 31 m; 217 quarter seconds within 600 m, 5 inside the box's bounds, 0 within a span of a bomber, 0 through a bomber's airframe
+  group 5 Soryu and Hiryu level bombers (B5N, JAP; span 15.5 m, length 10.3 m), 888 air seconds read:
+    nearest bomber at her own height (within 50 ft): 97 m (317 ft, 6.2 spans) half the time, a tenth under 96 m; against her, the wingtip gap 204 ft, nose to tail 156 ft (the middles)
+    nearest bomber at any height, centre to centre: 97 m (318 ft), 10 ft above or below her (the middles)
+    the box: 1773 ft wide (540 m; a tenth over 1773 ft), 1180 ft deep (360 m), 142 ft high (43 m)
+    on the way in: nearest 97 m, 1773 ft wide, 143 ft high (6148 bomber-seconds); in the fight: nearest 97 m, 1773 ft wide, 133 ft high (2498)
+    from her own slot (not on the rally): 3 m half the time, a tenth over 35 m
+    within 50 ft of height: the closest two 3.32 spans level (keys 43 and 103, air 802 s); frames with two under 1.2 spans: 0 in the box, 0 of any flying, of 27246
+    enemy fighters: the closest 49 m; 222 quarter seconds within 600 m, 0 inside the box's bounds, 0 within a span of a bomber, 0 through a bomber's airframe
+  group 6 Shokaku and Zuikaku dive bombers (D3A, JAP; span 14.4 m, length 10.2 m), 839 air seconds read:
+    nearest bomber at her own height (within 50 ft): 97 m (317 ft, 6.7 spans) half the time, a tenth under 97 m; against her, the wingtip gap 207 ft, nose to tail 156 ft (the middles)
+    nearest bomber at any height, centre to centre: 97 m (318 ft), 10 ft above or below her (the middles)
+    the box: 1769 ft wide (539 m; a tenth over 1769 ft), 1197 ft deep (365 m), 143 ft high (43 m)
+    on the way in: nearest 97 m, 1769 ft wide, 143 ft high (5985 bomber-seconds); in the fight: nearest 97 m, 1514 ft wide, 92 ft high (2044)
+    from her own slot (not on the rally): 35 m half the time, a tenth over 35 m
+    within 50 ft of height: the closest two 0.09 spans level (keys 64 and 74, air 862 s); frames with two under 1.2 spans: 410 in the box, 710 of any flying, of 27246
+    enemy fighters: the closest 44 m; 635 quarter seconds within 600 m, 0 inside the box's bounds, 0 within a span of a bomber, 0 through a bomber's airframe

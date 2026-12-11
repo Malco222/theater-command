@@ -1301,7 +1301,7 @@ namespace
 					{
 						if (Step == 9)
 						{
-							Fx.AirFlak(T, BurstAt, "heavy");
+							Fx.AirFlak(T, BurstAt, std::getenv("FX_FLAK_KIND") ? std::getenv("FX_FLAK_KIND") : "heavy"); // (FX_FLAK_KIND: light, medium or heavy)
 						}
 					}
 					else
@@ -1313,7 +1313,7 @@ namespace
 							{
 								Where = F.At + Level_(F) * Spots.U(-80.0, 30.0) + Right_(F) * (Spots.Bell() * 35.0) + ZUp * (Spots.Bell() * 14.0);
 							} while ((Where - F.At).Length() < 18.0);
-							Fx.AirFlak(T, Where, "heavy");
+							Fx.AirFlak(T, Where, std::getenv("FX_FLAK_KIND") ? std::getenv("FX_FLAK_KIND") : "heavy");
 							NextBurst += 0.9 * Spots.U(0.6, 1.4);
 						}
 					}

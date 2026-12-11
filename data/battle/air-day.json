@@ -1,0 +1,22 @@
+{
+  "_about": [
+    "The day of an air battle (switch 'day', src/battle/air/day.ts; Brian, 11 December 2026: \"I don't want every outcome of every air battle to be exactly the same\"). What a real raid's day turned on beyond the forces sent, each drawn for the battle from its own seed and told to the player. Each is mean one over the days a place sees, so the raid card stays the average day and the forces still decide.",
+    "cloud: the sky over the target (sky.ts, from the cloud tables of each zone and month). The more of it, the fewer fighters find the bombers (every group's fight, both sides, x find) and the worse the bombs fall (each bomber that drops counts x aim). find and aim are 1 - k x cover over the average of 1 - k x cover for that place and month (with the campaign's weather on, for that kind of sky), kept within their ranges. The Eighth Air Force's four raids on Bremen of autumn 1943 (Freeman, The Mighty Eighth War Diary, 1981): 8 October, a clear day, 30 of 399 lost (7.5%); 13 December, under ten-tenths cloud bombing on H2X, about 5 of some 650 (under 1%); 16 December 10 of 535; 20 December 27 of 472. Bombs aimed through overcast fell far wider than bombs aimed by sight (R. G. Davis, Bombing the European Axis Powers, Air University Press 2006, on the Eighth's operational research section's bombing accuracy reports).",
+    "control: how well a defending group's controller places it (each defending group its own draw). The fighter controllers of both sides (Fighter Command's sector controllers in 1940, Bungay, The Most Dangerous Enemy, 2000; the Luftwaffe's Jaegerleitoffiziere over the Reich, Caldwell and Muller, The Luftwaffe over Germany, 2007) brought some formations in well placed and sent others late, or after a feint or a diversion, far from the raid. kit: its share of the fight that day (over the mean, so the defence's average is the card's); hold: how long it is kept back (on the ground, or orbiting its beacon), as a share of the bombers' time to the target. The rows' chances, kits and holds are Gs, a judgement from these accounts, not measured.",
+    "meet: whether each escort group makes its rendezvous with the bombers. Rendezvous were missed or made late on many raids, by weather, timing and navigation (McFarland and Newton, To Command the Sky, 1991; 11 January 1944, Oschersleben: most of the escort never found the bombers, 60 lost). The same kit as the controllers'; its hold is how long the bombers fly without it, as a share of their time to the target: the escort is held that share times (fighter speed - bomber speed) / fighter speed, then closes on them at full throttle (sim.ts layDay), so a late escort joins its bombers before they bomb. A late escort is not with its box while it catches up, and the box is priced as unescorted meanwhile (sim.ts cover), so the bombers pay for it. Its rows' chances are Gs too.",
+    "lead: a group whose luck at its first fight (the battle's own draw, ±0.15, SKY.wear.luck) is this far from 1 is told as well led or ragged that day. Words only: the luck was always there and always counted."
+  ],
+  "cloud": { "find": 0.55, "aim": 0.6, "findRange": [0.5, 1.7], "aimRange": [0.4, 1.5] },
+  "control": [
+    { "how": "well", "p": 0.2, "kit": 1.3 },
+    { "how": "fair", "p": 0.5, "kit": 1 },
+    { "how": "late", "p": 0.22, "kit": 0.75, "hold": [0.15, 0.35] },
+    { "how": "astray", "p": 0.08, "kit": 0.4, "hold": [0.5, 0.9] }
+  ],
+  "meet": [
+    { "how": "on time", "p": 0.72, "kit": 1 },
+    { "how": "late", "p": 0.2, "kit": 0.8, "hold": [0.15, 0.3] },
+    { "how": "missed", "p": 0.08, "kit": 0.4, "hold": [0.5, 0.8] }
+  ],
+  "lead": 0.1
+}

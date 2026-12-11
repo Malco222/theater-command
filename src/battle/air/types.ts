@@ -14,6 +14,7 @@ import type { Loadout } from './guns';
 import type { ShipPlace, Strike } from './ships';
 import type { MarkPlace } from './troops';
 import type { AirCloud } from './sky';
+import type { AceBack, AirAce } from './aces';
 import type { Defence, DefRole } from './styles';
 
 export type AirKind = 'ftr' | 'bmr';
@@ -245,6 +246,11 @@ export interface AirPlace {
    * bombers kept by name (a carrier's, or a battle not made from a campaign).
    */
   bombers?: Record<number, BomberSeats>;
+  /**
+   * (Switch 'aces', aces.ts) Each fighter group's aces, by campaign group: his name, his victories before this battle
+   * and his rate over a common pilot's. Absent with the switch off, and for a group with none.
+   */
+  aces?: Record<number, AirAce[]>;
 }
 
 /**
@@ -321,6 +327,13 @@ export interface AirOutcome {
   ruined?: boolean;
   /** A strike on ships: the ships of each class sunk in each fleet, by fleet id (ShipBook.sunk), every class it has. */
   sunk?: Record<number, Partial<Record<ShipClass, number>>>;
+  /**
+   * (Switch 'day', day.ts) The battle's day: how well the bombs fell for the cloud (each bomber that dropped counts
+   * x aim in the campaign, as on the field; 1 but on a raid on a province), and the after card's account of the day.
+   */
+  day?: { aim: number; told: string[] };
+  /** (Switch 'aces', aces.ts) The aces seen in the battle, what each scored and whether he fell, and the after card's lines on them and the veteran crews. */
+  aces?: { seen: AceBack[]; told: string[] };
   /** And, where damage control is in play (ruling 240), those its repair parties kept afloat (ShipBook.kept). */
   kept?: Record<number, Partial<Record<ShipClass, number>>>;
   /**

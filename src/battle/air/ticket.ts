@@ -26,6 +26,8 @@ import { groundOf, type AirGround } from './ground';
 import { shipPlace } from './ships';
 import { cloudOf } from './sky';
 import { troopPlace } from './troops';
+import { acesOf, type AirAce } from './aces';
+import { airRules } from './rules';
 import { onBoard, STAGES } from './stages';
 import { airStyles, STYLES } from './styles';
 import type { AirOutcome, AirPlace } from './types';
@@ -218,6 +220,13 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     const seats = seatsOf(g, a.att.find((x) => x.f.id === f.corps)!.f, f.men, seed);
     if (seats) bombers[f.corps] = seats;
   }
+  // (Switch 'aces', aces.ts) Each fighter group's aces, from its record: read from the game, never written to it.
+  const aces: Record<number, AirAce[]> = {};
+  if (airRules().aces) for (const f of [...att, ...def]) {
+    const fl = f.kind === 'bmr' ? undefined : g.airFleets.find((x) => x.id === f.corps);
+    const A = fl ? acesOf(g, fl, f.nat) : [];
+    if (A.length) aces[f.corps] = A;
+  }
   // A raid on troops (release 2): the army under the raid, and the campaign's law for it (troops.ts). The card expects
   // the ground fire to bring down its share of the fighters that go down on them (forecastAir), so the field is told
   // how many of the raid's fighters lost are the ground fire's, and arms the defence with the rest.
@@ -262,6 +271,7 @@ export function airTicket(g: Game, kind: RaidKind, target: number, ids?: number[
     // until the doctrine store lands (the design director 24 Nov 15:33Z).
     ...(H && !sweep ? { roles: Object.fromEntries([...new Set([nat, ...att.map((f) => f.nat)])].map((n) => [n, [...UD_ROLES] as Role[]])) } : {}),
     ...(Object.keys(bombers).length ? { bombers } : {}),
+    ...(Object.keys(aces).length ? { aces } : {}),
   };
   const date = turnToDate(g.turn).label;
   const ticket: FieldTicket<AirPlace> = {
@@ -389,6 +399,8 @@ export function foughtAir(o: AirOutcome): FoughtAir {
     ...(o.strafers ? { strafers: [...o.strafers], strafeFire: o.strafeFire ?? 0 } : {}),
     ...(o.gaveUp ? { gaveUp: o.gaveUp } : {}), ...(o.sunk ? { sunk: o.sunk } : {}), ...(o.kept ? { kept: o.kept } : {}), ...(o.staff ? { staff: o.staff } : {}), ...(o.rolls ? { rolls: o.rolls } : {}),
     ...(Object.keys(fell).length ? { fell, shot } : {}), ...(Object.keys(guns).length ? { guns } : {}),
+    ...(o.day ? { day: { aim: o.day.aim, told: [...o.day.told] } } : {}),
+    ...(o.aces ? { aces: { seen: o.aces.seen.map((a) => ({ ...a })), told: [...o.aces.told] } } : {}),
   };
 }
 

@@ -19,6 +19,11 @@ import { ShipBook, splitWings } from './ships';
 import { TroopBook, TROOPS, type MarkNews, type MarkWhat } from './troops';
 import { coolOf, crewOf, fateOf, fighterEngines, freshMemory, hitOf, kindOf, ramShare, seaAt, type FateMemory, type Scene } from './fates';
 import { bomberGuns, fighterGuns, type GunKind } from './guns';
+import { airRules, type AirRule } from './rules';
+import { partsOf, splitUnits, squadOf } from './squadrons';
+import { ACES, aceFellWords, aceLines, aceScoredWords, vetFellWords, vetScoredWords, type AceBack, type AirAce } from './aces';
+import { tourOf } from '../../campaign/bombers';
+import { cloudDay, controlWords, dayLines, DAY, drawRows, leadWords, meetWords, cloudWords, type DayCloud, type DayDraw } from './day';
 import type { AirAim, AirHitWho, AirJob, AirOutcome, AirPlace, AirUnit, BomberTold, Fall, FallHow, Straggler } from './types';
 import type { BomberSeat } from '../../campaign/types';
 import { afterWords, bombWorth, railChanceOf, ruinChanceOf, staffHow, troopCutOf } from '../../campaign/airfought';
@@ -31,6 +36,8 @@ const C = SKY.cues;
 /** One of a tick's losses, before how it goes is drawn (AirSim.fated). */
 interface Loss {
   u: AirUnit; fall: Fall; by: number | 'flak' | null | undefined; s: Straggler | null; alt: number; fid: number;
+  /** (Switch 'aces') The ace of the group it fell to who got it, and the ace of its own group it was, if either. */
+  ace?: { won?: AceLive; fell?: AceLive };
   /** The models this loss brings down in the picture (AR1: a model falls only for its share of the losses): 0, 1, or the rest at the last. */
   models: number;
   /** A bomber known by name: its seat in its group's list (-1: none). A fighter that fell to a named box's gunners: that box and the seat of the bomber that got it. */
@@ -40,6 +47,9 @@ interface Loss {
 
 /** A box whose bombers are known by name (AirPlace.bombers): the seats in formation, those that limped home, those that fell, and each one's gunners' kills by nation. */
 interface Seated { all: BomberSeat[]; told: number; flown: string; form: number[]; away: number[]; spare: number; fell: number[]; shot: Map<number, Record<string, number>> }
+
+/** (Switch 'aces', aces.ts) An ace in the battle: as the ticket brought him, what he has scored here and against whom, and whether he has fallen. */
+interface AceLive extends AirAce { scored: number; by: Record<string, number>; fell: boolean; back: boolean }
 
 /** A named bomber as an event carries it. */
 const toldOf = (B: Seated, seat: number): BomberTold => {
@@ -262,6 +272,32 @@ export class AirSim implements BattleSim<AirUnit> {
    */
   private after = new Map<number, number>();
   private skill = new Map<number, number>();
+  /**
+   * The air battle's own rule switches as the battle began (rules.ts; the rules helper's items 19, 21 and 22 of Brian's
+   * list of 11 December 2026): read once, so a battle is fought to its end by the rules it opened with. All off, the
+   * battle is the one it always was.
+   */
+  readonly rules: Record<AirRule, boolean>;
+  /**
+   * (Switch 'day', day.ts) The day the battle drew, null off: the cloud as counted, each defending group's controller
+   * and each escort's rendezvous (by group id), and the groups told as well led or ragged at their first fight.
+   */
+  private day: { cloud: DayCloud | null; raid: boolean; control: Map<number, DayDraw>; meet: Map<number, DayDraw>; well: number[]; ragged: number[]; met: Set<number> } | null = null;
+  /** (Switch 'day') Groups held back: by group id, how long (battle seconds), until when (null: from when it is scrambled), and whether it waits on the ground. */
+  private holds = new Map<number, { kind: 'control' | 'meet'; how: string; delay: number; at: number | null; ground: boolean }>();
+  /** (Switch 'day') Escorts going after their bombers after a late rendezvous, until they reach their box. */
+  private catching = new Set<number>();
+  /**
+   * (Switch 'aces', aces.ts) The aces in the air by battle group, each group's share of its side's fight as its aces
+   * made it, the veteran crews' share of each box and how much less it is hit for them, and the veteran lines told.
+   * The aces' own throws (who scored, who fell) come from a stream of their own (fork 97). All empty off.
+   */
+  private aces = new Map<number, AceLive[]>();
+  private aceM = new Map<number, number>();
+  private aceRng: Rng | null = null;
+  private vets = new Map<number, number>();
+  private vetHold = new Map<number, number>();
+  private vetTold = new Set<string>();
 
   constructor(ticket: FieldTicket<AirPlace>, opts: { show?: boolean; look?: number } = {}) {
     this.ticket = ticket;
@@ -269,6 +305,7 @@ export class AirSim implements BattleSim<AirUnit> {
     this.show = opts.show ?? true;
     this.look = Math.max(1, opts.look ?? SKY.look.all);
     this.when = ticket.place.when ?? { year: 1939, month: 8 };
+    this.rules = airRules();
     this.rng = new Rng(ticket.seed);
     this.fallRng = this.rng.fork(7);
     this.lossRng = this.rng.fork(11);
@@ -328,6 +365,10 @@ export class AirSim implements BattleSim<AirUnit> {
         if (kind === 'ftr') this.skill.set(u.id, Math.round(clamp01(SKY.pilots.base + SKY.pilots.leader * f.xp + SKY.pilots.ready * f.org) * 100) / 100);
       }
     }
+    // (Switch 'units', squadrons.ts; Brian, 11 December 2026: "the fighter wings are too big with 100 fighters") A
+    // campaign fighter group bigger than one and a half of its air force's tactical groups comes up as its Gruppen,
+    // wings or groups, each its own air group of the battle; the count is the campaign's.
+    if (this.rules.units) this.spreadParts(splitUnits(this.units, (n) => this.drawn('ftr', n), () => id++));
     // A strike on ships: each carrier group's bombers split by kind, and the ships under attack with the battle's throws.
     if (this.place.ships) {
       const sp = splitWings(this.units, this.place.ships, (n) => this.drawn('bmr', n), () => id++);
@@ -361,6 +402,8 @@ export class AirSim implements BattleSim<AirUnit> {
     }
     this.deal();
     this.arm();
+    // (Switch 'aces', aces.ts; Brian, 11 December 2026: aces and veteran crews "perform better ... distinct difference")
+    if (this.rules.aces) this.layAces();
     // The ground fire on the strafing fighters: the card's share of the raid's fighter losses ('fire', forecastAir: the
     // ground fire's share of every fighter it weighed), owed by each fighter for each pass it flies, so a raid whose
     // fighters all fly all their passes pays on average what the card said, and one whose fighters never go down none.
@@ -382,6 +425,14 @@ export class AirSim implements BattleSim<AirUnit> {
       const d = u.job.top ? -SKY.escort.behind : SKY.escort.ahead;
       u.x = b.x + Math.sin(hd) * d; u.y = Math.max(0, b.y + Math.cos(hd) * d); u.homeX = u.x;
       if (u.job.top) { u.band = u.to; u.alt = SKY.bands.alt[u.band]; }
+    }
+    // (Switch 'day', day.ts; Brian, 11 December 2026: "I don't want every outcome of every air battle to be exactly the
+    // same") The day's cloud, controllers and rendezvous, from a stream of their own (fork 89): each group's fight as the
+    // day lets it be, and those held back held. The bombs fall as the cloud lets them, here as in the campaign (FoughtAir.day).
+    if (this.rules.day) {
+      this.day = this.layDay();
+      const aim = this.day.cloud?.aim ?? 1;
+      if (this.place.bombs && aim !== 1) this.place = { ...this.place, bombs: { ...this.place.bombs, hit: this.place.bombs.hit * aim } };
     }
     this.start = this.expect();
     for (const u of this.units) this.mor0.set(u.id, u.mor);
@@ -406,6 +457,315 @@ export class AirSim implements BattleSim<AirUnit> {
     return { figures0: figures, figures, per, w: cols * L.gap[kind], d: rows * L.gap[kind] };
   }
 
+  /**
+   * (Switch 'units', squadrons.ts) A campaign fighter group come up as its tactical groups: each has its group's pilots
+   * (skill), and a defender's each its own airfield, along the ring its group's stands on round the target, a fifth of a
+   * radian apart, nearer and farther by turns, as a Geschwader's Gruppen flew from fields of their own (I./JG 1 at one,
+   * II./JG 1 at the next) and so came up to the raid one after another. A fleet's own cover over its ships stands abreast
+   * there. The raid's own parts are laid in the stream with its other escorts (below). No throw is drawn.
+   */
+  private spreadParts(sp: { units: AirUnit[]; parts: Map<number, AirUnit[]> }): void {
+    this.units = sp.units;
+    const T = SKY.target, P = SKY.parts;
+    for (const group of sp.parts.values()) {
+      const K = group.length, u0 = group[0];
+      const x0 = u0.x, y0 = u0.y, r0 = dist(x0, y0, T.x, T.y), a0 = Math.atan2(y0 - T.y, x0 - T.x);
+      const sk = this.skill.get(u0.id);
+      group.forEach((v, j) => {
+        if (sk !== undefined) this.skill.set(v.id, sk);
+        if (v.side !== 'def') return;
+        const off = j - (K - 1) / 2;
+        let x: number, y: number;
+        if (this.place.starts[v.corps]?.over || r0 < 1) {
+          // (abreast of its fellows, across the line from the target to where it stands)
+          const across = a0 + Math.PI / 2;
+          x = x0 + Math.cos(across) * off * P.abreast; y = y0 + Math.sin(across) * off * P.abreast;
+        } else {
+          const a = a0 + off * P.arc, r = Math.max(SKY.contact.day * 2, r0 + (j % 2 ? P.step : -P.step) * (K > 1 ? 1 : 0));
+          x = T.x + Math.cos(a) * r; y = T.y + Math.sin(a) * r;
+        }
+        v.x = Math.max(P.edge, Math.min(SKY.w - P.edge, x)); v.y = Math.max(P.edge, Math.min(SKY.h - P.edge, y));
+        v.homeX = v.x; v.homeY = v.y;
+        if (v.job.do === 'patrol') v.job = { do: 'patrol', x: v.x, y: v.y };
+        v.face = this.place.starts[v.corps]?.over ? v.face : bearing(v.x, v.y, T.x, T.y);
+      });
+    }
+  }
+
+  /**
+   * (Switch 'day', day.ts) The battle's day, drawn once as it opens from a stream of its own (fork 89 of its seed; no
+   * other throw moves): the cloud over the target as it counts (every group's fight x find: the fewer the defence finds,
+   * the less either side does), each defending fighter group's controller and each escort's rendezvous (its fight x
+   * its row's share, and those held back held for a share of the bombers' time to the target). Told as it stands:
+   * the cloud and any group already in the air held back now, those on the ground as they are scrambled.
+   */
+  private layDay(): NonNullable<AirSim['day']> {
+    const P = this.place, T = SKY.target, rng = new Rng(this.ticket.seed).fork(89);
+    const raid = this.units.some((u) => u.side === 'att' && u.air === 'bmr');
+    const cloud = P.cloud ? cloudDay(P.cloud) : null;
+    const find = cloud?.find ?? 1;
+    // The bombers' time to the target (battle seconds), or with no bombers the raid's fighters'.
+    const lead = this.units.filter((u) => u.side === 'att' && (raid ? u.air === 'bmr' : true));
+    const toT = lead.length ? Math.max(...lead.map((u) => dist(u.x, u.y, T.x, T.y) / ((u.air === 'bmr' ? SKY.speed.bmr : SKY.speed.ftr) * SKY.scale))) : 0;
+    const control = new Map<number, DayDraw>(), meet = new Map<number, DayDraw>();
+    for (const u of this.units) {
+      if (u.air !== 'ftr') continue;
+      const table = u.side === 'def' ? DAY.control : u.job.do === 'escort' ? DAY.meet : null;
+      if (!table) continue;
+      // (One draw for each tactical group it is: a Geschwader's Gruppen each had their own controller.)
+      const d = drawRows(table, Array.from({ length: partsOf(u.n0, u.nat) }, () => [rng.next(), rng.next()] as [number, number]));
+      (u.side === 'def' ? control : meet).set(u.id, d);
+      if (d.hold > 0 && toT > 0) {
+        const ground = u.job.do === 'wait';
+        // (An escort late at the rendezvous: its hold is how long its bombers fly without it. Held h, it then closes on
+        // them at the fighters' speed less the bombers', so it is away h x ftr / (ftr - bmr) in all: it is held that
+        // share of the time, not the whole, or a 'late' escort found its bombers only past the target.)
+        const away = u.side === 'def' ? 1 : (SKY.speed.ftr - SKY.speed.bmr) / SKY.speed.ftr;
+        const delay = Math.round(d.hold * toT * away * 10) / 10;
+        this.holds.set(u.id, { kind: u.side === 'def' ? 'control' : 'meet', how: d.how, delay, at: ground ? null : delay, ground });
+      }
+    }
+    for (const u of this.units) {
+      const m = find * (control.get(u.id)?.kit ?? 1) * (meet.get(u.id)?.kit ?? 1);
+      if (m === 1) continue;
+      u.kit = { ftr: u.kit.ftr * m, bmr: u.kit.bmr * m };
+      u.kit0 = u.kit.ftr + u.kit.bmr;
+    }
+    if (cloud) this.say('air:day', null, cloudWords(placeName(P.name), this.when.month, cloud, raid), { x: T.x, y: T.y, day: 'cloud', cover: cloud.cover, find: cloud.find, aim: cloud.aim });
+    for (const [id, h] of this.holds) {
+      if (h.ground) continue;
+      const u = this.unit(id)!;
+      const box = u.job.do === 'escort' && u.job.on !== undefined ? this.unit(u.job.on) : undefined;
+      const words = h.kind === 'meet' ? meetWords(h.how, 'held', box ? subjectOf(this.called(box)).whom : 'the bombers') : controlWords(h.how, false, 'held');
+      this.say('air:day', u, told(this.called(u), words), { day: h.kind, how: h.how, hold: h.delay });
+    }
+    return { cloud, raid, control, meet, well: [], ragged: [], met: new Set() };
+  }
+
+  /** (Switch 'day') Whether a group is held back now: on the ground (it waits there) or orbiting where it is. */
+  private heldNow(u: AirUnit): boolean {
+    if (!this.holds.size) return false;
+    const h = this.holds.get(u.id);
+    return !!h && h.at !== null && this.t < h.at;
+  }
+
+  /** (Switch 'day') Lets go each group whose hold is over, and tells an escort that has caught up with its bombers. */
+  private dayHolds(): void {
+    let up = false;
+    for (const [id, h] of [...this.holds]) {
+      if (h.at === null || this.t < h.at) continue;
+      this.holds.delete(id);
+      const u = this.unit(id);
+      if (!u || off(u)) continue;
+      if (h.ground) {
+        u.job = { do: 'patrol', x: SKY.target.x, y: SKY.target.y };
+        u.band = 0; u.to = 1; u.alt = SKY.bands.alt[0];
+        up = true;
+      }
+      const words = h.kind === 'meet' ? meetWords(h.how, 'go', '') : controlWords(h.how, h.ground, 'go');
+      this.say('air:day', u, told(this.called(u), words), { day: h.kind, how: h.how }, h.ground ? C.scramble : undefined);
+      if (h.kind === 'meet') this.catching.add(id);
+    }
+    if (up) this.think('def');
+    for (const id of [...this.catching]) {
+      const u = this.unit(id), box = u && u.job.do === 'escort' && u.job.on !== undefined ? this.unit(u.job.on) : undefined;
+      if (!u || off(u) || !box || off(box) || u.job.do !== 'escort') { this.catching.delete(id); continue; }
+      if (dist(u.x, u.y, box.x, box.y) > SKY.escort.near) continue;
+      this.catching.delete(id);
+      this.say('air:day', u, told(this.called(u), meetWords('late', 'met', subjectOf(this.called(box)).whom)), { day: 'meet', with: box.id });
+    }
+  }
+
+  /** (Switch 'day') A group's first fight: its leaders that day (its luck, told when well off even) and a defender its controller brought in well. Once each. */
+  private dayMet(x: AirUnit): void {
+    const D = this.day!;
+    if (D.met.has(x.id)) return;
+    D.met.add(x.id);
+    const lead = leadWords(x.air === 'bmr', x.luck);
+    if (lead) {
+      (x.luck > 1 ? D.well : D.ragged).push(x.id);
+      this.say('air:day', x, told(this.called(x), lead), { day: 'lead', luck: Math.round(x.luck * 100) / 100 });
+    }
+    const c = D.control.get(x.id);
+    const well = c ? controlWords(c.how, false, 'met') : '';
+    if (well) this.say('air:day', x, told(this.called(x), well), { day: 'control', how: c!.how });
+  }
+
+  /** (Switch 'day') What the day did, for the after card (day.ts dayLines). */
+  private dayTold(): string[] {
+    const D = this.day!;
+    const name = (id: number): string => { const u = this.unit(id); return u ? subjectOf(u.name).whom : ''; };
+    const rows = (m: Map<number, DayDraw>): [string, string][] => [...m].map(([id, d]) => [name(id), d.how] as [string, string]);
+    return dayLines({
+      place: placeName(this.place.name), month: this.when.month, cloud: D.cloud, raid: D.raid,
+      control: rows(D.control), meet: rows(D.meet), well: D.well.map(name), ragged: D.ragged.map(name), adj: this.ticket.def.adj,
+    });
+  }
+
+  /**
+   * (Switch 'aces', aces.ts) The aces the ticket brought (place.aces), each campaign group's shared over its tactical
+   * groups in turn, and the veteran crews of each box. An ace-led group's share of its side's fight is its pilots'
+   * rates over a common pilot's ((n - aces + their rates) / n), the side's whole kept at the card's; a box's gunners
+   * hit harder and the box is hit less for its veteran crews, the raid's whole kept. No throw is drawn here.
+   */
+  private layAces(): void {
+    const P = this.place;
+    this.aceRng = new Rng(this.ticket.seed).fork(97);
+    if (P.aces) for (const [corps, list] of Object.entries(P.aces)) {
+      const parts = this.units.filter((u) => u.corps === Number(corps) && u.air === 'ftr');
+      list.forEach((a, k) => {
+        const u = parts[k % Math.max(1, parts.length)];
+        if (!u) return;
+        this.aces.set(u.id, [...(this.aces.get(u.id) ?? []), { ...a, scored: 0, by: {}, fell: false, back: false }]);
+      });
+    }
+    for (const side of ['att', 'def'] as Side[]) {
+      const F = this.units.filter((u) => u.side === side && u.air === 'ftr');
+      const W = F.reduce((t, u) => t + this.weight(u, u.n0), 0);
+      if (W <= 0 || !F.some((u) => this.aces.has(u.id))) continue;
+      const M = F.reduce((t, u) => t + this.weight(u, u.n0) * this.aceMul(u), 0) / W;
+      for (const u of F) {
+        const m = this.aceMul(u), k = m / M;
+        u.kit = { ftr: u.kit.ftr * k, bmr: u.kit.bmr * k };
+        u.kit0 = u.kit.ftr + u.kit.bmr;
+        if (this.pool?.has(u.id)) this.pool.set(u.id, this.pool.get(u.id)! * m);
+        this.aceM.set(u.id, m);
+      }
+    }
+    // The veteran crews: those of each box's bombers by name who have flown the share of their tour (ACES.vet.from).
+    const V = ACES.vet, boxes = this.units.filter((u) => u.side === 'att' && u.air === 'bmr');
+    for (const b of boxes) {
+      const B = this.seated.get(b.id);
+      if (!B) continue;
+      const n = B.form.filter((k) => B.all[k].crew >= V.from * tourOf(b.nat)).length;
+      if (n > 0) this.vets.set(b.id, n);
+      // Within the box, a veteran crew is the less likely to be the one lost (names only: the box's count is the box's).
+      if (n > 0) B.all = B.all.map((x) => (x.crew >= V.from * tourOf(b.nat) ? { ...x, risk: x.risk * V.risk } : x));
+    }
+    if (!this.vets.size) return;
+    const share = (b: AirUnit): number => (this.vets.get(b.id) ?? 0) / Math.max(1, b.n0);
+    const N = boxes.reduce((t, b) => t + b.n0, 0);
+    const gMean = boxes.reduce((t, b) => t + b.n0 * (1 + V.guns * share(b)), 0) / N;
+    const hMean = boxes.reduce((t, b) => t + b.n0 * (1 - V.hold * share(b)), 0) / N;
+    for (const b of boxes) {
+      b.kit = { ftr: b.kit.ftr * (1 + V.guns * share(b)) / gMean, bmr: b.kit.bmr };
+      b.kit0 = b.kit.ftr + b.kit.bmr;
+      this.vetHold.set(b.id, (1 - V.hold * share(b)) / hMean);
+    }
+  }
+
+  /** (Switch 'aces') A group's pilots' rate over as many common pilots: its living aces' rates in place of theirs. */
+  private aceMul(u: AirUnit): number {
+    const up = (this.aces.get(u.id) ?? []).filter((a) => !a.fell);
+    if (!up.length || u.n0 <= 0) return 1;
+    return Math.max(1, u.n0 - up.length + up.reduce((t, a) => t + a.r, 0)) / u.n0;
+  }
+
+  /**
+   * (Switch 'aces') A loss's aces: the ace of the group it fell to who got it (each of its living aces by his rate
+   * against its common pilots'), and whether it was one of its own group's aces (each at ACES.fell beside a common
+   * pilot). An ace lost takes his rate out of his group's fight from now on.
+   */
+  private aceLoss(u: AirUnit, by: number | 'flak' | null | undefined, back: boolean): { won?: AceLive; fell?: AceLive } | undefined {
+    const R = this.aceRng!;
+    let won: AceLive | undefined, fell: AceLive | undefined;
+    const v = typeof by === 'number' ? this.unit(by) : undefined;
+    const theirs = v && v.air === 'ftr' ? (this.aces.get(v.id) ?? []).filter((a) => !a.fell) : [];
+    if (v && theirs.length) {
+      const all = Math.max(0, v.n - theirs.length) + theirs.reduce((t, a) => t + a.r, 0);
+      let x = R.next() * all;
+      for (const a of theirs) { x -= a.r; if (x < 0) { won = a; break; } }
+      if (won) { won.scored++; won.by[u.nat] = (won.by[u.nat] ?? 0) + 1; }
+    }
+    const mine = u.air === 'ftr' ? (this.aces.get(u.id) ?? []).filter((a) => !a.fell) : [];
+    if (mine.length) {
+      // (u.n is already the aircraft left: the one lost was among u.n + 1.)
+      const all = Math.max(0, u.n + 1 - mine.length) + mine.length * ACES.fell;
+      let x = R.next() * all;
+      for (const a of mine) { x -= ACES.fell; if (x < 0) { fell = a; break; } }
+      if (fell) {
+        const m0 = this.aceM.get(u.id) ?? 1;
+        fell.fell = true; fell.back = back;
+        const m1 = this.aceMul(u), k = m1 / m0;
+        u.kit = { ftr: u.kit.ftr * k, bmr: u.kit.bmr * k };
+        if (this.pool?.has(u.id)) this.pool.set(u.id, this.pool.get(u.id)! * k);
+        this.aceM.set(u.id, m1);
+      }
+    }
+    return won || fell ? { ...(won ? { won } : {}), ...(fell ? { fell } : {}) } : undefined;
+  }
+
+  /** (Switch 'aces') The lines a loss gives: an ace who scored, an ace who fell, a veteran crew's gunners who scored, a veteran crew lost. */
+  private aceSay(L: Loss): void {
+    const { u } = L;
+    const victim = u.air === 'bmr' ? this.aBomberOf(u, false) : aCraftOf(u.name, 'fighter', this.adjOf(u));
+    const v = typeof L.by === 'number' ? this.unit(L.by) : undefined;
+    if (L.ace?.won && v) this.say('air:ace', v, aceScoredWords(L.ace.won.name, subjectOf(v.name).whom, victim, L.ace.won.kills + L.ace.won.scored), { ace: { name: L.ace.won.name, kills: L.ace.won.kills + L.ace.won.scored, scored: true } });
+    if (L.ace?.fell) this.say('air:ace', u, aceFellWords(L.ace.fell.name, subjectOf(u.name).whom, L.ace.fell.kills + L.ace.fell.scored, L.ace.fell.back), { ace: { name: L.ace.fell.name, kills: L.ace.fell.kills + L.ace.fell.scored, fell: true, back: L.ace.fell.back } });
+    if (this.vetTold.size >= ACES.vet.lines) return;
+    const V = ACES.vet;
+    if (L.gun) {
+      const B = this.seated.get(L.gun[0]), b = B?.all[L.gun[1]], box = this.unit(L.gun[0]);
+      const key = `g${L.gun[0]}:${L.gun[1]}`;
+      if (B && b && box && b.name && b.crew >= V.from * tourOf(box.nat) && !this.vetTold.has(key)) {
+        this.vetTold.add(key);
+        this.say('air:vet', box, vetScoredWords(b.name, b.crew, B.flown, victim), { bomber: toldOf(B, L.gun[1]), crew: b.crew });
+      }
+    }
+    if (u.air === 'bmr' && L.seat >= 0) {
+      const B = this.seated.get(u.id), b = B?.all[L.seat];
+      // (one the battle already names as it goes, 'That was ...', is not named twice)
+      const named = !!B && L.seat < SKY.named.lines && !!b?.name && b.missions >= B.told;
+      if (B && b && b.name && !named && b.crew >= V.from * tourOf(u.nat)) {
+        this.vetTold.add(`f${u.id}:${L.seat}`);
+        this.say('air:vet', u, vetFellWords(b.name, b.crew, B.flown), { bomber: toldOf(B, L.seat), crew: b.crew });
+      }
+    }
+  }
+
+  /**
+   * (Switch 'aces') A group's ace on its lead aircraft: its best living one by his record before the battle (so the one
+   * painted stays the one painted while he lives, AirShow PickToFall), his victories now, and whose (those before this
+   * battle counted as the enemy's of today's).
+   */
+  private aceView(u: AirUnit): { ace?: { name: string; kills: number; by: Record<string, number> } } {
+    const a = (this.aces.get(u.id) ?? []).filter((x) => !x.fell).sort((x, y) => y.kills - x.kills)[0];
+    if (!a) return {};
+    const foe = this.ticket[u.side === 'att' ? 'def' : 'att'].nat;
+    const by: Record<string, number> = { ...a.by };
+    by[foe] = (by[foe] ?? 0) + a.kills;
+    return { ace: { name: a.name, kills: a.kills + a.scored, by } };
+  }
+
+  /** (Switch 'aces') A box's veteran crews still in its formation. */
+  private vetsFlying(b: AirUnit): number {
+    const B = this.seated.get(b.id);
+    if (!B) return 0;
+    const tour = ACES.vet.from * tourOf(b.nat);
+    return B.form.filter((k) => B.all[k].crew >= tour).length;
+  }
+
+  /** (Switch 'aces') What the battle hands back of its aces and veteran crews, and the after card's lines on them. */
+  private acesBack(): { seen: AceBack[]; told: string[] } {
+    const seen: (AceBack & { group: string; kills: number })[] = [];
+    for (const [id, list] of this.aces) {
+      const u = this.unit(id)!;
+      for (const a of list) seen.push({ corps: a.corps, slot: a.slot, name: a.name, scored: a.scored, fell: a.fell, back: a.back, group: subjectOf(u.name).whom, kills: a.kills + a.scored });
+    }
+    let flew = 0, shot = 0;
+    const lost: string[] = [];
+    for (const [id, n] of this.vets) {
+      flew += n;
+      const u = this.unit(id)!, B = this.seated.get(id);
+      if (!B) continue;
+      const tour = ACES.vet.from * tourOf(u.nat);
+      for (const k of B.fell) { const b = B.all[k]; if (b.crew >= tour) lost.push(b.name ? `${b.name} (${b.crew} ${B.flown}s)` : `a crew of ${b.crew} ${B.flown}s`); }
+      // (what the veteran crews' own gunners brought down: gunnerOf's credit, seat by seat)
+      for (const [k, by] of B.shot) if (B.all[k].crew >= tour) shot += Object.values(by).reduce((t, x) => t + x, 0);
+    }
+    return { seen: seen.map(({ corps, slot, name, scored, fell, back }) => ({ corps, slot, name, scored, fell, back })), told: aceLines({ aces: seen, vets: { flew, lost, shot } }) };
+  }
+
   /** The boxes (a fighter group's squadrons) its models fly in now (AR2). */
   private boxesOf(u: AirUnit): number {
     return Math.max(u.figures > 0 ? 1 : 0, Math.ceil(u.figures / SKY.look.box[u.air]));
@@ -417,10 +777,12 @@ export class AirSim implements BattleSim<AirUnit> {
    * model that falls; one that was not shown brings none down. It keeps one model while it has an aircraft left, and
    * none once it has none: the last loss brings down whatever is left. At one model an aircraft it is the aircraft left.
    */
-  private modelsAfter(u: AirUnit, s: Straggler | null): number {
+  private modelsAfter(u: AirUnit, s: Straggler | null, ace = false): number {
     if (u.n <= 0) return 0;
     const fell = u.figures0 - u.figures, owed = Math.floor((u.n0 - u.n) / u.per + 0.5);
-    const down = s ? (this.stragShown.delete(s.id) ? 1 : 0) : owed > fell ? 1 : 0;
+    // (Switch 'aces': the loss that is the group's ace takes the model due next now, so that his painted aircraft can be
+    // seen to go down; the next loss that would have taken it takes none, so the models stay the losses' share.)
+    const down = s ? (this.stragShown.delete(s.id) ? 1 : 0) : owed > fell || (ace && owed >= fell) ? 1 : 0;
     return Math.max(1, u.figures - down);
   }
 
@@ -666,8 +1028,9 @@ export class AirSim implements BattleSim<AirUnit> {
     for (const side of ['att', 'def'] as Side[]) if (this.ai[side] && this.t >= this.thinkAt) this.think(side);
     if (this.t >= this.thinkAt) this.thinkAt = this.t + SKY.think;
     this.scramble();
+    if (this.holds.size || this.catching.size) this.dayHolds();
     if (this.troops) this.strafeDue();
-    for (const u of this.units) if (!off(u)) this.fly(u, dt);
+    for (const u of this.units) if (!off(u) && !this.heldNow(u)) this.fly(u, dt);
     this.touch();
     this.wear(dt);
     for (const u of this.units) if (!off(u)) this.settle(u, dt);
@@ -734,6 +1097,13 @@ export class AirSim implements BattleSim<AirUnit> {
     this.scrambled = true;
     for (const u of this.units) {
       if (u.job.do !== 'wait') continue;
+      // (Switch 'day') A group its controller holds back stays on the ground for its hold (dayHolds lets it go).
+      const h = this.holds.get(u.id);
+      if (h && h.at === null) {
+        h.at = this.t + h.delay;
+        this.say('air:day', u, told(this.called(u), controlWords(h.how, true, 'held')), { day: 'control', how: h.how });
+        continue;
+      }
       u.job = { do: 'patrol', x: SKY.target.x, y: SKY.target.y };
       u.band = 0; u.to = 1; u.alt = SKY.bands.alt[0];
       this.say('air:scramble', u, told(this.called(u), '{N} [is|are] scrambled late and [climbs|climb] to meet the raid.'), undefined, C.scramble);
@@ -1098,6 +1468,7 @@ export class AirSim implements BattleSim<AirUnit> {
           const extra = x.air === 'bmr' ? { with: other.id, ...how } : this.show ? { with: other.id, ...how } : undefined;
           this.say('contact', x, told(this.called(x), '{N} [is|are] in a fight.'), extra, x.air === 'bmr' ? C.onBombers : C.dogfight);
           if (this.metAt === null) this.metAt = this.t;
+          if (this.day) this.dayMet(x);
         }
       }
     }
@@ -1285,7 +1656,7 @@ export class AirSim implements BattleSim<AirUnit> {
           if (most <= 0) continue;
           const cover = covers.get(b.id) ?? this.cover(b, live);
           covers.set(b.id, cover);
-          const k = Math.min(most, spend * (b.n / Math.max(1, nB)) * cover * Math.min(2, this.edge(u)));
+          const k = Math.min(most, spend * (b.n / Math.max(1, nB)) * cover * Math.min(2, this.edge(u)) * (this.vetHold.get(b.id) ?? 1));
           owe(b, u.id, k);
           u.fire.push({ on: b.id, rate: k / dt, ...(this.passes.has(`${u.id}:${b.id}`) ? { pass: this.passes.get(`${u.id}:${b.id}`) } : {}) });
           if (cover > 1.2) b.mor = clamp01(b.mor - SKY.morale.alone * dt);
@@ -1376,10 +1747,12 @@ export class AirSim implements BattleSim<AirUnit> {
         const over = u.side === 'att' ? 'enemy' : 'own';
         const fall = drawFall(this.fallRng, u.air, over, P.saved[u.side]);
         if (fall.back) u.back++;
+        // (Switch 'aces') Which ace got it, and whether it was an ace: from the aces' own stream, never a count.
+        const ace = this.aceRng ? this.aceLoss(u, by, fall.back) : undefined;
         const alt = s ? Math.max(0, this.shownAlt(u) - s.down) : this.shownAlt(u);
         const before = u.figures;
-        u.figures = this.modelsAfter(u, s);
-        lost.push({ u, fall, by, s, alt, fid: this.fid++, seat, gun, models: before - u.figures });
+        u.figures = this.modelsAfter(u, s, !!ace?.fell);
+        lost.push({ u, fall, by, s, alt, fid: this.fid++, seat, gun, models: before - u.figures, ...(ace ? { ace } : {}) });
       }
       if (this.show && owed > 0 && u.n > 0) hit.push([u, owed, due]);
     }
@@ -1466,7 +1839,9 @@ export class AirSim implements BattleSim<AirUnit> {
       const B = L.seat >= 0 ? this.seated.get(u.id) : undefined;
       const named = { ...(B ? { bomber: toldOf(B, L.seat) } : {}), ...(L.gun ? { gunner: { box: L.gun[0], ...toldOf(this.seated.get(L.gun[0])!, L.gun[1]) } } : {}) };
       // 'models': how many models fall in the picture for it (AR1). Every aircraft lost is still told.
-      this.say('air:lost', u, text, { ...fall, air: u.air, alt: L.alt, models: L.models, ...(fall.chutes ? { chuteCue: C.chutes } : {}), ...who, ...named }, loud ? C.explode : C.down);
+      // (Switch 'aces': 'aceDown', the loss is that ace of its group, by name, for the 3D game to bring down his painted aircraft.)
+      this.say('air:lost', u, text, { ...fall, air: u.air, alt: L.alt, models: L.models, ...(fall.chutes ? { chuteCue: C.chutes } : {}), ...who, ...named, ...(L.ace?.fell ? { aceDown: L.ace.fell.name } : {}) }, loud ? C.explode : C.down);
+      if (this.aceRng) this.aceSay(L);
       // One of the group's longest-serving bombers is named as it goes (its seats come old hands first; the campaign's
       // news names the oldest again after the raid, stories.ts bombersFlew). Shown only; the words are the UI director's to rule.
       if (B && L.seat < SKY.named.lines && B.all[L.seat].name && B.all[L.seat].missions >= B.told) {
@@ -1792,11 +2167,24 @@ export class AirSim implements BattleSim<AirUnit> {
     // Any bomber still in formation; failing that, one of the box's stragglers.
     const pool = B.form.length ? B.form : box.strag.map((s) => this.stragSeat.get(s.id)).filter((k): k is number => k !== undefined);
     if (!pool.length) return null;
-    const k = pool[this.gunRng.int(pool.length)];
+    const k = this.vets.has(box.id) ? this.vetGunner(B, box, pool) : pool[this.gunRng.int(pool.length)];
     const got = B.shot.get(k) ?? {};
     got[u.nat] = (got[u.nat] ?? 0) + 1;
     B.shot.set(k, got);
     return [box.id, k];
+  }
+
+  /**
+   * (Switch 'aces') Which bomber's gunners got a fighter in a box with veteran crews: a veteran crew's gunners at
+   * 1 + ACES.vet.guns times a green crew's, the very share by which they make the box shoot harder (layAces), so the
+   * box's kills are its crews' as they shot. From the gunners' own stream; with the switch off it is never called.
+   */
+  private vetGunner(B: Seated, box: AirUnit, pool: number[]): number {
+    const V = ACES.vet, tour = V.from * tourOf(box.nat);
+    const w = (k: number): number => (B.all[k].crew >= tour ? 1 + V.guns : 1);
+    let x = this.gunRng.next() * pool.reduce((t, k) => t + w(k), 0);
+    for (const k of pool) { x -= w(k); if (x < 0) return k; }
+    return pool[pool.length - 1];
   }
 
   /** Where a straggler is: behind its box along its heading, and below it. */
@@ -1853,6 +2241,10 @@ export class AirSim implements BattleSim<AirUnit> {
         // R3: the leader's choice ('aim', 'threat', and an escort's 'answer'; types.ts AirAim), read off what the rules hold.
         ...this.choiceOf(u),
         fire: u.fire.map((f) => ({ ...f, rate: Math.round(f.rate * 10_000) / 10_000 })),
+        // (Switch 'units', squadrons.ts) Its squadrons as the 3D game lays them: models a squadron, and their names.
+        ...(this.rules.units ? { squad: squadOf(u.name, u.nat, u.n0, u.figures0) } : {}),
+        // (Switch 'aces') Its ace, painted on its lead aircraft by the 3D game (AirFeed.cpp reads extra.ace): his name, his victories, and whose.
+        ...(this.aces.has(u.id) ? this.aceView(u) : {}),
       };
       return;
     }
@@ -1867,6 +2259,8 @@ export class AirSim implements BattleSim<AirUnit> {
       // seconds of it left in 'holdLeft'; between passes 'holdIn' is the air seconds until the next, SKY.flak.hold).
       flak: u.side === 'att' && this.place.gunLoss > 0 && !done && !away(u) && !this.held.has(u.id) && dist(u.x, u.y, SKY.target.x, SKY.target.y) <= SKY.flakR ? SKY.flak.kinds[this.shownBand(u)] : [],
       ...this.heldLook(u, done),
+      // (Switch 'aces') The veteran crews flying in it now, for its tag: 0 once the last of them is down or out of it.
+      ...(this.vets.has(u.id) ? { vets: this.vetsFlying(u) } : {}),
     };
   }
 
@@ -2406,6 +2800,9 @@ export class AirSim implements BattleSim<AirUnit> {
       ...(this.troops ? { strafed: this.strafed, troops: { cut: troopCutOf(this.troops.law, att.reduce((s, u) => s + u.dropped, 0), this.strafed) } } : {}),
       ...(this.troops?.law.reach ? { strafers: [...this.firedOn].sort((x, y) => x - y), strafeFire: this.fireOwed } : {}),
       ...(this.place.bombs ? { rolls: this.staff ? { ...(this.railCut ? { rail: 0 } : {}), ...(this.ruined ? { ruin: 0 } : {}) } : { ...this.rolls }, railCut: this.railCut, ruined: this.ruined } : {}),
+      // (Switch 'day') The day's aim for the campaign's bombs (a raid on a province), and its account for the after card.
+      ...(this.day ? { day: { aim: this.place.bombs ? this.day.cloud?.aim ?? 1 : 1, told: this.dayTold() } } : {}),
+      ...(this.aceRng && (this.aces.size || this.vets.size) ? { aces: this.acesBack() } : {}),
     };
   }
 

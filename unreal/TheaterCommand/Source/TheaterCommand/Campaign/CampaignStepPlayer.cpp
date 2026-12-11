@@ -1342,6 +1342,14 @@ bool FStepPlayer::AirWaiting() const
 	return !S->bCard && S->BattleT < FCString::Atod(*AirWait);
 }
 
+float FStepPlayer::AirWaitMost() const
+{
+	// (the row off, or a run that keeps x1 at real time: 15 minutes, as before)
+	const AAirBattle* Battle = AirOpen.Get();
+	const FAirBattleState* S = Battle ? Battle->GetState() : nullptr;
+	return S && S->Clock.RealPace() ? 1800.0f : 900.0f;
+}
+
 FString FStepPlayer::AirNow() const
 {
 	const AAirBattle* Battle = AirOpen.Get();
@@ -1908,7 +1916,7 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 		// battle's own clock is waited on, and the table only once the battle is handed back.)
 		const float Settle = bMonth ? 2.5f : bAir ? AirSettle : bLand ? LandSettle : 1.1f;
 		const bool bBusy = Player.IsBusyForSteps() && (!bAir || bAirHandBack) && (!bLand || bLandHandBack);
-		if (Clock < Settle || (bBusy && Clock < (bMonth ? 120.0f : 20.0f)) || (!AirWait.IsEmpty() && Clock < 900.0f && AirWaiting())
+		if (Clock < Settle || (bBusy && Clock < (bMonth ? 120.0f : 20.0f)) || (!AirWait.IsEmpty() && Clock < AirWaitMost() && AirWaiting())
 			|| (!LandWait.IsEmpty() && Clock < 900.0f && LandWaiting()))
 		{
 			if (bMonth && Clock > 1.0f)
@@ -1923,7 +1931,7 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 			{
 				const bool bCame = !AirWaiting() && AirOpen.IsValid();
 				bAirDid = bCame;
-				Note = bCame ? FString() : AirOpen.IsValid() ? FString(TEXT("waited 15 minutes: ")) : FString(TEXT("the battle ended before it came: "));
+				Note = bCame ? FString() : AirOpen.IsValid() ? FString(AirWaitMost() > 900.0f ? TEXT("waited 30 minutes: ") : TEXT("waited 15 minutes: ")) : FString(TEXT("the battle ended before it came: "));
 			}
 			Note = Note.IsEmpty() ? AirNow() : Note + (Note.EndsWith(TEXT(": ")) ? TEXT("") : TEXT("; ")) + AirNow();
 		}

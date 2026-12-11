@@ -1,0 +1,174 @@
+// The day of an air battle (switch 'day', src/battle/air/day.ts; Brian, 11 December 2026: "I don't want every outcome
+// of every air battle to be exactly the same ... sometimes the bombers to do better and the fighters to do better, but
+// in a realistic manner"). Off, nothing of it: no line, no change. On, the cloud over the target counts and is told,
+// each defending group's controller and each escort's rendezvous are drawn and told, and the after card says what the
+// day did; each is mean one over the days a place sees, so the raid card stays the average day and the forces decide.
+import { afterEach, describe, expect, it } from 'vitest';
+import { AirSim } from '../src/battle/air/sim';
+import { airRules, airRulesOff } from '../src/battle/air/rules';
+import { cloudDay, cloudMean, DAY, dayLines, drawRow, drawRows } from '../src/battle/air/day';
+import { cloudOf } from '../src/battle/air/sky';
+import { airHandBack, foughtAir } from '../src/battle/air/ticket';
+import { afterCard } from '../src/campaign/airfought';
+import type { AirPlace } from '../src/battle/air/types';
+import type { FieldTicket } from '../src/battle/core/types';
+import type { Game } from '../src/campaign/types';
+
+type Ticket = FieldTicket<AirPlace>;
+interface Flown { bmrLost: number; escLost: number; defLost: number; dropped: number; aimed: number; won: boolean }
+interface Spread { bremen: (escorted: boolean, defence?: number) => { g: Game; t: Ticket; at: { x: number; y: number } }; flyOnce: (t: Ticket, seed: number, show?: boolean, at?: { x: number; y: number }) => Flown }
+const spread = (): Promise<Spread> => import(/* @vite-ignore */ ['..', 'tools', 'air-record', 'spread'].join('/')) as Promise<Spread>;
+
+const fly = (t: Ticket, seed: number, at: { x: number; y: number }): AirSim => {
+  const place = { ...t.place, cloud: cloudOf(at.x, at.y, t.place.when!, seed) };
+  const s = new AirSim({ ...t, seed, place }, { show: true });
+  s.ai.att = true; s.ai.def = true;
+  let g = 0;
+  while (!s.over && g++ < 200_000) s.step();
+  return s;
+};
+const mean = (xs: number[]): number => xs.reduce((a, b) => a + b, 0) / xs.length;
+const sd = (xs: number[]): number => { const m = mean(xs); return Math.sqrt(mean(xs.map((x) => (x - m) ** 2))); };
+
+afterEach(() => airRulesOff());
+
+describe("the day's draws are the average day on average", () => {
+  it("each table's share of the fight is one over its rows' chances", () => {
+    for (const table of [DAY.control, DAY.meet]) {
+      const all = table.reduce((s, r) => s + r.p, 0);
+      expect(all).toBeCloseTo(1, 6);
+      const m = table.reduce((s, r, i) => s + r.p * drawRow(table, (table.slice(0, i).reduce((a, x) => a + x.p, 0) + r.p / 2) / all, 0.5).kit, 0);
+      expect(m).toBeCloseTo(1, 2);
+    }
+  });
+
+  it("a block of four Gruppen is held back only when most of them were (one sent after a feint keeps none on the ground)", () => {
+    const astray = 0.97, fair = 0.5; // (u: the last row, astray; the middle, fair)
+    expect(drawRow(DAY.control, astray, 0.5).how).toBe('astray');
+    const one = drawRows(DAY.control, [[astray, 0.5], [fair, 0], [fair, 0], [fair, 0]]);
+    expect(one.hold).toBe(0);
+    expect(one.how).toBe('fair');
+    const most = drawRows(DAY.control, [[astray, 0.5], [astray, 0.5], [astray, 0.5], [fair, 0]]);
+    expect(most.hold).toBeGreaterThan(0.5);
+    expect(most.how).toBe('astray');
+  });
+
+  it("over a place's days that month the cloud's counts average one (Bremen in December, and in July)", () => {
+    for (const month of [11, 6]) {
+      const days = Array.from({ length: 400 }, (_, k) => cloudDay(cloudOf(2000, 600, { year: 1943, month }, 1000 + k * 7919)));
+      expect(mean(days.map((d) => d.find))).toBeGreaterThan(0.95);
+      expect(mean(days.map((d) => d.find))).toBeLessThan(1.05);
+      expect(mean(days.map((d) => d.aim))).toBeGreaterThan(0.95);
+      expect(mean(days.map((d) => d.aim))).toBeLessThan(1.05);
+      // A clear day finds more than an overcast one.
+      const c = cloudOf(2000, 600, { year: 1943, month }, 1);
+      expect(cloudDay({ ...c, cover: 0.05 }).find).toBeGreaterThan(cloudDay({ ...c, cover: 0.95 }).find);
+      expect(cloudMean({ ...c, weather: undefined }, 0)).toBe(1);
+    }
+  });
+
+  it("the after card's account: at most four lines, the day first", () => {
+    const lines = dayLines({ place: 'Bremen', month: 11, raid: true, adj: 'German', cloud: { cover: 1, eighths: 8, find: 0.6, aim: 0.5, usual: 0.7 },
+      control: [['I./JG 1', 'well'], ['II./JG 1', 'late'], ['III./JG 1', 'astray'], ['IV./JG 1', 'fair']], meet: [['the 354th Fighter Group', 'missed']], well: ['I./JG 1'], ragged: ['the 303rd Bomb Group'] });
+    expect(lines).toEqual([
+      'The day: ten-tenths cloud over Bremen (usually 6/8 in December). The fighters found each other at 60% of a usual day, and the bombs fell at 50% of a usual day\'s aim.',
+      'The German controllers brought I./JG 1 in well, held II./JG 1 back too long and sent III./JG 1 after a feint.',
+      'The escort: the 354th Fighter Group missed the rendezvous.',
+      'On the day, well led: I./JG 1; ragged: the 303rd Bomb Group.',
+    ]);
+  });
+});
+
+describe('the Bremen raid with the switch', () => {
+  it('off: no line of the day, nothing handed back for it', async () => {
+    const { bremen } = await spread();
+    const { t, at } = bremen(true);
+    const s = fly(t, t.seed, at);
+    expect(s.history().some((e) => e.what === 'air:day')).toBe(false);
+    expect(s.outcome().day).toBeUndefined();
+  });
+
+  it("on: the cloud is told as the battle opens; the day's aim and its account go back to the campaign and onto the after card", async () => {
+    const { bremen } = await spread();
+    const { g, t, at } = bremen(true);
+    airRules({ day: true });
+    const s = fly(t, t.seed, at);
+    const first = s.history().find((e) => e.what === 'air:day')!;
+    expect(first.t).toBe(0);
+    expect(first.text).toMatch(/(cloud|clear sky) over Bremen/);
+    const o = s.outcome();
+    const cloud = cloudDay(cloudOf(at.x, at.y, t.place.when!, t.seed));
+    expect(o.day!.aim).toBe(cloud.aim);
+    expect(o.day!.told[0]).toMatch(/^The day: /);
+    expect(o.day!.told.length).toBeLessThanOrEqual(4);
+    const f = foughtAir(o);
+    expect(f.day).toEqual(o.day);
+    // The campaign books the bombs at the day's aim: the same battle with a worse aim does less.
+    const won = { winner: s.over!.winner, how: s.over!.how };
+    const mine = (): Game => { const x = structuredClone(g); x.phase = x.order.indexOf('UK'); return x; };
+    const rep = (aim: number) => { const x = mine(); return { x, r: airHandBack(x, 'bomb', t.place.target, t.att.forces.map((f) => f.corps), { ...won, seconds: 1, lost: s.over!.lost, extra: { air: { ...o, day: { aim, told: o.day!.told } } } } as never)! }; };
+    const { x: gGood, r: good } = rep(1.5), { x: gBad } = rep(0.4), { x: gSame } = rep(1.5);
+    // (What the bombs stopped is booked in the month's raids: other at another aim, the same at the same.)
+    expect(JSON.stringify(gGood.raids)).not.toEqual(JSON.stringify(gBad.raids));
+    expect(JSON.stringify(gGood.raids)).toEqual(JSON.stringify(gSame.raids));
+    const card = afterCard(mine(), good, foughtAir({ ...o, day: { aim: 1.5, told: o.day!.told } }));
+    expect(card.lines.slice(-o.day!.told.length)).toEqual(o.day!.told);
+  });
+
+  it("on: a late escort is told late, goes after the bombers, and is told when it catches them up", async () => {
+    const { bremen } = await spread();
+    const { t, at } = bremen(true);
+    airRules({ day: true });
+    let seen = false;
+    for (let k = 0; k < 60 && !seen; k++) {
+      const s = fly(t, (t.seed + k * 7919) >>> 0, at);
+      const h = s.history().filter((e) => e.what === 'air:day' && (e.extra as { day?: string })?.day === 'meet');
+      if (!h.length) continue;
+      seen = true;
+      expect(h[0].t).toBe(0);
+      expect(h[0].text).toMatch(/(late at|missed) the rendezvous/);
+      expect(h.some((e) => /sets out after the bombers|found the bomber stream/.test(e.text))).toBe(true);
+    }
+    expect(seen).toBe(true);
+  });
+
+  it("on: a late escort's bombers fly alone about the row's share of their way in (held, then closing at the fighters' speed less the bombers'), and it is with them before they bomb", async () => {
+    const { bremen } = await spread();
+    const { t, at } = bremen(true);
+    airRules({ day: true });
+    let late = 0;
+    for (let k = 0; k < 120 && late < 3; k++) {
+      const s = fly(t, (t.seed + k * 7919) >>> 0, at);
+      const h = s.history();
+      const held = h.find((e) => e.what === 'air:day' && (e.extra as { day?: string; how?: string }).day === 'meet' && (e.extra as { how?: string }).how === 'late' && e.t === 0);
+      if (!held) continue;
+      late++;
+      const caught = h.find((e) => e.what === 'air:day' && /has caught up with/.test(e.text));
+      const bombs = h.find((e) => e.what === 'air:bombs');
+      expect(caught).toBeDefined();
+      if (bombs) expect(caught!.t).toBeLessThan(bombs.t);
+    }
+    expect(late).toBeGreaterThan(0);
+  }, 300_000);
+
+  it("on, with the units: the same raid on many days spreads far wider, about the card, and the escort still decides", async () => {
+    const { bremen, flyOnce } = await spread();
+    const N = 30;
+    const seeds = (t: Ticket) => Array.from({ length: N }, (_, k) => (t.seed + k * 7919) >>> 0);
+    // A lighter defence than the stock film's (the cap on a box's losses binds the stock film's unescorted raid every day).
+    const esc = bremen(true, 0.4), alone = bremen(false, 0.4);
+    const off = seeds(esc.t).map((x) => flyOnce(esc.t, x, false, esc.at));
+    airRules({ units: true, day: true });
+    const on = seeds(esc.t).map((x) => flyOnce(esc.t, x, false, esc.at));
+    const bare = seeds(alone.t).map((x) => flyOnce(alone.t, x, false, alone.at));
+    const card = esc.t.place.forecast.bmr;
+    expect(sd(on.map((r) => r.bmrLost))).toBeGreaterThan(1.4 * sd(off.map((r) => r.bmrLost)));
+    expect(mean(on.map((r) => r.bmrLost))).toBeGreaterThan(card * 0.8);
+    expect(mean(on.map((r) => r.bmrLost))).toBeLessThan(card * 1.25);
+    // Some days go the bombers' way and some the fighters'.
+    expect(on.some((r) => r.bmrLost < card / 2)).toBe(true);
+    expect(on.some((r) => r.bmrLost > card * 1.5)).toBe(true);
+    // On the same days, the escorted raid loses fewer bombers than the one without an escort nearly always.
+    expect(on.filter((r, k) => r.bmrLost < bare[k].bmrLost).length).toBeGreaterThanOrEqual(N * 0.8);
+  }, 300_000);
+});

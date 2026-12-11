@@ -15,6 +15,7 @@
 #include "Battle/AirBattle.h"
 
 #include "Battle/AirBattleState.h"
+#include "Battle/AirLooks.h"
 #include "Battle/AirNoseArt.h"
 #include "Battle/AirShow.h"
 #include "Battle/LandLive.h"
@@ -90,6 +91,7 @@ bool AAirBattle::NoseArtReady()
 		UE_LOG(LogTheater, Warning, TEXT("Air battle: nose art: no M_TallyMark (Tools/build_content.sh makes it), so no bomber's nose art is painted."));
 		return false;
 	}
+	NoseArtBase = Base;
 	NoseArtInk = UMaterialInstanceDynamic::Create(Base, this);
 	NoseArtInk->SetVectorParameterValue(TEXT("Tin"), FLinearColor::White);
 	NoseArtInk->SetScalarParameterValue(TEXT("Roughness"), PaintRoughness);
@@ -130,6 +132,43 @@ UTexture2D* AAirBattle::NoseArtPicture(int32 Number)
 	return Texture;
 }
 
+const AAirBattle::FNoseArtPixels& AAirBattle::NoseArtPixelsOf(int32 Number)
+{
+	if (const FNoseArtPixels* Have = NoseArtPixels.Find(Number))
+	{
+		return *Have;
+	}
+	FNoseArtPixels Read;
+	const AirNoseArt::Entry* Entry = State ? State->NoseArtList.Of(Number) : nullptr;
+	if (Entry && Entry->bPainted && !Entry->File.empty())
+	{
+		const FString Path = FPaths::ProjectContentDir() / TEXT("Data") / TEXT("NoseArt") / FString(UTF8_TO_TCHAR(Entry->File.c_str()));
+		FImage Image;
+		if (FPaths::FileExists(Path) && FImageUtils::LoadImage(*Path, Image) && Image.SizeX > 0 && Image.SizeY > 0)
+		{
+			FImage Pixels;
+			Image.CopyTo(Pixels, ERawImageFormat::BGRA8, EGammaSpace::sRGB);
+			const TArrayView64<FColor> View = Pixels.AsBGRA8();
+			Read.Width = Pixels.SizeX;
+			Read.Height = Pixels.SizeY;
+			Read.Rgba.SetNumUninitialized(Read.Width * Read.Height * 4);
+			for (int32 K = 0; K < Read.Width * Read.Height && static_cast<int64>(K) < View.Num(); ++K)
+			{
+				const FColor& C = View[static_cast<int64>(K)];
+				Read.Rgba[K * 4] = C.R;
+				Read.Rgba[K * 4 + 1] = C.G;
+				Read.Rgba[K * 4 + 2] = C.B;
+				Read.Rgba[K * 4 + 3] = C.A;
+			}
+		}
+	}
+	if (Read.Width == 0)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Air battle: nose art: painting %d could not be read (Content/Data/NoseArt), so its bombers fly bare."), Number);
+	}
+	return NoseArtPixels.Add(Number, MoveTemp(Read));
+}
+
 bool AAirBattle::MakeNoseArt(int32 Key, FPlaneMade& Made, UProceduralMeshComponent* Mesh, int32 Number)
 {
 	Made.bNoseArtTried = true;
@@ -146,9 +185,12 @@ bool AAirBattle::MakeNoseArt(int32 Key, FPlaneMade& Made, UProceduralMeshCompone
 	{
 		return false;
 	}
-	const bool bRead = !NoseArtPictures.Contains(Number);
-	UTexture2D* Picture = NoseArtPicture(Number);
-	if (!Picture)
+	// (the row "flyNoseArtSkin": painted into a mesh of its own on her own ink, from the painting's pixels; no picture)
+	const bool bSkin = S.NoseArtSkinOn == 1 && PlaneInk;
+	const bool bRead = bSkin ? !NoseArtPixels.Contains(Number) : !NoseArtPictures.Contains(Number);
+	UTexture2D* Picture = bSkin ? nullptr : NoseArtPicture(Number);
+	const FNoseArtPixels* Pixels = bSkin ? &NoseArtPixelsOf(Number) : nullptr;
+	if (bSkin ? Pixels->Width == 0 : !Picture)
 	{
 		return bRead;
 	}
@@ -194,13 +236,79 @@ bool AAirBattle::MakeNoseArt(int32 Key, FPlaneMade& Made, UProceduralMeshCompone
 		{
 			Triangles.Add(Corner);
 		}
-		// (an ink of its own: its painting, and its strength following her size on the screen)
-		UMaterialInstanceDynamic* Own = UMaterialInstanceDynamic::Create(NoseArtInk, this);
+		if (bSkin)
+		{
+			// Painted: each cell of the panel one colour of the painting, its clear cells left out, brought in as the
+			// panel's points are, on her own ink (M_MapSurface, which every computer has: Brian saw no nose art, and the
+			// Mac's P48 stills a grey chequer where M_TallyMark's picture did not reach its paint).
+			const FString PaintedKey = FString::Printf(TEXT("%s|%s|%d"), *Kind, Side == &Panel->Port ? TEXT("port") : TEXT("starboard"), Number);
+			TSharedPtr<AirLooks::Coloured>& Painted = NoseArtPainted.FindOrAdd(PaintedKey);
+			if (!Painted.IsValid())
+			{
+				Painted = MakeShared<AirLooks::Coloured>(AirLooks::PaintPanel(*Side, Pixels->Rgba.GetData(), Pixels->Width, Pixels->Height, NoseArtCellM));
+			}
+			TArray<FVector> Cells, CellNormals;
+			TArray<FColor> CellColours;
+			TArray<int32> CellTriangles;
+			const int32 Count = Painted->Count();
+			Cells.Reserve(Count);
+			CellNormals.Reserve(Count);
+			CellColours.Reserve(Count);
+			for (int32 K = 0; K < Count; ++K)
+			{
+				const double* P = &Painted->Points[static_cast<size_t>(K) * 3];
+				const double* N = &Painted->Normals[static_cast<size_t>(K) * 3];
+				const unsigned char* C = &Painted->Rgb[static_cast<size_t>(K) * 3];
+				Cells.Add((FVector(-P[0], -P[1], P[2]) * U - Middle) * Fit);
+				CellNormals.Add(FVector(-N[0], -N[1], N[2]).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector));
+				CellColours.Add(FColor(C[0], C[1], C[2], 255));
+			}
+			CellTriangles.Append(Painted->Triangles.data(), static_cast<int32>(Painted->Triangles.size()));
+			if (CellTriangles.Num() == 0)
+			{
+				continue;
+			}
+			Art->CreateMeshSection(Section, Cells, CellTriangles, CellNormals, TArray<FVector2D>(), CellColours, TArray<FProcMeshTangent>(), false);
+			Art->SetMaterial(Section, PlaneInk);
+			if (!bNoseArtSkinLogged)
+			{
+				bNoseArtSkinLogged = true;
+				UE_LOG(LogTheater, Display, TEXT("Air battle: nose art painted on the skin: painting %d is %dx%d; %s's %s panel %d cells (%.0f mm, coarser past %d) on her own ink."),
+					Number, Pixels->Width, Pixels->Height, *Kind, Side == &Panel->Port ? TEXT("port") : TEXT("starboard"), CellTriangles.Num() / 3, NoseArtCellM * 1000.0, AirLooks::PaintMostCells);
+			}
+			++Section;
+			continue;
+		}
+		// (an ink of its own: its painting, and its strength following her size on the screen. Made from M_TallyMark
+		// itself with the shared ink's settings, not as a child of the shared ink: on the Mac's P48 stills every
+		// painting showed as the material's own grey chequer, its picture never reaching the paint, and a painting's ink
+		// one step from the material is the plain way an ink takes its picture)
+		UMaterialInstanceDynamic* Own = UMaterialInstanceDynamic::Create(NoseArtBase ? NoseArtBase.Get() : static_cast<UMaterialInterface*>(NoseArtInk.Get()), this);
 		if (!Own)
 		{
 			continue;
 		}
+		Own->SetVectorParameterValue(TEXT("Tin"), FLinearColor::White);
+		Own->SetScalarParameterValue(TEXT("Roughness"), PaintRoughness);
+		Own->SetScalarParameterValue(TEXT("Specular"), PaintSpecular);
 		Own->SetTextureParameterValue(TEXT("Sheet"), Picture);
+		if (!bNoseArtChecked)
+		{
+			// (once a battle, the first painting laid: what the Mac's log must show for a painting to draw. A picture
+			// with no levels or not on the draw thread, an ink whose Sheet reads back as anything but the picture, or
+			// M_TallyMark with no Sheet at all, each names where the chequer comes from)
+			bNoseArtChecked = true;
+			// (the shared ink was made from M_TallyMark and never given a Sheet, so it reads back the material's own: the
+			// engine's grey chequer when M_TallyMark has a Sheet, nothing when it has none)
+			UTexture* Read = Own->K2_GetTextureParameterValue(TEXT("Sheet"));
+			UTexture* Default = NoseArtInk ? NoseArtInk->K2_GetTextureParameterValue(TEXT("Sheet")) : nullptr;
+			const FTexturePlatformData* Data = Picture->GetPlatformData();
+			UE_LOG(LogTheater, Display, TEXT("Air battle: nose art check: painting %d is %dx%d, %d levels, %s; its ink's Sheet %s; M_TallyMark %s."),
+				Number, Picture->GetSizeX(), Picture->GetSizeY(), Data ? Data->Mips.Num() : 0,
+				Picture->GetResource() ? TEXT("on the draw thread") : TEXT("NOT on the draw thread"),
+				Read == Picture ? TEXT("is the painting") : Read ? *FString::Printf(TEXT("is %s, not the painting"), *Read->GetName()) : TEXT("reads nothing"),
+				Default ? *FString::Printf(TEXT("has a Sheet, %s when none is given"), *Default->GetName()) : TEXT("reads no Sheet (rebuild it: TC_REBUILD=M_TallyMark Tools/build_content.sh)"));
+		}
 		Art->CreateMeshSection(Section, Corners, Triangles, Normals, Places, Colours, TArray<FProcMeshTangent>(), false);
 		Art->SetMaterial(Section, Own);
 		++Section;
@@ -269,8 +377,9 @@ void AAirBattle::DrawNoseArt(const FVector& EyeAt)
 	if (!S.bNoseArtRead)
 	{
 		S.bNoseArtRead = true;
-		// (no M_TallyMark: NoseArtReady has said so in the log, and every bomber flies bare)
-		if (!NoseArtReady())
+		// (no M_TallyMark: NoseArtReady has said so in the log, and every bomber flies bare; with the row
+		// "flyNoseArtSkin" the paintings are painted on her own ink, and M_TallyMark is not needed)
+		if (S.NoseArtSkinOn != 1 && !NoseArtReady())
 		{
 			S.NoseArtOn = 0;
 			return;
@@ -446,7 +555,8 @@ void AAirBattle::DrawNoseArt(const FVector& EyeAt)
 		{
 			Art->SetVisibility(bShow);
 		}
-		if (bShow)
+		// (a painting on her own ink has no strength of its own to set: that ink is every aircraft's)
+		if (bShow && S.NoseArtSkinOn != 1)
 		{
 			for (int32 Section = 0; Section < Art->GetNumSections(); ++Section)
 			{

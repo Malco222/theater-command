@@ -1578,3 +1578,803 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    guess: ground smoke or rain behind a bomber may draw over its discs there, as over the air fight's tracers today);
    no ghost trail behind the haze when the camera pans with the formation (TSR, a guess); no grey checkered discs
    anywhere (M_ScrewHaze missing on a copy). Off: the picture exactly as before, compared with the branch's base.
+
+81. **Bombers fly a tight combat box** (release 2; Brian, 27 November 2026 01:22:39Z, with a picture of the Bremen
+   B-17 raid: "why are all the bombers skattered like this? was this normal?"). It was not: the box was laid from the
+   rules' own width and depth, 1,826 feet wide for Bremen's twelve and 3,547 for a group of 24, a wingman 151 to 195
+   feet off his leader's wingtip, where the 8th Air Force's boxes flew 50. A row of the Battle rules card, off until
+   the Mac and the art director pass it, read once as a battle opens (AAirBattle::BeginReplay, BeginLiveCall), never
+   sent to the land rules (FLandLive::Start leaves every row whose key starts with "fly" out). Looks only: nothing the
+   rules count reads it, and every fall, parachute and hit is the same with it on or off (the sticks drawn are the
+   same on the two recorded raids of 24; over Bremen one more of the box lets hers go with it, 9 where 8 were).
+   **Bombers fly a tight combat box** (FLandLive's rule `flyTightBox`; `-TheaterAirTightBox` on for a run,
+   `-TheaterAirNoTightBox` off; AirShow::Show::SetTightBox, off in the flight core too). It needs the row above, each
+   bomber keeps her place in her box (`flyBoxKeep`), on as well: with that one off the box is tight but a bomber
+   falling out of it drops back across it, and on the three recorded Bremen raids two bombers came within 1.2 spans
+   level of each other in 154 to 894 frames a battle (to 0.06 spans). The log says so as a battle opens: "Air battle:
+   "Bombers fly a tight combat box" (flyTightBox) on.", and with flyBoxKeep off (or not flying smooth) the line goes
+   on "; "Each bomber keeps her place in her box" (flyBoxKeep) is not flying with it, so a bomber falling out of the
+   box drops back across it".
+   On: a day bomber box (not by night, and not a torpedo or dive bombers' group, which flew their own runs and keep
+   SlotOf's places) is laid as the real ones were (AirShow::TightSlotOf): a wingman level with his leader, 50 feet
+   (TightClearM) clear of his wingtip and his tail (the B-17 Pilot Training Manual, Headquarters AAF 1943, "Formation
+   Flying": "50 feet clearance between the wingtip of the lead airplane and the wing airplane", "between the tail of
+   the lead airplane and the nose of the wing airplane", and "maintain this horizontal clearance whenever vertical
+   clearance is less than 50 feet"); each flight 75 feet up or down from the one beside it (the 303rd Bomb Group's
+   formation SOP of 15 October 1944: the high flight "high (approximately 75 feet) and to the right", the low ones
+   "low (approximately 75 feet)"; "as shallow as possible"), each flight at a height of its own; the next row of
+   flights 100 feet (TightRowM) behind and a whole stack 150 feet (TightStepM) (the manual's high and low squadrons,
+   "150 feet above and 100 feet behind" and below); a second box of 24 in trail 50 feet behind the first's last tails
+   and four stacks under it. A box the rules have shaken ("loose") opens to the 1942 group's 100 feet (TightLooseM);
+   one come apart ("broken", or in a rout) twice as wide and a third higher, each bomber a little off her place.
+   (Roger Freeman's Mighty Eighth War Manual, pp. 42-43, as the Wikipedia article "Combat box" quotes it: the early
+   group "600 ft high, 500 ft deep, and nearly 2,500 ft across", the 27-plane box of 1945 "750 ft vertically, 650 ft
+   from front to back, and 1,170 ft laterally".)
+   With the box that close, three things move as well, each only with the row on. One falling out of it (a straggler,
+   Show::Reconcile) first drops back level where she is till she is behind its last row (Craft::bStragOut,
+   TightTailOf), and only then goes down, never down through the flight under her. A replacement for a lost place
+   (FreeSlot) is made in its own lane 250 m behind the box and is not made while a straggler is still inside it
+   (StragInBox; over Bremen one was made 0.03 spans from a straggler for 4 air seconds). One joining comes up her own
+   lane, straight behind her place at its height (Show::TightJoin): off it, she drops back level where she is till she
+   is behind the last row, crosses to her lane there and only then closes up; while the box turns to rally she waits
+   behind it, flying its turn where she is (over Bremen, matching the swing of her waiting place 200 m behind the lead,
+   a B-17 ahead of her box slid in across its lanes to 0.73 spans level from one of its low flight). And a fighter on a
+   line through a bomber of the box within 1.5 air seconds (ClearAheadT) pulls his nose over her or pushes it under
+   her, whichever side of her he is on, to pass 12 m (ClearMissM) clear (Show::ClearOfBox): only his line, never his
+   target, and never on his run in, with a burst the battle counted on him or his fall told, nor with rounds in the
+   air about his way (pulled out of their way regardless, over Bremen two rounds ended on a fighter with no strike
+   drawn).
+   Measured (air_tight_box_test, flyBoxKeep on, before and after): Bremen's twelve, 1,826 feet wide, 1,238 deep and
+   289 high, to 818, 399 and 225; the nearest bomber at her own height 97 m (3.1 spans) to 60 m (1.9 spans), the
+   wingtip gap 151 feet to 50 and nose to tail 115 to 50. The two recorded raids of 24 (one escorted): 3,547 feet wide,
+   1,239 deep and 537 high, to 1,226, 499 and 525; wingtip gap 195 feet to 50. The closest two bombers ever came within
+   50 feet of each other's height: 1.06, 1.10 and 1.10 spans level, in 9, 119 and 119 frames under 1.2 spans; on, 1.46,
+   1.48 and 1.35, in none. The fighters' passes: 68, 175 and 108 to 67, 189 and 112. Still open: a fighter is drawn
+   through a bomber's airframe in 2, 1 and 6 quarter seconds a battle where the box as it was had 0, 0 and 1, each on
+   his run in, held on his line by rounds counted on him, or with rounds in the air about him, where a pull would
+   draw a hit the rules did not count or miss one they did.
+   Off: the box as it was, to the byte (air_tight_box_test's report with the row off is bd9c59553's,
+   data/tight-box-off-bd9c59553.txt; air_show_test's tracks too). The cloud tests (run.sh): air_tight_box_test
+   --slots (every bomber model's box, tight, shaken and broken, against the manual's clearances), Bremen and Oahu
+   flown with it on (in her box, never two within 50 feet of height closer than 1.2 spans level; the nearest at her
+   height at the manual's wing position; no wider than the early group's 2,500 feet; the fighters still fly their
+   passes), the report with it off to the byte, and air_show_test over every recording with it on
+   (AIR_SHOW_TIGHT_BOX=1).
+   Look for (`-TheaterAirBoxKeep -TheaterAirTightBox`, then `-TheaterAirBoxKeep` alone): Bremen's B-17s from the
+   strategy camera and from a chase on one, the box a close block of four flights stepped up and down, wingtips 50 feet
+   apart; one hit falling back out of it behind and under, not down through it; a replacement coming up from behind in
+   her own lane; the fighters going through and past it, over and under the bombers, not through one.
+   Mended after review (each only with the row on). Over Oahu air_show_test failed two checks with it on: the fights
+   drawn about the tight box put the battle's 72.9 s loss for the Zeros and its 36.2 s one for the 15th on a Zero and
+   a Warhawk fighting at 410 and 519 m over the torpedo Kates (with the box as it was, on one at 3,111 m and one at
+   3,429 m), and still flying at their looks' 66 and 60 degrees down, never under 35 m/s, they struck 55 and 20 s
+   early; such a fall now holds its nose no steeper than the battle's time allows at that pace (Show::PilotFall). And
+   the deck checks' own plays never had the row: with the deck laid where the row's falls began, a Kate hit in her
+   pilots 3 m under its base reared up 90 m into a tile; the plays now carry the main play's row, and a fall begun under
+   the deck's base never climbs back into it. A bomber falling out of the box again starts inside it (air:straggle
+   clears Craft::bStragOut, which a straggler taken back or regained kept, letting a replacement be made in her lane).
+   air_tight_box_test now also fails on any two of a kept box flying within 1.2 spans level, a straggler and one
+   joining too (a joiner flown straight to her place: 95 frames over Bremen, where the in-box count stayed 0); its
+   sixth argument plays the show on dice of its own. Still open: over Bremen at 30 such dice, 14 still bring a
+   straggler and a joiner that close (a wingman moving up to lead her flight who falls out on her way and drops back
+   along her old lane, which its replacement then comes up; one going down behind the box past the lane of a flight
+   under her; one swept through a joiner waiting out the rally); holding the replacement till the straggler is clear of
+   the lanes left 9 of 30, moved the rest elsewhere and failed the recording's own dice, and is not in.
+
+82. **Gunners hold fire with a friend in the line** (release 2; Brian, 27 November 2026 01:17:18Z: "make sure the bomber
+   gunners dont shoot at the other bombers when trying to hit a fighter"). Real turrets had interrupter cams and
+   fire-cut zones for their own aircraft, and gunners held fire when a friendly plane was in the line. The scene's
+   gunners already never fired through their own aircraft (Show::OwnClear) and no round was ever drawn through another
+   aircraft (Meets keeps a stream 0.4 to 0.7 m off every airframe, and ends a miss short of one farther on), but nothing
+   kept a stream off a friend by more than that. Measured with the row off (Tools/air_show/air_gun_line_test, three
+   plays of each raid at the air show test's own dice, a friend being any aircraft of the gunner's side but his own: the
+   bombers of his box and the others, an escort, one going down): on the Bremen raid one gunner's stream in eight (352
+   of 2780) passed within 5 m of a friend's reach, 4.8% of the gunners' stream frames, with 840 rounds within 3 m of a
+   friend's airframe and 140 ended within 6 m of one; on the typical join (bremen-b17-typical) one in six (1025 of
+   6323), 6.5%, 2502 rounds; on the escorted join one in six (1212 of 7195), 6.9%, 2843 rounds; on the Hampshire day
+   raid one in ten (377 of 3917), 3.1%, 422 rounds; Oahu 1.9% and Midway 1.2% of the frames (two plays). Of the gunners'
+   kills the battle counted, 2 of 9 on the typical join and 2 of 9 on the escorted were struck by a stream that had
+   crossed a friend. No strike was ever drawn on a friend, and today's checks ("no round is drawn through an aircraft
+   that flies on") hold for other bombers too: what Brian saw was streams grazing them, and streams that stop on a
+   bomber's skin (ended short of her) as if they struck her.
+   How (on for everyone, with no row, since 11 December 2026: see the end of this item; it was first the card's row
+   `flyGunLine`, read as a battle opened into AirShow::Show::SetGunLine): on, in FireGuns a bomber's gunner fires no stream whose rounds, flown as the kit flies
+   them and each friend flying on as it flies (Show::FriendInLine, PassBy), pass within GunLineM (5 m) of a friend's
+   reach (half her span or her length, the larger; a falling one with her fall's room), from his muzzle out to where
+   that stream's rounds end (on the fighter, short of an aircraft farther on, or their tracer's life): he holds. A burst
+   the battle counted is never dropped by it: GiveGunners gives it only to a window whose line to the fighter is clear
+   of friends (the named bomber's other windows first, as before); a gunner carrying one whose line a friend crosses
+   holds, and after GunLineWait (0.75 air s) with none of its rounds struck or on their way hands it back (Unbook), to
+   be taken up by a window with a clear line; a loss whose time runs out while a window bears on its fighter with a
+   friend in the line waits on for the line to clear, 0.25 s at a time, never past 30 s from when it was first held nor
+   past the battle's end (the limits AwaitsGunners and Unbook already keep). Who falls, when the battle has it, and
+   every hit are the battle's either way. Off (now a test's SetGunLine(false) only): the gunners fire as they had, to the byte (the
+   base's track CSVs and the air show test's report, its timings aside, match the head's, every recording). With it on:
+   no gunner's stream frame has a friend within 3 m of her reach of its line, and a few dozen in all (10, 22, 23 and 0
+   frames of some 120,000 to 250,000 a raid) within 5 m, a friend having turned toward the line after the hold looked;
+   no round within 3 m of a friend's airframe (none through, none striking, as before). The gunners fire a little less,
+   one to three points of the frames a fighter is in a window's arc: Bremen 48.6% to 45.9%, typical 38.3% to 36.6%,
+   escorted 40.4% to 38.1%, Hampshire 49.4% to 47.9%, Oahu 45.7% to 44.7%, Midway 41.3% to 40.8%. Of the gunners' kills
+   the battle counted, 5 on the typical join waited for a friend to clear (3 handed to another window) and 2 on the
+   escorted (1 handed); every loss a friend's line held was then seen struck (4 typical, 5 escorted), none shown without
+   its burst. Seen struck first: typical 9 of 9 either way; escorted 7 of 9 against 9 of 9 off (over six plays 13
+   against 15 of 18). The two shown with no strike were never held by the row: released at their time, as today, with no
+   window bearing on their fighter, the fight having flown on differently from the moment an earlier kill waited (the
+   off plays lose some the same way, 3 of 18 over six). Falls, losses and hits the same, every play.
+   There is no switch or command line for it now (it had `-TheaterAirGunLine`, `-TheaterAirNoGunLine` and the card's
+   row); the log as a battle opens has "Air battle: gunners hold fire with a friend in the line (a fault mended, on for
+   everyone): ..." (AirBattle.cpp, GunLineSay).
+   The cloud test: Tools/air_show/air_gun_line_test.cpp in run.sh, beside the others: each recording flown with the row
+   off and on, the same dice, watched as the eye sees it; with it on, no gunner's stream frame with a friend within 3 m
+   of her reach of its line, no gunner's round through or within 3 m of a friend's airframe, no strike on a friend, no
+   gunners' kill the battle counted shown without its burst because the hold kept it, as many seen struck first as off
+   (less one in ten for the dice), as many falls (run.sh flies the Bremen raid, Midway and Oahu, two plays each; on the
+   escorted join, which it does not fly, that floor fails, 7 against 9, as above); and the game's text (no card row,
+   no SetGunLine in AirBattle.cpp, on in the core and logged as each battle opens). Then the Bremen raid through the
+   whole show with it off (AIR_SHOW_GUN_LINE=0, the old picture; every other run of the air show test flies it on, as
+   the game does), every check of the air show test holding. AIR_GUN_LINE_PLAYS=N flies more plays;
+   AIR_GUN_LINE_TELL=1 tells each case.
+   Look for, on the Mac (`-TheaterAirBattle=bremen-b17`), from the close view on a bomber in the box as the fighters
+   come through: before it, now and then a stream from a waist or tail gun ran along or past the next bomber's wing, or
+   stopped on her; now none does, and the box still fires on every
+   fighter that comes in. The fighters the gunners bring down still go down (the dispatch tells the same losses).
+   Mended after review (row on only; off is still the head's to the byte: track CSVs and the air show and gun line
+   tests' row-off reports match on Bremen, Midway and Oahu, timings aside). The hold of a loss whose time is up while a
+   window bears with a friend in its line read GiveGunners' mark, made a frame earlier, only when a frame was 0.1 air s or
+   shorter, so at x4 below 40 frames a second or in the x10 run home it never held; it now reads the mark of the frame
+   before at any pace (Show::LineWaits). A gunner hands a counted burst back only GunLineWait after his true aim (OnAt),
+   not while still ranging past the fighter where GiveGunners never looked, and only if a friend held him the frame
+   before (Shot::LineLast), not a line that cleared while his gun was off it: over four row-on plays the typical join's
+   hand-backs went from 4 (two while ranging, two 0.2 and 0.6 s after his last hold, one booked again to the same mount
+   the next frame) to 3, the escorted join's from 1 to 0, none early or stale; seen struck first and no loss shown
+   without its strike as before. run.sh now also flies the gun line test on Tools/air_show/data/bremen-b17-typical.json
+   (the Content raids count no gunners' kill, so their kill checks passed as 0 of 0) with AIR_GUN_LINE_WANT_KILLS=1,
+   failing unless kills are counted there and a window was passed over, a counted burst waited and one was handed back;
+   and the test asks LineWaits directly at every pace from 0.033 to 2.0 air s a frame, since no play reaches that hold.
+   Two rows now time each hand-back by the core's marks (Checks::GunLineMarks, row on only): none sooner than
+   GunLineWait after the later of the hold's first frame and the true aim, none without a hold the frame before (that
+   fixture flown three plays, as only the third hands back a burst held before its true aim).
+   A fault mended, on for everyone (the design director's ruling of 28 November 2026 02:14Z, carried into the game by
+   the air formation thread of 11 December 2026): AirShow::Show's bGunLine is true from the start and AAirBattle never
+   sets it; the card's row `flyGunLine` and its command lines are gone. SetGunLine(false) is a test's old picture only:
+   the reports run.sh holds to the byte from builds before the hold (air_smooth_probe's shake reports, air_eye_probe's
+   frames, air_tight_box_test's with the tight box off) are flown with it off, and say so where they set it; every other
+   test and the show's checks fly it on. The gun line test's kill fixture on the typical join flies as its numbers
+   were taken, the bombers' place row off (AIR_GUN_LINE_BOXKEEP=0: 65 windows passed over, 5 counted bursts waited, 3
+   handed back), and again with the tight box on (AIR_GUN_LINE_TIGHT=1: 203, 6 and 5); with the place row on and the
+   tight box off the fighters there come through where no held window hands one back (148, 2 and 0), which its
+   hand-back rows cannot time.
+
+87. **The box closes up, an engine out loses her place, escorts over their bombers** (release 2; Brian, 11 December
+   2026, after a raid on his Play build: the bombers should be "stacked on top of each other and front and back ...
+   rather than them being all side to side"; "when bombers get shot down, the formation should tighten back up to
+   remain that box coverage to protect each other"; "if an engine goes out, they start slowing down and losing their
+   spot in the formation, which makes it easier to be picked off"; "the fighters that were covering the bombers were
+   way out ahead ... The fighters should be flying above the bombers to protect them in a realistic manner, not way out
+   in advance"). The air formation thread's work (branch air/formation; its NOTES.md in the air-fix-1211 notes).
+   Three rows of the Battle rules card under "Bombers fly a tight combat box", each read once as a battle opens
+   (AAirBattle, BeginReplay and BeginLiveCall, into AirShow::Show), never sent to the land rules, looks only, and with
+   the tight box itself shipped on (Release2Ship; item 81 is that box, its row `flyTightBox`):
+   - **The box closes up after a loss** (`flyBoxClose`; `-TheaterAirBoxClose` / `-TheaterAirNoBoxClose`;
+     Show::SetBoxClose, Show::CloseUp): in the tight box, BoxCloseWait (4 air s) after a gap opens the bomber of its
+     rearmost place moves up into the foremost gap, one at a time, back level behind the last row, across to the gap's
+     lane and up it; the box's lead lost with his flight, the high flight's leader takes his place (the 303rd Bomb
+     Group's formation SOP of 15 October 1944: "aircraft move up from the rear to fill the vacancies", "the Leader of
+     the High Section takes over the Lead of the group"), never one still joining it. No move while a straggler is in
+     or just behind the box in its lanes (StragNear), a wingman flies to lead her flight (LaneLeft), one joining is
+     still behind the last row, or the box is on its run, rallying or broken. Off: the gaps as before.
+   - **A bomber with an engine out loses her place** (`flyStragFall`; `-TheaterAirStragFall` / `-TheaterAirNoStragFall`;
+     Show::SetStragFall): one the battle keeps in her box with a dead engine (its fire out, the airscrew feathered)
+     sags SagBackM (25 m) back down her own lane and SagDownM (3 m) down, eased; one falling out of a tight box drops
+     back level through it and, behind its last row, goes out to her own side, past its widest place and StragClearM
+     (60 m) more (StragApartSpans between two going out on one side), before she goes down; the enemy fighters going in
+     on a box mark an engine-out bomber a little sooner (MarkBomber). Who falls out, how far and when she is lost stay
+     the battle's: sim.ts already makes a straggler the box's next loss (nextDown), and over 40 battles each (a German
+     He 111 raid on Alsace, a French raid on the Ruhr) a bomber out of her formation was lost about 410 and 109 times as
+     fast an aircraft-minute as one in it (0.0039 against 1.598, 0.0469 against 5.10), 53% and 42% of the losses
+     stragglers first; so no rules change. Off: as before.
+   - **Escorts fly over their bombers** (`flyEscortOver`; `-TheaterAirEscortOver` / `-TheaterAirNoEscortOver`;
+     Show::SetEscortOver): every escort of a box made at its station over the box as the battle opens (close escort was
+     made 1,500 m out level beside the box and climbed); a free sweep, which the rules place 7 km ahead of its box from
+     the first second (doctrine.ts escortRoles, the 1944 role; book.ts SKY.escort.ahead), flies SweepOverM (1,500 m)
+     over and SweepAheadM (1,000 m) ahead of its box, its fours spread across it and weaving, until the enemy's fighters
+     are within SweepOutFrom (30 km), and then goes out to the rules' place to meet them (Doolittle's sweeps, "they
+     would fly ahead, look for German fighters, and attack them where they found them": John T. Correll, "Targeting the
+     Luftwaffe", Air & Space Forces Magazine, March 2018). The rules' roles and counts untouched. Off: as before.
+   The log as a battle opens has a line for each row on ("Air battle: "The box closes up after a loss" (flyBoxClose)
+   on.", and so on, AirBattle.cpp FormationSay); with all three off it is as it was. Off, each row is the head's to
+   the byte (air_tight_box_test's report with the tight box off is still data/tight-box-off-bd9c59553.txt, the smooth
+   probe's and eye probe's golden reports hold).
+   With them, the tight box mended (with the box on, whether the rows are on or off; item 81's "Still open"):
+   - a replacement the battle has for the box waits only for its own lane (Show::LaneBusy: one out of her place at the
+     height of its lane, LaneBusyM, and within LaneBusyNear of where it comes up, now, 3 and 6 s on) and takes the first
+     free place whose lane is clear (FreeSlot from a place on), where it had waited for the whole box (StragInBox and
+     the rest): Bremen's box with the tight box on had flown 12.5% of the battle's bomber-seconds short of its count and
+     108 air s with under half of it (all rows on, 20.4% and 275 s, 1 or 2 sticks let go of 9); now 4.5% and 0 (rows
+     off) and 1.9% and 0 (rows on), 9 sticks; over the show's 30 dice at most 12.6% and 152 s (rows off) and 8.5% and
+     22 s (rows on); Oahu at most 1.9% and 0;
+   - one joining closes on her place no faster than JoinCloseMost (8 m/s) and eased to stop in it (JoinEase; one had
+     overrun her place by 80 m at 17 m/s); a wingman does not move up from the bomb run till the box has rallied (its
+     frame jumped 46 m from the lead to the box's place); the box's rally turn and a straggler's place in it are flown
+     with the turn's own rate (feed-forward), a straggler's bank no more than RallyBankMost and 5 degrees (one rolled to
+     30.6); a straggler held only by one joining under her;
+   - no replacement is made where rounds already on their way would come through her: in the tight box InStream flies
+     each round as the kit does, slowed and falling, to its own end (bSlowed; straight on, a fighter's burst a second
+     out was by, and over Bremen came through a B-17 made 250 m behind her place a moment later).
+   Measured (air_tight_box_test, both box rows on, against item 81's box): on the show's 30 dice, no two of a box and
+   none of it flying (a straggler and one joining too) within 50 feet of height closer than 1.2 spans level, Bremen and
+   Oahu, rows on and off (item 81 had 14 of 30 Bremen dice bringing a straggler and a joiner that close); Bremen's box
+   818 ft wide, 399 deep, 225 high, the nearest at her height 60 m. Places with an engine out sagging: 90 over Bremen's
+   30 dice, 270 over Oahu's; stragglers out to the side first: 83 and 54. The box's gaps (places none hold ahead of its
+   last): on the default dice 0.37 a second on average with the rows on, 0.88 off; over 30 dice a gap open in 27% of
+   Bremen's air seconds either way (one joining takes 30 to 40 s to come up 250 m), and moves up from the rear few (8
+   over Bremen's 30 dice, 49 over Oahu's): mostly the battle's replacements fill the gaps, up their own lanes. Escorts
+   (air_escort_test, Tools/air_show/data/bremen-b17-1944.json: Bremen's set piece of tools/air-record dated February
+   1944, seed 388269, whose American escort the rules fly as a sweep): row off, the sweep's first second 7,009 m ahead
+   of its box and 20 m over it, through the approach 6,991 m ahead and 20 m over; row on, made at its station, its first
+   second 1,048 m ahead, 1,142 m out and 1,572 m over, through the approach 1,055 m ahead and 1,572 m over. Close escorts
+   (Bremen, Oahu, Midway): off, their first second some 1,500 m out and level; on, at their station, 901 to 913 m over
+   and 1,254 to 1,261 m out. The gunners in the tight box (Brian's 27 November ask, item 82; the gun line test's kill
+   fixture with AIR_GUN_LINE_TIGHT=1): no round through or within 3 m of a friend's airframe, no strike on one, 213
+   windows passed over for a friend in the line, 6 counted bursts waited and 5 handed back (item 82 had 203, 6 and 5).
+   The cloud tests (run.sh, the block after the tight box's): air_tight_box_test on Bremen and Oahu with both box rows
+   (AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1): the tight box's gates, the lead's place never given to one joining while one of
+   the box flies hers, and as many as the battle has (no more than a tenth of its bomber-seconds short, no more than
+   30 air s with under half of it); air_escort_test over every recording and the 1944 set piece with the escorts' row
+   (each escort made at its station over its box, and through the approach over it and no more than 3 km ahead); and
+   air_show_test over every recording with all four rows on (AIR_SHOW_TIGHT_BOX=1 AIR_SHOW_BOX_CLOSE=1
+   AIR_SHOW_STRAG_FALL=1 AIR_SHOW_ESCORT_OVER=1; their reports and tracks in $OUT/formation). air_tight_box_test's sixth
+   argument flies the show's own dice; AIR_BOX_TELL=1 tells each episode.
+   Look for, on the Mac (`-TheaterAirBattle=bremen-b17`, the rows as shipped; then `-TheaterAirNoBoxClose
+   -TheaterAirNoStragFall -TheaterAirNoEscortOver` for the old picture): from behind and from the side, the box in
+   four flights stacked 75 feet over and under each other and a row behind, not spread across; a bomber hit with an
+   engine out, her airscrew feathered and smoking, a little back and down in her place, and one falling out going back
+   and out to her side before she goes down; a bomber lost, another coming up from behind in that place's lane to fill
+   it (through a rally she waits behind the box); the Mustangs over the box from the start, weaving, not ahead of it;
+   on the 1944 raid the sweep over and a little ahead, going out to meet the Focke-Wulfs as they come.
+   Still open: moves up from the rear are rare (above), so a box whose battle has no bombers left to send keeps a gap
+   in its front rows longer than the SOP's; a replacement waits 370 m behind the box through its whole rally turn;
+   air_show_test over the 1944 set piece fails the same three checks with the rows off as on (the stage ground and sky
+   paint look for /Stages/oahu.json beside a recording kept outside Content, and its gunners' kills seen struck), so
+   run.sh flies that recording through the escort test only.
+83. **The bomb run: the doors open, the lead drops first, the doors shut once the bay is clear** (release 2; Brian, 27
+   November 2026 01:18:42Z: "how about opening bomb bay doors and dropping bombs?", 01:18:50Z: "the lead plane should
+   always be the one to drop first", 01:18:58Z: "then they close the bomb bay doors"). Most of it was there before
+   (item 8, and the drop on the lead's), and stays as it was with the row on or off. Measured as it is
+   (Tools/air_show/air_bomb_run_test, Bremen's B-17s, the row off):
+   - the doors: the box's doors open together on its run (BayLead, 10 air s before the run is done): they start to open
+     10.0 to 11.4 air s before her first bomb, within 0.0 air s of each other, and are full open 7.5 to 9.0 before it;
+   - the lead first (Show::DropOnLead): the bomber at the head of the box (Show::BoxLead, the first place of the box
+     flying hers) lets his stick go first, and each of the others hers as her bombardier sees his bombs leave,
+     DropOnLeadLeast to DropOnLeadMost after his first. Over Bremen the box's lead as it set out (13) was shot down
+     before the drop, and the next at its head (17) dropped first, the rest 0.67 to 1.47 air s after him (the middle
+     0.87), none before; over Oahu the Kates' the same (0.93 to 1.73 s after their lead's). The 303rd Bomb Group's
+     bombardiers' SOP of 15 October 1944 has it so: "all wing Bombardiers will drop their bombs on their respective
+     section Leader's release", and a deputy takes the lead when he is down ("The Leader of the Low Squadron will be
+     the Deputy Leader if the Leader aborts or cannot bomb before the I.P.");
+   - the bombs: each leaves level with her and noses down as it falls (0.3 degrees nose down as it leaves, 7.0 a
+     second into the fall, 20.0 at 3 s, 36.6 at 6 s, the middles of 96 bombs); a bomber with no bay (Oahu's Kates,
+     each with her one bomb slung under her) has no doors;
+   - the doors shut: they started to shut 0.03 air s after her last bomb and were shut 2.5 air s (BayShutS) later,
+     where item 8 has them start "about 1.5 s after the last bomb". That is the one thing built here.
+   **Bomb bay doors shut once the bay is clear** (FLandLive's rule `flyBombRun`; `-TheaterAirBombRun` on for a run,
+   `-TheaterAirNoBombRun` off; AirShow::Show::SetBombRun, off in the flight core too), off until the Mac and the art
+   director pass it, read once as a battle opens (AAirBattle::BeginReplay, BeginLive), never sent to the land rules.
+   Looks only: nothing the rules count reads it, and no aircraft flies differently for it (air_show_test's tracks with
+   it on are the tracks with it off). On, a level bomber's doors stay open StickSteady (1.5 air s) after her last
+   bomb, while her bombardier sees that all her bombs have gone and she still flies wings level on her heading, and
+   only then start to shut, as she rolls into her box's rally turn (Show::Bays): "the bomb bay is checked to see that
+   all bombs have gone and then the doors are closed" (b17flyingfortress.de, the bombing mission), and after "Bombs
+   Away" the bombardier "will take down his necessary data and close his doors and shut off the power switches" (the
+   303rd's bombardiers' SOP). Over Bremen, on: they start to shut 1.53 air s after her last bomb and are shut 2.5 air s
+   later (open 15.7 to 17.1 air s in all, where they were 14.2 to 15.6). Off: as before, to the byte. The log, only
+   with it on: "Air battle: "Bomb bay doors shut once the bay is clear" (flyBombRun) on: each bomber's doors held open
+   1.5 air s after her last bomb."
+   The cloud tests (run.sh): air_bomb_run_test over Bremen and Oahu with the row on (the bomber at the head of the box
+   first, none before him; the box's doors open together, within a second, and full open before her first bomb; her
+   doors start to shut StickSteady after her last bomb, and are shut within BayShutS more; the bombs leave level and
+   nose down), its report with the row off to the byte with ccc391215's (data/bomb-run-off-ccc391215.txt), and
+   air_show_test over every recording with it on (AIR_SHOW_BOMB_RUN=1: each bay's doors shut within StickSteady and
+   BayShutS of her last bomb).
+   Not built, for Brian: how long before the release the real doors stood open (the run from the IP was minutes;
+   here they open 10 s before, BayLead); the deputy here is the next at the head of the box, where the 303rd's was the
+   low squadron's leader; and an He 111 stowed her bombs nose up in cells and they left her tail first, where here
+   every bomb leaves level.
+   Look for (`-TheaterAirBombRun`, then `-TheaterAirNoBombRun`): Bremen's B-17s on their run from a chase on one and
+   from the strategy camera: the box's doors swinging down together; the lead's stick first, then the rest; after her
+   last bomb her doors still open a breath while she flies on level, then shutting slowly as she rolls into the turn.
+   Mended after review: the row's Unreal side had no cloud test (the runs above set the row on the Show directly), so
+   a battle that stopped reading the card, or a row that shipped on, would have passed every check. air_bomb_run_test
+   --source now reads LandLive.cpp and AirBattle.cpp, as air_b17_fine_test does for its row, and fails unless the row
+   is on the card off by default (-TheaterAirNoBombRun, false, -TheaterAirBombRun) under its "fly" key, the battle
+   reads flyBombRun, and BeginReplay and BeginLiveCall each set it on the Show after AirFeed::Apply, saying so in the
+   log only when on. run.sh calls it on its own, outside the byte-held row-off report. Nothing in the game changed.
+84. **The raids' slower pace** (Brian, 27 November 2026 01:19:44Z: "the bombers look like they are going to fast past
+   the clouds", and 01:19:53Z: "lets try making the 1/2 speed the normal speed of their flight"; 26 November 04:15:36Z:
+   "i still think it runs better at 1/2 speed visually"). With the Battle rules card's **Raids fly at the slower, real
+   pace** on (rule `airRealPace`), the x1 he sees runs what x1/2 runs today, half of real time; the other buttons scale
+   from it: x1/2 a quarter of real time, x2 real time (today's x1), x4 today's x2. The buttons' words, the keys 1 to 4
+   and the top-left tag stay. The run-up's and the run home's x10 is ten battle seconds a real second, the battle's own
+   pace and not a player's button, and stays; so does the hold while a question stands. The flyover runs at x1 with the
+   buttons. Looks only: the same battle seconds are flown, nothing counted reads the clock, and the falling bomb's rush
+   near the eye (timed for real time) is played at real time only: the x1 button off, the x2 on (Clock::AtRealTime).
+   What was measured first (Tools/air_show/air_real_pace_test.cpp, the code the game runs, every recording and the He 111
+   minute of data/raid-steps.json at 60 frames a second through the game's clock):
+   - x1 is real time: a battle second is the board's scale of air seconds (2 in every recording), and the clock runs
+     Real x speed / scale battle seconds, so an air second a real second.
+   - Every bomber flies at 85.0 m/s in the scene at x1 (306 km/h, 190 mph): the rules' one bomber speed, 170 board metres
+     a battle second, whatever the type. The B-17 is 6% over the top of her real 240-290 km/h true at 25,000 ft (15% over
+     its middle), the He 111 inside its 300-350; the B5N, D3A, SBD and TBD fly it too. Not twice too fast.
+   - The wind carries cumulus 3.6 m/s (3 east, 2 south: 4% of the bombers' speed, toward or across them by their
+     course); a deck never drifts. Not the cause.
+   - The clouds are the weather's: Bremen's deck tiles 1.1 to 1.4 km across (middle 1.26), 670 m apart, base 900 m and top
+     2,000 m; Pearl Harbor's and Midway's cumulus 100 m to 3.5 km (by count most small: middle 170 m, the 90th 810 m),
+     tops 1,820 and 2,060 m; Hampshire's 100 to 400 m, top 2,000 m.
+   - What makes them rush is the height between. The box flies at 4,500 m (the rules' middle band, where these raids
+     fly), the cloud tops 2.4 to 2.7 km under it; the films' B-17s at 25,000 ft (7,620 m) had 5.6 km under them. The
+     fastest tenth of the clouds in the strategy view's picture (the 55 degree lens, 12 degrees down, the box framed at
+     its type's width) go past at 0.24 to 0.43 degrees a second looking along the course and 0.52 to 0.58 abeam at x1;
+     the same picture of a B-17 box at 25,000 ft and a true 270 km/h over the same day's clouds gives 0.14 to 0.16 and
+     0.27 to 0.30. At today's x1/2: 0.12 to 0.21 and 0.26 to 0.29, the films' own. The close view: 0.25 to 0.47 at x1,
+     0.13 to 0.23 at x1/2.
+   So the fix is the clock, as Brian asked, and no truth fix: the box's height is the rules' own band (they count by it) and
+   the clouds' heights the weather table's; a per-type cruise (the B-17's 6%) is the rules'.
+   The cost: a raid takes twice as long to watch at x1. Bremen 296 real seconds at x1 off, 554 on; Pearl Harbor 472 and
+   915; Midway 292 and 548 (the run-up's x10, 23 to 38 s, the same).
+   How: AAirBattle::RealPaceRead reads the card's row (FLandLive's rule `airRealPace`, never sent to the land rules) once
+   as a battle begins (BeginReplay, BeginLiveCall) into its clock, AirDesk::Clock::SetRealPace: the share of each button's
+   pace that is run, 1 off and 0.5 on. A picture run (-TheaterAirBattleShots), the timing eye (-TheaterAirTimeEye, whose
+   word is now read once in TimeEyeAsked for both) and a run of fixed steps (FApp::IsBenchmarking or
+   FApp::UseFixedTimeStep: -benchmark, -UseFixedTimeStep, -Deterministic; a bare -fps=N only sets the step's length)
+   keep x1 at real time whatever the row says, for their pictures, ride holds and marks are timed at it; the log says
+   so ("Air battle: the slower pace: on, but this is a picture run ..."). Off (the default), the step is today's to the
+   last bit (multiplied by 1), the log as it was.
+   `-TheaterAirRealPace` on for a run, `-TheaterAirNoRealPace` off, `-TheaterRulesFlip=airRealPace` clicks the card's
+   switch.
+   The cloud test: Tools/air_show/air_real_pace_test.cpp in run.sh: the clock at every button and phase (450 cases: off as
+   it was, on half wherever the player's pace runs, the same where it is held or runs x10, the tag the same), the
+   Unreal side's lines from their source, and each recording flown at x1 off, x1/2 off and x1 on: x1 on is today's x1/2
+   frame for frame, the bombers at half their speed a real second, and the counted results the same at every pace (a
+   model falls for every aircraft lost, as many from each group, the hits and parachutes shown). The row off was proved
+   byte for byte: the test built on the base (AIR_REAL_PACE_BASE) and on the row's head, and the air show, smooth flying
+   and sky chip tests' outputs, the same.
+   The Mac's check: `-TheaterAirBattle=bremen-b17 -TheaterAirRealPace` by hand, the box from the strategy view through the
+   run-in, at x1 and x2 (x2 should look as x1 looks today); then `-TheaterAirNoRealPace` (the picture and the log as
+   before). Send back "Air battle: the slower pace: on ..." and whether the bomb's rush plays at x2 and not at x1.
+   Mended after review (air-r2-pace-fix): the engine steps fixed for -benchmark without setting UseFixedTimeStep (it
+   reads FApp::IsBenchmarking as well), so a -benchmark run with the row on ran x1 at half of real time; RealPaceRead
+   now tests both flags. And the step player's air-wait (CampaignStepPlayer), which gave up after 15 real minutes,
+   waits 30 where the battle's clock runs the slower pace (FStepPlayer::AirWaitMost), for Pearl Harbor at x1 with it
+   takes 915 s; its note then says "waited 30 minutes". With the row off, or on a run that keeps x1 at real time,
+   every wait is 15 minutes as before, and the land-wait is untouched. The pace test reads both from their source.
+   Mended on joining Brian's Play build (air/bombs, 11 December 2026, his item 23: "make the current 1/2x speed the
+   default 1x speed. the planes go to fast over the clouds and doesnt look realistic"): with box keep on (flyBoxKeep,
+   on in his build) the pace test failed over data/raid-steps.json, "falls 6, 7, 7 ... each group's falls the same:
+   no". Nothing counted differed: raid-steps is a minute cut before the battle's end, and a loss of group 6 told in
+   its last seconds was drawn falling at 258.7 s at x1/2 while x1 still held it for the guns to bear at the cut.
+   The check now counts each group's losses drawn falling or still held at the end (AirShow::Show::LossesHeld, a
+   read only), and lets the parachutes differ by up to ten (a B-17's crew) for each loss held at one pace and not
+   the other; with nothing held at the end, as before to the letter (Bremen, Midway and Pearl Harbor: 0 held). No
+   flying changed.
+88. **The bomb run seen: the camera on the run, a break in the clouds over the target, and the countdown** (Brian, 11
+   December 2026, of his Play build e75e34e85: "I didn't see any bomber drop any of their bombs and it would be fun to
+   be able to see the bombs hitting the ground as well too as they pass", "When the bombers were over their target, I
+   never saw them open the bomb bay doors or drop their bombs", and "When the bombers are flying on a raid, it should
+   have a countdown how long until they're over their target and dropping their bombs").
+   Why he saw none: the flight had it all. His raid of 25 November (Epirus, a live battle recorded through the rules
+   bundle and played through the flight core) called its bombs at 393 to 401 battle s and ended at 488 s; the core
+   drew 54 sticks, 648 bombs, every box's doors open 7.5 to 9.4 air s before its first bomb, none through shut doors,
+   each lead first. The camera never looked: the strategy camera stands some 830 m off the crowd, 12 degrees down,
+   so at the first bomb the ground under the box is 8.5 picture-halves below the middle, out of the picture; every
+   bomber is on her far shape there (the near one, the only one with a bay, within 300 m); a 2 m bomb is a pixel or
+   two; on a deck day (Epirus, Bremen) the bursts are under the cloud; and nothing turned the camera to the run.
+   Item 83's lead, mended (row flyBombRun): with box keep on (flyBoxKeep) Bremen's lead and the one first in his slot
+   both fell before the drop, the slot passed to a joiner, and the next by number (Show::BoxLead) dropped first from
+   82 m behind the head of the box. On, the bomber nearest the box's head place drops first (Show::BoxHead, joiners
+   counted; Bremen 51, Oahu's Kates their lead); off, e75e34e85's to the byte (its report kept as
+   data/bomb-run-off-e75e34e85.txt, in place of item 83's ccc391215 one, its two FAILs and all).
+   **The camera watches the bomb run** (rule `flyBombEye`; `-TheaterAirBombEye` / `-TheaterAirNoBombEye`):
+   AirDesk::BombEye, once a battle, on the strategy camera with nothing in his hand. As his first level box's doors
+   start to open (a bomber with no bay: as its first bomb goes) the eye cuts to beside the bomber who leads its drop
+   (Show::RunLead: the one who let go first, the deputy in her place when she is down), a little ahead of her, three
+   spans out on the side away from her box and under her, her bay in the middle of a 50 degree lens: her doors swing
+   down, her stick goes first, the box's after hers, her doors shut; half an air second after they are shut (no bay:
+   2.5 s after her bomb; 40 s at most) it cuts to the fall: the eye stops in the sky 400 m behind the stick's middle,
+   150 m out and 50 m under it, and watches the sticks fall away from it, the box flying on above, then the bursts
+   walking across the ground, the lens closing from 45 to 32 degrees as they go further off (about 2.6 km of ground
+   across the picture); 6 air s after the last burst (75 s at most) the strategy camera again. A stopped eye because
+   a bomb falls behind the bomber that let it go (over Bremen some 800 m by the ground): from beside her the stick and
+   where it strikes are some 50 degrees apart. The bomber it goes with is drawn as the ridden one (her near shape, her
+   bay). Any hand on the camera once it is on (a group picked or let go, the close view, a drag, the wheel) gives it up
+   for the battle (BombEye::GiveUp); a group already in his hand as it starts is no hand on it, and a zoom still on its
+   way holds it back until it is done; the flyover, a picture run and the timing eye never take it. At x1 with the slower
+   pace it holds the camera some 70 to 115 real s (Bremen 106: the run 32, the fall 74).
+   **A break in the clouds over the target** (rule `flyBombBreak`; `-TheaterAirBombBreak` / `-TheaterAirNoBombBreak`):
+   a day level raid on land (AirFeed::BreakOver: not by night, not ships, not a fight for the sky, level bombers of
+   the raider's in the first view) lays the ships' hole in a deck over its aim point (AirSky::Placing::bBreak: the
+   ragged edge 3.6 km out, none within 2.6 km, its few scraps). Over Bremen's deck the fall's eye saw 12 of its box's
+   108 bursts without it, 104 with it. Bombardiers bombed visually where they could see; a deck over the target sent
+   them to radar ("PFF") or home: the break stands for the days the game flies by sight.
+   **Countdown to the target** (rule `flyRaidClock`; `-TheaterAirRaidClock` / `-TheaterAirNoRaidClock`):
+   AirDesk::RaidClock, a line under the clock's tag in SAirBattleScreen, in battle seconds as the clock counts them,
+   so it runs down at every pace (the slower pace's halves, x10 in the run-up, held while a question stands): "OVER
+   THE TARGET IN 4:12" (his first box still to bomb, the way to the target ring on its course at its speed), "ON THE
+   BOMB RUN: BOMBS AWAY IN 0:19" (inside the ring, the rest of the rules' 45 air s run, to the view that brings the
+   word), "BOMBS AWAY" 8 battle s, then the next box's "NEXT BOX ...", "LEAVING THE TARGET AREA IN 1:05" (every box
+   bombed, the last still in the flak's ring) and "CLEAR OF THE TARGET AREA" 10 s; torpedo bombers "ON THE TORPEDO
+   RUN: TORPEDOES AWAY IN", "TORPEDOES AWAY". A box's time in the ring is the rules' own: first seen inside, the time
+   since it crossed the ring back along its course; then each view's step; a box held at its lane's end beside the
+   ring (a stream of ten) on its run there. Nothing for a raid without bombers of his on their way.
+   Each row is read once as a battle opens, never sent to the land rules, said in the log only when on, and the
+   release 2 ship list ships all four on, with item 84's airRealPace. Off, each is as before, to the byte: the show,
+   smooth flying and sky tests in run.sh hold it (nothing of the three runs off; RunLead and the band's LeadKey are
+   reads only).
+   The cloud tests (run.sh): Tools/air_show/air_bomb_eye_test over each recording at x1 with the slower pace, as
+   AAirBattle::Tick plays it (Bremen, Oahu, Midway; and Brian's Epirus raid by hand): the eye on the run as the first
+   doors open, with the bomber who drops first, her in the middle of the picture 40 to 160 m off with the eye under
+   her on every frame, her doors seen open and shut, her stick in the picture as it leaves, the fall's bombs and the
+   box's bursts in the picture, seen through the deck with the break, the watch ended and never taken again; the
+   countdown against the rules' own ring, drop and flak ring (Bremen: in the ring at 371 s, bombs at 394 s, counted to
+   the second; the run down a battle second for each the clock runs, at x10 as at x1); and --source, the rows on the
+   card and the scene's hooks. Tools/air_show/bomb_eye_picture.py draws the eye's frames and who dropped when from the
+   test's dump.
+   Look for (`-TheaterAirBattle=bremen-b17 -TheaterAirBombRun -TheaterAirBombEye -TheaterAirBombBreak
+   -TheaterAirRaidClock`, at x1): the top bar's countdown from the start; at the doors the cut to beside the lead, her
+   doors down, her stick first, the box's after; her doors shut; the cut to the fall, the sticks dropping away through
+   the hole in the deck and the bursts walking across the town, plumes rising; then the strategy camera; a drag in the
+   middle of it gives the camera back at once. Send back the log's "the bomb run's eye on group ..." line, the frame
+   rate through the fall, and whether the doors read at the run's distance.
+89. **The fighter pilots: hit and run, empty guns go home, and the word when they do** (release 2; Brian, 11 December
+   2026: "the fighters fly around aimlessly and don't have direct aggressive strafing runs at the bombers, and then peel
+   off. They seem to just go around in circles"; "When a fighter is out of ammo, or fuel they should leave the battle
+   and go home"; "After a certain amount of fighters head home, there should be a notification that they're retreating
+   back to refuel"). Three rows of the Battle rules card, each usable without the others, each read once as a battle
+   opens (AAirBattle's PilotRows, after the desk begins, in BeginReplay and BeginLiveCall), never sent to the land rules;
+   off in the flight core and on the card, shipped on by Release2Ship. Looks and words only: the rules' counts are
+   untouched, and every loss and hit the battle counts is shown as before (held for a fighter's guns, Squeeze, FireGuns).
+   **Fighters attack bombers hit and run** (FLandLive's rule `flyHitRun`; `-TheaterAirHitRun`, `-TheaterAirNoHitRun`;
+   AirShow::Show::SetHitRun; AirShowHitRun.inl's FlyHitRun, PassBy, HitPerch, HitClear). Before, FlyPass flew a pass as a
+   long chase from a set-up point steered on with Steer (a point carried with the box: the fighter turns round it), and
+   the beat's wait as turns by the box: on Bremen, 0.17 full circles a fighter-minute about the box, 35 of 49 passes
+   never fired. On, at a box in the air: from a perch out of its gunners' reach by the pass the battle names (head-on 2.6
+   km ahead and 1.3 km out on its flank; the front quarter; the beam; high astern 1.1 km behind and 550 m over; close
+   astern; below), S-turns there until the four's turn on the beat (or a loss owed: at once); in at full throttle, from
+   behind throttled to some 50 m/s of closing inside 450 m; fire opened by the closing (450 to 800 m), bursts of 0.8 to
+   1.4 s head-on, 1.2 to 2.2 s from behind; the break at the last moment (1.5 s of closing out, no nearer than 130 m,
+   close astern 100), under the box (rolled past the vertical and pulled through, the Abschwung) or over it, mostly
+   under; then straight out until 1.6 km off, climbing back as he goes, and back round the box's flank outside its
+   gunners' reach to his perch (never a stern chase from behind it, never circling on it). The aim passes the bomber by,
+   on the outside of the box (PassBy), so that his misses go into empty sky; a loss or hit the battle has counted is
+   laid true as before. His wingman takes his own bomber on each pass. HitClear pushes a pass down or up past any
+   aircraft his way would bring within their half spans and 15 m in the next 2.5 s. Off: FlyPass as before, to the
+   byte. On Bremen with the row on: 0.03 full circles a fighter-minute, 13 of 31 passes fired; the fighters on a pass
+   11.8% of the fight (19.2% before: the long chases were "on a pass" too); losses to guns seen struck first, over the
+   six gunnery plays, about 18 of 29 (22 before): a hit-and-run fighter is in range less of the time, and a loss the
+   battle owes him waits its 24 s (31 with one inbound) and is then shown without a strike (ReleaseUnstruck), as before.
+   **Fighters with empty guns go home** (`flyGoHome`; `-TheaterAirGoHome`, `-TheaterAirNoGoHome`; SetGoHome;
+   AirShowHitRun.inl's FlyHomeward). Before, a pair whose guns ran dry (SetSpent: only in the group's last 2 to 14% of
+   ammunition) stood off 2.6 km from the fight, round and round, until the group went home. On: each pilot's guns run
+   dry from a third of the group's ammunition left down to the last of it (his own share, Thrift), up to half the
+   group's leaders counting those gone; the pair turns for home together, the wingman on his leader, on a heading away
+   from the target held from the turn, at 125 m/s, letting down gently, and 7 km from the fight or 70 s on is gone from
+   it for good (Leave, then flown on out of sight as one going home); no model is made in its place while half the
+   group's models are still shown (Reconcile). Hurt fighters go home as before.
+   **Word when fighters turn for home** (`flyHomeWords`; `-TheaterAirHomeWords`, `-TheaterAirNoHomeWords`;
+   AirDesk::Desk::SetHomeWords). Once a quarter of a group's models have gone home with empty guns (two at least), the
+   show says so once (air:homeward) and the desk words it "Part of the 354th Fighter Group is out of ammunition and
+   heading home to rearm and refuel." (the group as the battle's own lines name it: names.ts subjectOf, ported in
+   AirDesk.cpp's WhomOf, the same on 31 names); the battle's own air:spent and air:bingo lines read "... is out of
+   ammunition and heading home." and "... is short of fuel and turning for home.". Off: air:homeward is never said and
+   the battle's lines are as it words them.
+   The log: with any of the three on, "Air battle: the fighter pilots' rows: hit and run (flyHitRun) on, ..."; all off,
+   the log is as it was. Cost: no draw, mesh or effect more; FlyHitRun's HitClear looks over the box and its hunters
+   within 700 m (a few dozen aircraft) once a step for each fighter on a hit-and-run pass.
+   The cloud tests (run.sh): air_pass_probe with the rows on, gated, on Bremen and the raid's minute; air_show_test on
+   Bremen with all three on (AIR_SHOW_PILOTS=1): every check as with them off, and the words. Every other check flies
+   them off.
+   Look for (`-TheaterAirBattle=bremen-b17`, then with `-TheaterAirNoHitRun -TheaterAirNoGoHome -TheaterAirNoHomeWords`):
+   the Fw 190s coming in on the B-17s from behind and above (the pass the battle names there, high astern), a short
+   burst, a roll away under the box or a pull up over it, straight out, then wide round its flank 1.5 to 3 km out for
+   the next pass, no fighter turning circles by it; later, pairs of them leaving in a straight line and the
+   dispatch "Part of ... is out of ammunition and heading home to rearm and refuel."; no fighter seen through a bomber.
+90. **Shoot-downs, flak and guns** (release 2; Brian, 11 December 2026, after a raid of the 3D bombers: "I want there to
+   be dramatic explosions and planes being shot down, as I don't want every air battle to be the same", "i never saw
+   flak shoot down a plane or do any damage", "the fire from the machine guns didn't look that real also", "it would be
+   cool to see the shell casings fall out of the machine guns on the fighters if that was realistic"). Five rows of the
+   Battle rules card, each usable without the others, off in LandLive.cpp and shipped on in Release2Ship.cpp; each read
+   once as a battle opens (AAirBattle's ShowRowsRead, in BeginReplay and BeginLiveCall, after LogRows), never sent to
+   the land rules. Looks and words only: the rules decide every loss, its way down and who brought it down, and the
+   scene draws that; nothing the rules count reads these rows. Off, each is today's picture to the byte (the cloud
+   tests below).
+   **Varied shoot-downs** (`flyFallLooks`; `-TheaterAirFallLooks` / `-TheaterAirNoFallLooks`;
+   AirShow::Show::SetFallLooks). The kit's ruled looks (air_debris.explode by look 0 to 3, bombs aboard, and
+   air_debris.ways: wing, tail, breakup, struck, collide) were never reached: the scene sent only explode, burn or spin,
+   with no look, so every explosion was look 1 and a break-up was thrown as an explosion. On: each Fall carries the
+   battle's look (Fx.Nth) and the part the battle names (Fx.Part, "bay" for one blown up with her bombs aboard); the Fall
+   case calls the kit's 9-argument AirFall (AirParts::AirFallLook) with the way down for a wing, the tail, a break-up,
+   struck or a collision, else explode, burn or spin; a burning one that blows apart on its way down sends a Blast with
+   Text "look", thrown by its look as one blown up at once is, where the debris budget (S.Debris) takes it.
+   **Flak that hits** (`flyFlakHits`; `-TheaterAirFlakHits` / `-TheaterAirNoFlakHits`; AirShow::Show::SetFlakHits). Off,
+   a loss the battle gives to flak (1 to 4 a battle in the rules' own counts; Bremen's recording none) laid one heavy
+   burst inside the airframe, with no splinters, and the dispatch never said flak; light and medium flak burst as heavy.
+   On (Show::FlakKill, on its own dice): the battery's salvo bursts about her at once (heavy 2 to 4 more bursts 15 to 60
+   m off; medium and light a short string along her path), the shell that hits bursts off the part the battle names
+   (heavy 4 to 7 m off the skin, medium 2 to 3.5, light 1 to 2; one blown apart, broken up or struck hit square, under
+   her middle) and its splinters strike that part (4 to 8, 3 to 5 or 2 to 3 Hit "flak", drawn though she is now falling,
+   FlakHit::bKill); the burst never sits in a model of her box. A kill under a ship's guns stays the ships'. The
+   dispatch starts "Flak: " (the UI director may want other words). Every other burst is a miss, as before.
+   **Flak by its size** (`flyFlakLook`; `-TheaterAirFlakLook` / `-TheaterAirNoFlakLook`): lays
+   Content/Effects/battle-fx-air-flak.json over both kits before they begin (pass 2's air_flak medium and light rows and
+   their linger): a 37 mm's smaller grey puff, a 20 mm's small one, each thinning sooner; the heavy burst and its 25 s
+   hang as they were. The kit's AirFlak draws a kind without its row as heavy, so without the overlay nothing changes.
+   **Gun smoke trails** (`flyGunSmoke`; `-TheaterAirGunSmoke` / `-TheaterAirNoGunSmoke`): lays battle-fx-air-guns.json.
+   Off, each third round's smoke was a round puff of alpha 0.07 to 0.1, some 30 m apart: unseen in the preview. On,
+   within smoke_within_m (400 m) of the eye every round of a heavy machine gun or cannon smokes and every second round of
+   a rifle-calibre gun (smoke_every_near), each puff drawn back along the gun's path (AirRow::SmokeSmear, Bit.Smear) so
+   the puffs join into one thin grey line from the muzzle, thin there (smoke_r0_m) and widening (smoke_r1_m), alpha
+   0.26 to 0.4; past 400 m as before. The flash, the one-in-five tracer and the cannon's burst on the strike are
+   unchanged.
+   **Falling cases** (`flyGunCases`; `-TheaterAirGunCases` / `-TheaterAirNoGunCases`): lays battle-fx-air-cases.json:
+   spent cases and links from the wing guns' chutes seen out to 90 m (was 60), never under 1.6 px, glinting more; a
+   bomber's hand-held waist gun (Fx.Text "hand") is sent as "<kind>/kept" and throws none (AirRowOf: the row's own,
+   without cases or links), as its cases fell to the floor inside.
+   The log: with any of the five on, "Air battle: "Varied shoot-downs" (flyFallLooks) on; ..." names each; with all off
+   the log is as it was. The overlays are loaded by FBattleEffects::LayOver, so the Mac must have the three JSON files in
+   Content/Effects (they are plain files, no .uasset).
+   Cost: the flak rows add at most one burst and a few splinter hits per loss to flak (a handful a battle). The gun
+   smoke is the cost: near the eye about three times the puffs a gun laid (an eight-gun fighter firing about 100 alight
+   instead of 30), each a little longer-lived; they are the first thing the kit sheds when its room fills (RoomGate at
+   four fifths of MaxPuffs), so the worst frame is bounded as before, but a dogfight close to the eye on the MacBook Air
+   is where to look. The cases: more drawn between 60 and 90 m, shed at three fifths full as before.
+   The cloud tests (run.sh): every battle with the rows off is today's report to the byte apart from the wall-clock
+   lines; flak-kills (Tools/air_show/flak_kills_recording.py makes Bremen with every second bomber loss given to flak)
+   runs with both core rows on (AIR_SHOW_FLAK_HITS=1 AIR_SHOW_FALL_LOOKS=1): each loss to flak not under a ship's guns
+   is seen hit, its splinters on her airframe, a burst beside her and its dispatch saying flak; each fall carries a look
+   0 to 3 and the bombs aboard where the battle says. The pictures are tools/battle-fx/preview (`FX_FLAK_KIND=light`
+   for the flak rows) and the combatfx notes folder.
+   Look for (`-TheaterAirBattle=bremen-b17` with all five on, then `-TheaterAirNoFallLooks -TheaterAirNoFlakHits
+   -TheaterAirNoFlakLook -TheaterAirNoGunSmoke -TheaterAirNoGunCases`): the log line; a B-17 hit by flak, the burst
+   beside the engine that then burns and the dispatch "Flak: ..."; two explosions that differ, a bigger one with bombs
+   aboard; a wing coming off with its shower of panels; a fighter firing close, a grey line streaming back from each
+   wing's guns, cases falling from under the wings; light and medium flak small and grey. Frame times in a dogfight
+   close to the eye against the off run.
+85. **Far airscrews a faint blur** (release 2; Brian, 27 November 2026 01:23:16Z: "yeah the far propellers don't move
+   and dont look good"; his picture of the Overview showed each far B-17's airscrew as a big solid disc with a yellow
+   rim). What draws those discs: past 300 m from the eye (450 going out) every aircraft is a copy of its far shape
+   (FMiniatureMesh's far mesh, AirParts::ShapeOf, StillOf, the copies' instanced mesh), all on the aircraft's own solid
+   ink (M_MapSurface). The newer models' far meshes carry their modeller's blur disc, painted blur (3A3A36) with a ring
+   of blur_tip (D9B224 yellow on the American and British ones, B4281F red on the Japanese), and the solid ink draws it
+   as a solid disc (the file's "clear" is not read), the blades standing still behind it. That is the base's drawing,
+   in every build played (a15b57beb, before "Turning airscrews"; that commit is not in this repository, and the far
+   path is the same in this branch's base) and in the next one with the row `flyPropSpin` off; and with that row on
+   whenever M_ScrewHaze is missing. It is not that row's drawing (its haze is grey, 222224, with no yellow), so this is
+   a row of its own and that one is left as it was. On the finer B-17 the solid disc stands 108 levels of 255 off the
+   sky at 434 m and 91 at 832 m, its rim 16 and 12 levels redder than blue on the disc's mean (the cloud test's own
+   painter, 1,008 pixels a radian, the disc 8.2 and 4.3 pixels across). And close to, on her near shape, each hub's 84
+   painted marks (decal and decal_rim, 42 and 42, about half the radius out on each blade) stayed where they were when
+   the blades were taken out to turn as the disc: standing still in the turning disc, with "Turning airscrews" on or
+   off. The Wellington has the same, on two hubs. Looks only: nothing the rules count reads it.
+   How: AAirBattle::PropBlurOn reads the Battle rules card's **Far airscrews a faint blur** (FLandLive's rule
+   `flyPropBlur`; its key begins "fly" so that FLandLive::Start passes it over; never sent to the land rules) once a
+   battle, beside PropSpinOn, as its first shape is made. On, every shape is kept under a key of its own (`|blur`), and:
+   - its far shape loses its blades and its blur disc as "Turning airscrews" takes them (AirScrew::StripScrews,
+     TakeFarScrews; the far machinery of that row runs with either row on: ScrewHazeInk, FarScrews for one on its own
+     mesh, a feathered bomber's own mesh with its blades standing, the sort against the clouds), and the copies draw
+     each airscrew as a faint grey disc in their place (AirScrew::MakeBlurDisc: the haze's rings and 288 triangles,
+     colour 28282A, alpha 0/30/42/0 out from the boss, the tips' band a little stronger) on M_ScrewHaze. It stands 6.3
+     and 5.7 levels off the sky at 434 and 832 m (that row's haze 12.5 and 11.5), red and blue within a level: a grey
+     shimmer at most, no yellow. Without M_ScrewHaze the log says so once and the far shapes stay as before.
+   - its near shape loses the marks inside its discs with the blades (AirScrew::BladeDecals: the finer B-17's 336, the
+     Wellington's 168, every mark either carries; no other aircraft has any, and no far mesh has a mark in a disc).
+   - its near discs (the old disc, or "Turning airscrews"' smear with that row on too) carry the tips' own paint as a
+     faint arc behind each blade, turning with it (AirScrew::MakeTipArcs, 384 triangles, alpha at most 100 of 255 just
+     behind the blade, a faint ring between): the paint read from the file (AirScrew::TipColour: blade_tip, else
+     blur_tip, where the near mesh paints it: C9A030 on the finer B-17 and the Wellington, yellow on the Dauntless,
+     Devastator, Hellcat, Hurricane, Mustang, Spitfire, Warhawk and Wildcat, red on the Betty, Kate, Nell, Val and Zero;
+     none, no arc, on the rest, the Bf 109 and Fw 190 among them), made linear as the aircraft's own ink makes it
+     (Power 2.2), since the airscrews' ink takes a colour's bytes as light. On the old disc the tips' band is 7.4, 5.7
+     and 3.6 levels toward the paint at 50, 150 and 280 m, no pixel moved more than 24 by it; only the near shape has
+     it (under 300 m), never the copies.
+   The near smear stays "Turning airscrews"' alone; both rows on, the far disc is this row's.
+   `-TheaterAirPropBlur` on for a run, `-TheaterAirNoPropBlur` off, `-TheaterRulesFlip=flyPropBlur` clicks the card's
+   switch.
+   The cloud test: Tools/air_show/air_prop_blur_test.cpp in run.sh (every aircraft in Content/Models and Old: the marks
+   found and nothing painted blade, blur or mark left standing in a disc with the row on; no mark in a far disc; the
+   tips' paint as filed; the far disc against today's solid one and against the haze at 434 and 832 m; the tips' arc
+   seen and faint at 50, 150 and 280 m on the old disc and the smear, and turning; the Unreal side's lines from their
+   source). air_prop_spin_test's lines for the far guards now read the shared ones ("either row on"). The row off was
+   proved on the plain C++ side: the base's and the head's air_screw_test, air_prop_spin_test and the light test built
+   with AIR_LIGHT_SCREWS give the same output (AirScrew's additions are new functions only, and PaintKinds' new Decal
+   list is read by nothing else); the Unreal side is read from its source, and the Mac's run 1 below against a build of
+   the branch's base is the real proof.
+   The Mac's run (build_content.sh first, for M_ScrewHaze): the Bremen raid with the finer B-17, the Overview and a ride:
+   1. `-TheaterAirBattle=bremen-b17 -TheaterAirB17Fine -TheaterAirTimeEye=both -TheaterAirNoPropBlur`
+   2. `-TheaterAirBattle=bremen-b17 -TheaterAirB17Fine -TheaterAirTimeEye=both -TheaterAirPropBlur`
+   3. stills by hand: `-TheaterAirBattle=bremen-b17 -TheaterAirB17Fine -TheaterAirPropBlur`, and the same with
+      `-TheaterAirPropSpin` too.
+   Pass: run 1 as before (the picture and the log); run 2's "time eye" frames a second within 1 of run 1's, the log
+   "far airscrews a faint blur: on" with M_ScrewHaze. By eye (a still each, for the art director): at the Overview no
+   solid disc and no yellow rim on any B-17, a faint grey shimmer at each engine, or none; close to, no marks standing
+   still in a turning disc, a faint yellow arc at the tips that turns; a bomber crossing 300 m with no jump that
+   catches the eye from the near disc's faint arc to the far grey disc; no grey checkered discs (M_ScrewHaze missing
+   on a copy). The grey and the alphas are the
+   cloud painter's guess of how M_ScrewHaze lights them; the Mac's eye is the judge, and BlurRgb and BlurAlpha
+   (AirScrew.h) are the numbers to turn.
+   Mended after review (the test only; no game code changed, the row off as before): the cloud test's check that the
+   tips' arc turns measured the arc laid over the disc, and the disc changes the tips' band by itself when it turns, so
+   it passed with the arc standing still or drawn as an even ring. It now turns the arc alone over the sky (its band
+   changes 2.7, 1.3 and 0.4 levels a frame at 50, 150 and 280 m; a still arc 0, an even ring 0.11 at most), checks that
+   round its ring the arc is strongest just behind each blade (alpha 85 against 19, falling once a blade), and reads from
+   AirBattle.cpp that the arc is laid into the turning disc's own section 0. And B1's rule that no blade mark is left
+   standing was the test's own copy: the test now also reads the game's lines (the marks looked up by the triangle, the
+   near shape's keep test with `!bMark`). Each new check fails on a broken copy and passes on the branch.
+
+   **The blade marks mend (a fault in his game, no row; 27 November 2026).** The art director's P48 stills of the close
+   B-17 (r2-play c6eb5a021, the same on his Play icon) showed a red disc in a white ring on her lower fuselage under the
+   wing root and two small red marks under the chin. They are the makers' marks painted on each airscrew blade (paints
+   decal 9E3A2F and decal_rim CFCABA, 84 triangles a hub on the finer B-17 and the Wellington; the only red-and-white
+   paint in B17Fine.json, all of it inside the four airscrew discs). The near shape has taken its blades out to turn as
+   a disc since release 1.5, whatever the rows, but left the marks behind, standing still about half the radius out.
+   Mend: TakeScrews finds the marks (BladeDecals) always and drops them with the blades; only the tips' arc waits for
+   "flyPropBlur". With the row off the near B-17 and Wellington lose those 672 still triangles and nothing else; every
+   other aircraft carries no mark and is drawn as before. Test: air_prop_blur_test's "the blade marks mend" (the marks
+   found before the row's test, the tips' paint inside it; fails on the old lines). The Mac's still to judge it: a close
+   B-17 at the P48 nose-art eye, engines turning, no still red disc anywhere on her.
+64. **Oil and fuel at the hit, and contrails** (release 2; Brian, 26 November 2026: more of a film's dramatic detail in the
+   battles). The scene side of two of the effects kit's air parts (the effects thread's fe0997e89, on its line
+   d1e18fa5f: AirHit's Part, kit row `air_hit.spurt`; VapourMove and VapourStop, kit row `air_vapour`; both off in the
+   kit's recipe and turned on only by the overlays the rows lay). Every new call into the kit is guarded with requires(),
+   as AirParts::TrailStart is: on a kit without them the scene builds and the calls do nothing. Looks only: nothing the
+   rules count reads either row. Number 62 was skipped: 61 and 63 are other branches' and 62 may be held.
+   - The row **Oil and fuel at the hit** (FLandLive's rule `flyOilFilm`, off; `-TheaterAirOilFilm` on for a run,
+     `-TheaterAirNoOilFilm` off). On: the Hit case of PlayEffects hands the kit the strike's own Part (fuel, oil, coolant,
+     skin: the flight core's Fx Part) through AirParts::AirHit, and battle-fx-air-spurt.json is laid on both kits
+     (Effects and GroundFx) before their Begin: fuel a torn white vapour whipping back past the tail, oil a thin brown
+     spray, coolant a white glycol puff. Off: no Part, nothing laid, the call as it always was. The windscreen's oil film
+     and the cowling's smears are to join this row later.
+   - The row **Contrails** (`flyVapour`, off; `-TheaterAirVapour`, `-TheaterAirNoVapour`). On: battle-fx-air-vapour.json
+     laid on both kits; in Draw's plane loop, before it parts near shapes from far copies, every aircraft shown, not
+     falling, not on the ground, whose PlaneOut::Vapour is over 0 goes to the air's kit's VapourMove each frame: its place
+     and velocity, Vapour as the strength, its live engines (AirShow::ShapeOf, placed as Show::Local places a point, a
+     dead one left out, at most four), the laid sky's cover (AirSky::Day::CoverLaid: the kit's stand-in for humidity) and
+     its span. One that trailed the frame before and does not now is told VapourStop once. The scene holds only the last
+     frame's keys (in the battle's state), so a replay's clock sought back and a new battle leave nothing stale; the kit
+     drops its own pieces laid after the moment.
+     How Vapour is made (unchanged): AirShow.cpp's PlaneOut, `clamp((Z - TrailM) / 600, 0, 1)`, 0 falling, gone, on the
+     ground or with every engine dead; TrailM is the day's height from AirFeed::TrailHeight (by the weather zone, month and
+     latitude: north Europe 4,600 m in winter, 6,100 m spring and autumn, 7,600 m summer; the tropics and subtropics
+     9,000 m; elsewhere 6,000, 7,300, 8,500 m), with the historian. Before this row nothing in the scene drew it (the
+     flight core made it for the kit's trail to come), so nothing is drawn twice.
+     `-TheaterAirTrailM=<metres>` (development only, no row) puts the day's height for a run in place of the table's
+     (0: no trails); the log says both.
+   For the Mac: see the branch's NOTES (air-r2-fxparts) for the legs; the bar is 45 frames a second over the worst 5 s.
+91. **The aircraft's looks of 11 December** (release 2; Brian, 11 December 2026, after a raid on his Play build: "The
+   B-17s ... propellers wouldn't spin when flak was going on", "instead just round circles", "The B-17s didn't have nose
+   art", "None of the planes also showed bullet holes or damage when they got hit", "I also want the bombers at high
+   altitude to have white vapor trails", "the round logo on the british plane was bigger than the wing", "swedens wing
+   logos are wrong. it should be their color blue with the 3 gold crowns"). Branch air/planelooks; the plain arithmetic
+   in Battle/AirLooks (built by the cloud test as the game builds it); each look behind a row of its own, keys beginning
+   "fly" (never sent to the land rules), shipped ON in Release2Ship.cpp, off = as before to the byte. Looks only: nothing
+   the rules count reads any of them.
+   - **Airscrews a soft blur close to** (`flyPropSoft`; `-TheaterAirPropSoft`, `-TheaterAirNoPropSoft`). His four black
+     discs were the modeller's blur disc drawn solid on the aircraft's own ink: a far shape (a B-17 past the eight finer
+     ones near the eye draws hers even at 90 m), whose blur is stripped only with `flyPropSpin` or `flyPropBlur` on and
+     M_ScrewHaze loaded. On: the near disc is MakeDisc's near disc recoloured, grey 46 (as light) at alpha 0.07 between
+     the arcs and up to 0.45 just behind each blade (the smear: 8 at up to 0.85); a shape whose airscrews cannot be
+     turned (near: none found; far: neither row, no M_ScrewHaze, or its far screws not its near ones) loses its blur
+     triangles all the same (AirParts::TakeBlurOnly, AirLooks::BlurOnly: every corner a blur paint), its blades standing
+     still. `flyPropBlur` (item 85) ships ON too, a new key so no card flip of his holds it off.
+   - **Nose art painted on the skin** (`flyNoseArtSkin`, with `noseArt` shipped ON again). P48's grey chequer was
+     M_TallyMark's picture not reaching its ink (M_TallyMark is not in the repository). On: each painting is cut into
+     cells on its panel (AirLooks::PaintPanel: about 2 cm, at most 16,000 a side, the B-17's 2.7 m2 panel at 3.4 cm), each
+     cell the painting's average there, clear cells left out, a vertex-coloured mesh on PlaneInk; no picture, no
+     M_TallyMark. The paintings and their names are the modeller's own (Content/Data/NoseArt).
+   - **Bullet holes on every aircraft near you** (`flyHitSkin`). M_HitMark is not in the repository either, and the
+     decals went only on a near shape (the eight finer B-17s at most), never on the copies. On: each counted strike's
+     soot (her paint darkened, drawn out toward the tail), torn bare metal and near-black hole (a star for a shell) is a
+     small mesh on PlaneInk (AirLooks::LayStrike, 4 to 10 mm off the skin), on whichever shape she is drawn with, laid
+     again when she changes shape; the nearest 16 struck within 400 m are held off the copies. Smoke, glycol, fuel and
+     fire trails were already the flight core's; `flyOilFilm` (item 64) ships ON for the spray at the hit.
+   - **Wing marks lie on the skin** (`flyMarkFit`). Every mark's size is its real one (the Spitfire's upper roundel 56 in
+     across on a 1.89 m chord), and none overhangs its wing in plan (228 marks, every model, near and far); but each is a
+     flat disc at its middle's tangent, and on a cambered wing its front rim stood 6.5 cm off a Spitfire's skin, 18.5 cm
+     off a Lancaster's: seen from behind and above, past the wing's crest. On: each flat mark's points are moved along
+     its facing onto the skin under them (AirLooks::Drape, the model's own triangles), the middle's own small lift kept.
+   - **Contrails** (`flyVapour`, item 64) ships ON, with a hold: a bomber that has begun trailing keeps a faint trail
+     (strength 0.05) down to 150 m under the day's height, so one flying at the height does not blink.
+   - **Sweden's crowns** (a plain fix, no row). The battle never set close marks, so a Swedish aircraft wore the map's
+     hand-drawn yellow disc with blue to 0.82 and no crowns. ShapeFor now builds with UnitTable's close marks, as the
+     parade does (Sweden is the only "as built" country, so no other mark changes): three yellow crowns, two over one,
+     each with a narrow black edge, on the blue in a yellow ring; under the wings (tops toward the leading edge) and on
+     the fuselage, the upper wings only from December 1944 (hhogman.se, Swedish markings: Go 248/1940, A65/1944).
+   The cloud test: Tools/air_show/air_looks_test.cpp in run.sh (AIR_LOOKS_PICTURES=1 for the before and after sheets).
+   The Mac (build without build_content.sh, as Play does): the Bremen raid with the finer B-17, `-TheaterAirBattle=bremen-b17`;
+   the log says each row "on"; stills: a B-17 at 50 to 150 m with engines turning (grey see-through discs, faint arcs that
+   turn, no black disc), the Overview (no solid disc), her nose close (a painting, no chequer), a struck bomber at 100 to
+   400 m (holes and soot), a raid over the trail height (four white trails a bomber), a Spitfire from behind and above
+   (no rim past the leading edge), and a Swedish aircraft from below (crowns).
+92. **The camera after Brian's play of 11 December 2026** (the camera helper, branch air/camera; his items 13, 14, 15
+   and 25). Five rows of the Battle rules card (FLandLive, a block of their own after `flyBoxKeep`), each usable
+   without the others, each read once as a battle opens (AAirBattle::CameraRowsRead, Battle/AirBattleCamera.cpp, after
+   LogRows in BeginReplay and BeginLiveCall), never sent to the land rules; looks only: nothing the rules count reads
+   any of them. All shipped ON (Release2Ship.cpp). With a row off its part is never called or returns at once, and the
+   scene is as it was: the cloud goldens of run.sh are unchanged (their new switches, AirShow::Show::SetNoStall and
+   the probe's AIR_PACE_EASE and AIR_NO_STALL, default off). One log line as a battle opens, "Air battle: the camera's
+   rows: ...", only with one of them on.
+   **The clock eases between its speeds** (`flyPaceEase`, item 14, "The planes were skipping around"; `-TheaterAirPaceEase`,
+   `-TheaterAirNoPaceEase`). AirDesk::Clock::Step runs x10 until the formations meet, then the player's pace (x1 at the
+   board's scale 2 is 0.5 battle seconds a real second): a twentyfold step between two frames, every aircraft's speed
+   across the picture changing at once, and the strategy camera, eased on its aircraft, swinging on past them; the same
+   back to x10 as the fight winds down. On, Tick runs AirDesk::PaceEase on Step's answer: the pace follows the asked one
+   no faster than twentyfold a real second on a log scale (5% a frame at 60 fps, 35% on a 100 ms Mac hitch); held is
+   held at once, and off held the asked pace at once. Some 2.5 battle seconds more pass in the real second after the
+   meeting than at x1. Probe (the raid's minute on the game's own clock, fed live): the strategy camera's bombers off
+   their place at most 23.8 px to 6.1 at 60 fps, 23.6 to 5.3 on the Mac's pacer.
+   **No fighter stops in the air** (`flyNoStall`, item 14; `-TheaterAirStallMend`, `-TheaterAirNoStallMend`). A fighter on
+   its firing run whose target went down that step broke off with no flying that step: it stood still in the air one
+   frame, then went on (the flight core's PilotFight, Phase::Run). On (AirShow::Show::SetNoStall), that step is flown on
+   as it was flying, and it breaks from the next. Probe peaks (place HI, 60 fps x1, replayed): Bremen's Fw 190 1.47 m to
+   0.05, Oahu's P-40 1.22 to 0.05, Midway's Zero 1.28 to 0.05; such frames 4, 5 and 6 to none.
+   **A squadron you follow stays followed** (`flyFollowKeep`, item 13, "when I was trying to watch one squadron, it would
+   jump to another one randomly"; `-TheaterAirFollowKeep`, `-TheaterAirNoFollowKeep`). What jumped, from the code: in the
+   close view the next aircraft of the squadron ridden inside a fuel ball's reach, or its only one left the one cut
+   from, gave the view to any aircraft of his side (ChooseRide) while the plate still named his squadron; a squadron
+   wiped out let go silently; a single click picked the formation nearest within 60 px of it (TagUnder's fallback),
+   a double click its leader, not the aircraft clicked; in the strategy view a click on the sky emptied the hand and
+   the camera went to the fight, and the enemy's squadrons could not be followed at all. On: the squadron clicked, his
+   or the enemy's, is followed (FAirBattleState::Watch) in the strategy view and in the close view (AirDesk::KeepRide:
+   the next of it clear of every ball, else the one ridden kept while it flies, the eye standing off the ball) until he
+   clicks another, presses Esc (its plate says so: "FOLLOWING ... · ESC TO LET GO") or it has none left up: then the
+   note says so and the camera takes the nearest squadron of its side and kind (AirDesk::NearestSquadron, GoneWords).
+   A click takes a squadron only on its tag as drawn, or in the close view on one of its aircraft (that one ridden); a
+   double click rides the aircraft under it; the sky clicked empties the hand, the camera stays. Leaving the close view
+   follows the squadron ridden.
+   **The defence climbs in the opening** (`flyClimbShot`, item 15, "no fighters are ever shown"; `-TheaterAirClimbShot`,
+   `-TheaterAirNoClimbShot`). In a campaign raid the raider's view hides the defence until it is seen, so the flyover
+   found no guard and showed the raid and the target (9.5 s). On, where the board's place.starts has defending fighters
+   up as the battle opens and none is seen yet, a third shot of 3.5 s (AirDesk::Flyover::BeginClimb, Climbers): a
+   squadron of the defender's main fighter (place.models) in its nation's formation of the month (fours: German,
+   Finnish, RAF from mid-1941, American from 1942, Soviet from 1943, Japanese from 1944; else vics), climbing at 15 m/s
+   on an 80 m/s path from the start nearest the target, its band (or just under the cloud's base where its band is in
+   the cloud) toward the raid, seen from its right rear quarter (35 degrees off its tail) and 10 degrees above, so the
+   wings read as wings (from astern and below they were edge-on); from 25 degrees under them, the cloud's base over
+   them, when their climb would take the eye into it. Staged: drawn only in its shot (Draw adds them, keys from 900000; hidden with the shot), never counted. Set pieces: Bremen and Oahu
+   (defence on the ground) and Midway (its guard seen) unchanged.
+   **Click an aircraft to fly with it** (`flyLockOn`, item 25, "if you click on a plane it locks on to it and you can
+   follow around it with a 360 view. if you click off it then you can move around again"; `-TheaterAirLockOn`,
+   `-TheaterAirNoLockOn`). In the strategy view a click on an aircraft (not a tag; AirDesk::PlaneAt on each one's spot,
+   its half span on the picture, at least 14 px) puts the eye on Battle/FreeEye's boom about it: from where the eye
+   stood, gliding to four spans behind and 12 degrees above; drag turns it all the way round (and from under it to
+   straight down), the wheel draws it from 6 m to 3 km, the eye never within 1.2 spans of it nor 20 m over the ground;
+   the lens the strategy camera's 55 degrees across. Its label under it (AirDesk::LockLabel: type, squadron, and its
+   ace's name in his group's lead), a plate top right with the keys. Shot down, the eye stays on the fall 4 s, then lets
+   go; a click on the sky or Esc lets go, the eye gliding into the strategy view in 0.8 s (on the aircraft's squadron
+   with the follow's row on); a click on another aircraft glides to it; C or a double click rides it.
+   The cloud tests (run.sh): air_camera_test (every part against the old way it replaces, on the raid's minute and every
+   recording) and air_smooth_probe's checks with AIR_PACE_EASE=1 and AIR_NO_STALL=1. Unreal-only (not compiled in the
+   cloud): AirBattleCamera.cpp (new), and AirBattle.h, AirBattle.cpp (Tick, Draw, AimEye, Orbit, Zoom, PlaceTags, PickAt,
+   RideAt, RideOn, Press), AirBattleScreen.cpp (Esc, the two plates), AirBattleState.h, LandLive.cpp, Release2Ship.cpp.
+   Look for on the Mac: a live campaign raid with the defence up (its third shot, the Spitfires climbing, framed); the
+   meeting, the clock dropping from x10 with no leap; following a squadron through the fight, a click on the sky, its
+   last aircraft shot down; a lock on a bomber and on a fighter, a full turn round each, zoom in to the clearance and
+   out, one followed down; each row off (`-TheaterAirNo...`) as before.
+**The air rules rows in the scene (the air rules helper, release 2; Brian's list of 11 December 2026, items 19, 21 and
+22).** Three rows of the Battle rules card change what the rules count, not only what the scene shows: "Fighters fly in
+their real units" (flyRealUnits), "Every battle has its day" (flyDayLuck) and "Aces and veteran crews" (flyAces), off
+on the card, ON in Release2Ship.cpp. AAirBattle::BeginLiveCall tells the rules all three before a battle in the air
+opens (TC.airRules; with all off nothing is sent that the rules read, and the log is as it was). What the scene does
+with what they send (nothing of it is in any recording today, so every golden stands):
+- A fighter group's squadrons (view extra.squad, AirFeed into Group SquadOf and SquadNames): SlotOf lays the group as
+  squadrons of SquadOf models, the second to the right, a little back and stepped up, the third to the left and higher,
+  the next three behind, instead of boxes of 20. A Gruppe of 40 at Bremen is three Staffeln of seven models.
+- A box's veteran crews still flying (extra.vets) and a fighter group's ace (extra.ace, item 44) on its desk tag:
+  "41 aircraft, ace Hptm. Werner Wendt (22)", "16 aircraft, 5 veteran crews".
+- The rules' lines 'air:day' (the cloud, a controller, a rendezvous, the leaders), 'air:ace' (an ace scores or falls)
+  and 'air:vet' (a veteran crew's gunners score, or the crew goes down) are dispatches like any other.
+- An ace's painted aircraft (item 44: his group's first) flies while the rules say he lives: PickToFall gives every
+  other loss of his group to another of its aircraft while another is left. The loss the rules say was his (air:lost
+  extra.aceDown, his name; the rules make it take a model) takes his aircraft, even on its way home, so it goes down
+  when, and only when, the dispatch says he did. The models each group loses are the same as without an ace
+  (air_ace_fall_probe in run.sh, which gives an ace to every fighter group of each recording: Bremen, Oahu and Midway,
+  where two of the nine groups' first aircraft fell for a common pilot's loss before). Look for, with flyAces on in a
+  campaign raid against a group with a record: his marks never go down with an aircraft unless the dispatch names him.

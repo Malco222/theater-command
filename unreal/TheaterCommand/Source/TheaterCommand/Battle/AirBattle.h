@@ -7,6 +7,7 @@
 #include "AirBattle.generated.h"
 
 class AAirStage;
+namespace AirLooks { struct Coloured; } // (Battle/AirLooks.h: a painted nose art panel, the row flyNoseArtSkin)
 class UTexture2D;
 class ACampaignEnvironment;
 class ACampaignMapActor;
@@ -252,8 +253,16 @@ private:
 			int32 Kind = 0;
 			int32 Turn = 0;
 			TWeakObjectPtr<UDecalComponent> Decal;
+			/** (the row "flyHitSkin") her paint where it lies, taken from the skin it was laid on, for its soot */
+			FColor Skin = FColor(80, 82, 60);
 		};
 		TArray<FMark> Marks;
+		/** (the row "flyHitSkin", Battle/AirLooks.h) Her strikes laid as a mesh of their own on her own ink, near shape or
+		 * far, and how many it holds (rebuilt when more are laid on her skin); and which shape her strikes were laid on (0
+		 * near, 1 far, -1 none yet: when she is drawn with the other, each is laid again on that one's skin). */
+		TWeakObjectPtr<UProceduralMeshComponent> StrikeSkin;
+		int32 StrikeSkinLaid = 0;
+		int32 StrikeSkinShape = -1;
 		/** Its ace's victories painted on its side (AirBattleTally.cpp), made once when first near the eye; tried says
 		 * it was looked at, painted or not. */
 		TWeakObjectPtr<UProceduralMeshComponent> Tally;
@@ -340,6 +349,11 @@ private:
 	 * its skin; taken up again from the others. */
 	void DrawMarks(const FVector& EyeAt);
 	static constexpr double MarkNearM = 400.0;
+	/** (the row "flyHitSkin") The struck aircraft within MarkNearM of the eye, the nearest MostMarkHeld, kept on their own
+	 * meshes and off the copies, so that their strikes show on their far shape too (DrawMarks, read by Draw next frame). */
+	TSet<int32> MarkHeld;
+	static constexpr int32 MostMarkHeld = 16;
+	bool bStrikeSkinLogged = false;
 	/** An aircraft's decals taken up (it has gone far, out of sight, or is made again). */
 	void LiftMarks(FPlaneMade& Made);
 	/** The aircraft flying that has been struck the most, a cannon shell's tear weighed as three rounds and a heavy
@@ -458,8 +472,30 @@ private:
 	int32 NoseArtLogged = 0;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> NoseArtInk;
+	/** M_TallyMark itself: each painting's ink is made from it, one step from the material (not from NoseArtInk). */
+	UPROPERTY()
+	TObjectPtr<UMaterialInterface> NoseArtBase;
+	/** The first painting laid in a battle reports how its picture reached its ink (the grey chequer hunt). */
+	bool bNoseArtChecked = false;
 	UPROPERTY()
 	TMap<int32, TObjectPtr<UTexture2D>> NoseArtPictures;
+	/** (the row "flyNoseArtSkin", Battle/AirLooks.h) A painting's own pixels (RGBA, rows from the top), read once (none kept
+	 * for one that cannot be read), and each panel side painted from it, by the panel's model and side and the painting
+	 * (AirLooks::PaintPanel, in the file's frame, metres): laid on a bomber's own ink, never a picture. */
+	struct FNoseArtPixels
+	{
+		int32 Width = 0, Height = 0;
+		TArray<uint8> Rgba;
+	};
+	TMap<int32, FNoseArtPixels> NoseArtPixels;
+	TMap<FString, TSharedPtr<AirLooks::Coloured>> NoseArtPainted;
+	/** The first painting laid on the skin in a battle reports it, once. */
+	bool bNoseArtSkinLogged = false;
+	/** One painting's pixels, read once (Width 0 for one that cannot be read). */
+	const FNoseArtPixels& NoseArtPixelsOf(int32 Number);
+	/** Each cell of a painted panel about this across: about 50 cells over the finer B-17's 0.61 m panel (coarser on a
+	 * panel that would need more than AirLooks::PaintMostCells: the B-17's 2.7 m2, 3.4 cm). */
+	static constexpr double NoseArtCellM = 0.02;
 	/**
 	 * The groups' earned colours (release 2; Brian, 25 November 2026 03:27Z: "unique colorings or markings like the
 	 * tuskegee airmen"): a group the rules say has earned colours (the board's place.corpsMarks, by its corps: its nation's
@@ -605,11 +641,32 @@ private:
 	 * is read, made or drawn otherwise.
 	 */
 	bool PropSpinOn();
+	/**
+	 * The Battle rules card's "Far airscrews a faint blur" (rule "flyPropBlur", -TheaterAirPropBlur; Brian, 27 November
+	 * 2026 01:23:16Z, "yeah the far propellers don't move and dont look good", his picture each far B-17's airscrew a
+	 * solid disc with a yellow rim): read once a battle, with PropSpinOn, into its state's PropBlurOn. On, every shape is
+	 * kept under its own key ("|blur"): its far shape loses its blades and its modeller's blur disc as PropSpinOn's does,
+	 * and the copies draw each airscrew as a faint grey disc in their place (AirScrew's MakeBlurDisc, on ScrewHaze;
+	 * without it the far shape stays as before); close to, the blades' painted marks go with the blades and the tips'
+	 * paint is a faint arc on the turning disc. Either row on, the far machinery of "flyPropSpin" runs (ScrewHazeInk,
+	 * FarScrews, a feathered bomber's own mesh, ResortScrews); the near smear stays "flyPropSpin"'s alone. Off: nothing
+	 * is read, made or drawn otherwise.
+	 */
+	bool PropBlurOn();
+	/**
+	 * The Battle rules card's "Airscrews a soft blur close to" (FLandLive's rule "flyPropSoft", the aircraft's looks of 11
+	 * December 2026, Battle/AirLooks.h), read once a battle with PropSpinOn into its state's PropSoftOn (needs DiscInk).
+	 * On, every shape is kept under a key of its own ("|soft"): close to, each airscrew is AirLooks::MakeSoftDisc, a
+	 * see-through grey blur with faint arcs behind its blades, in place of DiscOf's disc or "flyPropSpin"'s near-black
+	 * smear; and a shape whose airscrews are not turned (near: not found; far: not taken out) loses its modeller's blur
+	 * disc all the same (AirParts::TakeBlurOnly), so that no airscrew is ever a solid disc. Off: as before, to the byte.
+	 */
+	bool PropSoftOn();
 	/** The far airscrews' haze (M_ScrewHaze: M_Highlight's look, usable on the copies), made when the row is first read on;
 	 * null where the content has none (the far shapes then keep their blades, as with the row off; the near smear stays). */
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> ScrewHaze;
-	/** The haze's ink while the row is on this battle, else null. */
+	/** The haze's ink while the row (or "flyPropBlur") is on this battle, else null. */
 	UMaterialInterface* ScrewHazeInk() const;
 	/** The airscrews' see-through sort against the clouds, as the air fight's effects (AirFxMesh): 0 seen from over the
 	 * clouds' base, -30 from under it, behind every cloud between. */
@@ -1012,6 +1069,42 @@ private:
 	int32 TagUnder(const FVector2D& Pixel) const;
 	/** The close view on, riding aircraft Key of squadron Group, chosen by him (kept until he steps or it is gone). */
 	void RideOn(int32 Group, int32 Key);
+	// ---- The camera (11 December 2026, Brian's items 13, 14, 15 and 25 after his play of a 3D air battle; the camera
+	// helper, Battle/AirBattleCamera.cpp). Each behind its own row of the Battle rules card, read once as a battle opens;
+	// with a row off, its part is never called, or returns at once, and the scene is as it was. ----
+	/** The camera's rows read into the battle's state ("flyPaceEase", "flyNoStall", "flyFollowKeep", "flyClimbShot",
+	 * "flyLockOn"; FLandLive::RuleNow), the flight core's SetNoStall with them; one log line when any is on. */
+	void CameraRowsRead();
+	/** A single click, with the lock's row or the follow's on: true when the camera took it (an aircraft flown with or
+	 * let go, a squadron followed, the sky clicked), so PickAt does nothing more; false, the old pick. */
+	bool PickCamera(const FVector2D& Pixel, bool bAdd);
+	/** A double click, with the lock's row or the follow's on: true when the camera took it (the aircraft under it ridden,
+	 * or with the follow's row the squadron whose tag is drawn there, never the nearest formation's within 60 px). */
+	bool RideCamera(const FVector2D& Pixel);
+	/** A tag as drawn under the pixel (TagUnder's first half: never the nearest formation's): -1 none. */
+	int32 TagBoxUnder(const FVector2D& Pixel) const;
+	/** The aircraft drawn under the pixel, flying and shown (AirDesk::PlaneAt on each one's spot): its key, -1 none. */
+	int32 PlaneUnder(const FVector2D& Pixel) const;
+	/** The row "flyLockOn": the eye on a boom about aircraft Key (FreeEye), its label made; a second aircraft is a skip. */
+	void LockOn(int32 Key);
+	/** Let go of the aircraft flown with: the eye glides back into the strategy view (LockGlide), on its squadron with
+	 * the follow's row on. Why, for the log. */
+	void LockLetGo(const TCHAR* Why);
+	/** The lock dropped at once, no glide (a ride, a cut as every ride is). */
+	void LockDrop();
+	/** The locked view's frame (AimEye, before the close view): false when nothing is locked, or it has just let go. */
+	bool AimLock(double Real);
+	/** The glide from the lock's last eye into the strategy view's (From looking at Look), at the end of AimEye. */
+	void LockGlide(double Real, const FVector& From, const FVector& Look);
+	/** The lock's label's place on the screen, under its aircraft (PlaceTags). */
+	void CameraTags();
+	/** The row "flyFollowKeep" in the strategy view: the squadron followed (Watch) still up, else the nearest (FollowOn). */
+	void FollowWatch();
+	/** Squadron Gone has none left in the air: the nearest aircraft to the eye of another squadron of its side and kind,
+	 * said on the screen (AirDesk::GoneWords). Returns its squadron (-1 none), its aircraft in OutPlane. */
+	int32 FollowOn(int32 Gone, int32& OutPlane);
+	/** The camera's buttons: "unlock" (Esc, flying with an aircraft), "unwatch" (Esc, following a squadron). */
+	void CameraPress(const FString& Button);
 	FString ModelFor(const FString& Model, const FString& Nation, bool bFighter) const;
 	/** The Battle rules card's "Finer B-17" (rule "b17Fine"), read once as a battle begins into its state's B17FineOn and
 	 * the flight core's AirShow::SetFineB17; off when the file is not in the build. */
@@ -1023,6 +1116,21 @@ private:
 	bool B17FineNearRoom(const FPlaneMade& Made);
 	/** Whether the log has said the most finer B-17 close-up shapes are made, this battle. */
 	bool bB17FineHeldSaid = false;
+	/** The Battle rules card's "Raids fly at the slower, real pace" (rule "airRealPace", AIR-SCENE.md item 84), read once as
+	 * a battle begins into its clock (AirDesk::Clock::SetRealPace): on, x1 runs what x1/2 ran. Never for a picture run
+	 * (-TheaterAirBattleShots), the timing eye (-TheaterAirTimeEye) or a run of fixed steps (-benchmark, -UseFixedTimeStep,
+	 * -Deterministic: FApp::IsBenchmarking or FApp::UseFixedTimeStep; -fps=N alone only sets the step's length): their
+	 * timings are today's and keep x1 at real time. */
+	void RealPaceRead();
+	/** (Release 2, the Battle rules card's "The camera watches the bomb run", row flyBombEye) The bomb run watched on the
+	 * strategy camera (AirDesk::BombEye, in the state): the eye set where it says, true; false where it says nothing or
+	 * the camera is his (given up for the battle). Called in AimEye before the strategy camera. */
+	bool BombEyeAim(double Real);
+	/** (its eye on last frame; the strategy camera's distance, turn and tilt as it took the eye, a drag or the wheel since
+	 * giving it up (and the hand it took the eye with: FAirBattleState::BombEyeHand); its facing, eased) */
+	bool bBombEyeOn = false;
+	FVector BombEyeAsked = FVector::ZeroVector;
+	FRotator BombEyeFacing = FRotator::ZeroRotator;
 	/**
 	 * The timing eye (development only: "-TheaterAirTimeEye=box", "=far" or "=both" on the command line; no row,
 	 * no option, nothing changes without the word). For the Mac's timing run, which wants no hands: from two seconds
