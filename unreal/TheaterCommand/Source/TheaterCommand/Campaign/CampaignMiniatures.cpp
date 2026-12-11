@@ -1311,6 +1311,14 @@ int32 FMiniatureMesh::SchemeOf(const FString& Name)
 
 namespace
 {
+	/** (Sweden's marks by date, where her own crowned mark is worn (close to: an air battle, the parade): under the wings
+	 * and on the fuselage only before December 1944; with one look, the last of them, upper wings too. The map keeps its
+	 * upper marks, the only ones seen from above there. hhogman.se, Swedish markings: Go 248/1940, A65/1944.) */
+	bool SwedenUnderOnly(const FString& Tag, bool bAircraft)
+	{
+		return bAircraft && Tag == TEXT("SWE") && UnitTable::CloseMarks() && !UnitTable::OneLook() && UnitTable::Month() < 1944 * 12 + 11;
+	}
+
 	/** The row flyMarkFit's skin: a sculpted model's own points, faces and facings (metres, its frame), brought in once. */
 	struct FMarkSkin
 	{
@@ -1404,7 +1412,7 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 	const FString Key = (Era > 0 ? FString::Printf(TEXT("%s|%s|%d"), *Which, *Tag, Era) : Which + TEXT("|") + Tag) + (bWash ? TEXT("|wash") : TEXT(""))
 		+ (UnitTable::CloseMarks() ? TEXT("|close") : TEXT("")) + (Livery > 0 ? FString::Printf(TEXT("|scheme%d"), Livery) : FString())
 		+ (UnitTable::OneLook() ? TEXT("|one") : TEXT(""))
-		+ (bMarkFit && Raw->bAircraft ? TEXT("|fit") : TEXT(""));
+		+ (bMarkFit && Raw->bAircraft ? TEXT("|fit") : TEXT("")) + (SwedenUnderOnly(Tag, Raw->bAircraft) ? TEXT("|underonly") : TEXT(""));
 	FMiniatureMesh* Model = Painted.Find(Key);
 	if (!Model)
 	{
@@ -1698,6 +1706,13 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 				else if (Mark.Tag == TEXT("UK-FIN") && Era > 0 && bHasFin)
 				{
 					What = TEXT("FIN:") + Tag;
+				}
+				// (Sweden's three crowns, the order Go 248/1940: under the wings and on the fuselage only, until the upper wings
+				// had them again (order A65/1944, December 1944, after three S 16s were lost in May and June): hhogman.se's
+				// Swedish markings page. Her own mark on an upper wing is left off before then.)
+				if (What == Tag && Mark.Facing.Z > 0.7 && SwedenUnderOnly(Tag, Raw->bAircraft))
+				{
+					continue;
 				}
 				for (const double Hand : { 1.0, -1.0 })
 				{

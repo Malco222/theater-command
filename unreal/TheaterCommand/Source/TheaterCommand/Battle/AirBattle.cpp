@@ -5493,8 +5493,13 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	{
 		FMiniatureMesh::bTorpedoLoad = bTorpedo;
 		FMiniatureMesh::bMarkFit = bFit;
+		// (an aircraft in the battle is seen close: it wears its country's own layered mark where the map keeps the simpler
+		// one drawn by hand, Sweden's three crowns (UnitTable::SetCloseMarks, as the parade does); put back after)
+		const bool bCloseBefore = ::UnitTable::CloseMarks();
+		::UnitTable::SetCloseMarks(true);
 		ON_SCOPE_EXIT
 		{
+			::UnitTable::SetCloseMarks(bCloseBefore);
 			FMiniatureMesh::bMarkFit = false;
 		};
 		FMiniatureMesh Made;
