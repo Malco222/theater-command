@@ -1631,14 +1631,16 @@ namespace AirShow
 		/** Some gun's rounds drawn in the last few air seconds have yet to pass within Room metres of an aircraft made
 		 * now at Place, flying on at Vel (RoundsOut, each round's straight way from its muzzle). A model is never made
 		 * there (Reconcile): rounds already on their way would be drawn through it. */
-		bool InStream(const Vec& Place, const Vec& Vel, double Room) const;
+		bool InStream(const Vec& Place, const Vec& Vel, double Room, bool bSlowed = false) const;
 		/** Each Gun effect sent, for InStream: the air time, the muzzle, the rounds' velocity (the muzzle's and the
-		 * aircraft's) and their life; kept 3 air s. */
+		 * aircraft's) and their life; kept 3 air s. With bSlowed (the tight combat box's replacements), each round as the kit
+		 * flies it instead: its drag and gravity (Drag, Drop) to where it ends or burns out (Flies). */
 		struct RoundOut
 		{
 			double T = 0.0;
 			Vec From, Vel;
 			double Life = 0.0;
+			double Drag = 0.36, Drop = 9.81, Flies = 1.2;
 		};
 		std::deque<RoundOut> RoundsOut;
 		/** What a bomber is drawn lifted by at an air time, her load just gone (Advance): rounds are sent to where

@@ -1377,7 +1377,7 @@ namespace AirShow
 						const Craft& O = Pair.second;
 						if (O.Doing != Role::Gone && Len(O.P - At) < Clear) { bTaken = true; break; }
 					}
-					bStreamed = InStream(At, RallyLead || bKept ? LeadVel : GroupVelocity(G.Id), 35.0);
+					bStreamed = InStream(At, RallyLead || bKept ? LeadVel : GroupVelocity(G.Id), 35.0, bTight && bSmooth && bBoxKeep);
 					if (!bTaken && !bStreamed) break;
 					At = At - F * Clear;
 				}
@@ -2223,9 +2223,11 @@ namespace AirShow
 				Cmd K = Steer(C, To, BoxVel, 0.08, C.VMin, C.VMax);
 				if (StragSwing != 0.0)
 				{
+					// (no steeper than her box's rally bank and a little: chasing her place 500 m behind it as it turned,
+					// a B-17 over Bremen rolled on to 30.6 degrees past a heavy bomber's 30)
 					const double S = std::max(C.Spd, 30.0);
 					K.bBank = true;
-					K.Bank = std::atan(S * Clamp(StragSwing + Wrap(K.Hdg - C.Hdg) * 0.8, -S / C.RMin, S / C.RMin) / Gee);
+					K.Bank = Clamp(std::atan(S * Clamp(StragSwing + Wrap(K.Hdg - C.Hdg) * 0.8, -S / C.RMin, S / C.RMin) / Gee), -(RallyBankMost + 5.0) * Deg, (RallyBankMost + 5.0) * Deg);
 				}
 				// (a torpedo plane on her group's run, hurt: slowing for the drop with the rest)
 				if (G->Strike == "torpedo" && !C.bDropped && G->Run > 0.3) K.Spd = std::min(K.Spd, TorpedoSpeed(C.Model));
@@ -6817,8 +6819,28 @@ namespace AirShow
 		return First;
 	}
 
-	bool Show::InStream(const Vec& Place, const Vec& Vel, double Room) const
+	bool Show::InStream(const Vec& Place, const Vec& Vel, double Room, bool bSlowed) const
 	{
+		if (bSlowed)
+		{
+			// (the tight combat box: each round as the kit flies it, slowed by its drag and falling, to the end of its
+			// own life. A replacement made 250 m behind her place in a fight was put down a round's length short of
+			// rounds a second on their way: straight on, they were by; slowed, they came through her a moment later)
+			for (const RoundOut& R : RoundsOut)
+			{
+				const double Age = AirT - R.T;
+				if (Age < 0.0 || Age > R.Flies) continue;
+				// (nowhere near her: past what the rounds can reach of the way from their muzzle, or off its side)
+				const Vec Rel = Place - R.From;
+				const double Speed = std::max(1.0, Len(R.Vel)), On = Rel.Dot(R.Vel) * (1.0 / Speed);
+				const double Wide = Room + (Len(Vel) + 10.0) * (R.Flies - Age) + 20.0;
+				if (On < -Wide || On > Speed * R.Flies + Wide || Rel.Dot(Rel) - On * On > Wide * Wide) continue;
+				const double Step = std::max(0.002, 0.25 * Room / Speed);
+				for (double T = Age; T <= R.Flies + 1e-9; T += Step)
+					if (Len(RoundAt(R.From, R.Vel, T, R.Drag, R.Drop) - Place - Vel * (T - Age)) < Room) return true;
+			}
+			return false;
+		}
 		// (each frame's rounds of a gun on their straight way from its muzzle, the aircraft flying on at Vel from Place:
 		// how near they come, from now to the end of their life. Drag only slows them along that way.)
 		for (const RoundOut& R : RoundsOut)
@@ -7772,6 +7794,7 @@ namespace AirShow
 			Fx F;
 			bool bGround = false;
 			Vec End, In; // (a stream that comes down: where on the ground or the sea, and its rounds' way as they land)
+			Flight Fl;   // (its rounds' flight, for InStream's slowed reckoning)
 		};
 		std::vector<Want> Asked;
 		std::set<int> Touched;
@@ -8070,6 +8093,7 @@ namespace AirShow
 					if (Has(L->second.Silent, Socket) || !bRow) { Index++; continue; }
 					const Vec Here = Local(C, Muzzle(C.Form, Socket, Row.Kind, K, Of));
 					Want W;
+					W.Fl = Fl;
 					W.F.Kind = FxKind::Gun;
 					W.F.Key = C.Key * 64 + Index++;
 					W.F.At = Here;
@@ -8374,6 +8398,7 @@ namespace AirShow
 				// A twin mount is one opening: its two guns side by side in it, laid together.
 				const Vec Here = Local(C, Man.M.Station + Vec(0.0, Of > 1 ? (K == 0 ? -0.15 : 0.15) : 0.0, 0.0)) + Lift;
 				Want W;
+				W.Fl = B.Fl;
 				W.F.Kind = FxKind::Gun;
 				W.F.Key = Key + K;
 				W.F.At = Here;
@@ -8439,7 +8464,7 @@ namespace AirShow
 			if (Kept.count(W.F.Key)) { Check.SharedWindows++; continue; }
 			Kept.insert(W.F.Key);
 			Effects.push_back(W.F);
-			RoundsOut.push_back(RoundOut{ AirT, W.F.At, Norm(W.F.Aim - W.F.At) * W.F.Mv + W.F.Vel, W.F.Tof > 0.0 ? W.F.Tof : 2.5 });
+			RoundsOut.push_back(RoundOut{ AirT, W.F.At, Norm(W.F.Aim - W.F.At) * W.F.Mv + W.F.Vel, W.F.Tof > 0.0 ? W.F.Tof : 2.5, W.Fl.Drag, W.Fl.Drop, W.F.Tof > 0.0 ? W.F.Tof : W.Fl.Life });
 			if (!W.bGround) continue;
 			// Every round of it strikes, as the walking line of a strafing run does: a spurt of dust, or a splash, where
 			// it comes down and when it gets there (LandStray). The first as its stream first comes down, so none ends

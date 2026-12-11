@@ -162,6 +162,37 @@ for F in "$@"; do
     STATUS=1
   fi
 done
+# The formation rows (the air formation thread, 11 December 2026; Brian, 11 December, after a raid on his Play build:
+# the bombers "stacked on top of each other and front and back", the box tightening "back up" when bombers are shot
+# down, a bomber with an engine out slowing and losing her spot, easier to pick off, and the escorts "flying above the
+# bombers ... not way out in advance"): the Battle rules card's "The box closes up after a loss" (flyBoxClose), "A
+# bomber with an engine out loses her place" (flyStragFall) and "Escorts fly over their bombers" (flyEscortOver), all
+# three shipped on (Release2Ship). Bremen's B-17s and Oahu's level bombers in the tight box, each bomber keeping her
+# place, both box rows on (AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1): the tight box's gates above, the box's lead's place never
+# given to one joining it, and the box as many as the battle has (air_tight_box_test.cpp; the 30 show seeds of each,
+# its sixth argument, pass too). Each recording given and data/bremen-b17-1944.json (Bremen's set piece of
+# tools/air-record dated February 1944, when { year: 1944, month: 1 }, seed 388269: its American escort a free sweep,
+# doctrine.ts, which the battle places 7 km ahead of its box) with the escorts' row on: each escort made at its station
+# over its box, and through the approach above it and no more than 3 km ahead (air_escort_test.cpp). Then the show's
+# own checks over every recording given with all four rows on, as the game ships them ($OUT/formation).
+AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 1 || STATUS=1
+AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 1 || STATUS=1
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_escort_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_escort_test"
+for F in "$@" "$HERE/data/bremen-b17-1944.json"; do
+  "$OUT/air_escort_test" "$F" 1 || STATUS=1
+done
+mkdir -p "$OUT/formation"
+for F in "$@"; do
+  if AIR_SHOW_TIGHT_BOX=1 AIR_SHOW_BOX_CLOSE=1 AIR_SHOW_STRAG_FALL=1 AIR_SHOW_ESCORT_OVER=1 "$OUT/air_show_test" "$F" "$OUT/formation" > "$OUT/formation/$(basename "$F" .json).txt"; then
+    echo "pass: with the formation rows on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with the formation rows on, the show over $(basename "$F") ($OUT/formation/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/formation/$(basename "$F" .json).txt" || true
+    STATUS=1
+  fi
+done
 # A raid on troops (Battle/AirMarks, Battle/AirShowTroops; Brian, 24 November 2026: "if a bomber group is bombing troops
 # instead of a factory or town and they get intercepted than i want that playable"): every hit on a piece of the column
 # shown once as its bomb or rounds arrive, every other bomb clear of every piece, the strafing pass within the flight's
