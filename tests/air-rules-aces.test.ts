@@ -76,6 +76,8 @@ describe('aces from the record', () => {
       'Killed: Lt. Hans Vogel (II./JG 1), 12 victories.',
       'Veteran crews: 9 flew, 8 came home; lost Lucky Lady (19 missions).',
     ]);
+    // What the veteran crews' own gunners brought down, where they did.
+    expect(aceLines({ aces: [], vets: { flew: 9, lost: [], shot: 3 } })).toEqual(['Veteran crews: 9 flew, 9 came home, their gunners shot down 3.']);
   });
 });
 
@@ -144,5 +146,57 @@ describe('the Bremen raid with the switch', () => {
     // The sides' losses within a tenth of the battle without aces.
     expect(Math.abs(lost.on.b - lost.off.b) / lost.off.b).toBeLessThan(0.1);
     expect(Math.abs(lost.on.d - lost.off.d) / lost.off.d).toBeLessThan(0.15);
+  }, 300_000);
+
+  it("on: a veteran crew's gunners are credited at one and a half times a green crew's, the share by which they make the box shoot harder", async () => {
+    const { bremen } = await spread();
+    airRules({ aces: true });
+    const { t } = bremen(true, 1, seasoned);
+    const s = new AirSim(t, { show: true }) as unknown as { seated: Map<number, { all: { crew: number }[]; form: number[] }>; vetGunner: (B: unknown, box: unknown, pool: number[]) => number; units: { id: number; nat: string }[]; vets: Map<number, number> };
+    const [id, B] = [...s.seated].find(([k]) => s.vets.has(k))!;
+    const box = s.units.find((u) => u.id === id)!;
+    const tour = ACES.vet.from * 25;
+    const vet = B.form.filter((k) => B.all[k].crew >= tour), green = B.form.filter((k) => B.all[k].crew < tour);
+    expect(vet.length).toBeGreaterThan(0);
+    expect(green.length).toBeGreaterThan(0);
+    const pool = [vet[0], green[0]];
+    let v = 0;
+    const N = 20_000;
+    for (let i = 0; i < N; i++) if (s.vetGunner(B, box, pool) === vet[0]) v++;
+    // 1.5 to 1: three in five.
+    expect(v / N).toBeGreaterThan(0.58);
+    expect(v / N).toBeLessThan(0.62);
+  });
+
+  it("on: an ace who falls is the loss's (air:lost aceDown, his name) and a model falls for it; a box's tag counts the veteran crews still flying", async () => {
+    const { bremen } = await spread();
+    airRules({ aces: true, units: true });
+    const { t } = bremen(true, 1, seasoned);
+    let fell = 0;
+    for (let k = 0; k < 40 && fell < 2; k++) {
+      const s = new AirSim({ ...t, seed: (t.seed + k * 7919) >>> 0 }, { show: true });
+      s.ai.att = true; s.ai.def = true;
+      const vets = new Map<number, number[]>();
+      let g = 0;
+      while (!s.over && g++ < 200_000) {
+        s.step();
+        for (const u of s.units) { const n = (u.extra as { vets?: number }).vets; if (n !== undefined) vets.set(u.id, [...(vets.get(u.id) ?? []), n]); }
+      }
+      // (the veteran crews flying in a box only go down: lost, or fallen out of it)
+      for (const xs of vets.values()) for (let i = 1; i < xs.length; i++) expect(xs[i]).toBeLessThanOrEqual(xs[i - 1]);
+      const h = s.history();
+      for (const [i, e] of h.entries()) {
+        const down = (e.extra as { aceDown?: string } | undefined)?.aceDown;
+        if (e.what !== 'air:lost' || !down) continue;
+        fell++;
+        expect((e.extra as { models: number }).models).toBeGreaterThanOrEqual(1);
+        // Told straight after, by name.
+        const told = h.slice(i + 1).find((x) => x.what === 'air:ace' && (x.extra as { ace: { fell?: boolean } }).ace.fell);
+        expect(told?.text.startsWith(down)).toBe(true);
+      }
+      const o = s.outcome();
+      expect(o.aces!.seen.filter((a) => a.fell).length).toBe(h.filter((e) => e.what === 'air:lost' && (e.extra as { aceDown?: string }).aceDown).length);
+    }
+    expect(fell).toBeGreaterThan(0);
   }, 300_000);
 });

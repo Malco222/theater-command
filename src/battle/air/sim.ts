@@ -719,14 +719,26 @@ export class AirSim implements BattleSim<AirUnit> {
     }
   }
 
-  /** (Switch 'aces') A group's ace on its lead aircraft: its best living one, his victories now, and whose (those before this battle counted as the enemy's of today's). */
+  /**
+   * (Switch 'aces') A group's ace on its lead aircraft: its best living one by his record before the battle (so the one
+   * painted stays the one painted while he lives, AirShow PickToFall), his victories now, and whose (those before this
+   * battle counted as the enemy's of today's).
+   */
   private aceView(u: AirUnit): { ace?: { name: string; kills: number; by: Record<string, number> } } {
-    const a = (this.aces.get(u.id) ?? []).filter((x) => !x.fell).sort((x, y) => y.kills + y.scored - (x.kills + x.scored))[0];
+    const a = (this.aces.get(u.id) ?? []).filter((x) => !x.fell).sort((x, y) => y.kills - x.kills)[0];
     if (!a) return {};
     const foe = this.ticket[u.side === 'att' ? 'def' : 'att'].nat;
     const by: Record<string, number> = { ...a.by };
     by[foe] = (by[foe] ?? 0) + a.kills;
     return { ace: { name: a.name, kills: a.kills + a.scored, by } };
+  }
+
+  /** (Switch 'aces') A box's veteran crews still in its formation. */
+  private vetsFlying(b: AirUnit): number {
+    const B = this.seated.get(b.id);
+    if (!B) return 0;
+    const tour = ACES.vet.from * tourOf(b.nat);
+    return B.form.filter((k) => B.all[k].crew >= tour).length;
   }
 
   /** (Switch 'aces') What the battle hands back of its aces and veteran crews, and the after card's lines on them. */
@@ -736,15 +748,18 @@ export class AirSim implements BattleSim<AirUnit> {
       const u = this.unit(id)!;
       for (const a of list) seen.push({ corps: a.corps, slot: a.slot, name: a.name, scored: a.scored, fell: a.fell, back: a.back, group: subjectOf(u.name).whom, kills: a.kills + a.scored });
     }
-    let flew = 0;
+    let flew = 0, shot = 0;
     const lost: string[] = [];
     for (const [id, n] of this.vets) {
       flew += n;
       const u = this.unit(id)!, B = this.seated.get(id);
       if (!B) continue;
-      for (const k of B.fell) { const b = B.all[k]; if (b.crew >= ACES.vet.from * tourOf(u.nat)) lost.push(b.name ? `${b.name} (${b.crew} ${B.flown}s)` : `a crew of ${b.crew} ${B.flown}s`); }
+      const tour = ACES.vet.from * tourOf(u.nat);
+      for (const k of B.fell) { const b = B.all[k]; if (b.crew >= tour) lost.push(b.name ? `${b.name} (${b.crew} ${B.flown}s)` : `a crew of ${b.crew} ${B.flown}s`); }
+      // (what the veteran crews' own gunners brought down: gunnerOf's credit, seat by seat)
+      for (const [k, by] of B.shot) if (B.all[k].crew >= tour) shot += Object.values(by).reduce((t, x) => t + x, 0);
     }
-    return { seen: seen.map(({ corps, slot, name, scored, fell, back }) => ({ corps, slot, name, scored, fell, back })), told: aceLines({ aces: seen, vets: { flew, lost } }) };
+    return { seen: seen.map(({ corps, slot, name, scored, fell, back }) => ({ corps, slot, name, scored, fell, back })), told: aceLines({ aces: seen, vets: { flew, lost, shot } }) };
   }
 
   /** The boxes (a fighter group's squadrons) its models fly in now (AR2). */
@@ -758,10 +773,12 @@ export class AirSim implements BattleSim<AirUnit> {
    * model that falls; one that was not shown brings none down. It keeps one model while it has an aircraft left, and
    * none once it has none: the last loss brings down whatever is left. At one model an aircraft it is the aircraft left.
    */
-  private modelsAfter(u: AirUnit, s: Straggler | null): number {
+  private modelsAfter(u: AirUnit, s: Straggler | null, ace = false): number {
     if (u.n <= 0) return 0;
     const fell = u.figures0 - u.figures, owed = Math.floor((u.n0 - u.n) / u.per + 0.5);
-    const down = s ? (this.stragShown.delete(s.id) ? 1 : 0) : owed > fell ? 1 : 0;
+    // (Switch 'aces': the loss that is the group's ace takes the model due next now, so that his painted aircraft can be
+    // seen to go down; the next loss that would have taken it takes none, so the models stay the losses' share.)
+    const down = s ? (this.stragShown.delete(s.id) ? 1 : 0) : owed > fell || (ace && owed >= fell) ? 1 : 0;
     return Math.max(1, u.figures - down);
   }
 
@@ -1730,7 +1747,7 @@ export class AirSim implements BattleSim<AirUnit> {
         const ace = this.aceRng ? this.aceLoss(u, by, fall.back) : undefined;
         const alt = s ? Math.max(0, this.shownAlt(u) - s.down) : this.shownAlt(u);
         const before = u.figures;
-        u.figures = this.modelsAfter(u, s);
+        u.figures = this.modelsAfter(u, s, !!ace?.fell);
         lost.push({ u, fall, by, s, alt, fid: this.fid++, seat, gun, models: before - u.figures, ...(ace ? { ace } : {}) });
       }
       if (this.show && owed > 0 && u.n > 0) hit.push([u, owed, due]);
@@ -1818,7 +1835,8 @@ export class AirSim implements BattleSim<AirUnit> {
       const B = L.seat >= 0 ? this.seated.get(u.id) : undefined;
       const named = { ...(B ? { bomber: toldOf(B, L.seat) } : {}), ...(L.gun ? { gunner: { box: L.gun[0], ...toldOf(this.seated.get(L.gun[0])!, L.gun[1]) } } : {}) };
       // 'models': how many models fall in the picture for it (AR1). Every aircraft lost is still told.
-      this.say('air:lost', u, text, { ...fall, air: u.air, alt: L.alt, models: L.models, ...(fall.chutes ? { chuteCue: C.chutes } : {}), ...who, ...named }, loud ? C.explode : C.down);
+      // (Switch 'aces': 'aceDown', the loss is that ace of its group, by name, for the 3D game to bring down his painted aircraft.)
+      this.say('air:lost', u, text, { ...fall, air: u.air, alt: L.alt, models: L.models, ...(fall.chutes ? { chuteCue: C.chutes } : {}), ...who, ...named, ...(L.ace?.fell ? { aceDown: L.ace.fell.name } : {}) }, loud ? C.explode : C.down);
       if (this.aceRng) this.aceSay(L);
       // One of the group's longest-serving bombers is named as it goes (its seats come old hands first; the campaign's
       // news names the oldest again after the raid, stories.ts bombersFlew). Shown only; the words are the UI director's to rule.
@@ -2145,11 +2163,24 @@ export class AirSim implements BattleSim<AirUnit> {
     // Any bomber still in formation; failing that, one of the box's stragglers.
     const pool = B.form.length ? B.form : box.strag.map((s) => this.stragSeat.get(s.id)).filter((k): k is number => k !== undefined);
     if (!pool.length) return null;
-    const k = pool[this.gunRng.int(pool.length)];
+    const k = this.vets.has(box.id) ? this.vetGunner(B, box, pool) : pool[this.gunRng.int(pool.length)];
     const got = B.shot.get(k) ?? {};
     got[u.nat] = (got[u.nat] ?? 0) + 1;
     B.shot.set(k, got);
     return [box.id, k];
+  }
+
+  /**
+   * (Switch 'aces') Which bomber's gunners got a fighter in a box with veteran crews: a veteran crew's gunners at
+   * 1 + ACES.vet.guns times a green crew's, the very share by which they make the box shoot harder (layAces), so the
+   * box's kills are its crews' as they shot. From the gunners' own stream; with the switch off it is never called.
+   */
+  private vetGunner(B: Seated, box: AirUnit, pool: number[]): number {
+    const V = ACES.vet, tour = V.from * tourOf(box.nat);
+    const w = (k: number): number => (B.all[k].crew >= tour ? 1 + V.guns : 1);
+    let x = this.gunRng.next() * pool.reduce((t, k) => t + w(k), 0);
+    for (const k of pool) { x -= w(k); if (x < 0) return k; }
+    return pool[pool.length - 1];
   }
 
   /** Where a straggler is: behind its box along its heading, and below it. */
@@ -2224,8 +2255,8 @@ export class AirSim implements BattleSim<AirUnit> {
       // seconds of it left in 'holdLeft'; between passes 'holdIn' is the air seconds until the next, SKY.flak.hold).
       flak: u.side === 'att' && this.place.gunLoss > 0 && !done && !away(u) && !this.held.has(u.id) && dist(u.x, u.y, SKY.target.x, SKY.target.y) <= SKY.flakR ? SKY.flak.kinds[this.shownBand(u)] : [],
       ...this.heldLook(u, done),
-      // (Switch 'aces') The veteran crews flying in it, for its tag.
-      ...(this.vets.has(u.id) ? { vets: this.vets.get(u.id)! } : {}),
+      // (Switch 'aces') The veteran crews flying in it now, for its tag: 0 once the last of them is down or out of it.
+      ...(this.vets.has(u.id) ? { vets: this.vetsFlying(u) } : {}),
     };
   }
 

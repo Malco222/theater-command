@@ -89,13 +89,14 @@ export const vetScoredWords = (bomber: string, crew: number, flown: string, vict
 export const vetFellWords = (bomber: string, crew: number, flown: string): string => `${bomber} goes down: a veteran crew, ${crew} ${flown}s flown.`;
 
 /** The after card's account of the aces and the veteran crews (at most three lines). */
-export function aceLines(o: { aces: (AceBack & { group: string; kills: number })[]; vets: { flew: number; lost: string[] } }): string[] {
+export function aceLines(o: { aces: (AceBack & { group: string; kills: number })[]; vets: { flew: number; lost: string[]; shot?: number } }): string[] {
   const out: string[] = [];
   const list = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
   const up = o.aces.filter((a) => !a.fell || a.back);
   if (up.length) out.push(`Aces: ${list(up.map((a) => `${a.name} (${a.group}) ${a.scored ? `shot down ${a.scored}, now ${a.kills}` : `scored nothing, still ${a.kills}`}${a.fell ? ', shot down but safe' : ''}`))}.`);
   const dead = o.aces.filter((a) => a.fell && !a.back);
   if (dead.length) out.push(`Killed: ${list(dead.map((a) => `${a.name} (${a.group}), ${a.kills} victories`))}.`);
-  if (o.vets.flew) out.push(`Veteran crews: ${o.vets.flew} flew, ${o.vets.flew - o.vets.lost.length} came home${o.vets.lost.length ? `; lost ${list(o.vets.lost)}` : ''}.`);
+  const shot = o.vets.shot ? `, their gunners shot down ${o.vets.shot}` : '';
+  if (o.vets.flew) out.push(`Veteran crews: ${o.vets.flew} flew, ${o.vets.flew - o.vets.lost.length} came home${shot}${o.vets.lost.length ? `; lost ${list(o.vets.lost)}` : ''}.`);
   return out;
 }
