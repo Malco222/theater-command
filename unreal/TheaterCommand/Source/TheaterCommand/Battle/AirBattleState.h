@@ -203,6 +203,16 @@ struct FAirBattleState
 	std::vector<int> VapourWas;
 	std::map<std::pair<std::string, bool>, std::vector<AirShow::Vec>> VapourEngines;
 
+	/** The aircraft's looks of 11 December 2026 (Brian's raid of 10 December; Battle/AirLooks.h), each behind its row on
+	 * the Battle rules card: -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only: nothing the rules count
+	 * reads them. PropSoftOn, the row "flyPropSoft", read with PropSpinOn as the first shape is made
+	 * (AAirBattle::PropSoftOn); the others with the kit's rows as the battle opens (AirRowsRead): NoseArtSkinOn
+	 * ("flyNoseArtSkin"), HitSkinOn ("flyHitSkin"), MarkFitOn ("flyMarkFit"). */
+	int PropSoftOn = -1;
+	int NoseArtSkinOn = -1;
+	int HitSkinOn = -1;
+	int MarkFitOn = -1;
+
 	/** His side's own groups of one kind, as shown now. */
 	std::vector<int> MineOf(bool bFighter) const
 	{

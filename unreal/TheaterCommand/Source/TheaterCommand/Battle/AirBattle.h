@@ -7,6 +7,7 @@
 #include "AirBattle.generated.h"
 
 class AAirStage;
+namespace AirLooks { struct Coloured; } // (Battle/AirLooks.h: a painted nose art panel, the row flyNoseArtSkin)
 class UTexture2D;
 class ACampaignEnvironment;
 class ACampaignMapActor;
@@ -252,8 +253,16 @@ private:
 			int32 Kind = 0;
 			int32 Turn = 0;
 			TWeakObjectPtr<UDecalComponent> Decal;
+			/** (the row "flyHitSkin") her paint where it lies, taken from the skin it was laid on, for its soot */
+			FColor Skin = FColor(80, 82, 60);
 		};
 		TArray<FMark> Marks;
+		/** (the row "flyHitSkin", Battle/AirLooks.h) Her strikes laid as a mesh of their own on her own ink, near shape or
+		 * far, and how many it holds (rebuilt when more are laid on her skin); and which shape her strikes were laid on (0
+		 * near, 1 far, -1 none yet: when she is drawn with the other, each is laid again on that one's skin). */
+		TWeakObjectPtr<UProceduralMeshComponent> StrikeSkin;
+		int32 StrikeSkinLaid = 0;
+		int32 StrikeSkinShape = -1;
 		/** Its ace's victories painted on its side (AirBattleTally.cpp), made once when first near the eye; tried says
 		 * it was looked at, painted or not. */
 		TWeakObjectPtr<UProceduralMeshComponent> Tally;
@@ -340,6 +349,11 @@ private:
 	 * its skin; taken up again from the others. */
 	void DrawMarks(const FVector& EyeAt);
 	static constexpr double MarkNearM = 400.0;
+	/** (the row "flyHitSkin") The struck aircraft within MarkNearM of the eye, the nearest MostMarkHeld, kept on their own
+	 * meshes and off the copies, so that their strikes show on their far shape too (DrawMarks, read by Draw next frame). */
+	TSet<int32> MarkHeld;
+	static constexpr int32 MostMarkHeld = 16;
+	bool bStrikeSkinLogged = false;
 	/** An aircraft's decals taken up (it has gone far, out of sight, or is made again). */
 	void LiftMarks(FPlaneMade& Made);
 	/** The aircraft flying that has been struck the most, a cannon shell's tear weighed as three rounds and a heavy
@@ -465,6 +479,23 @@ private:
 	bool bNoseArtChecked = false;
 	UPROPERTY()
 	TMap<int32, TObjectPtr<UTexture2D>> NoseArtPictures;
+	/** (the row "flyNoseArtSkin", Battle/AirLooks.h) A painting's own pixels (RGBA, rows from the top), read once (none kept
+	 * for one that cannot be read), and each panel side painted from it, by the panel's model and side and the painting
+	 * (AirLooks::PaintPanel, in the file's frame, metres): laid on a bomber's own ink, never a picture. */
+	struct FNoseArtPixels
+	{
+		int32 Width = 0, Height = 0;
+		TArray<uint8> Rgba;
+	};
+	TMap<int32, FNoseArtPixels> NoseArtPixels;
+	TMap<FString, TSharedPtr<AirLooks::Coloured>> NoseArtPainted;
+	/** The first painting laid on the skin in a battle reports it, once. */
+	bool bNoseArtSkinLogged = false;
+	/** One painting's pixels, read once (Width 0 for one that cannot be read). */
+	const FNoseArtPixels& NoseArtPixelsOf(int32 Number);
+	/** Each cell of a painted panel about this across: about 50 cells over the finer B-17's 0.61 m panel (coarser on a
+	 * panel that would need more than AirLooks::PaintMostCells: the B-17's 2.7 m2, 3.4 cm). */
+	static constexpr double NoseArtCellM = 0.02;
 	/**
 	 * The groups' earned colours (release 2; Brian, 25 November 2026 03:27Z: "unique colorings or markings like the
 	 * tuskegee airmen"): a group the rules say has earned colours (the board's place.corpsMarks, by its corps: its nation's
@@ -622,6 +653,15 @@ private:
 	 * is read, made or drawn otherwise.
 	 */
 	bool PropBlurOn();
+	/**
+	 * The Battle rules card's "Airscrews a soft blur close to" (FLandLive's rule "flyPropSoft", the aircraft's looks of 11
+	 * December 2026, Battle/AirLooks.h), read once a battle with PropSpinOn into its state's PropSoftOn (needs DiscInk).
+	 * On, every shape is kept under a key of its own ("|soft"): close to, each airscrew is AirLooks::MakeSoftDisc, a
+	 * see-through grey blur with faint arcs behind its blades, in place of DiscOf's disc or "flyPropSpin"'s near-black
+	 * smear; and a shape whose airscrews are not turned (near: not found; far: not taken out) loses its modeller's blur
+	 * disc all the same (AirParts::TakeBlurOnly), so that no airscrew is ever a solid disc. Off: as before, to the byte.
+	 */
+	bool PropSoftOn();
 	/** The far airscrews' haze (M_ScrewHaze: M_Highlight's look, usable on the copies), made when the row is first read on;
 	 * null where the content has none (the far shapes then keep their blades, as with the row off; the near smear stays). */
 	UPROPERTY()

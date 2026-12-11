@@ -213,6 +213,25 @@ namespace
 		// -TheaterAirNoVapour off. NOT a fly-it-yourself row: its key begins "fly" only so that FLandLive::Start passes it
 		// over. The air battle reads it once a battle (AirBattle.cpp's AirRowsRead); it is never sent to the land rules.)
 		{ TEXT("flyVapour"), TEXT("Contrails"), TEXT("In the battle in the air, aircraft flying high enough on a cold day draw white vapour trails behind their engines, which hang in the sky and spread. Off: no vapour trails."), TEXT("TheaterAirNoVapour"), false, TEXT("TheaterAirVapour") },
+		// (The aircraft's looks of 11 December 2026, release 2: Brian's raid of 10 December on his Play build. Each looks only:
+		// nothing the rules count reads them. Their keys begin "fly" only so that FLandLive::Start passes them over; the air
+		// battle reads each once a battle (AirBattle.cpp); none is ever sent to the land rules. Battle/AirLooks.h.)
+		// - flyPropSoft (Brian: "the propellers wouldn't spin", four black discs bigger than the props): an airscrew close to
+		//   a see-through grey blur with faint arcs behind its blades, in place of the near-black smear; and no modeller's
+		//   blur disc is ever drawn solid, near or far, even where its blades cannot be turned.
+		{ TEXT("flyPropSoft"), TEXT("Airscrews a soft blur close to"), TEXT("In the battle in the air, a turning airscrew seen close is a see-through grey blur with a faint arc behind each blade, and no airscrew is ever drawn as a solid disc. Off: close to, the dark smear of Turning airscrews."), TEXT("TheaterAirNoPropSoft"), false, TEXT("TheaterAirPropSoft") },
+		// - flyNoseArtSkin (Brian: "The B-17s didn't have nose art"; the Mac's P48 close-ups showed a grey chequered panel):
+		//   each painting painted into a fine mesh of its own on the bomber's own paint (her ink, M_MapSurface), not a
+		//   picture handed to M_TallyMark. Needs the row noseArt on (it says whether bombers wear nose art at all).
+		{ TEXT("flyNoseArtSkin"), TEXT("Nose art painted on the skin"), TEXT("With Bomber nose art on, each painting is painted into the bomber's own skin instead of a picture laid over it, so it shows on every computer. Off: the picture on its panel."), TEXT("TheaterAirNoNoseArtSkin"), false, TEXT("TheaterAirNoseArtSkin") },
+		// - flyHitSkin (Brian: "None of the planes also showed bullet holes or damage when they got hit"): each strike's hole,
+		//   torn bare metal and soot laid as a small mesh on the aircraft's own paint (needs no M_HitMark), on her far shape
+		//   as well as her near one; a struck aircraft within 400 m stays on her own mesh so they show.
+		{ TEXT("flyHitSkin"), TEXT("Bullet holes on every aircraft near you"), TEXT("In the battle in the air, every hit an aircraft takes leaves its holes, torn metal and soot on its skin, on every aircraft within 400 m of the eye. Off: the holes are drawn only on the closest aircraft, and only where the decal ink was built."), TEXT("TheaterAirNoHitSkin"), false, TEXT("TheaterAirHitSkin") },
+		// - flyMarkFit (Brian: "the round logo on the british plane was bigger than the wing"): each national mark laid on
+		//   the curve of the skin under it (AirLooks::Drape) instead of a flat disc standing off a cambered wing, whose
+		//   front edge stood up to 6.5 cm off a Spitfire's wing and 18.5 cm off a Lancaster's, showing past it from behind.
+		{ TEXT("flyMarkFit"), TEXT("Wing marks lie on the skin"), TEXT("Every aircraft's national marks follow the curve of its wings and tail instead of standing flat over them, so none shows past a leading edge. Off: flat marks as before."), TEXT("TheaterAirNoMarkFit"), false, TEXT("TheaterAirMarkFit") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the
