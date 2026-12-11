@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 9837240e9 2026-12-11. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 9ee40257f 2026-12-11. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -73273,7 +73273,7 @@
     }
   }
   function sourceWords(g2, a, eyes, late) {
-    const who = a ? `Agent ${a.name}, ${rankOf3(a)}` : "An agent no longer in your service";
+    const who = a ? `Agent ${a.name}, ${skillOf(a) <= 1 ? "new to the work" : rankOf3(a)}` : "An agent no longer in your service";
     return `${who} · ${eyes ? "seen with its own eyes" : "heard next door"} · ${late ? "last month's news" : "this month"}`;
   }
   function ghostShare(g2, reg, defenders, viewer = g2.human) {
@@ -128015,6 +128015,7 @@
       if (!seen2[x.reg]) continue;
       const by2 = s.intel.agents.find((a) => a.id === x.by && a.nat === s.human);
       const each3 = Math.max(1, Math.round(x.divs / x.corps));
+      const grade2 = ghostGrade(s, x);
       for (let k = 0; k < x.corps; k++) {
         out.push({
           id: -(1e6 + x.id * 8 + k),
@@ -128038,7 +128039,13 @@
           nick: null,
           honours: [],
           dim: false,
-          reported: `${by2 ? `Agent ${by2.name}` : "An agent"} · ${ghostGrade(s, x).toLowerCase()}`
+          reported: `${by2 ? `Agent ${by2.name}` : "An agent"} · ${grade2.toLowerCase()}`,
+          // (Brian 11 Dec 2026 04:55Z, of the look tray: "very overwhelming and cluttered".) The parts of that line for the
+          // calm look's one card of everything reported: who, how they knew, how sure in words and in pips (1 to 4).
+          reportedFrom: by2 ? `Agent ${by2.name}` : "An agent",
+          reportedHow: `${x.eyes ? "seen with own eyes" : "heard next door"}${x.late ? ", last month's news" : ""}`,
+          reportedGrade: grade2,
+          reportedSure: GRADE_PIPS[grade2]
         });
       }
     }
