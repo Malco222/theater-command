@@ -132,6 +132,25 @@ describe('the Bremen raid with the switch', () => {
     expect(seen).toBe(true);
   });
 
+  it("on: a late escort's bombers fly alone about the row's share of their way in (held, then closing at the fighters' speed less the bombers'), and it is with them before they bomb", async () => {
+    const { bremen } = await spread();
+    const { t, at } = bremen(true);
+    airRules({ day: true });
+    let late = 0;
+    for (let k = 0; k < 120 && late < 3; k++) {
+      const s = fly(t, (t.seed + k * 7919) >>> 0, at);
+      const h = s.history();
+      const held = h.find((e) => e.what === 'air:day' && (e.extra as { day?: string; how?: string }).day === 'meet' && (e.extra as { how?: string }).how === 'late' && e.t === 0);
+      if (!held) continue;
+      late++;
+      const caught = h.find((e) => e.what === 'air:day' && /has caught up with/.test(e.text));
+      const bombs = h.find((e) => e.what === 'air:bombs');
+      expect(caught).toBeDefined();
+      if (bombs) expect(caught!.t).toBeLessThan(bombs.t);
+    }
+    expect(late).toBeGreaterThan(0);
+  }, 300_000);
+
   it("on, with the units: the same raid on many days spreads far wider, about the card, and the escort still decides", async () => {
     const { bremen, flyOnce } = await spread();
     const N = 30;

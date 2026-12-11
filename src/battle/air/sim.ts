@@ -517,7 +517,11 @@ export class AirSim implements BattleSim<AirUnit> {
       (u.side === 'def' ? control : meet).set(u.id, d);
       if (d.hold > 0 && toT > 0) {
         const ground = u.job.do === 'wait';
-        const delay = Math.round(d.hold * toT * 10) / 10;
+        // (An escort late at the rendezvous: its hold is how long its bombers fly without it. Held h, it then closes on
+        // them at the fighters' speed less the bombers', so it is away h x ftr / (ftr - bmr) in all: it is held that
+        // share of the time, not the whole, or a 'late' escort found its bombers only past the target.)
+        const away = u.side === 'def' ? 1 : (SKY.speed.ftr - SKY.speed.bmr) / SKY.speed.ftr;
+        const delay = Math.round(d.hold * toT * away * 10) / 10;
         this.holds.set(u.id, { kind: u.side === 'def' ? 'control' : 'meet', how: d.how, delay, at: ground ? null : delay, ground });
       }
     }
