@@ -692,6 +692,27 @@ static void LogRows(const FAirBattleState& S)
 		S.Show.BoxKeep() ? TEXT("on") : TEXT("off"), S.Show.Smooth() ? TEXT("") : TEXT("; flying as release 1.5 (-TheaterAirOldFlying), so neither row flies"));
 }
 
+// (the fighter pilots, release 2: Brian, 11 December 2026, "the fighters fly around aimlessly", "When a fighter is out of
+// ammo, or fuel they should leave the battle and go home", "there should be a notification that they're retreating back
+// to refuel") The Battle rules card's three rows for them, each read once as a battle opens: "Fighters attack bombers
+// hit and run" (FLandLive's rule "flyHitRun"; -TheaterAirHitRun on, -TheaterAirNoHitRun off) into
+// AirShow::Show::SetHitRun; "Fighters with empty guns go home" ("flyGoHome"; -TheaterAirGoHome, -TheaterAirNoGoHome)
+// into AirShow::Show::SetGoHome; "Word when fighters turn for home" ("flyHomeWords"; -TheaterAirHomeWords,
+// -TheaterAirNoHomeWords) into AirDesk::Desk::SetHomeWords. Off, each as it was.
+static void PilotRows(FAirBattleState& S)
+{
+	S.Show.SetHitRun(FLandLive::RuleNow(TEXT("flyHitRun")));
+	S.Show.SetGoHome(FLandLive::RuleNow(TEXT("flyGoHome")));
+	S.Desk.SetHomeWords(FLandLive::RuleNow(TEXT("flyHomeWords")));
+	// (in the log for the Mac's check; only with a row on, so that with all three off the log is as it was, line for line)
+	if (!S.Show.HitRun() && !S.Show.GoHome() && !S.Desk.HomeWords())
+	{
+		return;
+	}
+	UE_LOG(LogTheater, Display, TEXT("Air battle: the fighter pilots' rows: hit and run (flyHitRun) %s, empty guns go home (flyGoHome) %s, word when they turn for home (flyHomeWords) %s."),
+		S.Show.HitRun() ? TEXT("on") : TEXT("off"), S.Show.GoHome() ? TEXT("on") : TEXT("off"), S.Desk.HomeWords() ? TEXT("on") : TEXT("off"));
+}
+
 // (the raid camera's row on: its part of the log's 5 s sky line, the player's zoom, the eye's distance and the strategy
 // camera's jumps of the picture over 20 px since the last; off, nothing, the line as it was)
 static FString SteadyEyeSky(FAirBattleState& S, double Distance, double Away)
@@ -760,6 +781,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	LogRows(S);
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, S.Recording.Views.front().Groups, S.Recording.Seed);
 	S.Desk.Begin(S.Board, S.Recording.Views.front().Head.Me);
+	PilotRows(S); // (the fighter pilots' rows, read once as the battle begins)
 	S.Card = S.Desk.CardOf(S.Recording.Card);
 	S.BattleT = S.Recording.Views.front().Head.T;
 	return Open(Key);
@@ -819,6 +841,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	LogRows(S);
 	S.SkyPlace = AirFeed::PlacingOf(S.Board, First.Groups, 0);
 	S.Desk.Begin(S.Board, First.Head.Me);
+	PilotRows(S); // (the fighter pilots' rows, read once as the battle begins)
 	// (Release 2, the scramble offer; Brian, 24 November 2026 22:21Z: "i want every air battle playable". With the Battle
 	// rules card's "Scramble your fighters" on, a battle he fights as the defender reads as his: the staff's chance his own,
 	// the raid the enemy's. Off, the desk reads as it always has. TC.scrambleStart is an enemy raid he meets himself.)

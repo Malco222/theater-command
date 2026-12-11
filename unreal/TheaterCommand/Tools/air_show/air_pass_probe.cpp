@@ -20,7 +20,10 @@
 // The gates (run.sh): AIR_PASS_GATE=1 fails the run unless, with the rows on, the share of attackers on a pass is at
 // least AIR_PASS_SHARE (0.25), the full circles in the gaps come under AIR_PASS_CIRCLES a fighter-minute (0.5), every
 // pass longer than 4 s fires (silent passes at most AIR_PASS_SILENT, 10%), no fighter going home circles by the fight,
-// and no fighter flies through another aircraft (its middle within a third of the two spans of the other's).
+// and no fighter flies through another aircraft (its middle within a third of the two spans of the other's). run.sh
+// gates the rows' passes on Bremen and the raid's minute with its own limits (AIR_PASS_SHARE 0.08, AIR_PASS_CIRCLES 0.10,
+// AIR_PASS_SILENT 1: a pass held silent is the gunnery keeping its line clear, reported, not gated). AIR_PASS_LIST=1
+// lists every pass, close pass and circle going home.
 #include "Battle/AirFeed.h"
 #include "Battle/AirGround.h"
 #include "Battle/AirShow.h"
@@ -81,6 +84,7 @@ namespace
 		bool bHasH = false;
 		// a run turning one way, for full circles
 		double RunTurn = 0.0;
+		std::string LastTask;
 		int RunSign = 0;
 		int BreakTarget = -1;   // the bomber he broke away from
 		bool bBreakLooked = false;
@@ -238,6 +242,9 @@ int main(int Argc, char** Argv)
 			S.bHasH = true;
 			const int Sign = Turn > 0.05 ? 1 : Turn < -0.05 ? -1 : 0;
 			const bool bTurnCounted = P.Task == "positioning" || P.Task == "going home" || P.Task == "breaking" || P.Task == "";
+			// (a turn going home counts from when he turned for home: the turning of the fight before it is not his way home)
+			if (P.Task == "going home" && S.LastTask != "going home") { S.RunTurn = 0.0; S.RunSign = 0; }
+			S.LastTask = P.Task;
 			if (Sign != 0 && Sign == S.RunSign) S.RunTurn += std::fabs(Turn);
 			else if (Sign != 0) { S.RunSign = Sign; S.RunTurn = std::fabs(Turn); }
 			if (S.RunTurn >= 360.0)
