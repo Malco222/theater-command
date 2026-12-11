@@ -185,7 +185,11 @@
 			}
 			if (!T)
 			{
+				// (flown on as he was this step, his break begun on the next: a step not flown is a stop in the air, and
+				// the rounds laid wide of him as he flew are drawn through him)
 				BreakOff(true);
+				FlyIt(C.Flown, 150.0);
+				C.Task = "breaking";
 				break;
 			}
 			const bool bStrafe = T->Doing == Role::Ground;
@@ -463,6 +467,13 @@
 			const Vec Away = Norm(Vec(C.P.X - TargetX, C.P.Y - TargetY, 0.0), Ahead(G.Face + Pi));
 			C.HomeHdg = std::atan2(Away.X, Away.Y);
 		}
+		// (out of the fight: gone from it for good, flown on out of sight as one going home, Pilot's FlyHome, this step
+		// and on; never while a burst the battle counted is on him, Leave)
+		if (Flat(C.P - Vec(G.X, G.Y, 0.0)) > 7000.0 || AirT - C.HomeAt > 70.0)
+		{
+			Gone(C);
+			if (C.Doing == Role::Home) return;
+		}
 		Cmd K;
 		K.Hdg = C.HomeHdg;
 		const double Cruise = std::max(GroundAt(C.P.X, C.P.Y) + 900.0, G.Alt - 800.0);
@@ -471,7 +482,4 @@
 		Ease(C, K, 35.0 * Deg);
 		MindGround(C, K);
 		Fly(C, K, Dt, true);
-		// (out of the fight: gone from it for good, flown on out of sight; never while a burst the battle counted is on
-		// him, Leave)
-		if (Flat(C.P - Vec(G.X, G.Y, 0.0)) > 7000.0 || AirT - C.HomeAt > 70.0) Gone(C);
 	}
