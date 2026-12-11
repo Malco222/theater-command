@@ -85,14 +85,17 @@ namespace AirDesk
 		if (bFlyover)
 		{
 			Tag = "SURVEYING THE FIELD \xC2\xB7 CLICK OR PRESS ANY KEY TO TAKE COMMAND";
-			return Real / std::max(Scale, 0.1);
+			// (at x1, as the player's x1 runs: with the slower pace on, half of real time; SetRealPace)
+			return Real * Pace / std::max(Scale, 0.1);
 		}
 		if (Speed <= 0.0)
 		{
 			Tag = "HELD";
 			return 0.0;
 		}
-		const double Pace = Real * Speed / std::max(Scale, 0.1);
+		// (the player's pace: his button's, the share of it SetRealPace runs, 1 unless the slower pace is on; multiplied
+		// by 1 the step is today's to the last bit)
+		const double Run = Real * Speed * Pace / std::max(Scale, 0.1);
 		// Fast until the formations meet, and once the fight has wound down (the play version's mark 1); but never while
 		// the strike is on, nor StrikeHoldS after it: the bombs and the dives are seen at the player's pace, then the
 		// clock eases into the fast run over StrikeEaseS.
@@ -100,7 +103,7 @@ namespace AirDesk
 			const double Share = std::min(1.0, std::max(0.0, (SinceStrike - StrikeHoldS) / std::max(StrikeEaseS, 0.01)));
 			bFast = Share > 0.5;
 			Tag = Share <= 0.0 ? std::string("THE STRIKE \xC2\xB7 RUNNING \xC3\x97") + (Speed == 0.5 ? "\xC2\xBD" : std::to_string(static_cast<int>(Speed))) : std::string(Words);
-			return Pace + (Real * 10.0 - Pace) * Share;
+			return Run + (Real * 10.0 - Run) * Share;
 		};
 		if (Head.Contact < 0.0) return RunFast("\xC3\x97" "10 UNTIL THE FORMATIONS MEET");
 		if (SinceMet < 0.0) SinceMet = 0.0;
@@ -109,7 +112,7 @@ namespace AirDesk
 		if (SinceMet < 3.0) Tag = "THE FORMATIONS MEET \xC2\xB7 RUNNING \xC3\x97" "1";
 		else if (Speed == 0.5) Tag = "RUNNING \xC3\x97\xC2\xBD";
 		else if (Speed != 1.0) Tag = "RUNNING \xC3\x97" + std::to_string(static_cast<int>(Speed));
-		return Pace;
+		return Run;
 	}
 
 	void Desk::Begin(const AirFeed::Sky& Board, const std::string& InMe)

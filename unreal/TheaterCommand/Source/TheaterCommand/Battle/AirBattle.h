@@ -1023,6 +1023,12 @@ private:
 	bool B17FineNearRoom(const FPlaneMade& Made);
 	/** Whether the log has said the most finer B-17 close-up shapes are made, this battle. */
 	bool bB17FineHeldSaid = false;
+	/** The Battle rules card's "Raids fly at the slower, real pace" (rule "airRealPace", AIR-SCENE.md item 84), read once as
+	 * a battle begins into its clock (AirDesk::Clock::SetRealPace): on, x1 runs what x1/2 ran. Never for a picture run
+	 * (-TheaterAirBattleShots), the timing eye (-TheaterAirTimeEye) or a run of fixed steps (-benchmark, -UseFixedTimeStep,
+	 * -Deterministic: FApp::IsBenchmarking or FApp::UseFixedTimeStep; -fps=N alone only sets the step's length): their
+	 * timings are today's and keep x1 at real time. */
+	void RealPaceRead();
 	/**
 	 * The timing eye (development only: "-TheaterAirTimeEye=box", "=far" or "=both" on the command line; no row,
 	 * no option, nothing changes without the word). For the Mac's timing run, which wants no hands: from two seconds

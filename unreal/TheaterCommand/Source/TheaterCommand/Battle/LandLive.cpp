@@ -208,6 +208,15 @@ namespace
 		// Bremen raid's 12 B-17s, AIR-SCENE.md item 60; a 50-bomber raid's cost is arithmetic) and the art director has passed it, then this row flips to on in one line;
 		// -TheaterAirB17Fine turns it on for a run, -TheaterAirNoB17Fine off. The air battle reads it once as it starts
 		// (AAirBattle::B17FineRead); the campaign map keeps the older one; it is never sent to the land rules.)
+		// (The raids' slower pace, AIR-SCENE.md item 84: Brian, 27 November 2026 01:19:44Z, "the bombers look like they are
+		// going to fast past the clouds", and 01:19:53Z, "lets try making the 1/2 speed the normal speed of their flight";
+		// 26 November 04:15:36Z, "i still think it runs better at 1/2 speed visually". The x1 he sees runs what x1/2 runs
+		// today (half of real time); x1/2, x2 and x4 scale from it; the run-up's x10 stays; the buttons' words stay. Looks
+		// only: the same battle seconds are flown and nothing counted reads it. Off until Brian has flown a raid with it,
+		// then this row flips to on in one line; -TheaterAirRealPace turns it on for a run, -TheaterAirNoRealPace off. The
+		// air battle reads it once as it starts (AAirBattle::RealPaceRead); a picture run, the timing eye and a run of
+		// fixed steps keep x1 at real time; it is never sent to the land rules.)
+		{ TEXT("airRealPace"), TEXT("Raids fly at the slower, real pace"), TEXT("In the air battles x1 runs at half of real time, the pace x1/2 ran, so the bombers drift past the clouds as in the wartime films; x1/2, x2 and x4 scale from it (x2 is real time), the run-up's x10 stays. The same battle, slower to watch. Off: x1 is real time."), TEXT("TheaterAirNoRealPace"), false, TEXT("TheaterAirRealPace") },
 		{ TEXT("b17Fine"), TEXT("Finer B-17"), TEXT("The B-17s in the air battles are drawn as the newer, finer model: her riveted skin, her own engines, nose-art panel and kill tally. Slower to draw. Off: the older B-17."), TEXT("TheaterAirNoB17Fine"), false, TEXT("TheaterAirB17Fine") },
 		// (Turning airscrews, release 2: Brian, 26 November 2026 04:00Z, "the b-17 propellers didnt look like they were
 		// spinning". Past 300 m from the eye, the whole of the Overview, every aircraft was drawn from its far shape, which
@@ -434,9 +443,9 @@ bool FLandLive::Start(const FString& InKey, int32 InSeed, const FString& InMe, b
 	{
 		const FString RuleKey(LandRuleTable[R].Key);
 		if (RuleKey.StartsWith(TEXT("fly"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("noseArt"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("unitColours"), ESearchCase::CaseSensitive)
-			|| RuleKey.Equals(TEXT("b17Fine"), ESearchCase::CaseSensitive))
+			|| RuleKey.Equals(TEXT("b17Fine"), ESearchCase::CaseSensitive) || RuleKey.Equals(TEXT("airRealPace"), ESearchCase::CaseSensitive))
 		{
-			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyBombRun, noseArt, unitColours, b17Fine and those to come; the campaign and the air battle read them, the land rules never do)
+			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyBombRun, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
 		}
 		const bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
 		Switches += FString::Printf(TEXT(",\"%s\":%s"), LandRuleTable[R].Key, bOn ? TEXT("true") : TEXT("false"));

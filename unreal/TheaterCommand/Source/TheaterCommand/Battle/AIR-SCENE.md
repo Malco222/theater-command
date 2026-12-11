@@ -1631,3 +1631,61 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    is on the card off by default (-TheaterAirNoBombRun, false, -TheaterAirBombRun) under its "fly" key, the battle
    reads flyBombRun, and BeginReplay and BeginLiveCall each set it on the Show after AirFeed::Apply, saying so in the
    log only when on. run.sh calls it on its own, outside the byte-held row-off report. Nothing in the game changed.
+84. **The raids' slower pace** (Brian, 27 November 2026 01:19:44Z: "the bombers look like they are going to fast past
+   the clouds", and 01:19:53Z: "lets try making the 1/2 speed the normal speed of their flight"; 26 November 04:15:36Z:
+   "i still think it runs better at 1/2 speed visually"). With the Battle rules card's **Raids fly at the slower, real
+   pace** on (rule `airRealPace`), the x1 he sees runs what x1/2 runs today, half of real time; the other buttons scale
+   from it: x1/2 a quarter of real time, x2 real time (today's x1), x4 today's x2. The buttons' words, the keys 1 to 4
+   and the top-left tag stay. The run-up's and the run home's x10 is ten battle seconds a real second, the battle's own
+   pace and not a player's button, and stays; so does the hold while a question stands. The flyover runs at x1 with the
+   buttons. Looks only: the same battle seconds are flown, nothing counted reads the clock, and the falling bomb's rush
+   near the eye (timed for real time) is played at real time only: the x1 button off, the x2 on (Clock::AtRealTime).
+   What was measured first (Tools/air_show/air_real_pace_test.cpp, the code the game runs, every recording and the He 111
+   minute of data/raid-steps.json at 60 frames a second through the game's clock):
+   - x1 is real time: a battle second is the board's scale of air seconds (2 in every recording), and the clock runs
+     Real x speed / scale battle seconds, so an air second a real second.
+   - Every bomber flies at 85.0 m/s in the scene at x1 (306 km/h, 190 mph): the rules' one bomber speed, 170 board metres
+     a battle second, whatever the type. The B-17 is 6% over the top of her real 240-290 km/h true at 25,000 ft (15% over
+     its middle), the He 111 inside its 300-350; the B5N, D3A, SBD and TBD fly it too. Not twice too fast.
+   - The wind carries cumulus 3.6 m/s (3 east, 2 south: 4% of the bombers' speed, toward or across them by their
+     course); a deck never drifts. Not the cause.
+   - The clouds are the weather's: Bremen's deck tiles 1.1 to 1.4 km across (middle 1.26), 670 m apart, base 900 m and top
+     2,000 m; Pearl Harbor's and Midway's cumulus 100 m to 3.5 km (by count most small: middle 170 m, the 90th 810 m),
+     tops 1,820 and 2,060 m; Hampshire's 100 to 400 m, top 2,000 m.
+   - What makes them rush is the height between. The box flies at 4,500 m (the rules' middle band, where these raids
+     fly), the cloud tops 2.4 to 2.7 km under it; the films' B-17s at 25,000 ft (7,620 m) had 5.6 km under them. The
+     fastest tenth of the clouds in the strategy view's picture (the 55 degree lens, 12 degrees down, the box framed at
+     its type's width) go past at 0.24 to 0.43 degrees a second looking along the course and 0.52 to 0.58 abeam at x1;
+     the same picture of a B-17 box at 25,000 ft and a true 270 km/h over the same day's clouds gives 0.14 to 0.16 and
+     0.27 to 0.30. At today's x1/2: 0.12 to 0.21 and 0.26 to 0.29, the films' own. The close view: 0.25 to 0.47 at x1,
+     0.13 to 0.23 at x1/2.
+   So the fix is the clock, as Brian asked, and no truth fix: the box's height is the rules' own band (they count by it) and
+   the clouds' heights the weather table's; a per-type cruise (the B-17's 6%) is the rules'.
+   The cost: a raid takes twice as long to watch at x1. Bremen 296 real seconds at x1 off, 554 on; Pearl Harbor 472 and
+   915; Midway 292 and 548 (the run-up's x10, 23 to 38 s, the same).
+   How: AAirBattle::RealPaceRead reads the card's row (FLandLive's rule `airRealPace`, never sent to the land rules) once
+   as a battle begins (BeginReplay, BeginLiveCall) into its clock, AirDesk::Clock::SetRealPace: the share of each button's
+   pace that is run, 1 off and 0.5 on. A picture run (-TheaterAirBattleShots), the timing eye (-TheaterAirTimeEye, whose
+   word is now read once in TimeEyeAsked for both) and a run of fixed steps (FApp::IsBenchmarking or
+   FApp::UseFixedTimeStep: -benchmark, -UseFixedTimeStep, -Deterministic; a bare -fps=N only sets the step's length)
+   keep x1 at real time whatever the row says, for their pictures, ride holds and marks are timed at it; the log says
+   so ("Air battle: the slower pace: on, but this is a picture run ..."). Off (the default), the step is today's to the
+   last bit (multiplied by 1), the log as it was.
+   `-TheaterAirRealPace` on for a run, `-TheaterAirNoRealPace` off, `-TheaterRulesFlip=airRealPace` clicks the card's
+   switch.
+   The cloud test: Tools/air_show/air_real_pace_test.cpp in run.sh: the clock at every button and phase (450 cases: off as
+   it was, on half wherever the player's pace runs, the same where it is held or runs x10, the tag the same), the
+   Unreal side's lines from their source, and each recording flown at x1 off, x1/2 off and x1 on: x1 on is today's x1/2
+   frame for frame, the bombers at half their speed a real second, and the counted results the same at every pace (a
+   model falls for every aircraft lost, as many from each group, the hits and parachutes shown). The row off was proved
+   byte for byte: the test built on the base (AIR_REAL_PACE_BASE) and on the row's head, and the air show, smooth flying
+   and sky chip tests' outputs, the same.
+   The Mac's check: `-TheaterAirBattle=bremen-b17 -TheaterAirRealPace` by hand, the box from the strategy view through the
+   run-in, at x1 and x2 (x2 should look as x1 looks today); then `-TheaterAirNoRealPace` (the picture and the log as
+   before). Send back "Air battle: the slower pace: on ..." and whether the bomb's rush plays at x2 and not at x1.
+   Mended after review (air-r2-pace-fix): the engine steps fixed for -benchmark without setting UseFixedTimeStep (it
+   reads FApp::IsBenchmarking as well), so a -benchmark run with the row on ran x1 at half of real time; RealPaceRead
+   now tests both flags. And the step player's air-wait (CampaignStepPlayer), which gave up after 15 real minutes,
+   waits 30 where the battle's clock runs the slower pace (FStepPlayer::AirWaitMost), for Pearl Harbor at x1 with it
+   takes 915 s; its note then says "waited 30 minutes". With the row off, or on a run that keeps x1 at real time,
+   every wait is 15 minutes as before, and the land-wait is untouched. The pace test reads both from their source.

@@ -19,6 +19,7 @@ namespace AirDesk
 	 * The screen's clock. In the 3D scene x1 is real time: the aircraft fly at their own speeds (Brian, 19 November:
 	 * "not moving normal"), so a battle second, SKY.scale air seconds, takes that many real seconds. The run-up and the
 	 * run home go at x10 of the battle's own pace, as the play version (mark 1); the clock stops while a question stands.
+	 * With the slower pace on (SetRealPace, row airRealPace) x1 is half of real time and every button scales from it.
 	 */
 	class Clock
 	{
@@ -39,8 +40,24 @@ namespace AirDesk
 		/** The last Step ran fast (past half way from the player's pace to x10): a bomb's rush near the eye, timed for
 		 * the battle's own pace, is not played. */
 		bool Fast() const { return bFast; }
+		/**
+		 * The raids' slower pace (the Battle rules card's "Raids fly at the slower, real pace", row airRealPace, AIR-SCENE.md
+		 * item 84; Brian, 27 November 2026 01:19:44Z: "the bombers look like they are going to fast past the clouds", and
+		 * 01:19:53Z: "lets try making the 1/2 speed the normal speed of their flight"), set once as a battle begins
+		 * (AAirBattle::RealPaceRead). On, every button runs at half what it ran: x1 is what x1/2 was (half of real time),
+		 * x1/2 a quarter of real time, x2 real time, x4 twice it; the flyover runs at x1 with them. The run-up's and the
+		 * run home's x10 is ten battle seconds a real second, the battle's own and not the player's, and stays; a question
+		 * and HELD hold as they did. The buttons' words and the top-left tag stay. Off (the default): x1 is real time,
+		 * every step exactly as it was. Nothing counted reads it: the same battle seconds are flown, only slower to watch.
+		 */
+		void SetRealPace(bool bOn) { Pace = bOn ? 0.5 : 1.0; }
+		bool RealPace() const { return Pace != 1.0; }
+		/** The player's pace is real time (an air second a real second): the falling bomb's rush near the eye, timed for
+		 * it, is played only then. Off, at the x1 button; with the slower pace on, at the x2. */
+		bool AtRealTime() const { return Speed * Pace == 1.0; }
 
 	private:
+		double Pace = 1.0; // (SetRealPace: the share of each button's pace that is run, 1 off, 0.5 on)
 		double SinceMet = -1.0; // real seconds since the formations met (-1 before)
 		double SinceStrike = 1e9; // real seconds since the strike was last on
 		bool bFast = false;

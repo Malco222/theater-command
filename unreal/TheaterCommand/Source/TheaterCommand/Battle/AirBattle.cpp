@@ -59,6 +59,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "MeshDescription.h"
+#include "Misc/App.h" // (FApp::IsBenchmarking, FApp::UseFixedTimeStep: a run of fixed steps keeps x1 at real time, RealPaceRead)
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
@@ -751,6 +752,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	SkyFinish(false); // (a turn of the clouds painted aside on a battle begun before: done before its state goes)
 	State = MakeShared<FAirBattleState>();
 	B17FineRead(); // (the Battle rules card's "Finer B-17", read once as the battle begins: every shape it makes follows it)
+	RealPaceRead(); // (and its "Raids fly at the slower, real pace": the clock's x1 for the whole battle)
 	TimeEyeKey = TimeEyeGroup = -1; // (the timing eye, -TheaterAirTimeEye, begun afresh with each battle)
 	TimeEyeFrom = -1.0;
 	bTimeEyeQuit = false;
@@ -817,6 +819,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	SkyFinish(false); // (a turn of the clouds painted aside on a battle begun before: done before its state goes)
 	State = MakeShared<FAirBattleState>();
 	B17FineRead(); // (the Battle rules card's "Finer B-17", read once as the battle begins: every shape it makes follows it)
+	RealPaceRead(); // (and its "Raids fly at the slower, real pace": the clock's x1 for the whole battle)
 	TimeEyeKey = TimeEyeGroup = -1; // (the timing eye, -TheaterAirTimeEye, begun afresh with each battle)
 	TimeEyeFrom = -1.0;
 	bTimeEyeQuit = false;
@@ -4099,6 +4102,44 @@ void AAirBattle::B17FineRead()
 	}
 }
 
+// The timing eye's word, read once: 0 none, 1 "box", 2 "far", 3 "both" (TimeEyeAim; and RealPaceRead, for the timing
+// eye's run keeps x1 at real time).
+static int32 TimeEyeAsked()
+{
+	static const int32 Asked = []()
+	{
+		FString Word;
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterAirTimeEye="), Word);
+		return Word.Equals(TEXT("box"), ESearchCase::IgnoreCase) ? 1 : Word.Equals(TEXT("far"), ESearchCase::IgnoreCase) ? 2 : Word.Equals(TEXT("both"), ESearchCase::IgnoreCase) ? 3 : 0;
+	}();
+	return Asked;
+}
+
+void AAirBattle::RealPaceRead()
+{
+	// The Battle rules card's "Raids fly at the slower, real pace" (FLandLive's rule "airRealPace", AIR-SCENE.md item 84;
+	// Brian, 27 November 2026 01:19:44Z: "the bombers look like they are going to fast past the clouds", and 01:19:53Z:
+	// "lets try making the 1/2 speed the normal speed of their flight"). Read once, as the battle begins, into its clock:
+	// on, the x1 he sees runs what x1/2 ran (half of real time) and every button scales from it; the x10 of the run-up
+	// and the run home stays the battle's own. Not for a picture run, the timing eye or a run of fixed steps: their
+	// pictures, holds and marks are timed at today's x1, so they keep it. Said only when on: off, the log is as it was.
+	if (!State)
+	{
+		return;
+	}
+	const bool bRow = FLandLive::RuleNow(TEXT("airRealPace"));
+	// (a run of fixed steps: the engine steps fixed when it is benchmarking (-benchmark) or told to (-UseFixedTimeStep,
+	// -Deterministic), two flags; -fps=N alone only sets the step's length)
+	const bool bTimed = !ShotFolder.IsEmpty() || TimeEyeAsked() != 0 || FApp::IsBenchmarking() || FApp::UseFixedTimeStep();
+	State->Clock.SetRealPace(bRow && !bTimed);
+	if (bRow)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: the slower pace: %s"), bTimed
+			? TEXT("on, but this is a picture run, the timing eye or a run of fixed steps: x1 stays real time")
+			: TEXT("on (the Battle rules card's Raids fly at the slower, real pace, or -TheaterAirRealPace): x1 runs at half of real time, as x1/2 ran"));
+	}
+}
+
 int32 AAirBattle::B17FineNearMost()
 {
 	// (each finer B-17 that once comes near keeps her close-up shape for the battle, some 31 to 37 MB a copy by arithmetic:
@@ -7037,7 +7078,8 @@ void AAirBattle::PlayEffects()
 			// its landing: only at the battle's own pace, for at x10 the bomb is down long before the take is out. The
 			// clock now holds the player's pace while the strike is on, before the formations meet and on the way home
 			// too, so it is muted only when the last step ran fast)
-			if (Name == TEXT("bomb_release") && (S.Clock.Speed != 1.0 || S.Clock.Fast() || S.bFlying))
+			// (real time is the x1 button, or with the slower pace on the x2: AirDesk::Clock::AtRealTime, row airRealPace)
+			if (Name == TEXT("bomb_release") && (!S.Clock.AtRealTime() || S.Clock.Fast() || S.bFlying))
 			{
 				break;
 			}
@@ -7785,12 +7827,7 @@ void AAirBattle::TimeEyeAim(double Real)
 	// finer B-17, AIR-SCENE.md; no row, no option, nothing changes without the word). Set after AimEye each frame, so
 	// that the flyover, the picture run's rides and a click move the eye for nothing. "both": box for its first two
 	// minutes, then far until the battle is over, so that one launch times both.
-	static const int32 Asked = []()
-	{
-		FString Word;
-		FParse::Value(FCommandLine::Get(), TEXT("TheaterAirTimeEye="), Word);
-		return Word.Equals(TEXT("box"), ESearchCase::IgnoreCase) ? 1 : Word.Equals(TEXT("far"), ESearchCase::IgnoreCase) ? 2 : Word.Equals(TEXT("both"), ESearchCase::IgnoreCase) ? 3 : 0;
-	}();
+	const int32 Asked = TimeEyeAsked();
 	if (Asked == 0 || !Eye || !bBegun || !State.IsValid())
 	{
 		return;
