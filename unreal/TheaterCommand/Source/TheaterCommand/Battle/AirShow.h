@@ -648,8 +648,11 @@ namespace AirShow
 		 * bombardiers' SOP, 15 October 1944). Off, they start to shut as her last bomb leaves (Tools/air_show/
 		 * air_bomb_run_test: 0.03 air s after it over Bremen), as before, to the byte. The rest of what Brian asked was
 		 * there before, and stays as it was either way (AIR-SCENE.md item 83): the box's doors open together on the run,
-		 * the lead's stick first and each of the others DropOnLeadLeast to DropOnLeadMost after it, the next at the head
-		 * of the box dropping first in his place when he is down, each bomb leaving level and nosing down as it falls.
+		 * the lead's stick first and each of the others DropOnLeadLeast to DropOnLeadMost after it, each bomb leaving
+		 * level and nosing down as it falls. On, too, the one who drops first is the bomber at the head of the box as the
+		 * bombs are called (BoxHead): his lead, or when he is down the one in his place; off, the first in her place by
+		 * slot (BoxLead), as before, who with box keep on (SetBoxKeep) can still be on her way up to his place while
+		 * another is at the head (Bremen and Oahu, both leads shot down before the drop: AIR-SCENE.md item 85).
 		 */
 		void SetBombRun(bool bOn) { bBombRun = bOn; }
 		bool BombRun() const { return bBombRun; }
@@ -1551,6 +1554,12 @@ namespace AirShow
 		void DropOnLead();
 		/** A level bombing box's lead: its first craft in its place, by slot (null: none in their places). */
 		const Craft* BoxLead(int GroupId) const;
+		/** With the bomb run's row on (SetBombRun), the bomber at the head of a level box as its bombs are called: of
+		 * those in their places (as BoxLead), the one nearest the lead's place, where the battle has the box (SlotPlace's
+		 * slot 0), one still closing up to her place too, the lower slot on a tie. His lead when he is flying; when he is
+		 * down, the deputy at the head of the box in his place, though the slot he leaves may not yet have gone to her
+		 * (null: none in their places). */
+		const Craft* BoxHead(int GroupId) const;
 		/** A bomber in her place after her box has bombed: its rally turn for home on its lead. False when the box is
 		 * not rallying (she keeps her place in the battle's formation as before). */
 		bool Rally(Craft& C, const Group& G, Band& B, double Dt);

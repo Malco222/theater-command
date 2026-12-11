@@ -228,7 +228,7 @@ namespace
 		// Off until the Mac and the art director pass it, then this row flips to on in one line; -TheaterAirBombRun turns
 		// it on for a run, -TheaterAirNoBombRun off. The air battle reads it once as a battle opens; it is never sent to
 		// the land rules.)
-		{ TEXT("flyBombRun"), TEXT("Bomb bay doors shut once the bay is clear"), TEXT("In the battle in the air, each bomber keeps her bomb bay doors open for a moment after her last bomb, while her bombardier sees that all have gone, and then closes them as she turns for home. Off: her doors start to close as her last bomb leaves, as before."), TEXT("TheaterAirNoBombRun"), false, TEXT("TheaterAirBombRun") },
+		{ TEXT("flyBombRun"), TEXT("Bomb bay doors shut once the bay is clear"), TEXT("In the battle in the air, the bomber at the head of each box drops first, the deputy in his place if the lead has been shot down, and each bomber keeps her bomb bay doors open for a moment after her last bomb, while her bombardier sees that all have gone, and then closes them as she turns for home. Off: her doors start to close as her last bomb leaves, and with the lead shot down the next by number drops first, wherever she is, as before."), TEXT("TheaterAirNoBombRun"), false, TEXT("TheaterAirBombRun") },
 		// (Old wrecks, Brian 23 November 20:09Z: starts off as Scarred ground does, until the effects thread's wrecks pass the
 		// art director and 45 fps; -TheaterLandRuleOldWrecks turns it on for a run. The 3D's -TheaterLandOldWrecks=N and
 		// -TheaterLandOldWreckMonths=M stand-ins are other flags.)

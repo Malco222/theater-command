@@ -719,7 +719,7 @@ static void LogBombRun(const AirShow::Show& Show)
 {
 	if (Show.BombRun())
 	{
-		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Bomb bay doors shut once the bay is clear\" (flyBombRun) on: each bomber's doors held open %.1f air s after her last bomb."), Show.StickSteady);
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Bomb bay doors shut once the bay is clear\" (flyBombRun) on: each bomber's doors held open %.1f air s after her last bomb; the bomber at the head of the box drops first."), Show.StickSteady);
 	}
 }
 

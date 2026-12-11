@@ -14,13 +14,16 @@
 //
 // Usage: air_bomb_run_test <recording.json> <bomb run row: 0|1> [frames a second, 30]
 // The row is the card's "Bomb bay doors shut once the bay is clear" (FLandLive's flyBombRun, AirShow::Show::SetBombRun):
-// on, a bomber's doors stay open StickSteady after her last bomb and then shut. Either way this is a check (exit 1 on a
-// failure) of what was there before the row and stays: the lead first, or in his place the next at the head of the box
-// when he is down, none before him; the box's doors open together and full open before her first bomb; the bombs
+// on, a bomber's doors stay open StickSteady after her last bomb and then shut, and the bomber at the head of the box
+// as the bombs are called drops first (Show::BoxHead: his lead, or when he is down whoever is at the head in his
+// place). Either way this is a check (exit 1 on a failure): the lead first, or in his place the one at the head of the
+// box when he is down, none before him; the box's doors open together and full open before her first bomb; the bombs
 // leaving level and nosing down. Of the doors' shutting: on, not before StickSteady after her last bomb; off, as her
-// last bomb leaves, as before. run.sh holds its report with the row off to the byte with what ccc391215's own Battle
-// files gave (data/bomb-run-off-ccc391215.txt); built against Battle files from before the row
-// (AIR_PROBE_NO_BOMB_RUN_ROW), the row is never set.
+// last bomb leaves, as before. With the row off and box keep on (Show::SetBoxKeep, on in the game) Bremen and Oahu
+// both fail the first: each lead falls before the drop and the first in his slot by number drops while another is at
+// the head of the box. run.sh holds its report with the row off to the byte with what e75e34e85's own Battle files
+// gave (data/bomb-run-off-e75e34e85.txt, Brian's Play build), those two FAILs and all; built against Battle files from
+// before the row (AIR_PROBE_NO_BOMB_RUN_ROW), the row is never set.
 //
 // Or: air_bomb_run_test --source <Source/TheaterCommand>, the row's Unreal side read from its source (SourceChecks):
 // the row on the card and off by default, the air battle reading it, and setting it on the Show as each battle opens.

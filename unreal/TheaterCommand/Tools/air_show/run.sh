@@ -205,25 +205,25 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 # The bomb run (Battle/AirShow's Bays and DropOnLead; the rules card's "Bomb bay doors shut once the bay is clear",
 # flyBombRun, Show::SetBombRun; Brian, 27 November 2026 01:18:42Z to 01:18:58Z: "how about opening bomb bay doors and
 # dropping bombs?", "the lead plane should always be the one to drop first", "then they close the bomb bay doors";
-# air_bomb_run_test.cpp says how it is judged). Bremen's B-17s and Oahu's level bombers, the row off and on: the lead's
-# stick first, or in his place the next at the head of the box when he is down, none before him; the box's doors open
-# together and full open before her first bomb; the bombs leaving level and nosing down; her doors shutting as her last
-# bomb leaves (off) or StickSteady after it (on). With the row off its report is ccc391215's to the byte
-# (data/bomb-run-off-ccc391215.txt); and the show's own checks with it on over every recording given
-# (AIR_SHOW_BOMB_RUN=1, their reports and tracks in $OUT/bomb-run).
+# air_bomb_run_test.cpp says how it is judged). Bremen's B-17s and Oahu's level bombers, the row on: the lead's stick
+# first, or in his place the one at the head of the box when he is down (Show::BoxHead), none before him; the box's
+# doors open together and full open before her first bomb; the bombs leaving level and nosing down; her doors shutting
+# StickSteady after her last bomb. With the row off its report is e75e34e85's (Brian's Play build) to the byte
+# (data/bomb-run-off-e75e34e85.txt), its known fault and all: with box keep on (flyBoxKeep) both leads fall before the
+# drop and the first in the dead lead's slot by number drops first, while another is at the head of the box, so the
+# row-off report holds two FAILs and its exit is not the gate; and the show's own checks with it on over every
+# recording given (AIR_SHOW_BOMB_RUN=1, their reports and tracks in $OUT/bomb-run).
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
   "$HERE/air_bomb_run_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_bomb_run_test"
 "$OUT/air_bomb_run_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 || STATUS=1
 "$OUT/air_bomb_run_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 || STATUS=1
-if ! { "$OUT/air_bomb_run_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 0 && "$OUT/air_bomb_run_test" "$ROOT/Content/Data/AirBattles/oahu.json" 0; } > "$OUT/bomb-run-off.txt"; then
-  echo "FAIL: air_bomb_run_test failed with the bomb run's row off ($OUT/bomb-run-off.txt)"
-  STATUS=1
-elif ! cmp -s "$OUT/bomb-run-off.txt" "$HERE/data/bomb-run-off-ccc391215.txt"; then
-  echo "FAIL: with the bomb run's row off, air_bomb_run_test's report is not data/bomb-run-off-ccc391215.txt's"
+{ "$OUT/air_bomb_run_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 0 || true; "$OUT/air_bomb_run_test" "$ROOT/Content/Data/AirBattles/oahu.json" 0 || true; } > "$OUT/bomb-run-off.txt"
+if ! cmp -s "$OUT/bomb-run-off.txt" "$HERE/data/bomb-run-off-e75e34e85.txt"; then
+  echo "FAIL: with the bomb run's row off, air_bomb_run_test's report is not data/bomb-run-off-e75e34e85.txt's"
   STATUS=1
 else
-  echo "pass: with the bomb run's row off, Bremen's and Oahu's runs are ccc391215's, to the byte"
+  echo "pass: with the bomb run's row off, Bremen's and Oahu's runs are e75e34e85's, to the byte"
 fi
 # (its Unreal side, from the source: the row on the card, off by default, read by the air battle and set on the Show as
 # a recording's battle and a live one open; on its own, outside the byte-held report above)

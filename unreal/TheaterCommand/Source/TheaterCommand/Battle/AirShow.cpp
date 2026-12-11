@@ -4805,6 +4805,33 @@ namespace AirShow
 		return Best;
 	}
 
+	const Show::Craft* Show::BoxHead(int GroupId) const
+	{
+		// (with box keep on, the lead shot down a few seconds before the drop, his slot went to the next by its cost
+		// to fly to, and she was still on her way up to it as the bombs were called, 82 m off it: over Bremen 49 had
+		// it, but 51, closing up to her own place, was 7 m from his and the eye saw her at the head of the box, 49
+		// dropping behind her; Tools/air_show/air_bomb_run_test, Bremen and Oahu. So one closing up to her place counts
+		// here too: the eye cannot tell her from the rest, and the one it sees at the head drops first)
+		const auto G = Now.find(GroupId);
+		const auto M = Members.find(GroupId);
+		if (G == Now.end() || M == Members.end()) return nullptr;
+		const Vec Head = SlotPlace(G->second, 0);
+		const Craft* Best = nullptr;
+		double Least = 0.0;
+		for (int Key : M->second)
+		{
+			const Craft& C = Crafts.find(Key)->second;
+			if (C.bFighter || C.Doing != Role::Slot) continue;
+			const double D = (C.P - Head).Dot(C.P - Head);
+			if (!Best || D < Least || (D == Least && (C.Slot < Best->Slot || (C.Slot == Best->Slot && C.Key < Best->Key))))
+			{
+				Best = &C;
+				Least = D;
+			}
+		}
+		return Best;
+	}
+
 	double Show::BoxTurnRate(int GroupId) const
 	{
 		// (on its lead while it turns for home, RallyFrame: his own turn; else its heading's between the views either side
@@ -5395,7 +5422,10 @@ namespace AirShow
 			// his bombs leave, a moment after his first (her own moment, from her key: no draw of the dice). Holding
 			// his heading wings level meanwhile, as on her run. (A box jettisoning, a torpedo strike and a fighter
 			// group's bombs go at once, as before; so do the bombs of a box with nobody in his place to lead it.)
-			const Craft* Lead = !bJettison && Strike != "torpedo" && GroupIt != Now.end() && !GroupIt->second.bFighter ? BoxLead(E.Unit) : nullptr;
+			// (with the bomb run's row on, SetBombRun, the bomber at the head of the box as the bombs are called, BoxHead:
+			// his lead, or the deputy in his place when he is down; off, the first in her place by slot, as before)
+			const bool bBoxDrops = !bJettison && Strike != "torpedo" && GroupIt != Now.end() && !GroupIt->second.bFighter;
+			const Craft* Lead = !bBoxDrops ? nullptr : bBombRun ? BoxHead(E.Unit) : BoxLead(E.Unit);
 			if (Lead)
 			{
 				Craft& L = *Find(Lead->Key);
