@@ -3094,7 +3094,7 @@ namespace AirShow
 			}
 			// (SetHitRun: on his pass at a box, only for a hit owed: otherwise he lays his burst by the bomber as he goes
 			// by her, as his pass has it, and its rounds are seen to miss)
-			else if (!C.bScored && (!bHitRun || T.bFighter || C.Step != Phase::Run || DueAllOn(T.Group, C.Group) > 0) && Mark(C, Sight, T.Group, Range * 1.2, 12.0 * Deg, false, At, Way, Tof)) FineAim(C, Way, Dt);
+			else if (!C.bScored && (!HitRunAt(T.Group) || C.Step != Phase::Run || DueAllOn(T.Group, C.Group) > 0) && Mark(C, Sight, T.Group, Range * 1.2, 12.0 * Deg, false, At, Way, Tof)) FineAim(C, Way, Dt);
 		}
 		const Vec Aim = T.P + Velocity(T) * (Dist / 800.0);
 		const double Off = std::acos(Clamp(Ahead(C.Hdg, C.Gam).Dot(Norm(Aim - C.P)), -1.0, 1.0));
@@ -3933,7 +3933,7 @@ namespace AirShow
 		// on his station, his nose lies along his leader's and never comes on.)
 		bool bOwn = false;
 		// (SetHitRun: on a box of bombers, every pass, each of a pair or four on his own bomber)
-		if (bGoing && (DueAllOn(T->Group, G.Id) > 0 || (bHitRun && !T->bFighter && T->Doing != Role::Ground && L.Step == Phase::Run)) && Len(L.P - C.P) < 400.0)
+		if (bGoing && (DueAllOn(T->Group, G.Id) > 0 || (HitRunAt(T->Group) && T->Doing != Role::Ground && L.Step == Phase::Run)) && Len(L.P - C.P) < 400.0)
 		{
 			const Vec Rel = T->P - C.P;
 			const double Dist = Len(Rel);
@@ -3942,7 +3942,7 @@ namespace AirShow
 			if (bOwn)
 			{
 				// (SetHitRun: a hit owed aside, he aims to pass her by, as his leader does; PassBy)
-				const bool bBy = bHitRun && !T->bFighter && DueAllOn(T->Group, G.Id) <= 0;
+				const bool bBy = HitRunAt(T->Group) && DueAllOn(T->Group, G.Id) <= 0;
 				Cmd K = bBy ? Toward(C, T->P + Velocity(*T) * (Dist / 800.0) + PassBy(C, *T, Dist), std::max(108.0, Len(Velocity(L)))) : Toward(C, T->P + Velocity(*T) * (Dist / 800.0), std::max(108.0, Len(Velocity(L))));
 				Bear(C, K);
 				MindGround(C, K, 120.0);
@@ -4061,7 +4061,7 @@ namespace AirShow
 	void Show::FlyPass(Craft& C, const Group& G, const Group& E, double Dt)
 	{
 		// (SetHitRun: at a box of bombers in the air, hit and run; AirShowHitRun.inl)
-		if (bHitRun && !E.bFighter)
+		if (HitRunAt(E.Id))
 		{
 			const auto Aloft_ = Aloft.find(E.Id);
 			if (Aloft_ != Aloft.end() && Aloft_->second > 0)
@@ -6401,6 +6401,13 @@ namespace AirShow
 				{
 					Craft& C = *Find(Key);
 					if (C.Key == L.Key || C.Doing == Role::Ground || C.bDropped || C.DropDue >= 0.0) continue;
+					// (the bomb run, SetBombRun: one made in her box too late to have her doors open by the end of her moment,
+					// BayOpenS from shut, lets no stick go with it, as one made after the box let its sticks go: her doors shut
+					// again and she turns away with it. Over Bremen with the tight box closing up and the fighter pilots' rows
+					// on, a replacement made 1.6 s before the call had them 64% open and let her stick go 2.13 s after the
+					// lead's first bomb, 11 December 2026; off, as before)
+					if (bBombRun && C.Bay < 1.0 && BombsOf(C.Model, C.Form.Span, false) > 1
+					    && AirT + (1.0 - C.Bay) * BayOpenS + 0.1 > First + DropOnLeadMost - DropOnLeadLateS) continue;
 					const double Share = std::fmod(static_cast<double>(static_cast<uint32_t>(C.Key) * 2654435761u) / 4294967296.0, 1.0);
 					// (DropOnLeadLateS inside DropOnLeadMost: her stick goes on the first frame at or after her moment, and a
 					// frame late must still be inside it)
@@ -8230,7 +8237,7 @@ namespace AirShow
 					C.bFiring = false;
 					C.Burst = 0.0;
 					// (SetHitRun: and goes back on it as soon as the line clears, a quarter of a second on, while his pass lasts)
-					if (bHitRun && C.Step == Phase::Run) C.Rest = std::min(C.Rest, 0.25);
+					if (HitRunAt(C.TargetGroup) && C.Step == Phase::Run) C.Rest = std::min(C.Rest, 0.25);
 					continue;
 				}
 				if (End > 0.0) Check.ShortSteps++;

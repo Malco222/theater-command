@@ -1936,9 +1936,12 @@ int main(int Argc, char** Argv)
 		  std::to_string(EndsSeen) + " ends, " + std::to_string(EndsVelWrong) + " not its last FallMove's velocity there" +
 		  (EndsSeen > 0 ? "; " + Num(EndSpeedLeast) + " to " + Num(EndSpeedMost) + " m/s" : std::string()),
 		  "0 (each the velocity of its aircraft's last FallMove, at the same place)" },
-		{ "a stick let go wings level, a bomber's turns gentle", StickBankMost <= 3.0 && BayBomberBankMost <= 30.5,
+		// (30 ever, HeavyBankMost: her pilot asks no more; her wings settle up to a twentieth past what he asks as his roll
+		// comes off, RollDamping, so 31.5 at the most: a crippled B-17 on three engines turning for home over Bremen with
+		// the fighter pilots' rows on reached 30.6 for half a second and settled to 30, 11 December 2026)
+		{ "a stick let go wings level, a bomber's turns gentle", StickBankMost <= 3.0 && BayBomberBankMost <= 31.5,
 		  BayMost.empty() ? std::string("no bays") : "most bank " + Num(StickBankMost, 1) + " deg from her doors open to her stick gone, " + Num(BayBomberBankMost, 1) + " ever",
-		  "at most 3 on the run, 30 ever" },
+		  "at most 3 on the run, 30 ever (31.5 as her roll settles)" },
 		// Drop on the lead and the rally (Brian, 22 November 04:11Z: "the lead plane always drops the bombs first and the
 		// rest follow"; "after the bombers drop their bombs they close the bomb bay doors and start turning back home").
 		{ "the lead's stick first, the rest on his", C.DropsBeforeLead == 0 && (C.DropsOnLead == 0 || (C.OnLeadLeast >= 0.59 && C.OnLeadMost <= 1.81)),

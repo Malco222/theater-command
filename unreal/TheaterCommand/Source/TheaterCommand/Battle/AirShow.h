@@ -892,6 +892,15 @@ namespace AirShow
 		 */
 		void SetHitRun(bool bOn) { bHitRun = bOn; }
 		bool HitRun() const { return bHitRun; }
+		/** (SetHitRun) Whether a fighter's passes at this group are hit and run: a box of level bombers in the air. Torpedo
+		 * and dive bombers flew no box (each went down to the sea or into her dive on her own), and the Zeros at Midway
+		 * caught them low in long chases from astern, so they keep the passes they had; fighters and unknown groups too. */
+		bool HitRunAt(int GroupId) const
+		{
+			if (!bHitRun) return false;
+			const auto It = Now.find(GroupId);
+			return It != Now.end() && !It->second.bFighter && It->second.Strike != "torpedo" && It->second.Strike != "dive";
+		}
 		/**
 		 * Going home (Brian, 11 December 2026: "When a fighter is out of ammo, or fuel they should leave the battle and
 		 * go home"). A pair whose guns are empty forms up, the wingman on his leader, and flies home out of the fight in
