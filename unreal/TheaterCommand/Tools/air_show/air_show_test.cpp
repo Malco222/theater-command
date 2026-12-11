@@ -29,6 +29,16 @@
 
 namespace
 {
+	/** The Battle rules card's rows the flight core reads that only change what is shown (combatfx, 11 December 2026):
+	 * AIR_SHOW_FLAK_HITS=1 "Flak that hits" (Show::SetFlakHits), AIR_SHOW_FALL_LOOKS=1 "Varied shoot-downs"
+	 * (Show::SetFallLooks). Unset, each off, as the core has them. */
+	bool RowEnv(const char* Name) { const char* V = std::getenv(Name); return V && std::string(V) == "1"; }
+	void RowsFromEnv(AirShow::Show& S)
+	{
+		if (RowEnv("AIR_SHOW_FLAK_HITS")) S.SetFlakHits(true);
+		if (RowEnv("AIR_SHOW_FALL_LOOKS")) S.SetFallLooks(true);
+	}
+
 	/**
 	 * A bomber's bay from her model file, as AAirBattle::PlaneMesh takes it from the shape it draws: her racked load
 	 * ("bombs" in near.part), only where both doors (bay.port and bay.starboard, turning) are there too, in metres
@@ -606,6 +616,7 @@ namespace
 		Out.Watch.bTell = bTell;
 		Out.Fps = Fps;
 		AirShow::Show Show(Seed);
+		RowsFromEnv(Show);
 		AirFeed::Apply(Rec.Board, Show);
 		Show.Eye = Like.Eye;
 		Show.Ground = Like.Ground;
@@ -694,6 +705,7 @@ int main(int Argc, char** Argv)
 	const double ReadMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Read0).count();
 
 	AirShow::Show Show(Rec.Seed ? Rec.Seed : 238);
+	RowsFromEnv(Show);
 	AirFeed::Apply(Rec.Board, Show);
 	Show.Eye = AirShow::Vec(Rec.Board.TargetX, Rec.Board.TargetY - 6000.0, 5000.0);
 	// Each bomber's bay, as the scene hands it to the core from the shape it draws (its model files beside the
@@ -829,6 +841,8 @@ int main(int Argc, char** Argv)
 	// (each gun's muzzle found on the aircraft it fires from: none on one falling or out of sight, Brian 11-20 14:20Z
 	// "after the bomber crew bails out, they can't keep shooting"; and its key naming that aircraft, never the next)
 	int GunsFromFalling = 0, GunsFromHidden = 0, GunsMisKeyed = 0, HitsOnFalling = 0, FiringAtFalling = 0;
+	long KillSplinters = 0, KillSplintersOff = 0, KillsNoBurst = 0, FlakSaid = 0, FallBay = 0, FallLookOdd = 0;
+	std::map<std::string, std::map<int, int>> WaysLooks;
 	// The box's return fire is a web about the fighter, never one point (the art director's D6, 17:27Z): gunners of
 	// two bombers laid on one fighter (aim points within 60 m) never lay on the same spot within 1.5 m.
 	long WebPairs = 0, WebOnePoint = 0;
@@ -894,10 +908,16 @@ int main(int Argc, char** Argv)
 	// (a model falls only for its share of the losses, AR1: the battle's models, each loss's extra.models; a straggler
 	// not shown falling out has her later news told, never shown)
 	int EventsLosses = 0, EventsNoModel = 0;
+	// (the rows that only change what is shown, RowsFromEnv: the losses to flak told in words, and the bombers blown up
+	// with their bombs aboard that fall)
+	const bool bFlakRow = RowEnv("AIR_SHOW_FLAK_HITS"), bLookRow = RowEnv("AIR_SHOW_FALL_LOOKS");
+	int EventsFlakSaid = 0, EventsBay = 0;
 	std::set<std::pair<int, int>> StragsNotShown;
 	for (const AirFeed::Frame& F : Rec.Views)
 		for (const AirShow::Event& E : F.Events)
 		{
+			if (E.What == "air:lost" && E.bByFlak && !E.Text.empty()) ++EventsFlakSaid;
+			if (E.What == "air:lost" && E.How == "explode" && E.Part == "bay") EventsBay += std::max(0, E.Models);
 			if (E.What == "air:straggle" && E.Models <= 0) StragsNotShown.insert({ E.Unit, E.Strag });
 			if (E.What == "air:lost")
 			{
@@ -1321,7 +1341,29 @@ int main(int Argc, char** Argv)
 					GunsFromHidden += Own->bShown ? 0 : 1;
 				}
 			}
-			if (E.Kind == AirShow::FxKind::Hit && E.Text != "kill") // (a ship's rounds bringing one down, as it begins to fall: the ships' row)
+			// (Flak that hits, AIR_SHOW_FLAK_HITS: the splinters of the shell that brought one down lie on her airframe,
+			// and its burst is laid that frame beside her)
+			if (bFlakRow && E.Kind == AirShow::FxKind::Hit && E.What == "flak")
+			{
+				for (const AirShow::PlaneOut& P : PlanesNow)
+				{
+					if (P.Key != E.Key || !P.bFalling) continue;
+					++KillSplinters;
+					KillSplintersOff += AirShow::InAirframe(AirShow::ShapeOf(P.Model, P.bFighter), E.Aim, 0.45) ? 0 : 1;
+					double Nearest = 1e18;
+					for (const AirShow::Fx& B : Show.Effects)
+						if (B.Kind == AirShow::FxKind::Flak) Nearest = std::min(Nearest, (B.At - P.At).Length());
+					KillsNoBurst += Nearest <= P.Span * 0.5 + 12.0 ? 0 : 1;
+				}
+			}
+			if (bFlakRow && E.Kind == AirShow::FxKind::Dispatch && E.Text.rfind("Flak: ", 0) == 0) ++FlakSaid;
+			if (bLookRow && E.Kind == AirShow::FxKind::Fall)
+			{
+				FallLookOdd += E.Nth < 0 || E.Nth > 3 ? 1 : 0;
+				FallBay += E.Part == "bay" ? 1 : 0;
+				++WaysLooks[E.Text][E.Nth];
+			}
+			if (E.Kind == AirShow::FxKind::Hit && E.Text != "kill" && !(bFlakRow && E.What == "flak")) // (a ship's rounds bringing one down, as it begins to fall: the ships' row; flak's that brings one down, its row)
 			{
 				for (const AirShow::PlaneOut& P : PlanesNow)
 					if (P.bFalling && (P.At - E.At).Length() < P.Span * 0.6) { ++HitsOnFalling; break; }
@@ -1667,6 +1709,7 @@ int main(int Argc, char** Argv)
 	AirDesk::Flyover Flyover;
 	{
 		AirShow::Show Fly(Rec.Seed ? Rec.Seed : 238);
+		RowsFromEnv(Fly);
 		AirFeed::Apply(Rec.Board, Fly);
 		size_t FlyTaken = 0;
 		auto FlyTake = [&]()
@@ -1992,6 +2035,28 @@ int main(int Argc, char** Argv)
 		  "10 to 25 m; the Devastator 45 to 57 m/s, the Kate 51 to 82; none under 5 m (never touching the water)" },
 		{ "a frame fits the budget", TotalMs / std::max(1L, Frames) < 2.0, Num(TotalMs / std::max(1L, Frames), 3), "under 2 ms on average" },
 	};
+	// The rows that only change what is shown (RowsFromEnv), where they are on.
+	if (bFlakRow)
+	{
+		const bool bOk = C.FlakKillsShown == C.FlakFalls - C.FlakFallsToShips && KillSplintersOff == 0 && KillsNoBurst == 0 && FlakSaid == EventsFlakSaid;
+		Limits.push_back({ "Flak that hits: a loss to flak is seen hit by its shell", bOk,
+		                   std::to_string(C.FlakKillsShown) + " shown hit of " + std::to_string(C.FlakFalls) + " falls to flak (" + std::to_string(C.FlakFallsToShips) + " under a ship's guns); " +
+		                       std::to_string(KillSplinters) + " splinters on them, " + std::to_string(KillSplintersOff) + " off the airframe, " + std::to_string(KillsNoBurst) + " with no burst beside her; " +
+		                       std::to_string(FlakSaid) + " dispatches say flak of " + std::to_string(EventsFlakSaid),
+		                   "every one not a ship's, 0 off, 0 with no burst, every dispatch" });
+	}
+	if (bLookRow)
+	{
+		std::string Text;
+		for (const auto& [Way, Looks] : WaysLooks)
+		{
+			Text += Way + " ";
+			for (const auto& [Look, N] : Looks) Text += std::to_string(Look) + ":" + std::to_string(N) + " ";
+		}
+		Limits.push_back({ "Varied shoot-downs: each fall carries the battle's look", FallLookOdd == 0 && FallBay <= EventsBay && (EventsBay == 0 || FallBay > 0),
+		                   Text + "; " + std::to_string(FallBay) + " blown up with bombs aboard of " + std::to_string(EventsBay),
+		                   "looks 0 to 3, the bombs aboard where the battle says" });
+	}
 	// The gunnery (AirShow.cpp, "The gunnery"; GunWatch and FlyForGuns, above). Brian, 21 November: "make sure the gun
 	// fire from the planes actually hit the target and do damage when its a hit"; "i can see a gunner on a bomber and
 	// its tracers hit a fighter and then it goes down". The battle's count decides every loss and every hit; these hold
@@ -3316,6 +3381,7 @@ int main(int Argc, char** Argv)
 			const auto Fly0 = std::chrono::steady_clock::now();
 			Flown Out;
 			AirShow::Show Decked(Rec.Seed ? Rec.Seed : 238);
+			RowsFromEnv(Decked);
 			AirFeed::Apply(Rec.Board, Decked);
 			Decked.Ground = Ground;
 			Decked.CloudTop = Test.DeckTop;
@@ -3562,6 +3628,7 @@ int main(int Argc, char** Argv)
 				if (Crossed > 0) break;
 				++Tried;
 				AirShow::Show Stepped(Rec.Seed ? Rec.Seed : 238);
+				RowsFromEnv(Stepped);
 				AirFeed::Apply(Rec.Board, Stepped);
 				Stepped.Eye = MainEye;
 				Stepped.DeckAt = [SX, LowFoot, LowHide](double X, double)
@@ -3640,6 +3707,7 @@ int main(int Argc, char** Argv)
 	if (Rec.Views.size() >= 2)
 	{
 		AirShow::Show Live(Rec.Seed ? Rec.Seed : 238);
+		RowsFromEnv(Live);
 		AirFeed::Apply(Rec.Board, Live);
 		std::vector<AirShow::Group> First = Rec.Views[0].Groups;
 		std::map<int, std::string> Own;
@@ -3668,6 +3736,7 @@ int main(int Argc, char** Argv)
 	// the words at a few moments, and the after card.
 	{
 		AirShow::Show Shown(Rec.Seed ? Rec.Seed : 238);
+		RowsFromEnv(Shown);
 		AirFeed::Apply(Rec.Board, Shown);
 		AirDesk::Desk Desk;
 		Desk.Begin(Rec.Board, Rec.Views.front().Head.Me);

@@ -204,6 +204,19 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 "$OUT/air_b17_fine_test" "$ROOT/Content/Models" "$ROOT/Content/Data/NoseArt" "$SRC" || STATUS=1
 mkdir -p "$OUT/b17fine"
 AIR_SHOW_B17_FINE=1 "$OUT/air_show_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$OUT/b17fine" || STATUS=1
+# Flak that hits and Varied shoot-downs (the Battle rules card's flyFlakHits and flyFallLooks, AirShow::Show::SetFlakHits
+# and SetFallLooks; Brian, 11 December 2026: "i never saw flak shoot down a plane or do any damage", "I don't want every
+# air battle to be the same"). Off, the core is as it was (every run above). On: Bremen's raid with every second bomber
+# lost given to flak (flak_kills_recording.py; the recordings carry next to none over land), each loss to flak drawn hit
+# by its shell (the burst beside her, its splinters on her airframe) and its dispatch saying so, every fall carrying the
+# battle's look and its bombs aboard; with the rest of the show's checks, as above. Laid out as Content is, so the
+# recording finds the models and stages.
+FK="$OUT/flak-kills/Content"
+mkdir -p "$FK/Data/AirBattles"
+ln -sfn "$ROOT/Content/Models" "$FK/Models"
+for D in "$ROOT"/Content/Data/*; do [ "$(basename "$D")" = AirBattles ] || ln -sfn "$D" "$FK/Data/$(basename "$D")"; done
+python3 "$HERE/flak_kills_recording.py" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$FK/Data/AirBattles/bremen-flak.json" || STATUS=1
+AIR_SHOW_FLAK_HITS=1 AIR_SHOW_FALL_LOOKS=1 "$OUT/air_show_test" "$FK/Data/AirBattles/bremen-flak.json" "$OUT/flak-kills" || STATUS=1
 # Turning airscrews (the Battle rules card's "Turning airscrews", row flyPropSpin; Brian, 26 November 2026 04:00Z: "the
 # b-17 propellers didnt look like they were spinning"): every aircraft's far mesh, past 300 m the whole of the Overview,
 # loses its standing blades and its solid blur disc and keeps everything else; each screw's blades kept apart for an

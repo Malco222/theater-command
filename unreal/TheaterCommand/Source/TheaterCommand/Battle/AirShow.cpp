@@ -4425,7 +4425,8 @@ namespace AirShow
 		C.FallDeck = DeckFor(C.P);
 		Check.Falls++;
 		Check.FallsBy[C.FallName]++;
-		if (E.bByFlak) FlakKill(C); // (under a ship's guns as she brings it down; else the one burst laid on it: this one falls to it)
+		Check.FlakFalls += E.bByFlak ? 1 : 0;
+		if (E.bByFlak) FlakKill(C, E); // (under a ship's guns as she brings it down; else the one burst laid on it: this one falls to it)
 		if (!E.Cue.empty()) Emit(FxKind::Sound, C.P, E.Cue);
 		const Vec V = Velocity(C);
 		{
@@ -4438,6 +4439,13 @@ namespace AirShow
 			F.Text = C.FallName;
 			F.Vel = V;
 			F.Size = C.Form.Span;
+			if (bFallLooks)
+			{
+				// (Varied shoot-downs, SetFallLooks: the battle's look for the kit's way down, and where it was hit, "bay"
+				// one blown up with its bombs aboard; the same numbers the flight core falls by, no dice)
+				F.Nth = C.Look;
+				F.Part = E.Part;
+			}
 			const DeckSpan Here = DeckHere(C.P.X, C.P.Y);
 			C.bDebrisToDeck = Here.Hide > 0.0 && C.P.Z > Here.Foot;
 			F.Deck = C.bDebrisToDeck ? std::min(Here.Hide, C.P.Z) : GroundAt(C.P.X, C.P.Y);
@@ -4576,6 +4584,14 @@ namespace AirShow
 			Fx& B = Emit(FxKind::Blast, C.P, "plane", C.Key);
 			B.Vel = V;
 			B.Size = C.Form.Span;
+			if (bFallLooks)
+			{
+				// (Varied shoot-downs: a burning one that blows apart on its way down blows apart by its look too, its
+				// pieces sinking to where its fall's would; Text says so to the scene)
+				B.Text = "look";
+				B.Nth = C.Look;
+				B.Deck = C.DebrisDeck;
+			}
 		}
 		if (C.TrailKey) { Emit(FxKind::TrailStop, C.P, std::string(), C.TrailKey); C.TrailKey = 0; }
 		const int Pieces = std::min(8, 4 + C.Look + (C.bHeavy ? 1 : 0));
@@ -5199,6 +5215,14 @@ namespace AirShow
 			Fx& D = Emit(FxKind::Dispatch, At, E.What, E.Unit);
 			D.Text = E.Text;
 			D.Side = E.Side;
+			// (Flak that hits, SetFlakHits: a loss the battle gives to flak says so, "Flak: a bomber of the 91st Bomb
+			// Group goes down burning.", the rest of its words the battle's own)
+			if (bFlakHits && E.bByFlak && E.What == "air:lost" && E.Text.rfind("Flak", 0) != 0)
+			{
+				std::string Rest = E.Text;
+				if (Rest.rfind("A ", 0) == 0 || Rest.rfind("An ", 0) == 0) Rest[0] = static_cast<char>(Rest[0] - 'A' + 'a');
+				D.Text = "Flak: " + Rest;
+			}
 		}
 		if (E.What == "air:ship-hit")
 		{
@@ -6469,6 +6493,17 @@ namespace AirShow
 		S.NextStrike = AirT + Shots.U(0.05, 0.1);
 	}
 
+	bool Show::MaskedBut(const Vec& At, int Own) const
+	{
+		// (as Masked, but for the aircraft the strike is on: Flak that hits, the shell that brought it down)
+		for (const auto& Pair : Crafts)
+		{
+			const Craft& Q = Pair.second;
+			if (Q.Key != Own && Q.Doing == Role::Fall && Len(Q.P - At) < 0.6 * Q.Form.Span + 2.0) return true;
+		}
+		return false;
+	}
+
 	bool Show::Masked(const Vec& At) const
 	{
 		// (no strike is drawn where an aircraft already going down is passing: the scene's rule)
@@ -7666,7 +7701,8 @@ namespace AirShow
 		for (const FlakHit& H : FlakHits)
 		{
 			const Craft* V = Find(H.Victim);
-			if (!V || V->Doing == Role::Fall || V->Doing == Role::Gone || !V->bShown) continue;
+			// (the shell that brought one down, SetFlakHits, is drawn on her though she is now falling)
+			if (!V || (V->Doing == Role::Fall && !H.bKill) || V->Doing == Role::Gone || !V->bShown) continue;
 			// (her load just gone, she is drawn a little higher: the burst and its strikes with her)
 			const Vec Lift(0.0, 0.0, LiftAt(*V, AirT));
 			Vec At = Local(*V, H.Burst) + Lift;
@@ -7685,7 +7721,7 @@ namespace AirShow
 			for (const Vec& Spot : H.Spots)
 			{
 				const Vec On = Local(*V, Spot) + Lift;
-				if (Masked(On)) { Check.StrikesDropped++; continue; }
+				if (H.bKill ? MaskedBut(On, V->Key) : Masked(On)) { Check.StrikesDropped++; continue; }
 				Fx& S = Emit(FxKind::Hit, On, "flak", V->Key);
 				S.Text = "flak";
 				S.Aim = Spot;
@@ -8138,7 +8174,7 @@ namespace AirShow
 		ShotsOut(Fired);
 	}
 
-	void Show::FlakKill(const Craft& C)
+	void Show::FlakKill(const Craft& C, const Event& E)
 	{
 		// (the burst laid as before, its dice thrown as before, so the rest of the show plays as it did)
 		const Vec Burst = C.P + Vec(Roll.U(-4.0, 4.0), Roll.U(-4.0, 4.0), Roll.U(-2.0, 3.0));
@@ -8148,9 +8184,93 @@ namespace AirShow
 			if (Gunners.Kill(AirT, PlaneOf(C), Hulls(), Fired))
 			{
 				ShotsOut(Fired);
+				Check.FlakFallsToShips++;
 				return;
 			}
 		}
-		Emit(FxKind::Flak, Burst, "heavy");
+		if (!bFlakHits)
+		{
+			Emit(FxKind::Flak, Burst, "heavy");
+			return;
+		}
+		// Flak that hits (SetFlakHits; Brian, 11 December 2026: "i never saw flak shoot down a plane or do any damage").
+		// The battery fires together on one predictor (four to eight heavy guns, Westermann, "Flak", 2001, ch. 4 to 6),
+		// so its salvo bursts about her at once; the shell that hits bursts close off the part the battle names, and its
+		// splinters go into her there: the engine that then burns, the wing that comes off, the tail shot away, the
+		// cockpit. One blown apart or broken up is hit square, the burst at her middle (under her bay). Every other
+		// burst of the round is a miss, as before (FlakRound). On its own dice (from her key, the loss and the time), so
+		// the show's own dice are thrown as they were.
+		const auto G = Now.find(C.Group);
+		const std::string Size = G != Now.end() && !G->second.Flak.empty() ? G->second.Flak.back() : C.bFighter ? std::string("light") : std::string("heavy");
+		const bool bHeavy = Size == "heavy", bMedium = Size == "medium";
+		Dice D(0xF1A6C111ull ^ (static_cast<uint64_t>(C.Key) * 0x9E3779B97F4A7C15ull) ^ (static_cast<uint64_t>(E.Fid + 1) * 0xC2B2AE3D27D4EB4Full)
+		       ^ static_cast<uint64_t>(std::llround(std::max(0.0, AirT) * 1000.0)));
+		const double Span = C.Form.Span;
+		Vec Spot, From;
+		std::string Part;
+		SpotOf(C, E, Spot, From, Part);
+		const bool bSquare = C.Falling == FallHow::Explode || C.Falling == FallHow::Breakup || C.Falling == FallHow::Struck;
+		const double Side = Spot.Y < -0.5 ? -1.0 : Spot.Y > 0.5 ? 1.0 : D.U() < 0.5 ? -1.0 : 1.0;
+		// (the shell comes up from below more often than not: a time fuse set for her height bursts about it)
+		const Vec Out_ = Norm(Vec(D.U(-0.6, 0.6), Side * D.U(0.35, 1.0), D.U(-0.9, 0.45)), Up);
+		// (off the skin by the shell's size: a heavy shell's splinters kill from several metres, a light one's from one
+		// or two; one hit square bursts in her)
+		const double Off = bSquare ? D.U(0.5, 2.0) : bHeavy ? D.U(4.0, 7.0) : bMedium ? D.U(2.0, 3.5) : D.U(1.0, 2.0);
+		FlakHit H;
+		H.Victim = C.Key;
+		H.Size = Size;
+		H.Part = Part;
+		H.bKill = true;
+		H.Burst = bSquare ? Vec(Spot.X, 0.0, Spot.Z - 0.4 * std::max(0.5, C.Form.Body)) + Out_ * Off : Spot + Out_ * (Off + 0.5 * std::max(0.5, C.Form.Body));
+		if (bSquare)
+		{
+			// (she is blown apart now: the burst laid at once, where she is, before the pieces fly)
+			Emit(FxKind::Flak, Local(C, H.Burst), Size);
+			Check.FlakBursts++;
+		}
+		else
+		{
+			const int Count = bHeavy ? 4 + static_cast<int>(D.U() * 4.99) : bMedium ? 3 + static_cast<int>(D.U() * 2.99) : 2 + static_cast<int>(D.U() * 1.99);
+			const double Bound = 0.5 * std::hypot(C.Form.Long, Span) + 2.0;
+			for (int K = 0; K < Count; ++K)
+			{
+				// (as FlakOn: about the place, drawn back on to the airframe, then out to the skin a splinter from the
+				// burst comes to first)
+				Vec P = Spot + Vec(D.U(-0.15, 0.15) * C.Form.Long, D.U(-0.1, 0.1) * Span, D.U(-0.3, 0.3));
+				for (int Pull = 0; Pull < 12 && !InAirframe(C.Form, P, 0.0); ++Pull) P += (Spot - P) * 0.25;
+				if (!InAirframe(C.Form, P, 0.0)) P = Spot;
+				const double Far = Len(P - H.Burst);
+				const Vec In = Norm(P - H.Burst);
+				for (double Dd = std::max(0.0, Far - 2.0 * Bound); Dd < Far; Dd += 0.1)
+				{
+					const Vec Q = H.Burst + In * Dd;
+					if (!InAirframe(C.Form, Q, 0.0)) continue;
+					P = Q;
+					break;
+				}
+				H.Spots.push_back(P);
+			}
+			FlakHits.push_back(H);
+		}
+		Check.FlakKillsShown++;
+		// The rest of the salvo, or the rest of the clip: heavy, two to four more bursts at once about her, 15 to 60 m
+		// off; medium (a 37 mm's clip of six or eight), two to four in a ragged line along her path; light, one or two.
+		// Never in a model of her box.
+		const int More = bHeavy ? 2 + static_cast<int>(D.U() * 2.99) : bMedium ? 2 + static_cast<int>(D.U() * 2.99) : 1 + static_cast<int>(D.U() * 1.99);
+		const Vec Fore = Ahead(C.Hdg), Right = RightOf(C.Hdg);
+		for (int K = 0; K < More; ++K)
+		{
+			Vec At = bHeavy ? C.P + Norm(Vec(D.U(-1.0, 1.0), D.U(-1.0, 1.0), D.U(-0.7, 0.5)), Up) * D.U(15.0, 60.0)
+			                : C.P + Fore * ((K + 1) * D.U(8.0, 16.0) * (D.U() < 0.5 ? -1.0 : 1.0)) + Right * D.U(-12.0, 12.0) + Up * D.U(-8.0, 6.0);
+			for (const auto& Pair : Crafts)
+			{
+				const Craft& Q = Pair.second;
+				if (Q.Group != C.Group || !Live(Q) || Q.Key == C.Key) continue;
+				const Vec Gap = At - Q.P;
+				if (Len(Gap) < Q.Form.Span * 0.7) At = Q.P + Norm(Gap, Up) * (Q.Form.Span * 0.8);
+			}
+			Emit(FxKind::Flak, At, Size);
+			Check.FlakBursts++;
+		}
 	}
 }
