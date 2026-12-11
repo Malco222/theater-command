@@ -29,8 +29,8 @@ import { forgetMarch } from './marches';
 import { locked } from './tech';
 import { riverBetween } from './rivers';
 import { turnToDate } from '../core/ticket';
-import { divisionsOf } from './armies';
-import { KIND, type Build, type Corps, type Game, type Kind, type Region } from './types';
+import { DIVISIONS, divisionsOf, stripesOf, type DivisionCard } from './armies';
+import { KIND, MEN_PER_DIV, type Build, type Corps, type Game, type Kind, type Region } from './types';
 import { COMMAND, generalOf } from './commanders';
 import { techMul } from './research';
 import { lentDiv } from './ground';
@@ -839,6 +839,22 @@ export function orderCallBack(g: Game, id: number): string | null {
 }
 
 /** A battle group as its corps' card says it: the division with it, or the division it has lent; '' for neither. */
+/**
+ * (Battle groups; the Mac's pictures of 11 December 2026: while the 23rd Panzer Division was lent, Berlin's army read
+ * 120,000 men and 8 divisions and its flag 120k, though the division had not left Berlin.) The division a corps has
+ * been lent, as a card of its own for the corps' row of divisions, so the army counts it where it stands: its name, its
+ * arm, its strength and its men, its experience. Null where none is lent, or with the switch off.
+ */
+export function lentCard(g: Game, c: Corps): DivisionCard | null {
+  const lent = lentDiv(g, c);
+  if (!lent || !c.lent) return null;
+  const xp = Math.min(1, Math.max(0, c.lent.xp));
+  return {
+    slot: c.divs, no: 0, name: c.lent.name, short: c.lent.name.replace(/ Division$/, ''), kind: lent.kind, nat: c.nat,
+    str: lent.w, men: Math.round(lent.w * MEN_PER_DIV), xp, grade: grade(xp), stripes: stripesOf(xp), hardened: xp >= DIVISIONS.hardened,
+  };
+}
+
 export function groupLine(g: Game, c: Corps): string {
   const pair = groupOf(g, c);
   if (!pair || !c.lent && c.lending === undefined) return '';

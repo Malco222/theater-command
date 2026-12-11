@@ -329,8 +329,11 @@ describe('the 3D game: the ship list, Options, the cards\' fields and their orde
       retrained(g, r, 'arm');
       g.nations.GER.pp = 5000;
     });
-    type Card = { id: number; lendTo?: { id: number; name: string; word: string }[]; group?: string; groupBack?: boolean; groupBackWhy?: string; habit?: string };
+    type Card = { id: number; reg: number; divs: number; men: number; dv?: { name: string; kind: string; men: number }[]; lendTo?: { id: number; name: string; word: string }[]; group?: string; groupBack?: boolean; groupBackWhy?: string; habit?: string };
     const cards = (): Card[] => TC().view().corps as Card[];
+    // (the Mac's pictures of 11 December 2026) the army in the capital: its divisions and men, lent or not
+    const army = (cs: Card[]): [number, number] => cs.filter((c) => c.reg === cap).reduce(([d, m], c) => [d + c.divs, m + c.men], [0, 0]);
+    const whole = army(cards());
     const tank = cards().find((c) => c.id === tankId)!;
     expect(tank.lendTo!.map((x) => x.id)).toContain(footId);
     expect(tank.lendTo![0].word).toBe('tank');
@@ -342,6 +345,13 @@ describe('the 3D game: the ship list, Options, the cards\' fields and their orde
     expect(foot.group).toMatch(/^Battle group: the .* fights with it\.$/);
     expect(foot.groupBack).toBe(true);
     expect((lent.view.corps as Card[]).find((c) => c.id === tankId)!.lendTo).toEqual([]);
+    // The lent division has not left the capital: the army counts it, and it stands last in its battle group's row.
+    const [d1, m1] = army(lent.view.corps as Card[]);
+    expect(d1).toBe(whole[0]);
+    expect(Math.abs(m1 - whole[1])).toBeLessThan(200);
+    expect(foot.divs).toBe(foot.dv!.length);
+    expect(foot.dv![foot.dv!.length - 1]).toMatchObject({ kind: 'arm' });
+    expect(foot.group).toContain(foot.dv![foot.dv!.length - 1].name);
     const back = TC().act(`lend:back:${tankId}`);
     expect(back.ok, back.note).toBe(true);
     expect(back.note).toMatch(/is back with /);

@@ -196,7 +196,7 @@ import {
   vetCadresOn, vetTerms, whyNoRefill, whyNoRush, whyNoVet,
   ARM_CARDS, ARM_WORDS, RETRAIN, SIZES, TRAITS, TRAIT_KEYS, cancelRetrain, orderRetrain, orderSizedCorps, orderTrait, orderVetSized, ownCorpsOn, retrainKinds, retrainOn,
   retrainTerms, setOwnCorps, setRetrain, setTraits, sizeTerms, traitOf, traitsOn, whyNoRetrain, whyNoSize, whyNoTrait,
-  DIV_WORDS, HABITS, HAND_DOWN, battleGroupsOn, depotAt, groupLine, groupOf, habitMul, handDownOn, handDownPrice, lendTargets, oldHabitsOn,
+  DIV_WORDS, HABITS, HAND_DOWN, battleGroupsOn, depotAt, groupLine, groupOf, habitMul, handDownOn, handDownPrice, lendTargets, lentCard, oldHabitsOn,
   orderCallBack, orderLend, setBattleGroups, setHandDown, setOldHabits, whyNoCallBack, whyNoLend,
 } from '../../../src/campaign/unitcards';
 import { columnsOn as columnsAreOn, columnsSettable, columnsView, setColumns } from '../../../src/campaign/columns';
@@ -243,7 +243,8 @@ function cardOf(s: Game, c: Corps): Record<string, unknown> {
       mor: m.morale ?? -1, morWord: m.moraleWord, trend: m.trend, rest: m.rest, restWord: m.restWord, moodLine: m.line, restLine: m.restLine, resting: m.resting,
       why: m.why.slice(0, 6).map((w) => `${pts(w.delta)}  ${w.text}${w.earlier ? ' (last month)' : ''}`),
       service: d.service,
-      dv: d.divisions.map((x) => ({ name: x.short, full: x.name, kind: x.kind, str: x.str, men: x.men, stripes: x.stripes, grade: x.grade, hard: x.hardened })),
+      // (Battle groups) the division lent to it stands last in its row, in its own arm
+      dv: [...d.divisions, ...[lentCard(s, c)].filter((x): x is NonNullable<typeof x> => !!x)].map((x) => ({ name: x.short, full: x.name, kind: x.kind, str: x.str, men: x.men, stripes: x.stripes, grade: x.grade, hard: x.hardened })),
     };
   } catch {
     return {};
@@ -809,8 +810,11 @@ function drawView(step = false) {
         const lo = card?.strLo ?? c.str, hi = card?.strHi ?? c.str, mid = (lo + hi) / 2;
         return { id: c.id, nat: c.nat, name: c.name, kind: c.kind, elite: '', divs: c.divs, str: mid, org: 0.5, reg: c.reg, ap: 0, apMax: 0, gen: null, posture: postureOf(c), canOrder: false, supplied: true, men: Math.round(c.divs * 15000 * mid), xp: 0, grade: '', nick: null, honours: [], dim: false, stale: kn.age, strLo: lo, strHi: hi, carry: carriedBy(s, c), ...markOf(c) };
       }
+      // (Battle groups; the Mac's pictures of 11 December 2026) a division lent to it counts where it stands: in its
+      // corps' divisions and men, and so in its army's figures and its flag
+      const lentHere = lentCard(s, c);
       return ({
-      id: c.id, nat: s.human && c.joint === s.human ? s.human : c.nat, ally: s.human && c.joint === s.human ? c.nat : '', name: c.name, kind: c.kind, elite: c.elite ?? '', divs: c.divs, str: c.str, org: c.org, reg: c.reg,
+      id: c.id, nat: s.human && c.joint === s.human ? s.human : c.nat, ally: s.human && c.joint === s.human ? c.nat : '', name: c.name, kind: c.kind, elite: c.elite ?? '', divs: c.divs + (lentHere ? 1 : 0), str: c.str, org: c.org, reg: c.reg,
       ...(c.vol ? { vol: c.vol } : {}), // (release 2) a volunteer legion: its home, whose flag it flies
       ap: c.ap, apMax: c.apMax, gen: generalOf(s, c)?.name ?? null, posture: postureOf(c),
       // (release 1) the province it is marching to on a standing order, or -1, and about how many months it has still to go
@@ -819,7 +823,7 @@ function drawView(step = false) {
       marchNext: marchOf(s, c) >= 0 && s.flags[`marchLegs:${c.id}`] === 0,
       canOrder: up && canOrder(s, c), noOrders: whyNotOrder(s, c) ?? '', supplied: c.supplied, dug: !!c.dug, dugFor: (c as { dugFor?: number }).dugFor ?? 0,
       // (Version 61) how far its works have got, in months, where months are counted: attacks wear them down. -1 where they are not.
-      works: c.dug && s.flags.open === 1 && DEFENCE.entrench.auto ? Math.round(worksOf(c) * 10) / 10 : -1, town: !!(c as { town?: unknown }).town, men: men(c),
+      works: c.dug && s.flags.open === 1 && DEFENCE.entrench.auto ? Math.round(worksOf(c) * 10) / 10 : -1, town: !!(c as { town?: unknown }).town, men: men(c) + (lentHere?.men ?? 0),
       // (Rules 84.2.4; the UI director, 17 November.) A corps of his own inside a town: the rules' refusal, naming the town, for its card.
       // (The 1.5.3 patch, the playtest's find 18: one that went in this month is told when it can march, not to take the field.)
       garrison: (c as { town?: unknown }).town && c.nat === s.human ? stayLine(s, [c]) : '',
