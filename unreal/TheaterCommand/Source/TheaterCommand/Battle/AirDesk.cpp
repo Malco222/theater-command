@@ -1016,6 +1016,8 @@ namespace AirDesk
 		TargetY = InTargetY;
 		bOverHarbour = bHarbour;
 		Raid = Guard = -1;
+		bClimb = false; // (the climb's shot is BeginClimb's, after this: the row flyClimbShot)
+		ClimbSlots.clear();
 		Last.clear();
 		Leads.clear();
 		Fallen.clear();
@@ -1335,6 +1337,43 @@ namespace AirDesk
 		{
 			OverTarget(T - RaidLong);
 		}
+		else if (bClimb)
+		{
+			// The defence climbing (BeginClimb; never with a guard up): from its right rear quarter (ClimbQuarter off its
+			// tail) and a little above (ClimbLookDown), so their wings show and not their edges (from under a climb as
+			// steep as the look, each wing lay edge on: the test's drawings), their fours opened out across the picture
+			// and the cloud or the ground under them, looking along the climb a little ahead; pushed in from 1.15 to 0.9 of
+			// the distance at which its slots, as seen from there, fill ClimbShare of the lens across.
+			const double Into = std::clamp(T - RaidLong - TargetLong, 0.0, ClimbLong);
+			const double Gamma = std::asin(std::clamp(ClimbRate / ClimbSpeed, 0.0, 0.5));
+			const AirShow::Vec Flat(std::sin(ClimbHeading), std::cos(ClimbHeading), 0.0), Right(std::cos(ClimbHeading), -std::sin(ClimbHeading), 0.0);
+			const AirShow::Vec Way = Flat * std::cos(Gamma) + Up * std::sin(Gamma);
+			const double Quarter = ClimbQuarter * Pi / 180.0;
+			const AirShow::Vec Seen = Flat * std::cos(Quarter) - Right * std::sin(Quarter);
+			const AirShow::Vec Sideways(Seen.Y, -Seen.X, 0.0);
+			double Least = 0.0, Most = 0.0;
+			AirShow::Vec Mid;
+			for (const AirShow::Vec& Slot : ClimbSlots)
+			{
+				const AirShow::Vec Off = Right * Slot.X + Flat * Slot.Y + Up * Slot.Z;
+				Least = std::min(Least, Off.Dot(Sideways));
+				Most = std::max(Most, Off.Dot(Sideways));
+				Mid = Mid + Off;
+			}
+			if (!ClimbSlots.empty()) Mid = Mid * (1.0 / static_cast<double>(ClimbSlots.size()));
+			const AirShow::Vec Middle = ClimbFrom + Way * (ClimbSpeed * Into) + Mid;
+			const double Wide = (Most - Least) + 2.0 * ClimbSpan;
+			const double Fills = Wide / ClimbShare / (2.0 * std::tan(Lens * 0.5 * Pi / 180.0));
+			const double Above = ClimbLookDown * Pi / 180.0, Under = ClimbLookUnder * Pi / 180.0;
+			// (the cloud's base just over them, where the eye over them would stand at any moment of the shot: from under
+			// them the whole shot, so the eye is never in the cloud and never jumps; from there their fours lie up the
+			// picture as well as across it, and it stands ClimbUnderBack farther off)
+			const bool bUnder = ClimbFrom.Z + Mid.Z + ClimbRate * ClimbLong + Fills * 1.15 * std::sin(Above) > ClimbCeiling - ClimbUnderBase;
+			const double Far = Fills * (1.15 - 0.25 * Ease(Into / ClimbLong)) * (bUnder ? ClimbUnderBack : 1.0);
+			Out.Eye = bUnder ? Middle - Seen * (Far * std::cos(Under)) - Up * (Far * std::sin(Under)) : Middle - Seen * (Far * std::cos(Above)) + Up * (Far * std::sin(Above));
+			Out.Look = Middle + Way * (Far * 0.15);
+			Out.Index = 3;
+		}
 		else
 		{
 			// The guard (gone before its shot, the target's last pose stands).
@@ -1386,5 +1425,277 @@ namespace AirDesk
 	{
 		if (!(Real > 0.0) || !std::isfinite(Want)) return Shown;
 		return Shown + (Want - Shown) * (1.0 - std::exp(-std::min(Real, 0.1) / KnotLag));
+	}
+	// ---- The camera (11 December 2026, Brian's items 13, 14, 15 and 25; the camera helper, branch air/camera) ----
+
+	bool Flyover::BeginClimb(const AirFeed::Sky& Board, const std::map<int, AirShow::Group>& Groups)
+	{
+		bClimb = false;
+		ClimbSlots.clear();
+		if (Raid < 0 || Guard >= 0) return false;
+		// (the raider's view: his groups stand and none of the defender's is seen yet. A defender sees all his own, so
+		// he never gets this shot, nor does a raid with some of the defence already in sight)
+		bool bRaider = false;
+		for (const auto& Pair : Groups)
+		{
+			if (Pair.second.Side == 1) return false;
+			bRaider = bRaider || Pair.second.Side == 0;
+		}
+		if (!bRaider) return false;
+		const auto Model = Board.Models.find(Board.DefNat + ":ftr");
+		if (Board.DefNat.empty() || Model == Board.Models.end() || Model->second.empty()) return false;
+		// (the defence up as the battle opens: a start that does not wait on the ground and is none of the raider's
+		// groups; of those, the one nearest the target)
+		const AirFeed::Sky::Start* From = nullptr;
+		double Nearest = 1e18;
+		for (const AirFeed::Sky::Start& Start : Board.Starts)
+		{
+			if (Start.bWait || Groups.count(Start.Unit)) continue;
+			const double Far = std::hypot(Start.X - TargetX, Start.Y - TargetY);
+			if (Far < Nearest)
+			{
+				Nearest = Far;
+				From = &Start;
+			}
+		}
+		if (!From) return false;
+		static const double BandsAsWas[3] = { 1800.0, 4500.0, 7200.0 };
+		const size_t Band = static_cast<size_t>(std::clamp(From->Band, 0, 2));
+		double Alt = Band < Board.Bands.size() && Board.Bands[Band] > 0.0 ? Board.Bands[Band] : BandsAsWas[Band];
+		// (its band just under the cloud or in it: from just under the cloud's base, so the lead flies up into it. A day
+		// with no cloud given stands as the scene lays it, the kind's own; a clear day has none)
+		const AirSky::Day& Cloud = Board.Cloud;
+		if (Cloud.Cover != 0.0 && Cloud.Top > Cloud.Base && Alt >= Cloud.Base - 600.0 && Alt <= Cloud.Top) Alt = Cloud.Base - ClimbBelowCloud;
+		ClimbCeiling = Cloud.Cover != 0.0 && Cloud.Top > Cloud.Base && Alt < Cloud.Base ? Cloud.Base : 1e9;
+		ClimbFrom = AirShow::Vec(From->X, From->Y, std::max(Alt, 300.0));
+		const AirShow::Vec ToRaid = RaidAt - ClimbFrom;
+		ClimbHeading = std::hypot(ToRaid.X, ToRaid.Y) > 1.0 ? std::atan2(ToRaid.X, ToRaid.Y) : std::atan2(Toward.X, Toward.Y);
+		ClimbModel = Model->second;
+		ClimbNation = Board.DefNat;
+		ClimbSpan = std::max(6.0, AirShow::ShapeOf(ClimbModel, true).Span);
+		ClimbSlots = FormationOf(ClimbNation, Board.Year, Board.Month, ClimbSpan);
+		bClimb = !ClimbSlots.empty();
+		return bClimb;
+	}
+
+	std::vector<AirShow::Vec> Flyover::FormationOf(const std::string& Nation, int Year, int Month, double Span)
+	{
+		// The squadron as it went up to meet a raid (Month from 0, as the board's). The finger four (the Luftwaffe's
+		// Schwarm since Spain; Fighter Command's from the summer of 1941; the American flights and divisions from 1942;
+		// the Japanese navy's four-plane shotai from 1944; the Finns' from the Winter War; the Soviet air force's from
+		// 1943), three of them, twelve aircraft; else the vic of three: four vics, twelve, Fighter Command's squadron of
+		// 1940 (Red, Yellow, Blue and Green sections), three, nine, for the Japanese chutai, the Italian squadriglia and
+		// the Soviet eskadrilya. Closed up to climb through cloud together, as squadrons did (each in sight of the
+		// next): a wingman 1.6 spans out and 1.2 back from his leader, the sections 5 to 8 spans apart.
+		const double When = Year + Month / 12.0;
+		const bool bFours = Nation == "GER" || Nation == "FIN" || (Nation == "UK" && When >= 1941.5) || (Nation == "USA" && When >= 1942.0)
+			|| (Nation == "JAP" && When >= 1944.0) || (Nation == "USSR" && When >= 1943.0);
+		std::vector<AirShow::Vec> Slots;
+		auto Put = [&Slots, Span](double Right, double Ahead, double Up) { Slots.push_back(AirShow::Vec(Right * Span, Ahead * Span, Up * Span)); };
+		if (bFours)
+		{
+			// (each four: its leader, his wingman out on the left, the second pair's leader out on the right and his
+			// wingman beyond him; the second four on the left and the third on the right, each a little back)
+			const double Fours[3][3] = { { 0.0, 0.0, 0.0 }, { -7.0, -3.5, -0.4 }, { 8.0, -4.5, 0.3 } };
+			for (const auto& F : Fours)
+			{
+				Put(F[0], F[1], F[2]);
+				Put(F[0] - 1.8, F[1] - 1.4, F[2] - 0.15);
+				Put(F[0] + 2.2, F[1] - 1.0, F[2] + 0.1);
+				Put(F[0] + 4.2, F[1] - 2.2, F[2]);
+			}
+			return Slots;
+		}
+		const bool bNine = Nation == "JAP" || Nation == "ITA" || Nation == "USSR";
+		const double Vics[4][3] = { { 0.0, 0.0, 0.0 }, { -5.0, -4.0, -0.5 }, { 5.0, -4.0, -0.5 }, { 0.0, -8.0, -1.0 } };
+		for (int V = 0; V < (bNine ? 3 : 4); ++V)
+		{
+			Put(Vics[V][0], Vics[V][1], Vics[V][2]);
+			Put(Vics[V][0] - 1.6, Vics[V][1] - 1.2, Vics[V][2] - 0.15);
+			Put(Vics[V][0] + 1.6, Vics[V][1] - 1.2, Vics[V][2] - 0.15);
+		}
+		return Slots;
+	}
+
+	std::vector<AirShow::PlaneOut> Flyover::Climbers(double T) const
+	{
+		std::vector<AirShow::PlaneOut> Out;
+		const double Into = T - RaidLong - TargetLong;
+		if (!bClimb || Guard >= 0 || Into < 0.0 || Into >= ClimbLong) return Out;
+		const double Gamma = std::asin(std::clamp(ClimbRate / ClimbSpeed, 0.0, 0.5));
+		const AirShow::Vec Flat(std::sin(ClimbHeading), std::cos(ClimbHeading), 0.0), Right(std::cos(ClimbHeading), -std::sin(ClimbHeading), 0.0);
+		const AirShow::Vec Up(0.0, 0.0, 1.0);
+		const AirShow::Vec Way = Flat * std::cos(Gamma) + Up * std::sin(Gamma);
+		for (size_t K = 0; K < ClimbSlots.size(); ++K)
+		{
+			const AirShow::Vec& Slot = ClimbSlots[K];
+			AirShow::PlaneOut P;
+			P.Key = ClimbKey + static_cast<int>(K);
+			P.Group = -1;
+			P.Side = 1;
+			P.bFighter = true;
+			P.Model = ClimbModel;
+			P.Nation = ClimbNation;
+			P.At = ClimbFrom + Way * (ClimbSpeed * Into) + Right * Slot.X + Flat * Slot.Y + Up * Slot.Z;
+			P.Heading = ClimbHeading * 180.0 / Pi;
+			if (P.Heading < 0.0) P.Heading += 360.0;
+			// (the nose a couple of degrees over the path: the wing's angle of attack in a climb at 80 m/s)
+			P.Pitch = Gamma * 180.0 / Pi + 2.0;
+			P.Bank = 0.0;
+			P.Span = ClimbSpan;
+			P.Speed = ClimbSpeed;
+			P.Task = "closing";
+			P.Leader = K == 0 ? -1 : ClimbKey;
+			Out.push_back(P);
+		}
+		return Out;
+	}
+
+	double PaceEase::Step(double Battle, double Real)
+	{
+		if (!(Real > 0.0) || !std::isfinite(Battle)) return Battle;
+		if (!(Battle > 0.0))
+		{
+			Now = -1.0; // (held: at once, and off it at the asked pace at once)
+			return Battle;
+		}
+		const double Want = Battle / Real;
+		if (!(Now > 0.0))
+		{
+			Now = Want;
+			return Battle;
+		}
+		const double Most = std::exp(std::log(20.0) * Real / TwentyfoldS);
+		Now = std::clamp(Want, Now / Most, Now * Most);
+		return Now * Real;
+	}
+
+	RideKept KeepRide(const std::vector<AirShow::PlaneOut>& Planes, int Squadron, int Current, bool bLost, const std::vector<int>& Unclear)
+	{
+		RideKept Out;
+		const std::vector<int> Line = RideLine(Planes, Squadron);
+		if (Line.empty()) return Out;
+		auto Clear = [&Unclear](int Key) { return std::find(Unclear.begin(), Unclear.end(), Key) == Unclear.end(); };
+		// (round the line from the one after Current: the order RideStep goes)
+		const auto After = std::upper_bound(Line.begin(), Line.end(), Current);
+		std::vector<int> Round(After, Line.end());
+		Round.insert(Round.end(), Line.begin(), After);
+		for (const int Key : Round)
+		{
+			if (Key != Current && Clear(Key))
+			{
+				Out.Plane = Key;
+				return Out;
+			}
+		}
+		const bool bFlies = std::find(Line.begin(), Line.end(), Current) != Line.end();
+		if (!bLost && bFlies)
+		{
+			Out.Plane = Current;
+			Out.bStay = true;
+			return Out;
+		}
+		for (const int Key : Round)
+		{
+			if (Key != Current)
+			{
+				Out.Plane = Key;
+				return Out;
+			}
+		}
+		return Out;
+	}
+
+	Nearest NearestSquadron(const std::vector<AirShow::PlaneOut>& Planes, int Side, bool bFighter, int Except, const AirShow::Vec& From)
+	{
+		Nearest Kind, Any;
+		double KindFar = 1e300, AnyFar = 1e300;
+		for (const AirShow::PlaneOut& P : Planes)
+		{
+			if (P.Side != Side || P.Group == Except || P.Group < 0 || !P.bShown || P.bFalling || P.bOnGround) continue;
+			const AirShow::Vec Off = P.At - From;
+			const double Far = Off.Dot(Off);
+			if (P.bFighter == bFighter && Far < KindFar)
+			{
+				KindFar = Far;
+				Kind.Group = P.Group;
+				Kind.Plane = P.Key;
+			}
+			if (Far < AnyFar)
+			{
+				AnyFar = Far;
+				Any.Group = P.Group;
+				Any.Plane = P.Key;
+			}
+		}
+		return Kind.Group >= 0 ? Kind : Any;
+	}
+
+	std::string GoneWords(const std::string& Gone, const std::string& Next)
+	{
+		const std::string Who = Gone.empty() ? std::string("That squadron") : Gone;
+		return Who + " has no aircraft left in the air. " + (Next.empty() ? std::string("The view follows the fight.") : "Now following " + Next + ".");
+	}
+
+	int PlaneAt(const std::vector<Spot>& Spots, double X, double Y)
+	{
+		int Best = -1;
+		double BestShare = 1e300, BestDepth = 1e300;
+		for (const Spot& S : Spots)
+		{
+			if (S.Key < 0 || !std::isfinite(S.X) || !std::isfinite(S.Y) || !(S.Depth > 0.0)) continue;
+			const double Radius = std::max(S.Radius, PickLeast);
+			const double Off = std::hypot(X - S.X, Y - S.Y);
+			if (Off > Radius) continue;
+			// (nearest its middle for its size; a tie within a tenth to the one nearer the eye, which is drawn over it)
+			const double Share = Off / Radius;
+			if (Share < BestShare - 0.1 || (Share <= BestShare + 0.1 && S.Depth < BestDepth))
+			{
+				Best = S.Key;
+				BestShare = std::min(Share, BestShare);
+				BestDepth = S.Depth;
+			}
+		}
+		return Best;
+	}
+
+	std::string ModelName(const std::string& Model)
+	{
+		static const std::map<std::string, std::string> Known = {
+			{ "B5N", "B5N Kate" }, { "D3A", "D3A Val" }, { "SBD", "SBD Dauntless" }, { "TBD", "TBD Devastator" }, { "TBF", "TBF Avenger" },
+			{ "F4F", "F4F Wildcat" }, { "F6F", "F6F Hellcat" }, { "G4M", "G4M Betty" }, { "G3M", "G3M Nell" }, { "A6M", "A6M Zero" },
+			{ "P40", "P-40 Warhawk" }, { "P-40", "P-40 Warhawk" }, { "Stuka", "Ju 87 Stuka" }, { "Me262", "Me 262" }, { "C202", "C.202" },
+			{ "SM79", "SM.79" }, { "Pe2", "Pe-2" }, { "LeO451", "LeO 451" }, { "D520", "D.520" }, { "B17", "B-17 Flying Fortress" },
+			{ "B24", "B-24 Liberator" },
+		};
+		const auto It = Known.find(Model);
+		if (It != Known.end()) return It->second;
+		const auto Upper = [](char C) { return std::isupper(static_cast<unsigned char>(C)) != 0; };
+		const auto Lower = [](char C) { return std::islower(static_cast<unsigned char>(C)) != 0; };
+		const auto Digit = [](char C) { return std::isdigit(static_cast<unsigned char>(C)) != 0; };
+		// (the German makers': two letters, the second small, then the number: Bf109, He111, Ju88, Do17, Fw190)
+		if (Model.size() >= 3 && Upper(Model[0]) && Lower(Model[1]) && Digit(Model[2])) return Model.substr(0, 2) + " " + Model.substr(2);
+		// (the American Army's: one letter, then the number: B25, P51, A20)
+		if (Model.size() >= 2 && Upper(Model[0]) && Digit(Model[1]) && std::all_of(Model.begin() + 1, Model.end(), Digit)) return Model.substr(0, 1) + "-" + Model.substr(1);
+		return Model;
+	}
+
+	std::string LockLabel(const std::string& Model, const std::string& Unit, const std::string& Who)
+	{
+		std::string Out;
+		for (const std::string* Part : { &Model, &Unit, &Who })
+		{
+			if (Part->empty()) continue;
+			if (!Out.empty()) Out += " \xC2\xB7 ";
+			Out += *Part;
+		}
+		return Out;
+	}
+
+	double LockFov(double LensAcross, double Aspect)
+	{
+		// (FreeEye's lens is the vertical one: its tangent the across one's over the picture's aspect)
+		const double A = std::isfinite(Aspect) && Aspect > 0.1 ? Aspect : 16.0 / 9.0;
+		return 2.0 * std::atan(std::tan(std::clamp(LensAcross, 5.0, 150.0) * 0.5 * Pi / 180.0) / A) * 180.0 / Pi;
 	}
 }

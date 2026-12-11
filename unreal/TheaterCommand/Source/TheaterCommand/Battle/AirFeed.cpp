@@ -444,6 +444,25 @@ namespace AirFeed
 
 		AirUnitColours::ReadMarks(Place["corpsMarks"], Out.CorpsMarks); // (the groups' earned colours: Battle/AirUnitColours)
 
+		// (11 December 2026, the flyover's climb: the camera helper) Where each unit starts, by its id, and the radar.
+		const Json& Starts = Place["starts"];
+		for (size_t K = 0; K < Starts.Keys.size(); ++K)
+		{
+			const Json& At = Starts.Values[K];
+			char* End = nullptr;
+			const long Unit = std::strtol(Starts.Keys[K].c_str(), &End, 10);
+			if (!At.IsObject() || End == Starts.Keys[K].c_str() || *End != '\0' || !std::isfinite(At["x"].Num(NAN)) || !std::isfinite(At["y"].Num(NAN))) continue;
+			Sky::Start Begun;
+			Begun.Unit = static_cast<int>(Unit);
+			Begun.X = At["x"].Num(0.0);
+			Begun.Y = At["y"].Num(0.0);
+			Begun.Band = std::clamp(At["band"].Int(1), 0, 2);
+			Begun.bWait = At["wait"].Truth(false);
+			Begun.bOver = At["over"].Truth(false);
+			Out.Starts.push_back(Begun);
+		}
+		Out.bRadar = Place["radar"].Truth(false);
+
 		// The day's sky (sky.ts): kept as given; a bundle from before it has none, and cumulus stands in.
 		const Json& Cloud = Place["cloud"];
 		if (Cloud.IsObject())

@@ -44,6 +44,9 @@ namespace
 	/** The Battle rules card's "Each bomber keeps her place in her box" (flyBoxKeep) as the probe flies it: on unless
 	 * AIR_SMOOTH_BOX=0. (Built against Battle files from before the row, AIR_PROBE_NO_BOX_ROW, it is never set.) */
 	bool BoxRowOn() { return !std::getenv("AIR_SMOOTH_BOX") || std::string(std::getenv("AIR_SMOOTH_BOX")) != "0"; }
+	// (the Battle rules card's "No fighter stops in the air", flyNoStall, 11 December 2026: AIR_NO_STALL=1 flies with it on,
+	// AirShow::Show::SetNoStall; unset, as it was)
+	bool NoStallOn() { return std::getenv("AIR_NO_STALL") && std::string(std::getenv("AIR_NO_STALL")) == "1"; }
 
 	struct Sample
 	{
@@ -506,6 +509,7 @@ namespace Shake
 #ifndef AIR_PROBE_NO_BOX_ROW
 		Show.SetBoxKeep(bBoxRow);
 #endif
+		if (NoStallOn()) Show.SetNoStall(true);
 		Show.Eye = AirShow::Vec(Rec.Board.TargetX, Rec.Board.TargetY - 6000.0, 5000.0);
 		const std::shared_ptr<const AirGround::BoardLand> BoardGround =
 			Rec.Board.StageKey.empty() ? std::make_shared<const AirGround::BoardLand>(Rec.Board.Land) : std::shared_ptr<const AirGround::BoardLand>();
@@ -521,6 +525,10 @@ namespace Shake
 		std::mt19937_64 FeedDice(Seed * 7919 + 13);
 		auto FU = [&FeedDice]() { return std::uniform_real_distribution<double>(0.0, 1.0)(FeedDice); };
 		AirDesk::Clock Clock;
+		// (the Battle rules card's "The clock eases between its speeds", flyPaceEase, 11 December 2026: AIR_PACE_EASE=1 the
+		// game's clock through AirDesk::PaceEase, as AAirBattle::Tick runs it with the row on; unset, as it was)
+		AirDesk::PaceEase Pace;
+		const bool bPaceEase = std::getenv("AIR_PACE_EASE") && std::string(std::getenv("AIR_PACE_EASE")) == "1";
 		const double PressAt = SpeedKind.rfind("b1:", 0) == 0 ? std::atof(SpeedKind.c_str() + 3) : -1.0;
 		auto RunFor = [&](double Real, const AirFeed::Top& Head)
 		{
@@ -529,7 +537,8 @@ namespace Shake
 				Clock.Speed = PressAt >= 0.0 && Show.Shown() >= PressAt ? 4.0 : 1.0;
 				Clock.bStrike = Show.StrikeOn();
 				std::string Tag;
-				return Clock.Step(Real, Head, Scale, Tag);
+				const double Asked = Clock.Step(Real, Head, Scale, Tag);
+				return bPaceEase ? Pace.Step(Asked, Real) : Asked;
 			}
 			const double Sp = std::atof(SpeedKind.c_str());
 			return Sp >= 10.0 ? Real * 10.0 : Real * Sp / Scale;
@@ -1138,6 +1147,7 @@ int main(int Argc, char** Argv)
 	Show.SetSmooth(!bOld);
 #ifndef AIR_PROBE_NO_BOX_ROW
 	Show.SetBoxKeep(BoxRowOn());
+	if (NoStallOn()) Show.SetNoStall(true);
 #endif
 	Show.Eye = AirShow::Vec(Rec.Board.TargetX, Rec.Board.TargetY - 6000.0, 5000.0);
 	const std::shared_ptr<const AirGround::BoardLand> BoardGround =

@@ -114,6 +114,20 @@ namespace AirFeed
 		/** The groups that have earned colours (place.corpsMarks, by corps: the rules' scheme and tier; release 2, Brian
 		 * 25 November 03:27Z), for Battle/AirUnitColours. Empty where the battle does not say. */
 		std::map<int, AirUnitColours::CorpsMark> CorpsMarks;
+		/** (11 December 2026, Brian's item 15, the flyover's climb: the camera helper) Where each unit of the battle
+		 * starts (place.starts, by the unit's id): board metres, its band (0 low, 1 middle, 2 high), whether it waits on
+		 * the ground until the raid comes near (wait: scrambled then), and whether it starts over a ship or a field it
+		 * guards (over). The place is the board's, not one side's view: read only for the flyover's shot of the
+		 * defence climbing (AirDesk::Flyover::BeginClimb). Empty where the battle does not say. And place.radar. */
+		struct Start
+		{
+			int Unit = -1;
+			double X = 0.0, Y = 0.0;
+			int Band = 1;
+			bool bWait = false, bOver = false;
+		};
+		std::vector<Start> Starts;
+		bool bRadar = false;
 	};
 	bool ReadSky(const Json& J, Sky& Out);
 	/** The day's vapour-trail height, metres, by the weather zone (place.cloud.zone), the month (from 0) and the
