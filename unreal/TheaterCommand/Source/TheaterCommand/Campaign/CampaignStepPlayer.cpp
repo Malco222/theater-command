@@ -294,25 +294,61 @@ namespace
 		TArray<TSharedRef<SWidget>> All;
 		GatherAll(Window.ToSharedRef(), All);
 		static const FName ScrollType(TEXT("SScrollBox"));
+		// (Release 2, the Mac's pictures of the unit cards' third three, 11 December 2026: a corps' whole card is a button
+		// that carries every word on it, so "scroll-to III CORPS" found II Corps' card, which holds LEND A DIVISION TO III
+		// CORPS at its foot, and brought only the card's middle into view.) A button whose words are these and no more goes
+		// first; else the innermost of those that carry them, one with no such button inside it, as a press weighs them.
+		TArray<TSharedRef<SWidget>> Carrying;
+		TSharedPtr<SWidget> Found;
 		for (const TSharedRef<SWidget>& Each : All)
 		{
 			FString Lettered;
 			Lettering(Each, Lettered);
-			if (Lettered.IsEmpty() || !Plain(Lettered).Contains(Want))
+			const FString Read = Plain(Lettered);
+			if (Lettered.IsEmpty() || !Read.Contains(Want))
 			{
 				continue;
 			}
-			for (TSharedPtr<SWidget> Up = Each->GetParentWidget(); Up.IsValid(); Up = Up->GetParentWidget())
+			if (Read == Want)
 			{
-				if (Up->GetType() == ScrollType)
+				Found = Each;
+				break;
+			}
+			Carrying.Add(Each);
+		}
+		for (int32 Index = 0; !Found.IsValid() && Index < Carrying.Num(); ++Index)
+		{
+			bool bHoldsOne = false;
+			const SWidget* Outer = &Carrying[Index].Get();
+			for (int32 Other = 0; Other < Carrying.Num() && !bHoldsOne; ++Other)
+			{
+				if (Other == Index)
 				{
-					StaticCastSharedPtr<SScrollBox>(Up)->ScrollDescendantIntoView(Each, false, EDescendantScrollDestination::Center);
-					return 1;
+					continue;
+				}
+				for (TSharedPtr<SWidget> Up = Carrying[Other]->GetParentWidget(); Up.IsValid() && !bHoldsOne; Up = Up->GetParentWidget())
+				{
+					bHoldsOne = Up.Get() == Outer;
 				}
 			}
-			return 0;
+			if (!bHoldsOne)
+			{
+				Found = Carrying[Index];
+			}
 		}
-		return -1;
+		if (!Found.IsValid())
+		{
+			return -1;
+		}
+		for (TSharedPtr<SWidget> Up = Found->GetParentWidget(); Up.IsValid(); Up = Up->GetParentWidget())
+		{
+			if (Up->GetType() == ScrollType)
+			{
+				StaticCastSharedPtr<SScrollBox>(Up)->ScrollDescendantIntoView(Found, false, EDescendantScrollDestination::Center);
+				return 1;
+			}
+		}
+		return 0;
 	}
 
 	/**

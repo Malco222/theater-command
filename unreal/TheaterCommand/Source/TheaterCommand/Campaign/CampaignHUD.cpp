@@ -24002,6 +24002,13 @@ namespace
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 4.0f, Card.bMood ? 6.0f : 0.0f)[Mood]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 4.0f, Card.Carry.Num() >= 4 || Card.bDigging ? 6.0f : 0.0f)[CarryRow(Card, bGoing)]
 					+ SVerticalBox::Slot().AutoHeight()[DivisionRows]
+					// (release 2, unitcards.ts) old habits; the battle group and CALL BACK; LEND A DIVISION TO. Straight under the
+					// division tiles they belong to (the Mac's pictures of 11 December 2026: at the card's foot, under RETRAIN AS
+					// and SPECIALTY, they stood below the tray's fold and wanted the wheel)
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, bGroupRows ? 6.0f : 0.0f, 4.0f, 0.0f)
+					[
+						bGroupRows ? StaticCastSharedRef<SWidget>(GroupRows) : SNullWidget::NullWidget
+					]
 					// (release 2, breakup.ts) SPLIT OFF and REJOIN
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, bBreakRow ? 6.0f : 0.0f, 4.0f, 0.0f)
 					[
@@ -24020,11 +24027,6 @@ namespace
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, bTraitRow ? 6.0f : 0.0f, 4.0f, 0.0f)
 					[
 						bTraitRow ? StaticCastSharedRef<SWidget>(TraitRow) : SNullWidget::NullWidget
-					]
-					// (release 2, unitcards.ts) old habits; the battle group and CALL BACK; LEND A DIVISION TO
-					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, bGroupRows ? 6.0f : 0.0f, 4.0f, 0.0f)
-					[
-						bGroupRows ? StaticCastSharedRef<SWidget>(GroupRows) : SNullWidget::NullWidget
 					]
 				];
 			if (!Card.bUnknown)
