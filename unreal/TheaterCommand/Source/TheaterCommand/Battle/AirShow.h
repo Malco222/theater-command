@@ -186,6 +186,10 @@ namespace AirShow
 		// -1 not said. Shown only: the model that falls, or falls out of her box, for it wears that bomber's painting
 		// (Battle/AirNoseArt; the review's R2, 25 November). Nothing in the show reads it.
 		int BomberArt = -1;
+		// air:lost (release 2, the rules' aces, the Battle rules card's row flyAces): the ace of its group this loss is,
+		// by name (extra.aceDown), for PickToFall to bring down the aircraft his name and victories are painted on;
+		// empty for any other loss, in every older recording and with the row off.
+		std::string AceDown;
 		std::string Part;          // air:lost: where it was hit, as the battle says (engine, wing, tail, cockpit, fuselage)
 		/** The models it moves in the picture (AR1, a model falls only for its share of the losses): air:lost, how many
 		 * fall (0 none: told, never shown; the last loss, the rest of the group); air:straggle, 1 a model falls out of
@@ -1146,6 +1150,14 @@ namespace AirShow
 		std::map<int, Craft> Crafts;
 		/** Each group's crafts' keys, rising (as Crafts has them): made in Make, dropped where Crafts drops them. */
 		std::map<int, std::vector<int>> Members;
+		/** (Release 2, the rules' aces, row flyAces) Each group's first craft's key (made in Make, never dropped), the one
+		 * the scene paints its ace's name and victories on (AAirBattle AceLead, its lowest key); the name of the ace first
+		 * shown for it (the views' extra.ace), the one painted there; and the groups whose painted ace has gone down, with
+		 * the aircraft his loss took (-1: none was left to take). Empty where no view names an ace: PickToFall is then as
+		 * before. */
+		std::map<int, int> FirstOf;
+		std::map<int, std::string> PaintedAce;
+		std::map<int, int> AceGone;
 		/** The group's keys, rising: a walk of them finds its crafts in the order a walk of Crafts does. Nothing that
 		 * makes or drops a craft may run inside one. */
 		const std::vector<int>& MembersOf(int GroupId) const

@@ -238,5 +238,13 @@ if [ "${AIR_LAND_PICTURES:-}" = "1" ]; then
     esac
   done
 fi
+# ---- (The air rules helper, release 2: Brian's list of 11 December 2026, item 22, row flyAces.) An ace's painted aircraft
+# (a group's first) flies while the rules say he lives and goes down with the loss the rules say was his (air:lost
+# extra.aceDown; AirShow PickToFall); the models each group loses are the same with an ace or without. No recording
+# carries an ace, so the probe gives one to every fighter group of each recording it plays.
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_ace_fall_probe.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_ace_fall_probe"
+"$OUT/air_ace_fall_probe" "$ROOT"/Content/Data/AirBattles/*.json || STATUS=1
 echo "tracks in $OUT"
 exit $STATUS

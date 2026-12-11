@@ -829,6 +829,8 @@ namespace AirFeed
 			// The bomber by name this loss, or this one falling out of her box, is (extra.bomber, sim.ts toldOf): her nose
 			// art's number, for the model that falls for it to wear (Battle/AirNoseArt).
 			Ev.BomberArt = X["bomber"].IsObject() ? std::max(0, X["bomber"]["art"].Int(0)) : -1;
+			// (release 2, the rules' aces, row flyAces: the ace of its group this loss is, by name; AirShow PickToFall)
+			Ev.AceDown = Ev.What == "air:lost" ? X["aceDown"].Str("") : std::string();
 			// Where the battle has it hit (engine, wing, tail, cockpit, fuselage): the gunnery lays its strikes there.
 			Ev.Part = X["hit"].Str("");
 			// The models it moves (AR1): a loss's models, a straggler's model (1 where the recording does not say).
