@@ -418,8 +418,9 @@
 	// (SetSpent: by each pilot's own share, from a third of the group's ammunition left) turn for home together, the
 	// wingman on his leader, and fly a straight line out of the fight, letting down gently, never circling by it; out of
 	// it (7 km from the fight or 70 s on) they are gone from the fight for good (Leave: they fly on out of sight) and no
-	// model is made in their place (Reconcile). Once a quarter of a group's models have gone, the dispatch says so in
-	// plain words (air:homeward; the desk puts the group's name in, AirDesk::Desk::Say).
+	// model is made in their place while half the group's models are still shown (Reconcile). Once a quarter of a
+	// group's models have gone, the dispatch says so in plain words (air:homeward; the desk puts the group's name in,
+	// AirDesk::Desk::Say).
 
 	void Show::FlyHomeward(Craft& C, const Group& G, Craft* Follow, double Dt)
 	{
@@ -446,7 +447,7 @@
 			{
 				B.bHomeSaid = true;
 				Fx& D = Emit(FxKind::Dispatch, Vec(G.X, G.Y, G.Alt), "air:homeward", G.Id);
-				D.Text = "Part of {N} is out of ammunition and heading home to rearm and refuel.";
+				D.Text = "Part of {n} is out of ammunition and heading home to rearm and refuel.";
 				D.Side = G.Side;
 			}
 		};

@@ -694,7 +694,7 @@ namespace AirShow
 		 * strafing runs at the bombers, and then peel off. They seem to just go around in circles"). A fighter's passes
 		 * at a bomber box in the air are flown as the record has them (AirShowHitRun.inl, FlyHitRun): from a perch out
 		 * of its gunners' reach, by the pass the battle names (head-on from 2.6 km ahead on its flank, turning in; high
-		 * astern from 1.6 km behind and 750 m over; the front quarter, the beam, below), in at full throttle, a short
+		 * astern from 1.1 km behind and 550 m over; the front quarter, the beam, below), in at full throttle, a short
 		 * burst opened and held by how fast he closes, a break at the last moment under the box or over it, away
 		 * until he is clear of its gunners, then back round its flank outside their reach to his perch, never circling
 		 * on it, for the next pass; his wingman's guns with his, each on his own bomber; nobody flown through another
@@ -707,11 +707,11 @@ namespace AirShow
 		 * Going home (Brian, 11 December 2026: "When a fighter is out of ammo, or fuel they should leave the battle and
 		 * go home"). A pair whose guns are empty forms up, the wingman on his leader, and flies home out of the fight in
 		 * a straight line, climbing or letting down gently, until it is out of sight (AirShowHitRun.inl, FlyHomeward);
-		 * every pilot's guns run dry by his own share of the group's ammunition, from a quarter of it left to the
+		 * every pilot's guns run dry by his own share of the group's ammunition, from a third of it left to the
 		 * last of it, so a group spent by the battle thins out pair by pair rather than all at once. Each such pair is
-		 * gone from the fight for good: no model is made to take its place. Off here; the air battle sets it from
-		 * FLandLive's rule "flyGoHome" (on in release 2). Off: as before (the dry stand off the fight, round and round),
-		 * to the byte.
+		 * gone from the fight for good: no model is made to take its place (while half the group's models are still
+		 * shown, Reconcile). Off here; the air battle sets it from FLandLive's rule "flyGoHome" (on in release 2). Off:
+		 * as before (the dry stand off the fight, round and round), to the byte.
 		 */
 		void SetGoHome(bool bOn) { bGoHome = bOn; }
 		bool GoHome() const { return bGoHome; }

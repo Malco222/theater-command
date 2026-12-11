@@ -69,6 +69,96 @@ namespace AirDesk
 			if (Posture == "town") return " in the town";
 			return std::string();
 		}
+
+		// (SetHomeWords) A group's name inside a line, with "the" where the battle's own lines give it one: names.ts
+		// subjectOf's whom, as the UI director ruled it (an ordinal group takes "the"; a code, a "No." name, the
+		// American navy's squadrons, "Force H", the RAF's commands and a name in its own language do not; any other
+		// does; a group named for its aircraft takes "the"; a fleet's carrier wing is "the Home Fleet's carrier fighters").
+		std::vector<std::string> WordsOf(const std::string& Name)
+		{
+			std::vector<std::string> Out;
+			size_t From = 0;
+			while (From <= Name.size())
+			{
+				const size_t To = Name.find(' ', From);
+				Out.push_back(Name.substr(From, To == std::string::npos ? std::string::npos : To - From));
+				if (To == std::string::npos) break;
+				From = To + 1;
+			}
+			return Out;
+		}
+
+		bool Ordinal(const std::string& W)
+		{
+			static const char* const Spelt[] = { "First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth", "Eleventh", "Twelfth",
+			                                     "Thirteenth", "Fourteenth", "Fifteenth", "Sixteenth", "Seventeenth", "Eighteenth", "Nineteenth", "Twentieth" };
+			for (const char* X : Spelt) if (W == X) return true;
+			size_t K = 0;
+			while (K < W.size() && std::isdigit(static_cast<unsigned char>(W[K]))) ++K;
+			if (K == 0 || K + 2 != W.size()) return false;
+			const std::string End = W.substr(K);
+			return End == "st" || End == "nd" || End == "rd" || End == "th";
+		}
+
+		bool Capitalised(const std::string& W)
+		{
+			if (W.empty() || !std::isupper(static_cast<unsigned char>(W[0]))) return false;
+			for (char Ch : W) if (!std::isalpha(static_cast<unsigned char>(Ch))) return false;
+			return true;
+		}
+
+		bool TakesThe(const std::string& Name)
+		{
+			const std::vector<std::string> W = WordsOf(Name);
+			// An ordinal group, its nation word first as the battle calls it: "8th Bomb Group", "US Ninth Air Force",
+			// "VIII Bomber Command".
+			for (size_t K = 0; K < 3 && K + 1 < W.size(); ++K)
+			{
+				bool bLead = true;
+				for (size_t J = 0; J < K; ++J) bLead = bLead && Capitalised(W[J]);
+				if (!bLead) break;
+				const bool bRoman = !W[K].empty() && W[K].find_first_not_of("IVX") == std::string::npos && std::isupper(static_cast<unsigned char>(W[K + 1].empty() ? 'a' : W[K + 1][0]));
+				if (Ordinal(W[K]) || bRoman) return true;
+			}
+			static const char* const Tongue[] = { "Jagdgeschwader", "Kampfgeschwader", "Stukageschwader", "Zerst\xC3\xB6rergeschwader", "Nachtjagdgeschwader", "Schlachtgeschwader",
+			                                      "Geschwader", "Luftflotte", "Fliegerkorps", "Fliegerdivision", "Gruppe", "Staffel", "Stormo", "Gruppo", "Squadriglia", "Groupe",
+			                                      "Escadrille", "Escadre", "Kokutai", "K\xC5\x8Dk\xC5\xABtai", "Sentai", "Hik\xC5\x8Dtai", "Hikotai", "Hikodan", "Butai" };
+			static const char* const Navy[] = { "Bombing", "Fighting", "Torpedo", "Scouting", "Patrol" };
+			for (size_t K = 0; K < W.size(); ++K)
+			{
+				const std::string& A = W[K];
+				const std::string B = K + 1 < W.size() ? W[K + 1] : std::string();
+				// (a code: "JG 26", "KG 2", "VMF-221")
+				size_t Caps = 0;
+				while (Caps < A.size() && std::isupper(static_cast<unsigned char>(A[Caps]))) ++Caps;
+				auto Digits = [](const std::string& S) { return !S.empty() && S.find_first_not_of("0123456789") == std::string::npos; };
+				if (Caps >= 2 && ((Caps == A.size() && Digits(B)) || (Caps < A.size() && A[Caps] == '-' && Digits(A.substr(Caps + 1))))) return false;
+				if (A == "No." && K + 1 < W.size()) return false;
+				for (const char* X : Navy)
+					if (A == X && B.size() >= 2 && std::isupper(static_cast<unsigned char>(B[0])) && std::islower(static_cast<unsigned char>(B[1]))) return false;
+				if (A == "Force" && K + 2 == W.size() && B.size() == 1 && std::isupper(static_cast<unsigned char>(B[0]))) return false;
+				if ((A == "Bomber" || A == "Fighter" || A == "Coastal") && B == "Command" && K + 2 == W.size()) return false;
+				for (const char* X : Tongue) if (A == X) return false;
+			}
+			return true;
+		}
+
+		std::string WhomOf(const std::string& Name)
+		{
+			const std::vector<std::string> W = WordsOf(Name);
+			// (a fleet's carrier wing: "the Home Fleet's carrier fighters", "Force H's strike wing")
+			if (W.size() >= 3 && (W[W.size() - 2] == "carrier" || (W[W.size() - 2] == "strike" && W.back() == "wing")))
+			{
+				const std::string Tail = W[W.size() - 2] + " " + W.back();
+				const std::string Fleet = Name.substr(0, Name.size() - Tail.size() - 1);
+				return (TakesThe(Fleet) ? "the " : "") + Fleet + "'s " + Tail;
+			}
+			// (one named for its aircraft: "the Shokaku and Zuikaku dive bombers")
+			const std::string& Last = W.back();
+			bool bCraft = Last.size() >= 2 && Last.back() == 's';
+			for (char Ch : Last) bCraft = bCraft && std::islower(static_cast<unsigned char>(Ch));
+			return bCraft || TakesThe(Name) ? "the " + Name : Name;
+		}
 	}
 
 	double Clock::Step(double Real, const AirFeed::Top& Head, double Scale, std::string& Tag)
@@ -205,13 +295,18 @@ namespace AirDesk
 			Swap(" have fought themselves out and break off for home.", " are out of ammunition and heading home.");
 			Swap(" is short of fuel and turns for home.", " is short of fuel and turning for home.");
 			Swap(" are short of fuel and turn for home.", " are short of fuel and turning for home.");
-			if (Plain.find("{N}") != std::string::npos)
+			if (Plain.find("{N}") != std::string::npos || Plain.find("{n}") != std::string::npos)
 			{
 				const auto Cn = Called.find(Unit);
 				const auto Ln = LabelsNow.find(Unit);
 				const std::string Name = Side != MyIndex && Cn != Called.end() && !Cn->second.empty() ? Cn->second : Ln != LabelsNow.end() ? Ln->second.Name : std::string();
 				if (Name.empty()) return;
-				Swap("{N}", Name);
+				// ({N} opening the line, {n} inside it, as the battle's own lines name a group: names.ts told)
+				const std::string Whom = WhomOf(Name);
+				std::string Who = Whom;
+				Who[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(Who[0])));
+				Swap("{N}", Who);
+				Swap("{n}", Whom);
 			}
 			if (Plain != Text)
 			{
