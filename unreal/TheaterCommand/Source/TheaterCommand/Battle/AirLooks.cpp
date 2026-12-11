@@ -1,0 +1,348 @@
+#include "Battle/AirLooks.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace AirLooks
+{
+	namespace
+	{
+		constexpr double TwoPi = 6.28318530717958647692;
+
+		Vec3 Sub(const Vec3& A, const Vec3& B) { return { A.X - B.X, A.Y - B.Y, A.Z - B.Z }; }
+		Vec3 Add(const Vec3& A, const Vec3& B) { return { A.X + B.X, A.Y + B.Y, A.Z + B.Z }; }
+		Vec3 Mul(const Vec3& A, double K) { return { A.X * K, A.Y * K, A.Z * K }; }
+		double Dot(const Vec3& A, const Vec3& B) { return A.X * B.X + A.Y * B.Y + A.Z * B.Z; }
+		Vec3 Cross(const Vec3& A, const Vec3& B) { return { A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X }; }
+		double Len(const Vec3& A) { return std::sqrt(Dot(A, A)); }
+		Vec3 Unit(const Vec3& A, const Vec3& Else)
+		{
+			const double L = Len(A);
+			return L > 1e-12 ? Mul(A, 1.0 / L) : Else;
+		}
+
+		/** Where the line From + Way * T crosses the triangle A B C (Moller and Trumbore), T in Hit; false where it does not. */
+		bool Crosses(const Vec3& From, const Vec3& Way, const Vec3& A, const Vec3& B, const Vec3& C, double& Hit)
+		{
+			const Vec3 E1 = Sub(B, A), E2 = Sub(C, A);
+			const Vec3 P = Cross(Way, E2);
+			const double Det = Dot(E1, P);
+			if (std::fabs(Det) < 1e-14) return false;
+			const double Inv = 1.0 / Det;
+			const Vec3 S = Sub(From, A);
+			const double U = Dot(S, P) * Inv;
+			if (U < -1e-9 || U > 1.0 + 1e-9) return false;
+			const Vec3 Q = Cross(S, E1);
+			const double V = Dot(Way, Q) * Inv;
+			if (V < -1e-9 || U + V > 1.0 + 1e-9) return false;
+			Hit = Dot(E2, Q) * Inv;
+			return true;
+		}
+
+		/** A byte from a share of 255, rounded and held to a byte. */
+		unsigned char Byte(double V) { return static_cast<unsigned char>(std::lround(std::clamp(V, 0.0, 255.0))); }
+
+		/** sRGB to light and back (the painter's 2.2, as M_MapSurface's Power). */
+		double Light(unsigned char C) { return std::pow(C / 255.0, 2.2); }
+		unsigned char Paint(double L) { return Byte(255.0 * std::pow(std::clamp(L, 0.0, 1.0), 1.0 / 2.2)); }
+	}
+
+	// ---- flyPropSoft ----------------------------------------------------------------------------------------------
+
+	double SoftAlpha(double Ahead, int Ring)
+	{
+		if (Ring <= 0 || Ring >= 3) return 0.0;
+		const double Behind = 1.0 - Ahead;
+		// (the arc just behind a blade, where it has just been, fading round to the next; the blade's own edge ahead of it
+		// soft, as a film's 1/50 s blurs it; the tips' ring a little lighter)
+		const double Arc = SoftHaze + SoftArc * std::exp(-6.0 * Behind) + 0.5 * SoftArc * std::exp(-30.0 * Ahead);
+		return std::min(SoftMost, Arc) * (Ring == 2 ? 0.85 : 1.0);
+	}
+
+	AirScrew::DiscMade MakeSoftDisc(double Radius, int Blades)
+	{
+		// (AirScrew::MakeDisc's near disc, point for point and triangle for triangle, in the soft grey and its own alpha)
+		AirScrew::DiscMade Out = AirScrew::MakeDisc(Radius, Blades, false);
+		const int Round = AirScrew::NearRound;
+		const int Many = std::max(1, Blades);
+		for (size_t K = 0; K < Out.Points.size(); ++K)
+		{
+			const int Ring = static_cast<int>(std::min<size_t>(3, K / static_cast<size_t>(Round)));
+			const double A = TwoPi * static_cast<double>(K % static_cast<size_t>(Round)) / Round;
+			const double Turned = A * Many / TwoPi;
+			const double Ahead = Turned - std::floor(Turned);
+			Out.Red[K] = SoftRgb[0];
+			Out.Green[K] = SoftRgb[1];
+			Out.Blue[K] = SoftRgb[2];
+			Out.Alpha[K] = Byte(255.0 * SoftAlpha(Ahead, Ring));
+		}
+		return Out;
+	}
+
+	std::vector<bool> BlurOnly(const std::vector<int>& Paints, const AirScrew::PaintsAre& Are, const std::vector<int>& Triangles)
+	{
+		const size_t Count = Triangles.size() / 3;
+		std::vector<bool> Out(Count, false);
+		auto IsBlur = [&](int Point) { return Point >= 0 && static_cast<size_t>(Point) < Paints.size() && Are.IsBlur(Paints[static_cast<size_t>(Point)]); };
+		for (size_t T = 0; T < Count; ++T)
+		{
+			Out[T] = IsBlur(Triangles[T * 3]) && IsBlur(Triangles[T * 3 + 1]) && IsBlur(Triangles[T * 3 + 2]);
+		}
+		return Out;
+	}
+
+	// ---- noseArtSkin ----------------------------------------------------------------------------------------------
+
+	Coloured PaintPanel(const AirNoseArt::Side& Side, const unsigned char* Rgba, int Width, int Height, double CellM)
+	{
+		Coloured Out;
+		if (!Rgba || Width <= 0 || Height <= 0 || CellM <= 0.0) return Out;
+		const int Points = static_cast<int>(Side.Points.size());
+		auto PointOf = [&](int K) { return Vec3{ Side.Points[static_cast<size_t>(K)].At[0], Side.Points[static_cast<size_t>(K)].At[1], Side.Points[static_cast<size_t>(K)].At[2] }; };
+		auto FacingOf = [&](int K) { return Vec3{ Side.Points[static_cast<size_t>(K)].Facing[0], Side.Points[static_cast<size_t>(K)].Facing[1], Side.Points[static_cast<size_t>(K)].Facing[2] }; };
+		auto Fits = [&](size_t T) {
+			const int IA = Side.Triangles[T], IB = Side.Triangles[T + 1], IC = Side.Triangles[T + 2];
+			return IA >= 0 && IB >= 0 && IC >= 0 && IA < Points && IB < Points && IC < Points;
+		};
+		auto CutsOf = [&](size_t T, double Cell) {
+			const Vec3 A = PointOf(Side.Triangles[T]), B = PointOf(Side.Triangles[T + 1]), C = PointOf(Side.Triangles[T + 2]);
+			const double Longest = std::max({ Len(Sub(B, A)), Len(Sub(C, B)), Len(Sub(A, C)) });
+			return std::clamp(static_cast<int>(std::ceil(Longest / Cell)), 1, 400);
+		};
+		// (a large panel cut coarser until its cells are at most PaintMostCells; at most 60 steps of 8 per cent)
+		for (int Step = 0; Step < 60; ++Step)
+		{
+			long long Cells = 0;
+			for (size_t T = 0; T + 2 < Side.Triangles.size(); T += 3)
+				if (Fits(T)) Cells += static_cast<long long>(CutsOf(T, CellM)) * CutsOf(T, CellM);
+			if (Cells <= PaintMostCells) break;
+			CellM *= 1.08;
+		}
+		for (size_t T = 0; T + 2 < Side.Triangles.size(); T += 3)
+		{
+			if (!Fits(T)) continue;
+			const int IA = Side.Triangles[T], IB = Side.Triangles[T + 1], IC = Side.Triangles[T + 2];
+			const Vec3 A = PointOf(IA), B = PointOf(IB), C = PointOf(IC);
+			const Vec3 FA = FacingOf(IA), FB = FacingOf(IB), FC = FacingOf(IC);
+			const AirNoseArt::Point& PA = Side.Points[static_cast<size_t>(IA)];
+			const AirNoseArt::Point& PB = Side.Points[static_cast<size_t>(IB)];
+			const AirNoseArt::Point& PC = Side.Points[static_cast<size_t>(IC)];
+			const int N = CutsOf(T, CellM);
+			// (a point of the triangle by its shares along AB (I) and AC (J), N steps each)
+			auto At = [&](int I, int J) {
+				const double S = static_cast<double>(I) / N, R = static_cast<double>(J) / N;
+				return Add(A, Add(Mul(Sub(B, A), S), Mul(Sub(C, A), R)));
+			};
+			auto Place = [&](double S, double R, double& U, double& V) {
+				U = PA.U + (PB.U - PA.U) * S + (PC.U - PA.U) * R;
+				V = PA.V + (PB.V - PA.V) * S + (PC.V - PA.V) * R;
+			};
+			auto Cell = [&](int I0, int J0, int I1, int J1, int I2, int J2) {
+				// (the cell's place on the picture: its corners' bounds, the picture's pixels inside them averaged as light)
+				double U[3], V[3];
+				const int Is[3] = { I0, I1, I2 }, Js[3] = { J0, J1, J2 };
+				for (int K = 0; K < 3; ++K) Place(static_cast<double>(Is[K]) / N, static_cast<double>(Js[K]) / N, U[K], V[K]);
+				const int X0 = std::clamp(static_cast<int>(std::floor(std::min({ U[0], U[1], U[2] }) * Width)), 0, Width - 1);
+				const int X1 = std::clamp(static_cast<int>(std::ceil(std::max({ U[0], U[1], U[2] }) * Width)) - 1, X0, Width - 1);
+				const int Y0 = std::clamp(static_cast<int>(std::floor(std::min({ V[0], V[1], V[2] }) * Height)), 0, Height - 1);
+				const int Y1 = std::clamp(static_cast<int>(std::ceil(std::max({ V[0], V[1], V[2] }) * Height)) - 1, Y0, Height - 1);
+				double Sum[3] = { 0.0, 0.0, 0.0 };
+				int Solid = 0, All = 0;
+				for (int Y = Y0; Y <= Y1; ++Y)
+				{
+					for (int X = X0; X <= X1; ++X)
+					{
+						const unsigned char* Px = Rgba + (static_cast<size_t>(Y) * static_cast<size_t>(Width) + static_cast<size_t>(X)) * 4;
+						++All;
+						if (Px[3] < 128) continue;
+						++Solid;
+						for (int K = 0; K < 3; ++K) Sum[K] += Light(Px[K]);
+					}
+				}
+				if (All == 0 || Solid * 2 < All) return; // (mostly clear: her skin shows there)
+				const int First = Out.Count();
+				const double S = (Is[0] + Is[1] + Is[2]) / (3.0 * N), R = (Js[0] + Js[1] + Js[2]) / (3.0 * N);
+				const Vec3 Facing = Unit(Add(FA, Add(Mul(Sub(FB, FA), S), Mul(Sub(FC, FA), R))), FA);
+				for (int K = 0; K < 3; ++K)
+				{
+					const Vec3 P = At(Is[K], Js[K]);
+					Out.Points.insert(Out.Points.end(), { P.X, P.Y, P.Z });
+					Out.Normals.insert(Out.Normals.end(), { Facing.X, Facing.Y, Facing.Z });
+					Out.Rgb.insert(Out.Rgb.end(), { Paint(Sum[0] / Solid), Paint(Sum[1] / Solid), Paint(Sum[2] / Solid) });
+				}
+				Out.Triangles.insert(Out.Triangles.end(), { First, First + 1, First + 2 });
+			};
+			for (int J = 0; J < N; ++J)
+			{
+				for (int I = 0; I + J < N; ++I)
+				{
+					// (each cell in its triangle's own order, so that it faces out as the panel does)
+					Cell(I, J, I + 1, J, I, J + 1);
+					if (I + J + 1 < N) Cell(I + 1, J, I + 1, J + 1, I, J + 1);
+				}
+			}
+		}
+		return Out;
+	}
+
+	// ---- flyHitSkin -----------------------------------------------------------------------------------------------
+
+	int LayStrike(const Strike& S, double Units, Coloured& Out)
+	{
+		const Vec3 At{ S.At[0], S.At[1], S.At[2] };
+		const Vec3 Way = Unit(Vec3{ S.Out[0], S.Out[1], S.Out[2] }, Vec3{ 0.0, 0.0, 1.0 });
+		// (the air's way along the skin there; where the skin faces the air head on, any way across it)
+		Vec3 Aft = Sub(Vec3{ S.Aft[0], S.Aft[1], S.Aft[2] }, Mul(Way, Dot(Way, Vec3{ S.Aft[0], S.Aft[1], S.Aft[2] })));
+		if (Len(Aft) < 1e-6) Aft = Cross(Way, std::fabs(Way.Z) < 0.9 ? Vec3{ 0.0, 0.0, 1.0 } : Vec3{ 1.0, 0.0, 0.0 });
+		Aft = Unit(Aft, Vec3{ 1.0, 0.0, 0.0 });
+		const Vec3 Across = Unit(Cross(Way, Aft), Vec3{ 0.0, 1.0, 0.0 });
+		const double Turn = S.Turn * TwoPi / 360.0;
+		const double Half = std::max(0.01, S.Soot) * Units;
+		const int Before = static_cast<int>(Out.Triangles.size() / 3);
+		// (a little dice of its own from its turn, for the ragged edges: the same strike always the same shape)
+		auto Rough = [&](int K) {
+			const unsigned H = static_cast<unsigned>(S.Turn * 7919 + K * 104729 + S.Kind * 1299709);
+			return static_cast<double>((H ^ (H >> 7) ^ (H >> 13)) % 1000u) / 1000.0;
+		};
+		auto Fan = [&](int Sides, double Lift, const unsigned char Rgb[3], auto&& Reach) {
+			const int Middle = Out.Count();
+			const Vec3 Up = Mul(Way, Lift * Units);
+			const Vec3 C = Add(At, Up);
+			Out.Points.insert(Out.Points.end(), { C.X, C.Y, C.Z });
+			for (int K = 0; K < Sides; ++K)
+			{
+				const double A = TwoPi * K / Sides;
+				const Vec3 P = Add(C, Add(Mul(Aft, std::cos(A + Turn) * Reach(K, A)), Mul(Across, std::sin(A + Turn) * Reach(K, A))));
+				Out.Points.insert(Out.Points.end(), { P.X, P.Y, P.Z });
+			}
+			for (int K = 0; K <= Sides; ++K)
+			{
+				Out.Normals.insert(Out.Normals.end(), { Way.X, Way.Y, Way.Z });
+				Out.Rgb.insert(Out.Rgb.end(), { Rgb[0], Rgb[1], Rgb[2] });
+			}
+			for (int K = 0; K < Sides; ++K)
+			{
+				const int A = Middle + 1 + K, B = Middle + 1 + (K + 1) % Sides;
+				// (both faces: a mark on a thin wing or a fin is seen from whichever side it lies on)
+				Out.Triangles.insert(Out.Triangles.end(), { Middle, A, B, Middle, B, A });
+			}
+		};
+		// The soot: her own paint darkened toward soot, drawn out behind the hole by the air (more behind, less ahead).
+		unsigned char Sooty[3];
+		const double Share = std::clamp(0.25 + 0.55 * S.Dark, 0.0, 0.9);
+		for (int K = 0; K < 3; ++K) Sooty[K] = Paint(Light(S.Skin[K]) * (1.0 - Share) + Light(SootRgb[K]) * Share);
+		Fan(14, StrikeLiftM, Sooty, [&](int K, double A) {
+			const double Behind = std::max(0.0, std::cos(A + Turn));
+			return Half * (0.85 + 0.3 * S.Ragged * Rough(K)) * (1.0 + 0.9 * Behind * Behind);
+		});
+		// The torn skin: bright bare metal round the hole (a shell's torn into a star of petals).
+		const double HoleR = Half * std::clamp(S.Hole, 0.1, 0.9);
+		const int Petals = S.Star > 0.0 ? 10 : 8;
+		Fan(Petals, StrikeLiftM * 1.8, MetalRgb, [&](int K, double) {
+			const double Point = S.Star > 0.0 && K % 2 == 0 ? 1.0 + 0.9 * S.Star : 1.0;
+			return HoleR * (1.45 + 0.35 * S.Ragged * Rough(K + 31)) * Point;
+		});
+		// The hole: near black, ragged as the metal round it.
+		Fan(Petals, StrikeLiftM * 2.6, HoleRgb, [&](int K, double) {
+			const double Point = S.Star > 0.0 && K % 2 == 0 ? 1.0 + 0.6 * S.Star : 1.0;
+			return HoleR * (0.9 + 0.2 * S.Ragged * Rough(K + 57)) * Point;
+		});
+		return static_cast<int>(Out.Triangles.size() / 3) - Before;
+	}
+
+	// ---- flyMarkFit -----------------------------------------------------------------------------------------------
+
+	Draped Drape(std::vector<Vec3>& Mark, size_t First, const Vec3& Middle, const Vec3& OutAsked, double Radius, const std::vector<Vec3>& Skin,
+	             const std::vector<int>& SkinTriangles, const std::vector<Vec3>* SkinFacings)
+	{
+		Draped Result;
+		if (First >= Mark.size() || Radius <= 0.0) return Result;
+		const Vec3 Out = Unit(OutAsked, Vec3{ 0.0, 0.0, 1.0 });
+		// (how far along its facing a point may move: a cambered wing's curve under a big roundel, never through her)
+		const double Reach = std::max(0.12, Radius * 0.45);
+		// The skin's faces near the mark: those whose bounds meet the mark's (its reach every way), and that face its way.
+		const double Box = Radius * 1.3 + Reach;
+		std::vector<int> Near;
+		for (size_t T = 0; T + 2 < SkinTriangles.size(); T += 3)
+		{
+			const int IA = SkinTriangles[T], IB = SkinTriangles[T + 1], IC = SkinTriangles[T + 2];
+			if (IA < 0 || IB < 0 || IC < 0 || static_cast<size_t>(std::max({ IA, IB, IC })) >= Skin.size()) continue;
+			const Vec3 &A = Skin[static_cast<size_t>(IA)], &B = Skin[static_cast<size_t>(IB)], &C = Skin[static_cast<size_t>(IC)];
+			if (std::max({ A.X, B.X, C.X }) < Middle.X - Box || std::min({ A.X, B.X, C.X }) > Middle.X + Box) continue;
+			if (std::max({ A.Y, B.Y, C.Y }) < Middle.Y - Box || std::min({ A.Y, B.Y, C.Y }) > Middle.Y + Box) continue;
+			if (std::max({ A.Z, B.Z, C.Z }) < Middle.Z - Box || std::min({ A.Z, B.Z, C.Z }) > Middle.Z + Box) continue;
+			// (a face edge on to the mark's facing is no place for it; one whose points face away from it is the skin's other
+			// side, a wing's underside under an upper roundel)
+			const Vec3 Face = Unit(Cross(Sub(B, A), Sub(C, A)), Vec3{ 0.0, 0.0, 0.0 });
+			if (std::fabs(Dot(Face, Out)) < 0.2) continue;
+			if (SkinFacings && SkinFacings->size() == Skin.size())
+			{
+				const Vec3 Facing = Add((*SkinFacings)[static_cast<size_t>(IA)], Add((*SkinFacings)[static_cast<size_t>(IB)], (*SkinFacings)[static_cast<size_t>(IC)]));
+				if (Dot(Facing, Out) <= 0.0) continue;
+			}
+			Near.push_back(static_cast<int>(T));
+		}
+		// The nearest face along the facing, either way, within Reach; with its own facing the mark's way.
+		auto Find = [&](const Vec3& Foot, double& Hit) {
+			bool bFound = false;
+			double Best = Reach;
+			for (const int T : Near)
+			{
+				const Vec3 &A = Skin[static_cast<size_t>(SkinTriangles[static_cast<size_t>(T)])], &B = Skin[static_cast<size_t>(SkinTriangles[static_cast<size_t>(T) + 1])],
+				           &C = Skin[static_cast<size_t>(SkinTriangles[static_cast<size_t>(T) + 2])];
+				double H = 0.0;
+				if (!Crosses(Foot, Out, A, B, C, H) || std::fabs(H) > Best) continue;
+				Best = std::fabs(H);
+				Hit = H;
+				bFound = true;
+			}
+			return bFound;
+		};
+		// How far the mark's middle stood off the skin (the modeller's own hair, kept).
+		double MiddleHit = 0.0;
+		const bool bMiddle = Find(Middle, MiddleHit);
+		const double Lift = bMiddle ? std::clamp(-MiddleHit, MinLiftM, MaxLiftM) : MinLiftM;
+		Result.MiddleOffM = bMiddle ? -MiddleHit : 0.0;
+		const size_t Count = Mark.size() - First;
+		std::vector<double> Height(Count, 0.0), Moved(Count, 0.0);
+		std::vector<bool> Found(Count, false);
+		for (size_t K = 0; K < Count; ++K)
+		{
+			const Vec3& P = Mark[First + K];
+			Height[K] = Dot(Sub(P, Middle), Out); // (its layer's own height over the mark's plane)
+			const Vec3 Foot = Sub(P, Mul(Out, Height[K]));
+			double Hit = 0.0;
+			if (Find(Foot, Hit))
+			{
+				Found[K] = true;
+				Moved[K] = Hit + Lift; // (onto the skin there, its lift and its layer's height over it)
+			}
+		}
+		for (size_t K = 0; K < Count; ++K)
+		{
+			if (Found[K]) continue;
+			// (no skin under it: an edge passed. It keeps the move of the nearest point that found skin, so that it lies on
+			// with the rest and does not stand off in the air)
+			++Result.Overhang;
+			double Nearest = 1e300;
+			for (size_t J = 0; J < Count; ++J)
+			{
+				if (!Found[J]) continue;
+				const double D = Len(Sub(Mark[First + J], Mark[First + K]));
+				if (D < Nearest)
+				{
+					Nearest = D;
+					Moved[K] = Moved[J];
+				}
+			}
+		}
+		for (size_t K = 0; K < Count; ++K)
+		{
+			if (std::fabs(Moved[K]) < 1e-9) continue;
+			Mark[First + K] = Add(Mark[First + K], Mul(Out, Moved[K]));
+			++Result.Moved;
+			Result.MostMoveM = std::max(Result.MostMoveM, std::fabs(Moved[K]));
+		}
+		return Result;
+	}
+}

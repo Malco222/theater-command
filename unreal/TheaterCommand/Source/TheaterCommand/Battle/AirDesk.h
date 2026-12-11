@@ -19,6 +19,7 @@ namespace AirDesk
 	 * The screen's clock. In the 3D scene x1 is real time: the aircraft fly at their own speeds (Brian, 19 November:
 	 * "not moving normal"), so a battle second, SKY.scale air seconds, takes that many real seconds. The run-up and the
 	 * run home go at x10 of the battle's own pace, as the play version (mark 1); the clock stops while a question stands.
+	 * With the slower pace on (SetRealPace, row airRealPace) x1 is half of real time and every button scales from it.
 	 */
 	class Clock
 	{
@@ -39,8 +40,24 @@ namespace AirDesk
 		/** The last Step ran fast (past half way from the player's pace to x10): a bomb's rush near the eye, timed for
 		 * the battle's own pace, is not played. */
 		bool Fast() const { return bFast; }
+		/**
+		 * The raids' slower pace (the Battle rules card's "Raids fly at the slower, real pace", row airRealPace, AIR-SCENE.md
+		 * item 84; Brian, 27 November 2026 01:19:44Z: "the bombers look like they are going to fast past the clouds", and
+		 * 01:19:53Z: "lets try making the 1/2 speed the normal speed of their flight"), set once as a battle begins
+		 * (AAirBattle::RealPaceRead). On, every button runs at half what it ran: x1 is what x1/2 was (half of real time),
+		 * x1/2 a quarter of real time, x2 real time, x4 twice it; the flyover runs at x1 with them. The run-up's and the
+		 * run home's x10 is ten battle seconds a real second, the battle's own and not the player's, and stays; a question
+		 * and HELD hold as they did. The buttons' words and the top-left tag stay. Off (the default): x1 is real time,
+		 * every step exactly as it was. Nothing counted reads it: the same battle seconds are flown, only slower to watch.
+		 */
+		void SetRealPace(bool bOn) { Pace = bOn ? 0.5 : 1.0; }
+		bool RealPace() const { return Pace != 1.0; }
+		/** The player's pace is real time (an air second a real second): the falling bomb's rush near the eye, timed for
+		 * it, is played only then. Off, at the x1 button; with the slower pace on, at the x2. */
+		bool AtRealTime() const { return Speed * Pace == 1.0; }
 
 	private:
+		double Pace = 1.0; // (SetRealPace: the share of each button's pace that is run, 1 off, 0.5 on)
 		double SinceMet = -1.0; // real seconds since the formations met (-1 before)
 		double SinceStrike = 1e9; // real seconds since the strike was last on
 		bool bFast = false;
@@ -81,6 +98,9 @@ namespace AirDesk
 		std::string MyNat, TheirNat;         // the sides' nations for the flags at the bar's ends ("USA", "GER")
 		double MyBar = 0.0, TheirBar = 0.0;  // HOW NEAR TO BREAKING OFF
 		std::string ClockTag, Clock;         // "×10 UNTIL THE FORMATIONS MEET"; "2:31"
+		/** (Release 2, the raid's countdown: RaidClock, the row flyRaidClock) "OVER THE TARGET IN 4:12", "BOMBS AWAY",
+		 * "LEAVING THE TARGET AREA IN 1:05"; empty with the row off, or with no bombers of his on a raid. */
+		std::string RunLine;
 		std::string AimTarget, AimState, AimLost; // the aim slip under THE AIM
 		std::string NearLine;                // "Your raid is near breaking off" (amber, stays)
 		std::vector<Tag> Tags;
@@ -95,6 +115,68 @@ namespace AirDesk
 		std::vector<std::string> Lines;
 		struct Row { std::string Name, Words; bool bMine = false; bool bFighter = true; };
 		std::vector<Row> Rows;
+	};
+
+	/**
+	 * The raid's countdown (release 2, the Battle rules card's "Countdown to the target", row flyRaidClock; Brian,
+	 * 11 December 2026: "When the bombers are flying on a raid, it should have a countdown how long until they're over
+	 * their target and dropping their bombs"). A line under the clock's tag, in battle seconds as the clock counts them,
+	 * so it runs down at whatever pace the clock runs (x1/2 to x4, the run-up's x10, the slower pace's halves, held
+	 * while a question stands): for his raid's bombers, as the rules fly them (src/battle/air/sim.ts, the bombing run):
+	 *  - "OVER THE TARGET IN 4:12": his first box still to bomb, the time to the target ring (SKY.target.r) on its
+	 *    course at its speed;
+	 *  - "ON THE BOMB RUN: BOMBS AWAY IN 0:19": inside the ring, the rest of its run (SKY.run, 45 air seconds held
+	 *    inside it; the view's run where it gives one, else the time it has held inside the ring, as the rules count it),
+	 *    to the view that will bring the word;
+	 *  - "BOMBS AWAY": AwayHoldS battle seconds from each box's air:bombs; then the next box's, "NEXT BOX ...";
+	 *  (torpedo bombers: "ON THE TORPEDO RUN: TORPEDOES AWAY IN 0:19", "TORPEDOES AWAY")
+	 *  - "LEAVING THE TARGET AREA IN 1:05": every box of his has bombed, the last still inside the flak's ring
+	 *    (SKY.flakR), the time out of it on its course; then "CLEAR OF THE TARGET AREA" for ClearHoldS.
+	 * Nothing for a battle without bombers of his on their way to the target (a defence, a fight for the sky). Fed the
+	 * views as the battle shown reaches them (Desk::Read), so it never runs ahead of the picture.
+	 */
+	class RaidClock
+	{
+	public:
+		/** The rules' own run (book.ts SKY): air seconds held inside the target ring before the drop, and a bomber's
+		 * cruise, metres an air second, for a view that gives no speed. */
+		static constexpr double RunS = 45.0, CruiseM = 85.0;
+		/** The rules' step, battle seconds (core/types.ts DT): a run ends on one. */
+		static constexpr double RulesStep = 0.1;
+		/** Battle seconds "BOMBS AWAY" stays after a box's drop, and "CLEAR OF THE TARGET AREA" after the last is out. */
+		static constexpr double AwayHoldS = 8.0, ClearHoldS = 10.0;
+		enum class Part { None, ToTarget, OnRun, BombsAway, Leaving, Clear };
+		void Begin(const AirFeed::Sky& Board, int MyIndex);
+		/** A view, as the battle shown reaches it. */
+		void Read(const AirFeed::Frame& View);
+		/** The line now: "" for none. */
+		std::string Line() const;
+		Part Now() const { return What; }
+		/** Battle seconds the line counts down (0 where it counts none), and whether it is a later box's (one of his has
+		 * bombed already). */
+		double Left() const { return LeftS; }
+		bool Next() const { return bNext; }
+
+	private:
+		struct Box
+		{
+			double X = 0.0, Y = 0.0, Face = 0.0, Speed = 0.0, Run = 0.0, InRing = 0.0, DroppedT = -1.0;
+			bool bAlive = true, bDropped = false, bOut = false, bIn = false, bHold = false, bTorpedo = false;
+		};
+		double TargetX = 50000.0, TargetY = 70000.0, TargetR = 6000.0, FlakR = 12000.0, Scale = 2.0;
+		/** Battle seconds between the views (the rules' word comes in the first view after it is said). */
+		double ViewStep = 1.0;
+		int Mine = 0;
+		std::map<int, Box> Boxes;
+		double LastT = -1.0, LastInFlak = -1.0;
+		Part What = Part::None;
+		double LeftS = 0.0;
+		bool bNext = false, bTorpedoes = false;
+		/** Battle seconds to its drop, and to the ring (0 inside it), for a box still to bomb. */
+		double ToRing(const Box& B) const;
+		double ToDrop(const Box& B) const;
+		/** Metres a battle second it flies. */
+		double Pace(const Box& B) const;
 	};
 
 	class Desk
@@ -152,7 +234,22 @@ namespace AirDesk
 		 * is on (AAirBattle::DefendOn); unset, every word is as it was.
 		 */
 		void SetDefendRead(bool bOn) { bDefendRead = bOn; }
+		/** (Release 2) The raid's countdown under the clock's tag (RaidClock; the Battle rules card's "Countdown to the
+		 * target", row flyRaidClock), set as the battle opens. Off, Words::RunLine stays empty and nothing else is read. */
+		void SetRaidClock(bool bOn) { bRaidClock = bOn; }
+		const RaidClock& Countdown() const { return Raid; }
 		bool DefendRead() const { return bDefendRead && MyIndex == 1; }
+		/**
+		 * (The pilots, 11 December 2026; Brian: "After a certain amount of fighters head home, there should be a
+		 * notification that they're retreating back to refuel".) The turn for home in plain words: a group the battle
+		 * calls spent "is out of ammunition and heading home" (air:spent), one short of fuel "is short of fuel and
+		 * turning for home" (air:bingo), and part of a group gone home with its guns empty (the show's air:homeward,
+		 * Show::SetGoHome) "Part of II./JG 1 is out of ammunition and heading home to rearm and refuel", each group by
+		 * the name the battle calls it (sim.called; his own by its own). The scene sets it from FLandLive's rule
+		 * "flyHomeWords"; unset, every word is as it was and air:homeward is not said.
+		 */
+		void SetHomeWords(bool bOn) { bHomeWords = bOn; }
+		bool HomeWords() const { return bHomeWords; }
 		const std::map<int, AirFeed::Label>& Labels() const { return LabelsNow; }
 		const AirFeed::Top& Head() const { return HeadNow; }
 		/**
@@ -183,6 +280,9 @@ namespace AirDesk
 		int MyIndex = 0;
 		std::string Settled;                   // the after card's winner, once read (SettleFrom)
 		bool bDefendRead = false;              // (release 2, the scramble offer) read for the defender (SetDefendRead)
+		bool bRaidClock = false;               // (release 2) the raid's countdown (SetRaidClock)
+		RaidClock Raid;
+		bool bHomeWords = false;               // (the pilots: the turn for home in plain words, SetHomeWords)
 		bool bStarted = false;
 		double KnotShown = 0.5;                // the bar's knot as drawn, eased toward KnotOf
 		std::map<int, std::string> Called;     // sim.called: kept, as the view sends only what changed
@@ -400,12 +500,56 @@ namespace AirDesk
 		/** The shot T real seconds after Begin, on the groups and their planes as they are now. */
 		Shot At(double T, const std::map<int, AirShow::Group>& Groups, const std::vector<AirShow::PlaneOut>& Planes) const;
 		/** When the shots end (the glide to the strategy view follows). */
-		double Length() const { return RaidLong + TargetLong + (Guard >= 0 ? GuardLong : 0.0); }
+		double Length() const { return RaidLong + TargetLong + (Guard >= 0 ? GuardLong : 0.0) + (bClimb ? ClimbLong : 0.0); }
 		int RaidGroup() const { return Raid; }
 		int GuardGroup() const { return Guard; }
+		/**
+		 * (11 December 2026, Brian's item 15: "it shows a clip of the bombers, and then the ground, which is supposed to
+		 * show the fighters ascending to go intercept the bombers. However, no fighters are ever shown"; the Battle rules
+		 * card's "The defence climbs in the opening", row flyClimbShot; the camera helper) The third shot where no guard
+		 * is up to show: in a campaign raid the raider's view hides the defence until it is seen (the rules' view, sim.ts
+		 * sees), so Begin finds no guard and the opening was the raid and the target alone. Where the board says the
+		 * defender has fighters in the air as the battle opens (place.starts without wait: up at their band, and with
+		 * radar climbing at once to meet the raid, sim.ts think), none of them yet seen, this shot shows one of its
+		 * squadrons climbing toward the raid from the start nearest the target: ClimbCount aircraft of the defender's
+		 * main fighter (place.models) in its nation's formation (FormationOf), ClimbRate metres a second up a path flown
+		 * at ClimbSpeed, seen from its right rear quarter (ClimbQuarter) and a little above (ClimbLookDown), their wings and backs
+		 * against the cloud or the ground under them; where its band lies just
+		 * under the cloud or in it, from just under the cloud's base, so the lead flies up into it. False (no shot,
+		 * the opening as it was) where the guard is up, the defender has no such fighters (all on the ground, waiting for
+		 * the raid to come near: Bremen's and Pearl Harbor's), or the board does not say. A staging: the aircraft are not
+		 * the rules' (the raider's view does not hold them), drawn only in this shot (Climbers), never counted.
+		 */
+		static constexpr double ClimbLong = 3.5;
+		static constexpr double ClimbRate = 15.0, ClimbSpeed = 80.0, ClimbLookDown = 10.0, ClimbShare = 0.70, ClimbBelowCloud = 45.0;
+		/** The climb's shot seen from this many degrees off the squadron's tail (its right rear quarter): from dead astern
+		 * a climbing four is a row of wings edge on, its climb unseen, and from under it, looking up as steeply as it climbs,
+		 * the same (the test's drawings of 11 December). */
+		static constexpr double ClimbQuarter = 35.0;
+		/** Under a cloud (its base over the squadron) the eye may not stand in it: from ClimbLookUnder degrees under the
+		 * squadron instead, steeper than its climb so that the wings still show (their undersides), never within ClimbUnderBase
+		 * metres of the base, and ClimbUnderBack times farther off (seen from under, its fours lie up the picture too). */
+		static constexpr double ClimbLookUnder = 25.0, ClimbUnderBase = 30.0, ClimbUnderBack = 1.3;
+		bool BeginClimb(const AirFeed::Sky& Board, const std::map<int, AirShow::Group>& Groups);
+		bool Climbing() const { return bClimb; }
+		/** The climbing squadron T real seconds after Begin (the battle runs at x1 under the shots: the aircraft fly at
+		 * their own speed), keys from ClimbKey; empty outside the climb's shot. */
+		std::vector<AirShow::PlaneOut> Climbers(double T) const;
+		static constexpr int ClimbKey = 900000;
+		/** The climb's formation by nation and date, for the shot and its test: the aircraft's slots, metres right, ahead
+		 * and up of the leader's, in its sections (vics of three or fours). */
+		static std::vector<AirShow::Vec> FormationOf(const std::string& Nation, int Year, int Month, double Span);
 
 	private:
 		int Raid = -1, Guard = -1;
+		/** The climb (BeginClimb): its squadron's model, nation and span, where its leader starts and the way it climbs. */
+		bool bClimb = false;
+		std::string ClimbModel, ClimbNation;
+		double ClimbSpan = 11.0, ClimbHeading = 0.0;
+		/** The cloud's base over the squadron as it starts (no cloud over it: far above everything). */
+		double ClimbCeiling = 1e9;
+		AirShow::Vec ClimbFrom;
+		std::vector<AirShow::Vec> ClimbSlots;
 		double TargetX = 0.0, TargetY = 0.0;
 		bool bOverHarbour = false;
 		AirShow::Vec RaidAt;   // where the raid was at Begin
@@ -426,4 +570,162 @@ namespace AirDesk
 		mutable double RaidSide = 0.0;
 		const AirShow::Group* Find(const std::map<int, AirShow::Group>& Groups, int Id) const;
 	};
+
+	/**
+	 * The bomb run, watched (release 2, the Battle rules card's "The camera watches the bomb run", row flyBombEye;
+	 * Brian, 11 December 2026: "When the bombers were over their target, I never saw them open the bomb bay doors or
+	 * drop their bombs", "it would be fun to be able to see the bombs hitting the ground as well too as they pass").
+	 * The strategy camera stood some 800 m off the crowd, 12 degrees down, every bomber on her far shape with no bay,
+	 * the ground under the box out of the picture, and nothing ever turned it to the run. Once a battle, as his first
+	 * level box's doors start to open (or, a bomber with no bay, its first bomb goes), two parts, then the strategy
+	 * camera again:
+	 *  1. the run: beside the bomber who leads its drop (AirShow::Show::RunLead: its lead, or the deputy in his place),
+	 *     a little ahead of her and under her, looking at her bay: her doors swinging open, her stick first, the box's
+	 *     sticks after hers, her doors shut; until ShutHoldS after they are shut (RunMostS at most);
+	 *  2. the fall: the eye stops in the sky where the fall begins, behind the box's stick and out to the side, a little
+	 *     under it, and watches the stick fall away from it, the box flying on above, then the bursts as they walk
+	 *     across the ground (its look on the middle of the falling bombs, then of them and the latest bursts, the lens
+	 *     closing as they go further off, so the ground the bursts fall on fills the picture the same); until FallHoldS
+	 *     after the last burst (FallMostS at most). A stopped eye keeps the stick and its bursts within a picture: a
+	 *     bomb falls behind the bomber that let it go, so from beside her the stick and where it strikes are far apart.
+	 * A box of the other side's when he has no level bombers (a defence). The scene uses it only on the strategy camera;
+	 * his own camera once it is on (a group picked or let go, the close view, a drag or the wheel) gives it up (GiveUp)
+	 * and it is not taken again that battle. Air seconds, from the show's clock.
+	 */
+	class BombEye
+	{
+	public:
+		enum class Part { None, Run, Fall };
+		struct Shot
+		{
+			Part What = Part::None;
+			int Plane = -1;         // the bomber it goes with (drawn at her near shape, bay and doors: the scene's ridden one)
+			AirShow::Vec Eye, Look; // board metres
+			double Lens = 55.0;     // degrees across
+			bool bCut = false;      // a new part, or a new bomber to go with: a cut, no ease from the last
+		};
+		/** The run's eye, in the bomber's spans (at least RunLeastM) ahead of her, out to the side away from her box's
+		 * middle and under her, and its lens. */
+		static constexpr double RunAhead = 0.9, RunSide = 3.0, RunBelow = 0.9, RunLens = 50.0, RunLeastM = 20.0;
+		/** The fall's eye, where it stops as the fall begins: metres behind the middle of the box's stick (along her
+		 * heading), out to the side (her side) and under it; its lens, widest and narrowest, and the ground it keeps
+		 * across the picture where it looks (metres). */
+		static constexpr double FallBackM = 400.0, FallSideM = 150.0, FallBelowM = 50.0;
+		static constexpr double FallLens = 45.0, FallLensFar = 32.0, FallAcrossM = 2600.0;
+		/** Air seconds: the fall's look eased; held after her doors are shut, or her stick gone where she has no bay
+		 * (NoBayHoldS); after the box's last burst; the parts at most. */
+		static constexpr double LookEase = 0.8, ShutHoldS = 0.5, NoBayHoldS = 2.5, FallHoldS = 6.0, RunMostS = 40.0, FallMostS = 75.0;
+		/** A burst counts as the box's within this of where the fall's eye looks (metres across the ground). */
+		static constexpr double BurstNearM = 2500.0;
+		/** Each frame once the show has advanced, before its effects are played and cleared (AAirBattle::Tick). */
+		void Watch(const AirShow::Show& Show, int MySide);
+		const Shot& Now() const { return Out; }
+		/** His own camera: this watch ends, and none is taken again this battle. */
+		void GiveUp();
+		/** The box watched (-1 none yet), and whether the watch is over (watched or given up). */
+		int Box() const { return Watched; }
+		bool Over() const { return bOver; }
+		/** For the tests: the air seconds each part began and the watch ended (-1 not yet), the bursts it looked at. */
+		double RunFrom = -1.0, FallFrom = -1.0, EndAt = -1.0;
+		int BurstsSeen = 0;
+
+	private:
+		int Watched = -1, Lead = -1;
+		double Hand = 1.0;
+		bool bOver = false, bHadBay = false;
+		double LastAir = -1.0, GoneAt = -1.0, LastBurst = -1.0, FallSeen = -1.0;
+		AirShow::Vec LookNow, BurstSum, FallEye;
+		bool bLook = false, bFallEye = false;
+		double LensNow = FallLens;
+		std::vector<AirShow::Vec> Bursts;
+		Shot Out;
+		void Fall(const AirShow::Show& Show, double Air);
+	};
+	// ---- The camera (11 December 2026, Brian's items 13, 14 and 25 after his play of a 3D air battle; the camera helper,
+	// branch air/camera). Each behind its own row of the Battle rules card, read by AAirBattle as a battle opens. ----
+
+	/**
+	 * (item 14: "The planes were skipping around as well too"; the row "flyPaceEase", "The clock eases between its
+	 * speeds") The clock's pace eased between its speeds. Clock::Step runs x10 until the formations meet and drops to
+	 * the player's own pace in one frame (x10 is 10 battle seconds a real second; x1 at the board's scale 2 is 0.5, so
+	 * the picture slowed twentyfold between two frames), and as the fight winds down it jumps back to x10 the same way:
+	 * every aircraft's speed across the picture stepped at once, and the strategy camera, eased on its aircraft, swung
+	 * on past them (the smooth probe on the game's clock: its bombers 23.8 px off their place at most, against 4.7 at a
+	 * steady x1). Step takes Clock::Step's battle seconds for the frame and gives the battle seconds to run: the pace
+	 * (battle seconds a real second) follows the asked one no faster than twentyfold in TwentyfoldS real seconds, on a
+	 * log scale (x10 to x1 over 1 s, about 5% a frame at 60 frames a second), so it never steps. Held (0) is held at
+	 * once, and a clock coming off held takes the asked pace at once (the player's own key). The cost: some 2.5 battle
+	 * seconds more pass in the real second after the meeting than at x1 (3.2 against 0.5).
+	 */
+	class PaceEase
+	{
+	public:
+		static constexpr double TwentyfoldS = 1.0;
+		double Step(double Battle, double Real);
+		/** The pace now, battle seconds a real second (-1 before the first frame, or after a hold). */
+		double Pace() const { return Now; }
+
+	private:
+		double Now = -1.0;
+	};
+
+	/**
+	 * (item 13: "when I was trying to watch one squadron, it would jump to another one randomly"; the row
+	 * "flyFollowKeep", "A squadron you follow stays followed") The chase view's next aircraft when the one it rides is
+	 * lost (down, falling, landed) or must be cut from (a fuel ball's flash, the camera rules' 13), keeping to the
+	 * squadron he chose. Before, a squadron whose next aircraft stood inside a ball's reach, or whose only aircraft left
+	 * was the one cut from, was left for any aircraft of his side the fight offered (ChooseRide), its plate still naming
+	 * the squadron chosen. Here: the next along its line (RideLine, going round) that stands clear of every ball
+	 * (Unclear holds those that do not); with none clear, the one ridden kept if it still flies (bStay: the eye stands
+	 * off the ball, as it does for a lone aircraft), else the next all the same. Plane -1: the squadron has none left
+	 * to ride.
+	 */
+	struct RideKept
+	{
+		int Plane = -1;
+		bool bStay = false;
+	};
+	RideKept KeepRide(const std::vector<AirShow::PlaneOut>& Planes, int Squadron, int Current, bool bLost, const std::vector<int>& Unclear);
+	/**
+	 * Where to go when a squadron followed has none left in the air: the nearest aircraft to From of another squadron
+	 * of the same side and kind (fighters, bombers) that can be ridden, else of the same side, else none (-1, -1). Its
+	 * squadron in Group, the aircraft in Plane.
+	 */
+	struct Nearest
+	{
+		int Group = -1, Plane = -1;
+	};
+	Nearest NearestSquadron(const std::vector<AirShow::PlaneOut>& Planes, int Side, bool bFighter, int Except, const AirShow::Vec& From);
+	/** "No. 92 Squadron has no aircraft left in the air. Now following No. 222 Squadron." (Next empty: "... The view
+	 * follows the fight.") */
+	std::string GoneWords(const std::string& Gone, const std::string& Next);
+
+	/**
+	 * (item 25: "if you click on a plane it locks on to it and you can follow around it with a 360 view. if you click
+	 * off it then you can move around again"; the row "flyLockOn", "Click an aircraft to fly with it") The aircraft
+	 * under a click: each drawn aircraft's spot on the picture (its middle, and Radius its half span there, held to at
+	 * least PickLeast pixels so a far one can be hit), the click inside the spot nearest its middle for its size, the
+	 * nearer the eye on a tie. -1 none.
+	 */
+	struct Spot
+	{
+		int Key = -1;
+		double X = 0.0, Y = 0.0, Radius = 0.0, Depth = 0.0;
+	};
+	constexpr double PickLeast = 14.0;
+	int PlaneAt(const std::vector<Spot>& Spots, double X, double Y);
+	/** The aircraft's type as a reader knows it: the German makers' with a space (Bf 109, He 111, Ju 88, Fw 190), the
+	 * American Army's with a stroke (B-17, P-51), the naval codes with their names (A6M Zero, F4F Wildcat). */
+	std::string ModelName(const std::string& Model);
+	/** The lock's label, its parts joined by a dot and empty ones left out: the type, the squadron, and who flies her
+	 * where the battle knows (the group's named ace in its lead, a bomber's name). */
+	std::string LockLabel(const std::string& Model, const std::string& Unit, const std::string& Who);
+	/**
+	 * The locked view's settings for Battle/FreeEye (the boom about the aircraft): its lens the strategy camera's 55
+	 * degrees across at the screen's aspect, held still; the boom from AnchorClear out to 3 km; the first framing four
+	 * spans behind and 12 degrees above; the eye kept LockClear spans off the aircraft (never inside a wing). A shot-down
+	 * aircraft is held LockFallS real seconds, then the lock lets go.
+	 */
+	constexpr double LockLens = 55.0, LockArmSpans = 4.0, LockLookDown = 12.0, LockClear = 1.2, LockFallS = 4.0, LockGlideS = 0.8;
+	double LockFov(double LensAcross, double Aspect);
 }

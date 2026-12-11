@@ -126,6 +126,73 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
   "$HERE/air_zoom_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_zoom_test"
 "$OUT/air_zoom_test" || STATUS=1
+# The tight combat box (Battle/AirShow's SetTightBox, the rules card's "Bombers fly a tight combat box", flyTightBox;
+# Brian, 27 November 2026 01:22:39Z, with a picture of the Bremen raid: "why are all the bombers skattered like this? was
+# this normal?"; air_tight_box_test.cpp says how it is judged). Every bomber model's box, tight, loose, broken and
+# routing, never two within 50 ft of each other's height closer than 1.2 spans level (--slots); Bremen's B-17s and
+# Oahu's level bombers with it on and "Each bomber keeps her place in her box" on: never two that close in the box,
+# nor any two of it flying (a straggler going out and one joining too), the nearest at her height at the manual's wing
+# position, the box no wider than 2,500 ft, the fighters still flying their passes; with it off, its report to the
+# byte bd9c59553's (data/tight-box-off-bd9c59553.txt: Bremen with the place row off and on, Oahu with it on); and the
+# show's own checks with it on over every recording given (AIR_SHOW_TIGHT_BOX=1, their reports and tracks in
+# $OUT/tight-box).
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_tight_box_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_tight_box_test"
+"$OUT/air_tight_box_test" --slots || STATUS=1
+"$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 1 || STATUS=1
+"$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 1 || STATUS=1
+if ! { "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 0 0 && "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 0 \
+       && "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 0; } > "$OUT/tight-box-off.txt"; then
+  echo "FAIL: air_tight_box_test did not run with the tight box off"
+  STATUS=1
+elif ! cmp -s "$OUT/tight-box-off.txt" "$HERE/data/tight-box-off-bd9c59553.txt"; then
+  echo "FAIL: with the tight box off, air_tight_box_test's report is not data/tight-box-off-bd9c59553.txt's"
+  STATUS=1
+else
+  echo "pass: with the tight box off, Bremen's and Oahu's boxes are bd9c59553's, to the byte"
+fi
+mkdir -p "$OUT/tight-box"
+for F in "$@"; do
+  if AIR_SHOW_TIGHT_BOX=1 "$OUT/air_show_test" "$F" "$OUT/tight-box" > "$OUT/tight-box/$(basename "$F" .json).txt"; then
+    echo "pass: with the tight box on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with the tight box on, the show over $(basename "$F") ($OUT/tight-box/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/tight-box/$(basename "$F" .json).txt" || true
+    STATUS=1
+  fi
+done
+# The formation rows (the air formation thread, 11 December 2026; Brian, 11 December, after a raid on his Play build:
+# the bombers "stacked on top of each other and front and back", the box tightening "back up" when bombers are shot
+# down, a bomber with an engine out slowing and losing her spot, easier to pick off, and the escorts "flying above the
+# bombers ... not way out in advance"): the Battle rules card's "The box closes up after a loss" (flyBoxClose), "A
+# bomber with an engine out loses her place" (flyStragFall) and "Escorts fly over their bombers" (flyEscortOver), all
+# three shipped on (Release2Ship). Bremen's B-17s and Oahu's level bombers in the tight box, each bomber keeping her
+# place, both box rows on (AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1): the tight box's gates above, the box's lead's place never
+# given to one joining it, and the box as many as the battle has (air_tight_box_test.cpp; the 30 show seeds of each,
+# its sixth argument, pass too). Each recording given and data/bremen-b17-1944.json (Bremen's set piece of
+# tools/air-record dated February 1944, when { year: 1944, month: 1 }, seed 388269: its American escort a free sweep,
+# doctrine.ts, which the battle places 7 km ahead of its box) with the escorts' row on: each escort made at its station
+# over its box, and through the approach above it and no more than 3 km ahead (air_escort_test.cpp). Then the show's
+# own checks over every recording given with all four rows on, as the game ships them ($OUT/formation).
+AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 1 || STATUS=1
+AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 1 || STATUS=1
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_escort_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_escort_test"
+for F in "$@" "$HERE/data/bremen-b17-1944.json"; do
+  "$OUT/air_escort_test" "$F" 1 || STATUS=1
+done
+mkdir -p "$OUT/formation"
+for F in "$@"; do
+  if AIR_SHOW_TIGHT_BOX=1 AIR_SHOW_BOX_CLOSE=1 AIR_SHOW_STRAG_FALL=1 AIR_SHOW_ESCORT_OVER=1 "$OUT/air_show_test" "$F" "$OUT/formation" > "$OUT/formation/$(basename "$F" .json).txt"; then
+    echo "pass: with the formation rows on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with the formation rows on, the show over $(basename "$F") ($OUT/formation/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/formation/$(basename "$F" .json).txt" || true
+    STATUS=1
+  fi
+done
 # A raid on troops (Battle/AirMarks, Battle/AirShowTroops; Brian, 24 November 2026: "if a bomber group is bombing troops
 # instead of a factory or town and they get intercepted than i want that playable"): every hit on a piece of the column
 # shown once as its bomb or rounds arrive, every other bomb clear of every piece, the strafing pass within the flight's
@@ -202,8 +269,57 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
   "$HERE/air_b17_fine_test.cpp" "$SRC/Battle/AirNoseArt.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_b17_fine_test"
 "$OUT/air_b17_fine_test" "$ROOT/Content/Models" "$ROOT/Content/Data/NoseArt" "$SRC" || STATUS=1
+# The bomb run (Battle/AirShow's Bays and DropOnLead; the rules card's "Bomb bay doors shut once the bay is clear",
+# flyBombRun, Show::SetBombRun; Brian, 27 November 2026 01:18:42Z to 01:18:58Z: "how about opening bomb bay doors and
+# dropping bombs?", "the lead plane should always be the one to drop first", "then they close the bomb bay doors";
+# air_bomb_run_test.cpp says how it is judged). Bremen's B-17s and Oahu's level bombers, the row on: the lead's stick
+# first, or in his place the one at the head of the box when he is down (Show::BoxHead), none before him; the box's
+# doors open together and full open before her first bomb; the bombs leaving level and nosing down; her doors shutting
+# StickSteady after her last bomb. With the row off its report is e75e34e85's (Brian's Play build) to the byte
+# (data/bomb-run-off-e75e34e85.txt), its known fault and all: with box keep on (flyBoxKeep) both leads fall before the
+# drop and the first in the dead lead's slot by number drops first, while another is at the head of the box, so the
+# row-off report holds two FAILs and its exit is not the gate; and the show's own checks with it on over every
+# recording given (AIR_SHOW_BOMB_RUN=1, their reports and tracks in $OUT/bomb-run).
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_bomb_run_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_bomb_run_test"
+"$OUT/air_bomb_run_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 || STATUS=1
+"$OUT/air_bomb_run_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 || STATUS=1
+{ "$OUT/air_bomb_run_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 0 || true; "$OUT/air_bomb_run_test" "$ROOT/Content/Data/AirBattles/oahu.json" 0 || true; } > "$OUT/bomb-run-off.txt"
+if ! cmp -s "$OUT/bomb-run-off.txt" "$HERE/data/bomb-run-off-e75e34e85.txt"; then
+  echo "FAIL: with the bomb run's row off, air_bomb_run_test's report is not data/bomb-run-off-e75e34e85.txt's"
+  STATUS=1
+else
+  echo "pass: with the bomb run's row off, Bremen's and Oahu's runs are e75e34e85's, to the byte"
+fi
+# (its Unreal side, from the source: the row on the card, off by default, read by the air battle and set on the Show as
+# a recording's battle and a live one open; on its own, outside the byte-held report above)
+"$OUT/air_bomb_run_test" --source "$SRC" || STATUS=1
+mkdir -p "$OUT/bomb-run"
+for F in "$@"; do
+  if AIR_SHOW_BOMB_RUN=1 "$OUT/air_show_test" "$F" "$OUT/bomb-run" > "$OUT/bomb-run/$(basename "$F" .json).txt"; then
+    echo "pass: with the bomb run's row on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with the bomb run's row on, the show over $(basename "$F") ($OUT/bomb-run/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/bomb-run/$(basename "$F" .json).txt" || true
+    STATUS=1
+  fi
+done
 mkdir -p "$OUT/b17fine"
 AIR_SHOW_B17_FINE=1 "$OUT/air_show_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$OUT/b17fine" || STATUS=1
+# Flak that hits and Varied shoot-downs (the Battle rules card's flyFlakHits and flyFallLooks, AirShow::Show::SetFlakHits
+# and SetFallLooks; Brian, 11 December 2026: "i never saw flak shoot down a plane or do any damage", "I don't want every
+# air battle to be the same"). Off, the core is as it was (every run above). On: Bremen's raid with every second bomber
+# lost given to flak (flak_kills_recording.py; the recordings carry next to none over land), each loss to flak drawn hit
+# by its shell (the burst beside her, its splinters on her airframe) and its dispatch saying so, every fall carrying the
+# battle's look and its bombs aboard; with the rest of the show's checks, as above. Laid out as Content is, so the
+# recording finds the models and stages.
+FK="$OUT/flak-kills/Content"
+mkdir -p "$FK/Data/AirBattles"
+ln -sfn "$ROOT/Content/Models" "$FK/Models"
+for D in "$ROOT"/Content/Data/*; do [ "$(basename "$D")" = AirBattles ] || ln -sfn "$D" "$FK/Data/$(basename "$D")"; done
+python3 "$HERE/flak_kills_recording.py" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$FK/Data/AirBattles/bremen-flak.json" || STATUS=1
+AIR_SHOW_FLAK_HITS=1 AIR_SHOW_FALL_LOOKS=1 "$OUT/air_show_test" "$FK/Data/AirBattles/bremen-flak.json" "$OUT/flak-kills" || STATUS=1
 # Turning airscrews (the Battle rules card's "Turning airscrews", row flyPropSpin; Brian, 26 November 2026 04:00Z: "the
 # b-17 propellers didnt look like they were spinning"): every aircraft's far mesh, past 300 m the whole of the Overview,
 # loses its standing blades and its solid blur disc and keeps everything else; each screw's blades kept apart for an
@@ -212,9 +328,125 @@ AIR_SHOW_B17_FINE=1 "$OUT/air_show_test" "$ROOT/Content/Data/AirBattles/bremen-b
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
   "$HERE/air_prop_spin_test.cpp" "$SRC/Battle/AirScrew.cpp" -o "$OUT/air_prop_spin_test"
 "$OUT/air_prop_spin_test" "$SRC" "$ROOT"/Content/Models/*.json "$ROOT"/Content/Models/Old/*.json || STATUS=1
+# Far airscrews a faint blur (the Battle rules card's row flyPropBlur; Brian, 27 November 2026 01:23:16Z: "yeah the far
+# propellers don't move and dont look good"): past 300 m the modeller's blur disc, drawn solid with its yellow rim, and
+# the still blades give way to a faint grey disc, 3 to 10 levels off the sky with no yellow; close to, the blades'
+# painted marks go with the blades (none left standing in a disc) and the tips' paint is a faint arc that turns; the
+# row off draws what it drew before (its source). Content/Models and Old.
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_prop_blur_test.cpp" "$SRC/Battle/AirScrew.cpp" -o "$OUT/air_prop_blur_test"
+"$OUT/air_prop_blur_test" "$SRC" "$ROOT"/Content/Models/*.json "$ROOT"/Content/Models/Old/*.json || STATUS=1
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -DAIR_LIGHT_SCREWS -I"$SRC" \
   "$HERE/air_light_test.cpp" "$SRC/Battle/AirLight.cpp" "$SRC/Battle/AirScrew.cpp" -o "$OUT/air_light_screws_test"
 "$OUT/air_light_screws_test" "$ROOT"/Content/Models/*.json "$ROOT"/Content/Models/Old/*.json || STATUS=1
+# Gunners hold fire with a friend in the line (AirShow::Show::SetGunLine, AIR-SCENE.md item 82; Brian, 27 November 2026
+# 01:17:18Z: "make sure the bomber gunners dont shoot at the other bombers when trying to hit a fighter"; a fault mended,
+# on for everyone with no row, the design director 28 November 02:14Z): each recording given flown with the hold off (a
+# test's SetGunLine(false), the gunners as they fired before it) and on, two plays each with the same dice, watched as the
+# eye sees it. With it on: no gunner's stream frame with a friend within 3 m of her reach of its line, no gunner's round
+# drawn through or within 3 m of a friend, no strike drawn on one, no gunners' kill the battle counted lost to the hold,
+# as many seen struck first as with it off (less one in ten for the dice), as many falls (air_gun_line_test.cpp;
+# AIR_GUN_LINE_PLAYS=N for more plays). Then the Bremen raid through the whole show with the hold off
+# (AIR_SHOW_GUN_LINE=0; the show above flies it on): every check above holds either way.
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_gun_line_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_gun_line_test"
+AIR_GUN_LINE_SOURCE="$SRC" "$OUT/air_gun_line_test" "$@" || STATUS=1
+# The Content recordings' battles count no gunners' kill, so there the kill checks above pass as 0 of 0. Their fixture: the
+# typical Bremen join, whose battle counts three a play (data/bremen-b17-typical.json, md5 514174b8e75c705e8e1975e7ff91627a,
+# the joins' bremen-b17-typical.json as it is), flown the same way with AIR_GUN_LINE_WANT_KILLS=1: it fails unless the
+# battle counts gunners' kills there and, with the row on, a window was passed over for a friend in its line, a counted
+# burst waited for one and one was handed back (GiveGunners, FireGuns). Each hand-back is timed by the core's marks: none
+# sooner than GunLineWait after the later of the hold's first frame and the gunner's true aim, none without a friend
+# holding him the frame before. Three plays, not two: only in the third (at 30 frames a second) is a burst handed back
+# whose hold began before its gunner's true aim, so with two the true-aim half of that timing would go untried. Not the
+# escorted join: there the seen-struck floor fails, 7 against 9 (AIR-SCENE.md item 82), for a person to decide.
+# Flown twice (the air formation thread, 11 December 2026): as the test was first built, the boxes flown as before each
+# bomber kept her place (AIR_GUN_LINE_BOXKEEP=0: 65 windows passed over, 5 bursts waited, 3 handed back, e28af7996's
+# figures to the last); and as the game ships, each keeping her place in the tight combat box (AIR_GUN_LINE_TIGHT=1).
+# Box keeping alone, as the game flew before the tight box, hands none back in these three plays: its box stays where it
+# is and the friends cross the gunners' lines less (148 windows, 2 bursts, 0 handed back), so the hand-back's timing
+# goes untried there; nothing is wrong in it.
+AIR_GUN_LINE_BOXKEEP=0 AIR_GUN_LINE_PLAYS=3 AIR_GUN_LINE_WANT_KILLS=1 "$OUT/air_gun_line_test" "$HERE/data/bremen-b17-typical.json" || STATUS=1
+AIR_GUN_LINE_TIGHT=1 AIR_GUN_LINE_PLAYS=3 AIR_GUN_LINE_WANT_KILLS=1 "$OUT/air_gun_line_test" "$HERE/data/bremen-b17-typical.json" || STATUS=1
+mkdir -p "$OUT/gunline"
+AIR_SHOW_GUN_LINE=0 "$OUT/air_show_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$OUT/gunline" || STATUS=1
+# The raids' slower pace (the Battle rules card's "Raids fly at the slower, real pace", row airRealPace, AIR-SCENE.md item
+# 84; Brian, 27 November 2026 01:19:53Z: "lets try making the 1/2 speed the normal speed of their flight"): the clock at
+# every button and phase with the row off and on, the Unreal side's lines, and each recording given and the He 111 minute
+# (data/raid-steps.json) flown at x1 off, x1/2 off and x1 on: the bombers' speed in the scene, the clouds and how fast they
+# go past the box, x1 on the same as today's x1/2 frame for frame, and the counted results the same at every pace.
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_real_pace_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_real_pace_test"
+"$OUT/air_real_pace_test" "$SRC" "$@" "$HERE/data/raid-steps.json" || STATUS=1
+# The bomb run watched, a break in the clouds over the target and the countdown to the target (the Battle rules card's
+# "The camera watches the bomb run", "A break in the clouds over the target" and "Countdown to the target", rows
+# flyBombEye, flyBombBreak and flyRaidClock, AIR-SCENE.md item 88; Brian, 11 December 2026: "When the bombers were over
+# their target, I never saw them open the bomb bay doors or drop their bombs", and "it should have a countdown how long
+# until they're over their target and dropping their bombs"): each recording given played at x1 with the slower pace,
+# the bomb run's row on, as the scene plays it; the eye on the lead's doors and stick, then the fall and its bursts, seen
+# through the deck where the break is laid; the countdown against when the rules truly reach the ring, drop and leave;
+# and the rows' Unreal side from its source. Off, none of it runs (the show's and the sky's tests above hold that).
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_bomb_eye_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_bomb_eye_test"
+for F in "$@"; do
+  AIR_SHOW_OUT="$OUT" "$OUT/air_bomb_eye_test" "$F" 30 1 || STATUS=1
+done
+"$OUT/air_bomb_eye_test" --source "$SRC" || STATUS=1
+# The fighter pilots' rows (Brian, 11 December 2026: "the fighters fly around aimlessly ... They seem to just go around
+# in circles", "When a fighter is out of ammo, or fuel they should leave the battle and go home", "there should be a
+# notification that they're retreating back to refuel"): flyHitRun (AirShow::Show::SetHitRun), flyGoHome (SetGoHome)
+# and flyHomeWords (AirDesk::Desk::SetHomeWords). Off in the flight core, so every check above flies them off, as
+# before, to the byte. On: the pass probe (air_pass_probe.cpp) on Bremen and the raid's minute, gated: the fighters
+# about a box on a pass at least 8% of the time, full circles in the gaps under 0.10 a fighter-minute, no fighter going
+# home circling within 6 km of a box, none flown through another aircraft; and Bremen through air_show_test with all
+# three on (AIR_SHOW_PILOTS=1), every check as with them off and the dispatch's words checked.
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -DAIR_PASS_ROWS -I"$SRC" \
+  "$HERE/air_pass_probe.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_pass_probe"
+for R in "$ROOT/Content/Data/AirBattles/bremen-b17.json:bremen" "$HERE/data/raid-steps.json:steps"; do
+  AIR_PASS_ROW=1 AIR_PASS_HOME=1 AIR_PASS_GATE=1 AIR_PASS_SHARE=0.08 AIR_PASS_CIRCLES=0.10 AIR_PASS_SILENT=1 \
+    "$OUT/air_pass_probe" "${R%%:*}" 30 "$OUT/pilots-pass-${R##*:}.csv" || STATUS=1
+done
+mkdir -p "$OUT/pilots"
+AIR_SHOW_PILOTS=1 "$OUT/air_show_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$OUT/pilots" || STATUS=1
+# The aircraft's looks of 11 December 2026 (Brian's raid on his Play build: "propellers wouldn't spin", "didn't have nose
+# art", "None of the planes also showed bullet holes", "the round logo on the british plane was bigger than the wing",
+# "swedens wing logos are wrong"), each behind its row of the Battle rules card (flyPropSoft, flyNoseArtSkin, flyHitSkin,
+# flyMarkFit; Sweden's crowns a plain fix): the arithmetic of Battle/AirLooks built as the game builds it, every model's
+# marks laid on its skin, and the game's side read from its source. AIR_LOOKS_PICTURES=1 for the before and after sheets
+# in $OUT/looks (Tools/air_show/air_looks_pictures.py, a painting from Content/Data/NoseArt/art-001.png; needs PIL).
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_looks_test.cpp" "$SRC/Battle/AirLooks.cpp" "$SRC/Battle/AirNoseArt.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_looks_test"
+if [ "${AIR_LOOKS_PICTURES:-}" = "1" ]; then
+  mkdir -p "$OUT/looks"
+  python3 -c "import sys; from PIL import Image; im = Image.open(sys.argv[1]).convert('RGBA'); open(sys.argv[2], 'wb').write(im.tobytes()); print(im.width, im.height)" \
+    "$ROOT/Content/Data/NoseArt/art-001.png" "$OUT/looks/art-001.rgba" > "$OUT/looks/art-001.size" || STATUS=1
+  "$OUT/air_looks_test" "$SRC" "$ROOT/Content" "$OUT/looks" "$OUT/looks/art-001.rgba" $(cat "$OUT/looks/art-001.size") || STATUS=1
+  python3 "$HERE/air_looks_pictures.py" "$OUT/looks" "$ROOT/Content/Data/Campaign/unit-table.json" || STATUS=1
+else
+  "$OUT/air_looks_test" "$SRC" "$ROOT/Content" || STATUS=1
+fi
+# ---- The camera's rows (11 December 2026, the camera helper, branch air/camera: Brian's items 13, 14, 15 and 25; the
+# Battle rules card's flyPaceEase, flyNoStall, flyFollowKeep, flyClimbShot and flyLockOn, Battle/AirBattleCamera.cpp).
+# air_camera_test flies their plain C++ (AirDesk's PaceEase, KeepRide, NearestSquadron, GoneWords, Flyover::BeginClimb,
+# PlaneAt, ModelName, LockLabel, LockFov; the flight core's SetNoStall) on the raid's minute and every recording, each
+# against the old way it replaces; then the smooth probe's checks with the two smoothing rows on (AIR_PACE_EASE=1 on
+# the game's own clock, x10 to the player's pace at the meeting; AIR_NO_STALL=1). Off, the reports above are unchanged
+# to the byte (their goldens). ----
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_camera_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_camera_test"
+"$OUT/air_camera_test" --source "$SRC" "$HERE/data/raid-steps.json" "$ROOT"/Content/Data/AirBattles/*.json || STATUS=1
+for P in "60 game" "mac game"; do
+  AIR_PACE_EASE=1 AIR_NO_STALL=1 "$OUT/air_smooth_probe" --shake "$HERE/data/raid-steps.json" $P live 200 260 || STATUS=1
+done
+for R in bremen-b17 oahu midway-fleet; do
+  AIR_NO_STALL=1 "$OUT/air_smooth_probe" --shake "$ROOT/Content/Data/AirBattles/$R.json" 60 1 replay || STATUS=1
+done
 # The sky's picture (the clouds as the scene lays and turns them, drawn by a small software painter): AIR_SKY_PICTURES=1.
 if [ "${AIR_SKY_PICTURES:-}" = "1" ]; then
   $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
@@ -238,5 +470,13 @@ if [ "${AIR_LAND_PICTURES:-}" = "1" ]; then
     esac
   done
 fi
+# ---- (The air rules helper, release 2: Brian's list of 11 December 2026, item 22, row flyAces.) An ace's painted aircraft
+# (a group's first) flies while the rules say he lives and goes down with the loss the rules say was his (air:lost
+# extra.aceDown; AirShow PickToFall); the models each group loses are the same with an ace or without. No recording
+# carries an ace, so the probe gives one to every fighter group of each recording it plays.
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_ace_fall_probe.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_ace_fall_probe"
+"$OUT/air_ace_fall_probe" "$ROOT"/Content/Data/AirBattles/*.json || STATUS=1
 echo "tracks in $OUT"
 exit $STATUS

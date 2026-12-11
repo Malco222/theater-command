@@ -29,6 +29,16 @@
 
 namespace
 {
+	/** The Battle rules card's rows the flight core reads that only change what is shown (combatfx, 11 December 2026):
+	 * AIR_SHOW_FLAK_HITS=1 "Flak that hits" (Show::SetFlakHits), AIR_SHOW_FALL_LOOKS=1 "Varied shoot-downs"
+	 * (Show::SetFallLooks). Unset, each off, as the core has them. */
+	bool RowEnv(const char* Name) { const char* V = std::getenv(Name); return V && std::string(V) == "1"; }
+	void RowsFromEnv(AirShow::Show& S)
+	{
+		if (RowEnv("AIR_SHOW_FLAK_HITS")) S.SetFlakHits(true);
+		if (RowEnv("AIR_SHOW_FALL_LOOKS")) S.SetFallLooks(true);
+	}
+
 	/**
 	 * A bomber's bay from her model file, as AAirBattle::PlaneMesh takes it from the shape it draws: her racked load
 	 * ("bombs" in near.part), only where both doors (bay.port and bay.starboard, turning) are there too, in metres
@@ -606,7 +616,10 @@ namespace
 		Out.Watch.bTell = bTell;
 		Out.Fps = Fps;
 		AirShow::Show Show(Seed);
+		RowsFromEnv(Show);
 		AirFeed::Apply(Rec.Board, Show);
+		Show.SetHitRun(Like.HitRun());
+		Show.SetGoHome(Like.GoHome());
 		Show.Eye = Like.Eye;
 		Show.Ground = Like.Ground;
 		Show.CloudTop = Like.CloudTop;
@@ -614,6 +627,12 @@ namespace
 		Show.DeckReach = Like.DeckReach;
 		Show.DeckBase = Like.DeckBase;
 		Show.MostGuns = Like.MostGuns;
+		Show.SetTightBox(Like.TightBox());
+		Show.SetGunLine(Like.GunLine()); // (the row "flyGunLine" as the first play flies it: off unless AIR_SHOW_GUN_LINE=1)
+		Show.SetBoxClose(Like.BoxClose());
+		Show.SetStragFall(Like.StragFall());
+		Show.SetEscortOver(Like.EscortOver());
+		Show.SetBombRun(Like.BombRun());
 		double Lower = 0.0;
 		if (LowTo > 0.0)
 		{
@@ -657,6 +676,21 @@ namespace
 	}
 }
 
+// (AIR_SHOW_PILOTS=1: the fighter pilots' rows of 11 December on, as AAirBattle sets them when they are on: the
+// hit-and-run passes, flyHitRun, Show::SetHitRun; the pairs with empty guns going home, flyGoHome, Show::SetGoHome;
+// and the desk's words for them, flyHomeWords, AirDesk::Desk::SetHomeWords)
+static bool PilotsRows()
+{
+	const char* On = std::getenv("AIR_SHOW_PILOTS");
+	return On && std::string(On) == "1";
+}
+static void PilotsRows(AirShow::Show& S)
+{
+	if (!PilotsRows()) return;
+	S.SetHitRun(true);
+	S.SetGoHome(true);
+}
+
 int main(int Argc, char** Argv)
 {
 	if (Argc < 2)
@@ -694,8 +728,31 @@ int main(int Argc, char** Argv)
 	const double ReadMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Read0).count();
 
 	AirShow::Show Show(Rec.Seed ? Rec.Seed : 238);
+	RowsFromEnv(Show);
 	AirFeed::Apply(Rec.Board, Show);
+	PilotsRows(Show);
+	if (PilotsRows()) std::printf("(the fighter pilots' rows: hit and run, going home, the words for it)\n");
 	Show.Eye = AirShow::Vec(Rec.Board.TargetX, Rec.Board.TargetY - 6000.0, 5000.0);
+	// (the tight combat box, Show::SetTightBox: AIR_SHOW_TIGHT_BOX=1 plays the recording with its row on, every check
+	// as it is; unset, the show as it was)
+	if (const char* Tight = std::getenv("AIR_SHOW_TIGHT_BOX")) Show.SetTightBox(std::string(Tight) == "1");
+	// (the formation rows of 11 December 2026, Show::SetBoxClose, SetStragFall, SetEscortOver: AIR_SHOW_BOX_CLOSE=1,
+	// AIR_SHOW_STRAG_FALL=1 and AIR_SHOW_ESCORT_OVER=1 each play the recording with that row on, every check as it is;
+	// unset, the show as it was)
+	if (const char* Row = std::getenv("AIR_SHOW_BOX_CLOSE")) Show.SetBoxClose(std::string(Row) == "1");
+	if (const char* Row = std::getenv("AIR_SHOW_STRAG_FALL")) Show.SetStragFall(std::string(Row) == "1");
+	if (const char* Row = std::getenv("AIR_SHOW_ESCORT_OVER")) Show.SetEscortOver(std::string(Row) == "1");
+	// (the gunners hold fire with a friend in the line, AirShow::Show::SetGunLine: on for everyone since the design
+	// director ruled it a fault mended, 28 November 2026 02:14Z; AIR_SHOW_GUN_LINE=0 plays the battle as the gunners fired
+	// before it, AIR_SHOW_GUN_LINE=1 as the game does: every check below holds either way)
+	if (const char* Line = std::getenv("AIR_SHOW_GUN_LINE"))
+	{
+		Show.SetGunLine(std::string(Line) == "1");
+		std::printf(Show.GunLine() ? "(gunners hold fire with a friend in the line)\n" : "(gunners fire as before they held for a friend in the line)\n");
+	}
+	// (the bomb run's doors, Show::SetBombRun: AIR_SHOW_BOMB_RUN=1 plays the recording with its row on, every check as
+	// it is but the doors' shutting, held StickSteady more; unset, the show as it was)
+	if (const char* BombRun = std::getenv("AIR_SHOW_BOMB_RUN")) Show.SetBombRun(std::string(BombRun) == "1");
 	// Each bomber's bay, as the scene hands it to the core from the shape it draws (its model files beside the
 	// recordings: Content/Data/AirBattles -> Content/Models; the scene's names for the battle's models).
 	{
@@ -829,6 +886,8 @@ int main(int Argc, char** Argv)
 	// (each gun's muzzle found on the aircraft it fires from: none on one falling or out of sight, Brian 11-20 14:20Z
 	// "after the bomber crew bails out, they can't keep shooting"; and its key naming that aircraft, never the next)
 	int GunsFromFalling = 0, GunsFromHidden = 0, GunsMisKeyed = 0, HitsOnFalling = 0, FiringAtFalling = 0;
+	long KillSplinters = 0, KillSplintersOff = 0, KillsNoBurst = 0, FlakSaid = 0, FallBay = 0, FallLookOdd = 0;
+	std::map<std::string, std::map<int, int>> WaysLooks;
 	// The box's return fire is a web about the fighter, never one point (the art director's D6, 17:27Z): gunners of
 	// two bombers laid on one fighter (aim points within 60 m) never lay on the same spot within 1.5 m.
 	long WebPairs = 0, WebOnePoint = 0;
@@ -894,10 +953,16 @@ int main(int Argc, char** Argv)
 	// (a model falls only for its share of the losses, AR1: the battle's models, each loss's extra.models; a straggler
 	// not shown falling out has her later news told, never shown)
 	int EventsLosses = 0, EventsNoModel = 0;
+	// (the rows that only change what is shown, RowsFromEnv: the losses to flak told in words, and the bombers blown up
+	// with their bombs aboard that fall)
+	const bool bFlakRow = RowEnv("AIR_SHOW_FLAK_HITS"), bLookRow = RowEnv("AIR_SHOW_FALL_LOOKS");
+	int EventsFlakSaid = 0, EventsBay = 0;
 	std::set<std::pair<int, int>> StragsNotShown;
 	for (const AirFeed::Frame& F : Rec.Views)
 		for (const AirShow::Event& E : F.Events)
 		{
+			if (E.What == "air:lost" && E.bByFlak && !E.Text.empty()) ++EventsFlakSaid;
+			if (E.What == "air:lost" && E.How == "explode" && E.Part == "bay") EventsBay += std::max(0, E.Models);
 			if (E.What == "air:straggle" && E.Models <= 0) StragsNotShown.insert({ E.Unit, E.Strag });
 			if (E.What == "air:lost")
 			{
@@ -1082,7 +1147,7 @@ int main(int Argc, char** Argv)
 					BayShutAt[P.Key] = Show.AirNow();
 					BayShutMost = std::max(BayShutMost, Show.AirNow() - Gone->second);
 				}
-				else if (Show.AirNow() > Gone->second + Show.BayShutS + 0.1) BayShutLate.insert(P.Key);
+				else if (Show.AirNow() > Gone->second + Show.BayShutS + (Show.BombRun() ? Show.StickSteady : 0.0) + 0.1) BayShutLate.insert(P.Key);
 			}
 			const auto Open = BayOpenAt.find(P.Key);
 			if (Open != BayOpenAt.end() && (Gone == BombsGoneAt.end() || Show.AirNow() < Gone->second + 1.0))
@@ -1321,7 +1386,29 @@ int main(int Argc, char** Argv)
 					GunsFromHidden += Own->bShown ? 0 : 1;
 				}
 			}
-			if (E.Kind == AirShow::FxKind::Hit && E.Text != "kill") // (a ship's rounds bringing one down, as it begins to fall: the ships' row)
+			// (Flak that hits, AIR_SHOW_FLAK_HITS: the splinters of the shell that brought one down lie on her airframe,
+			// and its burst is laid that frame beside her)
+			if (bFlakRow && E.Kind == AirShow::FxKind::Hit && E.What == "flak")
+			{
+				for (const AirShow::PlaneOut& P : PlanesNow)
+				{
+					if (P.Key != E.Key || !P.bFalling) continue;
+					++KillSplinters;
+					KillSplintersOff += AirShow::InAirframe(AirShow::ShapeOf(P.Model, P.bFighter), E.Aim, 0.45) ? 0 : 1;
+					double Nearest = 1e18;
+					for (const AirShow::Fx& B : Show.Effects)
+						if (B.Kind == AirShow::FxKind::Flak) Nearest = std::min(Nearest, (B.At - P.At).Length());
+					KillsNoBurst += Nearest <= P.Span * 0.5 + 12.0 ? 0 : 1;
+				}
+			}
+			if (bFlakRow && E.Kind == AirShow::FxKind::Dispatch && E.Text.rfind("Flak: ", 0) == 0) ++FlakSaid;
+			if (bLookRow && E.Kind == AirShow::FxKind::Fall)
+			{
+				FallLookOdd += E.Nth < 0 || E.Nth > 3 ? 1 : 0;
+				FallBay += E.Part == "bay" ? 1 : 0;
+				++WaysLooks[E.Text][E.Nth];
+			}
+			if (E.Kind == AirShow::FxKind::Hit && E.Text != "kill" && !(bFlakRow && E.What == "flak")) // (a ship's rounds bringing one down, as it begins to fall: the ships' row; flak's that brings one down, its row)
 			{
 				for (const AirShow::PlaneOut& P : PlanesNow)
 					if (P.bFalling && (P.At - E.At).Length() < P.Span * 0.6) { ++HitsOnFalling; break; }
@@ -1667,6 +1754,7 @@ int main(int Argc, char** Argv)
 	AirDesk::Flyover Flyover;
 	{
 		AirShow::Show Fly(Rec.Seed ? Rec.Seed : 238);
+		RowsFromEnv(Fly);
 		AirFeed::Apply(Rec.Board, Fly);
 		size_t FlyTaken = 0;
 		auto FlyTake = [&]()
@@ -1884,7 +1972,8 @@ int main(int Argc, char** Argv)
 		}(),
 		{ "each bay's doors shut within BayShutS of her last bomb", BayShutLate.empty(),
 		  std::to_string(BayShutAt.size()) + " shut, the last " + Num(BayShutMost, 2) + " air s after her last bomb; " + std::to_string(BayShutLate.size()) + " still open past it",
-		  "shut within BayShutS (2.5 air s) and a frame, none open past it" },
+		  Show.BombRun() ? "shut within StickSteady and BayShutS (4.0 air s: held open while the bay is seen clear, Show::SetBombRun) and a frame, none open past it"
+		                 : "shut within BayShutS (2.5 air s) and a frame, none open past it" },
 		[&]() {
 			bool bTight = true;
 			std::string Boxes;
@@ -1992,6 +2081,28 @@ int main(int Argc, char** Argv)
 		  "10 to 25 m; the Devastator 45 to 57 m/s, the Kate 51 to 82; none under 5 m (never touching the water)" },
 		{ "a frame fits the budget", TotalMs / std::max(1L, Frames) < 2.0, Num(TotalMs / std::max(1L, Frames), 3), "under 2 ms on average" },
 	};
+	// The rows that only change what is shown (RowsFromEnv), where they are on.
+	if (bFlakRow)
+	{
+		const bool bOk = C.FlakKillsShown == C.FlakFalls - C.FlakFallsToShips && KillSplintersOff == 0 && KillsNoBurst == 0 && FlakSaid == EventsFlakSaid;
+		Limits.push_back({ "Flak that hits: a loss to flak is seen hit by its shell", bOk,
+		                   std::to_string(C.FlakKillsShown) + " shown hit of " + std::to_string(C.FlakFalls) + " falls to flak (" + std::to_string(C.FlakFallsToShips) + " under a ship's guns); " +
+		                       std::to_string(KillSplinters) + " splinters on them, " + std::to_string(KillSplintersOff) + " off the airframe, " + std::to_string(KillsNoBurst) + " with no burst beside her; " +
+		                       std::to_string(FlakSaid) + " dispatches say flak of " + std::to_string(EventsFlakSaid),
+		                   "every one not a ship's, 0 off, 0 with no burst, every dispatch" });
+	}
+	if (bLookRow)
+	{
+		std::string Text;
+		for (const auto& [Way, Looks] : WaysLooks)
+		{
+			Text += Way + " ";
+			for (const auto& [Look, N] : Looks) Text += std::to_string(Look) + ":" + std::to_string(N) + " ";
+		}
+		Limits.push_back({ "Varied shoot-downs: each fall carries the battle's look", FallLookOdd == 0 && FallBay <= EventsBay && (EventsBay == 0 || FallBay > 0),
+		                   Text + "; " + std::to_string(FallBay) + " blown up with bombs aboard of " + std::to_string(EventsBay),
+		                   "looks 0 to 3, the bombs aboard where the battle says" });
+	}
 	// The gunnery (AirShow.cpp, "The gunnery"; GunWatch and FlyForGuns, above). Brian, 21 November: "make sure the gun
 	// fire from the planes actually hit the target and do damage when its a hit"; "i can see a gunner on a bomber and
 	// its tracers hit a fighter and then it goes down". The battle's count decides every loss and every hit; these hold
@@ -3316,7 +3427,14 @@ int main(int Argc, char** Argv)
 			const auto Fly0 = std::chrono::steady_clock::now();
 			Flown Out;
 			AirShow::Show Decked(Rec.Seed ? Rec.Seed : 238);
+			RowsFromEnv(Decked);
 			AirFeed::Apply(Rec.Board, Decked);
+			// (the main play's rows, as the gunnery's plays have them: with AIR_SHOW_TIGHT_BOX=1 the deck is laid where
+			// that play's falls began, and its falls are flown as that play flies them)
+			Decked.SetTightBox(Show.TightBox());
+			Decked.SetBoxClose(Show.BoxClose());
+			Decked.SetStragFall(Show.StragFall());
+			Decked.SetEscortOver(Show.EscortOver());
 			Decked.Ground = Ground;
 			Decked.CloudTop = Test.DeckTop;
 			Decked.DeckAt = [&Test](double X, double Y)
@@ -3562,7 +3680,12 @@ int main(int Argc, char** Argv)
 				if (Crossed > 0) break;
 				++Tried;
 				AirShow::Show Stepped(Rec.Seed ? Rec.Seed : 238);
+				RowsFromEnv(Stepped);
 				AirFeed::Apply(Rec.Board, Stepped);
+				Stepped.SetTightBox(Show.TightBox()); // (the main play's rows, as FlyUnder)
+				Stepped.SetBoxClose(Show.BoxClose());
+				Stepped.SetStragFall(Show.StragFall());
+				Stepped.SetEscortOver(Show.EscortOver());
 				Stepped.Eye = MainEye;
 				Stepped.DeckAt = [SX, LowFoot, LowHide](double X, double)
 				{
@@ -3640,6 +3763,7 @@ int main(int Argc, char** Argv)
 	if (Rec.Views.size() >= 2)
 	{
 		AirShow::Show Live(Rec.Seed ? Rec.Seed : 238);
+		RowsFromEnv(Live);
 		AirFeed::Apply(Rec.Board, Live);
 		std::vector<AirShow::Group> First = Rec.Views[0].Groups;
 		std::map<int, std::string> Own;
@@ -3664,12 +3788,54 @@ int main(int Argc, char** Argv)
 		if (!L.bOk) ++Failed;
 	}
 
+	// (AIR_SHOW_PILOTS=1: the turn for home in plain words, the desk's row flyHomeWords. A part of a fighter group gone
+	// home with its guns empty, the show's air:homeward, said with the group's name; the battle's own air:spent said as
+	// "is out of ammunition and heading home"; with the row off, the first is never said and the second as the battle
+	// words it.)
+	if (PilotsRows())
+	{
+		int Unit = -1, Side = 0;
+		for (const AirShow::Group& G : Rec.Views.front().Groups)
+			if (G.bFighter && Unit < 0) { Unit = G.Id; Side = G.Side; }
+		auto Heard = [&](bool bWords, std::vector<std::string>& Lines)
+		{
+			AirDesk::Desk D;
+			D.SetHomeWords(bWords);
+			D.Begin(Rec.Board, Rec.Views.front().Head.Me);
+			D.Take(Rec.Views.front());
+			const auto Ln = D.Labels().find(Unit);
+			const std::string Name = Ln != D.Labels().end() ? Ln->second.Name : std::string("the group");
+			D.Say("air:homeward", "Part of {n} is out of ammunition and heading home to rearm and refuel.", Side, Unit);
+			D.Say("air:spent", Name + " has fought itself out and breaks off for home.", Side, Unit);
+			D.Say("air:bingo", Name + " are short of fuel and turn for home.", Side, Unit);
+			AirDesk::Words W;
+			D.Write(0.0, std::map<int, AirShow::Group>(), "", W);
+			for (const AirDesk::Dispatch& Dp : W.Dispatches) Lines.push_back(Dp.Text);
+		};
+		std::vector<std::string> On, Off;
+		Heard(true, On);
+		Heard(false, Off);
+		auto Ends = [](const std::string& Line, const std::string& Tail)
+		{
+			return Line.size() >= Tail.size() && Line.compare(Line.size() - Tail.size(), Tail.size(), Tail) == 0;
+		};
+		const bool bOn = On.size() == 3 && On[0].rfind("Part of ", 0) == 0 && On[0].find("{N}") == std::string::npos && Ends(On[0], " is out of ammunition and heading home to rearm and refuel.")
+		                 && Ends(On[1], " is out of ammunition and heading home.") && Ends(On[2], " are short of fuel and turning for home.");
+		const bool bOff = Off.size() == 2 && Ends(Off[0], " has fought itself out and breaks off for home.") && Ends(Off[1], " are short of fuel and turn for home.");
+		const Limit L{ "the turn for home in plain words (flyHomeWords)", Unit >= 0 && bOn && bOff, (On.empty() ? std::string("nothing said") : On[0]) + (On.size() > 1 ? " / " + On[1] : std::string("")), "the group named, plain words; off, as the battle words it" };
+		std::printf("  %s %-58s %s (%s)\n", L.bOk ? "ok  " : "FAIL", L.Name, L.Got.c_str(), L.Want);
+		if (!L.bOk) ++Failed;
+	}
+
 	// The screen, as the player sees it: the battle on the screen's clock at x1 (real time) from the start to the end,
 	// the words at a few moments, and the after card.
 	{
 		AirShow::Show Shown(Rec.Seed ? Rec.Seed : 238);
+		RowsFromEnv(Shown);
 		AirFeed::Apply(Rec.Board, Shown);
+		PilotsRows(Shown);
 		AirDesk::Desk Desk;
+		Desk.SetHomeWords(PilotsRows());
 		Desk.Begin(Rec.Board, Rec.Views.front().Head.Me);
 		// (the tug-of-war bar as the other side's player would see it: the same views read by a desk of his)
 		AirDesk::Desk Other;

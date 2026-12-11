@@ -219,6 +219,10 @@ int main(int Argc, char** Argv)
 	Show.SetSmooth(true);
 #if defined(ROWS) && defined(BOXROW)
 	Show.SetBoxKeep(gBox);
+	// (the gunners' hold for a friend in the line, on for everyone since 11 December 2026, a fault mended, off here:
+	// run.sh holds this camera's every frame to the byte as builds from before the hold flew it; air_gun_line_test is the
+	// hold's own test)
+	Show.SetGunLine(false);
 #endif
 	Show.Eye = AirShow::Vec(Sky.TargetX, Sky.TargetY - 6000.0, 5000.0);
 	const std::shared_ptr<const AirGround::BoardLand> BoardGround = Sky.StageKey.empty() ? std::make_shared<const AirGround::BoardLand>(Sky.Land) : std::shared_ptr<const AirGround::BoardLand>();

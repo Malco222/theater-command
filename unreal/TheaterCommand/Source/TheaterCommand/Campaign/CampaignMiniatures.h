@@ -145,6 +145,10 @@ struct FMiniatureMesh
 	 * "loads", torpedo and bombs: the Kate, the Devastator, the Nell, the Betty) is drawn with its torpedo and without its
 	 * bombs. Otherwise such a model is drawn with its bombs, as every aircraft on the campaign map is. */
 	static bool bTorpedoLoad;
+	/** Set by the air battle while it builds its aircraft with the Battle rules card's "Wing marks lie on the skin" on (row
+	 * flyMarkFit, Battle/AirLooks.h): each of an aircraft's flat national marks is laid onto the curve of its skin
+	 * (AirLooks::Drape), and the model so painted is kept apart. Otherwise the marks are flat discs, as before. */
+	static bool bMarkFit;
 
 	/**
 	 * A real vehicle, built from its measurements: "PanzerIV", "T34", "Sherman", "Matilda". Metre is the size

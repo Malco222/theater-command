@@ -26,8 +26,9 @@ struct FKey;
  *   keyboard, any key pressed during the opening flyover only skips it.
  * - "air-wait WHEN": the picture waits on the battle. A number is the battle's clock (212: battle second 212); a number
  *   and s is real seconds from the line (20s); flyover waits for the opening flyover to end; card for the after card. A
- *   wait for seconds ends early if the after card comes. At most 15 minutes. Its frames are timed as any step's, so a
- *   wait reads the battle's frame rate over that span.
+ *   wait for seconds ends early if the after card comes. At most 15 minutes (30 where the battle's clock runs the
+ *   raids' slower pace, row airRealPace, AIR-SCENE.md item 84: its x1 takes twice as long to watch). Its frames are
+ *   timed as any step's, so a wait reads the battle's frame rate over that span.
  * Neither waits for the table to be still first (the raid keeps it busy until it is handed back), and the press that
  * opens the raid (FLY IT YOURSELF) takes its picture a second in, in the flyover. The picture is the battle screen.
  *
@@ -87,6 +88,9 @@ private:
 	void ActAir(ACampaignPlayerController& Player, const FStep& Step);
 	/** (air-wait) True while what the step waits for has not come. */
 	bool AirWaiting() const;
+	/** (air-wait) The longest a wait runs, in real seconds: 900, or 1800 where the battle's clock runs the raids' slower
+	 * pace (AirDesk::Clock::RealPace, row airRealPace), whose x1 takes twice as long to watch (Pearl Harbor 915 s). */
+	float AirWaitMost() const;
 	/** (an air step) The battle as the picture is taken, for the log's note. */
 	FString AirNow() const;
 	/** The land battle's field as a step reads it (a land step). */
