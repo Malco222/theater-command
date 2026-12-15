@@ -37,7 +37,8 @@ public:
 		/** "order", "place" or "begin", and what was asked (the order's JSON, or the block's id). */
 		FString Kind, Asked;
 		bool bOk = false;
-		/** Why not, in the rules' plain words, where they said (a placing refused). */
+		/** Why not, in the rules' plain words, where they said (a placing refused); for an order taken, the rules' word
+		 * on it where they gave one (a block held in close combat, AI-8). */
 		FString Why;
 	};
 

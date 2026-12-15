@@ -1677,6 +1677,39 @@ export class LandBattle implements BattleSim<LandUnit> {
 
   // ---- Orders -----------------------------------------------------------------------------------------------------
 
+  /**
+   * Why an order of his naming blocks was refused, in plain words, or null where this says nothing (AI-13: an order to a
+   * running block came back as only "The order was not taken"). Words only: it decides nothing.
+   */
+  orderWhy(c: Command, by: Side): string | null {
+    if (this.over) return 'The battle is over.';
+    const o = c as { units?: unknown; unit?: unknown };
+    const ids = Array.isArray(o.units) ? o.units.map(Number) : o.unit !== undefined ? [Number(o.unit)] : [];
+    const us = ids.map((i) => this.unit(i)).filter((u): u is LandUnit => !!u);
+    if (!us.length) return null;
+    const own = us.filter((u) => u.side === by);
+    if (!own.length) return 'Only your own troops take your orders.';
+    const one = own.length === 1;
+    if (own.every((u) => u.state === 'routing')) return one ? 'That unit is running: it takes no orders until it rallies.' : 'They are running: they take no orders until they rally.';
+    if (own.every((u) => !live(u))) return one ? 'That unit has left the field: it takes no more orders.' : 'They have left the field: they take no more orders.';
+    if (own.every((u) => u.kind === 'fort')) return 'Works stand where they were built: they take no orders.';
+    return null;
+  }
+
+  /**
+   * Why a block of his told to move barely moves (AI-8), or null: an enemy on top of it, within the 60 m at which move()
+   * holds a block on the march to fight (only a withdraw order, Fall back, breaks off at once). Words only.
+   */
+  heldWhy(u: LandUnit, x?: number, y?: number): string | null {
+    if (u.kind === 'art' || u.engaged === undefined || !fighting(u)) return null;
+    const e = this.unit(u.engaged);
+    if (!e || !fighting(e) || this.gap(u, e) >= 60) return null;
+    // (sent away from the enemy, its back to it, it is pulling out; sent on toward it, or across, it fights where it stands)
+    const away = x !== undefined && y !== undefined && (x - u.x) * (e.x - u.x) + (y - u.y) * (e.y - u.y) < 0;
+    return away ? 'Pinned in close combat: it pulls out only slowly while the enemy is on top of it. Fall back (R) breaks off at once, under fire.'
+      : 'Pinned in close combat: it fights where it stands until the enemy gives it room.';
+  }
+
   command(c: Command, by: Side): boolean {
     if (this.over) return false;
     // Falling back, the army takes no new orders (all fall back, release 1.5): handing it to the computer or the dice still ends it.

@@ -672,6 +672,10 @@ export class LiveBattle {
       return {
         id: u.id, side: u.side, nat: u.nat, kind: u.kind, name: u.name, short: u.short, parent: u.parent, corps: u.corps,
         figures0: u.figures0, men0: u.men0, tray: u.tray, w: u.w, d: u.d, ...(u.cal ? { cal: u.cal } : {}), ...(u.team ? { team: u.team } : {}),
+        // (SCREEN-3, Brian's rule 4: the tanks a tank block stands for, as the game counts them, its divisions by their
+        // strength at an armoured division's own count (wrecks.ts AFV_PER_DIV), for the 3D plate's "about 50 tanks, shown
+        // as 5"; words only, the fight never reads it)
+        ...(u.kind === 'arm' && !u.team ? { afv: Math.max(1, Math.round((AFV_PER_DIV.arm ?? 0) * (u.worth ?? u.figures0 / Math.max(1, u.tray)))) } : {}),
         ...(u.crew ? { crew: u.crew } : {}), model, ...(a ? { army: a.army, ...(a.standIn ? { standIn: a.standIn } : {}) } : {}),
         ...(u.joined !== undefined ? { joins: true } : {}), ...(took ? { captured: took.from } : {}),
         // (release 2, the "japan" row: a Japanese block's vehicles in her own coat where the model is one she shares with
@@ -813,6 +817,29 @@ export class LiveBattle {
   order(c: Command): boolean {
     if (!this.me) return false;
     return this.sim.command(c, this.me);
+  }
+
+  /** Why an order of his naming blocks was refused, in plain words (AI-13), or null where the rules say nothing more. */
+  orderWhy(c: Command): string | null {
+    if (!this.me) return 'Only your own troops take your orders.';
+    return this.sim.orderWhy(c, this.me);
+  }
+
+  /**
+   * A word on a move order he gave that was taken (AI-8): where a block of it is held by an enemy on top of it, that it
+   * pulls out only slowly and Fall back breaks off; null where there is nothing to say.
+   */
+  orderNote(c: Command): string | null {
+    const o = c as { do?: string; units?: unknown; x?: unknown; y?: unknown; x1?: unknown; y1?: unknown };
+    if (!this.me || (o.do !== 'move' && o.do !== 'line') || !Array.isArray(o.units)) return null;
+    // (where it is sent: the move's point, or the line's far end)
+    const x = Number(o.do === 'move' ? o.x : o.x1), y = Number(o.do === 'move' ? o.y : o.y1);
+    for (const id of o.units) {
+      const u = this.sim.unit(Number(id));
+      const why = u && u.side === this.me ? this.sim.heldWhy(u, Number.isFinite(x) ? x : undefined, Number.isFinite(y) ? y : undefined) : null;
+      if (why) return why;
+    }
+    return null;
   }
 
   /**

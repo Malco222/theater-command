@@ -877,6 +877,12 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			OutShort = TEXT("FIRING");
 			return TEXT("FIRING INTO COVER");
 		}
+		if (Act == "fight" && Order == "move")
+		{
+			// (AI-8: told to move, but an enemy on top of it holds it to fight: it goes on only as the enemy gives it room)
+			OutShort = TEXT("PINNED");
+			return TEXT("PINNED BY THE ENEMY");
+		}
 		if (Act == "fight")
 		{
 			return TEXT("FIGHTING");
@@ -1937,6 +1943,11 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 				Said.Add(TEXT("Now ") + NowSaid.ToLower() + TEXT("."));
 			}
 		}
+		// (his unit told to move but held by an enemy on top of it: why it barely moves, and what breaks off, AI-8)
+		if (Over->bMine && !Clip.Deploying() && Over->Act == "fight" && Over->OrderKind == "move")
+		{
+			Said.Add(TEXT("Held in close combat: it moves on only as the enemy gives it room. Fall back (R) breaks off at once, under fire."));
+		}
 		// (his unit holding till relieved: when help arrives, the card's hourglass in words)
 		if (Over->bMine && Over->bWaits && !Over->bWaitFree)
 		{
@@ -1948,6 +1959,16 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		{
 			// (1:20 as written, never "x20", which reads as a multiplier on the men: the historian)
 			Said.Add(FString::Printf(TEXT("Drawn at 1:%d: one figure stands for %d men."), Over->Ratio, Over->Ratio));
+		}
+		if (Over->Afv > 0 && Over->Tanks > 0)
+		{
+			// (SCREEN-3, Brian's rule 4: a tank block's real tanks against the tanks drawn for it, about to the ten from a
+			// hundred up, else to the five; a block drawn whole says so)
+			const int TankStep = Over->Afv >= 100 ? 10 : 5;
+			const int AboutTanks = Over->Afv < 10 ? Over->Afv : FMath::Max(TankStep, (Over->Afv + TankStep / 2) / TankStep * TankStep);
+			const int Per = FMath::Max(1, FMath::RoundToInt(static_cast<double>(Over->Afv) / Over->Tanks));
+			Said.Add(Per <= 1 ? FString::Printf(TEXT("%d tanks, every one of them shown."), Over->Afv)
+				: FString::Printf(TEXT("About %d tanks, shown as %d: one tank stands for about %d."), AboutTanks, Over->Tanks, Per));
 		}
 		const FString Named = Wide(Over->Name).ToUpper();
 		const FSlateFontInfo NameFace = Typed(11.0f, true, 30), SaidFace = Serif(TEXT("Regular"), 13.0f);

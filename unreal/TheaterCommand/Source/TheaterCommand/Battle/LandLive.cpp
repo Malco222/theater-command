@@ -851,6 +851,11 @@ uint32 FLandLive::Run()
 				A.Why = FieldText(Reply, TEXT("why"));
 				if (A.Why.IsEmpty() && !Error.IsEmpty()) A.Why = Error;
 			}
+			// (an order taken may carry a word with it: a block held by an enemy on top of it pulls out only slowly, AI-8)
+			else if (Asked.Kind == TEXT("order"))
+			{
+				A.Why = FieldText(Reply, TEXT("note"));
+			}
 			// (a block placed stands its men again: the next piece starts them afresh; begun, the clock runs)
 			if (A.bOk && Asked.Kind == TEXT("place")) bNeedPiece = true;
 			if (A.bOk && Asked.Kind == TEXT("begin")) { bDeploying = false; bNeedPiece = true; }

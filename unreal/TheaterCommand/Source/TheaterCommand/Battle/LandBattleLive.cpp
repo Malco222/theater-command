@@ -365,6 +365,12 @@ void ALandBattle::PumpLive()
 			S.Note = NoteOf(!A.Why.IsEmpty() ? A.Why : A.Kind == TEXT("place") ? FString(TEXT("The block cannot stand there")) : FString(TEXT("The order was not taken")));
 			S.NoteAge = 0.0;
 		}
+		// (an order taken with the rules' word on it: a block held in close combat pulls out only slowly, AI-8)
+		else if (A.bOk && A.Kind == TEXT("order") && !A.Why.IsEmpty() && S.Stalled == 0)
+		{
+			S.Note = NoteOf(A.Why);
+			S.NoteAge = 0.0;
+		}
 	}
 	FString Why;
 	if (!bLiveBroken && Live->Failed(Why))

@@ -22,7 +22,7 @@
 //   TC.landTick(seconds, maxSteps)         -> a delta: what was fought in up to `seconds` more (none while setup is open).
 //                                             It opens {"t":..., and {"t":...,"end":... when it is the battle's last
 //   TC.landTo(t, maxSteps)                 -> a delta: fought on to battle time t
-//   TC.landOrder(command)                  -> { ok }: one of the player's orders, in the rules' shapes (core/types Command):
+//   TC.landOrder(command)                  -> { ok, why?, note? }: one of the player's orders, in the rules' shapes (core/types Command):
 //                                             move { units, x, y, face?, run? }, line, attack { units, target }, hold,
 //                                             withdraw, land:fire, land:staff { units } (back to his staff), auto. Each
 //                                             may carry at: the battle time shown when he gave it (the rules run ahead of
@@ -145,7 +145,11 @@ function need(): LiveBattle {
     // (and a night patrol refused)
     const n = c as { unit?: number };
     if (!ok && o.do === 'land:patrol') return { ok, why: need().patrolWhy(Number(n.unit ?? o.units?.[0])) ?? '' };
-    return { ok };
+    // (any other order refused for its blocks: running, gone, not his: AI-13)
+    if (!ok) { const why = need().orderWhy(c); return why ? { ok, why } : { ok }; }
+    // (a move taken for a block held by an enemy on top of it: it pulls out only slowly, said so, AI-8)
+    const note = need().orderNote(c);
+    return note ? { ok, note } : { ok };
   },
 
   landWaitWhy(id: number) {
