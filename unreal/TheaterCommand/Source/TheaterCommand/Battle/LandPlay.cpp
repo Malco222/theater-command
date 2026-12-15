@@ -49,11 +49,38 @@ namespace LandPlay
 			return "field_gun";
 		}
 
-		/** A gun's calibre in millimetres for a glance's size: by the tank (75 mm Sherman and Panzer IV, 88 mm Tiger),
-		 * the anti-tank launcher (60 mm bazooka, 88 mm Panzerschreck), the howitzer (105 mm). */
+		/** A tank's main gun in millimetres, by the model she is drawn as (the playtest's HITS-9, 15 December: every tank
+		 * was a 75): the light tanks' 37 to 57 mm (the Stuart's and the 7TP's 37, the Matilda's 2-pounder, the M13's 47,
+		 * the Chi-Ha's 57 and her new turret's 47, the Char B1's turret 47), the mediums' 75 and 76 (the T-34's and the KV's
+		 * 76), the T-34-85's and the SU-85's 85, the Tiger's 88, the self-propelled
+		 * howitzers' 105 and 150, the armoured cars' 20 and 37; a model not named here a 75, as before. */
+		double TankGunOf(const std::string& Model)
+		{
+			if (Model == "LightTank" || Model == "7TP" || Model == "M8") return 37.0;
+			if (Model == "Matilda") return 40.0;
+			if (Model == "M13" || Model == "CharB1" || Model == "Type97:47") return 47.0; // (the B1's turret gun, the Chi-Ha's new turret)
+			if (Model == "Type97") return 57.0;
+			if (Model == "SdKfz222" || Model == "ArmouredCar") return 20.0;
+			if (Model == "T34" || Model == "KV1" || Model == "KV1Cast" || Model == "SU76" || Model == "M10") return 76.0;
+			if (Model == "T34-85" || Model == "SU85") return 85.0;
+			if (Model == "Tiger" || Model == "KingTiger" || Model == "Sexton") return 88.0;
+			if (Model == "M7") return 105.0;
+			if (Model == "Hummel") return 150.0;
+			return 75.0;
+		}
+
+		/** The effects kit's size row for a round that goes through a tank's plate, by its gun (HITS-9): a light gun's
+		 * strike "light", a 75 to 76 "gun75", an 85 to 90 "how105", anything heavier "how150". */
+		const char* PlateSizeOf(double CalibreMm)
+		{
+			return CalibreMm < 60.0 ? "light" : CalibreMm < 84.0 ? "gun75" : CalibreMm < 115.0 ? "how105" : "how150";
+		}
+
+		/** A gun's calibre in millimetres for a glance's size: by the tank (TankGunOf), the anti-tank launcher (60 mm
+		 * bazooka, 88 mm Panzerschreck), the howitzer (105 mm). */
 		double CalibreOf(const std::string& Weapon, const std::string& Model, const std::string& Army)
 		{
-			if (Weapon == "tank") return Model == "Tiger" || Model == "KingTiger" ? 88.0 : Model == "Panther" ? 75.0 : 75.0;
+			if (Weapon == "tank") return TankGunOf(Model);
 			if (Weapon == "at") return Army == "GER" ? 88.0 : 60.0;
 			if (Weapon == "gun") return 105.0;
 			if (Weapon == "mortar") return 81.0;
@@ -612,7 +639,7 @@ namespace LandPlay
 			else
 			{
 				F.Kind = FxKind::Plate;
-				F.Name = F.CalibreMm >= 85.0 ? "gun75" : "gun75";
+				F.Name = PlateSizeOf(F.CalibreMm);
 				F.bArmour = true;
 				OutFx.push_back(F);
 				N.Kind = NoiseKind::Holed;
@@ -631,7 +658,9 @@ namespace LandPlay
 		else if (R.W == "tank" || R.W == "at")
 		{
 			F.Kind = FxKind::Size;
-			F.Name = R.W == "at" ? "light" : "gun75";
+			// (a light tank's 37 to 57 mm shell bursts as the light guns' do; a 75 and up as a tank gun's, its hole sized by
+			// its calibre in LandCrater)
+			F.Name = R.W == "at" || F.CalibreMm < 60.0 ? "light" : "gun75";
 			F.bArmour = bOnVehicle;
 			N.Size = R.W == "at" ? "field_gun" : "tank_he";
 		}
