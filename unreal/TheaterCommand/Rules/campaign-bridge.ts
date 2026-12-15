@@ -9734,7 +9734,8 @@ function storesOf(s: Game) {
   const book = (bk: typeof v.oil, word: string) => {
     const months = Number.isFinite(bk.months) ? Math.max(0, Math.floor(bk.months)) : -1;
     const lines = [
-      `${word}: ${amount(bk.stock)} in the depots, which hold ${amount(bk.cap)}.`,
+      // (The depots hold some months of the month's use, so their size moves with it: the Japan playtest's finding 14.)
+      `${word}: ${amount(bk.stock)} in the depots, which hold ${amount(bk.cap)} at this month's rate of use.`,
       `Comes in each month: ${amount(bk.made)}.`,
       ...bk.income.filter((l) => Math.abs(l.amount) >= 0.05).map((l) => `   ${l.label}: ${amount(l.amount)}${l.note ? ` (${l.note})` : ''}`),
       // (A sea lane whose shipping the game does not count says so, in the stores page's own words: resources.ts NOT_COUNTED.)
@@ -9788,12 +9789,14 @@ function diplomacy() {
   const powers = all.filter((n) => n.atWar.length || n.fellOn)
     .sort((a, b) => (b.alive ? 1 : 0) - (a.alive ? 1 : 0) || b.armyPeak - a.armyPeak)
     .map((n) => ({
-      nat: n.id, name: n.name, alive: n.alive, divs: n.alive ? fieldArmy(s, n.id) : 0,
+      nat: n.id, name: n.name, alive: n.alive, divs: n.alive ? Math.round(fieldArmy(s, n.id) * 10) / 10 : 0, // (to a tenth: the playtest's finding 15)
       will: n.alive ? Math.max(0, Math.min(1, 1 - collapseScore(s, n.id) / n.resilience)) : 0,
       side: n.id === me.id ? 'own' : atWar(s, me.id, n.id) ? 'enemy' : allied(s, me.id, n.id) ? 'ally' : 'other',
       // (Ruling 201, point 4: a fallen great power's own card closes with the line that the war goes on, while it does.)
       note: n.alive ? `At war with ${listOf(n.atWar.map((x) => theName(s, x)))}` : `Fell in ${turnToDate(n.fellOn!.turn).label}: asked ${theName(s, n.fellOn!.to)} for terms${((on) => (on ? `. ${on.news}` : ''))(warGoesOn(s, n.id))}`,
-      war: can.has(n.id),
+      // ('war' is whether war can be declared on it, as the 3D reads it; 'atWar' and 'canDeclare' say each plainly: the
+      // Japan playtest's finding 15.)
+      war: can.has(n.id), canDeclare: can.has(n.id), atWar: atWar(s, me.id, n.id),
       // (Version 65) Its general staff as the player knows it: its character, what it is doing in a sentence, and
       // whether a main effort of its is aimed at the player or his allies, with the place it is aimed at.
       staff: (() => {
