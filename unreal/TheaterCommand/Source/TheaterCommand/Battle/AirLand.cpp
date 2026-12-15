@@ -1,6 +1,7 @@
 #include "Battle/AirLand.h"
 
 #include "Battle/AirFeed.h"
+#include "Battle/AirLandClimate.h"
 
 #include <algorithm>
 #include <cmath>
@@ -114,7 +115,8 @@ namespace AirLand
 			return Ink{ static_cast<float>(A.R * L * (1.0 + W)), static_cast<float>(A.G * L), static_cast<float>(A.B * L * (1.0 - W)), A.H };
 		}
 
-		/** The month's farmland and woods (northern Europe), by season: winter, spring, summer, autumn. */
+		/** The month's farmland and woods, as the painter's inks: the season Battle/AirLandClimate chose for the place
+		 * and month (northern Europe's four seasons, by the month, where the place is not known or is northern farmland). */
 		struct Season
 		{
 			Ink Pasture, WetPasture, Cereal, Plough, Stubble, Fallow, Bright; // Bright: rape in flower or ripe corn
@@ -122,55 +124,28 @@ namespace AirLand
 			double Share[7]; // pasture, cereal, plough, stubble, fallow, bright, root (the rest)
 			double Bare;     // how bare the broadleaf trees are (1 in winter): bare crowns cast thin shadows
 		};
-		Season SeasonOf(int Month)
+		inline Ink InkOf(const AirLandClimate::Tone& T) { return Ink{ T.R, T.G, T.B, T.H }; }
+		inline Ink InkOf(const AirLandClimate::Colour& C) { return Rgb(C.R, C.G, C.B); }
+		Season SeasonOf(const AirLandClimate::Season& C)
 		{
-			// (each season's paint at its middle month; a month between two seasons takes some of both)
-			static const Season Four[4] = {
-				// winter (December to February; the art director, 20 November 19:31Z: the north German plain in December is
-				// olive, grey-green and brown): pasture dull olive, winter corn a faint green, plough dark brown, stubble pale
-				// buff, wet meadow dark, conifers green-black, bare broadleaf grey-brown with a purple cast
-				// (bare broadleaf lifted to a grey-brown with a purple cast, the art director's second look, 20:08Z)
-				{ Rgb(100, 100, 82), Rgb(68, 74, 63), Rgb(98, 104, 82), Rgb(84, 70, 58), Rgb(138, 128, 104), Rgb(116, 108, 88), Rgb(104, 110, 80),
-					Rgb(38, 45, 39), Rgb(90, 82, 82), Rgb(64, 59, 57), Rgb(86, 86, 72), Rgb(98, 100, 80),
-					{ 0.30, 0.25, 0.29, 0.05, 0.08, 0.0, 0.03 }, 1.0 },
-				// spring (April): fresh grass and corn, brown seedbeds, rape in flower here and there
-				{ Rgb(94, 120, 66), Rgb(86, 112, 70), Rgb(96, 126, 62), Rgb(110, 90, 70), Rgb(140, 128, 96), Rgb(122, 116, 82), Rgb(190, 176, 64),
-					Rgb(42, 56, 42), Rgb(96, 104, 70), Rgb(64, 78, 48), Rgb(84, 104, 60), Rgb(92, 118, 64),
-					{ 0.30, 0.32, 0.18, 0.0, 0.08, 0.06, 0.06 }, 0.3 },
-				// summer (July): deep green grass, ripening corn, the first stubble
-				{ Rgb(86, 114, 58), Rgb(80, 106, 62), Rgb(170, 152, 92), Rgb(118, 98, 76), Rgb(176, 162, 116), Rgb(128, 122, 82), Rgb(186, 166, 100),
-					Rgb(40, 54, 38), Rgb(58, 78, 42), Rgb(52, 70, 40), Rgb(72, 96, 52), Rgb(88, 112, 58),
-					{ 0.30, 0.30, 0.04, 0.12, 0.06, 0.10, 0.08 }, 0.0 },
-				// autumn (October): stubble and plough, grass still green, broadleaf turning
-				{ Rgb(94, 112, 68), Rgb(86, 104, 72), Rgb(104, 116, 70), Rgb(100, 82, 64), Rgb(152, 138, 102), Rgb(124, 112, 84), Rgb(132, 104, 62),
-					Rgb(42, 54, 44), Rgb(112, 92, 62), Rgb(66, 66, 48), Rgb(84, 94, 62), Rgb(94, 108, 70),
-					{ 0.30, 0.16, 0.32, 0.12, 0.06, 0.0, 0.04 }, 0.2 },
-			};
-			// (months 1..12 by the weather's seasons: winter December to February, spring March to May and so on, each
-			// held most of its three months and turning to the next in its last)
-			const double At = std::fmod(static_cast<double>(std::clamp(Month, 1, 12) % 12) / 3.0, 4.0);
-			const int A = static_cast<int>(std::floor(At)) % 4, B = (A + 1) % 4;
-			const double T = SmoothStep(0.45, 1.0, At - std::floor(At)); // hold each season most of its three months
-			Season S = Four[A];
-			const Season& N = Four[B];
-			auto Mx = [T](Ink& X, const Ink& Y) { X = Over(X, Y, T); };
-			Mx(S.Pasture, N.Pasture);
-			Mx(S.WetPasture, N.WetPasture);
-			Mx(S.Cereal, N.Cereal);
-			Mx(S.Plough, N.Plough);
-			Mx(S.Stubble, N.Stubble);
-			Mx(S.Fallow, N.Fallow);
-			Mx(S.Bright, N.Bright);
-			Mx(S.Conifer, N.Conifer);
-			Mx(S.Broadleaf, N.Broadleaf);
-			Mx(S.Hedge, N.Hedge);
-			Mx(S.Garden, N.Garden);
-			Mx(S.Grass, N.Grass);
+			Season S;
+			S.Pasture = InkOf(C.Pasture);
+			S.WetPasture = InkOf(C.WetPasture);
+			S.Cereal = InkOf(C.Cereal);
+			S.Plough = InkOf(C.Plough);
+			S.Stubble = InkOf(C.Stubble);
+			S.Fallow = InkOf(C.Fallow);
+			S.Bright = InkOf(C.Bright);
+			S.Conifer = InkOf(C.Conifer);
+			S.Broadleaf = InkOf(C.Broadleaf);
+			S.Hedge = InkOf(C.Hedge);
+			S.Garden = InkOf(C.Garden);
+			S.Grass = InkOf(C.Grass);
 			for (int K = 0; K < 7; ++K)
 			{
-				S.Share[K] = Lerp(S.Share[K], N.Share[K], T);
+				S.Share[K] = C.Share[K];
 			}
-			S.Bare = Lerp(S.Bare, N.Bare, T);
+			S.Bare = C.Bare;
 			return S;
 		}
 
@@ -842,6 +817,7 @@ namespace AirLand
 		double NX = 0.0, NY = 1.0, EX = 1.0, EY = 0.0; // true north and east on the board
 		double SunDX = 0.5, SunDY = -0.86, TanSun = 0.58; // toward the sun along the ground (unit), and its rise over the ground
 		Season Sea4;
+		AirLandClimate::Lay Ly; // the climate's lie and steady paints (northern Europe's: AirLand's own of before)
 		Coast Shore;
 		Lines L;
 		std::vector<Village> Villages;
@@ -1330,9 +1306,13 @@ namespace AirLand
 				L.Add(Way, LineKind::Road, 3.2, 3.2, static_cast<uint8_t>(Bridged | (Unit(H, 2) < 0.45 ? Avenue : 0)));
 				++Count.Links;
 			}
-			// A church in every village.
+			// A church in every village (in the climate's share of them: every one in northern Europe).
 			for (const Village& V : Villages)
 			{
+				if (Unit(V.H, 11) >= Ly.Churches)
+				{
+					continue;
+				}
 				Spires.push_back({ V.X + (Unit(V.H, 8) - 0.5) * 50.0, V.Y + (Unit(V.H, 9) - 0.5) * 50.0, 38.0 + 22.0 * Unit(V.H, 10), true });
 			}
 		}
@@ -1382,8 +1362,21 @@ namespace AirLand
 			SunDX = SL > 0 ? P.SunX / SL : 0.0;
 			SunDY = SL > 0 ? P.SunY / SL : -1.0;
 			TanSun = std::max(0.08, P.SunZ / std::max(1e-6, SL));
-			Sea4 = SeasonOf(P.Month);
+			{
+				const AirLandClimate::Ground G = AirLandClimate::Choose(P.Latitude, P.Longitude, P.Month);
+				Sea4 = SeasonOf(G.S);
+				Ly = G.L;
+				Count.Climate = AirLandClimate::Line(G);
+			}
 			Character();
+			// (the climate's country over the terrain's: every scale 1 in northern Europe's, so its blocks are as before)
+			ForestShare = std::min(0.6, ForestShare * Ly.Forest);
+			PlantShare *= Ly.Plant;
+			HedgeShare *= Ly.Hedges;
+			BlockSize *= Ly.Blocks;
+			StripMin *= Ly.Strips;
+			StripMax *= Ly.Strips;
+			VillageChance *= Ly.Villages;
 
 			// Everything is built over the farthest picture's ground, and a little past it.
 			const std::vector<Frame> All = Frames(P);
@@ -1543,9 +1536,9 @@ namespace AirLand
 				Out = Over(Out, Tall(Over(Bright(Sea4.Broadleaf, 0.95), Sea4.Conifer, 0.2), TreeHigh(15.0)), Trees);
 			}
 			// the yard
-			Out = Over(Out, Rgb(112, 104, 92), Cover(R, Grove - 14.0, T) * 0.85);
-			// the house and the barn: long roofs, red tile or thatch-brown
-			const Ink Roof = Unit(H, 44) < 0.7 ? Rgb(126, 70, 56) : Rgb(104, 86, 70);
+			Out = Over(Out, InkOf(Ly.Yard), Cover(R, Grove - 14.0, T) * 0.85);
+			// the house and the barn: long roofs, red tile or thatch-brown (the climate's own)
+			const Ink Roof = Unit(H, 44) < Ly.FarmTile ? InkOf(Ly.Tile) : InkOf(Ly.Thatch);
 			const double House = std::max(std::fabs(DU) - 16.0, std::fabs(DV + 6.0) - 7.0);
 			const double Barn = std::max(std::fabs(DU + 4.0) - 11.0, std::fabs(DV - 13.0) - 6.0);
 			const double Side = DV + 6.0 > 0 ? 1.0 : -1.0;
@@ -1610,7 +1603,7 @@ namespace AirLand
 			const bool bLoGone = !bMeadow && Unit(Hash3(B.IX, B.IY, static_cast<int64_t>(K), Seed ^ 0xA7)) < 0.25;
 			const bool bHiGone = !bMeadow && Unit(Hash3(B.IX, B.IY, static_cast<int64_t>(K + 1.0), Seed ^ 0xA7)) < 0.25;
 			const int64_t Strip = static_cast<int64_t>(bLoGone ? K - 1.0 : K);
-			const double Len = bMeadow ? Lerp(400.0, 1000.0, Unit(Hash3(B.IX, B.IY, Strip, Seed ^ 0xA8))) : Lerp(160.0, 650.0, Unit(Hash3(B.IX, B.IY, Strip, Seed ^ 0xA8)));
+			const double Len = bMeadow ? Lerp(400.0, 1000.0, Unit(Hash3(B.IX, B.IY, Strip, Seed ^ 0xA8))) : Lerp(160.0, 650.0, Unit(Hash3(B.IX, B.IY, Strip, Seed ^ 0xA8))) * Ly.Lengths;
 			const double VOff = Unit(HB, 7) < 0.5 ? 0.0 : Unit(Hash3(B.IX, B.IY, Strip, Seed ^ 0xA9)) * Len;
 			const double C = std::floor((V + VOff) / Len);
 			const double FV = (V + VOff) / Len - C;
@@ -1634,7 +1627,7 @@ namespace AirLand
 				}
 				const bool bGone = Unit(Hash3(B.IX, B.IY, static_cast<int64_t>(Kq), Seed ^ 0xA7)) < 0.25;
 				const int64_t Sq = static_cast<int64_t>(bGone ? Kq - 1.0 : Kq);
-				const double LenQ = Lerp(160.0, 650.0, Unit(Hash3(B.IX, B.IY, Sq, Seed ^ 0xA8)));
+				const double LenQ = Lerp(160.0, 650.0, Unit(Hash3(B.IX, B.IY, Sq, Seed ^ 0xA8))) * Ly.Lengths;
 				const double VOffQ = Unit(HB, 7) < 0.5 ? 0.0 : Unit(Hash3(B.IX, B.IY, Sq, Seed ^ 0xA9)) * LenQ;
 				const double MU = 0.5 * (EdgeAt(Kq) + EdgeAt(Kq + 1.0)), MV = (std::floor((Vq + VOffQ) / LenQ) + 0.5) * LenQ - VOffQ;
 				return WoodLean(SX + MU * CA - MV * SA, SY + MU * SA + MV * CA) > 0.0;
@@ -1701,7 +1694,7 @@ namespace AirLand
 			// (a meadow's ditches hold water that catches the sky's light)
 			// (a meadow stays dark, wet grass out to the haze, only the thin lines of its ditches catching the light: the
 			// art director's second look, 20:08Z)
-			const Ink Balk = bMeadow ? Rgb(116, 126, 132) : Bright(Sea4.Grass, 0.95);
+			const Ink Balk = bMeadow ? InkOf(Ly.MeadowWater) : Bright(Sea4.Grass, 0.95);
 			F = Over(F, Balk, bMeadow ? 0.6 * std::max(LineCover(DU, 1.2, T), LineCover(DV, 1.0, T)) : 0.75 * std::max(Cover(DU, 1.2, T), Cover(DV, 1.0, T)));
 
 			// Woods over the fields.
@@ -1717,7 +1710,7 @@ namespace AirLand
 				{
 					// rides cut straight through a forest, both ways, every 400 m or so: a pale track in a cut of grass
 					const double Ride = Cover(StandAt(X, Y).Ride, 3.5, T);
-					W = Over(W, Rgb(104, 100, 86), Ride * 0.85);
+					W = Over(W, InkOf(Ly.Ride), Ride * 0.85);
 					W.H = static_cast<float>(Lerp(W.H, 0.0, Ride));
 				}
 				F = Over(F, W, Amount);
@@ -1750,11 +1743,11 @@ namespace AirLand
 			}
 			else if (Kind < Hedges + 0.35)
 			{
-				F = Over(F, bMeadow ? Rgb(58, 72, 70) : Rgb(70, 76, 64), Cover(Border, bMeadow ? 2.0 : 1.4, T));
+				F = Over(F, bMeadow ? InkOf(Ly.MeadowDitch) : InkOf(Ly.Ditch), Cover(Border, bMeadow ? 2.0 : 1.4, T));
 			}
 			else
 			{
-				F = Over(F, Rgb(140, 130, 108), Cover(Border, 2.2, T) * 0.8);
+				F = Over(F, InkOf(Ly.Track), Cover(Border, 2.2, T) * 0.8);
 			}
 			return F;
 		}
@@ -1824,7 +1817,7 @@ namespace AirLand
 				Out = Over(Out, Tall(Crowns, TreeHigh(14.0)), Grove * 0.85);
 				const double House = std::max(std::fabs(HIn) - HW, std::fabs(Off - HS) - HD);
 				const double Pick = Unit(HL, 7);
-				const Ink Tile = Pick < 0.55 ? Rgb(102, 76, 64) : Pick < 0.85 ? Rgb(94, 84, 72) : Rgb(86, 84, 86);
+				const Ink Tile = Pick < 0.55 ? InkOf(Ly.Roofs[0]) : Pick < 0.85 ? InkOf(Ly.Roofs[1]) : InkOf(Ly.Roofs[2]);
 				// (the ridge runs back from the street: the slopes face either way along it, the one toward the sun lighter)
 				const double Toward = (HIn > 0.0 ? 1.0 : -1.0) * (DirX * SunDX + DirY * SunDY);
 				Out = Over(Out, Tall(Bright(Vary(Tile, HL, 0.1, 0.03), 1.0 + 0.25 * Toward * Shows(6.0, T)), 10.0), Clamp01(0.5 - House / TT));
@@ -2559,10 +2552,10 @@ namespace AirLand
 			{
 				// The sea: the scene's own paint offshore, lighter and greener over the shallows by the coast.
 				const double Shallow = Clamp01(1.0 + Coast / 2500.0);
-				Out = Over(Rgb(40, 62, 76), Rgb(70, 88, 88), Shallow * Shallow);
+				Out = Over(InkOf(Ly.SeaDeep), InkOf(Ly.SeaShallow), Shallow * Shallow);
 				Out = Bright(Out, 1.0 + 0.05 * Fbm(X / 900.0, Y / 900.0, Seed ^ 0x5E, 3));
 				// mud flats and sand at the water's edge
-				Out = Over(Out, Rgb(126, 120, 104), SmoothStep(-260.0, -40.0, Coast) * (0.5 + 0.5 * SmoothStep(-0.2, 0.3, Fbm(X / 700.0, Y / 700.0, Seed ^ 0x5F, 3))));
+				Out = Over(Out, InkOf(Ly.Flats), SmoothStep(-260.0, -40.0, Coast) * (0.5 + 0.5 * SmoothStep(-0.2, 0.3, Fbm(X / 700.0, Y / 700.0, Seed ^ 0x5F, 3))));
 				return Out;
 			}
 			// The land: the town, a village, or the farmland and woods.
@@ -2606,7 +2599,7 @@ namespace AirLand
 			// The coast's edge: a pale strip of sand or salt marsh.
 			if (Coast < 80.0)
 			{
-				Out = Over(Out, Rgb(132, 126, 104), SmoothStep(80.0, 10.0, Coast) * 0.7);
+				Out = Over(Out, InkOf(Ly.Shore), SmoothStep(80.0, 10.0, Coast) * 0.7);
 			}
 			// The river: its water, its banks, quays in the town, groynes outside it.
 			if (Nr.S[0])
@@ -2618,7 +2611,7 @@ namespace AirLand
 				// and groynes so it reads as water and not a painted road)
 				const Ink Bank = bInTown ? Rgb(142, 138, 130) : Rgb(130, 126, 108);
 				Out = Over(Out, Bank, Cover(std::fabs(D - Half - 5.0), 6.0, T) * (D > Half ? 0.85 : 0.0));
-				Ink Water = Rgb(50, 60, 66);
+				Ink Water = InkOf(Ly.River);
 				Water = Bright(Water, 1.0 + 0.05 * Fbm(X / 400.0, Y / 400.0, Seed ^ 0x6A, 2));
 				// groynes: short stone spurs out from both banks every ~110 m, outside the town on a wide river
 				if (!bInTown && Half > 50.0)
@@ -2650,7 +2643,7 @@ namespace AirLand
 					Out = Over(Out, Tall(Bright(Sea4.Hedge, 0.95), TreeHigh(12.0)), Shows(12.0, T) * Clamp01(0.5 - (Tree - 4.0) / std::max(1.0, T)) + (1.0 - Shows(12.0, T)) * Cover(std::fabs(D - Half - 4.5), 3.5, T) * 0.7);
 				}
 				// (in the town the main roads are its light spokes into the middle: the art director, 20 November 19:31Z)
-				Ink Road = S.Kind == LineKind::Autobahn ? Rgb(150, 148, 140) : S.Kind == LineKind::MainRoad ? (bInTown ? Rgb(138, 134, 126) : Rgb(124, 120, 112)) : Rgb(136, 128, 114);
+				Ink Road = S.Kind == LineKind::Autobahn ? Rgb(150, 148, 140) : S.Kind == LineKind::MainRoad ? (bInTown ? Rgb(138, 134, 126) : Rgb(124, 120, 112)) : InkOf(Ly.Lane);
 				if (S.Kind == LineKind::Autobahn)
 				{
 					// two carriageways of pale concrete, a strip of grass between

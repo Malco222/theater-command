@@ -10,6 +10,7 @@
 #include "Battle/AirGround.h"
 #include "Battle/AirLight.h"
 #include "Battle/AirLand.h"
+#include "Battle/AirLandClimate.h"
 #include "Battle/AirScrew.h"
 #include "Battle/AirLooks.h"
 #include "Misc/ScopeExit.h"
@@ -1779,6 +1780,46 @@ FVector AAirBattle::TowardSun() const
 	return FRotator(30.0, 150.0, 0.0).Vector();
 }
 
+// (the Pacific mends, 15 December 2026) Where the target is on the earth, for the ground's climate under a raid with no
+// stage (Battle/AirLandClimate): the board's own place.lat and place.lon; else, in a live battle, the centre of the
+// target's province on the campaign map (place.target), as the land battle's latLon is read; else not known (NaN), and
+// the ground is northern Europe's as before. -TheaterAirGroundAt=<lat>,<lon> sets it, for the pictures: a recording's
+// board painted as if it lay there (-TheaterAirGroundAt=-12.46,130.84: Bremen's board as Darwin's country).
+static void GroundPlaceOf(UWorld* World, const FAirBattleState& S, double& Lat, double& Lon)
+{
+	Lat = std::numeric_limits<double>::quiet_NaN();
+	Lon = std::numeric_limits<double>::quiet_NaN();
+	FString At, A, B;
+	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirGroundAt="), At, false) && At.Split(TEXT(","), &A, &B) && A.IsNumeric() && B.IsNumeric())
+	{
+		Lat = FCString::Atod(*A);
+		Lon = FCString::Atod(*B);
+		return;
+	}
+	if (std::isfinite(S.Board.Latitude) && std::isfinite(S.Board.Longitude))
+	{
+		Lat = S.Board.Latitude;
+		Lon = S.Board.Longitude;
+		return;
+	}
+	// (a recording's province is the recorder's map's: only a live battle's is read on this one)
+	if (S.bReplay || S.Board.TargetProvince < 0 || !World)
+	{
+		return;
+	}
+	for (TActorIterator<ACampaignMapActor> It(World); It; ++It)
+	{
+		const FCampaignMapData& Data = It->GetData();
+		if (Data.Regions.IsValidIndex(S.Board.TargetProvince))
+		{
+			const FVector2D Centre = Data.Regions[S.Board.TargetProvince].Center;
+			Lat = Data.LatitudeAt(Centre.Y);
+			Lon = Data.LongitudeAt(Centre.X);
+		}
+		return;
+	}
+}
+
 void AAirBattle::LayGround()
 {
 	// A battle with no stage: the sea far past the board, the board's land laid flat on it (place.ground.land, rings of
@@ -1807,6 +1848,13 @@ void AAirBattle::LayGround()
 		const FVector Facing = (V[B] - V[C]) ^ (V[A] - V[C]);
 		Out.Append(Facing.Z >= 0.0 ? TArray<int32>{ A, B, C } : TArray<int32>{ A, C, B });
 	};
+	// (the plain board's sea and land in the climate's colours where the place is known: northern Europe's as before)
+	AirLandClimate::Lay Climate;
+	{
+		double Lat = 0.0, Lon = 0.0;
+		GroundPlaceOf(GetWorld(), S, Lat, Lon);
+		Climate = AirLandClimate::Choose(Lat, Lon, S.Board.Month + 1).L;
+	}
 	{
 		const double Far = 300000.0 * U;
 		const FVector Middle = World(S.Board.TargetX, S.Board.TargetY, 0.0);
@@ -1814,7 +1862,7 @@ void AAirBattle::LayGround()
 		TArray<int32> T;
 		Up(V, 0, 1, 2, T);
 		Up(V, 0, 2, 3, T);
-		Sheet(TEXT("AirSea"), V, T, FColor(38, 62, 78));
+		Sheet(TEXT("AirSea"), V, T, FColor(static_cast<uint8>(Climate.SeaSheet.R), static_cast<uint8>(Climate.SeaSheet.G), static_cast<uint8>(Climate.SeaSheet.B)));
 	}
 	int32 Ring = 0;
 	for (const std::vector<std::pair<double, double>>& Land : S.Board.Land)
@@ -1893,11 +1941,17 @@ void AAirBattle::LayGround()
 		{
 			Up(V, Left[0], Left[1], Left[2], T);
 		}
-		Sheet(*FString::Printf(TEXT("AirLand_%d"), Ring++), V, T, FColor(92, 98, 70));
+		Sheet(*FString::Printf(TEXT("AirLand_%d"), Ring++), V, T, FColor(static_cast<uint8>(Climate.LandSheet.R), static_cast<uint8>(Climate.LandSheet.G), static_cast<uint8>(Climate.LandSheet.B)));
 	}
-	// The ground's pictures, for a raid over land with no set piece: northern Europe's country (not a desert's, nor a
-	// Japanese-held target's, where the plain sheets stay; nor a set piece's that could not be raised).
-	if (S.Board.StageKey.empty() && !S.Board.Land.empty() && S.Board.Terrain != "desert" && S.Board.DefNat != "JAP" && S.Board.DefNat != "JPN")
+	// The ground's pictures, for a raid over land with no set piece, in the country of the target's climate (not a
+	// desert's; nor a set piece's that could not be raised). A target Japan held was left on the plain sheets when the
+	// painter knew only northern Europe's country (round 1, e2ca9274): the defender stood in for "not in Europe". Now the
+	// climate is read from the place, so Japan's targets are painted too wherever the place is known; where it is not,
+	// they keep the plain sheets, as before, rather than northern Europe's fields.
+	double PlaceLat = 0.0, PlaceLon = 0.0;
+	GroundPlaceOf(GetWorld(), S, PlaceLat, PlaceLon);
+	const bool bPlaceKnown = std::isfinite(PlaceLat) && std::isfinite(PlaceLon);
+	if (S.Board.StageKey.empty() && !S.Board.Land.empty() && S.Board.Terrain != "desert" && (bPlaceKnown || (S.Board.DefNat != "JAP" && S.Board.DefNat != "JPN")))
 	{
 		PaintLand();
 	}
@@ -1924,6 +1978,12 @@ void AAirBattle::PaintLand()
 	P.Terrain = S.Board.Terrain.empty() ? std::string("plains") : S.Board.Terrain;
 	P.Name = S.Board.PlaceName;
 	P.Month = S.Board.Month + 1; // (the feed's months count from 0)
+	GroundPlaceOf(GetWorld(), S, P.Latitude, P.Longitude); // (its climate: Battle/AirLandClimate; not known, northern Europe's)
+	if (std::isfinite(P.Latitude) && std::isfinite(P.Longitude))
+	{
+		UE_LOG(LogTheater, Log, TEXT("Air battle ground: %s at %.2f, %.2f is painted as %s."), *AirParts::Wide(S.Board.PlaceName), P.Latitude, P.Longitude,
+			*AirParts::Wide(AirLandClimate::Line(AirLandClimate::Choose(P.Latitude, P.Longitude, P.Month))));
+	}
 	P.Seed = S.Recording.Seed ? S.Recording.Seed : 238;
 	const FVector Sun = TowardSun();
 	P.SunX = Sun.Y;
