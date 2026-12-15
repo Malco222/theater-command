@@ -107,6 +107,7 @@ import { cutRail, railCut, railLinks, railNote, railsAt, ruinedAt, workingFactor
 import { INTEL as SERVICE, agentAt, corpsKnown, cutSays, cutsKnown, layNetwork, orderSecretWar, photographedNow } from '../../../src/campaign/intel';
 import { GRADE_PIPS, ghostGrade, ghostShare, ghostSource, ghostsOf, liesOn, reportView, setLiesRule } from '../../../src/campaign/spyreport';
 import { enemyDummyHelp, setStaffDummy, staffDummyOn } from '../../../src/campaign/staffdummy';
+import { setStaffChecks, staffChecksOn } from '../../../src/campaign/staffchecks';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
 import { setStaffSpies, staffSpiesOn } from '../../../src/campaign/spystaff';
 import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView, setArmsRule, setDummyRule, setSwapRule, swapAgent, swapOn, whyNotArm, whyNotDummy, whyNotSwap } from '../../../src/campaign/spyops';
@@ -1286,6 +1287,8 @@ function drawView(step = false) {
     staffSpies: staffSpiesOn(s),
     // (Release 2, staffdummy.ts; the same ask, piece 3: the enemy's dummy armies) its Options switch.
     staffDummies: staffDummyOn(s),
+    // (Release 2, staffchecks.ts; the same ask, piece 4: the enemy checks your dummy armies) its Options switch.
+    staffChecks: staffChecksOn(s),
     // Research teams of the player's with nothing to do: they never choose their own work, so the game says so.
     idle: panel(() => s.human ? pictureIdle(s, s.human) : 0),
     // The members of the League, the third alliance: their ground is shown in its own colour.
@@ -9540,6 +9543,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : "The enemy's spies work apart from his general again: saboteurs strike anywhere on your home ground by chance, watchers sit where his divisions are thickest, nobody arms partisans against you, and a prisoner at war is in danger whatever you hold.";
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'dummycheckrule') {
+    // (Release 2, staffchecks.ts; Brian 15 December 2026 13:54Z "do all 3": the computer opponent plans like a general, piece 4) In any month.
+    const on = part[1] === 'on';
+    ok = setStaffChecks(s, on);
+    note = staffChecksOn(s)
+      ? `The enemy checks your dummy armies: while a staff believes one, it will not attack that province at odds it would otherwise have taken, and will not walk into it. A staff that wants the ground checks first, with a probe or a patrol, a watcher, a photograph from the air or a battle, and that finds the dummy army out. Once he has seen through one in a province, none is believed there for six months.${dummyOn(s) ? '' : ' It works only while Dummy armies is switched on too.'}`
+      : 'The enemy checks your dummy armies is off: a dummy army draws his reserves, but his attacks do not count it, and only chance or a watcher sees through it.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'enemydummyrule') {
     // (Release 2, staffdummy.ts; Brian 15 December 2026 13:54Z "do all 3": the computer opponent plans like a general, piece 3) In any month.
     const on = part[1] === 'on';
@@ -10766,6 +10778,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, staffdummy.ts: the same ask, piece 3. 'The enemy's dummy armies': a staff at war with the player sets out
   // dummy armies of its own by his rule and price, a feint far from its blow or a shield on a weak place; switched in any month.)
   enemydummyrule: (s) => setStaffDummy(s, true),
+  // (Release 2, staffchecks.ts: the same ask, piece 4. 'The enemy checks your dummy armies': a staff's attack counts the
+  // player's dummy army, and it probes, patrols, watches or photographs it before it believes it; switched in any month.)
+  dummycheckrule: (s) => setStaffChecks(s, true),
   dummyrule: (s) => setDummyRule(s, true),
   armsrule: (s) => setArmsRule(s, true),
   swaprule: (s) => setSwapRule(s, true),

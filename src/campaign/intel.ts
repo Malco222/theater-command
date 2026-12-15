@@ -33,6 +33,7 @@ import { armsOn, armsRisk, holdAgent, holdFoe, opsMonth, swapOn } from './spyops
 import { checkLies, liesMonth, noteFought } from './spyreport';
 import { staffAgent, staffArmsCan, staffArmsDrop, staffHelp, staffRepost, staffSent, staffSpiesMonth, staffSpiesOn, staffWeighs } from './spystaff';
 import { enemyDummyMonth } from './staffdummy';
+import { checksRepost, checksWeigh, staffFought } from './staffchecks';
 import { COVERS, COVER_WORDS, RADIOS, RADIO_WORDS, VANS_TEXT, businessBooks, computerVans, coverBar, coverOf, craftRisk, dropRisk, expelled, hasVans, huntBoost, lateNews, pressPass, radioOf, radioOn, coverOn, dropOn, vansCost, whyNotCover, whyNotRadio, whyNotVans, type Cover, type Radio } from './spycraft';
 
 interface MissionRow { caught: number; success?: number; gain?: number; months?: number; cut?: number }
@@ -248,6 +249,9 @@ export type Source = 'battle' | 'agent' | 'air';
 
 /** Marks corps as identified this month by a nation: nothing happens unless that nation is the player or the player's ally. */
 export function identify(g: Game, corps: Corps[], by: string | null, how: Source = 'battle'): void {
+  // (The enemy checks your dummy armies, release 2, staffchecks.ts: a battle or a probe shows a staff at war with the
+  // player what really stands where a dummy army of his stands. Nothing with its switch off.)
+  if (how === 'battle') staffFought(g, corps, by);
   const me = g.human;
   if (!me || !by || !intelRules(g) || !(by === me || allied(g, by, me))) return;
   for (const c of corps) {
@@ -1288,7 +1292,9 @@ function watchPlaces(g: Game, nat: string, foe: string, served = false): { reg: 
     // (The enemy's spies serve his general, release 2, spystaff.ts: where the service itself places a watcher ('served'),
     // the sector its side's main effort is aimed at draws it most of the time. The staff's hunter (watchOdds) reads the
     // list without it: his own side is not told where the blow will fall.)
-    return served ? staffWeighs(g, nat, foe, places, WATCHERS().ready) : places;
+    // (The enemy checks your dummy armies, release 2, staffchecks.ts: and a dummy army of his draws the service's own
+    // watcher as the army it is taken for would.)
+    return served ? staffWeighs(g, nat, foe, checksWeigh(g, nat, foe, places), WATCHERS().ready) : places;
   }
   const coast = mine.filter((r) => r.owner === nat && !r.overseas && r.seas.length > 0);
   const seas = new Set<number>();
@@ -1341,7 +1347,9 @@ function watchersMonth(g: Game, nat: string): void {
     const P = places.get(f.nat)!;
     // (The enemy's spies serve his general, release 2, spystaff.ts: one watcher of a service moves to the sector its
     // side's staff has just named for a main effort, as one whose front has moved goes to a new place.)
-    const want = staffSpiesOn(g) ? staffRepost(g, nat, f, watched(g), WATCHERS().ready) : null;
+    // (The enemy checks your dummy armies, release 2, staffchecks.ts: or one goes to look at a dummy army of his that
+    // nobody watches yet.)
+    const want = (staffSpiesOn(g) ? staffRepost(g, nat, f, watched(g), WATCHERS().ready) : null) ?? checksRepost(g, nat, f, P, watched(g));
     if (want === null && P.some((p) => p.reg === f.reg)) continue;
     const was = g.regions[f.reg], seen = f.found !== undefined;
     const taken = watched(g);

@@ -48,6 +48,7 @@ import { strafeSection, type StrafeSection } from './strafers';
 import { lightsAt } from './citydefences';
 import { fieldKnown, fieldRules, fieldView } from './fieldstate';
 import { band, bandNote, fogBits, fogged, knownDefence, knownLines, raidFogOn, rememberSkies, skyKnown } from './airfog';
+import { staffPhotographed } from './staffchecks';
 
 export type RaidKind = 'bomb' | 'night' | 'ground' | 'line' | 'town' | 'superiority' | 'strike' | 'fleet' | 'harbour' | 'recon' | 'airfield';
 
@@ -1483,6 +1484,9 @@ export function scout(g: Game, id: number, target: number, nat: string | null = 
     by[target] = g.turn;
     rememberSkies(g, f.nat);
   }
+  // (The enemy checks your dummy armies, release 2, staffchecks.ts: a staff's photograph of a province where a dummy
+  // army of the player's stands finds it out. Nothing with its switch off.)
+  if (f.nat !== g.human) staffPhotographed(g, f.nat, target);
   const foes = r.units.filter((u) => !u.dead && atWar(g, f.nat, u.nat));
   const seen = foes.length ? `${plural(foes.length, 'corps', 'corps')}, ${plural(foes.reduce((s, c) => s + c.divs, 0), 'division')}${foes.some((c) => c.dug) ? ', dug in' : ''}` : 'no troops there';
   const text = `Aircraft of the ${f.name} photographed ${placeName(r.name)}: ${seen}.${lost ? ` ${plural(lost, 'aircraft', 'aircraft')} did not come back.` : ''}`;

@@ -12,6 +12,7 @@ import { aiProduction, aiTeams, armyWorn, gunsWanted, income } from './economy';
 import { planSet } from './plannow';
 import { staffCallsBack, staffGroups, staffLends, staffPairs, staffRefills, staffRushes } from './staffcards';
 import { staffDummies } from './staffdummy';
+import { noteDeterred, realShare, rubberSeen, staffProbes, strongEnough } from './staffchecks';
 import { civicAI } from './buildings';
 import { keepsStores } from './resources';
 import { aiArsenal, aiFortify, aiProgramme, isCity } from './arsenal';
@@ -301,6 +302,10 @@ export function runAI(g: Game, nat: string): void {
   // (And one of the book's attacks whose corps only came up to the door in this month's marching goes in now.)
   bookAttacks(g, nat, blowOwes(g, nat, blow));
   blow = null;
+  // (Release 2, staffchecks.ts 'The enemy checks your dummy armies') Where a dummy army of the player's stopped an
+  // attack this staff would otherwise have made, one corps probes that line, or a patrol goes forward where nobody
+  // real stands there, and the dummy army is found out. Nothing with the switch off, or in a war nobody plays.
+  staffProbes(g, nat);
   // (Release 2, rearguard.ts) With the month's moves made, a small corps left facing long odds holds as a rearguard.
   aiRearguards(g, nat);
   // With the month's moves made, a defence on a river blows its bridges.
@@ -3272,6 +3277,8 @@ function attacks(g: Game, nat: string, objs: string[], enemies: Set<string>, min
       ensureSupply(g);
       const pull = objectivePull(g, nat, objs);
       const door = doorstep(g, nat, axisGoal());
+      // (Release 2, staffchecks.ts) What this staff thinks stands where the player's dummy armies stand. Empty with the switch off.
+      const rubber = rubberSeen(g, nat);
       const cand = new Map<number, Corps[]>();
       for (const c of g.corps) {
         if (c.nat !== nat || c.hold || c.kind === 'fort' || c.ap <= 0 || weekOf(c, 1) > wave) continue;
@@ -3299,6 +3306,9 @@ function attacks(g: Game, nat: string, objs: string[], enemies: Set<string>, min
             .filter((c) => c.ap >= Math.min(moveCost(g, c, target), 4) && mayEnter(g, c, target))
             .sort((a, b) => KIND[a.kind].move - KIND[b.kind].move || b.ap - a.ap);
           if (!movers.length || value < 2.5) continue;
+          // (Release 2, staffchecks.ts) Nobody real is there, but a dummy army of the player's is: one corps does not
+          // walk into what the staff takes for an army. It goes only with the odds it asks against that army.
+          if (rubber.has(j) && !strongEnough(g, limitAttackers(g, avail.filter((c) => c.org >= 0.35), target), rubber.get(j)!, oddsFor[target.name] ?? minOdds)) { noteDeterred(g, nat, j); continue; }
           if (!axis.has(target.name)) movers.sort((a, b) => (KIND[a.kind].mobile ? 1 : 0) - (KIND[b.kind].mobile ? 1 : 0) || b.ap - a.ap);
           const score = value + 2;
           if (!best || score > best.score) best = { score, target, corps: [movers[0]], battle: false };
@@ -3315,10 +3325,13 @@ function attacks(g: Game, nat: string, objs: string[], enemies: Set<string>, min
           const gun = (c: Corps): number => (works && c.kind === 'art' ? 1 : 0);
           pool.sort((a, b) => gun(b) - gun(a) || (main ? fast(b) - fast(a) : fast(a) - fast(b)) || atkPower(g, b) - atkPower(g, a));
           const least = main ? Math.max(1, pool.filter((c) => fast(c)).length) : 1;
+          // (Release 2, staffchecks.ts) With a dummy army of the player's there, the odds are taken against the army the
+          // staff thinks it faces: the real defenders' share of it. 1 with none, and with the switch off.
+          const share = rubber.has(j) ? realShare(g, hostileUnits(g, target, nat), rubber.get(j)!) : 1;
           let pick: Corps[] | null = null, odds = 0, ready = 0;
           for (let k = least; k <= pool.length; k++) {
             const a = assess(g, pool.slice(0, k), target);
-            odds = a.odds; ready = a.prepared;
+            odds = a.odds * share; ready = a.prepared;
             if (odds >= 2.6) { pick = pool.slice(0, k); break; }
           }
           // Against a line that is dug in and fed the staff asks for longer odds (the grand campaign), and it does
@@ -3331,21 +3344,26 @@ function attacks(g: Game, nat: string, objs: string[], enemies: Set<string>, min
             // (Release 2, staffcards.ts 'The staff prepares') Short of the odds with all the roads carry: corps left with
             // no room on them send a division forward with a corps of the other arm that has, where that makes the odds.
             // Only weighed here; the battle groups form as the attack goes in. Null with the switch off.
-            const grouped = odds >= need ? null : staffGroups(g, nat, pool, free, target, need);
+            const grouped = odds >= need ? null : staffGroups(g, nat, pool, free, target, need / share);
             if (odds >= need) pick = pool;
-            else if (grouped) { pick = pool; odds = grouped.odds; groups = grouped.pairs; }
+            else if (grouped) { pick = pool; odds = grouped.odds * share; groups = grouped.pairs; }
             else {
               // Not at these odds in one blow: in two, if there are the corps for it.
-              const two = single || (waved.get(j) ?? 0) >= waves - 1 ? null : twoWaves(g, free, pool, target, need);
-              if (!two) { attackWatch.tell?.({ nat, target, pool, odds, need, sent: false }); continue; }
-              pick = two.corps; odds = two.then; wave = true;
+              const two = single || (waved.get(j) ?? 0) >= waves - 1 ? null : twoWaves(g, free, pool, target, need / share);
+              if (!two) {
+                // (It would have gone in but for the dummy army: the staff notes the place, to check the report.)
+                if (share < 1 && odds >= need * share) noteDeterred(g, nat, j);
+                attackWatch.tell?.({ nat, target, pool, odds, need, sent: false });
+                continue;
+              }
+              pick = two.corps; odds = two.then * share; wave = true;
             }
           }
           // Tanks do not go alone at a gunned line: infantry goes in with them, or they do not go.
           if (!wave) {
             const sent = notTanksAlone(g, pick, pool, target);
             if (!sent) continue;
-            if (sent !== pick) { pick = sent; odds = assess(g, pick, target).odds; }
+            if (sent !== pick) { pick = sent; odds = assess(g, pick, target).odds * share; }
           }
           // (A place that needs two waves is a dearer prize than one that falls to one.)
           const score = value + Math.min(odds, 4) - (wave ? 0.5 : 0);
@@ -3383,6 +3401,8 @@ function localAttacks(g: Game, nat: string): void {
   const failed = new Set<number>();
   for (let made = 0; made < P.most && g.nations[nat].alive; made++) {
     ensureSupply(g);
+    // (Release 2, staffchecks.ts) What this staff thinks stands where the player's dummy armies stand. Empty with the switch off.
+    const rubber = rubberSeen(g, nat);
     const cand = new Map<number, Corps[]>();
     for (const c of g.corps) {
       if (c.nat !== nat || c.dead || c.hold || c.kind === 'fort' || c.ap <= 0 || c.org < 0.35) continue;
@@ -3400,6 +3420,8 @@ function localAttacks(g: Game, nat: string): void {
       const target = g.regions[j];
       const value = target.vp + (target.cap ? 4 : 0);
       if (!hostileUnits(g, target, nat).length) {
+        // (Release 2, staffchecks.ts) A quiet front does not walk into what it takes for an army: a dummy army of the player's holds it.
+        if (rubber.has(j)) { noteDeterred(g, nat, j); continue; }
         // Nobody there: one corps walks in, if it leaves somebody behind where it stood.
         const mover = avail.filter((c) => c.ap >= Math.min(moveCost(g, c, target), 4) && mayEnter(g, c, target) && friendlyUnits(g, g.regions[c.reg], nat).length > 1).sort((a, b) => b.ap - a.ap)[0];
         if (mover && (!best || 5 + value > best.score)) best = { score: 5 + value, target, corps: [mover], battle: false };
@@ -3407,15 +3429,17 @@ function localAttacks(g: Game, nat: string): void {
       }
       const pool = limitAttackers(g, avail, target).sort((a, b) => atkPower(g, b) - atkPower(g, a));
       if (!pool.length) continue;
+      // (Release 2, staffchecks.ts) The odds against the army the staff thinks it faces: 1 with no dummy army there.
+      const share = rubber.has(j) ? realShare(g, hostileUnits(g, target, nat), rubber.get(j)!) : 1;
       let pick: Corps[] = pool, odds = 0;
       for (let k = 1; k <= pool.length; k++) {
-        odds = assess(g, pool.slice(0, k), target).odds;
+        odds = assess(g, pool.slice(0, k), target).odds * share;
         if (odds >= 2.6) { pick = pool.slice(0, k); break; }
       }
-      if (odds < P.odds) continue;
+      if (odds < P.odds) { if (share < 1 && odds >= P.odds * share) noteDeterred(g, nat, j); continue; }
       const sent = notTanksAlone(g, pick, pool, target);
       if (!sent) continue;
-      if (sent !== pick) { pick = sent; odds = assess(g, pick, target).odds; }
+      if (sent !== pick) { pick = sent; odds = assess(g, pick, target).odds * share; }
       const score = Math.min(odds, 4) + value;
       if (!best || score > best.score) best = { score, target, corps: pick, battle: true };
     }
