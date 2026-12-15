@@ -1103,9 +1103,9 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	SkyFinish(false); // (a turn of the clouds painted aside on a battle begun before: done before its state goes)
 	State = MakeShared<FAirBattleState>();
 	B17FineRead(); // (the Battle rules card's "Finer B-17", read once as the battle begins: every shape it makes follows it)
-	PlanesFineRead(); // (and its "Finer bombers and attack aircraft", the same way)
 	B17SheenRead(); // (and its "B-17 paint sheen", after that: her paint's own finish)
 	MustangMetalRead(); // (the Battle rules card's "Silver Mustang": her bare metal file and its finish)
+	PlanesFineRead(); // (and its "Finer bombers and attack aircraft", read the same way as the finer B-17)
 	RealPaceRead(); // (and its "Raids fly at the slower, real pace": the clock's x1 for the whole battle)
 	TimeEyeKey = TimeEyeGroup = -1; // (the timing eye, -TheaterAirTimeEye, begun afresh with each battle)
 	TimeEyeFrom = -1.0;
@@ -1203,9 +1203,9 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	SkyFinish(false); // (a turn of the clouds painted aside on a battle begun before: done before its state goes)
 	State = MakeShared<FAirBattleState>();
 	B17FineRead(); // (the Battle rules card's "Finer B-17", read once as the battle begins: every shape it makes follows it)
-	PlanesFineRead(); // (and its "Finer bombers and attack aircraft", the same way)
 	B17SheenRead(); // (and its "B-17 paint sheen", after that: her paint's own finish)
 	MustangMetalRead(); // (the Battle rules card's "Silver Mustang": her bare metal file and its finish)
+	PlanesFineRead(); // (and its "Finer bombers and attack aircraft", read the same way as the finer B-17)
 	RealPaceRead(); // (and its "Raids fly at the slower, real pace": the clock's x1 for the whole battle)
 	TimeEyeKey = TimeEyeGroup = -1; // (the timing eye, -TheaterAirTimeEye, begun afresh with each battle)
 	TimeEyeFrom = -1.0;
