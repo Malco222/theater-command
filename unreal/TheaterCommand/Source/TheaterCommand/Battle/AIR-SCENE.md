@@ -2299,6 +2299,32 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    LandLive.cpp, Release2Ship.cpp. Look for on the Mac: the dead-engine still again (the running engines a grey veil
    with soft sweeps and a yellow ring, the stopped one's blades still with yellow tips, nothing near black), the
    meeting over the overcast, a bomb run over blue sky, a Midway or Oahu fighter close; with the row off as before.
+99. **Running airscrews seen over bright cloud** (release 2 pass 3, 15 December 2026, branch air3/propcloud; Brian's Mac
+   stills after item 95: the film disc did not show over the white deck, where the cloud test said it would). Why the
+   test and the Mac disagreed: air_prop_film_test laid the veil on the screen's levels as if they were the scene's light
+   with a plain 2.2 gamma. The game blends M_Highlight in the scene's light, before the grade: the deck (218 on screen)
+   sits on the filmic curve's shoulder under ColorContrast 1.42 and the default bloom, where one step of light moves the
+   screen only 0.23 to 0.51 as far as the plain gamma says, and the veil's own grey (34, light 0.016) gives back 0.14
+   to 0.36 of what it takes. Through the game's chain the film disc's ring (0.38 to 0.93 of the radius, what the nacelle
+   leaves seen from behind) darkens the deck 3.4 to 3.7 levels at strength 1 and 5.0 to 5.4 at 1.4, where the Mac
+   showed 1.1 and 3.8 on a deck whose grain is 7 (the old test said 14.7 and 21.1). Row `flyPropOverCloud` ("Running
+   airscrews seen over bright cloud"; `-TheaterAirPropOverCloud`, `-TheaterAirNoPropOverCloud`; a block of its own
+   after `flyPropFilm` on the card; shipped ON in Release2Ship.cpp; looks only; needs flyPropFilm for the near discs and
+   flyPropBlur for the far ones). On, the near film disc is AirLooks::MakeCloudDisc: the same points, sweeps, turn and
+   tip ring, but each ring's share of the light behind it eased (CloudShare: Most x (1 - exp(-Gain x share / Most)),
+   Gain 5.5, Most 0.45, then the sweeps laid at half depth, never over 0.55) and the veil's grey raised to 24 (light
+   0.009) so it never reads black over the sky or the sea; the tips keep their paint (TipGain 2). The far blur discs
+   past 300 m are AirLooks::MakeCloudBlurDisc in the same way (a `|cloud` shape key). No material changes: colours and
+   alpha only, nothing more drawn. Through the game's chain: the ring 8.2 to 10.0 levels darker over the deck (film 3.4
+   to 3.7), 6.3 to 8.0 over the tops, never past 18.3 darker over blue sky, the darkest point over the deck 175; the
+   far ring 9.3 to 24.4 over the deck (before 3.0 to 6.8). Off: MakeFilmDisc and MakeBlurDisc to the byte (hashes pinned
+   from the base). Development word `-TheaterAirPropCloud=gain,most,floor,tipgain` (5.5,0.45,24,2) for the Mac's eye;
+   `-TheaterAirPropFilmStrength=` still scales it. The test: Tools/air_show/air_prop_cloud_test.cpp in run.sh
+   (AIR_PROP_CLOUD_LAW to check another law; AIR_PROP_CLOUD_PICTURES=1 for the sheet, air_prop_cloud_pictures.py).
+   Unreal-only: AirBattle.cpp (PropCloudOn, CloudLawOf, ShapeFor's key, the copies' and far discs' mesh, PlaneNear's
+   disc), AirBattle.h, AirBattleState.h, LandLive.cpp, Release2Ship.cpp. Look for on the Mac: the dead-engine still
+   over the deck (bremen-b17-10-dead-engine: the running engines a grey veil with soft sweeps, plain over the white,
+   nothing black), a bomb run over blue sky (no dark disc), Midway over the sea; with the row off as item 95.
 64. **Oil and fuel at the hit, and contrails** (release 2; Brian, 26 November 2026: more of a film's dramatic detail in the
    battles). The scene side of two of the effects kit's air parts (the effects thread's fe0997e89, on its line
    d1e18fa5f: AirHit's Part, kit row `air_hit.spurt`; VapourMove and VapourStop, kit row `air_vapour`; both off in the
