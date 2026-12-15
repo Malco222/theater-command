@@ -462,6 +462,20 @@ namespace AirShow
 	/** The model file a sculpted model is read from (Content/Models/<it>.json): "B17Fine" for "B17" when bFine, else its
 	 * own name. AAirBattle::ModelFor names its shapes by it, so every reader and every kept shape follows. */
 	std::string FileOf(const std::string& Kind, bool bFine);
+	/**
+	 * The finer bombers and attack aircraft (the Battle rules card's "Finer bombers and attack aircraft", row flyPlanesFine):
+	 * whether this battle draws the He 111, the Stuka, the Sturmovik and the plain twin-engined bomber from the modeller's
+	 * newer files, set once as an air battle begins (AAirBattle::PlanesFineRead) and read by ShapeOf, whose He 111, Stuka
+	 * and plain bomber then have their engines where those files' sockets put them (spans, lengths and gunners' stations
+	 * the same). Off unless set.
+	 */
+	void SetFinePlanes(bool bOn);
+	bool FinePlanes();
+	/** The model file of the four when bFine: "He111Fine", "StukaFine", "SturmovikFine", and "BomberFine" for "Bomber" or a
+	 * nation's stand-in "Bomber:<nation>"; any other name, or bFine false, its own. (Apart from FileOf, which is the B-17's.) */
+	std::string FinePlaneFileOf(const std::string& Kind, bool bFine);
+	/** Whether a shape's name ("He111Fine:GER") is one of the four finer files' (their close-up copies are counted). */
+	bool IsFinePlaneShape(const std::string& ShapeKey);
 	/** Where a slot of a group's formation lies (the flyover frames its lead three by it). */
 	Vec SlotOf(const Group& G, int Slot);
 	/**

@@ -1061,6 +1061,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	SkyFinish(false); // (a turn of the clouds painted aside on a battle begun before: done before its state goes)
 	State = MakeShared<FAirBattleState>();
 	B17FineRead(); // (the Battle rules card's "Finer B-17", read once as the battle begins: every shape it makes follows it)
+	PlanesFineRead(); // (and its "Finer bombers and attack aircraft", the same way)
 	RealPaceRead(); // (and its "Raids fly at the slower, real pace": the clock's x1 for the whole battle)
 	TimeEyeKey = TimeEyeGroup = -1; // (the timing eye, -TheaterAirTimeEye, begun afresh with each battle)
 	TimeEyeFrom = -1.0;
@@ -1157,6 +1158,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	SkyFinish(false); // (a turn of the clouds painted aside on a battle begun before: done before its state goes)
 	State = MakeShared<FAirBattleState>();
 	B17FineRead(); // (the Battle rules card's "Finer B-17", read once as the battle begins: every shape it makes follows it)
+	PlanesFineRead(); // (and its "Finer bombers and attack aircraft", the same way)
 	RealPaceRead(); // (and its "Raids fly at the slower, real pace": the clock's x1 for the whole battle)
 	TimeEyeKey = TimeEyeGroup = -1; // (the timing eye, -TheaterAirTimeEye, begun afresh with each battle)
 	TimeEyeFrom = -1.0;
@@ -4702,6 +4704,11 @@ int32 AAirBattle::B17FineNearMost()
 
 bool AAirBattle::B17FineNearRoom(const FPlaneMade& Made)
 {
+	// (the finer bombers and attack aircraft, row flyPlanesFine: counted apart, PlanesFineNearRoom)
+	if (Made.bPlanesFine && !Made.bNearMade)
+	{
+		return PlanesFineNearRoom(Made);
+	}
 	if (!Made.bFine || Made.bNearMade)
 	{
 		return true;
@@ -4735,6 +4742,77 @@ namespace
 		Law.Floor = static_cast<unsigned char>(FMath::Clamp(FMath::RoundToInt(CloudState.PropCloudFloor), 0, 255));
 		return Law;
 	}
+}
+
+void AAirBattle::PlanesFineRead()
+{
+	// The Battle rules card's "Finer bombers and attack aircraft" (FLandLive's rule "flyPlanesFine", AIR-SCENE.md item 100):
+	// the He 111, the Stuka, the Sturmovik and the plain twin-engined bomber drawn from the modeller's newer files
+	// (He111Fine.json, StukaFine.json, SturmovikFine.json, BomberFine.json), read once as the battle begins, as the finer
+	// B-17 is (B17FineRead): every reader of their files, every shape kept for the run and the flight core's engines
+	// (AirShow::SetFinePlanes) agree for the whole battle. Off when any of the four is not in the build. Said only when on.
+	if (!State)
+	{
+		return;
+	}
+	State->PlanesFineOn = FLandLive::RuleNow(TEXT("flyPlanesFine")) ? 1 : 0;
+	if (State->PlanesFineOn == 1)
+	{
+		static const TCHAR* const FineFiles[] = { TEXT("He111Fine"), TEXT("StukaFine"), TEXT("SturmovikFine"), TEXT("BomberFine") };
+		for (const TCHAR* FineFile : FineFiles)
+		{
+			if (!FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("Models") / (FString(FineFile) + TEXT(".json"))))
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Air battle: finer bombers and attack aircraft: Content/Models/%s.json is not in the build, so the older four fly."), FineFile);
+				State->PlanesFineOn = 0;
+				break;
+			}
+		}
+	}
+	AirShow::SetFinePlanes(State->PlanesFineOn == 1);
+	bPlanesFineHeldSaid = false;
+	if (State->PlanesFineOn == 1)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: finer bombers and attack aircraft: on (the Battle rules card's Finer bombers and attack aircraft, or -TheaterAirPlanesFine); at most %d of their close-up shapes made in a battle (-TheaterAirPlanesFineNear=N)."),
+			PlanesFineNearMost());
+	}
+}
+
+int32 AAirBattle::PlanesFineNearMost()
+{
+	// (as B17FineNearMost: each finer He 111, Stuka, Sturmovik or plain bomber that once comes near keeps her close-up
+	// shape for the battle, 50,000 to 76,000 triangles, about half a finer B-17's; no more than this many, the four
+	// together, for aircraft not ridden; the rest stay on their far shapes however near they come)
+	static const int32 Most = []()
+	{
+		int32 Asked = 8;
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterAirPlanesFineNear="), Asked);
+		return FMath::Clamp(Asked, 0, 1000);
+	}();
+	return Most;
+}
+
+bool AAirBattle::PlanesFineNearRoom(const FPlaneMade& Made)
+{
+	if (!Made.bPlanesFine || Made.bNearMade)
+	{
+		return true;
+	}
+	int32 Kept = 0;
+	for (const TPair<int32, FPlaneMade>& Each : PlaneMade)
+	{
+		Kept += Each.Value.bPlanesFine && Each.Value.bNearMade ? 1 : 0;
+	}
+	if (Kept < PlanesFineNearMost())
+	{
+		return true;
+	}
+	if (!bPlanesFineHeldSaid)
+	{
+		bPlanesFineHeldSaid = true;
+		UE_LOG(LogTheater, Display, TEXT("Air battle: finer bombers and attack aircraft: %d close-up shapes made, the most a battle keeps (-TheaterAirPlanesFineNear=N): any other that comes near stays on her far shape."), Kept);
+	}
+	return false;
 }
 
 bool AAirBattle::PropSpinOn()
@@ -4922,16 +5000,20 @@ FString AAirBattle::ModelFor(const FString& Model, const FString& Nation, bool b
 	// for the run (AirParts::Shapes, the miniature kit's, the earned colours', the nose-art panels') is the newer one's;
 	// with the row off, the name and every one of them is what it always was)
 	const bool bFine = State && State->B17FineOn == 1;
-	const FString Asked = Model + TEXT("|") + Nation + (bFighter ? TEXT("|f") : TEXT("|b")) + (bFine ? TEXT("|fine") : TEXT(""));
+	// (and its "Finer bombers and attack aircraft", row flyPlanesFine: the He 111, the Stuka, the Sturmovik and the plain
+	// bomber, a nation's stand-in among them, drawn from their newer files the same way: AirShow::FinePlaneFileOf)
+	const bool bPlanesFine = State && State->PlanesFineOn == 1;
+	const FString Asked = Model + TEXT("|") + Nation + (bFighter ? TEXT("|f") : TEXT("|b")) + (bFine ? TEXT("|fine") : TEXT("")) + (bPlanesFine ? TEXT("|planes") : TEXT(""));
 	if (const FString* Answered = Found.Find(Asked))
 	{
 		return *Answered;
 	}
 	const FString* Named = Known.Find(Model);
 	const FString Name = bFine ? AirParts::Wide(AirShow::FileOf(AirParts::Narrow(Named ? *Named : Model), true)) : Named ? *Named : Model;
+	const FString Drawn = bPlanesFine ? AirParts::Wide(AirShow::FinePlaneFileOf(AirParts::Narrow(Name), true)) : Name;
 	FMiniatureMesh Probe;
-	const FString Out = !Name.IsEmpty() && Probe.Vehicle(Name + TEXT(":") + Nation, FVector::ZeroVector, 1.0, 0.0, false)
-		? Name + TEXT(":") + Nation : (bFighter ? TEXT("Fighter:") : TEXT("Bomber:")) + Nation;
+	const FString Out = !Drawn.IsEmpty() && Probe.Vehicle(Drawn + TEXT(":") + Nation, FVector::ZeroVector, 1.0, 0.0, false)
+		? Drawn + TEXT(":") + Nation : (bFighter ? TEXT("Fighter:") : bPlanesFine ? TEXT("BomberFine:") : TEXT("Bomber:")) + Nation;
 	Found.Add(Asked, Out);
 	return Out;
 }
@@ -6031,7 +6113,8 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	// millions of points. A stand-in is sized to the battle's span, so each span is a shape of its own (a Kate is not a
 	// Val's size), and wears its navy's paint.
 	const FString Name = ModelFor(Model, Nation, bFighter);
-	const bool bStandIn = Name.StartsWith(TEXT("Fighter:")) || Name.StartsWith(TEXT("Bomber:"));
+	// (the finer plain bomber of the row flyPlanesFine, "BomberFine:SOV", the same stand-in drawn from her newer file)
+	const bool bStandIn = Name.StartsWith(TEXT("Fighter:")) || Name.StartsWith(TEXT("Bomber:")) || Name.StartsWith(TEXT("BomberFine:"));
 	// (a model with paint by date is a shape of its own in each of its schemes: a battle of 1944 does not take the shape
 	// painted for one of 1943)
 	const int32 Scheme = FMiniatureMesh::SchemeOf(Name);
@@ -6248,6 +6331,7 @@ UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model,
 	Made.Shape = ShapeKey;
 	Made.bTwoShapes = Far != nullptr;
 	Made.bFine = ShapeKey.StartsWith(AirParts::Wide(AirShow::FileOf("B17", true)) + TEXT(":")); // (the finer B-17: her close-up copies counted, B17FineNearRoom)
+	Made.bPlanesFine = AirShow::IsFinePlaneShape(AirParts::Narrow(ShapeKey)); // (the finer four, row flyPlanesFine: theirs counted, PlanesFineNearRoom)
 	Made.Phase = static_cast<double>(GetTypeHash(Key) % 360u);
 	Made.Marks = MoveTemp(Struck);
 	Made.Shape = UnitColoursShape(Key, Mesh, Made.Shape, Shapes); // (a group's earned colours: AirBattleUnitColours.inl)
@@ -6856,7 +6940,7 @@ void AAirBattle::WarmShapes()
 		const bool bFighter = Kind == TEXT("ftr");
 		const FString Model = AirParts::Wide(Pair.second);
 		const FString Name = ModelFor(Model, Nat, bFighter);
-		if (Name.StartsWith(TEXT("Fighter:")) || Name.StartsWith(TEXT("Bomber:")))
+		if (Name.StartsWith(TEXT("Fighter:")) || Name.StartsWith(TEXT("Bomber:")) || Name.StartsWith(TEXT("BomberFine:")))
 		{
 			continue;
 		}

@@ -261,6 +261,15 @@ namespace
 		//   patches about a tenth darker and paler than the paint, fixed on the aircraft, and bare metal in small specks
 		//   where its file says the paint is worn. The far copies keep the plain ink.
 		{ TEXT("flyPlaneWorn"), TEXT("Worn paint on aircraft"), TEXT("In the battle in the air, the aircraft near you wear paint that has seen service: soft patches a little darker and paler than the paint, and bare metal showing in small specks along leading edges and walkways. Off: every aircraft one even colour a paint."), TEXT("TheaterAirNoPlaneWorn"), false, TEXT("TheaterAirPlaneWorn") },
+		// (The finer bombers and attack aircraft, 15 December 2026, release 2, AIR-SCENE.md item 100: Brian, "use blender of
+		// whatever you need to help improving the graphics to make it look even more realistic". The modeller's newer
+		// He 111, Ju 87 Stuka, Il-2 Sturmovik and plain twin-engined bomber (Content/Models/He111Fine.json, StukaFine.json,
+		// SturmovikFine.json, BomberFine.json, brought in and mended by Tools/planes_fine.py) drawn in place of today's four,
+		// as the finer B-17 is (row b17Fine): in the air battles, every nation's stand-in bomber among them, and in the land
+		// battle's air strikes (their far forms). Looks only: nothing the rules count reads it. Its key begins "fly" so that
+		// FLandLive::Start passes it over; the air battle reads it once as it starts (AAirBattle::PlanesFineRead), at most
+		// -TheaterAirPlanesFineNear=N (8) of their close-up shapes made a battle; never sent to the land rules.)
+		{ TEXT("flyPlanesFine"), TEXT("Finer bombers and attack aircraft"), TEXT("The He 111, the Stuka, the Sturmovik and the plain twin-engined bomber that stands in for a country's own are drawn from the modeller's newer, finer models: their panel lines, rivets, cockpits and engines close to, in their own paint, in the air battles and in the land battle's air strikes. Off: today's simpler four."), TEXT("TheaterAirNoPlanesFine"), false, TEXT("TheaterAirPlanesFine") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the

@@ -2245,7 +2245,8 @@
     "He 111",
     "He 111H",
     "He 111H-6",
-    "Heinkel"
+    "Heinkel",
+    "He111Fine"
    ],
    "nation": "GER",
    "role": "medium bomber",
@@ -2602,7 +2603,8 @@
     "Ju 87",
     "Ju 87B",
     "Ju 87B-2",
-    "Ju 87D"
+    "Ju 87D",
+    "StukaFine"
    ],
    "nation": "GER",
    "role": "dive bomber",
@@ -7203,7 +7205,8 @@
     "Il-2",
     "Il2",
     "Il-2M",
-    "Il-2M3"
+    "Il-2M3",
+    "SturmovikFine"
    ],
    "nation": "SOV",
    "role": "attack",
@@ -9153,7 +9156,8 @@
    "key": "Bomber",
    "names": [
     "Bomber",
-    "Twin-engined bomber"
+    "Twin-engined bomber",
+    "BomberFine"
    ],
    "nation": "",
    "role": "medium bomber",

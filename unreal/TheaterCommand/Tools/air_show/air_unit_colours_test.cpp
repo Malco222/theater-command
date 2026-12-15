@@ -71,6 +71,8 @@ namespace
 			{ "Bomber", { false, 2, 1 } },
 			// (the finer B-17, Content/Models/B17Fine.json, the Battle rules card's "Finer B-17": four engines, one fin)
 			{ "B17Fine", { false, 4, 1 } },
+		// (the finer bombers and attack aircraft, row flyPlanesFine: the modeller's newer He 111, Stuka, Sturmovik and plain bomber)
+		{ "He111Fine", { false, 2, 1 } }, { "StukaFine", { false, 1, 1 } }, { "SturmovikFine", { false, 1, 1 } }, { "BomberFine", { false, 2, 1 } },
 		};
 		return E;
 	}
