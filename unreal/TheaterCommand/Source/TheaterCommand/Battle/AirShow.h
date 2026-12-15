@@ -618,6 +618,7 @@ namespace AirShow
 		int StrikesDropped = 0;            // strikes not drawn, an aircraft already going down being in the way
 		int StrikesWide = 0;               // strikes not drawn, the aircraft having turned out of the rounds' way while they flew
 		int HitsToFlak = 0, FlakStrikes = 0; // hits survived and bombers put out of their box by flak; the splinters drawn on them
+		int HitsUnderShips = 0;              // (SetShipFlak) of those, hits with a ship's light guns laid on the plane as it is struck
 		int FlakKillsShown = 0;              // (SetFlakHits) losses to flak whose shell was drawn hitting: the burst off the part, its splinters
 		int FlakFalls = 0, FlakFallsToShips = 0; // falls begun that the battle gave to flak; those a ship's guns were seen to bring down
 		int HitsToNobody = 0;              // hits survived that nothing was firing to make: the mark shows, no strike is drawn
@@ -997,6 +998,28 @@ namespace AirShow
 		 */
 		void SetBoxApart(bool bOn) { bBoxApart = bOn; }
 		bool BoxApart() const { return bBoxApart; }
+		/**
+		 * "Ships throw up a wall of anti-aircraft fire" (release 2, pass 3 of 15 December 2026; Brian: "when the torpedo or
+		 * dive bombers are going after a ship have tons of anti aircraft gun flak like real like"). On, while a dive bomber or
+		 * a torpedo plane is on its run at a ship (Role::Dive, its Target a ship), the ships' guns show what their bearing
+		 * batteries really fire (ShipGuns::Gunnery::bWall: bounded by its WallRoundsMost rounds a second, WallBurstsMost
+		 * bursts hanging, WallStreamsMost streams, the most attacked and nearest ships first, the rest thinned evenly); a
+		 * burst farther than ShipFlakFarM from the eye is laid as the kit's cheaper far burst ("heavy_far", the same burst in
+		 * fewer lobes; the kit bursts it as "heavy" without the row's overlay); the splash wall ahead of a torpedo plane rises
+		 * as a 5-inch shell's column (Splash "wall"), spent rounds pock the sea about the ships (Splash "pock", Size 1), and a
+		 * hit the battle gives the ships' guns has the nearest ship's streams laid on the plane as it is struck
+		 * (Gunnery::Hurt). Looks only: the ships' gunnery has its own dice, so who falls, when and where, and every other
+		 * effect stay the battle's and the show's as they were. Off here (every test and probe as it was, to the byte); the air
+		 * battle sets it from the Battle rules card's row "flyShipFlak".
+		 */
+		void SetShipFlak(bool bOn) { bShipFlak = bOn; }
+		bool ShipFlak() const { return bShipFlak; }
+		double ShipWallRoundsMost() const { return Gunners.WallRoundsMost; }
+		int ShipWallBurstsMost() const { return Gunners.WallBurstsMost; }
+		int ShipWallStreamsMost() const { return Gunners.WallStreamsMost; }
+		int ShipWallSplashMost() const { return Gunners.WallSplashMost; }
+		double ShipWallPockMost() const { return Gunners.WallPockMost; }
+		double ShipFlakFarM = 2500.0;
 		double ApartM = 40.0 * 0.3048, ApartMost = 40.0, ApartLookS = 3.0, StragLookS = 8.0, StragAsideMost = 8.0, StragApartM = 60.0 * 0.3048;
 		double AsideLookS = 8.0, AsideMost = 8.0, AsideFloorM = 60.0, AsideApartM = 50.0 * 0.3048;
 		double PathSpan = 0.5, RollDamping = 0.7;
@@ -1611,6 +1634,7 @@ namespace AirShow
 		bool bFlakHits = false;              // (SetFlakHits)
 		bool bNoStall = false;               // (SetNoStall)
 		bool bBoxApart = false;             // (SetBoxApart)
+		bool bShipFlak = false;             // (SetShipFlak)
 		long PilotSteps = 0;                 // the pilots' steps flown so far (Craft::PlaceStep)
 		bool bGunLine = true;                // (SetGunLine: on for everyone, a fault mended; off only in a test)
 		/** (SetGunLine) The bursts a gunner handed back, a friend in his line: their Moments, ended so, do not keep the
