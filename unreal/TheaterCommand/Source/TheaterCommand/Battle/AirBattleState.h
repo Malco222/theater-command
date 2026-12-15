@@ -127,6 +127,10 @@ struct FAirBattleState
 	/** "Tracers as thin sparks" (flyTracerLook, battle-fx-air-tracers.json; Brian's item 27 of 11 December 2026, pass 2):
 	 * read and laid as those three are. Off, the kits' recipe as it was, to the byte. */
 	bool bTracerLook = false;
+	/** "Ships throw up a wall of anti-aircraft fire" (flyShipFlak, battle-fx-air-shipflak.json and the flight core's
+	 * Show::SetShipFlak; Brian, 15 December 2026, pass 3): read in ShipFlakRead as a battle opens, laid in Open after the
+	 * rows above. Off, the kits' recipe and the flight core as they were, to the byte. */
+	bool bShipFlak = false;
 	/** With it on, where the player's wheel or trackpad has asked his zoom to go (AAirBattle::Zoom; -1 nowhere, the zoom
 	 * at rest) and the speed of its logarithm a second on its way there (AirDesk::Overview::ZoomEase, in AimEye). */
 	double ZoomWant = -1.0, ZoomVel = 0.0;

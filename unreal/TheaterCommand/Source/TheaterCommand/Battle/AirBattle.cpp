@@ -822,6 +822,28 @@ static void BoxApartRead(AirShow::Show& Show)
 	}
 }
 
+// (release 2, pass 3 of 15 December 2026: Brian, "when the torpedo or dive bombers are going after a ship have tons of
+// anti aircraft gun flak like real like") The Battle rules card's "Ships throw up a wall of anti-aircraft fire" (FLandLive's
+// rule "flyShipFlak"; -TheaterAirShipFlak on, -TheaterAirNoShipFlak off), read once as a battle opens into
+// AirShow::Show::SetShipFlak (the ships' gunnery shows what the bearing batteries fire while dive and torpedo bombers
+// are on their runs, within its bounds) and S.bShipFlak (Open lays battle-fx-air-shipflak.json over both kits: the far
+// burst, the far ships' small red tracers). Looks only: the ships' gunnery has its own dice. Said in the log only when on.
+static bool ShipFlakOn()
+{
+	return FLandLive::RuleNow(TEXT("flyShipFlak"));
+}
+
+static void ShipFlakRead(FAirBattleState& S)
+{
+	S.bShipFlak = ShipFlakOn();
+	S.Show.SetShipFlak(S.bShipFlak);
+	if (S.bShipFlak)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Ships throw up a wall of anti-aircraft fire\" (flyShipFlak) on: while dive and torpedo bombers are on their runs, the heavy rounds the batteries fire shown up to %.0f a second and %d bursts hanging (past %.0f m from the eye as heavy_far), %d light streams, %d splashes of the splash wall, %.0f spent rounds a second; battle-fx-air-shipflak.json laid over the kits."),
+			S.Show.ShipWallRoundsMost(), S.Show.ShipWallBurstsMost(), S.Show.ShipFlakFarM, S.Show.ShipWallStreamsMost(), S.Show.ShipWallSplashMost(), S.Show.ShipWallPockMost());
+	}
+}
+
 // (Brian, 11 December 2026, after a raid of the 3D bombers: "I want there to be dramatic explosions and planes being shot
 // down", "i never saw flak shoot down a plane or do any damage", "the fire from the machine guns didn't look that real",
 // "see the shell casings fall out of the machine guns") The Battle rules card's rows that change only what is shown,
@@ -1095,6 +1117,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	GunLineSay(S.Show);
 	FormationSay(S.Show);
 	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
+	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
 	LogBombRun(S.Show);
 	ShowRowsRead(S);
@@ -1186,6 +1209,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	GunLineSay(S.Show);
 	FormationSay(S.Show);
 	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
+	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
 	LogBombRun(S.Show);
 	ShowRowsRead(S);
@@ -1519,6 +1543,10 @@ bool AAirBattle::Open(const FString& Why)
 		if (S.bTracerLook)
 		{
 			Kit.LayOver(TEXT("battle-fx-air-tracers.json")); // ("Tracers as thin sparks", flyTracerLook)
+		}
+		if (S.bShipFlak)
+		{
+			Kit.LayOver(TEXT("battle-fx-air-shipflak.json")); // ("Ships throw up a wall of anti-aircraft fire", flyShipFlak)
 		}
 	};
 	LayRows(*Effects);
@@ -7915,7 +7943,8 @@ void AAirBattle::PlayEffects()
 			if (FBattleEffects* Kit = GroundKit())
 			{
 				// (a ditching, a glide on to the sea under control: a skip and spray, never a bomb's column)
-				Kit->ShellOfSize(At, E.What == "ditch" ? TEXT("light") : E.Size >= 8.0 ? TEXT("bomb250") : E.Size >= 3.0 ? TEXT("light") : TEXT("grenade"), TEXT("water"));
+				// (flyShipFlak: the splash wall's 5-inch shells, "wall", a 105 to 127 mm shell's column)
+				Kit->ShellOfSize(At, E.What == "ditch" ? TEXT("light") : E.What == "wall" ? TEXT("how105") : E.Size >= 8.0 ? TEXT("bomb250") : E.Size >= 3.0 ? TEXT("light") : TEXT("grenade"), TEXT("water"));
 			}
 			break;
 		case AirShow::FxKind::Crash:
