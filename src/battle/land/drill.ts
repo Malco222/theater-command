@@ -5357,12 +5357,18 @@ export class Drill {
     return [Math.round((a - 0.5) * 160) / 100, Math.round(h * 100) / 100];
   }
 
-  /** Puts a round in the list, and its scar on what it struck (kept to the end, the first DR.rounds.marks of them). */
+  /**
+   * Puts a round in the list, and its scar on what it struck (kept to the end, the first DR.rounds.marks of them). A hole
+   * (a round that went in, the killing one above all) always shows: with the list full it takes the place of the oldest
+   * scar that is not a hole (else of the oldest hole), so a tank knocked out after many hits still shows where the shell
+   * that killed her went in (HITS-8).
+   */
   private book(r: Round, v?: Man, mark?: Mark[3]): void {
     const snp = r.by !== undefined ? this.b.unit(r.by) : undefined;
     this.shots.push({ ...r, n: ++this.fired, ...(snp?.team === 'snp' ? { sn: 1 as const, ...(snp.hid ? { hd: 1 as const } : {}) } : {}) });
     if (v && mark && r.fc && r.u !== undefined && r.h !== undefined) {
       const mk = (v.marks ??= []);
+      if (mark === 'hole' && mk.length >= DR.rounds.marks) { const i = mk.findIndex((x) => x[3] !== 'hole'); mk.splice(i >= 0 ? i : 0, 1); }
       if (mk.length < DR.rounds.marks) mk.push([r.fc, r.u, r.h, mark, Math.round(r.l * 10) / 10]);
     }
   }
