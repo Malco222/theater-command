@@ -330,8 +330,24 @@ bool ALandBattle::TickLiveOpening(float DeltaSeconds)
 		}
 		Hedges += TEXT("]");
 		Gates += TEXT("]");
-		Live->Field(Hedges, Gates);
-		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d hedge lines and %d gateways handed to the rules (%d KB)"), Lines, Ways, (Hedges.Len() + Gates.Len()) / 1024);
+		// (and the houses and stone walls as laid, for the drawn men only: they stand and walk clear of them; the rules'
+		// fight knows nothing of them. Land fix 15 Dec, GROUND-5 and GROUND-13: men, lorries and a gun's crew were drawn
+		// standing inside a house or a wall)
+		FString Solids = TEXT("[");
+		int32 Boxes = 0;
+		if (S.Field)
+		{
+			for (const LandField::SolidBox& B : S.Field->Solids())
+			{
+				if (!(B.Long > 0.0) || !(B.Deep > 0.0)) continue;
+				Solids += FString::Printf(TEXT("%s{\"x\":%.2f,\"y\":%.2f,\"yaw\":%.4f,\"long\":%.2f,\"deep\":%.2f%s}"), Boxes ? TEXT(",") : TEXT(""),
+					B.X, B.Y, B.Yaw, B.Long, B.Deep, B.bWall ? TEXT(",\"wall\":true") : TEXT(""));
+				++Boxes;
+			}
+		}
+		Solids += TEXT("]");
+		Live->Field(Hedges, Gates, Solids);
+		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d hedge lines, %d gateways and %d houses' and walls' boxes handed to the rules (%d KB)"), Lines, Ways, Boxes, (Hedges.Len() + Gates.Len() + Solids.Len()) / 1024);
 	}
 	return true;
 }

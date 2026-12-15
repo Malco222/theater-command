@@ -17,8 +17,17 @@ if command -v clang++ >/dev/null 2>&1; then
   clang++ -std=c++20 -O2 -Wall -Wextra -Wshadow -Wunreachable-code-aggressive -Werror -I"$SRC" "$HERE/land_live_test.cpp" $CORES -o "$OUT/land_live_test_clang"
 fi
 STATUS=0
+# (land fix 15 Dec, TESTS-5: the battles are fought with the stretcher bearers off, as the game ships them (the
+# bearers row is off for its get-up fault: a light case who rises in the rules is never stood up again on the screen),
+# so this test, men.sh and kit.sh test what he plays. LAND_LIVE_BEARERS=1 fights them with the bearers, as before. A
+# folder fought the other way is fought again.)
+export LAND_LIVE_BEARERS="${LAND_LIVE_BEARERS:-0}"
 run() {
-  if [ ! -f "$OUT/$1/deltas.jsonl" ] || [ -n "${LAND_LIVE_FIGHT:-}" ]; then node "$OUT/land-live-deltas.mjs" "$OUT/$1" "${@:2}"; fi
+  local WANT="bearers=$LAND_LIVE_BEARERS switches=${LAND_LIVE_SWITCHES:-}"
+  if [ ! -f "$OUT/$1/deltas.jsonl" ] || [ -n "${LAND_LIVE_FIGHT:-}" ] || [ "$(cat "$OUT/$1/fought-with" 2>/dev/null)" != "$WANT" ]; then
+    node "$OUT/land-live-deltas.mjs" "$OUT/$1" "${@:2}"
+    echo "$WANT" > "$OUT/$1/fought-with"
+  fi
   "$OUT/land_live_test" "$OUT/$1" || STATUS=1
 }
 if [ "$#" -gt 0 ]; then run one "$@"; else

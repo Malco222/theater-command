@@ -10,7 +10,7 @@
 // The game calls these by name through the global object TC (this engine's own; the campaign's TC is another):
 //
 //   TC.landPieces()                        -> [{ key, title, date, att, def, seeds }]: the set pieces that can be fought
-//   TC.landStart(key, seed, { me, setup, platoons, staff, radio, relief, rider, cutters, smoke, bocage, phones, bearers, patrol, captured, worn, mud, scars, blast, escort, trucks, mech, spg, td, cars, aa, light, life, hatches, seasoned, leaders, tankmind, tankmg, pierce, sight, exits, teamwork, japan, snipers, ownkit }) -> the recording's header: the field, the blocks,
+//   TC.landStart(key, seed, { me, setup, platoons, staff, radio, relief, rider, cutters, smoke, bocage, phones, bearers, patrol, captured, worn, mud, scars, blast, escort, trucks, mech, spg, td, cars, aa, light, life, hatches, seasoned, leaders, tankmind, tankmg, pierce, sight, exits, teamwork, fallen, japan, snipers, ownkit }) -> the recording's header: the field, the blocks,
 //                                             the sky, and the setup room when the player deploys first. me 'att' | 'def'
 //                                             | null (a film). staff and radio (direct command) are on unless false
 //   TC.landStartTicket(look, opts)         -> the same header for a campaign battle (release 2, switched): the campaign's
@@ -43,10 +43,12 @@
 //   TC.landCanPlace(id, x, y)              -> { ok, why }: whether a block may stand there in the setup step
 //   TC.landPlace(id, x, y, face)           -> { ok, why }: places it; the next delta starts the men again (reset)
 //   TC.landBegin()                         -> { ok }: ends the setup step; the clock runs
-//   TC.landHedges(hedges, gates)           -> { ok, hedges, gates }: the 3D field's hedge lines [{ kind, points: [[x, y], ...] }]
+//   TC.landHedges(hedges, gates, solids)   -> { ok, hedges, gates, solids }: the 3D field's hedge lines [{ kind, points: [[x, y], ...] }]
 //                                             and gateways [{ x, y, yaw, width, kind: 'gate' }], metres from the field's
 //                                             south-west corner, before the clock runs (false after): a block on a hedge
-//                                             line hides as in woods, and the men on foot go through the gates
+//                                             line hides as in woods, and the men on foot go through the gates; and its
+//                                             houses' and stone walls' boxes [{ x, y, yaw, long, deep, wall? }], for the
+//                                             drawn men only (they stand and walk clear of them; the fight never reads them)
 //   TC.landEnd()                           -> { over }: lets the battle go
 //
 // Nothing here decides anything about the fight.
@@ -57,6 +59,7 @@ import type { LandPlace } from '../../../src/battle/land/field';
 import { PIECES } from '../../../src/battle/land/pieces';
 import { ownTeamsLook } from '../../../src/battle/land/own-teams';
 import type { Gate, Hedge } from '../../../src/battle/land/sim';
+import type { Solid } from '../../../src/battle/land/drill';
 
 let live: LiveBattle | null = null;
 
@@ -76,12 +79,12 @@ function need(): LiveBattle {
     }));
   },
 
-  landStart(key: string, seed?: number | null, opts?: { me?: Side | null; setup?: boolean; platoons?: boolean; staff?: boolean; radio?: boolean; hide?: boolean; armour?: boolean; names?: boolean; relief?: boolean; rider?: boolean; cutters?: boolean; smoke?: boolean; bocage?: boolean; phones?: boolean; bearers?: boolean; patrol?: boolean; captured?: boolean; worn?: boolean; mud?: boolean; scars?: boolean; wrecks?: boolean; blast?: boolean; escort?: boolean; trucks?: boolean; mech?: boolean; spg?: boolean; td?: boolean; cars?: boolean; aa?: boolean; light?: boolean; life?: boolean; hatches?: boolean; seasoned?: boolean; leaders?: boolean; tankmind?: boolean; tankmg?: boolean; pierce?: boolean; sight?: boolean; exits?: boolean; teamwork?: boolean; japan?: boolean; snipers?: boolean; ownkit?: boolean } | null) {
+  landStart(key: string, seed?: number | null, opts?: { me?: Side | null; setup?: boolean; platoons?: boolean; staff?: boolean; radio?: boolean; hide?: boolean; armour?: boolean; names?: boolean; relief?: boolean; rider?: boolean; cutters?: boolean; smoke?: boolean; bocage?: boolean; phones?: boolean; bearers?: boolean; patrol?: boolean; captured?: boolean; worn?: boolean; mud?: boolean; scars?: boolean; wrecks?: boolean; blast?: boolean; escort?: boolean; trucks?: boolean; mech?: boolean; spg?: boolean; td?: boolean; cars?: boolean; aa?: boolean; light?: boolean; life?: boolean; hatches?: boolean; seasoned?: boolean; leaders?: boolean; tankmind?: boolean; tankmg?: boolean; pierce?: boolean; sight?: boolean; exits?: boolean; teamwork?: boolean; fallen?: boolean; japan?: boolean; snipers?: boolean; ownkit?: boolean } | null) {
     live = livePiece(key, seed ?? undefined, {
       me: opts?.me ?? null, setup: !!opts?.setup, platoons: opts?.platoons !== false, staff: opts?.staff !== false, radio: opts?.radio !== false,
       hide: opts?.hide !== false, armour: opts?.armour !== false, names: opts?.names !== false, relief: opts?.relief !== false, rider: opts?.rider !== false,
       cutters: opts?.cutters !== false, smoke: opts?.smoke !== false, bocage: !!opts?.bocage,
-      phones: opts?.phones !== false, bearers: opts?.bearers !== false, teams: (opts as { teams?: boolean } | null | undefined)?.teams === true, facing: (opts as { facing?: boolean } | null | undefined)?.facing === true, stand: (opts as { stand?: boolean } | null | undefined)?.stand === true, patrol: opts?.patrol !== false, captured: opts?.captured !== false, worn: opts?.worn !== false, mud: opts?.mud !== false, scars: opts?.scars !== false, wrecks: opts?.wrecks !== false, blast: opts?.blast === true, escort: opts?.escort === true, trucks: opts?.trucks === true, mech: opts?.mech === true, spg: opts?.spg === true, td: opts?.td === true, cars: opts?.cars === true, aa: opts?.aa === true, light: opts?.light === true, life: opts?.life === true, hatches: opts?.hatches === true, seasoned: opts?.seasoned === true, leaders: opts?.leaders === true, tankmind: opts?.tankmind === true, tankmg: opts?.tankmg === true, pierce: opts?.pierce === true, sight: opts?.sight === true, exits: opts?.exits === true, teamwork: opts?.teamwork === true, japan: opts?.japan === true, snipers: opts?.snipers === true,
+      phones: opts?.phones !== false, bearers: opts?.bearers !== false, teams: (opts as { teams?: boolean } | null | undefined)?.teams === true, facing: (opts as { facing?: boolean } | null | undefined)?.facing === true, stand: (opts as { stand?: boolean } | null | undefined)?.stand === true, patrol: opts?.patrol !== false, captured: opts?.captured !== false, worn: opts?.worn !== false, mud: opts?.mud !== false, scars: opts?.scars !== false, wrecks: opts?.wrecks !== false, blast: opts?.blast === true, escort: opts?.escort === true, trucks: opts?.trucks === true, mech: opts?.mech === true, spg: opts?.spg === true, td: opts?.td === true, cars: opts?.cars === true, aa: opts?.aa === true, light: opts?.light === true, life: opts?.life === true, hatches: opts?.hatches === true, seasoned: opts?.seasoned === true, leaders: opts?.leaders === true, tankmind: opts?.tankmind === true, tankmg: opts?.tankmg === true, pierce: opts?.pierce === true, sight: opts?.sight === true, exits: opts?.exits === true, teamwork: opts?.teamwork === true, fallen: opts?.fallen === true, japan: opts?.japan === true, snipers: opts?.snipers === true,
       ownkit: opts?.ownkit === true,
     });
     return live.header();
@@ -94,7 +97,7 @@ function need(): LiveBattle {
    */
   landStartTicket(
     ticketOrLook: FieldTicket<LandPlace> | { ticket: FieldTicket<LandPlace>; live?: Partial<LiveOpts> & { latLon?: [number, number] } },
-    opts?: { me?: Side | null; setup?: boolean; platoons?: boolean; staff?: boolean; radio?: boolean; hide?: boolean; armour?: boolean; names?: boolean; relief?: boolean; rider?: boolean; cutters?: boolean; smoke?: boolean; bocage?: boolean; phones?: boolean; bearers?: boolean; patrol?: boolean; captured?: boolean; worn?: boolean; mud?: boolean; scars?: boolean; wrecks?: boolean; wet?: boolean; blast?: boolean; escort?: boolean; trucks?: boolean; mech?: boolean; spg?: boolean; td?: boolean; cars?: boolean; aa?: boolean; light?: boolean; life?: boolean; hatches?: boolean; seasoned?: boolean; leaders?: boolean; tankmind?: boolean; tankmg?: boolean; pierce?: boolean; sight?: boolean; exits?: boolean; teamwork?: boolean; japan?: boolean; island?: boolean; snipers?: boolean; ownkit?: boolean; fog?: boolean; seen?: number[]; designYears?: Record<string, number>; kitYears?: Record<string, number>; sky?: LiveSky; latLon?: [number, number] } | null,
+    opts?: { me?: Side | null; setup?: boolean; platoons?: boolean; staff?: boolean; radio?: boolean; hide?: boolean; armour?: boolean; names?: boolean; relief?: boolean; rider?: boolean; cutters?: boolean; smoke?: boolean; bocage?: boolean; phones?: boolean; bearers?: boolean; patrol?: boolean; captured?: boolean; worn?: boolean; mud?: boolean; scars?: boolean; wrecks?: boolean; wet?: boolean; blast?: boolean; escort?: boolean; trucks?: boolean; mech?: boolean; spg?: boolean; td?: boolean; cars?: boolean; aa?: boolean; light?: boolean; life?: boolean; hatches?: boolean; seasoned?: boolean; leaders?: boolean; tankmind?: boolean; tankmg?: boolean; pierce?: boolean; sight?: boolean; exits?: boolean; teamwork?: boolean; fallen?: boolean; japan?: boolean; island?: boolean; snipers?: boolean; ownkit?: boolean; fog?: boolean; seen?: number[]; designYears?: Record<string, number>; kitYears?: Record<string, number>; sky?: LiveSky; latLon?: [number, number] } | null,
   ) {
     // (release 2, the Battle rules card's "teams", off unless true: every infantry force of a campaign battle with its
     // own machine-gun and mortar battalions, cut from its own share and its own men: src/battle/land/own-teams.ts.
@@ -117,7 +120,7 @@ function need(): LiveBattle {
       me: o.me ?? null, setup: !!o.setup, platoons: o.platoons !== false, staff: o.staff !== false, radio: o.radio !== false,
       hide: o.hide !== false, armour: o.armour !== false, names: o.names !== false, relief: o.relief !== false, rider: o.rider !== false,
       cutters: o.cutters !== false, smoke: o.smoke !== false, bocage: !!o.bocage,
-      phones: o.phones !== false, bearers: o.bearers !== false, teams: (o as { teams?: boolean }).teams === true, facing: (o as { facing?: boolean }).facing === true, stand: (o as { stand?: boolean }).stand === true, patrol: o.patrol !== false, captured: o.captured !== false, worn: o.worn !== false, mud: o.mud !== false, scars: o.scars !== false, wrecks: o.wrecks !== false, wet: o.wet !== false, blast: o.blast === true, escort: o.escort === true, trucks: o.trucks === true, mech: o.mech === true, spg: o.spg === true, td: o.td === true, cars: o.cars === true, aa: o.aa === true, light: o.light === true, life: o.life === true, hatches: o.hatches === true, seasoned: o.seasoned === true, leaders: o.leaders === true, tankmind: o.tankmind === true, tankmg: o.tankmg === true, pierce: o.pierce === true, sight: o.sight === true, exits: o.exits === true, teamwork: o.teamwork === true, japan: o.japan === true, island: o.island === true, snipers: o.snipers === true,
+      phones: o.phones !== false, bearers: o.bearers !== false, teams: (o as { teams?: boolean }).teams === true, facing: (o as { facing?: boolean }).facing === true, stand: (o as { stand?: boolean }).stand === true, patrol: o.patrol !== false, captured: o.captured !== false, worn: o.worn !== false, mud: o.mud !== false, scars: o.scars !== false, wrecks: o.wrecks !== false, wet: o.wet !== false, blast: o.blast === true, escort: o.escort === true, trucks: o.trucks === true, mech: o.mech === true, spg: o.spg === true, td: o.td === true, cars: o.cars === true, aa: o.aa === true, light: o.light === true, life: o.life === true, hatches: o.hatches === true, seasoned: o.seasoned === true, leaders: o.leaders === true, tankmind: o.tankmind === true, tankmg: o.tankmg === true, pierce: o.pierce === true, sight: o.sight === true, exits: o.exits === true, teamwork: o.teamwork === true, fallen: o.fallen === true, japan: o.japan === true, island: o.island === true, snipers: o.snipers === true,
       fog: !!o.fog, seen: o.seen ?? [], designYears: o.designYears ?? {}, ...(sky ? { sky } : {}),
       // (each army its own kit, the card's "ownkit": each nation's kit year by its own research, as the look carries it)
       ownkit: o.ownkit === true, ...(o.kitYears ? { kitYears: o.kitYears } : {}),
@@ -186,10 +189,12 @@ function need(): LiveBattle {
     return { ok: need().begin() };
   },
 
-  landHedges(hedges: Hedge[], gates?: Gate[] | null) {
+  landHedges(hedges: Hedge[], gates?: Gate[] | null, solids?: Solid[] | null) {
     const l = need();
+    // (the houses and walls first: for the drawn men only, so they go in whether or not the hedges are taken)
+    const boxes = Array.isArray(solids) ? l.solids(solids) : 0;
     const ok = Array.isArray(hedges) && l.hedges(hedges, Array.isArray(gates) ? gates : []);
-    return { ok, hedges: l.sim.hedges.length, gates: l.sim.gates.length };
+    return { ok, hedges: l.sim.hedges.length, gates: l.sim.gates.length, solids: boxes };
   },
 
   landResult() {

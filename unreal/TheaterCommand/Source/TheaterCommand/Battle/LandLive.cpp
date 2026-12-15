@@ -146,6 +146,11 @@ namespace
 		// then disapear". The drill's, looks only: a battle ends the same with it on or off (tests/land-exits). Off
 		// until a Mac off/on line and the art director pass it; -TheaterLandRuleExits turns it on for a run.)
 		{ TEXT("exits"), TEXT("Soldiers leave the field on foot"), TEXT("Men who run away keep running past the edge of the field, and the men of a unit that falls back are seen running to the rear until they are gone, instead of stopping where they stand and vanishing. Off: a unit that leaves the battle disappears where it is."), TEXT("TheaterLandNoExits"), false, TEXT("TheaterLandRuleExits") },
+		// (Wounded you can see, release 2: the land fix of 15 December (ODDS-11's drawn half; Brian's rule 1, "every hit
+		// shows on what it struck"). The drill's, looks only: with the stretcher bearers off, about three in four of the
+		// men who fall lie wounded, at one rate for every army (the rules' own killed share, at its mean). Off: every
+		// man who falls lies dead, as before; -TheaterLandNoFallen turns it off for a run.)
+		{ TEXT("fallen"), TEXT("Wounded you can see"), TEXT("Of the soldiers who fall, about three in four lie wounded where they fell, alive, moving and calling for help, as the records have it, the same in every army. Off: every soldier who falls lies dead."), TEXT("TheaterLandNoFallen"), false, TEXT("TheaterLandRuleFallen") },
 		// (Machine gun and mortar teams at work, release 2: Brian, 25 November 14:15Z, machine gun and mortar teams "lay down
 		// suppressing fire, such as the German MG 42 and the US machine gun". The drill's, looks only: where a team sets up,
 		// how its crew works the gun (number two at the feed, the NCO with his glasses, bearers running ammunition), bursts
@@ -738,9 +743,9 @@ void FLandLive::Begin()
 	if (Wake) Wake->Trigger();
 }
 
-void FLandLive::Field(const FString& HedgesJson, const FString& GatesJson)
+void FLandLive::Field(const FString& HedgesJson, const FString& GatesJson, const FString& SolidsJson)
 {
-	Requests.Enqueue({ TEXT("hedges"), TEXT("landHedges"), TEXT("[") + HedgesJson + TEXT(",") + GatesJson + TEXT("]"), FString() });
+	Requests.Enqueue({ TEXT("hedges"), TEXT("landHedges"), TEXT("[") + HedgesJson + TEXT(",") + GatesJson + TEXT(",") + SolidsJson + TEXT("]"), FString() });
 	if (Wake) Wake->Trigger();
 }
 

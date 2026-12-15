@@ -256,6 +256,12 @@ export class LandBattle implements BattleSim<LandUnit> {
    * Looks only: nothing in the fight reads them. Numbered -1, -2 and on, so no crater has a wreck's id.
    */
   craters: Zone[] = [];
+  /**
+   * Craters of shells whose drawn round is still in flight (the drawn men's flight, drill.ts shelled; land fix 15 Dec,
+   * HITS-5): each is laid as its shell lands, in the order they land, so the live picture and the battle read whole lay
+   * them alike. With no drill there is no flight and a crater is laid as it is fired. Looks only, as the craters are.
+   */
+  private cratersDue: { x: number; y: number; r: number; until: number; at: number; cal: NonNullable<Zone["cal"]> }[] = [];
   /** The player has been warned that their army is near breaking (ruling 226(3)). */
   private warned: Record<Side, boolean> = { att: false, def: false };
   /** Each army's bar, how near breaking it stands, as last judged: what a withdrawal after contact pays by (b474). */
@@ -2260,7 +2266,7 @@ export class LandBattle implements BattleSim<LandUnit> {
   // ---- The tick -----------------------------------------------------------------------------------------------------
 
   /** The squad brain, made the first time it is asked for (drill.ts). */
-  drillOn(opts?: { sections?: boolean; platoons?: boolean; book?: boolean; life?: boolean; hatches?: boolean; seasoned?: boolean; leaders?: boolean; tankmind?: boolean; tankmg?: boolean; exits?: boolean; teamwork?: boolean; scale?: boolean | number }): Drill {
+  drillOn(opts?: { sections?: boolean; platoons?: boolean; book?: boolean; life?: boolean; hatches?: boolean; seasoned?: boolean; leaders?: boolean; tankmind?: boolean; tankmg?: boolean; exits?: boolean; teamwork?: boolean; fallen?: boolean; scale?: boolean | number }): Drill {
     if (this.drill) return this.drill;
     const { scale, ...rest } = opts ?? {};
     // True: the battle's own N; a number: that N (a recording or a test that sets its own).
@@ -3112,7 +3118,16 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (this.cuts.length) this.openCuts();
     this.judge();
     this.tickM = null;
+    if (this.cratersDue.length) this.layCraters();
     this.drill?.step();
+  }
+
+  /** The craters of the shells landed by now (all of them as the battle ends), in the order they land (cratersDue). */
+  private layCraters(): void {
+    const due = this.cratersDue.filter((z) => this.over || z.at <= this.t + 1e-6).sort((a, b) => a.at - b.at);
+    if (!due.length) return;
+    this.cratersDue = this.cratersDue.filter((z) => !due.includes(z));
+    for (const z of due) this.craters.push({ id: -(this.craters.length + 1), kind: 'crater', x: z.x, y: z.y, r: z.r, until: z.until, at: z.at, cal: z.cal });
   }
 
   /**
@@ -3840,6 +3855,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (this.bearers) { this.wounded(t, before - t.str); t.figures = Math.min(had, t.figures); }
     const owed = (t.owed ??= {}), model = t.power0 / Math.max(1e-9, t.tray * t.str0);
     for (const [u, d] of from) owed[u.id] = (owed[u.id] ?? 0) + d;
+    // (the drawn men: who struck the block this step, so its men fall to the fire that is hitting it now; looks only)
+    if (from.length) this.drill?.blows(t.id, from);
     for (let k = t.figures; k < had; k++) {
       const w = t.kind === 'arm' ? this.wreck(t) : null;
       let by: LandUnit | undefined;
@@ -3864,7 +3881,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     let x: number, y: number;
     // With the men drawn (drill.ts), the shell lands on the man it costs, where he stands, and on the tank it knocks out
     // where she stands (at a post, she burns there: drill.ts wreckSpot); else at his place on the tray, or at her wreck.
-    const man = this.drill?.manAt(t.id, k);
+    const man = this.drill?.manAt(t.id, k, by.id);
     if (man) { x = Math.round(clamp(man[0], 2, this.field.w - 2) * 10) / 10; y = Math.round(clamp(man[1], 2, this.field.h - 2) * 10) / 10; }
     else if (w) { x = w.x; y = w.y; }
     else {
@@ -3878,10 +3895,15 @@ export class LandBattle implements BattleSim<LandUnit> {
     const ev: FieldEvent = { t: at, what: 'shell', text: '', x, y, cal, on: t.id, armour, ground, reach: REACH[cal] };
     if (this.known(by)) ev.by = by.id;
     this.events.push(ev);
-    this.drill?.shelled(x, y, by.id, t.id, k);
+    // (the drawn men: the shell bursts when the drawn round lands, its flight after it is fired; looks only, the rules
+    // took the model now either way)
+    const lands = this.drill?.shelled(x, y, by.id, t.id, k);
+    if (lands !== undefined) ev.t = lands;
     // On the ground it leaves its crater to the end of the fight; on armour, or in the river, none.
     if (!armour && !inRiver(ground)) {
-      this.craters.push({ id: -(this.craters.length + 1), kind: 'crater', x, y, r: CRATER[cal] / 2, until: this.ticket.limit, at, cal });
+      // (a shell whose drawn round is still in flight leaves its crater as it lands: layCraters)
+      if (lands !== undefined && lands > this.t + 1e-6) this.cratersDue.push({ x, y, r: CRATER[cal] / 2, until: this.ticket.limit, at: lands, cal });
+      else this.craters.push({ id: -(this.craters.length + 1), kind: 'crater', x, y, r: CRATER[cal] / 2, until: this.ticket.limit, at: lands ?? at, cal });
     }
   }
 
@@ -5210,6 +5232,8 @@ export class LandBattle implements BattleSim<LandUnit> {
    */
   private airHarm(id: number, d: number, w: number): void {
     const u = this.unit(id)!;
+    // (the drawn men: the planes struck it this step, so its men fall to the strafing run; looks only)
+    if (d > 0) this.drill?.airStruck(id, d);
     if (!this.led) { this.suffer(u, d, w, []); return; }
     const m = this.tickM?.get(id) ?? w;
     if (this.led.on.air) this.suffer(u, d, 1, [], false, false, m, w, { air: m });
