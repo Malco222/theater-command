@@ -57,7 +57,7 @@ import { setCrewOrder } from './bombers';
 import { sendHero } from './valour';
 import { contenders, dominating, keepPeace, startDomination, warDecided, whyNotDomination, worldBoard, worldWinner, type Decided, type WorldBoard } from './domination';
 import { fallenNations, liberationMonth, passingCard, passingsIn, standDown, type FallenRow, type PassingCard } from './liberation';
-import { armyCard, corpsCard, corpsSeen, type ArmyCard, type CorpsCard } from './armies';
+import { armyCard, corpsCard, corpsSeen, whyNotOrder, type ArmyCard, type CorpsCard } from './armies';
 export { FORT_NO_ORDERS, garrisonLine, whyNotOrder, whyNotOrderGarrison } from './armies';
 export { gunsLeftAlone } from './siege';
 import { corpsMood, type Mood } from './morale';
@@ -668,6 +668,27 @@ function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[]
     wide: chanceAt(band.hi) - chanceAt(band.lo) > 0.4, guess: Array.from({ length: 21 }, (_, i) => chanceAt(band.lo + ((band.hi - band.lo) * i) / 20)).reduce((s, x) => s + x, 0) / 21, narrow, cost,
     lines, face,
   };
+}
+
+/**
+ * Why orderAttack would refuse these corps' attack on a province, in plain words, or null if it would go in (the Japan
+ * playtest of 15 December 2026, finding 9: a refused attack said nothing). The same tests, in the same order. Read-only.
+ */
+export function whyNotAttackWith(g: Game, corps: Corps[], target: Region): string | null {
+  if (onEve(g)) return 'Not on the eve of war: no shot is fired until the war opens.';
+  if (g.human === null || current(g) !== g.human) return 'It is not your month.';
+  if (!corps.length) return 'Pick the corps to attack with first.';
+  const one = corps.length === 1, it = one ? corps[0].name : 'None of these corps';
+  const taking = corps.filter((c) => canOrder(g, c));
+  if (!taking.length) return (one ? whyNotOrder(g, corps[0]) : null) ?? (one ? `${it} takes no orders from you this month.` : `${it} takes orders from you this month.`);
+  const able = taking.filter((c) => c.ap > 0);
+  if (!able.length) return one ? `${it} has used its moves this month, and can attack again next month.` : 'They have used their moves this month, and can attack again next month.';
+  const next = able.filter((c) => g.regions[c.reg].nb.includes(target.id));
+  if (!next.length) return `${target.name} is not next to ${one ? it : 'any of them'}: a corps attacks only a province beside it.`;
+  const ok = jointForce(g, limitAttackers(g, jointForce(g, next, target), target), target);
+  if (!ok.length) return `None of them is at war with whoever holds ${target.name}.`;
+  if (!hostileUnits(g, target, ok[0].nat).length) return `No enemy troops stand at ${target.name}: march in to take it.`;
+  return whyNotAttack(g, target, ok[0].nat) || null;
 }
 
 export function orderAttack(g: Game, corps: Corps[], target: Region, fought?: number, field?: FieldBill): BattleReport | null {
