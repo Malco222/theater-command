@@ -1966,7 +1966,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   // The fortress rows (06:15Z (a)): the share of the defence whose works stand all round, against those the works do not face too.
   const allRound = served && !town && !opts.sally && fortRows(g) ? fortShare(g, defenders) : 0;
   let roundFaced = 0;
-  let A = 0, fortFaced = 0, armorShock = false, armorStuck = false, armorAlone = 0, aloneOver = 1, longest = 0, lineMul = 1, cold = false, coldDef = false, dugIn = 0;
+  let A = 0, fortFaced = 0, armorShock = false, armorStuck = false, armorAlone = 0, aloneOver = 1, longest = 0, lineMul = 1, lineGround = '', cold = false, coldDef = false, dugIn = 0;
   const sources = new Set<number>();
   for (const c of attackers) sources.add(c.reg);
   // Defenders with nowhere to fall back to: every way out is enemy ground or the attack itself.
@@ -2102,7 +2102,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     p *= techMul(g, c.nat, 'doctrine');
     if (opts.sea !== undefined) p *= opts.sea;
     const line = lineStrength(g, c);
-    if (line.mul < 1) { p *= line.mul; longest = Math.max(longest, line.length); lineMul = Math.min(lineMul, line.mul); }
+    if (line.mul < 1) { p *= line.mul; if (line.length > longest || !lineGround) lineGround = g.regions[c.reg].owner; longest = Math.max(longest, line.length); lineMul = Math.min(lineMul, line.mul); }
     if (wide) {
       const head = railheadOf(g, c);
       if (head.attack < 1) { p *= head.attack; roadA = Math.max(roadA, head.road); railA = Math.min(railA, head.attack); }
@@ -2494,7 +2494,11 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   }
   if (lineMul < 1) lines.push(attackers.some((c) => inDesert(g.regions[c.reg]))
     ? { label: 'Supply line', value: `Stretched over ${Math.round(longest)} regions of desert from the nearest working port`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until a port nearer the front is working` }
-    : { label: 'Supply line', value: `Stretched over ${Math.round(longest)} regions of Soviet railway`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until the track behind is relaid` });
+    // The wide gauge is the Soviet Union's alone; elsewhere (China's ground, ruling 221 L) it is the distance and the
+    // poor roads, and ground held a few months costs less as the line behind is mended (the playtest of 15 December 2026).
+    : EASTERN.deepOwners.includes(lineGround)
+      ? { label: 'Supply line', value: `Stretched over ${Math.round(longest)} regions of Soviet railway`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until the track behind is relaid` }
+      : { label: 'Supply line', value: `Stretched over ${Math.round(longest)} regions of poor roads and broken railway${g.nations[lineGround] ? ` in ${g.nations[lineGround].name}` : ''}`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until the roads and railways behind are mended` });
   if (railA < 1) lines.push({ label: 'Railhead', value: `Attackers as far as ${roadA} provinces by road beyond their nearest working railway`, effect: `Attack cut to as little as ${Math.round(railA * 100)}% until engineers bring the line forward` });
   if (railD < 1) lines.push({ label: 'Railhead', value: `Defenders as far as ${roadD} provinces by road beyond their nearest working railway`, effect: `Defence cut to as little as ${Math.round(railD * 100)}% until their line is relaid` });
   if (turned) lines.push(fewGuns
