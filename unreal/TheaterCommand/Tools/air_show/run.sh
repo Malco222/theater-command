@@ -430,6 +430,21 @@ if [ "${AIR_LOOKS_PICTURES:-}" = "1" ]; then
 else
   "$OUT/air_looks_test" "$SRC" "$ROOT/Content" || STATUS=1
 fi
+# ---- Close airscrews as film shows them (15 December 2026, release 2 pass 2 item 3: Brian's "close airscrews look
+# frozen", bremen-b17-10-dead-engine; the Battle rules card's flyPropFilm, Battle/AirLooks.h). air_prop_film_test: every
+# model's blades' cover, the film disc's veil, sweeps and tips, what is drawn each frame at 27, 30, 40 and 48 fps over
+# the overcast, the blue sky and the sea, the feathered blades with their tips, and the game's side read from its source
+# (off: every line of before, each once). AIR_PROP_FILM_PICTURES=1 for the frame sheets, the strobe chart and the finer
+# B-17 before and after in $OUT/propfilm (Tools/air_show/air_prop_film_pictures.py; needs PIL). ----
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_prop_film_test.cpp" "$SRC/Battle/AirLooks.cpp" "$SRC/Battle/AirScrew.cpp" -o "$OUT/air_prop_film_test"
+if [ "${AIR_PROP_FILM_PICTURES:-}" = "1" ]; then
+  mkdir -p "$OUT/propfilm"
+  "$OUT/air_prop_film_test" "$SRC" "$ROOT/Content" "$OUT/propfilm" || STATUS=1
+  python3 "$HERE/air_prop_film_pictures.py" "$OUT/propfilm" || STATUS=1
+else
+  "$OUT/air_prop_film_test" "$SRC" "$ROOT/Content" || STATUS=1
+fi
 # ---- The camera's rows (11 December 2026, the camera helper, branch air/camera: Brian's items 13, 14, 15 and 25; the
 # Battle rules card's flyPaceEase, flyNoStall, flyFollowKeep, flyClimbShot and flyLockOn, Battle/AirBattleCamera.cpp).
 # air_camera_test flies their plain C++ (AirDesk's PaceEase, KeepRide, NearestSquadron, GoneWords, Flyover::BeginClimb,

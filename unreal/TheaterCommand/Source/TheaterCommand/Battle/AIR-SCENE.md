@@ -2220,6 +2220,33 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    other aircraft carries no mark and is drawn as before. Test: air_prop_blur_test's "the blade marks mend" (the marks
    found before the row's test, the tips' paint inside it; fails on the old lines). The Mac's still to judge it: a close
    B-17 at the P48 nose-art eye, engines turning, no still red disc anywhere on her.
+95. **Close airscrews as film shows them** (release 2 pass 2 item 3, 15 December 2026, branch air2/props; Brian's Mac
+   still bremen-b17-10-dead-engine: a near B-17 with an engine out reads as frozen, as if every airscrew were stopped).
+   What the still shows: the only blades seen are the dead engines' (the log names engine 2; the Bremen record often
+   loses 2 and 3 together), AirParts::BladesOf's still blades, opaque near-black and sharp, which is right for a stopped,
+   feathered engine; the running engines' near discs (flyPropSoft's grey 46 at alpha 0.07 with thin 0.45 arcs) do not
+   show at all on the bright overcast under them (the eye was over the deck, 900 to 2,000 m, so the discs are drawn
+   after the clouds: their ink, not their sort). With no turning disc beside them, the still blades make the aircraft
+   look stopped. Row `flyPropFilm` ("Close airscrews as film shows them"; `-TheaterAirPropFilm`, `-TheaterAirNoPropFilm`;
+   a block of its own after `flyMarkFit` on the card; shipped ON in Release2Ship.cpp; looks only). On, each near
+   airscrew's disc is AirLooks::MakeFilmDisc in place of flyPropSoft's, DiscOf's or flyPropSpin's, and flyPropBlur's tip
+   arcs are not laid over it: a see-through veil as dark as the blades cover each ring (AirLooks::BladeCover, the
+   model's own blades measured, 39 of 39 within 0.02) through a print's contrast (FilmGamma 1.5), never over 0.36;
+   three soft sweeps, 0.8 to 1.6 times it in a raised cosine, where two blades' smears overlap in one frame (a 180 degree
+   shutter at 24 fps is open 1/48 s, and at 1,125 to 1,294 rpm her airscrew turns about 150 degrees in it, more than its
+   120 degree spacing); its tips' paint a ring (made linear for M_Highlight); no edge anywhere (the steepest step 0.055
+   between points 6 degrees apart, the soft disc's 0.19). It turns at the scene's ScrewTurns, 1.9 a second, as film's
+   strobe does: 22.8, 17.1 and 14.25 degrees a frame at 30, 40 and 48 fps, where the true turn, 125 to 260 degrees a
+   frame, would jump or freeze. A stopped, feathered engine's still blades are AirLooks::MakeFeathered: BladesOf's blades
+   point for point, cut at 0.934 of the radius so the tips wear their paint (the finer B-17's yellow), still and sharp.
+   The shapes, the far copies (past 300 m) and the dead, windmilling engines' slower turn are untouched. Development
+   word `-TheaterAirPropFilmStrength=` (1; 0 to 2.5, never past 0.9) darkens or lightens the veil for the Mac's eye.
+   The cloud test: Tools/air_show/air_prop_film_test.cpp in run.sh (AIR_PROP_FILM_PICTURES=1: the frame sheet, the
+   strobe chart and the finer B-17 before and after, Tools/air_show/air_prop_film_pictures.py). Unreal-only:
+   AirBattle.cpp (PropFilmOn, PlaneNear's disc and still blades, DrawSky's sort), AirBattle.h, AirBattleState.h,
+   LandLive.cpp, Release2Ship.cpp. Look for on the Mac: the dead-engine still again (the running engines a grey veil
+   with soft sweeps and a yellow ring, the stopped one's blades still with yellow tips, nothing near black), the
+   meeting over the overcast, a bomb run over blue sky, a Midway or Oahu fighter close; with the row off as before.
 64. **Oil and fuel at the hit, and contrails** (release 2; Brian, 26 November 2026: more of a film's dramatic detail in the
    battles). The scene side of two of the effects kit's air parts (the effects thread's fe0997e89, on its line
    d1e18fa5f: AirHit's Part, kit row `air_hit.spurt`; VapourMove and VapourStop, kit row `air_vapour`; both off in the
