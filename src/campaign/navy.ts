@@ -193,6 +193,12 @@ export interface FleetMove {
   /** A move of base: the province, what the harbour is called, and the sea it opens on. 'ally': the harbour may be an ally's. 'eve': read before the blow it is named with. */
   base?: string; port?: string; home?: string; ally?: boolean; eve?: boolean;
   /**
+   * A move by cause (release 2, America's patience: roused.ts): the row waits on this flag of the campaign's, in place
+   * of its date, and is read once, from the month the flag is raised. A navy its admirals run: a player who runs his navy
+   * himself bases his own fleets. Nothing raises the flag where that rule does not read, so such a row is then no row at all.
+   */
+  mark?: string;
+  /**
    * The far side (ruling 234(d)) in place of a base: the fleet spends that month at sea in this sea, though its
    * country is at peace, and is back at its base the month after (the Pacific Fleet's carriers in December 1941).
    * Player's and computer's alike: at peace nobody's fleet is his to send out. 'with': the great choice whose month
@@ -3570,6 +3576,20 @@ export function navalUpkeep(g: Game, nat: string): void {
   const out = new Map<number, number>();
   for (const m of NAVY.moves ?? []) {
     if (m.nat !== nat || (m.stops && !m.stops.includes(stopOf(g)))) continue;
+    if (m.mark !== undefined) {
+      // (A move by cause: the fleet is ordered to its new base the month the flag is up, and sails there as any fleet
+      // changes base: at once within a month's steaming, else on a voyage. Kept in the flags, so it is ordered once.)
+      const done = `moved:${m.mark}:${m.fleet}`;
+      if (g.flags[m.mark] === undefined || g.flags[done] !== undefined || byHand(g, nat, 'navy')) continue;
+      const f = named(m.fleet), r = m.base === undefined ? undefined : g.byName[m.base];
+      if (!f || !r || m.base === undefined || m.port === undefined || m.home === undefined) continue;
+      if (r.id === f.base) { g.flags[done] = g.turn; continue; }
+      if (!orderedTo(g, f, { base: m.base, port: m.port, home: m.home, words: m.words }, undefined, true)) continue;
+      g.flags[done] = g.turn;
+      // (A voyage's sailing is not told by the order itself: the news of it is the row's.)
+      if (inPassage(f)) headline(g, 'info', `${m.words}.`, nat);
+      continue;
+    }
     if (m.sea !== undefined) {
       // (The record's month at sea keeps the month of the choice it is named with, where that month is drawn.)
       const z = m.turn + moveSlide(g, m) === g.turn && peace(m.with?.split(':')[0]) ? zoneOf(g, m.sea) : -1;
