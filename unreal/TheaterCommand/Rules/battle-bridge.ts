@@ -443,8 +443,9 @@
 // Why an army broke (b496(2)): a large army breaks worn across its whole line, 13 in 100 of its power lost attacking,
 // 18 defending, while every block's card may still read Steady, so the field gives the numbers for the words that say
 // why. The words are the UI director's, and the field speaks them already: the 'broken' event's text is the break line
-// ("Your army breaks: it has lost about 13% of its men along the whole line, as much as an attack will pay before it is
-// called off, though every part of it was still steady."), the player's own 'nearBreak' text is the warning by what
+// ("Your army is spent: it has lost about 13% of its men along the whole line, as much as an attack will pay before it is
+// called off, though every part of it was still steady."; worn out, the battle ends how 'spent', half of it running,
+// 'rout': the land playtest's ODDS-10, billed alike), the player's own 'nearBreak' text is the warning by what
 // drives his bar, and after a rout over.lines[1] is the break line in the past, so the strength line is lines[2] and
 // pursuit goes after it. The bar's hover: "When a bar fills, that army breaks and leaves the field. It fills with the
 // men lost along the whole line, or with the share of it running or gone, whichever is nearer, so an army can break
@@ -509,7 +510,7 @@ import { GROUNDS, type LandPlace } from '../../../src/battle/land/field';
 import { cardKnows, fieldBill, landTicket, pursuitLine } from '../../../src/battle/land/ticket';
 import { LandBattle, type Gate, type Hedge } from '../../../src/battle/land/sim';
 import { calFor } from '../../../src/battle/land/shells';
-import { armourYear } from '../../../src/campaign/tech';
+import { armourYear, kitYear } from '../../../src/campaign/tech';
 import { staffOnly } from '../../../src/battle/land/offered';
 import { LAND, MOTION, type Kind } from '../../../src/battle/land/rules';
 import type { LandUnit } from '../../../src/battle/land/units';
@@ -689,15 +690,18 @@ const RUSH = 4;
  * the card's fog where it did not know the defence (b453), the corps it identified (b476(3)), each side's armour design
  * year (armourYear: looks only, the shells a tank is drawn firing).
  */
-export function liveOf(g: Game, t: FieldTicket<LandPlace>, look: { exact: boolean } | null): { fog: boolean; seen: number[]; designYears: Record<string, number> } {
+export function liveOf(g: Game, t: FieldTicket<LandPlace>, look: { exact: boolean } | null): { fog: boolean; seen: number[]; designYears: Record<string, number>; kitYears: Record<string, number> } {
   const fog = !!look && !look.exact;
-  const designYears: Record<string, number> = {};
+  const designYears: Record<string, number> = {}, kitYears: Record<string, number> = {};
   // (every nation with a force on the field: an ally's corps fights in its own nation's tanks)
   for (const nat of new Set([t.att.nat, t.def.nat, ...t.att.forces.map((f) => f.nat), ...t.def.forces.map((f) => f.nat)])) {
     const y = armourYear(g, nat);
     if (y) designYears[nat] = y;
+    // (each army its own kit, the Battle rules card's ownkit: its kit's year by its own research, never the calendar)
+    const k = kitYear(g, nat);
+    if (k) kitYears[nat] = k;
   }
-  return { fog, seen: fog ? [...cardKnows(g, t)] : [], designYears };
+  return { fog, seen: fog ? [...cardKnows(g, t)] : [], designYears, kitYears };
 }
 
 export function battleCalls(h: BattleHooks) {

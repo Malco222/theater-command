@@ -566,8 +566,13 @@ export interface BreakCause {
 /** How a battle ended. */
 export interface FieldResult {
   winner: Side;
-  /** 'rout': the loser's army broke. 'withdrew': the loser left the field. 'time': the clock ran out and the defender held. 'objective': the assault took or failed to take its ground. */
-  how: 'rout' | 'destroyed' | 'withdrew' | 'time' | 'objective';
+  /**
+   * 'rout': the loser's army broke, half of it running or gone. 'spent': it broke worn out along its line, the rest still
+   * standing: an attack called off, a defence giving up the ground (the land playtest's ODDS-10; billed as a break, as
+   * 'rout' is). 'withdrew': the loser left the field. 'time': the clock ran out and the defender held. 'objective': the
+   * assault took or failed to take its ground.
+   */
+  how: 'rout' | 'spent' | 'destroyed' | 'withdrew' | 'time' | 'objective';
   seconds: number;
   /** The share of each side's starting power that was lost (strength worn away; routed units count by what they lost). */
   lost: Record<Side, number>;

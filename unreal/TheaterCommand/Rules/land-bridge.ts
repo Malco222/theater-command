@@ -10,12 +10,12 @@
 // The game calls these by name through the global object TC (this engine's own; the campaign's TC is another):
 //
 //   TC.landPieces()                        -> [{ key, title, date, att, def, seeds }]: the set pieces that can be fought
-//   TC.landStart(key, seed, { me, setup, platoons, staff, radio, relief, rider, cutters, smoke, bocage, phones, bearers, patrol, captured, worn, mud, scars, blast, escort, trucks, mech, spg, td, cars, aa, light, life, hatches, seasoned, leaders, tankmind, tankmg, pierce, exits, teamwork, japan, snipers }) -> the recording's header: the field, the blocks,
+//   TC.landStart(key, seed, { me, setup, platoons, staff, radio, relief, rider, cutters, smoke, bocage, phones, bearers, patrol, captured, worn, mud, scars, blast, escort, trucks, mech, spg, td, cars, aa, light, life, hatches, seasoned, leaders, tankmind, tankmg, pierce, exits, teamwork, japan, snipers, ownkit }) -> the recording's header: the field, the blocks,
 //                                             the sky, and the setup room when the player deploys first. me 'att' | 'def'
 //                                             | null (a film). staff and radio (direct command) are on unless false
 //   TC.landStartTicket(look, opts)         -> the same header for a campaign battle (release 2, switched): the campaign's
 //                                             TC.battleLook answer as it stands ({ ticket, live: { fog, seen, designYears,
-//                                             sky, latLon } }) or a bare ticket, opts as landStart's (and any of live's, which they
+//                                             kitYears, sky, latLon } }) or a bare ticket, opts as landStart's (and any of live's, which they
 //                                             override); the last delta's over goes back to TC.battleSettleLand
 //   TC.landResult()                        -> { over }: the battle's result once it is over (null before), as the
 //                                             campaign's TC.battleSettleLand takes it; the battle is kept
@@ -76,12 +76,13 @@ function need(): LiveBattle {
     }));
   },
 
-  landStart(key: string, seed?: number | null, opts?: { me?: Side | null; setup?: boolean; platoons?: boolean; staff?: boolean; radio?: boolean; hide?: boolean; armour?: boolean; names?: boolean; relief?: boolean; rider?: boolean; cutters?: boolean; smoke?: boolean; bocage?: boolean; phones?: boolean; bearers?: boolean; patrol?: boolean; captured?: boolean; worn?: boolean; mud?: boolean; scars?: boolean; wrecks?: boolean; blast?: boolean; escort?: boolean; trucks?: boolean; mech?: boolean; spg?: boolean; td?: boolean; cars?: boolean; aa?: boolean; light?: boolean; life?: boolean; hatches?: boolean; seasoned?: boolean; leaders?: boolean; tankmind?: boolean; tankmg?: boolean; pierce?: boolean; exits?: boolean; teamwork?: boolean; japan?: boolean; snipers?: boolean } | null) {
+  landStart(key: string, seed?: number | null, opts?: { me?: Side | null; setup?: boolean; platoons?: boolean; staff?: boolean; radio?: boolean; hide?: boolean; armour?: boolean; names?: boolean; relief?: boolean; rider?: boolean; cutters?: boolean; smoke?: boolean; bocage?: boolean; phones?: boolean; bearers?: boolean; patrol?: boolean; captured?: boolean; worn?: boolean; mud?: boolean; scars?: boolean; wrecks?: boolean; blast?: boolean; escort?: boolean; trucks?: boolean; mech?: boolean; spg?: boolean; td?: boolean; cars?: boolean; aa?: boolean; light?: boolean; life?: boolean; hatches?: boolean; seasoned?: boolean; leaders?: boolean; tankmind?: boolean; tankmg?: boolean; pierce?: boolean; exits?: boolean; teamwork?: boolean; japan?: boolean; snipers?: boolean; ownkit?: boolean } | null) {
     live = livePiece(key, seed ?? undefined, {
       me: opts?.me ?? null, setup: !!opts?.setup, platoons: opts?.platoons !== false, staff: opts?.staff !== false, radio: opts?.radio !== false,
       hide: opts?.hide !== false, armour: opts?.armour !== false, names: opts?.names !== false, relief: opts?.relief !== false, rider: opts?.rider !== false,
       cutters: opts?.cutters !== false, smoke: opts?.smoke !== false, bocage: !!opts?.bocage,
       phones: opts?.phones !== false, bearers: opts?.bearers !== false, teams: (opts as { teams?: boolean } | null | undefined)?.teams === true, facing: (opts as { facing?: boolean } | null | undefined)?.facing === true, stand: (opts as { stand?: boolean } | null | undefined)?.stand === true, patrol: opts?.patrol !== false, captured: opts?.captured !== false, worn: opts?.worn !== false, mud: opts?.mud !== false, scars: opts?.scars !== false, wrecks: opts?.wrecks !== false, blast: opts?.blast === true, escort: opts?.escort === true, trucks: opts?.trucks === true, mech: opts?.mech === true, spg: opts?.spg === true, td: opts?.td === true, cars: opts?.cars === true, aa: opts?.aa === true, light: opts?.light === true, life: opts?.life === true, hatches: opts?.hatches === true, seasoned: opts?.seasoned === true, leaders: opts?.leaders === true, tankmind: opts?.tankmind === true, tankmg: opts?.tankmg === true, pierce: opts?.pierce === true, exits: opts?.exits === true, teamwork: opts?.teamwork === true, japan: opts?.japan === true, snipers: opts?.snipers === true,
+      ownkit: opts?.ownkit === true,
     });
     return live.header();
   },
@@ -93,7 +94,7 @@ function need(): LiveBattle {
    */
   landStartTicket(
     ticketOrLook: FieldTicket<LandPlace> | { ticket: FieldTicket<LandPlace>; live?: Partial<LiveOpts> & { latLon?: [number, number] } },
-    opts?: { me?: Side | null; setup?: boolean; platoons?: boolean; staff?: boolean; radio?: boolean; hide?: boolean; armour?: boolean; names?: boolean; relief?: boolean; rider?: boolean; cutters?: boolean; smoke?: boolean; bocage?: boolean; phones?: boolean; bearers?: boolean; patrol?: boolean; captured?: boolean; worn?: boolean; mud?: boolean; scars?: boolean; wrecks?: boolean; wet?: boolean; blast?: boolean; escort?: boolean; trucks?: boolean; mech?: boolean; spg?: boolean; td?: boolean; cars?: boolean; aa?: boolean; light?: boolean; life?: boolean; hatches?: boolean; seasoned?: boolean; leaders?: boolean; tankmind?: boolean; tankmg?: boolean; pierce?: boolean; exits?: boolean; teamwork?: boolean; japan?: boolean; island?: boolean; snipers?: boolean; fog?: boolean; seen?: number[]; designYears?: Record<string, number>; sky?: LiveSky; latLon?: [number, number] } | null,
+    opts?: { me?: Side | null; setup?: boolean; platoons?: boolean; staff?: boolean; radio?: boolean; hide?: boolean; armour?: boolean; names?: boolean; relief?: boolean; rider?: boolean; cutters?: boolean; smoke?: boolean; bocage?: boolean; phones?: boolean; bearers?: boolean; patrol?: boolean; captured?: boolean; worn?: boolean; mud?: boolean; scars?: boolean; wrecks?: boolean; wet?: boolean; blast?: boolean; escort?: boolean; trucks?: boolean; mech?: boolean; spg?: boolean; td?: boolean; cars?: boolean; aa?: boolean; light?: boolean; life?: boolean; hatches?: boolean; seasoned?: boolean; leaders?: boolean; tankmind?: boolean; tankmg?: boolean; pierce?: boolean; exits?: boolean; teamwork?: boolean; japan?: boolean; island?: boolean; snipers?: boolean; ownkit?: boolean; fog?: boolean; seen?: number[]; designYears?: Record<string, number>; kitYears?: Record<string, number>; sky?: LiveSky; latLon?: [number, number] } | null,
   ) {
     // (release 2, the Battle rules card's "teams", off unless true: every infantry force of a campaign battle with its
     // own machine-gun and mortar battalions, cut from its own share and its own men: src/battle/land/own-teams.ts.
@@ -118,6 +119,8 @@ function need(): LiveBattle {
       cutters: o.cutters !== false, smoke: o.smoke !== false, bocage: !!o.bocage,
       phones: o.phones !== false, bearers: o.bearers !== false, teams: (o as { teams?: boolean }).teams === true, facing: (o as { facing?: boolean }).facing === true, stand: (o as { stand?: boolean }).stand === true, patrol: o.patrol !== false, captured: o.captured !== false, worn: o.worn !== false, mud: o.mud !== false, scars: o.scars !== false, wrecks: o.wrecks !== false, wet: o.wet !== false, blast: o.blast === true, escort: o.escort === true, trucks: o.trucks === true, mech: o.mech === true, spg: o.spg === true, td: o.td === true, cars: o.cars === true, aa: o.aa === true, light: o.light === true, life: o.life === true, hatches: o.hatches === true, seasoned: o.seasoned === true, leaders: o.leaders === true, tankmind: o.tankmind === true, tankmg: o.tankmg === true, pierce: o.pierce === true, exits: o.exits === true, teamwork: o.teamwork === true, japan: o.japan === true, island: o.island === true, snipers: o.snipers === true,
       fog: !!o.fog, seen: o.seen ?? [], designYears: o.designYears ?? {}, ...(sky ? { sky } : {}),
+      // (each army its own kit, the card's "ownkit": each nation's kit year by its own research, as the look carries it)
+      ownkit: o.ownkit === true, ...(o.kitYears ? { kitYears: o.kitYears } : {}),
     });
     return live.header();
   },

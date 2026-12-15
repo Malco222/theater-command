@@ -1559,6 +1559,7 @@ struct FCampaignView
 	bool bWornOut = false; // (release 2, wornout.ts; Brian 27 November 2026 17:10Z) worn out in the line
 	bool bFieldHospitals = false; // (release 2, fieldhospitals.ts; Brian 27 November 2026 17:10Z) field hospitals
 	bool bIntercepts = false; // (release 2, intercepts.ts; Brian 27 November 2026 17:10Z) radio intercepts, words only
+	bool bGunsByResearch = false; // (release 2, support.ts; the land playtest's ODDS-4) a line's anti-tank guns by its research, never the year
 	bool bBargains = false; // (release 2, bargains.ts; Brian 8 December 2026, as Sweden) the neutrals sell their goods to the countries at war
 	bool bSplitSale = false; // (release 2, bargains.ts; Brian 8 December 2026 23:03Z) a neutral can sell half its goods to each side
 	bool bBorderWatch = false; // (release 2, watch.ts; Brian 8 December 2026 23:03Z) a neutral can pay to keep an armed watch at its border

@@ -184,4 +184,7 @@ describe('release 1.5: ALL FALL BACK', () => {
   }, 60_000);
 });
 
-const PINNED = { how: 'rout', winner: 'att', seconds: 139, R: 3.327, lost: { att: 0.00903942382543982, def: 0.22122056672925716 } };
+// (the ending's name since the land playtest's ODDS-10: the Polish defence worn out along its line is spent, not routed.
+// The lost shares since ODDS-11, the bearers on: one bearer and killed share for every flag; with the by-flag shares the
+// figures were att 0.00903942382543982, def 0.22122056672925716, the same day to the second.)
+const PINNED = { how: 'spent', winner: 'att', seconds: 139, R: 3.327, lost: { att: 0.009004030348874835, def: 0.2212857607506035 } };

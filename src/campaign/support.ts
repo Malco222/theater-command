@@ -18,6 +18,7 @@ import { isTeam } from './teams';
 export const SUPPORT = data as unknown as {
   antiTank: {
     byYear: Record<string, [number, number]>;
+    rungs: [string, number][];
     without: number;
     tankDestroyers: number;
     handHeld: { open: number; close: number; ground: string[] };
@@ -62,6 +63,33 @@ export function gunsOfTheDay(year: number): [number, number] {
 
 /** The tank technologies of the day: how many of the tree's steps history had reached by this year. */
 export const armourOfTheDay = (year: number): number => SUPPORT.tech.armour.filter((id) => (techById(id)?.year ?? 9999) <= year).length;
+
+/**
+ * Anti-tank guns by research (release 2, the campaign card's switch "Anti-tank guns by research", Options
+ * gunsbyresearchrule; the land playtest of 15 December 2026, ODDS-4; Brian's rule: outcomes come from what is on the
+ * field, never the calendar). Two tank corps against two infantry corps of the same kit read better than 2 to 1 in 1940
+ * and worse than even in 1944, from the year alone. On, a defending corps' own guns are the step its nation has
+ * researched (gunRung) and the attacker's armour is measured against the tank rows that step was written against; off,
+ * the day's, to the figure. The grand campaign only, as the rest of this file.
+ */
+export const gunsByResearchOn = (g: Game): boolean => supportRules(g) && g.flags.gunsByResearch === 1;
+/** Switches it, in any month: answers whether it is on. */
+export function setGunsByResearch(g: Game, on: boolean): boolean {
+  if (on) g.flags.gunsByResearch = 1;
+  else delete g.flags.gunsByResearch;
+  return gunsByResearchOn(g);
+}
+
+/**
+ * A nation's rung on the ladder of the infantry's own anti-tank guns (gunsByResearch): the highest of
+ * SUPPORT.antiTank.rungs whose row it holds, the step of byYear it reaches ([in the open, behind finished fieldworks])
+ * and the tank rows printed up to that step's year, which the step was written against. Null where it holds none.
+ */
+export function gunRung(g: Game, nat: string): { step: [number, number]; against: number } | null {
+  let out: { step: [number, number]; against: number } | null = null;
+  for (const [id, year] of SUPPORT.antiTank.rungs) if (hasTech(g, nat, id)) out = { step: gunsOfTheDay(year), against: armourOfTheDay(year) };
+  return out;
+}
 
 /** A defence's anti-tank strength and what it is made of. Each part is the points it adds, before the whole is held between 0 and 1. */
 export interface AntiTank {
@@ -109,8 +137,10 @@ export function antiTank(g: Game, attackers: Corps[], defenders: Corps[], target
   const S = SUPPORT.antiTank, T = SUPPORT.tech;
   const year = turnToDate(Math.max(1, g.turn)).year;
   const day = gunsOfTheDay(year);
+  // (Anti-tank guns by research: each corps' guns by its own nation's rung, never the day's)
+  const byFact = gunsByResearchOn(g);
   const close = S.handHeld.ground.includes(target.terrain);
-  let all = 0, carry = 0, tanks = 0, guns = 0, destroyers = 0, handHeld = 0, kit = true;
+  let all = 0, carry = 0, tanks = 0, guns = 0, destroyers = 0, handHeld = 0, kit = true, against = 0;
   for (const d of defenders) {
     if (isTeam(d)) continue;
     const k = weight(d);
@@ -120,13 +150,18 @@ export function antiTank(g: Game, attackers: Corps[], defenders: Corps[], target
     carry += k;
     const has = hasTech(g, d.nat, T.antiTank);
     if (!has) kit = false;
-    guns += k * (day[0] + (day[1] - day[0]) * f.works(d)) * (has ? 1 : S.without);
+    if (byFact) {
+      const rung = gunRung(g, d.nat);
+      if (rung) guns += k * (rung.step[0] + (rung.step[1] - rung.step[0]) * f.works(d));
+      against += k * (rung?.against ?? 0);
+    } else guns += k * (day[0] + (day[1] - day[0]) * f.works(d)) * (has ? 1 : S.without);
     if (hasTech(g, d.nat, T.tankDestroyers)) destroyers += k * S.tankDestroyers;
     if (hasTech(g, d.nat, T.handHeld)) handHeld += k * (close ? S.handHeld.close : S.handHeld.open);
   }
-  if (carry > 0) { guns /= carry; destroyers /= carry; handHeld /= carry; }
-  // Better armour wins part of the edge back, and yesterday's tanks give it away.
-  const due = armourOfTheDay(year);
+  if (carry > 0) { guns /= carry; destroyers /= carry; handHeld /= carry; against /= carry; }
+  // Better armour wins part of the edge back, and yesterday's tanks give it away: against the day's tank rows, or by
+  // research against the rows the defence's own guns were written against (none where it has no infantry's guns).
+  const due = byFact ? against : armourOfTheDay(year);
   let armour = 0, tw = 0;
   for (const c of attackers) {
     if (c.kind !== 'arm') continue;

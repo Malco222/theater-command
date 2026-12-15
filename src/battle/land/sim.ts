@@ -7,7 +7,7 @@
 import { Rng, hashString } from '../../core/rng';
 import { ONE_SHOTS } from '../core/cues';
 import { ahead, aspectOf, bearing, clamp, dist, turn } from '../core/geometry';
-import { clampToDice, diceNow, fieldRatio, levelOf, RATIO } from '../core/result';
+import { clampToDice, diceNow, fieldRatio, handedR, levelOf, RATIO } from '../core/result';
 import { lineUp } from '../core/select';
 import { DT, type AirFlown, type AirOnCall, type BattleSim, type BattleView, type BreakCause, type Command, type FieldEvent, type FieldResult, type FieldTicket, type Flight, type ForceTicket, type NervePart, type Side, type Zone } from '../core/types';
 import { thinkFor, type AttackPlan } from './ai';
@@ -16,7 +16,7 @@ import { BEND, buildField, coverAt, diggable, FIELD, groundAt, GROUNDS, heightAt
 import { crewFor } from './crews';
 import { calFor, CRATER, REACH, SHELLS_FROM } from './shells';
 import { LAND, MOTION, bearerShare, gunsOf, killedShare, reachOf, smokeMeans, type Kind, type Motion, type SmokeMeans } from './rules';
-import { ARMOUR, armourWeight, faceOfAspect, vehicleOf, type ArmourFace } from './armour';
+import { ARMOUR, armourWeight, faceOfAspect, kitVehicleOf, vehicleOf, type ArmourFace } from './armour';
 import { turnToDate } from '../../core/ticket';
 import { patrolSize } from './rules';
 import { armyNames, bendAt, deploy, joinBlocks, makeBlocks, wetUnder, type LandOrder, type LandUnit } from './units';
@@ -205,7 +205,8 @@ export function breakLine(why: BreakCause, who: string, past = false): string {
   if (why.by === 'running') return past ? `${who} broke: half of it was running or gone, and the rest would not stand alone.` : `${who} breaks: half of it is running or gone, and the rest will not stand alone.`;
   const pays = why.side === 'att' ? 'as much as an attack will pay before it is called off' : 'as much as a defence will pay before it gives up the ground';
   const still = why.stillSteady === 'all' ? ', though every part of it was still steady' : why.stillSteady === 'most' ? ', though most of it was still steady' : '';
-  return `${who} ${past ? 'broke when it had lost' : 'breaks: it has lost'} about ${Math.round(why.worn * 100)}% of its men along the whole line, ${pays}${still}.`;
+  // (Worn out, it is spent, not routed (the land playtest's ODDS-10): nobody need be running.)
+  return `${who} ${past ? 'was spent when it had lost' : 'is spent: it has lost'} about ${Math.round(why.worn * 100)}% of its men along the whole line, ${pays}${still}.`;
 }
 
 /**
@@ -489,6 +490,22 @@ export class LandBattle implements BattleSim<LandUnit> {
    * below is read.
    */
   phones = false;
+  /**
+   * Each army fights with its own kit (release 2, the Battle rules card's "ownkit"; the land playtest of 15 December
+   * 2026, ODDS-1, ODDS-2 and GROUND-16; Brian's standing rule: outcomes come from what is on the field, never the calendar
+   * or the flag). Every read of the field that went by the battle's month or by the army's flag goes by the side's own
+   * kit year instead (kitYear): the model its tank and gun blocks fight as (armour.ts kitVehicleOf) and their guns'
+   * hollow-charge round, the radio's wait, the telephones' lines and their fallback, the night patrol's size, the foot's
+   * own anti-tank weapon and the hedge cutters; one table for every army where it was one a flag (LAND.radio.own,
+   * LAND.phones.own, LAND.overrun.own, the '_' rows). Off unless the battle is opened with it: off, the field is today's
+   * to the byte.
+   */
+  ownkit = false;
+  /**
+   * Each nation's kit year (ownkit): its research's (a campaign battle's, tech.ts kitYear) or its kit's (a battle of your
+   * own), as the bridge passes it. A nation not in it, as in a set piece, fights by the battle's own year.
+   */
+  ownYears: Record<string, number> = {};
   /** The defence's wires (field telephone lines), laid as the clock starts, numbered from 1. Empty while the switch is off. */
   readonly wires: Wire[] = [];
   /** Every line cut, every lineman sent, and every order that waited for a down wire, in order. Empty while the switch is off. */
@@ -1179,7 +1196,17 @@ export class LandBattle implements BattleSim<LandUnit> {
 
   /** Whether this block carries hedge cutters: the switch on, a tank block, from LAND.cutters.from, on a field with hedges. */
   cutterOf(u: LandUnit): boolean {
-    return this.cutters && u.kind === 'arm' && this.ticket.turn >= LAND.cutters.from && this.hedges.length > 0;
+    return this.cutters && u.kind === 'arm' && this.cuttersDue(u) && this.hedges.length > 0;
+  }
+
+  /** The hedge cutters have come: from LAND.cutters.from; with each army its own kit (ownkit), with its kit of that year. */
+  private cuttersDue(u: LandUnit): boolean {
+    return this.ownkit ? this.kitYear(u) >= turnToDate(LAND.cutters.from).year : this.ticket.turn >= LAND.cutters.from;
+  }
+
+  /** The year a block's kit is of (ownkit): its nation's kit year where the battle carries one, else the battle's own. */
+  kitYear(u: LandUnit): number {
+    return this.ownYears[u.nat] ?? turnToDate(this.ticket.turn).year;
   }
 
   /**
@@ -1190,7 +1217,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (!this.cutters) return 'Your tanks carry no hedge cutters.';
     if (!fighting(u) || u.kind === 'fort') return 'It is out of the fight.';
     if (u.kind !== 'arm') return 'Only tanks carry hedge cutters.';
-    if (this.ticket.turn < LAND.cutters.from) return 'Hedge cutters come in July 1944.';
+    if (!this.cuttersDue(u)) return this.ownkit ? 'Hedge cutters come with the 1944 kit.' : 'Hedge cutters come in July 1944.';
     if (!this.hedges.length) return 'There are no hedges on this field.';
     if (x === undefined && y === undefined) return null;
     const px = Number(x), py = Number(y);
@@ -1509,7 +1536,11 @@ export class LandBattle implements BattleSim<LandUnit> {
   wireDown(u: LandUnit): boolean { const w = this.wireOf(u); return !!w && w.cut >= w.lines; }
 
   /** How orders go to this block while its wire is down: its army's fallback in the battle's year (LAND.phones.fallback). */
-  fallbackOf(u: LandUnit): PhoneFallback { return phoneFallback(u.nat, turnToDate(this.ticket.turn).year); }
+  fallbackOf(u: LandUnit): PhoneFallback {
+    // (each army its own kit: one table for every army, by its kit's year)
+    if (this.ownkit) return LAND.phones.own.find(([to]) => this.kitYear(u) <= to)?.[1] ?? 'runner';
+    return phoneFallback(u.nat, turnToDate(this.ticket.turn).year);
+  }
 
   /**
    * How long an order to this block waits while its wire is down, battle seconds: the wireless, LAND.radio's wait as the
@@ -1537,7 +1568,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     const hq = this.phonesHq();
     for (const u of this.units) {
       if (u.side !== 'def' || !live(u)) continue;
-      const w: Wire = { id: this.wires.length + 1, side: u.side, unit: u.id, hq, lines: phoneLines(u.nat), cut: 0, out: null };
+      const w: Wire = { id: this.wires.length + 1, side: u.side, unit: u.id, hq, lines: this.ownkit ? LAND.phones.lines._ : phoneLines(u.nat), cut: 0, out: null };
       this.wires.push(w);
       this.wireBy.set(u.id, w);
     }
@@ -2274,7 +2305,7 @@ export class LandBattle implements BattleSim<LandUnit> {
 
   /** The tank or gun model a block fights with in this battle's month, where the sheet knows it: null for the rest. */
   vehicle(u: LandUnit): string | null {
-    if (!this.models.has(u.id)) this.models.set(u.id, u.team ? null : vehicleOf(u.kind, u.nat, this.ticket.turn));
+    if (!this.models.has(u.id)) this.models.set(u.id, u.team ? null : this.ownkit ? kitVehicleOf(u.kind, u.nat, this.kitYear(u)) : vehicleOf(u.kind, u.nat, this.ticket.turn));
     return this.models.get(u.id)!;
   }
 
@@ -2306,7 +2337,7 @@ export class LandBattle implements BattleSim<LandUnit> {
   /** What a blow from u on tank block t weighs for t's armour on that face at that range (1 at par); null where unknown. */
   armourAt(u: LandUnit, t: LandUnit, face: ArmourFace, range: number): number | null {
     const s = this.vehicle(u), v = this.vehicle(t);
-    return s && v ? armourWeight(s, v, face, range, this.ticket.turn, LAND.armour.lo, LAND.armour.hi) : null;
+    return s && v ? armourWeight(s, v, face, range, this.ticket.turn, LAND.armour.lo, LAND.armour.hi, this.ownkit ? this.kitYear(u) : undefined) : null;
   }
 
   // ---- Hidden in the woods (release 2; Brian, 22 November 04:18Z; LAND.hide) -------------------------------------
@@ -2656,8 +2687,9 @@ export class LandBattle implements BattleSim<LandUnit> {
    * nation and year; a tank block's as its model's share with a set, the rest as its foot.
    */
   radioOf(u: LandUnit): number {
-    const year = turnToDate(this.ticket.turn).year;
-    const foot = (LAND.radio.nations[u.nat] ?? []).find(([to]) => year <= to)?.[1] ?? 1;
+    // (each army its own kit: one table for every army, by its kit's year)
+    const year = this.ownkit ? this.kitYear(u) : turnToDate(this.ticket.turn).year;
+    const foot = (this.ownkit ? LAND.radio.own : LAND.radio.nations[u.nat] ?? []).find(([to]) => year <= to)?.[1] ?? 1;
     if (u.kind !== 'arm') return foot;
     const m = this.vehicle(u), r = m ? ARMOUR.models[m]?.radio : undefined;
     return r === undefined ? foot : r + (1 - r) * foot;
@@ -2811,7 +2843,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     const found = rng.next() < P.found, caught = rng.next() < P.caught;
     // The defence's most forward hidden post: the one nearest the attack's start, ties by id.
     const post = this.units.filter((u) => u.side === foe && live(u) && u.hid).sort((a, b) => a.y - b.y || a.id - b.id)[0];
-    const men = patrolSize(by.nat);
+    const men = this.ownkit ? LAND.patrol.size._ : patrolSize(by.nat);
     const r1 = (v: number): number => Math.round(v * 10) / 10;
     // Where it went: to the post it found, else to the enemy block nearest it; caught, it was caught there.
     // Never toward a post still hidden: the drawn walk and its flares would show where it lies (only blocks the attack can see).
@@ -3231,6 +3263,8 @@ export class LandBattle implements BattleSim<LandUnit> {
   private ownAntiTank(u: LandUnit): boolean {
     // ("Units decide": what its corps carries, where the campaign says; else the history start's, by its army and month)
     if (u.kit?.at !== undefined) return u.kit.at;
+    // (each army its own kit: its kit's year against one year for every army, never its flag or the battle's month)
+    if (this.ownkit) return this.kitYear(u) >= LAND.overrun.own;
     const O = LAND.overrun, d = turnToDate(this.ticket.turn), when = d.year + d.month / 12;
     const nat = O.commonwealth.includes(u.nat) ? 'UK' : u.nat;
     return (O.at[nat] ?? []).some(([from, to]) => when >= from && when < to);
@@ -4427,7 +4461,9 @@ export class LandBattle implements BattleSim<LandUnit> {
         // The blocks that broke are already running; the rest fall back in order with their army.
         for (const u of left) { u.fellBack = true; u.order = { kind: 'withdraw', x: u.x, y: s === 'att' ? 0 : this.field.h }; u.path = []; u.keepFace = null; u.engaged = undefined; }
         this.say({ what: 'broken', side: s, text: breakLine(why, this.whose(s)), brokeBy: { ...why } });
-        this.finish(other(s), 'rout', undefined, why);
+        // (Half of it running or gone, it is routed; worn out along the line with the rest standing, it is spent: an
+        // attack called off, a defence giving up the ground (the land playtest's ODDS-10). Billed alike: it broke.)
+        this.finish(other(s), why.by === 'running' ? 'rout' : 'spent', undefined, why);
         return;
       }
     }
@@ -4519,9 +4555,10 @@ export class LandBattle implements BattleSim<LandUnit> {
     const line = this.practice && this.ticket.def.human ? 'Your line' : this.practice ? 'Their line' : `The ${this.ticket.def.adj} line`;
     // Broken, when and why in one line (the UI director, 18:26Z: "broke" said twice read as two events): the break's
     // figure is its men along the line at the break; the strength line under it is the whole day's, the rout counted.
-    const told = how === 'rout' && why && why.by !== 'none';
+    const told = (how === 'rout' || how === 'spent') && why && why.by !== 'none';
     const lines = [
       how === 'rout' ? this.brokeAfter(loser, told ? why : undefined)
+        : how === 'spent' ? this.spentAfter(loser, why)
         : how === 'withdrew' && this.falling[loser] !== null ? `${this.army(loser)} fell back behind the ground it started from, to fight another day.`
         : how === 'withdrew' ? `${this.army(loser)} withdrew from the field.`
           : how === 'time' ? `${line} held until the day was done.`
@@ -4531,17 +4568,19 @@ export class LandBattle implements BattleSim<LandUnit> {
     // Handed over, the field's figure is only the part before the staff took it: it says so, as it reads beside the
     // campaign's bill for the whole day (the design director, b356). Handed over before a shot, the staff's line says so
     // already, and there is no figure to give (the UI director, after the retest).
-    if (how !== 'objective') lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? 'Neither side lost any of its strength.' : (told ? `By the day's end, counting the rout, ${this.sideOf('att', 'attack')} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf('def', 'defence')} ${pct(lost.def)}.` : `${cap(this.sideOf('att', 'attack'))} lost ${pct(lost.att)} of its strength, ${this.sideOf('def', 'defence')} ${pct(lost.def)}.`));
+    if (how !== 'objective') lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? 'Neither side lost any of its strength.' : (told ? `By the day's end, ${how === 'rout' ? 'counting the rout, ' : ''}${this.sideOf('att', 'attack')} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf('def', 'defence')} ${pct(lost.def)}.` : `${cap(this.sideOf('att', 'attack'))} lost ${pct(lost.att)} of its strength, ${this.sideOf('def', 'defence')} ${pct(lost.def)}.`));
     else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf('att', 'attack')} had lost ${pct(lost.att)} of its strength on the field, and ${this.sideOf('def', 'defence')} ${pct(lost.def)}.`);
     // The battle is over: nothing marches on (the blocks' cards and the 3D models alike), and none is left standing in the
     // river: one still wading it is set on the nearer bank (b464(5)). The figures above are already counted.
     for (const u of this.units) if (live(u) && u.state !== 'routing') { u.act = 'idle'; u.speed = 0; u.engaged = undefined; }
     for (const u of this.units) if (live(u) && inRiver(groundAt(this.field, u.x, u.y))) { [u.x, u.y] = this.shore(u, 0); u.cover = groundAt(this.field, u.x, u.y); }
     this.over = {
-      winner: verdict, how, seconds: Math.round(this.t), lost, men, R: Math.round(r * 1000) / 1000,
-      level: levelOf(r, men.att > men.def), lines,
+      winner: verdict, how, seconds: Math.round(this.t), lost, men, R: handedR(r),
+      // (A Pyrrhic victory costs the winner as dearly as a defeat: the attack lost the larger share of what it brought,
+      // never the more heads (the land playtest's ODDS-9: twice the men losing 12% against 21% is no Pyrrhic victory).)
+      level: levelOf(r, lost.att > lost.def), lines,
       forces: [...forces.values()].map((f) => ({ corps: f.corps, side: f.side, lost: f.p > 0 ? Math.round((f.lost / f.p) * 1000) / 1000 : 0, ...(this.joinCorps.has(f.corps) ? { arrived: this.joinedAt.get(f.corps) ?? null } : {}) })),
-      ...(how === 'rout' || how === 'destroyed' ? { broke: loser, ...(why ? { brokeBy: why } : {}) } : {}),
+      ...(how === 'rout' || how === 'spent' || how === 'destroyed' ? { broke: loser, ...(why ? { brokeBy: why } : {}) } : {}),
       // Pulled out after the armies met: the rearguard and the stragglers are the rules' to bill, by its bar (b474).
       // Ordered back (all fall back), the highest its bar stood from the order until its last block was out (DD 14:54Z).
       ...(how === 'withdrew' && this.contactAt !== null ? { pulled: { side: loser, bar: Math.round(Math.min(1, this.falling[loser] !== null ? Math.max(this.fallBar[loser], this.bar[loser]) : this.bar[loser]) * 1000) / 1000 } } : {}),
@@ -4576,6 +4615,22 @@ export class LandBattle implements BattleSim<LandUnit> {
    * minute (b464(6)). Whole minutes made everything from half a minute to a minute and a half "a minute", the span most
    * routs at odds the card calls sure or hopeless fall in.
    */
+  /**
+   * An army worn out along its line, the rest still standing (the land playtest's ODDS-10): spent, not routed. An attack
+   * is called off, a defence gives up the ground, after the field's own time from the first contact, as brokeAfter.
+   */
+  private spentAfter(s: Side, why?: BreakCause): string {
+    const sec = this.t - (this.contactAt ?? this.t), side = this.sideOf(s, s === 'att' ? 'attack' : 'defence');
+    const halves = Math.round(sec / 30), m = Math.floor(halves / 2), half = halves % 2 === 1;
+    const n = ['', 'a', 'two', 'three', 'four', 'five', 'six'][m] ?? `${m}`;
+    const span = halves === 0 ? 'within half a minute' : `after ${m === 0 ? 'half a minute' : m === 1 ? (half ? 'a minute and a half' : 'a minute') : `${n}${half ? ' and a half' : ''} minutes`}`;
+    // ("The German attack was called off after three minutes of fighting", "Your defence gave up the ground ...")
+    const ended = `${side[0].toUpperCase()}${side.slice(1)} ${s === 'att' ? 'was called off' : 'gave up the ground'} ${span} of fighting`;
+    if (!why || why.by === 'none') return `${ended}.`;
+    const still = why.stillSteady === 'all' ? ', though every part of it was still steady' : why.stillSteady === 'most' ? ', though most of it was still steady' : '';
+    return `${ended}: it had lost about ${Math.round(why.worn * 100)}% of its men along the whole line, as much as ${s === 'att' ? 'an attack' : 'a defence'} will pay${still}.`;
+  }
+
   private brokeAfter(s: Side, why?: BreakCause): string {
     const sec = this.t - (this.contactAt ?? this.t), who = this.army(s);
     // "Of fighting" on every form (the UI director, b464).

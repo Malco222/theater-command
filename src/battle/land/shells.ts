@@ -101,7 +101,7 @@ export interface Drawn { gun: string; tank: [string, number][] }
  * Every nation without models of its own: the plain field gun, the plain light tank, and the plain medium tank once it
  * has medium tanks, which the campaign gives the year 1942 (campaign-bridge.ts, designs).
  */
-const GENERIC: Drawn = { gun: 'Gun75', tank: [['LightTank', 0], ['MediumTank', 1942]] };
+export const GENERIC: Drawn = { gun: 'Gun75', tank: [['LightTank', 0], ['MediumTank', 1942]] };
 const BRITISH: Drawn = { gun: '25pdr', tank: [['Matilda', 0], ['Sherman', 1943]] };
 const FRENCH: Drawn = { gun: 'Gun75', tank: [['CharB1', 0]] };
 
