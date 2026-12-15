@@ -124,9 +124,10 @@ namespace
 		// (Tanks with minds of their own, release 2: Brian, 25 November 15:57Z, "i dont want the tanks and vehicles doing
 		// the exact same thing as each other. i want everything to see like it has its own mind". The drill's, looks only:
 		// the block's place and pace stay the rules', and a battle ends the same with it on or off (tests/land-tank-mind).
-		// It needs neither squad life nor the drill book. Off until a Mac off/on line and the art director pass it;
-		// -TheaterLandRuleTankMind turns it on for a run.)
-		{ TEXT("tankmind"), TEXT("Tanks with minds of their own"), TEXT("Each tank and vehicle acts for itself within its platoon's plan: it takes up an order at its own moment, stops briefly at its own spot to fire and moves on while its partner covers, and keeps its hull to the threat and its turret on its own arc. Off: a platoon's tanks drive, halt and turn as one."), TEXT("TheaterLandNoTankMind"), false, TEXT("TheaterLandRuleTankMind") },
+		// It needs neither squad life nor the drill book. Built by the tanks helper (AI-3, AI-9, AI-10, AI-12, HITS-6:
+		// drill.ts minds, drill.json tankmind). -TheaterLandRuleTankMind turns it on for a run, -TheaterLandNoTankMind
+		// off.)
+		{ TEXT("tankmind"), TEXT("Tanks with minds of their own"), TEXT("Each tank acts for herself within her platoon's plan: she takes up an order at her own moment, keeps her own place in a line or a wedge 30 to 50 m from her mates, halts at her own spot to fire and moves on while her partner covers, fires her main gun from the halt, and keeps her own target, her hull to the threat and her turret on it. Most rounds fired at tanks miss, the more the further. Off: a platoon's tanks drive, halt and fire as one, and most rounds at tanks strike."), TEXT("TheaterLandNoTankMind"), false, TEXT("TheaterLandRuleTankMind") },
 		// (Tank machine guns, release 2: Brian, 25 November 15:55Z, "i never see the machine guns on the tanks firing",
 		// and 15:56Z, "i dont want it to be all the time as thats unrealistic with ammo". The drill's, looks only: a
 		// battle ends the same with it on or off (tests/land-tankmg). It needs neither squad life nor the drill book.
@@ -523,10 +524,11 @@ int32 FLandLive::RuleCount()
 
 bool FLandLive::RuleDrawn(int32 Index)
 {
-	// (The Play top-up, 27 November 2026. On this tree these four rows are wired with nothing behind them, or an early
-	// copy: on, the field draws exactly what off draws (the tank and soldier AI thread's read of 04:56Z; tankmg's
-	// drill.json block is a heading only). Their pieces are on the pass-2 line, rows off, and come with their code.)
-	static const TCHAR* const NotDrawn[] = { TEXT("seasoned"), TEXT("leaders"), TEXT("tankmind"), TEXT("tankmg") };
+	// (The Play top-up, 27 November 2026. On this tree these rows are wired with nothing behind them, or an early copy:
+	// on, the field draws exactly what off draws (the tank and soldier AI thread's read of 04:56Z; tankmg's drill.json
+	// block is a heading only). Their pieces are on the pass-2 line, rows off, and come with their code. tankmind came
+	// with its code from the tanks helper, and is drawn.)
+	static const TCHAR* const NotDrawn[] = { TEXT("seasoned"), TEXT("leaders"), TEXT("tankmg") };
 	const TCHAR* const RowKey = RuleAt(Index).Key;
 	for (const TCHAR* const Key : NotDrawn)
 	{
