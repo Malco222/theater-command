@@ -3,6 +3,7 @@
 // The plan only sets intentions. Every region still has to be won under the same rules
 // the player uses, so history can come out differently.
 
+import { phantoms } from './spyops';
 import { chartDist } from './wrap';
 import plan from '../../data/campaign/plan-historical.json';
 import theatreData from '../../data/campaign/theatres.json';
@@ -3696,6 +3697,14 @@ function defend(g: Game, nat: string, line = true): void {
       for (const p of foes.slice(0, frontage(r))) threat[r.id] += p;
     }
     for (const u of friendlyUnits(g, r, nat)) held[r.id] += defPower(g, u, r);
+  }
+  // (Secret operations, release 2; Brian, 9 December 2026: yes to Dummy armies, spyops.ts.) A staff at war with the
+  // player weighs a dummy army of his as an army standing beside its ground, and its reserves go that way, until it sees
+  // through it. Nothing with the switch off: no province's danger changes.
+  const ghosts = phantoms(g, nat);
+  for (const [j, p] of ghosts) {
+    if (masked.has(j)) continue;
+    for (const k of g.regions[j].nb) if (mine(g.regions[k])) threat[k] += p;
   }
   // In free play a staff does not wait for the enemy to reach the gates: the capital is covered against the
   // strongest force he has within three marches of it, as if that force already stood next door.

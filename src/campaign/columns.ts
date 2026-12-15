@@ -25,6 +25,7 @@ import { grounded, skyAt, weatherOn } from './weather';
 import { SIGHT, sightOf } from './intel';
 import { aiDumps, clearDumps, dumpsOn, roadWear, shareOutLorries, tendDumps, wagonsOn } from './logistics';
 import { noteFed } from './dumpfires';
+import { partisansArmed } from './spyops';
 import type { Corps, Game } from './types';
 
 export const COLUMNS = data as unknown as {
@@ -154,6 +155,10 @@ export function partisansAt(g: Game, nat: string, p: number): number {
   const home = g.nations[people];
   const fights = !home?.alive ? P.leaderless : atWar(g, people, nat) ? 1 : P.quiet;
   const held = guardsIn(g, nat, p);
+  // (Secret operations, release 2: rifles dropped to the partisans by the player, there or beside it, spyops.ts. Nothing
+  // with its switch off: the sum is the one it was.)
+  const armed = partisansArmed(g, nat, p);
+  if (armed > 0) return Math.min(1, ((P.terrain[r.terrain] ?? P.terrain.plains) * ramp * fights + armed) * (1 - held / (held + P.garrisonHalf)));
   return (P.terrain[r.terrain] ?? P.terrain.plains) * ramp * fights * (1 - held / (held + P.garrisonHalf));
 }
 

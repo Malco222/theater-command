@@ -114,6 +114,20 @@ namespace AirFeed
 		/** The groups that have earned colours (place.corpsMarks, by corps: the rules' scheme and tier; release 2, Brian
 		 * 25 November 03:27Z), for Battle/AirUnitColours. Empty where the battle does not say. */
 		std::map<int, AirUnitColours::CorpsMark> CorpsMarks;
+		/** (11 December 2026, Brian's item 15, the flyover's climb: the camera helper) Where each unit of the battle
+		 * starts (place.starts, by the unit's id): board metres, its band (0 low, 1 middle, 2 high), whether it waits on
+		 * the ground until the raid comes near (wait: scrambled then), and whether it starts over a ship or a field it
+		 * guards (over). The place is the board's, not one side's view: read only for the flyover's shot of the
+		 * defence climbing (AirDesk::Flyover::BeginClimb). Empty where the battle does not say. And place.radar. */
+		struct Start
+		{
+			int Unit = -1;
+			double X = 0.0, Y = 0.0;
+			int Band = 1;
+			bool bWait = false, bOver = false;
+		};
+		std::vector<Start> Starts;
+		bool bRadar = false;
 	};
 	bool ReadSky(const Json& J, Sky& Out);
 	/** The day's vapour-trail height, metres, by the weather zone (place.cloud.zone), the month (from 0) and the
@@ -125,6 +139,10 @@ namespace AirFeed
 	 * bombers in the first view: the lowest above 2,000 m, and the highest at 2,000 m or lower; the middle band if it
 	 * has none) and whether it is a strike at ships. The caller adds the sun and the ground. */
 	AirSky::Placing PlacingOf(const Sky& S, const std::vector<AirShow::Group>& First, uint64_t Seed);
+	/** (Release 2, row flyBombBreak) A raid that would keep a break in a deck over its target (AirSky::Placing::bBreak):
+	 * by day, on a target on land (not ships, not a fight for the sky), with level bombers of the raider's in the first
+	 * view. */
+	bool BreakOver(const Sky& S, const std::vector<AirShow::Group>& First);
 
 	/** A side's bar under HOW NEAR TO BREAKING OFF, and why (ammo or nerve). */
 	struct Near

@@ -104,7 +104,10 @@ import { guardMen, guardOf, garrisonOf, previewSally, salliers } from '../../../
 import { GROUND, groundRules, groundSays } from '../../../src/campaign/ground';
 import { blocked, bridgeDown, crossingsOf, riverBetween, riverName, riverNotes, riversOf } from '../../../src/campaign/rivers';
 import { cutRail, railCut, railLinks, railNote, railsAt, ruinedAt, workingFactories, type RailCause } from '../../../src/campaign/rails';
-import { INTEL as SERVICE, agentAt, corpsKnown, cutSays, cutsKnown, layNetwork, orderSecretWar } from '../../../src/campaign/intel';
+import { INTEL as SERVICE, agentAt, corpsKnown, cutSays, cutsKnown, layNetwork, orderSecretWar, photographedNow } from '../../../src/campaign/intel';
+import { GRADE_PIPS, ghostGrade, ghostShare, ghostsOf, liesOn, reportView, setLiesRule } from '../../../src/campaign/spyreport';
+import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView, setArmsRule, setDummyRule, setSwapRule, swapAgent, swapOn, whyNotArm, whyNotDummy, whyNotSwap } from '../../../src/campaign/spyops';
+import { SPYCRAFT, buildVans, coverOn, dropAgent, dropCost, dropOn, dropRiskPct, radioOn, setCoverRule, setDropRule, setRadio, setRadioRule, takeCover, vansCost, whyNotCover, whyNotDrop, whyNotRadio, whyNotVans, type Cover, type Radio } from '../../../src/campaign/spycraft';
 import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar';
 import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll } from '../../../src/campaign/navy';
 import { gateBar, gateSpot, gateViews } from '../../../src/campaign/gates';
@@ -174,7 +177,9 @@ import grandData from '../../../data/campaign/grand.json';
 import setupBook from '../../../data/campaign/setup-1939.json';
 import { turnToDate } from '../../../src/core/ticket';
 import { TRADE as TRADE_RULES, dealsOf as tradeDealsOf, housesOf as tradeHousesOf, tradePath as tradePathOf, tradeRules as tradeIsOn, whyNoTrade as whyNoTradeWith } from '../../../src/campaign/trade';
-import { civicAdvice, civicLine, civicReady, civicSum as civicSumOf, hospitalNear, setSettledTowns, settledTownsOn } from '../../../src/campaign/buildings';
+import { CIVIC, GOVERNOR_KINDS, appointGovernor, bombedOn, buyShelter, buyYard, civicAdvice, civicLine, civicReady, civicSum as civicSumOf, gangsAt, governorName, governorOf, governorWord, governorsMost, governorsOf, governorsOn, growthOf, hasShelter, hasYard, hospitalNear, setBombed, setGovernors, setSettledTowns, setShelters, setTitles, setTownsGrow, setYards, settledTownsOn, sheltersOn, titlesOn, townMoney, townTitles, townsGrowOn, whyNotGovernor, whyNotShelter, whyNotYard, yardsOn } from '../../../src/campaign/buildings';
+import type { GovernorKind } from '../../../src/campaign/buildings';
+import { buildersSoldiersOn, evacTarget, evacWorksOn, evacsOf, evacuateWorks, railTownsOn, railWords, raiseWords, setBuildersSoldiers, setEvacWorks, setRailTowns, threatened, whyNotEvacuate } from '../../../src/campaign/railtowns';
 import { addQueue, dropQueue, nextQueued, queueHeads, queueOf, queuedAt, queuedName, setTownQueue, townQueueOn, whyNotQueue } from '../../../src/campaign/townqueue';
 import { cityDefences, cityDefencesOn, flakGroundOn, lightsAt, radarLays, setCityDefences, townWorksAt } from '../../../src/campaign/citydefences';
 // (Rules 84.3.3) FIRST COMMAND: the first hour's ten staff notes, one list for both games.
@@ -191,6 +196,14 @@ import { bargainCalls } from './bargains-look';
 import { bargainRules, setBargains, setSplitSale, splitSaleOn, SPLIT } from '../../../src/campaign/bargains';
 import { WATCH, keepsWatch, orderWatch, setWatch, watchCost, watchOn, whyNoWatch } from '../../../src/campaign/watch';
 import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
+import {
+  CADRE, RUSH, REFILL, cancelRefill, orderRefill, orderRush, orderVetCorps, refillOn, refillTerms, rushLeft, rushOn, rushPrice, setRefill, setRush, setVetCadres,
+  vetCadresOn, vetTerms, whyNoRefill, whyNoRush, whyNoVet,
+  ARM_CARDS, ARM_WORDS, RETRAIN, SIZES, TRAITS, TRAIT_KEYS, cancelRetrain, orderRetrain, orderSizedCorps, orderTrait, orderVetSized, ownCorpsOn, retrainKinds, retrainOn,
+  retrainTerms, setOwnCorps, setRetrain, setTraits, sizeTerms, traitOf, traitsOn, whyNoRetrain, whyNoSize, whyNoTrait,
+  DIV_WORDS, HABITS, HAND_DOWN, battleGroupsOn, depotAt, groupLine, groupOf, habitMul, handDownOn, handDownPrice, lendTargets, lentCard, oldHabitsOn,
+  orderCallBack, orderLend, setBattleGroups, setHandDown, setOldHabits, whyNoCallBack, whyNoLend,
+} from '../../../src/campaign/unitcards';
 import { columnsOn as columnsAreOn, columnsSettable, columnsView, setColumns } from '../../../src/campaign/columns';
 import { nicknamesOn, setNicknames } from '../../../src/campaign/nicknames';
 import { airNamesOn, setAirNames } from '../../../src/campaign/airnames';
@@ -235,7 +248,8 @@ function cardOf(s: Game, c: Corps): Record<string, unknown> {
       mor: m.morale ?? -1, morWord: m.moraleWord, trend: m.trend, rest: m.rest, restWord: m.restWord, moodLine: m.line, restLine: m.restLine, resting: m.resting,
       why: m.why.slice(0, 6).map((w) => `${pts(w.delta)}  ${w.text}${w.earlier ? ' (last month)' : ''}`),
       service: d.service,
-      dv: d.divisions.map((x) => ({ name: x.short, full: x.name, kind: x.kind, str: x.str, men: x.men, stripes: x.stripes, grade: x.grade, hard: x.hardened })),
+      // (Battle groups) the division lent to it stands last in its row, in its own arm
+      dv: [...d.divisions, ...[lentCard(s, c)].filter((x): x is NonNullable<typeof x> => !!x)].map((x) => ({ name: x.short, full: x.name, kind: x.kind, str: x.str, men: x.men, stripes: x.stripes, grade: x.grade, hard: x.hardened })),
     };
   } catch {
     return {};
@@ -344,7 +358,10 @@ function agentsOnMap(s: Game, up: boolean) {
   type Work = { id: string; label: string; text: string; why: string; ok: boolean; now: boolean; caught: number; success: number; act: string };
   type Seen = { region: number; name: string; nat: string; corps: number; divs: number };
   type Piece = { id: number; name: string; rank: string; skill: number; ranks: number; xp: number; next: number; toward: string; region: number; where: string; host: string; hostName: string;
-    abroad: boolean; atWork: boolean; wait: number; mission: string; doing: string; status: string; caught: number; rest: number; stuck: string; home: string; will: string; work: Work[]; sees: Seen[] };
+    abroad: boolean; atWork: boolean; wait: number; mission: string; doing: string; status: string; caught: number; rest: number; stuck: string; home: string; will: string; work: Work[]; sees: Seen[];
+    // (Release 2, spycraft.ts) The agent's cover and wireless, each choice with its act; the vans where the agent stands; a night drop's landing.
+    cover: string; covers: Craft[]; radio: string; radios: Craft[]; vans: boolean; landing: number };
+  type Craft = { id: string; label: string; text: string; why: string; ok: boolean; now: boolean; act: string };
   const none = { agents: [] as Piece[], agentMarks: [] as { region: number; text: string }[] };
   try {
     const room = pictureSpies(s);
@@ -362,12 +379,16 @@ function agentsOnMap(s: Game, up: boolean) {
         abroad: a.abroad, atWork: a.atWork, wait: a.wait, mission: a.mission, doing: a.doing,
         // (the room's status line without its place, "watching and reporting": the card says it after the place)
         status: a.status, caught: pct100(a.caught), rest: a.rest,
-        stuck: !live || !a.atWork ? whyNotSendAgent(s, a.id, a.reg) ?? '' : '',
+        // (Release 2, spycraft.ts: an agent dropped or on a press pass this month moves on next month; the rules say so here too.)
+        stuck: !live || !a.atWork || s.intel.agents.some((x) => x.id === a.id && x.came === s.turn) ? whyNotSendAgent(s, a.id, a.reg) ?? '' : '',
         home: a.abroad ? '' : home,
         // (what the work he will take up is, in the rules' words: for the card of an agent still on the road)
         will: a.missions.find((m) => m.id === a.mission)?.text ?? '',
         work: [...a.missions].filter((m) => m.ok || m.now || !WORK_NEVER.test(m.why)).sort((x, y) => firstUp(x) - firstUp(y)).map((m) => ({ id: m.id, label: m.label, text: m.text, why: m.why, ok: live && m.ok && !m.now, now: m.now, caught: pct100(m.caught), success: m.success === null ? -1 : pct100(m.success), act: `spy:mission:${a.id}:${m.id}` })),
         sees: a.sees.map((x) => ({ region: x.reg, name: s.regions[x.reg]?.name ?? '', nat: x.nat, corps: x.corps, divs: Math.round(x.divs) })),
+        cover: a.cover ?? '', radio: a.radio ?? '', vans: !!a.vans, landing: pct100(a.landing ?? 0),
+        covers: (a.covers ?? []).map((c) => ({ id: c.id, label: c.label, text: c.text, why: c.why, ok: live && c.ok && !c.now, now: c.now, act: `spy:cover:${a.id}:${c.id}` })),
+        radios: (a.radios ?? []).map((c) => ({ id: c.id, label: c.label, text: c.text, why: c.why, ok: live && c.ok && !c.now, now: c.now, act: `spy:radio:${a.id}:${c.id}` })),
       })),
       agentMarks: room.notes.filter((n) => n.what === 'caught' && n.turn === s.turn).map((n) => ({ region: n.reg, text: theWords(n.text) })),
     };
@@ -400,7 +421,12 @@ function foesOnMap(s: Game) {
 
 /** (Ruling 163.) Why the player's agent cannot be sent to this province, in the rules' words; empty where he can go. */
 function agentWhy(id: number, region: number) {
-  try { return { why: whyNotSendAgent(game(), id, region) ?? '' }; } catch { return { why: '' }; }
+  // (Release 2, spycraft.ts: with night drops on, also why the agent cannot be dropped there, empty where it can, and the price.)
+  try {
+    const s = game();
+    const drop = dropOn(s) && s.human ? { dropOn: true, dropWhy: whyNotDrop(s, s.human, id, region) ?? '', dropCost: dropCost(), dropRisk: dropRiskPct() } : { dropOn: false, dropWhy: '', dropCost: 0, dropRisk: 0 };
+    return { why: whyNotSendAgent(s, id, region) ?? '', ...drop };
+  } catch { return { why: '', dropOn: false, dropWhy: '', dropCost: 0, dropRisk: 0 }; }
 }
 
 /**
@@ -801,8 +827,11 @@ function drawView(step = false) {
         const lo = card?.strLo ?? c.str, hi = card?.strHi ?? c.str, mid = (lo + hi) / 2;
         return { id: c.id, nat: c.nat, name: c.name, kind: c.kind, elite: '', divs: c.divs, str: mid, org: 0.5, reg: c.reg, ap: 0, apMax: 0, gen: null, posture: postureOf(c), canOrder: false, supplied: true, men: Math.round(c.divs * 15000 * mid), xp: 0, grade: '', nick: null, honours: [], dim: false, stale: kn.age, strLo: lo, strHi: hi, carry: carriedBy(s, c), ...markOf(c) };
       }
+      // (Battle groups; the Mac's pictures of 11 December 2026) a division lent to it counts where it stands: in its
+      // corps' divisions and men, and so in its army's figures and its flag
+      const lentHere = lentCard(s, c);
       return ({
-      id: c.id, nat: s.human && c.joint === s.human ? s.human : c.nat, ally: s.human && c.joint === s.human ? c.nat : '', name: c.name, kind: c.kind, elite: c.elite ?? '', divs: c.divs, str: c.str, org: c.org, reg: c.reg,
+      id: c.id, nat: s.human && c.joint === s.human ? s.human : c.nat, ally: s.human && c.joint === s.human ? c.nat : '', name: c.name, kind: c.kind, elite: c.elite ?? '', divs: c.divs + (lentHere ? 1 : 0), str: c.str, org: c.org, reg: c.reg,
       ...(c.vol ? { vol: c.vol } : {}), // (release 2) a volunteer legion: its home, whose flag it flies
       ap: c.ap, apMax: c.apMax, gen: generalOf(s, c)?.name ?? null, posture: postureOf(c),
       // (release 1) the province it is marching to on a standing order, or -1, and about how many months it has still to go
@@ -811,7 +840,7 @@ function drawView(step = false) {
       marchNext: marchOf(s, c) >= 0 && s.flags[`marchLegs:${c.id}`] === 0,
       canOrder: up && canOrder(s, c), noOrders: whyNotOrder(s, c) ?? '', supplied: c.supplied, dug: !!c.dug, dugFor: (c as { dugFor?: number }).dugFor ?? 0,
       // (Version 61) how far its works have got, in months, where months are counted: attacks wear them down. -1 where they are not.
-      works: c.dug && s.flags.open === 1 && DEFENCE.entrench.auto ? Math.round(worksOf(c) * 10) / 10 : -1, town: !!(c as { town?: unknown }).town, men: men(c),
+      works: c.dug && s.flags.open === 1 && DEFENCE.entrench.auto ? Math.round(worksOf(c) * 10) / 10 : -1, town: !!(c as { town?: unknown }).town, men: men(c) + (lentHere?.men ?? 0),
       // (Rules 84.2.4; the UI director, 17 November.) A corps of his own inside a town: the rules' refusal, naming the town, for its card.
       // (The 1.5.3 patch, the playtest's find 18: one that went in this month is told when it can march, not to take the field.)
       garrison: (c as { town?: unknown }).town && c.nat === s.human ? stayLine(s, [c]) : '',
@@ -831,6 +860,52 @@ function drawView(step = false) {
       lean: !!c.lean,
       // (Release 2) the battle schools: at them this month, the grade a month there brings it to, and why it cannot go ('' if it can).
       school: !!c.school, schoolTo: grade(drillTo(c.xp)), schoolWhy: c.nat === s.human && !c.school ? whyNoSchool(s, c) ?? '' : '',
+      // (Release 2, unitcards.ts, behind its switch) Refill from the card: replacements on their way (TAKE BACK), what they
+      // cost, and why none can be sent ('' if they can). Absent with the switch off, and on other countries' corps.
+      ...(refillOn(s) && c.nat === s.human
+        ? { refill: !!c.refill, refillCost: shown(c.refill ? c.refill.paid : refillTerms(s, c).price), refillWhy: c.refill ? '' : !humanUp(s) || onEve(s) ? 'It is not your month.' : whyNoRefill(s, c) ?? '' }
+        : {}),
+      // (Release 2, unitcards.ts, behind its switch) Retrain a corps: the arm it is retraining as and when it is done
+      // (CALL BACK in the month it was sent), or the arms it could be retrained as, each with its price, months and why not.
+      ...(retrainOn(s) && c.nat === s.human && retrainKinds(c).length
+        ? {
+          retrain: c.retrain ? { to: c.retrain.to, word: ARM_WORDS[c.retrain.to] ?? c.retrain.to, due: turnToDate(c.retrain.eta).label, back: c.retrain.from === s.turn && humanUp(s) && !onEve(s) } : null,
+          retrainTo: c.retrain ? [] : retrainKinds(c).map((k) => {
+            const t = retrainTerms(s, c, k);
+            const no = !humanUp(s) || onEve(s) ? 'It is not your month.' : whyNoRetrain(s, c, k);
+            return { kind: k, word: ARM_WORDS[k] ?? k, card: ARM_CARDS[k] ?? k.toUpperCase(), cost: shown(t?.price ?? 0), months: t?.months ?? 0, grade: t ? grade(t.xp) : '', ok: !no, why: no ?? '' };
+          }),
+        }
+        : {}),
+      // (Release 2, unitcards.ts, behind its switch) Battle traits: the specialty it fights with ('' none), and for a
+      // veteran of the player's without one (or one taken this month), the four to pick from.
+      ...(traitsOn(s) && (c.nat === s.human || (s.human && c.joint === s.human))
+        ? {
+          trait: traitOf(s, c) ?? '', traitName: traitOf(s, c) ? TRAITS.list[traitOf(s, c)!]?.short ?? '' : '',
+          traitText: traitOf(s, c) ? `${TRAITS.list[traitOf(s, c)!]?.name}: ${Math.round(TRAITS.gain * 100)}% stronger ${TRAITS.list[traitOf(s, c)!]?.text}.` : '',
+          traits: c.nat === s.human && (!c.trait || c.trait.turn === s.turn) && c.xp >= TRAITS.minXp - 1e-9 && humanUp(s) && !onEve(s)
+            ? TRAIT_KEYS.map((k) => ({ k, card: TRAITS.list[k].card, name: TRAITS.list[k].name, text: `${Math.round(TRAITS.gain * 100)}% stronger ${TRAITS.list[k].text}.`, ok: !whyNoTrait(s, c, k), why: whyNoTrait(s, c, k) ?? '', on: c.trait?.k === k }))
+            : [],
+        }
+        : {}),
+      // (Release 2, unitcards.ts, behind their switches; Brian 10 December 2026 13:26Z "yes to all") The third three. Old
+      // habits: a newly retrained corps that would fight its first battle the old way, as its card's line (absent where
+      // it would not). Battle groups: the division lent to it or by it, as its card's line, with CALL BACK where both
+      // stand ('' and false where neither); and for a corps that can spare a division, the corps of the other arm beside
+      // it it could lend one to, each with why not ('' where it can).
+      ...(c.nat === s.human && habitMul(s, c) < 1 ? { habit: `Old habits: its first battle as ${ARM_WORDS[c.kind] ?? 'its new arm'}, ${Math.round((1 - HABITS.mul) * 100)}% weaker, unless a general who knows ${ARM_WORDS[c.kind] ?? 'the arm'} leads it.` } : {}),
+      ...(battleGroupsOn(s) && c.nat === s.human
+        ? (() => {
+          const pair = groupOf(s, c);
+          const mine = humanUp(s) && !onEve(s);
+          return {
+            group: groupLine(s, c),
+            groupBack: !!pair && mine && !whyNoCallBack(s, c),
+            groupBackWhy: !pair ? '' : !mine ? 'It is not your month.' : whyNoCallBack(s, c) ?? '',
+            lendTo: pair || !mine || whyNoLend(s, c) ? [] : lendTargets(s, c).map((x) => ({ id: x.id, name: x.name, word: DIV_WORDS[c.kind] ?? '' })),
+          };
+        })()
+        : {}),
       // How worn its uniforms and kit look (release 2, looks only): 0.1 fresh to 1 after six weeks in the line.
       wear: wearOf(c), fresh: c.fresh ?? 0,
       // (Release 2, pressed.ts, behind its switch) The captured tanks it has pressed into service, as its card's line:
@@ -854,7 +929,7 @@ function drawView(step = false) {
       // and why it cannot be ordered to ('' if it can).
       ...(c.nat === s.human && rearguardOn(s) ? { rear: isRearguard(s, c), rearWhy: c.rear ? '' : up ? whyNotRearguardOf(s, c.id) ?? '' : 'It is not your month.' } : {}),
       ...(c.nat === s.human || (s.human && c.joint === s.human) ? cardOf(s, c) : {}),
-    }); }),
+    }); }).concat(ghostCorps(s, seen) as never[]),
     // The fleets, and the sea each is in (a fleet in harbour lies at its base), and the air fleets on their airfields.
     // (Version 53: only the fleets the player's side has found. One that is only reported is a flag and a rough
     // size: its ships are not counted, and what it is about is not known. One not found is not on the table.)
@@ -1144,6 +1219,12 @@ function drawView(step = false) {
     beatReach: beatReachOn(s),
     // (Release 2, buildings.ts) Whether a conquered town can put up every kind of building once it has settled.
     settledTowns: settledTownsOn(s),
+    // (Release 2, buildings.ts; Brian 9 December 2026) A second builders' yard, town titles, bombed buildings.
+    secondYard: yardsOn(s), townTitles: titlesOn(s), bombedBuildings: bombedOn(s),
+    // (Release 2, buildings.ts; Brian 9 December 2026, "yes to add") Towns that grow, town governors, air-raid shelters.
+    townsGrow: townsGrowOn(s), governors: governorsOn(s), shelters: sheltersOn(s),
+    // (Release 2, railtowns.ts; Brian 10 December 2026, "yes to all") Rail towns, evacuate the works, builders or soldiers.
+    railTowns: railTownsOn(s), evacWorks: evacWorksOn(s), buildersSoldiers: buildersSoldiersOn(s),
     // (Release 2, pressed.ts) Whether captured tanks are pressed into service; (airpages.ts) whether a bomber group's page has THE CREWS.
     pressedTanks: pressedOn(s),
     crewRoll: crewRollOn(s),
@@ -1159,6 +1240,15 @@ function drawView(step = false) {
     bargains: bargainRules(s),
     // (Release 2; Brian 8 December 2026 23:03Z, "do all 3") Split the sale, the border watch, surplus arms: the switches as set.
     splitSale: splitSaleOn(s), borderWatch: watchOn(s), surplusArms: surplusOn(s),
+    // (Release 2; Brian 9 December 2026 17:59Z, yes to all three) The unit cards' ideas: veteran cadres, rush orders,
+    // refill from the card (unitcards.ts): the switches as set.
+    vetCadres: vetCadresOn(s), rushOrders: rushOn(s), refillCards: refillOn(s),
+    // (Release 2; Brian 9 December 2026 20:49Z "yes to add") The second three: retrain a corps, build your own corps,
+    // battle traits (unitcards.ts): the switches as set.
+    retrainCorps: retrainOn(s), ownCorps: ownCorpsOn(s), battleTraits: traitsOn(s),
+    // (Release 2; Brian 10 December 2026 13:26Z "yes to all") The third three: old habits, hand-me-down guns, battle
+    // groups (unitcards.ts): the switches as set.
+    oldHabits: oldHabitsOn(s), handDownGuns: handDownOn(s), battleGroups: battleGroupsOn(s),
     // (Release 2, townqueue.ts) Whether the player can queue the next buildings for his towns.
     townQueue: townQueueOn(s),
     // (Release 2, citydefences.ts) Whether searchlights can be built, the guns fight by night by what they see and a
@@ -1181,6 +1271,12 @@ function drawView(step = false) {
     // any of release 2's spying is on in this campaign, and whether it can still be switched (its opening month only).
     secretWar: (() => { try { return secretWarOn(s); } catch { return false; } })(),
     secretWarCan: (() => { try { return secretWarSettable(s); } catch { return false; } })(),
+    // (Release 2, spycraft.ts; Brian 9 December 2026: yes to three spy ideas) Night drop, cover stories, radio hunters: the switches as set.
+    spyDrop: dropOn(s), spyCover: coverOn(s), spyRadio: radioOn(s), spyDropCost: dropCost(), spyDropRisk: dropRiskPct(),
+    // (Release 2, spyops.ts; Brian 9 December 2026: yes to Dummy armies, Arm the resistance, Prisoner swaps: each its Options row.)
+    opsDummy: dummyOn(s), opsArms: armsOn(s), opsSwap: swapOn(s), opsDummyCost: dummyCost(), opsArmsCost: armsCost(),
+    // (Release 2, spyreport.ts; Brian 10 December 2026: false reports, ghosts on the map and in the odds) its Options switch.
+    spyLies: liesOn(s),
     // Research teams of the player's with nothing to do: they never choose their own work, so the game says so.
     idle: panel(() => s.human ? pictureIdle(s, s.human) : 0),
     // The members of the League, the third alliance: their ground is shown in its own colour.
@@ -1263,6 +1359,14 @@ function ledger() {
     })),
     orders,
     onOrder: orders.reduce((sum, o) => sum + o.cost, 0),
+    // (Release 2, the MONEY board) The quickest ways to earn more, and what the savings buy month by month.
+    ...((money, net) => {
+      let ways: MoneyWay[] = [];
+      try { ways = L.budget ? waysToEarn(s, me, money, net) : []; } catch { ways = []; }
+      let track: ReturnType<typeof savingsTrack> = [];
+      try { track = L.budget ? savingsTrack(s, me, money, net, ways) : []; } catch { track = []; }
+      return { ways, track, atWar: s.nations[me].atWar.length > 0 };
+    })(inHand(L.treasury), shown(L.net)),
   };
 }
 
@@ -1781,6 +1885,13 @@ function orderLine(s: Game, b: Build, book: CityBook[] = ordersBookOf(s)) {
     due: turnToDate(b.eta).label, months, cost: b.cost, canCancel: b.ordered === s.turn && humanUp(s),
     sign: shownAs?.mark ?? '', star: !!shownAs?.elite, words: upFirst(shownAs?.label ?? b.name),
     share: shownAs ? Math.min(1, Math.max(0, shownAs.done / shownAs.need)) : b.eta > b.ordered ? Math.min(1, Math.max(0, (s.turn - b.ordered) / (b.eta - b.ordered))) : 1,
+    // (Release 2, unitcards.ts, behind its switch) A corps of the player's that is forming can be rushed a month sooner:
+    // what a month costs, why not ('' if it can), the months already cut, and whether it formed round veterans. Absent
+    // with the switches off.
+    ...(rushOn(s) && b.what === 'corps' && s.human && s.nations[s.human]?.queue.includes(b)
+      ? { rushCost: shown(rushPrice(s, s.human, b)), rushWhy: !humanUp(s) || onEve(s) ? 'It is not your month.' : whyNoRush(s, s.human, b) ?? '', rushed: b.rush ?? 0, rushLeft: rushLeft(s, b) }
+      : {}),
+    ...(b.vet !== undefined ? { vetFrom: s.corps.find((c) => c.id === b.vet)?.name ?? '' } : {}),
   };
 }
 
@@ -2979,6 +3090,43 @@ function stageGuns(region: number, level: number) {
   return { ok: !!s.regions[region], view: view() };
 }
 
+/**
+ * (Release 2, spyreport.ts; Brian, 10 December 2026: "Ghosts on map and in odds".) The plants his agents swallowed, as
+ * corps on his map: each ghost's corps stand with the army it was reported with, so that army's plate counts them,
+ * with a question mark and a REPORTED tag. Their numbers are made up (never a corps' own), and nothing can be done
+ * with them. None with the switch off, and none on ground he cannot see.
+ */
+function ghostCorps(s: Game, seen: Uint8Array) {
+  const out: object[] = [];
+  for (const x of ghostsOf(s, s.human)) {
+    if (!seen[x.reg]) continue;
+    const by = s.intel.agents.find((a) => a.id === x.by && a.nat === s.human);
+    const each = Math.max(1, Math.round(x.divs / x.corps));
+    const grade = ghostGrade(s, x);
+    for (let k = 0; k < x.corps; k++) {
+      out.push({
+        id: -(1000000 + x.id * 8 + k), nat: x.nat, name: 'Reported, not confirmed', kind: x.kind, elite: '', divs: each, str: 1, org: 0.5, reg: x.reg,
+        ap: 0, apMax: 0, gen: null, posture: 'stand', canOrder: false, supplied: true, men: each * 15000, xp: 0, grade: '', nick: null, honours: [], dim: false,
+        reported: `${by ? `Agent ${by.name}` : 'An agent'} · ${grade.toLowerCase()}`,
+        // (Brian 11 Dec 2026 04:55Z, of the look tray: "very overwhelming and cluttered".) The parts of that line for the
+        // calm look's one card of everything reported: who, how they knew, how sure in words and in pips (1 to 4).
+        reportedFrom: by ? `Agent ${by.name}` : 'An agent', reportedHow: `${x.eyes ? 'seen with own eyes' : 'heard next door'}${x.late ? ", last month's news" : ''}`,
+        reportedGrade: grade, reportedSure: GRADE_PIPS[grade],
+      });
+    }
+  }
+  return out;
+}
+
+/** (Release 2, spyreport.ts) The attack card's rows for the ghosts reported with the defence: counted in its odds, never fought. */
+function ghostDefenders(s: Game, to: number, defenders: Corps[]) {
+  const gh = ghostShare(s, to, defenders, s.human);
+  if (!gh) return [];
+  // (The card's roster gives the arm, the divisions and the men after the name, as for a corps it knows: the men as the
+  // map's plate counts them, so the strength line adds up.)
+  return gh.list.map((x) => ({ id: -(1000000 + x.id * 8), nat: x.nat, name: `Reported, not confirmed (${x.corps === 1 ? 'one corps' : `${inWords(x.corps)} corps`}, ${ghostGrade(s, x).toLowerCase()})`, kind: x.kind, divs: x.divs, men: Math.max(1, Math.round(x.divs / x.corps)) * x.corps * 15000, gen: null }));
+}
+
 /** (For the photographer only.) Flies a reconnaissance flight over a province by the rules' own sendScout, with the first of the player's air groups that can go. */
 function stageRecon(region: number) {
   const s = game();
@@ -3409,21 +3557,24 @@ function preview(ids: number[], to: number, open = false, glance = false) {
       exact: false, lo: look.lo, hi: look.hi, chance: look.chance, chanceLo: look.chanceLo, chanceHi: look.chanceHi, note: `${look.note}${look.wide && look.narrow ? ` ${look.narrow}` : ''}`, even,
       lines: briefTicket([...look.lines, ...(frontLine(s, ids, to) ? [frontLine(s, ids, to)!] : []), ...evenLine], look.face),
       attackers: corps.map((c) => ({ id: c.id, name: corpsNamed(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null })),
-      defenders: a.defenders.map(named),
+      defenders: [...a.defenders.map(named), ...ghostDefenders(s, to, a.defenders)],
     };
   }
+  const seenOdds = look?.odds ?? a.odds;
   return {
     ...pct,
-    allies, exact: true, lo: a.odds, hi: a.odds, chance: look?.chance ?? 0, chanceLo: look?.chance ?? 0, chanceHi: look?.chance ?? 0, note: '', even,
+    // (The intelligence report, release 2: a ghost reported with the defence is in the odds he is shown, and on the ticket.
+    // Without one, the outlook's odds and lines are the assessment's own.)
+    allies, exact: true, lo: seenOdds, hi: seenOdds, chance: look?.chance ?? 0, chanceLo: look?.chance ?? 0, chanceHi: look?.chance ?? 0, note: '', even,
     region: to,
     // What taking the place is worth, in a sentence, for the screen that asks whether to attack.
     prize: prizeLine(s, to),
     attack: a.A,
-    defence: a.D,
-    odds: a.odds,
-    lines: briefTicket([...a.lines, ...(frontLine(s, ids, to) ? [frontLine(s, ids, to)!] : []), ...evenLine], look?.face),
+    defence: seenOdds !== a.odds && seenOdds > 0 ? a.A / seenOdds : a.D,
+    odds: seenOdds,
+    lines: briefTicket([...(look?.lines ?? a.lines), ...(frontLine(s, ids, to) ? [frontLine(s, ids, to)!] : []), ...evenLine], look?.face),
     attackers: corps.map((c) => ({ id: c.id, name: corpsNamed(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null })),
-    defenders: a.defenders.map((c) => ({ id: c.id, nat: c.nat, name: corpsNamed(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null })),
+    defenders: [...a.defenders.map((c) => ({ id: c.id, nat: c.nat, name: corpsNamed(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null })), ...ghostDefenders(s, to, a.defenders)],
   };
 }
 
@@ -4557,12 +4708,42 @@ function province(id: number) {
             : o.poor && n ? `Needs ${shown(price).toLocaleString('en-US')}; the treasury has ${inHand(n.pp).toLocaleString('en-US')}.`
               : o.why ? o.why
                 : !here ? `${short}.${o.at >= 0 ? ` Raise it at ${s.regions[o.at].name}.` : ''}` : '';
+        // (Release 2, unitcards.ts, behind its switch) Raised round veterans: the corps that would give them, the grade
+        // the new corps would start at, and whether it can be (the same yes as RAISE, and a corps that can spare men).
+        const vt = vetCadresOn(s) && me ? vetTerms(s, me, kind, id) : null;
+        const vetNo = vetCadresOn(s) && me ? whyNoVet(s, me, kind) : null;
         return {
           kind, label: spec.label, divs: spec.divs, cost: shown(price), months: spec.months, blurb: spec.blurb,
           // What the new corps will cost to keep each month once it has arrived (nothing in the scenarios).
           keep: budgeted(s) ? shown(corpsUpkeep(kind, spec.divs, 1)) : 0,
           ok: up && !!o && !o.why && here,
           why,
+          // (Release 2, unitcards.ts 'Hand-me-down guns', behind its switch) Old guns of this arm wait in this town's
+          // depot: the card's OLD GUNS tag, and its words. Absent where none do.
+          ...(handDownOn(s) && me && depotAt(s, me, kind, id) !== null ? { oldGuns: `Old guns wait in the depot here: ${Math.round(HAND_DOWN.off * 100)}% off the next corps of ${ARM_WORDS[kind] ?? 'this arm'}.` } : {}),
+          ...(vetCadresOn(s) ? {
+            vetOk: up && !!o && !o.why && here && !vetNo && !!vt,
+            vetWhy: why || vetNo || '',
+            vetFrom: vt?.donor.name ?? '',
+            vetGrade: vt ? grade(vt.xp) : '',
+          } : {}),
+          // (Release 2, unitcards.ts 'Build your own corps', behind its switch) The sizes the card's - and + step through:
+          // each with its price, its months and whether it can be ordered here now (the arm's own size is RAISE's own yes).
+          ...(ownCorpsOn(s) && me ? {
+            sizes: Array.from({ length: SIZES.most - SIZES.least + 1 }, (_, i) => SIZES.least + i).map((d) => {
+              const t = sizeTerms(s, me, kind, d);
+              const own = d === spec.divs;
+              const no = own ? null : whyNoSize(s, me, kind, d, id);
+              return {
+                // (the old guns in this depot take their share off every size: release 2, 'Hand-me-down guns')
+                divs: d, cost: own ? shown(price) : shown(handDownPrice(s, me, kind, id, t?.cost ?? 0)), months: own ? spec.months : t?.months ?? spec.months,
+                keep: budgeted(s) ? shown(corpsUpkeep(kind, d, 1)) : 0,
+                // (another size's own price is its own yes: the arm's offer being short of money says nothing of it)
+                ok: own ? up && !!o && !o.why && here : up && !!o && (!o.why || o.poor) && here && !no,
+                why: own ? why : !up ? 'It is not your month.' : !o ? 'It cannot be ordered now.' : o.why && !o.poor ? o.why : !here ? `${short}.${o.at >= 0 ? ` Raise it at ${s.regions[o.at].name}.` : ''}` : no ?? '',
+              };
+            }),
+          } : {}),
         };
       });
     })() : [],
@@ -5116,7 +5297,9 @@ function land() {
 
 function raise(kind: Kind, region: number) {
   const s = game();
-  const b = orderBuildCorps(s, kind, region);
+  // (Release 2, unitcards.ts 'Build your own corps', behind its switch) 'inf:4': a corps of four divisions.
+  const [k, d] = String(kind).split(':');
+  const b = d !== undefined && ownCorpsOn(s) && humanUp(s) ? orderSizedCorps(s, s.human!, k as Kind, region, Number(d)) : orderBuildCorps(s, k as Kind, region);
   return { ok: !!b, name: b?.name ?? '', due: b ? turnToDate(b.eta).label : '', view: view() };
 }
 
@@ -5489,6 +5672,8 @@ const orList = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.s
 // (The UI director, 22 November: a count in a sentence is a word, "Four more need", "with one agent on guard".)
 const NUMBER_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const inWords = (n: number): string => NUMBER_WORDS[n] ?? String(n);
+/** Months still to run, this month counted: "this month", "this month and next", "this month and two more". */
+const monthAndMore = (left: number): string => (left <= 1 ? 'this month' : left === 2 ? 'this month and next' : `this month and ${inWords(left - 1)} more`);
 function barredLine(missions: { id: string; ok: boolean; now: boolean; why: string }[], o: { host: string; restSaid: boolean }): string {
   const atPeace = (m: { why: string }): boolean => /^You are at peace with /.test(m.why);
   const peace = `You are at peace with ${o.host}: sabotage would be an act of war.`;
@@ -5514,11 +5699,56 @@ function barredLine(missions: { id: string; ok: boolean; now: boolean; why: stri
   ].filter(Boolean).join(' ');
 }
 
+const aAnWord = (w: string): string => (/^[AEIOU]/i.test(w) ? 'an' : 'a');
+
+/**
+ * (Release 2, spyreport.ts; Brian, 9 December 2026 23:04Z: "How do we have the spy intel show in a report? Some of it is
+ * real and some is fake", and his pick of 10 December 13:00Z, ghosts on the map and in the odds.) THE INTELLIGENCE
+ * REPORT: each enemy's counter-intelligence, every army his agents have in view as reported, graded by its source and
+ * stamped where it is checked, with PHOTOGRAPH IT on each line still open; what makes a report sure; his agents' records.
+ */
+function spyReportPage(s: Game): Page | null {
+  const v = reportView(s, photographedNow(s));
+  if (!v || !s.human) return null;
+  const up = humanUp(s);
+  // Where a reconnaissance flight of his could go this month (none on another's month).
+  let reach = new Set<number>();
+  try { if (up) reach = new Set(raidStopsFor(s, 'recon', -1).filter((t) => !t.sea).map((t) => t.id)); } catch { reach = new Set(); }
+  const pips = (n: number): string => '\u25CF'.repeat(n) + '\u25CB'.repeat(4 - n);
+  const tone = (grade: string): string => (grade === 'SURE' ? 'green' : grade === 'LIKELY' ? '' : grade === 'POSSIBLE' ? 'amber' : 'red');
+  const rows: PageRow[] = v.lines.map((l) => {
+    const nat = s.nations[l.nat];
+    const stamp = l.checked === 'FALSE' ? 'FALSE' : l.checked === 'CONFIRMED' ? 'CONFIRMED' : 'Checked: not yet';
+    const lines = [l.source, `How sure: ${pips(GRADE_PIPS[l.grade])}  ${l.grade}`, `${stamp}${l.why && l.checked !== 'NOT YET' ? `: ${l.why}` : ''}`, ...(l.checked === 'NOT YET' && l.why ? [l.why] : [])];
+    const tones = ['muted', tone(l.grade), l.checked === 'FALSE' ? 'red' : l.checked === 'CONFIRMED' ? 'green' : 'muted', ...(l.checked === 'NOT YET' && l.why ? ['muted'] : [])];
+    const can = l.open && reach.has(l.reg);
+    return {
+      nat: l.nat, title: `${l.place}  \u00B7  ${nat?.adj ?? l.nat}: ${l.what}`, lines, tones,
+      buttons: l.open ? [{ label: 'PHOTOGRAPH IT', act: `spyrep:photo:${l.reg}`, ok: can, tip: can ? `A few aircraft fly over ${placeName(l.place)}: every army there and beside it is seen as it is, and a false report is found out. They may not all come back.` : up ? `No air group of yours can reach ${placeName(l.place)} this month, or every group has flown its reconnaissance.` : 'It is not your month.' }] : [],
+    };
+  });
+  const date = turnToDate(s.turn).label;
+  return {
+    id: 'spyreport', title: 'THE SECRET SERVICE  \u00B7  INTELLIGENCE REPORT',
+    headline: `${date}: what your agents found`,
+    note: `Not all of it is true. Enemy counter-intelligence plants false news: rubber tanks, a radio unit playing a corps' traffic. A better agent sees through more of it, and the service grades every line by how far it trusts the source. ${v.seen ? `${v.seen === 1 ? 'One line not checked stands' : 'Lines not checked stand'} on your map with a question mark and a REPORTED tag, and your attack odds count ${v.seen === 1 ? 'it' : 'them'}, until checked.` : 'A line not checked stands on your map with a question mark, and your attack odds count it, until checked.'}`,
+    top: [{ label: 'BACK TO THE SECRET SERVICE', act: 'open:spies', ok: true, tip: '' }],
+    sections: [
+      ...(v.ci.length ? [{ heading: 'ENEMY COUNTER-INTELLIGENCE', text: '', rows: v.ci.map((c) => ({ nat: c.nat, title: `${s.nations[c.nat]?.adj ?? c.nat} counter-intelligence: ${c.word}`, lines: [c.text], tones: [c.word === 'STRONG' ? 'red' : c.word === 'FAIR' ? 'amber' : ''], buttons: [] })) }] : []),
+      { heading: 'WHAT YOUR AGENTS FOUND', text: rows.length ? '' : 'None of your agents abroad has an army in view this month. Send agents to watch enemy ground, and their reports come in here.', rows },
+      { heading: 'WHAT MAKES A REPORT SURE', text: "Your agent's rank against the enemy's counter-intelligence. Seen with its own eyes beats heard next door. This month's news beats last month's. A second agent who reports the same moves a line up a grade, though both can be fooled. An agent once fooled is trusted less for a few months. An air photograph, a second agent who sees through it, or a battle finds a false line out: then it leaves your map.", rows: [] },
+      { heading: "YOUR AGENTS' RECORDS", text: v.records.length ? v.records.map((r) => `${r.name}: ${r.saw ? `saw through ${r.saw === 1 ? 'one plant' : `${inWords(r.saw)} plants`}` : 'has seen through no plant yet'}${r.wrong ? `, fooled ${r.wrong === 1 ? 'once' : r.wrong === 2 ? 'twice' : `${inWords(r.wrong)} times`}` : ''}.`).join(' ') : 'No plant has been seen through or found out yet.', rows: [] },
+    ],
+  };
+}
+
 function spiesPage(s: Game, region: number): Page | null {
   const room = secretService(s);
   if (!room) return null;
   const up = humanUp(s) && !onEve(s);
   const here = s.regions[region];
+  // (Release 2, spyops.ts) Dummy armies, armed partisans and prisoners, where their switches are on.
+  const ops = opsView(s, s.human ?? '', region);
   const rows: PageRow[] = room.agents.map((a) => {
     const whySend = here ? whyNotSendAgent(s, a.id, region) : 'Pick the agent up on the map and right-click where they should go; or click a province on the map and open the room again.';
     const buttons: PageButton[] = a.missions.filter((m) => m.now || m.ok).map((m) => ({
@@ -5526,11 +5756,27 @@ function spiesPage(s: Game, region: number): Page | null {
       tip: `${m.text}${m.success !== null ? ` Chance of success ${pct(m.success)}.` : ''}${a.abroad ? ` Chance of being caught ${pct(m.caught)}.` : ''}${m.ok ? '' : ` ${m.why}`}`,
     }));
     buttons.push({ label: here ? `SEND TO ${here.name.toUpperCase()}` : 'SEND TO A PROVINCE', act: `spy:send:${a.id}`, ok: up && !!here && whySend === null && here.id !== a.reg, tip: whySend ?? `The agent travels to ${here ? placeName(here.name) : 'the province selected on the map'} and sets to work there.` });
+    // (Release 2, spycraft.ts; Brian 9 December 2026: yes to Night drop, Cover stories and Radio hunters.) The night drop
+    // beside SEND; a cover the agent can take now; the other way to report.
+    if (dropOn(s) && here && s.human && here.id !== a.reg) {
+      const whyDrop = whyNotDrop(s, s.human, a.id, region);
+      buttons.push({ label: `DROP ON ${here.name.toUpperCase()} BY NIGHT  \u00B7  ${dropCost().toLocaleString('en-US')}`, act: `spy:drop:${a.id}`, ok: up && whyDrop === null, tip: whyDrop ?? `A bomber drops the agent by parachute over ${placeName(here.name)} tonight: at work there this month, not next. The landing adds ${dropRiskPct()}% to the chance of being caught in the first month.` });
+    }
+    for (const c of a.covers ?? []) if (!c.now && c.ok) buttons.push({ label: c.id === 'plain' ? 'DROP THE COVER' : `COVER: ${c.label.toUpperCase()}`, act: `spy:cover:${a.id}:${c.id}`, ok: up, tip: c.text });
+    for (const r of a.radios ?? []) if (!r.now) buttons.push({ label: r.id === 'rarely' ? 'REPORT RARELY' : 'REPORT OFTEN', act: `spy:radio:${a.id}:${r.id}`, ok: up && r.ok, tip: r.ok ? r.text : `${r.text} ${r.why}` });
+    // (Release 2, spyops.ts: arm the resistance) Rifles for the partisans, for an agent at work in occupied ground.
+    if (armsOn(s) && s.human && a.atWork && a.abroad) {
+      const whyArm = whyNotArm(s, s.human, a.id);
+      if (whyArm === null || !/occupied ground/.test(whyArm)) buttons.push({ label: `ARM THE PARTISANS  \u00B7  ${armsCost().toLocaleString('en-US')}`, act: `spy:arms:${a.id}`, ok: up && whyArm === null, tip: whyArm ?? (ops.arms?.text ?? '') });
+    }
     buttons.push({ label: 'RETIRE', act: `spy:retire:${a.id}`, ok: up, tip: 'The agent leaves the service, which frees a place in it.', danger: true });
     // (The UI director, 22 November: "Berlin, in Germany: watching and reporting."; an agent at home cannot be caught,
     // so that line is only for one abroad.)
     const lines = [`${placeName(a.where, true)}, ${a.host === s.human ? 'at home' : `in ${theName(s, a.host)}`}: ${a.status}.`];
     if (a.wait > 0) lines.push(`At work in ${a.wait === 1 ? 'a month' : `${inWords(a.wait)} months`}.`);
+    // (Release 2, spycraft.ts) The cover and the wireless, in one line, where either is on.
+    const craft = [a.cover ? `Cover: ${a.cover === 'plain' ? 'none, a face in the crowd' : (a.covers ?? []).find((c) => c.id === a.cover)?.label.toLowerCase() ?? a.cover}.` : '', a.radio ? `Reports ${a.radio === 'rarely' ? 'rarely: last month\'s news, and safer' : 'often: fresh news'}.${a.vans ? ' Radio-detection vans are on the roads here.' : ''}` : '', a.landing ? `The night drop's landing adds ${pct(a.landing)} this month.` : ''].filter(Boolean).join(' ');
+    if (craft) lines.push(craft);
     if (a.atWork && a.abroad) lines.push(`Chance of being caught this month: ${pct(a.caught)}.${a.rest > 0 ? ` Lying low for ${a.rest === 1 ? 'another month' : `${inWords(a.rest)} more months`} before another act of sabotage.` : ''}`);
     // (an agent in training has the month's wait above and no work yet; one on the road can be given its work for where
     // it is going, as the design director ruled on 22 November, so its row says what the rest would need there)
@@ -5558,6 +5804,22 @@ function spiesPage(s: Game, region: number): Page | null {
   const orders = room.orders ?? [];
   // (Brian, 22 November, release 2: every country at war with him spies on him, a smaller one less.) Who, and how often.
   const who = room.threat.foes.map((f) => `${theName(s, f)} ${pct(room.threat.rate[f] ?? 0)}`).join(', ');
+  // (Release 2, spyops.ts) The dummy armies standing, the partisans armed, the prisoners both ways. (The Mac's pictures,
+  // 9 December 2026: a section with rows stands above YOUR AGENTS, where it is seen without scrolling past every agent;
+  // one with only its words stays below.)
+  const opsSections: { heading: string; text: string; rows: PageRow[] }[] = [
+      ...(ops.dummy ? [{ heading: 'DUMMY ARMIES', text: ops.dummy.text, rows: ops.dummy.list.map((d) => ({ nat: s.human ?? '', title: `Dummy army ${inOrAt(s.regions[d.reg])}`, lines: [`${d.left === 1 ? 'Packed away at the end of this month.' : `Stands ${monthAndMore(d.left)}.`} ${d.text}`], buttons: [] })) }] : []),
+      ...(ops.arms && ops.arms.list.length ? [{ heading: 'ARMED PARTISANS', text: ops.arms.text, rows: ops.arms.list.map((x) => ({ nat: s.regions[x.reg].owner, title: `Partisans ${inOrAt(s.regions[x.reg])}`, lines: [`Armed for ${monthAndMore(x.left)}. ${x.burned > 0 ? `Last month the partisans there and beside it burned ${x.burned.toLocaleString('en-US')} enemy lorries.` : 'No enemy column has been caught there yet.'}`], buttons: [] })) }] : []),
+      ...(ops.swap && (ops.swap.held.length || ops.swap.cells.length) ? [{
+        heading: 'PRISONERS', text: `${ops.swap.text}${ops.swap.cells.length ? ` You hold: ${ops.swap.cells.map((c) => `${aAnWord(c.adj)} ${c.adj} agent, arrested ${inOrAt(s.regions[c.at])}`).join('; ')}.` : ''}`,
+        rows: ops.swap.held.map((h) => ({
+          nat: h.by, title: `Agent ${h.name}, held by ${h.byName}`,
+          lines: [`Caught ${inOrAt(s.regions[h.at])} in ${turnToDate(h.since).label}. ${h.danger}`],
+          buttons: [{ label: `TRADE FOR ${aAnWord(s.nations[h.by]?.adj ?? 'enemy').toUpperCase()} ${(s.nations[h.by]?.adj ?? 'enemy').toUpperCase()} AGENT`, act: `spy:swap:${h.id}`, ok: up && h.why === null, tip: h.why ?? 'One for one: the enemy agent you hold goes home, and yours comes home on the road, with all its experience.' }],
+        })),
+      }] : []),
+  ];
+  const opsFirst = opsSections.filter((x) => x.rows.length), opsAfter = opsSections.filter((x) => !x.rows.length);
   return {
     id: 'spies', title: 'THE SECRET SERVICE',
     headline: `${room.agents.length} of ${room.most} agents in the service`,
@@ -5565,10 +5827,17 @@ function spiesPage(s: Game, region: number): Page | null {
     note: `Agents abroad see through the fog of war, read the enemy's books${room.orders ? ', steal orders' : ''} and sabotage. At home they stand guard. ${room.threat.foes.length ? `Enemy strike at home this month: ${pct(room.threat.chance)}, with ${room.threat.guards === 1 ? 'one agent' : `${inWords(room.threat.guards)} agents`} on guard.` : 'No enemy service is working against you at home this month.'}`,
     top: [
       { label: `RECRUIT AN AGENT  \u00B7  ${Math.round(room.cost).toLocaleString('en-US')}`, act: 'spy:recruit', ok: up && room.whyNotRecruit === null, tip: room.whyNotRecruit ?? 'A new agent joins the service, at home, and can be sent abroad.' },
+      // (Release 2, spycraft.ts: radio hunters) The player's own vans, once.
+      ...(room.vans && !room.vans.have ? [{ label: `BUILD RADIO-DETECTION VANS  \u00B7  ${room.vans.cost.toLocaleString('en-US')}`, act: 'spy:vans', ok: up && room.vans.why === null, tip: room.vans.why ?? room.vans.text }] : []),
+      // (Release 2, spyreport.ts: the intelligence report) What his agents found, true and false.
+      ...(liesOn(s) ? [{ label: 'INTELLIGENCE REPORT', act: 'open:spyreport', ok: true, tip: 'What your agents found this month, graded by how far the service trusts each source: some of it may be false.' }] : []),
+      // (Release 2, spyops.ts: dummy armies) On the province picked on the map.
+      ...(ops.dummy ? [{ label: here ? `DUMMY ARMY ${inOrAt(here).toUpperCase()}  \u00B7  ${ops.dummy.cost.toLocaleString('en-US')}` : `SET OUT A DUMMY ARMY  \u00B7  ${ops.dummy.cost.toLocaleString('en-US')}`, act: 'spy:dummy', ok: up && !!here && ops.dummy.why === null, tip: here ? ops.dummy.why ?? ops.dummy.text : `Click a province of yours on the front, then open the secret service again. ${ops.dummy.text}` }] : []),
       { label: room.fog ? 'LIFT THE FOG OF WAR' : 'LAY THE FOG OF WAR AGAIN', act: room.fog ? 'fog:off' : 'fog:on', ok: true, tip: room.fog ? 'Show every army on the map, as before spies were in the game. Agents and sabotage go on either way.' : 'Hide again what your armies and agents cannot see.' },
     ],
     sections: [
       // (The UI director, 22 November, release 2: one sentence here; how the enemy spies on him has its own last section.)
+      ...opsFirst,
       { heading: 'YOUR AGENTS', text: rows.length ? (here ? `Your agents stand on the map: click one to pick it up and right-click where the agent should go, or send one to ${placeName(here.name)} from here.` : 'Your agents stand on the map: click one to pick it up, then right-click where the agent should go, or drag the piece there.') : 'The service has no agents yet: recruit one above, and the new agent stands on the map at home.', rows },
       ...(found.length ? [{ heading: 'ENEMY AGENTS UNCOVERED', text: `Your hunters have found these enemy agents on your ground. ${room.watchHelp ? 'A saboteur strikes when their time comes, and a watcher helps their side attack, unless they are arrested first.' : 'Each strikes when their time comes unless they are arrested first.'}${room.doubles ? ' One can be turned instead, to work for you inside their own service.' : ''}`, rows: found }] : []),
       ...(doubles.length ? [{ heading: 'DOUBLE AGENTS', text: 'Enemy agents you have turned. Each works for you inside their own service until that service stops trusting them.', rows: doubles }] : []),
@@ -5576,6 +5845,9 @@ function spiesPage(s: Game, region: number): Page | null {
       { heading: "THE SERVICE'S FILE", text: notes.length ? notes.join('\n') : 'Nothing has been reported yet.', rows: [] },
       // (the chance by country, Brian's, kept here so the head note stays at about 30 words)
       ...(room.threat.foes.length > 1 || room.watchHelp || room.turnedHelp ? [{ heading: 'HOW THE ENEMY SPIES ON YOU', text: [room.threat.foes.length > 1 ? `The chance of a strike at home each month, by country: ${who}.` : '', room.watchHelp, room.turnedHelp].filter(Boolean).join(' '), rows: [] }] : []),
+      ...opsAfter,
+      // (Release 2, spycraft.ts: radio hunters) What the vans do, and whether his are built.
+      ...(room.vans ? [{ heading: 'RADIO-DETECTION VANS', text: `${room.vans.have ? 'Your vans are on the roads. ' : ''}${room.vans.text}`, rows: [] }] : []),
     ],
   };
 }
@@ -7236,6 +7508,314 @@ function homePage(s: Game): (Page & { home: HomeBoard }) | null {
   };
 }
 
+// ---- The three boards: TROOPS, BUILD and MONEY (release 2; Brian, 8 December 2026) -------------------------------
+// Brian, 22:03Z: "i didnt see any options to further build new buildings in stockholm to increase the monthly income";
+// 22:23Z he picked "Build the three boards": one place each for raising troops, putting up buildings and seeing where
+// the money comes from. Display only: the town plan's and the arsenal's own offers, prices and orders, laid out a town
+// at a time with what each one earns a month and the month the savings reach its price. Nothing here changes a rule.
+
+/** What a change would add to the month's net, in the player's money: the change is made, the books read, and it is undone at once. */
+function netGainBy(s: Game, nat: string, change: () => () => void): number {
+  const before = ledgerOf(s, nat).net;
+  const undo = change();
+  let after = before;
+  try { after = ledgerOf(s, nat).net; } finally { undo(); }
+  return Math.round((after - before) * BUDGET.scale);
+}
+/** One more level of a line of town building in a province, as a change netGainBy makes and undoes. */
+const civicTry = (s: Game, line: string, region: number) => (): (() => void) => {
+  const k = `cv:${line}:${region}`, was = s.flags[k], any = s.flags['cv:any'];
+  s.flags['cv:any'] = 1;
+  s.flags[k] = (was ?? 0) + 1;
+  return () => {
+    if (was === undefined) delete s.flags[k]; else s.flags[k] = was;
+    if (any === undefined) delete s.flags['cv:any']; else s.flags['cv:any'] = any;
+  };
+};
+/** One more factory in a province, the same way. */
+const factoryTry = (s: Game, region: number) => (): (() => void) => {
+  const r = s.regions[region];
+  r.fac += 1;
+  return () => { r.fac -= 1; };
+};
+
+const MONTH_SHORT = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+/** When the savings reach a price, if nothing is spent meanwhile: NOW, a month ("OCT", "FEB 1940"), or '' where the month's balance never gets there. */
+function savedBy(s: Game, money: number, net: number, cost: number): { when: string; months: number; month: string } {
+  if (cost <= money) return { when: 'NOW', months: 0, month: '' };
+  if (net <= 0) return { when: '', months: -1, month: '' };
+  const m = Math.ceil((cost - money) / net);
+  const d = turnToDate(s.turn + m), now = turnToDate(s.turn);
+  return { when: `${MONTH_SHORT[d.month]}${d.year !== now.year ? ` ${d.year}` : ''}`, months: m, month: d.label };
+}
+/** How long a building takes to pay for itself: its months going up and its price over what it earns. */
+function paybackWords(cost: number, months: number, gain: number): string {
+  if (gain <= 0) return '';
+  const m = months + cost / gain;
+  return m < 18 ? `about ${Math.max(1, Math.round(m))} months` : `about ${Math.round(m / 12)} years`;
+}
+
+interface BoardCard {
+  key: string; kind: 'civic' | 'works'; pic: string; name: string; label: string;
+  cost: number; months: number; gain: number; does: string; tip: string;
+  ok: boolean; poor: boolean; why: string; when: string; act: string; shelf: 'money' | 'forces' | 'not'; best: boolean;
+  /** (Release 2, Brian 9 December 2026) A level in rubble, rebuilt for less; the title this level earns the town ('MARKET TOWN'), or ''. */
+  repair: boolean; title: string;
+}
+/** (Release 2: a second builders' yard, a governor, air-raid shelters) One button the town's board offers beside its buildings. */
+interface BoardChoice { label: string; cost: number; ok: boolean; poor: boolean; on: boolean; why: string; when: string; act: string; tip: string }
+/**
+ * (Release 2, Brian 9 December 2026) A thing a town can be given that is not a building on a plot, as its board shows
+ * it: what stands ('says', brass) or nothing, a line of words under it, and the buttons that buy it. Each is left off
+ * where its switch is off or the town cannot take it.
+ */
+interface BoardExtra { key: 'yard' | 'governor' | 'shelter' | 'evac'; head: string; has: boolean; says: string; line: string; tip: string; choices: BoardChoice[] }
+interface BuildBoard {
+  region: number; town: string; province: string; size: string; nation: string; up: boolean;
+  money: number; net: number; free: number;
+  plots: { s: 'built' | 'going' | 'free' | 'rubble'; line: string; name: string; level: number; months: number; rubble: number }[];
+  works: { label: string; value: string }[];
+  going: string[];
+  cards: BoardCard[];
+  towns: { region: number; town: string; free: number; can: number; here: boolean; title: string }[];
+  /** (Town titles) The titles this town carries ('Market town'); (release 2) its yard, governor and shelters, where offered. */
+  titles: string[]; extras: BoardExtra[]; gangs: number;
+  /** (Towns that grow) The plots this town has gained by growing, and a sentence on how it grows ('' with the switch off). */
+  grown: number; grow: string;
+  /** (Rail towns) The railway's word for the town ('RAIL JUNCTION', 'ON THE RAILWAY', 'LINE CUT') and its sentence, '' off the net or switched off; (builders or soldiers) the warning about raising corps here this month, or ''. */
+  railWord: string; railLine: string; raise: string;
+}
+
+/** Each kind of town building and works in a few words, for its card: what it does where it earns nothing. */
+const BOARD_DOES: Record<string, string> = {
+  school: 'Research goes faster.', camp: 'New corps start better trained.', hospital: 'Wounded men return sooner.',
+  yard: 'Ships are built and mended here.', aa: 'Guns against bombers.', field: 'Air groups can be based here.', strip: 'Air groups can be based here.',
+  lights: 'Searchlights over the town.', fort: 'The town holds out longer.',
+};
+
+/** (The BUILD board) One of the player's towns: what stands, what can go up, and what each one earns or does a month. Region -1 is the capital. */
+function buildBoard(s: Game, at: number): BuildBoard | null {
+  const me = s.human ? s.nations[s.human] : null;
+  if (!me || !me.alive || !budgeted(s)) return null;
+  const region = at >= 0 ? at : me.capital;
+  const r = s.regions[region];
+  const t = r ? townBuildings(s, region) : null;
+  if (!r || !t || !t.mine) return null;
+  const up = humanUp(s) && !onEve(s);
+  const L = ledgerOf(s, me.id);
+  const money = inHand(me.pp), net = shown(L.net);
+  const atPeace = !me.atWar.length;
+  const cash = (n: number): string => n.toLocaleString('en-US');
+  const cards: BoardCard[] = [];
+  const sayMoney = (cost: number, poor: boolean): string => {
+    if (!poor) return '';
+    const w = savedBy(s, money, net, cost);
+    return w.months > 0 ? ` You hold ${cash(money)}. At ${cash(net)} a month you can order it in ${w.month}.` : ` You hold ${cash(money)}, and the treasury is not growing.`;
+  };
+  // The town's own buildings, a line each (the next level of it).
+  for (const o of t.offers) {
+    const cost = shown(o.cost);
+    const open = o.why === null || o.poor;
+    const gain = open && (o.line === 'market' || o.line === 'farm' || o.line === 'hall') ? netGainBy(s, me.id, civicTry(s, o.line, region)) : 0;
+    const does = gain > 0 ? (o.line === 'hall' ? 'a month, and favour' : 'a month') : BOARD_DOES[o.line] ?? (o.effect || o.blurb);
+    const back = paybackWords(cost, o.months, gain);
+    const why = !up ? 'It is not your month.' : o.poor ? `${cash(Math.max(1, cost - money))} short.${sayMoney(cost, true)}` : o.why ?? '';
+    const repair = !!o.repair;
+    cards.push({
+      key: `civic:${o.line}`, kind: 'civic', pic: o.line, name: o.label, label: `${o.name.toUpperCase()}  ·  ${repair ? 'REBUILD ' : ''}LEVEL ${o.level} OF 3`,
+      cost, months: o.months, gain, does,
+      tip: `${repair ? 'The bombs brought it down: it is rebuilt out of the rubble at half the price, in half the time. ' : ''}${cash(cost)}, and it is up in ${monthsWords(o.months)}. ${o.effect}${gain > 0 ? ` In all it adds about ${cash(gain)} a month to what is left.` : ''}${back ? ` It pays for itself in ${back}.` : ''}${o.level === 1 && !repair ? ' It takes a free plot.' : ''}`,
+      ok: up && o.why === null, poor: o.poor, why, when: o.poor || o.why === null ? savedBy(s, money, net, cost).when : '',
+      act: `civic:${region}:${o.line}`, shelf: !open ? 'not' : gain > 0 ? 'money' : 'forces', best: false,
+      repair, title: o.title ? o.title.toUpperCase() : '',
+    });
+  }
+  // The arsenal's works for the town: factories, the shipyard, guns, airfields, searchlights and fortifications.
+  for (const o of arsenalOffers(s, region)) {
+    if (o.group !== 'works') continue;
+    const what = o.key.slice(5);
+    const cost = shown(o.cost);
+    const here = o.at === region;
+    const open = here && (!o.why || o.poor);
+    const gain = open && what === 'factory' ? netGainBy(s, me.id, factoryTry(s, region)) : 0;
+    const does = gain > 0 ? (atPeace ? 'a month, more at war' : 'a month') : BOARD_DOES[what] ?? o.blurb;
+    const back = paybackWords(cost, o.months, gain);
+    const why = !up ? 'It is not your month.' : o.poor ? `${cash(Math.max(1, cost - money))} short.${sayMoney(cost, true)}` : !here ? (o.why || `It cannot be built at ${r.name}.`) : o.why ?? '';
+    cards.push({
+      key: o.key, kind: 'works', pic: what === 'strip' ? 'field' : what, name: o.label, label: o.size ? o.size.toUpperCase() : 'WORKS',
+      cost, months: o.months, gain, does,
+      tip: `${cash(cost)}, and it is ready in ${monthsWords(o.months)}. ${o.blurb}${gain > 0 ? ` It adds about ${cash(gain)} a month to what is left${atPeace ? ', and about twice that once the country is at war: at peace industry runs at half speed' : ''}.` : ''}${back ? ` It pays for itself in ${back}.` : ''}${o.upkeep ? ` It costs ${cash(shown(o.upkeep))} a month to man.` : ''}${o.note ? ` ${o.note}` : ''} Works need no plot.`,
+      ok: up && here && !o.why, poor: here && o.poor, why, when: open ? savedBy(s, money, net, cost).when : '',
+      act: o.key, shelf: !open ? 'not' : gain > 0 ? 'money' : 'forces', best: false, repair: false, title: '',
+    });
+  }
+  // (an airfield is offered as a field strip or as concrete, whichever this ground takes: the one that cannot be had is left off)
+  const fieldOpen = cards.some((c) => (c.key === 'work:field' || c.key === 'work:strip') && c.shelf !== 'not');
+  if (fieldOpen) for (let i = cards.length - 1; i >= 0; i--) if ((cards[i].key === 'work:field' || cards[i].key === 'work:strip') && cards[i].shelf === 'not') cards.splice(i, 1);
+  // The quickest to pay for itself, among those that earn.
+  let best: BoardCard | null = null;
+  for (const c of cards) if (c.shelf === 'money' && (!best || c.cost / c.gain < best.cost / best.gain)) best = c;
+  if (best) best.best = true;
+  cards.sort((a, b) => (a.shelf === b.shelf ? (a.shelf === 'money' ? a.cost / a.gain - b.cost / b.gain : 0) : ['money', 'forces', 'not'].indexOf(a.shelf) - ['money', 'forces', 'not'].indexOf(b.shelf)));
+  const lv = (n: number): string => (n > 0 ? `level ${n}` : 'none');
+  const slips = yardLevel(s, r);
+  const works = [
+    { label: 'Factories', value: String(r.fac) },
+    { label: 'Airfields', value: lv(workLevel(s, 'field', region)) },
+    { label: 'Anti-aircraft guns', value: lv(workLevel(s, 'aa', region)) },
+    { label: 'Fortifications', value: lv(r.fort?.lv ?? 0) },
+    { label: 'Harbour', value: !r.port ? 'none' : slips > 0 ? `shipyard ${slips}` : 'quays' },
+  ];
+  const book = ordersBookOf(s);
+  const going = me.queue.filter((b) => b.region === region && (b.what === 'civic' || b.what === 'work')).sort((a, b) => a.eta - b.eta)
+    .map((b) => { const l = orderLine(s, b, book); return `${l.words || b.name.split(' at ')[0]}, ready ${l.due}`; });
+  const pays = new Map<number, number>(L.provinces.map((p) => [p.id, p.total]));
+  const towns = s.regions.filter((x) => x.ctrl === me.id).map((x) => ({ x, t: townBuildings(s, x.id) })).filter(({ t: tb }) => !!tb && tb.mine && tb.plots.length > 0)
+    .sort((a, b) => (pays.get(b.x.id) ?? 0) - (pays.get(a.x.id) ?? 0) || a.x.id - b.x.id)
+    .map(({ x, t: tb }) => ({ region: x.id, town: tb!.town, free: tb!.free, can: tb!.offers.filter((o) => o.why === null || o.poor).length, here: x.id === region, title: townTitles(s, x.id)[0]?.title ?? '' }));
+  // (Release 2: a second builders' yard, a governor and air-raid shelters, each where its switch is on and the town can take it.)
+  const extras: BoardExtra[] = [];
+  const choice = (label: string, cost: number, act: string, tip: string, why: string | null, on = false): BoardChoice => {
+    const poor = !on && why === null && cost > money;
+    return {
+      label, cost, act, tip, on, poor, ok: up && !on && why === null && !poor,
+      why: on ? '' : !up ? 'It is not your month.' : why ?? (poor ? `${cash(Math.max(1, cost - money))} short.${sayMoney(cost, true)}` : ''),
+      when: on || why !== null ? '' : savedBy(s, money, net, cost).when,
+    };
+  };
+  if (yardsOn(s) && (hasYard(s, region) || whyNotYard(s, me.id, region) === null)) {
+    const has = hasYard(s, region), cost = shown(CIVIC.yard.cost);
+    const tip = has ? `${t.town} keeps two gangs of builders: two of its buildings go up at the same time, never two levels of one kind.`
+      : `A second builders' yard at ${t.town}: ${cash(cost)}, paid once. Two of its buildings then go up at the same time, never two levels of one kind. Only a city or a capital can keep two gangs.`;
+    extras.push({ key: 'yard', head: 'BUILDERS', has, says: has ? 'TWO GANGS OF BUILDERS' : '', line: '', tip, choices: has ? [] : [choice('SECOND YARD', cost, `civic:${region}:yard`, tip, null)] });
+  }
+  if (governorsOn(s)) {
+    const now = governorOf(s, r), name = governorName(s, r), cost = shown(CIVIC.governors.cost);
+    const G = CIVIC.governors, most = governorsMost(s, me.id), named = governorsOf(s, me.id).length;
+    const what: Record<GovernorKind, string> = {
+      builder: `A builder: the town's buildings go up in two-thirds of the time.`,
+      merchant: `A merchant: the town's shops and taxes earn ${Math.round(G.merchant.money * 100)}% more.`,
+      hard: `A hard-liner: when the war goes badly, troops in the town hold their morale better, and a conquered town gives up ${Math.round(G.hard.occupied * 100)}% more.`,
+    };
+    const does: Record<GovernorKind, string> = { builder: 'buildings go up faster.', merchant: 'the town earns more.', hard: 'order holds when the war goes badly.' };
+    const tip = `A governor runs ${t.town}: ${cash(cost)} to name one, paid once, and he serves until the town changes hands. Your country can keep ${most} (one, and one more for every ${G.per} home towns); ${named} ${named === 1 ? 'is' : 'are'} named.`;
+    extras.push({
+      key: 'governor', head: 'GOVERNOR', has: !!now, says: '',
+      line: now ? `${name || 'The governor'}, a ${governorWord(now)}: ${does[now]}` : `None here yet. You have named ${named} of the ${most} your country can keep.`,
+      tip,
+      choices: GOVERNOR_KINDS.map((k) => choice(k === 'hard' ? 'HARD-LINER' : k.toUpperCase(), cost, `civic:${region}:gov:${k}`, `${what[k]} ${now && now !== k ? `He replaces the ${governorWord(now)}. ` : ''}${tip}`, now === k ? null : whyNotGovernor(s, me.id, region, k), now === k)),
+    });
+  }
+  if (sheltersOn(s) && (hasShelter(s, region) || whyNotShelter(s, me.id, region) === null)) {
+    const has = hasShelter(s, region), cost = shown(CIVIC.shelters.cost);
+    const half = Math.round((1 - CIVIC.shelters.cut) * 100);
+    const tip = has ? `${t.town} has its air-raid shelters: a raid is ${half}% less likely to bring one of its buildings down.`
+      : `Air-raid shelters at ${t.town}: ${cash(cost)}, dug once. A raid is then ${half}% less likely to bring one of its buildings down. Farms lie outside the town and are never hit.`;
+    extras.push({ key: 'shelter', head: 'SHELTERS', has, says: has ? 'AIR-RAID SHELTERS DUG' : '', line: '', tip, choices: has ? [] : [choice('SHELTERS', cost, `civic:${region}:shelter`, tip, null)] });
+  }
+  // (Evacuate the works: with the enemy at the door, a factory can go by train to the rear; what is on the trains from here.)
+  if (evacWorksOn(s)) {
+    const away = evacsOf(s, me.id).filter((e) => e.from === region);
+    const why = whyNotEvacuate(s, me.id, region);
+    const open = why === null || (threatened(s, r, me.id) && workingFactories(s, r) > 0);
+    if (open || away.length) {
+      const to = why === null ? evacTarget(s, me.id, region) : null;
+      const tip = `With the enemy at the door, one of ${t.town}'s factories a month can go by train to the safest town of yours its working lines reach. It earns nothing for ${monthsWords(CIVIC.evac.months)} on the way, then works there; it is lost if that town falls first.`;
+      const onWay = away.map((e) => `1 factory to ${townName(s.regions[e.to])}, at work in ${turnToDate(e.due).label}`).join('; ');
+      extras.push({
+        key: 'evac', head: 'THE WORKS', has: away.length > 0, says: away.length ? 'ON THE TRAINS' : '',
+        line: away.length ? `${onWay}.` : `The enemy is at the door. ${workingFactories(s, r)} factor${workingFactories(s, r) === 1 ? 'y' : 'ies'} at work here.`,
+        tip,
+        choices: open ? [choice(to ? `EVACUATE TO ${townName(to).toUpperCase()}` : 'EVACUATE', 0, `civic:${region}:evac`, `${to ? `To ${townName(to)}. ` : ''}${tip}`, why)] : [],
+      });
+    }
+  }
+  // (Rail towns: what the railway does for the town's building, in a word and a sentence.)
+  const rw = railWords(s, r);
+  // (Towns that grow: how this town gains its next plot, in a sentence.)
+  const gr = growthOf(s, region);
+  const grow = !gr ? '' : gr.full ? `${t.town} has grown all it can: ${gr.grown} plot${gr.grown === 1 ? '' : 's'} more than when the war began.`
+    : `${gr.grown > 0 ? `${t.town} has grown ${gr.grown} plot${gr.grown === 1 ? '' : 's'}. ` : ''}${gr.counting ? `It is busy and growing: a new plot opens in ${monthsWords(gr.left)}.`
+      : `${gr.grown > 0 ? 'It grows another' : `${t.town} grows a new plot`} after ${CIVIC.grow.months} months with every plot built and its buildings at level ${CIVIC.grow.levels} on average.`}`;
+  return {
+    region, town: t.town, province: r.name, size: t.size, nation: me.name, up, money, net, free: t.free,
+    plots: t.plots.map((p) => ({ s: !p.line ? 'free' as const : p.building ? 'going' as const : p.level <= 0 && (p.rubble ?? 0) > 0 ? 'rubble' as const : 'built' as const, line: p.line ?? '', name: p.line ? (p.level > 0 ? p.label : p.name) : 'Free plot', level: p.level, months: p.building ? Math.max(0, p.due - s.turn) : 0, rubble: p.rubble ?? 0 })),
+    works, going, cards, towns,
+    titles: townTitles(s, region).map((x) => x.title), extras, gangs: gangsAt(s, region),
+    grown: gr?.grown ?? 0, grow,
+    railWord: rw?.word ?? '', railLine: rw?.line ?? '', raise: raiseWords(s, me.id, r),
+  };
+}
+
+interface MoneyWay { region: number; town: string; line: string; name: string; cost: number; months: number; gain: number; back: string; when: string; anywhere: boolean; war: boolean }
+/**
+ * (The MONEY board) The quickest ways to earn more, across all the player's towns: the town buildings that pay (a
+ * market, farms, a town hall) where each can go up, and a factory where the arsenal would put one, each priced by what
+ * it would add to the month's balance. Quickest to pay for itself first.
+ */
+function waysToEarn(s: Game, nat: string, money: number, net: number): MoneyWay[] {
+  const n = s.nations[nat];
+  const out: MoneyWay[] = [];
+  const lines = ['market', 'farm', 'hall'];
+  const found: Record<string, { r: Region; town: string; o: NonNullable<ReturnType<typeof townBuildings>>['offers'][number]; rough: number }[]> = { market: [], farm: [], hall: [] };
+  for (const r of s.regions) {
+    if (r.ctrl !== nat) continue;
+    const t = townBuildings(s, r.id);
+    if (!t || !t.mine) continue;
+    for (const o of t.offers) {
+      if (!lines.includes(o.line) || !(o.why === null || o.poor)) continue;
+      // (a rough order first, the town's own takings with the level added, so that only the likeliest are priced in full)
+      const undo = civicTry(s, o.line, r.id)();
+      let after = 0;
+      try { after = townMoney(s, r, nat); } finally { undo(); }
+      found[o.line].push({ r, town: t.town, o, rough: after - townMoney(s, r, nat) });
+    }
+  }
+  for (const line of lines) {
+    const all = found[line].sort((a, b) => b.rough - a.rough || a.o.cost - b.o.cost || a.r.id - b.r.id);
+    // (farms pay the same anywhere: one card for them, wherever it can go up first)
+    for (const f of all.slice(0, line === 'farm' ? 1 : 3)) {
+      const gain = netGainBy(s, nat, civicTry(s, line, f.r.id));
+      if (gain <= 0) continue;
+      const cost = shown(f.o.cost);
+      out.push({ region: f.r.id, town: f.town, line, name: f.o.label, cost, months: f.o.months, gain, back: paybackWords(cost, f.o.months, gain), when: savedBy(s, money, net, cost).when, anywhere: line === 'farm' && all.length > 1, war: false });
+    }
+  }
+  // (a factory where the arsenal would put one: the capital first, as the arsenal's own pick needs a province)
+  const fac = [n.capital, -1].map((at) => arsenalOffers(s, at).find((o) => o.key === 'work:factory')).find((o) => !!o && o.at >= 0 && (!o.why || o.poor));
+  if (fac && fac.at >= 0 && (!fac.why || fac.poor)) {
+    const gain = netGainBy(s, nat, factoryTry(s, fac.at));
+    const cost = shown(fac.cost);
+    if (gain > 0) out.push({ region: fac.at, town: townBuildings(s, fac.at)?.town ?? s.regions[fac.at].name, line: 'factory', name: fac.label, cost, months: fac.months, gain, back: paybackWords(cost, fac.months, gain), when: savedBy(s, money, net, cost).when, anywhere: false, war: !n.atWar.length });
+  }
+  return out.sort((a, b) => a.cost / a.gain - b.cost / b.gain || a.region - b.region).slice(0, 6);
+}
+
+/** (The MONEY board) The treasury month by month if nothing is spent, and the first thing each month could buy: the ways to earn, and the corps. */
+function savingsTrack(s: Game, nat: string, money: number, net: number, ways: MoneyWay[]) {
+  const buys: { label: string; cost: number; sign: string }[] = ways.map((w) => ({ label: w.name, cost: w.cost, sign: w.line }));
+  for (const o of arsenalOffers(s, -1)) {
+    if (o.group !== 'army' || !o.key.startsWith('corps:') || (o.why && !o.poor)) continue;
+    buys.push({ label: o.label, cost: shown(o.cost), sign: o.key.slice(6) });
+  }
+  // (the ways to earn first, quickest to pay for itself first, then the corps, cheapest first; each kind once)
+  const seen = new Set<string>();
+  const list = [...buys.slice(0, ways.length), ...buys.slice(ways.length).sort((a, b) => a.cost - b.cost)].filter((b) => (seen.has(b.label) ? false : (seen.add(b.label), true)));
+  const steps = Array.from({ length: 9 }, (_, k) => {
+    const d = turnToDate(s.turn + k);
+    const month = d.label.split(' ')[0].slice(0, 3);
+    return { date: k === 0 || d.month === 0 ? `${month} ${d.year}` : month, money: money + net * k, buy: '', cost: 0, sign: '' };
+  });
+  for (const b of list) {
+    const first = steps.findIndex((st) => st.money >= b.cost);
+    if (first < 0) continue;
+    const slot = steps.findIndex((st, k) => k >= first && !st.buy);
+    if (slot < 0) continue;
+    Object.assign(steps[slot], { buy: b.label, cost: b.cost, sign: b.sign });
+  }
+  return steps;
+}
+
 /** The player's trade: agreements in force and how the goods travel, and every country he could sign with. */
 function tradePage(s: Game): Page | null {
   const b = tradeLedger(s);
@@ -7678,7 +8258,7 @@ function page(id: string, region = -1) {
   const s = game();
   const part = id.split(':');
   const p = id === 'repairs' ? repairsPage(s) : id === 'lorries' ? lorriesPage(s) : id === 'atom' ? atomPage(s) : id === 'staff' ? staffPage(s) : id === 'cabinet' ? cabinetPage(s) : id === 'men' ? menPage(s) : id === 'trade' ? tradePage(s) : id === 'towns' ? townsPage(s) : id === 'home' ? homePage(s) : part[0] === 'town' ? townPage(s, Number(part[1]))
-    : id === 'spies' ? spiesPage(s, region) : id === 'crossings' ? crossingsPage(s) : id === 'lastact' ? lastActPage(s) : id === 'forces' ? forcesPage(s) : id === 'reports' ? reportsPage(s) : id === 'diary' ? diaryPage(s) : part[0] === 'battle' ? battleReportPage(s, Number(part[1])) : id === 'goals' ? goalsPage(s) : id === 'heroes' ? heroesPage(s) : part[0] === 'fleet' ? fleetPage(s, Number(part[1])) : part[0] === 'fleetattack' ? fleetAttackPage(s, Number(part[1]), Number(part[2])) : part[0] === 'shell' ? shellPage(s, Number(part[1]), Number(part[2]))
+    : id === 'spies' ? spiesPage(s, region) : id === 'spyreport' ? spyReportPage(s) : id === 'crossings' ? crossingsPage(s) : id === 'lastact' ? lastActPage(s) : id === 'forces' ? forcesPage(s) : id === 'reports' ? reportsPage(s) : id === 'diary' ? diaryPage(s) : part[0] === 'battle' ? battleReportPage(s, Number(part[1])) : id === 'goals' ? goalsPage(s) : id === 'heroes' ? heroesPage(s) : part[0] === 'fleet' ? fleetPage(s, Number(part[1])) : part[0] === 'fleetattack' ? fleetAttackPage(s, Number(part[1]), Number(part[2])) : part[0] === 'shell' ? shellPage(s, Number(part[1]), Number(part[2]))
     : airPage(s, id, region) ? airPage(s, id, region)
     : id === 'airfield' ? airfieldPage(s, region)
     : part[0] === 'raid' ? raidPage(s, part[1] as AirMission, Number(part[2]))
@@ -7736,7 +8316,7 @@ const runsLine = (lead: string, desk: string): string => (lead.toLowerCase().end
 function deskOfPage(id: string): DeskId | null {
   const head = id.split(':')[0];
   // (Release 2, the desk split: trade and the towns are towns and trade's; THE HOME FRONT carries both halves on its own strip.)
-  return head === 'spies' ? 'spies' : head === 'trade' || head === 'towns' ? 'towns' : head === 'airfield' ? 'air' : head === 'fleet' ? 'navy' : null;
+  return head === 'spies' || head === 'spyreport' ? 'spies' : head === 'trade' || head === 'towns' ? 'towns' : head === 'airfield' ? 'air' : head === 'fleet' ? 'navy' : null;
 }
 
 /** (Release 2, the desk split) True where recruitment's staff told towns and trade's month in its own line this month, as the one desk did. */
@@ -7957,6 +8537,44 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       note = !humanUp(s) ? 'It is not your month.' : !plan ? 'There is no earlier order of yours to repeat.'
         : `${ok ? `Ordered again: ${ordersInWords(placed)}.` : 'Nothing could be ordered again.'}${out.length ? ` Left out: ${out.map((x) => `${lowFirst(x.label)} (${lowFirst(x.why)})`).join('; ')}.` : ''}`;
     }
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'civic' && part[2] === 'yard') {
+    // (Release 2, a second builders' yard) Paid once, at one of the player's cities, from the BUILD board.
+    const at = Number(part[1]);
+    const me = s.human, r = s.regions[at];
+    const why = !me ? 'There is no player.' : !humanUp(s) ? 'It is not your month.' : whyNotYard(s, me, at) ?? (s.nations[me].pp < CIVIC.yard.cost ? 'The treasury cannot cover it.' : null);
+    ok = !why && !!me && buyYard(s, me, at);
+    note = ok ? `${townName(r)} now has two gangs of builders.` : why ?? 'That cannot be built now.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'civic' && part[2] === 'shelter') {
+    // (Release 2, air-raid shelters) Dug once, in one of the player's towns, from the BUILD board.
+    const at = Number(part[1]);
+    const me = s.human, r = s.regions[at];
+    const why = !me ? 'There is no player.' : !humanUp(s) ? 'It is not your month.' : whyNotShelter(s, me, at) ?? (s.nations[me].pp < CIVIC.shelters.cost ? 'The treasury cannot cover it.' : null);
+    ok = !why && !!me && buyShelter(s, me, at);
+    note = ok ? `${townName(r)} has dug its air-raid shelters.` : why ?? 'That cannot be dug now.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'civic' && part[2] === 'evac') {
+    // (Release 2, evacuate the works) One of a threatened town's factories by train to the rear, from the BUILD board.
+    const at = Number(part[1]);
+    const me = s.human, r = s.regions[at];
+    const why = !me ? 'There is no player.' : !humanUp(s) ? 'It is not your month.' : whyNotEvacuate(s, me, at);
+    const to = !why && me ? evacuateWorks(s, me, at) : null;
+    ok = !!to;
+    note = to ? `A factory leaves ${townName(r)} by train for ${townName(to)}.` : why ?? 'The works cannot be moved now.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'civic' && part[2] === 'gov') {
+    // (Release 2, town governors) A governor named to one of the player's towns, from the BUILD board.
+    const at = Number(part[1]), kind = part[3] as GovernorKind;
+    const me = s.human, r = s.regions[at];
+    const why = !me ? 'There is no player.' : !humanUp(s) ? 'It is not your month.' : whyNotGovernor(s, me, at, kind) ?? (s.nations[me].pp < CIVIC.governors.cost ? 'The treasury cannot cover it.' : null);
+    ok = !why && !!me && appointGovernor(s, me, at, kind);
+    const name = ok ? governorName(s, r) : '';
+    note = ok ? `${name || 'A governor'}, a ${governorWord(kind)}, now governs ${townName(r)}.` : why ?? 'No governor can be named now.';
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'civic') {
@@ -8374,6 +8992,81 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'Conquered towns stay as they were: of the buildings only administration and medicine can go up there, and no factories, shipyards or fortifications.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  // (Release 2, buildings.ts; Brian 9 December 2026 18:14Z, "yes to 1 and 2": three ideas for a town's buildings, each switched in any month.)
+  if (part[0] === 'secondyardrule') {
+    setYards(s, part[1] === 'on');
+    ok = true;
+    note = yardsOn(s)
+      ? `A city or a capital can be given a second builders' yard for ${shown(CIVIC.yard.cost).toLocaleString('en-US')}, paid once: two of its buildings then go up at the same time, never two levels of one line. Press SECOND YARD on its BUILD board.`
+      : 'Every town puts up one building at a time. A yard already paid for stays with its town and works again if this is switched back on.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'towntitlesrule') {
+    setTitles(s, part[1] === 'on');
+    ok = true;
+    note = titlesOn(s)
+      ? 'A town with all three buildings of one kind (a market hall, a merchant quarter and an exchange) earns a title, such as market town, college town or garrison town, and that kind of building does a fifth more there. The title shows on the BUILD board.'
+      : 'Towns carry no titles, and every building does as much in one town as in another of its size.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'bombedbuildingsrule') {
+    setBombed(s, part[1] === 'on');
+    ok = true;
+    note = bombedOn(s)
+      ? "A heavy bombing raid can bring one of a town's buildings down a level. What came down lies in rubble and is rebuilt for half its price, in half the time. Farms lie outside the towns and are never hit."
+      : "Bombs damage a town's pay until it is repaired, but its buildings stand.";
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  // (Release 2, buildings.ts; Brian 9 December 2026, "yes to add": three more ideas for a town, each switched in any month.)
+  // (Release 2, railtowns.ts; Brian 10 December 2026, "yes to all": rail towns, evacuate the works, builders or soldiers, each switched in any month.)
+  if (part[0] === 'railtownsrule') {
+    setRailTowns(s, part[1] === 'on');
+    ok = true;
+    note = railTownsOn(s)
+      ? 'Towns on a working railway get their materials by train: town buildings cost 10% less there, and at a junction of four lines or more 20% less and a month sooner. Where a town\'s line is cut, its building slows until engineers relay it.'
+      : 'A town builds at the same price and speed whatever its railway.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'evacworksrule') {
+    setEvacWorks(s, part[1] === 'on');
+    ok = true;
+    note = evacWorksOn(s)
+      ? `With the enemy at a town's door, one of its factories a month can go by train to the safest town your lines reach: ${CIVIC.evac.months} months without its output, and it works again there. Press EVACUATE on the town's BUILD board.`
+      : 'Factories stay where they are. Those already on the trains still arrive.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'builderssoldiersrule') {
+    setBuildersSoldiers(s, part[1] === 'on');
+    ok = true;
+    note = buildersSoldiersOn(s)
+      ? `Raising ${CIVIC.raise.many} corps or more at one town in a month takes the men off its building sites: what is going up there will be a month later.`
+      : 'Raising corps takes no men off the building sites.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'townsgrowrule') {
+    setTownsGrow(s, part[1] === 'on');
+    ok = true;
+    note = townsGrowOn(s)
+      ? `A busy town grows: once every plot is built, at level ${CIVIC.grow.levels} on average, it opens a new plot after ${CIVIC.grow.months} months, up to ${CIVIC.grow.most} more. A town in ruins or held by an enemy does not grow.`
+      : 'Towns keep the plots they began the war with. Plots already grown are kept and come back if this is switched on again.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'governorsrule') {
+    setGovernors(s, part[1] === 'on');
+    ok = true;
+    note = governorsOn(s)
+      ? `A town can be given a governor for ${shown(CIVIC.governors.cost).toLocaleString('en-US')}, paid once: a builder (buildings go up faster), a merchant (the town earns more) or a hard-liner (order when the war goes badly). Name one on a town's BUILD board.`
+      : 'Towns run themselves. Governors already named come back if this is switched on again.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'sheltersrule') {
+    setShelters(s, part[1] === 'on');
+    ok = true;
+    note = sheltersOn(s)
+      ? `A town can dig air-raid shelters for ${shown(CIVIC.shelters.cost).toLocaleString('en-US')}, paid once: a raid is then half as likely to bring one of its buildings down. Dig them on a town's BUILD board.`
+      : 'No town digs shelters. Shelters already dug come back if this is switched on again.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   // (The UI director's words for the notes below, 27 Nov 2026 16:03Z: ui-director/units-decide-true-reach-rows-UI-MARKS.md, "True reach as built".)
   if (part[0] === 'truereachrule') {
     // (Release 2, game.ts) True reach, switched only as a September 1939 war opens (trueReachSettable).
@@ -8460,6 +9153,134 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = surplusOn(s)
       ? `Surplus arms are on: a smaller country may buy a great power's older fighters or tanks at ${Math.round(SURPLUS.price * 100)}% of their price new, from any great power at war with nobody. They arrive ${SURPLUS.months.ftr} to ${SURPLUS.months.arm} months later, ${Math.round(SURPLUS.worn * 100)}% of them fit to fight. See ARMS AND THE BORDER in the foreign office.`
       : 'Surplus arms are off: nothing new is bought from old stocks. What is on the way still comes.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'vetcadresrule' || part[0] === 'rushrule' || part[0] === 'refillrule') {
+    // (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z, yes to all three) The unit cards' ideas, each switched in any month.
+    const on = part[1] === 'on';
+    if (part[0] === 'vetcadresrule') {
+      ok = setVetCadres(s, on) === on;
+      note = vetCadresOn(s)
+        ? `Veteran cadres are on: a new corps can be raised round men from a corps that is ${grade(CADRE.minXp).toLowerCase()} or better. The new corps starts with some of their experience; the old one gives ${Math.round(CADRE.str * 100)}% of its men and can give again after ${CADRE.every} months. Press VETERANS on a corps' card on the TROOPS board.`
+        : 'Veteran cadres are off: new corps are raised from new men. A corps already forming round veterans still forms.';
+    } else if (part[0] === 'rushrule') {
+      ok = setRush(s, on) === on;
+      note = rushOn(s)
+        ? `Rush orders are on: a corps that is forming can be brought on a month sooner for ${Math.round(RUSH.price * 100)}% of a new corps' price, at most ${Math.round(RUSH.most * 100)}% of its months, and it starts a little greener. Press RUSH on its card.`
+        : 'Rush orders are off: corps form in their own time. Months already cut stay cut.';
+    } else {
+      ok = setRefill(s, on) === on;
+      note = refillOn(s)
+        ? `Refill from the card is on: a worn corps can be sent its replacements at once, at ${REFILL.premium === 2 ? 'twice' : `${REFILL.premium} times`} the drafts' price. They reach it whole as your next month opens, if its supply line is open. Press REFILL on its card.`
+        : 'Refill from the card is off: worn corps are made good by the month\'s drafts. Replacements already paid for still go out.';
+    }
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'retrainrule' || part[0] === 'owncorpsrule' || part[0] === 'traitsrule') {
+    // (Release 2, unitcards.ts; Brian 9 December 2026 20:49Z "yes to add") The second three, each switched in any month.
+    const on = part[1] === 'on';
+    if (part[0] === 'retrainrule') {
+      ok = setRetrain(s, on) === on;
+      note = retrainOn(s)
+        ? `Retraining is on: a corps standing quiet at home can be retrained as another arm, infantry as tanks or cavalry as motorised infantry. It keeps its name, its record and its men, and ${Math.round(RETRAIN.keep * 100)}% of its experience, for ${Math.round(RETRAIN.price * 100)}% of a new corps' price. Press RETRAIN on its card.`
+        : 'Retraining is off: a corps keeps its arm. One already retraining finishes.';
+    } else if (part[0] === 'owncorpsrule') {
+      ok = setOwnCorps(s, on) === on;
+      note = ownCorpsOn(s)
+        ? `Build your own corps is on: pick a new corps' size on its card, ${SIZES.least} to ${SIZES.most} divisions, each at its share of the price. A corps bigger than its arm's usual takes ${SIZES.slower === 1 ? 'a month' : `${SIZES.slower} months`} longer for each extra division.`
+        : 'Build your own corps is off: new corps are raised at their arm\'s usual size. Those already ordered form as ordered.';
+    } else {
+      ok = setTraits(s, on) === on;
+      note = traitsOn(s)
+        ? `Battle traits are on: a corps that becomes ${grade(TRAITS.minXp).toLowerCase()} learns one specialty, street fighting, river crossing, winter fighting or rough ground, and fights ${Math.round(TRAITS.gain * 100)}% stronger where it applies. Pick yours on its card; every army's veterans learn theirs.`
+        : 'Battle traits are off: no specialty counts in battle. Those already learned are kept for when they are on again.';
+    }
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'habitsrule' || part[0] === 'handdownrule' || part[0] === 'groupsrule') {
+    // (Release 2, unitcards.ts; Brian 10 December 2026 13:26Z "yes to all") The third three, each switched in any month.
+    const on = part[1] === 'on';
+    if (part[0] === 'habitsrule') {
+      ok = setOldHabits(s, on) === on;
+      note = oldHabitsOn(s)
+        ? `Old habits are on: a corps that has just retrained fights its first battle the old way, ${Math.round((1 - HABITS.mul) * 100)}% weaker, unless a general who knows its new arm leads it. One battle and it has learned.`
+        : 'Old habits are off: a retrained corps fights as its new arm from the first.';
+    } else if (part[0] === 'handdownrule') {
+      ok = setHandDown(s, on) === on;
+      note = handDownOn(s)
+        ? `Hand-me-down guns are on: a corps that retrains leaves its old guns in the depot there, and the next corps of that arm raised there within ${HAND_DOWN.months} months costs ${Math.round(HAND_DOWN.off * 100)}% less.`
+        : 'Hand-me-down guns are off: every new corps is paid for in full. The guns already in the depots stay there.';
+    } else {
+      ok = setBattleGroups(s, on) === on;
+      note = battleGroupsOn(s)
+        ? 'Battle groups are on: a corps can lend one division to a corps of the other arm beside it, tanks to men on foot or men on foot to tanks. They fight together, stronger where both arms help. Press LEND A DIVISION on its card.'
+        : 'Battle groups are off: every lent division has gone back to its own corps.';
+    }
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'lend') {
+    // (Release 2, unitcards.ts 'Battle groups') 'lend:<corps id>:<to corps id>' and 'lend:back:<corps id>' (either half).
+    const nat = s.human;
+    let why: string | null = !nat || !humanUp(s) || onEve(s) ? 'It is not your month.' : null;
+    const back = part[1] === 'back';
+    const c = s.corps.find((x) => x.id === Number(back ? part[2] : part[1]));
+    const pair = c && back ? groupOf(s, c) : null;
+    const lentName = pair?.to.lent?.name ?? 'lent division';
+    if (!why) why = back ? orderCallBack(s, Number(part[2])) : orderLend(s, Number(part[1]), Number(part[2]));
+    if (!why && c) {
+      const to = back ? pair?.to : s.corps.find((x) => x.id === Number(part[2]));
+      note = back ? `The ${lentName} is back with ${pair?.from.name ?? 'its own corps'}.` : `${c.name} lends the ${to?.lent?.name ?? 'division'} to ${to?.name ?? 'its battle group'}.`;
+    }
+    ok = why === null;
+    if (why) note = why;
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'retrain' || part[0] === 'trait') {
+    // (Release 2, unitcards.ts) 'retrain:<corps id>:<arm>', 'retrain:back:<corps id>' and 'trait:<corps id>:<specialty>'.
+    const nat = s.human;
+    let why: string | null = !nat || !humanUp(s) || onEve(s) ? 'It is not your month.' : null;
+    const back = part[1] === 'back';
+    const id = Number(back ? part[2] : part[1]);
+    const c = s.corps.find((x) => x.id === id);
+    if (!why && part[0] === 'retrain') {
+      why = back ? cancelRetrain(s, id) : orderRetrain(s, id, part[2] as Kind);
+      if (!why && c) note = back ? `${c.name} is back from retraining; the money is returned.` : `${c.name} retrains as ${ARM_WORDS[part[2]] ?? part[2]}, ready by ${turnToDate(c.retrain!.eta).label}.`;
+    } else if (!why) {
+      why = orderTrait(s, id, part[2]);
+      if (!why && c) note = `${c.name} takes up ${TRAITS.list[part[2]].name.toLowerCase()}: ${Math.round(TRAITS.gain * 100)}% stronger there.`;
+    }
+    ok = why === null;
+    if (why) note = why;
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'vetraise' || part[0] === 'rush' || part[0] === 'refill') {
+    // (Release 2, unitcards.ts) The player's orders from the cards: 'vetraise:<kind>' (with the province as region),
+    // 'rush:<order id>', 'refill:<corps id>' and 'refill:back:<corps id>'.
+    const nat = s.human;
+    let why: string | null = !nat || !humanUp(s) || onEve(s) ? 'It is not your month.' : null;
+    if (!why && part[0] === 'vetraise') {
+      const t = vetTerms(s, nat!, part[1] as Kind, region);
+      why = whyNoVet(s, nat!, part[1] as Kind);
+      // ('vetraise:<kind>:<divisions>': at the size picked on the card, release 2's 'Build your own corps'.)
+      const sized = part[2] !== undefined && ownCorpsOn(s) ? Number(part[2]) : null;
+      if (!why && sized !== null && sized !== PRODUCTION.builds[part[1] as Kind]?.divs) why = whyNoSize(s, nat!, part[1] as Kind, sized, region);
+      const b = why ? null : sized !== null ? orderVetSized(s, nat!, part[1] as Kind, region, sized) : orderVetCorps(s, nat!, part[1] as Kind, region);
+      if (!why && !b) why = 'That corps cannot be raised here now.';
+      // (Short, the Mac's pictures of 9 December: the long note ran under NEXT ARMY. The place, the grade and the men given are on the card.)
+      if (b && t) note = `${b.name} forms by ${turnToDate(b.eta).label}, round veterans of ${t.donor.name}.`;
+    } else if (!why && part[0] === 'rush') {
+      const b = s.nations[nat!].queue.find((x) => x.id === Number(part[1]));
+      why = orderRush(s, nat!, Number(part[1]));
+      if (!why && b) note = `${b.name} is rushed: it now forms by ${turnToDate(b.eta).label}.`;
+    } else if (!why && part[0] === 'refill') {
+      const back = part[1] === 'back';
+      const id = Number(back ? part[2] : part[1]);
+      const c = s.corps.find((x) => x.id === id);
+      why = back ? cancelRefill(s, id) : orderRefill(s, id);
+      if (!why && c) note = back ? `${c.name}'s replacements are called back, and the money returned.` : `Replacements reach ${c.name} whole as your next month opens.`;
+    }
+    ok = why === null;
+    if (why) note = why;
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'watch' && (part[1] === 'on' || part[1] === 'off')) {
@@ -8688,6 +9509,34 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     }
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'liesrule') {
+    // (Release 2, spyreport.ts; Brian 10 December 2026: false reports, ghosts on the map and in the odds) In any month.
+    ok = setLiesRule(s, part[1] === 'on');
+    note = liesOn(s) ? "False reports are on: the enemy's counter-intelligence plants false news on your agents, and what they swallow stands on your map and in your odds until it is checked. The intelligence report grades every line." : 'False reports are off: every report of your agents is true, as before.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'dummyrule' || part[0] === 'armsrule' || part[0] === 'swaprule') {
+    // (Release 2, spyops.ts; Brian 9 December 2026: yes to Dummy armies, Arm the resistance, Prisoner swaps) Each in any month.
+    const on = part[1] === 'on';
+    ok = part[0] === 'dummyrule' ? setDummyRule(s, on) : part[0] === 'armsrule' ? setArmsRule(s, on) : setSwapRule(s, on);
+    note = part[0] === 'dummyrule'
+      ? (dummyOn(s) ? `Dummy armies are on: in the secret service, set out rubber tanks and a radio unit on a province of yours on the front, for ${dummyCost().toLocaleString('en-US')}, and the enemy beside it sends its reserves that way.` : 'Dummy armies are off: the enemy weighs only what is really there.')
+      : part[0] === 'armsrule'
+        ? (armsOn(s) ? `Arming the resistance is on: an agent in occupied ground can call for rifles for the partisans, for ${armsCost().toLocaleString('en-US')}.` : 'Arming the resistance is off: the partisans fight as before.')
+        : (swapOn(s) ? 'Prisoner swaps are on: an agent of yours caught abroad is held, and can be traded home for an enemy agent you hold.' : 'Prisoner swaps are off: an agent caught is lost, and one arrested is ended, as before.');
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'spydroprule' || part[0] === 'spycoverrule' || part[0] === 'spyradiorule') {
+    // (Release 2, spycraft.ts; Brian 9 December 2026: yes to Night drop, Cover stories and Radio hunters) Each switched in any month.
+    const on = part[1] === 'on';
+    ok = (part[0] === 'spydroprule' ? setDropRule(s, on) : part[0] === 'spycoverrule' ? setCoverRule(s, on) : setRadioRule(s, on));
+    note = part[0] === 'spydroprule'
+      ? (dropOn(s) ? `Night drops are on: an agent can be parachuted onto foreign ground within a bomber's reach of one of your airfields, at work the same month, for ${dropCost().toLocaleString('en-US')}; the landing adds ${dropRiskPct()}% to the chance of being caught in the first month.` : 'Night drops are off: agents go by road.')
+      : part[0] === 'spycoverrule'
+        ? (coverOn(s) ? 'Cover stories are on: each agent can work as a diplomat, a journalist or a businessman, each with its own risks and openings, or plain as before.' : 'Cover stories are off: every agent works plain, as before.')
+        : (radioOn(s) ? `Radio hunters are on: an agent abroad reports often, or rarely and safer with last month's news; a country can build radio-detection vans for ${vansCost().toLocaleString('en-US')}.` : 'Radio hunters are off: agents report as before and no vans are on the roads.');
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'air') {
     const f = s.airFleets.find((x) => x.id === Number(part[1]));
     const m = part[2] as AirMission, t = Number(part[3]);
@@ -8763,6 +9612,60 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = ok ? '' : why || 'That cannot be done now.';
   } else if (action === 'spy:recruit') { const a = orderRecruitAgent(s); ok = !!a; note = a ? `${a.name} joins the service.` : 'No agent could be recruited.'; }
   else if (part[0] === 'spy' && part[1] === 'send') { const why = whyNotSendAgent(s, Number(part[2]), region); ok = orderSendAgent(s, Number(part[2]), region); note = ok ? `The agent sets out for ${s.regions[region]?.name ?? 'the province'}.` : why ?? 'The agent cannot go there.'; }
+  else if (part[0] === 'spy' && part[1] === 'drop') {
+    // (Release 2, spycraft.ts: a night drop, 'spy:drop:<id>' with the province.)
+    const why = s.human ? whyNotDrop(s, s.human, Number(part[2]), region) : 'There is nobody at the table.';
+    ok = why === null && dropAgent(s, s.human!, Number(part[2]), region);
+    note = ok ? `Dropped over ${s.regions[region] ? placeName(s.regions[region].name) : 'the province'} tonight: at work there this month.` : why ?? 'The agent cannot be dropped there.';
+  }
+  else if (part[0] === 'spy' && part[1] === 'cover') {
+    // (Release 2, spycraft.ts: 'spy:cover:<id>:<plain|diplomat|journalist|business>'.)
+    const why = s.human ? whyNotCover(s, s.human, Number(part[2]), part[3] as Cover) : 'There is nobody at the table.';
+    ok = why === null && takeCover(s, s.human!, Number(part[2]), part[3] as Cover);
+    note = ok ? '' : why ?? 'The agent cannot take that cover now.';
+  }
+  else if (part[0] === 'spy' && part[1] === 'radio') {
+    // (Release 2, spycraft.ts: 'spy:radio:<id>:<often|rarely>'.)
+    const why = s.human ? whyNotRadio(s, s.human, Number(part[2]), part[3] as Radio) : 'There is nobody at the table.';
+    ok = why === null && setRadio(s, s.human!, Number(part[2]), part[3] as Radio);
+    note = ok ? '' : why ?? 'The agent cannot change how it reports now.';
+  }
+  else if (action === 'spy:vans') {
+    // (Release 2, spycraft.ts: the player's own radio-detection vans.)
+    const why = s.human ? whyNotVans(s, s.human) : 'There is nobody at the table.';
+    ok = why === null && buildVans(s, s.human!);
+    note = ok ? 'Radio-detection vans are on the roads: your hunters find enemy agents more often.' : why ?? 'The vans cannot be built now.';
+  }
+  else if (part[0] === 'spyrep' && part[1] === 'photo') {
+    // (Release 2, spyreport.ts: 'spyrep:photo:<province>', a reconnaissance flight over a reported army, by the first group that can go.)
+    const at = Number(part[2]);
+    let said = '';
+    for (const f of s.airFleets) {
+      if (f.nat !== s.human || !s.regions[at]) continue;
+      const flown = sendScout(s, f.id, at);
+      if (flown.ok) { said = flown.text; break; }
+    }
+    ok = !!said;
+    note = ok ? said : `No air group of yours can photograph ${s.regions[at] ? placeName(s.regions[at].name) : 'that province'} this month.`;
+  }
+  else if (action === 'spy:dummy') {
+    // (Release 2, spyops.ts: a dummy army on the province, 'spy:dummy' with the province.)
+    const why = s.human ? whyNotDummy(s, s.human, region) : 'There is nobody at the table.';
+    ok = why === null && !!buildDummy(s, s.human!, region);
+    note = ok ? `A dummy army stands ${s.regions[region] ? inOrAt(s.regions[region]) : 'there'} now.` : why ?? 'No dummy army can be set out there.';
+  }
+  else if (part[0] === 'spy' && part[1] === 'arms') {
+    // (Release 2, spyops.ts: 'spy:arms:<id>', rifles for the partisans where the agent stands.)
+    const why = s.human ? whyNotArm(s, s.human, Number(part[2])) : 'There is nobody at the table.';
+    ok = why === null && armPartisans(s, s.human!, Number(part[2]));
+    note = ok ? 'Rifles are dropped to the partisans tonight: they ambush more enemy supply columns for months.' : why ?? 'No rifles can be dropped now.';
+  }
+  else if (part[0] === 'spy' && part[1] === 'swap') {
+    // (Release 2, spyops.ts: 'spy:swap:<id>', one of his agents held abroad traded for an enemy agent he holds.)
+    const why = s.human ? whyNotSwap(s, s.human, Number(part[2])) : 'There is nobody at the table.';
+    ok = why === null && swapAgent(s, s.human!, Number(part[2]));
+    note = ok ? '' : why ?? 'That trade cannot be made now.';
+  }
   else if (part[0] === 'spy' && part[1] === 'mission') { ok = orderAgentMission(s, Number(part[2]), part[3] as Parameters<typeof orderAgentMission>[2]); note = ok ? 'The agent has new orders.' : 'The agent cannot take that work now.'; }
   else if (part[0] === 'spy' && part[1] === 'turn') { const why = whyNotTurnAgent(s, Number(part[2])); ok = orderTurn(s, Number(part[2])); note = ok ? '' : why ?? 'The agent cannot be turned now.'; }
   else if (part[0] === 'spy' && part[1] === 'arrest') { const why = whyNotArrestAgent(s, Number(part[2])); ok = orderArrest(s, Number(part[2])); note = ok ? '' : why ?? 'The agent cannot be arrested now.'; }
@@ -9722,6 +10625,8 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).logistics = (which: LogisticsSwitch, on: boolean) => { const s = game(); const set = setLogistics(s, which, !!on); return { set, on: logisticsSet(s, which) }; };
 // (Release 2, the home front board.) TC.homeFront() answers the board alone, or null where there is none; the room is page('home').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).homeFront = () => homeBoard(game());
+// (Release 2, the BUILD board) TC.buildBoard(region): one of the player's towns, what stands and what can go up with what each earns; -1 is the capital.
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).buildBoard = (region: number) => buildBoard(game(), typeof region === 'number' ? region : -1);
 // (Release 2, airpages.ts) The bomber crews' page: TC.crewRoll(on) at any time; the options page uses act('crewrollrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).crewRoll = (on: boolean) => { const s = game(); setCrewRoll(s, !!on); return { on: crewRollOn(s) }; };
 // (Release 2) The war diary, the 'held the line' medal and supply dumps that burn: TC.<name>(on) at any time; the options page uses act('<id>rule:on' / ':off').
@@ -9764,6 +10669,18 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   fleetwhyrule: (s) => { setFleetWhy(s, true); return fleetWhyOn(s); },
   teamsrule: (s) => { setTeams(s, true); return teamsOn(s); },
   settledtownsrule: (s) => { setSettledTowns(s, true); return settledTownsOn(s); },
+  // (Release 2, buildings.ts; Brian 9 December 2026: three ideas for a town's buildings, switched in any month, so an older war takes them too.)
+  secondyardrule: (s) => { setYards(s, true); return yardsOn(s); },
+  towntitlesrule: (s) => { setTitles(s, true); return titlesOn(s); },
+  bombedbuildingsrule: (s) => { setBombed(s, true); return bombedOn(s); },
+  // (Release 2, buildings.ts; Brian 9 December 2026, "yes to add": towns that grow, town governors, air-raid shelters.)
+  townsgrowrule: (s) => { setTownsGrow(s, true); return townsGrowOn(s); },
+  // (Release 2, railtowns.ts; Brian 10 December 2026, "yes to all": rail towns, evacuate the works, builders or soldiers.)
+  railtownsrule: (s) => { setRailTowns(s, true); return railTownsOn(s); },
+  evacworksrule: (s) => { setEvacWorks(s, true); return evacWorksOn(s); },
+  builderssoldiersrule: (s) => { setBuildersSoldiers(s, true); return buildersSoldiersOn(s); },
+  governorsrule: (s) => { setGovernors(s, true); return governorsOn(s); },
+  sheltersrule: (s) => { setShelters(s, true); return sheltersOn(s); },
   // (Release 2, townqueue.ts: a queue for a town, switched in any month, so an older war takes it too.)
   townqueuerule: (s) => { setTownQueue(s, true); return townQueueOn(s); },
   citydefencesrule: (s) => { setCityDefences(s, true); return cityDefencesOn(s); },
@@ -9790,6 +10707,19 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   hospitalsrule: (s) => setHosp(s, true) && hospOn(s),
   // (Release 2, batch 3: radio intercepts, words only, switched in any month; ON after the Mac check.)
   interceptsrule: (s) => setIntercepts(s, true) && interceptsOn(s),
+  // (Release 2, spycraft.ts: Brian's yes of 9 December 2026 17:59Z to three spy ideas, each switched in any month of a
+  // grand campaign: the night drop, cover stories, radio hunters.)
+  spydroprule: (s) => setDropRule(s, true),
+  spycoverrule: (s) => setCoverRule(s, true),
+  spyradiorule: (s) => setRadioRule(s, true),
+  // (Release 2, spyops.ts: Brian's yes of 9 December 2026 20:49Z (confirmed 23:02Z) to three more spy ideas, each switched
+  // in any month of a grand campaign: dummy armies, arming the resistance, prisoner swaps.)
+  // (Release 2, spyreport.ts: Brian's question of 9 December 2026 23:04Z and his pick of 10 December 13:00Z, "Ghosts on
+  // map and in odds": reports can be false, switched in any month of a grand campaign.)
+  liesrule: (s) => setLiesRule(s, true),
+  dummyrule: (s) => setDummyRule(s, true),
+  armsrule: (s) => setArmsRule(s, true),
+  swaprule: (s) => setSwapRule(s, true),
   // (Release 2, bargains.ts: a neutral's war sales, Brian's yes of 22 November 2026; switched in any month, so an older
   // war takes it too, from the month it is switched. Brian, 8 December 2026, as Sweden: "couldnt build any units": the
   // ore Sweden sells to the countries at war pays for its army, as it did.)
@@ -9799,6 +10729,21 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   splitsalerule: (s) => setSplitSale(s, true),
   borderwatchrule: (s) => setWatch(s, true),
   surplusrule: (s) => setSurplus(s, true),
+  // (Release 2: Brian's yes of 9 December 2026 17:59Z to all three unit card ideas, each switched in any month: veteran
+  // cadres, rush orders, refill from the card.)
+  vetcadresrule: (s) => setVetCadres(s, true),
+  rushrule: (s) => setRush(s, true),
+  refillrule: (s) => setRefill(s, true),
+  // (Release 2: Brian's "yes to add" of 9 December 2026 20:49Z, the second three unit card ideas, each switched in any
+  // month: retrain a corps, build your own corps, battle traits.)
+  retrainrule: (s) => setRetrain(s, true),
+  owncorpsrule: (s) => setOwnCorps(s, true),
+  traitsrule: (s) => setTraits(s, true),
+  // (Release 2: Brian's "yes to all" of 10 December 2026 13:26Z, the third three unit card ideas, each switched in any
+  // month: old habits, hand-me-down guns, battle groups.)
+  habitsrule: (s) => setOldHabits(s, true),
+  handdownrule: (s) => setHandDown(s, true),
+  groupsrule: (s) => setBattleGroups(s, true),
 };
 function r2Ship(ids: string[]) {
   const s = game();

@@ -30,6 +30,7 @@ import { chartDist } from './wrap';
 import { mendStars } from './stars';
 import { MEN_PER_DIV, type AirFleet, type Build, type Fleet, type Game, type Kind, type Region, type ShipClass } from './types';
 import { fighterTypesOn, joinBought, sellerType } from './fighters';
+import { HAND_DOWN, handDownPrice } from './unitcards';
 
 export type Wing = 'ftr' | 'bmr';
 export type Hull = ShipClass | 'tp';
@@ -657,12 +658,13 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
     const need = needsOf(g, kind);
     const at = raiseSite(g, nat, kind, sel);
     const where = at >= 0 ? g.regions[at].name : '';
-    const cost = corpsCost(g, nat, kind);
+    // (Release 2, unitcards.ts 'Hand-me-down guns', behind its switch: old guns waiting in the depot where it would form up take their share off.)
+    const listed = corpsCost(g, nat, kind), cost = handDownPrice(g, nat, kind, at, listed);
     const held = gate(`corps:${kind}`);
     out.push({
       key: `corps:${kind}`, group: 'army', label: spec.label, blurb: spec.blurb, size: plural(spec.divs, 'division'), cost, months: spec.months,
       upkeep: budgeted(g) ? corpsUpkeep(kind, spec.divs) : 0, at,
-      note: at < 0 ? '' : `Forms up at ${where}${need && at !== sel && r && canRaise(g, nat, r) ? `: ${r.name} has not the ${plural(need, 'factory', 'factories')} this needs` : ''}.`,
+      note: at < 0 ? '' : `Forms up at ${where}${need && at !== sel && r && canRaise(g, nat, r) ? `: ${r.name} has not the ${plural(need, 'factory', 'factories')} this needs` : ''}.${cost < listed ? ` Old guns wait in its depot: ${Math.round(HAND_DOWN.off * 100)}% off.` : ''}`,
       why: held?.why ?? (at < 0 ? (need ? `Needs a home province with ${plural(need, 'factory', 'factories')}. Build factories in a city first.` : 'There is no home ground left to raise troops on.') : noMen(spec.divs) ?? poor(cost)),
       ...(held ? { tech: held.tech } : {}),
       ...menFor(spec.divs),
@@ -742,7 +744,12 @@ function listOffers(g: Game, nat: string, sel: number): Omit<Offer, 'poor'>[] {
     const cost = W.factory.cost + W.factory.step * have;
     // Ruling 213(e): a smaller power at the end of its industry: the country's fact comes before the province's reasons.
     const ceiling = whyNoFactory(g, nat);
-    const why = ceiling ?? (!r ? pick : r.overseas ? 'Factories are built in the home country.' : whyNotWorksHere(g, nat, r, 'Factories are built in the home country.', !isCity(r) ? 'Factories are built in cities: a province that is urban, the capital, has industry already or is a place of some size.' : null) ?? (!isCity(r) ? 'Factories are built in cities: a province that is urban, the capital, has industry already or is a place of some size.' : have >= most ? `${r.name} has room for no more new factories.` : poor(cost)));
+    // (Release 2, evacuate the works; the Mac's pictures, 10 December 2026: a town whose only factory went by train read
+    // as if it had never had one. It is still no place for a new one, and it says why.)
+    const notCity = r && (g.flags[`evf:${r.id}`] ?? 0) < 0
+      ? 'Its factory went by train to the rear, so no industry is left here to build on: factories are built in cities, or where there is industry already.'
+      : 'Factories are built in cities: a province that is urban, the capital, has industry already or is a place of some size.';
+    const why = ceiling ?? (!r ? pick : r.overseas ? 'Factories are built in the home country.' : whyNotWorksHere(g, nat, r, 'Factories are built in the home country.', !isCity(r) ? notCity : null) ?? (!isCity(r) ? notCity : have >= most ? `${r.name} has room for no more new factories.` : poor(cost)));
     const carry = factoryCeiling(g, nat);
     const said = carry !== null && carry > 0 && !ceiling ? ` ${g.nations[nat].name} has ${factoriesHeld(g, nat).held + factoriesHeld(g, nat).building} of the ${plural(carry, 'factory', 'factories')} its industry can carry in this war.` : '';
     out.push({ key: 'work:factory', group: 'works', label: W.factory.label, blurb: W.factory.blurb, size: 'one factory', cost, months: W.factory.months, upkeep: 0, at: r ? r.id : -1, note: r ? `${r.name} has ${plural(r.fac, 'factory', 'factories')}${have ? `, ${have} of ${most} new ones built or building` : ''}.${said}` : '', why });

@@ -294,25 +294,61 @@ namespace
 		TArray<TSharedRef<SWidget>> All;
 		GatherAll(Window.ToSharedRef(), All);
 		static const FName ScrollType(TEXT("SScrollBox"));
+		// (Release 2, the Mac's pictures of the unit cards' third three, 11 December 2026: a corps' whole card is a button
+		// that carries every word on it, so "scroll-to III CORPS" found II Corps' card, which holds LEND A DIVISION TO III
+		// CORPS at its foot, and brought only the card's middle into view.) A button whose words are these and no more goes
+		// first; else the innermost of those that carry them, one with no such button inside it, as a press weighs them.
+		TArray<TSharedRef<SWidget>> Carrying;
+		TSharedPtr<SWidget> Found;
 		for (const TSharedRef<SWidget>& Each : All)
 		{
 			FString Lettered;
 			Lettering(Each, Lettered);
-			if (Lettered.IsEmpty() || !Plain(Lettered).Contains(Want))
+			const FString Read = Plain(Lettered);
+			if (Lettered.IsEmpty() || !Read.Contains(Want))
 			{
 				continue;
 			}
-			for (TSharedPtr<SWidget> Up = Each->GetParentWidget(); Up.IsValid(); Up = Up->GetParentWidget())
+			if (Read == Want)
 			{
-				if (Up->GetType() == ScrollType)
+				Found = Each;
+				break;
+			}
+			Carrying.Add(Each);
+		}
+		for (int32 Index = 0; !Found.IsValid() && Index < Carrying.Num(); ++Index)
+		{
+			bool bHoldsOne = false;
+			const SWidget* Outer = &Carrying[Index].Get();
+			for (int32 Other = 0; Other < Carrying.Num() && !bHoldsOne; ++Other)
+			{
+				if (Other == Index)
 				{
-					StaticCastSharedPtr<SScrollBox>(Up)->ScrollDescendantIntoView(Each, false, EDescendantScrollDestination::Center);
-					return 1;
+					continue;
+				}
+				for (TSharedPtr<SWidget> Up = Carrying[Other]->GetParentWidget(); Up.IsValid() && !bHoldsOne; Up = Up->GetParentWidget())
+				{
+					bHoldsOne = Up.Get() == Outer;
 				}
 			}
-			return 0;
+			if (!bHoldsOne)
+			{
+				Found = Carrying[Index];
+			}
 		}
-		return -1;
+		if (!Found.IsValid())
+		{
+			return -1;
+		}
+		for (TSharedPtr<SWidget> Up = Found->GetParentWidget(); Up.IsValid(); Up = Up->GetParentWidget())
+		{
+			if (Up->GetType() == ScrollType)
+			{
+				StaticCastSharedPtr<SScrollBox>(Up)->ScrollDescendantIntoView(Found, false, EDescendantScrollDestination::Center);
+				return 1;
+			}
+		}
+		return 0;
 	}
 
 	/**
@@ -918,9 +954,10 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 	}
 	else if (Verb == TEXT("point-at") || Verb == TEXT("click-mark"))
 	{
-		// "airfield Washington", "gate Panama Canal", or a province's name
+		// "airfield Washington", "gate Panama Canal", "agent Stockholm" (release 2: a click on his agent standing in that
+		// province takes him up, as a press on his piece or the flag over it does), or a province's name
 		FString Kind, Name;
-		if (!Step.Target.Split(TEXT(" "), &Kind, &Name) || (Kind != TEXT("airfield") && Kind != TEXT("gate")))
+		if (!Step.Target.Split(TEXT(" "), &Kind, &Name) || (Kind != TEXT("airfield") && Kind != TEXT("gate") && Kind != TEXT("agent")))
 		{
 			Kind.Reset();
 			Name = Step.Target;
@@ -963,6 +1000,14 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 			else if (Kind == TEXT("airfield"))
 			{
 				Player.ClickAirfield(Region);
+			}
+			else if (Kind == TEXT("agent"))
+			{
+				if (!Player.PickUpAgentIn(Region))
+				{
+					bMissing = true;
+					Note = TEXT("no agent of yours stands there");
+				}
 			}
 			else
 			{
@@ -1009,11 +1054,30 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else if (Page == TEXT("powers")) { Player.OpenDiplomacy(); }
 		else if (Page == TEXT("staff")) { Player.OpenStaff(); }
 		else if (Page == TEXT("ledger")) { Player.OpenLedger(); }
+		else if (Page == TEXT("buildboard")) { Player.OpenBuildBoard(INDEX_NONE); } // (release 2, tc.UI.Boards: the top bar's BUILD, the capital's board)
+		else if (Page.StartsWith(TEXT("buildboard ")))
+		{
+			// "buildboard Nancy": that town's BUILD board, for a town past the strip's first nine chips (release 2, 10
+			// December 2026: the rail ideas' pictures)
+			const FString Name = Step.Target.Mid(11).TrimStartAndEnd();
+			if (Find(Name) && Region != INDEX_NONE) { Player.OpenBuildBoard(Region); }
+			else { bMissing = true; Note = TEXT("no province of that name"); }
+		}
 		else if (Page == TEXT("news") || Page == TEXT("battles")) { Player.OpenReports(); }
 		else if (Page == TEXT("generals")) { Player.OpenGenerals(); }
 		else if (Page == TEXT("honours")) { Player.OpenRoll(); }
 		else if (Page == TEXT("region")) { Note = TEXT("the province's card is the table's own panel here: it opens with a click on the province"); }
 		else { Player.OpenPage(Page); }
+	}
+	else if (Verb == TEXT("agent-card"))
+	{
+		// (release 2, spycraft.ts: a chip on the card of the agent in hand, by its words: ROAD, NIGHT DROP, a cover such as
+		// DIPLOMAT, OFTEN or RARELY. The card is drawn, not built of buttons, so press cannot find them.)
+		if (!Player.PressAgentCraft(Step.Target))
+		{
+			bMissing = true;
+			Note = TEXT("no agent in hand, or no chip with those words on the card that can be pressed");
+		}
 	}
 	else if (Verb == TEXT("press"))
 	{
@@ -1276,6 +1340,14 @@ bool FStepPlayer::AirWaiting() const
 		return !S->bCard && (S->bWarming || S->Curtain > 0.0 || Clock < FCString::Atof(*AirWait.LeftChop(1)));
 	}
 	return !S->bCard && S->BattleT < FCString::Atod(*AirWait);
+}
+
+float FStepPlayer::AirWaitMost() const
+{
+	// (the row off, or a run that keeps x1 at real time: 15 minutes, as before)
+	const AAirBattle* Battle = AirOpen.Get();
+	const FAirBattleState* S = Battle ? Battle->GetState() : nullptr;
+	return S && S->Clock.RealPace() ? 1800.0f : 900.0f;
 }
 
 FString FStepPlayer::AirNow() const
@@ -1844,7 +1916,7 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 		// battle's own clock is waited on, and the table only once the battle is handed back.)
 		const float Settle = bMonth ? 2.5f : bAir ? AirSettle : bLand ? LandSettle : 1.1f;
 		const bool bBusy = Player.IsBusyForSteps() && (!bAir || bAirHandBack) && (!bLand || bLandHandBack);
-		if (Clock < Settle || (bBusy && Clock < (bMonth ? 120.0f : 20.0f)) || (!AirWait.IsEmpty() && Clock < 900.0f && AirWaiting())
+		if (Clock < Settle || (bBusy && Clock < (bMonth ? 120.0f : 20.0f)) || (!AirWait.IsEmpty() && Clock < AirWaitMost() && AirWaiting())
 			|| (!LandWait.IsEmpty() && Clock < 900.0f && LandWaiting()))
 		{
 			if (bMonth && Clock > 1.0f)
@@ -1859,7 +1931,7 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 			{
 				const bool bCame = !AirWaiting() && AirOpen.IsValid();
 				bAirDid = bCame;
-				Note = bCame ? FString() : AirOpen.IsValid() ? FString(TEXT("waited 15 minutes: ")) : FString(TEXT("the battle ended before it came: "));
+				Note = bCame ? FString() : AirOpen.IsValid() ? FString(AirWaitMost() > 900.0f ? TEXT("waited 30 minutes: ") : TEXT("waited 15 minutes: ")) : FString(TEXT("the battle ended before it came: "));
 			}
 			Note = Note.IsEmpty() ? AirNow() : Note + (Note.EndsWith(TEXT(": ")) ? TEXT("") : TEXT("; ")) + AirNow();
 		}

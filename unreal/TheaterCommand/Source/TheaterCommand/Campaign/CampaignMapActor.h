@@ -191,6 +191,21 @@ public:
 	bool GetAgentSpot(int32 Index, FVector2D& OutSpot) const;
 	/** The agent in hand: where the foot of his base is just now, and how tall he stands. False with none in hand, or from so high that he is a sign. */
 	bool GetAgentInHandStand(FVector& OutFoot, double& OutHigh) const;
+	/**
+	 * (Release 2; Brian, 8 December 2026: "i want a country icon over a spy so you can see them better and know which
+	 * country they are from".) Where each agent's flag hangs over the table: over the crown of his hat from where he plays,
+	 * over his sign from high up. His own agents and the enemy agents his hunters uncovered; never the mark of one caught.
+	 * The screen draws the flags (the town plates' layer) when tc.Map.AgentFlags is on.
+	 */
+	struct FAgentFlagSpot
+	{
+		int32 Id = INDEX_NONE; // as AgentAtRay gives it: his id, or FoeStand(id) for an enemy agent
+		FString Tag; // the country he works for
+		bool bFoe = false;
+		bool bSign = false; // from high up: At is the middle of his sign's disc, not the crown of his hat
+		FVector At = FVector::ZeroVector;
+	};
+	void GetAgentFlags(TArray<FAgentFlagSpot>& Out) const;
 
 	/** The piece that holds this corps, if it is on the table. */
 	AArmyPiece* FindPieceOfCorps(int32 CorpsId) const;
@@ -1014,6 +1029,7 @@ private:
 		bool bMark = false;
 		bool bFoe = false; // (release 2) an enemy agent his hunters uncovered: its rim in its country's colour, lit day and night, and no pool
 		FLinearColor FoeInk = FLinearColor::White; // (its country's colour)
+		FString Tag; // (release 2, the flag over him) the country he works for: the player's, or the enemy agent's
 		FVector Rest = FVector::ZeroVector; // where it stands on the table
 		FVector CarriedAt = FVector::ZeroVector; // in the hand and carried: the point of the table it hangs over
 		bool bCarried = false, bRing = false, bRimLit = false; // (bRimLit: his base's brass rim, lit by night)

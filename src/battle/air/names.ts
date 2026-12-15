@@ -26,6 +26,8 @@ const OWN_TONGUE = /(^| )(?:Jagdgeschwader|Kampfgeschwader|Stukageschwader|Zerst
 const BARE = [
   /(^| )[A-Z]{2,}(?:-| )\d+( |$)/,
   /(^| )No\. /,
+  // (A Gruppe or a Staffel as the Luftwaffe wrote it, 'I./JG 1', '4./JG 1': the air rules' tactical units, squadrons.ts.)
+  /(^| )(?:[IVX]+|\d+)\.\/[A-Z]{2,} \d+$/,
   /(^| )(?:Bombing|Fighting|Torpedo|Scouting|Patrol) [A-Z][a-z]+\b/,
   /(^| )Force [A-Z]$/,
   /(^| )(?:Bomber|Fighter|Coastal) Command$/,

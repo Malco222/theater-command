@@ -5,6 +5,7 @@
 #include "Modules/ModuleManager.h"
 #include "Release2Ship.h"
 #include "Look/WholeLook.h"
+#include "Campaign/LayoutWatch.h"
 
 DEFINE_LOG_CATEGORY(LogTheater);
 
@@ -42,10 +43,13 @@ public:
 		Release2Ship::Apply();
 		// (the whole picture's looks, after the list has set their variables: Look/WholeLook.h)
 		WholeLook::Start();
+		// (a test run's -TheaterLayoutWatch: every change of the screen weighed for lines that jump; Campaign/LayoutWatch.h)
+		LayoutWatch::Start();
 	}
 
 	virtual void ShutdownModule() override
 	{
+		LayoutWatch::Stop();
 		WholeLook::Stop();
 	}
 };

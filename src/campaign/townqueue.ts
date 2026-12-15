@@ -16,7 +16,7 @@
 // war without it. Its one saved field, Game.townQueue, is written only while something is queued.
 
 import { BUDGET } from './economy';
-import { civicAt, civicGoing, civicLevel, civicLine, civicRules, orderCivic, whyNotCivic, type CivicAhead } from './buildings';
+import { CIVIC, buildersFull, civicAt, civicGoing, civicGoingAll, civicLevel, civicLine, civicPrice, civicRules, orderCivic, rubbleOf, whyNotCivic, type CivicAhead } from './buildings';
 import { headline } from './game';
 import { townName } from './towns';
 import type { Game } from './types';
@@ -52,8 +52,10 @@ export function queuedName(g: Game, q: Queued): string {
 function aheadAt(g: Game, nat: string, region: number): CivicAhead {
   const level: Record<string, number> = {};
   const lines = new Set(civicAt(g, region).map((x) => x.line.id));
-  const going = civicGoing(g, nat, region);
-  if (going?.item) {
+  // (Bombed buildings: a line in rubble keeps its plot. A second builders' yard: two can be going up.)
+  for (const l of CIVIC.lines) if (rubbleOf(g, l.id, region) > 0) lines.add(l.id);
+  for (const going of civicGoingAll(g, nat, region)) {
+    if (!going.item) continue;
     level[going.item] = Math.max(level[going.item] ?? 0, civicLevel(g, going.item, region) + 1);
     lines.add(going.item);
   }
@@ -76,7 +78,7 @@ export function whyNotQueue(g: Game, nat: string, region: number, line: string):
   const why = whyNotCivic(g, nat, r, line, aheadAt(g, nat, region));
   if (why) return why;
   const level = nextQueued(g, nat, region, line);
-  if (!civicGoing(g, nat, region) && !queuedAt(g, nat, region).length && level === civicLevel(g, line, region) + 1 && n.pp >= l.cost[level - 1]) {
+  if (!buildersFull(g, nat, region) && !civicGoingAll(g, nat, region).some((b) => b.item === line) && !queuedAt(g, nat, region).length && level === civicLevel(g, line, region) + 1 && n.pp >= civicPrice(g, l, region, level).cost) {
     return 'The builders are free and the treasury can pay: BUILD puts it up now.';
   }
   return null;
@@ -126,7 +128,7 @@ export function dropQueue(g: Game, nat: string, region: number, at: number): boo
  */
 export function dropBehind(g: Game, nat: string, region: number, line: string): Queued[] {
   const all = queueOf(g, nat);
-  let top = civicLevel(g, line, region) + (civicGoing(g, nat, region)?.item === line ? 1 : 0);
+  let top = civicLevel(g, line, region) + (civicGoingAll(g, nat, region).some((b) => b.item === line) ? 1 : 0);
   const gone: Queued[] = [];
   for (const q of all) {
     if (q.region !== region || q.line !== line) continue;
@@ -154,14 +156,16 @@ export function queueHeads(g: Game, nat: string): QueueState[] {
   const out: QueueState[] = [], seen = new Set<number>();
   for (const q of queueOf(g, nat)) {
     if (seen.has(q.region)) continue;
-    const l = civicLine(q.line), going = civicGoing(g, nat, q.region);
+    const l = civicLine(q.line), all = civicGoingAll(g, nat, q.region);
+    // (A second builders' yard: the head waits behind the builders only while every gang is at work, or one is at work on its own line.)
+    const going = buildersFull(g, nat, q.region) ? civicGoing(g, nat, q.region) : all.find((b) => b.item === q.line) ?? null;
     // The level the presses would order next for it: the one above what stands and what is going up in its line (an
     // item fills its line up to its level), named and priced as the news will name it. One already standing or going
     // up is not the town's next: the presses take it off.
-    const ahead = civicLevel(g, q.line, q.region) + (going?.item === q.line ? 1 : 0);
+    const ahead = civicLevel(g, q.line, q.region) + (all.some((b) => b.item === q.line) ? 1 : 0);
     if (!l || q.level <= ahead) continue;
     seen.add(q.region);
-    const lv = Math.min(q.level, ahead + 1), cost = Math.round(l.cost[lv - 1] * BUDGET.scale);
+    const lv = Math.min(q.level, ahead + 1), cost = Math.round(civicPrice(g, l, q.region, lv).cost * BUDGET.scale);
     out.push({ q, name: queuedName(g, { ...q, level: lv }), cost, short: going ? 0 : Math.max(0, cost - money(n.pp)), after: going ? going.name.split(' at ')[0].toLowerCase() : '' });
   }
   return out;
@@ -192,21 +196,24 @@ export function pressQueue(g: Game, nat: string | null = g.human): void {
     const now = civicLevel(g, q.line, q.region);
     // Already standing (he built it by hand): it comes off, and the town's next is tried.
     if (!l || now >= q.level) { out.add(q); continue; }
-    // The builders are at work there: it is pressed at the opening after their building is done.
-    if (civicGoing(g, nat, q.region)) { done.add(q.region); continue; }
+    // The builders are at work there: it is pressed at the opening after their building is done. (A second builders'
+    // yard: a town with a gang free presses again, but never a second level of a line already going up.)
+    if (buildersFull(g, nat, q.region) || civicGoingAll(g, nat, q.region).some((b) => b.item === q.line)) { done.add(q.region); continue; }
     const why = whyNotCivic(g, nat, r, q.line);
     if (why) {
       out.add(q);
       dropped.push(`${upFirst(queuedName(g, q))} comes off the queue. ${why}`);
       continue;
     }
-    done.add(q.region);
-    const cost = l.cost[now];
+    const cost = civicPrice(g, l, q.region, now + 1).cost;
     if (n.pp < cost) {
+      done.add(q.region);
       waits.push({ name: queuedName(g, { ...q, level: now + 1 }), cost });
       continue;
     }
-    if (!orderCivic(g, nat, q.region, q.line)) continue;
+    if (!orderCivic(g, nat, q.region, q.line)) { done.add(q.region); continue; }
+    // (one building a press for each town, as before, unless a second builders' yard there has a gang free)
+    if (buildersFull(g, nat, q.region)) done.add(q.region);
     begun.push(queuedName(g, { ...q, level: now + 1 }));
     if (now + 1 >= q.level) out.add(q);
   }

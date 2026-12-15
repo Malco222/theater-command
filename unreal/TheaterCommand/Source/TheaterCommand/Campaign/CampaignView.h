@@ -84,6 +84,19 @@ struct FViewDivision
 	bool bHardened = false;
 };
 
+/**
+ * (Release 2, unitcards.ts) One choice on a corps' card: an arm it could be retrained as ('Key' the arm, 'Word' it in
+ * words, with its price, months and the grade it comes back at), or a battle specialty ('Key', 'Card' its button, 'Word'
+ * its name, 'Text' what it does, 'bOn' the one taken). bOk: it can be chosen now; else Why says why not.
+ */
+struct FCorpsChoice
+{
+	FString Key, Word, Card, Text, Grade, Why;
+	int32 Cost = 0, Months = 0;
+	bool bOk = false;
+	bool bOn = false;
+};
+
 struct FViewCorps
 {
 	int32 Id = INDEX_NONE;
@@ -125,6 +138,15 @@ struct FViewCorps
 	FString Marked; // (release 2, the marked army; marked.ts) an enemy corps that took one of his towns: that town ("Paris"); empty otherwise
 	FString Kit; // (release 2, pressed.ts) its captured tanks pressed into service, as its card says them ("14 captured Soviet tanks in its own colours."); empty otherwise
 	bool bReady = false; // (release 2, new units ready; Brian 24 Nov 18:30Z) his corps handed over as this month opened: NEW on its pole
+	// (Release 2, spyreport.ts; Brian 10 December 2026: ghosts on the map and in the odds) An army one of his agents reported
+	// that nobody has checked yet, and that may not be there at all: drawn pale with a "?" and a REPORTED tag beside the
+	// real enemy in the province. ReportedBy is the source and how sure ("Agent Moreau · DOUBTFUL"). Never his own.
+	bool bReported = false;
+	FString ReportedBy;
+	// (Release 2, tc.UI.CalmLook; Brian 11 Dec 2026: the look tray was "very overwhelming and cluttered".) The parts of
+	// that line, for the one card of everything reported: "Agent Thimble", "seen with own eyes", "LIKELY", 3 (of 4).
+	FString ReportedFrom, ReportedHow, ReportedGrade;
+	int32 ReportedSure = 0;
 	TArray<FHonourRibbon> Honours;
 	// The player's own corps, where the rules keep them (the grand campaign): morale and rest with their words, and its divisions.
 	float Morale = -1.0f; // 0 to 1, or -1 where no morale is kept
@@ -146,6 +168,35 @@ struct FViewCorps
 	FString SchoolTo; // the grade a month there brings it to ("Veteran")
 	FString SchoolWhy; // the rules' sentence why it cannot go; empty if it can (and for one already there)
 	// ---- (end of the battle schools)
+	// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z) Refill from the card, sent only with the switch on and only for
+	// his own corps: replacements on their way (TAKE BACK), what they cost, and why none can be sent (empty where they can).
+	bool bRefillKnown = false;
+	bool bRefill = false;
+	int32 RefillCost = 0;
+	FString RefillWhy;
+	// (Release 2, unitcards.ts; Brian 9 December 2026 20:49Z) Retrain a corps, sent only with the switch on and only for his
+	// own corps of an arm that can be retrained: the arm it is retraining as and when it is done (CALL BACK in the month it
+	// was sent), or the arms it could be retrained as, each with its price, months, the grade it comes back at and why not.
+	bool bRetrainKnown = false;
+	bool bRetraining = false;
+	FString RetrainWord, RetrainDue;
+	bool bRetrainBack = false;
+	TArray<FCorpsChoice> RetrainTo;
+	// Battle traits, sent only with the switch on, for his corps: the specialty it fights with (empty: none), its short name
+	// and its line; and, for a veteran of his without one (or one taken this month), the four to pick from.
+	bool bTraitKnown = false;
+	FString Trait, TraitName, TraitText;
+	TArray<FCorpsChoice> Traits;
+	// (Release 2, unitcards.ts; Brian 10 December 2026 13:26Z "yes to all") The third three, sent only with their switches
+	// on and only for his corps. Old habits: its card's line where it would fight its first battle the old way (empty where
+	// not). Battle groups: the division lent to it or by it, as its card's line (empty: neither); CALL BACK where both
+	// stand, and why not; and the corps of the other arm beside it it could lend a division to (Key its id, Word its name,
+	// Card the division's arm: "tank", "infantry").
+	FString Habit;
+	bool bGroupKnown = false;
+	FString Group, GroupBackWhy;
+	bool bGroupBack = false;
+	TArray<FCorpsChoice> LendTo;
 	// (Release 2, breakup.ts; Brian 24 November 2026 18:02Z) Where breaking corps up is on, for his own corps: whether
 	// divisions can be split off it now (BreakWhy empty) and the corps it could rejoin here, if any.
 	bool bBreakKnown = false;
@@ -173,6 +224,14 @@ struct FOrderLine
 	FString Words; // what it is, in a few words
 	bool bStar = false; // a special formation
 	float Share = 0.0f; // how far along it is, 0 to 1
+	// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z) Rush orders, for a corps of his own that is forming: sent only
+	// with the switch on. What a month sooner costs, why not (empty where it can), months cut so far and still to cut.
+	bool bRushKnown = false;
+	int32 RushCost = 0;
+	FString RushWhy;
+	int32 Rushed = 0;
+	int32 RushLeft = 0;
+	FString VetFrom; // (veteran cadres) the corps whose veterans it forms round; empty for one of new men
 };
 
 /** What one of the player's cities has on order, for its one badge on the map (rulings 46 and 57). */
@@ -351,6 +410,27 @@ struct FLedgerProvince
 	int32 Land = 0, Port = 0, Oil = 0, Factories = 0, Capital = 0, Total = 0;
 };
 
+/**
+ * (Release 2, the MONEY board; Brian, 8 December 2026: "Build the three boards".) One way to earn more: a town building
+ * that pays, or a factory, where it can go up, with what it would add to the month's balance (the rules' books read
+ * with it built and undone), how long it takes to pay for itself, and the month the savings reach its price.
+ */
+struct FMoneyWay
+{
+	int32 Region = INDEX_NONE;
+	FString Town, Line, Name, Back, When;
+	int32 Cost = 0, Months = 0, Gain = 0;
+	bool bAnywhere = false; // farms pay the same anywhere: one card for them
+	bool bWar = false; // a factory at peace: it pays about twice as much at war
+};
+
+/** (Release 2, the MONEY board) A month on the savings track: what the treasury would hold if nothing were spent, and the first thing it could buy then. */
+struct FMoneyStep
+{
+	FString Date, Buy, Sign;
+	int32 Money = 0, Cost = 0;
+};
+
 /** The player's books: where the money comes from, what the forces cost, what is left, and what is on order. */
 struct FLedger
 {
@@ -366,7 +446,13 @@ struct FLedger
 	TArray<FLedgerProvince> Provinces; // richest first
 	TArray<FLedgerLine> Orders; // what is on order: Label is what and where, Amount what was paid
 	int32 Revision = 0;
+	// (Release 2, the MONEY board, tc.UI.Boards) The quickest ways to earn more, what the savings buy month by month, and
+	// whether the country is at war (at peace its industry runs at half speed).
+	TArray<FMoneyWay> Ways;
+	TArray<FMoneyStep> Track;
+	bool bAtWar = false;
 };
+
 
 /** A fleet: whose, where, what it is doing, and its ships by class. */
 struct FViewFleet
@@ -835,10 +921,11 @@ struct FHomeBuild
 /** A plot of a town, as a mark on its row. */
 struct FHomePlot
 {
-	FString State; // "built", "going" or "free"
+	FString State; // "built", "going" or "free" (the BUILD board: also "rubble", a building the bombs flattened to its plot)
 	FString Line, Name;
 	int32 Level = 0;
 	int32 Months = 0; // months left, where something is going up
+	int32 Rubble = 0; // (release 2, bombed buildings) levels of it lying in rubble, to be rebuilt
 };
 
 /** (Release 2, a queue for a town: townqueue.ts) A building queued in a town, in its order, with the press that takes it off. */
@@ -924,6 +1011,76 @@ struct FHomeBoard
 	// (Release 2, the desk split) The strip's heading and its two halves; where the rules send none, the one button above.
 	FString StaffHead;
 	TArray<FHomeDesk> StaffDesks;
+};
+
+/**
+ * (Release 2, the BUILD board, tc.UI.Boards) One card: the next level of a town building, or one of the arsenal's works,
+ * with what it earns a month (Gain, where it pays) or what it does, its price and months, and when the savings reach it.
+ */
+struct FBoardCard
+{
+	FString Key; // "civic:market", "work:factory"
+	FString Kind; // civic or works
+	FString Pic; // its picture: the line ("market") or the works ("factory", "aa", "field", "fort", "yard", "lights")
+	FString Name, Label, Does, Tip, Why, When, Act;
+	FString Shelf; // money (it pays), forces (it does something else), not (it cannot go up here)
+	int32 Cost = 0, Months = 0, Gain = 0;
+	bool bOk = false, bPoor = false, bBest = false;
+	// (Release 2, Brian 9 December 2026) A level the bombs brought down, rebuilt for half; the title this level earns the town ("MARKET TOWN").
+	bool bRepair = false;
+	FString Title;
+};
+
+/** (Release 2: a second builders' yard, a governor, air-raid shelters) One button a town's BUILD board offers beside its buildings. */
+struct FBoardChoice
+{
+	FString Label, Why, When, Act, Tip;
+	int32 Cost = 0;
+	bool bOk = false, bPoor = false, bOn = false; // bOn: this one is already in place (a governor of this kind)
+};
+
+/**
+ * (Release 2, Brian 9 December 2026) A thing a town can be given that is not a building on a plot: its second builders'
+ * yard, its governor, its air-raid shelters. Says is what stands, in brass ("TWO GANGS OF BUILDERS"), or empty; Line a
+ * sentence under it; Choices the buttons that buy it.
+ */
+struct FBoardExtra
+{
+	FString Key, Head, Says, Line, Tip;
+	bool bHas = false;
+	TArray<FBoardChoice> Choices;
+};
+
+/** (Release 2, the BUILD board) One of the player's towns, for the strip of towns under it. */
+struct FBoardTown
+{
+	int32 Region = INDEX_NONE;
+	FString Town;
+	int32 Free = 0, Can = 0;
+	bool bHere = false;
+	FString Title; // (release 2, town titles) "Market town", or empty
+};
+
+/** (Release 2, the BUILD board) A town of the player's: what stands, what is going up, and every card it can take. */
+struct FBuildBoard
+{
+	bool bValid = false;
+	int32 Region = INDEX_NONE;
+	FString Town, Province, Size, Nation;
+	bool bUp = false;
+	int32 Money = 0, Net = 0, Free = 0;
+	TArray<FHomePlot> Plots;
+	TArray<TPair<FString, FString>> Works; // "Factories", "1"; "Harbour", "none"
+	TArray<FString> Going;
+	TArray<FBoardCard> Cards;
+	TArray<FBoardTown> Towns;
+	TArray<FString> Titles; // (release 2, town titles) "Market town", "College town"
+	int32 Gangs = 1; // (release 2, a second builders' yard) buildings that can go up here at once
+	TArray<FBoardExtra> Extras; // (release 2) its second yard, governor and shelters, where offered
+	int32 Grown = 0; // (release 2, towns that grow) plots gained by growing
+	FString Grow; // how the town grows its next plot, in a sentence; empty with the switch off
+	FString RailWord, RailLine; // (release 2, rail towns) "RAIL JUNCTION", "ON THE RAILWAY" or "LINE CUT", and its sentence; empty off the net
+	FString Raise; // (release 2, builders or soldiers) the warning about raising corps here this month, or empty
 };
 
 struct FOfficePage
@@ -1110,6 +1267,17 @@ struct FAgentWork
 	int32 Caught = 0, Success = -1; // (Success is under nothing for work that is not tried once: watching, reading, guarding)
 };
 
+/**
+ * (Release 2, spycraft.ts; Brian 9 December 2026: yes to Cover stories and Radio hunters.) One cover an agent can work
+ * under, or one way it can report: its id ("diplomat", "rarely"), its label and words, the act that takes it, and why
+ * it cannot be taken now.
+ */
+struct FAgentCraft
+{
+	FString Id, Label, Text, Why, Act;
+	bool bOk = false, bNow = false;
+};
+
 /** An army one of his agents has in sight: where, whose, and how strong. */
 struct FAgentSight
 {
@@ -1137,6 +1305,14 @@ struct FViewAgent
 	FString Will; // what the work he does (or will take up) is, in the rules' words
 	TArray<FAgentWork> Work;
 	TArray<FAgentSight> Sees;
+	// (Release 2, spycraft.ts) With cover stories on: the cover he works under ("plain", "diplomat", "journalist",
+	// "business") and the four he can take. With radio hunters on: how often he reports ("often", "rarely"), the two
+	// ways, and whether radio-detection vans are on the roads where he stands. Landing: the night drop's added chance
+	// of being caught this month, in percent (0 without one). Empty and false with the switches off.
+	FString Cover, Radio;
+	TArray<FAgentCraft> Covers, Radios;
+	bool bVans = false;
+	int32 Landing = 0;
 };
 
 /** (Ruling 159.) Where one of his agents was caught this month: a mark stands there until the month turns, with the rules' sentence on the pointer. */
@@ -1371,6 +1547,9 @@ struct FCampaignView
 	bool bCarrierStrike = false; // (release 2, harbourstrike.ts) a carrier fleet's page offers a strike on an enemy harbour (the switch as set)
 	bool bWingByDate = false; // (release 2, carriers.ts) a navy's carrier wing changes by date (the switch as set)
 	bool bSettledTowns = false; // (release 2, buildings.ts) a conquered town held three months can put up every building
+	bool bSecondYard = false, bTownTitles = false, bBombedBuildings = false; // (release 2, buildings.ts; Brian 9 December 2026) a second builders' yard, town titles, bombed buildings
+	bool bTownsGrow = false, bGovernors = false, bShelters = false; // (release 2, buildings.ts; Brian 9 December 2026, "yes to add") towns that grow, town governors, air-raid shelters
+	bool bRailTowns = false, bEvacWorks = false, bBuildersSoldiers = false; // (release 2, railtowns.ts; Brian 10 December 2026, "yes to all") rail towns, evacuate the works, builders or soldiers
 	bool bPressedTanks = false; // (release 2, pressed.ts; Brian 27 November 2026 05:23Z) captured tanks join the winner's armour
 	bool bCrewRoll = false; // (release 2, airpages.ts; Brian 27 November 2026 05:23Z) a bomber group's crews page
 	bool bWarDiary = false; // (release 2, diary.ts; Brian 27 November 2026 13:40Z) the war diary
@@ -1384,6 +1563,18 @@ struct FCampaignView
 	bool bSplitSale = false; // (release 2, bargains.ts; Brian 8 December 2026 23:03Z) a neutral can sell half its goods to each side
 	bool bBorderWatch = false; // (release 2, watch.ts; Brian 8 December 2026 23:03Z) a neutral can pay to keep an armed watch at its border
 	bool bSurplusArms = false; // (release 2, surplus.ts; Brian 8 December 2026 23:03Z) a small country can buy a great power's older fighters or tanks
+	// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z, yes to all three) Veteran cadres, rush orders, refill from the card.
+	bool bVetCadres = false;
+	bool bRushOrders = false;
+	bool bRefillCards = false;
+	// (Release 2, unitcards.ts; Brian 9 December 2026 20:49Z "yes to add") Retrain a corps, build your own corps, battle traits.
+	bool bRetrainCorps = false;
+	bool bOwnCorps = false;
+	bool bBattleTraits = false;
+	// (Release 2, unitcards.ts; Brian 10 December 2026 13:26Z "yes to all") Old habits, hand-me-down guns, battle groups.
+	bool bOldHabits = false;
+	bool bHandDownGuns = false;
+	bool bBattleGroups = false;
 	bool bTownQueue = false; // (release 2, townqueue.ts) the player can queue the next buildings for his towns
 	bool bCityDefences = false; // (release 2, citydefences.ts) searchlights, the guns by night by what they see, a garrison's town works (the town's guns on tanks: sub-switch flakGround, off)
 	// (Release 2) The options page's two switches: shown in a grand campaign only; the columns can be thrown in its
@@ -1396,6 +1587,17 @@ struct FCampaignView
 	// (Release 2, the spies thread of 24 November 2026) The secret war's one switch on the options page: whether any of
 	// release 2's spying is on in this campaign, and whether it can still be switched (its opening month only).
 	bool bSecretWar = false, bSecretWarCan = false;
+	// (Release 2, spycraft.ts; Brian 9 December 2026: yes to three spy ideas) Night drops, cover stories, radio hunters:
+	// each its own switch on the options page, any month of a grand campaign.
+	bool bSpyDrop = false, bSpyCover = false, bSpyRadio = false;
+	int32 SpyDropCost = 0, SpyDropRisk = 0; // a night drop's price as the interface shows money, and the landing's added chance of being caught, in percent
+	// (Release 2, spyops.ts; Brian 9 December 2026: yes to Dummy armies, Arm the resistance, Prisoner swaps) Each its own
+	// switch on the options page, any month of a grand campaign; the two prices as the interface shows money.
+	bool bOpsDummy = false, bOpsArms = false, bOpsSwap = false;
+	int32 OpsDummyCost = 0, OpsArmsCost = 0;
+	// (Release 2, spyreport.ts; Brian 10 December 2026) False reports: enemy counter-spies feed his agents armies that are
+	// not there; the intelligence report grades each sighting. Its own switch on the options page, any month.
+	bool bSpyLies = false;
 	TMap<FString, FIntVector> DesignYears; // by nation: the year its tank, fighter and bomber designs have reached
 	FString Level; // the difficulty the grand campaign is on ("Colonel"); empty in a scenario
 	// (rules version 66) How deep the player plays: the depth's name ("Theatre command", or "Your own mix"), the plain
@@ -1766,6 +1968,25 @@ struct FProvinceOption
 	bool bEnabled = false;
 	// For a corps to raise: what it costs, how long it takes, how many divisions, and what it costs to keep.
 	int32 Cost = 0, Months = 0, Divisions = 0, Keep = 0;
+	// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z) Veteran cadres, sent only with the switch on: whether it can be
+	// raised round veterans now, why not, the corps that would give them, and the grade it would start at.
+	bool bVetKnown = false;
+	bool bVetOk = false;
+	FString VetWhy;
+	FString VetFrom;
+	FString VetGrade;
+	// (Release 2, unitcards.ts 'Hand-me-down guns', sent only with the switch on) Old guns of this arm wait in this town's
+	// depot: the card's OLD GUNS tag and its words (the price shown is already the lower one). Empty where none do.
+	FString OldGuns;
+	// (Release 2, unitcards.ts 'Build your own corps', sent only with the switch on) The sizes its - and + step through,
+	// each with its price, months, upkeep, and whether it can be ordered here now (the arm's own size is RAISE's own yes).
+	struct FSize
+	{
+		int32 Divs = 0, Cost = 0, Months = 0, Keep = 0;
+		bool bOk = false;
+		FString Why;
+	};
+	TArray<FSize> Sizes;
 };
 
 /** One thing the arsenal offers: a corps, a wing of aircraft, ships, or a work for a province. */

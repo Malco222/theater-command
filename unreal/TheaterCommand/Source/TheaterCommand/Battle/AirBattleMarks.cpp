@@ -4,6 +4,7 @@
 // (M_HitMark) carried with it: the hole, a lip of torn bare metal, and soot blown back over the paint.
 
 #include "Battle/AirBattle.h"
+#include "Battle/AirLooks.h"
 
 #include "Battle/AirBattleState.h"
 #include "Battle/AirShow.h"
@@ -242,7 +243,10 @@ void AAirBattle::DrawMarks(const FVector& EyeAt)
 	}
 	FAirBattleState& S = *State;
 	const double U = UnitsPerMetre;
-	if (!bMarkInksTried)
+	// (the row "flyHitSkin": each strike a small mesh on her own ink, not a decal, so M_HitMark is not needed, on her far
+	// shape too; Brian, 11 December: "None of the planes also showed bullet holes or damage when they got hit")
+	const bool bSkinMarks = S.HitSkinOn == 1 && PlaneInk;
+	if (!bMarkInksTried && !bSkinMarks)
 	{
 		bMarkInksTried = true;
 		if (UMaterialInterface* Mark = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_HitMark.M_HitMark")))
@@ -264,6 +268,31 @@ void AAirBattle::DrawMarks(const FVector& EyeAt)
 		}
 	}
 	const int32 Ridden = S.bClose ? S.Subject.Plane : INDEX_NONE;
+	if (bSkinMarks)
+	{
+		// (the struck aircraft that stay off the copies next frame: the nearest MostMarkHeld within MarkNearM, by where the
+		// show has them, as a copy's own mesh is not moved)
+		TArray<TPair<double, int32>> Struck;
+		for (const AirShow::PlaneOut& P : S.Show.Planes())
+		{
+			const FPlaneMade* Made = P.bShown ? PlaneMade.Find(P.Key) : nullptr;
+			if (!Made || Made->Marks.Num() == 0)
+			{
+				continue;
+			}
+			const double Away = FVector::Dist(World(P.At.X, P.At.Y, P.At.Z), EyeAt) / U;
+			if (P.Key == Ridden || Away < MarkNearM)
+			{
+				Struck.Add({ P.Key == Ridden ? 0.0 : Away, P.Key });
+			}
+		}
+		Struck.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+		MarkHeld.Reset();
+		for (int32 K = 0; K < Struck.Num() && K < MostMarkHeld; ++K)
+		{
+			MarkHeld.Add(Struck[K].Value);
+		}
+	}
 	// The aircraft near the eye that carry strikes, the nearest first (when the decals run short, it is the farthest
 	// that go without); taken up from the rest.
 	struct FNear
@@ -282,15 +311,21 @@ void AAirBattle::DrawMarks(const FVector& EyeAt)
 		const TObjectPtr<UProceduralMeshComponent>* Have = Planes.Find(Pair.Key);
 		const UProceduralMeshComponent* Mesh = Have ? Have->Get() : nullptr;
 		const double Away = Mesh ? FVector::Dist(Mesh->GetComponentLocation(), EyeAt) / U : 1e9;
-		// (on the shape it is drawn with: a sculpted model's near one, which is the one its strikes are laid on)
+		// (on the shape it is drawn with: a sculpted model's near one, which is the one its strikes are laid on; with the
+		// row "flyHitSkin" whichever it is drawn with, on her own mesh)
 		const bool bOnShape = !Made.bTwoShapes || Made.bNear;
-		if (MarkInks.Num() == static_cast<int32>(UE_ARRAY_COUNT(MarkLooks)) && Mesh && Mesh->IsVisible() && bOnShape && (Pair.Key == Ridden || Away < MarkNearM))
+		if (bSkinMarks ? (Mesh && Mesh->IsVisible() && (Pair.Key == Ridden || Away < MarkNearM))
+		               : (MarkInks.Num() == static_cast<int32>(UE_ARRAY_COUNT(MarkLooks)) && Mesh && Mesh->IsVisible() && bOnShape && (Pair.Key == Ridden || Away < MarkNearM)))
 		{
 			Near.Add({ Pair.Key, Pair.Key == Ridden ? 0.0 : Away });
 		}
 		else
 		{
 			LiftMarks(Made);
+			if (Made.StrikeSkin.IsValid() && Made.StrikeSkin->IsVisible())
+			{
+				Made.StrikeSkin->SetVisibility(false);
+			}
 		}
 	}
 	Near.Sort([](const FNear& A, const FNear& B) { return A.Away < B.Away; });
@@ -303,6 +338,18 @@ void AAirBattle::DrawMarks(const FVector& EyeAt)
 	{
 		FPlaneMade& Made = PlaneMade[It.Key];
 		UProceduralMeshComponent* Mesh = Planes[It.Key];
+		// (the row "flyHitSkin": her strikes were laid on the shape she was drawn with then; drawn now with the other (near
+		// to far or back), each is laid again on this one's skin, the old mesh of them shown until then)
+		const int32 DrawnShape = Made.bTwoShapes && !Made.bNear ? 1 : 0;
+		if (bSkinMarks && Made.StrikeSkinShape >= 0 && Made.StrikeSkinShape != DrawnShape)
+		{
+			for (FMark& Mark : Made.Marks)
+			{
+				Mark.bOnSkin = false;
+			}
+			Made.StrikeSkinShape = -1;
+			Made.StrikeSkinLaid = -1;
+		}
 		TArray<int32> Loose;
 		for (int32 K = 0; K < Made.Marks.Num(); ++K)
 		{
@@ -314,16 +361,18 @@ void AAirBattle::DrawMarks(const FVector& EyeAt)
 		if (Loose.Num() > 0 && !bWalked)
 		{
 			bWalked = true;
-			const FProcMeshSection* Skin = Mesh->GetProcMeshSection(Made.bTwoShapes ? 1 : 0);
+			const FProcMeshSection* Skin = Mesh->GetProcMeshSection(Made.bTwoShapes && (!bSkinMarks || Made.bNear) ? 1 : 0);
 			if (Skin && Skin->ProcIndexBuffer.Num() >= 3)
 			{
 				const TArray<FProcMeshVertex>& Points = Skin->ProcVertexBuffer;
 				const TArray<uint32>& Corners = Skin->ProcIndexBuffer;
 				TArray<double> Best;
 				TArray<FVector> BestAt, BestOut;
+				TArray<FColor> BestSkin;
 				Best.Init(TNumericLimits<double>::Max(), Loose.Num());
 				BestAt.Init(FVector::ZeroVector, Loose.Num());
 				BestOut.Init(FVector::UpVector, Loose.Num());
+				BestSkin.Init(FColor(80, 82, 60), Loose.Num());
 				// (the nearest corner first, which bounds the nearest point; then only the triangles that may hold a nearer)
 				for (int32 L = 0; L < Loose.Num(); ++L)
 				{
@@ -336,6 +385,7 @@ void AAirBattle::DrawMarks(const FVector& EyeAt)
 							Best[L] = D;
 							BestAt[L] = Point.Position;
 							BestOut[L] = Point.Normal;
+							BestSkin[L] = Point.Color;
 						}
 					}
 					Best[L] = FMath::Sqrt(Best[L]);
@@ -374,9 +424,99 @@ void AAirBattle::DrawMarks(const FVector& EyeAt)
 					FMark& Mark = Made.Marks[Loose[L]];
 					Mark.At = BestAt[L];
 					Mark.Out = BestOut[L].GetSafeNormal(UE_SMALL_NUMBER, Mark.Out);
+					Mark.Skin = BestSkin[L];
 					Mark.bOnSkin = true;
 				}
+				Made.StrikeSkinShape = DrawnShape;
 			}
+		}
+		if (bSkinMarks)
+		{
+			// Her strikes as a mesh of their own on her own ink: made again when more lie on her skin (at most a few
+			// aircraft a frame, LaysLeft), and shown with her.
+			int32 OnSkin = 0;
+			for (const FMark& Mark : Made.Marks)
+			{
+				OnSkin += Mark.bOnSkin ? 1 : 0;
+			}
+			if (OnSkin != Made.StrikeSkinLaid && OnSkin > 0 && LaysLeft > 0)
+			{
+				LaysLeft -= 6;
+				AirLooks::Coloured Laid;
+				for (const FMark& Mark : Made.Marks)
+				{
+					if (!Mark.bOnSkin)
+					{
+						continue;
+					}
+					const FMarkLook& Look = MarkLooks[FMath::Clamp(Mark.Kind, 0, 2)];
+					AirLooks::Strike One;
+					One.At[0] = Mark.At.X;
+					One.At[1] = Mark.At.Y;
+					One.At[2] = Mark.At.Z;
+					One.Out[0] = Mark.Out.X;
+					One.Out[1] = Mark.Out.Y;
+					One.Out[2] = Mark.Out.Z;
+					// (the air runs past her toward her tail: her mesh's nose is toward -X)
+					One.Aft[0] = 1.0;
+					One.Aft[1] = 0.0;
+					One.Aft[2] = 0.0;
+					One.Soot = Mark.Soot;
+					One.Hole = Mark.Hole;
+					One.Dark = Look.Dark;
+					One.Ragged = Look.Ragged;
+					One.Star = Look.Star;
+					One.Kind = Mark.Kind;
+					One.Turn = Mark.Turn;
+					One.Skin[0] = Mark.Skin.R;
+					One.Skin[1] = Mark.Skin.G;
+					One.Skin[2] = Mark.Skin.B;
+					AirLooks::LayStrike(One, U, Laid);
+				}
+				TArray<FVector> Points, Normals;
+				TArray<FColor> Colours;
+				TArray<int32> Triangles;
+				const int32 Count = Laid.Count();
+				Points.Reserve(Count);
+				Normals.Reserve(Count);
+				Colours.Reserve(Count);
+				for (int32 K = 0; K < Count; ++K)
+				{
+					const size_t I = static_cast<size_t>(K) * 3;
+					Points.Add(FVector(Laid.Points[I], Laid.Points[I + 1], Laid.Points[I + 2]));
+					Normals.Add(FVector(Laid.Normals[I], Laid.Normals[I + 1], Laid.Normals[I + 2]));
+					Colours.Add(FColor(Laid.Rgb[I], Laid.Rgb[I + 1], Laid.Rgb[I + 2], 255));
+				}
+				Triangles.Append(Laid.Triangles.data(), static_cast<int32>(Laid.Triangles.size()));
+				UProceduralMeshComponent* Skin = Made.StrikeSkin.Get();
+				if (!Skin)
+				{
+					Skin = NewObject<UProceduralMeshComponent>(this, MakeUniqueObjectName(this, UProceduralMeshComponent::StaticClass(), *FString::Printf(TEXT("AirStrikes_%d"), It.Key)));
+					Skin->SetupAttachment(Mesh);
+					Skin->SetMobility(EComponentMobility::Movable);
+					Skin->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					Skin->SetCastShadow(false);
+					// (lit as her paint is, by the light thrown up from under the eye too)
+					Skin->LightingChannels.bChannel1 = true;
+					Skin->bUseAsyncCooking = false;
+					Skin->RegisterComponent();
+					Made.StrikeSkin = Skin;
+				}
+				Skin->CreateMeshSection(0, Points, Triangles, Normals, TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>(), false);
+				Skin->SetMaterial(0, PlaneInk);
+				Made.StrikeSkinLaid = OnSkin;
+				if (!bStrikeSkinLogged)
+				{
+					bStrikeSkinLogged = true;
+					UE_LOG(LogTheater, Display, TEXT("Air battle: bullet holes on her skin: the first laid on %s (key %d, %.0f m from the eye, her %s shape), %d strikes, %d triangles."),
+						*Made.Model, It.Key, It.Away, Made.bTwoShapes && !Made.bNear ? TEXT("far") : TEXT("near"), OnSkin, Triangles.Num() / 3);
+				}
+			}
+			if (UProceduralMeshComponent* Skin = Made.StrikeSkin.Get(); Skin && !Skin->IsVisible())
+			{
+				Skin->SetVisibility(true);
+			}
+			continue;
 		}
 		for (FMark& Mark : Made.Marks)
 		{

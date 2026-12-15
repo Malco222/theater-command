@@ -44,6 +44,7 @@ import {
   turnFoe, whyNotArrest, whyNotMission, whyNotRecruit, whyNotSend, whyNotTurn, type ArmySeen, type Books, type CityReport, type Known, type SpyRoom,
 } from './intel';
 import { turnToDate, type TicketLine } from '../core/ticket';
+import { ghostShare, ghostTicket } from './spyreport';
 import { couldJoin, joinArmy, leaveArmy, lendLimit, lentBy, whyNotJoin } from './joint';
 import { phaseFor, runAI } from './ai';
 import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName, soreAtShut, soreForget, soreList, warForecast, wouldResent, type WarForecast } from './diplomacy';
@@ -404,7 +405,8 @@ export function runTurnAI(g: Game): void {
 
 export function canOrder(g: Game, c: Corps): boolean {
   // A corps sent home on a bond tour or to the schools takes no orders until it is back; nor does one at the battle schools this month.
-  if (c.dead || g.human === null || current(g) !== g.human || c.kind === 'fort' || c.leave !== undefined || c.school) return false;
+  // (And one retraining at home as another arm: release 2, unitcards.ts.)
+  if (c.dead || g.human === null || current(g) !== g.human || c.kind === 'fort' || c.leave !== undefined || c.school || c.retrain) return false;
   // (The far side: Vichy's corps that stayed at their posts in Indochina on the demand take no orders from Japan, pacific.ts atItsPost.)
   if (atItsPost(c)) return false;
   // An ally's corps that marches with the player's army takes his orders too (the grand campaign).
@@ -592,7 +594,12 @@ export function openingForce(g: Game, picked: Corps[], target: Region): { corps:
 }
 
 /** An assessment as the player's staff can report it: exact where every defender is identified, a band where not. */
-function outlookOf(g: Game, a: Assessment, target: Region, going: Corps[] = []): Outlook {
+function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[] = []): Outlook {
+  // (The intelligence report, release 2; Brian, 10 December 2026: ghosts in the odds.) A plant his agent swallowed is
+  // part of the defence as he believes it: the odds and the bill are reckoned against it, and a line on the ticket
+  // says so. The battle itself meets only what is there. Nothing with the switch off.
+  const ghost = ghostShare(g, target.id, believed.defenders, g.human);
+  const a: Assessment = ghost ? { ...believed, odds: believed.odds * ghost.share, lines: [...believed.lines, ghostTicket(g, ghost)] } : believed;
   // The run of the day's luck comes with the assessment: wider in the streets of a town, and on a line that is dug in and fed.
   const dice = a.dice;
   const chanceAt = (odds: number): number => chanceOn(odds, dice);

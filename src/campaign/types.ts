@@ -410,12 +410,24 @@ export interface Build {
   airborne?: boolean;
   /** A corps raised again round its cadre (the grand campaign): the id of the corps that was folded away. */
   cadre?: number;
+  /** (Release 2, railtowns.ts) The months a town building has slipped because its town's railway was cut: at most rail.cut.slip. */
+  slip?: number;
   /** A wing bought abroad (arsenal.json smallAir.abroad): the great power that sells it. */
   from?: string;
   /** (Release 2, surplus arms; surplus.ts) Bought from this great power's old stocks: paid back if it is at war before they arrive. */
   surplus?: string;
   /** Its fighters' type, the seller's in production in the order month (the switch 'Fighter types'; the design director, 23 Nov 07:00Z). */
   mark?: string;
+  /** (Release 2, unitcards.ts, behind its switch) Raised round veterans: the corps that gave them, the experience they bring, the men they count for, and what the giver lost [strength, experience]. */
+  vet?: number;
+  vetXp?: number;
+  vetMen?: number;
+  vetLost?: [number, number];
+  /** (Release 2, unitcards.ts, behind its switch) Months cut off its forming by rush orders, and what they cost (part of 'cost'). */
+  rush?: number;
+  rushPaid?: number;
+  /** (Release 2, unitcards.ts 'Hand-me-down guns', behind its switch) Raised on old guns from the depot: the month they were left there. */
+  handDown?: number;
 }
 
 /** One line of a unit's diary: the month, what happened, where (a region, or a sea for a fleet), and a number that goes with it. */
@@ -557,6 +569,33 @@ export interface Corps extends Storied {
   home?: number;
   /** The player's standing order to take no drafts, so that the veterans are not thinned out with green men. No computer nation sets it. */
   lean?: boolean;
+  /** (Release 2, unitcards.ts, behind its switch) The month it last gave men to a new corps' cadre: it gives again only some months later. */
+  cadreAt?: number;
+  /** (Release 2, unitcards.ts, behind its switch) Replacements paid for and on their way: men in divisions' worth, the money, the month sent. */
+  refill?: { men: number; paid: number; turn: number };
+  /**
+   * (Release 2, unitcards.ts 'Retrain a corps', behind its switch) Being retrained at home as another arm: the arm, the
+   * month it is done, what was paid, the month it was ordered. It takes no orders meanwhile. Never set with the switch off.
+   */
+  retrain?: { to: Kind; eta: number; paid: number; from: number };
+  /**
+   * (Release 2, unitcards.ts 'Battle traits', behind its switch) The one battle specialty a veteran corps has taken, and
+   * the month it took it. Never set with the switch off.
+   */
+  trait?: { k: string; turn: number };
+  /**
+   * (Release 2, unitcards.ts 'Old habits', behind its switch) Newly retrained: the arm it was, and the month it finished.
+   * Until its first battle it fights the old way, unless a general who knows its new arm leads it. Never set with the switch off.
+   */
+  habit?: { was: Kind; turn: number };
+  /**
+   * (Release 2, unitcards.ts 'Battle groups', behind its switch) A division of another arm lent to it by one of the
+   * player's corps: the lender, that division's arm, its strength as a share of this corps' own (so it shares this
+   * corps' losses and drafts), its experience, the month it came, its name. Never set with the switch off.
+   */
+  lent?: { from: number; kind: Kind; rel: number; xp: number; turn: number; name: string };
+  /** (Release 2, unitcards.ts 'Battle groups') The corps it has lent one of its divisions to. Never set with the switch off. */
+  lending?: number;
   /** Sent home on a bond tour or to the training schools: out of the line until this month. */
   leave?: number;
   /**
@@ -1989,6 +2028,11 @@ export interface Game {
    * 'townQueue', and only while something is queued.
    */
   townQueue?: Record<string, { region: number; line: string; level: number }[]>;
+  /**
+   * (Release 2, railtowns.ts; Brian 10 December 2026) Factories on the trains: each evacuated from a threatened town,
+   * by nation, the province it left, the one it goes to and the month it arrives. Kept only while one is under way.
+   */
+  evacs?: { nat: string; from: number; to: number; due: number }[];
   links: [number, number][];
   /** The chart's west edge. 0 on the map of Europe; further west (negative) once the wider world is attached (world.ts). */
   x0: number;
@@ -2064,6 +2108,78 @@ export interface Agent {
    * war with (intel.ts layNetwork), so that the options page can take the network back in the campaign's first month.
    */
   net?: boolean;
+  /**
+   * (Spycraft, release 2; Brian, 9 December 2026: yes to Night drop, Cover stories and Radio hunters. spycraft.ts.)
+   * drop: the month the agent was parachuted in, while the landing still counts. cover: the cover the agent works
+   * under, unset for plain. radio: 'rarely' for an agent who reports rarely, unset for often. recover: the month the
+   * agent took up a new cover abroad, quiet until the next. came: the month the agent arrived at once (a night drop, a
+   * press pass), so that it does not move on again before the next.
+   */
+  drop?: number;
+  came?: number;
+  cover?: 'diplomat' | 'journalist' | 'business';
+  radio?: 'rarely';
+  recover?: number;
+  /**
+   * (Secret operations, release 2; Brian, 9 December 2026: yes to Dummy armies, Arm the resistance, Prisoner swaps.
+   * spyops.ts.) The month the agent last called for rifles for the partisans, while the drop still exposes the agent.
+   */
+  armed?: number;
+}
+
+/**
+ * (The intelligence report, release 2: spyreport.ts.) A plant a country at war with the player fed one of his agents:
+ * more corps reported with its troops in a province than stand there.
+ */
+export interface Ghost {
+  id: number;
+  /** Whose plant it is, and the province of its troops it was reported with. */
+  nat: string;
+  reg: number;
+  /** What it claims: corps, divisions, and armour ('arm') or not ('inf'). */
+  corps: number;
+  divs: number;
+  kind: 'arm' | 'inf';
+  /** The agent it was fed to; the month; whether the agent stood there; whether it came as last month's news. */
+  by: number;
+  turn: number;
+  eyes: boolean;
+  late?: boolean;
+  /** A second agent standing there who did not see through it, and so agrees. */
+  agree?: number;
+  /** Found out (or seen through as it was fed): the month, how, and the line of news. */
+  out?: { turn: number; how: 'air' | 'agent' | 'battle' | 'seen'; text: string };
+}
+
+/** (Secret operations, release 2: dummy armies, spyops.ts.) Rubber tanks and a radio unit playing an army, on one province. */
+export interface DummyArmy {
+  id: number;
+  /** Whose it is, and the province it stands on. */
+  nat: string;
+  reg: number;
+  /** The month it was set out, and the last month it stands. */
+  built: number;
+  until: number;
+  /** The enemy divisions in the provinces beside it as it was set out, for the report of what it has drawn. */
+  faced: number;
+}
+
+/** (Secret operations, release 2: prisoner swaps, spyops.ts.) One of the player's agents held by the country that caught it. */
+export interface HeldAgent {
+  agent: Agent;
+  /** The country holding it, the province it was caught in, and the month. */
+  by: string;
+  at: number;
+  since: number;
+}
+
+/** (Secret operations, release 2: prisoner swaps.) An enemy agent the player's hunters arrested, held for a trade. */
+export interface HeldFoe {
+  id: number;
+  nat: string;
+  /** Where it was arrested, and the month. */
+  reg: number;
+  since: number;
 }
 
 /**
@@ -2186,6 +2302,24 @@ export interface Intel {
   /** The player's double agents in enemy services (Brian, 22 November, release 2), and the next id. */
   doubles?: DoubleAgent[];
   doubleNext?: number;
+  /**
+   * (Secret operations, release 2; spyops.ts, each with its own switch.) The player's dummy armies and the next id; his
+   * agents held prisoner abroad; the enemy agents he holds.
+   */
+  dummies?: DummyArmy[];
+  dummyNext?: number;
+  /**
+   * (The intelligence report, release 2; Brian, 10 December 2026: ghosts on the map and in the odds. spyreport.ts.)
+   * The plants fed to his agents: those swallowed stand as ghosts until found out; those seen through, and those found
+   * out, stay a month for the report. records: for each agent, the plants it saw through and the times it was found
+   * fooled. fooled: the month each agent was last found fooled.
+   */
+  ghosts?: Ghost[];
+  ghostNext?: number;
+  records?: Record<number, { wrong: number; saw: number }>;
+  fooled?: Record<number, number>;
+  held?: HeldAgent[];
+  cells?: HeldFoe[];
 }
 
 export const MEN_PER_DIV = 15000;

@@ -19512,8 +19512,38 @@ void ACampaignMapActor::ShowAgents(const FCampaignView& View)
 		}
 		return Standing;
 	};
+	// (For pictures only, release 2's flag over a spy: "-TheaterFoeAgentAt=Stockholm:GER;Oslo:UK" stands an uncovered enemy
+	// agent of that country in each province named, as if his hunters had found it there. Nothing is told to the rules; a
+	// press on one opens the secret service, as a real one's does. No start has an enemy agent uncovered in its first month.)
+	TArray<FViewFoeAgent> Foes = View.FoeAgents;
+	{
+		static FString FoesAsked;
+		static bool bFoesRead = false;
+		if (!bFoesRead)
+		{
+			bFoesRead = true;
+			FParse::Value(FCommandLine::Get(), TEXT("TheaterFoeAgentAt="), FoesAsked, false);
+		}
+		TArray<FString> FoePlaces;
+		FoesAsked.ParseIntoArray(FoePlaces, TEXT(";"));
+		for (int32 Staged = 0; Staged < FoePlaces.Num(); ++Staged)
+		{
+			FString FoeWhere, FoeWhose;
+			if (FoePlaces[Staged].Split(TEXT(":"), &FoeWhere, &FoeWhose))
+			{
+				if (const int32* FoeRegion = Data.RegionByName.Find(FoeWhere))
+				{
+					FViewFoeAgent& Staging = Foes.AddDefaulted_GetRef();
+					Staging.Id = 90000 + Staged;
+					Staging.Region = *FoeRegion;
+					Staging.Nat = FoeWhose.ToUpper();
+					Staging.bWatch = true;
+				}
+			}
+		}
+	}
 	// (an agent's place depends on the armies that stand on his ground: he is stood afresh when they come or go)
-	FString Told;
+	FString Told = View.Human + TEXT(":"); // (and his flag is his country's)
 	for (const FViewAgent& Agent : View.Agents)
 	{
 		Told += FString::Printf(TEXT("%d@%d/%d;"), Agent.Id, Agent.Region, ArmiesIn(Agent.Region));
@@ -19522,7 +19552,7 @@ void ACampaignMapActor::ShowAgents(const FCampaignView& View)
 	{
 		Told += FString::Printf(TEXT("x@%d/%d;"), Mark.Region, ArmiesIn(Mark.Region));
 	}
-	for (const FViewFoeAgent& Foe : View.FoeAgents)
+	for (const FViewFoeAgent& Foe : Foes)
 	{
 		Told += FString::Printf(TEXT("f%d@%d/%d:%s;"), Foe.Id, Foe.Region, ArmiesIn(Foe.Region), *Foe.Nat);
 	}
@@ -19549,7 +19579,7 @@ void ACampaignMapActor::ShowAgents(const FCampaignView& View)
 	{
 		++CountIn.FindOrAdd(Mark.Region);
 	}
-	for (const FViewFoeAgent& Foe : View.FoeAgents)
+	for (const FViewFoeAgent& Foe : Foes)
 	{
 		++CountIn.FindOrAdd(Foe.Region);
 	}
@@ -19571,6 +19601,7 @@ void ACampaignMapActor::ShowAgents(const FCampaignView& View)
 		Made.Region = RegionId;
 		Made.bMark = bMark;
 		Made.bFoe = Foe != nullptr;
+		Made.Tag = Foe ? Foe->Nat : bMark ? FString() : View.Human; // (release 2: the flag over him)
 		if (Foe)
 		{
 			// (Release 2, the spies thread of 24 November 2026; the art director's brief of 22 November: an uncovered enemy
@@ -19685,7 +19716,7 @@ void ACampaignMapActor::ShowAgents(const FCampaignView& View)
 	{
 		StandOne(INDEX_NONE, Mark.Region, true);
 	}
-	for (const FViewFoeAgent& Foe : View.FoeAgents)
+	for (const FViewFoeAgent& Foe : Foes)
 	{
 		StandOne(FoeStand(Foe.Id), Foe.Region, false, &Foe);
 	}
@@ -19693,7 +19724,7 @@ void ACampaignMapActor::ShowAgents(const FCampaignView& View)
 	{
 		AgentInHand = INDEX_NONE;
 	}
-	UE_LOG(LogTheater, Log, TEXT("Agents on the map: %d, %d marks where one was caught, and %d enemy agents uncovered"), View.Agents.Num(), View.AgentMarks.Num(), View.FoeAgents.Num());
+	UE_LOG(LogTheater, Log, TEXT("Agents on the map: %d, %d marks where one was caught, and %d enemy agents uncovered"), View.Agents.Num(), View.AgentMarks.Num(), Foes.Num());
 }
 
 void ACampaignMapActor::SetAgentInHand(int32 AgentId)
@@ -19750,6 +19781,33 @@ bool ACampaignMapActor::GetAgentInHandStand(FVector& OutFoot, double& OutHigh) c
 		}
 	}
 	return false;
+}
+
+void ACampaignMapActor::GetAgentFlags(TArray<FAgentFlagSpot>& Out) const
+{
+	// (Release 2; Brian, 8 December 2026: "i want a country icon over a spy so you can see them better and know which
+	// country they are from".) Where each agent's flag hangs: from where he plays, over the crown of his hat, wherever his
+	// piece is just now (lifted in the hand, or carried); from high up, over his sign. None while the pieces are put away,
+	// and none over the mark of one caught: the flag is for a man at work.
+	Out.Reset();
+	if (!bPiecesShown)
+	{
+		return;
+	}
+	const double High = AgentHigh();
+	for (const FAgentStand& Stand : AgentStands)
+	{
+		if (Stand.bMark || !Stand.Holder || Stand.Tag.IsEmpty() || (!bAgentFigures && Stand.SignRadius <= 0.0))
+		{
+			continue;
+		}
+		FAgentFlagSpot& Spot = Out.AddDefaulted_GetRef();
+		Spot.Id = Stand.Id;
+		Spot.Tag = Stand.Tag;
+		Spot.bFoe = Stand.bFoe;
+		Spot.bSign = !bAgentFigures;
+		Spot.At = bAgentFigures ? Stand.Holder->GetComponentLocation() + FVector(0.0, 0.0, High) : Stand.SignAt;
+	}
 }
 
 int32 ACampaignMapActor::AgentAtRay(const FVector& Origin, const FVector& Direction, bool* bOutOnBody) const

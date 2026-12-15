@@ -37,6 +37,7 @@ import legionRows from '../../data/campaign/legions.json';
 import { hashString } from '../core/rng';
 import { FAR_STAGE } from './stage';
 import { turnToDate } from '../core/ticket';
+import { ARM_WORDS as RETRAIN_WORDS } from './unitcards';
 import { KIND, MEN_PER_DIV, type Corps, type Game, type Kind } from './types';
 import { allied, atWar, men } from './game';
 import { generalOf } from './commanders';
@@ -344,7 +345,7 @@ function characters(id: number, n: number, salt: string): number[] {
   return top > 0 ? off.map((x) => x / top) : off;
 }
 
-const stripesOf = (xp: number): number => {
+export const stripesOf = (xp: number): number => {
   let k = 0;
   STORIES.grades.forEach(([from], i) => { if (xp >= from) k = i; });
   return k;
@@ -497,6 +498,9 @@ export function whyNotOrder(g: Game, c: Corps): string | null {
   if (c.kind === 'fort') return FORT_NO_ORDERS;
   if (c.leave !== undefined) return `It is at home, out of the line, and takes no orders until ${turnToDate(c.leave).label}.`;
   if (c.school) return 'It is at the battle schools this month, and takes no orders until it is back. Call it back to march or fight now; it will have had no term.';
+  // (Release 2, unitcards.ts, behind its switch.)
+  // (Short, so it fits the card's one line: the Mac's pictures of 10 December cut the long one at "...takes no orders unti".)
+  if (c.retrain) return `Retraining as ${RETRAIN_WORDS[c.retrain.to] ?? 'another arm'}, ready ${turnToDate(c.retrain.eta).label}: no orders till then.`; // (CALL BACK stands on the card itself)
   // (Ruling 173(e), the whole-world chart: a withered island garrison only defends.)
   if (withered(g, c)) return 'Cut off and out of stores, it holds where it stands. It cannot attack, march or sail until stores reach it by sea.';
   if (c.town !== undefined) return garrisonLine(g, [c]);

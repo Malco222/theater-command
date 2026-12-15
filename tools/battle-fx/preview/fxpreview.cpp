@@ -1301,7 +1301,7 @@ namespace
 					{
 						if (Step == 9)
 						{
-							Fx.AirFlak(T, BurstAt, "heavy");
+							Fx.AirFlak(T, BurstAt, std::getenv("FX_FLAK_KIND") ? std::getenv("FX_FLAK_KIND") : "heavy"); // (FX_FLAK_KIND: light, medium or heavy)
 						}
 					}
 					else
@@ -1313,17 +1313,35 @@ namespace
 							{
 								Where = F.At + Level_(F) * Spots.U(-80.0, 30.0) + Right_(F) * (Spots.Bell() * 35.0) + ZUp * (Spots.Bell() * 14.0);
 							} while ((Where - F.At).Length() < 18.0);
-							Fx.AirFlak(T, Where, "heavy");
+							Fx.AirFlak(T, Where, std::getenv("FX_FLAK_KIND") ? std::getenv("FX_FLAK_KIND") : "heavy");
 							NextBurst += 0.9 * Spots.U(0.6, 1.4);
 						}
 					}
 					DrawBetween(Step, Until, T, F);
 					continue;
 				}
+				// (FX_BURST=on,off: the trigger held on seconds and let go off seconds, from the first moment, as a pilot's or a
+				// gunner's short bursts; none: held all the while, as before. FX_AIM_YAW=degrees: a gunner's guns laid that far
+				// round to the right of the nose (90 the beam, 150 the rear quarter), FX_AIM_UP degrees above the level; none: the
+				// wing guns laid ahead, as before)
+				double BurstOn = 0.0, BurstOff = 0.0;
+				const bool bBursts = std::getenv("FX_BURST") && std::sscanf(std::getenv("FX_BURST"), "%lf,%lf", &BurstOn, &BurstOff) == 2 && BurstOn > 0.0 && BurstOff > 0.0;
+				const bool bTrigger = !bBursts || std::fmod(std::max(T, 0.0), BurstOn + BurstOff) < BurstOn;
 				for (size_t G = 0; G < Guns.size(); ++G)
 				{
+					if (!bTrigger)
+					{
+						Fx.AirGunStop(static_cast<int>(G));
+						continue;
+					}
 					const Vec Muzzle = Place(F, Guns[G]);
-					const Vec Aim = F.At + F.Fw * Meet; // (each gun laid on one point ahead: they converge there)
+					Vec Aim = F.At + F.Fw * Meet; // (each gun laid on one point ahead: they converge there)
+					if (std::getenv("FX_AIM_YAW"))
+					{
+						const double Yaw = EnvNum("FX_AIM_YAW", 90.0) * Pi / 180.0, Up = EnvNum("FX_AIM_UP", 0.0) * Pi / 180.0;
+						const Vec Round = (Level_(F) * std::cos(Yaw) + Right_(F) * std::sin(Yaw)).Unit();
+						Aim = Muzzle + (Round * std::cos(Up) + ZUp * std::sin(Up)) * Meet;
+					}
 					Fx.AirGun(T, static_cast<int>(G), Muzzle, Aim, F.Fw * Speed, Kind.c_str(), 0.0, 0.0, NationIs ? NationIs : ""); // (FX_NATION: whose guns)
 				}
 				DrawBetween(Step, Until, T, F);
@@ -2644,6 +2662,30 @@ namespace
 		Cam.Forward = (Out * -std::cos(Down) + ZUp * -std::sin(Down)).Unit();
 		Cam.Eye = Look - Cam.Forward * Away;
 		Cam.Eye.Z = std::max(Cam.Eye.Z, 40.0);
+		{
+			// (the Mac's Pearl Harbor ships picture, 11 December 2026: an eye a kilometre or two off and some hundreds of metres
+			// up, the guns laid on an aircraft near it. FX_GUNS_EYE=x,y,z: the eye there, metres from her middle; or
+			// FX_GUNS_EYE_PLANE=t: where the dive bomber is at t seconds, moved FX_GUNS_EYE_OFF=x,y,z (0,0,0). FX_GUNS_LOOK=x,y,z:
+			// looking there, metres from her middle (else as before). None of them: the eye as before)
+			double X = 0.0, Y = 0.0, Z = 0.0;
+			if (const char* EyeIs = std::getenv("FX_GUNS_EYE"); EyeIs && std::sscanf(EyeIs, "%lf,%lf,%lf", &X, &Y, &Z) == 3)
+			{
+				Cam.Eye = Ship + Vec(X, Y, Z);
+			}
+			else if (std::getenv("FX_GUNS_EYE_PLANE"))
+			{
+				Vec Off;
+				if (const char* OffIs = std::getenv("FX_GUNS_EYE_OFF"); OffIs && std::sscanf(OffIs, "%lf,%lf,%lf", &X, &Y, &Z) == 3)
+				{
+					Off = Vec(X, Y, Z);
+				}
+				Cam.Eye = PlaneAt(EnvNum("FX_GUNS_EYE_PLANE", 0.0)) + Off;
+			}
+			if (const char* LookIs = std::getenv("FX_GUNS_LOOK"); LookIs && std::sscanf(LookIs, "%lf,%lf,%lf", &X, &Y, &Z) == 3)
+			{
+				Look = Ship + Vec(X, Y, Z);
+			}
+		}
 		Cam.Forward = (Look - Cam.Eye).Unit();
 		Cam.Right = Cam.Forward.Cross(Vec(0, 0, 1)).Unit();
 		Cam.Up = Cam.Right.Cross(Cam.Forward).Unit();

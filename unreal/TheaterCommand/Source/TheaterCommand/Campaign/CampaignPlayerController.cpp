@@ -465,6 +465,27 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, buildings.ts; Brian 24 November 2026 18:12Z and 18:13Z) Conquered towns settle, after a short wait.
 			Add(TEXT("settledtownsrule"), TEXT("Conquered towns settle"), TEXT("A town taken from another country can put up every kind of building once it has been held three months: markets, schools, drill grounds, hospitals, administration, factories, shipyards and forts. Until then it can put up only an administration and a hospital, and its panel says how many months are left. Every country's conquests settle the same way. It can be switched in any month."),
 				Now.bSettledTowns ? TEXT("ON") : TEXT("OFF"), Now.bSettledTowns);
+			// (Release 2, buildings.ts; Brian 9 December 2026 18:14Z, "yes to 1 and 2") Three ideas for a town's buildings, each its own row.
+			Add(TEXT("secondyardrule"), TEXT("Second builders' yards"), TEXT("A city or a capital can be given a second builders' yard, paid for once on its BUILD board. Two of its buildings then go up at the same time, but never two levels of the same kind. A yard stays with its town. It can be switched in any month."),
+				Now.bSecondYard ? TEXT("ON") : TEXT("OFF"), Now.bSecondYard);
+			Add(TEXT("towntitlesrule"), TEXT("Town titles"), TEXT("A town with all three buildings of one kind earns a title: a market hall, a merchant quarter and an exchange make a market town, and so on for a college town, a garrison town, a farm town, a hospital town and a county town. That kind of building does a fifth more in a town that carries its title. Titles show on the BUILD board. It can be switched in any month."),
+				Now.bTownTitles ? TEXT("ON") : TEXT("OFF"), Now.bTownTitles);
+			Add(TEXT("bombedbuildingsrule"), TEXT("Bombed buildings"), TEXT("A heavy bombing raid can bring one of a town's buildings down a level, for every country alike. What came down lies in rubble and is rebuilt for half its price, in half the time. Farms lie outside the towns and are never hit. It needs damaged cities. It can be switched in any month."),
+				Now.bBombedBuildings ? TEXT("ON") : TEXT("OFF"), Now.bBombedBuildings);
+			// (Release 2, buildings.ts; Brian 9 December 2026, "yes to add") Three more ideas for a town, each its own row.
+			Add(TEXT("townsgrowrule"), TEXT("Towns that grow"), TEXT("A busy town grows: once every plot is built and its buildings stand at level 2 on average, it opens a new building plot after nine months, up to two more. A town in ruins or held by an enemy does not grow. Every country's towns grow the same way. It can be switched in any month."),
+				Now.bTownsGrow ? TEXT("ON") : TEXT("OFF"), Now.bTownsGrow);
+			Add(TEXT("governorsrule"), TEXT("Town governors"), TEXT("A town can be given a governor, paid for once on its BUILD board: a builder (its buildings go up in two-thirds of the time), a merchant (its shops and taxes earn 30% more) or a hard-liner (troops there keep their morale when the war goes badly, and a conquered town gives up more). A country keeps one, and one more for every eight home towns. A governor goes when his town changes hands. It can be switched in any month."),
+				Now.bGovernors ? TEXT("ON") : TEXT("OFF"), Now.bGovernors);
+			Add(TEXT("sheltersrule"), TEXT("Air-raid shelters"), TEXT("A town can dig air-raid shelters, paid for once on its BUILD board: a raid is then half as likely to bring one of its buildings down. It needs bombed buildings. The computer digs them in towns that have been bombed. It can be switched in any month."),
+				Now.bShelters ? TEXT("ON") : TEXT("OFF"), Now.bShelters);
+			// (Release 2, railtowns.ts; Brian 10 December 2026, "yes to all") Three more ideas for a town, each its own row.
+			Add(TEXT("railtownsrule"), TEXT("Rail towns"), TEXT("Towns on a working railway get their materials by train: their town buildings cost 10% less, and at a junction of four lines or more 20% less and a month sooner. Where a town's line is cut, by bombs, saboteurs or retreating troops, new buildings there take half again as long and those going up slip a month each month it stays cut, two at most. Every country alike. It can be switched in any month."),
+				Now.bRailTowns ? TEXT("ON") : TEXT("OFF"), Now.bRailTowns);
+			Add(TEXT("evacworksrule"), TEXT("Evacuate the works"), TEXT("With the enemy in one of your towns or next door, one of its factories a month can go by train to the safest town your working lines reach, from the town's BUILD board. It earns nothing for three months on the way, then works there; it is lost if that town falls first. The computer does it only when it is outnumbered there. It can be switched in any month."),
+				Now.bEvacWorks ? TEXT("ON") : TEXT("OFF"), Now.bEvacWorks);
+			Add(TEXT("builderssoldiersrule"), TEXT("Builders or soldiers"), TEXT("Raising two corps or more at one town in the same month takes the men off its building sites: every town building going up there will be a month later. The town's BUILD board warns you before the second. Every country alike. It can be switched in any month."),
+				Now.bBuildersSoldiers ? TEXT("ON") : TEXT("OFF"), Now.bBuildersSoldiers);
 			// (Release 2, pressed.ts; Brian 27 November 2026 05:23Z) The beaten side's repairable tanks join the winner's armour.
 			Add(TEXT("pressedtanksrule"), TEXT("Captured tanks join the army"), TEXT("After a land battle, a quarter of the beaten side's tanks knocked out on the field can be got running again. They join the winner's own armoured and motorised corps that fought, up to the strength each is short of, each worth half one of its own: no spare parts, and a crew new to it. Each month a tenth of them break down, twice that out of supply. In battle a few of the corps' tanks are drawn as the captured make in its own colours. Every country's armies work the same way. It can be switched in any month."),
 				Now.bPressedTanks ? TEXT("ON") : TEXT("OFF"), Now.bPressedTanks);
@@ -503,6 +524,27 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 				Now.bBorderWatch ? TEXT("ON") : TEXT("OFF"), Now.bBorderWatch);
 			Add(TEXT("surplusrule"), TEXT("Surplus arms"), TEXT("A small country can buy a great power's older fighters or tanks for a little over half the new price. A great power at peace and not on the other side of the buyer's enemies sells; the fighters or the tank corps arrive a few months later, a little worn, and the money goes to the seller when they arrive. If the seller goes to war first, the order is cancelled and paid back. Order them in the foreign office, in the room ARMS AND THE BORDER. Only the player orders them: the computer's small countries never do. This changes how campaigns turn out. It can be switched in any month."),
 				Now.bSurplusArms ? TEXT("ON") : TEXT("OFF"), Now.bSurplusArms);
+			// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z, yes to all three unit card ideas.)
+			Add(TEXT("vetcadresrule"), TEXT("Veteran cadres"), TEXT("A new corps can be raised round men from one of your seasoned corps. Press VETERANS under a corps' card on a town's TROOPS board: the most experienced corps that can spare them gives a tenth of its men and a little of its edge, and the new corps forms with a good share of their experience. A corps gives once in six months. Only you order it: the computer's armies never do. It can be switched in any month."),
+				Now.bVetCadres ? TEXT("ON") : TEXT("OFF"), Now.bVetCadres);
+			Add(TEXT("rushrule"), TEXT("Rush orders"), TEXT("A corps that is forming can be brought on a month sooner, for a quarter of a new corps' price each month, up to half its months. It starts a little greener for the time it did not spend on the ranges. Press RUSH on its card in IN TOWN NOW on the TROOPS board. Only you order it: the computer's armies never do. It can be switched in any month."),
+				Now.bRushOrders ? TEXT("ON") : TEXT("OFF"), Now.bRushOrders);
+			Add(TEXT("refillrule"), TEXT("Refill from the card"), TEXT("A worn corps can be sent every man it is short of at once, for twice what the month's drafts cost. Press REFILL on its card in the army tray. The men reach it whole as your next month opens, if its supply line is open; if not, the money comes back. Only you order it: the computer's armies never do. It can be switched in any month."),
+				Now.bRefillCards ? TEXT("ON") : TEXT("OFF"), Now.bRefillCards);
+			// (Release 2, unitcards.ts; Brian 9 December 2026 20:49Z "yes to add": the second three unit card ideas.)
+			Add(TEXT("retrainrule"), TEXT("Retrain a corps"), TEXT("A corps standing quiet at home, in supply, can be retrained as another arm: infantry as tanks or lorried infantry, cavalry as motorised. Press its RETRAIN AS button on its card in the army tray. It keeps its name, its record and its men, and most of its experience; it pays a share of a new corps' price, and takes no orders for a few months. Driven from home or cut off meanwhile, the retraining is cut short and the money lost. Only you order it: the computer's armies never do. It can be switched in any month."),
+				Now.bRetrainCorps ? TEXT("ON") : TEXT("OFF"), Now.bRetrainCorps);
+			Add(TEXT("owncorpsrule"), TEXT("Build your own corps"), TEXT("Pick a new corps' size on its card on a town's TROOPS board, one division at a time with - and +, from one division to four. Each division costs its share of the price, and a corps bigger than its arm's usual takes a month longer for each extra division. Only you order it: the computer's armies raise theirs at the usual size. It can be switched in any month."),
+				Now.bOwnCorps ? TEXT("ON") : TEXT("OFF"), Now.bOwnCorps);
+			Add(TEXT("traitsrule"), TEXT("Battle traits"), TEXT("A corps that becomes a veteran learns one specialty: street fighting, river crossing, winter fighting, or rough ground (forest, hills, mountains, marsh). It fights 15% stronger where its trade applies, and keeps it while it stays seasoned. Pick yours on its card in the army tray. Every army's veterans learn one: the computer's by where they stand. This changes how campaigns turn out. It can be switched in any month."),
+				Now.bBattleTraits ? TEXT("ON") : TEXT("OFF"), Now.bBattleTraits);
+			// (Release 2, unitcards.ts; Brian 10 December 2026 13:26Z "yes to all": the third three unit card ideas.)
+			Add(TEXT("habitsrule"), TEXT("Old habits"), TEXT("A corps that has just retrained as another arm fights its first battle the old way, 12% weaker attacking and holding, unless a general who knows its new arm leads it: a leader of fast troops for tanks and lorried infantry, any general for men on foot. One battle and it has learned. Only your corps retrain, so only yours feel it. It can be switched in any month."),
+				Now.bOldHabits ? TEXT("ON") : TEXT("OFF"), Now.bOldHabits);
+			Add(TEXT("handdownrule"), TEXT("Hand-me-down guns"), TEXT("A corps that retrains leaves its old guns in the depot of the town where it retrained. The next corps of that arm you raise there within a year costs 30% less: OLD GUNS shows on its card on the town's TROOPS board. It can be switched in any month."),
+				Now.bHandDownGuns ? TEXT("ON") : TEXT("OFF"), Now.bHandDownGuns);
+			Add(TEXT("groupsrule"), TEXT("Battle groups"), TEXT("One of your corps can lend one division to a corps of the other arm in the same province, tanks to men on foot or men on foot to tanks. Press LEND A DIVISION on its card in the army tray. The division fights with its battle group, counts with it for combined arms, and shares its losses; CALL BACK brings it home where both stand. Switched off, every lent division goes home. It can be switched in any month."),
+				Now.bBattleGroups ? TEXT("ON") : TEXT("OFF"), Now.bBattleGroups);
 			// (Release 2, townqueue.ts; Brian 25 November 2026 13:41Z: "easy to manage the cities") What each town builds next, in order.
 			Add(TEXT("townqueuerule"), TEXT("Building queues"), TEXT("Each of your towns can be given its next buildings in order. At the opening of your month, once a town's builders are free and the treasury can pay, the next on its list is ordered for you at that day's price, as if you had pressed BUILD yourself. One the treasury cannot pay for yet waits at the head of its town's list. Your staff never touches a queue. It can be switched in any month."),
 				Now.bTownQueue ? TEXT("ON") : TEXT("OFF"), Now.bTownQueue);
@@ -530,6 +572,25 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 					? TEXT("Your service opens the war with agents already at work on the map: one on guard at home, one hunting enemy agents on your front, and others watching your likeliest enemies. Every country at war with you sends agents of its own, and the ones your hunters uncover stand on the map to be arrested or turned. Agents can steal the enemy's orders. Off, you recruit and send agents as before, and the enemy's saboteurs are only a chance each month. It can be switched in the campaign's first month only.")
 					: TEXT("Your service opened the war with agents already at work; every country at war with you sends agents of its own, which your hunters can uncover, arrest or turn; agents can steal the enemy's orders. It was set as this campaign opened, and stays as it was set."),
 				Now.bSecretWar ? TEXT("ON") : TEXT("OFF"), Now.bSecretWar);
+			// (Release 2, spycraft.ts; Brian 9 December 2026 17:59Z: yes to Night drop, Cover stories and Radio hunters.)
+			// Each its own switch, any month; they work with the secret service's agents, so a campaign with none has nothing to show.
+			Add(TEXT("spydroprule"), TEXT("Night drops"), *FString::Printf(TEXT("An agent can be dropped by parachute, by night, onto enemy or neutral ground within your bombers' reach of one of your airfields. The agent is at work there the same month instead of a month on the road, for %s, but the landing is the danger: %d%% more chance of being caught in the first month. Pick the agent up, choose NIGHT DROP on the card, and right-click where to drop. It can be switched in any month."), *FText::AsNumber(Now.SpyDropCost).ToString(), Now.SpyDropRisk),
+				Now.bSpyDrop ? TEXT("ON") : TEXT("OFF"), Now.bSpyDrop);
+			Add(TEXT("spycoverrule"), TEXT("Cover stories"), TEXT("Each agent can work under a cover, chosen on the agent's card. A diplomat is caught half as often in a country at peace with yours and, if caught there, is expelled and comes home rather than being lost, but only watches and reads the books. A journalist reaches a country at peace with yours the same month, and is caught a quarter more often. A businessman reads a government's books in any of its towns with industry, not only its capital, but in a country at war with yours is caught a quarter more often. Abroad, a new cover takes a month. It can be switched in any month."),
+				Now.bSpyCover ? TEXT("ON") : TEXT("OFF"), Now.bSpyCover);
+			Add(TEXT("spyradiorule"), TEXT("Radio hunters"), TEXT("Each agent abroad reports by wireless often, with fresh news, or rarely: caught less often, but the armies the agent watches are known only as last month's report. Radio-detection vans, built in the secret service, help your hunters find enemy agents at home; a country at war with you builds its own once it has met your agents, and an agent there who reports often is in more danger. It can be switched in any month."),
+				Now.bSpyRadio ? TEXT("ON") : TEXT("OFF"), Now.bSpyRadio);
+			// (Release 2, spyops.ts; Brian 9 December 2026 20:49Z, confirmed 23:02Z: yes to Dummy armies, Arm the resistance and
+			// Prisoner swaps.) Each its own switch, any month; all three are worked from the secret service's page.
+			Add(TEXT("dummyrule"), TEXT("Dummy armies"), *FString::Printf(TEXT("In the secret service, set out rubber tanks, empty tents and a radio unit playing an army's traffic on a province of yours on the front, for %s. For three months the enemy beside it weighs it as a real army and sends its reserves that way, unless it sees through it, which is likelier where one of its agents watches. Two at a time. It can be switched in any month."), *FText::AsNumber(Now.OpsDummyCost).ToString()),
+				Now.bOpsDummy ? TEXT("ON") : TEXT("OFF"), Now.bOpsDummy);
+			Add(TEXT("armsrule"), TEXT("Arm the resistance"), *FString::Printf(TEXT("An agent of yours at work in occupied ground can call for rifles to be dropped to the partisans by night, for %s, from an airfield of yours within a bomber's reach. For six months they ambush more of the occupier's supply columns there and beside it. Meeting them brings the agent into the open: more chance of being caught that month and the next. It works only with the supply columns on. It can be switched in any month."), *FText::AsNumber(Now.OpsArmsCost).ToString()),
+				Now.bOpsArms ? TEXT("ON") : TEXT("OFF"), Now.bOpsArms);
+			Add(TEXT("swaprule"), TEXT("Prisoner swaps"), TEXT("An agent of yours caught abroad is held prisoner instead of being lost, and an enemy agent your hunters arrest is held by you. In the secret service, trade one for one: yours comes home with all its experience. A country at war with you may shoot a prisoner; one at peace sends the agent home after a year. It can be switched in any month."),
+				Now.bOpsSwap ? TEXT("ON") : TEXT("OFF"), Now.bOpsSwap);
+			// (Release 2, spyreport.ts; Brian 9 December 2026 23:04Z, ghosts picked 10 December 13:00Z.)
+			Add(TEXT("liesrule"), TEXT("False reports"), TEXT("Enemy counter-spies feed your agents armies that are not there, more often the stronger their counter-intelligence and the greener your agent. The secret service's INTELLIGENCE REPORT grades each sighting from SURE to DOUBTFUL by the source, never by whether it is true. An army only reported stands on your map as a pale ghost with a question mark and counts in your attack odds until an air photograph, a second agent or a battle checks it. It can be switched in any month."),
+				Now.bSpyLies ? TEXT("ON") : TEXT("OFF"), Now.bSpyLies);
 		}
 	}
 	Add(TEXT("music"), TEXT("Music"), TEXT("The game's own score, which follows the war. Key M."), bMusic ? TEXT("ON") : TEXT("OFF"), bMusic);
@@ -802,7 +863,7 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the campaign, not with the options)
 	}
-	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule"))
+	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule") || Id == TEXT("retrainrule") || Id == TEXT("owncorpsrule") || Id == TEXT("traitsrule") || Id == TEXT("habitsrule") || Id == TEXT("handdownrule") || Id == TEXT("groupsrule"))
 	{
 		// (Release 2) Earned names, fleet attacks and breaking corps up, in any month; supply columns, in the campaign's first month only (the rules say so if not).
 		if (FCampaignSession* Session = GetSession())
@@ -811,7 +872,10 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 			const FCampaignView& Now = Session->GetView();
 			const bool bOn = Id == TEXT("nicknames") ? Now.bNickFlags : Id == TEXT("airnames") ? Now.bAirNames : Id == TEXT("fleetattackrule") ? Now.bFleetAttack : Id == TEXT("breakuprule") ? Now.bBreakUp : Id == TEXT("marked") ? Now.bMarkedOn : Id == TEXT("taskforcerule") ? Now.bTaskForce : Id == TEXT("fleetwhyrule") ? Now.bFleetWhy : Id == TEXT("rearguardrule") ? Now.bRearguard : Id == TEXT("teamsrule") ? Now.bSupportTeams : Id == TEXT("settledtownsrule") ? Now.bSettledTowns : Id == TEXT("pressedtanksrule") ? Now.bPressedTanks : Id == TEXT("crewrollrule") ? Now.bCrewRoll : Id == TEXT("diaryrule") ? Now.bWarDiary : Id == TEXT("heldlinerule") ? Now.bHeldLine : Id == TEXT("dumpfiresrule") ? Now.bDumpFires : Id == TEXT("truereachrule") ? Now.bTrueReachOn : Id == TEXT("wornoutrule") ? Now.bWornOut : Id == TEXT("hospitalsrule") ? Now.bFieldHospitals : Id == TEXT("interceptsrule") ? Now.bIntercepts : Id == TEXT("townqueuerule") ? Now.bTownQueue
 				: Id == TEXT("rearbridgesrule") ? Now.bRearBridges : Id == TEXT("shadowrule") ? Now.bShadowRule : Id == TEXT("voyagelogrule") ? Now.bVoyageLog : Id == TEXT("sailorsrule") ? Now.bSailors : Id == TEXT("ownwaterrule") ? Now.bOwnWater
-				: Id == TEXT("seaminesrule") ? Now.bSeaMines : Id == TEXT("heavyseasrule") ? Now.bHeavySeas : Id == TEXT("shadowrelayrule") ? Now.bShadowRelay : Id == TEXT("seekoncerule") ? Now.bSeekOnce : Id == TEXT("beatreachrule") ? Now.bBeatReach : Id == TEXT("atomrule") ? Now.bAtomBomb : Id == TEXT("carrierstrikerule") ? Now.bCarrierStrike : Id == TEXT("wingbydaterule") ? Now.bWingByDate : Id == TEXT("citydefencesrule") ? Now.bCityDefences : Id == TEXT("bargainsrule") ? Now.bBargains : Id == TEXT("splitsalerule") ? Now.bSplitSale : Id == TEXT("borderwatchrule") ? Now.bBorderWatch : Id == TEXT("surplusrule") ? Now.bSurplusArms : Now.bColumnsOn;
+				: Id == TEXT("seaminesrule") ? Now.bSeaMines : Id == TEXT("heavyseasrule") ? Now.bHeavySeas : Id == TEXT("shadowrelayrule") ? Now.bShadowRelay : Id == TEXT("seekoncerule") ? Now.bSeekOnce : Id == TEXT("beatreachrule") ? Now.bBeatReach : Id == TEXT("atomrule") ? Now.bAtomBomb : Id == TEXT("carrierstrikerule") ? Now.bCarrierStrike : Id == TEXT("wingbydaterule") ? Now.bWingByDate : Id == TEXT("citydefencesrule") ? Now.bCityDefences : Id == TEXT("bargainsrule") ? Now.bBargains : Id == TEXT("splitsalerule") ? Now.bSplitSale : Id == TEXT("borderwatchrule") ? Now.bBorderWatch : Id == TEXT("surplusrule") ? Now.bSurplusArms
+				: Id == TEXT("vetcadresrule") ? Now.bVetCadres : Id == TEXT("rushrule") ? Now.bRushOrders : Id == TEXT("refillrule") ? Now.bRefillCards
+				: Id == TEXT("retrainrule") ? Now.bRetrainCorps : Id == TEXT("owncorpsrule") ? Now.bOwnCorps : Id == TEXT("traitsrule") ? Now.bBattleTraits
+				: Id == TEXT("habitsrule") ? Now.bOldHabits : Id == TEXT("handdownrule") ? Now.bHandDownGuns : Id == TEXT("groupsrule") ? Now.bBattleGroups : Now.bColumnsOn;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
 				const bool bBreakUpRow = Id == TEXT("breakuprule");
@@ -839,6 +903,48 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the campaign, not with the options)
 	}
+	else if (Id == TEXT("dummyrule") || Id == TEXT("armsrule") || Id == TEXT("swaprule") || Id == TEXT("liesrule"))
+	{
+		// (Release 2, spyops.ts; Brian 9 December 2026: yes to Dummy armies, Arm the resistance, Prisoner swaps) Each in any month.
+		// (Release 2, spyreport.ts; Brian 10 December 2026) False reports, the same way.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const FCampaignView& Was = Session->GetView();
+			const bool bOn = Id == TEXT("dummyrule") ? Was.bOpsDummy : Id == TEXT("armsrule") ? Was.bOpsArms : Id == TEXT("swaprule") ? Was.bOpsSwap : Was.bSpyLies;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("spydroprule") || Id == TEXT("spycoverrule") || Id == TEXT("spyradiorule"))
+	{
+		// (Release 2, spycraft.ts; Brian 9 December 2026: yes to three spy ideas) Each in any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const FCampaignView& Was = Session->GetView();
+			const bool bOn = Id == TEXT("spydroprule") ? Was.bSpyDrop : Id == TEXT("spycoverrule") ? Was.bSpyCover : Was.bSpyRadio;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				bAgentDrop = false;
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
 	else if (Id == TEXT("secretwar"))
 	{
 		// (Release 2, the spies thread of 24 November 2026) The secret war, in the campaign's first month only (the rules say so if not).
@@ -849,6 +955,34 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 			{
 				PutDownAgent();
 				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("secondyardrule") || Id == TEXT("towntitlesrule") || Id == TEXT("bombedbuildingsrule") || Id == TEXT("townsgrowrule") || Id == TEXT("governorsrule") || Id == TEXT("sheltersrule")
+		|| Id == TEXT("railtownsrule") || Id == TEXT("evacworksrule") || Id == TEXT("builderssoldiersrule"))
+	{
+		// (Release 2, buildings.ts; Brian 9 December 2026 18:14Z, "yes to 1 and 2") A second builders' yard, town titles and
+		// bombed buildings, each its own row, in any month. (Their own branch here, so that the long list above stays as it is.)
+		if (FCampaignSession* Session = GetSession())
+		{
+			FString Note;
+			const FCampaignView& Now = Session->GetView();
+			const bool bOn = Id == TEXT("secondyardrule") ? Now.bSecondYard : Id == TEXT("towntitlesrule") ? Now.bTownTitles : Id == TEXT("bombedbuildingsrule") ? Now.bBombedBuildings
+				: Id == TEXT("townsgrowrule") ? Now.bTownsGrow : Id == TEXT("governorsrule") ? Now.bGovernors : Id == TEXT("sheltersrule") ? Now.bShelters
+				: Id == TEXT("railtownsrule") ? Now.bRailTowns : Id == TEXT("evacworksrule") ? Now.bEvacWorks : Now.bBuildersSoldiers;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+				if (SelectedRegion != INDEX_NONE)
+				{
+					RefreshRegionPanel(SelectedRegion); // (the BUILD board's yard button and titles follow the switch)
+				}
 			}
 			if (!Note.IsEmpty())
 			{
@@ -1962,6 +2096,129 @@ bool ACampaignPlayerController::IsTownCardStyle()
 
 namespace
 {
+	// (Release 2; Brian, 8 December 2026: "the building units UI could be a lot more user friendly. I like this UI for when
+	// you click on an army and can see each of the units"; his pick of the mockups, 22:04Z: "Build it as drawn".) One card
+	// for each unit, the same for troops to raise and for the army in hand: a town's TROOPS tab opens a board of cards at
+	// the screen's foot, and the army tray's divisions are cards in rows under their corps. -TheaterUnitBoard for a run.
+	TAutoConsoleVariable<int32> CVarUnitBoard(
+		TEXT("tc.UI.UnitBoard"), 0,
+		TEXT("1 shows the unit cards: a town's TROOPS tab opens a board at the screen's foot (what stands and forms there, and a card for each kind of corps to raise), and the army tray's divisions are cards in rows under their corps; 0 the ORDER list and the tray's single row as before (as -TheaterUnitBoard)."));
+}
+
+bool ACampaignPlayerController::IsUnitBoardStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterUnitBoard"));
+	return bAsked || CVarUnitBoard.GetValueOnGameThread() != 0;
+}
+
+namespace
+{
+	// (Release 2; Brian, 11 December 2026 04:55Z, of the look at a German army with three reported corps beside Berlin's
+	// town card: "the user interface in #2 picture is very overwhelming and cluttered"; the sketch sent after it.) A calm
+	// look at another country's army. -TheaterCalmLook for a run; the ship list's row "calmlook" sets it.
+	TAutoConsoleVariable<int32> CVarCalmLook(
+		TEXT("tc.UI.CalmLook"), 0,
+		TEXT("1 looks calmly at another country's army: the province's card folds to a tab at the screen's foot while it is looked at on ground not yours (a click opens it), every corps only reported is one card with its source and how sure, and one line says what is seen and what is reported; 0 the card stays open, a card for each reported corps and the figures count them (as -TheaterCalmLook)."));
+}
+
+bool ACampaignPlayerController::IsCalmLookStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterCalmLook"));
+	return bAsked || CVarCalmLook.GetValueOnGameThread() != 0;
+}
+
+bool ACampaignPlayerController::IsTownTucked() const
+{
+	if (!IsCalmLookStyle() || bTownUntucked || LookRegion == INDEX_NONE || LookRegion != SelectedRegion || !RegionPanel.bVisible)
+	{
+		return false;
+	}
+	const FCampaignSession* Session = GetSession();
+	if (!Session)
+	{
+		return false;
+	}
+	// His own armies, and any army on his own ground, keep the card open: there is his town to see to.
+	const FCampaignView& View = Session->GetView();
+	const FString Stand = View.RegionStanding.IsValidIndex(LookRegion) ? View.RegionStanding[LookRegion] : FString();
+	return LookNation != View.Human && Stand != TEXT("own");
+}
+
+void ACampaignPlayerController::UntuckTown()
+{
+	if (IsTownTucked())
+	{
+		CampaignSounds::Play(this, TEXT("click"), 0.6f);
+		bTownUntucked = true;
+	}
+}
+
+namespace
+{
+	// (Release 2; Brian, 8 December 2026, 22:03Z: "i didnt see any options to further build new buildings in stockholm to
+	// increase the monthly income"; 22:23Z, of the mockups: "Build the three boards".) One place each for raising troops,
+	// putting up buildings and seeing the money. -TheaterBoards for a run; the ship list's row "boards" sets it.
+	TAutoConsoleVariable<int32> CVarBoards(
+		TEXT("tc.UI.Boards"), 0,
+		TEXT("1 shows the three boards: TROOPS, BUILD and MONEY doors on the top bar, a town's BUILD tab as a board of its buildings and works with what each earns a month and when the savings reach its price, and the ledger as the MONEY board (ways to earn more, what the savings buy); 0 ARSENAL, LEDGER and the BUILD list as before (as -TheaterBoards)."));
+}
+
+bool ACampaignPlayerController::IsBoardsStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterBoards"));
+	return bAsked || CVarBoards.GetValueOnGameThread() != 0;
+}
+
+void ACampaignPlayerController::OpenBuildBoard(int32 RegionId)
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Session->GetView().Human.IsEmpty())
+	{
+		return;
+	}
+	const int32 Town = RegionId != INDEX_NONE ? RegionId : Session->BuildBoard(INDEX_NONE).Region;
+	if (Town == INDEX_NONE)
+	{
+		Notify(TEXT("There is no town of yours to build in."), 4.0);
+		return;
+	}
+	ClosePage();
+	CloseArsenal();
+	CloseDiplomacy();
+	CloseResearch();
+	CloseGenerals();
+	CampaignSounds::Play(this, TEXT("click"), 0.6f);
+	ShowProvince(Town); // (closes the ledger, picks the town and flies to it)
+	SetProvinceTab(2);
+}
+
+void ACampaignPlayerController::OrderOnBuildBoard(const FString& Act)
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || Act.IsEmpty() || SelectedRegion == INDEX_NONE)
+	{
+		return;
+	}
+	if (!Act.StartsWith(TEXT("civic:")))
+	{
+		OrderHere(Act); // (the arsenal's works, in the town picked: the arsenal's own press)
+		return;
+	}
+	FString Note;
+	const int32 Where = SelectedRegion;
+	if (Session->Act(Act, Where, Note))
+	{
+		// The builders are seen to start at once, at the town's edge, and heard.
+		ShowWar(Session->GetView(), TArray<FCorpsMove>());
+		CampaignSounds::Play(this, TEXT("stamp"), 0.6f);
+		CampaignSounds::PlayLater(this, TEXT("hammer"), 0.25f, 0.6f);
+	}
+	RefreshRegionPanel(Where);
+	Notify(Note.IsEmpty() ? FString(TEXT("That cannot be built now.")) : Note, 5.0);
+}
+
+namespace
+{
 	// (Release 2; the UI director's seamless plan for Brian's 25 November ask, fix 4: one NEXT.) Tab past the armies
 	// goes round the month's list; off until the art director has passed the Mac's stills; -TheaterNextAll for a run.
 	TAutoConsoleVariable<int32> CVarNextAll(
@@ -2254,7 +2511,7 @@ void ACampaignPlayerController::OpenPage(const FString& Id)
 	CloseResearch();
 	CloseGenerals();
 	const int32 Revision = Page.Revision + 1;
-	Page = Session->Page(Id, SelectedRegion);
+	Page = Session->Page(Id, PageRegion(Id));
 	Page.Revision = Revision;
 	bPageOpen = Page.bValid;
 	PageTrail.Reset(); // (release 2, tc.UI.Ease: a page opened from outside its rooms begins a new way back)
@@ -2305,7 +2562,7 @@ bool ACampaignPlayerController::StepBackPage()
 	while (PageTrail.Num() > 0)
 	{
 		const FString Back = PageTrail.Pop();
-		FOfficePage Was = Session->Page(Back, SelectedRegion);
+		FOfficePage Was = Session->Page(Back, PageRegion(Back));
 		if (Was.bValid)
 		{
 			if (HeldBackSquadron != INDEX_NONE && Back != HeldBackCard)
@@ -2416,7 +2673,7 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 		CampaignSounds::Play(this, TEXT("click"), 0.6f);
 		const int32 Opened = Page.Revision + 1;
 		const FString Left = Page.Id, Into = Action.Mid(5);
-		Page = Session->Page(Into, SelectedRegion);
+		Page = Session->Page(Into, PageRegion(Into));
 		Page.Revision = Opened;
 		bPageOpen = Page.bValid;
 		if (IsEaseStyle() && bPageOpen && Left != Into)
@@ -2441,7 +2698,7 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 	FString Note, Next;
 	TArray<FSortie> Sorties;
 	FActExtras Extras;
-	const bool bOk = Session->Act(Action, SelectedRegion, Note, &Sorties, &Next, &Extras);
+	const bool bOk = Session->Act(Action, PageRegion(Page.Id), Note, &Sorties, &Next, &Extras);
 	// (the attack card's order is its own id; the shelling card "shell:F:R" gives "fleetshell:F:R:troops" or ":city")
 	if (bOk && HeldBackSquadron != INDEX_NONE && (Action == HeldBackCard || Action.StartsWith(TEXT("fleet") + HeldBackCard + TEXT(":"))))
 	{
@@ -2566,7 +2823,7 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 	{
 		// The rules say which room comes next: back to the group once it has its orders.
 		const int32 Opened = Page.Revision + 1;
-		const FOfficePage Then = Session->Page(Next, SelectedRegion);
+		const FOfficePage Then = Session->Page(Next, PageRegion(Next));
 		if (Then.bValid)
 		{
 			Page = Then;
@@ -2576,7 +2833,7 @@ void ACampaignPlayerController::PressPage(const FString& Action)
 	}
 	const FString Id = Page.Id;
 	const int32 Revision = Page.Revision + 1;
-	Page = Session->Page(Id, SelectedRegion);
+	Page = Session->Page(Id, PageRegion(Id));
 	Page.Revision = Revision;
 	bPageOpen = Page.bValid;
 	LessonPageChanged();
@@ -2740,6 +2997,151 @@ namespace
 			// (a whole army at the schools is only looked at: its tray says why it takes no orders, in the rules' sentence)
 			Card.NoOrders = Unit.NoOrders;
 		}
+		// (Release 2, unitcards.ts: refill from the card.) Only where the rules sent it: the switch on, and his own corps.
+		// A corps at full strength shows no button at all; one the rules refuse shows it unlit, with their reason.
+		Card.RefillLabel.Reset();
+		Card.RefillTip.Reset();
+		Card.bRefillLit = false;
+		Card.bRefillSent = false;
+		if (Unit.bRefillKnown && !Card.bLook && !Unit.RefillWhy.StartsWith(TEXT("It is at full strength")))
+		{
+			const FString Price = FText::AsNumber(Unit.RefillCost).ToString();
+			Card.bRefillSent = Unit.bRefill;
+			Card.bRefillLit = Unit.bRefill || Unit.RefillWhy.IsEmpty();
+			Card.RefillLabel = Unit.bRefill ? FString(TEXT("TAKE BACK")) : FString::Printf(TEXT("REFILL %s"), *Price);
+			Card.RefillTip = Unit.bRefill
+				? FString::Printf(TEXT("Its replacements are on their way and reach it whole as your next month opens. Take them back: the %s comes back to the treasury."), *Price)
+				: Unit.RefillWhy.IsEmpty()
+					? FString::Printf(TEXT("Send it every man it is short of now, for %s: twice what the month's drafts cost, but all at once and over their monthly limit. They reach it as your next month opens, if its supply line is still open; if not, the money comes back. New men thin out what it has learned, as drafts do."), *Price)
+					: Unit.RefillWhy;
+		}
+		// (Release 2, unitcards.ts: retrain a corps.) Only where the rules sent it: the switch on, his own corps of an arm that
+		// can be retrained. RETRAIN AS buttons only where one can be ordered now (a quiet month at home), so that a card in the
+		// line is not crowded with unlit ones; while it retrains, its line, and CALL BACK in the month it was sent.
+		Card.RetrainPicks.Reset();
+		Card.RetrainLine.Reset();
+		Card.bRetraining = Unit.bRetraining;
+		Card.bRetrainBack = false;
+		if (Unit.bRetrainKnown && !Card.bLook)
+		{
+			if (Unit.bRetraining)
+			{
+				Card.RetrainLine = FString::Printf(TEXT("Retraining as %s: ready %s"), *Unit.RetrainWord, *Unit.RetrainDue);
+				Card.bRetrainBack = Unit.bRetrainBack;
+				if (Card.NoOrders.IsEmpty())
+				{
+					Card.NoOrders = Unit.NoOrders;
+				}
+			}
+			else if (Unit.RetrainTo.ContainsByPredicate([](const FCorpsChoice& Arm) { return Arm.bOk; }))
+			{
+				for (const FCorpsChoice& Arm : Unit.RetrainTo)
+				{
+					FCardPick& Pick = Card.RetrainPicks.AddDefaulted_GetRef();
+					const FString Price = FText::AsNumber(Arm.Cost).ToString();
+					Pick.Label = FString::Printf(TEXT("%s %s"), Arm.Card.IsEmpty() ? *Arm.Word.ToUpper() : *Arm.Card, *Price);
+					Pick.Action = FString::Printf(TEXT("retrain:%d:%s"), Unit.Id, *Arm.Key);
+					Pick.bLit = Arm.bOk;
+					Pick.Tip = Arm.bOk
+						? FString::Printf(TEXT("Retrain it here as %s, for %s: %d month%s out of the line, taking no orders. It keeps its name, its record and its men, and comes back %s. Driven from home or cut off before then, the retraining is cut short and the money lost. Called back this month, the money comes back."), *Arm.Word, *Price, Arm.Months, Arm.Months == 1 ? TEXT("") : TEXT("s"), *Arm.Grade.ToLower())
+						: Arm.Why;
+				}
+			}
+		}
+		// (Release 2, unitcards.ts: battle traits.) The specialty it fights with, as a tag; the four to pick from for a veteran of his.
+		Card.TraitPicks.Reset();
+		Card.TraitTag = Unit.TraitName.ToUpper();
+		Card.TraitTip = Unit.TraitText;
+		if (!Card.bLook)
+		{
+			for (const FCorpsChoice& Trade : Unit.Traits)
+			{
+				FCardPick& Pick = Card.TraitPicks.AddDefaulted_GetRef();
+				Pick.Label = Trade.bOn ? FString::Printf(TEXT("\u2713 %s"), *Trade.Card) : Trade.Card;
+				Pick.Action = FString::Printf(TEXT("trait:%d:%s"), Unit.Id, *Trade.Key);
+				Pick.bLit = Trade.bOk;
+				Pick.bOn = Trade.bOn;
+				Pick.Tip = Trade.bOn ? FString::Printf(TEXT("%s: %s It can be changed until your month ends."), *Trade.Word, *Trade.Text)
+					: Trade.bOk ? FString::Printf(TEXT("%s: %s A corps learns one trade, and keeps it while it stays seasoned."), *Trade.Word, *Trade.Text) : Trade.Why;
+			}
+		}
+		// (Release 2, unitcards.ts: old habits, battle groups.) Only where the rules sent them: the switches on, his own corps.
+		Card.HabitLine = Card.bLook ? FString() : Unit.Habit;
+		Card.GroupLine.Reset();
+		Card.bGroupBack = false;
+		Card.GroupBackTip.Reset();
+		Card.LendPicks.Reset();
+		if (Unit.bGroupKnown && !Card.bLook)
+		{
+			Card.GroupLine = Unit.Group;
+			Card.bGroupBack = Unit.bGroupBack;
+			Card.GroupBackTip = Unit.bGroupBack ? FString(TEXT("Call the lent division back to its own corps: the two stand together here.")) : Unit.GroupBackWhy;
+			for (const FCorpsChoice& Mate : Unit.LendTo)
+			{
+				FCardPick& Pick = Card.LendPicks.AddDefaulted_GetRef();
+				Pick.Label = Mate.Word.ToUpper();
+				Pick.Action = FString::Printf(TEXT("lend:%d:%s"), Unit.Id, *Mate.Key);
+				Pick.bLit = true;
+				Pick.Tip = FString::Printf(TEXT("Lend one %s division to %s, beside it here. They fight as a battle group, stronger together where both arms help; the division shares its battle group's losses, and comes back with CALL BACK where both stand."), *Mate.Card, *Mate.Word);
+			}
+		}
+	}
+}
+
+void ACampaignPlayerController::UnitCardOrder(const FString& Action)
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || IsAnswering())
+	{
+		return;
+	}
+	// (a raise card's VETERANS is given in the town in view; RUSH and REFILL name their order or corps)
+	const int32 Region = Map.IsValid() ? Map->GetSelectedRegion() : SelectedRegion;
+	FString Note;
+	const bool bOk = Session->Act(Action, Action.StartsWith(TEXT("vetraise:")) ? Region : INDEX_NONE, Note);
+	CampaignSounds::Play(this, bOk ? TEXT("stamp") : TEXT("click"), 0.6f);
+	bool bTakenUp = false;
+	if (bOk && Action.StartsWith(TEXT("retrain:back:")))
+	{
+		// (Release 2, 'Retrain a corps'; the Mac's pictures of 10 December: after CALL BACK the corps came back "staying
+		// behind" and the army's GARRISON button went.) Called back, it is ready for orders again: it rejoins the army in
+		// hand as a corps back from the battle schools does (Campaign/BattleSchool decides which side of the walls).
+		const int32 BackId = FCString::Atoi(*Action.Mid(13));
+		if (const FViewCorps* Back = Session->GetView().Corps.FindByPredicate([BackId](const FViewCorps& Each) { return Each.Id == BackId; }))
+		{
+			BattleSchool::FHandFacts HandBack;
+			HandBack.bNoHand = ArmyRegion == INDEX_NONE;
+			HandBack.bHandHere = ArmyRegion == Back->Region;
+			HandBack.bBackInTown = Back->bInTown;
+			for (const int32 HeldId : PickedCorps)
+			{
+				if (const FViewCorps* Held = Session->GetView().Corps.FindByPredicate([HeldId](const FViewCorps& Each) { return Each.Id == HeldId; }))
+				{
+					(Held->bInTown ? HandBack.bHandInTown : HandBack.bHandInField) = true;
+				}
+			}
+			const BattleSchool::EBackInHand BackStep = BattleSchool::HandOnBack(HandBack);
+			if (BackStep == BattleSchool::EBackInHand::Join)
+			{
+				PickedCorps.AddUnique(BackId);
+			}
+			else if (BackStep == BattleSchool::EBackInHand::PickUp)
+			{
+				const int32 BackRegion = Back->Region;
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+				bTakenUp = PickUpArmyIn(BackRegion); // (it prefers the army in the field, and deals the cards itself)
+			}
+		}
+	}
+	if (bOk && !bTakenUp)
+	{
+		ShowWar(Session->GetView(), TArray<FCorpsMove>());
+		RefreshOrders(); // (the cards dealt again: REFILL turns to TAKE BACK, the forming card's months go down)
+	}
+	RefreshRegionPanel(Region);
+	if (!Note.IsEmpty())
+	{
+		Notify(Note, 7.0);
 	}
 }
 
@@ -3400,6 +3802,35 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 				Count.Name = FString::Printf(TEXT("+%d"), Crowd.Value);
 				Count.bCrowd = true;
 				Count.Rank = 900;
+			}
+		}
+	}
+	// (Release 2; Brian, 8 December 2026: "i want a country icon over a spy so you can see them better and know which
+	// country they are from".) Each agent on the map wears his country's flag: over his hat from where he plays, over his
+	// sign from high up, at any height his piece or sign is shown. Handed over last, so that it lies over the names: the
+	// flag is small, and an agent stands clear of his town's roofs and plate already.
+	if (IsAgentFlagStyle())
+	{
+		TArray<ACampaignMapActor::FAgentFlagSpot> Spies;
+		Map->GetAgentFlags(Spies);
+		for (const ACampaignMapActor::FAgentFlagSpot& Spy : Spies)
+		{
+			FVector2D Screen;
+			if (!OneView.Project(Spy.At, Screen) || Screen.X < -40.0 || Screen.X > Width + 40.0 || Screen.Y < -20.0 || Screen.Y > Height + 60.0)
+			{
+				continue;
+			}
+			FTownPlate& Flag = Out.AddDefaulted_GetRef();
+			Flag.At = Screen;
+			Flag.bAgentFlag = true;
+			Flag.bAgentSign = Spy.bSign;
+			Flag.bAgentFoe = Spy.bFoe;
+			Flag.Agent = Spy.Id;
+			Flag.Flag = Spy.Tag;
+			Flag.Rank = 1100;
+			if (const FCampaignNation* Nation = Data.FindNation(Spy.Tag))
+			{
+				Flag.Colour = FLinearColor(Nation->Color);
 			}
 		}
 	}
@@ -4483,6 +4914,23 @@ void ACampaignPlayerController::StageCaught(int32 RegionId)
 	}
 }
 
+namespace
+{
+	// (Release 2; Brian, 8 December 2026 22:36Z: "i want a country icon over a spy so you can see them better and know which
+	// country they are from".) Each agent on the map wears his country's flag over his hat: the player's own in a brass
+	// frame, an enemy agent his hunters uncovered in its country's colour, as their bases' rims are. -TheaterAgentFlags for
+	// a run.
+	TAutoConsoleVariable<int32> CVarAgentFlags(
+		TEXT("tc.Map.AgentFlags"), 0,
+		TEXT("1 hangs each agent's country flag over his piece on the map (over his sign from high up), and the flag picks him up like his piece; 0 no flag, as before (as -TheaterAgentFlags)."));
+}
+
+bool ACampaignPlayerController::IsAgentFlagStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterAgentFlags"));
+	return bAsked || CVarAgentFlags.GetValueOnGameThread() != 0;
+}
+
 const FViewAgent* ACampaignPlayerController::GetAgentInHand() const
 {
 	const FCampaignSession* Session = GetSession();
@@ -4499,7 +4947,62 @@ FString ACampaignPlayerController::GetAgentHint() const
 	// (Ruling 169(a).) How he is sent, in the army card's own words with his time added; while he cannot be sent, the
 	// rules' own reason stands there instead. (The UI director's HUD read, 22 November: the line names the piece, not a
 	// man; "drag him there ... Esc puts him down" fixed the agent as one.)
-	return !Agent->Stuck.IsEmpty() ? Agent->Stuck : FString(TEXT("Right-click where the agent should go, or drag the piece there: a month on the road. Esc puts the piece down."));
+	if (!Agent->Stuck.IsEmpty())
+	{
+		return Agent->Stuck;
+	}
+	// (Release 2, spycraft.ts: with GO BY NIGHT DROP chosen on the card, the right-click drops him.)
+	return IsAgentDrop()
+		? FString(TEXT("Right-click where the agent should be dropped tonight: at work there this month. Esc puts the piece down."))
+		: FString(TEXT("Right-click where the agent should go, or drag the piece there: a month on the road. Esc puts the piece down."));
+}
+
+void ACampaignPlayerController::SetAgentDrop(bool bDrop)
+{
+	if (bAgentDrop != bDrop && AgentInHand != INDEX_NONE)
+	{
+		CampaignSounds::Play(this, TEXT("click"), 0.6f);
+	}
+	bAgentDrop = bDrop && CanAgentDrop();
+}
+
+bool ACampaignPlayerController::PressAgentCraft(const FString& Words)
+{
+	const FViewAgent* Agent = GetAgentInHand();
+	if (!Agent)
+	{
+		return false;
+	}
+	const FString Want = Words.TrimStartAndEnd().ToUpper();
+	if (Want == TEXT("ROAD") || Want.StartsWith(TEXT("NIGHT DROP")))
+	{
+		if (!CanAgentDrop())
+		{
+			return false;
+		}
+		SetAgentDrop(Want != TEXT("ROAD"));
+		return true;
+	}
+	for (const TArray<FAgentCraft>* Chips : { &Agent->Covers, &Agent->Radios })
+	{
+		for (const FAgentCraft& Craft : *Chips)
+		{
+			if (Craft.Label.ToUpper() == Want && Craft.bOk && !Craft.bNow)
+			{
+				const FString Act = Craft.Act; // (kept: the order lays the view out afresh)
+				SetAgentWork(Act);
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+bool ACampaignPlayerController::CanAgentDrop() const
+{
+	const FCampaignSession* Session = GetSession();
+	const FViewAgent* Agent = GetAgentInHand();
+	return Session && Agent && Session->GetView().bSpyDrop && Agent->bAtWork && Agent->Stuck.IsEmpty();
 }
 
 bool ACampaignPlayerController::GetAgentInHandBox(FBox2D& OutBox) const
@@ -4533,6 +5036,7 @@ bool ACampaignPlayerController::PickUpAgent(int32 AgentId)
 	RegionPanel.bVisible = false;
 	RegionPanel.Revision = ++PanelRevision;
 	AgentInHand = AgentId;
+	bAgentDrop = false;
 	Map->SetAgentInHand(AgentId);
 	return true;
 }
@@ -4552,6 +5056,7 @@ void ACampaignPlayerController::PutDownAgent()
 	}
 	AgentInHand = INDEX_NONE;
 	bAgentHeld = false;
+	bAgentDrop = false;
 	if (Map.IsValid())
 	{
 		Map->SetAgentInHand(INDEX_NONE);
@@ -4567,17 +5072,30 @@ void ACampaignPlayerController::SendAgentTo(int32 RegionId)
 		return;
 	}
 	Map->ReturnAgent();
-	// (Ruling 163: an agent may go anywhere but his own province and a dormant country's ground. Where the rules
-	// refuse, the reason is theirs, and he stays in hand.)
-	const FString Refused = Session->WhyNotSendAgent(AgentInHand, RegionId);
+	// (Release 2, spycraft.ts: with GO BY NIGHT DROP chosen on his card, he is dropped by parachute, and the rules' own
+	// refusals for a drop are said, and he stays in hand.)
+	const bool bDrop = IsAgentDrop();
+	FString Refused;
+	if (bDrop)
+	{
+		int32 Cost = 0, Risk = 0;
+		Session->WhyNotDropAgent(AgentInHand, RegionId, Refused, Cost, Risk);
+	}
+	else
+	{
+		// (Ruling 163: an agent may go anywhere but his own province and a dormant country's ground. Where the rules
+		// refuse, the reason is theirs, and he stays in hand.)
+		Refused = Session->WhyNotSendAgent(AgentInHand, RegionId);
+	}
 	if (!Refused.IsEmpty())
 	{
 		Notify(Refused, 6.0);
 		return;
 	}
 	FString Note;
-	if (Session->Act(FString::Printf(TEXT("spy:send:%d"), AgentInHand), RegionId, Note))
+	if (Session->Act(bDrop ? FString::Printf(TEXT("spy:drop:%d"), AgentInHand) : FString::Printf(TEXT("spy:send:%d"), AgentInHand), RegionId, Note))
 	{
+		bAgentDrop = false;
 		// (Release 2, the spies thread, 22 November: he stays in hand once sent, so his card stays up with the work that
 		// can be chosen where he is going: pick up, right-click, choose, in one sitting. Esc or a click puts him down. A
 		// second right-click meets the rules' own refusal: he is on the road.)
@@ -6982,6 +7500,17 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			// the pointer is on his own body.
 			bool bOnHisBody = false;
 			PointedAgent = Map->AgentAtRay(RayOrigin, RayDirection, &bOnHisBody);
+			if (IsAgentFlagStyle())
+			{
+				// (Release 2, the flag over a spy.) The flag over him is his as much as his hat is: on it, the pointer is on
+				// him, over a flag of an army's too (his is drawn over everything on the table).
+				const int32 OnHisFlag = AgentFlagUnder(Mouse);
+				if (OnHisFlag != INDEX_NONE)
+				{
+					PointedAgent = OnHisFlag;
+					bOnHisBody = true;
+				}
+			}
 			if (PointedAgent != INDEX_NONE && PointedPiece && !bOnHisBody)
 			{
 				PointedAgent = INDEX_NONE;
@@ -8048,8 +8577,21 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			// journey, their own reason.
 			if (AgentInHand != INDEX_NONE)
 			{
-				const FString Refused = Session->WhyNotSendAgent(AgentInHand, TipRegion);
-				Line += TEXT("\n") + (Refused.IsEmpty() ? FString(TEXT("Right-click: the agent goes here, a month on the road.")) : Refused);
+				if (IsAgentDrop())
+				{
+					// (Release 2, spycraft.ts: the night drop, its price and the landing's risk, or the rules' refusal.)
+					FString Refused;
+					int32 Cost = 0, Risk = 0;
+					Session->WhyNotDropAgent(AgentInHand, TipRegion, Refused, Cost, Risk);
+					Line += TEXT("\n") + (Refused.IsEmpty()
+						? FString::Printf(TEXT("Right-click: the agent is dropped here by parachute tonight and is at work this month. Costs %s; the landing adds %d%% to the chance of being caught the first month."), *FText::AsNumber(Cost).ToString(), Risk)
+						: Refused);
+				}
+				else
+				{
+					const FString Refused = Session->WhyNotSendAgent(AgentInHand, TipRegion);
+					Line += TEXT("\n") + (Refused.IsEmpty() ? FString(TEXT("Right-click: the agent goes here, a month on the road.")) : Refused);
+				}
 			}
 			// (Release 2, the art director's read of run 2, 22 November: mend 1.) Under the paper card the dark slip said the
 			// city again. Where the card shows, the slip's lines that the card lacks (what the place pays, a cut railway,
@@ -9267,6 +9809,7 @@ void ACampaignPlayerController::LookAtArmy(int32 RegionId, const FString& Nation
 	}
 	LookRegion = RegionId;
 	LookNation = Nation;
+	bTownUntucked = false; // (release 2, tc.UI.CalmLook) each new look folds the card of ground not his to its tab
 	RefreshOrders();
 }
 
@@ -9285,18 +9828,65 @@ void ACampaignPlayerController::LayOutLook()
 	const FCampaignView& View = Session->GetView();
 	const FCampaignNation* Nation = Map->GetData().FindNation(LookNation);
 	const FString Adjective = Nation && !Nation->Adjective.IsEmpty() ? Nation->Adjective : LookNation;
-	int32 Known = 0, Unknown = 0, Divisions = 0, Reports = 0;
+	int32 Known = 0, Unknown = 0, Divisions = 0, Reports = 0, Reported = 0, ReportedDivisions = 0;
 	FString General;
+	// (Release 2, tc.UI.CalmLook; Brian 11 Dec 2026 04:55Z: "very overwhelming and cluttered".) Every corps only reported
+	// goes on one card, laid after those seen: how many, who reported them and how they knew, and how sure (the surest).
+	const bool bCalm = IsCalmLookStyle();
+	FTrayCard Gathered;
+	TSet<FString> Sources;
 	for (const FViewCorps& Unit : View.Corps)
 	{
 		if (Unit.Region != LookRegion || Unit.Nation != LookNation)
 		{
 			continue;
 		}
+		if (Unit.bReported && bCalm)
+		{
+			if (Gathered.ReportedCorps == 0)
+			{
+				Gathered.CorpsId = Unit.Id;
+				Gathered.bLook = true;
+				Gathered.bUnknown = true;
+				Gathered.Name = FText::FromString(TEXT("Reported, not checked"));
+				Gathered.Reported = Unit.ReportedBy;
+				Gathered.KindId = Unit.Kind;
+				Gathered.ReportedHow = Unit.ReportedHow;
+			}
+			else
+			{
+				Gathered.KindId = Gathered.KindId == Unit.Kind ? Gathered.KindId : FString(); // (armour and not: "corps")
+				Gathered.ReportedHow = Gathered.ReportedHow == Unit.ReportedHow ? Gathered.ReportedHow : FString();
+			}
+			if (Unit.ReportedSure > Gathered.ReportedSure)
+			{
+				Gathered.ReportedSure = Unit.ReportedSure;
+				Gathered.ReportedGrade = Unit.ReportedGrade;
+			}
+			Sources.Add(Unit.ReportedFrom);
+			Gathered.ReportedFrom = Sources.Num() > 1 ? FString::Printf(TEXT("%d agents"), Sources.Num()) : Unit.ReportedFrom;
+			++Gathered.ReportedCorps;
+			Gathered.Divisions += Unit.Divisions;
+			++Reported;
+			ReportedDivisions += Unit.Divisions;
+			continue;
+		}
 		FTrayCard Card;
 		Card.CorpsId = Unit.Id;
 		Card.bLook = true;
-		if (Unit.bDim)
+		if (Unit.bReported)
+		{
+			// (Release 2, spyreport.ts; Brian 10 December 2026: ghosts on the map and in the odds) A corps only an agent of his
+			// reported, which nobody has checked: drawn as one not identified, with what was reported and by whom.
+			Card.bUnknown = true;
+			Card.Reported = Unit.ReportedBy;
+			Card.Name = FText::FromString(TEXT("Reported, not confirmed"));
+			Card.Kind = FText::FromString(FCampaignMapData::CorpsKindLabel(Unit.Kind));
+			Card.Divisions = Unit.Divisions;
+			++Reported;
+			ReportedDivisions += Unit.Divisions;
+		}
+		else if (Unit.bDim)
 		{
 			Card.bUnknown = true;
 			Card.Name = FText::FromString(TEXT("Not identified"));
@@ -9344,6 +9934,10 @@ void ACampaignPlayerController::LayOutLook()
 		}
 		Tray.Cards.Add(Card);
 	}
+	if (Gathered.ReportedCorps > 0)
+	{
+		Tray.Cards.Add(Gathered);
+	}
 	if (Tray.Cards.Num() == 0)
 	{
 		LookRegion = INDEX_NONE; // nobody stands there any more
@@ -9357,10 +9951,16 @@ void ACampaignPlayerController::LayOutLook()
 	Tray.Color = Nation ? FLinearColor(Nation->Color) : FLinearColor::Gray;
 	Tray.Tag = LookNation;
 	Tray.Title = FText::FromString(General.IsEmpty() ? FString::Printf(TEXT("%s army"), *Adjective) : General);
-	const FString Size = Unknown == 0 ? FString::Printf(TEXT("%d corps, %d division%s%s"), Known, Divisions, Divisions == 1 ? TEXT("") : TEXT("s"), Reports > 0 ? TEXT(" (from reports gone stale)") : TEXT(""))
+	const FString Size = (Unknown == 0 ? FString::Printf(TEXT("%d corps, %d division%s%s"), Known, Divisions, Divisions == 1 ? TEXT("") : TEXT("s"), Reports > 0 ? TEXT(" (from reports gone stale)") : TEXT(""))
 		: Known == 0 ? FString::Printf(TEXT("%d corps, none identified"), Unknown)
-		: FString::Printf(TEXT("%d corps: %d identified, %d not"), Known + Unknown, Known, Unknown);
-	Tray.Subtitle = FText::FromString(CampaignText::Phrases(FString::Printf(TEXT("%s army at %s  \u00B7  %s"), *Adjective, *Where, *Size)));
+		: FString::Printf(TEXT("%d corps: %d identified, %d not"), Known + Unknown, Known, Unknown))
+		// (release 2, spyreport.ts) and what an agent reported beside them, not checked
+		+ (Reported > 0 ? FString::Printf(TEXT("; %d more reported (about %d division%s), not checked"), Reported, ReportedDivisions, ReportedDivisions == 1 ? TEXT("") : TEXT("s")) : FString());
+	// (Release 2, tc.UI.CalmLook) With corps reported, one short line: what is seen, and what more is reported.
+	const int32 Seen = Known + Unknown;
+	const FString Calm = Seen == 0 ? FString::Printf(TEXT("%d corps reported, not checked"), Reported)
+		: FString::Printf(TEXT("%d corps seen%s  \u00B7  %d more reported, not checked"), Seen, Unknown > 0 ? *FString::Printf(TEXT(" (%d not identified)"), Unknown) : TEXT(""), Reported);
+	Tray.Subtitle = FText::FromString(CampaignText::Phrases(FString::Printf(TEXT("%s army at %s  \u00B7  %s"), *Adjective, *Where, bCalm && Reported > 0 ? *Calm : *Size)));
 	Tray.PendingButton = FText::GetEmpty();
 	Tray.JoinButton = FText::GetEmpty();
 	// (Ruling 176: a unit that takes no orders says why. Fortress troops never march, and the rules' sentence says so.)
@@ -9376,6 +9976,8 @@ void ACampaignPlayerController::LayOutLook()
 	Tray.Hint = FText::FromString(!RulesSay.IsEmpty() ? *RulesSay
 		: bAllFortress ? TEXT("Fortress troops man their works and do not move.")
 		: bMine ? TEXT("This army has used its month, or holds its ground: it can be given no orders now.")
+		: Reported > 0 && bCalm ? TEXT("Not yours to command.") // (release 2, tc.UI.CalmLook: the reported card says the rest)
+		: Reported > 0 ? TEXT("Not yours to command. Corps marked ? are only reported: an air photo, a second agent or a battle checks them.")
 		: Unknown > 0 ? TEXT("Not yours to command. A battle, an agent on watch or a reconnaissance flight would show what the unidentified corps are.")
 		: TEXT("Not yours to command."));
 	// The model of its first known corps stands beside the cards.

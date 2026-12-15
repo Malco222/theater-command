@@ -60,6 +60,16 @@ struct FRegionPanelInfo
 	int32 Revision = 0;
 };
 
+/** (Release 2, unitcards.ts) One button on a corps' card in the tray: RETRAIN AS an arm, or a battle specialty. */
+struct FCardPick
+{
+	FString Label;
+	FString Tip; // unlit: the rules' reason, word for word
+	FString Action; // what UnitCardOrder sends: 'retrain:<id>:<arm>', 'trait:<id>:<specialty>', 'lend:<id>:<to>'
+	bool bLit = false;
+	bool bOn = false; // the specialty it has taken (this month, and so still changeable)
+};
+
 /** One corps of a picked-up army, as a card in the tray. */
 struct FTrayCard
 {
@@ -83,6 +93,12 @@ struct FTrayCard
 	FString Ally; // an ally's corps marching with the army: its own country's tag
 	bool bLook = false; // a card of an army only being looked at: it cannot be given orders from here
 	bool bUnknown = false; // a corps in view that nobody has identified
+	FString Reported; // (release 2, spyreport.ts) a corps only an agent reported, not checked: the source and how sure ("Agent Moreau · doubtful"); shown as bUnknown is
+	// (Release 2, tc.UI.CalmLook) The one card of everything reported in the army looked at: how many corps it stands for
+	// (0 on any other card), who reported them and how they knew, and how sure, in a word and in pips (1 to 4).
+	int32 ReportedCorps = 0;
+	FString ReportedFrom, ReportedHow, ReportedGrade;
+	int32 ReportedSure = 0;
 	int32 Stale = 0; // known from a report this many months old
 	float Morale = 1.0f; // 0..1: how well it holds together
 	// Where the rules keep morale and rest (the grand campaign): both, with their words and why; and each division.
@@ -106,6 +122,30 @@ struct FTrayCard
 	bool bSchoolLit = false;
 	bool bAtSchool = false; // at the schools: it takes no orders, but its card still takes the press of BRING BACK
 	// ---- (end of the battle schools)
+	// (Release 2, unitcards.ts: refill from the card.) REFILL with its price, or TAKE BACK while the replacements are on
+	// their way; unlit, the rules' reason is its tip. No label, no button: the switch off, a corps not his, or one at full strength.
+	FString RefillLabel;
+	FString RefillTip;
+	bool bRefillLit = false;
+	bool bRefillSent = false;
+	// (Release 2, unitcards.ts; Brian 9 December 2026 20:49Z "yes to add": retrain a corps, battle traits.) RETRAIN AS buttons
+	// where one can be ordered now; or, while it retrains, its line and CALL BACK in the month it was sent. The specialties
+	// to pick from for a veteran of his; the one it fights with as a brass tag (TraitTag, its line the tip).
+	TArray<FCardPick> RetrainPicks;
+	FString RetrainLine;
+	bool bRetraining = false;
+	bool bRetrainBack = false;
+	TArray<FCardPick> TraitPicks;
+	FString TraitTag;
+	FString TraitTip;
+	// (Release 2, unitcards.ts; Brian 10 December 2026 13:26Z "yes to all": old habits, battle groups.) Its old habits'
+	// line (empty where it fights as its arm); its battle group's line, with CALL BACK (lit where both stand, else its tip
+	// says why not); and LEND A DIVISION TO buttons, one for each corps of the other arm beside it ('lend:<id>:<to>').
+	FString HabitLine;
+	FString GroupLine;
+	bool bGroupBack = false;
+	FString GroupBackTip;
+	TArray<FCardPick> LendPicks;
 	// (Release 2, breakup.ts) Its division tiles can be picked and split off (bCanBreak), or why not; the corps it could rejoin.
 	bool bCanBreak = false;
 	FString BreakWhy;
@@ -460,6 +500,13 @@ struct FTownPlate
 	bool bGateOpen = true;
 	int32 Gate = INDEX_NONE;
 	FString Flag;
+	// (Release 2; Brian, 8 December 2026, "a country icon over a spy".) Not a town: the flag over an agent's piece, Flag his
+	// country's; At the crown of his hat, or with bAgentSign the middle of his sign from high up. Agent is his id as the
+	// map's AgentAtRay gives it; bAgentFoe an enemy agent his hunters uncovered (its frame in Colour, his country's).
+	bool bAgentFlag = false;
+	bool bAgentSign = false;
+	bool bAgentFoe = false;
+	int32 Agent = INDEX_NONE;
 };
 
 /** (Release 2, the city at a glance; the art director's spec, section 3.) One line of the paper card over a town: a mark in words. */
@@ -980,6 +1027,12 @@ public:
 	void ToggleDrafts();
 	/** (Release 2: the battle schools.) A corps card's SEND TO SCHOOL, or its BRING BACK while the corps is there. */
 	void SchoolCorps(int32 CorpsId);
+	/**
+	 * (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z) An order from a unit card: VETERANS on a raise card
+	 * ("vetraise:<kind>", in the town in view), RUSH on a forming card ("rush:<order id>"), REFILL or TAKE BACK on a
+	 * corps card ("refill:<corps id>", "refill:back:<corps id>"). The rules say yes or why not.
+	 */
+	void UnitCardOrder(const FString& Action);
 	/** On the eve of war: the army is placed as the staff advises. */
 	void PlaceByPlan();
 	bool HasEvePlan() const;
@@ -1064,6 +1117,28 @@ public:
 	 */
 	void NoteFieldBadges(const TArray<TPair<int32, FBox2D>>& Badges) { FieldBadges = Badges; }
 	/**
+	 * (Release 2; Brian, 8 December 2026, "a country icon over a spy so you can see them better".) Where the flags over the
+	 * agents were last drawn, each with its agent's id as the map's AgentAtRay gives it, in the window's own pixels: told by
+	 * the screen as it paints them. A flag is part of its agent: the pointer on it points at him, and a press takes him up.
+	 */
+	void NoteAgentFlags(const TArray<TPair<int32, FBox2D>>& Flags) { AgentFlagBoxes = Flags; }
+	int32 AgentFlagUnder(const FVector2D& Pointer) const
+	{
+		for (int32 Index = AgentFlagBoxes.Num() - 1; Index >= 0; --Index) // (the last drawn lies on top)
+		{
+			if (AgentFlagBoxes[Index].Value.IsInside(Pointer))
+			{
+				return AgentFlagBoxes[Index].Key;
+			}
+		}
+		return INDEX_NONE;
+	}
+	/**
+	 * (Release 2; Brian, 8 December 2026.) The flags over the agents, under tc.Map.AgentFlags (-TheaterAgentFlags for a
+	 * run; the release 2 ship list turns it on): each agent on the map wears his country's flag over his hat.
+	 */
+	static bool IsAgentFlagStyle();
+	/**
 	 * (The UI director's read of run 7, 22 November: mend 3.) Where the towns' plates were last drawn, each with its
 	 * province, in the screen's own units: told by the screen as it paints them. And the plate of the town whose paper
 	 * card is on the pointer, for the card to stand clear of; false where no card shows or its plate is not drawn.
@@ -1136,6 +1211,35 @@ public:
 	 * province panel, not a bar that stands whenever the town is picked; Esc or its close puts it away.
 	 */
 	static bool IsTownCardStyle();
+	/**
+	 * (Release 2; Brian, 8 December 2026, "the building units UI could be a lot more user friendly".) The unit cards,
+	 * under tc.UI.UnitBoard (-TheaterUnitBoard for a run; the release 2 ship list turns it on): a town's TROOPS tab opens
+	 * a board of cards at the screen's foot, and the army tray's divisions are cards in rows under their corps.
+	 */
+	static bool IsUnitBoardStyle();
+	/**
+	 * (Release 2; Brian, 11 December 2026 04:55Z, of the look at a German army beside Berlin's town card: "the user
+	 * interface in #2 picture is very overwhelming and cluttered".) A calm look at another country's army, under
+	 * tc.UI.CalmLook (-TheaterCalmLook for a run; the release 2 ship list turns it on): the province's card folds to a
+	 * tab while an army not his is looked at on ground not his, everything only reported is one card, and one line says
+	 * what is seen and what is reported.
+	 */
+	static bool IsCalmLookStyle();
+	/** (tc.UI.CalmLook) The province's card is folded to its tab now; UntuckTown opens it again for this look. */
+	bool IsTownTucked() const;
+	void UntuckTown();
+	/**
+	 * (Release 2; Brian, 8 December 2026: "i didnt see any options to further build new buildings in stockholm to increase
+	 * the monthly income"; his pick at 22:23Z, "Build the three boards".) One place each for troops, buildings and money,
+	 * under tc.UI.Boards (-TheaterBoards for a run; the release 2 ship list turns it on): the top bar's TROOPS, BUILD and
+	 * MONEY doors in place of ARSENAL and LEDGER, a town's BUILD tab opens a board of its buildings and works at the
+	 * screen's foot with what each earns a month, and the ledger is the MONEY board.
+	 */
+	static bool IsBoardsStyle();
+	/** (tc.UI.Boards) Opens a town's BUILD board: the town picked and shown, its panel on BUILD. INDEX_NONE is the capital. */
+	void OpenBuildBoard(int32 RegionId);
+	/** (tc.UI.Boards) A card's press on the BUILD board: a town building ("civic:<region>:<line>") or one of the arsenal's works ("work:factory"), in the town picked. */
+	void OrderOnBuildBoard(const FString& Act);
 	void OpenTownCard();
 	void CloseTownCard();
 	bool IsTownCardOpen() const { return bTownCardOpen && IsTownBarShown(); }
@@ -1288,6 +1392,17 @@ public:
 	void SendAgentTo(int32 RegionId);
 	/** Gives the agent in hand his work where he stands, by the rules' own order. */
 	void SetAgentWork(const FString& Act);
+	/**
+	 * (Release 2, spycraft.ts; Brian 9 December 2026: yes to Night drop.) How the agent in hand goes where the next
+	 * right-click sends him: by road (false, as before) or dropped by parachute by night (true). The card's GO BY chips
+	 * set it; it goes back to the road when he is put down or once he is dropped.
+	 */
+	void SetAgentDrop(bool bDrop);
+	bool IsAgentDrop() const { return bAgentDrop && AgentInHand != INDEX_NONE; }
+	/** Whether the agent in hand can be sent at all now (at work, night drops on): the card shows its GO BY chips. */
+	bool CanAgentDrop() const;
+	/** (For the photographer: a step's agent-card.) Presses a chip of the agent card by its words, as a click on it does. False where none can be pressed. */
+	bool PressAgentCraft(const FString& Words);
 	/** The army in hand is told to stand this month, or the order is taken back: it leaves the round until the next month. */
 	void StandThisMonth();
 	bool IsStandingThisMonth() const;
@@ -2163,11 +2278,13 @@ private:
 	int32 FleetInHand = INDEX_NONE; // the fleet picked up, by its id
 	int32 AgentInHand = INDEX_NONE; // (ruling 153) the agent picked up, by his id
 	bool bAgentHeld = false, bAgentWasInHand = false; // the left button went down on an agent's piece; and he was in hand already, so a plain click puts him down
+	bool bAgentDrop = false; // (release 2, spycraft.ts) the next right-click drops the agent in hand by parachute instead of sending him by road
 	FString FleetNext = TEXT("patrol");
 	mutable FVector2D SeaAskedAt = FVector2D(-1.0e6, -1.0e6); // where the rules were last asked which sea lies under the pointer
 	mutable int32 SeaAsked = INDEX_NONE;
 	int32 LookRegion = INDEX_NONE; // where the army being looked at stands, and whose it is
 	FString LookNation;
+	bool bTownUntucked = false; // (release 2, tc.UI.CalmLook) the province's tab was pressed open in this look
 	void LayOutLook();
 	FFleetHand FleetHand; // the fleet in hand as the rules describe it
 	TSet<int32> FleetStaying; // (release 2) the fleet tray's cards left behind, by their place in the tray
@@ -2197,6 +2314,7 @@ private:
 	// (Ruling 86.) The gates' marks as last drawn; the gate under the pointer, and what its box says.
 	TArray<TPair<int32, FBox2D>> GateMarks;
 	TArray<TPair<int32, FBox2D>> FieldBadges; // (the UI director's HUD read, 22 November: mend 1) the airfields' badges as last drawn, by province
+	TArray<TPair<int32, FBox2D>> AgentFlagBoxes; // (release 2, the flag over a spy) the agents' flags as last drawn, by agent
 	TArray<TPair<int32, FBox2D>> TownPlateBoxes; // (the UI director's read of run 7, 22 November: mend 3) the towns' plates as last drawn, by province
 	int32 StagedGate = INDEX_NONE;
 	int32 HoverGate = INDEX_NONE;
@@ -2245,6 +2363,12 @@ private:
 	FTownBar TownBar;
 	bool bTownCardOpen = false; // (tc.UI.TownCard) the town card stands open over the map
 	int32 SelectedRegion = INDEX_NONE;
+	/**
+	 * (Release 2, spyops.ts: the Mac's pictures of 9 December 2026.) The province a room is opened for: the one picked on
+	 * the map; for the secret service with none picked, the province of the army in hand (taking up an army does not pick
+	 * its province, and every front province has an army on it, so a dummy army could never be set out there).
+	 */
+	int32 PageRegion(const FString& Id) const { return SelectedRegion == INDEX_NONE && Id == TEXT("spies") ? ArmyRegion : SelectedRegion; }
 	int32 SizedForWidth = 0;
 	int32 SizedForHeight = 0;
 	FVector2D PressPosition = FVector2D::ZeroVector;
