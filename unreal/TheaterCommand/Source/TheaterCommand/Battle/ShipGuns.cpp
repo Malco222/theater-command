@@ -852,7 +852,14 @@ namespace ShipGuns
 					}
 					Sh.S.Kind = ShotKind::Burst;
 					Sh.S.At = Where;
-					if (bWallNow)
+					if (bWallNow && Where.Z < 30.0)
+					{
+						// (bWall: laid on a plane diving at the sea, the shell reaches the water before its fuze runs out:
+						// a splash where it goes in, never a burst under the sea)
+						Sh.S.Kind = ShotKind::Splash;
+						Sh.S.At.Z = 0.0;
+					}
+					else if (bWallNow)
 					{
 						WallAlive.emplace_back(Sh.At, Sh.At + WallHangS);
 						Count.WallMostAlive = std::max(Count.WallMostAlive, static_cast<int>(WallAlive.size()));

@@ -16,6 +16,7 @@
 //     more than a lone destroyer, which shows nearly all she fires;
 //   - with the wall off, a plane's run (Plane::RunAt) is read by nothing: the shots are the same to the byte as with no
 //     run marked, so every scene and test with the row off is as it was;
+//   - no burst under or skimming the sea (a shell laid on a diving plane goes into the water as a splash);
 //   - Hurt lays the nearest ship's light guns on a plane the battle hits, inside their reach, and not past it.
 //
 // Usage: air_ship_flak_test   (exit 0 when every check passes)
@@ -190,7 +191,7 @@ namespace
 	{
 		long Rounds = 0, RoundsRunning = 0, Bursts = 0, WallSplashes = 0, Pocks = 0, Streams = 0;
 		int MostRoundsSecond = 0, MostBurstsAlive = 0, MostStreams = 0, MostWallSplashes = 0, MostPocksSecond = 0;
-		double FarthestPock = 0.0;
+		double FarthestPock = 0.0, LowestBurst = 1e9;
 		ShipGuns::Tally T;
 		uint64_t Hash = 1469598103934665603ull;
 		double RunSeconds = 0.0;
@@ -249,6 +250,7 @@ namespace
 					break;
 				case ShotKind::Burst:
 					++R.Bursts;
+					R.LowestBurst = std::min(R.LowestBurst, S.At.Z);
 					BurstAt.push_back(T);
 					break;
 				case ShotKind::Splash:
@@ -316,6 +318,8 @@ int main()
 		Check(Wall.MostPocksSecond <= static_cast<int>(Defaults.WallPockMost * (1.0 + Defaults.WallBankS) + 1e-9) && Wall.FarthestPock <= Defaults.WallPockEyeM,
 			"spent rounds into the sea: within WallPockMost x (1 + WallBankS) a second and WallPockEyeM of the eye",
 			Fmt("%.0f in all, at most %.0f in a second, the farthest %.0f m off", static_cast<double>(Wall.Pocks), Wall.MostPocksSecond, Wall.FarthestPock));
+		Check(Wall.LowestBurst >= 30.0, "no burst under the sea or skimming it: a shell laid low goes into the water as a splash",
+			Fmt("the lowest burst %.0f m (off %.0f m)", Wall.LowestBurst, Off.LowestBurst));
 		Check(Wall.T.WallShown <= Wall.T.WallDue && Wall.T.WallShown + Wall.T.WallCut <= Wall.T.WallDue, "never more shown than the batteries fired",
 			Fmt("%.0f fired, %.0f shown, %.0f without room", static_cast<double>(Wall.T.WallDue), static_cast<double>(Wall.T.WallShown), static_cast<double>(Wall.T.WallCut)));
 		// (every ship whose batteries fire shows some of it: the thinning is even, never a cut-off)
