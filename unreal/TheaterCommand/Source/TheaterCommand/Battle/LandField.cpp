@@ -619,6 +619,26 @@ namespace LandField
 		double RainWet = 0.0;
 		/** Each field's own tone and state over its crop's paint (on trial, "fieldtone"): Toned. */
 		bool bTone = false;
+		/** On trial "builtcells" (the land playtest's GROUND-7): a village's or a town's houses stand on the rules' built
+		 * cells (buildings, suburb, industry), where the fight gives its men a house's cover, and not on its roads, open
+		 * ground and fields in a circle round the town's middle. A house of the village (within VillageReach of the town's
+		 * middle) is laid only within BuiltSlack of a built cell (OffBuilt), and each built cell left without a house is
+		 * given one or two of the village's own kinds (FillBuilt). The village's ground, gardens and walls keep their
+		 * circle; farmsteads out in the fields, the steppe farm's sheds and the church are as before. Not in a city
+		 * (LandCity lays its blocks on its cells). Off: as before. */
+		bool bOnBuilt = false;
+		std::vector<uint8_t> BuiltCell;   // each rules cell: 1 where it is built
+		std::vector<struct House> BuiltKinds; // the village's own houses as it tried them (FillBuilt's kinds)
+		static constexpr double VillageReach = 1.2, BuiltSlack = 6.0;
+		/** Whether a built cell lies within Slack metres of C. */
+		bool NearBuilt(V2 C, double Slack) const;
+		/** Whether a house of the village at C stands off the built cells (on trial "builtcells"; always false off). */
+		bool OffBuiltAt(V2 C) const;
+		/** OffBuiltAt for a house the village tries (and kept as one of its kinds). */
+		bool OffBuilt(const struct House& H);
+		/** Each built cell with no house on it given one or two of the village's kinds (Margin: their room, as the
+		 * village's own); a region's counted here (Count), the frame's and the steppe's where they count their houses. */
+		void FillBuilt(double Margin, bool bRegion);
 		struct RegionHost;
 		/** A place as a region sees it (the parcel, its edges, the lanes and ways; with LandField's noises if bNoise). */
 		LandScape::Spot SpotAt(double X, double Y, bool bNoise) const;
@@ -898,6 +918,14 @@ namespace LandField
 		}
 		void Plant(Base B, double X, double Y, double Yaw, double Scale, double ScaleZ, Rgb8 Tint) override
 		{
+			// (on trial "builtcells": a region's kit it builds as a house, the east's burnt-out cottage, kept to the
+			// built cells as its houses are)
+			if (G.bOnBuilt && G.Rg)
+			{
+				const int K = static_cast<int>(B) - static_cast<int>(Base::Kit0);
+				LandHouse::Spec S;
+				if (K >= 0 && K < KitSlots && G.Rg->KitHouse(K, S) && G.OffBuiltAt({ X, Y })) return;
+			}
 			if (bDefer)
 			{
 				KitSpot K;
@@ -922,7 +950,7 @@ namespace LandField
 			H.C = { X, Y };
 			H.Yaw = Yaw;
 			H.Key = Hash(G.Seed ^ 0x40B5E, static_cast<uint64_t>(std::llround(X * 8.0)), static_cast<uint64_t>(std::llround(Y * 8.0)));
-			if (!G.Fits(H, 1.2)) return false;
+			if (G.OffBuilt(H) || !G.Fits(H, 1.2)) return false;
 			G.FloorOf(H);
 			G.Stamp(H, 1.0);
 			G.Houses.push_back(H);
@@ -939,7 +967,7 @@ namespace LandField
 			H.C = { X, Y };
 			H.Yaw = Yaw;
 			H.Key = Hash(G.Seed ^ 0x40B5E, static_cast<uint64_t>(std::llround(X * 8.0)), static_cast<uint64_t>(std::llround(Y * 8.0)));
-			if (!G.FitsRow(H)) return false;
+			if (G.OffBuilt(H) || !G.FitsRow(H)) return false;
 			G.FloorOf(H);
 			G.Stamp(H, 0.3);
 			G.Houses.push_back(H);
@@ -958,7 +986,7 @@ namespace LandField
 			H.C = { X, Y };
 			H.Yaw = Yaw;
 			H.Key = Hash(G.Seed ^ 0xB01D5ull, static_cast<uint64_t>(std::llround(X * 8.0)), static_cast<uint64_t>(std::llround(Y * 8.0)));
-			if (!G.Fits(H, 1.2)) return false;
+			if (G.OffBuilt(H) || !G.Fits(H, 1.2)) return false;
 			G.FloorOf(H);
 			G.Stamp(H, 1.0);
 			G.Houses.push_back(H);
@@ -1342,6 +1370,18 @@ namespace LandField
 		bWet = PlainFx == 4 && Fd.Weather == "mud" && !Fd.Trial.empty() && Fd.Tried("wet"); // (its look, on trial)
 		if (RainWet > 0.0) bWet = true; // (rain's wet ground, wherever it falls: Wetted)
 		bTone = !Fd.Trial.empty() && Fd.Tried("fieldtone"); // (each field its own tone: on trial)
+		bOnBuilt = !Fd.Trial.empty() && Fd.Tried("builtcells") && Fd.bTown && LookIs != LandScape::Look::City && !LandScape::IsCityField(Fd);
+		if (bOnBuilt)
+		{
+			std::vector<uint8_t> Of(Fd.Grounds.size(), 0);
+			for (size_t K = 0; K < Fd.Grounds.size(); ++K) Of[K] = Fd.Grounds[K] == "buildings" || Fd.Grounds[K] == "suburb" || Fd.Grounds[K] == "industry" ? 1 : 0;
+			BuiltCell.assign(N, 0);
+			for (size_t K = 0; K < N; ++K)
+			{
+				const int G = Fd.Ground[K];
+				BuiltCell[K] = G >= 0 && static_cast<size_t>(G) < Of.size() ? Of[static_cast<size_t>(G)] : 0;
+			}
+		}
 		std::vector<uint8_t> RgOf(Fd.Grounds.size(), RgOpen), RoadOf(Fd.Grounds.size(), 0);
 		FxOfCell.assign(Fd.Grounds.size(), 0);
 		for (size_t K = 0; K < Fd.Grounds.size(); ++K)
@@ -2308,6 +2348,140 @@ namespace LandField
 		H.Foot = Lo - 0.6;
 	}
 
+	bool Ground::Impl::NearBuilt(V2 C, double Slack) const
+	{
+		const double Ce = Fd.Cell;
+		const int I0 = std::max(0, static_cast<int>(std::floor((C.X - Slack) / Ce))), I1 = std::min(Fd.Cols - 1, static_cast<int>(std::floor((C.X + Slack) / Ce)));
+		const int J0 = std::max(0, static_cast<int>(std::floor((C.Y - Slack) / Ce))), J1 = std::min(Fd.Rows - 1, static_cast<int>(std::floor((C.Y + Slack) / Ce)));
+		for (int J = J0; J <= J1; ++J)
+			for (int I = I0; I <= I1; ++I)
+			{
+				if (!BuiltCell[static_cast<size_t>(J) * Fd.Cols + I]) continue;
+				const double DX = std::max({ 0.0, I * Ce - C.X, C.X - (I + 1) * Ce }), DY = std::max({ 0.0, J * Ce - C.Y, C.Y - (J + 1) * Ce });
+				if (DX * DX + DY * DY <= Slack * Slack) return true;
+			}
+		return false;
+	}
+
+	bool Ground::Impl::OffBuiltAt(V2 C) const
+	{
+		if (!bOnBuilt || std::hypot(C.X - Fd.TownX, C.Y - Fd.TownY) > Fd.TownR * VillageReach) return false;
+		return !NearBuilt(C, BuiltSlack);
+	}
+
+	bool Ground::Impl::OffBuilt(const House& H)
+	{
+		if (!bOnBuilt || std::hypot(H.C.X - Fd.TownX, H.C.Y - Fd.TownY) > Fd.TownR * VillageReach) return false;
+		if (BuiltKinds.size() < 96 && H.Type != HtChurch) BuiltKinds.push_back(H);
+		return !NearBuilt(H.C, BuiltSlack);
+	}
+
+	/**
+	 * The trial "builtcells" (GROUND-7): each of the rules' built cells that the village's own laying left without a house
+	 * (less than 32 square metres of house floor in its 25 m square) is given one, and a second where the first leaves
+	 * it bare still: one of the kinds the village tried (its size, storeys, roof, kit and damage; the cell's own storeys
+	 * where the rules give them), somewhere in the cell, its long side to the nearest lane (or its gable, one in three),
+	 * where it fits as the village's own houses do and clear of what the village set down there (its fences, stacks and
+	 * sweeps, a region's things).
+	 */
+	void Ground::Impl::FillBuilt(double Margin, bool bRegion)
+	{
+		if (!bOnBuilt || BuiltCell.empty()) return;
+		const double Ce = Fd.Cell;
+		int Added = 0, Hurt = 0;
+		// the things set down so far, for a house to keep clear of: the steppe's and a region's
+		std::vector<V2> Things;
+		for (const KitSpot& K : Kits) Things.push_back(K.P);
+		for (const RegionKit& K : RegionKits) Things.push_back(K.K.P);
+		auto HouseFloor = [this, Ce](int I, int J) {
+			int N = 0;
+			const int I0 = std::max(0, static_cast<int>((I * Ce - RX0) / Res)), I1 = std::min(NX - 1, static_cast<int>(((I + 1) * Ce - RX0) / Res));
+			const int J0 = std::max(0, static_cast<int>((J * Ce - RY0) / Res)), J1 = std::min(NY - 1, static_cast<int>(((J + 1) * Ce - RY0) / Res));
+			for (int B = J0; B <= J1; ++B)
+				for (int A = I0; A <= I1; ++A)
+				{
+					const double X = RX0 + (A + 0.5) * Res, Y = RY0 + (B + 0.5) * Res;
+					if (X < I * Ce || X >= (I + 1) * Ce || Y < J * Ce || Y >= (J + 1) * Ce) continue;
+					if (OccR[static_cast<size_t>(B) * NX + A] & OcHouse) ++N;
+				}
+			return N * Res * Res;
+		};
+		auto LaneYaw = [this](V2 C) {
+			double Best = 1e18, Yaw = 0.0;
+			for (const Lane& L : Lanes)
+				for (size_t K = 0; K + 1 < L.P.size(); ++K)
+				{
+					const V2 D = L.P[K] - C;
+					const double Q = D.X * D.X + D.Y * D.Y;
+					if (Q >= Best) continue;
+					Best = Q;
+					const V2 T = L.P[K + 1] - L.P[K];
+					Yaw = std::atan2(T.Y, T.X);
+				}
+			return Yaw;
+		};
+		for (int J = 0; J < Fd.Rows; ++J)
+			for (int I = 0; I < Fd.Cols; ++I)
+			{
+				const size_t Cell = static_cast<size_t>(J) * Fd.Cols + I;
+				if (!BuiltCell[Cell]) continue;
+				const V2 Mid{ (I + 0.5) * Ce, (J + 0.5) * Ce };
+				if (!InRaster(Mid.X, Mid.Y)) continue;
+				std::vector<V2> Near;
+				for (const V2& P : Things)
+					if (std::fabs(P.X - Mid.X) < Ce && std::fabs(P.Y - Mid.Y) < Ce) Near.push_back(P);
+				const double Yaw0 = LaneYaw(Mid);
+				for (int Two = 0; Two < 2; ++Two)
+				{
+					if (HouseFloor(I, J) >= 32.0) break;
+					bool bDone = false;
+					for (int Try = 0; Try < 14 && !bDone; ++Try)
+					{
+						const uint64_t Key = Hash(Seed ^ 0xB117Cull, Cell * 4 + static_cast<uint64_t>(Two), static_cast<uint64_t>(Try));
+						House H;
+						if (!BuiltKinds.empty()) H = BuiltKinds[static_cast<size_t>(Key % BuiltKinds.size())];
+						else
+						{
+							H.Type = HtHouse;
+							H.Long = 8.5 + 4.0 * Unit(Hash(Key, 1));
+							H.Deep = 6.2 + 1.0 * Unit(Hash(Key, 2));
+							H.Storeys = Unit(Hash(Key, 3)) < 0.55 ? 2 : 1;
+							H.Roof = Unit(Hash(Key, 4)) < 0.62 ? 0 : 1;
+						}
+						const int St = Fd.Storeys.empty() ? 0 : Fd.Storeys[Cell];
+						if (!H.bKit && St > 0) H.Storeys = std::clamp(St, 1, bRegion ? 2 : 3);
+						const double Room = std::max(0.0, 0.5 * Ce - 0.5 * std::max(H.Long, H.Deep) - 0.5);
+						H.C = Mid + V2{ Room * (2.0 * Unit(Hash(Key, 5)) - 1.0), Room * (2.0 * Unit(Hash(Key, 6)) - 1.0) };
+						H.Yaw = Yaw0 + (Unit(Hash(Key, 7)) < 1.0 / 3.0 ? 0.5 * Pi : 0.0) + (Unit(Hash(Key, 8)) < 0.5 ? Pi : 0.0) + 0.06 * (Unit(Hash(Key, 9)) - 0.5);
+						H.Front = Unit(Hash(Key, 10)) < 0.5 ? 1 : -1;
+						H.Key = Hash(Key, 11);
+						H.Model = -1;
+						if (!Fits(H, Margin)) continue;
+						bool bClear = true;
+						const double Cy = std::cos(H.Yaw), Sy = std::sin(H.Yaw);
+						for (const V2& P : Near)
+						{
+							const V2 D = P - H.C;
+							if (std::fabs(D.X * Cy + D.Y * Sy) < 0.5 * H.Long + 1.0 && std::fabs(-D.X * Sy + D.Y * Cy) < 0.5 * H.Deep + 1.0) bClear = false;
+						}
+						if (!bClear) continue;
+						FloorOf(H);
+						Stamp(H, Margin);
+						Houses.push_back(H);
+						++Added;
+						if (H.Hurt != DmNone) ++Hurt;
+						bDone = true;
+					}
+					if (!bDone) break;
+				}
+			}
+		if (bRegion)
+		{
+			Count.Houses += Added;
+			Count.Damaged += Hurt;
+		}
+	}
+
 	/**
 	 * The region's kit houses on their plots, once their models are read: each model's footprint (its points within 0.3 m
 	 * of its foot) centred on the plot the field kept for it, where the model's middle is off its origin (the Med and
@@ -2444,6 +2618,7 @@ namespace LandField
 		{
 			RegionHost H(*this, true);
 			Rg->Sites(H);
+			FillBuilt(1.2, true); // (on trial "builtcells": the built cells the region's village left bare)
 			return;
 		}
 		Rng R(Seed ^ 0x5173);
@@ -2498,7 +2673,7 @@ namespace LandField
 						H.Roof = R.Next() < 0.62 ? 0 : 1;
 						H.Key = Mix(R.State);
 						Hurt(H, 1.0);
-						if (Fits(H, 1.0))
+						if (!OffBuilt(H) && Fits(H, 1.0))
 						{
 							FloorOf(H);
 							Stamp(H, 1.2);
@@ -2510,6 +2685,7 @@ namespace LandField
 					}
 				}
 			}
+			FillBuilt(1.0, false); // (on trial "builtcells": the built cells the lanes' houses left bare)
 		}
 		// Farmsteads, on the lanes: two at the village's edge, then out in the bocage, each well apart.
 		struct Try
@@ -2768,7 +2944,7 @@ namespace LandField
 					H.Yaw = std::atan2(T.Y, T.X) + (bGable ? 0.5 * Pi : 0.0) + Tilt + Flip;
 					H.Key = Mix(R.State);
 					const bool bRuin = R.Next() < 0.4;
-					if (!Fits(H, 1.5))
+					if (OffBuilt(H) || !Fits(H, 1.5))
 					{
 						K += 2;
 						continue;
@@ -2814,6 +2990,7 @@ namespace LandField
 				}
 			}
 		}
+		FillBuilt(1.5, false); // (on trial "builtcells": the built cells the lanes' cottages left bare)
 		// The farm's long sheds (cattle, the tractors) and its granary at the village's edge, set to the fields' grain.
 		int Sheds = 0;
 		const double Grain = Sp ? Sp->Lay.Turn : 0.0;
