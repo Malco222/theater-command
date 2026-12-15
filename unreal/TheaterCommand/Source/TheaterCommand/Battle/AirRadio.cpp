@@ -211,7 +211,7 @@ namespace AirRadio
 		static const std::map<std::string, double> Exact = {
 			{ "fire", 8.0 }, { "smoke", 8.0 }, { "kill", 3.0 }, { "hit", 8.0 }, { "imhit", 20.0 }, { "flakhit", 12.0 },
 			{ "enemydown", 12.0 }, { "frienddown", 12.0 }, { "countchutes", 12.0 }, { "flak", 25.0 }, { "flaknear", 20.0 },
-			{ "flakthick", 45.0 }, { "ext", 20.0 }, { "fireout", 20.0 }, { "check", 300.0 }, { "lull", 40.0 },
+			{ "flakthick", 90.0 }, { "ext", 20.0 }, { "fireout", 20.0 }, { "check", 600.0 }, { "lull", 40.0 },
 			{ "escortlull", 45.0 }, { "regroup", 90.0 }, { "attack", 20.0 }, { "ontail", 15.0 }, { "cover", 10.0 },
 			{ "firing", 6.0 }, { "homeammo", 30.0 }, { "homehit", 30.0 }, { "falling", 30.0 }, { "bigdown", 15.0 },
 			{ "checkin", 0.0 }, { "bailgo", 0.0 }, { "nochutes", 0.0 } };
@@ -385,6 +385,9 @@ namespace AirRadio
 			{
 				const auto Mt = M.TakeAt.find(L->Take);
 				if (NoRepeat > 0.0 && Mt != M.TakeAt.end() && RealNow - Mt->second < NoRepeat) continue;
+				// (nor heard from any crew within NoRepeat: the ear rides from plane to plane, and hears them all as one)
+				const auto Ht = TakeSaid.find(L->Take);
+				if (NoRepeat > 0.0 && Ht != TakeSaid.end() && RealNow - Ht->second < NoRepeat) continue;
 				Ok.push_back(L);
 				bool bRecent = false;
 				if (Last != M.Recent.end())
@@ -411,6 +414,15 @@ namespace AirRadio
 	{
 		const auto It = M.Said.find(Cue);
 		if (It != M.Said.end() && RealNow < It->second + Rest(Cue)) return false;
+		// (the same cue from another crew the listener has just heard: not again so soon; the calls a bomber's own run,
+		// losses and bail-out make are her own and always said)
+		static const char* const Own[] = { "twomin", "twominack", "onemin", "yours", "gotit", "doors", "doorsack", "leaddrop", "away",
+			"bayclear", "doorsshut", "rally", "home", "checkin", "bailgo", "goingdown", "bail", "bailball", "straggle", "stragradio",
+			"nochutes", "falling", "homeall" };
+		bool bOwn = Starts(Cue, "named.") || Starts(Cue, "chutes.");
+		for (const char* O : Own) bOwn = bOwn || Cue == O;
+		const auto Ht = HeardAt.find(Cue);
+		if (!bOwn && Ht != HeardAt.end() && RealNow < Ht->second + 0.75 * Rest(Cue)) return false;
 		// (the calls of where they are, not in a breathless string: a moment between any two, longer on a fighter's
 		// radio; the escort above not called every minute)
 		if ((Starts(Cue, "spot") || Starts(Cue, "pos.")) && RealNow < M.SpotAt + (Seats ? 3.0 : 8.0)) return false;
@@ -1638,6 +1650,7 @@ namespace AirRadio
 			FreeAt = SpeakEnd + Roll.U(0.15, 0.5);
 			AnswerAt = SpeakEnd + Roll.U(0.15, 0.3);
 			M.Said[Work.Cue] = RealNow;
+			HeardAt[Work.Cue] = RealNow;
 			if (Starts(Work.Cue, "escort.")) M.Said["escort*"] = RealNow;
 			std::vector<std::string>& Recent = M.Recent[Work.Cue];
 			Recent.push_back(L->Take);

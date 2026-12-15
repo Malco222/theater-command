@@ -7,24 +7,25 @@ KEY, LANG, NAME = "enus", "en-us", "American"
 # keyed up, because he is in a fight (Brian, 15 December: "they are in a battle they should sound alert and engaged",
 # "all of them need more urgency and alaertness in their voice"). ZipVoice copies the voice and the delivery of a short
 # recording: here an actor of the CREMA-D collection (open licence, render.py) reading his lines angry (ANG) or afraid
-# (FEA), so each seat speaks raised and tense. rate: how much faster than the actor's own pace.
+# (FEA), so each seat speaks raised and tense (picked 15 December from 32 by Whisper's hearing of four test calls and
+# by pitch, so no two seats sound alike). The number: his pace, words a second.
 ACTORS = {
-    "pilot": ("1026", "ANG", 1.12),
-    "copilot": ("1033", "ANG", 1.15),
-    "bombardier": ("1022", "ANG", 1.12),
-    "navigator": ("1086", "ANG", 1.12),
-    "engineer": ("1014", "ANG", 1.18),
-    "radio": ("1057", "FEA", 1.15),
-    "ball": ("1077", "FEA", 1.2),
-    "waistL": ("1023", "ANG", 1.18),
-    "waistR": ("1069", "ANG", 1.18),
-    "tail": ("1011", "FEA", 1.2),
-    "f0": ("1031", "ANG", 1.12),
-    "f1": ("1066", "ANG", 1.18),
-    "f2": ("1005", "ANG", 1.15),
-    "f3": ("1038", "ANG", 1.2),
+    "pilot": ("1031", "ANG", 3.0),
+    "copilot": ("1033", "ANG", 3.2),
+    "bombardier": ("1022", "ANG", 3.0),
+    "navigator": ("1086", "ANG", 3.0),
+    "engineer": ("1069", "ANG", 3.3),
+    "radio": ("1057", "FEA", 3.1),
+    "ball": ("1038", "FEA", 3.4),
+    "waistL": ("1023", "ANG", 3.3),
+    "waistR": ("1077", "ANG", 3.3),
+    "tail": ("1011", "FEA", 3.4),
+    "f0": ("1026", "ANG", 3.1),
+    "f1": ("1059", "ANG", 3.4),
+    "f2": ("1005", "ANG", 3.2),
+    "f3": ("1014", "ANG", 3.4),
 }
-VOICES = {seat: dict(tts="zipvoice", actor=a, emo=e, rate=r) for seat, (a, e, r) in ACTORS.items()}
+VOICES = {seat: dict(tts="zipvoice", actor=a, emo=e, wps=w) for seat, (a, e, w) in ACTORS.items()}
 
 ALL = list(range(1, 13))
 CREWS = {
@@ -181,16 +182,19 @@ def lines():
         yield ("pos.many", seat, t)
     for seat, t in [("engineer", "Two of 'em! Coming in together!"), ("tail", "Pair of 'em back here, coming in together!")]:
         yield ("pos.pair", seat, t)
-    for seat, t in [("engineer", "Little friends are mixing it up with 'em, high!"), ("tail", "Our fighters are on 'em! Go get 'em, boys!")]:
+    for seat, t in [("engineer", "Little friends are mixing it up with 'em, high!"), ("tail", "Our fighters are on 'em! Go get 'em, boys!"),
+                    ("copilot", "There go our little friends! Get 'em!"), ("ball", "Our fighters are chasing 'em down below!")]:
         yield ("pos.escort", seat, t)
 
     gunners = ["bombardier", "navigator", "engineer", "radio", "ball", "waistL", "waistR", "tail", "pilot"]
-    fire = ["I'm on him! I'm on him!", "Come on, come on... I got him!", "Firing! Firing!"]
+    fire = ["I'm on him! I'm on him!", "Come on, come on... I got him!", "Firing! Firing!", "Take that! Take that!",
+            "Hold still... hold still... I'm on him!"]
     kill = ["I got him! He's going down!", "Got one! He's burning!", "Scratch one! He's coming apart!"]
     smoke = ["He's smoking! I hit him!", "I'm hitting him! Pieces coming off!"]
     for i, seat in enumerate(gunners):
+        for j in range(3):
+            yield ("fire", seat, fire[(i + j) % 5])
         for j in range(2):
-            yield ("fire", seat, fire[(i + j) % 3])
             yield ("kill", seat, kill[(i + j) % 3])
         yield ("smoke", seat, smoke[i % 2])
     for seat in gunners[:-1]:
@@ -221,7 +225,12 @@ def lines():
     for seat, t in [("tail", "Fort going down behind us! She's burning!"), ("waistL", "One of ours is going down, left side!"),
                     ("waistR", "There goes a Fort! Right side, going down!"), ("ball", "B-17 going down below us!"),
                     ("radio", "Oh no... one of ours is going down."), ("engineer", "Fort going down! Off the right wing!"),
-                    ("copilot", "We lost one! There goes a Fort!")]:
+                    ("copilot", "We lost one! There goes a Fort!"),
+                    # (a second way each, and a third for the tail: the same words twice in a fight sound canned)
+                    ("tail", "One of ours just blew up back here!"), ("tail", "There goes one of ours! She's falling back, burning!"),
+                    ("waistL", "Fort's breaking up, left side! She's going in!"), ("waistR", "One of ours is burning, right side! She's going down!"),
+                    ("ball", "There's a Fort spinning down under us!"), ("radio", "We just lost another one! She's going down!"),
+                    ("engineer", "There goes a Fort! She's on fire, going down!"), ("copilot", "Another Fort going down! Damn it!")]:
         yield ("frienddown", seat, t)
     for num, full, short in bombers():
         yield (f"named.{num:03d}", WATCHERS[_h(full) % len(WATCHERS)], named_line(num, full, short))
@@ -243,13 +252,23 @@ def lines():
                                   "waistR": "No chutes! Come on... no chutes.", "engineer": "I don't see any chutes.",
                                   "ball": "No chutes. She went straight in.", "radio": "No chutes... God.",
                                   "copilot": "Nobody got out."}[seat])
-    for seat, t in [("tail", "There goes a fighter! He's burning!"), ("ball", "Fighter going down under us!"), ("engineer", "Somebody got one! He's going in!")]:
+    for seat, t in [("tail", "There goes a fighter! He's burning!"), ("ball", "Fighter going down under us!"), ("engineer", "Somebody got one! He's going in!"),
+                    ("waistL", "There goes a fighter, left side! He's going in!"), ("waistR", "Fighter's burning, right side! He's done!"),
+                    ("copilot", "Somebody nailed him! He's going down!"), ("radio", "Fighter going down! Look at him burn!")]:
         yield ("enemydown", seat, t)
     yield ("flak", "bombardier", "Flak! Twelve o'clock level!")
     yield ("flak", "bombardier", "Flak dead ahead! Here it comes!")
-    for seat, t in [("copilot", "Whoa! That was close!"), ("tail", "Jeez, that one was close!"), ("navigator", "Close one! Real close!")]:
+    yield ("flak", "navigator", "Flak coming up ahead! Here we go!")
+    yield ("flak", "copilot", "Flak up ahead! Hold her steady!")
+    yield ("flak", "pilot", "Here comes the flak! Stay tight!")
+    for seat, t in [("copilot", "Whoa! That was close!"), ("tail", "Jeez, that one was close!"), ("navigator", "Close one! Real close!"),
+                    ("bombardier", "That one was right under the nose!"), ("waistL", "Close! That was right outside the window!"),
+                    ("engineer", "Whoa! Felt that one!"), ("ball", "That burst was right under us!"), ("radio", "Jeez! That one rocked us!")]:
         yield ("flaknear", seat, t)
-    yield ("flakthick", "copilot", "Flak's so thick you could walk on it!")
+    for seat, t in [("copilot", "Flak's so thick you could walk on it!"), ("pilot", "This flak is murder! Hang on!"),
+                    ("navigator", "The sky's black with it out here!"), ("engineer", "Flak all around us! Black puffs everywhere!"),
+                    ("tail", "They're throwing everything at us!")]:
+        yield ("flakthick", seat, t)
     yield ("flakhit", "copilot", "Flak hit! We took some flak!")
     for c in ALL:
         yield (f"escort.{c:02d}", "engineer", f"Little friends! {CLOCK[c].capitalize()} o'clock high!")
@@ -262,6 +281,7 @@ def lines():
     yield ("doors", "bombardier", "Bomb bay doors open!")
     yield ("doorsack", "radio", "Doors are open! Doors open!")
     yield ("leaddrop", "bombardier", "Lead's dropping! There go the lead's bombs!")
+    yield ("leaddrop", "bombardier", "Lead's dropping!")  # (a short one: it has to end before her own bombs go)
     yield ("away", "bombardier", "Bombs away! Bombs away!")
     yield ("bayclear", "radio", "Bomb bay's clear!")
     yield ("doorsshut", "bombardier", "Closing the doors!")

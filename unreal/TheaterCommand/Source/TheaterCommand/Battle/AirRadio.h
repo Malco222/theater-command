@@ -324,5 +324,8 @@ namespace AirRadio
 		std::vector<size_t> Changed;           // the moments (Show::Moments) begun or moved on this frame
 		std::vector<double> FlakAt;            // bursts near the focus (air time)
 		std::map<std::string, double> TakeSaid; // each take's last saying by any crew (real time)
+		// Each cue as the listener last heard it, from any crew: the eye that moves from one bomber to the next should not hear
+		// "Flak's so thick you could walk on it!" from each in turn (the rest of Rest(), three quarters of it, across crews)
+		std::map<std::string, double> HeardAt;
 	};
 }
