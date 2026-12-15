@@ -7575,6 +7575,12 @@ void ALandBattle::Tick(float DeltaSeconds)
 		LandFell::Phase("tick: the rules' pieces taken");
 		LAND_SCOPE(PumpLive);
 		PumpLive();
+		// (SCREEN-4: a battle that has stopped coming through is offered a way on; that may close the field)
+		WatchLive();
+		if (!State.IsValid() || IsActorBeingDestroyed())
+		{
+			return;
+		}
 	}
 	if (bLiveBroken && !S.Rec.bOver && LiveBrokenAt >= 0.0 && RealT - LiveBrokenAt > 6.0)
 	{
@@ -8602,6 +8608,11 @@ void ALandBattle::Press(const FString& Button)
 			S.Night.Skip();
 			UE_LOG(LogTheater, Display, TEXT("Land battle: the night skipped to the dawn"));
 		}
+	}
+	else if (Button.StartsWith(TEXT("stall:")))
+	{
+		// (SCREEN-4: a live battle that has stopped coming through: his staff finish it, or he leaves it)
+		StallDo(Button.Mid(6));
 	}
 	else if (Button == TEXT("hold"))
 	{

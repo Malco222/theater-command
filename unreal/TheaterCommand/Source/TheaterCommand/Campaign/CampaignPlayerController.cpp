@@ -13868,6 +13868,15 @@ void ACampaignPlayerController::LiveHandBack(int32 RegionId, const TArray<int32>
 	}
 	const FAttackResult Result = Session->SettleLandLive(CorpsIds, RegionId, ResultJson, TicketSeed);
 	UE_LOG(LogTheater, Display, TEXT("Campaign: the battle for %d booked (%s)"), RegionId, Result.bFought ? TEXT("fought") : TEXT("not booked"));
+	if (!Result.bFought)
+	{
+		// (SCREEN-9: a battle fought to its end that the campaign would not take, its rules' own reason "The attack the
+		// campaign would make now is not the battle that was fought": said so, the attack card as he left it, never "The
+		// attack could not go in" after a battle he fought)
+		Notify(Result.Note.IsEmpty() ? FString(TEXT("Nothing was booked: the campaign could not take this battle's result, as the attack it would make now is not the one you fought. SEND THEM IN lets your generals fight it."))
+			: Result.Note, 8.0);
+		return;
+	}
 	FaceOffSince = FPlatformTime::Seconds(); // (the result card's half second before Enter, as after SEND THEM IN)
 	AfterFight(RegionId, false, false, false, Result);
 }

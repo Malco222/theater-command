@@ -590,6 +590,43 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		Button(TEXT("KEEP FIGHTING  ESC"), TEXT("general:allback:no"), Next, QLine, false, 16);
 	}
 
+	// ---- (SCREEN-4) A live battle that has stopped coming through: the way on, asked in the middle of the screen as ALL
+	// FALL BACK's question is (his staff finish it, ENTER; or he leaves it, ESC); where the rules' own result is there,
+	// back with it. ----
+	if (S.Stalled > 0 && !S.bCard)
+	{
+		const FSlateFontInfo HeadFace = Serif(TEXT("Bold"), 17.0f), LineFace = Typed(10.0f);
+		const double QW = FMath::Min(520.0, FMath::Max(300.0, Size.X - 40.0)), Inner = QW - 44.0;
+		const TCHAR* Head = S.Stalled == 2 ? TEXT("The battle's end did not come through") : TEXT("The battle has stopped coming through");
+		const TCHAR* Said = S.Stalled == 1
+			? TEXT("Nothing new has come from the battle's rules for half a minute. Your staff can finish it for you on the odds standing now, or you can leave it and nothing is booked.")
+			: S.Stalled == 2 ? TEXT("The battle's rules have fought it to its end, but its last moments could not be drawn. Its result is kept.")
+			: TEXT("Nothing new has come from the battle's rules for half a minute, and they cannot finish it. Leaving it books nothing.");
+		const TArray<FString> Lines = Wrap(Said, LineFace, Inner);
+		const double QH = 22.0 + 30.0 + 18.0 * Lines.Num() + 16.0 + 26.0 + 22.0;
+		const double QX = (Size.X - QW) * 0.5, QY = FMath::Max(BarH + 20.0, (Size.Y - QH) * 0.5);
+		Fill(QX - 1.0, QY - 1.0, QW + 2.0, QH + 2.0, Brass, 14);
+		Fill(QX, QY, QW, QH, Paper, 15);
+		double QLine = QY + 18.0;
+		Write(Head, QX + 22.0, QLine, HeadFace, DeskInk, 16);
+		QLine += 34.0;
+		for (const FString& Each : Lines)
+		{
+			Write(Each, QX + 22.0, QLine, LineFace, DeskInk, 16);
+			QLine += 18.0;
+		}
+		QLine += 16.0;
+		if (S.Stalled == 1)
+		{
+			const double Next = Button(TEXT("YOUR STAFF FINISH IT  ENTER"), TEXT("stall:staff"), QX + 22.0, QLine, true, 16);
+			Button(TEXT("LEAVE IT  ESC"), TEXT("stall:leave"), Next, QLine, false, 16);
+		}
+		else
+		{
+			Button(S.Stalled == 2 ? TEXT("BACK WITH THE RESULT  ENTER") : TEXT("BACK TO THE MAP  ESC"), TEXT("stall:leave"), QX + 22.0, QLine, true, 16);
+		}
+	}
+
 	// ---- The after card: the result's stamp, the battle's name, its lines, CONTINUE. ----
 	if (S.bCard)
 	{
@@ -2050,6 +2087,19 @@ FReply SLandBattleScreen::OnMouseButtonDown(const FGeometry& Geometry, const FPo
 		}
 		return FReply::Handled();
 	}
+	if (const FLandBattleState* Asked = Battle.IsValid() ? Battle->GetState() : nullptr; Asked && Asked->Stalled > 0 && !Asked->bCard)
+	{
+		// (SCREEN-4: the question of a battle that has stopped coming through: only its buttons answer)
+		for (int32 K = Buttons.Num() - 1; K >= 0; --K)
+		{
+			if (Buttons[K].Action.StartsWith(TEXT("stall:")) && Buttons[K].Rect.ContainsPoint(Local))
+			{
+				Do(Buttons[K].Action);
+				break;
+			}
+		}
+		return FReply::Handled();
+	}
 	if (const FButton* Hit = ButtonAt(Local))
 	{
 		// (the film's window and the views' chips stand on the field: only the left button presses them, so an order
@@ -2323,6 +2373,13 @@ FReply SLandBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 	if (Key == EKeys::Enter && S->bCard)
 	{
 		Scene->Press(TEXT("continue"));
+		return FReply::Handled();
+	}
+	// (SCREEN-4: a live battle that has stopped coming through: ENTER his staff finish it, ESC he leaves it; back with the
+	// rules' result where it is there. The view's keys and the rest still work under the question)
+	if (S->Stalled > 0 && !S->bCard && (Key == EKeys::Enter || Key == EKeys::Escape))
+	{
+		Scene->Press(Key == EKeys::Enter && S->Stalled == 1 ? TEXT("stall:staff") : TEXT("stall:leave"));
 		return FReply::Handled();
 	}
 	if (S->General.bOn && !S->bCard)

@@ -10,7 +10,7 @@ SRC="$ROOT/Source/TheaterCommand"
 OUT="${LAND_LIVE_OUT:-${TMPDIR:-/tmp}/land_live}"
 mkdir -p "$OUT"
 "$REPO/node_modules/.bin/esbuild" "$HERE/deltas.ts" --bundle --platform=node --format=esm --outfile="$OUT/land-live-deltas.mjs" --log-level=warning
-CORES="$SRC/Battle/LandJson.cpp $SRC/Battle/LandFeed.cpp $SRC/Battle/LandPlay.cpp"
+CORES="$SRC/Battle/LandJson.cpp $SRC/Battle/LandFeed.cpp $SRC/Battle/LandPlay.cpp $SRC/Battle/LandDesk.cpp"
 CXX="${CXX:-g++}"
 $CXX -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/land_live_test.cpp" $CORES -o "$OUT/land_live_test"
 if command -v clang++ >/dev/null 2>&1; then
@@ -24,5 +24,7 @@ run() {
 if [ "$#" -gt 0 ]; then run one "$@"; else
   run normandy normandy-1944 11 att 0.5 orders
   run normandy-film normandy-1944 11 none 1.7
+  # (he defends: the after card's level is the defence's own, SCREEN-1)
+  run normandy-def normandy-1944 11 def 1.7
 fi
 exit $STATUS
