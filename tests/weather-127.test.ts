@@ -73,7 +73,8 @@ describe('the zones', () => {
     const g = free(3);
     expect(g.regions.filter((r) => zoneOfRegion(g, r.id) < 0)).toEqual([]);
     expect(g.seas.filter((z) => zoneOfSea(g, z.id) < 0).map((z) => z.name).sort()).toEqual(['Gulf of Aden', 'Mozambique Channel']);
-    for (let i = 0; i < WEATHER.zones.length; i++) expect(g.regions.filter((r) => zoneOfRegion(g, r.id) === i).length + g.seas.filter((z) => zoneOfSea(g, z.id) === i).length).toBeGreaterThanOrEqual(2);
+    // (the far side's own zones have their ground only on a map with the far side: weather-far-ground.test.ts)
+    for (let i = 0; i < WEATHER.zones.length; i++) if (!WEATHER.zones[i].far) expect(g.regions.filter((r) => zoneOfRegion(g, r.id) === i).length + g.seas.filter((z) => zoneOfSea(g, z.id) === i).length).toBeGreaterThanOrEqual(2);
   });
 
   it('puts the places where the war was fought under the right sky', () => {

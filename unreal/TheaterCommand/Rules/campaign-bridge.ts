@@ -67,7 +67,7 @@ import { LEAGUE, leagueFounded, leagueMembers, type PathId } from '../../../src/
 import { DIPLOMACY, TRACK, TRACK_LABEL, TRACK_PHRASE, canCourt, courtable, friendsOf, majorsOf, momentum, pcIncome, receptive, step, tradePartners } from '../../../src/campaign/diplomacy';
 import { startGunsOnLoad } from '../../../src/campaign/airversion';
 import {
-  arsenalOffers, beginEve, beginHuman, canOrder, candidates, current, declarable, endEve, endHuman, humanUp, onEve, orderRebase, orderAttack, orderBuildCorps, orderArsenal, orderDeclare,
+  arsenalOffers, beginEve, beginHuman, canOrder, candidates, current, declarable, endEve, endHuman, humanUp, onEve, orderRebase, orderAttack, orderBuildCorps, orderArsenal, orderDeclare, whyNotDeclare, whyNotAttackWith,
   orderBuildFort, orderCancelBuild, orderMove, orderRail, orderStance, postureOf, previewAttack, reach, runTurnAI, stepAI,
   orderAir, orderAirBase, orderFleet, orderScuttle, fleetKeptByHand, handBackFleet, orderShadowFleet, stopShadowFleet, whyNotShadowFleet, orderMinesFleet, whyNotMinesFleet, orderTaskForce, releaseTaskForce, whyNotTaskForce, orderHoldRear, orderStandDown, whyNotRearguardOf, levelNow, orderLevel, orderLand, orderShip, previewLanding,
   depots, shippingLanes, previewAirOrder,
@@ -134,7 +134,7 @@ import { setShadow, setShadowRelay, shadowLine, shadowOn, shadowRelayOn } from '
 import { mineLine, minesSeen, seaMinesOn, setSeaMines } from '../../../src/campaign/mines';
 import { ATOM as ATOM_DATA, PACES as ATOM_PACES, armedAt as atomArmedAt, atomOn, atomView, finishWords as atomFinishWords, setAtom, type AtomView } from '../../../src/campaign/atom';
 import type { AtomPace } from '../../../src/campaign/types';
-import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours } from '../../../src/campaign/harbourstrike';
+import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours, whyNotCarrierStrike } from '../../../src/campaign/harbourstrike';
 import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
 import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
 import { orderCarrierStrikeFleet } from '../../../src/campaign/turn';
@@ -637,6 +637,15 @@ function readyOf(s: Game, from: number): { what: string; text: string; region: n
  * own picture, which is drawn after the last step. So a step's picture leaves out what only they read (panel()), and is
  * the same as before in everything the table reads.
  */
+/** (The Japan playtest's finding 9.) The card's line for a corps of his that has spent its moves this month. */
+const SPENT = 'It has used its moves this month, and can march or attack again next month.';
+/**
+ * True for a corps of his own in the field that has spent its moves this month: it can neither march nor attack. The
+ * orders that take no move (into its town, folding two corps) are offered on the province's page and in their own
+ * lists, which do not read this.
+ */
+const spentFor = (s: Game, c: Corps): boolean => c.ap <= 0 && c.nat === s.human && c.kind !== 'fort' && c.town === undefined;
+
 function drawView(step = false) {
   const s = game();
   const up = humanUp(s);
@@ -839,7 +848,8 @@ function drawView(step = false) {
       marchTo: marchOf(s, c), marchMonths: marchState(s, c)?.months ?? 0,
       // (One voice after a press, 17 November) and whether that march is still to set off, as the next month opens
       marchNext: marchOf(s, c) >= 0 && s.flags[`marchLegs:${c.id}`] === 0,
-      canOrder: up && canOrder(s, c), noOrders: whyNotOrder(s, c) ?? '', supplied: c.supplied, dug: !!c.dug, dugFor: (c as { dugFor?: number }).dugFor ?? 0,
+      // (The Japan playtest's finding 9: a corps that has spent its moves, with no order left it can take this month, reads so.)
+      canOrder: up && canOrder(s, c) && !spentFor(s, c), noOrders: whyNotOrder(s, c) ?? (up && canOrder(s, c) && spentFor(s, c) ? SPENT : ''), supplied: c.supplied, dug: !!c.dug, dugFor: (c as { dugFor?: number }).dugFor ?? 0,
       // (Version 61) how far its works have got, in months, where months are counted: attacks wear them down. -1 where they are not.
       works: c.dug && s.flags.open === 1 && DEFENCE.entrench.auto ? Math.round(worksOf(c) * 10) / 10 : -1, town: !!(c as { town?: unknown }).town, men: men(c) + (lentHere?.men ?? 0),
       // (Rules 84.2.4; the UI director, 17 November.) A corps of his own inside a town: the rules' refusal, naming the town, for its card.
@@ -4047,7 +4057,9 @@ function attack(ids: number[], to: number, fought?: number, field?: FieldBill) {
   // (Version 63) The price in a sentence, for the result card; the report's own ticket reads in the past tense.
   // (Version 84) Who paid and to what, under the price: one sentence or two, as the attacker reads it.
   const paid = report?.paid && !report.yielded ? { text: report.paid.att, sign: report.paid.sign ?? '' } : null;
-  return { report: namedReport(s, report && siege ? { ...report, taken: false } : report), siege, note: report ? battleNote(s, report) : '', price: report ? priceLine(s, report) : '', paid, moved, view: view() };
+  // (The Japan playtest's finding 9: a refused attack says why, in the rules' words.)
+  const note = report ? battleNote(s, report) : (whyNotAttackWith(s, corpsById(s, ids), s.regions[to]) ?? 'The attack cannot be made.');
+  return { report: namedReport(s, report && siege ? { ...report, taken: false } : report), siege, note, price: report ? priceLine(s, report) : '', paid, moved, view: view() };
 }
 
 // ---- The month on one card ---------------------------------------------------------------------------
@@ -5314,7 +5326,21 @@ function raise(kind: Kind, region: number) {
   // (Release 2, unitcards.ts 'Build your own corps', behind its switch) 'inf:4': a corps of four divisions.
   const [k, d] = String(kind).split(':');
   const b = d !== undefined && ownCorpsOn(s) && humanUp(s) ? orderSizedCorps(s, s.human!, k as Kind, region, Number(d)) : orderBuildCorps(s, k as Kind, region);
-  return { ok: !!b, name: b?.name ?? '', due: b ? turnToDate(b.eta).label : '', view: view() };
+  // (The Japan playtest's finding 9: a refusal says why, as the arsenal says it.)
+  return { ok: !!b, name: b?.name ?? '', due: b ? turnToDate(b.eta).label : '', why: b ? '' : whyNotRaise(s, k, region), view: view() };
+}
+
+/** Why a corps of this kind cannot be raised at this province now, in the arsenal's own words. */
+function whyNotRaise(s: Game, kind: string, region: number): string {
+  const me = s.human;
+  if (!me || !humanUp(s) || onEve(s)) return 'It is not your month.';
+  const o = arsenalOffers(s, region).find((x) => x.key === `corps:${kind}`);
+  if (!o) return 'That kind of corps cannot be raised.';
+  if (o.poor && shown(o.cost) > inHand(s.nations[me].pp)) return shortWords(o.cost, s.nations[me].pp, netOnce(s, me));
+  if (o.why) return o.why;
+  const here = s.regions[region];
+  if (o.at !== region) return `${here ? here.name : 'That province'} cannot raise it.${o.at >= 0 ? ` It can form up at ${s.regions[o.at].name}.` : ''}`;
+  return 'It cannot be raised there now.';
 }
 
 function fortify(region: number) {
@@ -5369,11 +5395,18 @@ function order(key: string, region = -1) {
 function declare(on: string) {
   const s = game();
   const h0 = s.headlines.length;
-  const ok = humanUp(s) && orderDeclare(s, on);
+  // (The Japan playtest of 15 December 2026, finding 8.) A refusal says why; an accepted declaration names the
+  // countries that go to war with him at once beside the one declared on.
+  const why = whyNotDeclare(s, on);
+  const before = new Set(s.human ? s.nations[s.human].atWar : []);
+  const ok = !why && humanUp(s) && orderDeclare(s, on);
+  if (!ok) return { ok, note: why ?? '', view: view() };
   // (Rules 84.2.5; the UI director, 17 November: one voice after a press.) What the declaration brought at once, as the
   // rules head it ("Britain stands by Canada", "Britain stays out of Canada's war"): the paper answers the press with it.
-  const note = s.headlines.slice(h0).filter((h) => !!(h as { head?: string }).head).map((h) => `${(h as { head?: string }).head}. ${h.text}`).join(' ');
-  return { ok, note, view: view() };
+  const said = s.headlines.slice(h0).filter((h) => !!(h as { head?: string }).head).map((h) => `${(h as { head?: string }).head}. ${h.text}`);
+  const joined = s.nations[s.human!].atWar.filter((n) => n !== on && !before.has(n) && s.nations[n]);
+  if (joined.length) said.push(`${upFirst(listOf(joined.map((n) => theName(s, n))))} ${joined.length === 1 ? 'goes' : 'go'} to war with you at once beside ${theName(s, on)}.`);
+  return { ok, note: said.join(' '), view: view() };
 }
 
 /** A nation's name as it reads inside a sentence: "the United Kingdom", "Germany". */
@@ -5391,7 +5424,8 @@ function warPlan(on: string, target = -1) {
   const s = game();
   const f = previewDeclare(s, on);
   const n = s.nations[on];
-  if (!f || !n || !s.human) return { ok: false, name: '', lead: '', friends: '', lines: [] as string[] };
+  // (The Japan playtest's finding 8: a fallen country, or one already at war with him, says so.)
+  if (!f || !n || !s.human) { const why = whyNotDeclare(s, on) ?? ''; return { ok: false, name: n ? theName(s, on) : '', lead: why, friends: '', lines: why ? [why] : [] as string[] }; }
   const mine = bloc(s.nations[s.human]);
   const blocOf = (b: 'allies' | 'axis'): string => (b === 'axis' ? 'the Axis' : 'the Allies');
   const The = upFirst(theName(s, on));
@@ -6781,7 +6815,8 @@ function briefing() {
   const count = (n: number, one: string, many: string): string => `${num(n)} ${n === 1 ? one : many}`;
   // What answers to him.
   const mine = s.corps.filter((c) => !c.dead && c.nat === me.id);
-  const places = new Set(mine.filter((c) => c.kind !== 'fort').map((c) => c.reg)).size;
+  // (Counted as YOUR FORCES counts its armies, every province where his corps stand: the playtest's finding 13.)
+  const places = new Set(mine.map((c) => c.reg)).size;
   const divs = mine.reduce((n, c) => n + c.divs, 0);
   const ships = s.fleets.filter((f) => f.nat === me.id).reduce((n, f) => n + f.ships.bb + f.ships.cv + f.ships.ca + f.ships.dd + f.ships.ss, 0);
   const planes = s.airFleets.filter((f) => f.nat === me.id).reduce((n, f) => n + f.ftr + f.bmr, 0);
@@ -6832,7 +6867,7 @@ function briefing() {
     const first = friends[0];
     cards.push({
       region: first.capital >= 0 ? first.capital : cap, zoom: 0.5, turn: 10, title: 'YOUR ALLIES',
-      text: `${cap1(listOf(friends.slice(0, 4).map((n) => theName(s, n.id))))} ${friends.length === 1 ? 'stands' : 'stand'} with you${friends.length > 4 ? `, and ${friends.length - 4} more` : ''}. ${cap1(theName(s, first.id))} is the strongest of them, with ${count(fieldArmy(s, first.id), 'division', 'divisions')}.`,
+      text: `${cap1(listOf(friends.slice(0, 4).map((n) => theName(s, n.id))))} ${friends.length === 1 ? 'stands' : 'stand'} with you${friends.length > 4 ? `, and ${friends.length - 4} more` : ''}${friends.length === 1 ? `, with ${count(fieldArmy(s, first.id), 'division', 'divisions')}.` : `. ${cap1(theName(s, first.id))} is the strongest of them, with ${count(fieldArmy(s, first.id), 'division', 'divisions')}.`}`, // (one ally: no "strongest of them", the playtest's finding 12)
     });
   } else if (foes.length) {
     cards.push({ region: cap, zoom: 0.62, turn: 0, title: 'YOU STAND ALONE', text: 'No country fights beside you. DIPLOMACY shows where every neutral stands, and which of them might be won over.' });
@@ -8798,7 +8833,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     ok = !!done;
     note = done
       ? `The ${name} sails ${seaWhere(s.seas[done.zone]?.name ?? 'sea')}, and its aircraft will strike ${s.regions[r]?.name ?? 'the harbour'} with this month's air war.`
-      : (strikeHarbours(s, id, () => true).find((h) => h.region === r)?.why ?? 'It cannot strike that harbour now.');
+      : (strikeHarbours(s, id, () => true).find((h) => h.region === r)?.why ?? whyNotCarrierStrike(s, id, r) ?? 'It cannot strike that harbour now.');
     return { ok, note, fly, flies, open: `fleet:${part[1]}`, view: view() };
   }
   if (part[0] === 'fleetbookbase') {
@@ -9713,7 +9748,8 @@ function storesOf(s: Game) {
   const book = (bk: typeof v.oil, word: string) => {
     const months = Number.isFinite(bk.months) ? Math.max(0, Math.floor(bk.months)) : -1;
     const lines = [
-      `${word}: ${amount(bk.stock)} in the depots, which hold ${amount(bk.cap)}.`,
+      // (The depots hold some months of the month's use, so their size moves with it: the Japan playtest's finding 14.)
+      `${word}: ${amount(bk.stock)} in the depots, which hold ${amount(bk.cap)} at this month's rate of use.`,
       `Comes in each month: ${amount(bk.made)}.`,
       ...bk.income.filter((l) => Math.abs(l.amount) >= 0.05).map((l) => `   ${l.label}: ${amount(l.amount)}${l.note ? ` (${l.note})` : ''}`),
       // (A sea lane whose shipping the game does not count says so, in the stores page's own words: resources.ts NOT_COUNTED.)
@@ -9767,12 +9803,14 @@ function diplomacy() {
   const powers = all.filter((n) => n.atWar.length || n.fellOn)
     .sort((a, b) => (b.alive ? 1 : 0) - (a.alive ? 1 : 0) || b.armyPeak - a.armyPeak)
     .map((n) => ({
-      nat: n.id, name: n.name, alive: n.alive, divs: n.alive ? fieldArmy(s, n.id) : 0,
+      nat: n.id, name: n.name, alive: n.alive, divs: n.alive ? Math.round(fieldArmy(s, n.id) * 10) / 10 : 0, // (to a tenth: the playtest's finding 15)
       will: n.alive ? Math.max(0, Math.min(1, 1 - collapseScore(s, n.id) / n.resilience)) : 0,
       side: n.id === me.id ? 'own' : atWar(s, me.id, n.id) ? 'enemy' : allied(s, me.id, n.id) ? 'ally' : 'other',
       // (Ruling 201, point 4: a fallen great power's own card closes with the line that the war goes on, while it does.)
       note: n.alive ? `At war with ${listOf(n.atWar.map((x) => theName(s, x)))}` : `Fell in ${turnToDate(n.fellOn!.turn).label}: asked ${theName(s, n.fellOn!.to)} for terms${((on) => (on ? `. ${on.news}` : ''))(warGoesOn(s, n.id))}`,
-      war: can.has(n.id),
+      // ('war' is whether war can be declared on it, as the 3D reads it; 'atWar' and 'canDeclare' say each plainly: the
+      // Japan playtest's finding 15.)
+      war: can.has(n.id), canDeclare: can.has(n.id), atWar: atWar(s, me.id, n.id),
       // (Version 65) Its general staff as the player knows it: its character, what it is doing in a sentence, and
       // whether a main effort of its is aimed at the player or his allies, with the place it is aimed at.
       staff: (() => {
