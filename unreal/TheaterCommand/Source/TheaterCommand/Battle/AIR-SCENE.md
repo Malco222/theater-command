@@ -2618,3 +2618,73 @@ with what they send (nothing of it is in any recording today, so every golden st
    Stuka and Sturmovik strikes: the panel lines and glazing close to, the Stuka in green over light blue with her wing
    crosses on the wing, the airscrews turning on their own engines, the engines' fires where the engines are; frame
    times against the off run.
+101. **B-17 paint sheen and the silver Mustang, on today's paint** (release 2 pass 3, 15 December 2026, branch air3/metal;
+   pass 2's design of 26 and 27 November, p2/ce, ported by hand; Brian, 26 November: "make the new ones work", and of
+   the Mustang, 27 November: "it should be shiny silver", "metalic"). Every aircraft was drawn in one flat ink (0.9
+   rough, 0.15 specular), so bare metal read as pale grey paint and nothing caught the sky. Two rows, shipped ON:
+   `flyB17Sheen` ("B-17 paint sheen"; `-TheaterAirB17Sheen` / `-TheaterAirNoB17Sheen`; with the Finer B-17) and
+   `flyMustangMetal` ("Silver Mustang"; `-TheaterAirMustangMetal` / `-TheaterAirNoMustangMetal`). Battle/AirSheen carries
+   a point's own finish (gloss, metal) in the mesh's first texture coordinate (Carry: U how far below 0.9 her roughness
+   is, V her metal) and the new material M_AirPaint (Tools/build_content.py, build_map_surface(air=True): M_MapSurface's
+   own nodes, worn paint and all) turns it into roughness, specular and metal by AirSheen::Law; U = V = 0 is the ink's
+   own numbers exactly, so a marking, an earned colour or any other aircraft is drawn as before. The B-17's finish is
+   pass 2's sheen file, Content/Data/AirSkin/B17Fine-sheen.json, unchanged: made for B17Fine.json as it is but for the
+   shade lists baked in since (air_metal_test checks the bytes), metal on her true fittings alone (steel, blade, line,
+   engine, exhaust, gunmetal, hub, head; the art director, 27 November 00:16Z), her coat satin (39, floored at 0.45),
+   her glass glinting; the glare guard puts her back to the flat ink where a sun under 15 to 30 degrees would mirror in
+   her skin (no sand: the art director, 22 November). The Mustang's is her own file, Content/Models/MustangBare.json
+   (Tools/mustang_bare.py from the air rules thread's issue-13 file, the art director's pick: E0E3E5, gloss 25 to 35,
+   bare skin metal 100, her black paint satin and no metal; her own floor 0.25 and no glare guard, AirSheen::BareTune),
+   drawn in place of Mustang.json (ModelFor, key `|bare`) from the month her dated file's "natural metal, black bands"
+   scheme stands (April 1944, the historian's date in her file: the USAAF dropped factory camouflage early in 1944), in every
+   month with the campaign's one look (Brian named her coat himself). What changed from pass 2 for today's paint: pass
+   2 laid both on its worn overlay (flyB17Skin), which today's tree does not have; today's worn paint is flyPlaneWorn's
+   (the near meshes' ink) and the corner shade flyPlaneShade's (baked into every file, laid on its colour by the
+   miniatures). So each finish has two inks, her own mesh's with the worn paint as SkinInk has it and her far copies'
+   without, as PlaneInk (InkFor); the finish takes the same baked shade only to make a nook's sheen shallower
+   (AirLooks::ShadeKept under Carry's square root), never her colour again (one ink a plane, no double darkening); the
+   Mustang's old contact shade, which pass 2 multiplied into her colour, is gone (Tools/plane_shade.py baked hers as
+   every file's), and her 1,819 rivets, seams and lines on her black paint take that black's own paint so they stay black.
+   M_AirPaint missing or older than the build (its sentinels SheenEdge 20 and FillEdition 1, read and never set): all
+   three rows of items 101 and 102 off, said once. Development words: `-TheaterAirB17SheenInk=` and
+   `-TheaterAirMustangMetalInk=gain,floor,spec,metal,glare,graze,metalfrom` (each optional; 0.32 the art director's
+   fall-back Mustang floor if she sparkles). Not given a finish: every other aircraft, and every matt coat (a night
+   coat stays matt: nothing carries a finish but these two files). The cloud tests: air_metal_test (M1 to M6, M8, M9),
+   air_metal_grid with air_metal_material.py (M_AirPaint's nodes against the law, 30,720 cases). Cost: none a frame
+   beyond M_AirPaint's few more sums than M_MapSurface; the texture coordinate rides the meshes the aircraft have.
+   Unreal-only: AirBattle.cpp and .h, AirBattleState.h, AirBattleUnitColours.inl, LandLive.cpp, Release2Ship.cpp; the
+   Mac's content build makes M_AirPaint. Look for: a B-17 close in sun, her wing tops and back with a faint cool sheen
+   that moves as she turns, her glass glinting, no sand on her with a low sun ahead; the Mustangs bright silver mirroring
+   the blue above and the white deck below, black bands and anti-glare panel satin, no sparkle at 300 m.
+102. **Light from the sky and the cloud below on aircraft** (release 2 pass 3, 15 December 2026, branch air3/metal;
+   Brian's Mac pictures of 15 December: the B-17s' sides turned from the sun read 22 to 28 of 255, nearly black, over a
+   bright deck under a blue sky, where her sunlit fin is a true olive (131,121,90)). Cause: an aircraft was lit by the
+   sun, the sky light's capture (its lower half laid once, SkyLowerOnce, and hardly reaching the aircraft on the Mac) and
+   the UnderLight, a lamp straight up that lights only faces turned down; a side square to neither got almost nothing.
+   Row `flySkyFill` ("Light from the sky and the cloud below on aircraft"; `-TheaterAirSkyFill` /
+   `-TheaterAirNoSkyFill`; shipped ON). On, every aircraft ink is on M_AirPaint (PlaneInk and PlaneWornInk too, at
+   nothing carried their own look) and its emissive adds the light of the two halves of the world round her (AirSheen::
+   FillOf and FillLaw): the sky above, FillSky, a clear high sky's blue-white at 0.10 of the light the sun gives a face
+   square to it (by the day's sky light where the eye is, WeatherSky); the deck, sea or ground below, FillBelow, the
+   UnderLight's own light and tones moved into the fill (0.23 over the dark sea to 0.67 over a whole sunlit deck,
+   WeatherBounce), the UnderLight then dark. A face gets lerp(below, sky, (1 + up) / 2) of her paint's colour: a belly
+   exactly what the UnderLight gave it (the art director's targets on a1acb552's frames), a side half of each, a back
+   mostly sky; a face square to the sun holds half of it back (FillSun's alpha, SunHold 0.5) so the sunlit side stays
+   as passed; bare metal gives back no colour of its own but mirrors the same two halves by where the eye's way
+   reflects, 2 (N.E) N - E (FillMirror 1), which is what makes the Mustang silver rather than grey. By night nothing.
+   Over Bremen's deck the shaded side gets 0.087 of the sun's light: picture 2's 26 of 255 is about 46 (air_metal_test
+   M7, from the picture's own exposure through her sunlit fin). Sources: the sky's light on a level face at a
+   moderate sun is 6 to 14 % of the direct beam's (the ASHRAE clear-sky model's sky factor C, 0.058 in January to 0.136
+   in July, at the ground; less at bomber height, where the sky is darker, so 0.10 is not low); the tops of a
+   stratocumulus deck give back 60 to 80 % of the sun (cloud albedo, any meteorology text), so the light from below is
+   if anything brighter than the UnderLight the art director set, which this keeps; wartime photographs of B-17s over
+   cloud show the shaded side's olive and its markings plainly. Development word `-TheaterAirSkyFill=strength,sky,
+   below,sunhold,mirror` (1, 0.10, 1, 0.5, 1; strength 0 to 3, sky 0 to 1, below 0 to 3, sunhold 0 to 1, mirror 0 to
+   2): `-TheaterAirSkyFill=1.5` lifts every shaded side by half again for a still. Cost: no new light (the UnderLight is
+   switched off, one directional light fewer on lighting channel 1), a dozen sums in the aircraft's pixel shader and
+   two vector parameters set only when the day's light where the eye is moves. Off: the UnderLight and every ink as
+   before, to the byte. The cloud tests: air_metal_test M7 and M9, air_metal_material.py. Unreal-only: AirBattle.cpp
+   (Open, LightTheBattle, SkyFillSet, SheenSunSet, AirRowsRead), AirBattle.h, AirBattleState.h, LandLive.cpp,
+   Release2Ship.cpp; M_AirPaint. Look for: the same three views as Brian's pictures, the shaded sides olive with their
+   star and number readable, the bellies over the deck as before, the sunlit sides as before; over the sea under cloud
+   the sides darker and bluer; at night as before.

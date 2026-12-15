@@ -270,6 +270,18 @@ namespace
 		// FLandLive::Start passes it over; the air battle reads it once as it starts (AAirBattle::PlanesFineRead), at most
 		// -TheaterAirPlanesFineNear=N (8) of their close-up shapes made a battle; never sent to the land rules.)
 		{ TEXT("flyPlanesFine"), TEXT("Finer bombers and attack aircraft"), TEXT("The He 111, the Stuka, the Sturmovik and the plain twin-engined bomber that stands in for a country's own are drawn from the modeller's newer, finer models: their panel lines, rivets, cockpits and engines close to, in their own paint, in the air battles and in the land battle's air strikes. Off: today's simpler four."), TEXT("TheaterAirNoPlanesFine"), false, TEXT("TheaterAirPlanesFine") },
+		// (The aircraft's own finish and the sky's light on them, 15 December 2026, release 2 pass 3: AIR-SCENE.md items 101
+		// and 102, Battle/AirSheen.h. Looks only: nothing the rules count reads them. Their keys begin "fly" only so that
+		// FLandLive::Start passes them over; the air battle reads each once a battle; none is ever sent to the land rules.)
+		// - flyB17Sheen: the finer B-17's paint its own finish a point on M_AirPaint (pass 2's design, ported): a cool satin
+		//   sheen on her wing tops and back, glinting glass, metal on her true fittings alone; never sand at a low sun.
+		{ TEXT("flyB17Sheen"), TEXT("B-17 paint sheen"), TEXT("In the battle in the air, the finer B-17's paint has the faint satin sheen of real service paint on her wing tops and back, her glass glints and her bare fittings shine like metal; with a low sun ahead she keeps her flat paint. Off: her paint flat all over."), TEXT("TheaterAirNoB17Sheen"), false, TEXT("TheaterAirB17Sheen") },
+		// - flyMustangMetal: the Mustang drawn from her bare metal file (MustangBare.json), polished aluminium that mirrors
+		//   the sky, her black bands and anti-glare paint satin, from the month her natural metal scheme stands.
+		{ TEXT("flyMustangMetal"), TEXT("Silver Mustang"), TEXT("In the battle in the air, the Mustang flies in bare polished aluminium that mirrors the sky and the cloud below, with her black bands and anti-glare panel in paint. Off: every Mustang as before."), TEXT("TheaterAirNoMustangMetal"), false, TEXT("TheaterAirMustangMetal") },
+		// - flySkyFill: every aircraft lit on its shaded side by the sky above and the deck, sea or ground below (the
+		//   light thrown up from below moved into it, so a belly is lit as before and a side now too).
+		{ TEXT("flySkyFill"), TEXT("Light from the sky and the cloud below on aircraft"), TEXT("In the battle in the air, the side of an aircraft turned from the sun is lit by the blue sky above it and the bright cloud, sea or ground below it, as it is in wartime photographs, so its paint still shows. Off: the side turned from the sun nearly black."), TEXT("TheaterAirNoSkyFill"), false, TEXT("TheaterAirSkyFill") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the

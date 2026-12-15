@@ -26,6 +26,7 @@ class UDecalComponent;
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
 namespace AirShow { struct Fx; struct Shape; struct Group; struct PlaneOut; }
+namespace AirSheen { struct Sheen; struct OwnFinish; struct FillTune; } // (Battle/AirSheen.h: the rows flyB17Sheen, flyMustangMetal, flySkyFill)
 class USceneComponent;
 class USkyLightComponent;
 class USoundAttenuation;
@@ -615,6 +616,45 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> PlaneWornInk;
 	/** The ink of an aircraft's own mesh: PlaneWornInk with its row on, else PlaneInk. */
 	UMaterialInstanceDynamic* SkinInk() const { return PlaneWornInk ? PlaneWornInk.Get() : PlaneInk.Get(); }
+	/** The rows "flyB17Sheen" and "flyMustangMetal" (Battle/AirSheen.h, AIR-SCENE.md item 101): the finer B-17's and the
+	 * silver Mustang's own finish on M_AirPaint, carried in their shapes' first texture coordinate. Each ink is her own
+	 * mesh's (with flyPlaneWorn's worn paint as SkinInk has it) and her far copies' (without, as PlaneInk); all four null
+	 * with their row off, when every aircraft keeps the inks above. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SheenInk;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> SheenCopyInk;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> BareInk;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> BareCopyInk;
+	/** The B-17's sheen and the Mustang's bare metal as read for this run (B17SheenRead, MustangMetalRead; kept for the
+	 * run): null with their row off. */
+	const AirSheen::Sheen* SheenNow = nullptr;
+	const AirSheen::OwnFinish* BareNow = nullptr;
+	/** The month (year x 12 + month - 1) from which a Mustang flies in bare metal (her file's "natural metal" scheme,
+	 * April 1944; -1 none): with the row on, before it she keeps her olive drab (the campaign's one look aside). */
+	int32 BareFromMonth = -1;
+	/** The ink for an aircraft's shape (its key, AirParts' ShapeFor): her own mesh's (bCopies false) or her far copies'.
+	 * A shape made with the B-17's sheen ("|sheen") takes SheenInk, a MustangBare shape BareInk; every other SkinInk()
+	 * or PlaneInk, as before. */
+	UMaterialInterface* InkFor(const FString& Shape, bool bCopies) const;
+	/** The B-17's glare guard's sun, and the fill's sun (FillSun), on every M_AirPaint ink: the way to the sun as the key
+	 * light was just aimed (after HideTheTable and LayDeckShade). Nothing with all three rows off. */
+	void SheenSunSet();
+	/** The row "flySkyFill" (AIR-SCENE.md item 102): every aircraft ink on M_AirPaint with the light of the sky above and
+	 * the cloud, sea or ground below on her (AirSheen::FillOf), set by LightTheBattle as the day's light where the eye is
+	 * changes; the UnderLight is then dark (its light is in the fill). AirInks lists every M_AirPaint ink made. */
+	TArray<UMaterialInstanceDynamic*> AirInks() const;
+	void SkyFillSet(double UnderScale);
+	/** The fill's numbers for this run (AirSheen::FillTune; -TheaterAirSkyFill=), read with the row. */
+	double FillStrength = 1.0, FillSkyShare = 0.10, FillBelowShare = 1.0, FillSunHold = 0.5, FillMirror = 1.0;
+	/** The fill last set on the inks (none yet this battle: below 0), and its sky's green last told the log. */
+	FLinearColor FillSkyWas = FLinearColor(-1.0f, -1.0f, -1.0f), FillBelowWas = FLinearColor(-1.0f, -1.0f, -1.0f);
+	float FillLogged = -1.0f;
+	/** Whether PlaneInk and PlaneWornInk are themselves M_AirPaint's (the row flySkyFill on: every aircraft is lit
+	 * alike), not M_MapSurface's. */
+	bool bPlaneInksAir = false;
 	/** The aircraft's paint's roughness and specular (PlaneInk's), for what is painted on it. */
 	float PaintRoughness = 0.9f;
 	float PaintSpecular = 0.15f;
@@ -1136,6 +1176,11 @@ private:
 	/** The Battle rules card's "Finer B-17" (rule "b17Fine"), read once as a battle begins into its state's B17FineOn and
 	 * the flight core's AirShow::SetFineB17; off when the file is not in the build. */
 	void B17FineRead();
+	/** The Battle rules card's "B-17 paint sheen" (rule "flyB17Sheen", with the Finer B-17) and "Silver Mustang" (rule
+	 * "flyMustangMetal"), read once as a battle begins, after B17FineRead and before any shape is made, into SheenNow,
+	 * BareNow and its state's B17SheenOn and MustangMetalOn (Battle/AirSheen.h). */
+	void B17SheenRead();
+	void MustangMetalRead();
 	/** The most close-up shapes of the finer B-17 a battle makes (-TheaterAirB17FineNear=N, 8 unless asked), and whether
 	 * this aircraft may go to its close-up shape now: any aircraft but a finer B-17, one whose close-up shape is made,
 	 * or one while fewer than the most are made. */

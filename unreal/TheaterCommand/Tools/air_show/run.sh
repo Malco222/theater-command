@@ -573,5 +573,24 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
   "$HERE/air_planes_fine_test.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_planes_fine_test"
 "$OUT/air_planes_fine_test" "$ROOT/Content/Models" "$SRC" || STATUS=1
+# ---- The aircraft's own finish and the sky's light on them (release 2 pass 3, 15 December 2026; AIR-SCENE.md items 101
+# and 102; the Battle rules card's flyB17Sheen, flyMustangMetal and flySkyFill, Battle/AirSheen). air_metal_test: the
+# B-17's sheen file hers, the law, her fittings alone metal, the silver Mustang's file against the art director's
+# rulings, the fill's light, M_AirPaint's parameters and the game's side from its source; air_metal_grid with
+# air_metal_material.py: M_AirPaint's own nodes run on plain numbers against the law, case for case. Built with clang++
+# too where it is (the Mac's compiler, -Wshadow -Werror). ----
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_metal_test.cpp" "$SRC/Battle/AirSheen.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" \
+  -o "$OUT/air_metal_test"
+"$OUT/air_metal_test" "$ROOT/Content" "$SRC" "$ROOT/Tools/build_content.py" || STATUS=1
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_metal_grid.cpp" "$SRC/Battle/AirSheen.cpp" "$SRC/Battle/LandJson.cpp" -o "$OUT/air_metal_grid"
+"$OUT/air_metal_grid" > "$OUT/air_metal_grid.txt" || STATUS=1
+python3 -I -B "$HERE/air_metal_material.py" "$ROOT/Tools/build_content.py" "$OUT/air_metal_grid.txt" || STATUS=1
+if command -v clang++ > /dev/null 2>&1; then
+  clang++ ${AIR_SHOW_FLAGS:-} -std=c++20 -O1 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_metal_test.cpp" "$SRC/Battle/AirSheen.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" \
+    -o "$OUT/air_metal_test_clang" && echo "pass: air_metal_test and Battle/AirSheen build with clang++ -Wshadow -Werror" || { echo "FAIL: air_metal_test with clang++"; STATUS=1; }
+fi
 echo "tracks in $OUT"
 exit $STATUS
