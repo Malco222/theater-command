@@ -5279,7 +5279,8 @@ function airTitle(r: AirReport): string {
   // (City defences, the switch on: the harbour by the news's name, "Raid on the harbour of the Cotentin", keeping
   // harbourOf's "Pearl Harbor"; off, as the Play line's 1.5.2 shipped it, the place with its article. The UI director,
   // 26 Nov 2026 05:44Z, 3.)
-  if (r.mission === 'harbour') return cityDefences(g) ? `Raid on ${harbourOf(placeName(r.place))}` : `Raid on the harbour of ${placeName(r.place)}`;
+  if (r.mission === 'harbour' && cityDefences(g)) return `Raid on ${harbourOf(placeName(r.place))}`;
+  if (r.mission === 'harbour') return `Raid on the harbour of ${placeName(r.place)}`;
   if (r.mission === 'town') return `Bombing of the defences of ${placeName(r.region >= 0 ? townName(g.regions[r.region]) : r.place)}`;
   return r.mission === 'superiority' ? `The sky over ${placeName(r.place)}` : r.mission === 'bomb' ? `Bombing of ${placeName(r.place)}` : r.mission === 'night' ? `Night raids on ${placeName(r.place)}` : r.mission === 'ground' ? `Raid on the troops at ${placeName(r.place)}` : r.mission === 'line' ? `Bombing of the line at ${placeName(r.place)}` : `Air strikes, ${g.seas[r.zone]?.name ?? r.place.replace(/^the /, '')}`;
 }
@@ -6328,6 +6329,9 @@ function myAir(): AirFleet | null {
 
 function missionText(f: AirFleet): string {
   const where = f.mission === 'strike' ? (g.seas[f.target] ? seaWhat(g.seas[f.target].name) : 'the sea') : f.mission === 'fleet' ? `the ${g.fleets.find((x) => x.id === f.target)?.name ?? 'fleet'}` : g.regions[f.target]?.name ?? '';
+  // (City defences, the switch on: "raiding the harbour of the Cotentin", as the report's title, keeping harbourOf's
+  // "Pearl Harbor"; off, the switch below, as the Play line's 1.5.2 shipped it.)
+  if (f.mission === 'harbour' && cityDefences(g)) return `raiding ${harbourOf(placeName(where))}`;
   switch (f.mission) {
     case 'support': return 'supporting the armies and defending its sky';
     case 'rest': return 'resting and refitting';
@@ -6338,9 +6342,7 @@ function missionText(f: AirFleet): string {
     case 'ground': return `raiding the troops at ${placeName(where)}`;
     case 'line': return `bombing the fieldworks at ${placeName(where)}`;
     case 'fleet': return `striking ${where}`;
-    // (City defences, the switch on: "raiding the harbour of the Cotentin", as the report's title, keeping harbourOf's
-    // "Pearl Harbor"; off, as the Play line's 1.5.2 shipped it.)
-    case 'harbour': return cityDefences(g) ? `raiding ${harbourOf(placeName(where))}` : `raiding the harbour of ${placeName(where)}`;
+    case 'harbour': return `raiding the harbour of ${placeName(where)}`;
     case 'town': return `bombing the defences of ${placeName(g.regions[f.target] ? townName(g.regions[f.target]) : where)}`;
     case 'airfield': return `bombing the airfield at ${where}`;
     case 'seapatrol': return `patrolling ${g.seas[f.target] ? seaWhat(g.seas[f.target].name) : 'the sea'} against submarines`;

@@ -725,8 +725,12 @@ describe('one raid names its place one way under city defences (the UI director,
   // with its article by placeName and placeOwns; the rules line's off forms were bare. The on forms are the rules line's.)
   it('the browser\'s report title, order line and old order card take the article under the switch as the rules line gave it, and off as the Play line shipped it (ui/main.ts)', () => {
     const lines = page.split('\n').map((l) => l.trim());
-    expect(lines).toContain("if (r.mission === 'harbour') return cityDefences(g) ? `Raid on ${harbourOf(placeName(r.place))}` : `Raid on the harbour of ${placeName(r.place)}`;");
-    expect(lines).toContain("case 'harbour': return cityDefences(g) ? `raiding ${harbourOf(placeName(where))}` : `raiding the harbour of ${placeName(where)}`;");
+    // (Each form on a line of its own, the switch-on line first, so that the Play line's own two lines stand in the
+    // page whole, as tests/air-words-152.test.ts reads them.)
+    expect(lines).toContain("if (r.mission === 'harbour' && cityDefences(g)) return `Raid on ${harbourOf(placeName(r.place))}`;");
+    expect(lines).toContain("if (r.mission === 'harbour') return `Raid on the harbour of ${placeName(r.place)}`;");
+    expect(lines).toContain("if (f.mission === 'harbour' && cityDefences(g)) return `raiding ${harbourOf(placeName(where))}`;");
+    expect(lines).toContain("case 'harbour': return `raiding the harbour of ${placeName(where)}`;");
     const card = page.slice(page.indexOf('function airPlanCard('), page.indexOf('\n}\n', page.indexOf('function airPlanCard(')));
     expect(card).toContain("of ${esc(cityDefences(g) ? theWords(`${place}'s`, 'of ') : placeOwns(place))} output for a month: ");
     expect(card).toContain("cutting the railway through ${esc(cityDefences(g) ? theWords(place, 'through ') : placeName(place))}, which stays cut");
