@@ -37,6 +37,7 @@ import { PRODUCTION, corpsName } from '../../../src/campaign/economy';
 import { ARSENAL } from '../../../src/campaign/arsenal';
 import { STACK, type Corps, type Game, type Kind, type Region } from '../../../src/campaign/types';
 import { landTicket } from '../../../src/battle/land/ticket';
+import { kitYear } from '../../../src/campaign/tech';
 import { staffOnly } from '../../../src/battle/land/offered';
 import { foundAirFleet } from '../../../src/campaign/air';
 import { riverBetween } from '../../../src/campaign/rivers';
@@ -516,11 +517,15 @@ export function customLook(raw: CustomSpec) {
     hist: 4,
     attempt: 0,
   };
-  const designYears: Record<string, number> = {};
+  const designYears: Record<string, number> = {}, kitYears: Record<string, number> = {};
   for (const [nat, s] of [[box.attNat, box.spec.role === 'att' ? box.spec.me : box.spec.them], [box.defNat, box.spec.role === 'att' ? box.spec.them : box.spec.me]] as const) {
     designYears[nat] = KITS[Math.max(0, Math.min(3, (s.kit ?? 3) - 1))].year;
+    // (each army its own kit, the Battle rules card's ownkit: each side's kit year by its own kit's research, read as a
+    // campaign battle's is, never the newer side's for both)
+    const k = kitYear(box.g, nat);
+    if (k) kitYears[nat] = k;
   }
-  return { ticket, live: { fog: false, seen: [], designYears }, custom: { place: box.spec.place, region: box.target.id, turn: box.g.turn } };
+  return { ticket, live: { fog: false, seen: [], designYears, kitYears }, custom: { place: box.spec.place, region: box.target.id, turn: box.g.turn } };
 }
 
 /**

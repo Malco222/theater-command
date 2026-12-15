@@ -116,6 +116,25 @@ export function armourYear(g: Game, nat: string): number | null {
   return 1939 + Math.floor((Math.max(1, g.turn + Math.round(n.lab.clock.armour - n.lab.months)) + 7) / 12);
 }
 
+/**
+ * The year of a nation's kit by its own research alone, never the calendar (the land field's "Each army fights with its
+ * own kit", the Battle rules card's ownkit; the land playtest's ODDS-1 and ODDS-2). Under the grand campaign's technology,
+ * from the tank rows it has done: none 1939, Medium tanks 1942, Heavy tanks 1943, Late-war armour 1944 (armourYear's
+ * steps, with the Late-war armour row standing where armourYear reads the calendar once Heavy tanks are done). In a
+ * history campaign, from its armour branch's own clock (the designs it has reached, as armourYear reckons them with one
+ * team, without the month). Null where it keeps none.
+ */
+export function kitYear(g: Game, nat: string): number | null {
+  const n = g.nations[nat];
+  if (!n?.alive) return null;
+  if (techRules(g)) {
+    const done = n.tech?.done ?? TECH.start[nat] ?? [];
+    return done.includes('latetanks') ? 1944 : done.includes('heavies') ? 1943 : done.includes('mediums') ? 1942 : 1939;
+  }
+  if (!n.lab) return null;
+  return 1939 + Math.floor((Math.max(1, Math.round(n.lab.clock.armour) + 1) + 7) / 12);
+}
+
 export const techById = (id: string): Tech | undefined => BY_ID[id];
 
 // ---- Ships' guns, proximity shells and damage control (ruling 240) -----------------------------------

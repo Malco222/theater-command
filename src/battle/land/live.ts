@@ -500,6 +500,15 @@ export interface LiveOpts {
   seen?: number[];
   designYears?: Record<string, number>;
   /**
+   * Each army fights with its own kit (release 2, the Battle rules card's "ownkit"; ODDS-1, ODDS-2, GROUND-16): the
+   * field's reads that went by the battle's month or the army's flag go by each side's own kit year (sim.ownkit). Off
+   * unless true. 'kitYears': each nation's kit year by its own research, never the calendar (the campaign's
+   * tech.ts kitYear; a battle of your own's kit), else its designYears; a nation in neither, as in a set piece, fights
+   * by the battle's own year.
+   */
+  ownkit?: boolean;
+  kitYears?: Record<string, number>;
+  /**
    * A campaign battle's sky over the field (looks only), where the 3D game or the campaign knows the place on the earth:
    * the cloud, the sun's latitude and longitude and the hour. Left out, ticketSky draws one from the ticket's weather and
    * seed; a set piece keeps its own.
@@ -598,6 +607,8 @@ export class LiveBattle {
     this.skyOf = opts.sky ?? ticketSky(opts.wet === false ? { ...ticket, weather: undefined } : ticket);
     // (sniper teams need hiding on, as the night patrol does: with it off no team is made and the field is as it was)
     const sim = (this.sim = new LandBattle(opts.snipers === true && opts.hide !== false ? withSnipers(ticket) : ticket));
+    // (each army its own kit: before any block's model is read)
+    if (opts.ownkit === true) { sim.ownkit = true; sim.ownYears = { ...(opts.kitYears ?? opts.designYears ?? {}) }; }
     this.steppe = piece?.open === 'steppe' ? openSteppe(sim.field, ticket.seed) : null;
     if (this.steppe) for (const u of sim.units) u.cover = groundAt(sim.field, u.x, u.y);
     // (every block, those of corps still coming up from next door too: neighbours join the fight, release 2)

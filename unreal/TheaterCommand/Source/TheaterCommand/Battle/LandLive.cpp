@@ -494,6 +494,13 @@ namespace
 		// -TheaterLandRuleStand turns it on for a run. The two rows above do nothing without it (the same ruling: the
 		// bridge and live.ts read all three). Key, name and line: mine until the UI director names them.)
 		{ TEXT("stand"), TEXT("Units keep their stand"), TEXT("A unit sent to attack closes to good range, stops and fights from there, and moves up again only when its enemy has drawn well back. Off: it asks itself every moment whether it is close enough, so with its enemy right at the edge of range it stops, turns to fight, turns back and steps on, over and over, and rocks on the spot, as before. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoStand"), false, TEXT("TheaterLandRuleStand") },
+		// (Each army fights with its own kit, release 2: the land playtest of 15 December 2026, ODDS-1, ODDS-2 and
+		// GROUND-16. Off, a battle's tanks, radios, telephones, foot anti-tank weapons, patrols and hedge cutters go by the
+		// battle's month and by the flag on the hull, so the same two armies with the same kit win or lose by the calendar
+		// and by their nation. On, each side's kit year comes from its own research (the rules' sim.ownkit, fed the
+		// bridge's kitYears), and every flag reads one table for radios, telephones, patrols and foot anti-tank weapons.
+		// It is NOT looks only: it changes results. ON in release 2; -TheaterLandNoOwnKit turns it off for a run.)
+		{ TEXT("ownkit"), TEXT("Each army fights with its own kit"), TEXT("Each side's tanks, radios, field telephones, anti-tank weapons and hedge cutters come from its own research, so two armies with the same kit fight alike whatever the month or the flag. Off: they go by the battle's month and the army's nation, as before. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoOwnKit"), false, TEXT("TheaterLandRuleOwnKit") },
 		// (Sniper teams, release 2: Brian, 25 November 16:07Z, "should we add snipers? how would that impact the battle?",
 		// then "yes". The rules' LAND.snipers: each side's foot gives its army's share of its power to a few sniper teams,
 		// so the card's odds stand; they change how a battle goes, so this row waits for the design director's ruling and

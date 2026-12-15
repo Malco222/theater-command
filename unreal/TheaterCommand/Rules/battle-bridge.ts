@@ -509,7 +509,7 @@ import { GROUNDS, type LandPlace } from '../../../src/battle/land/field';
 import { cardKnows, fieldBill, landTicket, pursuitLine } from '../../../src/battle/land/ticket';
 import { LandBattle, type Gate, type Hedge } from '../../../src/battle/land/sim';
 import { calFor } from '../../../src/battle/land/shells';
-import { armourYear } from '../../../src/campaign/tech';
+import { armourYear, kitYear } from '../../../src/campaign/tech';
 import { staffOnly } from '../../../src/battle/land/offered';
 import { LAND, MOTION, type Kind } from '../../../src/battle/land/rules';
 import type { LandUnit } from '../../../src/battle/land/units';
@@ -689,15 +689,18 @@ const RUSH = 4;
  * the card's fog where it did not know the defence (b453), the corps it identified (b476(3)), each side's armour design
  * year (armourYear: looks only, the shells a tank is drawn firing).
  */
-export function liveOf(g: Game, t: FieldTicket<LandPlace>, look: { exact: boolean } | null): { fog: boolean; seen: number[]; designYears: Record<string, number> } {
+export function liveOf(g: Game, t: FieldTicket<LandPlace>, look: { exact: boolean } | null): { fog: boolean; seen: number[]; designYears: Record<string, number>; kitYears: Record<string, number> } {
   const fog = !!look && !look.exact;
-  const designYears: Record<string, number> = {};
+  const designYears: Record<string, number> = {}, kitYears: Record<string, number> = {};
   // (every nation with a force on the field: an ally's corps fights in its own nation's tanks)
   for (const nat of new Set([t.att.nat, t.def.nat, ...t.att.forces.map((f) => f.nat), ...t.def.forces.map((f) => f.nat)])) {
     const y = armourYear(g, nat);
     if (y) designYears[nat] = y;
+    // (each army its own kit, the Battle rules card's ownkit: its kit's year by its own research, never the calendar)
+    const k = kitYear(g, nat);
+    if (k) kitYears[nat] = k;
   }
-  return { fog, seen: fog ? [...cardKnows(g, t)] : [], designYears };
+  return { fog, seen: fog ? [...cardKnows(g, t)] : [], designYears, kitYears };
 }
 
 export function battleCalls(h: BattleHooks) {

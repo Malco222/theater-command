@@ -16,7 +16,7 @@ import { BEND, buildField, coverAt, diggable, FIELD, groundAt, GROUNDS, heightAt
 import { crewFor } from './crews';
 import { calFor, CRATER, REACH, SHELLS_FROM } from './shells';
 import { LAND, MOTION, bearerShare, gunsOf, killedShare, reachOf, smokeMeans, type Kind, type Motion, type SmokeMeans } from './rules';
-import { ARMOUR, armourWeight, faceOfAspect, vehicleOf, type ArmourFace } from './armour';
+import { ARMOUR, armourWeight, faceOfAspect, kitVehicleOf, vehicleOf, type ArmourFace } from './armour';
 import { turnToDate } from '../../core/ticket';
 import { patrolSize } from './rules';
 import { armyNames, bendAt, deploy, joinBlocks, makeBlocks, wetUnder, type LandOrder, type LandUnit } from './units';
@@ -489,6 +489,22 @@ export class LandBattle implements BattleSim<LandUnit> {
    * below is read.
    */
   phones = false;
+  /**
+   * Each army fights with its own kit (release 2, the Battle rules card's "ownkit"; the land playtest of 15 December
+   * 2026, ODDS-1, ODDS-2 and GROUND-16; Brian's standing rule: outcomes come from what is on the field, never the calendar
+   * or the flag). Every read of the field that went by the battle's month or by the army's flag goes by the side's own
+   * kit year instead (kitYear): the model its tank and gun blocks fight as (armour.ts kitVehicleOf) and their guns'
+   * hollow-charge round, the radio's wait, the telephones' lines and their fallback, the night patrol's size, the foot's
+   * own anti-tank weapon and the hedge cutters; one table for every army where it was one a flag (LAND.radio.own,
+   * LAND.phones.own, LAND.overrun.own, the '_' rows). Off unless the battle is opened with it: off, the field is today's
+   * to the byte.
+   */
+  ownkit = false;
+  /**
+   * Each nation's kit year (ownkit): its research's (a campaign battle's, tech.ts kitYear) or its kit's (a battle of your
+   * own), as the bridge passes it. A nation not in it, as in a set piece, fights by the battle's own year.
+   */
+  ownYears: Record<string, number> = {};
   /** The defence's wires (field telephone lines), laid as the clock starts, numbered from 1. Empty while the switch is off. */
   readonly wires: Wire[] = [];
   /** Every line cut, every lineman sent, and every order that waited for a down wire, in order. Empty while the switch is off. */
@@ -1179,7 +1195,17 @@ export class LandBattle implements BattleSim<LandUnit> {
 
   /** Whether this block carries hedge cutters: the switch on, a tank block, from LAND.cutters.from, on a field with hedges. */
   cutterOf(u: LandUnit): boolean {
-    return this.cutters && u.kind === 'arm' && this.ticket.turn >= LAND.cutters.from && this.hedges.length > 0;
+    return this.cutters && u.kind === 'arm' && this.cuttersDue(u) && this.hedges.length > 0;
+  }
+
+  /** The hedge cutters have come: from LAND.cutters.from; with each army its own kit (ownkit), with its kit of that year. */
+  private cuttersDue(u: LandUnit): boolean {
+    return this.ownkit ? this.kitYear(u) >= turnToDate(LAND.cutters.from).year : this.ticket.turn >= LAND.cutters.from;
+  }
+
+  /** The year a block's kit is of (ownkit): its nation's kit year where the battle carries one, else the battle's own. */
+  kitYear(u: LandUnit): number {
+    return this.ownYears[u.nat] ?? turnToDate(this.ticket.turn).year;
   }
 
   /**
@@ -1190,7 +1216,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (!this.cutters) return 'Your tanks carry no hedge cutters.';
     if (!fighting(u) || u.kind === 'fort') return 'It is out of the fight.';
     if (u.kind !== 'arm') return 'Only tanks carry hedge cutters.';
-    if (this.ticket.turn < LAND.cutters.from) return 'Hedge cutters come in July 1944.';
+    if (!this.cuttersDue(u)) return this.ownkit ? 'Hedge cutters come with the 1944 kit.' : 'Hedge cutters come in July 1944.';
     if (!this.hedges.length) return 'There are no hedges on this field.';
     if (x === undefined && y === undefined) return null;
     const px = Number(x), py = Number(y);
@@ -1509,7 +1535,11 @@ export class LandBattle implements BattleSim<LandUnit> {
   wireDown(u: LandUnit): boolean { const w = this.wireOf(u); return !!w && w.cut >= w.lines; }
 
   /** How orders go to this block while its wire is down: its army's fallback in the battle's year (LAND.phones.fallback). */
-  fallbackOf(u: LandUnit): PhoneFallback { return phoneFallback(u.nat, turnToDate(this.ticket.turn).year); }
+  fallbackOf(u: LandUnit): PhoneFallback {
+    // (each army its own kit: one table for every army, by its kit's year)
+    if (this.ownkit) return LAND.phones.own.find(([to]) => this.kitYear(u) <= to)?.[1] ?? 'runner';
+    return phoneFallback(u.nat, turnToDate(this.ticket.turn).year);
+  }
 
   /**
    * How long an order to this block waits while its wire is down, battle seconds: the wireless, LAND.radio's wait as the
@@ -1537,7 +1567,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     const hq = this.phonesHq();
     for (const u of this.units) {
       if (u.side !== 'def' || !live(u)) continue;
-      const w: Wire = { id: this.wires.length + 1, side: u.side, unit: u.id, hq, lines: phoneLines(u.nat), cut: 0, out: null };
+      const w: Wire = { id: this.wires.length + 1, side: u.side, unit: u.id, hq, lines: this.ownkit ? LAND.phones.lines._ : phoneLines(u.nat), cut: 0, out: null };
       this.wires.push(w);
       this.wireBy.set(u.id, w);
     }
@@ -2274,7 +2304,7 @@ export class LandBattle implements BattleSim<LandUnit> {
 
   /** The tank or gun model a block fights with in this battle's month, where the sheet knows it: null for the rest. */
   vehicle(u: LandUnit): string | null {
-    if (!this.models.has(u.id)) this.models.set(u.id, u.team ? null : vehicleOf(u.kind, u.nat, this.ticket.turn));
+    if (!this.models.has(u.id)) this.models.set(u.id, u.team ? null : this.ownkit ? kitVehicleOf(u.kind, u.nat, this.kitYear(u)) : vehicleOf(u.kind, u.nat, this.ticket.turn));
     return this.models.get(u.id)!;
   }
 
@@ -2306,7 +2336,7 @@ export class LandBattle implements BattleSim<LandUnit> {
   /** What a blow from u on tank block t weighs for t's armour on that face at that range (1 at par); null where unknown. */
   armourAt(u: LandUnit, t: LandUnit, face: ArmourFace, range: number): number | null {
     const s = this.vehicle(u), v = this.vehicle(t);
-    return s && v ? armourWeight(s, v, face, range, this.ticket.turn, LAND.armour.lo, LAND.armour.hi) : null;
+    return s && v ? armourWeight(s, v, face, range, this.ticket.turn, LAND.armour.lo, LAND.armour.hi, this.ownkit ? this.kitYear(u) : undefined) : null;
   }
 
   // ---- Hidden in the woods (release 2; Brian, 22 November 04:18Z; LAND.hide) -------------------------------------
@@ -2656,8 +2686,9 @@ export class LandBattle implements BattleSim<LandUnit> {
    * nation and year; a tank block's as its model's share with a set, the rest as its foot.
    */
   radioOf(u: LandUnit): number {
-    const year = turnToDate(this.ticket.turn).year;
-    const foot = (LAND.radio.nations[u.nat] ?? []).find(([to]) => year <= to)?.[1] ?? 1;
+    // (each army its own kit: one table for every army, by its kit's year)
+    const year = this.ownkit ? this.kitYear(u) : turnToDate(this.ticket.turn).year;
+    const foot = (this.ownkit ? LAND.radio.own : LAND.radio.nations[u.nat] ?? []).find(([to]) => year <= to)?.[1] ?? 1;
     if (u.kind !== 'arm') return foot;
     const m = this.vehicle(u), r = m ? ARMOUR.models[m]?.radio : undefined;
     return r === undefined ? foot : r + (1 - r) * foot;
@@ -2811,7 +2842,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     const found = rng.next() < P.found, caught = rng.next() < P.caught;
     // The defence's most forward hidden post: the one nearest the attack's start, ties by id.
     const post = this.units.filter((u) => u.side === foe && live(u) && u.hid).sort((a, b) => a.y - b.y || a.id - b.id)[0];
-    const men = patrolSize(by.nat);
+    const men = this.ownkit ? LAND.patrol.size._ : patrolSize(by.nat);
     const r1 = (v: number): number => Math.round(v * 10) / 10;
     // Where it went: to the post it found, else to the enemy block nearest it; caught, it was caught there.
     // Never toward a post still hidden: the drawn walk and its flares would show where it lies (only blocks the attack can see).
@@ -3231,6 +3262,8 @@ export class LandBattle implements BattleSim<LandUnit> {
   private ownAntiTank(u: LandUnit): boolean {
     // ("Units decide": what its corps carries, where the campaign says; else the history start's, by its army and month)
     if (u.kit?.at !== undefined) return u.kit.at;
+    // (each army its own kit: its kit's year against one year for every army, never its flag or the battle's month)
+    if (this.ownkit) return this.kitYear(u) >= LAND.overrun.own;
     const O = LAND.overrun, d = turnToDate(this.ticket.turn), when = d.year + d.month / 12;
     const nat = O.commonwealth.includes(u.nat) ? 'UK' : u.nat;
     return (O.at[nat] ?? []).some(([from, to]) => when >= from && when < to);
