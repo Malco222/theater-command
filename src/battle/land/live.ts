@@ -341,6 +341,13 @@ export interface LiveOpts {
    */
   pierce?: boolean;
   /**
+   * Line of sight (release 2, a real rule; the land playtest's AI-5, AI-6, GROUND-1, GROUND-2 and GROUND-14; the rules'
+   * sim.sight, LAND.los): a block strikes straight only at what it can see past hedges, woods, houses and rises, fire
+   * from far back only at what its side's observers see; a man lining a hedge bank is covered from fire across it; and
+   * with hiding on a block quiet in cover hides again. Off unless true.
+   */
+  sight?: boolean;
+  /**
    * Men who leave the field are seen leaving (release 2, looks only; Brian, 25 November 17:11Z: "some soldiers freeze
    * and then disapear"; Drill.exits): routing men run on past the field's edge, and the men of a block that has left
    * the fight stay in the feed, marked `lv`, until each is past his own edge. Off unless true.
@@ -648,6 +655,7 @@ export class LiveBattle {
     if (opts.blast === true) sim.blast = true;
     if (opts.escort === true) sim.escort = true;
     if (opts.pierce === true) sim.pierce = true;
+    if (opts.sight === true) sim.sight = true;
     if (opts.trucks === true) sim.trucks = true;
     if (opts.patrol !== false && opts.hide !== false) sim.patrol = true;
     const tanksSeen: Record<string, number> = { att: 0, def: 0 };

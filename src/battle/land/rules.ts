@@ -154,6 +154,39 @@ export const LAND = {
     staff: { blocks: 2, ahead: 400, back: 100, across: 200 },
   },
   /**
+   * Line of sight (release 2; the land playtest's AI-6 and GROUND-1, 15 December 2026: "the rules have no line of
+   * sight"; LandBattle.sight, sight.ts). Off unless the battle is opened with it. A block strikes straight only at an
+   * enemy block it can see, front to front, along any of three lines (the middles', and either flank's, each end 'flank'
+   * of its half width out), asked once every 'every' seconds for each pair. A line is shut by:
+   * - a hedge line the 3D game handed over (hedgerow, lane bank, garden hedge, wall; whether or not the bocage row is
+   *   on) more than LAND.hide.hedge.near metres beyond either block's own ground, standing higher than the line there
+   *   ('hedge', metres over the ground: a Norman bank and hedge 3 to 4 m, LandField.cpp's own; a garden hedge a man's
+   *   height, a knob; a wall 1.3 to 1.9 m, LandField.cpp's AddWall, so a tank sees over a wall a man lies behind);
+   * - more than LAND.hide.forest metres of woods (in forest a man sees no further: the hidden block's hold, and a sniper
+   *   team's edge, LAND.snipers.edge);
+   * - more than 'built' metres of houses (buildings and industry; suburb's half, its houses standing apart; a knob: two
+   *   cells, a street's houses either side);
+   * - the ground above the line anywhere between, each end's eye 'eye' metres over its own ground (by how it moves:
+   *   a man kneeling to fire, a tank's sights, a gun's layer; knobs), on the heights as the 3D game draws them (a
+   *   river's bed 2 m under its lowest bank: LandField.cpp's mend; the rules' own heights lay it at sea level less 2 m).
+   * Fire from far back (not direct: guns beyond their close range, mortar teams) falls on what a block of its side
+   * within 'far' metres sees (its observers; the guns' own reach, LAND.reach.art), or, while its side's aircraft are
+   * over the field, on a block not in woods or houses. A block on an attack order that cannot see its target walks on
+   * at it until it can. A blow struck straight across a hedge the target lines (within its own ground and
+   * LAND.hide.hedge.near of its middle) takes the better of its ground's cover and the hedge's: 'bank', the ground in
+   * LAND.cover whose figure it gives (an earth bank and hedge, or a lane's bank, as woods; a wall as rock; a garden
+   * hedge as rough); men and guns only, never from the air. With hiding on, a block in cover that has gone 'calm'
+   * seconds unstruck and not firing, with no enemy within 'clear' metres, hides again (AI-5; a sniper team's slip,
+   * LAND.snipers.slip's secs and clear). The card prices none of it (b418): it is the field's own.
+   */
+  los: {
+    every: 1, step: 12.5, flank: 0.6, far: 1500, built: 50,
+    eye: { foot: 1.5, wheels: 2.0, tracks: 2.3, guns: 1.2, fixed: 1.0 } as Record<Motion, number>,
+    hedge: { hedgerow: 3.5, bank: 3.5, garden: 1.8, wall: 1.6 } as Record<string, number>,
+    bank: { hedgerow: 'woods', bank: 'woods', garden: 'rough', wall: 'rock' } as Record<string, Ground>,
+    calm: 30, clear: 150,
+  },
+  /**
    * Night patrol (release 2; Brian, 22 November 17:33Z: "lets do all three but make it where we can toggle it off if
    * someone doesnt want it"; the design director, 18:36Z, Q6 to Q8; LandBattle.patrol): off unless the battle is opened
    * with it, and it needs hiding on (LAND.hide): with hiding off nothing is hidden to find, so no patrol goes out and
