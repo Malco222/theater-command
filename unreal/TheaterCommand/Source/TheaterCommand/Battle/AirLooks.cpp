@@ -345,4 +345,141 @@ namespace AirLooks
 		}
 		return Result;
 	}
+
+	// ---- flyPropFilm ----------------------------------------------------------------------------------------------
+
+	double BladeCover(double R, int Blades)
+	{
+		const double Share = std::max(1, Blades) / 3.0;
+		if (R <= CoverRings[0] || R >= 1.0) return 0.0;
+		if (R >= CoverRings[9]) return std::min(0.9, Share * CoverOfThree[9] * (1.0 - R) / (1.0 - CoverRings[9]));
+		size_t K = 1;
+		while (K < 9 && R > CoverRings[K]) ++K;
+		const double T = (R - CoverRings[K - 1]) / (CoverRings[K] - CoverRings[K - 1]);
+		return std::min(0.9, Share * (CoverOfThree[K - 1] + (CoverOfThree[K] - CoverOfThree[K - 1]) * T));
+	}
+
+	double FilmSweep(double Off)
+	{
+		const double Turned = Off - std::floor(Off);
+		const double From = std::min(Turned, 1.0 - Turned);
+		const double Bump = From < FilmSweepHalf ? 0.5 * (1.0 + std::cos(3.14159265358979323846 * From / FilmSweepHalf)) : 0.0;
+		return FilmSweepLow + (FilmSweepHigh - FilmSweepLow) * Bump;
+	}
+
+	double FilmAlpha(double R, double Off, int Blades)
+	{
+		const double Cover = std::min(0.95, BladeCover(R, Blades) * FilmSweep(Off));
+		return std::min(FilmMost, 1.0 - std::pow(1.0 - Cover, FilmGamma));
+	}
+
+	AirScrew::DiscMade MakeFilmDisc(double Radius, int Blades, const unsigned char* Tip, double Strength)
+	{
+		AirScrew::DiscMade Out;
+		const double Strong = std::clamp(Strength, 0.0, FilmStrengthMost);
+		const int Round = FilmRound;
+		const int Many = std::max(1, Blades);
+		// (the tips' paint made linear, as the aircraft's own ink makes it and as AirScrew::MakeTipArcs does)
+		unsigned char Ink[3] = { FilmRgb[0], FilmRgb[1], FilmRgb[2] };
+		if (Tip)
+		{
+			for (int C = 0; C < 3; ++C) Ink[C] = Byte(255.0 * std::pow(Tip[C] / 255.0, 2.2));
+		}
+		const int BodyCount = static_cast<int>(sizeof(FilmRings) / sizeof(FilmRings[0]));
+		const int TipCount = static_cast<int>(sizeof(FilmTipRings) / sizeof(FilmTipRings[0]));
+		for (int Ring = 0; Ring < BodyCount + TipCount; ++Ring)
+		{
+			const bool bTipRing = Ring >= BodyCount;
+			const double R = bTipRing ? FilmTipRings[Ring - BodyCount] : FilmRings[Ring];
+			for (int K = 0; K < Round; ++K)
+			{
+				const double A = TwoPi * K / Round;
+				Out.Points.push_back({ 0.0, std::sin(A) * Radius * R, std::cos(A) * Radius * R });
+				// (a sweep's middle where a blade was half way through the frame: a share Off of the way on from it)
+				const double Turned = A * Many / TwoPi;
+				const double Off = Turned - std::floor(Turned);
+				double Alpha = 0.0;
+				if (Ring > 0 && !(bTipRing && Ring == BodyCount + TipCount - 1))
+				{
+					if (bTipRing && Tip)
+					{
+						const double Cover = std::min(0.95, BladeCover(R, Blades) * FilmSweep(Off) * FilmTipLift);
+						Alpha = std::min(FilmMost, 1.0 - std::pow(1.0 - Cover, FilmGamma));
+					}
+					else
+					{
+						Alpha = FilmAlpha(R, Off, Blades);
+					}
+				}
+				const unsigned char* Rgb = bTipRing && Tip ? Ink : FilmRgb;
+				Out.Red.push_back(Rgb[0]);
+				Out.Green.push_back(Rgb[1]);
+				Out.Blue.push_back(Rgb[2]);
+				Out.Alpha.push_back(Byte(255.0 * std::min(FilmStrongMost, Alpha * Strong)));
+			}
+		}
+		// (its front faces, then its back ones: the veil's rings, then the tips'; none between the two at FilmTipRings[0])
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			for (int Ring = 0; Ring + 1 < BodyCount + TipCount; ++Ring)
+			{
+				if (Ring == BodyCount - 1) continue;
+				for (int K = 0; K < Round; ++K)
+				{
+					const int A = Ring * Round + K, B = Ring * Round + (K + 1) % Round, C = A + Round, D = B + Round;
+					if (Side == 0) Out.Triangles.insert(Out.Triangles.end(), { A, B, D, A, D, C });
+					else Out.Triangles.insert(Out.Triangles.end(), { A, D, B, A, C, D });
+				}
+			}
+			if (Side == 0) Out.Front = Out.Triangles.size();
+		}
+		return Out;
+	}
+
+	Coloured MakeFeathered(double Radius, int Blades, const unsigned char* Tip)
+	{
+		Coloured Out;
+		// (AirBattle.cpp's still blades: from 0.12 of the radius, broad at the root, fined to the tip; cut where the tips'
+		// paint begins, on the straight edge between 0.8 and the tip, so the outline is the one it was)
+		const double Cut = 0.12 + (0.07 - 0.12) * (FeatherTipFrom - 0.8) / 0.2;
+		const double Steps[5] = { 0.12, 0.45, 0.8, FeatherTipFrom, 1.0 };
+		const double Chords[5] = { 0.15, 0.16, 0.12, Cut, 0.07 };
+		const int Many = std::max(1, Blades);
+		for (int Blade = 0; Blade < Many; ++Blade)
+		{
+			const double A = TwoPi * Blade / Many;
+			const Vec3 Along{ 0.0, std::sin(A), std::cos(A) };
+			const Vec3 Across{ 0.0, std::cos(A), -std::sin(A) };
+			// (the chord along the shaft, then the thin face in the disc's plane)
+			for (int Face = 0; Face < 2; ++Face)
+			{
+				const Vec3 Wide = Face == 0 ? Vec3{ 1.0, 0.0, 0.0 } : Mul(Across, 0.3);
+				const Vec3 Facing = Face == 0 ? Across : Vec3{ 1.0, 0.0, 0.0 };
+				// (two pieces: the blade to the cut in its grey, then the tip in the tips' paint, each its own points)
+				for (int Piece = 0; Piece < 2; ++Piece)
+				{
+					const int From = Piece == 0 ? 0 : 3, To = Piece == 0 ? 3 : 4;
+					const unsigned char* Rgb = Piece == 1 && Tip ? Tip : FeatherRgb;
+					const int First = Out.Count();
+					for (int K = From; K <= To; ++K)
+					{
+						for (int Side = 0; Side < 2; ++Side)
+						{
+							const Vec3 P = Add(Mul(Along, Radius * Steps[K]), Mul(Wide, Radius * Chords[K] * (Side == 0 ? -0.5 : 0.5)));
+							Out.Points.insert(Out.Points.end(), { P.X, P.Y, P.Z });
+							Out.Normals.insert(Out.Normals.end(), { Facing.X, Facing.Y, Facing.Z });
+							Out.Rgb.insert(Out.Rgb.end(), { Rgb[0], Rgb[1], Rgb[2] });
+						}
+					}
+					for (int K = 0; K < To - From; ++K)
+					{
+						const int P0 = First + K * 2, P1 = P0 + 1, P2 = P0 + 2, P3 = P0 + 3;
+						Out.Triangles.insert(Out.Triangles.end(), { P0, P1, P3, P0, P3, P2 });
+						Out.Triangles.insert(Out.Triangles.end(), { P0, P3, P1, P0, P2, P3 });
+					}
+				}
+			}
+		}
+		return Out;
+	}
 }

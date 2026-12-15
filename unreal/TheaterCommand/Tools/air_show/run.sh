@@ -430,6 +430,21 @@ if [ "${AIR_LOOKS_PICTURES:-}" = "1" ]; then
 else
   "$OUT/air_looks_test" "$SRC" "$ROOT/Content" || STATUS=1
 fi
+# ---- Close airscrews as film shows them (15 December 2026, release 2 pass 2 item 3: Brian's "close airscrews look
+# frozen", bremen-b17-10-dead-engine; the Battle rules card's flyPropFilm, Battle/AirLooks.h). air_prop_film_test: every
+# model's blades' cover, the film disc's veil, sweeps and tips, what is drawn each frame at 27, 30, 40 and 48 fps over
+# the overcast, the blue sky and the sea, the feathered blades with their tips, and the game's side read from its source
+# (off: every line of before, each once). AIR_PROP_FILM_PICTURES=1 for the frame sheets, the strobe chart and the finer
+# B-17 before and after in $OUT/propfilm (Tools/air_show/air_prop_film_pictures.py; needs PIL). ----
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_prop_film_test.cpp" "$SRC/Battle/AirLooks.cpp" "$SRC/Battle/AirScrew.cpp" -o "$OUT/air_prop_film_test"
+if [ "${AIR_PROP_FILM_PICTURES:-}" = "1" ]; then
+  mkdir -p "$OUT/propfilm"
+  "$OUT/air_prop_film_test" "$SRC" "$ROOT/Content" "$OUT/propfilm" || STATUS=1
+  python3 "$HERE/air_prop_film_pictures.py" "$OUT/propfilm" || STATUS=1
+else
+  "$OUT/air_prop_film_test" "$SRC" "$ROOT/Content" || STATUS=1
+fi
 # ---- The camera's rows (11 December 2026, the camera helper, branch air/camera: Brian's items 13, 14, 15 and 25; the
 # Battle rules card's flyPaceEase, flyNoStall, flyFollowKeep, flyClimbShot and flyLockOn, Battle/AirBattleCamera.cpp).
 # air_camera_test flies their plain C++ (AirDesk's PaceEase, KeepRide, NearestSquadron, GoneWords, Flyover::BeginClimb,
@@ -478,5 +493,54 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
   "$HERE/air_ace_fall_probe.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_ace_fall_probe"
 "$OUT/air_ace_fall_probe" "$ROOT"/Content/Data/AirBattles/*.json || STATUS=1
+# ---- (pass 2 of air-fix-1211, boxprops, branch air2/boxprops: Brian's Mac pictures of 11 December 2026, item 2,
+# bombrun-08-t24s, on Bremen's bomb run "two B-17s drawn inside each other"; the Battle rules card's "Bombers never drawn
+# through one another", row flyBoxApart, AirShow::Show::SetBoxApart, AIR-SCENE.md item 94.) air_box_apart_test flies each
+# recording as the game does, every row as shipped and the bomb run's eye moving the show's eye, and every frame measures
+# each two bombers' airframes skin to skin (their far meshes, at their attitudes): with the row on, none closer than 25
+# feet (half the B-17 Pilot Training Manual's 50), flying or falling, on the recording's dice and others, at a Mac's
+# uneven frames, at 30 and 60 frames a second and at x4. With it off (AIR_APART_ROW=0, as Brian's Play build flew) each
+# recording must FAIL, or the gate no longer sees what it mends: Bremen a falling B-17 through the one ahead of her, Oahu
+# Kates through each other in their line and turning for home, Midway Dauntlesses joining through each other and a
+# glider through one flying. Then the row's Unreal side from its source; the tight box's gates with it on (the box as
+# tight as it was: air_tight_box_test, AIR_BOX_APART=1); and the show's own checks over each recording given with it on
+# and every row as shipped (AIR_SHOW_BOX_APART=1; reports and tracks in $OUT/box-apart). ----
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_box_apart_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_box_apart_test"
+mkdir -p "$OUT/box-apart"
+for R in bremen-b17 oahu midway-fleet; do
+  for P in "mac 0" "mac 1" "mac 2" "mac 3" "mac 4" "30 5" "60 6" "mac 7 4"; do
+    BA="$OUT/box-apart/$R-${P// /-}.txt"
+    if "$OUT/air_box_apart_test" "$ROOT/Content/Data/AirBattles/$R.json" $P > "$BA"; then
+      echo "pass: with flyBoxApart on, no two of $R's bombers' airframes within 25 ft of each other ($P)"
+    else
+      echo "FAIL: with flyBoxApart on, two of $R's bombers' airframes within 25 ft of each other ($P; $BA):"
+      grep "FAIL" "$BA" || true
+      STATUS=1
+    fi
+  done
+  BA="$OUT/box-apart/$R-row-off.txt"
+  if AIR_APART_ROW=0 "$OUT/air_box_apart_test" "$ROOT/Content/Data/AirBattles/$R.json" mac > "$BA"; then
+    echo "FAIL: with flyBoxApart off (AIR_APART_ROW=0), no two of $R's bombers met: the gate no longer sees the Play build's fault ($BA)"
+    STATUS=1
+  else
+    echo "pass: with flyBoxApart off, $R's bombers are drawn inside each other as the Play build drew them ($(grep -c '^FAIL' "$BA") of the gate's two checks fail)"
+  fi
+done
+"$OUT/air_box_apart_test" --source "$SRC" || STATUS=1
+AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 AIR_BOX_APART=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 1 1 > "$OUT/box-apart/tight-bremen-b17.txt" || { echo "FAIL: with flyBoxApart on, Bremen's tight box ($OUT/box-apart/tight-bremen-b17.txt)"; STATUS=1; }
+AIR_BOX_CLOSE=1 AIR_STRAG_FALL=1 AIR_BOX_APART=1 "$OUT/air_tight_box_test" "$ROOT/Content/Data/AirBattles/oahu.json" 1 1 > "$OUT/box-apart/tight-oahu.txt" || { echo "FAIL: with flyBoxApart on, Oahu's tight box ($OUT/box-apart/tight-oahu.txt)"; STATUS=1; }
+echo "with flyBoxApart on, the tight box's gates: $(grep -c '^ *pass' "$OUT/box-apart/tight-bremen-b17.txt") passed over Bremen, $(grep -c '^ *pass' "$OUT/box-apart/tight-oahu.txt") over Oahu"
+for F in "$@"; do
+  if AIR_SHOW_BOX_APART=1 AIR_SHOW_TIGHT_BOX=1 AIR_SHOW_BOX_CLOSE=1 AIR_SHOW_STRAG_FALL=1 AIR_SHOW_ESCORT_OVER=1 AIR_SHOW_BOMB_RUN=1 AIR_SHOW_FLAK_HITS=1 AIR_SHOW_FALL_LOOKS=1 AIR_SHOW_PILOTS=1 AIR_SHOW_B17_FINE=1 \
+       "$OUT/air_show_test" "$F" "$OUT/box-apart" > "$OUT/box-apart/$(basename "$F" .json).txt"; then
+    echo "pass: with flyBoxApart and every row as shipped on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with flyBoxApart and every row as shipped on, the show over $(basename "$F") ($OUT/box-apart/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/box-apart/$(basename "$F" .json).txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS

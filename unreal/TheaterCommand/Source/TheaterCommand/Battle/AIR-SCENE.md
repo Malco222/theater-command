@@ -1103,6 +1103,14 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    trail as dark and lumpy as a near one, never pale at its head, and no jump as a fighter trailing smoke closes from
    2 km to 1 km; a far gun's dashes reading as fire, not as a line drawn on the screen. To turn either off, set its
    `trails_on` or `guns_on` to 0 in battle-fx.json (and tools/battle-fx/fx.json, its source).
+   Ships' far guns (Brian's Pearl Harbor picture 06b, 11 December 2026: a long cream slab over a ship at anchor's
+   deck, out past her bow toward the aircraft): a far gun's dash is carried with the gun, so a ship's stayed where it
+   was laid, and was laid again every 0.2 s; each mount kept one solid bar about 100 m long at gun-deck height for as
+   long as she fired. Now a far gun slower than 30 m/s (`guns_still_below_mps`: a ship, or a gun on the ground) flies
+   its own tracers instead (one in its row's `tracer_every`; no flash, smoke or hose, as before), no more than 600
+   alight at once (`guns_still_most`; the guns farthest from the eye go without first); aircraft keep their dashes.
+   Look for: from low over the water at Pearl, and at Midway, strings of separate sparks leaving a far ship toward the
+   aircraft and burning out, never a bar lying over her deck. `guns_still_below_mps` 0 brings the old dashes back.
 46. **A named ace's name under his cockpit, and a German's bars on his rudder** (Brian's named aces, release 2; the
    modeller's tally.name on every fighter, battle-models/air-next/ACES.md, after the art director's pass of 19:47Z 22
    November). Over his kill rows, on the line the modeller laid under the port cockpit sill: his rank short as his nation
@@ -2220,6 +2228,33 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    other aircraft carries no mark and is drawn as before. Test: air_prop_blur_test's "the blade marks mend" (the marks
    found before the row's test, the tips' paint inside it; fails on the old lines). The Mac's still to judge it: a close
    B-17 at the P48 nose-art eye, engines turning, no still red disc anywhere on her.
+95. **Close airscrews as film shows them** (release 2 pass 2 item 3, 15 December 2026, branch air2/props; Brian's Mac
+   still bremen-b17-10-dead-engine: a near B-17 with an engine out reads as frozen, as if every airscrew were stopped).
+   What the still shows: the only blades seen are the dead engines' (the log names engine 2; the Bremen record often
+   loses 2 and 3 together), AirParts::BladesOf's still blades, opaque near-black and sharp, which is right for a stopped,
+   feathered engine; the running engines' near discs (flyPropSoft's grey 46 at alpha 0.07 with thin 0.45 arcs) do not
+   show at all on the bright overcast under them (the eye was over the deck, 900 to 2,000 m, so the discs are drawn
+   after the clouds: their ink, not their sort). With no turning disc beside them, the still blades make the aircraft
+   look stopped. Row `flyPropFilm` ("Close airscrews as film shows them"; `-TheaterAirPropFilm`, `-TheaterAirNoPropFilm`;
+   a block of its own after `flyMarkFit` on the card; shipped ON in Release2Ship.cpp; looks only). On, each near
+   airscrew's disc is AirLooks::MakeFilmDisc in place of flyPropSoft's, DiscOf's or flyPropSpin's, and flyPropBlur's tip
+   arcs are not laid over it: a see-through veil as dark as the blades cover each ring (AirLooks::BladeCover, the
+   model's own blades measured, 39 of 39 within 0.02) through a print's contrast (FilmGamma 1.5), never over 0.36;
+   three soft sweeps, 0.8 to 1.6 times it in a raised cosine, where two blades' smears overlap in one frame (a 180 degree
+   shutter at 24 fps is open 1/48 s, and at 1,125 to 1,294 rpm her airscrew turns about 150 degrees in it, more than its
+   120 degree spacing); its tips' paint a ring (made linear for M_Highlight); no edge anywhere (the steepest step 0.055
+   between points 6 degrees apart, the soft disc's 0.19). It turns at the scene's ScrewTurns, 1.9 a second, as film's
+   strobe does: 22.8, 17.1 and 14.25 degrees a frame at 30, 40 and 48 fps, where the true turn, 125 to 260 degrees a
+   frame, would jump or freeze. A stopped, feathered engine's still blades are AirLooks::MakeFeathered: BladesOf's blades
+   point for point, cut at 0.934 of the radius so the tips wear their paint (the finer B-17's yellow), still and sharp.
+   The shapes, the far copies (past 300 m) and the dead, windmilling engines' slower turn are untouched. Development
+   word `-TheaterAirPropFilmStrength=` (1; 0 to 2.5, never past 0.9) darkens or lightens the veil for the Mac's eye.
+   The cloud test: Tools/air_show/air_prop_film_test.cpp in run.sh (AIR_PROP_FILM_PICTURES=1: the frame sheet, the
+   strobe chart and the finer B-17 before and after, Tools/air_show/air_prop_film_pictures.py). Unreal-only:
+   AirBattle.cpp (PropFilmOn, PlaneNear's disc and still blades, DrawSky's sort), AirBattle.h, AirBattleState.h,
+   LandLive.cpp, Release2Ship.cpp. Look for on the Mac: the dead-engine still again (the running engines a grey veil
+   with soft sweeps and a yellow ring, the stopped one's blades still with yellow tips, nothing near black), the
+   meeting over the overcast, a bomb run over blue sky, a Midway or Oahu fighter close; with the row off as before.
 64. **Oil and fuel at the hit, and contrails** (release 2; Brian, 26 November 2026: more of a film's dramatic detail in the
    battles). The scene side of two of the effects kit's air parts (the effects thread's fe0997e89, on its line
    d1e18fa5f: AirHit's Part, kit row `air_hit.spurt`; VapourMove and VapourStop, kit row `air_vapour`; both off in the
@@ -2378,3 +2413,99 @@ with what they send (nothing of it is in any recording today, so every golden st
   (air_ace_fall_probe in run.sh, which gives an ace to every fighter group of each recording: Bremen, Oahu and Midway,
   where two of the nine groups' first aircraft fell for a common pilot's loss before). Look for, with flyAces on in a
   campaign raid against a group with a record: his marks never go down with an aircraft unless the dispatch names him.
+94. **Bombers never drawn through one another** (release 2, pass 2; Brian's Mac pictures of 11 December 2026, item 2,
+   bombrun-08-t24s: on Bremen's bomb run "two B-17s drawn inside each other", wings and tails through each other). The
+   boxprops helper's work (branch air2/boxprops; its NOTES.md in the air-fix-1211 notes, p2-boxprops). One row of the
+   Battle rules card, **Bombers never drawn through one another** (`flyBoxApart`; `-TheaterAirBoxApart` /
+   `-TheaterAirNoBoxApart`; AirShow::Show::SetBoxApart), a block of its own after `flyEscortOver`, off on the card and
+   shipped ON (Release2Ship.cpp); read once as a battle opens (AirBattle.cpp BoxApartRead, after FormationSay in
+   BeginReplay and BeginLiveCall), never sent to the land rules. Looks only: who is lost, when and where, and every
+   count of the battle stay the rules'. One log line as a battle opens, only with it on ("Air battle: "Bombers never
+   drawn through one another" (flyBoxApart) on: ...").
+   How it was measured (Tools/air_show/air_box_apart_test): each recording played as AAirBattle::Tick plays it, every
+   row as shipped, the slower pace, the bomb run's eye moving the show's eye, at a Mac's uneven frames (38 to 45 a
+   second, a hitch now and then); every frame each two bombers' airframes skin to skin, each her model's far mesh at her
+   heading, pitch and bank. The gate: none closer than 25 feet, flying or falling, half the 50 feet of wingtip and tail
+   clearance the B-17 pilot was taught (Pilot Training Manual for the Flying Fortress, HQ AAF 1943), the flights 75
+   feet over and under (303rd BG SOP, 15 October 1944) as item 81's box lays them. With the row off, on each
+   recording's own dice: Bremen a falling B-17 through the one ahead of her, 1.7 m (on 18 of the show's 30 dice, 24
+   such meetings, and on two of them two stragglers within 25 ft for 5 s and more); Oahu 9 meetings, 2,357 frames
+   through each other; Midway 9 and a glider through one flying. The causes, and with the row on:
+   - **A bomber going down still flying** (burning, gliding on dead engines, her pilots hit, a flamer, her tail gone)
+     was given at once the speed her way down asks of her height left: from the box's 85 m/s to 120 to 141 in two or
+     three seconds at the box's own height, through the bombers ahead (Bremen's: her tail gone, 124 m/s). Now she is
+     never faster than her speed as she fell out with what the height she has lost gives (v squared = v0 squared + 2gh;
+     PilotFall, Craft::FallZ0 and FallV0): a bomber going down has no power to spare. And she is eased out of the way
+     of each bomber still flying that she would come within ApartM (40 ft) of in ApartLookS (3 air s), her sink and
+     turn flown on as they are going, no faster than ApartMost (FallAside). Never another's way down: a collision is
+     the battle's own ("collide", "struck").
+   - **Two stragglers** dropping back came to one place behind and below the box, or crossed in height through each
+     other: a straggler's place and the place she is eased to are kept StragApartM (60 ft) clear of every bomber of her
+     side in her place and of every straggler who fell out before her, given way before she comes to it, never up (on
+     her dead engines she could not climb), no faster than StragAsideMost (8 m/s) (StragAside, StragGiveWay).
+   - **A torpedo box** going abreast for its run kept the places it had before it let down, and its aircraft crossed
+     the line to theirs through the others: its places are given across the line in the order its aircraft fly. Once
+     all of it is off its run its places are given again across it in the order its aircraft now fly (Band::bHomeLaid),
+     and the whole box goes round for home the one way most of its places ask (Band::HomeWay): turning for a place
+     behind her each by the nearer way round, two side by side had turned into each other.
+   - **A bomber flying off her place** (a dive bomber joining her box or moving up in it, a place still moving, a
+     straggler, on her dive or torpedo run and away from it, going home) has her way given aside of every other bomber
+     she would come within AsideApartM (50 ft) of in AsideLookS (8 air s), each flown on her turn as she is turning now,
+     no faster than AsideMost (8 m/s) in all, never down within AsideFloorM (60 m) of the sea or the ground nor a
+     straggler up (FlyAside). Never one the battle holds to the rounds it counted (Craft::HeldTo), one shot at or told
+     to fall, one on her bomb run, or one settled in her place in the box: the tight box's own places are never moved.
+   With the row on, none within 25 ft over 240 plays: each recording on 40 of the show's dice at a Mac's frames, 10 at
+   30, 40 and 60 frames a second, and 5 at x2 and x4. The box as tight (air_tight_box_test with both box rows and
+   AIR_BOX_APART=1, against it off: Bremen's box 818 ft wide, 399 deep, 225 high, the nearest at her height 60 m, the
+   wingtip gap 50 ft, the same; Oahu's level box 554 ft wide, the same; every gate passes). The counts the same
+   (air_show_test over each recording with every row as shipped, the row off and on: falls the battle's 30, 54 and 33,
+   parachutes, losses to guns and hits the same, and the bombers flying at the end the battle's). Off, the core is the
+   head's to the byte (air_show_test's tracks over the three recordings cmp-equal to 88bb25bd7's; every golden of
+   run.sh). Its cost: the flight core's frame 0.03 to 0.07 ms more on this machine, 0.09 to 0.13 ms a frame to 0.12 to
+   0.20 (FlyAside looks at the bombers within reach of one off her place, a few each frame; a Mac frame is 22 to 26 ms).
+   The cloud tests (run.sh, the block before "tracks in"): air_box_apart_test on each recording, the row on, at a Mac's
+   frames on five dice, at 30 and 60 frames and at x4 (each must pass), and with it off on the recording's own dice
+   (each must FAIL); --source for its Unreal side; air_tight_box_test on Bremen and Oahu with it on; air_show_test over
+   each recording with it and every row as shipped on ($OUT/box-apart). AIR_APART_TELL=1 tells each meeting,
+   AIR_APART_SNAP for the pictures. Unreal-only (not compiled in the cloud): AirBattle.cpp (BoxApartOn, BoxApartRead
+   and its two calls; FLandLive::RuleNow, UE_LOG as FormationSay uses them), LandLive.cpp, Release2Ship.cpp.
+   Look for, on the Mac (`-TheaterAirBattle=bremen-b17`, the rows as shipped; then `-TheaterAirNoBoxApart` for the old
+   picture): on the bomb run, from the camera beside the lead, no B-17 seen inside another; a bomber shot down falling
+   away below and behind the box, not running up through it; over Oahu and Midway the torpedo boxes' lines low over the
+   sea with every aircraft apart, all turning for home the same way round, and the dive bombers joining their box
+   clear of each other. Still open: Brian's own frame was not played again in the cloud (his Mac's frames are its own),
+   so if two are still seen inside each other there with the row on, the Mac's log time and whether one of them is
+   smoking say which it is; and the bomber the camera rides is drawn by its near shape, the others by their copies,
+   which the cloud cannot draw.
+93. **Tracers as thin sparks** (release 2; pass 2 of Brian's item 27 of 11 December 2026, "the fire from the machine
+   guns didn't look that real also"; branch air2/gunfire, notes in air-fix-1211/p2-gunfire). His Bremen still showed
+   each tracer a fat soft salmon dash, his Pearl Harbor still two solid pink-orange beams with blobs crossing the
+   screen. Causes, found by drawing his views in the preview first: a fighter's tracer was a glow 9.6 px wide round a
+   3.2 px core, a streak 1/30 s of flight (about 30 m, a bomber's length), which the Mac's upscale and bloom about
+   double; a ship's light AA (aa25, aa40) joined each round to the one before by a soft hose line (fx-air r2), so a
+   stream laid on an aircraft near the eye ran past it as a solid line across the screen, and aa40's tracers, every
+   round, were 19 px blobs; and past game.air_far.guns_from_m (1.5 km) every gun laid a standing dash 100 m long every
+   0.2 s (FarGunDash), which on a ship stood still over her deck as a cream slab (very likely the "white slabs on the
+   ships" of item 4: AimEye's guns-fire-back view of a Japanese ship is past 1.5 km and shows them).
+   **Tracers as thin sparks** (`flyTracerLook`; `-TheaterAirTracerLook` / `-TheaterAirNoTracerLook`; ships ON): lays
+   Content/Effects/battle-fx-air-tracers.json over both kits before they begin (ShowRowsRead reads the row; LayRows lays
+   it after the cases). On: a streak 1/60 s of flight (about 15 m for a .50), a glow 5.4 px round a 2.8 px core (a far
+   one-fan tracer 4 px, a cannon's 1.25 times); no hose on aa25 and aa40, each round its own short spark (0.012 s,
+   1.15 and 1.35 times as wide), so a ship's guns throw rising strings of separate dots that bend down and burn out;
+   US and British ships' tracers red-orange (nations us.ship, gb.ship); and with game.air_far.guns_spark a far gun's
+   tracer rounds fly as small one-fan sparks (Battle::FarGunSpark, in the kit), no more than guns_spark_most (300)
+   alight and counted with the near tracers' room. Unchanged: one round in five a tracer on aircraft guns, every round
+   on aa40, the nations' colours, the cap on a tracer's width near the eye (MostPx, held all along it: a stream 4 m
+   off the eye measures body_px plus its pixel of fade), a tracer never drawn behind its muzzle. The fighters already fire in bursts of 0.4 to 2.2 s
+   with rests (AirShow's squeeze), so the bursts are as they were. Off: today's picture to the byte (the kit's code
+   change reads only game.air_far.guns_spark, which the shipped recipe does not set).
+   The log: with it on, its own line `Air battle: "Tracers as thin sparks" (flyTracerLook) on: ...`; off, as before.
+   Cost: fewer pieces than before (no hose lines; a far gun's sparks, at most 300, replace its dashes): the cloud
+   test's far fight of six ships and 24 fighters held 516 pieces off and 300 on, a battleship's guns near the eye 1,942
+   and 1,442.
+   The cloud tests: Tools/fx_air_ten/run.sh part C (g++ and clang++), and the preview (tools/battle-fx/preview,
+   FX_GUNS_EYE_PLANE and FX_GUNS_EYE_OFF to set the eye by the dive bomber, FX_AIM_YAW for a gunner's guns, FX_BURST for
+   bursts). Look for (`-TheaterAirBattle=oahu` with it on, then `-TheaterAirNoTracerLook`): the log line; the ships'
+   guns at Pearl Harbor as strings of small red-orange dots rising and fading, no line across the screen; a fighter's
+   tracers as short thin bright flicks; far fights as small moving sparks, no standing bar over a ship's deck. Frame
+   times at Pearl Harbor against the off run.

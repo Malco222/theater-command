@@ -662,6 +662,15 @@ private:
 	 * disc all the same (AirParts::TakeBlurOnly), so that no airscrew is ever a solid disc. Off: as before, to the byte.
 	 */
 	bool PropSoftOn();
+	/**
+	 * The Battle rules card's "Close airscrews as film shows them" (FLandLive's rule "flyPropFilm", Brian's pass 2 item 3
+	 * of 15 December 2026, Battle/AirLooks.h), read once a battle into its state's PropFilmOn (needs DiscInk). On, each
+	 * near airscrew's disc is AirLooks::MakeFilmDisc in place of flyPropSoft's, DiscOf's or flyPropSpin's (and flyPropBlur's
+	 * tip arcs): a see-through veil as dark as its blades cover the ring, three soft sweeps turning in it, its tips' paint
+	 * a ring, no edge anywhere; and a stopped, feathered engine's still blades are AirLooks::MakeFeathered, their tips in
+	 * their paint. The shapes and the far copies are untouched. Off: as before, to the byte.
+	 */
+	bool PropFilmOn();
 	/** The far airscrews' haze (M_ScrewHaze: M_Highlight's look, usable on the copies), made when the row is first read on;
 	 * null where the content has none (the far shapes then keep their blades, as with the row off; the near smear stays). */
 	UPROPERTY()

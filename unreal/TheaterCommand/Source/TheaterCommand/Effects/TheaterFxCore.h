@@ -1562,6 +1562,23 @@ namespace TheaterFx
 		// (game.air_far, the air scene's far forms; 0: off. See Setup)
 		double FarTrailFromM = 0.0, FarTrailBand = 0.15, FarTrailPuffs = 40.0, FarTrailBillow = 0.25; int FarTrailKeep = 3; double FarGunFromM = 0.0, FarGunDashS = 0.2, FarGunFlightS = 0.12;
 		void FarGunDash(double T, const Vec& At, const Vec& Way, const Vec& Carry, const AirRow& Row, double Mps, const TracerHue& Hue);
+		// ("Tracers as thin sparks", the Battle rules card's flyTracerLook, battle-fx-air-tracers.json; Brian, 11 December 2026:
+		// "the fire from the machine guns didn't look that real". game.air_far.guns_spark over 0: a gun past guns_from_m fires
+		// its tracer rounds, one in its row's tracer_every, each one small spark of one fan flying its own flight, slowing,
+		// dropping and burning out as a near one does, where the far form laid one standing dash along the aim every
+		// guns_dash_s: on a ship, whose muzzles hardly move, those dashes stood as a cream slab over her deck. No more than
+		// FarSparkMost alight at once (guns_spark_most), and counted with the near tracers, so as their room fills the far
+		// guns go without first. 0: the dash, as before)
+		bool bFarGunSpark = false;
+		int FarSparkMost = 300;
+		std::vector<double> FarSparkEnds; // (when each far spark now alight goes out)
+		void FarGunSpark(double T, const Vec& At, const Vec& Dir, const Vec& Carry, const AirRow& Row, double Mps, Dice& D, const TracerHue& Hue);
+		// (a far gun whose carrier is slower than FarGunStillMps, a ship or a gun on the ground, flies its tracers instead of
+		// the dashes, which stood still with it and stacked into a bar over her deck; 0: dashes for every far gun. See Setup)
+		// (and no more than FarGunStillMost of those tracers alight at once, when each goes in FarStillEnds; 0: the air look's
+		// own cap alone)
+		double FarGunStillMps = 0.0; int FarGunStillMost = 0; std::vector<double> FarStillEnds;
+		void FarGunTracer(double T, const Vec& At, const Vec& Way, const Vec& Carry, const AirRow& Row, double Mps, Dice& D, const TracerHue& Hue);
 		std::vector<double> AirTracerEnds; // (when each air tracer now alight goes out)
 		int HoseMost = 0; std::vector<double> HoseEnds; // (fx-air r2: no more than HoseMost ship guns' hose lines at once, and when each goes)
 		std::vector<Firing> Firings; // the air guns

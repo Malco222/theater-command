@@ -801,6 +801,27 @@ static void FormationSay(const AirShow::Show& Show)
 	}
 }
 
+// (release 2, pass 2 of 11 December 2026: Brian's Mac pictures, on Bremen's bomb run "two B-17s drawn inside each other")
+// The Battle rules card's "Bombers never drawn through one another" (FLandLive's rule "flyBoxApart"; -TheaterAirBoxApart
+// on, -TheaterAirNoBoxApart off), read once as a battle opens into AirShow::Show::SetBoxApart: on, a bomber going down is
+// no faster than the height she has lost gives and is eased out of the way of those still flying, stragglers are kept
+// apart, and a bomber off her place gives way to the others; the tight box's own places are untouched. Looks only: who
+// is lost, when and where stay the battle's. Said in the log only when on: off, the log is as it was, line for line.
+static bool BoxApartOn()
+{
+	return FLandLive::RuleNow(TEXT("flyBoxApart"));
+}
+
+static void BoxApartRead(AirShow::Show& Show)
+{
+	Show.SetBoxApart(BoxApartOn());
+	if (Show.BoxApart())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Bombers never drawn through one another\" (flyBoxApart) on: a falling bomber eased %.1f m clear of those flying, stragglers %.1f m apart, one off her place giving way %.1f m, skin to skin."),
+			Show.ApartM, Show.StragApartM, Show.AsideApartM);
+	}
+}
+
 // (Brian, 11 December 2026, after a raid of the 3D bombers: "I want there to be dramatic explosions and planes being shot
 // down", "i never saw flak shoot down a plane or do any damage", "the fire from the machine guns didn't look that real",
 // "see the shell casings fall out of the machine guns") The Battle rules card's rows that change only what is shown,
@@ -838,6 +859,15 @@ static bool GunCasesOn()
 	return FLandLive::RuleNow(TEXT("flyGunCases"));
 }
 
+// (Brian's item 27 again, pass 2: his Bremen still's tracers fat soft salmon dashes, his Pearl Harbor still's ship guns
+// two solid beams across the screen) "Tracers as thin sparks" (flyTracerLook): the kits' battle-fx-air-tracers.json,
+// short thin tracers with a hot middle, a ship's light AA its own dots without the hose line joining them, and a far
+// gun's tracer rounds flying as small sparks instead of a standing dash (game.air_far.guns_spark).
+static bool TracerLookOn()
+{
+	return FLandLive::RuleNow(TEXT("flyTracerLook"));
+}
+
 // (those rows, read into the battle's state and its flight core, and in the log as a battle opens; only with one on, so
 // that with all off the log is as it was, line for line)
 static void ShowRowsRead(FAirBattleState& S)
@@ -847,6 +877,12 @@ static void ShowRowsRead(FAirBattleState& S)
 	S.bFlakLook = FlakLookOn();
 	S.bGunSmoke = GunSmokeOn();
 	S.bGunCases = GunCasesOn();
+	S.bTracerLook = TracerLookOn();
+	if (S.bTracerLook)
+	{
+		// (its own line, only with it on, so that with it off the log is as it was, line for line)
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Tracers as thin sparks\" (flyTracerLook) on: battle-fx-air-tracers.json laid over the kits."));
+	}
 	if (!S.Show.FallLooks() && !S.Show.FlakHitsOn() && !S.bFlakLook && !S.bGunSmoke && !S.bGunCases)
 	{
 		return;
@@ -1058,6 +1094,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	CameraRowsRead(); // (the camera's five rows, read once as the battle opens: AirBattleCamera.cpp; all off, nothing changes)
 	GunLineSay(S.Show);
 	FormationSay(S.Show);
+	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
 	LogBombRun(S.Show);
 	ShowRowsRead(S);
@@ -1148,6 +1185,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	CameraRowsRead(); // (the camera's five rows, read once as the battle opens: AirBattleCamera.cpp; all off, nothing changes)
 	GunLineSay(S.Show);
 	FormationSay(S.Show);
+	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
 	LogBombRun(S.Show);
 	ShowRowsRead(S);
@@ -1421,6 +1459,10 @@ bool AAirBattle::Open(const FString& Why)
 		if (S.bGunCases)
 		{
 			Kit.LayOver(TEXT("battle-fx-air-cases.json"));
+		}
+		if (S.bTracerLook)
+		{
+			Kit.LayOver(TEXT("battle-fx-air-tracers.json")); // ("Tracers as thin sparks", flyTracerLook)
 		}
 	};
 	LayRows(*Effects);
@@ -3802,6 +3844,11 @@ void AAirBattle::DrawSky()
 		{
 			ResortScrews();
 		}
+		// (and the near film discs of "flyPropFilm" with the other three off)
+		else if (State && State->PropFilmOn == 1)
+		{
+			ResortScrews();
+		}
 	}
 	// Turned to the eye as far as it has moved: the near room as often as its puffs' turn shows, the far room (most of
 	// the points) and the shadows only when the eye has moved far enough for a far puff's turn to show (AirSky::Rooms).
@@ -4674,6 +4721,28 @@ bool AAirBattle::PropSoftOn()
 		}
 	}
 	return State->PropSoftOn == 1;
+}
+
+bool AAirBattle::PropFilmOn()
+{
+	if (!State)
+	{
+		return false;
+	}
+	if (State->PropFilmOn < 0)
+	{
+		State->PropFilmOn = DiscInk && FLandLive::RuleNow(TEXT("flyPropFilm")) ? 1 : 0;
+		if (State->PropFilmOn == 1)
+		{
+			// (development only: -TheaterAirPropFilmStrength=1.4 draws the veil 1.4 times as dark, for the Mac's eye)
+			float FilmStrength = 1.0f;
+			FParse::Value(FCommandLine::Get(), TEXT("TheaterAirPropFilmStrength="), FilmStrength);
+			State->PropFilmStrength = FMath::Clamp(static_cast<double>(FilmStrength), 0.0, AirLooks::FilmStrengthMost);
+			UE_LOG(LogTheater, Display, TEXT("Air battle: close airscrews as film shows them: on (the Battle rules card's row flyPropFilm, or -TheaterAirPropFilm): close to, each airscrew a see-through veil as dark as its blades cover the ring (never over %.2f, strength %.2f), three soft sweeps turning in it, its tips' paint a ring; a feathered engine's still blades with their painted tips."),
+				AirLooks::FilmMost, State->PropFilmStrength);
+		}
+	}
+	return State->PropFilmOn == 1;
 }
 
 UMaterialInterface* AAirBattle::ScrewHazeInk() const
@@ -6099,7 +6168,15 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 			const bool bSmear = State && State->PropSpinOn == 1;
 			// (the row "flyPropSoft": a see-through grey blur with faint arcs behind its blades in place of either disc)
 			const bool bSoft = State && State->PropSoftOn == 1;
-			if (bSoft)
+			// (the row "flyPropFilm": the disc as film shows it, in place of any of these, its tips' paint a ring in it
+			// where the file paints them; Battle/AirLooks.h's MakeFilmDisc)
+			const bool bFilm = PropFilmOn();
+			const unsigned char FilmTip[3] = { Screw.Tip.R, Screw.Tip.G, Screw.Tip.B };
+			if (bFilm)
+			{
+				AirParts::LayDisc(AirLooks::MakeFilmDisc(Screw.Radius, Screw.Blades, Screw.Tip.A > 0 ? FilmTip : nullptr, State->PropFilmStrength), FVector::ZeroVector, Points, Triangles, Normals, Colours);
+			}
+			else if (bSoft)
 			{
 				AirParts::LayDisc(AirLooks::MakeSoftDisc(Screw.Radius, Screw.Blades), FVector::ZeroVector, Points, Triangles, Normals, Colours);
 			}
@@ -6108,16 +6185,17 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 				AirParts::DiscOf(Screw.Radius, Screw.Blades, Points, Triangles, Normals, Colours, bSmear);
 			}
 			// (the row "flyPropBlur": its tips' paint a faint arc behind each blade, laid over the disc, turning with it;
-			// close to only, the far copies' disc is grey. Sorted as "flyPropSpin"'s, either row on.)
+			// close to only, the far copies' disc is grey. Sorted as "flyPropSpin"'s, either row on. Not over the film disc,
+			// which has its tips' ring.)
 			const bool bTips = State && State->PropBlurOn == 1 && Screw.Tip.A > 0;
-			if (bTips)
+			if (bTips && !bFilm)
 			{
 				const unsigned char Tip[3] = { Screw.Tip.R, Screw.Tip.G, Screw.Tip.B };
 				AirParts::LayDisc(AirScrew::MakeTipArcs(Screw.Radius, Screw.Blades, Tip), FVector::ZeroVector, Points, Triangles, Normals, Colours);
 			}
 			Disc->CreateMeshSection(0, Points, Triangles, Normals, TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>(), false);
 			Disc->SetMaterial(0, DiscInk);
-			if (bSmear || bSoft || (State && State->PropBlurOn == 1))
+			if (bSmear || bSoft || bFilm || (State && State->PropBlurOn == 1))
 			{
 				Disc->SetTranslucentSortPriority(ScrewSort());
 			}
@@ -6126,7 +6204,24 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 			Normals.Reset();
 			Triangles.Reset();
 			Colours.Reset();
-			AirParts::BladesOf(Screw.Radius, Screw.Blades, Points, Triangles, Normals, Colours);
+			// (the row "flyPropFilm": the same blades with their tips in their paint, as the finer B-17's are painted;
+			// Battle/AirLooks.h's MakeFeathered)
+			if (bFilm)
+			{
+				const AirLooks::Coloured Feathered = AirLooks::MakeFeathered(Screw.Radius, Screw.Blades, Screw.Tip.A > 0 ? FilmTip : nullptr);
+				for (int32 StillPoint = 0; StillPoint < Feathered.Count(); ++StillPoint)
+				{
+					const size_t StillFrom = static_cast<size_t>(StillPoint) * 3;
+					Points.Add(FVector(Feathered.Points[StillFrom], Feathered.Points[StillFrom + 1], Feathered.Points[StillFrom + 2]));
+					Normals.Add(FVector(Feathered.Normals[StillFrom], Feathered.Normals[StillFrom + 1], Feathered.Normals[StillFrom + 2]));
+					Colours.Add(FColor(Feathered.Rgb[StillFrom], Feathered.Rgb[StillFrom + 1], Feathered.Rgb[StillFrom + 2], 255));
+				}
+				Triangles.Append(Feathered.Triangles.data(), static_cast<int32>(Feathered.Triangles.size()));
+			}
+			else
+			{
+				AirParts::BladesOf(Screw.Radius, Screw.Blades, Points, Triangles, Normals, Colours);
+			}
 			Disc->CreateMeshSection(1, Points, Triangles, Normals, TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>(), false);
 			Disc->SetMaterial(1, PlainInk);
 			Disc->SetMeshSectionVisible(1, false);

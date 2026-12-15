@@ -124,6 +124,9 @@ struct FAirBattleState
 	 * (flyGunCases, battle-fx-air-cases.json). Off, the kits' recipe as it was, to the byte. ("Varied shoot-downs" and
 	 * "Flak that hits" are the flight core's: Show.FallLooks(), Show.FlakHitsOn().) */
 	bool bFlakLook = false, bGunSmoke = false, bGunCases = false;
+	/** "Tracers as thin sparks" (flyTracerLook, battle-fx-air-tracers.json; Brian's item 27 of 11 December 2026, pass 2):
+	 * read and laid as those three are. Off, the kits' recipe as it was, to the byte. */
+	bool bTracerLook = false;
 	/** With it on, where the player's wheel or trackpad has asked his zoom to go (AAirBattle::Zoom; -1 nowhere, the zoom
 	 * at rest) and the speed of its logarithm a second on its way there (AirDesk::Overview::ZoomEase, in AimEye). */
 	double ZoomWant = -1.0, ZoomVel = 0.0;
@@ -224,6 +227,13 @@ struct FAirBattleState
 	int NoseArtSkinOn = -1;
 	int HitSkinOn = -1;
 	int MarkFitOn = -1;
+	// ---- Close airscrews as film shows them (15 December 2026, Brian's pass 2 item 3, "close airscrews look frozen";
+	// Battle/AirLooks.h's flyPropFilm). ----
+	/** The row "flyPropFilm", read once a battle as the first near airscrew is made (AAirBattle::PropFilmOn, needs
+	 * DiscInk): -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only: nothing the rules count reads it. */
+	int PropFilmOn = -1;
+	/** Its veil's strength (AirLooks::MakeFilmDisc's Strength): 1, or the development word -TheaterAirPropFilmStrength=. */
+	double PropFilmStrength = 1.0;
 	// ---- The camera (11 December 2026, Brian's items 13, 14, 15 and 25 after his play of a 3D air battle; the camera
 	// helper, AirBattleCamera.cpp). Each row of the Battle rules card read once as the battle opens
 	// (AAirBattle::CameraRowsRead); off, nothing here is set and the scene is as it was. ----

@@ -11,6 +11,18 @@
 //      closing into one, one strip far off, widening, life by cover, the room (oldest first), VapourStop, a dead
 //      engine, the clock gone back, and the rigs' counts and cost.
 //
+//   C. tracers as thin sparks (flyTracerLook, battle-fx-air-tracers.json; Brian's item 27, pass 2): the row's wiring in
+//      the Unreal-only files read as text; a battleship's light AA laid on an aircraft near the eye (his Pearl Harbor
+//      still), off its hose lines a beam across the screen, on none and no tracer past its width cap; a fighter's stream
+//      5 m off the eye no wider than body_px; streaks 1/60 s of flight; a far fight's standing dashes off, flying sparks
+//      on, never more than guns_spark_most; each scene's frames with the row off printed (info), to be held to the
+//      kit's before the row.
+//   D. a ship's far guns (game.air_far.guns_still_below_mps; Brian's Pearl Harbor 06b, 11 December: a long cream slab
+//      over a ship at anchor's deck, out past her bow toward the aircraft): a gun past guns_from_m on a ship at anchor
+//      lays no piece that stays with her, and flies its tracers; an aircraft's far gun, and every near gun, as before to
+//      the byte; with the key at 0, the bars as before.
+//
+//
 //   AIR_TEN_BENCH=1: what one vapour piece costs to lay, with each of its looks taken off (no checks).
 //
 //     Tools/fx_air_ten/run.sh [out folder]
@@ -719,6 +731,444 @@ namespace
 			std::printf("  info %-66s %s\n", R == 0 ? "the box (36 bombers, 16 fighters), 2 km abeam: its cost a frame" : "68 all trailing, 2 km abeam: its cost a frame", Fmt("most %.0f pieces; %.3f ms a frame more (%.3f with the row off)", static_cast<double>(Most), Cost, MsOff).c_str());
 		}
 	}
+	// -----------------------------------------------------------------------------------------------------------------
+	// C. Tracers as thin sparks (the row flyTracerLook, battle-fx-air-tracers.json; Brian's item 27, pass 2)
+
+	/** One gun of a scene: fired from From (moving at Vel), laid on Aim (or, with bAhead, 300 m along its own way). */
+	struct GunOf
+	{
+		Vec From, Vel, Aim;
+		const char* Kind = "hmg";
+		const char* Nation = "us";
+		double Rate = 0.0, Mv = 0.0;
+		bool bAhead = false;
+	};
+
+	/** What a gun scene laid, frame by frame. */
+	struct GunTally
+	{
+		uint64_t All = 0; // (every frame's hash, folded)
+		size_t MostBits = 0; // (the most pieces the kit held)
+		int MostLaid = 0; // (the most puffs a frame laid)
+		size_t MostHose = 0; // (the most ship guns' hose lines alight in a frame)
+		size_t MostDash = 0; // (the most far guns' standing dashes alight in a frame)
+		size_t MostFar = 0; // (the most tracers alight past guns_from_m of the eye in a frame)
+		double SlowestFar = 1.0e9; // (the slowest of those, m/s)
+		double StreakS = 0.0; // (the longest tracer streak, in seconds of its own flight)
+		double WidestPx = 0.0; // (the widest a tracer, hose or dash drew, the eye's pixels)
+		double WidestNearPx = 0.0, NearestM = 1.0e9; // (the widest of those within 60 m of the eye; the nearest one came)
+		double Ms = 0.0; // (the kit's time a frame, the calls and the draw)
+	};
+
+	/** How wide (across its length) and how long a laid puff is where it is on the screen (1,600 by 900), in the eye's
+	 * pixels, from its points there; false with fewer than three on the screen. (Its points off the screen and near the
+	 * eye's plane are left out: there the picture's perspective spreads them thousands of pixels apart.) */
+	bool OnScreen(const Battle& Fx, const Battle::View& V, double& Wide, double& Long)
+	{
+		const int Per = Fx.PerPuff();
+		std::vector<double> Xs, Ys;
+		for (int I = 0; I < Per; ++I)
+		{
+			const Vec D = Fx.Points()[static_cast<size_t>(I)] - V.Eye;
+			const double Deep = D.Dot(V.Forward);
+			const double X = Deep > 1e-3 ? D.Dot(V.Right) / Deep * V.PixelsPerRadian : 1.0e9;
+			const double Y = Deep > 1e-3 ? D.Dot(V.Up) / Deep * V.PixelsPerRadian : 1.0e9;
+			if (std::fabs(X) <= 800.0 && std::fabs(Y) <= 450.0)
+			{
+				Xs.push_back(X);
+				Ys.push_back(Y);
+			}
+		}
+		if (Xs.size() < 3)
+		{
+			return false;
+		}
+		// (its length the farthest two of those points apart; its width the most it is across that line in any eighth of
+		// its length, so a band a little bent, or pointed at its ends, is as wide as it is somewhere, not its bend's depth)
+		size_t A = 0, B = 0;
+		Long = 0.0;
+		for (size_t I = 0; I < Xs.size(); ++I)
+		{
+			for (size_t J = I + 1; J < Xs.size(); ++J)
+			{
+				const double L = std::hypot(Xs[J] - Xs[I], Ys[J] - Ys[I]);
+				if (L > Long)
+				{
+					Long = L;
+					A = I;
+					B = J;
+				}
+			}
+		}
+		const double Ux = Long > 1e-6 ? (Xs[B] - Xs[A]) / Long : 1.0, Uy = Long > 1e-6 ? (Ys[B] - Ys[A]) / Long : 0.0;
+		double Lo[8], Hi[8];
+		for (int K = 0; K < 8; ++K)
+		{
+			Lo[K] = 1.0e18;
+			Hi[K] = -1.0e18;
+		}
+		for (size_t I = 0; I < Xs.size(); ++I)
+		{
+			const double Along = (Xs[I] - Xs[A]) * Ux + (Ys[I] - Ys[A]) * Uy;
+			const double Across = (Xs[I] - Xs[A]) * -Uy + (Ys[I] - Ys[A]) * Ux;
+			const int K = std::clamp(static_cast<int>(8.0 * Along / std::max(Long, 1e-6)), 0, 7);
+			Lo[K] = std::min(Lo[K], Across);
+			Hi[K] = std::max(Hi[K], Across);
+		}
+		Wide = 0.0;
+		for (int K = 0; K < 8; ++K)
+		{
+			Wide = std::max(Wide, Hi[K] - Lo[K]);
+		}
+		return true;
+	}
+
+	/** Guns firing for Seconds, called sixty times a second as the game calls them, seen from V (its eye moving at
+	 * EyeVel); every MeasureEvery frames (0: never) its tracers laid again one by one and measured on the screen. */
+	GunTally GunPlay(const JsonRecipe& R, const std::vector<GunOf>& Guns, const Battle::View& V0, const Vec& EyeVel, double Seconds, int MeasureEvery)
+	{
+		Battle Fx;
+		BeginAir(Fx, R);
+		GunTally Out;
+		const double FarFrom = R.Get("game.air_far.guns_on", 0.0) >= 0.5 ? R.Get("game.air_far.guns_from_m", 1500.0) : 1.0e9;
+		Fx.Draw(0.0, V0);
+		double Spent = 0.0;
+		int Frames = 0;
+		const int Last = static_cast<int>(Seconds * 60.0);
+		for (int K = 1; K <= Last; ++K)
+		{
+			const double T = K / 60.0;
+			Battle::View V = V0;
+			V.Eye = V0.Eye + EyeVel * T;
+			const auto T0 = std::chrono::steady_clock::now();
+			for (size_t G = 0; G < Guns.size(); ++G)
+			{
+				const GunOf& Gun = Guns[G];
+				const Vec Muzzle = Gun.From + Gun.Vel * T;
+				const double Wander = 6.0 * std::sin(0.7 * T + 1.3 * static_cast<double>(G));
+				const Vec Aim = Gun.bAhead ? Muzzle + Gun.Vel.Unit(Vec(1.0, 0.0, 0.0)) * 300.0 : Gun.Aim + Vec(Wander, -0.5 * Wander, 0.3 * Wander);
+				Fx.AirGun(T, static_cast<int>(G), Muzzle, Aim, Gun.Vel, Gun.Kind, Gun.Rate, Gun.Mv, Gun.Nation);
+			}
+			const int N = Fx.Draw(T, V);
+			const auto T1 = std::chrono::steady_clock::now();
+			if (T > 1.0)
+			{
+				Spent += std::chrono::duration<double, std::milli>(T1 - T0).count();
+				++Frames;
+			}
+			Out.All = (Out.All ^ Hash(Fx, N)) * 1099511628211ull;
+			Out.MostBits = std::max(Out.MostBits, Fx.Bits.size());
+			Out.MostLaid = std::max(Out.MostLaid, N);
+			size_t Hoses = 0, Dashes = 0, Far = 0;
+			for (const Bit& B : Fx.Bits)
+			{
+				if (B.Born > T || !(T < B.Born + B.Life))
+				{
+					continue;
+				}
+				const bool bHose = B.Hose > 0.0;
+				const bool bTracer = !bHose && B.Form == Bit::Shape::Streak && B.bFired && B.Glow > 0;
+				const bool bDash = !bHose && B.Form == Bit::Shape::Streak && !B.bFired && B.Glow > 0 && B.HalfLength > 1.0;
+				if (bHose)
+				{
+					++Hoses;
+				}
+				if (bDash)
+				{
+					++Dashes;
+				}
+				if (bTracer)
+				{
+					const double Speed = B.Vel.Length();
+					Out.StreakS = std::max(Out.StreakS, 2.0 * B.HalfLength / std::max(Speed, 1.0));
+					if ((B.From - V.Eye).Length() > FarFrom)
+					{
+						++Far;
+						Out.SlowestFar = std::min(Out.SlowestFar, Speed);
+					}
+				}
+				if (MeasureEvery > 0 && K % MeasureEvery == 0 && (bHose || bTracer || bDash))
+				{
+					Bit Copy = B; // (laid again on its own, so the frames above are as drawn)
+					double Wide = 0.0, Long = 0.0;
+					if (Fx.LayOwn(0, Copy, T, V) > 0 && OnScreen(Fx, V, Wide, Long))
+					{
+						Out.WidestPx = std::max(Out.WidestPx, Wide);
+						const double Off = (B.From + B.Vel * (T - B.Born) - V.Eye).Length();
+						Out.NearestM = std::min(Out.NearestM, Off);
+						if (Off < 60.0)
+						{
+							Out.WidestNearPx = std::max(Out.WidestNearPx, Wide);
+						}
+					}
+				}
+			}
+			Out.MostHose = std::max(Out.MostHose, Hoses);
+			Out.MostDash = std::max(Out.MostDash, Dashes);
+			Out.MostFar = std::max(Out.MostFar, Far);
+		}
+		Out.Ms = Frames > 0 ? Spent / Frames : 0.0;
+		return Out;
+	}
+
+	/** A ship's light AA: Mounts mounts along her 200 m deck 16 m up, two streams each 0.6 m apart, all laid on Aim. */
+	void ShipMounts(std::vector<GunOf>& Into, const Vec& Middle, int Mounts, const Vec& Aim, const char* Kind, const char* Nation, double Rate, double Mv)
+	{
+		for (int M = 0; M < Mounts; ++M)
+		{
+			for (int S = 0; S < 2; ++S)
+			{
+				GunOf Gun;
+				Gun.From = Middle + Vec(-100.0 + 200.0 * M / std::max(Mounts - 1, 1), (M % 2 ? 12.0 : -12.0) + 0.6 * S, 16.0);
+				Gun.Aim = Aim;
+				Gun.Kind = Kind;
+				Gun.Nation = Nation;
+				Gun.Rate = Rate;
+				Gun.Mv = Mv;
+				Into.push_back(Gun);
+			}
+		}
+	}
+
+	/** A fighter's six wing guns, flying from At at Vel, firing ahead. */
+	void FighterGuns(std::vector<GunOf>& Into, const Vec& At, const Vec& Vel, const char* Nation)
+	{
+		const Vec Wing = Vel.Unit(Vec(1.0, 0.0, 0.0)).Cross(Vec(0.0, 0.0, 1.0)).Unit(Vec(0.0, 1.0, 0.0));
+		for (int G = 0; G < 6; ++G)
+		{
+			GunOf Gun;
+			Gun.From = At + Wing * ((G < 3 ? -1.0 : 1.0) * (2.2 + 0.5 * (G % 3)));
+			Gun.Vel = Vel;
+			Gun.Kind = "hmg";
+			Gun.Nation = Nation;
+			Gun.bAhead = true;
+			Into.push_back(Gun);
+		}
+	}
+
+	bool ReadAll(const std::string& Path, std::string& Text)
+	{
+		FILE* In = std::fopen(Path.c_str(), "rb");
+		if (!In)
+		{
+			return false;
+		}
+		char Buf[65536];
+		size_t Got = 0;
+		Text.clear();
+		while ((Got = std::fread(Buf, 1, sizeof(Buf), In)) > 0)
+		{
+			Text.append(Buf, Got);
+		}
+		std::fclose(In);
+		return true;
+	}
+
+	int Times(const std::string& Text, const std::string& Words)
+	{
+		int Found = 0;
+		for (size_t At = Text.find(Words); At != std::string::npos; At = Text.find(Words, At + 1))
+		{
+			++Found;
+		}
+		return Found;
+	}
+
+	void PartC(const char* Base)
+	{
+		std::printf("C. Tracers as thin sparks (flyTracerLook, battle-fx-air-tracers.json)\n");
+		const JsonRecipe Off = With(Base, {});
+		const JsonRecipe On = With(Base, { "battle-fx-air-tracers.json" });
+		Check(Off.Get("game.air_far.guns_spark", 0.0) == 0.0 && Off.Get("air_guns.aa40.hose", 0.0) > 0.0, "the shipped recipe: far guns' dashes, ships' hoses (off as before)", Fmt("guns_spark %.0f, aa40 hose %.2f", Off.Get("game.air_far.guns_spark", 0.0), Off.Get("air_guns.aa40.hose", 0.0)));
+		Check(On.Get("game.air_far.guns_spark", 0.0) == 1.0 && On.Get("air_guns.aa25.hose", -1.0) == 0.0 && On.Get("air_guns.aa40.hose", -1.0) == 0.0 && On.Get("air_guns.tracers.streak_s", 0.0) < 0.017,
+			"the overlay: far sparks, no hose, a 1/60 s streak", Fmt("guns_spark %.0f, hoses %.0f %.0f, streak %.4f s", On.Get("game.air_far.guns_spark", 0.0), On.Get("air_guns.aa25.hose", -1.0), On.Get("air_guns.aa40.hose", -1.0), On.Get("air_guns.tracers.streak_s", 0.0)));
+		// (the row's wiring in the Unreal-only files, which cannot be built here: read as text)
+		{
+			const std::string Src = Overlays + "/../../Source/TheaterCommand";
+			std::string Live, Ship, Air, State, Mirror, Own;
+			const bool bRead = ReadAll(Src + "/Battle/LandLive.cpp", Live) && ReadAll(Src + "/Release2Ship.cpp", Ship) && ReadAll(Src + "/Battle/AirBattle.cpp", Air)
+				&& ReadAll(Src + "/Battle/AirBattleState.h", State) && ReadAll(Overlays + "/battle-fx-air-tracers.json", Own) && ReadAll(Overlays + "/../../../../tools/battle-fx/fx-air-tracers.json", Mirror);
+			Check(bRead && Times(Live, "{ TEXT(\"flyTracerLook\"), TEXT(\"Tracers as thin sparks\"), TEXT(\"") == 1 && Times(Live, "TEXT(\"TheaterAirNoTracerLook\"), false, TEXT(\"TheaterAirTracerLook\") }") == 1,
+				"the row flyTracerLook on the Battle rules card, its words (LandLive.cpp)", bRead ? "read" : "a file not read");
+			Check(bRead && Times(Ship, "{ TEXT(\"flyTracerLook\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyTracerLook\"), true, ") == 1, "it ships ON (Release2Ship.cpp)", "");
+			Check(bRead && Times(Air, "FLandLive::RuleNow(TEXT(\"flyTracerLook\"))") == 1 && Times(Air, "S.bTracerLook = TracerLookOn();") == 1 && Times(Air, "Kit.LayOver(TEXT(\"battle-fx-air-tracers.json\"))") == 1 && Times(State, "bool bTracerLook = false;") == 1,
+				"read once as a battle opens, laid over both kits (AirBattle.cpp)", "");
+			Check(bRead && Own == Mirror, "tools/battle-fx/fx-air-tracers.json is the game's overlay", Fmt("%.0f bytes", static_cast<double>(Own.size())));
+		}
+		// (the Pearl Harbor still: a battleship's 1.1-inch guns, eleven mounts of two streams, laid on a dive bomber 25 m
+		// from an eye 900 m off her and 300 m up; six seconds)
+		const Vec Look(0.0, 0.0, 20.0);
+		const Vec PearlEye(640.0, -630.0, 300.0);
+		const Battle::View PearlView = Eye(PearlEye, Look);
+		std::vector<GunOf> Pearl;
+		ShipMounts(Pearl, Vec(0.0, 0.0, 0.0), 11, PearlEye + Vec(-15.0, 12.0, 16.0), "aa40", "us", 280.0, 823.0);
+		const GunTally PearlOff = GunPlay(Off, Pearl, PearlView, Vec(), 6.0, 10);
+		const GunTally PearlOn = GunPlay(On, Pearl, PearlView, Vec(), 6.0, 10);
+		std::printf("  info %-66s %s\n", "the Pearl scene, row off: its frames", Hex(PearlOff.All).c_str());
+		const double Cap40 = On.Get("air_guns.tracers.body_px", 0.0) * On.Get("air_guns.aa40.tracer_wide", 1.0);
+		Check(PearlOff.MostHose > 0 && PearlOff.WidestPx > 2.0 * Cap40, "off (the cause): hose lines join each stream's rounds into a line; fat blobs", Fmt("%.0f hose lines alight; widest %.1f px", static_cast<double>(PearlOff.MostHose), PearlOff.WidestPx));
+		Check(PearlOn.MostHose == 0, "on: no hose line, each round its own spark", Fmt("%.0f hose lines", static_cast<double>(PearlOn.MostHose)));
+		Check(PearlOn.WidestPx > 0.0 && PearlOn.WidestPx <= Cap40 + 1.5, "on: no tracer wider than its cap (body_px x tracer_wide, +1 px of fade)", Fmt("widest %.1f px, within 60 m %.1f px (cap %.1f); off widest %.1f px", PearlOn.WidestPx, PearlOn.WidestNearPx, Cap40, PearlOff.WidestPx));
+		Check(PearlOn.StreakS <= On.Get("air_guns.aa40.streak_s", 1.0) + 1e-3, "on: a ship's tracer streak no longer than its streak_s of flight", Fmt("%.4f s (off %.4f s)", PearlOn.StreakS, PearlOff.StreakS));
+		std::printf("  info %-66s %s\n", "the Pearl scene's room: pieces held, puffs a frame, ms a frame", (std::string(Fmt("off %.0f, %.0f, %.3f ms; ", static_cast<double>(PearlOff.MostBits), PearlOff.MostLaid, PearlOff.Ms)) + Fmt("on %.0f, %.0f, %.3f ms", static_cast<double>(PearlOn.MostBits), PearlOn.MostLaid, PearlOn.Ms)).c_str());
+		// (a fighter's stream passing the eye: the eye rides 120 m ahead of it, 4 to 5 m off its right wing guns' line and
+		// 1 m up, looking back at it, so its rounds pass beside the eye; four seconds, every second frame measured)
+		{
+			std::vector<GunOf> Wing;
+			FighterGuns(Wing, Vec(0.0, 0.0, 4000.0), Vec(150.0, 0.0, 0.0), "us");
+			const Battle::View WingView = Eye(Vec(120.0, -7.4, 4001.0), Vec(0.0, 0.0, 4000.0));
+			const GunTally WingOff = GunPlay(Off, Wing, WingView, Vec(150.0, 0.0, 0.0), 4.0, 2);
+			const GunTally WingOn = GunPlay(On, Wing, WingView, Vec(150.0, 0.0, 0.0), 4.0, 2);
+			std::printf("  info %-66s %s\n", "the wing scene, row off: its frames", Hex(WingOff.All).c_str());
+			const double Cap = On.Get("air_guns.tracers.body_px", 0.0);
+			Check(WingOn.WidestNearPx > 0.0 && WingOn.WidestNearPx <= Cap + 1.5 && WingOn.NearestM < 8.0, "a stream 5 m off the eye stays thin: no wider than body_px (+1 px of fade)",
+				Fmt("widest %.1f px within 60 m, some under 8 m off (cap %.1f); off %.1f px", WingOn.WidestNearPx, Cap, WingOff.WidestNearPx));
+			Check(WingOn.StreakS <= 1.0 / 60.0 + 1e-3 && WingOff.StreakS > 1.0 / 30.0 - 1e-3, "a fighter's streak 1/60 s of its flight (was 1/30 s)", Fmt("%.4f s (off %.4f s)", WingOn.StreakS, WingOff.StreakS));
+		}
+		// (the far fight: six ships' 25 mm, eleven mounts of two streams each, 3 to 4 km off, and 24 fighters firing 2 to
+		// 3 km off; ten seconds. Off, a far gun lays a standing dash every guns_dash_s, a ship's still over her deck; on,
+		// each tracer round flies as a small spark, never more than guns_spark_most alight)
+		std::vector<GunOf> FarGuns;
+		for (int S = 0; S < 6; ++S)
+		{
+			const Vec Middle(-1500.0 + 600.0 * S, 3200.0 + 150.0 * (S % 2), 0.0);
+			ShipMounts(FarGuns, Middle, 11, Middle + Vec(300.0, -400.0, 1200.0), "aa25", "jp", 450.0, 900.0);
+		}
+		for (int P = 0; P < 24; ++P)
+		{
+			FighterGuns(FarGuns, Vec(-1200.0 + 100.0 * P, 2000.0 + 40.0 * (P % 5), 2500.0 + 30.0 * (P % 3)), Vec(P % 2 ? 150.0 : -150.0, 20.0, 0.0), P % 2 ? "us" : "de");
+		}
+		const Battle::View FarView = Eye(Vec(0.0, -200.0, 600.0), Vec(0.0, 3000.0, 1200.0));
+		const GunTally FarOff = GunPlay(Off, FarGuns, FarView, Vec(), 10.0, 0);
+		const GunTally FarOn = GunPlay(On, FarGuns, FarView, Vec(), 10.0, 0);
+		std::printf("  info %-66s %s\n", "the far scene, row off: its frames", Hex(FarOff.All).c_str());
+		Check(FarOff.MostDash > 0 && FarOn.MostDash == 0, "far (the cream slabs): off standing dashes; on none", Fmt("off %.0f dashes alight at most, on %.0f", static_cast<double>(FarOff.MostDash), static_cast<double>(FarOn.MostDash)));
+		Check(FarOn.MostFar > 0 && FarOn.SlowestFar > 300.0, "on: far guns' tracers fly (none slower than 300 m/s)", Fmt("%.0f alight at most, the slowest %.0f m/s", static_cast<double>(FarOn.MostFar), FarOn.SlowestFar));
+		const double SparkMost = On.Get("game.air_far.guns_spark_most", 0.0);
+		Check(static_cast<double>(FarOn.MostFar) <= SparkMost, "on: never more far sparks alight than guns_spark_most", Fmt("%.0f of %.0f", static_cast<double>(FarOn.MostFar), SparkMost));
+		Check(FarOn.MostLaid <= FarOff.MostLaid + static_cast<int>(SparkMost), "on: the frame's puffs bounded (off's, plus guns_spark_most at most)", Fmt("off %.0f puffs a frame at most, on %.0f", FarOff.MostLaid, FarOn.MostLaid));
+		std::printf("  info %-66s %s\n", "the far scene's room: pieces held, puffs a frame, ms a frame", (std::string(Fmt("off %.0f, %.0f, %.3f ms; ", static_cast<double>(FarOff.MostBits), FarOff.MostLaid, FarOff.Ms)) + Fmt("on %.0f, %.0f, %.3f ms", static_cast<double>(FarOn.MostBits), FarOn.MostLaid, FarOn.Ms)).c_str());
+	}
+
+	// -----------------------------------------------------------------------------------------------------------------
+	// D. A ship's far guns (game.air_far.guns_still_below_mps)
+
+	/** One gun of Kind firing at Rate a minute from Muzzle toward Aim, carried at Carry, for 6 s at 30 frames a second,
+	 * seen from EyeAt (carried too) looking at the muzzle: the streaks it laid that rest with the gun and that fly away
+	 * from it, the longest resting one, the most pieces alight at once, and the frames' hashes folded. */
+	struct GunRun
+	{
+		size_t Resting = 0, Flying = 0, Most = 0;
+		double LongestRest = 0.0;
+		uint64_t All = 0;
+	};
+	GunRun ShipGunPlay(const JsonRecipe& R, const Vec& Muzzle, const Vec& Aim, const Vec& Carry, const Vec& EyeAt, const char* Kind, double Rate, double Mv)
+	{
+		Battle Fx;
+		Begin(Fx, R);
+		GunRun Out;
+		Out.All = 1469598103934665603ull;
+		Fx.Draw(0.0, Eye(EyeAt, Muzzle)); // (the kit knows the eye from the first round)
+		for (int F = 0; F <= 180; ++F)
+		{
+			const double T = F / 30.0;
+			const Vec At = Muzzle + Carry * T;
+			const size_t From = Fx.Bits.size();
+			Fx.AirGun(T, 5, At, Aim + Carry * T, Carry, Kind, Rate, Mv, "us");
+			for (size_t I = From; I < Fx.Bits.size(); ++I)
+			{
+				const Bit& B = Fx.Bits[I];
+				if (B.Form != Bit::Shape::Streak)
+				{
+					continue;
+				}
+				if ((B.Vel - Carry).Length() < 1.0)
+				{
+					++Out.Resting;
+					Out.LongestRest = std::max(Out.LongestRest, 2.0 * B.HalfLength);
+				}
+				else
+				{
+					++Out.Flying;
+				}
+			}
+			const int N = Fx.Draw(T, Eye(EyeAt + Carry * T, At));
+			Out.Most = std::max(Out.Most, Fx.Bits.size());
+			Out.All = (Out.All ^ Hash(Fx, N)) * 1099511628211ull;
+		}
+		return Out;
+	}
+
+	/** A harbour: 64 light guns (8 ships at anchor, 8 mounts each, 40 mm at 140 a minute) on one aircraft 1.3 km off,
+	 * 10 s, seen from 1.7 km and more: the most pieces alight at once, the most far standing tracers, and the tracers
+	 * of the nearest ship (1.7 km) and the farthest (3.5 km) alight at the end. */
+	void HarbourPlay(const JsonRecipe& R, size_t& Most, size_t& MostStill, size_t& NearLit, size_t& FarLit)
+	{
+		Battle Fx;
+		Begin(Fx, R);
+		Most = MostStill = NearLit = FarLit = 0;
+		const Vec EyeAt(-400.0, -1650.0, 136.0), Plane(1285.0, 0.0, 47.0);
+		Fx.Draw(0.0, Eye(EyeAt, Vec(0.0, 0.0, 12.0)));
+		for (int F = 0; F <= 300; ++F)
+		{
+			const double T = F / 30.0;
+			for (int G = 0; G < 64; ++G)
+			{
+				const Vec Mount(-120.0 * (G / 8) + 20.0 * (G % 8), 260.0 * (G / 8), 12.0);
+				Fx.AirGun(T, 100 + G, Mount, Plane, Vec(0.0, 0.0, 0.0), "aa40", 140.0, 823.0, "us");
+			}
+			Fx.Draw(T, Eye(EyeAt, Vec(0.0, 0.0, 12.0)));
+			Most = std::max(Most, Fx.Bits.size());
+			MostStill = std::max(MostStill, Fx.FarStillEnds.size());
+		}
+		for (const Bit& B : Fx.Bits)
+		{
+			if (B.bFired && B.Born + B.Life > 10.0)
+			{
+				NearLit += B.Origin.Y < 100.0 ? 1u : 0u;
+				FarLit += B.Origin.Y > 1700.0 ? 1u : 0u;
+			}
+		}
+	}
+
+	void PartD(const char* Base)
+	{
+		std::printf("D. A ship's far guns (game.air_far.guns_still_below_mps)\n");
+		const JsonRecipe Shipped = With(Base, {});
+		JsonRecipe Dashes = Shipped;
+		Dashes.Numbers["game.air_far.guns_still_below_mps"] = 0.0;
+		Check(Shipped.Get("game.air_far.guns_on", 0.0) == 1.0 && Shipped.Get("game.air_far.guns_still_below_mps", 0.0) == 30.0, "the shipped recipe: far guns on, a gun slower than 30 m/s stands", Fmt("guns_on %.0f, %.0f m/s", Shipped.Get("game.air_far.guns_on", 0.0), Shipped.Get("game.air_far.guns_still_below_mps", 0.0)));
+		// (Brian's 06b as the Mac's log has it: a battleship at anchor, her light guns on a torpedo aircraft 1,285 m off and
+		// 47 m up; the eye 1.7 km from her)
+		const Vec Ship(0.0, 0.0, 12.0), Plane(1285.0, 0.0, 47.0), Still(0.0, 0.0, 0.0), Far(-400.0, -1650.0, 136.0);
+		const GunRun Was = ShipGunPlay(Dashes, Ship, Plane, Still, Far, "aa40", 140.0, 823.0);
+		Check(Was.Resting > 0 && Was.LongestRest > 80.0, "key at 0, as before: her gun 1.7 km off lays bars that stay with her", Fmt("%.0f bars, %.0f m long", static_cast<double>(Was.Resting), Was.LongestRest));
+		const GunRun Now = ShipGunPlay(Shipped, Ship, Plane, Still, Far, "aa40", 140.0, 823.0);
+		Check(Now.Resting == 0 && Now.Flying >= 8, "shipped: no piece stays with her; her tracers fly (6 s, 140 a minute)", Fmt("%.0f resting, %.0f tracers", static_cast<double>(Now.Resting), static_cast<double>(Now.Flying)));
+		Check(Now.Most <= 40, "shipped: at most 40 of her gun's pieces alight at once", Fmt("most %.0f (the bars: %.0f)", static_cast<double>(Now.Most), static_cast<double>(Was.Most)));
+		const GunRun HmgWas = ShipGunPlay(Dashes, Ship, Plane, Still, Far, "hmg", 550.0, 887.0);
+		const GunRun HmgNow = ShipGunPlay(Shipped, Ship, Plane, Still, Far, "hmg", 550.0, 887.0);
+		Check(HmgWas.Resting > 0 && HmgNow.Resting == 0 && HmgNow.Flying > 0, "her .50s too: bars before, tracers now", Fmt("%.0f bars before; %.0f resting, %.0f tracers now", static_cast<double>(HmgWas.Resting), static_cast<double>(HmgNow.Resting), static_cast<double>(HmgNow.Flying)));
+		const Vec Near(-200.0, -700.0, 60.0);
+		const GunRun NearWas = ShipGunPlay(Dashes, Ship, Plane, Still, Near, "aa40", 140.0, 823.0);
+		const GunRun NearNow = ShipGunPlay(Shipped, Ship, Plane, Still, Near, "aa40", 140.0, 823.0);
+		Check(NearWas.All == NearNow.All, "her gun 730 m off (near): frames as before", Hex(NearNow.All));
+		// (an aircraft's far gun keeps its dashes: a fighter at 120 m/s firing ahead, 2 km abeam)
+		const Vec Fighter(0.0, 0.0, 1000.0), Ahead(600.0, 0.0, 1000.0), Flying(120.0, 0.0, 0.0), Abeam(0.0, -2000.0, 1000.0);
+		const GunRun AirWas = ShipGunPlay(Dashes, Fighter, Ahead, Flying, Abeam, "hmg", 800.0, 887.0);
+		const GunRun AirNow = ShipGunPlay(Shipped, Fighter, Ahead, Flying, Abeam, "hmg", 800.0, 887.0);
+		Check(AirWas.All == AirNow.All && AirNow.Resting > 0, "an aircraft's far gun 2 km off: its dashes, frames as before", Fmt("%.0f dashes, ", static_cast<double>(AirNow.Resting)) + Hex(AirNow.All));
+		// (their own room, guns_still_most: a harbour of 64 far guns)
+		size_t HarbourWas = 0, HarbourNow = 0, StillNow = 0, StillOpen = 0, OpenMost = 0, NearNowLit = 0, FarNowLit = 0, NearOpenLit = 0, FarOpenLit = 0;
+		HarbourPlay(Dashes, HarbourWas, StillOpen, NearOpenLit, FarOpenLit);
+		HarbourPlay(Shipped, HarbourNow, StillNow, NearNowLit, FarNowLit);
+		JsonRecipe Open = Shipped;
+		Open.Numbers["game.air_far.guns_still_most"] = 0.0;
+		HarbourPlay(Open, OpenMost, StillOpen, NearOpenLit, FarOpenLit);
+		Check(StillNow <= 600 && HarbourNow <= 700, "a harbour, 64 far guns: their tracers no more than 600 alight", Fmt("%.0f tracers, %.0f pieces at most (the bars %.0f; no room of their own %.0f)", static_cast<double>(StillNow), static_cast<double>(HarbourNow), static_cast<double>(HarbourWas), static_cast<double>(OpenMost)));
+		Check(NearNowLit * 10 >= NearOpenLit * 9 && FarNowLit < FarOpenLit, "the nearest ship keeps her fire; the farthest go without first", Fmt("nearest %.0f of %.0f, farthest %.0f of %.0f", static_cast<double>(NearNowLit), static_cast<double>(NearOpenLit), static_cast<double>(FarNowLit), static_cast<double>(FarOpenLit)));
+	}
+
 }
 
 int main(int Argc, char** Argv)
@@ -737,6 +1187,8 @@ int main(int Argc, char** Argv)
 	}
 	PartA(Argv[1]);
 	PartB(Argv[1]);
+	PartC(Argv[1]);
+	PartD(Argv[1]);
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;
 }

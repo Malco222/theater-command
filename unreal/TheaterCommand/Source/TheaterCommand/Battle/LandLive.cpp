@@ -232,6 +232,15 @@ namespace
 		//   the curve of the skin under it (AirLooks::Drape) instead of a flat disc standing off a cambered wing, whose
 		//   front edge stood up to 6.5 cm off a Spitfire's wing and 18.5 cm off a Lancaster's, showing past it from behind.
 		{ TEXT("flyMarkFit"), TEXT("Wing marks lie on the skin"), TEXT("Every aircraft's national marks follow the curve of its wings and tail instead of standing flat over them, so none shows past a leading edge. Off: flat marks as before."), TEXT("TheaterAirNoMarkFit"), false, TEXT("TheaterAirMarkFit") },
+		// (Close airscrews as film shows them, 15 December 2026, release 2 pass 2 item 3: Brian's "close airscrews look
+		// frozen", a near B-17 with an engine out whose only blades seen were the stopped engine's, sharp and black, the
+		// running engines' soft discs lost against the bright overcast. Looks only: nothing the rules count reads it. Its key
+		// begins "fly" only so that FLandLive::Start passes it over; the air battle reads it once a battle
+		// (AAirBattle::PropFilmOn); it is never sent to the land rules. Battle/AirLooks.h's flyPropFilm.)
+		// - flyPropFilm: each near airscrew a see-through veil as dark as its blades cover the ring, through film's contrast
+		//   (never over 0.36), three soft sweeps turning in it at the scene's slow turn, its tips' paint a ring, no edge
+		//   anywhere; a stopped, feathered engine's blades still and sharp, their tips in their paint.
+		{ TEXT("flyPropFilm"), TEXT("Close airscrews as film shows them"), TEXT("In the battle in the air, a turning airscrew seen close is a see-through veil with soft sweeps turning in it and a ring where its painted tips run, as wartime film shows them, never dark and never a sharp blade; only a stopped engine's feathered blades stand still, with their painted tips. Off: close to, the airscrews as Airscrews a soft blur close to draws them."), TEXT("TheaterAirNoPropFilm"), false, TEXT("TheaterAirPropFilm") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the
@@ -364,6 +373,16 @@ namespace
 		// turns it on for a run, -TheaterAirNoEscortOver off. The air battle reads it once as a battle opens; it is never
 		// sent to the land rules.)
 		{ TEXT("flyEscortOver"), TEXT("Escorts fly over their bombers"), TEXT("In the battle in the air, the fighters escorting a raid fly above and beside their bombers from the start, weaving, and a sweep goes out ahead only when the enemy's fighters come near. Off: a sweep flies its whole way 7 km out in front of the bombers, as before."), TEXT("TheaterAirNoEscortOver"), false, TEXT("TheaterAirEscortOver") },
+		// (Bombers never drawn through one another, release 2, pass 2: Brian's Mac pictures of 11 December 2026, on
+		// Bremen's bomb run "two B-17s drawn inside each other". A bomber going down still flying ran up to her top speed
+		// at the box's height through those ahead; stragglers dropping back came to one place; torpedo aircraft turned for
+		// home into each other and dive bombers joining their box crossed through it. Now a falling bomber is no faster
+		// than the height she has lost gives and is eased out of the way of those still flying, and a bomber off her place
+		// gives way to the others, at least 25 feet clear skin to skin (half the 50 feet of the B-17 Pilot Training
+		// Manual, HQ AAF 1943); the tight box's own places are untouched (AirShow::Show::SetBoxApart). Looks only: who is
+		// lost, when and where stay the battle's. Ships on (Release2Ship.cpp); -TheaterAirBoxApart turns it on for a run,
+		// -TheaterAirNoBoxApart off. The air battle reads it once as a battle opens; it is never sent to the land rules.)
+		{ TEXT("flyBoxApart"), TEXT("Bombers never drawn through one another"), TEXT("In the battle in the air, a bomber going down, one that has fallen out, and one joining her box, moving up in it or turning for home after her run each fly clear of the other bombers, so no two are ever seen inside each other. The box keeps its tight places. Off: as before, when two could be drawn through each other."), TEXT("TheaterAirNoBoxApart"), false, TEXT("TheaterAirBoxApart") },
 		// (The fighter pilots, release 2: Brian, 11 December 2026, "the fighters fly around aimlessly and don't have direct
 		// aggressive strafing runs at the bombers, and then peel off. They seem to just go around in circles"; "When a
 		// fighter is out of ammo, or fuel they should leave the battle and go home"; "After a certain amount of fighters
@@ -391,6 +410,10 @@ namespace
 		{ TEXT("flyFlakLook"), TEXT("Flak by its size"), TEXT("In the battle in the air, light and medium flak burst as their own smaller grey puffs that soon thin away, and only the heavy guns' shells as big black bursts. Off: every flak burst is a heavy gun's."), TEXT("TheaterAirNoFlakLook"), false, TEXT("TheaterAirFlakLook") },
 		{ TEXT("flyGunSmoke"), TEXT("Gun smoke trails"), TEXT("In the battle in the air, each firing gun trails a thin line of grey smoke behind it, as in the gun camera films. Off: small round puffs that are hard to see."), TEXT("TheaterAirNoGunSmoke"), false, TEXT("TheaterAirGunSmoke") },
 		{ TEXT("flyGunCases"), TEXT("Falling cases"), TEXT("In the battle in the air, a fighter's spent cartridge cases and links stream from under it as it fires, seen out to 90 m; a bomber's hand-held waist guns keep theirs inside. Off: seen only within 60 m, fainter, and from every gun."), TEXT("TheaterAirNoGunCases"), false, TEXT("TheaterAirGunCases") },
+		// (Pass 2 of Brian's item 27, "the fire from the machine guns didn't look that real also": his Bremen still's tracers
+		// fat soft dashes like confetti, his Pearl Harbor still's ship guns two solid beams across the screen. Looks only,
+		// read and laid as the rows above, battle-fx-air-tracers.json; off here, Release2Ship.cpp ships it on.)
+		{ TEXT("flyTracerLook"), TEXT("Tracers as thin sparks"), TEXT("In the battle in the air, each tracer is a short thin bright spark with a hot white middle, as in the gun camera films; a ship's guns throw rising strings of separate red or yellow dots that burn out as they climb; far off, a gun's tracers fly as small sparks. Off: longer, wider soft tracers, a ship's light guns joined into lines, and far guns drawn as standing dashes."), TEXT("TheaterAirNoTracerLook"), false, TEXT("TheaterAirTracerLook") },
 		// ---- The camera (11 December 2026, the camera helper, branch air/camera; Brian's items 13, 14, 15 and 25 after his
 		// play of a 3D air battle). Five rows, each looks only: nothing the rules count reads them, and off each is the
 		// scene as it was. Each is read once as a battle opens (AAirBattle::CameraRowsRead, Battle/AirBattleCamera.cpp); its
