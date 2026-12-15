@@ -232,6 +232,15 @@ namespace
 		//   the curve of the skin under it (AirLooks::Drape) instead of a flat disc standing off a cambered wing, whose
 		//   front edge stood up to 6.5 cm off a Spitfire's wing and 18.5 cm off a Lancaster's, showing past it from behind.
 		{ TEXT("flyMarkFit"), TEXT("Wing marks lie on the skin"), TEXT("Every aircraft's national marks follow the curve of its wings and tail instead of standing flat over them, so none shows past a leading edge. Off: flat marks as before."), TEXT("TheaterAirNoMarkFit"), false, TEXT("TheaterAirMarkFit") },
+		// (Close airscrews as film shows them, 15 December 2026, release 2 pass 2 item 3: Brian's "close airscrews look
+		// frozen", a near B-17 with an engine out whose only blades seen were the stopped engine's, sharp and black, the
+		// running engines' soft discs lost against the bright overcast. Looks only: nothing the rules count reads it. Its key
+		// begins "fly" only so that FLandLive::Start passes it over; the air battle reads it once a battle
+		// (AAirBattle::PropFilmOn); it is never sent to the land rules. Battle/AirLooks.h's flyPropFilm.)
+		// - flyPropFilm: each near airscrew a see-through veil as dark as its blades cover the ring, through film's contrast
+		//   (never over 0.36), three soft sweeps turning in it at the scene's slow turn, its tips' paint a ring, no edge
+		//   anywhere; a stopped, feathered engine's blades still and sharp, their tips in their paint.
+		{ TEXT("flyPropFilm"), TEXT("Close airscrews as film shows them"), TEXT("In the battle in the air, a turning airscrew seen close is a see-through veil with soft sweeps turning in it and a ring where its painted tips run, as wartime film shows them, never dark and never a sharp blade; only a stopped engine's feathered blades stand still, with their painted tips. Off: close to, the airscrews as Airscrews a soft blur close to draws them."), TEXT("TheaterAirNoPropFilm"), false, TEXT("TheaterAirPropFilm") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the
