@@ -646,6 +646,10 @@ namespace AirShow
 		long SweepStationSteps = 0;        // a sweeping escort's pilots' steps flown on station over its bombers (SetEscortOver)
 		int EscortsMadeOnStation = 0;      // escorts made at their station over their bombers as the battle opened
 		std::map<int, int> Gaps;           // each tight box's gaps now, by group: places none holds ahead of the last one held
+		// (release 2, pass 2 of 11 December 2026: Show::SetBoxApart)
+		long FallAsideSteps = 0;           // a falling bomber's steps eased out of the way of one still flying (FallAside)
+		int FallsCapped = 0;               // falls begun still flying whose speed the height lost held down, at least one step
+		long FlyAsideSteps = 0;            // a bomber off her place, flying, her way given aside of another's (FlyAside)
 	};
 
 	/** The cloud deck as drawn over a board point (Show::DeckAt): its tile's foot and the height where it hides what
@@ -944,6 +948,57 @@ namespace AirShow
 		 */
 		void SetNoStall(bool bOn) { bNoStall = bOn; }
 		bool NoStall() const { return bNoStall; }
+		/**
+		 * Bombers never drawn through one another (Brian's Mac pictures of 11 December 2026, pass 2: on Bremen's bomb run
+		 * "two B-17s drawn inside each other", the lead and a second one wings and tails through each other).
+		 * Tools/air_show/air_box_apart_test plays a battle as the game does, every row as shipped, and measures each two
+		 * bombers' airframes skin to skin (the far meshes, each at her attitude). Over Bremen's 30 show seeds at a Mac's
+		 * frames, 20 had a falling bomber come within 25 feet of one still flying, most of them through it, and 2 had two
+		 * stragglers within 25 feet for 10 seconds and more. The causes, and with this on:
+		 * - A bomber the battle loses that goes down still flying after a fashion (burning, gliding on dead engines, her
+		 *   pilots hit, a flamer, a heavy's tail gone) was given the speed her way down asked of her height left
+		 *   (PilotFall: the drop over the sine of her nose); while her nose was still coming down from level that was her
+		 *   top speed and more, and she ran up from the box's 85 m/s to 120 to 141 in two or three seconds at the box's
+		 *   own height, through the bombers ahead of her (seed 1: through the lead on the bomb run). Now she is never
+		 *   faster than her speed as she fell out with what the height she has lost since gives (v squared = v0 squared
+		 *   + 2 g h): a bomber going down has no power to spare.
+		 * - Falling from a tight box, 23 m over the next flight and a span across, she still met those under her as her
+		 *   nose went down and her fall turned (FallAside): she is eased out of the way of each bomber of the battle she
+		 *   would come within ApartM (40 ft) of in ApartLookS, her sink growing and her turn going on as they do now,
+		 *   the ellipsoid round the two airframes her span, length and height at her attitude; the most pressing first,
+		 *   no faster than ApartMost in all. Never another's way down: a collision is the battle's ("collide", "struck").
+		 * - Two stragglers dropping back to where the battle has each behind and below her box came to one place there,
+		 *   or crossed in height through each other on the way (StragAside, StragGiveWay): her place and the place she
+		 *   is eased to are kept StragApartM (60 ft) clear of every bomber of her side in her place and of every
+		 *   straggler who fell out before her, given way before she comes to it, never up (a straggler on her dead
+		 *   engines could not climb to it), no faster than StragAsideMost; letting her bombs go, her heading so.
+		 * - A torpedo box going abreast for its run kept the places its box had before it let down, and over Oahu its
+		 *   Kates crossed the line to theirs through the others' places: its places are given across the line in the
+		 *   order its aircraft fly, as a gap in it had them already.
+		 * - Over Oahu and Midway (every one of their first ten show seeds), torpedo aircraft turning for home after
+		 *   their drops each turned for a place now behind her by the nearer way round, so two side by side in the
+		 *   line could turn into each other; and dive bombers joining their box, or moving up in it, went for places
+		 *   that were changing as they came, through the others: once all of a torpedo box is off its run its places
+		 *   are given again across it in the order its aircraft now fly (the box's Band::bHomeLaid), and the whole
+		 *   box goes round for home the one way most of its places ask (Band::HomeWay); and a bomber flying off her
+		 *   place (joining, moving up, a place still moving, a straggler, on her dive or torpedo run or away from it,
+		 *   going home) has her way given aside of every other bomber she would come within AsideApartM (50 ft) of
+		 *   in AsideLookS (8 s), each flying on her turn as she is turning now, no faster than AsideMost (8 m/s) in
+		 *   all, never down within AsideFloorM of the ground nor a straggler up, and never a bomber the battle holds
+		 *   to the rounds it counted, one shot at, one told to fall, one on her bomb run or one in her place in the
+		 *   box (FlyAside).
+		 * 25 feet skin to skin is the probe's gate: half the 50 feet of wingtip and tail clearance the B-17 pilot was
+		 * taught to keep wherever he had less than 50 feet over or under (Pilot Training Manual for the Flying Fortress,
+		 * HQ AAF 1943), with the flights 75 feet over and under (303rd BG SOP, 15 October 1944), as the tight box lays
+		 * them: the box itself stays as tight as it was. Looks only: when and where each strikes stay the battle's (the
+		 * cap binds only on a fall's first few hundred metres). Off here (every test and probe as it was, to the byte);
+		 * the air battle sets it from the Battle rules card's "Bombers never drawn through one another" (FLandLive's rule
+		 * "flyBoxApart").
+		 */
+		void SetBoxApart(bool bOn) { bBoxApart = bOn; }
+		bool BoxApart() const { return bBoxApart; }
+		double ApartM = 40.0 * 0.3048, ApartMost = 40.0, ApartLookS = 3.0, StragLookS = 8.0, StragAsideMost = 8.0, StragApartM = 60.0 * 0.3048;
+		double AsideLookS = 8.0, AsideMost = 8.0, AsideFloorM = 60.0, AsideApartM = 50.0 * 0.3048;
 		double PathSpan = 0.5, RollDamping = 0.7;
 		double SlotCloseMost = 4.0, SlotPull = 0.08, SlotAheadMost = 8.0, SlotAheadPull = 0.3, StragAheadMost = 60.0, StragAheadPull = 2.0;
 		double SlotRollMost = 20.0, TorpedoLineMost = 5.0, BoxTurnMost = 3.0;
@@ -1175,6 +1230,10 @@ namespace AirShow
 			bool bLit = false;       // its fire showing
 			bool bHeavy = false;     // a bomber: slower rolls and spins, long curves
 			Vec FallV;               // a tumbling or spinning fall's own velocity (its nose no longer its way)
+			double FallZ0 = 0.0, FallV0 = 0.0; // (SetBoxApart) her height and speed as her fall began
+			Vec AsideV;               // (SetBoxApart) her way the step before, for how fast her sink is growing (FallAside)
+			bool bAsideV = false;
+			bool bFallCapped = false;          // (SetBoxApart) her speed held down by the height she has lost, once at least
 			Vec Axis;                // a spin's middle line, where it is now
 			double Spin = 0.0;       // a spin's or a tumble's angle (radians)
 			double Ended = -1.0;     // fall seconds when it struck the sea or ground (a ditching floats a while)
@@ -1340,6 +1399,10 @@ namespace AirShow
 			 * and of them the leaders; whether the dispatch that part of it has turned for home has been sent. */
 			int WentHome = 0, HomeLeaders = 0;
 			bool bHomeSaid = false;
+			/** (SetBoxApart) A torpedo box's places given again across it by where its aircraft are, once all of it is off
+			 * its run, and the way it goes round for home (+1 to the right). */
+			bool bHomeLaid = false;
+			double HomeWay = 1.0;
 		};
 
 		struct Held
@@ -1547,6 +1610,7 @@ namespace AirShow
 		bool bFallLooks = false;             // (SetFallLooks)
 		bool bFlakHits = false;              // (SetFlakHits)
 		bool bNoStall = false;               // (SetNoStall)
+		bool bBoxApart = false;             // (SetBoxApart)
 		long PilotSteps = 0;                 // the pilots' steps flown so far (Craft::PlaceStep)
 		bool bGunLine = true;                // (SetGunLine: on for everyone, a fault mended; off only in a test)
 		/** (SetGunLine) The bursts a gunner handed back, a friend in his line: their Moments, ended so, do not keep the
@@ -1742,6 +1806,22 @@ namespace AirShow
 		static double TorpedoSpeed(const std::string& Model);
 		const Ship* NearestShip(double X, double Y) const;
 		void PilotFall(Craft& C, double Dt);
+		/** (SetBoxApart) A falling bomber eased out of the way of every bomber still flying that her fall, as she is
+		 * moving now (V), would bring her within ApartM of in the next ApartLookS air seconds. */
+		void FallAside(Craft& C, const Vec& V, double Dt);
+		/** (SetBoxApart) How far an aircraft's airframe reaches from her middle along E (a metre long, the board's axes),
+		 * from her attitude: half her length, span and height along it. */
+		static double ApartReach(const Craft& Q, const Vec& E);
+		/** (SetBoxApart) A straggler's place To kept out of the way of every bomber of her side flying (her place, or
+		 * closing up to it) and of every straggler who fell out before her. */
+		Vec StragAside(const Craft& C, const Vec& To) const;
+		/** (SetBoxApart) A straggler's eased place (Place, going at PlaceVel) given way to those StragAside keeps her
+		 * place from, before she comes within StragApartM of one in StragLookS: the speed to add to her place. */
+		Vec StragGiveWay(const Craft& C, const Vec& Place, const Vec& PlaceVel) const;
+		/** (SetBoxApart) A bomber flying off her place (joining her box or moving up in it, on her dive or her torpedo run
+		 * and away from it, going home) her way K given aside of every bomber she would come within AsideApartM of in
+		 * AsideLookS, as the two are going now. */
+		void FlyAside(Craft& C, Cmd& K, double Dt);
 		void PilotGround(Craft& C, const Group& G, double Dt);
 		void FireGuns(double Dt);
 		// The gunnery (AirShow.cpp, "The gunnery").
