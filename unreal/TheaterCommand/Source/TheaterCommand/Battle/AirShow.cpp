@@ -5988,6 +5988,8 @@ namespace AirShow
 			{
 				FlakOn(C, E);
 				Check.HitsToFlak++;
+				// (SetShipFlak: under a ship's light guns, her streams laid on it as it is struck; the ships' own dice)
+				if (bShipFlak && !ShipsNow.empty() && Gunners.Hurt(AirT, PlaneOf(C), Hulls())) Check.HitsUnderShips++;
 			}
 			else Check.HitsToNobody++;
 		}
@@ -6756,6 +6758,8 @@ namespace AirShow
 				{
 					FlakOn(C, E);
 					Check.HitsToFlak++;
+					// (SetShipFlak: under a ship's light guns, her streams laid on it as it is struck; the ships' own dice)
+					if (bShipFlak && !ShipsNow.empty() && Gunners.Hurt(AirT, PlaneOf(C), Hulls())) Check.HitsUnderShips++;
 				}
 				// An escort's cover: two of its aircraft weave over it.
 				if (GroupIt != Now.end())
@@ -9657,6 +9661,24 @@ namespace AirShow
 		P.bFighter = C.bFighter;
 		P.bFighting = C.bFighter && C.Doing == Role::Fight;
 		P.bFalling = C.Doing == Role::Fall;
+		// (SetShipFlak: a dive bomber or a torpedo plane on its run and away from it, at the ship it dives on, or a torpedo
+		// plane's the ship afloat nearest where she is heading 1.5 km on, within 6 km; with the row off nothing reads it)
+		if (bShipFlak && C.Doing == Role::Dive)
+		{
+			const Ship* On = nullptr;
+			for (const Ship& S : ShipsNow) if (!S.bSunk && S.Id == C.Target) { On = &S; break; }
+			if (!On)
+			{
+				const Vec Front = C.P + Ahead(C.Hdg) * 1500.0;
+				double Best = 6000.0;
+				for (const Ship& S : ShipsNow)
+				{
+					const double D = std::hypot(S.At.X - Front.X, S.At.Y - Front.Y);
+					if (!S.bSunk && D < Best) { Best = D; On = &S; }
+				}
+			}
+			if (On) P.RunAt = On->Id;
+		}
 		return P;
 	}
 
@@ -9688,13 +9710,28 @@ namespace AirShow
 				break;
 			}
 			case ShipGuns::ShotKind::Burst:
-				Emit(FxKind::Flak, S.At, "heavy");
+				// (SetShipFlak: one far from the eye as the kit's cheaper far burst, the same burst in fewer lobes, told as a
+				// ship's; else as before)
+				if (bShipFlak) Emit(FxKind::Flak, S.At, Len(S.At - Eye) > ShipFlakFarM ? "heavy_far" : "heavy").Text = "ship";
+				else Emit(FxKind::Flak, S.At, "heavy");
 				break;
 			case ShipGuns::ShotKind::Splash:
 			{
 				// (a battleship's main battery throws a bomb's column, a 5-inch a shell's; on land, its dust)
 				const double Floor = GroundAt(S.At.X, S.At.Y);
 				const bool bLand = Floor > 0.5;
+				// (SetShipFlak: a spent round pocking the sea, a small white spurt, never on land; the splash wall's shells as the
+				// column a 5-inch shell throws, the main battery's as before)
+				if (S.What == "pock")
+				{
+					if (!bLand) Emit(FxKind::Splash, Vec(S.At.X, S.At.Y, 0.0), "pock").Size = 1.0;
+					break;
+				}
+				if (S.What == "wall" && !bLand && S.Size < 200.0)
+				{
+					Emit(FxKind::Splash, Vec(S.At.X, S.At.Y, Floor), "wall").Size = 6.0;
+					break;
+				}
 				Emit(bLand ? FxKind::Crash : FxKind::Splash, Vec(S.At.X, S.At.Y, Floor), "shell").Size = bLand ? 2.0 : S.Size >= 200.0 ? 10.0 : 5.0;
 				break;
 			}
@@ -9718,6 +9755,7 @@ namespace AirShow
 		Gunners.Month = Month;
 		Gunners.MostStreams = MostShipGuns;
 		Gunners.RoundsMost = ShipRoundsMost;
+		Gunners.bWall = bShipFlak; // (SetShipFlak)
 		Gunners.Eye = Eye;
 		std::vector<ShipGuns::Plane> Planes;
 		Planes.reserve(Crafts.size());

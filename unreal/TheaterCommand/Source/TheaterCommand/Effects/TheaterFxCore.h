@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <deque>
 #include <limits>
 #include <map>
 #include <string>
@@ -1546,8 +1547,18 @@ namespace TheaterFx
 			Rgb Body, Core;
 			double BodyOver = 1.0, CoreOver = 1.0;
 		};
-		std::vector<TracerHue> TracerHues;
+		std::deque<TracerHue> TracerHues; // (a deque: a hue handed out stays where it is as others are added, ShipFarHueOf)
 		const TracerHue* HueOf(const char* Nation, bool bCannon, bool bShip = false); // (null: no air look in the recipe. bShip: a ship gun's, the nation's ship colours where it has them)
+		// ("Ships throw up a wall of anti-aircraft fire", battle-fx-air-shipflak.json; Brian's Pearl Harbor of 15 December, the
+		// ships' guns from far and low a band of big soft peach dots) air_guns.tracers.ship_far_px over 0: a standing gun's (slower
+		// than ship_far_below_mps: a ship's, one on the ground) far one-fan tracer is a dash that many pixels wide (times its
+		// row's tracer_wide) in its nation's ship_far colours (air_guns.tracers.nations.<n>.ship_far, else the colours it had),
+		// where it was one_fan_px wide in its core's colours. 0 or no key: as before. ShipFarPxNow and ShipFarHueNow carry them
+		// from AirGun into the tracers it lays this call (0 and null between calls).
+		double ShipFarPx = 0.0, ShipFarBelowMps = 30.0;
+		double ShipFarPxNow = 0.0;
+		const TracerHue* ShipFarHueNow = nullptr;
+		const TracerHue* ShipFarHueOf(const char* Nation, const TracerHue* Otherwise);
 		// (the air look: AirTracerLife seconds alight, a streak AirStreakS seconds of flight long, dimming from
 		// AirDimFrom of its life to AirDimTo and out over AirOutS; no more than AirTracerMost alight at once, the
 		// guns farthest from the eye going without first)

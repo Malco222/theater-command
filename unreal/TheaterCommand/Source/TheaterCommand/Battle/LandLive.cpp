@@ -282,6 +282,12 @@ namespace
 		// - flySkyFill: every aircraft lit on its shaded side by the sky above and the deck, sea or ground below (the
 		//   light thrown up from below moved into it, so a belly is lit as before and a side now too).
 		{ TEXT("flySkyFill"), TEXT("Light from the sky and the cloud below on aircraft"), TEXT("In the battle in the air, the side of an aircraft turned from the sun is lit by the blue sky above it and the bright cloud, sea or ground below it, as it is in wartime photographs, so its paint still shows. Off: the side turned from the sun nearly black."), TEXT("TheaterAirNoSkyFill"), false, TEXT("TheaterAirSkyFill") },
+		// (Release 2, pass 3 of 15 December 2026, branch air3/shipflak: Brian, "when the torpedo or dive bombers are going after
+		// a ship have tons of anti aircraft gun flak like real like". Looks only: the ships' gunnery (Battle/ShipGuns) has its
+		// own dice and never decides a loss. Read once as a battle opens (AAirBattle's ShipFlakRead) into
+		// AirShow::Show::SetShipFlak and the kits' battle-fx-air-shipflak.json; its key begins "fly" so it is never sent to the
+		// land rules. Off here; Release2Ship.cpp ships it on; -TheaterAirShipFlak on for a run, -TheaterAirNoShipFlak off.)
+		{ TEXT("flyShipFlak"), TEXT("Ships throw up a wall of anti-aircraft fire"), TEXT("In the battle in the air, while dive bombers and torpedo planes are on their runs at the ships, every ship's guns fire as her guns really could: black bursts fill the sky along the attackers' path and hang there, streams of tracer from several ships meet on each attacker, shells throw up a wall of water ahead of the low torpedo planes, and spent rounds pock the sea about the ships. The ships with the most attackers on them and the nearest show the most. Far ships' gun tracers are small red sparks. Most rounds miss; who falls is still the battle's. Off: a few bursts a second, and big pale far tracers."), TEXT("TheaterAirNoShipFlak"), false, TEXT("TheaterAirShipFlak") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the

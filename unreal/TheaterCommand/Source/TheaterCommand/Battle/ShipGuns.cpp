@@ -483,10 +483,31 @@ namespace ShipGuns
 				Count.Hits++;
 			}
 			else if (S.Kind == ShotKind::Burst) Count.Bursts++;
+			else if (S.Kind == ShotKind::Splash && S.What == "pock")
+			{
+				// (bWall: at most WallPockMost x (1 + WallBankS) land in any second, however their flights bunch them)
+				WallPockSeen.erase(std::remove_if(WallPockSeen.begin(), WallPockSeen.end(), [Now](double A) { return A <= Now - 1.0; }), WallPockSeen.end());
+				if (static_cast<double>(WallPockSeen.size()) + 1.0 > WallPockMost * (1.0 + WallBankS)) continue;
+				WallPockSeen.push_back(Now);
+				Count.Pocks++;
+			}
 			else if (S.Kind == ShotKind::Splash) Count.Splashes++;
 			Out.push_back(S);
 		}
 		Budget = std::min(RoundsMost, Budget + Dt * RoundsMost);
+		// ("Ships throw up a wall of anti-aircraft fire", bWall: up while a plane is on its dive or torpedo run at a ship)
+		const bool bWallNow = bWall && WallUp(Planes);
+		std::map<int, double> WallRateNow, WallWeightNow; // (bWall: each ship's batteries' fire a second this frame, her weight)
+		std::vector<std::pair<double, Shot>> WallPocks;    // (bWall: spent rounds falling into the sea, and when)
+		if (bWallNow)
+		{
+			Count.WallFrames++;
+			WallBank = std::min(std::max(1.0, WallRoundsMost * WallBankS), WallBank + Dt * WallRoundsMost);
+			WallPockBank = std::min(std::max(1.0, WallPockMost), WallPockBank + Dt * WallPockMost);
+			const auto Gone = [Now](const std::pair<double, double>& A) { return !(A.second > Now); };
+			WallAlive.erase(std::remove_if(WallAlive.begin(), WallAlive.end(), Gone), WallAlive.end());
+			WallSplashAlive.erase(std::remove_if(WallSplashAlive.begin(), WallSplashAlive.end(), Gone), WallSplashAlive.end());
+		}
 
 		// The flak hold (the historian's B3): a ship's guns hold on a plane its own side's fighters are going in on.
 		std::vector<int> Guarded(Planes.size(), -1);
@@ -513,6 +534,7 @@ namespace ShipGuns
 			size_t Ship = 0, Target = 0;
 			const Piece* Gun = nullptr;
 			int Mount = 0, Of = 1;
+			double Weight = 1.0; // (bWall: her weight, WallWeight)
 		};
 		std::vector<RoundDue> Rounds;
 
@@ -539,6 +561,8 @@ namespace ShipGuns
 				else Locks.erase(Lk);
 			}
 			if (Near.empty() && Locked < 0) continue;
+			const double Weight = bWallNow ? WallWeight(H, Planes) : 1.0;
+			if (bWallNow) WallWeightNow[H.Id] = Weight;
 			// (a plane fair to fire on: not going down, not held, its own fighters not on it)
 			auto Fair = [&](size_t K)
 			{
@@ -599,7 +623,9 @@ namespace ShipGuns
 						if (!Bears(P) || !Fair(K)) continue;
 						const double D = Len(P.P - Muzzle);
 						const bool bClosing = P.V.Dot(Muzzle - P.P) > 0.0;
-						const double Score = D * (bClosing ? 0.6 : 1.0) * (P.bFighter ? 1.15 : 1.0);
+						double Score = D * (bClosing ? 0.6 : 1.0) * (P.bFighter ? 1.15 : 1.0);
+						// (bWall: a plane on its run first, the one on its run at her most of all, so several ships' streams meet on it)
+						if (bWallNow && P.RunAt >= 0) Score *= P.RunAt == H.Id ? 0.45 : 0.6;
 						if (Score < Best) { Best = Score; Index = static_cast<long>(K); }
 					}
 					C.Target = Index >= 0 ? Planes[static_cast<size_t>(Index)].Key : -1;
@@ -669,7 +695,8 @@ namespace ShipGuns
 				if (T.Side == H.Side || D > G.Reach || (!bLocked && (T.bHold || T.bFalling))) Count.OutOfReach++;
 				Count.Fired.insert(G.Name);
 				// A few rounds striking home while the stream is across it.
-				if (bOn && D < G.Reach * 0.85 && Roll.U() < Dt * (bLocked ? 4.5 : 1.8))
+				const bool bStrikeLock = bLocked && !(Lk != Locks.end() && Lk->second.bHurt);
+				if (bOn && D < G.Reach * 0.85 && Roll.U() < Dt * (bStrikeLock ? 4.5 : bLocked ? 0.3 : 1.8))
 				{
 					Shell Sh;
 					Sh.At = Now + Tof;
@@ -679,8 +706,26 @@ namespace ShipGuns
 					Sh.S.Kit = G.Kind;
 					Sh.S.Aim = Vec(Roll.U(-0.4, 0.4) * T.Long, Roll.U(-0.45, 0.45) * T.Span, Roll.U(-0.2, 0.5));
 					Shells.push_back(Sh);
-				}
-			}
+					}
+					// (bWall: now and then her rounds that missed come down into the sea about her, along the stream's line)
+					if (bWallNow && Roll.U() < Dt * 0.25)
+					{
+					const Vec Flat = Norm(Vec(Ray.X, Ray.Y, 0.0), Outboard);
+					Vec Down = Muzzle + Flat * (D * Roll.U(0.5, 1.6)) + RightOf(H.Face) * (Roll.Bell() * 40.0);
+					Down.Z = 0.0;
+					const double Lands = Now + Tof * Roll.U(1.5, 3.0);
+					if (Len(Down - Eye) <= WallPockEyeM)
+					{
+						Shot Pock;
+						Pock.Kind = ShotKind::Splash;
+						Pock.Ship = H.Id;
+						Pock.At = Down;
+						Pock.Size = G.Mm;
+						Pock.What = "pock";
+						WallPocks.emplace_back(Lands, Pock);
+					}
+					}
+					}
 
 			// The heavy guns: one director laying them on one plane, its rounds owed at their rate, the nearest ships'
 			// shown first.
@@ -718,7 +763,8 @@ namespace ShipGuns
 					if (!Fair(K) || !Any(K)) continue;
 					const Plane& P = Planes[K];
 					const double D = Len(P.P - Mid);
-					const double Score = D * (P.V.Dot(Mid - P.P) > 0.0 ? 0.7 : 1.0);
+					double Score = D * (P.V.Dot(Mid - P.P) > 0.0 ? 0.7 : 1.0);
+					if (bWallNow && P.RunAt >= 0) Score *= P.RunAt == H.Id ? 0.45 : 0.6; // (bWall: a plane on its run first)
 					if (Score < Best) { Best = Score; Target = static_cast<long>(K); }
 				}
 				Dr.Target = Target >= 0 ? Planes[static_cast<size_t>(Target)].Key : -1;
@@ -735,7 +781,9 @@ namespace ShipGuns
 				PerSecond += Mt.Count * Mt.Gun->Barrels * Mt.Gun->Rate / 60.0 * 0.55 * H.Manned;
 				On.push_back(Mt.Gun);
 			}
-			Dr.Owed = std::min(Dr.Owed + PerSecond * Dt, 3.0);
+			// (bWall: what she fires a second, for the share of it shown; her director owes no more than two seconds of it)
+			Dr.Owed = std::min(Dr.Owed + PerSecond * Dt, bWallNow ? std::max(3.0, 2.0 * PerSecond) : 3.0);
+			if (bWallNow) WallRateNow[H.Id] = PerSecond;
 			while (Dr.Owed >= 1.0 && !On.empty())
 			{
 				Dr.Owed -= 1.0;
@@ -746,75 +794,189 @@ namespace ShipGuns
 				R.Mount = Dr.Next++;
 				R.Of = std::max(1, B.HeavyBarrels() / 2);
 				R.Far = Len(Mid - Eye);
+				R.Weight = Weight;
 				Rounds.push_back(R);
 			}
 		}
 
-		// The heavy rounds shown, the nearest ships' first, within the budget.
-		std::sort(Rounds.begin(), Rounds.end(), [](const RoundDue& A, const RoundDue& B) { return A.Far < B.Far; });
-		for (const RoundDue& R : Rounds)
+		// The heavy rounds shown (one as its gun fires, its shell's burst or splash as it gets there).
+		auto ShowRound = [&](const RoundDue& R)
 		{
-			if (Budget < 1.0) break;
-			Budget -= 1.0;
-			const Hull& H = Ships[R.Ship];
-			const Plane& T = Planes[R.Target];
-			const Piece& G = *R.Gun;
-			const double Deck = DeckOf(H.Class);
-			// (amidships, on the side toward the plane)
-			const double Side = (T.P - H.At).Dot(RightOf(H.Face)) >= 0.0 ? 1.0 : -1.0;
-			const Vec Muzzle = H.At + Ahead(H.Face) * (H.Long * (-0.18 + 0.36 * ((R.Mount % R.Of) + 0.5) / R.Of)) + RightOf(H.Face) * (Side * H.Beam * 0.36) + Up * (Deck + 2.5);
-			const double D = Len(T.P - Muzzle);
-			const double Tof = std::clamp(D / (G.Mv * 0.62), 1.0, 20.0);
-			Shell Sh;
-			Sh.At = Now + Tof;
-			Sh.S.Ship = H.Id;
-			Sh.S.Size = G.Mm;
-			Sh.S.What = G.Name;
-			if (T.P.Z < 150.0)
-			{
-				// Into the sea ahead of a torpedo plane: the splashes it must fly through.
-				Vec Where = T.P + T.V * (Tof * Roll.U(0.5, 1.3)) + RightOf(T.Hdg) * (Roll.Bell() * 30.0);
-				Where.Z = 0.0;
-				Sh.S.Kind = ShotKind::Splash;
-				Sh.S.At = Where;
-			}
-			else
-			{
-				// A time-fuzed burst where the director thought it would be: short of the lead, the fuze long or short
-				// along the line of fire, a little off to either side. A proximity fuze bursts closer about it. Never on
-				// a plane the battle has not lost: at least a span from every one.
-				const double K = H.bProxFuze ? 0.45 : 1.0;
-				const Vec Los = Norm(T.P - Muzzle);
-				const Vec A1 = Norm(Los.Cross(Up), RightOf(H.Face));
-				const Vec A2 = A1.Cross(Los);
-				const double Lead = std::clamp(Directors[H.Id].Lead + Roll.Bell() * 0.12, 0.4, 1.2);
-				Vec Where = T.P + T.V * (Tof * Lead) + Los * (Roll.Bell() * (35.0 + 0.012 * D) * K) + A1 * (Roll.Bell() * (18.0 + 0.006 * D) * K) + A2 * (Roll.Bell() * (10.0 + 0.004 * D) * K);
-				Where.Z = std::min(Where.Z, G.Ceiling);
-				for (const Plane& P : Planes)
+				const Hull& H = Ships[R.Ship];
+				const Plane& T = Planes[R.Target];
+				const Piece& G = *R.Gun;
+				const double Deck = DeckOf(H.Class);
+				// (amidships, on the side toward the plane)
+				const double Side = (T.P - H.At).Dot(RightOf(H.Face)) >= 0.0 ? 1.0 : -1.0;
+				const Vec Muzzle = H.At + Ahead(H.Face) * (H.Long * (-0.18 + 0.36 * ((R.Mount % R.Of) + 0.5) / R.Of)) + RightOf(H.Face) * (Side * H.Beam * 0.36) + Up * (Deck + 2.5);
+				const double D = Len(T.P - Muzzle);
+				const double Tof = std::clamp(D / (G.Mv * 0.62), 1.0, 20.0);
+				Shell Sh;
+				Sh.At = Now + Tof;
+				Sh.S.Ship = H.Id;
+				Sh.S.Size = G.Mm;
+				Sh.S.What = G.Name;
+				if (T.P.Z < 150.0)
 				{
-					const Vec Then = P.P + P.V * Tof;
-					const Vec Off = Where - Then;
-					if (Len(Off) < P.Span) Where = Then + Norm(Off, Up) * (P.Span * 1.1);
+					// Into the sea ahead of a torpedo plane: the splashes it must fly through.
+					// (bWall: thrown across its path, a wall of water it must fly through)
+					Vec Where = T.P + T.V * (Tof * Roll.U(0.5, 1.3)) + RightOf(T.Hdg) * (Roll.Bell() * (bWallNow ? 60.0 : 30.0));
+					Where.Z = 0.0;
+					Sh.S.Kind = ShotKind::Splash;
+					Sh.S.At = Where;
+					if (bWallNow)
+					{
+						Sh.S.What = "wall";
+						WallSplashAlive.emplace_back(Sh.At, Sh.At + WallSplashS);
+						Count.WallSplashes++;
+						Count.WallMostSplashes = std::max(Count.WallMostSplashes, static_cast<int>(WallSplashAlive.size()));
+					}
 				}
-				Sh.S.Kind = ShotKind::Burst;
-				Sh.S.At = Where;
+				else
+				{
+					// A time-fuzed burst where the director thought it would be: short of the lead, the fuze long or short
+					// along the line of fire, a little off to either side. A proximity fuze bursts closer about it. Never on
+					// a plane the battle has not lost: at least a span from every one.
+					const double K = H.bProxFuze ? 0.45 : 1.0;
+					const Vec Los = Norm(T.P - Muzzle);
+					const Vec A1 = Norm(Los.Cross(Up), RightOf(H.Face));
+					const Vec A2 = A1.Cross(Los);
+					const double Lead = std::clamp(Directors[H.Id].Lead + Roll.Bell() * 0.12, 0.4, 1.2);
+					Vec Where = T.P + T.V * (Tof * Lead) + Los * (Roll.Bell() * (35.0 + 0.012 * D) * K) + A1 * (Roll.Bell() * (18.0 + 0.006 * D) * K) + A2 * (Roll.Bell() * (10.0 + 0.004 * D) * K);
+					Where.Z = std::min(Where.Z, G.Ceiling);
+					for (const Plane& P : Planes)
+					{
+						const Vec Then = P.P + P.V * Tof;
+						const Vec Off = Where - Then;
+						if (Len(Off) < P.Span) Where = Then + Norm(Off, Up) * (P.Span * 1.1);
+					}
+					Sh.S.Kind = ShotKind::Burst;
+					Sh.S.At = Where;
+					if (bWallNow && Where.Z < 30.0)
+					{
+						// (bWall: laid on a plane diving at the sea, the shell reaches the water before its fuze runs out:
+						// a splash where it goes in, never a burst under the sea)
+						Sh.S.Kind = ShotKind::Splash;
+						Sh.S.At.Z = 0.0;
+					}
+					else if (bWallNow)
+					{
+						WallAlive.emplace_back(Sh.At, Sh.At + WallHangS);
+						Count.WallMostAlive = std::max(Count.WallMostAlive, static_cast<int>(WallAlive.size()));
+					}
+				}
+				Shells.push_back(Sh);
+				Shot Fired;
+				Fired.Kind = ShotKind::Round;
+				Fired.Ship = H.Id;
+				Fired.At = Muzzle;
+				Fired.Aim = Sh.S.At;
+				Fired.What = G.Name;
+				Fired.Size = G.Mm;
+				Out.push_back(Fired);
+				Count.Rounds++;
+				Count.Fired.insert(G.Name);
+		};
+		if (!bWallNow)
+		{
+			// The heavy rounds shown, the nearest ships' first, within the budget.
+			std::sort(Rounds.begin(), Rounds.end(), [](const RoundDue& A, const RoundDue& B) { return A.Far < B.Far; });
+			for (const RoundDue& R : Rounds)
+			{
+				if (Budget < 1.0) break;
+				Budget -= 1.0;
+				ShowRound(R);
 			}
-			Shells.push_back(Sh);
-			Shot Fired;
-			Fired.Kind = ShotKind::Round;
-			Fired.Ship = H.Id;
-			Fired.At = Muzzle;
-			Fired.Aim = Sh.S.At;
-			Fired.What = G.Name;
-			Fired.Size = G.Mm;
-			Out.push_back(Fired);
-			Count.Rounds++;
-			Count.Fired.insert(G.Name);
+		}
+		else
+		{
+			// ("Ships throw up a wall of anti-aircraft fire") What the bearing batteries fire, shown in each ship's share:
+			// all of it while the fleet's fire is under WallRoundsMost a second, else the ships with the most planes on
+			// their runs at them and nearest the eye first and the rest thinned evenly (every so many of her rounds), so a
+			// lone destroyer shows a few and a carrier's screen a wall; never more than the room (WallBank), more bursts
+			// hanging than WallBurstsMost, or more splashes standing than WallSplashMost.
+			// (the shares held to what the bursts' room keeps up over their hang, a tenth under it, so the room cuts few)
+			const double Sustained = std::min(WallRoundsMost, 0.9 * static_cast<double>(WallBurstsMost) / std::max(1.0, WallHangS));
+			const std::map<int, double> Shares = WallShares(WallRateNow, WallWeightNow, Sustained);
+			std::vector<RoundDue> Picked;
+			for (const RoundDue& R : Rounds)
+			{
+				const int Id = Ships[R.Ship].Id;
+				Count.WallDue++;
+				Count.WallDueBy[Id]++;
+				const auto ShareOf = Shares.find(Id);
+				const double Share = ShareOf != Shares.end() ? ShareOf->second : 1.0;
+				auto Cr = WallCredit.find(Id);
+				if (Cr == WallCredit.end()) Cr = WallCredit.emplace(Id, 0.5).first;
+				Cr->second += Share;
+				if (Cr->second < 1.0) continue;
+				Cr->second -= 1.0;
+				Picked.push_back(R);
+			}
+			std::stable_sort(Picked.begin(), Picked.end(), [](const RoundDue& A, const RoundDue& B) { return A.Weight > B.Weight || (A.Weight == B.Weight && A.Far < B.Far); });
+			for (const RoundDue& R : Picked)
+			{
+				const bool bLowNow = Planes[R.Target].P.Z < 150.0;
+				if (WallBank < 1.0 || (bLowNow ? static_cast<int>(WallSplashAlive.size()) >= WallSplashMost : static_cast<int>(WallAlive.size()) >= WallBurstsMost))
+				{
+					Count.WallCut++;
+					continue;
+				}
+				WallBank -= 1.0;
+				if (!(WallSecondAt >= 0.0) || Now - WallSecondAt >= 1.0)
+				{
+					WallSecondAt = Now;
+					WallThisSecond = 0;
+				}
+				Count.WallMostSecond = std::max(Count.WallMostSecond, ++WallThisSecond);
+				Count.WallShown++;
+				Count.WallShownBy[Ships[R.Ship].Id]++;
+				ShowRound(R);
+			}
+			// Spent rounds into the sea, the nearest the eye first, within their own room.
+			std::stable_sort(WallPocks.begin(), WallPocks.end(), [this](const std::pair<double, Shot>& A, const std::pair<double, Shot>& B) { return Len(A.second.At - Eye) < Len(B.second.At - Eye); });
+			for (const auto& Pk : WallPocks)
+			{
+				if (WallPockBank < 1.0) break;
+				WallPockBank -= 1.0;
+				Shell Spent;
+				Spent.At = Pk.first;
+				Spent.S = Pk.second;
+				Shells.push_back(Spent);
+			}
 		}
 
 		// The streams drawn, the nearest the eye first, as many as the kit can draw.
 		std::sort(Streams.begin(), Streams.end(), [](const Want& A, const Want& B) { return A.Far < B.Far; });
-		if (static_cast<int>(Streams.size()) > MostStreams) Streams.resize(static_cast<size_t>(std::max(0, MostStreams)));
+		if (!bWallNow)
+		{
+			if (static_cast<int>(Streams.size()) > MostStreams) Streams.resize(static_cast<size_t>(std::max(0, MostStreams)));
+		}
+		else
+		{
+			// ("Ships throw up a wall of anti-aircraft fire") WallStreamsMost in all, shared out between the ships firing by
+			// their weight (the most attacked and the nearest first, the rest thinned evenly, none cut off), each ship's
+			// nearest the eye first.
+			std::map<int, double> Asked;
+			for (const Want& W : Streams) Asked[W.S.Ship] += 1.0;
+			const std::map<int, double> StreamShares = WallShares(Asked, WallWeightNow, static_cast<double>(WallStreamsMost));
+			std::map<int, int> Room, Took;
+			for (const auto& [Id, N] : Asked)
+			{
+				const auto ShareOf = StreamShares.find(Id);
+				Room[Id] = std::max(1, static_cast<int>(std::floor(N * (ShareOf != StreamShares.end() ? ShareOf->second : 1.0) + 0.5)));
+			}
+			std::vector<Want> Drawn;
+			for (const Want& W : Streams)
+			{
+				int& Had = Took[W.S.Ship];
+				if (Had >= Room[W.S.Ship]) continue;
+				++Had;
+				Drawn.push_back(W);
+			}
+			if (static_cast<int>(Drawn.size()) > WallStreamsMost) Drawn.resize(static_cast<size_t>(std::max(0, WallStreamsMost)));
+			Streams.swap(Drawn);
+		}
 		std::set<int> Kept;
 		for (const Want& W : Streams)
 		{
@@ -831,6 +993,88 @@ namespace ShipGuns
 		}
 		Firing = Kept;
 		Count.MostStreams = std::max(Count.MostStreams, static_cast<int>(Kept.size()));
+	}
+
+	bool Gunnery::WallUp(const std::vector<Plane>& Planes) const
+	{
+		for (const Plane& P : Planes) if (P.RunAt >= 0 && !P.bFalling) return true;
+		return false;
+	}
+
+	double Gunnery::WallWeight(const Hull& H, const std::vector<Plane>& Planes) const
+	{
+		// (the planes on their runs at her count whole, those on their runs at a ship within 2.5 km of her half: a
+		// screen's guns cover the ship in its middle; at most six. Nearer the eye than 2.5 km up to twice, farther down
+		// to half)
+		double Attacked = 0.0;
+		for (const Plane& P : Planes)
+		{
+			if (P.RunAt < 0 || P.bFalling || P.Side == H.Side) continue;
+			Attacked += P.RunAt == H.Id ? 1.0 : Len(P.P - H.At) < 2500.0 ? 0.5 : 0.0;
+		}
+		const double EyeK = std::clamp(2500.0 / std::max(1.0, Len(H.At - Eye)), 0.5, 2.0);
+		return (1.0 + std::min(Attacked, 6.0)) * EyeK;
+	}
+
+	std::map<int, double> Gunnery::WallShares(const std::map<int, double>& Rate, const std::map<int, double>& Weight, double Most)
+	{
+		// Each ship's share s = min(1, k w), k found so that the shares of their rates come to Most (a water-fill: the
+		// heaviest shown whole, the rest each by her weight). Under Most in all: every share whole.
+		std::map<int, double> Out;
+		double All = 0.0, Lightest = 1e18;
+		for (const auto& [Id, R] : Rate)
+		{
+			const auto W = Weight.find(Id);
+			const double Wt = W != Weight.end() && W->second > 0.0 ? W->second : 1.0;
+			All += std::max(0.0, R);
+			Lightest = std::min(Lightest, Wt);
+			Out[Id] = 1.0;
+		}
+		if (!(All > Most) || !(Most > 0.0)) return Out;
+		double Lo = 0.0, Hi = 1.0 / Lightest;
+		auto Sum = [&](double K)
+		{
+			double Shown = 0.0;
+			for (const auto& [Id, R] : Rate)
+			{
+				const auto W = Weight.find(Id);
+				Shown += std::max(0.0, R) * std::min(1.0, K * (W != Weight.end() && W->second > 0.0 ? W->second : 1.0));
+			}
+			return Shown;
+		};
+		for (int I = 0; I < 40; ++I)
+		{
+			const double Mid = 0.5 * (Lo + Hi);
+			if (Sum(Mid) > Most) Hi = Mid;
+			else Lo = Mid;
+		}
+		for (auto& [Id, S] : Out)
+		{
+			const auto W = Weight.find(Id);
+			S = std::min(1.0, Lo * (W != Weight.end() && W->second > 0.0 ? W->second : 1.0));
+		}
+		return Out;
+	}
+
+	bool Gunnery::Hurt(double Now, const Plane& P, const std::vector<Hull>& Ships)
+	{
+		// (as Kill finds her: the nearest ship of the other side with her guns manned, inside her light guns' reach)
+		const Hull* By = nullptr;
+		double Best = 1e18;
+		for (const Hull& H : Ships)
+		{
+			if (H.bSunk || !(H.Manned > 0.0) || H.Side == P.Side) continue;
+			const double D = Len(P.P - (H.At + Up * DeckOf(H.Class)));
+			if (D < Best) { Best = D; By = &H; }
+		}
+		if (!By) return false;
+		const Battery& B = BatteryFor(*By);
+		if (B.LightMounts() <= 0 || Best > B.LightReach() * 1.1) return false;
+		// (never over a lock already on a plane her guns are bringing down)
+		const auto Was = Locks.find(By->Id);
+		if (Was != Locks.end() && !Was->second.bHurt && Was->second.Until > Now) return false;
+		Locks[By->Id] = Lock{ P.Key, Now + 1.0, true };
+		return true;
 	}
 
 	bool Gunnery::Kill(double Now, const Plane& P, const std::vector<Hull>& Ships, std::vector<Shot>& Out)

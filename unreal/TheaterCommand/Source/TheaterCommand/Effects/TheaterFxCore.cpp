@@ -389,6 +389,10 @@ namespace TheaterFx
 		FarStillEnds.clear();
 		AirGlowSoft = SafeNum(Num("air_guns.tracers.glow_soft", 0.0), 0.0, 1.0, 0.0);
 		AirFarPx = SafeNum(Num("air_guns.tracers.one_fan_px", 0.0), 0.0, 64.0, 0.0);
+		ShipFarPx = SafeNum(Num("air_guns.tracers.ship_far_px", 0.0), 0.0, 64.0, 0.0); // ("Ships throw up a wall of anti-aircraft fire": see ShipFarPx)
+		ShipFarBelowMps = SafeNum(Num("air_guns.tracers.ship_far_below_mps", 30.0), 0.0, 1000.0, 30.0);
+		ShipFarPxNow = 0.0;
+		ShipFarHueNow = nullptr;
 		TracerHues.clear();
 		AirTracerEnds.clear();
 		HoseMost = static_cast<int>(SafeNum(Num("air_guns.tracers.hose_most", 600.0), 0.0, 6000.0, 600.0)); // (fx-air r2: a ship gun's hose lines at once)
@@ -5958,17 +5962,20 @@ namespace TheaterFx
 			B.Col = Layer == 0 ? Hue.Body : Hue.Core;
 			B.Col2 = B.Col;
 			B.Over = Layer == 0 ? Hue.BodyOver : Hue.CoreOver;
-			const bool bDash = bOneFan && AirFarPx > 0.0;
+			// (ShipFarPxNow: a far ship's tracer, smaller and in her ship_far colours; see ShipFarPx)
+			const bool bShipDash = bOneFan && ShipFarPxNow > 0.0 && ShipFarHueNow;
+			const bool bDash = bOneFan && (AirFarPx > 0.0 || bShipDash);
 			if (bDash)
 			{
 				// (art director 19:52Z: a short far tracer is a solid dash, never an outlined oval. The core's own colour and
 				// heat, so it stands off a pale sky, one_fan_px wide)
-				const double FarPx = AirFarPx * Row.TracerWide;
+				const double FarPx = (bShipDash ? ShipFarPxNow : AirFarPx) * Row.TracerWide;
+				const TracerHue& Its = bShipDash ? *ShipFarHueNow : Hue;
 				B.LeastPx = 0.75 * FarPx;
 				B.MostPx = B.DayPx = FarPx;
-				B.Col = Hue.Core;
+				B.Col = Its.Core;
 				B.Col2 = B.Col;
-				B.Over = Hue.CoreOver;
+				B.Over = Its.CoreOver;
 			}
 			else if (bOneFan)
 			{
@@ -6048,6 +6055,38 @@ namespace TheaterFx
 		H.Name = Name;
 		H.Body = Picture(P + "body", Rgb::FromPicture(255, 220, 127));
 		H.Core = Picture(P + "core", Rgb::FromPicture(255, 225, 131));
+		H.BodyOver = SafeNum(Num(P + "body_over", 1.0), 1.0, 4.0, 1.0);
+		H.CoreOver = SafeNum(Num(P + "core_over", 1.0), 1.0, 4.0, 1.0);
+		TracerHues.push_back(H);
+		return &TracerHues.back();
+	}
+
+	const Battle::TracerHue* Battle::ShipFarHueOf(const char* Nation, const TracerHue* Otherwise)
+	{
+		// (a nation's ship_far colours where the recipe has them, by the name HueOf would take; else the colours it had)
+		const std::string N = "air_guns.tracers.nations.";
+		std::string Name;
+		for (const char* C = Nation; C && *C && Name.size() < 16; ++C)
+		{
+			Name += *C;
+		}
+		if (Name.empty() || !Has(N + Name + ".ship_far.core.0"))
+		{
+			return Otherwise;
+		}
+		Name += ".ship_far";
+		for (const TracerHue& H : TracerHues)
+		{
+			if (H.Name == Name)
+			{
+				return &H;
+			}
+		}
+		const std::string P = N + Name + ".";
+		TracerHue H;
+		H.Name = Name;
+		H.Body = Picture(P + "body", Otherwise ? Otherwise->Body : Rgb::FromPicture(255, 220, 127));
+		H.Core = Picture(P + "core", Otherwise ? Otherwise->Core : Rgb::FromPicture(255, 225, 131));
 		H.BodyOver = SafeNum(Num(P + "body_over", 1.0), 1.0, 4.0, 1.0);
 		H.CoreOver = SafeNum(Num(P + "core_over", 1.0), 1.0, 4.0, 1.0);
 		TracerHues.push_back(H);
@@ -6160,6 +6199,17 @@ namespace TheaterFx
 		Gun = std::max(0, Gun);
 		const AirRow& Row = AirRowOf(Kind && *Kind ? Kind : "hmg");
 		const TracerHue* Hue = HueOf(Nation, Row.bCannon, Row.bShipHue);
+		// (ShipFarPx: a standing gun's far tracers, this call only; cleared as the call ends, whichever way it ends)
+		struct ShipFarClear
+		{
+			Battle& Fx;
+			~ShipFarClear() { Fx.ShipFarPxNow = 0.0; Fx.ShipFarHueNow = nullptr; }
+		} ClearShipFar{ *this };
+		if (ShipFarPx > 0.0 && Hue && Carry.Length() < ShipFarBelowMps)
+		{
+			ShipFarHueNow = ShipFarHueOf(Nation, Hue);
+			ShipFarPxNow = ShipFarPx;
+		}
 		Firing* F = nullptr;
 		for (Firing& Each : Firings)
 		{

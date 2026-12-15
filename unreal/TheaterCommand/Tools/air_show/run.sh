@@ -592,5 +592,35 @@ if command -v clang++ > /dev/null 2>&1; then
     "$HERE/air_metal_test.cpp" "$SRC/Battle/AirSheen.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" \
     -o "$OUT/air_metal_test_clang" && echo "pass: air_metal_test and Battle/AirSheen build with clang++ -Wshadow -Werror" || { echo "FAIL: air_metal_test with clang++"; STATUS=1; }
 fi
+# ---- Ships throw up a wall of anti-aircraft fire (release 2, 15 December 2026; Brian: "when the torpedo or dive bombers
+# are going after a ship have tons of anti aircraft gun flak like real like"; the Battle rules card's flyShipFlak,
+# Battle/ShipGuns.h's Gunnery::bWall). air_ship_flak_test: the ships' gunnery under a minute of dive and torpedo runs,
+# three fleets, its bounds counted from the shots (rounds shown a second, bursts hanging, streams at once, the splash
+# wall, spent rounds), every firing ship's share shown, and with the wall off nothing changed. Then Oahu and Midway with
+# the row on: every aircraft's and thing's row of the track the same as with it off (only the effects' rows change),
+# and every check of the show passing. ----
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_ship_flak_test.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_ship_flak_test"
+"$OUT/air_ship_flak_test" || STATUS=1
+mkdir -p "$OUT/ship-flak"
+for R in oahu midway-fleet; do
+  SF="$OUT/ship-flak/$R.txt"
+  if AIR_SHOW_SHIP_FLAK=1 "$OUT/air_show_test" "$ROOT/Content/Data/AirBattles/$R.json" "$OUT/ship-flak" > "$SF"; then
+    echo "pass: with flyShipFlak on, every check of the show over $R ($(grep 'the wall: up' "$SF" | sed 's/^ *//'))"
+  else
+    echo "FAIL: with flyShipFlak on, the show over $R ($SF):"
+    grep "FAIL" "$SF" || true
+    STATUS=1
+  fi
+  if [ -f "$OUT/$R-track.csv" ]; then
+    if cmp -s <(grep -v ',fx:' "$OUT/$R-track.csv") <(grep -v ',fx:' "$OUT/ship-flak/$R-track.csv"); then
+      echo "pass: with flyShipFlak on, $R's aircraft and things flown as with it off (only the effects' rows differ)"
+    else
+      echo "FAIL: with flyShipFlak on, $R's aircraft or things are not flown as with it off ($OUT/ship-flak/$R-track.csv)"
+      STATUS=1
+    fi
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS
