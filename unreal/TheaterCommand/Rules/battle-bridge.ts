@@ -443,8 +443,9 @@
 // Why an army broke (b496(2)): a large army breaks worn across its whole line, 13 in 100 of its power lost attacking,
 // 18 defending, while every block's card may still read Steady, so the field gives the numbers for the words that say
 // why. The words are the UI director's, and the field speaks them already: the 'broken' event's text is the break line
-// ("Your army breaks: it has lost about 13% of its men along the whole line, as much as an attack will pay before it is
-// called off, though every part of it was still steady."), the player's own 'nearBreak' text is the warning by what
+// ("Your army is spent: it has lost about 13% of its men along the whole line, as much as an attack will pay before it is
+// called off, though every part of it was still steady."; worn out, the battle ends how 'spent', half of it running,
+// 'rout': the land playtest's ODDS-10, billed alike), the player's own 'nearBreak' text is the warning by what
 // drives his bar, and after a rout over.lines[1] is the break line in the past, so the strength line is lines[2] and
 // pursuit goes after it. The bar's hover: "When a bar fills, that army breaks and leaves the field. It fills with the
 // men lost along the whole line, or with the share of it running or gone, whichever is nearer, so an army can break
