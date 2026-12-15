@@ -441,7 +441,7 @@ const DR = data as unknown as {
     bound: { rush: [number, number]; rest: [number, number]; cover: [number, number] };
     duel: { first: number; after: number; range: [number, number][] };
   };
-  hulls: { pad: number; look: number; clear: number; steer: number; most: number; tank: [number, number]; lorry: [number, number]; gun: [number, number]; models: Record<string, [number, number]> };
+  hulls: { pad: number; look: number; clear: number; steer: number; most: number; men: { ahead: number; half: number; short: number }; tank: [number, number]; lorry: [number, number]; gun: [number, number]; models: Record<string, [number, number]> };
   life: {
     rush: { spread: number; wave: number; len: [number, number]; roll: number; knee: number; sprint: number; upright: number };
     drift: { across: number; along: number; every: [number, number] };
@@ -878,6 +878,8 @@ export class Drill {
   private readonly hullSize = new WeakMap<Man, [number, number]>();
   private readonly places = new Map<number, { w: number; d: number; at: [number, number][] }>();
   private hullGrid: Map<number, Hull[]> | null = null;
+  /** Infantry with tanks (escort): the men on their feet by 10 m cell, each with his side, so a vehicle never drives onto her own (steer). */
+  private footGrid: Map<number, [Man, Side][]> | null = null;
   /** Tanks with minds of their own (AI-10): each tank's last target (block x 1000 + k) and her rounds at it (duelOdds). */
   private readonly duels = new WeakMap<Man, { key: number; n: number }>();
   private readonly seed: number;
@@ -1450,6 +1452,7 @@ export class Drill {
     while (old < this.shots.length && this.shots[old].t < t - DR.rounds.keep) old++;
     if (old) this.shots.splice(0, old);
     this.hullGrid = this.hullsNow();
+    this.footGrid = b.escort && this.hullGrid ? this.footNow() : null;
     for (const sq of this.squads.values()) {
       const u = sq.u;
       // The share of its strength it lost this step, smoothed over about two seconds.
@@ -1994,6 +1997,20 @@ export class Drill {
     return i > 1 ? g : null;
   }
 
+  /** The men on their feet (footGrid), as clearOfVehicles moves them out of a vehicle's way. */
+  private footNow(): Map<number, [Man, Side][]> {
+    const g = new Map<number, [Man, Side][]>();
+    for (const sq of this.squads.values()) {
+      if (!live(sq.u) || sq.u.kind === 'arm' || sq.u.kind === 'art') continue;
+      for (const m of sq.men) {
+        if (!this.stands(sq, m) || VEHICLE.has(m.role) || CARRIED.has(m.pose) || m.pose === 'wounded') continue;
+        const key = Math.floor(m.x / 10) * 65536 + Math.floor(m.y / 10), l = g.get(key);
+        if (l) l.push([m, sq.u.side]); else g.set(key, [[m, sq.u.side]]);
+      }
+    }
+    return g;
+  }
+
   /** The way her hull points as drawn (a lorry: the way she drove her last metre, as the 3D game faces her). */
   private hullFace(m: Man): number { return this.b.trucks && m.role === 'lorry' ? m.roadF ?? m.face : m.face; }
 
@@ -2035,6 +2052,18 @@ export class Drill {
         near = along - ra;
         const side = across > 0.3 ? -1 : across < -0.3 ? 1 : roll(this.seed, sq.u.id, m.n, 61) < 0.5 ? 1 : -1;
         turn = side * Math.min(H.steer, Math.atan2(room - Math.abs(across), Math.max(1, along - ra)));
+      }
+    }
+    // (infantry with tanks: a man of her own side on his feet just ahead of her on her way, the way she now steers or
+    // backs, she waits for: he gets out of it, clearOfVehicles)
+    const fg = this.footGrid;
+    if (fg) {
+      const [vx, vy] = fwd(way + turn), [qx, qy] = right(way + turn), reach = hl + H.men.ahead;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [om, side] of fg.get((cx + i) * 65536 + cy + j) ?? []) {
+        if (side !== sq.u.side) continue;
+        const ox = om.x - m.x, oy = om.y - m.y, along = ox * vx + oy * vy;
+        if (along <= 0 || along > reach || Math.abs(ox * qx + oy * qy) >= hw + H.men.half) continue;
+        out.cap = Math.min(out.cap, Math.max(0, along - hl - H.men.short));
       }
     }
     out.way = way + turn;
