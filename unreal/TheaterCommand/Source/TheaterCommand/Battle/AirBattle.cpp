@@ -1563,7 +1563,7 @@ bool AAirBattle::Open(const FString& Why)
 			FillSunHold = FillLook.SunHold;
 			FillMirror = FillLook.Mirror;
 			const bool bFillInks = S.SkyFillOn == 1;
-			auto AirInkOf = [this, AirPaint, bFillInks](UMaterialInstanceDynamic* Like, const AirSheen::Tune* Finish)
+			auto AirInkOf = [this, AirPaint, bFillInks](UMaterialInstanceDynamic* Like, const AirSheen::Tune* OwnLook)
 			{
 				UMaterialInstanceDynamic* AirMade = UMaterialInstanceDynamic::Create(AirPaint, this);
 				// (the ink it stands for: its finish and, for her own mesh's, flyPlaneWorn's worn paint)
@@ -1573,15 +1573,15 @@ bool AAirBattle::Open(const FString& Why)
 					AirMade->SetScalarParameterValue(Each, Like->K2_GetScalarParameterValue(Each));
 				}
 				AirMade->SetVectorParameterValue(TEXT("ChipColour"), Like->K2_GetVectorParameterValue(TEXT("ChipColour")));
-				if (Finish)
+				if (OwnLook)
 				{
-					AirMade->SetScalarParameterValue(TEXT("SheenGain"), static_cast<float>(Finish->Gain));
-					AirMade->SetScalarParameterValue(TEXT("SheenFloor"), static_cast<float>(Finish->Floor));
-					AirMade->SetScalarParameterValue(TEXT("SheenSpec"), static_cast<float>(Finish->Spec));
-					AirMade->SetScalarParameterValue(TEXT("SheenMetal"), static_cast<float>(Finish->Metal));
-					AirMade->SetScalarParameterValue(TEXT("SheenMetalFrom"), static_cast<float>(Finish->MetalFrom));
-					AirMade->SetScalarParameterValue(TEXT("SheenGlare"), static_cast<float>(Finish->Glare));
-					AirMade->SetScalarParameterValue(TEXT("SheenGraze"), static_cast<float>(Finish->Graze));
+					AirMade->SetScalarParameterValue(TEXT("SheenGain"), static_cast<float>(OwnLook->Gain));
+					AirMade->SetScalarParameterValue(TEXT("SheenFloor"), static_cast<float>(OwnLook->Floor));
+					AirMade->SetScalarParameterValue(TEXT("SheenSpec"), static_cast<float>(OwnLook->Spec));
+					AirMade->SetScalarParameterValue(TEXT("SheenMetal"), static_cast<float>(OwnLook->Metal));
+					AirMade->SetScalarParameterValue(TEXT("SheenMetalFrom"), static_cast<float>(OwnLook->MetalFrom));
+					AirMade->SetScalarParameterValue(TEXT("SheenGlare"), static_cast<float>(OwnLook->Glare));
+					AirMade->SetScalarParameterValue(TEXT("SheenGraze"), static_cast<float>(OwnLook->Graze));
 				}
 				// (the fill nothing until LightTheBattle sets it; its mirror's share now)
 				AirMade->SetScalarParameterValue(TEXT("FillMirror"), bFillInks ? static_cast<float>(FillMirror) : 0.0f);
