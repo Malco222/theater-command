@@ -337,6 +337,14 @@ export interface Round {
   hang?: number;
 }
 
+/**
+ * A house's or a stone wall's box as the 3D field laid it (LiveBattle.solids; land fix 15 Dec, GROUND-5 and GROUND-13):
+ * its middle, its turn (radians from east), its length along that and its depth across it, metres from the field's
+ * south-west corner; wall: one run of a stone wall's line. For the drawn men only: they stand and walk clear of them
+ * (Drill.clearOf). The fight never reads them.
+ */
+export interface Solid { x: number; y: number; yaw: number; long: number; deep: number; wall?: boolean }
+
 /** A block's men as the 3D game reads them (LandBattle.menView). Numbers rounded; absent fields are off. */
 export interface MenBlock {
   id: number;
@@ -603,8 +611,15 @@ const TURN = { foot: 8, ride: 4, tank: 0.8, wheels: 1.5 };
 
 /** Ground with nothing on it to hide a man on the move (Drill.lowNow). */
 const OPEN_GROUND: ReadonlySet<Ground> = new Set<Ground>(['open', 'field', 'road', 'park', 'blown']);
+/** A Solid as the drill keeps it: its middle, its turn's cosine and sine, its half length and half depth. */
+interface Box { x: number; y: number; c: number; s: number; hl: number; hd: number; wall: boolean }
+/** The filing square of the houses' and walls' boxes (Drill.solidsOn), metres, and its key. */
+const BOX_CELL = 8;
 /** A man whose killing round lands is put on its landing point if his block's drill took him no further off it (metres, HITS-5). */
 const DOOM_SNAP = 3;
+const boxKey = (x: number, y: number): number => (Math.floor(x / BOX_CELL) + 4096) * 8192 + Math.floor(y / BOX_CELL) + 4096;
+/** How far a man, a lorry, a gun stands off a house's or a wall's face (about half his breadth): Drill.clearOf. */
+const CLEAR = { man: 0.45, lorry: 1.6, gun: 1.3 } as const;
 /** The ground under a point. */
 const groundOf = (f: LandField, x: number, y: number): Ground => {
   const c = clamp(Math.floor(x / f.cell), 0, f.cols - 1), r = clamp(Math.floor(y / f.cell), 0, f.rows - 1);
@@ -855,6 +870,9 @@ export class Drill {
   private readonly hitLate = new Map<number, { t: number; by: Map<number, number> }>();
   /** Model kills whose round is already booked this step (a shell's, Drill.shelled): when it lands, by 'block:model'. */
   private readonly landAt = new Map<string, number>();
+  /** The 3D field's houses and stone walls (solidsOn), filed by BOX_CELL square: the drawn men keep clear of them. */
+  private boxes: Box[] = [];
+  private readonly boxAt = new Map<number, number[]>();
   /** Shells in flight (HITS-5): [x, y, when it lands]; men near it duck as it bursts. */
   private readonly bursts: [number, number, number][] = [];
   /** Where each wreck lies as drawn (the rules' wreck id to where her tank fell): she burns where she stood. */
@@ -1425,6 +1443,7 @@ export class Drill {
         this.bookRoom(room, m, p);
       }
     }
+    this.clearAll(sq);
   }
 
   // ---- Each step ----------------------------------------------------------------------------------------------------
@@ -5397,6 +5416,8 @@ export class Drill {
       if (m.fell !== undefined) { m.went = 0; return; }
       const x0 = m.x, y0 = m.y;
       walkOne(m);
+      // (never inside a house or a wall of the 3D field: GROUND-5, GROUND-13)
+      if (this.boxes.length) this.clearOf(m);
       m.went = Math.hypot(m.x - x0, m.y - y0) / DT;
       if (m.role === 'tank') m.way = Math.max(m.went, (m.way ?? 0) - TANK_SHED * DT);
       // (Men in lorries: the way a lorry has come over her last metre of road, held while she stands: the 3D game faces
@@ -5586,7 +5607,69 @@ export class Drill {
         if (d > 0) { m.x += (dx / d) * s; m.y += (dy / d) * s; m.went = s / DT; }
         if (s >= d - 1e-9) { m.v = 0; m.pose = m.k === 200 ? 'observe' : 'wait'; m.until = t + 1; }
       } else if (m.aim) m.face = turnTo(m.face, bearing(m.x, m.y, m.aim[0], m.aim[1]), TURN.foot * DT);
+      if (this.boxes.length) this.clearOf(m);
     }
+  }
+
+  /**
+   * Keeps a man (a lorry, a gun) out of the 3D field's houses and stone walls (solidsOn; GROUND-5, GROUND-13): one
+   * inside a house's box, or within his breadth of its wall, is put out by its nearest face; a man at rest in a stone
+   * wall's line is put out on his own side of it (a man on the move steps over a wall, as a man does). On the move he
+   * slides along the house's face toward its corner nearer his way, so he goes round it, never stuck square on to it; a
+   * spot of his inside a house is brought out to its face. Tanks are left as they are (the tanks' own). Looks only.
+   */
+  private clearOf(m: Man): void {
+    if (!this.boxes.length || m.fell !== undefined || m.job || m.role === 'tank' || (m.role === 'gun' && m.pose === 'towed') || m.pose === 'mounted') return;
+    const r = m.role === 'lorry' ? CLEAR.lorry : m.role === 'gun' ? CLEAR.gun : CLEAR.man;
+    const moving = MOVING.has(m.pose) && m.v > 0;
+    const out = (b: Box, x: number, y: number, rr: number, slide: number): [number, number] | undefined => {
+      const dx = x - b.x, dy = y - b.y, u = dx * b.c + dy * b.s, v = -dx * b.s + dy * b.c;
+      const eu = b.hl + rr - Math.abs(u), ev = b.hd + rr - Math.abs(v);
+      if (eu <= 0 || ev <= 0) return undefined;
+      let nu = u, nv = v;
+      if (!b.wall && eu < ev) {
+        nu = (u < 0 ? -1 : 1) * (b.hl + rr + 0.02);
+        if (slide > 0) { const [, sv] = this.inBox(b, m.spot); nv += (Math.abs(sv) > b.hd ? Math.sign(sv) : Math.sign(v) || 1) * slide; }
+      } else {
+        nv = (v < 0 ? -1 : 1) * (b.hd + rr + 0.02);
+        if (slide > 0 && !b.wall) { const [su] = this.inBox(b, m.spot); nu += (Math.abs(su) > b.hl ? Math.sign(su) : Math.sign(u) || 1) * slide; }
+      }
+      return [b.x + nu * b.c - nv * b.s, b.y + nu * b.s + nv * b.c];
+    };
+    for (let pass = 0; pass < 3; pass++) {
+      const l = this.boxAt.get(boxKey(m.x, m.y));
+      if (!l) break;
+      let moved = false;
+      for (const i of l) {
+        const b = this.boxes[i];
+        if (b.wall && moving) continue;
+        const p = out(b, m.x, m.y, r, moving ? m.v * DT * 0.8 : 0);
+        if (p) { m.x = p[0]; m.y = p[1]; moved = true; }
+      }
+      if (!moved) break;
+    }
+    // (and where he is going, if it is inside a house: to its face)
+    const ls = this.boxAt.get(boxKey(m.spot[0], m.spot[1]));
+    if (ls) for (const i of ls) {
+      const b = this.boxes[i];
+      if (b.wall && moving) continue;
+      const p = out(b, m.spot[0], m.spot[1], r, 0);
+      if (p) m.spot = p;
+    }
+  }
+
+  /** A place in a box's own frame: along its length, across it. */
+  private inBox(b: Box, p: readonly [number, number]): [number, number] {
+    const dx = p[0] - b.x, dy = p[1] - b.y;
+    return [dx * b.c + dy * b.s, -dx * b.s + dy * b.c];
+  }
+
+  /** Every man of a block (its vehicles, its spotters) put clear of the houses and walls where they stand (clearOf). */
+  private clearAll(sq: Squad): void {
+    if (!this.boxes.length) return;
+    for (const m of sq.men) this.clearOf(m);
+    for (const m of sq.veh) this.clearOf(m);
+    if (sq.fo) for (const m of sq.fo) this.clearOf(m);
   }
 
   /** The ring round the block's box: the routing block's (its men scatter wider), so when it rallies they come in on their feet. */
@@ -5954,6 +6037,32 @@ export class Drill {
     // (a man on foot whose round is in flight: on his feet till it reaches him, going to meet it)
     if (foot && L > t + 1e-6 && v.fell === undefined) this.doomTo(vq, v, at, L);
     return L;
+  }
+
+  /**
+   * The 3D field's houses and stone walls as laid (LiveBattle.solids; land fix 15 Dec, GROUND-5 and GROUND-13: men,
+   * lorries and a gun's crew were drawn standing inside them, as the rules know nothing of the 3D houses). From now on
+   * every man on foot, lorry and gun keeps clear of them (clearOf); the men standing now are put clear at once. Looks
+   * only: the fight never reads them. A list given again replaces the last. How many boxes were taken.
+   */
+  solidsOn(list: readonly Solid[]): number {
+    this.boxes = []; this.boxAt.clear();
+    for (const q of Array.isArray(list) ? list : []) {
+      if (!q || typeof q !== 'object') continue;
+      const { x, y, yaw, long, deep } = q;
+      if (![x, y, yaw, long, deep].every((v) => typeof v === 'number' && Number.isFinite(v)) || !(long > 0) || !(deep > 0) || long > 500 || deep > 500) continue;
+      const i = this.boxes.push({ x, y, c: Math.cos(yaw), s: Math.sin(yaw), hl: long / 2, hd: deep / 2, wall: q.wall === true }) - 1;
+      const R = Math.hypot(long, deep) / 2 + CLEAR.lorry + 0.1;
+      for (let gx = Math.floor((x - R) / BOX_CELL); gx <= Math.floor((x + R) / BOX_CELL); gx++)
+        for (let gy = Math.floor((y - R) / BOX_CELL); gy <= Math.floor((y + R) / BOX_CELL); gy++) {
+          const k = boxKey(gx * BOX_CELL, gy * BOX_CELL);
+          let l = this.boxAt.get(k);
+          if (!l) this.boxAt.set(k, (l = []));
+          l.push(i);
+        }
+    }
+    for (const sq of this.squads.values()) this.clearAll(sq);
+    return this.boxes.length;
   }
 
   view(as?: Side): MenBlock[] {

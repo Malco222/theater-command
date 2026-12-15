@@ -468,6 +468,17 @@ namespace LandField
 		int Men = 0;    // a breach: the recording's men's crossings it gathers (those within 12.5 m of it)
 	};
 
+	/** Something solid a man cannot stand in, as laid: a house's, a barn's, a church's box (its middle, its turn as its
+	 * model's, radians from east, its length along that and its depth across it), or a stone wall's, a box a run of its
+	 * line (bWall: Long the run's, Deep the wall's thickness). Metres from the field's south-west corner. Handed to the
+	 * rules with the hedges, so the drawn men (the drill) stand and walk clear of them (land fix 15 Dec, GROUND-5 and
+	 * GROUND-13: men and gun crews were drawn inside houses and walls). */
+	struct SolidBox
+	{
+		double X = 0.0, Y = 0.0, Yaw = 0.0, Long = 0.0, Deep = 0.0;
+		bool bWall = false;
+	};
+
 	/** A recorded vehicle's way through a hedge's bank, opened where the field was laid: the crossing's place, the
 	 * hedge's heading there (radians from east), the gap opened (bank end to bank end), the hedge's kind (HedgeLine's),
 	 * and the way (Field::Ways' index, and its Track) and how far along its points it crossed (K + T: between point K
@@ -586,6 +597,8 @@ namespace LandField
 		const std::vector<HedgeLine>& Hedges() const;
 		/** The gateways and breaches through them. */
 		const std::vector<HedgeOpening>& Openings() const;
+		/** Every house, barn, byre and church part, then every stone wall's runs, as laid (SolidBox). */
+		std::vector<SolidBox> Solids() const;
 		/** The recorded vehicles' ways through the hedges, as opened (none where a cut stands: Field::Cuts). */
 		const std::vector<HedgeCrossing>& Crossings() const;
 		/** The nearest bank's middle line within Reach metres of a place (a hedgerow's, a lane's, a wood's edge or a

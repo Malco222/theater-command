@@ -26,7 +26,7 @@ import { LandBattle, type Gate, type Hedge } from './sim';
 import { LAND, MOTION, type Kind } from './rules';
 import { calFor } from './shells';
 import type { LandUnit } from './units';
-import type { Drill, MenBlock, MenOut, Round } from './drill';
+import type { Drill, MenBlock, MenOut, Round, Solid } from './drill';
 import { PIECES, openSteppe, ticketOf, type SetPiece, type Steppe } from './pieces';
 import { withSnipers } from './snipers';
 import { AFV_PER_DIV } from './wrecks';
@@ -887,6 +887,14 @@ export class LiveBattle {
     const ok = this.sim.command({ do: 'land:place', units: [id], x, y, ...(face !== undefined ? { face } : {}) }, this.me);
     if (ok) this.replace();
     return ok;
+  }
+
+  /**
+   * The 3D field's houses and stone walls as laid (land fix 15 Dec, GROUND-5 and GROUND-13), for the drawn men only: the
+   * drill keeps its men, lorries and guns' crews clear of them. The fight never reads them. How many boxes it took.
+   */
+  solids(list: Solid[]): number {
+    return this.drill.solidsOn(list);
   }
 
   /**

@@ -8866,6 +8866,29 @@ namespace LandField
 	const std::vector<Footing>& Ground::Footings() const { return In->Footings; }
 	const std::vector<HedgeLine>& Ground::Hedges() const { return In->HedgeOut; }
 	const std::vector<HedgeOpening>& Ground::Openings() const { return In->OpeningOut; }
+	std::vector<SolidBox> Ground::Solids() const
+	{
+		std::vector<SolidBox> Out;
+		Out.reserve(In->Houses.size() + 8 * In->Walls.size());
+		for (const House& H : In->Houses)
+		{
+			SolidBox B;
+			B.X = H.C.X; B.Y = H.C.Y; B.Yaw = H.Yaw; B.Long = H.Long; B.Deep = H.Deep;
+			Out.push_back(B);
+		}
+		for (const WallRun& W : In->Walls)
+			for (size_t K = 0; K + 1 < W.P.size(); ++K)
+			{
+				const V2 A = W.P[K], C = W.P[K + 1], D = C - A;
+				const double L = Len(D);
+				if (L < 0.05) continue;
+				SolidBox B;
+				B.X = 0.5 * (A.X + C.X); B.Y = 0.5 * (A.Y + C.Y); B.Yaw = std::atan2(D.Y, D.X); B.Long = L; B.Deep = W.Thick;
+				B.bWall = true;
+				Out.push_back(B);
+			}
+		return Out;
+	}
 	const std::vector<HedgeCrossing>& Ground::Crossings() const { return In->CrossOut; }
 	double Ground::BankRise(double X, double Y) const { return In->BankAt(X, Y); }
 
