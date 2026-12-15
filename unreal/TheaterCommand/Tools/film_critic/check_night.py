@@ -17,6 +17,8 @@ and the JUDGE LIST: for every picture, the rules whose picture question a vision
 
 Usage:
   check_night.py NIGHT_DIR [--rules rules.yaml] [--shots scenes/shots.yaml] [--out WORK/night-check.json]
+                 (--rules and --shots may each be given more than once: the land playtester's rules-land.yaml and
+                 scenes/shots-land.yaml go beside the film critic's own, in one morning)
                  [--img-dir WORK/img] [--look-scores] [--only scene,scene]
 Needs numpy, Pillow, PyYAML. Run with python3 -I: the night folder came from the Mac as zips.
 """
@@ -539,8 +541,8 @@ def rel_img(img_dir, out_dir, rel):
 def main():
     ap = argparse.ArgumentParser(description="Check one unpacked night folder and write night-check.json.")
     ap.add_argument("night_dir")
-    ap.add_argument("--rules", default=os.path.join(HERE, "rules.yaml"))
-    ap.add_argument("--shots", default=os.path.join(HERE, "scenes", "shots.yaml"))
+    ap.add_argument("--rules", action="append", help="a rules file (more than one may be given; default rules.yaml)")
+    ap.add_argument("--shots", action="append", help="a shots file (more than one may be given; default scenes/shots.yaml)")
     ap.add_argument("--out", help="night-check.json path (default: NIGHT_DIR/../<night>-check/night-check.json)")
     ap.add_argument("--img-dir", help="thumbnails and contact sheets (default: next to --out, in img/)")
     ap.add_argument("--look-scores", action="store_true", help="ask the judges for the Look Bible score of every picture")
@@ -553,8 +555,19 @@ def main():
     out_dir = os.path.dirname(out)
     img_dir = os.path.abspath(a.img_dir or os.path.join(out_dir, "img"))
     os.makedirs(img_dir, exist_ok=True)
-    rules, owners = load_rules(a.rules)
-    shots = shots_table(read_yaml(a.shots))
+    rules, owners, seen = [], {}, set()
+    for path in a.rules or [os.path.join(HERE, "rules.yaml")]:
+        more, more_owners = load_rules(path)
+        twice = {r["id"] for r in more} & seen
+        if twice:
+            sys.exit(f"check_night: rule ids given twice ({', '.join(sorted(twice))}) in {path}")
+        seen |= {r["id"] for r in more}
+        rules += more
+        for k, v in more_owners.items():
+            owners.setdefault(k, v)
+    shots = {}
+    for path in a.shots or [os.path.join(HERE, "scenes", "shots.yaml")]:
+        shots.update(shots_table(read_yaml(path)))
     entries = {e.get("scene"): e for e in (nj or {}).get("scenes", []) if isinstance(e, dict)}
     folders = [d for d in sorted(os.listdir(night_dir)) if os.path.isdir(os.path.join(night_dir, d)) and not d.startswith(".")]
     names = list(dict.fromkeys(list(entries) + folders + list(shots)))

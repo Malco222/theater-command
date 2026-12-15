@@ -1,0 +1,300 @@
+# Land playtester shots: for each scene of scenes-land.txt, its theater (the Look Bible's T1..T9), when, the nations,
+# and every picture it makes, with the tags that choose which rules (rules-land.yaml) judge it. Same format as
+# shots.yaml (check_night.py reads it with --shots). step-NNN.png is the picture of step NNN of the scene's step file;
+# strip-NNN-*.jpg the film strip after it (scenes with -FilmCriticStrip); *-general-* the stills of the general's
+# walk (-TheaterLandScript). Written from one table with the step files (/tmp/lp-nightkit/gen/gen.py), so numbers
+# and tags agree.
+# Tags (all new, play-*): play-campaign, play-attack-card, play-setup, play-setup-order, play-top, play-begun, play-pace,
+# play-ride, play-contact, play-close, play-crowd, play-paused, play-order, play-obeyed, play-film, play-question,
+# play-retreat, play-card, play-defeat, play-plate, play-hidden-own, play-tanks-wide; and the scene's subject:
+# play-infantry, play-city, play-woods, play-winter, play-works, play-tanks, play-desert, play-river, play-jungle.
+scenes:
+  land-play-big-albania:
+    kind: land
+    theater: T6
+    year: 1941
+    month: 1
+    nations: [GRE, ITA]
+    about: "The big battle near the Mac's limit (about 2,200 men drawn), infantry only: Greece's Epirus Army attacks Italian-held Albania in the January snow"
+    pictures:
+      - {file: "step-001.png", tags: [play-campaign], about: "the campaign table as it opens (GRE, 1941-01)"}
+      - {file: "step-002.png", tags: [play-campaign], about: "Epirus Army picked up on the map: the army in hand, the provinces it can reach lit"}
+      - {file: "step-003.png", tags: [play-attack-card, play-key], about: "the attack card for Albania: both sides' strengths and the odds, SEND THEM IN and FIGHT IT YOURSELF (these strengths are what the battle's numbers must answer to)"}
+      - {file: "step-004.png", tags: [play-setup], about: "FIGHT IT YOURSELF: the land battle opens (a second in: the field being laid, or its first frame)"}
+      - {file: "strip-004-*.jpg", tags: [strip, play-setup], about: "film strip of step 004"}
+      - {file: "step-005.png", tags: [play-setup, play-key], about: "8 real s of the placing view: both armies placed, each tag with its men, the ground they stand on"}
+      - {file: "strip-005-*.jpg", tags: [strip, play-setup], about: "film strip of step 005"}
+      - {file: "step-006.png", tags: [play-begun, play-crowd, play-infantry, play-winter], about: "Enter (BEGIN): the battle begins, his high view"}
+      - {file: "step-007.png", tags: [play-pace], about: "1: pace x1 (half a battle s a real s), the battle's own pace"}
+      - {file: "step-008.png", tags: [play-crowd, play-infantry, play-winter, play-key], about: "30 real s at x1: about 2,200 men set off; every man on his own pace and line; the frame rate under the whole crowd"}
+      - {file: "strip-008-*.jpg", tags: [strip, play-crowd, play-infantry, play-winter], about: "film strip of step 008"}
+      - {file: "step-009.png", tags: [play-order, play-crowd, play-infantry, play-winter], about: "Tab: his next unit in hand, the view glides to it"}
+      - {file: "step-010.png", tags: [play-ride, play-crowd, play-infantry, play-winter, play-key], about: "V: the film rides with that unit: a close view of its men or vehicles"}
+      - {file: "step-011.png", tags: [play-ride, play-crowd, play-infantry, play-winter], about: "15 real s riding with them: each man (and each vehicle) on his own pace, line and timing"}
+      - {file: "strip-011-*.jpg", tags: [strip, play-ride, play-crowd, play-infantry, play-winter], about: "film strip of step 011"}
+      - {file: "step-012.png", tags: [play-crowd, play-infantry, play-winter], about: "Esc: his map back from the film"}
+      - {file: "step-013.png", tags: [play-pace], about: "3: pace x4 until contact"}
+      - {file: "step-014.png", tags: [play-contact, play-crowd, play-infantry, play-winter, play-key], about: "until the first contact (the rules sim: about battle s 118)"}
+      - {file: "strip-014-*.jpg", tags: [strip, play-contact, play-crowd, play-infantry, play-winter], about: "film strip of step 014"}
+      - {file: "step-015.png", tags: [play-pace], about: "1: x1 for the fight at contact"}
+      - {file: "step-016.png", tags: [play-close, play-crowd, play-infantry, play-winter, play-key], about: "20 real s of the fight at x1 with the whole crowd in it: machine guns and mortars, men to ground among the rocks, hits shown"}
+      - {file: "strip-016-*.jpg", tags: [strip, play-close, play-crowd, play-infantry, play-winter], about: "film strip of step 016"}
+      - {file: "step-017.png", tags: [play-paused, play-crowd, play-infantry, play-winter, play-key], about: "Space: paused at the height of the fight: every man where he is, who is down, who is hit"}
+      - {file: "step-018.png", tags: [play-top, play-paused, play-crowd, play-infantry, play-winter, play-key], about: "O: the top view of the paused fight: both lines, who is where, the whole crowd at once"}
+      - {file: "step-019.png", tags: [play-crowd, play-infantry, play-winter], about: "O again: back to his own view"}
+      - {file: "step-020.png", tags: [play-pace], about: "Space: on again"}
+      - {file: "step-021.png", tags: [play-film, play-crowd, play-infantry, play-winter], about: "C: the film takes the camera, choosing its own shots"}
+      - {file: "step-022.png", tags: [play-pace], about: "in the film 2 is x1 (half a battle s a real s)"}
+      - {file: "step-023.png", tags: [play-film, play-crowd, play-infantry, play-winter], about: "16 real s of the film's own cutting at x1"}
+      - {file: "strip-023-*.jpg", tags: [strip, play-film, play-crowd, play-infantry, play-winter], about: "film strip of step 023"}
+      - {file: "step-024.png", tags: [play-crowd, play-infantry, play-winter], about: "Esc: his map back"}
+      - {file: "step-025.png", tags: [play-pace], about: "3: pace x4 (2 battle s a real s) to the end of the battle"}
+      - {file: "step-026.png", tags: [play-card, play-defeat, play-key], about: "the after card: who won and how, each side's losses, CONTINUE"}
+      - {file: "strip-026-*.jpg", tags: [strip, play-card, play-defeat], about: "film strip of step 026"}
+      - {file: "step-027.png", tags: [play-campaign], about: "CONTINUE: the battle handed back to the campaign map"}
+      - {file: "step-028.png", tags: [play-campaign, play-key], about: "the campaign map after the battle of Albania: the province's holder and the army where the card said"}
+  land-play-city-kharkov:
+    kind: land
+    theater: T3
+    year: 1942
+    month: 1
+    nations: [SOV, GER]
+    about: "A city fight: the Red Army (Kharkov Military District, 9th Army and three rifle corps) attacks German-held Kharkov in the snow"
+    pictures:
+      - {file: "step-001.png", tags: [play-campaign], about: "the campaign table as it opens (SOV, 1942-01)"}
+      - {file: "step-002.png", tags: [play-campaign], about: "Kharkov Military District picked up on the map: the army in hand, the provinces it can reach lit"}
+      - {file: "step-003.png", tags: [play-attack-card, play-key], about: "the attack card for Kharkov: both sides' strengths and the odds, SEND THEM IN and FIGHT IT YOURSELF (these strengths are what the battle's numbers must answer to)"}
+      - {file: "step-004.png", tags: [play-setup], about: "FIGHT IT YOURSELF: the land battle opens (a second in: the field being laid, or its first frame)"}
+      - {file: "step-005.png", tags: [play-setup, play-key], about: "8 real s of the placing view: both armies placed, each tag with its men, the ground they stand on"}
+      - {file: "step-006.png", tags: [play-top, play-city, play-winter, play-setup, play-key], about: "O: the top view over the whole field in the placing step: both armies and the ground between them"}
+      - {file: "step-007.png", tags: [play-setup], about: "O again: back to his own view"}
+      - {file: "step-008.png", tags: [play-begun, play-city, play-winter], about: "Enter (BEGIN): the battle begins, his high view"}
+      - {file: "step-009.png", tags: [play-pace], about: "3: pace x4 until contact"}
+      - {file: "step-010.png", tags: [play-begun, play-city, play-winter], about: "past any night before the attack: the attack under way, seen from his high view"}
+      - {file: "step-011.png", tags: [play-order, play-city, play-winter], about: "Tab: his next unit in hand, the view glides to it"}
+      - {file: "step-012.png", tags: [play-ride, play-city, play-winter, play-key], about: "V: the film rides with that unit: a close view of its men or vehicles"}
+      - {file: "step-013.png", tags: [play-ride, play-city, play-winter], about: "12 real s riding with them: each man (and each vehicle) on his own pace, line and timing"}
+      - {file: "step-014.png", tags: [play-contact, play-city, play-winter, play-key], about: "until the first contact (the rules sim: about battle s 93), still riding with the unit"}
+      - {file: "step-015.png", tags: [play-pace], about: "in the film 1-3 are x0.5/x1/x2: 2 is x1 (half a battle s a real s) for the close fight"}
+      - {file: "step-016.png", tags: [play-close, play-city, play-winter, play-key], about: "20 real s of the close fight at x1: most shots miss, every hit shows on what it struck, men go to ground"}
+      - {file: "step-017.png", tags: [play-city, play-winter], about: "Esc: his map (his own high view) back from the film"}
+      - {file: "step-018.png", tags: [play-order, play-city, play-winter], about: "Tab: his next unit in hand, the view glides to it"}
+      - {file: "step-019.png", tags: [play-city, play-winter], about: "W held a second: his view walks ahead of the unit, so the screen's middle is open ground before it"}
+      - {file: "step-020.png", tags: [play-order, play-city, play-winter, play-key], about: "a left click on the ground mid-screen: GO HERE: the order's ping and its route from the unit"}
+      - {file: "step-021.png", tags: [play-pace], about: "2 on his map: pace x2 (a battle s a real s)"}
+      - {file: "step-022.png", tags: [play-obeyed, play-city, play-winter, play-key], about: "20 real s on: the unit on its way to the ping (or a word on the screen saying why not)"}
+      - {file: "step-023.png", tags: [play-paused, play-city, play-winter, play-key], about: "Space: paused at the height of the fight: every man where he is, who is down, who is hit, what is burning"}
+      - {file: "step-024.png", tags: [play-pace], about: "Space: on again"}
+      - {file: "step-025.png", tags: [play-pace], about: "3: pace x4 (2 battle s a real s) to the end of the battle"}
+      - {file: "step-026.png", tags: [play-card, play-defeat, play-key], about: "the after card: who won and how, each side's losses, CONTINUE"}
+      - {file: "step-027.png", tags: [play-campaign], about: "CONTINUE: the battle handed back to the campaign map"}
+      - {file: "step-028.png", tags: [play-campaign, play-key], about: "the campaign map after the battle of Kharkov: the province's holder and the army where the card said"}
+  land-play-woods-petrozavodsk:
+    kind: land
+    theater: T3
+    year: 1940
+    month: 1
+    nations: [FIN, SOV]
+    about: "Woods and hidden units: Finland's Army of the Isthmus attacks Soviet-held Petrozavodsk through snowy forest; his orders given by the game's own walk (-TheaterLandScript)"
+    pictures:
+      - {file: "step-001.png", tags: [play-campaign], about: "the campaign table as it opens (FIN, 1940-01)"}
+      - {file: "step-002.png", tags: [play-campaign], about: "Army of the Isthmus picked up on the map: the army in hand, the provinces it can reach lit"}
+      - {file: "step-003.png", tags: [play-attack-card, play-key], about: "the attack card for Petrozavodsk: both sides' strengths and the odds, SEND THEM IN and FIGHT IT YOURSELF (these strengths are what the battle's numbers must answer to)"}
+      - {file: "step-004.png", tags: [play-setup], about: "FIGHT IT YOURSELF: the land battle opens (a second in: the field being laid, or its first frame)"}
+      - {file: "step-005.png", tags: [play-begun, play-woods, play-winter, play-key], about: "the walk's placing step done (two units carried into the woods, a patrol sent) and its BEGIN: the battle begun"}
+      - {file: "step-006.png", tags: [play-contact, play-woods, play-winter, play-key], about: "until the first contact (the rules sim: about battle s 158): who saw whom first in the trees"}
+      - {file: "step-007.png", tags: [play-close, play-woods, play-winter, play-key], about: "30 real s on: the fight in the woods"}
+      - {file: "step-008.png", tags: [play-card, play-defeat, play-key], about: "the after card (the walk takes its own still 1.5 s after it, then presses CONTINUE)"}
+      - {file: "step-009.png", tags: [play-campaign], about: "the campaign map after the battle of Petrozavodsk (this step waits for the table, so it comes after the walk's CONTINUE)"}
+      - {file: "*-general-01-deploy.*", tags: [play-setup, play-woods, play-key], about: "the walk: his placing step as it opens"}
+      - {file: "*-general-02-carry-into-woods.*", tags: [play-setup, play-woods, play-order], about: "the walk: a unit carried by his pointer toward the woods (the pointer says HIDE IN THE WOODS)"}
+      - {file: "*-general-03-in-the-woods.*", tags: [play-setup, play-woods, play-hidden-own], about: "the walk: two of his units set down in the woods, their forest marks on"}
+      - {file: "*-general-03b-patrol.*", tags: [play-setup, play-woods, play-order], about: "the walk: SEND A PATROL TONIGHT pressed for men on foot"}
+      - {file: "*-general-04-battle-begun.*", tags: [play-begun, play-woods, play-hidden-own], about: "the walk: the battle begun; the log says of each carried unit hidden or NOT hidden"}
+      - {file: "*-general-05-move-order.*", tags: [play-order, play-woods], about: "the walk: a unit picked up and sent forward by a click: the ping and the route"}
+      - {file: "*-general-06-attack.*", tags: [play-order, play-woods], about: "the walk: a seen enemy attacked by a click on it"}
+      - {file: "*-general-07-fire-on-cover.*", tags: [play-order, play-woods], about: "the walk: FIRE ON armed over a wood (the pointer says FIRE INTO THE WOODS)"}
+      - {file: "*-general-08-fire-into-cover.*", tags: [play-order, play-woods], about: "the walk: the unit firing into the wood to flush out what hides there"}
+      - {file: "*-general-09-plate.*", tags: [play-plate], about: "the walk: a unit's plate held up: its name, its parent, about N men, drawn 1:R"}
+      - {file: "*-general-10-mid-battle.*", tags: [play-close, play-woods, play-key], about: "the walk: 30 s into its three minutes at the battle's own pace"}
+      - {file: "*-general-11-after-card.*", tags: [play-card, play-defeat], about: "the walk: the after card, 1.5 s up"}
+  land-play-tanks-agedabia:
+    kind: land
+    theater: T5
+    year: 1942
+    month: 1
+    nations: [GER, UK]
+    about: "A tank battle in the desert: the 5th Light, 15th Panzer and 90th Light Divisions attack British armour at Agedabia"
+    pictures:
+      - {file: "step-001.png", tags: [play-campaign], about: "the campaign table as it opens (GER, 1942-01)"}
+      - {file: "step-002.png", tags: [play-campaign], about: "5th Light Division picked up on the map: the army in hand, the provinces it can reach lit"}
+      - {file: "step-003.png", tags: [play-attack-card, play-key], about: "the attack card for Agedabia: both sides' strengths and the odds, SEND THEM IN and FIGHT IT YOURSELF (these strengths are what the battle's numbers must answer to)"}
+      - {file: "step-004.png", tags: [play-setup], about: "FIGHT IT YOURSELF: the land battle opens (a second in: the field being laid, or its first frame)"}
+      - {file: "strip-004-*.jpg", tags: [strip, play-setup], about: "film strip of step 004"}
+      - {file: "step-005.png", tags: [play-setup, play-key], about: "8 real s of the placing view: both armies placed, each tag with its men, the ground they stand on"}
+      - {file: "strip-005-*.jpg", tags: [strip, play-setup], about: "film strip of step 005"}
+      - {file: "step-006.png", tags: [play-top, play-tanks, play-desert, play-setup, play-key], about: "O: the top view over the whole field in the placing step: both armies and the ground between them"}
+      - {file: "step-007.png", tags: [play-setup], about: "O again: back to his own view"}
+      - {file: "step-008.png", tags: [play-begun, play-tanks, play-desert], about: "Enter (BEGIN): the battle begins, his high view"}
+      - {file: "step-009.png", tags: [play-pace], about: "3: pace x4 until contact"}
+      - {file: "step-010.png", tags: [play-begun, play-tanks, play-desert], about: "past any night before the attack: the attack under way, seen from his high view"}
+      - {file: "strip-010-*.jpg", tags: [strip, play-begun, play-tanks, play-desert], about: "film strip of step 010"}
+      - {file: "step-011.png", tags: [play-order, play-tanks, play-desert], about: "Tab: his next unit in hand, the view glides to it"}
+      - {file: "step-012.png", tags: [play-ride, play-tanks, play-desert, play-key], about: "V: the film rides with that unit: a close view of its men or vehicles"}
+      - {file: "step-013.png", tags: [play-ride, play-tanks, play-desert], about: "12 real s riding with them: each man (and each vehicle) on his own pace, line and timing"}
+      - {file: "strip-013-*.jpg", tags: [strip, play-ride, play-tanks, play-desert], about: "film strip of step 013"}
+      - {file: "step-014.png", tags: [play-contact, play-tanks, play-desert, play-key], about: "until the first contact (the rules sim: about battle s 58), still riding with the tank"}
+      - {file: "strip-014-*.jpg", tags: [strip, play-contact, play-tanks, play-desert], about: "film strip of step 014"}
+      - {file: "step-015.png", tags: [play-pace], about: "in the film 1-3 are x0.5/x1/x2: 2 is x1 (half a battle s a real s) for the close fight"}
+      - {file: "step-016.png", tags: [play-close, play-tanks, play-desert, play-key], about: "20 real s of the close fight at x1: most shots miss, every hit shows on what it struck, men go to ground"}
+      - {file: "strip-016-*.jpg", tags: [strip, play-close, play-tanks, play-desert], about: "film strip of step 016"}
+      - {file: "step-017.png", tags: [play-tanks, play-desert], about: "Esc: his map (his own high view) back from the film"}
+      - {file: "step-018.png", tags: [play-pace], about: "2 on his map: pace x2 (a battle s a real s)"}
+      - {file: "step-019.png", tags: [play-tanks-wide, play-tanks, play-desert, play-key], about: "20 real s of the tank fight from his own view at x2: tanks halting to fire, each at its own moment"}
+      - {file: "strip-019-*.jpg", tags: [strip, play-tanks-wide, play-tanks, play-desert], about: "film strip of step 019"}
+      - {file: "step-020.png", tags: [play-paused, play-tanks, play-desert, play-key], about: "Space: paused: every tank where it stands, the wrecks, the crews out"}
+      - {file: "step-021.png", tags: [play-top, play-paused, play-tanks, play-desert, play-key], about: "O: the top view of the paused field: every tank's place, no two inside each other"}
+      - {file: "step-022.png", tags: [play-tanks, play-desert], about: "O again: back to his own view"}
+      - {file: "step-023.png", tags: [play-pace], about: "Space: on again"}
+      - {file: "step-024.png", tags: [play-film, play-tanks, play-desert], about: "C: the film takes the camera, choosing its own shots"}
+      - {file: "step-025.png", tags: [play-pace], about: "in the film 2 is x1 (half a battle s a real s)"}
+      - {file: "step-026.png", tags: [play-film, play-tanks, play-desert], about: "16 real s of the film's own cutting at x1"}
+      - {file: "strip-026-*.jpg", tags: [strip, play-film, play-tanks, play-desert], about: "film strip of step 026"}
+      - {file: "step-027.png", tags: [play-tanks, play-desert], about: "Esc: his map back"}
+      - {file: "step-028.png", tags: [play-pace], about: "3: pace x4 (2 battle s a real s) to the end of the battle"}
+      - {file: "step-029.png", tags: [play-card, play-key], about: "the after card: who won and how, each side's losses, CONTINUE"}
+      - {file: "strip-029-*.jpg", tags: [strip, play-card], about: "film strip of step 029"}
+      - {file: "step-030.png", tags: [play-campaign], about: "CONTINUE: the battle handed back to the campaign map"}
+      - {file: "step-031.png", tags: [play-campaign, play-key], about: "the campaign map after the battle of Agedabia: the province's holder and the army where the card said"}
+  land-play-river-canton:
+    kind: land
+    theater: T7
+    year: 1939
+    month: 9
+    nations: [CHN, JAP]
+    about: "A river crossing on the far side of the world: China's 12th Army Group attacks Japanese-held Canton across the Pearl River"
+    pictures:
+      - {file: "step-001.png", tags: [play-campaign], about: "the campaign table as it opens (CHN, 1939-09)"}
+      - {file: "step-002.png", tags: [play-campaign], about: "12th Army Group (Kwangtung) picked up on the map: the army in hand, the provinces it can reach lit"}
+      - {file: "step-003.png", tags: [play-attack-card, play-key], about: "the attack card for Canton: both sides' strengths and the odds, SEND THEM IN and FIGHT IT YOURSELF (these strengths are what the battle's numbers must answer to)"}
+      - {file: "step-004.png", tags: [play-setup], about: "FIGHT IT YOURSELF: the land battle opens (a second in: the field being laid, or its first frame)"}
+      - {file: "step-005.png", tags: [play-setup, play-key], about: "8 real s of the placing view: both armies placed, each tag with its men, the ground they stand on"}
+      - {file: "step-006.png", tags: [play-top, play-river, play-city, play-jungle, play-setup, play-key], about: "O: the top view over the whole field in the placing step: both armies and the ground between them"}
+      - {file: "step-007.png", tags: [play-setup], about: "O again: back to his own view"}
+      - {file: "step-008.png", tags: [play-begun, play-river, play-city, play-jungle], about: "Enter (BEGIN): the battle begins, his high view"}
+      - {file: "step-009.png", tags: [play-pace], about: "3: pace x4 until contact"}
+      - {file: "step-010.png", tags: [play-begun, play-river, play-city, play-jungle], about: "past any night before the attack: the attack under way, seen from his high view"}
+      - {file: "step-011.png", tags: [play-order, play-river, play-city, play-jungle], about: "Tab: his next unit in hand, the view glides to it"}
+      - {file: "step-012.png", tags: [play-ride, play-river, play-city, play-jungle, play-key], about: "V: the film rides with that unit: a close view of its men or vehicles"}
+      - {file: "step-013.png", tags: [play-ride, play-river, play-city, play-jungle], about: "12 real s riding with them: each man (and each vehicle) on his own pace, line and timing"}
+      - {file: "step-014.png", tags: [play-contact, play-river, play-city, play-jungle, play-key], about: "until the first contact (the rules sim: about battle s 100), still riding with the unit"}
+      - {file: "step-015.png", tags: [play-pace], about: "in the film 1-3 are x0.5/x1/x2: 2 is x1 (half a battle s a real s) for the close fight"}
+      - {file: "step-016.png", tags: [play-close, play-river, play-city, play-jungle, play-key], about: "20 real s of the close fight at x1: most shots miss, every hit shows on what it struck, men go to ground"}
+      - {file: "step-017.png", tags: [play-river, play-city, play-jungle], about: "Esc: his map (his own high view) back from the film"}
+      - {file: "step-018.png", tags: [play-river, play-city, play-jungle], about: "W held a second: his view walks ahead of the unit, so the screen's middle is open ground before it"}
+      - {file: "step-019.png", tags: [play-order, play-river, play-city, play-jungle, play-key], about: "a left click on the ground mid-screen: GO HERE: the order's ping and its route from the unit"}
+      - {file: "step-020.png", tags: [play-pace], about: "2 on his map: pace x2 (a battle s a real s)"}
+      - {file: "step-021.png", tags: [play-obeyed, play-river, play-city, play-jungle, play-key], about: "20 real s on: the unit on its way to the ping (or a word on the screen saying why not)"}
+      - {file: "step-022.png", tags: [play-top, play-river, play-city, play-jungle, play-key], about: "O: the top view: who crossed, and where (the bridge, a ford, or straight through the water)"}
+      - {file: "step-023.png", tags: [play-river, play-city, play-jungle], about: "O again: back to his own view"}
+      - {file: "step-024.png", tags: [play-pace], about: "3: pace x4 (2 battle s a real s) to the end of the battle"}
+      - {file: "step-025.png", tags: [play-card, play-defeat, play-key], about: "the after card: who won and how, each side's losses, CONTINUE"}
+      - {file: "step-026.png", tags: [play-campaign], about: "CONTINUE: the battle handed back to the campaign map"}
+      - {file: "step-027.png", tags: [play-campaign, play-key], about: "the campaign map after the battle of Canton: the province's holder and the army where the card said"}
+  land-play-orders-mechili:
+    kind: land
+    theater: T5
+    year: 1942
+    month: 1
+    nations: [UK, ITA]
+    about: "The player's orders: the Tobruk garrison with XIII and XXX Corps attacks Italian-held Mechili, and every order key is pressed"
+    pictures:
+      - {file: "step-001.png", tags: [play-campaign], about: "the campaign table as it opens (UK, 1942-01)"}
+      - {file: "step-002.png", tags: [play-campaign], about: "Tobruk garrison (9th Australian Division) picked up on the map: the army in hand, the provinces it can reach lit"}
+      - {file: "step-003.png", tags: [play-attack-card, play-key], about: "the attack card for Mechili: both sides' strengths and the odds, SEND THEM IN and FIGHT IT YOURSELF (these strengths are what the battle's numbers must answer to)"}
+      - {file: "step-004.png", tags: [play-setup], about: "FIGHT IT YOURSELF: the land battle opens (a second in: the field being laid, or its first frame)"}
+      - {file: "strip-004-*.jpg", tags: [strip, play-setup], about: "film strip of step 004"}
+      - {file: "step-005.png", tags: [play-setup, play-key], about: "8 real s of the placing view: both armies placed, each tag with its men, the ground they stand on"}
+      - {file: "strip-005-*.jpg", tags: [strip, play-setup], about: "film strip of step 005"}
+      - {file: "step-006.png", tags: [play-setup, play-order], about: "in the placing step, Tab: his first unit in hand"}
+      - {file: "step-007.png", tags: [play-setup, play-order, play-setup-order, play-key], about: "H in the placing step: no order may go before BEGIN; the screen must show no HOLD (SCREEN-6)"}
+      - {file: "step-008.png", tags: [play-setup], about: "Esc: his hand cleared"}
+      - {file: "step-009.png", tags: [play-begun, play-desert], about: "Enter (BEGIN): the battle begins, his high view"}
+      - {file: "step-010.png", tags: [play-order, play-desert], about: "Tab: unit 1 in hand, the view glides to it"}
+      - {file: "step-011.png", tags: [play-desert], about: "W held a second: his view walks ahead of unit 1"}
+      - {file: "step-012.png", tags: [play-order, play-desert, play-key], about: "a left click on the ground mid-screen: GO HERE: the ping, unit 1's route, its order on its tag"}
+      - {file: "step-013.png", tags: [play-pace], about: "2: pace x2 (a battle s a real s)"}
+      - {file: "step-014.png", tags: [play-obeyed, play-desert, play-key], about: "20 real s: unit 1 walking to the ping (or a word saying why not)"}
+      - {file: "strip-014-*.jpg", tags: [strip, play-obeyed, play-desert], about: "film strip of step 014"}
+      - {file: "step-015.png", tags: [play-order, play-desert, play-key], about: "H (HOLD): unit 1 stops where it stands"}
+      - {file: "step-016.png", tags: [play-obeyed, play-desert, play-key], about: "10 real s: unit 1 stays where it stopped"}
+      - {file: "strip-016-*.jpg", tags: [strip, play-obeyed, play-desert], about: "film strip of step 016"}
+      - {file: "step-017.png", tags: [play-order, play-desert], about: "Tab: unit 2 in hand"}
+      - {file: "step-018.png", tags: [play-order, play-desert], about: "G: AT THE DOUBLE armed (its button lit on the bar)"}
+      - {file: "step-019.png", tags: [play-desert], about: "W held a second: his view walks ahead of unit 2"}
+      - {file: "step-020.png", tags: [play-order, play-desert, play-key], about: "a left click mid-screen: GO AT THE DOUBLE: the ping"}
+      - {file: "step-021.png", tags: [play-obeyed, play-desert, play-key], about: "15 real s: unit 2 running, faster than unit 1 walked"}
+      - {file: "strip-021-*.jpg", tags: [strip, play-obeyed, play-desert], about: "film strip of step 021"}
+      - {file: "step-022.png", tags: [play-order, play-desert, play-key], about: "R (FALL BACK): unit 2 turns back toward his own edge"}
+      - {file: "step-023.png", tags: [play-obeyed, play-desert, play-key], about: "15 real s: unit 2 going back (walking, not vanishing)"}
+      - {file: "strip-023-*.jpg", tags: [strip, play-obeyed, play-desert], about: "film strip of step 023"}
+      - {file: "step-024.png", tags: [play-order, play-desert], about: "Tab: unit 3 in hand"}
+      - {file: "step-025.png", tags: [play-order, play-desert], about: "F: FIRE ON armed (its button lit)"}
+      - {file: "step-026.png", tags: [play-desert], about: "W held a second: his view walks ahead of unit 3"}
+      - {file: "step-027.png", tags: [play-order, play-desert, play-key], about: "a left click mid-screen: FIRE INTO THE COVER there (FIRE ON IT where an enemy lies under the pointer): the ping"}
+      - {file: "step-028.png", tags: [play-obeyed, play-desert, play-key], about: "10 real s: unit 3 firing where it was told"}
+      - {file: "strip-028-*.jpg", tags: [strip, play-obeyed, play-desert], about: "film strip of step 028"}
+      - {file: "step-029.png", tags: [play-order, play-desert, play-key], about: "B (BACK TO STAFF): unit 3 handed back to his staff"}
+      - {file: "step-030.png", tags: [play-contact, play-desert, play-key], about: "until the first contact (the rules sim: about battle s 83, his orders may move it)"}
+      - {file: "strip-030-*.jpg", tags: [strip, play-contact, play-desert], about: "film strip of step 030"}
+      - {file: "step-031.png", tags: [play-paused, play-desert, play-key], about: "Space: paused at contact: every man where he is"}
+      - {file: "step-032.png", tags: [play-pace], about: "Space: on again"}
+      - {file: "step-033.png", tags: [play-order, play-desert], about: "Tab: unit 4 in hand"}
+      - {file: "step-034.png", tags: [play-ride, play-desert, play-key], about: "V: ride with unit 4: a close view of its men or tanks"}
+      - {file: "step-035.png", tags: [play-ride, play-close, play-desert], about: "15 real s riding with unit 4 at x2"}
+      - {file: "strip-035-*.jpg", tags: [strip, play-ride, play-close, play-desert], about: "film strip of step 035"}
+      - {file: "step-036.png", tags: [play-desert], about: "Esc: his map back from the film"}
+      - {file: "step-037.png", tags: [play-question, play-key], about: "L: ALL FALL BACK asked: the question on the screen, nothing given yet"}
+      - {file: "step-038.png", tags: [play-question, play-key], about: "Esc: KEEP FIGHTING: the question gone, nothing falls back"}
+      - {file: "step-039.png", tags: [play-pace], about: "3: pace x4 (2 battle s a real s) to the end of the battle"}
+      - {file: "step-040.png", tags: [play-card, play-key], about: "the after card: who won and how, each side's losses, CONTINUE"}
+      - {file: "strip-040-*.jpg", tags: [strip, play-card], about: "film strip of step 040"}
+      - {file: "step-041.png", tags: [play-campaign], about: "CONTINUE: the battle handed back to the campaign map"}
+      - {file: "step-042.png", tags: [play-campaign, play-key], about: "the campaign map after the battle of Mechili: the province's holder and the army where the card said"}
+  land-play-retreat-kalinin:
+    kind: land
+    theater: T3
+    year: 1942
+    month: 1
+    nations: [SOV, GER]
+    about: "ALL FALL BACK: the Western reserve and the Moscow Military District attack German armour at Kalinin across the Upper Volga, then fall back"
+    pictures:
+      - {file: "step-001.png", tags: [play-campaign], about: "the campaign table as it opens (SOV, 1942-01)"}
+      - {file: "step-002.png", tags: [play-campaign], about: "Western reserve picked up on the map: the army in hand, the provinces it can reach lit"}
+      - {file: "step-003.png", tags: [play-attack-card, play-key], about: "the attack card for Kalinin: both sides' strengths and the odds, SEND THEM IN and FIGHT IT YOURSELF (these strengths are what the battle's numbers must answer to)"}
+      - {file: "step-004.png", tags: [play-setup], about: "FIGHT IT YOURSELF: the land battle opens (a second in: the field being laid, or its first frame)"}
+      - {file: "step-005.png", tags: [play-setup, play-key], about: "8 real s of the placing view: both armies placed, each tag with its men, the ground they stand on"}
+      - {file: "step-006.png", tags: [play-top, play-winter, play-river, play-tanks, play-setup, play-key], about: "O: the top view over the whole field in the placing step: both armies and the ground between them"}
+      - {file: "step-007.png", tags: [play-setup], about: "O again: back to his own view"}
+      - {file: "step-008.png", tags: [play-begun, play-winter, play-river, play-tanks], about: "Enter (BEGIN): the battle begins, his high view"}
+      - {file: "step-009.png", tags: [play-pace], about: "3: pace x4 until contact"}
+      - {file: "step-010.png", tags: [play-begun, play-winter, play-river, play-tanks], about: "past any night before the attack: the attack under way, seen from his high view"}
+      - {file: "step-011.png", tags: [play-order, play-winter, play-river, play-tanks], about: "Tab: his next unit in hand, the view glides to it"}
+      - {file: "step-012.png", tags: [play-ride, play-winter, play-river, play-tanks, play-key], about: "V: the film rides with that unit: a close view of its men or vehicles"}
+      - {file: "step-013.png", tags: [play-ride, play-winter, play-river, play-tanks], about: "12 real s riding with them: each man (and each vehicle) on his own pace, line and timing"}
+      - {file: "step-014.png", tags: [play-contact, play-winter, play-river, play-tanks, play-key], about: "until the first contact (the rules sim: about battle s 137), still riding with the unit"}
+      - {file: "step-015.png", tags: [play-pace], about: "in the film 1-3 are x0.5/x1/x2: 2 is x1 (half a battle s a real s) for the close fight"}
+      - {file: "step-016.png", tags: [play-close, play-winter, play-river, play-tanks, play-key], about: "20 real s of the close fight at x1: most shots miss, every hit shows on what it struck, men go to ground"}
+      - {file: "step-017.png", tags: [play-winter, play-river, play-tanks], about: "Esc: his map (his own high view) back from the film"}
+      - {file: "step-018.png", tags: [play-pace], about: "2 on his map: pace x2 (a battle s a real s)"}
+      - {file: "step-019.png", tags: [play-winter, play-river, play-tanks], about: "20 real s of the fight from his own view"}
+      - {file: "step-020.png", tags: [play-question, play-key], about: "L: ALL FALL BACK asked: the question on the screen"}
+      - {file: "step-021.png", tags: [play-question, play-key], about: "a click on KEEP FIGHTING: the question gone, nothing falls back"}
+      - {file: "step-022.png", tags: [play-winter, play-river, play-tanks], about: "10 real s: still fighting"}
+      - {file: "step-023.png", tags: [play-question], about: "L: asked again"}
+      - {file: "step-024.png", tags: [play-retreat, play-key], about: "a click on ALL FALL BACK: his whole army falls back (the words say the battle ends when the last unit is behind its own ground)"}
+      - {file: "step-025.png", tags: [play-retreat, play-winter, play-river, play-tanks, play-key], about: "20 real s: his men walking back to their own edge, the enemy's answer"}
+      - {file: "step-026.png", tags: [play-pace], about: "3: pace x4 (2 battle s a real s) to the end of the battle"}
+      - {file: "step-027.png", tags: [play-card, play-retreat, play-key], about: "the after card: who won and how, each side's losses, CONTINUE"}
+      - {file: "step-028.png", tags: [play-campaign], about: "CONTINUE: the battle handed back to the campaign map"}
+      - {file: "step-029.png", tags: [play-campaign, play-retreat, play-key], about: "the campaign map after the battle of Kalinin: the province's holder and the army where the card said"}

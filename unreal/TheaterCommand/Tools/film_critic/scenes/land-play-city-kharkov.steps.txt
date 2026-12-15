@@ -1,0 +1,71 @@
+# Land playtester scene land-play-city-kharkov: A city fight: the Red Army (Kharkov Military District, 9th Army and three rifle corps) attacks German-held Kharkov in the snow.
+# A city fight: the Soviet Union, January 1942, seed 1: the Kharkov Military District with the 9th Army and the 44th,
+# 46th and 72nd Rifle Corps (146,000 infantry) attacks Kharkov (urban, a city, snow), held by Germany (131,000 infantry).
+# Rules sim (as LandLive does): about 1,770 men and 17 vehicles; contact about battle s 93, over about 130 (Germany
+# holds: the attack routs). The rules' field is a street battle: buildings 14%, suburb 14%, open 48%, fields 12%.
+# What it tests: a city drawn as a city (the 3D's country look draws a village of about 70 houses on the rules' 2,800
+# built cells: GROUND-3, the OFF row 'city'), men fighting from and between buildings, cover in the streets, an
+# order through the streets, the card's words after a city battle (the end-of-day pull, SCREEN-7).
+# Checked on the game tree the Play build is cut from (claude/project-thread-1vxobw at f46c4c02): the names found (TC.find),
+# the army can attack the province, TC.battleLook gives the ticket; fought in the land rules bundle
+# (Content/Rules/land-rules.js) with the Battle rules card's ON rows, as LandLive does: the times above.
+# A battle second is half a real second at x1 on his map; 3 is x4 (2 battle s a real s), 2 is x2, 1 is x1; in the
+# film 1-3 are x0.5/x1/x2 (SCREEN-5). A land-wait waits at most 15 minutes. Each step's picture is step-NNN.png.
+# The pictures that matter most: 003, 005, 006, 012, 014, 016, 020, 022, 023, 026, 028 (marked KEY below; shots-land.yaml tags every one).
+
+# 001: the campaign table as it opens (SOV, 1942-01)
+start	SOV 1942-01 seed 1
+# 002: Kharkov Military District picked up on the map: the army in hand, the provinces it can reach lit
+select-unit	Kharkov Military District
+# 003: KEY: the attack card for Kharkov: both sides' strengths and the odds, SEND THEM IN and FIGHT IT YOURSELF (these strengths are what the battle's numbers must answer to)
+order-province	Kharkov	card
+# 004: FIGHT IT YOURSELF: the land battle opens (a second in: the field being laid, or its first frame)
+press	FIGHT IT YOURSELF	does
+# 005: KEY: 8 real s of the placing view: both armies placed, each tag with its men, the ground they stand on
+land-wait	8s
+# 006: KEY: O: the top view over the whole field in the placing step: both armies and the ground between them
+land-key	o	view
+# 007: O again: back to his own view
+land-key	o	view
+# 008: Enter (BEGIN): the battle begins, his high view
+land-key	enter
+# 009: 3: pace x4 until contact
+land-key	3	running
+# 010: past any night before the attack: the attack under way, seen from his high view
+land-wait	begun
+# 011: Tab: his next unit in hand, the view glides to it
+land-key	tab	does
+# 012: KEY: V: the film rides with that unit: a close view of its men or vehicles
+land-key	v	does
+# 013: 12 real s riding with them: each man (and each vehicle) on his own pace, line and timing
+land-wait	12s
+# 014: KEY: until the first contact (the rules sim: about battle s 93), still riding with the unit
+land-wait	contact
+# 015: in the film 1-3 are x0.5/x1/x2: 2 is x1 (half a battle s a real s) for the close fight
+land-key	2	running
+# 016: KEY: 20 real s of the close fight at x1: most shots miss, every hit shows on what it struck, men go to ground
+land-wait	20s
+# 017: Esc: his map (his own high view) back from the film
+land-key	esc	does
+# 018: Tab: his next unit in hand, the view glides to it
+land-key	tab	does
+# 019: W held a second: his view walks ahead of the unit, so the screen's middle is open ground before it
+land-key	w	view
+# 020: KEY: a left click on the ground mid-screen: GO HERE: the order's ping and its route from the unit
+land-click	field	order
+# 021: 2 on his map: pace x2 (a battle s a real s)
+land-key	2	running
+# 022: KEY: 20 real s on: the unit on its way to the ping (or a word on the screen saying why not)
+land-wait	20s
+# 023: KEY: Space: paused at the height of the fight: every man where he is, who is down, who is hit, what is burning
+land-key	space	paused
+# 024: Space: on again
+land-key	space	running
+# 025: 3: pace x4 (2 battle s a real s) to the end of the battle
+land-key	3	running
+# 026: KEY: the after card: who won and how, each side's losses, CONTINUE
+land-wait	card	card
+# 027: CONTINUE: the battle handed back to the campaign map
+land-click	continue
+# 028: KEY: the campaign map after the battle of Kharkov: the province's holder and the army where the card said
+check-province	Kharkov

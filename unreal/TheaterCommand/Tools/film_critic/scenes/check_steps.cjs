@@ -6,7 +6,7 @@
 // It cannot play the 3D scene: framing, timing and the battles' own course are only known from a night's pictures.
 const fs = require('fs');
 const path = require('path');
-const ROOT = path.resolve(__dirname, '../../../../..');
+const ROOT = process.env.TC_ROOT || path.resolve(__dirname, '../../../../..');
 function load(opts = {}) {
   const read = (p) => JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8'));
   try {
@@ -18,18 +18,23 @@ function load(opts = {}) {
 }
 // The war switches release 2 ships (Release2Ship.cpp, the CampaignRule rows that are ON)
 load.SWITCHES = ["nicknames","marked","taskforcerule","rearguardrule","rearbridgesrule","shadowrule","voyagelogrule","seaminesrule","heavyseasrule","shadowrelayrule","fleetwhyrule","settledtownsrule","columns","logistics:lorryShift","logistics:wagons","logistics:dumps"];
-const DIR = __dirname;
+const DIR = process.env.STEPS_DIR || __dirname;
 const files = process.argv.slice(2).length ? process.argv.slice(2) : fs.readdirSync(DIR).filter(f => f.endsWith('.steps.txt'));
 const FAR = new Set(['far-pacific.steps.txt']);
 const AIR_KEYS = new Set(['skip', 'continue', 'return', 'enter', 'escape', 'esc', 'chase', 'c', 'next', 'prev', 'up', 'down', 'right', 'left', 'pause', 'play', 'space', 'x0.5', 'x1', 'x2', 'x4']);
-const LAND_KEYS = new Set(['l', 'esc', 'escape', 'h', 'g', 'r', 'f', 'x', 'k', 't', 'b', 'tab', 'c', 'v', 'w', 'a', 's', 'd', 'q', 'e', 'up', 'down', 'left', 'right', 'space', 'enter', 'return', '1', '2', '3']);
+const LAND_KEYS = new Set(['l', 'esc', 'escape', 'h', 'g', 'r', 'f', 'x', 'k', 't', 'b', 'tab', 'c', 'v', 'o', 'w', 'a', 's', 'd', 'q', 'e', 'up', 'down', 'left', 'right', 'space', 'enter', 'return', '1', '2', '3']);
 const ORDER_KEYS = new Set(['l', 'h', 'g', 'r', 'f', 'x', 'k', 't', 'b']);
+// (the land playtester's scenes press the order keys on purpose: its files are named land-play-*; the film critic's never do)
+const PLAY = /^land-play-/;
+// (a land step's expect words, as the step player reads them on the field: CampaignStepPlayer.cpp)
+const LAND_EXPECT = new Set(['', 'does', 'nothing', 'asks', 'closed', 'falls-back', 'view', 'paused', 'running', 'order', 'card']);
 const MAP_KEYS = new Set(['tab', 'enter', 'return', 'esc', 'escape', 'space', 't', 'r', 'y']);
 let bad = 0;
 for (const file of files) {
-  const far = FAR.has(file);
   const lines = fs.readFileSync(path.join(DIR, file), 'utf8').split('\n');
-  let TC = null, human = null, hand = null, ticket = null, card = null, n = 0, from = 0;
+  // (a scene played on the whole-world map says so in its header: its flags -TheaterWorld -TheaterFar)
+  const far = FAR.has(file) || lines.slice(0, 60).some(l => l.startsWith('#') && l.includes('-TheaterWorld -TheaterFar'));
+  let TC = null, human = null, hand = null, ticket = null, card = null, n = 0, from = 0, battle = false;
   const saves = {};
   const out = [];
   const fail = (msg) => { bad++; out.push(`  FAIL ${String(n).padStart(3, '0')}: ${msg}`); };
@@ -61,7 +66,7 @@ for (const file of files) {
         const v = view();
         if (v.human && v.human !== human) fail(`started as ${v.human}, not ${human}`);
         ok(`start ${human} turn ${v.turn} ${v.date} (offered list: ${names.length} countries${offered[0] ? '' : ''})`);
-        hand = null; ticket = null; card = null;
+        hand = null; ticket = null; card = null; battle = false;
       } else if (verb === 'press' && !TC) {
         if (!far) delete globalThis.TC_FAR;
         const t2 = load({ far });
@@ -82,7 +87,7 @@ for (const file of files) {
       } else if (verb === 'press') {
         if (target === 'FIGHT IT YOURSELF') {
           if (!ticket) fail('FIGHT IT YOURSELF with no battle ticket from the last order');
-          else ok(`FIGHT IT YOURSELF: ticket "${ticket.title}" seed ${ticket.seed}`);
+          else { const men = (s) => (s && s.forces || []).reduce((a, f) => a + (f.men || 0), 0); ok(`FIGHT IT YOURSELF: ticket "${ticket.title}" (${ticket.place && ticket.place.terrain}, ${ticket.date}; ${ticket.att && ticket.att.nat} ${men(ticket.att)} men against ${ticket.def && ticket.def.nat} ${men(ticket.def)})`); battle = true; }
         } else if (target === 'FLY IT YOURSELF') {
           const fly = card && card.card && card.card.fly;
           const m = fly && fly.act.match(/^raid:(\w+):(\d+):([\d.]+)/);
@@ -153,13 +158,15 @@ for (const file of files) {
       } else if (verb === 'snapshot') {
         saves[target] = TC.save().text; ok(`kept "${target}"`);
       } else if (verb === 'restore') {
-        if (!saves[target]) fail(`nothing kept as ${target}`); else { TC.load(saves[target]); hand = null; ok(`restored "${target}"`); }
+        if (!saves[target]) fail(`nothing kept as ${target}`); else { TC.load(saves[target]); hand = null; battle = false; ok(`restored "${target}"`); }
       } else if (verb === 'end-month') {
         TC.endMonth(); const v = view(); ok(`month ended: now ${v.date}`); hand = null;
       } else if (verb === 'close') {
         ok('close');
       } else if (verb === 'key') {
         if (!MAP_KEYS.has(target.toLowerCase())) fail(`key ${target}: the hook does not press it`); else ok(`key ${target}`);
+      } else if (verb === 'land-wait' && !battle) {
+        fail(`land-wait ${target}: no land battle is open`);
       } else if (verb === 'air-wait' || verb === 'land-wait') {
         const w = target.toLowerCase();
         const fine = /^\d+(\.\d+)?s$/.test(w) || /^\d+(\.\d+)?$/.test(w) || (verb === 'air-wait' ? ['flyover', 'card'] : ['card', 'contact', 'begun']).includes(w);
@@ -171,11 +178,15 @@ for (const file of files) {
       } else if (verb === 'land-key') {
         const k = target.toLowerCase();
         if (!LAND_KEYS.has(k)) fail(`land-key ${target}: not a key the hook presses`);
-        else if (ORDER_KEYS.has(k)) fail(`land-key ${target}: an ORDER key`);
-        else ok(`land-key ${target}`);
+        else if (ORDER_KEYS.has(k) && !PLAY.test(file)) fail(`land-key ${target}: an ORDER key`);
+        else if (!LAND_EXPECT.has(expect.toLowerCase())) fail(`land-key ${target}: the expect "${expect}" is not one the field reads`);
+        else if (!battle) fail(`land-key ${target}: no land battle is open (no FIGHT IT YOURSELF before it)`);
+        else ok(`land-key ${target}${ORDER_KEYS.has(k) ? ' (an order key: the playtester\'s)' : ''}${expect ? ' expect ' + expect : ''}`);
       } else if (verb === 'land-click') {
         if (!['field', 'field-right', 'drag', 'all fall back', 'keep fighting', 'film', 'continue'].includes(target.toLowerCase()) && !target.toLowerCase().startsWith('action:')) fail(`land-click ${target}`);
-        else ok(`land-click ${target}`);
+        else if (!LAND_EXPECT.has(expect.toLowerCase())) fail(`land-click ${target}: the expect "${expect}" is not one the field reads`);
+        else if (!battle) fail(`land-click ${target}: no land battle is open`);
+        else { ok(`land-click ${target}${expect ? ' expect ' + expect : ''}`); if (target.toLowerCase() === 'continue') battle = false; }
       } else {
         fail(`unknown verb ${verb}`);
       }

@@ -12,7 +12,9 @@
 #   - the Mac builder's lock ~/TC-mac-work/joblock can be taken (mkdir). It is given back (rmdir) on the way out.
 #   - there are 3 GB free on the disk.
 # Then it plays each scene in scenes/scenes.txt with the Play folder's own build, in picture mode only
-# (-TheaterShots= with -TheaterSteps=): no git, no build, nothing in Content is touched. Between scenes it looks again
+# (-TheaterShots= with -TheaterSteps=): no git, no build, nothing in Content is touched. After them it plays the land
+# playtester's battles in scenes/scenes-land.txt (Brian's choice, 15 December: every night, with the film critic,
+# under the same switch), in the same run, under the same lock and the same checks. Between scenes it looks again
 # and stops at once if Brian has come back (a key or the mouse in the last minute, or his game opened).
 # Around every game run it keeps his settings: Saved/Config is copied aside first and put back after (a picture
 # run rewrites the window and option settings), and the picture run's own files are deleted after
@@ -22,7 +24,9 @@
 # scene for the morning check in the cloud, and night.json saying what ran. Two nights are kept.
 #
 # FILM_CRITIC_FORCE=1 skips the clock, idle and "done tonight" checks (for a trial run someone has asked for);
-# every other check still holds. FILM_CRITIC_ONLY="scene,scene" plays only those scenes.
+# every other check still holds. FILM_CRITIC_ONLY="scene,scene" plays only those scenes (of either list);
+# LAND_TESTER_ONLY="scene,scene" the same for land playtester scenes. A file "land-tester-off" beside this script
+# (or LAND_TESTER=0) leaves the land playtester's battles out.
 set -uo pipefail
 export LC_ALL=C
 
@@ -37,6 +41,8 @@ GAMELOG="$HOME/Library/Logs/TheaterCommand/TheaterCommand.log"
 LINK="/tmp/tc-film-critic"
 FORCE="${FILM_CRITIC_FORCE:-0}"
 ONLY="${FILM_CRITIC_ONLY:-}"
+[ -n "${LAND_TESTER_ONLY:-}" ] && ONLY="${ONLY:+$ONLY,}$LAND_TESTER_ONLY"
+LAND_LIST="$KIT/scenes/scenes-land.txt"
 
 hour=$(date +%H); hour=$((10#$hour))
 # The night belongs to the evening it began on: 1 AM on the 27th is the night of the 26th.
@@ -67,7 +73,8 @@ keep_awake() {
 let_sleep() { [ -f "$KEEPER" ] && kill "$(cat "$KEEPER")" 2> /dev/null; rm -f "$KEEPER"; }
 # After the run the screen may sleep and lock again, but the Mac itself is held awake (never on battery) until the
 # morning check in the cloud has copied the night (it leaves a file PULLED in the night's folder) or 8 AM, whichever
-# comes first, so the pictures can be fetched while Brian sleeps.
+# comes first, so the pictures can be fetched while Brian sleeps. (One morning fetches the land playtester's battles
+# with the film critic's own.)
 hold_for_pull() {
   local h; h=$(date +%H); h=$((10#$h))
   local left=$(( ( (h >= 8 ? 32 - h : 8 - h) * 3600 ) - 10#$(date +%M) * 60 ))
@@ -210,7 +217,8 @@ play_scene() { # name minutes flags (with {OUT} for the scene's folder and {KIT}
   return 0
 }
 
-# The morning check reads the night at 5:43 AM: no scene starts after 5:15 AM (a scene runs 25 minutes at most).
+# The morning check reads the night at 5:43 AM: no scene starts after 5:15 AM (a scene runs 25 minutes at most; a
+# land playtester battle 11).
 night_over() {
   [ "$FORCE" = 1 ] && return 1
   local h m; h=$((10#$(date +%H))); m=$((10#$(date +%M)))
@@ -221,23 +229,42 @@ night_over() {
 
 STOPPED=""; LATE=""; WANTED=0; MISSING=0
 # scenes.txt: one scene a line, "name | minutes | the game's flags", {OUT} and {KIT} as above; # starts a note.
-while IFS='|' read -r name minutes flags; do
-  case "$name" in ''|\#*) continue ;; esac
-  name=$(echo "$name" | xargs); minutes=$(echo "${minutes:-15}" | xargs); flags=$(echo "$flags" | xargs)
-  if [ -n "$ONLY" ] && [[ ",$ONLY," != *",$name,"* ]]; then continue; fi
-  WANTED=$((WANTED + 1))
-  # A scene already played in full tonight (an earlier start that Brian interrupted later) is not played again.
-  [ "$FORCE" != 1 ] && [ -f "$OUT/$name/result.json" ] && continue
-  [ -n "$STOPPED" ] && { MISSING=$((MISSING + 1)); continue; }
-  if night_over; then STOPPED="the night ran out (no scene starts after 5:15 AM)"; LATE=1; MISSING=$((MISSING + 1)); continue; fi
-  if b=$(came_back); then STOPPED="$b"; say "stopping before $name: $b"; MISSING=$((MISSING + 1)); continue; fi
-  play_scene "$name" "$minutes" "$flags" || { STOPPED="Brian came back during $name"; MISSING=$((MISSING + 1)); }
-done < "$KIT/scenes/scenes.txt"
+# (scenes-land.txt is the same format.) Each list counts into WANTED and MISSING.
+play_list() {
+  while IFS='|' read -r name minutes flags; do
+    case "$name" in ''|\#*) continue ;; esac
+    name=$(echo "$name" | xargs); minutes=$(echo "${minutes:-15}" | xargs); flags=$(echo "$flags" | xargs)
+    if [ -n "$ONLY" ] && [[ ",$ONLY," != *",$name,"* ]]; then continue; fi
+    WANTED=$((WANTED + 1))
+    # A scene already played in full tonight (an earlier start that Brian interrupted later) is not played again.
+    [ "$FORCE" != 1 ] && [ -f "$OUT/$name/result.json" ] && continue
+    [ -n "$STOPPED" ] && { MISSING=$((MISSING + 1)); continue; }
+    if night_over; then STOPPED="the night ran out (no scene starts after 5:15 AM)"; LATE=1; MISSING=$((MISSING + 1)); continue; fi
+    if b=$(came_back); then STOPPED="$b"; say "stopping before $name: $b"; MISSING=$((MISSING + 1)); continue; fi
+    play_scene "$name" "$minutes" "$flags" || { STOPPED="Brian came back during $name"; MISSING=$((MISSING + 1)); }
+  done < "$1"
+}
+play_list "$KIT/scenes/scenes.txt"
+FILM_WANTED=$WANTED; FILM_MISSING=$MISSING
+# The land playtester's battles come after the film critic's scenes (so its night is never cut short by them), with
+# every check above; left out with a file land-tester-off, LAND_TESTER=0, or under 2 GB free after the film critic's
+# scenes (said in attempts.log; the night still counts as done).
+LAND_NOTE=""
+if [ ! -f "$LAND_LIST" ]; then
+  LAND_NOTE="no land playtester list"
+elif [ -f "$KIT/land-tester-off" ] || [ "${LAND_TESTER:-1}" = 0 ]; then
+  LAND_NOTE="the land playtester is switched off"
+elif [ "$(free_gb)" -lt 2 ]; then
+  LAND_NOTE="under 2 GB free on the disk"; say "land playtester battles left out tonight: $LAND_NOTE"
+else
+  play_list "$LAND_LIST"
+fi
+LAND_WANTED=$((WANTED - FILM_WANTED)); LAND_MISSING=$((MISSING - FILM_MISSING))
 
 END=$(date +%s)
 # night.json covers every scene played in full tonight, from this start and any earlier one.
 {
-  echo "{\"night\":\"$NIGHT\",\"build\":\"$BUILD\",\"began\":$START,\"ended\":$END,\"stopped\":\"$STOPPED\",\"wanted\":$WANTED,\"missing\":$MISSING,\"scenes\":["
+  echo "{\"night\":\"$NIGHT\",\"build\":\"$BUILD\",\"began\":$START,\"ended\":$END,\"stopped\":\"$STOPPED\",\"wanted\":$FILM_WANTED,\"missing\":$FILM_MISSING,\"land_wanted\":$LAND_WANTED,\"land_missing\":$LAND_MISSING,\"land_note\":\"$LAND_NOTE\",\"scenes\":["
   first=1
   for r in "$OUT"/*/result.json; do
     [ -f "$r" ] || continue

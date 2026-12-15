@@ -1,0 +1,31 @@
+# Land playtester: the night's land battles, played after the film critic's scenes (night.sh reads this file after
+# scenes.txt, in the same run, under the same lock, the same idle and Brian-came-back checks, the same config
+# copy-aside and cleanup). Same format as scenes.txt: name | minutes (the cap: the game is stopped after it) | flags.
+# {OUT} is the scene's picture folder, {KIT} this kit. night.sh adds -game -windowed -TheaterWindow=1600x1000
+# -unattended -nosplash -nosound -FilmCritic to every run. Each scene's step file says what it tests, the rules sim's
+# contact and end, and which pictures matter; shots-land.yaml tags every picture; rules-land.yaml judges them.
+# LAND_TESTER_ONLY="a,b" (or FILM_CRITIC_ONLY) plays only those scenes; LAND_TESTER=0 skips this list.
+# The caps add up to 58 minutes; the scenes should play in about 42 (the rules sims' battle times, the Mac's
+# load and field build, and every wait in the step files counted).
+
+# The big battle near the Mac's limit (about 2,200 men drawn), infantry only: Greece's Epirus Army attacks Italian-held Albania in the January snow
+land-play-big-albania | 9 | -TheaterShots={OUT} -TheaterSteps={KIT}/scenes/land-play-big-albania.steps.txt -TheaterFightEveryLook -FilmCriticStrip=10,6
+
+# A city fight: the Red Army (Kharkov Military District, 9th Army and three rifle corps) attacks German-held Kharkov in the snow
+land-play-city-kharkov | 7 | -TheaterShots={OUT} -TheaterSteps={KIT}/scenes/land-play-city-kharkov.steps.txt -TheaterFightEveryLook
+
+# Woods and hidden units: Finland's Army of the Isthmus attacks Soviet-held Petrozavodsk through snowy forest; his orders given by the game's own walk (-TheaterLandScript)
+land-play-woods-petrozavodsk | 11 | -TheaterShots={OUT} -TheaterSteps={KIT}/scenes/land-play-woods-petrozavodsk.steps.txt -TheaterFightEveryLook -TheaterLandScript={OUT}
+
+
+# A tank battle in the desert: the 5th Light, 15th Panzer and 90th Light Divisions attack British armour at Agedabia
+land-play-tanks-agedabia | 7 | -TheaterShots={OUT} -TheaterSteps={KIT}/scenes/land-play-tanks-agedabia.steps.txt -TheaterFightEveryLook -FilmCriticStrip=10,6
+
+# A river crossing on the far side of the world: China's 12th Army Group attacks Japanese-held Canton across the Pearl River
+land-play-river-canton | 7 | -TheaterShots={OUT} -TheaterSteps={KIT}/scenes/land-play-river-canton.steps.txt -TheaterWorld -TheaterFar -TheaterFightEveryLook
+
+# The player's orders: the Tobruk garrison with XIII and XXX Corps attacks Italian-held Mechili, and every order key is pressed
+land-play-orders-mechili | 8 | -TheaterShots={OUT} -TheaterSteps={KIT}/scenes/land-play-orders-mechili.steps.txt -TheaterFightEveryLook -FilmCriticStrip=10,6
+
+# ALL FALL BACK: the Western reserve and the Moscow Military District attack German armour at Kalinin across the Upper Volga, then fall back
+land-play-retreat-kalinin | 9 | -TheaterShots={OUT} -TheaterSteps={KIT}/scenes/land-play-retreat-kalinin.steps.txt -TheaterFightEveryLook

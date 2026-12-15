@@ -751,6 +751,190 @@ def check_look(lines, ctx, near):
     return result("pass", measured, [], f"The {place} look was used and fits the scene's place and date.")
 
 
+# ---- the land playtester's checks (rules-land.yaml) -------------------------------------------------------------
+# Read only the lines the game writes today (cam every frame, men every second, look once, end at the card); the
+# lines they will want next are in the land playtester's FACTS-WANTED.md.
+CLOCK_STUCK_S = 15.0      # real seconds the battle clock may stand still while the pace is on (a "HOLDING A MOMENT" freeze)
+FPS_MID_LEAST = 30.0      # the middle frame rate of a live land battle, frames a second
+LONG_FRAME_MS = 250.0     # a long frame
+LONG_PER_MIN = 3.0        # long frames a minute allowed
+HANG_MS = 1000.0          # one frame this long is a hang
+SNOW_LEAST = 0.2          # snow lying on a field the campaign calls snowy
+
+
+def land_cams(lines):
+    return [d for d in kind(lines, "cam") if d.get("scene") == "land" and num(d.get("t")) is not None]
+
+
+def check_land_card(lines, ctx, near):
+    cams = land_cams(lines)
+    if not cams:
+        return result("not-measured", {"land_frames": 0}, [], "No live land battle was drawn in this run, so there was no card to reach.")
+    ends = kind(lines, "end")
+    last = max((num(d.get("bt"), 0.0) for d in cams), default=0.0)
+    measured = {"land_frames": len(cams), "last_battle_s": round(last, 1), "ends": len(ends)}
+    if ends:
+        d = ends[-1]
+        measured.update(how=d.get("how"), winner=d.get("winner"), level=d.get("level"), ended_at=d.get("ended_at"))
+        return result("pass", measured, [], f"The battle played to its after card ({d.get('level') or d.get('how') or 'over'}, at battle s {num(d.get('ended_at'), last):.0f}).")
+    w = moment(cams[-1], near, kind="no card", words=f"the battle's last frame, at battle s {last:.0f}, with no after card")
+    return result("fail", measured, [w], f"The battle was drawn to battle s {last:.0f} and never reached its after card (a crash, a hang or the scene's time ran out).")
+
+
+def check_land_clock(lines, ctx, near):
+    cams = land_cams(lines)
+    if not cams:
+        return not_measured("cam (land)")
+    stuck_s = float(ctx.get("stuck_s", CLOCK_STUCK_S))
+    paces = [(num(d.get("t"), 0.0), num(d.get("pace"), 0.0)) for d in kind(lines, "men")]
+    card_t = min((num(d.get("t"), 1e18) for d in kind(lines, "end")), default=1e18)
+    def pace_at(t):
+        p = None
+        for tt, v in paces:
+            if tt > t:
+                break
+            p = v
+        return p
+    # (run_from: the real second the clock last moved, or the last frame it was allowed to stand: before the battle
+    # began, at night, paused; run_bt: the battle second it then stood at)
+    started = False
+    run_from, run_bt, worst = None, None, (0.0, None)
+    for d in cams:
+        t, bt = num(d.get("t"), 0.0), num(d.get("bt"), 0.0)
+        if t >= card_t:
+            break
+        if run_bt is None:
+            run_from, run_bt = t, bt
+            continue
+        if bt > run_bt + 0.05:
+            started = True
+            run_from, run_bt = t, bt
+            continue
+        p = pace_at(t)
+        if not started or d.get("why") == "night" or p is None or p <= 0.0:
+            run_from = t
+            continue
+        if t - run_from > worst[0]:
+            worst = (t - run_from, d)
+    measured = {"land_frames": len(cams), "longest_stuck_s": round(worst[0], 1), "limit_s": stuck_s}
+    if worst[0] > stuck_s:
+        d = worst[1]
+        w = moment(d, near, kind="clock stuck", seconds=round(worst[0], 1),
+                   words=f"the battle clock stood at battle s {num(d.get('bt'), 0.0):.0f} for {worst[0]:.0f} real s with the pace on")
+        return result("fail", measured, [w], f"The battle stood still for {worst[0]:.0f} real s at battle s {num(d.get('bt'), 0.0):.0f} with the pace running and no pause (a 'HOLDING A MOMENT' freeze).")
+    return result("pass", measured, [], f"The battle clock never stood still more than {worst[0]:.0f} real s while the pace was on.")
+
+
+def check_land_fps(lines, ctx, near):
+    cams = land_cams(lines)
+    if len(cams) < 30:
+        return not_measured("cam (land)")
+    t0 = num(cams[0].get("t"), 0.0)
+    frames = [(num(d.get("dt")), d) for d in cams if num(d.get("t"), 0.0) - t0 >= 2.0 and num(d.get("dt")) is not None]
+    if not frames:
+        return not_measured("cam dt")
+    least = float(ctx.get("fps_least", FPS_MID_LEAST))
+    dts = sorted(f for f, _ in frames)
+    mid = dts[len(dts) // 2]
+    p95 = dts[min(len(dts) - 1, int(len(dts) * 0.95))]
+    span_min = max((num(cams[-1].get("t"), 0.0) - t0) / 60.0, 1e-6)
+    long = [(f, d) for f, d in frames if f > LONG_FRAME_MS]
+    hangs = [(f, d) for f, d in frames if f > HANG_MS]
+    measured = {"frames": len(frames), "fps_mid": round(1000.0 / mid, 1) if mid > 0 else None, "frame_ms_p95": round(p95, 1),
+                "long_frames": len(long), "long_per_min": round(len(long) / span_min, 2), "hangs": len(hangs),
+                "limits": {"fps_mid_least": least, "long_ms": LONG_FRAME_MS, "long_per_min": LONG_PER_MIN, "hang_ms": HANG_MS}}
+    issues, worst = [], []
+    if mid > 0 and 1000.0 / mid < least:
+        issues.append(f"the middle frame rate is {1000.0 / mid:.0f} frames a second (under {least:.0f})")
+    if len(long) / span_min > LONG_PER_MIN:
+        issues.append(f"{len(long)} frames over {LONG_FRAME_MS:.0f} ms ({len(long) / span_min:.1f} a minute)")
+    if hangs:
+        issues.append(f"{len(hangs)} frame{'s' if len(hangs) != 1 else ''} over {HANG_MS / 1000:.0f} s")
+    for f, d in sorted(long, key=lambda x: -x[0])[:3]:
+        worst.append(moment(d, near, kind="long frame", ms=round(f, 1), words=f"a {f:.0f} ms frame"))
+    if issues:
+        return result("fail", measured, worst, "In the live battle " + "; ".join(issues) + ".")
+    return result("pass", measured, [], f"The live battle ran at a middle {1000.0 / mid:.0f} frames a second, {len(long)} frames over {LONG_FRAME_MS:.0f} ms.")
+
+
+def check_land_snow(lines, ctx, near):
+    lk = kind(lines, "look")
+    if not lk:
+        return not_measured("look")
+    d = lk[-1]
+    word, snow, month, lat = d.get("weather"), num(d.get("snow")), num(d.get("month")), num(d.get("lat"))
+    measured = {"weather": word, "snow": snow, "month": month, "lat": lat, "look": d.get("look"), "least": SNOW_LEAST}
+    if not word or snow is None:
+        return result("not-measured", measured, [], "The look line names no campaign weather or no snow lying, so the two were not compared.")
+    summer = month is not None and lat is not None and ((month in (6, 7, 8)) if lat >= 0 else (month in (12, 1, 2)))
+    if word == "snow" and snow < SNOW_LEAST:
+        return result("fail", measured, [moment(d, near, kind="snow", words=f"the campaign says snow; {snow:.2f} lies on the field")],
+                      f"The campaign's weather over the place is snow, but the field has {snow:.2f} of snow lying.")
+    if word != "snow" and summer and snow > 0.0:
+        return result("fail", measured, [moment(d, near, kind="snow", words=f"{snow:.2f} snow lying in high summer, weather {word}")],
+                      f"The campaign's weather is {word} in high summer, but {snow:.2f} of snow lies on the field.")
+    return result("pass", measured, [], f"The campaign's weather ({word}) and the snow lying ({snow:.2f}) agree.")
+
+
+SYNC_GROUP = 3            # vehicles of one side that start or stop in the same half-second sample: "together"
+SYNC_SHARE_MOST = 0.5     # share of the starts and stops that may come in such groups
+SYNC_LEAST_CHANGES = 6    # starts and stops needed before the share is judged
+SYNC_PACE_MOST = 2.0      # samples at x4 (two battle seconds a sample) are left out: too coarse to tell
+
+
+def check_land_vehicle_sync(lines, ctx, near):
+    """Brian's rule 3: every tank and vehicle has its own mind (own timing). From the vehicle lines (every half real
+    second, each vehicle in view): when a vehicle starts or stops between two samples in a row, how many of its own
+    side's vehicles started or stopped in the same sample."""
+    vs = [d for d in kind(lines, "vehicle") if num(d.get("t")) is not None and d.get("id") is not None]
+    if not vs:
+        return not_measured("vehicle")
+    paces = sorted((num(d.get("t"), 0.0), num(d.get("pace"), 0.0)) for d in kind(lines, "men"))
+    def pace_at(t):
+        p = None
+        for tt, v in paces:
+            if tt > t:
+                break
+            p = v
+        return p
+    begun = min((num(d.get("bt"), 0.0) for d in land_cams(lines) if num(d.get("bt"), 0.0) > 0.05), default=0.0)
+    samples = sorted({d.get("f", d.get("t")) for d in vs})
+    index = {s: i for i, s in enumerate(samples)}
+    last = {}
+    groups = {}
+    for d in sorted(vs, key=lambda x: (num(x.get("t"), 0.0), str(x.get("id")))):
+        key = d.get("f", d.get("t"))
+        i = index[key]
+        vid = d.get("id")
+        moving = bool(d.get("moving")) and not d.get("dead")
+        prev = last.get(vid)
+        last[vid] = (i, moving, bool(d.get("dead")))
+        if prev is None or prev[0] != i - 1 or prev[2] or d.get("dead") or prev[1] == moving:
+            continue
+        p = pace_at(num(d.get("t"), 0.0))
+        if p is None or p <= 0.0 or p > SYNC_PACE_MOST or num(d.get("bt"), 0.0) < begun + 10.0:
+            continue
+        groups.setdefault((i, d.get("nation"), "starts" if moving else "stops"), []).append(d)
+    changes = sum(len(g) for g in groups.values())
+    together = [g for g in groups.values() if len(g) >= SYNC_GROUP]
+    in_groups = sum(len(g) for g in together)
+    share = in_groups / changes if changes else 0.0
+    measured = {"vehicles": len({d.get('id') for d in vs}), "starts_and_stops": changes, "in_groups": in_groups,
+                "share": round(share, 2), "groups": len(together),
+                "limits": {"group": SYNC_GROUP, "share_most": SYNC_SHARE_MOST, "least_changes": SYNC_LEAST_CHANGES}}
+    if changes < SYNC_LEAST_CHANGES:
+        return result("not-measured", measured, [], f"Only {changes} starts or stops of vehicles in view at x2 or slower: too few to judge their timing.")
+    if share > SYNC_SHARE_MOST:
+        worst = []
+        for g in sorted(together, key=lambda g: -len(g))[:3]:
+            d = g[0]
+            worst.append(moment(d, near, kind="vehicles together", count=len(g),
+                                words=f"{len(g)} {d.get('nation') or ''} vehicles {'started' if g[0].get('moving') else 'stopped'} in the same half second"))
+        return result("fail", measured, worst,
+                      f"{in_groups} of {changes} starts and stops of vehicles came {SYNC_GROUP} or more of one side in the same half second ({share:.0%}): they move as one, not each on its own timing.")
+    return result("pass", measured, [], f"{in_groups} of {changes} starts and stops of vehicles came in groups of {SYNC_GROUP} or more in the same half second ({share:.0%}).")
+
+
 CHECKS = {
     "camera-smooth": check_camera_smooth,
     "fleet-bow-on-course": check_fleet,
@@ -760,6 +944,11 @@ CHECKS = {
     "vehicles-no-rocking": check_vehicles,
     "battle-end-not-abrupt": check_end,
     "look-matches-place": check_look,
+    "land-card-reached": check_land_card,
+    "land-clock-runs": check_land_clock,
+    "land-frame-rate": check_land_fps,
+    "land-snow-matches-weather": check_land_snow,
+    "land-vehicles-own-moments": check_land_vehicle_sync,
 }
 
 

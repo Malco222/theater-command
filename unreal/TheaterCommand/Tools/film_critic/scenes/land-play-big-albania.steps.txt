@@ -1,0 +1,74 @@
+# Land playtester scene land-play-big-albania: The big battle near the Mac's limit (about 2,200 men drawn), infantry only: Greece's Epirus Army attacks Italian-held Albania in the January snow.
+# The big battle, infantry only: Greece, January 1941, seed 1: the Epirus Army (with I Corps, 75,000 men: 45,000
+# mountain troops and 30,000 infantry) attacks Albania (mountain, the town Tirana, snow), held by Italy (270,000 infantry).
+# Fought in the land rules as LandLive does (the Battle rules card's ON rows, platoons OFF as in his game) it draws
+# about 2,170 men and 14 light vehicles: the largest crowd of any first-month battle, near the Mac's 2,000-men limit.
+# Rules sim: contact about battle s 118, over about 184 (Italy holds: the Greek attack routs, 'Decisive defeat').
+# 5,590 rounds, 62 kills, 99 in 100 rounds miss. Ground: open 45%, rock 15%, rough 13%, woods 17%, works 4%.
+# What it tests: the frame rate and the feel with the whole crowd in sight (x1 for 30 real s at the start and 20 at
+# contact), squads of individuals (no lockstep), machine guns and mortars at work, men to ground among the rocks,
+# the break and the rout (do routing men run, or freeze and vanish), the defeat card read from his side, and the
+# campaign after it.
+# Checked on the game tree the Play build is cut from (claude/project-thread-1vxobw at f46c4c02): the names found (TC.find),
+# the army can attack the province, TC.battleLook gives the ticket; fought in the land rules bundle
+# (Content/Rules/land-rules.js) with the Battle rules card's ON rows, as LandLive does: the times above.
+# A battle second is half a real second at x1 on his map; 3 is x4 (2 battle s a real s), 2 is x2, 1 is x1; in the
+# film 1-3 are x0.5/x1/x2 (SCREEN-5). A land-wait waits at most 15 minutes. Each step's picture is step-NNN.png.
+# The pictures that matter most: 003, 005, 008, 010, 014, 016, 017, 018, 026, 028 (marked KEY below; shots-land.yaml tags every one).
+
+# 001: the campaign table as it opens (GRE, 1941-01)
+start	GRE 1941-01 seed 1
+# 002: Epirus Army picked up on the map: the army in hand, the provinces it can reach lit
+select-unit	Epirus Army
+# 003: KEY: the attack card for Albania: both sides' strengths and the odds, SEND THEM IN and FIGHT IT YOURSELF (these strengths are what the battle's numbers must answer to)
+order-province	Albania	card
+# 004: FIGHT IT YOURSELF: the land battle opens (a second in: the field being laid, or its first frame)
+press	FIGHT IT YOURSELF	does
+# 005: KEY: 8 real s of the placing view: both armies placed, each tag with its men, the ground they stand on
+land-wait	8s
+# 006: Enter (BEGIN): the battle begins, his high view
+land-key	enter
+# 007: 1: pace x1 (half a battle s a real s), the battle's own pace
+land-key	1	running
+# 008: KEY: 30 real s at x1: about 2,200 men set off; every man on his own pace and line; the frame rate under the whole crowd
+land-wait	30s
+# 009: Tab: his next unit in hand, the view glides to it
+land-key	tab	does
+# 010: KEY: V: the film rides with that unit: a close view of its men or vehicles
+land-key	v	does
+# 011: 15 real s riding with them: each man (and each vehicle) on his own pace, line and timing
+land-wait	15s
+# 012: Esc: his map back from the film
+land-key	esc	does
+# 013: 3: pace x4 until contact
+land-key	3	running
+# 014: KEY: until the first contact (the rules sim: about battle s 118)
+land-wait	contact
+# 015: 1: x1 for the fight at contact
+land-key	1	running
+# 016: KEY: 20 real s of the fight at x1 with the whole crowd in it: machine guns and mortars, men to ground among the rocks, hits shown
+land-wait	20s
+# 017: KEY: Space: paused at the height of the fight: every man where he is, who is down, who is hit
+land-key	space	paused
+# 018: KEY: O: the top view of the paused fight: both lines, who is where, the whole crowd at once
+land-key	o	view
+# 019: O again: back to his own view
+land-key	o	view
+# 020: Space: on again
+land-key	space	running
+# 021: C: the film takes the camera, choosing its own shots
+land-key	c	does
+# 022: in the film 2 is x1 (half a battle s a real s)
+land-key	2	running
+# 023: 16 real s of the film's own cutting at x1
+land-wait	16s
+# 024: Esc: his map back
+land-key	esc	does
+# 025: 3: pace x4 (2 battle s a real s) to the end of the battle
+land-key	3	running
+# 026: KEY: the after card: who won and how, each side's losses, CONTINUE
+land-wait	card	card
+# 027: CONTINUE: the battle handed back to the campaign map
+land-click	continue
+# 028: KEY: the campaign map after the battle of Albania: the province's holder and the army where the card said
+check-province	Albania

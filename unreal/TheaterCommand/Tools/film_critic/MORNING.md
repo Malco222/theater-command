@@ -22,8 +22,13 @@ reads is plain words and pictures, no build numbers or hashes; times in Boston t
 KIT=<the film critic kit in the repo checkout: unreal/TheaterCommand/Tools/film_critic>
 WORK=/mnt/project-files/film-critic/mornings/<night>
 python3 -I -B $KIT/check_night.py <unzipped night> --rules $KIT/rules.yaml --shots $KIT/scenes/shots.yaml \
+        --rules $KIT/rules-land.yaml --shots $KIT/scenes/shots-land.yaml \
         --out $WORK/night-check.json --img-dir $WORK/img
 ```
+The land playtester's battles (`land-play-*`, from scenes/scenes-land.txt, played after the film critic's scenes in
+the same night) are fetched, measured, judged and reported with the rest: its rules (rules-land.yaml) judge how the
+battles PLAY (soldier and tank brains, hits that show, orders obeyed, the after card), not their looks. night.json's
+`land_wanted`, `land_missing` and `land_note` say what of them was played.
 
 ## 3. Judge the pictures
 - Split `judge_list` by scene: `python3 -I -B $KIT/judges.py split $WORK/night-check.json $WORK/judges/`
@@ -51,7 +56,8 @@ python3 -I -B $KIT/report.py $WORK/night-check.json --verdicts $WORK/judges/judg
 ## 5. Route
 - `routing.json` lists each team's faults. Send ONE message to the coordinator with every team's part (rule title,
   scene, what is wrong, the picture's path under /mnt/project-files/film-critic/mornings/<night>/), asking it to pass
-  each part to its team. Only NEW problems and regressions (a rule marked fixed that failed again); "still there"
+  each part to its team; the land playtester's part (faults from rules-land.yaml) also goes to the land playtester
+  thread ("Playtest land battles for realism and bugs"), which follows them up. Only NEW problems and regressions (a rule marked fixed that failed again); "still there"
   ones are listed once a week (Mondays).
 
 ## 6. Keep

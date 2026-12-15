@@ -1,0 +1,895 @@
+# Land playtester rules: what must always be true when a land battle is PLAYED. A DRAFT, not installed anywhere.
+#
+# The film critic's rules.yaml judges how the battles LOOK. These judge how they PLAY and FEEL, and the bugs: the
+# soldiers' and tanks' brains, the odds (most shots miss, but every hit shows), doctrine, cover, morale, men hidden in
+# woods, his orders obeyed, the numbers on the screen true to the units brought, the after card and the way back to
+# the campaign, crashes and freezes. They are checked over the land playtester's own eight scenes
+# (scenes/scenes-land.txt, scenes/shots-land.yaml), in a second check_night.py pass:
+#   check_night.py <night> --rules rules-land.yaml --shots scenes/shots-land.yaml --only <the land-play-* scenes> ...
+#
+# The format is rules.yaml's, field for field (see its header):
+#   id, title, words, from {who, when, said, also}, tags, picture | clip | facts | later, owner, weight, known, known_note
+# Tags are the land-play picture tags of scenes/shots-land.yaml (play-*), strip for the film strips, and every-battle
+# (which check_night adds to every land scene) for the facts checks that read the whole run.
+# He attacks in every land-play scene (each one is an attack card's FIGHT IT YOURSELF), so the questions say so.
+# "facts:" names a check in check_facts.py. The checks named land-* are new with this kit (kit-changes.diff);
+# men-gait-variety and battle-end-not-abrupt are the film critic's own, reused. "later:" names the facts line it waits
+# for in FACTS-WANTED.md.
+# Where a rule comes from a helper's finding of 15 Dec 2026 (findings-*.md in /mnt/project-files/land-playtest/), the
+# finding's id is in also; Brian's standing rules for land battles are numbered as the land battle brief gives them.
+
+owners:
+  landrules:   {who: "the land battle rules thread", covers: "the rules under a land battle: odds, hits, cover, morale, hidden units, how a battle ends and what it books"}
+  ai:          {who: "the battle AI thread", covers: "how men and vehicles pick targets, routes, cover and moments to act"}
+  soldiers:    {who: "the soldiers thread", covers: "men in land battles: poses, falls, how a hit shows on a man"}
+  ground:      {who: "the tank and land battle thread", covers: "tanks and vehicles, battle size, deploy, the battle's run and its ending"}
+  environment: {who: "the environments thread", covers: "ground, towns, rivers, bridges, snow, the look of each theatre"}
+  camera:      {who: "the camera thread", covers: "the general's views, the top view, riding with a unit, the film"}
+  ui:          {who: "the UI director", covers: "words, tags, cards, buttons and keys on the battle screen"}
+  campaign:    {who: "the campaign thread", covers: "the attack card, the hand-back from a battle, what the map books"}
+  speed:       {who: "the speed detective", covers: "frame rate, hitches, freezes, hangs"}
+
+rules:
+
+  # ---------------------------------------------------------------- shots and hits (his rule 1)
+
+  - id: shot-odds-true
+    title: Most shots miss, the right way
+    words: >
+      Most shots miss: by every weapon and on both sides, far more rounds land wide than strike, and a hit share
+      changes only for a reason on the field (range, cover, a halted shooter, training). A shooter on the move hits far
+      less often than one at the halt, rifles and machine guns glance off armour and never knock out a tank, and a
+      tank's shell aimed at a tank misses more often than it strikes at any real range.
+    from:
+      who: Brian
+      when: "2026-12-15"
+      said: "seen: his standing rule 1 for land battles, MOST SHOTS MISS, BUT EVERY HIT SHOWS ON WHAT IT STRUCK"
+      also:
+        - {who: Brian, when: "2026-11-25 15:58Z", said: "seen: rifle and machine gun fire knocks out armour"}
+        - {who: AI helper, when: "2026-12-15", said: "seen: AI-7 infantry and mortars drawn knocking out tanks; AI-10 four of five tank shells at tanks strike, at about 190 m; AI-12 one tank shell in ten fired on the move"}
+        - {who: hits helper, when: "2026-12-15", said: "seen: HITS-6 the killing tank shells mostly come from tanks on the move (73% at Prokhorovka)"}
+    tags: [every-battle]
+    later: "the land-fire line (FACTS-WANTED.md): rounds per 10 battle s by side and weapon, how each ended (miss, glance, worn, kill), and how many came from a moving shooter; then: miss share over 0.8 for every weapon but the tank gun against tanks, no kill of a vehicle by rifle or machine gun, hits a round from moving shooters under half the halted ones'"
+    owner: landrules
+    weight: high
+    known: open
+    known_note: "AI-7 (pierce OFF), AI-10, AI-12 and HITS-6 confirmed in the rules on 15 Dec; the rules sims of these eight battles miss 79% (Agedabia, tanks) to 99% (Albania)"
+
+  - id: hit-has-a-cause
+    title: Every hit shows what struck it
+    words: >
+      Every man who falls and every vehicle knocked out shows what hit it, where it was hit and when: a man is struck
+      by a burst, a shell's blast or a round from a shooter who faces him, and his fall reads as a hit; nobody drops
+      dead with nothing near him and no one firing his way, and men riding in vehicles never all fall at once untouched.
+    from:
+      who: Brian
+      when: "2026-11-25 16:37Z"
+      said: "soldier hit by a bullet: show him hit, right now they just drop"
+      also:
+        - {who: Brian, when: "2026-12-15", said: "seen: his standing rule 1, every hit shows on what it struck"}
+        - {who: hits helper, when: "2026-12-15", said: "seen: HITS-2 half-track infantry die with no shot fired at them; HITS-3 riders drop dead in their seats as their division drives off; HITS-7 men killed by aircraft fall with no shot"}
+        - {who: odds helper, when: "2026-12-15", said: "seen: ODDS-12 thrown grenades never hurt anyone: the men who fall are drawn as shot by rifles"}
+    tags: [play-close, play-ride, play-film]
+    picture: >
+      Look for men falling or newly dead and for vehicles burning or knocked out. For each one you can see clearly, is
+      there a cause near it in this picture: a burst, smoke or dust from a hit, tracer or men firing toward it, a hole
+      or fire on a vehicle? FAIL if a man is shown falling or freshly fallen with no burst near him and nobody in the
+      picture firing his way, or men sitting in a vehicle are slumped dead with no mark on it. CAN'T TELL if no man or
+      vehicle is falling or newly hit, or they are too small to see.
+    owner: soldiers
+    weight: high
+    known: open
+    known_note: "HITS-2, HITS-3 and ODDS-12 confirmed in the rules on 15 Dec; the film critic's hits-shown asks the same of its own scenes"
+
+  - id: kill-from-a-real-shot
+    title: The right shot kills, at the right time
+    words: >
+      A kill comes from a weapon that could do it, from the unit that is firing at that moment, landing when its round
+      could have arrived: a mortar bomb that kills flies as long as one that misses, a machine gun's kill at 600 m comes
+      after its tracer, and the man drawn firing it was aiming, not running away.
+    from:
+      who: hits helper
+      when: "2026-12-15"
+      said: "seen: HITS-5 a killing round lands the moment it is fired while the misses take their time (mortar misses fly 5.4 s, mortar kills 0.0 s)"
+      also:
+        - {who: hits helper, when: "2026-12-15", said: "seen: HITS-4 men killed by one unit are drawn as shot by another that stopped firing at them long ago (14% at Prokhorovka)"}
+        - {who: hits helper, when: "2026-12-15", said: "seen: HITS-6 14 of 75 rifle kills drawn from men fleeing"}
+        - {who: Brian, when: "2026-12-15", said: "seen: his standing rule 1, every hit shows on what it struck"}
+    tags: [every-battle]
+    later: "the land-hit-shown line (FACTS-WANTED.md): for each killing round, its flight time against range over its speed, whether the shooter's unit struck the victim's in the last second, and the shooter's pose"
+    owner: landrules
+    weight: high
+    known: open
+    known_note: "HITS-4 and HITS-5 confirmed in the rules on 15 Dec"
+
+  - id: holed-tanks-stop
+    title: A holed tank is hurt
+    words: >
+      What happens to a tank shows what was done to it: a tank that is holed slows, stops, burns or is abandoned by her
+      crew; a tank that drives on unhurt was not holed; and the tank that blows up is the one that was hit.
+    from:
+      who: Brian
+      when: "2026-11-25 15:59Z"
+      said: "are tanks killing the enemy? i feel like a lot of it is just them shooting"
+      also:
+        - {who: hits helper, when: "2026-12-15", said: "seen: HITS-1 tanks holed again and again drive on (one holed 20 times); the untouched tanks are the ones that die"}
+        - {who: hits helper, when: "2026-12-15", said: "seen: HITS-8 after twelve scars a tank's killing hit leaves no hole"}
+        - {who: Brian, when: "2026-11-23 14:53Z", said: "if a tank gets hit people try and get out before it explodes"}
+    tags: [play-tanks, play-tanks-wide, play-ride, play-film]
+    picture: >
+      Look at each tank you can see clearly. Does any show penetration holes or many hit scars on its hull or turret?
+      If so, is that tank stopped, burning, smoking or being left by its crew? FAIL if a tank with several holes or
+      scars is driving or firing in good order among tanks that show none, or a tank is burning or blown apart with no
+      hole or scar on it. CAN'T TELL if no tank is close enough to see its hull.
+    owner: landrules
+    weight: high
+    known: open
+    known_note: "HITS-1 confirmed in the rules on 15 Dec (the drill's own dice book 'worn' holes that do nothing)"
+
+  # ---------------------------------------------------------------- every man and every vehicle its own mind (his rule 3)
+
+  - id: squad-men-each-own-way
+    title: The men of a squad are individuals
+    words: >
+      Soldiers of a squad never all do the same thing at the same moment: they go down, get up, turn, aim and fire each
+      at his own time, run at his own pace and on his own line, and pick their own targets.
+    from:
+      who: Brian
+      when: "2026-11-25 16:24Z"
+      said: "the soldiers of a squad keep zig zaging at the same time"
+      also:
+        - {who: Brian, when: "2026-11-25 15:55Z", said: "i dont see the soldiers acting as unique individuals when it comes to targeting and aiming"}
+        - {who: Brian, when: "2026-12-15", said: "seen: his standing rule 3, soldiers of a squad must not all do the exact same thing at the same time"}
+        - {who: AI helper, when: "2026-12-15", said: "seen: AI-1 whole squads get up, drop and open fire on the same instant"}
+    tags: [play-ride, play-close, play-film]
+    picture: >
+      Look at the men of one squad near the camera (a group of about eight to twelve men together). Are they doing
+      different things: some lying, some kneeling, some moving, at different points of a stride, aiming different
+      ways? FAIL if nearly all of them hold the same pose, face the same way and are caught at the same point of the
+      same step, like copies. CAN'T TELL if no squad is near enough to see each man.
+    # (the facts part reads the men line: how widely the running men's speeds and gaits vary; the squad's own timing
+    # waits for the land-squad-sync line in FACTS-WANTED.md)
+    facts: men-gait-variety
+    owner: ai
+    weight: high
+    known: open
+    known_note: "AI-1 confirmed in the rules on 15 Dec; 'squads of individuals' is a ship-list row"
+
+  - id: vehicles-each-own-moment
+    title: Every vehicle starts and stops on its own
+    words: >
+      Every tank and vehicle has its own mind: its own moment to start, halt and fire, its own halt spot and its own
+      target. Vehicles of one side never start or stop as one, as if on a single switch.
+    from:
+      who: Brian
+      when: "2026-12-15"
+      said: "seen: his standing rule 3, every tank and vehicle has its own mind (own timing, own halt spot, own target)"
+      also:
+        - {who: Brian, when: "2026-11-25 15:55Z", said: "seen: tanks act alike: they halt together and aim alike (his rule: every vehicle its own mind)"}
+        - {who: AI helper, when: "2026-12-15", said: "seen: AI-3 tanks of a platoon start, stop and fire together; the 'minds of their own' switch is empty"}
+    tags: [every-battle]
+    facts: land-vehicles-own-moments
+    owner: ai
+    weight: high
+    known: open
+    known_note: "AI-3 confirmed in the rules on 15 Dec; the check counts starts and stops of vehicles in view at x2 or slower, three or more of one side in the same half second"
+
+  - id: vehicles-never-inside-each-other
+    title: Vehicles keep their room
+    words: >
+      Tanks and vehicles keep apart: none drives into, through or inside another, a wreck or a house, and a platoon
+      keeps tens of metres between its vehicles instead of bunching in one heap.
+    from:
+      who: AI helper
+      when: "2026-12-15"
+      said: "seen: AI-2 two tanks of a platoon drive inside each other; half-tracks pile into one another"
+      also:
+        - {who: AI helper, when: "2026-12-15", said: "seen: AI-9 tank platoons have no formation, often bunched in one corner"}
+        - {who: Brian, when: "2026-12-15", said: "seen: his standing rule 1, realism: accurate units, doctrine and looks"}
+    tags: [play-tanks, play-tanks-wide, play-top, play-ride]
+    picture: >
+      Look at the tanks and other vehicles. Does any one overlap another, a wreck or a building, so that one model
+      passes inside the other? FAIL if two vehicles clearly occupy the same space or one is half inside the other, or
+      four or more vehicles stand touching in one tight heap with open ground all round. CAN'T TELL if the vehicles are
+      too small or hidden.
+    owner: ai
+    weight: high
+    known: open
+    known_note: "AI-2 confirmed in the rules on 15 Dec; the film critic's land-solids-apart asks it of its own scenes"
+
+  # ---------------------------------------------------------------- doctrine, ground, morale
+
+  - id: men-go-to-ground-under-fire
+    title: Men under fire use the ground
+    words: >
+      Men under fire behave like soldiers: they go down, crawl, crouch or run from cover to cover, and use the woods,
+      walls, houses and folds of ground near them. Nobody strolls upright across open ground near the enemy.
+    from:
+      who: AI helper
+      when: "2026-12-15"
+      said: "seen: AI-15 most men crossing open ground near the enemy do it upright"
+      also:
+        - {who: Brian, when: "2026-11-22", said: "i also want the game play to be smooth, fun, and realistic"}
+        - {who: Brian, when: "2026-12-15", said: "seen: his standing rule 1, realism: accurate doctrine"}
+    tags: [play-close, play-contact, play-ride, play-film]
+    picture: >
+      Find men who are clearly under fire (bursts, smoke or tracer near them, or dead men close by). Are most of them
+      lying, crouching or behind something (a tree, a wall, a house, a fold of ground)? FAIL if a group under fire is
+      mostly standing or walking upright in the open while cover lies close by. CAN'T TELL if no men under fire are
+      near enough to see their poses.
+    owner: ai
+    weight: high
+    known: open
+    known_note: "AI-15 confirmed in the rules on 15 Dec"
+
+  - id: advance-by-bounds
+    title: An advance moves by fire and movement
+    words: >
+      A unit that advances near the enemy moves the way soldiers were taught: part of it fires or covers while the rest
+      moves, in short rushes, and it keeps its men spread out, instead of the whole unit walking forward in one block.
+    from:
+      who: Brian
+      when: "2026-12-15"
+      said: "seen: his standing rule 1, realism: accurate units, doctrine, odds and looks"
+      also:
+        - {who: Brian, when: "2026-11-22", said: "im the general who controls their deployment and who to attack and move on a map with tactics"}
+    tags: [play-obeyed, play-close, play-contact]
+    picture: >
+      Look at a unit of men moving toward the enemy. Are some men firing or lying ready while others move, and are the
+      men spread out (several metres apart)? FAIL if the whole unit walks forward together in a tight block with nobody
+      firing or covering, close to an enemy that is firing. CAN'T TELL if no unit is advancing near the enemy, or the
+      men are too small to see.
+    owner: ai
+    weight: normal
+    known: unknown
+
+  - id: unit-tags-say-what-they-do
+    title: A unit's tag tells the truth about it
+    words: >
+      What a unit's tag says (FIGHTING, FIRING INTO COVER, SHAKEN, FALLING BACK, the order it carries, its men) agrees
+      with what its men are drawn doing: a unit marked FIGHTING has men firing, one marked FALLING BACK is going back,
+      and a broken unit is not marked as fighting on.
+    from:
+      who: Brian
+      when: "2026-12-15"
+      said: "seen: his standing rule 4, on-screen numbers reflect the actual units brought"
+      also:
+        - {who: Brian, when: "2026-11-22", said: "im the general who controls their deployment and who to attack and move on a map with tactics"}
+    tags: [play-contact, play-close, play-obeyed]
+    picture: >
+      Read the words on the units' tags you can see (their state, their order, their men). For each tag whose men you
+      can also see, do the men match it: firing for FIGHTING or FIRING, going back for FALLING BACK, standing or lying
+      for HOLD? FAIL if a tag plainly says one thing and its men are plainly doing another (marked FIGHTING with nobody
+      firing and no enemy near; marked FALLING BACK while advancing). CAN'T TELL if no tag and its men are both clear.
+    owner: ui
+    weight: normal
+    known: unknown
+
+  - id: broken-units-run-back
+    title: A broken unit runs back, it does not freeze or vanish
+    words: >
+      A unit that breaks shows it: its men turn and go back toward their own side, running or walking, some looking
+      back; they do not stop dead in mid-flight, crouch in the open, or fade from the field where they stand.
+    from:
+      who: Brian
+      when: "2026-11-25 17:11Z"
+      said: "some soldiers freeze and then disapear"
+      also:
+        - {who: AI helper, when: "2026-12-15", said: "seen: AI-4 routing soldiers stop dead and crouch in mid-flight, then vanish"}
+        - {who: Brian, when: "2026-12-15", said: "seen: his standing rule 1, realism"}
+    tags: [play-retreat, play-close, play-ride]
+    picture: >
+      Look for men of a beaten or retreating unit (going back toward their own side, or marked FALLING BACK). Are they
+      moving back, upright or crouched, spread across the ground? FAIL if men of a retreating unit stand frozen or crouch
+      still in the open while the rest of their unit is gone, or a gap with a few half-faded men shows where a unit
+      stood. CAN'T TELL if no beaten or retreating unit is in the picture.
+    owner: ai
+    weight: high
+    known: open
+    known_note: "AI-4 confirmed in the rules on 15 Dec; the film critic's men-never-fade-out waits on its own facts line"
+
+  - id: rout-means-running
+    title: A rout is a rout
+    words: >
+      The after card's words match what was seen: a side the card calls routed was seen running, a side worn down and
+      called off is called off, not routed, and losses match the kind of end.
+    from:
+      who: odds helper
+      when: "2026-12-15"
+      said: "seen: ODDS-10 battles end in a 'rout' in which nobody runs: every attacking unit still standing steady"
+      also:
+        - {who: odds helper, when: "2026-12-15", said: "seen: ODDS-8 a beaten side always loses exactly the same share of its men (17% attacking, 21-22% defending)"}
+        - {who: Brian, when: "2026-12-15", said: "seen: his standing rule 4, what he is shown matches the units"}
+    tags: [every-battle]
+    later: "the land-units line (FACTS-WANTED.md): each unit's state every 10 battle s; then the end line's how 'rout' needs units of the beaten side routing in the last 60 battle s"
+    owner: landrules
+    weight: normal
+    known: open
+    known_note: "ODDS-10 confirmed in the rules on 15 Dec"
+
+  - id: city-is-a-city
+    title: A city battle is fought in a city
+    words: >
+      A battle for a city is fought among streets and blocks of houses, factories and ruins, as the rules fight it
+      (cover in the buildings, tanks slowed in the streets); it is not a village of cottages in open gardens.
+    from:
+      who: Brian
+      when: "2026-12-15"
+      said: "seen: his standing rule 7, ground graphics as good in every environment as Normandy (desert, snow, jungle, steppe, Mediterranean, city)"
+      also:
+        - {who: ground helper, when: "2026-12-15", said: "seen: GROUND-3 a city battle is drawn as a country village among gardens (Kharkov: 2,824 built cells, about 70 houses drawn)"}
+    tags: [play-city]
+    picture: >
+      This battle is for a city (Kharkov, or Canton on its river). Does the field look like a city: many buildings
+      close together along streets, blocks, larger buildings or factories, rubble? FAIL if it looks like a country
+      village: a few dozen cottages and a church scattered in open green or white fields. CAN'T TELL if the picture
+      shows too little of the ground.
+    owner: environment
+    weight: high
+    known: "off"
+    known_note: "GROUND-3: the city look is built but its ship-list row 'city' is OFF"
+
+  - id: river-drawn-and-bridged
+    title: A river has water and its bridges
+    words: >
+      A river on the field is drawn with water in it and its banks, with a bridge where the road crosses; men and
+      vehicles cross by the bridge or a ford and are slowed by deep water, never driving through it beside a bridge or
+      walking dry on its bed.
+    from:
+      who: Brian
+      when: "2026-11-24 17:29Z"
+      said: "seen: a huge ditch where the river runs (Monterrey)"
+      also:
+        - {who: ground helper, when: "2026-12-15", said: "seen: GROUND-6 tanks drive through the river beside the bridge, and wading men walk dry on the river bed; GROUND-11 no bridge is drawn"}
+    tags: [play-river]
+    picture: >
+      Is there a river or stream in this picture? If so, is there water in it (not a dry ditch or a strip of field), and
+      where a road meets it, a bridge? FAIL if the river bed is dry or grass, a road runs into the water with no bridge
+      drawn, or tanks are driving through deep water beside a bridge. CAN'T TELL if no river is in the picture.
+    owner: environment
+    weight: normal
+    known: open
+    known_note: "GROUND-6 and GROUND-11 confirmed on 15 Dec"
+
+  - id: field-fits-place-and-season
+    title: The ground fits the place and the month
+    words: >
+      The field looks like the place and the season of the battle: desert for North Africa, snow or frozen ground in a
+      Russian, Finnish or Balkan January, mountains in Albania, rice country and villages on the Pearl River, not
+      jungle or another country's farms.
+    from:
+      who: Brian
+      when: "2026-12-15"
+      said: "seen: his standing rule 7, ground graphics as good in every environment as Normandy"
+      also:
+        - {who: ground helper, when: "2026-12-15", said: "seen: GROUND-12 China, Korea and Japan drawn as jungle (OFF row far); GROUND-10 the campaign's weather and the drawn snow disagree"}
+        - {who: Brian, when: "2026-11-22 14:19Z", said: "Remember there will be ground battles in deserts and other areas outside of Normandy so let's not only focus on that"}
+    tags: [play-begun]
+    picture: >
+      The scene name gives the battle's place and the theater and year are given. Does the ground fit that place and
+      season? FAIL if it is plainly another kind of country: jungle at Canton (rice fields and villages expected), green
+      summer fields in a January at Kharkov, Kalinin, Petrozavodsk or in the Albanian mountains, farmland
+      at Agedabia or Mechili in the Libyan desert. CAN'T TELL if too little ground is in view.
+    owner: environment
+    weight: normal
+    known: open
+    known_note: "GROUND-12 (far side) is an OFF row; Canton plays on the world map, where -TheaterFar draws it"
+
+  - id: snow-matches-the-campaign
+    title: The snow on the field is the campaign's snow
+    words: >
+      When the campaign says it is snowing over the place, snow lies on the field; when the campaign has high summer
+      and no snow, none lies.
+    from:
+      who: ground helper
+      when: "2026-12-15"
+      said: "seen: GROUND-10 the campaign says mud or snow, but the battle ground is drawn by its own snow map (November mud at Minsk drawn as deep snow; a snowy French winter drawn green)"
+      also:
+        - {who: Brian, when: "2026-12-15", said: "seen: his standing rule 7"}
+    tags: [every-battle]
+    facts: land-snow-matches-weather
+    owner: environment
+    weight: normal
+    known: open
+    known_note: "GROUND-10 confirmed on 15 Dec; the check reads the look line's campaign weather word and its snow lying"
+
+  # ---------------------------------------------------------------- hidden in the woods (his rule 5)
+
+  - id: foe-in-woods-unseen
+    title: An enemy in the woods is not shown
+    words: >
+      Enemy units inside woods are hidden from him until his men come close or they open fire: until then they show
+      no tag, no strength and no exact place, at most a vague mark where his men have seen something.
+    from:
+      who: Brian
+      when: "2026-12-15"
+      said: "seen: his standing rule 5, units in woods are hidden from the enemy until close or until they fire"
+      also:
+        - {who: Brian, when: "2026-11-22 04:18Z", said: "seen: asked for ambushes from the woods"}
+        - {who: AI helper, when: "2026-12-15", said: "seen: AI-6 units shoot straight through woods and villages: the rules have no line-of-sight test"}
+    tags: [play-woods, play-contact, play-begun]
+    picture: >
+      Look at the woods in this picture. Is any enemy unit inside a wood shown with a full tag (its name, strength or
+      exact outline) while none of his own men is near that wood and nothing is firing from it? FAIL if so. PASS if the
+      enemy in the woods shows nothing or only a vague mark or ring, or is shown because it is close to his men or is
+      firing. CAN'T TELL if there are no woods in view or you cannot tell whose units are whose.
+    owner: ai
+    weight: high
+    known: unknown
+    known_note: "hidden in the woods is a ship-list row (ON); AI-6 says the rules see through woods once a unit is found"
+
+  - id: own-hidden-marked
+    title: His own hidden units are marked as hidden
+    words: >
+      His own units that are hidden in woods are marked as hidden (the forest mark on their tags), so he knows they
+      will not be seen until they fire or the enemy comes close.
+    from:
+      who: Brian
+      when: "2026-12-15"
+      said: "seen: his standing rule 5"
+      also:
+        - {who: Brian, when: "2026-11-22 04:18Z", said: "seen: asked for ambushes from the woods"}
+    tags: [play-hidden-own]
+    picture: >
+      His units set down in the woods should carry a mark that says they are hidden (a forest or leaf mark on the tag,
+      or words such as HIDDEN). Do the tags of the units in the woods show one? FAIL if units standing inside a wood
+      show tags with no hidden mark at all. CAN'T TELL if no unit tag over a wood can be read.
+    owner: ui
+    weight: normal
+    known: unknown
+
+  - id: hidden-till-close-or-firing
+    title: Hidden in the woods means hidden
+    words: >
+      Any unit that sits in woods is hidden from the enemy, whether it began the battle there or walked in, until the
+      enemy comes close or it fires; and it is found then, not before and not never.
+    from:
+      who: AI helper
+      when: "2026-12-15"
+      said: "seen: AI-5 a unit that walks into a wood is not hidden; only units that began the battle in cover ever are"
+      also:
+        - {who: Brian, when: "2026-12-15", said: "seen: his standing rule 5"}
+    tags: [every-battle]
+    later: "the land-hidden line (FACTS-WANTED.md): every change of a unit's hidden state, with the nearest enemy's distance and why (fired, close, searched); the woods scene's general walk already logs each carried unit as hidden or NOT hidden in the game's log, which check_night could read"
+    owner: ai
+    weight: high
+    known: open
+    known_note: "AI-5 confirmed in the rules on 15 Dec"
+
+  # ---------------------------------------------------------------- his orders (his rule 6)
+
+  - id: order-shows-where
+    title: An order shows where it goes
+    words: >
+      Every order he gives with a click shows at once what it means: the unit in hand is marked, the ground or the
+      enemy clicked carries a ping or pin, the unit's route or line of fire is drawn, and the order's word is on its tag.
+    from:
+      who: Brian
+      when: "2026-12-15"
+      said: "seen: his standing rule 6, no pre-battle plans; the player can click a unit and point where it goes"
+      also:
+        - {who: Brian, when: "2026-11-22", said: "im the general who controls their deployment and who to attack and move on a map with tactics"}
+    tags: [play-order]
+    picture: >
+      This picture comes just after a key or click that gives or prepares an order (its about says which). Is the
+      order shown: the unit in hand marked, and for a click a ping or pin where it went, a route or line from the
+      unit, or the order's word (GO HERE, AT THE DOUBLE, HOLD, FALL BACK, FIRE ON, BACK TO STAFF) on screen? FAIL if a
+      click order or key leaves no sign at all of what was ordered. CAN'T TELL if the screen is covered or the unit
+      cannot be found.
+    owner: ui
+    weight: high
+    known: unknown
+
+  - id: order-obeyed-or-says-why
+    title: An order is obeyed, or the screen says why not
+    words: >
+      A unit he gives an order to carries it out within moments (a few battle seconds for a radio's delay), or the
+      screen tells him plainly why it cannot (routing, pinned, no way through); a unit never stands as before with no
+      word, and a running order is faster than a walking one.
+    from:
+      who: Brian
+      when: "2026-12-15"
+      said: "seen: his standing rule 6, the player can click a unit and point where it goes"
+      also:
+        - {who: AI helper, when: "2026-12-15", said: "seen: AI-8 a unit told to move while the enemy is on top of it barely moves, and nothing says why; AI-13 an order to a routing unit is refused with no reason"}
+    tags: [play-obeyed]
+    picture: >
+      This picture comes some real seconds after an order (its about says which order and what should be happening).
+      Is the unit doing it: going toward the ping, running faster after AT THE DOUBLE, stopped after HOLD, going back
+      after FALL BACK, firing where told after FIRE ON? Or does the screen say why not? FAIL if the unit plainly stands
+      or goes on as before and no word on screen says why. CAN'T TELL if the unit cannot be found in the picture.
+    # (the facts part waits for the land-order and land-units lines in FACTS-WANTED.md: every order given, and whether
+    # its unit moved, stopped or fired as told within 30 battle s)
+    owner: ai
+    weight: high
+    known: open
+    known_note: "AI-8 and AI-13 confirmed in the rules on 15 Dec"
+
+  - id: no-orders-before-begin
+    title: No order goes before BEGIN
+    words: >
+      In the placing step he places his units and nothing else: no order of any kind (hold, fall back, move, attack)
+      is given or shown before he presses BEGIN, so there are no pre-battle plans.
+    from:
+      who: Brian
+      when: "2026-12-15"
+      said: "seen: his standing rule 6, no pre-battle plans"
+      also:
+        - {who: screen helper, when: "2026-12-15", said: "seen: SCREEN-6 H (hold) and R (fall back) work in the setup step, when no other order does"}
+    tags: [play-setup-order]
+    picture: >
+      This is the placing step, before the battle begins, just after he pressed H (HOLD) with a unit in hand. Does the
+      screen show no HOLD order on that unit (no HOLD word on its tag, no order sign)? PASS if no order shows, or the
+      screen says orders come after BEGIN. FAIL if the unit is marked as holding or carrying an order. CAN'T TELL if the
+      unit's tag cannot be read.
+    owner: ui
+    weight: normal
+    known: open
+    known_note: "SCREEN-6 confirmed from the code on 15 Dec"
+
+  - id: all-fall-back-asks-first
+    title: ALL FALL BACK asks him first
+    words: >
+      Pulling his whole army back is asked once, plainly, in the middle of the screen, with two clear answers; KEEP
+      FIGHTING (or Esc) closes the question with nothing changed, and only ALL FALL BACK gives the order.
+    from:
+      who: Brian
+      when: "2026-11-23 14:47Z"
+      said: "seen: asked for ALL FALL BACK to be asked once, on the screen, before it is given"
+      also:
+        - {who: Brian, when: "2026-12-15", said: "seen: his standing rule 6"}
+    tags: [play-question]
+    picture: >
+      This picture is either the ALL FALL BACK question just asked, or the screen just after he answered it (its about
+      says which). If the question is up: is it plain, in the middle of the screen, with two clear choices (ALL FALL
+      BACK, KEEP FIGHTING)? If he has just said KEEP FIGHTING: is the question gone with no unit marked FALLING BACK?
+      FAIL if the question is unreadable or half hidden, or after KEEP FIGHTING his units are falling back. CAN'T TELL
+      if neither the question nor his units' tags can be seen.
+    owner: ui
+    weight: normal
+    known: unknown
+
+  - id: retreat-ends-as-retreat
+    title: A retreat looks like a retreat and is booked as one
+    words: >
+      After he orders ALL FALL BACK his men go back toward their own edge in order, turning to fire when pressed, the
+      enemy follows or lets them go, and the after card calls it a withdrawal or a defeat for him, never his victory.
+    from:
+      who: Brian
+      when: "2026-11-23 14:47Z"
+      said: "seen: asked for ALL FALL BACK, his whole army pulled back"
+      also:
+        - {who: Brian, when: "2026-11-26 03:53Z", said: "also i feel like the battles end abruptly ... if the enemy retreats, i have the option to continue on with the battle or end it"}
+    tags: [play-retreat]
+    picture: >
+      He has ordered his whole army to fall back (its about says when). If the picture shows the field: are his units
+      going back toward his own side, marked FALLING BACK? If it shows the after card: does it name the battle as his
+      withdrawal or defeat? FAIL if his units march on toward the enemy, stand as before, or vanish; or the card calls
+      his retreat a victory. CAN'T TELL if neither his units nor the card's words can be read.
+    owner: ground
+    weight: normal
+    known: unknown
+
+  - id: ride-shows-his-unit
+    title: Riding with a unit shows that unit
+    words: >
+      When he rides with a unit (V with a unit in hand) the film takes him close to that unit's own men or vehicles
+      and stays with them, near enough to see each man, never on empty ground, inside a model or on another unit.
+    from:
+      who: Brian
+      when: "2026-11-22"
+      said: "seen: said yes to riding with a unit in the film"
+      also:
+        - {who: Brian, when: "2026-11-22", said: "i also want the game play to be smooth, fun, and realistic"}
+    tags: [play-ride]
+    picture: >
+      This is the film riding with the unit he had in hand. Is the view close to a group of men or vehicles that are
+      clearly one unit (near enough to see each man's pose or each vehicle's shape), with the ground and sky in view?
+      FAIL if the view shows only empty ground or sky, is inside or under a model, or is so far that no man can be made
+      out. CAN'T TELL if smoke or night hides everything.
+    owner: camera
+    weight: normal
+    known: unknown
+
+  - id: pace-shown-plainly
+    title: The pace and the pause are shown plainly
+    words: >
+      The screen always says what pace the battle runs at (paused, x0.5, x1, x2, x4), the same words in his map and in
+      the film, and a key that changes the pace changes what is shown.
+    from:
+      who: screen helper
+      when: "2026-12-15"
+      said: "seen: SCREEN-5 the pace keys mean different speeds on his map and in the film"
+      also:
+        - {who: Brian, when: "2026-11-22", said: "i also want the game play to be smooth, fun, and realistic"}
+    tags: [play-pace, play-paused]
+    picture: >
+      This picture comes just after a pace key (1 to 4) or Space (its about says which pace should now run). Does the
+      screen show the pace now running, or PAUSED, in plain words or a lit button, and does it agree with the about?
+      FAIL if no pace is shown anywhere, or it shows a different pace from the one the about names. CAN'T TELL if the
+      pace control is covered.
+    owner: ui
+    weight: normal
+    known: open
+    known_note: "SCREEN-5 confirmed from the code on 15 Dec"
+
+  - id: top-view-whole-field
+    title: The top view shows the whole field
+    words: >
+      The top view (O) shows the whole battlefield from above: both armies and the ground between them, with their
+      tags readable enough to tell his side from the enemy's.
+    from:
+      who: Brian
+      when: "2026-11-24 17:23Z"
+      said: "its hard to move the angle of the camera to see a good troop movement from above"
+      also:
+        - {who: Brian, when: "2026-11-22", said: "im the general who controls their deployment and who to attack and move on a map with tactics"}
+    tags: [play-top]
+    picture: >
+      This is the top view over the field. Can you see both armies (two groups of units with tags, one at each side or
+      facing each other) and the ground between them? FAIL if only one side is in view, the view is so close that the
+      field is not seen, or the view is of sky or black. CAN'T TELL if the armies are hidden by night or cloud.
+    owner: camera
+    weight: normal
+    known: unknown
+
+  # ---------------------------------------------------------------- the numbers on the screen (his rule 4)
+
+  - id: card-numbers-are-men
+    title: The cards count real men
+    words: >
+      The attack card gives both sides' strengths as real men (and tanks and guns), with readable odds; the after card
+      gives each side's losses as real men, never more than that side brought, and a side's men drawn at a scale is
+      said so.
+    from:
+      who: Brian
+      when: "2026-11-22 04:14Z"
+      said: "I want it to reflect the actual number of units each side is bringing to the fight"
+      also:
+        - {who: Brian, when: "2026-12-15", said: "seen: his standing rule 4, on-screen numbers reflect the actual units brought"}
+        - {who: screen helper, when: "2026-12-15", said: "seen: SCREEN-3 a tank regiment of 5,000 men and about 50 tanks is drawn as 4 or 5 tanks, and the screen never says so"}
+    tags: [play-attack-card, play-card]
+    picture: >
+      This is the attack card before the battle or the after card at its end. Does it give each side's strength (on the
+      attack card) or each side's losses (on the after card) as numbers of men, and, on the attack card, the odds?
+      FAIL if strengths or losses are missing, shown only as bars with no numbers, or a side's losses are larger than
+      the strength the card gave it. CAN'T TELL if the card's numbers cannot be read.
+    owner: ui
+    weight: high
+    known: open
+    known_note: "SCREEN-3 confirmed on 15 Dec"
+
+  - id: field-says-its-scale
+    title: The field says how many men a unit stands for
+    words: >
+      When a unit on the field stands for more men than are drawn, its tag or plate says so (about N men, drawn 1 in
+      R), so a 10,000-man corps is never shown as 40 men without a word.
+    from:
+      who: Brian
+      when: "2026-11-22 04:14Z"
+      said: "i want the battles to look epic so more units fighting the better as it makes it look real"
+      also:
+        - {who: Brian, when: "2026-12-15", said: "seen: his standing rule 4, a 10,000-man corps is not shown as 40 men without saying so"}
+        - {who: screen helper, when: "2026-12-15", said: "seen: SCREEN-3 a 5,000-man regiment drawn as 4 or 5 tanks with no word"}
+    tags: [play-setup, play-plate]
+    picture: >
+      Read the unit tags (or the unit's plate) in this picture. Does each readable tag or plate give how many men the
+      unit stands for (a number of men, or 'about N men', or 'drawn 1 in R')? FAIL if the tags give a unit's name only
+      and nothing on screen says how many men it is, while only a handful of men or tanks are drawn for it. CAN'T TELL
+      if no tag can be read.
+    owner: ui
+    weight: high
+    known: open
+    known_note: "SCREEN-3; the plate (a unit held up in the walk) says about N men, drawn 1:R"
+
+  - id: crowd-matches-strength
+    title: The crowd drawn matches the strength brought
+    words: >
+      The men and vehicles drawn for each side are in the same proportion as the men and vehicles each side brought,
+      both sides at the same scale, so the bigger army looks bigger and a big battle looks big (about 2,000 men, the
+      Mac's limit).
+    from:
+      who: Brian
+      when: "2026-11-22 04:14Z"
+      said: "I want it to reflect the actual number of units each side is bringing to the fight"
+      also:
+        - {who: Brian, when: "2026-12-15", said: "seen: his standing rule 4"}
+        - {who: screen helper, when: "2026-12-15", said: "seen: SCREEN-3 tanks drawn at a different scale from men, unsaid"}
+    tags: [every-battle]
+    later: "the land-numbers line (FACTS-WANTED.md): once a battle, each side's men and vehicles brought, its blocks' figures drawn, and the crowd's count; then each side's drawn-to-brought ratio within a factor of 1.5 of the other's"
+    owner: ground
+    weight: high
+    known: unknown
+    known_note: "the battle scale is built (about 2,000 men on the Mac); Albania's rules sim draws 2,170 men"
+
+  - id: big-battle-looks-big
+    title: A big battle looks big
+    words: >
+      A battle of two big armies fills the field: hundreds of men and many units across the ground, both sides in view
+      from the high view, not a few squads.
+    from:
+      who: Brian
+      when: "2026-11-22 04:14Z"
+      said: "i want the battles to look epic so more units fighting the better as it makes it look real"
+    tags: [play-crowd]
+    picture: >
+      This is the biggest battle of the night (Albania: about 2,000 men drawn). Does the picture show many units and
+      hundreds of men spread across the ground (in a close view, a crowd of men in every direction)? FAIL if only a
+      few squads or a handful of men are in view where the whole army should be. CAN'T TELL if night or smoke hides the
+      field.
+    owner: ground
+    weight: normal
+    known: fixed
+    known_note: "battle scale built (about 2,000 men on the Mac): a regression check"
+
+  # ---------------------------------------------------------------- the end and the way back
+
+  - id: card-tells-his-side-truly
+    title: The after card tells him truly how he did
+    words: >
+      The after card says plainly, from his side, who won and how, and every part of it agrees: a win of his is a
+      victory, a loss is a defeat, whichever side he fought on.
+    from:
+      who: screen helper
+      when: "2026-12-15"
+      said: "seen: SCREEN-1 a defender who wins is told he lost on the 3D after card"
+      also:
+        - {who: Brian, when: "2026-12-15", said: "seen: his standing rule 4"}
+    tags: [play-card]
+    picture: >
+      He attacked in this battle. Does the after card say plainly who won and how (a heading such as VICTORY or DEFEAT,
+      or which side carried the field), and do its heading, its words and its colours all name the same result? FAIL
+      if the card names no winner, or one part names his side the winner and another part his enemy. CAN'T TELL if the
+      card cannot be read.
+    owner: ui
+    weight: high
+    known: open
+    known_note: "SCREEN-1 is a defender's fault; he attacks in all eight scenes, so here it is a regression check of the attacker's card"
+
+  - id: booked-as-fought
+    title: The campaign books what was fought
+    words: >
+      What the campaign books after a battle (who holds the province, where the armies stand, the losses, the words of
+      the report) is what the after card said; a defeat in the field is never booked as a victory.
+    from:
+      who: odds helper
+      when: "2026-12-15"
+      said: "seen: ODDS-3 a defeat in the field is booked as a victory, and the province changes hands (all 37 defeats in 200 battles at about 2 to 1)"
+      also:
+        - {who: screen helper, when: "2026-12-15", said: "seen: SCREEN-9 a fought battle that the campaign cannot book is reported with the wrong words"}
+        - {who: Brian, when: "2026-12-15", said: "seen: his standing rule 2, outcomes come from what is on the field"}
+    tags: [every-battle]
+    later: "the land-handback line (FACTS-WANTED.md): at the hand-back, the field's winner, level and R with the campaign's booked result and the province's holder after; then they must agree"
+    owner: campaign
+    weight: high
+    known: open
+    known_note: "ODDS-3 confirmed in the rules on 15 Dec"
+
+  - id: way-back-to-campaign
+    title: The way back to the campaign works
+    words: >
+      After the after card, CONTINUE takes him straight back to his campaign map in working order: the map, his
+      armies, the turn, no battle screen, frozen frame or error left over.
+    from:
+      who: Brian
+      when: "2026-12-15"
+      said: "i feel like there are tons of bugs still"
+    tags: [play-campaign]
+    picture: >
+      Is this the campaign map in working order: the map drawn, his armies and the provinces shown, the normal buttons
+      on screen? FAIL if a battle screen, a black or frozen picture, an error, or a half-drawn map is showing where the
+      campaign map should be. CAN'T TELL if the picture is covered by a card that is meant to be there (an attack card
+      or a report).
+    owner: campaign
+    weight: normal
+    known: unknown
+
+  - id: enemy-breaks-offer-to-fight-on
+    title: When the enemy breaks he may fight on
+    words: >
+      A battle does not stop the moment a side breaks: the fight runs on long enough to see the break, and he is offered
+      the choice to go on with the battle or end it.
+    from:
+      who: Brian
+      when: "2026-11-26 03:53Z"
+      said: "also i feel like the battles end abruptly ... if the enemy retreats, i have the option to continue on with the battle or end it"
+    tags: [every-battle]
+    facts: battle-end-not-abrupt
+    owner: ground
+    weight: high
+    known: open
+    known_note: "the game's end line has no offer to go on yet (offered_continue is always empty); the film critic judges the same over its own scenes"
+
+  # ---------------------------------------------------------------- crashes, freezes and speed
+
+  - id: battle-reaches-its-card
+    title: Every battle plays to its end
+    words: >
+      Every battle he starts plays through to its after card: no crash, no hang, no battle that runs past its time
+      without ending.
+    from:
+      who: Brian
+      when: "2026-12-15"
+      said: "i feel like there are tons of bugs still"
+    tags: [every-battle]
+    facts: land-card-reached
+    owner: ground
+    weight: high
+    known: unknown
+
+  - id: battle-clock-never-stuck
+    title: The battle never freezes while it should run
+    words: >
+      While the battle runs (not paused, not at night's skip, not at the card), its clock moves: it never stands still
+      for long on HOLDING A MOMENT WHILE THE FIGHT IS WORKED OUT with no way out.
+    from:
+      who: screen helper
+      when: "2026-12-15"
+      said: "seen: SCREEN-4 a live battle can freeze on 'HOLDING A MOMENT' with no way out"
+      also:
+        - {who: Brian, when: "2026-11-23", said: "seen: stutters of 200 to 550 ms in live land battles"}
+    tags: [every-battle]
+    facts: land-clock-runs
+    owner: speed
+    weight: high
+    known: open
+    known_note: "SCREEN-4 from the code on 15 Dec; the check fails a clock that stands over 15 real s with the pace on"
+
+  - id: live-battle-frame-rate
+    title: A live battle runs smoothly
+    words: >
+      A live land battle he plays runs smoothly on his Mac: a middle frame rate of 30 frames a second or more, few long
+      frames (no more than 3 a minute over 250 ms), and no frame over a second.
+    from:
+      who: Brian
+      when: "2026-11-23"
+      said: "seen: stutters of 200 to 550 ms in live land battles"
+      also:
+        - {who: Brian, when: "2026-11-22", said: "i also want the game play to be smooth, fun, and realistic"}
+    tags: [every-battle]
+    facts: land-frame-rate
+    owner: speed
+    weight: high
+    known: open
+    known_note: "the battle scale was set for about 2,000 men at 45 frames a second on the Mac"
+
+  - id: play-strips-never-hold
+    title: The battle never holds a frame while played
+    words: >
+      While he plays (keys pressed, the battle running), no frame is held and no frame goes black or blank: the film
+      strips after his keys move evenly.
+    from:
+      who: Brian
+      when: "2026-11-23"
+      said: "seen: stutters of 200 to 550 ms in live land battles"
+      also:
+        - {who: screen helper, when: "2026-12-15", said: "seen: SCREEN-4 a live battle can freeze"}
+    tags: [strip]
+    clip:
+      - {measure: freeze, max: 0}
+      - {measure: blank, max: 0}
+    owner: speed
+    weight: normal
+    known: open
+
+  # ---------------------------------------------------------------- the same rules for everyone (his rules 2 and 8)
+
+  - id: same-rules-every-flag-and-date
+    title: The same battle rules for every nation and every date
+    words: >
+      Who wins and how many shots land depends on what is on the field (men, guns, tanks, training, supply, ground,
+      air), never on the flag a side fights under or the month on the calendar: the same army fights the same under
+      any flag and in any year.
+    from:
+      who: Brian
+      when: "2026-12-15"
+      said: "seen: his standing rules 2 (outcomes never from the calendar or from history) and 8 (every nation gets the same battle rules)"
+      also:
+        - {who: odds helper, when: "2026-12-15", said: "seen: ODDS-1 the date alone decides who wins (an attack winning 120 of 150 in September 1943 wins 32 of 150 in September 1944); ODDS-2 the flag alone moves the same attack between 41% and 98% wins"}
+        - {who: AI helper, when: "2026-12-15", said: "seen: AI-14 two brains keyed to the nation's code"}
+    tags: [every-battle]
+    later: "the land-fire line (FACTS-WANTED.md) from many nights: hit shares by weapon and range for each flag, which must agree within chance; the night's eight battles have seven attacking flags (GRE, SOV twice, FIN, FRA, GER, CHN, UK). The real test is the rules in node, not one night"
+    owner: landrules
+    weight: high
+    known: open
+    known_note: "ODDS-1 and ODDS-2 confirmed in the rules on 15 Dec"

@@ -1,0 +1,77 @@
+# Land playtester scene land-play-retreat-kalinin: ALL FALL BACK: the Western reserve and the Moscow Military District attack German armour at Kalinin across the Upper Volga, then fall back.
+# The retreat: the Soviet Union, January 1942, seed 1: the Western reserve with the Moscow Military District, the
+# 1st Mechanized, 28th, 36th and 54th Rifle Corps and the 1st Shock Army (164,700 infantry) attacks Kalinin
+# (forest, a town, snow) across the Upper Volga, held by German armour (25,500). Rules sim (as LandLive does):
+# about 1,090 men, 33 tanks and 6 lorries; contact about battle s 137, over about 251 (the Soviets win if the
+# staff fights it). 8,749 rounds: 91 in 100 miss, 800 glance off armour, 28 kill. The campaign says the attack
+# crosses the Upper Volga, but the rules' field has no river across it (water 2.7% in ponds, no bridge): is a
+# river drawn? (GROUND-11). Woods 51%.
+# What it tests: infantry against tanks in snowy woods (AI-7), the question of ALL FALL BACK answered both ways
+# (KEEP FIGHTING clicked, then ALL FALL BACK clicked: the army goes back behind its own ground and the battle
+# ends as his retreat), the men walking back (not freezing or vanishing: AI-4), the card's words for a
+# withdrawal, and the campaign after it (the army still standing, Kalinin still German).
+# Checked on the game tree the Play build is cut from (claude/project-thread-1vxobw at f46c4c02): the names found (TC.find),
+# the army can attack the province, TC.battleLook gives the ticket; fought in the land rules bundle
+# (Content/Rules/land-rules.js) with the Battle rules card's ON rows, as LandLive does: the times above.
+# A battle second is half a real second at x1 on his map; 3 is x4 (2 battle s a real s), 2 is x2, 1 is x1; in the
+# film 1-3 are x0.5/x1/x2 (SCREEN-5). A land-wait waits at most 15 minutes. Each step's picture is step-NNN.png.
+# The pictures that matter most: 003, 005, 006, 012, 014, 016, 020, 021, 024, 025, 027, 029 (marked KEY below; shots-land.yaml tags every one).
+
+# 001: the campaign table as it opens (SOV, 1942-01)
+start	SOV 1942-01 seed 1
+# 002: Western reserve picked up on the map: the army in hand, the provinces it can reach lit
+select-unit	Western reserve
+# 003: KEY: the attack card for Kalinin: both sides' strengths and the odds, SEND THEM IN and FIGHT IT YOURSELF (these strengths are what the battle's numbers must answer to)
+order-province	Kalinin	card
+# 004: FIGHT IT YOURSELF: the land battle opens (a second in: the field being laid, or its first frame)
+press	FIGHT IT YOURSELF	does
+# 005: KEY: 8 real s of the placing view: both armies placed, each tag with its men, the ground they stand on
+land-wait	8s
+# 006: KEY: O: the top view over the whole field in the placing step: both armies and the ground between them
+land-key	o	view
+# 007: O again: back to his own view
+land-key	o	view
+# 008: Enter (BEGIN): the battle begins, his high view
+land-key	enter
+# 009: 3: pace x4 until contact
+land-key	3	running
+# 010: past any night before the attack: the attack under way, seen from his high view
+land-wait	begun
+# 011: Tab: his next unit in hand, the view glides to it
+land-key	tab	does
+# 012: KEY: V: the film rides with that unit: a close view of its men or vehicles
+land-key	v	does
+# 013: 12 real s riding with them: each man (and each vehicle) on his own pace, line and timing
+land-wait	12s
+# 014: KEY: until the first contact (the rules sim: about battle s 137), still riding with the unit
+land-wait	contact
+# 015: in the film 1-3 are x0.5/x1/x2: 2 is x1 (half a battle s a real s) for the close fight
+land-key	2	running
+# 016: KEY: 20 real s of the close fight at x1: most shots miss, every hit shows on what it struck, men go to ground
+land-wait	20s
+# 017: Esc: his map (his own high view) back from the film
+land-key	esc	does
+# 018: 2 on his map: pace x2 (a battle s a real s)
+land-key	2	running
+# 019: 20 real s of the fight from his own view
+land-wait	20s
+# 020: KEY: L: ALL FALL BACK asked: the question on the screen
+land-key	l	asks
+# 021: KEY: a click on KEEP FIGHTING: the question gone, nothing falls back
+land-click	keep fighting	closed
+# 022: 10 real s: still fighting
+land-wait	10s
+# 023: L: asked again
+land-key	l	asks
+# 024: KEY: a click on ALL FALL BACK: his whole army falls back (the words say the battle ends when the last unit is behind its own ground)
+land-click	all fall back	falls-back
+# 025: KEY: 20 real s: his men walking back to their own edge, the enemy's answer
+land-wait	20s
+# 026: 3: pace x4 (2 battle s a real s) to the end of the battle
+land-key	3	running
+# 027: KEY: the after card: who won and how, each side's losses, CONTINUE
+land-wait	card	card
+# 028: CONTINUE: the battle handed back to the campaign map
+land-click	continue
+# 029: KEY: the campaign map after the battle of Kalinin: the province's holder and the army where the card said
+check-province	Kalinin

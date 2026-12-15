@@ -8,7 +8,8 @@ and stops when the night runs out or Brian comes back, so the scenes are in orde
 | `scenes.txt` | the run order: `name \| minutes (cap) \| flags`, with `{OUT}` and `{KIT}` |
 | `<name>.steps.txt` | the step files (TAB between verb, target and expect). Each step's comment says, by number, what its picture `step-NNN.png` should show |
 | `shots.yaml` | per scene: kind, theater (T1..T9), year and month, nations, and every expected picture with its tags and one line on what it should show |
-| `check_steps.cjs` | re-checks every step file against the game's rules bundle in node (run it when the game's head moves) |
+| `check_steps.cjs` | re-checks every step file against the game's rules bundle in node (run it when the game's head moves; `TC_ROOT=<a tree>` checks against another tree, such as the Play build's) |
+| `scenes-land.txt`, `land-play-*.steps.txt`, `shots-land.yaml` | the land playtester's battles, played after the film critic's scenes in the same night, and checked by its own rules (`../rules-land.yaml`) in the same morning (MORNING.md step 2). Only its files may press the battle's order keys |
 
 All facts below were read on the release 2 head **2fdb13e5** (this worktree). The Play folder may be a little newer.
 
