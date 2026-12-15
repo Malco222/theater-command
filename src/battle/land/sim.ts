@@ -24,6 +24,7 @@ import { Drill, wreckOffset } from './drill';
 import { phoneFallback, phoneLines, type PhoneFallback } from './rules';
 import { NERVE_PARTS, REF_NERVE, SPREAD, ledgerK, nerveSplit, noTrace, weighsOf, type BlowWeights, type LedgerTrace, type NerveParts } from './spread';
 import { isOwnTeam, ownTeamParents } from './own-teams';
+import { Sightlines } from './sight';
 
 const other = (s: Side): Side => (s === 'att' ? 'def' : 'att');
 
@@ -529,6 +530,21 @@ export class LandBattle implements BattleSim<LandUnit> {
    * { pierce: true }, the Battle rules card's row), and with it off every battle is as before to the last figure.
    */
   pierce = false;
+  /**
+   * Line of sight (release 2; the land playtest's AI-5, AI-6, GROUND-1, GROUND-2 and GROUND-14, 15 December 2026; LAND.los,
+   * sight.ts): a block strikes straight only at what it can see (hedges, woods, houses and the ground's rises between),
+   * fire from far back only at what one of its side sees, a man lining a hedge bank is covered from fire across it, the
+   * blow's height bonus reads the river's bed as the 3D game draws it, and with hiding on a block that goes to ground in
+   * cover hides again. Off unless turned on (the bridge's { sight: true }, the Battle rules card's Line of sight row):
+   * with it off every battle is as before to the last figure, and nothing of it is asked.
+   */
+  sight = false;
+  /** (sight) The field's lines of sight, made once the clock has started (the hedges are in by then). */
+  private sightlines: Sightlines | null = null;
+  /** (sight) Who can see whom, by pair: the second it was asked in (LAND.los.every), twice, and 1 if seen. */
+  private seenBy = new Map<number, number>();
+  /** (sight) What each side's observers see, by enemy block, likewise. */
+  private watchedBy = new Map<number, number>();
   /**
    * Men in lorries (release 1.5, looks only; Brian, 23 November 14:10Z and 15:50Z, "soldiers in the back of a truck and
    * they then hop out"): each man aboard says his lorry and seat (MenOut.sv), and lorried men get down over the tailboard
@@ -2363,6 +2379,8 @@ export class LandBattle implements BattleSim<LandUnit> {
         }
     }
     if (this.hide) for (const u of this.units) this.markHid(u);
+    // (line of sight: made afresh with these hedges when next asked)
+    this.sightlines = null;
     return true;
   }
 
@@ -2910,7 +2928,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     const unseen = this.pierce ? new Set(this.units.filter((e) => e.hid).map((e) => e.id)) : null;
     for (const u of this.units) {
       if (!fighting(u)) continue;
-      const t = this.targetOf(u);
+      // Line of sight (LAND.los): only what it can see, or what its side's observers see for fire from far back.
+      const t = this.sight ? this.seenTargetOf(u) : this.targetOf(u);
       u.engaged = t?.id;
       if (!t) {
         // Firing on cover where nobody is (reconnaissance by fire) still gives a hidden shooter away.
@@ -3020,6 +3039,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (before) this.cutOn(before, moved!);
     if (tanks) this.wireTanks(tanks);
     if (this.hide) this.spotHidden();
+    // Gone to ground (AI-5, with line of sight on): a block quiet in cover hides again.
+    if (this.hide && this.sight) this.goToGround();
     if (this.hide && (this.snpOn ??= this.allBlocks().some((u) => u.team === 'snp'))) this.snipersSlip();
     this.t = Math.round((this.t + DT) * 1000) / 1000;
     // Cuts whose time is up stand open as gaps, before the drill's men walk this tick (hedge cutters, release 2).
@@ -3154,6 +3175,132 @@ export class LandBattle implements BattleSim<LandUnit> {
       }
     }
     return best;
+  }
+
+  // ---- Line of sight (release 2; the land playtest's AI-6 and GROUND-1; LandBattle.sight, LAND.los, sight.ts) --------
+
+  /**
+   * Who this block strikes with line of sight on: targetOf's own choice, line for line, among the enemies it may strike
+   * (mayStrike: it sees them, or, firing from far back, one of its side does). Its ordered target, a gun's given target
+   * and fire on cover alike: nothing it cannot see. (targetOf itself is held line for line by Tools/land_play/run.sh for
+   * the spotter's mark's words; this is the same choice with the one test more, and a test holds the two to the same
+   * answer wherever every line is open: tests/land-sight.test.ts.)
+   */
+  private seenTargetOf(u: LandUnit): LandUnit | null {
+    const marching = u.order && u.order.kind !== 'attack' && u.path.length > 0;
+    if (u.kind === 'art' && marching) return null;
+    if (u.order?.kind === 'withdraw') return null;
+    let reach = reachOf(u);
+    const snp = u.team === 'snp';
+    if (snp && ((u.quietTo !== undefined && this.t < u.quietTo) || u.slipTo !== undefined)) return null;
+    if (u.aim !== undefined) { const a = this.unit(u.aim); if (a && live(a) && a.side !== u.side && !a.hid && this.gap(u, a) <= reach && this.mayStrike(u, a)) return a; }
+    if (u.hid && u.order?.kind !== 'attack' && !snp) reach = Math.min(reach, this.ambushAt(u));
+    let best: LandUnit | null = null, score = Infinity;
+    const T = this.teamsRule && ownArm(u) ? LAND.teams[u.team] : null;
+    let harm = 0;
+    for (const e of this.units) {
+      if (e.side === u.side || !live(e) || e.hid) continue;
+      const d = this.gap(u, e);
+      if (d > reach || (snp && !this.sniperSees(u, e, d))) continue;
+      if (!this.mayStrike(u, e)) continue;
+      if (u.order?.kind === 'attack' && u.order.target === e.id) return e;
+      const off = Math.abs(turn(u.face, bearing(u.x, u.y, e.x, e.y)));
+      const s = d * (1 + off) * (snp ? this.sniperPick(e) : e.state === 'routing' ? 2 : 1);
+      if (T) {
+        const h = (e.kind === 'arm' ? T.armour : 1) * (d < T.closeAt ? T.close : 1);
+        if (h < harm - 1e-9 || (h <= harm + 1e-9 && s >= score)) continue;
+        harm = h; score = s; best = e;
+        continue;
+      }
+      if (s < score) { score = s; best = e; }
+    }
+    if (!best && u.search && this.hide) {
+      const [sx, sy] = u.search, R = u.searchR ?? LAND.hide.search.reach;
+      for (const e of this.units) {
+        if (e.side === u.side || !live(e) || !e.hid || dist(e.x, e.y, sx, sy) > R + Math.max(e.w, e.d) / 2) continue;
+        const d = this.gap(u, e);
+        if (d <= reach && d < score && this.mayStrike(u, e)) { score = d; best = e; }
+      }
+    }
+    return best;
+  }
+
+  /** The field's lines of sight: made the first time they are asked for, once the clock has started (hedges are in). */
+  private lines(): Sightlines {
+    return (this.sightlines ??= new Sightlines(this.field, this.hedges));
+  }
+
+  /** (sight) The second of the battle a sight asked now belongs to: each pair is looked at afresh once in it. */
+  private sightTick(): number { return Math.floor(this.t / LAND.los.every + 1e-6); }
+
+  /**
+   * Whether two blocks can see each other now (LAND.los; sight.ts): asked once a second for each pair and kept, the same
+   * both ways. Only the battle's own step asks it, so the answer is the same however the battle is watched.
+   */
+  canSee(a: LandUnit, b: LandUnit): boolean {
+    const lo = Math.min(a.id, b.id), hi = Math.max(a.id, b.id), key = lo * 65536 + hi, now = this.sightTick();
+    const was = this.seenBy.get(key);
+    if (was !== undefined && was >> 1 === now) return (was & 1) === 1;
+    const E = LAND.los.eye, seen = this.lines().sees(a, E[motionOf(a)], b, E[motionOf(b)]);
+    this.seenBy.set(key, now * 2 + (seen ? 1 : 0));
+    return seen;
+  }
+
+  /**
+   * Whether a side's observers see an enemy block now (fire from far back falls on it): any block of the side still
+   * fighting within LAND.los.far metres that can see it, or, while the side's aircraft are over the field, the block
+   * standing anywhere but in woods or houses. Kept for the second, as canSee.
+   */
+  private watched(side: Side, e: LandUnit): boolean {
+    const key = e.id * 2 + (side === 'att' ? 0 : 1), now = this.sightTick();
+    const was = this.watchedBy.get(key);
+    if (was !== undefined && was >> 1 === now) return (was & 1) === 1;
+    let seen = this.flying(side) && !this.lines().veiled(e.x, e.y);
+    for (const f of this.units) {
+      if (seen) break;
+      if (f.side !== side || !fighting(f) || dist(f.x, f.y, e.x, e.y) > LAND.los.far) continue;
+      seen = this.canSee(f, e);
+    }
+    this.watchedBy.set(key, now * 2 + (seen ? 1 : 0));
+    return seen;
+  }
+
+  /** Whether this block may strike that one, line of sight on: it sees it; fire from far back, one of its side does. */
+  private mayStrike(u: LandUnit, e: LandUnit): boolean {
+    return this.direct(u, e) ? this.canSee(u, e) : this.watched(u.side, e);
+  }
+
+  /**
+   * A blow struck straight across a hedge bank the target lines (LAND.los.bank): what it takes there, the better of its
+   * ground's (as groundTake reckons it) and the bank's; its ground's where it lines none, or the blow comes from far
+   * back, or it is a vehicle. Men and guns only.
+   */
+  private bankTake(u: LandUnit, t: LandUnit, take: number, uAt: [number, number], tAt: [number, number]): number {
+    const m = motionOf(t);
+    if (m === 'wheels' || m === 'tracks' || !this.hedges.length || !this.direct(u, t)) return take;
+    const g = this.lines().bank(uAt[0], uAt[1], { x: tAt[0], y: tAt[1], face: t.face, w: t.w, d: t.d });
+    return g === null ? take : Math.min(take, LAND.cover[g]);
+  }
+
+  /**
+   * Gone to ground (AI-5; sight with hiding on): a block in cover that has fought no one, been struck by no one and had
+   * no fighting enemy within LAND.los.clear metres for LAND.los.calm seconds is hidden again, as one in cover when the
+   * clock started (fortress troops never; a sniper team by its own slip). Its own player is told.
+   */
+  private goToGround(): void {
+    const O = LAND.los;
+    for (const u of this.units) {
+      if (u.hid || !fighting(u) || u.kind === 'fort' || u.team === 'snp') { delete u.calm; continue; }
+      const quiet = u.engaged === undefined && u.still > DT / 2 && u.unloc === undefined && u.order?.kind !== 'withdraw' && this.inCover(u)
+        && !this.units.some((e) => e.side !== u.side && fighting(e) && this.gap(u, e) <= O.clear);
+      if (!quiet) { delete u.calm; continue; }
+      u.calm = Math.round(((u.calm ?? 0) + DT) * 1000) / 1000;
+      if (u.calm < O.calm) continue;
+      delete u.calm;
+      u.hid = true;
+      const where = this.inWoods(u) ? 'the woods' : 'the hedges';
+      this.say({ what: 'land:hidden', unit: u.id, side: u.side, text: this.ticket[u.side].human ? `${this.named(u)} has gone to ground in ${where}.` : '', x: u.x, y: u.y });
+    }
   }
 
   /**
@@ -3302,6 +3449,8 @@ export class LandBattle implements BattleSim<LandUnit> {
       if (x.side === u.side || !live(x) || x.hid || unseen.has(x.id) || x.kind === 'arm') continue;
       const d = this.gap(u, x);
       if (d > reach) continue;
+      // (line of sight on: never on a block it cannot see, as targetOf's choice)
+      if (this.sight && !this.mayStrike(u, x)) continue;
       const s = d * (1 + Math.abs(turn(u.face, bearing(u.x, u.y, x.x, x.y)))) * (x.state === 'routing' ? 2 : 1);
       if (s < score) { score = s; e = x; }
     }
@@ -3517,7 +3666,9 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (u.kind === 'arm' && LAND.tanksClose.ground.includes(gu)) p *= LAND.tanksClose.punch;
     // Closed up (LAND.closed): her commanders down inside, she finds less of the men on foot to fire at.
     if (u.kind === 'arm' && motionOf(t) === 'foot' && this.closed(u)) p *= LAND.closed.foot;
-    const rise = heightAt(this.field, uAt[0], uAt[1]) - heightAt(this.field, tAt[0], tAt[1]);
+    // (line of sight on, GROUND-14: the heights as the 3D game draws them, a river's bed 2 m under its banks, never the
+    // rules' sea level less 2 m, which made a mountain river a gorge)
+    const rise = this.sight ? this.lines().heightAt(uAt[0], uAt[1]) - this.lines().heightAt(tAt[0], tAt[1]) : heightAt(this.field, uAt[0], uAt[1]) - heightAt(this.field, tAt[0], tAt[1]);
     if (rise > LAND.height.over) p *= LAND.height.up; else if (rise < -LAND.height.over) p *= LAND.height.down;
     const aspect = rearguard || pair ? 'front' : aspectOf(t.face, t.x, t.y, u.x, u.y);
     const [am, nm] = LAND.aspect[aspect];
@@ -3525,7 +3676,9 @@ export class LandBattle implements BattleSim<LandUnit> {
     let amx = 1;
     const plate = this.measured && t.kind === 'arm' && (u.kind === 'arm' || (u.kind === 'art' && !u.team && this.gap(u, t) < gunsOf(u).closeAt));
     if (plate) amx = this.armourAt(u, t, faceOfAspect(aspect), this.gap(u, t)) ?? 1;
-    const ground = this.groundTake(t, tAt);
+    // (line of sight on, GROUND-2: a man lining a hedge bank, struck straight across it, takes the bank's cover where it is
+    // the better; in 'ground', so the air's share held back is weighed without it, as on open ground)
+    const ground = this.sight ? this.bankTake(u, t, this.groundTake(t, tAt), uAt, tAt) : this.groundTake(t, tAt);
     let take = ground;
     // Tanks that have left their infantry on close ground take the card's own figure for tanks alone there (item 7).
     if (t.kind === 'arm' && LAND.alone.on) take *= this.alone(t, u);
@@ -3759,7 +3912,10 @@ export class LandBattle implements BattleSim<LandUnit> {
         // A stand is kept (standRule): once it has stood to fight this target it stands while the target is within its
         // hold, the stand's own (lanePoint), and closes again only when the target is further off than that.
         const far = this.standRule && u.stoodFor === t.id ? want + (reachOf(u) - want) / 2 : want;
-        const at = this.gap(u, t) > far || this.wet(u, u.x, u.y) ? this.lanePoint(u, t, want) : null;
+        // Line of sight on (LAND.los): a block that cannot see its target where it would stand walks on at it until it
+        // can (guns and support teams stand: they fire from far back, or not at all).
+        const blind = this.sight && u.kind !== 'art' && this.gap(u, t) <= far && !this.wet(u, u.x, u.y) && !this.canSee(u, t);
+        const at = blind ? [t.x, t.y] as [number, number] : this.gap(u, t) > far || this.wet(u, u.x, u.y) ? this.lanePoint(u, t, want) : null;
         if (at) { u.path = this.route(u, at[0], at[1]); to = u.path[0]; if (this.standRule) u.stoodFor = undefined; }
         else { u.path = []; to = null; if (this.standRule) u.stoodFor = t.id; }
       }
