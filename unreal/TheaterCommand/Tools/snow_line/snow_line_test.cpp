@@ -1,0 +1,150 @@
+// The snow line east of the Urals on the whole-world map, its cloud test (Tools/snow_line/run.sh): the game's own
+// Campaign/SnowLine.h, no engine.
+
+#include "Campaign/SnowLine.h"
+
+#include <cmath>
+#include <cstdio>
+#include <string>
+
+using namespace TheaterSnowLine;
+
+namespace
+{
+	int Checks = 0, Faults = 0;
+
+	void Check(bool bOk, const std::string& What)
+	{
+		++Checks;
+		if (!bOk)
+		{
+			++Faults;
+			std::printf("FAULT: %s\n", What.c_str());
+		}
+	}
+
+	std::string Fmt(const char* Format, double A, double B = 0.0, double C = 0.0)
+	{
+		char Buffer[256];
+		std::snprintf(Buffer, sizeof(Buffer), Format, A, B, C);
+		return Buffer;
+	}
+
+	/** The map x of a longitude (degrees east, any turn), in the world's own round. */
+	double XOf(double Lon)
+	{
+		return WrapX((Lon - Lon0) * UnitsEast);
+	}
+
+	double YOf(double Lat)
+	{
+		return (Lat0 - Lat) * UnitsSouth;
+	}
+
+	/** The table's ragged edge, at its farthest either way (95 + 40 map units). */
+	const double RaggedMost = 135.0;
+
+	/** The most snow at a place in the deepest winter, whatever the ragged edge does there. */
+	double MostAt(double Lon, double Lat, double Hard = 1.0)
+	{
+		return FarLying(XOf(Lon), YOf(Lat), -RaggedMost, Hard);
+	}
+
+	/** The snow at a place with the edge where the line is (no ragging). */
+	double PlainAt(double Lon, double Lat, double Hard = 1.0)
+	{
+		return FarLying(XOf(Lon), YOf(Lat), 0.0, Hard);
+	}
+}
+
+int main()
+{
+	// The far side begins at the Urals, and goes on east round the world to the seam.
+	Check(!BeyondUrals(XOf(37.6)), "Moscow is west of the Urals");
+	Check(!BeyondUrals(XOf(59.9)), "the Urals' near side is Europe's");
+	Check(!BeyondUrals(-500.0) && !BeyondUrals(0.0) && !BeyondUrals(UralsX()), "the seam to the Urals is Europe's (Iceland, the Atlantic)");
+	Check(BeyondUrals(UralsX() + 0.01), "just east of the Urals is the far side");
+	Check(BeyondUrals(XOf(139.7)) && BeyondUrals(XOf(-177.4)) && BeyondUrals(XOf(-74.0)), "Tokyo, Midway and New York are on the far side");
+	Check(BeyondUrals(UralsX() + WorldRound + 10.0) && !BeyondUrals(UralsX() - WorldRound - 10.0), "an x a turn round is the same place");
+
+	// The far line meets Europe's at the Urals and at the seam, in every month's winter.
+	for (int K = 1; K <= 10; ++K)
+	{
+		const double Hard = K / 10.0;
+		const double AtUrals = FarLine(UralsX() + 1.0e-6, Hard), Europe = EuropeLine(UralsX(), Hard);
+		Check(std::fabs(AtUrals - Europe) < 1.0e-3, Fmt("at the Urals the far line (%.3f) meets Europe's (%.3f), hard %.1f", AtUrals, Europe, Hard));
+		const double AtSeam = FarLine(WorldWest + WorldRound - 1.0e-6, Hard), SeamEurope = EuropeLine(WorldWest, Hard);
+		Check(std::fabs(AtSeam - SeamEurope) < 1.0e-3, Fmt("at the seam the far line (%.3f) meets Europe's (%.3f), hard %.1f", AtSeam, SeamEurope, Hard));
+	}
+
+	// The deepest winter's line where the old one ran too far south.
+	const double OldTokyo = Lat0 - EuropeLine(XOf(139.7), 1.0) / UnitsSouth, OldMidway = Lat0 - EuropeLine(XOf(-177.4), 1.0) / UnitsSouth;
+	std::printf("the old line in the deepest winter: Tokyo %.1f N, Midway %.1f N (Midway is at 28.2 N)\n", OldTokyo, OldMidway);
+	std::printf("the far line in the deepest winter: Peking %.1f N, Seoul %.1f N, Tokyo %.1f N, Midway's meridian %.1f N, Chicago %.1f N\n",
+		DeepWinterLat(116.4), DeepWinterLat(127.0), DeepWinterLat(139.7), DeepWinterLat(EastOf(XOf(-177.4))), DeepWinterLat(EastOf(XOf(-87.6))));
+
+	// The Asian mainland: snow to about 35 N in the deepest winter.
+	Check(PlainAt(116.4, 39.9) > 0.9, "Peking lies under snow in the deepest winter");
+	Check(PlainAt(116.0, 36.5) > 0.3, Fmt("the North China plain at 36.5 N has snow in the deepest winter (%.2f)", PlainAt(116.0, 36.5)));
+	Check(PlainAt(116.0, 35.0) > 0.0 && PlainAt(116.0, 34.0) == 0.0, Fmt("its edge is about 35 N (%.2f at 35 N, %.2f at 34 N)", PlainAt(116.0, 35.0), PlainAt(116.0, 34.0)));
+	Check(PlainAt(121.5, 31.2) == 0.0, "none on the Yangtze's delta (Shanghai)");
+	Check(PlainAt(127.0, 37.6) > 0.3, "Seoul has snow in the deepest winter");
+	// Japan: about 37 N.
+	Check(PlainAt(141.3, 43.1) > 0.9, "Hokkaido (Sapporo) lies under snow");
+	Check(PlainAt(139.0, 38.5) > 0.3, Fmt("northern Honshu at 38.5 N has snow (%.2f)", PlainAt(139.0, 38.5)));
+	Check(PlainAt(139.7, 35.7) < 0.05, Fmt("Tokyo has next to none (%.3f)", PlainAt(139.7, 35.7)));
+	Check(PlainAt(130.4, 33.6) == 0.0, "none on Kyushu's lowlands (Fukuoka)");
+	// The open Pacific and the tropics: never, whatever the edge does and however hard the winter.
+	Check(MostAt(-177.4, 28.2) == 0.0, "never on Midway");
+	Check(MostAt(166.6, 19.3) == 0.0, "never on Wake");
+	Check(MostAt(-157.9, 21.3) == 0.0, "never on Oahu");
+	Check(MostAt(144.8, 13.4) == 0.0 && MostAt(159.9, -9.4) == 0.0, "never on Guam or Guadalcanal");
+	Check(MostAt(120.9, 14.6) == 0.0 && MostAt(103.8, 1.3) == 0.0, "never on Manila or Singapore");
+	Check(MostAt(-82.4, 23.1) == 0.0 && MostAt(-80.2, 25.8) == 0.0, "never on Havana or Miami");
+	double MostSouth = 90.0;
+	bool bTropics = false;
+	for (double Lon = UralsLon + 0.25; Lon < 329.5; Lon += 0.5)
+	{
+		for (double Lat = 50.0; Lat >= -56.0; Lat -= 0.25)
+		{
+			for (int R = -1; R <= 1; ++R)
+			{
+				for (int H = 1; H <= 4; ++H)
+				{
+					const double Lying = FarLying(XOf(Lon), YOf(Lat), R * RaggedMost, H / 4.0);
+					if (Lying > 0.0)
+					{
+						MostSouth = std::fmin(MostSouth, Lat);
+						bTropics = bTropics || std::fabs(Lat) < 23.44;
+					}
+				}
+			}
+		}
+	}
+	Check(MostSouth >= FloorLat, Fmt("no snow south of %.1f N east of the Urals (the farthest south: %.2f N)", FloorLat, MostSouth));
+	Check(!bTropics, "no snow between the tropics east of the Urals");
+	std::printf("the farthest south any snow lies east of the Urals, the edge at its most: %.2f N\n", MostSouth);
+
+	// A harder winter brings the line south, never north; none at all with no winter.
+	bool bMonotone = true, bNone = true;
+	for (double Lon = UralsLon + 0.5; Lon < 329.5; Lon += 1.0)
+	{
+		for (int H = 0; H < 10; ++H)
+		{
+			bMonotone = bMonotone && FarLine(XOf(Lon), (H + 1) / 10.0) > FarLine(XOf(Lon), H / 10.0);
+		}
+		for (double Lat = 75.0; Lat >= -56.0; Lat -= 1.0)
+		{
+			bNone = bNone && FarLying(XOf(Lon), YOf(Lat), -RaggedMost, 0.0) == 0.0;
+		}
+	}
+	Check(bMonotone, "a harder winter brings the line farther south everywhere");
+	Check(bNone, "no snow at all with no winter");
+	// The far north still lies under it.
+	Check(PlainAt(129.7, 62.0) > 0.99 && PlainAt(-149.9, 61.2) > 0.99 && PlainAt(-97.1, 49.9) > 0.99, "Yakutsk, Anchorage and Winnipeg lie under snow in the deepest winter");
+	Check(PlainAt(-87.6, 41.9) > 0.3, "Chicago has snow in the deepest winter");
+	Check(PlainAt(-90.1, 30.0) == 0.0 && PlainAt(-118.2, 34.1) == 0.0, "none in New Orleans or Los Angeles");
+
+	std::printf("%d checks, %d faults\n", Checks, Faults);
+	return Faults == 0 ? 0 : 1;
+}
