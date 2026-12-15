@@ -8,6 +8,7 @@ vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 
 import { describe, expect, it } from 'vitest';
 import { addCorps, createGame, declareWar, placed, removeCorps } from '../src/campaign/game';
+import { setBreakUp } from '../src/campaign/breakup';
 import { fits } from '../src/campaign/islands';
 import { saveGame } from '../src/campaign/save';
 import { garrison } from '../src/campaign/siege';
@@ -142,6 +143,10 @@ describe('the round 2 sentences on live boards through the bridge', () => {
     const g = war('UK');
     const sg = g.byName['Singapore'], jo = g.byName['Johore'];
     const huge = corps(g, 'UK', 'XIV Corps', jo, 6, 0.9), more = corps(g, 'UK', 'XV Corps', jo, 6, 1);
+    // (Breaking corps up is switched off by hand, so the too-large line is read without the split rules: on the Play
+    // line it is on in every grand campaign unless switched off, the 1.5 patch; the release 2 rules line, which this
+    // test was written on, had it off unless switched on. The two lines were joined on 15 December 2026.)
+    setBreakUp(g, false);
     TC().load(saveGame(g));
     const a = TC().railTip([huge.id], sg.id) as { no: string }, b = TC().railTip([huge.id, more.id], sg.id) as { no: string };
     say('U8 rail, too large', a.no);

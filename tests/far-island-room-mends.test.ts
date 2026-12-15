@@ -6,6 +6,7 @@ vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { afterEach, describe, expect, it } from 'vitest';
 import { frontWatch, havenTakes, runAI } from '../src/campaign/ai';
 import { addCorps, createGame, declareWar, removeCorps, whyNoSwap } from '../src/campaign/game';
+import { setBreakUp } from '../src/campaign/breakup';
 import { troopshipsWanted } from '../src/campaign/desks';
 import { canRaise, deliver } from '../src/campaign/economy';
 import { fits, roomLeft } from '../src/campaign/islands';
@@ -122,6 +123,10 @@ describe("a group sent by rail onto an island that has no room for it (the UI di
     corps(g, 'JAP', 'Garrison', formosa, 1, 20000 / 15000);
     const a = corps(g, 'JAP', 'Taihoku First', taihoku, 2), b = corps(g, 'JAP', 'Taihoku Second', taihoku, 2);
     const big = corps(g, 'JAP', 'Formosa Big', taihoku, 4), big2 = corps(g, 'JAP', 'Formosa Bigger', taihoku, 4);
+    // (Breaking corps up is switched off by hand, so the too-large line is read without the split rules: on the Play
+    // line it is on in every grand campaign unless switched off, the 1.5 patch; the release 2 rules line, which this
+    // test was written on, had it off unless switched on. The two lines were joined on 15 December 2026.)
+    setBreakUp(g, false);
     TC().load(saveGame(g));
     expect(TC().railTip([a.id], formosa.id).no).toBe('Formosa has room for 3 divisions, about 45,000 men, and 20,000 of yours are there: only 25,000 more can go, and you are sending 30,000.');
     expect(TC().railTip([a.id, b.id], formosa.id).no).toBe('Formosa has room for 3 divisions, about 45,000 men, and 20,000 of yours are there: only 25,000 more can go, and you are sending 60,000.');

@@ -340,7 +340,11 @@ describe('a corps larger than the whole room (b)', () => {
     expect(men(big)).toBe(32000);
     expect(fits(g, wake, 'USA', [big])).toBe(false);
     expect(fits(g, wake, 'JAP', [{ ...big, nat: 'JAP' }])).toBe(false);
-    // Without the split rules: too many for the island.
+    // Without the split rules: too many for the island. (On the Play line breaking corps up is on in every grand
+    // campaign unless it is switched off, the 1.5 patch; on the release 2 rules line it was off unless switched on,
+    // which this test was written for. After the two lines were joined, 15 December 2026, the board is switched off
+    // here by hand, so both sentences are still read.)
+    setBreakUp(g, false);
     expect(whyNotShip(g, big, wake)).toBe('Wake has room for one division, about 15,000 men. The XIV Corps has 32,000: too many for the island.');
     // Before how full the island is today, the first such corps of a group named (the UI director, 21:37Z, 26 November 2026, 3).
     const small = corps(g, 'USA', 'Small', honolulu);
@@ -414,8 +418,10 @@ describe('two corps changing places onto an island', () => {
     // A swap that brings no more men than goes out stands, however full the island (79,500 there before and after).
     out.divs = 5; out.str = 0.9;
     expect(whyNoSwap(g, fitsIn, out)).toBeNull();
-    // A corps larger than the whole room never swaps on: the too-large line first.
+    // A corps larger than the whole room never swaps on: the too-large line first. (Breaking corps up is switched off
+    // by hand for the sentence without the split rules: on the Play line it is on unless switched off, the 1.5 patch.)
     fitsIn.divs = 6;
+    setBreakUp(g, false);
     expect(whyNoSwap(g, fitsIn, out)).toBe('Singapore has room for 5 divisions, about 75,000 men. The 9th Corps has 81,000: too many for the island.');
     expect(stay.reg).toBe(singapore.id);
   }, 300000);
@@ -548,6 +554,9 @@ describe("the island's sentences on a live board", () => {
       TC().load(saveGame(g));
       expect(TC().railTip(ids([big, extra]), sg.id).no, "shortfall, none there (75,400 sent)").toBe("Singapore has room for 5 divisions, about 75,000 men: you are sending 400 men more than fit.");
       const huge = corps(g, 'UK', 'XIV Corps', jo, 6, 0.9), huge2 = corps(g, 'UK', 'XV Corps', jo, 6, 1), huge3 = corps(g, 'UK', 'XVI Corps', jo, 7, 1);
+      // (Breaking corps up is switched off by hand for the sentence without the split rules: on the Play line it is on
+      // in every grand campaign unless switched off, the 1.5 patch; the rules line had it off unless switched on.)
+      setBreakUp(g, false);
       TC().load(saveGame(g));
       expect(TC().railTip(ids([huge]), sg.id).no, "too large, no split").toBe("Singapore has room for 5 divisions, about 75,000 men. The XIV Corps has 81,000: too many for the island.");
       setBreakUp(g, true);
@@ -588,6 +597,10 @@ describe("the island's sentences on a live board", () => {
       expect(TC().bySeaWhy([a.id, b.id], wake.id).why, "landing, none there (two divisions on Wake)").toBe("Wake has room for one division, about 15,000 men: you are sending 30,000.");
       expect(TC().bySeaWhy([a.id, e1.id, e2.id], wake.id).why, "landing, engineers (one division and two engineer corps on Wake)").toBe("Wake has room for one engineer corps as well as its troops: only one can go.");
       const big1 = corps(g, 'JAP', 'South Seas Force', q, 2), big2 = corps(g, 'JAP', 'Second Force', q, 2), big3 = corps(g, 'JAP', 'Third Force', q, 3);
+      // (At the join of the release 2 rules line and the Play line, 15 December 2026: breaking a corps up is on from the
+      // start on the Play line, its 1.5 patch, where the rules line had it off until switched on. These two sentences
+      // are the ones for a board with breaking up off, so the test now switches it off by hand, as board A does above.)
+      setBreakUp(g, false);
       TC().load(saveGame(g));
       expect(TC().bySeaWhy([big1.id, a.id, big2.id], wake.id).why, "landing, too large, one more too large").toBe("Wake has room for one division, about 15,000 men. South Seas Force has 30,000: too many for the island. One more of the corps you are sending is too large for Wake as well.");
       expect(TC().bySeaWhy([big1.id, big2.id, big3.id], wake.id).why, "landing, too large, two more too large").toBe("Wake has room for one division, about 15,000 men. South Seas Force has 30,000: too many for the island. Two more of the corps you are sending are too large for Wake as well.");
