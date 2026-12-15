@@ -223,7 +223,7 @@ export const REGIONS = [
   ['Thessaly', 39.5, 22.3, 'GRE', 'hills', 0, 0, {}],
   ['Peloponnese', 37.5, 22.2, 'GRE', 'mountain', 0, 0, { port: 1 }],
   ['Thrace', 41.1, 25.5, 'GRE', 'hills', 0, 0, {}],
-  ['Istanbul', 41.3, 27.7, 'TUR', 'hills', 3, 0, { cap: 1 }],
+  ['Istanbul', 41.3, 27.7, 'TUR', 'hills', 3, 0, {}],
   ['Bursa', 40.2, 29.4, 'TUR', 'hills', 0, 0, {}],
   ['Izmir', 38.6, 27.8, 'TUR', 'hills', 1, 0, {}],
   ['Anatolia', 39.6, 31.0, 'TUR', 'hills', 0, 0, {}],
@@ -296,8 +296,8 @@ export const REGIONS = [
   ['Tbilisi', 41.8, 44.7, 'SOV', 'mountain', 2, 1, {}],
   ['Yerevan', 40.3, 44.6, 'SOV', 'mountain', 1, 0, {}],
   ['Kirovabad', 40.7, 46.3, 'SOV', 'hills', 1, 0, { oil: 1 }],
-  // Turkey east of the Straits
-  ['Ankara', 39.93, 32.85, 'TUR', 'hills', 2, 0, {}],
+  // Turkey east of the Straits. Ankara has been the capital since 1923 (Brian, 15 December 2026: "go"; it was Istanbul here).
+  ['Ankara', 39.93, 32.85, 'TUR', 'hills', 2, 0, { cap: 1 }],
   ['Konya', 37.9, 32.5, 'TUR', 'hills', 0, 0, {}],
   ['Antalya', 37.0, 30.7, 'TUR', 'mountain', 0, 0, { port: 1 }],
   ['Adana', 37.0, 35.3, 'TUR', 'plains', 1, 0, { port: 1 }],

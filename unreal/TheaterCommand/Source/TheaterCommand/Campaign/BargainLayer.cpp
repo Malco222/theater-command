@@ -189,7 +189,15 @@ namespace BargainLayer
 			return SerifFace(Weight, Points, Face.Spacing);
 		}
 
-		/** The look's measure: Slate's own, in layer units (the font measure works at a scale of one). */
+		/**
+		 * The scale Slate draws the layer's words at (its geometry's, the screen's pixels a layer unit), set each tick. The
+		 * measure is taken at the same scale: a face measured at one and drawn at two rounds its letters' advances otherwise,
+		 * and a line of capitals came out some ten pixels longer on the screen than measured (the trade card's foot words
+		 * ran past their underline to the card's edge: Mac pictures, 9 December 2026).
+		 */
+		double MeasureScale = 1.0;
+
+		/** The look's measure: Slate's own, in layer units, taken at the scale the words are drawn at (MeasureScale). */
 		Bargains::FPt MeasureText(std::string_view Text, const Bargains::FFace& Face)
 		{
 			if (Text.empty())
@@ -201,7 +209,8 @@ namespace BargainLayer
 				return Bargains::FPt{ static_cast<double>(Text.size()) * Face.Size * 0.55, Face.Size * 1.25 };
 			}
 			const FString Words = FromUtf8(std::string(Text));
-			const FVector2D Size = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Words, FontOf(Face));
+			const float Scale = static_cast<float>(MeasureScale);
+			const FVector2D Size = FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(Words, FontOf(Face), Scale) / Scale;
 			return Bargains::FPt{ Size.X, Size.Y };
 		}
 
@@ -1458,6 +1467,7 @@ namespace BargainLayer
 				}
 				const FVector2D PerUnit = View.X > 1.0 && View.Y > 1.0 ? FVector2D(View.X / Local.X, View.Y / Local.Y) : FVector2D(1.0, 1.0);
 				S.PxPerUnit = PerUnit.Y;
+				MeasureScale = FMath::Clamp(static_cast<double>(AllottedGeometry.Scale), 0.25, 8.0);
 				S.Px = Local.Y / 900.0; // (layer units a pixel of the 1440 x 900 picture)
 				const double Px = S.Px;
 				const double Now = FPlatformTime::Seconds();

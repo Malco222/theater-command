@@ -22,7 +22,7 @@
 import data from '../../data/campaign/bargains.json';
 import { allied, atWar, bloc, headline, theName, warning } from './game';
 import { momentum, majorsOf } from './diplomacy';
-import { TRADE, tradeRoute, wealthOf, type TradeCtx } from './trade';
+import { TRADE, seaRouteFrom, tradeRoute, wealthOf, type TradeCtx, type TradeRoute } from './trade';
 import { RES, keepsStores, needOf, type Lane } from './resources';
 import { NAVY, oreRoute } from './navy';
 import { BUDGET, income } from './economy';
@@ -188,8 +188,38 @@ function routeOf(g: Game, row: BargainRow, buyer: string, ctx: TradeCtx): { way:
   }
   const r = tradeRoute(g, row.seller, buyer, ctx);
   // Ore that cannot reach Germany cannot cross it either: no other buyer takes it overland through German ground then.
-  if (row.replaces === 'ore' && r.way === 'land' && r.through?.includes(NAVY.ore.to) && oreRoute(g) === 'cut') return { way: 'none', seas: [], lost: 1 };
-  return { way: r.way, seas: r.seas, lost: r.way === 'none' ? 1 : r.lost };
+  const crossesGermany = row.replaces === 'ore' && r.way === 'land' && r.through?.includes(NAVY.ore.to) && oreRoute(g) === 'cut';
+  const way = crossesGermany ? { way: 'none' as const, seas: [], lost: 1 } : { way: r.way, seas: r.seas, lost: r.way === 'none' ? 1 : r.lost };
+  // (Brian 15 December 2026: "go", to the ore by Narvik.) The ore may also go by rail to Narvik and by sea from there,
+  // where that keeps more of it than the way above.
+  const rail = oreByRail(g, row, buyer, ctx);
+  if (rail && (way.way === 'none' || 1 - rail.lost > 1 - way.lost + 1e-9)) return { way: 'sea', seas: rail.seas, lost: rail.lost };
+  return way;
+}
+
+/**
+ * Swedish ore by rail to Narvik (navy.json 'ore': its mine and its winter port), and by sea from Narvik to a buyer
+ * other than Germany, whose ore keeps its own way (routeOf). Britain bought it so in 1939 and 1940. The way is open
+ * while the seller holds the mine, the line runs from the mine to the port, and the port is held by the seller, by the
+ * buyer, or by a country at war with neither: so while Norway is neutral, and no longer once an enemy of the buyer
+ * holds Narvik. Every buyer alike. Null where it is shut.
+ */
+export function oreByRail(g: Game, row: BargainRow, buyer: string, ctx: TradeCtx = new Map()): TradeRoute | null {
+  if (row.replaces !== 'ore' || buyer === NAVY.ore.to) return null;
+  const mine = g.byName[NAVY.ore.source], port = g.byName[NAVY.ore.winterPort];
+  if (!mine || !port || !port.port || mine.ctrl !== row.seller || !mine.nb.includes(port.id)) return null;
+  const P = port.ctrl, H = g.nations[P];
+  if (!H?.alive) return null;
+  if (P !== row.seller && P !== buyer && (atWar(g, P, buyer) || atWar(g, P, row.seller))) return null;
+  const sea = seaRouteFrom(g, port.seas, row.seller, buyer, ctx);
+  return sea.way === 'sea' ? sea : null;
+}
+
+/** True where a sea way for this bargain was loaded at Narvik after the rail (oreByRail): the seller has no coast on its first sea. */
+export function shippedFromNarvik(g: Game, row: BargainRow, seas: number[]): boolean {
+  const port = g.byName[NAVY.ore.winterPort];
+  if (row.replaces !== 'ore' || !port || !seas.length || !port.seas.includes(seas[0])) return false;
+  return !g.regions.some((r) => r.ctrl === row.seller && r.seas.includes(seas[0]));
 }
 
 /** True for the record's buyer of this month or next at stops 1 and 2: it keeps to the book while its way is shut, and its goods come when the way opens. */
@@ -672,7 +702,7 @@ export function bargainLanes(g: Game, nat: string): Lane[] {
     if (goods.sup <= 0 && goods.oil <= 0) continue;
     const full = { oil: goods.oil * t.part, sup: goods.sup * t.part };
     const state = h.share <= 0 ? 'cut' : h.lost >= TRADE.sea.raided ? 'raided' : 'open';
-    const why = state === 'cut' ? 'No way is open for the goods.' : state === 'raided' ? `${Math.round(h.lost * 100)}% of the cargoes are sunk on the way.` : row.replaces === 'ore' && h.way === 'sea' && oreRoute(g) === 'narvik' ? 'Coming through Narvik while the Baltic is frozen.' : '';
+    const why = state === 'cut' ? 'No way is open for the goods.' : state === 'raided' ? `${Math.round(h.lost * 100)}% of the cargoes are sunk on the way.` : row.replaces === 'ore' && h.way === 'sea' && nat === NAVY.ore.to && oreRoute(g) === 'narvik' ? 'Coming through Narvik while the Baltic is frozen.' : h.way === 'sea' && shippedFromNarvik(g, row, h.seas) ? 'Carried by rail to Narvik and shipped from there.' : '';
     out.push({
       id: row.replaces && dealBuyer(row) === nat ? row.replaces : `bargain:${row.id}`, path: [], kind: 'land', name: row.name, from: g.nations[row.seller].name, to: nat,
       // (No price: the depots' books are open to more eyes than the sealed bid. bargainsView tells it to those who may see it.)
