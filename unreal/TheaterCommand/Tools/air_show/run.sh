@@ -544,5 +544,13 @@ for F in "$@"; do
     STATUS=1
   fi
 done
+# ---- The aircraft's paint shaded and worn (release 2, 15 December 2026; Brian: "use blender of whatever you need to help
+# improving the graphics to make it look even more realistic"; the Battle rules card's flyPlaneShade and flyPlaneWorn,
+# Battle/AirLooks.h). air_plane_shade_test: every aircraft file's baked shade (Tools/plane_shade.py, Blender's ray caster)
+# whole and where it belongs, as the earned colours read it, and the game's side from its source. ----
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_plane_shade_test.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_plane_shade_test"
+"$OUT/air_plane_shade_test" "$SRC" "$ROOT/Content" || STATUS=1
 echo "tracks in $OUT"
 exit $STATUS
