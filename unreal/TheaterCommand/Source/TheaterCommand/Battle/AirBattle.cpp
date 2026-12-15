@@ -1863,7 +1863,9 @@ static void GroundPlaceOf(UWorld* World, const FAirBattleState& S, double& Lat, 
 	{
 		return;
 	}
-	for (TActorIterator<ACampaignMapActor> It(World); It; ++It)
+	// (the first map on the table only, as before: an if, not a loop, for the Mac's -Wunreachable-code-loop-increment)
+	TActorIterator<ACampaignMapActor> It(World);
+	if (It)
 	{
 		const FCampaignMapData& Data = It->GetData();
 		if (Data.Regions.IsValidIndex(S.Board.TargetProvince))
@@ -1872,7 +1874,6 @@ static void GroundPlaceOf(UWorld* World, const FAirBattleState& S, double& Lat, 
 			Lat = Data.LatitudeAt(Centre.Y);
 			Lon = Data.LongitudeAt(Centre.X);
 		}
-		return;
 	}
 }
 
