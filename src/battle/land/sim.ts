@@ -254,6 +254,12 @@ export class LandBattle implements BattleSim<LandUnit> {
    * Looks only: nothing in the fight reads them. Numbered -1, -2 and on, so no crater has a wreck's id.
    */
   craters: Zone[] = [];
+  /**
+   * Craters of shells whose drawn round is still in flight (the drawn men's flight, drill.ts shelled; land fix 15 Dec,
+   * HITS-5): each is laid as its shell lands, in the order they land, so the live picture and the battle read whole lay
+   * them alike. With no drill there is no flight and a crater is laid as it is fired. Looks only, as the craters are.
+   */
+  private cratersDue: { x: number; y: number; r: number; until: number; at: number; cal: NonNullable<Zone["cal"]> }[] = [];
   /** The player has been warned that their army is near breaking (ruling 226(3)). */
   private warned: Record<Side, boolean> = { att: false, def: false };
   /** Each army's bar, how near breaking it stands, as last judged: what a withdrawal after contact pays by (b474). */
@@ -3026,7 +3032,16 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (this.cuts.length) this.openCuts();
     this.judge();
     this.tickM = null;
+    if (this.cratersDue.length) this.layCraters();
     this.drill?.step();
+  }
+
+  /** The craters of the shells landed by now (all of them as the battle ends), in the order they land (cratersDue). */
+  private layCraters(): void {
+    const due = this.cratersDue.filter((z) => this.over || z.at <= this.t + 1e-6).sort((a, b) => a.at - b.at);
+    if (!due.length) return;
+    this.cratersDue = this.cratersDue.filter((z) => !due.includes(z));
+    for (const z of due) this.craters.push({ id: -(this.craters.length + 1), kind: 'crater', x: z.x, y: z.y, r: z.r, until: z.until, at: z.at, cal: z.cal });
   }
 
   /**
@@ -3666,7 +3681,9 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (lands !== undefined) ev.t = lands;
     // On the ground it leaves its crater to the end of the fight; on armour, or in the river, none.
     if (!armour && !inRiver(ground)) {
-      this.craters.push({ id: -(this.craters.length + 1), kind: 'crater', x, y, r: CRATER[cal] / 2, until: this.ticket.limit, at: lands ?? at, cal });
+      // (a shell whose drawn round is still in flight leaves its crater as it lands: layCraters)
+      if (lands !== undefined && lands > this.t + 1e-6) this.cratersDue.push({ x, y, r: CRATER[cal] / 2, until: this.ticket.limit, at: lands, cal });
+      else this.craters.push({ id: -(this.craters.length + 1), kind: 'crater', x, y, r: CRATER[cal] / 2, until: this.ticket.limit, at: lands ?? at, cal });
     }
   }
 
