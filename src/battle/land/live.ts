@@ -513,6 +513,11 @@ export function yearOf(t: FieldTicket<LandPlace>): number {
   return m ? Number(m[1]) : 1942;
 }
 
+/** The nations whose tank blocks are drawn as light tanks in every year (CODE-3D-PACIFIC 2-4). */
+const LIGHT_ONLY = ['CHN', 'THA', 'MAN', 'MGL', 'NED', 'HOL'];
+/** The Commonwealth armies drawn with Britain's models. */
+const AS_BRITAIN = ['AUS', 'NZL', 'IND'];
+
 /**
  * A campaign battle's stand-in model for a tank or gun block (release 2, looks only): the 3D game has a Sherman, a Panzer
  * IV, a Tiger, a StuG, a T-34, a light tank and three guns so far, so each nation is drawn with the nearest it has, in
@@ -525,6 +530,10 @@ export function yearOf(t: FieldTicket<LandPlace>): number {
  * already names for her.
  */
 export function standInModel(kind: string, nat: string, year: number, n: number, own = false): string {
+  // (The far side, CODE-3D-PACIFIC 2-4: China, Siam, Manchukuo, Mongolia and the Netherlands fielded light tanks at
+  // most, never Shermans; Australia, New Zealand and India are drawn as Britain is.)
+  if (LIGHT_ONLY.includes(nat)) return kind === 'art' ? 'Howitzer105' : 'LightTank';
+  if (AS_BRITAIN.includes(nat)) nat = 'UK';
   const axis = ['GER', 'ITA', 'JAP', 'HUN', 'ROM', 'BUL', 'FIN'].includes(nat);
   if (own && nat === 'JAP') {
     if (kind === 'art') return 'Gun75';
