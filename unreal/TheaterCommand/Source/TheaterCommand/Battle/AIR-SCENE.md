@@ -2553,3 +2553,42 @@ with what they send (nothing of it is in any recording today, so every golden st
    guns at Pearl Harbor as strings of small red-orange dots rising and fading, no line across the screen; a fighter's
    tracers as short thin bright flicks; far fights as small moving sparks, no standing bar over a ship's deck. Frame
    times at Pearl Harbor against the off run.
+100. **Finer bombers and attack aircraft** (release 2 pass 3, 15 December 2026, branch air3/planes; Brian: "use blender
+   of whatever you need to help improving the graphics to make it look even more realistic"). The four plainest
+   aircraft the game draws were the old plain build's (Tools/build_plane.py): the He 111 (Germany's level bomber in
+   every air battle), the Ju 87 Stuka (the sea battle's coastal dive bombers and the land battle's German strikes), the
+   Il-2 Sturmovik (the land battle's Soviet strikes) and the twin-engined plain bomber (every country's stand-in with no
+   level bomber of its own: the Soviet Union before 1941, France before 1940, Poland, the Netherlands, Romania,
+   Finland, China and the rest). The modeller's newer four (battle-models/air, 21 November) are brought in as models of
+   their own names, as the finer B-17 was (item 60): Content/Models/He111Fine.json, StukaFine.json,
+   SturmovikFine.json and BomberFine.json, by Tools/planes_fine.py (each source file pinned by sha256; `--check` reads
+   the four against every list the game reads), shaded by Tools/plane_shade.py. Mended there, never by hand: the
+   Stuka's coat (the modeller painted her black all over, a night finish; she takes the He 111 file's day RLM 70/71
+   over 65, as the Ju 87B of 1939-41 wore) and her wing crosses (laid half off the main wing over the gap to her
+   "double wing" flaperon; laid again at the same station on the main wing's own chord); the Sturmovik's far shape
+   (her eight RS-82 rockets drawn whole, 7,968 of its 16,050 triangles, now 22-triangle rods). The He 111 and the plain
+   bomber came over as handed. Triangles, near / far: He111Fine 76,017 / 8,962 (today 14,774 / 3,834), StukaFine
+   53,736 / 11,992 (9,882 / 3,210), SturmovikFine 50,046 / 8,258 (9,306 / 2,762), BomberFine 59,660 / 5,032 (13,986 /
+   3,370); past 16 km every aircraft is AirLight's 2,000-triangle light shape as before. Row `flyPlanesFine` ("Finer
+   bombers and attack aircraft"; `-TheaterAirPlanesFine`, `-TheaterAirNoPlanesFine`; shipped ON in Release2Ship.cpp;
+   looks only). On, AAirBattle::PlanesFineRead (beside B17FineRead, as each battle begins; off with a warning if any of
+   the four files is missing) sets the battle's PlanesFineOn and AirShow::SetFinePlanes; ModelFor names the finer file
+   (AirShow::FinePlaneFileOf: "Bomber" and a stand-in "Bomber:SOV" both to "BomberFine", which also draws a stand-in
+   in its nation's paint where today's "Bomber:SOV:SOV" fell to the default look), and its fallback for a bomber with no
+   file is "BomberFine:" + nation, sized to the battle's span as the stand-in always was; AirShow::ShapeOf puts the
+   He 111's, the Stuka's and the plain bomber's engines on their files' sockets (fires, smoke and airscrew discs; spans,
+   lengths and gunners' stations unchanged). At most `-TheaterAirPlanesFineNear=N` (8) of the four's close-up shapes
+   are made a battle, together, apart from the finer B-17's bound (PlanesFineNearRoom, asked through B17FineNearRoom);
+   the rest stay on their far shapes however near: a Kampfgruppe of 27 He 111s is at most 8 x 76,017 + 19 x 8,962 =
+   778,414 triangles (today all 27 could be near, 398,898). The land battle's strikes (LandBattleAir.cpp's AirShapeOf,
+   far forms only, up to eight at once) take the finer files too. Not wired: the sea battle's coastal Stukas
+   (SeaBattle.cpp's ModelName keeps today's Stuka: it has no close-up bound of its own). Their rivet and seam lines take
+   the coat's colour as the finer B-17's (AirUnitColours::LinesTakeCoat). The cloud test:
+   Tools/air_show/air_planes_fine_test.cpp in run.sh (and the walkers of every model file: screws, light, colours,
+   perf, shade). Unreal-only: AirBattle.cpp (PlanesFineRead, PlanesFineNearMost, PlanesFineNearRoom, B17FineNearRoom,
+   ModelFor, ShapeFor, the opening's warm-up, PlaneMesh), AirBattle.h, AirBattleState.h, LandBattleAir.cpp,
+   LandLive.cpp, Release2Ship.cpp. Look for on the Mac: an He 111 raid close to and in formation (`-TheaterAirBattle=`
+   a raid with He 111s, then `-TheaterAirNoPlanesFine`), a 1939 Soviet raid's stand-ins in red stars, a land battle's
+   Stuka and Sturmovik strikes: the panel lines and glazing close to, the Stuka in green over light blue with her wing
+   crosses on the wing, the airscrews turning on their own engines, the engines' fires where the engines are; frame
+   times against the off run.
