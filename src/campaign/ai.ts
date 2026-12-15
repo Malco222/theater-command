@@ -10,6 +10,7 @@ import theatreData from '../../data/campaign/theatres.json';
 import { afloat, airAI, airFleetsOf, fieldRoom, homeCommand, km, rebaseAir, whyNotBase } from './air';
 import { aiProduction, aiTeams, armyWorn, gunsWanted, income } from './economy';
 import { planSet } from './plannow';
+import { staffCallsBack, staffGroups, staffLends, staffPairs, staffRefills, staffRushes } from './staffcards';
 import { civicAI } from './buildings';
 import { keepsStores } from './resources';
 import { aiArsenal, aiFortify, aiProgramme, isCity } from './arsenal';
@@ -288,6 +289,11 @@ export function runAI(g: Game, nat: string): void {
   sailOn(g, nat);
   // (By the book its corps on a station take the record's place and posture for the month first: stations.ts. Nothing with the far side off.)
   bookStations(g, nat);
+  // (Release 2, staffcards.ts 'The staff prepares') A division it lent forward comes home wherever both corps stand
+  // together again out of contact, before anyone moves; then its tank corps in contact with the enemy each take a
+  // division from the infantry beside them. A staff that never lent has nothing to call back; off, none is lent.
+  staffCallsBack(g, nat);
+  staffPairs(g, nat);
   // The engineers go to their work before the staff moves anyone.
   aiEngineers(g, nat);
   campaign(g, nat);
@@ -303,7 +309,12 @@ export function runAI(g: Game, nat: string): void {
   aiRepair(g, nat);
   // Airfields as targets: damaged fields are repaired from the treasury (fieldstate.ts), before new builds.
   aiFieldRepair(g, nat, (x) => allied(g, nat, x));
+  // (Release 2, staffcards.ts 'The staff prepares') The worn corps of its blow are sent their replacements at once,
+  // before new corps are bought; and with the month's orders placed, what it has forming is rushed while the enemy
+  // stands near its capital. Nothing with the switch off, or for the player's country.
+  staffRefills(g, nat);
   aiProduction(g, nat);
+  staffRushes(g, nat);
   // The support teams (release 2): nothing unless they are switched on.
   aiTeams(g, nat);
   aiArsenal(g, nat);
@@ -3274,7 +3285,7 @@ function attacks(g: Game, nat: string, objs: string[], enemies: Set<string>, min
           list.push(c);
         }
       }
-      let best: { score: number; target: Region; corps: Corps[]; battle: boolean; wave?: boolean } | null = null;
+      let best: { score: number; target: Region; corps: Corps[]; battle: boolean; wave?: boolean; groups?: [number, number][] } | null = null;
       for (const [j, avail] of cand) {
         const target = g.regions[j];
         const value = target.vp * 2 + (target.cap ? 8 : 0) + pull[j];
@@ -3308,10 +3319,16 @@ function attacks(g: Game, nat: string, objs: string[], enemies: Set<string>, min
           // Against a line that is dug in and fed the staff asks for longer odds (the grand campaign), and it does
           // not come straight back at a town whose siege has just been raised unless it has much the stronger force.
           let wave = false;
+          let groups: [number, number][] | undefined;
           if (!pick) {
             const sore = g.flags.open === 1 && g.turn - (g.flags[`relieved:${j}`] ?? -99) <= SIEGE.ai.relieved.months ? SIEGE.ai.relieved.odds : 0;
             const need = (oddsFor[target.name] ?? minOdds) + DEFENCE.staff.odds * ready + sore;
+            // (Release 2, staffcards.ts 'The staff prepares') Short of the odds with all the roads carry: corps left with
+            // no room on them send a division forward with a corps of the other arm that has, where that makes the odds.
+            // Only weighed here; the battle groups form as the attack goes in. Null with the switch off.
+            const grouped = odds >= need ? null : staffGroups(g, nat, pool, free, target, need);
             if (odds >= need) pick = pool;
+            else if (grouped) { pick = pool; odds = grouped.odds; groups = grouped.pairs; }
             else {
               // Not at these odds in one blow: in two, if there are the corps for it.
               const two = single || (waved.get(j) ?? 0) >= waves - 1 ? null : twoWaves(g, free, pool, target, need);
@@ -3327,12 +3344,13 @@ function attacks(g: Game, nat: string, objs: string[], enemies: Set<string>, min
           }
           // (A place that needs two waves is a dearer prize than one that falls to one.)
           const score = value + Math.min(odds, 4) - (wave ? 0.5 : 0);
-          if (!best || score > best.score) best = { score, target, corps: pick, battle: true, wave };
+          if (!best || score > best.score) best = { score, target, corps: pick, battle: true, wave, ...(groups ? { groups } : {}) };
         }
       }
       if (!best) break;
       let taken: boolean;
       if (best.battle) {
+        if (best.groups) staffLends(g, nat, best.groups);
         attackWatch.tell?.({ nat, target: best.target, pool: best.corps, sent: true, waves: !!best.wave });
         taken = resolveBattle(g, best.corps, best.target).taken;
         // A slow command does not get a second assault organised in the same month, and some plans allow only one.

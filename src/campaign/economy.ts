@@ -35,6 +35,7 @@ import { atomBill } from './atom';
 import { watchBill } from './watch';
 import { SURPLUS, surplusDue } from './surplus';
 import { formedWith, handDownCancelled, handDownPrice, handDownTaken, vetCancelled } from './unitcards';
+import { staffRaises } from './staffcards';
 import { prizeIncome, prizeOut, prizeRules } from './prizes';
 import { govMul } from './government';
 import { MANPOWER, drawMen, menSpare, ownMen, raisable, returnMen } from './manpower';
@@ -855,7 +856,9 @@ export function aiProduction(g: Game, nat: string): void {
     if (spare < cost * BUDGET.debt.aiMargin) break;
     // Nor does it raise new corps with men its armies in the field are waiting for (the grand campaign).
     if (!men(kind, specOf(g, kind)!.divs)) break;
-    if (!orderCorps(g, nat, kind, at)) break;
+    // (Release 2, staffcards.ts 'The staff prepares') A computer staff raises it round veterans where it has a seasoned
+    // corps standing whole and out of contact: the same corps at the same price. Null with the switch off.
+    if (!(staffRaises(g, nat, kind, at) ?? orderCorps(g, nat, kind, at))) break;
     spare -= cost;
   }
 }

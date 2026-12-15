@@ -11,8 +11,9 @@
 //   premium over the month's drafts, and reach it as the next month opens, ahead of the drafts and over their monthly
 //   limit, as long as its supply line still reaches it; if it does not, the money comes back.
 //
-// All three are the player's own orders (no computer staff uses them), and none moves anything while its switch is
-// off: the fields they set (Build vet, vetXp, vetMen, vetLost, rush, rushPaid; Corps cadreAt, refill) are never set then.
+// All three are the player's own orders (a computer staff gives them only under 'The staff prepares', staffcards.ts),
+// and none moves anything while its switch is off: the fields they set (Build vet, vetXp, vetMen, vetLost, rush,
+// rushPaid; Corps cadreAt, refill) are never set then.
 
 import data from '../../data/campaign/unitcards.json';
 import { EASTERN, headline, onPortStores, weather } from './game';
@@ -76,6 +77,26 @@ export function setRefill(g: Game, on: boolean): boolean {
 /** True where the player may give these orders: the grand campaign's budget, his own country, his own desk. */
 const mine = (g: Game, nat: string): boolean => budgeted(g) && nat === g.human && !!g.nations[nat]?.alive && byHand(g, nat, 'build');
 
+// (Release 2, staffcards.ts 'The staff prepares'; Brian, 15 December 2026 13:54Z "do all 3": the computer opponent plans
+// like a general with what December added.) A computer staff gives four of these orders for its own country while
+// that switch is on: replacements sent at once, a rushed order, a corps raised round veterans, a battle group. They
+// are the player's orders by the player's rules, at the player's prices; only who may give them is wider. The hand
+// is held only while the staff's own rule runs (asStaff), so nobody else's order ever reaches a computer's corps.
+let staffHand: string | null = null;
+/** 'The staff prepares', as set (any month of a grand campaign). */
+export const staffCardsOn = (g: Game): boolean => g.flags.open === 1 && g.flags.staffCards === 1;
+/** For the measuring harness alone: the only staffs that give these orders (null, as the game leaves it: every computer staff). */
+export const staffOnly: { nats: Set<string> | null } = { nats: null };
+/** Runs a computer staff's own orders from the cards: for its own country, never the player's, and only with the switch on. */
+export function asStaff<T>(g: Game, nat: string, run: () => T): T | null {
+  if (!staffCardsOn(g) || nat === g.human || !g.nations[nat]?.alive || (staffOnly.nats && !staffOnly.nats.has(nat))) return null;
+  const was = staffHand;
+  staffHand = nat;
+  try { return run(); } finally { staffHand = was; }
+}
+/** True where these orders may be given for this country now: by the player at his own desk, or by its staff in its own rule. */
+const mayOrder = (g: Game, nat: string): boolean => mine(g, nat) || (staffHand === nat && nat !== g.human && budgeted(g) && !!g.nations[nat]?.alive);
+
 /** True where its own supply line reaches a corps: what the drafts need (game.ts, the month's drafts). */
 export const draftsReach = (g: Game, c: Corps): boolean => c.supplied && !onPortStores(g, c) && !shutIn(g, c) && !inPocket(g, c);
 
@@ -89,14 +110,14 @@ function couldGive(g: Game, c: Corps): boolean {
 /** The months before a corps may give men again (0: it may now). */
 export const cadreWait = (g: Game, c: Corps): number => (c.cadreAt === undefined ? 0 : Math.max(0, c.cadreAt + CADRE.every - g.turn));
 
-/** The corps of this country that could give men to a new corps now, the most experienced first. */
-export function cadreDonors(g: Game, nat: string): Corps[] {
-  return g.corps.filter((c) => c.nat === nat && couldGive(g, c) && cadreWait(g, c) === 0).sort((a, b) => b.xp - a.xp || a.id - b.id);
+/** The corps of this country that could give men to a new corps now, the most experienced first ('ok': only these, a staff's own choice). */
+export function cadreDonors(g: Game, nat: string, ok?: (c: Corps) => boolean): Corps[] {
+  return g.corps.filter((c) => c.nat === nat && couldGive(g, c) && cadreWait(g, c) === 0 && (!ok || ok(c))).sort((a, b) => b.xp - a.xp || a.id - b.id);
 }
 
 /** What raising this kind round veterans would mean: the corps that gives, what the new one forms with, what the old one loses. */
-export function vetTerms(g: Game, nat: string, kind: Kind, region: number): { donor: Corps; xp: number; men: number; lost: number } | null {
-  const donor = cadreDonors(g, nat)[0];
+export function vetTerms(g: Game, nat: string, kind: Kind, region: number, ok?: (c: Corps) => boolean): { donor: Corps; xp: number; men: number; lost: number } | null {
+  const donor = cadreDonors(g, nat, ok)[0];
   if (!donor) return null;
   const base = raisedXp(g, nat) + campXp(g, region);
   return { donor, xp: base + CADRE.share * Math.max(0, donor.xp - base), men: CADRE.str * donor.divs, lost: CADRE.xp };
@@ -105,7 +126,7 @@ export function vetTerms(g: Game, nat: string, kind: Kind, region: number): { do
 /** Why no corps of this kind can be raised round veterans now, apart from money and a place; null when it can. */
 export function whyNoVet(g: Game, nat: string, kind: Kind): string | null {
   if (!vetCadresOn(g)) return 'Veteran cadres are switched off in Options.';
-  if (!mine(g, nat)) return 'Only your own corps can be raised round veterans.';
+  if (!mayOrder(g, nat)) return 'Only your own corps can be raised round veterans.';
   if (isTeam({ kind })) return 'A support team is trained apart: it is not raised round a cadre.';
   if (cadreDonors(g, nat).length) return null;
   const near = g.corps.filter((c) => c.nat === nat && couldGive(g, c)).sort((a, b) => cadreWait(g, a) - cadreWait(g, b))[0];
@@ -117,9 +138,9 @@ export function whyNoVet(g: Game, nat: string, kind: Kind): string | null {
  * Orders a corps raised round veterans: a new corps as any other (economy.ts orderCorps: the price, the place, the
  * reserve), and the most experienced corps that can spare men gives them now.
  */
-export function orderVetCorps(g: Game, nat: string, kind: Kind, region: number, sized?: { divs: number; cost: number; months: number }): Build | null {
+export function orderVetCorps(g: Game, nat: string, kind: Kind, region: number, sized?: { divs: number; cost: number; months: number }, ok?: (c: Corps) => boolean): Build | null {
   if (whyNoVet(g, nat, kind) !== null) return null;
-  const t = vetTerms(g, nat, kind, region);
+  const t = vetTerms(g, nat, kind, region, ok);
   if (!t) return null;
   const b = orderCorps(g, nat, kind, region, undefined, sized);
   if (!b) return null;
@@ -165,7 +186,7 @@ export const rushLeft = (g: Game, b: Build): number => Math.max(0, Math.min(Math
 /** Why this order cannot be rushed now; null when it can. */
 export function whyNoRush(g: Game, nat: string, b: Build): string | null {
   if (!rushOn(g)) return 'Rush orders are switched off in Options.';
-  if (!mine(g, nat)) return 'Only your own orders can be rushed.';
+  if (!mayOrder(g, nat)) return 'Only your own orders can be rushed.';
   if (b.what !== 'corps') return 'Only a corps that is forming can be rushed.';
   if (b.surplus !== undefined) return 'It comes from abroad, on the seller\'s time.';
   if (b.eta - g.turn <= 1) return 'It finishes forming next month already.';
@@ -225,7 +246,7 @@ export function refillTerms(g: Game, c: Corps): { men: number; price: number } {
 /** Why a corps cannot be sent replacements now; null when it can. (Already sent: the order can be taken back.) */
 export function whyNoRefill(g: Game, c: Corps): string | null {
   if (!refillOn(g)) return 'Refill from the card is switched off in Options.';
-  if (c.dead || !mine(g, c.nat)) return 'Only your own corps can be sent replacements.';
+  if (c.dead || !mayOrder(g, c.nat)) return 'Only your own corps can be sent replacements.';
   if (c.refill) return 'Its replacements are on their way: they reach it as the next month opens.';
   if (c.vol) return 'A volunteer legion takes its men from its own country.';
   if (!draftsReach(g, c)) return 'It is cut off: no replacements can reach it until its supply line is open again.';
@@ -726,7 +747,7 @@ export const DIV_WORDS: Record<string, string> = { inf: 'infantry', mtn: 'mounta
 
 /** Why this corps cannot be part of a battle group now, apart from the other corps; null where it can. */
 function whyNotGrouped(g: Game, c: Corps): string | null {
-  if (c.dead || !mine(g, c.nat)) return 'Only your own corps make battle groups.';
+  if (c.dead || !mayOrder(g, c.nat)) return 'Only your own corps make battle groups.';
   if (!TANKS.has(c.kind) && !FOOT_ARMS.has(c.kind)) return 'A battle group is tanks with men on foot.';
   if (c.retrain) return 'It is retraining.';
   if (c.school) return 'It is at the battle schools this month.';
@@ -774,6 +795,19 @@ export function orderLend(g: Game, id: number, toId: number): string | null {
   noteCorps(g, c, 'lentdiv', c.reg, to.id);
   noteCorps(g, to, 'gotdiv', to.reg, c.id);
   return null;
+}
+
+/**
+ * (Release 2, staffcards.ts) A lend as a staff weighs it before it gives the order: the two corps set as orderLend sets
+ * them, with no word in either's record, so the battle card can be read with the battle group formed. Returns what
+ * takes it back exactly (nothing but these fields is touched), or null where the order could not be given.
+ */
+export function lendOnTrial(g: Game, c: Corps, to: Corps): (() => void) | null {
+  if (whyNoLend(g, c, to) !== null) return null;
+  c.divs -= 1;
+  c.lending = to.id;
+  to.lent = { from: c.id, kind: c.kind, rel: c.str / Math.max(0.05, to.str), xp: c.xp, turn: g.turn, name: '' };
+  return () => { c.divs += 1; delete c.lending; delete to.lent; };
 }
 
 /** The lent division's strength now: it shares its battle group's losses and drafts. */
