@@ -113,8 +113,8 @@
     "apart": 15
   },
   "hulls": {
-    "_about": "Hulls apart (AI-2): no tank, half-track, lorry, car or gun is drawn inside another. Each is a box its model's length by its width, metres (measured from the 3D game's own models; 'tank', 'lorry' and 'gun' where the model is not named), 'pad' more each way. A vehicle on the move steers round one standing in her way (by at most 'steer' radians), slows behind one going her way ahead of her, and halts short of one standing on her place; and after each step any two still touching are pushed apart (a wreck never moves). Each tank's own place in her block stands at least tanks.apart metres from her mates' (the rules' wreck places, moved apart where two lie closer). Looks only.",
-    "pad": 0.3, "look": 3, "clear": 1.2, "steer": 0.9,
+    "_about": "Hulls apart (AI-2): no tank, half-track, lorry, car or gun is drawn inside another. Each is a box its model's length by its width, metres (measured from the 3D game's own models; 'tank', 'lorry' and 'gun' where the model is not named), 'pad' more each way. A vehicle on the move steers round one standing in her way (by at most 'steer' radians), slows behind one going her way ahead of her, and halts short of one standing on her place; and after each step any two still touching are pushed apart, no one further than 'most' metres a step (a wreck never moves). Each tank's own place in her block stands at least tanks.apart metres from her mates' (the rules' wreck places, moved apart where two lie closer). Looks only.",
+    "pad": 0.3, "look": 3, "clear": 1.2, "steer": 0.9, "most": 0.6,
     "tank": [6.4, 3.3], "lorry": [6.2, 2.3], "gun": [4.6, 2.0],
     "models": {
       "Sherman": [5.9, 2.8], "PanzerIV": [5.9, 3.3], "Tiger": [6.3, 3.6], "T34": [6.1, 3.0], "T34-85": [6.1, 3.0], "Panther": [6.9, 3.35], "KV1": [6.75, 3.35], "KV1Cast": [6.75, 3.35],

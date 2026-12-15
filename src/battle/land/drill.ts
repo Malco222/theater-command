@@ -441,7 +441,7 @@ const DR = data as unknown as {
     bound: { rush: [number, number]; rest: [number, number]; cover: [number, number] };
     duel: { first: number; after: number; range: [number, number][] };
   };
-  hulls: { pad: number; look: number; clear: number; steer: number; tank: [number, number]; lorry: [number, number]; gun: [number, number]; models: Record<string, [number, number]> };
+  hulls: { pad: number; look: number; clear: number; steer: number; most: number; tank: [number, number]; lorry: [number, number]; gun: [number, number]; models: Record<string, [number, number]> };
   life: {
     rush: { spread: number; wave: number; len: [number, number]; roll: number; knee: number; sprint: number; upright: number };
     drift: { across: number; along: number; every: [number, number] };
@@ -2022,8 +2022,8 @@ export class Drill {
       if (along - ra > look) continue;
       const room = hw + rc + H.clear;
       if (Math.abs(across) >= room) continue;
-      // (going her way ahead of her: she keeps behind)
-      const goes = !o.fixed && (om.went ?? 0) > 0.5 && Math.cos(wrap((om.pose === 'reverse' ? om.face + Math.PI : om.face) - way)) > 0.7;
+      // (going her way ahead of her, near as fast as she would: she keeps behind; a slower one she goes round)
+      const goes = !o.fixed && (om.went ?? 0) > Math.max(0.5, 0.8 * m.v) && Math.cos(wrap((om.pose === 'reverse' ? om.face + Math.PI : om.face) - way)) > 0.7;
       // (standing on her place, or going her way: she keeps short of it)
       if (goes || (Math.abs(d - along) < ra + hl && Math.abs(across) < rc + hw)) {
         const gap = along - ra - hl - (goes ? 1.5 : 0.5);
@@ -2049,9 +2049,13 @@ export class Drill {
     const g = this.hullsNow(), f = this.b.field;
     this.hullGrid = null;
     if (!g) return;
-    const weight = (h: Hull): number => (h.fixed ? 0 : (h.m.went ?? 0) > 0.3 ? 3 : 1);
-    const move = (h: Hull, dx: number, dy: number): void => {
-      const m = h.m, x0 = m.x, y0 = m.y;
+    // (no vehicle is pushed further than DR.hulls.most a step: a deep overlap comes apart over a few steps, never at a jump)
+    const weight = (h: Hull): number => (h.fixed ? 0 : (h.m.went ?? 0) > 0.3 ? 3 : 1), pushed = new Map<Man, number>();
+    const move = (h: Hull, dx0: number, dy0: number): void => {
+      const m = h.m, x0 = m.x, y0 = m.y, was = pushed.get(m) ?? 0, d0 = Math.hypot(dx0, dy0), k = d0 > 1e-9 ? Math.min(1, Math.max(0, DR.hulls.most - was) / d0) : 0;
+      if (k <= 0) return;
+      const dx = dx0 * k, dy = dy0 * k;
+      pushed.set(m, was + d0 * k);
       m.x = clamp(m.x + dx, 1, f.w - 1);
       m.y = m.y < 0 || m.y > f.h ? m.y + dy : clamp(m.y + dy, 1, f.h - 1);
       const ddx = m.x - x0, ddy = m.y - y0;
