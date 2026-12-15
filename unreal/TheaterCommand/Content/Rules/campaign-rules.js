@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 20663801 2026-12-15. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 750bbdce 2026-12-15. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -20918,6 +20918,7 @@
     const a = theOf(name);
     return a ? `${head ? "The" : "the"} ${name}` : name;
   };
+  var hasOf = (name) => pluralName(name) ? "have" : "has";
   var NUMBER = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
   var numberWord = (n) => NUMBER[n] ?? String(n);
   var join = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
@@ -21061,7 +21062,7 @@
     rowDone(g2, i);
     if (!row2 || !g2.human || row2[1] !== g2.human) return null;
     const verb2 = bySea ? "landed at" : "arrived in";
-    const head = `${named(c.name, true)} has ${verb2} ${reg.name}${held3 && !own ? ", now in friendly hands" : ""}`;
+    const head = `${named(c.name, true)} ${hasOf(c.name)} ${verb2} ${reg.name}${held3 && !own ? ", now in friendly hands" : ""}`;
     if (own) {
       const from2 = fromOf(row2);
       const { front } = holdsNow(g2, row2[1], from2, reg.id, i);
@@ -21077,7 +21078,7 @@
   function drawnLine(g2, i, skipped, c, reg, bySea) {
     const row2 = ROWS()[i];
     if (!row2 || g2.flags.fromWait !== 1 || !g2.human || row2[1] !== g2.human || !skipped.length || skipped.some((x) => x.nat !== g2.human)) return null;
-    const head = `${named(c.name, true)} has ${bySea ? "landed at" : "arrived in"} ${reg.name}`;
+    const head = `${named(c.name, true)} ${hasOf(c.name)} ${bySea ? "landed at" : "arrived in"} ${reg.name}`;
     if (skipped.length === 1) {
       const tail = `without your ${skipped[0].name}, which is at the front in ${placeOf(g2, skipped[0])} and stays a corps of its own.`;
       return { alone: `${head} ${tail}`, after: `The arrival is formed ${tail}` };
@@ -21089,7 +21090,7 @@
     rowDone(g2, i);
     if (!row2 || !g2.human || row2[1] !== g2.human || !was) return null;
     const tail = formedTail(was, row2[2]);
-    return tail ? { alone: `${named(row2[2], true)} has joined ${named(joined3)} in ${place3}, ${tail}`, after: `The arrival is ${tail}` } : null;
+    return tail ? { alone: `${named(row2[2], true)} ${hasOf(row2[2])} joined ${named(joined3)} in ${place3}, ${tail}`, after: `The arrival is ${tail}` } : null;
   }
   function notFormedLine(g2, i, place3) {
     const row2 = ROWS()[i];
@@ -58317,7 +58318,7 @@
     const n = Math.round(cut2 * 100);
     return shipRule(g2, "dc") ? `should lose ${n > 0 ? `about ${n}%` : "almost none"}` : `could lose up to ${n}%`;
   }
-  function placeOf4(g2, kind, target, viewer = null) {
+  function placeOf4(g2, kind, target, viewer = null, bare = false) {
     if (kind === "strike") return g2.seas[target] ? seaWhat(g2.seas[target].name) : "the sea";
     if (kind === "fleet") {
       const t = g2.fleets.find((x) => x.id === target);
@@ -58326,10 +58327,10 @@
     }
     if (kind === "harbour") {
       const p = g2.regions[target]?.name ?? "";
-      return /\bHarbou?r$/.test(p) ? p : `the harbour of ${placeName2(p)}`;
+      return /\bHarbou?r$/.test(p) ? p : `the harbour of ${bare ? p : placeName2(p)}`;
     }
-    if (kind === "town") return g2.regions[target] ? `the defences of ${placeName2(townName(g2.regions[target]))}` : "";
-    if (kind === "airfield") return g2.regions[target] ? `the airfield at ${placeName2(g2.regions[target].name)}` : "";
+    if (kind === "town") return g2.regions[target] ? `the defences of ${bare ? townName(g2.regions[target]) : placeName2(townName(g2.regions[target]))}` : "";
+    if (kind === "airfield") return g2.regions[target] ? `the airfield at ${bare ? g2.regions[target].name : placeName2(g2.regions[target].name)}` : "";
     return g2.regions[target]?.name ?? "";
   }
   var kindFlown = (m) => m === "strike" || m === "fleet" || m === "harbour" || m === "town" || m === "airfield" ? m : "bomb";
@@ -58928,8 +58929,10 @@
     }
     if (weatherOn(g2)) {
       const z = skyZone(g2, kind, target);
-      const shipped = skyRaidLine(g2, z, place3);
-      const line = shipped && cityDefences(g2) ? shipped.replace(`over ${place3}`, () => `over ${theWords(place3, "over ")}`) : shipped;
+      const on2 = cityDefences(g2);
+      const phrase = on2 ? placeOf4(g2, kind, target, nat, true) : place3;
+      const shipped = skyRaidLine(g2, z, phrase);
+      const line = shipped && on2 ? shipped.replace(`over ${phrase}`, () => `over ${theWords(phrase, "over ")}`) : shipped;
       if (line) plan.sky = line;
       if (skyOf(g2, z) === "closed") {
         plan.why = `Closed sky this month: nothing flies over ${zoneName(z)}.`;
