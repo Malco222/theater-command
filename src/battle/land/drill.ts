@@ -1013,6 +1013,17 @@ export class Drill {
     this.byBook = opts.book ?? (this.platoons || this.life);
     this.scale = opts.scale !== undefined && Number.isFinite(opts.scale) && opts.scale > 0 ? opts.scale : null;
     for (const u of b.units) { this.squads.set(u.id, this.make(u)); this.addMech(u); this.addEscorts(u); }
+    this.layApart();
+  }
+
+  /**
+   * As the field is laid (and a block laid afresh in the setup step), its vehicles stand apart from the first frame
+   * (TESTS-1: two blocks' lorries laid on one spot sat in one another the first half second): the hulls pass, with no
+   * cap a step, till none touch.
+   */
+  private layApart(): void {
+    for (let i = 0; i < 8; i++) this.hullsApart(Infinity);
+    this.hullGrid = null;
   }
 
   /** A block placed in the setup step (release 2) before the clock starts: its men drawn up afresh where it now stands. */
@@ -1021,6 +1032,7 @@ export class Drill {
     this.squads.set(u.id, this.make(u));
     this.addMech(u);
     this.addEscorts(u);
+    this.layApart();
   }
 
   /** A block come onto the field after the drill was made (a corps from next door, release 2): its men drawn where it walks on. */
@@ -2096,14 +2108,14 @@ export class Drill {
    * After each step, any two vehicles still touching are pushed apart, by the least way (the one on the move the more, a
    * wreck never): a still one's place goes with her, and the men seated in a lorry with her.
    */
-  private hullsApart(): void {
+  private hullsApart(most = DR.hulls.most): void {
     const g = this.hullsNow(), f = this.b.field;
     this.hullGrid = null;
     if (!g) return;
     // (no vehicle is pushed further than DR.hulls.most a step: a deep overlap comes apart over a few steps, never at a jump)
     const weight = (h: Hull): number => (h.fixed ? 0 : (h.m.went ?? 0) > 0.3 ? 3 : 1), pushed = new Map<Man, number>();
     const move = (h: Hull, dx0: number, dy0: number): void => {
-      const m = h.m, x0 = m.x, y0 = m.y, was = pushed.get(m) ?? 0, d0 = Math.hypot(dx0, dy0), k = d0 > 1e-9 ? Math.min(1, Math.max(0, DR.hulls.most - was) / d0) : 0;
+      const m = h.m, x0 = m.x, y0 = m.y, was = pushed.get(m) ?? 0, d0 = Math.hypot(dx0, dy0), k = d0 > 1e-9 ? Math.min(1, Math.max(0, most - was) / d0) : 0;
       if (k <= 0) return;
       const dx = dx0 * k, dy = dy0 * k;
       pushed.set(m, was + d0 * k);
