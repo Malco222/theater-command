@@ -420,6 +420,10 @@ struct FOpening
 	// and how to go on with it (each map keeps its own wars); or, after CONTINUE was pressed and could not continue,
 	// why. Empty where there is nothing to say.
 	FText ContinueNote;
+	// (The front door's mends, 15 December 2026.) ContinueNote is why CONTINUE could not continue: it stays on the
+	// screen, whatever refreshes it, until CONTINUE is pressed again, a war is begun, or the map row under OPTIONS says
+	// what to do next instead.
+	bool bContinueRefused = false;
 	// How hard the war is to be: the levels, easiest first, and the one chosen.
 	TArray<FGrandLevel> Levels;
 	int32 LevelIndex = INDEX_NONE;
@@ -1844,6 +1848,13 @@ private:
 
 	void RefreshOpening(bool bShow);
 	void EnterCampaign();
+	/**
+	 * (The front door's mends, one season for the whole world.) Each frame on the whole-world map: how much of the
+	 * southern season the table's one light takes, by how far south of the equator the camera looks (none north of
+	 * it, all from 20 S), told to the room (ACampaignEnvironment::SetSouthShare). Nothing on any other map.
+	 */
+	void LookSouthLight();
+	float SouthLightShare = 0.0f; // (what the room was last told)
 	class ACampaignGameMode* GetMode() const;
 	const FReachRegion* FindReach(int32 RegionId) const;
 

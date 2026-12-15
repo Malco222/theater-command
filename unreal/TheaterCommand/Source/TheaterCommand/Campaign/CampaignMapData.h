@@ -111,15 +111,16 @@ public:
 	/**
 	 * (The front door.) The one answer to "which map is laid", the same for the whole run: see FChartChoice. The wish
 	 * is read in this order. In a development build, -TheaterFar beside -TheaterWorld is the whole world, as it was.
-	 * Then the player's kept choice (OPTIONS, "The map: the whole world"), which a run that takes pictures leaves
-	 * alone so that its pictures come out the same every time. Then, where nothing is kept, the game's own default
-	 * (off today), with data/campaign/stage.json "far" beside -TheaterWorld honoured as it always was.
+	 * Then the player's kept choice (OPTIONS, "The map: the whole world"), which a test run (IsTestRun) leaves
+	 * alone so that its pictures and steps come out the same every time. Then, where nothing is kept, the game's own default
+	 * (the release 2 ship list's row "far", off today), with data/campaign/stage.json "far" beside -TheaterWorld
+	 * honoured as it always was.
 	 */
 	static const FChartChoice& ChartChoice();
 	/** What the player has kept under OPTIONS for the next start: true for the whole world. Where he has kept nothing, what a start lays untold. */
 	static bool ChartKept();
 	/**
-	 * Keeps the player's choice in a small file of its own, Saved/Campaign/chart.json. A run that takes pictures keeps
+	 * Keeps the player's choice in a small file of its own, Saved/Campaign/chart.json. A test run (IsTestRun) keeps
 	 * it for the run alone. False where the file could not be written: the choice is then not taken at all, so that
 	 * the OPTIONS row never says ON for a next start that would lay the other map.
 	 */
@@ -128,6 +129,13 @@ public:
 	static bool ChartKeepRefused();
 	/** Whether the whole world's chart (world-whole.json) is in this build. Without it the whole world cannot be laid. */
 	static bool HasWholeChart();
+	/**
+	 * A test run, as OPTIONS counts one: a run that takes pictures (-TheaterShots=), plays a step file (-TheaterSteps=),
+	 * keeps the options (-TheaterKeepOptions) or shows the held rows (-TheaterR2Rows). It never reads or writes the
+	 * player's kept choice of map (chart.json), so it lays the map its launch words ask for (and the ship list's
+	 * default), and lays the whole world, and opens campaign-whole.json, only where they ask for it.
+	 */
+	static bool IsTestRun();
 
 	bool IsLoaded() const { return bLoaded; }
 

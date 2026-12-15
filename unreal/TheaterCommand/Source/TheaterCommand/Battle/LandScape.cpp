@@ -308,7 +308,11 @@ namespace LandScape
 			W = Smooth(35.0, 45.0, Lat) * (Lon < -96.5 ? 0.85 : 1.0) + (F.Terrain == "mountain" ? 0.3 : F.Terrain == "hills" ? 0.1 : 0.0);
 		// (the dry plains: Manchuria's long hard winter; the North China plain's dry and mostly bare; none in India)
 		if (L == Look::Plain) W = (Lon < 95.0 ? 0.0 : Smooth(37.0, 47.0, Lat)) + (F.Terrain == "mountain" ? 0.3 : F.Terrain == "hills" ? 0.1 : 0.0);
-		const int M = F.Month;
+		// (The front door's mends, one season for the whole world: south of the equator the winter is its own, June to
+		// August, and as hard as its latitude makes it: none on the lowlands of Australia, South Africa, the Plate or New
+		// Zealand, southern Patagonia's and Tierra del Fuego's real; mountains harder, as in the north. North of it, as before.)
+		if (Lat < 0.0) W = Smooth(42.0, 54.0, -Lat) + (F.Terrain == "mountain" ? 0.3 : F.Terrain == "hills" ? 0.1 : 0.0);
+		const int M = Lat < 0.0 && F.Month >= 1 && F.Month <= 12 ? (F.Month + 5) % 12 + 1 : F.Month;
 		const double ByMonth = (M == 12 || M == 1 || M == 2) ? 1.0 : (M == 11 || M == 3) ? (W > 0.85 ? 0.9 : 0.5) : (M == 10 || M == 4) ? (W > 0.95 ? 0.4 : 0.0) : 0.0;
 		const double Cold = W * ByMonth;
 		if (Cold < 0.35) return 0.0;

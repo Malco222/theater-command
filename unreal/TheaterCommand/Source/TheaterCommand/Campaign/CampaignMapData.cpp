@@ -4,6 +4,7 @@
 #include "Misc/Parse.h"
 #include "TheaterCommand.h"
 #include "Campaign/TheaterSpeed.h"
+#include "Release2Ship.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "HAL/FileManager.h"
@@ -94,22 +95,19 @@ FString FCampaignMapData::ResolveDataFile(const FString& FileName, const FString
 namespace
 {
 	/**
-	 * Whether a player who has chosen nothing gets the whole world. Off today. Release 2's ship list turns it on once
-	 * the whole world has passed the Mac and the art director; until then the whole world is the player's own choice
-	 * under OPTIONS ("The map: the whole world").
+	 * Whether a player who has chosen nothing gets the whole world: the release 2 ship list's row "far"
+	 * (Release2Ship.cpp), the one switch for it. Off today. The ship list turns it on once the whole world has passed
+	 * the Mac and the art director; until then the whole world is the player's own choice under OPTIONS ("The map: the
+	 * whole world"), which wins either way. -TheaterR2Off and -TheaterR2Without=far hold it back for a run.
 	 *
-	 * This constant is the switch to turn for that, and data/campaign/stage.json is not: stage.json is read where the
-	 * game's own files lie beside it, which a packaged game has not, and a player who switched the row OFF would then
-	 * be told nothing while the rules played the whole world over a smaller table (the screen would say they do not
-	 * agree, and no war could be begun).
+	 * That row is the switch to turn for it, and data/campaign/stage.json is not: stage.json is read where the game's
+	 * own files lie beside it, which a packaged game has not, and a player who switched the row OFF would then be told
+	 * nothing while the rules played the whole world over a smaller table (the screen would say they do not agree, and
+	 * no war could be begun).
 	 */
-	const bool bWholeWorldByDefault = false;
-
-	/** A run that takes pictures ("-TheaterShots="). It leaves the player's kept choice alone, as it keeps its own options and its own campaign. */
-	bool TakesPictures()
+	bool WholeWorldByDefault()
 	{
-		FString Shots;
-		return FParse::Value(FCommandLine::Get(), TEXT("TheaterShots="), Shots, false);
+		return Release2Ship::Ships(Release2Ship::EKind::Option, TEXT("wholeworld"));
 	}
 
 	/** The player's kept choice of map: a small file of its own beside the options, as the month at sea's is (subscene.json). */
@@ -160,14 +158,14 @@ namespace
 #endif
 		// Last, where the player has kept nothing: the game's own default, and stage.json "far" beside -TheaterWorld
 		// as it always was.
-		KeptWhole() = bWholeWorldByDefault || (Wish.bWideAsked && Wish.bStageFar);
-		// Between them, the player's kept choice. (A run that takes pictures starts from the choice as it comes, whatever
-		// he has kept, so that its pictures are the same every time.)
+		KeptWhole() = WholeWorldByDefault() || (Wish.bWideAsked && Wish.bStageFar);
+		// Between them, the player's kept choice. (A test run, IsTestRun, starts from the choice as it comes, whatever he
+		// has kept, so that its pictures and steps are the same every time and lay the map their launch words ask for.)
 		const FString Kept = ChartFile();
 		TSharedPtr<FJsonObject> Object;
 		FString Ignored;
 		bool bChosen = false;
-		if (!TakesPictures() && FPaths::FileExists(Kept) && ReadJsonFile(Kept, Object, Ignored) && Object->TryGetBoolField(TEXT("whole"), bChosen))
+		if (!FCampaignMapData::IsTestRun() && FPaths::FileExists(Kept) && ReadJsonFile(Kept, Object, Ignored) && Object->TryGetBoolField(TEXT("whole"), bChosen))
 		{
 			KeptWhole() = bChosen;
 		}
@@ -197,10 +195,10 @@ bool FCampaignMapData::ChartKept()
 bool FCampaignMapData::KeepChart(bool bWhole)
 {
 	TheChart(); // (the wish is made first, from what was kept before this press)
-	if (TakesPictures())
+	if (IsTestRun())
 	{
 		KeptWhole() = bWhole;
-		return true; // (the player's file is his: a run that takes pictures remembers the press for the run alone)
+		return true; // (the player's file is his: a test run remembers the press for the run alone)
 	}
 	// The choice is the file: where it could not be written, it is not taken, so that the row never says ON for a next
 	// start that would lay the other map.
@@ -213,6 +211,15 @@ bool FCampaignMapData::KeepChart(bool bWhole)
 	KeepRefused() = false;
 	KeptWhole() = bWhole;
 	return true;
+}
+
+bool FCampaignMapData::IsTestRun()
+{
+	// (The same runs GetOptions counts as a test run when it lays the ship list's held rows, CampaignPlayerController.cpp.)
+	const TCHAR* const Line = FCommandLine::Get();
+	FString Run;
+	return FParse::Value(Line, TEXT("TheaterShots="), Run, false) || FParse::Value(Line, TEXT("TheaterSteps="), Run, false)
+		|| FParse::Param(Line, TEXT("TheaterKeepOptions")) || FParse::Param(Line, TEXT("TheaterR2Rows"));
 }
 
 bool FCampaignMapData::ChartKeepRefused()

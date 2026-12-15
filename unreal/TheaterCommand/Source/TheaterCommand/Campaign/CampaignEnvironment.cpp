@@ -283,6 +283,31 @@ void ACampaignEnvironment::SetSeason(float Winter, float Summer)
 	ApplyLight();
 }
 
+void ACampaignEnvironment::SetSouthSeason(float Winter, float Summer)
+{
+	SouthWinter = Winter;
+	SouthSummer = Summer;
+	if (SouthShare > 0.0f)
+	{
+		ApplyLight(); // (only where the light takes any of it: north of the equator nothing changes)
+	}
+}
+
+void ACampaignEnvironment::SetSouthShare(float Share)
+{
+	const float Wanted = FMath::Clamp(Share, 0.0f, 1.0f);
+	if (Wanted == SouthShare)
+	{
+		return;
+	}
+	SouthShare = Wanted;
+	// (only the room's lights take the season: LightRoom, as ApplyLight lays it, and not under the old look)
+	if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterOldLook")))
+	{
+		LightRoom();
+	}
+}
+
 int32 ACampaignEnvironment::NextTimeKeeping()
 {
 	TimeKeeping = (TimeKeeping + 1) % 3;
@@ -376,10 +401,14 @@ void ACampaignEnvironment::LightRoom()
 	// The lamp is warm at 4900 K: winter takes it toward a cold white and takes a little off it; summer warms it.
 	// At night the lamp is all there is: warmer and a little lower, with the cool light of the windows gone,
 	// so the table stands in a pool of lamplight and the shadows deepen.
-	const float DayWarmth = 4900.0f + 1300.0f * SeasonWinter - 250.0f * SeasonSummer, DayKey = 7.0f - 0.9f * SeasonWinter + 0.3f * SeasonSummer, DayFill = 0.75f + 0.25f * SeasonWinter;
+	// (The front door's mends: on the whole world the light takes the southern season as the camera looks south of the
+	// equator, SouthShare. At 0, everywhere else, it is the north's season exactly, as before.)
+	const float Winter = SouthShare > 0.0f ? FMath::Lerp(SeasonWinter, SouthWinter, SouthShare) : SeasonWinter;
+	const float Summer = SouthShare > 0.0f ? FMath::Lerp(SeasonSummer, SouthSummer, SouthShare) : SeasonSummer;
+	const float DayWarmth = 4900.0f + 1300.0f * Winter - 250.0f * Summer, DayKey = 7.0f - 0.9f * Winter + 0.3f * Summer, DayFill = 0.75f + 0.25f * Winter;
 	if (bLamplight)
 	{
-		KeyLight->SetTemperature(4900.0f + 1300.0f * SeasonWinter * (1.0f - Night) - 250.0f * SeasonSummer - 900.0f * Night);
+		KeyLight->SetTemperature(4900.0f + 1300.0f * Winter * (1.0f - Night) - 250.0f * Summer - 900.0f * Night);
 		KeyLight->SetIntensity(DayKey * (1.0f - 0.2f * Night));
 		KeyLight->SetLightColor(FLinearColor::White);
 		FillLight->SetIntensity(DayFill * (1.0f - 0.72f * Night));

@@ -572,6 +572,14 @@ bool ACampaignGameMode::FitsTable(const FString& Text, FString& Why, FString* Ou
 	}
 	if (!Peeked.bFits)
 	{
+		// (The front door's mends.) The rules' sentence for a war of Europe and the Americas tells him to switch the map
+		// row OFF. That lays Europe with the Americas only in a run started with -TheaterWorld: in any other, OFF lays
+		// Europe alone, where such a war cannot be continued either, so the game says so in place of sending him round.
+		if (Peeked.Chart == TEXT("americas") && !Laid.bWideAsked)
+		{
+			Why = TEXT("This war was saved on the map of Europe and the Americas, which this game does not lay, so it cannot be continued here.");
+			return false;
+		}
 		Why = Peeked.Why.IsEmpty() ? FString(TEXT("That saved war could not be read.")) : Peeked.Why;
 		return false;
 	}
