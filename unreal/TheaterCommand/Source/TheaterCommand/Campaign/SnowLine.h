@@ -135,17 +135,35 @@ namespace TheaterSnowLine
 	}
 
 	/**
-	 * How deep the snow lies (0 to 1) east of the Urals on the whole world, at map (X, Y), with the table's ragged
-	 * edge (its noise, in map units) and the winter this hard. The same soft edge as Europe's: full 170 units north of
-	 * the line, none 60 south of it.
+	 * (Item 4-2, one season for the whole world.) The southern winter's own snow line (map y), coming up from the south
+	 * as that winter hardens: about 47 S in its deepest (southern Patagonia, Tierra del Fuego, the far south of New
+	 * Zealand), off the map's southern edge (56 S) in a mild one. SouthHard is how hard the winter is south of the
+	 * equator this month: the north's of six months on.
 	 */
-	inline double FarLying(double X, double Y, double Ragged, double Hard)
+	inline constexpr double SouthDeepLat = -47.0;
+	inline double SouthLine(double SouthHard)
 	{
-		if (Hard <= 0.0)
+		return (Lat0 - SouthDeepLat) * UnitsSouth + (1.0 - SouthHard) * (800.0 - 120.0);
+	}
+
+	/**
+	 * How deep the snow lies (0 to 1) east of the Urals on the whole world, at map (X, Y), with the table's ragged
+	 * edge (its noise, in map units), the northern winter this hard and the southern this hard. The same soft edge as
+	 * Europe's: full 170 units on the pole's side of a line, none 60 on the equator's.
+	 */
+	inline double FarLying(double X, double Y, double Ragged, double Hard, double SouthHard = 0.0)
+	{
+		double North = 0.0, South = 0.0;
+		if (Hard > 0.0)
 		{
-			return 0.0;
+			const double Line = FarLine(X, Hard);
+			North = FarKeep(Y) * (1.0 - Smooth(Line - 170.0, Line + 60.0, Y + Ragged));
 		}
-		const double Line = FarLine(X, Hard);
-		return FarKeep(Y) * (1.0 - Smooth(Line - 170.0, Line + 60.0, Y + Ragged));
+		if (SouthHard > 0.0)
+		{
+			const double Line = SouthLine(SouthHard);
+			South = Smooth(Line - 60.0, Line + 170.0, Y + Ragged);
+		}
+		return North > South ? North : South;
 	}
 }

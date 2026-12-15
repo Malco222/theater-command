@@ -1848,6 +1848,13 @@ private:
 
 	void RefreshOpening(bool bShow);
 	void EnterCampaign();
+	/**
+	 * (The front door's mends, one season for the whole world.) Each frame on the whole-world map: how much of the
+	 * southern season the table's one light takes, by how far south of the equator the camera looks (none north of
+	 * it, all from 20 S), told to the room (ACampaignEnvironment::SetSouthShare). Nothing on any other map.
+	 */
+	void LookSouthLight();
+	float SouthLightShare = 0.0f; // (what the room was last told)
 	class ACampaignGameMode* GetMode() const;
 	const FReachRegion* FindReach(int32 RegionId) const;
 

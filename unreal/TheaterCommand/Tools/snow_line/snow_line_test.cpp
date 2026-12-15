@@ -145,6 +145,54 @@ int main()
 	Check(PlainAt(-87.6, 41.9) > 0.3, "Chicago has snow in the deepest winter");
 	Check(PlainAt(-90.1, 30.0) == 0.0 && PlainAt(-118.2, 34.1) == 0.0, "none in New Orleans or Los Angeles");
 
+	// (Item 4-2, one season for the whole world.) South of the equator the winter is the north's of six months on: the
+	// southern winter lays its own snow from the south, and the northern lays none there.
+	Check(FarLying(XOf(-69.2), YOf(-51.6), 0.0, 0.0, 1.0) > 0.5, "Rio Gallegos lies under snow in the deepest southern winter");
+	Check(FarLying(XOf(-68.3), YOf(-54.8), 0.0, 0.0, 1.0) > 0.99, "Ushuaia lies under snow in the deepest southern winter");
+	Check(FarLying(XOf(-69.2), YOf(-51.6), -RaggedMost, 1.0, 0.0) == 0.0, "none in Patagonia in the northern winter (its summer)");
+	Check(FarLying(XOf(-58.4), YOf(-34.6), RaggedMost, 0.0, 1.0) == 0.0, "never in Buenos Aires");
+	Check(FarLying(XOf(145.0), YOf(-37.8), RaggedMost, 0.0, 1.0) == 0.0 && FarLying(XOf(151.2), YOf(-33.9), RaggedMost, 0.0, 1.0) == 0.0, "never in Melbourne or Sydney");
+	Check(FarLying(XOf(147.3), YOf(-42.9), 0.0, 0.0, 1.0) == 0.0, "none on Hobart's lowlands (Tasmania's snow is its mountains')");
+	double SouthMostNorth = -90.0;
+	bool bBothTropics = false;
+	for (double Lon = UralsLon + 0.25; Lon < 329.5; Lon += 0.5)
+	{
+		for (double Lat = 50.0; Lat >= -56.0; Lat -= 0.25)
+		{
+			for (int R = -1; R <= 1; ++R)
+			{
+				for (int H = 0; H <= 4; ++H)
+				{
+					for (int S = 1; S <= 4; ++S)
+					{
+						const double Lying = FarLying(XOf(Lon), YOf(Lat), R * RaggedMost, H / 4.0, S / 4.0);
+						if (Lying > 0.0)
+						{
+							if (Lat < 0.0)
+							{
+								SouthMostNorth = std::fmax(SouthMostNorth, Lat);
+							}
+							bBothTropics = bBothTropics || std::fabs(Lat) < 23.44;
+						}
+					}
+				}
+			}
+		}
+	}
+	Check(SouthMostNorth <= -40.0, Fmt("the southern winter's snow lies no nearer the equator than 40 S (the nearest: %.2f)", SouthMostNorth));
+	Check(!bBothTropics, "no snow between the tropics in any pair of winters");
+	std::printf("the nearest the equator the southern winter's snow lies, the edge at its most: %.2f\n", SouthMostNorth);
+	// The northern snow is the same whether or not the southern winter is given.
+	bool bNorthSame = true;
+	for (double Lon = UralsLon + 0.5; Lon < 329.5; Lon += 2.0)
+	{
+		for (double Lat = 75.0; Lat >= 0.0; Lat -= 0.5)
+		{
+			bNorthSame = bNorthSame && FarLying(XOf(Lon), YOf(Lat), 0.0, 0.8) == FarLying(XOf(Lon), YOf(Lat), 0.0, 0.8, 0.9);
+		}
+	}
+	Check(bNorthSame, "north of the equator the southern winter changes nothing");
+
 	std::printf("%d checks, %d faults\n", Checks, Faults);
 	return Faults == 0 ? 0 : 1;
 }

@@ -7220,6 +7220,7 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 	THEATER_SPEED_SCOPE(PlayerTick);
 	Super::PlayerTick(DeltaTime);
 	PumpVoice();
+	LookSouthLight(); // (the front door's mends: the light's season where the camera looks, on the whole world)
 	// (Speed, b414 mark 1.) An order the rules answered on their own thread: its answer is taken once it is in, and what
 	// follows it is laid on the table a step a frame.
 	if (Afterwards.Num() > 0)
@@ -9202,6 +9203,34 @@ void ACampaignPlayerController::GetWatchPings(TArray<FWatchPing>& OutPings) cons
 		// (NearShown counts the stop on screen: the first is shown once it is 1)
 		Ping.State = static_cast<uint8>(Stop + 1 < NearShown ? 0 : Stop + 1 == NearShown ? 1 : 2);
 		Ping.Order = Stop;
+	}
+}
+
+void ACampaignPlayerController::LookSouthLight()
+{
+	if (!Map.IsValid() || !Map->GetData().bFar)
+	{
+		return; // (every map but the whole world: the light is the north's season, as it always was)
+	}
+	const ACampaignCameraPawn* SeasonEye = Cast<ACampaignCameraPawn>(GetPawn());
+	UWorld* SeasonWorld = GetWorld();
+	if (!SeasonEye || !SeasonWorld)
+	{
+		return;
+	}
+	// The latitude the camera looks at: none of the southern season north of the equator, all of it from 20 S, smoothly
+	// between. The room is told only when that has moved by a hundredth, or come to either end.
+	const double LookLat = Map->GetData().LatitudeAt(Map->WorldToMap(SeasonEye->GetFocus()).Y);
+	const float Wanted = static_cast<float>(FMath::SmoothStep(0.0, 20.0, -LookLat));
+	const bool bAtEnd = Wanted == 0.0f || Wanted == 1.0f;
+	if (Wanted == SouthLightShare || (!bAtEnd && FMath::Abs(Wanted - SouthLightShare) < 0.01f))
+	{
+		return;
+	}
+	SouthLightShare = Wanted;
+	for (TActorIterator<ACampaignEnvironment> Room(SeasonWorld); Room; ++Room)
+	{
+		Room->SetSouthShare(Wanted);
 	}
 }
 
