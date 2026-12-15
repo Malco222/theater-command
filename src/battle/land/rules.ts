@@ -867,7 +867,12 @@ export const smokeMeans = (nat: string): SmokeMeans | null => LAND.smoke.means[L
  * read, so the share can move into the land quality store as a starting level by changing this line.
  */
 export const sniperShare = (nat: string): number => { const S = LAND.snipers; return S.share[S.kin[nat] ?? nat] ?? S.share._; };
-/** An army's stretcher bearers, as a share of a block's men (LAND.bearers.share): its own, or every other army's. */
-export const bearerShare = (nat: string): number => LAND.bearers.share[nat] ?? LAND.bearers.share._;
-/** An army's share of each loss killed, the rest wounded (LAND.bearers.killed): its own, or every other army's. */
-export const killedShare = (nat: string): number => LAND.bearers.killed[nat] ?? LAND.bearers.killed._;
+/**
+ * An army's stretcher bearers, as a share of a block's men (LAND.bearers.share), read only with the bearers on: one share
+ * for every army, the '_' row, whatever its flag (the land playtest of 15 December 2026, ODDS-11; Brian's rule 8: the
+ * flag never changes the fight, and the men out carrying the wounded strike nothing). The sourced rows by nation stay
+ * in the table as the historian's record; 'nat' is kept for the callers.
+ */
+export const bearerShare = (nat: string): number => { void nat; return LAND.bearers.share._; };
+/** An army's share of each loss killed, the rest wounded (LAND.bearers.killed), with the bearers on: one share for every army, the '_' row (ODDS-11). */
+export const killedShare = (nat: string): number => { void nat; return LAND.bearers.killed._; };

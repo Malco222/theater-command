@@ -205,7 +205,8 @@ export function breakLine(why: BreakCause, who: string, past = false): string {
   if (why.by === 'running') return past ? `${who} broke: half of it was running or gone, and the rest would not stand alone.` : `${who} breaks: half of it is running or gone, and the rest will not stand alone.`;
   const pays = why.side === 'att' ? 'as much as an attack will pay before it is called off' : 'as much as a defence will pay before it gives up the ground';
   const still = why.stillSteady === 'all' ? ', though every part of it was still steady' : why.stillSteady === 'most' ? ', though most of it was still steady' : '';
-  return `${who} ${past ? 'broke when it had lost' : 'breaks: it has lost'} about ${Math.round(why.worn * 100)}% of its men along the whole line, ${pays}${still}.`;
+  // (Worn out, it is spent, not routed (the land playtest's ODDS-10): nobody need be running.)
+  return `${who} ${past ? 'was spent when it had lost' : 'is spent: it has lost'} about ${Math.round(why.worn * 100)}% of its men along the whole line, ${pays}${still}.`;
 }
 
 /**
@@ -4460,7 +4461,9 @@ export class LandBattle implements BattleSim<LandUnit> {
         // The blocks that broke are already running; the rest fall back in order with their army.
         for (const u of left) { u.fellBack = true; u.order = { kind: 'withdraw', x: u.x, y: s === 'att' ? 0 : this.field.h }; u.path = []; u.keepFace = null; u.engaged = undefined; }
         this.say({ what: 'broken', side: s, text: breakLine(why, this.whose(s)), brokeBy: { ...why } });
-        this.finish(other(s), 'rout', undefined, why);
+        // (Half of it running or gone, it is routed; worn out along the line with the rest standing, it is spent: an
+        // attack called off, a defence giving up the ground (the land playtest's ODDS-10). Billed alike: it broke.)
+        this.finish(other(s), why.by === 'running' ? 'rout' : 'spent', undefined, why);
         return;
       }
     }
@@ -4552,9 +4555,10 @@ export class LandBattle implements BattleSim<LandUnit> {
     const line = this.practice && this.ticket.def.human ? 'Your line' : this.practice ? 'Their line' : `The ${this.ticket.def.adj} line`;
     // Broken, when and why in one line (the UI director, 18:26Z: "broke" said twice read as two events): the break's
     // figure is its men along the line at the break; the strength line under it is the whole day's, the rout counted.
-    const told = how === 'rout' && why && why.by !== 'none';
+    const told = (how === 'rout' || how === 'spent') && why && why.by !== 'none';
     const lines = [
       how === 'rout' ? this.brokeAfter(loser, told ? why : undefined)
+        : how === 'spent' ? this.spentAfter(loser, why)
         : how === 'withdrew' && this.falling[loser] !== null ? `${this.army(loser)} fell back behind the ground it started from, to fight another day.`
         : how === 'withdrew' ? `${this.army(loser)} withdrew from the field.`
           : how === 'time' ? `${line} held until the day was done.`
@@ -4564,7 +4568,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     // Handed over, the field's figure is only the part before the staff took it: it says so, as it reads beside the
     // campaign's bill for the whole day (the design director, b356). Handed over before a shot, the staff's line says so
     // already, and there is no figure to give (the UI director, after the retest).
-    if (how !== 'objective') lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? 'Neither side lost any of its strength.' : (told ? `By the day's end, counting the rout, ${this.sideOf('att', 'attack')} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf('def', 'defence')} ${pct(lost.def)}.` : `${cap(this.sideOf('att', 'attack'))} lost ${pct(lost.att)} of its strength, ${this.sideOf('def', 'defence')} ${pct(lost.def)}.`));
+    if (how !== 'objective') lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? 'Neither side lost any of its strength.' : (told ? `By the day's end, ${how === 'rout' ? 'counting the rout, ' : ''}${this.sideOf('att', 'attack')} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf('def', 'defence')} ${pct(lost.def)}.` : `${cap(this.sideOf('att', 'attack'))} lost ${pct(lost.att)} of its strength, ${this.sideOf('def', 'defence')} ${pct(lost.def)}.`));
     else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf('att', 'attack')} had lost ${pct(lost.att)} of its strength on the field, and ${this.sideOf('def', 'defence')} ${pct(lost.def)}.`);
     // The battle is over: nothing marches on (the blocks' cards and the 3D models alike), and none is left standing in the
     // river: one still wading it is set on the nearer bank (b464(5)). The figures above are already counted.
@@ -4572,9 +4576,11 @@ export class LandBattle implements BattleSim<LandUnit> {
     for (const u of this.units) if (live(u) && inRiver(groundAt(this.field, u.x, u.y))) { [u.x, u.y] = this.shore(u, 0); u.cover = groundAt(this.field, u.x, u.y); }
     this.over = {
       winner: verdict, how, seconds: Math.round(this.t), lost, men, R: handedR(r),
-      level: levelOf(r, men.att > men.def), lines,
+      // (A Pyrrhic victory costs the winner as dearly as a defeat: the attack lost the larger share of what it brought,
+      // never the more heads (the land playtest's ODDS-9: twice the men losing 12% against 21% is no Pyrrhic victory).)
+      level: levelOf(r, lost.att > lost.def), lines,
       forces: [...forces.values()].map((f) => ({ corps: f.corps, side: f.side, lost: f.p > 0 ? Math.round((f.lost / f.p) * 1000) / 1000 : 0, ...(this.joinCorps.has(f.corps) ? { arrived: this.joinedAt.get(f.corps) ?? null } : {}) })),
-      ...(how === 'rout' || how === 'destroyed' ? { broke: loser, ...(why ? { brokeBy: why } : {}) } : {}),
+      ...(how === 'rout' || how === 'spent' || how === 'destroyed' ? { broke: loser, ...(why ? { brokeBy: why } : {}) } : {}),
       // Pulled out after the armies met: the rearguard and the stragglers are the rules' to bill, by its bar (b474).
       // Ordered back (all fall back), the highest its bar stood from the order until its last block was out (DD 14:54Z).
       ...(how === 'withdrew' && this.contactAt !== null ? { pulled: { side: loser, bar: Math.round(Math.min(1, this.falling[loser] !== null ? Math.max(this.fallBar[loser], this.bar[loser]) : this.bar[loser]) * 1000) / 1000 } } : {}),
@@ -4609,6 +4615,22 @@ export class LandBattle implements BattleSim<LandUnit> {
    * minute (b464(6)). Whole minutes made everything from half a minute to a minute and a half "a minute", the span most
    * routs at odds the card calls sure or hopeless fall in.
    */
+  /**
+   * An army worn out along its line, the rest still standing (the land playtest's ODDS-10): spent, not routed. An attack
+   * is called off, a defence gives up the ground, after the field's own time from the first contact, as brokeAfter.
+   */
+  private spentAfter(s: Side, why?: BreakCause): string {
+    const sec = this.t - (this.contactAt ?? this.t), side = this.sideOf(s, s === 'att' ? 'attack' : 'defence');
+    const halves = Math.round(sec / 30), m = Math.floor(halves / 2), half = halves % 2 === 1;
+    const n = ['', 'a', 'two', 'three', 'four', 'five', 'six'][m] ?? `${m}`;
+    const span = halves === 0 ? 'within half a minute' : `after ${m === 0 ? 'half a minute' : m === 1 ? (half ? 'a minute and a half' : 'a minute') : `${n}${half ? ' and a half' : ''} minutes`}`;
+    // ("The German attack was called off after three minutes of fighting", "Your defence gave up the ground ...")
+    const ended = `${side[0].toUpperCase()}${side.slice(1)} ${s === 'att' ? 'was called off' : 'gave up the ground'} ${span} of fighting`;
+    if (!why || why.by === 'none') return `${ended}.`;
+    const still = why.stillSteady === 'all' ? ', though every part of it was still steady' : why.stillSteady === 'most' ? ', though most of it was still steady' : '';
+    return `${ended}: it had lost about ${Math.round(why.worn * 100)}% of its men along the whole line, as much as ${s === 'att' ? 'an attack' : 'a defence'} will pay${still}.`;
+  }
+
   private brokeAfter(s: Side, why?: BreakCause): string {
     const sec = this.t - (this.contactAt ?? this.t), who = this.army(s);
     // "Of fighting" on every form (the UI director, b464).

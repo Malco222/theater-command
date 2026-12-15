@@ -20,11 +20,14 @@ const side = (nat: string, kit: number, buys: Record<string, number>) => ({ nat,
 const spec = (a: ReturnType<typeof side>, d: ReturnType<typeof side>, place = 'pomorze', seed = 1): CustomSpec => ({ domain: 'land', place, size: 'great', role: 'att', seed, me: a, them: d }) as CustomSpec;
 const turnOf = (year: number, month: number): number => { const t = (year - 1939) * 12 + (month - 1) - 7; return t >= 1 ? t : t + 12; };
 const h = (x: unknown): string => { const s = JSON.stringify(x); return hashString(s).toString(16).padStart(8, '0') + hashString(`#${s}`).toString(16).padStart(8, '0'); };
-// (a whole battle, the drill set aside: it never changes a result)
+// (a whole battle, the drill set aside: it never changes a result. Its figures and its events, the words left out: the
+// after card's level, ending and lines and the dispatches' text are mended on their own (ODDS-9, ODDS-10), and nothing
+// of this row's writes a word but the hedge cutters' reason, checked below)
+const bare = (o: object): object => { const { lines, level, how, ...rest } = o as Record<string, unknown>; void lines; void level; void how; return rest; };
 const whole = (L: { sim: LandBattle }): string => {
   (L.sim as unknown as { drill: null }).drill = null;
   for (let i = 0; !L.sim.over && i < 400000; i++) L.sim.step();
-  return h({ over: L.sim.over, units: L.sim.units.map((u) => [u.id, u.str, u.x, u.y, u.state, u.mor]), log: L.sim.log });
+  return h({ over: bare(L.sim.over!), units: L.sim.units.map((u) => [u.id, u.str, u.x, u.y, u.state, u.mor]), log: L.sim.log.map(({ text, ...e }) => { void text; return e; }) });
 };
 // (the foot's own anti-tank weapon: private to the field)
 const overrun = (sim: LandBattle, u: LandUnit): boolean => (sim as unknown as { ownAntiTank(u: LandUnit): boolean }).ownAntiTank(u);
@@ -38,10 +41,10 @@ const custom = (s: CustomSpec, extra: Partial<LiveOpts> = {}, year?: number) => 
 describe('ownkit off: today\'s battle to the byte', () => {
   // (the digests of the base, f46c4c029, with the same rows: a later rule that moves them re-pins them)
   const BASE: [string, () => { sim: LandBattle }][] = [
-    ['49a0a70a293d0663', () => custom(spec(side('GER', 3, { arm: 1, inf: 2 }), side('FRA', 3, { arm: 1, inf: 2 })))],
-    ['2fca52ce34f1a47b', () => custom(spec(side('USA', 1, { arm: 1, inf: 2 }), side('SOV', 4, { arm: 1, inf: 2 }), 'pomorze', 7))],
-    ['9856cf8051c5d373', () => custom(spec(side('UK', 4, { arm: 2, inf: 1 }), side('ITA', 2, { inf: 2 }), 'maine', 3))],
-    ['182c9f7a8bd6dd83', () => livePiece('normandy-1944', undefined, { ...HIS } as LiveOpts)],
+    ['eccce7f457414171', () => custom(spec(side('GER', 3, { arm: 1, inf: 2 }), side('FRA', 3, { arm: 1, inf: 2 })))],
+    ['ed279c7b34151e8e', () => custom(spec(side('USA', 1, { arm: 1, inf: 2 }), side('SOV', 4, { arm: 1, inf: 2 }), 'pomorze', 7))],
+    ['b6e28a97bd4a5d66', () => custom(spec(side('UK', 4, { arm: 2, inf: 1 }), side('ITA', 2, { inf: 2 }), 'maine', 3))],
+    ['60a97197bcc7e968', () => livePiece('normandy-1944', undefined, { ...HIS } as LiveOpts)],
   ];
   it('a battle of your own and a set piece, the row left out', () => {
     for (const [digest, open] of BASE) expect(whole(open())).toBe(digest);
