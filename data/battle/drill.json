@@ -32,7 +32,9 @@
     "indirect": {"sigma": [8, 0.02], "mortar": [8, 0.025], "onVehicle": 2.5},
     "speed": {"tank": 800, "at": 150, "gun": 450, "mg": 750, "rifle": 750, "grenade": 12, "mortar": 200},
     "smallArms": {"rifle": [3, 6], "mg": [1.2, 2.4]},
-    "keep": 2, "marks": 12
+    "keep": 2, "marks": 12,
+    "_through": "HITS-1: a heavy round that strikes a tank and is no glance by her face goes in (worn, a hole) only into the tank the rules take next, her block's last standing model, once less than 'through' of her is left; into any other tank only a rare one ('wornLive'), that leaves her fighting with her hole showing; else it gouges. So the tank drawn taking shells through her armour is the one the rules knock out.",
+    "through": 0.6, "wornLive": 0.05
   },
   "teams": {
     "_about": "Support teams (release 2; Brian, 21 November 2026, 03:49Z: 'units you can place at the begining of a battle on your side and they can then attack from the back'): a machine-gun team's three guns on their tripods (role hmg) or a mortar team's three tubes (role mortar), each with its crew, carried by hand. hmg.burst: seconds between a tripod gun's bursts [least, most] (longer and closer than a section's light gun). mortar.every: a tube's shots as a share of the style's gunEvery (a mortar fires faster than a field gun). file: metres between the crews carrying their weapons in file on the march; pace: metres a battle second a crew runs its weapon to a new place in the line; sep: metres kept between two weapons set up.",

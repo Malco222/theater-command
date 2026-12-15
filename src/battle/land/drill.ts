@@ -402,7 +402,7 @@ const DR = data as unknown as {
     odds: Record<Weapon, [number, number]>; shooterMoving: number; targetMoving: number; cover: Record<CoverKind, number>;
     xp: [number, number]; glance: Record<Face, number>; turret: number; spread: Record<Weapon, [number, number, number, number]>;
     indirect: { sigma: [number, number]; mortar: [number, number]; onVehicle: number }; speed: Record<Weapon, number>;
-    smallArms: { rifle: [number, number]; mg: [number, number] }; keep: number; marks: number;
+    smallArms: { rifle: [number, number]; mg: [number, number] }; keep: number; marks: number; through: number; wornLive: number;
   };
   teams: { hmg: { burst: [number, number] }; mortar: { every: number }; file: number; pace: number; sep: number };
   teamwork: {
@@ -5558,6 +5558,19 @@ export class Drill {
   }
 
   /**
+   * Whether a heavy round that strikes a tank, and is no glance by her face, goes in as drawn (HITS-1): only into the tank
+   * the rules take next (her block's last standing model, k = figures - 1), once less than DR.rounds.through of her is
+   * left; any other tank it gouges, but for a rare one (DR.rounds.wornLive) that goes in and leaves her fighting, her hole
+   * showing. A lorry or a gun as before.
+   */
+  private through(tq: Squad, v: Man, by: number, n: number, k0: number): boolean {
+    const u = tq.u, R = DR.rounds;
+    if (v.role !== 'tank') return true;
+    if (v.k === u.figures - 1 && u.tray * u.str - (u.figures - 1) < R.through) return true;
+    return roll(this.seed, by, n, k0, 72) < R.wornLive;
+  }
+
+  /**
    * One round from a man, a tank or a gun at a point: what it is fired at (the enemy model nearest the point; for a
    * tank's, a launcher's or a gun's, a vehicle where one is near), whether it strikes (DR.rounds: the odds by range, a
    * moving shooter or target, cover, the crew), and where it lands. It never kills: only the rules take a model
@@ -5594,7 +5607,7 @@ export class Drill {
       const hitV = alive.find((q) => { if (q.role !== 'tank') return false; const [qx, qy] = this.ahead(q, fly); return Math.hypot(qx - x, qy - y) < R.indirect.onVehicle; });
       if (hitV) {
         const [a, h] = this.spotOn(hitV, u.id, m.n, k0), [hx, hy] = this.ahead(hitV, fly);
-        const glance = roll(this.seed, u.id, m.n, k0, 65) < R.glance.top;
+        const glance = roll(this.seed, u.id, m.n, k0, 65) < R.glance.top || !this.through(tq, hitV, u.id, m.n, k0);
         this.duck(hx, hy);
         const cm = this.commanderHit(hitV, BOOK.tankMg.splinter, u.id, m.n, k0);
         this.book({ ...base, ok: hitV.k, x: Math.round(hx * 10) / 10, y: Math.round(hy * 10) / 10, r: glance ? 'glance' : 'worn', fc: 'top', u: a, h, ...(cm ? { cm: 1 as const } : {}) }, hitV, 'scorch');
@@ -5630,7 +5643,7 @@ export class Drill {
       if (v.role === 'tank' && small) this.book({ ...at, r: 'glance', ...(this.commanderHit(v, BOOK.tankMg.commander, u.id, m.n, k0) ? { cm: 1 as const } : {}) });
       else if (small) this.book({ ...at, r: v.role === 'lorry' ? 'worn' : 'glance' }, v, 'pocks');
       else if (w === 'grenade') this.book({ ...at, r: 'glance' }, v, 'scorch');
-      else { const glance = roll(this.seed, u.id, m.n, k0, 67) < R.glance[fc]; this.book({ ...at, r: glance ? 'glance' : 'worn' }, v, glance ? 'gouge' : 'hole'); }
+      else { const glance = roll(this.seed, u.id, m.n, k0, 67) < R.glance[fc] || !this.through(tq, v, u.id, m.n, k0); this.book({ ...at, r: glance ? 'glance' : 'worn' }, v, glance ? 'gouge' : 'hole'); }
       return;
     }
     // A miss: short or over along the line of fire, a little to one side, never on what it was fired at.
