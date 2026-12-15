@@ -2206,7 +2206,9 @@ bool ALandBattle::Open()
 			return false;
 		};
 		LandEye::Settings Set;
-		Set.Own = 0;
+		// (the film stays most with the side he plays: the defence when he defends, a battle of his own; the attack in a
+		// film or a campaign attack, as before. SCREEN-2)
+		Set.Own = Rec.Me == 1 ? 1 : 0;
 		Set.Seed = Rec.Seed ? Rec.Seed : 1;
 		float Hand = 1.0f;
 		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandHand="), Hand);
@@ -2282,7 +2284,8 @@ bool ALandBattle::Open()
 	}
 	// The night before the attack, where the recording carries the patrol (LandNight).
 	StartNight();
-	S.Desk.Begin(Rec, 0);
+	// (the bar, his breaking warning, the dispatches' ink and the after card read from the side he plays: SCREEN-1, 2)
+	S.Desk.Begin(Rec, Rec.Me == 1 ? 1 : 0);
 	S.Mix.bThudFromClips = S.Men != nullptr;
 	// A bang crosses the ground in life's seconds (Far / 343), not the battle's: the mix's flash-to-bang reads Life.
 	S.Mix.Life = S.Life;
@@ -7572,6 +7575,12 @@ void ALandBattle::Tick(float DeltaSeconds)
 		LandFell::Phase("tick: the rules' pieces taken");
 		LAND_SCOPE(PumpLive);
 		PumpLive();
+		// (SCREEN-4: a battle that has stopped coming through is offered a way on; that may close the field)
+		WatchLive();
+		if (!State.IsValid() || IsActorBeingDestroyed())
+		{
+			return;
+		}
 	}
 	if (bLiveBroken && !S.Rec.bOver && LiveBrokenAt >= 0.0 && RealT - LiveBrokenAt > 6.0)
 	{
@@ -8599,6 +8608,11 @@ void ALandBattle::Press(const FString& Button)
 			S.Night.Skip();
 			UE_LOG(LogTheater, Display, TEXT("Land battle: the night skipped to the dawn"));
 		}
+	}
+	else if (Button.StartsWith(TEXT("stall:")))
+	{
+		// (SCREEN-4: a live battle that has stopped coming through: his staff finish it, or he leaves it)
+		StallDo(Button.Mid(6));
 	}
 	else if (Button == TEXT("hold"))
 	{

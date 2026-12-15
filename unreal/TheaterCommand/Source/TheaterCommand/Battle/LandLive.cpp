@@ -770,6 +770,12 @@ double FLandLive::TimeOf(const std::string& Delta, bool& bOutLast)
 	return T;
 }
 
+bool FLandLive::Stuck(double Secs) const
+{
+	const double From = CallFrom.load();
+	return From > 0.0 && FPlatformTime::Seconds() - From > Secs;
+}
+
 void FLandLive::Stop()
 {
 	bStopping.store(true);
@@ -850,11 +856,18 @@ uint32 FLandLive::Run()
 			FAnswer A;
 			A.Kind = Asked.Kind;
 			A.Asked = Asked.Asked;
+			CallFrom.store(FPlatformTime::Seconds());
 			A.bOk = Host->Call(Asked.Function, Asked.Arguments, Reply, Error) && Reply.Contains(TEXT("\"ok\":true"));
+			CallFrom.store(0.0);
 			if (!A.bOk)
 			{
 				A.Why = FieldText(Reply, TEXT("why"));
 				if (A.Why.IsEmpty() && !Error.IsEmpty()) A.Why = Error;
+			}
+			// (an order taken may carry a word with it: a block held by an enemy on top of it pulls out only slowly, AI-8)
+			else if (Asked.Kind == TEXT("order"))
+			{
+				A.Why = FieldText(Reply, TEXT("note"));
 			}
 			// (a block placed stands its men again: the next piece starts them afresh; begun, the clock runs)
 			if (A.bOk && Asked.Kind == TEXT("place")) bNeedPiece = true;
@@ -879,7 +892,10 @@ uint32 FLandLive::Run()
 			const double To = bBehind ? FMath::Min(Target, Now + 0.5) : Now;
 			FString Answer;
 			const double Began = FPlatformTime::Seconds();
-			if (!Host->Call(TEXT("landTo"), FString::Printf(TEXT("[%.3f,50]"), To), Answer, Error))
+			CallFrom.store(Began);
+			const bool bStepped = Host->Call(TEXT("landTo"), FString::Printf(TEXT("[%.3f,50]"), To), Answer, Error);
+			CallFrom.store(0.0);
+			if (!bStepped)
 			{
 				Fail(FString::Printf(TEXT("TC.landTo failed at %.1f s: %s"), Now, *Error));
 				break;
@@ -901,11 +917,20 @@ uint32 FLandLive::Run()
 				// (the result as the campaign takes it, kept for its hand-back, TC.battleSettleLand: before the last delta
 				// goes, so the game thread that reads the end finds it)
 				FString Over;
-				if (Host->Call(TEXT("landResult"), TEXT("[]"), Over, Error))
+				bool bResult = Host->Call(TEXT("landResult"), TEXT("[]"), Over, Error) && Over.StartsWith(TEXT("{"));
+				if (!bResult)
 				{
-					FScopeLock Hold(&HeaderGate);
-					ResultJson = Over;
+					bResult = Host->Call(TEXT("landResult"), TEXT("[]"), Over, Error) && Over.StartsWith(TEXT("{"));
 				}
+				if (!bResult)
+				{
+					// (SCREEN-9: fought to its end, but its result could not be had: the battle is taken as stopped here, as any
+					// failure of the rules is, never shown as a normal end whose result then books nothing)
+					Fail(FString::Printf(TEXT("TC.landResult failed at the end (%.1f s): %s"), T, *Error));
+					break;
+				}
+				FScopeLock Hold(&HeaderGate);
+				ResultJson = Over;
 			}
 			Deltas.Enqueue(MoveTemp(Delta));
 			FoughtT.store(T);

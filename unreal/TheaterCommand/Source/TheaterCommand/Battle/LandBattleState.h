@@ -299,6 +299,10 @@ struct FLandBattleState
 	/** A short note in the middle of the screen (the camera held, a cut asked for), and how long it has shown. */
 	std::string Note;
 	double NoteAge = -1.0;
+	/** (SCREEN-4) A live battle that has stopped coming through, and what the screen asks him: 0 it has not; 1 stopped
+	 * (ENTER his staff finish it, ESC he leaves it, nothing booked); 2 the rules ended it but its end did not come through
+	 * (ENTER or ESC back with its result); 3 stopped in a film he only watches (ESC back to the map). */
+	int Stalled = 0;
 
 	// What each frame hands on, kept to save the allocations.
 	std::vector<LandPlay::Effect> Fx;
