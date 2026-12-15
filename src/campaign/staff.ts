@@ -1072,6 +1072,12 @@ const farWordKey = (nat: string, e: string): string => `st:on:${nat}:${e}:far`;
 /** The word by country as its readers hear it: the old chart's fronts' or a plan's, or else the far-side fronts'. */
 const wordOn = (g: Game, nat: string, e: string): number => flag(g, onKey(nat, e, '')) || flag(g, farWordKey(nat, e));
 
+/**
+ * The month this nation's general offensive against `e` began, by its staff's own word, or 0 with none under way.
+ * (Read by spystaff.ts: its service works behind the sector the offensive presses on.)
+ */
+export const offensiveSince = (g: Game, nat: string, e: string): number => wordOn(g, nat, e);
+
 /** The month this nation's offensive against the enemies on a front began, or 0 if there is none. */
 /**
  * Whether this nation's staff is on the attack against `e` in a war it began itself, its offensive against `e` still

@@ -1413,6 +1413,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetNumberField(TEXT("opsArmsCost"), Out.OpsArmsCost);
 	Object->TryGetBoolField(TEXT("spyLies"), Out.bSpyLies); // (release 2, spyreport.ts: false reports)
 	Object->TryGetBoolField(TEXT("staffPrepares"), Out.bStaffPrepares); // (release 2, staffcards.ts: the enemy prepares)
+	Object->TryGetBoolField(TEXT("staffSpies"), Out.bStaffSpies); // (release 2, spystaff.ts: the enemy's spies serve his general)
 	const TSharedPtr<FJsonObject>* Designs = nullptr;
 	if (Object->TryGetObjectField(TEXT("designs"), Designs))
 	{

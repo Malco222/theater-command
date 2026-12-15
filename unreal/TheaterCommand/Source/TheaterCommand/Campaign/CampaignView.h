@@ -1600,6 +1600,8 @@ struct FCampaignView
 	bool bSpyLies = false;
 	/** (Release 2, staffcards.ts) 'The enemy prepares': computer staffs use the unit cards' orders for their own countries. */
 	bool bStaffPrepares = false;
+	/** (Release 2, spystaff.ts) 'The enemy's spies serve his general': a staff's main effort gets an agent behind its sector and the watchers on it. */
+	bool bStaffSpies = false;
 	TMap<FString, FIntVector> DesignYears; // by nation: the year its tank, fighter and bomber designs have reached
 	FString Level; // the difficulty the grand campaign is on ("Colonel"); empty in a scenario
 	// (rules version 66) How deep the player plays: the depth's name ("Theatre command", or "Your own mix"), the plain

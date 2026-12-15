@@ -107,6 +107,7 @@ import { cutRail, railCut, railLinks, railNote, railsAt, ruinedAt, workingFactor
 import { INTEL as SERVICE, agentAt, corpsKnown, cutSays, cutsKnown, layNetwork, orderSecretWar, photographedNow } from '../../../src/campaign/intel';
 import { GRADE_PIPS, ghostGrade, ghostShare, ghostsOf, liesOn, reportView, setLiesRule } from '../../../src/campaign/spyreport';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
+import { setStaffSpies, staffSpiesOn } from '../../../src/campaign/spystaff';
 import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView, setArmsRule, setDummyRule, setSwapRule, swapAgent, swapOn, whyNotArm, whyNotDummy, whyNotSwap } from '../../../src/campaign/spyops';
 import { SPYCRAFT, buildVans, coverOn, dropAgent, dropCost, dropOn, dropRiskPct, radioOn, setCoverRule, setDropRule, setRadio, setRadioRule, takeCover, vansCost, whyNotCover, whyNotDrop, whyNotRadio, whyNotVans, type Cover, type Radio } from '../../../src/campaign/spycraft';
 import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar';
@@ -1280,6 +1281,8 @@ function drawView(step = false) {
     spyLies: liesOn(s),
     // (Release 2, staffcards.ts; Brian 15 December 2026 "do all 3": the computer opponent plans like a general) its Options switch.
     staffPrepares: staffCardsOn(s),
+    // (Release 2, spystaff.ts; the same ask, piece 2: the enemy's spies serve his general) its Options switch.
+    staffSpies: staffSpiesOn(s),
     // Research teams of the player's with nothing to do: they never choose their own work, so the game says so.
     idle: panel(() => s.human ? pictureIdle(s, s.human) : 0),
     // The members of the League, the third alliance: their ground is shown in its own colour.
@@ -5847,7 +5850,7 @@ function spiesPage(s: Game, region: number): Page | null {
       ...(orders.length ? [{ heading: "THE ENEMY'S ORDERS", text: orders.map((o) => o.text).join('\n'), rows: [] }] : []),
       { heading: "THE SERVICE'S FILE", text: notes.length ? notes.join('\n') : 'Nothing has been reported yet.', rows: [] },
       // (the chance by country, Brian's, kept here so the head note stays at about 30 words)
-      ...(room.threat.foes.length > 1 || room.watchHelp || room.turnedHelp ? [{ heading: 'HOW THE ENEMY SPIES ON YOU', text: [room.threat.foes.length > 1 ? `The chance of a strike at home each month, by country: ${who}.` : '', room.watchHelp, room.turnedHelp].filter(Boolean).join(' '), rows: [] }] : []),
+      ...(room.threat.foes.length > 1 || room.watchHelp || room.turnedHelp || room.staffHelp ? [{ heading: 'HOW THE ENEMY SPIES ON YOU', text: [room.threat.foes.length > 1 ? `The chance of a strike at home each month, by country: ${who}.` : '', room.watchHelp, room.staffHelp, room.turnedHelp].filter(Boolean).join(' '), rows: [] }] : []),
       ...opsAfter,
       // (Release 2, spycraft.ts: radio hunters) What the vans do, and whether his are built.
       ...(room.vans ? [{ heading: 'RADIO-DETECTION VANS', text: `${room.vans.have ? 'Your vans are on the roads. ' : ''}${room.vans.text}`, rows: [] }] : []),
@@ -9521,6 +9524,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'The enemy prepares is off: computer-led countries leave replacements, rush orders, veteran cadres and battle groups to you. A division they have lent comes home when its two corps next stand together.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'spystaffrule') {
+    // (Release 2, spystaff.ts; Brian 15 December 2026 13:54Z "do all 3": the computer opponent plans like a general, piece 2) In any month.
+    const on = part[1] === 'on';
+    ok = setStaffSpies(s, on);
+    note = staffSpiesOn(s)
+      ? "The enemy's spies serve his general: a staff that means to attack you sends an agent in behind that sector first, a saboteur for the railway on your home ground or rifles for the partisans in ground you occupy, and its watchers go to the province it will strike. An enemy agent uncovered just behind your front is a warning. A country will not shoot a prisoner it could trade."
+      : "The enemy's spies work apart from his general again: saboteurs strike anywhere on your home ground by chance, watchers sit where his divisions are thickest, nobody arms partisans against you, and a prisoner at war is in danger whatever you hold.";
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'liesrule') {
     // (Release 2, spyreport.ts; Brian 10 December 2026: false reports, ghosts on the map and in the odds) In any month.
     ok = setLiesRule(s, part[1] === 'on');
@@ -10732,6 +10744,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, staffcards.ts: Brian's "do all 3" of 15 December 2026 13:54Z, the computer opponent plans like a general.
   // 'The staff prepares': computer staffs give four of the unit cards' orders for their own countries, switched in any month.)
   preparesrule: (s) => setStaffCards(s, true),
+  // (Release 2, spystaff.ts: the same ask, piece 2. 'His spies serve his general': a staff's main effort against the
+  // player gets a saboteur or rifles for the partisans behind its sector and the service's watchers on it; switched in any month.)
+  spystaffrule: (s) => setStaffSpies(s, true),
   dummyrule: (s) => setDummyRule(s, true),
   armsrule: (s) => setArmsRule(s, true),
   swaprule: (s) => setSwapRule(s, true),

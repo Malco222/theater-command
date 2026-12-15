@@ -28,6 +28,7 @@ import { atkPower } from './ai';
 import { columnsOn } from './columns';
 import { INTEL, abroad, agentById, agentsOf, atWork, homeBase, intelRules, mostAgents, note } from './intel';
 import { dropReach } from './spycraft';
+import { armedAgainst, staffOffers, staffSpares } from './spystaff';
 
 export const SPYOPS = data as unknown as {
   dummy: { cost: number; months: number; most: number; corps: number; blown: number; watcher: number };
@@ -229,7 +230,11 @@ export function armedPlaces(g: Game): { reg: number; until: number }[] {
  * beside it by the player (only against a country at war with him): 0 with the switch off. Read by columns.ts.
  */
 export function partisansArmed(g: Game, nat: string, p: number): number {
-  if (!armsOn(g) || !g.human || !atWar(g, nat, g.human)) return 0;
+  if (!armsOn(g) || !g.human) return 0;
+  // (The enemy's spies serve his general, release 2, spystaff.ts: rifles an enemy service dropped in ground the player
+  // occupies count against his own lorries. Nothing with that switch off.)
+  if (nat === g.human) return armedAgainst(g, p);
+  if (!atWar(g, nat, g.human)) return 0;
   if ((g.flags[`arms:${p}`] ?? -1) >= g.turn) return A.add;
   return g.regions[p].nb.some((j) => (g.flags[`arms:${j}`] ?? -1) >= g.turn) ? A.near : 0;
 }
@@ -322,6 +327,13 @@ function prisonMonth(g: Game, nat: string): void {
       note(g, a, h.at, 'freed', text, true);
       headline(g, 'info', text, nat, a.reg);
     } else if (atWar(g, nat, h.by)) {
+      // (The enemy's spies serve his general, release 2, spystaff.ts: a country does not shoot a prisoner it could
+      // trade, and lets him know once that it would.)
+      if (staffSpares(g, h.by)) {
+        const offer = staffOffers(g, h);
+        if (offer) { note(g, h.agent, h.at, 'offer', offer, true); headline(g, 'info', offer, nat, h.at); }
+        continue;
+      }
       if (draw(g, g.turn, 'shot', h.agent.id) < S.shot) {
         list.splice(list.indexOf(h), 1);
         const text = `Agent ${h.agent.name}, caught ${inOrAt(r)}, has been shot by the ${by.adj}.`;

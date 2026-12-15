@@ -594,6 +594,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, staffcards.ts; Brian 15 December 2026 13:54Z "do all 3": the computer opponent plans like a general.)
 			Add(TEXT("preparesrule"), TEXT("The enemy prepares"), TEXT("Computer-led countries use the unit cards as you do, by the same rules and at the same prices. They send replacements at once to the worn corps of an attack, their tank corps in contact take an infantry division from the corps beside them, they rush new units while an enemy stands near their capital, and they raise new corps round veterans. Each only while that order's own switch is on. Your allies' staffs do the same. Switched off, they leave all four to you. It can be switched in any month."),
 				Now.bStaffPrepares ? TEXT("ON") : TEXT("OFF"), Now.bStaffPrepares);
+			// (Release 2, spystaff.ts; the same ask, piece 2.)
+			Add(TEXT("spystaffrule"), TEXT("The enemy's spies serve his general"), TEXT("A computer-led staff that means to attack you sends an agent in behind that sector first: a saboteur for the railway on your home ground, or rifles for the partisans in ground you occupy, and its watchers go to the province it will strike. Your hunters can find these agents and your guards can stop them, and one uncovered just behind your front is a warning of where the blow will fall. A country will not shoot a prisoner it could trade. Switched off, enemy agents strike and watch by chance, as before. It can be switched in any month."),
+				Now.bStaffSpies ? TEXT("ON") : TEXT("OFF"), Now.bStaffSpies);
 		}
 	}
 	Add(TEXT("music"), TEXT("Music"), TEXT("The game's own score, which follows the war. Key M."), bMusic ? TEXT("ON") : TEXT("OFF"), bMusic);
@@ -897,6 +900,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 				{
 					RefreshOrders();
 				}
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("spystaffrule"))
+	{
+		// (Release 2, spystaff.ts; Brian 15 December 2026: the computer opponent plans like a general, piece 2) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bStaffSpies;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
 			}
 			if (!Note.IsEmpty())
 			{

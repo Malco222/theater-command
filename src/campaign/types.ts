@@ -2171,6 +2171,8 @@ export interface HeldAgent {
   by: string;
   at: number;
   since: number;
+  /** (The enemy's spies serve his general, release 2, spystaff.ts.) The month its captors let the player know they would trade it. */
+  asked?: number;
 }
 
 /** (Secret operations, release 2: prisoner swaps.) An enemy agent the player's hunters arrested, held for a trade. */
@@ -2210,8 +2212,11 @@ export interface FoeAgent {
    * What it means to strike at; or 'watch' (Brian, 22 November, release 2: 'Busier, mostly watchers'), an agent that
    * never strikes and maps the province's defences for its own side's attacks.
    */
-  kind: 'factory' | 'rail' | 'airfield' | 'watch';
-  /** The month it strikes; for a watcher, the month from which its side's attacks on the province go in harder. */
+  kind: 'factory' | 'rail' | 'airfield' | 'watch' | 'arms';
+  /**
+   * The month it strikes; for a watcher, the month from which its side's attacks on the province go in harder. ('arms',
+   * release 2, spystaff.ts: an agent in ground the player occupies, who calls for rifles for the partisans that month.)
+   */
   strike: number;
   /** The month a hunter of the player's uncovered it, if one has. */
   found?: number;
