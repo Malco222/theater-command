@@ -499,8 +499,10 @@ namespace
 		// battle's month and by the flag on the hull, so the same two armies with the same kit win or lose by the calendar
 		// and by their nation. On, each side's kit year comes from its own research (the rules' sim.ownkit, fed the
 		// bridge's kitYears), and every flag reads one table for radios, telephones, patrols and foot anti-tank weapons.
-		// It is NOT looks only: it changes results. ON in release 2; -TheaterLandNoOwnKit turns it off for a run.)
-		{ TEXT("ownkit"), TEXT("Each army fights with its own kit"), TEXT("Each side's tanks, radios, field telephones, anti-tank weapons and hedge cutters come from its own research, so two armies with the same kit fight alike whatever the month or the flag. Off: they go by the battle's month and the army's nation, as before. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoOwnKit"), false, TEXT("TheaterLandRuleOwnKit") },
+		// Each nation keeps its own tank line by that year (armour.ts kitTankOf, the one place: one tank table for every
+		// flag is a line there). It is NOT looks only: it changes results. ON in release 2; -TheaterLandNoOwnKit turns it
+		// off for a run.)
+		{ TEXT("ownkit"), TEXT("Each army fights with its own kit"), TEXT("Each side's tanks, radios, field telephones, anti-tank weapons and hedge cutters come from its own research, never the battle's month, and every army waits alike for its orders, its telephone lines and its night patrols. Each nation still fields its own tanks of that year. Off: they go by the battle's month and the army's nation, as before. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoOwnKit"), false, TEXT("TheaterLandRuleOwnKit") },
 		// (Sniper teams, release 2: Brian, 25 November 16:07Z, "should we add snipers? how would that impact the battle?",
 		// then "yes". The rules' LAND.snipers: each side's foot gives its army's share of its power to a few sniper teams,
 		// so the card's odds stand; they change how a battle goes, so this row waits for the design director's ruling and
