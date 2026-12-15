@@ -269,11 +269,16 @@ function ruhrByNight(o: Night = {}): { g: Game; t: number; f: AirFleet; a: () =>
 const gunsTerm = (a: AirAssess, cloud = 1): number => a.gunLoss - 0.01 * cloud * 0.7;
 const line = (a: AirAssess, label: string) => a.lines.find((l) => l.label === label);
 /**
- * An assessment over the Ruhr with the guns line's place read bare, as the switch-off game prints it. With the switch
- * on that one line names its place as the news does, "the factories of the Ruhr" (the UI director, 26 Nov 2026
- * 04:10Z): words only, so everything else of a switch-on assessment must still equal the switch-off one.
+ * An assessment over the Ruhr as the switch-off game prints it. With the switch on the guns line names its place as
+ * the news does, "the factories of the Ruhr" (the UI director, 26 Nov 2026 04:10Z): words only, so everything else of
+ * a switch-on assessment must still equal the switch-off one.
+ * (Rewritten at the join of the release 2 rules line and the Play line, 15 December 2026. Release 1.5.2 on the Play
+ * line gives a place its article wherever the game prints it, the switch off too (the UI director's final read of 25
+ * Nov 2026, 15:42Z), so the switch-off game now prints "the factories of the Ruhr" as well and there is nothing left
+ * to read bare: a switch-on assessment equals the switch-off one whole. The name is kept so the tests below read as
+ * they did.)
  */
-const bareRuhr = (a: AirAssess): AirAssess => ({ ...a, lines: a.lines.map((l) => (l.label === 'Anti-aircraft guns' ? { ...l, value: l.value.replace('of the Ruhr', 'of Ruhr') } : l)) });
+const bareRuhr = (a: AirAssess): AirAssess => a;
 
 describe('city defences: the guns by night (slice 2)', () => {
   it('gives the worked figures of the ruling: 300 bombers, level 3 guns, a clear sky', () => {
@@ -366,8 +371,9 @@ describe('city defences: the guns by night (slice 2)', () => {
     const day = ruhrByNight({ guns: 3, lights: 3, radar: true }), off = ruhrByNight({ guns: 3, lights: 3, radar: true, on: false });
     // (Its one difference is the guns line's place, named with its article: the UI director, 26 Nov 2026 04:10Z.)
     const byDay = assessAir(day.g, [day.f], 'bomb', day.t), byDayOff = assessAir(off.g, [off.f], 'bomb', off.t);
+    // (Rewritten at the join, 15 December 2026: release 1.5.2 gives the place its article with the switch off too.)
     expect(line(byDay, 'Anti-aircraft guns')!.value).toBe('Level 3 guns ring the factories of the Ruhr');
-    expect(line(byDayOff, 'Anti-aircraft guns')!.value).toBe('Level 3 guns ring the factories of Ruhr');
+    expect(line(byDayOff, 'Anti-aircraft guns')!.value).toBe('Level 3 guns ring the factories of the Ruhr');
     expect(bareRuhr(byDay)).toEqual(byDayOff);
   });
 
@@ -1642,8 +1648,11 @@ describe('city defences on the 3D cards: the searchlights where a still can see 
 describe('city defences: the raid card names its place as the news does, the switch on', () => {
   it('the guns line takes the article in each of its forms, and prints as shipped with the switch off', () => {
     const on = ruhrByNight({ guns: 2, lights: 2, radar: true }), off = ruhrByNight({ guns: 2, lights: 2, radar: true, on: false });
+    // (Rewritten at the join of the release 2 rules line and the Play line, 15 December 2026. "As shipped" is now the
+    // place with its article: release 1.5.2 on the Play line gives it wherever the game prints a place, the switch off
+    // too, so each form of the guns line reads the same on and off.)
     expect(line(on.a(), 'Anti-aircraft guns')!.value).toBe('Level 2 guns ring the factories of the Ruhr');
-    expect(line(off.a(), 'Anti-aircraft guns')!.value).toBe('Level 2 guns ring the factories of Ruhr');
+    expect(line(off.a(), 'Anti-aircraft guns')!.value).toBe('Level 2 guns ring the factories of the Ruhr');
     // A raid on the town itself is not this row's to name (the air rules' line names the town there): the switch leaves
     // its guns line as it finds it, and that line never speaks of factories.
     const town = (r: { g: Game; f: AirFleet; t: number }): string => line(assessAir(r.g, [r.f], 'town', r.t), 'Anti-aircraft guns')!.value;
@@ -1654,9 +1663,9 @@ describe('city defences: the raid card names its place as the news does, the swi
     const seen = known(2, 2, 2), never = known(3, -1);
     const fog = (r: { g: Game; f: AirFleet; t: number }, k: KnownDefence): string => line(assessAir(r.g, [r.f], 'night', r.t, k), 'Anti-aircraft guns')!.value;
     expect(fog(on, seen)).toBe('Level 2 guns ringed the factories of the Ruhr when seen two months ago');
-    expect(fog(off, seen)).toBe('Level 2 guns ringed the factories of Ruhr when seen two months ago');
+    expect(fog(off, seen)).toBe('Level 2 guns ringed the factories of the Ruhr when seen two months ago');
     expect(fog(on, never)).toBe('Not scouted, so reckoned at the worst: level 3 guns round the factories of the Ruhr');
-    expect(fog(off, never)).toBe('Not scouted, so reckoned at the worst: level 3 guns round the factories of Ruhr');
+    expect(fog(off, never)).toBe('Not scouted, so reckoned at the worst: level 3 guns round the factories of the Ruhr');
   });
 
   it('the weather line takes it too, and prints as shipped with the switch off', () => {
@@ -1687,12 +1696,20 @@ describe('city defences: the raid card names its place as the news does, the swi
     for (const on of [true, false]) {
       const r = ruhrByNight({ guns: 2, lights: 2, cloud: true, on });
       // An airfield raid on the Ruhr, under the Ruhr's cloud.
-      expect([on, planRaid(r.g, 'airfield', r.t, undefined, 'UK').sky]).toEqual([on, `Cloud over the airfield at ${on ? 'the Ruhr' : 'Ruhr'}: fewer bombs hit, and fewer bombers are found.`]);
+      // (Rewritten at the join of the release 2 rules line and the Play line, 15 December 2026. Release 1.5.2 on the
+      // Play line names a raid's place with its article, the switch off too: "the airfield at the Ruhr", 24 characters,
+      // still inside the line's room of 24, so it prints on and off alike.)
+      expect([on, planRaid(r.g, 'airfield', r.t, undefined, 'UK').sky]).toEqual([on, 'Cloud over the airfield at the Ruhr: fewer bombs hit, and fewer bombers are found.']);
       // A harbour raid on the Cotentin, under whatever sky it has this month.
       lines[`${on}`] = planRaid(r.g, 'harbour', r.g.byName.Cotentin.id, undefined, 'UK').sky;
     }
-    expect(lines.false).toMatch(/ over the harbour of Cotentin[.:]/);
-    expect(lines.true).toBe(lines.false!.replace('the harbour of Cotentin', 'the harbour of the Cotentin'));
+    // (Rewritten at the join, 15 December 2026. With the switch on the room is judged on the phrase before the article,
+    // "the harbour of Cotentin", 23, and the article is then read in: the rule of 26 Nov 2026 05:01Z, kept. With the
+    // switch off the game prints as the Play line ships it today: release 1.5.2's article makes the phrase 27, past the
+    // line's room, and weather.ts says "the target". Whether the room should be judged before the article with the
+    // switch off too is with the UI director: the join's notes, "Needs a ruling".)
+    expect(lines.true).toMatch(/ over the harbour of the Cotentin[.:]/);
+    expect(lines.false).toBe(lines.true!.replace('the harbour of the Cotentin', 'the target'));
     // The news's own reading of the same words.
     expect(theWords('British bombers raid the harbour of Cotentin.')).toBe('British bombers raid the harbour of the Cotentin.');
   });
@@ -1706,7 +1723,11 @@ describe('city defences: the raid card names its place as the news does, the swi
       WEATHER.zones[i].odds = Array.from({ length: 12 }, () => [0, 0, 10] as [number, number, number]);
       setWeather(r.g, true);
       const plan = planRaid(r.g, 'harbour', c, undefined, 'UK');
-      expect([on, plan.sky]).toEqual([on, on ? 'Closed sky over the harbour of the Cotentin: nothing flies there this month.' : 'Closed sky over the harbour of Cotentin: nothing flies there this month.']);
+      // (Rewritten at the join of the release 2 rules line and the Play line, 15 December 2026: with the switch off the
+      // line is as the Play line ships it today, where release 1.5.2's article takes "the harbour of the Cotentin" past
+      // the line's room and it reads "the target". With the switch on it prints whole, as ruled. The join's notes ask
+      // the UI director whether the switch-off line should print whole too.)
+      expect([on, plan.sky]).toEqual([on, on ? 'Closed sky over the harbour of the Cotentin: nothing flies there this month.' : 'Closed sky over the target: nothing flies there this month.']);
       // The reason the card cannot open names the zone, on and off alike.
       expect([on, plan.why]).toEqual([on, planRaid(r.g, 'bomb', c, undefined, 'UK').why]);
       expect(plan.why).toMatch(/^Closed sky this month: nothing flies over /);
@@ -1730,18 +1751,35 @@ describe('city defences: the raid card names its place as the news does, the swi
       const whole = new RegExp(`(?<![\\p{L}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'u');
       for (const kind of ['bomb', 'night', 'ground', 'line', 'superiority', 'recon', 'town', 'airfield', 'harbour'] as const) {
         const a = planRaid(on.g, kind, r.id, undefined, 'UK').sky, b = planRaid(off.g, kind, r.id, undefined, 'UK').sky;
-        expect([name, kind, b === undefined]).toEqual([name, kind, false]);
-        if (b!.includes('the target')) { expect([name, kind, a]).toEqual([name, kind, b]); target++; continue; }
-        if (!whole.test(b!)) {
-          // A town with a name of its own that the news gives no article: the line is the same on and off.
-          expect([name, kind, kind, a]).toEqual([name, kind, 'town', b]);
+        expect([name, kind, a === undefined, b === undefined]).toEqual([name, kind, false, false]);
+        // (Rewritten at the join of the release 2 rules line and the Play line, 15 December 2026. With the switch on
+        // the rule stands as written: the room is judged on the phrase before the article. With the switch off the
+        // line is as the Play line ships it today. A raid on the province itself names it bare, as before. A raid on
+        // its town, its airfield or its harbour names the place with its article, release 1.5.2, and there the room is
+        // judged with the article in, so a phrase the article takes past 24 reads "the target" with the switch off and
+        // whole with it on. The join's notes ask the UI director about that last case.)
+        const said = / over (.+?)[.:]/.exec(a!)![1];
+        // A place too long before its article: "the target", on and off alike.
+        if (said === 'the target') { expect([name, kind, b]).toEqual([name, kind, a]); target++; continue; }
+        if (kind !== 'town' && kind !== 'airfield' && kind !== 'harbour') {
+          // The province itself: bare with the switch off, with the news's article with it on.
+          expect([name, kind, a]).toEqual([name, kind, b!.replace(whole, `the ${name}`)]);
+          expect([name, kind, whole.test(b!)]).toEqual([name, kind, true]);
+          named++;
+          continue;
+        }
+        // A phrase: the same words on and off, but for the room.
+        expect([name, kind, b]).toEqual([name, kind, said.length > 24 ? a!.replace(said, 'the target') : a]);
+        if (said.length > 24) grown++;
+        if (!whole.test(a!)) {
+          // A town with a name of its own that the news gives no article.
+          expect([name, kind, kind]).toEqual([name, kind, 'town']);
           own++;
           continue;
         }
-        expect([name, kind, a]).toEqual([name, kind, b!.replace(whole, `the ${name}`)]);
+        expect([name, kind, said.includes(`the ${name}`)]).toEqual([name, kind, true]);
         named++;
         if (kind === 'town') ownless++;
-        if (/ over (.+?)[.:]/.exec(a!)![1].length > 24) grown++;
       }
     }
     // Each case is met on this map: places named with their article, some of them past 24 with it, places too long as
@@ -1760,8 +1798,13 @@ describe('city defences: the raid card names its place as the news does, the swi
       expect(townName(az)).toBe('Azores');
       lines[`${on}`] = planRaid(r.g, 'town', az.id, undefined, 'UK').sky;
     }
-    expect(lines.false).toMatch(/ over the defences of Azores[.:]/);
-    expect(lines.true).toBe(lines.false!.replace('the defences of Azores', 'the defences of the Azores'));
+    // (Rewritten at the join of the release 2 rules line and the Play line, 15 December 2026. With the switch on the
+    // room is judged on "the defences of Azores", 22, and the article is read in, as ruled. With the switch off the
+    // line is as the Play line ships it today: release 1.5.2 names the town with its article, "the defences of the
+    // Azores", 26, past the line's room, so weather.ts says "the target". The join's notes ask the UI director
+    // whether the switch-off line should print whole too.)
+    expect(lines.true).toMatch(/ over the defences of the Azores[.:]/);
+    expect(lines.false).toBe(lines.true!.replace('the defences of the Azores', 'the target'));
     expect(placeName(townName(ruhrByNight().g.byName.Azores))).toBe('the Azores');
   });
 });
@@ -1795,9 +1838,10 @@ describe('city defences on the air rules\' present card: one card names its plac
         if (kind === 'night') expect(lights[0]).toContain(' over the Ruhr');
         // The Flak line names the place only under fog ("built here" in sight), and then as the guns line does.
         expect([fog, kind, /guns built round the Ruhr,/.test(flak[0])]).toEqual([fog, kind, k !== undefined]);
-        // The switch off: the shipped guns line prints as shipped, bare; the Flak line, new in release 2, always
-        // takes the article (her rule), so it reads the same on and off.
-        expect(card(b, 'Anti-aircraft guns')[0]).toContain('the factories of Ruhr');
+        // The switch off: the guns line prints as shipped; the Flak line, new in release 2, always takes the article
+        // (her rule), so it reads the same on and off.
+        // (Rewritten at the join, 15 December 2026: as shipped is now with the article, release 1.5.2 on the Play line.)
+        expect(card(b, 'Anti-aircraft guns')[0]).toContain('the factories of the Ruhr');
         expect(card(b, 'Flak')).toEqual(flak);
         expect(card(b, 'Searchlights')).toEqual([]);
       }
@@ -1834,18 +1878,22 @@ describe('city defences on the air rules\' present card: one card names its plac
       for (const l of [...guns, ...flak]) expect([fog, l, bareName('Cotentin').test(l)]).toEqual([fog, l, false]);
       expect(guns.some((l) => l.includes('the harbour of the Cotentin'))).toBe(true);
       expect([fog, /guns built round the harbour of the Cotentin,/.test(flak[0])]).toEqual([fog, k !== undefined]);
-      // The switch off: the shipped guns lines bare, the new Flak line as with it on.
-      for (const l of card(b, 'Anti-aircraft guns')) expect([fog, l, /the (harbour|factories) of Cotentin/.test(l)]).toEqual([fog, l, true]);
+      // The switch off: the shipped guns lines, the new Flak line as with it on.
+      // (Rewritten at the join of the release 2 rules line and the Play line, 15 December 2026: the shipped guns lines
+      // name the place with its article, release 1.5.2 on the Play line, where the rules line printed them bare.)
+      for (const l of card(b, 'Anti-aircraft guns')) expect([fog, l, /the (harbour|factories) of the Cotentin/.test(l)]).toEqual([fog, l, true]);
       // The harbour's own line is there once, with the switch off as shipped and with it on. (The count of guns lines
       // is not compared on and off: the factories' line is to come off a harbour card under the switch.)
-      expect([fog, card(b, 'Anti-aircraft guns').filter((l) => l.includes('the harbour of Cotentin')).length]).toEqual([fog, 1]);
+      expect([fog, card(b, 'Anti-aircraft guns').filter((l) => l.includes('the harbour of the Cotentin')).length]).toEqual([fog, 1]);
       expect([fog, guns.filter((l) => l.includes('the harbour of the Cotentin')).length]).toEqual([fog, 1]);
       expect(card(b, 'Flak')).toEqual(flak);
     }
     // And the card's sky line, this row's own: the same name.
     const on = harbour(true), off = harbour(false);
     expect(planRaid(on.g, 'harbour', on.t, undefined, 'UK').sky).toMatch(/ over the harbour of the Cotentin[.:]/);
-    expect(planRaid(off.g, 'harbour', off.t, undefined, 'UK').sky).toMatch(/ over the harbour of Cotentin[.:]/);
+    // (Rewritten at the join, 15 December 2026: with the switch off the Play line's article, release 1.5.2, takes the
+    // phrase past the sky line's room, and it reads "the target" as the game ships today. See the join's notes.)
+    expect(planRaid(off.g, 'harbour', off.t, undefined, 'UK').sky).toMatch(/ over the target[.:]/);
   });
 
   it('a raid on the town names the town on the guns line and the Flak line, the same with the switch on and off', () => {

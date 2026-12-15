@@ -74,8 +74,13 @@ export function shipsLose(g: Game, cut: number): string {
   const n = Math.round(cut * 100);
   return shipRule(g, 'dc') ? `should lose ${n > 0 ? `about ${n}%` : 'almost none'}` : `could lose up to ${n}%`;
 }
-/** What a raid goes for, in words. A fleet is named only to someone who has it identified. */
-function placeOf(g: Game, kind: RaidKind, target: number, viewer: string | null = null): string {
+/**
+ * What a raid goes for, in words. A fleet is named only to someone who has it identified.
+ * (`bare`: the phrase before the place's article, "the harbour of Cotentin", for the sky line's room alone with the
+ * city defences switch on: the UI director's rule of 26 Nov 2026 05:01Z, "judge the room on the phrase as shipped,
+ * before the article". Every other reader takes the place with its article, release 1.5.2.)
+ */
+function placeOf(g: Game, kind: RaidKind, target: number, viewer: string | null = null, bare = false): string {
   if (kind === 'strike') return g.seas[target] ? seaWhat(g.seas[target].name) : 'the sea';
   if (kind === 'fleet') {
     const t = g.fleets.find((x) => x.id === target);
@@ -83,11 +88,11 @@ function placeOf(g: Game, kind: RaidKind, target: number, viewer: string | null 
     return fleetKnown(g, t, viewer) === 'exact' ? `the ${t.name}` : `${g.nations[t.nat].adj} ships ${seaWhere(g.seas[t.zone].name)}`;
   }
   // (The place with its article: "the harbour of the Highlands", the UI director, 25 November 2026, 15:04Z.)
-  if (kind === 'harbour') { const p = g.regions[target]?.name ?? ''; return /\bHarbou?r$/.test(p) ? p : `the harbour of ${placeName(p)}`; }
+  if (kind === 'harbour') { const p = g.regions[target]?.name ?? ''; return /\bHarbou?r$/.test(p) ? p : `the harbour of ${bare ? p : placeName(p)}`; }
   // (The town with its article where the map's list gives it one: "the defences of the Ohio Valley", 15:42Z.)
-  if (kind === 'town') return g.regions[target] ? `the defences of ${placeName(townName(g.regions[target]))}` : '';
+  if (kind === 'town') return g.regions[target] ? `the defences of ${bare ? townName(g.regions[target]) : placeName(townName(g.regions[target]))}` : '';
   // (Release 2's airfield as a target, with the place's article as every air sentence takes it: the UI director's mark (g).)
-  if (kind === 'airfield') return g.regions[target] ? `the airfield at ${placeName(g.regions[target].name)}` : '';
+  if (kind === 'airfield') return g.regions[target] ? `the airfield at ${bare ? g.regions[target].name : placeName(g.regions[target].name)}` : '';
   return g.regions[target]?.name ?? '';
 }
 /** The kind of raid a group's orders are, for naming what it flew against. */
@@ -1065,8 +1070,14 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
     // named place into "the target"; then the place inside it is read by the news's own rule (theWords), which
     // reaches a name inside a phrase, "Clear sky over the harbour of the Cotentin.", "Cloud over the airfield at
     // the Ruhr", where a bare name's article could not: the independent read of 26 Nov 2026.)
-    const shipped = skyRaidLine(g, z, place);
-    const line = shipped && cityDefences(g) ? shipped.replace(`over ${place}`, () => `over ${theWords(place, 'over ')}`) : shipped;
+    // (At the join of 15 December 2026: release 1.5.2 gives the raid's place its article always, "the harbour of the
+    // Cotentin", so with the switch off the line is made on that place and reads as the game ships today. With the
+    // switch on the room is judged on the phrase before the article, as the rule above has it, and the article is
+    // then read in: the same place, never cut to "the target" by its article.)
+    const on = cityDefences(g);
+    const phrase = on ? placeOf(g, kind, target, nat, true) : place;
+    const shipped = skyRaidLine(g, z, phrase);
+    const line = shipped && on ? shipped.replace(`over ${phrase}`, () => `over ${theWords(phrase, 'over ')}`) : shipped;
     if (line) plan.sky = line;
     if (skyOf(g, z) === 'closed') { plan.why = `Closed sky this month: nothing flies over ${zoneName(z)}.`; return plan; }
   }
