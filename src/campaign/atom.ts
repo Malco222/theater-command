@@ -40,6 +40,7 @@ import { townName, townSize } from './towns';
 import { PLANS } from './plans';
 import { airFleetsOf, airTargets } from './air';
 import type { AirFleet } from './types';
+import { atomFly } from './atomfly';
 
 export const ATOM = data as unknown as {
   rows: { physics: string; chain: string; weapon: string };
@@ -586,8 +587,8 @@ export function aiStrikePick(g: Game, nat: string): { region: number; groups: nu
   return best ? { region: best.region, groups: best.groups } : null;
 }
 
-/** Hooked by turn.ts: flies a staff's armed raid at once through the air war's own raid (airwar.ts launchRaid). */
-export const atomFly: { raid?: (g: Game, nat: string, region: number, groups: number[]) => boolean } = {};
+// The hook turn.ts sets lives in atomfly.ts (a file with no imports, so it is whole whatever order the files load in).
+export { atomFly };
 function aiFly(g: Game, nat: string, region: number, groups: number[]): void {
   const ok = atomFly.raid?.(g, nat, region, groups) ?? false;
   if (!ok) disarmStrike(g, nat);
