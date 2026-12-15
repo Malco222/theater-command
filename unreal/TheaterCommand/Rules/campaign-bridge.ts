@@ -135,6 +135,7 @@ import { mineLine, minesSeen, seaMinesOn, setSeaMines } from '../../../src/campa
 import { ATOM as ATOM_DATA, PACES as ATOM_PACES, armedAt as atomArmedAt, atomOn, atomView, finishWords as atomFinishWords, setAtom, type AtomView } from '../../../src/campaign/atom';
 import type { AtomPace } from '../../../src/campaign/types';
 import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours } from '../../../src/campaign/harbourstrike';
+import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
 import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
 import { orderCarrierStrikeFleet } from '../../../src/campaign/turn';
 import { galeLine, galeSeas, heavySeasOn, setHeavySeas } from '../../../src/campaign/heavyseas';
@@ -1210,6 +1211,8 @@ function drawView(step = false) {
     gales: [...galeSeas(s)],
     // (Release 2, harbourstrike.ts) Whether a carrier fleet's page offers a strike on an enemy harbour from the air.
     carrierStrike: carrierStrikeOn(s),
+    // (Release 2, roused.ts) Whether America's entry waits on its patience, not on a date (the switch as set: it reads at the stops that keep no book).
+    roused: rousedSet(s),
     wingByDate: wingByDateOn(s),
     // (Release 2, shadow.ts) Whether a shadow's fuel runs out and a fresh squadron takes over (the switch as set: it works only with shadowing on).
     shadowRelay: s.flags.open === 1 && s.flags.shadowRelay === 1,
@@ -5402,6 +5405,8 @@ function warPlan(on: string, target = -1) {
   // (Rules 84.2.5; ruling 211(b).) A mother country that may stand by it: the odds in plain words, never a promise.
   const patron = (f as { patronSays?: [string, string] | null }).patronSays;
   if (patron) lines.push(`${patron[0]} ${patron[1]}`);
+  // (Release 2, roused.ts: what war on America does to its patience. Nothing with that switch off.)
+  { const pat = rousedWarLine(s, s.human, on); if (pat) lines.push(pat); }
   if (f.trade) lines.push(`Its trade ends. ${The} trades with you today, worth ${trade} a month to your treasury.`);
   if (f.sneak > 1) lines.push(`Surprise. It is at peace and not expecting you: this month your attacks on its ground are ${Math.round((f.sneak - 1) * 100)}% stronger. Next month the bonus is gone.`);
   else if (f.ready === 'war') lines.push('No surprise: it is already at war with your side and its army is ready.');
@@ -8762,6 +8767,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'One battle sought a month is off: a fleet at sea can seek battle again in its allies\' months.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'rousedrule') {
+    // (Release 2, roused.ts; Brian's choice of 15 December 2026) America's patience, switched in any month.
+    setRoused(s, part[1] === 'on');
+    ok = true;
+    note = rousedSet(s)
+      ? 'America\'s patience is on: America enters the war when its patience is used up, not on a date. Conquests by the Axis and Japan and American ships sunk wear it away; war made on America by the Axis ends it at once. The foreign office shows how it stands. At the history dial\'s stops By the book and Close to history America still enters in December 1941.'
+      : 'America\'s patience is off: America enters the war in December 1941, as it did.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'carrierstrikerule') {
     // (Release 2, harbourstrike.ts) Carrier strikes on harbours from a fleet's page, switched in any month.
     setCarrierStrike(s, part[1] === 'on');
@@ -9827,12 +9841,17 @@ function diplomacy() {
     inviteCost: LEAGUE.invite.cost,
   };
   const worth = shown(DIPLOMACY.tradeIncome).toLocaleString('en-US');
+  const patience = rousedView(s);
   return {
     nation: me.name, date: turnToDate(s.turn).label, bloc: side, up,
     capital: Math.floor(me.pc), income: pcIncome(me.id), cap: DIPLOMACY.pcCap, partners: partners.size, cost: DIPLOMACY.court.cost,
     // (Ruling 201, point 4: at the head of the Powers tab, while a great power has fallen and the war is not decided,
     // the line that names the powers still at war. Only on the whole-world chart; `undecided` carries it alone.)
-    wind: ((on) => (on ? `${on.line} ${wind}` : wind))(warGoesOn(s)),
+    wind: ((on) => (on ? `${on.line} ${wind}` : wind))(warGoesOn(s)) + (patience ? ` ${patience.short}` : ''),
+    // (Release 2, roused.ts) America's patience, for every player: how much is used up, how fast it wears and by whose
+    // doing, the ships sunk and the marks ahead; `lines` is the whole of it in plain sentences. Null with its switch off,
+    // at a stop that keeps the book, and once America stands in an alliance.
+    roused: patience,
     undecided: warGoesOn(s)?.line ?? '',
     help: mine === 'league' ? 'The League courts nobody: it wins members by invitation, and only those who feel the danger say yes.' : mine
       ? `Courting a neutral costs ${DIPLOMACY.court.cost} political capital and pulls it toward ${side}. A country that leans your way trades with you${DIPLOMACY.majors.includes(me.id) ? `, worth ${worth} a month to your treasury` : ''}; one that is fully won over joins your side.`
@@ -10731,6 +10750,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   dummyrule: (s) => setDummyRule(s, true),
   armsrule: (s) => setArmsRule(s, true),
   swaprule: (s) => setSwapRule(s, true),
+  // (Release 2, roused.ts: America's patience, Brian's choice of 15 December 2026; switched in any month, so an older
+  // war takes it too, beginning with the patience its present map would have used up: roused.json 'late'.)
+  rousedrule: (s) => setRoused(s, true),
   // (Release 2, bargains.ts: a neutral's war sales, Brian's yes of 22 November 2026; switched in any month, so an older
   // war takes it too, from the month it is switched. Brian, 8 December 2026, as Sweden: "couldnt build any units": the
   // ore Sweden sells to the countries at war pays for its army, as it did.)
