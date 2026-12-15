@@ -423,9 +423,12 @@ describe('fog on raids: the Flak line names the place its guns line names', () =
     expect(line(p.lines, 'Flak')).toBe('Not scouted, so reckoned at the worst: about 1,080 guns built round the Rhineland, 720 light and 360 heavy, and the 60 light guns every target has.');
     const [never, seen] = fogForms(g, 'UK', going(g, p.picked), 'bomb', t);
     expect(line(never, 'Flak')).toBe('Not scouted, so reckoned at the worst: about 1,080 guns built round the Rhineland, 720 light and 360 heavy, and the 60 light guns every target has.');
-    expect(line(never, 'Anti-aircraft guns')).toBe('Not scouted, so reckoned at the worst: level 3 guns round the factories of Rhineland');
+    // (The factories' place takes its article with city defences off as well: the Play line's 1.5.2 gives a place its
+    // article wherever it prints, the UI director's final read of 25 Nov 2026 15:42Z. The rules line, on which this test
+    // was written, gave it only with the switch on. Rewritten at the join of the two lines, 15 December 2026.)
+    expect(line(never, 'Anti-aircraft guns')).toBe('Not scouted, so reckoned at the worst: level 3 guns round the factories of the Rhineland');
     expect(line(seen, 'Flak')).toBe('Seen two months ago: about 720 guns built round the Rhineland, 480 light and 240 heavy, and the 60 light guns every target has.');
-    expect(line(seen, 'Anti-aircraft guns')).toBe('Level 2 guns ringed the factories of Rhineland when seen two months ago');
+    expect(line(seen, 'Anti-aircraft guns')).toBe('Level 2 guns ringed the factories of the Rhineland when seen two months ago');
   });
 });
 
@@ -481,15 +484,19 @@ describe('the raid card\'s place names take the news\'s article (the UI director
     }
   });
 
-  it('a harbour card\'s own guns line, found by its words, takes the article only with city defences on', () => {
+  // (Rewritten at the join of the release 2 rules line and the Play line, 15 December 2026. The rules line gave the
+  // harbour's place its article only with city defences on, "off, as shipped"; but the Play line's 1.5.2 had already
+  // shipped the article in every harbour form (harbourOf itself, the UI director's final read of 25 Nov 2026 15:42Z).
+  // So the harbour's line reads the same off and on; what the switch still changes is how many guns lines the card has.)
+  it('a harbour card\'s own guns line, found by its words, takes the article with city defences off and on', () => {
     for (const [place, att, def] of [['Cotentin', 'UK', 'GER'], ['Crimea', 'GER', 'SOV']] as const) {
       const off = card(place, 'harbour', att, def, false), on = card(place, 'harbour', att, def, true);
       // With city defences off the card has two guns lines (the harbour's and the factories'); on, the harbour's alone: each is read by its own words.
       for (const [c, n] of [[off, 2], [on, 1]] as const) expect(guns(c.sight)).toHaveLength(n);
       const harbour = (lines: Lines): string => guns(lines).find((v) => v.includes('the harbour of'))!;
-      expect(harbour(off.sight)).toBe(`Level 2 guns ring the harbour of ${place}`);
-      expect(harbour(off.never)).toBe(`Not scouted, so reckoned at the worst: level 3 guns round the harbour of ${place}`);
-      expect(harbour(off.seen)).toBe(`Level 2 guns ringed the harbour of ${place} when seen two months ago`);
+      expect(harbour(off.sight)).toBe(`Level 2 guns ring the harbour of the ${place}`);
+      expect(harbour(off.never)).toBe(`Not scouted, so reckoned at the worst: level 3 guns round the harbour of the ${place}`);
+      expect(harbour(off.seen)).toBe(`Level 2 guns ringed the harbour of the ${place} when seen two months ago`);
       expect(harbour(on.sight)).toBe(`Level 2 guns ring the harbour of the ${place}`);
       expect(harbour(on.never)).toBe(`Not scouted, so reckoned at the worst: level 3 guns round the harbour of the ${place}`);
       expect(harbour(on.seen)).toBe(`Level 2 guns ringed the harbour of the ${place} when seen two months ago`);
@@ -534,11 +541,13 @@ describe('a harbour card keeps the harbour\'s guns line alone under city defence
     expect(guns(card('Bremen', 'harbour', 'UK', 'GER', true).sight.lines).map((l) => l.value)).toEqual(['Level 2 guns ring the harbour of Bremen']);
   });
 
-  it('city defences off: both lines, bare, as shipped', () => {
+  // (Rewritten at the join of the two lines, 15 December 2026: with the switch off the card keeps both lines, as shipped,
+  // and each names its place with its article, as the Play line's 1.5.2 shipped them. The rules line had them bare.)
+  it('city defences off: both lines, as shipped, each place with its article', () => {
     const off = card('Cotentin', 'harbour', 'UK', 'GER', false);
-    expect(guns(off.sight.lines).map((l) => l.value)).toEqual(['Level 2 guns ring the harbour of Cotentin', 'Level 2 guns ring the factories of Cotentin']);
+    expect(guns(off.sight.lines).map((l) => l.value)).toEqual(['Level 2 guns ring the harbour of the Cotentin', 'Level 2 guns ring the factories of the Cotentin']);
     expect(guns(off.sight.lines)[1].effect).toMatch(/^They stop \d+% of the bombing and bring down more of the bombers$/);
-    expect(guns(off.seen.lines).map((l) => l.value)).toEqual(['Level 2 guns ringed the harbour of Cotentin when seen two months ago', 'Level 2 guns ringed the factories of Cotentin when seen two months ago']);
+    expect(guns(off.seen.lines).map((l) => l.value)).toEqual(['Level 2 guns ringed the harbour of the Cotentin when seen two months ago', 'Level 2 guns ringed the factories of the Cotentin when seen two months ago']);
   });
 
   it('only the harbour card: the factories\' card and the town\'s keep their one guns line, with city defences on', () => {
@@ -578,19 +587,27 @@ describe('one raid names its place one way under city defences (the UI director,
     return { ...w, p: planRaid(w.g, kind, w.t, o.ids ? [w.f.id] : undefined, att) };
   };
 
-  it('the output and railway lines: "the Rhineland\'s output", "through the Rhineland" with the switch on; as shipped off; "the Midlands\' output"; Bremen as it is', () => {
+  // (Rewritten at the join of the release 2 rules line and the Play line, 15 December 2026. The rules line gave these two
+  // lines the article only with city defences on, and bare with it off, "as shipped". The Play line's 1.5.2 had already
+  // shipped them with the article (placeOwns, placeName; the UI director's final read of 25 Nov 2026 15:42Z). So with
+  // the switch off the lines are the Play line's, and with it on the rules line's, and the two read the same.)
+  it('the output and railway lines: "the Rhineland\'s output", "through the Rhineland" with the switch on and off; "the Midlands\' output"; Bremen as it is', () => {
     for (const [place, att, def, base, named] of [['Rhineland', 'UK', 'GER', undefined, true], ['Ruhr', 'UK', 'GER', undefined, true], ['Bremen', 'UK', 'GER', undefined, false], ['Midlands', 'GER', 'UK', 'Kent', true]] as const) {
       const on = plan(true, 'bomb', place, att, def, { base }).p, off = plan(false, 'bomb', place, att, def, { base }).p;
       expect([place, on.why, off.why]).toEqual([place, null, null]);
-      expect(off.effects[0]).toContain(` of ${place}'s output for a month: `);
-      const own = place === 'Midlands' ? "the Midlands' output" : `the ${place}'s output`;
-      expect(on.effects[0]).toBe(named ? off.effects[0].replace(`${place}'s output`, own) : off.effects[0]);
+      const own = place === 'Midlands' ? "the Midlands' output" : named ? `the ${place}'s output` : `${place}'s output`;
+      expect(off.effects[0]).toContain(` of ${own} for a month: `);
+      expect(on.effects[0]).toBe(off.effects[0]);
       const rail = off.effects.find((e) => e.startsWith('About a '));
       if (rail) {
-        expect(rail).toContain(` cutting the railway through ${place}, `);
-        expect(on.effects).toContain(named ? rail.replace(`through ${place}`, `through the ${place}`) : rail);
+        expect(rail).toContain(` cutting the railway through ${named ? `the ${place}` : place}, `);
+        expect(on.effects).toContain(rail);
       }
     }
+    expect(plan(false, 'bomb', 'Rhineland', 'UK', 'GER').p.effects.slice(0, 2)).toEqual([
+      "Should stop about 0% of the Rhineland's output for a month: less than 0.1% of German production.",
+      'About a 0% chance of cutting the railway through the Rhineland, which stays cut until engineers relay it.',
+    ]);
     expect(plan(true, 'bomb', 'Rhineland', 'UK', 'GER').p.effects.slice(0, 2)).toEqual([
       "Should stop about 0% of the Rhineland's output for a month: less than 0.1% of German production.",
       'About a 0% chance of cutting the railway through the Rhineland, which stays cut until engineers relay it.',
@@ -609,7 +626,9 @@ describe('one raid names its place one way under city defences (the UI director,
     expect(at(false)).toBe('The airfields of Kent and Ruhr are crowded');
   });
 
-  it('a harbour raid: the plan\'s title, the group\'s order line and the battle\'s title name "the harbour of the Cotentin" with the switch on; off, as shipped', () => {
+  // (Rewritten at the join of the two lines, 15 December 2026: the Play line's 1.5.2 names the harbour with its article
+  // in all three with the switch off as well, so off and on read the same. The rules line had the off form bare.)
+  it('a harbour raid: the plan\'s title, the group\'s order line and the battle\'s title name "the harbour of the Cotentin" with the switch on and off', () => {
     for (const [place, named] of [['Cotentin', true], ['Bremen', false]] as const) {
       const read = (cd: boolean) => {
         const { g, f, t, p } = plan(cd, 'harbour', place, 'UK', 'GER', { fleet: true });
@@ -618,13 +637,17 @@ describe('one raid names its place one way under city defences (the UI director,
         f.mission = 'harbour'; f.target = t;
         return { plan: p.title, title, doing: groupRow(g, f, 'UK').doing };
       };
-      const off = { plan: `Harbour raid: the harbour of ${place}`, title: `The raid on the harbour of ${place}`, doing: `Ordered against the harbour of ${place}: flies when the month ends` };
-      expect(read(false)).toEqual(off);
-      expect(read(true)).toEqual(named ? { plan: 'Harbour raid: the harbour of the Cotentin', title: 'The raid on the harbour of the Cotentin', doing: 'Ordered against the harbour of the Cotentin: flies when the month ends' } : off);
+      const bare = { plan: `Harbour raid: the harbour of ${place}`, title: `The raid on the harbour of ${place}`, doing: `Ordered against the harbour of ${place}: flies when the month ends` };
+      const said = named ? { plan: 'Harbour raid: the harbour of the Cotentin', title: 'The raid on the harbour of the Cotentin', doing: 'Ordered against the harbour of the Cotentin: flies when the month ends' } : bare;
+      expect(read(false)).toEqual(said);
+      expect(read(true)).toEqual(said);
     }
   });
 
-  it('the plan\'s title of every kind names the place as the news does with the switch on; off, as shipped', () => {
+  // (At the join of the two lines, 15 December 2026: with the switch off the titles are as the Play line's 1.5.2 shipped
+  // them, which already names a town's province and an airfield's place with the article, "the defences of the Valdai",
+  // "the airfield at the Ruhr"; the other heads stay bare. The rules line had those two bare as well.)
+  it('the plan\'s title of every kind names the place as the news does with the switch on; off, as the Play line shipped them', () => {
     const titles = (cd: boolean) => [
       plan(cd, 'bomb', 'Ruhr', 'UK', 'GER').p.title, plan(cd, 'night', 'Ruhr', 'UK', 'GER').p.title, plan(cd, 'bomb', 'Bremen', 'UK', 'GER').p.title,
       plan(cd, 'ground', 'Saar', 'FRA', 'GER').p.title, plan(cd, 'line', 'Vosges', 'GER', 'FRA', { dig: true }).p.title, plan(cd, 'superiority', 'Saar', 'FRA', 'GER').p.title,
@@ -632,12 +655,15 @@ describe('one raid names its place one way under city defences (the UI director,
       plan(cd, 'town', 'Valdai', 'GER', 'SOV', { base: 'Valdai', ids: true }).p.title, plan(cd, 'airfield', 'Ruhr', 'UK', 'GER').p.title,
     ];
     expect(titles(false)).toEqual(['Day bombing: Ruhr', 'Night bombing: Ruhr', 'Day bombing: Bremen', 'Raid on troops: Saar', 'Bombing the line: Vosges', 'Fight for the sky: Saar',
-      'Reconnaissance: Saar', 'Reconnaissance: Lorraine', 'Raid on a town: the defences of Essen', 'Raid on a town: the defences of Valdai', 'Airfield raid: the airfield at Ruhr']);
+      'Reconnaissance: Saar', 'Reconnaissance: Lorraine', 'Raid on a town: the defences of Essen', 'Raid on a town: the defences of the Valdai', 'Airfield raid: the airfield at the Ruhr']);
     expect(titles(true)).toEqual(['Day bombing: the Ruhr', 'Night bombing: the Ruhr', 'Day bombing: Bremen', 'Raid on troops: the Saar', 'Bombing the line: the Vosges', 'Fight for the sky: the Saar',
       'Reconnaissance: the Saar', 'Reconnaissance: Lorraine', 'Raid on a town: the defences of Essen', 'Raid on a town: the defences of the Valdai', 'Airfield raid: the airfield at the Ruhr']);
   });
 
-  it('the troops\', the works\', the air groups\' and the reconnaissance lines say "in the Saar", "in Lorraine", "at Frankfurt" with the switch on; "at" as shipped off', () => {
+  // (At the join of the two lines, 15 December 2026: with the switch off these lines say "at" and the place with its
+  // article, "at the Saar", as the Play line's 1.5.2 shipped them (placeName); the rules line had the off form bare,
+  // "at Saar". With the switch on they are the rules line's, "in the Saar". `at` below is the off form.)
+  it('the troops\', the works\', the air groups\' and the reconnaissance lines say "in the Saar", "in Lorraine", "at Frankfurt" with the switch on; "at" and the place\'s article off', () => {
     const first = (cd: boolean, kind: Parameters<typeof planRaid>[1], place: string, att: string, def: string, o: { dig?: boolean; few?: boolean } = {}): string => {
       const w = war(cd, att, def, place);
       if (o.dig) for (const u of w.g.regions[w.t].units) if (!u.dead && u.nat === def) { u.dug = true; u.dugFor = 2; }
@@ -646,18 +672,18 @@ describe('one raid names its place one way under city defences (the UI director,
       expect([kind, place, p.why]).toEqual([kind, place, null]);
       return p.effects.find((e) => e.includes(place))!;
     };
-    for (const [place, att, def, where] of [['Saar', 'FRA', 'GER', 'in the Saar'], ['Lorraine', 'GER', 'FRA', 'in Lorraine'], ['Frankfurt', 'FRA', 'GER', 'at Frankfurt'], ['Verdun', 'GER', 'FRA', 'at Verdun']] as const) {
+    for (const [place, att, def, where, at] of [['Saar', 'FRA', 'GER', 'in the Saar', 'at the Saar'], ['Lorraine', 'GER', 'FRA', 'in Lorraine', 'at Lorraine'], ['Frankfurt', 'FRA', 'GER', 'at Frankfurt', 'at Frankfurt'], ['Verdun', 'GER', 'FRA', 'at Verdun', 'at Verdun']] as const) {
       const troops = (cd: boolean) => first(cd, 'ground', place, att, def), works = (cd: boolean) => first(cd, 'line', place, att, def, { dig: true });
-      expect(troops(false)).toMatch(new RegExp(`^The troops at ${place} should lose about `));
-      expect(troops(true)).toBe(troops(false).replace(`The troops at ${place}`, `The troops ${where}`));
-      expect(works(false)).toMatch(new RegExp(`^Should take about .* off the fieldworks at ${place}, which would leave `));
-      expect(works(true)).toBe(works(false).replace(`the fieldworks at ${place}`, `the fieldworks ${where}`));
+      expect(troops(false)).toMatch(new RegExp(`^The troops ${at} should lose about `));
+      expect(troops(true)).toBe(troops(false).replace(`The troops ${at}`, `The troops ${where}`));
+      expect(works(false)).toMatch(new RegExp(`^Should take about .* off the fieldworks ${at}, which would leave `));
+      expect(works(true)).toBe(works(false).replace(`the fieldworks ${at}`, `the fieldworks ${where}`));
     }
-    for (const [place, att, def, where] of [['Saar', 'FRA', 'GER', 'in the Saar'], ['Lorraine', 'GER', 'FRA', 'in Lorraine']] as const) {
-      expect(first(false, 'line', place, att, def, { dig: true, few: true })).toBe(`Too few bombers would get through to break up the works at ${place}.`);
+    for (const [place, att, def, where, at] of [['Saar', 'FRA', 'GER', 'in the Saar', 'at the Saar'], ['Lorraine', 'GER', 'FRA', 'in Lorraine', 'at Lorraine']] as const) {
+      expect(first(false, 'line', place, att, def, { dig: true, few: true })).toBe(`Too few bombers would get through to break up the works ${at}.`);
       expect(first(true, 'line', place, att, def, { dig: true, few: true })).toBe(`Too few bombers would get through to break up the works ${where}.`);
     }
-    for (const [place, att, def, where] of [['Vosges', 'GER', 'FRA', 'in the Vosges'], ['Lorraine', 'GER', 'FRA', 'in Lorraine'], ['Verdun', 'GER', 'FRA', 'at Verdun']] as const) {
+    for (const [place, att, def, where, at] of [['Vosges', 'GER', 'FRA', 'in the Vosges', 'at the Vosges'], ['Lorraine', 'GER', 'FRA', 'in Lorraine', 'at Lorraine'], ['Verdun', 'GER', 'FRA', 'at Verdun', 'at Verdun']] as const) {
       const sky = (cd: boolean): string => {
         const w = war(cd, att, def, place);
         w.f.bmr = 1000;
@@ -665,16 +691,19 @@ describe('one raid names its place one way under city defences (the UI director,
         d.base = w.t; d.ftr = 4000; d.est.ftr = Math.max(d.est.ftr, 4000);
         return planRaid(w.g, 'superiority', w.t, undefined, att).effects.find((e) => e.startsWith('The air groups based '))!;
       };
-      expect(sky(false)).toMatch(new RegExp(`^The air groups based at ${place} should lose about `));
-      expect(sky(true)).toBe(sky(false).replace(`based at ${place}`, `based ${where}`));
+      expect(sky(false)).toMatch(new RegExp(`^The air groups based ${at} should lose about `));
+      expect(sky(true)).toBe(sky(false).replace(`based ${at}`, `based ${where}`));
     }
-    for (const [place, att, def, where] of [['Saar', 'FRA', 'GER', 'in the Saar'], ['Lorraine', 'GER', 'FRA', 'in Lorraine'], ['Bremen', 'UK', 'GER', 'at Bremen']] as const) {
-      expect(first(false, 'recon', place, att, def)).toMatch(new RegExp(`^Every army at ${place} and in the provinces beside it is identified`));
-      expect(first(true, 'recon', place, att, def)).toBe(first(false, 'recon', place, att, def).replace(`Every army at ${place}`, `Every army ${where}`));
+    for (const [place, att, def, where, at] of [['Saar', 'FRA', 'GER', 'in the Saar', 'at the Saar'], ['Lorraine', 'GER', 'FRA', 'in Lorraine', 'at Lorraine'], ['Bremen', 'UK', 'GER', 'at Bremen', 'at Bremen']] as const) {
+      expect(first(false, 'recon', place, att, def)).toMatch(new RegExp(`^Every army ${at} and in the provinces beside it is identified`));
+      expect(first(true, 'recon', place, att, def)).toBe(first(false, 'recon', place, att, def).replace(`Every army ${at}`, `Every army ${where}`));
     }
   });
 
-  it('a town with no name of its own takes its province\'s with the article: always on the Flak line, under the switch on the guns line', () => {
+  // (At the join of the two lines, 15 December 2026: the guns line gives the province's name its article with the
+  // switch off as well, as the Play line's 1.5.2 does for a town that is its province; the rules line gave it there
+  // only with the switch on. So off and on read the same.)
+  it('a town with no name of its own takes its province\'s with the article: on the Flak line and on the guns line, switch on or off', () => {
     const lines = (cd: boolean) => {
       const { g, f, t } = war(cd, 'GER', 'SOV', 'Valdai', { base: 'Valdai' });
       const at = (k?: Parameters<typeof assessAir>[4]): Lines => assessAir(g, [f], 'town', t, k).lines;
@@ -685,19 +714,21 @@ describe('one raid names its place one way under city defences (the UI director,
     const flakSeen = 'Seen two months ago: about 720 guns built round the Valdai, 480 light and 240 heavy, and the 60 light guns every target has.';
     const sight = 'About 720 guns built here, 480 light and 240 heavy, and the 60 light guns every target has.';
     expect(lines(true)).toEqual({ sight: [sight, 'Level 2 guns ring the Valdai'], never: [flakNever, 'Not scouted, so reckoned at the worst: level 3 guns round the Valdai'], seen: [flakSeen, 'Level 2 guns ringed the Valdai when seen two months ago'] });
-    expect(lines(false)).toEqual({ sight: [sight, 'Level 2 guns ring Valdai'], never: [flakNever, 'Not scouted, so reckoned at the worst: level 3 guns round Valdai'], seen: [flakSeen, 'Level 2 guns ringed Valdai when seen two months ago'] });
+    expect(lines(false)).toEqual({ sight: [sight, 'Level 2 guns ring the Valdai'], never: [flakNever, 'Not scouted, so reckoned at the worst: level 3 guns round the Valdai'], seen: [flakSeen, 'Level 2 guns ringed the Valdai when seen two months ago'] });
     // A town's own name is as it is, on and off: the Ruhr's town is Essen.
     const essen = (cd: boolean): string[] => { const w = war(cd, 'UK', 'GER', 'Ruhr'); return (assessAir(w.g, [w.f], 'town', w.t).lines as Lines).filter((l) => l.label === 'Anti-aircraft guns').map((l) => l.value); };
     expect(essen(true)).toEqual(['Level 2 guns ring Essen']);
     expect(essen(false)).toEqual(['Level 2 guns ring Essen']);
   });
 
-  it('the browser\'s report title, order line and old order card take the article under the switch, off as shipped (ui/main.ts)', () => {
+  // (At the join of the two lines, 15 December 2026: the page's off forms are the Play line's 1.5.2 forms, the place
+  // with its article by placeName and placeOwns; the rules line's off forms were bare. The on forms are the rules line's.)
+  it('the browser\'s report title, order line and old order card take the article under the switch as the rules line gave it, and off as the Play line shipped it (ui/main.ts)', () => {
     const lines = page.split('\n').map((l) => l.trim());
-    expect(lines).toContain("if (r.mission === 'harbour') return cityDefences(g) ? `Raid on ${harbourOf(placeName(r.place))}` : `Raid on the harbour of ${r.place}`;");
-    expect(lines).toContain("case 'harbour': return cityDefences(g) ? `raiding ${harbourOf(placeName(where))}` : `raiding the harbour of ${where}`;");
+    expect(lines).toContain("if (r.mission === 'harbour') return cityDefences(g) ? `Raid on ${harbourOf(placeName(r.place))}` : `Raid on the harbour of ${placeName(r.place)}`;");
+    expect(lines).toContain("case 'harbour': return cityDefences(g) ? `raiding ${harbourOf(placeName(where))}` : `raiding the harbour of ${placeName(where)}`;");
     const card = page.slice(page.indexOf('function airPlanCard('), page.indexOf('\n}\n', page.indexOf('function airPlanCard(')));
-    expect(card).toContain("of ${esc(cityDefences(g) ? theWords(`${place}'s`, 'of ') : `${place}'s`)} output for a month: ");
-    expect(card).toContain("cutting the railway through ${esc(cityDefences(g) ? theWords(place, 'through ') : place)}, which stays cut");
+    expect(card).toContain("of ${esc(cityDefences(g) ? theWords(`${place}'s`, 'of ') : placeOwns(place))} output for a month: ");
+    expect(card).toContain("cutting the railway through ${esc(cityDefences(g) ? theWords(place, 'through ') : placeName(place))}, which stays cut");
   });
 });

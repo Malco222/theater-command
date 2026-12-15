@@ -496,13 +496,20 @@ describe('the line where the harm rounds to nothing (the UI director, 21:22Z, i)
     const r3 = launchRaid(c.g, 'ground', c.target, c.ids, 'FRA')!;
     expect(r3.result.startsWith('The raids cut the organisation of')).toBe(true);
   });
-  it('off: "The aircraft found little to hit." as shipped, where nothing came through', () => {
+  // (Rewritten at the join of the release 2 rules line and the Play line, 15 December 2026. When this test was written
+  // the shipped line for a raid that cut nothing was "The aircraft found little to hit." whatever had happened.
+  // Release 1.5.2 on the Play line since says which: where aircraft reached troops and cut nothing, "The raids did not
+  // cut the organisation of XII Corps at the Saar."; "The aircraft found little to hit." is kept for a raid that
+  // reached no troops. With the strafers' rule off the game prints as the Play line ships it, so the test now holds
+  // that line.)
+  it('off: as shipped where nothing was cut, the Play line\'s words of release 1.5.2', () => {
     flyKinds([]);
     // (Setup: the German corps at the Saar counted as no divisions, so the weight falls on nothing: troopCut is 0.)
     const b = saar(0, 'far');
     for (const c of b.g.regions[b.target].units) if (c.nat === 'GER') c.divs = 0;
     const r2 = launchRaid(b.g, 'ground', b.target, [GC1], 'FRA')!;
-    expect(r2.result).toBe(FOUND_LITTLE);
+    expect(r2.result).toBe('The raids did not cut the organisation of XII Corps at the Saar.');
+    expect(r2.result).not.toBe(FOUND_LITTLE);
   });
 });
 

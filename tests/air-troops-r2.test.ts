@@ -90,8 +90,11 @@ describe('the switch (off by default, bit for bit as before)', () => {
       // (Changed in round seven, the UI director 19:17Z, reading 4, and 21:22Z, i: with the switch on, where the cut prints
       // as 0% the report says "The raids did the troops little harm." in place of "... by 0%", and so does the raid's
       // headline, which carries the report's sentence. That sentence apart too, as off.)
-      const nil = (x: string): string => x.replace(/The raids cut the organisation of [^.]* by 0%\. They fight the weaker for it until they have rested\./g, 'The raids did the troops little harm.');
-      expect(ra.result).toMatch(/^The raids cut the organisation of .* by 0%/);
+      // (Rewritten at the join of the release 2 rules line and the Play line, 15 December 2026: with the switch off the
+      // game prints as the Play line ships it, and release 1.5.2 there prints a cut too small for a whole per cent as
+      // "less than 1%", never "0%", and names the place with its article, "at the Saar".)
+      const nil = (x: string): string => x.replace(/The raids cut the organisation of [^.]* by less than 1%\. They fight the weaker for it until they have rested\./g, 'The raids did the troops little harm.');
+      expect(ra.result).toMatch(/^The raids cut the organisation of .* at the Saar by less than 1%\./);
       expect(rb.result).toBe('The raids did the troops little harm.');
       expect(JSON.stringify(rb)).toBe(nil(JSON.stringify(ra)));
       expect(saveGame(b.g)).toBe(nil(saveGame(a.g)));
@@ -520,9 +523,11 @@ describe('the fight a group carries after its air fight (18:14Z): read afresh at
     // raid's other groups: outweighed, it reads 0.
     expect(s.command({ do: 'air:hunt', units: [unit.id] }, 'att')).toBe(true);
     let guard = 0;
-    while (!s.over && !S.met.get(unit.id)?.size && guard++ < 40_000) s.step();
-    expect([...S.met.get(unit.id)]).toEqual([foe.id]);
-    for (const u of others) expect(S.met.get(u.id)).toBeUndefined();
+    // (Rewritten at the join, 15 December 2026: the strafers' book of who met whom is `metBy` in the joined air battle.
+    // Release 1.5.2 on the Play line keeps a list of its own under `met`, the units that have met an enemy at all.)
+    while (!s.over && !S.metBy.get(unit.id)?.size && guard++ < 40_000) s.step();
+    expect([...S.metBy.get(unit.id)]).toEqual([foe.id]);
+    for (const u of others) expect(S.metBy.get(u.id)).toBeUndefined();
     expect(S.carries(unit)).toBe(0);
     // Its go-down, by the player's order: it reads 0 there, turns for home and is gone for the raid. The order is answered
     // (the UI director, 19:10Z A6), once, to the side that flies it as the battle's other lines are.
@@ -539,7 +544,7 @@ describe('the fight a group carries after its air fight (18:14Z): read afresh at
     unit.vig = SKY.spent / 2;
     // Its share rises: the computer flies the raid on, the raid's other groups meet the same German group, and its
     // weight is shared among them.
-    while (!s.over && !others.some((u) => S.met.get(u.id)?.has(foe.id)) && guard++ < 40_000) { s.step(); expect(unit.job.do).not.toBe('strafe'); }
+    while (!s.over && !others.some((u) => S.metBy.get(u.id)?.has(foe.id)) && guard++ < 40_000) { s.step(); expect(unit.job.do).not.toBe('strafe'); }
     const risen = S.carries(unit);
     expect(risen).toBeGreaterThan(0);
     // The player's later order, its share above 0: another order first, then down to strafe. It turns for home again.
@@ -783,7 +788,8 @@ describe('A6 names its group by the lane\'s one rule (the UI director, 21:22Z, g
     s.ai.att = true; s.ai.def = true;
     expect(s.command({ do: 'air:hunt', units: [unit.id] }, 'att')).toBe(true);
     let guard = 0;
-    while (!s.over && !S.met.get(unit.id)?.size && guard++ < 40_000) s.step();
+    // (`metBy` at the join, 15 December 2026: see the note in the test of who has met whom above.)
+    while (!s.over && !S.metBy.get(unit.id)?.size && guard++ < 40_000) s.step();
     expect(S.carries(unit)).toBe(0);
     expect(s.command({ do: 'air:strafe', units: [unit.id] }, 'att')).toBe(true);
     return s.history().filter((e) => e.what === 'air:no-strafe').map((e) => e.text ?? '');
