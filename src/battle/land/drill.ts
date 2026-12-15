@@ -918,6 +918,12 @@ export class Drill {
    * losses a burst holds back (shell blasts). Looks only.
    */
   private readonly hitNow = new Map<number, Map<number, number>>();
+  /**
+   * What each striker has done to a block since the last of its men was drawn to that striker (blows, airStruck), less
+   * a man's worth (its power0 over its drawn men) for each man drawn to it (strikersFor). So a small hand striking with
+   * bigger ones, a sniper team beside a company's rifles, gets the men its own fire earned in time, not never.
+   */
+  private readonly owing = new Map<number, Map<number, number>>();
   private readonly hitLate = new Map<number, { t: number; by: Map<number, number> }>();
   /** Model kills whose round is already booked this step (a shell's, Drill.shelled): when it lands, by 'block:model'. */
   private readonly landAt = new Map<string, number>();
@@ -1923,13 +1929,18 @@ export class Drill {
   blows(on: number, from: [LandUnit, number][]): void {
     let m = this.hitNow.get(on);
     if (!m) this.hitNow.set(on, (m = new Map()));
-    for (const [u, d] of from) if (d > 0) m.set(u.id, (m.get(u.id) ?? 0) + d);
+    let o = this.owing.get(on);
+    if (!o) this.owing.set(on, (o = new Map()));
+    for (const [u, d] of from) if (d > 0) { m.set(u.id, (m.get(u.id) ?? 0) + d); o.set(u.id, (o.get(u.id) ?? 0) + d); }
   }
   /** The planes struck block `on` this step (sim.ts airHarm): its men fall to the strafing run (thin, HITS-7). */
   airStruck(on: number, d: number): void {
     let m = this.hitNow.get(on);
     if (!m) this.hitNow.set(on, (m = new Map()));
     m.set(AIR, (m.get(AIR) ?? 0) + d);
+    let o = this.owing.get(on);
+    if (!o) this.owing.set(on, (o = new Map()));
+    if (d > 0) o.set(AIR, (o.get(AIR) ?? 0) + d);
   }
 
   /** A round of the planes' guns that took a man (HITS-7): no shooter on the field, striking him where he stands, now. */
@@ -2483,13 +2494,15 @@ export class Drill {
     w.sort((a, c) => c[1] - a[1] || idOf(a[0]) - idOf(c[0]));
     const tot = w.reduce((a, x) => a + x[1], 0), got = w.map(([, d]) => Math.floor((n * d) / tot));
     let left = n - got.reduce((a, x) => a + x, 0);
-    // (the rest, one at a time, each to a striker by its share of what is left over: the drill's own dice)
+    // (the rest, one at a time, each to the striker its fire has earned most since its last man (owing): the one striking
+    // hardest now, where none is owed more; a small hand's men come in their time, HITS-4 with the sniper teams)
+    const owe = this.owing.get(u.id), per = u.power0 / Math.max(1, sq.m0), owed = (j: number): number => owe?.get(idOf(w[j][0])) ?? 0;
     for (let i = 0; left > 0 && i < 64; i++, left--) {
-      const rem = w.map(([, d], j) => Math.max(0, (n * d) / tot - got[j])), rt = rem.reduce((a, x) => a + x, 0);
-      let x = roll(this.seed, u.id, sq.lost, i, 503) * (rt > 0 ? rt : w.length), j = 0;
-      if (rt > 0) { while (j < w.length - 1 && x >= rem[j]) { x -= rem[j]; j++; } } else j = Math.floor(x) % w.length;
+      let j = 0;
+      for (let q = 1; q < w.length; q++) if (owed(q) - per * got[q] > owed(j) - per * got[j] + 1e-12) j = q;
       got[j]++;
     }
+    if (owe && per > 0) w.forEach(([e], j) => { if (got[j]) owe.set(idOf(e), owed(j) - per * got[j]); });
     return w.map(([e], j) => [e, got[j]] as [LandUnit | typeof AIR, number]).filter(([, k]) => k > 0);
   }
 
