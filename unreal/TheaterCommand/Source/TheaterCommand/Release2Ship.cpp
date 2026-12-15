@@ -273,6 +273,7 @@ namespace
 		{ TEXT("atom"), EKind::CampaignRule, TEXT(""), TEXT(""), TEXT("atomrule"), false, TEXT("pass 2: its gate PASSED; waits the Mac's stills and the AD and UI director's read"), false },
 		{ TEXT("airnames"), EKind::CampaignRule, TEXT(""), TEXT(""), TEXT("airnames"), false, TEXT("pass 2 (air lanes): the air thread adds it after its Mac look"), false },
 		{ TEXT("carrierstrike"), EKind::CampaignRule, TEXT(""), TEXT(""), TEXT("carrierstrikerule"), false, TEXT("pass 2 (air lanes): off until its Mac look"), false },
+		{ TEXT("roused"), EKind::CampaignRule, TEXT(""), TEXT(""), TEXT("rousedrule"), false, TEXT("America's patience (roused.ts; Brian's choice 15 Dec 2026 14:09Z, events on the map decide when America enters, not December 1941): OFF until the many-wars test is read (pacific-japan/playable-1215/america-roused/NOTES.md), then ON"), false },
 		{ TEXT("wingbydate"), EKind::CampaignRule, TEXT(""), TEXT(""), TEXT("wingbydaterule"), false, TEXT("pass 2 (air lanes): off until its Mac look"), false },
 	};
 
