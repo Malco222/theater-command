@@ -801,6 +801,27 @@ static void FormationSay(const AirShow::Show& Show)
 	}
 }
 
+// (release 2, pass 2 of 11 December 2026: Brian's Mac pictures, on Bremen's bomb run "two B-17s drawn inside each other")
+// The Battle rules card's "Bombers never drawn through one another" (FLandLive's rule "flyBoxApart"; -TheaterAirBoxApart
+// on, -TheaterAirNoBoxApart off), read once as a battle opens into AirShow::Show::SetBoxApart: on, a bomber going down is
+// no faster than the height she has lost gives and is eased out of the way of those still flying, stragglers are kept
+// apart, and a bomber off her place gives way to the others; the tight box's own places are untouched. Looks only: who
+// is lost, when and where stay the battle's. Said in the log only when on: off, the log is as it was, line for line.
+static bool BoxApartOn()
+{
+	return FLandLive::RuleNow(TEXT("flyBoxApart"));
+}
+
+static void BoxApartRead(AirShow::Show& Show)
+{
+	Show.SetBoxApart(BoxApartOn());
+	if (Show.BoxApart())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Bombers never drawn through one another\" (flyBoxApart) on: a falling bomber eased %.1f m clear of those flying, stragglers %.1f m apart, one off her place giving way %.1f m, skin to skin."),
+			Show.ApartM, Show.StragApartM, Show.AsideApartM);
+	}
+}
+
 // (Brian, 11 December 2026, after a raid of the 3D bombers: "I want there to be dramatic explosions and planes being shot
 // down", "i never saw flak shoot down a plane or do any damage", "the fire from the machine guns didn't look that real",
 // "see the shell casings fall out of the machine guns") The Battle rules card's rows that change only what is shown,
@@ -1058,6 +1079,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	CameraRowsRead(); // (the camera's five rows, read once as the battle opens: AirBattleCamera.cpp; all off, nothing changes)
 	GunLineSay(S.Show);
 	FormationSay(S.Show);
+	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
 	LogBombRun(S.Show);
 	ShowRowsRead(S);
@@ -1148,6 +1170,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	CameraRowsRead(); // (the camera's five rows, read once as the battle opens: AirBattleCamera.cpp; all off, nothing changes)
 	GunLineSay(S.Show);
 	FormationSay(S.Show);
+	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
 	LogBombRun(S.Show);
 	ShowRowsRead(S);
