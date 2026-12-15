@@ -114,4 +114,62 @@ namespace AirLooks
 	Draped Drape(std::vector<Vec3>& Mark, size_t First, const Vec3& Middle, const Vec3& Out, double Radius, const std::vector<Vec3>& Skin,
 	             const std::vector<int>& SkinTriangles, const std::vector<Vec3>* SkinFacings = nullptr);
 	constexpr double MinLiftM = 0.003, MaxLiftM = 0.02;
+
+	// ---- flyPropFilm (pass 2 of 11 December 2026: Brian's Mac stills, "close airscrews look frozen") -------------------
+
+	/**
+	 * How much of a ring at R (a share of the radius, 0 to 1) the blades of a Blades-bladed airscrew cover seen square
+	 * on: every aircraft's blade in Content/Models is Tools/build_plane.py's one blade made to its radius, and this is
+	 * that blade measured (air_prop_film_test F1 measures it again on every model and holds this to it): a third of the
+	 * ring by the root, a sixth half way out, a twentieth at the tips, for three blades; four blades a third more.
+	 */
+	double BladeCover(double R, int Blades);
+	constexpr double CoverRings[10] = { 0.075, 0.175, 0.275, 0.375, 0.475, 0.575, 0.675, 0.775, 0.875, 0.975 };
+	constexpr double CoverOfThree[10] = { 0.0, 0.375, 0.27, 0.217, 0.175, 0.15, 0.125, 0.10, 0.083, 0.05 };
+
+	/**
+	 * A turning airscrew close to, as a cine camera's film shows it (the row "flyPropFilm"). A newsreel or gun-camera
+	 * frame is open for about half its time (a 180-degree shutter: 1/48 s at 24 frames a second), and at cruise a B-17's
+	 * airscrew turns some 150 degrees in that time, more than the 120 between her blades: each blade smears into a
+	 * see-through veil, as dark as the blades cover the ring (BladeCover), a little darker on the print (film's own
+	 * contrast, FilmGamma), and three softer, darker sweeps where two blades' smears overlap in the one frame. The
+	 * painted tips (the file's blade_tip or blur_tip) are a faint ring in their own colour. Nothing in it has an edge:
+	 * no blade is drawn at speed, in a still or in motion; the sweeps turn slowly as a film's do (the scene turns the disc
+	 * ScrewTurns a second, a film's strobe), and a feathered engine's still blades are drawn apart (MakeFeathered).
+	 * Rings FilmRings then, in the tips' paint where it has one, FilmTipRings; FilmRound points about each, both faces
+	 * (all the front faces first, as AirScrew::MakeDisc's). Colour FilmRgb as the airscrews' ink takes it (as light,
+	 * unmade: a mid grey, darker than a bright sky and lighter than the sea); the tips' paint made linear as
+	 * AirScrew::MakeTipArcs makes it. Tip null, or the tips unpainted: the veil goes on to the tips in grey. Strength:
+	 * every point's alpha times it (0 to FilmStrengthMost, never past FilmStrongMost), for the Mac's eye to try a darker
+	 * or lighter veil without a new build (the development word -TheaterAirPropFilmStrength=; 1, the measured look,
+	 * without it).
+	 */
+	AirScrew::DiscMade MakeFilmDisc(double Radius, int Blades, const unsigned char* Tip, double Strength = 1.0);
+	/** How much of what is behind the film disc hides at R (a share of the radius) a share Off of the way from one sweep's
+	 * middle to the next's (0 to 1): the blades' cover there, Sweep times it (FilmSweepLow between the sweeps, up to
+	 * FilmSweepHigh at a sweep's middle: the one smear and the two), through film's contrast, never over FilmMost. */
+	double FilmAlpha(double R, double Off, int Blades);
+	/** The sweeps' share at Off: FilmSweepLow, rising in a raised cosine FilmSweepHalf wide each side to FilmSweepHigh; its
+	 * mean over the turn is 1 (the veil as dark on average as the blades cover). */
+	double FilmSweep(double Off);
+	constexpr double FilmGamma = 1.5;       // a film print's overall contrast: 15 per cent of the light lost reads 22
+	constexpr double FilmSweepLow = 0.8, FilmSweepHigh = 1.6, FilmSweepHalf = 0.25;
+	constexpr double FilmMost = 0.36;       // never more of the sky hidden than this: a veil, never a disc
+	constexpr double FilmTipLift = 1.6;     // the tips' paint seen a little more than its cover (bright paint on a dark smear)
+	constexpr unsigned char FilmRgb[3] = { 34, 34, 36 };
+	constexpr double FilmRings[7] = { 0.14, 0.24, 0.38, 0.52, 0.66, 0.80, 0.93 };
+	constexpr double FilmTipRings[3] = { 0.93, 0.965, 1.0 };
+	constexpr int FilmRound = 60;
+	constexpr double FilmStrengthMost = 2.5, FilmStrongMost = 0.9;
+
+	/**
+	 * A stopped engine's feathered blades (the row "flyPropFilm"): Battle/AirBattle.cpp's still blades, point for point
+	 * where they were (each blade a broad face along the shaft, its chord edge on to the wind, and a thin one across it,
+	 * from 0.12 of the radius to the tip), cut at FeatherTipFrom so that the outer part wears the tips' paint (Tip, sRGB
+	 * as the file gives it; null: all the blade's grey). In the airscrew's own frame (shaft along X); sRGB colours, for
+	 * the aircraft's lit ink. Both windings of each face.
+	 */
+	Coloured MakeFeathered(double Radius, int Blades, const unsigned char* Tip);
+	constexpr double FeatherTipFrom = 0.934; // (the finer B-17's and the Wellington's blade_tip paint, measured: 0.934 to 1.0)
+	constexpr unsigned char FeatherRgb[3] = { 38, 38, 40 };
 }
