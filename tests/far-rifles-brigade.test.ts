@@ -108,7 +108,11 @@ describe("the sixth read, point 2: the cadre's offer and the fold's news follow 
     g.flags[`rfa:${ka.id}`] = 0.2;
     g.flags[`rfa:${kc.id}`] = 0.2;
     TC().load(saveGame(g));
-    const h0 = g.headlines.length;
+    // (Rewritten at the join of the release 2 rules line and the Play line, 15 December 2026. On the Play line the 3D
+    // game switches air campaigns on in a grand war saved without them as it loads, with one line of news (release
+    // 1.5). So the news is counted from the board the 3D game holds after loading, not from this test's own copy,
+    // which never had that line.)
+    const h0 = loadGame((TC().save() as { text: string }).text)!.headlines.length;
     const r = TC().act(`fold:${ka.id}:${kc.id}`) as { ok: boolean };
     expect(r.ok).toBe(true);
     const after = loadGame((TC().save() as { text: string }).text)!;
