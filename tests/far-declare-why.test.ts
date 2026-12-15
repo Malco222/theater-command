@@ -41,6 +41,8 @@ describe('8: a declaration of war', () => {
     expect(plan.lead).toMatch(/has fallen/);
     expect(plan.lines).toEqual([plan.lead]);
     expect(TC().warPlan('CHN').lead).toBe('You are already at war with China.');
+    // A country not yet standing (Vichy France before France falls) has not fallen.
+    expect(TC().declare('VIC').note).toBe('Vichy France does not stand as a country now.');
   });
 
   it('accepted, its note names every country that goes to war with him at once', () => {

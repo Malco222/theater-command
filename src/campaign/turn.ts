@@ -3187,7 +3187,8 @@ export function whyNotDeclare(g: Game, on: string): string | null {
   const n = g.nations[on];
   if (!n) return 'There is no such country.';
   if (on === me) return 'A country cannot declare war on itself.';
-  if (!n.alive) return `${theName(n, true)} has fallen: there is no government left to declare war on.`;
+  // (A country not yet standing, such as Vichy France before France falls, has not fallen: it is not there to fight.)
+  if (!n.alive) return n.fellOn || !n.dormant ? `${theName(n, true)} has fallen: there is no government left to declare war on.` : `${theName(n, true)} does not stand as a country now.`;
   if (atWar(g, me, on)) return `You are already at war with ${theName(n)}.`;
   if (sameSide(g, me, on)) return `${theName(n, true)} is on your side.`;
   if (!declarable(g).includes(on)) return `${theName(n, true)} is out of your reach: none of your ground or your allies' borders it, and no troopship of yours can reach its coast.`;
