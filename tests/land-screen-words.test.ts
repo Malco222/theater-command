@@ -1,10 +1,12 @@
 // The land battle screen's words from the rules (the screen fixes of 15 December 2026): what a tank block stands for
 // (SCREEN-3, Brian's rule 4: "a 10,000-man corps is not shown as 40 men without saying so"), why an order to a block
-// was refused (AI-13), and why a block told to move barely moves when an enemy is on top of it (AI-8). Words only:
-// none of them decides anything in the fight.
+// was refused (AI-13), why a block told to move barely moves when an enemy is on top of it (AI-8), and the day's
+// length the tug of war runs on (SCREEN-7). Words and the header only: none of them decides anything in the fight.
 import { describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/land-bridge';
 import { livePiece, liveTicket } from '../src/battle/land/live';
+import { PIECES, ticketOf } from '../src/battle/land/pieces';
+import { LAND } from '../src/battle/land/rules';
 import { AFV_PER_DIV } from '../src/battle/land/wrecks';
 import type { LandUnit } from '../src/battle/land/units';
 
@@ -79,5 +81,21 @@ describe('the battle screen\'s words from the rules', () => {
     // (the guns are never held on the march by an enemy on top of them, move(): nor said to be)
     const g = L.sim.units.find((v) => v.side === 'att' && v.kind === 'art');
     if (g) { g.engaged = e.id; g.x = u.x; g.y = u.y; expect(L.orderNote({ do: 'move', units: [g.id], x: g.x, y: g.y - 300 })).toBeNull(); }
+  });
+
+  it('the header gives the rules\' own day, a city\'s longer one too (SCREEN-7)', () => {
+    const P = PIECES.find((x) => x.key === 'normandy-1944')!;
+    const days: Record<string, [number, number]> = {};
+    for (const size of ['village', 'town', 'city', 'capital'] as const) {
+      const t = ticketOf(P, 11, 'att');
+      const L = liveTicket({ ...t, place: { ...t.place, townSize: size } }, { me: 'att' });
+      days[size] = [L.header().limit as number, L.sim.ticket.limit];
+      expect(L.header().limit).toBe(L.sim.ticket.limit);
+    }
+    // (open ground keeps the plain day; built ground lengthens it, a capital's most)
+    expect(days.village[0]).toBe(LAND.limit);
+    expect(days.town[0]).toBe(LAND.limit);
+    expect(days.city[0]).toBeGreaterThan(LAND.limit);
+    expect(days.capital[0]).toBeGreaterThan(days.city[0]);
   });
 });

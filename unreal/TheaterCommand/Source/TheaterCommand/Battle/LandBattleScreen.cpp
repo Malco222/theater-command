@@ -2436,6 +2436,13 @@ FReply SLandBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 		if (S->General.bFilm)
 		{
 			if (Key == EKeys::Escape || Key == EKeys::C) { Scene->GeneralDo(TEXT("map")); return FReply::Handled(); }
+			// (SCREEN-5: the film over his own battle keeps his map's paces, 1, 2 and 3 for x1, x2 and x4, as the strip
+			// offers them; 4 stays x4. It does not begin a battle still in its setup step: his map does that)
+			if (const double FilmPace = Key == EKeys::One ? 1.0 : Key == EKeys::Two ? 2.0 : Key == EKeys::Three ? 4.0 : 0.0; FilmPace > 0.0)
+			{
+				Do(FString::Printf(TEXT("speed:%g"), FilmPace));
+				return FReply::Handled();
+			}
 		}
 		else if (Bit != 0u)
 		{
@@ -2481,8 +2488,9 @@ FReply SLandBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 		else if (Key == EKeys::One) { Pace(1.0); return FReply::Handled(); }
 		else if (Key == EKeys::Two) { Pace(2.0); return FReply::Handled(); }
 		else if (Key == EKeys::Three) { Pace(4.0); return FReply::Handled(); }
-		else if (Key == EKeys::H) { Scene->GeneralDo(TEXT("hold")); return FReply::Handled(); }
-		else if (Key == EKeys::R) { Scene->GeneralDo(TEXT("fallback")); return FReply::Handled(); }
+		// (SCREEN-6: no hold or fall back in the setup step, as for every other order key: the bar has neither there)
+		else if (Key == EKeys::H && !bSetup) { Scene->GeneralDo(TEXT("hold")); return FReply::Handled(); }
+		else if (Key == EKeys::R && !bSetup) { Scene->GeneralDo(TEXT("fallback")); return FReply::Handled(); }
 		else if (Key == EKeys::L && !bSetup) { Scene->GeneralDo(TEXT("allback")); return FReply::Handled(); }
 		else if (const TCHAR* BarOrder = Key == EKeys::G ? TEXT("general:double") : Key == EKeys::F ? TEXT("general:fire") : Key == EKeys::X ? TEXT("general:gap")
 			: Key == EKeys::K ? TEXT("general:smoke") : Key == EKeys::T ? TEXT("general:wait") : Key == EKeys::B ? TEXT("general:staff") : nullptr; BarOrder && !bSetup)

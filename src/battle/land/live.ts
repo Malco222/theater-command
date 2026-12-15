@@ -719,7 +719,9 @@ export class LiveBattle {
         // (the 3D look the campaign names for this ground, release 2 on its "island" option: LandScape reads it first)
         ...(this.island && t.look ? { look: t.look } : {}),
       },
-      limit: LAND.limit, contact: null, end: 0,
+      // (SCREEN-7: the rules' own day, which a city's or a capital's built ground lengthens, sim.ts: the 3D tug of war's
+      // end-of-day pull runs on it)
+      limit: this.sim.ticket.limit, contact: null, end: 0,
       blocks: this.blocks,
       phases: [], views: [], events: [], rounds: [], men: [], over: null,
       me: this.me, ...(room ? { setup: { side: this.me, room } } : {}),
