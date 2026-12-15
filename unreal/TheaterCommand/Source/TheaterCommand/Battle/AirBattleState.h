@@ -224,6 +224,13 @@ struct FAirBattleState
 	int NoseArtSkinOn = -1;
 	int HitSkinOn = -1;
 	int MarkFitOn = -1;
+	// ---- Close airscrews as film shows them (15 December 2026, Brian's pass 2 item 3, "close airscrews look frozen";
+	// Battle/AirLooks.h's flyPropFilm). ----
+	/** The row "flyPropFilm", read once a battle as the first near airscrew is made (AAirBattle::PropFilmOn, needs
+	 * DiscInk): -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only: nothing the rules count reads it. */
+	int PropFilmOn = -1;
+	/** Its veil's strength (AirLooks::MakeFilmDisc's Strength): 1, or the development word -TheaterAirPropFilmStrength=. */
+	double PropFilmStrength = 1.0;
 	// ---- The camera (11 December 2026, Brian's items 13, 14, 15 and 25 after his play of a 3D air battle; the camera
 	// helper, AirBattleCamera.cpp). Each row of the Battle rules card read once as the battle opens
 	// (AAirBattle::CameraRowsRead); off, nothing here is set and the scene is as it was. ----
