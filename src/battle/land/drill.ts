@@ -150,6 +150,8 @@ export interface Man {
   via?: [number, number][];
   viaFor?: [number, number];
   viaAt?: [number, number];
+  /** A vehicle's way round the river by the rules' cells (Drill.dryWay): her place's cell, hers when found, the cells. */
+  wayDry?: { g: number; s: number; cells: number[] | undefined };
   /** What shelters him at his spot. */
   cover: CoverKind;
   /** Where he fires, while he fires. */
@@ -441,6 +443,7 @@ const DR = data as unknown as {
     bound: { rush: [number, number]; rest: [number, number]; cover: [number, number] };
     duel: { first: number; after: number; range: [number, number][] };
   };
+  ways: { ringRiver: number; lead: number; reach: [number, number]; leash: number };
   hulls: { pad: number; look: number; clear: number; steer: number; most: number; men: { ahead: number; half: number; short: number }; tank: [number, number]; lorry: [number, number]; gun: [number, number]; models: Record<string, [number, number]> };
   life: {
     rush: { spread: number; wave: number; len: [number, number]; roll: number; knee: number; sprint: number; upright: number };
@@ -602,6 +605,8 @@ const groundOf = (f: LandField, x: number, y: number): Ground => {
   const c = clamp(Math.floor(x / f.cell), 0, f.cols - 1), r = clamp(Math.floor(y / f.cell), 0, f.rows - 1);
   return GROUNDS[f.ground[r * f.cols + c]];
 };
+/** The river's ground, as the rules keep a vehicle off it: the water, and a blown bridge's span (GROUND-6). */
+const riverAt = (g: Ground): boolean => g === 'water' || g === 'blown';
 /** The height at a point, smoothed between the cells' centres (the cells are 25 m: a crest needs finer). */
 const heightOf = (f: LandField, x: number, y: number): number => {
   const fx = clamp(x / f.cell - 0.5, 0, f.cols - 1), fy = clamp(y / f.cell - 0.5, 0, f.rows - 1);
@@ -882,6 +887,10 @@ export class Drill {
   private footGrid: Map<number, [Man, Side][]> | null = null;
   /** Tanks with minds of their own (AI-10): each tank's last target (block x 1000 + k) and her rounds at it (duelOdds). */
   private readonly duels = new WeakMap<Man, { key: number; n: number }>();
+  /** Vehicles' ways (GROUND-4, GROUND-6): the hedge lines by cell, and whether the field has a river. */
+  private banks: { n: number; g: Map<number, number[][]> } | null = null;
+  private wetField?: boolean;
+  private get wet(): boolean { return (this.wetField ??= this.b.field.ground.some((g) => riverAt(GROUNDS[g]))); }
   private readonly seed: number;
   private settled = false;
   /**
@@ -2028,7 +2037,7 @@ export class Drill {
     const [L, W] = this.hullOf(sq, m), hl = L / 2 + H.pad, hw = W / 2 + H.pad;
     const [ux, uy] = fwd(way), [px, py] = right(way), look = Math.min(d + hl, hl + H.look + 2 * Math.max(m.went ?? 0, Math.min(m.v, 8)));
     const cx = Math.floor(m.x / 10), cy = Math.floor(m.y / 10), r = Math.ceil((look + 8) / 10);
-    let near = Infinity, turn = 0;
+    let near = Infinity, turn = 0, wide = 0;
     for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) for (const o of g.get((cx + i) * 65536 + cy + j) ?? []) {
       const om = o.m;
       if (om === m || (o.sq === sq && (om.role === 'gun') !== (m.role === 'gun') && (om.role === 'lorry' || m.role === 'lorry'))) continue;
@@ -2052,6 +2061,19 @@ export class Drill {
         near = along - ra;
         const side = across > 0.3 ? -1 : across < -0.3 ? 1 : roll(this.seed, sq.u.id, m.n, 61) < 0.5 ? 1 : -1;
         turn = side * Math.min(H.steer, Math.atan2(room - Math.abs(across), Math.max(1, along - ra)));
+        wide = -side * Math.min(H.steer, Math.atan2(room + Math.abs(across), Math.max(1, along - ra)));
+      }
+    }
+    // (round it only where that keeps her out of the river, GROUND-6: by its other side where that is dry, else, on a
+    // bridge or beside the water, she waits behind it)
+    const dry = (a: number): boolean => this.clearLeg(m.x, m.y, m.x + Math.sin(way + a) * (near + hl + 2), m.y + Math.cos(way + a) * (near + hl + 2), hw);
+    if (turn && this.wet && !dry(turn)) {
+      if (dry(wide)) turn = wide;
+      else {
+        const gap = near - hl - 0.5;
+        out.cap = Math.min(out.cap, Math.max(0, gap));
+        if (gap < 0.05) out.stop = true;
+        turn = 0;
       }
     }
     // (infantry with tanks: a man of her own side on his feet just ahead of her on her way, the way she now steers or
@@ -3298,33 +3320,247 @@ export class Drill {
    * never leaves his block for one). He goes through square, a stride either side of the gap, at his own place across it
    * by his number: a section goes through abreast and not in one file on one point.
    */
-  private via(sq: Squad, m: Man): [number, number] | null {
-    const sp = m.spot;
-    if (!m.viaFor || Math.hypot(sp[0] - m.viaFor[0], sp[1] - m.viaFor[1]) > 2 || (!m.via?.length && (!m.viaAt || Math.hypot(m.x - m.viaAt[0], m.y - m.viaAt[1]) > 5))) {
-      m.viaFor = [sp[0], sp[1]]; m.viaAt = [m.x, m.y]; m.via = this.gateFor(sq, m);
+  // ---- Vehicles' ways (GROUND-4, GROUND-6): through the gaps in the hedges and over the bridges -----------------------
+
+  /** The field's hedge lines by 25 m cell, laid once the hedges are known (they never move; a gap cut in one is a gate). */
+  private bankSegs(): Map<number, number[][]> | null {
+    const hs = this.b.hedges;
+    if (!hs.length) return null;
+    if (this.banks && this.banks.n === hs.length) return this.banks.g;
+    const g = new Map<number, number[][]>();
+    for (const h of hs) for (let i = 1; i < h.points.length; i++) {
+      const [ax, ay] = h.points[i - 1], [bx, by] = h.points[i], s = [ax, ay, bx, by];
+      for (let c = Math.floor(Math.min(ax, bx) / 25); c <= Math.floor(Math.max(ax, bx) / 25); c++)
+        for (let r = Math.floor(Math.min(ay, by) / 25); r <= Math.floor(Math.max(ay, by) / 25); r++) { const k = c * 4096 + r, l = g.get(k); if (l) l.push(s); else g.set(k, [s]); }
     }
-    while (m.via?.length && Math.hypot(m.via[0][0] - m.x, m.via[0][1] - m.y) < 0.4) {
+    this.banks = { n: hs.length, g };
+    return g;
+  }
+
+  /**
+   * A vehicle's place kept off a hedge bank (GROUND-4): a place within her half width of a hedge line (not in a gap)
+   * goes out square from the bank to the side she is on, clear of it. One standing on a bank eases off it so (settle).
+   */
+  private offBank(sq: Squad, m: Man): void {
+    const g = this.bankSegs();
+    if (!g) return;
+    const still = !MOVING.has(m.pose), [px, py] = still ? [m.x, m.y] : m.spot;
+    const [, W] = this.hullOf(sq, m), r = W / 2 + 0.8, c0 = Math.floor(px / 25), r0 = Math.floor(py / 25);
+    let best = r, bx = 0, by = 0;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of g.get((c0 + i) * 4096 + r0 + j) ?? []) {
+      const dx = s[2] - s[0], dy = s[3] - s[1], l2 = dx * dx + dy * dy, k = l2 > 0 ? clamp(((px - s[0]) * dx + (py - s[1]) * dy) / l2, 0, 1) : 0;
+      const qx = s[0] + dx * k, qy = s[1] + dy * k, d = Math.hypot(px - qx, py - qy);
+      if (d < best) { best = d; bx = qx; by = qy; }
+    }
+    if (best >= r) return;
+    for (const gt of this.b.gates) if (Math.abs(gt.x - px) < 8 && Math.abs(gt.y - py) < 8 && Math.hypot(gt.x - px, gt.y - py) < (gt.width ?? 3) / 2 + 1) return;
+    // (out to her own side of it: the side she stands on)
+    let nx = px - bx, ny = py - by;
+    const side = (m.x - bx) * nx + (m.y - by) * ny;
+    if (Math.hypot(nx, ny) < 1e-6 || side < 0) { const h = this.b.hedgeDir(bx, by) ?? [1, 0]; nx = -h[1]; ny = h[0]; if ((m.x - bx) * nx + (m.y - by) * ny < 0) { nx = -nx; ny = -ny; } }
+    const nl = Math.hypot(nx, ny) || 1, to: [number, number] = [clamp(bx + (nx / nl) * r, 1, this.b.field.w - 1), clamp(by + (ny / nl) * r, 1, this.b.field.h - 1)];
+    if (still) this.settle1(m, to);
+    else m.spot = to;
+  }
+
+  /** A vehicle standing where she cannot stand (a bank, the river) eases off it, a little each step, her place with her. */
+  private settle1(m: Man, to: [number, number]): void {
+    const dx = to[0] - m.x, dy = to[1] - m.y, d = Math.hypot(dx, dy), s = Math.min(d, 2.5 * DT);
+    if (d > 1e-6) { m.x += (dx / d) * s; m.y += (dy / d) * s; }
+    m.spot = [m.x, m.y];
+  }
+
+  /** Whether the straight way from (x0, y0) to (x1, y1) keeps out of the river by r either side (the rules' cells). */
+  private clearLeg(x0: number, y0: number, x1: number, y1: number, r: number): boolean {
+    const f = this.b.field, dx = x1 - x0, dy = y1 - y0, d = Math.hypot(dx, dy), n = Math.ceil(d / 6);
+    if (d < 1e-6) return !riverAt(groundOf(f, x0, y0));
+    const px = (-dy / d) * r, py = (dx / d) * r;
+    for (let i = 1; i <= n; i++) {
+      const x = x0 + (dx * i) / n, y = y0 + (dy * i) / n;
+      if (riverAt(groundOf(f, x, y)) || riverAt(groundOf(f, x + px, y + py)) || riverAt(groundOf(f, x - px, y - py))) return false;
+    }
+    return true;
+  }
+
+  /**
+   * The shortest way from cell s to cell g over the rules' cells that are not the river (GROUND-6): a cell to any of its
+   * eight, corner-wise only where both cells beside the step are dry too, so a vehicle comes onto a bridge square and
+   * runs along it (the field lays its slanting roads so over water). Undefined where none is.
+   */
+  private cellWay(s: number, g: number): number[] | undefined {
+    const f = this.b.field, C = f.cols, R = f.rows, N = C * R;
+    const dry = (i: number): boolean => !riverAt(GROUNDS[f.ground[i]]);
+    const gs = new Float64Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), shut = new Uint8Array(N);
+    const gc = g % C, gr = (g - gc) / C;
+    const h = (i: number): number => { const c = i % C, dx = Math.abs(c - gc), dy = Math.abs((i - c) / C - gr); return Math.max(dx, dy) + 0.4142 * Math.min(dx, dy); };
+    // (a binary heap of cells by their way so far and the least still to go)
+    const hi: number[] = [], hv: number[] = [];
+    const push = (i: number, v: number): void => {
+      let k = hi.length;
+      hi.push(i); hv.push(v);
+      while (k > 0) { const p = (k - 1) >> 1; if (hv[p] <= v) break; hi[k] = hi[p]; hv[k] = hv[p]; k = p; }
+      hi[k] = i; hv[k] = v;
+    };
+    const pop = (): number => {
+      const top = hi[0], li = hi.pop()!, lv = hv.pop()!;
+      if (hi.length) {
+        let k = 0;
+        for (;;) { const a = 2 * k + 1, b = a + 1; let c = k, cv = lv; if (a < hi.length && hv[a] < cv) { c = a; cv = hv[a]; } if (b < hi.length && hv[b] < cv) c = b; if (c === k) break; hi[k] = hi[c]; hv[k] = hv[c]; k = c; }
+        hi[k] = li; hv[k] = lv;
+      }
+      return top;
+    };
+    gs[s] = 0; push(s, h(s));
+    while (hi.length) {
+      const i = pop();
+      if (shut[i]) continue;
+      shut[i] = 1;
+      if (i === g) break;
+      const c = i % C, r = (i - c) / C;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+        const cc = c + a, rr = r + b;
+        if ((!a && !b) || cc < 0 || rr < 0 || cc >= C || rr >= R) continue;
+        const j = rr * C + cc;
+        if (shut[j] || !dry(j) || (a && b && (!dry(r * C + cc) || !dry(rr * C + c)))) continue;
+        const v = gs[i] + (a && b ? 1.4142 : 1);
+        if (v < gs[j]) { gs[j] = v; from[j] = i; push(j, v + h(j)); }
+      }
+    }
+    if (!shut[g]) return undefined;
+    const out = [g];
+    for (let i = g; i !== s; ) { i = from[i]; out.push(i); }
+    return out.reverse();
+  }
+
+  /**
+   * A vehicle's way round the river to her place where the straight way runs into it (GROUND-6): the cells' way
+   * (cellWay, kept while her place stays in its cell and she on the way), cut short where a straight run keeps her half
+   * width and more out of the river; a bridge's cells and the cell either end of it are always on it, so she comes onto
+   * it lined up and runs over it along the road. The next few points of it (she finds the rest as she goes).
+   */
+  private dryWay(m: Man, sp: [number, number], r: number): [number, number][] | undefined {
+    const f = this.b.field, C = f.cols, R = f.rows, cs = f.cell;
+    const cellAt = (x: number, y: number): number => clamp(Math.floor(y / cs), 0, R - 1) * C + clamp(Math.floor(x / cs), 0, C - 1);
+    const dry = (i: number): boolean => !riverAt(GROUNDS[f.ground[i]]);
+    // (her cell and her place's, or the dry cell nearest each)
+    const dryNear = (i: number, bank = false): number => {
+      if (dry(i)) return i;
+      const c0 = i % C, r0 = (i - c0) / C;
+      for (let k = 1; k <= 3; k++) {
+        let best = -1, bd = Infinity;
+        for (let a = -k; a <= k; a++) for (let b = -k; b <= k; b++) {
+          const c = c0 + a, rr = r0 + b;
+          if (Math.max(Math.abs(a), Math.abs(b)) !== k || c < 0 || rr < 0 || c >= C || rr >= R || !dry(rr * C + c)) continue;
+          // (one in the river herself makes for her bank, never straight onto a bridge from the water)
+          const e = a * a + b * b + (bank && GROUNDS[f.ground[rr * C + c]] === 'bridge' ? 100 : 0);
+          if (e < bd) { bd = e; best = rr * C + c; }
+        }
+        if (best >= 0) return best;
+      }
+      return -1;
+    };
+    const s = dryNear(cellAt(m.x, m.y), true), g = dryNear(cellAt(sp[0], sp[1]));
+    if (s < 0 || g < 0 || s === g) return undefined;
+    let cells: number[] | undefined;
+    const was = m.wayDry;
+    if (was && was.g === g) {
+      if (!was.cells) { if (was.s === s) return undefined; }
+      else { const k = was.cells.indexOf(s); if (k >= 0) cells = was.cells.slice(k); }
+    }
+    if (!cells) { cells = this.cellWay(s, g); m.wayDry = { g, s, cells }; }
+    if (!cells) return undefined;
+    const mid = (i: number): [number, number] => [((i % C) + 0.5) * cs, (Math.floor(i / C) + 0.5) * cs];
+    const isBr = (k: number): boolean => k >= 0 && k < cells!.length && GROUNDS[f.ground[cells![k]]] === 'bridge';
+    const kept = (k: number): boolean => isBr(k) || isBr(k - 1) || isBr(k + 1);
+    const out: [number, number][] = [], last = cells.length - 1;
+    let P: [number, number] = [m.x, m.y], k = 1;
+    while (out.length < 4 && k <= last) {
+      let lim = Math.min(last, k + 12), keep = false;
+      for (let q = k; q <= lim; q++) if (kept(q)) { lim = q; keep = true; break; }
+      // (her place in a clear run from here, and no bridge between: she goes straight there)
+      if (!keep && lim === last && !cells.slice(k).some((_, q) => kept(k + q)) && this.clearLeg(P[0], P[1], sp[0], sp[1], r)) break;
+      let j = k;
+      for (let q = k + 1; q <= lim; q++) { const [x, y] = mid(cells[q]); if (this.clearLeg(P[0], P[1], x, y, r)) j = q; else break; }
+      P = mid(cells[j]);
+      out.push(P);
+      k = j + 1;
+    }
+    return out.length ? out : undefined;
+  }
+
+  /**
+   * A vehicle's place kept out of the river (GROUND-6): on water, it comes back toward her to the first dry ground. One
+   * standing in the river eases out of it to the nearest dry ground (settle1).
+   */
+  private offWater(m: Man): void {
+    const f = this.b.field;
+    // (the nearest dry ground to a point, within 60 m: a bridge is dry)
+    const dry = (px: number, py: number): [number, number] | undefined => {
+      let best: [number, number] | undefined, bd = Infinity;
+      for (let a = 0; a < 16; a++) for (let rr = 4; rr <= 60; rr += 4) {
+        const x = px + Math.sin((a * Math.PI) / 8) * rr, y = py + Math.cos((a * Math.PI) / 8) * rr;
+        if (!riverAt(groundOf(f, x, y))) { if (rr < bd) { bd = rr; best = [x, y]; } break; }
+      }
+      return best;
+    };
+    if (!MOVING.has(m.pose) || m.v === 0) {
+      if (!riverAt(groundOf(f, m.x, m.y))) { if (riverAt(groundOf(f, m.spot[0], m.spot[1]))) m.spot = [m.x, m.y]; return; }
+      const to = dry(m.x, m.y);
+      if (to) this.settle1(m, to);
+      return;
+    }
+    if (!riverAt(groundOf(f, m.spot[0], m.spot[1]))) return;
+    const dx = m.x - m.spot[0], dy = m.y - m.spot[1], d = Math.hypot(dx, dy);
+    for (let s = 5; s < d; s += 5) { const x = m.spot[0] + (dx / d) * s, y = m.spot[1] + (dy / d) * s; if (!riverAt(groundOf(f, x, y))) { m.spot = [x, y]; return; } }
+    // (she is in the river herself: out to the dry ground nearest her)
+    const to = dry(m.x, m.y);
+    if (to) m.spot = to;
+  }
+
+  /**
+   * A vehicle's way to her place (via): round the river and over a bridge where the straight way runs into it by her
+   * half width and more (dryWay), else through the gap in the hedge where it meets one (gateFor, the gap's middle, from
+   * far enough out to drive through it square).
+   */
+  private wayFor(sq: Squad, m: Man): [number, number][] | undefined {
+    const sp = m.spot, r = this.hullOf(sq, m)[1] / 2 + 1.5;
+    if (this.wet && !this.clearLeg(m.x, m.y, sp[0], sp[1], r)) { const w = this.dryWay(m, sp, r); if (w) return w; }
+    return this.gateFor(sq, m, true);
+  }
+
+  private via(sq: Squad, m: Man): [number, number] | null {
+    const sp = m.spot, veh = VEHICLE.has(m.role);
+    if (!m.viaFor || Math.hypot(sp[0] - m.viaFor[0], sp[1] - m.viaFor[1]) > 2 || (!m.via?.length && (!m.viaAt || Math.hypot(m.x - m.viaAt[0], m.y - m.viaAt[1]) > 5))) {
+      m.viaFor = [sp[0], sp[1]]; m.viaAt = [m.x, m.y]; m.via = veh ? this.wayFor(sq, m) : this.gateFor(sq, m);
+    }
+    // (a vehicle passes her way's points within a few metres: she cannot turn on the spot)
+    while (m.via?.length && Math.hypot(m.via[0][0] - m.x, m.via[0][1] - m.y) < (veh ? (this.b.gates.length ? DR.ways.reach[0] : DR.ways.reach[1]) : 0.4)) {
       m.via.shift();
-      if (!m.via.length) { m.viaAt = [m.x, m.y]; m.via = this.gateFor(sq, m); break; }
+      if (!m.via.length) { m.viaAt = [m.x, m.y]; m.via = veh ? this.wayFor(sq, m) : this.gateFor(sq, m); break; }
     }
     return m.via?.[0] ?? null;
   }
 
-  private gateFor(sq: Squad, m: Man): [number, number][] | undefined {
+  private gateFor(sq: Squad, m: Man, veh = false): [number, number][] | undefined {
     const g = this.b.gateOn(m.x, m.y, m.spot[0], m.spot[1]);
     if (!g) return undefined;
-    const [lx, ly] = this.leash(sq, [g.x, g.y]);
+    // (a vehicle may go as far out as the ring round her block for a gap: she never goes through a bank)
+    const [lx, ly] = this.leash(sq, [g.x, g.y], veh ? DR.ways.leash : 0);
     if (Math.hypot(lx - g.x, ly - g.y) > 0.5) return undefined;
     // Along the hedge and square across it, the square pointing to his spot's side.
     let [hx, hy] = this.b.hedgeDir(g.x, g.y) ?? [0, 0];
     if (!hx && !hy) { const wx = g.x - m.x, wy = g.y - m.y, wl = Math.hypot(wx, wy) || 1; hx = -wy / wl; hy = wx / wl; }
     let nx = -hy, ny = hx;
     if ((m.spot[0] - g.x) * nx + (m.spot[1] - g.y) * ny < 0) { nx = -nx; ny = -ny; }
-    const half = Math.max(0, (g.width ?? 3) / 2 - 0.5), o = (roll(this.seed, sq.u.id, m.n, 61) * 2 - 1) * half, S = 1.5;
+    // (a vehicle: through its middle, from her length and more out, so she goes through it square)
+    const half = Math.max(0, (g.width ?? 3) / 2 - 0.5), o = veh ? 0 : (roll(this.seed, sq.u.id, m.n, 61) * 2 - 1) * half, S = veh ? this.hullOf(sq, m)[0] / 2 + 3 : 1.5;
     const cx = g.x + hx * o, cy = g.y + hy * o, at = (m.x - g.x) * nx + (m.y - g.y) * ny;
     // Already in the gap (in line with it and within a stride of it), he goes on through; anywhere else, to its mouth.
     const inGap = Math.abs((m.x - cx) * hx + (m.y - cy) * hy) <= half + 0.5;
     const way: [number, number][] = [];
+    // (a vehicle short of the gap and out of line with it lines up on it first, her length further out: she cannot turn
+    // in the gap)
+    if (veh && !inGap && at < -S - DR.ways.lead + 1) way.push([cx - nx * (S + DR.ways.lead), cy - ny * (S + DR.ways.lead)]);
     if (!inGap || at < -S + 0.3) way.push([cx - nx * S, cy - ny * S]);
     if (!inGap || at < S - 0.3) way.push([cx + nx * S, cy + ny * S]);
     return way.length ? way : undefined;
@@ -5529,8 +5765,11 @@ export class Drill {
       if (m.role === 'tank') m.v = Math.min(m.v, tankTop(sq));
       const veh = m.role === 'tank' || m.role === 'lorry' || m.role === 'gun';
       const rate = (m.role === 'tank' ? TURN.tank : veh ? TURN.wheels : m.pose === 'ride' ? TURN.ride : TURN.foot) * DT;
-      // On foot across hedged fields, he makes for the gate in the hedge ahead of him first (never through the bank).
-      const via = !veh && MOVING.has(m.pose) && this.b.gates.length ? this.via(sq, m) : null;
+      // On foot across hedged fields, he makes for the gate in the hedge ahead of him first (never through the bank). A
+      // vehicle too (GROUND-4), and over a bridge where the river is in her way (GROUND-6); her place is never on a bank
+      // nor in the river.
+      if (veh && (this.b.hedges.length || this.wet) && !(m.role === 'lorry' && sq.hop !== undefined)) { this.offBank(sq, m); if (this.wet) this.offWater(m); }
+      const via = MOVING.has(m.pose) && (veh ? (this.b.gates.length > 0 || this.wet) : this.b.gates.length > 0) ? this.via(sq, m) : null;
       const dx = (via ? via[0] : m.spot[0]) - m.x, dy = (via ? via[1] : m.spot[1]) - m.y, d = Math.hypot(dx, dy);
       if (m.v > 0 && (d > 0.05 || MOVING.has(m.pose))) {
         // A step toward his spot, turning toward it as fast as he can turn; a last step under 5 cm still arrives (no tank
@@ -5705,7 +5944,11 @@ export class Drill {
   /** The ring round the block's box: the routing block's (its men scatter wider), so when it rallies they come in on their feet. */
   private ring(sq: Squad, m: Man, extra: number): void {
     const u = sq.u, mrg = 70 + extra, R = Math.hypot(u.w / 2 + mrg, u.d / 2 + mrg), cx = m.x - u.x, cy = m.y - u.y, r = Math.hypot(cx, cy);
-    if (r > R) { m.x = u.x + (cx * R) / r; m.y = u.y + (cy * R) / r; }
+    if (r <= R) return;
+    const x = u.x + (cx * R) / r, y = u.y + (cy * R) / r;
+    // (a vehicle is never carried over the river, GROUND-6: she comes round by her bridge, unless she is far behind)
+    if (this.wet && VEHICLE.has(m.role) && r < R + DR.ways.ringRiver && !this.clearLeg(m.x, m.y, x, y, 0)) return;
+    m.x = x; m.y = y;
   }
 
   // ---- What the 3D game reads ---------------------------------------------------------------------------------------
