@@ -84,17 +84,19 @@ const s = (ground: Parameters<typeof sampleTicket>[0], odds: number, n: number, 
 
 describe('with the switch off, every battle is as before the rule', () => {
   // Each battle's result and a digest of its whole signature, from the code before the rule (f46c4c029). A later rule
-  // that moves these battles on purpose pins them again, knowingly: the failing line prints the new value.
+  // that moves these battles on purpose pins them again, knowingly: the failing line prints the new value. Pinned again
+  // 15 Dec with the land fixes joined: ODDS-10 calls a worn-out army 'spent', not 'breaks', in its messages; results,
+  // times and every block's last figures are as before (checked field by field against the sight branch alone).
   const BEFORE: [string, string, () => Sim][] = [
-    ['bare plains 1.2', '1.1080 254 59c17af6b382d41b', () => fight(s('plains', 1.2, 1))],
-    ['the shipping switches, forest', '1.0280 344 0e706ebd781c6d98', () => fight(withTeams(s('forest', 1.2, 2)), ship)],
-    ['the shipping switches, hills', '1.0630 288 e2f1461a319553b9', () => fight(withTeams(s('hills', 1.2, 1)), ship)],
+    ['bare plains 1.2', '1.1080 254 0739d4a6b6a6992b', () => fight(s('plains', 1.2, 1))],
+    ['the shipping switches, forest', '1.0280 344 8065f44f3fade186', () => fight(withTeams(s('forest', 1.2, 2)), ship)],
+    ['the shipping switches, hills', '1.0630 288 ecd7eb76681037e1', () => fight(withTeams(s('hills', 1.2, 1)), ship)],
     ['the shipping switches, urban', '1.1900 376 c5ea8b7757003548', () => fight(withTeams(s('urban', 1.3, 1)), ship)],
-    ['a mountain river, shipping', '1.4400 323 9aed4dcf098d5db0', () => fight(s('mountain', 1.2, 5, { river: true }), ship)],
-    ['practice ground 8', '1.4900 272 10b97f45f3883308', () => fight(practiceTicket(PRACTICE_GROUNDS[8], { seed: seedOf(17) }), ship)],
-    ['normandy-1944 seed 11, his rows, hedges', '1.4400 286 1d00e726f75edc97', () => piece('normandy-1944', 11, { sight: false })],
-    ['normandy-1944 seed 7, his rows, hedges, the stand kept', '1.0820 241 ee6b8c9fbf9616d6', () => piece('normandy-1944', 7, { sight: false, stand: true })],
-    ['prokhorovka-1943 seed 5, his rows, no hedges', '1.0400 202 9eefcf75bda95e30', () => piece('prokhorovka-1943', 5, { sight: false }, false)],
+    ['a mountain river, shipping', '1.4400 323 f432c7ad1d3e0d5c', () => fight(s('mountain', 1.2, 5, { river: true }), ship)],
+    ['practice ground 8', '1.4900 272 b84bce8c95ad5117', () => fight(practiceTicket(PRACTICE_GROUNDS[8], { seed: seedOf(17) }), ship)],
+    ['normandy-1944 seed 11, his rows, hedges', '1.4400 286 dafd0e4e8e0beffd', () => piece('normandy-1944', 11, { sight: false })],
+    ['normandy-1944 seed 7, his rows, hedges, the stand kept', '1.0820 241 352551b9e3965d90', () => piece('normandy-1944', 7, { sight: false, stand: true })],
+    ['prokhorovka-1943 seed 5, his rows, no hedges', '1.0400 202 b9835d5faf24f702', () => piece('prokhorovka-1943', 5, { sight: false }, false)],
   ];
 
   it('to the last figure, on sample tickets, a practice ground and set pieces with the game\'s hedges', () => {

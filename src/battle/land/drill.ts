@@ -2037,7 +2037,7 @@ export class Drill {
       // men's, so his round comes from the enemy owed most for its harm: a gun's shell, an enemy tank's shell at a man on
       // his feet and her machine guns at one riding in his carrier, else small arms)
       else if (!shell && sq.of !== undefined) {
-        const st = this.strikerOf(u), guns = !!st && st.kind === 'art' && st.team !== 'mg' && st.team !== 'snp';
+        const st = this.recentStriker(u), guns = !!st && st.kind === 'art' && st.team !== 'mg' && st.team !== 'snp';
         if (st) lands = this.killRound(st, sq, m, guns || (st.kind === 'arm' && !CARRIED.has(m.pose)) ? [m.x, m.y] : undefined);
       }
       // (a man on foot stays on his feet till his round reaches him, and falls then: dooms; HITS-5)
@@ -2412,6 +2412,23 @@ export class Drill {
     if (LYING.has(m.pose)) return DR.blast.lying;
     if (m.pose === 'fire_kneel' || m.pose === 'wait' || m.pose === 'creep') return DR.blast.kneeling;
     return 1;
+  }
+
+  /**
+   * Who struck a block just now: of the enemy blocks striking it this step (or in the last DR.rounds.lateHits seconds,
+   * for losses a burst held back) the one that did it most harm; else Drill.strikerOf. (Armoured infantry's key men,
+   * HITS-2: so a man falls to a block that was firing at his block then, never to an old debt.)
+   */
+  private recentStriker(u: LandUnit): LandUnit | undefined {
+    const b = this.b, late = this.hitLate.get(u.id);
+    const src = this.hitNow.get(u.id) ?? (late && b.t - late.t <= DR.rounds.lateHits ? late.by : undefined);
+    let by: LandUnit | undefined, most = 0;
+    if (src) for (const [id, d] of src) {
+      if (id === AIR || !(d > 0)) continue;
+      const e = b.unit(id);
+      if (e && e.side !== u.side && live(e) && (d > most || (d === most && by && e.id < by.id))) { by = e; most = d; }
+    }
+    return by ?? this.strikerOf(u);
   }
 
   /** Who struck a block: the enemy block owed most for its harm (sim.ts suffer), else the one it faces. */

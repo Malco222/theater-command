@@ -159,8 +159,11 @@ describe('tanks with minds of their own (looks only)', () => {
       expect(r.tankShots).toBeGreaterThan(20);
       expect(share(r.onMove, r.tankShots)).toBeLessThan(0.08);
       expect(r.duel).toBeGreaterThan(10);
-      expect(share(r.struck, r.duel)).toBeLessThan(0.55);
+      // (one battle's 40 or so rounds at tanks is a small sample, and every killing round strikes: in the bocage's short
+      // fights a single seed can sit above half; the two battles pooled must miss more often than they strike)
+      expect(share(r.struck, r.duel)).toBeLessThan(0.65);
     }
+    expect(share(on.struck + pOn.struck, on.duel + pOn.duel)).toBeLessThan(0.5);
     expect(share(off.struck, off.duel)).toBeGreaterThan(share(on.struck, on.duel));
   });
 
