@@ -364,6 +364,16 @@ namespace
 		// turns it on for a run, -TheaterAirNoEscortOver off. The air battle reads it once as a battle opens; it is never
 		// sent to the land rules.)
 		{ TEXT("flyEscortOver"), TEXT("Escorts fly over their bombers"), TEXT("In the battle in the air, the fighters escorting a raid fly above and beside their bombers from the start, weaving, and a sweep goes out ahead only when the enemy's fighters come near. Off: a sweep flies its whole way 7 km out in front of the bombers, as before."), TEXT("TheaterAirNoEscortOver"), false, TEXT("TheaterAirEscortOver") },
+		// (Bombers never drawn through one another, release 2, pass 2: Brian's Mac pictures of 11 December 2026, on
+		// Bremen's bomb run "two B-17s drawn inside each other". A bomber going down still flying ran up to her top speed
+		// at the box's height through those ahead; stragglers dropping back came to one place; torpedo aircraft turned for
+		// home into each other and dive bombers joining their box crossed through it. Now a falling bomber is no faster
+		// than the height she has lost gives and is eased out of the way of those still flying, and a bomber off her place
+		// gives way to the others, at least 25 feet clear skin to skin (half the 50 feet of the B-17 Pilot Training
+		// Manual, HQ AAF 1943); the tight box's own places are untouched (AirShow::Show::SetBoxApart). Looks only: who is
+		// lost, when and where stay the battle's. Ships on (Release2Ship.cpp); -TheaterAirBoxApart turns it on for a run,
+		// -TheaterAirNoBoxApart off. The air battle reads it once as a battle opens; it is never sent to the land rules.)
+		{ TEXT("flyBoxApart"), TEXT("Bombers never drawn through one another"), TEXT("In the battle in the air, a bomber going down, one that has fallen out, and one joining her box, moving up in it or turning for home after her run each fly clear of the other bombers, so no two are ever seen inside each other. The box keeps its tight places. Off: as before, when two could be drawn through each other."), TEXT("TheaterAirNoBoxApart"), false, TEXT("TheaterAirBoxApart") },
 		// (The fighter pilots, release 2: Brian, 11 December 2026, "the fighters fly around aimlessly and don't have direct
 		// aggressive strafing runs at the bombers, and then peel off. They seem to just go around in circles"; "When a
 		// fighter is out of ammo, or fuel they should leave the battle and go home"; "After a certain amount of fighters

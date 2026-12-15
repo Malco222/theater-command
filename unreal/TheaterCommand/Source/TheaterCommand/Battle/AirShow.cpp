@@ -1537,7 +1537,10 @@ namespace AirShow
 			// her run)
 			bool bGap = !Over.empty();
 			for (const Craft* H : Holder) bGap = bGap || !H;
-			if (G.bAbreast && G.Strike == "torpedo" && bGap)
+			// (SetBoxApart: and so it is whenever it flies abreast, gap or none: its places as the box laid them before
+			// it let down, each kept, put Kates over Oahu on the far side of the line from where they flew, and they
+			// crossed it through the others' places, five pairs through each other)
+			if (G.bAbreast && G.Strike == "torpedo" && (bGap || bBoxApart))
 			{
 				const Vec Right = RightOf(G.Face);
 				std::vector<Craft*> Across;
@@ -1548,6 +1551,42 @@ namespace AirShow
 				std::stable_sort(Places.begin(), Places.end(), [this, &G, &Right](int Sa, int Sb) { return SlotPlace(G, Sa).Dot(Right) < SlotPlace(G, Sb).Dot(Right); });
 				for (int S = 0; S < N; ++S) Across[static_cast<size_t>(S)]->Slot = Places[static_cast<size_t>(S)];
 				return;
+			}
+			// (SetBoxApart: and once all of it is off its run, its torpedoes gone, its places in the box it flies home in
+			// given again across it in the order its aircraft fly, from left to right, as on its run: kept as the line
+			// abreast had them, each going round for hers low over the sea, Devastators over Midway and Kates over Oahu
+			// crossed one another's ways, 0.4 m apart)
+			if (bBoxApart && G.Strike == "torpedo" && !G.bAbreast && B.bDropped && !B.bHomeLaid && N > 1)
+			{
+				bool bOff = true;
+				for (int Key : Keys)
+				{
+					const Craft& C = *Find(Key);
+					if (C.Doing == Role::Dive && C.Step == Phase::Run) bOff = false;
+				}
+				if (bOff)
+				{
+					B.bHomeLaid = true;
+					const Vec Right = RightOf(G.Face), Fore = Ahead(G.Face);
+					std::vector<Craft*> Across;
+					for (int Key : Keys) Across.push_back(Find(Key));
+					std::vector<int> Places(static_cast<size_t>(N));
+					for (int S = 0; S < N; ++S) Places[static_cast<size_t>(S)] = S;
+					std::stable_sort(Across.begin(), Across.end(), [&Right](const Craft* Ca, const Craft* Cb) { return Ca->P.Dot(Right) < Cb->P.Dot(Right); });
+					std::stable_sort(Places.begin(), Places.end(), [this, &G, &Right, &Fore](int Sa, int Sb)
+					{
+						const Vec Pa = SlotPlace(G, Sa), Pb = SlotPlace(G, Sb);
+						const double Da = Pa.Dot(Right), Db = Pb.Dot(Right);
+						return std::fabs(Da - Db) > 1.0 ? Da < Db : Pa.Dot(Fore) > Pb.Dot(Fore);
+					});
+					for (int S = 0; S < N; ++S) Across[static_cast<size_t>(S)]->Slot = Places[static_cast<size_t>(S)];
+					// (and round for home the one way, the way the most of them have their places: each round her own way
+					// for a place behind her, the line's two ends turned in across it)
+					double Way = 0.0;
+					for (const Craft* C : Across) Way += (SlotPlace(G, C->Slot) - C->P).Dot(RightOf(C->Hdg));
+					B.HomeWay = Way < 0.0 ? -1.0 : 1.0;
+					return;
+				}
 			}
 			if (!bGap) return;
 			std::vector<Craft*> Each;
@@ -1775,6 +1814,8 @@ namespace AirShow
 		Cmd K = bHeld ? C.Flown : Asked;
 		// (the tight combat box: never on through a bomber of one, ClearOfBox; the floor below still has the last word)
 		if (bTightBox && C.bFighter && !bHeld && C.Doing != Role::Fall && C.Doing != Role::Gone && C.Doing != Role::Ground) ClearOfBox(C, K);
+		// (SetBoxApart: a bomber off her place never on through another, FlyAside)
+		if (bBoxApart && !C.bFighter && !bHeld) FlyAside(C, K, Dt);
 		// (but never on into the ground or the sea: under 25 m and coming down, held level)
 		if (bHeld && C.Doing != Role::Fall && K.Gam < 0.0 && C.P.Z - GroundAt(C.P.X, C.P.Y) < 25.0) K.Gam = 0.0;
 		// (a fighter in a fight, down low after torpedo planes or bombers drawn low: room to pull out of his dive at
@@ -2079,6 +2120,18 @@ namespace AirShow
 					K.Spd = Clamp(L->Spd + Clamp(Along * 0.1, -4.0, 4.0), C.VMin, C.VMax);
 				}
 			}
+			// (SetBoxApart: a straggler letting her bombs go gives way as she would off it, StragGiveWay, her heading
+			// a few degrees off her run's. Each held on her own run's heading, two stragglers over Bremen crossed 10 m
+			// over and under each other, 6.1 m apart skin to skin)
+			if (bBoxApart && C.Doing == Role::Straggle)
+			{
+				const Vec Give = StragGiveWay(C, C.P, Velocity(C));
+				if (Len(Give) > 1e-9)
+				{
+					const Vec Way = Ahead(C.RunHdg) * std::max(C.Spd, 30.0) + Give;
+					K.Hdg = std::atan2(Way.X, Way.Y);
+				}
+			}
 			Fly(C, K, Dt, true);
 			return;
 		}
@@ -2216,10 +2269,39 @@ namespace AirShow
 					// torpedo go 7 m under the sea; one only held up kept its way down below the floor and climbed back
 					// from it as her box came level, and she let it go 37 m over the sea)
 					To.Z = std::max(To.Z, std::max(GroundAt(C.P.X, C.P.Y), GroundAt(To.X, To.Y)) + TorpedoLowM);
+					// (SetBoxApart: her place never in the way of another of her side still flying, nor of a straggler who
+					// fell out before her. Two of Bremen's stragglers behind their box, each where the battle had her behind
+					// and below it, came to one place there: 2.1 m apart skin to skin, and through each other)
+					if (bBoxApart) To = StragAside(C, To);
 					const double BoxClimb = BoxVel.Z;
 					// (SetStragFall: out to the side behind her box quicker than one closing up in it, StragOutMost)
 					const bool bGoingOut = bStragFall && C.bStragOut && !C.bStragClear && TightKept(*G);
 					To = PlaceWant(C, Box, Face, To, true, StragAheadMost, StragAheadPull, bGoingOut ? StragOutMost : SlotCloseMost, bGoingOut ? StragOutPull : SlotPull, Dt, BoxVel);
+					if (bBoxApart)
+					{
+						// (SetBoxApart: and the place she is eased to on the way there given way too, level, before she comes
+						// to the other: going down to their places behind the box as it turned for home, two stragglers'
+						// eased places crossed in height 8 m apart level, and the two went through each other there. Her
+						// place goes aside at that speed and she is asked to fly it; its own way on into the other's, where
+						// it is at the edge now, is taken off)
+						const Vec Rf = RightOf(Face);
+						const Vec Give = StragGiveWay(C, To, BoxVel);
+						const double GiveM = Len(Give);
+						if (GiveM > 1e-9)
+						{
+							const Vec Nn = Give * (1.0 / GiveM);
+							const Vec Step = Give * Dt;
+							C.PlaceAt += Vec(Step.Dot(F), Step.Dot(Rf), Step.Z);
+							To += Step;
+							BoxVel += Give;
+							const double Into = (F * C.PlaceVel.X + Rf * C.PlaceVel.Y + Up * C.PlaceVel.Z).Dot(Nn);
+							if (Into < 0.0 && Len(StragAside(C, To) - To) > 1e-6)
+							{
+								C.PlaceVel += Vec(-Into * Nn.Dot(F), -Into * Nn.Dot(Rf), -Into * Nn.Z);
+								BoxVel += Nn * (-Into);
+							}
+						}
+					}
 					// (the tight combat box, mended: on its lead as it turns for home, her place goes round with his turn, and
 					// she with it, as Rally has the rest of it. Asked only for his way, a B-17 400 m behind her box fell 90 m
 					// across it as it turned 1.4 degrees a second, into the place one joining it held there)
@@ -4684,6 +4766,9 @@ namespace AirShow
 			// the group drawn low (Heights).
 			const Vec To = SlotPlace(G, C.Slot);
 			Cmd K = Toward(C, Vec(To.X, To.Y, C.P.Z), C.VMax);
+			// (SetBoxApart: her place behind her, round the one way her box goes round, HomeWay)
+			if (bBoxApart && TB != Bands.end() && TB->second.bHomeLaid && std::fabs(Wrap(K.Hdg - C.Hdg)) > 90.0 * Deg && Wrap(K.Hdg - C.Hdg) * TB->second.HomeWay < 0.0)
+				K.Hdg = Wrap(C.Hdg + TB->second.HomeWay * 120.0 * Deg);
 			Ease(C, K, 30.0 * Deg);
 			K.Gam = Clamp((Floor + std::max(TorpedoAwayM, To.Z - Floor) - C.P.Z) / 200.0, -0.08, 0.05);
 			Fly(C, K, Dt, true);
@@ -4880,7 +4965,14 @@ namespace AirShow
 			C.Bank += (Bank * Deg - C.Bank) * std::min(1.0, Dt * 1.5);
 			C.Hdg = Wrap(C.Hdg + Turn * Dt);
 			const double Down = std::max(std::sin(-C.Gam), 0.05);
-			const double Pace = std::clamp(Sink / Down, 35.0, C.VTop + 20.0);
+			double Pace = std::clamp(Sink / Down, 35.0, C.VTop + 20.0);
+			// (SetBoxApart: a bomber going down has no power to spare, her speed only what the height she has lost gives)
+			if (bBoxApart && C.bHeavy)
+			{
+				const double Most = std::sqrt(C.FallV0 * C.FallV0 + 2.0 * Gee * std::max(0.0, C.FallZ0 - C.P.Z));
+				if (Pace > Most && !C.bFallCapped) { C.bFallCapped = true; Check.FallsCapped++; }
+				Pace = std::min(Pace, Most);
+			}
 			C.Spd += (Pace - C.Spd) * std::min(1.0, Dt * 0.8);
 			C.P += Ahead(C.Hdg, C.Gam) * (C.Spd * Dt);
 			C.FallV = Ahead(C.Hdg, C.Gam) * C.Spd;
@@ -4893,6 +4985,8 @@ namespace AirShow
 			C.Bank = Wrap(Bank0 + Clamp(Wrap(C.Bank - Bank0), -Most, Most));
 		}
 		const Vec Moved = bTumbling ? (C.Falling == FallHow::Spin ? C.FallV + Ahead(C.Hdg) * C.Spd : C.FallV) : Velocity(C);
+		// (SetBoxApart: out of the way of the bombers still flying, before her trail and her row are told where she is)
+		if (bBoxApart && C.bHeavy) FallAside(C, Moved, Dt);
 		if (C.TrailKey) Emit(FxKind::TrailMove, C.Falling == FallHow::Flamer ? C.P : Local(C, C.Form.Engines.empty() ? Vec() : C.Form.Engines[0]), std::string(), C.TrailKey).Vel = Moved;
 		// (the ground where it is now, after this frame's move: on a steep slope, where it was is not where it lands)
 		const double Floor = GroundAt(C.P.X, C.P.Y);
@@ -5248,6 +5342,9 @@ namespace AirShow
 		C.Spin = 0.0;
 		C.FallV = Velocity(C);
 		C.FallHigh = C.P.Z - GroundAt(C.P.X, C.P.Y);
+		C.FallZ0 = C.P.Z;
+		C.FallV0 = Len(C.FallV);
+		C.bAsideV = false;
 		// (an old recording says nothing of how long: a fighter is down in under a minute from its height, a heavy longer)
 		C.Dur = E.Dur > 0.0 ? E.Dur : (C.bFighter ? 45.0 : 75.0);
 		// A collision: the fighter comes apart; the bomber loses what it hit, a wing (looks 0, 1) or its tail (2, 3).
@@ -5409,6 +5506,314 @@ namespace AirShow
 			break;
 		}
 		}
+	}
+
+	void Show::FallAside(Craft& C, const Vec& V, double Dt)
+	{
+		// A falling bomber never drawn through another still flying (SetBoxApart). Each such bomber near enough for her
+		// fall to reach in ApartLookS air seconds, at the way the two are moving now and her sink growing as it grows now
+		// (a heavy's nose going down from level sinks her 50 m/s faster in a second): the ellipsoid round the two
+		// airframes (each one's reach along the other's level axes, from her attitude, and ApartM more), and the least of
+		// her middle's place in it over those seconds, a quarter second apart. Inside it at any of them, she is eased out
+		// along its outward normal there, less its share along the way she passes the other (so that it widens the
+		// miss; straight down where it has none), by what brings her to its edge by then, all together no faster than
+		// ApartMost. A spin's middle line goes with her.
+		if (Dt <= 0.0) return;
+		// (how fast her sink grows, and how fast she turns, from her way the step before: no faster than 3 g, nor slowing
+		// faster than 1 g; no faster than a radian a second. Seen going straight, a burning B-17 banked 30 degrees and
+		// turning 11 degrees a second toward another going down beside her came on it at 24 m/s across, 4.7 m apart)
+		const bool bTurnSeen = C.bAsideV && Flat(V) > 5.0 && Flat(C.AsideV) > 5.0;
+		const double SinkGrow = C.bAsideV ? Clamp((V.Z - C.AsideV.Z) / Dt, -3.0 * Gee, Gee) : 0.0;
+		const double TurnRate = bTurnSeen ? Clamp(Wrap(std::atan2(V.X, V.Y) - std::atan2(C.AsideV.X, C.AsideV.Y)) / Dt, -1.0, 1.0) : 0.0;
+		C.AsideV = V;
+		C.bAsideV = true;
+		const double Vl = std::max(Len(V), 1.0);
+		std::vector<Vec> Pushes;
+		for (const auto& Pair : Crafts)
+		{
+			const Craft& Q = Pair.second;
+			if (&Q == &C || Q.bFighter || !Q.bShown || Q.Doing == Role::Gone || Q.Doing == Role::Ground) continue;
+			// (another falling: the way she is going, as her own fall has it; each eased out of the other's way as she
+			// sees it)
+			const bool bBoth = Q.Doing == Role::Fall;
+			if (bBoth && (Q.Falling == FallHow::Explode || Q.Falling == FallHow::Breakup || Q.Ended >= 0.0)) continue;
+			const bool bQTumbling = Q.Falling == FallHow::Wing || Q.Falling == FallHow::Spin || (Q.Falling == FallHow::Tail && !Q.bHeavy);
+			const Vec Qv = !bBoth ? Velocity(Q) : bQTumbling ? (Q.Falling == FallHow::Spin ? Q.FallV + Ahead(Q.Hdg) * Q.Spd : Q.FallV) : Velocity(Q);
+			const Vec D = C.P - Q.P;
+			const Vec W = V - Qv;
+			const double Wl = Len(W);
+			if (Len(D) > C.Form.Span + Q.Form.Span + C.Form.Long + Q.Form.Long + ApartM + (Wl + Vl) * ApartLookS) continue;
+			const Vec Fq = Ahead(Q.Hdg), Rq = RightOf(Q.Hdg);
+			const double Ax = ApartReach(C, Fq) + ApartReach(Q, Fq) + ApartM, Ay = ApartReach(C, Rq) + ApartReach(Q, Rq) + ApartM, Az = ApartReach(C, Up) + ApartReach(Q, Up) + ApartM;
+			double Least = 1e9, LeastT = 0.0;
+			Vec At = D, LeastAt = D;
+			double Vz = V.Z;
+			for (int K = 0; K <= static_cast<int>(ApartLookS * 4.0 + 1e-9); ++K)
+			{
+				if (K > 0)
+				{
+					// (her sink growing no faster than her speed lets it, her way across turning as it turns now)
+					Vz = Clamp(Vz + SinkGrow * 0.25, -Vl, Vl);
+					const double Tw = TurnRate * (K - 0.5) * 0.25, Ct = std::cos(Tw), St = std::sin(Tw);
+					At += Vec(V.X * Ct + V.Y * St - Qv.X, V.Y * Ct - V.X * St - Qv.Y, Vz - Qv.Z) * 0.25;
+				}
+				const double X = At.Dot(Fq) / Ax, Y = At.Dot(Rq) / Ay, Z = At.Z / Az;
+				const double S2 = X * X + Y * Y + Z * Z;
+				if (S2 < Least) { Least = S2; LeastT = K * 0.25; LeastAt = At; }
+			}
+			if (Least >= 1.0) continue;
+			Vec N = Fq * (LeastAt.Dot(Fq) / (Ax * Ax)) + Rq * (LeastAt.Dot(Rq) / (Ay * Ay)) + Up * (LeastAt.Z / (Az * Az));
+			if (Wl > 1e-3) N = N - W * (N.Dot(W) / (Wl * Wl));
+			const double Nl = Len(N);
+			const Vec Away = Nl > 1e-6 ? N * (1.0 / Nl) : Vec(0.0, 0.0, -1.0);
+			// (what brings her to its edge along that way, in metres: where her place in it and the way meet its edge)
+			const double Ux = LeastAt.Dot(Fq) / Ax, Uy = LeastAt.Dot(Rq) / Ay, Uz = LeastAt.Z / Az;
+			const double Ex = Away.Dot(Fq) / Ax, Ey = Away.Dot(Rq) / Ay, Ez = Away.Z / Az;
+			const double A = Ex * Ex + Ey * Ey + Ez * Ez, B = Ux * Ex + Uy * Ey + Uz * Ez;
+			const double Need = (-B + std::sqrt(std::max(0.0, B * B - A * (Least - 1.0)))) / std::max(A, 1e-12);
+			Pushes.push_back(Away * std::min(ApartMost, Need / std::max(LeastT, 0.25)));
+		}
+		if (Pushes.empty()) return;
+		// (the most pressing first, and of each after it only what does not undo those before: falling across her box
+		// between two of it, a B-17 over Bremen was eased down past the one and up over the other at once, and so
+		// neither, and came 5.2 m from the second)
+		std::sort(Pushes.begin(), Pushes.end(), [](const Vec& A, const Vec& B) { return A.Dot(A) > B.Dot(B); });
+		Vec Push;
+		std::vector<Vec> Taken;
+		for (Vec P : Pushes)
+		{
+			for (const Vec& U : Taken)
+			{
+				const double Back = P.Dot(U);
+				if (Back < 0.0) P = P - U * Back;
+			}
+			const double L = Len(P);
+			if (L < 1e-9) continue;
+			Push += P;
+			Taken.push_back(P * (1.0 / L));
+		}
+		const double Pl = Len(Push);
+		if (Pl < 1e-9) return;
+		if (Pl > ApartMost) Push = Push * (ApartMost / Pl);
+		const Vec Step = Push * Dt;
+		C.P += Step;
+		if (C.Falling == FallHow::Spin) C.Axis += Step;
+		Check.FallAsideSteps++;
+	}
+
+	double Show::ApartReach(const Craft& Q, const Vec& E)
+	{
+		const Vec F = Ahead(Q.Hdg, Q.Gam);
+		const Vec R0 = RightOf(Q.Hdg);
+		const Vec U0 = R0.Cross(F);
+		const double Cb = std::cos(Q.Bank), Sb = std::sin(Q.Bank);
+		const Vec R = R0 * Cb - U0 * Sb, U = U0 * Cb + R0 * Sb;
+		const double High = 0.5 * (Q.Form.Body + Q.Form.Span * 0.1 + 0.7); // (half her height: the fin over the fuselage, the belly's turret under)
+		return Q.Form.Long * 0.5 * std::fabs(F.Dot(E)) + Q.Form.Span * 0.5 * std::fabs(R.Dot(E)) + High * std::fabs(U.Dot(E));
+	}
+
+	Vec Show::StragAside(const Craft& C, const Vec& To) const
+	{
+		// A straggler's place kept out of the way (SetBoxApart): of every bomber of her side flying her place or closing
+		// up to it, and of every straggler who fell out before her (one after her gives way to her). The ellipsoid round
+		// the two airframes as FallAside has it, about where the other is now; her place inside it is moved out to its
+		// edge level, along its outward normal less its up and down (out to the side she is on of the other where it
+		// has none), one after another; PlaceWant then eases her there as ever. Level, as the B-17 pilot was taught to
+		// keep 50 feet across where he had less than 50 feet over or under, and as a straggler can always fly it: held
+		// 23 m over another straggler climbing to her height, a B-17 with an engine out never climbed to it and met her)
+		Vec Place = To;
+		for (const auto& Pair : Crafts)
+		{
+			const Craft& Q = Pair.second;
+			if (&Q == &C || Q.bFighter || !Q.bShown || Q.Side != C.Side || (Q.Doing != Role::Slot && Q.Doing != Role::Straggle)) continue;
+			if (Q.Doing == Role::Straggle && (Q.StragAt > C.StragAt || (Q.StragAt == C.StragAt && Q.Key > C.Key))) continue;
+			const Vec D = Place - Q.P;
+			if (Len(D) > C.Form.Span + Q.Form.Span + C.Form.Long + Q.Form.Long + ApartM) continue;
+			const Vec Fq = Ahead(Q.Hdg), Rq = RightOf(Q.Hdg);
+			const double Ax = ApartReach(C, Fq) + ApartReach(Q, Fq) + ApartM, Ay = ApartReach(C, Rq) + ApartReach(Q, Rq) + ApartM, Az = ApartReach(C, Up) + ApartReach(Q, Up) + ApartM;
+			const double X = D.Dot(Fq) / Ax, Y = D.Dot(Rq) / Ay, Z = D.Z / Az;
+			const double S2 = X * X + Y * Y + Z * Z;
+			if (S2 >= 1.0) continue;
+			// (level: her way out in the other's own frame, scaled to the ellipsoid's)
+			double Ex = X / Ax, Ey = Y / Ay;
+			if (std::hypot(Ex * Ax, Ey * Ay) < 0.05 * std::sqrt(S2)) { Ex = 0.0; Ey = (std::fabs(D.Dot(Rq)) > 1.0 ? (D.Dot(Rq) > 0.0 ? 1.0 : -1.0) : (C.Key > Q.Key ? 1.0 : -1.0)) / Ay; }
+			const double El = std::hypot(Ex, Ey);
+			Ex /= El;
+			Ey /= El; // (a unit way, in metres)
+			const double Ux = Ex / Ax, Uy = Ey / Ay; // (and so far in the ellipsoid's own measure a metre)
+			const double A = Ux * Ux + Uy * Uy, B = X * Ux + Y * Uy;
+			const double T = (-B + std::sqrt(std::max(0.0, B * B - A * (S2 - 1.0)))) / std::max(A, 1e-12);
+			Place += (Fq * Ex + Rq * Ey) * T;
+		}
+		return Place;
+	}
+
+	Vec Show::StragGiveWay(const Craft& C, const Vec& Place, const Vec& PlaceVel) const
+	{
+		// Her eased place given way (SetBoxApart), to each StragAside has her give way to: at the way the two go now, the
+		// least of her place's in the ellipsoid round the two airframes (StragApartM more than each one's reach) over
+		// StragLookS, half a second apart; inside it then, out of it by what brings her to its edge by then, all together
+		// no faster than StragAsideMost.
+		Vec Push;
+		for (const auto& Pair : Crafts)
+		{
+			const Craft& Q = Pair.second;
+			if (&Q == &C || Q.bFighter || !Q.bShown || Q.Side != C.Side || (Q.Doing != Role::Slot && Q.Doing != Role::Straggle)) continue;
+			if (Q.Doing == Role::Straggle && (Q.StragAt > C.StragAt || (Q.StragAt == C.StragAt && Q.Key > C.Key))) continue;
+			const Vec D0 = Place - Q.P;
+			const Vec W = PlaceVel - Velocity(Q);
+			if (Len(D0) > C.Form.Span + Q.Form.Span + C.Form.Long + Q.Form.Long + ApartM + Len(W) * StragLookS) continue;
+			const Vec Fq = Ahead(Q.Hdg), Rq = RightOf(Q.Hdg);
+			const double Ax = ApartReach(C, Fq) + ApartReach(Q, Fq) + StragApartM, Ay = ApartReach(C, Rq) + ApartReach(Q, Rq) + StragApartM, Az = ApartReach(C, Up) + ApartReach(Q, Up) + StragApartM;
+			double Least = 1e9, LeastT = 0.0;
+			for (int K = 0; K <= static_cast<int>(StragLookS * 2.0 + 1e-9); ++K)
+			{
+				const Vec At = D0 + W * (K * 0.5);
+				const double X = At.Dot(Fq) / Ax, Y = At.Dot(Rq) / Ay, Z = At.Z / Az;
+				const double S2 = X * X + Y * Y + Z * Z;
+				if (S2 < Least) { Least = S2; LeastT = K * 0.5; }
+			}
+			if (Least >= 1.0) continue;
+			// (out along the ellipsoid's normal there less its share along the way the two pass, to widen the miss as a
+			// falling one's is, FallAside; never up, which a straggler on her dead engines cannot fly: held 23 m over
+			// another climbing to her height, a B-17 never climbed to it and met her; across the other's way to the side
+			// she is on of it where nothing else is left)
+			const Vec At = D0 + W * LeastT;
+			const Vec N0 = Fq * (At.Dot(Fq) / (Ax * Ax)) + Rq * (At.Dot(Rq) / (Ay * Ay)) + Up * (At.Z / (Az * Az));
+			Vec N = N0;
+			const double Wl = Len(W);
+			if (Wl > 1e-3) N = N - W * (N.Dot(W) / (Wl * Wl));
+			N.Z = std::min(N.Z, 0.0);
+			const double Nl = Len(N);
+			const Vec Away = Nl > 1e-9 && Nl > 0.05 * Len(N0) ? N * (1.0 / Nl) : Rq * (std::fabs(At.Dot(Rq)) > 1.0 ? (At.Dot(Rq) > 0.0 ? 1.0 : -1.0) : (C.Key > Q.Key ? 1.0 : -1.0));
+			// (what brings her to its edge along that way, in metres)
+			const double Ux = At.Dot(Fq) / Ax, Uy = At.Dot(Rq) / Ay, Uz = At.Z / Az;
+			const double Ex = Away.Dot(Fq) / Ax, Ey = Away.Dot(Rq) / Ay, Ez = Away.Z / Az;
+			const double A = Ex * Ex + Ey * Ey + Ez * Ez, B = Ux * Ex + Uy * Ey + Uz * Ez;
+			const double Need = (-B + std::sqrt(std::max(0.0, B * B - A * (Least - 1.0)))) / std::max(A, 1e-12);
+			Push += Away * std::min(StragAsideMost, Need / std::max(LeastT, 0.5));
+		}
+		const double Pl = Len(Push);
+		if (Pl > StragAsideMost) Push = Push * (StragAsideMost / Pl);
+		return Push;
+	}
+
+	void Show::FlyAside(Craft& C, Cmd& K, double Dt)
+	{
+		// A bomber off her place never flown through another (SetBoxApart): one joining her box or moving up in it, on her
+		// dive or her torpedo run and away from it, going home, keeps a look out and gives way, as the B-17 pilot was
+		// taught to keep 50 feet clear of the next airplane wherever he flew in a formation. Each bomber of the battle
+		// she would come within ApartM of in AsideLookS, at the way the two are going now (the least of her middle's place
+		// in the ellipsoid round the two airframes, ApartReach, half a second apart): her way is given aside out along
+		// its outward normal there, less its share along the way the two pass (so that it widens the miss; over or under
+		// the other where it has none, as she is over or under her), by what brings her to its edge by then; the most
+		// pressing first, and of each after it only what does not undo those before; all together no faster than
+		// AsideMost, and never down within AsideFloorM of the sea or the ground. Her own place she flies as before: the
+		// one in her place stands on, and so does one on her bomb run, her rounds' target, or her fall told (the
+		// battle's rounds find her where they were sent). Over Oahu and Midway, with nothing of the kind, two Kates
+		// going round for home low after their torpedoes, each for her place, met 0.4 m apart at 30 m over the sea, and
+		// two Dauntlesses joining their group as it let down, each lagging 80 m over her place, flew through each other
+		// for 30 seconds.
+		if (Dt <= 0.0 || C.bFighter) return;
+		// (a roll of her own, a dive bomber's half-roll into her dive: none)
+		if (K.bBank && std::fabs(K.Bank) > 45.0 * Deg) return;
+		if (C.Doing != Role::Slot && C.Doing != Role::Straggle && C.Doing != Role::Dive && C.Doing != Role::Home) return;
+		// (in her place, and it not moving: she stands on. One whose place is still on its way across her box to where
+		// it is now, a torpedo box going abreast, flies through the places of others in hers: over Oahu a Kate whose
+		// place was eased 25 m across came up from behind through one of her line, 0.4 m apart, both "in place")
+		if (C.Doing == Role::Slot && !C.bJoining && !C.bMoving && !(C.PlaceStep == PilotSteps && Len(C.PlaceVel) > 1.0)) return;
+		if (C.ShotOn != 0 || C.FallDue < 1e17) return;
+		const bool bOnRun = C.Bay > 0.0 && (!C.bDropped || C.StickLeft > 0 || (C.StickDone >= 0.0 && AirT < C.StickDone + StickSteady));
+		if (bOnRun) return;
+		const Vec V = Velocity(C);
+		const bool bLow = C.P.Z - GroundAt(C.P.X, C.P.Y) < AsideFloorM, bStrag = C.Doing == Role::Straggle;
+		std::vector<Vec> Pushes;
+		for (const auto& Pair : Crafts)
+		{
+			const Craft& Q = Pair.second;
+			if (&Q == &C || Q.bFighter || !Q.bShown || Q.Doing == Role::Gone || Q.Doing == Role::Ground) continue;
+			const bool bDown = Q.Doing == Role::Fall;
+			if (bDown && (Q.Falling == FallHow::Explode || Q.Falling == FallHow::Breakup || Q.Ended >= 0.0)) continue;
+			const bool bQTumbling = bDown && (Q.Falling == FallHow::Wing || Q.Falling == FallHow::Spin || (Q.Falling == FallHow::Tail && !Q.bHeavy));
+			const Vec Qv = bQTumbling ? (Q.Falling == FallHow::Spin ? Q.FallV + Ahead(Q.Hdg) * Q.Spd : Q.FallV) : Velocity(Q);
+			const Vec D0 = C.P - Q.P;
+			if (Len(D0) > C.Form.Span + Q.Form.Span + C.Form.Long + Q.Form.Long + AsideApartM + (Len(V) + Len(Qv)) * AsideLookS) continue;
+			const Vec Fq = Ahead(Q.Hdg), Rq = RightOf(Q.Hdg);
+			const double Ax = ApartReach(C, Fq) + ApartReach(Q, Fq) + AsideApartM, Ay = ApartReach(C, Rq) + ApartReach(Q, Rq) + AsideApartM, Az = ApartReach(C, Up) + ApartReach(Q, Up) + AsideApartM;
+			// (each on round as she is turning now: two Kates abreast 200 m apart, each turning 30 degrees banked for her
+			// place across the other's, are on lines that part till a second before they meet)
+			const double Wc = Clamp(C.TurnNow, -0.3, 0.3), Wq = bDown ? 0.0 : Clamp(Q.TurnNow, -0.3, 0.3);
+			auto Turned = [](const Vec& U, double A) { const double Ct = std::cos(A), St = std::sin(A); return Vec(U.X * Ct + U.Y * St, U.Y * Ct - U.X * St, U.Z); };
+			double Least = 1e9, LeastT = 0.0;
+			Vec At = D0, LeastAt = D0, W = V - Qv;
+			for (int Kk = 0; Kk <= static_cast<int>(AsideLookS * 2.0 + 1e-9); ++Kk)
+			{
+				if (Kk > 0) At += (Turned(V, Wc * (Kk - 0.5) * 0.5) - Turned(Qv, Wq * (Kk - 0.5) * 0.5)) * 0.5;
+				const double X = At.Dot(Fq) / Ax, Y = At.Dot(Rq) / Ay, Z = At.Z / Az;
+				const double S2 = X * X + Y * Y + Z * Z;
+				if (S2 < Least)
+				{
+					Least = S2;
+					LeastT = Kk * 0.5;
+					LeastAt = At;
+					W = Turned(V, Wc * LeastT) - Turned(Qv, Wq * LeastT);
+				}
+			}
+			if (Least >= 1.0) continue;
+			At = LeastAt;
+			const Vec N0 = Fq * (At.Dot(Fq) / (Ax * Ax)) + Rq * (At.Dot(Rq) / (Ay * Ay)) + Up * (At.Z / (Az * Az));
+			Vec N = N0;
+			const double Wl = Len(W);
+			if (Wl > 1e-3) N = N - W * (N.Dot(W) / (Wl * Wl));
+			// (never down near the sea or the ground: a torpedo plane at wave-top under another goes aside of her; never up
+			// for a straggler, on her dead engines, StragGiveWay)
+			if (bLow) N.Z = std::max(N.Z, 0.0);
+			if (bStrag) N.Z = std::min(N.Z, 0.0);
+			const double Nl = Len(N);
+			const double Over = At.Z > 0.0 || (At.Z == 0.0 && C.Key > Q.Key) ? 1.0 : -1.0;
+			const bool bVertical = Over > 0.0 ? !bStrag : !bLow;
+			const Vec Away = Nl > 1e-9 && Nl > 0.05 * Len(N0) ? N * (1.0 / Nl) : bVertical ? Up * Over : Rq * (At.Dot(Rq) >= 0.0 ? 1.0 : -1.0);
+			// (what brings her to its edge along that way, in metres)
+			const double Ux = At.Dot(Fq) / Ax, Uy = At.Dot(Rq) / Ay, Uz = At.Z / Az;
+			const double Ex = Away.Dot(Fq) / Ax, Ey = Away.Dot(Rq) / Ay, Ez = Away.Z / Az;
+			const double A = Ex * Ex + Ey * Ey + Ez * Ez, B = Ux * Ex + Uy * Ey + Uz * Ez;
+			const double Need = (-B + std::sqrt(std::max(0.0, B * B - A * (Least - 1.0)))) / std::max(A, 1e-12);
+			Pushes.push_back(Away * std::min(AsideMost, Need / std::max(LeastT, 0.5)));
+		}
+		if (Pushes.empty()) return;
+		std::sort(Pushes.begin(), Pushes.end(), [](const Vec& Pa, const Vec& Pb) { return Pa.Dot(Pa) > Pb.Dot(Pb); });
+		Vec Push;
+		std::vector<Vec> Taken;
+		for (Vec P : Pushes)
+		{
+			for (const Vec& U : Taken)
+			{
+				const double Back = P.Dot(U);
+				if (Back < 0.0) P = P - U * Back;
+			}
+			const double L = Len(P);
+			if (L < 1e-9) continue;
+			Push += P;
+			Taken.push_back(P * (1.0 / L));
+		}
+		if (bLow) Push.Z = std::max(Push.Z, 0.0);
+		if (bStrag) Push.Z = std::min(Push.Z, 0.0);
+		const double Pl = Len(Push);
+		if (Pl < 1e-9) return;
+		if (Pl > AsideMost) Push = Push * (AsideMost / Pl);
+		const Vec Way = Ahead(K.Hdg, K.Gam) * K.Spd + Push;
+		const double Gam0 = K.Gam, Hdg0 = K.Hdg;
+		K.Hdg = std::atan2(Way.X, Way.Y);
+		// (her bank asked of her, a turn eased to it: the bank her way aside asks more, no steeper than she was asked or 30
+		// degrees, whichever is the more)
+		if (K.bBank)
+		{
+			const double Most = std::max(std::fabs(K.Bank), 30.0 * Deg);
+			K.Bank = Clamp(K.Bank + std::atan(std::max(C.Spd, 30.0) * Wrap(K.Hdg - Hdg0) * 0.8 / Gee), -Most, Most);
+		}
+		K.Gam = Clamp(std::atan2(Way.Z, std::max(1.0, Flat(Way))), std::min(Gam0, -0.25), std::max(Gam0, std::min(0.25, ClimbMost(C))));
+		K.Spd = Clamp(Len(Way), std::min(K.Spd, C.VMin), std::max(K.Spd, C.VMax));
+		Check.FlyAsideSteps++;
 	}
 
 	void Show::BlowApart(Craft& C, bool bFireball)

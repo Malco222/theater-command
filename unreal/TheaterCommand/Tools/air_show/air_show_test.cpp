@@ -37,6 +37,8 @@ namespace
 	{
 		if (RowEnv("AIR_SHOW_FLAK_HITS")) S.SetFlakHits(true);
 		if (RowEnv("AIR_SHOW_FALL_LOOKS")) S.SetFallLooks(true);
+		// (pass 2 of 11 December 2026: AIR_SHOW_BOX_APART=1 "Bombers never drawn through one another", Show::SetBoxApart)
+		if (RowEnv("AIR_SHOW_BOX_APART")) S.SetBoxApart(true);
 	}
 
 	/**
