@@ -342,6 +342,182 @@
         "hoof": { "rgb": "3A3028", "about": "Horses' hooves (not used by the men)." }
       }
     },
+    "AUS": {
+      "about": "Australian infantry: khaki serge battledress and the khaki drill of the tropics, a browner khaki than the British (the 2nd AIF's). STAND-IN body: the British soldier file (soldier_UK, its Brodie helmet and finishes) in this army's own cloth until a file with the slouch hat is made. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release.",
+      "standIn": "UK",
+      "helmets": "file",
+      "paints": {
+        "tunic": { "rgb": "7E6B45", "about": "About-value: Australian khaki serge, browner than the British 8B7B52. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release." },
+        "trousers": { "rgb": "7E6B45", "about": "About-value: Australian khaki serge, browner than the British 8B7B52. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release." },
+        "boots": { "rgb": "5A4030", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "lower": { "rgb": "5A4F36", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "straps": { "rgb": "958B65", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "pack": { "rgb": "8C8360", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "coat": { "rgb": "5E5641", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "coat_dark": { "rgb": "4A4434", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "leather": { "rgb": "2B2622", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "blanket": { "rgb": "8C8460", "about": "stand-in: from the American row, not yet ruled for the Australians" },
+        "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for the Australians" }
+      }
+    },
+    "NZL": {
+      "about": "New Zealand infantry: khaki serge battledress as the British, and khaki drill in the Pacific. STAND-IN body: the British soldier file (soldier_UK, its Brodie helmet and finishes) in this army's cloth until a file with the 'lemon squeezer' hat is made. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release.",
+      "standIn": "UK",
+      "helmets": "file",
+      "paints": {
+        "tunic": { "rgb": "857650", "about": "About-value: New Zealand khaki serge, near the British 8B7B52. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release." },
+        "trousers": { "rgb": "857650", "about": "About-value: New Zealand khaki serge, near the British 8B7B52. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release." },
+        "boots": { "rgb": "5A4030", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "lower": { "rgb": "5A4F36", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "straps": { "rgb": "958B65", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "pack": { "rgb": "8C8360", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "coat": { "rgb": "5E5641", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "coat_dark": { "rgb": "4A4434", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "leather": { "rgb": "2B2622", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "blanket": { "rgb": "8C8460", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" },
+        "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for the New Zealanders" }
+      }
+    },
+    "IND": {
+      "about": "Indian Army infantry: khaki drill cotton (shirt and shorts or slacks), and jungle green in Burma from 1943. STAND-IN body: the British soldier file (soldier_UK, its Brodie helmet and finishes) in this army's cloth until a file with the turban or the Indian pattern hat is made. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release.",
+      "standIn": "UK",
+      "helmets": "file",
+      "paints": {
+        "tunic": { "rgb": "A38E62", "about": "About-value: Indian khaki drill cotton, paler than serge. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release." },
+        "trousers": { "rgb": "A38E62", "about": "About-value: Indian khaki drill cotton, paler than serge. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release." },
+        "boots": { "rgb": "5A4030", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "lower": { "rgb": "5A4F36", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "straps": { "rgb": "958B65", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "pack": { "rgb": "8C8360", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "coat": { "rgb": "5E5641", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "coat_dark": { "rgb": "4A4434", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "leather": { "rgb": "2B2622", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "blanket": { "rgb": "8C8460", "about": "stand-in: from the American row, not yet ruled for the Indian Army" },
+        "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for the Indian Army" }
+      }
+    },
+    "THA": {
+      "about": "Royal Thai Army infantry, 1940-41: khaki cotton. STAND-IN: no soldier file of its own yet, so the Polish body (soldier_POL) in this army's cloth; its own plain helmet painted \"helmet\" (no other army's badges). NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release.",
+      "standIn": "POL",
+      "helmets": "own",
+      "paints": {
+        "tunic": { "rgb": "9C8A5E", "about": "About-value: Thai khaki cotton. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release." },
+        "trousers": { "rgb": "9C8A5E", "about": "About-value: Thai khaki cotton. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release." },
+        "boots": { "rgb": "5A4030", "about": "stand-in: from the American row, not yet ruled for the Thais" },
+        "lower": { "rgb": "5A4F36", "about": "stand-in: from the American row, not yet ruled for the Thais" },
+        "straps": { "rgb": "958B65", "about": "stand-in: from the American row, not yet ruled for the Thais" },
+        "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for the Thais" },
+        "pack": { "rgb": "8C8360", "about": "stand-in: from the American row, not yet ruled for the Thais" },
+        "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for the Thais" },
+        "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for the Thais" },
+        "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for the Thais" },
+        "coat": { "rgb": "5E5641", "about": "stand-in: from the American row, not yet ruled for the Thais" },
+        "coat_dark": { "rgb": "4A4434", "about": "stand-in: from the American row, not yet ruled for the Thais" },
+        "leather": { "rgb": "2B2622", "about": "stand-in: from the American row, not yet ruled for the Thais" },
+        "blanket": { "rgb": "8C8460", "about": "stand-in: from the American row, not yet ruled for the Thais" },
+        "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for the Thais" }
+      }
+    },
+    "NED": {
+      "about": "Royal Netherlands East Indies Army (KNIL) infantry: the grey-green cotton field uniform of the Indies. STAND-IN: no soldier file of its own yet, so the Polish body (soldier_POL) in this army's cloth; its own plain helmet painted \"helmet\" (no other army's badges). NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release.",
+      "standIn": "POL",
+      "helmets": "own",
+      "paints": {
+        "tunic": { "rgb": "5F6A4E", "about": "About-value: KNIL grey-green (jungle green) cotton. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release." },
+        "trousers": { "rgb": "5F6A4E", "about": "About-value: KNIL grey-green (jungle green) cotton. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release." },
+        "boots": { "rgb": "5A4030", "about": "stand-in: from the American row, not yet ruled for the KNIL" },
+        "lower": { "rgb": "5A4F36", "about": "stand-in: from the American row, not yet ruled for the KNIL" },
+        "straps": { "rgb": "958B65", "about": "stand-in: from the American row, not yet ruled for the KNIL" },
+        "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for the KNIL" },
+        "pack": { "rgb": "8C8360", "about": "stand-in: from the American row, not yet ruled for the KNIL" },
+        "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for the KNIL" },
+        "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for the KNIL" },
+        "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for the KNIL" },
+        "coat": { "rgb": "5E5641", "about": "stand-in: from the American row, not yet ruled for the KNIL" },
+        "coat_dark": { "rgb": "4A4434", "about": "stand-in: from the American row, not yet ruled for the KNIL" },
+        "leather": { "rgb": "2B2622", "about": "stand-in: from the American row, not yet ruled for the KNIL" },
+        "blanket": { "rgb": "8C8460", "about": "stand-in: from the American row, not yet ruled for the KNIL" },
+        "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for the KNIL" }
+      }
+    },
+    "MAN": {
+      "about": "Manchukuo Imperial Army infantry: olive-khaki wool on the Japanese pattern. STAND-IN: no soldier file of its own yet, so the Polish body (soldier_POL) in this army's cloth; its own plain helmet painted \"helmet\" (no other army's badges). NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release.",
+      "standIn": "POL",
+      "helmets": "own",
+      "paints": {
+        "tunic": { "rgb": "8E7D52", "about": "About-value: Manchukuo olive-khaki wool. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release." },
+        "trousers": { "rgb": "8E7D52", "about": "About-value: Manchukuo olive-khaki wool. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release." },
+        "boots": { "rgb": "5A4030", "about": "stand-in: from the American row, not yet ruled for the Manchukuoans" },
+        "lower": { "rgb": "5A4F36", "about": "stand-in: from the American row, not yet ruled for the Manchukuoans" },
+        "straps": { "rgb": "958B65", "about": "stand-in: from the American row, not yet ruled for the Manchukuoans" },
+        "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for the Manchukuoans" },
+        "pack": { "rgb": "8C8360", "about": "stand-in: from the American row, not yet ruled for the Manchukuoans" },
+        "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for the Manchukuoans" },
+        "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for the Manchukuoans" },
+        "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for the Manchukuoans" },
+        "coat": { "rgb": "5E5641", "about": "stand-in: from the American row, not yet ruled for the Manchukuoans" },
+        "coat_dark": { "rgb": "4A4434", "about": "stand-in: from the American row, not yet ruled for the Manchukuoans" },
+        "leather": { "rgb": "2B2622", "about": "stand-in: from the American row, not yet ruled for the Manchukuoans" },
+        "blanket": { "rgb": "8C8460", "about": "stand-in: from the American row, not yet ruled for the Manchukuoans" },
+        "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for the Manchukuoans" }
+      }
+    },
+    "MGL": {
+      "about": "Mongolian People's Army infantry: khaki wool on the Soviet pattern. STAND-IN: no soldier file of its own yet, so the Polish body (soldier_POL) in this army's cloth; its own plain helmet painted \"helmet\" (no other army's badges). NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release.",
+      "standIn": "POL",
+      "helmets": "own",
+      "paints": {
+        "tunic": { "rgb": "7E7650", "about": "About-value: Mongolian khaki wool, as the Red Army's. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release." },
+        "trousers": { "rgb": "7E7650", "about": "About-value: Mongolian khaki wool, as the Red Army's. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release." },
+        "boots": { "rgb": "5A4030", "about": "stand-in: from the American row, not yet ruled for the Mongolians" },
+        "lower": { "rgb": "5A4F36", "about": "stand-in: from the American row, not yet ruled for the Mongolians" },
+        "straps": { "rgb": "958B65", "about": "stand-in: from the American row, not yet ruled for the Mongolians" },
+        "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for the Mongolians" },
+        "pack": { "rgb": "8C8360", "about": "stand-in: from the American row, not yet ruled for the Mongolians" },
+        "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for the Mongolians" },
+        "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for the Mongolians" },
+        "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for the Mongolians" },
+        "coat": { "rgb": "5E5641", "about": "stand-in: from the American row, not yet ruled for the Mongolians" },
+        "coat_dark": { "rgb": "4A4434", "about": "stand-in: from the American row, not yet ruled for the Mongolians" },
+        "leather": { "rgb": "2B2622", "about": "stand-in: from the American row, not yet ruled for the Mongolians" },
+        "blanket": { "rgb": "8C8460", "about": "stand-in: from the American row, not yet ruled for the Mongolians" },
+        "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for the Mongolians" }
+      }
+    },
+    "PHI": {
+      "about": "Philippine Army infantry, 1941-42: khaki cotton and blue denim fatigues on the American pattern. STAND-IN: no soldier file of its own yet, so the Polish body (soldier_POL) in this army's cloth; its own plain helmet painted \"helmet\" (no other army's badges). NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release.",
+      "standIn": "POL",
+      "helmets": "own",
+      "paints": {
+        "tunic": { "rgb": "A8956A", "about": "About-value: Philippine Army khaki cotton. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release." },
+        "trousers": { "rgb": "A8956A", "about": "About-value: Philippine Army khaki cotton. NOT CHECKED (the rules mends of 15 December 2026, CODE-3D-PACIFIC 2-5): an about-value from the regulation shade and surviving kit; the historian and the art director to check before release." },
+        "boots": { "rgb": "5A4030", "about": "stand-in: from the American row, not yet ruled for the Philippine Army" },
+        "lower": { "rgb": "5A4F36", "about": "stand-in: from the American row, not yet ruled for the Philippine Army" },
+        "straps": { "rgb": "958B65", "about": "stand-in: from the American row, not yet ruled for the Philippine Army" },
+        "helmet": { "rgb": "50513A", "about": "stand-in: from the American row, not yet ruled for the Philippine Army" },
+        "pack": { "rgb": "8C8360", "about": "stand-in: from the American row, not yet ruled for the Philippine Army" },
+        "skin": { "rgb": "C49A78", "about": "stand-in: from the American row, not yet ruled for the Philippine Army" },
+        "wood": { "rgb": "5E4128", "about": "stand-in: from the American row, not yet ruled for the Philippine Army" },
+        "steel": { "rgb": "3B3D3A", "about": "stand-in: from the American row, not yet ruled for the Philippine Army" },
+        "coat": { "rgb": "5E5641", "about": "stand-in: from the American row, not yet ruled for the Philippine Army" },
+        "coat_dark": { "rgb": "4A4434", "about": "stand-in: from the American row, not yet ruled for the Philippine Army" },
+        "leather": { "rgb": "2B2622", "about": "stand-in: from the American row, not yet ruled for the Philippine Army" },
+        "blanket": { "rgb": "8C8460", "about": "stand-in: from the American row, not yet ruled for the Philippine Army" },
+        "hoof": { "rgb": "3A3028", "about": "stand-in: from the American row, not yet ruled for the Philippine Army" }
+      }
+    },
     "_default": {
       "about": "Any army with no row of its own (LandMen falls back to this; never an unpainted man): STAND-IN, the Polish body (soldier_POL) in plain khaki, the British row's paints (the art director's UK cloth 8B7B52), its own plain helmet. Give the army its own row to replace it.",
       "standIn": "POL",

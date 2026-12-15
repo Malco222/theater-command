@@ -1,0 +1,169 @@
+#pragma once
+
+#include <cmath>
+
+/**
+ * (The front door's mends, 15 December 2026: the Pacific thread's read of the 3D code, item 4-1.) Where the snow lies on
+ * the whole-world map east of the Urals.
+ *
+ * The table's snow line (ACampaignMapActor::SnowLying) comes down from the north as the winter hardens, and slopes
+ * south with x, eastward, for Russia's continental winter. On the whole world x keeps growing east of the Urals, across
+ * Asia, the Pacific and the Americas, so the line kept sloping: about 33 N at Tokyo, Midway's own latitude in the
+ * middle of the Pacific, 25 N at the date line. East of the Urals, on the whole world alone, the line follows a real
+ * deep winter instead: about 44.7 N at the Urals (where Europe's line is), 35 N on the North China plain and in Korea,
+ * 37 N in Japan, farther north over the open Pacific, about 39 N over the American interior, and back to Europe's
+ * line at the seam in the Atlantic. No snow lies south of 30 N there, so none on the subtropical ocean (Midway, Wake,
+ * Hawaii) and none between the tropics. West of the Urals, and on every map but the whole world's, the table's own
+ * line is used exactly as before: SnowLying asks BeyondUrals first and leaves its old arithmetic untouched.
+ *
+ * Plain arithmetic with no engine in it, so that the cloud can check it (Tools/snow_line/run.sh).
+ *
+ * The map's frame (FCampaignMapData): x is 25.7115 units a degree east of 11 W, y 40 units a degree south of 71.4 N;
+ * the whole world is 9,256.14 units round, from x = -500 (the seam, 30.45 W).
+ */
+namespace TheaterSnowLine
+{
+	inline constexpr double UnitsEast = 25.7115;   // map units to a degree of longitude
+	inline constexpr double UnitsSouth = 40.0;     // map units to a degree of latitude
+	inline constexpr double Lon0 = -11.0;          // the longitude of x = 0
+	inline constexpr double Lat0 = 71.4;           // the latitude of y = 0
+	inline constexpr double WorldWest = -500.0;    // the seam
+	inline constexpr double WorldRound = 9256.14;  // the world's width
+	inline constexpr double UralsLon = 60.0;       // east of this, the far side's own line
+	/** No snow south of this latitude east of the Urals, and all that the line lays north of FloorFull. */
+	inline constexpr double FloorLat = 30.0;
+	inline constexpr double FloorFull = 32.5;
+
+	inline double Smooth(double A, double B, double X)
+	{
+		if (X < A)
+		{
+			return 0.0;
+		}
+		if (X >= B)
+		{
+			return 1.0;
+		}
+		const double T = (X - A) / (B - A);
+		return T * T * (3.0 - 2.0 * T);
+	}
+
+	/** An x brought into the world's own round, [WorldWest, WorldWest + WorldRound). */
+	inline double WrapX(double X)
+	{
+		return X - std::floor((X - WorldWest) / WorldRound) * WorldRound;
+	}
+
+	/** The map x of the Urals' meridian. */
+	inline constexpr double UralsX()
+	{
+		return (UralsLon - Lon0) * UnitsEast;
+	}
+
+	/** Whether a place lies east of the Urals, going east round the world to the seam in the Atlantic. */
+	inline bool BeyondUrals(double X)
+	{
+		return WrapX(X) > UralsX();
+	}
+
+	/** Degrees east of Greenwich, counted on from the Urals to the seam: 60 to 329.55 (329.55 is 30.45 W). */
+	inline double EastOf(double X)
+	{
+		return Lon0 + WrapX(X) / UnitsEast;
+	}
+
+	/** Europe's line, as the table lays it (ACampaignMapActor::SnowLying): kept here so that the far line can meet it. */
+	inline constexpr double EuropeLine(double X, double Hard)
+	{
+		return 120.0 + Hard * (800.0 - 120.0) + 0.22 * (X - 600.0);
+	}
+
+	/** The latitude of the snow's line in the deepest winter, by degrees east (from the Urals round to the seam). */
+	inline double DeepWinterLat(double East)
+	{
+		struct FMark
+		{
+			double Lon, Lat;
+		};
+		// (The Urals and the seam take Europe's own line, so that the far line meets it on both sides.)
+		static constexpr FMark Marks[] = {
+			{ 60.0, Lat0 - EuropeLine(UralsX(), 1.0) / UnitsSouth }, // the Urals: about 44.7 N
+			{ 75.0, 42.5 },   // the Kazakh steppe
+			{ 90.0, 41.0 },   // Dzungaria and the Tarim
+			{ 105.0, 37.5 },  // the loess country of the Yellow River
+			{ 115.0, 35.5 },  // the North China plain: snow to about 35 N
+			{ 125.0, 35.5 },  // Korea
+			{ 130.0, 37.0 },  // Japan: about 37 N, Honshu's snow country, none on Kyushu's lowlands
+			{ 145.0, 37.0 },
+			{ 155.0, 40.0 },  // the Kurils and the open Pacific
+			{ 180.0, 45.0 },  // the date line and the Aleutians' sea
+			{ 210.0, 50.0 },  // the Gulf of Alaska
+			{ 235.0, 44.0 },  // the Pacific coast of North America
+			{ 250.0, 39.0 },  // the Rockies and the plains
+			{ 280.0, 39.0 },  // the Ohio valley
+			{ 290.0, 41.0 },  // New England
+			{ 305.0, 47.0 },  // Newfoundland
+			{ Lon0 + (WorldWest + WorldRound) / UnitsEast, Lat0 - EuropeLine(WorldWest, 1.0) / UnitsSouth }, // the seam: 57.45 N
+		};
+		const int Count = static_cast<int>(sizeof(Marks) / sizeof(Marks[0]));
+		if (East <= Marks[0].Lon)
+		{
+			return Marks[0].Lat;
+		}
+		for (int K = 1; K < Count; ++K)
+		{
+			if (East <= Marks[K].Lon)
+			{
+				const double T = (East - Marks[K - 1].Lon) / (Marks[K].Lon - Marks[K - 1].Lon);
+				return Marks[K - 1].Lat + T * (Marks[K].Lat - Marks[K - 1].Lat);
+			}
+		}
+		return Marks[Count - 1].Lat;
+	}
+
+	/** The snow's line east of the Urals (map y) when the winter is this hard: as far north of the deep winter's as Europe's is. */
+	inline double FarLine(double X, double Hard)
+	{
+		const double Deep = (Lat0 - DeepWinterLat(EastOf(X))) * UnitsSouth;
+		return Deep - (1.0 - Hard) * (800.0 - 120.0);
+	}
+
+	/** How much of what the line lays is kept at map y: none south of FloorLat, all north of FloorFull. */
+	inline double FarKeep(double Y)
+	{
+		return Smooth(FloorLat, FloorFull, Lat0 - Y / UnitsSouth);
+	}
+
+	/**
+	 * (Item 4-2, one season for the whole world.) The southern winter's own snow line (map y), coming up from the south
+	 * as that winter hardens: about 47 S in its deepest (southern Patagonia, Tierra del Fuego, the far south of New
+	 * Zealand), off the map's southern edge (56 S) in a mild one. SouthHard is how hard the winter is south of the
+	 * equator this month: the north's of six months on.
+	 */
+	inline constexpr double SouthDeepLat = -47.0;
+	inline double SouthLine(double SouthHard)
+	{
+		return (Lat0 - SouthDeepLat) * UnitsSouth + (1.0 - SouthHard) * (800.0 - 120.0);
+	}
+
+	/**
+	 * How deep the snow lies (0 to 1) east of the Urals on the whole world, at map (X, Y), with the table's ragged
+	 * edge (its noise, in map units), the northern winter this hard and the southern this hard. The same soft edge as
+	 * Europe's: full 170 units on the pole's side of a line, none 60 on the equator's.
+	 */
+	inline double FarLying(double X, double Y, double Ragged, double Hard, double SouthHard = 0.0)
+	{
+		double North = 0.0, South = 0.0;
+		if (Hard > 0.0)
+		{
+			const double Line = FarLine(X, Hard);
+			North = FarKeep(Y) * (1.0 - Smooth(Line - 170.0, Line + 60.0, Y + Ragged));
+		}
+		if (SouthHard > 0.0)
+		{
+			const double Line = SouthLine(SouthHard);
+			South = Smooth(Line - 60.0, Line + 170.0, Y + Ragged);
+		}
+		return North > South ? North : South;
+	}
+}

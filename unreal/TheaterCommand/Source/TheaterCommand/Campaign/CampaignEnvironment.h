@@ -21,6 +21,14 @@ class THEATERCOMMAND_API ACampaignEnvironment : public AActor
 public:
 	/** The light of the time of year: how hard the winter is and how high the summer, each from 0 to 1. */
 	void SetSeason(float Winter, float Summer);
+	/**
+	 * (The front door's mends, one season for the whole world.) The season south of the equator (the north's of six
+	 * months on), and how much of it the table's one light takes: 0 while the camera looks north of the equator, rising
+	 * smoothly to 1 as it looks south to 20 S, on the whole-world map only (the controller's LookSouthLight). At 0 the
+	 * light is the north's season exactly, as before.
+	 */
+	void SetSouthSeason(float Winter, float Summer);
+	void SetSouthShare(float Share);
 	ACampaignEnvironment();
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -121,6 +129,7 @@ private:
 	void UpdateAir();
 
 	float SeasonWinter = 0.0f, SeasonSummer = 0.0f;
+	float SouthWinter = 0.0f, SouthSummer = 0.0f, SouthShare = 0.0f; // (SetSouthSeason, SetSouthShare)
 	double DayClock = 0.12; // where in the room's day it is, from 0 to 1: the morning to begin with
 	float Night = 0.0f; // how far into the night the light has gone, 0 to 1
 	FString DayClockHeld; // (only read from the command line)

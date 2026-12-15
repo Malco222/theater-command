@@ -196,15 +196,20 @@ bool FCampaignSession::Prepare(FString& OutError)
 	{
 		return false;
 	}
-	// (Release 2, the whole world) -TheaterFar beside -TheaterWorld: the rules play the far side, Asia, the Indies and
-	// the Pacific, on the whole world's chart (src/campaign/stage.ts reads TC_FAR when its bundle loads), as the table
-	// draws it (FCampaignMapData::FarSwitch). With stage.json's "far" on, the bundle is built with it and needs nothing.
-	if (bReal && FParse::Param(FCommandLine::Get(), TEXT("TheaterWorld")) && FParse::Param(FCommandLine::Get(), TEXT("TheaterFar"))
-		&& !Host->Evaluate(TEXT("globalThis.TC_FAR = 1;"), TEXT("release 2 the far side"), OutError))
+#endif
+	// (Release 2, the whole world; the front door, 25 November 2026.) The rules are told which map the table has laid,
+	// in every build, before their bundle loads (src/campaign/stage.ts reads TC_FAR as it does). Where the table laid
+	// the whole world, they play the far side, Asia, the Indies and the Pacific, on the whole world's chart. Where it
+	// did not, but data/campaign/stage.json "far" says true (their bundle would play the whole world untold: the player
+	// has switched it OFF under OPTIONS, or this build has no chart of it), they are told it is off. Otherwise they are
+	// told nothing, and the run is the run it always was. (It was -TheaterFar beside -TheaterWorld, in development
+	// builds only: the table now makes that wish with the others, FCampaignMapData::ChartChoice.)
+	const FChartChoice& Laid = FCampaignMapData::ChartChoice();
+	if (bReal && (Laid.bWholeLaid || Laid.bStageFar)
+		&& !Host->Evaluate(Laid.bWholeLaid ? TEXT("globalThis.TC_FAR = 1;") : TEXT("globalThis.TC_FAR = 0;"), TEXT("release 2 the far side"), OutError))
 	{
 		return false;
 	}
-#endif
 	// (Release 2, THE HOME FRONT; tc.UI.HomeFront, as -TheaterHomeFront.) The board's door on the top bar and its chip
 	// under END THE MONTH are the rules' to name (the view's rooms and its to-do list), and they name them only when
 	// asked here. In a shipped build too: the ship list turns the board on by its launch word.
@@ -244,6 +249,10 @@ TArray<FStartGroup> FCampaignSession::Starts()
 		return Out;
 	}
 	Years.Reset();
+	// (The front door, 25 November 2026.) With the whole world on the rules offer September 1939 alone, and "only" is
+	// their sentence that says so: the door shows it by the years. Empty where every day is offered.
+	YearsOnly.Empty();
+	Object->TryGetStringField(TEXT("only"), YearsOnly);
 	const TArray<TSharedPtr<FJsonValue>>* YearValues = nullptr;
 	if (Object->TryGetArrayField(TEXT("years"), YearValues))
 	{
@@ -331,7 +340,60 @@ namespace
 	/** The arguments of TC.grand: the month, the dice, and the wider world where the table has it. */
 	FString GrandArgs(int32 From, int32 Seed)
 	{
-		return FString::Printf(TEXT("[%d,%d,%s]"), From, Seed, FParse::Param(FCommandLine::Get(), TEXT("TheaterWorld")) ? TEXT("true") : TEXT("false"));
+		// (The front door: where the table LAID the wider chart, which the whole world brings with it, -TheaterWorld or not.)
+		return FString::Printf(TEXT("[%d,%d,%s]"), From, Seed, FCampaignMapData::ChartChoice().bWideLaid ? TEXT("true") : TEXT("false"));
+	}
+
+	/**
+	 * (The front door.) TC.grand's answer read: the map the rules play, in their own word ("europe", "americas" or
+	 * "whole"). Empty from rules that do not say.
+	 */
+	FString ReadGrandChart(const TSharedPtr<FJsonObject>& Object)
+	{
+		FString Word;
+		if (Object.IsValid())
+		{
+			Object->TryGetStringField(TEXT("chart"), Word);
+		}
+		return Word;
+	}
+
+	/**
+	 * (The front door.) TC.grand's answer read: the rules' line about the map this game is not on ("beyond": on Europe
+	 * with the Americas, where Japan, China and the Pacific are and how to reach them). Empty from rules that have none.
+	 */
+	FString ReadGrandBeyond(const TSharedPtr<FJsonObject>& Object)
+	{
+		FString Line;
+		if (Object.IsValid())
+		{
+			Object->TryGetStringField(TEXT("beyond"), Line);
+		}
+		return Line;
+	}
+
+	/**
+	 * (The front door.) TC.grand's answer read: the great powers that can be led, but not from this year ("absent"),
+	 * each by the rules' own line for it ("Poland can be led from 1939."). None where every great power is on the list.
+	 */
+	TArray<FString> ReadGrandAbsent(const TSharedPtr<FJsonObject>& Object)
+	{
+		TArray<FString> Out;
+		const TArray<TSharedPtr<FJsonValue>>* Listed = nullptr;
+		if (!Object.IsValid() || !Object->TryGetArrayField(TEXT("absent"), Listed))
+		{
+			return Out;
+		}
+		for (const TSharedPtr<FJsonValue>& Value : *Listed)
+		{
+			const TSharedPtr<FJsonObject> Entry = Value->AsObject();
+			FString Line;
+			if (Entry.IsValid() && Entry->TryGetStringField(TEXT("line"), Line) && !Line.IsEmpty())
+			{
+				Out.Add(Line);
+			}
+		}
+		return Out;
 	}
 
 	/** TC.grand's answer read: who can be led. */
@@ -354,6 +416,7 @@ namespace
 			Entry->TryGetStringField(TEXT("nat"), Nation.Nation);
 			Entry->TryGetStringField(TEXT("name"), Nation.Name);
 			Entry->TryGetStringField(TEXT("blurb"), Nation.Blurb);
+			Entry->TryGetStringField(TEXT("door"), Nation.DoorLine); // (the front door: a far seat's own line, shown after its blurb)
 			Entry->TryGetStringField(TEXT("standing"), Nation.Standing);
 			Entry->TryGetBoolField(TEXT("major"), Nation.bMajor);
 			Entry->TryGetBoolField(TEXT("small"), Nation.bSmall);
@@ -377,9 +440,14 @@ TArray<FGrandNation> FCampaignSession::GrandNations(int32 From, int32 Seed)
 		|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Object) || !Object.IsValid())
 	{
 		UE_LOG(LogTheater, Warning, TEXT("The rules could not say who can be led from month %d: %s"), From, *Error);
+		RulesBeyond.Empty(); // (the front door: no list, and no lines about who is not on it)
+		RulesAbsent.Reset();
 		return Out;
 	}
 	Out = ReadGrandNations(Object);
+	RulesChart = ReadGrandChart(Object); // (the front door: which map the rules say they play)
+	RulesBeyond = ReadGrandBeyond(Object); // (and who is not on the list: the map this game is not on, and the seats of other years)
+	RulesAbsent = ReadGrandAbsent(Object);
 	UE_LOG(LogTheater, Display, TEXT("Grand campaign from month %d: %d countries can be led (worked out in %.0f ms)"), From, Out.Num(), (FPlatformTime::Seconds() - Began) * 1000.0);
 	return Out;
 }
@@ -393,11 +461,17 @@ void FCampaignSession::GrandNationsAside(int32 From, int32 Seed, bool bAside, TF
 	}
 	const double Began = FPlatformTime::Seconds();
 	Order(TEXT("grand"), GrandArgs(From, Seed), true, nullptr,
-		[From, Began, Then = MoveTemp(InThen)](const TSharedPtr<FJsonObject>& Answer)
+		[this, From, Began, Then = MoveTemp(InThen)](const TSharedPtr<FJsonObject>& Answer)
 		{
 			TArray<FGrandNation> Listed = ReadGrandNations(Answer);
+			// (The front door: who is not on the list, read with the list it goes with; nothing from an answer that failed.)
+			RulesBeyond = ReadGrandBeyond(Answer);
+			RulesAbsent = ReadGrandAbsent(Answer);
 			if (Answer.IsValid())
 			{
+				// (The front door: which map the rules say they play. This runs on the game thread, from Deliver, while
+				// the session stands: an answer whose session has gone is dropped unrun.)
+				RulesChart = ReadGrandChart(Answer);
 				UE_LOG(LogTheater, Display, TEXT("Grand campaign from month %d: %d countries can be led (worked out beside the game in %.0f ms)"), From, Listed.Num(), (FPlatformTime::Seconds() - Began) * 1000.0);
 			}
 			else
@@ -416,9 +490,10 @@ bool FCampaignSession::Begin(const FString& Human, int32 From, const FString& Vi
 		return false;
 	}
 	// (rules version 74: with -TheaterWorld the grand campaign is played on the wider chart, which the table then has laid out)
+	// (The front door: wherever the table LAID the wider chart, which the whole world brings with it, -TheaterWorld or not.)
 	const FString Arguments = FString::Printf(TEXT("[{\"human\":%s,\"from\":%d,\"view\":%s,\"seed\":%d%s%s%s%s%s}]"),
 		Human.IsEmpty() ? TEXT("null") : *JsonQuote(Human), From, *JsonQuote(ViewMode), Seed,
-		FParse::Param(FCommandLine::Get(), TEXT("TheaterWorld")) ? TEXT(",\"world\":true") : TEXT(""),
+		FCampaignMapData::ChartChoice().bWideLaid ? TEXT(",\"world\":true") : TEXT(""),
 		Level.IsEmpty() ? TEXT("") : *(TEXT(",\"level\":") + JsonQuote(Level)),
 		Depth.IsEmpty() ? TEXT("") : *(TEXT(",\"depth\":") + JsonQuote(Depth)),
 		History > 0 ? *FString::Printf(TEXT(",\"history\":%d"), History) : TEXT(""),
@@ -487,6 +562,29 @@ FString FCampaignSession::DescribeSave(const FString& SaveText)
 	Object->TryGetBoolField(TEXT("open"), bFreePlay);
 	const FString Who = Name.IsEmpty() ? FString(bFreePlay ? TEXT("Watching a free-play war") : TEXT("Watching history")) : Name;
 	return FString::Printf(TEXT("%s, %s%s"), *Who, *Date, !Name.IsEmpty() && bFreePlay ? TEXT(", free play") : TEXT(""));
+}
+
+FSaveChart FCampaignSession::PeekChart(const FString& SaveText)
+{
+	FSaveChart Out;
+	FString Json, Error;
+	TSharedPtr<FJsonObject> Object;
+	Settle(); // (an order still being answered on the rules' thread comes first, as for every other call)
+	if (!bReady || SaveText.IsEmpty() || !Host->Call(TEXT("peekChart"), FString::Printf(TEXT("[%s]"), *JsonQuote(SaveText)), Json, Error))
+	{
+		return Out; // (rules that have no such reading: the caller judges as it did before the door)
+	}
+	Out.bAsked = true;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Object) || !Object.IsValid())
+	{
+		return Out; // (no saved war of this game's)
+	}
+	Out.bValid = true;
+	Object->TryGetStringField(TEXT("chart"), Out.Chart);
+	Object->TryGetStringField(TEXT("now"), Out.Now);
+	Object->TryGetBoolField(TEXT("fits"), Out.bFits);
+	Object->TryGetStringField(TEXT("why"), Out.Why);
+	return Out;
 }
 
 bool FCampaignSession::Load(const FString& SaveText)
@@ -1357,6 +1455,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("beatReach"), Out.bBeatReach); // (release 2, navy.ts: beatReachOn)
 	Object->TryGetBoolField(TEXT("atomBomb"), Out.bAtomBomb); // (release 2, atom.ts)
 	Object->TryGetBoolField(TEXT("carrierStrike"), Out.bCarrierStrike); // (release 2, harbourstrike.ts)
+	Object->TryGetBoolField(TEXT("roused"), Out.bRoused); // (release 2, roused.ts)
 	Object->TryGetBoolField(TEXT("wingByDate"), Out.bWingByDate); // (release 2, carriers.ts)
 	Object->TryGetBoolField(TEXT("settledTowns"), Out.bSettledTowns); // (release 2, buildings.ts)
 	Object->TryGetBoolField(TEXT("secondYard"), Out.bSecondYard); // (release 2, buildings.ts: Brian 9 December 2026)

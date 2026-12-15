@@ -2689,6 +2689,36 @@
   ],
   "moves": [
    {
+    "turn": 0,
+    "nat": "USA",
+    "fleet": "Pacific Fleet",
+    "base": "Pearl Harbor",
+    "port": "Pearl Harbor",
+    "home": "hawaii",
+    "words": "The Pacific Fleet is ordered forward to Pearl Harbor",
+    "mark": "roused:forward",
+    "stops": [
+     3,
+     4,
+     5
+    ]
+   },
+   {
+    "turn": 0,
+    "nat": "USA",
+    "fleet": "Pacific Carrier Fleet",
+    "base": "Pearl Harbor",
+    "port": "Pearl Harbor",
+    "home": "hawaii",
+    "words": "The Pacific Fleet's carriers are ordered forward to Pearl Harbor",
+    "mark": "roused:forward",
+    "stops": [
+     3,
+     4,
+     5
+    ]
+   },
+   {
     "turn": 9,
     "nat": "USA",
     "fleet": "Pacific Fleet",

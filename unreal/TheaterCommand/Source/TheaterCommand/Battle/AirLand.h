@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -52,6 +53,9 @@ namespace AirLand
 		/** The target's name: its town plan, if the book has one. */
 		std::string Name;
 		int Month = 6;
+		/** Where the target is on the earth, degrees north and east: the climate its country is painted in
+		 * (Battle/AirLandClimate; south of the equator the other season). Not a number: northern Europe's, as before. */
+		double Latitude = std::numeric_limits<double>::quiet_NaN(), Longitude = std::numeric_limits<double>::quiet_NaN();
 		uint64_t Seed = 1;
 		/** Toward the sun, board metres (x, y) and up (z); need not be a unit vector. */
 		double SunX = 0.433, SunY = -0.75, SunZ = 0.5;
@@ -91,6 +95,7 @@ namespace AirLand
 		int Spires = 0;
 		int Segments = 0;      // pieces of the lines (rivers, roads, railways)
 		bool bCoast = false;   // the board has sea
+		std::string Climate;   // the country it is painted as (AirLandClimate::Line)
 	};
 
 	class Painter

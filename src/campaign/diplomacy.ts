@@ -28,9 +28,16 @@ import { weatherMonth } from './weather';
 import { guarantorsOf, type Guarantor } from './guarantees';
 import { stationed } from './far';
 import { liftMonth, pacificOpening, pacificSides, pactBinds } from './pacific';
+import { rousedDue, rousedMonth, rousedWar, rousedWords } from './roused';
 
 export interface DiploEvent {
   id: string; from: number; to: number; if?: string[]; text: string;
+  /**
+   * America's patience (release 2, roused.ts; Brian's choice of 15 December 2026): an event whose date is that nation's
+   * entry into the war. Where the rule reads, 'from' is not asked and the event's day is the day the nation's patience
+   * is used up; where it does not (the switch off, or a stop that keeps the book), the event keeps its date.
+   */
+  roused?: string;
   /** 'history': a decision history made for a nation, left to that nation in free play. 'open': only in free play. */
   mode?: 'history' | 'open';
   annex?: { by: string; nations: string[] };
@@ -712,7 +719,9 @@ export function transfer(g: Game, r: Region, to: string): void {
 
 function fire(g: Game, e0: DiploEvent): boolean {
   // (The words that fit the day, where the event has more than one telling.)
-  const words = e0.says?.find((row) => row.if.every((c) => holds(g, c)))?.text;
+  // (And where America's patience brought the entry, the words say so: no Pearl Harbor that was never struck.)
+  const entry = e0.roused !== undefined && (!!e0.enter?.nations.includes(e0.roused) || !!e0.wake?.nations.includes(e0.roused));
+  const words = e0.says?.find((row) => row.if.every((c) => holds(g, c)))?.text ?? (entry ? rousedWords(g, e0.roused) : null) ?? undefined;
   const e = words === undefined ? e0 : { ...e0, text: words };
   let did = false, told = false;
   // Ruling 99: no event takes the player's own country out of the war or deals out its ground, at any stop of the
@@ -944,6 +953,12 @@ function fire(g: Game, e0: DiploEvent): boolean {
   return true;
 }
 
+/**
+ * True before an event's day. Its day is its date ('from'), or, for an event that carries 'roused' where America's
+ * patience reads (roused.ts), the day that patience is used up, whatever the calendar says.
+ */
+const early = (g: Game, e: DiploEvent): boolean => { const due = rousedDue(g, e.roused); return due === null ? g.turn < e.from : !due; };
+
 /** Runs at the start of every month: opinion drifts, neutrals move along the track, and history's events are checked. */
 /** Carries out one of history's events now, whatever the calendar says: for the tests of what an event does. */
 export const fireEvent = (g: Game, id: string): boolean => { const e = DIPLOMACY.events.find((x) => x.id === id); return !!e && fire(g, e); };
@@ -975,13 +990,15 @@ export function monthlyDiplomacy(g: Game): void {
   leagueMonth(g);
   traitsMonth(g);
   techMonth(g);
+  // America's patience (release 2, roused.ts): the month's wear, before the events that wait on it are read. Nothing with its switch off.
+  rousedMonth(g);
   // In free play history's calendar only says when an event may first happen: if its conditions come true later
   // than they did, it happens later.
   const open = g.flags.open === 1;
   for (const e of DIPLOMACY.events) {
     if (e.when === 'close') continue;
     if (e.mode && (e.mode === 'open') !== open) continue;
-    if (g.flags[`event:${e.id}`] || g.turn < e.from || (g.turn > e.to && !open)) continue;
+    if (g.flags[`event:${e.id}`] || early(g, e) || (g.turn > e.to && !open)) continue;
     if (!(e.if ?? []).every((c) => holds(g, c))) continue;
     if (fire(g, e)) { g.flags[`event:${e.id}`] = g.turn; if (e.then) thenRead(g, e, open); }
   }
@@ -1008,7 +1025,7 @@ export function closeDiplomacy(g: Game): void {
   const open = g.flags.open === 1;
   for (const e of CLOSING) {
     if (e.mode && (e.mode === 'open') !== open) continue;
-    if (g.flags[`event:${e.id}`] || g.turn < e.from || (g.turn > e.to && !open)) continue;
+    if (g.flags[`event:${e.id}`] || early(g, e) || (g.turn > e.to && !open)) continue;
     if (!(e.if ?? []).every((c) => holds(g, c))) continue;
     if (fire(g, e)) { g.flags[`event:${e.id}`] = g.turn; if (e.then) thenRead(g, e, open); }
   }
@@ -1024,13 +1041,15 @@ let readingWar = false;
  * read as the month's opening reads them. A war such an event brings does not read them again from within.
  */
 export function warDiplomacy(g: Game): void {
+  // (America's patience, roused.ts: a war on America is read the day it is declared. Nothing with its switch off.)
+  rousedWar(g);
   if (!AT_WAR.length || readingWar || (g.flags.dom ?? 0) > 0) return;
   const open = g.flags.open === 1;
   readingWar = true;
   try {
     for (const e of AT_WAR) {
       if (e.mode && (e.mode === 'open') !== open) continue;
-      if (g.flags[`event:${e.id}`] || g.turn < e.from || (g.turn > e.to && !open)) continue;
+      if (g.flags[`event:${e.id}`] || early(g, e) || (g.turn > e.to && !open)) continue;
       if (!(e.if ?? []).every((c) => holds(g, c))) continue;
       if (fire(g, e)) { g.flags[`event:${e.id}`] = g.turn; if (e.then) thenRead(g, e, open); }
     }
@@ -1041,7 +1060,7 @@ export function warDiplomacy(g: Game): void {
 function thenRead(g: Game, e: DiploEvent, open: boolean): void {
   for (const id of e.then ?? []) {
     const f = DIPLOMACY.events.find((x) => x.id === id);
-    if (!f || (f.mode && (f.mode === 'open') !== open) || g.flags[`event:${f.id}`] || g.turn < f.from || (g.turn > f.to && !open)) continue;
+    if (!f || (f.mode && (f.mode === 'open') !== open) || g.flags[`event:${f.id}`] || early(g, f) || (g.turn > f.to && !open)) continue;
     if ((f.if ?? []).every((c) => holds(g, c)) && fire(g, f)) g.flags[`event:${f.id}`] = g.turn;
   }
 }

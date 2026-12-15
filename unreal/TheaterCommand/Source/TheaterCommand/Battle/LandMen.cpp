@@ -5227,8 +5227,11 @@ namespace LandMen
 					Year = std::atoi(Date.substr(K, 4).c_str());
 			}
 			I.MonthNo = Year * 12 + Month;
-			// (April to October is summer dress and summer finishes; the rest winter.)
-			I.SeasonName = Month >= 3 && Month <= 9 ? "summer" : "winter";
+			// (April to October is summer dress and summer finishes; the rest winter. South of the equator the seasons are
+			// the other way round, its winter May to September: the front door's mends, one season for the whole world.)
+			const double SeasonLat = Root["sky"]["latLon"].Number(0, 49.0);
+			const int SeasonMonth = SeasonLat < 0.0 ? (Month + 6) % 12 : Month;
+			I.SeasonName = SeasonMonth >= 3 && SeasonMonth <= 9 ? "summer" : "winter";
 			I.Front = With.Front;
 			if (I.Front.empty())
 			{

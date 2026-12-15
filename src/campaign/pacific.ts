@@ -72,7 +72,7 @@
 
 import data from '../../data/campaign/pacific.json';
 import { FAR_STAGE } from './stage';
-import type { Game, Nation, Region } from './types';
+import { MEN_PER_DIV, type Game, type Nation, type Region } from './types';
 import { addCorps, allied, atWar, bloc, declareWar, headline, joinedSide, newsName, removeCorps, sameSide, setWar, theName } from './game';
 import { drawMen } from './manpower';
 import { numbersUnderFlag } from './armies';
@@ -828,6 +828,17 @@ export function shoreLift(g: Game, nat: string, to: Region): ShoreLift | null {
     if (w > 0) { due = m; break; }
   }
   return { left: Math.max(0, of - (g.flags[liftFlag(nat, from)] ?? 0) / 1000), of, from, next: next || L.until + 1, due: due || L.until + 1, first };
+}
+
+/**
+ * True when the Pacific's landing ships could carry some of a country's troops to that shore this month, or are not
+ * asked (shoreLift null): the landing rules' own count (navy.ts whyNotLand, shipsFor), with the same floor below which
+ * its refusal says they have carried all they can. For a warning of a landing (the coast watch) to warn only of one
+ * that can truly come (the Japan playtest of 15 December 2026, finding 6). Read-only.
+ */
+export function shoreLiftOpen(g: Game, nat: string, to: Region): boolean {
+  const S = shoreLift(g, nat, to);
+  return !S || (S.of > 0 && S.left * MEN_PER_DIV >= 50);
 }
 
 /** A landing on such a shore has sailed: what it loaded is taken off the stretch's count, thrown back or not. */

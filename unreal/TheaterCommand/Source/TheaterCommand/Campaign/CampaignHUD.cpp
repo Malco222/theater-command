@@ -9854,6 +9854,28 @@ namespace
 											]
 										]
 									]
+									// (The front door, 25 November 2026.) One line under the pages' row, on every page, and only while
+									// there is something to say: it takes no room otherwise, so the card stands as it always did. Here:
+									// the rules play another map than the table laid, and no grand campaign is begun (ChartFault).
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 8.0f, 10.0f, 0.0f)
+									[
+										SNew(STextBlock).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(Cream).AutoWrapText(true).Justification(ETextJustify::Right)
+										.Visibility_Lambda([this]() { return Controller.IsValid() && !Controller->GetOpening().ChartFault.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; })
+										.Text_Lambda([this]() { return Controller.IsValid() ? Controller->GetOpening().ChartFault : FText::GetEmpty(); })
+									]
+									// (The front door.) And the line beside CONTINUE, on the screen a game opens with: the other map has
+									// a war kept, and how to go on with it; or why CONTINUE could not continue (ContinueNote). It too takes
+									// no room while there is nothing to say, and gives way to the line above.
+									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 8.0f, 10.0f, 0.0f)
+									[
+										SNew(STextBlock).Font(Font(TEXT("Italic"), 12)).ColorAndOpacity(Muted).AutoWrapText(true).Justification(ETextJustify::Right)
+										.Visibility_Lambda([this]()
+										{
+											return Controller.IsValid() && !Controller->GetOpening().bCanReturn && Controller->GetOpening().ChartFault.IsEmpty()
+												&& !Controller->GetOpening().ContinueNote.IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed;
+										})
+										.Text_Lambda([this]() { return Controller.IsValid() ? Controller->GetOpening().ContinueNote : FText::GetEmpty(); })
+									]
 									// What the page offers. (The UI director, on build 1596.) The list stands above the settings, never
 									// under them: its area ends 12 above the panel's top edge. Where it runs on below what shows, a plate
 									// counts what is below ("24 MORE ▼"); a click on the plate scrolls it down by one row of cards. (03:48:
@@ -21152,6 +21174,9 @@ namespace
 			// the foot of the first row of the smaller nations, on the grand campaign's page (the great powers above it),
 			// or of its first row on another page, with the plate's band under it. The rest of the card does not change
 			// with the card's height, or with the nation picked, so this holds still as the card grows.
+			// (The front door, 25 November 2026: the great powers are one row however many they are, seven or the whole
+			// world's eight, laid in as many columns: see LayOutOpening. So the row after it is still the first of the
+			// smaller nations.)
 			// (08:57: margins before a row; capped at 09:04.) On the grand campaign's page the margins give to bring in a
 			// second whole row of the smaller nations, never a third: where the 48s show fewer and standing up to 16
 			// from the screen's top and foot shows two, the card stands as tall as the two rows and their plate's band, and
@@ -21707,6 +21732,7 @@ namespace
 		 * the flag and the name only, 93 high in the frame's own measure, seven great powers to
 		 * a row and the others eight; the name wraps onto a second line rather than run past the card. Its status line and
 		 * its sentence are in the summary at the panel's foot once it is picked, and on its hover before.
+		 * (The front door, 25 November 2026: on the whole world the great powers are eight to the row, Japan the eighth.)
 		 */
 		TSharedRef<SWidget> MakeNation(const FOpeningNation& Nation, int32 Index, bool bChosen)
 		{
@@ -21925,11 +21951,13 @@ namespace
 						[
 							SNew(SBox).WidthOverride(112.0f)
 							[
-								SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(6.0f, 7.0f)).IsFocusable(false).HAlign(HAlign_Center)
-								.ToolTipText(FText::FromString(TEXT("Lay this war on the table again, as it stood when it was saved.")))
+								// (The front door, 25 November 2026.) A war saved on another map than the one on the table: its LOAD
+								// is greyed, as the kit greys a button that cannot be pressed, and says why where the pointer rests.
+								SNew(SButton).ButtonStyle(War.bOther ? &LeftCard : &EndMonthStyle).ContentPadding(FMargin(6.0f, 7.0f)).IsFocusable(false).HAlign(HAlign_Center).IsEnabled(!War.bOther)
+								.ToolTipText(FText::FromString(War.bOther ? War.Why : FString(TEXT("Lay this war on the table again, as it stood when it was saved."))))
 								.OnClicked_Lambda([this, Id]() { if (Controller.IsValid()) { Controller->AskToLoadWar(Id); } return FReply::Handled(); })
 								[
-									SNew(STextBlock).Text(FText::FromString(TEXT("LOAD"))).Font(Font(TEXT("Bold"), 11, 160)).ColorAndOpacity(BrightBrass)
+									SNew(STextBlock).Text(FText::FromString(TEXT("LOAD"))).Font(Font(TEXT("Bold"), 11, 160)).ColorAndOpacity(War.bOther ? Faint : BrightBrass)
 								]
 							]
 						];
@@ -21945,23 +21973,30 @@ namespace
 							]
 						];
 					}
+					// What the row says: the war's line, and when it was saved. (The front door, 25 November 2026: for a war of
+					// another map than the one on the table, why it cannot be loaded here stands between the two.)
+					TSharedRef<SVerticalBox> WarWords = SNew(SVerticalBox);
+					WarWords->AddSlot().AutoHeight()
+					[
+						Folding(TEXT("Saves.Line"), SNew(STextBlock).Text(FText::FromString(War.Line)).Font(Font(TEXT("Bold"), 13)).ColorAndOpacity(Cream).AutoWrapText(true))
+					];
+					if (War.bOther)
+					{
+						WarWords->AddSlot().AutoHeight().Padding(0.0f, 3.0f, 0.0f, 0.0f)
+						[
+							Folding(TEXT("Saves.Why"), SNew(STextBlock).Text(FText::FromString(War.Why)).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted).AutoWrapText(true))
+						];
+					}
+					WarWords->AddSlot().AutoHeight().Padding(0.0f, 3.0f, 0.0f, 0.0f)
+					[
+						SNew(STextBlock).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(bJust ? BrightBrass : Muted)
+						.Text(FText::FromString(bJust ? When + TEXT("  \u00B7  JUST SAVED") : When))
+					];
 					Cells.Add(
 						SNew(SBorder).BorderImage(&CardBrush).Padding(FMargin(14.0f, 9.0f, 10.0f, 10.0f))
 						[
 							SNew(SHorizontalBox)
-							+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(0.0f, 0.0f, 12.0f, 0.0f)
-							[
-								SNew(SVerticalBox)
-								+ SVerticalBox::Slot().AutoHeight()
-								[
-									Folding(TEXT("Saves.Line"), SNew(STextBlock).Text(FText::FromString(War.Line)).Font(Font(TEXT("Bold"), 13)).ColorAndOpacity(Cream).AutoWrapText(true))
-								]
-								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 3.0f, 0.0f, 0.0f)
-								[
-									SNew(STextBlock).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(bJust ? BrightBrass : Muted)
-									.Text(FText::FromString(bJust ? When + TEXT("  \u00B7  JUST SAVED") : When))
-								]
-							]
+							+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(0.0f, 0.0f, 12.0f, 0.0f)[WarWords]
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Answers]
 						]);
 				}
@@ -22198,7 +22233,23 @@ namespace
 					]
 				];
 				Starts->AddSlot().AutoHeight()[YearRow];
+				if (!Opening.YearsOnly.IsEmpty())
+				{
+					// (The front door, 25 November 2026.) On the whole world the row has one year, and the rules say why in a
+					// sentence of their own: it stands under the row, in the page's own italics. With every year on offer
+					// there is no such sentence and no such line, and the page stands as it did.
+					Starts->AddSlot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 0.0f)
+					[
+						Folding(TEXT("Grand.YearsOnly"), SNew(STextBlock).Text(Opening.YearsOnly).Font(Font(TEXT("Italic"), 12)).ColorAndOpacity(Muted).AutoWrapText(true))
+					];
+				}
 
+				if (!Opening.ChartFault.IsEmpty())
+				{
+					// (The front door.) The rules play another map than the table laid: no country is offered, and nothing
+					// is begun. The sentence that says so stands under the pages' row.
+					return;
+				}
 				if (Opening.bWorking)
 				{
 					Starts->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 70.0f, 0.0f, 0.0f)
@@ -22218,8 +22269,13 @@ namespace
 				// (The UI director, on build 1596.) The great powers in one row of seven compact cards, in the list's own
 				// order; the smaller nations after them in the same cards, eight to a row. (03:53: the label and the row
 				// about 120 in all.)
+				// (The front door, 25 November 2026.) The row has as many columns as there are great powers, and never
+				// fewer than seven: seven on the smaller maps, where nothing moves, and eight on the whole world, where
+				// Japan is the eighth and each card is as wide as a smaller nation's. So the great powers are always the
+				// list's one first row, and the first row of the smaller nations the one after it, which is what the
+				// card's height is measured by (LookAtList).
 				Starts->AddSlot().AutoHeight().Padding(0.0f, 8.0f, 0.0f, 4.0f)[ListHead(TEXT("THE GREAT POWERS"))];
-				AddGrid(Great, 7);
+				AddGrid(Great, FMath::Max(7, Great.Num()));
 				if (Small.Num() > 0)
 				{
 					// (03:53: the label says it; the note that was under it is gone.)
@@ -22402,6 +22458,16 @@ namespace
 						Part->AddSlot().AutoHeight().Padding(0.0f, 4.0f, 0.0f, 0.0f)
 						[
 							SNew(STextBlock).Text(Nation.Blurb).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted).WrapTextAt_Lambda(Wide)
+						];
+					}
+					// (The front door, 25 November 2026.) A far seat's own line, as the rules tell it: a client's tie, a
+					// dominion's place, which paths stand open to it. After the card's sentence, in the same hand. Only the
+					// whole world's seats have one, so on the smaller maps the summary is as high as it was.
+					if (!Nation.DoorLine.IsEmpty())
+					{
+						Part->AddSlot().AutoHeight().Padding(0.0f, 4.0f, 0.0f, 0.0f)
+						[
+							SNew(STextBlock).Text(Nation.DoorLine).Font(Font(TEXT("Regular"), 11)).ColorAndOpacity(Muted).WrapTextAt_Lambda(Wide)
 						];
 					}
 					// The facts: the date and what the country has, "September 1939 · 30 corps, 36 provinces". (The UI director,

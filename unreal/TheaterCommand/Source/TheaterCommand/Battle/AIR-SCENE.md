@@ -2228,6 +2228,50 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    other aircraft carries no mark and is drawn as before. Test: air_prop_blur_test's "the blade marks mend" (the marks
    found before the row's test, the tips' paint inside it; fails on the old lines). The Mac's still to judge it: a close
    B-17 at the P48 nose-art eye, engines turning, no still red disc anywhere on her.
+96. **Shadow in the aircraft's corners** (release 2, 15 December 2026; Brian: "use blender of whatever you need to help
+   improving the graphics to make it look even more realistic"). Every aircraft was one flat colour a paint, lit by the
+   sun alone: nothing darker where a wing meets the body or a nacelle the wing, so a machine read as a kit out of its
+   box. Tools/plane_shade.py (Blender's ray caster, mathutils.bvhtree; `pip install bpy` or Blender's own Python) works
+   out for each point of an aircraft's file how much of the sky it sees: 48 rays over its facing, out to 7 % of the
+   span (0.5 to 2.2 m), a near hit counting more than a far one; a hit nearer than 3 cm is a rivet, a scribed line or a
+   laid-on patch and is passed through; the airscrews, the racked bombs and the glass cast nothing; the airscrews,
+   glass, lamps and blade marks take nothing. It writes the result as `shade`, a number a point (1 open, 0.40 the
+   darkest), the last list of the file's `near` and `far` shapes (the far shape takes 0.8 of the nearest near points'
+   that face its way), and changes no other byte. All 32 aircraft files are baked (68 s for the lot on four cores;
+   `--all Content/Models`, `--check` to read one back). Row `flyPlaneShade` ("Shadow in the aircraft's corners";
+   `-TheaterAirPlaneShade`, `-TheaterAirNoPlaneShade`; shipped ON in Release2Ship.cpp; looks only). On,
+   AAirBattle::ShapeFor sets FMiniatureMesh::bPlaneShade while a battle's shape is made and the miniatures multiply
+   each point's finished paint (in light, before it is stored) by AirLooks::ShadeKept of its shade; the shapes are kept
+   under a key of their own (`|shade100`), so a battle with the row off, and the campaign map always, draw what they
+   drew. The earned colours keep the shade of the paint they cover (AAirBattle::UnitColoursLay). It costs nothing a
+   frame: colours only. A file with no `shade` (the Old folder's, a new model not yet baked) is drawn flat as before:
+   bake a new or changed aircraft file with the tool before it ships. Development word
+   `-TheaterAirPlaneShadeStrength=` (1; 0 to 1.5). Pictures of the bake alone: Tools/plane_shade_look.py (Cycles, before
+   and after as the game paints her; `SHADE_ONLY=1` the shade on grey). The cloud test:
+   Tools/air_show/air_plane_shade_test.cpp in run.sh. Unreal-only: CampaignMiniatures.cpp and .h, AirBattle.cpp
+   (AirRowsRead, ShapeFor), AirBattleState.h, AirBattleUnitColours.cpp, LandLive.cpp, Release2Ship.cpp. Look for on the
+   Mac: a B-17 and a fighter close, from above and from under: the wing roots, the nacelles' joins, the cockpit and
+   under the tailplane a little darker, the open wing and fuselage as before; nothing blotched; the kill bars' ink and
+   a navy stand-in's coat as before.
+97. **Worn paint on aircraft** (release 2, 15 December 2026; the same ask). M_MapSurface has carried worn paint since the
+   campaign's pieces (its "Wear": soft patches from 0.80 to 1.22 of the paint and chips to bare metal, laid out in the
+   mesh's own space so they stay put on it), and the aircraft's ink left it at nothing. Row `flyPlaneWorn` ("Worn paint
+   on aircraft"; `-TheaterAirPlaneWorn`, `-TheaterAirNoPlaneWorn`; shipped ON; looks only). On, a second ink of the
+   same finish, PlaneWornInk, has "Wear" 0.55 (patches about 0.89 to 1.12 of the paint), "BlotTiling" 0.005 (one turn
+   of the noise in 2 m), "ChipAt" -0.92 (unworn paint chips rarely; where the file's `wear` is high, its leading edges
+   and walkways, readily), "ChipColour" aluminium and "TopLight" 0 (AirLooks' Worn numbers), and the aircraft drawn on
+   their own meshes wear it (AAirBattle::SkinInk: the far and near shapes, the bay's doors and racked load, the painted
+   nose art). The far copies (instances past 300 m), the bullet holes' skins and the still blades keep PlaneInk: the
+   surface lays its patches in a mesh's own space, which a group of copies shares, and the patches' mean is about the
+   paint's own, so nothing should step where an aircraft changes from one to the other. No new material and no cost:
+   the surface samples its noise whatever "Wear" is. Not seen yet in the game: the numbers are a first guess from the
+   surface's arithmetic, to be judged on the Mac's stills. Development word
+   `-TheaterAirPlaneWornLook=wear,blot,chipat` tries others without a new build (wear 0 to 1, blot 0.0002 to 0.05,
+   chipat -2 to 0; -2 is no chips at all). Unreal-only: AirBattle.cpp (Open), AirBattle.h, AirBattleNoseArt.cpp,
+   AirBattleState.h, LandLive.cpp, Release2Ship.cpp. Look for on the Mac: a bomber and a fighter close in sunlight:
+   the paint a little uneven from panel to panel, nothing like camouflage and no pattern that repeats or swims as she
+   moves; bare metal only as small specks on leading edges and wing-root walkways, none glinting at a distance; no
+   step in brightness as an aircraft passes 300 m; the nose art's panel not standing out from the skin round it.
 95. **Close airscrews as film shows them** (release 2 pass 2 item 3, 15 December 2026, branch air2/props; Brian's Mac
    still bremen-b17-10-dead-engine: a near B-17 with an engine out reads as frozen, as if every airscrew were stopped).
    What the still shows: the only blades seen are the dead engines' (the log names engine 2; the Bremen record often

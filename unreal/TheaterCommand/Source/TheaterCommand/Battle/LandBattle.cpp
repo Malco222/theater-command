@@ -3824,10 +3824,18 @@ void ALandBattle::MakeMen()
 	{
 		const std::string& Date = S.Rec.Date;
 		static const char* const Winter[] = { "January", "February", "March", "November", "December" };
+		// (The front door's mends, one season for the whole world: south of the equator the winter is May to
+		// September, as LandMen counts it there: no winter dress in New Guinea's December.)
+		static const char* const SouthWinter[] = { "May", "June", "July", "August", "September" };
+		const bool bSouthWinter = S.Rec.Weather.Lat < 0.0;
 		bool bWinter = false;
 		for (const char* W : Winter)
 		{
-			bWinter = bWinter || Date.find(W) != std::string::npos;
+			bWinter = bWinter || (!bSouthWinter && Date.find(W) != std::string::npos);
+		}
+		for (const char* W : SouthWinter)
+		{
+			bWinter = bWinter || (bSouthWinter && Date.find(W) != std::string::npos);
 		}
 		const bool bDesert = S.Rec.Weather.Lat < 36.0 && S.Rec.Weather.Lon > -18.0 && S.Rec.Weather.Lon < 40.0;
 		for (const FString& Army : TArray<FString>(Armies.Array()))
