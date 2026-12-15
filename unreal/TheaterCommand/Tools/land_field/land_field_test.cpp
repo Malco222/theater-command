@@ -15,6 +15,7 @@
 #include "Battle/LandWeather.h"
 #include "weather_fall_picture.h"
 
+#include <array>
 #include <algorithm>
 #include <chrono>
 #include <cctype>
@@ -2392,7 +2393,13 @@ int main(int Argc, char** Argv)
 			E.second = std::max(E.second, D);
 		}
 		// And along the banks and lanes, where it matters most (a man stands on the bank, a tank in the lane).
-		int Banks = 0, OnBank = 0;
+		// (a hedge's line runs on through its own gaps, the gateways, the breaches and the ways the recording's vehicles
+		// opened, where no bank is drawn by design: those points are left out of the count, so a recording with more gaps
+		// is held to the same share of bank, not failed for its gaps; TESTS-8, the playtest of 15 December)
+		std::vector<std::array<double, 3>> Gaps;
+		for (const LandField::HedgeOpening& O : G.Openings()) Gaps.push_back({ O.X, O.Y, 0.5 * O.Width + 1.0 });
+		for (const LandField::HedgeCrossing& C : G.Crossings()) Gaps.push_back({ C.X, C.Y, 0.5 * C.Width + 1.0 });
+		int Banks = 0, OnBank = 0, InGaps = 0;
 		std::vector<double> BankDiff;
 		for (const LandField::HedgeLine& H : G.Hedges())
 		{
@@ -2401,6 +2408,11 @@ int main(int Argc, char** Argv)
 			{
 				const double X = H.Points[K].first, Y = H.Points[K].second;
 				if (X < 0.0 || Y < 0.0 || X > F.Width() || Y > F.Depth()) continue;
+				if (std::any_of(Gaps.begin(), Gaps.end(), [X, Y](const std::array<double, 3>& Gp) { return std::hypot(X - Gp[0], Y - Gp[1]) < Gp[2]; }))
+				{
+					++InGaps;
+					continue;
+				}
 				++Banks;
 				const LandField::Surface Su = G.At(X, Y);
 				if (Su.What == LandField::Drawn::Bank) ++OnBank;
@@ -2447,7 +2459,7 @@ int main(int Argc, char** Argv)
 		{
 			Check(!BankDiff.empty() && Pct(BankDiff, 0.5) < 0.03 && Pct(BankDiff, 0.95) < 0.12, "At() stands on the drawn banks",
 			      Fmt("%.0f places, median %.3f m, 95%% %.3f m, worst %.3f m", static_cast<double>(BankDiff.size()), Pct(BankDiff, 0.5), Pct(BankDiff, 0.95), BankDiff.empty() ? 0.0 : BankDiff.back()));
-			Check(Banks > 0 && OnBank > Banks * 0.9, "a hedge's line is drawn as its bank", Fmt("%.0f of %.0f", OnBank, Banks));
+			Check(Banks > 0 && OnBank > Banks * 0.9, "a hedge's line is drawn as its bank (its gaps left out)", Fmt("%.0f of %.0f (%.0f points in its gaps left out)", OnBank, Banks, InGaps));
 		}
 		Check(LanePts > 0 && OnLane > LanePts * 0.97, "a lane's middle is drawn as lane", Fmt("%.0f of %.0f", OnLane, LanePts));
 		if (bRegion)
