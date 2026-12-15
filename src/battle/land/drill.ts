@@ -81,6 +81,9 @@ export type CoverKind = 'none' | 'works' | 'building' | 'woods' | 'rock' | 'roug
 
 /** One man, tank, gun or lorry. */
 export interface Man {
+  /** Tanks with minds of their own (Drill.tankmind): her own mind, and the way she points her hull while she stands. */
+  tm?: TankMind;
+  hull?: number;
   /** His place on his block's tray (model k; the rules lift model k off when the block falls to k models). Lorries 100+. */
   k: number;
   /**
@@ -432,6 +435,12 @@ const DR = data as unknown as {
     platoon: Record<string, { squads: number; hq: number }> & { step: number; rows: number };
   };
   tanks: { post: number; back: number; shots: [number, number]; apart: number };
+  tankmind: {
+    think: [number, number]; take: [[number, number], [number, number]]; gap: [number, number]; jit: number; settle: [number, number];
+    every: [number, number]; onMove: number; hull: number; fast: { cycle: [number, number]; halt: [number, number] };
+    bound: { rush: [number, number]; rest: [number, number]; cover: [number, number] };
+    duel: { first: number; after: number; range: [number, number][] };
+  };
   hulls: { pad: number; look: number; clear: number; steer: number; tank: [number, number]; lorry: [number, number]; gun: [number, number]; models: Record<string, [number, number]> };
   life: {
     rush: { spread: number; wave: number; len: [number, number]; roll: number; knee: number; sprint: number; upright: number };
@@ -471,6 +480,8 @@ export const DRILL = DR;
 const mix = (n: number): number => { let h = n >>> 0; h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
 const roll = (...ns: number[]): number => { let h = 0x9e3779b9; for (const n of ns) h = Math.imul(h ^ (Math.floor(n) >>> 0), 0x01000193) + 0x7f4a7c15; return mix(h); };
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
+/** A share r (0 to 1) of the way from lo to hi. */
+const lerpIn = ([lo, hi]: readonly [number, number], r: number): number => lo + (hi - lo) * r;
 const live = (u: LandUnit): boolean => u.state !== 'gone' && u.state !== 'withdrawn';
 const fighting = (u: LandUnit): boolean => live(u) && u.state !== 'routing';
 const FOOT_KINDS: Kind[] = ['inf', 'mtn', 'eng', 'fort', 'cav'];
@@ -604,6 +615,21 @@ const storeysOf = (f: LandField, x: number, y: number): number => {
   const c = clamp(Math.floor(x / f.cell), 0, f.cols - 1), r = clamp(Math.floor(y / f.cell), 0, f.rows - 1);
   return f.storeys[r * f.cols + c] ?? 0;
 };
+
+/**
+ * A tank's own mind (Drill.tankmind): her next think; the phase she acts on and when she takes up the block's new one;
+ * her part in her pair's bound (going, or covering from a halt) and the time her halt lasts to; since when she has stood
+ * still, and how long she stands before her first round; when her next round is due; her fast-advance halts' count and
+ * clock; her own target (a tank of the block she fights).
+ */
+interface TankMind {
+  next: number; ph: Phase; takeAt?: number; bnd: 'go' | 'cover'; halt: number; still?: number; settle: number; nx: number;
+  nCyc: number; cycAt?: number; haltAt?: number; tv?: Man; tvOn?: number;
+  /** Her block's pace as she knows it (taken at her thinks; its going on or halting, from her own moment) and when she takes it up. */
+  vs: number; vsAt?: number;
+  /** Whether she goes at her block's fast pace (a fast advance: her own halts), as she knows it, and when she takes up a change. */
+  fa?: boolean; faAt?: number;
+}
 
 /** Hulls apart (AI-2): a vehicle drawn this step, her squad, her half length and half width (with the pad), and whether she is a wreck. */
 interface Hull { m: Man; sq: Squad; l: number; w: number; fixed: boolean; i: number }
@@ -852,6 +878,8 @@ export class Drill {
   private readonly hullSize = new WeakMap<Man, [number, number]>();
   private readonly places = new Map<number, { w: number; d: number; at: [number, number][] }>();
   private hullGrid: Map<number, Hull[]> | null = null;
+  /** Tanks with minds of their own (AI-10): each tank's last target (block x 1000 + k) and her rounds at it (duelOdds). */
+  private readonly duels = new WeakMap<Man, { key: number; n: number }>();
   private readonly seed: number;
   private settled = false;
   /**
@@ -1449,6 +1477,7 @@ export class Drill {
       // (a block's armoured cars and AA vehicles: their own drive, outriders)
       if (t >= sq.nextThink && sq.esc) { sq.nextThink = t + 0.5; this.outriders(sq); }
       else if (t >= sq.nextThink) { sq.nextThink = t + 0.5; if (this.byBook) this.feel(sq); this.think(sq); this.pairs(sq, this.space(sq)); if (b.escort) this.escort(sq); if (sq.screenQ) this.screenRound(sq); }
+      if (this.tankmind && u.kind === 'arm' && !sq.esc && sq.phase !== 'gone') this.minds(sq);
       if (this.hatches && u.kind === 'arm' && !sq.esc) this.hatchNow(sq);
       this.walk(sq);
       this.fire(sq);
@@ -2807,7 +2836,7 @@ export class Drill {
     ph = sq.phase;
     sq.ran = u.state === 'routing' || (sq.ran && u.state === 'wavering' && t - sq.since < 8);
     if (ph === 'gone') return;
-    if (u.kind === 'arm') { this.tanks(sq); return; }
+    if (u.kind === 'arm') { if (!this.tankmind || sq.esc) this.tanks(sq); return; }
     if (u.kind === 'art') { if (u.team === 'snp') this.snipers(sq); else if (u.team) this.teams(sq); else this.guns(sq); return; }
     if (sq.boarding !== undefined) { this.board(sq); return; }
     // Men in lorries: getting down, a man at a time over each tailboard; the block's phase takes them once the last is
@@ -3281,15 +3310,15 @@ export class Drill {
    * Keeps a man (a tank, a lorry) at a place that moves with his block: he heads a little ahead of it, so he keeps its
    * pace and never stops short; one left behind closes up faster. When the block halts he reaches it and settles.
    */
-  private follow(sq: Squad, m: Man, s: [number, number], pose: Pose, mul = 1): void {
-    const v = sq.speed, on = v > 0.4, [hx, hy] = fwd(sq.heading);
+  private follow(sq: Squad, m: Man, s: [number, number], pose: Pose, mul = 1, pace = sq.speed, slack = 0): void {
+    const v = pace, on = v > 0.4, [hx, hy] = fwd(sq.heading);
     const off = Math.hypot(s[0] - m.x, s[1] - m.y), behind = (s[0] - m.x) * hx + (s[1] - m.y) * hy;
     // He heads for a point a second and a half ahead of his place (or of himself, where he is ahead of it), so he never
     // runs onto it while the block moves; behind his place he closes up, ahead of it he eases off, and well ahead of it
     // he waits for the line to come up to him (he never turns back to it).
     const lead = on ? v * 1.5 + clamp(-behind, 0, 10) : 0;
     m.spot = [s[0] + hx * lead, s[1] + hy * lead]; m.slotAt = s; m.cover = 'none';
-    m.v = on ? (behind < -8 - v * 1.5 ? 0 : v * (behind > 6 ? 1.4 * mul : behind > 2 ? 1.1 : behind < -2 ? 0.85 : 1)) : off > 1 ? 2.5 : 0;
+    m.v = on ? (behind < -8 - v * 1.5 - slack ? 0 : v * (behind > 6 ? 1.4 * mul : behind > 2 ? 1.1 : behind < -2 ? 0.85 : 1)) : off > 1 ? 2.5 : 0;
     // The gait for the pace: no man creeps or strolls at a run.
     m.pose = pose === 'walk' && m.v > 2.5 ? 'run' : pose === 'creep' && m.v > 2.8 ? 'advance' : pose === 'crawl' && m.v > 1.6 ? 'creep' : pose;
     // A man runs no faster than a man can (a lorry or a tank as fast as hers): the block's box carries him beyond that.
@@ -4324,6 +4353,214 @@ export class Drill {
    * wreckOffset), so she is never far from it; knocked out, she burns where she stood (falls, wreckSpot).
    */
   // ---- Tanks with minds of their own (Drill.tankmind): its helpers stand just above tanks(), below this line ----
+  /**
+   * Tanks with minds of their own (Drill.tankmind; AI-3, AI-9, AI-12, HITS-6): each tank of an armoured block thinks on
+   * her own clock (DR.tankmind.think), not all of them on the block's half second; takes up a new order at her own
+   * moment (take: the platoon leader first, the rest after her); keeps her own place, a line abreast at a halt and a
+   * wedge on the move, gap metres from her mates and her own few metres off it (mindPlace); in a slow advance goes
+   * forward while her partner (the pair k 0 and 1, 2 and 3) covers her from a halt, and halts to cover him in turn; in
+   * a fast one halts at her own moments, one of a pair at a time; fires her main gun from the halt once she has settled,
+   * and only rarely on the move; keeps her own target, her share of the enemy's line by where she stands in hers; and
+   * lays her hull to the enemy her own way while her turret lays on her target. Looks only.
+   */
+  private minds(sq: Squad): void {
+    const u = sq.u, t = this.b.t, T = DR.tankmind;
+    const tanks = this.up(sq).filter((m) => m.role === 'tank');
+    if (!tanks.length) return;
+    let e: LandUnit | null | undefined, behind: number | undefined;
+    for (const m of tanks) {
+      // (her first order too from her own moment)
+      const tm = (m.tm ??= { next: t + lerpIn(T.take[m.k === 0 ? 0 : 1], roll(this.seed, u.id, m.n, 220)), ph: sq.phase, bnd: m.k % 2 ? 'cover' : 'go', halt: 0, settle: lerpIn(T.settle, roll(this.seed, u.id, m.n, 221)), nx: 0, nCyc: 0, vs: sq.speed });
+      if ((m.went ?? 0) < 0.3) tm.still ??= t;
+      else tm.still = undefined;
+      if (t < tm.next) continue;
+      tm.next = t + lerpIn(T.think, roll(this.seed, u.id, m.n, Math.round(t * 10), 222));
+      // (a new order: hers from her own moment)
+      if (tm.ph !== sq.phase) {
+        tm.takeAt ??= t + lerpIn(T.take[m.k === 0 ? 0 : 1], roll(this.seed, u.id, m.n, Math.round(t * 10), 223));
+        if (t >= tm.takeAt) { tm.ph = sq.phase; tm.takeAt = undefined; tm.halt = 0; tm.haltAt = undefined; tm.bnd = m.k % 2 ? 'cover' : 'go'; m.cyc = undefined; }
+      } else tm.takeAt = undefined;
+      // (her block going on or halting: she takes it up from her own moment, as an order; its pace else as it is)
+      if (sq.speed > 0.4 !== tm.vs > 0.4) {
+        tm.vsAt ??= t + lerpIn(T.take[m.k === 0 ? 0 : 1], roll(this.seed, u.id, m.n, Math.round(t * 10), 219));
+        if (t >= tm.vsAt) { tm.vs = sq.speed; tm.vsAt = undefined; }
+      } else { tm.vs = sq.speed; tm.vsAt = undefined; }
+      // (her block's going from a slow advance to a fast one, or back: likewise from her own moment)
+      const fa = sq.speed >= 3.5;
+      if (tm.fa === undefined) tm.fa = fa;
+      else if (fa !== tm.fa) {
+        tm.faAt ??= t + lerpIn(T.take[m.k === 0 ? 0 : 1], roll(this.seed, u.id, m.n, Math.round(t * 10), 218));
+        if (t >= tm.faAt) { tm.fa = fa; tm.faAt = undefined; }
+      } else tm.faAt = undefined;
+      if (e === undefined) e = this.threat(u);
+      if (behind === undefined) {
+        // With its own foot, on close ground: the foot leads, the tanks keep behind its line (as tanks).
+        const b = this.b, close = CLOSE.includes(groundOf(b.field, u.x, u.y)), [fx, fy] = fwd(u.face);
+        behind = Infinity;
+        if (close) for (const f of b.units) if (f.side === u.side && fighting(f) && FOOT_KINDS.includes(f.kind) && b.gap(u, f) < 150) behind = Math.min(behind, (f.x - u.x) * fx + (f.y - u.y) * fy + f.d / 2 - 15);
+      }
+      this.mind(sq, m, tm, tanks, e, behind);
+      if (m.pose === 'halt' && m.shot !== undefined && t - m.shot < 1.5) m.pose = 'fire';
+    }
+  }
+
+  /** Her own place in her block (across, along): in a line abreast, or a wedge with the platoon leader (k 0) at its point. */
+  private mindPlace(u: LandUnit, m: Man, form: 'line' | 'wedge'): [number, number] {
+    const T = DR.tankmind, n0 = Math.max(1, u.figures0), gap = n0 > 1 ? clamp((u.w - 20) / (n0 - 1), T.gap[0], T.gap[1]) : 0;
+    const ja = T.jit * (2 * roll(this.seed, u.id, m.n, 211) - 1), jl = T.jit * (2 * roll(this.seed, u.id, m.n, 212) - 1);
+    let a: number, l: number;
+    if (form === 'line') { const j = m.k === 0 ? Math.min(1, n0 - 1) : m.k === 1 ? 0 : m.k; a = (j - (n0 - 1) / 2) * gap; l = u.d * 0.15; }
+    else { const r = Math.ceil(m.k / 2); a = m.k === 0 ? 0 : (m.k % 2 ? -1 : 1) * gap * r * 0.75; l = u.d * 0.3 - r * 14; }
+    return [clamp(a + ja, -u.w * 0.45, u.w * 0.45), clamp(l + jl, -u.d * 0.4, u.d * 0.4)];
+  }
+
+  /** Her hull, standing: toward the enemy block, her own way off it (DR.tankmind.hull each way). */
+  private hullTo(sq: Squad, m: Man, e: LandUnit | null): number | undefined {
+    return e ? bearing(m.x, m.y, e.x, e.y) + DR.tankmind.hull * (2 * roll(this.seed, sq.u.id, m.n, 233) - 1) : undefined;
+  }
+
+  /**
+   * Her own target: at a block of tanks, her share of its line by where she stands in her own (the left of hers at the
+   * left of theirs), kept while it stands; at any other block, as tankAim.
+   */
+  private mindAim(sq: Squad, m: Man, tm: TankMind, e: LandUnit | null, tanks: Man[]): [number, number] | undefined {
+    if (!e) { tm.tv = undefined; return undefined; }
+    const eq = this.squads.get(e.id);
+    if (e.kind !== 'arm' || !eq) return this.tankAim(sq, m, e);
+    let v = tm.tv && tm.tvOn === e.id && this.stands(eq, tm.tv) ? tm.tv : undefined;
+    if (!v) {
+      const theirs = this.standing(eq).filter((x) => x.role === 'tank');
+      if (!theirs.length) return this.aimAt(m, e);
+      const u = sq.u, [rx, ry] = right(u.face), across = (x: Man): number => (x.x - u.x) * rx + (x.y - u.y) * ry;
+      const mine = [...tanks].sort((p, q) => across(p) - across(q)), their = [...theirs].sort((p, q) => across(p) - across(q));
+      v = their[Math.min(their.length - 1, Math.floor(((mine.indexOf(m) + 0.5) * their.length) / mine.length))];
+      tm.tv = v; tm.tvOn = e.id;
+    }
+    return [v.x, v.y];
+  }
+
+  /** Her main gun from the halt: once she has stood still her settle time, and her last round long enough ago. */
+  private mindShot(sq: Squad, m: Man, tm: TankMind, e: LandUnit | null): boolean {
+    const t = this.b.t;
+    if (!e || sq.u.engaged === undefined || tm.still === undefined || t - tm.still < tm.settle || t < tm.nx) return false;
+    const r = roll(this.seed, sq.u.id, m.n, Math.round(t * 10), 234), B = BOOK.tank.every;
+    tm.nx = t + (this.byBook && e.kind !== 'arm' ? B[0] + (B[1] - B[0]) * r : lerpIn(DR.tankmind.every, r));
+    m.shot = t;
+    return true;
+  }
+
+  /** One tank's think (minds): her phase's drill, as tanks() for the block, by her own clock, place and partner. */
+  private mind(sq: Squad, m: Man, tm: TankMind, tanks: Man[], e: LandUnit | null, behind: number): void {
+    const u = sq.u, b = this.b, t = b.t, T = DR.tankmind, N = this.nums(u), dir = this.threatDir(sq), h = sq.heading, ph = tm.ph;
+    const lone = u.aloneAt !== undefined && t - u.aloneAt < 2, seed = this.seed;
+    // (her own pace: her block's as she knows it, a little over or under it)
+    const pace = tm.vs * (0.94 + 0.12 * roll(seed, u.id, m.n, 227)), slack = 8 * roll(seed, u.id, m.n, 241);
+    if (!this.hatches) m.buttoned = lone || (e !== null && b.gap(u, e) < 120) || m.cmdDown !== undefined || b.closed(u) || undefined;
+    else if (lone || (e !== null && b.gap(u, e) < DR.hatch.near[this.band(u)] * (DR.hatch.own[0] + (DR.hatch.own[1] - DR.hatch.own[0]) * roll(seed, u.id, m.n, 173)))) this.alarm(sq, m, t);
+    m.coax = (this.byBook && !!e && FOOT_KINDS.includes(e.kind) && u.engaged !== undefined && b.gap(u, e) < 600) || undefined;
+    m.hull = undefined;
+    const fast = ph === 'deploy' || (ph === 'bound' && !!tm.fa);
+    const [a, l0] = this.mindPlace(u, m, fast || ph === 'bound' ? 'wedge' : 'line'), l = Math.min(l0, behind);
+    const s = toWorld(u, u.face, a, l), aim = (): [number, number] | undefined => this.mindAim(sq, m, tm, e, tanks);
+    if (ph === 'flee') { m.aim = undefined; this.follow(sq, m, s, 'drive', 1.1, pace, slack); return; }
+    if (ph === 'column') { m.aim = undefined; this.follow(sq, m, toWorld(u, h, 0, u.d / 2 - 10 - tanks.indexOf(m) * 22), 'drive', 1, pace, slack); return; }
+    if (ph === 'fallback') { this.follow(sq, m, s, 'reverse', 1, pace, slack); m.aim = e ? [e.x, e.y] : undefined; return; }
+    const mate = tanks.find((x) => x !== m && x.k === (m.k ^ 1));
+    if (fast) {
+      // All on: she halts a moment at her own times (one of a pair at a time, never while behind her place), and fires
+      // once settled; on the move she fires only rarely.
+      if (t < tm.halt) { m.spot = [m.x, m.y]; m.v = 0; m.pose = 'halt'; m.aim = aim(); m.hull = this.hullTo(sq, m, e); if (this.mindShot(sq, m, tm, e)) m.pose = 'fire'; return; }
+      if (tm.cycAt === undefined || t >= tm.cycAt) {
+        const c = lerpIn(T.fast.cycle, roll(seed, u.id, m.n, tm.nCyc, 224));
+        tm.cycAt = t + c; tm.haltAt = t + c * roll(seed, u.id, m.n, tm.nCyc, 225); tm.nCyc++;
+      }
+      const [hx, hy] = fwd(h), lag = (s[0] - m.x) * hx + (s[1] - m.y) * hy;
+      if (ph === 'bound' && e && b.gap(u, e) < 600 && lag < 8 && tm.haltAt !== undefined && t >= tm.haltAt && !(mate?.tm && t < mate.tm.halt)) {
+        tm.haltAt = undefined; tm.halt = t + lerpIn(T.fast.halt, roll(seed, u.id, m.n, tm.nCyc, 226));
+        m.spot = [m.x, m.y]; m.v = 0; m.pose = 'halt'; m.aim = aim();
+        return;
+      }
+      this.follow(sq, m, s, 'drive', 1, pace, slack);
+      m.aim = e && b.gap(u, e) < 900 ? aim() : undefined;
+      if (e && u.engaged !== undefined && b.gap(u, e) < 400 && t >= tm.nx && roll(seed, u.id, m.n, Math.round(t * 10), 228) < T.onMove) { m.shot = t; tm.nx = t + lerpIn(T.every, roll(seed, u.id, m.n, Math.round(t * 10), 229)); }
+      return;
+    }
+    if (ph === 'bound') {
+      // Slow going: she goes on while her partner covers her from a halt, then halts and covers him.
+      const [fx, fy] = fwd(u.face), along = (x: Man): number => (x.x - u.x) * fx + (x.y - u.y) * fy, me = along(m);
+      if (tm.bnd === 'go') {
+        if (m.pose !== 'drive' && m.pose !== 'reverse') this.go(sq, m, toWorld(u, u.face, a, u.d * 0.4 - T.jit * roll(seed, u.id, m.n, tm.nCyc, 230)), 'drive', lerpIn(T.bound.rush, roll(seed, u.id, m.n, tm.nCyc, 231)), t + 20, dir);
+        else if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) < 2 || t >= m.until) {
+          tm.bnd = 'cover'; tm.halt = t + lerpIn(T.bound.rest, roll(seed, u.id, m.n, tm.nCyc, 232)); tm.nCyc++;
+          m.v = 0; m.spot = [m.x, m.y]; m.pose = 'halt';
+        }
+        m.aim = e ? aim() : undefined;
+        return;
+      }
+      m.v = 0; m.spot = [m.x, m.y]; m.aim = aim(); m.hull = this.hullTo(sq, m, e);
+      m.pose = this.mindShot(sq, m, tm, e) ? 'fire' : 'halt';
+      const covered = !mate || (mate.tm?.bnd === 'cover' && mate.tm.still !== undefined && t - mate.tm.still >= lerpIn(T.bound.cover, roll(seed, u.id, m.n, tm.nCyc, 235)) && (along(mate) >= me - 3 || t < mate.tm.halt));
+      if (me < -u.d * 0.35 || (t >= tm.halt && covered && me < u.d * 0.2)) tm.bnd = 'go';
+      return;
+    }
+    // Halted: in a fight, holding, shaken. Her place in the line, and in a fight her alternate posts (tanks), all to one
+    // side and then the other, so her mates' spacing holds.
+    const shaken = ph === 'pinned' || u.state === 'wavering';
+    const posts = N.scoot > 0 && !shaken && !lone && u.engaged !== undefined;
+    if (!posts && m.cyc) { m.cyc = undefined; m.post = 0; }
+    const n0 = Math.max(1, u.figures0), P = Math.min(DR.tanks.post, 0.3 * (n0 > 1 ? clamp((u.w - 20) / (n0 - 1), T.gap[0], T.gap[1]) : DR.tanks.post / 0.3));
+    const D = DR.tanks, [rx, ry] = right(u.face), off = [0, 1, 0, -1][(m.post ?? 0) % 4] * P;
+    const want: [number, number] = shaken ? [s[0] - dir[0] * 25, s[1] - dir[1] * 25] : [s[0] + rx * off, s[1] + ry * off];
+    // (her place gone on or back from her: she goes after it once it is her own few metres off, so not with her mates)
+    if (Math.hypot(want[0] - m.slotAt[0], want[1] - m.slotAt[1]) > (m.cyc ? 30 : 10) + slack || (m.pose === 'drive' && t >= m.until && !m.cyc)) {
+      m.cyc = undefined;
+      this.go(sq, m, want, shaken ? 'reverse' : 'drive', shaken ? 1.6 + 0.8 * roll(seed, u.id, m.n, 236) : 3 + 2 * roll(seed, u.id, m.n, 236), t + 3 + 2 * roll(seed, u.id, m.n, tm.nCyc, 243), dir);
+      m.aim = e ? aim() : undefined;
+      return;
+    }
+    if (m.cyc) {
+      const there = Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) < 2;
+      m.aim = e ? aim() : undefined;
+      if (!there && t < m.until) return;
+      if (m.cyc === 'back') {
+        m.post = (m.post ?? 0) + 1;
+        const o = [0, 1, 0, -1][m.post % 4] * P, p: [number, number] = [s[0] + rx * o, s[1] + ry * o];
+        m.cyc = 'over'; m.slotAt = p; m.spot = this.leash(sq, [p[0] - dir[0] * D.back, p[1] - dir[1] * D.back], -4); m.pose = 'drive'; m.v = 3 + roll(seed, u.id, m.n, m.post, 237); m.until = t + 12;
+        return;
+      }
+      if (m.cyc === 'over') {
+        const best = this.seek(sq, m, m.slotAt, dir, sq.men);
+        m.cyc = 'up'; m.spot = [best.x, best.y]; m.cover = best.kind; m.pose = 'drive'; m.v = 2 + roll(seed, u.id, m.n, m.post ?? 0, 238); m.until = t + 8;
+        return;
+      }
+      m.cyc = undefined; m.shots = 0;
+    }
+    if (m.pose === 'reverse' && t < m.until) return;
+    if (m.pose === 'reverse') { const best = this.seek(sq, m, m.slotAt, dir, sq.men); m.spot = [best.x, best.y]; m.cover = best.kind; m.pose = 'drive'; m.v = 3; m.until = t + 4; return; }
+    if (Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) > 1.5) return;
+    m.v = 0;
+    m.hull = this.hullTo(sq, m, e);
+    if (!e || (u.engaged === undefined && b.gap(u, e) > 600)) { m.pose = 'halt'; m.aim = e ? [e.x, e.y] : undefined; return; }
+    m.aim = aim();
+    const need = D.shots[0] + Math.floor(roll(seed, u.id, m.n, m.post ?? 0, 23) * (D.shots[1] - D.shots[0] + 1));
+    if (posts && (m.shots ?? 0) >= need && m.shot !== undefined && t - m.shot >= 1.5 + roll(seed, u.id, m.n, m.post ?? 0, 239) * 2) {
+      m.cyc = 'back'; m.spot = this.leash(sq, [m.x - dir[0] * D.back, m.y - dir[1] * D.back], -4); m.pose = 'reverse'; m.v = 2 + roll(seed, u.id, m.n, m.post ?? 0, 240); m.until = t + 8;
+      return;
+    }
+    if (this.mindShot(sq, m, tm, e)) { m.pose = 'fire'; m.shots = (m.shots ?? 0) + 1; }
+    else m.pose = 'halt';
+  }
+
+  /** Her round's odds at a tank (Drill.tankmind; AI-10): her first at this one, or one after, by the range (DR.tankmind.duel). */
+  private duelOdds(m: Man, on: number, v: Man, range: number): number {
+    const D = DR.tankmind.duel, key = on * 1000 + v.k, was = this.duels.get(m), n = was && was.key === key ? was.n : 0;
+    this.duels.set(m, { key, n: n + 1 });
+    const r = D.range;
+    let f = r[r.length - 1][1];
+    for (let i = 1; i < r.length; i++) if (range <= r[i][0]) { const [x0, y0] = r[i - 1], [x1, y1] = r[i]; f = y0 + ((y1 - y0) * (range - x0)) / Math.max(1e-9, x1 - x0); break; }
+    return (n ? D.after : D.first) * f;
+  }
+
   private tanks(sq: Squad): void {
     const u = sq.u, b = this.b, t = b.t, N = this.nums(u), e = this.threat(u), dir = this.threatDir(sq), ph = sq.phase, h = sq.heading;
     const tanks = this.up(sq).filter((m) => m.role === 'tank');
@@ -5334,6 +5571,8 @@ export class Drill {
         // (support teams at work: a gunner keeps his tripod laid on the middle of his share as his fire sweeps it, a
         // bearer on the watch his flank)
         if (m.lay !== undefined) { want = m.lay; if (CREWED.has(m.role)) turn = Math.min(rate, DR.teamwork.sweep.turn * DT); }
+        // (tanks with minds of their own: her hull to the enemy her own way, her turret on her target)
+        else if (m.hull !== undefined) want = m.hull;
         else if (m.aim) want = bearing(m.x, m.y, m.aim[0], m.aim[1]);
         else if (m.v === 0 && fighting(u)) {
           if (e === undefined) e = this.threat(u);
@@ -5630,7 +5869,7 @@ export class Drill {
     let p = 0;
     if (may) {
       const [best, half] = R.odds[w];
-      p = best / (1 + (range / half) ** 2);
+      p = this.tankmind && w === 'tank' && v.role === 'tank' ? this.duelOdds(m, on.id, v, range) : best / (1 + (range / half) ** 2);
       if ((m.went ?? 0) > 0.5) p *= R.shooterMoving;
       if ((v.went ?? 0) > 0.5) p *= R.targetMoving;
       p *= R.cover[v.cover] ?? 1;
@@ -5711,7 +5950,9 @@ export class Drill {
       const setUp = (x: Man): boolean => { const g = tq.tw?.guns.get(x); return !g || (!!g.at && g.set <= t && !g.mis && x.v === 0 && !MOVING.has(x.pose)); };
       const can = this.standing(tq).filter((x) => x.role !== 'lorry' && x.role !== 'holder' && x.role !== 'spotter' && (mg ? x.role === 'tank' : p ? shells(x) : !shells(x)) && setUp(x) && !(this.exits && x.lv !== undefined));
       const pref = v.role === 'tank' && !p && by?.team !== 'mg' ? can.filter((x) => x.role === 'at') : can.filter((x) => SMALL_ARMS.has(x.pose) || shells(x) || (x.role === 'hmg' && (!tq.tw || x.pose === 'fire')));
-      const from = pref.length ? pref : tq.tw && by?.team === 'mg' ? can.filter((x) => x.role === 'hmg') : can;
+      let from = pref.length ? pref : tq.tw && by?.team === 'mg' ? can.filter((x) => x.role === 'hmg') : can;
+      // (tanks with minds of their own, HITS-6: a tank's killing shell from one standing, where one of hers stands)
+      if (this.tankmind && p && by?.kind === 'arm') { const still = from.filter((x) => x.role !== 'tank' || (x.went ?? 0) < 0.3); if (still.length) from = still; }
       let dd = Infinity;
       for (const x of from) { const d = Math.hypot(x.x - at[0], x.y - at[1]); if (d < dd) { dd = d; s = x; } }
     }
@@ -5728,6 +5969,8 @@ export class Drill {
       if (w === 'mg' && s.role === 'tank' && by) r.g = this.tankGun(by, s, at, Math.round(t * 10));
       // Its shot is seen: a tank's, a gun's, a launcher's or a grenade's stamp (small arms are in the firing already).
       if (((w !== 'rifle' && w !== 'mg') || by?.team === 'snp') && w !== 'track' && !mate) { s.shot = t; s.fired = t; s.aim = [v.x, v.y]; if (s.role === 'gun' || s.role === 'mortar') s.pose = 'fire'; }
+      // (tanks with minds of their own: a tank on the move halts for her killing shot, and stands a moment after it)
+      if (this.tankmind && s.tm && w === 'tank' && (s.went ?? 0) >= 0.3) { s.v = 0; s.spot = [s.x, s.y]; s.pose = 'fire'; s.tm.halt = Math.max(s.tm.halt, t + 2); }
     }
     if (VEHICLE.has(v.role)) {
       const fc: Face = w === 'gun' || w === 'mortar' ? 'top' : s ? this.faceOf(v, s.x, s.y) : 'front', [a, h] = this.spotOn(v, vq.u.id, v.n, Math.round(t * 10), 9);
