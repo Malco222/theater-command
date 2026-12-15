@@ -34,7 +34,7 @@
     "smallArms": {"rifle": [3, 6], "mg": [1.2, 2.4]},
     "keep": 2, "marks": 12,
     "grenadeKill": 0.35, "grenadeKill_about": "A close assault (ODDS-12): of the men a foot block takes by small arms within a grenade's throw (ranges.grenade) of one of its riflemen, this share are drawn falling to his grenade, which he is seen to throw. Looks only.",
-    "lateHits": 3, "lateHits_about": "The men a block loses fall to the blocks striking it in that step (HITS-4), each by its share of what they did; where none struck it in that step (losses a burst held back), to those of the last lateHits battle seconds; else to the one owed most."
+    "lateHits": 7, "lateHits_about": "The men a block loses fall to the blocks striking it in that step (HITS-4), each by its share of what they did; where none struck it in that step (losses a burst held back: Shell blasts hold a shell's losses up to blast.hold, 6 s), to those of the last lateHits battle seconds; else to the one owed most."
   },
   "teams": {
     "_about": "Support teams (release 2; Brian, 21 November 2026, 03:49Z: 'units you can place at the begining of a battle on your side and they can then attack from the back'): a machine-gun team's three guns on their tripods (role hmg) or a mortar team's three tubes (role mortar), each with its crew, carried by hand. hmg.burst: seconds between a tripod gun's bursts [least, most] (longer and closer than a section's light gun). mortar.every: a tube's shots as a share of the style's gunEvery (a mortar fires faster than a field gun). file: metres between the crews carrying their weapons in file on the march; pace: metres a battle second a crew runs its weapon to a new place in the line; sep: metres kept between two weapons set up.",
