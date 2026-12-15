@@ -258,6 +258,16 @@ export function addCorps(g: Game, nat: string, name: string, kind: Kind, divs: n
 }
 
 /** A country's name as it reads in a sentence: "the United States", "Germany". */
+/**
+ * True for a unit whose name is a plural noun ("16th Army troops (landing with the 2nd Division)", "Mobile Fleet carrier
+ * fighters"), which takes "have", not "has" (the Japan playtest of 15 December 2026, finding 12). A corps ("Afrika
+ * Korps", "I Corps") is one unit. What stands in brackets is not read.
+ */
+export function pluralName(name: string): boolean {
+  const head = name.replace(/\s*\(.*$/, '').trim();
+  return /\b(?:troops|fighters|bombers|guards|marines|rifles|rangers|grenadiers|commandos|raiders|boats|crews|men)$/i.test(head);
+}
+
 export function theName(n: Nation, start = false): string {
   return /^(United|Soviet|Netherlands|Dominican Republic)/.test(n.name) ? `${start ? 'The' : 'the'} ${n.name}` : n.name;
 }
@@ -6185,7 +6195,7 @@ function expeditions(g: Game, nat: string, take?: number): void {
     if (o.news) headline(g, 'event', o.news, nat, reg.id);
     // (A living corps come itself under the row keeps the general it has: the line names the row's only where he commands it.)
     else if (o.gen && (!claims.length || generalOf(g, c)?.name === o.gen)) headline(g, 'event', `${o.gen} ${bySea ? 'lands at' : 'arrives in'} ${reg.name} with ${the}${c.name}.`, nat, reg.id);
-    else if (nat === g.human) headline(g, 'info', `${c.name} has ${bySea ? 'landed at' : 'arrived in'} ${reg.name}.`, nat, reg.id);
+    else if (nat === g.human) headline(g, 'info', `${c.name} ${pluralName(c.name) ? 'have' : 'has'} ${bySea ? 'landed at' : 'arrived in'} ${reg.name}.`, nat, reg.id);
   });
   if (gone.length) {
     const where = theatreName(g.regions[gone[0].reg]);
