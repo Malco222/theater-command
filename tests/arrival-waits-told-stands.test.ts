@@ -79,6 +79,17 @@ describe('section 8 point 2: the corps stands at the front in the province the r
     expect(said(g, 3)).toEqual(['Hans Test arrives in the Grenzmark with the Test Army. The arrival is formed from your Test Corps, now that it stands there.']);
   });
 
+  // (Added at the join of the release 2 rules line and the Play line, 15 December 2026. The Play line's plain arrival
+  // line gives a unit whose name is a plural noun "have", not "has" (the Japan playtest of 15 December 2026, finding
+  // 12, game.ts `pluralName`). The telling's lines stand in for that line with the switch on, so they take the verb by
+  // the same rule; a corps or an army is one unit and keeps "has", as every test above has it.)
+  it('a unit whose name is a plural noun takes "have", as the plain arrival line does', () => {
+    const { g, cs, i } = board('Test Army troops (landing with the Test Division)', ['Test Corps']);
+    month(g, 2); into(g, cs[0]); month(g, 3);
+    expect(g.flags[`sent:${i}`]).toBe(1);
+    expect(said(g, 3)).toEqual(['The Test Army troops (landing with the Test Division) have arrived in the Grenzmark, formed from your Test Corps, now that it stands there.']);
+  });
+
   it('a corps that marched in and is no longer at the front there has left the front: section 4 as before', () => {
     const { g, cs } = board('Test Army', ['Test Corps']);
     month(g, 2);

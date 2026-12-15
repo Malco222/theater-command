@@ -32,7 +32,7 @@
  */
 import setup from '../../data/campaign/setup-1939.json';
 import { turnToDate } from '../core/ticket';
-import { allied, atFrontNow, headline, loanBackInto, loanHeldNow, rowHolds, rowWords, theWords, warOn } from './game';
+import { allied, atFrontNow, headline, loanBackInto, loanHeldNow, pluralName, rowHolds, rowWords, theWords, warOn } from './game';
 import type { LoanWay } from './game';
 import { contactRuleActs, stopOf } from './history';
 import type { Corps, Game, Region } from './types';
@@ -59,6 +59,12 @@ export const named = (name: string, head = false): string => {
   const a = theOf(name);
   return a ? `${head ? 'The' : 'the'} ${name}` : name;
 };
+/**
+ * "has" or "have" for an arrival named at the head of its line: a unit whose name is a plural noun ("16th Army troops
+ * (landing with the 2nd Division)") takes "have", as game.ts gives the plain arrival line since the Japan playtest of 15
+ * December 2026, finding 12. Added at the join of the two lines, so the telling's lines read as the plain one does.
+ */
+const hasOf = (name: string): string => (pluralName(name) ? 'have' : 'has');
 const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const numberWord = (n: number): string => NUMBER[n] ?? String(n);
 /** Names joined whole: "A", "A and B", "A, B and C". */
@@ -348,7 +354,7 @@ export function formedLine(g: Game, i: number, was: WaitedOn | null, own: boolea
   rowDone(g, i);
   if (!row || !g.human || row[1] !== g.human) return null;
   const verb = bySea ? 'landed at' : 'arrived in';
-  const head = `${named(c.name, true)} has ${verb} ${reg.name}${held && !own ? ', now in friendly hands' : ''}`;
+  const head = `${named(c.name, true)} ${hasOf(c.name)} ${verb} ${reg.name}${held && !own ? ', now in friendly hands' : ''}`;
   if (own) {
     const from = fromOf(row);
     const { front } = holdsNow(g, row[1], from, reg.id, i);
@@ -379,7 +385,7 @@ export function formedLine(g: Game, i: number, was: WaitedOn | null, own: boolea
 export function drawnLine(g: Game, i: number, skipped: Corps[], c: Corps, reg: Region, bySea: boolean): { alone: string | null; after: string | null } | null {
   const row = ROWS()[i];
   if (!row || g.flags.fromWait !== 1 || !g.human || row[1] !== g.human || !skipped.length || skipped.some((x) => x.nat !== g.human)) return null;
-  const head = `${named(c.name, true)} has ${bySea ? 'landed at' : 'arrived in'} ${reg.name}`;
+  const head = `${named(c.name, true)} ${hasOf(c.name)} ${bySea ? 'landed at' : 'arrived in'} ${reg.name}`;
   if (skipped.length === 1) {
     const tail = `without your ${skipped[0].name}, which is at the front in ${placeOf(g, skipped[0])} and stays a corps of its own.`;
     return { alone: `${head} ${tail}`, after: `The arrival is formed ${tail}` };
@@ -400,7 +406,7 @@ export function joinedLine(g: Game, i: number, was: WaitedOn | null, joined: str
   rowDone(g, i);
   if (!row || !g.human || row[1] !== g.human || !was) return null;
   const tail = formedTail(was, row[2]);
-  return tail ? { alone: `${named(row[2], true)} has joined ${named(joined)} in ${place}, ${tail}`, after: `The arrival is ${tail}` } : null;
+  return tail ? { alone: `${named(row[2], true)} ${hasOf(row[2])} joined ${named(joined)} in ${place}, ${tail}`, after: `The arrival is ${tail}` } : null;
 }
 
 /**
