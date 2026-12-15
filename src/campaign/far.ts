@@ -37,6 +37,7 @@ import { signPeace } from './diplomacy';
 import { chartDist2 } from './wrap';
 import { fits } from './islands';
 import type { Corps, Game, Region } from './types';
+import { truceBars } from './parley';
 
 interface ClientRow { patron: string; wars: string[] }
 
@@ -179,6 +180,8 @@ function answers(g: Game, client: string, e: string, quiet: boolean): boolean {
   const patron = CLIENTS[client].patron;
   const C = g.nations[client], P = g.nations[patron], E = g.nations[e];
   if (e === patron || !E?.alive || !madeOn(g, client, e) || P.atWar.includes(e) || sameSide(g, patron, e)) return false;
+  // (Peace by asking, parley.ts: a patron that stands in a truce with the other does not answer for its client while it lasts.)
+  if (truceBars(g, patron, e)) return false;
   setWar(g, patron, e);
   g.flags[`war:${e}:${patron}`] = g.turn;
   g.flags[dutyFlag(client, e)] = g.turn;

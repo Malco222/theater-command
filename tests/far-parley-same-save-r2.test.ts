@@ -1,0 +1,111 @@
+// Peace by asking (release 2, src/campaign/parley.ts), switched off, is the war it was: byte for byte.
+//
+// A whole-world war is started as the 3D game starts one (the bridge's own TC.start with the front door's level and
+// depth for a seat, then the ship list through TC.r2Ship: the steps of /mnt/project-files/gates/gamestart.ts
+// `bridgeStart`, which a test here cannot import), and played twelve months, seated Japan passing every month and with
+// nobody seated. The whole save is read at the start and after every month and its fingerprint (sha256 of the save's
+// text) is held against the one the same steps gave on e2a091c9, the head this rule was built on, before a line of it
+// was written (tests/parley-base-e2a091c9.json). And with the switch ON and nobody seated the war is still that war:
+// the rule reads only a war the player is in, so only its own flag differs, and with that flag struck the save is the
+// same.
+//
+// The fixture was written by this file itself on the untouched tree (PARLEY_BASE=write); it is never written in an
+// ordinary run, and a run that finds none fails.
+import { vi } from 'vitest';
+vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { createHash } from 'node:crypto';
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+import { loadGame, saveGame } from '../src/campaign/save';
+import { passMonth, runTurnAI } from '../src/campaign/turn';
+import type { Game } from '../src/campaign/types';
+
+type Call = (...a: unknown[]) => unknown;
+const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
+const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
+const FIXTURE = new URL('./parley-base-e2a091c9.json', import.meta.url);
+const WRITE = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.PARLEY_BASE === 'write';
+const SEED = 17, MONTHS = 12;
+/** The rules that ship ON in Release2Ship.cpp on e2a091c9 (its CampaignRule rows with bShips true, in the file's order), copied. */
+const SHIP = ['spydroprule', 'spycoverrule', 'spyradiorule', 'dummyrule', 'armsrule', 'swaprule', 'liesrule', 'nicknames', 'marked', 'taskforcerule',
+  'rearguardrule', 'rearbridgesrule', 'shadowrule', 'voyagelogrule', 'seaminesrule', 'heavyseasrule', 'shadowrelayrule', 'fleetwhyrule', 'settledtownsrule',
+  'secondyardrule', 'towntitlesrule', 'bombedbuildingsrule', 'townsgrowrule', 'governorsrule', 'sheltersrule', 'railtownsrule', 'evacworksrule',
+  'builderssoldiersrule', 'crewrollrule', 'diaryrule', 'interceptsrule', 'bargainsrule', 'splitsalerule', 'borderwatchrule', 'surplusrule', 'vetcadresrule',
+  'rushrule', 'refillrule', 'retrainrule', 'owncorpsrule', 'traitsrule', 'habitsrule', 'handdownrule', 'groupsrule', 'columns', 'logistics:lorryShift',
+  'logistics:wagons', 'logistics:dumps', 'seekoncerule', 'rousedrule'];
+
+/** The war the bridge starts, as gamestart.ts `bridgeStart` asks for it: the whole world, the door's level and depth for a seat, the ship list twice. */
+function bridgeStart(human: string | null, on = false): Game {
+  const o: Record<string, unknown> = { view: 'grand', human, seed: SEED, world: true, ship: SHIP.slice() };
+  if (human) {
+    const door = TC().starts() as { level?: string; depth?: string };
+    if (door.level) o.level = door.level;
+    if (door.depth) o.depth = door.depth;
+  }
+  TC().start(o);
+  TC().r2Ship(SHIP);
+  if (on) expect((TC().act('parleyrule:on') as { ok: boolean }).ok).toBe(true);
+  return loadGame((TC().save() as { text: string }).text)!;
+}
+
+/** The war's fingerprints, at the start and after each month: of the save as it is, and of the save read back in and written again. */
+function play(human: string | null, on = false): { raw: string[]; back: string[]; flag: boolean } {
+  const g = bridgeStart(human, on);
+  const raw: string[] = [], back: string[] = [];
+  let flag = true;
+  const note = (): void => {
+    const text = saveGame(g);
+    raw.push(sha(text));
+    const copy = loadGame(text)!;
+    if (on) { flag = flag && copy.flags.parley === 1; delete copy.flags.parley; }
+    back.push(sha(saveGame(copy)));
+  };
+  note();
+  for (let m = 0; m < MONTHS; m++) {
+    if (human) passMonth(g); else runTurnAI(g);
+    note();
+  }
+  expect(g.turn).toBe(1 + MONTHS);
+  return { raw, back, flag };
+}
+
+interface Base { head: string; seed: number; months: number; ship: string[]; JAP: string[]; none: string[]; noneBack: string[] }
+const base = (): Base => JSON.parse(readFileSync(FIXTURE, 'utf8') as string) as Base;
+
+describe.runIf(WRITE)('the fixture, written on the untouched tree', () => {
+  it('writes the fingerprints of the two wars', () => {
+    const jap = play('JAP'), none = play(null);
+    writeFileSync(FIXTURE, `${JSON.stringify({ head: 'e2a091c9', seed: SEED, months: MONTHS, ship: SHIP, JAP: jap.raw, none: none.raw, noneBack: none.back } satisfies Base, null, 1)}\n`);
+  }, 900000);
+});
+
+describe.skipIf(WRITE)('peace by asking, switched off, is the same save every month', () => {
+  it('the fixture is there, and is of this war', () => {
+    expect(existsSync(FIXTURE)).toBe(true);
+    const b = base();
+    expect([b.head, b.seed, b.months, b.ship]).toEqual(['e2a091c9', SEED, MONTHS, SHIP]);
+    expect([b.JAP.length, b.none.length, b.noneBack.length]).toEqual([MONTHS + 1, MONTHS + 1, MONTHS + 1]);
+    // (Twelve months of war: no two months' saves are one save.)
+    expect(new Set(b.JAP).size).toBe(MONTHS + 1);
+    expect(new Set(b.none).size).toBe(MONTHS + 1);
+  });
+
+  it('seated Japan, the switch off: the same save as on e2a091c9, at the start and after each of twelve months', () => {
+    expect(play('JAP').raw).toEqual(base().JAP);
+  }, 600000);
+
+  it('nobody seated, the switch off: the same save as on e2a091c9', () => {
+    expect(play(null).raw).toEqual(base().none);
+  }, 600000);
+
+  it('nobody seated, the switch ON: the same save but for the switch\'s own flag (the rule reads only the player\'s wars)', () => {
+    const b = base(), war = play(null, true);
+    expect(war.flag).toBe(true);
+    expect(war.back).toEqual(b.noneBack);
+    // (And the flag is all that keeps the save itself from being the same: with it in, no month's fingerprint is the base's.)
+    expect(war.raw.filter((h, i) => h === b.none[i])).toEqual([]);
+  }, 600000);
+});

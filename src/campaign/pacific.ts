@@ -83,6 +83,7 @@ import { characterOf, monthly } from './staff';
 import { neverHis } from './line';
 import { ownPath } from './league';
 import openData from '../../data/campaign/open.json';
+import { truceBars } from './parley';
 
 /** A country's shipping in the Pacific (ruling 190; the Pacific planner's paper 05; pacific.json, 'runs'). */
 export interface RunRules {
@@ -238,6 +239,8 @@ function followers(g: Game, lead: string): void {
     const n = live(g, id);
     // (One in the player's hands goes to war only when its player says so, as with every war of its mother country's.)
     if (!n || id === g.human || n.atWar.includes(J.id) || !sameSide(g, id, lead) || sameSide(g, id, J.id)) continue;
+    // (Peace by asking, parley.ts: one that stands in a truce with Japan keeps it.)
+    if (truceBars(g, id, J.id)) continue;
     setWar(g, id, J.id);
     g.flags[`war:${id}:${J.id}`] = g.turn;
     came.push(n);
@@ -412,7 +415,8 @@ export function pacificOpening(g: Game): void {
   const N = P.north, S = live(g, N.nat), G = g.nations[N.fallen];
   if (S && N.nat !== g.human && !atWar(g, N.nat, J.id) && !sameSide(g, N.nat, J.id) && G && !G.alive && G.fellOn
     && g.turn >= G.fellOn.turn + N.months && (!stopDef(g).book || g.turn >= N.book)
-    && N.while.some((e) => live(g, e) && atWar(g, J.id, e)) && !N.while.some((e) => atWar(g, N.nat, e))) {
+    && N.while.some((e) => live(g, e) && atWar(g, J.id, e)) && !N.while.some((e) => atWar(g, N.nat, e))
+    && !truceBars(g, N.nat, J.id)) { // (Peace by asking, parley.ts: not while a truce stands between the two)
     headline(g, 'event', fill(P.says.north, { fallen: theName(G), nat: theName(S), power: theName(J) }), N.nat);
     declareWar(g, N.nat, J.id);
   }

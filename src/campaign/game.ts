@@ -117,6 +117,7 @@ import {
   FORT_MUL, KIND, MEN_PER_DIV, STACK, TERRAIN_DEF,
   type BattleReport, type Corps, type Field, type Game, type Headline, type Kind, type Nation, type Region, type ReportUnit, type Voyage,
 } from './types';
+import { truceBars, truceEnds } from './parley';
 
 const ORDER = ['GER', 'ITA', 'SVK', 'HUN', 'SOV', 'POL', 'FRA', 'UK', 'USA', 'BEL', 'NED', 'LUX', 'DEN', 'NOR'];
 const EAST = new Set(['POL', 'SOV', 'LIT', 'LAT', 'EST', 'ROM', 'FIN']);
@@ -477,6 +478,9 @@ export function sidesAtPeace(g: Game): void {
 export function declareWar(g: Game, a: string, b: string): void {
   const A = g.nations[a], B = g.nations[b];
   if (!A.alive || !B.alive || atWar(g, a, b) || sameSide(g, a, b)) return;
+  // Peace by asking (release 2, parley.ts): while a truce stands between the two no staff declares this war, by its
+  // own plan or by any road that ends here; the player's own declaration ends the truce and goes on. Nothing with its switch off.
+  if (truceBars(g, a, b) && !truceEnds(g, a, b)) return;
   // The far side (ruling 199(e)): Japan's declaration on Vichy France while it holds Saigon is answered by the handing-over of Indochina, and there is no war.
   if (demandInstead(g, a, b)) return;
   const tied = tiedPair(g, a, b); // a client turning on its patron, or the patron on it (far.ts): read before the war is set
@@ -517,6 +521,8 @@ export function declareWar(g: Game, a: string, b: string): void {
     const stood: string[] = [];
     for (const m of Object.values(g.nations)) {
       if (!m.league || !m.alive || m.id === b || atWar(g, m.id, a)) continue;
+      // (Peace by asking: a member that stands in a truce with the attacker keeps it.)
+      if (truceBars(g, m.id, a)) continue;
       setWar(g, m.id, a);
       g.flags[`war:${m.id}:${a}`] = g.turn;
       stood.push(m.name);
@@ -609,6 +615,8 @@ export const dominionAnswers = (g: Game, p: string, a: string, b: string, war: n
 export function standsBy(g: Game, a: string, b: string, since?: number): boolean {
   const p = standsByWhom(g, a, b);
   if (!p) return false;
+  // (Peace by asking: a mother country that stands in a truce with the attacker makes no roll while it lasts.)
+  if (truceBars(g, p, a)) return false;
   const war = since ?? g.turn, key = `domroll:${a}:${b}`;
   if (g.flags[key] === war) return false;
   g.flags[key] = war;

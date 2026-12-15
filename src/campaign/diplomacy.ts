@@ -29,6 +29,7 @@ import { guarantorsOf, type Guarantor } from './guarantees';
 import { stationed } from './far';
 import { liftMonth, pacificOpening, pacificSides, pactBinds } from './pacific';
 import { rousedDue, rousedMonth, rousedWar, rousedWords } from './roused';
+import { parleyMonth, truceBars, truceMonth } from './parley';
 
 export interface DiploEvent {
   id: string; from: number; to: number; if?: string[]; text: string;
@@ -829,6 +830,8 @@ function fire(g: Game, e0: DiploEvent): boolean {
       if (barred.has(a) || !A?.alive || !B?.alive || A.atWar.includes(b)) continue;
       // In free play no event drags a country at peace into the war: that decision is its own.
       if (g.flags.open === 1 && !B.atWar.length) continue;
+      // (Peace by asking, parley.ts: no event makes a war a truce bars, in either country's name, and none tells of one.)
+      if (truceBars(g, a, b)) continue;
       // An entry whose countries were on their side already tells its news with the first war it brings.
       if (e.enter && !told && !allied(g, a, b) && e.tell !== 'war') { headline(g, 'event', e.text, e.enter.nations[0]); told = true; }
       const at = g.headlines.length;
@@ -966,6 +969,9 @@ export const fireEvent = (g: Game, id: string): boolean => { const e = DIPLOMACY
 export function monthlyDiplomacy(g: Game): void {
   // The last act of the grand campaign: no alliances, no courting, no treaties, and history's calendar is closed.
   if ((g.flags.dom ?? 0) > 0) { liftMonth(g); warWorkMonth(g); footingMonth(g); weatherMonth(g); traitsMonth(g); techMonth(g); return; }
+  // Peace by asking (release 2, parley.ts): a truce that has run its months is over as the month opens, and told
+  // before any staff is free to act on it. Nothing with its switch off.
+  truceMonth(g);
   const m = momentum(g);
   // A gate its holder has shut: the neutrals whose trade it turned back move a point a month away from his side (ruling 177(a)).
   const sore = soreMonth(g);
@@ -1011,6 +1017,9 @@ export function monthlyDiplomacy(g: Game): void {
   }
   romeWavers(g);
   romeWaversOwn(g);
+  // Peace by asking (release 2, parley.ts): the month's count for each war the player fights that the rule reads, an
+  // offer made or withdrawn, a truce run out. Nothing with its switch off, and nothing with nobody at the table.
+  parleyMonth(g);
 }
 
 /** The events read as a month closes. None while the far side's switch is off. */
