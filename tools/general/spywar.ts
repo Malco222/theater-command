@@ -21,6 +21,7 @@ import { loadGame, saveGame } from '../../src/campaign/save';
 import { sectorsOn, spyWatch, staffSpiesOn } from '../../src/campaign/spystaff';
 import { dummyWatch, enemyDummies, enemyDummiesLive } from '../../src/campaign/staffdummy';
 import { checkWatch, checksLive } from '../../src/campaign/staffchecks';
+import { retoolWatch } from '../../src/campaign/staffretools';
 import { SPYOPS, buildDummy, dummiesOf, whyNotDummy } from '../../src/campaign/spyops';
 import { allied, atWar } from '../../src/campaign/game';
 import { beginHuman, endHuman, humanUp, stepAI } from '../../src/campaign/turn';
@@ -89,7 +90,13 @@ function setDummies(): void {
     if (verbose) console.log(`  t${g.turn} his dummy army set out at ${g.regions[d.reg].name}`);
   }
 }
+// 'The enemy retools' (src/campaign/staffretools.ts): corps sent to retrain as tanks, orders from old stocks.
+retoolWatch.tell = (e) => {
+  add(e.what === 'retrain' ? 'retrained as tanks' : `old ${e.kind === 'arm' ? 'tanks' : 'fighters'} bought`);
+  if (verbose) console.log(`  t${g.turn} ${e.nat} ${e.what === 'retrain' ? `retrains ${e.corps?.name}` : `buys ${e.kind} from ${e.seller}`}`);
+};
 const WORDS: [string, RegExp][] = [
+  ['told of an arms purchase', /has bought (a corps' worth of older tanks|a wing of older fighters) from the old stocks/],
   ['rail cut by saboteurs', /Saboteurs blow the railway/], ['factory wrecked', /Saboteurs wreck a factory/], ['airfield wrecked', /saboteurs wrecked the field/],
   ['stopped by a guard', /watchers catch/], ['uncovered by a hunter', / uncovers /], ['rifles dropped', /Rifles are dropped by night to the .* partisans .* Your police/],
 ];

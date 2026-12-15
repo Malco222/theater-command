@@ -108,6 +108,7 @@ import { INTEL as SERVICE, agentAt, corpsKnown, cutSays, cutsKnown, layNetwork, 
 import { GRADE_PIPS, ghostGrade, ghostShare, ghostSource, ghostsOf, liesOn, reportView, setLiesRule } from '../../../src/campaign/spyreport';
 import { enemyDummyHelp, setStaffDummy, staffDummyOn } from '../../../src/campaign/staffdummy';
 import { setStaffChecks, staffChecksOn } from '../../../src/campaign/staffchecks';
+import { retoolsHelp, setStaffRetools, staffRetoolsOn } from '../../../src/campaign/staffretools';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
 import { setStaffSpies, staffSpiesOn } from '../../../src/campaign/spystaff';
 import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView, setArmsRule, setDummyRule, setSwapRule, swapAgent, swapOn, whyNotArm, whyNotDummy, whyNotSwap } from '../../../src/campaign/spyops';
@@ -1289,6 +1290,7 @@ function drawView(step = false) {
     staffDummies: staffDummyOn(s),
     // (Release 2, staffchecks.ts; the same ask, piece 4: the enemy checks your dummy armies) its Options switch.
     staffChecks: staffChecksOn(s),
+    staffRetools: staffRetoolsOn(s),
     // Research teams of the player's with nothing to do: they never choose their own work, so the game says so.
     idle: panel(() => s.human ? pictureIdle(s, s.human) : 0),
     // The members of the League, the third alliance: their ground is shown in its own colour.
@@ -9543,6 +9545,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : "The enemy's spies work apart from his general again: saboteurs strike anywhere on your home ground by chance, watchers sit where his divisions are thickest, nobody arms partisans against you, and a prisoner at war is in danger whatever you hold.";
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'retoolsrule') {
+    // (Release 2, staffretools.ts; Brian 15 December 2026 13:54Z "do all 3": the computer opponent plans like a general, piece 5) In any month.
+    const on = part[1] === 'on';
+    ok = setStaffRetools(s, on);
+    note = staffRetoolsOn(s)
+      ? `The enemy retools: between campaigns a great power's staff turns a seasoned infantry corps into tanks while its striking arm is thin, by your Retrain a corps rule and at its price; and a smaller country that is at war, or has an army at war on its border, buys a great power's older tanks or fighters as you can.${retoolsHelp(s)}`
+      : 'The enemy retools is off: no computer-led staff retrains a corps, and no computer-led country buys from a great power\'s old stocks.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'dummycheckrule') {
     // (Release 2, staffchecks.ts; Brian 15 December 2026 13:54Z "do all 3": the computer opponent plans like a general, piece 4) In any month.
     const on = part[1] === 'on';
@@ -10781,6 +10792,7 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, staffchecks.ts: the same ask, piece 4. 'The enemy checks your dummy armies': a staff's attack counts the
   // player's dummy army, and it probes, patrols, watches or photographs it before it believes it; switched in any month.)
   dummycheckrule: (s) => setStaffChecks(s, true),
+  retoolsrule: (s) => setStaffRetools(s, true),
   dummyrule: (s) => setDummyRule(s, true),
   armsrule: (s) => setArmsRule(s, true),
   swaprule: (s) => setSwapRule(s, true),

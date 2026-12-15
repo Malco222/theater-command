@@ -13,6 +13,7 @@ import { planSet } from './plannow';
 import { staffCallsBack, staffGroups, staffLends, staffPairs, staffRefills, staffRushes } from './staffcards';
 import { staffDummies } from './staffdummy';
 import { noteDeterred, realShare, rubberSeen, staffProbes, strongEnough } from './staffchecks';
+import { staffRetrains, staffSurplus } from './staffretools';
 import { civicAI } from './buildings';
 import { keepsStores } from './resources';
 import { aiArsenal, aiFortify, aiProgramme, isCity } from './arsenal';
@@ -296,6 +297,10 @@ export function runAI(g: Game, nat: string): void {
   // division from the infantry beside them. A staff that never lent has nothing to call back; off, none is lent.
   staffCallsBack(g, nat);
   staffPairs(g, nat);
+  // (Release 2, staffretools.ts 'The enemy retools') Between campaigns a great power's staff sends one seasoned infantry
+  // corps to retrain as tanks while its striking arm is thin, before anyone moves: the player's rule and price.
+  // Nothing with the switch off, or for the player's country.
+  staffRetrains(g, nat);
   // The engineers go to their work before the staff moves anyone.
   aiEngineers(g, nat);
   campaign(g, nat);
@@ -323,6 +328,9 @@ export function runAI(g: Game, nat: string): void {
   // own, at his price: far from its own blow to hold his reserves there, or on a weak place he threatens. Nothing with
   // the switch off, in a war nobody plays, or for the player's country.
   staffDummies(g, nat);
+  // (Release 2, staffretools.ts 'The enemy retools') A threatened smaller country buys older tanks or fighters from a
+  // great power's stocks, as the player can. Nothing with the switch off, or for the player's country.
+  staffSurplus(g, nat);
   aiProduction(g, nat);
   staffRushes(g, nat);
   // The support teams (release 2): nothing unless they are switched on.

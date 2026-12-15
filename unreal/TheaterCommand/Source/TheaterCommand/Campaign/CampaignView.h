@@ -1606,6 +1606,8 @@ struct FCampaignView
 	bool bStaffDummies = false;
 	/** (Release 2, staffchecks.ts) 'The enemy checks your dummy armies': his attacks count a dummy army of the player's, and he probes, watches or photographs it. */
 	bool bStaffChecks = false;
+	/** (Release 2, staffretools.ts) 'The enemy retools': between campaigns a staff retrains infantry as tanks; a threatened smaller country buys surplus arms. */
+	bool bStaffRetools = false;
 	TMap<FString, FIntVector> DesignYears; // by nation: the year its tank, fighter and bomber designs have reached
 	FString Level; // the difficulty the grand campaign is on ("Colonel"); empty in a scenario
 	// (rules version 66) How deep the player plays: the depth's name ("Theatre command", or "Your own mix"), the plain
