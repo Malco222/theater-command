@@ -2378,3 +2378,67 @@ with what they send (nothing of it is in any recording today, so every golden st
   (air_ace_fall_probe in run.sh, which gives an ace to every fighter group of each recording: Bremen, Oahu and Midway,
   where two of the nine groups' first aircraft fell for a common pilot's loss before). Look for, with flyAces on in a
   campaign raid against a group with a record: his marks never go down with an aircraft unless the dispatch names him.
+94. **Bombers never drawn through one another** (release 2, pass 2; Brian's Mac pictures of 11 December 2026, item 2,
+   bombrun-08-t24s: on Bremen's bomb run "two B-17s drawn inside each other", wings and tails through each other). The
+   boxprops helper's work (branch air2/boxprops; its NOTES.md in the air-fix-1211 notes, p2-boxprops). One row of the
+   Battle rules card, **Bombers never drawn through one another** (`flyBoxApart`; `-TheaterAirBoxApart` /
+   `-TheaterAirNoBoxApart`; AirShow::Show::SetBoxApart), a block of its own after `flyEscortOver`, off on the card and
+   shipped ON (Release2Ship.cpp); read once as a battle opens (AirBattle.cpp BoxApartRead, after FormationSay in
+   BeginReplay and BeginLiveCall), never sent to the land rules. Looks only: who is lost, when and where, and every
+   count of the battle stay the rules'. One log line as a battle opens, only with it on ("Air battle: "Bombers never
+   drawn through one another" (flyBoxApart) on: ...").
+   How it was measured (Tools/air_show/air_box_apart_test): each recording played as AAirBattle::Tick plays it, every
+   row as shipped, the slower pace, the bomb run's eye moving the show's eye, at a Mac's uneven frames (38 to 45 a
+   second, a hitch now and then); every frame each two bombers' airframes skin to skin, each her model's far mesh at her
+   heading, pitch and bank. The gate: none closer than 25 feet, flying or falling, half the 50 feet of wingtip and tail
+   clearance the B-17 pilot was taught (Pilot Training Manual for the Flying Fortress, HQ AAF 1943), the flights 75
+   feet over and under (303rd BG SOP, 15 October 1944) as item 81's box lays them. With the row off, on each
+   recording's own dice: Bremen a falling B-17 through the one ahead of her, 1.7 m (on 18 of the show's 30 dice, 24
+   such meetings, and on two of them two stragglers within 25 ft for 5 s and more); Oahu 9 meetings, 2,357 frames
+   through each other; Midway 9 and a glider through one flying. The causes, and with the row on:
+   - **A bomber going down still flying** (burning, gliding on dead engines, her pilots hit, a flamer, her tail gone)
+     was given at once the speed her way down asks of her height left: from the box's 85 m/s to 120 to 141 in two or
+     three seconds at the box's own height, through the bombers ahead (Bremen's: her tail gone, 124 m/s). Now she is
+     never faster than her speed as she fell out with what the height she has lost gives (v squared = v0 squared + 2gh;
+     PilotFall, Craft::FallZ0 and FallV0): a bomber going down has no power to spare. And she is eased out of the way
+     of each bomber still flying that she would come within ApartM (40 ft) of in ApartLookS (3 air s), her sink and
+     turn flown on as they are going, no faster than ApartMost (FallAside). Never another's way down: a collision is
+     the battle's own ("collide", "struck").
+   - **Two stragglers** dropping back came to one place behind and below the box, or crossed in height through each
+     other: a straggler's place and the place she is eased to are kept StragApartM (60 ft) clear of every bomber of her
+     side in her place and of every straggler who fell out before her, given way before she comes to it, never up (on
+     her dead engines she could not climb), no faster than StragAsideMost (8 m/s) (StragAside, StragGiveWay).
+   - **A torpedo box** going abreast for its run kept the places it had before it let down, and its aircraft crossed
+     the line to theirs through the others: its places are given across the line in the order its aircraft fly. Once
+     all of it is off its run its places are given again across it in the order its aircraft now fly (Band::bHomeLaid),
+     and the whole box goes round for home the one way most of its places ask (Band::HomeWay): turning for a place
+     behind her each by the nearer way round, two side by side had turned into each other.
+   - **A bomber flying off her place** (a dive bomber joining her box or moving up in it, a place still moving, a
+     straggler, on her dive or torpedo run and away from it, going home) has her way given aside of every other bomber
+     she would come within AsideApartM (50 ft) of in AsideLookS (8 air s), each flown on her turn as she is turning now,
+     no faster than AsideMost (8 m/s) in all, never down within AsideFloorM (60 m) of the sea or the ground nor a
+     straggler up (FlyAside). Never one the battle holds to the rounds it counted (Craft::HeldTo), one shot at or told
+     to fall, one on her bomb run, or one settled in her place in the box: the tight box's own places are never moved.
+   With the row on, none within 25 ft over 240 plays: each recording on 40 of the show's dice at a Mac's frames, 10 at
+   30, 40 and 60 frames a second, and 5 at x2 and x4. The box as tight (air_tight_box_test with both box rows and
+   AIR_BOX_APART=1, against it off: Bremen's box 818 ft wide, 399 deep, 225 high, the nearest at her height 60 m, the
+   wingtip gap 50 ft, the same; Oahu's level box 554 ft wide, the same; every gate passes). The counts the same
+   (air_show_test over each recording with every row as shipped, the row off and on: falls the battle's 30, 54 and 33,
+   parachutes, losses to guns and hits the same, and the bombers flying at the end the battle's). Off, the core is the
+   head's to the byte (air_show_test's tracks over the three recordings cmp-equal to 88bb25bd7's; every golden of
+   run.sh). Its cost: the flight core's frame 0.03 to 0.07 ms more on this machine, 0.09 to 0.13 ms a frame to 0.12 to
+   0.20 (FlyAside looks at the bombers within reach of one off her place, a few each frame; a Mac frame is 22 to 26 ms).
+   The cloud tests (run.sh, the block before "tracks in"): air_box_apart_test on each recording, the row on, at a Mac's
+   frames on five dice, at 30 and 60 frames and at x4 (each must pass), and with it off on the recording's own dice
+   (each must FAIL); --source for its Unreal side; air_tight_box_test on Bremen and Oahu with it on; air_show_test over
+   each recording with it and every row as shipped on ($OUT/box-apart). AIR_APART_TELL=1 tells each meeting,
+   AIR_APART_SNAP for the pictures. Unreal-only (not compiled in the cloud): AirBattle.cpp (BoxApartOn, BoxApartRead
+   and its two calls; FLandLive::RuleNow, UE_LOG as FormationSay uses them), LandLive.cpp, Release2Ship.cpp.
+   Look for, on the Mac (`-TheaterAirBattle=bremen-b17`, the rows as shipped; then `-TheaterAirNoBoxApart` for the old
+   picture): on the bomb run, from the camera beside the lead, no B-17 seen inside another; a bomber shot down falling
+   away below and behind the box, not running up through it; over Oahu and Midway the torpedo boxes' lines low over the
+   sea with every aircraft apart, all turning for home the same way round, and the dive bombers joining their box
+   clear of each other. Still open: Brian's own frame was not played again in the cloud (his Mac's frames are its own),
+   so if two are still seen inside each other there with the row on, the Mac's log time and whether one of them is
+   smoking say which it is; and the bomber the camera rides is drawn by its near shape, the others by their copies,
+   which the cloud cannot draw.
