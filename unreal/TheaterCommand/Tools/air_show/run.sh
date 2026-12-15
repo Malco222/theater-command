@@ -445,6 +445,21 @@ if [ "${AIR_PROP_FILM_PICTURES:-}" = "1" ]; then
 else
   "$OUT/air_prop_film_test" "$SRC" "$ROOT/Content" || STATUS=1
 fi
+# ---- Running airscrews over bright cloud (15 December 2026, pass 3, branch air3/propcloud: AIR-SCENE item 99; the
+# Battle rules card's flyPropOverCloud, Battle/AirLooks.h). air_prop_cloud_test paints the disc through the game's own
+# chain (scene light, contrast, filmic curve, bloom) over the deck, the tops, the blue sky, the sea and the fields, checks
+# it agrees with what the Mac showed for the film disc, and that the new veil reads over the deck without blacking the
+# sky or the sea (off: the film and blur discs' bytes pinned). AIR_PROP_CLOUD_LAW=gain,most,floor,tipgain checks another
+# law; AIR_PROP_CLOUD_PICTURES=1 for the sheet in $OUT/propcloud (Tools/air_show/air_prop_cloud_pictures.py; needs PIL). ----
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_prop_cloud_test.cpp" "$SRC/Battle/AirLooks.cpp" "$SRC/Battle/AirScrew.cpp" -o "$OUT/air_prop_cloud_test"
+if [ "${AIR_PROP_CLOUD_PICTURES:-}" = "1" ]; then
+  mkdir -p "$OUT/propcloud"
+  "$OUT/air_prop_cloud_test" "$SRC" "$OUT/propcloud" || STATUS=1
+  python3 "$HERE/air_prop_cloud_pictures.py" "$OUT/propcloud" || STATUS=1
+else
+  "$OUT/air_prop_cloud_test" "$SRC" || STATUS=1
+fi
 # ---- The camera's rows (11 December 2026, the camera helper, branch air/camera: Brian's items 13, 14, 15 and 25; the
 # Battle rules card's flyPaceEase, flyNoStall, flyFollowKeep, flyClimbShot and flyLockOn, Battle/AirBattleCamera.cpp).
 # air_camera_test flies their plain C++ (AirDesk's PaceEase, KeepRide, NearestSquadron, GoneWords, Flyover::BeginClimb,
