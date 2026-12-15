@@ -32,6 +32,7 @@ import { fieldOrder } from './air';
 import { armsOn, armsRisk, holdAgent, holdFoe, opsMonth, swapOn } from './spyops';
 import { checkLies, liesMonth, noteFought } from './spyreport';
 import { staffAgent, staffArmsCan, staffArmsDrop, staffHelp, staffRepost, staffSent, staffSpiesMonth, staffSpiesOn, staffWeighs } from './spystaff';
+import { enemyDummyMonth } from './staffdummy';
 import { COVERS, COVER_WORDS, RADIOS, RADIO_WORDS, VANS_TEXT, businessBooks, computerVans, coverBar, coverOf, craftRisk, dropRisk, expelled, hasVans, huntBoost, lateNews, pressPass, radioOf, radioOn, coverOn, dropOn, vansCost, whyNotCover, whyNotRadio, whyNotVans, type Cover, type Radio } from './spycraft';
 
 interface MissionRow { caught: number; success?: number; gain?: number; months?: number; cut?: number }
@@ -1676,6 +1677,8 @@ export function intelTick(g: Game, nat: string): void {
   opsMonth(g, nat);
   // (The intelligence report, release 2: the enemy's plants on his agents, and his second agents' looks. Nothing with its switch off.)
   liesMonth(g, nat);
+  // (The enemy's dummy armies, release 2: each that has stood a month may be seen through. Nothing with its switch off.)
+  enemyDummyMonth(g, nat);
   for (const k of Object.keys(g.intel.heat)) if (g.intel.heat[+k] <= g.turn) delete g.intel.heat[+k];
   // (A field wrecked in an earlier month is mended: its mark goes.)
   if (airPiece(g, 'field')) for (const k of Object.keys(g.flags)) if (k.startsWith('wreck:') && (g.flags[k] ?? 0) < g.turn) delete g.flags[k];

@@ -11,6 +11,7 @@ import { afloat, airAI, airFleetsOf, fieldRoom, homeCommand, km, rebaseAir, whyN
 import { aiProduction, aiTeams, armyWorn, gunsWanted, income } from './economy';
 import { planSet } from './plannow';
 import { staffCallsBack, staffGroups, staffLends, staffPairs, staffRefills, staffRushes } from './staffcards';
+import { staffDummies } from './staffdummy';
 import { civicAI } from './buildings';
 import { keepsStores } from './resources';
 import { aiArsenal, aiFortify, aiProgramme, isCity } from './arsenal';
@@ -313,6 +314,10 @@ export function runAI(g: Game, nat: string): void {
   // before new corps are bought; and with the month's orders placed, what it has forming is rushed while the enemy
   // stands near its capital. Nothing with the switch off, or for the player's country.
   staffRefills(g, nat);
+  // (Release 2, staffdummy.ts 'The enemy's dummy armies') A staff at war with the player sets out a dummy army of its
+  // own, at his price: far from its own blow to hold his reserves there, or on a weak place he threatens. Nothing with
+  // the switch off, in a war nobody plays, or for the player's country.
+  staffDummies(g, nat);
   aiProduction(g, nat);
   staffRushes(g, nat);
   // The support teams (release 2): nothing unless they are switched on.

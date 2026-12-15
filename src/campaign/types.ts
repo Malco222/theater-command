@@ -2148,7 +2148,13 @@ export interface Ghost {
   /** A second agent standing there who did not see through it, and so agrees. */
   agree?: number;
   /** Found out (or seen through as it was fed): the month, how, and the line of news. */
-  out?: { turn: number; how: 'air' | 'agent' | 'battle' | 'seen'; text: string };
+  out?: { turn: number; how: 'air' | 'agent' | 'battle' | 'seen' | 'posts'; text: string };
+  /**
+   * (The enemy's dummy armies, release 2: staffdummy.ts.) Set where the ghost is a dummy army a computer staff set out
+   * for the player's forward posts to see, and not a plant fed to an agent of his (`by` is 0, `turn` the first month
+   * of his it stands on his map): the last month it stands.
+   */
+  dummy?: number;
 }
 
 /** (Secret operations, release 2: dummy armies, spyops.ts.) Rubber tanks and a radio unit playing an army, on one province. */

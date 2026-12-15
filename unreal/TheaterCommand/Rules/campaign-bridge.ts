@@ -105,7 +105,8 @@ import { GROUND, groundRules, groundSays } from '../../../src/campaign/ground';
 import { blocked, bridgeDown, crossingsOf, riverBetween, riverName, riverNotes, riversOf } from '../../../src/campaign/rivers';
 import { cutRail, railCut, railLinks, railNote, railsAt, ruinedAt, workingFactories, type RailCause } from '../../../src/campaign/rails';
 import { INTEL as SERVICE, agentAt, corpsKnown, cutSays, cutsKnown, layNetwork, orderSecretWar, photographedNow } from '../../../src/campaign/intel';
-import { GRADE_PIPS, ghostGrade, ghostShare, ghostsOf, liesOn, reportView, setLiesRule } from '../../../src/campaign/spyreport';
+import { GRADE_PIPS, ghostGrade, ghostShare, ghostSource, ghostsOf, liesOn, reportView, setLiesRule } from '../../../src/campaign/spyreport';
+import { enemyDummyHelp, setStaffDummy, staffDummyOn } from '../../../src/campaign/staffdummy';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
 import { setStaffSpies, staffSpiesOn } from '../../../src/campaign/spystaff';
 import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView, setArmsRule, setDummyRule, setSwapRule, swapAgent, swapOn, whyNotArm, whyNotDummy, whyNotSwap } from '../../../src/campaign/spyops';
@@ -1283,6 +1284,8 @@ function drawView(step = false) {
     staffPrepares: staffCardsOn(s),
     // (Release 2, spystaff.ts; the same ask, piece 2: the enemy's spies serve his general) its Options switch.
     staffSpies: staffSpiesOn(s),
+    // (Release 2, staffdummy.ts; the same ask, piece 3: the enemy's dummy armies) its Options switch.
+    staffDummies: staffDummyOn(s),
     // Research teams of the player's with nothing to do: they never choose their own work, so the game says so.
     idle: panel(() => s.human ? pictureIdle(s, s.human) : 0),
     // The members of the League, the third alliance: their ground is shown in its own colour.
@@ -3106,17 +3109,18 @@ function ghostCorps(s: Game, seen: Uint8Array) {
   const out: object[] = [];
   for (const x of ghostsOf(s, s.human)) {
     if (!seen[x.reg]) continue;
-    const by = s.intel.agents.find((a) => a.id === x.by && a.nat === s.human);
+    // (Who reported it: the agent it was fed to, or, for an enemy staff's dummy army, his forward posts: staffdummy.ts.)
+    const src = ghostSource(s, x);
     const each = Math.max(1, Math.round(x.divs / x.corps));
     const grade = ghostGrade(s, x);
     for (let k = 0; k < x.corps; k++) {
       out.push({
         id: -(1000000 + x.id * 8 + k), nat: x.nat, name: 'Reported, not confirmed', kind: x.kind, elite: '', divs: each, str: 1, org: 0.5, reg: x.reg,
         ap: 0, apMax: 0, gen: null, posture: 'stand', canOrder: false, supplied: true, men: each * 15000, xp: 0, grade: '', nick: null, honours: [], dim: false,
-        reported: `${by ? `Agent ${by.name}` : 'An agent'} · ${grade.toLowerCase()}`,
+        reported: `${src.from} · ${grade.toLowerCase()}`,
         // (Brian 11 Dec 2026 04:55Z, of the look tray: "very overwhelming and cluttered".) The parts of that line for the
         // calm look's one card of everything reported: who, how they knew, how sure in words and in pips (1 to 4).
-        reportedFrom: by ? `Agent ${by.name}` : 'An agent', reportedHow: `${x.eyes ? 'seen with own eyes' : 'heard next door'}${x.late ? ", last month's news" : ''}`,
+        reportedFrom: src.from, reportedHow: src.how,
         reportedGrade: grade, reportedSure: GRADE_PIPS[grade],
       });
     }
@@ -5734,6 +5738,8 @@ function spyReportPage(s: Game): Page | null {
     };
   });
   const date = turnToDate(s.turn).label;
+  // (Release 2, staffdummy.ts) What an enemy staff's dummy armies are and how they are found out, while that rule works.
+  const rubber = enemyDummyHelp(s);
   return {
     id: 'spyreport', title: 'THE SECRET SERVICE  \u00B7  INTELLIGENCE REPORT',
     headline: `${date}: what your agents found`,
@@ -5743,6 +5749,7 @@ function spyReportPage(s: Game): Page | null {
       ...(v.ci.length ? [{ heading: 'ENEMY COUNTER-INTELLIGENCE', text: '', rows: v.ci.map((c) => ({ nat: c.nat, title: `${s.nations[c.nat]?.adj ?? c.nat} counter-intelligence: ${c.word}`, lines: [c.text], tones: [c.word === 'STRONG' ? 'red' : c.word === 'FAIR' ? 'amber' : ''], buttons: [] })) }] : []),
       { heading: 'WHAT YOUR AGENTS FOUND', text: rows.length ? '' : 'None of your agents abroad has an army in view this month. Send agents to watch enemy ground, and their reports come in here.', rows },
       { heading: 'WHAT MAKES A REPORT SURE', text: "Your agent's rank against the enemy's counter-intelligence. Seen with its own eyes beats heard next door. This month's news beats last month's. A second agent who reports the same moves a line up a grade, though both can be fooled. An agent once fooled is trusted less for a few months. An air photograph, a second agent who sees through it, or a battle finds a false line out: then it leaves your map.", rows: [] },
+      ...(rubber ? [{ heading: "THE ENEMY'S DUMMY ARMIES", text: rubber, rows: [] }] : []),
       { heading: "YOUR AGENTS' RECORDS", text: v.records.length ? v.records.map((r) => `${r.name}: ${r.saw ? `saw through ${r.saw === 1 ? 'one plant' : `${inWords(r.saw)} plants`}` : 'has seen through no plant yet'}${r.wrong ? `, fooled ${r.wrong === 1 ? 'once' : r.wrong === 2 ? 'twice' : `${inWords(r.wrong)} times`}` : ''}.`).join(' ') : 'No plant has been seen through or found out yet.', rows: [] },
     ],
   };
@@ -9533,6 +9540,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : "The enemy's spies work apart from his general again: saboteurs strike anywhere on your home ground by chance, watchers sit where his divisions are thickest, nobody arms partisans against you, and a prisoner at war is in danger whatever you hold.";
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'enemydummyrule') {
+    // (Release 2, staffdummy.ts; Brian 15 December 2026 13:54Z "do all 3": the computer opponent plans like a general, piece 3) In any month.
+    const on = part[1] === 'on';
+    ok = setStaffDummy(s, on);
+    note = staffDummyOn(s)
+      ? `The enemy's dummy armies are on: a staff at war with you sets out rubber tanks and a radio unit of its own, to hide a weak place you threaten or to hold your reserves far from its real blow. Your forward posts report them as corps not confirmed, and your attack odds count them until an air photograph, a battle, an agent of yours or time finds them out.${dummyOn(s) && liesOn(s) ? '' : ' It works only while Dummy armies and False reports are switched on too.'}`
+      : "The enemy's dummy armies are off: only you set out dummy armies, and those of the enemy's still standing leave your map.";
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'liesrule') {
     // (Release 2, spyreport.ts; Brian 10 December 2026: false reports, ghosts on the map and in the odds) In any month.
     ok = setLiesRule(s, part[1] === 'on');
@@ -10747,6 +10763,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, spystaff.ts: the same ask, piece 2. 'His spies serve his general': a staff's main effort against the
   // player gets a saboteur or rifles for the partisans behind its sector and the service's watchers on it; switched in any month.)
   spystaffrule: (s) => setStaffSpies(s, true),
+  // (Release 2, staffdummy.ts: the same ask, piece 3. 'The enemy's dummy armies': a staff at war with the player sets out
+  // dummy armies of its own by his rule and price, a feint far from its blow or a shield on a weak place; switched in any month.)
+  enemydummyrule: (s) => setStaffDummy(s, true),
   dummyrule: (s) => setDummyRule(s, true),
   armsrule: (s) => setArmsRule(s, true),
   swaprule: (s) => setSwapRule(s, true),

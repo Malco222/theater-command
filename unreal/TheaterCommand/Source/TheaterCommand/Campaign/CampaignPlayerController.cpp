@@ -597,6 +597,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, spystaff.ts; the same ask, piece 2.)
 			Add(TEXT("spystaffrule"), TEXT("The enemy's spies serve his general"), TEXT("A computer-led staff that means to attack you sends an agent in behind that sector first: a saboteur for the railway on your home ground, or rifles for the partisans in ground you occupy, and its watchers go to the province it will strike. Your hunters can find these agents and your guards can stop them, and one uncovered just behind your front is a warning of where the blow will fall. A country will not shoot a prisoner it could trade. Switched off, enemy agents strike and watch by chance, as before. It can be switched in any month."),
 				Now.bStaffSpies ? TEXT("ON") : TEXT("OFF"), Now.bStaffSpies);
+			// (Release 2, staffdummy.ts; the same ask, piece 3.)
+			Add(TEXT("enemydummyrule"), TEXT("The enemy's dummy armies"), TEXT("A computer-led staff at war with you sets out dummy armies as you can, by the same rule and at the same price: rubber tanks, empty tents and a radio unit playing an army's traffic. It does it on a quiet sector, to hide a weak place you threaten or to hold your reserves far from where its real blow will fall, and not twice running in the same place. Your forward posts report one as corps not confirmed, and your attack odds count it. An air photograph or a battle there finds it out at once; your forward posts see through it in time, an agent of yours at work there or next door much sooner. It works only while Dummy armies and False reports are on. Switched off, only you set out dummy armies. It can be switched in any month."),
+				Now.bStaffDummies ? TEXT("ON") : TEXT("OFF"), Now.bStaffDummies);
 		}
 	}
 	Add(TEXT("music"), TEXT("Music"), TEXT("The game's own score, which follows the war. Key M."), bMusic ? TEXT("ON") : TEXT("OFF"), bMusic);
@@ -900,6 +903,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 				{
 					RefreshOrders();
 				}
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("enemydummyrule"))
+	{
+		// (Release 2, staffdummy.ts; Brian 15 December 2026: the computer opponent plans like a general, piece 3) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bStaffDummies;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
 			}
 			if (!Note.IsEmpty())
 			{
