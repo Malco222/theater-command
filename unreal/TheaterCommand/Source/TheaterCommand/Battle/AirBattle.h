@@ -677,6 +677,15 @@ private:
 	 * their paint. The shapes and the far copies are untouched. Off: as before, to the byte.
 	 */
 	bool PropFilmOn();
+	/**
+	 * The Battle rules card's "Running airscrews seen over bright cloud" (FLandLive's rule "flyPropOverCloud", pass 3 of
+	 * 15 December 2026, Battle/AirLooks.h), read once a battle into its state's PropCloudOn (needs DiscInk). On, the near
+	 * film disc ("flyPropFilm") is AirLooks::MakeCloudDisc and the far copies' faint disc ("flyPropBlur") is
+	 * AirLooks::MakeCloudBlurDisc: the same shapes, each taking a larger share of the light behind it in the blades' own
+	 * dark grey, so that it reads over a bright cloud deck (which sits on the tone curve's shoulder) as film shows it,
+	 * and never as a plate over sky or sea. Off: as before, to the byte.
+	 */
+	bool PropCloudOn();
 	/** The far airscrews' haze (M_ScrewHaze: M_Highlight's look, usable on the copies), made when the row is first read on;
 	 * null where the content has none (the far shapes then keep their blades, as with the row off; the near smear stays). */
 	UPROPERTY()

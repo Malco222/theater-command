@@ -4723,6 +4723,20 @@ bool AAirBattle::B17FineNearRoom(const FPlaneMade& Made)
 	return false;
 }
 
+namespace
+{
+	/** The row "flyPropOverCloud"'s law as the battle read it (AAirBattle::PropCloudOn; Battle/AirLooks.h). */
+	AirLooks::CloudLaw CloudLawOf(const FAirBattleState& CloudState)
+	{
+		AirLooks::CloudLaw Law;
+		Law.Gain = CloudState.PropCloudGain;
+		Law.Most = CloudState.PropCloudMost;
+		Law.TipGain = CloudState.PropCloudTipGain;
+		Law.Floor = static_cast<unsigned char>(FMath::Clamp(FMath::RoundToInt(CloudState.PropCloudFloor), 0, 255));
+		return Law;
+	}
+}
+
 bool AAirBattle::PropSpinOn()
 {
 	// The Battle rules card's "Turning airscrews" (FLandLive's rule "flyPropSpin", release 2; off until the Mac has
@@ -4799,6 +4813,49 @@ bool AAirBattle::PropFilmOn()
 		}
 	}
 	return State->PropFilmOn == 1;
+}
+
+bool AAirBattle::PropCloudOn()
+{
+	// The Battle rules card's "Running airscrews seen over bright cloud" (FLandLive's rule "flyPropOverCloud", pass 3 of
+	// 15 December 2026): read once a battle, as the first near film disc or far blur disc is made, so that every disc it
+	// makes follows it. Without the airscrews' own ink (DiscInk) no screw is found, and the row stays off. Said only when
+	// on: off, the battle's log is as it was before.
+	if (!State)
+	{
+		return false;
+	}
+	if (State->PropCloudOn < 0)
+	{
+		State->PropCloudOn = DiscInk && FLandLive::RuleNow(TEXT("flyPropOverCloud")) ? 1 : 0;
+		if (State->PropCloudOn == 1)
+		{
+			// (development only: -TheaterAirPropCloud=5.5,0.45,24,2 (how much more of the light behind a ring takes than
+			// the film veil, the most it takes, the blades' own grey as a byte, the tips' ring's gain); each one given takes
+			// the place of the shipped one)
+			double CloudAsked[4] = { AirLooks::CloudGain, AirLooks::CloudMost, static_cast<double>(AirLooks::CloudFloor), AirLooks::CloudTipGain };
+			FString CloudWords;
+			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirPropCloud="), CloudWords, false))
+			{
+				TArray<FString> CloudParts;
+				CloudWords.ParseIntoArray(CloudParts, TEXT(","), false);
+				for (int32 K = 0; K < CloudParts.Num() && K < 4; ++K)
+				{
+					if (!CloudParts[K].TrimStartAndEnd().IsEmpty())
+					{
+						CloudAsked[K] = FCString::Atod(*CloudParts[K]);
+					}
+				}
+			}
+			State->PropCloudGain = FMath::Clamp(CloudAsked[0], 0.0, AirLooks::CloudGainMost);
+			State->PropCloudMost = FMath::Clamp(CloudAsked[1], 0.0, AirLooks::CloudMostMost);
+			State->PropCloudFloor = FMath::Clamp(CloudAsked[2], 0.0, 255.0);
+			State->PropCloudTipGain = FMath::Clamp(CloudAsked[3], 0.0, AirLooks::CloudGainMost);
+			UE_LOG(LogTheater, Display, TEXT("Air battle: running airscrews seen over bright cloud: on (the Battle rules card's row flyPropOverCloud, or -TheaterAirPropCloud): the film disc close to and the faint disc far off each take a share of the light behind them (gain %.2f, never over %.2f), in the blades' own grey (%.0f), the tips' ring gain %.2f."),
+				State->PropCloudGain, State->PropCloudMost, State->PropCloudFloor, State->PropCloudTipGain);
+		}
+	}
+	return State->PropCloudOn == 1;
 }
 
 UMaterialInterface* AAirBattle::ScrewHazeInk() const
@@ -4902,6 +4959,10 @@ namespace AirParts
 		/** A far shape stripped with the row "flyPropBlur" on: its airscrews drawn as the faint grey disc
 		 * (AirScrew::MakeBlurDisc), not "flyPropSpin"'s haze. */
 		bool bBlurDisc = false;
+		/** And with the row "flyPropOverCloud" on as well: that disc as AirLooks::MakeCloudBlurDisc draws it, by CloudVeil
+		 * (its share of the light behind it read over a bright cloud deck). */
+		bool bCloudVeil = false;
+		AirLooks::CloudLaw CloudVeil;
 		/** Its bomb bay (the modeller's batch of 21 November: the file's near.part and parts): each door's triangles,
 		 * taken out of the near shape to turn about its hinge (Pivot, Axis, at most Most degrees), and the load racked
 		 * in the bay, hidden once her stick begins to fall. In the shape's frame. */
@@ -5915,7 +5976,8 @@ namespace AirParts
 			Attributes.GetPolygonGroupMaterialSlotNames()[Hazed] = TEXT("Haze");
 			for (const FShape::FScrewAt& Screw : Shape.Screws)
 			{
-				const AirScrew::DiscMade Disc = Shape.bBlurDisc ? AirScrew::MakeBlurDisc(Screw.Radius, Screw.Blades) : AirScrew::MakeDisc(Screw.Radius, Screw.Blades, true);
+				const AirScrew::DiscMade Disc = Shape.bCloudVeil ? AirLooks::MakeCloudBlurDisc(Screw.Radius, Screw.Blades, Shape.CloudVeil)
+					: Shape.bBlurDisc ? AirScrew::MakeBlurDisc(Screw.Radius, Screw.Blades) : AirScrew::MakeDisc(Screw.Radius, Screw.Blades, true);
 				const int32 Many = static_cast<int32>(Disc.Points.size());
 				TArray<FVertexInstanceID> Faces;
 				Faces.SetNum(Many * 2);
@@ -5980,6 +6042,9 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	// "Far airscrews a faint blur", its far shape without its blades and blur disc, its near one without the marks)
 	const bool bScrews = PropSpinOn();
 	const bool bBlur = PropBlurOn();
+	// (and with "Running airscrews seen over bright cloud" as well, the far shape's faint disc drawn by its law: a shape
+	// of its own, so that a battle with the row off draws what it drew before)
+	const bool bOverCloud = bBlur && PropCloudOn();
 	// (and so with the aircraft's looks of 11 December (Battle/AirLooks.h): "Airscrews a soft blur close to", no blur disc
 	// solid anywhere; "Wing marks lie on the skin", her marks laid on its curve)
 	const bool bSoft = PropSoftOn();
@@ -5990,7 +6055,8 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	const FString KeyBefore = (bStandIn ? FString::Printf(TEXT("%s@%.1f|%s"), *Name, Span, *Model) : Name) + (Scheme > 0 ? FString::Printf(TEXT("|scheme%d"), Scheme) : FString())
 		+ (bTorpedo ? TEXT("|torpedo") : TEXT("")) + (bBlur ? TEXT("|blur") : TEXT("")) + (bScrews ? TEXT("|screws") : TEXT(""));
 	const FString ShapeKey = KeyBefore + (bSoft ? TEXT("|soft") : TEXT("")) + (bFit ? TEXT("|fit") : TEXT(""))
-		+ (bShade ? FString::Printf(TEXT("|shade%d"), FMath::RoundToInt(State->PlaneShadeStrength * 100.0)) : FString());
+		+ (bShade ? FString::Printf(TEXT("|shade%d"), FMath::RoundToInt(State->PlaneShadeStrength * 100.0)) : FString())
+		+ (bOverCloud ? TEXT("|cloud") : TEXT(""));
 	TMap<FString, AirParts::FShape>& Shapes = AirParts::Shapes();
 	if (!Shapes.Contains(ShapeKey))
 	{
@@ -6067,6 +6133,13 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 					{
 						bFarTaken = true;
 						Away.bBlurDisc = bBlur;
+						// (the row "flyPropOverCloud": that faint disc taking the share of the light behind it that reads
+						// over a bright cloud deck)
+						Away.bCloudVeil = bOverCloud;
+						if (bOverCloud)
+						{
+							Away.CloudVeil = CloudLawOf(*State);
+						}
 						UE_LOG(LogTheater, Display, TEXT("Air battle: %s: %s's far shape %d triangles, %d after its %d airscrews' blades and blur disc are taken out."),
 							Row, *ShapeKey, Before, Away.Triangles.Num() / 3, Away.Screws.Num());
 					}
@@ -6236,7 +6309,13 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 			// where the file paints them; Battle/AirLooks.h's MakeFilmDisc)
 			const bool bFilm = PropFilmOn();
 			const unsigned char FilmTip[3] = { Screw.Tip.R, Screw.Tip.G, Screw.Tip.B };
-			if (bFilm)
+			// (the row "flyPropOverCloud" as well: the same disc taking the share of the light behind it that reads over a
+			// bright cloud deck; Battle/AirLooks.h's MakeCloudDisc)
+			if (bFilm && PropCloudOn())
+			{
+				AirParts::LayDisc(AirLooks::MakeCloudDisc(Screw.Radius, Screw.Blades, Screw.Tip.A > 0 ? FilmTip : nullptr, State->PropFilmStrength, CloudLawOf(*State)), FVector::ZeroVector, Points, Triangles, Normals, Colours);
+			}
+			else if (bFilm)
 			{
 				AirParts::LayDisc(AirLooks::MakeFilmDisc(Screw.Radius, Screw.Blades, Screw.Tip.A > 0 ? FilmTip : nullptr, State->PropFilmStrength), FVector::ZeroVector, Points, Triangles, Normals, Colours);
 			}
@@ -6421,7 +6500,8 @@ void AAirBattle::FarScrews(FPlaneMade& Made, UProceduralMeshComponent* Mesh, con
 		{
 			if ((Still & (1 << K)) == 0)
 			{
-				AirParts::LayDisc(Far->bBlurDisc ? AirScrew::MakeBlurDisc(Far->Screws[K].Radius, Far->Screws[K].Blades) : AirScrew::MakeDisc(Far->Screws[K].Radius, Far->Screws[K].Blades, true),
+				AirParts::LayDisc(Far->bCloudVeil ? AirLooks::MakeCloudBlurDisc(Far->Screws[K].Radius, Far->Screws[K].Blades, Far->CloudVeil)
+					: Far->bBlurDisc ? AirScrew::MakeBlurDisc(Far->Screws[K].Radius, Far->Screws[K].Blades) : AirScrew::MakeDisc(Far->Screws[K].Radius, Far->Screws[K].Blades, true),
 					Far->Screws[K].Hub, Points, Triangles, Normals, Colours);
 			}
 		}
