@@ -694,6 +694,13 @@ private:
 	TMap<FName, TObjectPtr<USoundAttenuation>> Families;
 	UPROPERTY()
 	TMap<FName, TObjectPtr<USoundBase>> Sounds;
+	/** (release 2, the crew radio: the row flyCrewRadio) The crews' recorded lines loaded so far, by take (RadioOf), the
+	 * takes not in /Game/Campaign/Sounds/Radio (said once each in the log), and the line being said now, unplaced at the
+	 * eye (one at a time: AirRadio's director lets one man speak at once). Empty with the row off. */
+	UPROPERTY()
+	TMap<FName, TObjectPtr<USoundBase>> RadioTakes;
+	TSet<FName> RadioMissing;
+	TWeakObjectPtr<UAudioComponent> RadioVoice;
 
 	FString PendingReplay;
 	double UnitsPerMetre = 100.0;
@@ -1066,6 +1073,13 @@ private:
 	/** A one-shot at Where in its mix family: After seconds from now, cut off Cut seconds in, begun From seconds into its take. */
 	UAudioComponent* Sound(const TCHAR* Name, const FVector& Where, const TCHAR* Family, float Volume = 1.0f, float After = 0.0f, float Cut = 0.0f, float From = 0.0f, float Priority = 0.0f);
 	USoundBase* SoundOf(const TCHAR* Name, bool bLoop = false);
+	/** (release 2, the crew radio) A crew's line by its take's name, from /Game/Campaign/Sounds/Radio (Tools/build_sounds.py
+	 * brings Sounds/Radio in); null when it is not there. */
+	USoundBase* RadioOf(const FString& Take);
+	/** (release 2, the crew radio, with flyCrewRadio on only) Each frame after the show advances and before its effects
+	 * are played and cleared: the director stepped, each line it begins laid on at the eye, the line's level kept to the
+	 * eye's distance from its crew. */
+	void RadioTick(double Real);
 	USoundAttenuation* FamilyOf(const TCHAR* Name);
 	void EngineSounds();
 	void TakeShots(double Real);

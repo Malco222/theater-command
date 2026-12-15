@@ -241,6 +241,16 @@ namespace
 		//   (never over 0.36), three soft sweeps turning in it at the scene's slow turn, its tips' paint a ring, no edge
 		//   anywhere; a stopped, feathered engine's blades still and sharp, their tips in their paint.
 		{ TEXT("flyPropFilm"), TEXT("Close airscrews as film shows them"), TEXT("In the battle in the air, a turning airscrew seen close is a see-through veil with soft sweeps turning in it and a ring where its painted tips run, as wartime film shows them, never dark and never a sharp blade; only a stopped engine's feathered blades stand still, with their painted tips. Off: close to, the airscrews as Airscrews a soft blur close to draws them."), TEXT("TheaterAirNoPropFilm"), false, TEXT("TheaterAirPropFilm") },
+		// (Crew radio chatter, 15 December 2026, release 2, branch radio/director: the crews' intercom and radio, recorded
+		// by Tools/crew_radio for eight nations' crews (Content/Data/Radio/crew-radio.json, Sounds/Radio). Sound only: nothing
+		// the rules count, nor anything drawn, reads it. Its key begins "fly" only so that FLandLive::Start passes it over;
+		// the air battle reads it once a battle (AAirBattle's RadioRead); it is never sent to the land rules.
+		// Battle/AirRadio.h's director, Tools/air_show/air_radio_test.cpp.)
+		// - flyCrewRadio: the crew of the aircraft the eye is with (the one clicked, else the one the close view rides,
+		//   else the nearest within 150 m) is heard one man at a time: the gunners calling fighters by the clock, the bomb
+		//   run's calls from two minutes out to the rally, hits and dead engines, a friend going down and her chutes
+		//   counted; a fighter flight's calls in the fight. Full within 60 m, nothing past 250 m (mix.json air.radio).
+		{ TEXT("flyCrewRadio"), TEXT("Crew radio chatter"), TEXT("In the battle in the air, the aircraft you are close to, the one you clicked or ride, is heard on its crew's intercom and radio, one man at a time: gunners calling fighters by the clock, the bomb run from two minutes out to bombs away and the turn for home, hits and dead engines, a bomber of the box going down and her chutes counted, and a fighter flight's calls in the fight. Off: no crew is heard, as before."), TEXT("TheaterAirNoCrewRadio"), false, TEXT("TheaterAirCrewRadio") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the

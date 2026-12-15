@@ -542,5 +542,28 @@ for F in "$@"; do
     STATUS=1
   fi
 done
+# ---- Crew radio chatter (15 December 2026, release 2, branch radio/director: the Battle rules card's flyCrewRadio,
+# Battle/AirRadio). air_radio_test plays Bremen as the game ships it with the director listening as the eye is with the
+# lead B-17 of the first box, a B-17 of it shot down, a Mustang of the escort and an eye circling the box; Oahu's
+# Japanese crews and flights and its Warhawks; and the nose art raid's three boxes, whose named bombers fall. Each
+# listener's transcript ($OUT/radio/radio-*.txt) is judged: nobody over anybody, no cue again inside its rest, every
+# clock and height call true from the caller's nose, pictures at most one in three spots, two minutes out about 120 s
+# before the bomber's first bomb, the doors before bombs away and bombs away within half a second of it, a bomber called
+# by name only where she falls in the box, and her chutes as the battle counts them. Again at 60 frames a second at x2,
+# and the game's side read from its source (the row, the hook, the mix's air.radio, build_sounds.py's Sounds/Radio). ----
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_radio_test.cpp" "$SRC/Battle/AirRadio.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_radio_test"
+mkdir -p "$OUT/radio" "$OUT/radio-60x2"
+RADIO=("$ROOT/Content/Data/Radio/crew-radio.json" "$ROOT/Content/Data/AirBattles/bremen-b17.json" "$ROOT/Content/Data/AirBattles/oahu.json" "$HERE/nose_art_raid.json")
+"$OUT/air_radio_test" "${RADIO[@]}" "$OUT/radio" 30 1 || STATUS=1
+if "$OUT/air_radio_test" "${RADIO[@]}" "$OUT/radio-60x2" 60 2 > "$OUT/radio-60x2/report.txt"; then
+  echo "pass: the crew radio at 60 frames a second at x2, every check ($OUT/radio-60x2/report.txt)"
+else
+  echo "FAIL: the crew radio at 60 frames a second at x2 ($OUT/radio-60x2/report.txt):"
+  grep "FAIL" "$OUT/radio-60x2/report.txt" || true
+  STATUS=1
+fi
+"$OUT/air_radio_test" --source "$SRC" || STATUS=1
 echo "tracks in $OUT"
 exit $STATUS
