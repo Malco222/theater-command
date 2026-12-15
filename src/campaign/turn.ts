@@ -3153,6 +3153,26 @@ export function orderLeagueInvite(g: Game, target: string): boolean {
   return whyNotLeagueInvite(g, target) === null && invite(g, g.human!, target);
 }
 
+/**
+ * Why the player cannot declare war on a country now, in plain words, or null if he can (the Japan playtest of 15
+ * December 2026, finding 8: a refused declaration said nothing). Read-only; the same tests as `declarable`.
+ */
+export function whyNotDeclare(g: Game, on: string): string | null {
+  const me = g.human;
+  if (!me || !g.nations[me]) return 'There is no country of yours to declare war.';
+  if (onEve(g)) return 'Not on the eve of war: place your army first. Wars are declared in your month.';
+  if (current(g) !== me) return 'It is not your month.';
+  if (!g.nations[me].alive) return 'Your country has fallen.';
+  const n = g.nations[on];
+  if (!n) return 'There is no such country.';
+  if (on === me) return 'A country cannot declare war on itself.';
+  if (!n.alive) return `${theName(n, true)} has fallen: there is no government left to declare war on.`;
+  if (atWar(g, me, on)) return `You are already at war with ${theName(n)}.`;
+  if (sameSide(g, me, on)) return `${theName(n, true)} is on your side.`;
+  if (!declarable(g).includes(on)) return `${theName(n, true)} is out of your reach: none of your ground or your allies' borders it, and no troopship of yours can reach its coast.`;
+  return null;
+}
+
 export function orderDeclare(g: Game, on: string): boolean {
   if (!g.human || current(g) !== g.human || !declarable(g).includes(on)) return false;
   const was = bloc(g.nations[g.human]) ?? 'none';

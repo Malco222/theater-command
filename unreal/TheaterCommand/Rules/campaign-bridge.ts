@@ -67,7 +67,7 @@ import { LEAGUE, leagueFounded, leagueMembers, type PathId } from '../../../src/
 import { DIPLOMACY, TRACK, TRACK_LABEL, TRACK_PHRASE, canCourt, courtable, friendsOf, majorsOf, momentum, pcIncome, receptive, step, tradePartners } from '../../../src/campaign/diplomacy';
 import { startGunsOnLoad } from '../../../src/campaign/airversion';
 import {
-  arsenalOffers, beginEve, beginHuman, canOrder, candidates, current, declarable, endEve, endHuman, humanUp, onEve, orderRebase, orderAttack, orderBuildCorps, orderArsenal, orderDeclare,
+  arsenalOffers, beginEve, beginHuman, canOrder, candidates, current, declarable, endEve, endHuman, humanUp, onEve, orderRebase, orderAttack, orderBuildCorps, orderArsenal, orderDeclare, whyNotDeclare,
   orderBuildFort, orderCancelBuild, orderMove, orderRail, orderStance, postureOf, previewAttack, reach, runTurnAI, stepAI,
   orderAir, orderAirBase, orderFleet, orderScuttle, fleetKeptByHand, handBackFleet, orderShadowFleet, stopShadowFleet, whyNotShadowFleet, orderMinesFleet, whyNotMinesFleet, orderTaskForce, releaseTaskForce, whyNotTaskForce, orderHoldRear, orderStandDown, whyNotRearguardOf, levelNow, orderLevel, orderLand, orderShip, previewLanding,
   depots, shippingLanes, previewAirOrder,
@@ -5366,11 +5366,18 @@ function order(key: string, region = -1) {
 function declare(on: string) {
   const s = game();
   const h0 = s.headlines.length;
-  const ok = humanUp(s) && orderDeclare(s, on);
+  // (The Japan playtest of 15 December 2026, finding 8.) A refusal says why; an accepted declaration names the
+  // countries that go to war with him at once beside the one declared on.
+  const why = whyNotDeclare(s, on);
+  const before = new Set(s.human ? s.nations[s.human].atWar : []);
+  const ok = !why && humanUp(s) && orderDeclare(s, on);
+  if (!ok) return { ok, note: why ?? '', view: view() };
   // (Rules 84.2.5; the UI director, 17 November: one voice after a press.) What the declaration brought at once, as the
   // rules head it ("Britain stands by Canada", "Britain stays out of Canada's war"): the paper answers the press with it.
-  const note = s.headlines.slice(h0).filter((h) => !!(h as { head?: string }).head).map((h) => `${(h as { head?: string }).head}. ${h.text}`).join(' ');
-  return { ok, note, view: view() };
+  const said = s.headlines.slice(h0).filter((h) => !!(h as { head?: string }).head).map((h) => `${(h as { head?: string }).head}. ${h.text}`);
+  const joined = s.nations[s.human!].atWar.filter((n) => n !== on && !before.has(n) && s.nations[n]);
+  if (joined.length) said.push(`${upFirst(listOf(joined.map((n) => theName(s, n))))} ${joined.length === 1 ? 'goes' : 'go'} to war with you at once beside ${theName(s, on)}.`);
+  return { ok, note: said.join(' '), view: view() };
 }
 
 /** A nation's name as it reads inside a sentence: "the United Kingdom", "Germany". */
@@ -5388,7 +5395,8 @@ function warPlan(on: string, target = -1) {
   const s = game();
   const f = previewDeclare(s, on);
   const n = s.nations[on];
-  if (!f || !n || !s.human) return { ok: false, name: '', lead: '', friends: '', lines: [] as string[] };
+  // (The Japan playtest's finding 8: a fallen country, or one already at war with him, says so.)
+  if (!f || !n || !s.human) { const why = whyNotDeclare(s, on) ?? ''; return { ok: false, name: n ? theName(s, on) : '', lead: why, friends: '', lines: why ? [why] : [] as string[] }; }
   const mine = bloc(s.nations[s.human]);
   const blocOf = (b: 'allies' | 'axis'): string => (b === 'axis' ? 'the Axis' : 'the Allies');
   const The = upFirst(theName(s, on));
