@@ -314,10 +314,10 @@ describe('what every player is shown', () => {
     expect(TC.diplomacy()!.wind).not.toMatch(/patience/);
     expect(TC.warPlan('USA').lines.join(' ')).not.toMatch(/patience/);
   }, 120000);
-  it('the Options row, the view field and the ship list name the same switch, and it ships OFF until the many-wars test', () => {
+  it('the Options row, the view field and the ship list name the same switch, and it ships ON since the many-wars test', () => {
     const src = (p: string): string => (readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/${p}`, import.meta.url), 'utf8') as string);
     const ship = src('Release2Ship.cpp'), pc = src('Campaign/CampaignPlayerController.cpp'), cs = src('Campaign/CampaignSession.cpp'), cv = src('Campaign/CampaignView.h');
-    expect(ship).toMatch(/\{ TEXT\("roused"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("rousedrule"\), false, TEXT\("America's patience [^"]*OFF until the many-wars test/);
+    expect(ship).toMatch(/\{ TEXT\("roused"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("rousedrule"\), true, TEXT\("America's patience [^"]*ON after the many-wars test/);
     expect(pc).toContain('Add(TEXT("rousedrule"), TEXT("America\'s patience")');
     expect(pc).toContain('Id == TEXT("rousedrule") ? Now.bRoused');
     expect(pc).toContain('|| Id == TEXT("rousedrule")');

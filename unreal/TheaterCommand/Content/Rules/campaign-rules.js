@@ -126942,8 +126942,6 @@
     }
     return out;
   }
-  var SPENT = "It has used its moves this month, and can march or attack again next month.";
-  var spentFor = (s, c) => c.ap <= 0 && c.nat === s.human && c.kind !== "fort" && c.town === void 0;
   function drawView(step2 = false) {
     const s = game();
     const up = humanUp(s);
@@ -127180,9 +127178,8 @@
           marchMonths: marchState(s, c)?.months ?? 0,
           // (One voice after a press, 17 November) and whether that march is still to set off, as the next month opens
           marchNext: marchOf(s, c) >= 0 && s.flags[`marchLegs:${c.id}`] === 0,
-          // (The Japan playtest's finding 9: a corps that has spent its moves, with no order left it can take this month, reads so.)
-          canOrder: up && canOrder(s, c) && !spentFor(s, c),
-          noOrders: whyNotOrder(s, c) ?? (up && canOrder(s, c) && spentFor(s, c) ? SPENT : ""),
+          canOrder: up && canOrder(s, c),
+          noOrders: whyNotOrder(s, c) ?? "",
           supplied: c.supplied,
           dug: !!c.dug,
           dugFor: c.dugFor ?? 0,
