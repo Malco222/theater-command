@@ -305,14 +305,22 @@ describe('men who leave the field: the review of 26 November (Drill.exits, looks
     d.shelled(at[0], at[1], foe.id, u.id, k);
     u.state = 'withdrawn';
     drillStep(b, d);
-    expect(d.rounds().filter((r) => r.on === u.id && r.ok === k && r.r === 'kill').length).toBe(1);
-    const seen: string[] = [];
+    const kills = d.rounds().filter((r) => r.on === u.id && r.ok === k && r.r === 'kill');
+    expect(kills.length).toBe(1);
+    const seen: string[] = [], when: number[] = [];
     for (let i = 0; i < 30; i++) {
       const me = d.view().find((x) => x.id === u.id)?.men.find((m) => m.k === k && m.j === undefined);
       seen.push(me ? `${me.p} ${me.v} ${me.d === undefined ? 'up' : 'down'}${me.lv ? ' lv' : ''}` : 'none');
+      when.push(b.t);
       drillStep(b, d);
     }
-    expect([...new Set(seen)]).toEqual(['down 0 down']);
+    // (land fix 15 Dec, HITS-5: a shell's killing round takes its flight, so he stays where he stands, drawn, till it
+    // lands, and falls then; he is never named leaving nor walks off, and is never missing from the picture)
+    expect(seen.at(-1)).toBe('down 0 down');
+    const down = seen.indexOf('down 0 down');
+    expect(when[down]).toBeGreaterThanOrEqual(kills[0].l - 1e-6);
+    expect(seen.slice(down).every((x) => x === 'down 0 down')).toBe(true);
+    expect(seen.slice(0, down).every((x) => / 0 up$/.test(x))).toBe(true);
     // (the rest of his team still leave, on their feet)
     expect(d.view().find((x) => x.id === u.id)!.men.filter((m) => m.lv).length).toBeGreaterThan(10);
   });
