@@ -241,6 +241,15 @@ namespace
 		//   (never over 0.36), three soft sweeps turning in it at the scene's slow turn, its tips' paint a ring, no edge
 		//   anywhere; a stopped, feathered engine's blades still and sharp, their tips in their paint.
 		{ TEXT("flyPropFilm"), TEXT("Close airscrews as film shows them"), TEXT("In the battle in the air, a turning airscrew seen close is a see-through veil with soft sweeps turning in it and a ring where its painted tips run, as wartime film shows them, never dark and never a sharp blade; only a stopped engine's feathered blades stand still, with their painted tips. Off: close to, the airscrews as Airscrews a soft blur close to draws them."), TEXT("TheaterAirNoPropFilm"), false, TEXT("TheaterAirPropFilm") },
+		// (Running airscrews seen over bright cloud, 15 December 2026, pass 3: the Mac's stills of that day, the film veil not
+		// seen at all over a white cloud deck at strength 1.0 or 1.4, so a near B-17 over cloud looked as if her engines
+		// were stopped. Looks only: nothing the rules count reads it. Its key begins "fly" only so that FLandLive::Start
+		// passes it over; the air battle reads it once a battle (AAirBattle::PropCloudOn); it is never sent to the land
+		// rules. Battle/AirLooks.h's flyPropOverCloud.)
+		// - flyPropOverCloud: the near film disc (flyPropFilm) and the far faint disc (flyPropBlur) each take a larger share
+		//   of the light behind them, in the blades' own dark grey, eased so it never passes 0.55: a bright deck sits on the
+		//   tone curve's shoulder, where the film veil's small share moved the screen a level or two.
+		{ TEXT("flyPropOverCloud"), TEXT("Running airscrews seen over bright cloud"), TEXT("In the battle in the air, a turning airscrew takes a share of the light behind it, so that over a bright white cloud deck its disc, its soft sweeps and its tips' ring are seen as on wartime film, and an aircraft whose engines run never looks as if they had stopped; over blue sky it is a grey veil and over the sea as faint as before, never a dark plate. Off: the airscrews as Close airscrews as film shows them and Far airscrews a faint blur draw them."), TEXT("TheaterAirNoPropOverCloud"), false, TEXT("TheaterAirPropOverCloud") },
 		// (The aircraft's paint shaded and worn, 15 December 2026, release 2. Brian: "use blender of whatever you need to
 		// help improving the graphics to make it look even more realistic". Looks only: nothing the rules count reads
 		// them. Their keys begin "fly" only so that FLandLive::Start passes them over; the air battle reads each once a

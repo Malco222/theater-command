@@ -234,6 +234,14 @@ struct FAirBattleState
 	int PropFilmOn = -1;
 	/** Its veil's strength (AirLooks::MakeFilmDisc's Strength): 1, or the development word -TheaterAirPropFilmStrength=. */
 	double PropFilmStrength = 1.0;
+	// ---- Running airscrews seen over bright cloud (15 December 2026, pass 3: the Mac's stills, the film veil lost over a
+	// white cloud deck at strength 1.0 and 1.4; Battle/AirLooks.h's flyPropOverCloud). ----
+	/** The row "flyPropOverCloud", read once a battle as the first near airscrew or far blur disc is made
+	 * (AAirBattle::PropCloudOn, needs DiscInk): -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only. */
+	int PropCloudOn = -1;
+	/** Its law (AirLooks::CloudLaw): AirLooks::CloudLawShipped, or the development word
+	 * -TheaterAirPropCloud=gain,most,floor,tipgain. Set when the row is read on. */
+	double PropCloudGain = 0.0, PropCloudMost = 0.0, PropCloudTipGain = 0.0, PropCloudFloor = 0.0;
 	// ---- The aircraft's paint shaded and worn (15 December 2026, Brian: "use blender of whatever you need to help
 	// improving the graphics to make it look even more realistic"; Battle/AirLooks.h's flyPlaneShade and flyPlaneWorn).
 	// Each row read once as the battle opens (AirRowsRead): -1 not yet read, 0 off (as before, to the byte), 1 on. Looks
