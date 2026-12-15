@@ -679,6 +679,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, spyreport.ts; Brian 9 December 2026 23:04Z, ghosts picked 10 December 13:00Z.)
 			Add(TEXT("liesrule"), TEXT("False reports"), TEXT("Enemy counter-spies feed your agents armies that are not there, more often the stronger their counter-intelligence and the greener your agent. The secret service's INTELLIGENCE REPORT grades each sighting from SURE to DOUBTFUL by the source, never by whether it is true. An army only reported stands on your map as a pale ghost with a question mark and counts in your attack odds until an air photograph, a second agent or a battle checks it. It can be switched in any month."),
 				Now.bSpyLies ? TEXT("ON") : TEXT("OFF"), Now.bSpyLies);
+			// (Release 2, staffcards.ts; Brian 15 December 2026 13:54Z "do all 3": the computer opponent plans like a general.)
+			Add(TEXT("preparesrule"), TEXT("The enemy prepares"), TEXT("Computer-led countries use the unit cards as you do, by the same rules and at the same prices. They send replacements at once to the worn corps of an attack, their tank corps in contact take an infantry division from the corps beside them, they rush new units while an enemy stands near their capital, and they raise new corps round veterans. Each only while that order's own switch is on. Your allies' staffs do the same. Switched off, they leave all four to you. It can be switched in any month."),
+				Now.bStaffPrepares ? TEXT("ON") : TEXT("OFF"), Now.bStaffPrepares);
 		}
 	}
 	// (The front door, 25 November 2026; Brian: "why can't you play as Japan?") Which map the game lays: the whole world,
@@ -1058,6 +1061,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 				{
 					RefreshOrders();
 				}
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("preparesrule"))
+	{
+		// (Release 2, staffcards.ts; Brian 15 December 2026: the computer opponent plans like a general) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bStaffPrepares;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
 			}
 			if (!Note.IsEmpty())
 			{
