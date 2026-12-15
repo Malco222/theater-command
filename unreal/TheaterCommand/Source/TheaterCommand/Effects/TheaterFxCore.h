@@ -1573,6 +1573,12 @@ namespace TheaterFx
 		int FarSparkMost = 300;
 		std::vector<double> FarSparkEnds; // (when each far spark now alight goes out)
 		void FarGunSpark(double T, const Vec& At, const Vec& Dir, const Vec& Carry, const AirRow& Row, double Mps, Dice& D, const TracerHue& Hue);
+		// (a far gun whose carrier is slower than FarGunStillMps, a ship or a gun on the ground, flies its tracers instead of
+		// the dashes, which stood still with it and stacked into a bar over her deck; 0: dashes for every far gun. See Setup)
+		// (and no more than FarGunStillMost of those tracers alight at once, when each goes in FarStillEnds; 0: the air look's
+		// own cap alone)
+		double FarGunStillMps = 0.0; int FarGunStillMost = 0; std::vector<double> FarStillEnds;
+		void FarGunTracer(double T, const Vec& At, const Vec& Way, const Vec& Carry, const AirRow& Row, double Mps, Dice& D, const TracerHue& Hue);
 		std::vector<double> AirTracerEnds; // (when each air tracer now alight goes out)
 		int HoseMost = 0; std::vector<double> HoseEnds; // (fx-air r2: no more than HoseMost ship guns' hose lines at once, and when each goes)
 		std::vector<Firing> Firings; // the air guns

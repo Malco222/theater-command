@@ -1103,6 +1103,14 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    trail as dark and lumpy as a near one, never pale at its head, and no jump as a fighter trailing smoke closes from
    2 km to 1 km; a far gun's dashes reading as fire, not as a line drawn on the screen. To turn either off, set its
    `trails_on` or `guns_on` to 0 in battle-fx.json (and tools/battle-fx/fx.json, its source).
+   Ships' far guns (Brian's Pearl Harbor picture 06b, 11 December 2026: a long cream slab over a ship at anchor's
+   deck, out past her bow toward the aircraft): a far gun's dash is carried with the gun, so a ship's stayed where it
+   was laid, and was laid again every 0.2 s; each mount kept one solid bar about 100 m long at gun-deck height for as
+   long as she fired. Now a far gun slower than 30 m/s (`guns_still_below_mps`: a ship, or a gun on the ground) flies
+   its own tracers instead (one in its row's `tracer_every`; no flash, smoke or hose, as before), no more than 600
+   alight at once (`guns_still_most`; the guns farthest from the eye go without first); aircraft keep their dashes.
+   Look for: from low over the water at Pearl, and at Midway, strings of separate sparks leaving a far ship toward the
+   aircraft and burning out, never a bar lying over her deck. `guns_still_below_mps` 0 brings the old dashes back.
 46. **A named ace's name under his cockpit, and a German's bars on his rudder** (Brian's named aces, release 2; the
    modeller's tally.name on every fighter, battle-models/air-next/ACES.md, after the art director's pass of 19:47Z 22
    November). Over his kill rows, on the line the modeller laid under the port cockpit sill: his rank short as his nation
