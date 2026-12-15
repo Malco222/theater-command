@@ -8,7 +8,7 @@ import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { describe, expect, it } from 'vitest';
 import { addCorps, createGame, setWar } from '../src/campaign/game';
-import { NAVY, whyNotLand } from '../src/campaign/navy';
+import { NAVY, coastReport, whyNotLand } from '../src/campaign/navy';
 import { shoreLift, shoreLiftOpen } from '../src/campaign/pacific';
 import { startOpen } from '../src/campaign/staff';
 import { harbourName } from '../src/campaign/towns';
@@ -24,6 +24,7 @@ function watch(turn: number): Game {
   g.nations.USA.sealift = Math.max(g.nations.USA.sealift, 3);
   return g;
 }
+const warned = (g: Game): string[] => g.headlines.filter((h) => h.warn === 'Coast watch' && h.nat === 'JAP').map((h) => h.text);
 
 describe('the coast watch and the landing rules agree', () => {
   it('names a harbour, not a state', () => {
@@ -41,6 +42,21 @@ describe('the coast watch and the landing rules agree', () => {
     const c = g.corps.find((x) => x.name === 'Quay Corps 0')!;
     expect(whyNotLand(g, [c], k)).toMatch(/no landing ships in these waters for American troops/);
   });
-  // (The watch's own test, that it then gives no warning and later names Portland, comes with the change to navy.ts
-  // coastReport: mends/coast-watch-navy.patch in the rules mends' notes, as navy.ts is the thread's own file today.)
+
+  it('then the watch does not warn of a landing on Japan', () => {
+    const g = watch(3);
+    coastReport(g, 'USA');
+    expect(warned(g)).toEqual([]);
+  });
+
+  it('once the landing ships are there, it warns, naming the harbour', () => {
+    const due = shoreLift(watch(3), 'USA', startOpen(createGame(17, 'JAP')).byName.Kushiro)!.due;
+    const g = watch(due);
+    expect(shoreLiftOpen(g, 'USA', g.byName.Kushiro)).toBe(true);
+    coastReport(g, 'USA');
+    const w = warned(g);
+    expect(w.length).toBe(1);
+    expect(w[0]).toMatch(/^The coast watch reports American shipping gathering at Portland, with troops on the quays/);
+    expect(w[0]).not.toMatch(/at Oregon/);
+  });
 });
