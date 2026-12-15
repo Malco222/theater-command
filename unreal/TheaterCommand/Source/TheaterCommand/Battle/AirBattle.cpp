@@ -6054,9 +6054,8 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	const bool bShade = State && State->PlaneShadeOn == 1;
 	const FString KeyBefore = (bStandIn ? FString::Printf(TEXT("%s@%.1f|%s"), *Name, Span, *Model) : Name) + (Scheme > 0 ? FString::Printf(TEXT("|scheme%d"), Scheme) : FString())
 		+ (bTorpedo ? TEXT("|torpedo") : TEXT("")) + (bBlur ? TEXT("|blur") : TEXT("")) + (bScrews ? TEXT("|screws") : TEXT(""));
-	const FString ShapeKey = KeyBefore + (bSoft ? TEXT("|soft") : TEXT("")) + (bFit ? TEXT("|fit") : TEXT(""))
-		+ (bShade ? FString::Printf(TEXT("|shade%d"), FMath::RoundToInt(State->PlaneShadeStrength * 100.0)) : FString())
-		+ (bOverCloud ? TEXT("|cloud") : TEXT(""));
+	const FString ShapeKey = KeyBefore + (bSoft ? TEXT("|soft") : TEXT("")) + (bFit ? TEXT("|fit") : TEXT("")) + (bOverCloud ? TEXT("|cloud") : TEXT(""))
+		+ (bShade ? FString::Printf(TEXT("|shade%d"), FMath::RoundToInt(State->PlaneShadeStrength * 100.0)) : FString());
 	TMap<FString, AirParts::FShape>& Shapes = AirParts::Shapes();
 	if (!Shapes.Contains(ShapeKey))
 	{

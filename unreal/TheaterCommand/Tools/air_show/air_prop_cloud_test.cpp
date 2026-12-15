@@ -566,7 +566,7 @@ int main(int Argc, char** Argv)
 				&& Count(Battle, "AirParts::LayDisc(AirLooks::MakeCloudDisc(Screw.Radius, Screw.Blades, Screw.Tip.A > 0 ? FilmTip : nullptr, State->PropFilmStrength, CloudLawOf(*State)), FVector::ZeroVector, Points, Triangles, Normals, Colours);") == 1
 				&& Count(Battle, "else if (bFilm)") == 1,
 			"on: the near film disc is MakeCloudDisc, with the film disc's strength");
-		Check(Count(Battle, "const bool bOverCloud = bBlur && PropCloudOn();") == 1 && Count(Battle, "+ (bOverCloud ? TEXT(\"|cloud\") : TEXT(\"\"));") == 1
+		Check(Count(Battle, "const bool bOverCloud = bBlur && PropCloudOn();") == 1 && Count(Battle, "+ (bOverCloud ? TEXT(\"|cloud\") : TEXT(\"\"))") == 1
 				&& Count(Battle, "Away.bCloudVeil = bOverCloud;") == 1 && Count(Battle, "Shape.bCloudVeil ? AirLooks::MakeCloudBlurDisc(Screw.Radius, Screw.Blades, Shape.CloudVeil)") == 1
 				&& Count(Battle, "Far->bCloudVeil ? AirLooks::MakeCloudBlurDisc(Far->Screws[K].Radius, Far->Screws[K].Blades, Far->CloudVeil)") == 1,
 			"on with flyPropBlur: the far shape a shape of its own (|cloud), its faint disc MakeCloudBlurDisc on the copies and on its own mesh");
