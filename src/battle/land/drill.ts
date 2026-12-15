@@ -431,7 +431,8 @@ const DR = data as unknown as {
     space: number; rows: number; files: number; ahead: number;
     platoon: Record<string, { squads: number; hq: number }> & { step: number; rows: number };
   };
-  tanks: { post: number; back: number; shots: [number, number] };
+  tanks: { post: number; back: number; shots: [number, number]; apart: number };
+  hulls: { pad: number; look: number; clear: number; steer: number; tank: [number, number]; lorry: [number, number]; gun: [number, number]; models: Record<string, [number, number]> };
   life: {
     rush: { spread: number; wave: number; len: [number, number]; roll: number; knee: number; sprint: number; upright: number };
     drift: { across: number; along: number; every: [number, number] };
@@ -603,6 +604,25 @@ const storeysOf = (f: LandField, x: number, y: number): number => {
   const c = clamp(Math.floor(x / f.cell), 0, f.cols - 1), r = clamp(Math.floor(y / f.cell), 0, f.rows - 1);
   return f.storeys[r * f.cols + c] ?? 0;
 };
+
+/** Hulls apart (AI-2): a vehicle drawn this step, her squad, her half length and half width (with the pad), and whether she is a wreck. */
+interface Hull { m: Man; sq: Squad; l: number; w: number; fixed: boolean; i: number }
+
+/**
+ * How far two boxes overlap (centre, facing, half length, half width), and the way to push the second off the first (a
+ * unit vector, from a to b), by the separating axes; null where they are clear.
+ */
+function boxOverlap(ax: number, ay: number, af: number, al: number, aw: number, bx: number, by: number, bf: number, bl: number, bw: number): [number, number, number] | null {
+  const sa = Math.sin(af), ca = Math.cos(af), sb = Math.sin(bf), cb = Math.cos(bf), dx = bx - ax, dy = by - ay;
+  const ext = (s: number, c: number, l: number, w: number, x: number, y: number): number => Math.abs(s * x + c * y) * l + Math.abs(c * x - s * y) * w;
+  let least = Infinity, nx = 0, ny = 0;
+  for (const [x, y] of [[sa, ca], [ca, -sa], [sb, cb], [cb, -sb]] as const) {
+    const along = dx * x + dy * y, o = ext(sa, ca, al, aw, x, y) + ext(sb, cb, bl, bw, x, y) - Math.abs(along);
+    if (o <= 0) return null;
+    if (o < least) { least = o; const g = along < 0 ? -1 : 1; nx = x * g; ny = y * g; }
+  }
+  return [least, nx, ny];
+}
 
 interface Squad {
   u: LandUnit;
@@ -828,6 +848,10 @@ export class Drill {
   private readonly byOf = new Map<string, number>();
   /** Where each wreck lies as drawn (the rules' wreck id to where her tank fell): she burns where she stood. */
   private readonly wreckAt = new Map<number, [number, number]>();
+  /** Hulls apart (AI-2): each vehicle's box (length, width), each block's tanks' own places, and this step's hulls by cell. */
+  private readonly hullSize = new WeakMap<Man, [number, number]>();
+  private readonly places = new Map<number, { w: number; d: number; at: [number, number][] }>();
+  private hullGrid: Map<number, Hull[]> | null = null;
   private readonly seed: number;
   private settled = false;
   /**
@@ -1397,6 +1421,7 @@ export class Drill {
     let old = 0;
     while (old < this.shots.length && this.shots[old].t < t - DR.rounds.keep) old++;
     if (old) this.shots.splice(0, old);
+    this.hullGrid = this.hullsNow();
     for (const sq of this.squads.values()) {
       const u = sq.u;
       // The share of its strength it lost this step, smoothed over about two seconds.
@@ -1429,6 +1454,7 @@ export class Drill {
       this.fire(sq);
     }
     this.shellKills.clear(); this.byOf.clear();
+    this.hullsApart();
     if (b.escort) this.clearOfVehicles();
     if (t >= this.leadAt) { this.leadAt = t + 0.5; this.pickLeads(); }
   }
@@ -1902,6 +1928,149 @@ export class Drill {
         }
       }
     }
+  }
+
+  // ---- Hulls apart (AI-2): no tank, half-track, lorry, car or gun drawn inside another ------------------------------
+
+  /** Her box, metres long and wide: her model's (DR.hulls.models), else her kind's. */
+  private hullOf(sq: Squad, m: Man): [number, number] {
+    let h = this.hullSize.get(m);
+    if (!h) {
+      const H = DR.hulls, ml = m.ml?.split('|')[0], v = m.role === 'tank' && !sq.esc && sq.of === undefined ? this.b.vehicle(sq.u) : null;
+      h = (ml && H.models[ml]) || (m.role === 'lorry' ? H.lorry : m.role === 'gun' ? H.gun : (v && H.models[v]) || H.tank);
+      this.hullSize.set(m, h);
+    }
+    return h;
+  }
+
+  /** The vehicles drawn now (as view draws them: on the field, a wreck where she fell), by 10 m cell. */
+  private hullsNow(): Map<number, Hull[]> | null {
+    const g = new Map<number, Hull[]>(), pad = DR.hulls.pad;
+    let i = 0;
+    const add = (sq: Squad, m: Man, fixed: boolean): void => {
+      const [L, W] = this.hullOf(sq, m), key = Math.floor(m.x / 10) * 65536 + Math.floor(m.y / 10);
+      let l = g.get(key);
+      if (!l) g.set(key, (l = []));
+      l.push({ m, sq, l: L / 2 + pad, w: W / 2 + pad, fixed, i: i++ });
+    };
+    for (const sq of this.squads.values()) {
+      const up = live(sq.u);
+      for (const m of sq.men) {
+        if (!VEHICLE.has(m.role)) continue;
+        if (m.fell !== undefined) add(sq, m, true);
+        else if ((up && this.stands(sq, m)) || this.leavingNow(m)) add(sq, m, false);
+      }
+      for (const v of sq.veh) if (up || this.leavingNow(v)) add(sq, v, false);
+    }
+    return i > 1 ? g : null;
+  }
+
+  /** The way her hull points as drawn (a lorry: the way she drove her last metre, as the 3D game faces her). */
+  private hullFace(m: Man): number { return this.b.trucks && m.role === 'lorry' ? m.roadF ?? m.face : m.face; }
+
+  /** A gun and a lorry of one block: her tractor, hooked on (never pushed apart). */
+  private static hitched(a: Hull, b: Hull): boolean { return a.sq === b.sq && (a.m.role === 'gun') !== (b.m.role === 'gun') && (a.m.role === 'lorry' || b.m.role === 'lorry'); }
+
+  /**
+   * A vehicle on the move, her way round the others (walk): she steers off one standing (or crossing) in her way, by at
+   * most DR.hulls.steer, to the side it is not on; keeps behind one going her way ahead of her (cap: her step no longer
+   * than the room); and halts short of one standing on her place (stop).
+   */
+  private steer(sq: Squad, m: Man, way: number, d: number): { way: number; cap: number; stop: boolean } {
+    const H = DR.hulls, g = this.hullGrid, out = { way, cap: Infinity, stop: false };
+    if (!g) return out;
+    const [L, W] = this.hullOf(sq, m), hl = L / 2 + H.pad, hw = W / 2 + H.pad;
+    const [ux, uy] = fwd(way), [px, py] = right(way), look = Math.min(d + hl, hl + H.look + 2 * Math.max(m.went ?? 0, Math.min(m.v, 8)));
+    const cx = Math.floor(m.x / 10), cy = Math.floor(m.y / 10), r = Math.ceil((look + 8) / 10);
+    let near = Infinity, turn = 0;
+    for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) for (const o of g.get((cx + i) * 65536 + cy + j) ?? []) {
+      const om = o.m;
+      if (om === m || (o.sq === sq && (om.role === 'gun') !== (m.role === 'gun') && (om.role === 'lorry' || m.role === 'lorry'))) continue;
+      const ox = om.x - m.x, oy = om.y - m.y, along = ox * ux + oy * uy, across = ox * px + oy * py;
+      if (along <= 0) continue;
+      const f = this.hullFace(om), fs = Math.sin(f), fc = Math.cos(f);
+      const ra = Math.abs(fs * ux + fc * uy) * o.l + Math.abs(fc * ux - fs * uy) * o.w, rc = Math.abs(fs * px + fc * py) * o.l + Math.abs(fc * px - fs * py) * o.w;
+      if (along - ra > look) continue;
+      const room = hw + rc + H.clear;
+      if (Math.abs(across) >= room) continue;
+      // (going her way ahead of her: she keeps behind)
+      const goes = !o.fixed && (om.went ?? 0) > 0.5 && Math.cos(wrap((om.pose === 'reverse' ? om.face + Math.PI : om.face) - way)) > 0.7;
+      // (standing on her place, or going her way: she keeps short of it)
+      if (goes || (Math.abs(d - along) < ra + hl && Math.abs(across) < rc + hw)) {
+        const gap = along - ra - hl - (goes ? 1.5 : 0.5);
+        out.cap = Math.min(out.cap, Math.max(0, gap));
+        if (!goes && gap < 0.05) out.stop = true;
+        continue;
+      }
+      if (along - ra < near) {
+        near = along - ra;
+        const side = across > 0.3 ? -1 : across < -0.3 ? 1 : roll(this.seed, sq.u.id, m.n, 61) < 0.5 ? 1 : -1;
+        turn = side * Math.min(H.steer, Math.atan2(room - Math.abs(across), Math.max(1, along - ra)));
+      }
+    }
+    out.way = way + turn;
+    return out;
+  }
+
+  /**
+   * After each step, any two vehicles still touching are pushed apart, by the least way (the one on the move the more, a
+   * wreck never): a still one's place goes with her, and the men seated in a lorry with her.
+   */
+  private hullsApart(): void {
+    const g = this.hullsNow(), f = this.b.field;
+    this.hullGrid = null;
+    if (!g) return;
+    const weight = (h: Hull): number => (h.fixed ? 0 : (h.m.went ?? 0) > 0.3 ? 3 : 1);
+    const move = (h: Hull, dx: number, dy: number): void => {
+      const m = h.m, x0 = m.x, y0 = m.y;
+      m.x = clamp(m.x + dx, 1, f.w - 1);
+      m.y = m.y < 0 || m.y > f.h ? m.y + dy : clamp(m.y + dy, 1, f.h - 1);
+      const ddx = m.x - x0, ddy = m.y - y0;
+      if (m.v === 0 || !MOVING.has(m.pose)) m.spot = [m.x, m.y];
+      if (m.role === 'lorry' && h.sq.veh.includes(m)) for (const x of h.sq.men) if (x.pose === 'mounted' && x.fell === undefined && this.lorryOf(h.sq, x) === m) { x.x += ddx; x.y += ddy; x.spot = [x.x, x.y]; }
+    };
+    for (let pass = 0; pass < 3; pass++) {
+      let any = false;
+      for (const [key, cell] of g) {
+        const cx = Math.floor(key / 65536), cy = key - cx * 65536;
+        for (const a of cell) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of g.get((cx + i) * 65536 + cy + j) ?? []) {
+          if (b.i <= a.i || (a.fixed && b.fixed) || Drill.hitched(a, b)) continue;
+          const o = boxOverlap(a.m.x, a.m.y, this.hullFace(a.m), a.l, a.w, b.m.x, b.m.y, this.hullFace(b.m), b.l, b.w);
+          if (!o) continue;
+          const wa = weight(a), wb = weight(b), sum = wa + wb, push = o[0] + 0.02;
+          if (wa) move(a, (-o[1] * push * wa) / sum, (-o[2] * push * wa) / sum);
+          if (wb) move(b, (o[1] * push * wb) / sum, (o[2] * push * wb) / sum);
+          any = true;
+        }
+      }
+      if (!any) break;
+    }
+  }
+
+  /**
+   * A tank's own place in her block (across, along; AI-2): the rules' wreck place for her (wreckOffset), moved apart where
+   * two of her block's lie closer than DR.tanks.apart, within the box. Fixed by the block and its size, never the dice.
+   */
+  private placeOf(u: LandUnit, n: number): [number, number] {
+    let p = this.places.get(u.id);
+    if (!p || p.w !== u.w || p.d !== u.d || p.at.length <= n) {
+      const N = Math.max(n + 1, u.figures0), A = DR.tanks.apart, X = u.w * 0.45, Y = u.d * 0.4, at: [number, number][] = [];
+      for (let i = 0; i < N; i++) at.push(wreckOffset(u.id, i, u.w, u.d));
+      for (let it = 0; it < 40; it++) {
+        let moved = false;
+        for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
+          const dx = at[j][0] - at[i][0], dy = at[j][1] - at[i][1], dd = Math.hypot(dx, dy);
+          if (dd >= A) continue;
+          const ux = dd > 1e-6 ? dx / dd : 1, uy = dd > 1e-6 ? dy / dd : 0, gap = (A - dd) / 2 + 0.01;
+          at[i] = [clamp(at[i][0] - ux * gap, -X, X), clamp(at[i][1] - uy * gap, -Y, Y)];
+          at[j] = [clamp(at[j][0] + ux * gap, -X, X), clamp(at[j][1] + uy * gap, -Y, Y)];
+          moved = true;
+        }
+        if (!moved) break;
+      }
+      this.places.set(u.id, (p = { w: u.w, d: u.d, at }));
+    }
+    return p.at[n];
   }
 
   /**
@@ -4173,7 +4342,7 @@ export class Drill {
       // The drill book: her machine guns on the enemy's foot while her block fights it.
       m.coax = (this.byBook && !!e && FOOT_KINDS.includes(e.kind) && u.engaged !== undefined && b.gap(u, e) < 600) || undefined;
       const n = sq.u.figures0 - 1 - m.k;
-      const [wa, wl] = wreckOffset(u.id, n, u.w, u.d);
+      const [wa, wl] = this.placeOf(u, n);
       if (ph === 'flee') { m.aim = undefined; this.follow(sq, m, toWorld(u, u.face, wa, wl), 'drive', 1.1); return; }
       if (ph === 'column') { m.aim = undefined; this.follow(sq, m, toWorld(u, h, 0, u.d / 2 - 10 - i * 22), 'drive'); return; }
       let l = wl;
@@ -5097,8 +5266,11 @@ export class Drill {
         // A step toward his spot, turning toward it as fast as he can turn; a last step under 5 cm still arrives (no tank
         // drives on the spot).
         let s = Math.min(d, m.v * DT);
+        // (hulls apart, AI-2: a vehicle's way round the others, and how far she may go: steer)
+        let sw: number | undefined, cap = Infinity, stop = false;
         if (d > 0.3) {
-          const way = Math.atan2(dx, dy);
+          let way = Math.atan2(dx, dy);
+          if (veh && this.hullGrid) { const st = this.steer(sq, m, way, d); if (st.way !== way) sw = way = st.way; cap = st.cap; stop = st.stop; }
           // A tank whose next place is behind her backs into it, her front to the enemy (never her thin rear).
           if (m.role === 'tank' && m.pose === 'drive' && d < 30 && Math.abs(wrap(way - m.face)) > 1.9) { m.pose = 'reverse'; m.v = Math.min(m.v, 4); s = Math.min(d, m.v * DT); }
           const want = way + (m.pose === 'reverse' ? Math.PI : 0), f0 = m.face;
@@ -5113,8 +5285,10 @@ export class Drill {
         }
         // A tank gathers way as a tank does: no faster this step than TANK_GAIN past the way she has on.
         if (m.role === 'tank') s = Math.min(s, ((m.way ?? 0) + TANK_GAIN * DT) * DT);
-        if (d > 0) {
-          let ux = dx / d, uy = dy / d;
+        if (stop) { s = 0; m.spot = [m.x, m.y]; }
+        else { s = Math.min(s, cap); if (sw !== undefined && s >= d - 1e-9) s = Math.max(0, d - 0.06); }
+        if (d > 0 && !stop) {
+          let ux = sw !== undefined ? Math.sin(sw) : dx / d, uy = sw !== undefined ? Math.cos(sw) : dy / d;
           // On foot and short of his place, he steps round a mate closer than SPACE.men ahead of him or beside his way: his
           // way bends (at most a third of a right angle; the room pass keeps their places apart). Only the push across his
           // way bends it; a mate dead ahead (two men running in file for far places) sends him out by a side of his own.
@@ -5152,7 +5326,7 @@ export class Drill {
           // At the field's edge he can go no further that way: he halts there (no one marches on the spot against it).
           if (!on && s > 0.05 && Math.hypot(nx - m.x, ny - m.y) > 0.8 * s && MOVING.has(m.pose)) { m.spot = [m.x, m.y]; this.arrive(sq, m); }
         }
-        if (s >= d - 1e-9 && !via && MOVING.has(m.pose) && m.role !== 'lorry' && sq.phase !== 'column' && sq.phase !== 'limbered' && sq.boarding === undefined) this.arrive(sq, m);
+        if ((stop || s >= d - 1e-9) && !via && MOVING.has(m.pose) && m.role !== 'lorry' && sq.phase !== 'column' && sq.phase !== 'limbered' && sq.boarding === undefined) this.arrive(sq, m);
       } else {
         // Still: toward what he fires at, else toward the enemy, turning as he can.
         let want: number | undefined;

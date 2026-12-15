@@ -216,6 +216,11 @@ int main(int Argc, char** Argv)
 	}
 	std::printf("  %lld frames to %.0f s: %lld man-frames seated aboard, %lld in a carrier's bed (pelvis %.2f to %.2f m over her root), %lld off any bed, %lld on another man in his own carrier; %lld where two carriers stand in one another (the vehicles' overlap)\n",
 		Frames, End, Aboard, Benched, LeastHigh < 1e8 ? LeastHigh : 0.0, MostHigh, OffBed, Doubled, Through);
+	// (TESTS-1, AI-2: two carriers standing in one another is a fault, no longer only counted: no vehicle is drawn inside
+	// another, so past a handful of man-frames, a frame's blend at most, the test fails)
+	constexpr long long ThroughMost = 3;
+	if (Through > ThroughMost)
+		Fail("men of two carriers sit in one another in " + std::to_string(Through) + " man-frames (two carriers standing in one another; at most " + std::to_string(ThroughMost) + ")");
 	// ---- An overfull lorry's last men (release 2, the scene's trial word `leave`: BenchFor's bFarAft; Brian, 25
 	// November 17:11Z, "some soldiers freeze and then disapear": the read's item 5). By his place alone (no word of his
 	// seat), the sixteen men the rules stand in a far block's lorry, a row each 1.1 m from 0.5 m forward of her root to
