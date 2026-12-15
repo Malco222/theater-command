@@ -323,7 +323,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		}
 		else
 		{
-			Fill(X, Y, Wd, Ht, Side == 0 ? Brass : Slate, Layer + 1);
+			Fill(X, Y, Wd, Ht, Side == W.Own ? Brass : Slate, Layer + 1);
 		}
 	};
 
@@ -424,11 +424,12 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	}
 	{
 		// The tug of war: his colour from his flag, the enemy's from theirs, meeting at the knot with the card's small
-		// gap; a pale mark at the middle (level). No ticks, no words.
+		// gap; a pale mark at the middle (level). No ticks, no words. His flag on the left, whichever side he plays (the
+		// desk's knot and bars are read from his side: SCREEN-2).
 		const double Mid = Size.X * 0.5, BW = 380.0, BX = Mid - BW * 0.5, BY = 12.0, BH = 10.0;
 		const double FlagW = 27.0, FlagH = 18.0;
-		Flag(0, BX - FlagW - 10.0, BY + BH * 0.5 - FlagH * 0.5, FlagW, FlagH, 2);
-		Flag(1, BX + BW + 10.0, BY + BH * 0.5 - FlagH * 0.5, FlagW, FlagH, 2);
+		Flag(W.Own, BX - FlagW - 10.0, BY + BH * 0.5 - FlagH * 0.5, FlagW, FlagH, 2);
+		Flag(1 - W.Own, BX + BW + 10.0, BY + BH * 0.5 - FlagH * 0.5, FlagW, FlagH, 2);
 		const double Knot = BW * FMath::Clamp(W.Knot, 0.0, 1.0);
 		const double Gap = 2.0;
 		Fill(BX, BY, FMath::Max(0.0, Knot - Gap * 0.5), BH, Brass, 3);
@@ -477,7 +478,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 					if (Fade > 0.0f)
 					{
 						Fill(18.0, NY, WideOf(Text, Face) + 16.0, 19.0, Leather * FLinearColor(1.0f, 1.0f, 1.0f, 0.88f * Fade), 2);
-						Write(Text, 26.0, NY + 1.0, Face, (L.Side == 0 ? Cream : Paper) * FLinearColor(1.0f, 1.0f, 1.0f, Fade), 3);
+						Write(Text, 26.0, NY + 1.0, Face, (L.Side == W.Own ? Cream : Paper) * FLinearColor(1.0f, 1.0f, 1.0f, Fade), 3);
 					}
 					NY += 20.0;
 					++Shown;
@@ -493,7 +494,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			{
 				if (Fade > 0.0f)
 				{
-					const FLinearColor Ink = (L.Side == 0 ? Cream : Paper) * FLinearColor(1.0f, 1.0f, 1.0f, Fade);
+					const FLinearColor Ink = (L.Side == W.Own ? Cream : Paper) * FLinearColor(1.0f, 1.0f, 1.0f, Fade);
 					Fill(18.0, DY - 2.0, WideOf(Text, Face) + 12.0, 19.0, FLinearColor(0.02f, 0.015f, 0.01f, 0.5f * Fade), 2);
 					Write(Text, 24.0, DY, Face, Ink, 3);
 				}
