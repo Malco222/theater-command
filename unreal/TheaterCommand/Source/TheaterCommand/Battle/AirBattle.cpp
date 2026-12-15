@@ -11,6 +11,7 @@
 #include "Battle/AirLight.h"
 #include "Battle/AirLand.h"
 #include "Battle/AirScrew.h"
+#include "Battle/AirSheen.h"
 #include "Battle/AirLooks.h"
 #include "Misc/ScopeExit.h"
 #include "Battle/AirStage.h"
@@ -1061,6 +1062,8 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	SkyFinish(false); // (a turn of the clouds painted aside on a battle begun before: done before its state goes)
 	State = MakeShared<FAirBattleState>();
 	B17FineRead(); // (the Battle rules card's "Finer B-17", read once as the battle begins: every shape it makes follows it)
+	B17SheenRead(); // (and its "B-17 paint sheen", after that: her paint's own finish)
+	MustangMetalRead(); // (the Battle rules card's "Silver Mustang": her bare metal file and its finish)
 	RealPaceRead(); // (and its "Raids fly at the slower, real pace": the clock's x1 for the whole battle)
 	TimeEyeKey = TimeEyeGroup = -1; // (the timing eye, -TheaterAirTimeEye, begun afresh with each battle)
 	TimeEyeFrom = -1.0;
@@ -1157,6 +1160,8 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	SkyFinish(false); // (a turn of the clouds painted aside on a battle begun before: done before its state goes)
 	State = MakeShared<FAirBattleState>();
 	B17FineRead(); // (the Battle rules card's "Finer B-17", read once as the battle begins: every shape it makes follows it)
+	B17SheenRead(); // (and its "B-17 paint sheen", after that: her paint's own finish)
+	MustangMetalRead(); // (the Battle rules card's "Silver Mustang": her bare metal file and its finish)
 	RealPaceRead(); // (and its "Raids fly at the slower, real pace": the clock's x1 for the whole battle)
 	TimeEyeKey = TimeEyeGroup = -1; // (the timing eye, -TheaterAirTimeEye, begun afresh with each battle)
 	TimeEyeFrom = -1.0;
@@ -1303,6 +1308,12 @@ static void AirRowsRead(FAirBattleState& S)
 	if (S.PlaneWornOn < 0)
 	{
 		S.PlaneWornOn = FLandLive::RuleNow(TEXT("flyPlaneWorn")) ? 1 : 0;
+	}
+	// (the light of the sky and the cloud below on the aircraft, 15 December 2026: Battle/AirSheen.h's flySkyFill; said
+	// as its inks are made, in Open)
+	if (S.SkyFillOn < 0)
+	{
+		S.SkyFillOn = FLandLive::RuleNow(TEXT("flySkyFill")) ? 1 : 0;
 	}
 }
 
@@ -1499,6 +1510,112 @@ bool AAirBattle::Open(const FString& Why)
 		UE_LOG(LogTheater, Display, TEXT("Air battle: worn paint on the aircraft: on (the Battle rules card's row flyPlaneWorn, or -TheaterAirPlaneWorn): the aircraft on their own meshes in the surface's worn paint, wear %.2f, patches %.4f turns a cm, chips at %.2f; the far copies in the plain ink."),
 			AskedWear, AskedBlot, AskedChipAt);
 	}
+	// (the rows flyB17Sheen, flyMustangMetal and flySkyFill, Battle/AirSheen.h, AIR-SCENE.md items 101 and 102: their
+	// inks on M_AirPaint, M_MapSurface's own nodes with an aircraft's own finish carried in the first texture coordinate
+	// and the sky's light on her in its emissive; each made from the ink it stands for, its numbers read off that ink, so
+	// that at nothing carried and no fill it gives that ink's look exactly. All three off, nothing here runs and nothing is
+	// said. An M_AirPaint missing or older than this build turns all three off, said once: every aircraft as before.)
+	SheenInk = nullptr;
+	SheenCopyInk = nullptr;
+	BareInk = nullptr;
+	BareCopyInk = nullptr;
+	bPlaneInksAir = false;
+	FillSkyWas = FLinearColor(-1.0f, -1.0f, -1.0f);
+	FillBelowWas = FLinearColor(-1.0f, -1.0f, -1.0f);
+	FillLogged = -1.0f;
+	if (PlaneInk && ((S.B17SheenOn == 1 && SheenNow) || (S.MustangMetalOn == 1 && BareNow) || S.SkyFillOn == 1))
+	{
+		UMaterialInterface* AirPaint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_AirPaint.M_AirPaint"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		// (the stale-asset sentinels, read before anything is set, so that they are the asset's own: "SheenEdge" and
+		// "FillEdition" are never set by the game; an M_AirPaint built before this build's nodes lacks them or holds others)
+		UMaterialInstanceDynamic* AirProbe = AirPaint ? UMaterialInstanceDynamic::Create(AirPaint, this) : nullptr;
+		const bool bAirCurrent = AirProbe && FMath::Abs(AirProbe->K2_GetScalarParameterValue(TEXT("SheenEdge")) - static_cast<float>(AirSheen::Tune().Edge)) <= 0.001f
+			&& FMath::Abs(AirProbe->K2_GetScalarParameterValue(TEXT("FillEdition")) - static_cast<float>(AirSheen::FillEdition)) <= 0.001f;
+		if (!bAirCurrent)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Air battle: B-17 paint sheen, silver Mustang, light from the sky and the cloud below: on, but /Game/Campaign/Materials/M_AirPaint is %s (run TC_REBUILD=M_AirPaint Tools/build_content.sh with the editor closed): every aircraft keeps its paint and its light as before."),
+				AirProbe ? TEXT("older than this build") : TEXT("missing"));
+			S.B17SheenOn = 0;
+			S.MustangMetalOn = 0;
+			S.SkyFillOn = 0;
+			SheenNow = nullptr;
+			BareNow = nullptr;
+		}
+		else
+		{
+			// (the fill's numbers: -TheaterAirSkyFill=strength,sky,below,sunhold,mirror, each optional, development only)
+			AirSheen::FillTune FillLook;
+			if (S.SkyFillOn == 1)
+			{
+				FString FillAsked;
+				if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirSkyFill="), FillAsked, false))
+				{
+					std::string FillWhy;
+					if (!AirSheen::ParseFill(std::string(TCHAR_TO_UTF8(*FillAsked)), FillLook, FillWhy))
+					{
+						UE_LOG(LogTheater, Warning, TEXT("Air battle: light from the sky and the cloud below: -TheaterAirSkyFill=%s: %s."), *FillAsked, UTF8_TO_TCHAR(FillWhy.c_str()));
+					}
+				}
+			}
+			FillStrength = FillLook.Strength;
+			FillSkyShare = FillLook.Sky;
+			FillBelowShare = FillLook.Below;
+			FillSunHold = FillLook.SunHold;
+			FillMirror = FillLook.Mirror;
+			const bool bFillInks = S.SkyFillOn == 1;
+			auto AirInkOf = [this, AirPaint, bFillInks](UMaterialInstanceDynamic* Like, const AirSheen::Tune* Finish)
+			{
+				UMaterialInstanceDynamic* AirMade = UMaterialInstanceDynamic::Create(AirPaint, this);
+				// (the ink it stands for: its finish and, for her own mesh's, flyPlaneWorn's worn paint)
+				static const TCHAR* const Copied[] = { TEXT("Roughness"), TEXT("Specular"), TEXT("Grain"), TEXT("Tooth"), TEXT("Wear"), TEXT("BlotTiling"), TEXT("ChipAt"), TEXT("TopLight") };
+				for (const TCHAR* Each : Copied)
+				{
+					AirMade->SetScalarParameterValue(Each, Like->K2_GetScalarParameterValue(Each));
+				}
+				AirMade->SetVectorParameterValue(TEXT("ChipColour"), Like->K2_GetVectorParameterValue(TEXT("ChipColour")));
+				if (Finish)
+				{
+					AirMade->SetScalarParameterValue(TEXT("SheenGain"), static_cast<float>(Finish->Gain));
+					AirMade->SetScalarParameterValue(TEXT("SheenFloor"), static_cast<float>(Finish->Floor));
+					AirMade->SetScalarParameterValue(TEXT("SheenSpec"), static_cast<float>(Finish->Spec));
+					AirMade->SetScalarParameterValue(TEXT("SheenMetal"), static_cast<float>(Finish->Metal));
+					AirMade->SetScalarParameterValue(TEXT("SheenMetalFrom"), static_cast<float>(Finish->MetalFrom));
+					AirMade->SetScalarParameterValue(TEXT("SheenGlare"), static_cast<float>(Finish->Glare));
+					AirMade->SetScalarParameterValue(TEXT("SheenGraze"), static_cast<float>(Finish->Graze));
+				}
+				// (the fill nothing until LightTheBattle sets it; its mirror's share now)
+				AirMade->SetScalarParameterValue(TEXT("FillMirror"), bFillInks ? static_cast<float>(FillMirror) : 0.0f);
+				return AirMade;
+			};
+			UMaterialInstanceDynamic* const NearLike = SkinInk();
+			UMaterialInstanceDynamic* const FarLike = PlaneInk.Get();
+			if (S.B17SheenOn == 1 && SheenNow)
+			{
+				SheenInk = AirInkOf(NearLike, &SheenNow->Look);
+				SheenCopyInk = AirInkOf(FarLike, &SheenNow->Look);
+			}
+			if (S.MustangMetalOn == 1 && BareNow)
+			{
+				BareInk = AirInkOf(NearLike, &BareNow->Look);
+				BareCopyInk = AirInkOf(FarLike, &BareNow->Look);
+				const AirSheen::Tune& BareLook = BareNow->Look;
+				const FString BareWhen = ::UnitTable::OneLook() ? FString(TEXT("every month (the campaign's one look)"))
+					: BareFromMonth >= 0 ? FString::Printf(TEXT("from %d-%02d, olive drab before"), BareFromMonth / 12, BareFromMonth % 12 + 1) : FString(TEXT("never (Mustang.json names no natural metal scheme)"));
+				UE_LOG(LogTheater, Display, TEXT("Air battle: silver Mustang: on (the Battle rules card's Silver Mustang, or -TheaterAirMustangMetal): MustangBare.json on M_AirPaint, floor %.2f, glare guard %.2f, metal %.2f from %.2f (-TheaterAirMustangMetalInk=gain,floor,spec,metal,glare,graze,metalfrom); her marks satin, no metal; %s."),
+					BareLook.Floor, BareLook.Glare, BareLook.Metal, BareLook.MetalFrom, *BareWhen);
+			}
+			if (bFillInks)
+			{
+				// (every aircraft lit alike: the plain inks on M_AirPaint too, at nothing carried their own look)
+				UMaterialInstanceDynamic* const WornAir = PlaneWornInk ? AirInkOf(PlaneWornInk.Get(), nullptr) : nullptr;
+				PlaneInk = AirInkOf(FarLike, nullptr);
+				PlaneWornInk = WornAir;
+				bPlaneInksAir = true;
+				UE_LOG(LogTheater, Display, TEXT("Air battle: light from the sky and the cloud below on aircraft: on (the Battle rules card's row flySkyFill, or -TheaterAirSkyFill): every aircraft ink on M_AirPaint, strength %.2f, sky %.2f of the sun's, below %.2f of the light from below (its lamp dark, its light in the fill), sunlit side holds %.2f back, bare metal mirrors %.2f (-TheaterAirSkyFill=strength,sky,below,sunhold,mirror)."),
+					FillStrength, FillSkyShare, FillBelowShare, FillSunHold, FillMirror);
+			}
+		}
+	}
 	Effects = MakeUnique<FBattleEffects>();
 	// (the Battle rules card's rows that change the recipe, ShowRowsRead: each overlay laid over both kits, the air's and
 	// the ground's, so a burst or a gun drawn by either is drawn alike; none on, the recipe as it was)
@@ -1630,6 +1747,18 @@ bool AAirBattle::Open(const FString& Why)
 	OpenTroops(); // (release 2: the column under a raid on troops, where the sky has marks: AirBattleTroops.cpp)
 	HideTheTable();
 	LayDeckShade();
+	// (the rows flyB17Sheen, flyMustangMetal and flySkyFill: the B-17's glare guard and the fill's sunlit side follow the
+	// sun the key light was just aimed from, a stage battle's too; nothing with all three off, their inks then null)
+	SheenSunSet();
+	if (SheenInk && SheenNow)
+	{
+		const AirSheen::Tune& SheenLook = SheenNow->Look;
+		const FVector SheenUp = TowardSun().GetSafeNormal();
+		UE_LOG(LogTheater, Display, TEXT("Air battle: B-17 paint sheen: on (the Battle rules card's B-17 paint sheen, or -TheaterAirB17Sheen): M_AirPaint, gain %.2f, floor %.2f, specular %.2f, metal %.2f from %.2f, glare guard %.2f, grazing guard %.2f (-TheaterAirB17SheenInk=gain,floor,spec,metal,glare,graze,metalfrom); her sun %.0f deg up; her corners' shade %s; from %s."),
+			SheenLook.Gain, SheenLook.Floor, SheenLook.Spec, SheenLook.Metal, SheenLook.MetalFrom, SheenLook.Glare, SheenLook.Graze, FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(SheenUp.Z, -1.0, 1.0))),
+			SheenNow->NearShade.empty() ? TEXT("none") : State->PlaneShadeOn == 1 ? TEXT("her file's, as on her colour") : TEXT("off (the row flyPlaneShade is)"),
+			UTF8_TO_TCHAR(SheenNow->SourceSha256.substr(0, 12).c_str()));
+	}
 	LayDeckSheet();
 	LayCirrus();
 	LayRainShafts();
@@ -2625,7 +2754,9 @@ void AAirBattle::LightTheBattle()
 		const double Cloud = FMath::Clamp((WeatherBounce - 0.06) / 0.71, 0.0, 1.0);
 		const FLinearColor Low = bOverLand ? FLinearColor(0.80f, 0.84f, 0.74f) : FLinearColor(0.62f, 0.80f, 1.0f);
 		const FLinearColor Colour = FMath::Lerp(Low, FLinearColor(0.95f, 0.97f, 1.0f), static_cast<float>(Cloud));
-		const float Want = bNight ? 0.0f : UnderScale * static_cast<float>(0.23 + 0.62 * FMath::Max(0.0, WeatherBounce - 0.06));
+		// (the row flySkyFill: its light is in the fill, SkyFillSet below, so the lamp is dark: never both)
+		const bool bLampInFill = State.IsValid() && State->SkyFillOn == 1 && bPlaneInksAir;
+		const float Want = bNight || bLampInFill ? 0.0f : UnderScale * static_cast<float>(0.23 + 0.62 * FMath::Max(0.0, WeatherBounce - 0.06));
 		if (!FMath::IsNearlyEqual(Under->Intensity, Want, 0.005f))
 		{
 			Under->SetIntensity(Want);
@@ -2641,6 +2772,7 @@ void AAirBattle::LightTheBattle()
 				Want, Colour.R, Colour.G, Colour.B, bOverLand ? TEXT("land") : TEXT("sea or stage"), WeatherBounce);
 		}
 	}
+	SkyFillSet(UnderScale); // (the row flySkyFill: nothing with it off)
 }
 
 void AAirBattle::KeepTheTableHidden()
@@ -4647,6 +4779,141 @@ void AAirBattle::B17FineRead()
 	}
 }
 
+void AAirBattle::B17SheenRead()
+{
+	// The Battle rules card's "B-17 paint sheen" (FLandLive's rule "flyB17Sheen", AIR-SCENE.md item 101; with the Finer
+	// B-17): her paint's own finish a point, Content/Data/AirSkin/B17Fine-sheen.json (pass 2's Tools/make_air_skin.py
+	// --sheen-out; Battle/AirSheen), and her model file's own baked corner shade (B17Fine.json's "shade", the row
+	// flyPlaneShade's), read here once a run as the battle begins, before any shape is made, and kept with the launch
+	// word's numbers. With the row off nothing is read, nothing is said, no shape's key changes and every aircraft keeps
+	// the inks it had.
+	static AirSheen::Sheen SheenKept;
+	static bool bSheenKeptRead = false;
+	SheenNow = nullptr; // (an earlier battle's sheen never lingers)
+	SheenInk = nullptr;
+	SheenCopyInk = nullptr;
+	if (!State)
+	{
+		return;
+	}
+	State->B17SheenOn = 0;
+	if (!FLandLive::RuleNow(TEXT("flyB17Sheen")))
+	{
+		return;
+	}
+	if (State->B17FineOn != 1)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: B-17 paint sheen: on, but the Finer B-17 is off, so no B-17 wears it (it is her file's finish)."));
+		return;
+	}
+	if (!bSheenKeptRead)
+	{
+		// (her file's points: the sheen file is one a point of them, and so is her baked shade)
+		constexpr size_t NearPoints = 143899, FarPoints = 15534;
+		TArray<uint8> Bytes;
+		if (!FFileHelper::LoadFileToArray(Bytes, *(FPaths::ProjectContentDir() / TEXT("Data/AirSkin/B17Fine-sheen.json"))))
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Air battle: B-17 paint sheen: Content/Data/AirSkin/B17Fine-sheen.json could not be read, so her paint stays matt."));
+			return;
+		}
+		std::string Why;
+		if (!AirSheen::Read(std::string(reinterpret_cast<const char*>(Bytes.GetData()), static_cast<size_t>(Bytes.Num())), NearPoints, FarPoints, SheenKept, Why))
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Air battle: B-17 paint sheen: Content/Data/AirSkin/B17Fine-sheen.json does not read (%s), so her paint stays matt."), UTF8_TO_TCHAR(Why.c_str()));
+			return;
+		}
+		// (her corner shade, so that a nook's sheen is shallower: only with the row flyPlaneShade on, which lays the
+		// same shade on her colour; a file without it, or that row off, keeps every corner's whole light)
+		SheenKept.NearShade.clear();
+		SheenKept.FarShade.clear();
+		TArray<uint8> ModelBytes;
+		if (FFileHelper::LoadFileToArray(ModelBytes, *(FPaths::ProjectContentDir() / TEXT("Models") / (AirParts::Wide(AirShow::FileOf("B17", true)) + TEXT(".json")))))
+		{
+			std::string ShadeWhy;
+			if (!AirSheen::ReadShade(std::string(reinterpret_cast<const char*>(ModelBytes.GetData()), static_cast<size_t>(ModelBytes.Num())), NearPoints, FarPoints, SheenKept.NearShade, SheenKept.FarShade, ShadeWhy))
+			{
+				SheenKept.NearShade.clear();
+				SheenKept.FarShade.clear();
+				UE_LOG(LogTheater, Display, TEXT("Air battle: B-17 paint sheen: her file's corner shade does not read (%s): her sheen is laid as deep in her corners as in the open."), UTF8_TO_TCHAR(ShadeWhy.c_str()));
+			}
+		}
+		// (the material's numbers, for stills without a rebuild: -TheaterAirB17SheenInk=gain,floor,spec,metal,glare,graze,
+		// metalfrom, each optional; read once with the file, so the kept sheen is never written again once a shape holds it)
+		FString Asked;
+		if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirB17SheenInk="), Asked, false))
+		{
+			if (!AirSheen::ParseTune(std::string(TCHAR_TO_UTF8(*Asked)), SheenKept.Look, Why))
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Air battle: B-17 paint sheen: -TheaterAirB17SheenInk=%s: %s."), *Asked, UTF8_TO_TCHAR(Why.c_str()));
+			}
+		}
+		bSheenKeptRead = true;
+	}
+	SheenNow = &SheenKept;
+	State->B17SheenOn = 1;
+}
+
+void AAirBattle::MustangMetalRead()
+{
+	// The Battle rules card's "Silver Mustang" (FLandLive's rule "flyMustangMetal", AIR-SCENE.md item 101). Brian, 27
+	// November: "shouldnt the p-51 mustangs be silver with black paint?", then "it should be shiny silver", "metalic".
+	// Her file, Content/Models/MustangBare.json (Tools/mustang_bare.py from the air rules thread's issue-13 file, the art
+	// director's pick: E0E3E5 at roughness 0.28; her corner shade baked by Tools/plane_shade.py as every aircraft's),
+	// is kept beside Mustang.json so that the row off draws every Mustang as before. Read once a run and kept. From
+	// when she flies bare: her own file's "natural metal, black bands" scheme (the historian's April 1944); with the
+	// campaign's one look on, every month (unit-table.json's one_look: Brian named her coat himself).
+	static AirSheen::OwnFinish BareKept;
+	static int32 BareFromKept = -1;
+	static bool bBareKeptRead = false;
+	BareNow = nullptr; // (an earlier battle's never lingers)
+	BareInk = nullptr;
+	BareCopyInk = nullptr;
+	if (!State)
+	{
+		return;
+	}
+	State->MustangMetalOn = 0;
+	if (!FLandLive::RuleNow(TEXT("flyMustangMetal")))
+	{
+		return;
+	}
+	if (!bBareKeptRead)
+	{
+		TArray<uint8> Bytes;
+		if (!FFileHelper::LoadFileToArray(Bytes, *(FPaths::ProjectContentDir() / TEXT("Models/MustangBare.json"))))
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Air battle: silver Mustang: Content/Models/MustangBare.json could not be read, so every Mustang flies as before."));
+			return;
+		}
+		std::string Why;
+		if (!AirSheen::ReadOwn(std::string(reinterpret_cast<const char*>(Bytes.GetData()), static_cast<size_t>(Bytes.Num())), BareKept, Why))
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Air battle: silver Mustang: Content/Models/MustangBare.json does not read (%s), so every Mustang flies as before."), UTF8_TO_TCHAR(Why.c_str()));
+			return;
+		}
+		TArray<uint8> DatedBytes;
+		if (FFileHelper::LoadFileToArray(DatedBytes, *(FPaths::ProjectContentDir() / TEXT("Models/Mustang.json"))))
+		{
+			BareFromKept = AirSheen::BareFromMonth(std::string(reinterpret_cast<const char*>(DatedBytes.GetData()), static_cast<size_t>(DatedBytes.Num())));
+		}
+		// (the material's numbers, for stills without a rebuild: -TheaterAirMustangMetalInk=gain,floor,spec,metal,glare,
+		// graze,metalfrom, each optional, over her own (a floor of 0.25, no glare guard); 0.32 is the art director's
+		// fall-back floor if the Mac shows sparkle)
+		FString Asked;
+		if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirMustangMetalInk="), Asked, false))
+		{
+			if (!AirSheen::ParseTune(std::string(TCHAR_TO_UTF8(*Asked)), BareKept.Look, Why))
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Air battle: silver Mustang: -TheaterAirMustangMetalInk=%s: %s."), *Asked, UTF8_TO_TCHAR(Why.c_str()));
+			}
+		}
+		bBareKeptRead = true;
+	}
+	BareFromMonth = BareFromKept;
+	BareNow = &BareKept;
+	State->MustangMetalOn = 1;
+}
+
 // The timing eye's word, read once: 0 none, 1 "box", 2 "far", 3 "both" (TimeEyeAim; and RealPaceRead, for the timing
 // eye's run keeps x1 at real time).
 static int32 TimeEyeAsked()
@@ -4844,6 +5111,102 @@ bool AAirBattle::PropBlurOn()
 	return State->PropBlurOn == 1;
 }
 
+UMaterialInterface* AAirBattle::InkFor(const FString& Shape, bool bCopies) const
+{
+	// (a shape made with her sheen carries her finish in its first texture coordinate, on her own ink; the silver
+	// Mustang's the same; every other the ink it always had: SkinInk on her own mesh, PlaneInk on her far copies)
+	if (SheenInk && Shape.Contains(TEXT("|sheen")))
+	{
+		return bCopies ? SheenCopyInk.Get() : SheenInk.Get();
+	}
+	if (BareInk && Shape.StartsWith(TEXT("MustangBare:")))
+	{
+		return bCopies ? BareCopyInk.Get() : BareInk.Get();
+	}
+	return bCopies ? PlaneInk.Get() : SkinInk();
+}
+
+TArray<UMaterialInstanceDynamic*> AAirBattle::AirInks() const
+{
+	TArray<UMaterialInstanceDynamic*> Out;
+	for (UMaterialInstanceDynamic* Each : { SheenInk.Get(), SheenCopyInk.Get(), BareInk.Get(), BareCopyInk.Get() })
+	{
+		if (Each)
+		{
+			Out.Add(Each);
+		}
+	}
+	if (bPlaneInksAir)
+	{
+		for (UMaterialInstanceDynamic* Each : { PlaneInk.Get(), PlaneWornInk.Get() })
+		{
+			if (Each)
+			{
+				Out.Add(Each);
+			}
+		}
+	}
+	return Out;
+}
+
+void AAirBattle::SheenSunSet()
+{
+	const TArray<UMaterialInstanceDynamic*> Inks = AirInks();
+	if (Inks.Num() == 0)
+	{
+		return;
+	}
+	// (the way to the sun as the deck's shade takes it, without its floor: the guard's "low" reads its height; the fill's
+	// alpha, the share it holds back on a face square to the sun, with the row flySkyFill on)
+	const FVector Sun = TowardSun().GetSafeNormal();
+	const float Hold = State.IsValid() && State->SkyFillOn == 1 ? static_cast<float>(FillSunHold) : 0.0f;
+	for (UMaterialInstanceDynamic* Ink : Inks)
+	{
+		Ink->SetVectorParameterValue(TEXT("SheenSun"), FLinearColor(static_cast<float>(Sun.X), static_cast<float>(Sun.Y), static_cast<float>(Sun.Z), 0.0f));
+		Ink->SetVectorParameterValue(TEXT("FillSun"), FLinearColor(static_cast<float>(Sun.X), static_cast<float>(Sun.Y), static_cast<float>(Sun.Z), Hold));
+	}
+}
+
+void AAirBattle::SkyFillSet(double UnderScale)
+{
+	// The row "flySkyFill" (AIR-SCENE.md item 102): the light of the two halves of the world round her, the sky above
+	// and the deck, sea or ground below, as the day's light where the eye is has them (WeatherAt), on every aircraft ink
+	// (AirSheen::FillOf); set only when it has moved enough to see.
+	if (!State.IsValid() || State->SkyFillOn != 1 || !bPlaneInksAir)
+	{
+		return;
+	}
+	const bool bNight = State->Board.bNight;
+	const bool bOverLand = State->Board.StageKey.empty() && !State->Board.Land.empty();
+	AirSheen::FillTune FillNow;
+	FillNow.Strength = FillStrength;
+	FillNow.Sky = FillSkyShare;
+	FillNow.Below = FillBelowShare;
+	FillNow.SunHold = FillSunHold;
+	FillNow.Mirror = FillMirror;
+	AirSheen::Rgb Above, Under;
+	AirSheen::FillOf(7.0, WeatherSky, UnderScale * AirSheen::UnderOf(WeatherBounce, bNight), WeatherBounce, bNight, bOverLand, FillNow, Above, Under);
+	const FLinearColor SkyNow(static_cast<float>(Above.R), static_cast<float>(Above.G), static_cast<float>(Above.B), 0.0f);
+	const FLinearColor BelowNow(static_cast<float>(Under.R), static_cast<float>(Under.G), static_cast<float>(Under.B), 0.0f);
+	if (SkyNow.Equals(FillSkyWas, 0.002f) && BelowNow.Equals(FillBelowWas, 0.002f))
+	{
+		return;
+	}
+	FillSkyWas = SkyNow;
+	FillBelowWas = BelowNow;
+	for (UMaterialInstanceDynamic* Ink : AirInks())
+	{
+		Ink->SetVectorParameterValue(TEXT("FillSky"), SkyNow);
+		Ink->SetVectorParameterValue(TEXT("FillBelow"), BelowNow);
+	}
+	if (FillLogged < 0.0f || FMath::Abs(BelowNow.G - FillLogged) > 0.02f)
+	{
+		FillLogged = BelowNow.G;
+		UE_LOG(LogTheater, Display, TEXT("Air battle: light from the sky and the cloud below on aircraft: sky (%.3f,%.3f,%.3f), below (%.3f,%.3f,%.3f), over %s (the view down %.2f bright, the sky %.2f of a clear day's)."),
+			SkyNow.R, SkyNow.G, SkyNow.B, BelowNow.R, BelowNow.G, BelowNow.B, bOverLand ? TEXT("land") : TEXT("sea or stage"), WeatherBounce, WeatherSky);
+	}
+}
+
 FString AAirBattle::ModelFor(const FString& Model, const FString& Nation, bool bFighter) const
 {
 	// The battle's model names (the unit table's, and the carrier aircraft's), as the miniature kit knows them: a
@@ -4865,13 +5228,18 @@ FString AAirBattle::ModelFor(const FString& Model, const FString& Nation, bool b
 	// for the run (AirParts::Shapes, the miniature kit's, the earned colours', the nose-art panels') is the newer one's;
 	// with the row off, the name and every one of them is what it always was)
 	const bool bFine = State && State->B17FineOn == 1;
-	const FString Asked = Model + TEXT("|") + Nation + (bFighter ? TEXT("|f") : TEXT("|b")) + (bFine ? TEXT("|fine") : TEXT(""));
+	// (and its "Silver Mustang": every Mustang drawn from MustangBare.json, her bare metal file, the same way, from the
+	// month her file's natural metal scheme stands (with the campaign's one look, every month); with the row off, her
+	// file not read, or before that month, the name is what it always was)
+	const bool bBare = State && State->MustangMetalOn == 1 && BareNow && (::UnitTable::OneLook() || (BareFromMonth >= 0 && ::UnitTable::Month() >= BareFromMonth));
+	const FString Asked = Model + TEXT("|") + Nation + (bFighter ? TEXT("|f") : TEXT("|b")) + (bFine ? TEXT("|fine") : TEXT("")) + (bBare ? TEXT("|bare") : TEXT(""));
 	if (const FString* Answered = Found.Find(Asked))
 	{
 		return *Answered;
 	}
 	const FString* Named = Known.Find(Model);
-	const FString Name = bFine ? AirParts::Wide(AirShow::FileOf(AirParts::Narrow(Named ? *Named : Model), true)) : Named ? *Named : Model;
+	const FString Filed = bFine ? AirParts::Wide(AirShow::FileOf(AirParts::Narrow(Named ? *Named : Model), true)) : Named ? *Named : Model;
+	const FString Name = bBare && Filed == TEXT("Mustang") ? FString(TEXT("MustangBare")) : Filed;
 	FMiniatureMesh Probe;
 	const FString Out = !Name.IsEmpty() && Probe.Vehicle(Name + TEXT(":") + Nation, FVector::ZeroVector, 1.0, 0.0, false)
 		? Name + TEXT(":") + Nation : (bFighter ? TEXT("Fighter:") : TEXT("Bomber:")) + Nation;
@@ -4889,6 +5257,10 @@ namespace AirParts
 		TArray<int32> Triangles;
 		TArray<FVector> Normals;
 		TArray<FColor> Colors;
+		/** Her own finish a point, carried in the mesh's first texture coordinate (the rows "flyB17Sheen" and
+		 * "flyMustangMetal": Battle/AirSheen's Carry, U her roughness below 0.9, V her metal); empty for every other shape
+		 * and with the rows off. Drawn only where it is one a point (UvOf). */
+		TArray<FVector2D> Sheen;
 		/** Its airscrews, their blades taken out of the shape to turn as discs of their own (in the shape's frame). */
 		struct FScrewAt
 		{
@@ -4910,6 +5282,7 @@ namespace AirParts
 			TArray<FVector> Points, Normals;
 			TArray<int32> Triangles;
 			TArray<FColor> Colors;
+			TArray<FVector2D> Sheen;
 			FVector Pivot = FVector::ZeroVector, Axis = FVector::ForwardVector;
 			double Most = 85.0;
 		};
@@ -4945,6 +5318,39 @@ namespace AirParts
 		Fresh.Normals = Made.Normals;
 		Fresh.Colors = Made.Colors;
 		return Fresh;
+	}
+
+	/**
+	 * An aircraft's own finish onto a shape just made from her file (the rows "flyB17Sheen" and "flyMustangMetal"): the
+	 * shape's point K is her file's point K (the miniature kit lays one point a file point, in order, her markings after
+	 * them), so point K takes Own's gloss and metal at K, its sheen shallower by the light her corner keeps (Shade, her
+	 * file's baked shade, at the row flyPlaneShade's strength: AirLooks::ShadeKept; with that row off, or no shade, all of
+	 * it), and each point past her file's (her marks) Marks. Her colour is never touched here: the miniatures darken it
+	 * once by the same shade (one ink a plane, no double darkening). Nothing unless Own is of one size and the shape holds
+	 * at least as many points.
+	 */
+	static void SheenOnto(FShape& Shape, const AirSheen::Level& Own, const std::vector<float>& Shade, double ShadeStrength, const AirSheen::Carried& Marks)
+	{
+		const size_t Count = Own.Count();
+		if (Count == 0 || Own.Metal.size() != Count || Shape.Points.Num() < static_cast<int32>(Count))
+		{
+			return;
+		}
+		const bool bShaded = ShadeStrength > 0.0 && Shade.size() == Count;
+		Shape.Sheen.SetNum(Shape.Points.Num());
+		for (int32 K = 0; K < Shape.Points.Num(); ++K)
+		{
+			const size_t At = static_cast<size_t>(K);
+			const AirSheen::Carried C = At < Count ? AirSheen::Carry(Own.Gloss[At], Own.Metal[At], bShaded ? AirLooks::ShadeKept(Shade[At], ShadeStrength) : 1.0) : Marks;
+			Shape.Sheen[K] = FVector2D(C.U, C.V);
+		}
+	}
+
+	/** A shape's first texture coordinate as drawn: its sheen where it is one a point, else none (as every shape had). */
+	static const TArray<FVector2D>& UvOf(const TArray<FVector2D>& Carried, int32 Points)
+	{
+		static const TArray<FVector2D> None;
+		return Carried.Num() == Points && Points > 0 ? Carried : None;
 	}
 
 	/**
@@ -5607,6 +6013,11 @@ namespace AirParts
 					Into.Points.Add(Shape.Points[Corner]);
 					Into.Normals.Add(Shape.Normals.IsValidIndex(Corner) ? Shape.Normals[Corner] : FVector::UpVector);
 					Into.Colors.Add(Shape.Colors.IsValidIndex(Corner) ? Shape.Colors[Corner] : FColor::White);
+					// (her own finish with them, the rows flyB17Sheen and flyMustangMetal: none for every other shape)
+					if (Shape.Sheen.Num() == Shape.Points.Num())
+					{
+						Into.Sheen.Add(Shape.Sheen[Corner]);
+					}
 				}
 				Into.Triangles.Add(*Was);
 			}
@@ -5886,7 +6297,8 @@ namespace AirParts
 			Tangents[Corner] = FVector3f::CrossProduct(Across, Normal).GetSafeNormal(1e-6f, FVector3f::ForwardVector);
 			Signs[Corner] = 1.0f;
 			Colours[Corner] = FVector4f(FLinearColor(Shape.Colors[I]));
-			Uvs.Set(Corner, 0, FVector2f::ZeroVector);
+			// (her own finish, the rows flyB17Sheen and flyMustangMetal: zero for every other shape, as before)
+			Uvs.Set(Corner, 0, Shape.Sheen.Num() == Count ? FVector2f(static_cast<float>(Shape.Sheen[I].X), static_cast<float>(Shape.Sheen[I].Y)) : FVector2f::ZeroVector);
 			Corners[I] = Corner;
 		}
 		int32 Laid = 0;
@@ -5989,8 +6401,20 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	const bool bShade = State && State->PlaneShadeOn == 1;
 	const FString KeyBefore = (bStandIn ? FString::Printf(TEXT("%s@%.1f|%s"), *Name, Span, *Model) : Name) + (Scheme > 0 ? FString::Printf(TEXT("|scheme%d"), Scheme) : FString())
 		+ (bTorpedo ? TEXT("|torpedo") : TEXT("")) + (bBlur ? TEXT("|blur") : TEXT("")) + (bScrews ? TEXT("|screws") : TEXT(""));
-	const FString ShapeKey = KeyBefore + (bSoft ? TEXT("|soft") : TEXT("")) + (bFit ? TEXT("|fit") : TEXT(""))
+	// (and with the Battle rules card's "B-17 paint sheen" on, the finer B-17 a shape of her own, her paint's own finish in
+	// its first texture coordinate (SheenOnto): read as the battle began (B17SheenRead); off, the key is what it was. Its
+	// "Silver Mustang": a Mustang drawn from her bare metal file (ModelFor's name) carries that file's own finish the
+	// same way; its name is already its own, so no key is added)
+	const bool bSheen = State && State->B17SheenOn == 1 && SheenNow && Name.StartsWith(AirParts::Wide(AirShow::FileOf("B17", true)) + TEXT(":"));
+	const bool bBare = State && State->MustangMetalOn == 1 && BareNow && Name.StartsWith(TEXT("MustangBare:"));
+	FString ShapeKey = KeyBefore + (bSoft ? TEXT("|soft") : TEXT("")) + (bFit ? TEXT("|fit") : TEXT(""))
 		+ (bShade ? FString::Printf(TEXT("|shade%d"), FMath::RoundToInt(State->PlaneShadeStrength * 100.0)) : FString());
+	if (bSheen)
+	{
+		ShapeKey += TEXT("|sheen");
+	}
+	// (her corners' light for her sheen: the same baked shade the miniatures lay on her colour, at the same strength)
+	const double SheenShadeBy = bShade ? State->PlaneShadeStrength : 0.0;
 	TMap<FString, AirParts::FShape>& Shapes = AirParts::Shapes();
 	if (!Shapes.Contains(ShapeKey))
 	{
@@ -6020,6 +6444,18 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 			const double Across = FMath::Max(1.0, Box.GetSize().Y);
 			const double Fit = bStandIn ? Span * UnitsPerMetre / Across : 1.0;
 			Near = AirParts::ShapeOf(Made, Middle, Fit);
+			// (her own finish, before her bay is lifted out, so that its doors and load carry it too: the B-17's sheen,
+			// her marks in her coat's finish; the silver Mustang's bare metal, her marks satin with no metal)
+			const AirSheen::Carried SheenMarks = bSheen ? AirSheen::Carry(SheenNow->CoatGloss, SheenNow->CoatMetal, 1.0)
+				: bBare ? AirSheen::Carry(BareNow->MarkGloss, BareNow->MarkMetal, 1.0) : AirSheen::Carried();
+			if (bSheen)
+			{
+				AirParts::SheenOnto(Near, SheenNow->Near, SheenNow->NearShade, SheenShadeBy, SheenMarks);
+			}
+			else if (bBare)
+			{
+				AirParts::SheenOnto(Near, BareNow->Near, BareNow->NearShade, SheenShadeBy, SheenMarks);
+			}
 			FString Kind, Whose;
 			Name.Split(TEXT(":"), &Kind, &Whose);
 			if (DiscInk)
@@ -6051,6 +6487,14 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 				// (about the same middle and the same size as the near shape's, so that the change from one to the
 				// other does not jump)
 				AirParts::FShape Away = AirParts::ShapeOf(Far, Middle, Fit);
+				if (bSheen)
+				{
+					AirParts::SheenOnto(Away, SheenNow->Far, SheenNow->FarShade, SheenShadeBy, SheenMarks);
+				}
+				else if (bBare)
+				{
+					AirParts::SheenOnto(Away, BareNow->Far, BareNow->FarShade, SheenShadeBy, SheenMarks);
+				}
 				if (bNavy)
 				{
 					AirParts::Recoat(Away.Colors, FMiniatureMesh::VehicleColour(Nation).ToFColor(true), Navy);
@@ -6166,8 +6610,8 @@ UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model,
 	Mesh->RegisterComponent();
 	if (First && First->Points.Num() > 0)
 	{
-		Mesh->CreateMeshSection(0, First->Points, First->Triangles, First->Normals, TArray<FVector2D>(), First->Colors, TArray<FProcMeshTangent>(), false);
-		Mesh->SetMaterial(0, SkinInk());
+		Mesh->CreateMeshSection(0, First->Points, First->Triangles, First->Normals, AirParts::UvOf(First->Sheen, First->Points.Num()), First->Colors, TArray<FProcMeshTangent>(), false);
+		Mesh->SetMaterial(0, InkFor(ShapeKey, false));
 	}
 	Planes.Add(Key, Mesh);
 	FPlaneMade Made;
@@ -6197,20 +6641,20 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 		{
 			return;
 		}
-		Mesh->CreateMeshSection(1, Near->Points, Near->Triangles, Near->Normals, TArray<FVector2D>(), Near->Colors, TArray<FProcMeshTangent>(), false);
-		Mesh->SetMaterial(1, SkinInk());
+		Mesh->CreateMeshSection(1, Near->Points, Near->Triangles, Near->Normals, AirParts::UvOf(Near->Sheen, Near->Points.Num()), Near->Colors, TArray<FProcMeshTangent>(), false);
+		Mesh->SetMaterial(1, InkFor(Made->Shape, false));
 		Made->bNearMade = true;
 		// (its bay: the two doors, sections 2 and 3, turned by Draw as the flight core opens them; the racked load, 4)
 		for (int32 K = 0; K < Near->Doors.Num(); ++K)
 		{
 			const AirParts::FShape::FPiece& Door = Near->Doors[K];
-			Mesh->CreateMeshSection(2 + K, Door.Points, Door.Triangles, Door.Normals, TArray<FVector2D>(), Door.Colors, TArray<FProcMeshTangent>(), false);
-			Mesh->SetMaterial(2 + K, SkinInk());
+			Mesh->CreateMeshSection(2 + K, Door.Points, Door.Triangles, Door.Normals, AirParts::UvOf(Door.Sheen, Door.Points.Num()), Door.Colors, TArray<FProcMeshTangent>(), false);
+			Mesh->SetMaterial(2 + K, InkFor(Made->Shape, false));
 		}
 		if (Near->Doors.Num() == 2 && Near->Racked.Triangles.Num() > 0)
 		{
-			Mesh->CreateMeshSection(4, Near->Racked.Points, Near->Racked.Triangles, Near->Racked.Normals, TArray<FVector2D>(), Near->Racked.Colors, TArray<FProcMeshTangent>(), false);
-			Mesh->SetMaterial(4, SkinInk());
+			Mesh->CreateMeshSection(4, Near->Racked.Points, Near->Racked.Triangles, Near->Racked.Normals, AirParts::UvOf(Near->Racked.Sheen, Near->Racked.Points.Num()), Near->Racked.Colors, TArray<FProcMeshTangent>(), false);
+			Mesh->SetMaterial(4, InkFor(Made->Shape, false));
 		}
 		Made->bBay = Near->Doors.Num() == 2;
 		Made->BayShown = 0.0;
@@ -6526,7 +6970,8 @@ UStaticMesh* AAirBattle::PlaneStill(const FString& Shape, bool bLight)
 	}
 	const AirParts::FShape* From = bLight ? AirParts::LightOf(Shape) : AirParts::Shapes().Find(Key);
 	// (the far one with its airscrews' haze, the row "flyPropSpin" on: ScrewHazeInk is null with it off)
-	UStaticMesh* Made = From ? AirParts::StillOf(this, *From, PlaneInk, bLight ? nullptr : ScrewHazeInk()) : nullptr;
+	// (her own finish's ink for the far one, the rows flyB17Sheen and flyMustangMetal: InkFor; PlaneInk for every other)
+	UStaticMesh* Made = From ? AirParts::StillOf(this, *From, bLight ? PlaneInk.Get() : InkFor(Shape, true), bLight ? nullptr : ScrewHazeInk()) : nullptr;
 	// (null kept too: a shape with no mesh is drawn on its own mesh, and not tried again)
 	PlaneStills.Add(Key, Made);
 	return Made;
@@ -6733,6 +7178,15 @@ void AAirBattle::WarmUp()
 	if (PlaneInk)
 	{
 		Quad(TEXT("AirWarmPlane"), PlaneInk.Get(), false, true);
+	}
+	// (the rows flyB17Sheen and flyMustangMetal: M_AirPaint's shaders made before the eye meets her; null with them off)
+	if (SheenInk)
+	{
+		Quad(TEXT("AirWarmSheen"), SheenInk.Get(), true, true);
+	}
+	if (BareInk)
+	{
+		Quad(TEXT("AirWarmBare"), BareInk.Get(), true, true);
 	}
 }
 
@@ -7009,7 +7463,7 @@ void AAirBattle::Draw(double Real)
 				Still = PlaneStill(Lit->Shape, false);
 			}
 			const FString CopiesKey = Lit->Shape + (bLight ? TEXT("|light") : TEXT("|far")) + (Lit->bShadow ? TEXT("|shadow") : TEXT("|plain"));
-			if (FPlaneCopies* Group = Still ? CopiesFor(CopiesKey, Lit->bShadow, Still, PlaneInk) : nullptr)
+			if (FPlaneCopies* Group = Still ? CopiesFor(CopiesKey, Lit->bShadow, Still, bLight ? PlaneInk.Get() : InkFor(Lit->Shape, true)) : nullptr)
 			{
 				if (!Lit->bCopy)
 				{
