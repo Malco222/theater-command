@@ -1723,11 +1723,14 @@ export class Drill {
   // ---- When the leader falls (Drill.leaders): its helpers stand just above falls(), below this line ----
   private falls(sq: Squad): void {
     const u = sq.u, t = this.b.t;
+    // (armoured infantry and a block's cars: a view of their block, which stands behind or round it; HITS-3)
+    const own = sq.of !== undefined ? (Object.getPrototypeOf(u) as LandUnit) : u;
     for (const m of sq.men) {
       if (m.j !== undefined || m.fell !== undefined || m.k < u.figures) continue; // (the rest of a section: thin)
       if (u.state === 'withdrawn' || (u.state === 'gone' && u.figures > 0)) continue;
-      // Men of a block that ran off the field did not fall: they went with it (no round, no body).
-      if (u.state === 'gone' && (u.y < 0 || u.y > this.b.field.h)) continue;
+      // Men of a block that ran off the field did not fall: they went with it (no round, no body). Armoured infantry
+      // riding behind their tanks are still inside the edge as their block passes it: they went with it too (HITS-3).
+      if (u.state === 'gone' && (own.y < 0 || own.y > this.b.field.h)) continue;
       const key = u.id + ':' + m.k, by = this.byOf.get(key), shell = this.shellKills.delete(key);
       this.byOf.delete(key);
       m.fell = t; m.v = 0; m.aim = undefined; m.hidden = undefined;
@@ -1744,6 +1747,13 @@ export class Drill {
       if (!shell && by !== undefined) this.killRound(this.b.unit(by), sq, m);
       // (a block's armoured car or AA vehicle: to the enemy owed most for its harm, a shell from tanks or guns)
       else if (!shell && sq.esc) { const st = this.strikerOf(u); if (st) this.killRound(st, sq, m, st.kind === 'arm' || (st.kind === 'art' && st.team !== 'mg' && st.team !== 'snp') ? [m.x, m.y] : undefined); }
+      // (armoured infantry's key men, HITS-2: the rules book what struck their block under its tanks' numbers, never these
+      // men's, so his round comes from the enemy owed most for its harm: a gun's shell, an enemy tank's shell at a man on
+      // his feet and her machine guns at one riding in his carrier, else small arms)
+      else if (!shell && sq.of !== undefined) {
+        const st = this.strikerOf(u), guns = !!st && st.kind === 'art' && st.team !== 'mg' && st.team !== 'snp';
+        if (st) this.killRound(st, sq, m, guns || (st.kind === 'arm' && !CARRIED.has(m.pose)) ? [m.x, m.y] : undefined);
+      }
       m.pose = 'down';
       m.spot = [m.x, m.y];
       if (this.b.bearers && !sq.esc) this.hurt(sq, m);
@@ -1937,8 +1947,8 @@ export class Drill {
   }
 
   private thin(sq: Squad): void {
-    const u = sq.u, b = this.b;
-    if (u.state === 'withdrawn' || (u.state === 'gone' && (u.figures > 0 || u.y < 0 || u.y > b.field.h))) return;
+    const u = sq.u, b = this.b, own = sq.of !== undefined ? (Object.getPrototypeOf(u) as LandUnit) : u; // (armoured infantry: their block's place, HITS-3)
+    if (u.state === 'withdrawn' || (u.state === 'gone' && (u.figures > 0 || own.y < 0 || own.y > b.field.h))) return;
     const want = u.str <= 0 ? 0 : Math.ceil((sq.m0 * u.str) / Math.max(1e-9, u.str0) - 1e-9);
     let up = 0;
     for (const m of sq.men) if (this.stands(sq, m) || (m.j !== undefined && m.fell === undefined)) up++;
