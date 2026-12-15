@@ -509,6 +509,7 @@ namespace LandField
 		int Damaged = 0;
 		bool bChurch = false;
 		int Farmsteads = 0;
+		int Bridges = 0;          // the rules' bridges drawn as bridges (on trial "rivers")
 		int Poles = 0;            // the steppe's telegraph poles
 		double RailKm = 0.0;      // and its railway, laid
 		size_t NearTris = 0, FarTris = 0, BuiltTris = 0, RingTris = 0;
@@ -530,6 +531,10 @@ namespace LandField
 		/** The drawn surface's height alone (At's Z), and what is drawn there when asked (At's What), without At's
 		 * normal and effects word: a fifth of its cost, for the camera's many questions a frame. Any thread. */
 		double HeightAt(double X, double Y, Drawn* OutWhat = nullptr) const;
+		/** How deep a man standing at a place stands in the river (on trial "rivers": 0 out of the water and on a bridge's
+		 * deck, to 0.95 m from 5 m in from its edge, smoothly; always 0 off), metres: the men's ground is this much under
+		 * At's, so a man wading is drawn to his waist in the water. Any thread. */
+		double WadeDepth(double X, double Y) const;
 		/** The near ground's normal at a place as its mesh is lit there (its points' normals mixed across the triangle
 		 * the place is in): for what is laid flat on it, a shell hole's thrown soil, a track's strip, to be lit alike.
 		 * Under a bank or a house the ground's own, not theirs. Any thread. */

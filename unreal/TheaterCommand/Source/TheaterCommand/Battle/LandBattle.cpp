@@ -3950,7 +3950,9 @@ void ALandBattle::MakeMen()
 	{
 		const LandField::Surface Under = FieldPtr->At(X, Y);
 		LandMen::Ground Out;
-		Out.Height = static_cast<float>(Under.Z);
+		// (on trial "rivers", the land playtest's GROUND-6: a man in the river stands in it to his waist, the water's
+		// drawn face over his legs; LandField's WadeDepth, always 0 off)
+		Out.Height = static_cast<float>(Under.Z - FieldPtr->WadeDepth(X, Y));
 		double Top = 0.0;
 		// (inside a dug hole's cut the ground is gone: he stands in its bowl, under the ground's height)
 		if (HolesPtr->TopAt(X, Y, Top) && (Top > Under.Z || HolesPtr->InCut(X, Y)))
