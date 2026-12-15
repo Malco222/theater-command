@@ -1117,6 +1117,16 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	float Hold = 0.5f;
 	FParse::Value(FCommandLine::Get(), TEXT("TheaterAirBattleRideHold="), Hold);
 	RideHold = FMath::Clamp(static_cast<double>(Hold), 0.5, 300.0);
+	// (release 2, the crew radio's listening run: "-TheaterAirRadioListenFrom=600 -TheaterAirRadioListenTill=830
+	// -TheaterAirRadioListenDir=<folder>", air seconds)
+	float ListenAirFrom = -1.0f, ListenAirTill = -1.0f;
+	FParse::Value(FCommandLine::Get(), TEXT("TheaterAirRadioListenFrom="), ListenAirFrom);
+	FParse::Value(FCommandLine::Get(), TEXT("TheaterAirRadioListenTill="), ListenAirTill);
+	ListenFolder.Empty();
+	FParse::Value(FCommandLine::Get(), TEXT("TheaterAirRadioListenDir="), ListenFolder);
+	ListenFrom = static_cast<double>(ListenAirFrom);
+	ListenTill = static_cast<double>(ListenAirTill);
+	bListening = bListenDone = false;
 	const FString File = FPaths::ProjectContentDir() / TEXT("Data/AirBattles") / Key + TEXT(".json");
 	FString Text;
 	if (!FFileHelper::LoadFileToString(Text, *File))
@@ -4403,6 +4413,10 @@ void AAirBattle::Tick(float DeltaSeconds)
 	if (S.Radio)
 	{
 		RadioTick(Real);
+		if (ListenTill > ListenFrom && ListenFrom >= 0.0 && !ListenFolder.IsEmpty() && !bListenDone)
+		{
+			ListenTick();
+		}
 	}
 	PlayEffects();
 	S.Desk.Struck(S.Show.Marks(), S.Show.MarksCut()); // (release 2: a raid on troops' column as drawn struck, for its words; returns at once on any other raid)
@@ -9968,6 +9982,11 @@ void AAirBattle::RadioTick(double Real)
 	const float Level = static_cast<float>(AirParts::MixNumber(Mix, TEXT("air.radio.gain"), 1.0)) * MasterGain;
 	for (const AirRadio::Say& Line : Said)
 	{
+		if (bListening)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Crew radio: air %.2f, aircraft %d, %s (%s, level %.2f): \"%s\""), Line.Air, Line.Plane,
+				*AirParts::Wide(Line.Seat), *AirParts::Wide(Line.Cue), Line.Gain, *AirParts::Wide(Line.Text));
+		}
 		USoundBase* Played = RadioOf(AirParts::Wide(Line.Take));
 		if (!Played)
 		{
@@ -9982,6 +10001,53 @@ void AAirBattle::RadioTick(double Real)
 	if (RadioVoice.IsValid())
 	{
 		RadioVoice->SetVolumeMultiplier(FMath::Max(0.0f, static_cast<float>(S.Radio->Gain()) * Level));
+	}
+}
+
+void AAirBattle::ListenTick()
+{
+	FAirBattleState& S = *State;
+	const double Air = S.Show.AirNow();
+	// (the first box: the raiders' first group of level bombers, as air_radio_test takes it; whoever leads its run now)
+	int Box = -1;
+	for (const auto& Pair : S.Show.Groups())
+	{
+		const AirShow::Group& G = Pair.second;
+		if (!G.bFighter && G.Side == 0 && G.Strike != "dive" && G.Strike != "torpedo")
+		{
+			Box = G.Id;
+			break;
+		}
+	}
+	const int Lead = Box >= 0 ? S.Show.RunLead(Box) : -1;
+	if (Air >= ListenFrom - 20.0 && Lead >= 0)
+	{
+		// (on her a little before, so the eye has settled as the recording begins; a new lead if she falls)
+		if (S.bLockOn && S.LockKey != Lead)
+		{
+			LockOn(Lead);
+		}
+		else if (!S.bLockOn && (!S.bClose || S.Subject.Plane != Lead))
+		{
+			RideOn(Box, Lead);
+		}
+	}
+	if (!bListening && Air >= ListenFrom)
+	{
+		bListening = true;
+		UAudioMixerBlueprintLibrary::StartRecordingOutput(this, static_cast<float>(ListenTill - ListenFrom) + 30.0f);
+		UE_LOG(LogTheater, Display, TEXT("Crew radio: listening from air %.1f s to %.1f s with aircraft %d (the first box, group %d, its run lead)."),
+			Air, ListenTill, Lead, Box);
+	}
+	if (bListening && Air >= ListenTill)
+	{
+		bListening = false;
+		bListenDone = true;
+		const FString Name = TEXT("crew-radio-") + AirParts::Wide(S.Recording.Key);
+		UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, Name, ListenFolder);
+		UE_LOG(LogTheater, Display, TEXT("Crew radio: listened to air %.1f s; the recording %s.wav written to %s; quitting."), Air, *Name, *ListenFolder);
+		QuitAt = RealT + 3.0;
+		SetActorTickEnabled(true);
 	}
 }
 

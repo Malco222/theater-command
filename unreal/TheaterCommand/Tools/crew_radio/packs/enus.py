@@ -56,8 +56,10 @@ NUM = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven
 SEAT_CALL = dict(pilot="Pilot", copilot="Copilot", bombardier="Bombardier", navigator="Navigator", engineer="Top turret",
                  radio="Radio", ball="Ball turret", waistL="Left waist", waistR="Right waist", tail="Tail")
 # what American airmen called each, as a follow-up to a spot
-KINDS = dict(bf109="They're one-oh-nines!", fw190="One-nineties! Focke-Wulfs!", me262="Jets! Those are jets!", zero="Zeros!",
-             c202="Macchis!", yak="Yaks!", d520="Dewoitines!", spitfire="Spitfires!", hurricane="Hurricanes!")
+# (a type's name and a second word with it: a lone foreign name is lost on a crackling interphone)
+KINDS = dict(bf109="Messerschmitts! One-oh-nines!", fw190="Focke-Wulfs! One-nineties!", me262="Jets! Those are jets!",
+             zero="Zeros! Here come the Zeros!", c202="Macchis! Italian fighters!", yak="Yaks! Russian fighters!",
+             d520="Dewoitines! French fighters!", spitfire="Spitfires!", hurricane="Hurricanes!")
 SLOT_CALL = {0: f"{FLIGHT} Leader", 1: f"{FLIGHT} Two", 2: f"{FLIGHT} Three", 3: f"{FLIGHT} Four"}
 
 # The gunners who watch the rest of the formation: who calls a bomber of ours going down, and her chutes.
@@ -125,6 +127,8 @@ def lines():
                         continue
                     seen.add((seat, c, h))
                     yield (f"spot.{c:02d}.{h}", seat, spot(seat, c, h, c + len(h)))
+                    # (and a second way: the tail calls six o'clock low again and again in a fight, never the same twice)
+                    yield (f"spot.{c:02d}.{h}", seat, spot(seat, c, h, c + len(h) + (1 if seat == "pilot" else 2)))
     spotters = ["tail", "ball", "engineer", "bombardier", "radio", "pilot", "waistL", "waistR", "navigator"]
     for seat in spotters:
         for k in ["bf109", "fw190", "me262", "zero", "c202"]:

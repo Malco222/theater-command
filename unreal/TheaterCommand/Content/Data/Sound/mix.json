@@ -781,9 +781,9 @@
     "radio": {
       "gain": 1.0,
       "_gain": "The crews' intercom and radio (release 2, 15 December 2026, the row flyCrewRadio, Battle/AirRadio): each recorded line (Sounds/Radio, Tools/crew_radio) unplaced at the eye, at this gain times the director's level by the eye's distance from the crew, times the battle's level (air.closeView.masterDb or masterDbByCameraDistance, as every take at the eye). It dips nothing and nothing dips it. 1.0 until Brian's ear: the takes were made at the voice tools' own level",
-      "near_m": 60,
-      "far_m": 250,
-      "_near_m": "The crew's lines are heard full while the eye is within near_m of their aircraft, fading (smoothstep) to nothing at far_m. The director picks whose radio: the aircraft clicked, else the one the close view rides, else the nearest within 150 m (held to 195 m)"
+      "near_m": 130,
+      "far_m": 300,
+      "_near_m": "The crew's lines are heard full while the eye is within near_m of their aircraft, fading (smoothstep) to nothing at far_m (130: a B-17 clicked to fly with sits 4 spans off, about 126 m, and is heard full). The director picks whose radio: the aircraft clicked, else the one the close view rides, else the nearest within 150 m (held to 195 m)"
     }
   },
   "sea": {

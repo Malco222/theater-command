@@ -202,7 +202,9 @@ def voiced_secs(y, sr):
 
 
 _asr = None
-SAY = [("'em", "um")]  # what ZipVoice is given for what the line says ("Call 'em out" otherwise comes out garbled)
+# What ZipVoice is given for what the line says: "Call 'em out" otherwise comes out garbled, and the foreign names as an
+# American airman said them.
+SAY = [("'em", "um"), ("Macchis", "Mah-keys"), ("Dewoitines", "Deh-wah-teens")]
 
 
 def hear(y, sr):

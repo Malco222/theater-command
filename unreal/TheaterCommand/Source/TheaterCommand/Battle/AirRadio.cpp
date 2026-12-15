@@ -212,7 +212,7 @@ namespace AirRadio
 			{ "fire", 8.0 }, { "smoke", 8.0 }, { "kill", 3.0 }, { "hit", 8.0 }, { "imhit", 20.0 }, { "flakhit", 12.0 },
 			{ "enemydown", 12.0 }, { "frienddown", 12.0 }, { "countchutes", 12.0 }, { "flak", 25.0 }, { "flaknear", 20.0 },
 			{ "flakthick", 90.0 }, { "ext", 20.0 }, { "fireout", 20.0 }, { "check", 600.0 }, { "lull", 40.0 },
-			{ "escortlull", 45.0 }, { "regroup", 90.0 }, { "attack", 20.0 }, { "ontail", 15.0 }, { "cover", 10.0 },
+			{ "escortlull", 45.0 }, { "regroup", 90.0 }, { "meet", 240.0 }, { "attack", 20.0 }, { "ontail", 15.0 }, { "cover", 10.0 },
 			{ "firing", 6.0 }, { "homeammo", 30.0 }, { "homehit", 30.0 }, { "falling", 30.0 }, { "bigdown", 15.0 },
 			{ "checkin", 0.0 }, { "bailgo", 0.0 }, { "nochutes", 0.0 } };
 		const auto It = Exact.find(Cue);
@@ -400,7 +400,18 @@ namespace AirRadio
 			bOutFresh = !Fresh.empty();
 			const std::vector<const Line*>& Use = bOutFresh ? Fresh : Ok;
 			if (Use.empty()) return nullptr;
-			return Use[static_cast<size_t>(Roll.Whole(0, static_cast<int>(Use.size()) - 1))];
+			// (of those, the one heard longest ago, from any crew, or never: the same words do not come back while another
+			// way to say them waits; among equals, by the roll)
+			double Oldest = 1e300;
+			std::vector<const Line*> Least;
+			for (const Line* L : Use)
+			{
+				const auto Gt = TakeSaid.find(L->Take);
+				const double At = Gt == TakeSaid.end() ? -1e300 : Gt->second;
+				if (At < Oldest - 1e-9) { Oldest = At; Least.clear(); }
+				if (At <= Oldest + 1e-9) Least.push_back(L);
+			}
+			return Least[static_cast<size_t>(Roll.Whole(0, static_cast<int>(Least.size()) - 1))];
 		};
 		bool bMineFresh = false, bOtherFresh = false;
 		const Line* L = Pick(Mine, bMineFresh);

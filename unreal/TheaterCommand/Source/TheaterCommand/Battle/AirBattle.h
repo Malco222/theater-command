@@ -701,6 +701,14 @@ private:
 	TMap<FName, TObjectPtr<USoundBase>> RadioTakes;
 	TSet<FName> RadioMissing;
 	TWeakObjectPtr<UAudioComponent> RadioVoice;
+	/** (release 2, the crew radio) The listening run, for the builder to hear the game as it plays: with
+	 * "-TheaterAirRadioListenFrom=600 -TheaterAirRadioListenTill=830 -TheaterAirRadioListenDir=<folder>" the eye flies
+	 * with the first box's run lead from 20 air seconds before the first time, the game's whole sound is recorded from
+	 * the first air time to the second into <folder>/crew-radio-<battle>.wav, each line said is logged, and the game
+	 * quits. Air seconds, so the same stretch of the battle at any pace. Without the switches, nothing. */
+	double ListenFrom = -1.0, ListenTill = -1.0;
+	FString ListenFolder;
+	bool bListening = false, bListenDone = false;
 
 	FString PendingReplay;
 	double UnitsPerMetre = 100.0;
@@ -1080,6 +1088,9 @@ private:
 	 * are played and cleared: the director stepped, each line it begins laid on at the eye, the line's level kept to the
 	 * eye's distance from its crew. */
 	void RadioTick(double Real);
+	/** (release 2, the crew radio's listening run, with its switches only) Each frame after RadioTick: the eye kept with
+	 * the first box's run lead, the recording begun and ended at its air times, then the quit. */
+	void ListenTick();
 	USoundAttenuation* FamilyOf(const TCHAR* Name);
 	void EngineSounds();
 	void TakeShots(double Real);
