@@ -124,6 +124,9 @@ struct FAirBattleState
 	 * (flyGunCases, battle-fx-air-cases.json). Off, the kits' recipe as it was, to the byte. ("Varied shoot-downs" and
 	 * "Flak that hits" are the flight core's: Show.FallLooks(), Show.FlakHitsOn().) */
 	bool bFlakLook = false, bGunSmoke = false, bGunCases = false;
+	/** "Tracers as thin sparks" (flyTracerLook, battle-fx-air-tracers.json; Brian's item 27 of 11 December 2026, pass 2):
+	 * read and laid as those three are. Off, the kits' recipe as it was, to the byte. */
+	bool bTracerLook = false;
 	/** With it on, where the player's wheel or trackpad has asked his zoom to go (AAirBattle::Zoom; -1 nowhere, the zoom
 	 * at rest) and the speed of its logarithm a second on its way there (AirDesk::Overview::ZoomEase, in AimEye). */
 	double ZoomWant = -1.0, ZoomVel = 0.0;

@@ -859,6 +859,15 @@ static bool GunCasesOn()
 	return FLandLive::RuleNow(TEXT("flyGunCases"));
 }
 
+// (Brian's item 27 again, pass 2: his Bremen still's tracers fat soft salmon dashes, his Pearl Harbor still's ship guns
+// two solid beams across the screen) "Tracers as thin sparks" (flyTracerLook): the kits' battle-fx-air-tracers.json,
+// short thin tracers with a hot middle, a ship's light AA its own dots without the hose line joining them, and a far
+// gun's tracer rounds flying as small sparks instead of a standing dash (game.air_far.guns_spark).
+static bool TracerLookOn()
+{
+	return FLandLive::RuleNow(TEXT("flyTracerLook"));
+}
+
 // (those rows, read into the battle's state and its flight core, and in the log as a battle opens; only with one on, so
 // that with all off the log is as it was, line for line)
 static void ShowRowsRead(FAirBattleState& S)
@@ -868,6 +877,12 @@ static void ShowRowsRead(FAirBattleState& S)
 	S.bFlakLook = FlakLookOn();
 	S.bGunSmoke = GunSmokeOn();
 	S.bGunCases = GunCasesOn();
+	S.bTracerLook = TracerLookOn();
+	if (S.bTracerLook)
+	{
+		// (its own line, only with it on, so that with it off the log is as it was, line for line)
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Tracers as thin sparks\" (flyTracerLook) on: battle-fx-air-tracers.json laid over the kits."));
+	}
 	if (!S.Show.FallLooks() && !S.Show.FlakHitsOn() && !S.bFlakLook && !S.bGunSmoke && !S.bGunCases)
 	{
 		return;
@@ -1444,6 +1459,10 @@ bool AAirBattle::Open(const FString& Why)
 		if (S.bGunCases)
 		{
 			Kit.LayOver(TEXT("battle-fx-air-cases.json"));
+		}
+		if (S.bTracerLook)
+		{
+			Kit.LayOver(TEXT("battle-fx-air-tracers.json")); // ("Tracers as thin sparks", flyTracerLook)
 		}
 	};
 	LayRows(*Effects);

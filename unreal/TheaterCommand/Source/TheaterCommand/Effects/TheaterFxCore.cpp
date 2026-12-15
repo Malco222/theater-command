@@ -377,6 +377,9 @@ namespace TheaterFx
 		FarGunFromM = Num("game.air_far.guns_on", 0.0) >= 0.5 ? SafeNum(Num("game.air_far.guns_from_m", 1500.0), 1.0, 1.0e6, 1500.0) : 0.0;
 		FarGunDashS = SafeNum(Num("game.air_far.guns_dash_s", 0.2), 0.03, 2.0, 0.2);
 		FarGunFlightS = SafeNum(Num("game.air_far.guns_dash_flight_s", 0.12), 0.01, 2.0, 0.12);
+		bFarGunSpark = SafeNum(Num("game.air_far.guns_spark", 0.0), 0.0, 1.0, 0.0) >= 0.5; // ("Tracers as thin sparks": see bFarGunSpark)
+		FarSparkMost = static_cast<int>(SafeNum(Num("game.air_far.guns_spark_most", 300.0), 0.0, 6000.0, 300.0));
+		FarSparkEnds.clear();
 		AirGlowSoft = SafeNum(Num("air_guns.tracers.glow_soft", 0.0), 0.0, 1.0, 0.0);
 		AirFarPx = SafeNum(Num("air_guns.tracers.one_fan_px", 0.0), 0.0, 64.0, 0.0);
 		TracerHues.clear();
@@ -587,6 +590,7 @@ namespace TheaterFx
 		GlanceSame = 0;
 		AirTracerEnds.clear();
 		HoseEnds.clear();
+		FarSparkEnds.clear();
 		GunRounds.clear();
 		Firings.clear();
 		Trails.clear();
@@ -6183,6 +6187,29 @@ namespace TheaterFx
 		}
 		if (FarGunFromM > 0.0 && Hue && bEyeKnown && !((LastEye - Muzzle).Length() <= FarGunFromM))
 		{
+			if (bFarGunSpark)
+			{
+				// ("Tracers as thin sparks", game.air_far.guns_spark: past guns_from_m the gun's rounds go on at its own rate, and each
+				// tracer among them, one in its row's tracer_every, flies as one small spark; nothing else of a round is laid
+				// there, as the dashes laid nothing else. Near again, it takes up its rounds where these leave off)
+				const double Since = Now - F->Last;
+				for (int Fired = 0; F->Next <= Now && Fired < 64; ++Fired)
+				{
+					const double K = Since > 1e-9 ? Clamp01((F->Next - F->Last) / Since) : 1.0;
+					const int Which = F->Count++;
+					if (Which % Row.OneIn == 0)
+					{
+						FarGunSpark(F->Next, F->Muzzle + (Muzzle - F->Muzzle) * K, (F->Dir + (Dir - F->Dir) * K).Unit(Dir), F->Carry + (Carry - F->Carry) * K, Row, Mps, D, *Hue);
+					}
+					F->Next += Gap;
+				}
+				F->Next = std::max(F->Next, Now);
+				F->Last = Now;
+				F->Muzzle = Muzzle;
+				F->Dir = Dir;
+				F->Carry = Carry;
+				return;
+			}
 			// (the far form, game.air_far: no rounds flown past guns_from_m, one dash along the aim every guns_dash_s in
 			// the tracer's colour; the gun takes up its rounds again where the dashes leave off)
 			for (int Dashed = 0; F->Next <= Now && Dashed < 8; ++Dashed)
@@ -6255,6 +6282,43 @@ namespace TheaterFx
 		B.bLight = true;
 		B.Glow = 2;
 		Bits.push_back(B);
+	}
+
+	void Battle::FarGunSpark(double T, const Vec& At, const Vec& Dir, const Vec& Carry, const AirRow& Row, double Mps, Dice& D, const TracerHue& Hue)
+	{
+		// ("Tracers as thin sparks", game.air_far.guns_spark: a far gun's tracer as one small spark of one fan, laid as a near
+		// round's tracer is, with its spread, its speed and the gun's own, slowing, dropping and burning out (AirTracer,
+		// one fan: one_fan_px in the core's colour). Its dice thrown in turn, so both compilers lay the same spark)
+		const double Bx = D.Bell();
+		const double By = D.Bell();
+		const double Bz = D.Bell();
+		const Vec Aim = (Dir + Vec(Bx, By, Bz) * Row.Spread).Unit(Dir);
+		const Vec Vel = Aim * Mps + Carry;
+		if (!(Vel.Length() < 1.0e5) || !RealPlace(At))
+		{
+			return;
+		}
+		FarSparkEnds.erase(std::remove_if(FarSparkEnds.begin(), FarSparkEnds.end(), [T](double End) { return !(End > T) || End > T + 40.0; }), FarSparkEnds.end());
+		if (FarSparkEnds.size() >= static_cast<size_t>(std::max(FarSparkMost, 0)))
+		{
+			return;
+		}
+		// (counted with the near tracers: as their room fills, the far guns go without first, as AirRound has it)
+		AirTracerEnds.erase(std::remove_if(AirTracerEnds.begin(), AirTracerEnds.end(), [T](double End) { return !(End > T) || End > T + 40.0; }), AirTracerEnds.end());
+		const double Fill = AirTracerMost > 0 ? static_cast<double>(AirTracerEnds.size()) / AirTracerMost : 1.0;
+		if (Fill > 0.7)
+		{
+			const double Away = bEyeKnown ? (LastEye - At).Length() : 0.0;
+			const double Reach = AirTracerNear + (std::max(AirBeyond(), AirTracerNear) - AirTracerNear) * Clamp01((1.0 - Fill) / 0.3);
+			if (!(Away <= Reach) || AirTracerEnds.size() >= static_cast<size_t>(2 * AirTracerMost))
+			{
+				return;
+			}
+		}
+		const double Life = BurnLife(Row, Vel.Length());
+		AirTracerEnds.push_back(T + Life);
+		FarSparkEnds.push_back(T + Life);
+		AirTracer(T, At, Vel.Unit(Aim), Vel, Row, Hue, true);
 	}
 
 	void Battle::AirGunStop(int Gun)

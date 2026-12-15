@@ -2469,3 +2469,35 @@ with what they send (nothing of it is in any recording today, so every golden st
    so if two are still seen inside each other there with the row on, the Mac's log time and whether one of them is
    smoking say which it is; and the bomber the camera rides is drawn by its near shape, the others by their copies,
    which the cloud cannot draw.
+93. **Tracers as thin sparks** (release 2; pass 2 of Brian's item 27 of 11 December 2026, "the fire from the machine
+   guns didn't look that real also"; branch air2/gunfire, notes in air-fix-1211/p2-gunfire). His Bremen still showed
+   each tracer a fat soft salmon dash, his Pearl Harbor still two solid pink-orange beams with blobs crossing the
+   screen. Causes, found by drawing his views in the preview first: a fighter's tracer was a glow 9.6 px wide round a
+   3.2 px core, a streak 1/30 s of flight (about 30 m, a bomber's length), which the Mac's upscale and bloom about
+   double; a ship's light AA (aa25, aa40) joined each round to the one before by a soft hose line (fx-air r2), so a
+   stream laid on an aircraft near the eye ran past it as a solid line across the screen, and aa40's tracers, every
+   round, were 19 px blobs; and past game.air_far.guns_from_m (1.5 km) every gun laid a standing dash 100 m long every
+   0.2 s (FarGunDash), which on a ship stood still over her deck as a cream slab (very likely the "white slabs on the
+   ships" of item 4: AimEye's guns-fire-back view of a Japanese ship is past 1.5 km and shows them).
+   **Tracers as thin sparks** (`flyTracerLook`; `-TheaterAirTracerLook` / `-TheaterAirNoTracerLook`; ships ON): lays
+   Content/Effects/battle-fx-air-tracers.json over both kits before they begin (ShowRowsRead reads the row; LayRows lays
+   it after the cases). On: a streak 1/60 s of flight (about 15 m for a .50), a glow 5.4 px round a 2.8 px core (a far
+   one-fan tracer 4 px, a cannon's 1.25 times); no hose on aa25 and aa40, each round its own short spark (0.012 s,
+   1.15 and 1.35 times as wide), so a ship's guns throw rising strings of separate dots that bend down and burn out;
+   US and British ships' tracers red-orange (nations us.ship, gb.ship); and with game.air_far.guns_spark a far gun's
+   tracer rounds fly as small one-fan sparks (Battle::FarGunSpark, in the kit), no more than guns_spark_most (300)
+   alight and counted with the near tracers' room. Unchanged: one round in five a tracer on aircraft guns, every round
+   on aa40, the nations' colours, the cap on a tracer's width near the eye (MostPx, held all along it: a stream 4 m
+   off the eye measures body_px plus its pixel of fade), a tracer never drawn behind its muzzle. The fighters already fire in bursts of 0.4 to 2.2 s
+   with rests (AirShow's squeeze), so the bursts are as they were. Off: today's picture to the byte (the kit's code
+   change reads only game.air_far.guns_spark, which the shipped recipe does not set).
+   The log: with it on, its own line `Air battle: "Tracers as thin sparks" (flyTracerLook) on: ...`; off, as before.
+   Cost: fewer pieces than before (no hose lines; a far gun's sparks, at most 300, replace its dashes): the cloud
+   test's far fight of six ships and 24 fighters held 516 pieces off and 300 on, a battleship's guns near the eye 1,942
+   and 1,442.
+   The cloud tests: Tools/fx_air_ten/run.sh part C (g++ and clang++), and the preview (tools/battle-fx/preview,
+   FX_GUNS_EYE_PLANE and FX_GUNS_EYE_OFF to set the eye by the dive bomber, FX_AIM_YAW for a gunner's guns, FX_BURST for
+   bursts). Look for (`-TheaterAirBattle=oahu` with it on, then `-TheaterAirNoTracerLook`): the log line; the ships'
+   guns at Pearl Harbor as strings of small red-orange dots rising and fading, no line across the screen; a fighter's
+   tracers as short thin bright flicks; far fights as small moving sparks, no standing bar over a ship's deck. Frame
+   times at Pearl Harbor against the off run.
