@@ -2943,6 +2943,16 @@ export class Drill {
    * into the line unhooks, a lorry parks.
    */
   private arrive(sq: Squad, m: Man): void {
+    // (men who leave the field: a routing man on foot never stops dead in mid-flight while his block still runs, a
+    // weapon's number two by his gunner among them: come up to his place he runs on at a jog of his own, his block's
+    // way, till his next look gives him a new one; AI-4, Brian 25 Nov "some soldiers freeze and then disapear")
+    if (this.exits && sq.phase === 'flee' && sq.speed > 0.4 && m.fell === undefined && !VEHICLE.has(m.role) && !CARRIED.has(m.pose) && m.pose !== 'mounted' && m.pose !== 'ride') {
+      const [hx, hy] = fwd(sq.heading);
+      if (!MOVING.has(m.pose) || m.pose === 'crawl' || m.pose === 'creep') m.pose = 'flee';
+      m.v = Math.max(1.5, sq.speed * (0.6 + 0.3 * roll(this.seed, sq.u.id, m.n, 502)));
+      m.spot = [m.x + hx * (m.v * 1.5 + 3), m.y + hy * (m.v * 1.5 + 3)];
+      return;
+    }
     m.v = 0;
     // (squad life: a routing man may run upright or bent low; he is known by his block's rout as well as his pose)
     const routed = m.pose === 'flee' || (this.life && sq.phase === 'flee');
@@ -3390,7 +3400,14 @@ export class Drill {
     // he waits for the line to come up to him (he never turns back to it).
     const lead = on ? v * 1.5 + clamp(-behind, 0, 10) : 0;
     m.spot = [s[0] + hx * lead, s[1] + hy * lead]; m.slotAt = s; m.cover = 'none';
-    m.v = on ? (behind < -8 - v * 1.5 ? 0 : v * (behind > 6 ? 1.4 * mul : behind > 2 ? 1.1 : behind < -2 ? 0.85 : 1)) : off > 1 ? 2.5 : 0;
+    // (men who leave the field: a man of a routing block on foot never stops dead in mid-flight to wait for the rest:
+    // well ahead of his place he only slackens to a jog of his own until they come up with him; AI-4, Brian 25 Nov
+    // "some soldiers freeze and then disapear")
+    const jog = this.exits && sq.phase === 'flee' && !VEHICLE.has(m.role) && !CARRIED.has(pose) ? v * (0.5 + 0.2 * roll(this.seed, sq.u.id, m.n, 501)) : 0;
+    const ahead = on && behind < -8 - v * 1.5;
+    // (he jogs on the block's way from where he is, never back to a place behind him)
+    if (ahead && jog > 0) m.spot = [m.x + hx * (jog * 1.5 + 3), m.y + hy * (jog * 1.5 + 3)];
+    m.v = on ? (ahead ? jog : v * (behind > 6 ? 1.4 * mul : behind > 2 ? 1.1 : behind < -2 ? 0.85 : 1)) : off > 1 ? 2.5 : 0;
     // The gait for the pace: no man creeps or strolls at a run.
     m.pose = pose === 'walk' && m.v > 2.5 ? 'run' : pose === 'creep' && m.v > 2.8 ? 'advance' : pose === 'crawl' && m.v > 1.6 ? 'creep' : pose;
     // A man runs no faster than a man can (a lorry or a tank as fast as hers): the block's box carries him beyond that.
