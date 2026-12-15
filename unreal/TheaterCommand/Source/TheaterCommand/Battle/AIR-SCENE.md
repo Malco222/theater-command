@@ -2604,7 +2604,11 @@ with what they send (nothing of it is in any recording today, so every golden st
    yellow, smaller; aircraft's and near tracers untouched. Sound unchanged: each ship's guns of a kind are one battery
    (`HeardKey`), the heavy booms as throttled as before. Counted in air_show_test's "the wall:" line,
    air_ship_flak_test (three fleets, every bound counted from the shots) and fx_air_ten part E (the dots, the far
-   burst's cost). Off: every scene and test as before, to the byte. Unreal-only: AirBattle.cpp (ShipFlakRead, Open's
+   burst's cost). Off: every scene and test as before, to the byte. Development only, for judging on the Mac how
+   much fire the frame carries: `-TheaterAirShipFlakMost=rounds,bursts,streams,splashes` (each given takes the place
+   of the shipped bound through `Show::SetShipWallMost`, ceilings 60 a second, 1200 hanging, 256 streams, 160
+   splashes; the rounds a second only tell while the bursts hanging allow them, so `=24,480,160,80` is about twice the
+   shipped wall). Unreal-only: AirBattle.cpp (ShipFlakRead, Open's
    overlay, the splash wall's `how105`), AirBattleState.h, LandLive.cpp, Release2Ship.cpp. Look for on the Mac
    (`-TheaterAirBattle=oahu`, then `midway-fleet`, then each with `-TheaterAirNoShipFlak`): the log line; the sky over
    the ship under attack filling with black bursts that hang and drift, more about her than about ships nobody is

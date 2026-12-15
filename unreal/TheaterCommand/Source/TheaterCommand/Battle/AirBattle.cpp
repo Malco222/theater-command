@@ -840,6 +840,25 @@ static void ShipFlakRead(FAirBattleState& S)
 	S.Show.SetShipFlak(S.bShipFlak);
 	if (S.bShipFlak)
 	{
+		// (development only: -TheaterAirShipFlakMost=24,480,160,80 (the heavy rounds shown a second, the bursts hanging at
+		// once, the light streams, the splashes of the splash wall standing); each one given takes the place of the shipped
+		// bound, for judging on the Mac how much fire the frame carries. The rounds a second only tell while the bursts
+		// hanging allow them: a burst hangs 25 s, so 480 hanging carries about 17 a second.)
+		FString FlakWallWords;
+		if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirShipFlakMost="), FlakWallWords, false))
+		{
+			double FlakWallAsked[4] = { 0.0, 0.0, 0.0, 0.0 };
+			TArray<FString> FlakWallParts;
+			FlakWallWords.ParseIntoArray(FlakWallParts, TEXT(","), false);
+			for (int32 K = 0; K < FlakWallParts.Num() && K < 4; ++K)
+			{
+				if (!FlakWallParts[K].TrimStartAndEnd().IsEmpty())
+				{
+					FlakWallAsked[K] = FCString::Atod(*FlakWallParts[K]);
+				}
+			}
+			S.Show.SetShipWallMost(FlakWallAsked[0], static_cast<int>(FlakWallAsked[1]), static_cast<int>(FlakWallAsked[2]), static_cast<int>(FlakWallAsked[3]));
+		}
 		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Ships throw up a wall of anti-aircraft fire\" (flyShipFlak) on: while dive and torpedo bombers are on their runs, the heavy rounds the batteries fire shown up to %.0f a second and %d bursts hanging (past %.0f m from the eye as heavy_far), %d light streams, %d splashes of the splash wall, %.0f spent rounds a second; battle-fx-air-shipflak.json laid over the kits."),
 			S.Show.ShipWallRoundsMost(), S.Show.ShipWallBurstsMost(), S.Show.ShipFlakFarM, S.Show.ShipWallStreamsMost(), S.Show.ShipWallSplashMost(), S.Show.ShipWallPockMost());
 	}

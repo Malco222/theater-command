@@ -1028,6 +1028,19 @@ namespace AirShow
 		 */
 		void SetShipFlak(bool bOn) { bShipFlak = bOn; }
 		bool ShipFlak() const { return bShipFlak; }
+		/**
+		 * (development only: the air battle's -TheaterAirShipFlakMost=rounds,bursts,streams,splashes) The wall's bounds, for
+		 * judging on the Mac how much fire the frame carries: the heavy rounds shown a second, the bursts hanging at once,
+		 * the light streams, the splashes of the splash wall standing. One not above nought keeps the shipped bound; each
+		 * is held under a ceiling (60 a second, 1200 hanging, 256 streams, 160 splashes). Looks only, as the row is.
+		 */
+		void SetShipWallMost(double RoundsASecond, int BurstsHanging, int StreamsAtOnce, int SplashesStanding)
+		{
+			if (RoundsASecond > 0.0) Gunners.WallRoundsMost = std::min(RoundsASecond, 60.0);
+			if (BurstsHanging > 0) Gunners.WallBurstsMost = std::min(BurstsHanging, 1200);
+			if (StreamsAtOnce > 0) Gunners.WallStreamsMost = std::min(StreamsAtOnce, 256);
+			if (SplashesStanding > 0) Gunners.WallSplashMost = std::min(SplashesStanding, 160);
+		}
 		double ShipWallRoundsMost() const { return Gunners.WallRoundsMost; }
 		int ShipWallBurstsMost() const { return Gunners.WallBurstsMost; }
 		int ShipWallStreamsMost() const { return Gunners.WallStreamsMost; }
