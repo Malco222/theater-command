@@ -606,6 +606,12 @@ private:
 	TObjectPtr<UMaterialInstanceDynamic> PlaneInk;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> PlainInk;
+	/** The row "flyPlaneWorn" (Battle/AirLooks.h): PlaneInk's finish with the surface's worn paint on, for the aircraft
+	 * drawn on their own meshes; null with the row off. The far copies, the holes and the still blades keep PlaneInk. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> PlaneWornInk;
+	/** The ink of an aircraft's own mesh: PlaneWornInk with its row on, else PlaneInk. */
+	UMaterialInstanceDynamic* SkinInk() const { return PlaneWornInk ? PlaneWornInk.Get() : PlaneInk.Get(); }
 	/** The aircraft's paint's roughness and specular (PlaneInk's), for what is painted on it. */
 	float PaintRoughness = 0.9f;
 	float PaintSpecular = 0.15f;

@@ -234,6 +234,14 @@ struct FAirBattleState
 	int PropFilmOn = -1;
 	/** Its veil's strength (AirLooks::MakeFilmDisc's Strength): 1, or the development word -TheaterAirPropFilmStrength=. */
 	double PropFilmStrength = 1.0;
+	// ---- The aircraft's paint shaded and worn (15 December 2026, Brian: "use blender of whatever you need to help
+	// improving the graphics to make it look even more realistic"; Battle/AirLooks.h's flyPlaneShade and flyPlaneWorn).
+	// Each row read once as the battle opens (AirRowsRead): -1 not yet read, 0 off (as before, to the byte), 1 on. Looks
+	// only: nothing the rules count reads them. ----
+	int PlaneShadeOn = -1;
+	/** The baked shade's strength (AirLooks::ShadeKept's): 1, or the development word -TheaterAirPlaneShadeStrength=. */
+	double PlaneShadeStrength = 1.0;
+	int PlaneWornOn = -1;
 	// ---- The camera (11 December 2026, Brian's items 13, 14, 15 and 25 after his play of a 3D air battle; the camera
 	// helper, AirBattleCamera.cpp). Each row of the Battle rules card read once as the battle opens
 	// (AAirBattle::CameraRowsRead); off, nothing here is set and the scene is as it was. ----
