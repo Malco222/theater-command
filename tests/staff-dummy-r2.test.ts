@@ -289,13 +289,14 @@ describe('how he finds one out', () => {
     const x = standing(g, saar);
     checkLies(g, new Set([saar]));
     expect(x.out!.how).toBe('air');
-    expect(x.out!.text).toMatch(/^An air photograph (in|at) .*found 1 corps, 4 divisions, not the 3 corps, about \d+ divisions your forward posts reported: the rest were rubber tanks and empty tents, a German dummy army\.$/);
+    expect(x.out!.text).toMatch(/^An air photograph (in|at) .*found 1 corps, 4 divisions and no more: the further 3 corps, about \d+ divisions your forward posts reported were rubber tanks and empty tents, a German dummy army\.$/);
     expect(ghostsOf(g)).toEqual([]);
     const h = opened('FRA');
     const y = standing(h, saar);
     noteFought(h, field(h, 'GER', saar));
     expect(y.out!.how).toBe('battle');
-    expect(y.out!.text).toMatch(/your forward posts reported there: a German dummy army\.$/);
+    // ("met 1 corps, not the 3 reported" read as if the report had been too small: the dummy army is the FURTHER corps.)
+    expect(y.out!.text).toMatch(/^The battle (in|at) .*met 1 corps, 4 divisions and no more: the further 3 corps, about \d+ divisions your forward posts reported there were a German dummy army\.$/);
   });
 
   it('it is no plant: an agent standing there does not vouch for it, and no agent is blamed for it', () => {

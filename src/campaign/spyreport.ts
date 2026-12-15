@@ -268,7 +268,12 @@ export function noteFought(g: Game, corps: Corps[]): void {
   for (const x of g.intel.ghosts) {
     if (x.out || goneNow(g, x) || !corps.some((c) => c.reg === x.reg && c.nat === x.nat)) continue;
     const real = troopsOf(g, x.nat, x.reg);
-    foundOut(g, x, 'battle', `The battle ${inOrAt(g.regions[x.reg])} met ${real.length} corps, ${real.reduce((s, c) => s + c.divs, 0)} divisions, not the ${ghostWords(x)} ${reportedBy(g, x)} there: ${falseWord(g, x)}.`);
+    // (The enemy's dummy armies, release 2: a dummy army is reported BESIDE the real corps, and "met 5 corps, not the 3
+    // reported" read as if the report had been too small. Its sentence says the further corps were the dummy army.)
+    const divs = real.reduce((s, c) => s + c.divs, 0);
+    foundOut(g, x, 'battle', x.dummy !== undefined
+      ? `The battle ${inOrAt(g.regions[x.reg])} met ${real.length} corps, ${divs} division${divs === 1 ? '' : 's'} and no more: the further ${ghostWords(x)} ${reportedBy(g, x)} there were ${falseWord(g, x)}.`
+      : `The battle ${inOrAt(g.regions[x.reg])} met ${real.length} corps, ${divs} divisions, not the ${ghostWords(x)} ${reportedBy(g, x)} there: ${falseWord(g, x)}.`);
   }
 }
 
@@ -278,7 +283,10 @@ export function checkLies(g: Game, photographed: Set<number>): void {
   for (const x of g.intel.ghosts) {
     if (x.out || goneNow(g, x) || !photographed.has(x.reg)) continue;
     const real = troopsOf(g, x.nat, x.reg);
-    foundOut(g, x, 'air', `An air photograph ${inOrAt(g.regions[x.reg])} found ${real.length} corps, ${real.reduce((s, c) => s + c.divs, 0)} divisions, not the ${ghostWords(x)} ${reportedBy(g, x)}: the rest were rubber tanks and empty tents, ${falseWord(g, x)}.`);
+    const divs = real.reduce((s, c) => s + c.divs, 0);
+    foundOut(g, x, 'air', x.dummy !== undefined
+      ? `An air photograph ${inOrAt(g.regions[x.reg])} found ${real.length ? `${real.length} corps, ${divs} division${divs === 1 ? '' : 's'} and no more` : 'no troops at all'}: the further ${ghostWords(x)} ${reportedBy(g, x)} were rubber tanks and empty tents, ${falseWord(g, x)}.`
+      : `An air photograph ${inOrAt(g.regions[x.reg])} found ${real.length} corps, ${divs} divisions, not the ${ghostWords(x)} ${reportedBy(g, x)}: the rest were rubber tanks and empty tents, ${falseWord(g, x)}.`);
   }
 }
 
