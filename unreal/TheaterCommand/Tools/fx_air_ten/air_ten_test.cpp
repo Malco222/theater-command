@@ -21,7 +21,10 @@
 //      over a ship at anchor's deck, out past her bow toward the aircraft): a gun past guns_from_m on a ship at anchor
 //      lays no piece that stays with her, and flies its tracers; an aircraft's far gun, and every near gun, as before to
 //      the byte; with the key at 0, the bars as before.
-//
+//   E. ships throw up a wall of anti-aircraft fire (flyShipFlak, battle-fx-air-shipflak.json; Brian, 15 December): the
+//      row's wiring read as text; a far ship's .50 and 1.1-inch dots under half as wide and red, no longer burning past
+//      white; a Japanese ship's keep their colour; a near ship gun's and an aircraft's far gun's frames as before; the
+//      wall's heavy flak (240 bursts hanging, those past 2.5 km heavy_far) within twice today's puffs a frame.
 //
 //   AIR_TEN_BENCH=1: what one vapour piece costs to lay, with each of its looks taken off (no checks).
 //
@@ -1169,6 +1172,160 @@ namespace
 		Check(NearNowLit * 10 >= NearOpenLit * 9 && FarNowLit < FarOpenLit, "the nearest ship keeps her fire; the farthest go without first", Fmt("nearest %.0f of %.0f, farthest %.0f of %.0f", static_cast<double>(NearNowLit), static_cast<double>(NearOpenLit), static_cast<double>(FarNowLit), static_cast<double>(FarOpenLit)));
 	}
 
+	// -----------------------------------------------------------------------------------------------------------------
+	// E. Ships throw up a wall of anti-aircraft fire (flyShipFlak, battle-fx-air-shipflak.json)
+
+	/** One gun as ShipGunPlay fires it, for 6 s: its far one-piece tracers' widest cap (MostPx) and narrowest floor
+	 * (LeastPx), the reddest and the least red of their colours (red over green), and the frames' hashes folded. */
+	struct DotRun
+	{
+		size_t Dots = 0;
+		double WidestPx = 0.0, LeastPx = 1e9, MostRedOverGreen = 0.0, LeastRedOverGreen = 1e9, MostOver = 0.0;
+		uint64_t All = 0;
+	};
+	DotRun DotPlay(const JsonRecipe& R, const Vec& Muzzle, const Vec& Aim, const Vec& Carry, const Vec& EyeAt, const char* Kind, double Rate, double Mv, const char* Nation)
+	{
+		Battle Fx;
+		Begin(Fx, R);
+		DotRun Out;
+		Out.All = 1469598103934665603ull;
+		Fx.Draw(0.0, Eye(EyeAt, Muzzle));
+		for (int F = 0; F <= 180; ++F)
+		{
+			const double T = F / 30.0;
+			const Vec At = Muzzle + Carry * T;
+			const size_t From = Fx.Bits.size();
+			Fx.AirGun(T, 5, At, Aim + Carry * T, Carry, Kind, Rate, Mv, Nation);
+			for (size_t I = From; I < Fx.Bits.size(); ++I)
+			{
+				const Bit& B = Fx.Bits[I];
+				if (B.Form != Bit::Shape::Streak || !B.bFired)
+				{
+					continue;
+				}
+				++Out.Dots;
+				Out.WidestPx = std::max(Out.WidestPx, B.MostPx);
+				Out.LeastPx = std::min(Out.LeastPx, B.LeastPx);
+				const double Rg = B.Col.R / std::max(1e-6, static_cast<double>(B.Col.G));
+				Out.MostRedOverGreen = std::max(Out.MostRedOverGreen, Rg);
+				Out.LeastRedOverGreen = std::min(Out.LeastRedOverGreen, Rg);
+				Out.MostOver = std::max(Out.MostOver, B.Over);
+			}
+			const int N = Fx.Draw(T, Eye(EyeAt + Carry * T, At));
+			Out.All = (Out.All ^ Hash(Fx, N)) * 1099511628211ull;
+		}
+		return Out;
+	}
+
+	/** A wall of heavy flak as the flight core lays it: Rate bursts a second for Secs seconds, along an attack's path 1 to
+	 * 6 km from the eye at 300 to 2,000 m, each past FarM from the eye laid as FarKind (else heavy); drawn at 30 frames a
+	 * second: the most pieces held, the most puffs a frame, and the ms a frame. */
+	struct WallRun
+	{
+		size_t MostBits = 0;
+		int MostLaid = 0, Bursts = 0;
+		double Ms = 0.0;
+	};
+	WallRun WallPlay(const JsonRecipe& R, double Rate, double Secs, double FarM, const char* FarKind)
+	{
+		Battle Fx;
+		Begin(Fx, R);
+		WallRun Out;
+		const Vec EyeAt(0.0, -1000.0, 300.0), Look(0.0, 2500.0, 600.0);
+		Fx.Draw(0.0, Eye(EyeAt, Look));
+		double Owed = 0.0;
+		uint64_t Seed = 88172645463325252ull;
+		auto Next = [&Seed]() { Seed ^= Seed << 13; Seed ^= Seed >> 7; Seed ^= Seed << 17; return static_cast<double>(Seed % 1000003ull) / 1000003.0; };
+		double Spent = 0.0;
+		int Frames = 0;
+		for (int F = 0; F <= static_cast<int>(Secs * 30.0) + 300; ++F)
+		{
+			const double T = F / 30.0;
+			if (T <= Secs)
+			{
+				Owed += Rate / 30.0;
+				for (; Owed >= 1.0; Owed -= 1.0)
+				{
+					// (one roll at a time: the order a call's arguments are worked out in is the compiler's own)
+					const double BurstX = -2500.0 + 5000.0 * Next();
+					const double BurstY = 5000.0 * Next();
+					const double BurstZ = 300.0 + 1700.0 * Next();
+					const Vec At(BurstX, BurstY, BurstZ);
+					Fx.AirFlak(T, At, (At - EyeAt).Length() > FarM ? FarKind : "heavy");
+					++Out.Bursts;
+				}
+			}
+			const auto Was = std::chrono::steady_clock::now();
+			const int N = Fx.Draw(T, Eye(EyeAt, Look));
+			Spent += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - Was).count();
+			++Frames;
+			Out.MostLaid = std::max(Out.MostLaid, N);
+			Out.MostBits = std::max(Out.MostBits, Fx.Bits.size());
+		}
+		Out.Ms = Spent / std::max(1, Frames);
+		return Out;
+	}
+
+	void PartE(const char* Base)
+	{
+		std::printf("E. Ships throw up a wall of anti-aircraft fire (flyShipFlak, battle-fx-air-shipflak.json)\n");
+		// (the overlays as the air battle lays them as shipped: flak by its size and thin tracers, then this row's)
+		const JsonRecipe Before = With(Base, { "battle-fx-air-flak.json", "battle-fx-air-tracers.json" });
+		const JsonRecipe After = With(Base, { "battle-fx-air-flak.json", "battle-fx-air-tracers.json", "battle-fx-air-shipflak.json" });
+		Check(Before.Get("air_guns.tracers.ship_far_px", 0.0) == 0.0 && After.Get("air_guns.tracers.ship_far_px", 0.0) > 0.0 && After.Get("air_flak.heavy_far.long_m", 0.0) == Before.Get("air_flak.heavy.long_m", -1.0),
+			"the overlay: far ship dots and a far burst as wide as heavy's; without it neither", Fmt("ship_far_px %.1f, heavy_far %.0f m", After.Get("air_guns.tracers.ship_far_px", 0.0), After.Get("air_flak.heavy_far.long_m", 0.0)));
+		// (the row's wiring in the Unreal-only files, which cannot be built here: read as text)
+		{
+			const std::string Src = Overlays + "/../../Source/TheaterCommand";
+			std::string Live, Ship, Air, State;
+			const bool bRead = ReadAll(Src + "/Battle/LandLive.cpp", Live) && ReadAll(Src + "/Release2Ship.cpp", Ship) && ReadAll(Src + "/Battle/AirBattle.cpp", Air) && ReadAll(Src + "/Battle/AirBattleState.h", State);
+			Check(bRead && Times(Live, "{ TEXT(\"flyShipFlak\"), TEXT(\"Ships throw up a wall of anti-aircraft fire\"), TEXT(\"") == 1 && Times(Live, "TEXT(\"TheaterAirNoShipFlak\"), false, TEXT(\"TheaterAirShipFlak\") }") == 1,
+				"the row flyShipFlak on the Battle rules card, its words (LandLive.cpp)", bRead ? "read" : "a file not read");
+			Check(bRead && Times(Ship, "{ TEXT(\"flyShipFlak\"), EKind::LandRule, TEXT(\"\"), TEXT(\"\"), TEXT(\"flyShipFlak\"), true, ") == 1, "it ships ON (Release2Ship.cpp)", "");
+			Check(bRead && Times(Air, "FLandLive::RuleNow(TEXT(\"flyShipFlak\"))") == 1 && Times(Air, "S.bShipFlak = ShipFlakOn();") == 1 && Times(Air, "Kit.LayOver(TEXT(\"battle-fx-air-shipflak.json\"))") == 1 && Times(State, "bool bShipFlak = false;") == 1,
+				"read once as a battle opens, laid over both kits (AirBattle.cpp)", "");
+		}
+		// (Brian's 5-pearl-gun-dots-too-big: a battleship at anchor 1.7 km from the eye, her guns on a torpedo plane)
+		const Vec Ship(0.0, 0.0, 12.0), Plane(1285.0, 0.0, 47.0), Still(0.0, 0.0, 0.0), Far(-400.0, -1650.0, 136.0), Near(-200.0, -700.0, 60.0);
+		const DotRun Was40 = DotPlay(Before, Ship, Plane, Still, Far, "aa40", 140.0, 823.0, "us");
+		const DotRun Now40 = DotPlay(After, Ship, Plane, Still, Far, "aa40", 140.0, 823.0, "us");
+		const DotRun Was50 = DotPlay(Before, Ship, Plane, Still, Far, "hmg", 550.0, 887.0, "us");
+		const DotRun Now50 = DotPlay(After, Ship, Plane, Still, Far, "hmg", 550.0, 887.0, "us");
+		const double Px = After.Get("air_guns.tracers.ship_far_px", 0.0);
+		Check(Now40.Dots > 0 && Now40.WidestPx <= Px * After.Get("air_guns.aa40.tracer_wide", 1.0) + 1e-6 && Was40.WidestPx > 2.0 * Now40.WidestPx,
+			"her 1.1-inch's far dots under half as wide as before", Fmt("%.2f px (least %.2f), before %.2f px", Now40.WidestPx, Now40.LeastPx, Was40.WidestPx));
+		Check(Now50.Dots > 0 && Now50.WidestPx <= Px + 1e-6 && Was50.WidestPx > 2.0 * Now50.WidestPx, "her .50s' far dots under half as wide as before",
+			Fmt("%.2f px (least %.2f), before %.2f px", Now50.WidestPx, Now50.LeastPx, Was50.WidestPx));
+		Check(Now40.LeastRedOverGreen > 6.0 && Now50.LeastRedOverGreen > 6.0 && Now40.LeastRedOverGreen > 3.0 * Was40.LeastRedOverGreen && Now50.LeastRedOverGreen > 3.0 * Was50.LeastRedOverGreen,
+			"redder: red over green past 6, and three times what it was (peach)", Fmt("1.1-inch %.2f (was %.2f), .50 %.2f (was %.2f)", Now40.LeastRedOverGreen, Was40.LeastRedOverGreen, Now50.LeastRedOverGreen, Was50.LeastRedOverGreen));
+		Check(Now40.MostOver <= 1.2 && Now50.MostOver <= 1.2, "and no longer burning far past white (the cream)", Fmt("over %.2f and %.2f (were %.2f and %.2f)", Now40.MostOver, Now50.MostOver, Was40.MostOver, Was50.MostOver));
+		const DotRun WasJp = DotPlay(Before, Ship, Plane, Still, Far, "aa25", 220.0, 900.0, "jp");
+		const DotRun NowJp = DotPlay(After, Ship, Plane, Still, Far, "aa25", 220.0, 900.0, "jp");
+		Check(NowJp.Dots > 0 && NowJp.LeastRedOverGreen == WasJp.LeastRedOverGreen && NowJp.MostRedOverGreen == WasJp.MostRedOverGreen && NowJp.WidestPx < WasJp.WidestPx,
+			"a Japanese ship's far 25 mm: her pale yellow kept, smaller", Fmt("red over green %.2f, %.2f px (was %.2f px)", NowJp.LeastRedOverGreen, NowJp.WidestPx, WasJp.WidestPx));
+		const DotRun NearWas = DotPlay(Before, Ship, Plane, Still, Near, "aa40", 140.0, 823.0, "us");
+		const DotRun NearNow = DotPlay(After, Ship, Plane, Still, Near, "aa40", 140.0, 823.0, "us");
+		Check(NearWas.All == NearNow.All, "her gun 730 m off (near): frames as before", Hex(NearNow.All));
+		const Vec Fighter(0.0, 0.0, 1000.0), Ahead(600.0, 0.0, 1000.0), Flying(120.0, 0.0, 0.0), Abeam(0.0, -2000.0, 1000.0);
+		const DotRun AirWas = DotPlay(Before, Fighter, Ahead, Flying, Abeam, "hmg", 800.0, 887.0, "us");
+		const DotRun AirNow = DotPlay(After, Fighter, Ahead, Flying, Abeam, "hmg", 800.0, 887.0, "us");
+		Check(AirWas.All == AirNow.All, "an aircraft's far gun 2 km off: frames as before", Hex(AirNow.All));
+		// (the wall's room: what the flight core may lay with the row on, against what it laid before. Before: four
+		// heavy bursts a second for 25 s (RoundsMost), 100 hanging. On: its bound, WallBurstsMost 240 hanging, laid at
+		// 9.6 a second for 25 s, those past 2.5 km as heavy_far; and the same all heavy, to show what heavy_far saves)
+		const WallRun Today = WallPlay(Before, 4.0, 25.0, 1e9, "heavy");
+		const WallRun Wall = WallPlay(After, 9.6, 25.0, 2500.0, "heavy_far");
+		const WallRun AllHeavy = WallPlay(After, 9.6, 25.0, 1e9, "heavy");
+		std::printf("  info %-66s %s\n", "the wall's room: pieces held, puffs a frame, ms a frame",
+			(std::string(Fmt("before (4 a second) %.0f, %.0f, %.3f ms; ", static_cast<double>(Today.MostBits), Today.MostLaid, Today.Ms)) + Fmt("on (9.6, far ones heavy_far) %.0f, %.0f, %.3f ms; ", static_cast<double>(Wall.MostBits), Wall.MostLaid, Wall.Ms) + Fmt("all heavy %.0f, %.0f, %.3f ms", static_cast<double>(AllHeavy.MostBits), AllHeavy.MostLaid, AllHeavy.Ms)).c_str());
+		// (the puffs a frame are in the info line only: the two compilers lay one puff more or less at a frame's edge)
+		Check(Wall.MostBits < AllHeavy.MostBits && Wall.MostLaid <= AllHeavy.MostLaid, "far bursts as heavy_far cost less than all heavy",
+			Fmt("%.0f against %.0f pieces held at most", static_cast<double>(Wall.MostBits), static_cast<double>(AllHeavy.MostBits)));
+		Check(Wall.MostBits * 2 <= Today.MostBits * 3 && Wall.MostBits <= 1500 && Wall.MostLaid <= 3 * Today.MostLaid,
+			"the wall, 2.4 times today's bursts: under 1.5 times today's pieces, 1,500 at most, puffs a frame under 3 times",
+			Fmt("%.0f pieces held at most (today %.0f)", static_cast<double>(Wall.MostBits), static_cast<double>(Today.MostBits)));
+	}
+
 }
 
 int main(int Argc, char** Argv)
@@ -1189,6 +1346,7 @@ int main(int Argc, char** Argv)
 	PartB(Argv[1]);
 	PartC(Argv[1]);
 	PartD(Argv[1]);
+	PartE(Argv[1]);
 	std::printf("%d checks, %d failed\n", Checks, Failed);
 	return Failed == 0 ? 0 : 1;
 }
