@@ -271,6 +271,9 @@ export interface Man {
   doom?: number;
   /** Where that round lands (HITS-5): he is there as it reaches him (doomTo, dooms). */
   doomAt?: [number, number];
+  /** Squad life: bent low under the enemy's rifles in the open (AI-15, Drill.lowNow), and since when it has wanted to change. */
+  low?: boolean;
+  lowAt?: number;
 }
 
 /**
@@ -449,6 +452,7 @@ const DR = data as unknown as {
     scan: { own: number; every: [number, number]; arc: number; rest: number; lying: number; rate: number; back: number };
     pause: { every: [number, number]; for: [number, number]; gun: [number, number]; gunFor: [number, number] };
     ready: [number, number];
+    crouch: { range: number; lag: number; pace: number; upright: number };
   };
   hatch: { near: [number, number, number]; own: [number, number]; drop: [number, number]; quick: [number, number, number]; quiet: [number, number, number]; burst: number; mates: [number, number, number] };
   blast: { hold: number; anchor: number; most: Record<Calibre, number>; lying: number; kneeling: number };
@@ -597,6 +601,8 @@ const turnTo = (f: number, want: number, max: number): number => { const d = wra
  */
 const TURN = { foot: 8, ride: 4, tank: 0.8, wheels: 1.5 };
 
+/** Ground with nothing on it to hide a man on the move (Drill.lowNow). */
+const OPEN_GROUND: ReadonlySet<Ground> = new Set<Ground>(['open', 'field', 'road', 'park', 'blown']);
 /** A man whose killing round lands is put on its landing point if his block's drill took him no further off it (metres, HITS-5). */
 const DOOM_SNAP = 3;
 /** The ground under a point. */
@@ -1464,6 +1470,7 @@ export class Drill {
       else if (t >= sq.nextThink) { sq.nextThink = t + 0.5; if (this.byBook) this.feel(sq); this.think(sq); this.pairs(sq, this.space(sq)); if (b.escort) this.escort(sq); if (sq.screenQ) this.screenRound(sq); }
       if (this.hatches && u.kind === 'arm' && !sq.esc) this.hatchNow(sq);
       this.walk(sq);
+      if (this.life) this.lowNow(sq);
       this.fire(sq);
     }
     this.shellKills.clear(); this.byOf.clear(); this.landAt.clear();
@@ -2473,6 +2480,42 @@ export class Drill {
     return g;
   }
 
+  /**
+   * Squad life (AI-15; Brian's rule that men under the enemy's rifles do not stroll upright across open ground): which
+   * of a block's men on foot are bent low now (Man.low). A man is, on open ground (OPEN_GROUND) within his own share of
+   * DR.life.crouch.range of a fighting enemy block (0.85 to 1.15 of it, by his own dice), his own block not hidden, and
+   * not in a rout; each takes it up, or stands up again, his own moment, 0 to DR.life.crouch.lag seconds after it holds
+   * for him, never his squad all at once. Looks only: what he does is untouched, only the gait he is drawn in (view, Drill.bentLow).
+   */
+  private lowNow(sq: Squad): void {
+    const u = sq.u, b = this.b, t = b.t, C = DR.life.crouch;
+    const near: LandUnit[] = [];
+    if (!u.hid && sq.phase !== 'flee' && live(u))
+      for (const e of b.units) if (e.side !== u.side && fighting(e) && b.gap(u, e) <= C.range * 1.15 + Math.max(u.w, u.d)) near.push(e);
+    for (const m of sq.men) {
+      if (m.fell !== undefined || VEHICLE.has(m.role) || CREWED.has(m.role) || m.job) { m.low = undefined; m.lowAt = undefined; continue; }
+      let want = false;
+      if (near.length && OPEN_GROUND.has(groundOf(b.field, m.x, m.y))) {
+        const reach = C.range * (0.85 + 0.3 * roll(this.seed, u.id, m.n, 508));
+        for (const e of near) if (Math.hypot(e.x - m.x, e.y - m.y) - Math.max(e.w, e.d) / 2 <= reach) { want = true; break; }
+      }
+      if (want === (m.low === true)) { m.lowAt = undefined; continue; }
+      if (m.lowAt === undefined) m.lowAt = t;
+      if (t - m.lowAt >= C.lag * roll(this.seed, u.id, m.n, 509)) { m.low = want ? true : undefined; m.lowAt = undefined; }
+    }
+  }
+
+  /**
+   * Squad life (AI-15): the gait a man bent low is drawn in: walking, at the creep (at a pace over DR.life.crouch.pace,
+   * the advance's crouched run); running, the advance's crouched run, but for a man whose own rush goes head up (a share
+   * DR.life.crouch.upright of them at any time, each for a spell of his own: Drill.upright's spells).
+   */
+  private bentLow(sq: Squad, m: Man): Pose {
+    if (m.pose === 'walk') return (m.went ?? 0) > DR.life.crouch.pace ? 'advance' : 'creep';
+    if (m.pose === 'run') return this.upright(sq, m, DR.life.crouch.upright) ? 'run' : 'advance';
+    return m.pose;
+  }
+
   /** What the block faces: who it fights, else its order's target, else the nearest enemy, else nothing. */
   private threat(u: LandUnit): LandUnit | null {
     const b = this.b;
@@ -2864,9 +2907,9 @@ export class Drill {
    * Squad life: how a man runs when he must cover ground, for a spell of his own: head up and sprinting (DR.life.rush.upright
    * of them at any time), or bent low at the crouch. No squad runs all one way.
    */
-  private upright(sq: Squad, m: Man): boolean {
+  private upright(sq: Squad, m: Man, share = DR.life.rush.upright): boolean {
     const u = sq.u, T = 6 + 8 * roll(this.seed, u.id, m.n, 125), win = Math.floor(this.b.t / T + roll(this.seed, u.id, m.n, 129));
-    return roll(this.seed, u.id, m.n, win, 130) < DR.life.rush.upright;
+    return roll(this.seed, u.id, m.n, win, 130) < share;
   }
 
   /** Squad life: whether a man on the approach has his rifle at the ready yet (DR.life.ready): its scouts always, the rest each from his own distance. */
@@ -5959,6 +6002,8 @@ export class Drill {
       if (u.state === 'withdrawn' && !sq.men.some((m) => m.fell !== undefined || m.doom !== undefined) && !(this.exits && this.leavingIn(u.id))) continue;
       const men = sq.men.filter((m) => m.fell !== undefined || m.job !== undefined || (this.stands(sq, m) && (live(u) || m.doom !== undefined)) || this.leavingNow(m)).map((m) => {
         const o = one(m);
+        // (squad life: under the enemy's rifles in the open he is drawn bent low, AI-15)
+        if (m.low && m.fell === undefined) o.p = this.bentLow(sq, m);
         if (b.trucks && m.pose === 'mounted' && m.fell === undefined && sq.veh.length) o.sv = m.out !== undefined ? [this.lorryOf(sq, m).k, this.seatNo(sq, m), Math.round(m.out * 100) / 100] : [this.lorryOf(sq, m).k, this.seatNo(sq, m)];
         if (mark !== undefined && m.fell === undefined && grp(m) === mark && m.role !== 'lorry' && m.role !== 'holder') o.ld = 1;
         return o;
