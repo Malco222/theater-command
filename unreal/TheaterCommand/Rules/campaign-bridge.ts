@@ -637,15 +637,6 @@ function readyOf(s: Game, from: number): { what: string; text: string; region: n
  * own picture, which is drawn after the last step. So a step's picture leaves out what only they read (panel()), and is
  * the same as before in everything the table reads.
  */
-/** (The Japan playtest's finding 9.) The card's line for a corps of his that has spent its moves this month. */
-const SPENT = 'It has used its moves this month, and can march or attack again next month.';
-/**
- * True for a corps of his own in the field that has spent its moves this month: it can neither march nor attack. The
- * orders that take no move (into its town, folding two corps) are offered on the province's page and in their own
- * lists, which do not read this.
- */
-const spentFor = (s: Game, c: Corps): boolean => c.ap <= 0 && c.nat === s.human && c.kind !== 'fort' && c.town === undefined;
-
 function drawView(step = false) {
   const s = game();
   const up = humanUp(s);
@@ -848,8 +839,7 @@ function drawView(step = false) {
       marchTo: marchOf(s, c), marchMonths: marchState(s, c)?.months ?? 0,
       // (One voice after a press, 17 November) and whether that march is still to set off, as the next month opens
       marchNext: marchOf(s, c) >= 0 && s.flags[`marchLegs:${c.id}`] === 0,
-      // (The Japan playtest's finding 9: a corps that has spent its moves, with no order left it can take this month, reads so.)
-      canOrder: up && canOrder(s, c) && !spentFor(s, c), noOrders: whyNotOrder(s, c) ?? (up && canOrder(s, c) && spentFor(s, c) ? SPENT : ''), supplied: c.supplied, dug: !!c.dug, dugFor: (c as { dugFor?: number }).dugFor ?? 0,
+      canOrder: up && canOrder(s, c), noOrders: whyNotOrder(s, c) ?? '', supplied: c.supplied, dug: !!c.dug, dugFor: (c as { dugFor?: number }).dugFor ?? 0,
       // (Version 61) how far its works have got, in months, where months are counted: attacks wear them down. -1 where they are not.
       works: c.dug && s.flags.open === 1 && DEFENCE.entrench.auto ? Math.round(worksOf(c) * 10) / 10 : -1, town: !!(c as { town?: unknown }).town, men: men(c) + (lentHere?.men ?? 0),
       // (Rules 84.2.4; the UI director, 17 November.) A corps of his own inside a town: the rules' refusal, naming the town, for its card.

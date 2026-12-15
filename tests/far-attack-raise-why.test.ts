@@ -33,8 +33,8 @@ describe('9: an attack and a raise refused say why', () => {
       to = h.regions[c.reg].nb.find((j) => h.regions[j].ctrl === 'CHN' && h.regions[j].units.some((u) => !u.dead && u.nat === 'CHN'))!;
     });
     const unit = TC().view().corps.find((u: { id: number }) => u.id === id);
-    expect(unit.canOrder).toBe(false);
-    expect(unit.noOrders).toBe('It has used its moves this month, and can march or attack again next month.');
+    // (It can still be picked: the orders that take no move, such as retraining, stay open to it. The refusal below says why it cannot attack.)
+    expect(unit.canOrder).toBe(true);
     const out = TC().attack([id], to);
     expect(out.report).toBeFalsy();
     expect(out.note).toBe(`${g.corps.find((c) => c.id === id)!.name} has used its moves this month, and can attack again next month.`);
