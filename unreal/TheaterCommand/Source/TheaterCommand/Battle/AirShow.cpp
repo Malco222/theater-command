@@ -55,6 +55,33 @@ namespace AirShow
 		return bFine && Kind == "B17" ? std::string("B17Fine") : Kind;
 	}
 
+	// ---- The finer bombers and attack aircraft (row flyPlanesFine)
+	namespace
+	{
+		bool bFinePlanes = false;
+	}
+
+	void SetFinePlanes(bool bOn) { bFinePlanes = bOn; }
+	bool FinePlanes() { return bFinePlanes; }
+
+	std::string FinePlaneFileOf(const std::string& Kind, bool bFine)
+	{
+		if (!bFine) return Kind;
+		if (Kind == "He111" || Kind == "Stuka" || Kind == "Sturmovik") return Kind + "Fine";
+		// (the plain twin-engined bomber, by its own name or as a nation's stand-in, "Bomber:SOV")
+		if (Kind == "Bomber" || Kind.rfind("Bomber:", 0) == 0) return "BomberFine";
+		return Kind;
+	}
+
+	bool IsFinePlaneShape(const std::string& ShapeKey)
+	{
+		for (const char* Each : { "He111Fine:", "StukaFine:", "SturmovikFine:", "BomberFine:" })
+		{
+			if (ShapeKey.rfind(Each, 0) == 0) return true;
+		}
+		return false;
+	}
+
 	Shape ShapeOf(const std::string& Model, bool bFighter)
 	{
 		// The record's measurements; engines numbered from the port wing tip, as the B-17's crews counted them; the gun
@@ -84,6 +111,10 @@ namespace AirShow
 		if (Model == "B17" && bFineB17) { S.Span = 31.6; S.Long = 22.7; S.Engines = { Vec(7.99, -6.08, -1.55), Vec(8.45, -3.06, -1.70), Vec(8.45, 3.06, -1.70), Vec(7.99, 6.08, -1.55) }; Bomber(22.7, 2.2); }
 		else if (Model == "B17") { S.Span = 31.6; S.Long = 22.7; Engines({ -9.2, -4.9, 4.9, 9.2 }, 1.6, 0.2); Bomber(22.7, 2.2); }
 		else if (Model == "Lancaster") { S.Span = 31.1; S.Long = 21.2; Engines({ -8.9, -4.2, 4.2, 8.9 }, 1.8, 0.3); Bomber(21.2, 2.1); }
+		// (the finer He 111, He111Fine.json, while the battle's row flyPlanesFine is on: her engines where her file's sockets
+		// engine.1 and engine.2 put them, less the middle of her near shape's box (x -0.781, z 0.340), as the finer B-17's are;
+		// her span, length and gunners' stations the same numbers)
+		else if (Model == "He111" && bFinePlanes) { S.Span = 22.6; S.Long = 16.4; S.Engines = { Vec(6.67, -2.58, -0.74), Vec(6.67, 2.58, -0.74) }; Bomber(16.4, 1.7); }
 		else if (Model == "He111") { S.Span = 22.6; S.Long = 16.4; Engines({ -3.4, 3.4 }, 1.6, 0.0); Bomber(16.4, 1.7); }
 		// (the land bombers the modeller built, their engines where her files' sockets say fire and smoke start, about the
 		// middle of her box as the scene draws her: the Betty, the Nell, and the SM.79's three, the nose her second)
@@ -98,10 +129,15 @@ namespace AirShow
 		else if (Model == "D3A" || Model == "D4Y") { S.Span = 14.4; S.Long = 10.2; Engines({ 0.0 }, 4.4, 0.0); Bomber(10.2, 1.2); S.bDive = true; }
 		else if (Model == "SBD" || Model == "SB2C" || Model == "Skua") { S.Span = 12.7; S.Long = 10.1; Engines({ 0.0 }, 4.3, 0.0); Bomber(10.1, 1.2); S.bDive = true; }
 		else if (Model == "TBD" || Model == "TBF" || Model == "Swordfish" || Model == "Barracuda") { S.Span = 15.2; S.Long = 10.7; Engines({ 0.0 }, 4.5, 0.0); Bomber(10.7, 1.2); }
+		// (the finer Stuka, StukaFine.json, the same way: her one engine at her socket less her box's middle (x -0.950, z -0.165))
+		else if (Model == "Stuka" && bFinePlanes) { S.Span = 13.8; S.Long = 11.1; S.Engines = { Vec(4.56, 0.0, 0.16) }; Bomber(11.1, 1.2); S.bDive = true; }
 		else if (Model == "Stuka") { S.Span = 13.8; S.Long = 11.1; Engines({ 0.0 }, 4.6, 0.0); Bomber(11.1, 1.2); S.bDive = true; }
 		// (the plain carrier models, "Dive:ITA" or "Torpedo:FRA": single-engined, as every carrier aircraft of the war was)
 		else if (Model.rfind("Dive", 0) == 0) { S.Span = 13.0; S.Long = 10.2; Engines({ 0.0 }, 4.3, 0.0); Bomber(10.2, 1.2); S.bDive = true; }
 		else if (Model.rfind("Torpedo", 0) == 0) { S.Span = 15.0; S.Long = 10.6; Engines({ 0.0 }, 4.5, 0.0); Bomber(10.6, 1.2); }
+		// (the finer plain bomber, BomberFine.json, by its own name or as a nation's stand-in ("Bomber:SOV"), the same way: her
+		// box's middle x -0.525, z 0.310)
+		else if (!bFighter && bFinePlanes && (Model == "Bomber" || Model.rfind("Bomber:", 0) == 0)) { S.Span = 19.8; S.Long = 16.0; S.Engines = { Vec(3.93, -2.6, -0.79), Vec(3.93, 2.6, -0.79) }; Bomber(16.0, 1.6); }
 		else if (!bFighter) { S.Span = 19.8; S.Long = 16.0; Engines({ -3.0, 3.0 }, 1.5, 0.0); Bomber(16.0, 1.6); }
 		else
 		{
