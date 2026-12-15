@@ -4,6 +4,7 @@
 #include "Misc/Parse.h"
 #include "TheaterCommand.h"
 #include "Campaign/TheaterSpeed.h"
+#include "Release2Ship.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "HAL/FileManager.h"
@@ -94,16 +95,20 @@ FString FCampaignMapData::ResolveDataFile(const FString& FileName, const FString
 namespace
 {
 	/**
-	 * Whether a player who has chosen nothing gets the whole world. Off today. Release 2's ship list turns it on once
-	 * the whole world has passed the Mac and the art director; until then the whole world is the player's own choice
-	 * under OPTIONS ("The map: the whole world").
+	 * Whether a player who has chosen nothing gets the whole world: the release 2 ship list's row "far"
+	 * (Release2Ship.cpp), the one switch for it. Off today. The ship list turns it on once the whole world has passed
+	 * the Mac and the art director; until then the whole world is the player's own choice under OPTIONS ("The map: the
+	 * whole world"), which wins either way. -TheaterR2Off and -TheaterR2Without=far hold it back for a run.
 	 *
-	 * This constant is the switch to turn for that, and data/campaign/stage.json is not: stage.json is read where the
-	 * game's own files lie beside it, which a packaged game has not, and a player who switched the row OFF would then
-	 * be told nothing while the rules played the whole world over a smaller table (the screen would say they do not
-	 * agree, and no war could be begun).
+	 * That row is the switch to turn for it, and data/campaign/stage.json is not: stage.json is read where the game's
+	 * own files lie beside it, which a packaged game has not, and a player who switched the row OFF would then be told
+	 * nothing while the rules played the whole world over a smaller table (the screen would say they do not agree, and
+	 * no war could be begun).
 	 */
-	const bool bWholeWorldByDefault = false;
+	bool WholeWorldByDefault()
+	{
+		return Release2Ship::Ships(Release2Ship::EKind::Option, TEXT("wholeworld"));
+	}
 
 	/** A run that takes pictures ("-TheaterShots="). It leaves the player's kept choice alone, as it keeps its own options and its own campaign. */
 	bool TakesPictures()
@@ -160,7 +165,7 @@ namespace
 #endif
 		// Last, where the player has kept nothing: the game's own default, and stage.json "far" beside -TheaterWorld
 		// as it always was.
-		KeptWhole() = bWholeWorldByDefault || (Wish.bWideAsked && Wish.bStageFar);
+		KeptWhole() = WholeWorldByDefault() || (Wish.bWideAsked && Wish.bStageFar);
 		// Between them, the player's kept choice. (A run that takes pictures starts from the choice as it comes, whatever
 		// he has kept, so that its pictures are the same every time.)
 		const FString Kept = ChartFile();

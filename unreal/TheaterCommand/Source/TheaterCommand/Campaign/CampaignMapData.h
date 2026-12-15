@@ -113,7 +113,8 @@ public:
 	 * is read in this order. In a development build, -TheaterFar beside -TheaterWorld is the whole world, as it was.
 	 * Then the player's kept choice (OPTIONS, "The map: the whole world"), which a run that takes pictures leaves
 	 * alone so that its pictures come out the same every time. Then, where nothing is kept, the game's own default
-	 * (off today), with data/campaign/stage.json "far" beside -TheaterWorld honoured as it always was.
+	 * (the release 2 ship list's row "far", off today), with data/campaign/stage.json "far" beside -TheaterWorld
+	 * honoured as it always was.
 	 */
 	static const FChartChoice& ChartChoice();
 	/** What the player has kept under OPTIONS for the next start: true for the whole world. Where he has kept nothing, what a start lays untold. */
