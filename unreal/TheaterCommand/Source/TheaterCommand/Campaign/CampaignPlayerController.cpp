@@ -218,8 +218,12 @@ void ACampaignPlayerController::RefreshOpening(bool bShow)
 
 	Opening.SavedLine = FText::FromString(Mode->DescribeSavedCampaign());
 	// (The front door, 25 November 2026.) Each map keeps its own wars: where the other map has one kept, a line beside
-	// CONTINUE says so, and how to go on with it. Empty in a game that has only ever played one map.
-	Opening.ContinueNote = FText::FromString(Mode->OtherMapNote());
+	// CONTINUE says so, and how to go on with it. Empty in a game that has only ever played one map. (Where CONTINUE
+	// was pressed and could not continue, the line says why until it is pressed again or a war is begun.)
+	if (!Opening.bContinueRefused)
+	{
+		Opening.ContinueNote = FText::FromString(Mode->OtherMapNote());
+	}
 	ReadSavedWars(); // (release 1.5.1)
 	Opening.Door = Rules->LessonDoor(); // (rules 84.3.3: FIRST COMMAND's words, lit until the ten are done)
 	Opening.bCanReturn = Rules->IsRunning();
@@ -952,6 +956,7 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 			if (!MapNote.IsEmpty())
 			{
 				Opening.ContinueNote = FText::FromString(MapNote);
+				Opening.bContinueRefused = false; // (what to do now stands in place of why CONTINUE could not continue)
 			}
 		}
 		++Opening.Revision;
@@ -1517,6 +1522,7 @@ void ACampaignPlayerController::ContinueCampaign()
 			return true;
 		}
 		Opening.ContinueNote = FText::FromString(Why);
+		Opening.bContinueRefused = true; // (kept on the screen through every refresh until CONTINUE is pressed again or a war is begun)
 		++Opening.Revision;
 		return false;
 	}, false, false);
@@ -1529,6 +1535,7 @@ void ACampaignPlayerController::BeginWar(TFunction<bool(ACampaignGameMode&)>&& S
 	{
 		return; // (a war is already being begun)
 	}
+	Opening.bContinueRefused = false; // (CONTINUE pressed again, or a war begun: why the last CONTINUE failed is no longer the news)
 	bNationsAsked = false; // (tc.Speed.NationsAside: a war begun or read in drops a list still being worked out; the screen asks again when it next opens)
 	if (Map.IsValid())
 	{
@@ -13003,7 +13010,7 @@ void ACampaignPlayerController::ShowWar(const FCampaignView& View, const TArray<
 			else if (Known < Drawn && Own > 0 && Known > Own && SaidFor != Known)
 			{
 				SaidFor = Known;
-				UE_LOG(LogTheater, Error, TEXT("The rules know %d provinces and the table draws %d: the table has a wider world than the rules play, and the ground beyond theirs is painted with nobody on it. The far side is switched on for the table (stage.json far, or -TheaterFar) and the rules' bundle was not built for it."), Known, Drawn);
+				UE_LOG(LogTheater, Error, TEXT("The rules know %d provinces and the table draws %d: the table has a wider world than the rules play, and the ground beyond theirs is painted with nobody on it. The whole world is laid on the table (the map row under OPTIONS, the ship list's default, stage.json far, or -TheaterFar beside -TheaterWorld) and the rules' bundle was not built for it."), Known, Drawn);
 			}
 		}
 		HumanLaid = View.Human;

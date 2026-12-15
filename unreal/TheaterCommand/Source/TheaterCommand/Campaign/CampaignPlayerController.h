@@ -420,6 +420,10 @@ struct FOpening
 	// and how to go on with it (each map keeps its own wars); or, after CONTINUE was pressed and could not continue,
 	// why. Empty where there is nothing to say.
 	FText ContinueNote;
+	// (The front door's mends, 15 December 2026.) ContinueNote is why CONTINUE could not continue: it stays on the
+	// screen, whatever refreshes it, until CONTINUE is pressed again, a war is begun, or the map row under OPTIONS says
+	// what to do next instead.
+	bool bContinueRefused = false;
 	// How hard the war is to be: the levels, easiest first, and the one chosen.
 	TArray<FGrandLevel> Levels;
 	int32 LevelIndex = INDEX_NONE;
