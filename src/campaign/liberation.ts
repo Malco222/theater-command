@@ -15,13 +15,14 @@
 import data from '../../data/campaign/liberation.json';
 import { clamp } from '../core/math';
 import { turnToDate } from '../core/ticket';
-import { roomAt } from './islands';
+import { roomLeft, roomForDivision } from './islands';
 import type { Game, Nation, Passing, Region } from './types';
 import { addCorps, allied, armySize, atWar, bloc, goHome, headline, newsWeek, setWar, theName, roomless, type Bloc } from './game';
 import { farOn } from './world';
 import { corpsName } from './economy';
 import { DIPLOMACY, homeOpinion } from './diplomacy';
 import { enrol, small } from './league';
+import { riflesFormed } from './rifles';
 
 export const LIB = data as unknown as {
   gap: number;
@@ -193,7 +194,7 @@ export function handBack(g: Game, X: Nation): number {
 
 /** Where a new corps of a freed country forms up: its capital if there is room, or the nearest ground of its own. */
 function musterAt(g: Game, X: Nation): Region | null {
-  const room = (r: Region): boolean => r.units.filter((u) => u.kind !== 'eng' && allied(g, u.nat, X.id) && !roomless(g, u)).length < roomAt(g, r, X.id);
+  const room = (r: Region): boolean => roomForDivision(g, r, X.id, r.units.filter((u) => u.kind !== 'eng' && allied(g, u.nat, X.id) && !roomless(g, u)).length);
   const seen = new Uint8Array(g.regions.length);
   const q = [X.capital];
   seen[X.capital] = 1;
@@ -240,6 +241,7 @@ export function liberate(g: Game, nat: string, by: string, after?: string): bool
     if (!at) break;
     const c = addCorps(g, nat, corpsName(nat, 'inf', X.corpsNo++), 'inf', LIB.army.divs, at.id, { xp: LIB.army.xp });
     c.str = LIB.army.str; c.org = LIB.army.org; c.ap = 0;
+    riflesFormed(g, c);
     corps++;
   }
   X.armyPeak = armySize(g, nat);

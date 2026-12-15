@@ -25,6 +25,7 @@ import { researchTick, setupResearch, techMul, techNotes } from './research';
 import { locked, techTick, winterReady } from './tech';
 import { liftDates } from './lift';
 import { RES, fuelAir, fuelMet, fuelSlows, hungerLost, resourcesTick, shortAttack, shortDefence, supDrafts, suppliesMet, willLost } from './resources';
+import { armDrafts, armShares, armWants, riflesMonth } from './rifles';
 import { crown, warGoesOn } from './domination';
 import { afterFall, recordFall, rememberWars, retaken, standsFreed } from './liberation';
 import { honour } from './guarantees';
@@ -33,7 +34,7 @@ import { railTownsMonth } from './railtowns';
 import { civicDrafts, civicSum, growTowns, handedOver, holdersNow, hospitalNear, hospitalWorth } from './buildings';
 import { tradeTick } from './trade';
 import { divisionsOf, growCorps, numberCorps, numbersUnderFlag } from './armies';
-import { DRAWN, corpsInContact, countingFor, formsAny, heldAlready, heldLine, joinNames, joinsAlone, keepCounted, layOnce, namesNow, ownShare, rowOver } from './drawn';
+import { DRAWN, NO_LEAVING, corpsInContact, countingFor, recordBattle, formsAny, heldAlready, heldLine, joinNames, joinsAlone, keepCounted, layOnce, namesNow, ownShare, rowOver, rowStandsOn } from './drawn';
 import { INTEL, corpsKnown, identify, intelAttack, intelTick, seeCuts } from './intel';
 import { plansOnCapture } from './plans';
 import { armyOf, jointHold, jointMonth } from './joint';
@@ -58,6 +59,7 @@ import { CAUSE_WORDS, cutCause, cutOn, hastyLeft, lineSince, onNet, railCut, rai
 import { junctionOpenTo, mendPrizes, railOnScorch, tellBurnt, tellSettled, willBurn } from './prizes';
 import { answersOf, beyondEurope, farOn, patronOf, pressData, protectorOf, shipsItsOwn, shoreOf, worldOn } from './world';
 import { FAR_STAGE } from './stage';
+import { drawnLine, formedLine, joinedLine, nationDone, notFormedLine, rowDone, struckForPlace, struckForPlaceLines, tellLoan, tellPlace, tellWait, waitedOn, type StruckForPlace } from './arrivalwaits';
 import { govCapital, govMonth, govMul, judgeDirective } from './government';
 import { footHold } from './footing';
 import { MANPOWER, classArrives, drawMen, menLeft, menRules, menSpare, menWarning, menWords, poolAtStart, raisable } from './manpower';
@@ -72,12 +74,12 @@ import { WEATHER, skyAt, skyBattleLine, skySupport, weatherOn, zoneOfRegion } fr
 import desertData from '../../data/campaign/desert.json';
 import farSandData from '../../data/campaign/far-sand.json';
 import theatreData from '../../data/campaign/theatres.json';
-import { raisedQuality, stopDef, stopOf } from './history';
+import { contactRuleActs, raisedQuality, stopDef, stopOf } from './history';
 import { chargeDelay, isRearguard, rearguardWeeks, rearguardsAt, rearguardsLapse, screenWeeks, weeksWords } from './rearguard';
 import { clientWar, tiedPair } from './far';
 import { atomFallen, atomMonth, atomPress } from './atom';
 import { demandInstead, keepersOf, keptForces, pacificWar } from './pacific';
-import { engRoom, islandOf, roomAt, roomRefusal, roomSays } from './islands';
+import { fits, fitCount, islandOf, roomLeft, roomRefusal, roomSays, swapFits, swapRefusal, roomForDivision } from './islands';
 import { frontOfRow, onLiveFront } from './planfronts';
 import { bookKept } from './stations';
 import { floorWords, witherAt, witherDrop, witherFed, witherMonth, withered } from './wither';
@@ -293,8 +295,21 @@ const PLACED = new RegExp(`(^|[^A-Za-z])(?<![Tt]he )(?<!\\b[Aa]n? )(?<!\\b(?:${N
   const before = longer.filter((l) => l.endsWith(n) && l !== n).map((l) => `(?<!${reEsc(l.slice(0, l.length - n.length))})`).join('');
   return `${before}${reEsc(n)}${after}`;
 }).join('|')})\\b(?! [A-Z])`, 'g');
-/** A plural name owns with the apostrophe alone: "the Midlands' output", never "Midlands's" (the third playtester, 84.3.1). */
-const PLURAL_OWN = new RegExp(`\\b(${[...PLACES.the.filter((n) => /s$/.test(n)), 'Netherlands', 'United States'].sort((a, b) => b.length - a.length).map(reEsc).join('|')})'s\\b`, 'g');
+/**
+ * The places whose names are plural: the places that take "the" and end in s, and two countries. One list for the
+ * whole game. A plural name owns with the apostrophe alone, "the Midlands' output", never "Midlands's" (the third
+ * playtester, 84.3.1), and takes a plural verb, "The Midlands are bombed" (isPluralPlace).
+ */
+const PLURAL_PLACES: readonly string[] = [...PLACES.the.filter((n) => /s$/.test(n)), 'Netherlands', 'United States'];
+const PLURAL_OWN = new RegExp(`\\b(${[...PLURAL_PLACES].sort((a, b) => b.length - a.length).map(reEsc).join('|')})'s\\b`, 'g');
+/**
+ * Whether a place's name is plural and takes a plural verb: "the Midlands", "the Azores", "the Canary Islands". The same
+ * list that makes "the Midlands' output" (PLURAL_OWN). The name may come with its article ("The Midlands"); a name that
+ * carries its own "The" is read whole ("The Pas" is not plural). Paris, Wales and the like are not on the list.
+ */
+export function isPluralPlace(name: string): boolean {
+  return PLURAL_PLACES.includes(name) || (/^the /i.test(name) && PLURAL_PLACES.includes(name.slice(4)));
+}
 /**
  * A line of running text with its articles. `before` is the text that runs before it in the same sentence or
  * paragraph, where the line is one piece of a longer one (a page's text, piece by piece): it decides "The" or "the"
@@ -320,6 +335,14 @@ export function placeName(name: string, start = false): string {
 export function placeOwns(name: string, start = false): string {
   return PLACES.the.includes(name) ? `${placeName(name, start)}${/s$/.test(name) ? "'" : "'s"}` : `${name}'s`;
 }
+
+/**
+ * The design director's island test, as the offers page words a place: a place with no land neighbour is "on", every
+ * other "at". The one copy, read by the offer's first line (offers-look.ts `offerLines`) and its no-room line
+ * (`offerView`): the UI director, 18:04Z, 27 November 2026, "the no-room line takes 'on' or 'at' from the page's own
+ * island test, as the first line does, never typed".
+ */
+export const onOrAt = (r: Region): 'on' | 'at' => (r.nb.length === 0 ? 'on' : 'at');
 
 export function headline(g: Game, kind: Headline['kind'], text: string, nat?: string, region?: number, tag?: NewsTag): void {
   g.headlines.push({ turn: g.turn, week: newsWeek(g), text: theWords(text), kind, nat, region, ...tag });
@@ -609,7 +632,7 @@ function reactionMoves(g: Game, aggressor: string, victim: string): void {
     if (!c.dyle || c.nat === g.human || !atWar(g, c.nat, aggressor)) continue;
     const to = g.byName[c.dyle];
     if (!to || to.owner !== victim || !allied(g, c.nat, to.ctrl)) continue;
-    if (hostileUnits(g, to, c.nat).length || placed(g, to, c.nat).length >= roomAt(g, to, c.nat)) continue;
+    if (hostileUnits(g, to, c.nat).length || !fits(g, to, c.nat, [c], { rows: placed(g, to, c.nat).length })) continue;
     place(g, c, to);
     c.dyle = null;
     moved++;
@@ -2701,8 +2724,11 @@ function leaveWorks(g: Game, c: Corps): void {
   const old = groundWorks(g, from.id);
   const n = old ? old.corps : 0;
   g.flags[`fw:${from.id}`] = Math.round(((old ? old.months * n : 0) + months) / (n + 1) * 100) / 100;
-  // (Works hold no more corps than the ground has room for: five, or an island's own room. islands.ts.)
-  g.flags[`fwk:${from.id}`] = Math.min(islandOf(g, from)?.room ?? STACK, n + 1);
+  // (Works hold no more corps than five, an island's as any ground's: the room in men already bounds who can stand
+  // there, and counting corps against a room in divisions would be a second count of room. Ruled by the design
+  // director, 21:37Z, 26 November 2026, 6: "five, as on any ground. The room already bounds who stands there, so
+  // capping the works at the room was a second reading of one limit.")
+  g.flags[`fwk:${from.id}`] = Math.min(STACK, n + 1);
   g.flags[`fwn:${from.id}`] = Object.keys(g.nations).indexOf(c.nat);
 }
 
@@ -2788,8 +2814,11 @@ export function retreatTarget(g: Game, c: Corps, from: Region, banned: Set<numbe
     const r = g.regions[j];
     // (In the grand campaign an army also falls back on the lines of its own side round a town it is besieging.)
     if (!fallsOn(g, c, r, banned)) continue;
-    // (An island of the Pacific takes a beaten army two over its room, as any ground takes two over its five: islands.ts.)
-    if (placed(g, r, c.nat).length >= roomAt(g, r, c.nat) + 2) continue;
+    // (An island of the Pacific takes a beaten army two divisions' worth of men over its room, as any ground takes two
+    // over its five: islands.ts `fits`, slack 2. Ruled by the design director, 21:37Z, 26 November 2026, 3: room plus
+    // two divisions' worth, because room plus two is the retreat's own allowance on any ground; (b) binds orders and
+    // placings, and the retreat reads its own allowance.)
+    if (!fits(g, r, c.nat, [c], { rows: placed(g, r, c.nat).length, slack: 2 })) continue;
     const s = fallScore(g, c, from, r, banned);
     if (s < bs) { bs = s; best = r; }
   }
@@ -2838,7 +2867,7 @@ function fallThrough(g: Game, c: Corps, from: Region, banned: Set<number>): Regi
   for (const n of full) {
     for (const k of n.nb) {
       const m = g.regions[k];
-      if (k === from.id || !fallsOn(g, c, m, banned) || placed(g, m, c.nat).length >= roomAt(g, m, c.nat) + 2) continue;
+      if (k === from.id || !fallsOn(g, c, m, banned) || !fits(g, m, c.nat, [c], { rows: placed(g, m, c.nat).length, slack: 2 })) continue;
       const s = fallScore(g, c, n, m, banned, from);
       if (s < bs) { bs = s; best = m; }
     }
@@ -3017,6 +3046,15 @@ export const YIELD_ODDS = 1.2;
 const YIELD_ORG = 0.15;
 
 /**
+ * A corps under an order to give its province up without a fight: the standing order to give ground (the player's
+ * 'back' posture, turn.ts `orderStance` and the bridge's TC.stance; the computer gives no such order), not yet carried
+ * out this month and not overridden by an order to hold as a rearguard. Attacked at the odds, it falls back and fights
+ * no battle (`giveWay`, below). The one reading of that order: the contact rule's relief reads it too (drawn.ts
+ * `contactRead`: such a corps keeps nothing for its side; the design director's answer 5 of 12:48Z, 26 November 2026).
+ */
+export const givesWay = (g: Game, c: Corps): boolean => !!c.yields && !c.gaveWay && !isRearguard(g, c);
+
+/**
  * Troops the player has ordered to give ground rather than be broken on it. When a blow that would carry the
  * position is about to land they slip away to the best ground behind them, whole but shaken. A corps does this
  * once a month: caught again before its own month comes round, it stands. Fortress troops never leave their works,
@@ -3030,7 +3068,7 @@ function giveWay(g: Game, a: Assessment, attackers: Corps[], target: Region): Re
   const banned = new Set(attackers.map((c) => c.reg));
   for (const c of [...a.defenders]) {
     // (A rearguard holds where it was ordered to: release 2, rearguard.ts.)
-    if (!c.yields || c.gaveWay || isRearguard(g, c)) continue;
+    if (!givesWay(g, c)) continue;
     const to = retreatTarget(g, c, target, banned);
     if (!to) continue;
     const unit = reportUnit(c);
@@ -3497,6 +3535,8 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   g.scars[target.id] = { n: (scar?.n ?? 0) + 1, last: g.turn, ...(scar?.mudN ? { mudN: scar.mudN, mudLast: scar.mudLast } : {}) };
   // (mud memory: a battle fought in the thaw leaves its ruts on the field for the next battle there)
   if (muddy) { g.scars[target.id].mudN = (scar?.mudN ?? 0) + 1; g.scars[target.id].mudLast = g.turn; }
+  // (the battle last resolved here, for the contact rule's fight half: who took part, under its switch only; drawn.ts)
+  if (g.flags.fromWait === 1) recordBattle(g, target, [...attackers, ...defenders]);
   // (old wrecks: the armoured vehicles it left burnt out on the field, by nation, for the next battle there)
   wreckBump(g, rep);
   // (captured kit, looks only: a heavy win over an army with tanks leaves some of them in the winner's hands, a few of
@@ -3759,28 +3799,28 @@ function ownNearest(g: Game, c: Corps): Region | null {
 
 /**
  * Room for this corps in a region. Engineers work among the other troops: they are not counted against the
- * corps a province holds, and it takes two engineer corps at most. (How many corps a province holds is `roomAt`'s
- * to say: five, or on the whole-world chart an island's own room. islands.ts.)
+ * corps a province holds, and it takes two engineer corps at most. (How many a province holds is islands.ts `fits`'s
+ * to say: five corps, or on the whole-world chart an island's own room in men.)
  */
 export function hasRoom(g: Game, to: Region, c: Corps): boolean {
-  const here = placed(g, to, c.nat);
-  const eng = here.filter((u) => u.kind === 'eng').length;
-  return c.kind === 'eng' ? eng < engRoom(g, to) : here.length - eng < roomAt(g, to, c.nat);
+  const here = placed(g, to, c.nat), eng = here.filter((u) => u.kind === 'eng').length;
+  return fits(g, to, c.nat, [c], { rows: here.length - eng, eng });
 }
 
 /**
- * How many more corps of a side an island of the Pacific takes ashore: its room less the side's corps already on it,
- * engineers apart as `hasRoom` counts them, and never less than none (rulings 173(b) and 179(s): a landing force for
- * an atoll is one corps). Infinity for ground that is no island of the table, and with the far side off, where a
- * landing is counted as it always was.
+ * How many of a landing force, in plan order, an island of the Pacific takes ashore: each corps that still fits in
+ * men beside its side's already there and those of the force before it, one too large for what is left passed over
+ * (rulings 173(b) and 179(s); islands.ts `fitWave`). Infinity for ground that is no island of the table, and with the
+ * far side off, where a landing is counted as it always was.
  */
-export function shoreRoom(g: Game, to: Region, nat: string): number {
-  return islandOf(g, to) ? Math.max(0, roomAt(g, to, nat) - placed(g, to, nat).filter((u) => u.kind !== 'eng').length) : Infinity;
+export function shoreRoom(g: Game, to: Region, nat: string, force: readonly Corps[]): number {
+  return fitCount(g, to, nat, force);
 }
 
 /**
  * Why a corps cannot march into a province next door for want of room there, in the player's words, or null where
- * room is not what stops it. Only an island of the Pacific says so ("Hong Kong has room for one corps."): other
+ * room is not what stops it. Only an island of the Pacific says so ("Hong Kong has room for one division, about 15,000
+ * men."; the UI director's marks of 15:02Z 25 November 2026, section 3): other
  * ground that is full says nothing here, as before, and the two corps may change places.
  */
 export function whyNoRoom(g: Game, c: Corps, to: Region): string | null {
@@ -3828,6 +3868,10 @@ export function whyNoSwap(g: Game, a: Corps, b: Corps): string | null {
   if (blocked(g, a, rb) || blocked(g, b, ra)) return 'The way between them is closed to one of them.';
   if ((a.kind === 'eng') !== (b.kind === 'eng')) return 'Engineers change places only with engineers.';
   for (const [c, to] of [[a, rb], [b, ra]] as [Corps, Region][]) { const cost = moveCost(g, c, to); if (c.ap < Math.min(cost, 4) || c.ap <= 0) return `${c.name} has not the moves left for the march.`; }
+  // (An island of the Pacific: the side's men there after the swap must fit, or be no more than before, and a corps
+  // larger than its whole room never swaps on. islands.ts swapFits; ruled by the design director, 21:37Z, 26 November
+  // 2026, 5. The refusal's words are the UI director's of 21:37Z, 4.)
+  for (const [c, to, out] of [[a, rb, b], [b, ra, a]] as [Corps, Region, Corps][]) if (!swapFits(g, to, c, out)) return swapRefusal(g, to, c, out) ?? `${to.name} has no room for ${c.name}.`;
   return null;
 }
 
@@ -4044,12 +4088,7 @@ export function whyNoTrain(g: Game, c: Corps, to?: number): NoTrain | null {
 
 /** Room in a region for all of these corps at once: engineers apart, as `hasRoom` counts them. */
 export function roomForAll(g: Game, to: Region, corps: Corps[]): boolean {
-  if (!corps.length) return true;
-  const here = placed(g, to, corps[0].nat).filter((u) => !corps.includes(u));
-  const eng = here.filter((u) => u.kind === 'eng').length, riding = corps.filter((c) => c.kind === 'eng').length;
-  // (Engineers apart: two, or on an island of the Pacific the lesser of two and its room. Engineers already there over
-  // that, the record's or a beaten army's, bar more engineers and nobody else. islands.ts engRoom.)
-  return (riding === 0 ? eng <= Math.max(2, engRoom(g, to)) : eng + riding <= engRoom(g, to)) && here.length - eng + (corps.length - riding) <= roomAt(g, to, corps[0].nat);
+  return !corps.length || fits(g, to, corps[0].nat, corps);
 }
 
 /**
@@ -4076,6 +4115,14 @@ export function forceWords(g: Game, corps: Corps[]): { who: string; many: boolea
 export function whyNoTrainFor(g: Game, corps: Corps[], to?: number): NoTrain | null {
   const whys = corps.map((c) => whyNoTrain(g, c, to));
   const first = whys.findIndex(Boolean);
+  const isle = to === undefined ? undefined : g.regions[to];
+  // (On an island of the Pacific, where every corps that cannot ride is stopped by the island's room alone, room is no
+  // reason of the railway's: the island's own line is said once for the whole group, the too-large line first and the
+  // rest counted, and what he sends is the group's men: the UI director, 15:02Z 25 November 2026, section 3, and 21:37Z
+  // 26 November 2026, 3. Other ground, and the far side off: as it always was.)
+  if (first >= 0 && isle && islandOf(g, isle) && whys.every((w) => !w || (w.code === 'room' && w.at === isle.id))) {
+    return { code: 'room', line: roomRefusal(g, isle, corps) ?? whys[first]!.line, at: isle.id };
+  }
   if (first < 0) {
     const dest = to === undefined ? undefined : g.regions[to];
     return dest && !roomForAll(g, dest, corps) ? { code: 'room', line: roomRefusal(g, dest, corps) ?? roomSays(g, dest) ?? `${dest.name} has no room for ${corps.length === 1 ? 'another corps' : `${corps.length} more corps`}.`, at: dest.id } : null;
@@ -4430,6 +4477,8 @@ export function capitulate(g: Game, nat: string, by: string, said?: string): voi
   X.alive = false;
   X.fellOn = { turn: g.turn, week: g.week, to: by, how: 'beaten' };
   recordFall(g, nat, by, 'beaten');
+  // (The telling's flags of its rows go with it: no dead data in a lost war. Nothing where none was ever written.)
+  nationDone(g, nat);
   // (Who it was at war with is kept: a freed country takes those wars up again, and its conquerors' allies finish theirs.)
   rememberWars(g, nat);
   // In the last act of the grand campaign nobody signs an armistice: a fallen France is simply conquered. So is a
@@ -4710,7 +4759,7 @@ function mobilise(g: Game, nat: string): void {
     // Form up in the industrial towns still held, emptiest first, away from the fighting.
     let best: Region | null = null, bs = 1e9;
     for (const r of g.regions) {
-      if (r.owner !== nat || r.ctrl !== nat || r.fac < 1 || r.units.filter((u) => !roomless(g, u)).length >= roomAt(g, r, nat) || enemyNear(r) || besieged(g, r)) continue;
+      if (r.owner !== nat || r.ctrl !== nat || r.fac < 1 || !roomForDivision(g, r, nat, r.units.filter((u) => !roomless(g, u)).length) || enemyNear(r) || besieged(g, r)) continue;
       const s = r.units.length * 10 - r.fac - (r.cap ? 3 : 0);
       if (s < bs) { bs = s; best = r; }
     }
@@ -4789,7 +4838,7 @@ function liftedOut(c: Corps, from: Region, to: Region): void {
 export function refuge(g: Game, c: Corps, from: Region): Region {
   for (const nm of havensOf(from)) {
     const r = g.byName[nm];
-    if (r && r.id !== from.id && allied(g, c.nat, r.ctrl) && !hostileUnits(g, r, c.nat).length && placed(g, r, c.nat).length < roomAt(g, r, c.nat) && seaOpenAt(g, c.nat, r)) return r;
+    if (r && r.id !== from.id && allied(g, c.nat, r.ctrl) && !hostileUnits(g, r, c.nat).length && fits(g, r, c.nat, [c], { rows: placed(g, r, c.nat).length }) && seaOpenAt(g, c.nat, r)) return r;
   }
   // Ruling 221 (F): troops lifted off the coast of a country their own is fighting are landed at the nearest harbour
   // their country holds on that country's ground, with no enemy in it, room and the sea open: the war they came for
@@ -4820,9 +4869,9 @@ export function refugeHeld(g: Game, c: Corps, from: Region): Region | null {
  * The nearest harbour a nation holds on the ground of the country it stands in, other than where it stands, with no
  * enemy in it, room for one more corps and the sea open to its ships (ruling 221, F); 'fits' narrows the choice.
  */
-export function nearHarbour(g: Game, nat: string, from: Region, fits: (r: Region) => boolean = () => true): Region | null {
+export function nearHarbour(g: Game, nat: string, from: Region, narrow: (r: Region) => boolean = () => true): Region | null {
   return g.regions
-    .filter((r) => r.port && r.id !== from.id && r.owner === from.owner && r.ctrl === nat && !hostileUnits(g, r, nat).length && placed(g, r, nat).length < roomAt(g, r, nat) && seaOpenAt(g, nat, r) && fits(r))
+    .filter((r) => r.port && r.id !== from.id && r.owner === from.owner && r.ctrl === nat && !hostileUnits(g, r, nat).length && roomForDivision(g, r, nat, placed(g, r, nat).length) && seaOpenAt(g, nat, r) && narrow(r))
     .sort((a, b) => chartDist(g, a, from) - chartDist(g, b, from) || a.id - b.id)[0] ?? null;
 }
 
@@ -4844,10 +4893,12 @@ export function takeOut(g: Game, c: Corps, to: Region): void {
  * A formation put together from an army already overseas ('from' names its theatre) takes its divisions out of
  * that army: the largest corps there give them up, and a corps left with none is struck off. Garrisons are not touched.
  */
-function draw(g: Game, nat: string, theatre: string, divs: number, made?: Corps): void {
+function draw(g: Game, nat: string, theatre: string, divs: number, made?: Corps, held?: (x: Corps) => boolean): void {
   const k = THEATRE_LIST.findIndex((t) => t.name === theatre);
   for (let need = divs; k >= 0 && need > 0;) {
-    const c = g.corps.filter((x) => x !== made && x.nat === nat && !x.dead && !x.hold && x.kind !== 'fort' && g.regions[x.reg].theatre === k && !(made && g.flags[`formed:${x.id}`])).sort((a, b) => b.divs - a.divs || a.id - b.id)[0];
+    // (`held`: under the switch 'fromWait', a corps the contact rule holds where it stands, read afresh at each take, so
+    // a corps whose only relief was the corps just drawn away is held: `expeditions`.)
+    const c = g.corps.filter((x) => x !== made && x.nat === nat && !x.dead && !x.hold && x.kind !== 'fort' && g.regions[x.reg].theatre === k && !(made && g.flags[`formed:${x.id}`]) && !held?.(x)).sort((a, b) => b.divs - a.divs || a.id - b.id)[0];
     if (!c) break;
     const take = Math.min(need, c.divs);
     if (take >= c.divs) removeCorps(g, c); else c.divs -= take;
@@ -4959,9 +5010,9 @@ const sharesWar = (g: Game, nat: string, friend: string): boolean => !!g.nations
 
 /**
  * Free play: where an army history dated is really put down. The place meant for it if there is room there; if
- * not, the nearest ground in the nation's own hands with room for one more corps, across the enemy's lines if
- * the place is a pocket. Nobody stacks a sixth corps in a province because a calendar said so. Null if every such
- * place is full.
+ * not, the nearest ground in the nation's own hands with room for the row's corps (`fits`; with no corps given, room for a division), across the
+ * enemy's lines if the place is a pocket. Nobody stacks a sixth corps in a province because a calendar said so. Null
+ * if no such place has room.
  *
  * (The whole-world chart: the record's own place is counted against five as it always was, `record`, though it be an
  * island of the Pacific with room for fewer. The record was written before the islands' table, and where its rows
@@ -4969,9 +5020,16 @@ const sharesWar = (g: Game, nat: string, friend: string): boolean => !!g.nations
  * struck for it: the historian mends the rows (form B3 of 25 November 2026, (c)). The ground a row is sent on to is
  * counted by its own room, an island's among it, as is a corps come in from the sea.)
  */
-function roomNear(g: Game, nat: string, at: Region, record = false): Region | null {
-  const full = (r: Region, most = roomAt(g, r, nat)): boolean => placed(g, r, nat).filter((u) => u.kind !== 'eng').length >= most;
-  if (!full(at, record ? STACK : undefined)) return at;
+function roomNear(g: Game, nat: string, at: Region, record = false, going: readonly Corps[] = [], out: readonly Corps[] = [], row = false, said?: { sea: boolean }): Region | null {
+  const rows = (r: Region): number => placed(g, r, nat).filter((u) => u.kind !== 'eng').length;
+  // (No room: with the row's corps, whether they fit; with none at hand, no room for a division. Named for what it
+  // asks: the design director, 00:20Z, 27 November 2026, D6.)
+  const noRoom = (r: Region): boolean => (going.length ? !fits(g, r, nat, going, { rows: rows(r), out }) : !roomForDivision(g, r, nat, rows(r)));
+  // (The record's hand: at stops 1 and 2 its own place against five, island or not; record's hand. At stops 3 to 5 it
+  // reads the room as every placing does: the design director, 21:37Z, 26 November 2026, 1, "at stops 3 to 5 the
+  // record's place reads the room in men like every other placing; stops 1 and 2 as built".)
+  if (record && stopDef(g).book ? rows(at) < STACK : !noRoom(at)) return at;
+  const held = (r: Region): boolean => r.ctrl === nat && fieldCtrl(g, r) === nat;
   const seen = new Uint8Array(g.regions.length);
   const q = [at.id];
   seen[at.id] = 1;
@@ -4981,8 +5039,23 @@ function roomNear(g: Game, nat: string, at: Region, record = false): Region | nu
       seen[j] = 1;
       q.push(j);
       const r = g.regions[j];
-      if (r.ctrl === nat && fieldCtrl(g, r) === nat && !full(r)) return r;
+      if (held(r) && !noRoom(r)) return r;
     }
+  }
+  // (A dated row for an island of the table comes by sea: where no ground joined to it by land has room, it goes to
+  // the nearest held harbour with room for it by the sea's own distance, `chartDist`, the measure `nearHarbour` uses,
+  // never a second one. The design director, 00:20Z, 27 November 2026, D1: "(a), with (b) behind it. No row is ever
+  // struck for room, on any ground. One rule, read by the row's own way of arriving: the nearest held ground with
+  // room, by land where it comes by land and by sea where it comes by sea. For an atoll, that is the nearest held
+  // harbour with room by the sea's own distance. Where no held ground anywhere has room, it waits until one does."
+  // Its room is asked through `fits` with the row's own corps. A row comes by date, so the sea's state is not asked,
+  // as it is not for the row's own place: a reading. Ground that is no island, and the far side off: as it was.)
+  // (`said`: told that the answer is the sea branch's, for the offer's line, `rowPlace`; the place is not changed by it.)
+  if (row && going.length && islandOf(g, at)) {
+    const by = g.regions.filter((r) => r.port && r.id !== at.id && held(r) && !hostileUnits(g, r, nat).length && !noRoom(r))
+      .sort((a, b) => chartDist(g, a, at) - chartDist(g, b, at) || a.id - b.id)[0] ?? null;
+    if (by && said) said.sea = true;
+    return by;
   }
   return null;
 }
@@ -5020,7 +5093,7 @@ function bookWaits(g: Game, owner: string): boolean {
 }
 
 /** True where the war an expedition row names is on: '*' as the second name is a war with anyone. */
-const warOn = (g: Game, w: string[]): boolean => (w[1] === '*' ? (g.nations[w[0]]?.atWar.length ?? 0) > 0 : atWar(g, w[0], w[1]));
+export const warOn = (g: Game, w: string[]): boolean => (w[1] === '*' ? (g.nations[w[0]]?.atWar.length ?? 0) > 0 : atWar(g, w[0], w[1]));
 /** The month the war a row names began, by its declaration (the earliest, for '*'): this month where none was declared. */
 function warBegan(g: Game, w: string[]): number {
   const foes = w[1] === '*' ? g.nations[w[0]]?.atWar ?? [] : [w[1]];
@@ -5034,7 +5107,7 @@ function warBegan(g: Game, w: string[]): number {
  * its posting lies beyond the old chart, and no book dates its country's rows (stations.ts `bookKept`). Never with
  * the far side off, and never a row posted on the old chart.
  */
-const farRow = (g: Game, nat: string, row: any[]): boolean => {
+export const farRow = (g: Game, nat: string, row: any[]): boolean => {
   const posting = g.byName[row[5]];
   return farOn(g) && !!posting && beyondEurope(posting) && !bookKept(g, nat);
 };
@@ -5045,7 +5118,7 @@ const farRow = (g: Game, nat: string, row: any[]): boolean => {
  * declared is a war not yet begun. (A war on from the first day was declared by nobody: a row that never saw it on
  * reads it as not yet begun.)
  */
-function warOver(g: Game, i: number, w: string[]): boolean {
+export function warOver(g: Game, i: number, w: string[]): boolean {
   if (warOn(g, w)) return false;
   if (g.flags[`due:${i}`] !== undefined) return true;
   return Object.keys(g.flags).some((k) => {
@@ -5053,6 +5126,18 @@ function warOver(g: Game, i: number, w: string[]): boolean {
     if (p.length !== 3 || p[0] !== 'war') return false;
     return w[1] === '*' ? p[1] === w[0] || p[2] === w[0] : (p[1] === w[0] && p[2] === w[1]) || (p[1] === w[1] && p[2] === w[0]);
   });
+}
+
+/**
+ * A dated row made to wait this month (`wait:N`: for its war by ruling B7, for a live front, for an offer it is made
+ * from): its half year is counted again from the month after (`rowDue`). The months it waited for room before this
+ * (`roomwait:N`, the far side alone) lie before that new due month, so they are not taken off the new half year: only
+ * the months waited for room after its current due are (the design director, 00:20Z, 27 November 2026, D1: "every
+ * other cause of a strike stands as it was"). With the far side off the count is never kept and nothing changes.
+ */
+function waitRow(g: Game, i: number): void {
+  g.flags[`wait:${i}`] = g.turn;
+  delete g.flags[`roomwait:${i}`];
 }
 
 /**
@@ -5064,6 +5149,28 @@ function rowDue(g: Game, i: number, row: any[], o: any): number {
   const due = g.flags.open === 1 && o.war && g.flags[`due:${i}`] !== undefined ? g.flags[`due:${i}`] : row[0];
   const waited = g.flags[`wait:${i}`];
   return waited !== undefined ? Math.max(due, waited + 1) : due;
+}
+
+/**
+ * The last month of a dated row's half year: its due month (`rowDue`), six months on, and the months it waited for
+ * room since (`roomwait:N`, kept on the far side alone), which never run out its half year. The one count both seats
+ * read: the computer's strike (`expeditions`: struck once the month is past it) and the player's offer (`offerLast`).
+ * The design director, 17:53Z, 27 November 2026, 3: "The same count for both seats, called from one function. Months
+ * waited for room come off the player's offer (offerLast) exactly as off the computer's half year." With the far side
+ * off the count is never kept, and this is the due month and six, as it always was.
+ */
+export function halfYearLast(g: Game, i: number, due: number): number {
+  return due + 6 + (g.flags[`roomwait:${i}`] ?? 0);
+}
+
+/**
+ * A month a dated row waited for room, counted so that it never runs out the row's half year (`halfYearLast`): a
+ * computer's row with no room this month (`expeditions`), and the player's standing offer whose FORM IT is shut for
+ * room alone this month (`offerRead`), read once the month's rows are all read (`offersWaited`), the same months for
+ * both seats. Kept on the far side alone.
+ */
+function roomWaited(g: Game, i: number): void {
+  if (farOn(g)) g.flags[`roomwait:${i}`] = (g.flags[`roomwait:${i}`] ?? 0) + 1;
 }
 
 /**
@@ -5082,12 +5189,107 @@ const UNLESS = new Set<string>(((setup as any).expeditions as any[] ?? []).map((
  */
 const rowLanded = (g: Game, name: string): boolean => ((setup as any).expeditions as any[] ?? []).some((row, i) => row[2] === name && (g.flags[`came:${i}`] !== undefined || g.flags[`sent:${i}`] === 1));
 /**
- * True where a corps a row takes whole (`from`) is not on the board because the dated row of its country that makes it
- * waits, unsent (`wait:`), and no living corps carries that name yet. Read by `expeditions` under the switch 'fromWait'
- * alone, on the far side: the row that names it waits with it, and has its half year from the month it comes.
+ * The read-only form of `bookWaits`: true while a book row still waits, the enemy never yet on a ground its ally's
+ * leaving event names. It keeps no month (`bookWaits` keeps it, when `expeditions` reads the row).
  */
-const fromWaits = (g: Game, nat: string, from: string[]): boolean => ((setup as any).expeditions as any[] ?? []).some((r2, j) => r2[1] === nat
-  && from.includes(r2[2]) && !g.flags[`sent:${j}`] && g.flags[`wait:${j}`] !== undefined && !g.corps.some((x) => x.nat === nat && !x.dead && x.name === r2[2]));
+const bookWaitsNow = (g: Game, owner: string): boolean => g.flags[`book:${owner}`] === undefined && !leavingThreat(g, owner);
+
+/**
+ * Whether a dated row of `nat`'s (row `j` of the dated rows) is still to come, read from its own state as `expeditions`
+ * reads it before the half year, writing nothing: 'ended' (sent, struck or closed, or its time over: its months out,
+ * its war over on the far side, or its country overrun before its call-up was counted), 'due' (it comes now, or is
+ * held now by its corps, its place, its room or anything else read after the half year's start, so that the rows'
+ * existing end strikes it where it never comes), 'notYet' (its date, war, stop, theatre or posting's war not come, its
+ * country shipping its own army, or a row of another country). The chain reads it (`fromWaits`): the design director's
+ * ruling of 06:10Z, 26 November 2026, "the chain asks whether its maker is still to come, read from the maker's own
+ * state (due, unsent, not struck, no living corps of its name), whatever holds it". Its gates are `expeditions`' own,
+ * in the same order: a gate added there before the half year is added here too.
+ */
+export function rowComes(g: Game, nat: string, j: number): 'notYet' | 'due' | 'ended' {
+  const row = (((setup as any).expeditions as any[]) ?? [])[j];
+  if (!row || row[1] !== nat) return 'notYet';
+  if (g.flags[`sent:${j}`]) return 'ended';
+  const { booked, o } = rowWords(g, nat, row);
+  const fromWar = g.flags.open === 1 && !!o.war && o.after !== undefined;
+  if (!fromWar && g.turn < row[0]) return 'notYet';
+  if (o.open && g.flags.open !== 1) return 'notYet';
+  if (o.stops && !(o.stops as number[]).includes(stopOf(g))) return 'notYet';
+  if (shipsItsOwn(g, nat)) return 'notYet';
+  if (g.flags.open === 1) {
+    const reg = g.byName[row[5]];
+    const k = reg ? THEATRE_OF.get(reg.name) ?? -1 : -1;
+    if (k >= 0 && THEATRE_LIST[k].scripted && row[0] >= (THEATRE_LIST[k].opens ?? 0) && (!booked || bookWaitsNow(g, reg!.owner))) return 'notYet';
+    if (o.war) {
+      if (!warOn(g, o.war)) return farRow(g, nat, row) && warOver(g, j, o.war) ? 'ended' : 'notYet';
+      if (!o.war.includes(nat) && !atWar(g, nat, o.war[0]) && !atWar(g, nat, o.war[1])) return 'notYet';
+      if (fromWar && g.flags[`due:${j}`] === undefined && g.nations[nat].fellOn) return 'ended';
+      // (Computed as `expeditions` would keep it, never kept here.)
+      const due = g.flags[`due:${j}`] ?? (fromWar ? Math.max(warBegan(g, o.war), g.turn - 1) + o.after : g.turn);
+      if (g.turn < due) return 'notYet';
+    }
+    // (Ruling B7: a row posted on ground of a country its own is at peace with waits for that war: not yet its war.)
+    if (rowPlace(g, nat, row, o, reg).waits) return 'notYet';
+  }
+  if (o.until && g.turn >= o.until) return 'ended';
+  return 'due';
+}
+
+/**
+ * True where a corps a row takes whole (`from`) is not on the board because the dated row of its country that makes it
+ * is still to come, read from that maker's own state (`rowComes` 'due': its date and war come, unsent, not struck),
+ * whatever holds it, and no living corps carries that name yet, on the board or on a long passage. Read by
+ * `expeditions` under the switch 'fromWait' alone, on the far side: the row that names it (row `i`, never its own
+ * maker) waits with it, and has its half year from the month it comes. The design director's ruling of 06:10Z, 26
+ * November 2026 (the chain by the maker's own state); as first built it read the maker's written wait (`wait:`), so a
+ * maker held by its place, which writes none, held nothing, and its chained row laid the maker's division first.
+ */
+const fromWaits = (g: Game, nat: string, from: string[], i: number): boolean => ((setup as any).expeditions as any[] ?? []).some((r2, j) =>
+  j !== i && r2[1] === nat && from.includes(r2[2]) && rowComes(g, nat, j) === 'due'
+  && !g.corps.some((x) => x.nat === nat && !x.dead && x.name === r2[2])
+  && !(g.atSea ?? []).some((v) => v.corps.nat === nat && !v.corps.dead && v.corps.name === r2[2]));
+/**
+ * What holds a dated row of `nat`'s (row `i`) that takes the corps `from` names whole, as the board stands, read for
+ * the telling (arrivalwaits.ts) and never by the rule itself: its named corps at the front (on a live front of its
+ * staff's plan, on the far side; or in contact, the one contact test, away from `at`, the province the row forms in),
+ * and the names a waiting row has still to make (the far side's chain, `fromWaits`). Changes nothing. With the switch
+ * 'fromWait' off nothing reaches it: the telling's readers return first.
+ */
+export function rowHolds(g: Game, nat: string, from: string[], at: number | undefined, i: number): { front: Corps[]; unformed: string[]; leaving: ReadonlySet<Corps> } {
+  const far = farOn(g);
+  // (The corps that leave in the same act keep nothing for each other: the rule's own set, `rowLeaving`, its loan ends
+  // and stand-ins included. A reading for no row of the list (a test's) takes the names given.)
+  const gone = telling(g, nat, from, i);
+  // (A stand-in the row would stand down (`unless`) is held by the one test alone, as `expeditions` reads it, never by
+  // a live front, and is no row still to come: the design director's "2 YES", 01:37Z, 27 November 2026.)
+  const row = i >= 0 ? ((setup as any).expeditions as any[])[i] : undefined;
+  const ins = new Set<string>(row ? standInsOf(g, nat, row).map((x) => x.name) : []);
+  return {
+    front: g.corps.filter((x) => x.nat === nat && !x.dead && from.includes(x.name) && ((far && !ins.has(x.name) && onLiveFront(g, nat, x)) || (x.reg !== at && corpsInContact(g, nat, x, gone)))),
+    unformed: far ? from.filter((n) => !ins.has(n) && fromWaits(g, nat, [n], i)) : [],
+    leaving: gone,
+  };
+}
+
+/** The telling's leaving set: row `i`'s, as the rule takes it (`rowLeaving`); for no row of the list, the names given. */
+const telling = (g: Game, nat: string, from: string[], i: number): ReadonlySet<Corps> =>
+  g.flags.fromWait !== 1 ? NO_LEAVING : ((setup as any).expeditions as any[])[i] ? rowLeaving(g, nat, i) : leavingOf(g, nat, undefined, { from }, loanEnding(g, nat));
+
+/**
+ * A corps at the front as the rule reads it, wherever it stands, the province a row forms in not set apart: on a live
+ * front of its staff's plan, on the far side, or in contact (an enemy at war on its province or beside it). Read for
+ * the telling's words the month a row forms (arrivalwaits.ts `waitedOn`), never by the rule itself. Changes nothing.
+ */
+export const atFrontNow = (g: Game, nat: string, x: Corps, from: string[], i = -1): boolean => (farOn(g) && onLiveFront(g, nat, x)) || corpsInContact(g, nat, x, telling(g, nat, from, i));
+
+/**
+ * The article the general's line gives the row's name ("{general} arrives in {place} with the {row}."): none where the
+ * name opens with "the", is an "X Force" or is Creforce, else "the ". Exactly the rule of 70d6f6a1f, and never widened:
+ * the line exists with the switch 'fromWait' off, and with it off every sentence is the base's, byte for byte. The UI
+ * director's section 7 case 5 (a name whose head ends in "Force" takes none) is for the telling's own sentences,
+ * arrivalwaits.ts `theOf`, which exist only with the switch on; her 02:10Z puts "Special Force" in the general's line on
+ * the later-patch list, a shipped line. (tests/general-line-article and -far: a table over every dated row.)
+ */
+export const generalsThe = (name: string): string => (/^(the |[A-Z] Force|Creforce)/i.test(name) ? '' : 'the ');
 
 /**
  * A grand campaign begun after the first day (staff.ts, startOpen): a row whose men history's full-size corps already
@@ -5099,7 +5301,7 @@ export function carriedRows(g: Game): void {
   rows.forEach((row, i) => {
     const o = row[6] ?? {};
     if (!o.carried || g.flags[`sent:${i}`]) return;
-    if (rows.some((r, j) => r[2] === o.carried && r[1] === row[1] && g.flags[`sent:${j}`] === 1)) g.flags[`sent:${i}`] = 2;
+    if (rows.some((r, j) => r[2] === o.carried && r[1] === row[1] && g.flags[`sent:${j}`] === 1)) { g.flags[`sent:${i}`] = 2; rowDone(g, i); }
   });
 }
 
@@ -5115,7 +5317,7 @@ function fallbackHarbour(g: Game, nat: string, at: Region): Region | null {
   let best: Region | null = null, bd = Infinity;
   for (const r of g.regions) {
     if (!r.port || r.id === at.id || THEATRE_OF.get(r.name) !== k) continue;
-    if (!allied(g, nat, r.ctrl) || hostileUnits(g, r, nat).length || placed(g, r, nat).filter((u) => u.kind !== 'eng').length >= roomAt(g, r, nat)) continue;
+    if (!allied(g, nat, r.ctrl) || hostileUnits(g, r, nat).length || !roomForDivision(g, r, nat, placed(g, r, nat).filter((u) => u.kind !== 'eng').length)) continue;
     const d = chartDist(g, r, at);
     if (d < bd || (d === bd && best && r.id < best.id)) { bd = d; best = r; }
   }
@@ -5166,8 +5368,8 @@ function landVoyages(g: Game, nat: string): void {
     if (v.nat !== nat || v.due > g.turn) continue;
     let reg: Region | null = g.regions[v.to];
     if (!allied(g, nat, reg.ctrl) || hostileUnits(g, reg, nat).length) reg = atWar(g, nat, reg.ctrl) || allied(g, nat, reg.ctrl) ? fallbackHarbour(g, nat, reg) : null;
-    if (reg) reg = roomNear(g, nat, reg) ?? reg;
-    if (!reg || !allied(g, nat, reg.ctrl) || hostileUnits(g, reg, nat).length || placed(g, reg, nat).filter((u) => u.kind !== 'eng').length >= roomAt(g, reg, nat)) continue;
+    if (reg) reg = roomNear(g, nat, reg, false, [v.corps]) ?? reg;
+    if (!reg || !allied(g, nat, reg.ctrl) || hostileUnits(g, reg, nat).length || !fits(g, reg, nat, [v.corps], { rows: placed(g, reg, nat).filter((u) => u.kind !== 'eng').length })) continue;
     g.atSea = g.atSea.filter((x) => x !== v);
     const c = v.corps;
     c.reg = reg.id;
@@ -5207,7 +5409,7 @@ export function ashoreFor(g: Game, nat: string, row: any[], reg: Region | undefi
     // (Where the book dates this country's rows, stops 1 and 2 of the dial, the record's hand stands over an island's
     // room: its port is counted against five, as it always was. The design director, 13:58Z 25 November 2026, island
     // room 1. Elsewhere the island's own room binds the row, as it binds everyone.)
-    if (!r.port || !mine(r) || hostileUnits(g, r, nat).length || friendlyUnits(g, r, nat).filter((u) => u.kind !== 'eng').length >= (bookKept(g, nat) ? STACK : roomAt(g, r, nat))) continue;
+    if (!r.port || !mine(r) || hostileUnits(g, r, nat).length || (bookKept(g, nat) ? friendlyUnits(g, r, nat).filter((u) => u.kind !== 'eng').length >= STACK /* record's hand */ : !fits(g, r, nat, rowCorps(g, nat, row, o), { rows: friendlyUnits(g, r, nat).filter((u) => u.kind !== 'eng').length }))) continue;
     const d = chartDist2(g, r, posting);
     if (d < bd) { bd = d; best = r; }
   }
@@ -5304,7 +5506,7 @@ export function postedFor(g: Game, nat: string, row: any[], reg: Region | undefi
   if (takes && !(nat === g.human && rowTakes(g, nat, o).length > 0)) return null;
   if (!o.war && !atWar(g, nat, posting.ctrl)) return { at: null, adds: null, waits: true, takes };
   const ground = stretchOf(g, posting), cap = g.nations[nat].capital;
-  const home = cap >= 0 && g.regions[cap].ctrl === nat ? roomNear(g, nat, g.regions[cap]) ?? g.regions[cap] : null;
+  const home = cap >= 0 && g.regions[cap].ctrl === nat ? roomNear(g, nat, g.regions[cap], false, rowCorps(g, nat, row, o), [], true) ?? g.regions[cap] : null;
   return { at: nearHarbour(g, nat, posting, (r) => ground.has(r.id)) ?? home, adds: body ? o.adds : null, waits: false, takes };
 }
 
@@ -5315,8 +5517,43 @@ export function postedFor(g: Game, nat: string, row: any[], reg: Region | undefi
  * (`ashore`), and, on the far side, whether its war has not begun (`waits`) and whether it is the player's row that
  * takes his corps, formed away from its posting (`shifted`): `postedFor`.
  */
-function rowPlace(g: Game, nat: string, row: any[], o: any, at: Region): { reg: Region; fell: boolean; ashore: { at: Region; adds: number | null } | null; waits: boolean; shifted: boolean; home: boolean } {
+/**
+ * A dated row as the corps it forms, for the room it will take (`men`): the divisions it opens with where the dial's
+ * rules give them (`openDivs` in the grand campaign, as `expeditions` forms it), at its strength; and a row made from
+ * corps on the board (`made`, the formations list's `from`) at the strength it takes out of them, never more than they
+ * hold, as `formRow` makes it. Not the row's stated size: laid without asking, and all right by the design director,
+ * 00:20Z, 27 November 2026 (the rules sceptic's s1-7). (Exported for its test.)
+ */
+export const rowCorps = (g: Game, nat: string, row: any[], o: any, made: readonly Corps[] | null = null): Corps[] => {
+  const divs: number = g.flags.open === 1 && o?.openDivs !== undefined ? o.openDivs : typeof row[4] === 'number' ? row[4] : 1;
+  let str: number = o?.str ?? 1;
+  if (made) str = Math.min(divs * str, made.reduce((n, x) => n + x.divs * x.str, 0)) / divs;
+  return [{ nat, kind: row[3], divs, str } as unknown as Corps];
+};
+/** The corps on the board a row is made from (`from`), struck as it forms: they leave the room it takes. */
+const rowOut = (g: Game, nat: string, o: any): Corps[] => {
+  const names: string[] = Array.isArray(o?.from) ? o.from : typeof o?.from === 'string' ? [o.from] : [];
+  return names.length ? g.corps.filter((c) => c.nat === nat && !c.dead && names.includes(c.name)) : [];
+};
+
+function rowPlace(g: Game, nat: string, row: any[], o: any, at: Region): { reg: Region; fell: boolean; ashore: { at: Region; adds: number | null } | null; waits: boolean; shifted: boolean; home: boolean; moved: { from: number; to: number; by: 'land' | 'sea' } | null } {
   let reg = at, fell = false, shifted = false;
+  // (Sent on for room: the place it would have formed on, held, with no room for it, and the place `roomNear` chose
+  // instead, said once here where the choice is made, for the offer's page (`RowOffer.moved`). The design director,
+  // 17:53Z, 27 November 2026, 1: "Okinawa full means 'to form at Kagoshima' with FORM IT lit, as a computer's row
+  // would." Never with the far side off.)
+  // (`by`: the way `roomNear` answered, by land or by the sea branch: the UI director's line is for the sea's answer
+  // alone, 18:04Z, 27 November 2026.)
+  let moved: { from: number; to: number; by: 'land' | 'sea' } | null = null;
+  // (Only from the row's own place (`own`): a place it reached for another cause, its capital or a harbour for a place
+  // not held, is no move to tell, and the fact stays null there, as the brief's T2-1 says: the sceptic's F3, 27
+  // November 2026.)
+  const onFor = (r: Region, own: boolean): Region => {
+    const how = { sea: false };
+    const to = roomNear(g, nat, r, true, rowCorps(g, nat, row, o), rowOut(g, nat, o), true, how);
+    if (own && to && to !== r && farOn(g)) moved = { from: r.id, to: to.id, by: how.sea ? 'sea' : 'land' };
+    return to ?? r;
+  };
   // (It has fallen back to forming at home, its own place lost or at peace: a division is laid once, drawn.ts.)
   let home = false;
   let ashore: { at: Region; adds: number | null } | null = null;
@@ -5336,17 +5573,17 @@ function rowPlace(g: Game, nat: string, row: any[], o: any, at: Region): { reg: 
   // same theatre, else at its capital, and waits for its war: ruling B7, `postedFor`. Never with the far side off.)
   const posted = fell ? null : postedFor(g, nat, row, reg);
   if (posted) {
-    if (posted.waits) return { reg, fell, ashore, waits: true, shifted, home };
+    if (posted.waits) return { reg, fell, ashore, waits: true, shifted, home, moved };
     if (posted.at && posted.takes) { reg = posted.at; fell = true; shifted = true; }
     else if (posted.at) { ashore = { at: posted.at, adds: posted.adds }; reg = posted.at; fell = true; }
-    return { reg: reg && !o.join && !o.joins && row[3] !== 'fort' && allied(g, nat, reg.ctrl) ? roomNear(g, nat, reg, true) ?? reg : reg, fell, ashore, waits: false, shifted, home };
+    return { reg: reg && !o.join && !o.joins && row[3] !== 'fort' && allied(g, nat, reg.ctrl) ? onFor(reg, false) : reg, fell, ashore, waits: false, shifted, home, moved };
   }
   // The wider world: a player whose homeland lies across the ocean has such an army form at home, and shipping
   // it is his business. (A computer's staff ships the corps it raises itself, and is sent none of these: above.)
   // (The far side: never a row posted on ground he holds himself, whoever owns it: it forms there. Ruling B7: Japan's
   // rows for Canton and Hainan, which stood at Tokyo. An ally's ground is as it was: his army is his to ship.)
   if (worldOn(g) && nat === g.human && cap >= 0 && beyondEurope(cap) && g.regions[cap].ctrl === nat && reg && reg.owner !== nat && !(reg.ctrl === nat && farOn(g)) && !o.from && !o.joins && row[3] !== 'fort')
-    reg = roomNear(g, nat, g.regions[cap]) ?? g.regions[cap];
+    reg = roomNear(g, nat, g.regions[cap], false, rowCorps(g, nat, row, o), [], true) ?? g.regions[cap];
   // (The far side: a division raised at home and posted abroad is not struck for a lost posting. On its date it
   // comes ashore at its country's nearest held port to the posting and the staff posts it: rider b642 part 2 to
   // ruling 234, `ashoreFor`. Nobody is brought ashore with the far side off. Since ruling B7 it is the rule of the
@@ -5356,9 +5593,10 @@ function rowPlace(g: Game, nat: string, row: any[], o: any, at: Region): { reg: 
     if (ashore) { reg = ashore.at; fell = true; }
   }
   // A full province sends it on to the nearest ground with room. (The record's own place is counted against five on
-  // an island of the Pacific too, `roomNear`'s `record`: form B3 (c). So is it above, for a row `postedFor` places.)
-  if (reg && !o.join && !o.joins && row[3] !== 'fort' && allied(g, nat, reg.ctrl)) reg = roomNear(g, nat, reg, true) ?? reg;
-  return { reg, fell, ashore, waits: false, shifted, home };
+  // an island of the Pacific too at stops 1 and 2, `roomNear`'s `record`: form B3 (c). So is it above, for a row
+  // `postedFor` places. At stops 3 to 5 the island's room in men binds it: Q2.)
+  if (reg && !o.join && !o.joins && row[3] !== 'fort' && allied(g, nat, reg.ctrl)) reg = onFor(reg, reg === at);
+  return { reg, fell, ashore, waits: false, shifted, home, moved };
 }
 
 /** For the measuring harness: told of each dated row struck off unsent when its half year is out. Nothing in the game listens. */
@@ -5541,7 +5779,7 @@ function countedWords(g: Game, nat: string, row: any[], base: any = row[6] ?? {}
 function offerLast(g: Game, nat: string, row: any[], i: number): number | null {
   const o = countedWords(g, nat, row);
   if (!offerRow(i)?.form && !farRow(g, nat, row)) return o.until ? o.until - 1 : null;
-  const half = rowDue(g, i, row, o) + 6;
+  const half = halfYearLast(g, i, rowDue(g, i, row, o));
   return o.until ? Math.min(o.until - 1, half) : half;
 }
 
@@ -5572,6 +5810,7 @@ function offerStands(g: Game, nat: string, row: any[], i: number): string | null
   if (!gone) { g.flags[offerCount(i)] = Math.max(g.flags[offerCount(i)] ?? 0, rowTakes(g, nat, row[6] ?? {}).length); return null; }
   offerShut(g, i);
   g.flags[`sent:${i}`] = 2;
+  rowDone(g, i);
   g.flags[unmadeKey(i)] = g.turn;
   headline(g, 'info', gone, nat);
   return gone;
@@ -5605,10 +5844,43 @@ export interface RowOffer {
    * formed, 'lost' where that division never came or is gone. Null for a formation offered.
    */
   lent: { to: string; division: string; goes: 'into' | 'later' | 'lost' } | null;
+  /**
+   * A formation offered whose own place is held ground with no room for it, sent on by the rule (`rowPlace`, through
+   * `roomNear`) to another place with room, where it would form this month: `from` the full place's region, `to` the
+   * place chosen (`region`), `by` how `roomNear` answered: 'sea' from its sea branch (the nearest held harbour with
+   * room for the row's own corps, by the sea's own distance, for an island of the table), 'land' from ground joined
+   * by land. Null where it was not moved: its place not held, a row that joins, room at its place, or no room
+   * anywhere. Never set with the far side off; absent for the end of a loan and the formations list. The fact for the
+   * UI director's line saying why the place moved, printed for 'sea' alone (offers-look.ts `offerLines`; the design
+   * director, 17:53Z, 27 November 2026, 1; the UI director, 18:04Z).
+   */
+  moved?: { from: number; to: number; by: 'land' | 'sea' } | null;
+}
+
+/**
+ * Whether a dated row has room at its place: at stops 1 and 2 (the record's hand) against five, island or not, as it
+ * always was; at stops 3 to 5 the island's room in men binds it as it binds every placing (the design director,
+ * 21:37Z, 26 November 2026, 1: "at stops 3 to 5 the record's place reads the room in men like every other placing;
+ * stops 1 and 2 as built"). Engineers take none. Ground that is no island: five, as before.
+ */
+function rowFits(g: Game, nat: string, reg: Region, row: any[], o: any): boolean {
+  const rows = placed(g, reg, nat).filter((u) => u.kind !== 'eng').length;
+  return stopDef(g).book ? rows < STACK /* record's hand */ : fits(g, reg, nat, rowCorps(g, nat, row, o), { rows, out: rowOut(g, nat, o) });
 }
 
 /** One open offer of the player's, read with nothing changed. */
 function offerView(g: Game, nat: string, row: any[], i: number): RowOffer {
+  return offerRead(g, nat, row, i).view;
+}
+
+/**
+ * An open offer read with nothing changed (`offerView`), and whether FORM IT is shut this month for want of room alone
+ * at the place the rule would form it (`forRoom`): the gate at which a computer's row of the same month counts a month
+ * waited for room (`expeditions`, `roomWaited`), read in the same order, so that a standing offer counts the same
+ * months. The design director, 17:53Z, 27 November 2026, 3.
+ */
+function offerRead(g: Game, nat: string, row: any[], i: number): { view: RowOffer; forRoom: boolean } {
+  let forRoom = false;
   const o = row[6] ?? {}, posting = g.byName[row[5]];
   const divs = g.flags.open === 1 && o.openDivs !== undefined ? o.openDivs : row[4];
   const takes = rowTakes(g, nat, o).map((c) => ({ id: c.id, name: c.name, kind: c.kind, region: c.reg, divs: c.divs, men: men(c) }));
@@ -5624,7 +5896,16 @@ function offerView(g: Game, nat: string, row: any[], i: number): RowOffer {
     if (o.cut && !(Array.isArray(o.cut) ? (o.cut as string[]) : [o.cut as string]).some((nm) => rowLanded(g, nm))) return 'The formation its men are released from has not been formed.';
     if (old) return null;
     if (!reg) return `There is nowhere for it to form: ${posting?.name ?? row[5]} is not yours, and you hold no harbour on that ground, nor your capital.`;
-    if (!o.join && placed(g, reg, nat).filter((u) => u.kind !== 'eng').length >= STACK) return `There is no room for another corps at ${reg.name}, or near it.`;
+    if (!o.join && !rowFits(g, nat, reg, row, o)) {
+      forRoom = true;
+      // (On an island at stops 3 to 5 the row is refused for its men: the section 3 line for the row's own men, in the
+      // offer's words, "only {3,000} more fit, and this takes {5,000}": a formation is not sent, it forms there (the UI
+      // director, 00:19Z, 27 November 2026, U5). The row is no corps on
+      // the board yet, so it is never told to split. A row made from corps on the board, and other ground: the old line.)
+      const isle = !stopDef(g).book && !rowOut(g, nat, o).length && islandOf(g, reg)
+        ? roomRefusal(g, reg, rowCorps(g, nat, row, o).map((c) => ({ ...c, name: row[2], dead: true }) as Corps), { forms: true }) : null;
+      return isle ?? `There is no room for another corps ${onOrAt(reg)} ${reg.name}, or near it.`;
+    }
     return null;
   })();
   // His rows still to come at this stop of the dial that are made out of this formation: cut from it, or made from
@@ -5634,7 +5915,8 @@ function offerView(g: Game, nat: string, row: any[], i: number): RowOffer {
     && (!r[6]?.stops || (r[6].stops as number[]).includes(stopOf(g)))
     && (names(r[6]?.cut).includes(row[2]) || (Array.isArray(r[6]?.from) && !(r[6].adds > 0) && r[6].from.includes(row[2])
       && rowTakes(g, nat, { from: (r[6].from as string[]).filter((nm) => nm !== row[2]) }).length === 0))).map((r) => r[2] as string))];
-  return { id: i, name: row[2], kind: row[3], divs, men: Math.round(divs * (o.str ?? 1) * MEN_PER_DIV), since: g.flags[offerKey(i)], last: offerLast(g, nat, row, i), region: reg ? reg.id : -1, joins: old ? old.name : null, takes, why, then, loan: null, rest: 'lost', lent: null };
+  return { view: { id: i, name: row[2], kind: row[3], divs, men: Math.round(divs * (o.str ?? 1) * MEN_PER_DIV), since: g.flags[offerKey(i)], last: offerLast(g, nat, row, i), region: reg ? reg.id : -1, joins: old ? old.name : null, takes, why, then, loan: null, rest: 'lost', lent: null,
+    moved: !old && reg && P.moved && P.moved.to === reg.id ? P.moved : null }, forRoom };
 }
 
 const leaveKey = (i: number): string => `leave:${i}`;
@@ -5826,8 +6108,302 @@ export function declineOffer(g: Game, id: number): boolean {
   if (nat === null || !row || row[1] !== nat || !offerOpen(g, nat, id)) return false;
   offerShut(g, id);
   g.flags[`sent:${id}`] = 2;
+  rowDone(g, id);
   g.flags[unmadeKey(id)] = g.turn;
   return true;
+}
+
+/**
+ * A dated row's words as `expeditions` reads them this month, writing nothing: whether it is one of the book's rows
+ * (`booked`), and its words (`o`) with the book's 'from' list, the stood war rows' table and the book-only hold laid
+ * on. Read by `expeditions` for every row, and by `rowComes`.
+ */
+export function rowWords(g: Game, nat: string, row: any[]): { booked: boolean; o: any } {
+  const booked = g.flags.open === 1 && row[1] === nat && bookRow(g, nat, g.byName[row[5]]);
+  // (Nothing is counted twice, b609: a division the roster already names elsewhere is not added again. The corps that
+  // holds it, where it still lives, is broken up into the row: the book's 'from' list, read as a row's own.)
+  const o00 = booked && BOOK!.from?.[row[2]] ? { ...(row[6] ?? {}), from: [...(row[6]?.from ?? []), ...BOOK!.from[row[2]]] } : row[6] ?? {};
+  // (The stood war rows, drawn.ts and counting.json: in the grand campaign such a row waits for the war the table
+  // names for it, and takes the share of a corps the table names, as W Force's row takes its brigade. The setup row
+  // keeps its own words, so no historical scenario moves.)
+  const o0 = countedWords(g, nat, row, o00);
+  const o = bookOnly(g, nat, row[2]) ? { ...o0, hold: 1, stay: 1 } : o0;
+  return { booked, o };
+}
+
+/**
+ * The lent corps whose time is up and which leave in this pass (`expeditions`), whichever of two rows is read first:
+ * those its own loan ends have put on their way (`gone`, `down`, `back`), and every other lent corps of `nat`'s whose
+ * loan is over (`lentOver`), read once, when first asked; never one that holds divisions a row drew for it (`drew`,
+ * `rowed`), nor one that stood on (`stood`). The pass's own predicate; given empty lists, the board's as it stands
+ * (`loanEnding`). Writes nothing.
+ *
+ * `held`: the lent corps the one test has held already in this pass (`loanHeld`, in the rows' own order, the fixed
+ * order of the data): such a corps stays, and is not leaving for any row read after it. The design director's (2) of
+ * 16:07Z, 27 November 2026: "read in row order, since that is a fixed order of the data and never a throw. A loan
+ * already held this pass is not leaving for the rows after it." Nothing loops: each reads only those decided before it.
+ * Empty with the switch 'fromWait' off (nothing is held then).
+ */
+function loanLeaving(g: Game, nat: string, gone: Corps[], down: Corps[], back: Corps[], stood: { id: number }[], held: Corps[] = []): (x: Corps) => boolean {
+  let over: Set<number> | null = null;
+  return (x: Corps): boolean => {
+    if (held.includes(x)) return false;
+    if (gone.includes(x) || down.includes(x) || back.includes(x)) return true;
+    if (x.drew || x.rowed || x.nat !== nat || stood.some((q) => q.id === x.id)) return false;
+    if (!over) {
+      over = new Set();
+      ((setup as any).expeditions as any[] ?? []).forEach((r2, j) => { const id = g.flags[`lent:${j}`]; if (r2[1] === nat && r2[6]?.until && id > 0 && lentOver(g, nat, r2, r2[6])) over!.add(id); });
+    }
+    return over.has(x.id);
+  };
+}
+
+/** The pass `expeditions` is reading now, if any: its game, its nation and its own `leaving`. */
+let PASS: { g: Game; nat: string; leaving: (x: Corps) => boolean } | null = null;
+
+/**
+ * The lent corps leaving this month, as the rule reads it: inside `expeditions`' pass for `nat`, the pass's own
+ * predicate; outside it, the board's (`loanLeaving` with nothing yet put on its way), read as the pass reads the design
+ * director's (2) for row `i`: a lent corps the one test held this month for a row before `i` (`heldBefore`) is not
+ * leaving. For no row of the list (`i` -1), every loan held this month. Writes nothing.
+ */
+export const loanEnding = (g: Game, nat: string, i = -1): ((x: Corps) => boolean) => (PASS && PASS.g === g && PASS.nat === nat ? PASS.leaving : loanLeaving(g, nat, [], [], [], [], heldBefore(g, nat, i)));
+
+/**
+ * Outside the pass, the lent corps the one test held in this month's pass for a row before row `i` (every row, for `i`
+ * -1), from the save's own facts: the row `nat`'s and sent, its lent corps living (`lent:<j>`), and its wait written
+ * this month (`wait:<j>`: on a sent row the rule's hold writes it each month it holds, `expeditions`; a base gate writes
+ * one only before the row is sent, so of an earlier month, or, where his yes sent the row this month, on a loan not yet
+ * over, which leaves nothing). The pass's own list, `heldNow`, in row order (the telling sceptic's finding T4-2, round
+ * 4). None with the switch 'fromWait' off. Writes nothing.
+ */
+function heldBefore(g: Game, nat: string, i: number): Corps[] {
+  if (g.flags.fromWait !== 1) return [];
+  const out: Corps[] = [];
+  ((setup as any).expeditions as any[]).forEach((r2, j) => {
+    if ((i >= 0 && j >= i) || r2[1] !== nat || !g.flags[`sent:${j}`] || g.flags[`wait:${j}`] !== g.turn) return;
+    const id = g.flags[`lent:${j}`];
+    const c = id > 0 ? g.corps.find((x) => x.id === id && x.nat === nat && !x.dead) : undefined;
+    if (c) out.push(c);
+  });
+  return out;
+}
+
+/**
+ * A lent regiment of the player's whose loan's end is his offer (`loanStays`, the part of it that writes nothing: his
+ * offers on, and a division's row awaits it): it stays on the map until he says yes, and then leaves in the pass that
+ * reads his answer alone. So it is no leaver for a corps beside it (the rule sceptic's finding S4-2, round 4). Writes
+ * nothing.
+ */
+const offerKeeps = (g: Game, x: Corps): boolean => hisOffers(g, x.nat)
+  && ((setup as any).expeditions as any[]).some((r2, j) => r2[1] === x.nat && r2[6]?.until && g.flags[`lent:${j}`] === x.id && awaitedBy(x.nat, r2[2]) >= 0);
+
+/**
+ * The living corps `ending` says leave in this pass, as the contact rule and its telling read them (`loanHeld`,
+ * `leavingOf`): never a regiment whose loan's end is the player's offer (`offerKeeps`). The base's own readers of
+ * `ending` (drawn.ts `rowOver`, and `rowStandsOn` beside it) read it as it was.
+ */
+const endingNow = (g: Game, ending: (x: Corps) => boolean): Corps[] => g.corps.filter((x) => !x.dead && ending(x) && !offerKeeps(g, x));
+
+/**
+ * The ONE leaving set (the design director's "Q1 YES: the telling reads leavingNow", 01:37Z, 27 November 2026; section
+ * 13 A1 of the design): the corps that leave in the same act as a row of `nat`'s, which keep nothing for a corps beside
+ * them. Its own 'from' corps (`rowTakes`, by the row's words `o`), the lent corps whose loans end in the pass
+ * (`ending`), and the stand-ins it stands down as it lands (`standInsOf`). The rule (`expeditions`) and the telling
+ * (`rowLeaving`, `rowHolds`, `atFrontNow`) read it here and nowhere else. Writes nothing.
+ */
+function leavingOf(g: Game, nat: string, row: any[] | undefined, o: any, ending: (x: Corps) => boolean): ReadonlySet<Corps> {
+  return new Set<Corps>([...rowTakes(g, nat, o), ...endingNow(g, ending), ...(row ? standInsOf(g, nat, row) : [])]);
+}
+
+/**
+ * Row `i`'s leaving set as the rule takes it now (`leavingOf`, with the row's words as `expeditions` reads them), for
+ * the telling; with the switch 'fromWait' off, nobody (nothing reads it then). Writes nothing.
+ */
+export function rowLeaving(g: Game, nat: string, i: number, ending: (x: Corps) => boolean = loanEnding(g, nat, i)): ReadonlySet<Corps> {
+  if (g.flags.fromWait !== 1) return NO_LEAVING;
+  const row = ((setup as any).expeditions as any[])[i];
+  return row ? leavingOf(g, nat, row, rowWords(g, nat, row).o, ending) : NO_LEAVING;
+}
+
+/**
+ * (For a test, null in play.) Told each time `expeditions` builds a row's leaving set under the switch 'fromWait':
+ * tests/contact-r3-war.test.ts asks the telling's own reader at that moment and holds it to the very same set.
+ */
+export const leavingWatch: { tell: ((g: Game, nat: string, i: number, leaving: ReadonlySet<Corps>) => void) | null } = { tell: null };
+
+/**
+ * The paths on which the contact rule holds a piece of its own (under the switch 'fromWait', the one test, drawn.ts
+ * `corpsInContact`): a row that takes named corps whole (`from`, or `joins` where it joins a corps already landed), a
+ * row whose named corps' own row is still to come (`chain`), the stand-in a row would stand down (`standDown`), a loan's
+ * end by the way it would have ended (`loanGone`, `loanBack`, `loanDown`, `loanHome`), and three pieces a row forms
+ * without while it goes on: a claimed division kept where it stands (`claim`), a corps the theatre draw skips (`draw`)
+ * and the named corps of a row that comes with men of its own (`ownMen`). The older holds (a live front of the staff's
+ * plan, the place not in friendly hands, room, the cut, `ifLost`, an offer, the posting's war) are not the rule's own.
+ */
+export type RuleHoldPath = 'from' | 'joins' | 'chain' | 'standDown' | 'loanGone' | 'loanBack' | 'loanDown' | 'loanHome' | 'claim' | 'draw' | 'ownMen';
+/**
+ * One hold of the rule's own, as `expeditions` made it: the month, the nation whose pass it was, the row (its place in
+ * the dated rows and its name), the path, the corps held, whether the row or the loan WAITS for it (a wait written,
+ * `wait:<i>`) or goes on without the piece (`claim`, `draw`, `ownMen`: the row is sent, and there is no wait to write),
+ * and whether the player was told (null where the row is not his: the telling speaks to him alone).
+ */
+export interface RuleHold { turn: number; nat: string; i: number; row: string; path: RuleHoldPath; corps: string[]; waits: boolean; told: boolean | null }
+/**
+ * The rule's own note of this month's holds, kept beside the game and never in it: nothing saves it, nothing in play
+ * reads it, and it holds one month (the last month a hold was made). With the switch off nothing is noted.
+ */
+const HOLDS = new WeakMap<Game, RuleHold[]>();
+function noteHold(g: Game, nat: string, i: number, path: RuleHoldPath, corps: Corps[], waits: boolean, told?: boolean | null): void {
+  if (g.flags.fromWait !== 1 || !corps.length && path !== 'chain') return;
+  const row = ((setup as any).expeditions as any[])[i];
+  let l = HOLDS.get(g);
+  if (!l || (l.length && l[0].turn !== g.turn)) { l = []; HOLDS.set(g, l); }
+  if (l.some((h) => h.nat === nat && h.i === i && h.path === path)) return;
+  l.push({ turn: g.turn, nat, i, row: row?.[2] ?? '', path, corps: corps.map((x) => x.name), waits,
+    told: told !== undefined ? told : row?.[1] === g.human && g.human ? g.flags[`rowTold:${i}`] !== undefined : null });
+}
+
+/** The month's note of a row that came with men of its own (`ownMen`): whether the player was told, once it formed. */
+function heardOwn(g: Game, nat: string, i: number, told: boolean | null): void {
+  const h = (HOLDS.get(g) ?? []).find((x) => x.turn === g.turn && x.nat === nat && x.i === i && x.path === 'ownMen');
+  if (h) h.told = told;
+}
+
+/** The month's note of a theatre draw that passed over a corps at the front (`draw`): whether the player was told, once the row formed. */
+function heardDraw(g: Game, nat: string, i: number, told: boolean | null): void {
+  const h = (HOLDS.get(g) ?? []).find((x) => x.turn === g.turn && x.nat === nat && x.i === i && x.path === 'draw');
+  if (h) h.told = told;
+}
+
+/**
+ * ONE pure reader (it writes nothing: tests/contact-r3-holds) of the holds of the rule's own made in `month` (this
+ * month by default), on every path, each with whether its wait is WRITTEN (`wait:<i>` holds that month; null for a
+ * piece a row forms without, which has no wait) and TOLD (null where the row is not the player's), and `untold` true
+ * where a hold that waits has no wait written, or the player's own hold was not told. The design director's verdict of
+ * 01:37Z, 27 November 2026: "A hold of the rule's own writes its wait (target 0)"; the gate reads "untold holds of the
+ * rule's own" here. Each is a copy: changing what it returns changes nothing.
+ */
+export function ruleHolds(g: Game, month: number = g.turn): (RuleHold & { written: boolean | null; untold: boolean })[] {
+  return (HOLDS.get(g) ?? []).filter((h) => h.turn === month).map((h) => {
+    const written = h.waits ? g.flags[`wait:${h.i}`] === h.turn : null;
+    return { ...h, corps: [...h.corps], written, untold: written === false || h.told === false };
+  });
+}
+
+/**
+ * The stand-ins of a row (`unless`): the living corps of `nat`'s rows that stand in for this one, which go when it
+ * lands (`expeditions`, `standDown`): the same men cannot stand in two places. The grand campaign only. Writes nothing.
+ */
+function standInsOf(g: Game, nat: string, row: any[]): Corps[] {
+  return g.flags.open === 1 && UNLESS.has(row[2]) ? ((setup as any).expeditions as any[]).filter((r2) => r2[6]?.unless === row[2] && r2[1] === nat).map((r2) => g.corps.find((u) => u.nat === nat && !u.dead && u.name === r2[2])).filter((x): x is Corps => !!x) : [];
+}
+
+/** How a loan would have ended this month, had the one contact test not held its corps (`loanHeld`, arrivalwaits.ts `tellLoan`). */
+export type LoanWay = 'gone' | 'back' | 'down' | 'home' | 'rejoin';
+
+/**
+ * How an `until` row's loan would end for lent corps `c` (`loanHeld`): 'home', 'down', 'back', 'rejoin' or 'gone', as
+ * `loanHeld` says them. Writes nothing.
+ */
+function untilWay(g: Game, nat: string, row: any[], o: any, c: Corps): LoanWay {
+  const drawn = g.flags.open === 1 && !!c.drew?.length && divisionsOf(g, c).every((d) => c.drew!.some((r) => r.name[0] === d.name && r.from !== c.id && !r.conv));
+  // ('rejoin': a regiment a division's row awaits, on the far side, whose loan's end is no offer: the base sends it
+  // home to its division as it goes, `comeHome`, so the hold says so. Sceptic finding S1-9 (b).)
+  return hisOffers(g, nat) && awaitedBy(nat, row[2]) >= 0 ? 'home' : o.ends === 'surrender' && farOn(g) ? 'down' : drawn ? 'back'
+    : farOn(g) && awaitedBy(nat, row[2]) >= 0 && !(g.flags.open === 1 && (c.drew || c.rowed)) ? 'rejoin' : 'gone';
+}
+
+/**
+ * A loan's end held by the one contact test (the design director's "3 RULED IN", 01:37Z, 27 November 2026), read where
+ * `expeditions` would end the loan of sent row `i` this month, in the contact rule's scope (the theatre draw's, her
+ * Q2): the lent corps living, the loan over (an `until` row's by `lentOver`, unless the player's offer of its end is
+ * made or he has kept it; a war row's by its war over, the corps not at sea), and `corpsInContact` true with the corps
+ * whose loans end in the same pass as the corps that leave with it (`leaving`). With how it would have ended: 'home' (a
+ * regiment of the player's that a division's row awaits, whose loan's end is his to answer, `loanStays`: while the test
+ * holds it the offer is not made, and the hold is told instead), 'down' (a garrison whose record ends in a surrender),
+ * 'back' (every division it holds goes back to the corps it came out of, or a war row's), else 'gone'. Null where
+ * nothing holds it. Writes nothing.
+ */
+function loanHeld(g: Game, nat: string, row: any[], o: any, i: number, id: number, leaving: (x: Corps) => boolean): { c: Corps; way: LoanWay } | null {
+  if (!contactRuleActs(g, g.byName[row[5]])) return null;
+  const c = g.corps.find((x) => x.id === id && x.nat === nat && !x.dead);
+  if (!c) return null;
+  let way: LoanWay;
+  if (o.until) {
+    if (g.flags[leaveKey(i)] !== undefined || g.flags[keptKey(i)] || !lentOver(g, nat, row, o)) return null;
+    way = untilWay(g, nat, row, o, c);
+    // (A corps the loan's end leaves standing where it is, `rowOver`, takes nobody from the front: nothing to hold, and
+    // no way to tell. Read as the base reads it where the loan ends. Sceptic finding S1-9 (a).)
+    if (g.flags.open === 1 && (c.drew || c.rowed) && !(o.ends === 'surrender' && farOn(g)) && rowStandsOn(g, c, leaving)) return null;
+  } else if (o.war && g.flags.open === 1 && !warOn(g, o.war) && !g.atSea?.some((v) => v.corps.id === id) && (c.drew || c.rowed)) {
+    if (rowStandsOn(g, c, leaving, true)) return null;
+    way = 'back';
+  } else return null;
+  return corpsInContact(g, nat, c, new Set(endingNow(g, leaving))) ? { c, way } : null;
+}
+
+/**
+ * The player's own loan the one contact test holds this month (row `i`), as the save has it, for the telling's cards
+ * (arrivalwaits.ts `arrivalWaitOf`, the UI director's B2 of 16:07Z, 27 November 2026): under the switch 'fromWait', the
+ * row his and sent, its lent corps living, the hold told (`rowTold:<i>`, written by `tellLoan` the month it began: the
+ * month the loan was due to end) and its wait written this month (`wait:<i>` is this month: `expeditions` writes it each
+ * month the test holds the loan, and the hold's end clears the telling's flags, `rowDone`). With the way it would end, as
+ * `loanHeld` reads it. Null otherwise. A pure read: it writes nothing.
+ */
+export function loanHeldNow(g: Game, i: number): { c: Corps; way: LoanWay; since: number } | null {
+  const row = ((setup as any).expeditions as any[])[i];
+  if (g.flags.fromWait !== 1 || !g.human || !row || row[1] !== g.human || !g.flags[`sent:${i}`]) return null;
+  const id = g.flags[`lent:${i}`], since = g.flags[`rowTold:${i}`];
+  if (!(id > 0) || since === undefined || g.flags[`wait:${i}`] !== g.turn) return null;
+  const c = g.corps.find((x) => x.id === id && x.nat === row[1] && !x.dead);
+  if (!c) return null;
+  const { o } = rowWords(g, row[1], row);
+  return { c, way: o.until ? untilWay(g, row[1], row, o, c) : 'back', since };
+}
+
+/**
+ * The one corps a held loan's divisions go back into ('back'), where the rule knows it: every division the lent corps
+ * holds is one it drew (`drew`) from another corps, and all of them from the same corps, which stands; its name as it
+ * stands now. Null where they came out of more than one corps, or out of one no longer on the board (the UI director's
+ * B1 of 16:07Z, 27 November 2026: "the corps is named where the rule knows it"). For the telling's words only. Writes
+ * nothing.
+ */
+export function loanBackInto(g: Game, c: Corps): string | null {
+  const from = new Set(divisionsOf(g, c).map((d) => c.drew?.find((r) => r.name[0] === d.name && r.from !== c.id && !r.conv)?.from));
+  if (from.size !== 1 || from.has(undefined)) return null;
+  const id = [...from][0];
+  return g.corps.find((x) => x.id === id && x.nat === c.nat && !x.dead)?.name ?? null;
+}
+
+/**
+ * Whether, by its own words, a gate of the base's could have written `wait:<i>` on this lent row before it was sent:
+ * the base writes the marker only on a row not yet sent, and only on the far side, at three gates: ruling B7's wait for
+ * a posting beyond Europe that its country does not own (`rowPlace` sends a row its country owns the ground of home
+ * first) and none of the words `postedFor` leaves out exclude (`P.waits`); the far from-row's live front, a `from` with
+ * no body of its own (`onLiveFront`); and `sourceAsked`, the player's row whose `cut`, or `from` with no body, waits on
+ * an offer. It never deletes one. Where this is false, any `wait:<i>` a sent row carries is the contact rule's own.
+ * Writes nothing.
+ */
+export function baseMayMark(g: Game, nat: string, row: any[], o: any): boolean {
+  if (!farOn(g)) return false;
+  if ((Array.isArray(o.from) && !(o.adds > 0)) || o.cut) return true;
+  const at = g.byName[row[5]];
+  return !!at && beyondEurope(at) && at.owner !== nat && !o.war && !(o.levy || o.overland || o.shore || o.joins || o.join || o.ifLost || row[3] === 'fort');
+}
+
+/**
+ * A held loan has ended (its corps gone, back or down, lost or its place fallen, at the two points `expeditions` ends a
+ * loan), or the hold of the player's own loan has ended and its offer is made: under the switch 'fromWait', the wait
+ * marker the contact rule wrote for the hold goes with it. The design director's (4) of 16:07Z, 27 November 2026: "The
+ * rule clears the markers IT wrote when the loan ends, on the ON path only. Off writes none, so switch-off identity
+ * holds." Only where no gate of the base's could have written one before the row was sent (`baseMayMark`): there the save
+ * cannot tell the rule's marker from the base's, and it stays as it was (her "bring me why"). Switch off: nothing.
+ */
+function loanMarkGone(g: Game, nat: string, j: number): void {
+  const row = ((setup as any).expeditions as any[])[j];
+  if (g.flags.fromWait !== 1 || g.flags[`wait:${j}`] === undefined || !row || baseMayMark(g, nat, row, rowWords(g, nat, row).o)) return;
+  delete g.flags[`wait:${j}`];
 }
 
 /**
@@ -5840,32 +6416,27 @@ function expeditions(g: Game, nat: string, take?: number): void {
   const stood: { id: number; name: string; reg: number }[] = [];
   // (And those every division of which went back to the corps it came out of: nothing of them leaves, and no line says so.)
   const back: Corps[] = [];
+  // (The telling: told rows of the player's held for their place and struck this month at their half year, told once
+  // every row is read, grouped by place and month: arrivalwaits.ts `struckForPlaceLines`.)
+  const struckHeld: StruckForPlace[] = [];
   // (A lent row's corps whose time is up and which leaves this month, whichever of two rows is read first: it is on
   // its way to other fronts, holds nothing a row may draw, and nothing goes back to it. The far side's 4th Indian
   // Division, lent to the Sudan until April 1941, leaves in the month its own row lays it in Egypt again. A corps
   // that holds divisions a row drew for it, `drew` and `rowed`, holds them still: it is read when its own row ends,
   // and one that stands on then is a living corps like any other. The rows whose time is up are read once, when first asked.)
-  let over: Set<number> | null = null;
-  const leaving = (x: Corps): boolean => {
-    if (gone.includes(x) || down.includes(x) || back.includes(x)) return true;
-    if (x.drew || x.rowed || x.nat !== nat || stood.some((q) => q.id === x.id)) return false;
-    if (!over) {
-      over = new Set();
-      ((setup as any).expeditions as any[] ?? []).forEach((r2, j) => { const id = g.flags[`lent:${j}`]; if (r2[1] === nat && r2[6]?.until && id > 0 && lentOver(g, nat, r2, r2[6])) over!.add(id); });
-    }
-    return over.has(x.id);
-  };
+  // (The lent corps the one test has held so far in this pass, in row order: no leaver for the rows read after it.)
+  const heldNow: Corps[] = [];
+  const leaving = loanLeaving(g, nat, gone, down, back, stood, heldNow);
+  // (The pass's own leaving, read by the telling while the pass runs: `loanEnding`, one function for both.)
+  const outer = PASS;
+  PASS = { g, nat, leaving };
+  try {
   ((setup as any).expeditions as any[] ?? []).forEach((row, i) => {
     if (take !== undefined && i !== take) return;
-    const booked = g.flags.open === 1 && row[1] === nat && bookRow(g, nat, g.byName[row[5]]);
-    // (Nothing is counted twice, b609: a division the roster already names elsewhere is not added again. The corps that
-    // holds it, where it still lives, is broken up into the row: the book's 'from' list, read as a row's own.)
-    const o00 = booked && BOOK!.from?.[row[2]] ? { ...(row[6] ?? {}), from: [...(row[6]?.from ?? []), ...BOOK!.from[row[2]]] } : row[6] ?? {};
-    // (The stood war rows, drawn.ts and counting.json: in the grand campaign such a row waits for the war the table
-    // names for it, and takes the share of a corps the table names, as W Force's row takes its brigade. The setup row
-    // keeps its own words, so no historical scenario moves.)
-    const o0 = countedWords(g, nat, row, o00);
-    const o = bookOnly(g, nat, row[2]) ? { ...o0, hold: 1, stay: 1 } : o0;
+    // (The row's words as this month reads them: `rowWords`, which `rowComes` reads too.)
+    const { booked, o } = rowWords(g, nat, row);
+    // (Every gate below that keeps a row from coming before its half year is read in the same order by `rowComes`,
+    // which the chain reads (`fromWaits`): a gate added here before the half year is added there too.)
     // (A country's own call-up counted from its war's start waits for no book month in the grand campaign: ruling 229, part 3.)
     const fromWar = g.flags.open === 1 && !!o.war && o.after !== undefined;
     // (The far side: a fallen country's row raised in the place itself comes under its ground's keeper: `keptLevy`.)
@@ -5883,7 +6454,22 @@ function expeditions(g: Game, nat: string, take?: number): void {
       // (The far side: the end of a loan takes no regiment of the player's that its division awaits off the map: it
       // is an offer, and the regiment stays until he lets it go. Ruling B8, `loanStays`. A computer's loan ends as
       // it did, and so does everybody's with the far side off.)
-      if (o.until && id > 0 && !loanStays(g, nat, row, o, i, take === i) && (take === i || lentOver(g, nat, row, o))) {
+      // (Under the switch 'fromWait', where the contact rule acts: a loan's end, any of its three ways (it leaves for
+      // other fronts, its divisions go back, it lays down its arms), waits while the one test holds the lent corps where
+      // it stands. It stays, the loan is tried again each month, and in the first month the test lets it go it ends
+      // exactly as it would have. Its wait is written and told like every wait of the rule's own. The design
+      // director's "3 RULED IN: a loan's end waits while the test holds the corps (Murzuk, Burao). One test for every
+      // piece", 01:37Z, 27 November 2026. A loan the player has been offered the end of, has kept, or has just let go
+      // keeps his offer and his choice (`loanStays`): while the test holds the corps the offer is not made, and the
+      // hold is told instead. Switch off: nothing is read.)
+      const held = g.flags.fromWait === 1 && id > 0 && take !== i ? loanHeld(g, nat, row, o, i, id, leaving) : null;
+      if (held) {
+        heldNow.push(held.c);
+        tellLoan(g, i, held.c, held.way);
+        g.flags[`wait:${i}`] = g.turn;
+        noteHold(g, nat, i, held.way === 'gone' || held.way === 'rejoin' ? 'loanGone' : held.way === 'back' ? 'loanBack' : held.way === 'down' ? 'loanDown' : 'loanHome', [held.c], true);
+      }
+      else if (o.until && id > 0 && !loanStays(g, nat, row, o, i, take === i) && (take === i || lentOver(g, nat, row, o))) {
         const c = g.corps.find((x) => x.id === id && x.nat === nat);
         // (The far side: a regiment its division awaits comes home to it: `comeHome`. A row whose record ends in a
         // surrender, `ends`, is told as one: `down`, below.)
@@ -5900,9 +6486,14 @@ function expeditions(g: Game, nat: string, take?: number): void {
         }
         else if (c) { (o.ends === 'surrender' && farOn(g) ? down : gone).push(c); comeHome(g, nat, i, row, c); }
         g.flags[`lent:${i}`] = -1;
+        // (A loan's end that waited and was told: its telling flags go with it, `rowDone`. A war that never had the
+        // switch on has none, and nothing changes.)
+        if (g.flags[`rowTold:${i}`] !== undefined) rowDone(g, i);
+        // (And the wait marker the rule wrote while it held the loan: `loanMarkGone`. Switch off: nothing.)
+        loanMarkGone(g, nat, i);
         if (take === i) delete g.flags[leaveKey(i)];
         // (A corps ends its loan once: another lent row that added to it, `joins`, has nothing left to end.)
-        ((setup as any).expeditions as any[]).forEach((_, j) => { if (j !== i && g.flags[`lent:${j}`] === id) g.flags[`lent:${j}`] = -1; });
+        ((setup as any).expeditions as any[]).forEach((_, j) => { if (j !== i && g.flags[`lent:${j}`] === id) { g.flags[`lent:${j}`] = -1; loanMarkGone(g, nat, j); } });
       }
       // (The stood war rows, drawn.ts: a row keyed to a war was lent for that war, every nation's. The war over, each
       // division it drew goes back to the corps it came out of, or stands on where it is; what it raised new stays
@@ -5914,14 +6505,27 @@ function expeditions(g: Game, nat: string, take?: number): void {
         if (c && (c.drew || c.rowed) && !rowOver(g, c, leaving, true)) back.push(c);
         g.supplyDirty = true;
         g.flags[`lent:${i}`] = -1;
-        ((setup as any).expeditions as any[]).forEach((_, j) => { if (j !== i && g.flags[`lent:${j}`] === id) g.flags[`lent:${j}`] = -1; });
+        if (g.flags[`rowTold:${i}`] !== undefined) rowDone(g, i);
+        loanMarkGone(g, nat, i);
+        ((setup as any).expeditions as any[]).forEach((_, j) => { if (j !== i && g.flags[`lent:${j}`] === id) { g.flags[`lent:${j}`] = -1; loanMarkGone(g, nat, j); } });
       }
+      // (A loan's end of the player's that waited, told, and is now offered to him (`loanStays`): the hold is over, and its
+      // telling flags go; his answer is the offer's. None exist with the switch never on.)
+      if (!held && g.flags[leaveKey(i)] !== undefined && g.flags[`rowTold:${i}`] !== undefined) { rowDone(g, i); loanMarkGone(g, nat, i); }
+      // (A held loan of the player's that the one test no longer holds, its loan going on (a war row whose war has begun
+      // again): the hold is over, and its telling flags go, so a later hold is told again and dated by its own month. The
+      // telling sceptic's finding T4-1, round 4. The rule's own `wait:<i>` is left as it was: whether it goes too is the
+      // design director's (the rule sceptic's S4-3). Switch off: nothing.)
+      else if (!held && g.flags.fromWait === 1 && g.flags[`lent:${i}`] > 0 && g.flags[`rowTold:${i}`] !== undefined) rowDone(g, i);
       // (The far side: a division that awaits lent regiments keeps their shares for them while they are lent: `makeUp`.)
       if (o.awaits && farOn(g)) makeUp(g, nat, row, o);
       return;
     }
     // (The far side: a row the player has been offered stands open until he answers, and nothing is read of it but
     // whether the corps it needs are still there: ruling B8, `offerStands`.)
+    // (And a month in which it stands with no room for it is counted as a computer's row's is, `roomWaited`: the same
+    // count for both seats, the design director, 17:53Z, 27 November 2026, 3. Counted once the month's rows are all
+    // read, from the board he acts on: `offersWaited`, below.)
     if (take !== i && offerOpen(g, nat, i)) { offerStands(g, nat, row, i); return; }
     let reg = g.byName[row[5]];
     let due = row[0];
@@ -5944,7 +6548,7 @@ function expeditions(g: Game, nat: string, take?: number): void {
         // was then struck for its half year, while the player's offer of it lapsed at once. A war not yet begun is
         // waited for as before, by both. Read on the far side's rows alone, `farRow`: nothing on the old chart.)
         if (!warOn(g, o.war)) {
-          if (farRow(g, nat, row) && warOver(g, i, o.war)) { g.flags[`sent:${i}`] = 2; if (hisOffers(g, nat) && row[1] === nat) g.flags[unmadeKey(i)] = g.turn; }
+          if (farRow(g, nat, row) && warOver(g, i, o.war)) { g.flags[`sent:${i}`] = 2; rowDone(g, i); if (hisOffers(g, nat) && row[1] === nat) g.flags[unmadeKey(i)] = g.turn; }
           return;
         }
         // And it waits for its own country to be in that war: no army turns up in a war its country is not fighting.
@@ -5953,7 +6557,7 @@ function expeditions(g: Game, nat: string, take?: number): void {
         // saved before ruling 229 counts it from the month it is loaded, and loses none of it for being late. A
         // country overrun before its call-up was ever counted never had it: freed, it returns with its liberation
         // corps alone, ruling 229, 2b.)
-        if (fromWar && g.flags[`due:${i}`] === undefined && g.nations[nat].fellOn) { g.flags[`sent:${i}`] = 2; return; }
+        if (fromWar && g.flags[`due:${i}`] === undefined && g.nations[nat].fellOn) { g.flags[`sent:${i}`] = 2; rowDone(g, i); return; }
         due = g.flags[`due:${i}`] ??= fromWar ? Math.max(warBegan(g, o.war), g.turn - 1) + o.after : g.turn;
         if (g.turn < due) return;
       }
@@ -5962,7 +6566,7 @@ function expeditions(g: Game, nat: string, take?: number): void {
       const P = rowPlace(g, nat, row, o, reg);
       // (The far side: a row raised to take the ground of a country its own is at peace with waits for that war, and
       // has its half year from the month it begins: ruling B7, `postedFor`. Never with the far side off.)
-      if (P.waits) { g.flags[`wait:${i}`] = g.turn; return; }
+      if (P.waits) { waitRow(g, i); return; }
       reg = P.reg; fell = P.fell; ashore = P.ashore; shifted = P.shifted; home = P.home;
     }
     // (The far side: a dated row takes no corps standing on a live front of its staff's plan (planfronts.ts): the
@@ -5987,15 +6591,37 @@ function expeditions(g: Game, nat: string, take?: number): void {
     // 18th Division, whose row at Hainan waits while the 21st Army's 18th Division is in the line at Tungkun. As built
     // the Rangoon row found nobody to take and came whole from nobody, and the Hainan row, its corps come free, made a
     // second 18th Division beside it. `fromWaits`.)
+    // (The maker read from its own state, due and unsent whatever holds it, never from a wait it wrote: `rowComes`, the
+    // design director's ruling of 06:10Z, 26 November 2026. A maker held by its place writes no wait, and still holds.)
     // (At a stop that keeps a book, stops 1 and 2, the book's rows keep their book as every other piece does, and
     // neither of the two is read: the contact rule acts at stops 3 to 5. Her ruling of 21:25Z, 25 November 2026.)
-    const inFight = g.flags.fromWait === 1 && !stopDef(g).book && !hisOffers(g, nat);
+    // (And where the book of the row's own place is closed it acts there too, at every stop: "a closed book brings the
+    // contact rule in", her 22:05Z; history.ts `contactRuleActs`.)
+    const inFight = g.flags.fromWait === 1 && contactRuleActs(g, g.byName[row[5]]) && !hisOffers(g, nat);
+    // (The one contact test, drawn.ts `corpsInContact`, under the switch 'fromWait': a corps that leaves in the same act
+    // is nobody's relief. ONE set for this row, read by every reader of the test below: the corps its own 'from' takes,
+    // the lent corps whose time is up in this pass (`leaving`, removed once every row is read), and the stand-in this
+    // row stands down where it lands. The design director's ruling of 06:10Z, 26 November 2026; section 13 A1 of the
+    // design. With the switch off it is never built, and nothing reads it.)
+    // (Built by `leavingOf`, the one function the telling reads too (`rowLeaving`, `rowHolds`, `atFrontNow`): the design
+    // director's "Q1 YES: the telling reads leavingNow", 01:37Z, 27 November 2026.)
+    const leavingNow: ReadonlySet<Corps> = g.flags.fromWait === 1 ? leavingOf(g, nat, row, o, leaving) : NO_LEAVING;
+    if (g.flags.fromWait === 1) leavingWatch.tell?.(g, nat, i, leavingNow);
     let own = false;
     if (Array.isArray(o.from) && !ashore && row[1] === nat && farOn(g) && (g.corps.some((x) => x.nat === nat && !x.dead && o.from.includes(x.name)
-      && (onLiveFront(g, nat, x) || (inFight && x.reg !== reg?.id && corpsInContact(g, nat, x))))
-      || (inFight && fromWaits(g, nat, o.from)))) {
-      if (o.adds > 0) own = true;
-      else { g.flags[`wait:${i}`] = g.turn; return; }
+      && (onLiveFront(g, nat, x) || (inFight && x.reg !== reg?.id && corpsInContact(g, nat, x, leavingNow))))
+      || (inFight && fromWaits(g, nat, o.from, i)))) {
+      // (Which of its corps the one test holds, and whether its chain holds it: the rule's own holds, `noteHold`; one held
+      // by a live front alone is the older hold. Read only where the rule acts: with the switch off nothing is read.)
+      const fought = inFight ? g.corps.filter((x) => x.nat === nat && !x.dead && o.from.includes(x.name) && x.reg !== reg?.id && corpsInContact(g, nat, x, leavingNow)) : [];
+      if (o.adds > 0) { own = true; noteHold(g, nat, i, 'ownMen', fought, false, null); }
+      else {
+        if (inFight) tellWait(g, i, reg);
+        waitRow(g, i);
+        if (fought.length) noteHold(g, nat, i, o.joins ? 'joins' : 'from', fought, true);
+        else if (inFight && fromWaits(g, nat, o.from, i)) noteHold(g, nat, i, 'chain', [], true);
+        return;
+      }
     }
     // (The old chart, the grand campaign: a row that takes a named corps whole waits while that corps is in contact, an
     // enemy at war on its province or beside it, as the far side's waits for a live front, and its half year is counted
@@ -6004,23 +6630,47 @@ function expeditions(g: Game, nat: string, take?: number): void {
     // door too (pacific-japan/dd-form-from-rows-contact-1125.md). Its own switch, 'fromWait' (stage.json), off until its
     // gate passes. drawn.ts, `corpsInContact`. As on the far side it acts at stops 3 to 5 only: at the book's stops the
     // book's rows keep their book, her ruling of 21:25Z.)
+    // (Where the west's book is closed it acts at those stops too: "a closed book brings the contact rule in", her
+    // 22:05Z; history.ts `contactRuleActs`.)
     const formsAt = reg?.id;
-    if (g.flags.fromWait === 1 && g.flags.open === 1 && !farOn(g) && !stopDef(g).book && Array.isArray(o.from) && !ashore && row[1] === nat && formsAt !== undefined
-      && g.corps.some((x) => x.nat === nat && !x.dead && o.from.includes(x.name) && x.reg !== formsAt && corpsInContact(g, nat, x))) { g.flags[`wait:${i}`] = g.turn; return; }
+    if (g.flags.fromWait === 1 && g.flags.open === 1 && !farOn(g) && contactRuleActs(g, g.byName[row[5]]) && Array.isArray(o.from) && !ashore && row[1] === nat && formsAt !== undefined
+      && g.corps.some((x) => x.nat === nat && !x.dead && o.from.includes(x.name) && x.reg !== formsAt && corpsInContact(g, nat, x, leavingNow))) {
+      if (inFight) tellWait(g, i, reg);
+      waitRow(g, i);
+      noteHold(g, nat, i, o.joins ? 'joins' : 'from', g.corps.filter((x) => x.nat === nat && !x.dead && o.from.includes(x.name) && x.reg !== formsAt && corpsInContact(g, nat, x, leavingNow)), true);
+      return;
+    }
     // (The far side: a row that waits on a formation the player has been offered and has not answered, the one that
     // makes its cut or the one it is itself made from, waits on his answer and has its half year from the month he
     // gives it: he is never struck a row for the months he took, nor given its men twice. And a row made from a
     // formation he did not make, whose corps he kept, never comes. Ruling B8; the mending of 25 November 2026:
     // `sourceAsked`, `menKept`.)
-    if (take !== i && sourceAsked(g, nat, o)) { g.flags[`wait:${i}`] = g.turn; return; }
-    if (take !== i && row[1] === nat && menKept(g, nat, o)) { g.flags[`sent:${i}`] = 2; g.flags[unmadeKey(i)] = g.turn; return; }
+    if (take !== i && sourceAsked(g, nat, o)) { waitRow(g, i); return; }
+    if (take !== i && row[1] === nat && menKept(g, nat, o)) { g.flags[`sent:${i}`] = 2; rowDone(g, i); g.flags[unmadeKey(i)] = g.turn; return; }
+    // (The telling: what it waited on, read before its corps are taken: arrivalwaits.ts. Only where the rule still acts:
+    // a row the rule no longer holds, the dial turned to a book stop whose book is open, forms with today's bare line, as
+    // section 4 gives for every row outside the rule (the marks' preamble, "only where the rule acts"), and as
+    // setFromWait does for the switch turned off. Without this a corps still in the line was said to have left it.)
+    const was = inFight ? waitedOn(g, i, reg?.id) : null;
     const waited = g.flags[`wait:${i}`];
     if (waited !== undefined) due = Math.max(due, waited + 1);
     // (An offer the player takes is not struck for the months he took to answer: it stood open. Ruling B8.)
-    const late = g.turn - due > 6 && take !== i;
+    // (The far side: nor is any row struck for the months it waited for room, `roomwait:<i>`, below: its half year does
+    // not run out against room. The design director, 00:20Z, 27 November 2026, D1: "No row is ever struck for room, on
+    // any ground ... Where no held ground anywhere has room, it waits until one does." Every other cause of a strike
+    // stands as it was. With the far side off the count is never kept, and nothing changes.)
+    // (Its last month is `halfYearLast`, the one count the player's offer reads too, from the due month as `rowDue`
+    // reads it: the same month as `due` here for every dated row that reaches this line, by a reading and by a run
+    // of 36 months, far on and off, seeds 17 and 18. The design director, 17:53Z, 27 November 2026, 3.)
+    const late = g.turn > halfYearLast(g, i, rowDue(g, i, row, o)) && take !== i;
     if (late || (o.war && !warOn(g, o.war)) || (o.until && g.turn >= o.until)) {
       if (late) {
         g.flags[`sent:${i}`] = g.flags.open === 1 ? 2 : 1;
+        // (The telling: a told row held for its place is told it will not form, where the rule still acts for it: the
+        // UI director's section 10, T2. Read before its flags go. The strike itself is as before.)
+        const held = inFight ? struckForPlace(g, i) : null;
+        if (held) struckHeld.push(held);
+        rowDone(g, i);
         const at = g.byName[row[5]];
         struckWatch.tell?.({ turn: g.turn, due, nat, name: row[2], kind: row[3], divs: row[4], place: row[5], owner: at?.owner ?? null, holder: at?.ctrl ?? null, to: reg?.name ?? null, toHolder: reg?.ctrl ?? null, war: !!o.war && !warOn(g, o.war), until: !!o.until && g.turn >= o.until, ifLost: !!o.ifLost, joins: o.joins ?? null, hold: !!o.hold });
       }
@@ -6038,7 +6688,7 @@ function expeditions(g: Game, nat: string, take?: number): void {
     // still holds any place named, the formations it would be made from fight on where they stand.
     if (o.ifLost && (o.ifLost as string[]).some((nm) => { const r = g.byName[nm]; return !r || allied(g, nat, r.ctrl); })) return;
     // (A row that stands in for another, in a war where that other has already landed, never comes: ruling 229, 1c.)
-    if (o.unless && g.flags.open === 1 && rowLanded(g, o.unless)) { g.flags[`sent:${i}`] = 2; return; }
+    if (o.unless && g.flags.open === 1 && rowLanded(g, o.unless)) { g.flags[`sent:${i}`] = 2; rowDone(g, i); return; }
     // (The far side: a row that would take corps of the player's off the board is an offer, never a silent removal:
     // ruling B8 of 25 November 2026. It is made in the month the rule would have formed the row, stands open until he
     // answers, and taken (`take`) it does what the rule always did. A computer's rows are as they were.)
@@ -6047,6 +6697,12 @@ function expeditions(g: Game, nat: string, take?: number): void {
     if (old) {
       if (asks) { offerMade(g, nat, i, o); return; }
       g.flags[`sent:${i}`] = 1;
+      // (The telling: a told row of the player's that waited on the front says how it joined, after its news or, with
+      // none, in a line of its own: arrivalwaits.ts `joinedLine`, which clears its flags as `rowDone` does. Read before
+      // the corps it joins takes its name. The UI director's section 8 point 3. Its "now that it stands there" is read
+      // against the province the sentence names, where the corps it joins stands, not where the row was due: a corps at
+      // the front anywhere else leaves nothing true to say, and its news, or nothing, is said as today. T2-4.)
+      const joined = joinedLine(g, i, inFight ? waitedOn(g, i, old.reg) : null, old.name, g.regions[old.reg].name);
       // Corps broken up to find the divisions are struck off, and a corps only lent to the campaign is remembered.
       if (Array.isArray(o.from) && !own) for (const x of g.corps.filter((x) => x.nat === nat && !x.dead && o.from.includes(x.name))) removeCorps(g, x);
       if (o.until) g.flags[`lent:${i}`] = old.id;
@@ -6060,10 +6716,17 @@ function expeditions(g: Game, nat: string, take?: number): void {
       if (read) joinNames(g, old, row, row[4], read);
       old.name = row[2];
       g.supplyDirty = true;
-      if (o.news) headline(g, 'event', o.news, nat, old.reg);
+      if (o.news) headline(g, 'event', joined?.after ? `${o.news} ${joined.after}` : o.news, nat, old.reg);
+      else if (joined?.alone) headline(g, 'info', joined.alone, nat, old.reg);
       return;
     }
-    if (!reg || !allied(g, nat, reg.ctrl)) return;
+    // (Its place not in friendly hands: it waits, and writes no `wait:<i>`, so the rows' existing end strikes it in its
+    // time and a row made from its corps goes through then (`fromWaits` reads its state, `rowComes`). Under the switch,
+    // where the rule acts, his own row that takes named corps whole (a `from` naming at least one: the telling's scope)
+    // is told of it: arrivalwaits.ts `tellPlace`, the UI director's section 9, 12:48Z, 26 November 2026; the design
+    // director's 06:10Z, "Tell the maker's hold for its place like any wait". Switch off, or a computer's row: nothing
+    // is told and nothing is written.)
+    if (!reg || !allied(g, nat, reg.ctrl)) { if (inFight && reg && Array.isArray(o.from) && o.from.length > 0 && row[1] === nat) tellPlace(g, i, reg); return; }
     // (A division is laid once, the grand campaign: drawn.ts. The divisions the row names that living corps of its
     // country hold today are not raised a second time: `claims`, empty for a row laid as it always was. The corps the
     // row's own words already account for are left out: a listed `from`, and a row that stands in for this one,
@@ -6078,7 +6741,13 @@ function expeditions(g: Game, nat: string, take?: number): void {
     // (The far side: no row takes a corps standing on a live front of its staff's plan, by its name any more than by a list: the rulings of 05:30Z and 05:35Z, above.)
     // (Nor one that cannot leave where it is: at sea, shut in a town the enemy stands round, marching with an ally's army, at home out of the line.)
     const fixed = (x: Corps): boolean => x.sail !== undefined || x.joint !== undefined || x.leave !== undefined || !!x.school || (x.town !== undefined && g.regions[x.reg].units.some((u) => atWar(g, u.nat, nat))) || (farOn(g) && onLiveFront(g, nat, x));
-    const claims = once ? heldAlready(g, nat, row, o, n, reg, home, (x) => spoken!.has(x.name) || leaving(x), fixed) : [];
+    // (Under the switch 'fromWait': a lent corps whose loan's end the one test holds this pass stays where it stands
+    // with its divisions, `loanHeld`, so it is no corps on its way out: it holds them, and a claim of one keeps it there
+    // for contact, as for any corps in a fight. A division is laid once. Read against the loans' own superset of who
+    // leaves, as `loanHeld` reads it where the loan is read, so no loop is made. Switch off: nothing is read.)
+    const heldLoan = (x: Corps): boolean => g.flags.fromWait === 1 && x.id > 0 && ((setup as any).expeditions as any[]).some((r2, j) =>
+      j !== take && !!g.flags[`sent:${j}`] && g.flags[`lent:${j}`] === x.id && !!loanHeld(g, nat, r2, rowWords(g, nat, r2).o, j, x.id, leaving));
+    const claims = once ? heldAlready(g, nat, row, o, n, reg, home, (x) => spoken!.has(x.name) || (leaving(x) && !heldLoan(x)), fixed, leavingNow, g.flags.fromWait === 1 ? (xs) => noteHold(g, nat, i, 'claim', xs, false, null) : undefined) : [];
     // (A row another row took a share of before it landed, o.takes: a division of it that stays with its corps is the
     // weaker by that share there, as one that comes or is raised new is where the row lands.)
     // (Once for each corps, by the number of its divisions the row names: two of one corps are not cut one after the other.)
@@ -6095,7 +6764,7 @@ function expeditions(g: Game, nat: string, take?: number): void {
       g.flags[`came:${i}`] = g.turn;
       ((setup as any).expeditions as any[] ?? []).forEach((r2, j) => {
         if (r2[6]?.unless !== row[2] || r2[1] !== nat) return;
-        if (!g.flags[`sent:${j}`]) g.flags[`sent:${j}`] = 2;
+        if (!g.flags[`sent:${j}`]) { g.flags[`sent:${j}`] = 2; rowDone(g, j); }
         if (!laid) return;
         const x = g.corps.find((u) => u.nat === nat && !u.dead && u.name === r2[2]);
         if (!x) return;
@@ -6116,6 +6785,11 @@ function expeditions(g: Game, nat: string, take?: number): void {
       // broken up to find its divisions, and it found them elsewhere. Regrouping what stands is the staff's own business.)
       if (!formsAny(claims, n)) {
         g.flags[`sent:${i}`] = 1;
+        // (The telling: a told row of the player's is told it will not form, where the rule still holds it: the UI
+        // director's section 8 point 3. Read before its flags go.)
+        const none = inFight ? notFormedLine(g, i, reg.name) : null;
+        rowDone(g, i);
+        if (none) headline(g, 'info', none, nat, reg.id);
         keepCounted(claims);
         const share = takenShare(g, i);
         if (share !== undefined) { delete g.flags[`takecut:${i}`]; if (g.flags[`cut:${i}`] === share) delete g.flags[`cut:${i}`]; cutStays(share); }
@@ -6124,11 +6798,33 @@ function expeditions(g: Game, nat: string, take?: number): void {
       }
     }
     // Troops sent to take over a stretch of an ally's line ('join') go in whatever already stands there.
-    // (Room is counted as everywhere else: engineers take none. The record's own place is counted against five on an
-    // island of the Pacific too, as `roomNear` counts it: a row is not kept waiting, and so struck, by the islands' table.)
-    if (!o.join && placed(g, reg, nat).filter((u) => u.kind !== 'eng').length >= STACK) return;
+    // (Room is counted as everywhere else: engineers take none. On an island of the Pacific the record's own place is
+    // counted against five at stops 1 and 2 of the dial, the record's hand, and against the island's room in men at
+    // stops 3 to 5, `rowFits`. A row with no room there, nor on any held ground `rowPlace` could send it on to, waits
+    // here, and the months it waits for room are not counted toward its half year, so it is never struck by the
+    // islands' table: the design director's D1, `roomwait`.)
+    if (!o.join && !rowFits(g, nat, reg, row, o)) {
+      // (The far side: a month waited for room, counted so that it never runs out the row's half year: D1, above.)
+      roomWaited(g, i);
+      return;
+    }
     if (asks) { offerMade(g, nat, i, o); return; }
+    // (Under the switch 'fromWait', where the contact rule acts: a row that would stand down a stand-in the one test
+    // holds where it stands, away from the province the row forms in, waits that month and tries again the next, its
+    // wait written and told like every wait of the rule's own: the design director's "2 YES: standDown goes under the
+    // one test, and the row waits, told", 01:37Z, 27 November 2026. The scope is the theatre draw's (her Q2, "one
+    // test, one scope"); a row the player has just said yes to forms as he ordered. Switch off: nothing is read.)
+    if (g.flags.fromWait === 1 && take !== i && contactRuleActs(g, g.byName[row[5]])
+      && standInsOf(g, nat, row).some((x) => x.reg !== reg.id && corpsInContact(g, nat, x, leavingNow))) {
+      tellWait(g, i, reg);
+      g.flags[`wait:${i}`] = g.turn;
+      noteHold(g, nat, i, 'standDown', standInsOf(g, nat, row).filter((x) => x.reg !== reg.id && corpsInContact(g, nat, x, leavingNow)), true);
+      return;
+    }
     g.flags[`sent:${i}`] = 1;
+    // (The telling's three flags go once the formed headline below has read them: `formedLine` calls arrivalwaits.ts
+    // `rowDone`, as every other place that sends or strikes a row does. The design director's answer 3 of 00:43Z, 26
+    // November 2026: "Clear the telling's three flags where the row is sent or struck (no dead data).")
     // (The body of a row brought ashore for a lost posting takes nobody off the board: the corps it would have
     // taken stay where they stand under their own names. Rider b642 part 2. Nor does the body of a row whose corps
     // stand on a live front: `own`, above.)
@@ -6177,26 +6873,53 @@ function expeditions(g: Game, nat: string, take?: number): void {
       } else if (j >= 0 && !g.flags[`sent:${j}`]) g.flags[`takecut:${j}`] = o.takes.share;
     }
     standDown(reg);
+    // (The corps the theatre draw passed over for the one test, below: told in the arrival's headline where the row is
+    // the player's, arrivalwaits.ts `drawnLine`.)
+    const skipped: Corps[] = [];
     if (o.from && !Array.isArray(o.from)) {
       // A formation put together where it stands, out of the army around it, is not itself broken up for the next one.
       const here = theatreName(reg) === o.from;
       if (here) g.flags[`formed:${c.id}`] = 1;
       // (Less the divisions the row's own name found, each in the corps that holds it: drawn.ts.)
-      draw(g, o.of ?? nat, o.from, claims.length ? Math.max(0, n - claims.length) : row[4], here ? c : undefined);
+      // (Under the switch 'fromWait', where the contact rule acts, the draw takes no corps the one test holds, nor one a
+      // claim of this row keeps where it stands: the design director's answer 3 of 12:48Z, 26 November 2026. A theatre
+      // short of free corps gives what it has, as a theatre short of corps always did.)
+      // (Each corps the draw passes over for the one test, while it still needs divisions, is a hold of the rule's own:
+      // `noteHold`, after the draw. One a claim keeps is that claim's.)
+      const held = g.flags.fromWait === 1 && contactRuleActs(g, g.byName[row[5]]) ? (x: Corps): boolean => {
+        if (corpsInContact(g, x.nat, x, leavingNow)) { if (!skipped.includes(x)) skipped.push(x); return true; }
+        return claims.some((q) => q.from === x && q.stays);
+      } : undefined;
+      draw(g, o.of ?? nat, o.from, claims.length ? Math.max(0, n - claims.length) : row[4], here ? c : undefined, held);
+      noteHold(g, nat, i, 'draw', skipped, false, row[1] === g.human && g.human ? false : null);
     }
     if (o.until) g.flags[`lent:${i}`] = c.id;
     // (A war row that drew divisions from living corps is remembered by its corps until its war is over: above.)
     else if (g.flags.open === 1 && o.war && (c.drew?.length || c.rowed)) g.flags[`lent:${i}`] = c.id;
-    const the = /^(the |[A-Z] Force|Creforce)/i.test(c.name) ? '' : 'the ';
+    const the = generalsThe(c.name);
     // Troops come ashore at a port across the sea: a colony's, or a foreign one for a nation that lives by its ships.
     // An army that marched there, or is forming up at home, simply arrives.
     const bySea = reg.port && (reg.overseas || (g.nations[nat].seaSupply && reg.owner !== nat));
+    // (The telling: a row of the player's that waited on the front, or came without its corps at the front: arrivalwaits.ts.)
+    const formed = formedLine(g, i, was, inFight && own, c, reg, !!bySea, inFight);
+    // (The player's own theatre draw that passed over a corps at the front: told in section 5's form, where the telling
+    // has nothing else to say of the row this month. The UI director's B5 of 16:07Z, 27 November 2026.)
+    const drew = !formed && !(own && inFight) && skipped.length ? drawnLine(g, i, skipped, c, reg, !!bySea) : null;
+    const said = formed ?? drew;
+    // (A row that came with men of its own while its corps are held: told where the formed headline says so.)
+    if (own && inFight) heardOwn(g, nat, i, row[1] === g.human && g.human ? !!(said?.alone || said?.after) : null);
+    // (Which of the three lines below is said: the row's news, its general's, or the bare arrival, the player's alone.)
+    const by = o.news ? 'after' : o.gen && (!claims.length || generalOf(g, c)?.name === o.gen) ? 'after' : nat === g.human ? 'alone' : null;
+    // (The draw's hold is told where its words are in the line said: the rule's reader, `ruleHolds`.)
+    if (skipped.length) heardDraw(g, nat, i, row[1] === g.human && g.human ? !!drew && !!by && !!drew[by] : null);
     // A row that tells its own news says more than the bare arrival would.
-    if (o.news) headline(g, 'event', o.news, nat, reg.id);
+    if (o.news) headline(g, 'event', said?.after ? `${o.news} ${said.after}` : o.news, nat, reg.id);
     // (A living corps come itself under the row keeps the general it has: the line names the row's only where he commands it.)
-    else if (o.gen && (!claims.length || generalOf(g, c)?.name === o.gen)) headline(g, 'event', `${o.gen} ${bySea ? 'lands at' : 'arrives in'} ${reg.name} with ${the}${c.name}.`, nat, reg.id);
-    else if (nat === g.human) headline(g, 'info', `${c.name} ${pluralName(c.name) ? 'have' : 'has'} ${bySea ? 'landed at' : 'arrived in'} ${reg.name}.`, nat, reg.id);
+    else if (o.gen && (!claims.length || generalOf(g, c)?.name === o.gen)) headline(g, 'event', `${o.gen} ${bySea ? 'lands at' : 'arrives in'} ${reg.name} with ${the}${c.name}.${said?.after ? ` ${said.after}` : ''}`, nat, reg.id);
+    else if (nat === g.human) headline(g, 'info', said?.alone ?? `${c.name} ${pluralName(c.name) ? 'have' : 'has'} ${bySea ? 'landed at' : 'arrived in'} ${reg.name}.`, nat, reg.id);
   });
+  } finally { PASS = outer; }
+  for (const x of struckForPlaceLines(g, struckHeld)) headline(g, 'info', x.text, nat, x.at);
   if (gone.length) {
     const where = theatreName(g.regions[gone[0].reg]);
     const names = gone.map((c) => c.name);
@@ -6228,6 +6951,26 @@ function expeditions(g: Game, nat: string, take?: number): void {
     g.supplyDirty = true;
     headline(g, 'event', `${g.nations[nat].adj} forces lay down their arms: ${names.join('; ')}.`, nat, at);
   }
+  // (The design director's ruling of 20:19Z, 27 November 2026, 1: his standing offers' month waited for room is read
+  // from the board he acts on, once every row of the month is read and the corps leaving have left.)
+  if (take === undefined) offersWaited(g, nat);
+}
+
+/**
+ * A month waited for room by the player's standing offers (`roomWaited`), each counted once, read from the board he
+ * acts on: once the month's dated rows are all read (`expeditions`), where FORM IT is shut for want of room alone
+ * (`offerRead`'s `forRoom`), an offer made this month among them. Never from the board at the row's own turn in that
+ * reading, where a row read after it may yet fill the place or a corps leave it. The design director's ruling of
+ * 20:19Z, 27 November 2026, 1, on the sceptic's F1: "a month counts as waited for room when the seat, at its own moment
+ * of acting, finds no room. The computer acts at its row's turn in the month's pass. The player acts on the board after
+ * the pass, the board his page shows." "One count a month, through the same function. It is taken once at the end of
+ * the pass, never by a page read." A computer's row, and a player's row that is no standing offer, are counted where
+ * they always were, at the row's turn. The lapse is read at the row's turn, as before (`offerStands`). Nothing is kept
+ * with the far side off.
+ */
+function offersWaited(g: Game, nat: string): void {
+  // (The rows the month's reading reads as this country's, `expeditions`: its own, and a fallen country's it keeps.)
+  ((setup as any).expeditions as any[] ?? []).forEach((row, i) => { if (offerOpen(g, nat, i) && (row[1] === nat || keptLevy(g, nat, row)) && offerRead(g, nat, row, i).forRoom) roomWaited(g, i); });
 }
 
 /** A theatre that opens in its own month digs nothing before it, and in free play, where it never opens, nothing at all. */
@@ -6374,8 +7117,9 @@ function formPlace(g: Game, nat: string, row: any[], made: Corps[] | null): Regi
   if (g.flags.open === 1 && row[3] !== 'fort') {
     // Free play: not on the ground of a friend who is at peace, and never a sixth corps in one province.
     if (reg.ctrl !== nat && !sharesWar(g, nat, reg.ctrl) && n.capital >= 0 && g.regions[n.capital].ctrl === nat) reg = g.regions[n.capital];
-    // (The record's own hand: a row by date is counted against five, an island's room or no: form B3, (c).)
-    reg = roomNear(g, nat, reg, true) ?? reg;
+    // (The record's own hand: a row by date is counted against five, an island's room or no, at stops 1 and 2: form
+    // B3, (c). At stops 3 to 5 the island's room in men: Q2.)
+    reg = roomNear(g, nat, reg, true, rowCorps(g, nat, row, row[6] ?? {}, made), rowOut(g, nat, row[6] ?? {}), true) ?? reg;
   }
   return reg;
 }
@@ -6465,6 +7209,7 @@ export function startPhase(g: Game, nat: string): void {
   techTick(g, nat);
   // Oil and supplies come in and go out before the month's money is counted: idle factories earn less (the grand campaign).
   resourcesTick(g, nat);
+  riflesMonth(g, nat);
   // The secret war: the player's agents report, strike or are caught, and the other side's saboteurs come calling (the grand campaign).
   intelTick(g, nat);
   // What the player can see of cut railways is noted as his month opens (the fog on a cut line, rulings 113 and 114).
@@ -6533,6 +7278,7 @@ export function startPhase(g: Game, nat: string): void {
   const refilled = refillMonth(g, nat, (c) => c.supplied && !stored.has(c) && !shutIn(g, c) && !inPocket(g, c));
   const want = army.map((c) => (c.vol || refilled.has(c.id) ? 0 : wantOf(c)));
   const volWant = army.map((c) => (c.vol ? wantOf(c) : 0));
+  armWants(g, nat, army, want);
   const asked = want.reduce((s, x) => s + x, 0);
   // The month's class comes of age and joins the reserve, and the men the armies ask for are taken from it (the
   // grand campaign): a nation whose reserve is spent makes good only what the class allows.
@@ -6542,7 +7288,9 @@ export function startPhase(g: Game, nat: string): void {
   // The player's say over the call-up (the grand campaign): while he holds the standing call-up, the men of the wave
   // that was not raised go out as drafts over and above what the depots send, and like the wave they cost the treasury nothing.
   const heldMen = heldDrafts(g, nat);
-  const share = asked > 0 ? Math.min(1, (Math.max(0, n.pp) / perDiv + heldMen) / asked, (PRODUCTION.manpower * drafts * Math.max(n.armyPeak, armySize(g, nat)) + heldMen) / asked, menLeft(g, nat) / asked) : 0;
+  const common = asked > 0 ? Math.min(1, (PRODUCTION.manpower * drafts * Math.max(n.armyPeak, armySize(g, nat)) + heldMen) / asked, menLeft(g, nat) / asked) : 0;
+  const share = asked > 0 ? Math.min(common, (Math.max(0, n.pp) / perDiv + heldMen) / asked) : 0;
+  const arm = armShares(g, nat, army, want, common, Math.max(0, n.pp) / perDiv + heldMen, perDiv);
   let drafted_ = 0, freeLeft = heldMen;
   // Corps starved into surrender this month, by where they stood: an army lost together is one piece of news.
   const starved = new Map<number, { names: string[]; men: number }>();
@@ -6563,13 +7311,13 @@ export function startPhase(g: Game, nat: string): void {
       // (A withered island garrison mends when a ship of its side can reach it again: fed from outside, its count is
       // struck off. A town's own stores under siege, or a pocket's, are not a ship.)
       if (far && !shutIn(g, c) && !inPocket(g, c)) witherFed(g, c);
-      const give = want[i] * share;
+      const give = arm ? arm.give[i] : want[i] * share;
       if (give > 0) {
         // Green drafts thin out what a corps of the player's has learned.
         drafted(g, c, c.str, give / c.divs);
         const free = Math.min(freeLeft, give);
         freeLeft -= free;
-        c.str += give / c.divs; n.pp -= (give - free) * perDiv;
+        c.str += give / c.divs; n.pp -= (give - free) * (arm ? arm.price[i] : perDiv);
         drafted_ += give;
       }
       if (volWant[i] > 0) legionDrafts(g, c, volWant[i]);
@@ -6636,6 +7384,7 @@ export function startPhase(g: Game, nat: string): void {
     if (training) c.ap = 0;
   });
   if (drafted_ > 0) drawMen(g, nat, drafted_);
+  armDrafts(g, nat, army, want, share, arm);
   if (menRules(g) && nat === g.human) {
     const level = menWarning(g, nat), left = menWords(menLeft(g, nat) * MEN_PER_DIV), start = menWords(poolAtStart(g, nat) * MEN_PER_DIV);
     // What he can do about it is said with the warning: the say he has over the call-up is in the ledger.
