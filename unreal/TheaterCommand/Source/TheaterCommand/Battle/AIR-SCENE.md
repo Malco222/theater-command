@@ -647,6 +647,9 @@ is for the scenes). The battle still decides every loss; the guns only show the 
   hand-held heavy take for the machine guns). Tracers are in her navy's colours.
 - **Proximity fuzes.** `Hull.bProxFuze` hugs the bursts to the plane (part B2). It stays off until the rules give a
   side the `proxfuze` research.
+- **The wall** (row `flyShipFlak`, item 98 below). While dive or torpedo bombers are on their runs, the heavy rounds
+  shown rise from four a second to what the bearing batteries fire, within counted bounds, and the light streams to
+  96, shared between the ships most under attack and nearest the eye.
 - The cloud test checks every stream is from her own decks and in reach, at most 1 frame in 5 on the plane, some
   hits and some bursts, and nothing with no ships (Bremen). It prints each ship's guns and the guns that fired.
 
@@ -2553,3 +2556,32 @@ with what they send (nothing of it is in any recording today, so every golden st
    guns at Pearl Harbor as strings of small red-orange dots rising and fading, no line across the screen; a fighter's
    tracers as short thin bright flicks; far fights as small moving sparks, no standing bar over a ship's deck. Frame
    times at Pearl Harbor against the off run.
+98. **Ships throw up a wall of anti-aircraft fire** (release 2 pass 3, 15 December 2026, branch air3/shipflak; Brian:
+   "when the torpedo or dive bombers are going after a ship have tons of anti aircraft gun flak like real like"). Row
+   `flyShipFlak` ("Ships throw up a wall of anti-aircraft fire"; `-TheaterAirShipFlak`, `-TheaterAirNoShipFlak`;
+   shipped ON; looks only: the ships' gunnery has its own dice, so who falls, when and where stay the battle's). On
+   (ShipGuns.h `Gunnery::bWall`, AirShow `SetShipFlak`), while any plane is on its dive or torpedo run at a ship
+   (`Plane::RunAt`: a dive bomber's target, a torpedo plane's nearest ship ahead), the heavy rounds shown are what the
+   bearing batteries fire, no longer at most four a second: at most `WallRoundsMost` 12 a second (banked to half
+   that, so never more than 18 in any second), `WallBurstsMost` 240 bursts hanging at once (a burst hangs 25 s; the
+   shares are held to nine tenths of what that room keeps up, 8.6 a second), the ships most under attack and nearest
+   the eye first, the rest thinned evenly so every ship that fires shows her share. Bursts past 2.5 km from the eye
+   are the kit's cheaper `heavy_far` (battle-fx-air-shipflak.json: the same size and hang, fewer lobes). The light
+   streams rise to `WallStreamsMost` 96, shared between the ships the same way; every crew prefers a plane on its run,
+   so several ships' streams meet on each attacker. Against a low torpedo plane the heavy guns' shells raise a splash
+   wall ahead of it (`how105` splashes, at most 40 standing over 10 s), and short and spent rounds pock the sea about
+   the ships (at most 4 a second, 6 in any one second, none past 6 km from the eye). A hit the battle gives the ships'
+   guns has the nearest ship's streams laid on the plane as it is struck (`Gunnery::Hurt`). The far ship tracers are
+   smaller and redder (Brian's 5-pearl-gun-dots-too-big): `air_guns.tracers.ship_far_px` 1.8 px times the row's
+   `tracer_wide` where the far one-piece tracer was 4, and the American and British ships' far dots in
+   `nations.<n>.ship_far` colours, a deep red only 1.15 times past white; Japanese, German and Italian keep their pale
+   yellow, smaller; aircraft's and near tracers untouched. Sound unchanged: each ship's guns of a kind are one battery
+   (`HeardKey`), the heavy booms as throttled as before. Counted in air_show_test's "the wall:" line,
+   air_ship_flak_test (three fleets, every bound counted from the shots) and fx_air_ten part E (the dots, the far
+   burst's cost). Off: every scene and test as before, to the byte. Unreal-only: AirBattle.cpp (ShipFlakRead, Open's
+   overlay, the splash wall's `how105`), AirBattleState.h, LandLive.cpp, Release2Ship.cpp. Look for on the Mac
+   (`-TheaterAirBattle=oahu`, then `midway-fleet`, then each with `-TheaterAirNoShipFlak`): the log line; the sky over
+   the ship under attack filling with black bursts that hang and drift, more about her than about ships nobody is
+   attacking; streams from several ships crossing on each torpedo plane; a line of tall splashes ahead of a low
+   torpedo plane, small pocks in the water about the ships; the far gun dots at Pearl small and red; frame times
+   against the off run, on battery too.
