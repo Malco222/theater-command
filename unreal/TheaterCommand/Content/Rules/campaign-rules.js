@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1b25d6827 2026-12-16. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 8ee1c399b 2026-12-16. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -69123,6 +69123,190 @@
     return { attack: only.size > 0, only };
   }
 
+  // ../../data/campaign/staffcards.json
+  var staffcards_default = {
+    _about: `Release 2, 'The staff prepares' (Brian, 15 December 2026 13:54Z, "do all 3": the computer opponent plans like a general with what December added; src/campaign/staffcards.ts). A computer staff gives four of the unit cards' orders for its own country, by the player's rules and at the player's prices (unitcards.json), each only while that order's own switch is on too. 'refill': with its month's moves made, it sends replacements at once to worn corps of its strike force: a corps short of 'short' of its strength or more that holds its capital with the enemy within 'near' provinces of it, or stands beside the target of its main effort with a strike month still to come, or beside a place its plan attacks this month (where the plan names no places, only a corps that fought this month). The capital's guard first, then the main effort's, then the rest; in each the most experienced first; 'most' corps a month, and never taking the treasury under 'keep' (the capital's guard may take all of it). 'rush': while the enemy stands within 'near' provinces of its capital it rushes every corps it has forming, the soonest first, with all the treasury holds; at war otherwise, only with money its bank could not hold anyway (what would be left over the reserve and the price of its next corps). 'cadre': a new corps it would raise anyway is raised round veterans where a seasoned corps at 'minStr' of its strength or more stands with no enemy next door. 'groups' has no figure of its own: where the force its roads carry into an attack falls short of the odds it asks, corps with no room on those roads lend a division to a corps of the other arm beside them that has, if that makes the odds; a lent division is called back as its staff's month opens wherever both corps stand together.`,
+    near: 2,
+    refill: { short: 0.15, keep: 8, most: 4 },
+    cadre: { minStr: 0.8 }
+  };
+
+  // ../../src/campaign/staffcards.ts
+  var STAFF_CARDS = staffcards_default;
+  function setStaffCards(g2, on2) {
+    if (g2.flags.open !== 1) return false;
+    g2.flags.staffCards = on2 ? 1 : 0;
+    return staffCardsOn(g2);
+  }
+  var staffWatch = { tell: null };
+  var afield = (c) => !c.dead && c.town === void 0;
+  function capitalNear(g2, nat, sight2 = sightOf(g2, nat)) {
+    const n = g2.nations[nat];
+    if (!n?.alive || n.capital < 0 || !n.atWar.length) return false;
+    const seen2 = /* @__PURE__ */ new Set([n.capital]);
+    let ring = [n.capital];
+    for (let d = 0; d <= STAFF_CARDS.near; d++) {
+      const next = [];
+      for (const id of ring) {
+        const r = g2.regions[id];
+        if (sight2[id] !== SIGHT.none && hostileUnits(g2, r, nat).some((u) => afield(u) && fights(u))) return true;
+        for (const j of r.nb) if (!seen2.has(j)) {
+          seen2.add(j);
+          next.push(j);
+        }
+      }
+      ring = next;
+    }
+    return false;
+  }
+  var inContact = (g2, nat, r, sight2) => r.nb.some((j) => sight2[j] !== SIGHT.none && hostileUnits(g2, g2.regions[j], nat).some(afield));
+  function strikeForce(g2, nat) {
+    const n = g2.nations[nat];
+    if (!n?.alive || !n.atWar.length) return [];
+    const sight2 = sightOf(g2, nat);
+    const rank2 = /* @__PURE__ */ new Map();
+    const put2 = (c, k) => {
+      if (c.nat === nat && !c.dead && !isTeam(c) && (rank2.get(c.id) ?? 9) > k) rank2.set(c.id, k);
+    };
+    if (n.capital >= 0 && capitalNear(g2, nat, sight2)) {
+      for (const c of g2.corps) if (c.reg === n.capital && (fights(c) || c.kind === "art" || c.kind === "fort")) put2(c, 0);
+    }
+    for (const e of effortsOf(g2, nat)) {
+      if (g2.turn < e.from || g2.turn >= e.to) continue;
+      for (const j of g2.regions[e.target]?.nb ?? []) for (const c of g2.regions[j].units) if (afield(c) && (fights(c) || c.kind === "art")) put2(c, 1);
+    }
+    for (const c of g2.corps) {
+      if (c.nat !== nat || !afield(c) || !(fights(c) || c.kind === "art") || rank2.has(c.id)) continue;
+      const plan = planAt(g2, nat, c.reg);
+      if (!plan?.attack || !plan.only && !c.fought) continue;
+      const at4 = g2.regions[c.reg].nb.some((j) => {
+        const r = g2.regions[j];
+        return (!plan.only || plan.only.has(r.name)) && sight2[j] !== SIGHT.none && atWar(g2, nat, fieldCtrl(g2, r)) && hostileUnits(g2, r, nat).some(afield);
+      });
+      if (at4) put2(c, 2);
+    }
+    const why = ["capital", "effort", "plan"];
+    return g2.corps.filter((c) => rank2.has(c.id)).sort((a, b) => rank2.get(a.id) - rank2.get(b.id) || b.xp - a.xp || a.id - b.id).map((c) => ({ c, why: why[rank2.get(c.id)] }));
+  }
+  function staffRefills(g2, nat) {
+    if (!refillOn(g2)) return 0;
+    return asStaff(g2, nat, () => {
+      const n = g2.nations[nat], R3 = STAFF_CARDS.refill;
+      let sent = 0;
+      for (const { c, why } of strikeForce(g2, nat)) {
+        if (sent >= R3.most) break;
+        const t = refillTerms(g2, c);
+        if (t.men < R3.short * c.divs - 1e-9 || n.pp - t.price < (why === "capital" ? 0 : R3.keep)) continue;
+        if (whyNoRefill(g2, c) !== null || orderRefill(g2, c.id) !== null) continue;
+        sent++;
+        staffWatch.tell?.({ nat, what: "refill", corps: c, why, paid: t.price });
+      }
+      return sent;
+    }) ?? 0;
+  }
+  function staffRushes(g2, nat) {
+    if (!rushOn(g2)) return 0;
+    return asStaff(g2, nat, () => {
+      const n = g2.nations[nat];
+      if (!n.atWar.length || n.capital < 0) return 0;
+      const near2 = capitalNear(g2, nat);
+      const floor = near2 ? 0 : PRODUCTION.aiReserve + corpsCost(g2, nat, buildPick(g2, nat, lineFactories(g2, nat), n.capital).kind);
+      let cut2 = 0;
+      const forming = n.queue.filter((b) => b.what === "corps" && b.kind !== "eng" && !isTeam({ kind: b.kind ?? "" })).sort((a, b) => a.eta - b.eta || a.id - b.id);
+      for (const b of forming) {
+        while (whyNoRush(g2, nat, b) === null) {
+          const price = rushPrice(g2, nat, b);
+          if (n.pp - price < floor || orderRush(g2, nat, b.id) !== null) break;
+          cut2++;
+          staffWatch.tell?.({ nat, what: "rush", build: b, why: near2 ? "capital" : "idle", paid: price });
+        }
+      }
+      return cut2;
+    }) ?? 0;
+  }
+  function staffRaises(g2, nat, kind, region) {
+    if (!vetCadresOn(g2)) return null;
+    return asStaff(g2, nat, () => {
+      const sight2 = sightOf(g2, nat);
+      const spare = (c) => afield(c) && c.str >= STAFF_CARDS.cadre.minStr * (c.full ?? 1) && !c.hold && !inContact(g2, nat, g2.regions[c.reg], sight2);
+      const b = orderVetCorps(g2, nat, kind, region, void 0, spare);
+      if (b) staffWatch.tell?.({ nat, what: "cadre", build: b, corps: g2.corps.find((c) => c.id === b.vet) });
+      return b;
+    }) ?? null;
+  }
+  function staffCallsBack(g2, nat) {
+    if (g2.flags.open !== 1 || nat === g2.human) return 0;
+    let back = 0, sight2 = null;
+    const keeps = staffCardsOn(g2) && battleGroupsOn(g2);
+    for (const c of g2.corps) {
+      if (c.nat !== nat || c.dead || !c.lent) continue;
+      const pair2 = groupOf(g2, c);
+      if (!pair2 || pair2.from.reg !== pair2.to.reg) continue;
+      if (keeps && inContact(g2, nat, g2.regions[c.reg], sight2 ?? (sight2 = sightOf(g2, nat)))) continue;
+      endGroup(g2, pair2.to, false);
+      back++;
+      staffWatch.tell?.({ nat, what: "back", corps: pair2.from, to: pair2.to });
+    }
+    return back;
+  }
+  function staffPairs(g2, nat) {
+    if (!battleGroupsOn(g2)) return 0;
+    return asStaff(g2, nat, () => {
+      const weight6 = (c) => c.str * (0.85 + 0.4 * c.xp);
+      const free2 = (c) => c.nat === nat && afield(c) && fights(c) && !c.lent && c.lending === void 0;
+      let made2 = 0, sight2 = null;
+      for (const to of g2.corps) {
+        if (!free2(to) || to.kind !== "arm") continue;
+        const r = g2.regions[to.reg];
+        if (!inContact(g2, nat, r, sight2 ?? (sight2 = sightOf(g2, nat)))) continue;
+        const from2 = r.units.filter((c) => free2(c) && c.kind !== "arm" && c.divs >= 3 && whyNoLend(g2, c, to) === null).sort((a, b) => weight6(b) - weight6(a) || a.id - b.id)[0];
+        if (!from2 || orderLend(g2, from2.id, to.id) !== null) continue;
+        made2++;
+        staffWatch.tell?.({ nat, what: "group", corps: from2, to });
+      }
+      return made2;
+    }) ?? 0;
+  }
+  function staffGroups(g2, nat, pool, free2, target, need) {
+    if (!battleGroupsOn(g2) || !staffCardsOn(g2)) return null;
+    const inPool = new Set(pool.map((c) => c.id));
+    const spare = free2.filter((c) => !inPool.has(c.id) && fights(c) && c.divs >= 2 && c.lending === void 0 && !c.lent);
+    if (!spare.length) return null;
+    return asStaff(g2, nat, () => {
+      const weight6 = (c) => c.str * (0.85 + 0.4 * c.xp);
+      const undo = [], pairs3 = [], used = /* @__PURE__ */ new Set();
+      let odds2 = 0;
+      for (const to of pool) {
+        if (!fights(to) || to.lent || to.lending !== void 0) continue;
+        for (const from2 of spare.filter((c) => !used.has(c.id) && c.reg === to.reg).sort((a, b) => weight6(b) - weight6(a) || a.id - b.id)) {
+          const back = lendOnTrial(g2, from2, to);
+          if (!back) continue;
+          undo.push(back);
+          used.add(from2.id);
+          pairs3.push([from2.id, to.id]);
+          break;
+        }
+        if (pairs3.length && pairs3[pairs3.length - 1][1] === to.id) {
+          odds2 = assess(g2, pool, target).odds;
+          if (odds2 >= need) break;
+        }
+      }
+      while (undo.length) undo.pop()();
+      return pairs3.length && odds2 >= need ? { odds: odds2, pairs: pairs3 } : null;
+    }) ?? null;
+  }
+  function staffLends(g2, nat, pairs3) {
+    return asStaff(g2, nat, () => {
+      let made2 = 0;
+      for (const [from2, to] of pairs3) {
+        if (orderLend(g2, from2, to) !== null) continue;
+        made2++;
+        staffWatch.tell?.({ nat, what: "group", corps: g2.corps.find((c) => c.id === from2), to: g2.corps.find((c) => c.id === to) });
+      }
+      return made2;
+    }) ?? 0;
+  }
+
   // ../../src/campaign/support.ts
   var SUPPORT = support_default;
   var weight2 = (c) => c.divs * c.str;
@@ -70722,6 +70906,8 @@
     blow2 = null;
     sailOn(g2, nat);
     bookStations(g2, nat);
+    staffCallsBack(g2, nat);
+    staffPairs(g2, nat);
     aiEngineers(g2, nat);
     campaign(g2, nat);
     bookAttacks(g2, nat, blowOwes(g2, nat, blow2));
@@ -70730,7 +70916,9 @@
     aiBridges(g2, nat, (x, from2) => blowBridges(g2, nat, x, from2));
     aiRepair(g2, nat);
     aiFieldRepair(g2, nat, (x) => allied(g2, nat, x));
+    staffRefills(g2, nat);
     aiProduction(g2, nat);
+    staffRushes(g2, nat);
     aiTeams(g2, nat);
     aiArsenal(g2, nat);
     aiFortify(g2, nat, Object.keys(coastWatch(g2, nat)), coastRules());
@@ -73133,11 +73321,17 @@
                 }
               }
               let wave2 = false;
+              let groups;
               if (!pick5) {
                 const sore = g2.flags.open === 1 && g2.turn - (g2.flags[`relieved:${j}`] ?? -99) <= SIEGE.ai.relieved.months ? SIEGE.ai.relieved.odds : 0;
                 const need = (oddsFor[target.name] ?? minOdds) + DEFENCE.staff.odds * ready + sore;
+                const grouped = odds2 >= need ? null : staffGroups(g2, nat, pool, free2, target, need);
                 if (odds2 >= need) pick5 = pool;
-                else {
+                else if (grouped) {
+                  pick5 = pool;
+                  odds2 = grouped.odds;
+                  groups = grouped.pairs;
+                } else {
                   const two = single || (waved.get(j) ?? 0) >= waves - 1 ? null : twoWaves(g2, free2, pool, target, need);
                   if (!two) {
                     attackWatch.tell?.({ nat, target, pool, odds: odds2, need, sent: false });
@@ -73157,12 +73351,13 @@
                 }
               }
               const score = value + Math.min(odds2, 4) - (wave2 ? 0.5 : 0);
-              if (!best || score > best.score) best = { score, target, corps: pick5, battle: true, wave: wave2 };
+              if (!best || score > best.score) best = { score, target, corps: pick5, battle: true, wave: wave2, ...groups ? { groups } : {} };
             }
           }
           if (!best) break;
           let taken2;
           if (best.battle) {
+            if (best.groups) staffLends(g2, nat, best.groups);
             attackWatch.tell?.({ nat, target: best.target, pool: best.corps, sent: true, waves: !!best.wave });
             taken2 = resolveBattle(g2, best.corps, best.target).taken;
             if (best.wave) waved.set(best.target.id, (waved.get(best.target.id) ?? 0) + 1);
@@ -75296,9 +75491,9 @@
     const strong = 1 + doubt * (1 - v), weak = Math.max(0.2, 1 - doubt * v);
     return { exact: false, doubt, lo: odds2 / strong, hi: odds2 / weak, mid: odds2 / ((strong + weak) / 2) };
   }
-  function armyBand(g2, region, nat, corps, viewer, inContact) {
+  function armyBand(g2, region, nat, corps, viewer, inContact2) {
     const k = sortKnown(g2, corps, viewer);
-    if (k.none.length && !inContact) return null;
+    if (k.none.length && !inContact2) return null;
     let lo = 0, hi = 0;
     for (const c of k.exact) {
       lo += c.divs * c.str;
@@ -82762,7 +82957,7 @@
       const cost = corpsUpkeep(kind, specOf(g2, kind).divs);
       if (spare < cost * BUDGET.debt.aiMargin) break;
       if (!men2(kind, specOf(g2, kind).divs)) break;
-      if (!orderCorps(g2, nat, kind, at4)) break;
+      if (!(staffRaises(g2, nat, kind, at4) ?? orderCorps(g2, nat, kind, at4))) break;
       spare -= cost;
     }
   }
@@ -87638,32 +87833,46 @@
     return refillOn(g2);
   }
   var mine3 = (g2, nat) => budgeted(g2) && nat === g2.human && !!g2.nations[nat]?.alive && byHand(g2, nat, "build");
+  var staffHand = null;
+  var staffCardsOn = (g2) => g2.flags.open === 1 && g2.flags.staffCards === 1;
+  var staffOnly = { nats: null };
+  function asStaff(g2, nat, run) {
+    if (!staffCardsOn(g2) || nat === g2.human || !g2.nations[nat]?.alive || staffOnly.nats && !staffOnly.nats.has(nat)) return null;
+    const was = staffHand;
+    staffHand = nat;
+    try {
+      return run();
+    } finally {
+      staffHand = was;
+    }
+  }
+  var mayOrder = (g2, nat) => mine3(g2, nat) || staffHand === nat && nat !== g2.human && budgeted(g2) && !!g2.nations[nat]?.alive;
   var draftsReach = (g2, c) => c.supplied && !onPortStores(g2, c) && !shutIn(g2, c) && !inPocket(g2, c);
   function couldGive(g2, c) {
     return !c.dead && c.kind !== "fort" && !isTeam(c) && !c.vol && !c.raised && !c.fortress && c.garr !== 1 && !c.school && !c.retrain && !(c.leave !== void 0 && c.leave > g2.turn) && c.xp >= CADRE.minXp - 1e-9 && c.str >= CADRE.minStr - 1e-9 && draftsReach(g2, c);
   }
   var cadreWait = (g2, c) => c.cadreAt === void 0 ? 0 : Math.max(0, c.cadreAt + CADRE.every - g2.turn);
-  function cadreDonors(g2, nat) {
-    return g2.corps.filter((c) => c.nat === nat && couldGive(g2, c) && cadreWait(g2, c) === 0).sort((a, b) => b.xp - a.xp || a.id - b.id);
+  function cadreDonors(g2, nat, ok2) {
+    return g2.corps.filter((c) => c.nat === nat && couldGive(g2, c) && cadreWait(g2, c) === 0 && (!ok2 || ok2(c))).sort((a, b) => b.xp - a.xp || a.id - b.id);
   }
-  function vetTerms(g2, nat, kind, region) {
-    const donor = cadreDonors(g2, nat)[0];
+  function vetTerms(g2, nat, kind, region, ok2) {
+    const donor = cadreDonors(g2, nat, ok2)[0];
     if (!donor) return null;
     const base = raisedXp(g2, nat) + campXp(g2, region);
     return { donor, xp: base + CADRE.share * Math.max(0, donor.xp - base), men: CADRE.str * donor.divs, lost: CADRE.xp };
   }
   function whyNoVet(g2, nat, kind) {
     if (!vetCadresOn(g2)) return "Veteran cadres are switched off in Options.";
-    if (!mine3(g2, nat)) return "Only your own corps can be raised round veterans.";
+    if (!mayOrder(g2, nat)) return "Only your own corps can be raised round veterans.";
     if (isTeam({ kind })) return "A support team is trained apart: it is not raised round a cadre.";
     if (cadreDonors(g2, nat).length) return null;
     const near2 = g2.corps.filter((c) => c.nat === nat && couldGive(g2, c)).sort((a, b) => cadreWait(g2, a) - cadreWait(g2, b))[0];
     if (near2) return `${near2.name} gave men to a new corps not long ago: it can give again in ${cadreWait(g2, near2)} month${cadreWait(g2, near2) === 1 ? "" : "s"}.`;
     return `No corps can spare men: it takes one that is ${grade(CADRE.minXp).toLowerCase()} or better, at ${pct11(CADRE.minStr)} strength or more, in supply and in the field.`;
   }
-  function orderVetCorps(g2, nat, kind, region, sized) {
+  function orderVetCorps(g2, nat, kind, region, sized, ok2) {
     if (whyNoVet(g2, nat, kind) !== null) return null;
-    const t = vetTerms(g2, nat, kind, region);
+    const t = vetTerms(g2, nat, kind, region, ok2);
     if (!t) return null;
     const b = orderCorps(g2, nat, kind, region, void 0, sized);
     if (!b) return null;
@@ -87695,7 +87904,7 @@
   var rushLeft = (g2, b) => Math.max(0, Math.min(Math.floor(RUSH.most * monthsOf3(b) + 1e-9) - (b.rush ?? 0), b.eta - g2.turn - 1));
   function whyNoRush(g2, nat, b) {
     if (!rushOn(g2)) return "Rush orders are switched off in Options.";
-    if (!mine3(g2, nat)) return "Only your own orders can be rushed.";
+    if (!mayOrder(g2, nat)) return "Only your own orders can be rushed.";
     if (b.what !== "corps") return "Only a corps that is forming can be rushed.";
     if (b.surplus !== void 0) return "It comes from abroad, on the seller's time.";
     if (b.eta - g2.turn <= 1) return "It finishes forming next month already.";
@@ -87740,7 +87949,7 @@
   }
   function whyNoRefill(g2, c) {
     if (!refillOn(g2)) return "Refill from the card is switched off in Options.";
-    if (c.dead || !mine3(g2, c.nat)) return "Only your own corps can be sent replacements.";
+    if (c.dead || !mayOrder(g2, c.nat)) return "Only your own corps can be sent replacements.";
     if (c.refill) return "Its replacements are on their way: they reach it as the next month opens.";
     if (c.vol) return "A volunteer legion takes its men from its own country.";
     if (!draftsReach(g2, c)) return "It is cut off: no replacements can reach it until its supply line is open again.";
@@ -88070,7 +88279,7 @@
   var pairs = (a, b) => TANKS.has(a) && FOOT_ARMS.has(b) || FOOT_ARMS.has(a) && TANKS.has(b);
   var DIV_WORDS = { inf: "infantry", mtn: "mountain", mot: "motorised", arm: "tank", cav: "cavalry" };
   function whyNotGrouped(g2, c) {
-    if (c.dead || !mine3(g2, c.nat)) return "Only your own corps make battle groups.";
+    if (c.dead || !mayOrder(g2, c.nat)) return "Only your own corps make battle groups.";
     if (!TANKS.has(c.kind) && !FOOT_ARMS.has(c.kind)) return "A battle group is tanks with men on foot.";
     if (c.retrain) return "It is retraining.";
     if (c.school) return "It is at the battle schools this month.";
@@ -88110,6 +88319,17 @@
     noteCorps(g2, c, "lentdiv", c.reg, to.id);
     noteCorps(g2, to, "gotdiv", to.reg, c.id);
     return null;
+  }
+  function lendOnTrial(g2, c, to) {
+    if (whyNoLend(g2, c, to) !== null) return null;
+    c.divs -= 1;
+    c.lending = to.id;
+    to.lent = { from: c.id, kind: c.kind, rel: c.str / Math.max(0.05, to.str), xp: c.xp, turn: g2.turn, name: "" };
+    return () => {
+      c.divs += 1;
+      delete c.lending;
+      delete to.lent;
+    };
   }
   var lentStr = (c) => c.lent ? Math.min(1, Math.max(0, c.lent.rel * c.str)) : 0;
   function takeIn(c, str, xp) {
@@ -96062,7 +96282,7 @@
     "river-whole-close": "across a river where its best guess of the odds is 1.7 to 1 or less, as here ({odds} to 1)"
   };
   var ORDER3 = ["river", "works", "plains", "forest", "hills", "mountain", "marsh", "urban", "desert", "smallest", "middle", "largest", "river-split-close", "river-whole-close"];
-  function staffOnly(t, list6 = STAFF_SETTLES) {
+  function staffOnly2(t, list6 = STAFF_SETTLES) {
     const off2 = kindsOf(t).filter((k) => list6.some((s) => s.kind === k));
     if (!off2.length) return null;
     const odds2 = String(Number((t.reckoning.seen ?? t.reckoning.odds).toFixed(2)));
@@ -97068,7 +97288,7 @@
     if (!box) return { ticket: null, why: lastWhy };
     const t = landTicket(box.g, box.att, box.target);
     if (!t) return { ticket: null, why: "The two armies cannot meet on this ground." };
-    const why = staffOnly(t);
+    const why = staffOnly2(t);
     if (why) return { ticket: null, why };
     const meAtt = box.spec.role === "att";
     const p = LAND_PLACES.find((x) => x.id === box.spec.place);
@@ -122059,7 +122279,7 @@
         const corps = ids2.map((i) => g2.corps.find((c) => c.id === i)).filter((c) => !!c);
         const t = landTicket(g2, corps, g2.regions[to]);
         if (!t) return null;
-        const why = staffOnly(t);
+        const why = staffOnly2(t);
         if (why) return { ticket: null, why };
         const scar = g2.scars?.[to];
         const ticket = { ...t };
@@ -122101,7 +122321,7 @@
         if (was) return given3 !== null && given3 !== was.seed ? { why: WRONG_BATTLE } : was.out;
         const corps = ids2.map((i) => g2.corps.find((c) => c.id === i)).filter((c) => !!c);
         const t = landTicket(g2, corps, g2.regions[to]);
-        if (!t || staffOnly(t)) return null;
+        if (!t || staffOnly2(t)) return null;
         if (given3 !== null && given3 !== t.seed) return { why: WRONG_BATTLE };
         const out = landSettle(ids2, to, t)(r) ?? null;
         done.set(key8, { seed: t.seed, out });
@@ -122113,7 +122333,7 @@
         const corps = ids2.map((i) => g2.corps.find((c) => c.id === i)).filter((c) => !!c);
         const target = g2.regions[to];
         const t = landTicket(g2, corps, target);
-        if (!t || staffOnly(t)) return null;
+        if (!t || staffOnly2(t)) return null;
         const sim = new LandBattle(t);
         for (const u of sim.units) if (u.kind === "arm") {
           const c = calFor("arm", u.nat, t.turn, armourYear(g2, u.nat));
@@ -127786,6 +128006,8 @@
       opsArmsCost: armsCost(),
       // (Release 2, spyreport.ts; Brian 10 December 2026: false reports, ghosts on the map and in the odds) its Options switch.
       spyLies: liesOn(s),
+      // (Release 2, staffcards.ts; Brian 15 December 2026 "do all 3": the computer opponent plans like a general) its Options switch.
+      staffPrepares: staffCardsOn(s),
       // Research teams of the player's with nothing to do: they never choose their own work, so the game says so.
       idle: panel(() => s.human ? pictureIdle(s, s.human) : 0),
       // The members of the League, the third alliance: their ground is shown in its own colour.
@@ -128475,7 +128697,7 @@
       return [];
     }
   };
-  var afield = (cs) => {
+  var afield2 = (cs) => {
     const field4 = cs.filter((c) => c.town === void 0);
     return field4.length && field4.length < cs.length ? field4 : cs;
   };
@@ -130684,7 +130906,7 @@
     try {
       if (!humanUp(s) || onEve(s)) return none4;
       const all = corpsById(s, ids2).filter((c) => !c.dead && canOrder(s, c));
-      const cs = afield(all), stay = all.filter((c) => !cs.includes(c));
+      const cs = afield2(all), stay = all.filter((c) => !cs.includes(c));
       if (!cs.length) return none4;
       const walked = new Set(march3);
       const reach3 = [...railReachFor(s, cs)];
@@ -130743,7 +130965,7 @@
         return no2 ? { ...none4, no: no2.line, strong: no2.strong ?? "" } : none4;
       }
       const all = corpsById(s, ids2).filter((c) => !c.dead && canOrder(s, c) && c.reg !== to);
-      const cs = afield(all), stay = all.filter((c) => !cs.includes(c));
+      const cs = afield2(all), stay = all.filter((c) => !cs.includes(c));
       if (!cs.length || !s.regions[to] || !humanUp(s)) return none4;
       if (railReachFor(s, cs).has(to)) {
         const said = rideLines(s, cs, to, "Right-click");
@@ -130760,7 +130982,7 @@
     const ports = /* @__PURE__ */ new Set();
     let beaches = [];
     if (humanUp(s) && !onEve(s)) seaReading(s, () => {
-      const cs = afield(corpsById(s, ids2).filter((c) => canOrder(s, c)));
+      const cs = afield2(corpsById(s, ids2).filter((c) => canOrder(s, c)));
       for (const c of cs) for (const r of s.regions) if (r.port && r.id !== c.reg && whyNotShip(s, c, r) === null) ports.add(r.id);
       beaches = landingTargets(s, cs).map((r) => r.id);
     });
@@ -130769,7 +130991,7 @@
   function bySeaWhy(ids2, to) {
     const s = game();
     const r = s.regions[to];
-    const cs = afield(corpsById(s, ids2).filter((c) => canOrder(s, c)));
+    const cs = afield2(corpsById(s, ids2).filter((c) => canOrder(s, c)));
     if (!r || !cs.length) return { why: "" };
     return seaReading(s, () => ({ why: (allied(s, cs[0].nat, r.ctrl) ? whyNotShipAll(s, cs, r) : whyNotLand(s, cs, r)) ?? "" }));
   }
@@ -130784,7 +131006,7 @@
   }
   function landingPlan(ids2, to) {
     const s = game();
-    const cs = afield(corpsById(s, ids2).filter((c) => canOrder(s, c)));
+    const cs = afield2(corpsById(s, ids2).filter((c) => canOrder(s, c)));
     const p = previewLanding(s, cs, to);
     const lines2 = [];
     if (!p.why) {
@@ -130829,7 +131051,7 @@ ${next.text}` : ""}` : next ? next.also : "";
   }
   function landOn(ids2, to) {
     const s = game();
-    const cs = afield(corpsById(s, ids2).filter((c) => canOrder(s, c)));
+    const cs = afield2(corpsById(s, ids2).filter((c) => canOrder(s, c)));
     const before = new Map(cs.map((c) => [c.id, c.reg]));
     const r = orderLand(s, cs, to);
     const moved = cs.filter((c) => !c.dead && c.reg !== before.get(c.id)).map((c) => ({ id: c.id, path: [c.reg] }));
@@ -135583,6 +135805,12 @@ ${standing6}`,
       }
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
+    if (part[0] === "preparesrule") {
+      const on2 = part[1] === "on";
+      ok2 = setStaffCards(s, on2) === on2;
+      note4 = staffCardsOn(s) ? "The enemy prepares is on: computer-led countries use the unit cards as you do, by your rules and at your prices. They top up the worn corps of an attack, send an infantry division forward with their tanks, rush new units while an enemy stands near their capital, and raise new corps round veterans." : "The enemy prepares is off: computer-led countries leave replacements, rush orders, veteran cadres and battle groups to you. A division they have lent comes home when its two corps next stand together.";
+      return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
+    }
     if (part[0] === "liesrule") {
       ok2 = setLiesRule(s, part[1] === "on");
       note4 = liesOn(s) ? "False reports are on: the enemy's counter-intelligence plants false news on your agents, and what they swallow stands on your map and in your odds until it is checked. The intelligence report grades every line." : "False reports are off: every report of your agents is true, as before.";
@@ -137023,6 +137251,9 @@ ${standing6}`,
     // (Release 2, spyreport.ts: Brian's question of 9 December 2026 23:04Z and his pick of 10 December 13:00Z, "Ghosts on
     // map and in odds": reports can be false, switched in any month of a grand campaign.)
     liesrule: (s) => setLiesRule(s, true),
+    // (Release 2, staffcards.ts: Brian's "do all 3" of 15 December 2026 13:54Z, the computer opponent plans like a general.
+    // 'The staff prepares': computer staffs give four of the unit cards' orders for their own countries, switched in any month.)
+    preparesrule: (s) => setStaffCards(s, true),
     dummyrule: (s) => setDummyRule(s, true),
     armsrule: (s) => setArmsRule(s, true),
     swaprule: (s) => setSwapRule(s, true),
