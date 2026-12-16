@@ -49,6 +49,15 @@ namespace BargainLayer
 	void ShowOnMap(ACampaignPlayerController* Player);
 
 	/**
+	 * A war read in from a save or begun (ACampaignPlayerController::EnterCampaign): the layer forgets the war before
+	 * (its marks, its open card and the month that card last opened itself in) and reads the book again at its next tick.
+	 */
+	void Forget();
+
+	/** Esc's turn at the bid card (ACampaignPlayerController::Escape): true where a card was shown and is put away. */
+	bool CloseCard();
+
+	/**
 	 * The layer over the map: under the edge seals (the HUD's slot after SSkyPlates, before the edge news layer), never
 	 * hit itself but for its marks. KeepOffOf fills an array with what the seals and the card keep off (the frame's
 	 * pieces and the panels over the map, absolute, as EdgeNewsKeepOff gives them); PlatesOf with the town plates drawn
