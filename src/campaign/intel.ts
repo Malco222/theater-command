@@ -33,6 +33,7 @@ import { armsOn, armsRisk, holdAgent, holdFoe, opsMonth, swapOn } from './spyops
 import { checkLies, liesMonth, noteFought } from './spyreport';
 import { staffAgent, staffArmsCan, staffArmsDrop, staffHelp, staffRepost, staffSent, staffSpiesMonth, staffSpiesOn, staffWeighs } from './spystaff';
 import { enemyDummyMonth } from './staffdummy';
+import { staffEyes, staffIdentified, staffKnows } from './staffknows';
 import { checksRepost, checksWeigh, staffFought } from './staffchecks';
 import { COVERS, COVER_WORDS, RADIOS, RADIO_WORDS, VANS_TEXT, businessBooks, computerVans, coverBar, coverOf, craftRisk, dropRisk, expelled, hasVans, huntBoost, lateNews, pressPass, radioOf, radioOn, coverOn, dropOn, vansCost, whyNotCover, whyNotRadio, whyNotVans, type Cover, type Radio } from './spycraft';
 
@@ -102,6 +103,9 @@ export function sightOf(g: Game, viewer: string | null = g.human): Uint8Array {
     if (ours(r.ctrl) || r.units.some((u) => !u.dead && ours(u.nat))) { dist[r.id] = 0; ring.push(r.id); }
   }
   for (const a of agentsOf(g, me)) if (atWork(g, a) && dist[a.reg] !== 0) { dist[a.reg] = 0; ring.push(a.reg); }
+  // (The enemy under your fog, release 2, staffknows.ts: a computer country's agents on foreign ground are its eyes
+  // there, as the player's are his. Nothing with its switch off, and never for the player.)
+  if (me !== g.human) for (const id of staffEyes(g, me)) if (dist[id] !== 0) { dist[id] = 0; ring.push(id); }
   // Ground the player's aircraft have photographed this month is seen as an agent on watch would see it.
   if (me === g.human) for (const [id, turn] of Object.entries(g.intel.scout ?? {})) if (turn === g.turn && dist[+id] !== 0) { dist[+id] = 0; ring.push(+id); }
   // Fog on raids (airfog.ts, its switch on): ground a nation's own aircraft photographed, this month or last, is seen
@@ -252,6 +256,9 @@ export function identify(g: Game, corps: Corps[], by: string | null, how: Source
   // (The enemy checks your dummy armies, release 2, staffchecks.ts: a battle or a probe shows a staff at war with the
   // player what really stands where a dummy army of his stands. Nothing with its switch off.)
   if (how === 'battle') staffFought(g, corps, by);
+  // (The enemy under your fog, release 2, staffknows.ts: a computer country keeps its own reports of what it met.
+  // Nothing with its switch off.)
+  staffIdentified(g, corps, by);
   const me = g.human;
   if (!me || !by || !intelRules(g) || !(by === me || allied(g, by, me))) return;
   for (const c of corps) {
@@ -341,7 +348,10 @@ export function reconnoitre(g: Game): void {
  * always known, and so is everything with the fog lifted or outside the grand campaign.
  */
 export function corpsKnown(g: Game, c: Corps, viewer: string | null = g.human): { level: Known; age: number } {
-  if (!fogOn(g, viewer) || allied(g, c.nat, viewer as string) || viewer !== g.human) return { level: 'exact', age: 0 };
+  if (!fogOn(g, viewer) || allied(g, c.nat, viewer as string)) return { level: 'exact', age: 0 };
+  // (The enemy under your fog, release 2, staffknows.ts: a computer staff knows a corps by its own side's reports.
+  // With its switch off it knows everything, as it always did.)
+  if (viewer !== g.human) return staffKnows(g, viewer as string, c);
   const seen = g.intel.known?.[c.id];
   if (seen === undefined) return { level: 'none', age: -1 };
   const age = Math.max(0, g.turn - seen);

@@ -606,6 +606,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, staffretools.ts; the same ask, piece 5.)
 			Add(TEXT("retoolsrule"), TEXT("The enemy retools"), TEXT("Two of your own orders, given by computer-led countries by your rules and at your prices. Between campaigns, at peace or after two quiet months with nobody near its capital, a great power's staff turns its most seasoned idle infantry corps into tanks while it has fewer than one tank or motorised corps to every five on foot: one corps at a time, where tanks can be trained, well behind the front. It works while Retrain a corps is on. And a smaller country that is at war, or sees two or more corps of an army at war on its border, buys a great power's older tanks, or fighters if it has an airfield and none, from the seller your Surplus arms rule would give it, never from your own stocks. It works while Surplus arms is on. You are told when a country arms against you, or because of your army on its border. Switched off, no computer-led country gives either order. It can be switched in any month."),
 				Now.bStaffRetools ? TEXT("ON") : TEXT("OFF"), Now.bStaffRetools);
+			// (Release 2, staffknows.ts; Brian 16 December 2026: the computer under the player's own fog of war.)
+			Add(TEXT("stafffogrule"), TEXT("The enemy under your fog"), TEXT("Computer-led countries see only what you could see in their place. An army beside their lines is an estimate, one province behind it a head count, and deeper nothing, unless a battle, an agent or a photograph has identified it. Allies share what they see. What a staff cannot see it has to reckon from the size of an army as anyone may know it, so reserves kept out of sight can surprise it. Off, every staff reads the true map, as it did before."),
+				Now.bStaffFog ? TEXT("ON") : TEXT("OFF"), Now.bStaffFog);
 		}
 	}
 	Add(TEXT("music"), TEXT("Music"), TEXT("The game's own score, which follows the war. Key M."), bMusic ? TEXT("ON") : TEXT("OFF"), bMusic);
@@ -924,6 +927,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bStaffRetools;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("stafffogrule"))
+	{
+		// (Release 2, staffknows.ts; Brian 16 December 2026: the computer under the player's own fog of war) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bStaffFog;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{

@@ -2279,6 +2279,12 @@ export interface Intel {
   known?: Record<number, number>;
   /** How each of those corps was last identified. */
   how?: Record<number, 'battle' | 'agent' | 'air'>;
+  /**
+   * The enemy under your fog (release 2, staffknows.ts; only with its switch on): the foreign corps each computer
+   * country has identified (it fought them, its agent had them in view, its aircraft photographed them), and the month
+   * it last did: by nation, then by corps.
+   */
+  staffKnown?: Record<string, Record<number, number>>;
   /** Seas the player's aircraft have searched, and the month they did. */
   sea?: Record<number, number>;
   /** Seas each computer staff's aircraft have searched, and the month they did (ruling 52): by nation, then by sea. */

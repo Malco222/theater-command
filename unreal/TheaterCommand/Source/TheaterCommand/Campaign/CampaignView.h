@@ -1608,6 +1608,8 @@ struct FCampaignView
 	bool bStaffChecks = false;
 	/** (Release 2, staffretools.ts) 'The enemy retools': between campaigns a staff retrains infantry as tanks; a threatened smaller country buys surplus arms. */
 	bool bStaffRetools = false;
+	/** (Release 2, staffknows.ts) 'The enemy under your fog': computer staffs read the enemy by what their side sees and has identified, by the player's own rules of sight. */
+	bool bStaffFog = false;
 	TMap<FString, FIntVector> DesignYears; // by nation: the year its tank, fighter and bomber designs have reached
 	FString Level; // the difficulty the grand campaign is on ("Colonel"); empty in a scenario
 	// (rules version 66) How deep the player plays: the depth's name ("Theatre command", or "Your own mix"), the plain

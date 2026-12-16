@@ -109,6 +109,7 @@ import { GRADE_PIPS, ghostGrade, ghostShare, ghostSource, ghostsOf, liesOn, repo
 import { enemyDummyHelp, setStaffDummy, staffDummyOn } from '../../../src/campaign/staffdummy';
 import { setStaffChecks, staffChecksOn } from '../../../src/campaign/staffchecks';
 import { retoolsHelp, setStaffRetools, staffRetoolsOn } from '../../../src/campaign/staffretools';
+import { setStaffFog, staffFogOn } from '../../../src/campaign/staffknows';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
 import { setStaffSpies, staffSpiesOn } from '../../../src/campaign/spystaff';
 import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView, setArmsRule, setDummyRule, setSwapRule, swapAgent, swapOn, whyNotArm, whyNotDummy, whyNotSwap } from '../../../src/campaign/spyops';
@@ -1291,6 +1292,8 @@ function drawView(step = false) {
     // (Release 2, staffchecks.ts; the same ask, piece 4: the enemy checks your dummy armies) its Options switch.
     staffChecks: staffChecksOn(s),
     staffRetools: staffRetoolsOn(s),
+    // (Release 2, staffknows.ts: the enemy under your fog.)
+    staffFog: staffFogOn(s),
     // Research teams of the player's with nothing to do: they never choose their own work, so the game says so.
     idle: panel(() => s.human ? pictureIdle(s, s.human) : 0),
     // The members of the League, the third alliance: their ground is shown in its own colour.
@@ -9554,6 +9557,17 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'The enemy retools is off: no computer-led staff retrains a corps, and no computer-led country buys from a great power\'s old stocks.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'stafffogrule') {
+    // (Release 2, staffknows.ts; Brian 16 December 2026: "have the other countries go off what they can see or know with
+    // spies or intel from their allies", "i dont want them to have an advantage vs the player and have the same type of
+    // fog of war impact".) In any month.
+    const on = part[1] === 'on';
+    ok = setStaffFog(s, on);
+    note = staffFogOn(s)
+      ? 'The enemy under your fog: computer-led countries now see only what you could see in their place. An army beside their lines is an estimate, one province behind it a head count, and deeper nothing, unless a battle, an agent or a photograph has identified it. Allies share what they see, and the rest a staff has to reckon.'
+      : 'The enemy under your fog is off: every computer-led staff reads the true map again, as it did before.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'dummycheckrule') {
     // (Release 2, staffchecks.ts; Brian 15 December 2026 13:54Z "do all 3": the computer opponent plans like a general, piece 4) In any month.
     const on = part[1] === 'on';
@@ -10793,6 +10807,7 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // player's dummy army, and it probes, patrols, watches or photographs it before it believes it; switched in any month.)
   dummycheckrule: (s) => setStaffChecks(s, true),
   retoolsrule: (s) => setStaffRetools(s, true),
+  stafffogrule: (s) => setStaffFog(s, true),
   dummyrule: (s) => setDummyRule(s, true),
   armsrule: (s) => setArmsRule(s, true),
   swaprule: (s) => setSwapRule(s, true),

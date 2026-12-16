@@ -29,7 +29,8 @@ import { openAirWar, openPilots, openWorldAir, skyDenies } from './air';
 import { isCity, openSmallAir } from './arsenal';
 import { openCarriers } from './carriers';
 import { fieldCtrl, openSieges, raiseGarrisons, startGarrisons } from './siege';
-import { agentsOf, atWork, knowsBooks } from './intel';
+import { SIGHT, agentsOf, atWork, knowsBooks } from './intel';
+import { genericDiv, reckonSeen, staffEye, unseenAt } from './staffknows';
 import { interceptEffort } from './intercepts';
 import { startEngineers } from './engineers';
 import { openMorale } from './morale';
@@ -410,6 +411,9 @@ export function edgeLine(g: Game, nat: string, ours: { has(id: number): boolean 
 /** Every front this nation has, with the balance of strength on each. */
 export function fronts(g: Game, nat: string, o: FrontOpts = {}): Front[] {
   const N = g.regions.length;
+  // (The enemy under your fog, release 2, staffknows.ts: with its switch on a computer staff reads the enemy by what
+  // its side can see and has identified, and reckons the rest. Null, and the true map, with the switch off.)
+  const eye = staffEye(g, nat, characterOf(g, nat));
   const foe = (id: string): boolean => atWar(g, nat, id) || !!o.extra?.has(id);
   const inPlay = (r: Region): boolean => (o.scope ? o.scope.has(r.id) : !o.skip?.(r));
   // 1 friendly ground, 2 enemy ground.
@@ -497,6 +501,34 @@ export function fronts(g: Game, nat: string, o: FrontOpts = {}): Front[] {
       const r = g.regions[id], d = depth[id];
       enemies.add(lord[id]);
       const near = d === 1 ? 1 : d === 2 ? 0.6 : d === 3 ? 0.35 : 0.12;
+      if (eye) {
+        // What it sees there, by the player's rules of sight: a corps it has a report of at its own figures, the rest
+        // of an army in full sight as its estimate, an army two provinces off as a count, each reckoned as infantry.
+        for (const x of reckonSeen(g, eye, r, (u) => foe(u.nat))) {
+          enemies.add(x.nat);
+          const u = x.corps;
+          const still = !!u && (u.kind === 'fort' || (x.how === 'exact' && !!u.hold));
+          const cold = frozen(g, x.nat, r);
+          const one = u ? 0 : x.divs * genericDiv(g, x.nat);
+          const p = (u ? defP(g, u, r) * x.mul : one * KIND.inf.def * TERRAIN_DEF[r.terrain]) * (d === 1 ? works(r) : 1) * near * (still && d > 1 ? 0.3 : 1) * (cold ? EASTERN.winter.defence : 1);
+          def += p;
+          if (d <= 2) defNear += p;
+          share[x.nat] = (share[x.nat] ?? 0) + p;
+          if (!still && d <= 2) threat += (u ? atkP(g, u) * x.mul : one * KIND.inf.atk * (g.nations[x.nat].slowCommand ? 0.85 : 1)) * (d === 1 ? 1 : 0.6) * (cold ? EASTERN.winter.attack : 1);
+        }
+        // What it cannot see it reckons: his army as anyone may know it, less what is in sight, spread over the
+        // ground he holds out of sight and thickest on his other fronts.
+        if (eye.sight[id] === SIGHT.none && foe(r.ctrl)) {
+          const divs = unseenAt(g, eye, r.ctrl, id);
+          if (divs > 0) {
+            const p = divs * genericDiv(g, r.ctrl) * KIND.inf.def * TERRAIN_DEF[r.terrain] * near * (frozen(g, r.ctrl, r) ? EASTERN.winter.defence : 1);
+            def += p;
+            if (d <= 2) defNear += p;
+            share[r.ctrl] = (share[r.ctrl] ?? 0) + p;
+          }
+        }
+        continue;
+      }
       for (const u of r.units) {
         if (!foe(u.nat)) continue;
         enemies.add(u.nat);
@@ -511,7 +543,13 @@ export function fronts(g: Game, nat: string, o: FrontOpts = {}): Front[] {
       }
     }
     // A stretch of the edge behind strong works is still a place the enemy can come out of.
-    for (const id of edge) if (depth[id] > 2) for (const u of g.regions[id].units) if (foe(u.nat) && !u.hold && u.kind !== 'fort') threat += atkP(g, u) * 0.6;
+    if (eye) {
+      for (const id of edge) if (depth[id] > 2) for (const x of reckonSeen(g, eye, g.regions[id], (u) => foe(u.nat))) {
+        const u = x.corps;
+        if (u && (u.kind === 'fort' || (x.how === 'exact' && u.hold))) continue;
+        threat += (u ? atkP(g, u) * x.mul : x.divs * genericDiv(g, x.nat) * KIND.inf.atk * (g.nations[x.nat].slowCommand ? 0.85 : 1)) * 0.6;
+      }
+    } else for (const id of edge) if (depth[id] > 2) for (const u of g.regions[id].units) if (foe(u.nat) && !u.hold && u.kind !== 'fort') threat += atkP(g, u) * 0.6;
 
     // Whoever on this side is at war with someone there, and can get there by land, counts toward the attack.
     const ours = [...f.ours];
