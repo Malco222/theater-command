@@ -2537,6 +2537,516 @@ bool ACampaignPlayerController::IsOnePanelStyle()
 	return bAsked || CVarOnePanel.GetValueOnGameThread() != 0;
 }
 
+// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
+namespace
+{
+	// (Release 2; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks
+	// and planes?", and "can cities with factories start building multiple factories so 2+ units can be made at a
+	// time?") Locked cards say why, with a GO button to the fix, and x1 x2 x3 on the cards that can be ordered.
+	// -TheaterCardWhy for a run; the ship list's row "cardwhy" sets it.
+	TAutoConsoleVariable<int32> CVarCardWhy(
+		TEXT("tc.UI.CardWhy"), 0,
+		TEXT("1: a locked card on a town's TROOPS board or on the arsenal says what is missing in one plain line on its face (the factories here and in his best town, the money and the months of saving), with a GO button to the fix where there is one (RAISE IT IN another town, BUILD A FACTORY WORKS in the town that gets there soonest, OPEN RESEARCH, BUY ABROAD); a card that can be ordered has x1 x2 x3, the corps formed side by side; the board's head says how the country gets tanks and aircraft while they are locked everywhere; 0 the reason in the tip and the italic line as before (as -TheaterCardWhy)."));
+
+	/**
+	 * (tc.UI.CardWhy) The arsenal's own numbers, read once from data/campaign/arsenal.json, the file the rules bundle is
+	 * built from and the 3D game reads its stage and nations beside: how many factories the province a corps is raised in
+	 * must have ('needs'), and a great power's fighter and bomber wing ('air', 'factories'); and the great powers, whose
+	 * wings need that industry (the rest build on their own works' timetable). Nothing is known where the file cannot be
+	 * read, and every card then says the rules' own sentence.
+	 */
+	struct FCardWhyBook
+	{
+		TMap<FString, int32> Needs; // "arm" 2, "mot" 1; "air:ftr" 2, "air:bmr" 3
+		TArray<FString> Great;
+	};
+
+	const FCardWhyBook& CardWhyBook()
+	{
+		static FCardWhyBook Book;
+		static bool bTried = false;
+		if (bTried)
+		{
+			return Book;
+		}
+		bTried = true;
+		FString Text;
+		TSharedPtr<FJsonObject> Root;
+		const FString Path = FCampaignMapData::ResolveDataFile(TEXT("arsenal.json"), TEXT("data/campaign"));
+		if (!FFileHelper::LoadFileToString(Text, *Path) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Card why: %s could not be read: locked cards say the rules' own sentence"), *Path);
+			return Book;
+		}
+		const TSharedPtr<FJsonObject>* Needs = nullptr;
+		if (Root->TryGetObjectField(TEXT("needs"), Needs))
+		{
+			for (const TPair<FString, TSharedPtr<FJsonValue>>& Each : (*Needs)->Values)
+			{
+				double Count = 0.0;
+				if (Each.Value.IsValid() && Each.Value->TryGetNumber(Count))
+				{
+					Book.Needs.Add(Each.Key, FMath::RoundToInt32(Count));
+				}
+			}
+		}
+		const TSharedPtr<FJsonObject>* Air = nullptr;
+		if (Root->TryGetObjectField(TEXT("air"), Air))
+		{
+			static const TCHAR* const Wings[] = { TEXT("ftr"), TEXT("bmr") };
+			for (const TCHAR* Wing : Wings)
+			{
+				const TSharedPtr<FJsonObject>* Spec = nullptr;
+				int32 Factories = 0;
+				if ((*Air)->TryGetObjectField(Wing, Spec) && (*Spec)->TryGetNumberField(TEXT("factories"), Factories))
+				{
+					Book.Needs.Add(FString(TEXT("air:")) + Wing, Factories);
+				}
+			}
+		}
+		const TSharedPtr<FJsonObject>* Plans = nullptr;
+		if (Root->TryGetObjectField(TEXT("plans"), Plans))
+		{
+			(*Plans)->TryGetStringArrayField(TEXT("great"), Book.Great);
+		}
+		return Book;
+	}
+
+	/** (tc.UI.CardWhy) "1 factory", "2 factories". */
+	FString CardWhyFactories(int32 Count)
+	{
+		return Count == 1 ? FString(TEXT("1 factory")) : FString::Printf(TEXT("%d factories"), Count);
+	}
+
+	/**
+	 * (tc.UI.CardWhy) Money short: by how much, and the months of saving at what the treasury gains a month, as the BUILD
+	 * board's "the month your savings reach its price" reckons it (the rules' savedBy: what is short over the month's net).
+	 */
+	FString CardWhySaving(const FTreasury& Treasury, int32 Cost, const FString& Why)
+	{
+		const int32 Short = Cost - Treasury.Money;
+		if (!Treasury.bValid || Short <= 0)
+		{
+			return Why;
+		}
+		const int32 Month = Treasury.bBudget ? Treasury.Net : Treasury.Gross;
+		const FString ShortWords = FText::AsNumber(Short).ToString();
+		if (Month <= 0)
+		{
+			return FString::Printf(TEXT("Short by %s, and the treasury is not growing."), *ShortWords);
+		}
+		const int32 Months = (Short + Month - 1) / Month;
+		return FString::Printf(TEXT("Short by %s: about %d month%s of saving at +%s a month."), *ShortWords, Months, Months == 1 ? TEXT("") : TEXT("s"), *FText::AsNumber(Month).ToString());
+	}
+}
+
+bool ACampaignPlayerController::IsCardWhyStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterCardWhy"));
+	return bAsked || CVarCardWhy.GetValueOnGameThread() != 0;
+}
+
+FString ACampaignPlayerController::CardWhyStamp() const
+{
+	const FCampaignSession* Session = GetSession();
+	if (!Session)
+	{
+		return FString();
+	}
+	const FCampaignView& View = Session->GetView();
+	return FString::Printf(TEXT("%s|%d|%d|%d|%d|%d"), *View.Human, View.Turn, View.Treasury.Money, View.Going.Num(), View.Treasury.Orders.Num(), View.bHumanUp ? 1 : 0);
+}
+
+const FArsenal& ACampaignPlayerController::CardWhyArsenal(int32 Here)
+{
+	const FString Stamp = CardWhyStamp();
+	if (Stamp != CardWhyArsenalStamp || Here != CardWhyArsenalHere)
+	{
+		CardWhyArsenalStamp = Stamp;
+		CardWhyArsenalHere = Here;
+		FCampaignSession* Session = GetSession();
+		CardWhyStock = Session ? Session->Arsenal(Here) : FArsenal();
+	}
+	return CardWhyStock;
+}
+
+void ACampaignPlayerController::CardWhyTowns()
+{
+	const FString Stamp = CardWhyStamp();
+	if (Stamp == CardWhyTownsStamp)
+	{
+		return;
+	}
+	CardWhyTownsStamp = Stamp;
+	CardWhyBest = INDEX_NONE;
+	CardWhyBestHas = -1;
+	CardWhyWorks = INDEX_NONE;
+	CardWhyWorksHas = -1;
+	CardWhyWorksMonths = 0;
+	FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid())
+	{
+		return;
+	}
+	const FCampaignView& View = Session->GetView();
+	// His home towns (held, his by right, not a colony), by the factories each has: the map's first-day count and the
+	// works built since. Only the order is guessed so: the town named is then asked of the rules themselves.
+	struct FCardTown
+	{
+		int32 Id = INDEX_NONE;
+		int32 Guess = 0;
+		bool bCapital = false;
+	};
+	TArray<FCardTown> Towns;
+	for (const FCampaignRegion& Region : Map->GetData().Regions)
+	{
+		const int32 Id = Region.Id;
+		if (Region.bColony || !View.RegionHolder.IsValidIndex(Id) || View.RegionHolder[Id] != View.Human
+			|| (View.RegionOwner.IsValidIndex(Id) && !View.RegionOwner[Id].IsEmpty() && View.RegionOwner[Id] != View.Human))
+		{
+			continue;
+		}
+		FCardTown& Town = Towns.AddDefaulted_GetRef();
+		Town.Id = Id;
+		Town.Guess = Region.Factories + (View.RegionWorks.IsValidIndex(Id) ? View.RegionWorks[Id].X : 0);
+		Town.bCapital = Region.bCapital;
+	}
+	if (Towns.Num() == 0)
+	{
+		return;
+	}
+	Towns.Sort([](const FCardTown& A, const FCardTown& B)
+	{
+		if (A.Guess != B.Guess)
+		{
+			return A.Guess > B.Guess;
+		}
+		if (A.bCapital != B.bCapital)
+		{
+			return A.bCapital;
+		}
+		return A.Id < B.Id;
+	});
+	auto Has = [Session](const FCardTown& Town)
+	{
+		const int32 Told = Session->Province(Town.Id).Industry;
+		return Told >= 0 ? Told : Town.Guess;
+	};
+	CardWhyBest = Towns[0].Id;
+	CardWhyBestHas = Has(Towns[0]);
+	// The town that gets there soonest: the one with the most factories whose BUILD board still takes a factory works
+	// (its card off the NOT HERE shelf: a city with room for one more, under a smaller power's ceiling). At most eight are asked.
+	const int32 Asked = FMath::Min(Towns.Num(), 8);
+	for (int32 Index = 0; Index < Asked; ++Index)
+	{
+		const FBuildBoard Board = Session->BuildBoard(Towns[Index].Id);
+		if (!Board.bValid || Board.Region != Towns[Index].Id)
+		{
+			continue;
+		}
+		const FBoardCard* Works = Board.Cards.FindByPredicate([](const FBoardCard& Card) { return Card.Key == TEXT("work:factory") && Card.Shelf != TEXT("not"); });
+		if (Works)
+		{
+			CardWhyWorks = Towns[Index].Id;
+			CardWhyWorksHas = Index == 0 ? CardWhyBestHas : Has(Towns[Index]);
+			CardWhyWorksMonths = Works->Months;
+			break;
+		}
+	}
+}
+
+FCardFix ACampaignPlayerController::CardFixFor(const FString& Key, int32 Here, const FString& Why, bool bPoor, int32 Cost, int32 HereIndustry)
+{
+	FCardFix Fix;
+	Fix.Line = Why;
+	FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid())
+	{
+		return Fix;
+	}
+	const FCampaignView& View = Session->GetView();
+	if (bPoor)
+	{
+		Fix.Line = CardWhySaving(View.Treasury, Cost, Why);
+		return Fix;
+	}
+	if (!View.bHumanUp)
+	{
+		return Fix;
+	}
+	// The design offices hold it back: the rules' sentence names the technology, and RESEARCH is a press away. (The one
+	// place the rules' words are read: the arsenal's gate says it so, and the game is sent no other mark of it.)
+	if (Why.StartsWith(TEXT("Needs the technology")))
+	{
+		Fix.Button = TEXT("OPEN RESEARCH");
+		Fix.Go = ECardGo::Research;
+		return Fix;
+	}
+	FString Group, Kind;
+	if (!Key.Split(TEXT(":"), &Group, &Kind) || (Group != TEXT("corps") && Group != TEXT("air")))
+	{
+		return Fix;
+	}
+	const bool bAir = Group == TEXT("air");
+	const FCardWhyBook& Book = CardWhyBook();
+	if (bAir && !Book.Great.Contains(View.Human))
+	{
+		// A smaller power builds aircraft on its own works' timetable, and the rules' sentence says when. Where his foreign
+		// office sells older fighters from a great power's stocks (ARMS AND THE BORDER), that is a press away.
+		if (Kind == TEXT("ftr") && View.PageIds.Contains(TEXT("abroad")))
+		{
+			const FOfficePage Abroad = Session->Page(TEXT("abroad"), INDEX_NONE);
+			bool bSells = false;
+			for (const FPageSection& Section : Abroad.Sections)
+			{
+				for (const FPageRow& Row : Section.Rows)
+				{
+					bSells |= Row.Buttons.ContainsByPredicate([](const FPageButton& Button) { return Button.Act.StartsWith(TEXT("surplus:buy:")) && Button.Act.EndsWith(TEXT(":ftr")); });
+				}
+			}
+			if (bSells)
+			{
+				Fix.Button = TEXT("BUY ABROAD");
+				Fix.Go = ECardGo::Abroad;
+			}
+		}
+		return Fix;
+	}
+	const int32* Needed = Book.Needs.Find(bAir ? Key : Kind);
+	const int32 Need = Needed ? *Needed : 0;
+	if (Need <= 0 || !Map->GetData().Regions.IsValidIndex(0))
+	{
+		return Fix;
+	}
+	const TArray<FCampaignRegion>& Regions = Map->GetData().Regions;
+	auto NameOf = [&Regions](int32 Id) { return Regions.IsValidIndex(Id) ? Regions[Id].Name : FString(); };
+	CardWhyTowns();
+	if (!bAir && Here != INDEX_NONE && HereIndustry >= 0)
+	{
+		// On a town's TROOPS board: this town's factories against the kind's.
+		if (HereIndustry >= Need || !Regions.IsValidIndex(Here))
+		{
+			return Fix; // (it has them: something else holds it, and the rules' sentence says what)
+		}
+		Fix.Line = FString::Printf(TEXT("Needs %s here. %s has %d."), *CardWhyFactories(Need), *NameOf(Here), HereIndustry);
+		// Another town of his has them: where the rules would raise it (the arsenal's 'at', this town not doing).
+		const FArsenalOffer* Offer = CardWhyArsenal(Here).Offers.FindByPredicate([&Key](const FArsenalOffer& Each) { return Each.Key == Key; });
+		if (Offer && Offer->At != INDEX_NONE && Offer->At != Here && Regions.IsValidIndex(Offer->At))
+		{
+			Fix.Button = FString::Printf(TEXT("RAISE IT IN %s"), *NameOf(Offer->At).ToUpper());
+			Fix.Go = ECardGo::Troops;
+			Fix.Region = Offer->At;
+			return Fix;
+		}
+	}
+	else
+	{
+		// On the arsenal: the whole country's best town against the kind's (a great power's wing, or a corps nowhere to form).
+		if (CardWhyBest == INDEX_NONE || CardWhyBestHas >= Need)
+		{
+			return Fix;
+		}
+		Fix.Line = FString::Printf(TEXT("Needs a town with %s. Your best, %s, has %d."), *CardWhyFactories(Need), *NameOf(CardWhyBest), CardWhyBestHas);
+	}
+	// No town has them yet: a factory works where one can still go up, the town with the most factories first.
+	if (CardWhyWorks != INDEX_NONE && CardWhyWorksMonths > 0)
+	{
+		Fix.Button = FString::Printf(TEXT("BUILD A FACTORY WORKS IN %s · %d MONTHS"), *NameOf(CardWhyWorks).ToUpper(), CardWhyWorksMonths);
+		Fix.Go = ECardGo::Build;
+		Fix.Region = CardWhyWorks;
+	}
+	return Fix;
+}
+
+FString ACampaignPlayerController::CardFamilyLine(bool bAir, int32 Here)
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid() || !Session->GetView().bHumanUp)
+	{
+		return FString();
+	}
+	const FString Human = Session->GetView().Human;
+	const FArsenal& Stock = CardWhyArsenal(Here);
+	if (!Stock.bValid || !Stock.bBudget)
+	{
+		return FString();
+	}
+	const FCardWhyBook& Book = CardWhyBook();
+	const FArsenalOffer* Tanks = Stock.Offers.FindByPredicate([](const FArsenalOffer& Each) { return Each.Key == TEXT("corps:arm"); });
+	const FArsenalOffer* Fighters = Stock.Offers.FindByPredicate([](const FArsenalOffer& Each) { return Each.Key == TEXT("air:ftr"); });
+	const FArsenalOffer* Bombers = Stock.Offers.FindByPredicate([](const FArsenalOffer& Each) { return Each.Key == TEXT("air:bmr"); });
+	FString Head;
+	int32 Need = 0;
+	if (!bAir)
+	{
+		// Tanks: nowhere at home has the factories (the rules would raise them nowhere).
+		const int32* Needed = Book.Needs.Find(TEXT("arm"));
+		if (!Tanks || !Needed || Tanks->At != INDEX_NONE)
+		{
+			return FString();
+		}
+		Need = *Needed;
+		Head = FString::Printf(TEXT("Tanks need a town with %s."), *CardWhyFactories(Need));
+	}
+	else
+	{
+		// Aircraft: neither wing can be ordered, and not for the money.
+		if (!Fighters || !Bombers || Fighters->Why.IsEmpty() || Bombers->Why.IsEmpty() || Fighters->bPoor || Bombers->bPoor)
+		{
+			return FString();
+		}
+		if (!Book.Great.Contains(Human))
+		{
+			// (a smaller power: its works' timetable, in the rules' own sentence, said once)
+			return Fighters->Why == Bombers->Why ? Fighters->Why : FString::Printf(TEXT("%s %s"), *Fighters->Why, *Bombers->Why);
+		}
+		const int32* NeedFighters = Book.Needs.Find(TEXT("air:ftr"));
+		const int32* NeedBombers = Book.Needs.Find(TEXT("air:bmr"));
+		CardWhyTowns();
+		if (!NeedFighters || !NeedBombers || CardWhyBestHas >= *NeedFighters)
+		{
+			return FString(); // (the industry is there: the cards say what else holds them)
+		}
+		Need = *NeedFighters;
+		Head = FString::Printf(TEXT("Fighters need a town with %s, bombers %d."), *CardWhyFactories(Need), *NeedBombers);
+	}
+	CardWhyTowns();
+	const TArray<FCampaignRegion>& Regions = Map->GetData().Regions;
+	if (!Regions.IsValidIndex(CardWhyBest))
+	{
+		return Head;
+	}
+	const FString Works = Regions.IsValidIndex(CardWhyWorks) ? Regions[CardWhyWorks].Name : FString();
+	const FString Way = Works.IsEmpty() ? FString(TEXT("."))
+		: CardWhyWorks == CardWhyBest ? FString(TEXT(": build a factory works there."))
+		: FString::Printf(TEXT(": build a factory works in %s."), *Works);
+	if (CardWhyBestHas <= 0)
+	{
+		return Works.IsEmpty() ? FString::Printf(TEXT("%s None of your towns has a factory."), *Head)
+			: FString::Printf(TEXT("%s None of your towns has a factory: build a factory works in %s."), *Head, *Works);
+	}
+	return FString::Printf(TEXT("%s Your best is %s with %d%s"), *Head, *Regions[CardWhyBest].Name, CardWhyBestHas, *Way);
+}
+
+void ACampaignPlayerController::GoCardFix(const FCardFix& Fix)
+{
+	switch (Fix.Go)
+	{
+	case ECardGo::Troops:
+		OpenTroopsBoard(Fix.Region);
+		break;
+	case ECardGo::Build:
+		OpenBuildBoard(Fix.Region);
+		CardWhyLit = Fix.Region; // (its factory card lit, until another province is picked)
+		break;
+	case ECardGo::Research:
+		OpenResearch();
+		break;
+	case ECardGo::Abroad:
+		OpenPage(TEXT("abroad"));
+		break;
+	default:
+		break;
+	}
+}
+
+void ACampaignPlayerController::OpenTroopsBoard(int32 RegionId)
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || RegionId == INDEX_NONE || bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Session->GetView().Human.IsEmpty())
+	{
+		return;
+	}
+	ClosePage();
+	CloseArsenal();
+	CloseDiplomacy();
+	CloseResearch();
+	CloseGenerals();
+	CampaignSounds::Play(this, TEXT("click"), 0.6f);
+	ShowProvince(RegionId); // (closes the ledger, picks the town and flies to it)
+	SetProvinceTab(1);
+}
+
+void ACampaignPlayerController::RaiseSeveral(const FString& Action, int32 Count)
+{
+	if (Count <= 1)
+	{
+		ProvinceAction(Action);
+		return;
+	}
+	FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid() || Map->GetSelectedRegion() == INDEX_NONE)
+	{
+		return;
+	}
+	// The same order Count times, as one press each would give it (the rules take any number of corps at one town in a
+	// month: money, men and the town's industry are the only bounds); the first the rules refuse ends it.
+	const int32 Where = Map->GetSelectedRegion();
+	TArray<FString> Notes;
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		FString Note;
+		if (!Session->OrderInProvince(Action, Where, Note))
+		{
+			break;
+		}
+		Notes.Add(Note);
+	}
+	RefreshRegionPanel(Where);
+	if (Notes.Num() == 0)
+	{
+		Notify(TEXT("That cannot be ordered now."), 5.0);
+		return;
+	}
+	CampaignSounds::Play(this, TEXT("stamp"), 0.6f);
+	Notify(Notes.Num() < Count
+		? FString::Printf(TEXT("Only %d of %d could be ordered. %s"), Notes.Num(), Count, *FString::Join(Notes, TEXT(" ")))
+		: FString::Printf(TEXT("%d ordered, to form side by side. %s"), Notes.Num(), *FString::Join(Notes, TEXT(" "))), 6.0);
+}
+
+void ACampaignPlayerController::OrderFromArsenalTimes(const FString& Key, int32 Count)
+{
+	if (Count <= 1)
+	{
+		OrderFromArsenal(Key);
+		return;
+	}
+	FCampaignSession* Session = GetSession();
+	if (!Session || !bArsenalOpen)
+	{
+		return;
+	}
+	const FCampaignView& View = Session->GetView();
+	const bool bMine = View.RegionHolder.IsValidIndex(SelectedRegion) && View.RegionHolder[SelectedRegion] == View.Human;
+	TArray<FString> Names;
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		FString Name;
+		if (!Session->OrderArsenal(Key, bMine ? SelectedRegion : INDEX_NONE, Name))
+		{
+			break;
+		}
+		Names.Add(Name);
+	}
+	if (Names.Num() == 0)
+	{
+		Notify(TEXT("That could not be ordered."), 4.0);
+	}
+	else
+	{
+		Notify(Names.Num() < Count
+			? FString::Printf(TEXT("Only %d of %d could be ordered: %s."), Names.Num(), Count, *FString::Join(Names, TEXT(", ")))
+			: FString::Printf(TEXT("Ordered, to form side by side: %s."), *FString::Join(Names, TEXT(", "))), 6.0);
+		CampaignSounds::Play(this, TEXT("coins"), 0.6f);
+		CampaignSounds::PlayLater(this, CampaignSounds::OfOrder(Key), 0.35f, 0.35f);
+	}
+	const int32 Revision = Arsenal.Revision + 1;
+	Arsenal = Session->Arsenal(bMine ? SelectedRegion : INDEX_NONE);
+	Arsenal.Revision = Revision;
+	RefreshRegionPanel(SelectedRegion);
+}
+// ---- (end release 2)
+
 int32 ACampaignPlayerController::GetScreenSize()
 {
 	if (GScreenSize < 0)
@@ -16582,7 +17092,8 @@ void ACampaignPlayerController::RefreshRegionPanel(int32 RegionId)
 				RegionPanel.DetailsShort = FText::FromString(CampaignText::Phrases(FString::Printf(TEXT("Chief town %s  \u00B7  %s"), *Province.Town, *RegionPanel.DetailsShort.ToString())));
 			}
 			RegionPanel.TileYield = Province.YieldTotal;
-			RegionPanel.Prize = FText::FromString(Province.PrizeLine);
+			RegionPanel.Industry = Province.Industry; // (release 2, tc.UI.CardWhy)
+			RegionPanel.Prize =FText::FromString(Province.PrizeLine);
 			RegionPanel.PrizeTip = FText::FromString(FString::Join(Province.PrizeItems, TEXT("\n")));
 			RegionPanel.bPrizeToTake = Province.PrizeKind == TEXT("taken") || Province.PrizeKind == TEXT("restored");
 			RegionPanel.LeftWorksTitle = FText::FromString(Province.LeftWorksTitle);

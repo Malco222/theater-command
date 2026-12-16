@@ -69,8 +69,32 @@ struct FRegionPanelInfo
 	// rules give no figure), its industry, its worth and its works' level; and the details line without them.
 	int32 TileYield = -1, TileIndustry = 0, TileWorth = 0, TileWorks = 0;
 	FText DetailsShort;
+	// (Release 2, tc.UI.CardWhy) The factories the province has now, as the rules count them (the province's "industry",
+	// built ones included): what a locked card on its TROOPS board measures against. -1 where the rules gave none.
+	int32 Industry = -1;
 	int32 Revision = 0;
 };
+
+// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
+/** (tc.UI.CardWhy) Where a locked card's GO button takes him: a town's TROOPS board, its BUILD board with the factory card lit, RESEARCH, or ARMS AND THE BORDER. */
+enum class ECardGo : uint8
+{
+	None,
+	Troops,
+	Build,
+	Research,
+	Abroad,
+};
+
+/** (tc.UI.CardWhy) What a locked card says on its face, in one plain line, and the fix its GO button names (no words, no button). */
+struct FCardFix
+{
+	FString Line;
+	FString Button;
+	ECardGo Go = ECardGo::None;
+	int32 Region = INDEX_NONE;
+};
+// ---- (end release 2)
 
 /** (Release 2, unitcards.ts) One button on a corps' card in the tray: RETRAIN AS an arm, or a battle specialty. */
 struct FCardPick
@@ -1284,7 +1308,53 @@ public:
 	/** (tc.UI.OnePanel) A town's board has come up: once the view is still, the town is framed clear of the panels. FrameTownTick is called by the screen each frame. */
 	void FrameTownSoon(int32 RegionId);
 	void FrameTownTick();
+	// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
+	/**
+	 * (Release 2; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks
+	 * and planes?" and "can cities with factories start building multiple factories so 2+ units can be made at a time?")
+	 * Locked cards say why, under tc.UI.CardWhy (-TheaterCardWhy for a run; the release 2 ship list's row "cardwhy" sets
+	 * it): on a town's TROOPS board and on the arsenal a locked card says what is missing in one plain line on its face,
+	 * with a GO button to the fix where there is one (another town that has the factories, a factory works in the town
+	 * that gets there soonest, RESEARCH, the arms from abroad); a card that can be ordered has x1 x2 x3, the corps formed
+	 * side by side; and the board's head says how this country gets tanks and aircraft while they are locked everywhere.
+	 */
+	static bool IsCardWhyStyle();
+	/**
+	 * (tc.UI.CardWhy) The line and the fix for a locked card: Key the arsenal's ("corps:arm", "air:ftr"); Here the town whose
+	 * TROOPS board it stands on, with its factories now (HereIndustry), or INDEX_NONE and -1 on the arsenal; Why the rules'
+	 * own reason, which is the line wherever nothing better can be said from what the game is given; bPoor where money is
+	 * the only thing in the way, and Cost its price (the treasury's measure).
+	 */
+	FCardFix CardFixFor(const FString& Key, int32 Here, const FString& Why, bool bPoor, int32 Cost, int32 HereIndustry);
+	/** (tc.UI.CardWhy) The head's sentence for tanks (bAir false) or aircraft: how this country gets them, while they are locked for him everywhere; empty otherwise. */
+	FString CardFamilyLine(bool bAir, int32 Here);
+	/** (tc.UI.CardWhy) A GO button's press. */
+	void GoCardFix(const FCardFix& Fix);
+	/** (tc.UI.CardWhy) Opens a town's TROOPS board: the town picked and shown, its panel on TROOPS (as OpenBuildBoard does BUILD). */
+	void OpenTroopsBoard(int32 RegionId);
+	/** (tc.UI.CardWhy) A raise card's press at x2 or x3: the same order Count times in the town picked, stopping at the first the rules refuse, and one notice of how many. */
+	void RaiseSeveral(const FString& Action, int32 Count);
+	/** (tc.UI.CardWhy) The arsenal's press at x2 or x3, the same way. */
+	void OrderFromArsenalTimes(const FString& Key, int32 Count);
+	/** (tc.UI.CardWhy) The town whose BUILD board a GO button opened: its factory card is lit until another province is picked. */
+	int32 GetCardWhyLit() const { return CardWhyLit; }
+	void SetCardWhyLit(int32 RegionId) { CardWhyLit = RegionId; }
+	// ---- (end release 2)
 private:
+	// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
+	/** (tc.UI.CardWhy) The arsenal with Here in mind, read once for the view as it stands (Stamp), for where each kind would form. */
+	const FArsenal& CardWhyArsenal(int32 Here);
+	/** (tc.UI.CardWhy) His home towns by their factories, the most first: where a works would get a kind there soonest is the first whose BUILD board takes a factory works. */
+	void CardWhyTowns();
+	/** (tc.UI.CardWhy) The view as it stands, in a word: what the reads above are kept for. */
+	FString CardWhyStamp() const;
+	int32 CardWhyLit = INDEX_NONE;
+	FString CardWhyArsenalStamp, CardWhyTownsStamp;
+	int32 CardWhyArsenalHere = INDEX_NONE;
+	FArsenal CardWhyStock;
+	int32 CardWhyBest = INDEX_NONE, CardWhyBestHas = -1; // his home town with the most factories, and how many
+	int32 CardWhyWorks = INDEX_NONE, CardWhyWorksHas = -1, CardWhyWorksMonths = 0; // the town to put a factory works up in, its factories and the works' months
+	// ---- (end release 2)
 	/** (tc.UI.OnePanel) Frames the town in the stretch of the screen no panel covers that it need travel least to reach, where it lies under a panel now. */
 	void FrameTownClear(int32 RegionId);
 	bool bSmallMapFolded = false; // (release 2, screen pieces) kept in options.json as "smallMapFolded"
