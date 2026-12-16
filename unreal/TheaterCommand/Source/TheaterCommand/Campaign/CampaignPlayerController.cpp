@@ -691,6 +691,27 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, spyreport.ts; Brian 9 December 2026 23:04Z, ghosts picked 10 December 13:00Z.)
 			Add(TEXT("liesrule"), TEXT("False reports"), TEXT("Enemy counter-spies feed your agents armies that are not there, more often the stronger their counter-intelligence and the greener your agent. The secret service's INTELLIGENCE REPORT grades each sighting from SURE to DOUBTFUL by the source, never by whether it is true. An army only reported stands on your map as a pale ghost with a question mark and counts in your attack odds until an air photograph, a second agent or a battle checks it. It can be switched in any month."),
 				Now.bSpyLies ? TEXT("ON") : TEXT("OFF"), Now.bSpyLies);
+			// (Release 2, staffcards.ts; Brian 15 December 2026 13:54Z "do all 3": the computer opponent plans like a general.)
+			Add(TEXT("preparesrule"), TEXT("The enemy prepares"), TEXT("Computer-led countries use the unit cards as you do, by the same rules and at the same prices. They send replacements at once to the worn corps of an attack, their tank corps in contact take an infantry division from the corps beside them, they rush new units while an enemy stands near their capital, and they raise new corps round veterans. Each only while that order's own switch is on. Your allies' staffs do the same. Switched off, they leave all four to you. It can be switched in any month."),
+				Now.bStaffPrepares ? TEXT("ON") : TEXT("OFF"), Now.bStaffPrepares);
+			// (Release 2, spystaff.ts; the same ask, piece 2.)
+			Add(TEXT("spystaffrule"), TEXT("The enemy's spies serve his general"), TEXT("A computer-led staff that means to attack you sends an agent in behind that sector first: a saboteur for the railway on your home ground, or rifles for the partisans in ground you occupy, and its watchers go to the province it will strike. Your hunters can find these agents and your guards can stop them, and one uncovered just behind your front is a warning of where the blow will fall. A country will not shoot a prisoner it could trade. Switched off, enemy agents strike and watch by chance, as before. It can be switched in any month."),
+				Now.bStaffSpies ? TEXT("ON") : TEXT("OFF"), Now.bStaffSpies);
+			// (Release 2, staffdummy.ts; the same ask, piece 3.)
+			Add(TEXT("enemydummyrule"), TEXT("The enemy's dummy armies"), TEXT("A computer-led staff at war with you sets out dummy armies as you can, by the same rule and at the same price: rubber tanks, empty tents and a radio unit playing an army's traffic. It does it on a quiet sector, to hide a weak place you threaten or to hold your reserves far from where its real blow will fall, and not twice running in the same place. Your forward posts report one as corps not confirmed, and your attack odds count it. An air photograph or a battle there finds it out at once; your forward posts see through it in time, an agent of yours at work there or next door much sooner. It works only while Dummy armies and False reports are on. Switched off, only you set out dummy armies. It can be switched in any month."),
+				Now.bStaffDummies ? TEXT("ON") : TEXT("OFF"), Now.bStaffDummies);
+			// (Release 2, staffchecks.ts; the same ask, piece 4.)
+			Add(TEXT("dummycheckrule"), TEXT("The enemy checks your dummy armies"), TEXT("Your dummy army now does more, and the enemy does more about it. While a computer-led staff believes one, it will not attack that province at odds it would otherwise have taken, and one corps will not walk into an empty province that has one. A staff that wants the ground checks the report first: one corps probes the line, or a patrol goes forward where nobody real stands there; its service sends a watcher to that ground; with fog on raids its aircraft photograph it; and any battle there shows it what really stands in the province. Each finds the dummy army out, but a probe or a patrol costs it a month before the attack. Once the enemy has seen through a dummy army in a province, no staff of his believes another there for six months, so you cannot set one out there in that time. It works only while Dummy armies is on. Switched off, a dummy army only draws his reserves, as before. It can be switched in any month."),
+				Now.bStaffChecks ? TEXT("ON") : TEXT("OFF"), Now.bStaffChecks);
+			// (Release 2, staffretools.ts; the same ask, piece 5.)
+			Add(TEXT("retoolsrule"), TEXT("The enemy retools"), TEXT("Two of your own orders, given by computer-led countries by your rules and at your prices. Between campaigns, at peace or after two quiet months with nobody near its capital, a great power's staff turns its most seasoned idle infantry corps into tanks while it has fewer than one tank or motorised corps to every five on foot: one corps at a time, where tanks can be trained, well behind the front. It works while Retrain a corps is on. And a smaller country that is at war, or sees two or more corps of an army at war on its border, buys a great power's older tanks, or fighters if it has an airfield and none, from the seller your Surplus arms rule would give it, never from your own stocks. It works while Surplus arms is on. You are told when a country arms against you, or because of your army on its border. Switched off, no computer-led country gives either order. It can be switched in any month."),
+				Now.bStaffRetools ? TEXT("ON") : TEXT("OFF"), Now.bStaffRetools);
+			// (Release 2, staffknows.ts; Brian 16 December 2026: the computer under the player's own fog of war.)
+			Add(TEXT("stafffogrule"), TEXT("The enemy under your fog"), TEXT("Computer-led countries see of your armies only what you could see in their place. An army beside their lines is an estimate, one province behind it a head count, and deeper nothing, unless a battle, an agent or a photograph has identified it. Allies share what they see. What a staff cannot see it has to reckon from the size of an army as anyone may know it, so reserves kept out of sight can surprise it, and a landing can come ashore against more than it reckoned. For now this covers armies and landings: their fleets and air staffs still read the true map. Off, every staff reads the true map, as it did before."),
+				Now.bStaffFog ? TEXT("ON") : TEXT("OFF"), Now.bStaffFog);
+			// (Release 2, opening.ts; Brian 16 December 2026: opportunistic countries, a different war each time, allies that help.)
+			Add(TEXT("openingsrule"), TEXT("Countries take their chance"), TEXT("A computer-led staff that sees an army taken up in one theatre strikes it in another. At war with you, it attacks your thinner front on shorter odds than it would otherwise ask. At peace, a country that stands with your enemies brings its army up to your frontier; you are warned, and it declares war when the army is up unless you have manned that frontier or freed your army. Allies, yours too, attack to draw an enemy off a hard-pressed friend. How sharp each staff's eye is, how much it will risk and how faithful a friend it is are dealt afresh each war, and each goes by what its own side can see. It works from History's shape upward on the history dial. Off, every staff decides as it did before."),
+				Now.bOpenings ? TEXT("ON") : TEXT("OFF"), Now.bOpenings);
 		}
 	}
 	// (The front door, 25 November 2026; Brian: "why can't you play as Japan?") Which map the game lays: the whole world,
@@ -1070,6 +1091,139 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 				{
 					RefreshOrders();
 				}
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("retoolsrule"))
+	{
+		// (Release 2, staffretools.ts; Brian 15 December 2026: the computer opponent plans like a general, piece 5) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bStaffRetools;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("openingsrule"))
+	{
+		// (Release 2, opening.ts; Brian 16 December 2026: countries take their chance) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bOpenings;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("stafffogrule"))
+	{
+		// (Release 2, staffknows.ts; Brian 16 December 2026: the computer under the player's own fog of war) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bStaffFog;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("dummycheckrule"))
+	{
+		// (Release 2, staffchecks.ts; Brian 15 December 2026: the computer opponent plans like a general, piece 4) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bStaffChecks;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("enemydummyrule"))
+	{
+		// (Release 2, staffdummy.ts; Brian 15 December 2026: the computer opponent plans like a general, piece 3) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bStaffDummies;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("spystaffrule"))
+	{
+		// (Release 2, spystaff.ts; Brian 15 December 2026: the computer opponent plans like a general, piece 2) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bStaffSpies;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("preparesrule"))
+	{
+		// (Release 2, staffcards.ts; Brian 15 December 2026: the computer opponent plans like a general) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bStaffPrepares;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
 			}
 			if (!Note.IsEmpty())
 			{

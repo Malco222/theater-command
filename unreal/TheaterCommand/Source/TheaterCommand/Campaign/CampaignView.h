@@ -1608,6 +1608,20 @@ struct FCampaignView
 	// (Release 2, spyreport.ts; Brian 10 December 2026) False reports: enemy counter-spies feed his agents armies that are
 	// not there; the intelligence report grades each sighting. Its own switch on the options page, any month.
 	bool bSpyLies = false;
+	/** (Release 2, staffcards.ts) 'The enemy prepares': computer staffs use the unit cards' orders for their own countries. */
+	bool bStaffPrepares = false;
+	/** (Release 2, spystaff.ts) 'The enemy's spies serve his general': a staff's main effort gets an agent behind its sector and the watchers on it. */
+	bool bStaffSpies = false;
+	/** (Release 2, staffdummy.ts) 'The enemy's dummy armies': a computer staff sets out dummy armies of its own, a feint or a shield. */
+	bool bStaffDummies = false;
+	/** (Release 2, staffchecks.ts) 'The enemy checks your dummy armies': his attacks count a dummy army of the player's, and he probes, watches or photographs it. */
+	bool bStaffChecks = false;
+	/** (Release 2, staffretools.ts) 'The enemy retools': between campaigns a staff retrains infantry as tanks; a threatened smaller country buys surplus arms. */
+	bool bStaffRetools = false;
+	/** (Release 2, staffknows.ts) 'The enemy under your fog': computer staffs read the enemy by what their side sees and has identified, by the player's own rules of sight. */
+	bool bStaffFog = false;
+	/** (Release 2, opening.ts) 'Countries take their chance': a staff that sees an army taken up elsewhere strikes it; allies attack to help a hard-pressed friend. */
+	bool bOpenings = false;
 	TMap<FString, FIntVector> DesignYears; // by nation: the year its tank, fighter and bomber designs have reached
 	FString Level; // the difficulty the grand campaign is on ("Colonel"); empty in a scenario
 	// (rules version 66) How deep the player plays: the depth's name ("Theatre command", or "Your own mix"), the plain
