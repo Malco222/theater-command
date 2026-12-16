@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b35a50fe 2026-12-15. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 402ef365 2026-12-16. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -2490,6 +2490,7 @@
         id: "pearl-harbor",
         from: 28,
         to: 90,
+        roused: "USA",
         if: ["alive:GER", "dormant:USA"],
         wake: { nations: ["USA"], align: "allies" },
         war: [["USA", "GER"], ["USA", "ITA"]],
@@ -2500,6 +2501,7 @@
         from: 28,
         to: 99,
         mode: "open",
+        roused: "USA",
         if: ["flag:world", "alive:GER", "alive:USA", "openTo:USA,allies", "anyPeace:USA,GER,ITA", "binds:USA"],
         enter: { nations: ["USA"], align: "allies" },
         war: [["USA", "GER"], ["USA", "ITA"]],
@@ -2510,6 +2512,7 @@
         from: 28,
         to: 99,
         mode: "open",
+        roused: "USA",
         if: ["flag:world", "alive:GER", "alive:CUB", "war:USA,GER", "peace:CUB,GER", "openTo:CUB,allies"],
         enter: { nations: ["CUB"], align: "allies" },
         war: [["CUB", "GER"]],
@@ -2530,6 +2533,7 @@
         from: 28,
         to: 99,
         mode: "open",
+        roused: "USA",
         if: ["flag:world", "alive:GER", "war:USA,GER"],
         enter: { nations: ["PAN", "COS", "NIC", "HON", "ELS", "GUA", "HAI", "DOM"], align: "allies" },
         war: [["PAN", "GER"], ["COS", "GER"], ["NIC", "GER"], ["HON", "GER"], ["ELS", "GER"], ["GUA", "GER"], ["HAI", "GER"], ["DOM", "GER"]],
@@ -2616,6 +2620,7 @@
         from: 28,
         to: 99,
         mode: "open",
+        roused: "USA",
         if: ["alive:USA", "alive:ITA", "war:USA,GER", "war:ITA,UK", "peace:USA,ITA"],
         war: [["USA", "ITA"]],
         text: "Italy is fighting beside Germany, and the United States is at war with Germany. Washington and Rome are now at war too."
@@ -4453,7 +4458,8 @@
       rule: "Nothing here changes the war. It says what is already true of each province (its money, factories, harbour, oil and victory points) in a form both interfaces can draw on the map and put in front of the player before an attack.",
       sizes: "A capital is the seat of a government that still stands. Otherwise a place is a 'city' at 'city.vp' victory points or 'city.fac' factories or on urban ground, a 'town' at 'town.vp' victory points or with any factory, harbour or oilfield, and a 'village' if it has none of these.",
       ranks: "How a province's worth (what it pays its own country a month, in money as the interface shows it) is ranked from 0 to 5: the least it takes for each rank from 1 up.",
-      words: "What each size is called, and the words for the signs a town can carry."
+      words: "What each size is called, and the words for the signs a town can carry.",
+      harbours: 'The chief harbour of a port province named for a stretch of country (a state, a county, a coast), for a sentence that names where ships gather or sail from: "at Portland", never "at Oregon". A province named for its own harbour, or an island, needs no entry.'
     },
     sizes: { city: { vp: 2, fac: 2 }, town: { vp: 1 } },
     ranks: [20, 60, 120, 250, 450],
@@ -4738,6 +4744,79 @@
       "Minas Gerais": "Belo Horizonte",
       Parana: "Guarapuava",
       "Rio Grande do Sul": "Porto Alegre"
+    },
+    harbours: {
+      "Schleswig-Holstein": "Kiel",
+      "Danzig Corridor": "Gdynia",
+      Cotentin: "Cherbourg",
+      Brittany: "Brest",
+      Poitou: "La Rochelle",
+      Flanders: "Ostend",
+      Holland: "Rotterdam",
+      Kent: "Dover",
+      Hampshire: "Portsmouth",
+      "West Country": "Bristol",
+      Cornwall: "Plymouth",
+      Wales: "Cardiff",
+      Lancashire: "Liverpool",
+      Northumbria: "Newcastle",
+      Clydeside: "Glasgow",
+      Highlands: "Invergordon",
+      Ulster: "Belfast",
+      Zealand: "Copenhagen",
+      Sorlandet: "Kristiansand",
+      Liguria: "Genoa",
+      Friuli: "Trieste",
+      Apulia: "Taranto",
+      Catalonia: "Barcelona",
+      Andalusia: "Cadiz",
+      Dobruja: "Constanta",
+      Peloponnese: "Patras",
+      Crimea: "Sevastopol",
+      Syria: "Latakia",
+      Finnmark: "Kirkenes",
+      "Spanish Morocco": "Ceuta",
+      Palestine: "Haifa",
+      Lebanon: "Beirut",
+      Connecticut: "New London",
+      Kennebec: "Bath",
+      Georgia: "Savannah",
+      Florida: "Jacksonville",
+      Louisiana: "New Orleans",
+      "Puget Sound": "Seattle",
+      Oregon: "Portland",
+      "New Brunswick": "Saint John",
+      "Nova Scotia": "Halifax",
+      "Cape Breton": "Sydney, Nova Scotia",
+      "Vancouver Island": "Esquimalt",
+      Newfoundland: "St John's",
+      Sonora: "Guaymas",
+      Sinaloa: "Mazatlan",
+      Yucatan: "Progreso",
+      Oriente: "Santiago de Cuba",
+      "Puerto Rico": "San Juan",
+      "Canal Zone": "Balboa",
+      "British Guiana": "Georgetown",
+      "French Guiana": "Cayenne",
+      Tarapaca: "Iquique",
+      Atacama: "Caldera",
+      Magallanes: "Punta Arenas",
+      Pernambuco: "Recife",
+      Ceara: "Fortaleza",
+      Para: "Belem",
+      "Rio Grande do Sul": "Rio Grande",
+      Karafuto: "Otomari",
+      Formosa: "Takao",
+      Okinawa: "Naha",
+      "North Sakhalin": "Alexandrovsk",
+      Johore: "Johore Bahru",
+      Atjeh: "Sabang",
+      Vogelkop: "Manokwari",
+      Bataan: "Mariveles",
+      Leyte: "Tacloban",
+      Panay: "Iloilo",
+      Palawan: "Puerto Princesa",
+      Bahrain: "Manama"
     }
   };
 
@@ -10024,6 +10103,36 @@
       ],
       moves: [
         {
+          turn: 0,
+          nat: "USA",
+          fleet: "Pacific Fleet",
+          base: "Pearl Harbor",
+          port: "Pearl Harbor",
+          home: "hawaii",
+          words: "The Pacific Fleet is ordered forward to Pearl Harbor",
+          mark: "roused:forward",
+          stops: [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          turn: 0,
+          nat: "USA",
+          fleet: "Pacific Carrier Fleet",
+          base: "Pearl Harbor",
+          port: "Pearl Harbor",
+          home: "hawaii",
+          words: "The Pacific Fleet's carriers are ordered forward to Pearl Harbor",
+          mark: "roused:forward",
+          stops: [
+            3,
+            4,
+            5
+          ]
+        },
+        {
           turn: 9,
           nat: "USA",
           fleet: "Pacific Fleet",
@@ -13305,6 +13414,7 @@
         {
           id: "pearl-harbor-world",
           from: 28,
+          roused: "USA",
           to: 99,
           mode: "open",
           when: "close",
@@ -32386,7 +32496,7 @@
   }
   function clientMonth(g2, quiet2 = false) {
     if (!ANY || !farOn(g2)) return;
-    for (let round4 = 0, moved = true; moved && round4 < 6; round4++) {
+    for (let round5 = 0, moved = true; moved && round5 < 6; round5++) {
       moved = false;
       for (const [client2, row2] of Object.entries(CLIENTS)) {
         const C5 = g2.nations[client2], P2 = g2.nations[row2.patron];
@@ -42242,7 +42352,7 @@
 
   // ../../data/campaign/weather.json
   var weather_default = {
-    _about: "Weather (ruling 127, the sky's words ruling 143; the grand campaign only). Each month each weather zone is under a clear sky, cloud, or a closed sky, dealt by the campaign's seed from the zone's odds for that month ('odds': twelve rows, January first, of [clear, cloud, closed] in tenths). Under cloud everything flies and only the odds change ('cloud'); under a closed sky nothing flies in the zone for either side: no raid, no group based there, no air support, no sea cover or strike, no air scouting. A mission needs an open sky at its base and at its target. This month's sky is known before any order; next month's is a forecast with the true odds. At stops 1 and 2 of the history dial the months in 'book' are as history had them. 'zones' are a theatre's worth of land, or a sea: 'lands' match a province by who held it on the first day ('nats'), on which map ('world': the Americas and the Atlantic beyond Europe's map), and where it lies ('x' and 'y', [least, most], null for no bound); the first clause that matches wins, and a province no clause matches has no weather. 'seas' are the sea zones under the zone's sky. 'plate' is the point where the zone's plate is drawn, 'snow' the months a closed sky snows instead of rains (a look, no rule). 'on' switches weather on for new grand campaigns (a campaign keeps the setting it began with, in g.flags.weather).",
+    _about: "Weather (ruling 127, the sky's words ruling 143; the grand campaign only). Each month each weather zone is under a clear sky, cloud, or a closed sky, dealt by the campaign's seed from the zone's odds for that month ('odds': twelve rows, January first, of [clear, cloud, closed] in tenths). Under cloud everything flies and only the odds change ('cloud'); under a closed sky nothing flies in the zone for either side: no raid, no group based there, no air support, no sea cover or strike, no air scouting. A mission needs an open sky at its base and at its target. This month's sky is known before any order; next month's is a forecast with the true odds. At stops 1 and 2 of the history dial the months in 'book' are as history had them. 'zones' are a theatre's worth of land, or a sea: 'lands' match a province by who held it on the first day ('nats'), on which map ('world': the Americas and the Atlantic beyond Europe's map), and where it lies ('x' and 'y', [least, most], null for no bound); on the far side of the world ('far') by where the ground lies alone, its latitude and longitude ('lat', 'lon', degrees north and east), whoever holds it, so a tropical island never reads a northern winter; the first clause that matches wins, and a province no clause matches has no weather. 'seas' are the sea zones under the zone's sky. 'plate' is the point where the zone's plate is drawn, 'snow' the months a closed sky snows instead of rains (a look, no rule). 'on' switches weather on for new grand campaigns (a campaign keeps the setting it began with, in g.flags.weather).",
     on: false,
     cloud: {
       bombsDay: 0.6,
@@ -42405,6 +42515,186 @@
         snow: [],
         seas: ["Tropical Atlantic", "Atlantic Narrows", "South Atlantic", "Sierra Leone Basin", "Gulf of Guinea", "Angola Basin", "Cape Basin"],
         odds: [[5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1]]
+      },
+      {
+        key: "npacific",
+        name: "North Pacific",
+        the: true,
+        far: true,
+        plate: [4649, 436],
+        snow: [10, 11, 12, 1, 2, 3, 4],
+        seas: [],
+        odds: [[2, 4, 4], [2, 4, 4], [3, 4, 3], [3, 4, 3], [3, 4, 3], [2, 4, 4], [2, 4, 4], [2, 4, 4], [3, 4, 3], [3, 4, 3], [2, 4, 4], [2, 4, 4]]
+      },
+      {
+        key: "siberia",
+        name: "Siberia",
+        the: false,
+        far: true,
+        plate: [2810, 606],
+        snow: [10, 11, 12, 1, 2, 3, 4],
+        seas: [],
+        odds: [[5, 3, 2], [5, 3, 2], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [4, 5, 1], [4, 5, 1], [5, 4, 1], [4, 4, 2], [4, 3, 3], [5, 3, 2]]
+      },
+      {
+        key: "manchuria",
+        name: "Manchuria and Mongolia",
+        the: false,
+        far: true,
+        plate: [3353, 1071],
+        snow: [11, 12, 1, 2, 3],
+        seas: [],
+        odds: [[6, 3, 1], [6, 3, 1], [6, 3, 1], [6, 3, 1], [6, 3, 1], [5, 4, 1], [3, 5, 2], [3, 5, 2], [6, 3, 1], [7, 3, 0], [6, 3, 1], [6, 3, 1]]
+      },
+      {
+        key: "njapan",
+        name: "Northern Japan",
+        the: false,
+        far: true,
+        plate: [3948, 1160],
+        snow: [12, 1, 2, 3],
+        seas: [],
+        odds: [[2, 5, 3], [2, 5, 3], [3, 5, 2], [4, 5, 1], [5, 4, 1], [3, 5, 2], [3, 5, 2], [4, 4, 2], [4, 4, 2], [5, 4, 1], [3, 5, 2], [2, 5, 3]]
+      },
+      {
+        key: "sjapan",
+        name: "Southern Japan",
+        the: false,
+        far: true,
+        plate: [3759, 1519],
+        snow: [],
+        seas: [],
+        odds: [[6, 3, 1], [5, 4, 1], [4, 5, 1], [4, 5, 1], [4, 5, 1], [2, 5, 3], [3, 5, 2], [4, 4, 2], [3, 4, 3], [5, 4, 1], [6, 3, 1], [6, 3, 1]]
+      },
+      {
+        key: "nchina",
+        name: "North China and Korea",
+        the: false,
+        far: true,
+        plate: [3220, 1394],
+        snow: [12, 1, 2],
+        seas: [],
+        odds: [[7, 3, 0], [6, 3, 1], [6, 3, 1], [6, 3, 1], [6, 3, 1], [5, 4, 1], [3, 5, 2], [3, 5, 2], [6, 3, 1], [7, 3, 0], [6, 3, 1], [7, 3, 0]]
+      },
+      {
+        key: "schina",
+        name: "South China",
+        the: false,
+        far: true,
+        plate: [3139, 1757],
+        snow: [],
+        seas: [],
+        odds: [[3, 4, 3], [3, 4, 3], [3, 5, 2], [3, 5, 2], [3, 5, 2], [2, 5, 3], [3, 4, 3], [4, 4, 2], [5, 4, 1], [6, 3, 1], [5, 4, 1], [3, 4, 3]]
+      },
+      {
+        key: "tibet",
+        name: "Tibet and the Himalaya",
+        the: false,
+        far: true,
+        plate: [2506, 1556],
+        snow: [11, 12, 1, 2, 3],
+        seas: [],
+        odds: [[7, 2, 1], [6, 3, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [4, 4, 2], [3, 5, 2], [3, 5, 2], [4, 5, 1], [7, 3, 0], [7, 3, 0], [7, 2, 1]]
+      },
+      {
+        key: "casia",
+        name: "Central Asia",
+        the: false,
+        far: true,
+        plate: [2012, 1261],
+        snow: [12, 1, 2],
+        seas: [],
+        odds: [[5, 4, 1], [5, 4, 1], [5, 4, 1], [6, 3, 1], [7, 3, 0], [8, 2, 0], [9, 1, 0], [9, 1, 0], [8, 2, 0], [7, 3, 0], [5, 4, 1], [5, 4, 1]]
+      },
+      {
+        key: "india",
+        name: "India and Burma",
+        the: false,
+        far: true,
+        plate: [2372, 1934],
+        snow: [],
+        seas: [],
+        odds: [[8, 2, 0], [8, 2, 0], [8, 2, 0], [7, 3, 0], [5, 4, 1], [3, 4, 3], [2, 4, 4], [2, 4, 4], [3, 4, 3], [6, 3, 1], [8, 2, 0], [8, 2, 0]]
+      },
+      {
+        key: "seasia",
+        name: "South-east Asia",
+        the: false,
+        far: true,
+        plate: [3117, 2609],
+        snow: [],
+        seas: [],
+        odds: [[5, 4, 1], [6, 3, 1], [6, 3, 1], [5, 4, 1], [4, 4, 2], [3, 4, 3], [3, 4, 3], [3, 4, 3], [3, 4, 3], [4, 4, 2], [4, 4, 2], [4, 4, 2]]
+      },
+      {
+        key: "pacific",
+        name: "Pacific islands",
+        the: true,
+        far: true,
+        plate: [4357, 2792],
+        snow: [],
+        seas: [],
+        odds: [[4, 5, 1], [4, 5, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [5, 4, 1], [4, 5, 1], [4, 4, 2], [4, 4, 2], [4, 4, 2], [5, 4, 1], [4, 5, 1]]
+      },
+      {
+        key: "australasia",
+        name: "Australasia",
+        the: false,
+        far: true,
+        plate: [3929, 4024],
+        snow: [],
+        seas: [],
+        odds: [[5, 4, 1], [5, 4, 1], [5, 4, 1], [6, 3, 1], [6, 3, 1], [5, 4, 1], [5, 4, 1], [6, 3, 1], [6, 3, 1], [6, 3, 1], [6, 3, 1], [5, 4, 1]]
+      },
+      {
+        key: "arabia",
+        name: "Arabia and the Gulf",
+        the: false,
+        far: true,
+        plate: [1537, 1817],
+        snow: [],
+        seas: [],
+        odds: [[8, 2, 0], [8, 2, 0], [9, 1, 0], [9, 1, 0], [9, 1, 0], [8, 2, 0], [8, 2, 0], [8, 2, 0], [9, 1, 0], [9, 1, 0], [9, 1, 0], [8, 2, 0]]
+      },
+      {
+        key: "wafrica",
+        name: "West Africa",
+        the: false,
+        far: true,
+        plate: [279, 2433],
+        snow: [],
+        seas: [],
+        odds: [[7, 3, 0], [7, 3, 0], [7, 3, 0], [6, 3, 1], [5, 4, 1], [4, 4, 2], [3, 4, 3], [3, 4, 3], [4, 4, 2], [5, 4, 1], [7, 3, 0], [7, 3, 0]]
+      },
+      {
+        key: "cafrica",
+        name: "Central Africa",
+        the: false,
+        far: true,
+        plate: [795, 2891],
+        snow: [],
+        seas: [],
+        odds: [[5, 4, 1], [5, 4, 1], [4, 4, 2], [4, 4, 2], [4, 4, 2], [5, 4, 1], [5, 4, 1], [5, 4, 1], [4, 4, 2], [4, 4, 2], [4, 4, 2], [5, 4, 1]]
+      },
+      {
+        key: "eafrica",
+        name: "East Africa",
+        the: false,
+        far: true,
+        plate: [1244, 2658],
+        snow: [],
+        seas: [],
+        odds: [[7, 3, 0], [7, 3, 0], [6, 3, 1], [4, 4, 2], [4, 4, 2], [5, 4, 1], [5, 4, 1], [5, 4, 1], [6, 3, 1], [6, 3, 1], [5, 4, 1], [6, 3, 1]]
+      },
+      {
+        key: "safrica",
+        name: "Southern Africa",
+        the: false,
+        far: true,
+        plate: [1071, 3739],
+        snow: [],
+        seas: [],
+        odds: [[6, 3, 1], [6, 3, 1], [6, 3, 1], [7, 3, 0], [7, 3, 0], [6, 3, 1], [6, 3, 1], [7, 3, 0], [7, 3, 0], [6, 3, 1], [6, 3, 1], [6, 3, 1]]
       }
     ],
     lands: [
@@ -42432,7 +42722,43 @@
       { zone: "namerica", world: true, nats: ["UK"], y: [null, 1100] },
       { zone: "samerica", world: true, nats: ["UK"], y: [4e3, null] },
       { zone: "samerica", world: true, nats: ["BRA", "ARG", "PER", "CHL", "BOL", "ECU", "URU", "PAR"] },
-      { zone: "caribbean", world: true, nats: ["MEX", "CUB", "GUA", "NIC", "HON", "COS", "PAN", "HAI", "DOM", "ELS", "VEN", "COL", "UK", "NED", "FRA"] }
+      { zone: "caribbean", world: true, nats: ["MEX", "CUB", "GUA", "NIC", "HON", "COS", "PAN", "HAI", "DOM", "ELS", "VEN", "COL", "UK", "NED", "FRA"] },
+      { zone: "npacific", far: true, lat: [50, null], lon: [150, null] },
+      { zone: "npacific", far: true, lat: [50, null], lon: [null, -100] },
+      { zone: "nrus", far: true, lat: [50, null], lon: [null, 65] },
+      { zone: "srus", far: true, lat: [45, null], lon: [null, 65] },
+      { zone: "siberia", far: true, lat: [50, null], lon: [65, 150] },
+      { zone: "njapan", far: true, lat: [41, 50], lon: [141, 160] },
+      { zone: "njapan", far: true, lat: [38, 41], lon: [138, 146] },
+      { zone: "manchuria", far: true, lat: [40, 50], lon: [87, 141] },
+      { zone: "casia", far: true, lat: [35, 50], lon: [45, 87] },
+      { zone: "casia", far: true, lat: [33.5, 45], lon: [60, 71.5] },
+      { zone: "tibet", far: true, lat: [29, 37], lon: [78.5, 100] },
+      { zone: "tibet", far: true, lat: [33, 37], lon: [74, 78.5] },
+      { zone: "casia", far: true, lat: [35, 45], lon: [87, 100] },
+      { zone: "sjapan", far: true, lat: [24, 38], lon: [129.5, 150] },
+      { zone: "sjapan", far: true, lat: [24, 30], lon: [122.5, 150] },
+      { zone: "nchina", far: true, lat: [33, 40], lon: [100, 131] },
+      { zone: "seasia", far: true, lat: [-11, 6], lon: [94, 128] },
+      { zone: "india", far: true, lat: [16, 34.5], lon: [60, 100] },
+      { zone: "india", far: true, lat: [-5, 16], lon: [60, 98] },
+      { zone: "seasia", far: true, lat: [-11, 21.5], lon: [98, 128] },
+      { zone: "schina", far: true, lat: [18, 33], lon: [97, 123] },
+      { zone: "pacific", far: true, lat: [-12, 30], lon: [128, null] },
+      { zone: "pacific", far: true, lat: [-12, 30], lon: [null, -100] },
+      { zone: "pacific", far: true, lat: [-30, -12], lon: [160, null] },
+      { zone: "pacific", far: true, lat: [-30, -12], lon: [null, -100] },
+      { zone: "australasia", far: true, lat: [null, -11.5], lon: [110, null] },
+      { zone: "arabia", far: true, lat: [24, 35], lon: [36, 63] },
+      { zone: "arabia", far: true, lat: [19, 24], lon: [38.5, 63] },
+      { zone: "arabia", far: true, lat: [16, 19], lon: [40, 63] },
+      { zone: "arabia", far: true, lat: [12, 16], lon: [42.8, 63] },
+      { zone: "nafrica", far: true, lat: [19, 40], lon: [-25, 40] },
+      { zone: "safrica", far: true, lat: [null, -12], lon: [5, 62] },
+      { zone: "wafrica", far: true, lat: [4, 19], lon: [-30, 16] },
+      { zone: "cafrica", far: true, lat: [-12, 4], lon: [5, 30] },
+      { zone: "cafrica", far: true, lat: [4, 19], lon: [16, 24] },
+      { zone: "eafrica", far: true, lat: [-12, 19], lon: [24, 62] }
     ],
     book: [
       { turn: 64, zone: "nwe", sky: "closed", why: "December 1944: fog and low cloud over the Ardennes" },
@@ -42453,6 +42779,1006 @@
     }
   };
 
+  // ../../data/battle/air-cloud.json
+  var air_cloud_default = {
+    _about: "The chance that a raid day had a cloud deck (5/8 or more, broken to overcast, hiding most of the ground) under the bombers, by place and month (January first), with the deck's base and tops in metres above the sea (by place; three zones change them by season under `seasons`, months counted from 0 = January). Raid days were chosen days, so the numbers sit below plain climatology where commanders could wait for weather. Take the first box that holds the target; no boxes overlap. Anywhere else uses the fallback. Read by src/battle/air/sky.ts; shown, never counted.",
+    _review: "Researched 19 Nov 2026 (wartime operational records first, climatology where none exist; values rounded to 0.05). Reviewed by the historian 19 Nov 08:08Z (/mnt/project-files/historian/air-cloud-review.md): Eastern Front and Volga-Urals rows raised, Greece's winter raised, the year rule moved to October 1943, Oslo to Fennoscandia, seasonal heights for three zones. Sources and pinned raid days: /mnt/project-files/air-battles/cloud/air-cloud-table.md.",
+    fallback: {
+      months: [0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35],
+      base_m: [400, 1500],
+      tops_m: [1500, 3500]
+    },
+    adjust: [
+      {
+        zone: "Northwest and central Europe",
+        before: 1943.75,
+        add: -0.1,
+        _why: "Before routine radar bombing day raids over north-west Europe waited for clear weather more often than the late-war figures the table rests on. The change came in autumn 1943: Emden, 27 Sep 1943, the first H2S pathfinder-led mission; Wilhelmshaven, 3 Nov 1943, the first H2X mission; most Eighth Air Force missions bombed blind that winter (the historian, 19 Nov 08:08Z). `before` is a date as the year plus the month over 12 (1943.75 = 1 October 1943, turn 50)."
+      }
+    ],
+    zones: [
+      {
+        zone: "Arctic coast, North Cape, Kola, Barents and Norwegian Seas, Svalbard, Jan Mayen, north Iceland coast",
+        box: { latS: 66, latN: 81, lonW: -25, lonE: 45 },
+        months: [0.6, 0.55, 0.5, 0.55, 0.6, 0.55, 0.55, 0.6, 0.65, 0.65, 0.65, 0.6],
+        base_m: [150, 800],
+        tops_m: [600, 2e3],
+        confidence: "low"
+      },
+      {
+        zone: "Norwegian Atlantic coast, northern British isles (Orkney, Shetland, Caithness), Faroes and Iceland (box 1 of 2: south of 61N, west of 9E)",
+        box: { latS: 58, latN: 61, lonW: -25, lonE: 9 },
+        months: [0.7, 0.7, 0.65, 0.6, 0.55, 0.5, 0.5, 0.55, 0.6, 0.65, 0.7, 0.7],
+        base_m: [300, 1e3],
+        tops_m: [1500, 3e3],
+        confidence: "low"
+      },
+      {
+        zone: "Norwegian Atlantic coast (box 2 of 2: 61-66N)",
+        box: { latS: 61, latN: 66, lonW: -25, lonE: 14 },
+        months: [0.7, 0.7, 0.65, 0.6, 0.55, 0.5, 0.5, 0.55, 0.6, 0.65, 0.7, 0.7],
+        base_m: [300, 1e3],
+        tops_m: [1500, 3e3],
+        confidence: "low"
+      },
+      {
+        zone: "Fennoscandian interior (box 2 of 2: Oslo, the Oslofjord and Varmland, east of the mountains)",
+        box: { latS: 58, latN: 61, lonW: 9, lonE: 14 },
+        months: [0.7, 0.6, 0.45, 0.45, 0.35, 0.3, 0.3, 0.3, 0.4, 0.55, 0.7, 0.75],
+        base_m: [300, 1200],
+        tops_m: [800, 2500],
+        confidence: "low"
+      },
+      {
+        zone: "Fennoscandian interior, Baltic, Gulf of Finland, Leningrad, Karelia, White Sea (Sweden, Finland, Estonia, Arkhangelsk)",
+        box: { latS: 58, latN: 66, lonW: 14, lonE: 45 },
+        months: [0.7, 0.6, 0.45, 0.45, 0.35, 0.3, 0.3, 0.3, 0.4, 0.55, 0.7, 0.75],
+        base_m: [300, 1200],
+        tops_m: [800, 2500],
+        confidence: "low"
+      },
+      {
+        zone: "Northwest and central Europe (Britain, Ireland, France north of 44N, Low Countries, Germany, Denmark, Poland west of 19E, Czech lands, Austria north of 48N) (box 1 of 2: north of 48N)",
+        box: { latS: 48, latN: 58, lonW: -11, lonE: 19 },
+        months: [0.7, 0.65, 0.6, 0.55, 0.5, 0.45, 0.4, 0.45, 0.5, 0.6, 0.7, 0.75],
+        base_m: [300, 1500],
+        tops_m: [1e3, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Northwest and central Europe (box 2 of 2: France 44-48N)",
+        box: { latS: 44, latN: 48, lonW: -11, lonE: 7 },
+        months: [0.7, 0.65, 0.6, 0.55, 0.5, 0.45, 0.4, 0.45, 0.5, 0.6, 0.7, 0.75],
+        base_m: [300, 1500],
+        tops_m: [1e3, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Northern Alps and Alpine foreland (Swiss plateau, Lake Constance, Tyrol, Salzburg, Carinthia, Upper Styria)",
+        box: { latS: 46.5, latN: 48, lonW: 7, lonE: 15 },
+        months: [0.75, 0.7, 0.65, 0.55, 0.5, 0.45, 0.4, 0.45, 0.5, 0.6, 0.75, 0.8],
+        base_m: [500, 1500],
+        tops_m: [1500, 3500],
+        confidence: "low"
+      },
+      {
+        zone: "Po valley, Danube basin and northern Balkans (Turin, Milan, Venice, Trieste, Graz, Wiener Neustadt, Budapest, Zagreb, Belgrade, Sarajevo, Bucharest, Ploesti, Sofia) (box 1 of 3: Po valley)",
+        box: { latS: 44, latN: 46.5, lonW: 7, lonE: 15 },
+        months: [0.5, 0.45, 0.45, 0.25, 0.2, 0.15, 0.1, 0.1, 0.15, 0.4, 0.55, 0.55],
+        base_m: [200, 1200],
+        tops_m: [1e3, 3700],
+        confidence: "medium"
+      },
+      {
+        zone: "Po valley, Danube basin and northern Balkans (box 2 of 3: Danube basin)",
+        box: { latS: 43.7, latN: 48, lonW: 15, lonE: 29.5 },
+        months: [0.5, 0.45, 0.45, 0.25, 0.2, 0.15, 0.1, 0.1, 0.15, 0.4, 0.55, 0.55],
+        base_m: [200, 1200],
+        tops_m: [1e3, 3700],
+        confidence: "medium"
+      },
+      {
+        zone: "Po valley, Danube basin and northern Balkans (box 3 of 3: Serbia, Bulgaria)",
+        box: { latS: 42, latN: 43.7, lonW: 19, lonE: 29.5 },
+        months: [0.5, 0.45, 0.45, 0.25, 0.2, 0.15, 0.1, 0.1, 0.15, 0.4, 0.55, 0.55],
+        base_m: [200, 1200],
+        tops_m: [1e3, 3700],
+        confidence: "medium"
+      },
+      {
+        zone: "Italy south of 44N, Sicily, Sardinia, Corsica, Malta and the Dalmatian coast south of 43.7N (box 1 of 3: central and north)",
+        box: { latS: 37.5, latN: 44, lonW: 7.5, lonE: 15 },
+        months: [0.35, 0.3, 0.25, 0.2, 0.15, 0.05, 0.05, 0.05, 0.1, 0.15, 0.3, 0.35],
+        base_m: [500, 1500],
+        tops_m: [2e3, 4500],
+        confidence: "medium"
+      },
+      {
+        zone: "Italy south of 44N, Sicily, Sardinia, Corsica, Malta and the Dalmatian coast south of 43.7N (box 2 of 3: south and Dalmatia)",
+        box: { latS: 35.5, latN: 43.7, lonW: 15, lonE: 19 },
+        months: [0.35, 0.3, 0.25, 0.2, 0.15, 0.05, 0.05, 0.05, 0.1, 0.15, 0.3, 0.35],
+        base_m: [500, 1500],
+        tops_m: [2e3, 4500],
+        confidence: "medium"
+      },
+      {
+        zone: "Italy south of 44N, Sicily, Sardinia, Corsica, Malta and the Dalmatian coast south of 43.7N (box 3 of 3: Sicily south, Malta)",
+        box: { latS: 35.5, latN: 37.5, lonW: 11.5, lonE: 15 },
+        months: [0.35, 0.3, 0.25, 0.2, 0.15, 0.05, 0.05, 0.05, 0.1, 0.15, 0.3, 0.35],
+        base_m: [500, 1500],
+        tops_m: [2e3, 4500],
+        confidence: "medium"
+      },
+      {
+        zone: "Atlantic Iberia and the Basque coast (Galicia, Asturias, Cantabria, Leon, Burgos, Navarre, Bayonne)",
+        box: { latS: 42, latN: 44, lonW: -10, lonE: -1 },
+        months: [0.4, 0.35, 0.3, 0.3, 0.25, 0.2, 0.2, 0.2, 0.2, 0.3, 0.35, 0.4],
+        base_m: [200, 600],
+        tops_m: [1e3, 2500],
+        confidence: "low"
+      },
+      {
+        zone: "Iberia (Meseta, Mediterranean coast, Andalusia, Portugal, Gibraltar, Balearics) and southern France south of 44N (Toulouse, Marseille, Toulon, Nice) (box 1 of 2: west)",
+        box: { latS: 36, latN: 42, lonW: -10, lonE: -1 },
+        months: [0.25, 0.25, 0.2, 0.15, 0.1, 0.05, 0.05, 0.05, 0.05, 0.15, 0.25, 0.3],
+        base_m: [600, 1500],
+        tops_m: [2e3, 4500],
+        confidence: "low"
+      },
+      {
+        zone: "Iberia (box 2 of 2: east and south France)",
+        box: { latS: 37.5, latN: 44, lonW: -1, lonE: 7.5 },
+        months: [0.25, 0.25, 0.2, 0.15, 0.1, 0.05, 0.05, 0.05, 0.05, 0.15, 0.25, 0.3],
+        base_m: [600, 1500],
+        tops_m: [2e3, 4500],
+        confidence: "low"
+      },
+      {
+        zone: "Atlantic Morocco and far-western Algeria (Tangier, Rabat, Casablanca, Fez, Oujda, Tlemcen)",
+        box: { latS: 33, latN: 36, lonW: -9.5, lonE: -1 },
+        months: [0.35, 0.3, 0.25, 0.2, 0.1, 0.05, 0.05, 0.05, 0.05, 0.15, 0.25, 0.35],
+        base_m: [500, 1500],
+        tops_m: [2500, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Maghreb Tell coast and Tunisia (Oran, Algiers, Bone, Bizerte, Tunis, Cape Bon, Sfax, Gabes)",
+        box: { latS: 33, latN: 37.5, lonW: -1, lonE: 11.5 },
+        months: [0.35, 0.3, 0.25, 0.2, 0.1, 0.05, 0.05, 0.05, 0.05, 0.15, 0.25, 0.35],
+        base_m: [500, 1500],
+        tops_m: [2500, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Libya-Egypt littoral (Tripolitania, Cyrenaica, Western Desert, Nile Delta, Cairo)",
+        box: { latS: 29, latN: 33.5, lonW: 11.5, lonE: 32 },
+        months: [0.15, 0.15, 0.1, 0.1, 0.05, 0.05, 0, 0, 0.05, 0.05, 0.1, 0.15],
+        base_m: [600, 2e3],
+        tops_m: [2e3, 4500],
+        confidence: "medium"
+      },
+      {
+        zone: "Levant, Suez Canal, Sinai, Mesopotamia, Cyprus and the Iranian plateau south of 36N (winter-rain belt)",
+        box: { latS: 29, latN: 36, lonW: 32, lonE: 63 },
+        months: [0.2, 0.2, 0.2, 0.15, 0.05, 0, 0, 0, 0, 0.05, 0.1, 0.2],
+        base_m: [1e3, 3e3],
+        tops_m: [3e3, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Caucasus and Transcaucasia (Grozny, Mozdok, Sochi, Batumi, Tbilisi, Yerevan, Baku, Trabzon, Kars)",
+        box: { latS: 40, latN: 44, lonW: 37, lonE: 50 },
+        months: [0.4, 0.4, 0.35, 0.25, 0.2, 0.15, 0.1, 0.1, 0.15, 0.2, 0.35, 0.4],
+        base_m: [400, 1500],
+        tops_m: [2e3, 4500],
+        confidence: "low"
+      },
+      {
+        zone: "Anatolian plateau, Turkish Black Sea coast west of 37E, upper Mesopotamia (Aleppo, Mosul), and by estimate north-west Iran and the Caspian south shore (Tabriz, Gilan, Mazandaran, Ashgabat) (box 1 of 2: plateau, upper Mesopotamia, north Iran)",
+        box: { latS: 36, latN: 40, lonW: 30, lonE: 60 },
+        months: [0.3, 0.25, 0.2, 0.15, 0.1, 0.05, 0.05, 0.05, 0.05, 0.1, 0.15, 0.25],
+        base_m: [800, 2e3],
+        tops_m: [2e3, 4500],
+        confidence: "low"
+      },
+      {
+        zone: "Anatolian plateau, Turkish Black Sea coast west of 37E, upper Mesopotamia (box 2 of 2: Black Sea coast west of 37E)",
+        box: { latS: 40, latN: 42, lonW: 30, lonE: 37 },
+        months: [0.3, 0.25, 0.2, 0.15, 0.1, 0.05, 0.05, 0.05, 0.05, 0.1, 0.15, 0.25],
+        base_m: [800, 2e3],
+        tops_m: [2e3, 4500],
+        confidence: "low"
+      },
+      {
+        zone: "Greece, Albania, the Aegean, Crete, the Dodecanese, Istanbul and western Anatolia",
+        box: { latS: 34.5, latN: 42, lonW: 19, lonE: 30 },
+        months: [0.35, 0.35, 0.2, 0.1, 0.05, 0.05, 0.05, 0.05, 0.05, 0.1, 0.2, 0.35],
+        base_m: [600, 1500],
+        tops_m: [2500, 5e3],
+        confidence: "low"
+      },
+      {
+        zone: "Eastern Front South (Galicia, southern Poland, Ukraine, Crimea, Kuban, Don and lower Volga steppe, Saratov, Orenburg, north Caspian) (box 1 of 2: north of 48N)",
+        box: { latS: 48, latN: 52, lonW: 19, lonE: 60 },
+        months: [0.55, 0.5, 0.35, 0.2, 0.15, 0.1, 0.1, 0.1, 0.15, 0.3, 0.55, 0.6],
+        base_m: [200, 1e3],
+        tops_m: [1e3, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Eastern Front South (box 2 of 2: Black Sea and Caspian steppe)",
+        box: { latS: 44, latN: 48, lonW: 29.5, lonE: 60 },
+        months: [0.55, 0.5, 0.35, 0.2, 0.15, 0.1, 0.1, 0.1, 0.15, 0.3, 0.55, 0.6],
+        base_m: [200, 1e3],
+        tops_m: [1e3, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Volga-Urals (Kazan, Kuibyshev, Syzran, Ulyanovsk, Ufa, Perm)",
+        box: { latS: 52, latN: 60, lonW: 45, lonE: 60 },
+        months: [0.5, 0.4, 0.3, 0.25, 0.2, 0.2, 0.2, 0.2, 0.25, 0.45, 0.6, 0.6],
+        base_m: [200, 1e3],
+        tops_m: [1e3, 2500],
+        confidence: "low"
+      },
+      {
+        zone: "Eastern Front North (Baltic states, Belarus, Poland north of 52N east of 19E, East Prussia, Smolensk, Moscow, Gorky)",
+        box: { latS: 52, latN: 58, lonW: 19, lonE: 45 },
+        months: [0.65, 0.55, 0.45, 0.3, 0.25, 0.25, 0.25, 0.25, 0.3, 0.5, 0.7, 0.75],
+        base_m: [200, 1e3],
+        tops_m: [1200, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Arabian Sea monsoon coast (Dhofar-Mahra khareef) and Socotra",
+        box: { latS: 12, latN: 18.5, lonW: 51.5, lonE: 57 },
+        months: [0.05, 0.05, 0.05, 0.05, 0.05, 0.2, 0.5, 0.5, 0.2, 0.05, 0.05, 0.05],
+        base_m: [100, 500],
+        tops_m: [600, 1200],
+        confidence: "low"
+      },
+      {
+        zone: "Sahel, Sudan belt, Eritrean and Yemeni highlands (Dakar, Khartoum, Asmara, Keren, Gondar, Sana'a)",
+        box: { latS: 12, latN: 18.5, lonW: -17.6, lonE: 45 },
+        months: [0.05, 0.05, 0.05, 0.05, 0.1, 0.1, 0.25, 0.3, 0.2, 0.05, 0.05, 0.05],
+        base_m: [1e3, 3500],
+        tops_m: [3e3, 6500],
+        confidence: "low"
+      },
+      {
+        zone: "Ethiopian highlands (Addis Ababa, Dessie, Dire Dawa, Harar, Jimma) - added by the integrator",
+        box: { latS: 5, latN: 12, lonW: 34, lonE: 43 },
+        months: [0.15, 0.2, 0.15, 0.2, 0.2, 0.35, 0.5, 0.45, 0.4, 0.15, 0.1, 0.1],
+        base_m: [2600, 3500],
+        tops_m: [4e3, 6500],
+        confidence: "low"
+      },
+      {
+        zone: "Sahara and Arabian interior (true desert; Persian Gulf, Aden) (box 1 of 3: western Sahara)",
+        box: { latS: 18.5, latN: 33, lonW: -17, lonE: 11.5 },
+        months: [0.05, 0.05, 0.05, 0.05, 0.05, 0, 0, 0, 0, 0, 0.05, 0.05],
+        base_m: [2500, 4500],
+        tops_m: [4e3, 6500],
+        confidence: "medium"
+      },
+      {
+        zone: "Sahara and Arabian interior (box 2 of 3: eastern Sahara and Arabia)",
+        box: { latS: 18.5, latN: 29, lonW: 11.5, lonE: 63 },
+        months: [0.05, 0.05, 0.05, 0.05, 0.05, 0, 0, 0, 0, 0, 0.05, 0.05],
+        base_m: [2500, 4500],
+        tops_m: [4e3, 6500],
+        confidence: "medium"
+      },
+      {
+        zone: "Sahara and Arabian interior (box 3 of 3: south Arabia, Aden)",
+        box: { latS: 12, latN: 18.5, lonW: 45, lonE: 51.5 },
+        months: [0.05, 0.05, 0.05, 0.05, 0.05, 0, 0, 0, 0, 0, 0.05, 0.05],
+        base_m: [2500, 4500],
+        tops_m: [4e3, 6500],
+        confidence: "medium"
+      },
+      {
+        zone: "Northern Kyushu and Shimonoseki strait (Yawata, Kokura, Fukuoka, Omura, Sasebo, Nagasaki, Omuta, Kumamoto)",
+        box: { latS: 32.6, latN: 37, lonW: 129.5, lonE: 131.2 },
+        months: [0.65, 0.65, 0.55, 0.45, 0.5, 0.65, 0.6, 0.6, 0.55, 0.45, 0.65, 0.65],
+        base_m: [500, 1500],
+        tops_m: [2500, 5e3],
+        confidence: "low"
+      },
+      {
+        zone: "Japan Pacific side and inner Japan (Kanto, Tokai, Kansai, Inland Sea, Shikoku, southern Kyushu) (box 1 of 4: southern Kyushu)",
+        box: { latS: 30, latN: 32.6, lonW: 129.5, lonE: 142.5 },
+        months: [0.5, 0.65, 0.5, 0.4, 0.4, 0.6, 0.65, 0.6, 0.6, 0.5, 0.5, 0.45],
+        base_m: [600, 1500],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Japan Pacific side and inner Japan (box 2 of 4: Inland Sea, Kansai, Nagoya)",
+        box: { latS: 32.6, latN: 35.2, lonW: 131.2, lonE: 142.5 },
+        months: [0.5, 0.65, 0.5, 0.4, 0.4, 0.6, 0.65, 0.6, 0.6, 0.5, 0.5, 0.45],
+        base_m: [600, 1500],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Japan Sea side of Japan and South Sakhalin (Hokuriku, San'in, Niigata, Akita, Aomori, Hakodate, Sapporo, Karafuto) (box 1 of 5: San'in and Wakasa)",
+        box: { latS: 35.2, latN: 37, lonW: 131.2, lonE: 136.4 },
+        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
+        base_m: [300, 1e3],
+        tops_m: [1500, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Japan Sea side of Japan and South Sakhalin (box 2 of 5: Hokuriku)",
+        box: { latS: 36, latN: 37, lonW: 136.4, lonE: 137.7 },
+        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
+        base_m: [300, 1e3],
+        tops_m: [1500, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Japan Pacific side and inner Japan (box 3 of 4: Kanto, Gifu)",
+        box: { latS: 35.2, latN: 36, lonW: 136.4, lonE: 142.5 },
+        months: [0.5, 0.65, 0.5, 0.4, 0.4, 0.6, 0.65, 0.6, 0.6, 0.5, 0.5, 0.45],
+        base_m: [600, 1500],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Japan Pacific side and inner Japan (box 4 of 4: north Kanto, Nagano)",
+        box: { latS: 36, latN: 37, lonW: 137.7, lonE: 142.5 },
+        months: [0.5, 0.65, 0.5, 0.4, 0.4, 0.6, 0.65, 0.6, 0.6, 0.5, 0.5, 0.45],
+        base_m: [600, 1500],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Pacific Tohoku (Sendai, Fukushima, Morioka, Kamaishi, Hachinohe, Misawa)",
+        box: { latS: 37, latN: 40.7, lonW: 140.4, lonE: 142.5 },
+        months: [0.55, 0.55, 0.5, 0.45, 0.5, 0.65, 0.7, 0.6, 0.55, 0.45, 0.45, 0.5],
+        base_m: [300, 1500],
+        tops_m: [1e3, 5e3],
+        confidence: "low"
+      },
+      {
+        zone: "Eastern Hokkaido and Kunashiri (Obihiro, Kushiro, Nemuro, Abashiri)",
+        box: { latS: 41.5, latN: 44.6, lonW: 142.5, lonE: 146 },
+        months: [0.45, 0.45, 0.45, 0.45, 0.55, 0.7, 0.7, 0.65, 0.5, 0.4, 0.4, 0.45],
+        base_m: [150, 1e3],
+        tops_m: [600, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Japan Sea side of Japan and South Sakhalin (box 3 of 5: Niigata to Akita)",
+        box: { latS: 37, latN: 40.7, lonW: 136.7, lonE: 140.4 },
+        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
+        base_m: [300, 1e3],
+        tops_m: [1500, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Japan Sea side of Japan and South Sakhalin (box 4 of 5: Aomori, Hokkaido west, Sakhalin west)",
+        box: { latS: 40.7, latN: 50, lonW: 136.7, lonE: 142.5 },
+        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
+        base_m: [300, 1e3],
+        tops_m: [1500, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Japan Sea side of Japan and South Sakhalin (box 5 of 5: Sakhalin east)",
+        box: { latS: 44.6, latN: 50, lonW: 142.5, lonE: 145 },
+        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
+        base_m: [300, 1e3],
+        tops_m: [1500, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Kurils, Kamchatka and Sea of Okhotsk (Paramushiro, Shimushu, Matsuwa, Etorofu, Petropavlovsk)",
+        box: { latS: 44.6, latN: 60, lonW: 145, lonE: 165 },
+        months: [0.7, 0.7, 0.65, 0.7, 0.75, 0.8, 0.8, 0.7, 0.6, 0.65, 0.7, 0.7],
+        base_m: [150, 600],
+        tops_m: [700, 3700],
+        confidence: "low"
+      },
+      {
+        zone: "Aleutians, Bering Sea and Alaska Peninsula (Attu, Kiska, Amchitka, Adak, Dutch Harbor, Cold Bay, Kodiak) (box 1 of 2: west of 180)",
+        box: { latS: 50, latN: 62, lonW: 165, lonE: 180 },
+        months: [0.75, 0.75, 0.75, 0.7, 0.8, 0.85, 0.8, 0.85, 0.8, 0.75, 0.75, 0.75],
+        base_m: [150, 600],
+        tops_m: [600, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Aleutians, Bering Sea and Alaska Peninsula (box 2 of 2: east of 180)",
+        box: { latS: 50, latN: 62, lonW: -180, lonE: -150 },
+        months: [0.75, 0.75, 0.75, 0.7, 0.8, 0.85, 0.8, 0.85, 0.8, 0.75, 0.75, 0.75],
+        base_m: [150, 600],
+        tops_m: [600, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Korea, Manchuria, North China, Mongolia and the Amur (dry continental winter) (box 1 of 2: north of 37N)",
+        box: { latS: 37, latN: 53.6, lonW: 100, lonE: 136.7 },
+        months: [0.25, 0.25, 0.3, 0.3, 0.35, 0.4, 0.55, 0.45, 0.3, 0.25, 0.3, 0.25],
+        base_m: [800, 2e3],
+        tops_m: [2500, 5e3],
+        confidence: "low"
+      },
+      {
+        zone: "Korea, Manchuria, North China, Mongolia and the Amur (box 2 of 2: Korea south, North China)",
+        box: { latS: 34, latN: 37, lonW: 100, lonE: 129.5 },
+        months: [0.25, 0.25, 0.3, 0.3, 0.35, 0.4, 0.55, 0.45, 0.3, 0.25, 0.3, 0.25],
+        base_m: [800, 2e3],
+        tops_m: [2500, 5e3],
+        confidence: "low"
+      },
+      {
+        zone: "Lower Yangtze, east-central China, Jeju and the East China Sea (Shanghai, Nanking, Hankow, Changsha, Hangchow, Foochow)",
+        box: { latS: 26, latN: 34, lonW: 110, lonE: 127 },
+        months: [0.55, 0.55, 0.55, 0.5, 0.5, 0.55, 0.4, 0.3, 0.4, 0.4, 0.45, 0.45],
+        base_m: [500, 1500],
+        tops_m: [2500, 5e3],
+        confidence: "low"
+      },
+      {
+        zone: "Sichuan Basin and Guizhou (Chongqing, Chengdu B-29 bases, Guiyang, Zhaotong)",
+        box: { latS: 26, latN: 34, lonW: 102, lonE: 110 },
+        months: [0.85, 0.8, 0.7, 0.6, 0.55, 0.6, 0.45, 0.4, 0.55, 0.75, 0.8, 0.85],
+        base_m: [400, 1500],
+        tops_m: [1500, 3500],
+        confidence: "medium",
+        seasons: [
+          {
+            months: [4, 5, 6, 7, 8],
+            base_m: [600, 1500],
+            tops_m: [3e3, 6e3],
+            _why: "summer convective cloud; the winter fog and stratus hid Chungking (the historian, M)"
+          }
+        ]
+      },
+      {
+        zone: "North Formosa and the Pescadores north of 24N (Kiirun, Taihoku, Shinchiku)",
+        box: { latS: 24, latN: 26, lonW: 119.5, lonE: 122.5 },
+        months: [0.7, 0.75, 0.75, 0.5, 0.5, 0.45, 0.3, 0.35, 0.4, 0.65, 0.7, 0.7],
+        base_m: [400, 1200],
+        tops_m: [1500, 3e3],
+        confidence: "low"
+      },
+      {
+        zone: "South and central Formosa south of 24N (Kagi, Tainan, Takao, Okayama, Heito)",
+        box: { latS: 21.5, latN: 24, lonW: 119.5, lonE: 122.5 },
+        months: [0.3, 0.35, 0.35, 0.5, 0.5, 0.45, 0.3, 0.35, 0.4, 0.25, 0.3, 0.3],
+        base_m: [400, 1200],
+        tops_m: [1500, 3e3],
+        confidence: "low"
+      },
+      {
+        zone: "Ryukyus and Sakishima (Okinawa, Ie Shima, Kerama, Amami, Miyako, Ishigaki, Daito) - added by the integrator (box 1 of 2: Okinawa, Amami, Daito)",
+        box: { latS: 22, latN: 30, lonW: 127, lonE: 134 },
+        months: [0.6, 0.6, 0.6, 0.55, 0.55, 0.5, 0.35, 0.35, 0.4, 0.4, 0.5, 0.55],
+        base_m: [500, 1200],
+        tops_m: [1500, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Ryukyus and Sakishima (box 2 of 2: Sakishima)",
+        box: { latS: 22, latN: 26, lonW: 122.5, lonE: 127 },
+        months: [0.6, 0.6, 0.6, 0.55, 0.55, 0.5, 0.35, 0.35, 0.4, 0.4, 0.5, 0.55],
+        base_m: [500, 1200],
+        tops_m: [1500, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Bonin and Volcano Islands (Chichi Jima, Haha Jima, Iwo Jima) - added by the integrator",
+        box: { latS: 22, latN: 30, lonW: 134, lonE: 145 },
+        months: [0.5, 0.45, 0.45, 0.5, 0.55, 0.4, 0.3, 0.35, 0.35, 0.4, 0.45, 0.5],
+        base_m: [500, 1200],
+        tops_m: [1500, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Central Burma Dry Zone and upper Chindwin (Mandalay, Meiktila, Magwe, Shwebo, Kalewa)",
+        box: { latS: 19.5, latN: 24, lonW: 94, lonE: 96.5 },
+        months: [0.05, 0.05, 0.05, 0.1, 0.2, 0.35, 0.4, 0.4, 0.35, 0.25, 0.1, 0.05],
+        base_m: [900, 1500],
+        tops_m: [3e3, 5e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Assam valley, North Burma hills and the Hump (Chabua, Dinjan, Imphal, Kohima, Myitkyina, Bhamo, Tengchong)",
+        box: { latS: 24, latN: 28.5, lonW: 89.5, lonE: 99 },
+        months: [0.15, 0.2, 0.3, 0.4, 0.6, 0.8, 0.85, 0.85, 0.75, 0.45, 0.2, 0.15],
+        base_m: [300, 1200],
+        tops_m: [4e3, 9e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Yunnan plateau and the eastern Hump (Kunming, Yunnanyi, Paoshan, Mengtze, Lijiang, Simao) (box 1 of 2: west and north)",
+        box: { latS: 22, latN: 28.5, lonW: 99, lonE: 102 },
+        months: [0.15, 0.15, 0.15, 0.2, 0.35, 0.55, 0.6, 0.55, 0.55, 0.45, 0.25, 0.2],
+        base_m: [2300, 3e3],
+        tops_m: [4e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Yunnan plateau and the eastern Hump (box 2 of 2: Kunming, Mengtze)",
+        box: { latS: 23, latN: 26, lonW: 102, lonE: 104.5 },
+        months: [0.15, 0.15, 0.15, 0.2, 0.35, 0.55, 0.6, 0.55, 0.55, 0.45, 0.25, 0.2],
+        base_m: [2300, 3e3],
+        tops_m: [4e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Bay of Bengal monsoon coasts (Calcutta, Kharagpur B-29 bases, Dacca, Chittagong, Arakan, Rangoon, Tenasserim, Shan west, Andamans, Nicobars) (box 1 of 3: Bengal, Arakan, Andamans)",
+        box: { latS: 6.5, latN: 24, lonW: 86, lonE: 94 },
+        months: [0.1, 0.05, 0.1, 0.15, 0.35, 0.65, 0.7, 0.7, 0.6, 0.4, 0.15, 0.1],
+        base_m: [300, 900],
+        tops_m: [2500, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Bay of Bengal monsoon coasts (box 2 of 3: Lower Burma, Tenasserim)",
+        box: { latS: 6.5, latN: 19.5, lonW: 94, lonE: 98.8 },
+        months: [0.1, 0.05, 0.1, 0.15, 0.35, 0.65, 0.7, 0.7, 0.6, 0.4, 0.15, 0.1],
+        base_m: [300, 900],
+        tops_m: [2500, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Bay of Bengal monsoon coasts (box 3 of 3: Shan west, Lashio)",
+        box: { latS: 19.5, latN: 24, lonW: 96.5, lonE: 99 },
+        months: [0.1, 0.05, 0.1, 0.15, 0.35, 0.65, 0.7, 0.7, 0.6, 0.4, 0.15, 0.1],
+        base_m: [300, 900],
+        tops_m: [2500, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Tonkin and northern Indochina (crachin): Hanoi, Haiphong, Lang Son, Nanning, Luang Prabang",
+        box: { latS: 19.5, latN: 23, lonW: 102, lonE: 108.5 },
+        months: [0.65, 0.75, 0.75, 0.6, 0.35, 0.45, 0.4, 0.45, 0.4, 0.35, 0.35, 0.4],
+        base_m: [150, 800],
+        tops_m: [1500, 3e3],
+        confidence: "medium",
+        seasons: [
+          {
+            months: [4, 5, 6, 7, 8, 9],
+            base_m: [400, 1e3],
+            tops_m: [4e3, 8e3],
+            _why: "summer monsoon cloud is towering, not crachin (the historian, M)"
+          }
+        ]
+      },
+      {
+        zone: "South China coast, Guangxi and Hainan (Hong Kong, Canton, Swatow, Amoy, Kweilin, Liuchow) (box 1 of 2: north of 23N)",
+        box: { latS: 23, latN: 26, lonW: 104.5, lonE: 119.5 },
+        months: [0.4, 0.55, 0.6, 0.55, 0.5, 0.5, 0.35, 0.35, 0.35, 0.3, 0.3, 0.35],
+        base_m: [400, 1e3],
+        tops_m: [1500, 3e3],
+        confidence: "low"
+      },
+      {
+        zone: "South China coast, Guangxi and Hainan (box 2 of 2: coast and Hainan)",
+        box: { latS: 18, latN: 23, lonW: 108.5, lonE: 117 },
+        months: [0.4, 0.55, 0.6, 0.55, 0.5, 0.5, 0.35, 0.35, 0.35, 0.3, 0.3, 0.35],
+        base_m: [400, 1e3],
+        tops_m: [1500, 3e3],
+        confidence: "low"
+      },
+      {
+        zone: "Annam coast of central Vietnam (Hue, Tourane, Qui Nhon, Nha Trang, Cam Ranh Bay)",
+        box: { latS: 10.5, latN: 17.5, lonW: 107.5, lonE: 110 },
+        months: [0.45, 0.4, 0.35, 0.25, 0.2, 0.2, 0.2, 0.25, 0.35, 0.5, 0.55, 0.55],
+        base_m: [300, 900],
+        tops_m: [1500, 3500],
+        confidence: "low"
+      },
+      {
+        zone: "Thailand, Cambodia, Laos, the Shan States east of 99E and Cochinchina (Bangkok, Chiang Mai, Phnom Penh, Vientiane, Saigon) (box 1 of 2: south of 19.5N)",
+        box: { latS: 7.5, latN: 19.5, lonW: 98.8, lonE: 107.5 },
+        months: [0.2, 0.15, 0.1, 0.15, 0.3, 0.45, 0.45, 0.55, 0.55, 0.45, 0.2, 0.15],
+        base_m: [400, 900],
+        tops_m: [2500, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Thailand, Cambodia, Laos, the Shan States east of 99E and Cochinchina (box 2 of 2: north Thailand, Kengtung)",
+        box: { latS: 19.5, latN: 22, lonW: 99, lonE: 102 },
+        months: [0.2, 0.15, 0.1, 0.15, 0.3, 0.45, 0.45, 0.55, 0.55, 0.45, 0.2, 0.15],
+        base_m: [400, 900],
+        tops_m: [2500, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "India west coast (Konkan, Goa, Malabar: Bombay, Goa, Mangalore, Cochin)",
+        box: { latS: 8, latN: 21, lonW: 66, lonE: 77.2 },
+        months: [0.05, 0.05, 0.05, 0.05, 0.15, 0.65, 0.8, 0.75, 0.55, 0.25, 0.1, 0.05],
+        base_m: [300, 900],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Ceylon and south-east India (Colombo, Trincomalee, Madras, Bangalore, Madurai)",
+        box: { latS: 5.5, latN: 14, lonW: 77.2, lonE: 86 },
+        months: [0.15, 0.1, 0.1, 0.2, 0.4, 0.4, 0.35, 0.35, 0.35, 0.45, 0.45, 0.3],
+        base_m: [500, 900],
+        tops_m: [2500, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Indian interior and northwest (Deccan, central India, Ganges plain, Sind: Delhi, Nagpur, Hyderabad, Karachi, Patna, Vizagapatam) (box 1 of 3: north and west)",
+        box: { latS: 21, latN: 30, lonW: 66, lonE: 86 },
+        months: [0.05, 0.05, 0.05, 0.05, 0.1, 0.35, 0.55, 0.55, 0.4, 0.15, 0.05, 0.05],
+        base_m: [600, 1200],
+        tops_m: [3e3, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Indian interior and northwest (box 2 of 3: north Bengal, Bihar north)",
+        box: { latS: 24, latN: 30, lonW: 86, lonE: 89.5 },
+        months: [0.05, 0.05, 0.05, 0.05, 0.1, 0.35, 0.55, 0.55, 0.4, 0.15, 0.05, 0.05],
+        base_m: [600, 1200],
+        tops_m: [3e3, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Indian interior and northwest (box 3 of 3: Deccan east)",
+        box: { latS: 14, latN: 21, lonW: 77.2, lonE: 86 },
+        months: [0.05, 0.05, 0.05, 0.05, 0.1, 0.35, 0.55, 0.55, 0.4, 0.15, 0.05, 0.05],
+        base_m: [600, 1200],
+        tops_m: [3e3, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Philippines north of 6.5N (Luzon, Clark Field, Manila, Visayas, Leyte, northern Mindanao)",
+        box: { latS: 6.5, latN: 21, lonW: 117, lonE: 127 },
+        months: [0.25, 0.2, 0.15, 0.1, 0.25, 0.4, 0.45, 0.55, 0.5, 0.45, 0.35, 0.3],
+        base_m: [450, 900],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Equatorial Indies (Malaya, Singapore, Sumatra, Borneo, Celebes, Moluccas, southern Mindanao and Sulu) (box 1 of 2: equatorial belt)",
+        box: { latS: -6, latN: 6.5, lonW: 95, lonE: 130 },
+        months: [0.35, 0.3, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.4, 0.45, 0.5, 0.55],
+        base_m: [300, 900],
+        tops_m: [2500, 5e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Equatorial Indies (box 2 of 2: Kelantan, Songkhla, north Borneo)",
+        box: { latS: 6.5, latN: 7.5, lonW: 98.8, lonE: 117 },
+        months: [0.35, 0.3, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.4, 0.45, 0.5, 0.55],
+        base_m: [300, 900],
+        tops_m: [2500, 5e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Java, the Lesser Sundas and Timor (Batavia, Surabaya, Bali, Koepang, Dili)",
+        box: { latS: -11, latN: -6, lonW: 105, lonE: 130 },
+        months: [0.4, 0.4, 0.35, 0.25, 0.2, 0.2, 0.15, 0.1, 0.1, 0.15, 0.25, 0.35],
+        base_m: [450, 900],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Northern Australia (Darwin, Arnhem Land, Kimberley, Cape York, Cairns, Townsville)",
+        box: { latS: -20, latN: -11, lonW: 120, lonE: 154 },
+        months: [0.55, 0.55, 0.45, 0.25, 0.15, 0.1, 0.05, 0.05, 0.05, 0.1, 0.25, 0.45],
+        base_m: [450, 900],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "New Guinea, the Bismarcks and the Solomons (Port Moresby, Lae, Wewak, Hollandia, Biak, Rabaul, Guadalcanal, Bougainville)",
+        box: { latS: -11, latN: 0, lonW: 130, lonE: 163 },
+        months: [0.5, 0.5, 0.5, 0.45, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.45, 0.5],
+        base_m: [600, 900],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Micronesia trade-wind belt (Marianas, Carolines, Palau, Marshalls, Gilberts, Wake, Nauru) (box 1 of 2: north of the equator)",
+        box: { latS: 0, latN: 22, lonW: 130, lonE: 180 },
+        months: [0.25, 0.25, 0.2, 0.15, 0.15, 0.2, 0.35, 0.45, 0.45, 0.35, 0.25, 0.25],
+        base_m: [500, 700],
+        tops_m: [1800, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Micronesia trade-wind belt (box 2 of 2: Nauru, Ocean Island)",
+        box: { latS: -2, latN: 0, lonW: 163, lonE: 180 },
+        months: [0.25, 0.25, 0.2, 0.15, 0.15, 0.2, 0.35, 0.45, 0.45, 0.35, 0.25, 0.25],
+        base_m: [500, 700],
+        tops_m: [1800, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "South-west Pacific islands and eastern Coral Sea (New Hebrides, New Caledonia, Santa Cruz, Fiji, Ellice) (box 1 of 2: south of 11S)",
+        box: { latS: -23, latN: -11, lonW: 154, lonE: 180 },
+        months: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.25, 0.25, 0.25, 0.25],
+        base_m: [500, 900],
+        tops_m: [2e3, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "South-west Pacific islands and eastern Coral Sea (box 2 of 2: Santa Cruz, Ellice)",
+        box: { latS: -11, latN: -2, lonW: 163, lonE: 180 },
+        months: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.25, 0.25, 0.25, 0.25],
+        base_m: [500, 900],
+        tops_m: [2e3, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Hawaii, Midway and Johnston (subtropical North Pacific)",
+        box: { latS: 16, latN: 30, lonW: -180, lonE: -154 },
+        months: [0.3, 0.3, 0.3, 0.25, 0.2, 0.2, 0.2, 0.2, 0.2, 0.25, 0.3, 0.3],
+        base_m: [450, 1100],
+        tops_m: [1500, 2500],
+        confidence: "medium"
+      },
+      {
+        zone: "Pacific islands east of the dateline (Samoa, Tonga, eastern Fiji, Canton, Palmyra, Christmas Island)",
+        box: { latS: -23, latN: 16, lonW: -180, lonE: -155 },
+        months: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.25, 0.25, 0.25, 0.25],
+        base_m: [500, 900],
+        tops_m: [2e3, 4e3],
+        confidence: "low"
+      },
+      {
+        zone: "Temperate and arid southern Australia (Perth, Adelaide, Melbourne, Sydney, Brisbane, Tasmania)",
+        box: { latS: -44, latN: -20, lonW: 112, lonE: 154 },
+        months: [0.2, 0.2, 0.25, 0.3, 0.4, 0.4, 0.4, 0.4, 0.35, 0.35, 0.3, 0.25],
+        base_m: [600, 1200],
+        tops_m: [1800, 3e3],
+        confidence: "low"
+      },
+      {
+        zone: "Northeastern United States, Great Lakes and eastern Canada (New York, Washington, Chicago, Montreal, Halifax, Gander)",
+        box: { latS: 38, latN: 52, lonW: -95, lonE: -52 },
+        months: [0.5, 0.5, 0.45, 0.4, 0.35, 0.3, 0.25, 0.25, 0.25, 0.3, 0.45, 0.5],
+        base_m: [400, 1200],
+        tops_m: [1500, 3500],
+        confidence: "medium"
+      },
+      {
+        zone: "Southeastern United States and Gulf coast north of 27N (Norfolk, Atlanta, Jacksonville, New Orleans, Houston)",
+        box: { latS: 27, latN: 38, lonW: -100, lonE: -75 },
+        months: [0.4, 0.4, 0.35, 0.25, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.3, 0.35],
+        base_m: [400, 1200],
+        tops_m: [1500, 3500],
+        confidence: "medium"
+      },
+      {
+        zone: "Central America and the Panama Canal",
+        box: { latS: 7, latN: 17, lonW: -92, lonE: -77 },
+        months: [0.15, 0.1, 0.1, 0.15, 0.3, 0.4, 0.4, 0.4, 0.45, 0.5, 0.45, 0.3],
+        base_m: [450, 900],
+        tops_m: [3e3, 6e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Caribbean (Antilles, Bahamas, south Florida, Venezuelan and Colombian coast, Trinidad) (box 1 of 2: north of 17N)",
+        box: { latS: 17, latN: 27, lonW: -85, lonE: -59 },
+        months: [0.15, 0.15, 0.15, 0.2, 0.35, 0.3, 0.25, 0.25, 0.3, 0.3, 0.25, 0.15],
+        base_m: [500, 900],
+        tops_m: [1800, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Caribbean (box 2 of 2: south of 17N)",
+        box: { latS: 10, latN: 17, lonW: -77, lonE: -59 },
+        months: [0.15, 0.15, 0.15, 0.2, 0.35, 0.3, 0.25, 0.25, 0.3, 0.3, 0.25, 0.15],
+        base_m: [500, 900],
+        tops_m: [1800, 3e3],
+        confidence: "medium"
+      },
+      {
+        zone: "Pacific coast of North America (San Diego, Los Angeles, San Francisco, Oregon, Seattle, Vancouver)",
+        box: { latS: 32, latN: 42, lonW: -126, lonE: -117.05 },
+        months: [0.5, 0.45, 0.4, 0.3, 0.3, 0.3, 0.25, 0.25, 0.2, 0.3, 0.45, 0.5],
+        base_m: [400, 1200],
+        tops_m: [2e3, 4500],
+        confidence: "medium",
+        seasons: [
+          {
+            months: [4, 5, 6, 7, 8],
+            base_m: [150, 500],
+            tops_m: [400, 1200],
+            _why: "the summer marine layer (the historian, M)"
+          }
+        ]
+      },
+      {
+        zone: "Pacific coast of North America (box 3 of 3: Oregon, Puget Sound and Vancouver, west of the Cascades)",
+        box: { latS: 42, latN: 50, lonW: -126, lonE: -121 },
+        months: [0.5, 0.45, 0.4, 0.3, 0.3, 0.3, 0.25, 0.25, 0.2, 0.3, 0.45, 0.5],
+        base_m: [400, 1200],
+        tops_m: [2e3, 4500],
+        confidence: "medium",
+        seasons: [
+          {
+            months: [4, 5, 6, 7, 8],
+            base_m: [150, 500],
+            tops_m: [400, 1200],
+            _why: "the summer marine layer (the historian, M)"
+          }
+        ]
+      },
+      {
+        zone: "Pacific coast of North America (box 2 of 3: San Diego and its back country)",
+        box: { latS: 32, latN: 34.5, lonW: -117.05, lonE: -116.4 },
+        months: [0.5, 0.45, 0.4, 0.3, 0.3, 0.3, 0.25, 0.25, 0.2, 0.3, 0.45, 0.5],
+        base_m: [400, 1200],
+        tops_m: [2e3, 4500],
+        confidence: "medium",
+        seasons: [
+          {
+            months: [4, 5, 6, 7, 8],
+            base_m: [150, 500],
+            tops_m: [400, 1200],
+            _why: "the summer marine layer (the historian, M)"
+          }
+        ]
+      },
+      {
+        zone: "Pacific coast of Peru and northern Chile (stratocumulus deck) (box 1 of 4: north coast, Trujillo, Chiclayo)",
+        box: { latS: -10, latN: -4, lonW: -82, lonE: -78.3 },
+        months: [0.4, 0.35, 0.3, 0.35, 0.55, 0.8, 0.85, 0.85, 0.8, 0.7, 0.6, 0.5],
+        base_m: [300, 700],
+        tops_m: [800, 1300],
+        confidence: "medium"
+      },
+      {
+        zone: "Pacific coast of Peru and northern Chile (box 2 of 4: Lima, Callao, Pisco)",
+        box: { latS: -15, latN: -10, lonW: -82, lonE: -76 },
+        months: [0.4, 0.35, 0.3, 0.35, 0.55, 0.8, 0.85, 0.85, 0.8, 0.7, 0.6, 0.5],
+        base_m: [300, 700],
+        tops_m: [800, 1300],
+        confidence: "medium"
+      },
+      {
+        zone: "Pacific coast of Peru and northern Chile (box 3 of 4: south coast below Arequipa)",
+        box: { latS: -18, latN: -15, lonW: -82, lonE: -72.5 },
+        months: [0.4, 0.35, 0.3, 0.35, 0.55, 0.8, 0.85, 0.85, 0.8, 0.7, 0.6, 0.5],
+        base_m: [300, 700],
+        tops_m: [800, 1300],
+        confidence: "medium"
+      },
+      {
+        zone: "Pacific coast of Peru and northern Chile (box 4 of 4: Arica to Coquimbo)",
+        box: { latS: -30, latN: -18, lonW: -82, lonE: -69 },
+        months: [0.4, 0.35, 0.3, 0.35, 0.55, 0.8, 0.85, 0.85, 0.8, 0.7, 0.6, 0.5],
+        base_m: [300, 700],
+        tops_m: [800, 1300],
+        confidence: "medium"
+      },
+      {
+        zone: "Amazon basin and tropical interior of South America (box 1 of 4: north of 4S)",
+        box: { latS: -4, latN: 7, lonW: -80, lonE: -45 },
+        months: [0.5, 0.55, 0.55, 0.5, 0.4, 0.3, 0.25, 0.25, 0.35, 0.35, 0.4, 0.5],
+        base_m: [600, 1e3],
+        tops_m: [3e3, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Amazon basin and tropical interior of South America (box 2 of 4: Brazil and Bolivia south of 4S)",
+        box: { latS: -15, latN: -4, lonW: -70, lonE: -45 },
+        months: [0.5, 0.55, 0.55, 0.5, 0.4, 0.3, 0.25, 0.25, 0.35, 0.35, 0.4, 0.5],
+        base_m: [600, 1e3],
+        tops_m: [3e3, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Amazon basin and tropical interior of South America (box 3 of 4: Peruvian Amazon, Loreto, Ucayali)",
+        box: { latS: -10, latN: -4, lonW: -78.3, lonE: -70 },
+        months: [0.5, 0.55, 0.55, 0.5, 0.4, 0.3, 0.25, 0.25, 0.35, 0.35, 0.4, 0.5],
+        base_m: [600, 1e3],
+        tops_m: [3e3, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Amazon basin and tropical interior of South America (box 4 of 4: south-east Peru, Cuzco, Madre de Dios)",
+        box: { latS: -15, latN: -10, lonW: -76, lonE: -70 },
+        months: [0.5, 0.55, 0.55, 0.5, 0.4, 0.3, 0.25, 0.25, 0.35, 0.35, 0.4, 0.5],
+        base_m: [600, 1e3],
+        tops_m: [3e3, 6e3],
+        confidence: "low"
+      },
+      {
+        zone: "Brazil's northeast coast (Natal, Recife, Fortaleza, Salvador)",
+        box: { latS: -15, latN: 0, lonW: -45, lonE: -34 },
+        months: [0.15, 0.15, 0.25, 0.3, 0.4, 0.4, 0.4, 0.4, 0.2, 0.15, 0.1, 0.1],
+        base_m: [500, 900],
+        tops_m: [2e3, 3e3],
+        confidence: "low"
+      },
+      {
+        zone: "Temperate south-east South America (Buenos Aires, Montevideo, Rio de Janeiro, Sao Paulo, Porto Alegre)",
+        box: { latS: -42, latN: -15, lonW: -66, lonE: -38 },
+        months: [0.2, 0.2, 0.25, 0.25, 0.35, 0.45, 0.4, 0.35, 0.35, 0.3, 0.25, 0.25],
+        base_m: [400, 1e3],
+        tops_m: [1500, 3e3],
+        confidence: "low"
+      }
+    ]
+  };
+
+  // ../../src/battle/air/sky.ts
+  function skyWord(cover3) {
+    const eighths = Math.round(Math.max(0, Math.min(1, cover3)) * 8);
+    return eighths === 0 ? "clear" : eighths <= 2 ? "fair" : eighths <= 4 ? "scattered" : eighths <= 7 ? "broken" : "overcast";
+  }
+  var CUMULUS_MOST = 0.55;
+  var DECK_LEAST = 0.6;
+  function coverOf(kind, chance, u) {
+    const v = Math.max(0, Math.min(1, u));
+    const r24 = (x) => Math.round(x * 100) / 100;
+    if (kind === "deck") return r24(DECK_LEAST + (1 - DECK_LEAST) * Math.pow(v, 0.7));
+    const lean = Math.max(0.8, Math.min(2, 2 - 1.8 * chance));
+    return r24(CUMULUS_MOST * Math.pow(v, lean));
+  }
+  var ZONES = air_cloud_default.zones;
+  var FALLBACK = air_cloud_default.fallback;
+  var ADJUST = air_cloud_default.adjust;
+  var CLOUD_THICK = 300;
+  var KX3 = Math.cos(50 * Math.PI / 180);
+  function latLonOf(x, y) {
+    const lat = 71.4 - y / 40;
+    const lon = -11 + x / (KX3 * 40);
+    return [lat, ((lon + 180) % 360 + 360) % 360 - 180];
+  }
+  var inBox = (lat, lon, b) => lat >= b.latS && lat <= b.latN && (b.lonW <= b.lonE ? lon >= b.lonW && lon <= b.lonE : lon >= b.lonW || lon <= b.lonE);
+  function cloudZone(lat, lon) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    return ZONES.find((z) => inBox(lat, lon, z.box)) ?? null;
+  }
+  function fraction(s) {
+    let h = hashString(s);
+    h ^= h >>> 16;
+    h = Math.imul(h, 2246822507);
+    h ^= h >>> 13;
+    h = Math.imul(h, 3266489909);
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  }
+  function deckChance(z, when) {
+    const row2 = z ?? FALLBACK;
+    let p = row2.months[(when.month % 12 + 12) % 12];
+    if (z) {
+      for (const a of ADJUST) if (z.zone.startsWith(a.zone) && (a.before === void 0 || when.year + (when.month % 12 + 12) % 12 / 12 < a.before - 1e-9)) p += a.add;
+    }
+    return Math.max(0, Math.min(1, Math.round(p * 100) / 100));
+  }
+  function cloudOf(x, y, when, seed, weather2) {
+    const q = (v) => Math.round(v * 100) / 100;
+    const [lat, lon] = latLonOf(x, y).map(q);
+    const z = cloudZone(lat, lon);
+    const row2 = z ?? FALLBACK;
+    const chance = deckChance(z, when);
+    const month3 = (when.month % 12 + 12) % 12;
+    const h = (z?.seasons ?? []).find((s) => s.months.includes(month3)) ?? row2;
+    const baseRange = [h.base_m[0], h.base_m[1]];
+    const topsRange = [h.tops_m[0], h.tops_m[1]];
+    const at4 = (r, u) => Math.round((r[0] + u * (r[1] - r[0])) / 10) * 10;
+    const base = at4(baseRange, fraction(`airsky:base:${seed}`));
+    const top = Math.max(at4(topsRange, fraction(`airsky:top:${seed}`)), base + CLOUD_THICK);
+    const kind = weather2 ? weather2 === "clear" ? "cumulus" : "deck" : fraction(`airsky:${seed}`) < chance ? "deck" : "cumulus";
+    const cover3 = coverOf(kind, chance, fraction(`airsky:cover:${seed}`));
+    return {
+      kind,
+      base,
+      top,
+      baseRange,
+      topsRange,
+      chance,
+      zone: z ? z.zone : "elsewhere",
+      cover: cover3,
+      sky: skyWord(cover3),
+      ...weather2 ? { weather: weather2 } : {}
+    };
+  }
+
   // ../../src/campaign/weather.ts
   var WEATHER = weather_default;
   var SKIES = ["clear", "cloud", "closed"];
@@ -42469,8 +43795,14 @@
     const index = new Map(WEATHER.zones.map((z, i) => [z.key, i]));
     const regions = new Int16Array(g2.regions.length).fill(-1);
     for (const r of g2.regions) {
-      const who = r.first ?? r.owner, world = beyondEurope(r);
-      const c = WEATHER.lands.find((l) => l.world === world && l.nats.includes(who) && within(r.x, l.x) && within(r.y, l.y));
+      let c;
+      if (shoreOf(r) === 2) {
+        const [lat, lon] = latLonOf(r.x, r.y);
+        c = WEATHER.lands.find((l) => l.far && within(lat, l.lat) && within(lon, l.lon));
+      } else {
+        const who = r.first ?? r.owner, world = beyondEurope(r);
+        c = WEATHER.lands.find((l) => !l.far && l.world === world && l.nats.includes(who) && within(r.x, l.x) && within(r.y, l.y));
+      }
       if (c) regions[r.id] = index.get(c.zone) ?? -1;
     }
     const seas = new Int16Array(g2.seas.length).fill(-1);
@@ -42607,7 +43939,8 @@
     lines2.push({ sky: "clear", text: closed.length || cloud.length ? "Clear sky everywhere else you fly." : "Clear sky everywhere you fly.", forecast: [] });
     const told2 = g2.flags["wx:tip"];
     const tip = closed.length && nat === g2.human && (!told2 || told2 === g2.turn) ? WEATHER.words.tip : null;
-    return { lines: lines2, rows, open: closed.length > 0, report: groundedReport(g2, nat), tip };
+    const far = farOn(g2);
+    return { lines: lines2, rows: rows.filter((r) => far || !WEATHER.zones[r.zone].far), open: closed.length > 0, report: groundedReport(g2, nat), tip };
   }
   function weatherMonth(g2) {
     if (!weatherOn(g2)) return;
@@ -43510,8 +44843,8 @@
     const n = g2.nations[r.owner];
     if (!n || !n.alive) return 0;
     const row2 = farGuardRow(g2, r), size = townSize(g2, r);
-    const full = row2 ? farGuard(r) === 0 ? 0 : estAt(row2.named?.[r.name] ?? (size === "village" ? 0 : row2[size]), g2.turn) ?? 0 : Math.min(SIEGE.guard[size], SIEGE.guardShare * Math.max(n.armyPeak, armySize(g2, n.id))) * farGuard(r);
-    const left = full * (1 - clamp((g2.flags[`guard:${r.id}`] ?? 0) / 100, 0, 1));
+    const full2 = row2 ? farGuard(r) === 0 ? 0 : estAt(row2.named?.[r.name] ?? (size === "village" ? 0 : row2[size]), g2.turn) ?? 0 : Math.min(SIEGE.guard[size], SIEGE.guardShare * Math.max(n.armyPeak, armySize(g2, n.id))) * farGuard(r);
+    const left = full2 * (1 - clamp((g2.flags[`guard:${r.id}`] ?? 0) / 100, 0, 1));
     return left > 0.02 ? left : 0;
   }
   var guardPower = (g2, r) => {
@@ -44090,9 +45423,9 @@
   function gunsLeftAlone(g2, region) {
     const r = g2.regions[region];
     if (!r || g2.human === null || g2.flags.open !== 1 || !siegeRules(g2) || allied(g2, g2.human, r.ctrl)) return null;
-    const round4 = besiegers(g2, r).filter((c) => allied(g2, c.nat, g2.human));
-    if (!round4.length || round4.some(fights)) return null;
-    const what = round4.every((c) => c.kind === "eng") ? "engineers" : round4.some((c) => c.kind === "eng") ? "guns and engineers" : "guns";
+    const round5 = besiegers(g2, r).filter((c) => allied(g2, c.nat, g2.human));
+    if (!round5.length || round5.some(fights)) return null;
+    const what = round5.every((c) => c.kind === "eng") ? "engineers" : round5.some((c) => c.kind === "eng") ? "guns and engineers" : "guns";
     return `Only ${what} are left round ${townName(r)}: the siege is raised unless infantry or tanks join them this month.`;
   }
   function gunsFallBack(g2, r, left) {
@@ -47607,7 +48940,7 @@
     const rng = seaRng(g2, `shell:${f.id}:${r.id}`);
     const before = { ...f.ships };
     const defNat = r.ctrl;
-    let cut2 = 0, divs = 0, output = 0, nation = 0, works2, result;
+    let cut2 = 0, divs = 0, output = 0, nation2 = 0, works2, result;
     let city = null;
     if (what === "troops") {
       const foes = foesAt(g2, r, f.nat);
@@ -47629,9 +48962,9 @@
       city = cityHit(g2, r, "shell", hit.share);
     } else {
       output = plan.output;
-      nation = plan.nation;
-      raid(g2, f.nat, r.ctrl, nation);
-      result = output > 0 ? `The shelling stopped ${Math.round(output * 100)}% of ${r.name}'s output for a month: ${tenthPct(nation)} of ${g2.nations[r.ctrl].adj} production.` : "";
+      nation2 = plan.nation;
+      raid(g2, f.nat, r.ctrl, nation2);
+      result = output > 0 ? `The shelling stopped ${Math.round(output * 100)}% of ${r.name}'s output for a month: ${tenthPct(nation2)} of ${g2.nations[r.ctrl].adj} production.` : "";
       city = cityHit(g2, r, "shellCity", plan.guns);
     }
     if (city) result = `${result} ${city.words}`.trim();
@@ -47663,7 +48996,7 @@
       cut: cut2,
       divs,
       output,
-      nation,
+      nation: nation2,
       lines: plan.lines,
       result
     };
@@ -48895,8 +50228,8 @@
     for (const id of f.edge) {
       const r = g2.regions[id];
       const held3 = r.units.reduce((s, u) => s + (atWar(g2, nat, u.nat) ? u.divs * u.str : 0), 0);
-      const round4 = r.nb.map((j) => g2.regions[j]);
-      const bulge = round4.filter((x) => allied(g2, nat, fieldCtrl(g2, x))).length > round4.filter((x) => atWar(g2, nat, fieldCtrl(g2, x))).length;
+      const round5 = r.nb.map((j) => g2.regions[j]);
+      const bulge = round5.filter((x) => allied(g2, nat, fieldCtrl(g2, x))).length > round5.filter((x) => atWar(g2, nat, fieldCtrl(g2, x))).length;
       if (r.cap || r.vp >= 2 || held3 <= OPEN.weak || bulge) out.add(r.name);
     }
     return [...out];
@@ -50173,7 +51506,7 @@
     const fresh6 = !!kept4 && kept4.ctrl === nat && g2.turn - flag2(g2, at4) < 6 && (!target || flag2(g2, tk) === target);
     if (fresh6 && room2(kept4) && quayWorth(g2, nat, kept4, shores, shut).worth > 0) return kept4;
     let best = null, bw = 0, bs = Infinity;
-    let full = null, fw = 0, fs = Infinity;
+    let full2 = null, fw = 0, fs = Infinity;
     let near2 = null, bd = Infinity;
     for (const id of homeGround(g2, nat).list) {
       const r = g2.regions[id];
@@ -50186,7 +51519,7 @@
       const w = quayWorth(g2, nat, r, shores, shut);
       if (!room2(r)) {
         if (w.worth > fw + 1e-9 || w.worth > 0 && Math.abs(w.worth - fw) <= 1e-9 && w.seas < fs) {
-          full = r;
+          full2 = r;
           fw = w.worth;
           fs = w.seas;
         }
@@ -50198,7 +51531,7 @@
         bs = w.seas;
       }
     }
-    best ?? (best = full);
+    best ?? (best = full2);
     if (!best) {
       if (fresh6) return kept4;
       if (!near2 || bd > NAVY.landing.range) {
@@ -51302,6 +52635,9 @@
     return out;
   }
 
+  // ../../src/campaign/atomfly.ts
+  var atomFly = {};
+
   // ../../src/campaign/atom.ts
   var ATOM = atom_default;
   var PACES = ["steady", "full", "crash"];
@@ -51710,7 +53046,6 @@
     }
     return best ? { region: best.region, groups: best.groups } : null;
   }
-  var atomFly = {};
   function aiFly(g2, nat, region, groups) {
     const ok2 = atomFly.raid?.(g2, nat, region, groups) ?? false;
     if (!ok2) disarmStrike(g2, nat);
@@ -51996,9 +53331,9 @@
     const zones = row2.zones.map((k) => zoneOf(g2, k)).filter((z) => z >= 0);
     const other4 = row2.split ? RES.lanes.find((l) => l.id === row2.split.lane) : void 0;
     const part = row2.split && other4 && !laneStop(g2, other4) ? row2.split : row2;
-    const full = { oil: part.oil * need.oil, sup: part.sup * need.sup * (1 - carvedShare(g2, row2.id)) };
-    if (row2.fields) full.oil = carried(g2, row2).reduce((s, r) => s + fieldYield(g2, r, row2.to), 0);
-    const lane = { id: row2.id, path: lanePath(g2, row2), kind: "sea", name: row2.name, from: row2.from, to: row2.to, text: row2.text, zones, full, flow: 1, oil: 0, sup: 0, raid: 0, guard: 0, state: "open", why: "" };
+    const full2 = { oil: part.oil * need.oil, sup: part.sup * need.sup * (1 - carvedShare(g2, row2.id)) };
+    if (row2.fields) full2.oil = carried(g2, row2).reduce((s, r) => s + fieldYield(g2, r, row2.to), 0);
+    const lane = { id: row2.id, path: lanePath(g2, row2), kind: "sea", name: row2.name, from: row2.from, to: row2.to, text: row2.text, zones, full: full2, flow: 1, oil: 0, sup: 0, raid: 0, guard: 0, state: "open", why: "" };
     const to = row2.to;
     const stop = laneStop(g2, row2);
     if (stop) return { ...lane, flow: 0, state: stop.state, why: stop.why };
@@ -52012,13 +53347,13 @@
         lane.why = `Raiders are sinking ${Math.round(m.loss * 100)}% of the cargoes.`;
       }
     }
-    lane.oil = full.oil * lane.flow;
-    lane.sup = full.sup * lane.flow;
+    lane.oil = full2.oil * lane.flow;
+    lane.sup = full2.sup * lane.flow;
     return lane;
   }
   function deal(g2, row2) {
-    const full = { oil: row2.oil, sup: row2.sup };
-    const lane = { id: row2.id, path: [], kind: "land", name: row2.name, from: "", to: row2.to, text: row2.text, zones: [], full, flow: 1, oil: row2.oil, sup: row2.sup, raid: 0, guard: 0, state: "open", why: "" };
+    const full2 = { oil: row2.oil, sup: row2.sup };
+    const lane = { id: row2.id, path: [], kind: "land", name: row2.name, from: "", to: row2.to, text: row2.text, zones: [], full: full2, flow: 1, oil: row2.oil, sup: row2.sup, raid: 0, guard: 0, state: "open", why: "" };
     const stop = (why, state = "cut") => ({ ...lane, flow: 0, oil: 0, sup: 0, state, why });
     const to = row2.to;
     if (row2.ore) {
@@ -52387,9 +53722,9 @@
           w.est[kind] = now;
         }
         if (w) noteSize(w, c.nat, kind, per);
-        const full = roomOf(c.ships.cv, size[kind]);
-        if (c.bare && c.bare[kind] > full) c.bare[kind] = full;
-        const est = full - bareOf(c, kind);
+        const full2 = roomOf(c.ships.cv, size[kind]);
+        if (c.bare && c.bare[kind] > full2) c.bare[kind] = full2;
+        const est = full2 - bareOf(c, kind);
         if (!w) {
           if (est > 0) {
             w = newWing(g2, c, kind);
@@ -52826,13 +54161,13 @@
       const m = g2.convoys[rt.id];
       if (ours2(rt.to) && m && m.turn >= g2.turn - 1 && m.tons > 0) want(zoneOf(g2, rt.zones[g2.turn % rt.zones.length]));
     }
-    const round4 = /* @__PURE__ */ new Set();
+    const round5 = /* @__PURE__ */ new Set();
     for (const f of fleetsOf(g2, nat)) if (shipCount(f.ships) > 0) {
-      round4.add(f.station);
-      round4.add(f.home);
+      round5.add(f.station);
+      round5.add(f.home);
     }
-    for (const r of g2.regions) if (r.port && r.ctrl === nat && r.owner === nat) for (const z of r.seas) round4.add(z);
-    const beat = [...round4].filter((z) => !!g2.seas[z]).sort((a, b) => a - b);
+    for (const r of g2.regions) if (r.port && r.ctrl === nat && r.owner === nat) for (const z of r.seas) round5.add(z);
+    const beat = [...round5].filter((z) => !!g2.seas[z]).sort((a, b) => a - b);
     for (let i = 0; i < beat.length; i++) want(beat[(i + g2.turn) % beat.length]);
     const by2 = (_b = (_a = g2.intel).seaBy ?? (_a.seaBy = {}))[nat] ?? (_b[nat] = {});
     for (const k of Object.keys(by2)) if (by2[+k] !== g2.turn) delete by2[+k];
@@ -54958,7 +56293,7 @@
   var FERRY = ferry_default;
   var ferryOn = (g2) => g2.flags.ferry === 1 && airWar(g2);
   var SCALE = 40;
-  var KX3 = Math.cos(50 * Math.PI / 180) * SCALE;
+  var KX4 = Math.cos(50 * Math.PI / 180) * SCALE;
   var NORTH = 71.4;
   var WEST = -11;
   var EARTH = 6371;
@@ -54969,7 +56304,7 @@
     const n = g2.regions.length, lat = new Float64Array(n), lon = new Float64Array(n), cos = new Float64Array(n);
     for (const r of g2.regions) {
       const at4 = FERRY.fields[r.name];
-      const [la, lo] = Array.isArray(at4) ? at4 : [NORTH - r.y / SCALE, r.x / KX3 + WEST];
+      const [la, lo] = Array.isArray(at4) ? at4 : [NORTH - r.y / SCALE, r.x / KX4 + WEST];
       lat[r.id] = la * Math.PI / 180;
       lon[r.id] = lo * Math.PI / 180;
       cos[r.id] = Math.cos(lat[r.id]);
@@ -56709,9 +58044,9 @@
   var shipsInPort = (g2, region, nat) => g2.fleets.filter((x) => x.base === region && !atSea(x) && surfaceShips(x) > 0 && atWar(g2, nat, x.nat));
   function cover(d, range2) {
     if (d > range2) return 0;
-    const full = AIR.range.fullAt * range2;
-    if (d <= full) return 1;
-    return 1 - (1 - AIR.range.atLimit) * ((d - full) / (range2 - full));
+    const full2 = AIR.range.fullAt * range2;
+    if (d <= full2) return 1;
+    return 1 - (1 - AIR.range.atLimit) * ((d - full2) / (range2 - full2));
   }
   function crowding(g2, f) {
     if (f.ship !== void 0) return 1;
@@ -58485,7 +59820,7 @@
         effect: `${list5(packed.map((f) => f.name))} can fly only ${Math.round(least * 100)}% of ${packed.length === 1 ? "its" : "their"} aircraft from there`
       });
     }
-    const aaLine = (round4) => !known ? `Level ${out.aa} guns ring ${round4}` : (known.seen ?? -1) < 0 ? `Not scouted, so reckoned at the worst: level ${out.aa} guns round ${round4}` : `Level ${out.aa} guns ringed ${round4} when ${seenAgo(known.ago ?? 0)}`;
+    const aaLine = (round5) => !known ? `Level ${out.aa} guns ring ${round5}` : (known.seen ?? -1) < 0 ? `Not scouted, so reckoned at the worst: level ${out.aa} guns round ${round5}` : `Level ${out.aa} guns ringed ${round5} when ${seenAgo(known.ago ?? 0)}`;
     const dark = cn ? `By night they fire ${!cn.radar ? "blind" : cn.lit > 0 ? "by radar and searchlight" : "by radar"}, and bring down about ${Math.round(cn.share * 100)}% as many bombers as they would by day.` : "";
     if (out.aa && m === "harbour") out.lines.push({ label: "Anti-aircraft guns", value: aaLine(harbourOf(place3)), effect: dark || "They bring down more of the bombers" });
     if (m === "town") {
@@ -58811,12 +60146,12 @@
       const open3 = Math.min(N.max, through2 / N.scale);
       let cut2 = a.aa ? open3 * (1 - a.aa * WORKS.aa.cut) : open3;
       if (acOn(g2)) cut2 = bombLands(g2, nat, r, cut2, night, aimOf(g2, fleets));
-      const nation = total > 0 ? cut2 * (r.fac / total) : 0;
-      raid(g2, nat, r.ctrl, nation);
+      const nation2 = total > 0 ? cut2 * (r.fac / total) : 0;
+      raid(g2, nat, r.ctrl, nation2);
       if (night && through2 > 0) markNightRaid(g2, target);
       value += outputWorth(g2, r, cut2);
       value += atomRaidWorth(g2, nat, r, cut2);
-      result = r.fac > 0 && cut2 > 0 ? `The bombing stopped ${sharePct(cut2)} of ${placeOwns(r.name)} output for a month: ${tenthPct(nation)} of ${g2.nations[r.ctrl].adj} production.` : r.fac > 0 && through2 > 0 ? `The bombing did not stop any of ${placeOwns(r.name)} output.` : "";
+      result = r.fac > 0 && cut2 > 0 ? `The bombing stopped ${sharePct(cut2)} of ${placeOwns(r.name)} output for a month: ${tenthPct(nation2)} of ${g2.nations[r.ctrl].adj} production.` : r.fac > 0 && through2 > 0 ? `The bombing did not stop any of ${placeOwns(r.name)} output.` : "";
       if (bombFactories(g2, nat, r, cut2, battle?.rolls?.ruin)) {
         value += 300;
         notable2 = true;
@@ -58936,10 +60271,10 @@
       if (sunk.cv && carrierRules(g2)) syncWings(g2);
       const hurt2 = tradeHurt(g2, nat, target, through2);
       for (const [victim, s] of Object.entries(hurt2)) raid(g2, nat, victim, s);
-      const worst = Object.entries(hurt2).sort((x, y) => y[1] - x[1])[0];
+      const worst2 = Object.entries(hurt2).sort((x, y) => y[1] - x[1])[0];
       shipsSunk = shipCount(sunk);
-      value += shipCount(sunk) * 30 + (worst ? worst[1] * 3e3 : 0);
-      result = [shipCount(sunk) ? `${cap5(shipList(sunk))} sunk.` : "", ...afloat2, worst ? `Merchant shipping losses cost ${g2.nations[worst[0]].name} ${tenthPct(worst[1])} of a month's production.` : ""].filter(Boolean).join(" ") || "The bombers found little to hit.";
+      value += shipCount(sunk) * 30 + (worst2 ? worst2[1] * 3e3 : 0);
+      result = [shipCount(sunk) ? `${cap5(shipList(sunk))} sunk.` : "", ...afloat2, worst2 ? `Merchant shipping losses cost ${g2.nations[worst2[0]].name} ${tenthPct(worst2[1])} of a month's production.` : ""].filter(Boolean).join(" ") || "The bombers found little to hit.";
     }
     let sky = false, hold4 = 0, held3 = false, over = 0;
     if (m === "superiority" && !transit) {
@@ -59051,11 +60386,11 @@
       text = `${who} ${one2 ? "flies" : "fly"} over ${placeName(a.place)}, but no enemy fighters came up to meet ${one2 ? "it" : "them"}${held3 ? ": the sky there is still yours." : n < AIR.sky.least ? `, and the sky is not won: it takes at least ${AIR.sky.least} fighters still over the target at the end, and ${why}.` : ", and the sky there is not won."}`;
       rep.result = text;
     }
-    const full = !!transit || sky || notable2 || shipsSunk > 0 || m === "fleet" || m === "harbour";
+    const full2 = !!transit || sky || notable2 || shipsSunk > 0 || m === "fleet" || m === "harbour";
     const brief2 = m === "superiority" ? `a fight for the sky over ${a.place}` : m === "town" ? `the defences of ${townName(g2.regions[target])} bombed` : m === "airfield" ? `the airfield at ${a.place} bombed` : sea ? `shipping struck ${seaAt3}` : m === "line" ? `the ${adj} fieldworks at ${a.place} bombed` : m === "ground" ? `the ${adj} troops at ${a.place} raided` : `${a.place} bombed${night ? " by night" : ""}`;
     const fought2 = { arm: "air", ...defNat && !atomLine?.hit && !nobody ? won ? { won: nat, lost: defNat } : { won: defNat, lost: nat } : {} };
     if (atomLine) text = text.replace(".  ", ". ");
-    if (full) headline(g2, "battle", text, nat, sea ? void 0 : target, fought2);
+    if (full2) headline(g2, "battle", text, nat, sea ? void 0 : target, fought2);
     else routineNews(g2, `air:${nat}:${m}:${sea ? `z${zone}` : target}`, "battle", text, `${brief2}${aLost ? ` (${aLost} aircraft lost)` : ""}`, nat, sea ? void 0 : target, fought2);
     if (atomLine?.tell) headline(g2, "event", atomLine.text, nat, target);
     return rep;
@@ -59139,7 +60474,7 @@
     }
   }
   function baseByThreat(g2, nat, mine5, beaches, battles = [], held3) {
-    const K2 = AIRWAR.ai.basing;
+    const K3 = AIRWAR.ai.basing;
     const own = (r) => r.ctrl === nat && r.owner === nat;
     const troops = /* @__PURE__ */ new Set();
     for (const c of g2.corps) if (c.nat === nat && !c.dead && c.kind !== "fort" && !troops.has(c.reg) && g2.regions[c.reg].nb.some((j) => atWar(g2, nat, g2.regions[j].ctrl))) troops.add(c.reg);
@@ -59183,7 +60518,7 @@
       for (const id of troops) if (battles.includes(id) || g2.regions[id].nb.some((j) => battles.includes(j))) ask[at4.get(id)] *= Math.max(1, AIRWAR.sky.own);
     }
     for (const [id, w] of struck) ask[at4.get(id)] += w * Math.max(1, AIRWAR.sky.own);
-    const P2 = g2.flags.open === 1 ? K2.presence ?? 0 : 0;
+    const P2 = g2.flags.open === 1 ? K3.presence ?? 0 : 0;
     if (P2 > 0 && troops.size) {
       const divs = /* @__PURE__ */ new Map();
       let all = 0;
@@ -59269,7 +60604,7 @@
           if (!best || v > best.v) best = { r, v };
         } else if (!far || v > far.v) far = { r, v };
       }
-      const need = here * K2.better + K2.least * f.ftr;
+      const need = here * K3.better + K3.least * f.ftr;
       if (best && best.v > need && rebaseAir(g2, f, best.r)) {
         meets(f, best.r.id, true);
         continue;
@@ -59293,7 +60628,7 @@
           continue;
         }
       }
-      if (P2 > 0 && K2.idle !== false && here <= 0 && serves(f, f.base) <= 0) {
+      if (P2 > 0 && K3.idle !== false && here <= 0 && serves(f, f.base) <= 0) {
         let back = null, most = 0;
         for (const r of open3) {
           if (!inFerry(r)) continue;
@@ -59472,7 +60807,7 @@
   }
   function baseBombers(g2, nat, mine5, battles) {
     if (!battles.length) return;
-    const K2 = AIRWAR.ai.basing;
+    const K3 = AIRWAR.ai.basing;
     const bombers = mine5.filter((f) => f.kind !== "ftr" && f.bmr > 0 && !afloat(f) && f.moved !== g2.turn && f.flew !== g2.turn && f.mission === "support" && !posted(g2, f) && !watching(g2, f));
     if (!bombers.length) return;
     const worth3 = (f, base) => {
@@ -59490,10 +60825,10 @@
         fields.push({ r, v: worth3(f, r.id) });
       }
       const top = Math.max(0, ...fields.map((x) => x.v));
-      if (!(top > here * K2.better + K2.least * f.bmr)) continue;
+      if (!(top > here * K3.better + K3.least * f.bmr)) continue;
       const back = (r) => Math.min(...battles.map((t) => km(g2, r.id, t)));
-      const to = fields.filter((x) => x.v * K2.better >= top).sort((a, b) => back(b.r) - back(a.r) || a.r.id - b.r.id)[0];
-      if (to && to.v > here * K2.better + K2.least * f.bmr) rebaseAir(g2, f, to.r);
+      const to = fields.filter((x) => x.v * K3.better >= top).sort((a, b) => back(b.r) - back(a.r) || a.r.id - b.r.id)[0];
+      if (to && to.v > here * K3.better + K3.least * f.bmr) rebaseAir(g2, f, to.r);
     }
   }
   function callUp(g2, nat, mine5, t, BP, held3) {
@@ -60031,7 +61366,7 @@
     const bmrLoss = a.B * a.bomberLoss;
     const foeGuns = gunsDown(g2, a, m === "night", bmrLoss, m, target);
     const foeLoss = C5.fighters * I * clash * 2 * share + foeGuns;
-    let cut2 = 0, nation = 0, value = 0;
+    let cut2 = 0, nation2 = 0, value = 0;
     let atomReach = null;
     let rail2, ruin;
     let ships, hits;
@@ -60059,7 +61394,7 @@
       const total = g2.regions.reduce((s, x) => s + (x.ctrl === r.ctrl ? x.fac : 0), 0);
       cut2 = Math.min(AIR.damage.industry.max, through2 / AIR.damage.industry.scale);
       if (a.aa) cut2 *= 1 - a.aa * WORKS.aa.cut;
-      nation = total > 0 ? cut2 * (r.fac / total) : 0;
+      nation2 = total > 0 ? cut2 * (r.fac / total) : 0;
       value = outputWorth(g2, r, cut2);
       value += atomRaidWorth(g2, nat, r, cut2);
       if (groundRules(g2)) {
@@ -60075,12 +61410,12 @@
     } else if (m === "strike") {
       cut2 = Math.min(AIR.damage.shipping.maxSink, AIR.damage.shipping.sink * (through2 / (through2 + AIR.damage.shipping.scale)));
       const afloat2 = g2.fleets.reduce((s, f) => s + (f.zone === target && atSea(f) && atWar(g2, nat, f.nat) ? surfaceShips(f) : 0), 0);
-      const worst = Math.max(0, ...Object.values(tradeHurt(g2, nat, target, through2)));
+      const worst2 = Math.max(0, ...Object.values(tradeHurt(g2, nat, target, through2)));
       const fought2 = shipRule(g2, "dc") ? g2.fleets.reduce((s, f) => s + (f.zone === target && atSea(f) && atWar(g2, nat, f.nat) ? SURFACE.reduce((n, c) => n + f.ships[c] * toughOf(g2, f, c), 0) : 0), 0) : afloat2;
       if (fought2 !== afloat2) {
-        value = cut2 * fought2 * 30 + worst * 3e3;
+        value = cut2 * fought2 * 30 + worst2 * 3e3;
         cut2 *= fought2 / afloat2;
-      } else value = cut2 * afloat2 * 30 + worst * 3e3;
+      } else value = cut2 * afloat2 * 30 + worst2 * 3e3;
     } else if (m === "fleet" || m === "harbour") {
       const exp = shipHits(a, m, through2, foundShare(g2, a, nat));
       const there = a.ships.reduce((s, x) => s + surfaceShips(x), 0);
@@ -60145,7 +61480,7 @@
       value = expected;
     }
     if (atomReach !== null) success = atomReach;
-    const fc = { odds: odds2, bomberLoss: a.bomberLoss, cut: cut2, nation, rail: rail2, ruin, ftrLoss, bmrLoss, foeLoss, foeGuns, success, worth: value + 300 * (pr + pf), ships, hits, town };
+    const fc = { odds: odds2, bomberLoss: a.bomberLoss, cut: cut2, nation: nation2, rail: rail2, ruin, ftrLoss, bmrLoss, foeLoss, foeGuns, success, worth: value + 300 * (pr + pf), ships, hits, town };
     if (city !== void 0) fc.city = city;
     if (fire2 !== void 0) {
       fc.fire = fire2;
@@ -60613,7 +61948,7 @@
       const spec2 = ARSENAL.ships[hull];
       const at4 = slipSite(g2, nat, spec2.yard, sel);
       const fleet = at4 >= 0 && hull !== "tp" ? joinsFleet(g2, nat, hull, at4) : null;
-      const full = hull === "tp" && liftBought(g2, nat) >= ARSENAL.lift.most;
+      const full2 = hull === "tp" && liftBought(g2, nat) >= ARSENAL.lift.most;
       const cost = priceOf(g2, nat, `ship:${hull}`, spec2.cost);
       const one2 = hull === "tp" ? "" : NAVY.classes[hull].one, many = hull === "tp" ? "" : NAVY.classes[hull].many;
       const noPlans = whyNoPlans(g2, nat, hull);
@@ -60630,7 +61965,7 @@
         upkeep: hull === "tp" ? 0 : spec2.count * BUDGET.upkeep.ships[hull],
         at: at4,
         note: at4 < 0 ? "" : hull === "tp" ? `Built at ${g2.regions[at4].name}.` : fleet ? `Laid down at ${g2.regions[at4].name}. Joins the ${fleet.name}.` : `Laid down at ${g2.regions[at4].name}. Forms a new fleet there.`,
-        why: noPlans ?? held3?.why ?? (at4 < 0 ? `Needs a shipyard of level ${spec2.yard} in one of your home ports.` : full ? "The nation has all the troopships its ports can handle." : poor(cost))
+        why: noPlans ?? held3?.why ?? (at4 < 0 ? `Needs a shipyard of level ${spec2.yard} in one of your home ports.` : full2 ? "The nation has all the troopships its ports can handle." : poor(cost))
       });
     }
     const W2 = ARSENAL.works;
@@ -60646,7 +61981,7 @@
       const said = carry !== null && carry > 0 && !ceiling2 ? ` ${g2.nations[nat].name} has ${factoriesHeld(g2, nat).held + factoriesHeld(g2, nat).building} of the ${plural4(carry, "factory", "factories")} its industry can carry in this war.` : "";
       out.push({ key: "work:factory", group: "works", label: W2.factory.label, blurb: W2.factory.blurb, size: "one factory", cost, months: W2.factory.months, upkeep: 0, at: r ? r.id : -1, note: r ? `${r.name} has ${plural4(r.fac, "factory", "factories")}${have ? `, ${have} of ${most} new ones built or building` : ""}.${said}` : "", why });
     }
-    const FULL = { yard: "The shipyard at % is as large as a yard can be.", aa: "The guns at % are as heavy as they can be.", field: "The airfields at % are as large as they can be.", lights: "The searchlights at % are as many as they can be." };
+    const FULL2 = { yard: "The shipyard at % is as large as a yard can be.", aa: "The guns at % are as heavy as they can be.", field: "The airfields at % are as large as they can be.", lights: "The searchlights at % are as many as they can be." };
     const NONE7 = { yard: "no shipyard", field: "only rough landing grounds", lights: "no searchlights" };
     const gunsNote = (x, now, building3) => g2.flags.rfog === 1 && x.ctrl !== nat ? "" : now ? `${x.name} has level ${now}${building3}.` : `${x.name} has no guns built${building3}: only the ${standingGuns().toLocaleString("en-US")} light guns every province has.`;
     const level = (what, spec2, now, upkeep2, why) => {
@@ -60664,7 +61999,7 @@
         upkeep: upkeep2,
         at: r ? r.id : -1,
         note: !r ? "" : what === "aa" ? gunsNote(r, now, building3) : `${r.name} has ${now ? `level ${now}` : NONE7[what]}${building3}.`,
-        why: why ?? (next > TOP ? FULL[what].replace("%", r.name) : poor(cost))
+        why: why ?? (next > TOP ? FULL2[what].replace("%", r.name) : poor(cost))
       });
     };
     level("yard", W2.yard, r ? yardLevel(g2, r) : 0, 0, !r ? pick5 : whyNotWorksHere(g2, nat, r, "Shipyards are built in the home country.", !r.port ? `${r.name} has no harbour.` : null) ?? (!r.port ? `${r.name} has no harbour.` : null));
@@ -60679,7 +62014,7 @@
       for (const what of ["strip", "field"]) {
         const spec2 = W2[what];
         const cost = priceOf(g2, nat, `work:${what}`, spec2.cost[Math.min(TOP, next)]);
-        const why = mine5 ?? (what === "strip" && tier === "full" ? "This is a concrete airfield: enlarge it with concrete." : next > TOP ? FULL.field.replace("%", r.name) : poor(cost));
+        const why = mine5 ?? (what === "strip" && tier === "full" ? "This is a concrete airfield: enlarge it with concrete." : next > TOP ? FULL2.field.replace("%", r.name) : poor(cost));
         out.push({
           key: `work:${what}`,
           group: "works",
@@ -60972,8 +62307,8 @@
     if (raid2 && g2.turn - raid2.turn <= 2 && can2("ftr")) out.push("air:ftr");
     if (room2("ship", "ss") && fleets.some((f) => f.duty === "raid" && f.ships.ss > 0) && NAVY.convoys.some((c) => g2.nations[c.to]?.alive && atWar(g2, nat, c.to))) out.push("ship:ss");
     if (room2("ship", "cv") && fleets.some((f) => f.ships.cv > 0)) out.push("ship:cv");
-    const fill10 = (w) => A2.over[w] / Math.max(1, A2.base[w]);
-    for (const w of fill10("ftr") <= fill10("bmr") ? ["ftr", "bmr"] : ["bmr", "ftr"]) if (can2(w) && !out.includes(`air:${w}`)) out.push(`air:${w}`);
+    const fill11 = (w) => A2.over[w] / Math.max(1, A2.base[w]);
+    for (const w of fill11("ftr") <= fill11("bmr") ? ["ftr", "bmr"] : ["bmr", "ftr"]) if (can2(w) && !out.includes(`air:${w}`)) out.push(`air:${w}`);
     return out;
   }
   function aiProgramme(g2, nat) {
@@ -61361,6 +62696,7 @@
   var townName = (r) => TOWNS.names[r.name] ?? r.name;
   var IN_PLACES = new Set(places_default.in ?? []);
   var inOrAt = (r) => TOWNS.names[r.name] !== void 0 || IN_PLACES.has(r.name) || placeName(r.name) !== r.name ? `in ${placeName(r.name)}` : `at ${r.name}`;
+  var harbourName = (r) => TOWNS.harbours?.[r.name] ?? r.name;
   function townSize(g2, r) {
     const seat5 = g2.nations[r.owner];
     if (r.cap && seat5 && seat5.capital === r.id && seat5.alive) return "capital";
@@ -62605,7 +63941,7 @@
     const ctx = /* @__PURE__ */ new Map();
     for (const [a, b] of [...TRADE.pairs, ...worldOn(g2) ? WORLD.pairs : []]) signTrade(g2, a, b, ctx, true);
     const order2 = Object.values(g2.nations).filter(can).sort((x, y) => wealthOf(g2, y.id) - wealthOf(g2, x.id) || (x.id < y.id ? -1 : 1));
-    for (let round4 = 0; round4 < TRADE.houses.most; round4++) {
+    for (let round5 = 0; round5 < TRADE.houses.most; round5++) {
       let signed = false;
       for (const n of order2) {
         if (housesFull(g2, n.id)) continue;
@@ -62687,11 +64023,11 @@
     for (const B3 of Object.values(g2.nations)) {
       if (B3.id === nat || !can(B3) || dealOf(g2, nat, B3.id)) continue;
       let why = whyNoTrade(g2, nat, B3.id, ctx);
-      const full = why !== null && whyNoTrade(g2, nat, B3.id, ctx, false) === null;
+      const full2 = why !== null && whyNoTrade(g2, nat, B3.id, ctx, false) === null;
       const r = atWar(g2, nat, B3.id) ? NONE4 : tradeRoute(g2, nat, B3.id, ctx);
       const poor = why === null && n.pc < TRADE.sign.pc;
       if (poor) why = `Needs ${TRADE.sign.pc} political capital.`;
-      offers2.push({ nat: B3.id, name: B3.name, pays: dealWorth(g2, nat, B3.id, r.way === "none" ? 1 : r.keeps) * (1 - r.lost) * (1 + boost), way: r.way, route: routeWords(g2, r), why, poor, full });
+      offers2.push({ nat: B3.id, name: B3.name, pays: dealWorth(g2, nat, B3.id, r.way === "none" ? 1 : r.keeps) * (1 - r.lost) * (1 + boost), way: r.way, route: routeWords(g2, r), why, poor, full: full2 });
     }
     const near2 = (o) => o.why === null || o.poor || o.full ? 0 : 1;
     offers2.sort((x, y) => near2(x) - near2(y) || y.pays - x.pays || (x.nat < y.nat ? -1 : 1));
@@ -63194,7 +64530,7 @@
       const h = h0.half && h0.half.buyer === nat ? { ...h0.half, until: h0.until } : h0;
       const goods = goodsOf(g2, row2);
       if (goods.sup <= 0 && goods.oil <= 0) continue;
-      const full = { oil: goods.oil * t.part, sup: goods.sup * t.part };
+      const full2 = { oil: goods.oil * t.part, sup: goods.sup * t.part };
       const state = h.share <= 0 ? "cut" : h.lost >= TRADE.sea.raided ? "raided" : "open";
       const why = state === "cut" ? "No way is open for the goods." : state === "raided" ? `${Math.round(h.lost * 100)}% of the cargoes are sunk on the way.` : row2.replaces === "ore" && h.way === "sea" && oreRoute(g2) === "narvik" ? "Coming through Narvik while the Baltic is frozen." : "";
       out.push({
@@ -63207,10 +64543,10 @@
         // (No price: the depots' books are open to more eyes than the sealed bid. bargainsView tells it to those who may see it.)
         text: `Bought from ${theName(g2.nations[row2.seller])}${t.part < 1 ? ", half of it" : ""}, to ${turnToDate(h.until).label}.`,
         zones: [],
-        full,
+        full: full2,
         flow: h.share,
-        oil: full.oil * h.share,
-        sup: full.sup * h.share,
+        oil: full2.oil * h.share,
+        sup: full2.sup * h.share,
         raid: 0,
         guard: 0,
         state,
@@ -63385,7 +64721,7 @@
       if (!h || !S4 || !h.buyer && !h.round || !sells(g2, row2.seller)) continue;
       let lossAt2 = -1;
       if (h.way === "sea" && h.lost > 0 && h.seas.length) lossAt2 = h.seas[Math.floor(h.seas.length / 2)];
-      const round4 = h.round ? {
+      const round5 = h.round ? {
         months: g2.turn - h.round.opened + 1,
         // (Only the bids the viewer may see: that a rival has bid at all is part of its sealed bid.)
         bids: Object.entries(h.round.bids).filter(([nat]) => viewer && seesBid(g2, viewer, row2, nat)).sort(([a], [b]) => a < b ? -1 : 1).map(([nat, offer]) => ({ nat, offer })),
@@ -63412,7 +64748,7 @@
         state: !h.buyer ? "none" : h.share <= 0 ? "cut" : h.lost >= TRADE.sea.raided ? "raided" : "open",
         seas: h.seas,
         lossAt: lossAt2,
-        round: round4,
+        round: round5,
         cargo: cargoOf(g2, row2, h, viewer),
         lean: r22(S4.opinion),
         base: row2.gives.base ? g2.byName[row2.gives.base]?.id ?? -1 : -1,
@@ -63488,6 +64824,242 @@
     }
   }
 
+  // ../../data/campaign/roused.json
+  var roused_default = {
+    _about: "America's patience (release 2; Brian's choice of 15 December 2026, 14:09Z, on the card 'what brings America into the war when Japan never attacks it': 'Events on the map decide'). Read by src/campaign/roused.ts, and only where its switch is on (the flag 'roused', the options row 'America's patience', act 'rousedrule:on'), in the grand campaign, at a stop of the history dial named under 'stops' (the stops that keep no book: at stops 1 and 2 the entry keeps history's date, which is what those stops are for). Where it reads, the entry of 'nation' into the war is no longer dated December 1941 (the events that carry 'roused' in diplomacy.json and far-pacific-war.json): it comes the month the nation's patience is used up. Patience is a count from 0 to 100, kept in the campaign's flags. Each month it wears away by 'perVP' for every victory point of ground an aggressor holds that is not its own side's (the nations of the bloc under 'aggressors', and those named under 'also' whatever bloc they stand in: Japan fills it before it stands beside the Axis), and mends by 'calm', never below 0. So a hold worth 'calm' / 'perVP' victory points (15: more than Poland, about Poland with Denmark and Norway) moves nothing, and each country that falls after that wears it faster. 'lived': ground the nation had long lived with counts at that share (holder, then owner: Japan's hold on China, four years old in 1939, at a tenth). 'ships': on each convoy route named, while the nation is at peace with the raider, 'share' of the tons sunk in a month sailed under its flag, and 'escorted' times that once its warships escort the convoys (the mark 'escort'); the tons are carried from month to month and every 'tons' of them is one of its ships sunk, which costs 'jolt' of patience and is told in the news with the raider's name. No dice: the count follows the tons the convoy war already sank. 'struck': war with an aggressor that stands outside the bloc (Japan, before it stands beside the Axis) costs that much patience once and ends the mending for good, and the war itself is with that country alone; war with a member of the bloc uses patience up at once, and so does standing in an alliance by any other road, so that the events which wait on the entry always follow it. 'marks': the levels at which the news speaks, each once: 'forward' (the far side, and only where the nation's admirals run its navy, the computer's or a player's staff: the fleet rows of far-world.json that carry 'mark' are read, and the Pacific Fleet and its carriers are ordered to Pearl Harbor, the move history made in May 1940 and the book keeps for stops 1 and 2), 'protest', 'escort' and 'arming'. 'late': a war that takes the switch after its first months begins with the patience its present hold would have used up at that share of today's pace since the war's second month, and at most 'most', so an older war is not sent back to the start. The numbers were sized on computer-run wars at the stop History's shape (15 December 2026: /mnt/project-files/pacific-japan/playable-1215/america-roused/NOTES.md): with a war that runs as history's did the entry comes about the twenty-fifth to the thirty-first month (six wars: 25, 26, 28, 28, 30, 31; December 1941 is the twenty-eighth), sooner where the Axis takes more and later or never where it is held. The real record is the yardstick for the pace only; the month is the map's.",
+    nation: "USA",
+    stops: [3, 4, 5],
+    aggressors: { bloc: "axis", also: ["JAP"] },
+    lived: { JAP: { CHN: 0.1 } },
+    perVP: 0.09,
+    calm: 1.35,
+    late: { share: 0.5, most: 90 },
+    struck: 25,
+    ships: { routes: ["atlantic"], share: 5e-3, escorted: 4, tons: 7e3, jolt: 2 },
+    marks: { forward: 10, protest: 25, escort: 50, arming: 75 },
+    says: {
+      protest: "Washington protests at {who}'s conquests. America is still at peace, but its patience is wearing thin.",
+      escort: "America's warships begin to escort the convoys bound for {to}, and its merchant ships sail with them. More of them will now be in the raiders' way.",
+      escortNone: "America votes arms and ships for the countries that stand against {who}. Half its patience is gone.",
+      arming: "America is arming in earnest. Its patience with {who} is nearly gone.",
+      ship: "{Adj} {raiders} have sunk an American ship bound for {to}. Washington protests, and America's patience wears thinner.",
+      shipsMany: "{Adj} {raiders} have sunk {n} American ships bound for {to}. Washington protests, and America's patience wears thinner.",
+      entry: "America's patience is at an end after {who}'s conquests{ships}. The United States joins the Allies, and the greatest industry on earth is behind them.",
+      entryShips: " and the sinking of {n} American ship{s}",
+      entryWar: "{Foe} is at war with the United States, and America's patience is at an end. America is at war with the whole Axis, and the greatest industry on earth is behind the Allies."
+    }
+  };
+
+  // ../../src/campaign/roused.ts
+  var ROUSED = roused_default;
+  var K2 = `roused:${ROUSED.nation}`;
+  var ROUSED_FORWARD = "roused:forward";
+  var FULL = 100;
+  var clamp3 = (x, a, b) => Math.max(a, Math.min(b, x));
+  var round2 = (x) => Math.round(x * 100) / 100;
+  var fill5 = (line, words2) => line.replace(/\{(\w+)\}/g, (m, k) => words2[k] ?? m);
+  var rousedSet = (g2) => g2.flags.roused === 1;
+  function setRoused(g2, on2) {
+    if (on2) g2.flags.roused = 1;
+    else delete g2.flags.roused;
+    return rousedSet(g2);
+  }
+  var rousedOn = (g2) => g2.flags.roused === 1 && g2.flags.open === 1 && !((g2.flags.dom ?? 0) > 0) && ROUSED.stops.includes(stopOf(g2));
+  var nation = (g2) => g2.nations[ROUSED.nation] ?? null;
+  var entered2 = (U) => U.alive && !U.dormant && bloc(U) !== null;
+  var aggressor = (n) => !!n && n.alive && !n.dormant && (bloc(n) === ROUSED.aggressors.bloc || ROUSED.aggressors.also.includes(n.id));
+  var rousedAt = (g2) => g2.flags[K2] ?? 0;
+  var rousedShips = (g2) => g2.flags[`${K2}:ships`] ?? 0;
+  function rousedThreat(g2) {
+    const out = {};
+    for (const r of g2.regions) {
+      if (!r.vp || r.ctrl === r.owner) continue;
+      const H = g2.nations[r.ctrl];
+      if (!aggressor(H)) continue;
+      const O = g2.nations[r.owner], hb = bloc(H);
+      if (O && hb !== null && hb === bloc(O)) continue;
+      out[H.id] = (out[H.id] ?? 0) + r.vp * (ROUSED.lived[H.id]?.[r.owner] ?? 1);
+    }
+    return out;
+  }
+  var wear2 = (g2) => Object.fromEntries(Object.entries(rousedThreat(g2)).map(([id, vp]) => [id, vp * ROUSED.perVP]));
+  var mend = (U) => U.atWar.length ? 0 : ROUSED.calm;
+  var worst = (g2, parts2 = wear2(g2)) => {
+    const top = Object.entries(parts2).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0];
+    return top ? g2.nations[top[0]] ?? null : null;
+  };
+  var worstEver = (g2) => {
+    const ever = Object.keys(g2.nations).map((id) => [id, g2.flags[`${K2}:by:${id}`] ?? 0]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0];
+    return ever ? g2.nations[ever[0]] ?? null : worst(g2);
+  };
+  function full(g2) {
+    g2.flags[K2] = FULL;
+    if (g2.flags[`${K2}:full`] === void 0) g2.flags[`${K2}:full`] = g2.turn;
+  }
+  function begin(g2, U) {
+    if (g2.flags[`${K2}:at`] !== void 0) return;
+    g2.flags[`${K2}:at`] = g2.turn;
+    const months4 = g2.turn - 2;
+    const pace2 = Object.values(wear2(g2)).reduce((a, b) => a + b, 0) - mend(U);
+    g2.flags[K2] = months4 > 0 && pace2 > 0 ? round2(clamp3(pace2 * months4 * ROUSED.late.share, 0, ROUSED.late.most)) : 0;
+  }
+  function raiderOn(g2, to, seas) {
+    const zones = seas.map((k) => zoneOf(g2, k));
+    let best = null, most = -1;
+    for (const n of Object.values(g2.nations)) {
+      if (!aggressor(n) || !atWar(g2, n.id, to)) continue;
+      let out = 0, ss = 0, all = 0;
+      for (const f of g2.fleets) {
+        if (f.nat !== n.id) continue;
+        const boats = f.ships.ss ?? 0;
+        let ships = 0;
+        for (const v of Object.values(f.ships)) ships += v ?? 0;
+        ss += boats;
+        all += ships;
+        if (atSea(f) && zones.includes(f.zone)) out += boats * 1e3 + ships;
+      }
+      const score = out * 1e6 + ss * 1e3 + all;
+      if (score > most) {
+        most = score;
+        best = { nat: n, boats: ss > 0 };
+      }
+    }
+    return best;
+  }
+  function shipsMonth(g2, U) {
+    const S4 = ROUSED.ships;
+    for (const id of S4.routes) {
+      const route = NAVY.convoys.find((x) => x.id === id), rec = g2.convoys?.[id];
+      if (!route || !rec || rec.turn !== g2.turn - 1 || !(rec.tons > 0)) continue;
+      const by2 = raiderOn(g2, route.to, route.zones);
+      if (!by2 || atWar(g2, U.id, by2.nat.id)) continue;
+      const escorted2 = g2.flags[`${K2}:mark:escort`] !== void 0;
+      const tons = (g2.flags[`${K2}:tons`] ?? 0) + rec.tons * S4.share * (escorted2 ? S4.escorted : 1);
+      const n = Math.floor(tons / S4.tons);
+      g2.flags[`${K2}:tons`] = Math.round(tons - n * S4.tons);
+      if (n <= 0) continue;
+      g2.flags[`${K2}:ships`] = rousedShips(g2) + n;
+      g2.flags[`${K2}:ships:${by2.nat.id}`] = (g2.flags[`${K2}:ships:${by2.nat.id}`] ?? 0) + n;
+      g2.flags[K2] = round2(clamp3(rousedAt(g2) + n * S4.jolt, 0, FULL));
+      const T2 = g2.nations[route.to];
+      headline(g2, "event", fill5(n === 1 ? ROUSED.says.ship : ROUSED.says.shipsMany, { Adj: by2.nat.adj, raiders: by2.boats ? "submarines" : "raiders", n: String(n), to: T2 ? newsName(T2) : route.to }), U.id);
+    }
+  }
+  function marksMonth(g2, U) {
+    const at4 = rousedAt(g2), M2 = ROUSED.marks, who = worst(g2) ?? worstEver(g2);
+    const pass = (name2) => {
+      if (at4 < M2[name2] || g2.flags[`${K2}:mark:${name2}`] !== void 0) return false;
+      g2.flags[`${K2}:mark:${name2}`] = g2.turn;
+      return true;
+    };
+    if (pass("forward") && farOn(g2) && U.alive && !U.dormant) g2.flags[ROUSED_FORWARD] = g2.turn;
+    const name = who ? newsName(who) : "the Axis";
+    let news3 = null;
+    if (pass("protest")) news3 = fill5(ROUSED.says.protest, { who: name });
+    if (pass("escort")) {
+      const route = ROUSED.ships.routes.map((id) => NAVY.convoys.find((x) => x.id === id)).find((x) => !!x && !!g2.nations[x.to]?.alive && g2.nations[x.to].atWar.length > 0);
+      news3 = route ? fill5(ROUSED.says.escort, { to: newsName(g2.nations[route.to]) }) : fill5(ROUSED.says.escortNone, { who: name });
+    }
+    if (pass("arming")) news3 = fill5(ROUSED.says.arming, { who: name });
+    if (news3 !== null && at4 < FULL) headline(g2, "event", news3, U.id);
+  }
+  function warRead(g2, U) {
+    const foes = U.atWar.map((id) => g2.nations[id]).filter(aggressor);
+    if (!foes.length) return;
+    if (foes.some((n) => bloc(n) === ROUSED.aggressors.bloc)) {
+      full(g2);
+      return;
+    }
+    if (g2.flags[`${K2}:struck`] !== void 0) return;
+    g2.flags[`${K2}:struck`] = g2.turn;
+    g2.flags[K2] = round2(clamp3(rousedAt(g2) + ROUSED.struck, 0, FULL));
+  }
+  function rousedMonth(g2) {
+    if (!rousedOn(g2)) return;
+    const U = nation(g2);
+    if (!U || !U.alive && !U.dormant) return;
+    if (entered2(U)) {
+      if (g2.flags[`${K2}:full`] === void 0) full(g2);
+      return;
+    }
+    begin(g2, U);
+    if (g2.flags[`${K2}:full`] === void 0) {
+      const parts2 = wear2(g2);
+      let sum3 = 0;
+      for (const [id, v] of Object.entries(parts2)) {
+        sum3 += v;
+        g2.flags[`${K2}:by:${id}`] = round2((g2.flags[`${K2}:by:${id}`] ?? 0) + v);
+      }
+      g2.flags[K2] = round2(clamp3(rousedAt(g2) + sum3 - mend(U), 0, FULL));
+    }
+    if (g2.flags[`${K2}:full`] === void 0) shipsMonth(g2, U);
+    warRead(g2, U);
+    marksMonth(g2, U);
+    if (rousedAt(g2) >= FULL) full(g2);
+  }
+  function rousedWar(g2) {
+    if (!rousedOn(g2)) return;
+    const U = nation(g2);
+    if (!U || !U.alive || U.dormant || !U.atWar.length) return;
+    begin(g2, U);
+    if (!entered2(U)) {
+      warRead(g2, U);
+      if (rousedAt(g2) >= FULL) full(g2);
+    } else if (U.atWar.some((id) => {
+      const n = g2.nations[id];
+      return !!n && bloc(n) === ROUSED.aggressors.bloc;
+    })) full(g2);
+  }
+  function rousedDue(g2, of2) {
+    if (of2 === void 0 || of2 !== ROUSED.nation || !rousedOn(g2)) return null;
+    return g2.flags[`${K2}:full`] !== void 0;
+  }
+  function rousedWords(g2, of2) {
+    if (rousedDue(g2, of2) !== true) return null;
+    const U = nation(g2);
+    const foe = U ? U.atWar.map((id) => g2.nations[id]).find((n2) => aggressor(n2) && bloc(n2) === ROUSED.aggressors.bloc) : void 0;
+    if (foe) return fill5(ROUSED.says.entryWar, { Foe: newsName(foe) });
+    const who = worstEver(g2), n = rousedShips(g2);
+    return fill5(ROUSED.says.entry, { who: who ? newsName(who) : "the Axis", ships: n > 0 ? fill5(ROUSED.says.entryShips, { n: String(n), s: n === 1 ? "" : "s" }) : "" });
+  }
+  var tenth2 = (x) => (Math.round(x * 10) / 10).toLocaleString("en-US");
+  function rousedView(g2) {
+    if (!rousedOn(g2)) return null;
+    const U = nation(g2);
+    if (!U || !U.alive && !U.dormant || entered2(U) || g2.flags[`${K2}:at`] === void 0) return null;
+    const at4 = rousedAt(g2), w = wear2(g2), calm = mend(U);
+    const parts2 = Object.entries(w).filter(([, v]) => v >= 0.05).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([id, v]) => ({ nat: id, name: newsName(g2.nations[id]), rise: Math.round(v * 10) / 10 }));
+    const rise2 = Object.values(w).reduce((a, b) => a + b, 0) - calm;
+    const months4 = at4 >= FULL ? 0 : rise2 > 0.05 ? Math.max(1, Math.ceil((FULL - at4) / rise2)) : -1;
+    const M2 = ROUSED.marks, far = farOn(g2) && U.alive && !U.dormant && !byHand(g2, U.id, "navy");
+    const ahead2 = [
+      ...far && g2.flags[`${K2}:mark:forward`] === void 0 ? [{ at: M2.forward, label: "its Pacific Fleet is ordered forward to Pearl Harbor" }] : [],
+      ...g2.flags[`${K2}:mark:protest`] === void 0 ? [{ at: M2.protest, label: "Washington protests" }] : [],
+      ...g2.flags[`${K2}:mark:escort`] === void 0 ? [{ at: M2.escort, label: "its warships escort the convoys, and more of its ships are sunk" }] : [],
+      ...g2.flags[`${K2}:mark:arming`] === void 0 ? [{ at: M2.arming, label: "it arms in earnest" }] : [],
+      { at: FULL, label: "it joins the Allies" }
+    ].filter((m) => m.at > at4 || m.at === FULL).sort((a, b) => a.at - b.at);
+    const used = Math.round(at4), ships = rousedShips(g2);
+    const whose = parts2.map((p, i) => `${p.name}'s${i === 0 ? " conquests" : ""} ${tenth2(p.rise)}`);
+    const pace2 = at4 >= FULL ? "It is used up: America enters the war this month." : rise2 > 0.05 ? `It is wearing away by about ${tenth2(rise2)} a month: ${whose.join(", ")}${calm > 0 ? `, less ${tenth2(calm)} as tempers cool` : ""}.` : parts2.length ? `It is not wearing away now: ${whose.join(", ")} a month, and ${tenth2(calm)} mends as tempers cool.` : "It is not wearing away now: nobody America fears holds ground that is not his own.";
+    const lines2 = [
+      `America's patience: ${used} of 100 used up.`,
+      pace2,
+      ...U.atWar.length && at4 < FULL ? ["America is at war, and its temper no longer cools."] : [],
+      ...ships > 0 ? [`American ships sunk so far: ${ships}. Each one costs ${tenth2(ROUSED.ships.jolt)}.`] : [],
+      ...months4 > 0 ? [`At this pace America is in the war in about ${months4} month${months4 === 1 ? "" : "s"}.`] : months4 < 0 ? ["At this pace America stays out of the war."] : [],
+      ...at4 < FULL ? [`Still ahead: ${ahead2.map((m) => `at ${m.at} ${m.label}`).join("; ")}.`, "War made on America by the Axis uses its patience up at once."] : []
+    ];
+    const short = at4 >= FULL ? "America's patience is used up: it enters the war this month." : `America's patience: ${used} of 100 used up${months4 > 0 ? `, about ${months4} month${months4 === 1 ? "" : "s"} left at this pace` : ", and holding"}.`;
+    return { nation: U.id, name: U.name, at: Math.round(at4 * 10) / 10, rise: Math.round(rise2 * 10) / 10, parts: parts2, calm, ships, jolt: ROUSED.ships.jolt, months: months4, marks: ahead2, short, lines: lines2 };
+  }
+  function rousedWarLine(g2, by2, on2) {
+    if (on2 !== ROUSED.nation || !rousedOn(g2)) return null;
+    const U = nation(g2), B3 = g2.nations[by2];
+    if (!U || !B3 || entered2(U) || !U.alive || U.dormant) return null;
+    return bloc(B3) === ROUSED.aggressors.bloc ? "This uses America's patience up at once: it joins the Allies and is at war with your whole side." : ROUSED.aggressors.also.includes(by2) ? `America fights you alone at first. Its patience with the Axis loses ${ROUSED.struck} at a stroke and no longer mends, and the day you stand beside the Axis it joins the Allies.` : null;
+  }
+
   // ../../src/campaign/diplomacy.ts
   var DIPLOMACY = diplomacy_default;
   var TRACK = ["allies", "allies_cobelligerent", "leaning_allies", "independent", "leaning_axis", "axis_cobelligerent", "axis"];
@@ -63511,7 +65083,7 @@
   };
   var step = (n) => TRACK.indexOf(n.align) - 3;
   var sideOf3 = (b) => b === "axis" ? 1 : -1;
-  var clamp3 = (x, a, b) => Math.max(a, Math.min(b, x));
+  var clamp4 = (x, a, b) => Math.max(a, Math.min(b, x));
   function homeOpinion(id, align) {
     const s = TRACK.indexOf(align) - 3;
     if (Math.abs(s) >= 2) return s > 0 ? 100 : -100;
@@ -63529,7 +65101,7 @@
       if (holder === "axis") axis2 += r.vp;
       else if (holder === "allies") allies += r.vp;
     }
-    return clamp3((axis2 - allies) / DIPLOMACY.momentumPer, -1, 1);
+    return clamp4((axis2 - allies) / DIPLOMACY.momentumPer, -1, 1);
   }
   function tradePartners(g2, nat) {
     const b = bloc(g2.nations[nat]);
@@ -63539,7 +65111,7 @@
   }
   var courtable = (n) => n.alive && !n.dormant && !n.league && !n.atWar.length && Math.abs(step(n)) <= 1;
   function receptive(target, b) {
-    return clamp3(1 + target.home * sideOf3(b) / 60, 0.4, 1.6) * (DIPLOMACY.resist[target.id] ?? 1);
+    return clamp4(1 + target.home * sideOf3(b) / 60, 0.4, 1.6) * (DIPLOMACY.resist[target.id] ?? 1);
   }
   var AMERICAS = DIPLOMACY.americas;
   var americasNeutral = (g2, id) => !!AMERICAS && g2.flags.world === 1 && AMERICAS.of.includes(id) && !!g2.nations[id];
@@ -63604,8 +65176,8 @@
     const b = bloc(B3) ?? "allies";
     const k = receptive(T2, b) * sideOf3(b);
     if (!freeCourt(g2, by2, target)) B3.pc -= DIPLOMACY.court.cost;
-    T2.opinion = clamp3(T2.opinion + DIPLOMACY.court.opinion * k, -100, 100);
-    T2.home = clamp3(T2.home + DIPLOMACY.court.home * k, -100, 100);
+    T2.opinion = clamp4(T2.opinion + DIPLOMACY.court.opinion * k, -100, 100);
+    T2.home = clamp4(T2.home + DIPLOMACY.court.home * k, -100, 100);
     g2.flags[`court:${by2}:${target}`] = g2.turn;
     if (by2 === g2.human && g2.flags.hist !== void 0) g2.flags[`courted:${target}`] = g2.turn;
     if (b === "axis" && by2 !== g2.human && americasNeutral(g2, target) && americasOpen(g2)) courtsAmericas(g2, B3, T2);
@@ -63704,14 +65276,14 @@
       const why = friends.get(n.id);
       const w = why !== void 0 ? RELATIONS.wary.friend : RELATIONS.wary.all;
       const k = -sideOf3(b) * (DIPLOMACY.resist[n.id] ?? 1);
-      const opinion = clamp3(n.opinion + w.opinion * k, -100, 100);
+      const opinion = clamp4(n.opinion + w.opinion * k, -100, 100);
       const to = wouldStand(g2, n, opinion);
       out.push({
         nat: n.id,
         friend: why !== void 0,
         why: why ?? "",
         opinion,
-        home: clamp3(n.home + w.home * k, -100, 100),
+        home: clamp4(n.home + w.home * k, -100, 100),
         from: n.align,
         to,
         trade: majorsOf(g2).includes(by2) && step(n) === sideOf3(b) && TRACK.indexOf(to) - 3 !== sideOf3(b)
@@ -63802,10 +65374,10 @@
     }
     return out;
   }
-  function leavingThreat(g2, nation) {
-    return leavings(g2).some((L3) => L3.nation === nation && L3.grounds.some((nm) => {
+  function leavingThreat(g2, nation2) {
+    return leavings(g2).some((L3) => L3.nation === nation2 && L3.grounds.some((nm) => {
       const r = g2.byName[nm];
-      return !!r && (atWar(g2, nation, r.ctrl) || r.units.some((u) => !u.dead && u.kind !== "fort" && atWar(g2, nation, u.nat)));
+      return !!r && (atWar(g2, nation2, r.ctrl) || r.units.some((u) => !u.dead && u.kind !== "fort" && atWar(g2, nation2, u.nat)));
     }));
   }
   function holds2(g2, cond2) {
@@ -63959,7 +65531,8 @@
     g2.supplyDirty = true;
   }
   function fire(g2, e0) {
-    const words2 = e0.says?.find((row2) => row2.if.every((c) => holds2(g2, c)))?.text;
+    const entry = e0.roused !== void 0 && (!!e0.enter?.nations.includes(e0.roused) || !!e0.wake?.nations.includes(e0.roused));
+    const words2 = e0.says?.find((row2) => row2.if.every((c) => holds2(g2, c)))?.text ?? (entry ? rousedWords(g2, e0.roused) : null) ?? void 0;
     const e = words2 === void 0 ? e0 : { ...e0, text: words2 };
     let did = false, told2 = false;
     if (e.partition && spared(g2, e.partition.nation, e.stake)) return false;
@@ -64179,8 +65752,8 @@
     for (const [id, d] of Object.entries(e.opinion ?? {})) {
       const n = g2.nations[id];
       if (!n || !courtable(n) || ownPath(g2, id)) continue;
-      n.opinion = clamp3(n.opinion + d, -100, 100);
-      n.home = clamp3(n.home + d, -100, 100);
+      n.opinion = clamp4(n.opinion + d, -100, 100);
+      n.home = clamp4(n.home + d, -100, 100);
     }
     if (e.join) {
       const s = sideOf3(e.join.bloc);
@@ -64191,6 +65764,10 @@
     }
     return true;
   }
+  var early = (g2, e) => {
+    const due = rousedDue(g2, e.roused);
+    return due === null ? g2.turn < e.from : !due;
+  };
   function monthlyDiplomacy(g2) {
     if ((g2.flags.dom ?? 0) > 0) {
       liftMonth(g2);
@@ -64206,7 +65783,7 @@
     for (const n of Object.values(g2.nations)) {
       if (!courtable(n) || ownPath(g2, n.id)) continue;
       const bw = DIPLOMACY.bandwagon[n.id] ?? DIPLOMACY.bandwagon._default;
-      n.opinion = clamp3(n.opinion + (n.home - n.opinion) * DIPLOMACY.pull + m * bw + (sore.get(n.id) ?? 0), -100, 100);
+      n.opinion = clamp4(n.opinion + (n.home - n.opinion) * DIPLOMACY.pull + m * bw + (sore.get(n.id) ?? 0), -100, 100);
       settle(g2, n);
     }
     americasMonth(g2);
@@ -64218,11 +65795,12 @@
     leagueMonth(g2);
     traitsMonth(g2);
     techMonth(g2);
+    rousedMonth(g2);
     const open3 = g2.flags.open === 1;
     for (const e of DIPLOMACY.events) {
       if (e.when === "close") continue;
       if (e.mode && e.mode === "open" !== open3) continue;
-      if (g2.flags[`event:${e.id}`] || g2.turn < e.from || g2.turn > e.to && !open3) continue;
+      if (g2.flags[`event:${e.id}`] || early(g2, e) || g2.turn > e.to && !open3) continue;
       if (!(e.if ?? []).every((c) => holds2(g2, c))) continue;
       if (fire(g2, e)) {
         g2.flags[`event:${e.id}`] = g2.turn;
@@ -64243,7 +65821,7 @@
     const open3 = g2.flags.open === 1;
     for (const e of CLOSING) {
       if (e.mode && e.mode === "open" !== open3) continue;
-      if (g2.flags[`event:${e.id}`] || g2.turn < e.from || g2.turn > e.to && !open3) continue;
+      if (g2.flags[`event:${e.id}`] || early(g2, e) || g2.turn > e.to && !open3) continue;
       if (!(e.if ?? []).every((c) => holds2(g2, c))) continue;
       if (fire(g2, e)) {
         g2.flags[`event:${e.id}`] = g2.turn;
@@ -64255,13 +65833,14 @@
   var AT_WAR = DIPLOMACY.events.filter((e) => e.when === "war");
   var readingWar = false;
   function warDiplomacy(g2) {
+    rousedWar(g2);
     if (!AT_WAR.length || readingWar || (g2.flags.dom ?? 0) > 0) return;
     const open3 = g2.flags.open === 1;
     readingWar = true;
     try {
       for (const e of AT_WAR) {
         if (e.mode && e.mode === "open" !== open3) continue;
-        if (g2.flags[`event:${e.id}`] || g2.turn < e.from || g2.turn > e.to && !open3) continue;
+        if (g2.flags[`event:${e.id}`] || early(g2, e) || g2.turn > e.to && !open3) continue;
         if (!(e.if ?? []).every((c) => holds2(g2, c))) continue;
         if (fire(g2, e)) {
           g2.flags[`event:${e.id}`] = g2.turn;
@@ -64275,7 +65854,7 @@
   function thenRead(g2, e, open3) {
     for (const id of e.then ?? []) {
       const f = DIPLOMACY.events.find((x) => x.id === id);
-      if (!f || f.mode && f.mode === "open" !== open3 || g2.flags[`event:${f.id}`] || g2.turn < f.from || g2.turn > f.to && !open3) continue;
+      if (!f || f.mode && f.mode === "open" !== open3 || g2.flags[`event:${f.id}`] || early(g2, f) || g2.turn > f.to && !open3) continue;
       if ((f.if ?? []).every((c) => holds2(g2, c)) && fire(g2, f)) g2.flags[`event:${f.id}`] = g2.turn;
     }
   }
@@ -64405,7 +65984,7 @@
     }
     delete c.mark;
   }
-  function marksMonth(g2) {
+  function marksMonth2(g2) {
     const me = g2.human;
     if (!me || !markedOn(g2)) return;
     for (const c of g2.corps) if (c.mark && (c.dead || !atWar(g2, c.nat, me))) delete c.mark;
@@ -64451,17 +66030,18 @@
     if (log.length > most) log.splice(0, log.length - most);
   }
   var placeName2 = (g2, kind, at4) => at4 < 0 ? "" : kind === "fleet" ? g2.seas[at4]?.name ?? "" : g2.regions[at4]?.name ?? "";
-  var fill5 = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => `${v[k] ?? ""}`).replace(/\s+/g, " ").trim();
+  var fill6 = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => `${v[k] ?? ""}`).replace(/\s+/g, " ").trim();
   function awardTitle(g2, a) {
     const d = DEF.get(a.hon);
     if (!d) return a.hon;
-    return fill5(d.title, { place: placeName2(g2, a.kind, a.at), year: turnToDate(a.turn).year, rival: a.rival, designation: designation(a.nat) }) || d.name;
+    return fill6(d.title, { place: placeName2(g2, a.kind, a.at), year: turnToDate(a.turn).year, rival: a.rival, designation: designation(a.nat) }) || d.name;
   }
   function citation(g2, a) {
     const d = DEF.get(a.hon);
     if (!d) return "";
     const N = g2.nations[a.nat];
-    return fill5(d.cite, { unit: a.name, place: placeName2(g2, a.kind, a.at) || "the front", where: a.kind === "fleet" && g2.seas[a.at] ? seaWhere(g2.seas[a.at].name) : `in ${placeName2(g2, a.kind, a.at) || "the front"}`, year: turnToDate(a.turn).year, n: a.n, rival: a.rival, designation: designation(a.nat), adj: N?.adj });
+    const cite = pluralName(a.name) ? d.cite.replace(/\{unit\} has /g, "{unit} have ") : d.cite;
+    return fill6(cite, { unit: a.name, place: placeName2(g2, a.kind, a.at) || "the front", where: a.kind === "fleet" && g2.seas[a.at] ? seaWhere(g2.seas[a.at].name) : `in ${placeName2(g2, a.kind, a.at) || "the front"}`, year: turnToDate(a.turn).year, n: a.n, rival: a.rival, designation: designation(a.nat), adj: N?.adj });
   }
   var fameOf = (a) => (DEF.get(a.hon)?.fame ?? 1) + (a.first ? 1 : 0);
   var corpsNamed = (g2, id) => (id === void 0 ? void 0 : g2.corps.find((c) => c.id === id) ?? Object.values(g2.nations).flatMap((n) => n.cadres ?? []).find((c) => c.id === id))?.name ?? "another corps";
@@ -64593,7 +66173,7 @@
     for (const f of g2.airFleets) if (f.nat === u.nat && f.nick) taken2.add(f.nick);
     for (const f of g2.fleets) if (f.nat === u.nat && f.nick) taken2.add(f.nick);
     for (const f of g2.stories.fallen) if (f.nat === u.nat && f.nick) taken2.add(f.nick);
-    const all = d.nick.filter((t) => place3 || !t.includes("{place}")).map((t) => fill5(t, { place: place3 })).filter((t) => !taken2.has(t));
+    const all = d.nick.filter((t) => place3 || !t.includes("{place}")).map((t) => fill6(t, { place: place3 })).filter((t) => !taken2.has(t));
     if (!all.length) return void 0;
     return new Rng(hashString(`nick:${g2.seed}:${u.nat}:${u.name}:${d.id}`)).pick(all);
   }
@@ -64726,7 +66306,7 @@
       const [who, text] = bank[(rng.int(bank.length) + told2) % bank.length];
       const c = g2.corps.find((x) => x.id === it.id);
       const home = c?.home !== void 0 ? g2.regions[c.home].name : "home";
-      const body = fill5(text, {
+      const body = fill6(text, {
         place: g2.regions[it.reg]?.name ?? "the front",
         enemy: it.foe ?? "enemy",
         general: it.gen ? `General ${surname(it.gen)}` : "The general",
@@ -64769,16 +66349,16 @@
       bump2(c, "taken");
       if (decisive) bump2(c, "stormed");
       if (share > 0) bump2(c, "pris", share);
-      const entered2 = f.capital && u.fate === "advanced";
-      if (entered2) bump2(c, "caps");
+      const entered3 = f.capital && u.fate === "advanced";
+      if (entered3) bump2(c, "caps");
       if (winter) bump2(c, "winter");
       if (desert) bump2(c, "desert");
       if (f.sea !== void 0) bump2(c, f.air ? "drops" : "landings");
       if (c.home === target.id && target.owner === c.nat) bump2(c, "freed");
       const k = Math.round(share / 1e3);
-      note2(g2, c, entered2 ? "capital" : f.sea !== void 0 ? f.air ? "dropped" : "landed" : decisive ? "storm" : "took", target.id, k > 0 && !entered2 && f.sea === void 0 ? k : void 0);
+      note2(g2, c, entered3 ? "capital" : f.sea !== void 0 ? f.air ? "dropped" : "landed" : decisive ? "storm" : "took", target.id, k > 0 && !entered3 && f.sea === void 0 ? k : void 0);
       if (c.nat !== me) return;
-      if (entered2) moment2(g2, 8, "capital", c, target.id, { foe: defAdj });
+      if (entered3) moment2(g2, 8, "capital", c, target.id, { foe: defAdj });
       else if (f.sea !== void 0 && !f.air) moment2(g2, 6, "landing", c, target.id, { foe: defAdj });
       else if (lossFrac >= 0.2) moment2(g2, 5, "costly", c, target.id, { foe: defAdj });
       else if (decisive) moment2(g2, 4, "victory", c, target.id, { foe: defAdj });
@@ -65080,7 +66660,7 @@
     bondsMonth(g2, nat);
     valourMonth(g2, nat);
     if (!mine5) return;
-    marksMonth(g2);
+    marksMonth2(g2);
     const S4 = g2.stories;
     const alive = /* @__PURE__ */ new Set([...g2.corps.map((c) => c.id), ...(g2.atSea ?? []).map((v) => v.corps.id)]);
     for (const r of S4.rivals) {
@@ -65304,7 +66884,7 @@
       if (!own.length) return;
       let set2 = out.get(nat);
       if (!set2) out.set(nat, set2 = /* @__PURE__ */ new Set());
-      for (const [full] of own) set2.add(full);
+      for (const [full2] of own) set2.add(full2);
     };
     const walk2 = (x) => {
       if (Array.isArray(x)) {
@@ -65335,7 +66915,7 @@
       if (!living2) {
         living2 = /* @__PURE__ */ new Set();
         for (const o of g2.corps) if (o.nat === nat && !o.dead) {
-          for (const [full] of o.names ?? ownNames(o.name, o.nat, o.kind, grand2)) living2.add(full);
+          for (const [full2] of o.names ?? ownNames(o.name, o.nat, o.kind, grand2)) living2.add(full2);
           if (numbers2 && o.kind === kind && o.dn !== void 0) for (const n of own?.c === o ? own.nos : numbersOf(o)) living2.add(`${ordinal4(n)} ${words2}`);
         }
       }
@@ -65465,11 +67045,11 @@
     const items = list6.split(/\s*,\s*(?:and\s+)?|\s+and\s+/).filter(Boolean);
     const arm2 = divisionWords(nat, kind).short;
     return items.map((it, i) => {
-      let full = it;
+      let full2 = it;
       const next = items.slice(i + 1).find((x) => !BARE2.test(x));
       const words2 = BARE2.test(it) && next ? /^\d+(?:st|nd|rd|th)\s+(.+)$/.exec(next)?.[1] : void 0;
-      if (words2 && (items.length === 2 || words2 === arm2 || words2.endsWith(` ${arm2}`))) full = `${it} ${words2}`;
-      return [`${full} Division`, BARE2.test(full) || /\bArmy$/.test(full) ? `${full} Division` : full];
+      if (words2 && (items.length === 2 || words2 === arm2 || words2.endsWith(` ${arm2}`))) full2 = `${it} ${words2}`;
+      return [`${full2} Division`, BARE2.test(full2) || /\bArmy$/.test(full2) ? `${full2} Division` : full2];
     });
   }
   function divisionsOf(g2, c) {
@@ -65517,8 +67097,8 @@
     const who = one2 ? `${cs[0].name} is ${(r.garr?.length ?? 0) > 1 ? "in " : ""}the garrison of ${town}` : `They are the garrison of ${town}`;
     const shut = g2.flags.sieges === 1 && r.units.some((u) => !u.dead && atWar(g2, u.nat, r.ctrl));
     if (shut) return `${who}, shut in by the army round it. Order a sortie against that army.`;
-    const full = whyNotTakeField(g2, cs[0]);
-    if (full?.startsWith("There is no room in the field")) return `${who}. ${full}`;
+    const full2 = whyNotTakeField(g2, cs[0]);
+    if (full2?.startsWith("There is no room in the field")) return `${who}. ${full2}`;
     if (cs.every((c) => c.town === g2.turn)) return g2.flags.eve === 1 ? `${who}. Order ${one2 ? "it" : "them"} to take the field now, and ${one2 ? "it" : "they"} can march when the war opens.` : `${who}. ${one2 ? "It" : "They"} went in this month, and can march out next month.`;
     return `${who}. Order ${one2 ? "it" : "them"} to take the field first.`;
   }
@@ -65684,7 +67264,7 @@
     return n?.alive && !n.dormant ? n : null;
   };
   var owedNotBefore = (g2, who, on2) => PACIFIC !== null && reads(g2) && !!stopDef(g2).book && who === PACIFIC.north.nat && on2 === PACIFIC.power ? PACIFIC.north.book : 0;
-  var fill6 = (line, words2) => line.replace(/\{(\w+)\}/g, (m, k) => words2[k] ?? m);
+  var fill7 = (line, words2) => line.replace(/\{(\w+)\}/g, (m, k) => words2[k] ?? m);
   var listed8 = (xs) => xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
   var cap7 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   var freezeAt = (g2) => reads(g2) ? g2.flags[FREEZE] ?? 0 : 0;
@@ -65710,7 +67290,7 @@
     }
     if (!came.length) return;
     g2.supplyDirty = true;
-    headline(g2, "war", fill6(P2.says.follow, { Names: cap7(listed8(came.map((n) => theName(n)))), are: came.length === 1 ? "is" : "are", power: theName(J), lead: newsName(L3) }), came[0].id);
+    headline(g2, "war", fill7(P2.says.follow, { Names: cap7(listed8(came.map((n) => theName(n)))), are: came.length === 1 ? "is" : "are", power: theName(J), lead: newsName(L3) }), came[0].id);
   }
   function pacificWar(g2, a, b) {
     const P2 = PACIFIC;
@@ -65785,7 +67365,7 @@
         free2.supplied = c.supplied;
         if (c.full !== void 0) free2.full = c.full;
       }
-      if (n > 0 && W2.nat === g2.human) headline(g2, "event", fill6(P2.says.west, { n: String(n), divisions: n === 1 ? "division" : "divisions", list: spared3.length > 1 ? `${spared3.slice(0, -1).join(", ")} and ${spared3[spared3.length - 1]}` : spared3[0] }), W2.nat);
+      if (n > 0 && W2.nat === g2.human) headline(g2, "event", fill7(P2.says.west, { n: String(n), divisions: n === 1 ? "division" : "divisions", list: spared3.length > 1 ? `${spared3.slice(0, -1).join(", ")} and ${spared3[spared3.length - 1]}` : spared3[0] }), W2.nat);
     });
   }
   function liftMonth(g2) {
@@ -65827,7 +67407,7 @@
     }
     const N = P2.north, S4 = live2(g2, N.nat), G5 = g2.nations[N.fallen];
     if (S4 && N.nat !== g2.human && !atWar(g2, N.nat, J.id) && !sameSide(g2, N.nat, J.id) && G5 && !G5.alive && G5.fellOn && g2.turn >= G5.fellOn.turn + N.months && (!stopDef(g2).book || g2.turn >= N.book) && N.while.some((e) => live2(g2, e) && atWar(g2, J.id, e)) && !N.while.some((e) => atWar(g2, N.nat, e))) {
-      headline(g2, "event", fill6(P2.says.north, { fallen: theName(G5), nat: theName(S4), power: theName(J) }), N.nat);
+      headline(g2, "event", fill7(P2.says.north, { fallen: theName(G5), nat: theName(S4), power: theName(J) }), N.nat);
       declareWar(g2, N.nat, J.id);
     }
   }
@@ -65855,7 +67435,7 @@
         g2.flags[`step:${J.id}`] = g2.turn;
         g2.supplyDirty = true;
         joinedSide(g2, J.id);
-        headline(g2, "event", fill6(P2.says.beside, { Power: theName(J, true), foe: newsName(foe), axis: theName(his) }), J.id);
+        headline(g2, "event", fill7(P2.says.beside, { Power: theName(J, true), foe: newsName(foe), axis: theName(his) }), J.id);
       }
     }
     if (bloc(J) !== P2.bloc) return;
@@ -65866,7 +67446,7 @@
       g2.flags[`step:${C5.id}`] = g2.turn;
       g2.supplyDirty = true;
       joinedSide(g2, C5.id);
-      headline(g2, "event", fill6(P2.says.china, { China: theName(C5, true), power: theName(J) }), C5.id);
+      headline(g2, "event", fill7(P2.says.china, { China: theName(C5, true), power: theName(J) }), C5.id);
     }
     if (g2.human && g2.human !== J.id && atWar(g2, g2.human, J.id)) standWithAllies(g2, g2.human);
   }
@@ -65930,7 +67510,7 @@
     }
     g2.flags["pac:demand"] = g2.turn;
     g2.supplyDirty = true;
-    headline(g2, "event", fill6(P2.says.demand, { Power: theName(J, true), power: theName(J), of: theName(V), Of: theName(V, true), key: D4.key }), J.id, g2.byName[D4.key].id);
+    headline(g2, "event", fill7(P2.says.demand, { Power: theName(J, true), power: theName(J), of: theName(V), Of: theName(V, true), key: D4.key }), J.id, g2.byName[D4.key].id);
     return true;
   }
   var atItsPost = (c) => PACIFIC !== null && c.raised === PACIFIC.demand.of && c.nat === PACIFIC.power;
@@ -65969,7 +67549,7 @@
     const kept4 = g2.corps.filter((c) => !c.dead && c.nat === J.id && c.raised === D4.of);
     if (!kept4.length) return;
     for (const c of kept4) removeCorps(g2, c);
-    if (P2.says.coup) headline(g2, "event", fill6(P2.says.coup, { Power: theName(J, true), power: theName(J) }), J.id, g2.byName[D4.key]?.id);
+    if (P2.says.coup) headline(g2, "event", fill7(P2.says.coup, { Power: theName(J, true), power: theName(J) }), J.id, g2.byName[D4.key]?.id);
   }
   function inTheWay(g2, nat, op) {
     const P2 = PACIFIC, R3 = P2?.ready;
@@ -66086,6 +67666,10 @@
       }
     }
     return { left: Math.max(0, of2 - (g2.flags[liftFlag(nat, from2)] ?? 0) / 1e3), of: of2, from: from2, next: next || L3.until + 1, due: due || L3.until + 1, first: first2 };
+  }
+  function shoreLiftOpen(g2, nat, to) {
+    const S4 = shoreLift(g2, nat, to);
+    return !S4 || S4.of > 0 && S4.left * MEN_PER_DIV >= 50;
   }
   function useShoreLift(g2, nat, to, worth3) {
     const S4 = shoreLift(g2, nat, to);
@@ -66490,9 +68074,9 @@
       for (const id of due) finish(g2, n, id, quiet2);
     }
     if (!staffed) return;
-    fill7(g2, n, turn2);
+    fill8(g2, n, turn2);
   }
-  function fill7(g2, n, turn2) {
+  function fill8(g2, n, turn2) {
     const s = n.tech;
     const begun2 = [];
     for (const spy of [false, true]) {
@@ -66532,7 +68116,7 @@
     for (const n of all) if (n.alive && n.id !== g2.human) month0(g2, n);
   }
   function month0(g2, n) {
-    return fill7(g2, n, g2.turn);
+    return fill8(g2, n, g2.turn);
   }
   function staffTeams(g2, nat) {
     const s = techOf(g2, nat), n = g2.nations[nat];
@@ -66807,8 +68391,8 @@
       const spec2 = RESEARCH.fields[f];
       for (const s of steps) {
         if (s.at > before && s.at <= lab.clock[f]) {
-          const early = s.at - lab.months;
-          headline(g2, "info", `${spec2.news}: ${s.name}${early > 0 ? `, ${plural6(early, "month")} ahead of history` : early < 0 ? `, ${plural6(-early, "month")} later than in history` : ""}.`, nat);
+          const early2 = s.at - lab.months;
+          headline(g2, "info", `${spec2.news}: ${s.name}${early2 > 0 ? `, ${plural6(early2, "month")} ahead of history` : early2 < 0 ? `, ${plural6(-early2, "month")} later than in history` : ""}.`, nat);
         } else if (s.at > was && s.at <= lab.months && s.at > lab.clock[f]) {
           headline(g2, "info", `${spec2.label} falling behind: by now history had ${s.name}.`, nat);
         }
@@ -67894,12 +69478,12 @@
       into.org = (into.org * a + c.org * b) / men2;
       if (into.mor !== void 0 && c.mor !== void 0) into.mor = (into.mor * a + c.mor * b) / men2;
     }
-    const full = ((into.full ?? 1) * into.divs + (c.full ?? 1) * c.divs) / divs;
+    const full2 = ((into.full ?? 1) * into.divs + (c.full ?? 1) * c.divs) / divs;
     const names = into.names || c.names ? [...divisionsOf(g2, into), ...divisionsOf(g2, c)].map((d) => [d.name, d.short]) : null;
     into.str = men2 / divs;
     into.divs = divs;
     if (names) into.names = names;
-    if (full < 1) into.full = full;
+    if (full2 < 1) into.full = full2;
     else delete into.full;
     const gen = generalOf(g2, c);
     if (gen) appoint(g2, gen, into.general === null ? into : null);
@@ -68081,13 +69665,13 @@
     return true;
   }
   function monthsBy(g2, c, road) {
-    const full = Math.max(1, c.apMax);
-    let months4 = 1, ap = full, at4 = c.reg;
+    const full2 = Math.max(1, c.apMax);
+    let months4 = 1, ap = full2, at4 = c.reg;
     for (const id of road) {
       const cost = moveCost(g2, c, g2.regions[id], at4);
       if (ap <= 0 || ap < Math.min(cost, 4)) {
         months4++;
-        ap = full;
+        ap = full2;
       }
       ap = Math.max(0, ap - cost);
       at4 = id;
@@ -68410,8 +69994,8 @@
         bring(g2, c, at4);
       }
       if (!main.every(next)) return owed2("not all of its corps stand next to the place");
-      const round4 = main.filter((c) => c.reg === to.id);
-      const led = [...round4, ...limitAttackers(g2, main.filter((c) => c.reg !== to.id), to)];
+      const round5 = main.filter((c) => c.reg === to.id);
+      const led = [...round5, ...limitAttackers(g2, main.filter((c) => c.reg !== to.id), to)];
       if (!led.length) return owed2("no road carries it in");
       const pool = [...led, ...tanks.filter(next)];
       const no = line.length ? reckons(pool, false) : null;
@@ -68580,9 +70164,9 @@
         continue;
       }
       const beside = onQuays.filter((x) => x.beach !== b).flatMap((x) => sailing(g2, nat, op, [x.c]).filter((c) => !wave.includes(c)).map((c) => ({ c, at: x.beach })));
-      const K2 = ask === null ? null : reckon(g2, nat, b, wave, followUp(g2, nat, g2.regions[wave[0].reg], wave, b, void 0, beside.map((x) => x.c)), void 0, also, beside);
-      besides[place3] = K2?.rows ?? [];
-      strength3[place3] = !K2 || K2.chance >= ask;
+      const K3 = ask === null ? null : reckon(g2, nat, b, wave, followUp(g2, nat, g2.regions[wave[0].reg], wave, b, void 0, beside.map((x) => x.c)), void 0, also, beside);
+      besides[place3] = K3?.rows ?? [];
+      strength3[place3] = !K3 || K3.chance >= ask;
     }
     const month3 = g2.turn - freeze, pressed = !!stopDef(g2).ambitions && month3 >= R3.window[1];
     const ready = fleet && onQuays.length >= asked4 && (pressed || Object.values(strength3).every((v) => v !== false));
@@ -68787,8 +70371,8 @@
   }
   function foldView(g2, keep3, gone) {
     const mine5 = keep3.str * keep3.divs, theirs = gone.str * gone.divs;
-    const fill10 = Math.min(keep3.divs * (keep3.full ?? 1), mine5 + theirs), from2 = Math.max(0, fill10 - mine5);
-    const mix4 = (a, b) => fill10 > 0 ? (a * mine5 + b * from2) / fill10 : a;
+    const fill11 = Math.min(keep3.divs * (keep3.full ?? 1), mine5 + theirs), from2 = Math.max(0, fill11 - mine5);
+    const mix4 = (a, b) => fill11 > 0 ? (a * mine5 + b * from2) / fill11 : a;
     const { lead: lead2, out } = command(g2, keep3, gone);
     const t = cadreTerms(g2, gone.nat, gone);
     const v = {
@@ -68797,12 +70381,12 @@
       keepName: keep3.name,
       goneName: gone.name,
       why: whyNotFold(g2, keep3, gone),
-      str: fill10 / keep3.divs,
-      men: Math.round(fill10 * MEN_PER_DIV),
+      str: fill11 / keep3.divs,
+      men: Math.round(fill11 * MEN_PER_DIV),
       xp: mix4(keep3.xp, gone.xp),
       org: clamp(mix4(keep3.org, gone.org) - MANPOWER.fold.org, 0, 1),
       ap: Math.min(keep3.ap, gone.ap),
-      back: Math.round((mine5 + theirs - fill10) * MEN_PER_DIV),
+      back: Math.round((mine5 + theirs - fill11) * MEN_PER_DIV),
       general: lead2?.name ?? null,
       stepsDown: out?.name ?? null,
       cadreCost: t.cost,
@@ -68822,8 +70406,8 @@
   function foldCorps(g2, keep3, gone) {
     if (whyNotFold(g2, keep3, gone) !== null) return false;
     const v = foldView(g2, keep3, gone), n = g2.nations[keep3.nat], reg = keep3.reg;
-    const mine5 = keep3.str * keep3.divs, fill10 = v.str * keep3.divs, from2 = Math.max(0, fill10 - mine5);
-    if (keep3.mor !== void 0 && gone.mor !== void 0 && fill10 > 0) keep3.mor = (keep3.mor * mine5 + gone.mor * from2) / fill10;
+    const mine5 = keep3.str * keep3.divs, fill11 = v.str * keep3.divs, from2 = Math.max(0, fill11 - mine5);
+    if (keep3.mor !== void 0 && gone.mor !== void 0 && fill11 > 0) keep3.mor = (keep3.mor * mine5 + gone.mor * from2) / fill11;
     keep3.xp = v.xp;
     keep3.org = v.org;
     keep3.str = v.str;
@@ -69340,12 +70924,12 @@
       if (LATE && driveOut(g2) && LATE.stops.includes(stopOf(g2)) && r.owner === nat && greatPlace(g2, r) && !sacks.has(r.id) && near2(r, 1)) {
         const room2 = roomIn(g2, r);
         const worn = (c) => c.nat === nat && !c.dead && c.kind !== "fort" && c.kind !== "eng" && c.joint === void 0 && c.leave === void 0 && !plans?.has(c.name) && (c.str / (c.full ?? 1) < LATE.str || c.org < LATE.org);
-        const wear2 = (x, y) => x.str * x.org - y.str * y.org;
-        for (const c of r.units.filter(worn).sort(wear2)) {
+        const wear3 = (x, y) => x.str * x.org - y.str * y.org;
+        for (const c of r.units.filter(worn).sort(wear3)) {
           if (housed(g2, r) >= room2) break;
           garrison(g2, c);
         }
-        const beside = r.nb.map((j) => g2.regions[j]).filter((q) => allied(g2, nat, ctl(g2, q)) && !hostileUnits(g2, q, nat).length).flatMap((q) => q.units.filter(worn)).sort(wear2);
+        const beside = r.nb.map((j) => g2.regions[j]).filter((q) => allied(g2, nat, ctl(g2, q)) && !hostileUnits(g2, q, nat).length).flatMap((q) => q.units.filter(worn)).sort(wear3);
         for (const c of beside) {
           if (housed(g2, r) >= room2) break;
           if (moveCorps2(g2, c, r)) garrison(g2, c);
@@ -69619,7 +71203,7 @@
     const friendly2 = (r) => allied(g2, nat, ctl(g2, r)) && !aside(g2, r, nat);
     const side5 = (r) => allied(g2, nat, r.owner) || allied(g2, nat, heldFirst(r));
     const ours2 = (r) => answersHere(g2, r) && side5(r);
-    const entered2 = (c) => [c.reg, ...g2.regions[c.reg].nb].some((id) => {
+    const entered3 = (c) => [c.reg, ...g2.regions[c.reg].nb].some((id) => {
       const r = g2.regions[id];
       return (atWar(g2, nat, r.ctrl) || atWar(g2, nat, ctl(g2, r))) && side5(r) && !beach(g2, nat, r);
     });
@@ -69633,7 +71217,7 @@
       if (his.every((r) => beach(g2, nat, r))) continue;
       const line = new Set(f.ours);
       for (const id of f.ours) for (const j of g2.regions[id].nb) if (friendly2(g2.regions[j])) line.add(j);
-      const here = rows.filter((c) => line.has(c.reg) && chart(c.reg) && (far || entered2(c)));
+      const here = rows.filter((c) => line.has(c.reg) && chart(c.reg) && (far || entered3(c)));
       if (!here.length) continue;
       const on2 = /* @__PURE__ */ new Set();
       for (const id of line) if (chart(id) && ours2(g2.regions[id])) on2.add(id);
@@ -69836,17 +71420,17 @@
       const d = hops(g2, c.reg, ours2);
       const roomy = farOn(g2);
       const rooms = [];
-      let goal = null, full = null;
+      let goal = null, full2 = null;
       for (const r of g2.regions) {
         if (d[r.id] <= 0 || !allied(g2, nat, r.ctrl) || lineLeaves(g2, nat, r, t)) continue;
         if (roomy && friendlyUnits(g2, r, nat).length >= roomAt(g2, r, nat)) {
-          if (!full || d[r.id] < d[full.id]) full = r;
+          if (!full2 || d[r.id] < d[full2.id]) full2 = r;
         } else {
           if (!goal || d[r.id] < d[goal.id]) goal = r;
           if (roomy) rooms.push(r.id);
         }
       }
-      goal ?? (goal = full);
+      goal ?? (goal = full2);
       if (rooms.length) {
         const has = (r) => friendlyUnits(g2, r, nat).length < roomAt(g2, r, nat);
         const near2 = new Int16Array(g2.regions.length).fill(-1);
@@ -70106,7 +71690,7 @@
     const friendly2 = (x) => allied(g2, nat, ctl(g2, x));
     const field4 = (c) => c.nat === nat && !c.dead && c.kind !== "fort" && !c.hold && !c.dyle && c.joint === void 0 && !massed.has(c.id) && c.ap > 0;
     const tried = /* @__PURE__ */ new Set();
-    for (let round4 = 0; round4 < 2 * R3.reach && n.alive; round4++) {
+    for (let round5 = 0; round5 < 2 * R3.reach && n.alive; round5++) {
       if (!friendly2(g2.regions[n.capital])) return;
       ensureSupply(g2);
       const home = hops(g2, n.capital, friendly2);
@@ -70550,7 +72134,7 @@
           else if (harbour2(here)) sail2([x], here, F2.id);
         }
         const force3 = group.filter((x) => x.reg === lead2.reg);
-        const due = g2.turn >= plan.at + f.month, early = g2.turn >= plan.at + f.month - 1;
+        const due = g2.turn >= plan.at + f.month, early2 = g2.turn >= plan.at + f.month - 1;
         const sailed = g2.flags[sailedKey(lead2)] === g2.turn;
         const again = sailed && made2.get(lead2.id) === f.month;
         if (sailed && !again) continue;
@@ -70575,11 +72159,11 @@
         const shore = places.find((r) => atWar(g2, nat, r.ctrl));
         if (!shore) continue;
         if (!here.port || !here.seas.length) {
-          if (early) for (const x of force3) toQuay(x, F2.id, shore);
+          if (early2) for (const x of force3) toQuay(x, F2.id, shore);
           continue;
         }
         if (!inReach(here, shore)) {
-          if (!early || sailed) continue;
+          if (!early2 || sailed) continue;
           const staged2 = (f.from ?? []).map((nm) => g2.byName[nm]).filter((p) => !!p && harbour2(p) && inReach(p, shore));
           const others = g2.regions.filter((p) => harbour2(p) && pacificGround(g2, p) && inReach(p, shore) && !staged2.includes(p)).map((p) => ({ p, far: seaPath(g2, nat, p, shore, { max: range2, surprise: true }).length })).sort((a, b) => a.far - b.far || a.p.id - b.p.id).map((x) => x.p);
           for (const p of [...staged2, ...others]) if (p.id === here.id || sail2(force3, p, F2.id)) break;
@@ -71797,7 +73381,7 @@
     const N = g2.regions.length;
     const dist3 = new Float32Array(N).fill(1e9);
     const atFront2 = new Uint8Array(N);
-    const full = (r) => placed(g2, r, nat).length >= roomAt(g2, r, nat);
+    const full2 = (r) => placed(g2, r, nat).length >= roomAt(g2, r, nat);
     const q = [];
     for (const r of g2.regions) {
       if (scope ? !scope.has(r.id) || !allied(g2, nat, ctl(g2, r)) : ctl(g2, r) !== nat || aside(g2, r, nat)) continue;
@@ -71810,14 +73394,14 @@
         else open3 = true;
       }
       if (open3) atFront2[r.id] = 1;
-      if ((open3 || walled) && !full(r)) {
+      if ((open3 || walled) && !full2(r)) {
         dist3[r.id] = open3 ? 0 : 4;
         q.push(r.id);
       }
     }
     for (let i = 0; i < q.length; i++) {
       const a = q[i];
-      if (full(g2.regions[a])) continue;
+      if (full2(g2.regions[a])) continue;
       for (const j of g2.regions[a].nb) {
         if (!allied(g2, nat, ctl(g2, g2.regions[j])) || !within3(g2.regions[j])) continue;
         if (dist3[a] + 1 < dist3[j]) {
@@ -71982,7 +73566,7 @@
     if (!scope && isOpen(g2) && n.capital >= 0 && mine5(g2.regions[n.capital]) && threat2[n.capital] === 0) {
       const cap17 = g2.regions[n.capital];
       const seen2 = /* @__PURE__ */ new Set([cap17.id]);
-      let ring = [cap17.id], worst = 0;
+      let ring = [cap17.id], worst2 = 0;
       for (let d = 0; d < 3; d++) {
         const next = [];
         for (const id of ring) for (const j of g2.regions[id].nb) {
@@ -71990,11 +73574,11 @@
           seen2.add(j);
           next.push(j);
           const foes = hostileUnits(g2, g2.regions[j], nat).filter((u) => menace(u, cap17)).map((u) => atkPower(g2, u)).sort((a, b) => b - a);
-          worst = Math.max(worst, foes.slice(0, frontage(cap17)).reduce((sum3, p) => sum3 + p, 0));
+          worst2 = Math.max(worst2, foes.slice(0, frontage(cap17)).reduce((sum3, p) => sum3 + p, 0));
         }
         ring = next;
       }
-      threat2[cap17.id] = worst;
+      threat2[cap17.id] = worst2;
     }
     const importance = (r) => 1 + 0.5 * r.vp + (r.cap ? 4 : 0);
     const need = (r) => entrusted.has(r.id) || given2.has(r.id) ? 0 : importance(r) * Math.max(0, 1.3 * threat2[r.id] - held3[r.id]);
@@ -72575,13 +74159,13 @@
     const path = [to];
     let at4 = to;
     while (road[at4] > 0 && path.length < 64) {
-      let best = -1, worst = Infinity;
+      let best = -1, worst2 = Infinity;
       for (const j of g2.regions[at4].nb) {
         if (road[j] !== road[at4] - 1) continue;
         const d = danger(j);
-        if (d < worst || d === worst && j < best) {
+        if (d < worst2 || d === worst2 && j < best) {
           best = j;
-          worst = d;
+          worst2 = d;
         }
       }
       if (best < 0) break;
@@ -72654,14 +74238,14 @@
     }
     shareOutLorries(g2, nat, runs);
     let sent = 0, lostAll = 0, horseLost = 0, byAir = 0, byBands = 0, mineLost = 0;
-    let worst = { p: -1, n: 0 };
+    let worst2 = { p: -1, n: 0 };
     for (const run of runs) {
       const path = run.path, to = path[path.length - 1];
       const lorries = run.lorries;
       let m = lorries, h = run.horse ?? 0, mWorn = 0, hWorn = 0;
       for (let k = 1; k < path.length; k++) {
-        const p = path[k], s = stretch(p), wear2 = roadWear(g2, p);
-        if (s.air <= 0 && s.partisans <= 0 && wear2.lorry <= 0 && wear2.horse <= 0) continue;
+        const p = path[k], s = stretch(p), wear3 = roadWear(g2, p);
+        if (s.air <= 0 && s.partisans <= 0 && wear3.lorry <= 0 && wear3.horse <= 0) continue;
         if (s.air > 0 || s.partisans > 0) {
           const rng = new Rng(hashString(`${run.fill ? "dump" : "col"}:${g2.seed}:${g2.turn}:${nat}:${to}:${p}${run.dump !== void 0 ? `:${run.dump}` : ""}`));
           const roll4 = () => C5.roll[0] + (C5.roll[1] - C5.roll[0]) * rng.next();
@@ -72675,17 +74259,17 @@
           byAir += fromAir;
           byBands += fromBands;
           mineLost += fromAir * s.mine;
-          if (fromAir + fromBands > worst.n) worst = { p, n: fromAir + fromBands };
+          if (fromAir + fromBands > worst2.n) worst2 = { p, n: fromAir + fromBands };
           m -= mAir + mBands;
           h -= hAir + hBands;
         }
-        if (wear2.lorry > 0) {
-          const w = m * Math.min(0.95, wear2.lorry);
+        if (wear3.lorry > 0) {
+          const w = m * Math.min(0.95, wear3.lorry);
           mWorn += w;
           m -= w;
         }
-        if (wear2.horse > 0 && h > 0) {
-          const w = h * Math.min(0.95, wear2.horse);
+        if (wear3.horse > 0 && h > 0) {
+          const w = h * Math.min(0.95, wear3.horse);
           hWorn += w;
           h -= w;
         }
@@ -72717,9 +74301,9 @@
       const who = byAir >= 2 * byBands ? "Enemy aircraft caught" : byBands >= 2 * byAir ? "Partisans ambushed" : "Enemy aircraft and partisans caught";
       const got = Math.round((1 - lostSent / sent) * 100);
       const what = horseLost > 0 ? "lorries and wagons" : "lorries";
-      headline(g2, "info", `${who} our supply columns on the roads to the front: ${word2(lostSent)} of ${word2(sent)} ${what} lost${worst.p >= 0 ? `, the worst of it near ${g2.regions[worst.p].name}` : ""}. The corps beyond the railhead got ${got}% of what was sent, and take in fewer drafts and less rest for it.`, me, worst.p >= 0 ? worst.p : void 0, { arm: "land", lost: me });
+      headline(g2, "info", `${who} our supply columns on the roads to the front: ${word2(lostSent)} of ${word2(sent)} ${what} lost${worst2.p >= 0 ? `, the worst of it near ${g2.regions[worst2.p].name}` : ""}. The corps beyond the railhead got ${got}% of what was sent, and take in fewer drafts and less rest for it.`, me, worst2.p >= 0 ? worst2.p : void 0, { arm: "land", lost: me });
     } else if (atWar(g2, me, nat) && mineLost >= 20) {
-      headline(g2, "info", `Our aircraft caught ${g2.nations[nat].adj} ${wagonsOn(g2) ? "supply" : "lorry"} columns on the roads behind their front: about ${word2(mineLost)} ${wagonsOn(g2) ? "lorries and wagons" : "lorries"} burned${worst.p >= 0 ? `, the most near ${g2.regions[worst.p].name}` : ""}. What they carried never reached the front.`, me, worst.p >= 0 ? worst.p : void 0, { arm: "air" });
+      headline(g2, "info", `Our aircraft caught ${g2.nations[nat].adj} ${wagonsOn(g2) ? "supply" : "lorry"} columns on the roads behind their front: about ${word2(mineLost)} ${wagonsOn(g2) ? "lorries and wagons" : "lorries"} burned${worst2.p >= 0 ? `, the most near ${g2.regions[worst2.p].name}` : ""}. What they carried never reached the front.`, me, worst2.p >= 0 ? worst2.p : void 0, { arm: "air" });
     }
   }
   function columnShare(g2, c) {
@@ -72833,14 +74417,14 @@
     }
   };
   var VANS_TEXT = `Radio-detection vans listen for enemy wireless on your ground: your agents hunting enemy agents at home find them ${R2.vans.hunt === 1.5 ? "half as often again" : `${Math.round((R2.vans.hunt - 1) * 100)}% more often`}. A country at war with you builds its own once it has met your agents: there, an agent who reports often is caught ${Math.round((R2.vans.often - 1) * 100)}% more often, one who reports rarely ${Math.round((R2.vans.rarely - 1) * 100)}% more.`;
-  var coverOf = (g2, a) => coverOn(g2) ? a.cover ?? "plain" : "plain";
+  var coverOf2 = (g2, a) => coverOn(g2) ? a.cover ?? "plain" : "plain";
   var radioOf = (g2, a) => radioOn(g2) && a.radio === "rarely" ? "rarely" : "often";
   var hasVans = (g2, nat) => radioOn(g2) && g2.flags[`vans:${nat}`] !== void 0;
-  var embassy = (g2, a) => coverOf(g2, a) === "diplomat" && !atWar(g2, a.nat, g2.regions[a.reg].ctrl);
+  var embassy = (g2, a) => coverOf2(g2, a) === "diplomat" && !atWar(g2, a.nat, g2.regions[a.reg].ctrl);
   function craftRisk(g2, a) {
     const host = g2.regions[a.reg].ctrl;
     let k = 1;
-    const c = coverOf(g2, a);
+    const c = coverOf2(g2, a);
     if (c === "diplomat" && embassy(g2, a)) k *= C3.diplomat.caught;
     else if (c === "journalist") k *= C3.journalist.caught;
     else if (c === "business" && atWar(g2, a.nat, host)) k *= C3.business.war;
@@ -72852,14 +74436,14 @@
   }
   var dropRisk = (g2, a) => dropOn(g2) && a.drop !== void 0 && g2.turn <= a.drop + 1 ? D.risk : 0;
   var expelled = (g2, a) => embassy(g2, a);
-  var businessBooks = (g2, a, r) => coverOf(g2, a) === "business" && r.fac > 0 && r.owner === r.ctrl;
+  var businessBooks = (g2, a, r) => coverOf2(g2, a) === "business" && r.fac > 0 && r.owner === r.ctrl;
   function coverBar(g2, a, work2) {
     if (work2 === "watch" || work2 === "books" || !embassy(g2, a)) return null;
     return "A diplomat keeps clean hands: watching and the books only. Give the agent another cover for this.";
   }
   function pressPass(g2, a, to) {
     const r = g2.regions[to];
-    return !!r && coverOf(g2, a) === "journalist" && !allied(g2, r.ctrl, a.nat) && !atWar(g2, a.nat, r.ctrl);
+    return !!r && coverOf2(g2, a) === "journalist" && !allied(g2, r.ctrl, a.nat) && !atWar(g2, a.nat, r.ctrl);
   }
   var huntBoost = (g2, nat) => hasVans(g2, nat) ? R2.vans.hunt : 1;
   var lateNews = (g2, a) => radioOf(g2, a) === "rarely" && abroad2(g2, a);
@@ -73539,7 +75123,7 @@
   var INTEL = intel_default;
   var intelRules = (g2) => g2.flags.open === 1;
   var KEEP_NOTES = 60;
-  var clamp4 = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  var clamp5 = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
   var draw7 = (g2, ...key8) => new Rng(hashString(`intel:${g2.seed}:${key8.join(":")}`)).next();
   var SIGHT = { none: 0, glimpse: 1, full: 2 };
   function fogOn(g2, viewer = g2.human) {
@@ -73724,12 +75308,12 @@
     const late = radioOn(g2) ? agentsOf(g2, me).filter((a) => atWork(g2, a) && lateNews(g2, a)) : [];
     for (const id of cover2(g2, agentsOf(g2, me).filter((a) => atWork(g2, a) && !late.includes(a)).map((a) => a.reg))) identify(g2, g2.regions[id].units, me, "agent");
     if (late.length) {
-      const K2 = (_a = g2.intel).known ?? (_a.known = {}), H = (_b = g2.intel).how ?? (_b.how = {});
+      const K3 = (_a = g2.intel).known ?? (_a.known = {}), H = (_b = g2.intel).how ?? (_b.how = {});
       for (const id of cover2(g2, late.map((a) => a.reg))) {
         for (const c of g2.regions[id].units) {
           if (c.dead || allied(g2, c.nat, me)) continue;
-          if (K2[c.id] === void 0 || K2[c.id] < g2.turn - 1) {
-            K2[c.id] = g2.turn - 1;
+          if (K3[c.id] === void 0 || K3[c.id] < g2.turn - 1) {
+            K3[c.id] = g2.turn - 1;
             H[c.id] = "agent";
           }
         }
@@ -73754,7 +75338,7 @@
   function strengthBand(g2, c, age) {
     const w = Math.min(INTEL.reports.widest, INTEL.reports.drift * Math.max(0, age));
     const v = draw7(g2, "str", c.id, g2.turn);
-    return { lo: clamp4(c.str * (1 - w * v), 0, 1), hi: clamp4(c.str * (1 + w * (1 - v)), 0, 1) };
+    return { lo: clamp5(c.str * (1 - w * v), 0, 1), hi: clamp5(c.str * (1 + w * (1 - v)), 0, 1) };
   }
   function divisionsBand(g2, region, nat, corps) {
     const total = corps.reduce((s, c) => s + c.divs * c.str, 0);
@@ -74058,17 +75642,17 @@
   };
   function caughtChance(g2, a, m = a.mission) {
     if (!abroad2(g2, a)) return 0;
-    const r = g2.regions[a.reg], K2 = INTEL.risk;
+    const r = g2.regions[a.reg], K3 = INTEL.risk;
     let p = INTEL.missions[m].caught;
-    if (r.cap && m !== "books") p *= K2.capital;
-    if (atWar(g2, a.nat, r.ctrl)) p *= K2.war;
-    if ((g2.intel.heat[r.id] ?? 0) > g2.turn) p *= K2.heat;
+    if (r.cap && m !== "books") p *= K3.capital;
+    if (atWar(g2, a.nat, r.ctrl)) p *= K3.war;
+    if ((g2.intel.heat[r.id] ?? 0) > g2.turn) p *= K3.heat;
     p *= 1 - INTEL.skill.caught * (skillOf(a) - 1);
     p *= spyOf(g2, a.nat).caught;
     if (coverOn(g2) || radioOn(g2)) p *= craftRisk(g2, a);
     if (dropOn(g2)) p += dropRisk(g2, a);
     if (armsOn(g2)) p += armsRisk(g2, a);
-    return clamp4(p, 0, 0.95);
+    return clamp5(p, 0, 0.95);
   }
   function riskNow(g2, a, m = a.mission) {
     if (a.turned !== void 0) return 0;
@@ -74076,9 +75660,9 @@
     if (!doublesOn(g2) || p <= 0) return p;
     const host = g2.regions[a.reg].ctrl;
     const sold = g2.intel.agents.some((b) => b !== a && b.nat === a.nat && b.turned !== void 0 && b.turnedFor === host);
-    return sold ? clamp4(p * (1 + DOUBLES().betray), 0, 0.95) : p;
+    return sold ? clamp5(p * (1 + DOUBLES().betray), 0, 0.95) : p;
   }
-  var successChance = (a, m, g2) => clamp4((INTEL.missions[m].success ?? 0) + INTEL.skill.success * (skillOf(a) - 1) + (g2 && isTheft(m) ? spyOf(g2, a.nat).theft : 0), 0, 0.95);
+  var successChance = (a, m, g2) => clamp5((INTEL.missions[m].success ?? 0) + INTEL.skill.success * (skillOf(a) - 1) + (g2 && isTheft(m) ? spyOf(g2, a.nat).theft : 0), 0, 0.95);
   function whyNotMission2(g2, nat, id, m) {
     const a = find(g2, nat, id);
     if (!a) return "There is no such agent.";
@@ -74330,7 +75914,7 @@
     const H = g2.nations[host], b = bloc(g2.nations[a.nat]);
     if (!H?.alive || H.atWar.length || H.league || bloc(H) !== null || b !== "axis" && b !== "allies") return "";
     const k = b === "axis" ? -1 : 1;
-    H.opinion = clamp4(H.opinion + k * INTEL.caught.opinion, -100, 100);
+    H.opinion = clamp5(H.opinion + k * INTEL.caught.opinion, -100, 100);
     return ` ${H.name} protests, and thinks the worse of ${b === "axis" ? "the Axis" : "the Allies"} for it.`;
   }
   function threat(g2, nat) {
@@ -74365,7 +75949,7 @@
     const r = g2.regions[reg];
     const near2 = guards.filter((a) => a.reg === reg || r.nb.includes(a.reg)).sort((x, y) => skillOf(y) - skillOf(x))[0] ?? null;
     const p = (near2 ? E.near + INTEL.skill.guard * (skillOf(near2) - 1) + E.far * (guards.length - 1) : E.far * guards.length) + spyOf(g2, nat).guard;
-    return { chance: clamp4(p, 0, E.most), by: near2 ?? [...guards].sort((x, y) => skillOf(y) - skillOf(x) || x.id - y.id)[0] };
+    return { chance: clamp5(p, 0, E.most), by: near2 ?? [...guards].sort((x, y) => skillOf(y) - skillOf(x) || x.id - y.id)[0] };
   }
   var SECRET = INTEL.secret;
   function foesMonth(g2, nat) {
@@ -74378,7 +75962,7 @@
         if (f.found !== void 0) continue;
         const base = f.reg === a.reg ? SECRET.hunters.here : r.nb.includes(f.reg) ? SECRET.hunters.near : 0;
         const boost = radioOn(g2) ? huntBoost(g2, nat) : 1;
-        if (base <= 0 || draw7(g2, g2.turn, "hunt", a.id, f.id) >= clamp4((base + SECRET.hunters.skill * (skillOf(a) - 1)) * boost, 0, 0.95)) continue;
+        if (base <= 0 || draw7(g2, g2.turn, "hunt", a.id, f.id) >= clamp5((base + SECRET.hunters.skill * (skillOf(a) - 1)) * boost, 0, 0.95)) continue;
         f.found = g2.turn;
         const F2 = g2.nations[f.nat], at4 = g2.regions[f.reg];
         const text = f.kind === "watch" ? `Agent ${a.name} uncovers ${aAn2(F2?.adj ?? "enemy")} ${F2?.adj ?? "enemy"} agent watching your defences at ${at4.name}. Arrest the agent: until you do, attacks there by ${F2 ? theName(F2) : "the enemy"} and its allies go in harder.` : `Agent ${a.name} uncovers ${aAn2(F2?.adj ?? "enemy")} ${F2?.adj ?? "enemy"} agent at ${at4.name}. Arrest the agent before they strike.`;
@@ -74517,13 +76101,13 @@
     }
   }
   function plotAim(g2, nat, foe) {
-    const K2 = INTEL.enemy.kinds;
+    const K3 = INTEL.enemy.kinds;
     if (airPiece(g2, "field") && draw7(g2, g2.turn, "field", foe) < AIRV.field.enemyShare) {
       const pool2 = [];
       for (const r of g2.regions) if (r.ctrl === nat && r.owner === nat && !r.overseas) for (const _ of groupsOnField(g2, r.id, (n) => n === nat)) pool2.push(r);
       if (pool2.length) return { reg: pool2[Math.floor(draw7(g2, g2.turn, "fieldwhere", foe) * pool2.length) % pool2.length].id, kind: "airfield" };
     }
-    const rail2 = draw7(g2, g2.turn, "kind", foe) < K2.rail / (K2.rail + K2.factory);
+    const rail2 = draw7(g2, g2.turn, "kind", foe) < K3.rail / (K3.rail + K3.factory);
     const pool = [];
     for (const r of g2.regions) {
       if (r.ctrl !== nat || r.owner !== nat || r.overseas) continue;
@@ -74671,9 +76255,9 @@
     const T2 = threat(g2, nat);
     for (const foe of T2.foes) {
       if (draw7(g2, g2.turn, "plot", foe) >= T2.rate[foe]) continue;
-      const F2 = g2.nations[foe], K2 = INTEL.enemy.kinds;
+      const F2 = g2.nations[foe], K3 = INTEL.enemy.kinds;
       if (airPiece(g2, "field") && draw7(g2, g2.turn, "field", foe) < AIRV.field.enemyShare && plotField(g2, nat, foe)) continue;
-      const rail2 = draw7(g2, g2.turn, "kind", foe) < K2.rail / (K2.rail + K2.factory);
+      const rail2 = draw7(g2, g2.turn, "kind", foe) < K3.rail / (K3.rail + K3.factory);
       const pool = [];
       for (const r4 of g2.regions) {
         if (r4.ctrl !== nat || r4.owner !== nat || r4.overseas) continue;
@@ -74833,10 +76417,10 @@
       missions: offers2,
       sees,
       ...coverOn(g2) ? {
-        cover: coverOf(g2, a),
+        cover: coverOf2(g2, a),
         covers: COVERS.map((c) => {
           const why = whyNotCover(g2, a.nat, a.id, c);
-          return { id: c, label: COVER_WORDS[c].label, text: COVER_WORDS[c].text, ok: why === null, why: why ?? "", now: coverOf(g2, a) === c };
+          return { id: c, label: COVER_WORDS[c].label, text: COVER_WORDS[c].text, ok: why === null, why: why ?? "", now: coverOf2(g2, a) === c };
         })
       } : {},
       ...radioOn(g2) ? {
@@ -75776,7 +77360,7 @@
       return !!n && n.alive && atWar(g2, g2.regions[id].ctrl, nat) && skyOver(g2, id) === null;
     });
     const sea = g2.seas[z].name, it = seaPlural(sea) ? "them" : "it";
-    return `${seaHead(sea)} ${seaIs(sea)} closed to your troopships: the enemy has ${round2(e.total)} there to your ${round2(own.total)}, and ${opensAt(g2, z, nat)} would open ${it}. Put a fleet to sea there, or ${foeCoast && e.air >= 0.5 ? `win the sky over the enemy's coast on ${it}` : `beat the enemy's fleets in ${it}`}.`;
+    return `${seaHead(sea)} ${seaIs(sea)} closed to your troopships: the enemy has ${round3(e.total)} there to your ${round3(own.total)}, and ${opensAt(g2, z, nat)} would open ${it}. Put a fleet to sea there, or ${foeCoast && e.air >= 0.5 ? `win the sky over the enemy's coast on ${it}` : `beat the enemy's fleets in ${it}`}.`;
   }
   function canPass(g2, a, b, nat) {
     const i = g2.gates.findIndex((x) => x.a === a && x.b === b || x.a === b && x.b === a);
@@ -76198,8 +77782,8 @@
     if (through2 && !surprise) {
       const sea = through2.find((z) => closedTo(g2, z, nat));
       if (sea !== void 0) return { kind: "sea", sea };
-      const worst = through2.reduce((a, z) => seaRisk(g2, z, nat) > seaRisk(g2, a, nat) ? z : a, through2[0]);
-      return { kind: "far", seas: seaPath(g2, nat, from2, to)?.length ?? range2 + 1, ...seaRisk(g2, worst, nat) > 0 ? { round: worst } : {} };
+      const worst2 = through2.reduce((a, z) => seaRisk(g2, z, nat) > seaRisk(g2, a, nat) ? z : a, through2[0]);
+      return { kind: "far", seas: seaPath(g2, nat, from2, to)?.length ?? range2 + 1, ...seaRisk(g2, worst2, nat) > 0 ? { round: worst2 } : {} };
     }
     const long = seaPath(g2, nat, from2, to, { surprise: true });
     if (long) return { kind: "far", seas: long.length };
@@ -76395,12 +77979,12 @@
     const months4 = monthsUnfed();
     const name = g2.seas[sea].name;
     const lines2 = [];
-    if (e.ships >= 0.5) lines2.push({ label: `Enemy ships ${seaWhere(name)} now`, value: round2(e.ships), effect: "at sea there already" });
-    if (come >= 0.5) lines2.push({ label: "Enemy ships that could come", value: round2(come), effect: "at their full strength: every fleet within a month of that sea that his admirals would send" });
-    if (kept4 >= 0.5) lines2.push({ label: "Enemy ships your aircraft keep away", value: round2(kept4), effect: "no admiral takes his fleet under your bombers, except to save his own homeland" });
-    if (shy2 >= 0.5) lines2.push({ label: "Enemy ships that will not risk it", value: round2(shy2), effect: "none of them will face what you have in that sea, while it stays there" });
-    if (e.air >= 0.5) lines2.push({ label: `Enemy aircraft over ${seaWhat(name)}`, value: round2(e.air), effect: "count against the supply ships too" });
-    lines2.push({ label: `Your ships and aircraft ${seaWhere(name)}`, value: `${round2(own.ships)} and ${round2(own.air)}`, effect: need <= 0 ? "the enemy has too little in reach to close it" : contested ? `more than the ${round2(need)} that keep it open today, and fewer than the ${round2(foe)} he can bring` : open3 ? `more than the ${round2(need)} that keep it open` : `${round2(need)} would keep it open: one for every ${NAVY.closed.ratio} of his` });
+    if (e.ships >= 0.5) lines2.push({ label: `Enemy ships ${seaWhere(name)} now`, value: round3(e.ships), effect: "at sea there already" });
+    if (come >= 0.5) lines2.push({ label: "Enemy ships that could come", value: round3(come), effect: "at their full strength: every fleet within a month of that sea that his admirals would send" });
+    if (kept4 >= 0.5) lines2.push({ label: "Enemy ships your aircraft keep away", value: round3(kept4), effect: "no admiral takes his fleet under your bombers, except to save his own homeland" });
+    if (shy2 >= 0.5) lines2.push({ label: "Enemy ships that will not risk it", value: round3(shy2), effect: "none of them will face what you have in that sea, while it stays there" });
+    if (e.air >= 0.5) lines2.push({ label: `Enemy aircraft over ${seaWhat(name)}`, value: round3(e.air), effect: "count against the supply ships too" });
+    lines2.push({ label: `Your ships and aircraft ${seaWhere(name)}`, value: `${round3(own.ships)} and ${round3(own.air)}`, effect: need <= 0 ? "the enemy has too little in reach to close it" : contested ? `more than the ${round3(need)} that keep it open today, and fewer than the ${round3(foe)} he can bring` : open3 ? `more than the ${round3(need)} that keep it open` : `${round3(need)} would keep it open: one for every ${NAVY.closed.ratio} of his` });
     lines2.push({
       label: "The sea behind the beach",
       value: contested ? "contested" : open3 ? "stays open" : "can be closed",
@@ -76409,44 +77993,44 @@
     if (!to.port) lines2.push({ label: "A harbour", value: `none at ${to.name}`, effect: "the force is fed only once it holds a port on an open sea" });
     return { sea, there: e.ships, come, air: e.air, kept: kept4, shy: shy2, foe, own, need, open: open3, contested, island, months: months4, port: !!to.port, lines: lines2 };
   }
-  var round2 = (x) => Math.round(x).toLocaleString("en-US");
+  var round3 = (x) => Math.round(x).toLocaleString("en-US");
   var numberWord = (n) => ["no", "one", "two", "three", "four", "five", "six"][n] ?? String(n);
   function crossingAccount(g2, nat, path, to, reach3 = skyReach(g2, nat)) {
     const ds = seaDangers(g2, nat, path, to);
     const risk = caughtIn(ds);
     const holder = skyOver(g2, to.id);
     const sky = holder !== null && allied(g2, holder, nat) ? "ours" : skyDenies(g2, nat, to.id) ? "denied" : "open";
-    const worst = ds.reduce((a, d) => d.caught > a.caught ? d : a, ds[ds.length - 1]);
+    const worst2 = ds.reduce((a, d) => d.caught > a.caught ? d : a, ds[ds.length - 1]);
     const name = (z) => g2.seas[z].name;
     const fly2 = sky === "ours" ? null : reach3(to.id);
     const skyWon = fly2 ? withSky(g2, to.id, nat, () => landingRisk(g2, nat, path, to)) : null;
     const lines2 = [{ label: "The way", value: path.map((z, i) => i ? `then ${seaWhat(name(z))}` : seaWhat(name(z))).join(", "), effect: path.length > 1 ? "every sea crossed is a chance to be found" : void 0 }];
     for (const d of ds) {
-      if (d.ships >= 0.5) lines2.push({ label: `Enemy ships at sea ${seaWhere(name(d.z))}`, value: round2(d.ships), effect: "hunt the troopships" });
-      if (d.air >= 0.5) lines2.push({ label: `Enemy aircraft over ${seaWhat(name(d.z))}`, value: round2(d.air), effect: "count for half against ships under way" });
-      if (d.last && d.sortie >= 0.5) lines2.push({ label: "Enemy ships that will come out", value: round2(d.sortie), effect: "from harbours on these seas and the seas next to them" });
+      if (d.ships >= 0.5) lines2.push({ label: `Enemy ships at sea ${seaWhere(name(d.z))}`, value: round3(d.ships), effect: "hunt the troopships" });
+      if (d.air >= 0.5) lines2.push({ label: `Enemy aircraft over ${seaWhat(name(d.z))}`, value: round3(d.air), effect: "count for half against ships under way" });
+      if (d.last && d.sortie >= 0.5) lines2.push({ label: "Enemy ships that will come out", value: round3(d.sortie), effect: "from harbours on these seas and the seas next to them" });
       if (d.last) lines2.push({ label: `The sky over ${to.name}`, value: sky === "ours" ? "yours" : sky === "denied" ? "held by enemy fighters" : "nobody holds it", effect: sky === "ours" ? `keeps ${Math.round((1 - AIR.sky.seaFoe) * 100)}% of them off the troopships` : sky === "denied" ? "no invasion fleet can cross under them" : fly2 ? "no help to either side" : "out of reach of your fighters from any airfield you hold" });
-      if (d.hunters > 0 || d.last) lines2.push({ label: `Your ships and aircraft ${seaWhere(name(d.z))}`, value: `${round2(d.own.ships)} and ${round2(d.own.air)}`, effect: d.own.total >= 0.5 ? "each counts double against the hunters" : "nothing covers the troopships" });
+      if (d.hunters > 0 || d.last) lines2.push({ label: `Your ships and aircraft ${seaWhere(name(d.z))}`, value: `${round3(d.own.ships)} and ${round3(d.own.air)}`, effect: d.own.total >= 0.5 ? "each counts double against the hunters" : "nothing covers the troopships" });
     }
     const lost = Math.round(risk * NAVY.intercept.loss * 100);
     lines2.push({ label: "Caught at sea", value: `${Math.round(risk * 100)} in 100`, effect: risk > 0 ? lost > 0 ? `about ${lost}% of the men lost` : "almost none of the men lost" : "nothing is in a position to stop the crossing" });
     const helps = [];
     if (risk > 0) {
-      const cover3 = fleetsOf(g2, nat).filter((f) => surfaceShips(f) > 0 && !inPassage(f) && !(f.zone === worst.z && atSea(f)) && fleetReach(g2, f).includes(worst.z));
+      const cover3 = fleetsOf(g2, nat).filter((f) => surfaceShips(f) > 0 && !inPassage(f) && !(f.zone === worst2.z && atSea(f)) && fleetReach(g2, f).includes(worst2.z));
       const more = cover3.reduce((s, f) => s + fleetPower(g2, f), 0);
       const foes = ds.some((d) => d.ships >= 0.5 || d.sortie >= 0.5);
       const tell2 = (id, text, r) => {
         if (r < risk - 5e-3) helps.push({ id, text, risk: r });
       };
       if (fly2 && skyWon !== null) tell2("sky", fly2.how === "now" ? `Win the sky over ${to.name} with a fight for the sky flown by your fighters` : `Bring fighters up to the airfields of ${g2.regions[fly2.base].name} and win the sky over ${to.name}`, skyWon);
-      if (more >= 1) tell2("sea", `Send ${cover3.length === 1 ? cover3[0].name : `your ${cover3.length} fleets in reach`} to patrol ${seaWhat(name(worst.z))}`, caughtIn(seaDangers(g2, nat, path, to, { more, at: worst.z })));
+      if (more >= 1) tell2("sea", `Send ${cover3.length === 1 ? cover3[0].name : `your ${cover3.length} fleets in reach`} to patrol ${seaWhat(name(worst2.z))}`, caughtIn(seaDangers(g2, nat, path, to, { more, at: worst2.z })));
       if (foes) tell2("fleets", "Beat the enemy fleets within reach, or strike them in harbour, so that none comes out", caughtIn(seaDangers(g2, nat, path, to, { beaten: true })));
       if (helps.length > 1) {
-        const rest = () => caughtIn(seaDangers(g2, nat, path, to, { more: more >= 1 ? more : 0, at: worst.z, beaten: foes }));
+        const rest = () => caughtIn(seaDangers(g2, nat, path, to, { more: more >= 1 ? more : 0, at: worst2.z, beaten: foes }));
         tell2("all", "All of these together", helps.some((h) => h.id === "sky") ? withSky(g2, to.id, nat, rest) : rest());
       }
     }
-    return { risk, loss: risk * NAVY.intercept.loss, sky, worst: worst.z, skyWon, lines: lines2, helps, hold: seaHold(g2, nat, path, to) };
+    return { risk, loss: risk * NAVY.intercept.loss, sky, worst: worst2.z, skyWon, lines: lines2, helps, hold: seaHold(g2, nat, path, to) };
   }
   function planLanding(g2, cs, to) {
     const why = whyNotLand(g2, cs, to);
@@ -76668,7 +78252,7 @@
     for (const d of [...n.atWar].sort()) {
       const x = g2.nations[d];
       if (!x?.alive || x.capital < 0) continue;
-      const coasts = g2.regions.filter((r) => r.owner === d && r.ctrl === d && !r.overseas && r.seas.length > 0 && !byLand[r.id]);
+      const coasts = g2.regions.filter((r) => r.owner === d && r.ctrl === d && !r.overseas && r.seas.length > 0 && !byLand[r.id] && shoreLiftOpen(g2, att, r));
       if (!coasts.length) continue;
       let seen2 = null;
       for (const q of quays) {
@@ -76694,8 +78278,8 @@
       g2.flags[at4] = g2.turn;
       if (landedOn(g2, att, d)) continue;
       const force3 = seen2.corps === 1 ? "one corps" : `${seen2.corps} corps`;
-      if (d === g2.human) warning(g2, "Coast watch", `The coast watch reports ${n.adj} shipping gathering at ${seen2.quay.name}, with troops on the quays: enough to carry ${force3}. ${seen2.coast.name} is within their reach, and a landing could come as soon as next month.`, d, seen2.coast.id, att);
-      else if (att === g2.human) headline(g2, "info", `${x.adj} coast watchers have seen your shipping and troops gather at ${seen2.quay.name}: ${x.name} expects a landing and is manning its harbours.`, att, seen2.quay.id);
+      if (d === g2.human) warning(g2, "Coast watch", `The coast watch reports ${n.adj} shipping gathering at ${harbourName(seen2.quay)}, with troops on the quays: enough to carry ${force3}. ${seen2.coast.name} is within their reach, and a landing could come as soon as next month.`, d, seen2.coast.id, att);
+      else if (att === g2.human) headline(g2, "info", `${x.adj} coast watchers have seen your shipping and troops gather at ${harbourName(seen2.quay)}: ${x.name} expects a landing and is manning its harbours.`, att, seen2.quay.id);
     }
   }
   function baseSeas(g2, f) {
@@ -77423,7 +79007,7 @@
     return date2 === void 0 || now === null ? 0 : now - date2;
   }
   var gapOf = (g2, f, c) => f.lost[c] - (g2.flags[`fill:${f.nat}:${f.name}:${c}`] ?? 0);
-  var fill8 = (g2, f, c, n) => {
+  var fill9 = (g2, f, c, n) => {
     g2.flags[`fill:${f.nat}:${f.name}:${c}`] = (g2.flags[`fill:${f.nat}:${f.name}:${c}`] ?? 0) + n;
   };
   var startMonth = (g2) => g2.flags.open === 1 && g2.flags.openFrom !== void 0 && g2.flags.openFrom === g2.turn;
@@ -77488,14 +79072,15 @@
           gone += was - f.ships[c];
           if (dial?.sunk) {
             f.lost[c] += was - f.ships[c];
-            fill8(g2, f, c, was - f.ships[c]);
+            fill9(g2, f, c, was - f.ships[c]);
           }
         } else came += f.ships[c] - was;
-        if (dial?.waits && n2 > 0) fill8(g2, f, c, n2);
+        if (dial?.waits && n2 > 0) fill9(g2, f, c, n2);
       }
       if (dial && leaving2 && !gone || (src || dial?.most) && !came || turn2 < g2.turn && !dial?.waits) continue;
       const many = / and /.test(what) || /s$/.test(what.split(" ")[0]) || /\bof\b/.test(what) && /s$/.test(what) || /^(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|thirty|forty|fifty)\b/i.test(what);
-      const words2 = leaving2 ? `${cap11(what)}.` : src ? `${cap11(what)} ${many ? "leave" : "leaves"} ${fleetName(src)} for ${fleetName(f)}.` : `${cap11(what)} ${many ? "join" : "joins"} ${fleetName(f)}.`;
+      const said = /, (?:back )?from [^,]+$/.test(what) ? `${what},` : what;
+      const words2 = leaving2 ? `${cap11(what)}.` : src ? `${cap11(said)} ${many ? "leave" : "leaves"} ${fleetName(src)} for ${fleetName(f)}.` : `${cap11(said)} ${many ? "join" : "joins"} ${fleetName(f)}.`;
       headline(g2, "info", words2, nat);
     }
     const peace = (whose) => !n.atWar.length || whose !== void 0 && !atWar(g2, nat, whose) && !byHand(g2, nat, "navy");
@@ -77508,6 +79093,20 @@
     const out = /* @__PURE__ */ new Map();
     for (const m of NAVY.moves ?? []) {
       if (m.nat !== nat || m.stops && !m.stops.includes(stopOf(g2))) continue;
+      if (m.mark !== void 0) {
+        const done = `moved:${m.mark}:${m.fleet}`;
+        if (g2.flags[m.mark] === void 0 || g2.flags[done] !== void 0 || byHand(g2, nat, "navy")) continue;
+        const f2 = named5(m.fleet), r = m.base === void 0 ? void 0 : g2.byName[m.base];
+        if (!f2 || !r || m.base === void 0 || m.port === void 0 || m.home === void 0) continue;
+        if (r.id === f2.base) {
+          g2.flags[done] = g2.turn;
+          continue;
+        }
+        if (!orderedTo(g2, f2, { base: m.base, port: m.port, home: m.home, words: m.words }, void 0, true)) continue;
+        g2.flags[done] = g2.turn;
+        if (inPassage(f2)) headline(g2, "info", `${m.words}.`, nat);
+        continue;
+      }
       if (m.sea !== void 0) {
         const z = m.turn + moveSlide(g2, m) === g2.turn && peace(m.with?.split(":")[0]) ? zoneOf(g2, m.sea) : -1;
         const f2 = z >= 0 ? named5(m.fleet) : void 0;
@@ -77889,12 +79488,12 @@
     return stay ? passage - moveCost2(g2, f, stay) * seenOnWatch(g2, f, f.station) : passage;
   }
   var escortRate = () => {
-    const K2 = CAUSE.count;
-    return K2.t2.convoys / K2.t2.months * K2.attacked * K2.perAttack / K2.boatsT2;
+    const K3 = CAUSE.count;
+    return K3.t2.convoys / K3.t2.months * K3.attacked * K3.perAttack / K3.boatsT2;
   };
   function convoyCount(g2, route) {
-    const K2 = CAUSE.count;
-    const ships = K2.ships[route.id], grt = K2.grt[route.id];
+    const K3 = CAUSE.count;
+    const ships = K3.ships[route.id], grt = K3.grt[route.id];
     if (!unitsDecide(g2) || ships === null || ships === void 0 || grt === null || grt === void 0) return null;
     const zones = route.zones.map((k) => zoneOf(g2, k));
     let boats = 0;
@@ -77902,11 +79501,11 @@
       if (!atSea(f) || f.ships.ss <= 0 || !zones.includes(f.zone) || !atWar(g2, f.nat, route.to)) continue;
       boats += f.ships.ss * raidShare(f) * onWatch(g2, f, f.zone);
     }
-    const sailed = K2.ways * route.tons / (ships * grt);
-    const phi = -Math.log(1 - K2.attacked) / K2.boatsT2;
+    const sailed = K3.ways * route.tons / (ships * grt);
+    const phi = -Math.log(1 - K3.attacked) / K3.boatsT2;
     const attacked = sailed * (1 - Math.exp(-phi * boats));
     const incidents = boats * escortRate();
-    return { boats, sailed, sighted: Math.min(sailed, attacked * K2.sighted / K2.attacked), attacked, incidents, pack: attacked > 0 ? incidents / attacked : 0 };
+    return { boats, sailed, sighted: Math.min(sailed, attacked * K3.sighted / K3.attacked), attacked, incidents, pack: attacked > 0 ? incidents / attacked : 0 };
   }
   var incidentsPerBoat = (g2, f, count4, w) => raidShare(f) * onWatch(g2, f, f.zone) * (count4 ? w ? w.rate : escortRate() : CAUSE.find);
   function onRouteOf(g2, nat, f) {
@@ -78476,13 +80075,13 @@
     return { tries, fire: fire2 };
   }
   function convoySide(route, count4, boats, G5, ceilingAt, radarShips = 0, escortShips = 0) {
-    const K2 = CAUSE.count, ships = K2.ships[route.id] ?? 0;
+    const K3 = CAUSE.count, ships = K3.ships[route.id] ?? 0;
     const { tries, fire: fire2 } = screenContest(route, count4, radarShips, escortShips);
     const pack = fire2 === null ? count4.pack : tries * fire2;
     const P2 = count4.boats > 0 ? pack * boats / count4.boats : 0;
-    const kOn = escortsLaid() ? K2.sinkOnStations ?? null : null;
+    const kOn = escortsLaid() ? K3.sinkOnStations ?? null : null;
     const E = kOn !== null ? onStations(route, count4, radarShips, escortShips).all : count4.sailed > 0 ? G5 / count4.sailed : 0;
-    const k = kOn ?? K2.sink;
+    const k = kOn ?? K3.sink;
     const contest = P2 > 0 ? ships * P2 / (P2 + k * E) : 0;
     const ceil = ceilingAt(fire2 ?? 1);
     let each3 = ceil ? ceil.each : null;
@@ -80058,9 +81657,9 @@
   var countingFor = (g2, nat, row2) => g2.flags.open === 1 && row2[1] === nat ? COUNT.rows[nat]?.[row2[2]] : void 0;
   var recordCount = (nat, corps) => COUNT.parents[nat]?.[corps]?.of;
   var drawnWatch = { tell: null, laid: null, back: null };
-  var clamp5 = (x) => Math.max(0, Math.min(1, x));
+  var clamp6 = (x) => Math.max(0, Math.min(1, x));
   function partsOf(g2, c) {
-    return divisionsOf(g2, c).map((d) => ({ slot: d.slot, name: [d.name, d.short], no: d.no, str: clamp5(c.str), xp: clamp5(c.xp), org: c.org, ...c.mor !== void 0 ? { mor: c.mor } : {} }));
+    return divisionsOf(g2, c).map((d) => ({ slot: d.slot, name: [d.name, d.short], no: d.no, str: clamp6(c.str), xp: clamp6(c.xp), org: c.org, ...c.mor !== void 0 ? { mor: c.mor } : {} }));
   }
   function assemble(g2, c, parts2) {
     if (!parts2.length) return;
@@ -80070,10 +81669,10 @@
     const xp = by2((p) => p.xp, c.xp), org = by2((p) => p.org, c.org);
     const mor = c.mor !== void 0 ? by2((p) => p.mor ?? c.mor, c.mor) : void 0;
     c.divs = parts2.length;
-    c.str = alike ? one2.str : clamp5(men2 / parts2.length);
-    c.xp = clamp5(xp);
-    c.org = clamp5(org);
-    if (mor !== void 0) c.mor = clamp5(mor);
+    c.str = alike ? one2.str : clamp6(men2 / parts2.length);
+    c.xp = clamp6(xp);
+    c.org = clamp6(org);
+    if (mor !== void 0) c.mor = clamp6(mor);
     c.names = parts2.map((p) => p.name);
     if (g2.flags.open === 1) keepNumbers(c, parts2.map((p) => p.no));
     g2.supplyDirty = true;
@@ -80088,9 +81687,9 @@
     return m ? Number(m[1]) : void 0;
   };
   function formationName(names) {
-    if (!names.length || names.some(([full]) => !/ Division$/.test(full))) return null;
+    if (!names.length || names.some(([full2]) => !/ Division$/.test(full2))) return null;
     if (names.length === 1) return names[0][0];
-    const items = names.map(([full]) => full.replace(/ Division$/, ""));
+    const items = names.map(([full2]) => full2.replace(/ Division$/, ""));
     const read2 = items.map((it) => /^(\d+(?:st|nd|rd|th))\s+(.+)$/.exec(it));
     const arm2 = read2.every((m) => m && m[2] === read2[0][2]) ? read2[0][2] : null;
     const list6 = arm2 ? read2.map((m) => m[1]) : items;
@@ -80172,7 +81771,7 @@
   }
   var formsAny = (claims, n) => n - claims.length > 0 || claims.some((q) => q.from && !q.stays);
   function ownShare(c) {
-    return c.out && c.outOf ? clamp5(1 - c.out / c.outOf) : 1;
+    return c.out && c.outOf ? clamp6(1 - c.out / c.outOf) : 1;
   }
   function corpsInContact(g2, nat, c) {
     const enemy = (r4) => !!r4.ctrl && atWar(g2, nat, r4.ctrl) || r4.units.some((u) => !u.dead && atWar(g2, nat, u.nat));
@@ -80247,9 +81846,9 @@
       const mine5 = shares3.filter((q) => q.from === h);
       const recs = mine5.reduce((sum3, q) => sum3 + q.share.rec, 0);
       const left = Math.max(recs, mine5[0].share.of - (h.out ?? 0));
-      const men2 = h.divs * clamp5(h.str);
+      const men2 = h.divs * clamp6(h.str);
       const took = Math.min(recs / left * men2, mine5.length);
-      h.str = clamp5((men2 - took) / h.divs);
+      h.str = clamp6((men2 - took) / h.divs);
       h.out = (h.out ?? 0) + recs;
       if (h.outOf === void 0) h.outOf = mine5[0].share.of;
       lot.set(h, took / mine5.length);
@@ -80265,7 +81864,7 @@
         if (!h || q.stays) continue;
         const no2 = nos[f++] ?? 0;
         const name = q.named ? q.name : [`${ordinal4(no2)} ${word3.name}`, `${ordinal4(no2)} ${word3.short}`];
-        parts2.push({ slot: s, name, no: no2, str: (lot.get(h) ?? 0) * (1 - cut2), xp: clamp5(h.xp), org: h.org, ...h.mor !== void 0 ? { mor: h.mor } : {} });
+        parts2.push({ slot: s, name, no: no2, str: (lot.get(h) ?? 0) * (1 - cut2), xp: clamp6(h.xp), org: h.org, ...h.mor !== void 0 ? { mor: h.mor } : {} });
         drew.push({ name, no: no2, from: h.id, rec: q.share.rec });
         continue;
       }
@@ -80363,9 +81962,9 @@
     const whole2 = gives.length >= c.divs;
     const owed = new Set((c.drew ?? []).map((r) => r.name[0]));
     const elsewhere = heldBut(g2, c);
-    const out = was.map((nm) => !whole2 || owed.has(nm[0]) || gives.some(([full]) => full === nm[0]) ? nm : void 0);
+    const out = was.map((nm) => !whole2 || owed.has(nm[0]) || gives.some(([full2]) => full2 === nm[0]) ? nm : void 0);
     const mine5 = new Set(out.filter((nm) => !!nm).map((nm) => nm[0]));
-    const free2 = gives.filter(([full]) => !mine5.has(full) && !elsewhere.has(full));
+    const free2 = gives.filter(([full2]) => !mine5.has(full2) && !elsewhere.has(full2));
     const fresh6 = free2.splice(Math.max(0, free2.length - added), added);
     was.forEach((nm, i) => {
       if (!out[i]) out[i] = free2.shift() ?? nm;
@@ -80377,7 +81976,7 @@
     const gives = divisionsNamed(row2[2], c.nat, row2[3]);
     if (!gives.length) return;
     const elsewhere = heldBut(g2, c);
-    const free2 = gives.filter(([full]) => !elsewhere.has(full));
+    const free2 = gives.filter(([full2]) => !elsewhere.has(full2));
     const word3 = divisionWords(c.nat, c.kind);
     const fresh6 = free2.slice(Math.max(0, free2.length - c.divs));
     const cards = divisionsOf(g2, c);
@@ -80411,13 +82010,13 @@
     const at4 = (cs) => {
       const ashore = [...new Set(cs.filter((c) => bound3(c) === void 0).map((c) => g2.regions[c.reg].name))];
       const afloat2 = [...new Set(cs.map(bound3).filter((x) => x !== void 0))];
-      return list6([...ashore.length ? [fill10(DRAWN.ashore, { where: list6(ashore) })] : [], ...afloat2.length ? [fill10(DRAWN.afloat, { to: list6(afloat2) })] : []]);
+      return list6([...ashore.length ? [fill11(DRAWN.ashore, { where: list6(ashore) })] : [], ...afloat2.length ? [fill11(DRAWN.afloat, { to: list6(afloat2) })] : []]);
     };
     const where = (qs) => at4(qs.map((q) => q.from));
     const lines2 = [];
     const drawn = claims.filter((q) => q.from && q.counted && (q.named || q.share));
     const mine5 = claims.filter((q) => q.from && !q.conv && !drawn.includes(q)), made2 = claims.filter((q) => q.from && q.conv);
-    const fill10 = (line, as) => line.replace(/\{(\w+)\}/g, (all, k) => as[k] ?? all);
+    const fill11 = (line, as) => line.replace(/\{(\w+)\}/g, (all, k) => as[k] ?? all);
     const said = (qs) => {
       const read2 = qs.map((q) => /^(\d+(?:st|nd|rd|th))\s+(.+) Division$/.exec(q.name[0]));
       const joined3 = qs.length > 1 && read2.every((m) => m && m[2] === read2[0][2]) ? formationName(qs.map((q) => q.name)) : null;
@@ -80427,15 +82026,15 @@
     const sailing2 = mine5.length > 0 && mine5.every((q) => bound3(q.from) === row2[5]);
     const partly = !sailing2 && mine5.some((q) => bound3(q.from) === row2[5]);
     const one2 = mine5.length === 1;
-    if (mine5.length) lines2.push(fill10(there ? one2 ? DRAWN.here : DRAWN.hereMany : sailing2 ? one2 ? DRAWN.hereSea : DRAWN.hereSeaMany : one2 ? DRAWN.one : partly ? DRAWN.manyPart : DRAWN.many, { names: said(mine5), place: row2[5], at: where(mine5) }));
-    for (const q of made2) lines2.push(fill10(DRAWN.conv, { names: cap17(the5(q.name[0])), place: row2[5], was: q.conv, at: where([q]) }));
+    if (mine5.length) lines2.push(fill11(there ? one2 ? DRAWN.here : DRAWN.hereMany : sailing2 ? one2 ? DRAWN.hereSea : DRAWN.hereSeaMany : one2 ? DRAWN.one : partly ? DRAWN.manyPart : DRAWN.many, { names: said(mine5), place: row2[5], at: where(mine5) }));
+    for (const q of made2) lines2.push(fill11(DRAWN.conv, { names: cap17(the5(q.name[0])), place: row2[5], was: q.conv, at: where([q]) }));
     for (const h of [...new Set(drawn.map((q) => q.from))]) {
       const qs = drawn.filter((q) => q.from === h);
       const named5 = qs.filter((q) => q.named), rest = qs.filter((q) => !q.named);
       const as = { place: row2[5], army: h.name.replace(/^the /i, ""), at: at4([h]), formation: String(row2[2]).replace(/^the /i, "") };
-      for (const q of named5) lines2.push(fill10(DRAWN.from, { ...as, names: cap17(the5(q.name[0])) }));
-      if (rest.length === 1) lines2.push(fill10(DRAWN.from, { ...as, names: "One division" }));
-      else if (rest.length) lines2.push(fill10(DRAWN.fromMany, { ...as, count: cap17(inWords(rest.length)) }));
+      for (const q of named5) lines2.push(fill11(DRAWN.from, { ...as, names: cap17(the5(q.name[0])) }));
+      if (rest.length === 1) lines2.push(fill11(DRAWN.from, { ...as, names: "One division" }));
+      else if (rest.length) lines2.push(fill11(DRAWN.fromMany, { ...as, count: cap17(inWords(rest.length)) }));
     }
     return lines2.length ? lines2.join(" ") : null;
   }
@@ -81574,9 +83173,11 @@
     whyNotAtomStrike: () => whyNotAtomStrike,
     whyNotAttack: () => whyNotAttack,
     whyNotAttackFleet: () => whyNotAttackFleet,
+    whyNotAttackWith: () => whyNotAttackWith,
     whyNotBlowBridges: () => whyNotBlowBridges,
     whyNotBurnOrder: () => whyNotBurnOrder,
     whyNotCutRailway: () => whyNotCutRailway,
+    whyNotDeclare: () => whyNotDeclare,
     whyNotGarrisonTown: () => whyNotGarrisonTown,
     whyNotGate: () => whyNotGate,
     whyNotJoinArmy: () => whyNotJoinArmy,
@@ -81621,10 +83222,10 @@
   var pct9 = (x) => `${Math.round(x * 100)}%`;
   var oddsWord = (x) => x >= 9.95 ? "more than 10" : x < 0.05 ? "less than 0.1" : x.toFixed(1);
   function oddsSwing(low2, high) {
-    const worst = oddsWord(low2), best = oddsWord(high);
-    if (worst === best) return `${/^\d/.test(worst) ? `About ${worst}` : `${worst[0].toUpperCase()}${worst.slice(1)}`} to 1 all day`;
-    if (worst === "less than 0.1") return `No better than ${best} to 1 all day`;
-    return `Between ${worst} and ${best} to 1 as the day goes`;
+    const worst2 = oddsWord(low2), best = oddsWord(high);
+    if (worst2 === best) return `${/^\d/.test(worst2) ? `About ${worst2}` : `${worst2[0].toUpperCase()}${worst2.slice(1)}`} to 1 all day`;
+    if (worst2 === "less than 0.1") return `No better than ${best} to 1 all day`;
+    return `Between ${worst2} and ${best} to 1 as the day goes`;
   }
   function shares2(r) {
     const won = r >= 1, edge5 = won ? r : 1 / r;
@@ -81726,10 +83327,10 @@
     plan.win = wins / STEPS2;
     plan.verdict = VERDICT2.find(([at4]) => plan.win >= at4)[1];
     plan.likely = { ours: each2(lo, Math.round), theirs: each2(lt, Math.round) };
-    const worst = shares2(ends[0]), best = shares2(ends[1]);
+    const worst2 = shares2(ends[0]), best = shares2(ends[1]);
     plan.range = {
-      ours: [lossAt(g2, mine5, best.ours, Math.floor), lossAt(g2, mine5, worst.ours, Math.ceil)],
-      theirs: [lossAt(g2, met2, worst.theirs, Math.floor), lossAt(g2, met2, best.theirs, Math.ceil)]
+      ours: [lossAt(g2, mine5, best.ours, Math.floor), lossAt(g2, mine5, worst2.ours, Math.ceil)],
+      theirs: [lossAt(g2, met2, worst2.theirs, Math.floor), lossAt(g2, met2, best.theirs, Math.ceil)]
     };
     const n = (fs) => fs.reduce((s, x) => s + shipCount(x.ships), 0);
     const sent = n(mine5);
@@ -81923,10 +83524,10 @@
     plan.expected = { ours: lo, theirs: lt };
     const atRisk = (s, l) => HEAVY2.filter((c) => l[c] === 0 && s[c] >= HEAVY_RISK);
     plan.risk = { ours: atRisk(lo, plan.likely.ours), theirs: atRisk(lt, plan.likely.theirs) };
-    const worst = shares2(plan.odds.low), best = shares2(plan.odds.high);
+    const worst2 = shares2(plan.odds.low), best = shares2(plan.odds.high);
     plan.range = {
-      ours: [lossAt(g2, mine5, best.ours, Math.floor), lossAt(g2, mine5, worst.ours, Math.ceil)],
-      theirs: [lossAt(g2, met2, worst.theirs, Math.floor), lossAt(g2, met2, best.theirs, Math.ceil)]
+      ours: [lossAt(g2, mine5, best.ours, Math.floor), lossAt(g2, mine5, worst2.ours, Math.ceil)],
+      theirs: [lossAt(g2, met2, worst2.theirs, Math.floor), lossAt(g2, met2, best.theirs, Math.ceil)]
     };
     const ourShips = shipsIn(mine5);
     plan.lines.push({ label: "Forces", value: `${ourShips} ${ourShips === 1 ? "ship" : "ships"} against ${shipsIn(met2)}`, effect: `Fleet strength ${Math.round(ours2.ships)} against ${Math.round(theirs.ships)}` });
@@ -82926,8 +84527,8 @@
     if (!M2 || !n?.alive || !n.atWar.length || !noMenFor(g2, nat)) return [];
     const A2 = boughtAir(g2, nat);
     const raid2 = g2.raids[nat], raided = !!raid2 && g2.turn - raid2.turn <= 2;
-    const fill10 = (w) => A2.over[w] / Math.max(1, A2.base[w]);
-    const kinds = raided || fill10("ftr") <= fill10("bmr") ? ["ftr", "bmr"] : ["bmr", "ftr"];
+    const fill11 = (w) => A2.over[w] / Math.max(1, A2.base[w]);
+    const kinds = raided || fill11("ftr") <= fill11("bmr") ? ["ftr", "bmr"] : ["bmr", "ftr"];
     return kinds.filter((w) => A2.over[w] + ARSENAL.air[w].count <= M2.share * A2.base[w]);
   }
   function machines(g2, nat) {
@@ -84104,8 +85705,8 @@
       if (l.label !== "Dug in" || !l.effect) return l;
       const figure = /^Troops in fieldworks defend \d+% stronger/.exec(l.effect);
       if (!figure) return l;
-      const wear2 = /Won or lost, .*$/.exec(l.effect);
-      return { label: l.label, value: figure[0], effect: wear2 ? wear2[0] : void 0 };
+      const wear3 = /Won or lost, .*$/.exec(l.effect);
+      return { label: l.label, value: figure[0], effect: wear3 ? wear3[0] : void 0 };
     });
   }
 
@@ -84375,8 +85976,8 @@
   function openingForce(g2, picked, target) {
     const all = candidates(g2, target);
     if (all.length <= picked.length) return { corps: picked, widened: false };
-    const mine5 = previewAttack(g2, picked, target), full = previewAttack(g2, all, target);
-    if (full && (!mine5 || full.odds > mine5.odds * 1.02)) return { corps: all, widened: true };
+    const mine5 = previewAttack(g2, picked, target), full2 = previewAttack(g2, all, target);
+    if (full2 && (!mine5 || full2.odds > mine5.odds * 1.02)) return { corps: all, widened: true };
     return { corps: picked, widened: false };
   }
   function outlookOf(g2, believed, target, going2 = []) {
@@ -84452,6 +86053,22 @@
       lines: lines2,
       face
     };
+  }
+  function whyNotAttackWith(g2, corps, target) {
+    if (onEve(g2)) return "Not on the eve of war: no shot is fired until the war opens.";
+    if (g2.human === null || current2(g2) !== g2.human) return "It is not your month.";
+    if (!corps.length) return "Pick the corps to attack with first.";
+    const one2 = corps.length === 1, it = one2 ? corps[0].name : "None of these corps";
+    const taking = corps.filter((c) => canOrder(g2, c));
+    if (!taking.length) return (one2 ? whyNotOrder(g2, corps[0]) : null) ?? (one2 ? `${it} takes no orders from you this month.` : `${it} takes orders from you this month.`);
+    const able2 = taking.filter((c) => c.ap > 0);
+    if (!able2.length) return one2 ? `${it} has used its moves this month, and can attack again next month.` : "They have used their moves this month, and can attack again next month.";
+    const next = able2.filter((c) => g2.regions[c.reg].nb.includes(target.id));
+    if (!next.length) return `${target.name} is not next to ${one2 ? it : "any of them"}: a corps attacks only a province beside it.`;
+    const ok2 = jointForce(g2, limitAttackers(g2, jointForce(g2, next, target), target), target);
+    if (!ok2.length) return `None of them is at war with whoever holds ${target.name}.`;
+    if (!hostileUnits(g2, target, ok2[0].nat).length) return `No enemy troops stand at ${target.name}: march in to take it.`;
+    return whyNotAttack(g2, target, ok2[0].nat) || null;
   }
   function orderAttack(g2, corps, target, fought2, field4) {
     if (onEve(g2)) return null;
@@ -85809,6 +87426,21 @@
   function orderLeagueInvite(g2, target) {
     return whyNotLeagueInvite(g2, target) === null && invite(g2, g2.human, target);
   }
+  function whyNotDeclare(g2, on2) {
+    const me = g2.human;
+    if (!me || !g2.nations[me]) return "There is no country of yours to declare war.";
+    if (onEve(g2)) return "Not on the eve of war: place your army first. Wars are declared in your month.";
+    if (current2(g2) !== me) return "It is not your month.";
+    if (!g2.nations[me].alive) return "Your country has fallen.";
+    const n = g2.nations[on2];
+    if (!n) return "There is no such country.";
+    if (on2 === me) return "A country cannot declare war on itself.";
+    if (!n.alive) return n.fellOn || !n.dormant ? `${theName(n, true)} has fallen: there is no government left to declare war on.` : `${theName(n, true)} does not stand as a country now.`;
+    if (atWar(g2, me, on2)) return `You are already at war with ${theName(n)}.`;
+    if (sameSide(g2, me, on2)) return `${theName(n, true)} is on your side.`;
+    if (!declarable(g2).includes(on2)) return `${theName(n, true)} is out of your reach: none of your ground or your allies' borders it, and no troopship of yours can reach its coast.`;
+    return null;
+  }
   function orderDeclare(g2, on2) {
     if (!g2.human || current2(g2) !== g2.human || !declarable(g2).includes(on2)) return false;
     const was = bloc(g2.nations[g2.human]) ?? "none";
@@ -86054,7 +87686,7 @@
   var RUSH = unitcards_default.rush;
   var REFILL = unitcards_default.refill;
   var PER_DIV = production_default.replacementCost;
-  var tenth2 = (x) => Math.round(x * 10) / 10;
+  var tenth3 = (x) => Math.round(x * 10) / 10;
   var pct11 = (x) => `${Math.round(x * 100)}%`;
   var money3 = (pp) => Math.round(Math.max(0, pp) * BUDGET.scale).toLocaleString("en-US");
   var vetCadresOn = (g2) => g2.flags.open === 1 && g2.flags.vetCadres === 1;
@@ -86129,7 +87761,7 @@
     drawMen(g2, nat, b.vetMen ?? 0);
   }
   var monthsOf3 = (b) => b.eta + (b.rush ?? 0) - b.ordered;
-  var rushPrice = (g2, nat, b) => tenth2(RUSH.price * corpsList(g2, nat, b.kind ?? "inf"));
+  var rushPrice = (g2, nat, b) => tenth3(RUSH.price * corpsList(g2, nat, b.kind ?? "inf"));
   var rushLeft = (g2, b) => Math.max(0, Math.min(Math.floor(RUSH.most * monthsOf3(b) + 1e-9) - (b.rush ?? 0), b.eta - g2.turn - 1));
   function whyNoRush(g2, nat, b) {
     if (!rushOn(g2)) return "Rush orders are switched off in Options.";
@@ -86151,8 +87783,8 @@
     g2.nations[nat].pp -= price;
     b.eta--;
     b.rush = (b.rush ?? 0) + 1;
-    b.rushPaid = tenth2((b.rushPaid ?? 0) + price);
-    b.cost = tenth2(b.cost + price);
+    b.rushPaid = tenth3((b.rushPaid ?? 0) + price);
+    b.cost = tenth3(b.cost + price);
     return null;
   }
   function formedWith(g2, c, b) {
@@ -86174,7 +87806,7 @@
   var shortOf = (c) => Math.max(0, (c.full ?? 1) * ownShare(c) - c.str) * c.divs;
   function refillTerms(g2, c) {
     const men2 = shortOf(c);
-    return { men: men2, price: tenth2(REFILL.premium * PER_DIV * men2) };
+    return { men: men2, price: tenth3(REFILL.premium * PER_DIV * men2) };
   }
   function whyNoRefill(g2, c) {
     if (!refillOn(g2)) return "Refill from the card is switched off in Options.";
@@ -86215,7 +87847,7 @@
       delete c.refill;
       if (c.dead) continue;
       const give = reach3(c) ? Math.min(r.men, shortOf(c), menLeft(g2, nat)) : 0;
-      const back = r.men > 0 ? tenth2(r.paid * (1 - give / r.men)) : r.paid;
+      const back = r.men > 0 ? tenth3(r.paid * (1 - give / r.men)) : r.paid;
       if (back > 0) n.pp += back;
       if (give <= 1e-9) {
         if (nat === g2.human) headline(g2, "info", `${c.name}'s replacements could not reach it: ${reach3(c) ? "it needed none by the time they went out" : "it is cut off"}. The money has come back.`, nat, c.reg);
@@ -86256,7 +87888,7 @@
     const spec2 = specOf(g2, to);
     if (!spec2 || !spec2.divs) return null;
     return {
-      price: tenth2(RETRAIN.price * corpsList(g2, c.nat, to) * (c.divs / spec2.divs)),
+      price: tenth3(RETRAIN.price * corpsList(g2, c.nat, to) * (c.divs / spec2.divs)),
       months: Math.max(1, Math.ceil(RETRAIN.months * spec2.months - 1e-9)),
       xp: Math.max(Math.min(c.xp, raisedXp(g2, c.nat)), c.xp * RETRAIN.keep)
     };
@@ -86347,7 +87979,7 @@
     if (!spec2 || !spec2.divs) return null;
     return {
       divs,
-      cost: tenth2(corpsCost(g2, nat, kind) * (divs / spec2.divs)),
+      cost: tenth3(corpsCost(g2, nat, kind) * (divs / spec2.divs)),
       months: spec2.months + Math.max(0, divs - spec2.divs) * SIZES2.slower
     };
   }
@@ -86488,7 +88120,7 @@
     if (t === void 0 || !r || r.ctrl !== nat || g2.turn - t >= HAND_DOWN.months) return null;
     return t;
   }
-  var handDownPrice = (g2, nat, kind, region, cost) => cost > 0 && depotAt(g2, nat, kind, region) !== null ? tenth2(cost * (1 - HAND_DOWN.off)) : cost;
+  var handDownPrice = (g2, nat, kind, region, cost) => cost > 0 && depotAt(g2, nat, kind, region) !== null ? tenth3(cost * (1 - HAND_DOWN.off)) : cost;
   function handDownTaken(g2, nat, b) {
     const t = depotAt(g2, nat, b.kind ?? "", b.region);
     if (t === null) return;
@@ -87327,8 +88959,8 @@
     return true;
   }
   var pick2 = (g2, what, list6) => list6[hashString(`diary:${g2.seed}:${g2.turn}:${what}`) % list6.length];
-  var round3 = (n) => Math.max(DIARY.round, Math.round(n / DIARY.round) * DIARY.round).toLocaleString("en-US");
-  var fill9 = (t, v) => t.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
+  var round4 = (n) => Math.max(DIARY.round, Math.round(n / DIARY.round) * DIARY.round).toLocaleString("en-US");
+  var fill10 = (t, v) => t.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? "");
   function fought(g2, r, me) {
     if (r.yielded) return null;
     const att = r.attackers.some((u) => u.nat === me && !u.guard), def = r.defenders.some((u) => u.nat === me && !u.guard);
@@ -87356,13 +88988,13 @@
     if (!all.length) return `${head} ${pick2(g2, "quiet", DIARY.quiet)}`;
     const win = all.filter((x) => x.won).sort((a, b) => b.theirs - a.theirs || a.r.id - b.r.id)[0];
     const loss = all.filter((x) => !x.won).sort((a, b) => b.ours - a.ours || a.r.id - b.r.id)[0];
-    const words2 = (x) => ({ place: x.r.regionName, unit: x.unit, adj: x.foe, theirs: round3(x.theirs), ours: round3(x.ours), prisoners: round3(x.prisoners) });
+    const words2 = (x) => ({ place: x.r.regionName, unit: x.unit, adj: x.foe, theirs: round4(x.theirs), ours: round4(x.ours), prisoners: round4(x.prisoners) });
     const fit3 = (x, list6) => {
       const left = list6.filter((t) => ["theirs", "ours", "prisoners"].every((k) => !t.includes(`{${k}}`) || x[k] >= DIARY.round / 2));
       return left.length ? left : list6;
     };
-    const winText = win ? fill9(pick2(g2, "win", fit3(win, DIARY.win)), words2(win)) : pick2(g2, "nowin", DIARY.noWin);
-    const lossText = loss ? fill9(pick2(g2, "loss", fit3(loss, DIARY.loss)), words2(loss)) : pick2(g2, "noloss", DIARY.noLoss);
+    const winText = win ? fill10(pick2(g2, "win", fit3(win, DIARY.win)), words2(win)) : pick2(g2, "nowin", DIARY.noWin);
+    const lossText = loss ? fill10(pick2(g2, "loss", fit3(loss, DIARY.loss)), words2(loss)) : pick2(g2, "noloss", DIARY.noLoss);
     return `${head} ${winText} ${lossText}`;
   }
   function diaryMonth(g2, nat, tell2) {
@@ -87592,6 +89224,10 @@
     if (o.gen) seat(g2, c, o.gen, o.trait);
     return c;
   }
+  function pluralName(name) {
+    const head = name.replace(/\s*\(.*$/, "").trim();
+    return /\b(?:troops|fighters|bombers|guards|marines|rifles|rangers|grenadiers|commandos|raiders|boats|crews|men)$/i.test(head);
+  }
   function theName(n, start2 = false) {
     return /^(United|Soviet|Netherlands|Dominican Republic)/.test(n.name) ? `${start2 ? "The" : "the"} ${n.name}` : n.name;
   }
@@ -87799,10 +89435,10 @@
     g2.supplyDirty = true;
     return true;
   }
-  function reactionMoves(g2, aggressor, victim) {
+  function reactionMoves(g2, aggressor2, victim) {
     let moved = 0;
     for (const c of g2.corps) {
-      if (!c.dyle || c.nat === g2.human || !atWar(g2, c.nat, aggressor)) continue;
+      if (!c.dyle || c.nat === g2.human || !atWar(g2, c.nat, aggressor2)) continue;
       const to = g2.byName[c.dyle];
       if (!to || to.owner !== victim || !allied(g2, c.nat, to.ctrl)) continue;
       if (hostileUnits(g2, to, c.nat).length || placed(g2, to, c.nat).length >= roomAt(g2, to, c.nat)) continue;
@@ -88496,7 +90132,7 @@
         for (const c of ranked) if (c.kind === "art" && guns2.length < DEFENCE.frontage.guns && !blocked(g2, c, target)) guns2.push(c);
       }
     }
-    const fill10 = (over) => {
+    const fill11 = (over) => {
       const used = {};
       const out2 = [];
       for (const c of ranked) {
@@ -88509,11 +90145,11 @@
       }
       return out2;
     };
-    const out = fill10(guns2);
+    const out = fill11(guns2);
     const beside = (cs) => cs.some(fights) || !cs.some(isTeam) ? cs : cs.filter((c) => !isTeam(c));
-    const force3 = beside(out.length ? [...out, ...guns2] : fill10([]));
+    const force3 = beside(out.length ? [...out, ...guns2] : fill11([]));
     if (!gunsRule(g2) || force3.some(fights)) return force3;
-    const line = fill10(corps.filter((c) => !fights(c) && !isTeam(c)));
+    const line = fill11(corps.filter((c) => !fights(c) && !isTeam(c)));
     return line.length ? beside([...line, ...guns2]) : [];
   }
   function weekOf(c, cost) {
@@ -88645,7 +90281,7 @@
     let pAll = 0, pFaced = 0;
     const allRound = served && !town && !opts.sally && fortRows(g2) ? fortShare(g2, defenders) : 0;
     let roundFaced = 0;
-    let A2 = 0, fortFaced = 0, armorShock = false, armorStuck = false, armorAlone = 0, aloneOver = 1, longest = 0, lineMul = 1, cold2 = false, coldDef = false, dugIn = 0;
+    let A2 = 0, fortFaced = 0, armorShock = false, armorStuck = false, armorAlone = 0, aloneOver = 1, longest = 0, lineMul = 1, lineGround = "", cold2 = false, coldDef = false, dugIn = 0;
     const sources = /* @__PURE__ */ new Set();
     for (const c of attackers2) sources.add(c.reg);
     const pocket = !town && defenders.length > 0 && !target.nb.some((j) => !sources.has(j) && allied(g2, defenders[0].nat, g2.regions[j].ctrl) && !hostileUnits(g2, g2.regions[j], defenders[0].nat).length);
@@ -88813,6 +90449,7 @@
       const line = lineStrength(g2, c);
       if (line.mul < 1) {
         p *= line.mul;
+        if (line.length > longest || !lineGround) lineGround = g2.regions[c.reg].owner;
         longest = Math.max(longest, line.length);
         lineMul = Math.min(lineMul, line.mul);
       }
@@ -89154,7 +90791,7 @@
     if (dugIn && !wide3) lines2.push({ label: "Dug in", value: dugIn === defenders.length ? "The defenders have had a month to dig in" : `${dugIn} of the ${defenders.length} defending corps have had a month to dig in`, effect: `Troops in fieldworks defend ${Math.round((DUG_IN - 1) * 100)}% stronger` });
     const works2 = wide3 && !town && dugD > 0 ? worksD / dugD : 0;
     const weight6 = wide3 && !town ? Math.min(1, A2 / D4 / DEFENCE.wear.fullAt) : 1;
-    const wear2 = works2 > 0 ? Math.min(works2, DEFENCE.wear.perAttack * weight6 * (1 + DEFENCE.wear.guns * soften)) : 0;
+    const wear3 = works2 > 0 ? Math.min(works2, DEFENCE.wear.perAttack * weight6 * (1 + DEFENCE.wear.guns * soften)) : 0;
     const tired = tiredD > 0 && cmdD > 0 ? Math.min(DEFENCE.tired.most, tiredD / cmdD) : 0;
     if (tiredMost >= 0.05) {
       const pct15 = Math.round(DEFENCE.tired.per * tiredMost * 100);
@@ -89171,15 +90808,15 @@
       effect: `Win or lose, the defenders lose about ${Math.round(weight6 * 100)}% of the men and the order a full attack would cost them, and it tires them and wears their works in the same proportion`
     });
     if (wide3 && dugIn) {
-      const full = DEFENCE.entrench.months, age = Math.round(works2 * 10) / 10;
-      const built = works2 >= full - 0.05 ? "their works are finished" : works2 < 0.05 ? "their works have been battered flat" : `their works are ${age === 1 ? "a month" : `${age} months`} old of the ${full} they take to finish`;
+      const full2 = DEFENCE.entrench.months, age = Math.round(works2 * 10) / 10;
+      const built = works2 >= full2 - 0.05 ? "their works are finished" : works2 < 0.05 ? "their works have been battered flat" : `their works are ${age === 1 ? "a month" : `${age} months`} old of the ${full2} they take to finish`;
       const who = dugIn === defenders.length ? "The defenders are dug in" : `${dugIn} of the ${defenders.length} defending corps are dug in`;
       const worked = soften && mortar ? "the guns and mortars have" : mortar ? "the mortars have" : "the guns have";
       const broke = !at4 ? "LINE has no armour to meet the tanks" : at4.strength < 0.1 ? "LINE has little to stop the tanks" : "the tanks break part of the way into LINE";
       const lost = [(soften || mortar) && prepared < 1 ? `${worked} worked LINE over` : "", caught ? "the new offensive has caught LINE off balance" : "", pierced ? broke : ""].filter(Boolean).map((t, i) => t.replace("LINE", i ? "it" : "the line"));
       const cover3 = dugD > 0 ? Math.round((DUG_IN - 1) * Math.min(1, works2) * 100) : 0;
       const luck = prepared > 5e-3 ? `The day runs against the attack: an even chance takes about ${evenOdds(dice2).toFixed(1)} to 1, and ${sureWords(dice2)}. The attackers lose ${Math.round((DEFENCE.prepared.losses.attacker - 1) * prepared * 100)}% more men and the defenders ${Math.round((1 - DEFENCE.prepared.losses.defender) * prepared * 100)}% fewer` : defenders.some((d) => d.dug && !d.supplied && !fortRow(g2, d)) && !defenders.some((d) => d.dug && (d.supplied || fortRow(g2, d))) ? "Cut off from supply, the line is no better than open ground on the day" : "On the day the line is no better than open ground";
-      const after = wear2 >= 0.05 ? `. Won or lost, this attack takes ${wear2 >= 0.95 && wear2 < 1.05 ? "a month" : `${Math.round(wear2 * 10) / 10} months`} off the works${wear2 < works2 - 0.05 ? "" : ", which leaves nothing of them"}` : "";
+      const after = wear3 >= 0.05 ? `. Won or lost, this attack takes ${wear3 >= 0.95 && wear3 < 1.05 ? "a month" : `${Math.round(wear3 * 10) / 10} months`} off the works${wear3 < works2 - 0.05 ? "" : ", which leaves nothing of them"}` : "";
       lines2.push({
         label: "Dug in",
         value: `${who}: ${built}${lost.length ? `, but ${listAnd4(lost)}` : ""}`,
@@ -89235,13 +90872,13 @@
         const at5 = listAnd4([...cutAt].map((j) => g2.regions[j].name));
         lines2.push({ label: "Pursuit", value: `${ours2 ? "Our" : "Their"} road out is cut at ${at5}`, effect: `If the line breaks, ${ours2 ? "our" : "their"} men on foot who can go no other way are taken whole by the ${arm2(blocks.get([...cutAt][0]))} already there` });
         const breakers = defenders.filter((c) => c.str >= 0.15 && c.kind !== "fort");
-        let road = null, worst = Infinity;
+        let road = null, worst2 = Infinity;
         for (const j of cutAt) {
           const u = blocks.get(j), r = g2.regions[j];
           if (!u) continue;
           const D5 = onTheRoad(g2, u, r, () => assess(g2, breakers, r, { breakout: true }).D);
-          if (D5 < worst) {
-            worst = D5;
+          if (D5 < worst2) {
+            worst2 = D5;
             road = r;
           }
         }
@@ -89250,7 +90887,7 @@
         lines2.push({ label: "Pursuit", value: `${ours2 ? "Our foot cannot outrun their" : "Their foot cannot outrun our"} ${arm2(chasedBy)}`, effect: `If the line breaks, about ${Math.round(PURSUIT.share * 100)}% of ${ours2 ? "our" : "their"} men on foot are taken as they fall back` });
       }
     }
-    if (lineMul < 1) lines2.push(attackers2.some((c) => inDesert(g2.regions[c.reg])) ? { label: "Supply line", value: `Stretched over ${Math.round(longest)} regions of desert from the nearest working port`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until a port nearer the front is working` } : { label: "Supply line", value: `Stretched over ${Math.round(longest)} regions of Soviet railway`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until the track behind is relaid` });
+    if (lineMul < 1) lines2.push(attackers2.some((c) => inDesert(g2.regions[c.reg])) ? { label: "Supply line", value: `Stretched over ${Math.round(longest)} regions of desert from the nearest working port`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until a port nearer the front is working` } : EASTERN.deepOwners.includes(lineGround) ? { label: "Supply line", value: `Stretched over ${Math.round(longest)} regions of Soviet railway`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until the track behind is relaid` } : { label: "Supply line", value: `Stretched over ${Math.round(longest)} regions of poor roads and broken railway${g2.nations[lineGround] ? ` in ${g2.nations[lineGround].name}` : ""}`, effect: `Attack cut to as little as ${Math.round(lineMul * 100)}% until the roads and railways behind are mended` });
     if (railA < 1) lines2.push({ label: "Railhead", value: `Attackers as far as ${roadA} provinces by road beyond their nearest working railway`, effect: `Attack cut to as little as ${Math.round(railA * 100)}% until engineers bring the line forward` });
     if (railD < 1) lines2.push({ label: "Railhead", value: `Defenders as far as ${roadD} provinces by road beyond their nearest working railway`, effect: `Defence cut to as little as ${Math.round(railD * 100)}% until their line is relaid` });
     if (turned) lines2.push(fewGuns ? { label: "Open desert", value: "Dug in, but with too few anti-tank guns the position can be driven round", effect: `Foot infantry defends at ${Math.round(DESERT.open * 100)}% against tanks and lorries` } : turnedTo > DESERT.open ? { label: "Open desert", value: "Infantry on foot whose works are not finished, against tanks and lorried troops", effect: `Foot infantry defends at as little as ${Math.round(turnedTo * 100)}% until the box is dug` } : { label: "Open desert", value: "Infantry on foot with no works to anchor on, against tanks and lorried troops", effect: `Foot infantry defends at ${Math.round(DESERT.open * 100)}%` });
@@ -89292,7 +90929,7 @@
       });
     }
     if (shortA < 1 || shortD < 1) {
-      const worst = (cs) => {
+      const worst2 = (cs) => {
         let fuel = 1, sup = 1;
         for (const c of cs) {
           fuel = Math.min(fuel, c.kind === "arm" || c.kind === "mot" ? fuelMet(g2, c.nat) : 1);
@@ -89302,7 +90939,7 @@
       };
       lines2.push({
         label: "Oil and supplies",
-        value: [shortA < 1 ? `Attackers have ${worst(attackers2)}` : "", shortD < 1 ? `Defenders have ${worst(defenders)}` : ""].filter(Boolean).join(". "),
+        value: [shortA < 1 ? `Attackers have ${worst2(attackers2)}` : "", shortD < 1 ? `Defenders have ${worst2(defenders)}` : ""].filter(Boolean).join(". "),
         effect: [shortA < 1 ? `Attack cut to as little as ${Math.round(shortA * 100)}%` : "", shortD < 1 ? `${shortA < 1 ? "defence" : "Defence"} cut to as little as ${Math.round(shortD * 100)}%` : ""].filter(Boolean).join(", ")
       });
     }
@@ -89380,7 +91017,7 @@
     const overrun2 = gunsRule(g2) && !town && !guarded2 && defenders.some((c) => c.kind === "art" || isTeam(c)) && defenders.every((c) => c.kind === "art" || c.kind === "eng" || isTeam(c));
     if (overrun2) lines2.push(GUNS_OVERRUN);
     if (overrun2) dice2 = today;
-    return { A: A2, D: D4, odds: overrun2 ? Math.max(A2 / D4, OVERRUN_ODDS / dice2[0]) : A2 / D4, lines: lines2, defenders, dice: dice2, ...dice2 !== today ? { luck: today } : {}, prepared, works: works2, wear: wear2, weight: weight6, tired, faced, ...overrun2 ? { overrun: overrun2 } : {}, ...guarded2 > 0 ? { guard: guarded2 } : {}, ...close3 ? { air: close3 } : {}, ...teamFx ? { teamFire: teamFx } : {} };
+    return { A: A2, D: D4, odds: overrun2 ? Math.max(A2 / D4, OVERRUN_ODDS / dice2[0]) : A2 / D4, lines: lines2, defenders, dice: dice2, ...dice2 !== today ? { luck: today } : {}, prepared, works: works2, wear: wear3, weight: weight6, tired, faced, ...overrun2 ? { overrun: overrun2 } : {}, ...guarded2 > 0 ? { guard: guarded2 } : {}, ...close3 ? { air: close3 } : {}, ...teamFx ? { teamFire: teamFx } : {} };
   }
   function reportUnit(c) {
     return { name: c.name, nat: c.nat, kind: c.kind, divs: c.divs, men: men(c), lost: 0, fate: "" };
@@ -89533,9 +91170,9 @@
   }
   function fallThrough(g2, c, from2, banned) {
     if (!unitsDecide(g2) || c.kind === "fort") return null;
-    const full = from2.nb.map((j) => g2.regions[j]).filter((r) => fallsOn(g2, c, r, banned));
+    const full2 = from2.nb.map((j) => g2.regions[j]).filter((r) => fallsOn(g2, c, r, banned));
     let best = null, bs = 1e9;
-    for (const n of full) {
+    for (const n of full2) {
       for (const k of n.nb) {
         const m = g2.regions[k];
         if (k === from2.id || !fallsOn(g2, c, m, banned) || placed(g2, m, c.nat).length >= roomAt(g2, m, c.nat) + 2) continue;
@@ -89547,7 +91184,7 @@
       }
     }
     if (best) return best;
-    for (const n of full) {
+    for (const n of full2) {
       const s = fallScore(g2, c, from2, n, banned);
       if (s < bs) {
         bs = s;
@@ -89644,12 +91281,12 @@
     if (!doomed) return null;
     const breakers = stack.filter((c) => !c.dead && c.reg === from2.id && c.str >= 0.15 && c.kind !== "fort");
     if (!breakers.some(fights)) return null;
-    let road = null, block = null, worst = Infinity;
+    let road = null, block = null, worst2 = Infinity;
     for (const [j, u] of dry) {
       const r = g2.regions[j];
       const D4 = onTheRoad(g2, u, r, () => assess(g2, breakers, r, { breakout: true }).D);
-      if (D4 < worst) {
-        worst = D4;
+      if (D4 < worst2) {
+        worst2 = D4;
         road = r;
         block = u;
       }
@@ -90164,16 +91801,16 @@
       }
       d.pressed = true;
     }
-    const wear2 = Math.round(Math.min(reach3, works2) * 10) / 10;
+    const wear3 = Math.round(Math.min(reach3, works2) * 10) / 10;
     identify(g2, defenders, nat);
     for (const d of new Set(defenders.map((x) => x.nat))) identify(g2, [c], d);
     g2.flags[`probed:${target.id}`] = g2.turn;
-    const rep = { turn: g2.turn, region: target.id, nat, corps: c.id, name: c.name, lost, found: defenders.map((d) => d.name), fresh: fresh6, wear: wear2, works: Math.round(left * 10) / 10 };
+    const rep = { turn: g2.turn, region: target.id, nat, corps: c.id, name: c.name, lost, found: defenders.map((d) => d.name), fresh: fresh6, wear: wear3, works: Math.round(left * 10) / 10 };
     const months4 = (m) => m === 1 ? "a month" : `${m} months`;
-    const worksNews = works2 <= 0 ? "They are not dug in." : `Their fieldworks are ${months4(wear2)} the worse for it${rep.works < 0.05 ? ", and nothing is left of them" : `: ${months4(rep.works)} of work ${rep.works === 1 ? "is" : "are"} left in them`}.`;
+    const worksNews = works2 <= 0 ? "They are not dug in." : `Their fieldworks are ${months4(wear3)} the worse for it${rep.works < 0.05 ? ", and nothing is left of them" : `: ${months4(rep.works)} of work ${rep.works === 1 ? "is" : "are"} left in them`}.`;
     if (nat === g2.human) headline(g2, "battle", `${c.name} probes the line at ${target.name} and finds ${listAnd4(rep.found)}. ${worksNews} It cost ${lost.toLocaleString("en-US")} men.`, nat, target.id, { arm: "land" });
     const mine5 = defenders.find((d) => d.nat === g2.human);
-    if (mine5) headline(g2, "battle", `${g2.nations[nat].adj} troops probe your line at ${target.name} in strength. They know now who holds it${works2 > 0 ? `, and your fieldworks there are ${months4(wear2)} the worse` : ""}.`, mine5.nat, target.id, { arm: "land" });
+    if (mine5) headline(g2, "battle", `${g2.nations[nat].adj} troops probe your line at ${target.name} in strength. They know now who holds it${works2 > 0 ? `, and your fieldworks there are ${months4(wear3)} the worse` : ""}.`, mine5.nat, target.id, { arm: "land" });
     return rep;
   }
   function changedThisMonth(g2, r) {
@@ -90785,11 +92422,11 @@
     }
     const told2 = g2.headlines[g2.headlines.length - 1];
     if (kept4.length) {
-      const K2 = g2.nations[kept4[0].ctrl];
+      const K3 = g2.nations[kept4[0].ctrl];
       const names = kept4.map((r) => r.name);
       const chief = () => [...kept4].sort((x, y) => worthOf(g2, y) - worthOf(g2, x) || x.id - y.id).slice(0, 3).map((r) => r.name);
       const told3 = names.length > 6 ? `${chief().join(", ")} and ${names.length - 3} other places` : names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-      headline(g2, "event", `${K2.adj} forces take ${told3} into their keeping: ${theName(X)} has fallen, and ${names.length === 1 ? "the place is" : "they are"} not to be ${g2.nations[by2].adj} for the asking.`, K2.id, kept4[0].id);
+      headline(g2, "event", `${K3.adj} forces take ${told3} into their keeping: ${theName(X)} has fallen, and ${names.length === 1 ? "the place is" : "they are"} not to be ${g2.nations[by2].adj} for the asking.`, K3.id, kept4[0].id);
     }
     for (const n of Object.values(g2.nations)) n.atWar = n.atWar.filter((e) => e !== nat);
     X.atWar = [];
@@ -91063,8 +92700,8 @@
   function makeUp(g2, nat, row2, o) {
     const d = g2.corps.find((x) => x.nat === nat && x.name === row2[2] && !x.dead);
     if (!d || d.divs !== row2[4]) return;
-    const full = Math.max(d.str, (estAt(o.est, g2.turn) ?? 1) - awaited(g2, nat, o, d.divs).reduce((sum3, r) => sum3 + (r.lent ? r.share : 0), 0));
-    if (full < 1) d.full = full;
+    const full2 = Math.max(d.str, (estAt(o.est, g2.turn) ?? 1) - awaited(g2, nat, o, d.divs).reduce((sum3, r) => sum3 + (r.lent ? r.share : 0), 0));
+    if (full2 < 1) d.full = full2;
     else delete d.full;
   }
   function formUp(g2, nat, row2, o, c) {
@@ -91091,8 +92728,8 @@
   }
   var sharesWar = (g2, nat, friend2) => !!g2.nations[friend2]?.atWar.some((e) => atWar(g2, nat, e));
   function roomNear2(g2, nat, at4, record3 = false) {
-    const full = (r, most = roomAt(g2, r, nat)) => placed(g2, r, nat).filter((u) => u.kind !== "eng").length >= most;
-    if (!full(at4, record3 ? STACK : void 0)) return at4;
+    const full2 = (r, most = roomAt(g2, r, nat)) => placed(g2, r, nat).filter((u) => u.kind !== "eng").length >= most;
+    if (!full2(at4, record3 ? STACK : void 0)) return at4;
     const seen2 = new Uint8Array(g2.regions.length);
     const q = [at4.id];
     seen2[at4.id] = 1;
@@ -91102,7 +92739,7 @@
         seen2[j] = 1;
         q.push(j);
         const r = g2.regions[j];
-        if (r.ctrl === nat && fieldCtrl(g2, r) === nat && !full(r)) return r;
+        if (r.ctrl === nat && fieldCtrl(g2, r) === nat && !full2(r)) return r;
       }
     }
     return null;
@@ -91818,7 +93455,7 @@
       const bySea = reg.port && (reg.overseas || g2.nations[nat].seaSupply && reg.owner !== nat);
       if (o.news) headline(g2, "event", o.news, nat, reg.id);
       else if (o.gen && (!claims.length || generalOf(g2, c)?.name === o.gen)) headline(g2, "event", `${o.gen} ${bySea ? "lands at" : "arrives in"} ${reg.name} with ${the5}${c.name}.`, nat, reg.id);
-      else if (nat === g2.human) headline(g2, "info", `${c.name} has ${bySea ? "landed at" : "arrived in"} ${reg.name}.`, nat, reg.id);
+      else if (nat === g2.human) headline(g2, "info", `${c.name} ${pluralName(c.name) ? "have" : "has"} ${bySea ? "landed at" : "arrived in"} ${reg.name}.`, nat, reg.id);
     });
     if (gone.length) {
       const where = theatreName(g2.regions[gone[0].reg]);
@@ -91997,10 +93634,10 @@
     rearguardsLapse(g2, nat);
     if (!n.alive) return;
     liftDates(g2, nat);
-    const early = setup_1939_default.reinforcements;
-    [...early, ...setup_1939_default.formations ?? []].forEach((row2, j) => {
+    const early2 = setup_1939_default.reinforcements;
+    [...early2, ...setup_1939_default.formations ?? []].forEach((row2, j) => {
       if (row2[0] !== g2.turn || row2[1] !== nat) return;
-      formRow(g2, nat, row2, j >= early.length ? formId(j - early.length) : -1);
+      formRow(g2, nat, row2, j >= early2.length ? formId(j - early2.length) : -1);
     });
     if (hisOffers(g2, nat)) (setup_1939_default.formations ?? []).forEach((row2, k) => {
       if (offerOpen(g2, nat, formId(k))) offerStands(g2, nat, row2, formId(k));
@@ -92483,18 +94120,18 @@
           to = goal;
           break;
         }
-        let worst = 0, road = 0;
+        let worst2 = 0, road = 0;
         for (const c of h.corps) {
           const p = planMarch(g2, c, goal, { ground: kept4.ground(c), reach: kept4.reach(c) });
           if (!p.ok) {
-            worst = Infinity;
+            worst2 = Infinity;
             break;
           }
-          worst = Math.max(worst, Math.max(1, p.months));
+          worst2 = Math.max(worst2, Math.max(1, p.months));
           road = Math.max(road, p.road.length);
         }
-        if (worst < months4 || worst === months4 && road < steps) {
-          months4 = worst;
+        if (worst2 < months4 || worst2 === months4 && road < steps) {
+          months4 = worst2;
           to = goal;
           steps = road;
         }
@@ -92589,9 +94226,9 @@
     let fighters = null;
     for (const r of g2.regions) {
       if (allied(g2, nat, r.ctrl) || !besieged(g2, r)) continue;
-      const round4 = r.units.filter((c) => !c.dead && c.kind !== "fort" && allied(g2, c.nat, nat));
-      if (!round4.length || round4.some(fights) || !round4.some((c) => armyOf(c) === nat)) continue;
-      const what = round4.every((c) => c.kind === "eng") ? "engineers" : round4.some((c) => c.kind === "eng") ? "guns and engineers" : "guns";
+      const round5 = r.units.filter((c) => !c.dead && c.kind !== "fort" && allied(g2, c.nat, nat));
+      if (!round5.length || round5.some(fights) || !round5.some((c) => armyOf(c) === nat)) continue;
+      const what = round5.every((c) => c.kind === "eng") ? "engineers" : round5.some((c) => c.kind === "eng") ? "guns and engineers" : "guns";
       if (!fighters) fighters = g2.corps.filter((c) => !c.dead && armyOf(c) === nat && fights(c) && !c.hold && c.town === void 0 && c.leave === void 0 && c.ap > 0);
       const can2 = current2(g2) === nat ? fighters.filter((c) => reach2(g2, c).has(r.id)) : [];
       const red = can2.length > 0;
@@ -93444,7 +95081,7 @@
   function layCity(size, tx, ty, cols2, rows, ground, height2, seed, strip = 0) {
     const { w, h, cell } = FIELD3, n = cols2 * rows;
     const cr = new Rng(seed ^ 49534);
-    const edge5 = fractal(cr, cols2, rows, 6, 2), fill10 = fractal(cr, cols2, rows, 2, 2);
+    const edge5 = fractal(cr, cols2, rows, 6, 2), fill11 = fractal(cr, cols2, rows, 2, 2);
     const storeys = new Array(n).fill(0);
     const core = new Uint8Array(n);
     const capital3 = size === "capital", front = h * 0.6;
@@ -93472,13 +95109,13 @@
       if (ring === 3) {
         ground[i] = G3.buildings;
         core[i] = 1;
-        storeys[i] = 3 + (fill10[i] > 0.55 ? 1 : 0);
-      } else if (ring === 2 && fill10[i] > 0.28) {
+        storeys[i] = 3 + (fill11[i] > 0.55 ? 1 : 0);
+      } else if (ring === 2 && fill11[i] > 0.28) {
         ground[i] = G3.buildings;
         storeys[i] = 2;
-      } else if (ring === 1 && fill10[i] > (capital3 ? 0.4 : 0.3)) {
+      } else if (ring === 1 && fill11[i] > (capital3 ? 0.4 : 0.3)) {
         ground[i] = G3.suburb;
-        storeys[i] = 1 + (fill10[i] > 0.7 ? 1 : 0);
+        storeys[i] = 1 + (fill11[i] > 0.7 ? 1 : 0);
       }
       if (ring) height2[i] *= ring === 1 ? 0.7 : 0.4;
     }
@@ -93511,7 +95148,7 @@
         last = path[j];
       }
     };
-    const round4 = (radius) => {
+    const round5 = (radius) => {
       const p2 = cr.range(0, Math.PI * 2), p3 = cr.range(0, Math.PI * 2);
       const at4 = (a) => radius * (1 + 0.16 * Math.sin(2 * a + p2) + 0.1 * Math.sin(3 * a + p3));
       return { at: at4, inside: (i) => {
@@ -93519,10 +95156,10 @@
         return Math.hypot(x, y) < at4(Math.atan2(y, x));
       } };
     };
-    const old = round4(capital3 ? 300 : 210);
-    for (let i = 0; i < n; i++) if (core[i] && old.inside(i)) storeys[i] = 4 + (fill10[i] > 0.5 ? 1 : 0);
+    const old = round5(capital3 ? 300 : 210);
+    for (let i = 0; i < n; i++) if (core[i] && old.inside(i)) storeys[i] = 4 + (fill11[i] > 0.5 ? 1 : 0);
     storeys[hub] = 5;
-    for (const { at: at4 } of capital3 ? [old, round4(720), round4(1150)] : [old]) {
+    for (const { at: at4 } of capital3 ? [old, round5(720), round5(1150)] : [old]) {
       const path = [];
       const steps = Math.ceil(at4(0) * Math.PI * 2 / (cell / 2));
       for (let t = 0; t <= steps; t++) {
@@ -93850,11 +95487,11 @@
         const u = units2[j++];
         if (!u || p.regiment === void 0 || team) continue;
         const div = f.divisions?.[p.divs[0]], no = (f.first ?? 1) + p.divs[0];
-        const full = div?.name ?? `${ORD4(no)} ${kindWord(f.nat, k, ym)} Division`, short = div?.short ?? `${ORD4(no)} ${kindWord(f.nat, k, ym)}`;
-        const lead2 = /^(\d+)/.exec(full)?.[1];
+        const full2 = div?.name ?? `${ORD4(no)} ${kindWord(f.nat, k, ym)} Division`, short = div?.short ?? `${ORD4(no)} ${kindWord(f.nat, k, ym)}`;
+        const lead2 = /^(\d+)/.exec(full2)?.[1];
         const n = lead2 ? (Number(lead2) - 1) * LAND.blocks.regiments + p.regiment + 1 : p.regiment + 1;
         u.short = regimentWord(u.nat, k, n, p.regiment, ym);
-        u.parent = full;
+        u.parent = full2;
         u.name = `${u.short}, ${short}`;
       }
     });
@@ -93887,7 +95524,7 @@
         const parent = p.regiment !== void 0 ? ds[0].short : f.name;
         const [w, d] = team ? LAND.teams[team].size : LAND.size[k];
         const per = team ? LAND.teams[team].figures : LAND.figures[k];
-        const full = p.regiment !== void 0 ? Math.max(1, Math.round(per / LAND.blocks.regiments)) : per;
+        const full2 = p.regiment !== void 0 ? Math.max(1, Math.round(per / LAND.blocks.regiments)) : per;
         const str0 = Math.max(0.05, Math.min(1, ds.reduce((s, x) => s + x.str, 0) / ds.length));
         const mor0 = startNerve(f.org, f.mor);
         const share = weightOf3(p) / all;
@@ -93911,9 +95548,9 @@
           xp: ds.reduce((s, x) => s + x.xp, 0) / ds.length,
           state: "steady",
           men0: Math.round(ds.reduce((s, x) => s + x.men, 0) / (p.regiment !== void 0 ? LAND.blocks.regiments : 1)),
-          figures0: Math.max(1, Math.ceil(full * str0)),
-          figures: Math.max(1, Math.ceil(full * str0)),
-          tray: full,
+          figures0: Math.max(1, Math.ceil(full2 * str0)),
+          figures: Math.max(1, Math.ceil(full2 * str0)),
+          tray: full2,
           w,
           d,
           act: "idle",
@@ -94026,14 +95663,14 @@
     const lane = (a, b) => [a, b, Math.max(0, Math.min(b, z[2]) - Math.max(a, z[0]))];
     const lanes2 = S4.lie === "shore" ? [lo < f.w / 2 ? lane(hi + STREAM.clear, f.w - 10) : lane(10, lo - STREAM.clear)] : [lane(10, lo - clear), lane(hi + clear, f.w - 10)];
     const open3 = lanes2.filter((l) => l[2] >= 200);
-    const groups = open3.map(() => []), fill10 = open3.map(() => 0);
+    const groups = open3.map(() => []), fill11 = open3.map(() => 0);
     const home = f.town ? open3.findIndex(([a, b]) => f.town.x >= a && f.town.x <= b) : -1;
     if (home >= 0 && rowWidth(rowsOf2(mine5)[0]) <= open3[home][2]) groups[home].push(...mine5);
     else for (const u of mine5) {
       let k = 0;
-      for (let j = 1; j < open3.length; j++) if ((fill10[j] + u.w) / open3[j][2] < (fill10[k] + u.w) / open3[k][2]) k = j;
+      for (let j = 1; j < open3.length; j++) if ((fill11[j] + u.w) / open3[j][2] < (fill11[k] + u.w) / open3[k][2]) k = j;
       groups[k].push(u);
-      fill10[k] += u.w;
+      fill11[k] += u.w;
     }
     const centre = side5 === "def" && f.town ? Math.min(z[2] - 300, Math.max(z[0] + 300, f.town.x)) : (z[0] + z[2]) / 2;
     open3.forEach(([a, b], j) => {
@@ -95793,7 +97430,7 @@
     return off2 <= Math.PI / 3 ? "front" : off2 <= 2 * Math.PI / 3 ? "flank" : "rear";
   }
   var ahead = (face) => [Math.sin(face), Math.cos(face)];
-  var clamp6 = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
+  var clamp7 = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
 
   // ../../src/battle/core/result.ts
   var RATIO = {
@@ -95956,8 +97593,8 @@
   var CLOSE2 = ["woods", "buildings", "industry", "suburb"];
   var MAIN = 1e5;
   function thinkFor(b, side5) {
-    const round4 = b.measured ? flanksNow(b, side5) : null;
-    const mine5 = b.units.filter((u) => u.side === side5 && ok(u) && u.kind !== "fort" && !u.taken && !round4?.has(u.id));
+    const round5 = b.measured ? flanksNow(b, side5) : null;
+    const mine5 = b.units.filter((u) => u.side === side5 && ok(u) && u.kind !== "fort" && !u.taken && !round5?.has(u.id));
     const foes = b.units.filter((u) => u.side !== side5 && ok(u) && !u.hid);
     if (!foes.length) {
       if (side5 === "att" && b.units.some((u) => u.side !== side5 && ok(u))) probe(b, side5, mine5);
@@ -96086,7 +97723,7 @@
   }
   function snipersUp(b, side5, u, mine5, foes) {
     if (u.order?.kind === "withdraw" || u.waits && !u.waits.free) return;
-    const K2 = LAND.snipers.keep, dir = side5 === "att" ? 1 : -1, near2 = foes.filter((f) => f.kind !== "fort" && b.gap(u, f) < K2);
+    const K3 = LAND.snipers.keep, dir = side5 === "att" ? 1 : -1, near2 = foes.filter((f) => f.kind !== "fort" && b.gap(u, f) < K3);
     if (u.slipTo !== void 0) {
       if (u.order) return;
       const spot2 = b.slipSpot(u);
@@ -96094,10 +97731,10 @@
       return;
     }
     if (near2.length) {
-      if (u.order?.kind === "move" && !near2.some((f) => dist(f.x, f.y, u.order.x, u.order.y) < K2)) return;
+      if (u.order?.kind === "move" && !near2.some((f) => dist(f.x, f.y, u.order.x, u.order.y) < K3)) return;
       const spot2 = b.sniperSpot(u, [u.x, u.y - dir * 400], u.y);
       const gap = near2.reduce((m, f) => Math.min(m, b.gap(u, f)), Infinity);
-      const [x, y] = spot2 ?? [u.x, u.y - dir * (K2 - gap + 50)];
+      const [x, y] = spot2 ?? [u.x, u.y - dir * (K3 - gap + 50)];
       b.command({ do: "move", units: [u.id], x, y }, side5);
       return;
     }
@@ -96442,8 +98079,8 @@
         by(b, side5, u, shaky);
         continue;
       }
-      const round4 = foes.find((f) => dist(f.x, f.y, u.home[0], u.home[1]) < leash2 && !outside(f) && mine5.some((m) => !firesFromBack(b, m) && m.engaged === f.id && m !== u));
-      if (round4) by(b, side5, u, round4);
+      const round5 = foes.find((f) => dist(f.x, f.y, u.home[0], u.home[1]) < leash2 && !outside(f) && mine5.some((m) => !firesFromBack(b, m) && m.engaged === f.id && m !== u));
+      if (round5) by(b, side5, u, round5);
     }
   }
 
@@ -97250,7 +98887,7 @@
     for (const n of ns) h = Math.imul(h ^ Math.floor(n) >>> 0, 16777619) + 2135587861;
     return mix(h);
   };
-  var clamp7 = (v, a, b) => v < a ? a : v > b ? b : v;
+  var clamp8 = (v, a, b) => v < a ? a : v > b ? b : v;
   var lerpIn = ([lo, hi], r) => lo + (hi - lo) * r;
   var live3 = (u) => u.state !== "gone" && u.state !== "withdrawn";
   var fighting = (u) => live3(u) && u.state !== "routing";
@@ -97299,10 +98936,10 @@
   };
   var nearIn = (u, x, y) => {
     const dx = x - u.x, dy = y - u.y, [fx, fy] = fwd(u.face), [rx, ry] = right(u.face);
-    const a = clamp7(dx * rx + dy * ry, -u.w / 2, u.w / 2), l = clamp7(dx * fx + dy * fy, -u.d / 2, u.d / 2);
+    const a = clamp8(dx * rx + dy * ry, -u.w / 2, u.w / 2), l = clamp8(dx * fx + dy * fy, -u.d / 2, u.d / 2);
     return [u.x + rx * a + fx * l, u.y + ry * a + fy * l];
   };
-  var inBox = (u, x, y, m) => {
+  var inBox2 = (u, x, y, m) => {
     const dx = x - u.x, dy = y - u.y, [fx, fy] = fwd(u.face), [rx, ry] = right(u.face);
     return Math.abs(dx * rx + dy * ry) <= u.w / 2 + m && Math.abs(dx * fx + dy * fy) <= u.d / 2 + m;
   };
@@ -97321,19 +98958,19 @@
   var boxKey = (x, y) => (Math.floor(x / BOX_CELL) + 4096) * 8192 + Math.floor(y / BOX_CELL) + 4096;
   var CLEAR = { man: 0.45, lorry: 1.6, gun: 1.3 };
   var groundOf4 = (f, x, y) => {
-    const c = clamp7(Math.floor(x / f.cell), 0, f.cols - 1), r = clamp7(Math.floor(y / f.cell), 0, f.rows - 1);
+    const c = clamp8(Math.floor(x / f.cell), 0, f.cols - 1), r = clamp8(Math.floor(y / f.cell), 0, f.rows - 1);
     return GROUNDS[f.ground[r * f.cols + c]];
   };
   var riverAt = (g2) => g2 === "water" || g2 === "blown";
   var heightOf = (f, x, y) => {
-    const fx = clamp7(x / f.cell - 0.5, 0, f.cols - 1), fy = clamp7(y / f.cell - 0.5, 0, f.rows - 1);
+    const fx = clamp8(x / f.cell - 0.5, 0, f.cols - 1), fy = clamp8(y / f.cell - 0.5, 0, f.rows - 1);
     const c0 = Math.floor(fx), r0 = Math.floor(fy), c1 = Math.min(f.cols - 1, c0 + 1), r13 = Math.min(f.rows - 1, r0 + 1), ax = fx - c0, ay = fy - r0;
     const H = f.height, C5 = f.cols;
     return (H[r0 * C5 + c0] * (1 - ax) + H[r0 * C5 + c1] * ax) * (1 - ay) + (H[r13 * C5 + c0] * (1 - ax) + H[r13 * C5 + c1] * ax) * ay;
   };
   var storeysOf = (f, x, y) => {
     if (!f.storeys) return 0;
-    const c = clamp7(Math.floor(x / f.cell), 0, f.cols - 1), r = clamp7(Math.floor(y / f.cell), 0, f.rows - 1);
+    const c = clamp8(Math.floor(x / f.cell), 0, f.cols - 1), r = clamp8(Math.floor(y / f.cell), 0, f.rows - 1);
     return f.storeys[r * f.cols + c] ?? 0;
   };
   function boxOverlap(ax, ay, af, al, aw, bx, by2, bf, bl, bw) {
@@ -97618,7 +99255,7 @@
       const M2 = DR.mech, nat = M2.commonwealth.includes(u.nat) ? "UK" : u.nat;
       const share = u.kit?.halftracks;
       if (share !== void 0) {
-        const n2 = Math.max(1, Math.round(M2.kit.per * u.tray / 4)), h = Math.round(n2 * clamp7(share, 0, 1));
+        const n2 = Math.max(1, Math.round(M2.kit.per * u.tray / 4)), h = Math.round(n2 * clamp8(share, 0, 1));
         const own = M2.kit.models[nat] ?? (M2.kit.axis.includes(nat) ? M2.kit.axisStand : M2.kit.stand);
         return Array.from({ length: n2 }, (_, i) => i < h ? own : "Truck");
       }
@@ -97652,8 +99289,8 @@
       return d.year + d.month / 12;
     }
     /** A kit's own model for an army, or the stand-in in its coat (the Axis' or the rest's). */
-    kitModel(K2, army2) {
-      return K2.models[army2] ?? (DR.mech.kit.axis.includes(army2) ? K2.axisStand : K2.stand);
+    kitModel(K3, army2) {
+      return K3.models[army2] ?? (DR.mech.kit.axis.includes(army2) ? K3.axisStand : K3.stand);
     }
     /**
      * Self-propelled guns (release 2, LandBattle.spg; looks only): each of a battery's n guns, its model drawn
@@ -97667,7 +99304,7 @@
       if (!this.b.spg || u.kind !== "art" || u.team || n <= 0) return none4;
       const army2 = this.armyOf(u.nat), share = u.kit?.spg;
       if (share !== void 0) {
-        const s2 = Math.round(n * clamp7(share, 0, 1)), own = this.kitModel(DR.spg.kit, army2);
+        const s2 = Math.round(n * clamp8(share, 0, 1)), own = this.kitModel(DR.spg.kit, army2);
         return none4.map((_, k) => k < s2 ? own : "");
       }
       const when = this.when();
@@ -97697,7 +99334,7 @@
       const army2 = this.armyOf(u.nat), kit = u.kit?.td;
       let share, list6;
       if (kit !== void 0) {
-        share = clamp7(kit, 0, 1);
+        share = clamp8(kit, 0, 1);
         list6 = [this.kitModel(DR.td.kit, army2)];
       } else {
         const when = this.when();
@@ -97767,7 +99404,7 @@
         const i = before((x) => this.armyOf(x.nat) === army2);
         for (const [, , models, per] of rows) {
           if (per[u.kind] === void 0) continue;
-          const n0 = Object.entries(per).reduce((n, [K2, p]) => n + Math.floor(this.b.allBlocks().filter((x) => x.side === u.side && x.kind === K2 && !x.team && x.id < u.id && this.armyOf(x.nat) === army2).length * p + 1e-9), 0);
+          const n0 = Object.entries(per).reduce((n, [K3, p]) => n + Math.floor(this.b.allBlocks().filter((x) => x.side === u.side && x.kind === K3 && !x.team && x.id < u.id && this.armyOf(x.nat) === army2).length * p + 1e-9), 0);
           for (let c = many(per[u.kind], i), j = 0; j < c; j++) add(models[(n0 + j) % models.length]);
         }
       }
@@ -97906,7 +99543,7 @@
           m.spot = s;
           m.slotAt = s;
           m.pose = "drive";
-          m.v = clamp7(sq.speed * 1.2 + d * 0.25, 3, 12);
+          m.v = clamp8(sq.speed * 1.2 + d * 0.25, 3, 12);
           m.until = t + 1;
         } else if (m.pose === "drive" || m.pose === "reverse") {
           m.spot = [m.x, m.y];
@@ -97921,7 +99558,7 @@
       const men2 = [], veh = [];
       const n = mech ? mech.n : Math.max(0, u.figures0);
       const roles = rolesFor(u.kind, u.tray, n, u.team);
-      const fill10 = this.fillFor(u, roles.slice(0, n).map((r) => r[0])), tier = mech ? Math.min(1, fill10.tier) : fill10.tier;
+      const fill11 = this.fillFor(u, roles.slice(0, n).map((r) => r[0])), tier = mech ? Math.min(1, fill11.tier) : fill11.tier;
       const B3 = mech?.base ?? 0;
       const man = (k, nn, role, team) => {
         nn += B3 * 100;
@@ -97936,8 +99573,8 @@
         if (!ml) continue;
         men2[k].ml = ml;
         if (sp[k]) {
-          fill10.sec[k] = 0;
-          fill10.plat[k] = 0;
+          fill11.sec[k] = 0;
+          fill11.plat[k] = 0;
           selfPropelled++;
         }
       }
@@ -97949,7 +99586,7 @@
           key8.seat = 0;
         }
         const sec = sectionOf(u.nat, key8.role);
-        sec.slice(0, fill10.sec[k]).forEach(([role, pr, scout2], i) => {
+        sec.slice(0, fill11.sec[k]).forEach(([role, pr, scout2], i) => {
           const m = man(k, 1e3 + k * 32 + i + 1, role, key8.team);
           m.j = i + 1;
           m.sec = k + B3;
@@ -97961,11 +99598,11 @@
           }
           men2.push(m);
         });
-        if (fill10.sec[k] > 0) key8.hasSec = true;
+        if (fill11.sec[k] > 0) key8.hasSec = true;
         lor++;
-        if (tier < 2 || key8.role !== "rifle" || fill10.plat[k] <= 0) continue;
+        if (tier < 2 || key8.role !== "rifle" || fill11.plat[k] <= 0) continue;
         key8.plat = true;
-        const P2 = platoonOf(u.nat), most = fill10.plat[k];
+        const P2 = platoonOf(u.nat), most = fill11.plat[k];
         let j = sec.length, x = 0;
         const add = (sub, role, seat5, opts = {}) => {
           if (x >= most) return false;
@@ -98320,7 +99957,7 @@
       m.lvDir = u.side === "att" ? -1 : 1;
       m.lvA = (r(424) - 0.5) * 0.5;
       m.lvGo = moving && (routed || veh || rides) ? t : t + E.rise * r(422);
-      if (veh || rides) m.lvV = clamp7(Math.max(3, sq.speed) * (0.9 + 0.2 * r(425)), 3, m.role === "tank" ? tankTop(sq) : rides ? 14 : 16);
+      if (veh || rides) m.lvV = clamp8(Math.max(3, sq.speed) * (0.9 + 0.2 * r(425)), 3, m.role === "tank" ? tankTop(sq) : rides ? 14 : 16);
       else if (CREWED.has(m.role)) m.lvV = E.carry[0] + (E.carry[1] - E.carry[0]) * this.inTeam(sq, m, r(426));
       else m.lvV = E.pace[0] + (E.pace[1] - E.pace[0]) * r(423) + (routed ? 1 : 0);
       m.lvP = m.role === "tank" || m.role === "lorry" ? "drive" : m.role === "gun" ? "towed" : rides ? m.pose : CREWED.has(m.role) ? routed ? "flee" : m.lvV > 2.5 ? "run" : "walk" : routed ? moving && (m.pose === "flee" || m.pose === "run" || m.pose === "advance") ? m.pose : "flee" : "run";
@@ -98427,7 +100064,7 @@
         }
         if (go || MOVING.has(m.pose) && m.v > 0) {
           const c = Math.cos(wrap(want - m.face)), s = m.v * DT * Math.max(c, 0.15);
-          m.x = clamp7(m.x + Math.sin(m.face) * s, 1, f.w - 1);
+          m.x = clamp8(m.x + Math.sin(m.face) * s, 1, f.w - 1);
           m.y += Math.cos(m.face) * s;
         } else m.v = 0;
       }
@@ -98752,7 +100389,7 @@
           m.aim = void 0;
           if (moving || Math.hypot(m.x - p[0], m.y - p[1]) > 1.5) {
             m.pose = "advance";
-            m.v = clamp7((v.went ?? 0) + 0.8, E.pace[0], E.pace[1]);
+            m.v = clamp8((v.went ?? 0) + 0.8, E.pace[0], E.pace[1]);
             m.until = t + 1;
           }
         });
@@ -98935,8 +100572,8 @@
         if (k <= 0) return;
         const dx = dx0 * k, dy = dy0 * k;
         pushed.set(m, was + d0 * k);
-        m.x = clamp7(m.x + dx, 1, f.w - 1);
-        m.y = m.y < 0 || m.y > f.h ? m.y + dy : clamp7(m.y + dy, 1, f.h - 1);
+        m.x = clamp8(m.x + dx, 1, f.w - 1);
+        m.y = m.y < 0 || m.y > f.h ? m.y + dy : clamp8(m.y + dy, 1, f.h - 1);
         const ddx = m.x - x0, ddy = m.y - y0;
         if (m.v === 0 || !MOVING.has(m.pose)) m.spot = [m.x, m.y];
         if (m.role === "lorry" && h.sq.veh.includes(m)) {
@@ -98979,8 +100616,8 @@
             const dx = at4[j][0] - at4[i][0], dy = at4[j][1] - at4[i][1], dd = Math.hypot(dx, dy);
             if (dd >= A2) continue;
             const ux = dd > 1e-6 ? dx / dd : 1, uy = dd > 1e-6 ? dy / dd : 0, gap = (A2 - dd) / 2 + 0.01;
-            at4[i] = [clamp7(at4[i][0] - ux * gap, -X, X), clamp7(at4[i][1] - uy * gap, -Y, Y)];
-            at4[j] = [clamp7(at4[j][0] + ux * gap, -X, X), clamp7(at4[j][1] + uy * gap, -Y, Y)];
+            at4[i] = [clamp8(at4[i][0] - ux * gap, -X, X), clamp8(at4[i][1] - uy * gap, -Y, Y)];
+            at4[j] = [clamp8(at4[j][0] + ux * gap, -X, X), clamp8(at4[j][1] + uy * gap, -Y, Y)];
             moved = true;
           }
           if (!moved) break;
@@ -99116,7 +100753,7 @@
         let best = Infinity;
         for (const f of runs) {
           const [x0, y0, x1, y1] = f.run, dx = x1 - x0, dy = y1 - y0, L22 = dx * dx + dy * dy;
-          const k = L22 > 0 ? clamp7(((m.x - x0) * dx + (m.y - y0) * dy) / L22, 0, 1) : 0, off2 = Math.hypot(m.x - (x0 + dx * k), m.y - (y0 + dy * k));
+          const k = L22 > 0 ? clamp8(((m.x - x0) * dx + (m.y - y0) * dy) / L22, 0, 1) : 0, off2 = Math.hypot(m.x - (x0 + dx * k), m.y - (y0 + dy * k));
           best = Math.min(best, Math.max(0, off2 - half) * 4 + Math.hypot(m.x - f.x, m.y - f.y));
         }
         return best;
@@ -99300,7 +100937,7 @@
         const free2 = sq.brs.filter((m) => !m.job && this.stands(sq, m) && !CARRIED.has(m.pose));
         for (let i = 0; i + 1 < free2.length && sq.lying.length; i += 2) {
           const man = sq.lying.shift(), [ax, ay] = b.aidOf(u);
-          const to = [clamp7(ax, 3, f.w - 3), clamp7(ay, 3, f.h - 3)], way = bearing2(man.x, man.y, to[0], to[1]);
+          const to = [clamp8(ax, 3, f.w - 3), clamp8(ay, 3, f.h - 3)], way = bearing2(man.x, man.y, to[0], to[1]);
           const c = { man, front: free2[i], rear: free2[i + 1], stage: "fetch", from: [man.x, man.y], to, way, t0: t, t1: t };
           for (const m of [c.front, c.rear]) {
             m.job = c;
@@ -99658,7 +101295,7 @@
       if (!near2) return plain2;
       const dx = e.x - near2.x, dy = e.y - near2.y, dd = Math.hypot(dx, dy) || 1, ax = dx / dd, ay = dy / dd;
       const deep = kind === "mg" ? e.d * 0.3 : Math.max(e.w, e.d) / 2 + BOOK2.lift.deep, across = (r13 - 0.5) * e.w * 0.6;
-      return [clamp7(e.x + ax * deep - ay * across, 1, b.field.w - 1), clamp7(e.y + ay * deep + ax * across, 1, b.field.h - 1)];
+      return [clamp8(e.x + ax * deep - ay * across, 1, b.field.w - 1), clamp8(e.y + ay * deep + ax * across, 1, b.field.h - 1)];
     }
     /**
      * The assault (the drill book): the whole squads of the platoons nearest the flank it works onto, their riflemen (and
@@ -100404,7 +102041,7 @@
       const near2 = mates.filter((o) => o !== m && o.fell === void 0 && !o.pr && Math.abs(o.spot[0] - p[0]) < span2 && Math.abs(o.spot[1] - p[1]) < span2);
       let best = { x: p[0], y: p[1], kind: "none", v: -Infinity };
       for (const [cx0, cy0] of cand) {
-        const cx = clamp7(cx0, 3, f.w - 3), cy = clamp7(cy0, 3, f.h - 3);
+        const cx = clamp8(cx0, 3, f.w - 3), cy = clamp8(cy0, 3, f.h - 3);
         const [qx, qy] = this.leash(sq, [cx, cy], m.role === "lorry" ? 116 : -2);
         if (qx !== cx || qy !== cy) continue;
         const g2 = groundOf4(f, cx, cy);
@@ -100414,7 +102051,7 @@
         for (const o of near2) if (Math.hypot(o.spot[0] - cx, o.spot[1] - cy) < sep) s -= 0.3;
         if (s > best.v) best = { x: cx, y: cy, kind: c.kind, v: s };
       }
-      if (best.v === -Infinity) best = { x: clamp7(p[0], 3, f.w - 3), y: clamp7(p[1], 3, f.h - 3), kind: "none", v: 0 };
+      if (best.v === -Infinity) best = { x: clamp8(p[0], 3, f.w - 3), y: clamp8(p[1], 3, f.h - 3), kind: "none", v: 0 };
       return best;
     }
     /** How much shelter a point gives a man (or a tank: a crest is her hull-down) facing 'dir'. */
@@ -100494,7 +102131,7 @@
       const [, W2] = this.hullOf(sq, m), r = W2 / 2 + 0.8, c0 = Math.floor(px / 25), r0 = Math.floor(py / 25);
       let best = r, bx = 0, by2 = 0;
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of g2.get((c0 + i) * 4096 + r0 + j) ?? []) {
-        const dx = s[2] - s[0], dy = s[3] - s[1], l2 = dx * dx + dy * dy, k = l2 > 0 ? clamp7(((px - s[0]) * dx + (py - s[1]) * dy) / l2, 0, 1) : 0;
+        const dx = s[2] - s[0], dy = s[3] - s[1], l2 = dx * dx + dy * dy, k = l2 > 0 ? clamp8(((px - s[0]) * dx + (py - s[1]) * dy) / l2, 0, 1) : 0;
         const qx = s[0] + dx * k, qy = s[1] + dy * k, d = Math.hypot(px - qx, py - qy);
         if (d < best) {
           best = d;
@@ -100515,7 +102152,7 @@
           ny = -ny;
         }
       }
-      const nl = Math.hypot(nx, ny) || 1, to = [clamp7(bx + nx / nl * r, 1, this.b.field.w - 1), clamp7(by2 + ny / nl * r, 1, this.b.field.h - 1)];
+      const nl = Math.hypot(nx, ny) || 1, to = [clamp8(bx + nx / nl * r, 1, this.b.field.w - 1), clamp8(by2 + ny / nl * r, 1, this.b.field.h - 1)];
       if (still) this.settle1(m, to);
       else m.spot = to;
     }
@@ -100627,7 +102264,7 @@
      */
     dryWay(m, sp, r) {
       const f = this.b.field, C5 = f.cols, R3 = f.rows, cs = f.cell;
-      const cellAt = (x, y) => clamp7(Math.floor(y / cs), 0, R3 - 1) * C5 + clamp7(Math.floor(x / cs), 0, C5 - 1);
+      const cellAt = (x, y) => clamp8(Math.floor(y / cs), 0, R3 - 1) * C5 + clamp8(Math.floor(x / cs), 0, C5 - 1);
       const dry = (i) => !riverAt(GROUNDS[f.ground[i]]);
       const dryNear = (i, bank = false) => {
         if (dry(i)) return i;
@@ -100793,7 +102430,7 @@
       }
       const [, rx, ry, fx, fy] = sq.ax;
       const dx = p[0] - u.x, dy = p[1] - u.y, a0 = dx * rx + dy * ry, l0 = dx * fx + dy * fy;
-      const a = clamp7(a0, -u.w / 2 - m, u.w / 2 + m), l = clamp7(l0, -u.d / 2 - m, u.d / 2 + m);
+      const a = clamp8(a0, -u.w / 2 - m, u.w / 2 + m), l = clamp8(l0, -u.d / 2 - m, u.d / 2 + m);
       return a === a0 && l === l0 ? p : [u.x + a * rx + l * fx, u.y + a * ry + l * fy];
     }
     /**
@@ -100803,7 +102440,7 @@
     follow(sq, m, s, pose, mul2 = 1, pace2 = sq.speed, slack = 0) {
       const v = pace2, on2 = v > 0.4, [hx, hy] = fwd(sq.heading);
       const off2 = Math.hypot(s[0] - m.x, s[1] - m.y), behind2 = (s[0] - m.x) * hx + (s[1] - m.y) * hy;
-      const lead2 = on2 ? v * 1.5 + clamp7(-behind2, 0, 10) : 0;
+      const lead2 = on2 ? v * 1.5 + clamp8(-behind2, 0, 10) : 0;
       m.spot = [s[0] + hx * lead2, s[1] + hy * lead2];
       m.slotAt = s;
       m.cover = "none";
@@ -100972,7 +102609,7 @@
           const onRush = m.pose === "advance" || life && m.pose === "run";
           if (rushing && m.rushed !== n && m.role !== "officer" || behind2 && !onRush && (!life || this.rises(sq, m))) {
             this.go(sq, m, [s[0] + hx * lead2, s[1] + hy * lead2], "advance", 3, t + rush, dir, 6);
-            m.v = clamp7(Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y) / (rush * 0.85), 2, behind2 || book3 ? CATCH_UP : 5.5);
+            m.v = clamp8(Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y) / (rush * 0.85), 2, behind2 || book3 ? CATCH_UP : 5.5);
             if (book3 && m.v <= 2.8 && !behind2 && roll(this.seed, u.id, m.n, n, 93) < S4.crawl) m.pose = "creep";
             else if (life && m.role !== "officer" && this.upright(sq, m)) m.pose = "run";
             m.rushed = n;
@@ -101097,7 +102734,7 @@
               const wavering = e.state !== "steady";
               const toE = Math.max(0, gap - (wavering ? 5 : DR.ranges.grenade * 0.7));
               const reach3 = Math.min(u.d / 2 + Math.min(toE, 38), Math.max(0, (m.slotAt[0] - u.x) * fx + (m.slotAt[1] - u.y) * fy) + 6 + 8 * roll(this.seed, u.id, m.n, t));
-              const across = clamp7(a + sq.flank * (6 + 6 * roll(this.seed, u.id, m.n, t, 3)), -u.w / 2 - 20, u.w / 2 + 20);
+              const across = clamp8(a + sq.flank * (6 + 6 * roll(this.seed, u.id, m.n, t, 3)), -u.w / 2 - 20, u.w / 2 + 20);
               const p = [u.x + across * rx + reach3 * fx, u.y + across * ry + reach3 * fy];
               const pose = sq.harm > DR.pin.harm * 0.6 ? "crawl" : wavering ? "advance" : roll(this.seed, u.id, m.n, t, 5) < 0.3 ? "creep" : "advance";
               const pace2 = pose === "crawl" ? 1.2 : pose === "creep" ? 2.5 : 5;
@@ -101310,8 +102947,8 @@
       const along = side5 * e.w * 0.4 + (i - (n - 1) / 2) * BOOK2.smoke.spread;
       const ax = e.x + ex * along + gx * front, ay = e.y + ey * along + gy * front;
       const range2 = Math.hypot(ax - by2.x, ay - by2.y), [i0, i1] = R3.indirect.mortar, sg = i0 + i1 * range2;
-      const x = clamp7(ax + gauss(roll(this.seed, u.id, by2.n, z, 87), roll(this.seed, u.id, by2.n, z, 88)) * sg * 0.35, 1, b.field.w - 1);
-      const y = clamp7(ay + gauss(roll(this.seed, u.id, by2.n, z, 89), roll(this.seed, u.id, by2.n, z, 90)) * sg * 0.35, 1, b.field.h - 1);
+      const x = clamp8(ax + gauss(roll(this.seed, u.id, by2.n, z, 87), roll(this.seed, u.id, by2.n, z, 88)) * sg * 0.35, 1, b.field.w - 1);
+      const y = clamp8(ay + gauss(roll(this.seed, u.id, by2.n, z, 89), roll(this.seed, u.id, by2.n, z, 90)) * sg * 0.35, 1, b.field.h - 1);
       const r = { t: Math.round(t * 10) / 10, l: Math.round((t + range2 / R3.speed.mortar) * 10) / 10, by: u.id, k: by2.k, w: "smoke", on: e.id, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, r: "miss" };
       if (by2.j !== void 0) r.j = by2.j;
       this.book(r);
@@ -101330,7 +102967,7 @@
     screen(s) {
       const sq = this.squads.get(s.unit);
       if (!sq) return;
-      const n = clamp7(Math.ceil(Math.hypot(s.x1 - s.x0, s.y1 - s.y0) / BOOK2.smoke.per), 1, BOOK2.smoke.most);
+      const n = clamp8(Math.ceil(Math.hypot(s.x1 - s.x0, s.y1 - s.y0) / BOOK2.smoke.per), 1, BOOK2.smoke.most);
       sq.screenQ = { s, i: 0, n };
     }
     /**
@@ -101350,8 +102987,8 @@
       const k = (q.i + 0.5) / q.n, ax = s.x0 + (s.x1 - s.x0) * k, ay = s.y0 + (s.y1 - s.y0) * k, z = Math.round(t * 10);
       const [fx, fy] = fwd(u.face), ox = by2 ? by2.x : u.x + fx * u.d / 2, oy = by2 ? by2.y : u.y + fy * u.d / 2, n = by2 ? by2.n : 0;
       const range2 = Math.hypot(ax - ox, ay - oy), [i0, i1] = R3.indirect.mortar, sg = i0 + i1 * range2;
-      const x = clamp7(ax + gauss(roll(this.seed, u.id, n, z, 81), roll(this.seed, u.id, n, z, 82)) * sg * 0.35, 1, b.field.w - 1);
-      const y = clamp7(ay + gauss(roll(this.seed, u.id, n, z, 83), roll(this.seed, u.id, n, z, 84)) * sg * 0.35, 1, b.field.h - 1);
+      const x = clamp8(ax + gauss(roll(this.seed, u.id, n, z, 81), roll(this.seed, u.id, n, z, 82)) * sg * 0.35, 1, b.field.w - 1);
+      const y = clamp8(ay + gauss(roll(this.seed, u.id, n, z, 83), roll(this.seed, u.id, n, z, 84)) * sg * 0.35, 1, b.field.h - 1);
       const l = Math.round((t + range2 / R3.speed.mortar) * 10) / 10;
       const r = { t: Math.round(t * 10) / 10, l, by: u.id, w: "smoke", on: -1, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, r: "miss", hang: Math.max(0, Math.round((s.until - l) * 10) / 10) };
       if (by2) {
@@ -101391,7 +103028,7 @@
       const [a] = this.slot(sq, m, "line"), mx = m.x - u.x, my = m.y - u.y;
       const da = a + sq.flank * BOOK2.flank.out - (mx * rx + my * ry), edge5 = (e.x - m.x) * fx + (e.y - m.y) * fy - e.d / 2;
       if (wavering && !down) {
-        const sa = clamp7(da, -8, 8), p = [m.x + rx * sa + fx * (edge5 + 4), m.y + ry * sa + fy * (edge5 + 4)];
+        const sa = clamp8(da, -8, 8), p = [m.x + rx * sa + fx * (edge5 + 4), m.y + ry * sa + fy * (edge5 + 4)];
         if (final === "grenade" && dE < G5 && m.pose !== "throw_grenade" && (m.shot === void 0 || t - m.shot > 6) && roll(this.seed, u.id, m.n, Math.floor(t / 3), 98) < 0.5) {
           m.v = 0;
           m.spot = [m.x, m.y];
@@ -101436,9 +103073,9 @@
       const dl = edge5 - G5 * 0.7;
       if (rushing && m.rushed !== n && !down && dl > 2) {
         const F2 = BOOK2.flank.rush, swing = F2[0] + (F2[1] - F2[0]) * roll(this.seed, u.id, m.n, n, 3), step2 = 10 + 10 * roll(this.seed, u.id, m.n, n, 4);
-        const sa = clamp7(da, -swing, swing), sl = clamp7(dl, 0, Math.max(3, step2 - Math.abs(sa) * 0.5));
+        const sa = clamp8(da, -swing, swing), sl = clamp8(dl, 0, Math.max(3, step2 - Math.abs(sa) * 0.5));
         const heavy = lv > BOOK2.suppress.heavy, slow = heavy || roll(this.seed, u.id, m.n, n, 93) < crawl;
-        const d = Math.hypot(sa, sl), pace2 = heavy ? 1.2 : slow ? 2.6 : clamp7(d / (rush * 0.85), 3.5, CATCH_UP);
+        const d = Math.hypot(sa, sl), pace2 = heavy ? 1.2 : slow ? 2.6 : clamp8(d / (rush * 0.85), 3.5, CATCH_UP);
         this.go(sq, m, [m.x + rx * sa + fx * sl, m.y + ry * sa + fy * sl], heavy ? "crawl" : slow ? "creep" : this.life && this.upright(sq, m) ? "run" : "advance", pace2, t + (slow ? d / pace2 : rush), dir, 6);
         m.rushed = n;
         m.aim = void 0;
@@ -101926,7 +103563,7 @@
             v.spot = [cx, cy];
             v.slotAt = v.spot;
             v.pose = "drive";
-            v.v = clamp7(d * 0.5, 3, 16);
+            v.v = clamp8(d * 0.5, 3, 16);
           } else {
             v.spot = [v.x, v.y];
             v.slotAt = v.spot;
@@ -101983,7 +103620,7 @@
           h.pose = "horses";
           if (d > 5 && !halted2) {
             h.spot = [cx, cy];
-            h.v = clamp7(d * 0.5, 3, 12);
+            h.v = clamp8(d * 0.5, 3, 12);
           } else {
             h.spot = [h.x, h.y];
             h.v = 0;
@@ -102205,7 +103842,7 @@
     }
     /** Her own place in her block (across, along): in a line abreast, or a wedge with the platoon leader (k 0) at its point. */
     mindPlace(u, m, form2) {
-      const T2 = DR.tankmind, n0 = Math.max(1, u.figures0), gap = n0 > 1 ? clamp7((u.w - 20) / (n0 - 1), T2.gap[0], T2.gap[1]) : 0;
+      const T2 = DR.tankmind, n0 = Math.max(1, u.figures0), gap = n0 > 1 ? clamp8((u.w - 20) / (n0 - 1), T2.gap[0], T2.gap[1]) : 0;
       const ja = T2.jit * (2 * roll(this.seed, u.id, m.n, 211) - 1), jl = T2.jit * (2 * roll(this.seed, u.id, m.n, 212) - 1);
       let a, l;
       if (form2 === "line") {
@@ -102217,7 +103854,7 @@
         a = m.k === 0 ? 0 : (m.k % 2 ? -1 : 1) * gap * r * 0.75;
         l = u.d * 0.3 - r * 14;
       }
-      return [clamp7(a + ja, -u.w * 0.45, u.w * 0.45), clamp7(l + jl, -u.d * 0.4, u.d * 0.4)];
+      return [clamp8(a + ja, -u.w * 0.45, u.w * 0.45), clamp8(l + jl, -u.d * 0.4, u.d * 0.4)];
     }
     /** Her hull, standing: toward the enemy block, her own way off it (DR.tankmind.hull each way). */
     hullTo(sq, m, e) {
@@ -102347,7 +103984,7 @@
         m.cyc = void 0;
         m.post = 0;
       }
-      const n0 = Math.max(1, u.figures0), P2 = Math.min(DR.tanks.post, 0.3 * (n0 > 1 ? clamp7((u.w - 20) / (n0 - 1), T2.gap[0], T2.gap[1]) : DR.tanks.post / 0.3));
+      const n0 = Math.max(1, u.figures0), P2 = Math.min(DR.tanks.post, 0.3 * (n0 > 1 ? clamp8((u.w - 20) / (n0 - 1), T2.gap[0], T2.gap[1]) : DR.tanks.post / 0.3));
       const D4 = DR.tanks, [rx, ry] = right(u.face), off2 = [0, 1, 0, -1][(m.post ?? 0) % 4] * P2;
       const want = shaken ? [s[0] - dir[0] * 25, s[1] - dir[1] * 25] : [s[0] + rx * off2, s[1] + ry * off2];
       if (Math.hypot(want[0] - m.slotAt[0], want[1] - m.slotAt[1]) > (m.cyc ? 30 : 10) + slack || m.pose === "drive" && t >= m.until && !m.cyc) {
@@ -102988,7 +104625,7 @@
       const lo = Math.max(F2.fpf[0], 1.5 * sig, G5 - F2.reach), hi = Math.min(F2.fpf[1], G5);
       if (hi < lo) return null;
       const half = Math.max(5, Math.min(spanOf(own, px, py), spanOf(e, px, py)));
-      const at4 = (out, across) => [clamp7(own.x + ux * (oe + out) + px * across, 1, f.w - 1), clamp7(own.y + uy * (oe + out) + py * across, 1, f.h - 1)];
+      const at4 = (out, across) => [clamp8(own.x + ux * (oe + out) + px * across, 1, f.w - 1), clamp8(own.y + uy * (oe + out) + py * across, 1, f.h - 1)];
       const mid = at4((lo + hi) / 2, 0);
       if (!draw9 || Math.abs(wrap(bearing2(g2.x, g2.y, mid[0], mid[1]) - g2.face)) > DR.teamwork.sweep.arc) return { mid };
       for (let k = 0; k < 4; k++) {
@@ -103001,10 +104638,10 @@
         const r = Math.hypot(x - g2.x, y - g2.y), off2 = wrap(bearing2(g2.x, g2.y, x, y) - g2.face), A2 = DR.teamwork.sweep.arc;
         if (Math.abs(off2) > A2) {
           const [fx, fy] = fwd(g2.face + Math.sign(off2) * A2);
-          x = clamp7(g2.x + fx * r, 1, f.w - 1);
-          y = clamp7(g2.y + fy * r, 1, f.h - 1);
+          x = clamp8(g2.x + fx * r, 1, f.w - 1);
+          y = clamp8(g2.y + fy * r, 1, f.h - 1);
         }
-        if (!b.units.some((o) => o.side === u.side && live3(o) && inBox(o, x, y, F2.clear))) return { mid, aim: [x, y] };
+        if (!b.units.some((o) => o.side === u.side && live3(o) && inBox2(o, x, y, F2.clear))) return { mid, aim: [x, y] };
       }
       return { mid };
     }
@@ -103123,7 +104760,7 @@
         ax = g2.x + dx * r;
         ay = g2.y + dy * r;
       }
-      return { aim: [clamp7(ax, 1, f.w - 1), clamp7(ay, 1, f.h - 1)], lay: lay3 };
+      return { aim: [clamp8(ax, 1, f.w - 1), clamp8(ay, 1, f.h - 1)], lay: lay3 };
     }
     /** Where a team's mortar's next bomb is laid on block e (atWork): anywhere in it, or past its far side from its own foot once they are within lift.mortar of it. */
     bombAim(sq, g2, e, near2) {
@@ -103139,7 +104776,7 @@
           y = e.y + dy / dl * cap17;
         }
       }
-      return [clamp7(x, 1, f.w - 1), clamp7(y, 1, f.h - 1)];
+      return [clamp8(x, 1, f.w - 1), clamp8(y, 1, f.h - 1)];
     }
     /**
      * The best place near p for a team's weapon (atWork): within reach of p inside its block's box, apart from the team's
@@ -103161,7 +104798,7 @@
       });
       let best = null, score = -Infinity;
       for (const [x0, y0] of cand) {
-        const x = clamp7(x0, 3, f.w - 3), y = clamp7(y0, 3, f.h - 3);
+        const x = clamp8(x0, 3, f.w - 3), y = clamp8(y0, 3, f.h - 3);
         const [qx, qy] = this.leash(sq, [x, y], -2);
         if (qx !== x || qy !== y) continue;
         const gr = groundOf4(f, x, y);
@@ -103170,7 +104807,7 @@
         if (from2 && Math.hypot(from2[0] - x, from2[1] - y) < S4.shift) continue;
         const h0 = heightOf(f, x, y), ahead2 = heightOf(f, x + dir[0] * 60, y + dir[1] * 60), fore = groundOf4(f, x + dir[0] * 15, y + dir[1] * 15);
         const c = this.shelter(x, y, gr, dir, true, false);
-        let s = mg ? c.v + S4.height * clamp7(h0 - ahead2, -5, 5) + (CLOSE3.includes(fore) ? S4.blind : 0) : (c.kind === "crest" ? S4.crest : 0) + S4.height * clamp7(ahead2 - h0, -5, 5) + (CLOSE3.includes(gr) ? S4.trees : 0) + (gr === "open" || gr === "field" || gr === "park" ? S4.open : 0);
+        let s = mg ? c.v + S4.height * clamp8(h0 - ahead2, -5, 5) + (CLOSE3.includes(fore) ? S4.blind : 0) : (c.kind === "crest" ? S4.crest : 0) + S4.height * clamp8(ahead2 - h0, -5, 5) + (CLOSE3.includes(gr) ? S4.trees : 0) + (gr === "open" || gr === "field" || gr === "park" ? S4.open : 0);
         s -= S4.near * Math.hypot(x - p[0], y - p[1]);
         if (s > score) {
           score = s;
@@ -103329,7 +104966,7 @@
     /** A place brought onto the field, 3 m in from its edges (as siteOf keeps a gun's): a crew's posts and dump. */
     onField(p) {
       const f = this.b.field;
-      return [clamp7(p[0], 3, f.w - 3), clamp7(p[1], 3, f.h - 3)];
+      return [clamp8(p[0], 3, f.w - 3), clamp8(p[1], 3, f.h - 3)];
     }
     /**
      * A man of a team's weapon at work, its gunner L set up at its place (pairs, Drill.teamwork): each at his own part. Its
@@ -103455,7 +105092,7 @@
         }
       } else {
         const nb = sq.men.filter((x) => x.pr && x.cj === "ammo" && this.stands(sq, x) && this.leadOf(sq, x) === L3).length;
-        const K2 = C5.watch.keep, keep3 = K2[0] + (K2[1] - K2[0]) * roll(this.seed, u.id, L3.n, 291), win = Math.floor((t + keep3 * roll(this.seed, u.id, L3.n, 292)) / keep3);
+        const K3 = C5.watch.keep, keep3 = K3[0] + (K3[1] - K3[0]) * roll(this.seed, u.id, L3.n, 291), win = Math.floor((t + keep3 * roll(this.seed, u.id, L3.n, 292)) / keep3);
         const watch2 = nb > 0 && k === win % Math.max(1, nb) && !down && !under;
         const bombs = !mg && nb > 1 && k === (win + 1) % nb;
         pose = down ? "cower" : watch2 || bombs && !under ? "wait" : "hide";
@@ -103486,7 +105123,7 @@
       }
       const g2 = ready[0], dx = e.x - g2.x, dy = e.y - g2.y, d = Math.hypot(dx, dy) || 1, o = (shoot === "over" ? 1 : -1) * (e.d / 2 + BOOK2.mission.range);
       g2.due = t;
-      return [g2, [clamp7(e.x + dx / d * o, 1, this.b.field.w - 1), clamp7(e.y + dy / d * o, 1, this.b.field.h - 1)]];
+      return [g2, [clamp8(e.x + dx / d * o, 1, this.b.field.w - 1), clamp8(e.y + dy / d * o, 1, this.b.field.h - 1)]];
     }
     /**
      * The battery's spotter and his signaller: with the friendly foot block nearest the guns' target, on the highest
@@ -103685,7 +105322,7 @@
                 const bl = Math.hypot(bx, by2) || 1;
                 bx /= bl;
                 by2 /= bl;
-                const turnBy = Math.atan2(ux * by2 - uy * bx, ux * bx + uy * by2), lim = Math.PI / 6, a = clamp7(turnBy, -lim, lim);
+                const turnBy = Math.atan2(ux * by2 - uy * bx, ux * bx + uy * by2), lim = Math.PI / 6, a = clamp8(turnBy, -lim, lim);
                 const ca = Math.cos(a), sa = Math.sin(a);
                 [ux, uy] = [ux * ca - uy * sa, ux * sa + uy * ca];
               }
@@ -103693,8 +105330,8 @@
             const nx = m.x + ux * s, ny = m.y + uy * s;
             const on2 = this.exits && sq.phase === "flee";
             const [ylo, yhi] = this.exits ? this.leftEdge(m) : [1, f.h - 1];
-            m.x = clamp7(nx, 1, f.w - 1);
-            m.y = on2 ? ny : clamp7(ny, ylo, yhi);
+            m.x = clamp8(nx, 1, f.w - 1);
+            m.y = on2 ? ny : clamp8(ny, ylo, yhi);
             if (!on2 && s > 0.05 && Math.hypot(nx - m.x, ny - m.y) > 0.8 * s && MOVING.has(m.pose)) {
               m.spot = [m.x, m.y];
               this.arrive(sq, m);
@@ -103965,7 +105602,7 @@
       const go = (v.went ?? 0) * dt * (v.pose === "reverse" ? -1 : 1);
       if (go === 0) return [v.x, v.y];
       const [fx, fy] = fwd(v.face);
-      return [clamp7(v.x + fx * go, 1, this.b.field.w - 1), clamp7(v.y + fy * go, 1, this.b.field.h - 1)];
+      return [clamp8(v.x + fx * go, 1, this.b.field.w - 1), clamp8(v.y + fy * go, 1, this.b.field.h - 1)];
     }
     /** Whether a point lies within r of a vehicle standing anywhere on the field (where it will be in dt), or of a wreck. */
     onVehicle(x, y, r, dt) {
@@ -104062,7 +105699,7 @@
         const [i0, i1] = w === "mortar" ? R3.indirect.mortar : R3.indirect.sigma;
         const sg = i0 + i1 * Math.hypot(aim[0] - m.x, aim[1] - m.y);
         const ea2 = gauss(roll(this.seed, u.id, m.n, k0, 61), roll(this.seed, u.id, m.n, k0, 62)) * sg, ec2 = gauss(roll(this.seed, u.id, m.n, k0, 63), roll(this.seed, u.id, m.n, k0, 64)) * sg * 0.4;
-        let x2 = clamp7(aim[0] + lx * ea2 + ly * ec2, 1, this.b.field.w - 1), y2 = clamp7(aim[1] + ly * ea2 - lx * ec2, 1, this.b.field.h - 1);
+        let x2 = clamp8(aim[0] + lx * ea2 + ly * ec2, 1, this.b.field.w - 1), y2 = clamp8(aim[1] + ly * ea2 - lx * ec2, 1, this.b.field.h - 1);
         const hitV = alive.find((q) => {
           if (q.role !== "tank") return false;
           const [qx, qy] = this.ahead(q, fly2);
@@ -104077,8 +105714,8 @@
           return;
         }
         for (let i = 0; i < 6 && this.onVehicle(x2, y2, R3.indirect.onVehicle, fly2); i++) {
-          x2 = clamp7(x2 + lx * 3, 1, this.b.field.w - 1);
-          y2 = clamp7(y2 + ly * 3, 1, this.b.field.h - 1);
+          x2 = clamp8(x2 + lx * 3, 1, this.b.field.w - 1);
+          y2 = clamp8(y2 + ly * 3, 1, this.b.field.h - 1);
         }
         this.duck(x2, y2);
         this.book({ ...base, x: Math.round(x2 * 10) / 10, y: Math.round(y2 * 10) / 10 });
@@ -104094,7 +105731,7 @@
         if ((m.went ?? 0) > 0.5) p *= R3.shooterMoving;
         if ((v.went ?? 0) > 0.5) p *= R3.targetMoving;
         p *= R3.cover[v.cover] ?? 1;
-        p *= R3.xp[0] + R3.xp[1] * clamp7(u.xp, 0, 1);
+        p *= R3.xp[0] + R3.xp[1] * clamp8(u.xp, 0, 1);
       }
       if (may && roll(this.seed, u.id, m.n, k0, 66) < p) {
         const fc = this.faceOf(v, m.x, m.y), [a, h] = this.spotOn(v, u.id, m.n, k0), [vx2, vy2] = this.ahead(v, fly2);
@@ -104118,10 +105755,10 @@
         ec *= g2;
       }
       const [vx, vy] = this.ahead(v, fly2);
-      let x = clamp7(vx + lx * ea + ly * ec, 1, this.b.field.w - 1), y = clamp7(vy + ly * ea - lx * ec, 1, this.b.field.h - 1);
+      let x = clamp8(vx + lx * ea + ly * ec, 1, this.b.field.w - 1), y = clamp8(vy + ly * ea - lx * ec, 1, this.b.field.h - 1);
       for (let i = 0; i < 6 && this.onVehicle(x, y, 2.5, fly2); i++) {
-        x = clamp7(x + lx * 3, 1, this.b.field.w - 1);
-        y = clamp7(y + ly * 3, 1, this.b.field.h - 1);
+        x = clamp8(x + lx * 3, 1, this.b.field.w - 1);
+        y = clamp8(y + ly * 3, 1, this.b.field.h - 1);
       }
       if (heavy || u.team === "snp") this.duck(x, y);
       this.book({ ...base, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 });
@@ -104629,9 +106266,9 @@
       });
       for (let q = 0; q < n; q++) count4[q + 1] += count4[q];
       this.start = count4;
-      const list6 = new Int32Array(count4[n]), fill10 = count4.slice(0, n);
+      const list6 = new Int32Array(count4[n]), fill11 = count4.slice(0, n);
       for (let s = 0; s < m; s++) each3(s, (q) => {
-        list6[fill10[q]++] = s;
+        list6[fill11[q]++] = s;
       });
       this.list = list6;
       this.stamp = new Int32Array(m);
@@ -105511,7 +107148,7 @@
         }
         us.forEach((u, i) => {
           const off2 = (i - (us.length - 1) / 2) * (u.w + J.gap);
-          const px = along ? clamp6(x + off2, lo + u.w / 2, Math.max(lo + u.w / 2, hi - u.w / 2)) : x, py = along ? y : clamp6(y + off2, 40, F2.h - 40);
+          const px = along ? clamp7(x + off2, lo + u.w / 2, Math.max(lo + u.w / 2, hi - u.w / 2)) : x, py = along ? y : clamp7(y + off2, 40, F2.h - 40);
           this.coming.push({ u, f, edge: edge5, x: px, y: py, lanes: lanes2, at: at4 });
         });
         this.joinCorps.add(corps);
@@ -105524,7 +107161,7 @@
       if (edge5 === "west" || edge5 === "east") return [edge5 === "west" ? w / 2 + 10 : F2.w - w / 2 - 10, (z[1] + z[3]) / 2];
       const [lo, hi] = lanes2 ?? [z[0], z[2]];
       const q = toward !== void 0 && Number.isFinite(toward) ? toward : 0;
-      return [clamp6(F2.w / 2 + F2.w / 2 * Math.sin(q), lo + w / 2, Math.max(lo + w / 2, hi - w / 2)), edge5 === "south" ? J.edge : F2.h - J.edge];
+      return [clamp7(F2.w / 2 + F2.w / 2 * Math.sin(q), lo + w / 2, Math.max(lo + w / 2, hi - w / 2)), edge5 === "south" ? J.edge : F2.h - J.edge];
     }
     /** The joiners whose time has come: each corps' blocks walk on together, and its coming is told. */
     arrive() {
@@ -105569,7 +107206,7 @@
     clearSpot(u, x, y, nx, ny, lanes2) {
       const F2 = this.field, J = LAND.join, m = Math.max(u.w, u.d), cell = F2.cell;
       const [lo, hi] = lanes2 ?? [10, F2.w - 10];
-      const fit3 = (px, py) => [clamp6(px, lo + m / 2, Math.max(lo + m / 2, hi - m / 2)), clamp6(py, 40, F2.h - 40)];
+      const fit3 = (px, py) => [clamp7(px, lo + m / 2, Math.max(lo + m / 2, hi - m / 2)), clamp7(py, 40, F2.h - 40)];
       const clear = (px, py) => {
         if (this.wet(u, px, py, false) || wetUnder(F2, { x: px, y: py, w: m, d: m })) return false;
         for (const o of this.units) if (live4(o) && Math.abs(o.x - px) < (o.w + m) / 2 + LAND.placeClear && Math.abs(o.y - py) < (o.d + m) / 2 + LAND.placeClear) return false;
@@ -106739,11 +108376,11 @@
     }
     send(u, o) {
       if (u.waits && !u.waits.free) this.endWait(u, "off");
-      o.x = clamp6(o.x, u.w / 2, this.field.w - u.w / 2);
-      if (o.kind !== "withdraw") o.y = clamp6(o.y, 10, this.field.h - 10);
+      o.x = clamp7(o.x, u.w / 2, this.field.w - u.w / 2);
+      if (o.kind !== "withdraw") o.y = clamp7(o.y, 10, this.field.h - 10);
       if (o.kind === "move" && this.wet(u, o.x, o.y, false) && groundAt(this.field, o.x, o.y) !== "bridge") {
         search: for (let r = 8; r <= 240; r += 8) for (let a = 0; a < 16; a++) {
-          const x = clamp6(o.x + Math.sin(a * Math.PI / 8) * r, u.w / 2, this.field.w - u.w / 2), y = clamp6(o.y + Math.cos(a * Math.PI / 8) * r, 10, this.field.h - 10);
+          const x = clamp7(o.x + Math.sin(a * Math.PI / 8) * r, u.w / 2, this.field.w - u.w / 2), y = clamp7(o.y + Math.cos(a * Math.PI / 8) * r, 10, this.field.h - 10);
           if (!this.wet(u, x, y, false)) {
             o.x = x;
             o.y = y;
@@ -106807,7 +108444,7 @@
     }
     cellAt(x, y) {
       const f = this.field;
-      return clamp6(Math.floor(y / f.cell), 0, f.rows - 1) * f.cols + clamp6(Math.floor(x / f.cell), 0, f.cols - 1);
+      return clamp7(Math.floor(y / f.cell), 0, f.rows - 1) * f.cols + clamp7(Math.floor(x / f.cell), 0, f.cols - 1);
     }
     /**
      * The way a block standing in ground it cannot enter walks out: cell by cell, side to side, over that same kind of
@@ -106943,7 +108580,7 @@
      */
     dry(m, x0, y0, x1, y1) {
       const f = this.field, cs = f.cell;
-      const cOf = (v) => clamp6(Math.floor(v / cs), 0, f.cols - 1), rOf = (v) => clamp6(Math.floor(v / cs), 0, f.rows - 1);
+      const cOf = (v) => clamp7(Math.floor(v / cs), 0, f.cols - 1), rOf = (v) => clamp7(Math.floor(v / cs), 0, f.rows - 1);
       let c = cOf(x0), r = rOf(y0);
       const c1 = cOf(x1), r13 = rOf(y1), dx = x1 - x0, dy = y1 - y0, sx = Math.sign(dx), sy = Math.sign(dy);
       const stepX = dx ? cs / Math.abs(dx) : Infinity, stepY = dy ? cs / Math.abs(dy) : Infinity;
@@ -107277,8 +108914,8 @@
       const foes = this.units.filter((e) => e.side !== u.side && live4(e) && !e.hid);
       let best = null, score = -Infinity;
       for (let a = -step2; a <= step2; a += cell) for (let c = -step2 / 2; c <= step2 / 2; c += cell) {
-        const x = Math.round(clamp6(u.x + (to[0] - u.x) * a / k - (to[1] - u.y) * c / k, 5, this.field.w - 5));
-        const y = Math.round(clamp6(u.y + (to[1] - u.y) * a / k + (to[0] - u.x) * c / k, 5, this.field.h - 5));
+        const x = Math.round(clamp7(u.x + (to[0] - u.x) * a / k - (to[1] - u.y) * c / k, 5, this.field.w - 5));
+        const y = Math.round(clamp7(u.y + (to[1] - u.y) * a / k + (to[0] - u.x) * c / k, 5, this.field.h - 5));
         if (Math.hypot(x - u.x, y - u.y) > step2 || dir * y > dir * front || !this.sniperGround(x, y)) continue;
         if (foes.some((e) => dist(e.x, e.y, x, y) < keep3)) continue;
         const sc = dir * y * 1e3 - Math.hypot(x - u.x, y - u.y);
@@ -107301,7 +108938,7 @@
       for (let dy = -most; dy <= 0; dy += cell) for (let dx = -most; dx <= most; dx += cell) {
         const r = Math.hypot(dx, dy);
         if (r < least || r > most || r >= gap) continue;
-        const x = Math.round(clamp6(u.x + dx, 5, this.field.w - 5)), y = Math.round(clamp6(u.y + dir * dy, 5, this.field.h - 5));
+        const x = Math.round(clamp7(u.x + dx, 5, this.field.w - 5)), y = Math.round(clamp7(u.y + dir * dy, 5, this.field.h - 5));
         if (!this.sniperGround(x, y) || this.wet(u, x, y, false) || foes.some((e) => dist(e.x, e.y, x, y) < now)) continue;
         gap = r;
         best = [x, y];
@@ -107318,7 +108955,7 @@
       this.ambushed.add(t.side);
       let f = (this.gap(u, t) > F2.near ? F2.far : F2.close) * (F2.xp - u.xp);
       if (this.units.some((e) => e.team === "snp" && e.side !== u.side && fighting2(e) && this.gap(u, e) <= reachOf(u))) f *= F2.hunt;
-      f = clamp6(f, 0, 1);
+      f = clamp7(f, 0, 1);
       if (this.snpRoll(u, 341) >= 1 - (1 - f) ** (DT / F2.every)) return;
       this.reveal(u, "fired", t);
       u.unloc = Math.round((this.t + F2.locate) * 1e3) / 1e3;
@@ -107422,7 +109059,7 @@
     }
     /** Woods at this point (a wood's edge is where the woods end a little ahead). */
     inWoodsAt(x, y) {
-      return coverAt(this.field, clamp6(x, 0, this.field.w - 1), clamp6(y, 0, this.field.h - 1)) === "woods";
+      return coverAt(this.field, clamp7(x, 0, this.field.w - 1), clamp7(y, 0, this.field.h - 1)) === "woods";
     }
     /** Hidden if it stands in woods or on a hedge line, before the clock starts. Fieldworks are known where they are built. */
     markHid(u) {
@@ -107715,8 +109352,8 @@
           if (this.rng.next() < 1 - (1 - F2.odds) ** (DT / F2.every)) this.reveal(t, "searched", u);
         }
         if (this.airLeft[u.side] > 0) {
-          const full = blow3.dmg / blow3.screen, held3 = full * this.airOn[u.side].share, raw2 = held3 / blow3.ground;
-          blow3.dmg = (full - held3) * blow3.screen;
+          const full2 = blow3.dmg / blow3.screen, held3 = full2 * this.airOn[u.side].share, raw2 = held3 / blow3.ground;
+          blow3.dmg = (full2 - held3) * blow3.screen;
           this.airBank[u.side].set(t.id, (this.airBank[u.side].get(t.id) ?? 0) + raw2);
           this.airLedger[u.side].withheld += raw2;
           kept4.set(t.id, (kept4.get(t.id) ?? 0) + raw2);
@@ -107792,7 +109429,7 @@
     spread() {
       const us = this.units.filter((u) => fighting2(u) && u.kind !== "fort");
       const can2 = (u, ux, uy, push) => {
-        const x = clamp6(u.x + ux * push, 5, this.field.w - 5), y = clamp6(u.y + uy * push, 5, this.field.h - 5), pace2 = LAND.pace[motionOf(u)];
+        const x = clamp7(u.x + ux * push, 5, this.field.w - 5), y = clamp7(u.y + uy * push, 5, this.field.h - 5), pace2 = LAND.pace[motionOf(u)];
         const there = groundAt(this.field, x, y), here = groundAt(this.field, u.x, u.y);
         if (inRiver(there) && !inRiver(here)) return false;
         const to = pace2[there];
@@ -107801,8 +109438,8 @@
       };
       const go = (u, ux, uy, push) => {
         if (can2(u, ux, uy, push)) {
-          u.x = clamp6(u.x + ux * push, 5, this.field.w - 5);
-          u.y = clamp6(u.y + uy * push, 5, this.field.h - 5);
+          u.x = clamp7(u.x + ux * push, 5, this.field.w - 5);
+          u.y = clamp7(u.y + uy * push, 5, this.field.h - 5);
         }
       };
       for (let i = 0; i < us.length; i++) for (let j = i + 1; j < us.length; j++) {
@@ -108178,8 +109815,8 @@
       if (!e) return;
       const blow3 = this.blow(u, e, rest);
       if (this.airLeft[u.side] > 0) {
-        const full = blow3.dmg / blow3.screen, held3 = full * this.airOn[u.side].share, raw2 = held3 / blow3.ground;
-        blow3.dmg = (full - held3) * blow3.screen;
+        const full2 = blow3.dmg / blow3.screen, held3 = full2 * this.airOn[u.side].share, raw2 = held3 / blow3.ground;
+        blow3.dmg = (full2 - held3) * blow3.screen;
         this.airBank[u.side].set(e.id, (this.airBank[u.side].get(e.id) ?? 0) + raw2);
         this.airLedger[u.side].withheld += raw2;
         kept4.set(e.id, (kept4.get(e.id) ?? 0) + raw2);
@@ -108218,7 +109855,7 @@
         if (f.dug && dist(f.x, f.y, f.home[0], f.home[1]) <= LAND.dug.keep || (this.pierce ? this.kitReach(f) !== null : this.ownAntiTank(f))) continue;
         if (!this.units.some((g2) => g2.side === u.side && foot(g2) && this.gap(u, g2) <= LAND.alone.near)) continue;
         const dx = f.x - u.x, dy = f.y - u.y, len = Math.hypot(dx, dy) || 1;
-        const to = [clamp6(f.x + dx / len * (f.d / 2), 5, this.field.w - 5), clamp6(f.y + dy / len * (f.d / 2), 5, this.field.h - 5)];
+        const to = [clamp7(f.x + dx / len * (f.d / 2), 5, this.field.w - 5), clamp7(f.y + dy / len * (f.d / 2), 5, this.field.h - 5)];
         const run = dist(u.x, u.y, to[0], to[1]);
         let open3 = true;
         for (let s = 0; s <= run && open3; s += 10) {
@@ -108230,7 +109867,7 @@
           if (e.side === u.side || e.id === f.id || !fighting2(e)) return false;
           const r = this.tankReach(e);
           if (r === null) return false;
-          const ex = e.x - u.x, ey = e.y - u.y, k = clamp6((ex * (to[0] - u.x) + ey * (to[1] - u.y)) / Math.max(1, run * run), 0, 1);
+          const ex = e.x - u.x, ey = e.y - u.y, k = clamp7((ex * (to[0] - u.x) + ey * (to[1] - u.y)) / Math.max(1, run * run), 0, 1);
           const near2 = dist(e.x, e.y, u.x + (to[0] - u.x) * k, u.y + (to[1] - u.y) * k) - (Math.max(e.w, e.d) + Math.max(u.w, u.d)) / 4;
           return near2 <= r;
         });
@@ -108279,8 +109916,8 @@
       const g2 = groundAt(this.field, u.x, u.y);
       const v = LAND.speed.arm * Math.max(0.12, LAND.pace.tracks[g2]) * (on2 ? 1 : LAND.overrun.reverse);
       const step2 = Math.min(d, v * DT), [ax, ay] = ahead(head);
-      u.x = clamp6(u.x + ax * step2, 5, this.field.w - 5);
-      u.y = clamp6(u.y + ay * step2, 5, this.field.h - 5);
+      u.x = clamp7(u.x + ax * step2, 5, this.field.w - 5);
+      u.y = clamp7(u.y + ay * step2, 5, this.field.h - 5);
       u.speed = step2 / DT;
       if (on2) u.pressing = head;
       u.act = "march";
@@ -108474,16 +110111,16 @@
       let x, y;
       const man = this.drill?.manAt(t.id, k, by2.id);
       if (man) {
-        x = Math.round(clamp6(man[0], 2, this.field.w - 2) * 10) / 10;
-        y = Math.round(clamp6(man[1], 2, this.field.h - 2) * 10) / 10;
+        x = Math.round(clamp7(man[0], 2, this.field.w - 2) * 10) / 10;
+        y = Math.round(clamp7(man[1], 2, this.field.h - 2) * 10) / 10;
       } else if (w) {
         x = w.x;
         y = w.y;
       } else {
         const across = (mix2(t.id * 787 + k * 271 + 11) - 0.5) * t.w * 0.9, along = (mix2(t.id * 449 + k * 523 + 5) - 0.5) * t.d * 0.8;
         const c = Math.cos(t.face), s = Math.sin(t.face);
-        x = Math.round(clamp6(t.x + across * c + along * s, 2, this.field.w - 2) * 10) / 10;
-        y = Math.round(clamp6(t.y - across * s + along * c, 2, this.field.h - 2) * 10) / 10;
+        x = Math.round(clamp7(t.x + across * c + along * s, 2, this.field.w - 2) * 10) / 10;
+        y = Math.round(clamp7(t.y - across * s + along * c, 2, this.field.h - 2) * 10) / 10;
       }
       const cal = by2.cal ?? "field", at4 = Math.round(this.t * 10) / 10, armour = t.kind === "arm";
       const ground = groundAt(this.field, x, y);
@@ -108505,7 +110142,7 @@
       const n = this.wrecks.filter((z2) => z2.unit === t.id).length;
       const [across, along] = wreckOffset(t.id, n, t.w, t.d);
       const c = Math.cos(t.face), s = Math.sin(t.face);
-      const x = clamp6(t.x + across * c + along * s, 2, this.field.w - 2), y = clamp6(t.y - across * s + along * c, 2, this.field.h - 2);
+      const x = clamp7(t.x + across * c + along * s, 2, this.field.w - 2), y = clamp7(t.y - across * s + along * c, 2, this.field.h - 2);
       const z = { id: this.wrecks.length + 1, kind: "wreck", x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, r: LAND.wreck.r, until: this.ticket.limit, side: t.side, at: Math.round(this.t * 10) / 10, unit: t.id };
       this.wrecks.push(z);
       return z;
@@ -108707,8 +110344,8 @@
           return;
         }
       }
-      u.x = clamp6(nx, 5, this.field.w - 5);
-      u.y = run ? ny : clamp6(ny, 5, this.field.h - 5);
+      u.x = clamp7(nx, 5, this.field.w - 5);
+      u.y = run ? ny : clamp7(ny, 5, this.field.h - 5);
       u.speed = stepLen / DT;
       if (!run) u.pressing = head;
       u.act = run ? "rout" : v > top * 1.05 ? "run" : "march";
@@ -108853,7 +110490,7 @@
      */
     wet(u, x, y, mouth = true) {
       if (motionOf(u) === "fixed") return false;
-      const g2 = groundAt(this.field, clamp6(x, 5, this.field.w - 5), clamp6(y, 5, this.field.h - 5));
+      const g2 = groundAt(this.field, clamp7(x, 5, this.field.w - 5), clamp7(y, 5, this.field.h - 5));
       if (g2 === "bridge" || g2 === "water" || g2 === "blown" || LAND.pace[motionOf(u)][g2] <= LAND.queue.hard) return true;
       if (!mouth) return false;
       if (!this.mouths) {
@@ -108882,7 +110519,7 @@
       if (ok2(u.x, u.y)) return [u.x, u.y];
       let best = [u.x, u.y], score = Infinity;
       for (let r = 8; r <= 240 && r < score; r += 8) for (let a = 0; a < 16; a++) {
-        const b = u.face + a * Math.PI / 8, x = clamp6(u.x + Math.sin(b) * r, 5, f.w - 5), y = clamp6(u.y + Math.cos(b) * r, 5, f.h - 5);
+        const b = u.face + a * Math.PI / 8, x = clamp7(u.x + Math.sin(b) * r, 5, f.w - 5), y = clamp7(u.y + Math.cos(b) * r, 5, f.h - 5);
         const sc = r + perTurn * Math.abs(turn(u.face, b));
         if (sc < score && ok2(x, y)) {
           score = sc;
@@ -108913,7 +110550,7 @@
     /** Where a block's aid post stands: LAND.bearers.aid metres behind its start place, toward its own back edge, on the field. */
     aidOf(u) {
       const back = u.side === "att" ? -1 : 1;
-      return [clamp6(u.home[0], 0, this.field.w), clamp6(u.home[1] + back * LAND.bearers.aid, 0, this.field.h)];
+      return [clamp7(u.home[0], 0, this.field.w), clamp7(u.home[1] + back * LAND.bearers.aid, 0, this.field.h)];
     }
     /** A block's bearers and wounded, as the rules count them (strength): none before its first loss, or with the switch off. */
     litter(u) {
@@ -109545,7 +111182,7 @@
         y1 = my + (y1 - my) * k;
       }
       const w = this.field.w, h = this.field.h;
-      return [clamp6(x0, 0, w), clamp6(y0, 0, h), clamp6(x1, 0, w), clamp6(y1, 0, h)].map((v) => Math.round(v * 10) / 10);
+      return [clamp7(x0, 0, w), clamp7(y0, 0, h), clamp7(x1, 0, w), clamp7(y1, 0, h)].map((v) => Math.round(v * 10) / 10);
     }
     /** The points a run's guns rake, one a metre-step apart along it, at least two. */
     runPoints(r, n) {
@@ -109749,8 +111386,8 @@
     }
     /** A bomb, pictures only: a 'shell' of class 'bomb' where it lands, and its crater (shells.ts). */
     bomb(s, x, y, f) {
-      x = Math.round(clamp6(x, 2, this.field.w - 2) * 10) / 10;
-      y = Math.round(clamp6(y, 2, this.field.h - 2) * 10) / 10;
+      x = Math.round(clamp7(x, 2, this.field.w - 2) * 10) / 10;
+      y = Math.round(clamp7(y, 2, this.field.h - 2) * 10) / 10;
       const hit = this.underRun(s, x, y)[0], on2 = hit && this.known(hit) ? hit : void 0, ground = groundAt(this.field, x, y), armour = on2?.kind === "arm", at4 = Math.round(this.t * 10) / 10;
       const ev = { t: at4, what: "shell", text: "", x, y, cal: "bomb", armour: !!armour, ground, reach: REACH.bomb, extra: { flight: f.id } };
       if (on2) ev.on = on2.id;
@@ -109942,1006 +111579,6 @@
       return { flights: this.flightsNow(), air: air2 };
     }
   };
-
-  // ../../data/battle/air-cloud.json
-  var air_cloud_default = {
-    _about: "The chance that a raid day had a cloud deck (5/8 or more, broken to overcast, hiding most of the ground) under the bombers, by place and month (January first), with the deck's base and tops in metres above the sea (by place; three zones change them by season under `seasons`, months counted from 0 = January). Raid days were chosen days, so the numbers sit below plain climatology where commanders could wait for weather. Take the first box that holds the target; no boxes overlap. Anywhere else uses the fallback. Read by src/battle/air/sky.ts; shown, never counted.",
-    _review: "Researched 19 Nov 2026 (wartime operational records first, climatology where none exist; values rounded to 0.05). Reviewed by the historian 19 Nov 08:08Z (/mnt/project-files/historian/air-cloud-review.md): Eastern Front and Volga-Urals rows raised, Greece's winter raised, the year rule moved to October 1943, Oslo to Fennoscandia, seasonal heights for three zones. Sources and pinned raid days: /mnt/project-files/air-battles/cloud/air-cloud-table.md.",
-    fallback: {
-      months: [0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35],
-      base_m: [400, 1500],
-      tops_m: [1500, 3500]
-    },
-    adjust: [
-      {
-        zone: "Northwest and central Europe",
-        before: 1943.75,
-        add: -0.1,
-        _why: "Before routine radar bombing day raids over north-west Europe waited for clear weather more often than the late-war figures the table rests on. The change came in autumn 1943: Emden, 27 Sep 1943, the first H2S pathfinder-led mission; Wilhelmshaven, 3 Nov 1943, the first H2X mission; most Eighth Air Force missions bombed blind that winter (the historian, 19 Nov 08:08Z). `before` is a date as the year plus the month over 12 (1943.75 = 1 October 1943, turn 50)."
-      }
-    ],
-    zones: [
-      {
-        zone: "Arctic coast, North Cape, Kola, Barents and Norwegian Seas, Svalbard, Jan Mayen, north Iceland coast",
-        box: { latS: 66, latN: 81, lonW: -25, lonE: 45 },
-        months: [0.6, 0.55, 0.5, 0.55, 0.6, 0.55, 0.55, 0.6, 0.65, 0.65, 0.65, 0.6],
-        base_m: [150, 800],
-        tops_m: [600, 2e3],
-        confidence: "low"
-      },
-      {
-        zone: "Norwegian Atlantic coast, northern British isles (Orkney, Shetland, Caithness), Faroes and Iceland (box 1 of 2: south of 61N, west of 9E)",
-        box: { latS: 58, latN: 61, lonW: -25, lonE: 9 },
-        months: [0.7, 0.7, 0.65, 0.6, 0.55, 0.5, 0.5, 0.55, 0.6, 0.65, 0.7, 0.7],
-        base_m: [300, 1e3],
-        tops_m: [1500, 3e3],
-        confidence: "low"
-      },
-      {
-        zone: "Norwegian Atlantic coast (box 2 of 2: 61-66N)",
-        box: { latS: 61, latN: 66, lonW: -25, lonE: 14 },
-        months: [0.7, 0.7, 0.65, 0.6, 0.55, 0.5, 0.5, 0.55, 0.6, 0.65, 0.7, 0.7],
-        base_m: [300, 1e3],
-        tops_m: [1500, 3e3],
-        confidence: "low"
-      },
-      {
-        zone: "Fennoscandian interior (box 2 of 2: Oslo, the Oslofjord and Varmland, east of the mountains)",
-        box: { latS: 58, latN: 61, lonW: 9, lonE: 14 },
-        months: [0.7, 0.6, 0.45, 0.45, 0.35, 0.3, 0.3, 0.3, 0.4, 0.55, 0.7, 0.75],
-        base_m: [300, 1200],
-        tops_m: [800, 2500],
-        confidence: "low"
-      },
-      {
-        zone: "Fennoscandian interior, Baltic, Gulf of Finland, Leningrad, Karelia, White Sea (Sweden, Finland, Estonia, Arkhangelsk)",
-        box: { latS: 58, latN: 66, lonW: 14, lonE: 45 },
-        months: [0.7, 0.6, 0.45, 0.45, 0.35, 0.3, 0.3, 0.3, 0.4, 0.55, 0.7, 0.75],
-        base_m: [300, 1200],
-        tops_m: [800, 2500],
-        confidence: "low"
-      },
-      {
-        zone: "Northwest and central Europe (Britain, Ireland, France north of 44N, Low Countries, Germany, Denmark, Poland west of 19E, Czech lands, Austria north of 48N) (box 1 of 2: north of 48N)",
-        box: { latS: 48, latN: 58, lonW: -11, lonE: 19 },
-        months: [0.7, 0.65, 0.6, 0.55, 0.5, 0.45, 0.4, 0.45, 0.5, 0.6, 0.7, 0.75],
-        base_m: [300, 1500],
-        tops_m: [1e3, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Northwest and central Europe (box 2 of 2: France 44-48N)",
-        box: { latS: 44, latN: 48, lonW: -11, lonE: 7 },
-        months: [0.7, 0.65, 0.6, 0.55, 0.5, 0.45, 0.4, 0.45, 0.5, 0.6, 0.7, 0.75],
-        base_m: [300, 1500],
-        tops_m: [1e3, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Northern Alps and Alpine foreland (Swiss plateau, Lake Constance, Tyrol, Salzburg, Carinthia, Upper Styria)",
-        box: { latS: 46.5, latN: 48, lonW: 7, lonE: 15 },
-        months: [0.75, 0.7, 0.65, 0.55, 0.5, 0.45, 0.4, 0.45, 0.5, 0.6, 0.75, 0.8],
-        base_m: [500, 1500],
-        tops_m: [1500, 3500],
-        confidence: "low"
-      },
-      {
-        zone: "Po valley, Danube basin and northern Balkans (Turin, Milan, Venice, Trieste, Graz, Wiener Neustadt, Budapest, Zagreb, Belgrade, Sarajevo, Bucharest, Ploesti, Sofia) (box 1 of 3: Po valley)",
-        box: { latS: 44, latN: 46.5, lonW: 7, lonE: 15 },
-        months: [0.5, 0.45, 0.45, 0.25, 0.2, 0.15, 0.1, 0.1, 0.15, 0.4, 0.55, 0.55],
-        base_m: [200, 1200],
-        tops_m: [1e3, 3700],
-        confidence: "medium"
-      },
-      {
-        zone: "Po valley, Danube basin and northern Balkans (box 2 of 3: Danube basin)",
-        box: { latS: 43.7, latN: 48, lonW: 15, lonE: 29.5 },
-        months: [0.5, 0.45, 0.45, 0.25, 0.2, 0.15, 0.1, 0.1, 0.15, 0.4, 0.55, 0.55],
-        base_m: [200, 1200],
-        tops_m: [1e3, 3700],
-        confidence: "medium"
-      },
-      {
-        zone: "Po valley, Danube basin and northern Balkans (box 3 of 3: Serbia, Bulgaria)",
-        box: { latS: 42, latN: 43.7, lonW: 19, lonE: 29.5 },
-        months: [0.5, 0.45, 0.45, 0.25, 0.2, 0.15, 0.1, 0.1, 0.15, 0.4, 0.55, 0.55],
-        base_m: [200, 1200],
-        tops_m: [1e3, 3700],
-        confidence: "medium"
-      },
-      {
-        zone: "Italy south of 44N, Sicily, Sardinia, Corsica, Malta and the Dalmatian coast south of 43.7N (box 1 of 3: central and north)",
-        box: { latS: 37.5, latN: 44, lonW: 7.5, lonE: 15 },
-        months: [0.35, 0.3, 0.25, 0.2, 0.15, 0.05, 0.05, 0.05, 0.1, 0.15, 0.3, 0.35],
-        base_m: [500, 1500],
-        tops_m: [2e3, 4500],
-        confidence: "medium"
-      },
-      {
-        zone: "Italy south of 44N, Sicily, Sardinia, Corsica, Malta and the Dalmatian coast south of 43.7N (box 2 of 3: south and Dalmatia)",
-        box: { latS: 35.5, latN: 43.7, lonW: 15, lonE: 19 },
-        months: [0.35, 0.3, 0.25, 0.2, 0.15, 0.05, 0.05, 0.05, 0.1, 0.15, 0.3, 0.35],
-        base_m: [500, 1500],
-        tops_m: [2e3, 4500],
-        confidence: "medium"
-      },
-      {
-        zone: "Italy south of 44N, Sicily, Sardinia, Corsica, Malta and the Dalmatian coast south of 43.7N (box 3 of 3: Sicily south, Malta)",
-        box: { latS: 35.5, latN: 37.5, lonW: 11.5, lonE: 15 },
-        months: [0.35, 0.3, 0.25, 0.2, 0.15, 0.05, 0.05, 0.05, 0.1, 0.15, 0.3, 0.35],
-        base_m: [500, 1500],
-        tops_m: [2e3, 4500],
-        confidence: "medium"
-      },
-      {
-        zone: "Atlantic Iberia and the Basque coast (Galicia, Asturias, Cantabria, Leon, Burgos, Navarre, Bayonne)",
-        box: { latS: 42, latN: 44, lonW: -10, lonE: -1 },
-        months: [0.4, 0.35, 0.3, 0.3, 0.25, 0.2, 0.2, 0.2, 0.2, 0.3, 0.35, 0.4],
-        base_m: [200, 600],
-        tops_m: [1e3, 2500],
-        confidence: "low"
-      },
-      {
-        zone: "Iberia (Meseta, Mediterranean coast, Andalusia, Portugal, Gibraltar, Balearics) and southern France south of 44N (Toulouse, Marseille, Toulon, Nice) (box 1 of 2: west)",
-        box: { latS: 36, latN: 42, lonW: -10, lonE: -1 },
-        months: [0.25, 0.25, 0.2, 0.15, 0.1, 0.05, 0.05, 0.05, 0.05, 0.15, 0.25, 0.3],
-        base_m: [600, 1500],
-        tops_m: [2e3, 4500],
-        confidence: "low"
-      },
-      {
-        zone: "Iberia (box 2 of 2: east and south France)",
-        box: { latS: 37.5, latN: 44, lonW: -1, lonE: 7.5 },
-        months: [0.25, 0.25, 0.2, 0.15, 0.1, 0.05, 0.05, 0.05, 0.05, 0.15, 0.25, 0.3],
-        base_m: [600, 1500],
-        tops_m: [2e3, 4500],
-        confidence: "low"
-      },
-      {
-        zone: "Atlantic Morocco and far-western Algeria (Tangier, Rabat, Casablanca, Fez, Oujda, Tlemcen)",
-        box: { latS: 33, latN: 36, lonW: -9.5, lonE: -1 },
-        months: [0.35, 0.3, 0.25, 0.2, 0.1, 0.05, 0.05, 0.05, 0.05, 0.15, 0.25, 0.35],
-        base_m: [500, 1500],
-        tops_m: [2500, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Maghreb Tell coast and Tunisia (Oran, Algiers, Bone, Bizerte, Tunis, Cape Bon, Sfax, Gabes)",
-        box: { latS: 33, latN: 37.5, lonW: -1, lonE: 11.5 },
-        months: [0.35, 0.3, 0.25, 0.2, 0.1, 0.05, 0.05, 0.05, 0.05, 0.15, 0.25, 0.35],
-        base_m: [500, 1500],
-        tops_m: [2500, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Libya-Egypt littoral (Tripolitania, Cyrenaica, Western Desert, Nile Delta, Cairo)",
-        box: { latS: 29, latN: 33.5, lonW: 11.5, lonE: 32 },
-        months: [0.15, 0.15, 0.1, 0.1, 0.05, 0.05, 0, 0, 0.05, 0.05, 0.1, 0.15],
-        base_m: [600, 2e3],
-        tops_m: [2e3, 4500],
-        confidence: "medium"
-      },
-      {
-        zone: "Levant, Suez Canal, Sinai, Mesopotamia, Cyprus and the Iranian plateau south of 36N (winter-rain belt)",
-        box: { latS: 29, latN: 36, lonW: 32, lonE: 63 },
-        months: [0.2, 0.2, 0.2, 0.15, 0.05, 0, 0, 0, 0, 0.05, 0.1, 0.2],
-        base_m: [1e3, 3e3],
-        tops_m: [3e3, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Caucasus and Transcaucasia (Grozny, Mozdok, Sochi, Batumi, Tbilisi, Yerevan, Baku, Trabzon, Kars)",
-        box: { latS: 40, latN: 44, lonW: 37, lonE: 50 },
-        months: [0.4, 0.4, 0.35, 0.25, 0.2, 0.15, 0.1, 0.1, 0.15, 0.2, 0.35, 0.4],
-        base_m: [400, 1500],
-        tops_m: [2e3, 4500],
-        confidence: "low"
-      },
-      {
-        zone: "Anatolian plateau, Turkish Black Sea coast west of 37E, upper Mesopotamia (Aleppo, Mosul), and by estimate north-west Iran and the Caspian south shore (Tabriz, Gilan, Mazandaran, Ashgabat) (box 1 of 2: plateau, upper Mesopotamia, north Iran)",
-        box: { latS: 36, latN: 40, lonW: 30, lonE: 60 },
-        months: [0.3, 0.25, 0.2, 0.15, 0.1, 0.05, 0.05, 0.05, 0.05, 0.1, 0.15, 0.25],
-        base_m: [800, 2e3],
-        tops_m: [2e3, 4500],
-        confidence: "low"
-      },
-      {
-        zone: "Anatolian plateau, Turkish Black Sea coast west of 37E, upper Mesopotamia (box 2 of 2: Black Sea coast west of 37E)",
-        box: { latS: 40, latN: 42, lonW: 30, lonE: 37 },
-        months: [0.3, 0.25, 0.2, 0.15, 0.1, 0.05, 0.05, 0.05, 0.05, 0.1, 0.15, 0.25],
-        base_m: [800, 2e3],
-        tops_m: [2e3, 4500],
-        confidence: "low"
-      },
-      {
-        zone: "Greece, Albania, the Aegean, Crete, the Dodecanese, Istanbul and western Anatolia",
-        box: { latS: 34.5, latN: 42, lonW: 19, lonE: 30 },
-        months: [0.35, 0.35, 0.2, 0.1, 0.05, 0.05, 0.05, 0.05, 0.05, 0.1, 0.2, 0.35],
-        base_m: [600, 1500],
-        tops_m: [2500, 5e3],
-        confidence: "low"
-      },
-      {
-        zone: "Eastern Front South (Galicia, southern Poland, Ukraine, Crimea, Kuban, Don and lower Volga steppe, Saratov, Orenburg, north Caspian) (box 1 of 2: north of 48N)",
-        box: { latS: 48, latN: 52, lonW: 19, lonE: 60 },
-        months: [0.55, 0.5, 0.35, 0.2, 0.15, 0.1, 0.1, 0.1, 0.15, 0.3, 0.55, 0.6],
-        base_m: [200, 1e3],
-        tops_m: [1e3, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Eastern Front South (box 2 of 2: Black Sea and Caspian steppe)",
-        box: { latS: 44, latN: 48, lonW: 29.5, lonE: 60 },
-        months: [0.55, 0.5, 0.35, 0.2, 0.15, 0.1, 0.1, 0.1, 0.15, 0.3, 0.55, 0.6],
-        base_m: [200, 1e3],
-        tops_m: [1e3, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Volga-Urals (Kazan, Kuibyshev, Syzran, Ulyanovsk, Ufa, Perm)",
-        box: { latS: 52, latN: 60, lonW: 45, lonE: 60 },
-        months: [0.5, 0.4, 0.3, 0.25, 0.2, 0.2, 0.2, 0.2, 0.25, 0.45, 0.6, 0.6],
-        base_m: [200, 1e3],
-        tops_m: [1e3, 2500],
-        confidence: "low"
-      },
-      {
-        zone: "Eastern Front North (Baltic states, Belarus, Poland north of 52N east of 19E, East Prussia, Smolensk, Moscow, Gorky)",
-        box: { latS: 52, latN: 58, lonW: 19, lonE: 45 },
-        months: [0.65, 0.55, 0.45, 0.3, 0.25, 0.25, 0.25, 0.25, 0.3, 0.5, 0.7, 0.75],
-        base_m: [200, 1e3],
-        tops_m: [1200, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Arabian Sea monsoon coast (Dhofar-Mahra khareef) and Socotra",
-        box: { latS: 12, latN: 18.5, lonW: 51.5, lonE: 57 },
-        months: [0.05, 0.05, 0.05, 0.05, 0.05, 0.2, 0.5, 0.5, 0.2, 0.05, 0.05, 0.05],
-        base_m: [100, 500],
-        tops_m: [600, 1200],
-        confidence: "low"
-      },
-      {
-        zone: "Sahel, Sudan belt, Eritrean and Yemeni highlands (Dakar, Khartoum, Asmara, Keren, Gondar, Sana'a)",
-        box: { latS: 12, latN: 18.5, lonW: -17.6, lonE: 45 },
-        months: [0.05, 0.05, 0.05, 0.05, 0.1, 0.1, 0.25, 0.3, 0.2, 0.05, 0.05, 0.05],
-        base_m: [1e3, 3500],
-        tops_m: [3e3, 6500],
-        confidence: "low"
-      },
-      {
-        zone: "Ethiopian highlands (Addis Ababa, Dessie, Dire Dawa, Harar, Jimma) - added by the integrator",
-        box: { latS: 5, latN: 12, lonW: 34, lonE: 43 },
-        months: [0.15, 0.2, 0.15, 0.2, 0.2, 0.35, 0.5, 0.45, 0.4, 0.15, 0.1, 0.1],
-        base_m: [2600, 3500],
-        tops_m: [4e3, 6500],
-        confidence: "low"
-      },
-      {
-        zone: "Sahara and Arabian interior (true desert; Persian Gulf, Aden) (box 1 of 3: western Sahara)",
-        box: { latS: 18.5, latN: 33, lonW: -17, lonE: 11.5 },
-        months: [0.05, 0.05, 0.05, 0.05, 0.05, 0, 0, 0, 0, 0, 0.05, 0.05],
-        base_m: [2500, 4500],
-        tops_m: [4e3, 6500],
-        confidence: "medium"
-      },
-      {
-        zone: "Sahara and Arabian interior (box 2 of 3: eastern Sahara and Arabia)",
-        box: { latS: 18.5, latN: 29, lonW: 11.5, lonE: 63 },
-        months: [0.05, 0.05, 0.05, 0.05, 0.05, 0, 0, 0, 0, 0, 0.05, 0.05],
-        base_m: [2500, 4500],
-        tops_m: [4e3, 6500],
-        confidence: "medium"
-      },
-      {
-        zone: "Sahara and Arabian interior (box 3 of 3: south Arabia, Aden)",
-        box: { latS: 12, latN: 18.5, lonW: 45, lonE: 51.5 },
-        months: [0.05, 0.05, 0.05, 0.05, 0.05, 0, 0, 0, 0, 0, 0.05, 0.05],
-        base_m: [2500, 4500],
-        tops_m: [4e3, 6500],
-        confidence: "medium"
-      },
-      {
-        zone: "Northern Kyushu and Shimonoseki strait (Yawata, Kokura, Fukuoka, Omura, Sasebo, Nagasaki, Omuta, Kumamoto)",
-        box: { latS: 32.6, latN: 37, lonW: 129.5, lonE: 131.2 },
-        months: [0.65, 0.65, 0.55, 0.45, 0.5, 0.65, 0.6, 0.6, 0.55, 0.45, 0.65, 0.65],
-        base_m: [500, 1500],
-        tops_m: [2500, 5e3],
-        confidence: "low"
-      },
-      {
-        zone: "Japan Pacific side and inner Japan (Kanto, Tokai, Kansai, Inland Sea, Shikoku, southern Kyushu) (box 1 of 4: southern Kyushu)",
-        box: { latS: 30, latN: 32.6, lonW: 129.5, lonE: 142.5 },
-        months: [0.5, 0.65, 0.5, 0.4, 0.4, 0.6, 0.65, 0.6, 0.6, 0.5, 0.5, 0.45],
-        base_m: [600, 1500],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Japan Pacific side and inner Japan (box 2 of 4: Inland Sea, Kansai, Nagoya)",
-        box: { latS: 32.6, latN: 35.2, lonW: 131.2, lonE: 142.5 },
-        months: [0.5, 0.65, 0.5, 0.4, 0.4, 0.6, 0.65, 0.6, 0.6, 0.5, 0.5, 0.45],
-        base_m: [600, 1500],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Japan Sea side of Japan and South Sakhalin (Hokuriku, San'in, Niigata, Akita, Aomori, Hakodate, Sapporo, Karafuto) (box 1 of 5: San'in and Wakasa)",
-        box: { latS: 35.2, latN: 37, lonW: 131.2, lonE: 136.4 },
-        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
-        base_m: [300, 1e3],
-        tops_m: [1500, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Japan Sea side of Japan and South Sakhalin (box 2 of 5: Hokuriku)",
-        box: { latS: 36, latN: 37, lonW: 136.4, lonE: 137.7 },
-        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
-        base_m: [300, 1e3],
-        tops_m: [1500, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Japan Pacific side and inner Japan (box 3 of 4: Kanto, Gifu)",
-        box: { latS: 35.2, latN: 36, lonW: 136.4, lonE: 142.5 },
-        months: [0.5, 0.65, 0.5, 0.4, 0.4, 0.6, 0.65, 0.6, 0.6, 0.5, 0.5, 0.45],
-        base_m: [600, 1500],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Japan Pacific side and inner Japan (box 4 of 4: north Kanto, Nagano)",
-        box: { latS: 36, latN: 37, lonW: 137.7, lonE: 142.5 },
-        months: [0.5, 0.65, 0.5, 0.4, 0.4, 0.6, 0.65, 0.6, 0.6, 0.5, 0.5, 0.45],
-        base_m: [600, 1500],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Pacific Tohoku (Sendai, Fukushima, Morioka, Kamaishi, Hachinohe, Misawa)",
-        box: { latS: 37, latN: 40.7, lonW: 140.4, lonE: 142.5 },
-        months: [0.55, 0.55, 0.5, 0.45, 0.5, 0.65, 0.7, 0.6, 0.55, 0.45, 0.45, 0.5],
-        base_m: [300, 1500],
-        tops_m: [1e3, 5e3],
-        confidence: "low"
-      },
-      {
-        zone: "Eastern Hokkaido and Kunashiri (Obihiro, Kushiro, Nemuro, Abashiri)",
-        box: { latS: 41.5, latN: 44.6, lonW: 142.5, lonE: 146 },
-        months: [0.45, 0.45, 0.45, 0.45, 0.55, 0.7, 0.7, 0.65, 0.5, 0.4, 0.4, 0.45],
-        base_m: [150, 1e3],
-        tops_m: [600, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Japan Sea side of Japan and South Sakhalin (box 3 of 5: Niigata to Akita)",
-        box: { latS: 37, latN: 40.7, lonW: 136.7, lonE: 140.4 },
-        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
-        base_m: [300, 1e3],
-        tops_m: [1500, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Japan Sea side of Japan and South Sakhalin (box 4 of 5: Aomori, Hokkaido west, Sakhalin west)",
-        box: { latS: 40.7, latN: 50, lonW: 136.7, lonE: 142.5 },
-        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
-        base_m: [300, 1e3],
-        tops_m: [1500, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Japan Sea side of Japan and South Sakhalin (box 5 of 5: Sakhalin east)",
-        box: { latS: 44.6, latN: 50, lonW: 142.5, lonE: 145 },
-        months: [0.75, 0.7, 0.55, 0.45, 0.45, 0.55, 0.55, 0.45, 0.5, 0.5, 0.6, 0.75],
-        base_m: [300, 1e3],
-        tops_m: [1500, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Kurils, Kamchatka and Sea of Okhotsk (Paramushiro, Shimushu, Matsuwa, Etorofu, Petropavlovsk)",
-        box: { latS: 44.6, latN: 60, lonW: 145, lonE: 165 },
-        months: [0.7, 0.7, 0.65, 0.7, 0.75, 0.8, 0.8, 0.7, 0.6, 0.65, 0.7, 0.7],
-        base_m: [150, 600],
-        tops_m: [700, 3700],
-        confidence: "low"
-      },
-      {
-        zone: "Aleutians, Bering Sea and Alaska Peninsula (Attu, Kiska, Amchitka, Adak, Dutch Harbor, Cold Bay, Kodiak) (box 1 of 2: west of 180)",
-        box: { latS: 50, latN: 62, lonW: 165, lonE: 180 },
-        months: [0.75, 0.75, 0.75, 0.7, 0.8, 0.85, 0.8, 0.85, 0.8, 0.75, 0.75, 0.75],
-        base_m: [150, 600],
-        tops_m: [600, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Aleutians, Bering Sea and Alaska Peninsula (box 2 of 2: east of 180)",
-        box: { latS: 50, latN: 62, lonW: -180, lonE: -150 },
-        months: [0.75, 0.75, 0.75, 0.7, 0.8, 0.85, 0.8, 0.85, 0.8, 0.75, 0.75, 0.75],
-        base_m: [150, 600],
-        tops_m: [600, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Korea, Manchuria, North China, Mongolia and the Amur (dry continental winter) (box 1 of 2: north of 37N)",
-        box: { latS: 37, latN: 53.6, lonW: 100, lonE: 136.7 },
-        months: [0.25, 0.25, 0.3, 0.3, 0.35, 0.4, 0.55, 0.45, 0.3, 0.25, 0.3, 0.25],
-        base_m: [800, 2e3],
-        tops_m: [2500, 5e3],
-        confidence: "low"
-      },
-      {
-        zone: "Korea, Manchuria, North China, Mongolia and the Amur (box 2 of 2: Korea south, North China)",
-        box: { latS: 34, latN: 37, lonW: 100, lonE: 129.5 },
-        months: [0.25, 0.25, 0.3, 0.3, 0.35, 0.4, 0.55, 0.45, 0.3, 0.25, 0.3, 0.25],
-        base_m: [800, 2e3],
-        tops_m: [2500, 5e3],
-        confidence: "low"
-      },
-      {
-        zone: "Lower Yangtze, east-central China, Jeju and the East China Sea (Shanghai, Nanking, Hankow, Changsha, Hangchow, Foochow)",
-        box: { latS: 26, latN: 34, lonW: 110, lonE: 127 },
-        months: [0.55, 0.55, 0.55, 0.5, 0.5, 0.55, 0.4, 0.3, 0.4, 0.4, 0.45, 0.45],
-        base_m: [500, 1500],
-        tops_m: [2500, 5e3],
-        confidence: "low"
-      },
-      {
-        zone: "Sichuan Basin and Guizhou (Chongqing, Chengdu B-29 bases, Guiyang, Zhaotong)",
-        box: { latS: 26, latN: 34, lonW: 102, lonE: 110 },
-        months: [0.85, 0.8, 0.7, 0.6, 0.55, 0.6, 0.45, 0.4, 0.55, 0.75, 0.8, 0.85],
-        base_m: [400, 1500],
-        tops_m: [1500, 3500],
-        confidence: "medium",
-        seasons: [
-          {
-            months: [4, 5, 6, 7, 8],
-            base_m: [600, 1500],
-            tops_m: [3e3, 6e3],
-            _why: "summer convective cloud; the winter fog and stratus hid Chungking (the historian, M)"
-          }
-        ]
-      },
-      {
-        zone: "North Formosa and the Pescadores north of 24N (Kiirun, Taihoku, Shinchiku)",
-        box: { latS: 24, latN: 26, lonW: 119.5, lonE: 122.5 },
-        months: [0.7, 0.75, 0.75, 0.5, 0.5, 0.45, 0.3, 0.35, 0.4, 0.65, 0.7, 0.7],
-        base_m: [400, 1200],
-        tops_m: [1500, 3e3],
-        confidence: "low"
-      },
-      {
-        zone: "South and central Formosa south of 24N (Kagi, Tainan, Takao, Okayama, Heito)",
-        box: { latS: 21.5, latN: 24, lonW: 119.5, lonE: 122.5 },
-        months: [0.3, 0.35, 0.35, 0.5, 0.5, 0.45, 0.3, 0.35, 0.4, 0.25, 0.3, 0.3],
-        base_m: [400, 1200],
-        tops_m: [1500, 3e3],
-        confidence: "low"
-      },
-      {
-        zone: "Ryukyus and Sakishima (Okinawa, Ie Shima, Kerama, Amami, Miyako, Ishigaki, Daito) - added by the integrator (box 1 of 2: Okinawa, Amami, Daito)",
-        box: { latS: 22, latN: 30, lonW: 127, lonE: 134 },
-        months: [0.6, 0.6, 0.6, 0.55, 0.55, 0.5, 0.35, 0.35, 0.4, 0.4, 0.5, 0.55],
-        base_m: [500, 1200],
-        tops_m: [1500, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Ryukyus and Sakishima (box 2 of 2: Sakishima)",
-        box: { latS: 22, latN: 26, lonW: 122.5, lonE: 127 },
-        months: [0.6, 0.6, 0.6, 0.55, 0.55, 0.5, 0.35, 0.35, 0.4, 0.4, 0.5, 0.55],
-        base_m: [500, 1200],
-        tops_m: [1500, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Bonin and Volcano Islands (Chichi Jima, Haha Jima, Iwo Jima) - added by the integrator",
-        box: { latS: 22, latN: 30, lonW: 134, lonE: 145 },
-        months: [0.5, 0.45, 0.45, 0.5, 0.55, 0.4, 0.3, 0.35, 0.35, 0.4, 0.45, 0.5],
-        base_m: [500, 1200],
-        tops_m: [1500, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Central Burma Dry Zone and upper Chindwin (Mandalay, Meiktila, Magwe, Shwebo, Kalewa)",
-        box: { latS: 19.5, latN: 24, lonW: 94, lonE: 96.5 },
-        months: [0.05, 0.05, 0.05, 0.1, 0.2, 0.35, 0.4, 0.4, 0.35, 0.25, 0.1, 0.05],
-        base_m: [900, 1500],
-        tops_m: [3e3, 5e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Assam valley, North Burma hills and the Hump (Chabua, Dinjan, Imphal, Kohima, Myitkyina, Bhamo, Tengchong)",
-        box: { latS: 24, latN: 28.5, lonW: 89.5, lonE: 99 },
-        months: [0.15, 0.2, 0.3, 0.4, 0.6, 0.8, 0.85, 0.85, 0.75, 0.45, 0.2, 0.15],
-        base_m: [300, 1200],
-        tops_m: [4e3, 9e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Yunnan plateau and the eastern Hump (Kunming, Yunnanyi, Paoshan, Mengtze, Lijiang, Simao) (box 1 of 2: west and north)",
-        box: { latS: 22, latN: 28.5, lonW: 99, lonE: 102 },
-        months: [0.15, 0.15, 0.15, 0.2, 0.35, 0.55, 0.6, 0.55, 0.55, 0.45, 0.25, 0.2],
-        base_m: [2300, 3e3],
-        tops_m: [4e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Yunnan plateau and the eastern Hump (box 2 of 2: Kunming, Mengtze)",
-        box: { latS: 23, latN: 26, lonW: 102, lonE: 104.5 },
-        months: [0.15, 0.15, 0.15, 0.2, 0.35, 0.55, 0.6, 0.55, 0.55, 0.45, 0.25, 0.2],
-        base_m: [2300, 3e3],
-        tops_m: [4e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Bay of Bengal monsoon coasts (Calcutta, Kharagpur B-29 bases, Dacca, Chittagong, Arakan, Rangoon, Tenasserim, Shan west, Andamans, Nicobars) (box 1 of 3: Bengal, Arakan, Andamans)",
-        box: { latS: 6.5, latN: 24, lonW: 86, lonE: 94 },
-        months: [0.1, 0.05, 0.1, 0.15, 0.35, 0.65, 0.7, 0.7, 0.6, 0.4, 0.15, 0.1],
-        base_m: [300, 900],
-        tops_m: [2500, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Bay of Bengal monsoon coasts (box 2 of 3: Lower Burma, Tenasserim)",
-        box: { latS: 6.5, latN: 19.5, lonW: 94, lonE: 98.8 },
-        months: [0.1, 0.05, 0.1, 0.15, 0.35, 0.65, 0.7, 0.7, 0.6, 0.4, 0.15, 0.1],
-        base_m: [300, 900],
-        tops_m: [2500, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Bay of Bengal monsoon coasts (box 3 of 3: Shan west, Lashio)",
-        box: { latS: 19.5, latN: 24, lonW: 96.5, lonE: 99 },
-        months: [0.1, 0.05, 0.1, 0.15, 0.35, 0.65, 0.7, 0.7, 0.6, 0.4, 0.15, 0.1],
-        base_m: [300, 900],
-        tops_m: [2500, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Tonkin and northern Indochina (crachin): Hanoi, Haiphong, Lang Son, Nanning, Luang Prabang",
-        box: { latS: 19.5, latN: 23, lonW: 102, lonE: 108.5 },
-        months: [0.65, 0.75, 0.75, 0.6, 0.35, 0.45, 0.4, 0.45, 0.4, 0.35, 0.35, 0.4],
-        base_m: [150, 800],
-        tops_m: [1500, 3e3],
-        confidence: "medium",
-        seasons: [
-          {
-            months: [4, 5, 6, 7, 8, 9],
-            base_m: [400, 1e3],
-            tops_m: [4e3, 8e3],
-            _why: "summer monsoon cloud is towering, not crachin (the historian, M)"
-          }
-        ]
-      },
-      {
-        zone: "South China coast, Guangxi and Hainan (Hong Kong, Canton, Swatow, Amoy, Kweilin, Liuchow) (box 1 of 2: north of 23N)",
-        box: { latS: 23, latN: 26, lonW: 104.5, lonE: 119.5 },
-        months: [0.4, 0.55, 0.6, 0.55, 0.5, 0.5, 0.35, 0.35, 0.35, 0.3, 0.3, 0.35],
-        base_m: [400, 1e3],
-        tops_m: [1500, 3e3],
-        confidence: "low"
-      },
-      {
-        zone: "South China coast, Guangxi and Hainan (box 2 of 2: coast and Hainan)",
-        box: { latS: 18, latN: 23, lonW: 108.5, lonE: 117 },
-        months: [0.4, 0.55, 0.6, 0.55, 0.5, 0.5, 0.35, 0.35, 0.35, 0.3, 0.3, 0.35],
-        base_m: [400, 1e3],
-        tops_m: [1500, 3e3],
-        confidence: "low"
-      },
-      {
-        zone: "Annam coast of central Vietnam (Hue, Tourane, Qui Nhon, Nha Trang, Cam Ranh Bay)",
-        box: { latS: 10.5, latN: 17.5, lonW: 107.5, lonE: 110 },
-        months: [0.45, 0.4, 0.35, 0.25, 0.2, 0.2, 0.2, 0.25, 0.35, 0.5, 0.55, 0.55],
-        base_m: [300, 900],
-        tops_m: [1500, 3500],
-        confidence: "low"
-      },
-      {
-        zone: "Thailand, Cambodia, Laos, the Shan States east of 99E and Cochinchina (Bangkok, Chiang Mai, Phnom Penh, Vientiane, Saigon) (box 1 of 2: south of 19.5N)",
-        box: { latS: 7.5, latN: 19.5, lonW: 98.8, lonE: 107.5 },
-        months: [0.2, 0.15, 0.1, 0.15, 0.3, 0.45, 0.45, 0.55, 0.55, 0.45, 0.2, 0.15],
-        base_m: [400, 900],
-        tops_m: [2500, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Thailand, Cambodia, Laos, the Shan States east of 99E and Cochinchina (box 2 of 2: north Thailand, Kengtung)",
-        box: { latS: 19.5, latN: 22, lonW: 99, lonE: 102 },
-        months: [0.2, 0.15, 0.1, 0.15, 0.3, 0.45, 0.45, 0.55, 0.55, 0.45, 0.2, 0.15],
-        base_m: [400, 900],
-        tops_m: [2500, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "India west coast (Konkan, Goa, Malabar: Bombay, Goa, Mangalore, Cochin)",
-        box: { latS: 8, latN: 21, lonW: 66, lonE: 77.2 },
-        months: [0.05, 0.05, 0.05, 0.05, 0.15, 0.65, 0.8, 0.75, 0.55, 0.25, 0.1, 0.05],
-        base_m: [300, 900],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Ceylon and south-east India (Colombo, Trincomalee, Madras, Bangalore, Madurai)",
-        box: { latS: 5.5, latN: 14, lonW: 77.2, lonE: 86 },
-        months: [0.15, 0.1, 0.1, 0.2, 0.4, 0.4, 0.35, 0.35, 0.35, 0.45, 0.45, 0.3],
-        base_m: [500, 900],
-        tops_m: [2500, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Indian interior and northwest (Deccan, central India, Ganges plain, Sind: Delhi, Nagpur, Hyderabad, Karachi, Patna, Vizagapatam) (box 1 of 3: north and west)",
-        box: { latS: 21, latN: 30, lonW: 66, lonE: 86 },
-        months: [0.05, 0.05, 0.05, 0.05, 0.1, 0.35, 0.55, 0.55, 0.4, 0.15, 0.05, 0.05],
-        base_m: [600, 1200],
-        tops_m: [3e3, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Indian interior and northwest (box 2 of 3: north Bengal, Bihar north)",
-        box: { latS: 24, latN: 30, lonW: 86, lonE: 89.5 },
-        months: [0.05, 0.05, 0.05, 0.05, 0.1, 0.35, 0.55, 0.55, 0.4, 0.15, 0.05, 0.05],
-        base_m: [600, 1200],
-        tops_m: [3e3, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Indian interior and northwest (box 3 of 3: Deccan east)",
-        box: { latS: 14, latN: 21, lonW: 77.2, lonE: 86 },
-        months: [0.05, 0.05, 0.05, 0.05, 0.1, 0.35, 0.55, 0.55, 0.4, 0.15, 0.05, 0.05],
-        base_m: [600, 1200],
-        tops_m: [3e3, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Philippines north of 6.5N (Luzon, Clark Field, Manila, Visayas, Leyte, northern Mindanao)",
-        box: { latS: 6.5, latN: 21, lonW: 117, lonE: 127 },
-        months: [0.25, 0.2, 0.15, 0.1, 0.25, 0.4, 0.45, 0.55, 0.5, 0.45, 0.35, 0.3],
-        base_m: [450, 900],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Equatorial Indies (Malaya, Singapore, Sumatra, Borneo, Celebes, Moluccas, southern Mindanao and Sulu) (box 1 of 2: equatorial belt)",
-        box: { latS: -6, latN: 6.5, lonW: 95, lonE: 130 },
-        months: [0.35, 0.3, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.4, 0.45, 0.5, 0.55],
-        base_m: [300, 900],
-        tops_m: [2500, 5e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Equatorial Indies (box 2 of 2: Kelantan, Songkhla, north Borneo)",
-        box: { latS: 6.5, latN: 7.5, lonW: 98.8, lonE: 117 },
-        months: [0.35, 0.3, 0.35, 0.35, 0.35, 0.35, 0.35, 0.35, 0.4, 0.45, 0.5, 0.55],
-        base_m: [300, 900],
-        tops_m: [2500, 5e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Java, the Lesser Sundas and Timor (Batavia, Surabaya, Bali, Koepang, Dili)",
-        box: { latS: -11, latN: -6, lonW: 105, lonE: 130 },
-        months: [0.4, 0.4, 0.35, 0.25, 0.2, 0.2, 0.15, 0.1, 0.1, 0.15, 0.25, 0.35],
-        base_m: [450, 900],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Northern Australia (Darwin, Arnhem Land, Kimberley, Cape York, Cairns, Townsville)",
-        box: { latS: -20, latN: -11, lonW: 120, lonE: 154 },
-        months: [0.55, 0.55, 0.45, 0.25, 0.15, 0.1, 0.05, 0.05, 0.05, 0.1, 0.25, 0.45],
-        base_m: [450, 900],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "New Guinea, the Bismarcks and the Solomons (Port Moresby, Lae, Wewak, Hollandia, Biak, Rabaul, Guadalcanal, Bougainville)",
-        box: { latS: -11, latN: 0, lonW: 130, lonE: 163 },
-        months: [0.5, 0.5, 0.5, 0.45, 0.4, 0.4, 0.4, 0.4, 0.4, 0.4, 0.45, 0.5],
-        base_m: [600, 900],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Micronesia trade-wind belt (Marianas, Carolines, Palau, Marshalls, Gilberts, Wake, Nauru) (box 1 of 2: north of the equator)",
-        box: { latS: 0, latN: 22, lonW: 130, lonE: 180 },
-        months: [0.25, 0.25, 0.2, 0.15, 0.15, 0.2, 0.35, 0.45, 0.45, 0.35, 0.25, 0.25],
-        base_m: [500, 700],
-        tops_m: [1800, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Micronesia trade-wind belt (box 2 of 2: Nauru, Ocean Island)",
-        box: { latS: -2, latN: 0, lonW: 163, lonE: 180 },
-        months: [0.25, 0.25, 0.2, 0.15, 0.15, 0.2, 0.35, 0.45, 0.45, 0.35, 0.25, 0.25],
-        base_m: [500, 700],
-        tops_m: [1800, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "South-west Pacific islands and eastern Coral Sea (New Hebrides, New Caledonia, Santa Cruz, Fiji, Ellice) (box 1 of 2: south of 11S)",
-        box: { latS: -23, latN: -11, lonW: 154, lonE: 180 },
-        months: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.25, 0.25, 0.25, 0.25],
-        base_m: [500, 900],
-        tops_m: [2e3, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "South-west Pacific islands and eastern Coral Sea (box 2 of 2: Santa Cruz, Ellice)",
-        box: { latS: -11, latN: -2, lonW: 163, lonE: 180 },
-        months: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.25, 0.25, 0.25, 0.25],
-        base_m: [500, 900],
-        tops_m: [2e3, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Hawaii, Midway and Johnston (subtropical North Pacific)",
-        box: { latS: 16, latN: 30, lonW: -180, lonE: -154 },
-        months: [0.3, 0.3, 0.3, 0.25, 0.2, 0.2, 0.2, 0.2, 0.2, 0.25, 0.3, 0.3],
-        base_m: [450, 1100],
-        tops_m: [1500, 2500],
-        confidence: "medium"
-      },
-      {
-        zone: "Pacific islands east of the dateline (Samoa, Tonga, eastern Fiji, Canton, Palmyra, Christmas Island)",
-        box: { latS: -23, latN: 16, lonW: -180, lonE: -155 },
-        months: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.25, 0.25, 0.25, 0.25, 0.25],
-        base_m: [500, 900],
-        tops_m: [2e3, 4e3],
-        confidence: "low"
-      },
-      {
-        zone: "Temperate and arid southern Australia (Perth, Adelaide, Melbourne, Sydney, Brisbane, Tasmania)",
-        box: { latS: -44, latN: -20, lonW: 112, lonE: 154 },
-        months: [0.2, 0.2, 0.25, 0.3, 0.4, 0.4, 0.4, 0.4, 0.35, 0.35, 0.3, 0.25],
-        base_m: [600, 1200],
-        tops_m: [1800, 3e3],
-        confidence: "low"
-      },
-      {
-        zone: "Northeastern United States, Great Lakes and eastern Canada (New York, Washington, Chicago, Montreal, Halifax, Gander)",
-        box: { latS: 38, latN: 52, lonW: -95, lonE: -52 },
-        months: [0.5, 0.5, 0.45, 0.4, 0.35, 0.3, 0.25, 0.25, 0.25, 0.3, 0.45, 0.5],
-        base_m: [400, 1200],
-        tops_m: [1500, 3500],
-        confidence: "medium"
-      },
-      {
-        zone: "Southeastern United States and Gulf coast north of 27N (Norfolk, Atlanta, Jacksonville, New Orleans, Houston)",
-        box: { latS: 27, latN: 38, lonW: -100, lonE: -75 },
-        months: [0.4, 0.4, 0.35, 0.25, 0.2, 0.2, 0.2, 0.2, 0.2, 0.2, 0.3, 0.35],
-        base_m: [400, 1200],
-        tops_m: [1500, 3500],
-        confidence: "medium"
-      },
-      {
-        zone: "Central America and the Panama Canal",
-        box: { latS: 7, latN: 17, lonW: -92, lonE: -77 },
-        months: [0.15, 0.1, 0.1, 0.15, 0.3, 0.4, 0.4, 0.4, 0.45, 0.5, 0.45, 0.3],
-        base_m: [450, 900],
-        tops_m: [3e3, 6e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Caribbean (Antilles, Bahamas, south Florida, Venezuelan and Colombian coast, Trinidad) (box 1 of 2: north of 17N)",
-        box: { latS: 17, latN: 27, lonW: -85, lonE: -59 },
-        months: [0.15, 0.15, 0.15, 0.2, 0.35, 0.3, 0.25, 0.25, 0.3, 0.3, 0.25, 0.15],
-        base_m: [500, 900],
-        tops_m: [1800, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Caribbean (box 2 of 2: south of 17N)",
-        box: { latS: 10, latN: 17, lonW: -77, lonE: -59 },
-        months: [0.15, 0.15, 0.15, 0.2, 0.35, 0.3, 0.25, 0.25, 0.3, 0.3, 0.25, 0.15],
-        base_m: [500, 900],
-        tops_m: [1800, 3e3],
-        confidence: "medium"
-      },
-      {
-        zone: "Pacific coast of North America (San Diego, Los Angeles, San Francisco, Oregon, Seattle, Vancouver)",
-        box: { latS: 32, latN: 42, lonW: -126, lonE: -117.05 },
-        months: [0.5, 0.45, 0.4, 0.3, 0.3, 0.3, 0.25, 0.25, 0.2, 0.3, 0.45, 0.5],
-        base_m: [400, 1200],
-        tops_m: [2e3, 4500],
-        confidence: "medium",
-        seasons: [
-          {
-            months: [4, 5, 6, 7, 8],
-            base_m: [150, 500],
-            tops_m: [400, 1200],
-            _why: "the summer marine layer (the historian, M)"
-          }
-        ]
-      },
-      {
-        zone: "Pacific coast of North America (box 3 of 3: Oregon, Puget Sound and Vancouver, west of the Cascades)",
-        box: { latS: 42, latN: 50, lonW: -126, lonE: -121 },
-        months: [0.5, 0.45, 0.4, 0.3, 0.3, 0.3, 0.25, 0.25, 0.2, 0.3, 0.45, 0.5],
-        base_m: [400, 1200],
-        tops_m: [2e3, 4500],
-        confidence: "medium",
-        seasons: [
-          {
-            months: [4, 5, 6, 7, 8],
-            base_m: [150, 500],
-            tops_m: [400, 1200],
-            _why: "the summer marine layer (the historian, M)"
-          }
-        ]
-      },
-      {
-        zone: "Pacific coast of North America (box 2 of 3: San Diego and its back country)",
-        box: { latS: 32, latN: 34.5, lonW: -117.05, lonE: -116.4 },
-        months: [0.5, 0.45, 0.4, 0.3, 0.3, 0.3, 0.25, 0.25, 0.2, 0.3, 0.45, 0.5],
-        base_m: [400, 1200],
-        tops_m: [2e3, 4500],
-        confidence: "medium",
-        seasons: [
-          {
-            months: [4, 5, 6, 7, 8],
-            base_m: [150, 500],
-            tops_m: [400, 1200],
-            _why: "the summer marine layer (the historian, M)"
-          }
-        ]
-      },
-      {
-        zone: "Pacific coast of Peru and northern Chile (stratocumulus deck) (box 1 of 4: north coast, Trujillo, Chiclayo)",
-        box: { latS: -10, latN: -4, lonW: -82, lonE: -78.3 },
-        months: [0.4, 0.35, 0.3, 0.35, 0.55, 0.8, 0.85, 0.85, 0.8, 0.7, 0.6, 0.5],
-        base_m: [300, 700],
-        tops_m: [800, 1300],
-        confidence: "medium"
-      },
-      {
-        zone: "Pacific coast of Peru and northern Chile (box 2 of 4: Lima, Callao, Pisco)",
-        box: { latS: -15, latN: -10, lonW: -82, lonE: -76 },
-        months: [0.4, 0.35, 0.3, 0.35, 0.55, 0.8, 0.85, 0.85, 0.8, 0.7, 0.6, 0.5],
-        base_m: [300, 700],
-        tops_m: [800, 1300],
-        confidence: "medium"
-      },
-      {
-        zone: "Pacific coast of Peru and northern Chile (box 3 of 4: south coast below Arequipa)",
-        box: { latS: -18, latN: -15, lonW: -82, lonE: -72.5 },
-        months: [0.4, 0.35, 0.3, 0.35, 0.55, 0.8, 0.85, 0.85, 0.8, 0.7, 0.6, 0.5],
-        base_m: [300, 700],
-        tops_m: [800, 1300],
-        confidence: "medium"
-      },
-      {
-        zone: "Pacific coast of Peru and northern Chile (box 4 of 4: Arica to Coquimbo)",
-        box: { latS: -30, latN: -18, lonW: -82, lonE: -69 },
-        months: [0.4, 0.35, 0.3, 0.35, 0.55, 0.8, 0.85, 0.85, 0.8, 0.7, 0.6, 0.5],
-        base_m: [300, 700],
-        tops_m: [800, 1300],
-        confidence: "medium"
-      },
-      {
-        zone: "Amazon basin and tropical interior of South America (box 1 of 4: north of 4S)",
-        box: { latS: -4, latN: 7, lonW: -80, lonE: -45 },
-        months: [0.5, 0.55, 0.55, 0.5, 0.4, 0.3, 0.25, 0.25, 0.35, 0.35, 0.4, 0.5],
-        base_m: [600, 1e3],
-        tops_m: [3e3, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Amazon basin and tropical interior of South America (box 2 of 4: Brazil and Bolivia south of 4S)",
-        box: { latS: -15, latN: -4, lonW: -70, lonE: -45 },
-        months: [0.5, 0.55, 0.55, 0.5, 0.4, 0.3, 0.25, 0.25, 0.35, 0.35, 0.4, 0.5],
-        base_m: [600, 1e3],
-        tops_m: [3e3, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Amazon basin and tropical interior of South America (box 3 of 4: Peruvian Amazon, Loreto, Ucayali)",
-        box: { latS: -10, latN: -4, lonW: -78.3, lonE: -70 },
-        months: [0.5, 0.55, 0.55, 0.5, 0.4, 0.3, 0.25, 0.25, 0.35, 0.35, 0.4, 0.5],
-        base_m: [600, 1e3],
-        tops_m: [3e3, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Amazon basin and tropical interior of South America (box 4 of 4: south-east Peru, Cuzco, Madre de Dios)",
-        box: { latS: -15, latN: -10, lonW: -76, lonE: -70 },
-        months: [0.5, 0.55, 0.55, 0.5, 0.4, 0.3, 0.25, 0.25, 0.35, 0.35, 0.4, 0.5],
-        base_m: [600, 1e3],
-        tops_m: [3e3, 6e3],
-        confidence: "low"
-      },
-      {
-        zone: "Brazil's northeast coast (Natal, Recife, Fortaleza, Salvador)",
-        box: { latS: -15, latN: 0, lonW: -45, lonE: -34 },
-        months: [0.15, 0.15, 0.25, 0.3, 0.4, 0.4, 0.4, 0.4, 0.2, 0.15, 0.1, 0.1],
-        base_m: [500, 900],
-        tops_m: [2e3, 3e3],
-        confidence: "low"
-      },
-      {
-        zone: "Temperate south-east South America (Buenos Aires, Montevideo, Rio de Janeiro, Sao Paulo, Porto Alegre)",
-        box: { latS: -42, latN: -15, lonW: -66, lonE: -38 },
-        months: [0.2, 0.2, 0.25, 0.25, 0.35, 0.45, 0.4, 0.35, 0.35, 0.3, 0.25, 0.25],
-        base_m: [400, 1e3],
-        tops_m: [1500, 3e3],
-        confidence: "low"
-      }
-    ]
-  };
-
-  // ../../src/battle/air/sky.ts
-  function skyWord(cover3) {
-    const eighths = Math.round(Math.max(0, Math.min(1, cover3)) * 8);
-    return eighths === 0 ? "clear" : eighths <= 2 ? "fair" : eighths <= 4 ? "scattered" : eighths <= 7 ? "broken" : "overcast";
-  }
-  var CUMULUS_MOST = 0.55;
-  var DECK_LEAST = 0.6;
-  function coverOf2(kind, chance, u) {
-    const v = Math.max(0, Math.min(1, u));
-    const r24 = (x) => Math.round(x * 100) / 100;
-    if (kind === "deck") return r24(DECK_LEAST + (1 - DECK_LEAST) * Math.pow(v, 0.7));
-    const lean = Math.max(0.8, Math.min(2, 2 - 1.8 * chance));
-    return r24(CUMULUS_MOST * Math.pow(v, lean));
-  }
-  var ZONES = air_cloud_default.zones;
-  var FALLBACK = air_cloud_default.fallback;
-  var ADJUST = air_cloud_default.adjust;
-  var CLOUD_THICK = 300;
-  var KX4 = Math.cos(50 * Math.PI / 180);
-  function latLonOf(x, y) {
-    const lat = 71.4 - y / 40;
-    const lon = -11 + x / (KX4 * 40);
-    return [lat, ((lon + 180) % 360 + 360) % 360 - 180];
-  }
-  var inBox2 = (lat, lon, b) => lat >= b.latS && lat <= b.latN && (b.lonW <= b.lonE ? lon >= b.lonW && lon <= b.lonE : lon >= b.lonW || lon <= b.lonE);
-  function cloudZone(lat, lon) {
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-    return ZONES.find((z) => inBox2(lat, lon, z.box)) ?? null;
-  }
-  function fraction(s) {
-    let h = hashString(s);
-    h ^= h >>> 16;
-    h = Math.imul(h, 2246822507);
-    h ^= h >>> 13;
-    h = Math.imul(h, 3266489909);
-    h ^= h >>> 16;
-    return (h >>> 0) / 4294967296;
-  }
-  function deckChance(z, when) {
-    const row2 = z ?? FALLBACK;
-    let p = row2.months[(when.month % 12 + 12) % 12];
-    if (z) {
-      for (const a of ADJUST) if (z.zone.startsWith(a.zone) && (a.before === void 0 || when.year + (when.month % 12 + 12) % 12 / 12 < a.before - 1e-9)) p += a.add;
-    }
-    return Math.max(0, Math.min(1, Math.round(p * 100) / 100));
-  }
-  function cloudOf(x, y, when, seed, weather2) {
-    const q = (v) => Math.round(v * 100) / 100;
-    const [lat, lon] = latLonOf(x, y).map(q);
-    const z = cloudZone(lat, lon);
-    const row2 = z ?? FALLBACK;
-    const chance = deckChance(z, when);
-    const month3 = (when.month % 12 + 12) % 12;
-    const h = (z?.seasons ?? []).find((s) => s.months.includes(month3)) ?? row2;
-    const baseRange = [h.base_m[0], h.base_m[1]];
-    const topsRange = [h.tops_m[0], h.tops_m[1]];
-    const at4 = (r, u) => Math.round((r[0] + u * (r[1] - r[0])) / 10) * 10;
-    const base = at4(baseRange, fraction(`airsky:base:${seed}`));
-    const top = Math.max(at4(topsRange, fraction(`airsky:top:${seed}`)), base + CLOUD_THICK);
-    const kind = weather2 ? weather2 === "clear" ? "cumulus" : "deck" : fraction(`airsky:${seed}`) < chance ? "deck" : "cumulus";
-    const cover3 = coverOf2(kind, chance, fraction(`airsky:cover:${seed}`));
-    return {
-      kind,
-      base,
-      top,
-      baseRange,
-      topsRange,
-      chance,
-      zone: z ? z.zone : "elsewhere",
-      cover: cover3,
-      sky: skyWord(cover3),
-      ...weather2 ? { weather: weather2 } : {}
-    };
-  }
 
   // ../../src/battle/air/falls.ts
   var pick3 = (rng, w) => {
@@ -115707,14 +116344,14 @@
     const kind = m[1] ? { Jagd: "JG", Zerstörer: "ZG", Nachtjagd: "NJG", Schlacht: "SG" }[m[1]] : m[2];
     return `${kind} ${m[3]}`;
   }
-  function partName2(parent, nat, k, K2) {
-    if (K2 <= 1) return parent;
+  function partName2(parent, nat, k, K3) {
+    if (K3 <= 1) return parent;
     const G5 = geschwader(parent);
     if (G5) return `${roman2(k)}./${G5}`;
-    if (nat === "USA" && /(Fighter|Pursuit) Group$|\b[FP]G$/.test(parent) && K2 === 2) return `${parent} ${LETTER[k - 1]}`;
+    if (nat === "USA" && /(Fighter|Pursuit) Group$|\b[FP]G$/.test(parent) && K3 === 2) return `${parent} ${LETTER[k - 1]}`;
     if (nat === "GER") return `${roman2(k)}. Gruppe, ${parent}`;
     const word3 = tacticalOf(nat).word;
-    if (parent.toLowerCase().includes(word3.toLowerCase())) return `${parent} (${k} of ${K2})`;
+    if (parent.toLowerCase().includes(word3.toLowerCase())) return `${parent} (${k} of ${K3})`;
     return `${parent}, ${ordinal6(k)} ${word3}`;
   }
   function squadOf(name, nat, n0, figures0) {
@@ -115729,17 +116366,17 @@
     const out = [];
     const parts2 = /* @__PURE__ */ new Map();
     for (const u of units2) {
-      const K2 = u.air === "ftr" ? partsOf2(u.n0, u.nat) : 1;
-      if (K2 <= 1) {
+      const K3 = u.air === "ftr" ? partsOf2(u.n0, u.nat) : 1;
+      if (K3 <= 1) {
         out.push(u);
         continue;
       }
-      const ns = evenShares(u.n0, K2);
+      const ns = evenShares(u.n0, K3);
       const parent = u.name, base = { ...u };
       const group = [];
       ns.forEach((n, i) => {
         const v = i === 0 ? u : { ...base, id: nextId(), contacts: [], fire: [], strag: [], kit: { ...base.kit }, job: { ...base.job } };
-        Object.assign(v, drawn(n), { n, n0: n, men0: n, name: partName2(parent, u.nat, i + 1, K2) });
+        Object.assign(v, drawn(n), { n, n0: n, men0: n, name: partName2(parent, u.nat, i + 1, K3) });
         out.push(v);
         group.push(v);
       });
@@ -115774,21 +116411,21 @@
 
   // ../../src/battle/air/day.ts
   var DAY = air_day_default;
-  var clamp8 = (v, [a, b]) => Math.max(a, Math.min(b, v));
+  var clamp9 = (v, [a, b]) => Math.max(a, Math.min(b, v));
   var MONTHS2 = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   function cloudMean(c, k) {
     const N = 200;
     const over = (kind) => {
       let s = 0;
-      for (let i = 0; i < N; i++) s += 1 - k * coverOf2(kind, c.chance, (i + 0.5) / N);
+      for (let i = 0; i < N; i++) s += 1 - k * coverOf(kind, c.chance, (i + 0.5) / N);
       return s / N;
     };
     return c.weather ? over(c.kind) : c.chance * over("deck") + (1 - c.chance) * over("cumulus");
   }
   function cloudDay(c) {
     const C5 = DAY.cloud;
-    const find3 = clamp8((1 - C5.find * c.cover) / cloudMean(c, C5.find), C5.findRange);
-    const aim = clamp8((1 - C5.aim * c.cover) / cloudMean(c, C5.aim), C5.aimRange);
+    const find3 = clamp9((1 - C5.find * c.cover) / cloudMean(c, C5.find), C5.findRange);
+    const aim = clamp9((1 - C5.aim * c.cover) / cloudMean(c, C5.aim), C5.aimRange);
     const usual = 1 - cloudMean(c, 1);
     return { cover: c.cover, eighths: Math.round(Math.max(0, Math.min(1, c.cover)) * 8), find: r33(find3), aim: r33(aim), usual: r33(usual) };
   }
@@ -115813,8 +116450,8 @@
     const hs = rows.map((r) => r.hold).sort((a, b) => a - b), mid = (hs.length - 1) / 2;
     const hold4 = r33((hs[Math.floor(mid)] + hs[Math.ceil(mid)]) / 2);
     const order2 = table.map((r) => r.how);
-    const worst = hold4 > 0 ? rows.filter((r) => r.hold > 0).sort((a, b) => order2.indexOf(b.how) - order2.indexOf(a.how))[0] : void 0;
-    return { how: worst ? worst.how : kit >= 1.1 ? table[0].how : table.find((r) => r.kit === 1 && !r.hold)?.how ?? rows[0].how, kit, hold: hold4 };
+    const worst2 = hold4 > 0 ? rows.filter((r) => r.hold > 0).sort((a, b) => order2.indexOf(b.how) - order2.indexOf(a.how))[0] : void 0;
+    return { how: worst2 ? worst2.how : kit >= 1.1 ? table[0].how : table.find((r) => r.kit === 1 && !r.hold)?.how ?? rows[0].how, kit, hold: hold4 };
   }
   function cloudWords(place3, month3, d, raid2) {
     const sky = d.eighths === 0 ? "A clear sky" : d.eighths === 8 ? "Ten-tenths cloud" : `${d.eighths}/8 cloud`;
@@ -116277,20 +116914,20 @@
       this.units = sp.units;
       const T2 = SKY.target, P2 = SKY.parts;
       for (const group of sp.parts.values()) {
-        const K2 = group.length, u0 = group[0];
+        const K3 = group.length, u0 = group[0];
         const x0 = u0.x, y0 = u0.y, r0 = dist(x0, y0, T2.x, T2.y), a0 = Math.atan2(y0 - T2.y, x0 - T2.x);
         const sk = this.skill.get(u0.id);
         group.forEach((v, j) => {
           if (sk !== void 0) this.skill.set(v.id, sk);
           if (v.side !== "def") return;
-          const off2 = j - (K2 - 1) / 2;
+          const off2 = j - (K3 - 1) / 2;
           let x, y;
           if (this.place.starts[v.corps]?.over || r0 < 1) {
             const across = a0 + Math.PI / 2;
             x = x0 + Math.cos(across) * off2 * P2.abreast;
             y = y0 + Math.sin(across) * off2 * P2.abreast;
           } else {
-            const a = a0 + off2 * P2.arc, r = Math.max(SKY.contact.day * 2, r0 + (j % 2 ? P2.step : -P2.step) * (K2 > 1 ? 1 : 0));
+            const a = a0 + off2 * P2.arc, r = Math.max(SKY.contact.day * 2, r0 + (j % 2 ? P2.step : -P2.step) * (K3 > 1 ? 1 : 0));
             x = T2.x + Math.cos(a) * r;
             y = T2.y + Math.sin(a) * r;
           }
@@ -117307,18 +117944,18 @@
       const boxes = this.units.filter((u) => u.side === "att" && u.air === "bmr");
       const A2 = att.reduce((s, u) => s + this.weight(u, u.n0), 0), D4 = def.reduce((s, u) => s + this.weight(u, u.n0), 0);
       const B3 = boxes.reduce((s, u) => s + u.n0, 0);
-      const full = 1 / (1 - SKY.spent);
+      const full2 = 1 / (1 - SKY.spent);
       const onBombers = Math.max(0, F2.bmr - B3 * P2.gunLoss);
       const guns2 = B3 > 0 ? Math.min(F2.foe, F2.foeGuns ?? 0) : 0, toEscort = F2.foe - guns2;
       for (const u of att) {
         const k = A2 > 0 ? this.weight(u, u.n0) / A2 : 0;
-        u.kit = { ftr: toEscort * k * full, bmr: 0 };
+        u.kit = { ftr: toEscort * k * full2, bmr: 0 };
       }
-      for (const u of boxes) u.kit = { ftr: guns2 * (u.n0 / B3) * full, bmr: 0 };
+      for (const u of boxes) u.kit = { ftr: guns2 * (u.n0 / B3) * full2, bmr: 0 };
       const onFighters = Math.max(0, F2.ftr - (F2.fire ?? 0));
       for (const u of def) {
         const k = D4 > 0 ? this.weight(u, u.n0) / D4 : 0;
-        u.kit = { ftr: onFighters * k * full, bmr: onBombers * k * full };
+        u.kit = { ftr: onFighters * k * full2, bmr: onBombers * k * full2 };
       }
       this.pool = def.some((u) => u.def === "escort") && D4 > 0 ? new Map(def.map((u) => [u.id, this.weight(u, u.n0)])) : null;
       for (const u of this.units) u.kit0 = u.kit.ftr + u.kit.bmr;
@@ -119544,10 +120181,10 @@
   var SEA_KIND = "field";
 
   // ../../src/battle/sea/result.ts
-  var clamp9 = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
+  var clamp10 = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
   function lossShares(r) {
     const won = r >= 1, edge5 = won ? r : 1 / r;
-    const hard = clamp9(0.14 + 0.08 * edge5, 0.18, 0.5), light = clamp9(0.16 / edge5, 0.03, 0.14);
+    const hard = clamp10(0.14 + 0.08 * edge5, 0.18, 0.5), light = clamp10(0.16 / edge5, 0.03, 0.14);
     return won ? { att: light, def: hard } : { att: hard, def: light };
   }
   var diceRange = (odds2) => [odds2 * DICE[0], odds2 * DICE[1]];
@@ -119558,7 +120195,7 @@
     let r = Math.pow(ex, POWER);
     r = winner === "att" ? Math.max(1, r) : Math.min(0.999, r);
     const [lo, hi] = diceRange(odds2);
-    r = clamp9(r, lo, hi);
+    r = clamp10(r, lo, hi);
     return winner === "att" ? Math.max(1, r) : Math.min(0.999, r);
   }
   function seaLevel(R3) {
@@ -119567,10 +120204,10 @@
   }
   function sunkCaps(fleets, odds2, plain2 = false) {
     const [lo, hi] = diceRange(odds2);
-    const worst = { att: lossShares(lo).att, def: lossShares(hi).def };
+    const worst2 = { att: lossShares(lo).att, def: lossShares(hi).def };
     const out = { att: none3(), def: none3() };
     for (const f of fleets) for (const c of SEA_CLASSES) {
-      out[f.side][c] += Math.min(f.ships[c], Math.ceil(f.ships[c] * worst[f.side] * ((plain2 ? void 0 : f.tough?.[c]) ?? RULES_CLASSES[c].tough) - 1e-9));
+      out[f.side][c] += Math.min(f.ships[c], Math.ceil(f.ships[c] * worst2[f.side] * ((plain2 ? void 0 : f.tough?.[c]) ?? RULES_CLASSES[c].tough) - 1e-9));
     }
     return out;
   }
@@ -119847,7 +120484,7 @@
       ...m.met.map((id) => fleetTicket(g2, byId2.get(id), "def"))
     ];
     const attNat = m.nat, defNat = byId2.get(m.met[0]).nat;
-    const nation = (nat) => g2.nations[nat];
+    const nation2 = (nat) => g2.nations[nat];
     const human = (side5) => !!g2.human && fleets.some((f) => f.side === side5 && f.nat === g2.human);
     const odds2 = m.A / Math.max(1e-6, m.D);
     const air2 = { att: m.airA, def: m.airD };
@@ -119861,8 +120498,8 @@
       // The second in the same sea this month is "The second action ...", as the battle stars name it.
       title: seaAction(zone.name, 1 + g2.seaReports.filter((r) => r.turn === g2.turn && r.zone === m.zone).length),
       place: { zone: m.zone, zoneName: zone.name, fleets, air: air2, ...sailors ? { sailors } : {}, ...ownWaterOn(g2) ? { ownWater: true } : {} },
-      att: sideTicket(attNat, nation(attNat).adj, nation(attNat).color, human("att"), fleets.filter((f) => f.side === "att"), researchOf(g2, attNat)),
-      def: sideTicket(defNat, nation(defNat).adj, nation(defNat).color, human("def"), fleets.filter((f) => f.side === "def"), researchOf(g2, defNat)),
+      att: sideTicket(attNat, nation2(attNat).adj, nation2(attNat).color, human("att"), fleets.filter((f) => f.side === "att"), researchOf(g2, attNat)),
+      def: sideTicket(defNat, nation2(defNat).adj, nation2(defNat).color, human("def"), fleets.filter((f) => f.side === "def"), researchOf(g2, defNat)),
       reckoning: { A: m.A, D: m.D, odds: odds2, dice: DICE, even: 1 },
       lines: linesOf(fleets, air2, odds2),
       limit: SEA.field.limit
@@ -119938,7 +120575,7 @@
   var HULL = [-0.5, 0, 0.5];
   var aimAt = (x, y, face, way) => {
     const F2 = SEA.field.size, ahead2 = way * SEA.torp.travel;
-    return [Math.round(clamp6(x + Math.sin(face) * ahead2, 2, F2 - 2)), Math.round(clamp6(y + Math.cos(face) * ahead2, 2, F2 - 2))];
+    return [Math.round(clamp7(x + Math.sin(face) * ahead2, 2, F2 - 2)), Math.round(clamp7(y + Math.cos(face) * ahead2, 2, F2 - 2))];
   };
   var aheadOfBeam = (e, u) => Math.abs(turn(e.face, bearing(e.x, e.y, u.x, u.y))) < Math.PI / 2;
   function nearestEnemy(units2, side5, x, y) {
@@ -120320,7 +120957,7 @@
       if (k.odds * d1 < 1) return 0;
       if (k.odds * d0 >= 1) return 1;
       const now = k.odds * Math.max(1e-6, 1 - this.lostShare("att")) / Math.max(1e-6, 1 - this.lostShare("def"));
-      return clamp6((d1 - 1 / now) / (d1 - d0), 0, 1);
+      return clamp7((d1 - 1 / now) / (d1 - d0), 0, 1);
     }
     // ---- Orders ------------------------------------------------------------------------------------------------
     command(c, by2) {
@@ -120864,7 +121501,7 @@
       const acc = SEA.speeds.accel * DT;
       u.extra.way = u.extra.way < speed ? Math.min(speed, u.extra.way + acc) : Math.max(speed, u.extra.way - acc);
       const helm = C5.turn * (0.25 + 0.75 * Math.min(1, u.extra.way / C5.speed)) * DT;
-      const swing = clamp6(turn(u.face, want), -helm, helm);
+      const swing = clamp7(turn(u.face, want), -helm, helm);
       this.swing[u.id] = helm > 0 ? Math.abs(swing) / (C5.turn * DT) : 0;
       this.helmed[u.id] = helm > 0 ? swing / (C5.turn * DT) : 0;
       this.steered[u.id] = foeId;
@@ -120909,7 +121546,7 @@
     lineCourse(members, foes, hand2) {
       const [mx, my] = this.middle(members), [ex, ey] = this.middle(foes), C5 = SEA.classes.bb;
       const b = bearing(mx, my, ex, ey), d = dist(mx, my, ex, ey);
-      const bend = clamp6((d - C5.best) / (C5.reach - C5.best), -1, 1) * SEA.line.bend;
+      const bend = clamp7((d - C5.best) / (C5.reach - C5.best), -1, 1) * SEA.line.bend;
       return norm(b + hand2 * (Math.PI / 2 - bend));
     }
     /** The pieces in order along a course, the foremost first. */
@@ -121120,7 +121757,7 @@
       const flank = SEA.classes[u.extra.cls].speed * SEA.speeds.flank;
       this.mark(`${u.side}:ring:s`, DT);
       if (d < 200) return { want: cv.face, speed: Math.min(flank, cv.extra.way) };
-      return { want: bearing(u.x, u.y, sx, sy), speed: clamp6(d / 20, cv.extra.way, flank), hold: Math.min(flank, cv.extra.way) };
+      return { want: bearing(u.x, u.y, sx, sy), speed: clamp7(d / 20, cv.extra.way, flank), hold: Math.min(flank, cv.extra.way) };
     }
     /**
      * A carrier's station (R3) while the enemy brings aircraft: ai.keep metres astern of the middle of its side's gun ships
@@ -121179,7 +121816,7 @@
         if (q > 0) back = Math.max(back, -h + Math.sqrt(q));
       }
       const F2 = SEA.field.size, m = EDGE_MARGIN;
-      const sx = clamp6(bx + ux * back, m, F2 - m), sy = clamp6(by2 + uy * back, m, F2 - m);
+      const sx = clamp7(bx + ux * back, m, F2 - m), sy = clamp7(by2 + uy * back, m, F2 - m);
       const d = dist(u.x, u.y, sx, sy);
       let vx = 0, vy = 0;
       for (const e of guns2) {
@@ -121191,8 +121828,8 @@
       const fv = Math.hypot(vx, vy), lo = C5.speed * SEA.speeds.slow, hi = C5.speed * SEA.speeds.flank;
       this.mark(`${u.side}:cvStation:s`, DT);
       this.onStation.add(u.id);
-      if (d < 200) return { want: fv >= lo ? Math.atan2(vx, vy) : d > 1e-6 ? bearing(u.x, u.y, sx, sy) : u.face, speed: clamp6(fv, lo, hi) };
-      return { want: bearing(u.x, u.y, sx, sy), speed: clamp6(d / 20, lo, hi), hold: clamp6(fv, lo, hi) };
+      if (d < 200) return { want: fv >= lo ? Math.atan2(vx, vy) : d > 1e-6 ? bearing(u.x, u.y, sx, sy) : u.face, speed: clamp7(fv, lo, hi) };
+      return { want: bearing(u.x, u.y, sx, sy), speed: clamp7(d / 20, lo, hi), hold: clamp7(fv, lo, hi) };
     }
     /**
      * A side's carriers' way of keeping company where they keep no station (the design director, 20:50Z and 20:56Z: by
@@ -121240,8 +121877,8 @@
       const { guide, sx, sy } = p, C5 = SEA.classes.cv;
       const d = dist(u.x, u.y, sx, sy), fv = guide.extra.way, lo = C5.speed * SEA.speeds.slow, hi = C5.speed * SEA.speeds.flank;
       this.mark(`${u.side}:cvGuide:s`, DT);
-      if (d < 200) return { want: fv >= lo ? guide.face : d > 1e-6 ? bearing(u.x, u.y, sx, sy) : u.face, speed: clamp6(fv, lo, hi) };
-      return { want: bearing(u.x, u.y, sx, sy), speed: clamp6(d / 20, lo, hi), hold: clamp6(fv, lo, hi) };
+      if (d < 200) return { want: fv >= lo ? guide.face : d > 1e-6 ? bearing(u.x, u.y, sx, sy) : u.face, speed: clamp7(fv, lo, hi) };
+      return { want: bearing(u.x, u.y, sx, sy), speed: clamp7(d / 20, lo, hi), hold: clamp7(fv, lo, hi) };
     }
     /** A carrier's guide and her place abreast of the guide (guideHelm), or null where she steams on no guide. */
     guidePlace(u) {
@@ -121259,7 +121896,7 @@
       group.sort((a, b) => across(a) - across(b) || a.id - b.id);
       const off2 = (group.indexOf(u) - group.indexOf(guide)) * way.spacing;
       const F2 = SEA.field.size, m = EDGE_MARGIN;
-      return { guide, sx: clamp6(guide.x + px * off2, m, F2 - m), sy: clamp6(guide.y + py * off2, m, F2 - m) };
+      return { guide, sx: clamp7(guide.x + px * off2, m, F2 - m), sy: clamp7(guide.y + py * off2, m, F2 - m) };
     }
     /** Whether a guide paces her formation (the design director, 20:50Z: she keeps her standoff at a way her followers can
      *  close on, so they reach their places): a carrier steaming on her lies more than her navy's spacing from her place.
@@ -122007,7 +122644,7 @@
     smoke(u, kind) {
       const n = this.zones.filter((z2) => z2.unit === u.id).length, F2 = SEA.field.size;
       const along = (mix3(u.id * 613 + n * 389 + 3) - 0.5) * u.d * 0.8;
-      const x = clamp6(u.x + along * Math.sin(u.face), 2, F2 - 2), y = clamp6(u.y + along * Math.cos(u.face), 2, F2 - 2);
+      const x = clamp7(u.x + along * Math.sin(u.face), 2, F2 - 2), y = clamp7(u.y + along * Math.cos(u.face), 2, F2 - 2);
       const z = {
         id: ++this.zoneId,
         kind,
@@ -122033,7 +122670,7 @@
       const c = u.extra.cls, side5 = u.side, fleet = this.info.get(u.id).fleet.id;
       u.extra.ships--;
       const hs = this.hullsLeft.get(u.id), row2 = hs?.length ? hs.splice((this.info.get(u.id).rows.length - hs.length) % hs.length, 1)[0] : void 0;
-      const one2 = RULES_CLASSES[c].one, left = Math.round(clamp6(hull, 0, 1) * 1e3) / 1e3;
+      const one2 = RULES_CLASSES[c].one, left = Math.round(clamp7(hull, 0, 1) * 1e3) / 1e3;
       const plain2 = this.plainLost[side5][c] < this.plainCaps[side5][c];
       if (plain2) this.plainLost[side5][c]++;
       if (this.lostShips[side5][c] < this.caps[side5][c]) {
@@ -122041,11 +122678,11 @@
         u.extra.sunk++;
         this.fleetLoss.sunk[fleet][c]++;
         if (row2 !== void 0) this.lostRows[fleet][c].push(row2);
-        const z = this.smoke(u, "sunk"), early = !!this.sail && this.abandons(u) && !this.sudden(u);
-        if (early) this.say({ what: "sea:abandon", unit: u.id, side: side5, x: z.x, y: z.y, text: `The crew of a ${one2} ${ofFleet(u.extra.fleet)} leave her early, in good order.`, extra: { ship: (this.wreckOf.get(u.id) ?? 0) + 1, cls: c, fleet, early: true } });
-        if (early) this.sinkLater(this.inWater(u, z, true), `A ${one2} ${ofFleet(u.extra.fleet)} goes down.`, { cls: c, fleet, hull: left });
+        const z = this.smoke(u, "sunk"), early2 = !!this.sail && this.abandons(u) && !this.sudden(u);
+        if (early2) this.say({ what: "sea:abandon", unit: u.id, side: side5, x: z.x, y: z.y, text: `The crew of a ${one2} ${ofFleet(u.extra.fleet)} leave her early, in good order.`, extra: { ship: (this.wreckOf.get(u.id) ?? 0) + 1, cls: c, fleet, early: true } });
+        if (early2) this.sinkLater(this.inWater(u, z, true), `A ${one2} ${ofFleet(u.extra.fleet)} goes down.`, { cls: c, fleet, hull: left });
         else this.say({ what: "sea:sunk", unit: u.id, side: side5, text: `A ${one2} ${ofFleet(u.extra.fleet)} goes down.`, extra: { cls: c, fleet, hull: left } });
-        if (this.sail && !early) this.oil(this.inWater(u, z, false));
+        if (this.sail && !early2) this.oil(this.inWater(u, z, false));
         const shake = SEA.nerve.near * this.info.get(u.id).weight / Math.max(1e-6, this.weight0[side5]);
         for (const f of this.units) if (f.side === side5 && f.id !== u.id && live5(f) && dist(f.x, f.y, u.x, u.y) <= SEA.nerve.nearR) f.mor = Math.max(0, f.mor - shake);
       } else if (this.sail && hull <= 0 && this.abandons(u)) {
@@ -122105,11 +122742,11 @@
      * share as her people and the rest go into the water at her wreck, a guest group for each fleet they came from, the
      * sea's clock starting again for them. sea:men's 'guests' counts those (absent where she carried none).
      */
-    inWater(u, at4, early) {
+    inWater(u, at4, early2) {
       const c = u.extra.cls, f = this.info.get(u.id).fleet, D4 = SAILORS.down;
       const ship2 = (this.wreckOf.get(u.id) ?? 0) + 1;
       this.wreckOf.set(u.id, ship2);
-      const share = this.sudden(u) ? D4.sudden : early ? D4.early : D4.fought;
+      const share = this.sudden(u) ? D4.sudden : early2 ? D4.early : D4.fought;
       const crew = SEA.classes[c].crew, down = Math.round(crew * share);
       const dead = Math.round(crew * SAILORS.dead.share), water = Math.max(0, crew - down - dead);
       const w = {
@@ -122126,7 +122763,7 @@
         down,
         dead,
         water,
-        early,
+        early: early2,
         alive: water,
         at: this.t,
         picked: { att: 0, def: 0 }
@@ -122144,7 +122781,7 @@
           if (wet <= 0) continue;
           let h = this.wrecks.find((k) => k.guest && k.unit === u.id && k.ship === ship2 && k.side === g2.side && k.fleet === g2.fleet);
           if (!h) {
-            h = { unit: u.id, ship: ship2, side: g2.side, fleet: g2.fleet, nat: g2.nat, cls: c, x: at4.x, y: at4.y, t: this.t, crew: 0, down: 0, dead: 0, water: 0, early, alive: 0, at: this.t, picked: { att: 0, def: 0 }, guest: true };
+            h = { unit: u.id, ship: ship2, side: g2.side, fleet: g2.fleet, nat: g2.nat, cls: c, x: at4.x, y: at4.y, t: this.t, crew: 0, down: 0, dead: 0, water: 0, early: early2, alive: 0, at: this.t, picked: { att: 0, def: 0 }, guest: true };
             this.wrecks.push(h);
           }
           h.alive += wet;
@@ -122152,7 +122789,7 @@
         }
         if (u.extra.ships <= 0) this.aboard.delete(u.id);
       }
-      this.say({ what: "sea:men", unit: u.id, side: u.side, x: at4.x, y: at4.y, text: "", extra: { ship: ship2, fleet: f.id, men: water, dead, down, early, ...guests > 0 ? { guests: Math.round(guests) } : {} } });
+      this.say({ what: "sea:men", unit: u.id, side: u.side, x: at4.x, y: at4.y, text: "", extra: { ship: ship2, fleet: f.id, men: water, dead, down, early: early2, ...guests > 0 ? { guests: Math.round(guests) } : {} } });
       return w;
     }
     /**
@@ -122286,8 +122923,8 @@
       const F2 = SAILORS.found, end = this.t, stops = (s) => this.sail.stop?.[s] ?? "stop";
       const holds4 = (s) => how === "time" || s === winner;
       const blank2 = (s) => {
-        const fl = this.ticket.place.fleets.filter((f) => f.side === s), early = fl.filter((f) => (this.sail.early ?? []).includes(f.id)).length;
-        return { crew: 0, down: 0, dead: 0, water: 0, saved: 0, prisoners: 0, lost: 0, call: { abandon: early === 0 ? "fight" : early === fl.length ? "early" : "both", early: [], stop: holds4(s) ? stops(s) : null } };
+        const fl = this.ticket.place.fleets.filter((f) => f.side === s), early2 = fl.filter((f) => (this.sail.early ?? []).includes(f.id)).length;
+        return { crew: 0, down: 0, dead: 0, water: 0, saved: 0, prisoners: 0, lost: 0, call: { abandon: early2 === 0 ? "fight" : early2 === fl.length ? "early" : "both", early: [], stop: holds4(s) ? stops(s) : null } };
       };
       const out = { att: blank2("att"), def: blank2("def") }, rescue = [];
       for (const w of this.wrecks) {
@@ -122376,7 +123013,7 @@
         const g2 = near2(u);
         this.screen.add(u.id);
         u.extra.screen = true;
-        this.guard.set(u.id, { ship: g2.id, lat: clamp6((u.x - g2.x) * cs, -SEA.torp.station, SEA.torp.station) });
+        this.guard.set(u.id, { ship: g2.id, lat: clamp7((u.x - g2.x) * cs, -SEA.torp.station, SEA.torp.station) });
       }
     }
     /** Once no enemy destroyer is afloat, the screen's job is done: its pieces leave it for good and run, and fight, as any
@@ -122438,7 +123075,7 @@
       const sx = g2.x + Math.sin(b) * T2.station + Math.cos(b) * lat, sy = g2.y + Math.cos(b) * T2.station - Math.sin(b) * lat;
       const d = dist(u.x, u.y, sx, sy);
       if (d < 200) return { want: g2.face, speed: g2.extra.way };
-      return { want: bearing(u.x, u.y, sx, sy), speed: clamp6(d / 20, g2.extra.way, flank) };
+      return { want: bearing(u.x, u.y, sx, sy), speed: clamp7(d / 20, g2.extra.way, flank) };
     }
     /** A destroyer piece whose guns have nothing in reach banks their weight for its torpedoes (torp), from the moment the
      *  guns first meet, up to torp.bank seconds' worth: its salvo is weight its guns could not fire, and no more. A ship of
@@ -122481,8 +123118,8 @@
     }
     /** Whether a destroyer piece has a full salvo banked: its bank at the cap store() fills it to (R5). */
     salvoReady(u) {
-      const full = SEA.fire.rate * this.output(u) * this.day(u.side) * SEA.torp.bank;
-      return full > 0 && this.bank[u.id] >= full * (1 - 1e-9);
+      const full2 = SEA.fire.rate * this.output(u) * this.day(u.side) * SEA.torp.bank;
+      return full2 > 0 && this.bank[u.id] >= full2 * (1 - 1e-9);
     }
     /** How shaken the enemy's big ships in reach of a side's big guns are: their nerve on average, or Infinity with none. */
     shaken(side5) {
@@ -122739,8 +123376,8 @@
      */
     launch(u, foe, run, aim) {
       const T2 = SEA.torp, w = this.bank[u.id];
-      const full = SEA.fire.rate * this.output(u) * this.day(u.side) * T2.bank;
-      const share = full > 0 ? Math.round(clamp6(w / full, 0, 1) * 100) / 100 : 0;
+      const full2 = SEA.fire.rate * this.output(u) * this.day(u.side) * T2.bank;
+      const share = full2 > 0 ? Math.round(clamp7(w / full2, 0, 1) * 100) / 100 : 0;
       this.bank[u.id] = 0;
       const drawn = Math.min(this.loaded[u.id], w);
       this.loaded[u.id] = 0;
@@ -123231,7 +123868,7 @@
         x.smoke = on2 && light && (r?.phase === "away" || u.state === "routing" || x.cls === "dd" && this.units.some((c) => c.side === u.side && c.extra.cls === "cv" && live5(c) && this.away[c.id] && dist(u.x, u.y, c.x, c.y) <= SEA.torp.station));
         if (x.cls !== "cv") continue;
         x.flight = this.strikes.some((s) => s.cv === u.id) ? "out" : this.recovers.some((s) => s.cv === u.id) ? "back" : "deck";
-        x.cover = this.coverHeld[u.id] > 0 ? Math.round(clamp6(this.cover[u.id] / this.coverHeld[u.id], 0, 1) * 100) / 100 : 0;
+        x.cover = this.coverHeld[u.id] > 0 ? Math.round(clamp7(this.cover[u.id] / this.coverHeld[u.id], 0, 1) * 100) / 100 : 0;
       }
     }
     /** Each side's strength still in the fight, its ships and its coasts' aircraft, as a share of both sides' at the start. */
@@ -123480,7 +124117,7 @@
         const after = out?.after;
         return after ? { ...out, after: { ...after, lost: afterLost(after) } } : out;
       };
-      const ses = begin(sim, (r) => withLost(raid2(r.extra?.air ? foughtAir(r.extra.air) : void 0)));
+      const ses = begin2(sim, (r) => withLost(raid2(r.extra?.air ? foughtAir(r.extra.air) : void 0)));
       const sideOut = (x) => ({ nat: x.nat, adj: x.adj, human: x.human });
       return {
         sky: {
@@ -123501,7 +124138,7 @@
     }
     const landSettled = /* @__PURE__ */ new WeakMap();
     const WRONG_BATTLE = "The attack the campaign would make now is not the battle that was fought.";
-    function begin(sim, settle2) {
+    function begin2(sim, settle2) {
       const clock = new Clock();
       clock.set(1);
       clock.toggle();
@@ -123580,7 +124217,7 @@
         if (sim.fog) sim.seen = new Set(live6.seen);
         sim.drillOn({ sections: true, platoons: true });
         const going2 = t.att.forces.map((f2) => f2.corps);
-        const ses = begin(sim, landSettle(ids2, to, t));
+        const ses = begin2(sim, landSettle(ids2, to, t));
         if (look && !look.exact) ses.band = { lo: look.lo, hi: look.hi };
         if (opts?.setup) sim.setupOn(ses.me, true);
         if (opts?.staff) {
@@ -123706,7 +124343,7 @@
         const a = seaAhead0.find((x) => x.key === key8);
         if (!a) return null;
         const sim = new SeaSim(a.ticket);
-        const ses = begin(sim, (r) => {
+        const ses = begin2(sim, (r) => {
           seaPlayed.set(a.key, { meeting: a.meeting, fought: foughtOf(r) });
           const x = r.extra;
           return { key: a.key, R: r.R, level: r.level, lines: r.lines, sunk: x.sunk, burnt: x.burnt };
@@ -123884,8 +124521,8 @@
     const adj = (n) => s.nations[n]?.adj ?? n;
     const place3 = (id) => s.regions[id]?.name ?? "";
     const said = [];
-    const worst = (a) => a.taken ? 0 : a.siege ? 1 : a.yielded ? 2 : 3;
-    const attacks2 = arrows.filter((a) => a.kind === "attack").sort((a, b) => worst(a) - worst(b));
+    const worst2 = (a) => a.taken ? 0 : a.siege ? 1 : a.yielded ? 2 : 3;
+    const attacks2 = arrows.filter((a) => a.kind === "attack").sort((a, b) => worst2(a) - worst2(b));
     for (const a of attacks2.slice(0, 2)) {
       const where = place3(a.to);
       const [theirs, ours2] = a.lost ?? [0, 0];
@@ -125006,11 +125643,11 @@
       return a < 0 ? b : b < 0 ? a : Math.min(a, b);
     };
     const namedIn = (text) => Object.keys(g2.nations).map((id) => ({ id, at: nameAt(id, text) })).filter((x) => x.at >= 0).sort((a, b) => a.at - b.at).map((x) => x.id);
-    const entered2 = new Set([...majors].filter((m) => !!g2.nations[m]?.alive && g2.nations[m].atWar.length > 0 && !mark2.warring.includes(m)));
+    const entered3 = new Set([...majors].filter((m) => !!g2.nations[m]?.alive && g2.nations[m].atWar.length > 0 && !mark2.warring.includes(m)));
     hs.forEach((h) => {
       const warn = !!h.warn && mine5(h.nat);
-      const enters = h.kind === "war" ? [...entered2].filter((m) => m === h.nat || nameAt(m, h.text) >= 0) : [];
-      for (const m of enters) entered2.delete(m);
+      const enters = h.kind === "war" ? [...entered3].filter((m) => m === h.nat || nameAt(m, h.text) >= 0) : [];
+      for (const m of enters) entered3.delete(m);
       const great = enters.length > 0 || h.kind === "fall" && !!h.nat && majors.has(h.nat);
       const lib = warn ? void 0 : freedBand(h);
       const p = h.kind === "fall" ? fellOf(h) : lib;
@@ -126076,7 +126713,7 @@
   }
   var looker = (key8) => (label) => hash32(`${key8}|${label}`) / 4294967296;
   var pickIn = (r, u) => Math.round(r[0] + (r[1] - r[0]) * u);
-  var clamp10 = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+  var clamp11 = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
   var thousands = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   var RAD2 = Math.PI / 180;
   var wrapDeg = (x) => (x % 360 + 360) % 360;
@@ -126267,11 +126904,11 @@
           if (!over && (d < 30 || d < 250 && Math.abs(wrapPi(b - p.h)) > 1.6)) over = true;
           if (!over) want = b;
         } else if (o && o.h !== void 0) want = o.h;
-        const cap17 = k.turn * clamp10(p.v / Math.max(0.1, k.speed), 0.15, 1.45);
-        const rWant = clamp10(wrapPi(want - p.h) * 0.3, -cap17, cap17);
-        p.r = clamp10(p.r + clamp10(rWant - p.r, -rudder * DT2, rudder * DT2), -cap17, cap17);
+        const cap17 = k.turn * clamp11(p.v / Math.max(0.1, k.speed), 0.15, 1.45);
+        const rWant = clamp11(wrapPi(want - p.h) * 0.3, -cap17, cap17);
+        p.r = clamp11(p.r + clamp11(rWant - p.r, -rudder * DT2, rudder * DT2), -cap17, cap17);
         p.h = wrap2Pi(p.h + p.r * DT2);
-        p.v += clamp10(v - p.v, -k.acc * DT2, k.acc * DT2);
+        p.v += clamp11(v - p.v, -k.acc * DT2, k.acc * DT2);
         p.x += Math.sin(p.h) * p.v * DT2;
         p.y += Math.cos(p.h) * p.v * DT2;
       }
@@ -126283,7 +126920,7 @@
       return t;
     }
     at(t) {
-      const i = clamp10(t / DT2, 0, this.poses.length - 1);
+      const i = clamp11(t / DT2, 0, this.poses.length - 1);
       const a = this.poses[Math.floor(i)], b = this.poses[Math.min(this.poses.length - 1, Math.floor(i) + 1)], f = i - Math.floor(i);
       return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, h: wrap2Pi(a.h + wrapPi(b.h - a.h) * f), v: a.v + (b.v - a.v) * f, r: a.r };
     }
@@ -126314,7 +126951,7 @@
     }
   };
   function splice(old, from2, orders2, end, k) {
-    const cut2 = clamp10(Math.round(from2 / DT2), 0, old.poses.length - 1);
+    const cut2 = clamp11(Math.round(from2 / DT2), 0, old.poses.length - 1);
     const pose = old.poses[cut2];
     const fresh6 = new Track(pose, orders2.map((o) => ({ ...o, at: Math.max(0, o.at - cut2 * DT2) })), Math.max(0, end - cut2 * DT2), k);
     return Track.of([...old.poses.slice(0, cut2), ...fresh6.poses]);
@@ -126347,7 +126984,7 @@
     let i = 0;
     while (i + 1 < ks2.length && ks2[i + 1].t <= t + 1e-9) i++;
     const a = ks2[i], b = ks2[i + 1];
-    const keel = b ? a.keel + (b.keel - a.keel) * clamp10((t - a.t) / Math.max(1e-6, b.t - a.t), 0, 1) : a.keel;
+    const keel = b ? a.keel + (b.keel - a.keel) * clamp11((t - a.t) / Math.max(1e-6, b.t - a.t), 0, 1) : a.keel;
     return { t, keel, dive: a.dive, scope: a.scope };
   }
   var steadyFrom = (ks2) => ks2.reduce((s, k, i) => i > 0 && Math.abs(k.keel - ks2[i - 1].keel) > 1e-6 ? k.t : s, 0);
@@ -126402,7 +127039,7 @@
     const sea = seaPlace(f.sea);
     const at4 = monthsAt(f.turn);
     const { year, month: month02 } = turnToDate(f.turn);
-    const week = clamp10(Math.round(f.week || 2), 1, 4);
+    const week = clamp11(Math.round(f.week || 2), 1, 4);
     const day = Math.min(28, (week - 1) * 7 + 4);
     const key8 = `sub-${f.turn}-${pick5.case}-${f.sea}`;
     const look = looker(`${m.seed}:${m.turn}:${key8}:${f.on}:${f.by}:${f.route ?? f.fleet ?? ""}`);
@@ -126429,11 +127066,11 @@
     const airShare = f.hunters ? f.hunters.aircraft / Math.max(1e-9, f.hunters.ships + f.hunters.aircraft) : airRow.share;
     const [byShips, byAir] = wholeShares(killsDrawn, [1 - airShare, airShare]);
     const hits = pick5.case === "convoy" ? Math.min(L2.most.hits, f.tonsBy?.[f.sea] !== void 0 ? Math.max(1, Math.round(f.tonsBy[f.sea] / L2.caption.grt)) : pick5.ships) : fleetEsc ? Math.min(L2.most.heavy, pick5.heavy.length) : 0;
-    const nBoats = pick5.case === "hunt" ? Math.min(L2.most.boats, Math.max(1, killsDrawn) + ((f.quarry?.[pick5.boats] ?? 0) > (f.boats ?? 0) ? 1 : 0)) : clamp10(Math.max(killsDrawn, pick5.case === "convoy" ? Math.max(boatRow.pack, Math.ceil(hits / 2)) : 1), 1, L2.most.boats);
+    const nBoats = pick5.case === "hunt" ? Math.min(L2.most.boats, Math.max(1, killsDrawn) + ((f.quarry?.[pick5.boats] ?? 0) > (f.boats ?? 0) ? 1 : 0)) : clamp11(Math.max(killsDrawn, pick5.case === "convoy" ? Math.max(boatRow.pack, Math.ceil(hits / 2)) : 1), 1, L2.most.boats);
     const fate = Array.from({ length: nBoats }, (_, i) => i < byShips ? "escort" : i < byShips + byAir ? "air" : null);
     const escCap = pick5.case === "convoy" ? f.escortShips : pick5.case === "hunt" ? f.hunters?.ships : void 0;
-    const escWant = pick5.case === "convoy" ? clamp10(pickIn(escRow.n, look("escorts")), 1, L2.most.escorts) : pick5.case === "hunt" ? clamp10(pickIn(escRow.group, look("group")), 1, L2.most.escorts) : clamp10(f.ships?.dd ?? 1, 1, 3);
-    const nEsc = Math.min(L2.most.escorts, Math.max(byShips, escCap !== void 0 ? clamp10(Math.min(escWant, Math.round(escCap)), 1, L2.most.escorts) : escWant));
+    const escWant = pick5.case === "convoy" ? clamp11(pickIn(escRow.n, look("escorts")), 1, L2.most.escorts) : pick5.case === "hunt" ? clamp11(pickIn(escRow.group, look("group")), 1, L2.most.escorts) : clamp11(f.ships?.dd ?? 1, 1, 3);
+    const nEsc = Math.min(L2.most.escorts, Math.max(byShips, escCap !== void 0 ? clamp11(Math.min(escWant, Math.round(escCap)), 1, L2.most.escorts) : escWant));
     let scuttles = 0;
     const endHow = fate.map((x, i) => {
       if (x === null) return null;
@@ -126462,7 +127099,7 @@
     const guardV = pick5.case === "convoy" ? convRow.speed : pick5.case === "hunt" ? 5 : Math.min(...pick5.heavy.map((c) => L2.heavy[c].speed));
     if (pick5.case === "convoy") {
       const n = Math.min(L2.most.merchants, Math.max(hits, pickIn(convRow.n, look("merchants"))));
-      const cols2 = clamp10(pickIn(convRow.cols, look("columns")), 1, n);
+      const cols2 = clamp11(pickIn(convRow.cols, look("columns")), 1, n);
       const rows = Math.ceil(n / cols2);
       halfW = (cols2 - 1) * L2.convoy.colGap / 2;
       halfL = (rows - 1) * L2.convoy.rowGap / 2;
@@ -127777,12 +128414,12 @@
     return null;
   }
   function pickupPlace(g2) {
-    const round4 = armyRound(g2);
+    const round5 = armyRound(g2);
     const cap17 = g2.human ? g2.regions[g2.nations[g2.human]?.capital ?? -1] : void 0;
     const far = (reg) => cap17 ? Math.hypot(g2.regions[reg].x - cap17.x, g2.regions[reg].y - cap17.y) : 0;
-    const front = round4.filter((a) => a.front && a.untouched).sort((a, b) => far(a.reg) - far(b.reg));
-    const home = round4.filter((a) => a.untouched && a.reg !== cap17?.id).sort((a, b) => far(a.reg) - far(b.reg));
-    return (front[0] ?? home[0] ?? round4[0])?.reg ?? -1;
+    const front = round5.filter((a) => a.front && a.untouched).sort((a, b) => far(a.reg) - far(b.reg));
+    const home = round5.filter((a) => a.untouched && a.reg !== cap17?.id).sort((a, b) => far(a.reg) - far(b.reg));
+    return (front[0] ?? home[0] ?? round5[0])?.reg ?? -1;
   }
   var placeThe = (name) => placeName(name);
   var capital2 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -127878,8 +128515,8 @@
   }
   function lessonWords(g2, l, game2, under = "", open3 = false) {
     const at4 = pickupPlace(g2), s = siegeOf(g2);
-    const fill10 = (t) => t.split("{place}").join(at4 >= 0 ? placeThe(g2.regions[at4].name) : "the front").split("{province}").join(s ? capital2(placeThe(s.province)) : "The province").split("{city}").join(s && s.city !== s.province ? placeThe(s.city) : "its city");
-    return { head: l.head, text: fill10(namedWords(open3 && l.there ? l.there : l.text, game2, under)), deed: namedWords(l.deed, game2, under) };
+    const fill11 = (t) => t.split("{place}").join(at4 >= 0 ? placeThe(g2.regions[at4].name) : "the front").split("{province}").join(s ? capital2(placeThe(s.province)) : "The province").split("{city}").join(s && s.city !== s.province ? placeThe(s.city) : "its city");
+    return { head: l.head, text: fill11(namedWords(open3 && l.there ? l.there : l.text, game2, under)), deed: namedWords(l.deed, game2, under) };
   }
 
   // Rules/bargains-look.ts
@@ -129125,6 +129762,8 @@
       gales: [...galeSeas(s)],
       // (Release 2, harbourstrike.ts) Whether a carrier fleet's page offers a strike on an enemy harbour from the air.
       carrierStrike: carrierStrikeOn(s),
+      // (Release 2, roused.ts) Whether America's entry waits on its patience, not on a date (the switch as set: it reads at the stops that keep no book).
+      roused: rousedSet(s),
       wingByDate: wingByDateOn(s),
       // (Release 2, shadow.ts) Whether a shadow's fuel runs out and a fresh squadron takes over (the switch as set: it works only with shadowing on).
       shadowRelay: s.flags.open === 1 && s.flags.shadowRelay === 1,
@@ -130259,7 +130898,11 @@
     if (from2 <= 1) return startOpen(createGame(seed, human), wideWorld);
     return startOpen(historyTo(from2, seed), wideWorld);
   }
-  var BEYOND_THE_CHART = "Japan, China and the Pacific are on the whole-world map. Switch the whole world on under OPTIONS to lead them.";
+  var BEYOND_THE_CHART = "Japan, China and the Pacific are on the whole-world map. To lead them, switch 'The map: the whole world' ON in OPTIONS and start the game again.";
+  var DOOR_WORDS_3D = [
+    ["Open Your path on the top bar.", "Open DIPLOMACY on the top bar and choose YOUR COUNTRY'S PATH."]
+  ];
+  var doorWords3D = (line) => DOOR_WORDS_3D.reduce((said, [was, now]) => said.replace(was, now), line);
   function grand(from2 = 1, seed = 1939, world = false) {
     wideWorld = world === true;
     const h = grandGame(from2, seed, null);
@@ -130277,7 +130920,8 @@
         abilities: abilityLines(nat),
         blurb: GRAND2.nations.find((x) => x.id === nat)?.years[year] ?? "",
         // A far seat's own words for the door (a client's tie, a dominion's place): the browser shows them after the blurb.
-        door: FAR_PATHS[nat] ?? "",
+        // (The front door: with the 3D game's own name for the control they point to, where they point to one.)
+        door: doorWords3D(FAR_PATHS[nat] ?? ""),
         standing: foes.length ? theWords(`At war with ${listNames2(foes.map((f) => h.nations[f].name))}`) : "At peace",
         corps: h.corps.filter((c) => c.nat === nat).length,
         regions: h.regions.filter((r) => r.ctrl === nat).length
@@ -130408,8 +131052,8 @@
     const card = !!c && typeof c === "object" && typeof c.date === "string" && Array.isArray(c.staff);
     return { report: fine ? m : null, card: card ? c : null };
   }
-  var SAVED_ON_WHOLE = "This war was saved on the whole-world map. Switch the whole world on under OPTIONS to continue it.";
-  var SAVED_ON_AMERICAS = "This war was saved on the map of Europe and the Americas. Switch the whole world off under OPTIONS to continue it.";
+  var SAVED_ON_WHOLE = "This war was saved on the whole-world map. To continue it, switch 'The map: the whole world' ON in OPTIONS and start the game again.";
+  var SAVED_ON_AMERICAS = "This war was saved on the map of Europe and the Americas. To continue it, switch 'The map: the whole world' OFF in OPTIONS and start the game again.";
   function peekChart(text) {
     const chart = saveChart(text);
     if (!chart) return null;
@@ -131045,8 +131689,8 @@
       const end = m.get(to);
       if (to === c.reg || end?.attack) continue;
       if (!end) {
-        const full = c.ap > 0 && s.regions[c.reg].nb.includes(to);
-        const plan = full ? null : planMarch(s, c, to);
+        const full2 = c.ap > 0 && s.regions[c.reg].nb.includes(to);
+        const plan = full2 ? null : planMarch(s, c, to);
         if (plan && plan.ok && !plan.now) {
           const done = orderMarch(s, c, to);
           if (done.moved > 0) moved.push({ id: c.id, path: plan.road.slice(0, done.moved) });
@@ -131340,9 +131984,9 @@
   function wornNote(s, r) {
     const x = r;
     if (!x.worn) return "";
-    const full = DEFENCE.entrench.months, left = x.works ?? 0;
+    const full2 = DEFENCE.entrench.months, left = x.works ?? 0;
     const took = x.worn >= 0.95 && x.worn < 1.05 ? "a month" : `${x.worn} months`;
-    const now = left < 0.05 ? "nothing is left of them" : `they stand at ${left} of ${full} months`;
+    const now = left < 0.05 ? "nothing is left of them" : `they stand at ${left} of ${full2} months`;
     const regrow = DEFENCE.wear.regrow;
     const pace2 = regrow <= 0 ? "do no digging" : regrow >= 1 ? "dig as usual" : regrow === 0.5 ? "dig at half pace" : `get ${Math.round(regrow * 100)}% of their digging done`;
     return r.defNat === s.human ? ` The line held, but its works are worn: the attack took ${took} off them, and ${now}. Your troops there ${pace2} this month. A quiet month builds the works up again.` : ` Thrown back, but not for nothing: the attack took ${took} off the defenders' works, and ${now}. The defenders ${pace2} this month, so the next blow meets less. Guns in the attack wear works down faster.`;
@@ -131785,7 +132429,8 @@
     const moved = report ? s.corps.filter((c) => !c.dead && (c.nat === s.human || !!s.human && c.joint === s.human) && c.reg === to && before.get(c.id) !== to).map((c) => ({ id: c.id, path: [to] })) : [];
     const siege = !!report?.siege;
     const paid = report?.paid && !report.yielded ? { text: report.paid.att, sign: report.paid.sign ?? "" } : null;
-    return { report: namedReport(s, report && siege ? { ...report, taken: false } : report), siege, note: report ? battleNote(s, report) : "", price: report ? priceLine(s, report) : "", paid, moved, view: view2() };
+    const note4 = report ? battleNote(s, report) : whyNotAttackWith(s, corpsById(s, ids2), s.regions[to]) ?? "The attack cannot be made.";
+    return { report: namedReport(s, report && siege ? { ...report, taken: false } : report), siege, note: note4, price: report ? priceLine(s, report) : "", paid, moved, view: view2() };
   }
   var monthBook = null;
   var lastCard = null;
@@ -132939,7 +133584,18 @@ ${next.text}` : ""}` : next ? next.also : "";
     const s = game();
     const [k, d] = String(kind).split(":");
     const b = d !== void 0 && ownCorpsOn(s) && humanUp(s) ? orderSizedCorps(s, s.human, k, region, Number(d)) : orderBuildCorps(s, k, region);
-    return { ok: !!b, name: b?.name ?? "", due: b ? turnToDate(b.eta).label : "", view: view2() };
+    return { ok: !!b, name: b?.name ?? "", due: b ? turnToDate(b.eta).label : "", why: b ? "" : whyNotRaise(s, k, region), view: view2() };
+  }
+  function whyNotRaise(s, kind, region) {
+    const me = s.human;
+    if (!me || !humanUp(s) || onEve(s)) return "It is not your month.";
+    const o = arsenalOffers(s, region).find((x) => x.key === `corps:${kind}`);
+    if (!o) return "That kind of corps cannot be raised.";
+    if (o.poor && shown(o.cost) > inHand(s.nations[me].pp)) return shortWords(o.cost, s.nations[me].pp, netOnce(s, me));
+    if (o.why) return o.why;
+    const here = s.regions[region];
+    if (o.at !== region) return `${here ? here.name : "That province"} cannot raise it.${o.at >= 0 ? ` It can form up at ${s.regions[o.at].name}.` : ""}`;
+    return "It cannot be raised there now.";
   }
   function fortify(region) {
     const s = game();
@@ -132993,9 +133649,14 @@ ${next.text}` : ""}` : next ? next.also : "";
   function declare(on2) {
     const s = game();
     const h0 = s.headlines.length;
-    const ok2 = humanUp(s) && orderDeclare(s, on2);
-    const note4 = s.headlines.slice(h0).filter((h) => !!h.head).map((h) => `${h.head}. ${h.text}`).join(" ");
-    return { ok: ok2, note: note4, view: view2() };
+    const why = whyNotDeclare(s, on2);
+    const before = new Set(s.human ? s.nations[s.human].atWar : []);
+    const ok2 = !why && humanUp(s) && orderDeclare(s, on2);
+    if (!ok2) return { ok: ok2, note: why ?? "", view: view2() };
+    const said = s.headlines.slice(h0).filter((h) => !!h.head).map((h) => `${h.head}. ${h.text}`);
+    const joined3 = s.nations[s.human].atWar.filter((n) => n !== on2 && !before.has(n) && s.nations[n]);
+    if (joined3.length) said.push(`${upFirst7(listOf8(joined3.map((n) => theName2(s, n))))} ${joined3.length === 1 ? "goes" : "go"} to war with you at once beside ${theName2(s, on2)}.`);
+    return { ok: ok2, note: said.join(" "), view: view2() };
   }
   var theName2 = (s, id) => {
     const nm = s.nations[id]?.name ?? id;
@@ -133011,7 +133672,10 @@ ${next.text}` : ""}` : next ? next.also : "";
     const s = game();
     const f = previewDeclare(s, on2);
     const n = s.nations[on2];
-    if (!f || !n || !s.human) return { ok: false, name: "", lead: "", friends: "", lines: [] };
+    if (!f || !n || !s.human) {
+      const why = whyNotDeclare(s, on2) ?? "";
+      return { ok: false, name: n ? theName2(s, on2) : "", lead: why, friends: "", lines: why ? [why] : [] };
+    }
     const mine5 = bloc(s.nations[s.human]);
     const blocOf = (b) => b === "axis" ? "the Axis" : "the Allies";
     const The3 = upFirst7(theName2(s, on2));
@@ -133023,6 +133687,10 @@ ${next.text}` : ""}` : next ? next.also : "";
     if (f.league.length) lines2.push(`The League stands by it. ${The3} belongs to ${LEAGUE.name}, and war on one member is war on all: ${listOf8(f.league.map((x) => theName2(s, x)))} ${f.league.length === 1 ? "goes" : "go"} to war with you the same day, with ${divsOf(f.league.reduce((sum3, id) => sum3 + fieldArmy(s, id), 0))} between them.`);
     const patron = f.patronSays;
     if (patron) lines2.push(`${patron[0]} ${patron[1]}`);
+    {
+      const pat = rousedWarLine(s, s.human, on2);
+      if (pat) lines2.push(pat);
+    }
     if (f.trade) lines2.push(`Its trade ends. ${The3} trades with you today, worth ${trade} a month to your treasury.`);
     if (f.sneak > 1) lines2.push(`Surprise. It is at peace and not expecting you: this month your attacks on its ground are ${Math.round((f.sneak - 1) * 100)}% stronger. Next month the bonus is gone.`);
     else if (f.ready === "war") lines2.push("No surprise: it is already at war with your side and its army is ready.");
@@ -134310,7 +134978,7 @@ ${standing6}`,
     const num9 = (n) => Math.round(n).toLocaleString("en-US");
     const count4 = (n, one2, many) => `${num9(n)} ${n === 1 ? one2 : many}`;
     const mine5 = s.corps.filter((c) => !c.dead && c.nat === me.id);
-    const places = new Set(mine5.filter((c) => c.kind !== "fort").map((c) => c.reg)).size;
+    const places = new Set(mine5.map((c) => c.reg)).size;
     const divs = mine5.reduce((n, c) => n + c.divs, 0);
     const ships = s.fleets.filter((f) => f.nat === me.id).reduce((n, f) => n + f.ships.bb + f.ships.cv + f.ships.ca + f.ships.dd + f.ships.ss, 0);
     const planes3 = s.airFleets.filter((f) => f.nat === me.id).reduce((n, f) => n + f.ftr + f.bmr, 0);
@@ -134376,7 +135044,8 @@ ${standing6}`,
         zoom: 0.5,
         turn: 10,
         title: "YOUR ALLIES",
-        text: `${cap1(listOf8(friends.slice(0, 4).map((n) => theName2(s, n.id))))} ${friends.length === 1 ? "stands" : "stand"} with you${friends.length > 4 ? `, and ${friends.length - 4} more` : ""}. ${cap1(theName2(s, first2.id))} is the strongest of them, with ${count4(fieldArmy(s, first2.id), "division", "divisions")}.`
+        text: `${cap1(listOf8(friends.slice(0, 4).map((n) => theName2(s, n.id))))} ${friends.length === 1 ? "stands" : "stand"} with you${friends.length > 4 ? `, and ${friends.length - 4} more` : ""}${friends.length === 1 ? `, with ${count4(fieldArmy(s, first2.id), "division", "divisions")}.` : `. ${cap1(theName2(s, first2.id))} is the strongest of them, with ${count4(fieldArmy(s, first2.id), "division", "divisions")}.`}`
+        // (one ally: no "strongest of them", the playtest's finding 12)
       });
     } else if (foes.length) {
       cards.push({ region: cap17, zoom: 0.62, turn: 0, title: "YOU STAND ALONE", text: "No country fights beside you. DIPLOMACY shows where every neutral stands, and which of them might be won over." });
@@ -136357,6 +137026,12 @@ ${standing6}`,
       note4 = seekOnceOn(s) ? "One battle sought a month is on: a fleet that attacked, by your order or at a month's end, seeks no other battle that month. It can still be attacked." : "One battle sought a month is off: a fleet at sea can seek battle again in its allies' months.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
+    if (part[0] === "rousedrule") {
+      setRoused(s, part[1] === "on");
+      ok2 = true;
+      note4 = rousedSet(s) ? "America's patience is on: America enters the war when its patience is used up, not on a date. Conquests by the Axis and Japan and American ships sunk wear it away; war made on America by the Axis ends it at once. The foreign office shows how it stands. At the history dial's stops By the book and Close to history America still enters in December 1941." : "America's patience is off: America enters the war in December 1941, as it did.";
+      return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
+    }
     if (part[0] === "carrierstrikerule") {
       setCarrierStrike(s, part[1] === "on");
       ok2 = true;
@@ -136374,7 +137049,7 @@ ${standing6}`,
       const name = s.fleets.find((x) => x.id === id)?.name ?? "The fleet";
       const done = orderCarrierStrikeFleet(s, id, r);
       ok2 = !!done;
-      note4 = done ? `The ${name} sails ${seaWhere(s.seas[done.zone]?.name ?? "sea")}, and its aircraft will strike ${s.regions[r]?.name ?? "the harbour"} with this month's air war.` : strikeHarbours(s, id, () => true).find((h) => h.region === r)?.why ?? "It cannot strike that harbour now.";
+      note4 = done ? `The ${name} sails ${seaWhere(s.seas[done.zone]?.name ?? "sea")}, and its aircraft will strike ${s.regions[r]?.name ?? "the harbour"} with this month's air war.` : strikeHarbours(s, id, () => true).find((h) => h.region === r)?.why ?? whyNotCarrierStrike(s, id, r) ?? "It cannot strike that harbour now.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: `fleet:${part[1]}`, view: view2() };
     }
     if (part[0] === "fleetbookbase") {
@@ -137175,7 +137850,8 @@ ${standing6}`,
     const book3 = (bk, word3) => {
       const months4 = Number.isFinite(bk.months) ? Math.max(0, Math.floor(bk.months)) : -1;
       const lines2 = [
-        `${word3}: ${amount(bk.stock)} in the depots, which hold ${amount(bk.cap)}.`,
+        // (The depots hold some months of the month's use, so their size moves with it: the Japan playtest's finding 14.)
+        `${word3}: ${amount(bk.stock)} in the depots, which hold ${amount(bk.cap)} at this month's rate of use.`,
         `Comes in each month: ${amount(bk.made)}.`,
         ...bk.income.filter((l) => Math.abs(l.amount) >= 0.05).map((l) => `   ${l.label}: ${amount(l.amount)}${l.note ? ` (${l.note})` : ""}`),
         // (A sea lane whose shipping the game does not count says so, in the stores page's own words: resources.ts NOT_COUNTED.)
@@ -137221,12 +137897,17 @@ ${standing6}`,
       nat: n.id,
       name: n.name,
       alive: n.alive,
-      divs: n.alive ? fieldArmy(s, n.id) : 0,
+      divs: n.alive ? Math.round(fieldArmy(s, n.id) * 10) / 10 : 0,
+      // (to a tenth: the playtest's finding 15)
       will: n.alive ? Math.max(0, Math.min(1, 1 - collapseScore(s, n.id) / n.resilience)) : 0,
       side: n.id === me.id ? "own" : atWar(s, me.id, n.id) ? "enemy" : allied(s, me.id, n.id) ? "ally" : "other",
       // (Ruling 201, point 4: a fallen great power's own card closes with the line that the war goes on, while it does.)
       note: n.alive ? `At war with ${listOf8(n.atWar.map((x) => theName2(s, x)))}` : `Fell in ${turnToDate(n.fellOn.turn).label}: asked ${theName2(s, n.fellOn.to)} for terms${((on2) => on2 ? `. ${on2.news}` : "")(warGoesOn(s, n.id))}`,
+      // ('war' is whether war can be declared on it, as the 3D reads it; 'atWar' and 'canDeclare' say each plainly: the
+      // Japan playtest's finding 15.)
       war: can2.has(n.id),
+      canDeclare: can2.has(n.id),
+      atWar: atWar(s, me.id, n.id),
       // (Version 65) Its general staff as the player knows it: its character, what it is doing in a sentence, and
       // whether a main effort of its is aimed at the player or his allies, with the place it is aimed at.
       staff: (() => {
@@ -137306,6 +137987,7 @@ ${standing6}`,
       inviteCost: LEAGUE.invite.cost
     };
     const worth3 = shown(DIPLOMACY.tradeIncome).toLocaleString("en-US");
+    const patience2 = rousedView(s);
     return {
       nation: me.name,
       date: turnToDate(s.turn).label,
@@ -137318,7 +138000,11 @@ ${standing6}`,
       cost: DIPLOMACY.court.cost,
       // (Ruling 201, point 4: at the head of the Powers tab, while a great power has fallen and the war is not decided,
       // the line that names the powers still at war. Only on the whole-world chart; `undecided` carries it alone.)
-      wind: ((on2) => on2 ? `${on2.line} ${wind}` : wind)(warGoesOn(s)),
+      wind: ((on2) => on2 ? `${on2.line} ${wind}` : wind)(warGoesOn(s)) + (patience2 ? ` ${patience2.short}` : ""),
+      // (Release 2, roused.ts) America's patience, for every player: how much is used up, how fast it wears and by whose
+      // doing, the ships sunk and the marks ahead; `lines` is the whole of it in plain sentences. Null with its switch off,
+      // at a stop that keeps the book, and once America stands in an alliance.
+      roused: patience2,
       undecided: warGoesOn(s)?.line ?? "",
       help: mine5 === "league" ? "The League courts nobody: it wins members by invitation, and only those who feel the danger say yes." : mine5 ? `Courting a neutral costs ${DIPLOMACY.court.cost} political capital and pulls it toward ${side5}. A country that leans your way trades with you${DIPLOMACY.majors.includes(me.id) ? `, worth ${worth3} a month to your treasury` : ""}; one that is fully won over joins your side.` : "Your country belongs to neither bloc, so it has nobody to win the neutrals over to.",
       powers,
@@ -138431,6 +139117,9 @@ ${standing6}`,
     dummyrule: (s) => setDummyRule(s, true),
     armsrule: (s) => setArmsRule(s, true),
     swaprule: (s) => setSwapRule(s, true),
+    // (Release 2, roused.ts: America's patience, Brian's choice of 15 December 2026; switched in any month, so an older
+    // war takes it too, beginning with the patience its present map would have used up: roused.json 'late'.)
+    rousedrule: (s) => setRoused(s, true),
     // (Release 2, bargains.ts: a neutral's war sales, Brian's yes of 22 November 2026; switched in any month, so an older
     // war takes it too, from the month it is switched. Brian, 8 December 2026, as Sweden: "couldnt build any units": the
     // ore Sweden sells to the countries at war pays for its army, as it did.)
