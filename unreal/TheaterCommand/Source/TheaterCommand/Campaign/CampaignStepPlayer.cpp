@@ -1120,6 +1120,15 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else if (Key == TEXT("t")) { Player.ToggleDayNight(); }
 		else if (Key == TEXT("r")) { Player.OpenReports(); }
 		else if (Key == TEXT("y")) { Player.ToggleWealth(); } // (release 2: the map views on the Y key, timed for the secret map's budget)
+		else if (Key == TEXT("e") || Key == TEXT("q"))
+		{
+			// (release 2, screen pieces: turns the view an eighth of the way round, E to the right and Q to the left,
+			// so a picture can show the compass; the hand on the keys is not pressed, the eye is turned as a held key would)
+			if (ACampaignCameraPawn* Turned = Cast<ACampaignCameraPawn>(Player.GetPawn()))
+			{
+				Turned->RotateBy(Key == TEXT("e") ? 45.0f : -45.0f);
+			}
+		}
 		else
 		{
 			bMissing = true;
