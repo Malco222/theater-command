@@ -5,7 +5,8 @@
 // dominions and the Dutch who follow Britain against Japan, the day of the war and month by month; the League's
 // members; a mother country standing by her dominion; a guarantee kept; a patron answering for its client state;
 // history's events; a freed country's old wars and its liberator's; a war owed after a great power's fall; a spy
-// caught at a great power's plans; and America's patience used up. Then the truce in real months of play, its end
+// caught at a great power's plans; the Soviet staff's turn east after Germany is beaten; a claim marched for; and
+// America's patience used up. Then the truce in real months of play, its end
 // told when it has run, and the one thing that ends it early: the player's own declaration of war, on the country
 // or on a client state tied to it.
 import { vi } from 'vitest';
@@ -13,10 +14,12 @@ vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { beforeAll, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readdirSync, readFileSync } from 'node:fs';
+import { claimsMonth, readable } from '../src/campaign/claims';
 import { closeDiplomacy, fireEvent, monthlyDiplomacy } from '../src/campaign/diplomacy';
 import { clientMonth } from '../src/campaign/far';
 import { finishMonthOpen } from '../src/campaign/finish';
 import { atWar, bloc, capitulate, capture, createGame, declareWar, removeCorps, setWar, standsBy } from '../src/campaign/game';
+import { HISTORY, setStop } from '../src/campaign/history';
 import { INTEL, intelTick } from '../src/campaign/intel';
 import { liberate, rejoinWars } from '../src/campaign/liberation';
 import { CLASSES } from '../src/campaign/navy';
@@ -263,6 +266,59 @@ describe('the truce stands against every road to war', () => {
       expect(atWar(held, 'JAP', 'ESP')).toBe(false);
       expect(said(held, /declares war/)).toBe(0);
     } finally { INTEL.missions.bbPlans.caught = was.caught; INTEL.caught.war = was.war; }
+  });
+
+  it('the Soviet staff\'s turn east, three months after Germany is beaten', () => {
+    const { held, free } = both(japan, 'JAP', 'SOV', true);
+    for (const g of [held, free]) {
+      // Japan is at war with America, Germany was beaten three months ago, and the Soviet Union fights neither of Japan's enemies.
+      setWar(g, 'JAP', 'USA');
+      setWar(g, 'GER', 'UK');
+      capitulate(g, 'GER', 'UK');
+      expect(g.nations.GER.alive).toBe(false);
+      g.turn += 3;
+      expect(atWar(g, 'SOV', 'JAP')).toBe(false);
+      pacificOpening(g);
+    }
+    expect(atWar(free, 'SOV', 'JAP')).toBe(true);
+    expect(said(free, /turns east and declares war on Japan/)).toBe(1);
+    // With the truce standing there is no war, and no news of one.
+    expect(truceBars(held, 'SOV', 'JAP')).toBe(true);
+    expect(atWar(held, 'SOV', 'JAP')).toBe(false);
+    expect(said(held, /turns east/)).toBe(0);
+  });
+
+  it('a claim marched for: Greece\'s on Italy (no claim names Japan today, so this truce is written by hand)', () => {
+    const a = HISTORY.ambitions.find((x) => x.id === 'epirus')!;
+    expect([a.nat, a.on]).toEqual(['GRE', 'ITA']);
+    // (Which claims are alive in a war is dealt from its seed: the first war in which this one is, at the fourth stop.)
+    let text = '';
+    for (let seed = 1; seed < 60 && !text; seed++) {
+      const g = startOpen(createGame(seed, 'JAP'));
+      expect(setStop(g, 4, true)).toBe(true);
+      setParley(g, true);
+      if (readable(g, a)) text = saveGame(g);
+    }
+    expect(text, 'a war with the claim alive').not.toBe('');
+    const { held, free } = both(text, 'GRE', 'ITA', true);
+    // Italy at war with Britain and its army gone from Albania: the claim is pressed, and then marched for.
+    for (const g of [held, free]) {
+      setWar(g, 'ITA', 'UK');
+      for (const c of g.corps.filter((x) => x.nat === 'ITA' && g.regions[x.reg].name === 'Albania')) removeCorps(g, c);
+    }
+    let months = 0;
+    for (; months < 30 && !atWar(free, 'GRE', 'ITA'); months++) { free.turn++; claimsMonth(free); }
+    expect(atWar(free, 'GRE', 'ITA')).toBe(true);
+    expect(said(free, /Greece marches for Northern Epirus/)).toBe(1);
+    // The same months with the truce standing (kept standing: it is the road that is read here, not the truce's length).
+    for (let k = 0; k < months + 6; k++) { held.turn++; truce(held, 'GRE', 'ITA'); claimsMonth(held); }
+    expect(said(held, /Greece presses its claim/)).toBe(1);
+    expect(atWar(held, 'GRE', 'ITA')).toBe(false);
+    expect(said(held, /marches for/)).toBe(0);
+    expect(held.flags[`amb:go:${a.id}`]).toBeUndefined();
+    // (Nor has it taken a side: it stands where it stood.)
+    expect(held.nations.GRE.align).toBe(loadGame(text)!.nations.GRE.align);
+    expect(free.nations.GRE.align).toBe('allies_cobelligerent');
   });
 
   it('America\'s patience used up: it joins the Allies and is at war with the Axis, and not with Japan', () => {
