@@ -25,8 +25,8 @@ press	RAISE
 close
 # 007: Esc: nothing open, the bare map; END THE MONTH dark (armies wait)
 close
-# 008: Enter: NO card. The END THE MONTH pill reads ENTER AGAIN, and under it "to end · N armies without orders · TAB to
-# see them" (folded on two lines inside the pill, the ENTER cap gone); the map unchanged, no grey over it, nothing in
+# 008: Enter: NO card. The END THE MONTH pill reads "N ARMIES WAIT", and under it "without orders. ENTER again ends the month, TAB shows them."
+# (folded inside the pill, the ENTER cap gone); the map unchanged, no grey over it, nothing in
 # hand. (A soft click is heard.)
 key	enter
 # 009: Enter again (well past the nudge's half-second guard): the month ends. The new month: one brass plate at the top

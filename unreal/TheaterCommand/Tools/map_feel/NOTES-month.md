@@ -87,7 +87,7 @@ PC = Source/TheaterCommand/Campaign/CampaignPlayerController.cpp, PCH = its .h, 
 - Tab: `NextArmy` PC:7449-7452 clears the nudge (it then goes to the first army that waits, as AnswerEndAsk(true) did);
   `TabKey` PC:5393-5395 starts the key guard (`KeyShutAt`) as it does for the card, so Tab then a hurried Enter does
   not end the month.
-- The pill, HUD:15000-15046: the big line reads ENTER AGAIN; the small line "to end · 3 armies without orders · TAB to see
+- The pill, HUD:15000-15046: the big line reads "3 ARMIES WAIT" (or "1 ARMY WAITS"); the small line "without orders. ENTER again ends the month, TAB shows
   them" folds at 172 inside the 246-wide pill (the ENTER key cap steps aside). The pill grows a line taller for the 6 s.
 - **Decision:** the brief's single line "3 ARMIES WITHOUT ORDERS · ENTER AGAIN TO END · TAB TO SEE THEM" cannot fit the
   246-point pill at Serif 14 / Typed 9, so it is split across the pill's two lines.
@@ -120,7 +120,7 @@ PC = Source/TheaterCommand/Campaign/CampaignPlayerController.cpp, PCH = its .h, 
 ## What each picture must show (month.steps.txt)
 Run: `-TheaterShots=<folder> -TheaterSteps=Tools/map_feel/month.steps.txt -TheaterMonthNudge -TheaterSubScene=all`
 with the ship list (or `-TheaterSmoothMonth`), at 1441 by 878.
-- 008: no question card; the pill reads ENTER AGAIN over "to end · N armies without orders · TAB to see them", no ENTER
+- 008: no question card; the pill reads "N ARMIES WAIT" over "without orders. ENTER again ends the month, TAB shows them.", no ENTER
   cap, no grey over the map.
 - 009: one plate, heading "<MONTH YEAR> · READY FOR ORDERS", unit lines, SHOW ME · G; no separate "Your orders." line
   (in a month with no units: the month's line as before; 016 and 018 give more months a chance).

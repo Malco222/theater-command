@@ -161,7 +161,7 @@ namespace BattleStudio
 					Ink(Rings[R], static_cast<uint64_t>(R + 1) * 1000ull + static_cast<uint64_t>(S)));
 			}
 		}
-		auto At = [First, Sides](int32 R, int32 S) { return First + R * Sides + (S % Sides); };
+		auto At = [First](int32 R, int32 S) { return First + R * Sides + (S % Sides); };
 		for (int32 S = 0; S < Sides; ++S)
 		{
 			Built.Face(Middle, At(0, S), At(0, S + 1), FVector::UpVector);
@@ -233,7 +233,7 @@ namespace BattleStudio
 				M.Add(In * At.X + Across * Side + FVector(0.0, 0.0, At.Y), FVector::UpVector, Colour);
 			}
 		}
-		auto Corner = [First, Columns](int32 P, int32 C) { return First + P * (Columns + 1) + C; };
+		auto Corner = [First](int32 P, int32 C) { return First + P * (Columns + 1) + C; };
 		for (int32 P = 0; P + 1 < Profile.Num(); ++P)
 		{
 			// (the side seen: up off the floor, toward the cameras off the wall)
@@ -868,6 +868,14 @@ void ACampaignMapActor::RetakePortrait(const FString& Model)
 		double Radius = 100.0;
 		if (Picture && PortraitMesh && PortraitCamera && StageModel(Model, PortraitMesh, Radius))
 		{
+			// (the proofreader, 16 December 2026: a kept picture is cleared to what stands behind the figure now, as
+			// GetPortrait clears a new one: his sky with the switch on, the studio's black with it turned off again)
+			const FLinearColor Clear = PortraitBackdrop && PortraitBackdrop->IsVisible() ? BattleBackdropColour() : FLinearColor(0.03f, 0.028f, 0.024f, 1.0f);
+			if (!Picture->ClearColor.Equals(Clear))
+			{
+				Picture->ClearColor = Clear;
+				Picture->UpdateResourceImmediate(true);
+			}
 			ShootPortrait(Model, bLarge, Radius, Picture);
 		}
 	}

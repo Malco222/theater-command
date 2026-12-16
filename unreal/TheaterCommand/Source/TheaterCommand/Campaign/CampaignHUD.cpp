@@ -15295,7 +15295,9 @@ namespace
 											// clunky") While the nudge stands, the pill says what a second press does.
 											if (Controller.IsValid() && !Controller->IsWatching() && Controller->IsEndNudged())
 											{
-												return FText::FromString(TEXT("ENTER AGAIN"));
+												// (the reason first, in the pill's own capitals: "3 ARMIES WAIT"; what a second press does is the line under it)
+												const int32 Waiting = Controller->GetEndNudgeCount();
+												return FText::FromString(Waiting == 1 ? FString(TEXT("1 ARMY WAITS")) : FString::Printf(TEXT("%d ARMIES WAIT"), Waiting));
 											}
 											// ---- (end release 2)
 											return FText::FromString(Controller.IsValid() && Controller->IsWatching() ? TEXT("SKIP") : TEXT("END THE MONTH"));
@@ -15320,8 +15322,7 @@ namespace
 												if (Controller.IsValid() && Controller->IsEndNudged())
 												{
 													const int32 Idle = Controller->GetEndNudgeCount();
-													return FText::FromString(FString::Printf(TEXT("to end  \u00B7  %d %s without orders  \u00B7  TAB to see %s"),
-														Idle, Idle == 1 ? TEXT("army") : TEXT("armies"), Idle == 1 ? TEXT("it") : TEXT("them")));
+													return FText::FromString(FString::Printf(TEXT("without orders. ENTER again ends the month, TAB shows %s."), Idle == 1 ? TEXT("it") : TEXT("them")));
 												}
 												// ---- (end release 2)
 												return FText::FromString(bDark ? TEXT("at any time") : TEXT("ready"));

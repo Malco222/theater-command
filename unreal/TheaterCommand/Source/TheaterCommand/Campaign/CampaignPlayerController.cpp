@@ -2911,7 +2911,7 @@ FCardFix ACampaignPlayerController::CardFixFor(const FString& Key, int32 Here, c
 	// No town has them yet: a factory works where one can still go up, the town with the most factories first.
 	if (CardWhyWorks != INDEX_NONE && CardWhyWorksMonths > 0)
 	{
-		Fix.Button = FString::Printf(TEXT("BUILD A FACTORY WORKS IN %s · %d MONTHS"), *NameOf(CardWhyWorks).ToUpper(), CardWhyWorksMonths);
+		Fix.Button = FString::Printf(TEXT("BUILD A FACTORY WORKS IN %s  \u00B7  %d %s"), *NameOf(CardWhyWorks).ToUpper(), CardWhyWorksMonths, CardWhyWorksMonths == 1 ? TEXT("MONTH") : TEXT("MONTHS"));
 		Fix.Go = ECardGo::Build;
 		Fix.Region = CardWhyWorks;
 	}
@@ -3043,11 +3043,13 @@ void ACampaignPlayerController::RaiseSeveral(const FString& Action, int32 Count)
 	// month: money, men and the town's industry are the only bounds); the first the rules refuse ends it.
 	const int32 Where = Map->GetSelectedRegion();
 	TArray<FString> Notes;
+	FString Refused; // (the rules' own reason for the first they refuse, said as one press would say it)
 	for (int32 Index = 0; Index < Count; ++Index)
 	{
 		FString Note;
 		if (!Session->OrderInProvince(Action, Where, Note))
 		{
+			Refused = Note;
 			break;
 		}
 		Notes.Add(Note);
@@ -3055,13 +3057,14 @@ void ACampaignPlayerController::RaiseSeveral(const FString& Action, int32 Count)
 	RefreshRegionPanel(Where);
 	if (Notes.Num() == 0)
 	{
-		Notify(TEXT("That cannot be ordered now."), 5.0);
+		Notify(Refused.IsEmpty() ? FString(TEXT("That cannot be ordered now.")) : Refused, 5.0);
 		return;
 	}
 	CampaignSounds::Play(this, TEXT("stamp"), 0.6f);
+	// (the count first; then why the next was refused, in the rules' words, or the last order's own line)
 	Notify(Notes.Num() < Count
-		? FString::Printf(TEXT("Only %d of %d could be ordered. %s"), Notes.Num(), Count, *FString::Join(Notes, TEXT(" ")))
-		: FString::Printf(TEXT("%d ordered, to form side by side. %s"), Notes.Num(), *FString::Join(Notes, TEXT(" "))), 6.0);
+		? FString::Printf(TEXT("Only %d of %d could be ordered. %s"), Notes.Num(), Count, Refused.IsEmpty() ? *Notes.Last() : *Refused)
+		: FString::Printf(TEXT("%d ordered, to form side by side. %s"), Notes.Num(), *Notes.Last()), 7.0);
 }
 
 void ACampaignPlayerController::OrderFromArsenalTimes(const FString& Key, int32 Count)
@@ -17454,7 +17457,7 @@ void ACampaignPlayerController::RefreshRegionPanel(int32 RegionId)
 			}
 			RegionPanel.TileYield = Province.YieldTotal;
 			RegionPanel.Industry = Province.Industry; // (release 2, tc.UI.CardWhy)
-			RegionPanel.Prize =FText::FromString(Province.PrizeLine);
+			RegionPanel.Prize = FText::FromString(Province.PrizeLine);
 			RegionPanel.PrizeTip = FText::FromString(FString::Join(Province.PrizeItems, TEXT("\n")));
 			RegionPanel.bPrizeToTake = Province.PrizeKind == TEXT("taken") || Province.PrizeKind == TEXT("restored");
 			RegionPanel.LeftWorksTitle = FText::FromString(Province.LeftWorksTitle);
