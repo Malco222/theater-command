@@ -1065,6 +1065,7 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else if (Page == TEXT("staff")) { Player.OpenStaff(); }
 		else if (Page == TEXT("ledger")) { Player.OpenLedger(); }
 		else if (Page == TEXT("buildboard")) { Player.OpenBuildBoard(INDEX_NONE); } // (release 2, tc.UI.Boards: the top bar's BUILD, the capital's board)
+		else if (Page == TEXT("builddoor")) { Player.OpenBuildDoor(); } // (release 2, tc.UI.BuildDoor: the top bar's one BUILD door, whose button carries no words)
 		else if (Page.StartsWith(TEXT("buildboard ")))
 		{
 			// "buildboard Nancy": that town's BUILD board, for a town past the strip's first nine chips (release 2, 10
@@ -1129,6 +1130,13 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else if (Key == TEXT("space")) { Player.PressSpace(); }
 		else if (Key == TEXT("t")) { Player.ToggleDayNight(); }
 		else if (Key == TEXT("r")) { Player.OpenReports(); }
+		else if (Key == TEXT("1"))
+		{
+			// (release 2, tc.UI.BuildDoor: the key 1 as its binding gives it, OpenScreen1: the BUILD door with the switch on, else the arsenal)
+			if (ACampaignPlayerController::IsBuildDoorStyle()) { Player.ToggleBuildDoor(); }
+			else if (Player.IsArsenalOpen()) { Player.CloseArsenal(); }
+			else { Player.OpenArsenal(); }
+		}
 		else if (Key == TEXT("y")) { Player.ToggleWealth(); } // (release 2: the map views on the Y key, timed for the secret map's budget)
 		else if (Key == TEXT("e") || Key == TEXT("q"))
 		{

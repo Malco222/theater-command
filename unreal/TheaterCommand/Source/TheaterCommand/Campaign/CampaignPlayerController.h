@@ -1357,6 +1357,24 @@ public:
 	int32 GetCardWhyLit() const { return CardWhyLit; }
 	void SetCardWhyLit(int32 RegionId) { CardWhyLit = RegionId; }
 	// ---- (end release 2)
+	// ---- (release 2, tc.UI.BuildDoor; Brian, 16 December 2026: "i still dont find an easy place to build units?")
+	/**
+	 * (Release 2; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks
+	 * and planes?", and "yes to all" to one BUILD door for troops, planes, ships and buildings in place of today's TROOPS
+	 * and BUILD.) One BUILD door, under tc.UI.BuildDoor (-TheaterBuildDoor for a run; the release 2 ship list's row
+	 * "builddoor" sets it): the top bar's BUILD, and the key 1, open THE HOME FRONT, every town's buildings and every
+	 * corps, wing and ship on one board; the arsenal is a link on its head. It turns IsHomeFrontStyle on with it.
+	 */
+	static bool IsBuildDoorStyle();
+	/** (tc.UI.BuildDoor) The door's press: the board, or the arsenal where the rules give no board (with a warning in the log), so there is always a way to build. */
+	void OpenBuildDoor();
+	/** (tc.UI.BuildDoor) The door and the key 1: open what is shut, shut what the door opened. */
+	void ToggleBuildDoor();
+	/** (tc.UI.BuildDoor, with tc.UI.CardWhy) A RAISE card's line and its fix on the board: the arsenal's own reasoning for that key, raised where the rules raise it. */
+	FCardFix HomeRaiseFix(const FHomeRaise& Offer);
+	/** (tc.UI.BuildDoor, with tc.UI.CardWhy) A RAISE card's press at x2 or x3: the board's own order Count times, stopping at the first the rules refuse, the board laid out once, one notice of how many. */
+	void RaiseFromHomeTimes(const FString& Act, int32 Count);
+	// ---- (end release 2)
 private:
 	// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
 	/** (tc.UI.CardWhy) The arsenal with Here in mind, read once for the view as it stands (Stamp), for where each kind would form. */

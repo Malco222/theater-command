@@ -7250,7 +7250,8 @@ namespace
 									+ SHorizontalBox::Slot().AutoWidth()
 									[
 										SNew(SBox)
-										.Visibility_Lambda([this]() { return ACampaignPlayerController::IsHomeFrontStyle() && Controller.IsValid() && Controller->GetSession() && Controller->GetSession()->GetView().PageIds.Contains(TEXT("home")) ? EVisibility::Visible : EVisibility::Collapsed; })
+										// (release 2, tc.UI.BuildDoor: the BUILD door below opens the board, and this one stays away)
+										.Visibility_Lambda([this]() { return ACampaignPlayerController::IsHomeFrontStyle() && !ACampaignPlayerController::IsBuildDoorStyle() && Controller.IsValid() && Controller->GetSession() && Controller->GetSession()->GetView().PageIds.Contains(TEXT("home")) ? EVisibility::Visible : EVisibility::Collapsed; })
 										[
 											MakeDoor(31, TEXT("HOME FRONT"), TEXT("The home front: every town of yours on one board with what to build in each, the forces you can raise, and everything on order."), [this]() { Controller->OpenHomeFront(); })
 										]
@@ -7263,22 +7264,34 @@ namespace
 										Aimed(TEXT("arsenal"), SNew(SOverlay)
 											+ SOverlay::Slot()
 											[
-												SNew(SBox).Visibility_Lambda([]() { return ACampaignPlayerController::IsBoardsStyle() ? EVisibility::Collapsed : EVisibility::Visible; })
+												SNew(SBox).Visibility_Lambda([]() { return ACampaignPlayerController::IsBoardsStyle() || ACampaignPlayerController::IsBuildDoorStyle() ? EVisibility::Collapsed : EVisibility::Visible; }) // (release 2, tc.UI.BuildDoor: BUILD stands here)
 												[
 													MakeDoor(0, TEXT("ARSENAL"), TEXT("The arsenal: order corps, aircraft, ships, factories and other works. (1)"), [this]() { Controller->OpenArsenal(); })
 												]
 											]
 											+ SOverlay::Slot()
 											[
-												SNew(SBox).Visibility_Lambda([]() { return ACampaignPlayerController::IsBoardsStyle() ? EVisibility::Visible : EVisibility::Collapsed; })
+												SNew(SBox).Visibility_Lambda([]() { return ACampaignPlayerController::IsBoardsStyle() && !ACampaignPlayerController::IsBuildDoorStyle() ? EVisibility::Visible : EVisibility::Collapsed; }) // (release 2, tc.UI.BuildDoor: BUILD stands here)
 												[
 													MakeDoor(18, TEXT("TROOPS"), TEXT("Raise troops: every corps, air group and ship you can order, wherever it can be raised (the arsenal). A town's TROOPS tab shows its own cards. (1)"), [this]() { Controller->OpenArsenal(); })
 												]
 											])
 									]
+									// ---- (release 2, tc.UI.BuildDoor; Brian, 16 December 2026: "i still dont find an easy place to build units?")
+									// One BUILD door where TROOPS and BUILD stood: THE HOME FRONT, every town's buildings and every corps, wing
+									// and ship on one board (the arsenal where the rules give none). The key 1 is its key; a second press puts
+									// it away. (Lesson 10's pointer finds it by the arsenal's name, as it found TROOPS.)
 									+ SHorizontalBox::Slot().AutoWidth()
 									[
-										SNew(SBox).Visibility_Lambda([]() { return ACampaignPlayerController::IsBoardsStyle() ? EVisibility::Visible : EVisibility::Collapsed; })
+										SNew(SBox).Visibility_Lambda([]() { return ACampaignPlayerController::IsBuildDoorStyle() ? EVisibility::Visible : EVisibility::Collapsed; })
+										[
+											Aimed(TEXT("arsenal"), MakeDoor(31, TEXT("BUILD"), TEXT("Build anything: buildings in every town, and every corps, wing and ship you can raise, each saying where it forms and what it needs. (1)"), [this]() { Controller->ToggleBuildDoor(); }))
+										]
+									]
+									// ---- (end release 2)
+									+ SHorizontalBox::Slot().AutoWidth()
+									[
+										SNew(SBox).Visibility_Lambda([]() { return ACampaignPlayerController::IsBoardsStyle() && !ACampaignPlayerController::IsBuildDoorStyle() ? EVisibility::Visible : EVisibility::Collapsed; }) // (release 2, tc.UI.BuildDoor: one BUILD door, above)
 										[
 											MakeDoor(31, TEXT("BUILD"), TEXT("Put up buildings: your capital's BUILD board, every building and works it can take with what each earns a month. Your other towns are a click away on it."), [this]() { Controller->OpenBuildBoard(INDEX_NONE); })
 										]
@@ -8650,6 +8663,19 @@ namespace
 											]
 											// ---- (end release 2)
 										]
+										// ---- (release 2, tc.UI.BuildDoor; Brian, 16 December 2026: "i still dont find an easy place to build units?")
+										// The way back to the BUILD door's board, where the rules give it: the arsenal is its link now, not its door.
+										+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 0.0f, 12.0f, 0.0f)
+										[
+											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(20.0f, 9.0f)).IsFocusable(false)
+											.Visibility_Lambda([this]() { return ACampaignPlayerController::IsBuildDoorStyle() && Controller.IsValid() && Controller->GetSession() && Controller->GetSession()->GetView().PageIds.Contains(TEXT("home")) ? EVisibility::Visible : EVisibility::Collapsed; })
+											.ToolTipText(FText::FromString(TEXT("Back to BUILD: buildings in every town, and every corps, wing and ship on one board.")))
+											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->OpenBuildDoor(); } return FReply::Handled(); })
+											[
+												SNew(STextBlock).Text(FText::FromString(TEXT("BACK TO BUILD"))).Font(Font(TEXT("Bold"), 12, 180)).ColorAndOpacity(BrightBrass)
+											]
+										]
+										// ---- (end release 2)
 										+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top)
 										[
 											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(20.0f, 9.0f)).IsFocusable(false)
@@ -16063,6 +16089,32 @@ namespace
 				];
 		}
 
+		// ---- (release 2, tc.UI.BuildDoor; Brian, 16 December 2026: "i still dont find an easy place to build units?")
+		/** (tc.UI.BuildDoor) What is on order, a click away: the BUILD door's board where the switch is on (its ON ORDER list), else the arsenal as before. The tip is read as the tile is made. */
+		static const TCHAR* OnOrderTip()
+		{
+			return ACampaignPlayerController::IsBuildDoorStyle()
+				? TEXT("Corps, aircraft, ships and works on order, being raised or built. A click opens BUILD, where more is ordered. (1)")
+				: TEXT("Corps, aircraft, ships and works on order, being raised or built. A click opens the ARSENAL, where more is ordered. (1)");
+		}
+
+		void OpenOnOrder()
+		{
+			if (!Controller.IsValid())
+			{
+				return;
+			}
+			if (ACampaignPlayerController::IsBuildDoorStyle())
+			{
+				Controller->OpenBuildDoor();
+			}
+			else
+			{
+				Controller->OpenArsenal();
+			}
+		}
+		// ---- (end release 2)
+
 		/** (Release 2, tc.UI.MonthCard) A tile of the month card: a sign, a figure over its caption, and a button to its room. */
 		TSharedRef<SWidget> McTileButton(int32 Sign, const FText& Caption, TFunction<FText()> Figure, const FText& Tip, TFunction<void()> Do)
 		{
@@ -16362,8 +16414,8 @@ namespace
 									.Visibility_Lambda([this]() { return ScreenFold.bTreasury ? EVisibility::Visible : EVisibility::Collapsed; })
 									[
 										McTileButton(11, FText::FromString(TEXT("ON ORDER")), [this]() { return ScreenFold.CountText[2]; },
-											FText::FromString(TEXT("Corps, aircraft, ships and works on order, being raised or built. A click opens the ARSENAL, where more is ordered. (1)")),
-											[this]() { Controller->OpenArsenal(); })
+											FText::FromString(OnOrderTip()), // (release 2, tc.UI.BuildDoor: BUILD, where the switch is on)
+											[this]() { OpenOnOrder(); })
 									]
 								]
 								+ SHorizontalBox::Slot().FillWidth(1.0f)
@@ -16560,7 +16612,7 @@ namespace
 							]
 							+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 0.0f, 0.0f)
 							[
-								GlanceCell(11, 2, TEXT("on order"), TEXT("Corps, aircraft, ships and works on order, being raised or built. A click opens the ARSENAL, where more is ordered. (1)"), [this]() { Controller->OpenArsenal(); })
+								GlanceCell(11, 2, TEXT("on order"), OnOrderTip(), [this]() { OpenOnOrder(); }) // (release 2, tc.UI.BuildDoor: BUILD, where the switch is on)
 							]
 						]
 					]
@@ -18603,6 +18655,108 @@ namespace
 			return SNew(SBorder).BorderImage(bKept ? &Home.RowKept : &Look.Tile).Padding(FMargin(12.0f, 8.0f, 10.0f, 8.0f))[Whole];
 		}
 
+		// ---- (release 2, tc.UI.BuildDoor; Brian, 16 December 2026: "i still dont find an easy place to build units?")
+		/**
+		 * (Release 2, tc.UI.BuildDoor; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do
+		 * you build tanks and planes?") A RAISE card on the board through the one BUILD door: its name and its price and
+		 * months; where it forms (the town the rules raise it in, as the board's "where" says: "Forms in Stockholm."); the
+		 * arsenal's note. With tc.UI.CardWhy (bWhy) a locked card says what is missing in one plain line, the arsenal's own
+		 * (CardFixFor, no town of the board's in mind, so it is never RAISE IT IN: the card says where it forms), with its GO
+		 * button under it; a corps that can be ordered has x1 x2 x3 under it, its price and its press following the count
+		 * (the board's own order that many times: RaiseFromHomeTimes). bAim marks the first that can be given, for lesson 10.
+		 */
+		TSharedRef<SWidget> HomeRaiseCard(const FHomeRaise& Offer, bool bWhy, bool bBuilders, bool bAim)
+		{
+			const FTownLook& Look = TownLook();
+			const FString HomeKey = FString(TEXT("home|")) + Offer.Key;
+			const bool bTimes = bWhy && Offer.bOk && Offer.Key.StartsWith(TEXT("corps:"));
+			FCardFix Fix;
+			if (bWhy && !Offer.bOk && Controller.IsValid())
+			{
+				Fix = Controller->HomeRaiseFix(Offer);
+			}
+			TSharedRef<SVerticalBox> Words = SNew(SVerticalBox);
+			if (bTimes)
+			{
+				Words->AddSlot().AutoHeight()
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[HomeName(FString(), Offer.Label, FString(), Cream, true)]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.0f, 1.0f, 0.0f, 0.0f)
+					[
+						SNew(STextBlock).Font(Typed(9.5f)).ColorAndOpacity(Muted)
+						.Text_Lambda([this, HomeKey, Cost = Offer.Cost, Months = Offer.Months]()
+						{
+							return FText::FromString(FString::Printf(TEXT("%s  \u00B7  %s"), *Cash(Cost * CardTimes(true, HomeKey)), *HomeMonths(Months)));
+						})
+					]
+				];
+			}
+			else
+			{
+				Words->AddSlot().AutoHeight()[HomeName(FString(), Offer.Label, FString::Printf(TEXT("%s  \u00B7  %s"), *Cash(Offer.Cost), *HomeMonths(Offer.Months)), Offer.bOk ? Cream : Muted, true)];
+			}
+			// Where it forms, unless the note says so already.
+			if (!Offer.Where.IsEmpty() && !Offer.Note.Contains(Offer.Where))
+			{
+				Words->AddSlot().AutoHeight().Padding(0.0f, 1.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(Offer.Group == TEXT("navy") ? FString::Printf(TEXT("Built in %s."), *Offer.Where) : FString::Printf(TEXT("Forms in %s."), *Offer.Where)))
+					.Font(Serif(TEXT("Regular"), 11.0f)).ColorAndOpacity(Offer.bOk ? Cream : Muted).AutoWrapText(true)
+				];
+			}
+			if (bWhy && !Offer.bOk)
+			{
+				if (!Offer.Note.IsEmpty())
+				{
+					Words->AddSlot().AutoHeight().Padding(0.0f, 1.0f, 0.0f, 0.0f)[HomeWords(Offer.Note)];
+				}
+				if (!Fix.Line.IsEmpty())
+				{
+					Words->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(Fix.Line)).Font(Serif(TEXT("Regular"), 11.0f)).ColorAndOpacity(Cream).AutoWrapText(true)
+					];
+				}
+				if (!Fix.Button.IsEmpty())
+				{
+					Words->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 5.0f, 0.0f, 0.0f)[CardGoButton(Fix)];
+				}
+			}
+			else
+			{
+				Words->AddSlot().AutoHeight().Padding(0.0f, 1.0f, 0.0f, 0.0f)[HomeWords(Offer.bOk || Offer.Why.IsEmpty() ? Offer.Note : Offer.Why)];
+			}
+			if (bTimes)
+			{
+				Words->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 4.0f, 0.0f, 0.0f)
+				[
+					SNew(SBox).WidthOverride(220.0f)
+					[
+						CardTimesRow(true, HomeKey, [Cost = Offer.Cost]() { return Cost; }, []() { return true; }, -1, bBuilders)
+					]
+				];
+			}
+			TFunction<void()> Order = [this, Act = Offer.Act, HomeKey, bTimes]()
+			{
+				if (Controller.IsValid())
+				{
+					Controller->RaiseFromHomeTimes(Act, bTimes ? CardTimes(true, HomeKey) : 1);
+				}
+			};
+			TSharedRef<SWidget> Button = HomeOrderButton(TEXT("RAISE"), Offer.bOk, Offer.bOk ? Offer.Note : Offer.Why, Order, true);
+			return SNew(SBorder).BorderImage(&Look.Tile).Padding(FMargin(12.0f, 6.0f, 10.0f, 7.0f))
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[Words]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.0f, 0.0f, 0.0f, 0.0f)
+					[
+						bAim ? Aimed(TEXT("order"), Button) : Button
+					]
+				];
+		}
+		// ---- (end release 2)
+
 		/**
 		 * (Release 2, tc.UI.HomeFront; Brian, 25 November 2026: "lets make the campaign map and playing of that feel less
 		 * choppy and hard to manage. I want the UI and user experience to feel seamless and easy to manage the cities,
@@ -18625,6 +18779,14 @@ namespace
 			const FLinearColor OnBrass(FColor::FromHex(TEXT("1E1608")));
 			auto Go = [this](const FString& Act) -> TFunction<void()> { return [this, Act]() { if (Controller.IsValid()) { Controller->PressPage(Act); } }; };
 			const int32 Filter = Controller->GetHomeFilter(), Unfolded = Controller->GetHomeUnfolded(), Most = Controller->GetHomeRows();
+			// ---- (release 2, tc.UI.BuildDoor, with tc.UI.CardWhy) The board through the one BUILD door, and its RAISE cards that say why.
+			const bool bDoor = ACampaignPlayerController::IsBuildDoorStyle();
+			const bool bCardWhy = bDoor && ACampaignPlayerController::IsCardWhyStyle();
+			if (bCardWhy)
+			{
+				ArsenalCount.Reset(); // (x1 x2 x3 on the board's cards, by "home|" and the key: each begins at one as the board is laid out)
+			}
+			// ---- (end release 2)
 
 			// Where each list stood, to be put back once the board is laid out again: from its head when the board is newly
 			// opened, and the towns from their head when another list of them is asked for.
@@ -18651,10 +18813,16 @@ namespace
 				{
 					HomeHead->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 8.0f, 0.0f)[Head(Button.Label, Button.bOk, Button.Tip, Go(Button.Act))];
 				}
+				// ---- (release 2, tc.UI.BuildDoor; Brian, 16 December 2026: "i still dont find an easy place to build units?")
+				// Through the BUILD door the arsenal is this board's link: what only it orders (the works a province takes, and a
+				// force raised in the province picked) is a press away, and the key 1 is the board's now.
 				HomeHead->AddSlot().AutoWidth()
 				[
-					Head(TEXT("THE ARSENAL"), true, TEXT("The arsenal: every order with its picture, and the works a province can take. (1)"), [this]() { if (Controller.IsValid()) { Controller->OpenArsenal(); } })
+					bDoor
+						? Head(TEXT("ALL FORCES"), true, TEXT("The arsenal: every corps, wing and ship with its picture, raised in the province you have picked, and the works a province can take, such as factories and forts."), [this]() { if (Controller.IsValid()) { Controller->OpenArsenal(); } })
+						: Head(TEXT("THE ARSENAL"), true, TEXT("The arsenal: every order with its picture, and the works a province can take. (1)"), [this]() { if (Controller.IsValid()) { Controller->OpenArsenal(); } })
 				];
+				// ---- (end release 2)
 			}
 
 			// The four tiles.
@@ -18831,7 +18999,7 @@ namespace
 					SNew(SHorizontalBox)
 					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 					[
-						SNew(STextBlock).Text(FText::FromString(TEXT("Your towns, richest first"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream)
+						SNew(STextBlock).Text(FText::FromString(bDoor ? TEXT("Build in your towns, richest first") : TEXT("Your towns, richest first"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream) // (release 2, tc.UI.BuildDoor: the board says BUILD)
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Chip(TEXT("CAN BUILD"), Board.Ready, 0, TEXT("The towns with a plot that can take a building now."))]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)[Chip(TEXT("BUILDING"), Board.Going, 1, TEXT("The towns where something is going up. A town puts up one building at a time."))]
@@ -18844,6 +19012,26 @@ namespace
 
 			// Raising forces: ORDER AGAIN over the list, then what the arsenal offers that is raised, what can be ordered now first.
 			TSharedRef<SVerticalBox> Raise = SNew(SVerticalBox);
+			// ---- (release 2, tc.UI.BuildDoor, with tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to
+			// build units? also how do you build tanks and planes?") Over the list, while tanks or aircraft are locked for him
+			// everywhere, how this country gets them, a line each, as the arsenal's head says it. They scroll with the list.
+			bool bOrderAimed = false;
+			const bool bBuilders = bCardWhy && Controller->GetSession() && Controller->GetSession()->GetView().bBuildersSoldiers;
+			if (bCardWhy)
+			{
+				for (int32 Family = 0; Family < 2; ++Family)
+				{
+					const FString Lead = Controller->CardFamilyLine(Family == 1, INDEX_NONE);
+					if (!Lead.IsEmpty())
+					{
+						Raise->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 7.0f)
+						[
+							SNew(STextBlock).Text(FText::FromString(Lead)).Font(Serif(TEXT("Regular"), 11.5f)).ColorAndOpacity(Cream).AutoWrapText(true)
+						];
+					}
+				}
+			}
+			// ---- (end release 2)
 			static const TCHAR* const Groups[][2] = { { TEXT("army"), TEXT("THE ARMY") }, { TEXT("air"), TEXT("THE AIR FORCE") }, { TEXT("navy"), TEXT("THE NAVY") } };
 			for (const auto& Group : Groups)
 			{
@@ -18863,6 +19051,16 @@ namespace
 							[
 								SNew(STextBlock).Text(FText::FromString(Group[1])).Font(SmallCaps()).ColorAndOpacity(Brass)
 							];
+						}
+						if (bDoor)
+						{
+							// ---- (release 2, tc.UI.BuildDoor) The card through the BUILD door: where it forms, and with CardWhy
+							// its plain line, GO and x1 x2 x3. (Off, the card below, as it was.)
+							const bool bFirstLit = !bOrderAimed && Offer.bOk;
+							bOrderAimed |= bFirstLit;
+							Raise->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)[HomeRaiseCard(Offer, bCardWhy, bBuilders, bFirstLit)];
+							continue;
+							// ---- (end release 2)
 						}
 						Raise->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
 						[
@@ -18952,7 +19150,7 @@ namespace
 			TSharedRef<SWidget> Right = SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 9.0f)
 				[
-					SNew(STextBlock).Text(FText::FromString(TEXT("Raise forces"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream)
+					SNew(STextBlock).Text(FText::FromString(bDoor ? TEXT("Raise corps, wings and ships") : TEXT("Raise forces"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream) // (release 2, tc.UI.BuildDoor)
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)[Again]
 				+ SVerticalBox::Slot().FillHeight(0.6f)
