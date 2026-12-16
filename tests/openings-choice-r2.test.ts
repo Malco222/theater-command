@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { OPENINGS, OPENING_OP, couldPounce, isOpeningOp, openingBoost, openingFor, openingOps, openingTold, openingWatch, openingsOn, pounceRead, setOpenings, tasteOf, tiedRead, type Opening } from '../src/campaign/opening';
-import { atWar, createGame } from '../src/campaign/game';
+import { atWar, createGame, fieldArmy } from '../src/campaign/game';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { decide, fronts, ops, opsOf, probing, prospect, staffPhase, startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, runTurnAI, stepAI } from '../src/campaign/turn';
@@ -205,6 +205,11 @@ describe('at peace', () => {
     expect(couldPounce(g, 'SOV', 'POL')).toBe(false);
     g.flags.hist = 5;
     expect(couldPounce(g, 'SOV', 'POL')).toBe(true);
+    // Alone, it weighs the whole army it would face: a small country does not go for a great power's colony.
+    expect(tiedRead(g, 'BRA', 'FRA').army * (1 - tiedRead(g, 'BRA', 'FRA').tied)).toBeGreaterThan(fieldArmy(g, 'BRA') / OPENINGS.atPeace.alone);
+    expect(couldPounce(g, 'BRA', 'FRA')).toBe(true);
+    g.nations.FRA.lastFight.GER = g.turn;
+    expect(pounceRead(g, 'BRA', 'FRA')).toBeNull();
     // Japan's choices and America's entry are decided elsewhere.
     for (const x of Object.keys(g.nations)) for (const nat of OPENINGS.leave) expect(couldPounce(g, nat, x)).toBe(false);
   });

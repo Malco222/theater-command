@@ -190,7 +190,7 @@ export const OPENINGS = openingsData as unknown as {
   leave: string[];
   taste: { eye: [number, number]; appetite: [number, number]; loyalty: [number, number]; sits: number; keen: [number, number]; prep: number; lean: Record<Character, { eye: number; appetite: number }> };
   atWar: { relief: number; helpFrom: number; floor: number; show: number; effort: boolean; local: boolean; again: number };
-  atPeace: { odds: number; keep: number; helpFrom: number; push: number; boost: number };
+  atPeace: { odds: number; keep: number; helpFrom: number; push: number; boost: number; alone: number };
 };
 
 /** True where countries take their chances: the grand campaign, with the switch on. */
@@ -384,6 +384,12 @@ function reasonOf(g: Game, nat: string, x: string, keeping: boolean): { why: 'ti
 /** The reading behind a chance at peace: why the staff would go, or null where it may not or sees no opening. `keeping`: the army is already coming up. */
 export function pounceRead(g: Game, nat: string, x: string, keeping = false): { why: 'tied' | 'help'; tied: number; with: string | null; friend: string | null } | null {
   if (!couldPounce(g, nat, x) || !(tasteOf(g, nat).keen > 0)) return null;
+  // A country outside both sides goes alone, with nobody's war to cover it: it weighs the whole army it would face
+  // once that army comes free, and not the frontier alone.
+  if (!sideOf(g.nations[nat])) {
+    const r = tiedOf(g, nat, x);
+    if (fieldArmy(g, nat) < OPENINGS.atPeace.alone * r.army * (1 - r.tied)) return null;
+  }
   return reasonOf(g, nat, x, keeping);
 }
 
