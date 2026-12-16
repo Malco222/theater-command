@@ -75,14 +75,15 @@ function play(human: string | null, on = false): { raw: string[]; back: string[]
 interface Base { head: string; seed: number; months: number; ship: string[]; JAP: string[]; none: string[]; noneBack: string[] }
 const base = (): Base => JSON.parse(readFileSync(FIXTURE, 'utf8') as string) as Base;
 
-describe.runIf(WRITE)('the fixture, written on the untouched tree', () => {
+// (Not a test of an ordinary run, and not listed in one: laid only when the fixture is asked for.)
+if (WRITE) describe('the fixture, written on the untouched tree', () => {
   it('writes the fingerprints of the two wars', () => {
     const jap = play('JAP'), none = play(null);
     writeFileSync(FIXTURE, `${JSON.stringify({ head: 'e2a091c9', seed: SEED, months: MONTHS, ship: SHIP, JAP: jap.raw, none: none.raw, noneBack: none.back } satisfies Base, null, 1)}\n`);
   }, 900000);
 });
 
-describe.skipIf(WRITE)('peace by asking, switched off, is the same save every month', () => {
+if (!WRITE) describe('peace by asking, switched off, is the same save every month', () => {
   it('the fixture is there, and is of this war', () => {
     expect(existsSync(FIXTURE)).toBe(true);
     const b = base();
