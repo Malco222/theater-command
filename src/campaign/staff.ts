@@ -296,6 +296,18 @@ const draw = (g: Game, ...key: (string | number)[]): number => hashString(`${g.s
  */
 export const monthly = (g: Game, ...key: (string | number)[]): number => new Rng(hashString(`${g.seed}:${key.join(':')}`)).next();
 
+/**
+ * What Japan's war plans change in a staff's reading (release 2, roads.ts, which sets them as it loads; null and
+ * unread until then, and they answer null wherever that rule does not read): `way`, whom a great choice declares on
+ * in the place of history's list, and `off`, the shores its landings are kept off though it is at war with their
+ * holder (`asGoes`); `press`, how much harder a staff presses its fronts (`temper`).
+ */
+export const roadHooks: {
+  way: ((g: Game, nat: string, op: { id: string }) => string[] | null) | null;
+  off: ((g: Game, nat: string, op: { id: string }) => string[]) | null;
+  press: ((g: Game, nat: string) => { attackAt: number; minOdds: number } | null) | null;
+} = { way: null, off: null, press: null };
+
 /** The character of a staff: how readily it attacks, and when it names a main effort. */
 export type Character = 'bold' | 'cautious' | 'opportunist';
 export interface CharacterRule { label: string; says: string; attackAt: number; minOdds: number; quiet: number; strength: number; local: number }
@@ -331,6 +343,9 @@ export function temper(g: Game, nat: string): Temper {
   const t = { attackAt: 99, persist: 0.85, minOdds: 1.4, ...OPEN.temper._default, ...OPEN.temper[nat] } as Temper;
   // The staff's character (the grand campaign): a bold one goes on a smaller advantage, a cautious one waits for more.
   if (rivalRules(g)) { const C = RIVALS.characters[characterOf(g, nat)]; t.attackAt *= C.attackAt; t.minOdds += C.minOdds; }
+  // (Japan's war plans, roads.ts: on the road west its staff presses its fronts on the mainland harder. Null wherever that rule does not read.)
+  const press = roadHooks.press?.(g, nat);
+  if (press) { t.attackAt *= press.attackAt; t.minOdds += press.minOdds; }
   const mood = 1 + OPEN.mood * moodMul(g) * (2 * draw(g, nat, 'mood') - 1);
   // The level of the campaign steadies or stiffens the nerve of the player's rivals: at the fair level, neither.
   const lv = nerveOf(g, nat);
@@ -1779,15 +1794,20 @@ function cond(g: Game, nat: string, c: string, real: Front[]): boolean {
 
 /**
  * A great choice as it goes in this war. Where its enemies are those that stand in the way rather than history's list
- * (pacific.ts inTheWay: the strike south at stops 3 to 5), it declares on them, and its strikes and landings are cut
+ * (pacific.ts inTheWay: the strike south at stops 3 to 5; or the enemies of the road Japan has taken, roads.ts, where
+ * Japan's war plans are switched on), it declares on them, and its strikes and landings are cut
  * to ground held by countries it is at war with or declares on (`declaring`, this month's declarations; left out, all
  * those in the way). Every other choice, and this one at stops 1 and 2, goes exactly as written.
  */
 export function asGoes(g: Game, nat: string, op: Op, declaring?: string[]): Op {
-  const way = inTheWay(g, nat, op);
+  // (Japan's war plans, roads.ts: in a war whose Japan has taken a road, the road's own enemies. Null wherever that rule does not read.)
+  const road = roadHooks.way?.(g, nat, op) ?? null;
+  const way = road ?? inTheWay(g, nat, op);
   if (!way) return op;
   const now = declaring ?? way;
-  const foe = (nm: string): boolean => { const r = g.byName[nm]; return !!r && (atWar(g, nat, r.ctrl) || now.includes(r.ctrl)); };
+  // (A road may keep the plan's landings off some of its shores, at war with their holder or not: roads.json 'off'.)
+  const off = road ? roadHooks.off?.(g, nat, op) ?? [] : [];
+  const foe = (nm: string): boolean => { const r = g.byName[nm]; return !!r && !off.includes(nm) && (atWar(g, nat, r.ctrl) || now.includes(r.ctrl)); };
   const strikes = op.strikes?.filter((s) => foe(s.harbour)), landings = op.landings?.filter((L) => L.to.some(foe));
   return { ...op, declare: way, strikes: strikes?.length ? strikes : undefined, landings: landings?.length ? landings : undefined };
 }

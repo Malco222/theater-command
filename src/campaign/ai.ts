@@ -22,6 +22,7 @@ import { NAVY, canSailTo, closedTo, crossingRisk, fleetsOf, holdTo, keptByHand, 
 import { shoreAI } from './fleets';
 import { plannedStrike } from './carriers';
 import { readinessMonth } from './readiness';
+import { roadsBlowDay, roadsMonth, roadsTold } from './roads';
 import { shoreOpen, stopOf, stormHeldBy, unitsFree } from './history';
 import { RIVALS, afterDeclaring, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, isOpen, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, builtUp, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
 import { STRENGTH, followUp } from './ashore';
@@ -1061,7 +1062,8 @@ function mainCampaign(g: Game, nat: string): void {
   if (open) rearMonth(g, nat);
   if (open) { const plans = plansKeep(g, nat); garrisonMonth(g, nat, (c) => plans.has(c.name)); }
   // (The far side: where no book dates Japan's strike south, the readiness test names its month before the great choices are read. readiness.ts.)
-  if (open) readinessMonth(g, nat);
+  // (Japan's war plans, roads.ts: where that rule reads, its own month weighs the staff's roads in the place of the one test. False everywhere else.)
+  if (open && !roadsMonth(g, nat)) readinessMonth(g, nat);
   if (open) decide(g, nat, (r) => aside(g, r, nat));
   // (The fronts of a plan taken from the record, where no book dates its rows: whose each row is this month, read
   // once the month's great choices are made. planfronts.ts, rider b633 to ruling 234. None with the far side off.)
@@ -1080,6 +1082,8 @@ function mainCampaign(g: Game, nat: string): void {
     }
     if (go) for (const e of ph.declare) declareWar(g, nat, e);
     if (open) afterDeclaring(g, nat);
+    // (Japan's war plans, roads.ts: the declaration carries the road taken, in plain words. Nothing where no road was taken this month.)
+    if (open) roadsTold(g, nat);
   }
   // (The corps the plan takes off hold this month: its named reserves the month it goes, its own landing forces later. staff.ts.)
   // (A row that goes with a corps the plan lets go is let go with it: rider b604 to ruling 234, stations.ts.)
@@ -1816,7 +1820,8 @@ bookReckoning.why = (g, nat, force, to, sea) => {
  */
 function hopsReading(g: Game, nat: string, to: Region): boolean {
   const N = frontsNow();
-  return !!N && N.nat === nat && g.turn > N.plan.at && pacificGround(g, to);
+  // (Japan's war plans, roads.ts: the day of a second blow is a first day for the shores of the country it falls on.)
+  return !!N && N.nat === nat && g.turn > N.plan.at && pacificGround(g, to) && !roadsBlowDay(g, nat, to.ctrl);
 }
 /** Why a plan's landing waits under the staff's own reading (`hopsReading`), or null where the force may sail. */
 function plansAsk(g: Game, nat: string, w: Corps[], to: Region): string | null {
@@ -2094,9 +2099,11 @@ function frontsMonth(g: Game, nat: string, N: FrontsNow, plans: PlanPhase | null
         // A move to a harbour its side holds, by its date.
         const dest = places.find(mine);
         if (!due || !dest) continue;
-        if (lead.reg === dest.id) { done(); continue; }
+        // (`free`: arrived, its rows are let go: they are their front's in the field. Japan's war plans, roads.ts; no row of the record's plan carries it.)
+        const arrived = (): void => { done(); if (f.free) for (const x of force) if (!x.dead && !x.stay && x.reg === dest.id) x.hold = false; };
+        if (lead.reg === dest.id) { arrived(); continue; }
         if (!here.port || !here.seas.length) { for (const x of force) toQuay(x, F.id, dest); continue; }
-        if (sail(force, dest, F.id) && lead.reg === dest.id) done();
+        if (sail(force, dest, F.id) && lead.reg === dest.id) arrived();
         continue;
       }
       // A landing: on the first of its places still the enemy's; a place already its side's is a hop made.

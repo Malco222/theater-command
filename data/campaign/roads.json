@@ -1,0 +1,103 @@
+{
+  "_about": "Japan's war plans (release 2; Brian, 16 December 2026: 'make sure japan attacks east and west and it changes game to game. i don't want it to become repetitive', 'i want countries to be oppertunistic. if they see your bogged down in one thearter they might try and take advantage of it else where', 'really work well and try and support your allies'). Read by src/campaign/roads.ts, and only where its switch is on (the flag 'roads', the options row 'Japan's war plans differ from war to war', act 'roadsrule:on'), on the whole-world map, at a stop of the history dial under 'stops', for a Japan the computer runs. A player's Japan is bound by none of it, and at stops 1 and 2 the book's strike south stands. Until now the computer's Japan had one great choice, the strike south on America, Britain and the Dutch together, and one cause for it, the oil freeze: in eight wars it fell in the same three months on the same three enemies. Here the staff has four ROADS, each a first blow on some of history's three enemies, and weighs them every month from what stands on the map. A road is taken once in a war and is kept: the strike south (far-pacific-war.json, 'south') goes that month against the road's enemies alone, its carrier strike and its landings cut to their ground (staff.ts asGoes), and its fronts wait for the rest. 'roads': 'declare' is whom the first blow falls on (the Dutch are at war the day Britain is while they stand with the Allies, and once they have fallen the Indies are in British keeping, so a blow on Britain is a blow on the Indies). 'base' is the road's weight before the map is read; 'character' multiplies it by the staff's character (rivals.json); 'reads' adds to it for each thing the staff sees, each a figure from 0 to 1 (a minus sign takes away): 'oil' (after the freeze: how far its months of oil in hand have run down from 'terms.oil.long' to 'terms.oil.short'), 'britainBusy' and 'americaBusy' (how tied down each is away from Japan: 'busy', below), 'orphan' (a country under 'terms.orphans' has fallen and its far ground is in keeping: the Indies with no mother country), 'china' (how near China is to breaking: its collapse over its resilience, full at 'terms.china.full'), 'patience' (how much of America's patience is used up, 1 once it stands in an alliance; 'terms.patience.unread' where America's patience is not read), 'axisBritain' and 'axisAmerica' (Germany or Italy is at war with that country, so a blow on it draws its strength away from Japan's friends), 'drag' (the cost to those friends of a blow on an America still at peace with them: 1 less its patience used up). The road's weight is its lean times its character times what is left, never under zero. 'lean': each road's lean is drawn once a war from the war's seed, between 'low' and 'high', so two wars differ on the same map and the same seed gives the same war. 'america' and 'britain' name the two great enemies. 'apart': a road that leaves out one of America and Britain while the two stand in one alliance has its weight multiplied by this (the other is at war with Japan a month later: pacific.ts, tie 2). READY: a road is ready when the forces the strike south names for the road's own enemies stand on their quays, as many as the sea lift carries, its striking fleet is fit and in reach if it flies a strike, and the test of strength passes at the beaches that lead to Singapore and Manila where they are the road's (readiness.ts, the same test cut to the road's enemies). Nothing here raises a force: the plan's landing forces stand on the map from the month their rows form, and no road is ready before. GO ('go'): each month the staff favours the road of greatest weight. If that road is ready it strikes with a chance of 'base' + 'oil' times the oil figure + 'open' times what the map adds to the road (the sum of its 'reads', 0 to 1), all times the character's 'nerve', plus 'wait' for each month some road has been ready; drawn from the war's seed. Once the oil figure reaches 'pressed' the staff is pressed: it no longer waits for the test of strength, it takes the best ready road that brings oil ('oil' true) if its favourite is not ready, and strikes with at least 'pressedChance'. There is no last month: a staff that is never ready never strikes. THE SECOND BLOW ('second'): a road that leaves an enemy out may strike it later, when the forces for it stand ready: 'oil' (the oil figure has reached this), 'patience' (America's patience used up has reached this share: it is coming in anyway), 'bound' (the two stand in one alliance, so the other declares next month: strike first), each month with 'chance'. Its landings are the strike south's own that are still owed, read by the first day's test on the day of the blow. 'gather' is the patience at which the striking fleet is brought to its anchorage for a second blow on America. FRONTS ('fronts'): what the road changes in the strike south's fronts (planfronts.ts): 'skip' are hops before that lie on ground the road leaves at peace and are not waited for (the Indies' eastern landings staged through Davao and Jolo in the record); 'place' moves a front's end; 'then' adds follow-ons to a front (a move to a harbour, 'stage', that carries 'free' lets its rows go when they arrive). 'press' (the road west): while that road is Japan's, its staff opens and keeps its offensives on the mainland at 'attackAt' times its usual advantage and 'minOdds' added to the odds a battle needs (staff.ts temper). 'busy' is the one reading of 'tied down elsewhere' (roads.ts busyElsewhere, a small function that the computer-opponent thread's general reading will replace): 'war' if the country is at war with anyone but the watcher, 'fought' if it has fought one of them on land within 'months', 'home' if one of them holds ground of its home country, 'away' times the share of its field army and of its warships that stands off the watcher's side of the world; the four weights add to 1. 'says' are the lines the news carries, in plain words: the month Japan strikes, the road's line follows the declaration of war with the reason that weighed most ('why'); the second blow has its own. Every number here is a first sizing on computer-run wars at stops 3 and 4 (16 December 2026: /mnt/project-files/pacific-japan/playable-1215/roads/NOTES.md), named for the tuning pass.",
+  "stops": [3, 4, 5],
+  "america": "USA",
+  "britain": "UK",
+  "lean": { "low": 0.5, "high": 1.5 },
+  "apart": 0.9,
+  "terms": {
+    "oil": { "long": 24, "short": 6 },
+    "orphans": ["NED"],
+    "china": { "full": 0.6 },
+    "patience": { "unread": 0.5 }
+  },
+  "busy": { "war": 0.3, "fought": 0.25, "home": 0.2, "away": 0.25, "months": 3 },
+  "go": {
+    "base": 0.05, "oil": 0.2, "open": 0.15, "wait": 0.05,
+    "nerve": { "bold": 1.3, "opportunist": 1.0, "cautious": 0.6 },
+    "pressed": 0.85, "pressedChance": 0.75, "raid": 3
+  },
+  "roads": [
+    {
+      "id": "all",
+      "name": "South and east together",
+      "declare": ["USA", "UK", "NED"],
+      "oil": true,
+      "base": 0.75,
+      "character": { "bold": 1.15, "cautious": 0.85, "opportunist": 1.0 },
+      "reads": { "oil": 0.25, "patience": 0.2, "axisAmerica": 0.1, "drag": -0.5 }
+    },
+    {
+      "id": "south",
+      "name": "South, and America left alone",
+      "declare": ["UK", "NED"],
+      "oil": true,
+      "base": 0.85,
+      "character": { "bold": 0.9, "cautious": 1.15, "opportunist": 1.1 },
+      "reads": { "oil": 0.35, "britainBusy": 0.3, "orphan": 0.15, "axisBritain": 0.1, "patience": -0.35 },
+      "second": { "declare": ["USA"], "patience": 0.75, "bound": true, "chance": 0.5, "gather": 0.6 },
+      "fronts": { "skip": ["Jolo", "Davao", "Guam"] }
+    },
+    {
+      "id": "east",
+      "name": "America first",
+      "declare": ["USA"],
+      "oil": false,
+      "base": 0.75,
+      "character": { "bold": 1.2, "cautious": 0.75, "opportunist": 1.0 },
+      "reads": { "patience": 0.3, "americaBusy": 0.3, "axisAmerica": 0.15, "drag": -0.6, "oil": -0.2, "britainBusy": -0.1 },
+      "second": { "declare": ["UK", "NED"], "oil": 0.7, "bound": true, "chance": 0.35 }
+    },
+    {
+      "id": "west",
+      "name": "West, to the mainland",
+      "declare": ["UK", "NED"],
+      "oil": true,
+      "base": 0.7,
+      "character": { "bold": 0.9, "cautious": 1.0, "opportunist": 1.15 },
+      "reads": { "britainBusy": 0.35, "china": 0.5, "axisBritain": 0.15, "oil": 0.2, "orphan": 0.1, "patience": -0.35 },
+      "press": { "attackAt": 0.85, "minOdds": -0.1 },
+      "second": { "declare": ["USA"], "patience": 0.75, "bound": true, "chance": 0.5, "gather": 0.6 },
+      "off": ["Aparri", "Legaspi"],
+      "fronts": {
+        "skip": ["Jolo", "Davao", "Guam", "Cebu", "Del Monte"],
+        "place": { "burma": "Calcutta" },
+        "drop": { "luzon": ["14th Army (65th Brigade)"] },
+        "then": {
+          "burma": [
+            { "month": 1, "corps": "14th Army (16th Division)", "with": ["Kimura Detachment (16th Division)", "16th Division (9th Infantry)"], "to": ["Rangoon", "Moulmein", "Bangkok", "Saigon"], "stage": true, "free": true },
+            { "month": 1, "corps": "Tanaka and Kanno Detachments (2nd Formosa Infantry, of the 48th Division)", "to": ["Rangoon", "Moulmein", "Bangkok", "Saigon"], "stage": true, "free": true },
+            { "month": 2, "corps": "14th Army (65th Brigade)", "with": ["7th Tank Regiment"], "to": ["Rangoon", "Moulmein", "Bangkok", "Saigon"], "stage": true, "free": true }
+          ]
+        }
+      }
+    }
+  ],
+  "says": {
+    "on": "Japan's war plans are on: the computer's Japan chooses among several plans of war, by what it sees on the map, and the choice differs from war to war.",
+    "off": "Japan's war plans are off: the computer's Japan keeps to its one plan, the strike south on America, Britain and the Dutch together.",
+    "nowhere": "Japan's war plans reads only on the whole-world map.",
+    "all": "Japan has chosen to fight them all at once: it strikes south for the oil of the Indies and east at the American fleet in the same week.",
+    "south": "Japan has chosen to strike south and leave America alone: its blow falls on Malaya and the Indies, for their oil and rubber. The United States is still at peace with Japan.",
+    "east": "Japan has chosen to strike America first: its blow falls on the American fleet and the American islands of the Pacific, and nowhere else yet. Britain is still at peace with Japan.",
+    "west": "Japan has chosen to turn west: its blow falls on Britain, and the army it would have sent to the Philippines goes to the mainland of Asia instead, to Burma and on toward India. The United States is still at peace with Japan.",
+    "why": {
+      "oil": "Its oil is running down, and it could wait no longer.",
+      "britainBusy": "Its staff judged that Britain, tied down by its other war, could spare little for the East.",
+      "americaBusy": "Its staff judged that America had its eyes on another ocean.",
+      "orphan": "The Indies have had no mother country to defend them since the Netherlands fell.",
+      "china": "Its staff judged that China was close to breaking.",
+      "patience": "Its staff judged that America was coming into the war whatever Japan did.",
+      "axisBritain": "The blow draws British strength away from the war against Japan's friends in Europe.",
+      "axisAmerica": "The blow draws American strength away from the war against Japan's friends in Europe."
+    },
+    "second": {
+      "USA": "Japan's second blow falls on the United States. Its staff judged that America was coming into the war whatever Japan did, and struck first.",
+      "UK": "Japan's second blow falls on Britain: with America struck, it turns south for Malaya and the oil of the Indies."
+    },
+    "met": {
+      "USA": "America is at war with Japan, and Japan's second blow falls on it at once: on its fleet and on its islands in the Pacific.",
+      "UK": "Britain is at war with Japan, and Japan's second blow falls on it at once: it turns south for Malaya and the oil of the Indies."
+    }
+  }
+}
