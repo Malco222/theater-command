@@ -647,6 +647,9 @@ is for the scenes). The battle still decides every loss; the guns only show the 
   hand-held heavy take for the machine guns). Tracers are in her navy's colours.
 - **Proximity fuzes.** `Hull.bProxFuze` hugs the bursts to the plane (part B2). It stays off until the rules give a
   side the `proxfuze` research.
+- **The wall** (row `flyShipFlak`, item 98 below). While dive or torpedo bombers are on their runs, the heavy rounds
+  shown rise from four a second to what the bearing batteries fire, within counted bounds, and the light streams to
+  96, shared between the ships most under attack and nearest the eye.
 - The cloud test checks every stream is from her own decks and in reach, at most 1 frame in 5 on the plane, some
   hits and some bursts, and nothing with no ships (Bremen). It prints each ship's guns and the guns that fired.
 
@@ -2299,6 +2302,32 @@ Stage `Content/Data` (AirBattles, Stages and Sound) with the game, as `Content/E
    LandLive.cpp, Release2Ship.cpp. Look for on the Mac: the dead-engine still again (the running engines a grey veil
    with soft sweeps and a yellow ring, the stopped one's blades still with yellow tips, nothing near black), the
    meeting over the overcast, a bomb run over blue sky, a Midway or Oahu fighter close; with the row off as before.
+99. **Running airscrews seen over bright cloud** (release 2 pass 3, 15 December 2026, branch air3/propcloud; Brian's Mac
+   stills after item 95: the film disc did not show over the white deck, where the cloud test said it would). Why the
+   test and the Mac disagreed: air_prop_film_test laid the veil on the screen's levels as if they were the scene's light
+   with a plain 2.2 gamma. The game blends M_Highlight in the scene's light, before the grade: the deck (218 on screen)
+   sits on the filmic curve's shoulder under ColorContrast 1.42 and the default bloom, where one step of light moves the
+   screen only 0.23 to 0.51 as far as the plain gamma says, and the veil's own grey (34, light 0.016) gives back 0.14
+   to 0.36 of what it takes. Through the game's chain the film disc's ring (0.38 to 0.93 of the radius, what the nacelle
+   leaves seen from behind) darkens the deck 3.4 to 3.7 levels at strength 1 and 5.0 to 5.4 at 1.4, where the Mac
+   showed 1.1 and 3.8 on a deck whose grain is 7 (the old test said 14.7 and 21.1). Row `flyPropOverCloud` ("Running
+   airscrews seen over bright cloud"; `-TheaterAirPropOverCloud`, `-TheaterAirNoPropOverCloud`; a block of its own
+   after `flyPropFilm` on the card; shipped ON in Release2Ship.cpp; looks only; needs flyPropFilm for the near discs and
+   flyPropBlur for the far ones). On, the near film disc is AirLooks::MakeCloudDisc: the same points, sweeps, turn and
+   tip ring, but each ring's share of the light behind it eased (CloudShare: Most x (1 - exp(-Gain x share / Most)),
+   Gain 5.5, Most 0.45, then the sweeps laid at half depth, never over 0.55) and the veil's grey raised to 24 (light
+   0.009) so it never reads black over the sky or the sea; the tips keep their paint (TipGain 2). The far blur discs
+   past 300 m are AirLooks::MakeCloudBlurDisc in the same way (a `|cloud` shape key). No material changes: colours and
+   alpha only, nothing more drawn. Through the game's chain: the ring 8.2 to 10.0 levels darker over the deck (film 3.4
+   to 3.7), 6.3 to 8.0 over the tops, never past 18.3 darker over blue sky, the darkest point over the deck 175; the
+   far ring 9.3 to 24.4 over the deck (before 3.0 to 6.8). Off: MakeFilmDisc and MakeBlurDisc to the byte (hashes pinned
+   from the base). Development word `-TheaterAirPropCloud=gain,most,floor,tipgain` (5.5,0.45,24,2) for the Mac's eye;
+   `-TheaterAirPropFilmStrength=` still scales it. The test: Tools/air_show/air_prop_cloud_test.cpp in run.sh
+   (AIR_PROP_CLOUD_LAW to check another law; AIR_PROP_CLOUD_PICTURES=1 for the sheet, air_prop_cloud_pictures.py).
+   Unreal-only: AirBattle.cpp (PropCloudOn, CloudLawOf, ShapeFor's key, the copies' and far discs' mesh, PlaneNear's
+   disc), AirBattle.h, AirBattleState.h, LandLive.cpp, Release2Ship.cpp. Look for on the Mac: the dead-engine still
+   over the deck (bremen-b17-10-dead-engine: the running engines a grey veil with soft sweeps, plain over the white,
+   nothing black), a bomb run over blue sky (no dark disc), Midway over the sea; with the row off as item 95.
 64. **Oil and fuel at the hit, and contrails** (release 2; Brian, 26 November 2026: more of a film's dramatic detail in the
    battles). The scene side of two of the effects kit's air parts (the effects thread's fe0997e89, on its line
    d1e18fa5f: AirHit's Part, kit row `air_hit.spurt`; VapourMove and VapourStop, kit row `air_vapour`; both off in the
@@ -2553,3 +2582,145 @@ with what they send (nothing of it is in any recording today, so every golden st
    guns at Pearl Harbor as strings of small red-orange dots rising and fading, no line across the screen; a fighter's
    tracers as short thin bright flicks; far fights as small moving sparks, no standing bar over a ship's deck. Frame
    times at Pearl Harbor against the off run.
+98. **Ships throw up a wall of anti-aircraft fire** (release 2 pass 3, 15 December 2026, branch air3/shipflak; Brian:
+   "when the torpedo or dive bombers are going after a ship have tons of anti aircraft gun flak like real like"). Row
+   `flyShipFlak` ("Ships throw up a wall of anti-aircraft fire"; `-TheaterAirShipFlak`, `-TheaterAirNoShipFlak`;
+   shipped ON; looks only: the ships' gunnery has its own dice, so who falls, when and where stay the battle's). On
+   (ShipGuns.h `Gunnery::bWall`, AirShow `SetShipFlak`), while any plane is on its dive or torpedo run at a ship
+   (`Plane::RunAt`: a dive bomber's target, a torpedo plane's nearest ship ahead), the heavy rounds shown are what the
+   bearing batteries fire, no longer at most four a second: at most `WallRoundsMost` 12 a second (banked to half
+   that, so never more than 18 in any second), `WallBurstsMost` 240 bursts hanging at once (a burst hangs 25 s; the
+   shares are held to nine tenths of what that room keeps up, 8.6 a second), the ships most under attack and nearest
+   the eye first, the rest thinned evenly so every ship that fires shows her share. Bursts past 2.5 km from the eye
+   are the kit's cheaper `heavy_far` (battle-fx-air-shipflak.json: the same size and hang, fewer lobes). The light
+   streams rise to `WallStreamsMost` 96, shared between the ships the same way; every crew prefers a plane on its run,
+   so several ships' streams meet on each attacker. Against a low torpedo plane the heavy guns' shells raise a splash
+   wall ahead of it (`how105` splashes, at most 40 standing over 10 s), and short and spent rounds pock the sea about
+   the ships (at most 4 a second, 6 in any one second, none past 6 km from the eye). A hit the battle gives the ships'
+   guns has the nearest ship's streams laid on the plane as it is struck (`Gunnery::Hurt`). The far ship tracers are
+   smaller and redder (Brian's 5-pearl-gun-dots-too-big): `air_guns.tracers.ship_far_px` 1.8 px times the row's
+   `tracer_wide` where the far one-piece tracer was 4, and the American and British ships' far dots in
+   `nations.<n>.ship_far` colours, a deep red only 1.15 times past white; Japanese, German and Italian keep their pale
+   yellow, smaller; aircraft's and near tracers untouched. Sound unchanged: each ship's guns of a kind are one battery
+   (`HeardKey`), the heavy booms as throttled as before. Counted in air_show_test's "the wall:" line,
+   air_ship_flak_test (three fleets, every bound counted from the shots) and fx_air_ten part E (the dots, the far
+   burst's cost). Off: every scene and test as before, to the byte. Development only, for judging on the Mac how
+   much fire the frame carries: `-TheaterAirShipFlakMost=rounds,bursts,streams,splashes` (each given takes the place
+   of the shipped bound through `Show::SetShipWallMost`, ceilings 60 a second, 1200 hanging, 256 streams, 160
+   splashes; the rounds a second only tell while the bursts hanging allow them, so `=24,480,160,80` is about twice the
+   shipped wall). Unreal-only: AirBattle.cpp (ShipFlakRead, Open's
+   overlay, the splash wall's `how105`), AirBattleState.h, LandLive.cpp, Release2Ship.cpp. Look for on the Mac
+   (`-TheaterAirBattle=oahu`, then `midway-fleet`, then each with `-TheaterAirNoShipFlak`): the log line; the sky over
+   the ship under attack filling with black bursts that hang and drift, more about her than about ships nobody is
+   attacking; streams from several ships crossing on each torpedo plane; a line of tall splashes ahead of a low
+   torpedo plane, small pocks in the water about the ships; the far gun dots at Pearl small and red; frame times
+   against the off run, on battery too.
+100. **Finer bombers and attack aircraft** (release 2 pass 3, 15 December 2026, branch air3/planes; Brian: "use blender
+   of whatever you need to help improving the graphics to make it look even more realistic"). The four plainest
+   aircraft the game draws were the old plain build's (Tools/build_plane.py): the He 111 (Germany's level bomber in
+   every air battle), the Ju 87 Stuka (the sea battle's coastal dive bombers and the land battle's German strikes), the
+   Il-2 Sturmovik (the land battle's Soviet strikes) and the twin-engined plain bomber (every country's stand-in with no
+   level bomber of its own: the Soviet Union before 1941, France before 1940, Poland, the Netherlands, Romania,
+   Finland, China and the rest). The modeller's newer four (battle-models/air, 21 November) are brought in as models of
+   their own names, as the finer B-17 was (item 60): Content/Models/He111Fine.json, StukaFine.json,
+   SturmovikFine.json and BomberFine.json, by Tools/planes_fine.py (each source file pinned by sha256; `--check` reads
+   the four against every list the game reads), shaded by Tools/plane_shade.py. Mended there, never by hand: the
+   Stuka's coat (the modeller painted her black all over, a night finish; she takes the He 111 file's day RLM 70/71
+   over 65, as the Ju 87B of 1939-41 wore) and her wing crosses (laid half off the main wing over the gap to her
+   "double wing" flaperon; laid again at the same station on the main wing's own chord); the Sturmovik's far shape
+   (her eight RS-82 rockets drawn whole, 7,968 of its 16,050 triangles, now 22-triangle rods). The He 111 and the plain
+   bomber came over as handed. Triangles, near / far: He111Fine 76,017 / 8,962 (today 14,774 / 3,834), StukaFine
+   53,736 / 11,992 (9,882 / 3,210), SturmovikFine 50,046 / 8,258 (9,306 / 2,762), BomberFine 59,660 / 5,032 (13,986 /
+   3,370); past 16 km every aircraft is AirLight's 2,000-triangle light shape as before. Row `flyPlanesFine` ("Finer
+   bombers and attack aircraft"; `-TheaterAirPlanesFine`, `-TheaterAirNoPlanesFine`; shipped ON in Release2Ship.cpp;
+   looks only). On, AAirBattle::PlanesFineRead (beside B17FineRead, as each battle begins; off with a warning if any of
+   the four files is missing) sets the battle's PlanesFineOn and AirShow::SetFinePlanes; ModelFor names the finer file
+   (AirShow::FinePlaneFileOf: "Bomber" and a stand-in "Bomber:SOV" both to "BomberFine", which also draws a stand-in
+   in its nation's paint where today's "Bomber:SOV:SOV" fell to the default look), and its fallback for a bomber with no
+   file is "BomberFine:" + nation, sized to the battle's span as the stand-in always was; AirShow::ShapeOf puts the
+   He 111's, the Stuka's and the plain bomber's engines on their files' sockets (fires, smoke and airscrew discs; spans,
+   lengths and gunners' stations unchanged). At most `-TheaterAirPlanesFineNear=N` (8) of the four's close-up shapes
+   are made a battle, together, apart from the finer B-17's bound (PlanesFineNearRoom, asked through B17FineNearRoom);
+   the rest stay on their far shapes however near: a Kampfgruppe of 27 He 111s is at most 8 x 76,017 + 19 x 8,962 =
+   778,414 triangles (today all 27 could be near, 398,898). The land battle's strikes (LandBattleAir.cpp's AirShapeOf,
+   far forms only, up to eight at once) take the finer files too. Not wired: the sea battle's coastal Stukas
+   (SeaBattle.cpp's ModelName keeps today's Stuka: it has no close-up bound of its own). Their rivet and seam lines take
+   the coat's colour as the finer B-17's (AirUnitColours::LinesTakeCoat). The cloud test:
+   Tools/air_show/air_planes_fine_test.cpp in run.sh (and the walkers of every model file: screws, light, colours,
+   perf, shade). Unreal-only: AirBattle.cpp (PlanesFineRead, PlanesFineNearMost, PlanesFineNearRoom, B17FineNearRoom,
+   ModelFor, ShapeFor, the opening's warm-up, PlaneMesh), AirBattle.h, AirBattleState.h, LandBattleAir.cpp,
+   LandLive.cpp, Release2Ship.cpp. Look for on the Mac: an He 111 raid close to and in formation (`-TheaterAirBattle=`
+   a raid with He 111s, then `-TheaterAirNoPlanesFine`), a 1939 Soviet raid's stand-ins in red stars, a land battle's
+   Stuka and Sturmovik strikes: the panel lines and glazing close to, the Stuka in green over light blue with her wing
+   crosses on the wing, the airscrews turning on their own engines, the engines' fires where the engines are; frame
+   times against the off run.
+101. **B-17 paint sheen and the silver Mustang, on today's paint** (release 2 pass 3, 15 December 2026, branch air3/metal;
+   pass 2's design of 26 and 27 November, p2/ce, ported by hand; Brian, 26 November: "make the new ones work", and of
+   the Mustang, 27 November: "it should be shiny silver", "metalic"). Every aircraft was drawn in one flat ink (0.9
+   rough, 0.15 specular), so bare metal read as pale grey paint and nothing caught the sky. Two rows, shipped ON:
+   `flyB17Sheen` ("B-17 paint sheen"; `-TheaterAirB17Sheen` / `-TheaterAirNoB17Sheen`; with the Finer B-17) and
+   `flyMustangMetal` ("Silver Mustang"; `-TheaterAirMustangMetal` / `-TheaterAirNoMustangMetal`). Battle/AirSheen carries
+   a point's own finish (gloss, metal) in the mesh's first texture coordinate (Carry: U how far below 0.9 her roughness
+   is, V her metal) and the new material M_AirPaint (Tools/build_content.py, build_map_surface(air=True): M_MapSurface's
+   own nodes, worn paint and all) turns it into roughness, specular and metal by AirSheen::Law; U = V = 0 is the ink's
+   own numbers exactly, so a marking, an earned colour or any other aircraft is drawn as before. The B-17's finish is
+   pass 2's sheen file, Content/Data/AirSkin/B17Fine-sheen.json, unchanged: made for B17Fine.json as it is but for the
+   shade lists baked in since (air_metal_test checks the bytes), metal on her true fittings alone (steel, blade, line,
+   engine, exhaust, gunmetal, hub, head; the art director, 27 November 00:16Z), her coat satin (39, floored at 0.45),
+   her glass glinting; the glare guard puts her back to the flat ink where a sun under 15 to 30 degrees would mirror in
+   her skin (no sand: the art director, 22 November). The Mustang's is her own file, Content/Models/MustangBare.json
+   (Tools/mustang_bare.py from the air rules thread's issue-13 file, the art director's pick: E0E3E5, gloss 25 to 35,
+   bare skin metal 100, her black paint satin and no metal; her own floor 0.25 and no glare guard, AirSheen::BareTune),
+   drawn in place of Mustang.json (ModelFor, key `|bare`) from the month her dated file's "natural metal, black bands"
+   scheme stands (April 1944, the historian's date in her file: the USAAF dropped factory camouflage early in 1944), in every
+   month with the campaign's one look (Brian named her coat himself). What changed from pass 2 for today's paint: pass
+   2 laid both on its worn overlay (flyB17Skin), which today's tree does not have; today's worn paint is flyPlaneWorn's
+   (the near meshes' ink) and the corner shade flyPlaneShade's (baked into every file, laid on its colour by the
+   miniatures). So each finish has two inks, her own mesh's with the worn paint as SkinInk has it and her far copies'
+   without, as PlaneInk (InkFor); the finish takes the same baked shade only to make a nook's sheen shallower
+   (AirLooks::ShadeKept under Carry's square root), never her colour again (one ink a plane, no double darkening); the
+   Mustang's old contact shade, which pass 2 multiplied into her colour, is gone (Tools/plane_shade.py baked hers as
+   every file's), and her 1,819 rivets, seams and lines on her black paint take that black's own paint so they stay black.
+   M_AirPaint missing or older than the build (its sentinels SheenEdge 20 and FillEdition 1, read and never set): all
+   three rows of items 101 and 102 off, said once. Development words: `-TheaterAirB17SheenInk=` and
+   `-TheaterAirMustangMetalInk=gain,floor,spec,metal,glare,graze,metalfrom` (each optional; 0.32 the art director's
+   fall-back Mustang floor if she sparkles). Not given a finish: every other aircraft, and every matt coat (a night
+   coat stays matt: nothing carries a finish but these two files). The cloud tests: air_metal_test (M1 to M6, M8, M9),
+   air_metal_grid with air_metal_material.py (M_AirPaint's nodes against the law, 30,720 cases). Cost: none a frame
+   beyond M_AirPaint's few more sums than M_MapSurface; the texture coordinate rides the meshes the aircraft have.
+   Unreal-only: AirBattle.cpp and .h, AirBattleState.h, AirBattleUnitColours.inl, LandLive.cpp, Release2Ship.cpp; the
+   Mac's content build makes M_AirPaint. Look for: a B-17 close in sun, her wing tops and back with a faint cool sheen
+   that moves as she turns, her glass glinting, no sand on her with a low sun ahead; the Mustangs bright silver mirroring
+   the blue above and the white deck below, black bands and anti-glare panel satin, no sparkle at 300 m.
+102. **Light from the sky and the cloud below on aircraft** (release 2 pass 3, 15 December 2026, branch air3/metal;
+   Brian's Mac pictures of 15 December: the B-17s' sides turned from the sun read 22 to 28 of 255, nearly black, over a
+   bright deck under a blue sky, where her sunlit fin is a true olive (131,121,90)). Cause: an aircraft was lit by the
+   sun, the sky light's capture (its lower half laid once, SkyLowerOnce, and hardly reaching the aircraft on the Mac) and
+   the UnderLight, a lamp straight up that lights only faces turned down; a side square to neither got almost nothing.
+   Row `flySkyFill` ("Light from the sky and the cloud below on aircraft"; `-TheaterAirSkyFill` /
+   `-TheaterAirNoSkyFill`; shipped ON). On, every aircraft ink is on M_AirPaint (PlaneInk and PlaneWornInk too, at
+   nothing carried their own look) and its emissive adds the light of the two halves of the world round her (AirSheen::
+   FillOf and FillLaw): the sky above, FillSky, a clear high sky's blue-white at 0.10 of the light the sun gives a face
+   square to it (by the day's sky light where the eye is, WeatherSky); the deck, sea or ground below, FillBelow, the
+   UnderLight's own light and tones moved into the fill (0.23 over the dark sea to 0.67 over a whole sunlit deck,
+   WeatherBounce), the UnderLight then dark. A face gets lerp(below, sky, (1 + up) / 2) of her paint's colour: a belly
+   exactly what the UnderLight gave it (the art director's targets on a1acb552's frames), a side half of each, a back
+   mostly sky; a face square to the sun holds half of it back (FillSun's alpha, SunHold 0.5) so the sunlit side stays
+   as passed; bare metal gives back no colour of its own but mirrors the same two halves by where the eye's way
+   reflects, 2 (N.E) N - E (FillMirror 1), which is what makes the Mustang silver rather than grey. By night nothing.
+   Over Bremen's deck the shaded side gets 0.087 of the sun's light: picture 2's 26 of 255 is about 46 (air_metal_test
+   M7, from the picture's own exposure through her sunlit fin). Sources: the sky's light on a level face at a
+   moderate sun is 6 to 14 % of the direct beam's (the ASHRAE clear-sky model's sky factor C, 0.058 in January to 0.136
+   in July, at the ground; less at bomber height, where the sky is darker, so 0.10 is not low); the tops of a
+   stratocumulus deck give back 60 to 80 % of the sun (cloud albedo, any meteorology text), so the light from below is
+   if anything brighter than the UnderLight the art director set, which this keeps; wartime photographs of B-17s over
+   cloud show the shaded side's olive and its markings plainly. Development word `-TheaterAirSkyFill=strength,sky,
+   below,sunhold,mirror` (1, 0.10, 1, 0.5, 1; strength 0 to 3, sky 0 to 1, below 0 to 3, sunhold 0 to 1, mirror 0 to
+   2): `-TheaterAirSkyFill=1.5` lifts every shaded side by half again for a still. Cost: no new light (the UnderLight is
+   switched off, one directional light fewer on lighting channel 1), a dozen sums in the aircraft's pixel shader and
+   two vector parameters set only when the day's light where the eye is moves. Off: the UnderLight and every ink as
+   before, to the byte. The cloud tests: air_metal_test M7 and M9, air_metal_material.py. Unreal-only: AirBattle.cpp
+   (Open, LightTheBattle, SkyFillSet, SheenSunSet, AirRowsRead), AirBattle.h, AirBattleState.h, LandLive.cpp,
+   Release2Ship.cpp; M_AirPaint. Look for: the same three views as Brian's pictures, the shaded sides olive with their
+   star and number readable, the bellies over the deck as before, the sunlit sides as before; over the sea under cloud
+   the sides darker and bluer; at night as before.

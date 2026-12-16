@@ -445,6 +445,21 @@ if [ "${AIR_PROP_FILM_PICTURES:-}" = "1" ]; then
 else
   "$OUT/air_prop_film_test" "$SRC" "$ROOT/Content" || STATUS=1
 fi
+# ---- Running airscrews over bright cloud (15 December 2026, pass 3, branch air3/propcloud: AIR-SCENE item 99; the
+# Battle rules card's flyPropOverCloud, Battle/AirLooks.h). air_prop_cloud_test paints the disc through the game's own
+# chain (scene light, contrast, filmic curve, bloom) over the deck, the tops, the blue sky, the sea and the fields, checks
+# it agrees with what the Mac showed for the film disc, and that the new veil reads over the deck without blacking the
+# sky or the sea (off: the film and blur discs' bytes pinned). AIR_PROP_CLOUD_LAW=gain,most,floor,tipgain checks another
+# law; AIR_PROP_CLOUD_PICTURES=1 for the sheet in $OUT/propcloud (Tools/air_show/air_prop_cloud_pictures.py; needs PIL). ----
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_prop_cloud_test.cpp" "$SRC/Battle/AirLooks.cpp" "$SRC/Battle/AirScrew.cpp" -o "$OUT/air_prop_cloud_test"
+if [ "${AIR_PROP_CLOUD_PICTURES:-}" = "1" ]; then
+  mkdir -p "$OUT/propcloud"
+  "$OUT/air_prop_cloud_test" "$SRC" "$OUT/propcloud" || STATUS=1
+  python3 "$HERE/air_prop_cloud_pictures.py" "$OUT/propcloud" || STATUS=1
+else
+  "$OUT/air_prop_cloud_test" "$SRC" || STATUS=1
+fi
 # ---- The camera's rows (11 December 2026, the camera helper, branch air/camera: Brian's items 13, 14, 15 and 25; the
 # Battle rules card's flyPaceEase, flyNoStall, flyFollowKeep, flyClimbShot and flyLockOn, Battle/AirBattleCamera.cpp).
 # air_camera_test flies their plain C++ (AirDesk's PaceEase, KeepRide, NearestSquadron, GoneWords, Flyover::BeginClimb,
@@ -552,5 +567,62 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
   "$HERE/air_plane_shade_test.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_plane_shade_test"
 "$OUT/air_plane_shade_test" "$SRC" "$ROOT/Content" || STATUS=1
+# ---- The finer bombers and attack aircraft (release 2 pass 3, 15 December 2026, AIR-SCENE.md item 100; the Battle rules
+# card's flyPlanesFine). air_planes_fine_test: today's He 111, Stuka, Sturmovik and plain bomber files and the modeller's
+# finer four (Tools/planes_fine.py) pinned, which file each model is read from with the row off and on, the flight core's
+# engines on the finer files' sockets, their airscrews, lines and triangles, and the game's side from its source. ----
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_planes_fine_test.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_planes_fine_test"
+"$OUT/air_planes_fine_test" "$ROOT/Content/Models" "$SRC" || STATUS=1
+# ---- The aircraft's own finish and the sky's light on them (release 2 pass 3, 15 December 2026; AIR-SCENE.md items 101
+# and 102; the Battle rules card's flyB17Sheen, flyMustangMetal and flySkyFill, Battle/AirSheen). air_metal_test: the
+# B-17's sheen file hers, the law, her fittings alone metal, the silver Mustang's file against the art director's
+# rulings, the fill's light, M_AirPaint's parameters and the game's side from its source; air_metal_grid with
+# air_metal_material.py: M_AirPaint's own nodes run on plain numbers against the law, case for case. Built with clang++
+# too where it is (the Mac's compiler, -Wshadow -Werror). ----
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_metal_test.cpp" "$SRC/Battle/AirSheen.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" \
+  -o "$OUT/air_metal_test"
+"$OUT/air_metal_test" "$ROOT/Content" "$SRC" "$ROOT/Tools/build_content.py" || STATUS=1
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_metal_grid.cpp" "$SRC/Battle/AirSheen.cpp" "$SRC/Battle/LandJson.cpp" -o "$OUT/air_metal_grid"
+"$OUT/air_metal_grid" > "$OUT/air_metal_grid.txt" || STATUS=1
+python3 -I -B "$HERE/air_metal_material.py" "$ROOT/Tools/build_content.py" "$OUT/air_metal_grid.txt" || STATUS=1
+if command -v clang++ > /dev/null 2>&1; then
+  clang++ ${AIR_SHOW_FLAGS:-} -std=c++20 -O1 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_metal_test.cpp" "$SRC/Battle/AirSheen.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" \
+    -o "$OUT/air_metal_test_clang" && echo "pass: air_metal_test and Battle/AirSheen build with clang++ -Wshadow -Werror" || { echo "FAIL: air_metal_test with clang++"; STATUS=1; }
+fi
+# ---- Ships throw up a wall of anti-aircraft fire (release 2, 15 December 2026; Brian: "when the torpedo or dive bombers
+# are going after a ship have tons of anti aircraft gun flak like real like"; the Battle rules card's flyShipFlak,
+# Battle/ShipGuns.h's Gunnery::bWall). air_ship_flak_test: the ships' gunnery under a minute of dive and torpedo runs,
+# three fleets, its bounds counted from the shots (rounds shown a second, bursts hanging, streams at once, the splash
+# wall, spent rounds), every firing ship's share shown, and with the wall off nothing changed. Then Oahu and Midway with
+# the row on: every aircraft's and thing's row of the track the same as with it off (only the effects' rows change),
+# and every check of the show passing. ----
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_ship_flak_test.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_ship_flak_test"
+"$OUT/air_ship_flak_test" || STATUS=1
+mkdir -p "$OUT/ship-flak"
+for R in oahu midway-fleet; do
+  SF="$OUT/ship-flak/$R.txt"
+  if AIR_SHOW_SHIP_FLAK=1 "$OUT/air_show_test" "$ROOT/Content/Data/AirBattles/$R.json" "$OUT/ship-flak" > "$SF"; then
+    echo "pass: with flyShipFlak on, every check of the show over $R ($(grep 'the wall: up' "$SF" | sed 's/^ *//'))"
+  else
+    echo "FAIL: with flyShipFlak on, the show over $R ($SF):"
+    grep "FAIL" "$SF" || true
+    STATUS=1
+  fi
+  if [ -f "$OUT/$R-track.csv" ]; then
+    if cmp -s <(grep -v ',fx:' "$OUT/$R-track.csv") <(grep -v ',fx:' "$OUT/ship-flak/$R-track.csv"); then
+      echo "pass: with flyShipFlak on, $R's aircraft and things flown as with it off (only the effects' rows differ)"
+    else
+      echo "FAIL: with flyShipFlak on, $R's aircraft or things are not flown as with it off ($OUT/ship-flak/$R-track.csv)"
+      STATUS=1
+    fi
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS

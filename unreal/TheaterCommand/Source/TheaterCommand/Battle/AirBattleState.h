@@ -127,6 +127,10 @@ struct FAirBattleState
 	/** "Tracers as thin sparks" (flyTracerLook, battle-fx-air-tracers.json; Brian's item 27 of 11 December 2026, pass 2):
 	 * read and laid as those three are. Off, the kits' recipe as it was, to the byte. */
 	bool bTracerLook = false;
+	/** "Ships throw up a wall of anti-aircraft fire" (flyShipFlak, battle-fx-air-shipflak.json and the flight core's
+	 * Show::SetShipFlak; Brian, 15 December 2026, pass 3): read in ShipFlakRead as a battle opens, laid in Open after the
+	 * rows above. Off, the kits' recipe and the flight core as they were, to the byte. */
+	bool bShipFlak = false;
 	/** With it on, where the player's wheel or trackpad has asked his zoom to go (AAirBattle::Zoom; -1 nowhere, the zoom
 	 * at rest) and the speed of its logarithm a second on its way there (AirDesk::Overview::ZoomEase, in AimEye). */
 	double ZoomWant = -1.0, ZoomVel = 0.0;
@@ -163,6 +167,10 @@ struct FAirBattleState
 	/** The Battle rules card's "Finer B-17" (rule "b17Fine", release 2), read as the battle began (AAirBattle::B17FineRead):
 	 * -1 not yet read, 0 off (the older B-17, Content/Models/B17.json), 1 on (B17Fine.json). */
 	int B17FineOn = -1;
+
+	/** The Battle rules card's "Finer bombers and attack aircraft" (rule "flyPlanesFine"), read as the battle began
+	 * (AAirBattle::PlanesFineRead): -1 not yet read, 0 off (today's He111, Stuka, Sturmovik and Bomber files), 1 on. */
+	int PlanesFineOn = -1;
 
 	/** The Battle rules card's "Turning airscrews" (rule "flyPropSpin", release 2), read when the battle's first shape is
 	 * made (AAirBattle::PropSpinOn): -1 not yet read, 0 off, 1 on. Looks only: nothing the rules count reads it. */
@@ -234,6 +242,14 @@ struct FAirBattleState
 	int PropFilmOn = -1;
 	/** Its veil's strength (AirLooks::MakeFilmDisc's Strength): 1, or the development word -TheaterAirPropFilmStrength=. */
 	double PropFilmStrength = 1.0;
+	// ---- Running airscrews seen over bright cloud (15 December 2026, pass 3: the Mac's stills, the film veil lost over a
+	// white cloud deck at strength 1.0 and 1.4; Battle/AirLooks.h's flyPropOverCloud). ----
+	/** The row "flyPropOverCloud", read once a battle as the first near airscrew or far blur disc is made
+	 * (AAirBattle::PropCloudOn, needs DiscInk): -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only. */
+	int PropCloudOn = -1;
+	/** Its law (AirLooks::CloudLaw): AirLooks::CloudLawShipped, or the development word
+	 * -TheaterAirPropCloud=gain,most,floor,tipgain. Set when the row is read on. */
+	double PropCloudGain = 0.0, PropCloudMost = 0.0, PropCloudTipGain = 0.0, PropCloudFloor = 0.0;
 	// ---- The aircraft's paint shaded and worn (15 December 2026, Brian: "use blender of whatever you need to help
 	// improving the graphics to make it look even more realistic"; Battle/AirLooks.h's flyPlaneShade and flyPlaneWorn).
 	// Each row read once as the battle opens (AirRowsRead): -1 not yet read, 0 off (as before, to the byte), 1 on. Looks
@@ -242,6 +258,13 @@ struct FAirBattleState
 	/** The baked shade's strength (AirLooks::ShadeKept's): 1, or the development word -TheaterAirPlaneShadeStrength=. */
 	double PlaneShadeStrength = 1.0;
 	int PlaneWornOn = -1;
+	// ---- The aircraft's own finish and the sky's light on them (15 December 2026, Brian's pass 3; AIR-SCENE.md items 101
+	// and 102, Battle/AirSheen.h). The rows "flyB17Sheen" and "flyMustangMetal" read once as the battle begins
+	// (AAirBattle::B17SheenRead, MustangMetalRead), "flySkyFill" as it opens (AirRowsRead): -1 not yet read, 0 off (as
+	// before, to the byte), 1 on. Looks only: nothing the rules count reads them. ----
+	int B17SheenOn = -1;
+	int MustangMetalOn = -1;
+	int SkyFillOn = -1;
 	// ---- The camera (11 December 2026, Brian's items 13, 14, 15 and 25 after his play of a 3D air battle; the camera
 	// helper, AirBattleCamera.cpp). Each row of the Battle rules card read once as the battle opens
 	// (AAirBattle::CameraRowsRead); off, nothing here is set and the scene is as it was. ----

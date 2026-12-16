@@ -241,6 +241,15 @@ namespace
 		//   (never over 0.36), three soft sweeps turning in it at the scene's slow turn, its tips' paint a ring, no edge
 		//   anywhere; a stopped, feathered engine's blades still and sharp, their tips in their paint.
 		{ TEXT("flyPropFilm"), TEXT("Close airscrews as film shows them"), TEXT("In the battle in the air, a turning airscrew seen close is a see-through veil with soft sweeps turning in it and a ring where its painted tips run, as wartime film shows them, never dark and never a sharp blade; only a stopped engine's feathered blades stand still, with their painted tips. Off: close to, the airscrews as Airscrews a soft blur close to draws them."), TEXT("TheaterAirNoPropFilm"), false, TEXT("TheaterAirPropFilm") },
+		// (Running airscrews seen over bright cloud, 15 December 2026, pass 3: the Mac's stills of that day, the film veil not
+		// seen at all over a white cloud deck at strength 1.0 or 1.4, so a near B-17 over cloud looked as if her engines
+		// were stopped. Looks only: nothing the rules count reads it. Its key begins "fly" only so that FLandLive::Start
+		// passes it over; the air battle reads it once a battle (AAirBattle::PropCloudOn); it is never sent to the land
+		// rules. Battle/AirLooks.h's flyPropOverCloud.)
+		// - flyPropOverCloud: the near film disc (flyPropFilm) and the far faint disc (flyPropBlur) each take a larger share
+		//   of the light behind them, in the blades' own dark grey, eased so it never passes 0.55: a bright deck sits on the
+		//   tone curve's shoulder, where the film veil's small share moved the screen a level or two.
+		{ TEXT("flyPropOverCloud"), TEXT("Running airscrews seen over bright cloud"), TEXT("In the battle in the air, a turning airscrew takes a share of the light behind it, so that over a bright white cloud deck its disc, its soft sweeps and its tips' ring are seen as on wartime film, and an aircraft whose engines run never looks as if they had stopped; over blue sky it is a grey veil and over the sea as faint as before, never a dark plate. Off: the airscrews as Close airscrews as film shows them and Far airscrews a faint blur draw them."), TEXT("TheaterAirNoPropOverCloud"), false, TEXT("TheaterAirPropOverCloud") },
 		// (The aircraft's paint shaded and worn, 15 December 2026, release 2. Brian: "use blender of whatever you need to
 		// help improving the graphics to make it look even more realistic". Looks only: nothing the rules count reads
 		// them. Their keys begin "fly" only so that FLandLive::Start passes them over; the air battle reads each once a
@@ -252,6 +261,33 @@ namespace
 		//   patches about a tenth darker and paler than the paint, fixed on the aircraft, and bare metal in small specks
 		//   where its file says the paint is worn. The far copies keep the plain ink.
 		{ TEXT("flyPlaneWorn"), TEXT("Worn paint on aircraft"), TEXT("In the battle in the air, the aircraft near you wear paint that has seen service: soft patches a little darker and paler than the paint, and bare metal showing in small specks along leading edges and walkways. Off: every aircraft one even colour a paint."), TEXT("TheaterAirNoPlaneWorn"), false, TEXT("TheaterAirPlaneWorn") },
+		// (The finer bombers and attack aircraft, 15 December 2026, release 2, AIR-SCENE.md item 100: Brian, "use blender of
+		// whatever you need to help improving the graphics to make it look even more realistic". The modeller's newer
+		// He 111, Ju 87 Stuka, Il-2 Sturmovik and plain twin-engined bomber (Content/Models/He111Fine.json, StukaFine.json,
+		// SturmovikFine.json, BomberFine.json, brought in and mended by Tools/planes_fine.py) drawn in place of today's four,
+		// as the finer B-17 is (row b17Fine): in the air battles, every nation's stand-in bomber among them, and in the land
+		// battle's air strikes (their far forms). Looks only: nothing the rules count reads it. Its key begins "fly" so that
+		// FLandLive::Start passes it over; the air battle reads it once as it starts (AAirBattle::PlanesFineRead), at most
+		// -TheaterAirPlanesFineNear=N (8) of their close-up shapes made a battle; never sent to the land rules.)
+		{ TEXT("flyPlanesFine"), TEXT("Finer bombers and attack aircraft"), TEXT("The He 111, the Stuka, the Sturmovik and the plain twin-engined bomber that stands in for a country's own are drawn from the modeller's newer, finer models: their panel lines, rivets, cockpits and engines close to, in their own paint, in the air battles and in the land battle's air strikes. Off: today's simpler four."), TEXT("TheaterAirNoPlanesFine"), false, TEXT("TheaterAirPlanesFine") },
+		// (The aircraft's own finish and the sky's light on them, 15 December 2026, release 2 pass 3: AIR-SCENE.md items 101
+		// and 102, Battle/AirSheen.h. Looks only: nothing the rules count reads them. Their keys begin "fly" only so that
+		// FLandLive::Start passes them over; the air battle reads each once a battle; none is ever sent to the land rules.)
+		// - flyB17Sheen: the finer B-17's paint its own finish a point on M_AirPaint (pass 2's design, ported): a cool satin
+		//   sheen on her wing tops and back, glinting glass, metal on her true fittings alone; never sand at a low sun.
+		{ TEXT("flyB17Sheen"), TEXT("B-17 paint sheen"), TEXT("In the battle in the air, the finer B-17's paint has the faint satin sheen of real service paint on her wing tops and back, her glass glints and her bare fittings shine like metal; with a low sun ahead she keeps her flat paint. Off: her paint flat all over."), TEXT("TheaterAirNoB17Sheen"), false, TEXT("TheaterAirB17Sheen") },
+		// - flyMustangMetal: the Mustang drawn from her bare metal file (MustangBare.json), polished aluminium that mirrors
+		//   the sky, her black bands and anti-glare paint satin, from the month her natural metal scheme stands.
+		{ TEXT("flyMustangMetal"), TEXT("Silver Mustang"), TEXT("In the battle in the air, the Mustang flies in bare polished aluminium that mirrors the sky and the cloud below, with her black bands and anti-glare panel in paint. Off: every Mustang as before."), TEXT("TheaterAirNoMustangMetal"), false, TEXT("TheaterAirMustangMetal") },
+		// - flySkyFill: every aircraft lit on its shaded side by the sky above and the deck, sea or ground below (the
+		//   light thrown up from below moved into it, so a belly is lit as before and a side now too).
+		{ TEXT("flySkyFill"), TEXT("Light from the sky and the cloud below on aircraft"), TEXT("In the battle in the air, the side of an aircraft turned from the sun is lit by the blue sky above it and the bright cloud, sea or ground below it, as it is in wartime photographs, so its paint still shows. Off: the side turned from the sun nearly black."), TEXT("TheaterAirNoSkyFill"), false, TEXT("TheaterAirSkyFill") },
+		// (Release 2, pass 3 of 15 December 2026, branch air3/shipflak: Brian, "when the torpedo or dive bombers are going after
+		// a ship have tons of anti aircraft gun flak like real like". Looks only: the ships' gunnery (Battle/ShipGuns) has its
+		// own dice and never decides a loss. Read once as a battle opens (AAirBattle's ShipFlakRead) into
+		// AirShow::Show::SetShipFlak and the kits' battle-fx-air-shipflak.json; its key begins "fly" so it is never sent to the
+		// land rules. Off here; Release2Ship.cpp ships it on; -TheaterAirShipFlak on for a run, -TheaterAirNoShipFlak off.)
+		{ TEXT("flyShipFlak"), TEXT("Ships throw up a wall of anti-aircraft fire"), TEXT("In the battle in the air, while dive bombers and torpedo planes are on their runs at the ships, every ship's guns fire as her guns really could: black bursts fill the sky along the attackers' path and hang there, streams of tracer from several ships meet on each attacker, shells throw up a wall of water ahead of the low torpedo planes, and spent rounds pock the sea about the ships. The ships with the most attackers on them and the nearest show the most. Far ships' gun tracers are small red sparks. Most rounds miss; who falls is still the battle's. Off: a few bursts a second, and big pale far tracers."), TEXT("TheaterAirNoShipFlak"), false, TEXT("TheaterAirShipFlak") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the

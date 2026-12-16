@@ -39,6 +39,8 @@ namespace
 		if (RowEnv("AIR_SHOW_FALL_LOOKS")) S.SetFallLooks(true);
 		// (pass 2 of 11 December 2026: AIR_SHOW_BOX_APART=1 "Bombers never drawn through one another", Show::SetBoxApart)
 		if (RowEnv("AIR_SHOW_BOX_APART")) S.SetBoxApart(true);
+		// (pass 3 of 15 December 2026: AIR_SHOW_SHIP_FLAK=1 "Ships throw up a wall of anti-aircraft fire", Show::SetShipFlak)
+		if (RowEnv("AIR_SHOW_SHIP_FLAK")) S.SetShipFlak(true);
 	}
 
 	/**
@@ -3760,6 +3762,14 @@ int main(int Argc, char** Argv)
 		std::string Fired;
 		for (const std::string& G : Show.ShipTally().Fired) Fired += (Fired.empty() ? "" : ", ") + G;
 		std::printf("    fired: %s\n", Fired.c_str());
+		// (only with "Ships throw up a wall of anti-aircraft fire" on, AIR_SHOW_SHIP_FLAK=1: off, the report is as it was)
+		const ShipGuns::Tally& W_ = Show.ShipTally();
+		if (W_.WallFrames > 0)
+		{
+			std::printf("    the wall: up %ld frames; %ld heavy rounds fired, %ld shown, %ld without room; at most %d shown in a second, %d bursts hanging; "
+			            "%d splashes of the splash wall (at most %d standing), %d spent rounds into the sea; %d hits with a ship's streams laid on\n",
+			            W_.WallFrames, W_.WallDue, W_.WallShown, W_.WallCut, W_.WallMostSecond, W_.WallMostAlive, W_.WallSplashes, W_.WallMostSplashes, W_.Pocks, Show.Checked().HitsUnderShips);
+		}
 	}
 
 	// A live battle whose first view names no model (the bridge's opening view before the rules' mend): every group's

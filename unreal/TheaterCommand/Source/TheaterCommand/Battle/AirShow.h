@@ -462,6 +462,20 @@ namespace AirShow
 	/** The model file a sculpted model is read from (Content/Models/<it>.json): "B17Fine" for "B17" when bFine, else its
 	 * own name. AAirBattle::ModelFor names its shapes by it, so every reader and every kept shape follows. */
 	std::string FileOf(const std::string& Kind, bool bFine);
+	/**
+	 * The finer bombers and attack aircraft (the Battle rules card's "Finer bombers and attack aircraft", row flyPlanesFine):
+	 * whether this battle draws the He 111, the Stuka, the Sturmovik and the plain twin-engined bomber from the modeller's
+	 * newer files, set once as an air battle begins (AAirBattle::PlanesFineRead) and read by ShapeOf, whose He 111, Stuka
+	 * and plain bomber then have their engines where those files' sockets put them (spans, lengths and gunners' stations
+	 * the same). Off unless set.
+	 */
+	void SetFinePlanes(bool bOn);
+	bool FinePlanes();
+	/** The model file of the four when bFine: "He111Fine", "StukaFine", "SturmovikFine", and "BomberFine" for "Bomber" or a
+	 * nation's stand-in "Bomber:<nation>"; any other name, or bFine false, its own. (Apart from FileOf, which is the B-17's.) */
+	std::string FinePlaneFileOf(const std::string& Kind, bool bFine);
+	/** Whether a shape's name ("He111Fine:GER") is one of the four finer files' (their close-up copies are counted). */
+	bool IsFinePlaneShape(const std::string& ShapeKey);
 	/** Where a slot of a group's formation lies (the flyover frames its lead three by it). */
 	Vec SlotOf(const Group& G, int Slot);
 	/**
@@ -618,6 +632,7 @@ namespace AirShow
 		int StrikesDropped = 0;            // strikes not drawn, an aircraft already going down being in the way
 		int StrikesWide = 0;               // strikes not drawn, the aircraft having turned out of the rounds' way while they flew
 		int HitsToFlak = 0, FlakStrikes = 0; // hits survived and bombers put out of their box by flak; the splinters drawn on them
+		int HitsUnderShips = 0;              // (SetShipFlak) of those, hits with a ship's light guns laid on the plane as it is struck
 		int FlakKillsShown = 0;              // (SetFlakHits) losses to flak whose shell was drawn hitting: the burst off the part, its splinters
 		int FlakFalls = 0, FlakFallsToShips = 0; // falls begun that the battle gave to flak; those a ship's guns were seen to bring down
 		int HitsToNobody = 0;              // hits survived that nothing was firing to make: the mark shows, no strike is drawn
@@ -997,6 +1012,41 @@ namespace AirShow
 		 */
 		void SetBoxApart(bool bOn) { bBoxApart = bOn; }
 		bool BoxApart() const { return bBoxApart; }
+		/**
+		 * "Ships throw up a wall of anti-aircraft fire" (release 2, pass 3 of 15 December 2026; Brian: "when the torpedo or
+		 * dive bombers are going after a ship have tons of anti aircraft gun flak like real like"). On, while a dive bomber or
+		 * a torpedo plane is on its run at a ship (Role::Dive, its Target a ship), the ships' guns show what their bearing
+		 * batteries really fire (ShipGuns::Gunnery::bWall: bounded by its WallRoundsMost rounds a second, WallBurstsMost
+		 * bursts hanging, WallStreamsMost streams, the most attacked and nearest ships first, the rest thinned evenly); a
+		 * burst farther than ShipFlakFarM from the eye is laid as the kit's cheaper far burst ("heavy_far", the same burst in
+		 * fewer lobes; the kit bursts it as "heavy" without the row's overlay); the splash wall ahead of a torpedo plane rises
+		 * as a 5-inch shell's column (Splash "wall"), spent rounds pock the sea about the ships (Splash "pock", Size 1), and a
+		 * hit the battle gives the ships' guns has the nearest ship's streams laid on the plane as it is struck
+		 * (Gunnery::Hurt). Looks only: the ships' gunnery has its own dice, so who falls, when and where, and every other
+		 * effect stay the battle's and the show's as they were. Off here (every test and probe as it was, to the byte); the air
+		 * battle sets it from the Battle rules card's row "flyShipFlak".
+		 */
+		void SetShipFlak(bool bOn) { bShipFlak = bOn; }
+		bool ShipFlak() const { return bShipFlak; }
+		/**
+		 * (development only: the air battle's -TheaterAirShipFlakMost=rounds,bursts,streams,splashes) The wall's bounds, for
+		 * judging on the Mac how much fire the frame carries: the heavy rounds shown a second, the bursts hanging at once,
+		 * the light streams, the splashes of the splash wall standing. One not above nought keeps the shipped bound; each
+		 * is held under a ceiling (60 a second, 1200 hanging, 256 streams, 160 splashes). Looks only, as the row is.
+		 */
+		void SetShipWallMost(double RoundsASecond, int BurstsHanging, int StreamsAtOnce, int SplashesStanding)
+		{
+			if (RoundsASecond > 0.0) Gunners.WallRoundsMost = std::min(RoundsASecond, 60.0);
+			if (BurstsHanging > 0) Gunners.WallBurstsMost = std::min(BurstsHanging, 1200);
+			if (StreamsAtOnce > 0) Gunners.WallStreamsMost = std::min(StreamsAtOnce, 256);
+			if (SplashesStanding > 0) Gunners.WallSplashMost = std::min(SplashesStanding, 160);
+		}
+		double ShipWallRoundsMost() const { return Gunners.WallRoundsMost; }
+		int ShipWallBurstsMost() const { return Gunners.WallBurstsMost; }
+		int ShipWallStreamsMost() const { return Gunners.WallStreamsMost; }
+		int ShipWallSplashMost() const { return Gunners.WallSplashMost; }
+		double ShipWallPockMost() const { return Gunners.WallPockMost; }
+		double ShipFlakFarM = 2500.0;
 		double ApartM = 40.0 * 0.3048, ApartMost = 40.0, ApartLookS = 3.0, StragLookS = 8.0, StragAsideMost = 8.0, StragApartM = 60.0 * 0.3048;
 		double AsideLookS = 8.0, AsideMost = 8.0, AsideFloorM = 60.0, AsideApartM = 50.0 * 0.3048;
 		double PathSpan = 0.5, RollDamping = 0.7;
@@ -1611,6 +1661,7 @@ namespace AirShow
 		bool bFlakHits = false;              // (SetFlakHits)
 		bool bNoStall = false;               // (SetNoStall)
 		bool bBoxApart = false;             // (SetBoxApart)
+		bool bShipFlak = false;             // (SetShipFlak)
 		long PilotSteps = 0;                 // the pilots' steps flown so far (Craft::PlaceStep)
 		bool bGunLine = true;                // (SetGunLine: on for everyone, a fault mended; off only in a test)
 		/** (SetGunLine) The bursts a gunner handed back, a friend in his line: their Moments, ended so, do not keep the

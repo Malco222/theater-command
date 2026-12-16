@@ -436,6 +436,84 @@ namespace AirLooks
 		return Out;
 	}
 
+	// ---- flyPropOverCloud ------------------------------------------------------------------------------------------
+
+	CloudLaw CloudLawShipped()
+	{
+		CloudLaw Law;
+		Law.Gain = CloudGain;
+		Law.Most = CloudMost;
+		Law.TipGain = CloudTipGain;
+		Law.Floor = CloudFloor;
+		return Law;
+	}
+
+	double CloudShare(double Share, double Gain, double Most)
+	{
+		if (Most <= 0.0 || Gain <= 0.0 || Share <= 0.0) return 0.0;
+		return Most * (1.0 - std::exp(-Gain * Share / Most));
+	}
+
+	AirScrew::DiscMade MakeCloudDisc(double Radius, int Blades, const unsigned char* Tip, double Strength, const CloudLaw& Law)
+	{
+		// (the film disc's points and triangles, and its tips' paint; each point's share worked again from its ring and
+		// its place round it as MakeFilmDisc works it, so nothing is lost to its bytes)
+		AirScrew::DiscMade Out = MakeFilmDisc(Radius, Blades, Tip, 1.0);
+		const double Strong = std::clamp(Strength, 0.0, FilmStrengthMost);
+		const double Gain = std::clamp(Law.Gain, 0.0, CloudGainMost), Most = std::clamp(Law.Most, 0.0, CloudMostMost);
+		const double TipGain = std::clamp(Law.TipGain, 0.0, CloudGainMost);
+		const int Round = FilmRound;
+		const int Many = std::max(1, Blades);
+		const int BodyCount = static_cast<int>(sizeof(FilmRings) / sizeof(FilmRings[0]));
+		const int TipCount = static_cast<int>(sizeof(FilmTipRings) / sizeof(FilmTipRings[0]));
+		const unsigned char Grey[3] = { Law.Floor, Law.Floor, static_cast<unsigned char>(std::min(255, Law.Floor + 2)) };
+		for (int Ring = 0; Ring < BodyCount + TipCount; ++Ring)
+		{
+			const bool bTipRing = Ring >= BodyCount;
+			const double R = bTipRing ? FilmTipRings[Ring - BodyCount] : FilmRings[Ring];
+			const bool bPainted = bTipRing && Tip;
+			for (int K = 0; K < Round; ++K)
+			{
+				const size_t At = static_cast<size_t>(Ring * Round + K);
+				if (At >= Out.Alpha.size()) break;
+				const double A = TwoPi * K / Round;
+				const double Turned = A * Many / TwoPi;
+				const double Off = Turned - std::floor(Turned);
+				// (the ring's share with no sweep eased in, then the sweeps laid on it, CloudSweepDepth of the film disc's,
+				// so that easing the share does not flatten them; never past CloudPeak)
+				double Share = 0.0;
+				if (Ring > 0 && !(bTipRing && Ring == BodyCount + TipCount - 1))
+				{
+					const double Cover = std::min(0.95, BladeCover(R, Blades) * (bPainted ? FilmTipLift : 1.0));
+					const double Even = std::min(FilmMost, 1.0 - std::pow(1.0 - Cover, FilmGamma));
+					Share = std::min(CloudPeak, CloudShare(Strong * Even, bPainted ? TipGain : Gain, bPainted ? CloudTipMost : Most) * (1.0 + CloudSweepDepth * (FilmSweep(Off) - 1.0)));
+				}
+				if (!bPainted)
+				{
+					Out.Red[At] = Grey[0];
+					Out.Green[At] = Grey[1];
+					Out.Blue[At] = Grey[2];
+				}
+				Out.Alpha[At] = Byte(255.0 * std::min(FilmStrongMost, Share));
+			}
+		}
+		return Out;
+	}
+
+	AirScrew::DiscMade MakeCloudBlurDisc(double Radius, int Blades, const CloudLaw& Law)
+	{
+		AirScrew::DiscMade Out = AirScrew::MakeBlurDisc(Radius, Blades);
+		const double Gain = std::clamp(Law.Gain, 0.0, CloudGainMost), Most = std::clamp(Law.Most, 0.0, CloudMostMost);
+		for (size_t K = 0; K < Out.Points.size() && K < Out.Alpha.size(); ++K)
+		{
+			Out.Red[K] = Law.Floor;
+			Out.Green[K] = Law.Floor;
+			Out.Blue[K] = static_cast<unsigned char>(std::min(255, Law.Floor + 2));
+			Out.Alpha[K] = Byte(255.0 * std::min(FilmStrongMost, CloudShare(Out.Alpha[K] / 255.0, Gain, Most)));
+		}
+		return Out;
+	}
+
 	Coloured MakeFeathered(double Radius, int Blades, const unsigned char* Tip)
 	{
 		Coloured Out;

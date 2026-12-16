@@ -52,6 +52,11 @@ FString AAirBattle::UnitColoursShape(int32 Key, UProceduralMeshComponent* Mesh, 
 		{
 			return Shape;
 		}
+		// (her own finish, the rows flyB17Sheen and flyMustangMetal: the look's new points carry none, the ink's own)
+		if (Near.Sheen.Num() > 0)
+		{
+			Near.Sheen.SetNumZeroed(Near.Points.Num());
+		}
 		const auto* PlainFar = Shapes.Find(Shape + TEXT("|far"));
 		if (PlainFar)
 		{
@@ -63,6 +68,10 @@ FString AAirBattle::UnitColoursShape(int32 Key, UProceduralMeshComponent* Mesh, 
 			{
 				return Shape;
 			}
+			if (Far.Sheen.Num() > 0)
+			{
+				Far.Sheen.SetNumZeroed(Far.Points.Num());
+			}
 			Shapes.Add(Coated + TEXT("|far"), MoveTemp(Far));
 		}
 		Shapes.Add(Coated, MoveTemp(Near));
@@ -72,7 +81,7 @@ FString AAirBattle::UnitColoursShape(int32 Key, UProceduralMeshComponent* Mesh, 
 	const auto* First = Far ? Far : Shapes.Find(Coated);
 	if (Mesh && First && First->Points.Num() > 0)
 	{
-		Mesh->CreateMeshSection(0, First->Points, First->Triangles, First->Normals, TArray<FVector2D>(), First->Colors, TArray<FProcMeshTangent>(), false);
+		Mesh->CreateMeshSection(0, First->Points, First->Triangles, First->Normals, First->Sheen.Num() == First->Points.Num() ? First->Sheen : TArray<FVector2D>(), First->Colors, TArray<FProcMeshTangent>(), false);
 	}
 	return Coated;
 }
