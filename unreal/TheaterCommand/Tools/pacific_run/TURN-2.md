@@ -1,0 +1,129 @@
+# The Pacific Mac run, second turn (written 16 December 2026)
+
+For a Mac turn **after** the first run of 15 December has sent its closing report and released the lock. The names
+and commands are the sheet's (`MAC-RUN-PACIFIC.md` section 0); the mend limits and what becomes of Play are
+`READ-FIRST.md`'s. Where this page differs from either, this page wins for this turn. Nothing here was compiled or
+run on a Mac. Use a work folder of its own:
+
+```bash
+W="$HOME/TC-mac-work/pacific-1216"; OUT="$HOME/Claude Game/pacific-1216"
+mkdir -p "$W/logs/" "$W/shots/" "$W/steps/" "$W/backup/" "$OUT/"
+```
+
+## What the branch gained since the first run was built
+
+The first run built `r2-pacific-door` from the branch as it stood before these three joined it:
+
+1. **The release 2 rules line, joined.** Nine C++ files both lines changed (`CampaignAircraft.cpp`, `CampaignHUD.cpp`,
+   `CampaignMapActor.cpp` and `.h`, `CampaignMiniatures.cpp`, `CampaignPlayerController.cpp` (the one joined by hand),
+   `CampaignSession.cpp`, `CampaignVehicles.cpp`, `CampaignView.h`); new files `CampaignSeasonTurn.cpp`,
+   `SeasonTurn.cpp`, `SeasonTurn.h`, `FleetBerths.h`; and two commits that say NOT COMPILED in their own message
+   (China's rifle store on the arsenal card, the OPTIONS row `fromwaitrule`).
+2. **Peace by asking** (rule `parley`, ship row OFF): `Release2Ship.cpp` row, `CampaignPlayerController.cpp` OPTIONS
+   row `parleyrule` and both id lists, `CampaignSession.cpp` (`parley`), `CampaignView.h` (`bParley`).
+3. **Pacific landings by your own ships** (rule `shorefree`, ship row OFF): the same four places (`shorefreerule`,
+   `shoreFree`, `bShoreFree`).
+
+**None of it has been through a compiler.** Expect the first errors in the files above.
+
+## T1. Build
+
+Do the sheet's A1 to A5 afresh in the new `$W` (the lock, nobody playing, which branch is Play, its Binaries and the
+owner's Saved folders backed up). Play may be `r2-pacific-door` now, if the first run installed it. Then:
+
+```bash
+cd "$G" && git fetch origin claude/project-thread-2id1ft
+git checkout -B r2-pacific-door-2 "$PLAY" && git merge --no-edit FETCH_HEAD 2>&1 | tee "$W/logs/T1-merge.txt"
+cd "$P" && Tools/build_rules.sh 2>&1 | tee "$W/logs/T1-rules.txt"
+caffeinate -dimsu Tools/build.sh 2>&1 | tee "$W/logs/T1-build.txt"
+```
+
+A conflict in `Content/Rules/campaign-rules.js` only: take theirs, as the sheet's A6 says. Any other conflict: abort,
+go back to `$PLAY`, report the files, release the lock, stop. If the first run made compile mends on
+`r2-pacific-door`, they are in Play (if installed) or in `$HOME/Claude Game/pacific-1215/patches/`: apply those
+first with `git am` if they are not already in the merge. A failed build is mended under READ-FIRST's limits (only
+what the compiler asks for, one small commit a mend, four failed builds at most, every mend saved with
+`git format-patch -o "$OUT/patches/"`).
+
+**Pass:** the build ends `Built:` with no errors and no warnings from our own files.
+
+## T2. Europe is unharmed (READ-FIRST's D0, again on this build)
+
+`start GER 1939-09 seed 1`, three `end-month`, on the default map. Pass: every step DOES, no ERROR.
+
+## T3. The three new OPTIONS rows
+
+One step run on the opening screen, as the sheet's B1 (`press OPTIONS`), with `-TheaterWorld -TheaterFar`. Keep
+the log line `Options page: N rows: ...` and one still of each row in view. A row's title is not a button, and
+`scroll-to` looks for a button's words: for a row below the fold try its own button (`OFF#n`), and if that does not
+bring it into view say so and let the log line stand as the proof.
+
+| Row id | Title | Ships |
+|---|---|---|
+| `fromwaitrule` | Arrivals wait while their corps are at the front | shows in a normal run too (it has no ship row), OFF |
+| `parleyrule` | Peace by asking | hidden in a normal run, OFF |
+| `shorefreerule` | Pacific landings by your own ships | hidden in a normal run, OFF |
+
+Press `fromwaitrule` on and off once (`OFF#n` then `ON#n`, counted from the log line). Pass: the three rows are
+there with their words whole, and the press turns the first one on and off. Then one run with
+`-TheaterR2RowsAsShipped`: the second and third rows must **not** be on the page.
+
+## T4. PEACE TALKS, seated as Japan
+
+The saved war `saves/jap-1939-10-peace-on.json.gz` beside this page is Japan in October 1939 on the whole world,
+history dial at stop 3, with Peace by asking already on (made in the cloud by the rules' own save).
+
+```bash
+gunzip -kc "$P/Tools/pacific_run/saves/jap-1939-10-peace-on.json.gz" > "$W/steps/jap-peace.json"
+printf 'load\tjap-peace.json\tdoes\nopen-page\tpeace\tdoes\npress\tASK FOR PEACE\tdoes\nopen-page\tpowers\tdoes\n' > "$W/steps/t4-peace.steps.txt"
+cd "$P" && caffeinate -dimsu Tools/take_pictures.sh "$W/shots/T4-peace/" -TheaterWorld -TheaterFar -TheaterSteps="$W/steps/t4-peace.steps.txt"
+cp "$LOG" "$W/logs/T4.log"
+```
+
+| Picture | Must show to pass |
+|---|---|
+| step-002 | The room PEACE TALKS, headline "Nobody you are fighting will talk yet.", one row for China under AT WAR WITH YOU: six lines (the label, by sea "Yes", by land "Not yet", ground "Not yet", "0 of 6 months.", "China will not talk yet."), a bar, the button ASK FOR PEACE. Nothing cut off, nothing over another line. |
+| step-003 | After the press: China's refusal shown as the act's note, saying why. |
+| step-004 | The foreign office: China's row ends with the peace line "(0 of 6 months)". |
+
+If the save does not open ("no saved game could be opened from that file"), say so with the log's lines around it,
+and make the war by hand instead: `start JAP 1939-09 seed 7`, the OPTIONS row `parleyrule` pressed on, one
+`end-month`.
+
+## T5. A landing with the landings switch on, seated as America
+
+`saves/usa-1942-03-landings-on.json.gz` is America in March 1942 (whole world, stop 3, seed 17), at war with Japan
+after the raid on Pearl Harbor, with Pacific landings by your own ships already on. The 24th Infantry Division
+stands at Pearl Harbor.
+
+```bash
+gunzip -kc "$P/Tools/pacific_run/saves/usa-1942-03-landings-on.json.gz" > "$W/steps/usa-landings.json"
+printf 'load\tusa-landings.json\tdoes\nselect-unit\t24th Infantry Division\tdoes\norder-province\tWake\tcard\n' > "$W/steps/t5-landing.steps.txt"
+cd "$P" && caffeinate -dimsu Tools/take_pictures.sh "$W/shots/T5-landing/" -TheaterWorld -TheaterFar -TheaterSpeedLog -TheaterSteps="$W/steps/t5-landing.steps.txt"
+cp "$LOG" "$W/logs/T5.log"
+```
+
+Pass: step 3 opens the landing's card for Wake (the crossing, what is known of the defenders, the odds) and does
+**not** say "There are no landing ships in these waters for American troops yet." Read the card's buttons from the
+step's `words`, add a fourth step that presses the one that orders the landing, add one `end-month`, and keep the
+stills of the battle's report. In the cloud this landing took Wake. Report the month end's time and the heat word.
+
+Then the same three steps on the same save with the row `shorefreerule` pressed OFF first (or on
+`usa-landings.json` with the text `"shorefree":1,` taken out of a copy): the card must refuse with the June 1942
+sentence. That is the before picture.
+
+## T6. The join's looks (only if the owner is not waiting for his Mac)
+
+From the join's notes: the map with `-TheaterSet=tc.Map.SeasonTurn=1` and with `-TheaterSet=tc.Map.FleetBerths=1`
+(one word, comma-separated if both); British, Canadian and Latvian units and RAF aircraft on the map; the arsenal
+card with China seated on the whole world (the rifle store's lines); a raid card on a town with its guns line
+("Level 2 guns ring Essen").
+
+## After
+
+JPEGs to `$OUT` by group (the sheet's F1 `jpg` function: `T3-options`, `T4-peace`, `T5-landing`, `T6-looks`),
+`$OUT/NOTES.md` with each step as PASS or FAIL and its line, the build rounds and mends, the month-end times and
+the heat word. Install `r2-pacific-door-2` as Play only if the build is clean, T2 passes and T3's as-shipped run
+shows OPTIONS as the owner saw it before plus the one row `fromwaitrule`; otherwise put Play back as the sheet's F2
+says. Put the owner's Saved folders back, release the lock, and report. If the owner starts his game at any time,
+stop at the end of the current step, put Play back and report.
