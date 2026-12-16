@@ -47,6 +47,7 @@ import { aiFieldRepair } from './fieldstate';
 import { REARGUARD, rearguardOn, staffRearguard } from './rearguard';
 import { SIGHT, divisionsBand, oddsBand, sightOf } from './intel';
 import { STAFF_FOG, genericDiv, reckonSeen, staffEye, staffLooks, underFog, unseenAt, type StaffEye } from './staffknows';
+import { openingTold } from './opening';
 import {
   DEFENCE, EASTERN, aidOf, allied, assess, atWar, collapseScore, fortRows, corpsBase, declareWar, ensureSupply, evacuate, fights, friendlyUnits, placed, roomless, frontage, gunsMayFollow, gunsRule, havensOf, headline,
   hasRoom, hostileUnits, worksAgainst, limitAttackers, moveCorps as moveTo, moveCost, nearHarbour, probeLine, probeRules, probeWeight, putToSea, railMove, railReach, resolveBattle, sailOn, shipMove, shoreRoom, takeOut, voyagesOf, weekOf, whyNoProbe, worksOf,
@@ -3515,6 +3516,8 @@ function localAttacks(g: Game, nat: string): void {
     const taken = best.battle ? resolveBattle(g, best.corps, best.target).taken : moveCorps(g, best.corps[0], best.target);
     if (!taken) failed.add(best.target.id);
     probed(g, nat, foe, P.step);
+    // (Countries take their chance, release 2, opening.ts: the player is told why his quiet front is struck. Nothing with that switch off.)
+    if (P.seen?.has(foe)) openingTold(g, nat, P.seen.get(foe)!, best.target.id);
     if (taken && g.nations[nat].alive) support(g, nat, best.target);
   }
 }

@@ -609,6 +609,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, staffknows.ts; Brian 16 December 2026: the computer under the player's own fog of war.)
 			Add(TEXT("stafffogrule"), TEXT("The enemy under your fog"), TEXT("Computer-led countries see only what you could see in their place. An army beside their lines is an estimate, one province behind it a head count, and deeper nothing, unless a battle, an agent or a photograph has identified it. Allies share what they see. What a staff cannot see it has to reckon from the size of an army as anyone may know it, so reserves kept out of sight can surprise it. Off, every staff reads the true map, as it did before."),
 				Now.bStaffFog ? TEXT("ON") : TEXT("OFF"), Now.bStaffFog);
+			// (Release 2, opening.ts; Brian 16 December 2026: opportunistic countries, a different war each time, allies that help.)
+			Add(TEXT("openingsrule"), TEXT("Countries take their chance"), TEXT("A computer-led staff that sees an army taken up in one theatre strikes it in another. At war with you, it attacks your thinner front on shorter odds than it would otherwise ask. At peace, a country that stands with your enemies brings its army up to your frontier; you are warned, and it declares war when the army is up unless you have manned that frontier or freed your army. Allies, yours too, attack to draw an enemy off a hard-pressed friend. How sharp each staff's eye is, how much it will risk and how faithful a friend it is are dealt afresh each war, and each goes by what its own side can see. It works from History's shape upward on the history dial. Off, every staff decides as it did before."),
+				Now.bOpenings ? TEXT("ON") : TEXT("OFF"), Now.bOpenings);
 		}
 	}
 	Add(TEXT("music"), TEXT("Music"), TEXT("The game's own score, which follows the war. Key M."), bMusic ? TEXT("ON") : TEXT("OFF"), bMusic);
@@ -927,6 +930,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bStaffRetools;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("openingsrule"))
+	{
+		// (Release 2, opening.ts; Brian 16 December 2026: countries take their chance) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bOpenings;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{

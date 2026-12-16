@@ -110,6 +110,7 @@ import { enemyDummyHelp, setStaffDummy, staffDummyOn } from '../../../src/campai
 import { setStaffChecks, staffChecksOn } from '../../../src/campaign/staffchecks';
 import { retoolsHelp, setStaffRetools, staffRetoolsOn } from '../../../src/campaign/staffretools';
 import { setStaffFog, staffFogOn } from '../../../src/campaign/staffknows';
+import { openingsOn, setOpenings } from '../../../src/campaign/opening';
 import { setStaffCards, staffCardsOn } from '../../../src/campaign/staffcards';
 import { setStaffSpies, staffSpiesOn } from '../../../src/campaign/spystaff';
 import { armPartisans, armsCost, armsOn, buildDummy, dummyCost, dummyOn, opsView, setArmsRule, setDummyRule, setSwapRule, swapAgent, swapOn, whyNotArm, whyNotDummy, whyNotSwap } from '../../../src/campaign/spyops';
@@ -1294,6 +1295,7 @@ function drawView(step = false) {
     staffRetools: staffRetoolsOn(s),
     // (Release 2, staffknows.ts: the enemy under your fog.)
     staffFog: staffFogOn(s),
+    openings: openingsOn(s), // (release 2, opening.ts: countries take their chance)
     // Research teams of the player's with nothing to do: they never choose their own work, so the game says so.
     idle: panel(() => s.human ? pictureIdle(s, s.human) : 0),
     // The members of the League, the third alliance: their ground is shown in its own colour.
@@ -9568,6 +9570,17 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'The enemy under your fog is off: every computer-led staff reads the true map again, as it did before.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'openingsrule') {
+    // (Release 2, opening.ts; Brian 16 December 2026: "i want countries to be oppertunistic. if they see your bogged down
+    // in one thearter they might try and take advantage of it else where", "it doesnt always happen the same way",
+    // "really work well and try and support your allies".) In any month.
+    const on = part[1] === 'on';
+    ok = setOpenings(s, on);
+    note = openingsOn(s)
+      ? 'Countries take their chance: a computer-led staff that sees an army taken up in one theatre strikes it in another. At war with you it attacks your thinner front on shorter odds; at peace, a country of the other side brings its army up to your frontier, you are warned, and it declares war unless you man that frontier or free your army. Allies attack to draw an enemy off a hard-pressed friend. How sharp each staff\'s eye is and how much it will risk are dealt afresh each war. It works from the History\'s shape setting of the history dial upward.'
+      : 'Countries take their chance is off: every computer-led staff decides as it did before, and an army brought up for a chance is stood down.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'dummycheckrule') {
     // (Release 2, staffchecks.ts; Brian 15 December 2026 13:54Z "do all 3": the computer opponent plans like a general, piece 4) In any month.
     const on = part[1] === 'on';
@@ -10808,6 +10821,7 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   dummycheckrule: (s) => setStaffChecks(s, true),
   retoolsrule: (s) => setStaffRetools(s, true),
   stafffogrule: (s) => setStaffFog(s, true),
+  openingsrule: (s) => setOpenings(s, true),
   dummyrule: (s) => setDummyRule(s, true),
   armsrule: (s) => setArmsRule(s, true),
   swaprule: (s) => setSwapRule(s, true),

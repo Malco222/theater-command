@@ -61,7 +61,10 @@ describe('tiedDown', () => {
     const g = war(8);
     const r = tiedRead(g, 'SOV', 'GER');
     for (const e of Object.keys(r.against)) g.nations.GER.lastFight[e] = g.turn - LATELY - 1;
-    expect(tiedRead(g, 'SOV', 'GER').away).toBeCloseTo(r.away * WATCHING, 6);
+    // (What stands beside another enemy's ground counts by half; what is only held far away counts as it did.)
+    const after = tiedRead(g, 'SOV', 'GER');
+    expect(after.away).toBeLessThan(r.away);
+    expect(after.away).toBeGreaterThanOrEqual(r.away * WATCHING - 1e-6);
     expect(HERE).toBeLessThanOrEqual(AGAINST + 1);
   });
 });
