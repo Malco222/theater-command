@@ -141,6 +141,7 @@ import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours, whyNotCa
 import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
 import { PARLEY, parleyAccept, parleyAsk, parleyHas, parleySet, parleyView, parleyWarLine, setParley } from '../../../src/campaign/parley';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
+import { ROADS, roadsSet, setRoads } from '../../../src/campaign/roads';
 import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
 import { orderCarrierStrikeFleet } from '../../../src/campaign/turn';
 import { galeLine, galeSeas, heavySeasOn, setHeavySeas } from '../../../src/campaign/heavyseas';
@@ -1232,6 +1233,8 @@ function drawView(step = false) {
     parley: parleySet(s),
     // (Release 2, pacific.ts) Whether a landing in the Pacific is bound by the country's own shipping and not by history's dated landing ships (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
     shoreFree: shoreFreeSet(s),
+    // (Release 2, roads.ts) Whether the computer's Japan chooses among several plans of war, the choice differing from war to war (the switch as set: it reads on the whole-world chart, at the stops that keep no book, and never for a player's Japan).
+    roads: roadsSet(s),
     wingByDate: wingByDateOn(s),
     // (Release 2, shadow.ts) Whether a shadow's fuel runs out and a fresh squadron takes over (the switch as set: it works only with shadowing on).
     shadowRelay: s.flags.open === 1 && s.flags.shadowRelay === 1,
@@ -8938,6 +8941,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = (shoreFreeSet(s) ? PACIFIC_RULES?.says.shoreFreeOn : PACIFIC_RULES?.says.shoreFreeOff) ?? 'Pacific landings by your own ships reads only on the whole-world map.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'roadsrule') {
+    // (Release 2, roads.ts) Japan's war plans, switched in any month. Built switched off, for Brian to choose.
+    setRoads(s, part[1] === 'on');
+    ok = true;
+    note = s.flags.open === 1 ? (roadsSet(s) ? ROADS.says.on : ROADS.says.off) : ROADS.says.nowhere;
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'parleyrule') {
     // (Release 2, parley.ts) Peace by asking, switched in any month. Built switched off, for Brian to choose and try.
     setParley(s, part[1] === 'on');
@@ -10958,6 +10968,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, pacific.ts: Pacific landings by a country's own ships, 16 December 2026. Built switched off: its ship
   // list row ships OFF until Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
   shorefreerule: (s) => setShoreFree(s, true),
+  // (Release 2, roads.ts: Japan's war plans, 16 December 2026. Built switched off: its ship list row ships OFF until
+  // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
+  roadsrule: (s) => setRoads(s, true),
   // (Release 2, bargains.ts: a neutral's war sales, Brian's yes of 22 November 2026; switched in any month, so an older
   // war takes it too, from the month it is switched. Brian, 8 December 2026, as Sweden: "couldnt build any units": the
   // ore Sweden sells to the countries at war pays for its army, as it did.)
