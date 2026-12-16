@@ -1263,6 +1263,37 @@ public:
 	bool IsTownTucked() const;
 	void UntuckTown();
 	/**
+	 * (Release 2, screen pieces; Brian, 16 December 2026, of his MacBook Air's 1441 by 878 window: "the UI bars are big and
+	 * hard to see the map some times".) One panel at a time, under tc.UI.OnePanel (-TheaterOnePanel for a run; the release
+	 * 2 ship list's row "onepanel" sets it): while a town's TROOPS or BUILD board stands, the town's card folds to the calm
+	 * look's tab and the board sits low and wide along the screen's foot, and the eye slides so the town stands clear
+	 * above it; the MONEY board sits low and wide along the foot too.
+	 */
+	static bool IsOnePanelStyle();
+	/** (Release 2, screen pieces) Options' "Screen size": 0 LARGE (as before), 1 MEDIUM (as it comes), 2 SMALL; and the frame's scale for it, 1, 0.8 or 2/3. */
+	static int32 GetScreenSize();
+	static void SetScreenSize(int32 Size);
+	static float GetScreenSizeScale();
+	/** (Release 2, screen pieces; Brian, 16 December 2026: "can we hide the world map if we want?") The small map folded to its tab, its five buttons with it, as Options keeps it. */
+	bool IsSmallMapFolded() const { return bSmallMapFolded; }
+	void SetSmallMapFolded(bool bFold);
+	/** (Release 2, screen pieces) How far the view is turned from north, -180 to 180 degrees (positive the way E turns it); whether the compass stands; and its press, back to north the short way, the tilt kept. */
+	float GetViewTurn() const;
+	bool IsCompassShown() const;
+	void TurnToNorth();
+	/** (tc.UI.OnePanel) A town's board has come up: once the view is still, the town is framed clear of the panels. FrameTownTick is called by the screen each frame. */
+	void FrameTownSoon(int32 RegionId);
+	void FrameTownTick();
+private:
+	/** (tc.UI.OnePanel) Frames the town in the stretch of the screen no panel covers that it need travel least to reach, where it lies under a panel now. */
+	void FrameTownClear(int32 RegionId);
+	bool bSmallMapFolded = false; // (release 2, screen pieces) kept in options.json as "smallMapFolded"
+	bool bCompass = true; // (release 2, screen pieces) kept as "compass"
+	int32 FrameTownFor = INDEX_NONE; // (tc.UI.OnePanel) the town to frame clear of its board once the view is still
+	double FrameTownFrom = 0.0, FrameTownUntil = 0.0;
+	FVector FrameTownSpot = FVector::ZeroVector; // (where the camera stood at the last look, to tell that the view is still)
+public:
+	/**
 	 * (Release 2; Brian, 8 December 2026: "i didnt see any options to further build new buildings in stockholm to increase
 	 * the monthly income"; his pick at 22:23Z, "Build the three boards".) One place each for troops, buildings and money,
 	 * under tc.UI.Boards (-TheaterBoards for a run; the release 2 ship list turns it on): the top bar's TROOPS, BUILD and

@@ -60,3 +60,9 @@ ApplicationCore does not need to join Build.cs: only virtual overrides and Slate
 - A Magic Mouse's surface sends the same Scroll gestures: its owner gets panning; OPTIONS ZOOMS gives the old way.
 - While watching a replay, a newsreel, or with an announcement up, the gesture is left alone and the old one-notch-per-step zoom still happens there.
 - The gesture is taken only on the bare viewport: a land battle, air or sea screen, or any SCampaignOverlay panel keeps it.
+
+## Joined (the thread's merge, 16 December 2026)
+
+Both helpers' work (cam/work, hud/work) is joined on claude/project-thread-30j7n6. The two Options rows, the two ship
+list rows and options.json's saved words (slideZooms; screenSize, smallMapFolded, compass) sit side by side. These notes
+moved here from the repository's root.

@@ -757,6 +757,17 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 		Add(TEXT("trackpadslide"), TEXT("Two-finger slide on a trackpad"), TEXT("Moves the map: the table follows two fingers sliding on a trackpad as it follows a drag, and hold Option to tilt and turn the view instead. Zooms: the slide zooms the map, the old way, as a mouse's wheel does (a Magic Mouse's top sends the same slide). Either way a pinch zooms where the pointer is and a twist turns the view."),
 			bSlideZooms ? TEXT("ZOOMS") : TEXT("MOVES THE MAP"), !bSlideZooms);
 	}
+	// (Release 2, screen pieces; Brian, 16 December 2026: "the UI bars are big and hard to see the map some times", and "can
+	// we hide the world map if we want?")
+	{
+		const int32 Size = GetScreenSize();
+		Add(TEXT("screensize"), TEXT("Screen size"), TEXT("How big the panels, cards and buttons stand on the screen, all of them together: LARGE as before, MEDIUM four fifths of that, SMALL two thirds. The map itself is not changed. It changes at once."),
+			Size == 0 ? TEXT("LARGE") : Size == 2 ? TEXT("SMALL") : TEXT("MEDIUM"), true);
+	}
+	Add(TEXT("smallmap"), TEXT("The small map in the corner"), TEXT("Open, or folded with its five buttons to a slim SMALL MAP tab at the top right. HIDE under the small map folds it and a click on the tab opens it; L, R, O, C and Y open FORCES, REPORT, GOALS, your capital and the map views either way."),
+		bSmallMapFolded ? TEXT("FOLDED") : TEXT("OPEN"), !bSmallMapFolded);
+	Add(TEXT("compass"), TEXT("The compass"), TEXT("While the view is turned away from north, a small brass compass stands beside the small map, its needle pointing north. A click on it turns the view back to north the short way round, keeping its tilt."),
+		bCompass ? TEXT("ON") : TEXT("OFF"), bCompass);
 	// (Release 2 assembly; Brian, 25 November 2026: "turn them on automatically") Release 2's looks, effects and map pieces
 	// that have no switch of their own anywhere else: each comes on, and each can be turned off here (Release2Ship.h).
 	// (The battle's rules are switched on the Battle rules card, and a grand war's rules in its own rows above.)
@@ -940,6 +951,20 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 	else if (Id == TEXT("trackpadslide"))
 	{
 		bSlideZooms = !bSlideZooms; // (release 2, tc.Map.Trackpad)
+	}
+	else if (Id == TEXT("screensize")) // (release 2, screen pieces: LARGE, MEDIUM, SMALL and round again; the frame takes it at once)
+	{
+		SetScreenSize((GetScreenSize() + 1) % 3);
+		RegionPanel.Revision = ++PanelRevision; // (a town's board is laid out again for the room the screen has now)
+	}
+	else if (Id == TEXT("smallmap")) // (release 2, screen pieces)
+	{
+		bSmallMapFolded = !bSmallMapFolded;
+		RegionPanel.Revision = ++PanelRevision;
+	}
+	else if (Id == TEXT("compass")) // (release 2, screen pieces)
+	{
+		bCompass = !bCompass;
 	}
 	else if (Id == TEXT("lamp"))
 	{
@@ -1173,7 +1198,9 @@ void ACampaignPlayerController::SaveOptions() const
 	const FString ScrambleKept = ScrambleMode == TEXT("big") ? FString() : FString::Printf(TEXT(",\"scramble\":\"%s\""), *ScrambleMode);
 	// (Release 2, tc.Map.Trackpad) "Two-finger slide on a trackpad", kept the same way: only once it zooms.
 	const FString SlideKept = bSlideZooms ? FString(TEXT(",\"slideZooms\":true")) : FString();
-	FFileHelper::SaveStringToFile(Text.LeftChop(2) + FString::Printf(TEXT(",\"reportOpens\":%s,\"enemyMoves\":%s,\"alliesNear\":%s,\"takeMe\":%s,\"cornerPings\":%s,\"sail\":%s,\"wakes\":%s,\"readyNotice\":%s%s%s}\n"), Word(bMonthReportOpens), Word(bEnemyMoves), Word(bAlliesNear), Word(bTakeMeThere), Word(bCornerPings), Word(bShipsSail), Word(bWakes), Word(bReadyNotice), *ScrambleKept, *SlideKept), *OptionsFile());
+	// (Release 2, screen pieces) "Screen size", the small map folded and the compass, kept with the rest.
+	const FString PiecesKept = FString::Printf(TEXT(",\"screenSize\":%d,\"smallMapFolded\":%s,\"compass\":%s"), GetScreenSize(), Word(bSmallMapFolded), Word(bCompass));
+	FFileHelper::SaveStringToFile(Text.LeftChop(2) + FString::Printf(TEXT(",\"reportOpens\":%s,\"enemyMoves\":%s,\"alliesNear\":%s,\"takeMe\":%s,\"cornerPings\":%s,\"sail\":%s,\"wakes\":%s,\"readyNotice\":%s%s%s%s}\n"), Word(bMonthReportOpens), Word(bEnemyMoves), Word(bAlliesNear), Word(bTakeMeThere), Word(bCornerPings), Word(bShipsSail), Word(bWakes), Word(bReadyNotice), *ScrambleKept, *SlideKept, *PiecesKept), *OptionsFile());
 	// (the options page, if it is up, is drawn again)
 	++const_cast<ACampaignPlayerController*>(this)->Opening.Revision;
 }
@@ -1243,6 +1270,14 @@ void ACampaignPlayerController::LoadOptions()
 	// (Release 2, the scramble offer) "Scramble offers": big raids only unless it was changed.
 	FString ScrambleKept;
 	ScrambleMode = Kept->TryGetStringField(TEXT("scramble"), ScrambleKept) && (ScrambleKept == TEXT("every") || ScrambleKept == TEXT("never")) ? ScrambleKept : FString(TEXT("big"));
+	// (Release 2, screen pieces) "Screen size" as kept, MEDIUM where nothing is (a run's -TheaterScreenSize= keeps its own);
+	// the small map folded or not, and the compass.
+	if (Kept->TryGetNumberField(TEXT("screenSize"), Number) && !FCString::Strifind(FCommandLine::Get(), TEXT("TheaterScreenSize=")))
+	{
+		SetScreenSize(Number);
+	}
+	bSmallMapFolded = Yes(TEXT("smallMapFolded"), false);
+	bCompass = Yes(TEXT("compass"), true);
 	if (UWorld* World = GetWorld())
 	{
 		TActorIterator<ACampaignEnvironment> Room(World);
@@ -2469,6 +2504,263 @@ void ACampaignPlayerController::UntuckTown()
 		CampaignSounds::Play(this, TEXT("click"), 0.6f);
 		bTownUntucked = true;
 	}
+}
+
+namespace
+{
+	// (Release 2, screen pieces; Brian, 16 December 2026, of his MacBook Air's 1441 by 878 window: "not easy to move around
+	// the map and the UI bars are big and hard to see the map some times".) One panel at a time. -TheaterOnePanel for a
+	// run; the ship list's row "onepanel" sets it.
+	TAutoConsoleVariable<int32> CVarOnePanel(
+		TEXT("tc.UI.OnePanel"), 0,
+		TEXT("1 shows one panel at a time: while a town's TROOPS or BUILD board stands, the town's card folds to a tab at the screen's foot (a click opens the card), the board sits low and wide along the bottom, no taller than 45 hundredths of the screen with its shelves scrolling, and the eye slides so the town stands clear above it; the MONEY board sits low and wide along the bottom too; 0 the card and the board side by side, and the MONEY board in the middle, as before (as -TheaterOnePanel)."));
+
+	/** (Release 2, screen pieces) Options' "Screen size": 0 LARGE, 1 MEDIUM, 2 SMALL; -1 until first read. */
+	int32 GScreenSize = -1;
+
+	/** -TheaterScreenSize=large, medium or small: the size a run starts at, whatever options.json holds; -1 where not asked. */
+	int32 ScreenSizeAsked()
+	{
+		FString Asked;
+		if (!FParse::Value(FCommandLine::Get(), TEXT("TheaterScreenSize="), Asked))
+		{
+			return -1;
+		}
+		Asked = Asked.ToLower();
+		return Asked == TEXT("large") || Asked == TEXT("0") ? 0 : Asked == TEXT("small") || Asked == TEXT("2") ? 2 : 1;
+	}
+}
+
+bool ACampaignPlayerController::IsOnePanelStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterOnePanel"));
+	return bAsked || CVarOnePanel.GetValueOnGameThread() != 0;
+}
+
+int32 ACampaignPlayerController::GetScreenSize()
+{
+	if (GScreenSize < 0)
+	{
+		const int32 Asked = ScreenSizeAsked();
+		GScreenSize = Asked >= 0 ? Asked : 1; // (MEDIUM as it comes: Brian's ask of 16 December 2026)
+	}
+	return GScreenSize;
+}
+
+void ACampaignPlayerController::SetScreenSize(int32 Size)
+{
+	GScreenSize = FMath::Clamp(Size, 0, 2);
+}
+
+float ACampaignPlayerController::GetScreenSizeScale()
+{
+	const int32 Size = GetScreenSize();
+	return Size == 0 ? 1.0f : Size == 2 ? 2.0f / 3.0f : 0.8f;
+}
+
+void ACampaignPlayerController::SetSmallMapFolded(bool bFold)
+{
+	if (bSmallMapFolded == bFold)
+	{
+		return;
+	}
+	CampaignSounds::Play(this, TEXT("click"), 0.6f);
+	bSmallMapFolded = bFold;
+	RegionPanel.Revision = ++PanelRevision; // (a town's board laid out short of the small map is laid out again for the room it has now)
+	SaveOptions();
+}
+
+float ACampaignPlayerController::GetViewTurn() const
+{
+	const ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
+	if (!Eye)
+	{
+		return 0.0f;
+	}
+	// (the yaw runs on past a whole turn as the view is turned round and round: north is its nearest whole turn)
+	const float Yaw = Eye->GetYaw();
+	return Yaw - 360.0f * FMath::RoundToFloat(Yaw / 360.0f);
+}
+
+bool ACampaignPlayerController::IsCompassShown() const
+{
+	return bCompass && !bWatching && IsMapShown() && FMath::Abs(GetViewTurn()) > 3.0f;
+}
+
+void ACampaignPlayerController::TurnToNorth()
+{
+	ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
+	if (!Eye)
+	{
+		return;
+	}
+	CampaignSounds::Play(this, TEXT("click"), 0.6f);
+	// (the nearest whole turn is never more than half a turn away: the short way round; the tilt asked for is kept)
+	const float Yaw = Eye->GetYaw();
+	Eye->SetHeading(360.0f * FMath::RoundToFloat(Yaw / 360.0f), Eye->GetTilt());
+}
+
+void ACampaignPlayerController::FrameTownSoon(int32 RegionId)
+{
+	if (bScripted || bWatching || RegionId == INDEX_NONE)
+	{
+		FrameTownFor = INDEX_NONE;
+		return;
+	}
+	FrameTownFor = RegionId;
+	FrameTownFrom = FPlatformTime::Seconds() + 0.3; // (the board is laid out, and its place on the screen taken, a frame or two after it opens)
+	FrameTownUntil = FPlatformTime::Seconds() + 4.0; // (the flight to the town that opened it comes first)
+}
+
+void ACampaignPlayerController::FrameTownTick()
+{
+	if (FrameTownFor == INDEX_NONE)
+	{
+		return;
+	}
+	const FVector CameraSpot = PlayerCameraManager ? PlayerCameraManager->GetCameraLocation() : FVector::ZeroVector;
+	const bool bViewStill = FVector::DistSquared(CameraSpot, FrameTownSpot) < 1.0;
+	FrameTownSpot = CameraSpot;
+	const double Now = FPlatformTime::Seconds();
+	// (a turn or a drag of the view, another town, or the month played out: the map stays where the player put it)
+	if (!Map.IsValid() || Map->GetSelectedRegion() != FrameTownFor || bScripted || bWatching || bDragging || bTurning || Now > FrameTownUntil)
+	{
+		FrameTownFor = INDEX_NONE;
+		return;
+	}
+	if (Now < FrameTownFrom || !bViewStill || bLeftHeld || bRightHeld)
+	{
+		return;
+	}
+	const int32 Town = FrameTownFor;
+	FrameTownFor = INDEX_NONE;
+	FrameTownClear(Town);
+}
+
+void ACampaignPlayerController::FrameTownClear(int32 RegionId)
+{
+	// (as FrameReach frames an army's reach, for one town: its board along the foot, its tab, the date card and the corner)
+	ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
+	int32 Width = 0, Height = 0;
+	GetViewportSize(Width, Height);
+	if (!Eye || !Map.IsValid() || !Map->GetData().Regions.IsValidIndex(RegionId) || Width <= 0 || Height <= 0 || FrameOnScreen.Num() == 0)
+	{
+		return;
+	}
+	const FVector2D Screen(Width, Height);
+	const double Gap = 0.01 * Screen.Y;
+	TArray<FBox2D> Panels;
+	for (const FBox2D& Each : FrameOnScreen)
+	{
+		Panels.Add(FBox2D(Each.Min - FVector2D(Gap, Gap), Each.Max + FVector2D(Gap, Gap)));
+	}
+	const FVector2D Place = Map->GetData().Regions[RegionId].Center;
+	FVector2D Spot;
+	if (!ProjectWorldLocationToScreen(Map->MapToWorld(Place.X, Place.Y), Spot) || Spot.X < -Screen.X || Spot.X > 2.0 * Screen.X || Spot.Y < -Screen.Y || Spot.Y > 2.0 * Screen.Y)
+	{
+		return; // (behind the eye, or round the world's seam: not framed)
+	}
+	// The town, its pieces over it and its name plate under it: a box round its middle, a tenth of the screen's height each
+	// way (in the viewport's own pixels, which are the Mac's fine ones).
+	const double Room = 0.1 * Screen.Y;
+	const FBox2D Ground(Spot - FVector2D(Room, Room), Spot + FVector2D(Room, Room));
+	bool bHidden = Spot.X < 0.0 || Spot.Y < 0.0 || Spot.X > Screen.X || Spot.Y > Screen.Y;
+	for (const FBox2D& Panel : Panels)
+	{
+		bHidden |= Panel.Intersect(Ground);
+	}
+	if (!bHidden)
+	{
+		return; // (it stands clear already: the map stays where it is)
+	}
+	TArray<double> Xs = { 0.0, Screen.X }, Ys = { 0.0, Screen.Y };
+	for (const FBox2D& Panel : Panels)
+	{
+		Xs.AddUnique(FMath::Clamp(Panel.Min.X, 0.0, Screen.X));
+		Xs.AddUnique(FMath::Clamp(Panel.Max.X, 0.0, Screen.X));
+		Ys.AddUnique(FMath::Clamp(Panel.Min.Y, 0.0, Screen.Y));
+		Ys.AddUnique(FMath::Clamp(Panel.Max.Y, 0.0, Screen.Y));
+	}
+	Xs.Sort();
+	Ys.Sort();
+	const FVector2D Need = Ground.GetSize(), Middle = Ground.GetCenter();
+	auto ShiftInto = [&Need, &Middle](const FBox2D& Open, bool bFits) -> FVector2D
+	{
+		if (!bFits)
+		{
+			return Open.GetCenter() - Middle;
+		}
+		const FVector2D Low = Open.Min + Need * 0.5, High = Open.Max - Need * 0.5;
+		return FVector2D(FMath::Clamp(Middle.X, Low.X, High.X), FMath::Clamp(Middle.Y, Low.Y, High.Y)) - Middle;
+	};
+	FBox2D Best(ForceInit);
+	double BestFit = 0.0, BestTravel = 0.0;
+	for (int32 Left = 0; Left < Xs.Num(); ++Left)
+	{
+		for (int32 Right = Left + 1; Right < Xs.Num(); ++Right)
+		{
+			for (int32 Top = 0; Top < Ys.Num(); ++Top)
+			{
+				for (int32 Bottom = Top + 1; Bottom < Ys.Num(); ++Bottom)
+				{
+					const FBox2D Open(FVector2D(Xs[Left], Ys[Top]), FVector2D(Xs[Right], Ys[Bottom]));
+					const FVector2D Size = Open.GetSize();
+					if (Size.X < Need.X * 0.5 || Size.Y < Need.Y * 0.5)
+					{
+						continue;
+					}
+					bool bClear = true;
+					for (const FBox2D& Panel : Panels)
+					{
+						if (Panel.Min.X < Open.Max.X - 0.5 && Panel.Max.X > Open.Min.X + 0.5 && Panel.Min.Y < Open.Max.Y - 0.5 && Panel.Max.Y > Open.Min.Y + 0.5)
+						{
+							bClear = false;
+							break;
+						}
+					}
+					if (!bClear)
+					{
+						continue;
+					}
+					const double Fit = FMath::Min(1.0, FMath::Min(Size.X / FMath::Max(Need.X, 1.0), Size.Y / FMath::Max(Need.Y, 1.0)));
+					const double Travel = ShiftInto(Open, Fit >= 0.999).Size();
+					if (Fit > BestFit + 0.01 || (Fit > BestFit - 0.01 && Travel < BestTravel))
+					{
+						Best = Open;
+						BestFit = Fit;
+						BestTravel = Travel;
+					}
+				}
+			}
+		}
+	}
+	if (!Best.bIsValid || BestFit <= 0.0)
+	{
+		return;
+	}
+	// (the eye keeps its height: only the table slides under it)
+	const FVector2D Shift = ShiftInto(Best, BestFit >= 0.999);
+	auto OnTable = [this](const FVector2D& At, FVector& Out) -> bool
+	{
+		FVector Origin, Direction;
+		return DeprojectScreenPositionToWorld(static_cast<float>(At.X), static_cast<float>(At.Y), Origin, Direction) && RayOnTable(Origin, Direction, Out);
+	};
+	FVector GroundAt, GoalAt;
+	if (!OnTable(Middle, GroundAt) || !OnTable(Middle + Shift, GoalAt))
+	{
+		return;
+	}
+	const FVector Focus = Eye->GetFocus();
+	const FVector Goal = GroundAt - (GoalAt - Focus);
+	if (FVector::Dist2D(Goal, Focus) < 1.0)
+	{
+		return;
+	}
+	Eye->GoTo(FVector(Goal.X, Goal.Y, 0.0), -1.0f, false);
+	// (as FrameReach: the view moved under a pointer that did not)
+	float PointerX = 0.0f, PointerY = 0.0f;
+	TipHushedAt = GetMousePosition(PointerX, PointerY) ? FVector2D(PointerX, PointerY) : LastMouse;
+	bTipHushed = true;
 }
 
 namespace
