@@ -94,7 +94,11 @@ namespace
 	float FrameScale(double PixelsHigh)
 	{
 		static const bool bOldRule = FParse::Param(FCommandLine::Get(), TEXT("TheaterOldFrameScale"));
-		return bOldRule ? FMath::Clamp(static_cast<float>(PixelsHigh / 900.0), 0.7f, 3.5f) : 1000.0f / 900.0f;
+		// (Release 2, screen pieces; Brian, 16 December 2026: "the UI bars are big and hard to see the map some times".)
+		// Options' "Screen size" is one factor on it: 1 for LARGE, as before, 0.8 for MEDIUM, 2/3 for SMALL. Every measure
+		// that turns the window's pixels into the frame's units reads its scale here, so they all agree, and it is read
+		// each frame, so a change on Options is taken at once.
+		return (bOldRule ? FMath::Clamp(static_cast<float>(PixelsHigh / 900.0), 0.7f, 3.5f) : 1000.0f / 900.0f) * ACampaignPlayerController::GetScreenSizeScale();
 	}
 }
 
@@ -592,6 +596,22 @@ namespace
 			case 33: // (release 2, the home front) a chevron pointing down: unfold what lies under the row
 				Line({ { 0.25, 0.38 }, { 0.5, 0.63 }, { 0.75, 0.38 } });
 				break;
+			case 34: // (release 2, screen pieces) a compass: its needle, the point to north at Hand degrees round from straight up, and the ticks of east, south and west
+			{
+				const double North = FMath::DegreesToRadians(static_cast<double>(Hand.Get()));
+				auto At = [North](double R, double Degrees)
+				{
+					const double Angle = North + FMath::DegreesToRadians(Degrees);
+					return FVector2D(0.5 + R * FMath::Sin(Angle), 0.5 - R * FMath::Cos(Angle));
+				};
+				Line({ At(0.07, -90.0), At(0.24, 0.0), At(0.07, 90.0), At(0.18, 180.0), At(0.07, -90.0) });
+				Line({ At(0.07, -90.0), At(0.07, 90.0) });
+				for (int32 Quarter = 1; Quarter < 4; ++Quarter)
+				{
+					Line({ At(0.3, 90.0 * Quarter), At(0.4, 90.0 * Quarter) });
+				}
+				break;
+			}
 			default: // a clock's dial: the long hand at twelve, the short one at the hour
 			{
 				Ring(0.5, 0.5, 0.45);
@@ -7408,8 +7428,23 @@ namespace
 						// The small map: every country in its colour, the armies as marks, the part on screen boxed.
 						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.0f, 4.0f, 0.0f, 12.0f)
 						[
-							Edge(SmallMapPiece, SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(6.0f))
-							.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsMapShown() ? EVisibility::Visible : EVisibility::Collapsed; })
+							SNew(SHorizontalBox)
+							// (Release 2, screen pieces) The compass, beside the small map while the view is turned from north.
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 0.0f, 8.0f, 0.0f)
+							[
+								Compass()
+							]
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top)
+							[
+							// (Release 2, screen pieces; Brian, 16 December 2026: "can we hide the world map if we want?") The small map and
+							// its five buttons, or folded, the slim tab in its place: SmallMapPiece is whichever stands, so that every board,
+							// tray and note that keeps short of the small map gets the room back when it is folded.
+							Edge(SmallMapPiece, SNew(SVerticalBox)
+							.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsMapShown() ? EVisibility::SelfHitTestInvisible : EVisibility::Collapsed; })
+							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+							[
+							SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(6.0f))
+							.Visibility_Lambda([this]() { return Controller.IsValid() && !Controller->IsSmallMapFolded() ? EVisibility::Visible : EVisibility::Collapsed; })
 							.ToolTipText(FText::FromString(TEXT("The whole map. White marks are your armies, blue your allies', red the enemy's. Click or drag to look somewhere else. While the enemy's month near you plays, its stops are marked here: the pulsing rings are the places still to come.")))
 							[
 								SNew(SVerticalBox)
@@ -7444,7 +7479,13 @@ namespace
 									]
 									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)
 									[
+										SNew(SHorizontalBox)
+										+ SHorizontalBox::Slot().FillWidth(1.0f)
+										[
 										MapButton(TEXT("MAP VIEWS"), TEXT("Steps through the views of the map, here and on the table: the map as it is; every country in flat colour; the wealth view, gold by what a province pays; friend and foe, your own ground green, your allies' blue, your enemies' red; and the admiral's chart, a veil over the seas you have not searched. (Y)\nAlso: hold B to lift every piece off the table and read the bare ground. Shift with 6, 7, 8 or 9 keeps the view you are looking at, and the key alone comes back to it."), [this]() { Controller->ToggleWealth(); })
+										]
+										// (release 2, screen pieces: folds the small map and its buttons to the tab)
+										+ SHorizontalBox::Slot().AutoWidth().Padding(6.0f, 0.0f, 0.0f, 0.0f)[SmallMapFoldButton()]
 									]
 								]
 								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 0.0f)
@@ -7463,13 +7504,22 @@ namespace
 										SNew(SHorizontalBox)
 										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 3.0f, 0.0f)[MapButton(TEXT("CAPITAL"), TEXT("Look at your capital. (C, or Home)"), [this]() { Controller->GoToCapital(); })]
 										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 0.0f, 0.0f)[MapButton(TEXT("MAP VIEWS"), TEXT("Steps through the views of the map, here and on the table: the map as it is; every country in flat colour; the wealth view, gold by what a province pays; friend and foe, your own ground green, your allies' blue, your enemies' red; and the admiral's chart, a veil over the seas you have not searched. (Y)\nAlso: hold B to lift every piece off the table and read the bare ground. Shift with 6, 7, 8 or 9 keeps the view you are looking at, and the key alone comes back to it."), [this]() { Controller->ToggleWealth(); })]
+										// (release 2, screen pieces: folds the small map and its buttons to the tab)
+										+ SHorizontalBox::Slot().AutoWidth().Padding(6.0f, 0.0f, 0.0f, 0.0f)[SmallMapFoldButton()]
 									]
 								]
+							]
+							]
+							// (Release 2, screen pieces) Folded: a slim tab where the small map stood. A click opens it again.
+							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
+							[
+								SmallMapTab()
 							])
+							]
 						]
 						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
 						[
-						Piece(SNew(SBox).WidthOverride(400.0f)
+						Edge(DispatchPiece, SNew(SBox).WidthOverride(400.0f) // (release 2, tc.UI.OnePanel: remembered, for a board that runs to the right margin)
 						.Visibility_Lambda([this]()
 						{
 							return Controller.IsValid() && !Controller->GetDispatches().IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed;
@@ -7549,7 +7599,8 @@ namespace
 					+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(24.0f)
 					[
 						SNew(SHorizontalBox)
-						.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetOpening().bVisible ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible; })
+						// (release 2, tc.UI.OnePanel: and while the MONEY board lies along the foot, one panel at a time)
+						.Visibility_Lambda([this]() { return Controller.IsValid() && (Controller->GetOpening().bVisible || OnePanelLedgerUp()) ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible; })
 
 						// (Release 2, tc.UI.CalmLook; Brian, 11 December 2026 04:55Z, of a German army looked at beside Berlin's
 						// town card: "the user interface in #2 picture is very overwhelming and cluttered".) While another
@@ -7558,12 +7609,32 @@ namespace
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0.0f, 0.0f, 16.0f, 0.0f)
 						[
 							// (the Mac's pictures of 11 December: at 240 wide its foot read "GERMANY · ENEMY · CAPITA": it grows to fit)
+							// (Release 2, tc.UI.OnePanel: and the town's own card, folded while its TROOPS or BUILD board stands)
 							Piece(SAssignNew(TownTab, SBox).MinDesiredWidth(220.0f)
-							.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsTownTucked() ? EVisibility::Visible : EVisibility::Collapsed; })
+							.Visibility_Lambda([this]() { return TownFolded() ? EVisibility::Visible : EVisibility::Collapsed; })
 							[
 								SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0.0f)).IsFocusable(false)
-								.ToolTipText(FText::FromString(TEXT("The province's card, folded while you look at this army. Click to open it.")))
-								.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->UntuckTown(); } return FReply::Handled(); })
+								.ToolTipText_Lambda([this]()
+								{
+									return FText::FromString(TownFoldedForBoard()
+										? TEXT("The town's card, folded while its board is open. Click to open the card; its TROOPS and BUILD tabs bring the board back, and SHOW TROOPS or SHOW BUILD on the board switches boards.")
+										: TEXT("The province's card, folded while you look at this army. Click to open it."));
+								})
+								.OnClicked_Lambda([this]()
+								{
+									if (Controller.IsValid())
+									{
+										if (Controller->IsTownTucked())
+										{
+											Controller->UntuckTown();
+										}
+										else if (TownFoldedForBoard())
+										{
+											Controller->SetProvinceTab(3); // (one panel at a time: the card on AT A GLANCE, or PROVINCE where it has none, and the board folds away)
+										}
+									}
+									return FReply::Handled();
+								})
 								[
 									SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(14.0f, 9.0f, 14.0f, 10.0f))
 									[
@@ -7604,8 +7675,9 @@ namespace
 							.Visibility_Lambda([this, Region]()
 							{
 								const FRegionPanelInfo* Info = Region();
-								// (release 2, tc.UI.CalmLook: folded to its tab while another country's army there is looked at)
-								return Info && Info->bVisible && !(Controller.IsValid() && Controller->IsTownTucked()) ? EVisibility::Visible : EVisibility::Collapsed;
+								// (release 2, tc.UI.CalmLook: folded to its tab while another country's army there is looked at; tc.UI.OnePanel:
+								// and while the town's own board stands)
+								return Info && Info->bVisible && !TownFolded() ? EVisibility::Visible : EVisibility::Collapsed;
 							})
 							[
 								SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(20.0f, 14.0f, 20.0f, 16.0f))
@@ -7894,7 +7966,8 @@ namespace
 					+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(24.0f)
 					[
 						SNew(SVerticalBox)
-						.Visibility_Lambda([this]() { return Controller.IsValid() && (Controller->IsTrayShown() || Controller->IsTownBarShown() || !Controller->IsMapShown()) ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible; })
+						// (release 2, tc.UI.OnePanel: and while a town's board runs along the foot to the right margin)
+						.Visibility_Lambda([this]() { return Controller.IsValid() && (Controller->IsTrayShown() || Controller->IsTownBarShown() || !Controller->IsMapShown() || TownFoldedForBoard()) ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible; })
 						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)
 						[
 							Piece(SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(16.0f, 9.0f))
@@ -8620,11 +8693,26 @@ namespace
 					// The ledger: the country's books.
 					+ SOverlay::Slot().HAlign(HAlign_Fill).VAlign(VAlign_Fill)
 					[
-						SAssignNew(EaseWidget[EaseLedger][0], SBorder).BorderImage(&ScrimBrush).HAlign(HAlign_Center).VAlign(VAlign_Center)
+						// (Release 2, tc.UI.OnePanel: one panel at a time, the MONEY board lies low and wide along the screen's foot,
+						// and the map above it is not veiled; the screen's other panels stand as they are, and the foot's give way)
+						SAssignNew(EaseWidget[EaseLedger][0], SBorder).HAlign(HAlign_Center).VAlign(VAlign_Center)
+						.BorderImage_Lambda([this]() -> const FSlateBrush* { return ACampaignPlayerController::IsOnePanelStyle() ? &ClearBrush : &ScrimBrush; })
+						.Padding_Lambda([this]()
+						{
+							if (!ACampaignPlayerController::IsOnePanelStyle())
+							{
+								return FMargin(2.0f); // (SBorder's own, as before)
+							}
+							const double High = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y : 0.0;
+							const double Top = FMath::Max(24.0, (High > 200.0 ? High : 900.0) - 24.0 - OnePanelLedgerSize().Y);
+							return FMargin(24.0f, static_cast<float>(Top), 24.0f, 24.0f);
+						})
 						.Visibility_Lambda([this]() { return EaseVisibility(EaseLedger, Controller.IsValid() && Controller->IsLedgerOpen()); }) // (release 2, tc.UI.Ease: it fades in and out)
 						.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
 						[
-							SNew(SBox).WidthOverride(1120.0f).HeightOverride(760.0f)
+							SNew(SBox)
+							.WidthOverride_Lambda([this]() { return FOptionalSize(ACampaignPlayerController::IsOnePanelStyle() ? static_cast<float>(OnePanelLedgerSize().X) : 1120.0f); })
+							.HeightOverride_Lambda([this]() { return FOptionalSize(ACampaignPlayerController::IsOnePanelStyle() ? static_cast<float>(OnePanelLedgerSize().Y) : 760.0f); })
 							[
 								SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(30.0f, 22.0f, 26.0f, 22.0f))
 								[
@@ -10102,6 +10190,7 @@ namespace
 				}
 				Controller->SetFrameOnScreen(MoveTemp(OnScreen));
 			}
+			UpdateOnePanelEye(); // (release 2, tc.UI.OnePanel: a town's board come up, the town framed clear above it once the view is still)
 			// The adviser's steps, ticked as they are done.
 			if (Controller.IsValid() && AdviserSteps.IsValid() && Controller->GetAdviser().Revision != ShownAdviser)
 			{
@@ -11466,7 +11555,8 @@ namespace
 		 * the kit's rule under it, the NOW shelf on the left and the card shelf on the right with a hairline between, and
 		 * the hint at its foot. The town's TROOPS board is one; a BUILD board can be another, in the same frame.
 		 */
-		void LayOutBoardFrame(const TSharedRef<SVerticalBox>& Box, const FString& Tag, const FString& Place, const FString& Word, const FBoardShelf& Now, const FBoardShelf& Shelf, const FString& Hint)
+		void LayOutBoardFrame(const TSharedRef<SVerticalBox>& Box, const FString& Tag, const FString& Place, const FString& Word, const FBoardShelf& Now, const FBoardShelf& Shelf, const FString& Hint,
+			const FString& OtherWord = FString(), int32 OtherTab = INDEX_NONE)
 		{
 			const FLinearColor Edge700(FColor::FromHex(TEXT("8A6B3B")));
 			Box->ClearChildren();
@@ -11484,6 +11574,18 @@ namespace
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(12.0f, 4.0f, 0.0f, 0.0f)
 				[
 					SNew(STextBlock).Text(FText::FromString(Word)).Font(SmallCaps()).ColorAndOpacity(BrightBrass)
+				]
+				// (Release 2, screen pieces, tc.UI.OnePanel) With the town's card folded to its tab, the other board of the
+				// town is one click from this one's head: SHOW BUILD on TROOPS, SHOW TROOPS on BUILD.
+				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(14.0f, 2.0f, 0.0f, 0.0f)
+				[
+					SNew(SButton).ButtonStyle(&PromptStyle).ContentPadding(FMargin(8.0f, 3.0f)).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+					.Visibility_Lambda([OtherTab]() { return OtherTab != INDEX_NONE && ACampaignPlayerController::IsOnePanelStyle() ? EVisibility::Visible : EVisibility::Collapsed; })
+					.ToolTipText(FText::FromString(FString::Printf(TEXT("The town's %s board in place of this one."), *OtherWord)))
+					.OnClicked_Lambda([this, OtherTab]() { if (Controller.IsValid() && OtherTab != INDEX_NONE) { Controller->SetProvinceTab(OtherTab); } return FReply::Handled(); })
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("SHOW ") + OtherWord)).Font(SmallCaps()).ColorAndOpacity(Cream.CopyWithNewOpacity(0.85f))
+					]
 				]
 				+ SHorizontalBox::Slot().FillWidth(1.0f)[SNew(SSpacer)]
 				+ SHorizontalBox::Slot().AutoWidth()[SNew(SSpacer).Size(FVector2D(24.0, 1.0))]
@@ -11556,12 +11658,108 @@ namespace
 			return FString::Printf(TEXT("%s%s a month"), Month < 0 ? TEXT("−") : TEXT("+"), *FText::AsNumber(FMath::Abs(Month)).ToString());
 		}
 
+		/** (Release 2, tc.UI.UnitBoard and tc.UI.Boards) Whether a town's TROOPS or BUILD board stands at the screen's foot: the board's own rule (its visibility, below the panel). */
+		bool TownBoardWanted() const
+		{
+			const FRegionPanelInfo* Info = Controller.IsValid() ? &Controller->GetRegionPanel() : nullptr;
+			return bUnitBoardUp && Info && Info->bVisible && !Controller->IsTrayShown() && !Controller->IsTownCardOpen()
+				&& (ACampaignPlayerController::IsUnitBoardStyle() || ACampaignPlayerController::IsBoardsStyle());
+		}
+
+		/**
+		 * (Release 2, tc.UI.OnePanel; Brian, 16 December 2026: "the UI bars are big and hard to see the map some times".) One
+		 * panel at a time: while the town's board stands, the town's card is folded to the calm look's tab at the bottom left,
+		 * and the board sits low and wide beside the tab. Off, the card and the board stand side by side as before.
+		 */
+		bool TownFoldedForBoard() const
+		{
+			return ACampaignPlayerController::IsOnePanelStyle() && TownBoardWanted();
+		}
+
+		/** (tc.UI.CalmLook and tc.UI.OnePanel) The town's card folded to its tab now, for either. */
+		bool TownFolded() const
+		{
+			return (Controller.IsValid() && Controller->IsTownTucked()) || TownFoldedForBoard();
+		}
+
+		/** (tc.UI.OnePanel) What stands left of a town's board in its row, with its gap: the town's panel (390 and 16), or with one panel at a time the tab it folds to. */
+		double BoardBeside() const
+		{
+			if (!ACampaignPlayerController::IsOnePanelStyle())
+			{
+				return 406.0;
+			}
+			// (the tab grows to fit its name; it is laid out a frame after the board, so it is reckoned at 260 at the least)
+			const double Tab = TownTab.IsValid() ? static_cast<double>(TownTab->GetDesiredSize().X) : 0.0;
+			return FMath::Max(Tab, 260.0) + 16.0;
+		}
+
+		/** (tc.UI.OnePanel) The MONEY board, low and wide along the screen's foot. */
+		bool OnePanelLedgerUp() const
+		{
+			return ACampaignPlayerController::IsOnePanelStyle() && Controller.IsValid() && Controller->IsLedgerOpen();
+		}
+
+		/** (tc.UI.OnePanel) The MONEY board's measure with one panel at a time: the screen's width between its margins, and 45 hundredths of its height (760 at most, as before). */
+		FVector2D OnePanelLedgerSize() const
+		{
+			const double ScreenWide = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().X : 0.0;
+			const double ScreenHigh = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y : 0.0;
+			const double Wide = FMath::Max(640.0, (ScreenWide > 200.0 ? ScreenWide : 1600.0) - 48.0);
+			const double High = FMath::Clamp((ScreenHigh > 200.0 ? ScreenHigh : 900.0) * 0.45, 300.0, 760.0);
+			return FVector2D(Wide, High);
+		}
+
+		/**
+		 * (tc.UI.OnePanel) A town's board has come up with the town's card folded: the controller is asked to frame the town
+		 * clear above it once the view is still, the way an army's reach is framed clear of the panels. Once for a board:
+		 * not again until it is put away or another town's board comes.
+		 */
+		void UpdateOnePanelEye()
+		{
+			if (!Controller.IsValid())
+			{
+				return;
+			}
+			const ACampaignMapActor* Table = Controller->GetMap();
+			const int32 Town = Table ? Table->GetSelectedRegion() : INDEX_NONE;
+			if (!TownFoldedForBoard() || Town == INDEX_NONE)
+			{
+				OnePanelEyeFor = INDEX_NONE;
+			}
+			else if (Town != OnePanelEyeFor)
+			{
+				OnePanelEyeFor = Town;
+				Controller->FrameTownSoon(Town);
+			}
+			Controller->FrameTownTick();
+		}
+
 		/** (tc.UI.UnitBoard) Where a board or the army's rows must stop on the right, in the frame's measure: 12 short of the small map while it is up (it and its buttons stand top right), else 24 short of the screen's edge. */
 		double BoardRight() const
 		{
 			const double Screen = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().X : 0.0;
 			const FBox2D Small = InFrame(SmallMapPiece);
 			const double Limit = (Screen > 200.0 ? Screen : 1477.0) - 24.0;
+			if (TownFoldedForBoard())
+			{
+				// (Release 2, tc.UI.OnePanel) The town's board sits low, its top no higher than 45 hundredths of the screen
+				// over its foot: it runs on to the screen's right margin wherever the small map (or its tab) and the dispatch
+				// under it end above that, and keeps 12 short of them where they reach down past it.
+				const double High = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y : 0.0;
+				const double Top = (High > 200.0 ? High : 900.0) * (1.0 - 0.45) - 24.0;
+				const FBox2D Sent = InFrame(DispatchPiece);
+				double Right = Limit;
+				if (Small.bIsValid && Small.Max.Y + 12.0 > Top)
+				{
+					Right = FMath::Min(Right, Small.Min.X - 12.0);
+				}
+				if (Sent.bIsValid && Sent.Max.Y + 12.0 > Top)
+				{
+					Right = FMath::Min(Right, Sent.Min.X - 12.0);
+				}
+				return Right;
+			}
 			return Small.bIsValid ? FMath::Min(Limit, Small.Min.X - 12.0) : Limit;
 		}
 
@@ -11569,6 +11767,12 @@ namespace
 		float BoardShelvesHigh() const
 		{
 			const double High = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y : 900.0;
+			if (TownFoldedForBoard())
+			{
+				// (Release 2, tc.UI.OnePanel) The board sits low: the whole of it no taller than 45 hundredths of the screen (its
+				// padding 28, head 34, rule 24 and hint 34 round the shelves), and its shelves scroll inside it.
+				return static_cast<float>(FMath::Max(140.0, (High > 200.0 ? High : 900.0) * 0.45 - 28.0 - 34.0 - 24.0 - 34.0));
+			}
 			const FBox2D Doors = InFrame(TopDoorsPiece);
 			// (The Mac's pictures, 10 December 2026: Paris's board stood so tall that its top covered the lower half of the
 			// news line, "September 1939. You lead France.", which stands 112 from the top (NoticeGap) and is a line high.
@@ -12017,7 +12221,7 @@ namespace
 			// NOW cards to a row Berlin's nine stood five deep beside a half-empty RAISE shelf, and the board climbed over
 			// the doors.) NOW takes two rows where it can and RAISE one; where both do not fit, RAISE folds to two rows
 			// first, then NOW gives up columns and grows a row at a time (the shelves scroll past the board's height).
-			const double Room = BoardRight() - 24.0 - 406.0 - 40.0 - 33.0;
+			const double Room = BoardRight() - 24.0 - BoardBeside() - 40.0 - 33.0; // (release 2, tc.UI.OnePanel: beside the tab, not the panel)
 			const int32 Columns = FMath::Max(3, static_cast<int32>((Room + 6.0) / (CardWide + 6.0)));
 			const int32 NowCount = Now.Cards.Num(), RaiseCount = Raise.Cards.Num();
 			int32 NowCols = NowCount > 0 ? FMath::DivideAndRoundUp(NowCount, 2) : 2; // (a shelf with none shows its line, two columns wide)
@@ -12033,8 +12237,11 @@ namespace
 			Now.Across = NowCols;
 			Raise.Across = RaiseCols;
 
+			// (tc.UI.OnePanel: the town's BUILD board, where it has one, is a click from this board's head)
+			const bool bBuildToo = Info.bPlotsMine && ACampaignPlayerController::IsBoardsStyle();
 			LayOutBoardFrame(UnitBoardBox.ToSharedRef(), Tag, Town, TEXT("TROOPS"), Now, Raise,
-				TEXT("Click a card to raise that corps here. Point at a card for what it is, what it costs and what it needs."));
+				TEXT("Click a card to raise that corps here. Point at a card for what it is, what it costs and what it needs."),
+				TEXT("BUILD"), bBuildToo ? 2 : INDEX_NONE);
 		}
 
 		/** (tc.UI.Boards) One of the town card's pictures (Content/TownCard) cut to a card's well: filled, its edges trimmed, faded below Dim 1. The kit's sign where the picture is not there. */
@@ -12564,7 +12771,7 @@ namespace
 			// Else it keeps short of the small map, as the troops board does, and its shelves scroll under the doors.
 			const double ScreenWide = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().X : 0.0;
 			const double ScreenHigh = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y : 0.0;
-			const double Beside = 24.0 + 406.0 + 40.0 + 33.0 + NowWide; // (the screen's margin, the panel, the board's padding, the hairline, NOW)
+			const double Beside = 24.0 + BoardBeside() + 40.0 + 33.0 + NowWide; // (the screen's margin, the panel (with one panel at a time, its tab), the board's padding, the hairline, NOW)
 			const int32 Most = FMath::Max3(3, Money.Cards.Num(), Forces.Cards.Num());
 			auto AcrossTo = [&](double Right) { return FMath::Clamp(static_cast<int32>((Right - Beside + 6.0) / (CardWide + 6.0)), 3, Most); };
 			auto RowsOf = [](const FBoardShelf& One, int32 Across) { return FMath::DivideAndRoundUp(FMath::Max(1, One.Cards.Num()), Across); };
@@ -12609,8 +12816,20 @@ namespace
 			}
 
 			// (the hint short: the board is as wide as its longest line, and a long one pushed it over the small map)
+			// (tc.UI.OnePanel: the town's TROOPS board, where anything can be raised there, is a click from this board's head;
+			// the card's own sort, as its TROOPS tab counts them: whatever is not a fort or a work)
+			bool bTroopsToo = false;
+			for (const FProvinceOption& Option : Info.Options)
+			{
+				if (Option.Action != TEXT("fort") && !Option.Action.StartsWith(TEXT("work:")))
+				{
+					bTroopsToo = true;
+				}
+			}
+			bTroopsToo = bTroopsToo && ACampaignPlayerController::IsUnitBoardStyle();
 			LayOutBoardFrame(UnitBoardBox.ToSharedRef(), Tag, Board.Town, TEXT("BUILD"), Now, Shelf,
-				TEXT("Click a card to build it here. An amber price: the month under it is when your savings reach it."));
+				TEXT("Click a card to build it here. An amber price: the month under it is when your savings reach it."),
+				TEXT("TROOPS"), bTroopsToo ? 1 : INDEX_NONE);
 		}
 
 		/**
@@ -13724,7 +13943,7 @@ namespace
 				{
 					const FFaceOff& Face = Controller->GetFaceOff();
 					const double CardWide = Controller->IsPageOpen() ? (IsMonthCard() ? 1300.0 : IsRaidCard() ? 1180.0 : IsHomeBoard() ? 1380.0 : 1100.0)
-						: Controller->GetDocument().bValid ? 820.0 : Controller->IsArsenalOpen() ? 1320.0 : Controller->IsLedgerOpen() ? 1120.0
+						: Controller->GetDocument().bValid ? 820.0 : Controller->IsArsenalOpen() ? 1320.0 : Controller->IsLedgerOpen() ? (OnePanelLedgerUp() ? Screen.X : 1120.0)
 						: Controller->IsGeneralsOpen() ? 1220.0 : Controller->IsDiplomacyOpen() ? 1180.0 : Face.bVisible ? 912.0
 						: Controller->IsResearchOpen() && !(Controller->GetResearch().bTree && ChartLayout().bGood) ? 1220.0 : Screen.X;
 					const double High = Face.bVisible ? 560.0 : 780.0;
@@ -14004,6 +14223,93 @@ namespace
 				[
 					SNew(STextBlock).Text(FText::FromString(Label)).Font(SmallCaps()).ColorAndOpacity(Cream.CopyWithNewOpacity(0.85f))
 				];
+		}
+
+		/** (Release 2, screen pieces; Brian, 16 December 2026: "can we hide the world map if we want?") HIDE, beside MAP VIEWS under the small map: folds it and its five buttons to the tab. */
+		TSharedRef<SWidget> SmallMapFoldButton()
+		{
+			return SNew(SButton).ButtonStyle(&PromptStyle).ContentPadding(FMargin(7.0f, 5.0f)).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.ToolTipText(FText::FromString(TEXT("Folds the small map and these five buttons to a slim tab, for more of the map. A click on the tab opens it again; L, R, O, C and Y still work. Options keeps the choice.")))
+				.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->SetSmallMapFolded(true); } return FReply::Handled(); })
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("HIDE"))).Font(SmallCaps()).ColorAndOpacity(Cream.CopyWithNewOpacity(0.85f))
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(5.0f, 0.0f, 0.0f, 0.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("\u25B2"))).Font(Font(TEXT("Bold"), 9)).ColorAndOpacity(BrightBrass)
+					]
+				];
+		}
+
+		/** (Release 2, screen pieces) The small map folded: a slim tab where it stood, about 150 by 26 at LARGE. A click opens it again. */
+		TSharedRef<SWidget> SmallMapTab()
+		{
+			return SNew(SButton).ButtonStyle(&PromptStyle).ContentPadding(FMargin(14.0f, 5.0f)).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsSmallMapFolded() ? EVisibility::Visible : EVisibility::Collapsed; })
+				.ToolTipText(FText::FromString(TEXT("The small map, folded with its five buttons (FORCES, REPORT, GOALS, CAPITAL, MAP VIEWS: L, R, O, C and Y still open them). Click to open it again.")))
+				.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->SetSmallMapFolded(false); } return FReply::Handled(); })
+				[
+					SNew(SBox).MinDesiredWidth(122.0f).HAlign(HAlign_Center)
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("SMALL MAP"))).Font(SmallCaps()).ColorAndOpacity(Cream.CopyWithNewOpacity(0.92f))
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("\u25BC"))).Font(Font(TEXT("Bold"), 9)).ColorAndOpacity(BrightBrass)
+						]
+					]
+				];
+		}
+
+		/** (Release 2, screen pieces) Where the compass's needle points on the screen, in degrees round from straight up: the view's turn from north, the other way. */
+		float CompassNeedle() const
+		{
+			return Controller.IsValid() ? -Controller->GetViewTurn() : 0.0f;
+		}
+
+		/**
+		 * (Release 2, screen pieces) The compass: a small round button with a brass rim, beside the small map (or its tab),
+		 * standing only while the view is turned more than 3 degrees from north. Its needle and its N point north on the
+		 * screen; a press turns the view back to north the short way round, keeping the tilt. Where a town's board stands
+		 * beside the small map, as it does with one panel at a time off, the compass gives way to it.
+		 */
+		TSharedRef<SWidget> Compass()
+		{
+			static constexpr float Across = 38.0f, Ring = 14.0f;
+			return Piece(SNew(SBox).WidthOverride(Across).HeightOverride(Across)
+				.Visibility_Lambda([this]()
+				{
+					const bool bBoardBeside = TownBoardWanted() && !TownFoldedForBoard();
+					return Controller.IsValid() && Controller->IsCompassShown() && !bBoardBeside ? EVisibility::Visible : EVisibility::Collapsed;
+				})
+				[
+					SNew(SButton).ButtonStyle(&DoorStyle).ContentPadding(FMargin(0.0f)).IsFocusable(false)
+					.ToolTipText(FText::FromString(TEXT("North. The view is turned; click to turn it back to north, the short way round. The tilt is kept.")))
+					.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->TurnToNorth(); } return FReply::Handled(); })
+					[
+						SNew(SOverlay)
+						+ SOverlay::Slot()
+						[
+							SNew(SLineIcon).Kind(34).Size(Across).Weight(1.6f).Ink(DoorBrass).Hand_Lambda([this]() { return CompassNeedle(); })
+						]
+						// (the N rides round the rim with the needle's point)
+						+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)
+						.Padding(TAttribute<FMargin>::CreateLambda([this]()
+						{
+							const float Angle = FMath::DegreesToRadians(CompassNeedle());
+							return FMargin(Across * 0.5f + Ring * FMath::Sin(Angle) - 3.2f, Across * 0.5f - Ring * FMath::Cos(Angle) - 6.0f, 0.0f, 0.0f);
+						}))
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("N"))).Font(Typed(8.0f, true)).ColorAndOpacity(BrightBrass)
+						]
+					]
+				]);
 		}
 
 		/** Money with its thousands marked off; a minus for a debt, and a plus for a gain when asked for. */
@@ -24336,7 +24642,7 @@ namespace
 			case EaseResearch: return Controller->IsResearchOpen();
 			case EaseDiplomacy: return Controller->IsDiplomacyOpen();
 			case EaseGuide: return Controller->IsLessonGuideOpen();
-			case EasePanel: return Controller->GetRegionPanel().bVisible && !Controller->IsTownTucked(); // (release 2, tc.UI.CalmLook: folded to its tab)
+			case EasePanel: return Controller->GetRegionPanel().bVisible && !TownFolded(); // (release 2, tc.UI.CalmLook and tc.UI.OnePanel: folded to its tab)
 			default: return false;
 			}
 		}
@@ -24503,7 +24809,9 @@ namespace
 		FText McStripDateText;
 		// (Rules 84.3.3) FIRST COMMAND: where the staff's note stands (see PlaceLessonNote), and what it is measured by.
 		TSharedPtr<SOverlay> ScreenRoot; // the frame's own measure, 900 high
-		TWeakPtr<SWidget> SmallMapPiece; // the small map's panel: the second home is under it
+		TWeakPtr<SWidget> SmallMapPiece; // the small map's panel, or (release 2, screen pieces) its tab while it is folded: the second home is under it
+		TWeakPtr<SWidget> DispatchPiece; // (release 2, tc.UI.OnePanel) the dispatch strip under the small map
+		int32 OnePanelEyeFor = INDEX_NONE; // (release 2, tc.UI.OnePanel) the town whose board the eye was last asked to frame clear of
 		TSharedPtr<SBox> PageCardBox; // a room's card, which the slip stands beside
 		TSharedPtr<SStaffNote> LessonNoteWidget;
 		TSharedPtr<SStaffNote> ArsenalStrip; // (lesson 10 laid across the arsenal, and the room it keeps)
