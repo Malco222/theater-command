@@ -16,6 +16,12 @@ The voices are free voice models, downloaded once (Brian, 15 December 2026: "fin
   sound alert and engaged"). Spoken at the actor's own pace, its pauses shortened, then hurried to the seat's `wps`
   (words a second; Praat's overlap-add, pitch kept):
   ZipVoice's own speed control squeezes a short line to nothing.
+- Pocket TTS (Kyutai; weights CC BY 4.0, code Apache 2.0), which also speaks in the voice of a short recording and at a
+  natural quick pace of its own, so nothing is cut or hurried: the same release, sherpa-onnx-pocket-tts-int8-2026-01-26
+  -> $CREW_RADIO_MODELS/pocket/. Same recordings as ZipVoice (prompt_of). Brian, 16 December 2026: "the voices sound
+  choppy and robitic. how do we get them to sound more natural and smoth": the English seats moved to it from ZipVoice,
+  whose takes had every pause cut twice (sherpa-onnx's own silence_scale, 0.2 by default, as a hard splice, then
+  tighten()) and their words hurried up to 1.45 times.
 Needs: pip kokoro-onnx "sherpa-onnx<2" "misaki[ja]" praat-parselmouth soundfile scipy numpy (sherpa-onnx 2 dropped the
 espeak front end the Piper voices need).
 
@@ -266,7 +272,9 @@ def speak(v, text, lang):
             given = given.replace(a_, b_)
         best = None
         for _ in range(4):
-            a = zipvoice().generate(given, said, p.tolist(), sr, speed=1.0, num_steps=v.get("steps", 4))
+            # (silence_scale 1: sherpa-onnx would otherwise cut each pause over 0.2 s to a fifth, as a hard splice)
+            a = zipvoice().generate(given, gen_config(p, sr, said, silence_scale=1.0 if v.get("whole") else 0.2,
+                                                      num_steps=v.get("steps", 4)))
             y = np.asarray(a.samples, dtype=np.float32)
             score = heard_as(text, hear(y, a.sample_rate)) if lang.startswith("en") else 1.0
             if best is None or score > best[0]:
@@ -281,7 +289,101 @@ def speak(v, text, lang):
             words = len(text.replace("-", " ").split())
             rate = min(1.45, max(1.0, words / (v["wps"] * voiced_secs(y, a.sample_rate))))
         return hurry(y, a.sample_rate, rate), a.sample_rate
+    if v["tts"] == "pocket":
+        # Pocket TTS too says a line a little differently each go (its seed): up to four, the best heard kept. Spoken
+        # whole: only a long gap is shortened, gently (ease()).
+        p, sr, said = prompt_of(v)
+        given = text
+        for a_, b_ in SAY:
+            given = given.replace(a_, b_)
+        base = int(hashlib.md5(text.encode()).hexdigest()[:6], 16)
+        best = None
+        for go in range(4):
+            g = gen_config(p, sr, said, silence_scale=1.0)
+            g.extra = {"seed": str(base + go), "temperature": str(v.get("temp", 0.7))}
+            a = pocket().generate(given, g)
+            y = np.asarray(a.samples, dtype=np.float32)
+            score = heard_as(text, hear(y, a.sample_rate)) if lang.startswith("en") else 1.0
+            if best is None or score > best[0]:
+                best = (score, y)
+            if score >= 0.9:
+                break
+        speak.last_score = best[0]
+        return ease(best[1], a.sample_rate), a.sample_rate
     raise ValueError(f"unknown voice kind {v['tts']}")
+
+
+def gen_config(p, sr, said, silence_scale=1.0, num_steps=None):
+    import sherpa_onnx
+    g = sherpa_onnx.GenerationConfig()
+    g.silence_scale = silence_scale
+    g.speed = 1.0
+    g.reference_audio = p.tolist()
+    g.reference_sample_rate = sr
+    g.reference_text = said
+    if num_steps:
+        g.num_steps = num_steps
+    return g
+
+
+_pocket = None
+
+
+def pocket():
+    global _pocket
+    if _pocket is None:
+        import sherpa_onnx
+        d = f"{MODELS}/pocket/sherpa-onnx-pocket-tts-int8-2026-01-26"
+        cfg = sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(pocket=sherpa_onnx.OfflineTtsPocketModelConfig(
+            lm_flow=f"{d}/lm_flow.int8.onnx", lm_main=f"{d}/lm_main.int8.onnx", encoder=f"{d}/encoder.onnx",
+            decoder=f"{d}/decoder.int8.onnx", text_conditioner=f"{d}/text_conditioner.onnx", vocab_json=f"{d}/vocab.json",
+            token_scores_json=f"{d}/token_scores.json"), num_threads=4), silence_scale=1.0)
+        _pocket = sherpa_onnx.OfflineTts(cfg)
+    return _pocket
+
+
+def ease(y, sr, gap=0.35, keep=0.2, fade=0.02):
+    """The line's ends trimmed (its last sound's tail kept), and only a real gap inside it (over gap seconds, 40 dB under
+    its loudest) shortened to keep seconds, joined with fade-second crossfades: the breath at a comma stays."""
+    n = int(0.01 * sr)
+    if len(y) < 4 * n:
+        return y
+    rms = np.sqrt(np.convolve(y.astype(np.float64) ** 2, np.ones(n) / n, mode="same"))[::n] + 1e-9
+    loud = np.where(20 * np.log10(rms / rms.max()) >= -40)[0]
+    if len(loud) == 0:
+        return y
+    a, b = max(0, loud[0] - 3), min(len(rms), loud[-1] + 9)
+    y, rms = y[a * n:b * n], rms[a:b]
+    quiet = 20 * np.log10(rms / rms.max()) < -40
+    f = int(fade * sr)
+    w = (np.sin(np.linspace(0, np.pi / 2, f)) ** 2).astype(np.float32)
+    pieces, i = [], 0
+    while i < len(quiet):
+        j = i
+        while j < len(quiet) and quiet[j] == quiet[i]:
+            j += 1
+        seg = y[i * n:j * n]
+        if quiet[i] and 0 < i and j < len(quiet) and (j - i) * 0.01 > gap:
+            k = int(keep * sr)
+            seg = np.concatenate([seg[:k // 2], seg[-(k - k // 2):]])
+        if pieces and len(pieces[-1]) > f and len(seg) > f:
+            pieces[-1] = np.concatenate([pieces[-1][:-f], pieces[-1][-f:] * (1 - w) + seg[:f] * w])
+            seg = seg[f:]
+        pieces.append(seg)
+        i = j
+    return np.concatenate(pieces).astype(np.float32)
+
+
+def level(x, sr, to_db=-12.5, peak=0.95):
+    """A take's speech brought to to_db (the loudness of its spoken parts, 20 ms frames above a tenth of the loudest), its
+    peak kept under peak: a lightly driven radio leaves the takes as uneven as the voices."""
+    n = int(0.02 * sr)
+    fr = x[:len(x) // n * n].reshape(-1, n)
+    r = np.sqrt((fr.astype(np.float64) ** 2).mean(1))
+    r = r[r > r.max() * 0.1]
+    now = 20 * np.log10(np.sqrt((r ** 2).mean()) + 1e-9)
+    g = min(10 ** ((to_db - now) / 20), peak / (np.abs(x).max() + 1e-9))
+    return (x * g).astype(np.float32)
 
 
 # The takes as kept: 8 kHz holds all the radio lets through (300 to 3,300 Hz, cut above 3.6 kHz) at half the size of 16 kHz,
@@ -325,12 +427,18 @@ def main():
                     heard[r["take"]] = round(speak.last_score, 3)
             s, sr = cache[key]
             seed = int(hashlib.md5(r["take"].encode()).hexdigest()[:8], 16)
-            x = radio.radio(s, sr, kind=kind, drive=3.5 if kind == "vhf" else 2.6, hiss_db=-30 if kind == "vhf" else -40,
-                            wind_path=WIND, pitch=v.get("pitch", 1.0), seed=seed % (2 ** 31))
+            # a voice may ask for a lighter set (drive, hiss): the hard-driven one buzzes (Brian, 16 December: "robitic")
+            light = v.get("radio") == "light"
+            drive = (1.6 if kind == "vhf" else 1.3) if light else (3.5 if kind == "vhf" else 2.6)
+            hiss = (-38 if kind == "vhf" else -48) if light else (-30 if kind == "vhf" else -40)
+            x = radio.radio(s, sr, kind=kind, drive=drive, hiss_db=hiss, wind_path=WIND, pitch=v.get("pitch", 1.0),
+                            seed=seed % (2 ** 31))
+            if light:
+                x = level(x, radio.SR)
             sf.write(out, radio.resample(x, radio.SR, FILE_SR), FILE_SR, subtype="PCM_16")
             made[r["take"]] = h
             n_new += 1
-            if n_new % 50 == 0:
+            if n_new % 10 == 0:  # (saved often: a stopped run picks up where it stopped)
                 print(f"  {p['key']}: {i + 1} of {len(p['lines'])}", flush=True)
                 json.dump(made, open(MADE, "w"), indent=0, sort_keys=True)
                 json.dump(heard, open(HEARD, "w"), indent=0, sort_keys=True)

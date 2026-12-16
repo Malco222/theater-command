@@ -25,6 +25,20 @@ if ! command -v node > /dev/null; then
 fi
 mkdir -p "$PROJECT/Saved/Sounds"
 node "$HERE/make_sounds.mjs" "$PROJECT/Saved/Sounds"
+# The crew radio's takes (8 kHz in the repository) brought to 48 kHz with macOS's best sample-rate converter, so that the
+# game never stretches them linearly (that leaves a faint metallic fizz above the voice; build_sounds.py imports these
+# when every take is here). Only a take newer than its copy is converted again.
+if command -v afconvert > /dev/null && [ -d "$PROJECT/Sounds/Radio" ]; then
+  mkdir -p "$PROJECT/Saved/Sounds/Radio48"
+  (cd "$PROJECT/Sounds/Radio" && for f in *.wav; do
+     [ "$PROJECT/Saved/Sounds/Radio48/$f" -nt "$f" ] || echo "$f"
+   done) | xargs -P 4 -I{} afconvert -f WAVE -d LEI16@48000 --src-complexity bats -r 127 \
+       "$PROJECT/Sounds/Radio/{}" "$PROJECT/Saved/Sounds/Radio48/{}" \
+    || echo "Theater Command: some crew radio takes could not be converted; the 8 kHz takes are imported as they are"
+  # a take removed from the repository goes from the copies too
+  (cd "$PROJECT/Saved/Sounds/Radio48" && for f in *.wav; do [ -f "$PROJECT/Sounds/Radio/$f" ] || rm -f "$f"; done)
+  echo "Theater Command: $(ls "$PROJECT/Saved/Sounds/Radio48" | grep -c '\.wav$') crew radio takes at 48 kHz"
+fi
 "$ENGINE/Engine/Binaries/Mac/UnrealEditor-Cmd" "$PROJECT/TheaterCommand.uproject" -run=pythonscript -script="$HERE/build_sounds.py" -unattended -nosplash -nullrhi -stdout 2>&1 | grep -E "Theater Command:|Error|error:|Traceback" || true
 ls "$PROJECT/Content/Campaign/Sounds/" 2> /dev/null | wc -l | xargs echo "sounds in the game:" || { echo "The sounds were not imported." >&2; exit 1; }
 # Note which version of the effects this was made from, so the launcher knows when to make them again.
