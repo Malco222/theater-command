@@ -27,6 +27,12 @@ public:
 
 	/** The days the grand campaign can be taken over on. Empty with rules that have no grand campaign. */
 	const TArray<FGrandYear>& GrandYears() const { return Years; }
+	/**
+	 * (The front door, 25 November 2026.) With the whole world on, the days are September 1939 alone, and this is the
+	 * rules' own sentence that says so (TC.starts' "only"), for the door to show by the years. Empty where every day
+	 * is offered, and from rules that do not say.
+	 */
+	const FString& GrandYearsOnly() const { return YearsOnly; }
 
 	/** The levels of difficulty a grand campaign can be played at, easiest first, and the one it starts on unless another is chosen. */
 	const TArray<FGrandLevel>& GrandLevels() const { return Levels; }
@@ -48,6 +54,21 @@ public:
 	 * bAside false, or the rules not ready or not given aside, asks it at once and gives it to Then before returning.
 	 */
 	void GrandNationsAside(int32 From, int32 Seed, bool bAside, TFunction<void(TArray<FGrandNation>)>&& Then);
+	/**
+	 * (The front door.) The map the rules say they play, in their own word: "europe", "americas" or "whole", as
+	 * TC.grand last answered it. Empty until it has answered, and from rules that do not say. The door sets it against
+	 * the map the table laid (FCampaignMapData::ChartChoice), and begins no war where the two differ.
+	 */
+	const FString& GetRulesChart() const { return RulesChart; }
+	/**
+	 * (The front door.) What the rules say of who is NOT on the list of countries, as TC.grand last answered it, for
+	 * the note under the list. GetRulesBeyond is their line about the map this game is not on ("beyond": on Europe
+	 * with the Americas it says where Japan, China and the Pacific are, and how to reach them). GetRulesAbsent is a
+	 * line for each great power that can be led, but not from the year picked ("absent": "Poland can be led from
+	 * 1939."). Both empty until TC.grand has answered, and from rules that say neither.
+	 */
+	const FString& GetRulesBeyond() const { return RulesBeyond; }
+	const TArray<FString>& GetRulesAbsent() const { return RulesAbsent; }
 
 	/** Starts a new campaign. Human is the nation the player leads, or empty to watch. From is the month to take over in. */
 	/** bFirstCommand (rules 84.3.3): the campaign FIRST COMMAND opened, marked as its, with the ten notes armed again once all are done. */
@@ -65,6 +86,12 @@ public:
 
 	/** One line about a saved campaign ("Germany, October 1939"), or empty if the text is not a campaign that can be continued. */
 	FString DescribeSave(const FString& SaveText);
+	/**
+	 * (The front door, 25 November 2026.) Which map a saved campaign was saved on, and whether it can be continued on
+	 * the map the rules play now, without loading it (TC.peekChart): see FSaveChart. Each map keeps its own wars, and
+	 * CONTINUE, LOAD and the page of saved wars ask this before they lay one on the table.
+	 */
+	FSaveChart PeekChart(const FString& SaveText);
 
 	/** Picks a saved campaign up where it was left. */
 	bool Load(const FString& SaveText);
@@ -519,6 +546,12 @@ private:
 	bool bReady = false;
 	bool bRunning = false;
 	TArray<FGrandYear> Years;
+	/** (The front door) TC.grand's "chart" as last read: see GetRulesChart. */
+	FString RulesChart;
+	/** (The front door) TC.starts' "only", and TC.grand's "beyond" and "absent" lines, as last read: see GrandYearsOnly, GetRulesBeyond and GetRulesAbsent. */
+	FString YearsOnly;
+	FString RulesBeyond;
+	TArray<FString> RulesAbsent;
 	TArray<FGrandLevel> Levels;
 	FString DefaultLevel;
 	TArray<FGrandLevel> Depths;

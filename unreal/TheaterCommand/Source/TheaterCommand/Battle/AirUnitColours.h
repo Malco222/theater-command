@@ -152,6 +152,9 @@ namespace AirUnitColours
 	{
 		std::vector<double> Points, Facings;
 		std::vector<int> Paints, Parts, Triangles, Soot, Blend;
+		/** Each point's baked shade (the file's "shade", Tools/plane_shade.py: 1 open to the sky, less in a corner);
+		 * empty where the file has none. Only the row flyPlaneShade reads it (AAirBattle::UnitColoursLay). */
+		std::vector<double> Shade;
 		size_t Count() const { return Paints.size(); }
 		double X(size_t K) const { return Points[K * 3]; }
 		double Y(size_t K) const { return Points[K * 3 + 1]; }

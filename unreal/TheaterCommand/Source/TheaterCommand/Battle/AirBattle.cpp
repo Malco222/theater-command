@@ -10,6 +10,7 @@
 #include "Battle/AirGround.h"
 #include "Battle/AirLight.h"
 #include "Battle/AirLand.h"
+#include "Battle/AirLandClimate.h"
 #include "Battle/AirScrew.h"
 #include "Battle/AirLooks.h"
 #include "Misc/ScopeExit.h"
@@ -1286,6 +1287,24 @@ static void AirRowsRead(FAirBattleState& S)
 			UE_LOG(LogTheater, Display, TEXT("Air battle: wing marks lie on the skin: on (the Battle rules card's row flyMarkFit, or -TheaterAirMarkFit): each flat national mark laid onto the curve of the skin under it."));
 		}
 	}
+	// (the aircraft's paint shaded and worn, 15 December 2026: Battle/AirLooks.h's flyPlaneShade and flyPlaneWorn)
+	if (S.PlaneShadeOn < 0)
+	{
+		S.PlaneShadeOn = FLandLive::RuleNow(TEXT("flyPlaneShade")) ? 1 : 0;
+		if (S.PlaneShadeOn == 1)
+		{
+			// (development only: -TheaterAirPlaneShadeStrength=1.3 lays the baked shade 1.3 times as deep, for the Mac's eye)
+			float ShadeStrength = 1.0f;
+			FParse::Value(FCommandLine::Get(), TEXT("TheaterAirPlaneShadeStrength="), ShadeStrength);
+			S.PlaneShadeStrength = FMath::Clamp(static_cast<double>(ShadeStrength), 0.0, AirLooks::ShadeStrengthMost);
+			UE_LOG(LogTheater, Display, TEXT("Air battle: shadow in the aircraft's corners: on (the Battle rules card's row flyPlaneShade, or -TheaterAirPlaneShade): each point's paint darkened by its file's own shade, baked in Blender (Tools/plane_shade.py), strength %.2f; a file with no shade is drawn as before."),
+				S.PlaneShadeStrength);
+		}
+	}
+	if (S.PlaneWornOn < 0)
+	{
+		S.PlaneWornOn = FLandLive::RuleNow(TEXT("flyPlaneWorn")) ? 1 : 0;
+	}
 }
 
 // (development only, no row) "-TheaterAirTrailM=<metres>": the day's vapour-trail height for this run in place of AirFeed's
@@ -1429,6 +1448,9 @@ bool AAirBattle::Open(const FString& Why)
 		PaintRoughness = static_cast<float>(PaintRough);
 		PaintSpecular = static_cast<float>(PaintSpec);
 		PlainInk = Ink(0.85f, 0.2f);
+		// (the row "flyPlaneWorn": a second ink of the same finish for the aircraft on their own meshes; its worn paint is
+		// set once the rows are read, below, and with the row off it is let go)
+		PlaneWornInk = Ink(static_cast<float>(PaintRough), static_cast<float>(PaintSpec));
 		if (UMaterialInterface* Glow = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_Highlight.M_Highlight")))
 		{
 			DiscInk = UMaterialInstanceDynamic::Create(Glow, this);
@@ -1443,6 +1465,41 @@ bool AAirBattle::Open(const FString& Why)
 	const TArray<TObjectPtr<USceneComponent>> BeforeAir = Root->GetAttachChildren();
 	AirTrailHeightAsked(S); // (-TheaterAirTrailM, development only: nothing without the word)
 	AirRowsRead(S); // (the rows of the kit's air parts: their looks are laid over the recipe before each kit begins)
+	// (the row "flyPlaneWorn", Battle/AirLooks.h: the aircraft on their own meshes in M_MapSurface's worn paint, soft
+	// patches a little darker and paler than the paint and small specks of bare metal where it is worn; the far copies
+	// keep PlaneInk. "-TheaterAirPlaneWornLook=0.55,0.005,-0.92" tries another wear, patch size and chipping, development only)
+	if (S.PlaneWornOn != 1)
+	{
+		PlaneWornInk = nullptr;
+	}
+	else if (PlaneWornInk)
+	{
+		double AskedWear = AirLooks::WornWear, AskedBlot = AirLooks::WornBlotTiling, AskedChipAt = AirLooks::WornChipAt;
+		FString WornAsked;
+		if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirPlaneWornLook="), WornAsked, false))
+		{
+			TArray<FString> WornParts;
+			WornAsked.ParseIntoArray(WornParts, TEXT(","), false);
+			double* const WornInto[] = { &AskedWear, &AskedBlot, &AskedChipAt };
+			for (int32 K = 0; K < WornParts.Num() && K < 3; ++K)
+			{
+				if (!WornParts[K].TrimStartAndEnd().IsEmpty())
+				{
+					*WornInto[K] = FCString::Atod(*WornParts[K]);
+				}
+			}
+		}
+		AskedWear = FMath::Clamp(AskedWear, 0.0, 1.0);
+		AskedBlot = FMath::Clamp(AskedBlot, 0.0002, 0.05);
+		AskedChipAt = FMath::Clamp(AskedChipAt, -2.0, 0.0);
+		PlaneWornInk->SetScalarParameterValue(TEXT("Wear"), static_cast<float>(AskedWear));
+		PlaneWornInk->SetScalarParameterValue(TEXT("BlotTiling"), static_cast<float>(AskedBlot));
+		PlaneWornInk->SetScalarParameterValue(TEXT("ChipAt"), static_cast<float>(AskedChipAt));
+		PlaneWornInk->SetScalarParameterValue(TEXT("TopLight"), static_cast<float>(AirLooks::WornTopLight));
+		PlaneWornInk->SetVectorParameterValue(TEXT("ChipColour"), FLinearColor(static_cast<float>(AirLooks::WornChipRgb[0]), static_cast<float>(AirLooks::WornChipRgb[1]), static_cast<float>(AirLooks::WornChipRgb[2]), 1.0f));
+		UE_LOG(LogTheater, Display, TEXT("Air battle: worn paint on the aircraft: on (the Battle rules card's row flyPlaneWorn, or -TheaterAirPlaneWorn): the aircraft on their own meshes in the surface's worn paint, wear %.2f, patches %.4f turns a cm, chips at %.2f; the far copies in the plain ink."),
+			AskedWear, AskedBlot, AskedChipAt);
+	}
 	Effects = MakeUnique<FBattleEffects>();
 	// (the Battle rules card's rows that change the recipe, ShowRowsRead: each overlay laid over both kits, the air's and
 	// the ground's, so a burst or a gun drawn by either is drawn alike; none on, the recipe as it was)
@@ -1779,6 +1836,46 @@ FVector AAirBattle::TowardSun() const
 	return FRotator(30.0, 150.0, 0.0).Vector();
 }
 
+// (the Pacific mends, 15 December 2026) Where the target is on the earth, for the ground's climate under a raid with no
+// stage (Battle/AirLandClimate): the board's own place.lat and place.lon; else, in a live battle, the centre of the
+// target's province on the campaign map (place.target), as the land battle's latLon is read; else not known (NaN), and
+// the ground is northern Europe's as before. -TheaterAirGroundAt=<lat>,<lon> sets it, for the pictures: a recording's
+// board painted as if it lay there (-TheaterAirGroundAt=-12.46,130.84: Bremen's board as Darwin's country).
+static void GroundPlaceOf(UWorld* World, const FAirBattleState& S, double& Lat, double& Lon)
+{
+	Lat = std::numeric_limits<double>::quiet_NaN();
+	Lon = std::numeric_limits<double>::quiet_NaN();
+	FString At, A, B;
+	if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirGroundAt="), At, false) && At.Split(TEXT(","), &A, &B) && A.IsNumeric() && B.IsNumeric())
+	{
+		Lat = FCString::Atod(*A);
+		Lon = FCString::Atod(*B);
+		return;
+	}
+	if (std::isfinite(S.Board.Latitude) && std::isfinite(S.Board.Longitude))
+	{
+		Lat = S.Board.Latitude;
+		Lon = S.Board.Longitude;
+		return;
+	}
+	// (a recording's province is the recorder's map's: only a live battle's is read on this one)
+	if (S.bReplay || S.Board.TargetProvince < 0 || !World)
+	{
+		return;
+	}
+	for (TActorIterator<ACampaignMapActor> It(World); It; ++It)
+	{
+		const FCampaignMapData& Data = It->GetData();
+		if (Data.Regions.IsValidIndex(S.Board.TargetProvince))
+		{
+			const FVector2D Centre = Data.Regions[S.Board.TargetProvince].Center;
+			Lat = Data.LatitudeAt(Centre.Y);
+			Lon = Data.LongitudeAt(Centre.X);
+		}
+		return;
+	}
+}
+
 void AAirBattle::LayGround()
 {
 	// A battle with no stage: the sea far past the board, the board's land laid flat on it (place.ground.land, rings of
@@ -1807,6 +1904,13 @@ void AAirBattle::LayGround()
 		const FVector Facing = (V[B] - V[C]) ^ (V[A] - V[C]);
 		Out.Append(Facing.Z >= 0.0 ? TArray<int32>{ A, B, C } : TArray<int32>{ A, C, B });
 	};
+	// (the plain board's sea and land in the climate's colours where the place is known: northern Europe's as before)
+	AirLandClimate::Lay Climate;
+	{
+		double Lat = 0.0, Lon = 0.0;
+		GroundPlaceOf(GetWorld(), S, Lat, Lon);
+		Climate = AirLandClimate::Choose(Lat, Lon, S.Board.Month + 1).L;
+	}
 	{
 		const double Far = 300000.0 * U;
 		const FVector Middle = World(S.Board.TargetX, S.Board.TargetY, 0.0);
@@ -1814,7 +1918,7 @@ void AAirBattle::LayGround()
 		TArray<int32> T;
 		Up(V, 0, 1, 2, T);
 		Up(V, 0, 2, 3, T);
-		Sheet(TEXT("AirSea"), V, T, FColor(38, 62, 78));
+		Sheet(TEXT("AirSea"), V, T, FColor(static_cast<uint8>(Climate.SeaSheet.R), static_cast<uint8>(Climate.SeaSheet.G), static_cast<uint8>(Climate.SeaSheet.B)));
 	}
 	int32 Ring = 0;
 	for (const std::vector<std::pair<double, double>>& Land : S.Board.Land)
@@ -1893,11 +1997,17 @@ void AAirBattle::LayGround()
 		{
 			Up(V, Left[0], Left[1], Left[2], T);
 		}
-		Sheet(*FString::Printf(TEXT("AirLand_%d"), Ring++), V, T, FColor(92, 98, 70));
+		Sheet(*FString::Printf(TEXT("AirLand_%d"), Ring++), V, T, FColor(static_cast<uint8>(Climate.LandSheet.R), static_cast<uint8>(Climate.LandSheet.G), static_cast<uint8>(Climate.LandSheet.B)));
 	}
-	// The ground's pictures, for a raid over land with no set piece: northern Europe's country (not a desert's, nor a
-	// Japanese-held target's, where the plain sheets stay; nor a set piece's that could not be raised).
-	if (S.Board.StageKey.empty() && !S.Board.Land.empty() && S.Board.Terrain != "desert" && S.Board.DefNat != "JAP" && S.Board.DefNat != "JPN")
+	// The ground's pictures, for a raid over land with no set piece, in the country of the target's climate (not a
+	// desert's; nor a set piece's that could not be raised). A target Japan held was left on the plain sheets when the
+	// painter knew only northern Europe's country (round 1, e2ca9274): the defender stood in for "not in Europe". Now the
+	// climate is read from the place, so Japan's targets are painted too wherever the place is known; where it is not,
+	// they keep the plain sheets, as before, rather than northern Europe's fields.
+	double PlaceLat = 0.0, PlaceLon = 0.0;
+	GroundPlaceOf(GetWorld(), S, PlaceLat, PlaceLon);
+	const bool bPlaceKnown = std::isfinite(PlaceLat) && std::isfinite(PlaceLon);
+	if (S.Board.StageKey.empty() && !S.Board.Land.empty() && S.Board.Terrain != "desert" && (bPlaceKnown || (S.Board.DefNat != "JAP" && S.Board.DefNat != "JPN")))
 	{
 		PaintLand();
 	}
@@ -1924,6 +2034,12 @@ void AAirBattle::PaintLand()
 	P.Terrain = S.Board.Terrain.empty() ? std::string("plains") : S.Board.Terrain;
 	P.Name = S.Board.PlaceName;
 	P.Month = S.Board.Month + 1; // (the feed's months count from 0)
+	GroundPlaceOf(GetWorld(), S, P.Latitude, P.Longitude); // (its climate: Battle/AirLandClimate; not known, northern Europe's)
+	if (std::isfinite(P.Latitude) && std::isfinite(P.Longitude))
+	{
+		UE_LOG(LogTheater, Log, TEXT("Air battle ground: %s at %.2f, %.2f is painted as %s."), *AirParts::Wide(S.Board.PlaceName), P.Latitude, P.Longitude,
+			*AirParts::Wide(AirLandClimate::Line(AirLandClimate::Choose(P.Latitude, P.Longitude, P.Month))));
+	}
 	P.Seed = S.Recording.Seed ? S.Recording.Seed : 238;
 	const FVector Sun = TowardSun();
 	P.SunX = Sun.Y;
@@ -5928,14 +6044,20 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	// solid anywhere; "Wing marks lie on the skin", her marks laid on its curve)
 	const bool bSoft = PropSoftOn();
 	const bool bFit = State && State->MarkFitOn == 1;
+	// (and with "Shadow in the aircraft's corners" on, a shape of its own, each point's paint darkened by its file's
+	// baked shade: the row flyPlaneShade, FMiniatureMesh::bPlaneShade)
+	const bool bShade = State && State->PlaneShadeOn == 1;
 	const FString KeyBefore = (bStandIn ? FString::Printf(TEXT("%s@%.1f|%s"), *Name, Span, *Model) : Name) + (Scheme > 0 ? FString::Printf(TEXT("|scheme%d"), Scheme) : FString())
 		+ (bTorpedo ? TEXT("|torpedo") : TEXT("")) + (bBlur ? TEXT("|blur") : TEXT("")) + (bScrews ? TEXT("|screws") : TEXT(""));
-	const FString ShapeKey = KeyBefore + (bSoft ? TEXT("|soft") : TEXT("")) + (bFit ? TEXT("|fit") : TEXT(""));
+	const FString ShapeKey = KeyBefore + (bSoft ? TEXT("|soft") : TEXT("")) + (bFit ? TEXT("|fit") : TEXT(""))
+		+ (bShade ? FString::Printf(TEXT("|shade%d"), FMath::RoundToInt(State->PlaneShadeStrength * 100.0)) : FString());
 	TMap<FString, AirParts::FShape>& Shapes = AirParts::Shapes();
 	if (!Shapes.Contains(ShapeKey))
 	{
 		FMiniatureMesh::bTorpedoLoad = bTorpedo;
 		FMiniatureMesh::bMarkFit = bFit;
+		FMiniatureMesh::bPlaneShade = bShade;
+		FMiniatureMesh::PlaneShadeBy = bShade ? static_cast<float>(State->PlaneShadeStrength) : 1.0f;
 		// (an aircraft in the battle is seen close: it wears its country's own layered mark where the map keeps the simpler
 		// one drawn by hand, Sweden's three crowns (UnitTable::SetCloseMarks, as the parade does); put back after)
 		const bool bCloseBefore = ::UnitTable::CloseMarks();
@@ -5944,6 +6066,8 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 		{
 			::UnitTable::SetCloseMarks(bCloseBefore);
 			FMiniatureMesh::bMarkFit = false;
+			FMiniatureMesh::bPlaneShade = false;
+			FMiniatureMesh::PlaneShadeBy = 1.0f;
 		};
 		FMiniatureMesh Made;
 		Made.Vehicle(Name, FVector::ZeroVector, UnitsPerMetre, 0.0, true);
@@ -6103,7 +6227,7 @@ UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model,
 	if (First && First->Points.Num() > 0)
 	{
 		Mesh->CreateMeshSection(0, First->Points, First->Triangles, First->Normals, TArray<FVector2D>(), First->Colors, TArray<FProcMeshTangent>(), false);
-		Mesh->SetMaterial(0, PlaneInk);
+		Mesh->SetMaterial(0, SkinInk());
 	}
 	Planes.Add(Key, Mesh);
 	FPlaneMade Made;
@@ -6134,19 +6258,19 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 			return;
 		}
 		Mesh->CreateMeshSection(1, Near->Points, Near->Triangles, Near->Normals, TArray<FVector2D>(), Near->Colors, TArray<FProcMeshTangent>(), false);
-		Mesh->SetMaterial(1, PlaneInk);
+		Mesh->SetMaterial(1, SkinInk());
 		Made->bNearMade = true;
 		// (its bay: the two doors, sections 2 and 3, turned by Draw as the flight core opens them; the racked load, 4)
 		for (int32 K = 0; K < Near->Doors.Num(); ++K)
 		{
 			const AirParts::FShape::FPiece& Door = Near->Doors[K];
 			Mesh->CreateMeshSection(2 + K, Door.Points, Door.Triangles, Door.Normals, TArray<FVector2D>(), Door.Colors, TArray<FProcMeshTangent>(), false);
-			Mesh->SetMaterial(2 + K, PlaneInk);
+			Mesh->SetMaterial(2 + K, SkinInk());
 		}
 		if (Near->Doors.Num() == 2 && Near->Racked.Triangles.Num() > 0)
 		{
 			Mesh->CreateMeshSection(4, Near->Racked.Points, Near->Racked.Triangles, Near->Racked.Normals, TArray<FVector2D>(), Near->Racked.Colors, TArray<FProcMeshTangent>(), false);
-			Mesh->SetMaterial(4, PlaneInk);
+			Mesh->SetMaterial(4, SkinInk());
 		}
 		Made->bBay = Near->Doors.Num() == 2;
 		Made->BayShown = 0.0;

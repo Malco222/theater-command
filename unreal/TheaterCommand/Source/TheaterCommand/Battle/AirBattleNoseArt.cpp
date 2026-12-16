@@ -269,7 +269,7 @@ bool AAirBattle::MakeNoseArt(int32 Key, FPlaneMade& Made, UProceduralMeshCompone
 				continue;
 			}
 			Art->CreateMeshSection(Section, Cells, CellTriangles, CellNormals, TArray<FVector2D>(), CellColours, TArray<FProcMeshTangent>(), false);
-			Art->SetMaterial(Section, PlaneInk);
+			Art->SetMaterial(Section, SkinInk());
 			if (!bNoseArtSkinLogged)
 			{
 				bNoseArtSkinLogged = true;

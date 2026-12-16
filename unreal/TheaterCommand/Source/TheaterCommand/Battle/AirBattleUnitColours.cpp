@@ -13,6 +13,7 @@
 #include "Battle/AirBattle.h"
 
 #include "Battle/AirBattleState.h"
+#include "Battle/AirLooks.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirUnitColours.h"
 #include "Battle/LandLive.h"
@@ -191,6 +192,32 @@ bool AAirBattle::UnitColoursLay(bool bFar, const FVector& Middle, double Fit, TA
 	// The pieces' new corners, from the shape's own corners as they were (a kept piece mixes their colours as the triangle
 	// it was cut from did) ...
 	const TArray<FColor> Was = Colors;
+	// (the row flyPlaneShade: an earned colour is shaded in the corners as the paint it covers was. Each point's share of
+	// its light, the file's baked shade by the row's strength as the miniatures lay it (AirLooks::ShadeKept); 1 for a
+	// point that is not the file's, and a new corner's mixed from the corners it was cut from. Off, or a file with no
+	// shade: no list, and the earned colours are laid flat as before.)
+	const bool bShadeKept = S.PlaneShadeOn == 1 && static_cast<int32>(File.Shade.size()) == Count;
+	TArray<double> LightOf;
+	if (bShadeKept)
+	{
+		LightOf.Init(1.0, Points.Num());
+		for (int32 K = 0; K < Count; ++K)
+		{
+			LightOf[K] = AirLooks::ShadeKept(File.Shade[static_cast<size_t>(K)], S.PlaneShadeStrength);
+		}
+	}
+	auto Shaded = [](uint8 Red, uint8 Green, uint8 Blue, uint8 Finish, double Share)
+	{
+		if (Share >= 1.0)
+		{
+			return FColor(Red, Green, Blue, Finish);
+		}
+		const FLinearColor FlatInk = FLinearColor(FColor(Red, Green, Blue, 255));
+		const float ShareBy = static_cast<float>(Share);
+		FColor ShadedInk = FLinearColor(FlatInk.R * ShareBy, FlatInk.G * ShareBy, FlatInk.B * ShareBy, 1.0f).ToFColor(true);
+		ShadedInk.A = Finish;
+		return ShadedInk;
+	};
 	const std::vector<int> Before(Triangles.GetData(), Triangles.GetData() + Triangles.Num());
 	std::vector<int> After;
 	std::vector<std::pair<int, int>> Added;
@@ -200,6 +227,7 @@ bool AAirBattle::UnitColoursLay(bool bFar, const FVector& Middle, double Fit, TA
 		const AirUnitColours::Corner& Co = Coat.Cuts[static_cast<size_t>(Each.first)].Corners[static_cast<size_t>(Each.second)];
 		FVector At = FVector::ZeroVector, Facing = FVector::ZeroVector;
 		double Mixed[4] = { 0.0, 0.0, 0.0, 0.0 };
+		double Light = 0.0;
 		for (int32 I = 0; I < 3; ++I)
 		{
 			const int32 From = Co.From[I];
@@ -210,17 +238,22 @@ bool AAirBattle::UnitColoursLay(bool bFar, const FVector& Middle, double Fit, TA
 			Mixed[1] += Was[From].G * W;
 			Mixed[2] += Was[From].B * W;
 			Mixed[3] += Was[From].A * W;
+			Light += (LightOf.IsValidIndex(From) ? LightOf[From] : 1.0) * W;
 		}
 		auto Byte = [](double V) { return static_cast<uint8>(FMath::Clamp(FMath::RoundToInt(V), 0, 255)); };
 		Points.Add(At);
 		Normals.Add(Facing.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector));
-		Colors.Add(Co.bEarned ? FColor(Co.Colour.R, Co.Colour.G, Co.Colour.B, Byte(Mixed[3])) : FColor(Byte(Mixed[0]), Byte(Mixed[1]), Byte(Mixed[2]), Byte(Mixed[3])));
+		Colors.Add(Co.bEarned ? Shaded(Co.Colour.R, Co.Colour.G, Co.Colour.B, Byte(Mixed[3]), bShadeKept ? Light : 1.0) : FColor(Byte(Mixed[0]), Byte(Mixed[1]), Byte(Mixed[2]), Byte(Mixed[3])));
+		if (bShadeKept)
+		{
+			LightOf.Add(Light);
+		}
 	}
 	// ... and the earned points recoloured, each keeping its finish (the alpha: how worn its paint is).
 	for (const std::pair<int, AirUnitColours::Rgb>& Each : Coat.Points)
 	{
 		FColor& C = Colors[Each.first];
-		C = FColor(Each.second.R, Each.second.G, Each.second.B, C.A);
+		C = Shaded(Each.second.R, Each.second.G, Each.second.B, C.A, LightOf.IsValidIndex(Each.first) ? LightOf[Each.first] : 1.0);
 	}
 	Triangles.Reset(static_cast<int32>(After.size()));
 	for (const int Corner : After)

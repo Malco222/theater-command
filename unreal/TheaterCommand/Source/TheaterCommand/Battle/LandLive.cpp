@@ -251,6 +251,17 @@ namespace
 		//   (never over 0.36), three soft sweeps turning in it at the scene's slow turn, its tips' paint a ring, no edge
 		//   anywhere; a stopped, feathered engine's blades still and sharp, their tips in their paint.
 		{ TEXT("flyPropFilm"), TEXT("Close airscrews as film shows them"), TEXT("In the battle in the air, a turning airscrew seen close is a see-through veil with soft sweeps turning in it and a ring where its painted tips run, as wartime film shows them, never dark and never a sharp blade; only a stopped engine's feathered blades stand still, with their painted tips. Off: close to, the airscrews as Airscrews a soft blur close to draws them."), TEXT("TheaterAirNoPropFilm"), false, TEXT("TheaterAirPropFilm") },
+		// (The aircraft's paint shaded and worn, 15 December 2026, release 2. Brian: "use blender of whatever you need to
+		// help improving the graphics to make it look even more realistic". Looks only: nothing the rules count reads
+		// them. Their keys begin "fly" only so that FLandLive::Start passes them over; the air battle reads each once a
+		// battle (AirRowsRead); neither is ever sent to the land rules. Battle/AirLooks.h's flyPlaneShade and flyPlaneWorn.)
+		// - flyPlaneShade: each point's paint darkened by its file's own "shade", the shadow in the aircraft's corners
+		//   worked out in Blender (Tools/plane_shade.py: how much of the sky each point sees, 48 rays a point).
+		{ TEXT("flyPlaneShade"), TEXT("Shadow in the aircraft's corners"), TEXT("In the battle in the air, every aircraft is darker where its skin is tucked away from the sky's light: where a wing meets the body, round the engines, in the cockpit and under the tail. Off: flat paint, lit by the sun alone."), TEXT("TheaterAirNoPlaneShade"), false, TEXT("TheaterAirPlaneShade") },
+		// - flyPlaneWorn: the aircraft on their own meshes in M_MapSurface's worn paint (a second ink, PlaneWornInk): soft
+		//   patches about a tenth darker and paler than the paint, fixed on the aircraft, and bare metal in small specks
+		//   where its file says the paint is worn. The far copies keep the plain ink.
+		{ TEXT("flyPlaneWorn"), TEXT("Worn paint on aircraft"), TEXT("In the battle in the air, the aircraft near you wear paint that has seen service: soft patches a little darker and paler than the paint, and bare metal showing in small specks along leading edges and walkways. Off: every aircraft one even colour a paint."), TEXT("TheaterAirNoPlaneWorn"), false, TEXT("TheaterAirPlaneWorn") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the

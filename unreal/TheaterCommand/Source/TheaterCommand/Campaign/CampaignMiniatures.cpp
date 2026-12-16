@@ -1293,6 +1293,8 @@ bool FMiniatureMesh::bCodeBuilt = false;
 bool FMiniatureMesh::bOldPieces = false;
 bool FMiniatureMesh::bTorpedoLoad = false;
 bool FMiniatureMesh::bMarkFit = false;
+bool FMiniatureMesh::bPlaneShade = false;
+float FMiniatureMesh::PlaneShadeBy = 1.0f;
 
 int32 FMiniatureMesh::SchemeOf(const FString& Name)
 {
@@ -1412,7 +1414,10 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 	const FString Key = (Era > 0 ? FString::Printf(TEXT("%s|%s|%d"), *Which, *Tag, Era) : Which + TEXT("|") + Tag) + (bWash ? TEXT("|wash") : TEXT(""))
 		+ (UnitTable::CloseMarks() ? TEXT("|close") : TEXT("")) + (Livery > 0 ? FString::Printf(TEXT("|scheme%d"), Livery) : FString())
 		+ (UnitTable::OneLook() ? TEXT("|one") : TEXT(""))
-		+ (bMarkFit && Raw->bAircraft ? TEXT("|fit") : TEXT("")) + (SwedenUnderOnly(Tag, Raw->bAircraft) ? TEXT("|underonly") : TEXT(""));
+		+ (bMarkFit && Raw->bAircraft ? TEXT("|fit") : TEXT("")) + (SwedenUnderOnly(Tag, Raw->bAircraft) ? TEXT("|underonly") : TEXT(""))
+		// (and by whether it is shaded in its corners: an aircraft whose file carries a shade, built for the air battle
+		// with the row flyPlaneShade on; FMiniatureMesh::bPlaneShade)
+		+ (bPlaneShade && Raw->bAircraft && Raw->Worn.Num() > 0 ? FString::Printf(TEXT("|shade%d"), FMath::RoundToInt(PlaneShadeBy * 100.0f)) : FString());
 	FMiniatureMesh* Model = Painted.Find(Key);
 	if (!Model)
 	{
@@ -1578,6 +1583,15 @@ bool FMiniatureMesh::Sculpted(const FString& Name, const FString& Tag, const FVe
 				if (PlanePaints.Num() > 11 && Raw->Soot.IsValidIndex(K) && Raw->Soot[K] > 0)
 				{
 					Shade = FMath::Lerp(Shade, PlanePaints[11], 0.72f * FMath::Min(Raw->Soot[K], 100) / 100.0f);
+				}
+				// (The row flyPlaneShade, 15 December 2026: the file's own shade at the point, the shadow in its corners
+				// and its grime as Blender baked them (Tools/plane_shade.py), darkens its finished colour. Off, or a
+				// file with none: nothing is done here.)
+				if (bPlaneShade && Raw->Worn.IsValidIndex(K) && Raw->Worn[K] < 1.0f)
+				{
+					const float PlaneKept = 1.0f - FMath::Clamp(PlaneShadeBy, 0.0f, 1.5f) * (1.0f - Raw->Worn[K]);
+					const float PlaneLit = FMath::Clamp(PlaneKept, 0.2f, 1.0f);
+					Shade = FLinearColor(Shade.R * PlaneLit, Shade.G * PlaneLit, Shade.B * PlaneLit, Shade.A);
 				}
 				Fresh.Add(Raw->Points[K], Raw->Facings[K], Shade.ToFColor(true));
 				continue;

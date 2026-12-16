@@ -11,6 +11,7 @@
 #include "Campaign/CampaignEnvironment.h"
 #include "Campaign/CampaignGameMode.h"
 #include "Campaign/CampaignMapActor.h"
+#include "Campaign/CampaignMapData.h"
 #include "Campaign/CampaignSession.h"
 #include "Campaign/EnemyMoves.h" // (release 2, the enemy's month near you)
 #include "Campaign/FilmCritic.h" // film critic: the development facts (-FilmCritic)
@@ -185,6 +186,7 @@ void ACampaignPlayerController::RefreshOpening(bool bShow)
 		Out.Note = FText::FromString(Year.Note);
 		Out.From = Year.From;
 	}
+	Opening.YearsOnly = FText::FromString(Rules->GrandYearsOnly()); // (the front door: on the whole world, the rules' sentence that September 1939 is the one day)
 	// How hard it can be made; the fair level is offered unless another was picked before.
 	Opening.Levels = Rules->GrandLevels();
 	if (!Opening.Levels.IsValidIndex(Opening.LevelIndex))
@@ -215,6 +217,13 @@ void ACampaignPlayerController::RefreshOpening(bool bShow)
 	}
 
 	Opening.SavedLine = FText::FromString(Mode->DescribeSavedCampaign());
+	// (The front door, 25 November 2026.) Each map keeps its own wars: where the other map has one kept, a line beside
+	// CONTINUE says so, and how to go on with it. Empty in a game that has only ever played one map. (Where CONTINUE
+	// was pressed and could not continue, the line says why until it is pressed again or a war is begun.)
+	if (!Opening.bContinueRefused)
+	{
+		Opening.ContinueNote = FText::FromString(Mode->OtherMapNote());
+	}
 	ReadSavedWars(); // (release 1.5.1)
 	Opening.Door = Rules->LessonDoor(); // (rules 84.3.3: FIRST COMMAND's words, lit until the ten are done)
 	Opening.bCanReturn = Rules->IsRunning();
@@ -229,6 +238,23 @@ void ACampaignPlayerController::RefreshOpening(bool bShow)
 		// (Asked last: given aside (tc.Speed.NationsAside), anything asked of the rules after it would wait for it.)
 		AskGrandNations();
 	}
+}
+
+FString ACampaignPlayerController::BeyondLine() const
+{
+	// (The front door; the UI director's mark of 25 November 2026.) The rules' line says to switch the whole world ON
+	// and start the game again. Once the player has switched it ON, all that is left to do is the new start, and the
+	// line says only that. It is left out of a build that has no chart of the whole world, where OPTIONS cannot switch
+	// it on and says so.
+	const ACampaignGameMode* Mode = GetMode();
+	const FCampaignSession* Rules = Mode ? Mode->GetSession() : nullptr;
+	if (!Rules || Rules->GetRulesBeyond().IsEmpty() || !FCampaignMapData::HasWholeChart())
+	{
+		return FString();
+	}
+	return FCampaignMapData::ChartKept()
+		? FString(TEXT("Japan, China and the Pacific are on the whole-world map. Start the game again to lead them."))
+		: Rules->GetRulesBeyond();
 }
 
 void ACampaignPlayerController::LoadGrandNations()
@@ -306,6 +332,7 @@ void ACampaignPlayerController::TakeGrandNations(TArray<FGrandNation>&& Listed)
 		Out.Tag = Nation.Nation;
 		Out.Name = FText::FromString(Nation.Name);
 		Out.Blurb = FText::FromString(Nation.Blurb);
+		Out.DoorLine = FText::FromString(Nation.DoorLine); // (the front door: a far seat's own line)
 		Out.Standing = FText::FromString(Nation.Standing);
 		// (the UI director, 10:57 on build 1638: provinces, as the brief of round 1 asked, not territories)
 		Out.Strength = FText::FromString(FString::Printf(TEXT("%d corps, %d %s"), Nation.Corps, Nation.Regions, Nation.Regions == 1 ? TEXT("province") : TEXT("provinces")));
@@ -320,6 +347,63 @@ void ACampaignPlayerController::TakeGrandNations(TArray<FGrandNation>&& Listed)
 	}
 	Opening.GrandNote = bAmerica ? FText::GetEmpty() : FText::FromString(
 		TEXT("The United States is not on this map yet, so it is not on the list. When the world map is in, it will be here from the first day."));
+	// (The front door, 25 November 2026; Brian: "why can't you play as Japan?") After that note, what the rules
+	// themselves say of who is not on the list, a line each. First their line about the map this game is not on: on
+	// Europe with the Americas, that Japan, China and the Pacific are on the whole-world map, and that OPTIONS switches
+	// it on. It is left out of a build that has no chart of the whole world, where OPTIONS cannot switch it on and says
+	// so. Then the great powers that can be led, but not from the year picked ("Poland can be led from 1939."). Where
+	// the rules say neither, the note stands exactly as it did.
+	const ACampaignGameMode* Mode = GetMode();
+	const FCampaignSession* Rules = Mode ? Mode->GetSession() : nullptr;
+	TArray<FString> NoteLines;
+	if (!Opening.GrandNote.IsEmpty())
+	{
+		NoteLines.Add(Opening.GrandNote.ToString());
+	}
+	const int32 OwnLines = NoteLines.Num();
+	const FString Beyond = BeyondLine(); // (the rules' line, or "start the game again" where the row is switched ON already)
+	if (!Beyond.IsEmpty())
+	{
+		NoteLines.Add(Beyond);
+	}
+	if (Rules && Rules->GetRulesAbsent().Num() > 0)
+	{
+		NoteLines.Add(FString::Join(Rules->GetRulesAbsent(), TEXT(" ")));
+	}
+	if (NoteLines.Num() > OwnLines)
+	{
+		Opening.GrandNote = FText::FromString(FString::Join(NoteLines, TEXT("\n")));
+	}
+	CheckChart(); // (the front door: the rules have just said which map they play)
+}
+
+void ACampaignPlayerController::CheckChart()
+{
+	// (The front door, 25 November 2026.) The table laid its map before the rules loaded, and the rules were told which
+	// (FCampaignSession::Prepare). They answer with the map they play each time they list the countries. The two are the
+	// same unless the rules' file was built for another map than the one it was told: then a war begun would put armies
+	// on ground the table does not have, or leave the table's far ground with nobody on it. So the screen says so, in
+	// one sentence under the pages' row, and no grand campaign is begun (AskToBegin, BeginGrandCampaign, BeginFirstCommand).
+	// History's own scenarios are fought on Europe's map on any table, and are begun as ever.
+	const ACampaignGameMode* Mode = GetMode();
+	const FCampaignSession* Rules = Mode ? Mode->GetSession() : nullptr;
+	const FString Said = Rules ? Rules->GetRulesChart() : FString();
+	const FChartChoice& Table = FCampaignMapData::ChartChoice();
+	const bool bRulesWhole = Said == TEXT("whole");
+	if (!Table.bWideLaid || (!bRulesWhole && Said != TEXT("americas")) || bRulesWhole == Table.bWholeLaid)
+	{
+		Opening.ChartFault = FText::GetEmpty();
+		return;
+	}
+	const bool bFirst = Opening.ChartFault.IsEmpty();
+	Opening.ChartFault = FText::FromString(FString::Printf(
+		TEXT("The rules and the map do not agree: the rules play %s, and the table is laid with %s. A war begun now would be fought on the wrong map, so none is begun. Quit and start the game again. If this line is still here, the game's rules file has to be built again."),
+		bRulesWhole ? TEXT("the whole world") : TEXT("Europe and the Americas"), Table.bWholeLaid ? TEXT("the whole world") : TEXT("Europe and the Americas")));
+	if (bFirst)
+	{
+		// (said once, as an error, so that a run that takes pictures stops on it)
+		UE_LOG(LogTheater, Error, TEXT("The rules play the %s chart and the table laid the %s chart: no grand campaign is begun. The rules' file (Content/Rules/campaign-rules.js) was not built for the map it was told to play."), *Said, Table.LaidWord());
+	}
 }
 
 void ACampaignPlayerController::ShowOpeningTab(int32 Tab)
@@ -330,6 +414,7 @@ void ACampaignPlayerController::ShowOpeningTab(int32 Tab)
 	{
 		RefreshCustom(); // (release 2: a battle of your own, page 4 (3 is 1.5.1's saved wars), its page made from the rules' offer)
 	}
+	MapSavedWars(); // (the front door: the page of saved wars, as it is shown, learns which wars are another map's)
 	++Opening.Revision;
 }
 
@@ -457,6 +542,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, harbourstrike.ts; Brian 24 November 2026 21:45Z, the Pacific resumed) A carrier fleet strikes an enemy harbour in one order.
 			Add(TEXT("carrierstrikerule"), TEXT("Carrier strikes on harbours"), TEXT("A carrier fleet's page lists the enemy harbours where warships lie at anchor that its aircraft can reach, and STRIKE FROM THE AIR sails it to the nearest sea in range and sends its wings in with the month's air war. A harbour too far names a base of yours from which they reach it. A strike flown in the month war is declared goes in without warning. Your own order only: the computer's admirals plan their strikes as before. It can be switched in any month."),
 				Now.bCarrierStrike ? TEXT("ON") : TEXT("OFF"), Now.bCarrierStrike);
+			// (Release 2, roused.ts; Brian 15 December 2026 14:09Z, "Events on the map decide") America enters the war when its patience is used up, not on a date.
+			Add(TEXT("rousedrule"), TEXT("America's patience"), TEXT("America enters the war when its patience is used up, not in December 1941 whatever has happened. Every country the Axis or Japan conquers wears it away faster, each American ship sunk on the convoys to Britain costs some more, and war made on America by the Axis ends it at once. A quiet Axis may never bring America in; a greedy one brings it in early. The foreign office shows how much patience is left, who is wearing it away and how many months remain at that pace. It reads at the history dial's stops from History's shape onward: By the book and Close to history keep history's date. It can be switched in any month."),
+				Now.bRoused ? TEXT("ON") : TEXT("OFF"), Now.bRoused);
 			// (Release 2, carriers.ts; the rider to rulings 189 and 202) A navy's carriers change their mix of aircraft by date.
 			Add(TEXT("wingbydaterule"), TEXT("Carrier wings by date"), TEXT("A navy's carriers change their mix of aircraft on the dates the record gives: Britain's carry more fighters from August 1942, and more aircraft a deck in 1944 and 1945. Aircraft over the new room go to the reserve; new room fills as losses are made good, while the carriers lie in harbour. It applies to every side, the computer's too. It can be switched in any month."),
 				Now.bWingByDate ? TEXT("ON") : TEXT("OFF"), Now.bWingByDate);
@@ -595,6 +683,49 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			Add(TEXT("liesrule"), TEXT("False reports"), TEXT("Enemy counter-spies feed your agents armies that are not there, more often the stronger their counter-intelligence and the greener your agent. The secret service's INTELLIGENCE REPORT grades each sighting from SURE to DOUBTFUL by the source, never by whether it is true. An army only reported stands on your map as a pale ghost with a question mark and counts in your attack odds until an air photograph, a second agent or a battle checks it. It can be switched in any month."),
 				Now.bSpyLies ? TEXT("ON") : TEXT("OFF"), Now.bSpyLies);
 		}
+	}
+	// (The front door, 25 November 2026; Brian: "why can't you play as Japan?") Which map the game lays: the whole world,
+	// with Asia, the Pacific and Japan, or the smaller map. It is here with or without a war, the first of the game's own
+	// rows. ON and OFF are what the player has KEPT for the next start (FCampaignMapData::ChartKept), in a small file of
+	// its own (Saved/Campaign/chart.json): the table is built before these options are read, and is built once, so the
+	// choice takes hold the next time the game is started. The words say first which map is on the table now.
+	{
+		const FChartChoice& Table = FCampaignMapData::ChartChoice();
+		const bool bKeptWhole = FCampaignMapData::ChartKept();
+		// (The smaller map of this run: Europe with the Americas where the game was started with -TheaterWorld, Europe alone otherwise.)
+		const TCHAR* const Smaller = Table.bWideAsked ? TEXT("Europe and the Americas") : TEXT("Europe");
+		FString MapWords(Table.bWholeLaid ? TEXT("The map is the whole world: Asia, the Pacific and Japan are on it, and Japan can be led.")
+			: Table.bWideLaid ? TEXT("The map is Europe and the Americas.") : TEXT("The map is Europe."));
+		if (!FCampaignMapData::HasWholeChart())
+		{
+			MapWords += TEXT(" The whole-world map is not in this build."); // (and the row cannot be switched ON: PressOption)
+		}
+		else if (Table.bForced)
+		{
+			// (Development builds only.)
+			MapWords += TEXT(" This run was started with -TheaterFar, which lays the whole world whatever is switched here.");
+		}
+		else if (bKeptWhole == Table.bWholeLaid)
+		{
+			// (On a launch of Europe alone the whole world brings the Americas with it, so they are named too: what the
+			// switch adds is said as it is.)
+			MapWords += bKeptWhole
+				? FString::Printf(TEXT(" Switch this OFF to go back to %s. It takes hold the next time the game is started. Each map keeps its own wars."), Smaller)
+				: FString::Printf(TEXT(" Switch this ON to add %sAsia, the Pacific and Japan: the whole world, with Japan as an eighth great power you can lead. It takes hold the next time the game is started. Each map keeps its own wars."),
+					Table.bWideAsked ? TEXT("") : TEXT("the Americas, "));
+		}
+		else
+		{
+			MapWords += bKeptWhole
+				? FString(TEXT(" You have switched this ON. Quit and start the game again, and the whole world is on the table."))
+				: FString::Printf(TEXT(" You have switched this OFF. Quit and start the game again, and %s."), Table.bWideAsked ? TEXT("Europe and the Americas are on the table") : TEXT("Europe is on the table"));
+		}
+		if (FCampaignMapData::ChartKeepRefused())
+		{
+			// (The press was not taken, and the row stays as it was: it says why, where it used to stay silent.)
+			MapWords += TEXT(" Your last choice here could not be saved: the game cannot write to its Saved folder.");
+		}
+		Add(TEXT("wholeworld"), TEXT("The map: the whole world"), *MapWords, bKeptWhole ? TEXT("ON") : TEXT("OFF"), bKeptWhole);
 	}
 	Add(TEXT("music"), TEXT("Music"), TEXT("The game's own score, which follows the war. Key M."), bMusic ? TEXT("ON") : TEXT("OFF"), bMusic);
 	Add(TEXT("loud"), TEXT("How loud the music plays"), TEXT("From soft, under the sounds of the table, to full."), Loud == 0 ? TEXT("SOFT") : Loud == 1 ? TEXT("MIDDLE") : TEXT("FULL"), bMusic);
@@ -804,6 +935,39 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the session in its own file, not with the options)
 	}
+	else if (Id == TEXT("wholeworld")) // (the front door, 25 November 2026)
+	{
+		// What is switched is what is KEPT for the next start; the table of this run stays as it was laid. It cannot be
+		// switched ON in a build that has no chart of the whole world (the row says so); OFF it always can. Where the
+		// file could not be written the choice is not taken at all, and the row stays as it was (KeepChart).
+		const bool bKeptWhole = FCampaignMapData::ChartKept();
+		const FString BeyondWas = BeyondLine();
+		if (bKeptWhole || FCampaignMapData::HasWholeChart())
+		{
+			FCampaignMapData::KeepChart(!bKeptWhole);
+		}
+		// (The picker's line about the whole-world map follows the choice just made, as the line beside CONTINUE does:
+		// the list of countries is not asked for again for it.)
+		const FString BeyondNow = BeyondLine();
+		if (!BeyondWas.IsEmpty() && !BeyondNow.IsEmpty() && !BeyondWas.Equals(BeyondNow, ESearchCase::CaseSensitive))
+		{
+			Opening.GrandNote = FText::FromString(Opening.GrandNote.ToString().Replace(*BeyondWas, *BeyondNow, ESearchCase::CaseSensitive));
+		}
+		if (Mode)
+		{
+			// (The line beside CONTINUE about the other map's war tells the player what to do next: it follows the
+			// choice just made, so that it never asks him to switch what he has switched. Where there is no such war
+			// the line is left as it stands: it may be saying why CONTINUE could not continue.)
+			const FString MapNote = Mode->OtherMapNote();
+			if (!MapNote.IsEmpty())
+			{
+				Opening.ContinueNote = FText::FromString(MapNote);
+				Opening.bContinueRefused = false; // (what to do now stands in place of why CONTINUE could not continue)
+			}
+		}
+		++Opening.Revision;
+		return; // (kept in a file of its own, Saved/Campaign/chart.json, not with the options: it is read before the table is built)
+	}
 	else if (Id == TEXT("adviser"))
 	{
 		bAdviserWanted = !bAdviserWanted;
@@ -866,7 +1030,7 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the campaign, not with the options)
 	}
-	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule") || Id == TEXT("retrainrule") || Id == TEXT("owncorpsrule") || Id == TEXT("traitsrule") || Id == TEXT("habitsrule") || Id == TEXT("handdownrule") || Id == TEXT("groupsrule") || Id == TEXT("gunsbyresearchrule"))
+	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("rousedrule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule") || Id == TEXT("retrainrule") || Id == TEXT("owncorpsrule") || Id == TEXT("traitsrule") || Id == TEXT("habitsrule") || Id == TEXT("handdownrule") || Id == TEXT("groupsrule") || Id == TEXT("gunsbyresearchrule"))
 	{
 		// (Release 2) Earned names, fleet attacks and breaking corps up, in any month; supply columns, in the campaign's first month only (the rules say so if not).
 		if (FCampaignSession* Session = GetSession())
@@ -875,7 +1039,7 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 			const FCampaignView& Now = Session->GetView();
 			const bool bOn = Id == TEXT("nicknames") ? Now.bNickFlags : Id == TEXT("airnames") ? Now.bAirNames : Id == TEXT("fleetattackrule") ? Now.bFleetAttack : Id == TEXT("breakuprule") ? Now.bBreakUp : Id == TEXT("marked") ? Now.bMarkedOn : Id == TEXT("taskforcerule") ? Now.bTaskForce : Id == TEXT("fleetwhyrule") ? Now.bFleetWhy : Id == TEXT("rearguardrule") ? Now.bRearguard : Id == TEXT("teamsrule") ? Now.bSupportTeams : Id == TEXT("settledtownsrule") ? Now.bSettledTowns : Id == TEXT("pressedtanksrule") ? Now.bPressedTanks : Id == TEXT("crewrollrule") ? Now.bCrewRoll : Id == TEXT("diaryrule") ? Now.bWarDiary : Id == TEXT("heldlinerule") ? Now.bHeldLine : Id == TEXT("dumpfiresrule") ? Now.bDumpFires : Id == TEXT("truereachrule") ? Now.bTrueReachOn : Id == TEXT("wornoutrule") ? Now.bWornOut : Id == TEXT("hospitalsrule") ? Now.bFieldHospitals : Id == TEXT("interceptsrule") ? Now.bIntercepts : Id == TEXT("townqueuerule") ? Now.bTownQueue
 				: Id == TEXT("rearbridgesrule") ? Now.bRearBridges : Id == TEXT("shadowrule") ? Now.bShadowRule : Id == TEXT("voyagelogrule") ? Now.bVoyageLog : Id == TEXT("sailorsrule") ? Now.bSailors : Id == TEXT("ownwaterrule") ? Now.bOwnWater
-				: Id == TEXT("seaminesrule") ? Now.bSeaMines : Id == TEXT("heavyseasrule") ? Now.bHeavySeas : Id == TEXT("shadowrelayrule") ? Now.bShadowRelay : Id == TEXT("seekoncerule") ? Now.bSeekOnce : Id == TEXT("beatreachrule") ? Now.bBeatReach : Id == TEXT("atomrule") ? Now.bAtomBomb : Id == TEXT("carrierstrikerule") ? Now.bCarrierStrike : Id == TEXT("wingbydaterule") ? Now.bWingByDate : Id == TEXT("citydefencesrule") ? Now.bCityDefences : Id == TEXT("bargainsrule") ? Now.bBargains : Id == TEXT("splitsalerule") ? Now.bSplitSale : Id == TEXT("borderwatchrule") ? Now.bBorderWatch : Id == TEXT("surplusrule") ? Now.bSurplusArms
+				: Id == TEXT("seaminesrule") ? Now.bSeaMines : Id == TEXT("heavyseasrule") ? Now.bHeavySeas : Id == TEXT("shadowrelayrule") ? Now.bShadowRelay : Id == TEXT("seekoncerule") ? Now.bSeekOnce : Id == TEXT("beatreachrule") ? Now.bBeatReach : Id == TEXT("atomrule") ? Now.bAtomBomb : Id == TEXT("carrierstrikerule") ? Now.bCarrierStrike : Id == TEXT("rousedrule") ? Now.bRoused : Id == TEXT("wingbydaterule") ? Now.bWingByDate : Id == TEXT("citydefencesrule") ? Now.bCityDefences : Id == TEXT("bargainsrule") ? Now.bBargains : Id == TEXT("splitsalerule") ? Now.bSplitSale : Id == TEXT("borderwatchrule") ? Now.bBorderWatch : Id == TEXT("surplusrule") ? Now.bSurplusArms
 				: Id == TEXT("vetcadresrule") ? Now.bVetCadres : Id == TEXT("rushrule") ? Now.bRushOrders : Id == TEXT("refillrule") ? Now.bRefillCards
 				: Id == TEXT("retrainrule") ? Now.bRetrainCorps : Id == TEXT("owncorpsrule") ? Now.bOwnCorps : Id == TEXT("traitsrule") ? Now.bBattleTraits
 				: Id == TEXT("habitsrule") ? Now.bOldHabits : Id == TEXT("handdownrule") ? Now.bHandDownGuns : Id == TEXT("groupsrule") ? Now.bBattleGroups : Id == TEXT("gunsbyresearchrule") ? Now.bGunsByResearch : Now.bColumnsOn;
@@ -1298,7 +1462,8 @@ void ACampaignPlayerController::PressDesk(const FString& Id)
 void ACampaignPlayerController::BeginGrandCampaign(bool bWatch, const FString& DepthWord)
 {
 	ACampaignGameMode* Mode = GetMode();
-	if (!Mode || Opening.bWorking || !Opening.Years.IsValidIndex(Opening.YearIndex) || (!bWatch && !Opening.Nations.IsValidIndex(Opening.NationIndex)))
+	// (The front door: nor where the rules play another map than the table laid; the screen says so. See CheckChart.)
+	if (!Mode || Opening.bWorking || !Opening.ChartFault.IsEmpty() || !Opening.Years.IsValidIndex(Opening.YearIndex) || (!bWatch && !Opening.Nations.IsValidIndex(Opening.NationIndex)))
 	{
 		return;
 	}
@@ -1353,9 +1518,19 @@ void ACampaignPlayerController::ContinueCampaign()
 	{
 		return;
 	}
-	BeginWar([](ACampaignGameMode& Laid)
+	BeginWar([this](ACampaignGameMode& Laid)
 	{
-		return Laid.ContinueCampaign();
+		// (The front door, 25 November 2026.) Where the war cannot be continued the screen says why, beside CONTINUE,
+		// where it used to stay silent: it was saved on another map, or it could not be read.
+		FString Why;
+		if (Laid.ContinueCampaign(Why))
+		{
+			return true;
+		}
+		Opening.ContinueNote = FText::FromString(Why);
+		Opening.bContinueRefused = true; // (kept on the screen through every refresh until CONTINUE is pressed again or a war is begun)
+		++Opening.Revision;
+		return false;
 	}, false, false);
 }
 
@@ -1366,6 +1541,7 @@ void ACampaignPlayerController::BeginWar(TFunction<bool(ACampaignGameMode&)>&& S
 	{
 		return; // (a war is already being begun)
 	}
+	Opening.bContinueRefused = false; // (CONTINUE pressed again, or a war begun: why the last CONTINUE failed is no longer the news)
 	bNationsAsked = false; // (tc.Speed.NationsAside: a war begun or read in drops a list still being worked out; the screen asks again when it next opens)
 	if (Map.IsValid())
 	{
@@ -1450,6 +1626,10 @@ void ACampaignPlayerController::AskToBegin(int32 Kind, int32 GroupIndex, int32 S
 	{
 		return; // (tc.Speed.NationsAside: the list of countries is still being worked out, and the grand wars wait for it)
 	}
+	if (!Opening.ChartFault.IsEmpty() && Kind != 3)
+	{
+		return; // (the front door: the rules play another map than the table laid, and the screen says so: no grand campaign is begun)
+	}
 	Opening.AskKind = Kind;
 	Opening.AskGroup = GroupIndex;
 	Opening.AskSide = SideIndex;
@@ -1494,6 +1674,16 @@ void ACampaignPlayerController::ReadSavedWars()
 	Opening.SavedWars = Mode ? Mode->SavedWars() : TArray<FSavedWar>();
 	Opening.SavesBytes = Mode ? Mode->SavedWarsBytes() : 0;
 	Opening.FreeBytes = Mode ? Mode->FreeDiskBytes() : -1;
+	MapSavedWars(); // (the front door)
+}
+
+void ACampaignPlayerController::MapSavedWars()
+{
+	ACampaignGameMode* Mode = GetMode();
+	if (Mode && Opening.Tab == 3)
+	{
+		Mode->FitSavedWars(Opening.SavedWars);
+	}
 }
 
 void ACampaignPlayerController::ShowSavedWars()
@@ -1527,6 +1717,7 @@ void ACampaignPlayerController::SaveWar()
 	ReadSavedWars();
 	Opening.AskDelete.Empty();
 	Opening.Tab = 3;
+	MapSavedWars(); // (the front door: the page is shown now)
 	++Opening.Revision;
 }
 
@@ -1536,6 +1727,18 @@ void ACampaignPlayerController::AskToLoadWar(const FString& Id)
 	if (!Mode || Opening.bWorking)
 	{
 		return;
+	}
+	// (The front door, 25 November 2026.) A war of another map than the one on the table is not loaded, and nothing is
+	// asked about the campaign kept by itself: its row says why, and so does the note. (Its LOAD is greyed; this is for
+	// a press that comes another way.)
+	for (const FSavedWar& War : Opening.SavedWars)
+	{
+		if (War.Id == Id && War.bOther)
+		{
+			Opening.SavesNote = FText::FromString(War.Why);
+			++Opening.Revision;
+			return;
+		}
 	}
 	Opening.AskDelete.Empty();
 	Opening.AskLoad = Id;
@@ -1619,7 +1822,7 @@ void ACampaignPlayerController::BeginFirstCommand()
 	// notes are on, and the ten are armed again if all were done.
 	ACampaignGameMode* Mode = GetMode();
 	FCampaignSession* Rules = GetSession();
-	if (!Mode || !Rules || Opening.bWorking)
+	if (!Mode || !Rules || Opening.bWorking || !Opening.ChartFault.IsEmpty()) // (the front door: nor on the wrong map, see CheckChart)
 	{
 		return;
 	}
@@ -7023,6 +7226,7 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 	THEATER_SPEED_SCOPE(PlayerTick);
 	Super::PlayerTick(DeltaTime);
 	PumpVoice();
+	LookSouthLight(); // (the front door's mends: the light's season where the camera looks, on the whole world)
 	// (Speed, b414 mark 1.) An order the rules answered on their own thread: its answer is taken once it is in, and what
 	// follows it is laid on the table a step a frame.
 	if (Afterwards.Num() > 0)
@@ -9005,6 +9209,34 @@ void ACampaignPlayerController::GetWatchPings(TArray<FWatchPing>& OutPings) cons
 		// (NearShown counts the stop on screen: the first is shown once it is 1)
 		Ping.State = static_cast<uint8>(Stop + 1 < NearShown ? 0 : Stop + 1 == NearShown ? 1 : 2);
 		Ping.Order = Stop;
+	}
+}
+
+void ACampaignPlayerController::LookSouthLight()
+{
+	if (!Map.IsValid() || !Map->GetData().bFar)
+	{
+		return; // (every map but the whole world: the light is the north's season, as it always was)
+	}
+	const ACampaignCameraPawn* SeasonEye = Cast<ACampaignCameraPawn>(GetPawn());
+	UWorld* SeasonWorld = GetWorld();
+	if (!SeasonEye || !SeasonWorld)
+	{
+		return;
+	}
+	// The latitude the camera looks at: none of the southern season north of the equator, all of it from 20 S, smoothly
+	// between. The room is told only when that has moved by a hundredth, or come to either end.
+	const double LookLat = Map->GetData().LatitudeAt(Map->WorldToMap(SeasonEye->GetFocus()).Y);
+	const float Wanted = static_cast<float>(FMath::SmoothStep(0.0, 20.0, -LookLat));
+	const bool bAtEnd = Wanted == 0.0f || Wanted == 1.0f;
+	if (Wanted == SouthLightShare || (!bAtEnd && FMath::Abs(Wanted - SouthLightShare) < 0.01f))
+	{
+		return;
+	}
+	SouthLightShare = Wanted;
+	for (TActorIterator<ACampaignEnvironment> Room(SeasonWorld); Room; ++Room)
+	{
+		Room->SetSouthShare(Wanted);
 	}
 }
 
@@ -12813,7 +13045,7 @@ void ACampaignPlayerController::ShowWar(const FCampaignView& View, const TArray<
 			else if (Known < Drawn && Own > 0 && Known > Own && SaidFor != Known)
 			{
 				SaidFor = Known;
-				UE_LOG(LogTheater, Error, TEXT("The rules know %d provinces and the table draws %d: the table has a wider world than the rules play, and the ground beyond theirs is painted with nobody on it. The far side is switched on for the table (stage.json far, or -TheaterFar) and the rules' bundle was not built for it."), Known, Drawn);
+				UE_LOG(LogTheater, Error, TEXT("The rules know %d provinces and the table draws %d: the table has a wider world than the rules play, and the ground beyond theirs is painted with nobody on it. The whole world is laid on the table (the map row under OPTIONS, the ship list's default, stage.json far, or -TheaterFar beside -TheaterWorld) and the rules' bundle was not built for it."), Known, Drawn);
 			}
 		}
 		HumanLaid = View.Human;

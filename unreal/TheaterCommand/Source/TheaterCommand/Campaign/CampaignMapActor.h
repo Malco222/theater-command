@@ -1649,8 +1649,12 @@ private:
 	bool bRiverInksKept[2] = { false, false };
 	bool bRiverInksFor = false;
 	bool RecolourRivers();
-	/** How deep the snow lies at a place on the map (0 to 1) when the winter is this hard. */
-	static float SnowLying(const FVector2D& Place, float Hard);
+	/**
+	 * How deep the snow lies at a place on the map (0 to 1) when the winter is this hard. (The front door's mends: on
+	 * the whole world east of the Urals, SouthHard is how hard the winter is south of the equator, which lays the
+	 * southern winter's snow; everywhere else it lays none, and the snow is as it always was.)
+	 */
+	static float SnowLying(const FVector2D& Place, float Hard, float SouthHard = 0.0f);
 	TMap<int32, FVector2D> AirfieldSpots; // by province: where its airfield stands
 	TMap<int32, FVector2D> AirfieldLie; // and how it lies: X the way it is turned (degrees), Y its size (1 to 4)
 	FString ShownAirSigns; // what the aircraft parked on the airfields were last built from

@@ -25,6 +25,7 @@ FLinearColor ACampaignEnvironment_DuskShade();
 #include "Campaign/ShipWay.h" // (release 2, a fleet under way)
 #include "Campaign/ShipSmoke.h" // (release 2, funnel smoke)
 #include "Campaign/ArmyCarry.h" // (release 2, armies with weight)
+#include "Campaign/SnowLine.h" // (the front door's mends: the snow line east of the Urals on the whole world)
 #include "TheaterCommand.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
@@ -11507,8 +11508,10 @@ void ACampaignMapActor::ShowArmies(const FCampaignView& View, const TArray<FCorp
 				// season lays, asked here because a campaign taken up again lays out its armies before its season)
 				int32 Held = 0;
 				const int32 TurnNow = FParse::Value(FCommandLine::Get(), TEXT("TheaterSeason="), Held) ? Held : View.Turn;
+				// (and south of the equator the winter of six months on: the front door's mends, one season for the whole world)
 				const float Hard = WinterHardInMonth(TurnNow + 7);
-				Piece->SetOnSnow(Data.Regions.IsValidIndex(Group[0].Region) && SnowLying(Data.Regions[Group[0].Region].Center, Hard) >= 0.5f);
+				const float SouthHard = WinterHardInMonth(TurnNow + 7 + 6);
+				Piece->SetOnSnow(Data.Regions.IsValidIndex(Group[0].Region) && SnowLying(Data.Regions[Group[0].Region].Center, Hard, SouthHard) >= 0.5f);
 			}
 			Piece->SetArmy(this, *Nation, Group[0].Region, Group);
 			Piece->SetRestLocation(Spot);
@@ -13664,9 +13667,12 @@ void ACampaignMapActor::ShowEnemyReach(const TArray<int32>& Danger)
 	EnemyReachMesh->SetMeshSectionVisible(1, bFar);
 }
 
-float ACampaignMapActor::SnowLying(const FVector2D& P, float Hard)
+float ACampaignMapActor::SnowLying(const FVector2D& P, float Hard, float SouthHard)
 {
-	if (Hard <= 0.0f)
+	// (The front door's mends: east of the Urals on the whole world, Campaign/SnowLine.h; there the southern winter
+	// lays its own snow, SouthHard, from the south. Everywhere else the south's winter lays none, as before.)
+	const bool bFarSide = FCampaignMapData::ChartChoice().bWholeLaid && TheaterSnowLine::BeyondUrals(P.X);
+	if (Hard <= 0.0f && !(bFarSide && SouthHard > 0.0f))
 	{
 		return 0.0f;
 	}
@@ -13674,6 +13680,13 @@ float ACampaignMapActor::SnowLying(const FVector2D& P, float Hard)
 	// is a continental one. Its edge is ragged, not ruled.
 	const double Line = FMath::Lerp(120.0, 800.0, static_cast<double>(Hard)) + 0.22 * (P.X - 600.0);
 	const double Ragged = 95.0 * FMath::PerlinNoise2D(P * 0.011) + 40.0 * FMath::PerlinNoise2D(P * 0.047 + FVector2D(13.0, 71.0));
+	if (bFarSide)
+	{
+		// (The front door's mends, 4-1.) East of the Urals on the whole world the line no longer slopes on south with x
+		// across Asia and the Pacific: it follows a real deep winter there, and never reaches south of 30 N
+		// (Campaign/SnowLine.h). Europe, and every other map, as before.
+		return static_cast<float>(TheaterSnowLine::FarLying(P.X, P.Y, Ragged, static_cast<double>(Hard), static_cast<double>(SouthHard)));
+	}
 	return 1.0f - static_cast<float>(FMath::SmoothStep(Line - 170.0, Line + 60.0, P.Y + Ragged));
 }
 
@@ -13848,6 +13861,9 @@ void ACampaignMapActor::SetSeason(int32 Turn)
 		for (TActorIterator<ACampaignEnvironment> It(World); It; ++It)
 		{
 			It->SetSeason(Hard, Summer[Month]);
+			// (and south of the equator the season of six months on, which the light takes as the camera looks south on
+			// the whole world: the front door's mends, one season for the whole world)
+			It->SetSouthSeason(WinterHardInMonth(Month + 6), Summer[(Month + 6) % 12]);
 		}
 	}
 }

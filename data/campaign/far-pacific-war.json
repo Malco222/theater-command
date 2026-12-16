@@ -5,6 +5,7 @@
    {
     "id": "pearl-harbor-world",
     "from": 28,
+    "roused": "USA",
     "to": 99,
     "mode": "open",
     "when": "close",

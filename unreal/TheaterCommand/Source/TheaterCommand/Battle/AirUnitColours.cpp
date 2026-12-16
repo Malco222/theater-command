@@ -807,6 +807,8 @@ namespace AirUnitColours
 			M.Parts = IntsOf(Part->Get("part"));
 			M.Soot = IntsOf(Part->Get("soot"));
 			M.Blend = IntsOf(Part->Get("blend"));
+			M.Shade = NumbersOf(Part->Get("shade"));
+			if (M.Shade.size() != M.Paints.size()) M.Shade.clear();
 			if (M.Points.size() != M.Paints.size() * 3 || M.Facings.size() != M.Points.size() || M.Triangles.size() % 3 != 0)
 			{
 				Why = std::string(bFar ? "far" : "near") + " mesh not whole";
