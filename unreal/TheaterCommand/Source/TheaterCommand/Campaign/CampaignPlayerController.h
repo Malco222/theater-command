@@ -877,15 +877,32 @@ public:
 	 * THE MONTH AT SEA, a press away, until the month ends. Other months play it as before.
 	 */
 	static bool IsSeaWaitsStyle();
-	bool HoldsMonthSea() const { return IsSeaWaitsStyle() && bNearShownThisMonth; }
+	/** (release 2, tc.UI.SmoothMonth) With the smooth month's end on, the scene waits behind THE MONTH AT SEA in every month that has one, tour or no tour. */
+	bool HoldsMonthSea() const { return (IsSeaWaitsStyle() && bNearShownThisMonth) || IsSmoothMonthStyle(); }
 	/** The scene at sea is held and waiting (set by AMonthSeaScene; false once it has played or its month has gone). */
 	void OfferMonthSea(bool bOffer) { bSeaOffered = bOffer; if (!bOffer) { bSeaAsked = false; } }
-	bool IsMonthSeaOffered() const { return bSeaOffered && !bWatching; }
+	/** (release 2, tc.UI.SmoothMonth: and not while the world plays its next month, the chip of the month ending gone with it) */
+	bool IsMonthSeaOffered() const { return bSeaOffered && !bWatching && !(bMonthTurning && IsSmoothMonthStyle()); }
 	/** THE MONTH AT SEA pressed: the held scene plays once the table is free. */
 	void AskMonthSea() { if (bSeaOffered) { bSeaAsked = true; } }
 	bool TakeMonthSeaAsk() { const bool bWas = bSeaAsked; bSeaAsked = false; return bWas; }
 	/** Says the READY plate now (the month's end does, once the screen is free; a picture asks for it at once). */
 	void SayReady();
+	// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky")
+	/**
+	 * The smooth end to the month, under tc.UI.SmoothMonth (-TheaterSmoothMonth for a run; the release 2 ship list's row
+	 * "smoothmonth" sets it): evening falls as END THE MONTH is pressed, the moves near him are at most three calm stops in
+	 * about eight seconds, the month at sea waits behind its chip, armies without orders are a nudge on END THE MONTH and
+	 * not a card, and the month opens with one plate (the date, READY FOR ORDERS, the units).
+	 */
+	static bool IsSmoothMonthStyle();
+	/** The month opens with one plate: the date and READY FOR ORDERS over any stock warning and the units handed over. */
+	void SayMonthReady(const FString& Date, const FString& Warning);
+	/** The nudge on END THE MONTH stands ("3 ARMIES WITHOUT ORDERS", Enter again ends the month, Tab shows them); it takes no key and holds nothing. */
+	bool IsEndNudged() const { return EndNudgeSince >= 0.0; }
+	/** How many armies at the front wait without orders, as the nudge was armed. */
+	int32 GetEndNudgeCount() const { return EndNudgeCount; }
+	// ---- (end release 2)
 	/** G: TAKE ME THERE while the watch offers it, else SHOW ME while the READY plate is up. */
 	void PressGo();
 	// ---- (end release 2)
@@ -2148,6 +2165,25 @@ private:
 	bool IsNearStep(const FMonthStep& Step) const;
 	/** Puts away the step's arrows. */
 	void ClearStepArrows();
+	// ---- (end release 2)
+	// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky")
+	/** A step the tour near him shows: a near step, and one of the stops picked for the calm tour where any were picked. */
+	bool IsShownNearStep(int32 StepIndex) const;
+	/** How much a near step matters to him: 0 ground of his lost, 1 an attack on him, 2 a raid or sinking that touched him, 3 armies coming near. */
+	int32 NearStopRank(const FMonthStep& Step) const;
+	/** How long the tour near him would stand at a step (WatchNextStep's own reckoning), before the calm tour shares its seconds out. */
+	double NearStopPause(const FMonthStep& Step) const;
+	/** Picks the calm tour's stops (at most three, the most that matter, in the month's order) and their seconds (about eight in all). */
+	void PickNearStops();
+	/** The eye's calm travel ends: it is quick again (unless a moment at the front holds its own). */
+	void EndSmoothGlide();
+	TArray<int32> NearPicked; // the steps the calm tour stops at, in the month's order; empty: every near step, as before
+	TArray<double> NearPauses; // each picked stop's seconds, in the same order
+	int32 NearLeftOut = 0; // the near steps the calm tour left out (they are on the month's card)
+	double EndNudgeSince = -1.0; // the nudge on END THE MONTH was armed then; negative: none
+	int32 EndNudgeCount = 0; // the armies that waited without orders as it was armed
+	bool bSmoothGlide = false; // the calm tour's travel is on the eye
+	double SmoothGlideUntil = 0.0; // and stays until then, the eye on its way home
 	// ---- (end release 2)
 	bool bMonthCardDue = false; // the month's card is to open once the replay, the newsreel and the great moments are over
 	// (Release 2, news at the map's edge; ruling 131: merge by hand) Where bMonthCardDue is for a month just resolved, its

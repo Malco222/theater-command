@@ -1847,6 +1847,25 @@ void ACampaignPlayerController::EnterCampaign()
 	bReadyDue = false;
 	ReadySaid = -1;
 	// ---- (end release 2)
+	// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") Nor the stops
+	// picked for a tour, the nudge on END THE MONTH or the eye's calm travel of the war just left; and where the war left
+	// was ending its month (evening falls as END THE MONTH is pressed), it is morning in this one.
+	NearPicked.Reset();
+	NearPauses.Reset();
+	NearLeftOut = 0;
+	EndNudgeSince = -1.0;
+	if (bSmoothGlide || SmoothGlideUntil > 0.0)
+	{
+		EndSmoothGlide();
+	}
+	if (IsSmoothMonthStyle())
+	{
+		for (TActorIterator<ACampaignEnvironment> Room(GetWorld()); Room; ++Room)
+		{
+			Room->SetMonthsEnd(false);
+		}
+	}
+	// ---- (end release 2)
 	ArmyRegion = INDEX_NONE;
 	PickedCorps.Reset();
 	// (The code checker, 17 November.) Nor is anything of the campaign just left carried into this one: a fleet or an
@@ -2265,6 +2284,47 @@ bool ACampaignPlayerController::IsSeaWaitsStyle()
 	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaWaits"));
 	return bAsked || CVarSeaWaits.GetValueOnGameThread() != 0;
 }
+
+// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky")
+namespace
+{
+	// (Release 2; Brian, 16 December 2026: "i want the overall campaign game play to be world class and easy, intuitive,
+	// and fun. right now its very choppy, clunky, and hard to navigate".) The smooth end to the month: one press, about
+	// eight seconds of calm, and he can act. -TheaterSmoothMonth for a run; the ship list's row "smoothmonth" sets it.
+	TAutoConsoleVariable<int32> CVarSmoothMonth(
+		TEXT("tc.UI.SmoothMonth"), 0,
+		TEXT("1 ends the month smoothly: evening falls at once while the world plays its month, the moves near you are at most three calm stops in about eight seconds, the month at sea always waits behind THE MONTH AT SEA, armies without orders are a nudge on END THE MONTH (Enter again ends the month) instead of a question card, and the new month opens with one plate (the date, READY FOR ORDERS and the new units); 0 as before (as -TheaterSmoothMonth)."));
+
+	/** The calm tour's travel: the camera's interpolation speed (the usual 9, hurried 26); about 3.75 arrives in a second. */
+	constexpr float SmoothTourGlide = 3.75f;
+	/** The calm tour's stops: at most this many, the most that matter to him. */
+	constexpr int32 SmoothTourStops = 3;
+	/** The least a stop stands: its sentence read (about 1.8 s) and the eye's travel to it (about 0.8 s at the glide). */
+	constexpr double SmoothStopLeast = 2.6;
+	/** What the stops share between them; the longer ones are cut down to fit. */
+	constexpr double SmoothTourSeconds = 8.0;
+}
+
+bool ACampaignPlayerController::IsSmoothMonthStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterSmoothMonth"));
+	return bAsked || CVarSmoothMonth.GetValueOnGameThread() != 0;
+}
+
+void ACampaignPlayerController::EndSmoothGlide()
+{
+	SmoothGlideUntil = 0.0;
+	bSmoothGlide = false;
+	// (a moment at the front keeps its own slow travel, and gives it back itself: MomentGlideUntil)
+	if (!bMomentOn && MomentGlideUntil <= 0.0)
+	{
+		if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
+		{
+			Eye->SetGlide(0.0f);
+		}
+	}
+}
+// ---- (end release 2)
 
 bool ACampaignPlayerController::IsTownCardStyle()
 {
@@ -5330,8 +5390,9 @@ void ACampaignPlayerController::TabKey()
 	// and puts the question down by a key: the map's own Enter then waits the guard's half second, so Tab and a hurried
 	// Enter never end the month the question was asked about.
 	const bool bCardUp = IsCardUp();
+	const bool bNudged = IsEndNudged(); // (release 2, tc.UI.SmoothMonth: so is the nudge on END THE MONTH, Tab its "see them")
 	NextArmy();
-	if (bCardUp && !IsCardUp())
+	if ((bCardUp && !IsCardUp()) || (bNudged && !IsEndNudged()))
 	{
 		KeyShutAt = FPlatformTime::Seconds();
 	}
@@ -7385,6 +7446,10 @@ void ACampaignPlayerController::NextArmy()
 		}
 		EndAsk.bVisible = false;
 	}
+	// ---- (release 2, tc.UI.SmoothMonth) The nudge on END THE MONTH: Tab is its "see them", as SHOW ME was the card's,
+	// and the first army that waits is put in his hand below. The nudge lapses: the next Enter asks nothing more this month.
+	EndNudgeSince = -1.0;
+	// ---- (end release 2)
 	// (Rulings 88, 101 and 102.) The round is the rules' own: the front first, then the rear; in each, those not yet
 	// touched before the others, then the nearest; each is shown once before any is shown again.
 	if (Session->GetView().Round.All <= 0)
@@ -7802,6 +7867,27 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			Back->SetGlide(0.0f);
 		}
 	}
+	// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") The eye's calm
+	// travel of the tour near him is kept until it is back where he left it (about a second and a half after the tour
+	// ends), or until he takes the map in hand; then it is quick again.
+	if (SmoothGlideUntil > 0.0 && (FPlatformTime::Seconds() >= SmoothGlideUntil || bLeftHeld || bRightHeld || bDragging))
+	{
+		EndSmoothGlide();
+	}
+	// The nudge on END THE MONTH lapses after six seconds, or as soon as he does anything else: an order given (the count
+	// of armies that wait changes), something taken in hand, a card, page or watch over the table, or the month gone.
+	if (EndNudgeSince >= 0.0)
+	{
+		const FCampaignSession* Nudged = GetSession();
+		const bool bLapsed = !Nudged || !IsSmoothMonthStyle() || FPlatformTime::Seconds() - EndNudgeSince >= 6.0 || bWatching || bMonthTurning || IsTableBusy() || IsAnswering()
+			|| EndAsk.bVisible || ArmyRegion != INDEX_NONE || FleetInHand != INDEX_NONE || AgentInHand != INDEX_NONE
+			|| Nudged->GetView().Turn != EndAskedTurn || Nudged->GetView().Round.Bright != EndNudgeCount;
+		if (bLapsed)
+		{
+			EndNudgeSince = -1.0;
+		}
+	}
+	// ---- (end release 2)
 	// A moment at the front is over after about three seconds, or as soon as the player touches anything.
 	if (bMomentOn)
 	{
@@ -15121,7 +15207,19 @@ void ACampaignPlayerController::EndMonth()
 		}
 		EndAsk.bVisible = false;
 	}
-	else if (!bScripted && bAskAtMonthsEnd && EndAskedTurn != Session->GetView().Turn)
+	// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") The nudge stands on
+	// END THE MONTH: this press, a second Enter or a click on the pill, ends the month; but not in the nudge's first half
+	// second, so that a held or doubled Enter cannot end a month before he has seen it.
+	else if (EndNudgeSince >= 0.0 && IsSmoothMonthStyle())
+	{
+		if (FPlatformTime::Seconds() - EndNudgeSince < 0.5)
+		{
+			return;
+		}
+		EndNudgeSince = -1.0;
+	}
+	// ---- (end release 2)
+	else if ((!bScripted || (IsSmoothMonthStyle() && FParse::Param(FCommandLine::Get(), TEXT("TheaterMonthNudge")))) && bAskAtMonthsEnd && EndAskedTurn != Session->GetView().Turn)
 	{
 		// (Ruling 111(4): the question's number is the button's number.)
 		const int32 Idle = Session->GetView().Round.Bright;
@@ -15129,6 +15227,24 @@ void ACampaignPlayerController::EndMonth()
 		if (Idle > 0)
 		{
 			EndAskedTurn = Session->GetView().Turn;
+			// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") No card: the
+			// first press arms a nudge on END THE MONTH itself for six seconds ("3 ARMIES WITHOUT ORDERS", Enter again to
+			// end, Tab to see them), with a soft click, and the map stays live under it. Nothing lit is unsafe (the UI
+			// director's ruling of 17 November: Enter presses the lit button, and the lit button is the safe one), because
+			// there is no card: only a second, deliberate press ends the month. Asked once a month, as the card was; the
+			// Options tick "ask at the month's end" still turns it off. "-TheaterMonthNudge" lets a run that takes pictures
+			// arm it, for the picture of the pill.
+			if (IsSmoothMonthStyle())
+			{
+				PutDownArmy(); // (whatever was in hand is let go, as the month's end would: a thing in hand is an order begun, and would let the nudge lapse)
+				PutDownFleet();
+				PutDownAgent();
+				EndNudgeSince = FPlatformTime::Seconds();
+				EndNudgeCount = Idle;
+				CampaignSounds::Play(this, TEXT("click"), 0.4f);
+				return;
+			}
+			// ---- (end release 2)
 			EndAsk.bVisible = true;
 			EndAsk.Count = Idle;
 			EndAsk.Since = FPlatformTime::Seconds();
@@ -15167,6 +15283,20 @@ void ACampaignPlayerController::EndMonth()
 	// card follows once they are in. The switch off, or a run that takes pictures: at once, as before, inside this call.
 	const bool bWatchAsked = bAlwaysWatch; // (END THE MONTH AND WATCH holds it for this press only)
 	bMonthTurning = true;
+	// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") Evening comes over
+	// the table at once, while the rules play the world's month (1.0 to 1.7 s): the wait reads as the day ending, not as a
+	// table frozen. Every way out of the month comes back to morning: FinishMonth (the tour's end, a month with nothing to
+	// watch, his country fallen, a scramble's answer through MonthAnswered), and EnterCampaign for a war begun or read in
+	// before the answer came. (In a run that takes pictures the month is played inside this call, and morning follows in it.)
+	if (IsSmoothMonthStyle())
+	{
+		EndNudgeSince = -1.0;
+		for (TActorIterator<ACampaignEnvironment> Room(GetWorld()); Room; ++Room)
+		{
+			Room->SetMonthsEnd(true);
+		}
+	}
+	// ---- (end release 2)
 	const TWeakObjectPtr<ACampaignPlayerController> Self(this);
 	Session->EndMonthAside(!bScripted, [Self, bWatchAsked](FMonthResult&& Played)
 	{
@@ -15251,11 +15381,25 @@ void ACampaignPlayerController::MonthAnswered()
 	ReadyUnits.Reset();
 	bReadyDue = false;
 	ReadySaid = -1;
+	// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") The stops picked
+	// for a calm tour: none yet (all near stops are shown where none are picked).
+	NearPicked.Reset();
+	NearPauses.Reset();
+	NearLeftOut = 0;
+	// ---- (end release 2)
 	if (bEnemyMoves && !bWatchEvery && (!bScripted || (bWatchAsked && bNearPictures)))
 	{
-		for (const FMonthStep& Step : Month.Steps)
+		// ---- (release 2, tc.UI.SmoothMonth) At most three stops, the three that matter most to him, in their own order;
+		// the rest happened all the same (WatchNextStep), and are on the month's card (TOUR THE MAP).
+		if (IsSmoothMonthStyle())
 		{
-			if (IsNearStep(Step))
+			PickNearStops();
+		}
+		// ---- (end release 2)
+		for (int32 StepIndex = 0; StepIndex < Month.Steps.Num(); ++StepIndex)
+		{
+			const FMonthStep& Step = Month.Steps[StepIndex];
+			if (IsShownNearStep(StepIndex))
 			{
 				++NearCount;
 				// (round 2: each stop's place and ink, for TAKE ME THERE and the corner pings)
@@ -15283,7 +15427,25 @@ void ACampaignPlayerController::MonthAnswered()
 		}
 		if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
 		{
-			Eye->SetHurry(true);
+			// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") The tour
+			// near him is not hurried: the eye eases from stop to stop, arriving in about a second, and comes home as
+			// calmly (FinishMonth, PlayerTick). The whole month's tour keeps its hurried rate.
+			if (IsSmoothMonthStyle() && bWatchNear && !bWatchEvery)
+			{
+				Eye->SetHurry(false);
+				Eye->SetGlide(SmoothTourGlide);
+				SmoothGlideUntil = 0.0;
+				bSmoothGlide = true;
+			}
+			else
+			{
+				if (bSmoothGlide || SmoothGlideUntil > 0.0)
+				{
+					EndSmoothGlide(); // (a calm travel still running from the last month's tour gives way to the hurried one)
+				}
+				Eye->SetHurry(true);
+			}
+			// ---- (end release 2)
 		}
 	}
 	else
@@ -15552,7 +15714,8 @@ void ACampaignPlayerController::WatchNextStep()
 {
 	// ---- (release 2, the enemy's month near you) Only the others' months that came near him; what is passed over
 	// happened all the same: its armies are seen where it left them when the next one is shown.
-	while (bWatchNear && Month.Steps.IsValidIndex(WatchIndex) && !IsNearStep(Month.Steps[WatchIndex]))
+	// (release 2, tc.UI.SmoothMonth: and of those, only the stops picked for the calm tour, where any were: IsShownNearStep)
+	while (bWatchNear && Month.Steps.IsValidIndex(WatchIndex) && !IsShownNearStep(WatchIndex))
 	{
 		++WatchIndex;
 	}
@@ -15738,6 +15901,12 @@ void ACampaignPlayerController::WatchNextStep()
 			Moves += Arrow.Kind == 0 ? 1 : 0;
 		}
 		Pause = TheaterEnemyMoves::Pause(Attacks, Lost, Moves, Step.Raids.Num() > 0 ? Pause : 0.0, Step.Sinkings.Num() > 0 ? Pause : 0.0);
+		// ---- (release 2, tc.UI.SmoothMonth) The calm tour's stops share about eight seconds (PickNearStops)
+		if (NearPicked.Num() > 0 && NearPauses.IsValidIndex(NearShown - 1))
+		{
+			Pause = NearPauses[NearShown - 1];
+		}
+		// ---- (end release 2)
 	}
 	// (round 2: his allies' battles have a sentence of their own, after his)
 	FString NearSaid = Step.NearNote;
@@ -15763,6 +15932,134 @@ bool ACampaignPlayerController::IsNearStep(const FMonthStep& Step) const
 	const FString Human = Session ? Session->GetView().Human : FString();
 	return (Step.bNear || (bAlliesThisWatch && Step.bNearAllies)) && !Human.IsEmpty() && Step.Nation != Human;
 }
+
+// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky")
+bool ACampaignPlayerController::IsShownNearStep(int32 StepIndex) const
+{
+	if (!Month.Steps.IsValidIndex(StepIndex) || !IsNearStep(Month.Steps[StepIndex]))
+	{
+		return false;
+	}
+	// (with no stops picked, every near stop is shown, as before)
+	return NearPicked.Num() == 0 || NearPicked.Contains(StepIndex);
+}
+
+int32 ACampaignPlayerController::NearStopRank(const FMonthStep& Step) const
+{
+	// What matters most to him first: ground of his lost, then an attack on him (or his own corps falling back), then a
+	// raid or a sinking that touched him, then armies only coming near (and his allies' battles near him).
+	bool bLost = false, bAttacked = false;
+	for (const FStepArrow& Arrow : Step.Arrows)
+	{
+		if (Arrow.bAlly)
+		{
+			continue;
+		}
+		if (Arrow.Kind == 1 || Arrow.Kind == 2)
+		{
+			bAttacked = true;
+			bLost = bLost || (Arrow.Kind == 1 && Arrow.bTaken);
+		}
+	}
+	if (bLost)
+	{
+		return 0;
+	}
+	if (bAttacked)
+	{
+		return 1;
+	}
+	if (Step.bMine && (Step.Raids.Num() > 0 || Step.Sinkings.Num() > 0))
+	{
+		return 2;
+	}
+	return 3;
+}
+
+double ACampaignPlayerController::NearStopPause(const FMonthStep& Step) const
+{
+	// (as WatchNextStep times a stop of the tour near him, before the calm tour shares its seconds out)
+	const double Flown = Step.Raids.Num() > 0 ? (Step.bMine ? 6.0 : 2.2) : Step.Sinkings.Num() > 0 ? 6.4 : Step.SeaFights.Num() > 0 && Step.Battles.Num() == 0 ? (Step.bMine ? 2.4 : 1.4) : Step.bMine ? 1.3 : Step.bMarchOnly ? 0.55 : 0.8;
+	int32 Attacks = 0, Lost = 0, Moves = 0;
+	for (const FStepArrow& Arrow : Step.Arrows)
+	{
+		if (Arrow.bAlly && !bAlliesThisWatch)
+		{
+			continue;
+		}
+		Attacks += Arrow.Kind == 1 ? 1 : 0;
+		Lost += Arrow.Kind == 1 && Arrow.bTaken && !Arrow.bAlly ? 1 : 0;
+		Moves += Arrow.Kind == 0 ? 1 : 0;
+	}
+	return TheaterEnemyMoves::Pause(Attacks, Lost, Moves, Step.Raids.Num() > 0 ? Flown : 0.0, Step.Sinkings.Num() > 0 ? Flown : 0.0);
+}
+
+void ACampaignPlayerController::PickNearStops()
+{
+	NearPicked.Reset();
+	NearPauses.Reset();
+	NearLeftOut = 0;
+	TArray<int32> Near;
+	for (int32 StepIndex = 0; StepIndex < Month.Steps.Num(); ++StepIndex)
+	{
+		if (IsNearStep(Month.Steps[StepIndex]))
+		{
+			Near.Add(StepIndex);
+		}
+	}
+	if (Near.Num() == 0)
+	{
+		return;
+	}
+	// The three that matter most, the worst first; among the same, the earlier. Then back in the month's own order.
+	for (int32 Rank = 0; Rank <= 3 && NearPicked.Num() < SmoothTourStops; ++Rank)
+	{
+		for (const int32 StepIndex : Near)
+		{
+			if (NearPicked.Num() < SmoothTourStops && NearStopRank(Month.Steps[StepIndex]) == Rank)
+			{
+				NearPicked.Add(StepIndex);
+			}
+		}
+	}
+	NearPicked.Sort();
+	NearLeftOut = Near.Num() - NearPicked.Num();
+	// The seconds: each stop at least long enough to reach and read; together about eight, the longer ones cut down in
+	// proportion. A raid on his own sky keeps its six seconds, so that its bombers are seen over their target (the flight
+	// lasts eleven and strikes at about five and a half: CampaignMapActor's FlightLasts; cut short, the eye would leave
+	// them in mid-air, and they would strike off screen while the eye goes home).
+	TArray<double> Raw;
+	TArray<bool> Kept;
+	double KeptSeconds = 0.0, Over = 0.0;
+	int32 Shared = 0;
+	for (const int32 StepIndex : NearPicked)
+	{
+		const FMonthStep& Step = Month.Steps[StepIndex];
+		const bool bOwnSky = Step.bMine && Step.Raids.Num() > 0;
+		const double Seconds = FMath::Max(NearStopPause(Step), SmoothStopLeast);
+		Raw.Add(Seconds);
+		Kept.Add(bOwnSky);
+		if (bOwnSky)
+		{
+			KeptSeconds += Seconds;
+		}
+		else
+		{
+			++Shared;
+			Over += Seconds - SmoothStopLeast;
+		}
+	}
+	const double Spare = FMath::Max(SmoothTourSeconds - KeptSeconds - Shared * SmoothStopLeast, 0.0);
+	const double Share = Over > Spare && Over > 0.0 ? Spare / Over : 1.0;
+	double InAll = 0.0;
+	for (int32 Stop = 0; Stop < Raw.Num(); ++Stop)
+	{
+		NearPauses.Add(Kept[Stop] ? Raw[Stop] : SmoothStopLeast + (Raw[Stop] - SmoothStopLeast) * Share);
+		InAll += NearPauses.Last();
+	}
+	UE_LOG(LogTheater, Display, TEXT("Smooth month: %d of %d stops near him shown (%d on the month's card), %.1f s in all"), NearPicked.Num(), Near.Num(), NearLeftOut, InAll);
+}
+// ---- (end release 2)
 
 void ACampaignPlayerController::ClearStepArrows()
 {
@@ -15851,6 +16148,37 @@ void ACampaignPlayerController::SayReady()
 	ReadyNext = 0;
 }
 
+// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky")
+void ACampaignPlayerController::SayMonthReady(const FString& Date, const FString& Warning)
+{
+	bReadyDue = false;
+	if (!bReadyNotice || ReadyUnits.Num() == 0)
+	{
+		return;
+	}
+	// The stock warning first (it takes months to do anything about it), then each unit in the rules' own line, three at most.
+	TArray<FString> Lines;
+	if (!Warning.IsEmpty())
+	{
+		Lines.Add(Warning);
+	}
+	for (int32 K = 0; K < ReadyUnits.Num() && K < 3; ++K)
+	{
+		Lines.Add(ReadyUnits[K].Text);
+	}
+	if (ReadyUnits.Num() > 3)
+	{
+		Lines.Add(FString::Printf(TEXT("And %d more: press R for the month's report."), ReadyUnits.Num() - 3));
+	}
+	const FString When = Date.ToUpper();
+	ReadyHeading = ReadyUnits.Num() == 1 ? FString::Printf(TEXT("%s  \u00B7  READY FOR ORDERS"), *When)
+		: FString::Printf(TEXT("%s  \u00B7  READY FOR ORDERS  \u00B7  %d NEW"), *When, ReadyUnits.Num());
+	Notify(FString::Join(Lines, TEXT("\n")), FMath::Min(6.0 + 1.5 * Lines.Num(), 10.0));
+	ReadySaid = NoticesSaid;
+	ReadyNext = 0;
+}
+// ---- (end release 2)
+
 void ACampaignPlayerController::ShowReady()
 {
 	if (!CanShowReady() || !Map.IsValid())
@@ -15919,6 +16247,12 @@ FString ACampaignPlayerController::GetWatchHeading() const
 	}
 	const FCampaignNation* Nation = Map->GetData().FindNation(WatchNation);
 	const FString Name = Nation ? Nation->Name : WatchNation;
+	// ---- (release 2, tc.UI.SmoothMonth) Where the calm tour left stops out, the heading says so, and where they are
+	if (NearLeftOut > 0)
+	{
+		return FString::Printf(TEXT("MOVES NEAR YOU  \u00B7  %s  \u00B7  %d OF %d  \u00B7  %d MORE ON THE MONTH'S CARD"), *Name.ToUpper(), FMath::Min(NearShown, NearCount), NearCount, NearLeftOut);
+	}
+	// ---- (end release 2)
 	return FString::Printf(TEXT("MOVES NEAR YOU  \u00B7  %s  \u00B7  %d OF %d"), *Name.ToUpper(), FMath::Min(NearShown, NearCount), NearCount);
 }
 // ---- (end release 2)
@@ -15949,6 +16283,11 @@ void ACampaignPlayerController::WatchAgain()
 	for (TActorIterator<ACampaignEnvironment> Room(GetWorld()); Room; ++Room)
 	{
 		Room->SetMonthsEnd(true);
+	}
+	// (release 2, tc.UI.SmoothMonth: a calm travel still running from the tour near him gives way to the whole month's hurried one)
+	if (bSmoothGlide || SmoothGlideUntil > 0.0)
+	{
+		EndSmoothGlide();
 	}
 	if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
 	{
@@ -16008,6 +16347,17 @@ void ACampaignPlayerController::FinishMonth()
 			Eye->GoTo(WatchReturnFocus, WatchReturnZoom);
 		}
 	}
+	// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") After the calm tour
+	// the eye goes home as calmly, and is quick again once it is there (PlayerTick: about a second and a half).
+	NearPicked.Reset();
+	NearPauses.Reset();
+	NearLeftOut = 0;
+	if (bSmoothGlide)
+	{
+		bSmoothGlide = false;
+		SmoothGlideUntil = FPlatformTime::Seconds() + 1.5;
+	}
+	// ---- (end release 2)
 	RefreshOrders();
 	RefreshRegionPanel(Map->GetSelectedRegion());
 	if (bRewatching)
@@ -16151,7 +16501,18 @@ void ACampaignPlayerController::FinishMonth()
 		{
 			Warning += TEXT(" ") + Alert;
 		}
-		if (ScrambleNote.IsEmpty())
+		// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") Where units were
+		// handed over to him and nothing else holds the screen, the month opens with one plate on one timer: its heading
+		// the date and READY FOR ORDERS, its lines any stock warning and then the units, standing 6 s and 1.5 s a line, 10 s
+		// at most. G still goes to each unit in turn (ShowReady). Otherwise the month's line, and the READY plate after it.
+		const bool bScreenHeld = Newsreel.bOn || Announcements.Num() > 0 || IsFightingLive() || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || bPageOpen
+			|| (bMonthCardDue && (!bEdgeNewsDue || bMonthReportOpens));
+		if (ScrambleNote.IsEmpty() && IsSmoothMonthStyle() && bReadyDue && !View.Human.IsEmpty() && !bScreenHeld)
+		{
+			SayMonthReady(View.Date, Warning.TrimStart());
+		}
+		// ---- (end release 2)
+		else if (ScrambleNote.IsEmpty())
 		{
 			Notify(View.Human.IsEmpty() ? View.Date : FString::Printf(TEXT("%s. Your orders.%s"), *View.Date, *Warning), Warning.IsEmpty() ? 4.0 : 10.0);
 		}

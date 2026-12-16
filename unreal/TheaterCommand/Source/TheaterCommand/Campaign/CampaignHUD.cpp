@@ -7118,6 +7118,19 @@ namespace
 								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 								[
 									SNew(STextBlock).Font(Typed(10)).ColorAndOpacity(BrightBrass)
+									// (release 2, tc.UI.SmoothMonth: the longer headings, "... 2 OF 3 · 4 MORE ON THE MONTH'S CARD" and the
+									// date over READY FOR ORDERS, fold within the gap less the plate's margins and the flag, never clipped;
+									// 0, no fold, as before)
+									.WrapTextAt_Lambda([this]()
+									{
+										if (!ACampaignPlayerController::IsSmoothMonthStyle())
+										{
+											return 0.0f;
+										}
+										float Width = 800.0f;
+										NoticeGap(&Width);
+										return FMath::Max(Width - 52.0f - 29.0f, 200.0f);
+									})
 									.Text_Lambda([this]() { return FText::FromString(Controller.IsValid() ? Controller->GetWatchHeading() : FString()); })
 								]
 							]
@@ -14986,7 +14999,17 @@ namespace
 									+ SVerticalBox::Slot().AutoHeight()
 									[
 										SNew(STextBlock).Font(Serif(TEXT("Bold"), 14, 120)).ColorAndOpacity(Ink)
-										.Text_Lambda([this]() { return FText::FromString(Controller.IsValid() && Controller->IsWatching() ? TEXT("SKIP") : TEXT("END THE MONTH")); })
+										.Text_Lambda([this]()
+										{
+											// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy,
+											// clunky") While the nudge stands, the pill says what a second press does.
+											if (Controller.IsValid() && !Controller->IsWatching() && Controller->IsEndNudged())
+											{
+												return FText::FromString(TEXT("ENTER AGAIN"));
+											}
+											// ---- (end release 2)
+											return FText::FromString(Controller.IsValid() && Controller->IsWatching() ? TEXT("SKIP") : TEXT("END THE MONTH"));
+										})
 									]
 									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 0.0f)
 									[
@@ -14994,6 +15017,8 @@ namespace
 										+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 										[
 											SNew(STextBlock).Font(Typed(9)).ColorAndOpacity(Ink.CopyWithNewOpacity(0.85f))
+											// (release 2, tc.UI.SmoothMonth: the nudge's words fold within the pill; 0, no fold, as before)
+											.WrapTextAt_Lambda([this]() { return Controller.IsValid() && !Controller->IsWatching() && Controller->IsEndNudged() ? 172.0f : 0.0f; })
 											.Text_Lambda([this, bDark]()
 											{
 												if (Controller.IsValid() && Controller->IsWatching())
@@ -15001,13 +15026,22 @@ namespace
 													// (release 2, the enemy's month near you)
 													return FText::FromString(Controller->IsWatchingNear() ? TEXT("moves near you") : TEXT("the other nations move"));
 												}
+												// ---- (release 2, tc.UI.SmoothMonth) The nudge: how many wait, and the key that shows them.
+												if (Controller.IsValid() && Controller->IsEndNudged())
+												{
+													const int32 Idle = Controller->GetEndNudgeCount();
+													return FText::FromString(FString::Printf(TEXT("to end  \u00B7  %d %s without orders  \u00B7  TAB to see %s"),
+														Idle, Idle == 1 ? TEXT("army") : TEXT("armies"), Idle == 1 ? TEXT("it") : TEXT("them")));
+												}
+												// ---- (end release 2)
 												return FText::FromString(bDark ? TEXT("at any time") : TEXT("ready"));
 											})
 										]
 										+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
 										[
 											SNew(SBox)
-											.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsWatching() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
+											// (release 2, tc.UI.SmoothMonth: the ENTER cap steps aside for the nudge's words, which name the key)
+											.Visibility_Lambda([this]() { return Controller.IsValid() && (Controller->IsWatching() || Controller->IsEndNudged()) ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
 											[
 												KeyCap(TEXT("ENTER"), Ink)
 											]
