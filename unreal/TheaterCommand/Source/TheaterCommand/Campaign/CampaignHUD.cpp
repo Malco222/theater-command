@@ -7166,14 +7166,7 @@ namespace
 					}))
 					[
 						SNew(SBox).WidthOverride(360.0f)
-						.Visibility_Lambda([this]()
-						{
-							// (Release 2, spycraft: the Mac's pictures, 9 December 2026.) While an agent is in hand his card stands
-							// in the army card's seat and reaches up over this box (the more so with its COVER row), leaving only the
-							// tops of the heading's letters showing: the chief steps aside until the piece is put down.
-							const bool bAgentCard = Controller.IsValid() && Controller->HasAgentInHand() && Controller->GetAgentInHand();
-							return Controller.IsValid() && !bAgentCard && Controller->GetAdviser().bOn && Controller->IsMapShown() && (!ScreenFold.bFolded || ScreenFold.bChiefOpen) ? EVisibility::Visible : EVisibility::Collapsed;
-						})
+						.Visibility_Lambda([this]() { return AdviserShown() ? EVisibility::Visible : EVisibility::Collapsed; })
 						[
 							SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(18.0f, 12.0f, 14.0f, 13.0f))
 							.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
@@ -7616,7 +7609,9 @@ namespace
 								SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(0.0f)).IsFocusable(false)
 								.ToolTipText_Lambda([this]()
 								{
-									return FText::FromString(TownFoldedForBoard()
+									return FText::FromString(TownFoldedForTips() && !(Controller.IsValid() && Controller->IsTownTucked())
+										? TEXT("The province's card, folded while your chief of staff's tips are open. Click to open it; the tips fold back into their tag on the date.")
+										: TownFoldedForBoard()
 										? TEXT("The town's card, folded while its board is open. Click to open the card; its TROOPS and BUILD tabs bring the board back, and SHOW TROOPS or SHOW BUILD on the board switches boards.")
 										: TEXT("The province's card, folded while you look at this army. Click to open it."));
 								})
@@ -7627,6 +7622,10 @@ namespace
 										if (Controller->IsTownTucked())
 										{
 											Controller->UntuckTown();
+										}
+										else if (TownFoldedForTips())
+										{
+											ScreenFold.bChiefOpen = false; // (the tips fold back into their tag on the date, and the card stands again)
 										}
 										else if (TownFoldedForBoard())
 										{
@@ -10204,6 +10203,7 @@ namespace
 				Controller->SetFrameOnScreen(MoveTemp(OnScreen));
 			}
 			UpdateOnePanelEye(); // (release 2, tc.UI.OnePanel: a town's board come up, the town framed clear above it once the view is still)
+			TipsCardTick(); // (release 2, tc.UI.OnePanel: the chief's tips and the province's card, one at a time)
 			// The adviser's steps, ticked as they are done.
 			if (Controller.IsValid() && AdviserSteps.IsValid() && Controller->GetAdviser().Revision != ShownAdviser)
 			{
@@ -11692,7 +11692,44 @@ namespace
 		/** (tc.UI.CalmLook and tc.UI.OnePanel) The town's card folded to its tab now, for either. */
 		bool TownFolded() const
 		{
-			return (Controller.IsValid() && Controller->IsTownTucked()) || TownFoldedForBoard();
+			return (Controller.IsValid() && Controller->IsTownTucked()) || TownFoldedForBoard() || TownFoldedForTips();
+		}
+
+		/** The adviser's box, YOUR CHIEF OF STAFF SUGGESTS, stands under the date card: through the first month, and after it while its tag on the date strip has opened it. */
+		bool AdviserShown() const
+		{
+			// (Release 2, spycraft: the Mac's pictures, 9 December 2026.) While an agent is in hand his card stands
+			// in the army card's seat and reaches up over this box (the more so with its COVER row), leaving only the
+			// tops of the heading's letters showing: the chief steps aside until the piece is put down.
+			const bool bAgentCard = Controller.IsValid() && Controller->HasAgentInHand() && Controller->GetAgentInHand();
+			return Controller.IsValid() && !bAgentCard && Controller->GetAdviser().bOn && Controller->IsMapShown() && (!ScreenFold.bFolded || ScreenFold.bChiefOpen);
+		}
+
+		/**
+		 * (Release 2, tc.UI.OnePanel; Brian, 16 December 2026, of Dalarna's card over the chief's box: "when i click show me
+		 * tips it goes behind the other menu on the left".) One panel at a time on the left: the tips opened from their tag
+		 * on the date strip fold the province's card to its tab at the screen's foot while they stand. A click on the tab,
+		 * or on another province, opens the card again and folds the tips back into their tag (TipsCardTick).
+		 */
+		bool TownFoldedForTips() const
+		{
+			const FRegionPanelInfo* Info = Controller.IsValid() ? &Controller->GetRegionPanel() : nullptr;
+			return ACampaignPlayerController::IsOnePanelStyle() && ScreenFold.bFolded && ScreenFold.bChiefOpen && Info && Info->bVisible && AdviserShown();
+		}
+
+		/** (tc.UI.OnePanel) The last one asked for stands: a province picked while the tips are open folds them back into their tag. */
+		void TipsCardTick()
+		{
+			const ACampaignMapActor* Table = Controller.IsValid() ? Controller->GetMap() : nullptr;
+			const int32 Picked = Table ? Table->GetSelectedRegion() : INDEX_NONE;
+			if (Picked != TipsCardRegion)
+			{
+				if (ScreenFold.bChiefOpen && Picked != INDEX_NONE && ACampaignPlayerController::IsOnePanelStyle())
+				{
+					ScreenFold.bChiefOpen = false;
+				}
+				TipsCardRegion = Picked;
+			}
 		}
 
 		/** (tc.UI.OnePanel) What stands left of a town's board in its row, with its gap: the town's panel (390 and 16), or with one panel at a time the tab it folds to. */
@@ -24825,6 +24862,7 @@ namespace
 		TWeakPtr<SWidget> SmallMapPiece; // the small map's panel, or (release 2, screen pieces) its tab while it is folded: the second home is under it
 		TWeakPtr<SWidget> DispatchPiece; // (release 2, tc.UI.OnePanel) the dispatch strip under the small map
 		int32 OnePanelEyeFor = INDEX_NONE; // (release 2, tc.UI.OnePanel) the town whose board the eye was last asked to frame clear of
+		int32 TipsCardRegion = INDEX_NONE; // (release 2, tc.UI.OnePanel) the province picked when TipsCardTick last looked
 		TSharedPtr<SBox> PageCardBox; // a room's card, which the slip stands beside
 		TSharedPtr<SStaffNote> LessonNoteWidget;
 		TSharedPtr<SStaffNote> ArsenalStrip; // (lesson 10 laid across the arsenal, and the room it keeps)
