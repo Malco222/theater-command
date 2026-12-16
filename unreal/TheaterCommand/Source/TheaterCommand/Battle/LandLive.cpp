@@ -288,6 +288,16 @@ namespace
 		// AirShow::Show::SetShipFlak and the kits' battle-fx-air-shipflak.json; its key begins "fly" so it is never sent to the
 		// land rules. Off here; Release2Ship.cpp ships it on; -TheaterAirShipFlak on for a run, -TheaterAirNoShipFlak off.)
 		{ TEXT("flyShipFlak"), TEXT("Ships throw up a wall of anti-aircraft fire"), TEXT("In the battle in the air, while dive bombers and torpedo planes are on their runs at the ships, every ship's guns fire as her guns really could: black bursts fill the sky along the attackers' path and hang there, streams of tracer from several ships meet on each attacker, shells throw up a wall of water ahead of the low torpedo planes, and spent rounds pock the sea about the ships. The ships with the most attackers on them and the nearest show the most. Far ships' gun tracers are small red sparks. Most rounds miss; who falls is still the battle's. Off: a few bursts a second, and big pale far tracers."), TEXT("TheaterAirNoShipFlak"), false, TEXT("TheaterAirShipFlak") },
+		// (Crew radio chatter, 15 December 2026, release 2, branch radio/director: the crews' intercom and radio, recorded
+		// by Tools/crew_radio for eight nations' crews (Content/Data/Radio/crew-radio.json, Sounds/Radio). Sound only: nothing
+		// the rules count, nor anything drawn, reads it. Its key begins "fly" only so that FLandLive::Start passes it over;
+		// the air battle reads it once a battle (AAirBattle's RadioRead); it is never sent to the land rules.
+		// Battle/AirRadio.h's director, Tools/air_show/air_radio_test.cpp.)
+		// - flyCrewRadio: the crew of the aircraft the eye is with (the one clicked, else the one the close view rides,
+		//   else the nearest within 150 m) is heard one man at a time: the gunners calling fighters by the clock, the bomb
+		//   run's calls from two minutes out to the rally, hits and dead engines, a friend going down and her chutes
+		//   counted; a fighter flight's calls in the fight. Full within 60 m, nothing past 250 m (mix.json air.radio).
+		{ TEXT("flyCrewRadio"), TEXT("Crew radio chatter"), TEXT("In the battle in the air, the aircraft you are close to, the one you clicked or ride, is heard on its crew's intercom and radio, one man at a time: gunners calling fighters by the clock, the bomb run from two minutes out to bombs away and the turn for home, hits and dead engines, a bomber of the box going down and her chutes counted, and a fighter flight's calls in the fight. Off: no crew is heard, as before."), TEXT("TheaterAirNoCrewRadio"), false, TEXT("TheaterAirCrewRadio") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the

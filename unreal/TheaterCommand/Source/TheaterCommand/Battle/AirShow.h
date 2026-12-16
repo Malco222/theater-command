@@ -1191,6 +1191,10 @@ namespace AirShow
 		 * called, the one who let go first, while she flies; before that, the one who will (BoxHead with the bomb run's
 		 * row on, BoxLead off), or the next in her place when she is down. -1: none in their places. A read only. */
 		int RunLead(int GroupId) const;
+		/** (Release 2, the crew radio, Battle/AirRadio) A bomber's own moment to let her stick go on her box's lead's
+		 * (DropOnLead), air time, as it is set when the bombs are called; -1 where none is due. A read only: her
+		 * bombardier says "the lead's dropping" only where it ends before his own "bombs away". */
+		double DropDueOf(int Key) const;
 		/** The ships' guns' own count (the cloud test reads it). */
 		const ShipGuns::Tally& ShipTally() const { return Gunners.Tallied(); }
 		/** One line an aircraft: its role, its phase (a falling one's way down), its quarry (a debug overlay; the cloud

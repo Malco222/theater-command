@@ -6142,6 +6142,12 @@ namespace AirShow
 		return L ? L->Key : -1;
 	}
 
+	double Show::DropDueOf(int Key) const
+	{
+		const auto C = Crafts.find(Key);
+		return C == Crafts.end() ? -1.0 : C->second.DropDue;
+	}
+
 	const Show::Craft* Show::BoxHead(int GroupId) const
 	{
 		// (with box keep on, the lead shot down a few seconds before the drop, his slot went to the next by its cost

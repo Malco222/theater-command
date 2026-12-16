@@ -1034,6 +1034,77 @@ static void LogBombRun(const AirShow::Show& Show)
 	}
 }
 
+// (release 2: the crew radio, 15 December 2026, radio/director) The Battle rules card's "Crew radio chatter" (FLandLive's
+// rule "flyCrewRadio"; -TheaterAirCrewRadio on, -TheaterAirNoCrewRadio off), read once as a battle opens: on, the crew of
+// the aircraft the eye is with (the one clicked, else the one the close view rides, else the nearest within 150 m) is
+// heard on its intercom and radio, one recorded line at a time (Battle/AirRadio's director; the lines are
+// Content/Data/Radio/crew-radio.json's, their takes brought in by Tools/build_sounds.py from Sounds/Radio to
+// /Game/Campaign/Sounds/Radio). Off, no director is built and nothing is read or loaded: the battle is as it was, to the
+// byte. It only listens: nothing the rules count, nor anything drawn, reads it. Said in the log only when on.
+static bool CrewRadioOn()
+{
+	return FLandLive::RuleNow(TEXT("flyCrewRadio"));
+}
+
+// The book of the crews' lines, read the first time a battle opens with the row on and kept for the rest of the run
+// (every battle speaks from the same book); null, and said once in the log, when it is missing or will not read.
+static std::shared_ptr<const AirRadio::Book> RadioBook()
+{
+	static std::shared_ptr<const AirRadio::Book> Kept;
+	static bool bTried = false;
+	if (!bTried)
+	{
+		bTried = true;
+		const FString File = FPaths::ProjectContentDir() / TEXT("Data/Radio/crew-radio.json");
+		FString Text;
+		std::string Error;
+		auto Made = std::make_shared<AirRadio::Book>();
+		if (!FFileHelper::LoadFileToString(Text, *File))
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Air battle: \"Crew radio chatter\" is on but its book %s is missing (is Content/Data/Radio staged with the build?): the crews stay silent"), *File);
+		}
+		else if (!Made->Read(AirParts::Narrow(Text), Error))
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Air battle: \"Crew radio chatter\" is on but its book %s will not read (%s): the crews stay silent"), *File, *AirParts::Wide(Error));
+		}
+		else
+		{
+			Kept = Made;
+		}
+	}
+	return Kept;
+}
+
+// The director built as the battle opens, before its first view is taken (with the row off, S.Radio stays null).
+// Seed: the recording's, so a replay's crews say the same lines at the same moments each time it is played; a live
+// battle's from its title and date.
+static void RadioRead(FAirBattleState& S, uint64_t Seed)
+{
+	S.Radio.reset();
+	S.bRadioSun = false;
+	if (!CrewRadioOn())
+	{
+		return;
+	}
+	const std::shared_ptr<const AirRadio::Book> Book = RadioBook();
+	if (!Book)
+	{
+		return;
+	}
+	if (Seed == 0)
+	{
+		Seed = 1469598103934665603ull; // (FNV-1a over the battle's title and date)
+		for (const char C : S.Board.Title + "|" + S.Board.Date)
+		{
+			Seed = (Seed ^ static_cast<unsigned char>(C)) * 1099511628211ull;
+		}
+	}
+	S.Radio = std::make_unique<AirRadio::Director>(Book, Seed);
+	S.Radio->SetBoard(S.Board.TargetX, S.Board.TargetY, S.Board.TargetR);
+	UE_LOG(LogTheater, Display, TEXT("Air battle: \"Crew radio chatter\" (flyCrewRadio) on: %d lines in %d packs; the crew of the aircraft clicked, ridden or within %.0f m is heard (full and silent by mix.json air.radio)."),
+		static_cast<int32>(Book->LineCount()), static_cast<int32>(Book->Packs.size()), S.Radio->PickM);
+}
+
 // (release 2: Brian, 11 December 2026, of his Play build: "When the bombers were over their target, I never saw them
 // open the bomb bay doors or drop their bombs", "it would be fun to be able to see the bombs hitting the ground as well
 // too as they pass", and "When the bombers are flying on a raid, it should have a countdown how long until they're over
@@ -1089,6 +1160,16 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	float Hold = 0.5f;
 	FParse::Value(FCommandLine::Get(), TEXT("TheaterAirBattleRideHold="), Hold);
 	RideHold = FMath::Clamp(static_cast<double>(Hold), 0.5, 300.0);
+	// (release 2, the crew radio's listening run: "-TheaterAirRadioListenFrom=600 -TheaterAirRadioListenTill=830
+	// -TheaterAirRadioListenDir=<folder>", air seconds)
+	float ListenAirFrom = -1.0f, ListenAirTill = -1.0f;
+	FParse::Value(FCommandLine::Get(), TEXT("TheaterAirRadioListenFrom="), ListenAirFrom);
+	FParse::Value(FCommandLine::Get(), TEXT("TheaterAirRadioListenTill="), ListenAirTill);
+	ListenFolder.Empty();
+	FParse::Value(FCommandLine::Get(), TEXT("TheaterAirRadioListenDir="), ListenFolder);
+	ListenFrom = static_cast<double>(ListenAirFrom);
+	ListenTill = static_cast<double>(ListenAirTill);
+	bListening = bListenDone = false;
 	const FString File = FPaths::ProjectContentDir() / TEXT("Data/AirBattles") / Key + TEXT(".json");
 	FString Text;
 	if (!FFileHelper::LoadFileToString(Text, *File))
@@ -1153,6 +1234,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	bBombEyeOn = false;
 	S.Desk.Begin(S.Board, S.Recording.Views.front().Head.Me);
 	PilotRows(S); // (the fighter pilots' rows, read once as the battle begins)
+	RadioRead(S, S.Recording.Seed ? S.Recording.Seed : 238); // (the crew radio's row, read once as the battle begins; off, nothing)
 	S.Card = S.Desk.CardOf(S.Recording.Card);
 	S.BattleT = S.Recording.Views.front().Head.T;
 	return Open(Key);
@@ -1253,7 +1335,12 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	// the raid the enemy's. Off, the desk reads as it always has. TC.scrambleStart is an enemy raid he meets himself.)
 	S.Desk.SetDefendRead(DefendOn());
 	S.bScramble = Function == TEXT("scrambleStart");
+	RadioRead(S, 0); // (the crew radio's row, read once as the battle begins; off, nothing)
 	S.Show.Take(First.Head.T, First.Groups, First.Events, First.Ships, &First.Marks); // (release 2: a raid on troops' view.marks; none elsewhere)
+	if (S.Radio)
+	{
+		S.Radio->Take(First.Events); // (the first view's losses and their chutes, as every later view's in Feed)
+	}
 	for (const AirShow::Ship& Ship : First.Ships)
 	{
 		// (a ship's light guns' tracers in her navy's colours: their keys name her as an aircraft's name it)
@@ -4619,6 +4706,16 @@ void AAirBattle::Tick(float DeltaSeconds)
 		}
 		S.BombEye.Watch(S.Show, S.Desk.MySideIndex());
 	}
+	// (release 2, row flyCrewRadio: the crew radio steps on the show just advanced and on its effects, before they are
+	// played and cleared; off, S.Radio is null and nothing here runs)
+	if (S.Radio)
+	{
+		RadioTick(Real);
+		if (ListenTill > ListenFrom && ListenFrom >= 0.0 && !ListenFolder.IsEmpty() && !bListenDone)
+		{
+			ListenTick();
+		}
+	}
 	PlayEffects();
 	S.Desk.Struck(S.Show.Marks(), S.Show.MarksCut()); // (release 2: a raid on troops' column as drawn struck, for its words; returns at once on any other raid)
 	S.Desk.Write(Real, S.Show.Groups(), S.ClockTag, S.Words);
@@ -4791,6 +4888,10 @@ void AAirBattle::Feed()
 	auto Take = [this, &S](const AirFeed::Frame& View)
 	{
 		S.Show.Take(View.Head.T, View.Groups, View.Events, View.Ships, &View.Marks); // (release 2: a raid on troops' view.marks; none elsewhere)
+		if (S.Radio)
+		{
+			S.Radio->Take(View.Events); // (release 2, the crew radio: each loss's chutes and its way down)
+		}
 		for (const AirShow::Ship& Ship : View.Ships)
 		{
 			GunNations.Add(ShipGuns::OwnerOf(Ship.Id), AirParts::KitNation(Ship.Nation));
@@ -10300,6 +10401,10 @@ void AAirBattle::EndPlay(const EEndPlayReason::Type Reason)
 		AirBed->Stop();
 		AirBed = nullptr;
 	}
+	if (RadioVoice.IsValid())
+	{
+		RadioVoice->Stop(); // (release 2, the crew radio: a line cut as the scene goes)
+	}
 	if (Limiter)
 	{
 		UAudioMixerBlueprintLibrary::RemoveMasterSubmixEffect(this, Limiter);
@@ -10610,6 +10715,130 @@ UAudioComponent* AAirBattle::SoundAtEye(const TCHAR* Name, float Volume, float C
 		}
 	}
 	return Player;
+}
+
+// ---- The crew radio (release 2, the row flyCrewRadio; Battle/AirRadio) -------------------------------------------
+
+USoundBase* AAirBattle::RadioOf(const FString& Take)
+{
+	const FName Key(*Take);
+	if (TObjectPtr<USoundBase>* Found = RadioTakes.Find(Key))
+	{
+		return Found->Get();
+	}
+	if (RadioMissing.Contains(Key))
+	{
+		return nullptr;
+	}
+	// The crews' lines, made by Tools/crew_radio (Sounds/Radio/<take>.wav) and brought in by Tools/build_sounds.py.
+	USoundBase* Made = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("/Game/Campaign/Sounds/Radio/%s.%s"), *Take, *Take), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Made)
+	{
+		RadioMissing.Add(Key);
+		// (said for the first take missing only: with Sounds/Radio not brought in at all, every line of the battle is)
+		if (RadioMissing.Num() == 1)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: the crew radio's take %s is not in /Game/Campaign/Sounds/Radio (Tools/build_sounds.py brings Sounds/Radio in): its line goes unheard, and so does any other take missing (not said again)"), *Take);
+		}
+		return nullptr;
+	}
+	RadioTakes.Add(Key, Made);
+	return Made;
+}
+
+void AAirBattle::RadioTick(double Real)
+{
+	FAirBattleState& S = *State;
+	if (!S.bRadioSun)
+	{
+		// (the way toward the sun the scene is lit by, turned onto the board as the eye is: the stage's, else the place's
+		// hour's; a night raid has none, so no one calls a fighter out of the sun)
+		const FVector Sun = S.Board.bNight ? FVector::ZeroVector : TowardSun();
+		S.Radio->SetSun(AirShow::Vec(Sun.Y, Sun.X, Sun.Z));
+		S.bRadioSun = true;
+		// (and the mix's distances for the crews, read once the mix is: heard full within air.radio.near_m, nothing past
+		// air.radio.far_m)
+		S.Radio->NearM = FMath::Max(0.0, AirParts::MixNumber(Mix, TEXT("air.radio.near_m"), S.Radio->NearM));
+		S.Radio->FarM = FMath::Max(S.Radio->NearM + 1.0, AirParts::MixNumber(Mix, TEXT("air.radio.far_m"), S.Radio->FarM));
+	}
+	// (whose radio: the aircraft clicked, else the one the close view rides, else the nearest; the director's choice)
+	const int Locked = S.bLockOn ? S.LockKey : -1;
+	const int Close = S.bClose ? S.Subject.Plane : -1;
+	const std::vector<AirRadio::Say> Said = S.Radio->Step(S.Show, S.Show.Effects, S.Show.Eye, Locked, Close, Real);
+	// Each line unplaced at the eye, as an intercom is heard: at the director's level by the eye's distance from its crew,
+	// times the sound director's level for the crews (mix.json air.radio.gain), at the battle's level as every take at the
+	// eye is (SoundAtEye). It dips nothing, and nothing dips it. A take not brought in is unheard, but the director keeps
+	// its time all the same, so the lines about it come as they would.
+	const float Level = static_cast<float>(AirParts::MixNumber(Mix, TEXT("air.radio.gain"), 1.0)) * MasterGain;
+	for (const AirRadio::Say& Line : Said)
+	{
+		if (bListening)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Crew radio: air %.2f, aircraft %d, %s (%s, level %.2f): \"%s\""), Line.Air, Line.Plane,
+				*AirParts::Wide(Line.Seat), *AirParts::Wide(Line.Cue), Line.Gain, *AirParts::Wide(Line.Text));
+		}
+		USoundBase* Played = RadioOf(AirParts::Wide(Line.Take));
+		if (!Played)
+		{
+			continue;
+		}
+		if (RadioVoice.IsValid())
+		{
+			RadioVoice->Stop(); // (one man at a time: a line still sounding past its own length is cut by the next)
+		}
+		RadioVoice = Lay(Played, nullptr, nullptr, static_cast<float>(Line.Gain) * Level, 0.0f, 4.0f);
+	}
+	if (RadioVoice.IsValid())
+	{
+		RadioVoice->SetVolumeMultiplier(FMath::Max(0.0f, static_cast<float>(S.Radio->Gain()) * Level));
+	}
+}
+
+void AAirBattle::ListenTick()
+{
+	FAirBattleState& S = *State;
+	const double Air = S.Show.AirNow();
+	// (the first box: the raiders' first group of level bombers, as air_radio_test takes it; whoever leads its run now)
+	int Box = -1;
+	for (const auto& Pair : S.Show.Groups())
+	{
+		const AirShow::Group& G = Pair.second;
+		if (!G.bFighter && G.Side == 0 && G.Strike != "dive" && G.Strike != "torpedo")
+		{
+			Box = G.Id;
+			break;
+		}
+	}
+	const int Lead = Box >= 0 ? S.Show.RunLead(Box) : -1;
+	if (Air >= ListenFrom - 20.0 && Lead >= 0)
+	{
+		// (on her a little before, so the eye has settled as the recording begins; a new lead if she falls)
+		if (S.bLockOn && S.LockKey != Lead)
+		{
+			LockOn(Lead);
+		}
+		else if (!S.bLockOn && (!S.bClose || S.Subject.Plane != Lead))
+		{
+			RideOn(Box, Lead);
+		}
+	}
+	if (!bListening && Air >= ListenFrom)
+	{
+		bListening = true;
+		UAudioMixerBlueprintLibrary::StartRecordingOutput(this, static_cast<float>(ListenTill - ListenFrom) + 30.0f);
+		UE_LOG(LogTheater, Display, TEXT("Crew radio: listening from air %.1f s to %.1f s with aircraft %d (the first box, group %d, its run lead)."),
+			Air, ListenTill, Lead, Box);
+	}
+	if (bListening && Air >= ListenTill)
+	{
+		bListening = false;
+		bListenDone = true;
+		const FString Name = TEXT("crew-radio-") + AirParts::Wide(S.Recording.Key);
+		UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, Name, ListenFolder);
+		UE_LOG(LogTheater, Display, TEXT("Crew radio: listened to air %.1f s; the recording %s.wav written to %s; quitting."), Air, *Name, *ListenFolder);
+		QuitAt = RealT + 3.0;
+		SetActorTickEnabled(true);
+	}
 }
 
 void AAirBattle::Play(double Real)
