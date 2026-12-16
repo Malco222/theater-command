@@ -2122,6 +2122,7 @@ void ACampaignPlayerController::EnterCampaign()
 	LastReelDate.Reset();
 	EdgeNews.Clear(); // (Release 2, news at the map's edge; ruling 131: merge by hand) (nor its seals)
 	bEdgeNewsDue = false;
+	BargainLayer::Forget(); // (release 2, a neutral's bargains: nor the war before's bid card, nor the month it last opened itself in)
 	bNightTold = false;
 	AlarmShown = 0;
 	RefreshOrders();
@@ -8698,6 +8699,10 @@ void ACampaignPlayerController::Escape()
 	else if (FaceOff.bVisible)
 	{
 		CloseFaceOff();
+	}
+	else if (BargainLayer::CloseCard())
+	{
+		// (release 2, a neutral's bargains: the bid card is put away; its seal opens it again)
 	}
 	else if (IsTownCardOpen())
 	{

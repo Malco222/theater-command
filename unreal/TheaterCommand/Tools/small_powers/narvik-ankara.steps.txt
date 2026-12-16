@@ -5,6 +5,10 @@
 # split sale, border watch and surplus arms switches on): August 1940 with the ore's round open, and September 1940
 # with the ore sold to Britain for a year.
 
+# (16 December 2026: the first Mac run showed no card and no lane after each load. The game's log now says, once a month,
+# why the bargains stand down ("Bargains: the map is covered ...") and what each new month's book held ("Bargains: the
+# book for turn ..."): read it beside the pictures.)
+
 # 001: Sweden, August 1940: the ore's round is open. Before, only Germany and Italy bid; now Britain and Canada too
 load	narvik-aug1940.save.json
 # 002: the card by Stockholm, its bids with ACCEPT, SELL HALF TO EACH lit over SELL TO NOBODY, the foot words inside their underline
@@ -26,7 +30,7 @@ end-month
 look-at	Ankara middle
 # 011: closer: the card's foot words SELL HALF TO EACH and SELL TO NOBODY inside their underline
 look-at	Ankara near
-# 012-013: the card put away; Ankara's capital town, with its castle on the hill
+# 012-013: the card put away by Esc (16 December: it did not go before); Ankara's capital town, with its castle on the hill
 close
 look-at	Ankara near
 # 014: Istanbul, now a great town but not the capital

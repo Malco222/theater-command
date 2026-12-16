@@ -512,6 +512,11 @@ namespace BargainLayer
 			int32 Turn = -1;
 			double RunAt = -1000.0; // when this month's crates set off
 			bool bRunOwed = false; // a new month: the run starts the first time the map is seen
+			// (the book was not read for the last picture, as an order was still being answered then: the layer's tick reads
+			// it once the answer is in. A war read in from a save showed no card and no lane until the next order otherwise:
+			// Mac pictures, 16 December 2026)
+			bool bReadOwed = false;
+			int32 CoveredSaid = -1; // (the book's month the log last said the map was covered in: once a month)
 
 			// The table's meshes: made on first use, the map their outer.
 			TWeakObjectPtr<ACampaignMapActor> MeshMap;
@@ -1446,8 +1451,24 @@ namespace BargainLayer
 				FState& S = State();
 				ACampaignPlayerController* Shown = Player.Get();
 				ACampaignMapActor* Map = Shown ? Shown->GetMap() : nullptr;
+				if (S.bReadOwed && Shown && S.Player.Get() == Shown)
+				{
+					const FCampaignSession* Session = Shown->GetSession();
+					if (Session && !Session->IsAnswering())
+					{
+						BargainLayer::ShowOnMap(Shown); // (the read the last picture went without)
+					}
+				}
 				if (!S.Book.bOn || !Map || !MapClear(Shown) || S.Player.Get() != Shown)
 				{
+					if (S.Book.bOn && Map && Shown && S.Player.Get() == Shown && S.CoveredSaid != S.Book.Turn)
+					{
+						// (why the book's marks stand down this month, once: what a picture run's log is read for)
+						S.CoveredSaid = S.Book.Turn;
+						UE_LOG(LogTheater, Display, TEXT("Bargains: the map is covered in turn %d (map shown %d, frame hidden %d, watching %d, page %d, face-off %d, war prompt %d, announcement %d)"),
+							S.Book.Turn, Shown->IsMapShown() ? 1 : 0, Shown->IsFrameHidden() ? 1 : 0, Shown->IsWatching() ? 1 : 0, Shown->IsPageOpen() ? 1 : 0,
+							Shown->GetFaceOff().bVisible ? 1 : 0, Shown->GetWarPrompt().bVisible ? 1 : 0, Shown->GetAnnouncement() != nullptr ? 1 : 0);
+					}
 					S.HotSeal = INDEX_NONE;
 					return;
 				}
@@ -1912,6 +1933,37 @@ namespace BargainLayer
 		return Impl::State().Book.bOn;
 	}
 
+	bool CloseCard()
+	{
+		// (release 2: Esc puts the bid card away, as a press on its own seal does; closed by hand, it stays shut for the
+		// month. The step player's "close" never reached it before: Mac pictures, 16 December 2026)
+		if (!Impl::CardShown())
+		{
+			return false;
+		}
+		Impl::FState& S = Impl::State();
+		S.Open.Close();
+		Impl::Relook(S, false); // (the seller's tint and the seal's ring go with the card; the lanes stand as laid)
+		CampaignSounds::Play(S.Player.Get(), TEXT("click"));
+		return true;
+	}
+
+	void Forget()
+	{
+		// (a war read in from a save, or begun: nothing of the war before is kept, not even the month its card last opened
+		// itself in, which a war read in at the same month number took for its own. The book is read again at the
+		// layer's next tick, whether the new war's picture came before this or comes after)
+		Impl::FState& S = Impl::State();
+		Impl::Clear(S);
+		S.Open = Bargains::FOpenCard();
+		S.Json.clear();
+		S.Turn = -1;
+		S.bRunOwed = false;
+		S.RunAt = -1000.0;
+		S.CoveredSaid = -1;
+		S.bReadOwed = S.Player.IsValid();
+	}
+
 	void ShowOnMap(ACampaignPlayerController* Player)
 	{
 		THEATER_SPEED_SCOPE(BargainShow);
@@ -1927,9 +1979,16 @@ namespace BargainLayer
 		if (Session && Session->IsAnswering())
 		{
 			// (an order of the player's is still being answered on the rules' thread: asking now would wait for it. Its
-			// answer shows the war again, and the book is read then)
+			// answer shows the war again, and the book is read then; where it does not, the layer's tick reads it once the
+			// answer is in)
+			if (!S.bReadOwed)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Bargains: the book is read once the order being answered is in"));
+			}
+			S.bReadOwed = true;
 			return;
 		}
+		S.bReadOwed = false;
 		FString Json;
 		if (!Session || !Session->BargainsLook(Json) || Json.IsEmpty())
 		{
@@ -1963,7 +2022,8 @@ namespace BargainLayer
 			return;
 		}
 		S.Open.Update(S.Book);
-		if (S.Book.Turn != S.Turn)
+		const bool bNewTurn = S.Book.Turn != S.Turn;
+		if (bNewTurn)
 		{
 			// (a new month: its crates run once, the first time the map is seen; a game just loaded shows them standing)
 			S.bRunOwed = S.Turn >= 0;
@@ -1973,6 +2033,12 @@ namespace BargainLayer
 		S.Eye = Impl::EyeOf(Player);
 		S.bFar = S.Eye >= Bargains::EyeMost;
 		Impl::Relook(S);
+		if (bNewTurn)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Bargains: the book for turn %d read: %d rows, %d lanes, %d seals, the card open: %s"), S.Book.Turn,
+				static_cast<int32>(S.Book.Rows.size()), static_cast<int32>(S.Look.Lanes.size()), static_cast<int32>(S.Look.Seals.size()),
+				S.Open.IsOpen() ? *Impl::FromUtf8(S.Open.Row()) : TEXT("none"));
+		}
 	}
 
 	TSharedRef<SWidget> MakeBargainLayer(const TWeakObjectPtr<ACampaignPlayerController>& Player, TFunction<void(TArray<FSlateRect>&)> KeepOffOf, TFunction<void(TArray<FBox2D>&)> PlatesOf)
