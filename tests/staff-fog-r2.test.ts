@@ -10,6 +10,7 @@ import { STAFF_FOG, armyReckoned, locatedBy, reckonSeen, setStaffFog, staffEye, 
 import { INTEL, SIGHT, armyKnown, corpsKnown, divisionsBand, identify, oddsBand, sightOf } from '../src/campaign/intel';
 import { allied, assess, atWar, createGame, declareWar, fieldArmy, hostileUnits } from '../src/campaign/game';
 import { oddsAs } from '../src/campaign/ai';
+import { STRENGTH, reckon } from '../src/campaign/ashore';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { characterOf, fronts, startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
@@ -226,5 +227,72 @@ describe('the odds of an attack', () => {
     expect(oddsAs(g, 'GER', odds, target)).toBe(odds);
     // The player's own country is never read this way.
     expect(oddsAs(g, 'FRA', 1.3, target)).toBe(1.3);
+  });
+});
+
+describe('a landing', () => {
+  /** A harbour of France's own country that Germany's side cannot see, with French field corps within the reckoning's reach. */
+  const beach = (g: Game): Region => {
+    const s = sightOf(g, 'GER');
+    const r = g.regions.find((x) => x.ctrl === 'FRA' && x.owner === 'FRA' && !x.overseas && x.port && x.seas.length > 0 && s[x.id] === SIGHT.none && x.nb.every((j) => s[j] === SIGHT.none));
+    expect(r).toBeTruthy();
+    return r!;
+  };
+  const wave = (g: Game): Corps[] => g.corps.filter((c) => c.nat === 'GER' && !c.dead && c.kind === 'inf').slice(0, 3);
+
+  it('off, the test of strength is the one it was: no eye, and the same reckoning to the last figure', () => {
+    const g = opened(false);
+    const at = beach(g);
+    expect(STRENGTH).toBeTruthy();
+    expect(staffEye(g, 'GER', characterOf(g, 'GER'))).toBeNull();
+    expect(JSON.stringify(reckon(g, 'GER', at, wave(g), 0, undefined, undefined, undefined, null))).toBe(JSON.stringify(reckon(g, 'GER', at, wave(g))));
+  });
+
+  it('on, a staff reckons a beach it cannot see from what it reckons to stand there, and the defender\'s secrets stay his', () => {
+    const g = opened();
+    const at = beach(g), w = wave(g);
+    const read = (): string => { const R = reckon(g, 'GER', at, w, 0, undefined, undefined, undefined, eyeOf(g, 'GER'))!; return `${R.theirs.toFixed(6)}:${R.divs.theirs.toFixed(6)}:${R.chance.toFixed(6)}`; };
+    const fogged = read();
+    const truth = reckon(g, 'GER', at, w)!;
+    // It does not take an unseen coast to be empty: France's army out of sight is reckoned to stand somewhere.
+    expect(reckon(g, 'GER', at, w, 0, undefined, undefined, undefined, eyeOf(g, 'GER'))!.theirs).toBeGreaterThan(0);
+    // Tanks and veterans out of its sight change the truth and not what it reckons.
+    const hidden = frenchAt(g, SIGHT.none);
+    expect(hidden.length).toBeGreaterThan(0);
+    for (const c of hidden) { c.kind = 'arm'; c.xp = 1; c.org = 1; }
+    expect(read()).toBe(fogged);
+    expect(reckon(g, 'GER', at, w)!.theirs).toBeGreaterThan(truth.theirs);
+    // Its own side's corps it knows as they are: the force counts the same either way.
+    expect(reckon(g, 'GER', at, w, 0, undefined, undefined, undefined, eyeOf(g, 'GER'))!.force).toBe(reckon(g, 'GER', at, w)!.force);
+  });
+
+  it('an army it has in sight is counted as it knows it: the corps its side identified at their own figures', () => {
+    const g = opened();
+    const c = frenchAt(g, SIGHT.full)[0];
+    const at = g.regions[c.reg];
+    const eye = (): ReturnType<typeof eyeOf> => eyeOf(g, 'GER');
+    const before = reckon(g, 'GER', at, [], 0, undefined, undefined, undefined, eye())!;
+    // Every French corps in Germany's full sight is identified: the staff's figures for them are then the true ones.
+    for (const x of frenchAt(g, SIGHT.full)) staffIdentified(g, [x], 'GER');
+    const after = reckon(g, 'GER', at, [], 0, undefined, undefined, undefined, eye())!;
+    expect(after.corps).toBeGreaterThan(0);
+    expect(after.theirs).not.toBe(before.theirs);
+  });
+
+  it('what it cannot see it places by what every newspaper prints: at home and on the fronts before the colonies', () => {
+    const U = STAFF_FOG.unseen;
+    expect(U.home).toBeGreaterThan(U.far);
+    expect(U.capital).toBeGreaterThan(U.front);
+    const g = opened();
+    const eye = eyeOf(g, 'GER');
+    const spread = unseenSpread(g, eye, 'UK');
+    const plain = (overseas: boolean): number[] => [...spread].filter(([id]) => { const r = g.regions[id]; return r.owner === 'UK' && !!r.overseas === overseas && r.id !== g.nations.UK.capital; }).map(([, d]) => d);
+    const home = plain(false), far = plain(true);
+    expect(home.length).toBeGreaterThan(0);
+    expect(far.length).toBeGreaterThan(0);
+    // (A province near a front weighs more than either: take the least of each, which is one away from every front.)
+    expect(Math.min(...home)).toBeGreaterThan(Math.min(...far));
+    expect(Math.min(...home) / Math.min(...far)).toBeCloseTo(U.home / U.far, 6);
+    expect(spread.get(g.nations.UK.capital) ?? 0).toBeGreaterThan(Math.max(...home.filter((d) => Math.abs(d - Math.min(...home)) < 1e-9)));
   });
 });

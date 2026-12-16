@@ -16,9 +16,12 @@
   "typical": 3,
   "_typical": "Divisions to a corps where a staff has only a count and nothing to go by: with no report of that country's corps and no field corps of its own to judge by. Otherwise it takes the mean of that country's corps its side has identified, or failing those of its own.",
   "unseen": {
-    "_about": "How a staff spreads the divisions it cannot see over the ground their country holds out of its sight: every such province weighs 1, a province within 'near' steps of ground held by a country at war with that army weighs 'front' besides (armies stand on their fronts), its capital 'capital' besides.",
+    "_about": "How a staff spreads the divisions it cannot see over the ground their country holds out of its sight, from what every newspaper prints (who holds what, whose country it is, who is at war with whom). A province of its own home country weighs 'home', one of a conquered country 'held', one of its possessions over the sea 'far' (an empire's army stands at home, its colonies have garrisons); a province within 'near' steps of ground held by a country at war with that army weighs 'front' besides (armies stand on their fronts), its capital 'capital' besides (the reserve stands round the seat of government). (G: set from where armies stood in four measured wars nobody played, a share of each army to a province: on a front 3 to 7 times a home province, a conquered province 0.7 of one, a possession over the sea 0.3, the capital 10 to 20 times. The first figures, 1, 1, 1, front 6 and capital 2, read Britain's home army at a third of what it was, with the rest in the Empire.)",
     "near": 2,
-    "front": 6,
-    "capital": 2
+    "home": 1,
+    "held": 0.7,
+    "far": 0.3,
+    "front": 3,
+    "capital": 12
   }
 }

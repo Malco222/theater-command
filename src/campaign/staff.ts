@@ -2361,6 +2361,7 @@ function lanes(g: Game, nat: string, from: Region, shut: boolean[]): Int16Array 
  */
 function quayWorth(g: Game, nat: string, from: Region, shores: Region[], shut: boolean[]): { worth: number; seas: number } {
   const d = lanes(g, nat, from, shut);
+  const eye = staffEye(g, nat, characterOf(g, nat));
   let worth = 0, seas = Infinity;
   for (const s of shores) {
     let k = Infinity;
@@ -2369,7 +2370,13 @@ function quayWorth(g: Game, nat: string, from: Region, shores: Region[], shut: b
     seas = Math.min(seas, k);
     if (!allied(g, nat, s.ctrl) && skyDenies(g, nat, s.id)) { worth += 0.02; continue; }
     let near = 0;
-    for (const j of [s.id, ...s.nb]) for (const u of hostileUnits(g, g.regions[j], nat)) if (u.kind !== 'fort') near += u.divs * u.str;
+    if (!eye) { for (const j of [s.id, ...s.nb]) for (const u of hostileUnits(g, g.regions[j], nat)) if (u.kind !== 'fort') near += u.divs * u.str; }
+    else for (const j of [s.id, ...s.nb]) {
+      // (The enemy under your fog, release 2: the army round a harbour as this staff knows it, and what it reckons where it sees nothing.)
+      const x = g.regions[j];
+      for (const k of reckonSeen(g, eye, x, (u) => atWar(g, u.nat, nat) && u.kind !== 'fort')) near += k.divs;
+      if (eye.sight[j] === SIGHT.none && x.ctrl && atWar(g, x.ctrl, nat)) near += unseenAt(g, eye, x.ctrl, j);
+    }
     worth += 1 / (1 + near / 4);
   }
   return { worth, seas };
@@ -2615,7 +2622,7 @@ export function strengthAsked(g: Game, nat: string): number | null {
 export function holdsAshore(g: Game, nat: string, at: Region, force: Corps[], follow = 0): boolean {
   const ask = strengthAsked(g, nat);
   if (ask === null) return true;
-  const R = reckon(g, nat, at, force, follow);
+  const R = reckon(g, nat, at, force, follow, undefined, undefined, undefined, staffEye(g, nat, characterOf(g, nat)));
   if (R) strengthWatch.tell?.({ nat, at, force, ask, R });
   return !R || R.chance >= ask;
 }
@@ -2638,7 +2645,7 @@ export const strengthWatch: { tell: ((e: { nat: string; at: Region; force: Corps
 function staysAshore(g: Game, nat: string, ally: string, at: Region): boolean {
   const S = STRENGTH;
   if (!S) return true;
-  const R = reckon(g, ally, at, []);
+  const R = reckon(g, ally, at, [], 0, undefined, undefined, undefined, staffEye(g, nat, characterOf(g, nat)));
   return !R || R.chance >= (strengthAsked(g, nat) ?? S.sure);
 }
 

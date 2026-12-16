@@ -1795,8 +1795,30 @@ function objectivesFor(g: Game, nat: string): string[] {
  * that fights. The odds are reckoned against whichever the wave meets first.
  */
 const shoreFought = (g: Game, nat: string, r: Region): boolean => hostileUnits(g, r, nat).length > 0 || townHeld(g, r);
+// (The enemy under your fog, release 2: against corps in the field the odds are the ones this staff reads, `oddsAs`. A
+// town's own garrison and guard are known for what they are, as its works are.)
 const shoreOdds = (g: Game, nat: string, w: Corps[], r: Region): number =>
-  (hostileUnits(g, r, nat).length > 0 ? assess(g, w, r, landingOpts(g, w, r)) : assess(g, w, r, { town: true })).odds;
+  hostileUnits(g, r, nat).length > 0 ? oddsAs(g, nat, assess(g, w, r, landingOpts(g, w, r)).odds, r) : assess(g, w, r, { town: true }).odds;
+/**
+ * The enemy's divisions within a march of a beach, as a staff reckons them: every corps there with the switch off;
+ * under the fog what it has in sight (its reports, its estimate, its count) and, where it sees nothing, what it
+ * reckons of his unseen army to stand there.
+ */
+function nearShore(g: Game, nat: string, r: Region, eye: StaffEye | null): number {
+  let near = 0;
+  if (!eye) {
+    for (const j of [r.id, ...r.nb]) for (const u of hostileUnits(g, g.regions[j], nat)) if (u.kind !== 'fort') near += u.divs * u.str;
+    return near;
+  }
+  for (const j of [r.id, ...r.nb]) {
+    const x = g.regions[j];
+    for (const s of reckonSeen(g, eye, x, (u) => atWar(g, u.nat, nat) && u.kind !== 'fort')) near += s.divs;
+    if (eye.sight[j] === SIGHT.none && x.ctrl && atWar(g, x.ctrl, nat)) near += unseenAt(g, eye, x.ctrl, j);
+  }
+  return near;
+}
+/** True where a staff takes a beach to be defended: as it is where it reads the true map or has the beach in sight; a beach it cannot see it does not take to be empty. */
+const shoreHeld = (eye: StaffEye | null, r: Region, truly: boolean): boolean => (eye && eye.sight[r.id] === SIGHT.none ? true : truly);
 
 /**
  * A book row's later tries at a place go in at the staff's own odds (stations.ts, `made`; the design director's
@@ -2668,6 +2690,8 @@ function crossSea(g: Game, nat: string, slot: number): void {
     for (const r of g.regions) { const f = forceFor(r); if (f !== force && f.length && r.seas.length > 0 && whyNotLand(g, f, r) === null) shores.push(r); }
     shores.sort((a, b) => a.id - b.id);
   }
+  // (The enemy under your fog, release 2: the beaches are weighed on what this staff knows of them.)
+  const eye = eyeOf(g, nat);
   for (const r of shores) {
     const part = forceFor(r), men = part.reduce((s, c) => s + c.divs * c.str, 0);
     if (r.ctrl !== you || !r.port) continue;
@@ -2688,16 +2712,15 @@ function crossSea(g: Game, nat: string, slot: number): void {
     // the sea behind could be closed and the force cut off from its supplies. (Except to take a whole island.)
     const warned = !!plan.hold && !plan.hold.open;
     if (heedsCard(r) && warned) continue;
-    if (plan.defended && (!plan.assess || plan.assess.odds < L.odds)) continue;
+    if (plan.defended && (!plan.assess || oddsAs(g, nat, plan.assess.odds, r) < L.odds)) continue;
     // The army within a march of the beach.
-    let near = 0;
-    for (const j of [r.id, ...r.nb]) for (const u of hostileUnits(g, g.regions[j], nat)) if (u.kind !== 'fort') near += u.divs * u.str;
+    const near = nearShore(g, nat, r, eye);
     if (near > L.near * men) continue;
     // And it sails only with a force it expects to be still ashore three months on: the usual one, or a bigger wave.
     const wave = waveFor(r);
     if (!wave) { weak = true; if (!lesser(r)) weakMain = true; continue; }
     if (soon) continue;
-    const v = (2 + r.vp + r.fac + (r.cap ? 6 : 0) + (r.owner !== you ? 2 : 0)) * (plan.defended ? 1 : 1.5) - 10 * plan.risk - 0.2 * near;
+    const v = (2 + r.vp + r.fac + (r.cap ? 6 : 0) + (r.owner !== you ? 2 : 0)) * (shoreHeld(eye, r, plan.defended) ? 1 : 1.5) - 10 * plan.risk - 0.2 * near;
     if (!best || v > bv) { best = r; bv = v; bw = warned; bz = plan.hold?.sea ?? -1; bf = wave; }
   }
   // (Where only its strength stood in the way it builds up and waits: the quay is filled, and the shipping desk
@@ -3023,6 +3046,7 @@ function takeAim(g: Game, nat: string, sfx: string, quay: Region, force: Corps[]
   if (!force.length) return;
   const all = force;
   let best: Region | null = null, bv = 0;
+  const eye = eyeOf(g, nat);
   for (const r of g.regions) {
     if (r.ctrl !== you || !r.port || !r.seas.length || g.turn < (g.flags[`st:aimNo:${nat}:${r.id}`] ?? 0)) continue;
     // (An island of the Pacific is reckoned for as many of the force as it has room for: game.ts shoreRoom.)
@@ -3036,13 +3060,12 @@ function takeAim(g: Game, nat: string, sfx: string, quay: Region, force: Corps[]
     // The way there over the water, whoever holds it now.
     if (!seaPath(g, nat, quay, r, { max: NAVY.landing.range, surprise: true })) continue;
     const defended = hostileUnits(g, r, nat).length > 0;
-    if (defended && assess(g, force, r, landingOpts(g, force, r)).odds < L.odds) continue;
-    let near = 0;
-    for (const j of [r.id, ...r.nb]) for (const u of hostileUnits(g, g.regions[j], nat)) if (u.kind !== 'fort') near += u.divs * u.str;
+    if (defended && oddsAs(g, nat, assess(g, force, r, landingOpts(g, force, r)).odds, r) < L.odds) continue;
+    const near = nearShore(g, nat, r, eye);
     if (near > L.near * men) continue;
     // (No beach is named that the staff's own test of strength would keep its force from: Version 83.)
     if (waveFor && !waveFor(r)) continue;
-    const v = (2 + r.vp + r.fac + (r.cap ? 6 : 0) + (r.owner !== you ? 2 : 0)) * (defended ? 1 : 1.5) - 0.2 * near;
+    const v = (2 + r.vp + r.fac + (r.cap ? 6 : 0) + (r.owner !== you ? 2 : 0)) * (shoreHeld(eye, r, defended) ? 1 : 1.5) - 0.2 * near;
     if (!best || v > bv) { best = r; bv = v; }
   }
   if (!best) { delete g.flags[key]; delete g.flags[at]; return; }

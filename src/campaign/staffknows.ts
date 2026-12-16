@@ -35,7 +35,7 @@ export const STAFF_FOG = data as unknown as {
   assume: { org: number; xp: number };
   few: number;
   typical: number;
-  unseen: { near: number; front: number; capital: number };
+  unseen: { near: number; home: number; held: number; far: number; front: number; capital: number };
 };
 
 // ---- The switch -------------------------------------------------------------------------------------------
@@ -249,8 +249,9 @@ export function armyReckoned(g: Game, eye: StaffEye, of: string): number {
 /**
  * Where a staff reckons a country's divisions that it cannot see to be: the army as it knows it, less what its side
  * has in sight, spread over the ground that country holds out of its sight; thicker near that country's other
- * fronts and at its capital. By province: so many divisions. Only public facts go into it: who holds what, who is at
- * war with whom, and the army's size as anyone may know it.
+ * fronts and at its capital, thinner in a conquered country and thinnest in its possessions over the sea. By
+ * province: so many divisions. Only public facts go into it: who holds what, whose country it is, who is at war
+ * with whom, and the army's size as anyone may know it.
  */
 export function unseenSpread(g: Game, eye: StaffEye, of: string): Map<number, number> {
   let out = eye.spread.get(of);
@@ -275,7 +276,7 @@ export function unseenSpread(g: Game, eye: StaffEye, of: string): Map<number, nu
   const w: [number, number][] = [];
   for (const r of g.regions) {
     if (r.ctrl !== of || eye.sight[r.id] !== SIGHT.none) continue;
-    const x = 1 + (dist[r.id] > 0 ? U.front : 0) + (r.id === cap ? U.capital : 0);
+    const x = (r.overseas ? U.far : r.owner === of ? U.home : U.held) + (dist[r.id] > 0 ? U.front : 0) + (r.id === cap ? U.capital : 0);
     w.push([r.id, x]); all += x;
   }
   if (all > 0) for (const [id, x] of w) out.set(id, rest * x / all);
