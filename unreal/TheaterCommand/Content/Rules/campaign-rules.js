@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 271670bf 2026-12-15. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 444ab00c 2026-12-16. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -30641,7 +30641,7 @@
 
   // ../../data/campaign/parley.json
   var parley_default = {
-    _about: "Peace by asking (release 2; built switched off, 15 December 2026, for Brian to choose and try). Read by src/campaign/parley.ts, and only where its switch is on (the flag 'parley', the options row 'Peace by asking', act 'parleyrule:on'), in the grand campaign before its last act, at a stop of the history dial named under 'stops', on the chart that reaches the far side of the world, and only for a war the player's own country is fighting against a country the computer runs, where 'power' (Japan) is one of the two. A war between two countries the computer runs is never read, and the player's own country is never judged. The enemy will sign a peace once three things read from the map have all held for 'months' months running; the count is kept in the campaign's flags and goes back to nothing the month any one of them fails. One, it cannot come at you by sea: the fighting power of its own fleets (navy.ts fleetPower, summed) is at most 'sea' of yours, or it has no fleet. Two, it cannot come at you by land: no ground its army holds or stands on touches ground yours holds or stands on, or, where they touch, its strength in its provinces in touch (divisions times strength, its own corps and those of a client state tied to it) is at most 'land' of yours in yours. Three, it has lost more than it has taken: the worth of the ground it owned that your side holds, less the worth of the ground you owned that its side holds, is at least 'lead'. No date and no dice anywhere. The player may ask at any time in his own month: where the enemy will sign, peace is made at once; where it will not, it says so and names what is not yet true, at no cost. A computer's country that will sign offers peace itself that month, and the offer stands while all three still hold. The peace: the two leave each other's war, and the client states tied to either leave it with them; each keeps what it holds, so ground the one owned that the other holds becomes the holder's (a country's own capital alone is handed back, since no rule moves a seat of government), nobody stays on the other's ground, and no third country's ground changes. Then a truce of 'truce' months: the other country's staff makes no war on the player in that time by any road (its own plans, history's events, alliance calls, guarantees, the ties of the Pacific war), and the truce ends early only if the player declares war on it or on a client state tied to it. On a peace between Japan and America, where America's patience (roused.ts) reads, the patience used up is set down to what one blow costs (roused.json 'struck') and never left above 'roused'. 'names': the short name a country goes by in these words. 'says': every word the rule prints.",
+    _about: "Peace by asking (release 2; built switched off, 15 December 2026, for Brian to choose and try). Read by src/campaign/parley.ts, and only where its switch is on (the flag 'parley', the options row 'Peace by asking', act 'parleyrule:on'), in the grand campaign before its last act, at a stop of the history dial named under 'stops', on the chart that reaches the far side of the world, and only for a war the player's own country is fighting against a country the computer runs, where 'power' (Japan) is one of the two. A war between two countries the computer runs is never read, and the player's own country is never judged. The enemy will sign a peace once three things read from the map have all held for 'months' months running; the count is kept in the campaign's flags and goes back to nothing the month any one of them fails. One, it cannot come at you by sea: the fighting power of its own fleets (navy.ts fleetPower, summed) is at most 'sea' of yours, or it has no fleet. Two, it cannot come at you by land: no ground its army holds or stands on touches ground yours holds or stands on, or, where they touch, its strength in its provinces in touch (divisions times strength, its own corps and those of a client state tied to it) is at most 'land' of yours in yours. Three, it has lost more than it has taken: the worth of the ground it owned that your side holds, less the worth of the ground you owned that its side holds, is at least 'lead'. A war older than the campaign (nobody declared it in a month of this one: Japan's in China on the first day) is counted from the lead as the rule first read it, kept in the campaign's flags, so ground held before the first month is no ground lost in the war the player fights, and its words say so ('groundOld', 'whyGroundOld'). No date and no dice anywhere. The player may ask at any time in his own month: where the enemy will sign, peace is made at once; where it will not, it says so and names what is not yet true, at no cost. A computer's country that will sign offers peace itself that month, and the offer stands while all three still hold. The peace: the two leave each other's war, and the client states tied to either leave it with them; each keeps what it holds, so ground the one owned that the other holds becomes the holder's (a country's own capital alone is handed back, since no rule moves a seat of government), nobody stays on the other's ground, and no third country's ground changes. Then a truce of 'truce' months: the other country's staff makes no war on the player in that time by any road (its own plans, history's events, alliance calls, guarantees, the ties of the Pacific war), and the truce ends early only if the player declares war on it or on a client state tied to it. On a peace between Japan and America, where America's patience (roused.ts) reads, the patience used up is set down to what one blow costs (roused.json 'struck') and never left above 'roused'. 'names': the short name a country goes by in these words. 'says': every word the rule prints.",
     power: "JAP",
     stops: [3, 4, 5],
     sea: 0.5,
@@ -30656,6 +30656,7 @@
       sea: "It cannot come at you by sea",
       land: "It cannot come at you by land",
       ground: "It has lost more ground to you than it has taken from you",
+      groundOld: "It has lost more ground to you since this campaign began than it has taken from you",
       count: "{n} of {months} months",
       willSign: "{Name} will sign if you ask.",
       wontTalk: "{Name} will not talk yet.",
@@ -30666,6 +30667,7 @@
       whySea: "it can still come at you by sea",
       whyLand: "it can still come at you by land",
       whyGround: "it has not lost more ground to you than it has taken from you",
+      whyGroundOld: "it has not lost more ground to you since this campaign began than it has taken from you (what you held on the first day is not counted)",
       refuse: "{Name} will not talk yet: {why}. All three must hold together for {months} months running: {count} so far.",
       refuseMonths: "{Name} will not talk yet. It cannot come at you and it has lost more than it has taken, but that has held for {count} only.",
       notMonth: "Peace is asked for in your own month.",
@@ -64202,7 +64204,7 @@
     if (on2) g2.flags.parley = 1;
     else {
       delete g2.flags.parley;
-      for (const k of Object.keys(g2.flags)) if (k.startsWith("parley:n:") || k.startsWith("parley:offer:")) delete g2.flags[k];
+      for (const k of Object.keys(g2.flags)) if (k.startsWith("parley:n:") || k.startsWith("parley:offer:") || k.startsWith("parley:base:")) delete g2.flags[k];
     }
     return parleySet(g2);
   }
@@ -64284,6 +64286,12 @@
     }
     return { touch, his, yours, met: !touch || his <= PARLEY.land * yours };
   }
+  var bKey = (x, y) => `parley:base:${x}:${y}`;
+  function groundBefore(g2, x, y, lead2) {
+    if (!parleyOld(g2, x, y)) return 0;
+    return g2.flags[bKey(x, y)] ?? lead2;
+  }
+  var parleyOld = (g2, x, y) => g2.flags[`war:${x}:${y}`] === void 0 && g2.flags[`war:${y}:${x}`] === void 0;
   function parleyGround(g2, x, y) {
     const sx = side5(g2, x, y), sy = side5(g2, y, x);
     let lost = 0, taken2 = 0;
@@ -64292,7 +64300,8 @@
       if (r.owner === y && sx.has(r.ctrl)) lost += r.vp;
       else if (r.owner === x && sy.has(r.ctrl)) taken2 += r.vp;
     }
-    return { lost, taken: taken2, met: lost - taken2 >= PARLEY.lead };
+    const before = groundBefore(g2, x, y, lost - taken2);
+    return { lost, taken: taken2, before, met: lost - taken2 - before >= PARLEY.lead };
   }
   function parleyRead(g2, x, y) {
     const sea = parleySea(g2, x, y).met, land2 = parleyLand(g2, x, y).met, ground = parleyGround(g2, x, y).met;
@@ -64343,12 +64352,16 @@
     truceMonth(g2);
     const foes = me ? parleyFoes(g2) : [];
     for (const k of Object.keys(g2.flags)) {
-      if (!k.startsWith("parley:n:") && !k.startsWith("parley:offer:")) continue;
+      if (!k.startsWith("parley:n:") && !k.startsWith("parley:offer:") && !k.startsWith("parley:base:")) continue;
       const [, , x, y] = k.split(":");
       if (!me || x !== me.id || !foes.includes(y)) delete g2.flags[k];
     }
     if (!me) return;
     for (const y of foes) {
+      if (g2.flags[bKey(me.id, y)] === void 0 && parleyOld(g2, me.id, y)) {
+        const was = parleyGround(g2, me.id, y);
+        g2.flags[bKey(me.id, y)] = was.lost - was.taken;
+      }
       const read2 = parleyRead(g2, me.id, y);
       if (read2.all) g2.flags[nKey(me.id, y)] = (g2.flags[nKey(me.id, y)] ?? 0) + 1;
       else delete g2.flags[nKey(me.id, y)];
@@ -64434,7 +64447,7 @@
   function refusal(g2, x, y) {
     const S4 = PARLEY.says, read2 = parleyRead(g2, x, y), n = parleyMonths(g2, y);
     const count4 = fill5(S4.count, { n: Math.min(n, PARLEY.months), months: PARLEY.months });
-    const why = [...read2.sea ? [] : [S4.whySea], ...read2.land ? [] : [S4.whyLand], ...read2.ground ? [] : [S4.whyGround]];
+    const why = [...read2.sea ? [] : [S4.whySea], ...read2.land ? [] : [S4.whyLand], ...read2.ground ? [] : [parleyOld(g2, x, y) ? S4.whyGroundOld : S4.whyGround]];
     if (!why.length) return fill5(S4.refuseMonths, { Name: nameOf2(g2, y, true), count: count4 });
     return fill5(S4.refuse, { Name: nameOf2(g2, y, true), why: why.length > 1 ? `${why.slice(0, -1).join(", ")} and ${why[why.length - 1]}` : why[0], months: PARLEY.months, count: count4 });
   }
@@ -64495,7 +64508,7 @@
     const moved = changes(g2, me.id, y), cx = camp2(g2, me.id);
     const mine5 = moved.filter((m) => cx.includes(m.to)).map((m) => m.r), his = moved.filter((m) => !cx.includes(m.to)).map((m) => m.r);
     const terms2 = [S4.terms, ...mine5.length ? [fill5(S4.termsKeep, { places: places(mine5) })] : [], ...his.length ? [fill5(S4.termsGive, { Name, places: places(his) })] : []];
-    const rows = [{ text: S4.sea, met: read2.sea }, { text: S4.land, met: read2.land }, { text: S4.ground, met: read2.ground }];
+    const rows = [{ text: S4.sea, met: read2.sea }, { text: S4.land, met: read2.land }, { text: parleyOld(g2, me.id, y) ? S4.groundOld : S4.ground, met: read2.ground }];
     const months4 = fill5(S4.count, { n, months: PARLEY.months });
     const label = fill5(S4.label, { Name, months: PARLEY.months });
     const then = fill5(signs ? S4.willSign : S4.wontTalk, { Name });
