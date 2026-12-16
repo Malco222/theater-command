@@ -1,0 +1,55 @@
+# The smooth end to the month (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy,
+# clunky"): the nudge on END THE MONTH in place of the question card, one plate as the month opens (the date, READY FOR
+# ORDERS, the new units), and the month at sea waiting behind its chip. Run with the release 2 ship list (its row
+# "smoothmonth" turns tc.UI.SmoothMonth on) or with -TheaterSmoothMonth, and with
+#   -TheaterShots=<folder> -TheaterSteps=<this file> -TheaterMonthNudge -TheaterSubScene=all
+# in Brian's window (1441 by 878). -TheaterMonthNudge lets this run, which takes pictures, arm the nudge (a picture run
+# is never asked about idle armies otherwise); -TheaterSubScene=all lets the month's scene at sea be asked in a step
+# run (AMonthSeaScene::IsWanted), so that its chip can be seen waiting. Each step's picture is step-NNN.png.
+# "Before" pictures: the same file with -TheaterR2Without=smoothmonth (the nudge's steps then end the month at once,
+# since a picture run is never asked; the plate is the month's line and then READY FOR ORDERS; the scene at sea plays
+# by itself a second after the table is free).
+# Dusk during the wait and the calm tour of the moves near you only show in play that takes no pictures (a picture run
+# plays the world's month inside the press and watches no tour): NOTES-month.md says how to look at them by hand.
+
+# 001: the table as it opens (Germany, September 1939, seed 1: at war with Poland, armies at the front without orders)
+start	GER 1939-09 seed 1
+# 002: the opening flight skipped, as Space does
+key	space
+# 003-006: a unit ordered in Berlin, so that a later month opens with it ready: Berlin's town, its TROOPS board, its
+# first RAISE (if the board's words differ, the log says the press was missing: the months below may still deliver
+# what the opening queued)
+click-mark	Berlin
+press	TROOPS
+press	RAISE
+close
+# 007: Esc: nothing open, the bare map; END THE MONTH dark (armies wait)
+close
+# 008: Enter: NO card. The END THE MONTH pill reads ENTER AGAIN, and under it "to end · N armies without orders · TAB to
+# see them" (folded on two lines inside the pill, the ENTER cap gone); the map unchanged, no grey over it, nothing in
+# hand. (A soft click is heard.)
+key	enter
+# 009: Enter again (well past the nudge's half-second guard): the month ends. The new month: one brass plate at the top
+# middle. Where units were delivered: its heading "OCTOBER 1939 · READY FOR ORDERS" (or "· N NEW"), the flag beside it,
+# any stock warning first, then each unit's line, and SHOW ME · G under them; no separate "October 1939. Your orders."
+# line. Where none were: the month's line as before.
+key	enter
+# 010-011: a moment later, twice: THE MONTH AT SEA · WATCH waiting under NEXT ARMY, in a month that has a scene at sea
+# (with no scene: no chip); the scene has NOT started by itself. The plate of 009 still standing in 010 (6 s and 1.5 s a
+# line, at most 10 s), gone by 011 or soon after.
+check-province	Berlin
+check-province	Berlin
+# 012: Enter: the nudge again (a new month asks again, once).
+key	enter
+# 013: Tab: the first army that waits, as the card's SHOW ME showed it: the army in hand, its tray open, the nudge gone
+# from the pill (END THE MONTH again)
+key	tab
+# 014: Esc puts the army down. 015: Enter: the month ends at once (the month has been asked: it asks once a month).
+close
+key	enter
+# 016: the month after: the plate again where units were delivered, and the chip at sea only if this month has a scene
+# (one chip, never two: the last month's went with it)
+check-province	Berlin
+# 017-018: one more month the same way, for a month in which the unit ordered at 005 is delivered
+key	enter
+key	enter
