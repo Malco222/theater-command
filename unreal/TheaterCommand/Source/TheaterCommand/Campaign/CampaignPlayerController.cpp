@@ -24,6 +24,11 @@
 #include "Battle/LandField.h"
 #include "Battle/LandScape.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Framework/Application/IInputProcessor.h" // (release 2, tc.Map.Trackpad: the trackpad's gestures, first)
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Widgets/SViewport.h"
+#include "Widgets/SWindow.h"
 #include "Layout/WidgetPath.h"
 #include "HAL/IConsoleManager.h"
 #include "InputCoreTypes.h"
@@ -37,6 +42,103 @@
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Misc/Parse.h"
 #include "Release2Ship.h"
+
+namespace
+{
+	// (Release 2; Brian, 16 December 2026, playing on his MacBook Air's trackpad: "not easy to move around the map".) The
+	// map under the hand. -TheaterTrackpad for a run; the ship list's row "trackpad" sets it.
+	TAutoConsoleVariable<int32> CVarTrackpad(
+		TEXT("tc.Map.Trackpad"), 0,
+		TEXT("1: on a trackpad two fingers sliding drag the map under them (with Option held they tilt and turn the view), a pinch zooms where the pointer is and a twist turns the view; a mouse's wheel zooms where the pointer is; a double click on open ground glides the view there. 0: as before, a slide zooms a whole notch at each of its steps, the wheel zooms on the screen's middle and a double click centres the province (as -TheaterTrackpad)."));
+
+	/**
+	 * (tc.Map.Trackpad) Whether a point of the screen (Slate's own, as an event gives it) lies on the open table: in the
+	 * game's window, on its viewport, under none of the frame's panels (whose lists keep their wheel, as bPointerOverPanel
+	 * judges them) and no battle's screen (whose own gestures and wheel are its own).
+	 */
+	bool OnOpenTable(FSlateApplication& Slate, const FVector2D& At)
+	{
+		if (!GEngine || !GEngine->GameViewport)
+		{
+			return false;
+		}
+		const TSharedPtr<SWindow> Window = GEngine->GameViewport->GetWindow();
+		const TSharedPtr<SWidget> Game = TSharedPtr<SWidget>(GEngine->GameViewport->GetGameViewportWidget());
+		if (!Window.IsValid() || !Game.IsValid())
+		{
+			return false;
+		}
+		const FWidgetPath Under = Slate.LocateWindowUnderMouse(At, Slate.GetInteractiveTopLevelWindows(), true);
+		static const FName OverlayType(TEXT("SCampaignOverlay")), LandType(TEXT("SLandBattleScreen")), AirType(TEXT("SAirBattleScreen")),
+			SeaType(TEXT("SSeaBattleScreen")), GuardType(TEXT("SSeaKeyGuard"));
+		bool bInWindow = false, bOnGame = false;
+		for (int32 Index = 0; Under.IsValid() && Index < Under.Widgets.Num(); ++Index)
+		{
+			const SWidget& Widget = Under.Widgets[Index].Widget.Get();
+			bInWindow = bInWindow || &Widget == static_cast<const SWidget*>(Window.Get());
+			bOnGame = bOnGame || &Widget == Game.Get();
+			const FName Type = Widget.GetType();
+			if (Type == OverlayType || Type == LandType || Type == AirType || Type == SeaType || Type == GuardType)
+			{
+				return false;
+			}
+		}
+		return bInWindow && bOnGame;
+	}
+
+	/**
+	 * (tc.Map.Trackpad) Slate's own first look at a wheel's or a trackpad's event, before any panel or the viewport has
+	 * it (FSlateApplication::RegisterInputPreProcessor). On the Mac a trackpad's gesture (a two-finger slide, a pinch, a
+	 * twist) comes with a wheel event made of it, routed only if nothing takes the gesture: every step of a slide, and of
+	 * its glide after the fingers lift, was a whole notch of the wheel. Taken here, it is the table's alone. A mouse's
+	 * wheel, with no gesture, is left to go on to the panels and the table as before (WheelUp, WheelDown).
+	 */
+	class FCampaignFingers : public IInputProcessor
+	{
+	public:
+		explicit FCampaignFingers(ACampaignPlayerController* InHand) : Hand(InHand) {}
+
+		virtual void Tick(const float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor) override
+		{
+		}
+
+		virtual bool HandleMouseWheelOrGestureEvent(FSlateApplication& SlateApp, const FPointerEvent& InWheelEvent, const FPointerEvent* InGestureEvent) override
+		{
+			ACampaignPlayerController* Player = Hand.Get();
+			if (!InGestureEvent || !Player || !ACampaignPlayerController::IsTrackpadStyle())
+			{
+				return false;
+			}
+			ETableFingers Kind = ETableFingers::Slide;
+			switch (InGestureEvent->GetGestureType())
+			{
+			case EGestureEvent::Scroll:
+				Kind = ETableFingers::Slide;
+				break;
+			case EGestureEvent::Magnify:
+				Kind = ETableFingers::Pinch;
+				break;
+			case EGestureEvent::Rotate:
+				Kind = ETableFingers::Twist;
+				break;
+			default:
+				return false;
+			}
+			const FVector2D At = InGestureEvent->GetScreenSpacePosition();
+			if (!OnOpenTable(SlateApp, At))
+			{
+				return false;
+			}
+			const FVector2D Delta = InGestureEvent->GetGestureDelta();
+			// (Option, as the land battle reads it: on the event, or on the keyboard as Slate last saw it)
+			const bool bAlt = InGestureEvent->IsAltDown() || SlateApp.GetModifierKeys().IsAltDown();
+			return Player->TakeTrackpad(Kind, Delta, bAlt);
+		}
+
+	private:
+		TWeakObjectPtr<ACampaignPlayerController> Hand;
+	};
+}
 
 namespace
 {
@@ -648,6 +750,13 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 		Add(TEXT("colour"), TEXT("How strongly countries are coloured"), TEXT("Light shows more of the land itself, strong more of whose it is. Key Y has flat colours."), Strength == 0 ? TEXT("LIGHT") : Strength == 1 ? TEXT("MIDDLE") : TEXT("STRONG"), Strength == 2);
 	}
 	Add(TEXT("edge"), TEXT("Sliding the map at the window's edge"), TEXT("Rest the pointer at the window's very edge and the table slides that way."), bEdgeScroll ? TEXT("ON") : TEXT("OFF"), bEdgeScroll);
+	// (Release 2, tc.Map.Trackpad; Brian, 16 December 2026: "not easy to move around the map".) What two fingers sliding on
+	// a trackpad do. (A Magic Mouse's top sends the same slide: its owner may want the old way.)
+	if (IsTrackpadStyle())
+	{
+		Add(TEXT("trackpadslide"), TEXT("Two-finger slide on a trackpad"), TEXT("Moves the map: the table follows two fingers sliding on a trackpad as it follows a drag, and hold Option to tilt and turn the view instead. Zooms: the slide zooms the map, the old way, as a mouse's wheel does (a Magic Mouse's top sends the same slide). Either way a pinch zooms where the pointer is and a twist turns the view."),
+			bSlideZooms ? TEXT("ZOOMS") : TEXT("MOVES THE MAP"), !bSlideZooms);
+	}
 	// (Release 2 assembly; Brian, 25 November 2026: "turn them on automatically") Release 2's looks, effects and map pieces
 	// that have no switch of their own anywhere else: each comes on, and each can be turned off here (Release2Ship.h).
 	// (The battle's rules are switched on the Battle rules card, and a grand war's rules in its own rows above.)
@@ -827,6 +936,10 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 	else if (Id == TEXT("edge"))
 	{
 		bEdgeScroll = !bEdgeScroll;
+	}
+	else if (Id == TEXT("trackpadslide"))
+	{
+		bSlideZooms = !bSlideZooms; // (release 2, tc.Map.Trackpad)
 	}
 	else if (Id == TEXT("lamp"))
 	{
@@ -1058,7 +1171,9 @@ void ACampaignPlayerController::SaveOptions() const
 	// (Release 2, the scramble offer) "Scramble offers", kept only once it has been changed from big raids only, so that
 	// the file is written as before until then.
 	const FString ScrambleKept = ScrambleMode == TEXT("big") ? FString() : FString::Printf(TEXT(",\"scramble\":\"%s\""), *ScrambleMode);
-	FFileHelper::SaveStringToFile(Text.LeftChop(2) + FString::Printf(TEXT(",\"reportOpens\":%s,\"enemyMoves\":%s,\"alliesNear\":%s,\"takeMe\":%s,\"cornerPings\":%s,\"sail\":%s,\"wakes\":%s,\"readyNotice\":%s%s}\n"), Word(bMonthReportOpens), Word(bEnemyMoves), Word(bAlliesNear), Word(bTakeMeThere), Word(bCornerPings), Word(bShipsSail), Word(bWakes), Word(bReadyNotice), *ScrambleKept), *OptionsFile());
+	// (Release 2, tc.Map.Trackpad) "Two-finger slide on a trackpad", kept the same way: only once it zooms.
+	const FString SlideKept = bSlideZooms ? FString(TEXT(",\"slideZooms\":true")) : FString();
+	FFileHelper::SaveStringToFile(Text.LeftChop(2) + FString::Printf(TEXT(",\"reportOpens\":%s,\"enemyMoves\":%s,\"alliesNear\":%s,\"takeMe\":%s,\"cornerPings\":%s,\"sail\":%s,\"wakes\":%s,\"readyNotice\":%s%s%s}\n"), Word(bMonthReportOpens), Word(bEnemyMoves), Word(bAlliesNear), Word(bTakeMeThere), Word(bCornerPings), Word(bShipsSail), Word(bWakes), Word(bReadyNotice), *ScrambleKept, *SlideKept), *OptionsFile());
 	// (the options page, if it is up, is drawn again)
 	++const_cast<ACampaignPlayerController*>(this)->Opening.Revision;
 }
@@ -1104,6 +1219,7 @@ void ACampaignPlayerController::LoadOptions()
 	bAdviserWanted = Yes(TEXT("adviser"), true);
 	bWatchAll = Yes(TEXT("watchAll"), true);
 	bEdgeScroll = Yes(TEXT("edge"), true);
+	bSlideZooms = Yes(TEXT("slideZooms"), false); // (release 2, tc.Map.Trackpad: the slide moves the map unless it was set to zoom)
 	bBriefings = Yes(TEXT("briefing"), true);
 	bHelpSeen = Yes(TEXT("helped"), false);
 	bMoments = Yes(TEXT("moments"), true);
@@ -1777,6 +1893,15 @@ void ACampaignPlayerController::EnterCampaign()
 void ACampaignPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (FilmCritic::On()) { FilmCritic::Shutdown(); } // film critic: the last facts written, the strips' grabber put away
+	if (Fingers.IsValid())
+	{
+		// (release 2, tc.Map.Trackpad: Slate's first look at the trackpad is given back)
+		if (FSlateApplication::IsInitialized())
+		{
+			FSlateApplication::Get().UnregisterInputPreProcessor(Fingers);
+		}
+		Fingers.Reset();
+	}
 	HushNarrator();
 	// Leaving the game keeps the campaign.
 	if (ACampaignGameMode* Mode = GetMode())
@@ -1823,6 +1948,14 @@ void ACampaignPlayerController::BeginPlay()
 	Mode.SetHideCursorDuringCapture(false);
 	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	SetInputMode(Mode);
+
+	// (Release 2, tc.Map.Trackpad.) A trackpad's gestures are seen first here, before any panel or the viewport: taken
+	// only with the switch on and the pointer on the open table (FCampaignFingers), and left alone otherwise.
+	if (FSlateApplication::IsInitialized() && !Fingers.IsValid())
+	{
+		Fingers = MakeShared<FCampaignFingers>(this);
+		FSlateApplication::Get().RegisterInputPreProcessor(Fingers);
+	}
 
 	if (TActorIterator<ACampaignMapActor> It(GetWorld()); It)
 	{
@@ -1908,6 +2041,11 @@ void ACampaignPlayerController::SetupInputComponent()
 
 void ACampaignPlayerController::WheelUp()
 {
+	if (IsTrackpadStyle())
+	{
+		WheelAt(-1.0f); // (release 2, tc.Map.Trackpad: the same notch, toward the table under the pointer)
+		return;
+	}
 	if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
 	{
 		Eye->ZoomBy(-1.0f);
@@ -1916,6 +2054,11 @@ void ACampaignPlayerController::WheelUp()
 
 void ACampaignPlayerController::WheelDown()
 {
+	if (IsTrackpadStyle())
+	{
+		WheelAt(1.0f);
+		return;
+	}
 	if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
 	{
 		Eye->ZoomBy(1.0f);
@@ -2125,6 +2268,181 @@ bool ACampaignPlayerController::IsCalmLookStyle()
 {
 	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterCalmLook"));
 	return bAsked || CVarCalmLook.GetValueOnGameThread() != 0;
+}
+
+bool ACampaignPlayerController::IsTrackpadStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterTrackpad"));
+	return bAsked || CVarTrackpad.GetValueOnGameThread() != 0;
+}
+
+bool ACampaignPlayerController::IsTableFreeToMove() const
+{
+	// (A card or a page open beside the table does not hold it: the left button drags the table under them too, and the
+	// pointer on one of them is on a panel, which the gesture is left to.)
+	return !bScripted && !bWatching && !Newsreel.bOn && !Opening.bVisible && Announcements.Num() == 0 && !FaceOff.bVisible && !WarPrompt.bVisible
+		&& !bMomentOn && !Scramble.bVisible && !IsFightingLive() && Map.IsValid() && !Map->IsPutAway() && GetSession() != nullptr;
+}
+
+bool ACampaignPlayerController::TableUnder(const FVector2D* At, FVector& OutWorld)
+{
+	if (!At)
+	{
+		return PointerOnTable(OutWorld);
+	}
+	FVector Origin, Direction;
+	return Map.IsValid() && DeprojectScreenPositionToWorld(static_cast<float>(At->X), static_cast<float>(At->Y), Origin, Direction) && RayOnTable(Origin, Direction, OutWorld);
+}
+
+float ACampaignPlayerController::PixelsPerPoint()
+{
+	if (GEngine && GEngine->GameViewport)
+	{
+		const TSharedPtr<SWindow> Window = GEngine->GameViewport->GetWindow();
+		if (Window.IsValid())
+		{
+			return FMath::Max(Window->GetDPIScaleFactor(), 1.0f);
+		}
+	}
+	return 1.0f;
+}
+
+bool ACampaignPlayerController::TakeTrackpad(ETableFingers Kind, const FVector2D& Delta, bool bAlt, const FVector2D* At)
+{
+	if (!IsTrackpadStyle() || !IsTableFreeToMove() || !Cast<ACampaignCameraPawn>(GetPawn()))
+	{
+		return false;
+	}
+	if (Kind == ETableFingers::Slide && bSlideZooms)
+	{
+		return false; // (OPTIONS: the slide zooms, the old way: the wheel made of it goes on)
+	}
+	if (Kind == ETableFingers::Slide)
+	{
+		(bAlt ? FingersTurn : FingersSlide) += Delta;
+	}
+	else if (Kind == ETableFingers::Pinch)
+	{
+		FingersPinch += static_cast<float>(Delta.X);
+	}
+	else
+	{
+		FingersTwist += static_cast<float>(Delta.X);
+	}
+	bFingersAt = At != nullptr;
+	FingersAt = At ? *At : FVector2D::ZeroVector;
+	return true;
+}
+
+void ACampaignPlayerController::ZoomToward(ACampaignCameraPawn& Eye, float Notches, const FVector* Toward)
+{
+	const float Was = Eye.GetZoom();
+	Eye.ZoomBy(Notches);
+	const float Now = Eye.GetZoom();
+	if (!Toward || Now == Was || Eye.MinDistance <= 0.0f)
+	{
+		return;
+	}
+	// The point under the pointer is held where it is on the screen: the eye's distance is scaled about it, as about the
+	// middle before, so the place looked at moves toward it by the share of the distance given up (away, zooming out).
+	// (The view's slant changes a little with its height, so a point far from the middle drifts a little: the rule.)
+	const double Kept = FMath::Pow(static_cast<double>(Eye.MaxDistance) / Eye.MinDistance, static_cast<double>(Now - Was)); // (the new distance over the old)
+	const FVector From = Eye.GetFocus();
+	Eye.GoTo(From + FVector(Toward->X - From.X, Toward->Y - From.Y, 0.0) * (1.0 - Kept));
+}
+
+void ACampaignPlayerController::SlideTable(ACampaignCameraPawn& Eye, const FVector2D& Pixels, int32 ViewWidth) const
+{
+	if (ViewWidth <= 0)
+	{
+		return;
+	}
+	// (the left button's drag, to the letter: the ground under the hand goes with it)
+	const double PerPixel = 2.0 * Eye.GetDistance() * FMath::Tan(FMath::DegreesToRadians(Eye.GetHorizontalFov() * 0.5)) / ViewWidth;
+	const FRotator Heading(0.0f, Eye.GetYaw(), 0.0f);
+	const FVector Forward = Heading.Vector();
+	const FVector Right = FRotationMatrix(Heading).GetUnitAxis(EAxis::Y);
+	const double Foreshorten = 1.0 / FMath::Max(0.3, FMath::Sin(FMath::DegreesToRadians(-Eye.GetPitch())));
+	Eye.PanWorld(-Right * Pixels.X * PerPixel + Forward * Pixels.Y * PerPixel * Foreshorten);
+}
+
+void ACampaignPlayerController::WheelAt(float Notches, const FVector2D* At)
+{
+	ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
+	if (!Eye)
+	{
+		return;
+	}
+	// (over a panel the wheel no list took zooms on the middle, as it did; so it does while the eye is not his, and with
+	// the switch off, as a step plays it)
+	FVector Under;
+	const bool bAim = IsTrackpadStyle() && IsTableFreeToMove() && (At || !bPointerOverPanel) && TableUnder(At, Under);
+	ZoomToward(*Eye, Notches, bAim ? &Under : nullptr);
+}
+
+bool ACampaignPlayerController::OpenGroundGlide(ACampaignCameraPawn& Eye, const FVector2D& Spot, const FVector* OnTable, int32 Ground, bool bFreeNow, double ClickedAt)
+{
+	// (both clicks on open table with nothing in hand and no panel over it, the second straight after the first, on the
+	// same ground and within a few points of it: the first picked the ground, the second takes the eye there, the zoom
+	// kept but for a touch closer)
+	if (!bLastClickOpen || !bFreeNow || !OnTable || Ground != LastClickRegion || ClickedAt - LastClickAt >= 0.38
+		|| FVector2D::Distance(Spot, LastClickSpot) > 8.0 * PixelsPerPoint())
+	{
+		return false;
+	}
+	Eye.GoTo(*OnTable, FMath::Max(Eye.GetZoom() - 0.06f, 0.0f), false);
+	LastClickRegion = INDEX_NONE;
+	bLastClickOpen = false;
+	return true;
+}
+
+bool ACampaignPlayerController::DoubleClickAt(const FVector2D& At, FString& OutWhy)
+{
+	ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
+	if (!Eye || !Map.IsValid())
+	{
+		OutWhy = TEXT("no table");
+		return false;
+	}
+	if (IsTableBusy() || IsAnswering())
+	{
+		OutWhy = TEXT("a card or a page lies over the table, or an order is being answered: the click does not reach it");
+		return false;
+	}
+	FVector OnTable;
+	const bool bTable = TableUnder(&At, OnTable);
+	const int32 Ground = bTable ? Map->RegionAtWorld(OnTable) : INDEX_NONE;
+	// The first click, as the left button's release gives it on open table (ClickRegion's: never the airfield the real
+	// pointer rests by).
+	const double First = FPlatformTime::Seconds();
+	LastClickRegion = Ground;
+	LastClickAt = First;
+	LastClickSpot = At;
+	bLastClickOpen = bTable && ArmyRegion == INDEX_NONE && FleetInHand == INDEX_NONE && AgentInHand == INDEX_NONE;
+	PointedField = INDEX_NONE;
+	ClickOnTable(nullptr, Ground);
+	// The second, on the same spot straight after.
+	const double Second = FPlatformTime::Seconds();
+	const bool bFreeNow = ArmyRegion == INDEX_NONE && FleetInHand == INDEX_NONE && AgentInHand == INDEX_NONE;
+	if (IsTrackpadStyle())
+	{
+		if (OpenGroundGlide(*Eye, At, bTable ? &OnTable : nullptr, Ground, bFreeNow, Second))
+		{
+			return true;
+		}
+		OutWhy = !bTable ? TEXT("the point is not on the table") : !bFreeNow ? TEXT("something is in hand: a second click is an order") : TEXT("the two clicks were not taken for one double click");
+		return false;
+	}
+	// (the switch off: the left button's second click as it always was, on the province's middle)
+	if (ArmyRegion == INDEX_NONE && FleetInHand == INDEX_NONE && Ground != INDEX_NONE && Ground == LastClickRegion && Second - LastClickAt < 0.38 && Map->GetData().Regions.IsValidIndex(Ground))
+	{
+		const FVector2D Middle = Map->GetData().Regions[Ground].Center;
+		Eye->GoTo(Map->MapToWorld(Middle.X, Middle.Y), FMath::Min(Eye->GetZoom(), 0.34f), false);
+		LastClickRegion = INDEX_NONE;
+		return true;
+	}
+	OutWhy = Ground == INDEX_NONE ? TEXT("no province there: a double click on the sea does nothing") : TEXT("the two clicks were not taken for one double click");
+	return false;
 }
 
 bool ACampaignPlayerController::IsTownTucked() const
@@ -4530,9 +4848,14 @@ void ACampaignPlayerController::OpenHowToPlay()
 		Section.Heading = Heading;
 		Section.Body = Body;
 	};
-	Add(TEXT("THE TABLE"),
-		TEXT("You are looking down at a map table. Drag to move across it, scroll to zoom, and right-drag (or press Q and E) to turn the view. ")
-		TEXT("Every flag is an army, a fleet or an air fleet, and the number under it is its strength. Click any province to see who holds it and what it has."));
+	// (Release 2, tc.Map.Trackpad: the trackpad's fingers named where the switch is on)
+	Add(TEXT("THE TABLE"), IsTrackpadStyle()
+		? TEXT("You are looking down at a map table. Drag it, or slide two fingers on a trackpad, to move across it; scroll or pinch to zoom in where the pointer is; ")
+		  TEXT("right-drag, twist two fingers or press Q and E to turn the view, and hold Option as you slide to tilt it. Double-click open ground to glide there. ")
+		  TEXT("(OPTIONS can make the two-finger slide zoom instead.) ")
+		  TEXT("Every flag is an army, a fleet or an air fleet, and the number under it is its strength. Click any province to see who holds it and what it has.")
+		: TEXT("You are looking down at a map table. Drag to move across it, scroll to zoom, and right-drag (or press Q and E) to turn the view. ")
+		  TEXT("Every flag is an army, a fleet or an air fleet, and the number under it is its strength. Click any province to see who holds it and what it has."));
 	Add(TEXT("A MONTH"),
 		TEXT("Each turn is one month. Give your orders, then press END THE MONTH, or Enter. The other nations move, and the month's news is shown at the top right. ")
 		TEXT("Every corps has a few moves each month: marching through friendly ground costs one, and entering enemy ground costs more."));
@@ -7612,6 +7935,37 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 		}
 	}
 
+	// ---- (Release 2, tc.Map.Trackpad) The fingers on a trackpad since the last frame, as TakeTrackpad gathered them: a
+	// slide drags the table under them as the left button does; Option with it tilts and turns the view as in the land
+	// battle (a slide the screen's height, 120 degrees; its width, 180); a pinch zooms where the pointer is (a notch for
+	// each tenth of the fingers' spread, as in the land battle); a twist turns the view.
+	if (!FingersSlide.IsZero() || !FingersTurn.IsZero() || FingersPinch != 0.0f || FingersTwist != 0.0f)
+	{
+		const float Fine = PixelsPerPoint(); // (the fingers are counted in points, the viewport in its pixels)
+		if (!FingersSlide.IsZero())
+		{
+			SlideTable(*Eye, FingersSlide * Fine, ViewWidth);
+		}
+		if (!FingersTurn.IsZero() && ViewWidth > 0 && ViewHeight > 0)
+		{
+			Eye->TiltBy(static_cast<float>(FingersTurn.Y / (ViewHeight / Fine) * 120.0));
+			Eye->RotateBy(static_cast<float>(-FingersTurn.X / (ViewWidth / Fine) * 180.0));
+		}
+		if (FingersPinch != 0.0f)
+		{
+			FVector Under = bOnTable ? PointerWorld : FVector::ZeroVector;
+			const bool bAim = bFingersAt ? TableUnder(&FingersAt, Under) : (bOnTable && !bPointerOverPanel);
+			ZoomToward(*Eye, -FingersPinch * 10.0f, bAim ? &Under : nullptr);
+		}
+		if (FingersTwist != 0.0f)
+		{
+			Eye->RotateBy(FingersTwist);
+		}
+		FingersSlide = FingersTurn = FVector2D::ZeroVector;
+		FingersPinch = FingersTwist = 0.0f;
+		bFingersAt = false;
+	}
+
 	// Right button: a press and drag turns and tilts the view; a press and release gives the army in hand its order.
 	if (WasInputKeyJustPressed(EKeys::RightMouseButton) && bHaveMouse)
 	{
@@ -7849,8 +8203,16 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			// A second click on the same ground straight after the first goes there: the view centres on it, a little closer.
 			const double ClickedAt = FPlatformTime::Seconds();
 			const int32 Ground = PointedPiece && PointedPiece->IsArmy() ? PointedPiece->GetRegionId() : PointedRegion;
+			// (Release 2, tc.Map.Trackpad: on open ground, no piece under the pointer, the view glides to the point itself,
+			// the zoom kept but for a touch closer, and not with anything in hand or a panel over it: OpenGroundGlide. A
+			// second click on a flag is as it was.)
+			const bool bOpenGround = IsTrackpadStyle() && !PointedPiece;
+			if (bOpenGround && OpenGroundGlide(*Eye, Mouse, bOnTable ? &PointerWorld : nullptr, Ground, bHandsFree && !bPointerOverPanel, ClickedAt))
+			{
+				// (glided)
+			}
 			// (not with an army or a fleet in hand: there a second click on the same ground is the order to go)
-			if (ArmyRegion == INDEX_NONE && FleetInHand == INDEX_NONE && Ground != INDEX_NONE && Ground == LastClickRegion && ClickedAt - LastClickAt < 0.38 && Map->GetData().Regions.IsValidIndex(Ground))
+			else if (!bOpenGround && ArmyRegion == INDEX_NONE && FleetInHand == INDEX_NONE && Ground != INDEX_NONE && Ground == LastClickRegion && ClickedAt - LastClickAt < 0.38 && Map->GetData().Regions.IsValidIndex(Ground))
 			{
 				const FVector2D At = Map->GetData().Regions[Ground].Center;
 				Eye->GoTo(Map->MapToWorld(At.X, At.Y), FMath::Min(Eye->GetZoom(), 0.34f), false);
@@ -7866,6 +8228,8 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			{
 				LastClickRegion = Ground;
 				LastClickAt = ClickedAt;
+				LastClickSpot = Mouse; // (release 2, tc.Map.Trackpad: where it fell, and whether on open table with nothing in hand)
+				bLastClickOpen = !PointedPiece && bHandsFree && !bPointerOverPanel && bOnTable;
 				ClickOnTable(PointedPiece, PointedRegion);
 				// (The art director's airfield spec, item 1.) Where a town's ring and an airfield's overlap, the next click on the
 				// same spot takes the other one, and the one after that this one again.

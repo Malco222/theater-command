@@ -13,6 +13,18 @@ class ACampaignCameraPawn;
 class AArmyPiece;
 class FCampaignSession;
 class FJsonObject;
+class IInputProcessor;
+
+/**
+ * (Release 2, tc.Map.Trackpad; Brian, 16 December 2026, on his MacBook's trackpad: "not easy to move around the map".)
+ * What two fingers on a trackpad did, as ACampaignPlayerController::TakeTrackpad takes it.
+ */
+enum class ETableFingers : uint8
+{
+	Slide, // two fingers sliding (with Option held: the view tilted and turned)
+	Pinch, // two fingers spreading apart or closing
+	Twist, // two fingers turning
+};
 
 /** What the panel shows about the territory the player has clicked. Worked out once, when the selection changes. */
 struct FRegionPanelInfo
@@ -1225,6 +1237,28 @@ public:
 	 * what is seen and what is reported.
 	 */
 	static bool IsCalmLookStyle();
+	/**
+	 * (Release 2; Brian, 16 December 2026, on his MacBook's trackpad: "not easy to move around the map".) The map under the
+	 * hand, under tc.Map.Trackpad (-TheaterTrackpad for a run; the release 2 ship list turns it on): two fingers sliding on
+	 * a trackpad drag the table under them, a pinch zooms where the pointer is, a twist turns the view, Option with the
+	 * slide tilts and turns it; a mouse's wheel zooms where the pointer is; a double click on open ground glides the view
+	 * there. Off: as before (a slide's every step a whole notch of the wheel, on the screen's middle).
+	 */
+	static bool IsTrackpadStyle();
+	/**
+	 * (tc.Map.Trackpad) One gesture of a trackpad's, from Slate's own first look at it (the controller's input
+	 * pre-processor) or from a step: a slide (Delta in points, the way the fingers went), a pinch (the spread's change,
+	 * + apart) or a twist (degrees). True where the table takes it: gathered for this frame's tick, and the wheel Slate
+	 * makes of the same event does not zoom as well. False leaves the event as it was. At: where the pointer stands, in
+	 * the viewport's pixels, for a step; null for the real pointer.
+	 */
+	bool TakeTrackpad(ETableFingers Kind, const FVector2D& Delta, bool bAlt, const FVector2D* At = nullptr);
+	/** (tc.Map.Trackpad) Wheel notches (+ out, as ACampaignCameraPawn::ZoomBy) toward the table under the pointer: At in the viewport's pixels for a step, null for the real pointer. */
+	void WheelAt(float Notches, const FVector2D* At = nullptr);
+	/** (A step.) A double click at a point of the viewport, its two clicks judged as the left button's are. True where the view glided; else OutWhy says why not. */
+	bool DoubleClickAt(const FVector2D& At, FString& OutWhy);
+	/** (tc.Map.Trackpad) OPTIONS' "Two-finger slide on a trackpad": false MOVES THE MAP, true ZOOMS (the old way). */
+	bool IsSlideZooms() const { return bSlideZooms; }
 	/** (tc.UI.CalmLook) The province's card is folded to its tab now; UntuckTown opens it again for this look. */
 	bool IsTownTucked() const;
 	void UntuckTown();
@@ -1725,6 +1759,28 @@ private:
 	void WheelUp();
 	void WheelDown();
 	void Escape();
+
+	// ---- (Release 2, tc.Map.Trackpad) the map under the hand: see IsTrackpadStyle ----
+	/** Nothing holds the eye: no script, no replay of the month, no newsreel, opening, announcement, question, moment at the front or battle's screen, and the table is out. */
+	bool IsTableFreeToMove() const;
+	/** The table under a point of the viewport (in its pixels), or under the real pointer where At is null. */
+	bool TableUnder(const FVector2D* At, FVector& OutWorld); // (not const: the engine's deprojection is asked)
+	/** Wheel notches (+ out) on the eye; Toward given, the eye is drawn toward that point of the table so that it stays where it was on the screen. */
+	void ZoomToward(ACampaignCameraPawn& Eye, float Notches, const FVector* Toward);
+	/** The table dragged by so many of the viewport's pixels, as the left button drags it. */
+	void SlideTable(ACampaignCameraPawn& Eye, const FVector2D& Pixels, int32 ViewWidth) const;
+	/** The viewport's pixels to a point of the screen: two on Brian's Mac, where the map is drawn at every fine pixel. */
+	static float PixelsPerPoint();
+	/** The second click of a double click on open ground (no piece under it): glides the view to the point and returns true, as the first click allowed. */
+	bool OpenGroundGlide(ACampaignCameraPawn& Eye, const FVector2D& Spot, const FVector* OnTable, int32 Ground, bool bFreeNow, double ClickedAt);
+	TSharedPtr<IInputProcessor> Fingers; // Slate's first look at a trackpad's gestures, while this controller plays
+	FVector2D FingersSlide = FVector2D::ZeroVector, FingersTurn = FVector2D::ZeroVector; // points slid since the last tick: plain, and with Option held
+	float FingersPinch = 0.0f, FingersTwist = 0.0f;
+	FVector2D FingersAt = FVector2D::ZeroVector; // (a step's) where its pointer stands, in the viewport's pixels
+	bool bFingersAt = false;
+	bool bSlideZooms = false; // OPTIONS: a two-finger slide zooms, the old way
+	FVector2D LastClickSpot = FVector2D::ZeroVector; // where the last plain click fell on the screen
+	bool bLastClickOpen = false; // it fell on open table with nothing in hand and no panel over it
 
 	/** Where on the table the pointer is, allowing for the height of the ground. */
 	bool PointerOnTable(FVector& OutWorld) const;
