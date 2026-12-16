@@ -806,6 +806,29 @@ export function pacificGround(g: Game, r: Region): boolean {
   return (id >= FAR_FIRST && id < FAR_FIRST + S.slice) || r.seas.some((z) => S.seas.includes(g.seas[z].key));
 }
 
+/**
+ * Pacific landings by a country's own ships (release 2, 16 December 2026; built switched off, for Brian to choose).
+ * His rule for the whole game: battles are decided by what is on the field, "never by the calendar or by what really
+ * happened"; real records only tune how much each thing matters. The Allies' landing ships by the record (`shoreLift`
+ * below) are a count by the date: seated as America in March 1942, with Japan at war with him, a player is told
+ * "There are no landing ships in these waters for American troops yet. The first are due in June 1942", whatever he
+ * has built (the play of America, 16 December 2026). With this switch on, at a stop of the dial that keeps no book,
+ * that count is not read, for player and computer alike: a landing on the Pacific's ground is then bound as a landing
+ * anywhere else in the world is, by the country's monthly sea lift (its shipping, its landing craft and the troopships
+ * it has bought), by the sea and the sky on the way, and by the island's room. At the stops that keep the book the
+ * record's count binds as before, and with the switch off nothing here is read. It keeps nothing in the campaign but
+ * its own flag. The switch as set (the options row):
+ */
+export const shoreFreeSet = (g: Game): boolean => g.flags.shorefree === 1;
+/** Switches it on or off in a campaign under way. What the record's count has already carried stays counted. */
+export function setShoreFree(g: Game, on: boolean): boolean {
+  if (on) g.flags.shorefree = 1;
+  else delete g.flags.shorefree;
+  return shoreFreeSet(g);
+}
+/** True where it reads: the switch on, the Pacific's rules read (the grand campaign, the far side on the chart), at a stop that keeps no book. */
+export const shoreFreeOn = (g: Game): boolean => g.flags.shorefree === 1 && reads(g) && !stopDef(g).book;
+
 const liftFlag = (nat: string, from: number): string => `shorelift:${nat}:${from}`;
 /** What `shoreLift` reads: what is `left` of the stretch's worth `of`, the stretch's first month `from` and the month
  * after its last (`next`), the month more comes or the count ends (`due`), and whether the country has had none yet. */
@@ -822,7 +845,7 @@ export interface ShoreLift { left: number; of: number; from: number; next: numbe
  * binds alone. Null where the count is not read.
  */
 export function shoreLift(g: Game, nat: string, to: Region): ShoreLift | null {
-  const L = reads(g) ? PACIFIC!.lift : undefined;
+  const L = reads(g) && !shoreFreeOn(g) ? PACIFIC!.lift : undefined;
   if (!L || g.turn > L.until || nat === PACIFIC!.power || allied(g, nat, PACIFIC!.power)) return null;
   if (!atWar(g, nat, to.ctrl) || !pacificGround(g, to)) return null;
   let from = 0, of = 0, next = 0, due = 0, first = true;

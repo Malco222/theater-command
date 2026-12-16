@@ -140,6 +140,7 @@ import type { AtomPace } from '../../../src/campaign/types';
 import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours, whyNotCarrierStrike } from '../../../src/campaign/harbourstrike';
 import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
 import { PARLEY, parleyAccept, parleyAsk, parleyHas, parleySet, parleyView, parleyWarLine, setParley } from '../../../src/campaign/parley';
+import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
 import { orderCarrierStrikeFleet } from '../../../src/campaign/turn';
 import { galeLine, galeSeas, heavySeasOn, setHeavySeas } from '../../../src/campaign/heavyseas';
@@ -1229,6 +1230,8 @@ function drawView(step = false) {
     roused: rousedSet(s),
     // (Release 2, parley.ts) Whether a beaten enemy signs a peace for the asking (the switch as set: it reads only a war Japan is in, on the whole-world chart, at the stops that keep no book).
     parley: parleySet(s),
+    // (Release 2, pacific.ts) Whether a landing in the Pacific is bound by the country's own shipping and not by history's dated landing ships (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
+    shoreFree: shoreFreeSet(s),
     wingByDate: wingByDateOn(s),
     // (Release 2, shadow.ts) Whether a shadow's fuel runs out and a fresh squadron takes over (the switch as set: it works only with shadowing on).
     shadowRelay: s.flags.open === 1 && s.flags.shadowRelay === 1,
@@ -8928,6 +8931,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'America\'s patience is off: America enters the war in December 1941, as it did.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'shorefreerule') {
+    // (Release 2, pacific.ts) Pacific landings by a country's own ships, switched in any month. Built switched off, for Brian to choose.
+    setShoreFree(s, part[1] === 'on');
+    ok = true;
+    note = (shoreFreeSet(s) ? PACIFIC_RULES?.says.shoreFreeOn : PACIFIC_RULES?.says.shoreFreeOff) ?? 'Pacific landings by your own ships reads only on the whole-world map.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'parleyrule') {
     // (Release 2, parley.ts) Peace by asking, switched in any month. Built switched off, for Brian to choose and try.
     setParley(s, part[1] === 'on');
@@ -10945,6 +10955,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, parley.ts: Peace by asking. Built switched off: its ship list row ships OFF until Brian has chosen and
   // tried it, so this is reached only when that row is turned on or a run asks for it by name.)
   parleyrule: (s) => setParley(s, true),
+  // (Release 2, pacific.ts: Pacific landings by a country's own ships, 16 December 2026. Built switched off: its ship
+  // list row ships OFF until Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
+  shorefreerule: (s) => setShoreFree(s, true),
   // (Release 2, bargains.ts: a neutral's war sales, Brian's yes of 22 November 2026; switched in any month, so an older
   // war takes it too, from the month it is switched. Brian, 8 December 2026, as Sweden: "couldnt build any units": the
   // ore Sweden sells to the countries at war pays for its army, as it did.)
