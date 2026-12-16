@@ -3931,6 +3931,7 @@ FProvinceInfo FCampaignSession::Province(int32 RegionId)
 	int32 Industry = 0, Works = 0;
 	bool bHarbour = false;
 	Object->TryGetNumberField(TEXT("industry"), Industry);
+	Info.Industry = Object->HasField(TEXT("industry")) ? Industry : -1; // (release 2, tc.UI.CardWhy: what a locked card on the TROOPS board measures against)
 	Object->TryGetNumberField(TEXT("works"), Works);
 	Object->TryGetBoolField(TEXT("harbour"), bHarbour);
 	TArray<FString> Holdings;
@@ -4329,6 +4330,8 @@ FArsenal FCampaignSession::Arsenal(int32 RegionId)
 			Entry->TryGetNumberField(TEXT("upkeep"), Offer.Upkeep);
 			Entry->TryGetNumberField(TEXT("months"), Offer.Months);
 			Entry->TryGetBoolField(TEXT("poor"), Offer.bPoor);
+			Entry->TryGetNumberField(TEXT("at"), Offer.At); // (release 2, tc.UI.CardWhy: where it would form; -1 nowhere)
+			Entry->TryGetStringField(TEXT("where"), Offer.Where);
 		}
 	}
 	const TArray<TSharedPtr<FJsonValue>>* Orders = nullptr;

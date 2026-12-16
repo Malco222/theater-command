@@ -8638,6 +8638,17 @@ namespace
 												SNew(STextBlock).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Muted).AutoWrapText(true)
 												.Text_Lambda([this]() { return Controller.IsValid() ? ArsenalSummary(Controller->GetArsenal()) : FText::GetEmpty(); })
 											]
+											// ---- (release 2, tc.UI.CardWhy) How this country gets tanks and aircraft, while they are locked for it everywhere.
+											+ SVerticalBox::Slot().AutoHeight()
+											[
+												SNew(SBox).Padding(FMargin(0.0f, 5.0f, 0.0f, 0.0f))
+												.Visibility_Lambda([this]() { return ArsenalLead.IsEmpty() || !ACampaignPlayerController::IsCardWhyStyle() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
+												[
+													SNew(STextBlock).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Cream).AutoWrapText(true)
+													.Text_Lambda([this]() { return FText::FromString(ArsenalLead); })
+												]
+											]
+											// ---- (end release 2)
 										]
 										+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top)
 										[
@@ -10283,6 +10294,11 @@ namespace
 				ShownProvince = Info.Revision;
 				ProvinceBox->ClearChildren();
 				bUnitBoardUp = false; // (tc.UI.UnitBoard: laid out again below while the panel stands on TROOPS)
+				// (release 2, tc.UI.CardWhy: the factory card a GO button lit stays lit while its town is the one picked)
+				if (Controller->GetCardWhyLit() != INDEX_NONE && (!Controller->GetMap() || Controller->GetMap()->GetSelectedRegion() != Controller->GetCardWhyLit()))
+				{
+					Controller->SetCardWhyLit(INDEX_NONE);
+				}
 				if (!Info.DeclareTag.IsEmpty())
 				{
 					ProvinceBox->AddSlot().AutoHeight().Padding(0.0f, 14.0f, 0.0f, 0.0f)
@@ -11582,7 +11598,7 @@ namespace
 		 * the hint at its foot. The town's TROOPS board is one; a BUILD board can be another, in the same frame.
 		 */
 		void LayOutBoardFrame(const TSharedRef<SVerticalBox>& Box, const FString& Tag, const FString& Place, const FString& Word, const FBoardShelf& Now, const FBoardShelf& Shelf, const FString& Hint,
-			const FString& OtherWord = FString(), int32 OtherTab = INDEX_NONE)
+			const FString& OtherWord = FString(), int32 OtherTab = INDEX_NONE, const TArray<FString>& Leads = TArray<FString>())
 		{
 			const FLinearColor Edge700(FColor::FromHex(TEXT("8A6B3B")));
 			Box->ClearChildren();
@@ -11639,6 +11655,19 @@ namespace
 				+ SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(56.0f).HeightOverride(2.0f)[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(BrightBrass)]]
 				+ SHorizontalBox::Slot().FillWidth(1.0f)[SNew(SBox).HeightOverride(2.0f)[SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(Edge700)]]
 			];
+			// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
+			// The head's lines under the rule (how this country gets tanks, aircraft), each a line of its own; the shelves give
+			// up their height (BoardLeadHigh), so the board stands no taller than before. None with the switch off.
+			BoardLeadHigh = 0.0f;
+			for (const FString& Lead : Leads)
+			{
+				Box->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 6.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(Lead)).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Cream).AutoWrapText(true)
+				];
+				BoardLeadHigh += 20.0f;
+			}
+			// ---- (end release 2)
 			// (The Mac's pictures, 8 December 2026: Berlin's board stood so tall that it climbed over the doors at the top.
 			// The shelves stop where the board's top would come within reach of the doors, and scroll past that.)
 			Box->AddSlot().AutoHeight()
@@ -11834,7 +11863,7 @@ namespace
 			{
 				// (Release 2, tc.UI.OnePanel) The board sits low: the whole of it no taller than 45 hundredths of the screen (its
 				// padding 28, head 34, rule 24 and hint 34 round the shelves), and its shelves scroll inside it.
-				return static_cast<float>(FMath::Max(140.0, (High > 200.0 ? High : 900.0) * 0.45 - 28.0 - 34.0 - 24.0 - 34.0));
+				return static_cast<float>(FMath::Max(140.0, (High > 200.0 ? High : 900.0) * 0.45 - 28.0 - 34.0 - 24.0 - 34.0 - BoardLeadHigh)); // (BoardLeadHigh: release 2, tc.UI.CardWhy; 0 with it off)
 			}
 			const FBox2D Doors = InFrame(TopDoorsPiece);
 			// (The Mac's pictures, 10 December 2026: Paris's board stood so tall that its top covered the lower half of the
@@ -11842,7 +11871,7 @@ namespace
 			// The board keeps that row clear always, so it does not jump as news comes and goes.)
 			const double Top = FMath::Max(156.0, Doors.bIsValid ? Doors.Max.Y + 16.0 : 0.0);
 			// (under the shelves: the screen's margin 24, the board's padding 28, its head 34, the rule 24 and the hint 34)
-			return static_cast<float>(FMath::Max(200.0, (High > 200.0 ? High : 900.0) - Top - 24.0 - 28.0 - 34.0 - 24.0 - 34.0));
+			return static_cast<float>(FMath::Max(200.0, (High > 200.0 ? High : 900.0) - Top - 24.0 - 28.0 - 34.0 - 24.0 - 34.0 - BoardLeadHigh)); // (BoardLeadHigh: release 2, tc.UI.CardWhy; 0 with it off)
 		}
 
 		/** (tc.UI.UnitBoard) A card's picture in its well: the game's own model of the kind, or the plain drawing where there is none yet. Dim below 1 lays it out faded. */
@@ -11917,6 +11946,104 @@ namespace
 			return Words.Num() > 0 ? FString::Join(Words, TEXT(" ")) : Name;
 		}
 
+		// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
+		/** (tc.UI.CardWhy) How many of a card are to be ordered at one press: 1, 2 or 3, as its x1 x2 x3 stands (on the arsenal, or on the town's TROOPS board). */
+		int32 CardTimes(bool bArsenal, const FString& Key) const
+		{
+			const int32* Picked = (bArsenal ? ArsenalCount : BoardCount).Find(Key);
+			return Picked ? FMath::Clamp(*Picked, 1, 3) : 1;
+		}
+
+		/** (tc.UI.CardWhy) The land arms a forming order's sign names: the orders the builders-or-soldiers rule counts. */
+		static bool CardWhyLandSign(const FString& Sign)
+		{
+			static const TCHAR* const Land[] = { TEXT("inf"), TEXT("mtn"), TEXT("mot"), TEXT("arm"), TEXT("heavy"), TEXT("cav"), TEXT("art"), TEXT("eng"), TEXT("para"), TEXT("mg"), TEXT("mor") };
+			for (const TCHAR* Each : Land)
+			{
+				if (Sign == Each)
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
+		/**
+		 * (Release 2, tc.UI.CardWhy; Brian, 16 December 2026: "can cities with factories start building multiple factories so
+		 * 2+ units can be made at a time?") x1 x2 x3 under a card that can be ordered: the card's price becomes the total, and
+		 * its press gives the same order that many times. x2 and x3 are unlit where the treasury does not reach (the men are
+		 * the rules' to count: the first refusal ends the run, and the notice says how many). Under it, that they form side by
+		 * side, and, where the builders-or-soldiers rule is on in this war and two or more would be raised at one town this
+		 * month (Already counts those ordered here already; -1 on the arsenal, where every one of them forms at one town),
+		 * that its buildings go up a month later.
+		 */
+		TSharedRef<SWidget> CardTimesRow(bool bArsenal, const FString& Key, const TFunction<int32()>& Price, const TFunction<bool()>& CanOrder, int32 Already, bool bBuilders)
+		{
+			TSharedRef<SHorizontalBox> Steps = SNew(SHorizontalBox);
+			for (int32 Times = 1; Times <= 3; ++Times)
+			{
+				Steps->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(Times > 1 ? 3.0f : 0.0f, 0.0f, 0.0f, 0.0f)
+				[
+					SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(6.0f, 0.0f)).IsFocusable(false)
+					.IsEnabled_Lambda([this, Times, Price, CanOrder]()
+					{
+						const FCampaignSession* Session = Controller.IsValid() ? Controller->GetSession() : nullptr;
+						return Times == 1 || (Session && CanOrder() && Session->GetView().Treasury.Money >= Price() * Times);
+					})
+					.ToolTipText(FText::FromString(Times == 1 ? FString(TEXT("Order one.")) : FString::Printf(TEXT("Order %d at one press: the price shown is for all %d. They form side by side."), Times, Times)))
+					.OnClicked_Lambda([this, bArsenal, Key, Times]()
+					{
+						// (one card's count at a time: picking another card's puts this one back to one)
+						TMap<FString, int32>& Counts = bArsenal ? ArsenalCount : BoardCount;
+						Counts.Reset();
+						Counts.Add(Key, Times);
+						return FReply::Handled();
+					})
+					[
+						SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("×%d"), Times))).Font(SmallCaps())
+						.ColorAndOpacity_Lambda([this, bArsenal, Key, Times]() { return FSlateColor(CardTimes(bArsenal, Key) == Times ? BrightBrass : Muted); })
+					]
+				];
+			}
+			const FLinearColor Amber(FColor::FromHex(TEXT("E0A13C")));
+			const FString Delay = bArsenal ? FString(TEXT("2 or more at one town this month delay its buildings a month."))
+				: FString(TEXT("2 or more here this month delay this town's buildings a month."));
+			return SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[Steps]
+				+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 3.0f, 1.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("They form side by side."))).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(Muted).AutoWrapText(true)
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 2.0f, 1.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(Delay)).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(Amber).AutoWrapText(true)
+					.Visibility_Lambda([this, bArsenal, Key, Already, bBuilders]()
+					{
+						const int32 Times = CardTimes(bArsenal, Key);
+						return bBuilders && (Already < 0 ? Times : Already + Times) >= 2 ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+					})
+				];
+		}
+
+		/** (tc.UI.CardWhy) A locked card's GO button: its fix in capitals, and a press takes him there. */
+		TSharedRef<SWidget> CardGoButton(const FCardFix& Fix)
+		{
+			return SNew(SButton).ButtonStyle(&PromptStyle).ContentPadding(FMargin(6.0f, 3.0f)).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.ToolTipText(FText::FromString(Fix.Line))
+				.OnClicked_Lambda([this, Fix]()
+				{
+					if (Controller.IsValid())
+					{
+						Controller->GoCardFix(Fix);
+					}
+					return FReply::Handled();
+				})
+				[
+					SNew(STextBlock).Text(FText::FromString(Fix.Button)).Font(SmallCaps()).ColorAndOpacity(BrightBrass).AutoWrapText(true).Justification(ETextJustify::Center)
+				];
+		}
+		// ---- (end release 2)
+
 		/**
 		 * (Release 2, tc.UI.UnitBoard; Brian, 8 December 2026: "the building units UI could be a lot more user friendly. I
 		 * like this UI for when you click on an army and can see each of the units".) The town's TROOPS board, beside the
@@ -11938,6 +12065,23 @@ namespace
 			const FString Town = Info.Name.ToString();
 			const FString Tag = Info.OwnerTag;
 			static constexpr float CardWide = 100.0f, PictureWide = 88.0f, PictureHigh = 54.0f;
+			// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
+			// The town the board stands for, the corps ordered here this month (they can still be taken back: the month they
+			// were ordered), and whether the builders-or-soldiers rule is on in this war. Each card's x1 x2 x3 begins at one.
+			const bool bCardWhy = ACampaignPlayerController::IsCardWhyStyle() && Controller.IsValid();
+			const int32 Here = bCardWhy && Controller->GetMap() ? Controller->GetMap()->GetSelectedRegion() : INDEX_NONE;
+			int32 RaisedHere = 0;
+			bool bBuilders = false;
+			if (bCardWhy)
+			{
+				BoardCount.Reset();
+				for (const FOrderLine& Order : Info.Forming)
+				{
+					RaisedHere += Order.bCanCancel && CardWhyLandSign(Order.Sign) ? 1 : 0;
+				}
+				bBuilders = Controller->GetSession() && Controller->GetSession()->GetView().bBuildersSoldiers;
+			}
+			// ---- (end release 2)
 
 			// IN <TOWN> NOW: who holds it, then what forms there.
 			FBoardShelf Now;
@@ -12191,25 +12335,38 @@ namespace
 						[
 							SNew(STextBlock).Text(FText::FromString(TEXT("+ VETERANS"))).Font(SmallCaps()).ColorAndOpacity(bVetLit ? BrightBrass : Faint)
 						]);
+				// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
+				// A locked card (or one short of money) says what is missing on its face, with a GO button to the fix under
+				// it; one that can be ordered has x1 x2 x3 under it, and its price and its press follow the count.
+				FCardFix Fix;
+				if (bCardWhy && (bLocked || bShort))
+				{
+					Fix = Controller->CardFixFor(FString::Printf(TEXT("corps:%s"), *Option.Action), Here, Option.Why, bShort, Option.Cost, Info.Industry);
+				}
+				const bool bTimes = bCardWhy && !bLocked && (Option.bEnabled || bSized);
+				TSharedPtr<SVerticalBox> CardColumn, CardFace;
+				// ---- (end release 2)
 				Raise.Cards.Add(SNew(SBox).WidthOverride(CardWide)
 					[
-						SNew(SVerticalBox)
+						SAssignNew(CardColumn, SVerticalBox)
 						+ SVerticalBox::Slot().AutoHeight()
 						[
 							SNew(SButton).ButtonStyle(bLocked ? &Look.Locked : &TownLook().Row).ContentPadding(FMargin(5.0f, 5.0f, 5.0f, 6.0f)).IsFocusable(false)
 							.ToolTipText(FText::FromString(Tip))
-							.OnClicked_Lambda([this, Action = Option.Action, bCan = Option.bEnabled, Why = Option.Why, ChosenSize, OwnDivs]()
+							.OnClicked_Lambda([this, Action = Option.Action, bCan = Option.bEnabled, Why = Option.Why, ChosenSize, OwnDivs, bTimes]()
 							{
 								// (one that cannot be ordered can still be pressed, and says why)
 								if (Controller.IsValid())
 								{
+									// (release 2, tc.UI.CardWhy: x2 or x3 gives the order that many times; at one, RaiseSeveral is ProvinceAction)
+									const int32 Times = bTimes ? CardTimes(false, Action) : 1;
 									// (release 2, 'Build your own corps': at the size picked, 'inf:4', where it is not the arm's own)
 									const FProvinceOption::FSize Picked = ChosenSize();
 									if (Picked.Divs != OwnDivs)
 									{
 										if (Picked.bOk)
 										{
-											Controller->ProvinceAction(FString::Printf(TEXT("%s:%d"), *Action, Picked.Divs));
+											Controller->RaiseSeveral(FString::Printf(TEXT("%s:%d"), *Action, Picked.Divs), Times);
 										}
 										else
 										{
@@ -12218,7 +12375,7 @@ namespace
 									}
 									else if (bCan)
 									{
-										Controller->ProvinceAction(Action);
+										Controller->RaiseSeveral(Action, Times);
 									}
 									else
 									{
@@ -12228,7 +12385,7 @@ namespace
 								return FReply::Handled();
 							})
 							[
-								SNew(SVerticalBox)
+								SAssignNew(CardFace, SVerticalBox)
 								+ SVerticalBox::Slot().AutoHeight()
 								[
 									UnitWell(Tag, Option.Action, PictureWide, PictureHigh, bLocked ? 0.35f : 1.0f, Over)
@@ -12255,7 +12412,7 @@ namespace
 									]
 									+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 									[
-										SNew(STextBlock).Text_Lambda([ChosenSize]() { return FText::AsNumber(ChosenSize().Cost); }).Font(Font(TEXT("Bold"), 10))
+										SNew(STextBlock).Text_Lambda([this, ChosenSize, bTimes, Kind = Option.Action]() { return FText::AsNumber(ChosenSize().Cost * (bTimes ? CardTimes(false, Kind) : 1)); }).Font(Font(TEXT("Bold"), 10))
 										.ColorAndOpacity_Lambda([ChosenSize, PriceInk, OwnDivs]() { const FProvinceOption::FSize Picked = ChosenSize(); return FSlateColor(Picked.Divs == OwnDivs ? PriceInk : Picked.bOk ? BrightBrass : Faint); })
 									]
 									+ SHorizontalBox::Slot().FillWidth(1.0f)[SNew(SSpacer)]
@@ -12275,6 +12432,26 @@ namespace
 							Veterans
 						]
 					]);
+				// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
+				if (bCardWhy && CardFace.IsValid() && !Fix.Line.IsEmpty())
+				{
+					CardFace->AddSlot().AutoHeight().Padding(1.0f, 4.0f, 1.0f, 0.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(Fix.Line)).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(Cream).AutoWrapText(true)
+					];
+				}
+				if (bCardWhy && CardColumn.IsValid() && !Fix.Button.IsEmpty())
+				{
+					CardColumn->AddSlot().AutoHeight().Padding(0.0f, 4.0f, 0.0f, 0.0f)[CardGoButton(Fix)];
+				}
+				if (bTimes && CardColumn.IsValid())
+				{
+					CardColumn->AddSlot().AutoHeight().Padding(0.0f, 4.0f, 0.0f, 0.0f)
+					[
+						CardTimesRow(false, Option.Action, [ChosenSize]() { return ChosenSize().Cost; }, [ChosenSize]() { return ChosenSize().bOk; }, RaisedHere, bBuilders)
+					];
+				}
+				// ---- (end release 2)
 			}
 			Raise.Figure = Recruits.Num() == 0 ? FString() : FString::Printf(TEXT("%d of %d can be raised now"), Open, Recruits.Num());
 			Raise.Empty = TEXT("No corps can be raised in this town.");
@@ -12302,9 +12479,27 @@ namespace
 
 			// (tc.UI.OnePanel: the town's BUILD board, where it has one, is a click from this board's head)
 			const bool bBuildToo = Info.bPlotsMine && ACampaignPlayerController::IsBoardsStyle();
+			// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
+			// At the board's head, while tanks or aircraft are locked for him everywhere, how this country gets them: a line
+			// each (at the SMALL screen size, the first only).
+			TArray<FString> Leads;
+			if (bCardWhy)
+			{
+				const FString Tanks = Controller->CardFamilyLine(false, Here);
+				const FString Aircraft = Controller->CardFamilyLine(true, Here);
+				if (!Tanks.IsEmpty())
+				{
+					Leads.Add(Tanks);
+				}
+				if (!Aircraft.IsEmpty() && (Leads.Num() == 0 || ACampaignPlayerController::GetScreenSize() != 2))
+				{
+					Leads.Add(Aircraft);
+				}
+			}
+			// ---- (end release 2)
 			LayOutBoardFrame(UnitBoardBox.ToSharedRef(), Tag, Town, TEXT("TROOPS"), Now, Raise,
 				TEXT("Click a card to raise that corps here. Point at a card for what it is, what it costs and what it needs."),
-				TEXT("BUILD"), bBuildToo ? 2 : INDEX_NONE);
+				TEXT("BUILD"), bBuildToo ? 2 : INDEX_NONE, Leads);
 		}
 
 		/** (tc.UI.Boards) One of the town card's pictures (Content/TownCard) cut to a card's well: filled, its edges trimmed, faded below Dim 1. The kit's sign where the picture is not there. */
@@ -12620,7 +12815,9 @@ namespace
 			}
 
 			// BUILD HERE: a card each, on the shelf it belongs to.
-			auto MakeCard = [this, &Look, Amber, OnBrass](const FBoardCard& Card) -> TSharedRef<SWidget>
+			// (release 2, tc.UI.CardWhy: where a locked card's GO button brought him here, the factory works' card is lit)
+			const bool bLitWorks = ACampaignPlayerController::IsCardWhyStyle() && Controller.IsValid() && Controller->GetCardWhyLit() == Board.Region && Board.Region != INDEX_NONE;
+			auto MakeCard = [this, &Look, Amber, OnBrass, bLitWorks](const FBoardCard& Card) -> TSharedRef<SWidget>
 			{
 				const bool bNot = Card.Shelf == TEXT("not");
 				const FLinearColor PriceInk = Card.bOk ? BrightBrass : Card.bPoor ? Amber : Faint;
@@ -12713,7 +12910,7 @@ namespace
 				const FString When = Card.When.IsEmpty() ? FString() : Card.When == TEXT("NOW") ? FString(Card.bOk ? TEXT("BUILD NOW") : TEXT("PAID FOR NOW"))
 					: Card.When.Contains(TEXT(" ")) ? FString::Printf(TEXT("YOURS IN\n%s"), *Card.When) : FString::Printf(TEXT("YOURS IN %s"), *Card.When);
 				const FString Tip = FString::Printf(TEXT("%s  ·  %s\n%s%s"), *Card.Name, *Card.Label, *Card.Tip, Card.Why.IsEmpty() ? TEXT("") : *FString::Printf(TEXT("\n%s"), *Card.Why));
-				return SNew(SBox).WidthOverride(CardWide)
+				const TSharedRef<SWidget> Made = SNew(SBox).WidthOverride(CardWide)
 					[
 						SNew(SButton).ButtonStyle(bNot ? &Look.Locked : &TownLook().Row).ContentPadding(FMargin(5.0f, 5.0f, 5.0f, 6.0f)).IsFocusable(false)
 						.ToolTipText(FText::FromString(Tip))
@@ -12789,6 +12986,17 @@ namespace
 							]
 						]
 					];
+				// ---- (release 2, tc.UI.CardWhy) The factory works a locked card's GO button sent him to, in a brass frame.
+				if (bLitWorks && Card.Key == TEXT("work:factory"))
+				{
+					return SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(BrightBrass).Padding(FMargin(2.0f))
+						.ToolTipText(FText::FromString(TEXT("This is the factory works the locked card asked for.")))
+						[
+							Made
+						];
+				}
+				// ---- (end release 2)
+				return Made;
 			};
 			FBoardShelf Money, Forces;
 			Money.Head = TEXT("MORE MONEY");
@@ -14429,6 +14637,25 @@ namespace
 			{
 				Terms += FString::Printf(TEXT("  \u00B7  then %s a month"), *Cash(Offer.Upkeep));
 			}
+			// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
+			// A corps that can be ordered has x1 x2 x3 under its card: its terms are then for all of them.
+			const bool bCardWhy = ACampaignPlayerController::IsCardWhyStyle() && Controller.IsValid();
+			const bool bTimes = bCardWhy && bCan && Offer.Key.StartsWith(TEXT("corps:"));
+			TAttribute<FText> TermsText(FText::FromString(Terms));
+			if (bTimes)
+			{
+				TermsText = TAttribute<FText>::CreateLambda([this, Key = Offer.Key, Cost = Offer.Cost, Months = Offer.Months, Upkeep = Offer.Upkeep]()
+				{
+					const int32 Times = CardTimes(true, Key);
+					FString Said = FString::Printf(TEXT("%s  \u00B7  %d month%s"), *Cash(Cost * Times), Months, Months == 1 ? TEXT("") : TEXT("s"));
+					if (Upkeep > 0)
+					{
+						Said += FString::Printf(TEXT("  \u00B7  then %s a month"), *Cash(Upkeep * Times));
+					}
+					return FText::FromString(Said);
+				});
+			}
+			// ---- (end release 2)
 			// (Seen at Brian's window, 18 November 2026: "Destroyer flotilla" beside "4 destroyers" read "Destroye:", its
 			// first word cut where the two had no room in the column. What is delivered stands beside the name only
 			// where the name's longest word and it have room together: 19 typed letters beside a picture, 26 without.
@@ -14459,7 +14686,7 @@ namespace
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
 				[
-					SNew(STextBlock).Text(FText::FromString(Terms)).Font(Font(TEXT("Bold"), 11)).ColorAndOpacity(bCan ? BrightBrass : Faint).AutoWrapText(true)
+					SNew(STextBlock).Text(TermsText).Font(Font(TEXT("Bold"), 11)).ColorAndOpacity(bCan ? BrightBrass : Faint).AutoWrapText(true)
 				];
 			// A long description of what is delivered goes on the line below instead of beside the name.
 			const FString Where = !bBeside && !Offer.Size.IsEmpty() ? Offer.Size.Left(1).ToUpper() + Offer.Size.Mid(1) + TEXT(". ") + Offer.Note : Offer.Note;
@@ -14470,7 +14697,22 @@ namespace
 					SNew(STextBlock).Text(FText::FromString(Where)).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Lines).AutoWrapText(true)
 				];
 			}
-			if (!bCan)
+			if (!bCan && bCardWhy)
+			{
+				// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
+				// What is missing, in one plain line in the card's ordinary type, and a GO button to the fix where there is one.
+				const FCardFix Fix = Controller->CardFixFor(Offer.Key, INDEX_NONE, Offer.Why, Offer.bPoor, Offer.Cost, -1);
+				Words->AddSlot().AutoHeight().Padding(0.0f, 3.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(Fix.Line)).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Cream).AutoWrapText(true)
+				];
+				if (!Fix.Button.IsEmpty())
+				{
+					Words->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 5.0f, 0.0f, 0.0f)[CardGoButton(Fix)];
+				}
+				// ---- (end release 2)
+			}
+			else if (!bCan)
 			{
 				Words->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
 				[
@@ -14514,6 +14756,36 @@ namespace
 						Face
 					];
 			}
+			if (bTimes)
+			{
+				// ---- (release 2, tc.UI.CardWhy) The card's press at the count picked under it, which the treasury reaches.
+				return SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(9.0f, 7.0f, 11.0f, 8.0f)).IsFocusable(false)
+						.ToolTipText(FText::FromString(Offer.Blurb))
+						.OnClicked_Lambda([this, Key = Offer.Key]()
+						{
+							if (Controller.IsValid())
+							{
+								Controller->OrderFromArsenalTimes(Key, CardTimes(true, Key));
+							}
+							return FReply::Handled();
+						})
+						[
+							Face
+						]
+					]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(9.0f, 4.0f, 0.0f, 0.0f)
+					[
+						SNew(SBox).WidthOverride(220.0f)
+						[
+							CardTimesRow(true, Offer.Key, [Cost = Offer.Cost]() { return Cost; }, []() { return true; }, -1,
+								Controller->GetSession() && Controller->GetSession()->GetView().bBuildersSoldiers)
+						]
+					];
+				// ---- (end release 2)
+			}
 			return SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(9.0f, 7.0f, 11.0f, 8.0f)).IsFocusable(false)
 				.ToolTipText(FText::FromString(Offer.Blurb))
 				.OnClicked_Lambda([this, Key = Offer.Key]()
@@ -14533,6 +14805,24 @@ namespace
 		void LayOutArsenal(const FArsenal& Stock)
 		{
 			ArsenalColumns->ClearChildren();
+			// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
+			// Each card's x1 x2 x3 begins at one; the head says how this country gets tanks and aircraft while they are locked.
+			ArsenalCount.Reset();
+			ArsenalLead.Reset();
+			if (ACampaignPlayerController::IsCardWhyStyle() && Controller.IsValid())
+			{
+				TArray<FString> Leads;
+				for (int32 Family = 0; Family < 2; ++Family)
+				{
+					const FString Lead = Controller->CardFamilyLine(Family == 1, INDEX_NONE);
+					if (!Lead.IsEmpty())
+					{
+						Leads.Add(Lead);
+					}
+				}
+				ArsenalLead = FString::Join(Leads, TEXT("\n"));
+			}
+			// ---- (end release 2)
 			bool bOrderAimed = false;
 			const TCHAR* Groups[][2] = { { TEXT("army"), TEXT("THE ARMY") }, { TEXT("air"), TEXT("THE AIR FORCE") }, { TEXT("navy"), TEXT("THE NAVY") }, { TEXT("works"), TEXT("WORKS") } };
 			for (int32 Column = 0; Column < 4; ++Column)
@@ -24688,6 +24978,12 @@ namespace
 		TArray<FBigCardTarget> BigCardTargets;
 		// (Release 2, unitcards.ts 'Build your own corps') The size picked with - and + on each RAISE HERE card, by arm, until changed.
 		TMap<FString, int32> BoardDivs;
+		// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
+		TMap<FString, int32> BoardCount; // x1 x2 x3 on the town's TROOPS board, by arm: at most one card's, back to one as the board is laid out again
+		TMap<FString, int32> ArsenalCount; // and on the arsenal, by its key
+		float BoardLeadHigh = 0.0f; // the height the board's head lines take from its shelves
+		FString ArsenalLead; // the arsenal's head lines: how this country gets tanks and aircraft while they are locked everywhere
+		// ---- (end release 2)
 		int32 BigCardCorps = INDEX_NONE, BigCardPart = INDEX_NONE, BigCardRevision = -1;
 		TWeakPtr<SWidget> TrayPiece; // the army's tray: the bigger card stands on its top edge
 		FSlateBrush BigCardBrush; // the bigger card's backing: leather that lets nothing through

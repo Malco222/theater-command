@@ -2004,6 +2004,11 @@ struct FArsenalOffer
 	int32 Upkeep = 0; // each month once delivered
 	int32 Months = 0;
 	bool bPoor = false; // money is the only thing in the way
+	// (Release 2, tc.UI.CardWhy) Where it would form, be stationed, laid down or built (the rules' 'at', sent all along):
+	// for a corps the province the rules would raise it in, the one in mind where it will do, else the capital, else the
+	// home province with the most industry; INDEX_NONE where there is nowhere. Only the switch's cards use it.
+	int32 At = INDEX_NONE;
+	FString Where; // that province's name
 };
 
 /** Everything the player's nation can order, with one province in mind. */
@@ -2440,6 +2445,7 @@ struct FProvinceInfo
 	TArray<FString> PlacesLines;
 	FString TownKind; // capital, city, town or village
 	int32 YieldTotal = -1; // (release 2, the town card's tiles) what the province pays a month in all; -1 where the rules give none
+	int32 Industry = -1; // (release 2, tc.UI.CardWhy) its factories now, as the rules count them ('industry'); -1 where none was sent
 };
 
 /**
