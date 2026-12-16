@@ -16,7 +16,7 @@ import { monthlyDiplomacy } from '../src/campaign/diplomacy';
 import { CLASSES } from '../src/campaign/navy';
 import {
   PARLEY, parleyAccept, parleyAsk, parleyCard, parleyFoes, parleyGround, parleyLand, parleyMonth, parleyMonths, parleyOffer, parleyOn, parleyRead,
-  parleySea, parleySet, parleySigns, parleyView, setParley, truceBars, truceLeft,
+  parleyOld, parleySea, parleySet, parleySigns, parleyView, setParley, truceBars, truceLeft,
 } from '../src/campaign/parley';
 import { ROUSED, rousedAt, setRoused } from '../src/campaign/roused';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -53,6 +53,18 @@ function cut(g: Game, nat: string, share: number): void {
 }
 /** Every corps of a country at so much of its strength. */
 const worn = (g: Game, nat: string, str: number): void => { for (const c of g.corps) if (c.nat === nat && !c.dead) c.str = str; };
+/** Five of the eight cities worth holding that China still has on the first day, its capital apart. */
+const INLAND = ['Changsha', 'Kweilin', 'Foochow', 'Sian', 'Kunming'];
+/**
+ * China losing the war the player fights: the rule has read the war once (so what Japan held in China before the
+ * campaign's first month stays out of the count), China's armies are worn down, and five inland cities have fallen
+ * to Japan since.
+ */
+function chinaLosing(g: Game): void {
+  parleyMonth(g);
+  worn(g, 'CHN', 0.3);
+  take(g, INLAND, 'JAP');
+}
 const said = (g: Game, re: RegExp): number => g.headlines.filter((h) => re.test(h.text)).length;
 const news = (g: Game, from: number): string[] => g.headlines.slice(from).map((h) => h.text);
 /** No word of the rule's own book-keeping in what a player is given to read. */
@@ -169,19 +181,35 @@ describe('the three conditions, read from the map', () => {
   it('ground: what it owned that your side holds, less what you owned that its side holds', () => {
     const g = loadGame(japan)!;
     // (Japan's hold on China on the first day: Peiping, Nanking, Shanghai and the rest.)
-    const china = parleyGround(g, 'JAP', 'CHN');
-    expect(china.lost).toBe(g.regions.filter((r) => r.owner === 'CHN' && r.ctrl === 'JAP').reduce((n, r) => n + r.vp, 0));
-    expect(china.taken).toBe(0);
-    expect(china.met).toBe(true);
-    expect(parleyGround(g, 'JAP', 'USA')).toEqual({ lost: 0, taken: 0, met: false });
+    const held = g.regions.filter((r) => r.owner === 'CHN' && r.ctrl === 'JAP').reduce((n, r) => n + r.vp, 0);
+    expect(held).toBe(20);
+    // That war is older than the campaign, and what Japan held before the first month is no ground China has lost in
+    // the war the player fights: until the rule has read the war once nothing counts, and then only what falls after.
+    expect(parleyOld(g, 'JAP', 'CHN')).toBe(true);
+    expect(parleyGround(g, 'JAP', 'CHN')).toEqual({ lost: held, taken: 0, before: held, met: false });
+    parleyMonth(g);
+    expect(g.flags['parley:base:JAP:CHN']).toBe(held);
+    expect(parleyGround(g, 'JAP', 'CHN')).toEqual({ lost: held, taken: 0, before: held, met: false });
+    take(g, INLAND.slice(0, 4), 'JAP');
+    expect(parleyGround(g, 'JAP', 'CHN')).toEqual({ lost: held + 4, taken: 0, before: held, met: false });
+    take(g, INLAND.slice(4), 'JAP');
+    expect(parleyGround(g, 'JAP', 'CHN')).toEqual({ lost: held + 5, taken: 0, before: held, met: true });
+    // The first reading is kept: a later month does not move it.
+    opening(g, 3);
+    expect(g.flags['parley:base:JAP:CHN']).toBe(held);
+    // A war declared in the campaign starts from nothing.
+    expect(parleyGround(g, 'JAP', 'USA')).toEqual({ lost: 0, taken: 0, before: 0, met: false });
     declareWar(g, 'JAP', 'USA');
+    expect(parleyOld(g, 'JAP', 'USA')).toBe(false);
     take(g, ['Guam', 'Wake'], 'JAP');
-    expect(parleyGround(g, 'JAP', 'USA')).toEqual({ lost: 2, taken: 0, met: false });
+    expect(parleyGround(g, 'JAP', 'USA')).toEqual({ lost: 2, taken: 0, before: 0, met: false });
     take(g, ['Manila', 'Lingayen', 'Bataan'], 'JAP');
-    expect(parleyGround(g, 'JAP', 'USA')).toEqual({ lost: 7, taken: 0, met: true });
+    expect(parleyGround(g, 'JAP', 'USA')).toEqual({ lost: 7, taken: 0, before: 0, met: true });
     // What America takes of Japan's counts against it.
     take(g, ['Saipan', 'Truk', 'Palau'], 'USA');
-    expect(parleyGround(g, 'JAP', 'USA')).toEqual({ lost: 7, taken: 3, met: false });
+    expect(parleyGround(g, 'JAP', 'USA')).toEqual({ lost: 7, taken: 3, before: 0, met: false });
+    opening(g);
+    expect(g.flags['parley:base:JAP:USA']).toBeUndefined();
     expect(PARLEY.lead).toBe(5);
   });
 });
@@ -363,6 +391,12 @@ describe('Japan holds the Pacific: peace for the asking', () => {
 describe('China, at a land front', () => {
   it('a China that fields as much as Japan at the front does not sign, however long', () => {
     const g = loadGame(japan)!;
+    // (On the first day neither holds: its armies stand, and it has lost nothing in the war the player fights.)
+    expect(parleyRead(g, 'JAP', 'CHN')).toEqual({ sea: true, land: false, ground: false, all: false });
+    expect(parleyAsk(g, 'CHN')).toEqual({ ok: false, said: 'China will not talk yet: it can still come at you by land and it has not lost more ground to you since this campaign began than it has taken from you (what you held on the first day is not counted). All three must hold together for 6 months running: 0 of 6 months so far.' });
+    // Five inland cities fall, and its armies stand all the same.
+    parleyMonth(g);
+    take(g, INLAND, 'JAP');
     expect(parleyRead(g, 'JAP', 'CHN')).toEqual({ sea: true, land: false, ground: true, all: false });
     opening(g, 12);
     expect(parleyMonths(g, 'CHN')).toBe(0);
@@ -372,9 +406,21 @@ describe('China, at a land front', () => {
     expect(atWar(g, 'JAP', 'CHN')).toBe(true);
   });
 
-  it('under the line by land for six months, having lost more than it has taken, China signs: Japan keeps what it holds', () => {
+  it('a China worn down at the front that has lost no ground since the campaign began does not sign, however long', () => {
     const g = loadGame(japan)!;
     worn(g, 'CHN', 0.3);
+    expect(parleyRead(g, 'JAP', 'CHN')).toEqual({ sea: true, land: true, ground: false, all: false });
+    opening(g, 12);
+    expect(parleyMonths(g, 'CHN')).toBe(0);
+    expect(parleyOffer(g, 'CHN')).toBe(false);
+    expect(parleyAsk(g, 'CHN')).toEqual({ ok: false, said: 'China will not talk yet: it has not lost more ground to you since this campaign began than it has taken from you (what you held on the first day is not counted). All three must hold together for 6 months running: 0 of 6 months so far.' });
+    expect(parleyCard(g, 'CHN')!.rows[2]).toEqual({ text: 'It has lost more ground to you since this campaign began than it has taken from you', met: false });
+    for (const l of parleyCard(g, 'CHN')!.lines) plainWords(l);
+  });
+
+  it('under the line by land for six months, having lost more than it has taken, China signs: Japan keeps what it holds', () => {
+    const g = loadGame(japan)!;
+    chinaLosing(g);
     const held = g.regions.filter((r) => r.owner === 'CHN' && r.ctrl === 'JAP');
     expect(held.length).toBeGreaterThan(8);
     opening(g, 5);
@@ -389,8 +435,8 @@ describe('China, at a land front', () => {
     for (const r of held) expect(r, r.name).toMatchObject({ owner: 'JAP', ctrl: 'JAP' });
     expect(g.byName['Chungking']).toMatchObject({ owner: 'CHN', ctrl: 'CHN' });
     expect(news(g, h1)).toEqual([
-      'Japan makes peace with China and keeps Nanking, Shanghai, Canton and 36 more.',
-      'China makes peace with Japan and gives up Nanking, Shanghai, Canton and 36 more.',
+      'Japan makes peace with China and keeps Nanking, Shanghai, Canton and 41 more.',
+      'China makes peace with Japan and gives up Nanking, Shanghai, Canton and 41 more.',
       'Manchukuo and China are at peace too: Japan has made its peace.',
     ]);
     // Nobody of the one stands on the other's ground.
@@ -407,7 +453,7 @@ describe('China, at a land front', () => {
 
   it('a country\'s own capital is handed back: no rule moves a seat of government', () => {
     const g = loadGame(japan)!;
-    worn(g, 'CHN', 0.3);
+    chinaLosing(g);
     const seat = g.byName['Chungking'];
     // (Held by hand, with the country still standing: a state no war here reaches while China lives, and the rule's answer to it.)
     for (const c of [...seat.units, ...(seat.garr ?? [])]) removeCorps(g, c);
@@ -426,17 +472,17 @@ describe('China, at a land front', () => {
 });
 
 describe('the offer', () => {
-  /** China worn down at the front, and six months counted: its offer stands. */
+  /** China worn down at the front with five inland cities lost, and six months counted: its offer stands. */
   function offered(): Game {
     const g = loadGame(japan)!;
-    worn(g, 'CHN', 0.3);
+    chinaLosing(g);
     opening(g, 6);
     return g;
   }
 
   it('a country that will sign offers peace that month, once, with a headline, and the offer stands while all three hold', () => {
     const g = loadGame(japan)!;
-    worn(g, 'CHN', 0.3);
+    chinaLosing(g);
     opening(g, 5);
     expect(parleyOffer(g, 'CHN')).toBe(false);
     expect(said(g, /offers you peace/)).toBe(0);
@@ -459,7 +505,7 @@ describe('the offer', () => {
   it('ACCEPT makes the peace', () => {
     const g = offered();
     const a = parleyAccept(g, 'CHN');
-    expect(a).toEqual({ ok: true, said: 'Japan makes peace with China and keeps Nanking, Shanghai, Canton and 36 more.' });
+    expect(a).toEqual({ ok: true, said: 'Japan makes peace with China and keeps Nanking, Shanghai, Canton and 41 more.' });
     expect(atWar(g, 'JAP', 'CHN')).toBe(false);
     expect(parleyOffer(g, 'CHN')).toBe(false);
     expect(truceLeft(g, 'JAP', 'CHN')).toBe(24);
@@ -524,7 +570,7 @@ describe('a seated America against a computer\'s Japan', () => {
     const g = islandsTaken();
     expect(parleyFoes(g)).toEqual(['JAP']);
     expect(parleyRead(g, 'USA', 'JAP')).toEqual({ sea: true, land: true, ground: true, all: true });
-    expect(parleyGround(g, 'USA', 'JAP')).toEqual({ lost: 5, taken: 0, met: true });
+    expect(parleyGround(g, 'USA', 'JAP')).toEqual({ lost: 5, taken: 0, before: 0, met: true });
     opening(g, 5);
     expect(parleyAsk(g, 'JAP').said).toBe('Japan will not talk yet. It cannot come at you and it has lost more than it has taken, but that has held for 5 of 6 months only.');
     opening(g);
@@ -551,7 +597,7 @@ describe('a seated America against a computer\'s Japan', () => {
   it('a Japan that holds American ground worth as much as the islands lost does not sign', () => {
     const g = islandsTaken();
     for (const name of ['Manila', 'Lingayen', 'Bataan']) { const r = g.byName[name]; for (const c of [...r.units, ...(r.garr ?? [])]) removeCorps(g, c); capture(g, r, 'JAP'); }
-    expect(parleyGround(g, 'USA', 'JAP')).toEqual({ lost: 5, taken: 5, met: false });
+    expect(parleyGround(g, 'USA', 'JAP')).toEqual({ lost: 5, taken: 5, before: 0, met: false });
     opening(g, 8);
     expect(parleyMonths(g, 'JAP')).toBe(0);
     expect(parleyAsk(g, 'JAP').said).toContain('it has not lost more ground to you than it has taken from you');
@@ -590,8 +636,13 @@ describe('a seated America against a computer\'s Japan', () => {
 
 describe('a save keeps it', () => {
   it('the months counted, an offer that stands, and a truce, and the card reads the same after a load', () => {
-    const g = pacificWon();
-    worn(g, 'CHN', 0.3);
+    // (China first: the rule's first reading of that older war counts no month of anybody's.)
+    const g = loadGame(japan)!;
+    chinaLosing(g);
+    declareWar(g, 'JAP', 'USA');
+    declareWar(g, 'JAP', 'UK');
+    cut(g, 'USA', 0.3);
+    take(g, PACIFIC, 'JAP');
     opening(g, 4);
     const mid = loadGame(saveGame(g))!;
     expect(parleyMonths(mid, 'USA')).toBe(4);

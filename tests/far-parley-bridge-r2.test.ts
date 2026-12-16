@@ -41,6 +41,19 @@ function seated(nat: string | null): Game {
 }
 const opening = (g: Game, n = 1): void => { for (let i = 0; i < n; i++) { g.turn++; parleyMonth(g); } };
 const worn = (g: Game, nat: string, str: number): void => { for (const c of g.corps) if (c.nat === nat && !c.dead) c.str = str; };
+/**
+ * China losing the war the player fights: the rule has read the war once (what Japan held in China before the
+ * campaign's first month stays out of the count), its armies are worn down, and five inland cities have fallen since.
+ */
+function chinaLosing(g: Game): void {
+  parleyMonth(g);
+  worn(g, 'CHN', 0.3);
+  for (const name of ['Changsha', 'Kweilin', 'Foochow', 'Sian', 'Kunming']) {
+    const r = g.byName[name];
+    for (const c of [...r.units, ...(r.garr ?? [])]) if (c.nat !== 'JAP') removeCorps(g, c);
+    capture(g, r, 'JAP');
+  }
+}
 const now = (): Game => loadGame(TC.save().text)!;
 /** No word of the rule's own book-keeping in what a player is given to read. */
 const plainWords = (text: string): void => { expect(text, text).not.toMatch(/\bVP\b|victory point|parley|roused|\bflag|\b(USA|JAP|CHN|MAN|SOV)\b|undefined|NaN|\{|\}/); };
@@ -100,7 +113,8 @@ describe('the foreign office and the room', () => {
     expect(china.parley).toEqual(d.parley!.cards[0]);
     expect(china.parley).toMatchObject({
       nat: 'CHN', name: 'China', label: 'China signs a peace when all three have held for 6 months running',
-      rows: [{ text: 'It cannot come at you by sea', met: true }, { text: 'It cannot come at you by land', met: false }, { text: 'It has lost more ground to you than it has taken from you', met: true }],
+      // (Japan's war in China is older than the campaign: what it held on the first day is no ground lost in it.)
+      rows: [{ text: 'It cannot come at you by sea', met: true }, { text: 'It cannot come at you by land', met: false }, { text: 'It has lost more ground to you since this campaign began than it has taken from you', met: false }],
       n: 0, of: 6, months: '0 of 6 months', then: 'China will not talk yet.', signs: false, offer: false,
     });
     expect(china.note).toBe('At war with Japan and Manchukuo. China will not talk peace yet (0 of 6 months)');
@@ -123,11 +137,11 @@ describe('the foreign office and the room', () => {
       'China signs a peace when all three have held for 6 months running:',
       'It cannot come at you by sea: Yes.',
       'It cannot come at you by land: Not yet.',
-      'It has lost more ground to you than it has taken from you: Yes.',
+      'It has lost more ground to you since this campaign began than it has taken from you: Not yet.',
       '0 of 6 months.',
       'China will not talk yet.',
     ]);
-    expect(row.tones).toEqual(['muted', 'green', 'muted', 'green', '', '']);
+    expect(row.tones).toEqual(['muted', 'green', 'muted', 'muted', '', '']);
     expect(row.buttons).toEqual([{ label: 'ASK FOR PEACE', act: 'parley:ask:CHN', ok: true, tip: 'Ask China for peace. It answers at once, and asking costs nothing.' }]);
     for (const w of pageWords(p)) plainWords(w);
     // No chip while nobody offers.
@@ -139,7 +153,7 @@ describe('the foreign office and the room', () => {
     TC.act('parleyrule:on');
     const before = TC.save().text;
     const a = TC.act('parley:ask:CHN');
-    expect(a).toMatchObject({ ok: false, open: '', note: 'China will not talk yet: it can still come at you by land. All three must hold together for 6 months running: 0 of 6 months so far.' });
+    expect(a).toMatchObject({ ok: false, open: '', note: 'China will not talk yet: it can still come at you by land and it has not lost more ground to you since this campaign began than it has taken from you (what you held on the first day is not counted). All three must hold together for 6 months running: 0 of 6 months so far.' });
     expect(TC.save().text).toBe(before);
     expect(TC.act('parley:ask:GER')).toMatchObject({ ok: false, note: 'There is nobody there to ask for peace.' });
     expect(TC.act('parley:accept:CHN')).toMatchObject({ ok: false, note: 'China has made you no offer of peace.' });
@@ -150,7 +164,7 @@ describe('the foreign office and the room', () => {
   it('an offer: the chip, the head of the foreign office, ACCEPT on the page; accepted, the room shows the truce', () => {
     const g = loadGame(japan)!;
     setParley(g, true);
-    worn(g, 'CHN', 0.3);
+    chinaLosing(g);
     opening(g, 6);
     expect(parleyOffer(g, 'CHN')).toBe(true);
     TC.load(saveGame(g));
@@ -164,12 +178,12 @@ describe('the foreign office and the room', () => {
     expect(p.headline).toBe('China has offered you peace. The offer stands while all three hold.');
     const row = p.sections[0].rows[0];
     expect(row.meter).toBe(1);
-    expect(row.lines.slice(4)).toEqual(['6 of 6 months.', 'China has offered you peace. The offer stands while all three hold.', 'Each side keeps the ground it holds.', 'You would keep Nanking, Shanghai, Canton and 36 more.']);
+    expect(row.lines.slice(4)).toEqual(['6 of 6 months.', 'China has offered you peace. The offer stands while all three hold.', 'Each side keeps the ground it holds.', 'You would keep Nanking, Shanghai, Canton and 41 more.']);
     expect(row.tones).toEqual(['muted', 'green', 'green', 'green', '', 'amber', 'muted', 'muted']);
     expect(row.buttons).toEqual([{ label: 'ACCEPT', act: 'parley:accept:CHN', ok: true, tip: 'Accept China\'s offer. Peace is made at once: each side keeps the ground it holds, and a truce of 24 months follows.', danger: true }]);
     for (const w of pageWords(p)) plainWords(w);
     const a = TC.act('parley:accept:CHN');
-    expect(a).toMatchObject({ ok: true, open: '', note: 'Japan makes peace with China and keeps Nanking, Shanghai, Canton and 36 more.' });
+    expect(a).toMatchObject({ ok: true, open: '', note: 'Japan makes peace with China and keeps Nanking, Shanghai, Canton and 41 more.' });
     const after = now();
     expect(atWar(after, 'JAP', 'CHN')).toBe(false);
     expect(truceLeft(after, 'JAP', 'CHN')).toBe(24);
@@ -226,7 +240,7 @@ describe('the foreign office and the room', () => {
   it('outside his own month every button is shut and the page says why', () => {
     const g = loadGame(japan)!;
     setParley(g, true);
-    worn(g, 'CHN', 0.3);
+    chinaLosing(g);
     opening(g, 6);
     // (The eve of war, when no order is given: a save taken in another country's month is played on to his own by the load.)
     g.flags.eve = 1;

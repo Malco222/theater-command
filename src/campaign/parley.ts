@@ -47,7 +47,7 @@ export function setParley(g: Game, on: boolean): boolean {
   if (on) g.flags.parley = 1;
   else {
     delete g.flags.parley;
-    for (const k of Object.keys(g.flags)) if (k.startsWith('parley:n:') || k.startsWith('parley:offer:')) delete g.flags[k];
+    for (const k of Object.keys(g.flags)) if (k.startsWith('parley:n:') || k.startsWith('parley:offer:') || k.startsWith('parley:base:')) delete g.flags[k];
   }
   return parleySet(g);
 }
@@ -154,11 +154,30 @@ export function parleyLand(g: Game, x: string, y: string): { touch: boolean; his
   return { touch, his, yours, met: !touch || his <= PARLEY.land * yours };
 }
 
+const bKey = (x: string, y: string): string => `parley:base:${x}:${y}`;
+
+/**
+ * What stood between the two before their war was this campaign's to count. A war declared in the campaign (game.ts
+ * declareWar notes its month) starts from nothing. A war older than the campaign, as Japan's in China is on the first
+ * day, starts from the lead as the rule first read it (parleyMonth keeps it): the ground Japan held in China before the
+ * first month is no ground China has lost in the war the player fights, and without this China's condition would be
+ * met before a shot is fired (the helper's finding, 15 December 2026). Until the rule has read such a war once,
+ * nothing counts.
+ */
+function groundBefore(g: Game, x: string, y: string, lead: number): number {
+  if (!parleyOld(g, x, y)) return 0;
+  return g.flags[bKey(x, y)] ?? lead;
+}
+/** True where the war between the two is older than the campaign: nobody declared it in a month of this one. */
+export const parleyOld = (g: Game, x: string, y: string): boolean =>
+  g.flags[`war:${x}:${y}`] === undefined && g.flags[`war:${y}:${x}`] === undefined;
+
 /**
  * Ground: the worth of the ground y owned that x's side holds ('lost'), and of the ground x owned that y's side
- * holds ('taken'). Met where lost less taken is at least 'lead'.
+ * holds ('taken'), and what of that lead stood before the war was this campaign's ('before', groundBefore). Met where
+ * lost less taken, less what stood before, is at least 'lead'.
  */
-export function parleyGround(g: Game, x: string, y: string): { lost: number; taken: number; met: boolean } {
+export function parleyGround(g: Game, x: string, y: string): { lost: number; taken: number; before: number; met: boolean } {
   const sx = side(g, x, y), sy = side(g, y, x);
   let lost = 0, taken = 0;
   for (const r of g.regions) {
@@ -166,7 +185,8 @@ export function parleyGround(g: Game, x: string, y: string): { lost: number; tak
     if (r.owner === y && sx.has(r.ctrl)) lost += r.vp;
     else if (r.owner === x && sy.has(r.ctrl)) taken += r.vp;
   }
-  return { lost, taken, met: lost - taken >= PARLEY.lead };
+  const before = groundBefore(g, x, y, lost - taken);
+  return { lost, taken, before, met: lost - taken - before >= PARLEY.lead };
 }
 
 /** The three conditions as they stand now, of country y against country x. */
@@ -248,12 +268,17 @@ export function parleyMonth(g: Game): void {
   const foes = me ? parleyFoes(g) : [];
   // The count of a war that is over, or no longer the player's, is struck.
   for (const k of Object.keys(g.flags)) {
-    if (!k.startsWith('parley:n:') && !k.startsWith('parley:offer:')) continue;
+    if (!k.startsWith('parley:n:') && !k.startsWith('parley:offer:') && !k.startsWith('parley:base:')) continue;
     const [, , x, y] = k.split(':');
     if (!me || x !== me.id || !foes.includes(y)) delete g.flags[k];
   }
   if (!me) return;
   for (const y of foes) {
+    // (A war older than the campaign: the lead as it stands at the rule's first reading is what stood before.)
+    if (g.flags[bKey(me.id, y)] === undefined && parleyOld(g, me.id, y)) {
+      const was = parleyGround(g, me.id, y);
+      g.flags[bKey(me.id, y)] = was.lost - was.taken;
+    }
     const read = parleyRead(g, me.id, y);
     if (read.all) g.flags[nKey(me.id, y)] = (g.flags[nKey(me.id, y)] ?? 0) + 1;
     else delete g.flags[nKey(me.id, y)];
@@ -362,7 +387,7 @@ export interface ParleyAnswer { ok: boolean; said: string }
 function refusal(g: Game, x: string, y: string): string {
   const S = PARLEY.says, read = parleyRead(g, x, y), n = parleyMonths(g, y);
   const count = fill(S.count, { n: Math.min(n, PARLEY.months), months: PARLEY.months });
-  const why = [...(read.sea ? [] : [S.whySea]), ...(read.land ? [] : [S.whyLand]), ...(read.ground ? [] : [S.whyGround])];
+  const why = [...(read.sea ? [] : [S.whySea]), ...(read.land ? [] : [S.whyLand]), ...(read.ground ? [] : [parleyOld(g, x, y) ? S.whyGroundOld : S.whyGround])];
   if (!why.length) return fill(S.refuseMonths, { Name: nameOf(g, y, true), count });
   return fill(S.refuse, { Name: nameOf(g, y, true), why: why.length > 1 ? `${why.slice(0, -1).join(', ')} and ${why[why.length - 1]}` : why[0], months: PARLEY.months, count });
 }
@@ -478,7 +503,7 @@ export function parleyCard(g: Game, y: string): ParleyCard | null {
   const moved = changes(g, me.id, y), cx = camp(g, me.id);
   const mine = moved.filter((m) => cx.includes(m.to)).map((m) => m.r), his = moved.filter((m) => !cx.includes(m.to)).map((m) => m.r);
   const terms = [S.terms, ...(mine.length ? [fill(S.termsKeep, { places: places(mine) })] : []), ...(his.length ? [fill(S.termsGive, { Name, places: places(his) })] : [])];
-  const rows: ParleyRow[] = [{ text: S.sea, met: read.sea }, { text: S.land, met: read.land }, { text: S.ground, met: read.ground }];
+  const rows: ParleyRow[] = [{ text: S.sea, met: read.sea }, { text: S.land, met: read.land }, { text: parleyOld(g, me.id, y) ? S.groundOld : S.ground, met: read.ground }];
   const months = fill(S.count, { n, months: PARLEY.months });
   const label = fill(S.label, { Name, months: PARLEY.months });
   const then = fill(signs ? S.willSign : S.wontTalk, { Name });
