@@ -298,7 +298,7 @@ def speak(v, text, lang):
             given = given.replace(a_, b_)
         base = int(hashlib.md5(text.encode()).hexdigest()[:6], 16)
         best = None
-        for go in range(4):
+        for go in range(getattr(speak, "skip", 0), max(GOES, getattr(speak, "skip", 0) + 1)):
             g = gen_config(p, sr, said, silence_scale=1.0)
             g.extra = {"seed": str(base + go), "temperature": str(v.get("temp", 0.7))}
             a = pocket().generate(given, g)
@@ -327,6 +327,7 @@ def gen_config(p, sr, said, silence_scale=1.0, num_steps=None):
 
 
 _pocket = None
+GOES = 4  # Pocket's goes at a line (--goes N; with --redo-under X, a take heard below X gets the goes beyond the first four)
 
 
 def pocket():
@@ -396,8 +397,14 @@ def recipe(v, text, kind):
 
 
 def main():
+    global GOES
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
     force = "--force" in sys.argv
+    if "--goes" in sys.argv:
+        GOES = int(sys.argv[sys.argv.index("--goes") + 1])
+    # a short line now and then comes out garbled ("Seven chutes!" heard as "I've been shot!"): those Whisper heard
+    # below X are made again with more goes, and the new take kept only where it is heard better
+    under = float(sys.argv[sys.argv.index("--redo-under") + 1]) if "--redo-under" in sys.argv else None
     packs, problems = book.gather()
     if problems:
         for p in problems:
@@ -417,12 +424,22 @@ def main():
             kind = "vhf" if r["seat"].startswith("f") and r["seat"][1:].isdigit() else "intercom"
             h = recipe(v, r["text"], kind)
             out = os.path.join(book.SOUNDS, r["take"] + ".wav")
-            if not force and made.get(r["take"]) == h and os.path.exists(out):
+            redo = under is not None and heard.get(r["take"], 1.0) < under
+            if not force and not redo and made.get(r["take"]) == h and os.path.exists(out):
                 continue
             key = (json.dumps(v, sort_keys=True), r["text"])
             if key not in cache:
                 speak.last_score = None
+                if redo and v["tts"] == "pocket":
+                    # (the first four goes are the ones already heard: skip them, try the rest)
+                    speak.skip = 4
                 cache[key] = speak(v, r["text"], p["lang"])
+                speak.skip = 0
+                if redo and speak.last_score is not None and speak.last_score <= heard.get(r["take"], 0.0):
+                    print(f"  {r['take']}: no better than {heard[r['take']]} in {GOES - 4} more goes, kept", flush=True)
+                    made[r["take"]] = h
+                    del cache[key]
+                    continue
                 if speak.last_score is not None:
                     heard[r["take"]] = round(speak.last_score, 3)
             s, sr = cache[key]
