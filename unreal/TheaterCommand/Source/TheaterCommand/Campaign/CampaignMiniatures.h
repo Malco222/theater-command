@@ -341,6 +341,14 @@ struct FMiniatureMesh
 	 */
 	static FLinearColor UniformColour(const FString& Tag);
 	static FLinearColor VehicleColour(const FString& Tag);
+	/**
+	 * (Release 2, tc.UI.BattlePortraits: Campaign/CampaignBattlePortraits.cpp) A nation's rifleman as the figures dress
+	 * him (CampaignSoldiers.cpp's kit, the art director's table): the head he wears, "pot", "stahl", "brodie", "soviet",
+	 * "adrian", "round", "eastern", "cap", "dome", "peaked", "sun" or "fieldcap"; and, into OutPaints where given, the
+	 * seven colours of his tunic, trousers, boots, lower legs, straps, helmet and pack, in that order (the soldier files'
+	 * first seven paints). Nothing is built.
+	 */
+	static FString FigureKit(const FString& Tag, TArray<FLinearColor>* OutPaints = nullptr);
 
 	// ---- The bare makings, for the files that build models.
 	int32 Add(const FVector& Position, const FVector& Normal, const FColor& Colour);

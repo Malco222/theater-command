@@ -2122,7 +2122,10 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 		// battle's own clock is waited on, and the table only once the battle is handed back.)
 		const float Settle = bMonth ? 2.5f : bAir ? AirSettle : bLand ? LandSettle : 1.1f;
 		const bool bBusy = Player.IsBusyForSteps() && (!bAir || bAirHandBack) && (!bLand || bLandHandBack);
-		if (Clock < Settle || (bBusy && Clock < (bMonth ? 120.0f : 20.0f)) || (!AirWait.IsEmpty() && Clock < AirWaitMost() && AirWaiting())
+		// (release 2, tc.UI.BattlePortraits: a foot soldier's card waits for the battle's man, read aside, to stand in it)
+		const bool bMenComing = !bAir && !bLand && Player.GetMap() && Player.GetMap()->AreBattlePortraitsComing();
+		if (Clock < Settle || (bBusy && Clock < (bMonth ? 120.0f : 20.0f)) || (bMenComing && Clock < 20.0f)
+			|| (!AirWait.IsEmpty() && Clock < AirWaitMost() && AirWaiting())
 			|| (!LandWait.IsEmpty() && Clock < 900.0f && LandWaiting()))
 		{
 			if (bMonth && Clock > 1.0f)
