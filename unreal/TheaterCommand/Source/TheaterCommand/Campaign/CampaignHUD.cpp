@@ -9,6 +9,7 @@
 #include "Campaign/EdgeNewsLayer.h" // (Release 2, news at the map's edge: merge by hand)
 #include "Campaign/EdgeSeals.h" // (Release 2, the seal signs read as the screen is built: merge by hand)
 #include "Campaign/EnemyMoves.h" // (Release 2, the enemy's month near you: the corner pings)
+#include "Campaign/TownStanding.h" // (release 2, tc.Map.TownStanding: the towns' standing tags)
 #include "Battle/LandBattle.h"
 #include "Battle/LandLive.h"
 #include "EngineUtils.h"
@@ -4405,6 +4406,129 @@ namespace
 				Flag.Min /= Scale;
 				Flag.Max /= Scale;
 			}
+			// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+			// A town's standing tag: a small stamped plate of metal hung by its cord from the left end of the town's name
+			// plate, like an inventory tag on a crate. The numeral is struck in the typewriter's bold, as a stamp would strike
+			// it; the metal says the town's size (iron a village, steel a town, the kit's brass a city, its bright brass for
+			// gilt on the capital, whose cord is red); along the foot a notch is cut for each factory, an outline only where
+			// the player knows it is out of use, and past six a small cross. The numeral is green with a small mark over the
+			// tag in the month the standing rose, and red in the month it fell. Its size in the frame's units grows as the
+			// frame shrinks, from 11 to 16, so that it is never under about nine of the window's pixels high (SMALL included).
+			const bool bStandingTags = ACampaignPlayerController::IsTownStandingStyle();
+			const float StandingSize = FMath::Clamp(9.7f / Scale, 11.0f, 16.0f);
+			const double StandingUnit = StandingSize / 11.0f;
+			const FSlateFontInfo StandingFont = Typed(StandingSize, true);
+			const FVector2D StandingDigit = bStandingTags ? FVector2D(Measure->Measure(TEXT("8"), StandingFont)) : FVector2D::ZeroVector;
+			static const FSlateColorBrush StandingSolid(FLinearColor::White);
+			const FLinearColor StandingMetals[4] = { FLinearColor(FColor::FromHex(TEXT("55595C"))), FLinearColor(FColor::FromHex(TEXT("A3ABB0"))), Brass, BrightBrass };
+			const FLinearColor StandingCut = FLinearColor(FColor::FromHex(TEXT("0E0B08"))).CopyWithNewOpacity(0.9f);
+			TArray<FVector2D> StandingLine; // (one list for every cord and mark drawn this frame)
+			int32 StandingBareShown = 0;
+			auto StandingTagSize = [&](const FTownPlate& Each) -> FVector2D
+			{
+				if (!bStandingTags || Each.Standing <= 0)
+				{
+					return FVector2D::ZeroVector;
+				}
+				const int32 Notches = FMath::Clamp(Each.StandingFactories, 0, TheaterTownStanding::MostNotches);
+				const bool bMore = Each.StandingFactories > TheaterTownStanding::MostNotches;
+				const double NotchRow = Notches > 0 ? (4.0 + Notches * 2.4 + (Notches - 1) * 1.6 + (bMore ? 4.4 : 0.0)) * StandingUnit : 0.0;
+				return FVector2D(FMath::Max(StandingDigit.X + 9.0, NotchRow), StandingDigit.Y + (Notches > 0 ? 2.5 * StandingUnit : 0.5));
+			};
+			auto DrawStandingTag = [&](const FTownPlate& Each, const FVector2D& TagAt, const FVector2D& TagSize, const FVector2D& TieTo)
+			{
+				const FPaintGeometry Whole = Geometry.ToPaintGeometry();
+				const int32 Metal = FMath::Clamp(Each.StandingMetal, 0, 3);
+				const FLinearColor Face = StandingMetals[Metal];
+				const bool bDarkFace = Metal == 0;
+				// (the cord, from the hole at the tag's top right to where it is tied)
+				const FVector2D Hole = TagAt + FVector2D(TagSize.X - 3.4, 3.4);
+				StandingLine.Reset();
+				StandingLine.Add(Hole);
+				StandingLine.Add(TieTo);
+				FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 2, Whole, StandingLine, ESlateDrawEffect::None,
+					Metal == 3 ? FLinearColor(FColor::FromHex(TEXT("9C2B22"))) : FLinearColor(FColor::FromHex(TEXT("2B2118"))), true, 1.4f);
+				// (the tag: a dark edge, the metal, a sheen along its top, and the hole)
+				FSlateDrawElement::MakeBox(OutDrawElements, LayerId, Geometry.ToPaintGeometry(TagSize + FVector2D(2.0, 2.0), FSlateLayoutTransform(TagAt - FVector2D(1.0, 1.0))), &Stripe, ESlateDrawEffect::None, StandingCut);
+				FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 1, Geometry.ToPaintGeometry(TagSize, FSlateLayoutTransform(TagAt)), &Stripe, ESlateDrawEffect::None, Face);
+				FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 1, Geometry.ToPaintGeometry(FVector2D(FMath::Max(TagSize.X - 8.0, 2.0), 1.0), FSlateLayoutTransform(TagAt + FVector2D(1.5, 1.0))), &StandingSolid, ESlateDrawEffect::None,
+					(Face + (FLinearColor::White - Face) * 0.35f).CopyWithNewOpacity(0.8f));
+				FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2, Geometry.ToPaintGeometry(FVector2D(2.8, 2.8), FSlateLayoutTransform(Hole - FVector2D(1.4, 1.4))), &GlanceDot, ESlateDrawEffect::None, StandingCut);
+				// (the numeral, a little left of the middle, clear of the hole)
+				const FLinearColor Ink = Each.StandingMove > 0 ? (bDarkFace ? Gain : FLinearColor(FColor::FromHex(TEXT("245C20"))))
+					: Each.StandingMove < 0 ? (bDarkFace ? Alarm : FLinearColor(FColor::FromHex(TEXT("8C2F22"))))
+					: (bDarkFace ? FLinearColor(FColor::FromHex(TEXT("F2E8D5"))) : FLinearColor(FColor::FromHex(TEXT("1F1808"))));
+				const FString Numeral = FString::FromInt(FMath::Clamp(Each.Standing, 1, 9));
+				FSlateDrawElement::MakeText(OutDrawElements, LayerId + 2, Geometry.ToPaintGeometry(StandingDigit, FSlateLayoutTransform(TagAt + FVector2D(FMath::Max((TagSize.X - StandingDigit.X) * 0.5 - 1.5, 1.5), 0.0))),
+					Numeral, StandingFont, ESlateDrawEffect::None, Ink);
+				// (the factories: a notch cut into the foot for each, centred; an outline only for one out of use)
+				const int32 Notches = FMath::Clamp(Each.StandingFactories, 0, TheaterTownStanding::MostNotches);
+				const bool bMore = Each.StandingFactories > TheaterTownStanding::MostNotches;
+				if (Notches > 0)
+				{
+					const double NotchWide = 2.4 * StandingUnit, NotchHigh = 3.0 * StandingUnit, NotchGap = 1.6 * StandingUnit;
+					const double RowWide = Notches * NotchWide + (Notches - 1) * NotchGap + (bMore ? 4.4 * StandingUnit : 0.0);
+					double NotchX = TagAt.X + (TagSize.X - RowWide) * 0.5;
+					const double NotchY = TagAt.Y + TagSize.Y - NotchHigh;
+					const int32 Hollow = FMath::Clamp(Each.StandingHollow, 0, Notches);
+					for (int32 Notch = 0; Notch < Notches; ++Notch)
+					{
+						FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2, Geometry.ToPaintGeometry(FVector2D(NotchWide, NotchHigh), FSlateLayoutTransform(FVector2D(NotchX, NotchY))), &StandingSolid, ESlateDrawEffect::None, StandingCut);
+						if (Notch >= Notches - Hollow)
+						{
+							// (out of use: the metal shows inside the cut)
+							const double Rim = FMath::Max(0.7 * StandingUnit, 0.7);
+							FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 3, Geometry.ToPaintGeometry(FVector2D(FMath::Max(NotchWide - 2.0 * Rim, 0.5), FMath::Max(NotchHigh - 2.0 * Rim, 0.5)), FSlateLayoutTransform(FVector2D(NotchX + Rim, NotchY + Rim))),
+								&StandingSolid, ESlateDrawEffect::None, Face);
+						}
+						NotchX += NotchWide + NotchGap;
+					}
+					if (bMore)
+					{
+						const double Arm = 2.8 * StandingUnit, Bar = FMath::Max(0.9 * StandingUnit, 0.9);
+						const FVector2D Middle(NotchX + 0.6 * StandingUnit + Arm * 0.5, NotchY + NotchHigh * 0.5);
+						FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2, Geometry.ToPaintGeometry(FVector2D(Arm, Bar), FSlateLayoutTransform(Middle - FVector2D(Arm * 0.5, Bar * 0.5))), &StandingSolid, ESlateDrawEffect::None, StandingCut);
+						FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2, Geometry.ToPaintGeometry(FVector2D(Bar, Arm), FSlateLayoutTransform(Middle - FVector2D(Bar * 0.5, Arm * 0.5))), &StandingSolid, ESlateDrawEffect::None, StandingCut);
+					}
+				}
+				// (risen or fallen this month: a small mark over the tag's middle, pointing the way it went)
+				if (Each.StandingMove != 0)
+				{
+					const double MarkX = TagAt.X + TagSize.X * 0.5 - 1.5, Top = TagAt.Y - 5.5, Foot = TagAt.Y - 1.8;
+					StandingLine.Reset();
+					StandingLine.Add(FVector2D(MarkX - 3.2, Each.StandingMove > 0 ? Foot : Top));
+					StandingLine.Add(FVector2D(MarkX, Each.StandingMove > 0 ? Top : Foot));
+					StandingLine.Add(FVector2D(MarkX + 3.2, Each.StandingMove > 0 ? Foot : Top));
+					FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 2, Whole, StandingLine, ESlateDrawEffect::None, StandingCut, true, 3.2f);
+					FSlateDrawElement::MakeLines(OutDrawElements, LayerId + 3, Whole, StandingLine, ESlateDrawEffect::None, Each.StandingMove > 0 ? Gain : Alarm, true, 1.6f);
+				}
+			};
+			// (the tag alone, where the town's name is not shown: centred on where its plate would hang, on a short cord to
+			// a pin in its holder's colour; never over a name, a badge, an army's colours or the frame, and at most 40)
+			auto DrawBareTag = [&](const FTownPlate& Each, const FVector2D& Middle) -> bool
+			{
+				const FVector2D TagSize = StandingTagSize(Each);
+				if (TagSize.X <= 0.0 || StandingBareShown >= TheaterTownStanding::BareMost)
+				{
+					return false;
+				}
+				const FVector2D TagAt(Middle.X - TagSize.X * 0.5, Middle.Y);
+				const FBox2D Room(TagAt - FVector2D(2.0, 7.0), TagAt + TagSize + FVector2D(2.0, 2.0));
+				auto Crosses = [&Room](const FBox2D& Other) { return Other.Intersect(Room); };
+				if (UnderFrame(Frame, Room) || Taken.ContainsByPredicate(Crosses) || Badges.ContainsByPredicate(Crosses) || Colours.ContainsByPredicate(Crosses))
+				{
+					return false;
+				}
+				const FVector2D Pin(TagAt.X + TagSize.X - 3.4, TagAt.Y - 4.5);
+				DrawStandingTag(Each, TagAt, TagSize, Pin);
+				FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 2, Geometry.ToPaintGeometry(FVector2D(5.0, 5.0), FSlateLayoutTransform(Pin - FVector2D(2.5, 2.5))), &GlanceDot, ESlateDrawEffect::None, StandingCut);
+				FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 3, Geometry.ToPaintGeometry(FVector2D(3.4, 3.4), FSlateLayoutTransform(Pin - FVector2D(1.7, 1.7))), &GlanceDot, ESlateDrawEffect::None, Each.Colour.CopyWithNewOpacity(1.0f));
+				Taken.Add(Room);
+				PlateBoxes.Add(TPair<int32, FBox2D>(Each.Region, Room));
+				++StandingBareShown;
+				return true;
+			};
+			// ---- (end release 2)
 			// (Rulings 46 and 57; the art director's brief.) A city's order badge, left to right: its holder's colour,
 			// the sign of the unit ready soonest, how many of it, a plus for other kinds, the months to go in a brass
 			// disc. As high as a name plate at working height and as a harbour badge from further off.
@@ -4780,6 +4904,13 @@ namespace
 					AgentFlagBoxes.Add(TPair<int32, FBox2D>(Each.Agent, FBox2D(Whole.Min * Scale, Whole.Max * Scale)));
 					continue;
 				}
+				// ---- (release 2, tc.Map.TownStanding)
+				if (Each.bStandingBare)
+				{
+					DrawBareTag(Each, FVector2D(Each.At.X / Scale, Each.At.Y / Scale));
+					continue;
+				}
+				// ---- (end release 2)
 				if (Each.bOrders && Each.Name.IsEmpty())
 				{
 					// (a badge by itself, where its city's name plate is not shown from this height)
@@ -4986,11 +5117,16 @@ namespace
 				const double GlanceTall = !Each.bGlance ? 0.0 : Each.GlanceStage >= 2 ? 11.0 : Each.GlanceStage == 0 ? 22.0 : 16.0;
 				const double GlanceWide = Each.bGlance ? GlanceLay(Each, FVector2D::ZeroVector, GlanceTall, false) : 0.0;
 				const double AllWide = FMath::Max(Wide, GlanceWide), AllHigh = High + (Each.bGlance ? GlanceTall + 3.0 : 0.0);
+				// ---- (release 2, tc.Map.TownStanding) The standing tag hangs left of the plate, its top a little below the
+				// plate's: the room the plate takes reaches over it (none where there is no tag).
+				const FVector2D StandingTag = StandingTagSize(Each);
+				const double TagLeft = StandingTag.X > 0.0 ? StandingTag.X + 3.0 : 0.0, TagFoot = StandingTag.Y > 0.0 ? 3.0 + StandingTag.Y : 0.0;
+				// ---- (end release 2)
 				// The plate steps aside from an army's colours: the shortest way clear, to one side or down (never up,
 				// across its own town), and no further than its own width or twice its height.
 				for (int32 Pass = 0; Pass < 2; ++Pass)
 				{
-					const FBox2D Here(Corner - FVector2D(2.0, 1.0), Corner + FVector2D(AllWide + 2.0, AllHigh + 1.0));
+					const FBox2D Here(Corner - FVector2D(2.0 + TagLeft, 1.0), Corner + FVector2D(AllWide + 2.0, FMath::Max(AllHigh, TagFoot) + 1.0));
 					const FBox2D* Across = Colours.FindByPredicate([&Here](const FBox2D& Flag) { return Flag.Intersect(Here); });
 					if (!Across)
 					{
@@ -5027,12 +5163,19 @@ namespace
 				};
 				// (where the plate under the name has no room, the name is still drawn alone if it has)
 				bool bGlancePlate = Each.bGlance;
-				FBox2D Box(Corner - FVector2D(3.0, 2.0), Corner + FVector2D(AllWide + 3.0, AllHigh + 2.0));
+				FBox2D Box(Corner - FVector2D(3.0 + TagLeft, 2.0), Corner + FVector2D(AllWide + 3.0, FMath::Max(AllHigh, TagFoot) + 2.0));
 				if (Crowded(Box))
 				{
-					Box = FBox2D(Corner - FVector2D(3.0, 2.0), Corner + FVector2D(Wide + 3.0, High + 2.0));
+					Box = FBox2D(Corner - FVector2D(3.0 + TagLeft, 2.0), Corner + FVector2D(Wide + 3.0, FMath::Max(High, TagFoot) + 2.0));
 					if (!bGlancePlate || Crowded(Box))
 					{
+						// ---- (release 2, tc.Map.TownStanding) Where the name has no room, a town of standing 5 or more keeps
+						// its tag alone, if that has.
+						if (Each.Standing >= TheaterTownStanding::BareFrom)
+						{
+							DrawBareTag(Each, FVector2D(Each.At.X / Scale, Each.At.Y / Scale));
+						}
+						// ---- (end release 2)
 						continue;
 					}
 					bGlancePlate = false;
@@ -5042,6 +5185,11 @@ namespace
 				const FSlateBrush& Back = bLabels ? PaperLabel : Each.bCapital && !Each.bFar ? CapitalPlate : Plate;
 				FSlateDrawElement::MakeBox(OutDrawElements, LayerId, Geometry.ToPaintGeometry(FVector2D(Wide, High), FSlateLayoutTransform(Corner)), &Back, ESlateDrawEffect::None, bLabels ? LabelPaper.CopyWithNewOpacity(0.92f) : Back.GetTint(InWidgetStyle));
 				FSlateDrawElement::MakeBox(OutDrawElements, LayerId + 1, Geometry.ToPaintGeometry(FVector2D(4.0, High - 6.0), FSlateLayoutTransform(Corner + FVector2D(4.0, 3.0))), &Stripe, ESlateDrawEffect::None, Each.Colour.CopyWithNewOpacity(1.0f));
+				if (TagLeft > 0.0)
+				{
+					// (release 2, tc.Map.TownStanding: the tag, tied to the plate's left end beside its holder's stripe)
+					DrawStandingTag(Each, Corner + FVector2D(-TagLeft, 3.0), StandingTag, Corner + FVector2D(2.5, 4.5));
+				}
 				if (bGlancePlate)
 				{
 					GlanceLay(Each, Corner + FVector2D(0.0, High + 3.0), GlanceTall, true);

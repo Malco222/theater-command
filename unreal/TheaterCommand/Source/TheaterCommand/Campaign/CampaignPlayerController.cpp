@@ -14,6 +14,7 @@
 #include "Campaign/CampaignSession.h"
 #include "Campaign/EnemyMoves.h" // (release 2, the enemy's month near you)
 #include "Campaign/FilmCritic.h" // film critic: the development facts (-FilmCritic)
+#include "Campaign/TownStanding.h" // (release 2, tc.Map.TownStanding: the towns' standing tags)
 #include "TheaterCommand.h"
 #include "HAL/FileManager.h"
 #include "Components/InputComponent.h"
@@ -1826,6 +1827,14 @@ void ACampaignPlayerController::EnterCampaign()
 	// one month to the next is inked over)
 	TurnLaid = Session->GetView().Turn;
 	HumanLaid = Session->GetView().Human;
+	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+	// (a war begun or read in: the standings start afresh, with no rise or fall in its first month)
+	ForgetTownStanding();
+	if (IsTownStandingStyle())
+	{
+		NoteTownStanding(Session->GetView());
+	}
+	// ---- (end release 2)
 	// A clean table: nothing in hand, nothing picked, no old news.
 	Afterwards.Reset(); // (what was left of an order's answer belonged to the war before; the session dropped its own)
 	RaidCardDue.Reset(); // (nor the report of a raid flown in the campaign left)
@@ -2596,6 +2605,25 @@ bool ACampaignPlayerController::IsOnePanelStyle()
 	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterOnePanel"));
 	return bAsked || CVarOnePanel.GetValueOnGameThread() != 0;
 }
+
+// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+namespace
+{
+	// (Release 2; Brian, 16 December 2026: "also its hard to see the size or value of a city, should we do a number which
+	// represents size", and yes to "a 1 to 9 worth tag on every city, with notches for its factories".) Every town's name
+	// plate wears a small stamped tag at its left end with its standing, 1 to 9 (TownStanding.h). -TheaterTownStanding for
+	// a run; the ship list's row "townstanding" sets it.
+	TAutoConsoleVariable<int32> CVarTownStanding(
+		TEXT("tc.Map.TownStanding"), 0,
+		TEXT("1: every town's name plate wears a small metal tag at its left end with one numeral, 1 to 9, for what the town is worth (what it pays a month, what is left of it where it is known to be damaged, and 40 for each victory point, against fixed steps), the tag's metal for its size (iron a village, steel a town, brass a city, gilt the capital), a notch along its foot for each factory (hollow where it is known to be out of use), the numeral green with a mark in the month it rose and red in the month it fell; from far off a town of standing 5 or more keeps its tag where its name is hidden (at most 40 at once); the pointer's tip says it in one line; 0 the name alone, as before (as -TheaterTownStanding)."));
+}
+
+bool ACampaignPlayerController::IsTownStandingStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterTownStanding"));
+	return bAsked || CVarTownStanding.GetValueOnGameThread() != 0;
+}
+// ---- (end release 2)
 
 // ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
 namespace
@@ -4755,10 +4783,26 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 			FarKept.Add(SelectedRegion);
 		}
 	}
+	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+	// Every plate wears its town's standing tag; and from far off a town of standing 5 or more whose name is not shown at
+	// this height keeps its tag alone, so that the whole map reads as where the value is. Those are gathered here (on the
+	// stack: this runs every frame), and at most the 40 highest on the screen handed over, after the name plates.
+	const bool bStanding = IsTownStandingStyle() && TownStandingRows.Num() > 0;
+	TArray<TPair<const ACampaignMapActor::FPlateSpot*, FVector2D>, TInlineAllocator<160>> BareTags;
+	// ---- (end release 2)
 	for (const ACampaignMapActor::FPlateSpot& Spot : Map->GetPlateSpots())
 	{
 		if (Spot.Tier > State && !FarKept.Contains(Spot.Region))
 		{
+			// ---- (release 2, tc.Map.TownStanding)
+			FVector2D BareAt;
+			if (bStanding && TownStandingRows.IsValidIndex(Spot.Region) && TownStandingRows[Spot.Region].Now >= TheaterTownStanding::BareFrom
+				&& OneView.Project(Spot.World + Toward * Spot.Reach, BareAt)
+				&& BareAt.X > -40.0 && BareAt.X < Width + 40.0 && BareAt.Y > -20.0 && BareAt.Y < Height + 20.0)
+			{
+				BareTags.Add(TPair<const ACampaignMapActor::FPlateSpot*, FVector2D>(&Spot, BareAt));
+			}
+			// ---- (end release 2)
 			continue;
 		}
 		FVector2D Screen;
@@ -4780,6 +4824,10 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		{
 			Plate.Colour = FLinearColor(Nation->Color);
 		}
+		if (bStanding)
+		{
+			PutTownStanding(Plate); // (release 2, tc.Map.TownStanding: the tag at the plate's left end)
+		}
 	}
 	// (The same read of run 4.) The plates are laid down in this order and a plate that would overlap one already down is
 	// left out, so the picked town's goes first: where it and a neighbour's would overlap, it is the neighbour's that goes.
@@ -4792,6 +4840,44 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		}
 		return A.Rank > B.Rank;
 	});
+	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+	// The bare tags, after the name plates so that a name always wins the room: the highest standings first, at most 40
+	// (where more stand on the screen, those of the lowest standing taken are the ones left out, in the map's own order).
+	if (BareTags.Num() > 0)
+	{
+		int32 Room[10] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+		for (const TPair<const ACampaignMapActor::FPlateSpot*, FVector2D>& Bare : BareTags)
+		{
+			++Room[FMath::Clamp(TownStandingRows[Bare.Key->Region].Now, 0, 9)];
+		}
+		int32 Left = TheaterTownStanding::BareMost;
+		for (int32 Level = 9; Level >= 0; --Level)
+		{
+			Room[Level] = FMath::Min(Room[Level], Left);
+			Left -= Room[Level];
+		}
+		for (const TPair<const ACampaignMapActor::FPlateSpot*, FVector2D>& Bare : BareTags)
+		{
+			const int32 Level = FMath::Clamp(TownStandingRows[Bare.Key->Region].Now, 0, 9);
+			if (Room[Level] <= 0)
+			{
+				continue;
+			}
+			--Room[Level];
+			FTownPlate& Tag = Out.AddDefaulted_GetRef();
+			Tag.At = Bare.Value;
+			Tag.Region = Bare.Key->Region;
+			Tag.bStandingBare = true;
+			Tag.Rank = Bare.Key->Rank;
+			const FString BareHolder = View.RegionHolder.IsValidIndex(Tag.Region) ? View.RegionHolder[Tag.Region] : (Data.Regions.IsValidIndex(Tag.Region) ? Data.Regions[Tag.Region].Owner : FString());
+			if (const FCampaignNation* Nation = Data.FindNation(BareHolder))
+			{
+				Tag.Colour = FLinearColor(Nation->Color);
+			}
+			PutTownStanding(Tag);
+		}
+	}
+	// ---- (end release 2)
 	// The town a directive of the war cabinet names wears a small brass seal with the months left on it, at any height;
 	// and the town the player has promised the cabinet wears one in wax red. (Where they are the same town, side by side.)
 	for (int32 Which = 0; Which < 2; ++Which)
@@ -5018,6 +5104,149 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		}
 	}
 }
+
+// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+void ACampaignPlayerController::ForgetTownStanding()
+{
+	TownStandingRows.Reset();
+	TownStandingTurn = -1;
+	TownStandingHuman.Reset();
+}
+
+void ACampaignPlayerController::NoteTownStanding(const FCampaignView& View)
+{
+	THEATER_SPEED_SCOPE(NoteTownStanding);
+	FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid())
+	{
+		return;
+	}
+	const FCampaignMapData& Data = Map->GetData();
+	const int32 RegionCount = Data.Regions.Num();
+	if (View.Turn != TownStandingTurn || View.Human != TownStandingHuman || TownStandingRows.Num() != RegionCount)
+	{
+		// A new month (or the first picture of a war): the rules' list of towns is asked again, once, for what each town
+		// pays and its factories and victory points as they are now. What each stood at as the last month ended is kept
+		// for the rise and the fall; where this month does not follow that one in the same war, nothing is kept.
+		const bool bFollows = TownStandingTurn >= 0 && View.Turn == TownStandingTurn + 1 && View.Human == TownStandingHuman && TownStandingRows.Num() == RegionCount;
+		TownStandingRows.SetNum(RegionCount);
+		for (FTownStandingRow& Row : TownStandingRows)
+		{
+			Row.Last = bFollows ? Row.Now : 0;
+			Row.bKnown = false;
+			Row.Now = 0;
+		}
+		TownStandingTurn = View.Turn;
+		TownStandingHuman = View.Human;
+		const TArray<FTownInfo> Listed = Session->Towns();
+		for (const FTownInfo& Town : Listed)
+		{
+			if (!TownStandingRows.IsValidIndex(Town.Region) || !Data.Regions.IsValidIndex(Town.Region))
+			{
+				continue;
+			}
+			const FCampaignRegion& Region = Data.Regions[Town.Region];
+			FTownStandingRow& Row = TownStandingRows[Town.Region];
+			Row.bKnown = true;
+			Row.Worth = FMath::Max(Town.Worth, 0);
+			Row.VictoryPoints = FMath::Max(Town.VictoryPoints >= 0 ? Town.VictoryPoints : Region.VictoryPoints, 0);
+			Row.Factories = FMath::Max(Town.Factories >= 0 ? Town.Factories : Region.Factories, 0);
+			Row.Metal = Town.Size.Equals(TEXT("capital"), ESearchCase::IgnoreCase) ? 3
+				: Town.Size.Equals(TEXT("city"), ESearchCase::IgnoreCase) ? 2
+				: Town.Size.Equals(TEXT("town"), ESearchCase::IgnoreCase) ? 1 : 0;
+		}
+	}
+	// The damage he knows of: his own towns' and those his intelligence reaches, as their plates under the name say it
+	// (the rules' list has every town's, but another country's ruins are not his to see unless his eyes are there).
+	for (FTownStandingRow& Row : TownStandingRows)
+	{
+		Row.Damage = 0;
+	}
+	for (const FCityGlance& Town : View.Glance)
+	{
+		if (TownStandingRows.IsValidIndex(Town.Region) && !Town.DamageFigure.IsEmpty())
+		{
+			TownStandingRows[Town.Region].Damage = FMath::Clamp(Town.Damage, 0, 100);
+		}
+	}
+	for (FTownStandingRow& Row : TownStandingRows)
+	{
+		Row.Now = Row.bKnown ? TheaterTownStanding::Of(Row.Worth, Row.VictoryPoints, Row.Damage) : 0;
+		Row.Hollow = Row.bKnown ? TheaterTownStanding::Hollow(Row.Factories, Row.Damage) : 0;
+	}
+}
+
+void ACampaignPlayerController::PutTownStanding(FTownPlate& Plate) const
+{
+	if (!TownStandingRows.IsValidIndex(Plate.Region))
+	{
+		return;
+	}
+	const FTownStandingRow& Row = TownStandingRows[Plate.Region];
+	if (!Row.bKnown || Row.Now <= 0)
+	{
+		return;
+	}
+	Plate.Standing = Row.Now;
+	Plate.StandingMove = Row.Last <= 0 || Row.Last == Row.Now ? 0 : Row.Now > Row.Last ? 1 : -1;
+	Plate.StandingMetal = Row.Metal;
+	Plate.StandingFactories = Row.Factories;
+	Plate.StandingHollow = Row.Hollow;
+}
+
+FString ACampaignPlayerController::TownStandingLine(int32 RegionId) const
+{
+	if (!IsTownStandingStyle() || !TownStandingRows.IsValidIndex(RegionId) || !Map.IsValid() || !Map->GetData().Regions.IsValidIndex(RegionId))
+	{
+		return FString();
+	}
+	const FTownStandingRow& Row = TownStandingRows[RegionId];
+	if (!Row.bKnown || Row.Now <= 0)
+	{
+		return FString();
+	}
+	// "Gothenburg  ·  standing 4  ·  town  ·  pays 118 a month  ·  1 factory  ·  1 victory point": the same figures the tag
+	// is worked out from, in the order the tag shows them (the numeral, the metal, the notches), then the rest.
+	const FTownInfo* Town = Map->TownOf(RegionId);
+	const FCampaignRegion& Region = Map->GetData().Regions[RegionId];
+	TArray<FString> Parts;
+	Parts.Add(Town && !Town->Name.IsEmpty() ? Town->Name : Region.Name);
+	FString Said = FString::Printf(TEXT("standing %d"), Row.Now);
+	if (Row.Last > 0 && Row.Last != Row.Now)
+	{
+		Said += FString::Printf(TEXT(" (%s from %d this month)"), Row.Now > Row.Last ? TEXT("up") : TEXT("down"), Row.Last);
+	}
+	Parts.Add(Said);
+	static const TCHAR* const Sizes[4] = { TEXT("village"), TEXT("town"), TEXT("city"), TEXT("capital") };
+	Parts.Add(Sizes[FMath::Clamp(Row.Metal, 0, 3)]);
+	if (Row.Worth > 0)
+	{
+		Parts.Add(Row.Damage > 0 ? FString::Printf(TEXT("pays %d a month, %d%% of it wrecked"), Row.Worth, Row.Damage) : FString::Printf(TEXT("pays %d a month"), Row.Worth));
+	}
+	if (Row.Factories > 0)
+	{
+		FString Works = FString::Printf(TEXT("%d %s"), Row.Factories, Row.Factories == 1 ? TEXT("factory") : TEXT("factories"));
+		if (Row.Hollow > 0)
+		{
+			Works += FString::Printf(TEXT(" (%d out of use)"), Row.Hollow);
+		}
+		Parts.Add(Works);
+	}
+	if (Region.bOil)
+	{
+		Parts.Add(TEXT("oil"));
+	}
+	if (Region.bPort)
+	{
+		Parts.Add(TEXT("harbour"));
+	}
+	if (Row.VictoryPoints > 0)
+	{
+		Parts.Add(FString::Printf(TEXT("%d %s"), Row.VictoryPoints, Row.VictoryPoints == 1 ? TEXT("victory point") : TEXT("victory points")));
+	}
+	return FString::Join(Parts, TEXT("  \u00B7  "));
+}
+// ---- (end release 2)
 
 int32 ACampaignPlayerController::GateUnder(const FVector2D& Pointer) const
 {
@@ -9377,6 +9606,15 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			if (Region.Factories > 0) { Worth.Add(FString::Printf(TEXT("%d %s"), Region.Factories, Region.Factories == 1 ? TEXT("factory") : TEXT("factories"))); }
 			if (Region.bOil) { Worth.Add(TEXT("oil")); }
 			if (Region.bPort) { Worth.Add(TEXT("harbour")); }
+			// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+			// (the line under the head says the town's standing, and from what: the same figures as its tag)
+			const FString StandingSaid = TownStandingLine(TipRegion);
+			if (!StandingSaid.IsEmpty())
+			{
+				Line += TEXT("\n") + StandingSaid;
+				Worth.Reset(); // (said in the standing's line)
+			}
+			// ---- (end release 2)
 			if (Worth.Num() > 0)
 			{
 				Line += TEXT("\n") + FString::Join(Worth, TEXT("  \u00B7  "));
@@ -14100,6 +14338,12 @@ void ACampaignPlayerController::ShowWar(const FCampaignView& View, const TArray<
 void ACampaignPlayerController::ShowWarRest(const FCampaignView& View)
 {
 	THEATER_SPEED_SCOPE(ShowWarRest);
+	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+	if (IsTownStandingStyle())
+	{
+		NoteTownStanding(View); // (the rules' list of towns once a month; the standings again from it and the view's damage)
+	}
+	// ---- (end release 2)
 	if (Map.IsValid())
 	{
 		Map->ShowWorks(View.BridgesDown, View.RailsCut);

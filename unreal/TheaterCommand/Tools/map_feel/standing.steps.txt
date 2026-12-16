@@ -1,0 +1,69 @@
+# Each town's standing (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "also its hard to see the size or value
+# of a city, should we do a number which represents size"): a small stamped metal tag hung from the left end of every
+# town's name plate with one numeral 1 to 9, the metal for its size (iron village, steel town, brass city, gilt capital on a
+# red cord), a notch along its foot for each factory; from high up the towns of 5 and more keep the tag alone where their
+# names hide (at most 40); the pointer's tip says it in one line. See NOTES-standing.md for what each picture must show.
+# Run with the release 2 ship list (which turns tc.Map.TownStanding on), or with -TheaterTownStanding, beside
+# -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by 878). Each step's picture is step-NNN.png, NNN
+# the step's number. A picture run starts at Screen size MEDIUM. For side by side, the same file with
+# -TheaterR2Without=townstanding takes the pictures as they were before (names alone, no tags, the old tip).
+
+# 001: the table as it opens (Germany, September 1939, seed 1)
+start	GER 1939-09 seed 1
+# 002: the opening flight skipped, as Space does
+key	space
+# 003: Esc: nothing in hand, nothing open
+close
+# 004: Germany from high up (about 14,000 away: only the capitals are named). Must show: Berlin's plate with a gilt 9 on a
+# red cord at its left end and four notches; Warsaw's gilt 8, and the other capitals in view with their tags; and where no
+# name is shown, bare tags on a short cord to a pin in the holder's colour: Essen 8, Hamburg 6, Prague 6, Vienna 6, Cologne,
+# Frankfurt, Munich, Leipzig and Stuttgart 5; no bare tag for a town of 4 or under, none over a name
+look-at	Berlin far
+# 005: the Ruhr close to. Must show: Essen's plate with a brass 8 and five notches, Cologne 5 (two notches), Bielefeld 3
+# (steel, one notch), the Saar 4; no tag over a plate's damage, garrison, airfield or order marks, none over another name
+look-at	Ruhr near
+# 006: the pointer on the Ruhr. Must show, under the tip's first line, "Essen  ·  standing 8  ·  city  ·  pays 530 a month
+# ·  5 factories  ·  4 victory points" (the figures the rules give: pay may differ a little from the notes' table)
+point-at	Ruhr
+# 007: Berlin close to: the gilt 9, the red cord, four notches, the capital's star and name beside it
+look-at	Berlin near
+# 008: the pointer on Berlin: "Berlin  ·  standing 9  ·  capital  ·  pays 630 a month  ·  4 factories  ·  6 victory points"
+point-at	Berlin
+# 009: Sweden's towns, from the working height. Must show: Stockholm a gilt 6 with one notch, Gothenburg and Lulea steel 4
+# with one notch each, Gavle steel 3 with one notch, Malmo 2, the forest villages (Falun, Sundsvall, Ostersund...) iron 1 with
+# no notch; Oslo gilt 6 with none at the left edge if in view
+look-at	Stockholm middle
+# 010-011: Gothenburg close to, and the pointer on it: "Gothenburg  ·  standing 4  ·  town  ·  pays 118 a month  ·  1 factory
+# ·  1 victory point"
+look-at	Gothenburg near
+point-at	Gothenburg
+# 012-015: MENU, OPTIONS, scrolled to Screen size MEDIUM, pressed: SMALL
+press	MENU
+press	OPTIONS
+scroll-to	MEDIUM
+press	MEDIUM
+# 016-017: back to the war at SMALL: the Ruhr close to. Must show: the numerals still about 9 pixels high or more (the tag
+# keeps its size in the window's pixels while the plates shrink), and still clear of the plates' marks
+press	BACK TO THE WAR
+look-at	Ruhr near
+# 018: Germany from high up at SMALL: the bare tags, at most 40
+look-at	Berlin far
+# 019-022: MENU, OPTIONS, Screen size pressed again: LARGE
+press	MENU
+press	OPTIONS
+scroll-to	SMALL
+press	SMALL
+# 023-024: back to the war at LARGE: the Ruhr close to, the tags at their smallest in the frame (numeral size 11)
+press	BACK TO THE WAR
+look-at	Ruhr near
+# 025-028: MENU, OPTIONS, Screen size pressed once more: MEDIUM again
+press	MENU
+press	OPTIONS
+scroll-to	LARGE
+press	LARGE
+# 029: back to the war
+press	BACK TO THE WAR
+# 030-031: the month ended, and Germany from high up in October 1939: a town whose standing moved (Warsaw taken, a
+# factory built, a town bombed) wears its numeral green with a small up mark, or red with a down mark; most do not move
+end-month
+look-at	Berlin far
