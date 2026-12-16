@@ -24,7 +24,16 @@ The first run built `r2-pacific-door` from the branch as it stood before these t
 3. **Pacific landings by your own ships** (rule `shorefree`, ship row OFF): the same four places (`shorefreerule`,
    `shoreFree`, `bShoreFree`).
 
+4. **Japan's war plans differ from war to war** (rule `roads`, ship row OFF, added 16 December): the same four
+   places (`roadsrule`, `roads`, `bRoads`), and rule code in `src/campaign/roads.ts`.
+
 **None of it has been through a compiler.** Expect the first errors in the files above.
+
+Play has moved since this page was first written: by the air thread's word it is local branch `r2-air-fixes-3`
+(6b3040285 at 04:35Z 16 December, itself on top of `r2-pacific-door` and its one compile mend), and other jobs may
+have moved it again. Build on whatever Play is when the lock comes to you. Build ONLY
+`origin/claude/project-thread-2id1ft`: the computer-opponent thread's work is not to reach this Mac before its own
+turn.
 
 ## T1. Build
 
@@ -51,7 +60,7 @@ what the compiler asks for, one small commit a mend, four failed builds at most,
 
 `start GER 1939-09 seed 1`, three `end-month`, on the default map. Pass: every step DOES, no ERROR.
 
-## T3. The three new OPTIONS rows
+## T3. The four new OPTIONS rows
 
 One step run on the opening screen, as the sheet's B1 (`press OPTIONS`), with `-TheaterWorld -TheaterFar`. Keep
 the log line `Options page: N rows: ...` and one still of each row in view. A row's title is not a button, and
@@ -63,10 +72,11 @@ bring it into view say so and let the log line stand as the proof.
 | `fromwaitrule` | Arrivals wait while their corps are at the front | shows in a normal run too (it has no ship row), OFF |
 | `parleyrule` | Peace by asking | hidden in a normal run, OFF |
 | `shorefreerule` | Pacific landings by your own ships | hidden in a normal run, OFF |
+| `roadsrule` | Japan's war plans differ from war to war | hidden in a normal run, OFF |
 
-Press `fromwaitrule` on and off once (`OFF#n` then `ON#n`, counted from the log line). Pass: the three rows are
+Press `fromwaitrule` on and off once (`OFF#n` then `ON#n`, counted from the log line). Pass: the four rows are
 there with their words whole, and the press turns the first one on and off. Then one run with
-`-TheaterR2RowsAsShipped`: the second and third rows must **not** be on the page.
+`-TheaterR2RowsAsShipped`: the second, third and fourth rows must **not** be on the page.
 
 ## T4. PEACE TALKS, seated as Japan
 
@@ -112,6 +122,24 @@ Then the same three steps on the same save with the row `shorefreerule` pressed 
 `usa-landings.json` with the text `"shorefree":1,` taken out of a copy): the card must refuse with the June 1942
 sentence. That is the before picture.
 
+## T5b. Japan's blow in the news, seated as America
+
+`saves/usa-1941-11-before-japans-blow.json.gz` is America in November 1941 (whole world, stop 3, seed 29), at
+peace, with Japan's war plans already on. In the cloud the next month's news read: "Japan declares war on the
+United Kingdom. Japan has chosen to turn west: its blow falls on Britain, and the army it would have sent to the
+Philippines goes to the mainland of Asia instead, to Burma and on toward India. The United States is still at peace
+with Japan. ..."
+
+```bash
+gunzip -kc "$P/Tools/pacific_run/saves/usa-1941-11-before-japans-blow.json.gz" > "$W/steps/usa-before-blow.json"
+printf 'load\tusa-before-blow.json\tdoes\nend-month\t\tdoes\nopen-page\tnews\tdoes\n' > "$W/steps/t5b-blow.steps.txt"
+cd "$P" && caffeinate -dimsu Tools/take_pictures.sh "$W/shots/T5b-blow/" -TheaterWorld -TheaterFar -TheaterSpeedLog -TheaterSteps="$W/steps/t5b-blow.steps.txt"
+cp "$LOG" "$W/logs/T5b.log"
+```
+
+Pass: the month ends with no ERROR, and the month's report or the news page carries the sentence that names the
+road Japan took and why, whole and readable. Keep the still that shows it best and the month end's time.
+
 ## T6. The join's looks (only if the owner is not waiting for his Mac)
 
 From the join's notes: the map with `-TheaterSet=tc.Map.SeasonTurn=1` and with `-TheaterSet=tc.Map.FleetBerths=1`
@@ -121,7 +149,7 @@ card with China seated on the whole world (the rifle store's lines); a raid card
 
 ## After
 
-JPEGs to `$OUT` by group (the sheet's F1 `jpg` function: `T3-options`, `T4-peace`, `T5-landing`, `T6-looks`),
+JPEGs to `$OUT` by group (the sheet's F1 `jpg` function: `T3-options`, `T4-peace`, `T5-landing`, `T5b-blow`, `T6-looks`),
 `$OUT/NOTES.md` with each step as PASS or FAIL and its line, the build rounds and mends, the month-end times and
 the heat word. Install `r2-pacific-door-2` as Play only if the build is clean, T2 passes and T3's as-shipped run
 shows OPTIONS as the owner saw it before plus the one row `fromwaitrule`; otherwise put Play back as the sheet's F2
