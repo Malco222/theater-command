@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1039a033 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 950c011b 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -42598,14 +42598,14 @@
     if (damageOf(g2, r) <= 0) return 0;
     return Math.max(DAMAGE.repair.least, tenth2(lostPay(g2, r, nat) * DAMAGE.repair.months));
   }
-  function repairGain(g2, nat, regions, stands2) {
+  function repairGain(g2, nat, regions, book3) {
     const ids2 = regions.filter((id) => g2.flags[damageKey(id)] !== void 0);
     if (!ids2.length) return 0;
-    const now = stands2 ?? income(g2, nat);
+    const now = book3 ? book3.now : income(g2, nat);
     const kept4 = ids2.map((id) => g2.flags[damageKey(id)]);
     for (const id of ids2) g2.flags[damageKey(id)] = 0;
     try {
-      return Math.max(0, income(g2, nat) - now);
+      return Math.max(0, (book3 ? book3.again(ids2.map((id) => g2.regions[id])) : income(g2, nat)) - now);
     } finally {
       ids2.forEach((id, i) => {
         g2.flags[damageKey(id)] = kept4[i];
@@ -42629,7 +42629,7 @@
     if (why) return why;
     return g2.nations[nat].pp < repairCost(g2, r, nat) ? POOR : null;
   }
-  function repairView(g2, region, viewer = g2.human, now, gain = true) {
+  function repairView(g2, region, viewer = g2.human, book3, gain = true) {
     const r = g2.regions[region];
     if (!r) return null;
     const d = damageOf(g2, r);
@@ -42638,7 +42638,7 @@
     const nat = viewer ?? r.ctrl;
     const mine5 = r.ctrl === nat;
     const cost = d > 0 ? repairCost(g2, r, r.ctrl) : 0;
-    const lost = gain && mine5 && d > 0 ? repairGain(g2, nat, [r.id], now) : 0;
+    const lost = gain && mine5 && d > 0 ? repairGain(g2, nat, [r.id], book3) : 0;
     const why = viewer === null ? "Only the country that holds a town repairs it." : d > 0 ? whyNotRepair(g2, viewer, region) : `${townName(r)} was repaired this month.`;
     return {
       region,
@@ -42660,8 +42660,8 @@
   function damagedTowns(g2, nat) {
     if (!damageRules(g2) || !g2.flags["dmg:any"]) return [];
     const out = [];
-    let now;
-    for (const r of g2.regions) if (r.ctrl === nat && damageOf(g2, r) > 0) out.push(repairView(g2, r.id, nat, now ?? (now = income(g2, nat))));
+    let book3;
+    for (const r of g2.regions) if (r.ctrl === nat && damageOf(g2, r) > 0) out.push(repairView(g2, r.id, nat, book3 ?? (book3 = incomeBook(g2, nat))));
     return out.sort((a, b) => b.lost - a.lost || b.pct - a.pct || a.region - b.region);
   }
   function townsDamaged(g2) {
@@ -85254,20 +85254,25 @@
     return `The ${l.levels[lv - 1].toLowerCase()} at ${townName(r)} is ${rubble > 0 ? "rebuilt" : "finished"}.${title}`;
   }
   var ZERO = { commerce: 0, farms: 0, tax: 0, sup: 0, research: 0, drafts: 0, trade: 0, pc: 0, houses: 0, count: 0 };
-  function civicSum(g2, nat, keeps = false) {
+  var civicKeep = (g2, r) => keepOf(g2, r) * merchantLift(g2, r);
+  function civicSum(g2, nat, keeps = false, each3) {
     if (!g2.flags["cv:any"] || !civicRules(g2)) return ZERO;
     const s = { ...ZERO };
     const C5 = CIVIC.caps;
     for (const r of g2.regions) {
       if (r.ctrl !== nat) continue;
       const own = r.owner === nat;
-      const keep3 = keepOf(g2, r) * merchantLift(g2, r);
+      const keep3 = civicKeep(g2, r);
       for (const l of CIVIC.lines) {
         const at4 = g2.flags[key5(l.id, r.id)] ?? 0;
         if (at4 <= 0) continue;
         s.count++;
         const lv = at4 >= TOP3 ? titled(g2, at4) : at4;
-        if (l.money) s.commerce += l.money * lv * placeWorth(r) * (own ? 1 : OCCUPIED) * keep3;
+        if (l.money) {
+          const pays = l.money * lv * placeWorth(r) * (own ? 1 : OCCUPIED);
+          s.commerce += pays * keep3;
+          each3?.(r, "commerce", pays);
+        }
         if (l.sup) {
           if (keeps) s.sup += l.sup * lv * (own ? 1 : OCCUPIED);
           else s.farms += (l.moneyElse ?? 0) * lv * (own ? 1 : OCCUPIED);
@@ -85278,7 +85283,11 @@
         if (l.research) s.research += l.research * lv;
         if (l.drafts) s.drafts += l.drafts * lv;
         if (!own) continue;
-        if (l.tax) s.tax += l.tax * lv * keep3;
+        if (l.tax) {
+          const pays = l.tax * lv;
+          s.tax += pays * keep3;
+          each3?.(r, "tax", pays);
+        }
         if (l.pc) s.pc += l.pc * lv;
       }
     }
@@ -86037,27 +86046,70 @@
       provinces
     };
   }
+  function nationwide(g2, nat) {
+    const n = g2.nations[nat];
+    const gift = traitMoney(g2, nat);
+    return {
+      works: n.offmap?.industry ?? 0,
+      prizes: prizeIncome(g2, nat).total,
+      footing: footShare(g2, nat, n.atWar.length ? warFooting(g2, nat) ?? 1 : peaceFooting(g2, nat) ?? PRODUCTION.peaceIncome),
+      // Trade is by agreement. (And a neutral's bargains, release 2: what it sells, and the goods a country that keeps no stocks buys.)
+      trade: tradeIncome(g2, nat),
+      bargains: bargainMoney(g2, nat),
+      flat: gift.flat,
+      // Factories short of steel, coal and rubber stand idle part of the month (supIncome). (A wider call-up's men are missed at their work: widerMul.)
+      by: [1 - seaIncomeLoss(g2, nat), 1 - airIncomeLoss(g2, nat), techMul(g2, nat, "industry"), incomeMul(g2, nat), gift.mul, supIncome(g2, nat), govMul(g2, nat, "income"), widerMul(g2, nat)]
+    };
+  }
+  function monthOf3(w, lands2, seat5, towns2) {
+    let m = (lands2 + (seat5 + w.works + w.prizes)) * w.footing + (w.trade + towns2.commerce + towns2.farms + towns2.tax + w.bargains) + w.flat;
+    for (const x of w.by) m *= x;
+    return m;
+  }
   function income(g2, nat) {
     const n = g2.nations[nat];
     if (budgeted(g2)) {
-      let sum3 = 0, seat5 = n.offmap ? BUDGET.capital : 0;
+      let lands2 = 0, seat5 = n.offmap ? BUDGET.capital : 0;
       for (const r of g2.regions) {
         if (r.ctrl !== nat) continue;
         const y = provinceYield(g2, r, nat);
-        sum3 += y.land + y.port + y.oil + y.fac;
+        lands2 += y.land + y.port + y.oil + y.fac;
         seat5 += y.capital;
       }
-      sum3 += seat5 + (n.offmap?.industry ?? 0) + prizeIncome(g2, nat).total;
-      const towns2 = civicSum(g2, nat, keepsStores(g2, nat));
-      const trade2 = tradeIncome(g2, nat) + towns2.commerce + towns2.farms + towns2.tax + bargainMoney(g2, nat);
-      const gift = traitMoney(g2, nat);
-      return (sum3 * footShare(g2, nat, n.atWar.length ? warFooting(g2, nat) ?? 1 : peaceFooting(g2, nat) ?? PRODUCTION.peaceIncome) + trade2 + gift.flat) * (1 - seaIncomeLoss(g2, nat)) * (1 - airIncomeLoss(g2, nat)) * techMul(g2, nat, "industry") * incomeMul(g2, nat) * gift.mul * supIncome(g2, nat) * govMul(g2, nat, "income") * widerMul(g2, nat);
+      return monthOf3(nationwide(g2, nat), lands2, seat5, civicSum(g2, nat, keepsStores(g2, nat)));
     }
     let fac = 0;
     for (const r of g2.regions) if (r.ctrl === nat) fac += r.owner === nat ? r.fac : r.fac * PRODUCTION.occupiedIncome;
     fac += n.offmap?.industry ?? 0;
     const trade = tradePartners(g2, nat).length * DIPLOMACY.tradeIncome;
     return ((PRODUCTION.baseIncome + fac) * (n.atWar.length ? 1 : PRODUCTION.peaceIncome) + trade) * (1 - seaIncomeLoss(g2, nat)) * (1 - airIncomeLoss(g2, nat)) * techMul(g2, nat, "industry");
+  }
+  function incomeBook(g2, nat) {
+    if (!budgeted(g2)) return { now: income(g2, nat), again: () => income(g2, nat) };
+    const whole2 = nationwide(g2, nat), offmap = g2.nations[nat].offmap ? BUDGET.capital : 0;
+    const own = g2.regions.filter((r) => r.ctrl === nat).map((r) => {
+      const y = provinceYield(g2, r, nat);
+      return { r, lands: y.land + y.port + y.oil + y.fac, seat: y.capital };
+    });
+    const paid = [];
+    const { farms } = civicSum(g2, nat, keepsStores(g2, nat), (r, kind, pays) => paid.push({ r, kind, pays, got: pays * civicKeep(g2, r) }));
+    const again = (changed2) => {
+      let lands2 = 0, seat5 = offmap;
+      for (const o of own) {
+        if (!changed2.includes(o.r)) {
+          lands2 += o.lands;
+          seat5 += o.seat;
+          continue;
+        }
+        const y = provinceYield(g2, o.r, nat);
+        lands2 += y.land + y.port + y.oil + y.fac;
+        seat5 += y.capital;
+      }
+      const towns2 = { commerce: 0, farms, tax: 0 };
+      for (const p of paid) towns2[p.kind] += changed2.includes(p.r) ? p.pays * civicKeep(g2, p.r) : p.got;
+      return monthOf3(whole2, lands2, seat5, towns2);
+    };
+    return { now: again([]), again };
   }
   var upkeepTotal = (g2, nat) => upkeep(g2, nat).reduce((s, l) => s + l.amount, 0);
   function lastScheduled(nat) {
@@ -126649,7 +126701,7 @@
     const a = forms === 1 ? "It would be formed out of corps you have, as history formed it. It waits for your answer until its last month, or until a corps it needs is gone." : forms > 1 ? "Each would be formed out of corps you have, as history formed it. Each waits for your answer until its last month, or until a corps it needs is gone." : "";
     return [a, loans ? "A loan's end: send the regiment home into its division, or keep it for good." : ""].filter(Boolean).join(" ");
   }
-  var monthOf3 = (t) => turnToDate(t).label;
+  var monthOf4 = (t) => turnToDate(t).label;
   var DIV_WORD2 = { Armor: "armoured", Engineers: "engineer", Fortress: "fortress" };
   var kindWord2 = (kind) => {
     const w = DIV_WORD2[KIND[kind]?.label ?? ""] ?? KIND[kind]?.label ?? "Corps";
@@ -126660,7 +126712,7 @@
     const place3 = (id) => s.regions[id]?.name ?? "";
     const out = [];
     if (o.lent) {
-      out.push({ text: `Lent to ${o.lent.to} until ${monthOf3(o.since)}.`, tone: "" });
+      out.push({ text: `Lent to ${o.lent.to} until ${monthOf4(o.since)}.`, tone: "" });
       out.push({ text: o.lent.goes === "lost" ? `Sent home, it leaves the map: ${theDivision(o.lent.division)} is no longer on it. Kept, it stays yours for good.` : `Sent home, it goes back into ${theDivision(o.lent.division)}. Kept, it stays yours for good.`, tone: "" });
     } else {
       const r = o.region >= 0 ? s.regions[o.region] : null;
@@ -126673,7 +126725,7 @@
       if (over > 0 && o.takes.length) out.push({ text: o.rest === "stay" ? `The other ${menWords(over)} stay in your ${o.takes[o.takes.length - 1].name}.` : `The other ${menWords(over)} are lost with the old corps.`, tone: "" });
       if (o.then.length) out.push({ text: `Declining it also gives up ${listed9(o.then)}, which would later be formed out of it.`, tone: "" });
     }
-    const last = o.last === null ? `Offered in ${monthOf3(o.since)}.` : o.last <= s.turn ? `Offered in ${monthOf3(o.since)}. This is its last month.` : `Offered in ${monthOf3(o.since)}, open until ${monthOf3(o.last)}.`;
+    const last = o.last === null ? `Offered in ${monthOf4(o.since)}.` : o.last <= s.turn ? `Offered in ${monthOf4(o.since)}. This is its last month.` : `Offered in ${monthOf4(o.since)}, open until ${monthOf4(o.last)}.`;
     out.push({ text: last, tone: o.last !== null && o.last <= s.turn ? "amber" : "muted" });
     if (o.why && !o.lent) out.push({ text: o.why, tone: "muted" });
     return out;
@@ -126722,7 +126774,7 @@
   function asideLines(s) {
     const who = (nat) => s.nations[nat] ? theName(s.nations[nat]) : nat;
     const held3 = (i) => heldLoanAside(s, i);
-    const loans = loansEnding(s).map((l) => l.until !== null ? held3(l.id) ? `${l.name} leaves your command by itself: ${held3(l.id)}` : `${l.name} leaves your command by itself in ${monthOf3(l.until)}, when its loan ends.` : l.takes ? `${l.name} leaves your command by itself once ${l.takes} is yours, when its loan ends.` : `${l.name} leaves your command by itself once ${listed9(l.holds ?? [])} ${(l.holds ?? []).length === 1 ? "is" : "are"} lost, when its loan ends.`);
+    const loans = loansEnding(s).map((l) => l.until !== null ? held3(l.id) ? `${l.name} leaves your command by itself: ${held3(l.id)}` : `${l.name} leaves your command by itself in ${monthOf4(l.until)}, when its loan ends.` : l.takes ? `${l.name} leaves your command by itself once ${l.takes} is yours, when its loan ends.` : `${l.name} leaves your command by itself once ${listed9(l.holds ?? [])} ${(l.holds ?? []).length === 1 ? "is" : "are"} lost, when its loan ends.`);
     const waiting3 = rowsAwaitingWar(s).map((w) => {
       const once = w.pair ? `once ${who(w.pair[0])} and ${who(w.pair[1])} are at war` : w.with === "*" ? "once you are at war" : `once you are at war with ${who(w.with)}`;
       return w.offer ? `${w.name} is offered ${once}.` : `${w.name} waits for its war: it forms ${once}.`;
