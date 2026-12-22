@@ -61,11 +61,11 @@ export const TANK_CARD = {
    *   stall: an attack whose guns hardly get through runs out of day before the defence breaks, whatever comes back at it:
    *     its odds are never better than this times what its blows weigh.
    *   meet: where infantry share the fight, tanks meet tanks only as far as the side with the fewer of them allows, and for
-   *     less again, since many of their shells go at the men: a side half tanks fights at 27 in a hundred of what the
-   *     tanks would make of it alone, not 50 (fitted to 2,300 fights of tanks and infantry in seven shapes of army; the
+   *     less again, since many of their shells go at the men: a side half tanks fights at 24 in a hundred of what the
+   *     tanks would make of it alone, not 50 (fitted to 3,300 fights of tanks and infantry in seven shapes of army; the
    *     card's even point is the field's within 6 in a hundred there, 13 at the worst).
    */
-  range: 160, side: 0.23, power: 0.45, apart: 0.15, stall: 1.7, meet: 1.68,
+  range: 160, side: 0.23, power: 0.45, apart: 0.15, stall: 1.7, meet: 2.1,
 };
 
 /** One corps, or a battle group's lent division, as it weighs on the field: its nation, its arm and its weight. */
