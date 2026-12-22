@@ -247,6 +247,26 @@ struct FNewsreelShow
 };
 
 /**
+ * (Release 2, tc.UI.MomentBanner.) A big moment of the month as a slim banner over the map: a country fallen or free, a
+ * country in or out of the war, a capital taken, a new year. It is told from what the rules already send for the month;
+ * its film, its card or its year's card is a press away, and never plays by itself.
+ */
+struct FMomentBanner
+{
+	FString Tag; // whose flag
+	FString Head; // "FRANCE HAS FALLEN"
+	FString Line; // one line under it
+	FString Place; // the name of the place it is of
+	int32 Region = INDEX_NONE; // that place, for G
+	int32 Rank = 0; // the weightiest first; three at most are shown
+	bool bGood = false; // good news for the player
+	TArray<FNewsCard> Film; // its story in the month's newsreel, if it has one
+	bool bTold = false; // it has a card of its own (Told)
+	FAnnouncement Told;
+	FYearCard Year; // valid for a new year
+};
+
+/**
  * (Release 2, the enemy's month near you, round 2; Brian, 24 November 2026 18:01Z: corner pings.) A stop of the watch
  * near him, marked on the small map in the corner: where (a share of the small map's picture, as its marks are), its
  * ink, and whether it has been seen, is on screen or is still to come (TheaterEnemyMoves::EPing).
@@ -1466,6 +1486,22 @@ public:
 	/** (tc.UI.SmallCard, with tc.Map.TownStanding) The standing of the province's town, 1 to 9; 0 where none is known, or the tags are switched off. */
 	int32 GetTownStanding(int32 RegionId) const;
 	// ---- (end release 2)
+	// ---- (release 2, tc.UI.MomentBanner; Brian, 16 December 2026: "very choppy, clunky, and hard to navigate and get really immersed in it")
+	/**
+	 * The month's big moments as a slim banner at the top of the map, under tc.UI.MomentBanner (-TheaterMomentBanner for a
+	 * run; the release 2 ship list's row "momentbanner" sets it): a capital falls, a country enters or leaves the war, a
+	 * great power falls, a new year. It dims nothing and takes no click; it leaves by itself; three at most in a month.
+	 */
+	static bool IsMomentBannerStyle();
+	/** The banner standing on the screen now, or null: none is due, or something else holds the screen (it waits, its time not running). */
+	const FMomentBanner* GetMomentBanner() const;
+	/** How far the banner has faded in or out: 1 as it stands. */
+	float GetMomentBannerShown() const;
+	/** What its keys do, in the banner's own words: "K · PLAY THE NEWSREEL", and G where that key is free. */
+	FString GetMomentBannerKeys() const;
+	/** K: the banner's film, card or year's card while one stands (and for two seconds after it leaves); else newsreels on or off, as ever. */
+	void KeyMoment();
+	// ---- (end release 2)
 private:
 	// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
 	/** (tc.UI.CardWhy) The arsenal with Here in mind, read once for the view as it stands (Stamp), for where each kind would form. */
@@ -2573,6 +2609,21 @@ private:
 	// A newsreel that waits for a year's title card to go by.
 	FString WaitingReelDate;
 	TArray<FNewsCard> WaitingReel;
+	// ---- (release 2, tc.UI.MomentBanner)
+	TArray<FMomentBanner> MomentBanners; // still to be told, the first of them on the screen
+	float MomentBannerAge = 0.0f; // how long the first has stood
+	FMomentBanner MomentBannerLast; // the one that last left by itself, for a K pressed as it went
+	double MomentBannerLeft = 0.0; // and when it left
+	TArray<FString> MomentHolders; // who held each province as he ended the month
+	TArray<FString> MomentAtWar; // and which countries were at war
+	bool IsMomentBannerFree() const;
+	bool IsMomentGoFree() const;
+	float MomentBannerStands() const { return bScripted ? 30.0f : 8.0f; } // (longer in a run that takes pictures, which presses a key between two of them)
+	void GatherMoments();
+	void TickMoments(float DeltaTime);
+	void ForgetMoments();
+	void GoToMoment();
+	// ---- (end release 2)
 	bool bAdviserWanted = true; // the staff officer of the opening months
 	bool bEdgeScroll = true; // the pointer resting at the window's edge slides the table
 	float EdgeRest = 0.0f; // how long it has rested there

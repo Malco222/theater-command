@@ -1932,6 +1932,8 @@ struct FMonthResult
 	FYearCard Year; // set when the month that opens is a January
 	TArray<FNewsCard> Reel; // the month's stories; empty in a quiet month
 	TArray<FReadyUnit> Ready; // (release 2) the units handed over to him as his month opened
+	TArray<FNewsCard> Wars; // (release 2, tc.UI.MomentBanner) the month's declarations of war: whose, the line's own title where it has one, and its words
+	TArray<FNewsCard> Events; // (release 2, tc.UI.MomentBanner) the month's other events, the same way: a peace made is told among them
 	FScrambleOffer Scramble; // (release 2) set when the month stopped on an enemy raid he can meet: the rest waits on it
 };
 

@@ -2362,6 +2362,7 @@ void ACampaignPlayerController::EnterCampaign()
 	bFreshCampaign = false;
 	LastYear = FYearCard();
 	WaitingReel.Reset();
+	ForgetMoments(); // (release 2, tc.UI.MomentBanner: nor a banner of the war before)
 }
 
 void ACampaignPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -2502,7 +2503,7 @@ void ACampaignPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::G, IE_Pressed, this, &ACampaignPlayerController::PressGo); // (release 2: the enemy's month near you, TAKE ME THERE; new units ready, SHOW ME)
 	InputComponent->BindKey(EKeys::T, IE_Pressed, this, &ACampaignPlayerController::ToggleDayNight);
 	InputComponent->BindKey(EKeys::F, IE_Pressed, this, &ACampaignPlayerController::ToggleFrame);
-	InputComponent->BindKey(EKeys::K, IE_Pressed, this, &ACampaignPlayerController::ToggleNewsreels);
+	InputComponent->BindKey(EKeys::K, IE_Pressed, this, &ACampaignPlayerController::KeyMoment); // (release 2, tc.UI.MomentBanner: the banner's film or card while one stands; else ToggleNewsreels, as before)
 	InputComponent->BindKey(EKeys::Home, IE_Pressed, this, &ACampaignPlayerController::GoToCapital);
 	InputComponent->BindKey(EKeys::C, IE_Pressed, this, &ACampaignPlayerController::GoToCapital);
 	InputComponent->BindKey(EKeys::V, IE_Pressed, this, &ACampaignPlayerController::ToggleWatchAll);
@@ -3627,6 +3628,23 @@ void ACampaignPlayerController::ToggleSlimMenu()
 {
 	bSlimMenuOpen = !bSlimMenuOpen;
 	CampaignSounds::Play(this, TEXT("click"), 0.6f);
+}
+
+// ---- (release 2, tc.UI.MomentBanner)
+namespace
+{
+	// (Release 2, the immersion audit's rank 8; Brian, 16 December 2026: "very choppy, clunky, and hard to navigate and get
+	// really immersed in it".) The month's big moments as a slim banner over the map. -TheaterMomentBanner for a run; the
+	// ship list's row "momentbanner" sets it.
+	TAutoConsoleVariable<int32> CVarMomentBanner(
+		TEXT("tc.UI.MomentBanner"), 0,
+		TEXT("1 tells the month's big moments (a capital falls, a country enters or leaves the war, a great power falls, a new year) on a slim banner at the top of the map, one at a time and three at most, K for its newsreel or card and G for the place; 0 on the month's card only, as before (as -TheaterMomentBanner)."));
+}
+
+bool ACampaignPlayerController::IsMomentBannerStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterMomentBanner"));
+	return bAsked || CVarMomentBanner.GetValueOnGameThread() != 0;
 }
 // ---- (end release 2)
 
@@ -9178,6 +9196,7 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 		SayReady();
 	}
 	// ---- (end release 2)
+	TickMoments(DeltaTime); // (release 2, tc.UI.MomentBanner)
 	// (Rules 84.3.3) FIRST COMMAND. The DONE stamp stands two seconds at most, then the next note comes. The notes are
 	// asked again whenever what only the screen sees has changed (the card open, the ARSENAL open, the army in hand, his
 	// month or the others'), or an order of his has been answered; and only once no order is being answered.
@@ -14684,6 +14703,7 @@ void ACampaignPlayerController::DescribeScreen(FString& OutOpen, FString& OutWor
 	TArray<FString> Said;
 	const FString Notice = GetNotice().ToString();
 	if (!Notice.IsEmpty()) { Said.Add(Notice); }
+	if (const FMomentBanner* Moment = GetMomentBanner()) { Said.Add(FString::Printf(TEXT("BANNER: %s. %s [%s] %s"), *Moment->Head, *Moment->Line, *Moment->Place, *GetMomentBannerKeys())); } // (release 2, tc.UI.MomentBanner)
 	if (FaceOff.bVisible)
 	{
 		if (FaceOff.bResolved) { Said.Add(FaceOff.ResultTitle.ToString() + TEXT(": ") + FaceOff.ResultDetail.ToString()); }
@@ -16773,6 +16793,12 @@ void ACampaignPlayerController::EndMonth()
 	{
 		WatchStood.Add(Unit.Id, Unit.Region);
 	}
+	// ---- (release 2, tc.UI.MomentBanner) Last month's banners go; and who holds each province, and who is at war, as he
+	// ends the month: what changes from here is the month's own.
+	ForgetMoments();
+	MomentHolders = Session->GetView().RegionHolder;
+	MomentAtWar = Session->GetView().Blackout;
+	// ---- (end release 2)
 	// ---- (Release 2, the scramble offer; Brian, 24 November 2026 22:21Z: "i want every air battle playable".) The rules
 	// are told before every month's end whether the month may stop on an enemy raid he meets himself: his OPTIONS setting
 	// with the Battle rules card's "Scramble your fighters" on, "never" with it off (and in a run that takes pictures).
@@ -17742,6 +17768,10 @@ void ACampaignPlayerController::PressGo()
 	{
 		ShowReady();
 	}
+	else if (IsMomentGoFree())
+	{
+		GoToMoment(); // (release 2, tc.UI.MomentBanner: the banner's own place, where nothing else asks for G)
+	}
 }
 // ---- (end release 2)
 
@@ -17909,7 +17939,8 @@ void ACampaignPlayerController::FinishMonth()
 	// (Ruling 203.) The month's card comes first: the great moments are its bands, and the newsreel is a press away on
 	// it. They play before it only where he has asked for that in Options, and where there is no card to come (his
 	// country has fallen, or nobody is playing).
-	const bool bShowsNow = (bShowsFirst && !bScripted) || !Month.Fallen.IsEmpty() || View.Human.IsEmpty();
+	// (Release 2, tc.UI.MomentBanner: nobody playing, the great moments are banners too, and no film starts by itself.)
+	const bool bShowsNow = (bShowsFirst && !bScripted) || !Month.Fallen.IsEmpty() || (View.Human.IsEmpty() && !IsMomentBannerStyle());
 	LastReel = Month.Reel;
 	LastReelDate = Month.ReelDate;
 	// The great moments of the month are told one at a time, each on a screen of its own. (Ruling 204(3): unasked,
@@ -17942,6 +17973,14 @@ void ACampaignPlayerController::FinishMonth()
 	{
 		PlayNewsreel(Month.ReelDate, Month.Reel);
 	}
+
+	// ---- (release 2, tc.UI.MomentBanner) The month's big moments wait as banners, and come one at a time once nothing else
+	// has the screen (TickMoments). Not where they have just been told whole: he asked for that in OPTIONS, or his country fell.
+	if (IsMomentBannerStyle() && !bShowsNow)
+	{
+		GatherMoments();
+	}
+	// ---- (end release 2)
 
 	// The month's news stays up for a while.
 	TArray<FString> Lines;
@@ -18041,6 +18080,331 @@ void ACampaignPlayerController::FinishMonth()
 		SayReady(); // (release 2, new units ready: a picture has the plate at once)
 	}
 }
+
+// ---- (release 2, tc.UI.MomentBanner; Brian, 16 December 2026: "very choppy, clunky, and hard to navigate and get really immersed in it")
+
+void ACampaignPlayerController::ForgetMoments()
+{
+	MomentBanners.Reset();
+	MomentBannerAge = 0.0f;
+	MomentBannerLast = FMomentBanner();
+	MomentBannerLeft = 0.0;
+	MomentHolders.Reset();
+	MomentAtWar.Reset();
+}
+
+/** Nothing else has the screen: the map is his, the month's tour, film, cards and questions over. */
+bool ACampaignPlayerController::IsMomentBannerFree() const
+{
+	return !IsTableBusy() && !bMonthTurning && !bMonthCardDue && !bMomentOn && !IsFightingLive() && !EndAsk.bVisible && !Scramble.bVisible;
+}
+
+const FMomentBanner* ACampaignPlayerController::GetMomentBanner() const
+{
+	return MomentBanners.Num() > 0 && IsMomentBannerStyle() && IsMomentBannerFree() ? &MomentBanners[0] : nullptr;
+}
+
+float ACampaignPlayerController::GetMomentBannerShown() const
+{
+	return FMath::Clamp(FMath::Min(MomentBannerAge / 0.35f, (MomentBannerStands() - MomentBannerAge) / 0.6f), 0.0f, 1.0f);
+}
+
+bool ACampaignPlayerController::IsMomentGoFree() const
+{
+	const FMomentBanner* Moment = GetMomentBanner();
+	return Moment && Map.IsValid() && Map->GetData().Regions.IsValidIndex(Moment->Region) && !CanTakeMeThere() && !CanShowReady();
+}
+
+FString ACampaignPlayerController::GetMomentBannerKeys() const
+{
+	const FMomentBanner* Moment = GetMomentBanner();
+	if (!Moment)
+	{
+		return FString();
+	}
+	const FString Press = Moment->Film.Num() > 0 ? TEXT("K  \u00B7  PLAY THE NEWSREEL")
+		: Moment->bTold ? TEXT("K  \u00B7  THE FULL CARD")
+		: Moment->Year.bValid ? TEXT("K  \u00B7  THE YEAR'S CARD")
+		: TEXT("K  \u00B7  THE MONTH'S REPORT");
+	return IsMomentGoFree() ? Press + TEXT("      G  \u00B7  GO THERE") : Press;
+}
+
+void ACampaignPlayerController::TickMoments(float DeltaTime)
+{
+	if (MomentBanners.Num() == 0)
+	{
+		return;
+	}
+	if (!IsMomentBannerStyle())
+	{
+		ForgetMoments();
+		return;
+	}
+	if (!IsMomentBannerFree())
+	{
+		return; // (it waits where it was: its time runs only while it can be seen)
+	}
+	if (MomentBannerAge <= 0.0f)
+	{
+		CampaignSounds::Play(this, MomentBanners[0].Year.bValid ? TEXT("stamp") : MomentBanners[0].bGood ? TEXT("victory") : TEXT("defeat"), 0.3f);
+	}
+	MomentBannerAge += DeltaTime;
+	if (MomentBannerAge >= MomentBannerStands())
+	{
+		MomentBannerLast = MomentBanners[0];
+		MomentBannerLeft = FPlatformTime::Seconds();
+		MomentBanners.RemoveAt(0);
+		MomentBannerAge = 0.0f;
+	}
+}
+
+void ACampaignPlayerController::KeyMoment()
+{
+	FMomentBanner Pressed;
+	if (const FMomentBanner* Moment = GetMomentBanner())
+	{
+		Pressed = *Moment;
+		MomentBanners.RemoveAt(0); // (told: the next comes once its film or its card is over)
+		MomentBannerAge = 0.0f;
+	}
+	else if (IsMomentBannerStyle() && IsMomentBannerFree() && MomentBannerLeft > 0.0 && FPlatformTime::Seconds() - MomentBannerLeft < 2.0)
+	{
+		Pressed = MomentBannerLast; // (pressed just as it left: he meant the banner, not the newsreels' switch)
+	}
+	else
+	{
+		ToggleNewsreels();
+		return;
+	}
+	MomentBannerLeft = 0.0;
+	if (Pressed.Film.Num() > 0)
+	{
+		PlayNewsreel(LastReelDate, Pressed.Film);
+	}
+	else if (Pressed.bTold)
+	{
+		Announce(Pressed.Told);
+	}
+	else if (Pressed.Year.bValid)
+	{
+		PlayYearCard(Pressed.Year);
+	}
+	else
+	{
+		OpenPage(TEXT("reports"));
+	}
+}
+
+void ACampaignPlayerController::GoToMoment()
+{
+	const FMomentBanner* Moment = GetMomentBanner();
+	ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
+	if (!Moment || !Eye || !Map.IsValid() || !Map->GetData().Regions.IsValidIndex(Moment->Region))
+	{
+		return;
+	}
+	const FVector2D At = Map->GetData().Regions[Moment->Region].Center;
+	Eye->GoTo(Map->MapToWorld(At.X, At.Y), FMath::Clamp(Eye->GetZoom(), 0.4f, 0.6f), false);
+}
+
+/**
+ * The month's big moments, from what the rules sent for it and from what changed hands since he ended it: the countries
+ * fallen or free, the declarations of war, the countries out of the war, the capitals taken, and a new year. The
+ * weightiest three stand; the rest are in the month's news, as all of them are.
+ */
+void ACampaignPlayerController::GatherMoments()
+{
+	const FCampaignSession* Session = GetSession();
+	MomentBanners.Reset();
+	MomentBannerAge = 0.0f;
+	if (!Session || !Map.IsValid())
+	{
+		return;
+	}
+	const FCampaignView& View = Session->GetView();
+	const FCampaignMapData& Data = Map->GetData();
+	const TArray<FString>& Great = CardWhyBook().Great;
+	auto NameOf = [&Data](const FString& Tag)
+	{
+		const FCampaignNation* Nation = Data.FindNation(Tag);
+		return Nation ? Nation->Name : FString();
+	};
+	auto CapitalOf = [&Data](const FString& Tag)
+	{
+		for (const FCampaignRegion& Region : Data.Regions)
+		{
+			if (Region.bCapital && !Tag.IsEmpty() && Region.Home == Tag)
+			{
+				return Region.Id;
+			}
+		}
+		return static_cast<int32>(INDEX_NONE);
+	};
+	// (one line: the news' first sentence; the rest is on the card, in the film and in the news)
+	auto FirstOf = [](const FString& Words)
+	{
+		const int32 Stop = Words.Find(TEXT(". "), ESearchCase::CaseSensitive, ESearchDir::FromStart, 24);
+		return Stop != INDEX_NONE ? Words.Left(Stop + 1) : Words;
+	};
+	auto Side = [&View](int32 RegionId)
+	{
+		const FString Standing = View.RegionStanding.IsValidIndex(RegionId) ? View.RegionStanding[RegionId] : FString();
+		return Standing == TEXT("own") || Standing == TEXT("ally");
+	};
+	TArray<FMomentBanner> Found;
+	TArray<FString> Counted; // the countries that have their banner already
+	auto Add = [&Found, &Counted, &Data](const FString& Tag, const FString& Head, const FString& Line, int32 RegionId, int32 Rank) -> FMomentBanner&
+	{
+		FMomentBanner& Made = Found.AddDefaulted_GetRef();
+		Made.Tag = Tag;
+		Made.Head = Head;
+		Made.Line = Line;
+		Made.Region = RegionId;
+		Made.Place = Data.Regions.IsValidIndex(RegionId) ? Data.Regions[RegionId].Name : FString();
+		Made.Rank = Rank;
+		Counted.Add(Tag);
+		return Made;
+	};
+	auto FilmOf = [this](FMomentBanner& Made, const FString& Title, const FString& Words)
+	{
+		for (const FNewsCard& Card : Month.Reel)
+		{
+			// (a declaration's film can be cut short: it begins as the news does)
+			if (Card.Title == Title && Card.Tag == Made.Tag && (Words.IsEmpty() || Words.StartsWith(Card.Text.Left(40))))
+			{
+				Made.Film.Add(Card);
+				return;
+			}
+		}
+	};
+
+	// The countries fallen, and the countries free again: the rules' own cards.
+	for (const FAnnouncement& Told : Month.Announcements)
+	{
+		if (Told.bEnding || Told.Kicker == TEXT("A WARNING"))
+		{
+			continue; // (a campaign's ending has its card before the month's; a warning is his staff's, on the month's card)
+		}
+		FMomentBanner& Made = Add(Told.Tag, Told.Title, FirstOf(Told.Text), Data.Regions.IsValidIndex(Told.Region) ? Told.Region : CapitalOf(Told.Tag), Great.Contains(Told.Tag) ? 0 : 2);
+		Made.bGood = Told.bGood;
+		Made.bTold = true;
+		Made.Told = Told;
+		FilmOf(Made, Told.Title, FString());
+	}
+
+	// The declarations of war. A country new to the war is named for it; between two that were in it already, the war is.
+	TArray<FString> Entered;
+	for (const FString& Tag : View.Blackout)
+	{
+		if (!MomentAtWar.Contains(Tag))
+		{
+			Entered.Add(Tag);
+		}
+	}
+	const FString HisName = NameOf(View.Human);
+	FString AllWars;
+	for (const FNewsCard& War : Month.Wars)
+	{
+		AllWars += War.Text + TEXT(" ");
+		FString Of = Entered.Contains(War.Tag) ? War.Tag : FString();
+		for (int32 Index = 0; Of.IsEmpty() && Index < Entered.Num(); ++Index)
+		{
+			const FString Name = NameOf(Entered[Index]);
+			Of = !Name.IsEmpty() && War.Text.Contains(Name) ? Entered[Index] : FString();
+		}
+		const bool bNew = !Of.IsEmpty();
+		if (!bNew && War.Title.IsEmpty() && !War.Text.Contains(TEXT(" declares war on ")))
+		{
+			continue; // (a league founded, a side joined: news, not a war)
+		}
+		const FString Whose = bNew ? Of : War.Tag;
+		if (Whose.IsEmpty() || Counted.Contains(Whose))
+		{
+			continue;
+		}
+		const bool bHis = !HisName.IsEmpty() && (Whose == View.Human || War.Text.Contains(HisName));
+		const FString Head = !War.Title.IsEmpty() ? War.Title.ToUpper() : bNew ? HeadThe(NameOf(Whose)).ToUpper() + TEXT(" ENTERS THE WAR") : FString(TEXT("WAR IS DECLARED"));
+		FMomentBanner& Made = Add(Whose, Head, FirstOf(War.Text), CapitalOf(Whose), bHis ? 1 : Great.Contains(Whose) || Great.Contains(War.Tag) ? 3 : 5);
+		// (its film is told under the declaring country's flag)
+		Made.Tag = War.Tag;
+		FilmOf(Made, War.Title.IsEmpty() ? FString(TEXT("WAR IS DECLARED")) : War.Title.ToUpper(), War.Text);
+		Made.Tag = Whose;
+	}
+	// A country in the war with no declaration of its own among the news.
+	for (const FString& Tag : Entered)
+	{
+		const FString Name = NameOf(Tag);
+		if (!Name.IsEmpty() && !Counted.Contains(Tag) && !AllWars.Contains(Name) && MomentAtWar.Num() > 0)
+		{
+			Add(Tag, HeadThe(Name).ToUpper() + TEXT(" ENTERS THE WAR"), HeadThe(Name) + TEXT(" is now at war."), CapitalOf(Tag), Tag == View.Human ? 1 : Great.Contains(Tag) ? 3 : 5);
+		}
+	}
+	// A country out of the war that did not fall: it has made its peace.
+	for (const FString& Tag : MomentAtWar)
+	{
+		const FString Name = NameOf(Tag);
+		if (Name.IsEmpty() || View.Blackout.Contains(Tag) || Counted.Contains(Tag) || Tag == Month.Fallen)
+		{
+			continue;
+		}
+		FString Words = HeadThe(Name) + TEXT(" is at peace.");
+		for (const FNewsCard& Event : Month.Events)
+		{
+			if (Event.Text.Contains(Name) && Event.Text.Contains(TEXT("peace")))
+			{
+				Words = FirstOf(Event.Text);
+				break;
+			}
+		}
+		Add(Tag, HeadThe(Name).ToUpper() + TEXT(" LEAVES THE WAR"), Words, CapitalOf(Tag), Tag == View.Human ? 1 : Great.Contains(Tag) ? 3 : 4).bGood = true;
+	}
+
+	// The capitals that changed hands since he ended the month, where the country itself is still in the war.
+	for (const FCampaignRegion& Region : Data.Regions)
+	{
+		if (!Region.bCapital || !MomentHolders.IsValidIndex(Region.Id) || !View.RegionHolder.IsValidIndex(Region.Id))
+		{
+			continue;
+		}
+		const FString& Was = MomentHolders[Region.Id];
+		const FString& Now = View.RegionHolder[Region.Id];
+		if (Was.IsEmpty() || Now.IsEmpty() || Was == Now || Counted.Contains(Region.Home))
+		{
+			continue;
+		}
+		const bool bHome = Now == Region.Home;
+		const FString Victor = HeadThe(NameOf(Now));
+		const FString Country = WithThe(NameOf(Region.Home));
+		const FString Line = bHome ? FString::Printf(TEXT("The capital is in the hands of %s again."), *Country) : FString::Printf(TEXT("%s holds the capital of %s."), *Victor, *Country);
+		const bool bNear = Region.Home == View.Human || Was == View.Human;
+		FMomentBanner& Made = Add(bHome ? Region.Home : Now, Region.Name.ToUpper() + (bHome ? TEXT(" IS FREE") : TEXT(" HAS FALLEN")), Line, Region.Id, bNear ? 0 : Great.Contains(Region.Home) ? 1 : 3);
+		Made.bGood = Side(Region.Id);
+		for (const FNewsCard& Card : Month.Reel)
+		{
+			if (Card.Region == Region.Id)
+			{
+				Made.Film.Add(Card);
+				break;
+			}
+		}
+	}
+
+	// And the year, as a January opens (the title card of each year is switched off in OPTIONS with the opening flights).
+	if (Month.Year.bValid && bBriefings)
+	{
+		FMomentBanner& Made = Add(View.Human, Month.Year.Title.IsEmpty() ? Month.Year.Year : Month.Year.Year + TEXT("  \u00B7  ") + Month.Year.Title.ToUpper(),
+			Month.Year.Lines.Num() > 0 ? Month.Year.Lines[0] : Month.Year.Kicker, CapitalOf(View.Human), 1);
+		Made.bGood = true;
+		Made.Year = Month.Year;
+	}
+
+	Found.StableSort([](const FMomentBanner& A, const FMomentBanner& B) { return A.Rank < B.Rank; });
+	for (int32 Index = 0; Index < Found.Num() && Index < 3; ++Index)
+	{
+		MomentBanners.Add(Found[Index]);
+	}
+}
+// ---- (end release 2)
 
 void ACampaignPlayerController::Notify(const FString& Text, double Seconds)
 {
