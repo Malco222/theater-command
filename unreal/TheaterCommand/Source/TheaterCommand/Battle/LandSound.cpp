@@ -555,6 +555,28 @@ namespace LandSound
 		return -60.0 * (Far - F.Full) / std::max(1.0, F.Silent - F.Full);
 	}
 
+	int Mixer::MostWithin(const std::vector<Span>& Spans, double From, double To)
+	{
+		// The most of the spans sounding at any one moment of [From, To): the count rises only where a span begins, so it
+		// is read at From and at each beginning inside the stretch.
+		auto At = [&Spans](double Moment)
+		{
+			int Sounding = 0;
+			for (const Span& One : Spans) if (One.first <= Moment && One.second > Moment) ++Sounding;
+			return Sounding;
+		};
+		int Most = At(From);
+		for (const Span& One : Spans) if (One.first > From && One.first < To) Most = std::max(Most, At(One.first));
+		return Most;
+	}
+
+	double Mixer::FloorAt(double Free, double BusyDb, int Busy, int Places)
+	{
+		// How loud a sound must be at the ear to take the next place of a share: Free with every place open, rising
+		// evenly to BusyDb for the last one.
+		return Places > 1 ? Free + (BusyDb - Free) * Busy / (Places - 1) : Free;
+	}
+
 	double Mixer::EchoRoll()
 	{
 		EchoDice += 0x9E3779B97F4A7C15ull;
@@ -606,14 +628,17 @@ namespace LandSound
 				return;
 			}
 		}
-		// (at most tails.most sounding at once, and the fuller that share the louder the burst must reach the ear: a
-		// tail plays a second or more, and with no bound a big fight rang out 44 at once, 23 of them one recording's;
-		// the near guns' ring-outs are the ones heard. Counted as long as the scene's player sounds each)
-		TailEnds.erase(std::remove_if(TailEnds.begin(), TailEnds.end(), [Now](double Ends) { return Ends <= Now; }), TailEnds.end());
-		const int Busy = static_cast<int>(TailEnds.size());
+		// (at most tails.most sounding at once, and the fuller that share the louder the burst must reach the ear, so the
+		// last places go to guns at the ear: with no bound a big fight rang out 44 at once, 23 of them one recording's.
+		// A place is held only while its tail sounds, as long as the scene's player plays it: a tail is laid on when its
+		// burst starts and sounds as the burst ends, up to 2.5 s later, and a place held from the burst's start left a
+		// near gun's burst cut off short while no tail was sounding at all)
+		const double Ends = Starts + (T.Cut > 0.0 ? T.Cut + T.CutFade : std::max(0.05, (Whole - T.From) / std::max(0.01, T.Pitch)));
+		TailSpans.erase(std::remove_if(TailSpans.begin(), TailSpans.end(), [Now](const Span& One) { return One.second <= Now; }), TailSpans.end());
+		const int Busy = MostWithin(TailSpans, Starts, Ends);
 		if (Busy >= TailMost) { ++TailsFull; return; }
-		if (Cut.bSpatial && AtEar < TailFloorDb + (TailFloorBusyDb - TailFloorDb) * Busy / std::max(1, TailMost)) { ++TailsUnder; return; }
-		TailEnds.push_back(Starts + (T.Cut > 0.0 ? T.Cut + T.CutFade : std::max(0.05, (Whole - T.From) / std::max(0.01, T.Pitch))));
+		if (Cut.bSpatial && AtEar < FloorAt(TailFloorDb, TailFloorBusyDb, Busy, TailMost)) { ++TailsUnder; return; }
+		TailSpans.push_back({ Starts, Ends });
 		T.bTail = true;
 		Laid.push_back({ Starts, T.Pitch });
 		++Tails;
@@ -698,10 +723,10 @@ namespace LandSound
 		if (Walls.empty()) return;
 		if (bSmall && Now - EchoLast < EchoGap) return;
 		// (the share this sound's echoes take their places in: the small arms' own, or the guns' and blasts')
-		std::vector<double>& Share = bSmall ? EchoEndsSmall : EchoEnds;
+		std::vector<Span>& Share = bSmall ? EchoSpansSmall : EchoSpans;
 		const int Places = bSmall ? EchoMostSmall : EchoMost - EchoMostSmall;
 		if (Places <= 0) return;
-		Share.erase(std::remove_if(Share.begin(), Share.end(), [Now](double Ends) { return Ends <= Now; }), Share.end());
+		Share.erase(std::remove_if(Share.begin(), Share.end(), [Now](const Span& One) { return One.second <= Now; }), Share.end());
 		const double PerLife = std::max(0.05, Speed * std::max(0.01, Life));
 		const double Direct = std::max(1.0, Far);
 		const double DirectDb = LossDb(Sounded.Family, Direct);
@@ -764,15 +789,18 @@ namespace LandSound
 			bool bOnAnother = false;
 			for (const auto& Copy : Others) bOnAnother = bOnAnother || (std::abs(EchoStarts_ - Copy.first) < EchoLagLeast && Copy.second > 0.0 && std::abs(Sounded.Pitch / Copy.second - 1.0) < Repitch);
 			if (bOnAnother) { ++EchoesOnAnother; continue; }
-			// (at most so many at once in its share, and the fuller the share the louder it must be at the ear: the
-			// loudest was tried first, so the rest of this sound's are under it too)
-			const int Busy = static_cast<int>(Share.size());
+			// (at most so many sounding at once in its share, over the stretch this one would sound, as long as the scene's
+			// player sounds it: a take run slower plays longer. And the fuller the share the louder it must be at the ear. The
+			// loudest was tried first: where it finds no place, no softer one is tried)
+			const double Long = Length ? Length(Sounded.Name) : 1.5;
+			const double Plays = Sounded.Cut > 0.0 ? Sounded.Cut + Sounded.CutFade : std::max(0.05, (Long - Sounded.From) / std::max(0.01, Sounded.Pitch));
+			const int Busy = MostWithin(Share, EchoStarts_, EchoStarts_ + Plays);
 			if (Busy >= Places)
 			{
 				++EchoesFull;
 				break;
 			}
-			if (G.Db < EchoFloorDb + (EchoFloorBusyDb - EchoFloorDb) * Busy / Places)
+			if (G.Db < FloorAt(EchoFloorDb, EchoFloorBusyDb, Busy, Places))
 			{
 				++EchoesUnder;
 				break;
@@ -793,10 +821,7 @@ namespace LandSound
 			E.LpfHz = F.LpfHz;
 			E.HpfHz = F.HpfHz;
 			E.FadeIn = std::max(E.FadeIn, 0.004);
-			const double Long = Length ? Length(E.Name) : 1.5;
-			// (as long as the scene's player sounds it: a take run slower plays longer)
-			const double Plays = E.Cut > 0.0 ? E.Cut + E.CutFade : std::max(0.05, (Long - E.From) / std::max(0.01, E.Pitch));
-			Share.push_back(Now + E.Delay + Plays);
+			Share.push_back({ EchoStarts_, EchoStarts_ + Plays });
 			Others.push_back({ Now + E.Delay, E.Pitch });
 			Taken.push_back(G.From->Bearing);
 			++Echoes;

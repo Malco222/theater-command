@@ -203,6 +203,8 @@ namespace LandSound
 		int TailPlaces() const { return TailMost; }
 		int EchoPlacesSmall() const { return EchoMostSmall; }
 		double EchoLeastLag() const { return EchoLagLeast; }
+		/** (and how far apart in pitch the same-take rule asks two copies of a piece to be, as a share) */
+		double RepitchLeast() const { return Repitch; }
 		/** A blast close enough to dull the ears (the mix's shellShock), taken once: its low-pass, and how long down,
 		 * held and back (seconds). False when none is due. */
 		bool TakeShellShock(double& OutLpfHz, double& OutDown, double& OutHold, double& OutBack, double& OutDb);
@@ -346,24 +348,28 @@ namespace LandSound
 		std::map<std::string, TailPart> TailOf;
 		double TailFadeIn = 0.03, TailFloorDb = -24.0;
 		// (at most TailMost tails sounding at once, and the fuller that share the louder the burst must reach the ear
-		// to be given one, up to TailFloorBusyDb as the last place goes: tails.most, floorDbBusy. 0: no tail)
+		// to be given one, up to TailFloorBusyDb for the last place: tails.most, floorDbBusy. 0: no tail)
 		int TailMost = 8;
-		double TailFloorBusyDb = -12.0;
-		std::vector<double> TailEnds;
+		double TailFloorBusyDb = -3.0;
+		// (a share's places: the stretch of the real clock each tail or echo of it sounds, from its start to its end)
+		using Span = std::pair<double, double>;
+		static int MostWithin(const std::vector<Span>& Spans, double From, double To);
+		static double FloorAt(double Free, double BusyDb, int Busy, int Places);
+		std::vector<Span> TailSpans;
 		std::map<std::string, std::vector<std::pair<double, double>>> TailsLaid;
 		// (echoes: the faces are looked for along EchoRays bearings round the ear out to EchoReach, a step at a time,
 		// again when the ear has moved EchoLookMoved or after EchoLookEvery seconds; none with the camera over EchoBelow;
-		// an echo comes no sooner than EchoLagLeast real seconds behind its own sound (the same-take rule's gap: the
-		// one copy of a recording the mix makes on purpose never falls inside it) and no later than EchoLagMost life
+		// an echo comes no sooner than EchoLagLeast real seconds behind its own sound (the same-take rule's 0.15 s and a
+		// frame's room: the one copy of a recording the mix makes on purpose never falls inside it) and no later than EchoLagMost life
 		// seconds, at least EchoUnder dB under that sound at the ear, is left out under EchoFloorDb at the ear, and at most EchoMost sound at once: EchoMostSmall of them the rifles' and machine guns', the rest the
 		// guns' and blasts', so a barrage's long echoes never take the small arms' share. The busier a share, the
-		// louder an echo must be to take a place in it, rising to EchoFloorBusyDb with every place taken: a lone shot
+		// louder an echo must be to take a place in it, rising to EchoFloorBusyDb for the last one: a lone shot
 		// in a lull is thrown back however thin, and in the thick of a fight only what would be heard through it. A
 		// rifle's or a machine gun's no closer together than EchoGap)
 		struct Face { double Db = -15.0, LpfHz = 0.0, HpfHz = 0.0; };
 		Face EchoWoods{ -15.0, 4000.0, 250.0 }, EchoWalls{ -9.0, 8000.0, 0.0 }, EchoHedges{ -20.0, 4000.0, 300.0 };
 		const Face* FaceOf(int Kind) const { return Kind == 1 ? &EchoWoods : Kind == 2 ? &EchoWalls : Kind == 4 ? &EchoHedges : nullptr; }
-		double EchoReach = 300.0, EchoStep = 6.0, EchoBelow = 150.0, EchoLagLeast = 0.15, EchoUnder = 6.0, EchoLagMost = 1.5, EchoFloorDb = -40.0, EchoFloorBusyDb = -26.0, EchoGap = 0.06;
+		double EchoReach = 300.0, EchoStep = 6.0, EchoBelow = 150.0, EchoLagLeast = 0.18, EchoUnder = 6.0, EchoLagMost = 1.5, EchoFloorDb = -40.0, EchoFloorBusyDb = -26.0, EchoGap = 0.06;
 		double EchoLookMoved = 12.0, EchoLookEvery = 2.0, EchoApart = 60.0;
 		int EchoRays = 24, EchoMost = 8, EchoMostSmall = 4, EchoOfBig = 2;
 		struct Wall { Vec At; int Kind = 0; double Bearing = 0.0; };
@@ -371,7 +377,7 @@ namespace LandSound
 		Vec WallsFrom;
 		double WallsAt = -1e9, EchoLast = -1e9;
 		bool bWallsLooked = false;
-		std::vector<double> EchoEnds, EchoEndsSmall;
+		std::vector<Span> EchoSpans, EchoSpansSmall;
 		// (travel: the shots whose reports are still crossing the ground, a heap by when each arrives; bArrived while one
 		// of them is being given its voice)
 		struct Waiting { double Due = 0.0; long long Order = 0; LandPlay::Noise Shot; double Battle = 0.0; int Again = 0; };

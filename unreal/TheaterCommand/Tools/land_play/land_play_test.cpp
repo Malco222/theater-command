@@ -1000,7 +1000,7 @@ int main(int argc, char** argv)
 	if (TakesDump && Mix.SnowDeadens()) std::fprintf(TakesDump, "S %.2f\n", SnowTold);
 	double EchoLookMs = 0.0, EchoLookSlowest = 0.0;
 	int EchoesBadLag = 0, EchoTakesSeen = 0;
-	// (and from the take list alone: reports marked as held for their crossing; echoes laid within 0.15 s of another echo
+	// (and from the take list alone: reports marked as held for their crossing; echoes laid within lagLeast of another echo
 	// of the same piece at the same pitch; every echo's own stretch of sounding, by its share, for the places at once)
 	int CrossedSeen = 0, EchoOnEcho = 0;
 	std::map<std::string, std::vector<std::pair<double, double>>> EchoAt;
@@ -2311,8 +2311,8 @@ int main(int argc, char** argv)
 		}
 		{
 			// (release 2's acoustics, as each take is started: an echo follows the sound it copies in the frame's list,
-			// the same piece of the same recording at the same pitch, and never starts within 0.15 real seconds of it,
-			// the same-take rule's gap; only an echo is dulled)
+			// the same piece of the same recording at the same pitch, and never starts within lagLeast real seconds of
+			// it, the same-take rule's gap and a frame's room; only an echo is dulled)
 			std::map<std::string, std::pair<double, double>> SoundOf;
 			for (const LandSound::Take& T : Takes)
 			{
@@ -2322,7 +2322,7 @@ int main(int argc, char** argv)
 				{
 					++EchoTakesSeen;
 					const auto Own = SoundOf.find(T.Name + Piece);
-					if (!Mix.bEcho || Own == SoundOf.end() || T.Delay - Own->second.first < 0.15 - 1e-9 || std::fabs(T.Pitch - Own->second.second) > 1e-9) ++EchoesBadLag;
+					if (!Mix.bEcho || Own == SoundOf.end() || T.Delay - Own->second.first < Mix.EchoLeastLag() - 1e-9 || std::fabs(T.Pitch - Own->second.second) > 1e-9) ++EchoesBadLag;
 				}
 				else
 				{
@@ -2498,11 +2498,11 @@ int main(int argc, char** argv)
 			// The same piece of a recording never within 0.15 s of itself, or within its own length when shorter.
 			// (release 2's acoustics: an echo is the one copy made on purpose, the sound itself come back off a wood or
 			// a wall, softer, duller and from another place; it is held to its own rule where the takes are heard above,
-			// never within that 0.15 s of the sound it copies, and is no copy against any other here)
+			// never within lagLeast of the sound it copies, and is no copy against any other here)
 			if (T.bCrossed) ++CrossedSeen;
 			if (T.bEcho)
 			{
-				// (but echoes among themselves keep the rule: the same piece at the same pitch never within 0.15 s, a gun's
+				// (but echoes among themselves keep the rule: the same piece at the same pitch never within lagLeast, a gun's
 				// second face the same way round or another gun's echo; and each one's stretch of sounding is kept, as
 				// long as the scene's player plays it, for the places at once)
 				const double EchoStarts = Real + T.Delay;
@@ -2511,7 +2511,7 @@ int main(int argc, char** argv)
 				std::vector<std::pair<double, double>>& Others = EchoAt[T.Name + EchoPiece];
 				for (const auto& Copy : Others)
 				{
-					if (std::fabs(EchoStarts - Copy.first) < 0.15 - 1e-9 && Copy.second > 0.0 && std::abs(T.Pitch / Copy.second - 1.0) < 0.035) ++EchoOnEcho;
+					if (std::fabs(EchoStarts - Copy.first) < Mix.EchoLeastLag() - 1e-9 && Copy.second > 0.0 && std::abs(T.Pitch / Copy.second - 1.0) < Mix.RepitchLeast() - 1e-9) ++EchoOnEcho;
 				}
 				Others.push_back({ EchoStarts, T.Pitch });
 				const double EchoPlays = T.Cut > 0.0 ? T.Cut + T.CutFade : std::max(0.05, (Mix.Length(T.Name) - T.From) / std::max(0.01, T.Pitch));
@@ -3148,9 +3148,10 @@ int main(int argc, char** argv)
 		if (Ac.AgainMost > 3) Fault("a rifle's report waited more steps for a free pitch than the same-take rule's window holds");
 		if (CrossedSeen > Ac.Travelled) Fault("more reports were given their voice on arrival than were held for their crossing");
 		if (Mix.bTravel && Ac.MostBehind > Mix.SameTakeHoldMost() + 1e-6) Fault("with the reports' crossing on, a round's crack was started after its own gun's report by more than the same-take rule can hold it (a bullet outruns its sound)");
-		if (EchoOnEcho > 0) Fault("an echo was started within 0.15 s of another echo of the same piece at the same pitch");
+		if (EchoOnEcho > 0) Fault("an echo was started within land.acoustics.echo.lagLeast of another echo of the same piece at the same pitch");
+		if (Mix.EchoLeastLag() < 0.18 - 1e-9) Fault("land.acoustics.echo.lagLeast is under the same-take rule's 0.15 s and a frame's room at 34 frames a second (0.18 s)");
 		if (EchoSmallAtOnce > Mix.EchoPlacesSmall() || EchoBigAtOnce > Mix.EchoPlaces() - Mix.EchoPlacesSmall() || EchoAllAtOnce > Mix.EchoPlaces()) Fault("more echoes sounded at once than their places (land.acoustics.echo.most, mostSmallArms)");
-		if (EchoesBadLag > 0) Fault("an echo was started within 0.15 real seconds of its own sound, without one, at another pitch, or with the echoes off (or a take that is no echo was dulled)");
+		if (EchoesBadLag > 0) Fault("an echo was started within land.acoustics.echo.lagLeast real seconds of its own sound, without one, at another pitch, or with the echoes off (or a take that is no echo was dulled)");
 		if (EchoTakesSeen != EchoesInBattle) Fault("the echoes started are not the echoes counted");
 		if (Mix.bEcho && EchoLookSlowest > 2.0) Fault("a look for the echoes' faces took over 2 ms of a frame");
 		{
@@ -3273,7 +3274,7 @@ int main(int argc, char** argv)
 					{
 						if (!AcCut && T.Family == "mg" && T.Cut > 0.0 && !T.bEcho) { AcCut = &T; continue; }
 						if (AcCut && !T.bEcho && T.Name == AcCut->Name && T.From > AcCut->From + AcCut->Cut && T.Cut <= 0.0 && std::fabs(T.Delay - (AcCut->Delay + AcCut->Cut)) < 1e-6 && T.FadeIn > 0.0) bTail = true;
-						if (AcCut && T.bEcho && T.Name == AcCut->Name && std::fabs(T.Cut - AcCut->Cut) < 1e-9 && std::fabs(T.From - AcCut->From) < 1e-9 && T.Delay > AcCut->Delay + 0.15 - 1e-9 && T.LpfHz > 0.0) bBurstEcho = true;
+						if (AcCut && T.bEcho && T.Name == AcCut->Name && std::fabs(T.Cut - AcCut->Cut) < 1e-9 && std::fabs(T.From - AcCut->From) < 1e-9 && T.Delay > AcCut->Delay + AcProbe.EchoLeastLag() - 1e-9 && T.LpfHz > 0.0) bBurstEcho = true;
 					}
 					bTailListed = bTailListed || bTail;
 				}
@@ -3367,6 +3368,51 @@ int main(int argc, char** argv)
 				const double StrikeWant = (AcStrike.To - AcStrike.From).Length() / 760.0 / 4.0;
 				const bool bStrike = DirtAt != std::string::npos && StrikeAt >= 0.0 && std::fabs(StrikeAt - StrikeWant) < 0.06 && QuickCrack >= 0.0 && QuickCrack <= StrikeAt + 1e-9 && StrikeAt < QuickReport
 					&& std::fabs(QuickReport - 400.0 / 343.0 / 4.0) < 0.04;
+				// (the tails' places: a tank's machine gun 20 m off fires bursts of 2.2 s until every tail has its place, each
+				// laid on as its burst starts and sounding once it ends. A gun 5 m from the ear fires three rounds before the
+				// first of them sounds: its tail finds places free and rings out. A last long burst, whose tail would sound
+				// among all the others', ends in its fade)
+				LandSound::Mixer AcShare;
+				AcShare.Begin(MixText, 7, ProbeError);
+				AcShare.Length = Mix.Length;
+				AcShare.bTails = true;
+				LandPlay::Noise AcLong = AcBurst;
+				AcLong.Role = "tank";
+				AcLong.At = AcLong.From = Vec(0.0, -20.0, 1.5);
+				AcLong.To = Vec(300.0, -20.0, 1.5);
+				AcLong.Rounds = 22;
+				AcLong.PerSecond = 10.0;
+				LandPlay::Noise AcBeside = AcBurst;
+				AcBeside.At = AcBeside.From = Vec(0.0, -5.0, 1.5);
+				AcBeside.To = Vec(300.0, -5.0, 1.5);
+				AcBeside.Rounds = 3;
+				AcBeside.PerSecond = 10.0;
+				double FirstLong = 1e9;
+				auto TailsIn = [&AcCue](double Now, double& OutFirst)
+				{
+					int Laid = 0;
+					for (const LandSound::Take& T : AcCue) if (T.bTail) { ++Laid; OutFirst = std::min(OutFirst, Now + T.Delay); }
+					return Laid;
+				};
+				int LongTails = 0;
+				double ShareNow = 100.0;
+				for (int K = 0; K < 3 * AcShare.TailPlaces() && LongTails < AcShare.TailPlaces(); ++K, ShareNow += 0.05)
+				{
+					AcCue.clear();
+					AcShare.Hear(AcLong, ShareNow, ShareNow, 1.0, AcEar, AcCue);
+					LongTails += TailsIn(ShareNow, FirstLong);
+				}
+				double BesideAt = 1e9, LastAt = 1e9;
+				AcCue.clear();
+				AcShare.Hear(AcBeside, ShareNow, ShareNow, 1.0, AcEar, AcCue);
+				const int BesideTails = TailsIn(ShareNow, BesideAt);
+				const int FullWere = AcShare.TailsFull;
+				AcCue.clear();
+				AcShare.Hear(AcLong, ShareNow + 0.05, ShareNow + 0.05, 1.0, AcEar, AcCue);
+				const bool bShare = LongTails == AcShare.TailPlaces() && BesideTails == 1 && BesideAt < FirstLong && TailsIn(ShareNow, LastAt) == 0 && AcShare.TailsFull == FullWere + 1;
+				std::printf("acoustics, the tails' places: %d long bursts' tails laid on by %.2f s, the first to sound at %.2f s; a gun beside the ear then fires three rounds and %s at %.2f s; one more long burst %s\n",
+					LongTails, ShareNow - 100.0, FirstLong - 100.0, BesideTails ? "rings out" : "is CUT OFF", BesideTails ? BesideAt - 100.0 : 0.0, AcShare.TailsFull == FullWere + 1 ? "finds every place sounding" : "does NOT find every place sounding");
+				if (!bShare) Fault("acoustics: a tail's place was held while it was not sounding (a gun beside the ear cut off short before the long bursts' tails began), or more tails were laid on than their places");
 				std::printf("acoustics, more probes: a tank's gun 150 m south thrown back by %d faces (the wood %d, the house %d), %.2f s apart; a hidden sniper 500 m off heard where his round lands at %.2f s, his round's crack at %.2f s; at four times life's pace a round's crack at %.3f s, its strike in the ground at %.3f s, its gun's report at %.3f s\n",
 					SouthEchoes, SouthWood, SouthHouse, SouthEchoes == 2 ? SouthLast - SouthFirst : 0.0, SniperReport, SniperCrack, QuickCrack, StrikeAt, QuickReport);
 				std::printf("acoustics, probes: a rifle 343 m off heard %.2f s after its flash (%.2f s at twice life's pace), its round's crack at %.2f s, %s; a rifle 60 m off heard at %.2f s and thrown back at %.2f s off the %s, %.1f dB under its report at the ear; a cut burst %s and is thrown back cut the same %s; a tank's gun 150 m off thrown back by %d faces (the wood %d, the house %d), the later %.2f s after its flash; from 300 m up %s\n",
