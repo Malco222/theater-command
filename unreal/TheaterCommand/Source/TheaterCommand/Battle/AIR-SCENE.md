@@ -2802,3 +2802,25 @@ with what they send (nothing of it is in any recording today, so every golden st
    squadron in): from 8 to 10 km out a field of black specks over the fleet that thickens as she closes; bursts
    opening ahead of the squadron and passed through, old ones paling behind; frame times against
    `-TheaterAirNoShipFlak`. To judge more or less fire: `-TheaterAirShipFlakMost=20,1000,160,80`.
+105. **The ships' light fire seen from far, as burning sparks** (release 2, 22 December 2026, branch air4/farguns;
+   Brian's Mac of 16 December, Pearl Harbor from a dive bomber 2 to 3 km out: item 98's far dashes read as red scratches
+   on the water). Inside the row `flyShipFlak`: no new row; the overlay battle-fx-air-shipflak.json and the kit. What
+   was wrong: a far ship's tracer was one flat dash 1.8 of the kit's pixels wide, two thirds of a point as his Mac
+   draws the scene (1077 of the window's 2881, build 1734's note in AirBattle.cpp), several times as long as wide, in
+   a red only 1.15 times past white, so it thinned into the sea behind it; and nothing was laid at the guns. Now
+   (TheaterFxCore `ShipSparkLook`, `air_guns.tracers.ship_spark`): a far ship's tracer is a point `core_px` 3 wide
+   (times the row's `tracer_wide`) and at most `long` 2.2 times that long (`Bit::LongOfWide`), `core_over` 4 times past
+   white, in `nations.<n>.ship_spark.core` (a nation without one keeps its ship colours: Japanese, German and Italian
+   pale yellow), and within `fringe_within_m` 2,500 m a softer fan `fringe_px` 8 wide round it in `.body`, the red. It
+   slows, drops and burns out as before, and goes out where its round falls into the sea (`sea_ends`). `ship_flash`:
+   each round a far mount fires flashes at the muzzle, one piece `px` 6, at most `most` 40 alight. `ship_haze`: a thin
+   puff of gun smoke every `every_s` 1.5 s a mount keeps firing, none within `apart_m` 25 of one so young, at most 24.
+   Only what is fired: as many sparks as tracers, a flash for a round; the looks' own dice; who is hit is the battle's.
+   Heavy bursts, near guns and aircraft's guns untouched. `ship_spark.on` 0, or no such keys, or the row off: as
+   before, to the byte. The pieces: Oahu from 2.4 km 196 held on average while the ships fire against 154, 371 at most
+   against 300; 64 streams at once about 500 against 300, of the kit's 3,000; fringes, flashes and haze stop when the
+   kit is four fifths full. Tests: Tools/fx_air_ten part F. Sketches: Tools/air_show/air_tracer_picture.cpp with
+   tracer_picture.py, which puts the kit's pieces through the game's road roughly (drawn size, bloom, upscale, film
+   curve); it draws the peach blobs of 15 December and the red dashes of 16 December much as the Mac did. Not seen on
+   the Mac yet. Look for (`-TheaterAirBattle=oahu`, the picture oahu-06b-guns-fire-back; then `midway-fleet`): glowing
+   orange points climbing from the ships and burning out, small yellow flickers along their decks, none on the water.
