@@ -217,6 +217,10 @@
   "seasoned": {
     "_about": "Experience you can see (release 2; Brian, 25 November 2026, 15:11Z: 'do those 3 ideas'). Looks only (ruling 217), the drill's own dice; on only where asked and only with squad life (Drill seasoned: the 3D game's switch)."
   },
+  "shellwise": {
+    "_about": "Veterans hear it coming (release 2; Brian, 28 November 2026, 'approve all of these'; the design director's ruling DD-0236 form 3: looks only, his men lost are the rules' and already read their experience). On only where asked (Drill shellwise). A shell from a gun block firing over the crest from beyond LAND.guns.closeAt is heard as it comes down (a mortar bomb gives no notice, and a fast gun's shell outruns its own sound: neither is in it). Men on foot within near metres of where it lands go flat, each at his own moment: moment, seconds before (-) or after (+) it lands, for a man with no experience and for one whose block has 'full' of it or more, evenly between; own, his own share either way of that. At the reference army's 0.3 that has about half of them down as it lands and nearly all two seconds after (a US Army trial counted 42 in 100 down at impact and 71 two seconds later: Field Artillery, October 1990). warn: the shell's rush is heard no sooner than this (the brief: one to three seconds). From the burst to his moment a man still up stands rooted. for: seconds he stays down after it bursts; raw, vet: times that for the two ends; most: with more shells coming, no longer than this in all. again: seconds on his feet before he goes down for another.",
+    "near": 45, "full": 0.6, "moment": [1.4, -1.2], "own": 1.2, "warn": 3, "for": [2, 4.5], "raw": 1.4, "vet": 0.7, "most": 9, "again": 5
+  },
   "leaders": {
     "_about": "When the leader falls (release 2; Brian, 25 November 2026, 15:11Z: 'do those 3 ideas'). Looks only (ruling 217), the drill's own dice; on only where asked and only with squad life (Drill leaders: the 3D game's switch)."
   },
