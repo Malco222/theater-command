@@ -233,6 +233,11 @@ private:
 		bool bBay = false;
 		double BayShown = 0.0;
 		bool bBombsGone = false;
+		/** The row "flyBombLook": her load as the real bombs hang (AirParts::Hungs, by this key; empty: her file's own, as
+		 * before), in section 4; how many of it are drawn gone; and whether it is shown (her doors open, or slung outside). */
+		FString Hung;
+		int32 HungAway = 0;
+		bool bHungShown = false;
 		/** Drawn this frame as a copy (AS1: PlaneCopies), its own mesh hidden; as a copy of its light shape (past
 		 * AirLight::LightFromM); and where it was drawn the frame before, as a copy or on its own mesh, for the copies'
 		 * motion (bWas false: not drawn the frame before). */

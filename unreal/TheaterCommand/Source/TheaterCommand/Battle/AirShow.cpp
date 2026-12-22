@@ -6376,8 +6376,11 @@ namespace AirShow
 		return true;
 	}
 
-	Vec Show::BombStation(const std::string& Model, int K, int Size) const
+	Vec Show::BombStation(const std::string& Model, int K, int Size, bool bTorpedo) const
 	{
+		// (hung as the real ones were, the row "flyBombLook": each from its own place in the racks)
+		const auto Hung = HungOf.empty() ? HungOf.end() : HungOf.find(HungKey(Model, bTorpedo));
+		if (Hung != HungOf.end() && K >= 0 && static_cast<size_t>(K) < Hung->second.size()) return Hung->second[static_cast<size_t>(K)];
 		const double Side = (K % 2) ? 1.0 : -1.0;
 		const auto Known = BaysOf.find(Model);
 		if (Known == BaysOf.end()) return Vec(0.0, Side * 0.25, -1.2);
@@ -6442,7 +6445,7 @@ namespace AirShow
 				B.bTorpedo = C.bStickTorpedo;
 				B.Lead = K == 0 ? C.StickSize : 0;
 				B.Key = C.Key;
-				B.At = Local(C, BombStation(C.Model, K, C.StickSize)) - V * Ago + Vec(0.0, 0.0, -0.5 * Gee * Ago * Ago);
+				B.At = Local(C, BombStation(C.Model, K, C.StickSize, C.bStickTorpedo)) - V * Ago + Vec(0.0, 0.0, -0.5 * Gee * Ago * Ago);
 				B.Vel = V + Vec(0.0, 0.0, -Gee * Ago);
 				B.Size = C.bStickTorpedo ? 5.5 : C.Form.Span > 25.0 ? 2.2 : 1.8;
 				B.Heading = C.Hdg;
@@ -6460,6 +6463,7 @@ namespace AirShow
 					LayBomb(B);
 				}
 				Small.push_back(B);
+				C.StickAway++;
 				Check.StickBombs++;
 				if (K == 0 && C.bStickBay) C.StickBegan = AirT;
 				// (her first bomb against her box's lead's: after his, by her own moment; his own at his)
@@ -9567,6 +9571,7 @@ namespace AirShow
 			P.Soot = C.SootAt >= 0.0 ? std::max(0.0, std::min(1.0, (AirT - C.SootAt) / 30.0)) : 0.0;
 			P.Bay = C.Bay * C.Bay * (3.0 - 2.0 * C.Bay); // (eased at both ends)
 			P.bBombsGone = C.StickDone >= 0.0;
+			P.StickAway = C.StickAway;
 			P.At.Z += Lifted(C);
 			P.Struck = C.Struck;
 			P.NamedArt = C.NamedArt;
