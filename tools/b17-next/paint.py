@@ -575,7 +575,8 @@ def srgb(c):
     return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.power(np.maximum(c, 1e-6), 1 / 2.4) - 0.055)
 
 
-def main(kitf, out, px=360.0):
+def main(kitf, out, px=360.0, bare=False):
+    """bare: no stars, letters or nose art: the battle lays those itself, for each machine her own"""
     from PIL import Image
     Image.MAX_IMAGE_PIXELS = None
     kit = pickle.load(open(kitf, "rb"))
@@ -588,7 +589,7 @@ def main(kitf, out, px=360.0):
         col = np.zeros((W, W, 3), np.float32); rgh = np.zeros((W, W), np.float32); met = np.zeros((W, W), np.float32); hgt = np.zeros((W, W), np.float32); info = np.zeros((W, W), np.uint8)
         coat(A, kd, PAL, col, rgh, info)
         print(sheet, "coat", round(time.time() - t, 1), flush=True)
-        markings(A, kd, col, rgh, info, px, sheet)
+        if not bare: markings(A, kd, col, rgh, info, px, sheet)
         work(A, kd, PAL, col, rgh, met, hgt, info, px, ch, BOX)
         print(sheet, "work", round(time.time() - t, 1), flush=True)
         del A
@@ -610,4 +611,4 @@ def main(kitf, out, px=360.0):
 
 if __name__ == "__main__":
     px = float(sys.argv[sys.argv.index("--px") + 1]) if "--px" in sys.argv else 360.0
-    main(sys.argv[1], sys.argv[2], px)
+    main(sys.argv[1], sys.argv[2], px, "--bare" in sys.argv)
