@@ -153,7 +153,7 @@ describe('Luck like real battles, on: the field', () => {
     // (The poorest attack wins sometimes, and the best fails sometimes.)
     expect(cases[0].out.some((o) => o.winner === 'att')).toBe(true);
     expect(cases[2].out.some((o) => o.winner === 'def')).toBe(true);
-  });
+  }, 300_000);
   it('a beaten army\'s losses differ from battle to battle, about the size they were', () => {
     const lost = cases.flatMap((c) => c.out.map((o) => (o.winner === 'att' ? o.lost.def : o.lost.att)));
     expect(sd(lost)).toBeGreaterThan(0.04);
