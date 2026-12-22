@@ -361,6 +361,9 @@ function setTerm(g: Game, row: BargainRow, buyer: string | null, price: number, 
   else if (named(row) && buyer !== was) headline(g, 'event', plain, row.seller, capOf(g, row.seller));
 }
 
+/** What the player clicks on the 3D map to open the bids: the brass letter over the seller's capital (BargainLayer.cpp's seal). */
+const letterAt = (g: Game, S: Nation): string => { const at = g.regions[S.capital]?.name; return at ? `the brass letter over ${at}` : 'the brass letter on the map'; };
+
 /** Opens a round of bids, if anybody can bid: the computer's bids go in at once; the player bids on the card this month. */
 function openRound(g: Game, row: BargainRow, ctx: TradeCtx): void {
   const bidders = biddersOf(g, row, ctx);
@@ -374,8 +377,8 @@ function openRound(g: Game, row: BargainRow, ctx: TradeCtx): void {
   }
   const me = g.human, S = g.nations[row.seller];
   if (!me) return;
-  if (me === row.seller) headline(g, 'info', `The countries at war are bidding for your ${row.name}. Choose a buyer in the trade office, or sell to nobody.`, me, S.capital);
-  else if (bidders.includes(me)) headline(g, 'info', `${S.name} is selling ${row.name} for a year. Make your offer this month in the trade office.`, me, S.capital);
+  if (me === row.seller) headline(g, 'info', `The countries at war are bidding for your ${row.name}. Click ${letterAt(g, S)} to choose a buyer, or sell to nobody.`, me, S.capital);
+  else if (bidders.includes(me)) headline(g, 'info', `${S.name} is selling ${row.name} for a year. Click ${letterAt(g, S)} to make your offer this month.`, me, S.capital);
 }
 
 /** Ends a term: nobody buys from now until a round chooses again. Its seller and buyer, if one is the player, are told why. */
@@ -514,7 +517,7 @@ export function bargainsMonth(g: Game): void {
         if (st.round.reminded === undefined) {
           st.round.reminded = g.turn;
           const n = Object.keys(st.round.bids).length;
-          warning(g, 'Bids are waiting', `${n === 0 ? 'No bid stands' : n === 1 ? 'One bid stands' : `${n} bids stand`} for your ${row.name}. Nothing is sold until you choose a buyer, or nobody, in the trade office.`, g.human, S.capital);
+          warning(g, 'Bids are waiting', `${n === 0 ? 'No bid stands' : n === 1 ? 'One bid stands' : `${n} bids stand`} for your ${row.name}. Nothing is sold until you choose a buyer, or nobody. Click ${letterAt(g, S)}.`, g.human, S.capital);
         }
         continue;
       }
