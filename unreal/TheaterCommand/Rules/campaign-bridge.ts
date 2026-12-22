@@ -141,6 +141,7 @@ import { galeLine, galeSeas, heavySeasOn, setHeavySeas } from '../../../src/camp
 import { setVoyageLog, voyageLines, voyageOn } from '../../../src/campaign/voyage';
 import { ownWaterOn, sailorsOn, setOwnWater, setSailors } from '../../../src/battle/sea/ticket';
 import { bomberOf, fighterOf } from '../../../src/battle/air/doctrine';
+import { PLANS, whyNoTechPlans } from '../../../src/campaign/plans';
 import { oddsWord } from '../../../src/campaign/seaplan';
 import { raidMenu as raidKinds, raidTargetsFor as raidStopsFor } from '../../../src/campaign/turn';
 import { raidFogOn, skyKnown } from '../../../src/campaign/airfog';
@@ -10354,7 +10355,17 @@ function planeWords(s: Game, nat: string, id: string, done: boolean): string {
     const old = PLANE_NAME[was] ? ` in place of the ${PLANE_NAME[was]}` : '';
     const wait = y > Math.max(from, year);
     if (done) return wait ? `From ${y} your ${who} squadrons fly the ${name}${old}.` : `Your ${who} squadrons fly the ${name}${old}.`;
-    return `Your ${who} squadrons fly the ${name}${old} once this is researched${wait ? `, from ${y} at the earliest` : ''}.`;
+    // (The playtest, 22 December 2026: Canada still on the Wellington beside a Britain that never took the row. A
+    // country that cannot research the row itself, rider b542, is not told that it can: a dominion has it once its
+    // senior partner has researched it, and the sentence names that partner. Any other country that waits for a
+    // great power's plans is told so by the row's own reason, and nothing is promised here.)
+    let when = 'once this is researched';
+    if (whyNoTechPlans(s, nat, id) !== null) {
+      const senior = PLANS.kin[nat];
+      if (senior === undefined) return '';
+      when = theWords(`once ${s.nations[senior]?.name ?? senior} has researched this`);
+    }
+    return `Your ${who} squadrons fly the ${name}${old} ${when}${wait ? `, from ${y} at the earliest` : ''}.`;
   }
   return '';
 }
