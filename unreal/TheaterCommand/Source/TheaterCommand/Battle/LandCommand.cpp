@@ -29,8 +29,12 @@ namespace LandCommand
 		{
 			const double Dx = X - B.X, Dy = Y - B.Y;
 			// (sound ranging: an enemy battery not yet located is anywhere in its circle, so all of it is the battery; a
-			// block he can see under the pointer still comes first)
-			if (B.bRanged) return std::max(0.5, std::sqrt(Dx * Dx + Dy * Dy) - B.RingR);
+			// block he can see under the pointer still comes first, and where two circles cross, the one whose middle it is nearer)
+			if (B.bRanged)
+			{
+				const double Out = std::sqrt(Dx * Dx + Dy * Dy);
+				return Out < B.RingR ? 0.5 + 0.5 * Out / B.RingR : 1.0 + Out - B.RingR;
+			}
 			// (the facing's own axes: across it to the right, and along it forward; 0 north, clockwise)
 			const double S = std::sin(B.Face), C = std::cos(B.Face);
 			const double Across = Dx * C - Dy * S, Along = Dx * S + Dy * C;
