@@ -45,9 +45,12 @@ The first run built `r2-pacific-door` from the branch as it stood before these t
 9. **A wider call-up** (rule `wider`, ship row OFF until this turn's picture passes, added 22 December): the same four
    places (`widerrule`, `widerCall`, `bWiderCall`), and rule code in `src/campaign/wider.ts`.
 
+10. **Fight on from the colonies** (rule `exile`, ship row OFF, added 22 December): the same four places (`exilerule`,
+    `exile`, `bExile`), and rule code in `src/campaign/exile.ts`.
+
 **A cloud test build compiled items 1 to 7** joined to Play as it stood on 22 December before that evening's update
 (156 files, one error, mended since; it cannot see code inside `#if PLATFORM_MAC`, nor whether the game runs). Items 8
-and 9 and the join with the newer Play are checked the same way before this turn; the Pacific thread says so with the head.
+to 10 and the join with the newer Play are checked the same way before this turn; the Pacific thread says so with the head.
 
 Play has moved several times since this page was first written. Build on whatever Play is when the lock comes to
 you, and only the head the Pacific thread names: it says which of the computer-opponent thread's commits are in it.
@@ -76,7 +79,7 @@ what the compiler asks for, one small commit a mend, four failed builds at most,
 
 `start GER 1939-09 seed 1`, three `end-month`, on the default map. Pass: every step DOES, no ERROR.
 
-## T3. The six new OPTIONS rows
+## T3. The seven new OPTIONS rows
 
 One step run on the opening screen, as the sheet's B1 (`press OPTIONS`), with `-TheaterWorld -TheaterFar`. Keep
 the log line `Options page: N rows: ...` and one still of each row in view. A row's title is not a button, and
@@ -91,10 +94,11 @@ bring it into view say so and let the log line stand as the proof.
 | `roadsrule` | Japan's war plans differ from war to war | hidden in a normal run, OFF |
 | `berthsrule` | Ships in harbour | hidden in a normal run, OFF |
 | `widerrule` | A wider call-up | hidden in a normal run, OFF |
+| `exilerule` | Fight on from the colonies | hidden in a normal run, OFF |
 
-Press `fromwaitrule` on and off once (`OFF#n` then `ON#n`, counted from the log line). Pass: the six rows are
+Press `fromwaitrule` on and off once (`OFF#n` then `ON#n`, counted from the log line). Pass: the seven rows are
 there with their words whole, and the press turns the first one on and off. Then one run with
-`-TheaterR2RowsAsShipped`: the last five rows must **not** be on the page. If the Pacific thread's note
+`-TheaterR2RowsAsShipped`: the last six rows must **not** be on the page. If the Pacific thread's note
 with the head says a row now ships ON, that row must be there and read ON in both runs.
 
 ## T4. PEACE TALKS, seated as Japan
@@ -236,6 +240,23 @@ first press only asks (what it brings and costs, "Press it again to call them up
 reads 44,190 men in reserve and the button is dark, with "The last call is still being gathered in. The next can go
 out in December 1939."
 
+## T5c5. The government sails for Batavia, seated as the Netherlands (short, three pictures)
+
+`saves/ned-1940-05-exile-on.json.gz` is the Netherlands in May 1940 (whole world, stop 3, seed 23) with the switch
+already on and German troops a march from Amsterdam. In the cloud the month's end took it, and the month card's band read
+"The Netherlands is lost, but the war is not", with the government at Batavia and twelve corps still in the Indies.
+
+```bash
+gunzip -kc "$P/Tools/pacific_run/saves/ned-1940-05-exile-on.json.gz" > "$W/steps/ned-exile.json"
+printf 'load\tned-exile.json\tdoes\nend-month\t\tdoes\nopen-page\tnews\tdoes\nopen-page\tmen\tdoes\n' > "$W/steps/t5c5-exile.steps.txt"
+cd "$P" && caffeinate -dimsu Tools/take_pictures.sh "$W/shots/T5c5-exile/" -TheaterWorld -TheaterFar -TheaterSpeedLog -TheaterSteps="$W/steps/t5c5-exile.steps.txt"
+cp "$LOG" "$W/logs/T5c5.log"
+```
+
+Pass: the campaign goes on (June 1940, no end screen), the band and its two sentences read whole, and the crown or star
+that marks the capital stands at Batavia on the map. Note where the camera is as the month opens: over the Indies is
+right, over Holland is a fault to report, not to mend.
+
 ## T5d. January beyond Europe
 
 READ-FIRST's C3 again on this build: `-TheaterSeason=5` with
@@ -253,7 +274,7 @@ card with China seated on the whole world (the rifle store's lines); a raid card
 
 ## After
 
-JPEGs to `$OUT` by group (the sheet's F1 `jpg` function: `T3-options`, `T4-peace`, `T5-landing`, `T5b-blow`, `T5c-south`, `T5c2-pearl`, `T5c3-china`, `T5d-january`, `T6-looks`),
+JPEGs to `$OUT` by group (the sheet's F1 `jpg` function: `T3-options`, `T4-peace`, `T5-landing`, `T5b-blow`, `T5c-south`, `T5c2-pearl`, `T5c3-china`, `T5c4-wider`, `T5c5-exile`, `T5d-january`, `T6-looks`),
 `$OUT/NOTES.md` with each step as PASS or FAIL and its line, the build rounds and mends, the month-end times and
 the heat word. Install `r2-pacific-door-2` as Play only if the build is clean, T2 passes and T3's as-shipped run
 shows OPTIONS as the owner saw it before plus the one row `fromwaitrule`; otherwise put Play back as the sheet's F2
