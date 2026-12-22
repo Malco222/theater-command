@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import berthsData from '../data/campaign/berths.json';
 import { CARRIERS, assessAir, forecastAir, shipHits, shipHitsBy, shipLaw, shipsInPort, type ShipLaw } from '../src/campaign/air';
+import { ShipBook, shipPlace } from '../src/battle/air/ships';
 import { BERTHS, berthsLaw, berthsOn, berthsSet, setBerths } from '../src/campaign/berths';
 import { berthChance, berthCruise, berthWatched, berthsTold } from '../src/campaign/berthsea';
 import { createGame, declareWar } from '../src/campaign/game';
@@ -199,6 +200,26 @@ describe('the law: crews go for the big ships', () => {
       expect(e.sunk.ss).toBe(0);
     }
     expect(last).toBeCloseTo(4 * 0.75 + 2 * 0.9 + 6 * 0.5 + 12 * 0.4, 3);
+  });
+});
+
+describe('the 3D air battle reads the same law', () => {
+  it('the battle\'s own book of ships carries the harbour\'s law with the raid\'s luck, and sinks what the campaign will book', () => {
+    const { g, pearl } = forward();
+    const wing = strikers(g);
+    expect('berths' in shipPlace(g, assessAir(g, [wing], 'harbour', pearl), 'harbour', pearl, 'JAP', { year: 1941, month: 11 }, { x: 0, y: 0 }, 0)!.law).toBe(false);
+    setBerths(g, true);
+    const a = assessAir(g, [wing], 'harbour', pearl);
+    const P = shipPlace(g, a, 'harbour', pearl, 'JAP', { year: 1941, month: 11 }, { x: 0, y: 0 }, 0)!;
+    expect(P.law.berths).toEqual(a.berths);
+    const B = new ShipBook(P, new Rng(5), new Rng(6), 200);
+    const dropped = 250, exp = shipHitsBy(P.law, dropped * P.mul);
+    const down: Record<string, number> = { bb: 0, cv: 0, ca: 0, dd: 0, ss: 0 };
+    for (const n of B.drop(dropped, 'torpedo', 60)) if (n.what === 'air:ship-sunk') down[n.piece.cls]++;
+    // each fleet's class goes down by the law's expectation against the battle's one throw: within a ship of it for each fleet
+    for (const c of CLS) { expect(down[c]).toBeGreaterThanOrEqual(Math.floor(exp.sunk[c]) - 1); expect(down[c]).toBeLessThanOrEqual(Math.ceil(exp.sunk[c]) + P.law.fleets.length); }
+    expect(down.bb).toBeGreaterThanOrEqual(1);
+    expect(down.ca + down.dd).toBeLessThan(15);
   });
 });
 
