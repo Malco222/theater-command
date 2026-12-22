@@ -10,6 +10,7 @@
 #include "Battle/LandCarpet.h"
 #include "Battle/LandFell.h"
 #include "Battle/LandLive.h"
+#include "Battle/LandMenCrouch.h"
 #include "Battle/LandCrowd.h" // TK1
 #include "Battle/LandScape.h"
 #include "Battle/LandShade.h"
@@ -3890,6 +3891,10 @@ void ALandBattle::MakeMen()
 	// and his gore twin is read from the same folder (a twin is fitted to its own man's body). Off: the Detail folder
 	// is not read. A detailed file that does not load falls back to the usual one.
 	const bool bDetailMen = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandDetailMen"));
+	// Men under fire down on one knee or flat on their faces, not bent double (release 2, the trial word "crouch";
+	// LandMenCrouch.h): two poses made from each file's own clips as it is read, before the crowd takes it.
+	const bool bCrouch = LandParts::OnTrial("crouch") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoCrouch"));
+	int32 Crouching = 0;
 	TSet<FString> DetailArmies;
 	int32 Files = 0;
 	for (const FString& Army : Armies)
@@ -3903,6 +3908,7 @@ void ALandBattle::MakeMen()
 			if (Detail->Load(LandParts::Narrow(Text), Why, bWornMen))
 			{
 				UE_LOG(LogTheater, Display, TEXT("Land battle: %s from Models/Soldiers/Detail"), *Name);
+				Crouching += bCrouch && LandMen::CrouchLow(*Detail) ? 1 : 0;
 				Crowd->AddSoldier(LandParts::Narrow(Army), Detail);
 				DetailArmies.Add(Army);
 				++Files;
@@ -3921,8 +3927,13 @@ void ALandBattle::MakeMen()
 			UE_LOG(LogTheater, Warning, TEXT("Land battle: soldier_%s.json: %s"), *Army, *LandParts::Wide(Error));
 			continue;
 		}
+		Crouching += bCrouch && LandMen::CrouchLow(*One) ? 1 : 0;
 		Crowd->AddSoldier(LandParts::Narrow(Army), One);
 		++Files;
+	}
+	if (bCrouch)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Land battle: men under fire crouch or lie flat (%d of %d soldier files)"), Crouching, Files);
 	}
 	// Effects (R2): shell and tank hits throw men and take limbs off (-TheaterLandGore; Brian, 22 November: "make more
 	// graphic animations if a guy gets shot or blown up", "with limbs coming off"): each file's gore twin, where the
