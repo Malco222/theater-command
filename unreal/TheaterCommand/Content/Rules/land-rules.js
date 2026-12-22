@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 0e07d0ca8 2026-11-27. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 72dc20655 2026-12-15. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -15167,7 +15167,11 @@
     const m = /(19[34]\d)/.exec(t.date ?? "");
     return m ? Number(m[1]) : 1942;
   }
+  var LIGHT_ONLY = ["CHN", "THA", "MAN", "MGL", "NED", "HOL"];
+  var AS_BRITAIN = ["AUS", "NZL", "IND"];
   function standInModel(kind, nat, year, n, own = false) {
+    if (LIGHT_ONLY.includes(nat)) return kind === "art" ? "Howitzer105" : "LightTank";
+    if (AS_BRITAIN.includes(nat)) nat = "UK";
     const axis = ["GER", "ITA", "JAP", "HUN", "ROM", "BUL", "FIN"].includes(nat);
     if (own && nat === "JAP") {
       if (kind === "art") return "Gun75";
