@@ -148,6 +148,7 @@ import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours, whyNotCa
 import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
 import { PARLEY, parleyAccept, parleyAsk, parleyHas, parleySet, parleyView, parleyWarLine, setParley } from '../../../src/campaign/parley';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
+import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
 import { ROADS, roadsSet, seatOrder, seatView, setRoads } from '../../../src/campaign/roads';
 import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
 import { orderCarrierStrikeFleet } from '../../../src/campaign/turn';
@@ -1240,6 +1241,8 @@ function drawView(step = false) {
     parley: parleySet(s),
     // (Release 2, pacific.ts) Whether a landing in the Pacific is bound by the country's own shipping and not by history's dated landing ships (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
     shoreFree: shoreFreeSet(s),
+    // (Release 2, berths.ts) Whether a raid on a harbour goes for the big ships and a computer's fleet in a tense peace spends some months at sea (the switch as set: it reads in the grand campaign).
+    berths: berthsSet(s),
     // (Release 2, roads.ts) Whether the computer's Japan chooses among several plans of war, the choice differing from war to war (the switch as set: it reads on the whole-world chart, at the stops that keep no book, and never for a player's Japan).
     roads: roadsSet(s),
     wingByDate: wingByDateOn(s),
@@ -9009,6 +9012,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = (shoreFreeSet(s) ? PACIFIC_RULES?.says.shoreFreeOn : PACIFIC_RULES?.says.shoreFreeOff) ?? 'Pacific landings by your own ships reads only on the whole-world map.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'berthsrule') {
+    // (Release 2, berths.ts) Ships in harbour, switched in any month. Built switched off, for Brian to choose.
+    setBerths(s, part[1] === 'on');
+    ok = true;
+    note = berthsSet(s) ? BERTHS.says.on : BERTHS.says.off;
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'roadsrule') {
     // (Release 2, roads.ts) Japan's war plans, switched in any month. Built switched off, for Brian to choose.
     setRoads(s, part[1] === 'on');
@@ -11130,6 +11140,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, pacific.ts: Pacific landings by a country's own ships, 16 December 2026. Built switched off: its ship
   // list row ships OFF until Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
   shorefreerule: (s) => setShoreFree(s, true),
+  // (Release 2, berths.ts: Ships in harbour, 22 December 2026. Built switched off: its ship list row ships OFF until
+  // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
+  berthsrule: (s) => setBerths(s, true),
   // (Release 2, roads.ts: Japan's war plans, 16 December 2026. Built switched off: its ship list row ships OFF until
   // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
   roadsrule: (s) => setRoads(s, true),

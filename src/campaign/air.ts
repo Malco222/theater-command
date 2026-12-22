@@ -49,6 +49,7 @@ import { strafeOn, strafeWatch, type WhyNone } from './strafers';
 import { cityForecast, cityHit, cityWorthOf, type CityHit } from './repairs';
 import { cloudAim, cloudGuns, cloudMet, grounded, skyAt, skyAtSea, weatherOn, whyNotSky, zoneOfRegion, zoneOfSea, type Sky } from './weather';
 import { airPiece, nightGunShare, whyNotField, wrecked } from './airversion';
+import { berthsLaw, evenBerths, type BerthsLaw } from './berths';
 import { cityDefences, cityNight, lightsAt, lightsFloor, markNightRaid } from './citydefences';
 import { FIELD, burnedRoom, damageField, fieldKnown, fieldRules, fieldShut, fieldTier, planFieldHit, type FieldBlow, type FieldHit } from './fieldstate';
 import { sightOf } from './intel';
@@ -2628,6 +2629,8 @@ export interface AirAssess {
   again: number;
   /** A harbour caught unready in the month war was declared. */
   surprise: boolean;
+  /** Ships in harbour (release 2, berths.ts), a raid on a harbour only and only with the switch on: the harbour's own law of hits and this raid's luck. Absent otherwise. */
+  berths?: BerthsLaw;
   /** The sky over the target (weather, ruling 127): clear with no weather. */
   sky: Sky;
   /** What cloud leaves of the bombs that find the target: 1 under a clear sky. */
@@ -2686,6 +2689,8 @@ export interface ShipLaw {
   fleets: { id: number; nat: string; name: string; ships: Ships }[];
   /** Ruling 240 (C3): each fleet's damage control, in step with `fleets`; only where some fleet's is not 1 (AirAssess.tough). */
   tough?: number[];
+  /** Ships in harbour (release 2, berths.ts): the harbour's own law and the raid's luck; only a raid on a harbour with that switch on (AirAssess.berths). */
+  berths?: BerthsLaw;
 }
 
 export function shipLaw(a: AirAssess, m: AirMission, found = 1): ShipLaw {
@@ -2695,6 +2700,7 @@ export function shipLaw(a: AirAssess, m: AirMission, found = 1): ShipLaw {
     harbour: m === 'harbour', naval: a.naval, spoil: a.spoil, again: a.again, found, surprise: a.surprise, have,
     fleets: a.ships.map((x) => ({ id: x.id, nat: x.nat, name: x.name, ships: { ...x.ships } })),
     ...(a.tough ? { tough: [...a.tough] } : {}),
+    ...(a.berths && m === 'harbour' ? { berths: a.berths } : {}),
   };
 }
 
@@ -2705,13 +2711,24 @@ export function shipHitsBy(L: ShipLaw, through: number): ShipHits {
   let hits = through * L.naval * S.hit * (1 - L.spoil) * L.again * L.found;
   if (L.harbour) hits *= H.hit * (L.surprise ? H.surprise : 1);
   const have = L.have;
-  const weight = SHIPS.reduce((s, c) => s + have[c] * S.aim[c], 0);
+  // (Ships in harbour, release 2, berths.ts: the harbour's own law where the raid's law carries it, else as ever.)
+  const B = L.harbour ? L.berths : undefined, aim = B ? B.aim : S.aim;
+  const weight = SHIPS.reduce((s, c) => s + have[c] * aim[c], 0);
   if (weight <= 0 || hits <= 0) return { hits: 0, sunk, count: 0, value: 0 };
   let count = 0;
-  for (const c of SHIPS) { sunk[c] = Math.min(have[c], ((hits * have[c] * S.aim[c]) / weight) / S.takes[c]); count += sunk[c]; }
-  // No strike sinks more than so much of what it finds.
-  const most = (L.harbour ? H.most : S.most) * SHIPS.reduce((s, c) => s + (S.aim[c] > 0 ? have[c] : 0), 0);
-  if (count > most) { for (const c of SHIPS) sunk[c] *= most / count; hits *= most / count; count = most; }
+  if (B) {
+    // Crews go for the big ships; each class has its own limit; later hits pile on ships already sinking; the raid's luck.
+    for (const c of SHIPS) {
+      const room = have[c] * B.most[c], h = ((hits * have[c] * aim[c]) / weight) * B.luck[c];
+      sunk[c] = room > 0 && h > 0 ? Math.min(have[c], room * (1 - Math.exp(-Math.pow(h / (B.takes[c] * room), B.pile)))) : 0;
+      count += sunk[c];
+    }
+  } else {
+    for (const c of SHIPS) { sunk[c] = Math.min(have[c], ((hits * have[c] * S.aim[c]) / weight) / S.takes[c]); count += sunk[c]; }
+    // No strike sinks more than so much of what it finds.
+    const most = (L.harbour ? H.most : S.most) * SHIPS.reduce((s, c) => s + (S.aim[c] > 0 ? have[c] : 0), 0);
+    if (count > most) { for (const c of SHIPS) sunk[c] *= most / count; hits *= most / count; count = most; }
+  }
   if (L.tough) {
     const plain = { ...sunk }, tough = L.tough;
     const by = L.fleets.map((x, i) => {
@@ -2806,6 +2823,8 @@ export function assessAir(g: Game, fleets: AirFleet[], m: AirMission, target: nu
   if (m === 'harbour' && !out.ships.length) { out.why = 'No enemy warships lie in harbour there.'; return out; }
   // A harbour raided in the month war is declared on its fleet is caught unready.
   out.surprise = m === 'harbour' && out.ships.some((x) => g.flags[`war:${nat}:${x.nat}`] === g.turn);
+  // (Ships in harbour, release 2, berths.ts: the harbour's own law of hits and this raid's luck, only with its switch on.)
+  if (m === 'harbour') { const b = berthsLaw(g, nat, target, fleets.map((f) => f.id)); if (b) out.berths = b; }
   // (Airfields as targets: a field raided in the month war opens between the two is caught unready, as a harbour is.)
   if (m === 'airfield' && g.regions[target]) out.surprise = warOpens(g, nat, g.regions[target].ctrl);
   const unready = out.surprise ? CARRIERS.harbour.unready : 1;
@@ -5338,7 +5357,8 @@ export function forecastAir(g: Game, a: AirAssess, m: AirMission, target: number
     if (fought !== afloat) { value = cut * fought * 30 + worst * 3000; cut *= fought / afloat; }
     else value = cut * afloat * 30 + worst * 3000;
   } else if (m === 'fleet' || m === 'harbour') {
-    const exp = shipHits(a, m, through, foundShare(g, a, nat));
+    // (Ships in harbour, release 2: a forecast is made at even luck; the raid's own luck is not known before it is flown.)
+    const exp = shipHits(a.berths ? { ...a, berths: evenBerths(a.berths) } : a, m, through, foundShare(g, a, nat));
     const there = a.ships.reduce((s, x) => s + surfaceShips(x), 0);
     cut = there > 0 ? exp.count / there : 0;
     ships = exp.sunk;
