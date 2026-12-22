@@ -102,6 +102,7 @@ import { carried, gunsByResearchOn, setGunsByResearch } from '../../../src/campa
 import { realLuckOn, setRealLuck } from '../../../src/campaign/realluck';
 import { setTankStand, setTankWorth, tankStandOn, tankWorthOn } from '../../../src/campaign/tankcard';
 import { briefTicket } from '../../../src/campaign/facing';
+import { seatLeftOpen, type SeatOpen } from '../../../src/campaign/seat';
 import { guardMen, guardOf, garrisonOf, previewSally, salliers } from '../../../src/campaign/siege';
 import { GROUND, groundRules, groundSays } from '../../../src/campaign/ground';
 import { blocked, bridgeDown, crossingsOf, riverBetween, riverName, riverNotes, riversOf } from '../../../src/campaign/rivers';
@@ -3852,8 +3853,9 @@ function preview(ids: number[], to: number, open = false, glance = false) {
   // city: said where the card says what it brought in, and on the offer to send everyone, which would take it out.
   let back: ReturnType<typeof seatHeldBack> = null;
   try { back = glance ? null : seatHeldBack(s, corps, s.regions[to]); } catch { back = null; }
-  const seat = back && s.human ? s.regions[s.nations[s.human].capital].name : '';
-  const seatWhy = !back ? '' : back.why.beside !== undefined ? `an enemy army stands at ${s.regions[back.why.beside].name}, beside the city` : `an enemy army at ${s.regions[back.why.road!.from].name} is two marches from the city`;
+  const seat = s.human && s.nations[s.human].capital >= 0 ? s.regions[s.nations[s.human].capital].name : '';
+  const seatSaid = (why: SeatOpen): string => why.beside !== undefined ? `an enemy army stands at ${s.regions[why.beside].name}, beside the city` : `an enemy army at ${s.regions[why.road!.from].name} is two marches from the city`;
+  const seatWhy = back ? seatSaid(back.why) : '';
   if (back && mass) mass = { ...mass, note: `${mass.note} That would take your army out of ${seat}, your capital, while ${seatWhy}.` };
   // (Version 63) What was brought in over the pick, in a sentence.
   let opened = '';
@@ -3875,6 +3877,14 @@ function preview(ids: number[], to: number, open = false, glance = false) {
     face: (look?.face ?? []).map((l) => ({ sign: l.sign, text: l.text, unknown: !!l.unknown })),
   };
   const evenLine = even > 1.21 && !saidAlready ? [{ label: 'An even chance', value: `${even.toFixed(1)} to 1`, effect: 'Luck runs wider in the streets of a town than in the open, and mostly against the attacker: it takes better odds here than in the field to make it an even chance.' }] : [];
+  // (Release 2, seat.ts) His own order takes troops out of his capital while an enemy army is near the city (picked by
+  // hand, or by the offer to send everyone): the ticket says what a win would do, since every corps that fights follows up.
+  let ownSeat: SeatOpen | null = null;
+  try {
+    const going = s.human ? corps.filter((c) => c.reg === s.nations[s.human!].capital) : [];
+    ownSeat = !glance && going.length ? seatLeftOpen(s, s.human!, going, s.regions[to]) : null;
+  } catch { ownSeat = null; }
+  if (ownSeat) evenLine.push({ label: 'Your capital', value: 'its army goes', effect: `If this attack wins, the troops you send from ${seat} follow up into ${s.regions[to].name}, while ${seatSaid(ownSeat)}.` });
   const allies = [...new Set(corps.filter((c) => c.nat !== s.human).map((c) => s.nations[c.nat]?.name ?? c.nat))];
   const named = (c: Corps) => {
     const kn = c.nat !== s.human && s.human && !allied(s, c.nat, s.human) ? knowledgeOf(s, c) : { level: 'exact' as const, age: 0 };
