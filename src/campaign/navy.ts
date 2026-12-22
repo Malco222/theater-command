@@ -1796,8 +1796,10 @@ export interface SeaHold {
   contested: boolean;
   /** True for a landing that takes a whole island (a province with no land frontier): cut off there, a force lives on what it carries (ruling 36). */
   island: boolean;
-  /** How many months a fresh force cut off from its supplies holds out (game.ts, `monthsUnfed`). */
+  /** How many months the force cut off from its supplies holds out (game.ts, `monthsUnfed`): a fresh one, or on a landing's own card the corps that would sail (`planLanding`). */
   months: number;
+  /** The months the same force would hold out had it rested before it sailed, where that is longer. */
+  rested?: number;
   /** False where the beach has no harbour: a force is fed only through a port. */
   port: boolean;
   lines: TicketLine[];
@@ -1858,6 +1860,31 @@ export function fleetsAnswer(g: Game, nat: string, path: number[], to?: Region):
 /** The enemy's surface fleets that would come into the last sea of a crossing within the month of a landing at `to`, and are not in it now. */
 export const fleetsInReach = (g: Game, nat: string, path: number[], to?: Region): Fleet[] => fleetsAnswer(g, nat, path, to).come;
 
+/** The line on how long a force cut off on an island lasts. */
+const holdsOut = (months: number): string => `cut off, the force can hold out for about ${monthsLong(months)} on what it carries`;
+
+/**
+ * How many months these corps would hold out once ashore and cut off. A corps lays down its arms when its order is
+ * spent (game.ts UNFED), so it is reckoned from the order they would step ashore with: what they have today, less what
+ * the crossing takes (`crossing`) and, where an army meets them, what a fight at these odds takes (resolveBattle).
+ * `rested` asks it of the same corps in full order.
+ */
+function forceMonths(cs: Corps[], risk: number, odds: number | null, rested = false): number {
+  const wear = 0.3 * risk + (odds === null ? 0 : 0.1 + 0.08 / Math.max(odds, 0.25));
+  const divs = cs.reduce((s, c) => s + c.divs, 0);
+  const org = rested || divs <= 0 ? 1 : cs.reduce((s, c) => s + c.divs * c.org, 0) / divs;
+  return monthsUnfed(clamp(org - wear, 0, 1));
+}
+
+/** The sea behind a beach as these corps would find it: how long they themselves would last cut off on an island, where a fresh force's three months would promise too much. */
+function holdFor(h: SeaHold, cs: Corps[], risk: number, odds: number | null): SeaHold {
+  if (!h.island) return h;
+  const months = forceMonths(cs, risk, odds), rested = forceMonths(cs, risk, odds, true);
+  if (months === h.months) return h;
+  const was = holdsOut(h.months);
+  return { ...h, months, ...(rested > months ? { rested } : {}), lines: h.lines.map((l) => (l.effect === was ? { ...l, effect: holdsOut(months) } : l)) };
+}
+
 /** Whether the sea behind a beach could be kept open, as things stand. Nothing is changed. */
 export function seaHold(g: Game, nat: string, path: number[], to: Region): SeaHold {
   const sea = path[path.length - 1];
@@ -1881,7 +1908,7 @@ export function seaHold(g: Game, nat: string, path: number[], to: Region): SeaHo
   lines.push({ label: `Your ships and aircraft ${seaWhere(name)}`, value: `${round(own.ships)} and ${round(own.air)}`, effect: need <= 0 ? 'the enemy has too little in reach to close it' : contested ? `more than the ${round(need)} that keep it open today, and fewer than the ${round(foe)} he can bring` : open ? `more than the ${round(need)} that keep it open` : `${round(need)} would keep it open: one for every ${NAVY.closed.ratio} of his` });
   lines.push({
     label: 'The sea behind the beach', value: contested ? 'contested' : open ? 'stays open' : 'can be closed',
-    effect: contested ? 'yours today, but he can bring enough to fight you for it' : open ? 'the supply ships reach the force' : island ? `cut off, the force can hold out for about ${numberWord(months)} months on what it carries` : 'the force ashore would be cut off from its supplies',
+    effect: contested ? 'yours today, but he can bring enough to fight you for it' : open ? 'the supply ships reach the force' : island ? holdsOut(months) : 'the force ashore would be cut off from its supplies',
   });
   if (!to.port) lines.push({ label: 'A harbour', value: `none at ${to.name}`, effect: 'the force is fed only once it holds a port on an open sea' });
   return { sea, there: e.ships, come, air: e.air, kept, shy, foe, own, need, open, contested, island, months, port: !!to.port, lines };
@@ -1889,6 +1916,8 @@ export function seaHold(g: Game, nat: string, path: number[], to: Region): SeaHo
 
 const round = (x: number): string => Math.round(x).toLocaleString('en-US');
 /** A small number in words, as the cards say it. */
+/** A count of months as a card says it: "a month", "three months". */
+export const monthsLong = (n: number): string => (n === 1 ? 'a month' : `${numberWord(n)} months`);
 export const numberWord = (n: number): string => ['no', 'one', 'two', 'three', 'four', 'five', 'six'][n] ?? String(n);
 
 /**
@@ -1956,12 +1985,14 @@ export function planLanding(g: Game, cs: Corps[], to: Region): LandingPlan {
   const surprise = surpriseOn(g, nat, to);
   const way = landingWay(g, nat, g.regions[cs[0].reg], to, surprise)!;
   const path = way.path;
+  const risk = surprise ? 0 : landingRisk(g, nat, path, to);
+  const fight = defended ? assess(g, cs, to, { sea: surprise ? NAVY.landing.surprise : assaultStrength(g, nat), surprise }) : null;
   return {
-    why: null, surprise, path, risk: surprise ? 0 : landingRisk(g, nat, path, to), defended,
+    why: null, surprise, path, risk, defended,
     ...(surprise ? {} : { account: crossingAccount(g, nat, path, to) }),
-    hold: way.hold ?? seaHold(g, nat, path, to),
+    hold: holdFor(way.hold ?? seaHold(g, nat, path, to), cs, risk, fight ? fight.odds : null),
     sky: sky !== null && allied(g, sky, nat), sortie: surprise ? 0 : sortieAgainst(g, nat, path),
-    assess: defended ? assess(g, cs, to, { sea: surprise ? NAVY.landing.surprise : assaultStrength(g, nat), surprise }) : null,
+    assess: fight,
   };
 }
 
