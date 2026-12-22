@@ -2425,13 +2425,13 @@ today they reach it only inside each side's starting strength). The test reads e
   at y 146: the strip holds `GeneralStripLines`, three), or the right edge where it would lie on a unit in hand or on
   what it points at; never over ALL FALL BACK's question or the after card.
 - Words: `Content/Data/Battle/field-notes.json` (the design director's to rule; the UI director rules the look).
-- Switch: the ship list's row `fieldnotes` (`-TheaterFieldNotes`), OFF. A run (pictures, steps, a scripted walk) keeps
+- Switch: the ship list's row `fieldnotes` (`-TheaterFieldNotes`), ON since the December pass (unseen on a Mac when written). A run (pictures, steps, a scripted walk) keeps
   its own notebook (`field-notes-runs.json`) with the notes off: `-TheaterFieldNotesRun` starts it as a new general with
   them on, `-TheaterKeepFieldNotes` keeps what the last run left. Off: nothing drawn, nothing read, nothing written.
 
 ### The chief of staff's whisper, the practice battle's notes (release 2, off until passed)
 
-Brian's yes, 28 November 2026 00:09Z, to the guided start's three ideas; each behind its own row, OFF.
+Brian's yes, 28 November 2026 00:09Z, to the guided start's three ideas; each behind its own row (ON since the December pass, unseen on a Mac when written).
 
 - **The whisper** (`StaffWhisper.h/.cpp`, words `Content/Data/Battle/staff-whispers.json`, row `whisper`,
   `-TheaterStaffWhisper`): one quiet line, CHIEF OF STAFF in brass before it and QUIET after it, low on the left above
@@ -2499,7 +2499,7 @@ the whole battle plays again in 20 real seconds on a map seen from straight abov
   buildings), its 20 seconds ticked, REPLAY MAP, AGAIN and CLOSE; the log line counts the units and each end.
 - `SLandBattleScreen::PaintReplay`: the panel over the after card. The Mac walk presses REPLAY MAP after its after
   card still and takes `12-replay-start`, `13-replay-half-way` and `14-replay-end`, then CLOSE.
-- Switch: the ship list's row `replaymap` (`-TheaterReplayMap`), OFF. Off: nothing laid, nothing drawn.
+- Switch: the ship list's row `replaymap` (`-TheaterReplayMap`). Off: nothing laid, nothing drawn.
 
 ## Packaging
 

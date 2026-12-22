@@ -6474,9 +6474,10 @@ namespace
 			{
 				C->OpenHowToPlay();
 			}
-			else if ((Act == TEXT("on") && L.bOn) || (Act == TEXT("off") && !L.bOn))
+			else if (Act == TEXT("on") && L.bOn)
 			{
-				// (the half already chosen: nothing to change)
+				// (the half already chosen: nothing to change. OFF is said again even so: in an ordinary war the map's notes are
+				// off as they come, and a press on OFF puts the battle's away too, which are on until he says otherwise.)
 			}
 			else
 			{

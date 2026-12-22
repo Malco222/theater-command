@@ -1208,7 +1208,7 @@ namespace
 		}
 		const std::string Ship = ReadFile(ShipPath);
 		const std::string Row = Between(Ship, "{ TEXT(\"replaymap\")", "\n");
-		Check(Row.find("TEXT(\"-TheaterReplayMap\"), false,") != std::string::npos, "ship list: the replaymap row, -TheaterReplayMap, OFF");
+		Check(Row.find("TEXT(\"-TheaterReplayMap\"), true,") != std::string::npos, "ship list: the replaymap row, -TheaterReplayMap, ON");
 	}
 }
 

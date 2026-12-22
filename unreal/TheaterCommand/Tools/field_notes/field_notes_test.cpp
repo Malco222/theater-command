@@ -448,10 +448,10 @@ int main(int Argc, char** Argv)
 				"the notes start over once nothing is opening, before the battle is made (it reads the notebook as it begins)");
 			const size_t Row = Ship.find("{ TEXT(\"practicenotes\")");
 			const std::string RowLine = Row == std::string::npos ? std::string() : Ship.substr(Row, Ship.find('\n', Row) - Row);
-			Check(RowLine.find("TEXT(\"-TheaterPracticeNotes\"), false,") != std::string::npos, "the ship list: practicenotes, -TheaterPracticeNotes, OFF");
+			Check(RowLine.find("TEXT(\"-TheaterPracticeNotes\"), true,") != std::string::npos, "the ship list: practicenotes, -TheaterPracticeNotes, ON");
 			const size_t Whisper = Ship.find("{ TEXT(\"whisper\")");
-			Check(Whisper != std::string::npos && Ship.substr(Whisper, Ship.find('\n', Whisper) - Whisper).find("TEXT(\"-TheaterStaffWhisper\"), false,") != std::string::npos,
-				"the ship list: whisper, -TheaterStaffWhisper, OFF");
+			Check(Whisper != std::string::npos && Ship.substr(Whisper, Ship.find('\n', Whisper) - Whisper).find("TEXT(\"-TheaterStaffWhisper\"), true,") != std::string::npos,
+				"the ship list: whisper, -TheaterStaffWhisper, ON");
 		}
 
 		const char* WhisperPath = Argc > 3 ? Argv[3] : "Content/Data/Battle/staff-whispers.json";
