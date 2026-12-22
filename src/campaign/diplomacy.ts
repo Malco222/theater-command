@@ -850,8 +850,12 @@ function fire(g: Game, e0: DiploEvent): boolean {
     // The grand campaign: terms go to whoever is on the ground. A power with no man in the country and none of its
     // provinces inherits nothing, whatever history's treaty said, and an army standing on a province keeps it.
     const open = g.flags.open === 1;
-    // (Its home ground, that is: a colony taken in Africa gives nobody a claim on the mother country.)
-    const home = g.regions.filter((r) => r.owner === X.id && (!open || !r.overseas));
+    // (Its home ground, that is: a colony taken in Africa gives nobody a claim on the mother country. Nor does ground
+    // of its own beside its colonies that the map leaves unmarked: on the whole map that is Syria, a mandate, where
+    // Lebanon beside it is marked. A British corps in Syria and a hold on Casablanca made Britain the heir of all
+    // Vichy France, Lyon and Marseille with it, without a soldier in France: the campaign revamp, 22 December 2026.)
+    const abroad = (r: Region): boolean => !!r.overseas || r.nb.some((j) => g.regions[j].owner === X.id && !!g.regions[j].overseas);
+    const home = g.regions.filter((r) => r.owner === X.id && (!open || !abroad(r)));
     const live = (id: string): boolean => !!g.nations[id]?.alive && g.nations[id].atWar.length > 0;
     const stake = (id: string): number => home.reduce((s, r) => s + (r.ctrl === id ? 1 : 0) + (r.units.some((u) => u.nat === id && u.kind !== 'fort') ? 1 : 0), 0);
     const first = (list: string[]): string | undefined => list.find((id) => live(id) && (!open || !!e.partition!.marchIn || stake(id) > 0));
@@ -871,13 +875,18 @@ function fire(g: Game, e0: DiploEvent): boolean {
       if (guest) { r.ctrl = guest.nat; r.cap = false; r.since = g.turn; }
     }
     let heir: string | undefined;
+    // (The campaign playtest, 22 December 2026.) A share of the colonies goes to the taker the treaty names who has
+    // landed in the colonies, though he has nobody in the mother country: he inherits those and nothing at home. An
+    // American army stood in Marrakech and two German divisions in the Auvergne, and Germany was handed Casablanca,
+    // Oran, Algiers and Syria without a soldier there.
+    const landed = (id: string): boolean => live(id) && g.regions.some((r) => r.owner === X.id && abroad(r) && (r.ctrl === id || r.units.some((u) => u.nat === id && u.kind !== 'fort')));
     for (const [takers, names] of e.partition.shares) {
-      const to = first(takers);
+      const claim = first(takers), to = claim ?? (open ? takers.find(landed) : undefined);
       if (!to) continue;
-      heir ??= to;
+      heir ??= claim;
       for (const nm of names) {
         const r = g.byName[nm];
-        if (r && r.ctrl === X.id) { r.ctrl = to; r.cap = false; r.since = g.turn; }
+        if (r && r.ctrl === X.id && (claim || abroad(r))) { r.ctrl = to; r.cap = false; r.since = g.turn; }
       }
     }
     // Nobody the treaty names is there: the country gives in to whichever power at war has most of its home ground under its boots.
