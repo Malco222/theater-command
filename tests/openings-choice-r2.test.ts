@@ -2,10 +2,10 @@
 // your bogged down in one thearter they might try and take advantage of it else where", "it doesnt always happen the
 // same way. i want it to feel diferent each time. also I want you to really work well and try and support your
 // allies"). src/campaign/opening.ts, the choice: what a staff does with the two readings, behind its own switch.
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { OPENINGS, OPENING_OP, couldPounce, friendNeed, helpTold, isOpeningOp, openingBoost, openingFor, openingOps, openingTold, openingWatch, openingsOn, pounceRead, pounceTold, setOpenings, shieldOf, standsBy, tasteOf, tiedRead, tookFrom, type Opening } from '../src/campaign/opening';
+import { OPENINGS, OPENING_OP, backOf, couldPounce, friendNeed, helpTold, isOpeningOp, openingBoost, openingFor, openingOps, openingTold, openingWatch, openingsOn, pounceRead, pounceTold, setOpenings, shieldOf, standsBy, tasteOf, tiedRead, tookFrom, type Opening } from '../src/campaign/opening';
 import { reserveWatch, runAI } from '../src/campaign/ai';
 import { allied, atWar, capitulate, createGame, declareWar, fieldArmy, homeLost, setWar } from '../src/campaign/game';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -283,6 +283,41 @@ describe('at peace', () => {
     } finally { OPENINGS.taste.sits = sits; OPENINGS.taste.eye = eye; OPENINGS.atPeace.shield = was; }
   });
 
+  it('a staff minds its own back: no chance while an army at war, no friend\'s, stands free on its own frontier', () => {
+    // Yugoslavia has beaten Slovakia, which fought beside the Axis, and holds it: a cause for a faithful Italian staff
+    // (seed 2 deals one). But France is at war with Italy's ally and her army stands free on the Alps.
+    const g = opened(null, 2);
+    declareWar(g, 'YUG', 'SVK');
+    capitulate(g, 'SVK', 'YUG');
+    const t = tasteOf(g, 'ITA');
+    expect(t.keen > 0 && t.loyalty >= OPENINGS.atPeace.took).toBe(true);
+    expect(couldPounce(g, 'ITA', 'YUG')).toBe(true);
+    expect(backOf(g, 'ITA', 'YUG')).toBe('FRA');
+    expect(pounceRead(g, 'ITA', 'YUG')).toBeNull();
+    const was = OPENINGS.atPeace.back;
+    try {
+      // The reading by itself, with the number out of reach: she goes.
+      OPENINGS.atPeace.back = 50;
+      expect(backOf(g, 'ITA', 'YUG')).toBeNull();
+      expect(pounceRead(g, 'ITA', 'YUG')).toEqual({ why: 'took', tied: 0, with: null, friend: 'SVK' });
+      OPENINGS.atPeace.back = 0;
+      expect(backOf(g, 'ITA', 'YUG')).toBeNull();
+      // However small the number: the target and the allies its war brings in are weighed on the frontier itself, a
+      // friend is no danger, and a neighbour at peace with everyone (Switzerland, Yugoslavia now) is only watched.
+      OPENINGS.atPeace.back = 0.01;
+      expect(backOf(g, 'ITA', 'FRA')).toBeNull();
+      expect(['FRA', 'UK']).toContain(backOf(g, 'ITA', 'YUG'));
+    } finally { OPENINGS.atPeace.back = was; }
+    // France beaten in the field: what is left of her army is no danger, Italy's back is free, and the cause stands.
+    expect(tiedRead(g, 'ITA', 'FRA').army).toBeGreaterThan(OPENINGS.atPeace.back * fieldArmy(g, 'ITA'));
+    for (const c of g.corps) if (c.nat === 'FRA') c.divs *= 0.25;
+    expect(tiedRead(g, 'ITA', 'FRA').army).toBeLessThan(OPENINGS.atPeace.back * fieldArmy(g, 'ITA'));
+    expect(backOf(g, 'ITA', 'YUG')).toBeNull();
+    expect(pounceRead(g, 'ITA', 'YUG')).toEqual({ why: 'took', tied: 0, with: null, friend: 'SVK' });
+    // An enemy it is fighting already is a front, not a back: Germany, at war with France, is free to answer too.
+    expect(backOf(g, 'GER', 'YUG')).toBeNull();
+  });
+
   it('a staff\'s own great choices come after history\'s, one for each other country, and keep their places', () => {
     const g = opened(null);
     expect(tasteOf(g, 'ITA').keen).toBeGreaterThan(0);
@@ -396,6 +431,11 @@ describe('at peace', () => {
 // its members, beat it and still holds its ground is that side's enemy: a member staff faithful enough may go for it
 // on that account alone, by the same lines as any chance at peace. Nothing is automatic.
 describe('a fallen friend\'s country', () => {
+  // (France, at war and free on the Alps in these scenes, would keep a prudent Italian staff at home: that reading
+  // has its own test, 'a staff minds its own back'. Here the cause is weighed by itself.)
+  let back = 0;
+  beforeEach(() => { back = OPENINGS.atPeace.back; OPENINGS.atPeace.back = 0; });
+  afterEach(() => { OPENINGS.atPeace.back = back; });
   /** Yugoslavia has made war on Slovakia, which fights beside the Axis, beaten it, and holds it. */
   function taken(me: string | null, seed = 1): Game {
     const g = opened(me, seed);

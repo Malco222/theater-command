@@ -282,7 +282,7 @@ export const OPENINGS = openingsData as unknown as {
   leave: string[];
   taste: { eye: [number, number]; appetite: [number, number]; loyalty: [number, number]; sits: number; keen: [number, number]; prep: number; lean: Record<Character, { eye: number; appetite: number }> };
   atWar: { relief: number; helpFrom: number; floor: number; show: number; effort: boolean; local: boolean; again: number };
-  atPeace: { odds: number; keep: number; helpFrom: number; push: number; boost: number; alone: number; took: number; shield: number };
+  atPeace: { odds: number; keep: number; helpFrom: number; push: number; boost: number; alone: number; took: number; shield: number; back: number };
   help?: { base: number; dire: number; gate: number; least: number; most: number; reach: number; room: number; again: number; leave: string[] };
 };
 
@@ -548,6 +548,40 @@ export function shieldOf(g: Game, nat: string, x: string): string | null {
   return null;
 }
 
+/**
+ * The neighbour that would stand at a staff's back if it went for a target, or null: a country at war, no friend of
+ * the staff's, not of its side and no part of the war it would be choosing, that holds ground next to the staff's own
+ * with an army still free, as the staff reads it (`tiedRead`), of at least `back` of the staff's own field army. A
+ * staff does not march off to a war of its choosing with such an army behind it: tied down in its turn, it would be
+ * that neighbour's chance. (The Pacific rules' find, 22 December 2026: at the history dial's last stop the Soviet
+ * Union went for Japan in three wars of three in the autumn of 1940, with Germany's army, 98 divisions of 120 free,
+ * on its own frontier.) The target's allies that the same declaration brings in are weighed on the frontier itself
+ * (staff.ts prospect), an enemy the staff is fighting already is held by the front it keeps against it, and a
+ * neighbour at peace with everyone is nobody's danger by its size alone. Read from the map, from who is at war with
+ * whom and from the staff's own reckoning: nothing of history's.
+ */
+export function backOf(g: Game, nat: string, x: string): string | null {
+  const share = OPENINGS.atPeace.back, n = g.nations[nat];
+  if (!(share > 0) || !n?.alive) return null;
+  const side = sideOf(n);
+  const near = new Set<string>();
+  for (const r of g.regions) if (r.ctrl === nat) for (const j of r.nb) { const z = g.regions[j].ctrl; if (z && z !== nat && z !== x) near.add(z); }
+  let mine = -1;
+  for (const z of near) {
+    const Z = g.nations[z];
+    if (!Z?.alive || Z.dormant || allied(g, nat, z) || (side !== null && sideOf(Z) === side)) continue;
+    // (An enemy it is fighting already has a front of the staff's own against it, which the staff keeps as it keeps
+    // any front; a neighbour at peace with everyone is watched, not feared.)
+    if (atWar(g, nat, z) || !Z.atWar.some((e) => g.nations[e]?.alive)) continue;
+    // (Part of the war itself: an ally of the target's already fighting the staff's side is declared on with it.)
+    if (side && allied(g, x, z) && Z.atWar.some((e) => g.nations[e]?.alive && bloc(g.nations[e]) === side)) continue;
+    if (mine < 0) mine = fieldArmy(g, nat);
+    const r = tiedOf(g, nat, z);
+    if (r.army * (1 - r.tied) >= share * mine) return z;
+  }
+  return null;
+}
+
 /** The reading behind a chance at peace: why the staff would go, or null where it may not or sees no opening. `keeping`: the army is already coming up. */
 export function pounceRead(g: Game, nat: string, x: string, keeping = false): Reason | null {
   return atOnce(g, () => pounceNow(g, nat, x, keeping));
@@ -564,6 +598,8 @@ function pounceNow(g: Game, nat: string, x: string, keeping: boolean): Reason | 
   }
   // Nor does a staff knock down the country that keeps a dangerous neighbour busy.
   if (shieldOf(g, nat, x)) return null;
+  // Nor does it turn its back on a strong neighbour that is at war and free to march.
+  if (backOf(g, nat, x)) return null;
   return reasonOf(g, nat, x, keeping);
 }
 
