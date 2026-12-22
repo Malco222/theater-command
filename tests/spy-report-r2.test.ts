@@ -320,7 +320,8 @@ describe('the 3D game is wired', () => {
     expect(pc).toContain('return LookNation != View.Human && Stand != TEXT("own");');
     expect(pc).toContain('bTownUntucked = false;');
     expect(hud).toContain('Controller->UntuckTown()');
-    expect(hud).toContain('case EasePanel: return Controller->GetRegionPanel().bVisible && !Controller->IsTownTucked();');
+    // (or TownFolded(), which the campaign revamp's one panel put in its place: the same fold, asked for both looks)
+    expect(hud).toMatch(/case EasePanel: return Controller->GetRegionPanel\(\)\.bVisible && !(Controller->IsTownTucked|TownFolded)\(\);/);
     // Every corps only reported is one card, and the figures do not count it.
     expect(pc).toContain('Tray.Cards.Add(Gathered);');
     expect(pc).toContain('more reported, not checked');
