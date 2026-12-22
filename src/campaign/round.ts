@@ -48,6 +48,7 @@
  *   releaseHolds(g)          every order to hold taken back at one press (the armies it freed)
  */
 import { atWar } from './game';
+import { sightOf } from './intel';
 import { marchOf } from './marches';
 import { canOrder, humanUp, onEve, reach } from './turn';
 import type { Corps, Game } from './types';
@@ -84,10 +85,19 @@ function couldStand(g: Game, c: Corps): boolean {
 /** A corps of the player's that still wants an order this month. */
 export const wantsOrder = (g: Game, c: Corps): boolean => couldStand(g, c) && !standsThisMonth(g, c) && !holdsLine(g, c);
 
-/** True where the province touches ground held by a country the player is at war with. */
+/**
+ * True where the army there stands beside the enemy: the province, or one next door, is held by a country the player
+ * is at war with (his army round an enemy town stands in the enemy's own province), or an enemy army he can see
+ * stands in one of them. The second is a siege seen from the other side: while a town of his own holds out, the
+ * ground round it keeps its own side's colour with the enemy's army on it.
+ */
 export function atFront(g: Game, reg: number): boolean {
   const me = g.human;
-  return !!me && g.regions[reg].nb.some((j) => { const o = g.regions[j].ctrl; return !!o && atWar(g, me, o); });
+  if (!me) return false;
+  const near = [reg, ...g.regions[reg].nb];
+  if (near.some((j) => { const o = g.regions[j].ctrl; return !!o && atWar(g, me, o); })) return true;
+  let sight: Uint8Array | null = null;
+  return near.some((j) => g.regions[j].units.some((c) => !c.dead && atWar(g, me, c.nat)) && !!(sight ??= sightOf(g, me))[j]);
 }
 
 export interface RoundArmy {
