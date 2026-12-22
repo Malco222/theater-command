@@ -324,7 +324,12 @@ void ACampaignGameMode::LayOutWar()
 		const FCampaignView& Now = Session->GetView();
 		Table->ShowWorks(Now.BridgesDown, Now.RailsCut);
 		Table->ShowCuts(Now.Cuts);
-		Table->ShowWorksGoing(Now.Going);
+		const bool bStandOnce = TheaterSpeed::MonthQuick() && Now.RegionWorks.Num() > 0; // (as ACampaignPlayerController::ShowWarRest has it)
+		Table->ShowWorksGoing(Now.Going, !bStandOnce);
+		if (bStandOnce)
+		{
+			Table->UseAirfields(Now.Airfields, false);
+		}
 		Table->ShowBuildings(Now.RegionWorks);
 		Table->ShowAirfieldSigns(Now.Airfields);
 		Table->ShowLanes(Now.Lanes);
