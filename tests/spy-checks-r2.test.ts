@@ -136,7 +136,7 @@ describe('night patrols', () => {
     expect(x.out?.how).toBe('patrol');
     expect((was - c.str) * c.divs * 15000).toBeCloseTo(CHECKS.patrol.home, -1);
     for (const d of field(g, 'GER', to)) expect(corpsKnown(g, d).level).toBe('exact');
-    expect(g.headlines.some((h) => /The patrol .* is back: \d+ corps, \d+ divisions? stands? there, and no more\./.test(h.text))).toBe(true);
+    expect(g.headlines.some((h) => /The patrol .* is back: the false report is struck off, and your map shows what really stands there\./.test(h.text))).toBe(true);
   });
   it('one that is caught brings no report and costs more men', () => {
     const g = free(); setLiesRule(g, true); setPatrolsRule(g, true);
