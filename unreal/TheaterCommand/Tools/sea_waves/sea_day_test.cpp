@@ -552,13 +552,17 @@ namespace
 			std::to_string(TickN) + " Tick line(s), " + std::to_string(CountOf(Sea, "HourShade")) + " HourShade");
 		// (step 11: the turrets' flash rows are today's, howitzer from 180 mm and tank_gun below, unless field mode is on
 		// and the kit has the sea's lamps, the effects head's naval rows; the kit's lamp rule asked in field mode only;
-		// or under -TheaterSeaGunSmoke=1, off by default, the naval rows' hanging smoke alone)
+		// or under -TheaterSeaGunSmoke=1, the naval rows' hanging smoke alone; the turrets that turn, -TheaterSeaTurrets=1,
+		// flash at their own barrels by the very same rule, and then her deck has no flash of its own: bOwnFlash)
 		const std::string RowLine = "const TCHAR* Gun = (bFieldDay && SeaParts::HasSeaLamps<FBattleEffects>()) || bGunSmoke ? SeaParts::NavalRow(E.Size, E.What) :\n"
 			"\t\t\t\t\tE.Size >= 180.0 ? TEXT(\"howitzer\") : TEXT(\"tank_gun\");";
+		const std::string TurretLine = "const TCHAR* Row = (bFieldDay && SeaParts::HasSeaLamps<FBattleEffects>()) || bGunSmoke ? SeaParts::NavalRow(Hers.Calibre, Hers.Class) :\n"
+			"\t\t\t\tHers.Calibre >= 180.0 ? TEXT(\"howitzer\") : TEXT(\"tank_gun\");";
 		const std::string AskLine = "if (bFieldDay)\n\t\t{\n\t\t\tSeaParts::AskSeaLamps(Effects.Get());";
-		Check("pins: the turrets' rows are today's (howitzer from 180 mm, tank_gun below) and the kit's lamp rule is not asked, unless field mode (the rows also under -TheaterSeaGunSmoke=1, off by default)",
-			CountOf(Sea, RowLine) == 1 && CountOf(Sea, AskLine) == 1 && CountOf(Sea, "AskSeaLamps(") == 2 && CountOf(Sea, "TEXT(\"howitzer\")") == 1,
-			std::to_string(CountOf(Sea, RowLine)) + " row line, " + std::to_string(CountOf(Sea, "AskSeaLamps(")) + " AskSeaLamps");
+		Check("pins: the turrets' rows are today's (howitzer from 180 mm, tank_gun below) and the kit's lamp rule is not asked, unless field mode (the rows also under -TheaterSeaGunSmoke=1), the same rule along her deck and at a turret's own barrels",
+			CountOf(Sea, RowLine) == 1 && CountOf(Sea, TurretLine) == 1 && CountOf(Sea, AskLine) == 1 && CountOf(Sea, "AskSeaLamps(") == 2 && CountOf(Sea, "TEXT(\"howitzer\")") == 2 &&
+				CountOf(Sea, "From && Kit && !bOwnFlash)") == 1,
+			std::to_string(CountOf(Sea, RowLine) + CountOf(Sea, TurretLine)) + " row lines, " + std::to_string(CountOf(Sea, "AskSeaLamps(")) + " AskSeaLamps");
 		// (every eye height the shots name, against PlannedEyes)
 		std::set<double> Named;
 		// (release 2's overview, step 13: "SkyWeather ? SkyWeather->OverviewHeight() : 1300.0", its fallback read here and
