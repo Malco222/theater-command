@@ -2463,6 +2463,8 @@ bool ALandBattle::Open()
 	// stand, and the vehicles go through them as before)
 	bKnockDown = LandParts::OnTrial("knockdown");
 	UE_LOG(LogTheater, Log, TEXT("Land battle: hedges and trees knocked down by what drives through them %s"), bKnockDown ? TEXT("ON (-TheaterLandTrial=knockdown, release 2)") : TEXT("off"));
+	bBigTrees = bKnockDown && LandParts::OnTrial("bigtrees");
+	bTrunksKnown = false;
 	// (Brian, 22 November: "explosions should create craters": a mortar bomb's or a shell's hole dug into open ground,
 	// the ground drawn cut away over its bowl; "-TheaterLandShallowHoles" lays them all over the ground as before)
 	if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterLandShallowHoles")))

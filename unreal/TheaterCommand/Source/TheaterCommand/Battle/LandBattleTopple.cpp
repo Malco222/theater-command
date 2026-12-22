@@ -5,7 +5,7 @@
 // to is torn as a hedge cutter tears it (TearBank, MakeBreaches's own). Looks only: nothing in any fight reads it.
 //
 // "-TheaterLandTrial=knockdown" turns it on (the ship list's "knockdown" row); without it nothing here is filled, asked or
-// drawn. "-TheaterLandKnockDownCopies=N": how many of the field's great copies are touched in one frame (3).
+// drawn. With "bigtrees" besides, the trees too thick for a vehicle stand, and the rules' drill is told where they are. "-TheaterLandKnockDownCopies=N": how many of the field's great copies are touched in one frame (3).
 
 #include "Battle/LandBattle.h"
 
@@ -147,6 +147,37 @@ void ALandBattle::BeginKnockDown()
 		static_cast<int32>(State->Topple.Things()), (FPlatformTime::Seconds() - Began) * 1000.0);
 }
 
+FString ALandBattle::TrunksForTheRules()
+{
+	if (!bBigTrees || !State.IsValid() || !State->Field)
+	{
+		return FString();
+	}
+	const double Began = FPlatformTime::Seconds();
+	std::vector<LandTopple::Trunk> All;
+	LandTopple::TrunksOf(*State->Field, State->Rec.Ground.W, State->Rec.Ground.H, 20.0, All);
+	if (All.empty())
+	{
+		return FString();
+	}
+	// (a hedged country has some forty thousand: four plain numbers each, in centimetres off the field's corner)
+	FString Out;
+	Out.Reserve(static_cast<int32>(All.size()) * 24 + 2);
+	Out.AppendChar(TEXT('['));
+	int32 Big = 0;
+	for (size_t K = 0; K < All.size(); ++K)
+	{
+		const LandTopple::Trunk& T = All[K];
+		Out += FString::Printf(TEXT("%s%.2f,%.2f,%.2f,%.3f"), K ? TEXT(",") : TEXT(""), T.X, T.Y, T.Foot, T.Chest);
+		Big += T.Chest > 0.15 ? 1 : 0;
+	}
+	Out.AppendChar(TEXT(']'));
+	bTrunksKnown = true;
+	UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d trees' trunks handed to the rules, %d of them thicker than 30 cm (%d KB, %.0f ms)"),
+		static_cast<int32>(All.size()), Big, Out.Len() / 1024, (FPlatformTime::Seconds() - Began) * 1000.0);
+	return Out;
+}
+
 void ALandBattle::NoteStanding(int32 Kind, int32 Index, UInstancedStaticMeshComponent* Copies, int32 Slot)
 {
 	if (!ToppleSlots.IsValidIndex(Kind) || !ToppleSlots[Kind].IsValidIndex(Index))
@@ -280,6 +311,15 @@ void ALandBattle::KnockDown()
 		H.Aft = -Look.HullLo.X;
 		H.Half = 0.5 * (Look.HullHi.Y - Look.HullLo.Y);
 		H.bLight = Look.Kind == "gun";
+		if (bTrunksKnown)
+		{
+			bool bTracks = false;
+			for (const auto& B : Look.Bodies)
+			{
+				bTracks = bTracks || B.bTrack;
+			}
+			H.Push = LandTopple::PushesOver(bTracks, H.Fore + H.Aft, 2.0 * H.Half);
+		}
 		S.ToppleHulls.push_back(H);
 	}
 	LandTopple::Scene Scene;

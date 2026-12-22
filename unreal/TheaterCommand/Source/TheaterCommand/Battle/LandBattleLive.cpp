@@ -347,7 +347,10 @@ bool ALandBattle::TickLiveOpening(float DeltaSeconds)
 			}
 		}
 		Solids += TEXT("]");
-		Live->Field(Hedges, Gates, Solids);
+		// (and its trees' trunks, for the drawn vehicles only: they go round the big ones, and push over the rest; without
+		// the look nothing is sent, and they drive as before: LandBattleTopple.cpp)
+		const FString Trunks = TrunksForTheRules();
+		Live->Field(Hedges, Gates, Solids, Trunks);
 		UE_LOG(LogTheater, Display, TEXT("Land battle (live): %d hedge lines, %d gateways and %d houses' and walls' boxes handed to the rules (%d KB)"), Lines, Ways, Boxes, (Hedges.Len() + Gates.Len() + Solids.Len()) / 1024);
 	}
 	return true;
