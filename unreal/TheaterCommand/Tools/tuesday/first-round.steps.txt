@@ -1,0 +1,112 @@
+# The first round of Tuesday's pictures: the best few of each campaign piece, in one launch. -TheaterShots=<folder>
+# -TheaterSteps=<this file>, both ABSOLUTE paths, window 1441 by 878. Each step's picture is step-NNN.png.
+# Every step here is taken from the piece's own step file (Tools/general, Tools/sky_land, Tools/spychecks, Tools/map_feel).
+
+# 001: WEATHER. The Soviet Union, December 1939, with six Polish provinces in his hands
+load	../sky_land/sky-land-sov-dec1939.save.json
+# 002: Moscow from high up: drifting cloud shadows over Russia, an even dim lid over the Balkans. Are flags, borders and armies readable?
+look-at	Moscow far
+# 003: THE WEATHER room: nothing cut off, the zones' plates over the map
+open-page	weather
+# 004: back to the map
+close
+# 005: Wilno's card, with "Take more from this province"
+click-mark	Wilno
+# 006: THE OCCUPIED LAND
+open-page	occupied
+# 007: "More is taken from 6 provinces of Poland. The anger there will grow."
+press	TAKE MORE FROM ALL
+# 008: back to the map
+close
+
+# 009: ENEMY. France, February 1940: a dummy army fools the German staff for one month
+load	../general/general-checks-fra-feb1940.save.json
+# 010: a click on Alsace's ground
+click-mark	Alsace
+# 011: the secret service: DUMMY ARMY IN ALSACE at the top
+open-page	spies
+# 012: "A dummy army stands in Alsace now."
+press	DUMMY ARMY IN ALSACE
+# 013: back to the map
+close
+# 014: March 1940: the enemy saw through it with a probe
+end-month
+# 015: the month's report, with that line
+open-page	news
+# 016: back to the map
+close
+# 017: ENEMY. Britain, February 1940: Italy takes its chance
+load	../general/general-frontier-uk-feb1940.save.json
+# 018: Piedmont: Italian corps on their own side of the French frontier
+look-at	Piedmont middle
+# 019: March 1940: the red card AN ARMY ON YOUR FRONTIER
+end-month
+# 020: the month's report, with that line
+open-page	news
+# 021: back to the map
+close
+# 022: April 1940: Italy declares war on France
+end-month
+# 023: the month's report, with that line
+open-page	news
+# 024: back to the map
+close
+
+# 025: SCREENS. Sweden, September 1939: the opening flight
+start	SWE 1939-09 seed 1
+# 026: the flight skipped
+key	space
+# 027: Stockholm's card, and an army's cards in the tray: each foot soldier whole from his helmet to about the knee (cards 003)
+click-mark	Stockholm
+# 028: the army put down, the card stays
+close
+# 029: Stockholm's TROOPS board: whole soldiers; the head names the technology Tank arm AND 2 factories, over a card that names the technology (cards 005)
+press	TROOPS
+# 030: the board closed
+close
+# 031: the bare map
+close
+# 032: THE HOME FRONT: about five RAISE cards in view on the right, "On order" small at the foot (builddoor 003)
+key	1
+# 033: back to the map
+close
+# 034: Stockholm's BUILD board
+open-page	buildboard
+# 035: the same a moment later
+check-province	Stockholm
+# 036: the same, the eye at rest
+check-province	Stockholm
+# 037: its TROOPS board in the same place
+press	SHOW TROOPS
+# 038: the same, the eye at rest
+check-province	Stockholm
+# 039: MONEY: whole on the window, its foot above the window's foot, no tips box over it (screen 009)
+open-page	ledger
+# 040: back to the map
+close
+# 041: SCREENS. Germany, September 1939
+start	GER 1939-09 seed 1
+# 042: the flight skipped
+key	space
+# 043: nothing open
+close
+# 044: from high up: no bare number across an airfield's badge (standing 004)
+look-at	Berlin far
+# 045: the Ruhr: Bielefeld's 3 and its name clear of the airfield's badge (standing 005)
+look-at	Ruhr near
+
+# 046: SWITCHES. The menu
+press	MENU
+# 047: its OPTIONS page
+press	OPTIONS
+# 048: ON: The enemy prepares
+scroll-to	The enemy prepares
+# 049: ON: The enemy retools, and the three between them
+scroll-to	The enemy retools
+# 050: ON: Countries take their chance, and above it The enemy under your fog
+scroll-to	Countries take their chance
+
+# 051: ON: Weather over the war, and under it Weather stations
+scroll-to	Weather over the war
+# 052: ON: Squeeze the occupied land
+scroll-to	Squeeze the occupied land
