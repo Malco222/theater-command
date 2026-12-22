@@ -853,6 +853,25 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 			Player.OpenPage(FString::Printf(TEXT("group:%d"), Group));
 		}
 	}
+	else if (Verb == TEXT("also-select-unit"))
+	{
+		// (Release 2, tc.UI.GroupOrder) Shift and a click on another of his armies, with one in hand: it is in hand as
+		// well, or let go again. MISSING with the switch off, with no army in hand, or where none of his stands there.
+		if (!Find(Step.Target) || Corps == INDEX_NONE)
+		{
+			bMissing = true;
+			Note = TEXT("no corps of that name");
+		}
+		else
+		{
+			TargetRegion = CorpsRegion;
+			if (!ACampaignPlayerController::IsGroupOrderStyle() || !Player.JoinHand(CorpsRegion))
+			{
+				bMissing = true;
+				Note = TEXT("no army is in hand to join, none of the player's stands in the field there, or tc.UI.GroupOrder is off");
+			}
+		}
+	}
 	else if (Verb == TEXT("order-province"))
 	{
 		if (!Find(Step.Target) || Region == INDEX_NONE)
@@ -2017,7 +2036,7 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 				if (Name.EndsWith(Tail)) { Name = Name.LeftChop(FCString::Strlen(Tail)); }
 			}
 			int32 Region = INDEX_NONE, Sea = INDEX_NONE, Corps = INDEX_NONE, CorpsRegion = INDEX_NONE, Fleet = INDEX_NONE, Group = INDEX_NONE;
-			const bool bOfUnit = Step.Verb == TEXT("select-unit") || Step.Verb == TEXT("order-unit");
+			const bool bOfUnit = Step.Verb == TEXT("select-unit") || Step.Verb == TEXT("order-unit") || Step.Verb == TEXT("also-select-unit"); // (release 2, tc.UI.GroupOrder)
 			bFound = false;
 			if (!Name.IsEmpty() && !Step.bReplay && !bAirStep && Step.Verb != TEXT("press") && Step.Verb != TEXT("key") && Step.Verb != TEXT("load") && Step.Verb != TEXT("start") && Step.Verb != TEXT("ask-war")
 				&& Step.Verb != TEXT("wheel") && Step.Verb != TEXT("gesture") // (release 2, tc.Map.Trackpad: notches and fingers, no place)

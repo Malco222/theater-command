@@ -87,6 +87,12 @@ public:
 	/** Army, ArmyIds: (one voice after a press) the army in hand's name as its tray names it, and its corps in the field, so that the line names whom it is true of. */
 	FMarchPlan PlanMarch(const TArray<int32>& CorpsIds, int32 RegionId, const FString& Army = FString(), const TArray<int32>& ArmyIds = TArray<int32>());
 	/**
+	 * (Release 2, tc.UI.GroupOrder) Several armies in hand and one order: whether it can go to that place (his own
+	 * ground or a friend's, never an attack), about how many months the slowest takes, and where it cannot, the rules'
+	 * reason in Line. The same question as PlanMarch's, asked of them together: nothing is ordered by asking.
+	 */
+	FMarchPlan PlanTogether(const TArray<int32>& CorpsIds, int32 RegionId);
+	/**
 	 * (Ruling 102.) The province of the army the round goes to next, by the rules' own order: those not yet visited
 	 * this round first, the nearest to From (on the map's own scale) among equals. InOutSeen is the round so far and
 	 * comes back with this one added. INDEX_NONE when every army has its orders.

@@ -3278,6 +3278,24 @@ bool ACampaignPlayerController::IsDispatchLogStyle()
 	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterDispatchLog"));
 	return bAsked || CVarDispatchLog.GetValueOnGameThread() != 0;
 }
+
+// ---- (release 2, tc.UI.GroupOrder)
+namespace
+{
+	// (Release 2; Brian, 16 December 2026: "i want the overall campaign game play to be world class and easy, intuitive,
+	// and fun. right now its very choppy, clunky"; the plan he answered "yes to all": "Send several armies together. Pick
+	// a few, give one order, and they all march".) Shift and a click takes another army in hand beside the one in hand;
+	// one right-click marches them all. -TheaterGroupOrder for a run; the ship list's row "grouporder" sets it.
+	TAutoConsoleVariable<int32> CVarGroupOrder(
+		TEXT("tc.UI.GroupOrder"), 0,
+		TEXT("1 with an army in hand, Shift and a click on another of your armies takes it in hand as well (each wears the ring), and a right-click on ground of yours or a friend's marches them all there, this month or as marches that carry on; an attack is still ordered army by army; 0 one army in hand at a time, as before (as -TheaterGroupOrder)."));
+}
+
+bool ACampaignPlayerController::IsGroupOrderStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterGroupOrder"));
+	return bAsked || CVarGroupOrder.GetValueOnGameThread() != 0;
+}
 // ---- (end release 2)
 
 void ACampaignPlayerController::OpenBuildDoor()
@@ -6415,6 +6433,11 @@ void ACampaignPlayerController::OpenHowToPlay()
 	{
 		// (release 2, tc.UI.HoldOrder: the order that lasts, said where STAND THIS MONTH is said)
 		Guide.Sections.Last().Body = Guide.Sections.Last().Body.Replace(TEXT("tells it to wait where it is. "), TEXT("tells it to wait where it is, and HOLD THIS LINE keeps it there in every month until you order it again. "));
+	}
+	if (IsGroupOrderStyle())
+	{
+		// (release 2, tc.UI.GroupOrder: several armies and one order, said at the end of MOVING AND ATTACKING)
+		Guide.Sections.Last().Body += TEXT(" To send several armies with one order, pick one up, hold Shift and click the others: each wears the ring. A right-click on ground of yours or a friend's then marches them all there, this month or over the months. An attack is still ordered army by army, with its odds in front of you.");
 	}
 	Add(TEXT("WAR AND PEACE"),
 		TEXT("Marching onto amber ground means declaring war. The game first tells you who that country's friends are and what will follow, and nothing happens unless you say yes.\n")
@@ -9755,7 +9778,15 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			// fingers are.) A press on a flag not yet in hand waits: let go, it is a click and takes the army up; held still a
 			// quarter of a second, it is taken up and can be carried; slid before that, the map moves. An army in hand is
 			// carried at once, as ever.
-			if (IsTrackpadStyle() && !bAlreadyInHand && CanPickUp(PointedPiece))
+			// (Release 2, tc.UI.GroupOrder.) Shift held with an army in hand: a press on another of his flags neither takes
+			// that army up nor waits to. Let go, it is a click, and the click takes it in hand beside the first (JoinHand).
+			const bool bJoining = IsGroupOrderStyle() && ArmyRegion != INDEX_NONE && FleetInHand == INDEX_NONE && !bAlreadyInHand
+				&& (IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift)) && CanPickUp(PointedPiece);
+			if (bJoining)
+			{
+				// (nothing at the press: the flag is not held, so a slide from here moves the map)
+			}
+			else if (IsTrackpadStyle() && !bAlreadyInHand && CanPickUp(PointedPiece))
 			{
 				WaitingFlag = PointedPiece;
 				WaitingFlagSince = FPlatformTime::Seconds();
@@ -11803,6 +11834,13 @@ void ACampaignPlayerController::ClickOnTable(AArmyPiece* Piece, int32 RegionId)
 	// A click on somebody's flag is a click on the ground it stands on.
 	const int32 Target = Piece ? Piece->GetRegionId() : RegionId;
 
+	// ---- (release 2, tc.UI.GroupOrder) Shift held, an army in hand, and a click on another of his armies: it is in hand
+	// as well, or let go again. Anywhere else the click is an ordinary click.
+	if (IsGroupOrderStyle() && ArmyRegion != INDEX_NONE && FleetInHand == INDEX_NONE && (IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift)) && JoinHand(Target))
+	{
+		return;
+	}
+
 	// An airfield with nothing in hand: it opens, with the groups based there and what they can be sent to do.
 	if (!Piece && ArmyRegion == INDEX_NONE && PointedField != INDEX_NONE && GetSession() && GetSession()->GetView().Airfields.Num() > 0)
 	{
@@ -12216,6 +12254,21 @@ void ACampaignPlayerController::SetPending(int32 RegionId)
 	{
 		PendingTarget = INDEX_NONE;
 	}
+	// ---- (release 2, tc.UI.GroupOrder) Several armies in hand: the foot says how many, and what one order does.
+	if (HasAlongside())
+	{
+		Tray.HintLead = FText::FromString(FString::Printf(TEXT("%d armies in hand."), Alongside.Num() + 1));
+		if (PendingTarget != INDEX_NONE && Target && (Target->bAttack || Target->IsWar()))
+		{
+			// (an attack is ordered army by army, with its odds: no button offers one to several armies at once)
+			PendingTarget = INDEX_NONE;
+			Tray.PendingButton = FText::GetEmpty();
+		}
+		if (PendingTarget == INDEX_NONE)
+		{
+			Tray.Hint = FText::FromString(TEXT("Right-click ground of yours or a friend's and they all march there. Shift and a click adds an army or lets it go. Esc puts them all down."));
+		}
+	}
 	++Tray.Revision;
 }
 
@@ -12234,6 +12287,18 @@ void ACampaignPlayerController::DropArmy(int32 RegionId, bool bOnTable)
 	AArmyPiece* Piece = HeldPiece.Get();
 	if (!Piece)
 	{
+		return;
+	}
+	// ---- (release 2, tc.UI.GroupOrder) Several armies in hand and the first one's flag carried: set down, it is the
+	// joint order to that ground, as a right-click there is. The flag goes back, and the answer draws the marches. No
+	// question of war and no attack is asked for several armies at once: the rules' sentence says so.
+	if (HasAlongside())
+	{
+		Piece->ReturnToRest();
+		if (bOnTable && RegionId != INDEX_NONE && RegionId != ArmyRegion)
+		{
+			OrderTo(RegionId);
+		}
 		return;
 	}
 	{
@@ -12347,6 +12412,8 @@ bool ACampaignPlayerController::PickUpArmyIn(int32 RegionId)
 	if (bNewInHand)
 	{
 		bHandOrdered = false; // (one voice after a press: a new hand, and no order given it yet)
+		Alongside.Reset(); // (release 2, tc.UI.GroupOrder: nor any army in hand beside the last one)
+		AlongsideLead = INDEX_NONE;
 	}
 	ArmyRegion = RegionId;
 	AdviserSaw(0);
@@ -12426,6 +12493,13 @@ bool ACampaignPlayerController::PickUpArmyIn(int32 RegionId)
 
 void ACampaignPlayerController::PutDownArmy()
 {
+	// (release 2, tc.UI.GroupOrder) The armies in hand beside it are put down with it.
+	if (Alongside.Num() > 0 || AlongsidePieces.Num() > 0)
+	{
+		Alongside.Reset();
+		AlongsideLead = INDEX_NONE;
+		RingAlongside();
+	}
 	if (ArmyRegion == INDEX_NONE)
 	{
 		return;
@@ -12436,6 +12510,189 @@ void ACampaignPlayerController::PutDownArmy()
 	bHandOrdered = false;
 	RefreshOrders();
 }
+
+// ---- (release 2, tc.UI.GroupOrder; Brian, 16 December 2026: "very choppy, clunky"; the plan's "Send several armies
+// together. Pick a few, give one order, and they all march")
+
+bool ACampaignPlayerController::JoinHand(int32 RegionId)
+{
+	const FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid() || ArmyRegion == INDEX_NONE || RegionId == INDEX_NONE || RegionId == ArmyRegion)
+	{
+		return false;
+	}
+	const FCampaignView& View = Session->GetView();
+	// (as PickUpArmyIn takes it: the army in the field; a town's garrison is never marched by a joint order)
+	const bool bStands = View.Corps.ContainsByPredicate([&View, RegionId](const FViewCorps& Each)
+	{
+		return Each.Region == RegionId && Each.Nation == View.Human && Each.bCanOrder && !Each.bInTown;
+	});
+	if (!bStands)
+	{
+		return false;
+	}
+	if (!GarrisonSays().IsEmpty())
+	{
+		// (a town's garrison in hand comes out of its town by an order of its own, with its own card: never by a joint one)
+		Notify(TEXT("A town's garrison is ordered by itself. Take an army in the field in hand first: Shift and a click then adds the others."), 8.0);
+		return true;
+	}
+	if (!HasAlongside())
+	{
+		Alongside.Reset(); // (those that joined another army, or this one before it moved, are in hand no longer)
+		AlongsideLead = ArmyRegion;
+	}
+	const FString Where = Map->GetData().Regions.IsValidIndex(RegionId) ? Map->GetData().Regions[RegionId].Name : FString(TEXT("that province"));
+	if (Alongside.Contains(RegionId))
+	{
+		Alongside.Remove(RegionId);
+		Notify(Alongside.Num() > 0
+			? FString::Printf(TEXT("The army at %s is let go. %d armies are still in hand."), *Where, Alongside.Num() + 1)
+			: FString::Printf(TEXT("The army at %s is let go. One army is in hand, as before."), *Where), 6.0);
+	}
+	else
+	{
+		Alongside.Add(RegionId);
+		Notify(FString::Printf(TEXT("The army at %s is in hand as well: %d armies. Right-click ground of yours or a friend's and they all march there."), *Where, Alongside.Num() + 1), 8.0);
+	}
+	CampaignSounds::Play(this, TEXT("click"), 0.5f);
+	RingAlongside();
+	SetPending(INDEX_NONE); // (the card's foot says how many are in hand, and what one order does)
+	return true;
+}
+
+TArray<int32> ACampaignPlayerController::AlongsideCorps() const
+{
+	TArray<int32> Out;
+	const FCampaignSession* Session = GetSession();
+	if (!Session || !HasAlongside())
+	{
+		return Out;
+	}
+	const FCampaignView& View = Session->GetView();
+	for (const FViewCorps& Each : View.Corps)
+	{
+		if (Alongside.Contains(Each.Region) && Each.Nation == View.Human && Each.bCanOrder && !Each.bInTown)
+		{
+			Out.Add(Each.Id);
+		}
+	}
+	return Out;
+}
+
+void ACampaignPlayerController::RingAlongside()
+{
+	for (const TWeakObjectPtr<AArmyPiece>& Worn : AlongsidePieces)
+	{
+		if (Worn.IsValid())
+		{
+			Worn->SetSelected(false);
+		}
+	}
+	AlongsidePieces.Reset();
+	const FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid() || !HasAlongside())
+	{
+		return;
+	}
+	// An army that has marched off since, or gone into its town, is in hand no longer: the count at the card's foot is
+	// of armies that still stand where they were taken up.
+	const FCampaignView& View = Session->GetView();
+	Alongside.RemoveAll([&View](int32 Gone)
+	{
+		return !View.Corps.ContainsByPredicate([&View, Gone](const FViewCorps& Each)
+		{
+			return Each.Region == Gone && Each.Nation == View.Human && Each.bCanOrder && !Each.bInTown;
+		});
+	});
+	for (const int32 Beside : Alongside)
+	{
+		if (AArmyPiece* Stands = Map->FindPiece(Beside, View.Human))
+		{
+			Stands->SetSelected(true);
+			AlongsidePieces.Add(Stands);
+		}
+	}
+}
+
+void ACampaignPlayerController::OrderTogether(int32 RegionId, const FVector* CarriedFrom)
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid() || !HasAlongside())
+	{
+		return;
+	}
+	if (bBySea || bByRail)
+	{
+		Notify(TEXT("Several armies in hand go by road. To send this one by sea or by rail, put them down first (Esc) and pick it up alone."), 8.0);
+		return;
+	}
+	TArray<int32> Everyone = PickedCorps;
+	for (const int32 Joined : AlongsideCorps())
+	{
+		Everyone.AddUnique(Joined);
+	}
+	// The rules say first whether one order can take them there: a joint order is a march onto his own ground or a
+	// friend's and nothing else. Where it cannot, their sentence is the answer, and nobody has moved.
+	const FMarchPlan Joint = Session->PlanTogether(Everyone, RegionId);
+	if (!Joint.bOk)
+	{
+		Notify(Joint.Line.IsEmpty() ? FString(TEXT("One order cannot send them all there.")) : Joint.Line, 10.0);
+		return;
+	}
+	AdviserSaw(1);
+	// (Speed, b414 mark 1.) Answered on the rules' own thread, as a single army's march is: see AfterTogether. No hand
+	// is worked out ahead, since the armies are put down once the order is given.
+	const TOptional<FVector> Carried = CarriedFrom ? TOptional<FVector>(*CarriedFrom) : TOptional<FVector>();
+	const TWeakObjectPtr<ACampaignPlayerController> Self(this);
+	Session->MoveAside(Everyone, RegionId, FString(), TArray<int32>(), !bScripted,
+		TFunction<FCampaignSession::FHandNext(const FCampaignSession::FMoveAnswer&)>(),
+		[Self, RegionId, bKept = !Joint.bNow, Carried](const FCampaignSession::FMoveAnswer& Answer)
+		{
+			if (ACampaignPlayerController* Me = Self.Get())
+			{
+				Me->AfterTogether(RegionId, Answer.Moved, Answer.Note, bKept, Carried);
+			}
+		});
+}
+
+void ACampaignPlayerController::AfterTogether(int32 RegionId, const TArray<FCorpsMove>& Marches, const FString& Said, bool bKept, const TOptional<FVector>& Carried)
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid())
+	{
+		return;
+	}
+	if (Marches.Num() == 0 && !bKept)
+	{
+		// (nobody went and no march is kept: the armies stay in hand, for another place)
+		Notify(Said.IsEmpty() ? FString(TEXT("None of them could set off for there this month.")) : Said, 8.0);
+		return;
+	}
+	if (!Said.IsEmpty())
+	{
+		Notify(Said, 10.0);
+	}
+	CampaignSounds::Play(this, TEXT("stamp"), 0.7f);
+	if (Marches.Num() > 0)
+	{
+		ShowWar(Session->GetView(), Marches, Carried.IsSet() ? &Carried.GetValue() : nullptr, true);
+	}
+	// The order is given: every army is put down (the rings come off as the orders are laid afresh), and the place
+	// they are bound for is looked at.
+	Alongside.Reset();
+	AlongsideLead = INDEX_NONE;
+	ArmyRegion = INDEX_NONE;
+	PickedCorps.Reset();
+	PickedDivisions.Reset();
+	bHandOrdered = false;
+	LaterOrders([this, RegionId]()
+	{
+		SelectRegion(RegionId);
+	});
+}
+
+// ---- (end release 2)
 
 void ACampaignPlayerController::ToggleDivision(int32 CorpsId, int32 Slot)
 {
@@ -12797,6 +13054,7 @@ void ACampaignPlayerController::RefreshOrders()
 		RingedPiece->SetSelected(false);
 	}
 	RingedPiece.Reset();
+	RingAlongside(); // (release 2, tc.UI.GroupOrder: and the armies in hand beside it, as the hand stands now)
 
 	if (!Session || !Map.IsValid())
 	{
@@ -13223,6 +13481,7 @@ void ACampaignPlayerController::RefreshOrders()
 	{
 		RingedPiece->SetSelected(true);
 	}
+	RingAlongside(); // (release 2, tc.UI.GroupOrder: the rings of the armies in hand beside it, on the pieces as they stand now)
 	// (an army on a standing march shows the road still ahead of it while it is in hand: drawn from its flag, so
 	// once the flag is known)
 	RouteTarget = -2;
@@ -13835,6 +14094,13 @@ FString ACampaignPlayerController::WhyNoAttackOn(int32 RegionId) const
 
 void ACampaignPlayerController::OrderTo(int32 RegionId, const FVector* CarriedFrom)
 {
+	// ---- (release 2, tc.UI.GroupOrder) Several armies in hand: one order, and they all march. Asked before anything
+	// else, so that no card of the first army's own (a storm, a sortie, an attack) is opened for a joint order.
+	if (HasAlongside() && RegionId != INDEX_NONE)
+	{
+		OrderTogether(RegionId, CarriedFrom);
+		return;
+	}
 	FCampaignSession* Session = GetSession();
 	if (!Session || !Map.IsValid() || ArmyRegion == INDEX_NONE || RegionId == ArmyRegion)
 	{
