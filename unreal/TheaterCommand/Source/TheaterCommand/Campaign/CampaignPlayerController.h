@@ -335,6 +335,7 @@ struct FOpeningNation
 	FString Tag;
 	FText Name;
 	FText Blurb;
+	FText DoorLine; // (the front door) a far seat's own line, as the rules tell it: shown after its blurb once it is picked; empty for most
 	FText Standing; // "At peace", or who it is at war with
 	FText Strength; // "30 corps, 36 provinces"
 	bool bMajor = false;
@@ -439,9 +440,26 @@ struct FOpening
 	int32 Tab = 0; // 0: the grand campaign, 1: the historical scenarios, 2: the options, 3: the saved wars (release 1.5.1), 4: a battle of your own (release 2)
 	TArray<FOpeningYear> Years;
 	int32 YearIndex = 0;
+	// (The front door, 25 November 2026.) With the whole world on the years are September 1939 alone: the rules' own
+	// sentence that says so, shown under the row of years. Empty where every year is offered.
+	FText YearsOnly;
 	TArray<FOpeningNation> Nations;
 	int32 NationIndex = INDEX_NONE; // the country chosen, if one is
-	FText GrandNote; // a word about who is missing from the list, if anyone is
+	// A word about who is missing from the list, if anyone is. (The front door: after the game's own note, what the
+	// rules say of it, a line each: where Japan and the Pacific are, on the map of Europe and the Americas; and the
+	// great powers that can be led, but not from the year picked.)
+	FText GrandNote;
+	// (The front door.) The rules play one map and the table has laid another: the sentence that says so, shown under
+	// the pages' row. While it stands no grand campaign is begun (a start-up fault: empty in a game whose files agree).
+	FText ChartFault;
+	// (The front door.) One line beside CONTINUE, on the screen a game opens with: that the OTHER map has a war kept,
+	// and how to go on with it (each map keeps its own wars); or, after CONTINUE was pressed and could not continue,
+	// why. Empty where there is nothing to say.
+	FText ContinueNote;
+	// (The front door's mends, 15 December 2026.) ContinueNote is why CONTINUE could not continue: it stays on the
+	// screen, whatever refreshes it, until CONTINUE is pressed again, a war is begun, or the map row under OPTIONS says
+	// what to do next instead.
+	bool bContinueRefused = false;
 	// How hard the war is to be: the levels, easiest first, and the one chosen.
 	TArray<FGrandLevel> Levels;
 	int32 LevelIndex = INDEX_NONE;
@@ -1929,6 +1947,12 @@ public:
 private:
 	// (Release 1.5.1) The saved wars read afresh for the menu; and one laid on the table.
 	void ReadSavedWars();
+	/**
+	 * (The front door.) Marks, in the list of saved wars, the ones saved on another map than the one on the table
+	 * (ACampaignGameMode::FitSavedWars), while their page is the one shown: a war that does not say its map has to be
+	 * read to learn it, once a run, and that is not done for a page nobody is looking at.
+	 */
+	void MapSavedWars();
 	void LoadWar(const FString& Id);
 	void WheelUp();
 	void WheelDown();
@@ -2054,6 +2078,13 @@ private:
 
 	void RefreshOpening(bool bShow);
 	void EnterCampaign();
+	/**
+	 * (The front door's mends, one season for the whole world.) Each frame on the whole-world map: how much of the
+	 * southern season the table's one light takes, by how far south of the equator the camera looks (none north of
+	 * it, all from 20 S), told to the room (ACampaignEnvironment::SetSouthShare). Nothing on any other map.
+	 */
+	void LookSouthLight();
+	float SouthLightShare = 0.0f; // (what the room was last told)
 	class ACampaignGameMode* GetMode() const;
 	const FReachRegion* FindReach(int32 RegionId) const;
 
@@ -2235,6 +2266,17 @@ private:
 	void AskGrandNations();
 	/** The list of countries laid on the opening screen; the country chosen stays chosen where it is still there. */
 	void TakeGrandNations(TArray<FGrandNation>&& Listed);
+	/**
+	 * (The front door.) Sets the map the rules have just said they play (TC.grand's "chart") against the map the table
+	 * laid, and writes Opening.ChartFault where they differ: no war is begun on the wrong ground.
+	 */
+	void CheckChart();
+	/**
+	 * (The front door; the UI director's mark of 25 November 2026.) The line under the countries about the whole-world
+	 * map as it should read now: the rules' own sentence, or, where the player has switched the whole world ON under
+	 * OPTIONS and not yet started the game again, that a new start is all it wants. Empty where there is no such line.
+	 */
+	FString BeyondLine() const;
 	bool bNationsAsked = false; // (tc.Speed.NationsAside) a list of countries is being worked out on the rules' thread
 	/**
 	 * (Release 2, tc.Speed.WarSpread; the UI director's bar: every press answers within a tenth of a second.) A war

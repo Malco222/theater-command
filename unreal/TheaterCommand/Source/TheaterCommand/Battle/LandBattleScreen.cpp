@@ -323,7 +323,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		}
 		else
 		{
-			Fill(X, Y, Wd, Ht, Side == 0 ? Brass : Slate, Layer + 1);
+			Fill(X, Y, Wd, Ht, Side == W.Own ? Brass : Slate, Layer + 1);
 		}
 	};
 
@@ -424,11 +424,12 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	}
 	{
 		// The tug of war: his colour from his flag, the enemy's from theirs, meeting at the knot with the card's small
-		// gap; a pale mark at the middle (level). No ticks, no words.
+		// gap; a pale mark at the middle (level). No ticks, no words. His flag on the left, whichever side he plays (the
+		// desk's knot and bars are read from his side: SCREEN-2).
 		const double Mid = Size.X * 0.5, BW = 380.0, BX = Mid - BW * 0.5, BY = 12.0, BH = 10.0;
 		const double FlagW = 27.0, FlagH = 18.0;
-		Flag(0, BX - FlagW - 10.0, BY + BH * 0.5 - FlagH * 0.5, FlagW, FlagH, 2);
-		Flag(1, BX + BW + 10.0, BY + BH * 0.5 - FlagH * 0.5, FlagW, FlagH, 2);
+		Flag(W.Own, BX - FlagW - 10.0, BY + BH * 0.5 - FlagH * 0.5, FlagW, FlagH, 2);
+		Flag(1 - W.Own, BX + BW + 10.0, BY + BH * 0.5 - FlagH * 0.5, FlagW, FlagH, 2);
 		const double Knot = BW * FMath::Clamp(W.Knot, 0.0, 1.0);
 		const double Gap = 2.0;
 		Fill(BX, BY, FMath::Max(0.0, Knot - Gap * 0.5), BH, Brass, 3);
@@ -477,7 +478,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 					if (Fade > 0.0f)
 					{
 						Fill(18.0, NY, WideOf(Text, Face) + 16.0, 19.0, Leather * FLinearColor(1.0f, 1.0f, 1.0f, 0.88f * Fade), 2);
-						Write(Text, 26.0, NY + 1.0, Face, (L.Side == 0 ? Cream : Paper) * FLinearColor(1.0f, 1.0f, 1.0f, Fade), 3);
+						Write(Text, 26.0, NY + 1.0, Face, (L.Side == W.Own ? Cream : Paper) * FLinearColor(1.0f, 1.0f, 1.0f, Fade), 3);
 					}
 					NY += 20.0;
 					++Shown;
@@ -493,7 +494,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			{
 				if (Fade > 0.0f)
 				{
-					const FLinearColor Ink = (L.Side == 0 ? Cream : Paper) * FLinearColor(1.0f, 1.0f, 1.0f, Fade);
+					const FLinearColor Ink = (L.Side == W.Own ? Cream : Paper) * FLinearColor(1.0f, 1.0f, 1.0f, Fade);
 					Fill(18.0, DY - 2.0, WideOf(Text, Face) + 12.0, 19.0, FLinearColor(0.02f, 0.015f, 0.01f, 0.5f * Fade), 2);
 					Write(Text, 24.0, DY, Face, Ink, 3);
 				}
@@ -587,6 +588,43 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		QLine += 16.0;
 		const double Next = Button(TEXT("ALL FALL BACK"), TEXT("general:allback:yes"), QX + 22.0, QLine, true, 16);
 		Button(TEXT("KEEP FIGHTING  ESC"), TEXT("general:allback:no"), Next, QLine, false, 16);
+	}
+
+	// ---- (SCREEN-4) A live battle that has stopped coming through: the way on, asked in the middle of the screen as ALL
+	// FALL BACK's question is (his staff finish it, ENTER; or he leaves it, ESC); where the rules' own result is there,
+	// back with it. ----
+	if (S.Stalled > 0 && !S.bCard)
+	{
+		const FSlateFontInfo HeadFace = Serif(TEXT("Bold"), 17.0f), LineFace = Typed(10.0f);
+		const double QW = FMath::Min(520.0, FMath::Max(300.0, Size.X - 40.0)), Inner = QW - 44.0;
+		const TCHAR* Head = S.Stalled == 2 ? TEXT("The battle's end did not come through") : TEXT("The battle has stopped coming through");
+		const TCHAR* Said = S.Stalled == 1
+			? TEXT("Nothing new has come from the battle's rules for half a minute. Your staff can finish it for you on the odds standing now, or you can leave it and nothing is booked.")
+			: S.Stalled == 2 ? TEXT("The battle's rules have fought it to its end, but its last moments could not be drawn. Its result is kept.")
+			: TEXT("Nothing new has come from the battle's rules for half a minute, and they cannot finish it. Leaving it books nothing.");
+		const TArray<FString> Lines = Wrap(Said, LineFace, Inner);
+		const double QH = 22.0 + 30.0 + 18.0 * Lines.Num() + 16.0 + 26.0 + 22.0;
+		const double QX = (Size.X - QW) * 0.5, QY = FMath::Max(BarH + 20.0, (Size.Y - QH) * 0.5);
+		Fill(QX - 1.0, QY - 1.0, QW + 2.0, QH + 2.0, Brass, 14);
+		Fill(QX, QY, QW, QH, Paper, 15);
+		double QLine = QY + 18.0;
+		Write(Head, QX + 22.0, QLine, HeadFace, DeskInk, 16);
+		QLine += 34.0;
+		for (const FString& Each : Lines)
+		{
+			Write(Each, QX + 22.0, QLine, LineFace, DeskInk, 16);
+			QLine += 18.0;
+		}
+		QLine += 16.0;
+		if (S.Stalled == 1)
+		{
+			const double Next = Button(TEXT("YOUR STAFF FINISH IT  ENTER"), TEXT("stall:staff"), QX + 22.0, QLine, true, 16);
+			Button(TEXT("LEAVE IT  ESC"), TEXT("stall:leave"), Next, QLine, false, 16);
+		}
+		else
+		{
+			Button(S.Stalled == 2 ? TEXT("BACK WITH THE RESULT  ENTER") : TEXT("BACK TO THE MAP  ESC"), TEXT("stall:leave"), QX + 22.0, QLine, true, 16);
+		}
 	}
 
 	// ---- The after card: the result's stamp, the battle's name, its lines, CONTINUE. ----
@@ -838,6 +876,12 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		{
 			OutShort = TEXT("FIRING");
 			return TEXT("FIRING INTO COVER");
+		}
+		if (Act == "fight" && Order == "move")
+		{
+			// (AI-8: told to move, but an enemy on top of it holds it to fight: it goes on only as the enemy gives it room)
+			OutShort = TEXT("PINNED");
+			return TEXT("PINNED BY THE ENEMY");
 		}
 		if (Act == "fight")
 		{
@@ -1899,6 +1943,11 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 				Said.Add(TEXT("Now ") + NowSaid.ToLower() + TEXT("."));
 			}
 		}
+		// (his unit told to move but held by an enemy on top of it: why it barely moves, and what breaks off, AI-8)
+		if (Over->bMine && !Clip.Deploying() && Over->Act == "fight" && Over->OrderKind == "move")
+		{
+			Said.Add(TEXT("Held in close combat: it moves on only as the enemy gives it room. Fall back (R) breaks off at once, under fire."));
+		}
 		// (his unit holding till relieved: when help arrives, the card's hourglass in words)
 		if (Over->bMine && Over->bWaits && !Over->bWaitFree)
 		{
@@ -1910,6 +1959,16 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		{
 			// (1:20 as written, never "x20", which reads as a multiplier on the men: the historian)
 			Said.Add(FString::Printf(TEXT("Drawn at 1:%d: one figure stands for %d men."), Over->Ratio, Over->Ratio));
+		}
+		if (Over->Afv > 0 && Over->Tanks > 0)
+		{
+			// (SCREEN-3, Brian's rule 4: a tank block's real tanks against the tanks drawn for it, about to the ten from a
+			// hundred up, else to the five; a block drawn whole says so)
+			const int TankStep = Over->Afv >= 100 ? 10 : 5;
+			const int AboutTanks = Over->Afv < 10 ? Over->Afv : FMath::Max(TankStep, (Over->Afv + TankStep / 2) / TankStep * TankStep);
+			const int Per = FMath::Max(1, FMath::RoundToInt(static_cast<double>(Over->Afv) / Over->Tanks));
+			Said.Add(Per <= 1 ? FString::Printf(TEXT("%d tanks, every one of them shown."), Over->Afv)
+				: FString::Printf(TEXT("About %d tanks, shown as %d: one tank stands for about %d."), AboutTanks, Over->Tanks, Per));
 		}
 		const FString Named = Wide(Over->Name).ToUpper();
 		const FSlateFontInfo NameFace = Typed(11.0f, true, 30), SaidFace = Serif(TEXT("Regular"), 13.0f);
@@ -2042,6 +2101,19 @@ FReply SLandBattleScreen::OnMouseButtonDown(const FGeometry& Geometry, const FPo
 		for (int32 K = Buttons.Num() - 1; K >= 0; --K)
 		{
 			if (AllBackAnswer(Buttons[K].Action) && Buttons[K].Rect.ContainsPoint(Local))
+			{
+				Do(Buttons[K].Action);
+				break;
+			}
+		}
+		return FReply::Handled();
+	}
+	if (const FLandBattleState* Asked = Battle.IsValid() ? Battle->GetState() : nullptr; Asked && Asked->Stalled > 0 && !Asked->bCard)
+	{
+		// (SCREEN-4: the question of a battle that has stopped coming through: only its buttons answer)
+		for (int32 K = Buttons.Num() - 1; K >= 0; --K)
+		{
+			if (Buttons[K].Action.StartsWith(TEXT("stall:")) && Buttons[K].Rect.ContainsPoint(Local))
 			{
 				Do(Buttons[K].Action);
 				break;
@@ -2324,6 +2396,13 @@ FReply SLandBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 		Scene->Press(TEXT("continue"));
 		return FReply::Handled();
 	}
+	// (SCREEN-4: a live battle that has stopped coming through: ENTER his staff finish it, ESC he leaves it; back with the
+	// rules' result where it is there. The view's keys and the rest still work under the question)
+	if (S->Stalled > 0 && !S->bCard && (Key == EKeys::Enter || Key == EKeys::Escape))
+	{
+		Scene->Press(Key == EKeys::Enter && S->Stalled == 1 ? TEXT("stall:staff") : TEXT("stall:leave"));
+		return FReply::Handled();
+	}
 	if (S->General.bOn && !S->bCard)
 	{
 		const bool bSetup = S->General.Clipboard.Deploying();
@@ -2357,6 +2436,13 @@ FReply SLandBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 		if (S->General.bFilm)
 		{
 			if (Key == EKeys::Escape || Key == EKeys::C) { Scene->GeneralDo(TEXT("map")); return FReply::Handled(); }
+			// (SCREEN-5: the film over his own battle keeps his map's paces, 1, 2 and 3 for x1, x2 and x4, as the strip
+			// offers them; 4 stays x4. It does not begin a battle still in its setup step: his map does that)
+			if (const double FilmPace = Key == EKeys::One ? 1.0 : Key == EKeys::Two ? 2.0 : Key == EKeys::Three ? 4.0 : 0.0; FilmPace > 0.0)
+			{
+				Do(FString::Printf(TEXT("speed:%g"), FilmPace));
+				return FReply::Handled();
+			}
 		}
 		else if (Bit != 0u)
 		{
@@ -2402,8 +2488,9 @@ FReply SLandBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 		else if (Key == EKeys::One) { Pace(1.0); return FReply::Handled(); }
 		else if (Key == EKeys::Two) { Pace(2.0); return FReply::Handled(); }
 		else if (Key == EKeys::Three) { Pace(4.0); return FReply::Handled(); }
-		else if (Key == EKeys::H) { Scene->GeneralDo(TEXT("hold")); return FReply::Handled(); }
-		else if (Key == EKeys::R) { Scene->GeneralDo(TEXT("fallback")); return FReply::Handled(); }
+		// (SCREEN-6: no hold or fall back in the setup step, as for every other order key: the bar has neither there)
+		else if (Key == EKeys::H && !bSetup) { Scene->GeneralDo(TEXT("hold")); return FReply::Handled(); }
+		else if (Key == EKeys::R && !bSetup) { Scene->GeneralDo(TEXT("fallback")); return FReply::Handled(); }
 		else if (Key == EKeys::L && !bSetup) { Scene->GeneralDo(TEXT("allback")); return FReply::Handled(); }
 		else if (const TCHAR* BarOrder = Key == EKeys::G ? TEXT("general:double") : Key == EKeys::F ? TEXT("general:fire") : Key == EKeys::X ? TEXT("general:gap")
 			: Key == EKeys::K ? TEXT("general:smoke") : Key == EKeys::T ? TEXT("general:wait") : Key == EKeys::B ? TEXT("general:staff") : nullptr; BarOrder && !bSetup)

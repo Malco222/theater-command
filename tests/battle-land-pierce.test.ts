@@ -86,28 +86,31 @@ describe('with the switch off, every battle is as before the rule', () => {
   // sample ticket and set piece. A later rule that moves these battles on purpose pins them again, knowingly: the
   // failing line prints the new value.
   const s = (ground: Parameters<typeof sampleTicket>[0], odds: number, n: number, o: SampleOpts = {}): Ticket => sampleTicket(ground, odds, { seed: seedOf(n), ...o });
+  // (Re-pinned for the land playtest of 15 December 2026: every digest for the after card's words, ODDS-9 and ODDS-10,
+  // a break worn out along the line now 'spent'; and the four with stretcher bearers on, every switch and the three set
+  // pieces, for ODDS-11's one bearer rate for every flag. With the bearers off the set pieces' figures are as before.)
   const BEFORE: [string, string, () => Sim][] = [
-    ['bare plains 1.2', '1.1080 254 59c17af6b382d41b', () => fight(s('plains', 1.2, 1))],
-    ['bare forest 1.4', '1.6230 342 ac8dec03dcc2197c', () => fight(s('forest', 1.4, 2))],
-    ['bare hills 1.0', '0.9560 245 52be49736c4b87e6', () => fight(s('hills', 1.0, 1))],
-    ['bare mountain 1.2', '1.4400 333 6df2ae83cf16dff2', () => fight(s('mountain', 1.2, 2))],
-    ['bare marsh 1.4', '1.1540 336 daf7d0449829150b', () => fight(s('marsh', 1.4, 1))],
-    ['bare urban 1.2', '1.1150 332 84d7693e67c97ffb', () => fight(s('urban', 1.2, 1))],
-    ['bare desert 1.0', '1.0660 232 d4fac384c5af95f5', () => fight(s('desert', 1.0, 2))],
-    ['with teams, hills', '1.0810 284 25142adc39999405', () => fight(withTeams(s('hills', 1.2, 1)))],
+    ['bare plains 1.2', '1.1080 254 0739d4a6b6a6992b', () => fight(s('plains', 1.2, 1))],
+    ['bare forest 1.4', '1.6230 342 00a2cd736cf5f7ea', () => fight(s('forest', 1.4, 2))],
+    ['bare hills 1.0', '0.9560 245 1909ef3be5af412a', () => fight(s('hills', 1.0, 1))],
+    ['bare mountain 1.2', '1.4400 333 152e8223e445e9c0', () => fight(s('mountain', 1.2, 2))],
+    ['bare marsh 1.4', '1.1540 336 99ec69c88a64dfab', () => fight(s('marsh', 1.4, 1))],
+    ['bare urban 1.2', '1.1150 332 55c726664bb06ccf', () => fight(s('urban', 1.2, 1))],
+    ['bare desert 1.0', '1.0660 232 c683480a2264d223', () => fight(s('desert', 1.0, 2))],
+    ['with teams, hills', '1.0810 284 5c7bf7a292e1338b', () => fight(withTeams(s('hills', 1.2, 1)))],
     ['the shipping switches, plains', '1.4400 335 b7af5c59ba684f52', () => fight(withTeams(s('plains', 1.2, 1)), ship)],
     ['the shipping switches, forest mirrored', '1.1900 360 b8ef158f0f7a6320', () => fight(withTeams(mirror(s('forest', 1.2, 2))), ship)],
     ['the shipping switches, urban mirrored', '1.1900 376 3816bcdb1e66ec8e', () => fight(withTeams(mirror(s('urban', 1.2, 1))), ship)],
-    ['every switch, plains', '1.4400 359 9ae918b92a6b56ae', () => fight(withTeams(s('plains', 1.2, 3, { nat: { att: 'USA', def: 'GER' } })), every)],
-    ['a river', '1.1750 262 97a868a364a0749e', () => fight(s('plains', 1.3, 5, { river: true }))],
-    ['fortress works', '1.1560 272 3697a252ce00bbdb', () => fight(s('hills', 1.4, 6, { fort: 2 }))],
-    ['dug in', '1.5600 264 281bb60037233ea9', () => fight(s('forest', 1.3, 7, { dug: true }))],
-    ['a capital', '1.5600 317 81bd2cdf73ec040c', () => fight(s('urban', 1.3, 8, { town: 'capital' }))],
-    ['practice ground 0', '1.5520 254 d8a39610e8e280a1', () => fight(practiceTicket(PRACTICE_GROUNDS[0], { seed: seedOf(9) }))],
-    ['practice ground 8', '1.4950 274 38d8f2a9942b08c4', () => fight(practiceTicket(PRACTICE_GROUNDS[8], { seed: seedOf(17) }))],
-    ['normandy-1944 seed 11', '1.4400 285 628806926fd48ac1', () => piece('normandy-1944', 11)],
-    ['prokhorovka-1943 seed 5', '1.0400 218 c16583e39332f76c', () => piece('prokhorovka-1943', 5)],
-    ['normandy-1944 seed 7, infantry with tanks', '0.9850 261 0364036db9f9268e', () => piece('normandy-1944', 7, { escort: true })],
+    ['every switch, plains', '1.4400 357 8b70d2f6faa920df', () => fight(withTeams(s('plains', 1.2, 3, { nat: { att: 'USA', def: 'GER' } })), every)],
+    ['a river', '1.1750 262 10cf3a511094d77c', () => fight(s('plains', 1.3, 5, { river: true }))],
+    ['fortress works', '1.1560 272 acbe6732192d674b', () => fight(s('hills', 1.4, 6, { fort: 2 }))],
+    ['dug in', '1.5600 264 2df7ce8e0bb6bab1', () => fight(s('forest', 1.3, 7, { dug: true }))],
+    ['a capital', '1.5600 317 1c14a401a8887584', () => fight(s('urban', 1.3, 8, { town: 'capital' }))],
+    ['practice ground 0', '1.5520 254 0933b110492c2acf', () => fight(practiceTicket(PRACTICE_GROUNDS[0], { seed: seedOf(9) }))],
+    ['practice ground 8', '1.4950 274 366d33bac8a9d0b9', () => fight(practiceTicket(PRACTICE_GROUNDS[8], { seed: seedOf(17) }))],
+    ['normandy-1944 seed 11', '1.4400 288 6c87b9828c481ceb', () => piece('normandy-1944', 11)],
+    ['prokhorovka-1943 seed 5', '1.0400 217 7239080f8000fb40', () => piece('prokhorovka-1943', 5)],
+    ['normandy-1944 seed 7, infantry with tanks', '0.9780 260 2152b3a0a02164eb', () => piece('normandy-1944', 7, { escort: true })],
   ];
 
   it('to the last figure, on a spread of sample tickets, practice grounds and set pieces, bare and with the other switches on', () => {

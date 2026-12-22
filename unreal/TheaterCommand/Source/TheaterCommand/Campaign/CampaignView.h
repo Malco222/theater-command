@@ -1545,6 +1545,7 @@ struct FCampaignView
 	bool bBeatReach = false; // (release 2, navy.ts) a fleet whose base moves patrols a sea it can reach from its new harbour
 	bool bAtomBomb = false; // (release 2, atom.ts) the atomic project: research rows, plants, a bomb carried by a raid
 	bool bCarrierStrike = false; // (release 2, harbourstrike.ts) a carrier fleet's page offers a strike on an enemy harbour (the switch as set)
+	bool bRoused = false; // (release 2, roused.ts) America's entry waits on its patience, not on a date (the switch as set)
 	bool bWingByDate = false; // (release 2, carriers.ts) a navy's carrier wing changes by date (the switch as set)
 	bool bSettledTowns = false; // (release 2, buildings.ts) a conquered town held three months can put up every building
 	bool bSecondYard = false, bTownTitles = false, bBombedBuildings = false; // (release 2, buildings.ts; Brian 9 December 2026) a second builders' yard, town titles, bombed buildings
@@ -1559,6 +1560,10 @@ struct FCampaignView
 	bool bWornOut = false; // (release 2, wornout.ts; Brian 27 November 2026 17:10Z) worn out in the line
 	bool bFieldHospitals = false; // (release 2, fieldhospitals.ts; Brian 27 November 2026 17:10Z) field hospitals
 	bool bIntercepts = false; // (release 2, intercepts.ts; Brian 27 November 2026 17:10Z) radio intercepts, words only
+	bool bGunsByResearch = false; // (release 2, support.ts; the land playtest's ODDS-4) a line's anti-tank guns by its research, never the year
+	bool bRealLuck = false; // (release 2, realluck.ts; the land playtest's ODDS-6 to ODDS-8) luck like real battles
+	bool bTankStand = false; // (release 2, tankcard.ts; the land playtest's ODDS-5) a defending tank corps holds against tanks
+	bool bTankWorth = false; // (release 2, tankcard.ts; the land playtest's ODDS-2) the odds count how good each side's tanks are
 	bool bBargains = false; // (release 2, bargains.ts; Brian 8 December 2026, as Sweden) the neutrals sell their goods to the countries at war
 	bool bSplitSale = false; // (release 2, bargains.ts; Brian 8 December 2026 23:03Z) a neutral can sell half its goods to each side
 	bool bBorderWatch = false; // (release 2, watch.ts; Brian 8 December 2026 23:03Z) a neutral can pay to keep an armed watch at its border
@@ -1932,6 +1937,10 @@ struct FGrandNation
 	FString Nation;
 	FString Name;
 	FString Blurb; // a word about a great power; empty for the rest
+	// (The front door, 25 November 2026.) A far seat's own line for the door, as the rules tell it (TC.grand's "door"):
+	// a client's tie, a dominion's place, which paths stand open to it. Shown after its blurb once it is picked. Empty
+	// for every country of the smaller maps.
+	FString DoorLine;
 	FString Standing; // "At peace", or who it is at war with
 	bool bMajor = false;
 	bool bSmall = false; // a small country whose path is its own to choose
@@ -2464,4 +2473,28 @@ struct FSavedWar
 	FString Id; // its files' name, without the ending: war-20261124-184012
 	FString Line; // what it is, as CONTINUE says it: "Germany, July 1940, free play"
 	FDateTime When; // when it was saved, by the computer's own clock
+	// (The front door, 25 November 2026.) Each map keeps its own wars, and the page lists them all. Chart is the map this
+	// one was saved on, in the rules' own word ("europe", "americas" or "whole"): SAVE writes it as the second line of
+	// the .txt from now on, and a war saved before that is asked about once a run, when the page is first shown (empty
+	// until then, and where it cannot be told). bOther: it is another map's than the one on the table, and LOAD is
+	// greyed for it; Why is the sentence that says so, under its name.
+	FString Chart;
+	bool bOther = false;
+	FString Why;
+};
+
+/**
+ * (The front door, 25 November 2026.) What the rules say of a saved war's text without loading it (TC.peekChart):
+ * which map it was saved on, which map they play now, whether it can be continued on that one, and the sentence that
+ * says why not. bAsked is false where the rules have no such reading (the stand-in, or a rules file from before the
+ * door); bValid is false where the text is no saved war of this game's.
+ */
+struct FSaveChart
+{
+	bool bAsked = false;
+	bool bValid = false;
+	FString Chart; // "europe", "americas" or "whole"
+	FString Now; // the map the rules play: "americas" or "whole"
+	bool bFits = false;
+	FString Why;
 };

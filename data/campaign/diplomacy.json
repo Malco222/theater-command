@@ -132,21 +132,21 @@
       "text": "Rome follows Berlin into the war in the east and promises an Italian army for the Russian front."
     },
     {
-      "id": "pearl-harbor", "from": 28, "to": 90,
+      "id": "pearl-harbor", "from": 28, "to": 90, "roused": "USA",
       "if": ["alive:GER", "dormant:USA"],
       "wake": { "nations": ["USA"], "align": "allies" },
       "war": [["USA", "GER"], ["USA", "ITA"]],
       "text": "Japan attacks the American fleet at Pearl Harbor, and Germany and Italy declare war on the United States. America is in the war, with the greatest industry on earth behind it."
     },
     {
-      "id": "pearl-harbor-world", "from": 28, "to": 99, "mode": "open",
+      "id": "pearl-harbor-world", "from": 28, "to": 99, "mode": "open", "roused": "USA",
       "if": ["flag:world", "alive:GER", "alive:USA", "openTo:USA,allies", "anyPeace:USA,GER,ITA", "binds:USA"],
       "enter": { "nations": ["USA"], "align": "allies" },
       "war": [["USA", "GER"], ["USA", "ITA"]],
       "text": "Japan attacks the American fleet at Pearl Harbor, and Germany and Italy declare war on the United States. America is in the war, with the greatest industry on earth behind it."
     },
     {
-      "id": "cuba-war", "from": 28, "to": 99, "mode": "open",
+      "id": "cuba-war", "from": 28, "to": 99, "mode": "open", "roused": "USA",
       "if": ["flag:world", "alive:GER", "alive:CUB", "war:USA,GER", "peace:CUB,GER", "openTo:CUB,allies"],
       "enter": { "nations": ["CUB"], "align": "allies" },
       "war": [["CUB", "GER"]],
@@ -160,7 +160,7 @@
       "text": "German submarines have sunk Mexican tankers in the Gulf. Mexico declares war on the Axis and joins the Allies."
     },
     {
-      "id": "isthmus-war", "from": 28, "to": 99, "mode": "open",
+      "id": "isthmus-war", "from": 28, "to": 99, "mode": "open", "roused": "USA",
       "if": ["flag:world", "alive:GER", "war:USA,GER"],
       "enter": { "nations": ["PAN", "COS", "NIC", "HON", "ELS", "GUA", "HAI", "DOM"], "align": "allies" },
       "war": [["PAN", "GER"], ["COS", "GER"], ["NIC", "GER"], ["HON", "GER"], ["ELS", "GER"], ["GUA", "GER"], ["HAI", "GER"], ["DOM", "GER"]],
@@ -222,7 +222,7 @@
       "text": "Argentina, the last of the American republics to break with the Axis, declares war on Germany and joins the Allies."
     },
     {
-      "id": "usa-italy", "from": 28, "to": 99, "mode": "open",
+      "id": "usa-italy", "from": 28, "to": 99, "mode": "open", "roused": "USA",
       "if": ["alive:USA", "alive:ITA", "war:USA,GER", "war:ITA,UK", "peace:USA,ITA"],
       "war": [["USA", "ITA"]],
       "text": "Italy is fighting beside Germany, and the United States is at war with Germany. Washington and Rome are now at war too."

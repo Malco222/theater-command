@@ -1,0 +1,53 @@
+# Land fixes, picture run 4 (second round): a river crossing.
+# Germany, June 1944, seed 1: XVI Corps attacks Vinnitsa across the Dniester (about 81 in 100).
+# Shows: a bridge drawn over the water at the height of the banks, men wading to the waist beside it (row rivers), the
+# land drawn in its own country, and then ALL FALL BACK: the men walk off the field on their feet (rows exits, leave).
+
+# 001: the campaign table as it opens
+start	GER 1944-06 seed 1
+# 002: XVI Corps picked up: the army in hand
+select-unit	XVI Corps
+# 003: KEY: the attack card for Vinnitsa: the odds and the chance side by side, and its lines
+order-province	Vinnitsa	card
+# 004: FIGHT IT YOURSELF: the battle opens
+press	FIGHT IT YOURSELF	does
+# 005: 8 real s of the placing view: both armies placed
+land-wait	8s
+# 006: KEY: O: the top view: the river and its bridge
+land-key	o	view
+# 007: O again: his own view
+land-key	o	view
+# 008: Enter: BEGIN
+land-key	enter
+# 009: 3: x4 until contact
+land-key	3	running
+# 010: past any night before the attack
+land-wait	begun
+# 011: Tab: a unit in hand
+land-key	tab	does
+# 012: V: ride with it to the bank
+land-key	v	does
+# 013: KEY: 25 real s riding: at the bridge or in the water
+land-wait	25s
+# 014: KEY: until the armies meet
+land-wait	contact
+# 015: Esc: his map
+land-key	esc	does
+# 016: 2: x2 on his map
+land-key	2	running
+# 017: 15 real s
+land-wait	15s
+# 018: L: ALL FALL BACK, the question
+land-key	l	asks
+# 019: ALL FALL BACK
+land-click	ALL FALL BACK	falls-back
+# 020: KEY: 15 real s: the army walks off on its feet
+land-wait	15s
+# 021: 3: x4 to the end
+land-key	3	running
+# 022: KEY: the after card: who won and how, each side's losses
+land-wait	card	card
+# 023: CONTINUE: the battle handed back
+land-click	continue
+# 024: KEY: the map after the battle: Vinnitsa held by whom the card said
+check-province	Vinnitsa

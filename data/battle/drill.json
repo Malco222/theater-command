@@ -32,7 +32,11 @@
     "indirect": {"sigma": [8, 0.02], "mortar": [8, 0.025], "onVehicle": 2.5},
     "speed": {"tank": 800, "at": 150, "gun": 450, "mg": 750, "rifle": 750, "grenade": 12, "mortar": 200},
     "smallArms": {"rifle": [3, 6], "mg": [1.2, 2.4]},
-    "keep": 2, "marks": 12
+    "keep": 2, "marks": 12,
+    "_through": "HITS-1: a heavy round that strikes a tank and is no glance by her face goes in (worn, a hole) only into the tank the rules take next, her block's last standing model, once less than 'through' of her is left; into any other tank only a rare one ('wornLive'), that leaves her fighting with her hole showing; else it gouges. So the tank drawn taking shells through her armour is the one the rules knock out.",
+    "through": 0.6, "wornLive": 0.05,
+    "grenadeKill": 0.35, "grenadeKill_about": "A close assault (ODDS-12): of the men a foot block takes by small arms within a grenade's throw (ranges.grenade) of one of its riflemen, this share are drawn falling to his grenade, which he is seen to throw. Looks only.",
+    "lateHits": 7, "lateHits_about": "The men a block loses fall to the blocks striking it in that step (HITS-4), each by its share of what they did; where none struck it in that step (losses a burst held back: Shell blasts hold a shell's losses up to blast.hold, 6 s), to those of the last lateHits battle seconds; else to the one owed most."
   },
   "teams": {
     "_about": "Support teams (release 2; Brian, 21 November 2026, 03:49Z: 'units you can place at the begining of a battle on your side and they can then attack from the back'): a machine-gun team's three guns on their tripods (role hmg) or a mortar team's three tubes (role mortar), each with its crew, carried by hand. hmg.burst: seconds between a tripod gun's bursts [least, most] (longer and closer than a section's light gun). mortar.every: a tube's shots as a share of the style's gunEvery (a mortar fires faster than a field gun). file: metres between the crews carrying their weapons in file on the march; pace: metres a battle second a crew runs its weapon to a new place in the line; sep: metres kept between two weapons set up.",
@@ -107,7 +111,31 @@
   },
   "tanks": {
     "_about": "A tank halted in a fight fights from alternate posts (every army but a mass, whose scoot is 0): 'shots' [least, most] from one post, then she backs 'back' metres out of sight, crosses behind the line and comes up at her next post, 'post' metres to one side of her own place and then the other (her own place is where the rules lay her wreck, so she never goes far from it).",
-    "post": 16, "back": 12, "shots": [2, 4]
+    "post": 16, "back": 12, "shots": [2, 4],
+    "apart": 15
+  },
+  "ways": {
+    "_about": "Vehicles' ways (GROUND-4, GROUND-6): a tank, half-track, lorry, car or gun goes through a hedge by a gap in it (a gate, or a cut the cutters made), square through its middle, and never stands on a bank; where the river is in her way she goes round it by the rules' 25 m cells and over a bridge, lined up on it a cell before and after, and never stands in it. One left outside the ring round her block's box (where it went on without her) is carried to it only where that is dry, unless she is more than 'ringRiver' metres outside it. Looks only.",
+    "ringRiver": 250,
+    "_lead": "A vehicle out of line with a gap she makes for lines up on it 'lead' metres further out than its mouth (her half length and 3 m out) first. She counts a point of her way passed within 'reach' metres of it: [through a hedge, round the river].",
+    "lead": 8, "reach": [2, 3],
+    "_leash": "A vehicle takes a gap up to 'leash' metres further out from her block's box than a man on foot does (as far as the ring round it).",
+    "leash": 25
+  },
+  "hulls": {
+    "_about": "Hulls apart (AI-2): no tank, half-track, lorry, car or gun is drawn inside another. Each is a box its model's length by its width, metres (measured from the 3D game's own models; 'tank', 'lorry' and 'gun' where the model is not named), 'pad' more each way. A vehicle on the move steers round one standing in her way (by at most 'steer' radians), slows behind one going her way ahead of her, and halts short of one standing on her place; and after each step any two still touching are pushed apart, no one further than 'most' metres a step (a wreck never moves). Each tank's own place in her block stands at least tanks.apart metres from her mates' (the rules' wreck places, moved apart where two lie closer). Looks only.",
+    "pad": 0.3, "look": 3, "clear": 1.2, "steer": 0.9, "most": 0.6,
+    "_men": "Infantry with tanks on (LandBattle.escort): a vehicle on the move, forward or backing, waits while a man of her own side on his feet stands within 'ahead' metres of her nose (or her tail, backing) and 'half' metres of her side on the way she goes, stopping 'short' metres short of him, till he steps out of her way.",
+    "men": { "ahead": 3, "half": 0.6, "short": 0.8 },
+    "tank": [6.4, 3.3], "lorry": [6.2, 2.3], "gun": [4.6, 2.0],
+    "models": {
+      "Sherman": [5.9, 2.8], "PanzerIV": [5.9, 3.3], "Tiger": [6.3, 3.6], "T34": [6.1, 3.0], "T34-85": [6.1, 3.0], "Panther": [6.9, 3.35], "KV1": [6.75, 3.35], "KV1Cast": [6.75, 3.35],
+      "CharB1": [6.4, 3.2], "M13": [4.9, 2.8], "LightTank": [4.6, 2.25], "Matilda": [6.0, 3.2], "Type97": [5.5, 2.33], "7TP": [4.4, 2.5], "MediumTank": [6.2, 2.75], "TrialTank": [6.2, 3.2],
+      "StuG3": [6.3, 3.4], "M10": [6.0, 3.0], "SU76": [5.0, 2.7], "SU85": [6.1, 3.0], "Hummel": [6.9, 2.9], "M7": [6.0, 2.9], "Sexton": [6.0, 2.9], "Semovente": [5.0, 2.2],
+      "M3Halftrack": [6.2, 2.2], "Hanomag": [5.5, 2.3], "M16": [6.3, 2.2], "FlakHalftrack": [5.5, 2.3], "Truck": [6.2, 2.3], "FlakTruck": [6.2, 2.3],
+      "ArmouredCar": [4.5, 1.95], "SdKfz222": [4.8, 1.95], "M8": [5.0, 2.25], "Jeep": [3.4, 1.6], "Kubelwagen": [3.7, 1.6], "GAZ67": [3.3, 1.7], "Kurogane": [3.4, 1.56], "Fiat508": [3.5, 1.4], "FieldCar": [3.5, 1.5],
+      "Motorcycle": [2.1, 1.0], "R75": [2.1, 1.6], "M72": [2.1, 1.6], "WLA": [2.2, 1.0], "M20": [2.1, 0.9], "Alce": [2.2, 1.0], "Rikuo": [2.2, 1.6]
+    }
   },
   "book": {
     "_about": [
@@ -162,7 +190,8 @@
       "watch: holding or waiting, the men of a squad take different stances by what shelters each (open: the share lying; cover: woods, a bank, a wreck; works: fieldworks and houses) and each keeps his for 'keep' [least, most] seconds of his own; 'sentries' of each squad kneel watching, the duty passing on every 'turn' [least, most] seconds; far from the enemy ('far' metres) a share 'easy' stand easy; its leader has his glasses up a share 'glasses' of the time.",
       "scan: a man watching faces his own way: his own lean of up to 'own' radians off the squad's front, a fresh look every 'every' [least, most] seconds within 'arc' radians (sentries the whole of it, the rest 'rest' of it, a man lying 'lying' of it), turning his head and shoulders at 'rate' radians a second; a leader looks along his line to his men a share 'back' of his looks.",
       "pause: a man firing from the line breaks off every 'every' [least, most] seconds for 'for' [least, most] (a fresh clip, a look for his target); a machine gun every 'gun' [least, most] seconds for 'gunFor' (a new belt or drum, a hot barrel).",
-      "ready: on the approach, not yet under fire, the distance from the enemy at which each man brings his rifle to the ready, as a share of rifle range (ranges.bound), by his own number between 'ready' [least, most]: the scouts and the wary first, the rest trotting on with rifles at the port."
+      "ready: on the approach, not yet under fire, the distance from the enemy at which each man brings his rifle to the ready, as a share of rifle range (ranges.bound), by his own number between 'ready' [least, most]: the scouts and the wary first, the rest trotting on with rifles at the port.",
+      "crouch (land fix 15 Dec, AI-15; Brian's rule that men under the enemy's rifles do not stroll upright across open ground): a man on foot on open ground (fields, roads, parks, open land, a blown village) within his own share of 'range' metres of a fighting enemy block (0.85 to 1.15 of it, by his own dice), his own block not hidden and not in a rout, is drawn bent low: walking, at the creep (over 'pace' metres a second, the advance's crouched run); running, the advance's crouched run, but for a share 'upright' of the men, whose own rush goes head up for a spell of his own (as rush.upright's spells). Each takes it up, or stands up again, in his own moment, 0 to 'lag' seconds after it holds for him. Looks only: where he goes and how fast is as before; only the gait he is drawn in changes. Upright again beyond range, out of sight, in cover or a village, and for vehicle crews and gun crews."
     ],
     "rush": {"spread": 2, "wave": 2.2, "len": [0.8, 1.25], "roll": 6, "knee": 0.4, "sprint": 5, "upright": 0.45},
     "drift": {"across": 1.2, "along": 3, "every": [8, 15]},
@@ -171,14 +200,15 @@
     "watch": {"open": 0.75, "cover": 0.5, "works": 0.3, "keep": [25, 45], "sentries": 2, "turn": [40, 80], "far": 600, "easy": 0.3, "glasses": 0.35},
     "scan": {"own": 0.22, "every": [4, 9], "arc": 0.6, "rest": 0.4, "lying": 0.3, "rate": 1.6, "back": 0.12},
     "pause": {"every": [8, 14], "for": [2, 3.5], "gun": [25, 40], "gunFor": [3, 4.5]},
-    "ready": [0.6, 2.4]
+    "ready": [0.6, 2.4],
+    "crouch": {"range": 300, "lag": 1.5, "pace": 2.2, "upright": 0.15}
   },
   "tankmg": {
     "_about": "A tank's machine guns, seen firing (release 2; Brian, 25 November 2026, 15:55Z: 'i never see the machine guns on the tanks firing'; 15:56Z: 'i dont want it to be all the time as thats unrealistic with ammo'). Looks only (ruling 217), the drill's own dice; on only where asked (Drill tankmg: the 3D game's switch)."
   },
   "exits": {
-    "_about": "Men who leave the field are seen leaving (release 2; Brian, 25 November 2026, 17:11Z: 'some soldiers freeze and then disapear'). Looks only (ruling 217), the drill's own dice; on only where asked (Drill exits: the 3D game's switch). The men of a routing block run on past the field's edge. The men of a block that has left the fight (fled off the field, or withdrawn at its out line) stay drawn, each going for his own edge: a withdrawn block's man gets up and turns in his own moment, 0 to 'rise' battle seconds after it left, and runs at his own 'pace' [least, most] metres a battle second; vehicles drive at their block's pace. Each is dropped from the list once 'past' metres beyond his edge, or 'cap' battle seconds after his block left.",
-    "past": 8, "cap": 60, "rise": 0.8, "pace": [3.4, 4.6]
+    "_about": "Men who leave the field are seen leaving (release 2; Brian, 25 November 2026, 17:11Z: 'some soldiers freeze and then disapear'). Looks only (ruling 217), the drill's own dice; on only where asked (Drill exits: the 3D game's switch). The men of a routing block run on past the field's edge. The men of a block that has left the fight (fled off the field, or withdrawn at its out line) stay drawn, each going for his own edge: a withdrawn block's man gets up and turns in his own moment, 0 to 'rise' battle seconds after it left, and runs at his own 'pace' [least, most] metres a battle second; vehicles drive at their block's pace. Each is dropped from the list once 'past' metres beyond his edge, or 'cap' battle seconds after his block left. The men who serve one weapon (a machine gun's or a launcher's number two and bearers, a support team's crew, a towed gun's crew) leave with it: its moment, its drift and its pace, each up to 'lag' battle seconds of his own behind it. A support team's weapon that stood set up is first taken down, kneeling at it, over 'down' [least, most] battle seconds (in a rout it is snatched up within 'rise'); every support team's weapon is carried off at a run (fleeing, in a rout) at its own pace within 'carry' [least, most] metres a battle second, its crew with it, the team's weapons spread over that span so no two of its crews go at one pace (a towed gun's crews likewise over 'pace').",
+    "past": 8, "cap": 60, "rise": 0.8, "pace": [3.4, 4.6], "down": [1.5, 3.5], "lag": 0.4, "carry": [2.8, 4.6]
   },
   "hatch": {
     "_about": "Heads up, hatches down (release 2; Brian, 25 November 2026, 15:11Z: 'do those 3 ideas'). Looks only (ruling 217), the drill's own dice; on only where asked (Drill hatches: the 3D game's switch). A tank's commander rides with his head out of his hatch, for the view, until something sends him down: a round at his own tank, a shell bursting within 'burst' metres of her, or the enemy within his own nerve of it: 'near' metres by his crew's experience [raw, regular, veteran], each commander his own share 'own' [least, most] of it. He drops inside 'drop' seconds [least, most] after the first of it (times 'quick' by experience: a veteran is down at once) and comes up again once nothing has troubled him for 'quiet' seconds by experience (his own share 'own' of it): a green commander closes up early and stays down long, a veteran rides heads up until the rounds are at him and is up again soon after. A round at another tank of his block sends him down too a share 'mates' of the time, by experience. A commander struck in his hatch (book.tankMg) stays down. Off, a block's tanks close up as one with the enemy inside 120 m.",
@@ -191,7 +221,12 @@
     "_about": "When the leader falls (release 2; Brian, 25 November 2026, 15:11Z: 'do those 3 ideas'). Looks only (ruling 217), the drill's own dice; on only where asked and only with squad life (Drill leaders: the 3D game's switch)."
   },
   "tankmind": {
-    "_about": "Tanks with minds of their own (release 2; Brian, 25 November 2026, 15:57Z: 'i dont want the tanks and vehicles doing the exact same thing as each other. i want everything to see like it has its own mind'). Looks only (ruling 217), the drill's own dice; on only where asked (Drill tankmind: the 3D game's switch)."
+    "_about": "Tanks with minds of their own (release 2; Brian, 25 November 2026, 15:57Z: 'i dont want the tanks and vehicles doing the exact same thing as each other. i want everything to see like it has its own mind'). Looks only (ruling 217), the drill's own dice; on only where asked (Drill tankmind: the 3D game's switch). Each tank thinks every 'think' [least, most] battle seconds on her own clock; takes up a new order 'take' seconds after it is given (the platoon leader's span first, the rest's second); stands 'gap' [least, most] metres from her mates, a line abreast at a halt and a wedge on the move, 'jit' metres her own way off her place; stands 'settle' seconds still before her first round from a halt, and fires her main gun every 'every' seconds there; on the move she fires at a chance of 'onMove' a think (a fast advance, the enemy within 400 m). Her hull stands to the enemy up to 'hull' radians her own way off it. fast: on a fast advance each tank halts once in each of her own 'cycle' seconds for 'halt' seconds, never both of a pair at once. bound: on a slow one she goes forward at 'rush' metres a second while her partner covers her from a halt, halts 'rest' seconds at least, and goes again once he has stood still 'cover' seconds.",
+    "think": [0.35, 0.8], "take": [[0.2, 1.0], [0.6, 2.8]], "gap": [30, 50], "jit": 4, "settle": [0.8, 1.6], "every": [6, 11], "onMove": 0.004, "hull": 0.3,
+    "fast": {"cycle": [7, 12], "halt": [2, 3.5]},
+    "bound": {"rush": [3, 4.5], "rest": [5, 9], "cover": [0.8, 2.5]},
+    "_duel": "AI-10: a tank's round at a tank strikes at 'first' times 'range' (her first at that tank) or 'after' times it (each one after, her gunner on now), then times the drawn rounds' own shares for a shooter or a target on the move, cover and experience. 'range' [metres, share] is the German proving-ground record for the Tiger's 8.8 cm KwK 36 firing Pzgr. 39 at a target 2.5 m by 2 m (T. L. Jentz, Germany's Tiger Tanks: Tiger I and II, Combat Tactics, 1996, p. 9: every round to 500 m, 93% at 1,000, 74% at 1,500, 50% at 2,000, 31% at 2,500, 19% at 3,000). Jentz warns those are no battlefield odds; 'first' and 'after' are this game's judgment of the battlefield's share (some three first rounds in ten, four in ten once on: the tank units' own counts, as reported, run near eleven rounds fired for each tank claimed). So most shots miss, and the more the further.",
+    "duel": {"first": 0.3, "after": 0.4, "range": [[0, 1], [500, 1], [1000, 0.93], [1500, 0.74], [2000, 0.5], [2500, 0.31], [3000, 0.19]]}
   },
   "blast": {
     "_about": "Shell blasts (release 2; Brian, 23 November 05:04Z: 'explosions on the ground should be able to take out multiple people if they are close to it'). Looks only, the rules' counts untouched (Drill.thin): with LandBattle.blast on, the men a block loses to a gun's or a tank's high explosive wait up to 'hold' battle seconds for one burst, or until as many are due as one shell of the class takes ('most', a realistic few: men of a section stand 5 to 10 m apart); a 'shell' event that took a key man within 'anchor' seconds is that burst. The men nearest it fall, within shells.ts REACH of it; a man lying down counts his distance over 'lying', kneeling over 'kneeling' (a burst finds him less: fragments fly up and out).",

@@ -1,0 +1,20 @@
+# Bremen's ground as b519bae2's painter paints it (Battle/AirLand of b519bae2, no climates): air_ground_test --paint built with
+# -DAIR_GROUND_BASE -DAIR_GROUND_PAINT against b519bae2's own Battle and Effects files (git archive b519bae2, run.sh's head says how).
+# Each line: the three pictures' hashes over a sample of rows (colours and heights), then the tally. Base lines "its place given"
+# are the base's unplaced ones (the base knows no place on the earth).
+Bremen month 12 plains: b90d875688e9817f af0d73f4def1bbc8 84497c2cea6cf7a5 | plan Bremen villages 3486 links 5132 bridges 30 spires 3498 segments 298498 coast 1
+Bremen month 12 plains, its place given: b90d875688e9817f af0d73f4def1bbc8 84497c2cea6cf7a5 | plan Bremen villages 3486 links 5132 bridges 30 spires 3498 segments 298498 coast 1
+Bremen month 12 forest: 6b35461e50fbe4a1 6c3acad006472ebe 90f9b24c8d1d41e7 | plan Bremen villages 2492 links 3635 bridges 29 spires 2504 segments 241275 coast 1
+Bremen month 12 forest, its place given: 6b35461e50fbe4a1 6c3acad006472ebe 90f9b24c8d1d41e7 | plan Bremen villages 2492 links 3635 bridges 29 spires 2504 segments 241275 coast 1
+Bremen month 12 hills: 088c9e7392535691 084a00826e6454c2 07be881ce2903733 | plan Bremen villages 3486 links 5132 bridges 30 spires 3498 segments 298498 coast 1
+Bremen month 12 hills, its place given: 088c9e7392535691 084a00826e6454c2 07be881ce2903733 | plan Bremen villages 3486 links 5132 bridges 30 spires 3498 segments 298498 coast 1
+Bremen month 12 marsh: fc90365957776e5c 50cdca5163e45825 e61585c1ad15cffb | plan Bremen villages 3486 links 5132 bridges 30 spires 3498 segments 298498 coast 1
+Bremen month 12 marsh, its place given: fc90365957776e5c 50cdca5163e45825 e61585c1ad15cffb | plan Bremen villages 3486 links 5132 bridges 30 spires 3498 segments 298498 coast 1
+Bremen month 2 plains: 0dd9436f355c233a 06448a9ba5788460 fe662d53aa385630 | plan Bremen villages 3486 links 5132 bridges 30 spires 3498 segments 298498 coast 1
+Bremen month 2 plains, its place given: 0dd9436f355c233a 06448a9ba5788460 fe662d53aa385630 | plan Bremen villages 3486 links 5132 bridges 30 spires 3498 segments 298498 coast 1
+Bremen month 5 plains: 3ee3ac842d6b7c55 e53061f098499a1b f0224fafeb77f84c | plan Bremen villages 3486 links 5132 bridges 30 spires 3498 segments 298498 coast 1
+Bremen month 5 plains, its place given: 3ee3ac842d6b7c55 e53061f098499a1b f0224fafeb77f84c | plan Bremen villages 3486 links 5132 bridges 30 spires 3498 segments 298498 coast 1
+Bremen month 8 plains: 16c9c6b2ac61ddda 900eefa0770efbe6 7b103fa02d941edf | plan Bremen villages 3486 links 5132 bridges 30 spires 3498 segments 298498 coast 1
+Bremen month 8 plains, its place given: 16c9c6b2ac61ddda 900eefa0770efbe6 7b103fa02d941edf | plan Bremen villages 3486 links 5132 bridges 30 spires 3498 segments 298498 coast 1
+Bremen month 11 plains: 9b26781ecd3d1d42 f0c71108144dff7e 8b3c456bb2b6563d | plan Bremen villages 3486 links 5132 bridges 30 spires 3498 segments 298498 coast 1
+Bremen month 11 plains, its place given: 9b26781ecd3d1d42 f0c71108144dff7e 8b3c456bb2b6563d | plan Bremen villages 3486 links 5132 bridges 30 spires 3498 segments 298498 coast 1

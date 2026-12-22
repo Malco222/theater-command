@@ -144,8 +144,14 @@ namespace LandScape
 				bGrassTrial = F.Tried("farmgrass");
 				bGold = EastGold(Look::Farmland, SnowLying, F.Lat, F.Lon, F.Month, F.Trial);
 				bBare = Month >= 11 || Month <= 3;
+				// (on trial "climate", the land playtest's GROUND-8: the east's south, the Danube's plain, the Black Sea's
+				// steppe and the Caucasus' foothills, has no spruce forest but on its mountains and no log izba: its woods
+				// oak, ash and elm, its villages the whitewashed khata under thatch from the forest-steppe's edge south)
+				const bool bClimate = !F.Trial.empty() && F.Tried("climate");
+				bSouthEast = bClimate && bEast && F.Lat < 47.5;
+				bLogs = bRussia && !(bClimate && F.Lat < 50.5);
 				// the share of the woods' blocks that are conifer: the Ardennes' spruce plantations most
-				Conifers = bArdennes ? 0.72 : bEast ? 0.45 : 0.28;
+				Conifers = bArdennes ? 0.72 : bSouthEast ? (F.Terrain == "mountain" ? 0.3 : 0.0) : bEast ? 0.45 : 0.28;
 				// (the compartments' grid, turned its own way)
 				const double A = 0.35 + 0.5 * Unit(Hash(Seed, 0xC0F));
 				Ca = std::cos(A);
@@ -262,6 +268,7 @@ namespace LandScape
 			 * director's read found the old grid of compartments and its rides reading as tiles on the map). */
 			bool Conifer(double X, double Y) const
 			{
+				if (Conifers <= 0.0) return false; // (the south-east's lowland on trial "climate": broadleaf only)
 				const double WX = X + 80.0 * Noise(X / 420.0, Y / 420.0, Seed ^ 0xC0A1), WY = Y + 80.0 * Noise(X / 420.0 + 7.3, Y / 420.0 - 3.1, Seed ^ 0xC0A2);
 				const double N = 0.72 * Noise(WX / 300.0, WY / 300.0, Seed ^ 0xC0A3) + 0.28 * Noise(WX / 95.0, WY / 95.0, Seed ^ 0xC0A4);
 				return N < (Conifers - 0.5) * 0.65;
@@ -649,9 +656,9 @@ namespace LandScape
 				if (K == KChimney)
 				{
 					Out.Kind = 9;
-					Out.Roof = bRussia ? 0 : 1;
-					Out.Long = bRussia ? 7.5 : 9.18;
-					Out.Deep = bRussia ? 7.2 : 6.46;
+					Out.Roof = bLogs ? 0 : 1;
+					Out.Long = bLogs ? 7.5 : 9.18;
+					Out.Deep = bLogs ? 7.2 : 6.46;
 					return true;
 				}
 				Out.Kind = K == KKhata ? 8 : 7;
@@ -1114,7 +1121,7 @@ namespace LandScape
 							const double NX = -DY * Side, NY = DX * Side;
 							const double Line0 = Half + 1.2 + 0.6;
 							const double UKind = R.Next(), UGable = R.Next(), UBack = R.Next(), URuin = R.Next(), UFlip = R.Next();
-							const int Kit = bRussia ? (UKind < 0.55 ? KIzba : KIzbaThatch) : (UKind < 0.75 ? KKhata : KIzbaThatch);
+							const int Kit = bLogs ? (UKind < 0.55 ? KIzba : KIzbaThatch) : (UKind < 0.75 ? KKhata : KIzbaThatch);
 							const double KLong = Kit == KKhata ? 9.18 : 7.5, KDeep = Kit == KKhata ? 6.46 : 7.2;
 							const bool bGable = UGable < 0.4;
 							const double Along = bGable ? KDeep : KLong, Across = bGable ? KLong : KDeep;
@@ -1323,7 +1330,8 @@ namespace LandScape
 								continue;
 							}
 							LandField::Base T;
-							if (bEast) T = Kind < 0.45 ? Birch : Kind < 0.75 ? LandField::Base::Oak : Kind < 0.9 ? LandField::Base::Ash : Spruce;
+							if (bSouthEast) T = Kind < 0.08 ? Birch : Kind < 0.58 ? LandField::Base::Oak : Kind < 0.86 ? LandField::Base::Ash : LandField::Base::Elm;
+							else if (bEast) T = Kind < 0.45 ? Birch : Kind < 0.75 ? LandField::Base::Oak : Kind < 0.9 ? LandField::Base::Ash : Spruce;
 							else T = Kind < 0.42 ? LandField::Base::Beech : Kind < 0.78 ? LandField::Base::Oak : Kind < 0.92 ? LandField::Base::Ash : LandField::Base::Elm;
 							const double High = 14.0 + 7.0 * Size;
 							const double Built = T == Spruce ? 18.6 : T == Birch ? 15.0 : Bocage(T);
@@ -1540,7 +1548,7 @@ namespace LandScape
 					else if (S.Kind == KOpen && S.Edge > 12.0 && Keep < 0.02)
 					{
 						if (!H.Free(X, Y, 2.0)) continue;
-						const LandField::Base T = bEast ? Birch : Size < 0.6 ? LandField::Base::Oak : LandField::Base::Ash;
+						const LandField::Base T = bEast && !bSouthEast ? Birch : Size < 0.6 ? LandField::Base::Oak : LandField::Base::Ash;
 						const double High = 13.0 + 6.0 * Size;
 						const double Built = T == Birch ? 15.0 : 15.0;
 						H.Plant(T, X, Y, Yaw, High / Built * 1.1, High / Built, Tint(1.0, 1.0, 1.0));
@@ -1754,6 +1762,9 @@ namespace LandScape
 			const LandField::Field& F() const { return Fd; }
 			int Month = 7;
 			bool bEast = false, bRussia = false, bArdennes = false, bSlate = true, bBare = false;
+			/** On trial "climate": the east south of 47.5 N (no spruce but on its mountains, no birch woods), and the log
+			 * izba's country (Russia north of 50.5 N; south of it the khata's). Off: as bRussia. */
+			bool bSouthEast = false, bLogs = false;
 			/** The winter spruce on trial (Field::Tried("spruce")): from above a dark mass flecked with snow (KitLook). */
 			bool bSpruceTrial = false;
 			/** The growing months' grassland on trial "farmgrass" (FieldGrass): the bocage's sward and tussocks, in clumps. */

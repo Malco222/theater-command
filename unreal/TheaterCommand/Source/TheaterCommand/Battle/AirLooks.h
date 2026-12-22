@@ -172,4 +172,39 @@ namespace AirLooks
 	Coloured MakeFeathered(double Radius, int Blades, const unsigned char* Tip);
 	constexpr double FeatherTipFrom = 0.934; // (the finer B-17's and the Wellington's blade_tip paint, measured: 0.934 to 1.0)
 	constexpr unsigned char FeatherRgb[3] = { 38, 38, 40 };
+
+	// ---- flyPlaneShade and flyPlaneWorn (15 December 2026) ---------------------------------------------------------
+	// Brian, 15 December 2026: "use blender of whatever you need to help improving the graphics to make it look even
+	// more realistic". Every aircraft was one flat colour a paint, lit only by the sun: no shadow where a wing meets the
+	// body, and paint as even as a plastic kit's. Two looks, each behind its own row of the Battle rules card:
+	// - flyPlaneShade: the shadow in each aircraft's corners (wing roots, nacelle joins, the cockpit's well, under the
+	//   tailplane), worked out in Blender (Tools/plane_shade.py) and kept in its file as "shade", a number a point: 1
+	//   open to the sky, less in a corner. The miniatures darken each point's finished paint by it
+	//   (FMiniatureMesh::bPlaneShade), and an earned colour keeps it (AAirBattle::UnitColoursLay, ShadeKept below).
+	// - flyPlaneWorn: the aircraft drawn on their own meshes wear M_MapSurface's worn paint, which their ink had left
+	//   at nothing: soft patches a little darker and paler than the paint, laid out in the aircraft's own space so they
+	//   stay put on it, and the paint worn through to bare metal in small specks, most where its file says it is worn
+	//   (its leading edges and walkways). The far copies keep the plain ink: the patches' mean is about the paint's
+	//   own, so nothing steps where an aircraft changes from one to the other.
+
+	/** The most the development word -TheaterAirPlaneShadeStrength= may ask (1: the file's shade as baked). */
+	constexpr double ShadeStrengthMost = 1.5;
+	/** How much of a point's light is kept: its file's shade (1 open to the sky) by the row's strength, never under
+	 * ShadeLeast. As FMiniatureMesh lays it on the paint (Campaign/CampaignMiniatures.cpp). */
+	constexpr double ShadeLeast = 0.2;
+	inline double ShadeKept(double Shade, double Strength)
+	{
+		const double By = Strength < 0.0 ? 0.0 : Strength > ShadeStrengthMost ? ShadeStrengthMost : Strength;
+		const double Kept = 1.0 - By * (1.0 - Shade);
+		return Kept < ShadeLeast ? ShadeLeast : Kept > 1.0 ? 1.0 : Kept;
+	}
+	/** The worn paint's settings on the aircraft's ink (M_MapSurface's parameters of the same names; Tools/build_content.py,
+	 * build_map_surface): how much of the worn paint ("Wear": the patches run from 0.80 to 1.22 of the paint at 1, so
+	 * about 0.89 to 1.12 at 0.55), the patches' size ("BlotTiling", turns of the noise a centimetre: one turn in 2 m),
+	 * how readily unworn paint chips ("ChipAt": the pieces' is -0.78; lower, fewer), the bare metal's colour
+	 * ("ChipColour": aluminium, where the pieces' is dark steel) and the paler top ("TopLight": none, so that the
+	 * patches' mean stays about the paint's own). The development word -TheaterAirPlaneWornLook=wear,blot,chipat tries
+	 * others on the Mac without a new build. */
+	constexpr double WornWear = 0.55, WornBlotTiling = 0.005, WornChipAt = -0.92, WornTopLight = 0.0;
+	constexpr double WornChipRgb[3] = { 0.52, 0.53, 0.55 };
 }

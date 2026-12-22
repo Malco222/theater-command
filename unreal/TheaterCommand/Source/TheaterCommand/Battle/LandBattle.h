@@ -832,6 +832,24 @@ private:
 	bool bLiveBroken = false;
 	/** (release 1.5) RealT when the rules stopped mid-fight: a few seconds on, the field closes with no result (LiveWayOut). */
 	double LiveBrokenAt = -1.0;
+	/** (SCREEN-4: never held for good) RealT when the last piece was read; how many pieces the screen could not read; and
+	 * RealT when he handed a battle that had stopped coming through to his staff (-1 not). */
+	double LiveLastPiece = 0.0;
+	int32 LiveUnread = 0;
+	double LiveStaffAt = -1.0;
+	/** (SCREEN-4) RealT when the rules were first seen to have ended the battle (-1 not yet). */
+	double LiveOverAt = -1.0;
+	/**
+	 * (SCREEN-4) Each frame after the pieces: a battle that has stopped coming through is offered a way on. Stopped: the
+	 * screen has waited on the rules LiveStallSecs and no piece has been read in that time (the rules' thread stuck, or
+	 * its pieces not read), or the rules ended it three seconds ago and its last piece was not read. The screen asks him then
+	 * (FLandBattleState::Stalled): his staff finish it (the rules' dice, as the campaign rolls them), or he leaves with
+	 * nothing booked; where the rules' own result is there, back with it. Before this the note "HOLDING A MOMENT" stayed
+	 * up for good with no key to get out.
+	 */
+	void WatchLive();
+	/** (SCREEN-4) His answer to a battle that has stopped coming through: "staff" (his staff finish it) or "leave". */
+	void StallDo(const FString& What);
 	/**
 	 * (release 1.5: never a battle with no way out) The live battle could not open, or its rules stopped mid-fight: the
 	 * field closes as CONTINUE closes it (Finish), with no result, so a campaign battle's attack card comes back as he left

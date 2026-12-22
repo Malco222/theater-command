@@ -52,9 +52,11 @@ void ACampaignPhotographer::Begin(const FString& InFolder)
 		Shot.OpeningNation = TEXT("GER");
 	}
 	{
+		// (The front door, 25 November 2026.) The year by what it is, not by its place in the list: it was "the third",
+		// and on the whole world the list is September 1939 alone. There the picture is taken on that one day.
 		FShot& Shot = Add(TEXT("00b-opening-1941"), TEXT("Frankfurt"), 0.56f);
 		Shot.bOpening = true;
-		Shot.OpeningYear = 2;
+		Shot.OpeningYearWord = TEXT("1941");
 		Shot.OpeningNation = TEXT("SOV");
 	}
 	{
@@ -1196,7 +1198,22 @@ void ACampaignPhotographer::Arrange(const FShot& Given)
 		{
 			Controller->ShowOpeningTab(Shot.OpeningTab);
 		}
-		if (Shot.OpeningYear >= 0)
+		if (!Shot.OpeningYearWord.IsEmpty())
+		{
+			// (The front door.) The day asked for by its year; the last day on the list where no day has that year.
+			const TArray<FOpeningYear>& Days = Controller->GetOpening().Years;
+			int32 DayAt = Days.Num() - 1;
+			for (int32 Nth = 0; Nth < Days.Num(); ++Nth)
+			{
+				if (Days[Nth].Year.ToString() == Shot.OpeningYearWord)
+				{
+					DayAt = Nth;
+					break;
+				}
+			}
+			Controller->PickGrandYear(DayAt, true);
+		}
+		else if (Shot.OpeningYear >= 0)
 		{
 			Controller->PickGrandYear(Shot.OpeningYear, true);
 		}

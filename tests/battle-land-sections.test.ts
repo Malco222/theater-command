@@ -115,8 +115,10 @@ describe('the men of a section', () => {
       for (const u of b.units) {
         const sq = d.squad(u.id)!;
         // The men on their feet are the block's strength (its men in all times the share of strength left), to a man.
+        // (land fix 15 December, HITS-5: a man whose killing round is in flight, a mortar bomb's seconds, stays on his
+        // feet till it lands; he is already the rules' loss, so he is not counted up)
         if (u.state !== 'withdrawn' && u.state !== 'gone') {
-          const up = sq.men.filter((m) => m.fell === undefined).length, want = Math.ceil((sq.men.length * u.str) / u.str0 - 1e-9);
+          const up = sq.men.filter((m) => m.fell === undefined && m.doom === undefined).length, want = Math.ceil((sq.men.length * u.str) / u.str0 - 1e-9);
           t.gap = Math.max(t.gap, Math.abs(up - want));
         }
         for (const m of sq.men) {

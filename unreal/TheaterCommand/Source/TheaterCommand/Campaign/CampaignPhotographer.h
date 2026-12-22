@@ -99,6 +99,9 @@ private:
 	int32 OpeningTab = -1; // on the opening screen: show this page
 	FString Options; // and press these options on it, joined by commas
 	int32 OpeningYear = -1; // and choose this day for the grand campaign
+	// (The front door, 25 November 2026.) Or this day by its year as the screen writes it, "1941", wherever it stands in
+	// the list. Where the list has no such year (the whole world's is September 1939 alone) it is the last day there is.
+	FString OpeningYearWord;
 	FString OpeningNation; // and this country
 	FString Carry; // hang the army in hand over this region, as if dragged there
 	FString Drop; // let go of it over this region // switch the army in hand to going by rail

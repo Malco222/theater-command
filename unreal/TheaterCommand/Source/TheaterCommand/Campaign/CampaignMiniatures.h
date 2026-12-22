@@ -149,6 +149,14 @@ struct FMiniatureMesh
 	 * flyMarkFit, Battle/AirLooks.h): each of an aircraft's flat national marks is laid onto the curve of its skin
 	 * (AirLooks::Drape), and the model so painted is kept apart. Otherwise the marks are flat discs, as before. */
 	static bool bMarkFit;
+	/** Set by the air battle while it builds its aircraft with the Battle rules card's "Planes shaded in their corners" on
+	 * (row flyPlaneShade; Brian, 15 December 2026: "use blender or whatever you need to help improving the graphics to make
+	 * it look even more realistic"): each point of an aircraft is painted in its colour times its file's `shade`, 0 to 1,
+	 * the light that cannot reach into its corners and the grime of service, baked by Blender (Tools/plane_shade.py); the
+	 * model so painted is kept apart. PlaneShadeBy is how much of the file's shade is taken (1: all of it). Otherwise, and
+	 * for a file with no shade, every aircraft is painted as before, to the byte, as every aircraft on the map is. */
+	static bool bPlaneShade;
+	static float PlaneShadeBy;
 
 	/**
 	 * A real vehicle, built from its measurements: "PanzerIV", "T34", "Sherman", "Matilda". Metre is the size

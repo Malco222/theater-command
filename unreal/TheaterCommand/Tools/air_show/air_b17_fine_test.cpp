@@ -6,7 +6,7 @@
 //   core's shape for her (span, length, engines, gunners' stations) the same numbers, her panel the same panel, and her
 //   earned colours laid the same way (no rivet or seam line of any of today's models taking the coat's colour).
 // - With the row on, every one of them is the newer B-17's: the file B17Fine.json (its sha256 5e1f3900...d0d79b, as
-//   the modeller handed it over), her engines where her file's sockets put them, her own panel from panels-fine.json,
+//   the modeller handed it over, since then with Tools/plane_shade.py's shade lists added), her engines where her file's sockets put them, her own panel from panels-fine.json,
 //   her rivet and seam lines taking the coat's colour, and each of her four airscrews turned by an engine of its own.
 //
 // The Unreal side (AAirBattle::ModelFor, its readers and caches, the nose-art panels' reader, the close-up copies' bound)
@@ -192,9 +192,11 @@ int main(int Argc, char** Argv)
 	std::printf("The files\n");
 	// (pins: B17.json and panels.json as they stood at 30899121, when the row was added. A change to either made on purpose
 	// (panels.json baked again, say) fails these two, and is no fault of the row: then set the new size and hash here.)
-	Check(bOld && OldText.size() == 1561602u && Print(OldText) == 0xa225e548b55800afull, "B17.json the base's bytes, as pinned here (the row off reads them; changed on purpose? update the pin)",
+	// (15 December 2026: both aircraft files pinned again with Tools/plane_shade.py's "shade" list baked in as the last list
+	// of each shape, and no other byte changed: air_plane_shade_test checks the lists.)
+	Check(bOld && OldText.size() == 1635687u && Print(OldText) == 0xe1ec44f7681d6dc0ull, "B17.json the base's bytes, as pinned here (the row off reads them; changed on purpose? update the pin)",
 		std::to_string(OldText.size()) + " bytes, " + Hex(Print(OldText)));
-	Check(bFineFile && FineText.size() == 10295280u && Print(FineText) == 0xa7a7f4b8f73a6e13ull, "B17Fine.json the modeller's file as handed over (sha256 5e1f3900...d0d79b)",
+	Check(bFineFile && FineText.size() == 10827755u && Print(FineText) == 0x605ce1a4dd1710fdull, "B17Fine.json the modeller's file as handed over (sha256 5e1f3900...d0d79b) with its shade baked in, as pinned here",
 		std::to_string(FineText.size()) + " bytes, " + Hex(Print(FineText)));
 	Check(bPanels && Panels.size() == 186570u && Print(Panels) == 0x24d2774256b94f3full, "panels.json the base's bytes, as pinned here (the row off reads it alone; changed on purpose? update the pin)",
 		std::to_string(Panels.size()) + " bytes, " + Hex(Print(Panels)));

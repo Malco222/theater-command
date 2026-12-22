@@ -44,7 +44,7 @@ describe('a saved war knows its map, with the whole world on', () => {
 
   it('the bridge neither offers nor loads a war saved on Europe and the Americas, and says the true sentence', () => {
     const was = TC().save().text as string;
-    expect(TC().peekChart(americas)).toEqual({ chart: 'americas', now: 'whole', fits: false, why: 'This war was saved on the map of Europe and the Americas. Switch the whole world off under OPTIONS to continue it.' });
+    expect(TC().peekChart(americas)).toEqual({ chart: 'americas', now: 'whole', fits: false, why: "This war was saved on the map of Europe and the Americas. To continue it, switch 'The map: the whole world' OFF in OPTIONS and start the game again." });
     expect(TC().peek(americas)).toBeNull();
     expect(TC().load(americas)).toBeNull();
     // The war in play is the one that was in play: a refused load changes nothing.

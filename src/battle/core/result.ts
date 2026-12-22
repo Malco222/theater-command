@@ -35,6 +35,20 @@ export function fieldRatio(winner: Side, lost: Record<Side, number>): number {
     : Math.max(RATIO.least, Math.min(RATIO.carry - 0.01, r));
 }
 
+/** The lines between the campaign's bands of R (resolveBattle's levels and the 1.2 that carries the ground). */
+const BANDS = [0.8, RATIO.carry, 2, 3];
+
+/**
+ * R as a played battle hands it back, to three places, never rounded across one of the campaign's lines: a field defeat
+ * whose R stands just under 1.2 must never come back as 1.2 and take the ground (ODDS-3), nor a close result just under
+ * 2 come back decisive. Rounded the ordinary way except where that would cross a line; there it is cut down instead.
+ */
+export function handedR(r: number): number {
+  const R = Math.round(r * 1000) / 1000;
+  for (const line of BANDS) if (r < line && R >= line) return Math.round((line - 0.001) * 1000) / 1000;
+  return R;
+}
+
 /** The campaign's level for an R, read as the attacker reads it (the same bands as resolveBattle). */
 export function levelOf(R: number, attLostMore: boolean): VictoryLevel {
   return R >= 3 ? 'Heroic victory' : R >= 2 ? 'Decisive victory' : R >= RATIO.carry ? (attLostMore ? 'Pyrrhic victory' : 'Close victory') : R >= 0.8 ? 'Close defeat' : 'Decisive defeat';

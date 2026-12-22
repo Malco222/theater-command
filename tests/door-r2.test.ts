@@ -12,7 +12,7 @@ describe('the door with the whole world off', () => {
   it('Europe and the Americas: the 51 seats, no Japan, and the line that says where Japan is', () => {
     const d = TC().grand(1, 1939, true) as { chart: string; beyond: string; nations: Seat[]; absent: unknown[] };
     expect(d.chart).toBe('americas');
-    expect(d.beyond).toBe('Japan, China and the Pacific are on the whole-world map. Switch the whole world on under OPTIONS to lead them.');
+    expect(d.beyond).toBe("Japan, China and the Pacific are on the whole-world map. To lead them, switch 'The map: the whole world' ON in OPTIONS and start the game again.");
     expect(d.nations).toHaveLength(51);
     expect(d.nations.some((n) => n.nat === 'JAP')).toBe(false);
     expect(d.nations.every((n) => n.door === '')).toBe(true);

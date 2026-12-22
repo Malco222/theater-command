@@ -84,6 +84,12 @@ namespace AirFeed
 		bool bNorthGiven = false;
 		/** The place's latitude in degrees north (place.lat), for the sun over a raid with no stage; none given: NaN. */
 		double Latitude = std::numeric_limits<double>::quiet_NaN();
+		/** The place's longitude in degrees east (place.lon), for the ground's climate under a raid with no stage
+		 * (Battle/AirLandClimate); none given: NaN. */
+		double Longitude = std::numeric_limits<double>::quiet_NaN();
+		/** The target's province on the campaign map (place.target, the rules' region index): where the battle reads the
+		 * place on the earth when the board does not give it; none given: -1. */
+		int TargetProvince = -1;
 		/** The day's vapour-trail height, metres (TrailHeight: from the place's weather zone and month, never a draw). */
 		double TrailM = 0.0;
 		/** The day's sky (place.cloud): a deck or scattered cumulus, its base and top; absent, cumulus. */

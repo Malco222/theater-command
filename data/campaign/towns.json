@@ -4,7 +4,8 @@
     "rule": "Nothing here changes the war. It says what is already true of each province (its money, factories, harbour, oil and victory points) in a form both interfaces can draw on the map and put in front of the player before an attack.",
     "sizes": "A capital is the seat of a government that still stands. Otherwise a place is a 'city' at 'city.vp' victory points or 'city.fac' factories or on urban ground, a 'town' at 'town.vp' victory points or with any factory, harbour or oilfield, and a 'village' if it has none of these.",
     "ranks": "How a province's worth (what it pays its own country a month, in money as the interface shows it) is ranked from 0 to 5: the least it takes for each rank from 1 up.",
-    "words": "What each size is called, and the words for the signs a town can carry."
+    "words": "What each size is called, and the words for the signs a town can carry.",
+    "harbours": "The chief harbour of a port province named for a stretch of country (a state, a county, a coast), for a sentence that names where ships gather or sail from: \"at Portland\", never \"at Oregon\". A province named for its own harbour, or an island, needs no entry."
   },
   "sizes": { "city": { "vp": 2, "fac": 2 }, "town": { "vp": 1 } },
   "ranks": [20, 60, 120, 250, 450],
@@ -73,5 +74,23 @@
     "Sertao": "Sao Raimundo Nonato", "Acre": "Feijo", "Bahia": "Itaberaba", "Mato Grosso": "Diamantino",
     "Goias": "Anapolis", "Minas Gerais": "Belo Horizonte", "Parana": "Guarapuava",
     "Rio Grande do Sul": "Porto Alegre"
+  },
+  "harbours": {
+    "Schleswig-Holstein": "Kiel", "Danzig Corridor": "Gdynia", "Cotentin": "Cherbourg", "Brittany": "Brest",
+    "Poitou": "La Rochelle", "Flanders": "Ostend", "Holland": "Rotterdam", "Kent": "Dover", "Hampshire": "Portsmouth",
+    "West Country": "Bristol", "Cornwall": "Plymouth", "Wales": "Cardiff", "Lancashire": "Liverpool", "Northumbria": "Newcastle",
+    "Clydeside": "Glasgow", "Highlands": "Invergordon", "Ulster": "Belfast", "Zealand": "Copenhagen",
+    "Sorlandet": "Kristiansand", "Liguria": "Genoa", "Friuli": "Trieste", "Apulia": "Taranto", "Catalonia": "Barcelona",
+    "Andalusia": "Cadiz", "Dobruja": "Constanta", "Peloponnese": "Patras", "Crimea": "Sevastopol", "Syria": "Latakia",
+    "Finnmark": "Kirkenes", "Spanish Morocco": "Ceuta", "Palestine": "Haifa", "Lebanon": "Beirut", "Connecticut": "New London",
+    "Kennebec": "Bath", "Georgia": "Savannah", "Florida": "Jacksonville", "Louisiana": "New Orleans", "Puget Sound": "Seattle",
+    "Oregon": "Portland", "New Brunswick": "Saint John", "Nova Scotia": "Halifax", "Cape Breton": "Sydney, Nova Scotia",
+    "Vancouver Island": "Esquimalt", "Newfoundland": "St John's", "Sonora": "Guaymas", "Sinaloa": "Mazatlan",
+    "Yucatan": "Progreso", "Oriente": "Santiago de Cuba", "Puerto Rico": "San Juan", "Canal Zone": "Balboa",
+    "British Guiana": "Georgetown", "French Guiana": "Cayenne", "Tarapaca": "Iquique", "Atacama": "Caldera",
+    "Magallanes": "Punta Arenas", "Pernambuco": "Recife", "Ceara": "Fortaleza", "Para": "Belem",
+    "Rio Grande do Sul": "Rio Grande", "Karafuto": "Otomari", "Formosa": "Takao", "Okinawa": "Naha",
+    "North Sakhalin": "Alexandrovsk", "Johore": "Johore Bahru", "Atjeh": "Sabang", "Vogelkop": "Manokwari",
+    "Bataan": "Mariveles", "Leyte": "Tacloban", "Panay": "Iloilo", "Palawan": "Puerto Princesa", "Bahrain": "Manama"
   }
 }

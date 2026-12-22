@@ -1163,6 +1163,12 @@ void ALandBattle::GeneralView(double Real)
 		}
 	}
 	LandGeneralEye::Input& In = S.GeneralIn;
+	// (SCREEN-8: the pointer's edge pan is set only while his map is up: under the after card or in the film it is let
+	// go, or the field behind would go on sliding until the pointer moved. The screen sets it again at his next move)
+	if (S.bCard || G.bFilm)
+	{
+		In.EdgeRight = In.EdgeAhead = 0.0;
+	}
 	// (each check's line is written below, once his eye has taken the step: before it, S.Pose is the film's this frame
 	// and the kept views are as they were before the step)
 	int32 TopLogged = -1, ViewsLogged = -1;

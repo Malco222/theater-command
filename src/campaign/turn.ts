@@ -57,7 +57,7 @@ import { setCrewOrder } from './bombers';
 import { sendHero } from './valour';
 import { contenders, dominating, keepPeace, startDomination, warDecided, whyNotDomination, worldBoard, worldWinner, type Decided, type WorldBoard } from './domination';
 import { fallenNations, liberationMonth, passingCard, passingsIn, standDown, type FallenRow, type PassingCard } from './liberation';
-import { armyCard, corpsCard, corpsSeen, type ArmyCard, type CorpsCard } from './armies';
+import { armyCard, corpsCard, corpsSeen, whyNotOrder, type ArmyCard, type CorpsCard } from './armies';
 export { FORT_NO_ORDERS, garrisonLine, whyNotOrder, whyNotOrderGarrison } from './armies';
 export { gunsLeftAlone } from './siege';
 import { corpsMood, type Mood } from './morale';
@@ -92,7 +92,8 @@ import { staffRuns, type DeskId } from './depth';
 import { makeTask, releaseTask, retask, taskForcesMonth, whyNotTask } from './taskforce';
 import { aiShadows, orderShadow, shadowOn, shadowTargets, shadowsFollow, stopShadow, whyNotShadow } from './shadow';
 import { logVoyages } from './voyage';
-import { ATOM, PACES, aiAtom, armStrike, atomFly, atomOn, atomView, beginPlants, chooseSite, disarmStrike, pausePlants, setAtom, setMaking, setPace, whyNotPlants, whyNotStrike, type AtomView } from './atom';
+import { ATOM, PACES, aiAtom, armStrike, atomOn, atomView, beginPlants, chooseSite, disarmStrike, pausePlants, setAtom, setMaking, setPace, whyNotPlants, whyNotStrike, type AtomView } from './atom';
+import { atomFly } from './atomfly';
 import type { AtomPace } from './types';
 import { aiMines, mineSeas, minesMonth, minesStrike, orderMines, seaMinesOn, whyNotMines } from './mines';
 import { orderCarrierStrike, type CarrierStrikeResult } from './harbourstrike';
@@ -100,6 +101,7 @@ import { galeNews } from './heavyseas';
 import { orderRearguard, standDown as standRearDown, whyNotRearguard } from './rearguard';
 import { minesKnown, whatYouFace } from './facing';
 import { SUPPORT, type FaceLine } from './support';
+import { STAND_LINE, TANKS_LINE } from './tankcard';
 import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import EVE from '../../data/campaign/eve.json';
 import { airWarMonth } from './aircampaigns';
@@ -635,8 +637,9 @@ function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[]
     if (isFlakLine(l) && k.none.length) return flakFog();
     return l;
   // (Guns alone, ruling 211(a): before the battle the row is left out while any defender is not identified, and the
-  // odds speak alone; the fog wins, the design director's log b357. After it they have been seen.)
-  }).filter((l) => !k.none.length || !(l.label === 'Machine guns' || l.label === 'Tanks alone' || l.label === 'Guns alone' || l.label === 'Who pays' || (l.label === 'Minefields' && !minesKnown(g, target, g.human))));
+  // odds speak alone; the fog wins, the design director's log b357. After it they have been seen. The same for the
+  // defenders' tanks and what they are, tankcard.ts.)
+  }).filter((l) => !k.none.length || !(l.label === 'Machine guns' || l.label === 'Tanks alone' || l.label === 'Guns alone' || l.label === 'Who pays' || l.label === TANKS_LINE || l.label === STAND_LINE || (l.label === 'Minefields' && !minesKnown(g, target, g.human))));
   // Tanks with no infantry beside them, against guns that are not known: the most they could take (ruling 164(c)).
   const loneMost = k.none.length && a.faced?.antiTank && a.faced.shock !== null ? SUPPORT.antiTank.alone.cut * (1 - a.faced.antiTank.cover) : 0;
   if (loneMost >= 0.005) {
@@ -668,6 +671,27 @@ function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[]
     wide: chanceAt(band.hi) - chanceAt(band.lo) > 0.4, guess: Array.from({ length: 21 }, (_, i) => chanceAt(band.lo + ((band.hi - band.lo) * i) / 20)).reduce((s, x) => s + x, 0) / 21, narrow, cost,
     lines, face,
   };
+}
+
+/**
+ * Why orderAttack would refuse these corps' attack on a province, in plain words, or null if it would go in (the Japan
+ * playtest of 15 December 2026, finding 9: a refused attack said nothing). The same tests, in the same order. Read-only.
+ */
+export function whyNotAttackWith(g: Game, corps: Corps[], target: Region): string | null {
+  if (onEve(g)) return 'Not on the eve of war: no shot is fired until the war opens.';
+  if (g.human === null || current(g) !== g.human) return 'It is not your month.';
+  if (!corps.length) return 'Pick the corps to attack with first.';
+  const one = corps.length === 1, it = one ? corps[0].name : 'None of these corps';
+  const taking = corps.filter((c) => canOrder(g, c));
+  if (!taking.length) return (one ? whyNotOrder(g, corps[0]) : null) ?? (one ? `${it} takes no orders from you this month.` : `${it} takes orders from you this month.`);
+  const able = taking.filter((c) => c.ap > 0);
+  if (!able.length) return one ? `${it} has used its moves this month, and can attack again next month.` : 'They have used their moves this month, and can attack again next month.';
+  const next = able.filter((c) => g.regions[c.reg].nb.includes(target.id));
+  if (!next.length) return `${target.name} is not next to ${one ? it : 'any of them'}: a corps attacks only a province beside it.`;
+  const ok = jointForce(g, limitAttackers(g, jointForce(g, next, target), target), target);
+  if (!ok.length) return `None of them is at war with whoever holds ${target.name}.`;
+  if (!hostileUnits(g, target, ok[0].nat).length) return `No enemy troops stand at ${target.name}: march in to take it.`;
+  return whyNotAttack(g, target, ok[0].nat) || null;
 }
 
 export function orderAttack(g: Game, corps: Corps[], target: Region, fought?: number, field?: FieldBill): BattleReport | null {
@@ -3153,6 +3177,27 @@ export function whyNotLeagueInvite(g: Game, target: string): string | null {
 /** Invites a willing country into the League, for political capital. */
 export function orderLeagueInvite(g: Game, target: string): boolean {
   return whyNotLeagueInvite(g, target) === null && invite(g, g.human!, target);
+}
+
+/**
+ * Why the player cannot declare war on a country now, in plain words, or null if he can (the Japan playtest of 15
+ * December 2026, finding 8: a refused declaration said nothing). Read-only; the same tests as `declarable`.
+ */
+export function whyNotDeclare(g: Game, on: string): string | null {
+  const me = g.human;
+  if (!me || !g.nations[me]) return 'There is no country of yours to declare war.';
+  if (onEve(g)) return 'Not on the eve of war: place your army first. Wars are declared in your month.';
+  if (current(g) !== me) return 'It is not your month.';
+  if (!g.nations[me].alive) return 'Your country has fallen.';
+  const n = g.nations[on];
+  if (!n) return 'There is no such country.';
+  if (on === me) return 'A country cannot declare war on itself.';
+  // (A country not yet standing, such as Vichy France before France falls, has not fallen: it is not there to fight.)
+  if (!n.alive) return n.fellOn || !n.dormant ? `${theName(n, true)} has fallen: there is no government left to declare war on.` : `${theName(n, true)} does not stand as a country now.`;
+  if (atWar(g, me, on)) return `You are already at war with ${theName(n)}.`;
+  if (sameSide(g, me, on)) return `${theName(n, true)} is on your side.`;
+  if (!declarable(g).includes(on)) return `${theName(n, true)} is out of your reach: none of your ground or your allies' borders it, and no troopship of yours can reach its coast.`;
+  return null;
 }
 
 export function orderDeclare(g: Game, on: string): boolean {
