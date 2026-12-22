@@ -35,6 +35,7 @@ import { tradeTick } from './trade';
 import { divisionsOf, growCorps, numberCorps, numbersUnderFlag } from './armies';
 import { DRAWN, corpsInContact, countingFor, formsAny, heldAlready, heldLine, joinNames, joinsAlone, keepCounted, layOnce, namesNow, ownShare, rowOver } from './drawn';
 import { INTEL, corpsKnown, identify, intelAttack, intelTick, seeCuts } from './intel';
+import { WARY_LINE, prisonersTalk, waryMul } from './spychecks';
 import { plansOnCapture } from './plans';
 import { armyOf, jointHold, jointMonth } from './joint';
 import { SeaPicture, canPass, closedLine, coastReport, fleetsOnFall, navalUpkeep, openSeas, openingStations, opensAt, roadsHome, sailFirst, sameSeaState, seaOpenAt, seaSide, seaStarts, setupNavy, shipCorps, type SeaState } from './navy';
@@ -2030,6 +2031,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   // (Release 2, unitcards.ts, behind their switches) The most old habits cost on each side (exactly 1 with the switch
   // off), and the battle groups that fought with a lent division of the other arm (none with its switch off).
   let habA = 1, habD = 1;
+  // (Release 2, spychecks.ts, behind its switch) A night patrol of the player's has put the enemy here on his guard.
+  let wary = 1;
   const grpA: Corps[] = [], grpD: Corps[] = [];
   // What one division of an arm is worth in this attack, on this ground, beside these arms, as the loop below reckons
   // it: a battle group's lent division is weighed by it against the corps' own (unitcards.ts lentShare).
@@ -2090,6 +2093,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     if (wide && c.trait) { const spec = traitAttackMul(g, c, target, town, land); if (spec !== 1) { p *= spec; specA = Math.max(specA, spec); } }
     // (Release 2, unitcards.ts 'Old habits', behind its switch) A newly retrained corps fights its first battle the old way.
     if (c.habit) { const old = habitMul(g, c); if (old !== 1) { p *= old; habA = Math.min(habA, old); } }
+    // (Release 2, spychecks.ts 'Night patrols', behind its switch) The enemy is on his guard after the player's patrol.
+    if (wide) { const up = waryMul(g, c.nat, target); if (up !== 1) { p *= up; wary = up; } }
     // Tanks without fuel and troops without shells: a nation whose depots are empty fights weaker (the grand campaign).
     if (wide) { const short = shortAttack(g, c); if (short !== 1) { p *= short; shortA = Math.min(shortA, short); } }
     // An agent at work in the province has mapped its defences for the attackers (the grand campaign).
@@ -2530,6 +2535,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
       effect: [habA < 1 ? `Attack down ${Math.round((1 - habA) * 100)}% for those corps` : '', habD < 1 ? `${habA < 1 ? 'defence' : 'Defence'} down ${Math.round((1 - habD) * 100)}% for those corps` : ''].filter(Boolean).join(', '),
     });
   }
+  if (wary < 1) lines.push(WARY_LINE());
   if (grpA.length || grpD.length) {
     const a = groupNamesOf(g, grpA), d = groupNamesOf(g, grpD);
     lines.push({
@@ -3500,6 +3506,10 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
     const words = held.length ? heldWords(g, held, target.name) : '';
     if (words) headline(g, 'info', words, g.human!, target.id);
   }
+  // (Release 2, spychecks.ts 'Prisoners talk', behind its switch) After a battle the player's corps won, the prisoners
+  // name the enemy armies beside it: real ones are confirmed, false reports found out.
+  const talk = prisonersTalk(g, rep, target, attackers, defenders);
+  if (talk) rep.lines.push(talk);
   // The generals' luck on the main fronts is counted off the main fronts' own battles, for the same reason.
   if (aside) g.flags.asideBattles = (g.flags.asideBattles ?? 0) + 1;
   if (late) { g.flags.lateBattles = (g.flags.lateBattles ?? 0) + 1; g.flags[`fought:${target.theatre}`] = (g.flags[`fought:${target.theatre}`] ?? 0) + 1; }

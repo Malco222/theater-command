@@ -28,6 +28,7 @@ import { inOrAt } from './towns';
 import { INTEL, abroad, agentsOf, atWork, intelRules, note, rankOf, skillOf } from './intel';
 import { hasVans, lateNews } from './spycraft';
 import { enemyDummiesLive } from './staffdummy';
+import { toldOf } from './spychecks';
 
 export const LIES = data as unknown as {
   ci: { base: number; vans: number; great: number; most: number; strong: number; fair: number };
@@ -156,14 +157,14 @@ export function ghostSource(g: Game, x: Ghost): { from: string; how: string } {
 }
 
 /** "Agent Thimble reported", "your forward posts reported", or "reported" where the agent is gone. */
-const reportedBy = (g: Game, x: Ghost): string => {
+export const reportedBy = (g: Game, x: Ghost): string => {
   if (x.dummy !== undefined) return 'your forward posts reported';
   const by = agentOf(g, x);
   return by ? `Agent ${by.name} reported` : 'reported';
 };
 
 /** What a ghost found out turns out to have been: a plant on an agent, or a dummy army. */
-const falseWord = (g: Game, x: Ghost): string => `a ${g.nations[x.nat].adj} ${x.dummy !== undefined ? 'dummy army' : 'plant'}`;
+export const falseWord = (g: Game, x: Ghost): string => `a ${g.nations[x.nat].adj} ${x.dummy !== undefined ? 'dummy army' : 'plant'}`;
 
 /** The grade the service gives a ghost: the same as a true line from the same source would get. */
 export function ghostGrade(g: Game, x: Ghost): Grade {
@@ -386,11 +387,13 @@ export function reportView(g: Game, photographed: Set<number>): ReportView | nul
     const armoured = real.filter((c) => c.kind === 'arm').length + ghosts.filter((y) => y.kind === 'arm').reduce((s, y) => s + y.corps, 0);
     const divs = Math.round(real.reduce((s, c) => s + c.divs, 0) + ghosts.reduce((s, y) => s + y.divs, 0));
     const fought = real.some((c) => g.intel.how?.[c.id] === 'battle' && g.intel.known?.[c.id] === g.turn);
-    const sure = !ghosts.length && (photographed.has(reg) || fought);
+    // (Prisoners talk and Night patrols, release 2, spychecks.ts: the troops there were named this month. Null with their switches off.)
+    const told = toldOf(g, reg);
+    const sure = !ghosts.length && (photographed.has(reg) || fought || told !== null);
     const doubt = !sure && grade === 'DOUBTFUL' && a ? `${a.name} ${eyes ? 'saw it, but its cover is thin here and the enemy is good at this' : 'heard it next door: nobody has seen it with their own eyes'}${late ? ", and it is last month's news" : ''}.` : '';
     lines.push({
       reg, place: r.name, nat, what: forceWords(corps, armoured, divs), source: posts ? POSTS : sourceWords(g, a, eyes, late), grade,
-      checked: sure ? 'CONFIRMED' : 'NOT YET', why: sure ? (photographed.has(reg) ? 'An air photograph this month shows it as reported.' : 'Your troops fought it this month: it is as reported.') : doubt,
+      checked: sure ? 'CONFIRMED' : 'NOT YET', why: sure ? (photographed.has(reg) ? 'An air photograph this month shows it as reported.' : fought ? 'Your troops fought it this month: it is as reported.' : told!) : doubt,
       open: !sure && atWar(g, me, nat),
     });
   };

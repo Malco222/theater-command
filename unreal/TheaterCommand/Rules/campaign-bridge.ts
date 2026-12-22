@@ -106,6 +106,7 @@ import { blocked, bridgeDown, crossingsOf, riverBetween, riverName, riverNotes, 
 import { cutRail, railCut, railLinks, railNote, railsAt, ruinedAt, workingFactories, type RailCause } from '../../../src/campaign/rails';
 import { INTEL as SERVICE, agentAt, corpsKnown, cutSays, cutsKnown, layNetwork, orderSecretWar, photographedNow } from '../../../src/campaign/intel';
 import { GRADE_PIPS, ghostGrade, ghostShare, ghostSource, ghostsOf, liesOn, reportView, setLiesRule } from '../../../src/campaign/spyreport';
+import { paperCost, paperName, papersFor, papersOn, patrolTip, patrolsOn, patrolsOut, pressOf, pressWords, prisonersOn, readPaper, readsPaper, sendPatrol, setPapersRule, setPatrolsRule, setPrisonersRule, whyNoPaper, whyNoPatrol } from '../../../src/campaign/spychecks';
 import { enemyDummyHelp, setStaffDummy, staffDummyOn } from '../../../src/campaign/staffdummy';
 import { setStaffChecks, staffChecksOn } from '../../../src/campaign/staffchecks';
 import { retoolsHelp, setStaffRetools, staffRetoolsOn } from '../../../src/campaign/staffretools';
@@ -936,7 +937,7 @@ function drawView(step = false) {
       // and why it cannot be ordered to ('' if it can).
       ...(c.nat === s.human && rearguardOn(s) ? { rear: isRearguard(s, c), rearWhy: c.rear ? '' : up ? whyNotRearguardOf(s, c.id) ?? '' : 'It is not your month.' } : {}),
       ...(c.nat === s.human || (s.human && c.joint === s.human) ? cardOf(s, c) : {}),
-    }); }).concat(ghostCorps(s, seen) as never[]),
+    }); }).concat(ghostCorps(s, seen) as never[], pressCorps(s, seen) as never[]),
     // The fleets, and the sea each is in (a fleet in harbour lies at its base), and the air fleets on their airfields.
     // (Version 53: only the fleets the player's side has found. One that is only reported is a flag and a rough
     // size: its ships are not counted, and what it is about is not known. One not found is not on the table.)
@@ -1284,6 +1285,10 @@ function drawView(step = false) {
     opsDummy: dummyOn(s), opsArms: armsOn(s), opsSwap: swapOn(s), opsDummyCost: dummyCost(), opsArmsCost: armsCost(),
     // (Release 2, spyreport.ts; Brian 10 December 2026: false reports, ghosts on the map and in the odds) its Options switch.
     spyLies: liesOn(s),
+    // (Release 2, spychecks.ts; Brian 22 December 2026 "go": three ways to check a spy report) their Options switches, and
+    // for the look at an enemy army beside his front, whether a patrol can go there and what it would cost.
+    spyPrisoners: prisonersOn(s), spyPatrols: patrolsOn(s), spyPapers: papersOn(s),
+    patrolAt: panel(() => patrolPlaces(s)) ?? [],
     // (Release 2, staffcards.ts; Brian 15 December 2026 "do all 3": the computer opponent plans like a general) its Options switch.
     staffPrepares: staffCardsOn(s),
     // (Release 2, spystaff.ts; the same ask, piece 2: the enemy's spies serve his general) its Options switch.
@@ -3136,6 +3141,41 @@ function ghostCorps(s: Game, seen: Uint8Array) {
     }
   }
   return out;
+}
+
+/**
+ * (Release 2, spychecks.ts 'Neutral newspapers'.) The armies the neutral papers write of, as corps on his map: only on
+ * ground he cannot see, where nothing else is drawn, so a story never doubles an army in his sight. Always doubtful, with
+ * a question mark and a REPORTED tag, and no part of any odds. Two papers with the same story draw one army, the larger.
+ */
+function pressCorps(s: Game, seen: Uint8Array) {
+  const out: object[] = [], drawn = new Map<string, ReturnType<typeof pressOf>[number]>();
+  for (const x of pressOf(s, s.human)) {
+    const key = `${x.reg}|${x.nat}`, was = drawn.get(key);
+    if (!seen[x.reg] && (!was || x.divs > was.divs)) drawn.set(key, x);
+  }
+  for (const x of drawn.values()) {
+    const each = Math.max(1, Math.round(x.divs / x.corps));
+    for (let k = 0; k < x.corps; k++) {
+      out.push({
+        id: -(500000000 + x.id * 64 + Math.min(k, 63)), nat: x.nat, name: 'Reported, not confirmed', kind: 'inf', elite: '', divs: each, str: 1, org: 0.5, reg: x.reg,
+        ap: 0, apMax: 0, gen: null, posture: 'stand', canOrder: false, supplied: true, men: each * 15000, xp: 0, grade: '', nick: null, honours: [], dim: false,
+        reported: `${paperName(x.paper)} \u00B7 doubtful`, reportedFrom: paperName(x.paper), reportedHow: 'read in a neutral country, true or propaganda', reportedGrade: 'DOUBTFUL', reportedSure: GRADE_PIPS.DOUBTFUL,
+      });
+    }
+  }
+  return out;
+}
+
+/** (Release 2, spychecks.ts 'Night patrols'.) The enemy armies beside the player's front, and whether a patrol can go to each now. */
+function patrolPlaces(s: Game) {
+  if (!patrolsOn(s) || !s.human) return [];
+  const up = humanUp(s) && !onEve(s), at = new Set<number>();
+  for (const c of s.corps) if (!c.dead && c.nat === s.human && c.kind !== 'fort') for (const j of s.regions[c.reg].nb) at.add(j);
+  return [...at].sort((a, b) => a - b).filter((j) => s.regions[j].units.some((c) => !c.dead && c.kind !== 'fort' && atWar(s, s.human!, c.nat))).map((j) => {
+    const why = up ? whyNoPatrol(s, j) : 'It is not your month.';
+    return { region: j, ok: why === null, out: patrolsOut(s).some((p) => p.reg === j), tip: why ?? patrolTip(s, j) };
+  });
 }
 
 /** (Release 2, spyreport.ts) The attack card's rows for the ghosts reported with the defence: counted in its odds, never fought. */
@@ -5734,6 +5774,9 @@ function spyReportPage(s: Game): Page | null {
   // Where a reconnaissance flight of his could go this month (none on another's month).
   let reach = new Set<number>();
   try { if (up) reach = new Set(raidStopsFor(s, 'recon', -1).filter((t) => !t.sea).map((t) => t.id)); } catch { reach = new Set(); }
+  // (Release 2, spychecks.ts: night patrols, to the enemy armies beside his front.)
+  const places = patrolPlaces(s), beside = new Map(places.map((x) => [x.region, x]));
+  const patrolButton = (reg: number): PageButton => { const x = beside.get(reg)!; return { label: x.out ? 'PATROL OUT' : 'SEND A PATROL', act: `spyrep:patrol:${reg}`, ok: x.ok, tip: x.tip }; };
   const pips = (n: number): string => '\u25CF'.repeat(n) + '\u25CB'.repeat(4 - n);
   const tone = (grade: string): string => (grade === 'SURE' ? 'green' : grade === 'LIKELY' ? '' : grade === 'POSSIBLE' ? 'amber' : 'red');
   const rows: PageRow[] = v.lines.map((l) => {
@@ -5742,11 +5785,37 @@ function spyReportPage(s: Game): Page | null {
     const lines = [l.source, `How sure: ${pips(GRADE_PIPS[l.grade])}  ${l.grade}`, `${stamp}${l.why && l.checked !== 'NOT YET' ? `: ${l.why}` : ''}`, ...(l.checked === 'NOT YET' && l.why ? [l.why] : [])];
     const tones = ['muted', tone(l.grade), l.checked === 'FALSE' ? 'red' : l.checked === 'CONFIRMED' ? 'green' : 'muted', ...(l.checked === 'NOT YET' && l.why ? ['muted'] : [])];
     const can = l.open && reach.has(l.reg);
+    const patrol = l.open && patrolsOn(s) && beside.has(l.reg) ? [patrolButton(l.reg)] : [];
     return {
       nat: l.nat, title: `${l.place}  \u00B7  ${nat?.adj ?? l.nat}: ${l.what}`, lines, tones,
-      buttons: l.open ? [{ label: 'PHOTOGRAPH IT', act: `spyrep:photo:${l.reg}`, ok: can, tip: can ? `A few aircraft fly over ${placeName(l.place)}: every army there and beside it is seen as it is, and a false report is found out. They may not all come back.` : up ? `No air group of yours can reach ${placeName(l.place)} this month, or every group has flown its reconnaissance.` : 'It is not your month.' }] : [],
+      buttons: l.open ? [{ label: 'PHOTOGRAPH IT', act: `spyrep:photo:${l.reg}`, ok: can, tip: can ? `A few aircraft fly over ${placeName(l.place)}: every army there and beside it is seen as it is, and a false report is found out. They may not all come back.` : up ? `No air group of yours can reach ${placeName(l.place)} this month, or every group has flown its reconnaissance.` : 'It is not your month.' }, ...patrol] : [],
     };
   });
+  // (Release 2, spychecks.ts: the neutral papers' stories, each to photograph or stamped, and the papers to read.)
+  const papers = papersFor(s), stories = s.intel.press ?? [];
+  const live = new Set(pressOf(s).map((x) => x.id));
+  const press: PageRow[] = stories.filter((x) => x.out || live.has(x.id)).sort((a, b) => Number(!!a.out) - Number(!!b.out) || b.turn - a.turn || a.id - b.id).map((x) => {
+    const r = s.regions[x.reg], can = reach.has(x.reg);
+    return {
+      nat: x.nat, title: `${r.name}  \u00B7  ${s.nations[x.nat]?.adj ?? x.nat}: ${pressWords(x)}`,
+      lines: [`${paperName(x.paper)} \u00B7 ${x.turn === s.turn ? 'this month' : "last month's news"}`, `How sure: ${pips(GRADE_PIPS.DOUBTFUL)}  DOUBTFUL`, x.out ? `${x.out.so ? 'CONFIRMED' : 'FALSE'}: ${x.out.text}` : 'Checked: not yet'],
+      tones: ['muted', 'red', x.out ? (x.out.so ? 'green' : 'red') : 'muted'],
+      buttons: x.out ? [] : [{ label: 'PHOTOGRAPH IT', act: `spyrep:photo:${x.reg}`, ok: can, tip: can ? `A few aircraft fly over ${placeName(r.name)}: every army there and beside it is seen as it is, and the story is stamped true or false. They may not all come back.` : up ? `No air group of yours can reach ${placeName(r.name)} this month, or every group has flown its reconnaissance.` : 'It is not your month.' }],
+    };
+  });
+  const paperRows: PageRow[] = papers.map((p) => {
+    const on = readsPaper(s, p.id), why = whyNoPaper(s, p.id);
+    return {
+      nat: p.nat, title: `${paperName(p.id)}  \u00B7  ${on ? 'your people read them' : 'not read'}`,
+      lines: [on ? `${paperCost().toLocaleString('en-US')} a month. New stories come with each month.` : why ?? `${paperCost().toLocaleString('en-US')} a month. This month's stories come at once.`], tones: ['muted'],
+      buttons: [on
+        ? { label: 'STOP READING THEM', act: `spyrep:paper:${p.id}:off`, ok: up, tip: 'No more is paid from next month. The stories already printed stand until they are checked or old.' }
+        : { label: `READ THE ${p.place.toUpperCase()} PAPERS  \u00B7  ${paperCost().toLocaleString('en-US')} A MONTH`, act: `spyrep:paper:${p.id}:on`, ok: up && why === null, tip: up ? why ?? `Your people in ${p.place} send home what its papers print of enemy armies, far beyond your agents' reach. About half of it is so. The rest is propaganda, and nothing says which is which.` : 'It is not your month.' }],
+    };
+  });
+  const out = patrolsOut(s).map((p): PageRow => ({ nat: s.human!, title: `${s.regions[p.reg].name}  \u00B7  a patrol of ${s.corps.find((c) => c.id === p.corps)?.name ?? 'yours'}`, lines: ['Out there now. It comes back as next month opens, if it is not caught.'], tones: ['muted'], buttons: [] }));
+  // (Armies beside his front that no agent reports on: a patrol can name them too.)
+  const front = places.filter((x) => x.ok && !v.lines.some((l) => l.reg === x.region && l.open)).map((x): PageRow => ({ nat: s.regions[x.region].ctrl, title: `${s.regions[x.region].name}  \u00B7  no agent of yours reports on it`, lines: ['An enemy army stands there, seen from your front only.'], tones: ['muted'], buttons: [patrolButton(x.region)] }));
   const date = turnToDate(s.turn).label;
   // (Release 2, staffdummy.ts) What an enemy staff's dummy armies are and how they are found out, while that rule works.
   const rubber = enemyDummyHelp(s);
@@ -5758,7 +5827,9 @@ function spyReportPage(s: Game): Page | null {
     sections: [
       ...(v.ci.length ? [{ heading: 'ENEMY COUNTER-INTELLIGENCE', text: '', rows: v.ci.map((c) => ({ nat: c.nat, title: `${s.nations[c.nat]?.adj ?? c.nat} counter-intelligence: ${c.word}`, lines: [c.text], tones: [c.word === 'STRONG' ? 'red' : c.word === 'FAIR' ? 'amber' : ''], buttons: [] })) }] : []),
       { heading: 'WHAT YOUR AGENTS FOUND', text: rows.length ? '' : 'None of your agents abroad has an army in view this month. Send agents to watch enemy ground, and their reports come in here.', rows },
-      { heading: 'WHAT MAKES A REPORT SURE', text: "Your agent's rank against the enemy's counter-intelligence. Seen with its own eyes beats heard next door. This month's news beats last month's. A second agent who reports the same moves a line up a grade, though both can be fooled. An agent once fooled is trusted less for a few months. An air photograph, a second agent who sees through it, or a battle finds a false line out: then it leaves your map.", rows: [] },
+      ...(out.length || front.length ? [{ heading: 'NIGHT PATROLS', text: '', rows: [...out, ...front] }] : []),
+      ...(papers.length ? [{ heading: 'WHAT THE NEUTRAL PAPERS SAY', text: press.length ? '' : 'The papers of neutral countries write of armies far beyond your agents\' reach. A cheap source, and always a doubtful one.', rows: [...paperRows, ...press] }] : []),
+      { heading: 'WHAT MAKES A REPORT SURE', text: "Your agent's rank against the enemy's counter-intelligence. Seen with its own eyes beats heard next door. This month's news beats last month's. A second agent who reports the same moves a line up a grade, though both can be fooled. An agent once fooled is trusted less for a few months. An air photograph, a second agent who sees through it, or a battle finds a false line out: then it leaves your map." + (prisonersOn(s) ? ' Win a battle, and its prisoners name the armies beside it: real ones are confirmed, false ones found out.' : '') + (patrolsOn(s) ? ' A night patrol from a corps beside an enemy army comes back next month with the truth of it, if it is not caught.' : ''), rows: [] },
       ...(rubber ? [{ heading: "THE ENEMY'S DUMMY ARMIES", text: rubber, rows: [] }] : []),
       { heading: "YOUR AGENTS' RECORDS", text: v.records.length ? v.records.map((r) => `${r.name}: ${r.saw ? `saw through ${r.saw === 1 ? 'one plant' : `${inWords(r.saw)} plants`}` : 'has seen through no plant yet'}${r.wrong ? `, fooled ${r.wrong === 1 ? 'once' : r.wrong === 2 ? 'twice' : `${inWords(r.wrong)} times`}` : ''}.`).join(' ') : 'No plant has been seen through or found out yet.', rows: [] },
     ],
@@ -9605,6 +9676,19 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = liesOn(s) ? "False reports are on: the enemy's counter-intelligence plants false news on your agents, and what they swallow stands on your map and in your odds until it is checked. The intelligence report grades every line." : 'False reports are off: every report of your agents is true, as before.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'prisonersrule' || part[0] === 'patrolsrule' || part[0] === 'papersrule') {
+    // (Release 2, spychecks.ts; Brian 22 December 2026 "go": Prisoners talk, Night patrols, Neutral newspapers) Each in any month.
+    const on = part[1] === 'on';
+    ok = part[0] === 'prisonersrule' ? setPrisonersRule(s, on) : part[0] === 'patrolsrule' ? setPatrolsRule(s, on) : setPapersRule(s, on);
+    // (The papers are read in the intelligence report, which is there only while false reports are on.)
+    const lone = on && part[0] !== 'prisonersrule' && !liesOn(s);
+    note = part[0] === 'prisonersrule'
+      ? (prisonersOn(s) ? 'Prisoners talk: after a battle you win, the prisoners name the enemy armies beside it. Real ones are confirmed and false reports are found out.' : 'Prisoners say nothing: a battle tells you only of the army it met, as before.')
+      : part[0] === 'patrolsrule'
+        ? (patrolsOn(s) ? `Night patrols are on: a corps beside an enemy army can send men across by night, and next month they tell what really stands there.${lone ? ' The intelligence report, where their results are shown, needs False reports switched on.' : ''}` : 'Night patrols are off: those out are called back, and no enemy is on his guard.')
+        : (papersOn(s) ? `Neutral newspapers are on: the Stockholm and Lisbon papers can be read in the intelligence report, for a little money each month.${lone ? ' They work only while False reports is switched on too.' : ''}` : 'Neutral newspapers are off: nobody reads them, nothing is paid, and their stories leave your map.');
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'dummyrule' || part[0] === 'armsrule' || part[0] === 'swaprule') {
     // (Release 2, spyops.ts; Brian 9 December 2026: yes to Dummy armies, Arm the resistance, Prisoner swaps) Each in any month.
     const on = part[1] === 'on';
@@ -9737,6 +9821,18 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     }
     ok = !!said;
     note = ok ? said : `No air group of yours can photograph ${s.regions[at] ? placeName(s.regions[at].name) : 'that province'} this month.`;
+  }
+  else if (part[0] === 'spyrep' && part[1] === 'patrol') {
+    // (Release 2, spychecks.ts: 'spyrep:patrol:<province>', a night patrol from the corps beside it.)
+    const at = Number(part[2]), why = whyNoPatrol(s, at), sent = why === null ? sendPatrol(s, at) : null;
+    ok = !!sent;
+    note = sent ? `${s.corps.find((c) => c.id === sent.corps)?.name ?? 'Your corps'} sends a patrol into ${placeName(s.regions[at].name)} tonight. It comes back as next month opens.` : why ?? 'No patrol can go there now.';
+  }
+  else if (part[0] === 'spyrep' && part[1] === 'paper') {
+    // (Release 2, spychecks.ts: 'spyrep:paper:<stockholm|lisbon>:<on|off>', a neutral country's papers read each month.)
+    const on = part[3] === 'on', why = on ? whyNoPaper(s, part[2]) : null;
+    ok = why === null && readPaper(s, part[2], on);
+    note = !ok ? why ?? 'Those papers cannot be read now.' : on ? `Your people read ${paperName(part[2]).replace(/^The/, 'the')} each month from now on.${pressOf(s).some((x) => x.paper === part[2] && x.turn === s.turn) ? " This month's stories are in the intelligence report and on your map." : ' This month they print nothing of enemy armies out of your sight.'}` : `Your people stop reading ${paperName(part[2]).replace(/^The/, 'the')}.`;
   }
   else if (action === 'spy:dummy') {
     // (Release 2, spyops.ts: a dummy army on the province, 'spy:dummy' with the province.)
@@ -10807,6 +10903,11 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, spyreport.ts: Brian's question of 9 December 2026 23:04Z and his pick of 10 December 13:00Z, "Ghosts on
   // map and in odds": reports can be false, switched in any month of a grand campaign.)
   liesrule: (s) => setLiesRule(s, true),
+  // (Release 2, spychecks.ts: Brian's "go" of 22 December 2026 02:54Z to three ways to check a spy report, each switched in
+  // any month of a grand campaign: prisoners talk, night patrols, neutral newspapers.)
+  prisonersrule: (s) => setPrisonersRule(s, true),
+  patrolsrule: (s) => setPatrolsRule(s, true),
+  papersrule: (s) => setPapersRule(s, true),
   // (Release 2, staffcards.ts: Brian's "do all 3" of 15 December 2026 13:54Z, the computer opponent plans like a general.
   // 'The staff prepares': computer staffs give four of the unit cards' orders for their own countries, switched in any month.)
   preparesrule: (s) => setStaffCards(s, true),

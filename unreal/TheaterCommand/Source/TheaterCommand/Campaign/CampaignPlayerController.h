@@ -253,6 +253,11 @@ struct FArmyTray
 	FString RailStrong, RailLine;
 	bool bLean = false; // the picked corps take no drafts
 	FText JoinButton; // "ASK 1 SLOVAK CORPS TO JOIN": allied corps beside the army that could march with it. Empty when there are none
+	// (Release 2, spychecks.ts 'Night patrols') On an enemy army looked at beside his front: SEND A PATROL, or PATROL OUT, dimmed with
+	// the reason as its tip where none can go. Empty elsewhere and with the switch off. PatrolRegion: the province it would go to.
+	FText PatrolButton, PatrolTip;
+	bool bPatrolCan = false;
+	int32 PatrolRegion = INDEX_NONE;
 	FText FoldButton, FoldTip; // (Version 64) two corps of the army are worn thin and could be folded into one. Empty when there are none
 	// (Brian, 18 November 2026: "troops should be able to garrison a city", and of an army beaten into its town, "im not
 	// able to attack them again".) The town's orders for the army in hand, as plain buttons on its own tray: until
