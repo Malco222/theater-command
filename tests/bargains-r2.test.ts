@@ -220,6 +220,21 @@ describe('the player\'s seat', () => {
     expect(h.until).toBe(g.turn + BARGAINS.term);
   });
 
+  it('the news names what he can click on the 3D map: the brass letter over the seller\'s capital', () => {
+    const g = playing('SWE', 3);
+    const h = heldOf(g, 'swe-ore')!;
+    const told = (): string => g.headlines.map((x) => x.text).filter((t) => /bidding for your|Nothing is sold until/.test(t)).join(' | ');
+    delete h.round;
+    h.until = g.turn - 1;
+    bargainsMonth(g);
+    expect(h.round).toBeDefined();
+    expect(told()).toMatch(/bidding for your Swedish iron ore\. Click the brass letter over Stockholm to choose a buyer/);
+    g.turn++;
+    bargainsMonth(g);
+    expect(told()).toMatch(/Nothing is sold until you choose a buyer, or nobody\. Click the brass letter over Stockholm\./);
+    expect(g.headlines.some((x) => /trade office/.test(x.text))).toBe(false);
+  });
+
   it('the bids stand while he waits, and one that can no longer be taken is refused when he chooses it', () => {
     const g = playing('SWE', 3);
     const h = heldOf(g, 'swe-ore')!;
