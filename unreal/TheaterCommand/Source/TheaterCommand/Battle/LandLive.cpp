@@ -118,8 +118,8 @@ namespace
 		// (Veterans hear it coming, release 2: Brian, 28 November 2026, "approve all of these"; the design director's ruling
 		// DD-0236, form 3: under a far gun's shell trained men are flat before it lands, new men a beat too late. The
 		// drill's, looks only, by the block's experience alone: the men lost already read it, and a battle ends the same
-		// with it on or off (tests/land-shellwise). A mortar bomb gives no notice, so it is not in it. Off until the Mac
-		// and Brian's eye pass it; -TheaterLandRuleShellwise turns it on for a run.)
+		// with it on or off (tests/land-shellwise). A mortar bomb gives no notice, so it is not in it. On by the ship
+		// list; Brian's pick, 22 December 2026.)
 		{ TEXT("shellwise"), TEXT("Veterans hear shells coming"), TEXT("Men near where a far gun's shell comes down throw themselves flat. Veterans hear it in time and are down before it lands; new men stay on their feet a moment too long. Looks only: veterans already lose fewer men, and now you can see why. Off: everybody ducks only once the shell has burst."), TEXT("TheaterLandNoShellwise"), false, TEXT("TheaterLandRuleShellwise") },
 		// (When the leader falls, release 2: Brian, 25 November 15:11Z, "do those 3 ideas": the squad hesitates a few
 		// seconds, then the next man takes charge. The drill's, looks only: the acting leader is marked in the drill and
