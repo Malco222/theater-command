@@ -4222,6 +4222,11 @@ TArray<FTownInfo> FCampaignSession::Towns()
 		Entry->TryGetStringField(TEXT("size"), Town.Size);
 		Entry->TryGetNumberField(TEXT("worth"), Town.Worth);
 		Entry->TryGetNumberField(TEXT("rank"), Town.Rank);
+		// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+		// (the rules' TownView has them already: towns.ts 'factories' and 'vp'; nothing else reads them)
+		Entry->TryGetNumberField(TEXT("factories"), Town.Factories);
+		Entry->TryGetNumberField(TEXT("vp"), Town.VictoryPoints);
+		// ---- (end release 2)
 	}
 	return Out;
 }

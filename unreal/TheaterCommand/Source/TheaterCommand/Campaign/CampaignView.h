@@ -2373,6 +2373,12 @@ struct FTownInfo
 	FString Size; // capital, city, town or village
 	int32 Worth = 0; // money a month to its own country
 	int32 Rank = 0; // 0 to 5
+	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+	// What the rules' list says of the province's factories and victory points as they are now (the map's own file has
+	// them as they were in 1939); -1 where the list did not say. Read by the standing tag alone.
+	int32 Factories = -1;
+	int32 VictoryPoints = -1;
+	// ---- (end release 2)
 };
 
 /** One building plot of a town: what stands on it, or nothing. */

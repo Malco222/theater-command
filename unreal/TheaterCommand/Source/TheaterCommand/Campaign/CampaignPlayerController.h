@@ -543,7 +543,35 @@ struct FTownPlate
 	bool bAgentSign = false;
 	bool bAgentFoe = false;
 	int32 Agent = INDEX_NONE;
+	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+	// The town's standing tag, hung from the left end of its name plate: the numeral 1 to 9 (0: no tag), whether it rose
+	// (1) or fell (-1) this month, the tag's metal for the town's size (0 iron for a village, 1 steel for a town, 2 brass
+	// for a city, 3 gilt for the capital), and a notch along its foot for each factory, the ones the player knows are out
+	// of use hollow. bStandingBare: the tag alone, from far off, where the town's name is not shown (Name empty).
+	int32 Standing = 0;
+	int32 StandingMove = 0;
+	int32 StandingMetal = 0;
+	int32 StandingFactories = 0;
+	int32 StandingHollow = 0;
+	bool bStandingBare = false;
+	// ---- (end release 2)
 };
+
+// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+/** One province's town as its standing tag reads it: what the rules said this month, and the standing now and at the last month's end. */
+struct FTownStandingRow
+{
+	bool bKnown = false; // the rules' list had the town
+	int32 Worth = 0; // what it pays its own country a month at its best
+	int32 VictoryPoints = 0;
+	int32 Factories = 0;
+	int32 Metal = 0; // 0 village, 1 town, 2 city, 3 capital
+	int32 Damage = 0; // percent wrecked, as far as the player knows (his towns and the ones his intelligence reaches)
+	int32 Hollow = 0; // factories out of use for that
+	int32 Now = 0; // 1 to 9; 0 unknown
+	int32 Last = 0; // at the end of last month; 0 where there was no last month in this war (just begun or read in)
+};
+// ---- (end release 2)
 
 /** (Release 2, the city at a glance; the art director's spec, section 3.) One line of the paper card over a town: a mark in words. */
 struct FHoverGlanceLine
@@ -1311,6 +1339,16 @@ public:
 	 * above it; the MONEY board sits low and wide along the foot too.
 	 */
 	static bool IsOnePanelStyle();
+	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+	/**
+	 * Each town's standing tag, under tc.Map.TownStanding (-TheaterTownStanding for a run; the release 2 ship list's row
+	 * "townstanding" sets it): a numeral 1 to 9 for what the town is worth (TownStanding.h) on a small metal tag hung from
+	 * the left end of its name plate, a notch for each factory, and the same in one line on the pointer's tip.
+	 */
+	static bool IsTownStandingStyle();
+	/** The tip's line for a town's standing: "Essen  ·  standing 8  ·  city  ·  pays 530 a month  ·  5 factories  ·  4 victory points"; empty where none is known. */
+	FString TownStandingLine(int32 RegionId) const;
+	// ---- (end release 2)
 	/** (Release 2, screen pieces) Options' "Screen size": 0 LARGE (as before), 1 MEDIUM (as it comes), 2 SMALL; and the frame's scale for it, 1, 0.8 or 2/3. */
 	static int32 GetScreenSize();
 	static void SetScreenSize(int32 Size);
@@ -2527,6 +2565,21 @@ private:
 	TArray<TPair<int32, FBox2D>> FieldBadges; // (the UI director's HUD read, 22 November: mend 1) the airfields' badges as last drawn, by province
 	TArray<TPair<int32, FBox2D>> AgentFlagBoxes; // (release 2, the flag over a spy) the agents' flags as last drawn, by agent
 	TArray<TPair<int32, FBox2D>> TownPlateBoxes; // (the UI director's read of run 7, 22 November: mend 3) the towns' plates as last drawn, by province
+	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+	/**
+	 * The towns' standings, by province id. The rules' list of towns is asked once a month (at the first picture of a
+	 * new month, never per frame), and the standings worked out again from it and the view's damage at each picture of
+	 * the war; the plates read them from here as they are gathered. NoteTownStanding is called by ShowWarRest; a war
+	 * begun or read in starts afresh (EnterCampaign), with no rise or fall shown in its first month.
+	 */
+	void NoteTownStanding(const FCampaignView& View);
+	void ForgetTownStanding();
+	/** The tag's fields of a town's plate, from its row; nothing where none is known. */
+	void PutTownStanding(FTownPlate& Plate) const;
+	TArray<FTownStandingRow> TownStandingRows;
+	int32 TownStandingTurn = -1; // the month the rules' list was last asked for, and for whom
+	FString TownStandingHuman;
+	// ---- (end release 2)
 	int32 StagedGate = INDEX_NONE;
 	int32 HoverGate = INDEX_NONE;
 	// (The code checker, 17 November.) The padlock under the pointer when the left button went down: the hover is blanked
