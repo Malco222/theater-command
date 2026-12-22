@@ -382,6 +382,69 @@ namespace
 			Fault("fallen trees not lying on the ground");
 		}
 	}
+
+	/** A tank driven at a dozen of the field's poles, each from another side: each goes down, and none of its wires ends
+	 * up in the air. */
+	void CheckPoles(const LandField::Ground& G, double Wide, double Deep, double Life)
+	{
+		int Driven = 0, Down = 0;
+		double High = 0.0;
+		for (int B = 0; B <= static_cast<int>(Base::Haycock); ++B)
+		{
+			const Base Kind = static_cast<Base>(B);
+			const LandField::BaseMesh& M = G.BaseOf(Kind);
+			const std::vector<LandField::Placed>& Them = G.Instances(Kind);
+			if (Them.empty() || LandTopple::MakeOf(Kind, M).Goes != LandTopple::How::Pole)
+			{
+				continue;
+			}
+			for (size_t N = 0; N < 12; ++N)
+			{
+				const size_t K = N * Them.size() / 12;
+				const LandField::Placed& P = Them[K];
+				Run R;
+				Begin(R, G, Life);
+				const LandTopple::Scene S = SceneOf(R, G);
+				const double Head = 0.55 * static_cast<double>(N), Sn = std::sin(Head), Cs = std::cos(Head);
+				for (int Q = 0; Q <= 60; ++Q)
+				{
+					LandTopple::Hull H;
+					H.Id = 1;
+					H.Heading = Head;
+					H.X = P.X + Sn * (0.25 * Q - 9.0);
+					H.Y = P.Y + Cs * (0.25 * Q - 9.0);
+					R.Down.Step(Q / 30.0, { H }, S);
+				}
+				++Driven;
+				for (const LandTopple::Fall& F : R.Down.Falls())
+				{
+					if (F.Kind != Kind || F.Index != K)
+					{
+						continue;
+					}
+					++Down;
+					const LandTopple::Pose Lies = LandTopple::PoseAt(F, 1000.0, Life);
+					for (size_t I = 0; I + 2 < M.Near.Positions.size(); I += 3)
+					{
+						double At[3];
+						Lies.Point(&M.Near.Positions[I], At);
+						if (At[0] > 0.0 && At[1] > 0.0 && At[0] < Wide && At[1] < Deep)
+						{
+							High = std::max(High, At[2] - S.Under(At[0], At[1]));
+						}
+					}
+				}
+			}
+		}
+		if (Driven > 0)
+		{
+			std::printf("  poles driven at: %d, down %d, no part of one left more than %.1f m up\n", Driven, Down, High);
+			if (Down < Driven || High > 6.0)
+			{
+				Fault("a pole driven at stands, or its wires hang in the air");
+			}
+		}
+	}
 }
 
 int main(int Argc, char** Argv)
@@ -438,6 +501,13 @@ int main(int Argc, char** Argv)
 		Blind.Tracks.clear();
 		Blind.Cuts.clear();
 		LandField::Field Words = LandSight::FieldOf(Blind);
+		// (LAND_TOPPLE_LOOK="jungle 5 145 6": the same battle on another country's ground, its place and month)
+		if (const char* Asked = std::getenv("LAND_TOPPLE_LOOK"))
+		{
+			std::istringstream In(Asked);
+			In >> Words.Look >> Words.Lat >> Words.Lon >> Words.Month;
+			Words.Trial = "climate,city,builtcells,rivers,rice,america,plain";
+		}
 		ReadKits(Content, Words);
 		const LandField::Ground G(Words);
 		std::printf("\n== %s: %s, %s\n", Name.c_str(), Rec.Title.c_str(), G.LookWord());
@@ -518,8 +588,20 @@ int main(int Argc, char** Argv)
 		std::printf("  knocked down: %d trees, %d poles, %d bushes (%d of them left leaning), %d fences and gates; %zu banks torn; of %zu things\n", Of[1], Of[2], Of[3], Leaning, Of[4],
 			Main.Down.Gaps().size(), Main.Down.Things());
 		std::printf("  the most in one frame: %d, of %d kinds; the sweep %.4f ms a frame, the worst %.2f ms; %d told down\n", Main.MostAFrame, Main.MostKinds, Main.Spent / Main.Frames, Main.WorstMs, Main.Thuds);
+		// (what the scene draws them with: a mesh of copies for each kind, a third of its shades, in each 160 m square)
+		std::set<std::pair<int, std::pair<int, int>>> Squares;
+		std::set<int> Meshes;
+		size_t Tris = 0;
+		for (const LandTopple::Fall& F : Main.Down.Falls())
+		{
+			Squares.insert({ static_cast<int>(F.Kind), { static_cast<int>(F.X / 160.0), static_cast<int>(F.Y / 160.0) } });
+			Meshes.insert(static_cast<int>(F.Kind));
+			Tris += G.BaseOf(F.Kind).Near.Tris() + G.BaseOf(F.Kind).Cards.Tris();
+		}
+		std::printf("  drawn by: %zu kinds over %zu kinds' squares of 160 m; all of them near, %zu triangles\n", Meshes.size(), Squares.size(), Tris);
 		const LandTopple::Scene S = SceneOf(Main, G);
 		CheckFalls(Main, G, S);
+		CheckPoles(G, Words.Width(), Words.Depth(), Life);
 		const DownSet Set = SetOf(Main);
 
 		// What a moving vehicle has under her once the battle is fought: nothing standing. And what no vehicle came near:
@@ -532,7 +614,7 @@ int main(int Argc, char** Argv)
 				for (int K = 0; K <= Steps; ++K)
 				{
 					const LandTopple::Hull& H = T.At[static_cast<size_t>(K)];
-					if (!T.On[static_cast<size_t>(K)] || H.Speed < 0.2 || std::hypot(H.X - Lx, H.Y - Ly) < 0.3)
+					if (!T.On[static_cast<size_t>(K)] || std::fabs(H.Speed) < 0.2 || std::hypot(H.X - Lx, H.Y - Ly) < 0.3)
 					{
 						continue;
 					}
@@ -584,12 +666,17 @@ int main(int Argc, char** Argv)
 					}
 					if (bMet && !bDown)
 					{
+						if (M.Goes == LandTopple::How::Tree)
+						{
+							std::printf("    %s still stands at %.1f %.1f, trunk %.2f m, its foot %.1f m from the nearest place\n", G.BaseOf(Kind).Name.c_str(), P.X, P.Y, M.Trunk * P.Scale, Nearest);
+						}
 						++Standing;
 						++Who[G.BaseOf(Kind).Name];
 						Trunks += M.Goes == LandTopple::How::Tree ? 1 : 0;
 					}
 					if (bDown && Nearest > 11.0)
 					{
+						std::printf("    %s down at %.1f %.1f, %.1f m from the nearest place\n", G.BaseOf(Kind).Name.c_str(), P.X, P.Y, Nearest);
 						++Wrong;
 					}
 				}
@@ -643,7 +730,7 @@ int main(int Argc, char** Argv)
 				for (int K = 1; K <= Steps; ++K)
 				{
 					const LandTopple::Hull& H = T.At[static_cast<size_t>(K)];
-					if (!T.On[static_cast<size_t>(K)] || H.Speed < 0.2 || T.bLight)
+					if (!T.On[static_cast<size_t>(K)] || std::fabs(H.Speed) < 0.2 || T.bLight)
 					{
 						continue;
 					}
