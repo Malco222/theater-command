@@ -164,7 +164,7 @@ export const reportedBy = (g: Game, x: Ghost): string => {
 };
 
 /** What a ghost found out turns out to have been: a plant on an agent, or a dummy army. */
-export const falseWord = (g: Game, x: Ghost): string => `a ${g.nations[x.nat].adj} ${x.dummy !== undefined ? 'dummy army' : 'plant'}`;
+export const falseWord = (g: Game, x: Ghost): string => `${/^[AEIOU]/.test(g.nations[x.nat].adj) ? 'an' : 'a'} ${g.nations[x.nat].adj} ${x.dummy !== undefined ? 'dummy army' : 'plant'}`;
 
 /** The grade the service gives a ghost: the same as a true line from the same source would get. */
 export function ghostGrade(g: Game, x: Ghost): Grade {

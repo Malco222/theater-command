@@ -225,8 +225,8 @@ function patrolsMonth(g: Game): void {
     } else {
       pay(c, PT.home);
       const t = tell(g, p.reg, 'patrol', `The patrol back from ${placeName(r.name)} says`, c.name);
-      // (A false report found out has its own line of news, foundOut: the patrol's says what it did find.)
-      say(t.real.length ? `The patrol ${c.name} sent ${into(r)} is back: ${force(t.real)} ${stand(t.real)} there${t.fakes.length ? ', and no more' : ''}.` : `The patrol ${c.name} sent ${into(r)} is back: the army there has gone.`, true);
+      // (A false report found out has its own line of news, foundOut: the patrol's does not say it again.)
+      say(t.real.length ? `The patrol ${c.name} sent ${into(r)} is back: ${t.fakes.length ? 'the false report is struck off, and your map shows what really stands there' : `${force(t.real)} ${stand(t.real)} there`}.` : `The patrol ${c.name} sent ${into(r)} is back: the army there has gone.`, true);
     }
   }
   const left = out.filter((x) => x.sent >= g.turn);
