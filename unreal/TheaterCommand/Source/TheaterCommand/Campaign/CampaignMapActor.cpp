@@ -2580,7 +2580,7 @@ FString ACampaignMapActor::SayGround(const FVector& World) const
 	const double Reach = 60.0;
 	const int32 I0 = FMath::Clamp(FMath::FloorToInt32((X - Reach - Shape.OriginX) / Shape.Cell), 0, Shape.NX - 1), I1 = FMath::Clamp(FMath::CeilToInt32((X + Reach - Shape.OriginX) / Shape.Cell), 0, Shape.NX - 1);
 	const int32 J0 = FMath::Clamp(FMath::FloorToInt32((Y - Reach - Shape.OriginY) / Shape.Cell), 0, Shape.NY - 1), J1 = FMath::Clamp(FMath::CeilToInt32((Y + Reach - Shape.OriginY) / Shape.Cell), 0, Shape.NY - 1);
-	double Land = 0.0, GroundR = 0.0, GroundG = 0.0, GroundB = 0.0, TintR = 0.0, TintG = 0.0, TintB = 0.0, Shade = 0.0, ShadeSquared = 0.0, Snow = 0.0;
+	double LandShare = 0.0, GroundR = 0.0, GroundG = 0.0, GroundB = 0.0, TintR = 0.0, TintG = 0.0, TintB = 0.0, Shade = 0.0, ShadeSquared = 0.0, Snow = 0.0;
 	for (int32 J = J0; J <= J1; ++J)
 	{
 		for (int32 I = I0; I <= I1; ++I)
@@ -2593,7 +2593,7 @@ FString ACampaignMapActor::SayGround(const FVector& World) const
 			const FColor& Bare = Painted.Ground[Idx];
 			const FColor& Stain = Painted.Tint[Idx];
 			const double Shaded = Painted.Relief[Idx].B;
-			Land += 1.0;
+			LandShare += 1.0;
 			GroundR += Bare.R;
 			GroundG += Bare.G;
 			GroundB += Bare.B;
@@ -2605,18 +2605,18 @@ FString ACampaignMapActor::SayGround(const FVector& World) const
 			Snow += SnowLying(Shape.PointAt(I, J), WinterHard, SouthWinterHard);
 		}
 	}
-	if (Land <= 0.0)
+	if (LandShare <= 0.0)
 	{
 		return TEXT("open sea");
 	}
-	const double Mean = Shade / Land;
+	const double Mean = Shade / LandShare;
 	const int32 Region = RegionAtWorld(World);
 	const bool bNamed = Data.Regions.IsValidIndex(Region);
 	const TCHAR* Seen = !bNamed ? TEXT("no province") : UnseenSet.Contains(Region) ? TEXT("UNSEEN, under the haze") : GlimpsedSet.Contains(Region) ? TEXT("glimpsed, under the haze") : TEXT("seen, no haze");
 	const TCHAR* Sheet = !bBeyond ? TEXT("Europe's own sheet") : Fine ? TEXT("a fine sheet beyond Europe") : TEXT("the world's coarse sheet");
 	return FString::Printf(TEXT("%s, %s, on %s; ground %.0f,%.0f,%.0f, stain %.0f,%.0f,%.0f, shading %.0f give or take %.1f, snow lying %.2f (over %.0f points of land)"),
-		bNamed ? *Data.Regions[Region].Name : TEXT("-"), Seen, Sheet, GroundR / Land, GroundG / Land, GroundB / Land, TintR / Land, TintG / Land, TintB / Land,
-		Mean, FMath::Sqrt(FMath::Max(ShadeSquared / Land - Mean * Mean, 0.0)), Snow / Land, Land);
+		bNamed ? *Data.Regions[Region].Name : TEXT("-"), Seen, Sheet, GroundR / LandShare, GroundG / LandShare, GroundB / LandShare, TintR / LandShare, TintG / LandShare, TintB / LandShare,
+		Mean, FMath::Sqrt(FMath::Max(ShadeSquared / LandShare - Mean * Mean, 0.0)), Snow / LandShare, LandShare);
 }
 
 FVector ACampaignMapActor::SurfacePoint(double X, double Y, double Lift) const
