@@ -10,7 +10,9 @@ KEY, LANG, NAME = "engb", "en-gb", "British"
 # Commonwealth voices suit Bomber Command's mixed crews) saying three sentences, raised to `up` Hz, its rise and fall
 # widened, quickened; ZipVoice copies that man and that manner (render.py). wps: his pace, words a second.
 def _zv(src, up, wps, spread=1.6):
-    return dict(tts="zipvoice", src=src, up=up, spread=spread, pace=1.15, wps=wps)
+    # Pocket TTS copies the keyed-up voice (render.py), whole and at its own pace, through a lightly driven set (Brian,
+    # 16 December: "the voices sound choppy and robitic"); wps was the ZipVoice recipe's pace and is not used by Pocket.
+    return dict(tts="pocket", src=src, up=up, spread=spread, pace=1.15, radio="light")
 
 
 VOICES = {
