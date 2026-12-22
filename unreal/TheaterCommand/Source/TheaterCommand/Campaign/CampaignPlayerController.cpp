@@ -3110,6 +3110,132 @@ void ACampaignPlayerController::OrderFromArsenalTimes(const FString& Key, int32 
 }
 // ---- (end release 2)
 
+// ---- (release 2, tc.UI.BuildDoor; Brian, 16 December 2026: "i still dont find an easy place to build units?")
+namespace
+{
+	// (Release 2; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks
+	// and planes?"; shown one BUILD door for troops, planes, ships and buildings in place of TROOPS and BUILD, he answered
+	// "yes to all".) One BUILD door on the top bar that opens THE HOME FRONT. -TheaterBuildDoor for a run; the ship list's
+	// row "builddoor" sets it. The rules name the board's room only when told so as they load (CampaignSession.cpp), so a
+	// change on OPTIONS counts from the next campaign begun or loaded: until then the door opens the arsenal.
+	TAutoConsoleVariable<int32> CVarBuildDoor(
+		TEXT("tc.UI.BuildDoor"), 0,
+		TEXT("1 shows one BUILD door on the top bar in place of TROOPS and BUILD: it and the key 1 open THE HOME FRONT, every town's buildings and every corps, wing and ship on one board, with the arsenal a link on its head (the arsenal where the rules give no board); 0 TROOPS and BUILD as before (as -TheaterBuildDoor). The board's room is named by the rules when a campaign's rules are loaded, so set it before the campaign is begun or loaded."));
+}
+
+bool ACampaignPlayerController::IsBuildDoorStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterBuildDoor"));
+	return bAsked || CVarBuildDoor.GetValueOnGameThread() != 0;
+}
+
+void ACampaignPlayerController::OpenBuildDoor()
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Session->GetView().Human.IsEmpty())
+	{
+		return; // (as every door: nobody playing, or the table busy)
+	}
+	// Never a dead end: where the rules give no board (the room not named, his country fallen, a campaign begun before the
+	// switch was set) or it comes back without its board, the arsenal opens instead, so there is always a way to build.
+	if (Session->GetView().PageIds.Contains(TEXT("home")))
+	{
+		OpenPage(TEXT("home"));
+		if (bPageOpen && Page.Home.bValid)
+		{
+			return;
+		}
+		UE_LOG(LogTheater, Warning, TEXT("Build door: the rules' room \"home\" came back without its board: the arsenal opens instead"));
+	}
+	else
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Build door: the rules offer no room \"home\" (tc.UI.BuildDoor set after the campaign was begun or loaded, or no capital to build in): the arsenal opens instead"));
+	}
+	OpenArsenal();
+	if (!bArsenalOpen)
+	{
+		Notify(TEXT("Nothing can be built or raised now."), 4.0);
+	}
+}
+
+void ACampaignPlayerController::ToggleBuildDoor()
+{
+	if (IsHomeFrontOpen())
+	{
+		ClosePage();
+	}
+	else if (bArsenalOpen)
+	{
+		CloseArsenal(); // (the arsenal the door fell back to, or reached from the board's head: the key 1 shuts it, as before)
+	}
+	else
+	{
+		OpenBuildDoor();
+	}
+}
+
+FCardFix ACampaignPlayerController::HomeRaiseFix(const FHomeRaise& Offer)
+{
+	// The board's RAISE list is the arsenal's own offers with no province in mind (the rules' homeBoard: arsenalOffers(s,
+	// -1), works left out), by the same keys ("corps:arm", "air:ftr", "ship:dd"). Whether money alone is in the way is the
+	// arsenal's to say: the board sends only its sentence.
+	bool bPoor = false;
+	if (Page.Home.bValid && Page.Home.bUp)
+	{
+		const FArsenalOffer* Same = CardWhyArsenal(INDEX_NONE).Offers.FindByPredicate([&Offer](const FArsenalOffer& Each) { return Each.Key == Offer.Key; });
+		bPoor = Same && Same->bPoor;
+	}
+	return CardFixFor(Offer.Key, INDEX_NONE, Offer.Why, bPoor, Offer.Cost, -1);
+}
+
+void ACampaignPlayerController::RaiseFromHomeTimes(const FString& Act, int32 Count)
+{
+	if (Count <= 1)
+	{
+		PressPage(Act);
+		return;
+	}
+	FCampaignSession* Session = GetSession();
+	if (!Session || !bPageOpen || !Page.Home.bValid || Act.IsEmpty())
+	{
+		return;
+	}
+	// The board's own order ("home:order:<key>", raised where the rules raise it) Count times, as one press each would give
+	// it; the first the rules refuse ends it. The board is read again once, at the end.
+	const FString Id = Page.Id;
+	TArray<FString> Notes;
+	FString Refused;
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		FString Note;
+		if (!Session->Act(Act, PageRegion(Id), Note))
+		{
+			Refused = Note;
+			break;
+		}
+		Notes.Add(Note);
+	}
+	CampaignSounds::Play(this, Notes.Num() > 0 ? TEXT("stamp") : TEXT("click"), 0.6f);
+	if (Notes.Num() > 0)
+	{
+		ShowWar(Session->GetView(), TArray<FCorpsMove>());
+		RefreshOrders();
+		Notify(Notes.Num() < Count
+			? FString::Printf(TEXT("Only %d of %d could be ordered. %s"), Notes.Num(), Count, Refused.IsEmpty() ? *Notes.Last() : *Refused)
+			: FString::Printf(TEXT("%d ordered, to form side by side. %s"), Notes.Num(), *Notes.Last()), 7.0);
+	}
+	else
+	{
+		Notify(Refused.IsEmpty() ? FString(TEXT("That cannot be ordered now.")) : Refused, 5.0);
+	}
+	const int32 Revision = Page.Revision + 1;
+	Page = Session->Page(Id, PageRegion(Id));
+	Page.Revision = Revision;
+	bPageOpen = Page.bValid;
+	LessonPageChanged();
+}
+// ---- (end release 2)
+
 int32 ACampaignPlayerController::GetScreenSize()
 {
 	if (GScreenSize < 0)
@@ -3471,7 +3597,9 @@ namespace
 bool ACampaignPlayerController::IsHomeFrontStyle()
 {
 	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterHomeFront"));
-	return bAsked || CVarHomeFront.GetValueOnGameThread() != 0;
+	// (release 2, tc.UI.BuildDoor: the one BUILD door opens this board, so the board is on with it; its own HOME FRONT door
+	// on the top bar stays away while the BUILD door stands in its place)
+	return bAsked || CVarHomeFront.GetValueOnGameThread() != 0 || IsBuildDoorStyle();
 }
 
 namespace
@@ -5935,7 +6063,16 @@ void ACampaignPlayerController::SpaceBar()
 }
 
 // The number keys open the screens of the top bar, and the same key puts one away again.
-void ACampaignPlayerController::OpenScreen1() { if (bArsenalOpen) { CloseArsenal(); } else { OpenArsenal(); } }
+void ACampaignPlayerController::OpenScreen1()
+{
+	// (release 2, tc.UI.BuildDoor: the key 1 is the BUILD door's)
+	if (IsBuildDoorStyle())
+	{
+		ToggleBuildDoor();
+		return;
+	}
+	if (bArsenalOpen) { CloseArsenal(); } else { OpenArsenal(); }
+}
 void ACampaignPlayerController::OpenScreen2() { if (bGeneralsOpen) { CloseGenerals(); } else { OpenGenerals(); } }
 void ACampaignPlayerController::OpenScreen3() { if (bResearchOpen) { CloseResearch(); } else { OpenResearch(); } }
 void ACampaignPlayerController::OpenScreen4() { if (bDiplomacyOpen) { CloseDiplomacy(); } else { OpenDiplomacy(); } }
@@ -7402,6 +7539,14 @@ void ACampaignPlayerController::AimLesson()
 					// LET MY STAFF's row while the staff has the desk, else on the first thing he can order, as the browser.)
 					OnScreen(Build && Build->bStaff ? TEXT("deskbar:build") : TEXT("order"));
 				}
+				// ---- (release 2, tc.UI.BuildDoor; Brian, 16 December 2026: "i still dont find an easy place to build units?")
+				// Through the BUILD door the board stands where the arsenal stood: the pointer is on its first RAISE that can be
+				// given (the board names it "order"), while the desk is his own.
+				else if (Id == TEXT("build") && IsBuildDoorStyle() && IsHomeFrontOpen() && !(Build && Build->bStaff))
+				{
+					OnScreen(TEXT("order"));
+				}
+				// ---- (end release 2)
 			}
 			else if (Id == TEXT("pickup") || Id == TEXT("city"))
 			{
