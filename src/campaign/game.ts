@@ -3836,7 +3836,8 @@ export function takenInWarThisMonth(g: Game, r: Region): boolean {
   return changedThisMonth(g, r) && r.prev != null && !!g.nations[r.prev] && !!g.nations[r.ctrl] && atWar(g, r.ctrl, r.prev);
 }
 
-export function capture(g: Game, r: Region, nat: string): void {
+/** (`rising`: its own people take it back with nobody of the old holder's near (takenheld.ts): no troops fall back over its bridges or tear up its railway.) */
+export function capture(g: Game, r: Region, nat: string, rising = false): void {
   const old = r.ctrl;
   if (old === nat) return;
   // (Read before this capture marks the month: a province taken in war already this month threw the track's dice, and
@@ -3876,7 +3877,7 @@ export function capture(g: Game, r: Region, nat: string): void {
     // way round.)
     const crossed = (far: Region): boolean =>
       (again && (atWar(g, old, far.ctrl) || atWar(g, prev!, far.ctrl))) || (takenInWarThisMonth(g, far) && (atWar(g, far.ctrl, old) || atWar(g, far.prev!, old)));
-    if (atWar(g, nat, old)) { bridgesOnCapture(g, r, nat, crossed); railOnCapture(g, r, nat, old, again); railOnScorch(g, r, nat, old, burnt); }
+    if (!rising && atWar(g, nat, old)) { bridgesOnCapture(g, r, nat, crossed); railOnCapture(g, r, nat, old, again); railOnScorch(g, r, nat, old, burnt); }
   }
   if (r.cap && r.owner === old) headline(g, 'fall', `${r.name} falls to ${g.nations[nat].adj} forces.`, old, r.id, { arm: 'land', won: nat, lost: old });
   // Overseas the prizes are the ports: whoever holds them feeds the army that fights there.

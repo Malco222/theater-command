@@ -123,7 +123,7 @@ describe('month by month', () => {
     expect(Object.keys(g.flags).filter((k) => k === `th:${tsinan.id}`)).toEqual([]);
     const said = g.headlines.slice(news).map((n) => n.text).filter((t) => /guerrillas/.test(t));
     expect(said).toHaveLength(1);
-    expect(said[0]).toMatch(/^Chinese guerrillas take back .*Tsinan.*: none of your troops had stood there or next door for 3 months\. The railways? there (is|are) blown\.$/);
+    expect(said[0]).toMatch(/^Chinese guerrillas take back .*Tsinan.*: none of your troops had stood there or next door for three months\. The railways? there (is|are) blown\.$/);
   });
   it('starts afresh once troops have been near', () => {
     const g = war(['Tsinan']), tsinan = at(g, 'Tsinan');

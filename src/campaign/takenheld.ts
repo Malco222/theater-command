@@ -19,6 +19,7 @@ import data from '../../data/campaign/takenheld.json';
 import type { Game, Region } from './types';
 import { allied, atWar, capture, headline } from './game';
 import { stationed } from './far';
+import { numberWord } from './navy';
 import { cutRail } from './rails';
 import { stopOf } from './history';
 import { FAR_FIRST, farOn } from './world';
@@ -79,13 +80,13 @@ export function takenMonth(g: Game): void {
     const from = r.ctrl;
     if (from === g.human || r.owner === g.human) { const k = `${from}>${r.owner}`; told.set(k, [...(told.get(k) ?? []), r]); }
     if (cutRail(g, r.id, 'saboteurs', r.owner)) cut.add(r.id);
-    capture(g, r, r.owner);
+    capture(g, r, r.owner, true);
   }
   for (const [k, rs] of told) {
     const [from, owner] = k.split('>'), top = [...rs].sort((a, b) => b.vp - a.vp || a.id - b.id);
     const blown = top.filter((r) => cut.has(r.id)), S = TAKEN.says;
     const rail = !blown.length ? '' : rs.length === 1 ? 'The railway there is blown.' : 'The railways there are blown.';
-    const text = fill(from === g.human ? S.back : S.yours, { Adj: g.nations[owner].adj, adj: g.nations[from].adj, places: placesOf(top), months: TAKEN.months, rail }).trim();
+    const text = fill(from === g.human ? S.back : S.yours, { Adj: g.nations[owner].adj, adj: g.nations[from].adj, places: placesOf(top), months: numberWord(TAKEN.months), rail }).trim();
     headline(g, 'battle', text, owner, top[0].id, { arm: 'land', won: owner, lost: from });
   }
 }
@@ -129,7 +130,7 @@ export function takenRow(g: Game): { reg: number; t: string; tip: string; tone: 
     t: n > 1 ? fill(S.many, { n }) : one.length <= 34 ? one : S.oneLong,
     tip: fill(soon ? S.now : S.later, { places: placesOf(first.map((x) => x.r)), them: first.length > 1 ? 'them' : 'it' })
       + (rest > 0 ? fill(S.rest, { n: rest, go: rest > 1 ? 'go' : 'goes' }) : '')
-      + (n > 1 ? fill(S.best, { place: v.best.r.name, n: v.best.n === n ? `all ${n}` : v.best.n }) : S.bestOne),
+      + (n > 1 ? fill(S.best, { place: v.best.r.name, n: v.best.n < n ? v.best.n : n === 2 ? 'both' : `all ${n}` }) : S.bestOne),
   };
 }
 
