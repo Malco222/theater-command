@@ -3037,7 +3037,10 @@ int main(int Argc, char** Argv)
 		// salted rust round 1d's hold left at or over the paint in red, every surface ship's paint as they were. (With the
 		// switches off every point is as at 55419eb6: (a).)
 		{
-			const uint64_t Round1d = 0x1a99b2748be4c15eull;
+			// (0x1a99b2748be4c15e, round 1d's own, until 22 December 2026: that day the hull plates that faced inward were turned
+			// round in 23 of the ships' files, so the paint falls on them by their new facings. The hash here is this same
+			// core's over the mended files, taken from the build that still gave round 1d's over the files as they were.)
+			const uint64_t Round1d = 0x33a61bf41cdfa484ull;
 			const size_t Round1dPoints = 1178269;
 			uint64_t Hash = 1469598103934665603ull;
 			size_t Kept = 0, Left = 0, LeftBodies = 0;

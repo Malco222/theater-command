@@ -672,11 +672,11 @@ int main(int Argc, char** Argv)
 				Has(Air, "SeaSplashRows::Columns(false, bTorpedoColumn)") && !Has(Air, "TheaterSeaSplashes") && !Has(Air, "TEXT(\"sea_torpedo\")"),
 			"AirBattle.cpp");
 		bool bRows = true;
-		for (const char* Asks : { "TEXT(\"-TheaterSeaSplashes=1\"), false,", "TEXT(\"-TheaterSeaTorpedoColumn=1\"), false," })
+		for (const char* Asks : { "TEXT(\"-TheaterSeaSplashes=1\"), true,", "TEXT(\"-TheaterSeaTorpedoColumn=1\"), true," })
 		{
 			bRows = bRows && Has(Ship, Asks);
 		}
-		Check("both on the release 2 list, held off", bRows, "Release2Ship.cpp");
+		Check("both on the release 2 list, on (the owner's yes of 22 December 2026)", bRows, "Release2Ship.cpp");
 	}
 
 	std::printf("The finer ships and their turrets (-TheaterSeaFineShips=, -TheaterSeaFineNear=, -TheaterSeaTurrets=)\n");
@@ -712,7 +712,7 @@ int main(int Argc, char** Argv)
 		Check("the stage lays, shows and forgets them only when it was told to; the air scene never tells it",
 			Has(Stage, "\tif (!Ship.Hull && FineShips.IsValid())\n\t{\n\t\tLayFine(Ship);") && Has(Stage, "\tif (FineShips.IsValid())\n\t{\n\t\tShowFine();\n\t}") && !Has(Air, "SetFineShips"),
 			"AirStage.cpp");
-		Check("both on the release 2 list, held off", Has(Ship, "TEXT(\"-TheaterSeaFineShips=1\"), false,") && Has(Ship, "TEXT(\"-TheaterSeaTurrets=1\"), false,"), "Release2Ship.cpp");
+		Check("both on the release 2 list, on (the owner's yes of 22 December 2026)", Has(Ship, "TEXT(\"-TheaterSeaFineShips=1\"), true,") && Has(Ship, "TEXT(\"-TheaterSeaTurrets=1\"), true,"), "Release2Ship.cpp");
 	}
 
 	std::printf("Words\n");
