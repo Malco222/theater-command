@@ -228,7 +228,7 @@ def work(A, kd, P, col, rgh, met, hgt, info, px, chord, BOX):
                 can = (h3(int(np.floor(fx)) + bay * 40, int(np.floor(g4)), 7) * 1.5 - 1.05) * np.sin(np.pi * u1) * np.sin(np.pi * v1)
                 edge = 0.10 * ss(6.2, 7.5, x) + 0.16 * (ss(0.05, 0.0, abs(x - 7.50)))
                 # walked on and handled: hatches, the wing root, round the windows and gun ports
-                edge += 0.26 * np.exp(-((x + 7.0) ** 2 / 0.3 + (z - 0.0) ** 2 / 0.3)) * (y > 0)
+                edge += 0.18 * np.exp(-((x + 6.71) ** 2 / 0.004 + (z + 0.05) ** 2 / 0.05)) * (y > 0)      # the crew door's handle side
                 edge += 0.16 * np.exp(-((x + 5.4) ** 2 / 0.6 + (z + 0.18) ** 2 / 0.02))
                 edge += 0.22 * np.exp(-((x - 5.0) ** 2 / 0.5 + (z + 0.95) ** 2 / 0.05))
                 edge += 0.14 * np.exp(-(z + 0.15) ** 2 / 0.06) * ss(-2.4, -1.4, x) * ss(3.6, 2.6, x)
