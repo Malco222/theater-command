@@ -7390,10 +7390,12 @@ namespace
 						return FMargin(24.0f, Date.bIsValid ? static_cast<float>(Date.Max.Y) + 12.0f : 276.0f, 0.0f, 0.0f);
 					}))
 					[
-						SNew(SBox).WidthOverride(360.0f)
+						SAssignNew(AdviserBox, SBox).WidthOverride(360.0f)
 						// (release 2, tc.UI.OnePanel, 22 December 2026: the MONEY board stands on the screen's foot now, where its
 						// top would lie across this box's last lines: one panel at a time, the chief steps aside while it is up)
-						.Visibility_Lambda([this]() { return AdviserShown() && !OnePanelLedgerUp() ? EVisibility::Visible : EVisibility::Collapsed; })
+						// (The Mac's pictures of 22 December 2026: a town's BUILD board, and THE HOME FRONT, lay across his last lines.
+						// He steps aside for any panel that would lie over his box, and comes back when it is put away.)
+						.Visibility_Lambda([this]() { return AdviserShown() && !OnePanelLedgerUp() && !AdviserCovered() ? EVisibility::Visible : EVisibility::Collapsed; })
 						[
 							SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(18.0f, 12.0f, 14.0f, 13.0f))
 							.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
@@ -7932,7 +7934,7 @@ namespace
 						// as a small card, in the panel's place until MORE is pressed. (Laid out with the panel: LayOutSmallCard.)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0.0f, 0.0f, 16.0f, 0.0f)
 						[
-							Piece(SNew(SBox).WidthOverride(SmallCardWide)
+							FootPiece(SNew(SBox).WidthOverride(SmallCardWide)
 							.Visibility_Lambda([this]() { return SmallCardUp() ? EVisibility::Visible : EVisibility::Collapsed; })
 							[
 								SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(16.0f, 12.0f, 16.0f, 14.0f))
@@ -7945,7 +7947,7 @@ namespace
 
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0.0f, 0.0f, 16.0f, 0.0f)
 						[
-							Piece(SAssignNew(EaseWidget[EasePanel][0], SBox).WidthOverride(390.0f) // (release 2, tc.UI.Ease: it fades and slides in)
+							FootPiece(SAssignNew(EaseWidget[EasePanel][0], SBox).WidthOverride(390.0f) // (release 2, tc.UI.Ease: it fades and slides in)
 							.Visibility_Lambda([this, Region]()
 							{
 								const FRegionPanelInfo* Info = Region();
@@ -8071,7 +8073,7 @@ namespace
 							// (release 2, 10 December 2026: opened beside the panel, it comes into sight in its place: see SteadyLayout.h)
 							SNew(SVeil)
 							[
-							Piece(SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(20.0f, 14.0f, 20.0f, 14.0f))
+							FootPiece(SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(20.0f, 14.0f, 20.0f, 14.0f))
 							.Visibility_Lambda([this, Region]()
 							{
 								const FRegionPanelInfo* Info = Region();
@@ -8095,7 +8097,7 @@ namespace
 						// back. Only the bar goes: the "?" in the corner stays put away while a town is open, as before.)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)
 						[
-							Piece(SNew(SBorder).BorderImage(&PanelBrush)
+							FootPiece(SNew(SBorder).BorderImage(&PanelBrush)
 							.Padding_Lambda([]() { return ACampaignPlayerController::IsTownCardStyle() ? FMargin(22.0f, 20.0f, 22.0f, 20.0f) : FMargin(16.0f, 11.0f, 14.0f, 13.0f); })
 							.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsTownBarShown() && (!GlanceTabShown() || ACampaignPlayerController::IsTownCardStyle()) ? EVisibility::Visible : EVisibility::Collapsed; })
 							.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); }) // the bar is not the map
@@ -11769,6 +11771,14 @@ namespace
 			return Widget;
 		}
 
+		/** (Release 2) And one of those along the screen's foot, which the chief of staff's box steps aside for where it reaches up to him (AdviserCovered). */
+		template <typename WidgetType>
+		TSharedRef<WidgetType> FootPiece(TSharedRef<WidgetType> Widget)
+		{
+			FootPieces.Add(Widget);
+			return Piece(Widget);
+		}
+
 		/** (Release 2) A room is open over the map, with news to tell: the news line is said over the room, at its foot. */
 		bool NoticeOverRoom() const
 		{
@@ -12220,6 +12230,54 @@ namespace
 			// tops of the heading's letters showing: the chief steps aside until the piece is put down.
 			const bool bAgentCard = Controller.IsValid() && Controller->HasAgentInHand() && Controller->GetAgentInHand();
 			return Controller.IsValid() && !bAgentCard && Controller->GetAdviser().bOn && Controller->IsMapShown() && (!ScreenFold.bFolded || ScreenFold.bChiefOpen);
+		}
+
+		/**
+		 * (Release 2; the Mac's pictures of 22 December 2026.) Whether another panel would lie across the chief's box where it
+		 * stands: a room or a question open in the middle of the screen, or one of the panels along the foot (the province's
+		 * card, a town's board, the town's bar, the army's tray) reaching up into it. It is reckoned from where the box would
+		 * stand and how tall it last was, not from whether it is shown, so that it cannot flicker. (Kept out of AdviserShown,
+		 * which folds the province's card for the tips: the card cannot hide the tips it is folded for.)
+		 */
+		bool AdviserCovered() const
+		{
+			if (!Controller.IsValid())
+			{
+				return false;
+			}
+			if (Controller->IsTableBusy() && !Controller->IsWatching())
+			{
+				return true;
+			}
+			if (AdviserBox.IsValid())
+			{
+				const double Now = static_cast<double>(AdviserBox->GetDesiredSize().Y);
+				if (Now > 1.0)
+				{
+					AdviserTall = Now; // (put away, a box may read as nothing: its last height is kept)
+				}
+			}
+			const FBox2D Date = InFrame(TopLeftPiece);
+			const double From = Date.bIsValid ? Date.Max.Y + 12.0 : 276.0; // (as his box is placed: 12 under the date card)
+			const FBox2D Box(FVector2D(24.0, From), FVector2D(24.0 + 360.0, From + AdviserTall + 6.0));
+			auto Lies = [this, &Box](const TWeakPtr<SWidget>& Kept)
+			{
+				const TSharedPtr<SWidget> Widget = Kept.Pin();
+				if (!Widget.IsValid() || !IsShownNow(Widget.ToSharedRef()))
+				{
+					return false;
+				}
+				const FBox2D There = InFrame(Kept);
+				return There.bIsValid && There.Intersect(Box);
+			};
+			for (const TWeakPtr<SWidget>& Each : FootPieces)
+			{
+				if (Lies(Each))
+				{
+					return true;
+				}
+			}
+			return Lies(TrayPiece);
 		}
 
 		/**
@@ -19129,14 +19187,19 @@ namespace
 			{
 				Kind[0] = FChar::ToUpper(Kind[0]);
 			}
-			FString Under = Town.Town == Town.Province ? Kind : Town.Province + TEXT("  \u00B7  ") + Town.Size;
-			if (!Town.bOwn)
-			{
-				Under += TEXT("  \u00B7  taken");
-			}
+			// (The Mac's pictures of 22 December 2026: "Rhineland, a dot, city, a dot, pays" broke before its figure, and the
+			// lone "218" under it was cut at the list's foot. The dots stand closer, and where the line is still wider than its
+			// column, 214, what it pays goes whole to a line of its own. A twentieth is kept to spare: see PaintWide.)
+			FString Under = Town.Town == Town.Province ? Kind : Town.Province + TEXT(" \u00B7 ") + Town.Size;
+			FString Gives = Town.bOwn ? FString() : FString(TEXT("taken"));
 			if (Town.Pays > 0)
 			{
-				Under += TEXT("  \u00B7  pays ") + Cash(Town.Pays);
+				Gives += (Gives.IsEmpty() ? TEXT("pays ") : TEXT(" \u00B7 pays ")) + Cash(Town.Pays);
+			}
+			if (!Gives.IsEmpty())
+			{
+				const FString Along = Under + TEXT(" \u00B7 ") + Gives;
+				Under = PaintWide(Along, Typed(9.5f)) <= 203.0 ? Along : Under + TEXT("\n") + Gives;
 			}
 
 			TSharedRef<SHorizontalBox> Plots = SNew(SHorizontalBox);
@@ -23589,7 +23652,9 @@ namespace
 									SNew(SButton).ButtonStyle(Option.bOn ? &EndMonthStyle : &PlainButton).ContentPadding(FMargin(6.0f, 8.0f)).IsFocusable(false).HAlign(HAlign_Center)
 									.OnClicked_Lambda([this, Id]() { if (Controller.IsValid()) { Controller->PressOption(Id); } return FReply::Handled(); })
 									[
-										SNew(STextBlock).Text(Option.State).Font(Font(TEXT("Bold"), 11, 160)).ColorAndOpacity(Option.bOn ? BrightBrass : Muted)
+										// (The Mac's pictures of 22 December 2026: CAN BE BROUGHT DOWN was cut at the button's edge. Words wider than
+										// the button, 138 less its padding, fold to a second line, and the button grows to hold them.)
+										SNew(STextBlock).Text(Option.State).Font(Font(TEXT("Bold"), 11, 160)).ColorAndOpacity(Option.bOn ? BrightBrass : Muted).Justification(ETextJustify::Center).WrapTextAt(126.0f)
 									]
 								]
 							]
@@ -26032,6 +26097,9 @@ namespace
 		int32 TownHeroRegion = INDEX_NONE; // the town it was last laid out for
 		int32 ShownProvince = -1;
 		TSharedPtr<SVerticalBox> AdviserSteps;
+		TSharedPtr<SBox> AdviserBox; // (release 2) the chief's box, and how tall it last stood: see AdviserCovered
+		mutable double AdviserTall = 200.0;
+		TArray<TWeakPtr<SWidget>> FootPieces; // (release 2) the panels along the screen's foot that can reach up to it
 		int32 ShownAdviser = -1;
 		TSharedPtr<SHorizontalBox> WatchStrip;
 		TWeakPtr<SWidget> TopDoorsPiece; // (release 2) the doors, the guide and the menu, and the end of the month: the date strip keeps clear of them
