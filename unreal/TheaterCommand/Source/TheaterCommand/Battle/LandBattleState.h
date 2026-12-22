@@ -21,6 +21,7 @@
 #include "Battle/LandSight.h"
 #include "Battle/LandSound.h"
 #include "Battle/LandTeamGun.h"
+#include "Battle/LandTopple.h"
 #include "Battle/LandWalkPan.h"
 #include "Battle/LandWeather.h"
 #include "Battle/Fates.h"
@@ -67,6 +68,11 @@ struct FLandBattleState
 	LandHulk::Yard OldWrecks;
 	/** A live battle's guard over them (ALandBattle::GuardOldWrecks): how far each track has been read (Yard::Reached). */
 	std::vector<size_t> OldWreckSeen;
+	/** What the vehicles have knocked down (release 2, LandTopple; ALandBattle::KnockDown): not begun where it is off; and
+	 * this frame's hulls and thuds, kept so they are not made again each frame. */
+	LandTopple::Field Topple;
+	std::vector<LandTopple::Hull> ToppleHulls;
+	std::vector<LandTopple::Thud> ToppleThuds;
 	/** The ground drawn, cut over the dug holes' bowls (a tile's near ground split into parts once dug in). */
 	LandCrater::Dug Dug;
 	std::unique_ptr<LandMen::Crowd> Men;

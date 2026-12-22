@@ -306,6 +306,39 @@ private:
 	/** Each cut's stage (the recording's order): 0 the hedge whole, 1 she is pushing into it (from T0), 2 torn (T1). */
 	TArray<uint8> CutStage;
 	int32 CutsTorn = 0;
+	/** What a vehicle drives through knocked down (release 2; Brian, 22 December: "when a tank or vechicle goes through a
+	 * hedge row or tree knock it down"; LandBattleTopple.cpp, the core LandTopple; "-TheaterLandTrial=knockdown"): read
+	 * once in Open. Off: none of what follows is filled or asked. */
+	bool bKnockDown = false;
+	/** Where each of the field's things stands drawn, by its kind and its place in Ground::Instances: the copies it is in
+	 * (an index into ToppleStanding, -1: none) and its place there. Filled by LayThings. */
+	struct FToppleSlot
+	{
+		int32 Look = -1, Slot = -1;
+	};
+	TArray<TArray<FToppleSlot>> ToppleSlots;
+	TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> ToppleStanding;
+	/** The knocked-down ones' own few copies: the same mesh and paint as they stood in, still in the wind, by their look
+	 * and their square of the field (so each is drawn, or left out, at its own distance); and the trees' torn plates of
+	 * roots and earth. */
+	UPROPERTY()
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> FelledCopies;
+	TMap<uint64, int32> FelledBySquare;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> RootPlates;
+	/** A fall being drawn: which (LandTopple::Field::Falls), its copies and place, its plate's place (-1: none). */
+	struct FFelled
+	{
+		int32 Fall = -1, Copies = -1, Slot = -1, Plate = -1;
+	};
+	TArray<FFelled> FelledMoving;
+	/** The falls whose standing copy is not away yet, in the order struck; how many falls have been taken up. */
+	TArray<int32> FelledWaiting;
+	int32 FelledSeen = 0;
+	/** For the log: banks the vehicles tore (counted in CutsTorn too), things down by how they went, the most copies
+	 * touched and the longest it took in a frame, and when it was last told. */
+	int32 BanksKnocked = 0, FelledTrees = 0, FelledBushes = 0, FelledFences = 0, FelledTold = 0;
+	double FelledMsMost = 0.0, FelledToldAt = 0.0;
 	/** Scorched ground round the burning vehicles (release 2, "-TheaterLandTrial=scorch", off until the art director and
 	 * the Mac pass it): read once in Open, laid in MakeCraters (LandCrater::Field::AddScorch). */
 	bool bScorch = false;
@@ -1079,6 +1112,20 @@ private:
 	 * bank, at T1 the bank torn through (LandCrater's breach, sent by MakeCraters with the holes) and its shrubs thrown
 	 * down the way she drove. */
 	void MakeBreaches();
+	/** A bank torn through at (X, Y), its line along Yaw, the gap Half either way and Foot to the bank's edge, driven
+	 * through to its left (Through 1) or right (-1): the breach laid (bOver: over an older one too), the bodies on it
+	 * laid again, the grass cleared, the earth thrown out ahead. False: nothing torn. MakeBreaches's and KnockDown's. */
+	bool TearBank(double X, double Y, double Yaw, double Half, double Foot, int32 Through, bool bOver);
+	/** The ground as it is now: the field's, a hole's rim or a gap's floor where one is torn. */
+	double TornGroundZ(double X, double Y) const;
+	/** Before the field's things are laid (LayThings): what stood of the battle before this cleared away; and one thing's
+	 * place in the copies it is drawn in. */
+	void BeginKnockDown();
+	void NoteStanding(int32 Kind, int32 Index, UInstancedStaticMeshComponent* Copies, int32 Slot);
+	/** This frame's vehicles through the hedges, the trees and the banks: what they meet knocked down (LandTopple). */
+	void KnockDown();
+	/** A fall's standing copy put away and its own copy set up, falling from now. */
+	void RaiseFelled(int32 Which);
 	/** This frame's shells, bombs and grenades into the ground: their holes, kept the whole battle. */
 	void MakeCraters();
 	/** The field telephones' wires laid on the ground and their telephones (none where the recording has no wires). */

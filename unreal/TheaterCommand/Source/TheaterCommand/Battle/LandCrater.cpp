@@ -1833,7 +1833,57 @@ namespace LandCrater
 		H.Through = B.Through < 0 ? -1 : 1;
 		H.In = In;
 		std::vector<double> CutLine;
-		LayBreach(B, SoilOf(Ground == "earth" && !Earth.empty() ? Earth : Ground), Own, Height, Rise, Into, Under, Lit, CutLine, H);
+		const Soil Paint = SoilOf(Ground == "earth" && !Earth.empty() ? Earth : Ground);
+		// (laid over older gaps: the older breaches near enough to matter, their floor the ground there, in its earth's
+		// colour, with no bank left to rise from it)
+		std::vector<int> Older;
+		if (B.bOver)
+		{
+			for (const int K : Breaches)
+			{
+				const Hole& Old = Holes[static_cast<size_t>(K)];
+				if (std::hypot(Old.X - B.X, Old.Y - B.Y) < Old.Out + B.Half + 8.0)
+				{
+					Older.push_back(K);
+				}
+			}
+		}
+		if (Older.empty())
+		{
+			LayBreach(B, Paint, Own, Height, Rise, Into, Under, Lit, CutLine, H);
+		}
+		else
+		{
+			const auto Gone = [this, &Older](double X, double Y, double& OutZ)
+			{
+				for (auto It = Older.rbegin(); It != Older.rend(); ++It)
+				{
+					const Hole& Old = Holes[static_cast<size_t>(*It)];
+					if (Inside(Old.Cut, X, Y) && OnBreach(Old, X, Y, OutZ))
+					{
+						return true;
+					}
+				}
+				return false;
+			};
+			const HeightFn HeightNow = [this, &Gone](double X, double Y)
+			{
+				double Z = 0.0;
+				return Gone(X, Y, Z) ? Z : Height(X, Y);
+			};
+			const RiseFn RiseNow = [&Rise, &Gone](double X, double Y)
+			{
+				double Z = 0.0;
+				return Gone(X, Y, Z) ? 0.0 : Rise(X, Y);
+			};
+			const Rgb8 Bare = Mixed(Paint.Hollow, Paint.Wall, 0.45);
+			const ColourFn UnderNow = [this, &Gone, Bare, &Paint](double X, double Y)
+			{
+				double Z = 0.0;
+				return Gone(X, Y, Z) ? Bare : Under ? Under(X, Y) : Paint.Edge;
+			};
+			LayBreach(B, Paint, Own, HeightNow, RiseNow, Into, UnderNow, Lit, CutLine, H);
+		}
 		if (CutLine.empty() || H.NU < 2)
 		{
 			return false;
