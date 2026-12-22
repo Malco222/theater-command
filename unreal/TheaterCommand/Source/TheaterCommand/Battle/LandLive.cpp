@@ -308,6 +308,11 @@ namespace
 		//   run's calls from two minutes out to the rally, hits and dead engines, a friend going down and her chutes
 		//   counted; a fighter flight's calls in the fight. Full within 60 m, nothing past 250 m (mix.json air.radio).
 		{ TEXT("flyCrewRadio"), TEXT("Crew radio chatter"), TEXT("In the battle in the air, the aircraft you are close to, the one you clicked or ride, is heard on its crew's intercom and radio, one man at a time: gunners calling fighters by the clock, the bomb run from two minutes out to bombs away and the turn for home, hits and dead engines, a bomber of the box going down and her chutes counted, and a fighter flight's calls in the fight. Off: no crew is heard, as before."), TEXT("TheaterAirNoCrewRadio"), false, TEXT("TheaterAirCrewRadio") },
+		// (Release 2, 22 December 2026: Brian, with a wartime photograph of a B-17 letting go a stick of ten finned bombs,
+		// "make the bombs look realistic". Looks only: Battle/AirBombs.h's shapes, read once as a battle opens
+		// (AAirBattle's AirRowsRead); its key begins "fly" so it is never sent to the land rules. Off here; Release2Ship.cpp
+		// ships it on; -TheaterAirBombLook on for a run, -TheaterAirNoBombLook off.)
+		{ TEXT("flyBombLook"), TEXT("Bombs as the real ones were"), TEXT("In the battle in the air, every bomb and torpedo is the real one its aircraft carried, to its true size and in its own paint: the American olive drab bomb with its box fins and yellow bands, the British dark green one with its drum tail, the German, Japanese, Soviet and Italian ones, and each navy's torpedo. Each leaves level as the aircraft flies, rocks a little as the air takes its fins, steadies, and noses over as it falls. Off: every bomb a plain grey bar."), TEXT("TheaterAirNoBombLook"), false, TEXT("TheaterAirBombLook") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the

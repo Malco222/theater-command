@@ -273,6 +273,7 @@ namespace TheaterFx
 		uint8_t Glow = 0; // (a tracer's streak: 1 its body, 2 its pale core; by day both widen and the core whitens, to hold on a pale sky)
 		bool bHug = false; // rides the ground as it moves (skirts)
 		bool bKeep = false; // (an oil fire's column: never left out when the screen is full, the near ones going first)
+		double OwnBeyond = 0.0; // (a ship's flak burst, air_flak.<kind>.beyond_m: drawn out to this far from the eye where that is past the draw range, so the barrage over a fleet is seen from the run in; 0: the draw range)
 		double SunSide = 0.0; // (an oil column: its sunward side lifted toward LitCol, its far side kept dark, wherever the eye is)
 		double AxisWindage = 0.0; // (and the column's own axis: from Centre, carried by the wind at this share, so a puff knows which side of it it is)
 		int OilId = -1; // (a puff of an oil fire's column: the fire's id, so the column's width at its height is found each frame)

@@ -266,6 +266,11 @@ struct FAirBattleState
 	int B17SheenOn = -1;
 	int MustangMetalOn = -1;
 	int SkyFillOn = -1;
+	// ---- The bombs and torpedoes as the real ones were (22 December 2026; Brian, with a wartime photograph of a B-17
+	// letting go her stick: "make the bombs look realistic"; AIR-SCENE.md item 103, Battle/AirBombs.h). The row
+	// "flyBombLook" read once as the battle opens (AirRowsRead): -1 not yet read, 0 off (every bomb the plain grey rod,
+	// to the byte), 1 on. Looks only: nothing the rules count reads it. ----
+	int BombLookOn = -1;
 	// ---- The camera (11 December 2026, Brian's items 13, 14, 15 and 25 after his play of a 3D air battle; the camera
 	// helper, AirBattleCamera.cpp). Each row of the Battle rules card read once as the battle opens
 	// (AAirBattle::CameraRowsRead); off, nothing here is set and the scene is as it was. ----

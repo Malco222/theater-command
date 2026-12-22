@@ -7258,6 +7258,7 @@ namespace TheaterFx
 			Name = "heavy"; // (a kind the recipe does not know bursts as heavy)
 		}
 		const std::string P = "air_flak." + Name + ".";
+		const size_t Mine = Bits.size(); // (this burst's pieces, from here on)
 		Dice D(++Seeds * 86028121ull ^ PlaceKey(At));
 		const double Half = std::max(0.5, 0.5 * Num(P + "long_m", 22.0)); // (floored: a zero length would divide by nothing below)
 		const double AcrossK = Num(P + "across_m", 16.0) / std::max(2.0 * Half, 1e-3);
@@ -7415,6 +7416,14 @@ namespace TheaterFx
 		L.Strength = Num(P + "lamp", 0.35);
 		L.Radius = Num(P + "lamp_reach_m", 60.0);
 		Flashes.push_back(L);
+		// (a kind with a reach of its own, beyond_m: its smoke and its flash drawn out to that, past the draw range. A
+		// ship's bursts: the barrage over a fleet is seen from the run in at ten kilometres, where the draw range's four
+		// left the sky over it empty. None given: the draw range, as before)
+		const double OwnFar = SafeNum(Num(P + "beyond_m", 0.0), 0.0, 1.0e5, 0.0);
+		if (OwnFar > 0.0)
+		{
+			for (size_t I = Mine; I < Bits.size(); ++I) Bits[I].OwnBeyond = OwnFar;
+		}
 	}
 
 	const Battle::TrailRow& Battle::TrailRowOf(const std::string& Kind)
@@ -15809,7 +15818,7 @@ namespace TheaterFx
 			PaleUp(B, P, Eye, Col, Floor, LitOwn, A);
 		}
 		const double Dist = (P - Eye.Eye).Length();
-		if (Dist > (B.FarRep >= 2 ? FarBeyond : (B.bKeep ? KeepBeyond : Beyond)))
+		if (Dist > (B.FarRep >= 2 ? FarBeyond : (B.bKeep ? KeepBeyond : std::max(Beyond, B.OwnBeyond))))
 		{
 			return 0;
 		}
@@ -17179,7 +17188,7 @@ namespace TheaterFx
 				continue;
 			}
 			const Vec At = Where(B, Now - B.Born);
-			if ((At - Eye.Eye).Length() > (B.FarRep >= 2 ? FarBeyond : (B.bKeep ? KeepBeyond : Beyond)) || (B.FarRep != 0 && !(FarShare(B, Eye.Eye) > 0.0)))
+			if ((At - Eye.Eye).Length() > (B.FarRep >= 2 ? FarBeyond : (B.bKeep ? KeepBeyond : std::max(Beyond, B.OwnBeyond))) || (B.FarRep != 0 && !(FarShare(B, Eye.Eye) > 0.0)))
 			{
 				// (what LayBit will not lay for distance never takes a place: counted first, a far light held a slot it
 				// never filled, and the barrage in front of the eye was cut for it. The pre-check, 05:33Z)
