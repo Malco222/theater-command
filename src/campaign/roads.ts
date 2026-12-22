@@ -47,9 +47,11 @@
 
 import data from '../../data/campaign/roads.json';
 import type { Game } from './types';
-import { allied, atWar, bloc, collapseScore, declareWar, headline } from './game';
+import { allied, atWar, bloc, collapseScore, datedRows, declareWar, headline } from './game';
+import { liftHook, rowHooks } from './musterhooks';
 import { leash, stopOf } from './history';
 import { PACIFIC, freezeAt, readyRules, type ReadyRules } from './pacific';
+import { drawMen, menLeft, returnMen } from './manpower';
 import { oilMonths } from './resources';
 import { rousedAt, rousedOn } from './roused';
 import { shoreOf } from './world';
@@ -74,6 +76,8 @@ export interface Road {
   declare: string[]; oil: boolean;
   base: number; character: Record<string, number>; reads: Partial<Record<Term, number>>;
   second?: Second; fronts?: FrontChanges;
+  /** The muster: the press at which a staff that favours this road begins to prepare (roads.json 'muster'). */
+  gather?: number;
   /** Shores of the strike south this road's plan never lands on, at war with their holder or not (the road west passes the Philippines by). */
   off?: string[];
   /** The road west: how much harder the staff presses its fronts while this road is its plan. */
@@ -85,6 +89,11 @@ interface Rules {
   terms: { oil: { long: number; short: number }; orphans: string[]; china: { full: number }; patience: { unread: number } };
   busy: { war: number; fought: number; home: number; away: number; months: number };
   go: { base: number; oil: number; open: number; wait: number; nerve: Record<string, number>; pressed: number; pressedChance: number; raid: number };
+  muster: {
+    eager: { low: number; high: number }; nerve: Record<string, number>; fade: number; patience: number;
+    pace: number; pp: number; oil: number; men: { begin: number; floor: number }; china: { slow: number; stop: number };
+    lift: { month: number; pp: number; keep: number; oil: number }; standing: string[]; also: string[];
+  };
   roads: Road[];
   says: { on: string; off: string; nowhere: string; why: Partial<Record<Term, string>>; second: Record<string, string>; met: Record<string, string> } & Record<string, unknown>;
 }
@@ -279,21 +288,28 @@ export function roadsMonth(g: Game, nat: string): boolean {
   const { R, op } = X;
   const done = g.flags[`st:done:${nat}:${op.id}`];
   if (done !== undefined || g.flags[R.flag] !== undefined) {
+    // (The muster: the blow struck, the rest of the plan's rows are called on the same terms.)
+    musterMonth(g, nat, op, null, true);
     // (A strike that fell before the switch was put on took no road: it stays the war it is.)
     if ((done ?? 0) > 0 && roadTaken(g)) { secondMonth(g, nat, R, op); raidOwed(g, nat, R, op); }
     return true;
   }
   const W = roadsWeighed(g, nat);
-  if (!W || !W.roads.length) return true;
+  // (No road left to weigh: one of the two great enemies is at war with Japan by its own act. The muster reads that as its cause.)
+  if (!W || !W.roads.length) { musterMonth(g, nat, op, null, [ROADS.america, ROADS.britain].some((id) => atWar(g, nat, id))); return true; }
   const G = ROADS.go, { terms, pressed, roads } = W;
+  // The muster: the staff prepares by cause, and gathers the plan's landing forces and its shipping while it does.
+  musterMonth(g, nat, op, W, false);
   // The gathering: by cause, as readiness.ts gathers. While a road that flies the strike has its army on its quays,
   // the striking fleet lies at the anchorage the strike is flown from.
   if (roads.some((x) => (x.as.strikes ?? []).some((s) => s.fleet === R.gather.fleet) && armyOnQuays(g, nat, x.as))) gatherFleet(g, nat, R);
   const best = (list: Weighed[]): Weighed | null => list.reduce<Weighed | null>((a, b) => (a && a.want >= b.want ? a : b), null);
   const favoured = best(roads.filter((x) => x.want > 0));
-  if (roads.some((x) => x.test.ready) && g.flags[READY] === undefined) g.flags[READY] = g.turn;
+  // (A road is ready for its blow only once its own landing forces are called and the shipping is whole: `mustered`.)
+  const ready = (x: Weighed): boolean => x.test.ready && mustered(g, nat, op, x);
+  if (roads.some(ready) && g.flags[READY] === undefined) g.flags[READY] = g.turn;
   // (Pressed for oil, a staff whose favourite is not ready takes the best ready road that brings oil.)
-  const pick = favoured?.test.ready ? favoured : pressed ? best(roads.filter((x) => x.want > 0 && x.road.oil && x.test.ready)) : null;
+  const pick = favoured && ready(favoured) ? favoured : pressed ? best(roads.filter((x) => x.want > 0 && x.road.oil && ready(x))) : null;
   let chance = 0, struck = false;
   if (pick) {
     const waited = g.turn - (g.flags[READY] ?? g.turn);
@@ -312,11 +328,232 @@ export function roadsMonth(g: Game, nat: string): boolean {
   }
   roadsWatch.tell?.({
     nat, turn: g.turn, terms, pressed,
-    roads: roads.map((x) => ({ id: x.road.id, want: x.want, open: x.open, ready: x.test.ready, forces: x.test.forces, asked: x.test.asked, fleet: x.test.fleet })),
+    roads: roads.map((x) => ({ id: x.road.id, want: x.want, open: x.open, ready: ready(x), forces: x.test.forces, asked: x.test.asked, fleet: x.test.fleet })),
     favoured: favoured?.road.id ?? null, pick: pick?.road.id ?? null, chance, struck,
   });
   return true;
 }
+
+// ---- The muster: the plan's landing forces and its shipping, gathered by cause ---------------------------------
+//
+// (22 December 2026; roads.json 'muster'.) Until now a road could not be ready before November 1941: the forces the
+// strike south lands with were dated rows (far-world.json, the 25th Army at Hainan and the rest), and Japan's sea lift
+// rose from 4 to 11 on 1 October 1941 (pacific.ts liftMonth). Where this rule reads neither is the calendar's:
+//   PREPARING. Each month the staff reads its PRESS: what the map adds to its favoured road, times its nerve, times an
+//     eagerness drawn once a war. At the road's own 'gather', or pressed for oil, or with one of the two great enemies
+//     at war with it already, and with men in reserve and China not going against it, it begins to prepare.
+//   THE ROWS. While it prepares it calls the plan's rows, the favoured road's own landing forces first, so many
+//     divisions' worth a month. A row called forms the month after as its dated row always formed (game.ts
+//     expeditions, through `rowHooks`): its 'from' corps taken where they stand, and what it is worth beyond them
+//     paid from the reserve of men, with production for its equipment. A row never called never comes by its date; a
+//     row formed early is sent, and its date finds nothing to do. A landing row whose quay is not Japan's gathers on
+//     the first of the plan's quays that is.
+//   THE SHIPS. The record's added sea lift is gathered so many sailings a month, each paid for, and each held ship
+//     costs production while no blow has fallen.
+//   STANDING DOWN. Press under 'fade' of the road's 'gather' for 'patience' months: the ships go back to trade.
+// What it keeps is flags: muster:at (the month it began), muster:road, muster:why, muster:fade, muster:lift (ships
+// gathered), muster:china (the most Chinese ground held), muster:r:<row> (the month a row was called), muster:p:<row>
+// (the quay it was sent to gather on), muster:m:<row> (the men paid for it), muster:told, muster:stood.
+
+const M_AT = 'muster:at', M_ROAD = 'muster:road', M_WHY = 'muster:why', M_FADE = 'muster:fade', M_LIFT = 'muster:lift', M_CHINA = 'muster:china', M_TOLD = 'muster:told', M_STOOD = 'muster:stood';
+const mRow = (i: number): string => `muster:r:${i}`, mPlace = (i: number): string => `muster:p:${i}`, mMen = (i: number): string => `muster:m:${i}`;
+
+/** For the measuring harness and the tests: told what the muster did each month it read. Nothing in the game listens. */
+export const musterWatch: { tell: ((e: { nat: string; turn: number; state: 'idle' | 'begins' | 'prepares' | 'stands down' | 'after'; why: string | null; road: string | null; press: number; bar: number; china: number; lift: number; called: string[]; left: string[]; men: number; pp: number }) => void) | null } = { tell: null };
+
+/** True while Japan's staff is preparing a plan of war (the muster). */
+export const preparing = (g: Game): boolean => g.flags[M_AT] !== undefined;
+
+const rowSets = new Map<Op, { all: number[]; names: Map<string, number> }>();
+/** The plan's rows the muster gathers: the dated rows of Japan's that the strike south names for its landings and fronts (and 'also'), but those raised for a war, those that stay as garrisons, and the China army's own ('standing'). */
+function musterRows(g: Game, nat: string, op: Op): number[] {
+  let S = rowSets.get(op);
+  if (!S) {
+    const U = ROADS.muster, names = new Set<string>(U.also);
+    for (const L of op.landings ?? []) { names.add(L.corps); for (const w of L.with ?? []) names.add(w); }
+    for (const f of op.fronts ?? []) {
+      for (const nm of f.rows ?? []) names.add(nm);
+      for (const L of f.land ?? []) { names.add(L.corps); for (const w of L.with ?? []) names.add(w); }
+    }
+    const all: number[] = [], seen = new Map<string, number>();
+    datedRows().forEach((row, i) => {
+      const o = row[6] ?? {};
+      if (row[1] !== nat || !names.has(row[2]) || U.standing.includes(row[2]) || o.war || o.stay || seen.has(row[2])) return;
+      seen.set(row[2], i);
+      all.push(i);
+    });
+    rowSets.set(op, S = { all, names: seen });
+  }
+  const stop = stopOf(g);
+  return S.all.filter((i) => { const st = datedRows()[i][6]?.stops as number[] | undefined; return !st || st.includes(stop); });
+}
+
+/**
+ * The muster as it stands, for the tests, the measuring harness and a screen to come: each row the staff gathers, the
+ * month it was called (null: not yet), and whether it has formed ('sent' 1) or been struck (2). Empty where the rule
+ * does not read. It changes nothing.
+ */
+export function musterList(g: Game): { i: number; name: string; due: number; called: number | null; sent: number }[] {
+  const nat = PACIFIC?.power;
+  const X = nat && reads(g, nat) ? choice(g, nat) : null;
+  if (!X) return [];
+  const all = datedRows();
+  return musterRows(g, nat!, X.op).map((i) => ({ i, name: all[i][2] as string, due: all[i][0] as number, called: g.flags[mRow(i)] ?? null, sent: g.flags[`sent:${i}`] ?? 0 }));
+}
+
+/** What a row is worth in divisions, as its words lay it. */
+const rowWorth = (row: any[]): number => row[4] * (row[6]?.str ?? (typeof row[6]?.est === 'number' ? row[6].est : 1));
+
+/** The record's sea lift still to gather for `nat`: what its dated steps would add that no step has added yet (pacific.json 'lift'.'own'). */
+function liftOwed(g: Game, nat: string): number {
+  const rows = PACIFIC?.lift?.own?.[nat] ?? [];
+  let n = 0;
+  for (let i = 1; i < rows.length; i++) if (g.flags[`lift:own:${nat}:${i}`] === undefined) n += rows[i][1] - rows[i - 1][1];
+  return n;
+}
+
+/** The share of the Chinese ground Japan holds against the most it has held since it began to prepare (kept only while it prepares, `keep`). */
+function chinaHeld(g: Game, nat: string, keep: boolean): number {
+  const C = PACIFIC!.china;
+  let now = 0;
+  for (const r of g.regions) if (r.owner === C && r.ctrl === nat) now++;
+  const most = Math.max(g.flags[M_CHINA] ?? 0, now);
+  if (keep && most !== g.flags[M_CHINA]) g.flags[M_CHINA] = most;
+  return most > 0 ? now / most : 1;
+}
+
+/** True where a road's own blow is mustered: the shipping whole, and each of its landing forces called (or formed, or struck). */
+function mustered(g: Game, nat: string, op: Op, x: Weighed): boolean {
+  if (liftOwed(g, nat) > 0) return false;
+  const rows = musterRows(g, nat, op), all = datedRows();
+  const own = new Set<string>();
+  for (const L of x.as.landings ?? []) { own.add(L.corps); for (const w of L.with ?? []) own.add(w); }
+  return rows.every((i) => !own.has(all[i][2]) || g.flags[`sent:${i}`] || g.flags[mRow(i)] !== undefined);
+}
+
+/**
+ * The muster's month (from `roadsMonth`): the press, the beginning or the standing down, and while the staff prepares
+ * (or once its blow has fallen, `war`) the month's calls and ships. `W` null where no road is weighed any more.
+ */
+function musterMonth(g: Game, nat: string, op: Op, W: { terms: Terms; pressed: boolean; roads: Weighed[] } | null, war: boolean): void {
+  const U = ROADS.muster, n = g.nations[nat], all = datedRows();
+  const rows = musterRows(g, nat, op);
+  const china = chinaHeld(g, nat, war || preparing(g));
+  // (Men paid for a row that was struck before it formed go back to the reserve.)
+  for (const i of rows) if (g.flags[`sent:${i}`] === 2 && g.flags[mMen(i)] !== undefined) { returnMen(g, nat, (g.flags[mMen(i)] - 1) / 1000); delete g.flags[mMen(i)]; }
+  const favoured = W ? W.roads.filter((x) => x.want > 0).reduce<Weighed | null>((a, b) => (a && a.want >= b.want ? a : b), null) : null;
+  const eager = U.eager.low + (U.eager.high - U.eager.low) * monthly(g, nat, 'road', 'muster', 'eager');
+  const press = favoured ? favoured.open * (U.nerve[characterOf(g, nat)] ?? 1) * eager : 0;
+  const bar = favoured?.road.gather ?? Infinity;
+  let state: 'idle' | 'begins' | 'prepares' | 'stands down' | 'after' = war ? 'after' : 'idle', why: string | null = null;
+  if (!war) {
+    if (g.flags[M_AT] === undefined) {
+      const cause = W && (W.pressed || W.terms.oil >= U.oil) ? 'oil' : press >= bar ? favoured!.top ?? 'press' : null;
+      if (cause && menLeft(g, nat) >= U.men.begin && china >= U.china.stop) {
+        g.flags[M_AT] = g.turn;
+        if (favoured) g.flags[M_ROAD] = favoured.k + 1;
+        g.flags[M_WHY] = TERMS.indexOf(cause as Term) + 1;
+        delete g.flags[M_FADE];
+        state = 'begins'; why = cause;
+      }
+    } else if (!(W && (W.pressed || W.terms.oil >= U.oil)) && press < bar * U.fade) {
+      const faded = (g.flags[M_FADE] ?? 0) + 1;
+      if (faded >= U.patience) {
+        // Standing down: the ships go back to trade, and their steps on the record are the muster's to gather again.
+        const got = g.flags[M_LIFT] ?? 0;
+        if (got > 0) {
+          n.sealift = Math.max(0, n.sealift - got);
+          const steps = PACIFIC?.lift?.own?.[nat] ?? [];
+          for (let i = 1; i < steps.length; i++) if (g.flags[`lift:own:${nat}:${i}`] !== undefined && g.flags[`muster:step:${i}`] !== undefined) { delete g.flags[`lift:own:${nat}:${i}`]; delete g.flags[`muster:step:${i}`]; }
+          if (g.flags[M_TOLD] !== undefined) { headline(g, 'event', ROADS.says.stood as string, nat); delete g.flags[M_TOLD]; }
+        }
+        delete g.flags[M_LIFT]; delete g.flags[M_CHINA]; delete g.flags[M_AT]; delete g.flags[M_ROAD]; delete g.flags[M_WHY]; delete g.flags[M_FADE]; delete g.flags[READY];
+        g.flags[M_STOOD] = g.turn;
+        state = 'stands down';
+      } else { g.flags[M_FADE] = faded; state = 'prepares'; }
+    } else { delete g.flags[M_FADE]; state = 'prepares'; }
+  }
+  const called: string[] = [];
+  const active = war || state === 'begins' || state === 'prepares';
+  // (The blow struck, what is left of the plan is called at half pace at the least: the war is on.)
+  const pace = china >= U.china.slow ? 1 : china >= U.china.stop || war ? 0.5 : 0;
+  if (active && pace > 0) {
+    // The rows: the favoured road's own landing forces first, then the plan's other landing forces, then the rest.
+    const first = new Set<string>(), landing = new Set<string>();
+    for (const L of favoured?.as.landings ?? []) { first.add(L.corps); for (const w of L.with ?? []) first.add(w); }
+    for (const L of op.landings ?? []) landing.add(L.corps);
+    const rank = (i: number): number => (first.has(all[i][2]) ? 0 : landing.has(all[i][2]) ? 1 : 2);
+    const open = rows.filter((i) => !g.flags[`sent:${i}`] && g.flags[mRow(i)] === undefined).sort((a, b) => rank(a) - rank(b) || a - b);
+    let budget = U.pace * pace;
+    for (const i of open) {
+      const row = all[i], o = row[6] ?? {};
+      // (A regiment only lent to the campaign whose time is up never comes, as by its date.)
+      if (o.until && g.turn >= o.until) continue;
+      let place: string | undefined;
+      const at = g.byName[row[5]];
+      if (!at || !allied(g, nat, at.ctrl)) {
+        // (A landing force whose own quay is not Japan's gathers on the first of the plan's quays that is; any other row waits for its ground.)
+        // (Of those, the one fewest of the plan's rows are posted to: an island's room is soon full.)
+        const posted = (nm: string): number => rows.filter((j) => all[j][5] === nm).length;
+        place = landing.has(row[2]) ? (op.quays ?? []).filter((nm) => g.byName[nm]?.ctrl === nat).sort((a, b) => posted(a) - posted(b))[0] : undefined;
+        if (!place) continue;
+      }
+      const worth = rowWorth(row);
+      if (called.length && worth > budget + 1e-9) break;
+      const from = Array.isArray(o.from) ? g.corps.filter((c) => c.nat === nat && !c.dead && (o.from as string[]).includes(c.name)).reduce((sum, c) => sum + c.divs * c.str, 0) : 0;
+      const men = Math.max(0, worth - from), pp = worth * U.pp;
+      if (menLeft(g, nat) - men < U.men.floor || n.pp < pp) break;
+      drawMen(g, nat, men);
+      n.pp -= pp;
+      g.flags[mRow(i)] = g.turn;
+      if (men > 0) g.flags[mMen(i)] = 1 + Math.round(men * 1000);
+      if (place) g.flags[mPlace(i)] = g.byName[place].id + 1;
+      budget -= worth;
+      called.push(row[2]);
+    }
+    // The ships.
+    const owed = liftOwed(g, nat);
+    let got = g.flags[M_LIFT] ?? 0;
+    if (owed > got) {
+      const months = oilMonths(g, nat);
+      if (!Number.isFinite(months) || months >= U.lift.oil || freezeAt(g) <= 0) {
+        for (let k = 0; k < Math.ceil(U.lift.month * pace) && got < owed && n.pp >= U.lift.pp; k++) { n.pp -= U.lift.pp; n.sealift += 1; got++; }
+        g.flags[M_LIFT] = got;
+        if (got > 0 && g.flags[M_TOLD] === undefined) { g.flags[M_TOLD] = g.turn; headline(g, 'event', ROADS.says.muster as string, nat); }
+      }
+      // (Whole: the record's steps are taken, and the date adds nothing after.)
+      if (got >= owed) {
+        const steps = PACIFIC?.lift?.own?.[nat] ?? [];
+        for (let i = 1; i < steps.length; i++) if (g.flags[`lift:own:${nat}:${i}`] === undefined) { g.flags[`lift:own:${nat}:${i}`] = g.turn; g.flags[`muster:step:${i}`] = g.turn; }
+      }
+    }
+  }
+  // (Held ships carry no trade: each costs production while no blow has fallen.)
+  if (!war && preparing(g)) n.pp = Math.max(0, n.pp - U.lift.keep * (g.flags[M_LIFT] ?? 0));
+  if (musterWatch.tell && (state !== 'after' || called.length)) {
+    const left = rows.filter((i) => !g.flags[`sent:${i}`] && g.flags[mRow(i)] === undefined).map((i) => all[i][2] as string);
+    musterWatch.tell({ nat, turn: g.turn, state, why, road: favoured?.road.id ?? null, press, bar, china, lift: n.sealift, called, left, men: menLeft(g, nat), pp: n.pp });
+  }
+}
+
+rowHooks.when = (g, nat, i, row) => {
+  if (!PACIFIC || nat !== PACIFIC.power || row[1] !== nat || !reads(g, nat)) return null;
+  const X = choice(g, nat);
+  if (!X || !musterRows(g, nat, X.op).includes(i)) return null;
+  const at = g.flags[mRow(i)];
+  if (at === undefined) return { hold: true };
+  const p = g.flags[mPlace(i)];
+  return { at, place: p ? g.regions[p - 1]?.name : undefined };
+};
+liftHook.own = (g, nat, _i, add) => {
+  if (!PACIFIC || nat !== PACIFIC.power) return undefined;
+  if (reads(g, nat) && choice(g, nat)) return false;
+  // (Part gathered before the rule stopped reading: the date brings the rest.)
+  const got = g.flags[M_LIFT];
+  if (!got) return undefined;
+  delete g.flags[M_LIFT];
+  return Math.max(0, add - got);
+};
 
 /**
  * The second blow: the enemies the road left out, struck when their forces stand ready and a cause has come: oil,

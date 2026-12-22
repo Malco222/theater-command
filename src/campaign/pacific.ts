@@ -75,6 +75,7 @@ import { FAR_STAGE } from './stage';
 import { MEN_PER_DIV, type Game, type Nation, type Region } from './types';
 import { addCorps, allied, atWar, bloc, declareWar, headline, joinedSide, newsName, removeCorps, sameSide, setWar, theName } from './game';
 import { drawMen } from './manpower';
+import { liftHook } from './musterhooks';
 import { numbersUnderFlag } from './armies';
 import { FAR_FIRST, WORLD, WORLD_FIRST, WORLD_MAP, farOn, shoreOf, standWithAllies } from './world';
 import { station, stationBars, stationed, stationShut, unstation, whyStationBars } from './far';
@@ -369,11 +370,17 @@ export function liftMonth(g: Game): void {
     for (let i = 1; i < rows.length; i++) {
       const key = `lift:own:${nat}:${i}`;
       if (g.turn < rows[i][0] || g.flags[key] !== undefined) continue;
-      n.sealift = Math.max(0, n.sealift + rows[i][1] - rows[i - 1][1]);
+      // (Japan's war plans, the muster, roads.ts: where that rule reads, the shipping is gathered by the staff as it
+      // prepares, not on the date: `liftHook` answers false and the date adds nothing; a number where part was
+      // gathered before the rule stopped reading, the rest then comes by the date. Undefined everywhere else.)
+      const add = rows[i][1] - rows[i - 1][1], hooked = liftHook.own?.(g, nat, i, add);
+      if (hooked === false) continue;
+      n.sealift = Math.max(0, n.sealift + (hooked ?? add));
       g.flags[key] = g.turn;
     }
   }
 }
+
 /**
  * True for a country whose sea lift is the record's own count (`liftMonth`): its landing craft are in that count
  * already, so a technology adds no shipping to it (rider b630: Japan's Daihatsu craft and the Shinshu Maru were in
