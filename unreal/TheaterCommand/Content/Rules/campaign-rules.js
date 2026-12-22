@@ -134710,7 +134710,7 @@ ${next.text}` : ""}` : next ? next.also : "";
             lines2.push(guard.line);
             if (guard.order) lines2.push(`${guard.order.head}: ${guard.order.text} · ${inHand(guard.order.cost).toLocaleString("en-US")} · ${guard.order.months} month${guard.order.months === 1 ? "" : "s"}${guard.order.why ? `. ${guard.order.why}` : ""}`);
           }
-          if (rail2.ruined > 0) lines2.push(`${rail2.ruined} of its ${rail2.factories} factories lie in ruins from bombing.`);
+          if (rail2.ruined > 0) lines2.push(`${rail2.factories === 1 ? "Its one factory lies" : `${rail2.ruined} of its ${rail2.factories} factories ${rail2.ruined === 1 ? "lies" : "lie"}`} in ruins from bombing.`);
         }
         return lines2;
       })()
