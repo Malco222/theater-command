@@ -60,11 +60,12 @@ export const TANK_CARD = {
    *     are too few to carry the ground, and few good ones standing are hard to shift. At most this, in the odds' logarithm.
    *   stall: an attack whose guns hardly get through runs out of day before the defence breaks, whatever comes back at it:
    *     its odds are never better than this times what its blows weigh.
-   *   meet: where infantry share the fight, tanks still meet tanks for more than their share of it (each goes for the
-   *     other): the two sides' shares of armour, multiplied, to this power (1 would be an even mixing; fitted to 1,100
-   *     fights of tanks and infantry on both sides).
+   *   meet: where infantry share the fight, tanks meet tanks only as far as the side with the fewer of them allows, and for
+   *     less again, since many of their shells go at the men: a side half tanks fights at 27 in a hundred of what the
+   *     tanks would make of it alone, not 50 (fitted to 2,300 fights of tanks and infantry in seven shapes of army; the
+   *     card's even point is the field's within 6 in a hundred there, 13 at the worst).
    */
-  range: 160, side: 0.23, power: 0.45, apart: 0.15, stall: 1.7, meet: 0.78,
+  range: 160, side: 0.23, power: 0.45, apart: 0.15, stall: 1.7, meet: 1.68,
 };
 
 /** One corps, or a battle group's lent division, as it weighs on the field: its nation, its arm and its weight. */
@@ -102,7 +103,7 @@ export interface TankTerm {
 /**
  * How good each side's tanks are against the other's, on the odds: null where either side has none, or the sheet does not
  * know them. The two sides' weights as the ticket lays them ('guard': the town guard's, in the defence's). Tanks only
- * meet tanks in the share of the fight that is armour against armour: with infantry on both sides it tells for less.
+ * meet tanks in part of a fight that infantry share: with infantry on either side it tells for less.
  */
 export function tankTerm(g: Game, att: Weighed[], def: Weighed[], guard = 0): TankTerm | null {
   const A = total(att), D = total(def) + guard;
@@ -114,12 +115,14 @@ export function tankTerm(g: Game, att: Weighed[], def: Weighed[], guard = 0): Ta
   if (!(A > 0) || !(D > 0)) return null;
   const a = mix(att, A), d = mix(def, D);
   if (!a.length || !d.length) return null;
-  const sum = (xs: { share: number }[]): number => xs.reduce((p, x) => p + x.share, 0), both = sum(a) * sum(d), more = Math.pow(both, TANK_CARD.meet - 1);
+  const sum = (xs: { share: number }[]): number => xs.reduce((p, x) => p + x.share, 0), sa = sum(a), sd = sum(d), few = Math.min(1, sa, sd);
+  // (How much of the fight is tank against tank, shared among the nations' tanks by what each brings.)
+  const meet = few / (1 + TANK_CARD.meet * (1 - few)) / (sa * sd);
   let up = 1, back = 1;
   for (const x of a) for (const y of d) {
     const to = blowWeight(x.tank, y.tank.model, g.turn), fro = blowWeight(y.tank, x.tank.model, g.turn);
     if (to === null || fro === null) continue;
-    up += more * x.share * y.share * (to - 1); back += more * x.share * y.share * (fro - 1);
+    up += meet * x.share * y.share * (to - 1); back += meet * x.share * y.share * (fro - 1);
   }
   const L = Math.log(up / back), T = Math.min(Math.exp(TANK_CARD.power * L - (TANK_CARD.apart * L * L) / (1 + L * L)), TANK_CARD.stall * up);
   const most = <X extends { share: number }>(xs: X[]): X => xs.reduce((p, x) => (x.share > p.share ? x : p));
