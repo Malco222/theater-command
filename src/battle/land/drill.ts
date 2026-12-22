@@ -231,7 +231,8 @@ export interface Man {
    * Stretcher bearers (release 2; LandBattle.bearers): the battle time he fell wounded, not killed (wd), lying for the
    * bearers or, a light case (light), for his dressing; the time a light case is back in the line (back); the carry that
    * took him to his block's aid post (cy: [from, to, by1, by2], by1 the front bearer, each bearer as k x 1000 + j) and
-   * the time he reached it (gone). A bearer (br), and the carry he is on now (job): off his block's drill while on it.
+   * the time he reached it (gone). A bearer (br), and the carry he is on now (job): off his block's drill while on it. Up
+   * again with his block gone on (behind): he runs back to it, the ring round it not taking him till he is inside (ring).
    */
   wd?: number;
   light?: true;
@@ -240,6 +241,7 @@ export interface Man {
   gone?: number;
   br?: true;
   job?: Carry;
+  behind?: true;
   /**
    * Infantry with tanks (release 2, LandBattle.escort): the friendly tank he advances behind (her block's id x 1000 + her
    * k), and the battle time he last stepped out of a vehicle's way (Drill.clearOfVehicles).
@@ -297,7 +299,7 @@ const NO_MAN_YET: Blank<Man> = {
   lv: undefined, lvGo: undefined, lvV: undefined, lvDir: undefined, lvA: undefined, lvP: undefined, lvOut: undefined, lvHk: undefined,
   road: undefined, roadF: undefined, fired: undefined, burst: undefined, marks: undefined, el: undefined, rapid: undefined, call: undefined,
   short: undefined, callAt: undefined, due: undefined, coax: undefined, cmdDown: undefined, shutAt: undefined, shutTo: undefined, wd: undefined,
-  light: undefined, back: undefined, cy: undefined, gone: undefined, br: undefined, job: undefined, esc: undefined, dodged: undefined,
+  light: undefined, back: undefined, cy: undefined, gone: undefined, br: undefined, job: undefined, behind: undefined, esc: undefined, dodged: undefined,
   lagTo: undefined, riseAt: undefined, sentry: undefined, lay: undefined, cj: undefined, feed: undefined, hand: undefined, dn: undefined,
   dk: undefined, doom: undefined, doomAt: undefined, low: undefined, lowAt: undefined,
 };
@@ -560,6 +562,11 @@ const gauss = (a: number, b: number): number => Math.sqrt(-2 * Math.log(Math.max
  * second (the battle runs faster than life), so a man must outpace that to catch up; the 3D game caps its run clip's rate.
  */
 const CATCH_UP = 7.5;
+/**
+ * Battle seconds a light case up again is passed over for the next to fall while another man can be (thinBy): he gets up
+ * where the last round found him, the man nearest the enemy, and would be shot down again as he rose, every time.
+ */
+const UP_AGAIN = 20;
 /** The rules' killed share of the fallen (LAND.bearers.killed) at its mean over the table: one rate for every army (Drill.fallen). */
 const KILLED_MEAN = ((): number => { const v = Object.values(LAND.bearers.killed); return v.reduce((a, x) => a + x, 0) / Math.max(1, v.length); })();
 /** The planes' key among a block's strikers this step (Drill.hitNow): no block on the field. */
@@ -2624,7 +2631,7 @@ export class Drill {
       let best = 0, score = Infinity;
       pool.forEach((m, i) => {
         const p = burst ?? from;
-        const sc = (gapTo(m, p) * (2 - (DR.rounds.cover[m.cover] ?? 1))) / (blast ? this.exposed(m) : 1) + (burst ? 6 : foes.length ? 15 : 40) * roll(this.seed, u.id, m.n, sq.lost, 81);
+        const sc = (gapTo(m, p) * (2 - (DR.rounds.cover[m.cover] ?? 1))) / (blast ? this.exposed(m) : 1) + (burst ? 6 : foes.length ? 15 : 40) * roll(this.seed, u.id, m.n, sq.lost, 81) + (m.back !== undefined && b.t - m.back < UP_AGAIN ? 1e6 : 0);
         if (sc < score) { score = sc; best = i; }
       });
       const m = pool[best];
@@ -2689,7 +2696,7 @@ export class Drill {
     const walk = L.at > 0 ? L.at / (foot * L.out) + L.at / (foot * L.back) : 0;
     while (n > 0 && sq.dressing.length && sq.dressing[0].wd! + walk + L.dress <= t + 1e-9) {
       const m = sq.dressing.shift()!;
-      m.light = undefined; m.fell = undefined; m.back = t;
+      m.light = undefined; m.fell = undefined; m.back = t; m.behind = true;
       m.pose = 'wait'; m.v = 0; m.spot = [m.x, m.y]; m.slotAt = [m.x, m.y]; m.until = t + 1;
       // His section's key man fallen meanwhile, he joins the nearest section still on its feet (as regroup).
       if (!this.memo(sq).keyOf.has(m.sec ?? m.k)) {
@@ -6452,7 +6459,8 @@ export class Drill {
   /** The ring round the block's box: the routing block's (its men scatter wider), so when it rallies they come in on their feet. */
   private ring(sq: Squad, m: Man, extra: number): void {
     const u = sq.u, mrg = 70 + extra, R = Math.hypot(u.w / 2 + mrg, u.d / 2 + mrg), cx = m.x - u.x, cy = m.y - u.y, r = Math.hypot(cx, cy);
-    if (r <= R) return;
+    if (r <= R) { m.behind = undefined; return; }
+    if (m.behind) return; // (he lay while they went on: back on his own feet, never thrown)
     const x = u.x + (cx * R) / r, y = u.y + (cy * R) / r;
     // (a vehicle is never carried over the river, GROUND-6: she comes round by her bridge, unless she is far behind)
     if (this.wet && VEHICLE.has(m.role) && r < R + DR.ways.ringRiver && !this.clearLeg(m.x, m.y, x, y, 0)) return;

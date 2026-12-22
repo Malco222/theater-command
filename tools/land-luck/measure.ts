@@ -15,7 +15,8 @@
 //   fit <trace.jsonl> [...]                   the numbers of realluck.json worked out afresh from the traces
 //
 // An arm is comma-separated words: luck | noluck (the switch), sight | nosight (line of sight), pierce | nopierce (only
-// anti-tank weapons take a tank). Every run is resumable.
+// anti-tank weapons take a tank), bearers | nobearers (the stretcher bearers); the last two are as the ship list has them
+// where not said. Every run is resumable.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { latLonOf } from '../../src/battle/air/sky';
@@ -173,13 +174,14 @@ function attacksNow(g: Game, key: string): Item[] {
 export const BANDS: [number, number][] = [[0.44, 0.8], [0.8, 1.2], [1.2, 1.7], [1.7, 2.5], [2.5, 4], [4, 99]];
 const bandOf = (o: number): number => BANDS.findIndex(([a, b]) => o >= a && o < b);
 
-interface Arm { luck: boolean; sight: boolean; pierce: boolean }
+interface Arm { luck: boolean; sight: boolean; pierce?: boolean; bearers?: boolean }
 function armOf(words: string): Arm {
-  const a: Arm = { luck: false, sight: false, pierce: false };
+  const a: Arm = { luck: false, sight: false };
   for (const w of words.split(',')) {
     if (w === 'luck' || w === 'noluck') a.luck = w === 'luck';
     else if (w === 'sight' || w === 'nosight') a.sight = w === 'sight';
     else if (w === 'pierce' || w === 'nopierce') a.pierce = w === 'pierce';
+    else if (w === 'bearers' || w === 'nobearers') a.bearers = w === 'bearers';
     else throw new Error(`no such word: ${w}`);
   }
   return a;
@@ -216,7 +218,7 @@ function open(x: Item, s: number, arm: Arm) {
   if (arm.luck) t.reckoning.spread = realLuckFor(t);
   else { delete t.reckoning.spread; t.reckoning.dice = t.reckoning.luck!; delete t.reckoning.luck; }
   const at = latLonFor(t.place.name);
-  const live = liveTicket(t, { ...ROWS, ...x.live, sight: arm.sight, pierce: arm.pierce, me: null, ...(at ? { sky: { ...ticketSky(t), latLon: at } } : {}) } as Parameters<typeof liveTicket>[1]);
+  const live = liveTicket(t, { ...ROWS, ...x.live, sight: arm.sight, ...(arm.pierce === undefined ? {} : { pierce: arm.pierce }), ...(arm.bearers === undefined ? {} : { bearers: arm.bearers }), me: null, ...(at ? { sky: { ...ticketSky(t), latLon: at } } : {}) } as Parameters<typeof liveTicket>[1]);
   const sim = live.sim;
   let h = 0;
   if (arm.sight) {
@@ -228,7 +230,7 @@ function open(x: Item, s: number, arm: Arm) {
 }
 const r4 = (v: number): number => Math.round(v * 1e4) / 1e4;
 /** What every line says of its battle: the ticket, the arm, the card's chance under the record's luck, and the run of luck it is read off. */
-const told = (x: Item, s: number, arm: Arm, card: number, h: number, sim: { fortune: number }) => ({ id: x.id, set: x.set, tags: x.tags, odds: x.odds, dice: x.ticket.reckoning.dice, chance: r4(card), luck: arm.luck, sight: arm.sight, ...(arm.pierce ? { pierce: true } : {}), s, h, f: r4(sim.fortune) });
+const told = (x: Item, s: number, arm: Arm, card: number, h: number, sim: { fortune: number }) => ({ id: x.id, set: x.set, tags: x.tags, odds: x.odds, dice: x.ticket.reckoning.dice, chance: r4(card), luck: arm.luck, sight: arm.sight, ...(arm.pierce !== undefined ? { pierce: arm.pierce } : {}), ...(arm.bearers !== undefined ? { bearers: arm.bearers } : {}), s, h, f: r4(sim.fortune) });
 
 /**
  * A battle fought on with nobody ever quitting, and each side's state written down every second: from it any pair of

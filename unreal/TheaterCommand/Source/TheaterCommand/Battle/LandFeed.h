@@ -90,6 +90,16 @@ namespace LandFeed
 		std::vector<double> Shots;
 		/** The battle time he fell (or she was knocked out), -1 never. */
 		double Fell = -1.0;
+		/** Release 2's stretcher bearers: the falls he got up from before that one, lightly hurt and dressed ("rose":
+		 * [[fell, rose]]), in order. Empty for everyone else, and always with the bearers off. */
+		struct Spell
+		{
+			double Fell = 0.0, Rose = 0.0;
+		};
+		std::vector<Spell> Rises;
+		/** Every fall of his: those he got up from, then the one he did not. */
+		size_t FallCount() const { return Rises.size() + (Fell >= 0.0 ? 1 : 0); }
+		double FallAt(size_t I) const { return I < Rises.size() ? Rises[I].Fell : Fell; }
 		/** The battle time he left the field with his block, -1 never: carried on at his last speed and facing and
 		 * faded over a second. */
 		double Out = -1.0;
@@ -584,8 +594,8 @@ namespace LandFeed
 		double T = 0.0;
 		/** Tracks [NewTracksFrom, Tracks.size()) are new. */
 		size_t NewTracksFrom = 0;
-		/** Tracks with new kept points or a new provisional last point; with new changes; new shots; a fall; an out
-		 * set or taken back; new scars. Each once, in order. */
+		/** Tracks with new kept points or a new provisional last point; with new changes; new shots; a fall told or
+		 * taken back (Track::Rises); an out set or taken back; new scars. Each once, in order. */
 		std::vector<int> Moved, Changed, Shot, Fell, Left, Marked;
 		/** Tracks a wound, a carry, a going or a coming back was given in this delta (release 2's bearers). */
 		std::vector<int> Hurt;
