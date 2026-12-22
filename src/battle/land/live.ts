@@ -755,7 +755,7 @@ export class LiveBattle {
       },
       // (SCREEN-7: the rules' own day, which a city's or a capital's built ground lengthens, sim.ts: the 3D tug of war's
       // end-of-day pull runs on it)
-      limit: this.sim.ticket.limit, contact: null, end: 0,
+      limit: this.sim.dayEnds, contact: null, end: 0,
       blocks: this.blocks,
       phases: [], views: [], events: [], rounds: [], men: [], over: null,
       me: this.me, ...(room ? { setup: { side: this.me, room } } : {}),

@@ -107,7 +107,7 @@ describe('with the switch off, every battle is as before the rule', () => {
   it('nothing of the rule is asked: no line looked along, no observer, no bank, no going to ground', () => {
     const calls: string[] = [];
     const spied = (b: Sim): void => {
-      for (const name of ['seenTargetOf', 'canSee', 'watched', 'mayStrike', 'bankTake', 'goToGround', 'lines']) b[name] = () => { calls.push(name); throw new Error(`${name} asked with the switch off`); };
+      for (const name of ['seenTargetOf', 'canSee', 'watched', 'mayStrike', 'suspect', 'standsTo', 'closeIn', 'bankTake', 'goToGround', 'lines']) b[name] = () => { calls.push(name); throw new Error(`${name} asked with the switch off`); };
     };
     const b = piece('normandy-1944', 3, {}, true, spied);
     expect(b.sight).toBe(false);
@@ -271,9 +271,10 @@ describe('in the battle, with it on', () => {
 
   it('where every line is open its choice is targetOf\'s own, a whole battle long, to the last figure', () => {
     // A ticket with no water on its field: the drawn heights are the rules' own there.
+    // (Close fighting, LAND.los.close, laid aside: how hard a blow lands, not who it falls on.)
     const t = [1, 2, 3, 4, 5, 6].map((n) => withTeams(s('hills', 1.2, n))).find((x) => !new LandBattle(x).field.ground.some((g: number) => [G('water'), G('blown'), G('bridge')].includes(g)))!;
     const off = fight(t, (b) => { b.measured = true; b.cutters = true; b.escort = true; });
-    const on = fight(t, (b) => { b.measured = true; b.cutters = true; b.escort = true; b.sight = true; b.canSee = () => true; b.watched = () => true; });
+    const on = fight(t, (b) => { b.measured = true; b.cutters = true; b.escort = true; b.sight = true; b.canSee = () => true; b.watched = () => true; b.closeIn = () => 1; });
     expect(line(on)).toBe(line(off));
   }, LONG);
 

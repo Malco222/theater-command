@@ -141,7 +141,7 @@ namespace
 		// (Line of sight, release 2: the land playtest's AI-5, AI-6, GROUND-1, GROUND-2 and GROUND-14, 15 December. A REAL
 		// rule (the rules' sim.sight, LAND.los): it changes results. On from the ship list (Release2Ship.cpp);
 		// -TheaterLandNoSight turns it off for a run.)
-		{ TEXT("sight"), TEXT("Line of sight"), TEXT("Units fire only at enemies they can see: hedges, woods, houses and the rise of the ground hide what is behind them, and guns firing from far back hit only what someone on their side can see. Men behind a hedge bank or a wall are harder to hit through it, and a unit that goes quiet in a wood hides again. Off: every unit fires at any enemy in range, through anything, as before."), TEXT("TheaterLandNoSight"), false, TEXT("TheaterLandRuleSight") },
+		{ TEXT("sight"), TEXT("Line of sight"), TEXT("Units fire only at enemies they can see: hedges, woods, houses and the rise of the ground hide what is behind them, and guns firing from far back hit half as hard where nobody on their side can see the target. Men behind a hedge bank or a wall are harder to hit through it, and a unit that goes quiet in a wood hides again. The battle may run a quarter longer, as an attack must find its enemy first. Off: every unit fires at any enemy in range, through anything, as before."), TEXT("TheaterLandNoSight"), false, TEXT("TheaterLandRuleSight") },
 		// (Men who leave the field are seen leaving, release 2: Brian, 25 November 17:11Z, "some soldiers freeze and
 		// then disapear". The drill's, looks only: a battle ends the same with it on or off (tests/land-exits). Off
 		// until a Mac off/on line and the art director pass it; -TheaterLandRuleExits turns it on for a run.)
