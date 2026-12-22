@@ -189,6 +189,7 @@ namespace LandSound
 			Row.FarFrom = F["farTakesFrom"].Num(1e9);
 			Families[D.Keys[K]] = Row;
 		}
+		FamiliesDry = Families;
 		const Json& Ftb = M["flashToBang"];
 		FtbFrom = Ftb["from"].Num(FtbFrom);
 		FtbSpeed = Ftb["metresPerSecond"].Num(FtbSpeed);
@@ -469,6 +470,10 @@ namespace LandSound
 			if (!Row.IsArray() || !Row.At(0).IsNumber()) continue;
 			TailOf[Tl["takes"].Keys[K]] = TailPart{ Row.At(0).Num(0.0), Row.At(1).Num(0.0), Row.At(2).Num(0.0) };
 		}
+		const Json& Sn = Ac["snow"];
+		if (Sn["families"].IsArray()) SnowFamilies = Takes(Sn["families"]);
+		SnowFrom = Sn["lyingFrom"].Num(SnowFrom);
+		SnowCarryBy = std::clamp(Sn["carry"].Num(SnowCarryBy), 0.1, 1.0);
 		const Json& Ec = Ac["echo"];
 		EchoReach = Ec["reach"].Num(EchoReach);
 		EchoStep = std::max(1.0, Ec["step"].Num(EchoStep));
@@ -520,6 +525,32 @@ namespace LandSound
 		if (!bTravel || Far <= TravelFrom) return 0.0;
 		if (std::find(TravelFamilies.begin(), TravelFamilies.end(), FamilyName) == TravelFamilies.end()) return 0.0;
 		return std::min(TravelMost, Far / std::max(1.0, FtbSpeed)) / std::max(0.05, Speed * std::max(0.01, Life));
+	}
+
+	void Mixer::LieUnderSnow(double Lying)
+	{
+		// Release 2 (bSnow, land.acoustics.snow): fresh snow soaks up the sharp near sounds, so on a field lying under
+		// it the families the mix names (rifles and machine guns) are heard half as far; a heavy gun's thump and a
+		// shell's burst pass over it. Off, and never deadened before, nothing is touched: the distances are the mix's own.
+		if (!bSnow && !bSnowNow) return;
+		Families = FamiliesDry;
+		bSnowNow = bSnow && Lying >= SnowFrom && SnowCarryBy < 1.0 && !SnowFamilies.empty();
+		if (!bSnowNow) return;
+		for (const std::string& Name : SnowFamilies)
+		{
+			auto It = Families.find(Name);
+			if (It == Families.end()) continue;
+			It->second.Full *= SnowCarryBy;
+			It->second.Silent *= SnowCarryBy;
+			// (a family with far takes: the far recording from half as far, as the sound is as weak there)
+			if (It->second.FarFrom < 1e8) It->second.FarFrom *= SnowCarryBy;
+		}
+	}
+
+	double Mixer::SnowCarry(const std::string& FamilyName) const
+	{
+		if (!bSnowNow) return 1.0;
+		return std::find(SnowFamilies.begin(), SnowFamilies.end(), FamilyName) != SnowFamilies.end() && FamiliesDry.count(FamilyName) ? SnowCarryBy : 1.0;
 	}
 
 	double Mixer::LossDb(const std::string& FamilyName, double Far) const

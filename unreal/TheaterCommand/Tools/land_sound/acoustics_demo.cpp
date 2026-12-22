@@ -121,9 +121,11 @@ int main(int argc, char** argv)
 		Scenes.push_back(S);
 	}
 	{
-		// (a tank 150 m to the west fires her gun three times, away from the ear)
-		Scene S{ "tank-gun", "A tank 150 m to the west fires her gun three times", 15.0, {} };
-		for (int K = 0; K < 3; ++K) S.Cues.push_back({ 1.0 + K * 4.5, Shot("tank", "GER", Vec(-150.0, 0.0, 2.0), Vec(-150.0, -600.0, 2.0)) });
+		// (a tank 150 m to the south fires her gun three times, away from the ear: from there the house's and the
+		// wood's echoes come back well apart. From the west their ways round are 0.03 s apart, two copies of one
+		// recording inside the same-take rule, and the core lets the louder face answer alone)
+		Scene S{ "tank-gun", "A tank 150 m to the south fires her gun three times", 15.0, {} };
+		for (int K = 0; K < 3; ++K) S.Cues.push_back({ 1.0 + K * 4.5, Shot("tank", "GER", Vec(0.0, -150.0, 2.0), Vec(0.0, -750.0, 2.0)) });
 		Scenes.push_back(S);
 	}
 	{
