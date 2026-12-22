@@ -23,8 +23,9 @@ $CXX ${SEA_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 # own convoy nights; and the naval rules' own-water recordings (recordings/own-water-r2, as own-water-<name>.json: light
 # ships, two battle lines and Samar, the last two also with the sailors' rules; Brian 25 November 12:52Z, "the friendly ships
 # would pass though right in front of torpedoes"; recorded with the "Friendly torpedoes" switch on and the computer on both
-# sides; test recordings only, Content/Data/SeaBattles stays the rules' own), so the torpedo holds and words play the rules'
-# real holds and turns clear, and sea_show_test holds them strictly (own_water.txt names them)
+# sides; from 27 November the field-1127 files, the same battles with field.ownWater true; test recordings only,
+# Content/Data/SeaBattles stays the rules' own), so the torpedo holds and words play the rules' real holds and turns clear,
+# and sea_show_test holds them strictly (own_water.txt names them; their field says so too)
 # (a checkout without the recordings plays the rest: a glob that matches nothing drops out, never a path that is not there)
 shopt -s nullglob
 if [ "$#" -eq 0 ]; then set -- "$ROOT"/Content/Data/SeaBattles/*.json "$HERE"/stand-ins/*.json "$HERE"/recordings/*.json "$HERE"/recordings/own-water-r2/*.json; fi
@@ -33,8 +34,10 @@ shopt -u nullglob
 # check on a night and the most it may measure; within it sea_show_test prints KNOWN and passes, past it or any other
 # failure fails the run)
 export SEA_SHOW_KNOWN="${SEA_SHOW_KNOWN:-$HERE/known_failures.txt}"
-# (the recordings made with the naval rules' own-water switch on: Tools/sea_show/own_water.txt, a name a line, the rules'
-# recorder writing no mark of it; on those nights no track's head may pass through an own ship anywhere)
+# (the recordings made with the naval rules' own-water switch on: Tools/sea_show/own_water.txt, a name a line; until
+# 27 November the rules' recorder wrote no mark of it, and from then it writes field.ownWater true, so the list stays the
+# second reading for anything recorded before the field; on those nights no track's head may pass through an own ship
+# anywhere, and one in an own-water-r2 folder must be on by its field, whatever the list says)
 export SEA_SHOW_OWN_WATER="${SEA_SHOW_OWN_WATER:-$HERE/own_water.txt}"
 # (the dramatic moments' item 10: the game's own looks table, to work the side a hit lists her to through the game's own picker,
 # and its source, for the lines that frame rests on)

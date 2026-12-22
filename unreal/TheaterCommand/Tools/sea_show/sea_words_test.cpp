@@ -18,7 +18,8 @@
 // as that side; the naval rules' own-water recordings (recordings/own-water-r2, the "Friendly torpedoes" switch on)
 // show the very lines pinned for them, string for string, their names counting one to ten in words, each turn clear not
 // routing ending at its count's 0, and samar nothing at any frame (one in an own-water-r2 folder that its pins do not
-// know fails); and the tags, through the eyes the scene's shots put the camera at (a Fleets shot, the Line shot, the
+// know fails, and so does one there that the game would not read as on by its field's ownWater, whatever the own-water
+// list says); and the tags, through the eyes the scene's shots put the camera at (a Fleets shot, the Line shot, the
 // overview), stand laid apart on the screen.
 //
 // The words follow the picture (the UI director, 26 November 05:17Z, sea-torpedo-scene-hold-UI-MARKS.md): where the scene
@@ -39,7 +40,10 @@
 // of" exactly while some of the salvo is in the water and some held; the count never past clearUntil nor below 0; the
 // switch off draws nothing; and the scene (ships, tracks, effects, its picture of the tubes) the same ship for ship with
 // the words read and the fields set as with neither. The switch is SeaFeed::FriendlyTorpedoes, or the own-water list
-// (SEA_SHOW_OWN_WATER) for a recording whose views carry no field (Samar).
+// (SEA_SHOW_OWN_WATER) for a recording made before the field whose views carry no field (Samar as recorded on 25
+// November). From 27 November the naval rules' recorder and TC.seaStart write field.ownWater true on every own-water
+// battle (their c1027cae3), so the recordings of recordings/own-water-r2 (the field-1127 files) are on as the game reads
+// them, Samar too; the list stays for anything recorded before.
 //
 //   Tools/sea_show/run.sh   (builds and runs it over every recording)
 //   SEA_WORDS_TIMELINE=1    (also prints each change in the player's own pieces' words, frame by frame)
@@ -1564,10 +1568,11 @@ namespace
 			  "moment the water is clear." },
 			{ "two-lines-sailors", 71510, 315, 0, false, false, true, TwoLinesSailorsAtt, -1, -1, -1, -1, 0, false },
 			{ "two-lines-sailors", 71510, 315, 1, false, false, false, TwoLinesSailorsDef, -1, -1, -1, -1, 1, true, false, true },
-			// The action off Samar, and the same with the sailors' rules: recorded with the switch on (the own-water list: its
-			// views carry no field), no piece held by the rules or turning clear; the scene holds the rest of Taffy 3's
-			// destroyers' salvo 215.1 to 235.5 s, their own ships in the way (one, two from 221 s, one again from 224.2 s:
-			// "of their own", never "of Taffy 3"), and nothing else shows.
+			// The action off Samar, and the same with the sailors' rules: recorded with the switch on (its field's ownWater, as the
+			// game reads it, from the 27 November files; the own-water list for the 25 November ones: its views carry no field),
+			// no piece held by the rules or turning clear; the scene holds the rest of Taffy 3's destroyers' salvo 215.1 to
+			// 235.5 s, their own ships in the way (one, two from 221 s, one again from 224.2 s: "of their own", never "of
+			// Taffy 3"), and nothing else shows.
 			{ "samar", 16077, 220, 0, true, false, false, {}, -1, -1, -1, -1, 0, false },
 			{ "samar", 16077, 220, 1, false, false, false, SamarDef, -1, -1, -1, -1, 1, true, false, true },
 			{ "samar-sailors", 16077, 220, 0, true, false, false, {}, -1, -1, -1, -1, 0, false },
@@ -2955,7 +2960,8 @@ namespace
 		const int Mine = SeaFeed::SideOf(Rec.Views.front().Head.Me);
 		// (the "Friendly torpedoes" switch: as the game reads it, SeaFeed::FriendlyTorpedoes (the field's ownWater, or the
 		// views' fields); or as the own-water list names the recording (run.sh's SEA_SHOW_OWN_WATER, Tools/sea_show/own_water.txt:
-		// recorded with the switch on, the rules' recorder writing no mark of it, so the game reads one with no field as off)
+		// recorded with the switch on before 27 November, when the rules' recorder wrote no mark of it, so the game reads one
+		// with no field as off; from 27 November it writes field.ownWater true, and the list stays for those made before)
 		const bool bGameOn = SeaFeed::FriendlyTorpedoes(Rec), bListed = OnOwnWaterList(Path);
 		const bool bOn = bGameOn || bListed;
 		std::printf("%s: %s, the player %s; %s; the \"Friendly torpedoes\" switch %s\n", Rec.Key.c_str(), Rec.Board.Title.c_str(), Me.c_str(),
@@ -3030,6 +3036,14 @@ namespace
 			}
 			Expect(PinPlays > 0, Rec.Key + ": an own-water recording, found by its pins (key, seed, views)",
 			       "seed " + std::to_string(Rec.Seed) + ", " + std::to_string(Rec.Views.size()) + " views", Known.empty() ? "no pins for its key" : Known);
+			// (and on as the game reads it, by its field: from 27 November the naval rules' recorder writes field.ownWater true
+			// on every own-water battle (their c1027cae3), and the files of recordings/own-water-r2 carry it, so the game itself
+			// shows their words; one there whose field does not say it fails, on the own-water list or not, and so does one on
+			// by its views' fields alone)
+			Expect(bGameOn && Rec.Board.bOwnWater, Rec.Key + ": an own-water recording, on as the game reads it (its field's ownWater), not by the list alone",
+			       std::string("field.ownWater ") + (Rec.Board.bOwnWater ? "true" : "not true") + ", the game reading the switch " + (bGameOn ? "on" : "off") +
+			           (bListed ? ", on the own-water list" : ", not on the own-water list"),
+			       "field.ownWater true, the game reading it on");
 		}
 		return true;
 	}

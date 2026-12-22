@@ -2312,15 +2312,18 @@ int main(int Argc, char** Argv)
 	std::printf("  read in %.0f ms; the winner %s (%s)\n", ReadMs, Rec.Card.Winner.c_str(), Rec.Card.Level.c_str());
 	// (the naval rules' switch for their own torpedoes' water, Brian 25 November 12:52Z: there the rules keep own ships out
 	// of a running salvo's water until its heads have passed, and a track's head through one is a failure. Without it, own
-	// ships may steer into running tracks: the rules' side, reported. A recording made with it on is named in the list
-	// run.sh gives, SEA_SHOW_OWN_WATER (Tools/sea_show/own_water.txt: a line each, the recording's name without .json; the
-	// rules' recorder writes no mark of it), or says so in its field, ownWater true (a stand-in))
+	// ships may steer into running tracks: the rules' side, reported. A recording made with it on says so in its field,
+	// ownWater true (from 27 November the rules' recorder and TC.seaStart write it on every own-water battle, the naval
+	// rules' c1027cae3; a stand-in may too), or is named in the list run.sh gives, SEA_SHOW_OWN_WATER
+	// (Tools/sea_show/own_water.txt: a line each, the recording's name without .json; before 27 November the rules' recorder
+	// wrote no mark of it, and the list stays for anything recorded then). The field's own reading is kept apart,
+	// bOwnWaterByField, whatever the list says)
 	const std::string Night = [&Path]() {
 		std::string Name = Path.substr(Path.find_last_of("/\\") == std::string::npos ? 0 : Path.find_last_of("/\\") + 1);
 		if (Name.size() > 5 && Name.compare(Name.size() - 5, 5, ".json") == 0) Name.resize(Name.size() - 5);
 		return Name;
 	}();
-	bool bOwnWater = false;
+	bool bOwnWater = false, bOwnWaterByField = false;
 	std::string OwnWaterBy;
 	{
 		const std::string& Text = Buffer.str();
@@ -2331,6 +2334,7 @@ int main(int Argc, char** Argv)
 			const size_t Value = Text.find_first_not_of(" \t\r\n:", Key + 10);
 			bOwnWater = Value != std::string::npos && Text.compare(Value, 4, "true") == 0;
 			if (bOwnWater) OwnWaterBy = "its field";
+			bOwnWaterByField = bOwnWater;
 		}
 		if (const char* ListPath = std::getenv("SEA_SHOW_OWN_WATER"))
 		{
@@ -2606,6 +2610,21 @@ int main(int Argc, char** Argv)
 	Limits.push_back({ "no torpedo runs through an own ship in its water (rules' switch on)", !bOwnWater || P.ThroughWater.empty(),
 	                   std::to_string(P.ThroughWater.size()) + " track-ship pairs" + (P.ThroughWater.empty() ? std::string() : bOwnWater ? " (first " + P.ThroughFirstWater + ")" : std::string(" (made without the switch: the rules' side)")),
 	                   "0 where the recording has the rules' switch on" });
+	// (a naval own-water recording, in an own-water-r2 folder anywhere along its path: on by its field itself, ownWater true,
+	// as this test reads it from the text and as the game reads it (SeaFeed, the field's bOwnWater), whatever the own-water
+	// list says: from 27 November the rules' recorder writes it on every own-water battle (the naval rules' c1027cae3), and
+	// the files of recordings/own-water-r2 carry it; one there made before the field fails here, the list or not)
+	{
+		std::string Along = "/" + Path;
+		std::replace(Along.begin(), Along.end(), '\\', '/');
+		if (Along.find("/own-water-r2/") != std::string::npos)
+		{
+			Limits.push_back({ "an own-water-r2 recording on by its field, not the list", bOwnWaterByField && Rec.Board.bOwnWater,
+			                   std::string("its field's ownWater ") + (bOwnWaterByField ? "true" : "not true") + " (the game reading the field " + (Rec.Board.bOwnWater ? "on" : "off") + "); " +
+			                       (OwnWaterBy == "the own-water list" ? "on the own-water list" : "not on the own-water list"),
+			                   "ownWater true in its field, read so by the game too" });
+		}
+	}
 	// (and anywhere the rules keep no ship out, the scene's own on every recording: out of the salvo's water, behind its
 	// heads as the battle has them, or past its aim before the battle's moment)
 	Limits.push_back({ "no torpedo runs through an own ship out of its salvo's water ahead of its heads", P.ThroughScene.empty(),
