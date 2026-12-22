@@ -3643,15 +3643,11 @@ export const probeWeight = (c: Corps): number => { const w = DEFENCE.probe?.weig
 /** The men a probe would cost this corps. */
 export const probeCost = (g: Game, c: Corps): number => Math.round(men(c) * Math.min(0.6, (DEFENCE.probe?.loss ?? 0) * cmdLoss(g, c)));
 
-/** One corps probes the enemy line in the province beside it. Null if it cannot. */
-export function probeLine(g: Game, c: Corps, target: Region): ProbeReport | null {
-  if (whyNoProbe(g, c, target) !== null) return null;
-  const P = DEFENCE.probe!, nat = armyOf(c);
-  const defenders = hostileUnits(g, target, nat);
-  const lost = probeCost(g, c);
+/** What a probe takes out of both sides: some of the corps that goes, and a month of the defenders' fieldworks. */
+function probeToll(g: Game, c: Corps, defenders: Corps[]): { reach: number; works: number; left: number } {
+  const P = DEFENCE.probe!;
   // The works are worn by the weight that comes at them: reckoned before the probe's own losses.
   const reach = P.wear * probeWeight(c);
-  const fresh = defenders.filter((d) => corpsKnown(g, d, nat).level !== 'exact').length;
   c.str *= 1 - Math.min(0.6, P.loss * cmdLoss(g, c));
   c.org = clamp(c.org - P.org, 0, 1);
   c.ap = Math.max(0, c.ap - P.ap);
@@ -3661,6 +3657,37 @@ export function probeLine(g: Game, c: Corps, target: Region): ProbeReport | null
     if (d.dug) { const w = worksOf(d); works = Math.max(works, w); d.dugFor = Math.max(0, w - reach); left = Math.max(left, worksOf(d)); }
     d.pressed = true;
   }
+  return { reach, works, left };
+}
+
+/**
+ * A forecast read as it would stand after this corps had probed that line, with the war put back as it was. It finds
+ * nothing out: whoever the staff has not identified stays so. Null if the corps cannot probe there.
+ */
+export function asIfProbed<T>(g: Game, c: Corps, target: Region, read: () => T): T | null {
+  if (whyNoProbe(g, c, target) !== null) return null;
+  const defenders = hostileUnits(g, target, armyOf(c));
+  const keep = [c, ...defenders].map((x) => ({ x, was: { str: x.str, org: x.org, ap: x.ap, fought: x.fought, dugFor: x.dugFor, pressed: x.pressed } }));
+  try {
+    probeToll(g, c, defenders);
+    return read();
+  } finally {
+    for (const { x, was } of keep) {
+      x.str = was.str; x.org = was.org; x.ap = was.ap; x.fought = was.fought;
+      if (was.dugFor === undefined) delete x.dugFor; else x.dugFor = was.dugFor;
+      if (was.pressed === undefined) delete x.pressed; else x.pressed = was.pressed;
+    }
+  }
+}
+
+/** One corps probes the enemy line in the province beside it. Null if it cannot. */
+export function probeLine(g: Game, c: Corps, target: Region): ProbeReport | null {
+  if (whyNoProbe(g, c, target) !== null) return null;
+  const nat = armyOf(c);
+  const defenders = hostileUnits(g, target, nat);
+  const lost = probeCost(g, c);
+  const fresh = defenders.filter((d) => corpsKnown(g, d, nat).level !== 'exact').length;
+  const { reach, works, left } = probeToll(g, c, defenders);
   const wear = Math.round(Math.min(reach, works) * 10) / 10;
   // Whoever is felt out is known, and so is the corps that came to feel.
   identify(g, defenders, nat);

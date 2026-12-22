@@ -107,7 +107,7 @@ import { GROUND, groundRules, groundSays } from '../../../src/campaign/ground';
 import { blocked, bridgeDown, crossingsOf, riverBetween, riverName, riverNotes, riversOf } from '../../../src/campaign/rivers';
 import { cutRail, railCut, railLinks, railNote, railsAt, ruinedAt, workingFactories, type RailCause } from '../../../src/campaign/rails';
 import { INTEL as SERVICE, agentAt, corpsKnown, cutSays, cutsKnown, layNetwork, orderSecretWar, photographedNow } from '../../../src/campaign/intel';
-import { GRADE_PIPS, bandWords, ghostGrade, ghostShare, ghostSource, ghostsOf, liesOn, reportView, setLiesRule } from '../../../src/campaign/spyreport';
+import { GRADE_PIPS, LIES, anyonesGuess, bandWords, ghostGrade, ghostShare, ghostSource, ghostsOf, liesOn, reportView, setLiesRule } from '../../../src/campaign/spyreport';
 import { paperCost, paperName, papersFor, papersOn, patrolTip, patrolsOn, patrolsOut, pressOf, pressWords, prisonersOn, readPaper, readsPaper, sendPatrol, setPapersRule, setPatrolsRule, setPrisonersRule, whyNoPaper, whyNoPatrol } from '../../../src/campaign/spychecks';
 import { enemyDummyHelp, setStaffDummy, staffDummyOn } from '../../../src/campaign/staffdummy';
 import { setStaffChecks, staffChecksOn } from '../../../src/campaign/staffchecks';
@@ -184,7 +184,7 @@ import { FAR_PATHS } from '../../../src/campaign/far-rows';
 import { warGoesOn } from '../../../src/campaign/domination';
 import { atSea as fleetAtSea, shipCount as shipsIn } from '../../../src/campaign/navy';
 import { fleetKnown as fleetKnownTo, fleetsSeen, seaPicture as seaPictureOf } from '../../../src/campaign/carriers';
-import { airfieldsSeen, announcements, attackOutlook, turnsOnReport, openingForce, pocketAt, softenOptions, orderProbe, foldChoicesAt, orderFold, fieldworksLeft, rivalStaff, swapChoices, orderSwap, jointForce, whyNotAttack, corpsDetail, corpsKnownAs, fallenCapitalAt, flownRaids, knowledgeOf, nationsFallen, playerFell, playerLost, prize as prizeOfPlace, townIn, towns as townsOfMap } from '../../../src/campaign/turn';
+import { airfieldsSeen, announcements, attackOutlook, turnsOnReport, openingForce, pocketAt, softenOptions, orderProbe, foldChoicesAt, orderFold, fieldworksLeft, rivalStaff, swapChoices, orderSwap, jointForce, whyNotAttack, corpsDetail, corpsKnownAs, fallenCapitalAt, flownRaids, knowledgeOf, nationsFallen, playerFell, playerLost, prize as prizeOfPlace, townIn, towns as townsOfMap, chanceAfterProbe } from '../../../src/campaign/turn';
 import { STARTS } from './starts';
 import grandData from '../../../data/campaign/grand.json';
 // (the history book's dated arrivals, for the city panel's "Arriving" rows: the same rows game.ts reads as each month opens)
@@ -3573,8 +3573,11 @@ const endWords = (words: string, named = false): string => (words === 'about 100
  */
 const oddsSaid = (look: Look | null, place: string): string => {
   if (!look || !turnsOnReport(look)) return '';
-  const to = bandWords({ lo: look.chanceLo, hi: look.chanceHi });
-  return `${to === 'no chance' ? `No chance of taking ${place}` : `${to.charAt(0).toUpperCase()}${to.slice(1)} to take ${place}`} if the report is true  \u00B7  ${bandWords({ lo: look.unreported!.chanceLo, hi: look.unreported!.chanceHi })} if it is false`;
+  const there = { lo: look.chanceLo, hi: look.chanceHi }, gone = { lo: look.unreported!.chanceLo, hi: look.unreported!.chanceHi };
+  if (anyonesGuess(there) && anyonesGuess(gone)) return `Taking ${place} is anyone's guess, whether the report is true or false`;
+  const to = bandWords(there);
+  const first = to === 'no chance' ? `No chance of taking ${place}` : anyonesGuess(there) ? `Taking ${place} is anyone's guess` : `${to.charAt(0).toUpperCase()}${to.slice(1)} to take ${place}`;
+  return `${first} if the report is true  \u00B7  ${bandWords(gone)} if it is false`;
 };
 const chanceTo = (look: Look, place: string): string => {
   const words = chanceWords(look);
@@ -3638,11 +3641,16 @@ function softenRow(s: Game, corps: Corps[], to: number) {
   if (!v || (v.works <= 0 && v.probe.fresh <= 0 && !done && !told)) return null;
   const mo = (m: number): string => { const x = Math.round(m * 10) / 10; return x === 1 ? 'a month' : `${x} months`; };
   const num = (n: number): string => Math.round(n).toLocaleString('en');
-  const gains = [v.probe.fresh ? `name the ${v.probe.fresh === 1 ? 'corps' : `${v.probe.fresh} corps`} the staff cannot see` : '', told ? `show whether the ${told} reported there are real` : '', v.probe.wear > 0 ? `take ${mo(v.probe.wear)} off their fieldworks` : ''].filter(Boolean).join(' and ');
+  const gains = [v.probe.fresh ? `name the ${v.probe.fresh === 1 ? 'corps' : `${v.probe.fresh} corps`} the staff cannot see` : '', told ? `show whether the ${told} reported there ${told === '1 corps' ? 'is' : 'are'} real` : '', v.probe.wear > 0 ? `take ${mo(v.probe.wear)} off their fieldworks` : ''].filter(Boolean).join(' and ');
   // (Version 65) A corps too thin for a full probe does less: said, with what a full one takes.
   const pw = v.probe as typeof v.probe & { weight?: number; full?: number };
   const thin = pw.weight !== undefined && pw.weight < 0.995 ? ` It has the men for ${Math.max(1, Math.round(pw.weight * 100))}% of a full probe${pw.full ? `, which takes ${num(pw.full)} men` : ''}.` : '';
-  const probeText = v.probe.why ?? (gains ? `It would ${gains}, for about ${menWord(v.probe.men)} men and ${v.probe.ap} of its moves. It is not a battle: nothing changes hands.${thin}` : 'There is nothing more a probe could find here.');
+  // (Release 2, the intelligence report.) It wears the works, and the corps that goes, so what follows it can be a good deal better or worse than "if it is false" on the odds line.
+  const who = told && !v.probe.why ? s.corps.find((c) => c.id === v!.probe.corps) : undefined;
+  const now = who ? attackOutlook(s, corps, s.regions[to]) : null, later = who && now?.unreported ? chanceAfterProbe(s, corps, s.regions[to], who) : null;
+  const then = later && !anyonesGuess(later) && Math.abs(later.lo + later.hi - now!.unreported!.chanceLo - now!.unreported!.chanceHi) / 2 >= LIES.card.apart
+    ? ` If the report is false, your staff would then ${bandWords(later) === 'certain' ? 'be sure of it' : `give you ${bandWords(later)}`}.` : '';
+  const probeText = v.probe.why ?? (gains ? `It would ${gains}, for about ${menWord(v.probe.men)} men and ${v.probe.ap} of its moves. It is not a battle: nothing changes hands.${thin}${then}` : 'There is nothing more a probe could find here.');
   return {
     head: v.works > 0 ? `The defenders stand in fieldworks of ${mo(v.works)}${v.works >= DEFENCE.entrench.months ? ', finished' : ''}.` : 'The defenders are not dug in.',
     done: done ? `${done.name} has probed this line: it found ${listOf(done.found)}${done.none ? `, and no sign of the ${done.none} reported there` : ''}${done.wear > 0 ? `, and their fieldworks are ${mo(done.wear)} the worse` : ''}. It cost ${num(done.lost)} men.${done.was && done.now && done.was !== done.now ? ` Before it the staff gave ${done.was} to take the place; now ${endWords(done.now, true) || `it reads ${done.now}`}.` : ''}` : '',

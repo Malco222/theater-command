@@ -20,7 +20,7 @@ import {
   DEFENCE, aloneLine, allied, assess, atWar, battleCost, bloc, chanceOn, corpsBase, declareWar, ensureSupply, evacuate, evenOdds, fights, friendlyUnits, groundWorks, gunsMayFollow, gunsRule, hasRoom, headline, holdCallUp, hostileUnits, limitAttackers,
   endPhase, foldNews, sidesAtPeace, standingCallUp, moveCorps, moveCost, openTheatres, probeCost, probeLine, probeRules, probeWeight, railMove, sameSide, swapCorps, whyNoSwap, resolveBattle, shipMove, sovietEvent, startPhase, theName, whyNoProbe, worksOf,
   type Assessment, type CostOf, type FieldBill, type GroundWorks, type ProbeReport,
-  worksMonth,
+  worksMonth, asIfProbed,
   declineOffer, rowOffers, takeOffer, type RowOffer,
 } from './game';
 import { foldChoices, foldCorps, type FoldView } from './fold';
@@ -44,7 +44,7 @@ import {
   turnFoe, whyNotArrest, whyNotMission, whyNotRecruit, whyNotSend, whyNotTurn, type ArmySeen, type Books, type CityReport, type Known, type SpyRoom,
 } from './intel';
 import { turnToDate, type TicketLine } from '../core/ticket';
-import { LIES, ghostShare, ghostTicket } from './spyreport';
+import { LIES, ghostShare, ghostTicket, type ChanceBand } from './spyreport';
 import { couldJoin, joinArmy, leaveArmy, lendLimit, lentBy, whyNotJoin } from './joint';
 import { phaseFor, runAI } from './ai';
 import { RELATIONS, closeDiplomacy, court, majorsOf, monthlyDiplomacy, sideName, soreAtShut, soreForget, soreList, warForecast, wouldResent, type WarForecast } from './diplomacy';
@@ -803,6 +803,16 @@ export function softenOptions(g: Game, corps: Corps[], target: Region): SoftenVi
   return { works, probe, bomb };
 }
 
+/**
+ * (The intelligence report, release 2.) The chance of the same attack once this corps has probed, if the corps only
+ * reported there are not real: a probe wears the fieldworks, and the corps that goes, so it can be a good deal better or
+ * worse than the chance before it. Null where no such report is counted, or the corps cannot probe.
+ */
+export function chanceAfterProbe(g: Game, corps: Corps[], target: Region, who: Corps): ChanceBand | null {
+  const look = asIfProbed(g, who, target, () => attackOutlook(g, corps, target));
+  return look?.unreported ? { lo: look.unreported.chanceLo, hi: look.unreported.chanceHi } : null;
+}
+
 /** Fieldworks standing empty in a province that the player's side could take over by marching in, or null. */
 export function fieldworksLeft(g: Game, reg: number): GroundWorks | null {
   const left = groundWorks(g, reg);
@@ -1296,7 +1306,7 @@ export function verdictOf(look: Outlook, of: 'attack' | 'storm' | 'sortie' = 'at
   // over corps that were not there. Where it is a long shot even without them, that is what it says.
   if (turnsOnReport(look)) {
     return look.unreported!.chance >= 0.3 ? { band: 'even', word: 'It turns on a report not yet checked', tone: '' }
-      : { band: 'long', word: 'A long shot, even if the report is false', tone: 'loss' };
+      : { band: 'long', word: 'A long shot now, even if the report is false', tone: 'loss' };
   }
   if (look.exact) return verdictAt(look.chance, of);
   const p = look.chance;
