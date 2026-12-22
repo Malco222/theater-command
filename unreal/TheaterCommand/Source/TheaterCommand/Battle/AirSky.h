@@ -111,6 +111,10 @@ namespace AirSky
 		double LowBand = 0.0;
 		/** A raid on a harbour or a strike on a fleet: a deck keeps a hole over the ships. */
 		bool bShips = false;
+		/** (Release 2, the Battle rules card's "A break in the clouds over the target", row flyBombBreak) A level raid by
+		 * day on a target on land (AirFeed::BreakOver): a deck keeps the ships' hole over its aim point, its scraps and
+		 * all, so the bombardiers and the eye see the ground the bombs strike. Off (the default), as before. */
+		bool bBreak = false;
 		/** The way toward the sun (board axes), for which side of each cloud is lit. */
 		Vec Sun = Vec(-0.35, -0.45, 0.82);
 		/** The ground's height under a board point (metres); unset: the sea. */

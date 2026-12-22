@@ -22,7 +22,7 @@ import {
 } from './air';
 import { allied, atWar, headline } from './game';
 import { INTEL, agentsOf, atWork, fogOn } from './intel';
-import { CLASSES, FLEETS, NAVY, airOver, atSea, fleetName, fleetPower, fleetReach, fleetsOf, inPassage, keptByHand, orderedTo, passageWhy, sail, seaSide, shipCount, shipList, surfaceShips, zoneOf } from './navy';
+import { CLASSES, FLEETS, NAVY, airOver, atSea, fleetName, fleetPower, fleetReach, fleetsOf, inPassage, keptByHand, orderedTo, passageWhy, sail, seaReckoned, seaSide, shipCount, shipList, surfaceShips, zoneOf } from './navy';
 import { seaWhat, seaWhere } from './sea-words';
 import { RES, needOf } from './resources';
 import type { AirFleet, AirMission, Fleet, Game, Region, Ships } from './types';
@@ -580,8 +580,10 @@ export function fleetKnown(g: Game, f: Fleet, viewer: string | null = g.human): 
   return fleetFound(g, f, viewer);
 }
 
+/** The most surface ships behind 'a few ships' and behind 'a small fleet' (staffs under the fog reckon by the same words: navy.ts fleetReckoned). */
+export const SIZE_FEW = 6, SIZE_SMALL = 20;
 /** The word for a force of this many surface ships, for a report that cannot say more. */
-const sizeWord = (n: number, subs: boolean): string => (subs ? 'Submarines' : n <= 6 ? 'A few ships' : n <= 20 ? 'A small fleet' : 'A fleet');
+const sizeWord = (n: number, subs: boolean): string => (subs ? 'Submarines' : n <= SIZE_FEW ? 'A few ships' : n <= SIZE_SMALL ? 'A small fleet' : 'A fleet');
 
 /** A fleet as a viewer may draw it. Where it is only reported there is a flag and a rough size, and no more. */
 export interface FleetSeen {
@@ -903,7 +905,7 @@ export function seaStaff(g: Game, nat: string, what: 'all' | 'decks' | 'land' = 
     const keep = { zone: c.zone, stance: c.stance };
     let at = -1, plan: Blow | null = null;
     for (const z of fleetReach(g, c)) {
-      if (seaSide(g, z, nat, false).total + power < A.sortie * seaSide(g, z, nat, true).total) continue;
+      if (seaSide(g, z, nat, false).total + power < A.sortie * seaReckoned(g, z, nat).total) continue;
       // Weighed as it would be with the fleet there, and then everything is put back.
       c.zone = z; c.stance = 'patrol';
       const b = bestBlow(g, nat, lead, escorts, hit);

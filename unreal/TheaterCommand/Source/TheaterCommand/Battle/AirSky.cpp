@@ -881,7 +881,7 @@ namespace AirSky
 		F.TargetX = P.TargetX;
 		F.TargetY = P.TargetY;
 		F.Band = P.Band;
-		F.bShips = P.bShips;
+		F.bShips = P.bShips || P.bBreak; // (a land target's break in the deck is the ships' hole: Placing::bBreak)
 		F.MostPuffs = std::max(1, P.MostPuffs);
 		F.Ground = P.Ground;
 		F.GroundTop = P.GroundTop;
@@ -1365,7 +1365,7 @@ namespace AirSky
 			}
 			// A few scraps of cloud left in the ships' hole (the art director): small and thin, at the deck's top, none
 			// within 2.4 km of the ships, the hole's edge 700 m off; not tiles of the deck (falls pass through them).
-			if (P.bShips)
+			if (P.bShips || P.bBreak)
 			{
 				const int Scraps = 5 + static_cast<int>(Roll.U() * 3.0);
 				for (int K = 0; K < Scraps; ++K)

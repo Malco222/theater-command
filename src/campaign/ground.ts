@@ -121,14 +121,24 @@ export interface Arms {
 /** Whether this corps counts as infantry beside the tanks. */
 export const isFoot = (c: Corps, defending = false): boolean => FOOT.has(c.kind) || (defending && c.kind === 'fort');
 
+/**
+ * (Release 2, unitcards.ts 'Battle groups') The division of the other arm a corps has been lent, at the strength it
+ * stands at now (it shares the corps' losses and drafts): none with the switch off, or where the corps has none.
+ */
+export const lentDiv = (g: Game, c: Corps): { kind: Kind; w: number } | null =>
+  (c.lent && g.flags.open === 1 && g.flags.battleGroups === 1 ? { kind: c.lent.kind, w: Math.min(1, Math.max(0, c.lent.rel * c.str)) } : null);
+
 /** Works out combined arms for one side of a battle. Null where there are no tanks, or outside the grand campaign. */
-export function combinedArms(g: Game, cs: Corps[], r: Region, defending: boolean): Arms | null {
+export function combinedArms(g: Game, cs: Corps[], r: Region, defending: boolean, lentOk?: (c: Corps, kind: Kind) => boolean): Arms | null {
   if (!groundRules(g)) return null;
   let foot = 0, tanks = 0;
   for (const c of cs) {
     if (!defending && barred(g, c, r)) continue;
     const w = c.divs * c.str;
     if (c.kind === 'arm') tanks += w; else if (isFoot(c, defending)) foot += w;
+    // A battle group's lent division counts with its own arm (tanks that cannot climb here, or cross, stay behind in the attack).
+    const lent = lentDiv(g, c);
+    if (lent && !(!defending && barredKind(g, lent.kind, r)) && (!lentOk || lentOk(c, lent.kind))) { if (lent.kind === 'arm') tanks += lent.w; else if (FOOT.has(lent.kind)) foot += lent.w; }
   }
   if (tanks <= 0) return null;
   const A = GROUND.arms;

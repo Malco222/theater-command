@@ -2,6 +2,7 @@
 // battle is auto-resolved, and how a nation falls. The same battle maths will sit under
 // the playable 3D battles later, so that skipping a battle and fighting it are the same fight.
 
+import { endGroup, groupMonth, groupNamesOf, habitMonth, habitMul, habitNamesOf, lentShare, refillMonth, retrainMonth, traitAttackMul, traitDefenceMul, traitMonth, traitNamesOf } from './unitcards';
 import { FORT_XP, crewFed, crewMonth, fortsMonth, portStores } from './fortrows';
 import capData from '../../data/campaign/capitulations.json';
 import { chartDist, chartDist2 } from './wrap';
@@ -28,7 +29,8 @@ import { crown, warGoesOn } from './domination';
 import { afterFall, recordFall, rememberWars, retaken, standsFreed } from './liberation';
 import { honour } from './guarantees';
 import { MORALE, forceMorale, heart, moraleBattle, moraleCapital, moraleMonth, moraleWord, nerve, raiseMorale, restedDrafts, restedMonth, restedOrg } from './morale';
-import { civicDrafts, civicSum, handedOver, holdersNow, hospitalNear, hospitalWorth } from './buildings';
+import { railTownsMonth } from './railtowns';
+import { civicDrafts, civicSum, growTowns, handedOver, holdersNow, hospitalNear, hospitalWorth } from './buildings';
 import { tradeTick } from './trade';
 import { divisionsOf, growCorps, numberCorps, numbersUnderFlag } from './armies';
 import { DRAWN, corpsInContact, countingFor, formsAny, heldAlready, heldLine, joinNames, joinsAlone, keepCounted, layOnce, namesNow, ownShare, rowOver } from './drawn';
@@ -46,7 +48,7 @@ import pursuitData from '../../data/campaign/pursuit.json';
 import { unitsDecide } from './units';
 import { columnShare, columnsMonth } from './columns';
 import rivalsData from '../../data/campaign/rivals.json';
-import { barred, combinedArms, groundAttack, groundDefence, groundLine, groundMarch, groundRules, groundSays, isFoot, whyBarred } from './ground';
+import { barred, barredKind, combinedArms, groundAttack, groundDefence, groundLine, groundMarch, groundRules, groundSays, isFoot, lentDiv, whyBarred } from './ground';
 import { SUPPORT, antiTank, assaultFire, footShare, machineGuns, mortars, snipedIn, tollFor, tollOf, whoPaid, type Faced, type Facing } from './support';
 import { teamFire, teamFireLine, teamFireOn, type TeamFire } from './teamfire';
 import { isTeam, TEAMS, teamsIn } from './teams';
@@ -1953,7 +1955,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   if (town && !dN.size) dN.add(target.ctrl);
   // (Ruling 232 rider b624: a place's works count only where they stand with the side that dug them.)
   const served = !!target.fort && (dN.size ? [...dN].some((d) => worksFor(g, target, d)) : worksFor(g, target, target.ctrl));
-  const defHasArmor = defenders.some((d) => d.kind === 'arm');
+  // (A battle group's lent tanks are armour too: release 2, unitcards.ts, none with its switch off.)
+  const defHasArmor = defenders.some((d) => d.kind === 'arm' || lentDiv(g, d)?.kind === 'arm');
   // Open desert has no flanks: infantry on foot outside prepared works can be driven round by anything on wheels or tracks.
   const openDesert = !town && target.terrain === DESERT.terrain && !target.fort && attackers.some((c) => KIND[c.kind].mobile);
   let turned = false, turnedTo = 1, fewGuns = false;
@@ -1984,10 +1987,12 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   const wide = groundRules(g);
   const land = opts.sea === undefined;
   // Tanks that cannot get over a river whose bridges are down are no help to the infantry that does.
-  const armsA = wide ? combinedArms(g, land ? attackers.filter((c) => !noCrossing(g, c.kind, c.reg, target.id)) : attackers, target, false) : null, armsD = wide && !town ? combinedArms(g, defenders, target, true) : null;
+  const armsA = wide ? combinedArms(g, land ? attackers.filter((c) => !noCrossing(g, c.kind, c.reg, target.id)) : attackers, target, false, land ? (c, k) => !noCrossing(g, k, c.reg, target.id) : undefined) : null, armsD = wide && !town ? combinedArms(g, defenders, target, true) : null;
   let tooSteep = 0, noBridge = 0, overBridges = 0, inBoats = 0, sneaked = false, giftA = 1, giftD = 1, shortA = 1, shortD = 1, spied = '', streets = false;
   // (Release 2, wornout.ts) The most any corps of each side has lost of its edge to its months in the line: 0 with the switch off.
   let spentA = 0, spentD = 0;
+  // (Release 2, unitcards.ts) The most a veteran's battle specialty adds on each side: exactly 1 with the switch off.
+  let specA = 1, specD = 1;
   // (Brian, 22 November, release 2: 'Busier, mostly watchers'.) An enemy watcher on the player's ground that mapped its defences.
   let watched: { nat: string; by: string; found: boolean; mul: number } | null = null;
   // Armies that have outrun their railhead: how far the worst of them is from it, and what it is worth there.
@@ -2022,6 +2027,21 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   // living garrison fire on the tanks that storm it, a further cut on top of the streets'. 0 with the switch off, or
   // with its sub-switch 'flakGround' off: held back by the design director's ruling of 22:10Z, citydefences.ts.)
   const flak = town ? townFlakCut(g, target) : 0;
+  // (Release 2, unitcards.ts, behind their switches) The most old habits cost on each side (exactly 1 with the switch
+  // off), and the battle groups that fought with a lent division of the other arm (none with its switch off).
+  let habA = 1, habD = 1;
+  const grpA: Corps[] = [], grpD: Corps[] = [];
+  // What one division of an arm is worth in this attack, on this ground, beside these arms, as the loop below reckons
+  // it: a battle group's lent division is weighed by it against the corps' own (unitcards.ts lentShare).
+  const armAt = (k: Kind): number => {
+    let m = KIND[k].atk * groundAttack(g, k, target) * (armsA ? (k === 'arm' ? armsA.armour : isFoot({ kind: k } as Corps) ? armsA.infantry : 1) : 1) * (tempo && KIND[k].mobile ? 1.2 : 1);
+    if (k !== 'arm') return m;
+    if (town) return m * SIEGE.assault.armour * (flak > 0 ? 1 - flak : 1);
+    if (target.terrain === 'mountain' || target.terrain === 'urban' || target.terrain === 'marsh') return m * 0.6;
+    if (at ? at.strength < 1 : !defHasArmor) m *= 1 + 0.25 * (at ? 1 - at.strength : 1);
+    if (at && at.alone > 0) { const old = armsA ? armsA.alone : 1; if (1 - at.alone < old) m *= (1 - at.alone) / old; }
+    return m;
+  };
   for (const c of attackers) {
     if (wide && barred(g, c, target)) { tooSteep++; continue; }
     if (wide && land && noCrossing(g, c.kind, c.reg, target.id)) { noBridge++; continue; }
@@ -2038,6 +2058,10 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
         else { p *= ENGINEERING.river.attack; overBridges++; }
       }
       if (mined !== 1) p *= mined;
+      // (Release 2, unitcards.ts 'Battle groups', behind its switch) A division of the other arm lent to it fights
+      // beside it, unless it cannot get there: tanks on ground too steep for them, or over a river whose bridges are down.
+      const lent = lentDiv(g, c);
+      if (lent && !barredKind(g, lent.kind, target) && !(land && noCrossing(g, lent.kind, c.reg, target.id))) { p *= 1 + lentShare(g, c, armAt); grpA.push(c); }
     }
     if (c.kind === 'arm') {
       // In the streets of a town a tank is a target: there is no room to manoeuvre.
@@ -2062,6 +2086,10 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     if (wide && sneakOn(g, c.nat, target.ctrl)) { p *= RELATIONS.sneak.attack; sneaked = true; }
     // What its nation does best, and what it is itself if it is one of the nation's special formations (the grand campaign).
     if (wide) { const gift = traitAttack(g, c, target, !land); if (gift !== 1) { p *= gift; giftA = Math.max(giftA, gift); } }
+    // (Release 2, unitcards.ts, behind its switch) A veteran corps' battle specialty, where the fight is its trade.
+    if (wide && c.trait) { const spec = traitAttackMul(g, c, target, town, land); if (spec !== 1) { p *= spec; specA = Math.max(specA, spec); } }
+    // (Release 2, unitcards.ts 'Old habits', behind its switch) A newly retrained corps fights its first battle the old way.
+    if (c.habit) { const old = habitMul(g, c); if (old !== 1) { p *= old; habA = Math.min(habA, old); } }
     // Tanks without fuel and troops without shells: a nation whose depots are empty fights weaker (the grand campaign).
     if (wide) { const short = shortAttack(g, c); if (short !== 1) { p *= short; shortA = Math.min(shortA, short); } }
     // An agent at work in the province has mapped its defences for the attackers (the grand campaign).
@@ -2110,6 +2138,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     ? 1 + (FORT_MUL[target.fort.lv] - 1) * (1 - breachOf(g, target)) * (1 - clamp(breach ? 1 - (1 - soften) * (1 - breach) : soften, 0, 1)) : 0;
   let crewP = 0, townP = 0;
   let D = 0, thin = 1, readyD = 0, dugD = 0, worksD = 0, tiredD = 0, tiredMost = 0;
+  // (What one division of an arm is worth holding this ground, beside these arms: a battle group's lent division, as above.)
+  const armHeld = (k: Kind): number => KIND[k].def * (town ? 1 : groundDefence(g, k, target) * (armsD ? (k === 'arm' ? armsD.armour : isFoot({ kind: k } as Corps, true) ? armsD.infantry : 1) : 1));
   let coastOut = false;
   for (const d of defenders) {
     // (By the book the record's figure for a place holds its fortress troops: they man the coast works, and add
@@ -2125,6 +2155,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
       if (suits !== 1) p *= suits;
       if (armsD) p *= d.kind === 'arm' ? armsD.armour : isFoot(d, true) ? armsD.infantry : 1;
     }
+    // (Release 2, unitcards.ts 'Battle groups', behind its switch) A division of the other arm lent to it holds beside it.
+    if (wide) { const lent = lentDiv(g, d); if (lent) { p *= 1 + lentShare(g, d, armHeld); grpD.push(d); } }
     // Trenches worn under a month's worth by attack after attack give less cover (the grand campaign).
     if (d.dug) { const dug = wide ? 1 + (DUG_IN - 1) * Math.min(1, Math.max(0, (d.dugFor ?? 1) - wornBy)) : DUG_IN; const left = (1 - soften) * (1 - mortar); p *= left < 1 ? 1 + (dug - 1) * left : dug; dugIn++; }
     // Machine guns tell against men on foot, most from finished fieldworks (the grand campaign).
@@ -2154,6 +2186,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
       if (head.defence < 1) { p *= head.defence; roadD = Math.max(roadD, head.road); railD = Math.min(railD, head.defence); }
     }
     if (wide) { const gift = traitDefence(g, d, target); if (gift !== 1) { p *= gift; giftD = Math.max(giftD, gift); } }
+    if (wide && d.trait) { const spec = traitDefenceMul(g, d, target, town); if (spec !== 1) { p *= spec; specD = Math.max(specD, spec); } }
+    if (d.habit) { const old = habitMul(g, d); if (old !== 1) { p *= old; habD = Math.min(habD, old); } }
     if (wide) { const short = shortDefence(g, d); if (short !== 1) { p *= short; shortD = Math.min(shortD, short); } }
     p *= heart(d);
     if (d.spent) { p *= edge(d); spentD = Math.max(spentD, d.spent); }
@@ -2480,6 +2514,29 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
       effect: [giftA !== 1 ? `Attack up as much as ${Math.round((giftA - 1) * 100)}% for the corps it covers` : '', giftD !== 1 ? `${giftA !== 1 ? 'defence' : 'Defence'} up as much as ${Math.round((giftD - 1) * 100)}% for the corps it covers` : ''].filter(Boolean).join(', '),
     });
   }
+  // (Release 2, unitcards.ts) Battle specialties: said only where a veteran's trade told in this fight.
+  if (specA > 1 || specD > 1) {
+    const a = specA > 1 ? traitNamesOf(g, attackers, (c) => traitAttackMul(g, c, target, town, land)) : [], d = specD > 1 ? traitNamesOf(g, defenders, (c) => traitDefenceMul(g, c, target, town)) : [];
+    lines.push({
+      label: 'Battle specialty', value: [a.length ? `Attacking: ${a.join(', ')}` : '', d.length ? `Defending: ${d.join(', ')}` : ''].filter(Boolean).join('. '),
+      effect: [specA > 1 ? `Attack up ${Math.round((specA - 1) * 100)}% for those corps` : '', specD > 1 ? `${specA > 1 ? 'defence' : 'Defence'} up ${Math.round((specD - 1) * 100)}% for those corps` : ''].filter(Boolean).join(', '),
+    });
+  }
+  // (Release 2, unitcards.ts) Old habits and battle groups: said only where they told in this fight.
+  if (habA < 1 || habD < 1) {
+    const a = habA < 1 ? habitNamesOf(g, attackers) : [], d = habD < 1 ? habitNamesOf(g, defenders) : [];
+    lines.push({
+      label: 'Old habits', value: [a.length ? `Attacking: ${a.join(', ')}` : '', d.length ? `Defending: ${d.join(', ')}` : ''].filter(Boolean).join('. '),
+      effect: [habA < 1 ? `Attack down ${Math.round((1 - habA) * 100)}% for those corps` : '', habD < 1 ? `${habA < 1 ? 'defence' : 'Defence'} down ${Math.round((1 - habD) * 100)}% for those corps` : ''].filter(Boolean).join(', '),
+    });
+  }
+  if (grpA.length || grpD.length) {
+    const a = groupNamesOf(g, grpA), d = groupNamesOf(g, grpD);
+    lines.push({
+      label: 'Battle groups', value: [a.length ? `Attacking: ${a.join(', ')}` : '', d.length ? `Defending: ${d.join(', ')}` : ''].filter(Boolean).join('. '),
+      effect: 'Each lent division fights beside its battle group and counts with it for combined arms',
+    });
+  }
   if (shortA < 1 || shortD < 1) {
     // Who is short of what: the nation on each side whose depots are emptiest.
     const worst = (cs: Corps[]): string => {
@@ -2576,6 +2633,8 @@ function reportUnit(c: Corps): ReportUnit {
 }
 
 export function removeCorps(g: Game, c: Corps): void {
+  // (Release 2, unitcards.ts 'Battle groups') A division it lent stays with its battle group; one lent to it goes home if it can.
+  if (c.lent || c.lending !== undefined) endGroup(g, c, true);
   c.dead = true;
   // (The whole-world chart: a withered island garrison's count goes with it. Ruling 173(e), wither.ts.)
   if (farOn(g)) witherDrop(g, c, true);
@@ -5066,6 +5125,8 @@ export function endVoyages(g: Game, nat: string): void {
  * Who may sail, and when, is its staff's business (ai.ts, reinforce): this only takes it off the map.
  */
 export function putToSea(g: Game, c: Corps, to: Region, months: number): void {
+  // (Release 2, unitcards.ts 'Battle groups') A battle group parts before it sails: the lent division goes home.
+  if (c.lent || c.lending !== undefined) endGroup(g, c, false);
   const gen = generalOf(g, c);
   if (gen) { gen.corps = -1; c.general = null; }
   const r = g.regions[c.reg];
@@ -6453,7 +6514,10 @@ export function startPhase(g: Game, nat: string): void {
   // can reach it; the drafts then fill only what they leave short. Cut off, some of the waiting wounded are lost.
   if (hospOn(g)) for (const c of army) if (c.wd) woundedMonth(g, c, c.supplied && !stored.has(c) && !shutIn(g, c) && !inPocket(g, c), (c.full ?? 1) * ownShare(c) - c.str, hospitalNear(g, c, friendlyTo));
   // A volunteer legion's drafts come from its own home's reserve, not the patron's (legions.ts; release 2, switched off in release 1).
-  const want = army.map((c) => (c.vol ? 0 : wantOf(c)));
+  // (Release 2, unitcards.ts, behind its switch) Replacements the player sent from a corps' card reach it first, all at
+  // once, where its supply line reaches it; that corps asks the month's drafts for nothing more. None sent: nothing.
+  const refilled = refillMonth(g, nat, (c) => c.supplied && !stored.has(c) && !shutIn(g, c) && !inPocket(g, c));
+  const want = army.map((c) => (c.vol || refilled.has(c.id) ? 0 : wantOf(c)));
   const volWant = army.map((c) => (c.vol ? wantOf(c) : 0));
   const asked = want.reduce((s, x) => s + x, 0);
   // The month's class comes of age and joins the reserve, and the men the armies ask for are taken from it (the
@@ -6536,6 +6600,14 @@ export function startPhase(g: Game, nat: string): void {
     wearMonth(g, c, had, schooled);
     // (Release 2, wornout.ts, behind its switch) Its months in the line wear its edge down; a month at rest brings it back.
     wornMonth(g, c);
+    // (Release 2, unitcards.ts, behind their switches) A corps retraining at home goes on with it, finishes as its new
+    // arm, or is cut short; a veteran's battle specialty is taken, or lost to green drafts. Nothing with none set.
+    // (The third three, behind their switches) A newly retrained corps that has fought has learned its new arm; a
+    // battle group whose other half has gone ends. Nothing with none set.
+    habitMonth(g, c);
+    groupMonth(g, c);
+    const training = retrainMonth(g, c);
+    traitMonth(g, c, knew);
     c.fought = false;
     if (c.blows !== undefined) delete c.blows;
     if (c.gaveWay) delete c.gaveWay;
@@ -6546,6 +6618,8 @@ export function startPhase(g: Game, nat: string): void {
     if (c.town) c.ap = 0;
     // A withered island garrison only defends: it neither attacks, marches nor sails (ruling 173(e), rider (o)(3)).
     if (far && withered(g, c)) c.ap = 0;
+    // A corps retraining at home takes no orders until it is done (release 2, unitcards.ts).
+    if (training) c.ap = 0;
   });
   if (drafted_ > 0) drawMen(g, nat, drafted_);
   if (menRules(g) && nat === g.human) {
@@ -6578,7 +6652,11 @@ export function startPhase(g: Game, nat: string): void {
       if (nat === g.human) headline(g, 'info', `The books balance again: the treasury is out of debt.`, nat);
     }
   }
+  // (Rail towns, evacuated works, builders or soldiers: what arrives and what slips, before the month's deliveries.)
+  railTownsMonth(g, nat);
   deliver(g, nat);
+  // (Towns that grow: a busy town opens a new building plot now and then. Off, nothing is counted.)
+  for (const x of growTowns(g, nat)) if (nat === g.human) headline(g, 'info', x.words, nat, x.region);
   engineersMonth(g, nat);
   if (nat !== g.human) n.pp = Math.min(n.pp, PRODUCTION.aiBank[canBuildYet(g, nat) ? 1 : 0]);
   n.armyPeak = Math.max(n.armyPeak, armySize(g, nat));

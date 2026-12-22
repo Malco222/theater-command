@@ -60,6 +60,16 @@ struct FRegionPanelInfo
 	int32 Revision = 0;
 };
 
+/** (Release 2, unitcards.ts) One button on a corps' card in the tray: RETRAIN AS an arm, or a battle specialty. */
+struct FCardPick
+{
+	FString Label;
+	FString Tip; // unlit: the rules' reason, word for word
+	FString Action; // what UnitCardOrder sends: 'retrain:<id>:<arm>', 'trait:<id>:<specialty>', 'lend:<id>:<to>'
+	bool bLit = false;
+	bool bOn = false; // the specialty it has taken (this month, and so still changeable)
+};
+
 /** One corps of a picked-up army, as a card in the tray. */
 struct FTrayCard
 {
@@ -112,6 +122,30 @@ struct FTrayCard
 	bool bSchoolLit = false;
 	bool bAtSchool = false; // at the schools: it takes no orders, but its card still takes the press of BRING BACK
 	// ---- (end of the battle schools)
+	// (Release 2, unitcards.ts: refill from the card.) REFILL with its price, or TAKE BACK while the replacements are on
+	// their way; unlit, the rules' reason is its tip. No label, no button: the switch off, a corps not his, or one at full strength.
+	FString RefillLabel;
+	FString RefillTip;
+	bool bRefillLit = false;
+	bool bRefillSent = false;
+	// (Release 2, unitcards.ts; Brian 9 December 2026 20:49Z "yes to add": retrain a corps, battle traits.) RETRAIN AS buttons
+	// where one can be ordered now; or, while it retrains, its line and CALL BACK in the month it was sent. The specialties
+	// to pick from for a veteran of his; the one it fights with as a brass tag (TraitTag, its line the tip).
+	TArray<FCardPick> RetrainPicks;
+	FString RetrainLine;
+	bool bRetraining = false;
+	bool bRetrainBack = false;
+	TArray<FCardPick> TraitPicks;
+	FString TraitTag;
+	FString TraitTip;
+	// (Release 2, unitcards.ts; Brian 10 December 2026 13:26Z "yes to all": old habits, battle groups.) Its old habits'
+	// line (empty where it fights as its arm); its battle group's line, with CALL BACK (lit where both stand, else its tip
+	// says why not); and LEND A DIVISION TO buttons, one for each corps of the other arm beside it ('lend:<id>:<to>').
+	FString HabitLine;
+	FString GroupLine;
+	bool bGroupBack = false;
+	FString GroupBackTip;
+	TArray<FCardPick> LendPicks;
 	// (Release 2, breakup.ts) Its division tiles can be picked and split off (bCanBreak), or why not; the corps it could rejoin.
 	bool bCanBreak = false;
 	FString BreakWhy;
@@ -993,6 +1027,12 @@ public:
 	void ToggleDrafts();
 	/** (Release 2: the battle schools.) A corps card's SEND TO SCHOOL, or its BRING BACK while the corps is there. */
 	void SchoolCorps(int32 CorpsId);
+	/**
+	 * (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z) An order from a unit card: VETERANS on a raise card
+	 * ("vetraise:<kind>", in the town in view), RUSH on a forming card ("rush:<order id>"), REFILL or TAKE BACK on a
+	 * corps card ("refill:<corps id>", "refill:back:<corps id>"). The rules say yes or why not.
+	 */
+	void UnitCardOrder(const FString& Action);
 	/** On the eve of war: the army is placed as the staff advises. */
 	void PlaceByPlan();
 	bool HasEvePlan() const;

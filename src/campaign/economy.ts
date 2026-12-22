@@ -21,7 +21,7 @@ import { seaIncomeLoss } from './navy';
 import { techMul } from './research';
 import { fallenOf, inherit, noteCorps, raisedXp, revivable } from './stories';
 import { airLine, deliverArsenal, worksUpkeep, type AirDelivery } from './arsenal';
-import { barredKind } from './ground';
+import { barredKind, lentDiv } from './ground';
 import { workingFactories } from './rails';
 import { damageOf } from './citydamage';
 import { incomeMul, levelOf } from './difficulty';
@@ -34,6 +34,8 @@ import { SIEGE, besieged } from './siege';
 import { atomBill } from './atom';
 import { watchBill } from './watch';
 import { SURPLUS, surplusDue } from './surplus';
+import { formedWith, handDownCancelled, handDownPrice, handDownTaken, vetCancelled } from './unitcards';
+import { staffRaises } from './staffcards';
 import { prizeIncome, prizeOut, prizeRules } from './prizes';
 import { govMul } from './government';
 import { MANPOWER, drawMen, menSpare, ownMen, raisable, returnMen } from './manpower';
@@ -41,6 +43,7 @@ import { raiseMorale } from './morale';
 import { WORLD_MAP, armyIdle, peaceFooting, shoreOf, warFooting, warWorkLeft } from './world';
 import { footLabel, footLineStays, footShare } from './footing';
 import { bargainCost, bargainGoodsMoney, bargainMoney, bargainRules, bargainSales } from './bargains';
+import { staffKnows } from './staffknows';
 
 export interface BuildSpec { label: string; divs: number; cost: number; months: number; blurb: string }
 
@@ -335,6 +338,9 @@ export function upkeep(g: Game, nat: string): LedgerLine[] {
     const row = (land[c.kind] ??= { divs: 0, cost: 0 });
     row.divs += c.divs;
     row.cost += corpsUpkeep(c.kind, c.divs, c.str);
+    // (Release 2, unitcards.ts 'Battle groups', behind its switch) A division lent to a corps of another arm is kept as its own arm.
+    const lent = lentDiv(g, c);
+    if (lent) { const r2 = (land[lent.kind] ??= { divs: 0, cost: 0 }); r2.divs += 1; r2.cost += corpsUpkeep(lent.kind, 1, lent.w); }
   }
   for (const kind of Object.keys(KIND_LABEL) as Kind[]) {
     const row = land[kind];
@@ -515,24 +521,31 @@ export const canRaise = (g: Game, nat: string, r: Region): boolean => isHome(g, 
  * Orders a new corps. The points are paid now; the corps arrives in a few months. 'revive' names a destroyed
  * formation on the memorial wall: the new corps is raised under its name and carries its colours.
  */
-export function orderCorps(g: Game, nat: string, kind: Kind, region: number, revive?: number): Build | null {
+export function orderCorps(g: Game, nat: string, kind: Kind, region: number, revive?: number, sized?: { divs: number; cost: number; months: number }): Build | null {
   const n = g.nations[nat];
   const spec = specOf(g, kind);
   const r = g.regions[region];
-  const cost = corpsCost(g, nat, kind);
+  // (Release 2, unitcards.ts 'Build your own corps', behind its switch: a corps of the player's own size, with its own
+  // price and months. Absent, the kind's own.)
+  const listed = sized ? sized.cost : corpsCost(g, nat, kind);
+  // (Release 2, unitcards.ts 'Hand-me-down guns', behind its switch: old guns left in this depot by a corps that
+  // retrained take a share off. With none there, or the switch off, the price as it was.)
+  const cost = handDownPrice(g, nat, kind, region, listed);
+  const divs = sized ? sized.divs : spec?.divs ?? 0;
   if (!n.alive || !spec || !r || !canRaiseKind(g, nat, r, kind) || n.pp < cost) return null;
   // In the grand campaign tanks and lorried infantry wait on the technology that makes them.
   if (locked(g, nat, `corps:${kind}`)) return null;
   // And every new corps is filled from the reserve of men: with none left, none is raised.
-  if (raisable(g, nat, spec.divs) < 1) return null;
+  if (raisable(g, nat, divs) < 1) return null;
   const old = revive !== undefined ? revivable(g, nat, kind).find((f) => f.id === revive) : undefined;
   if (revive !== undefined && !old) return null;
   n.pp -= cost;
-  drawMen(g, nat, spec.divs);
+  drawMen(g, nat, divs);
   // A support team is numbered apart from the corps (release 2), so no corps' number, nor the computer's tank cadence, moves.
   const name = old ? old.name : isTeam({ kind }) ? teamName(g, nat, kind as TeamKind) : corpsName(nat, kind, n.corpsNo++);
-  const b: Build = { id: g.nextBuild++, what: 'corps', kind, divs: spec.divs, name, region, ordered: g.turn, eta: g.turn + spec.months, cost };
+  const b: Build = { id: g.nextBuild++, what: 'corps', kind, divs, name, region, ordered: g.turn, eta: g.turn + (sized ? sized.months : spec.months), cost };
   if (old) b.revive = old.id;
+  if (cost < listed) handDownTaken(g, nat, b);
   n.queue.push(b);
   return b;
 }
@@ -660,6 +673,10 @@ export function cancelBuild(g: Game, nat: string, id: number): boolean {
   n.pp += n.queue[i].cost;
   // The men called up for a corps that was paid for go back to the reserve.
   if (n.queue[i].what === 'corps' && n.queue[i].cost > 0) returnMen(g, nat, n.queue[i].divs ?? 0);
+  // (Release 2, unitcards.ts) The veterans given for its cadre go back to the corps that gave them.
+  if (n.queue[i].vet !== undefined) vetCancelled(g, nat, n.queue[i]);
+  // (Release 2, unitcards.ts) The old guns it was raised on go back to the depot.
+  if (n.queue[i].handDown !== undefined) handDownCancelled(g, nat, n.queue[i]);
   if (n.queue[i].cadre !== undefined) { /* the cadre keeps its own name and number: nothing to hand back */ }
   else if (n.queue[i].elite) g.flags[`elite:${nat}`] = (g.flags[`elite:${nat}`] ?? 1) - 1;
   else if (n.queue[i].airborne) g.flags[`para:${nat}`] = (g.flags[`para:${nat}`] ?? 1) - 1;
@@ -705,7 +722,9 @@ export function deliver(g: Game, nat: string): void {
       if (i < 0) continue;
       const c = n.cadres!.splice(i, 1)[0];
       reform(g, c, at);
-      if (nat === g.human) headline(g, 'info', `${c.name} has been raised again round its cadre at ${at.name}, and is ready for orders.`, nat, at.id, { ready: 'corps', unit: c.id });
+      // (Release 2, unitcards.ts: a rush order's cost in training. '' for an order that was not rushed.)
+      const how = formedWith(g, c, b);
+      if (nat === g.human) headline(g, 'info', `${c.name} has been raised again round its cadre at ${at.name}, and is ready for orders.${how}`, nat, at.id, { ready: 'corps', unit: c.id });
       continue;
     }
     // The player's new corps are as well trained as the instructors he has sent home can make them.
@@ -720,7 +739,9 @@ export function deliver(g: Game, nat: string): void {
     }
     const old = b.revive !== undefined ? fallenOf(g, b.revive) : undefined;
     if (old && old.heir === undefined) inherit(g, c, old.id);
-    if (nat === g.human) headline(g, 'info', old ? `${b.name} is raised again at ${at.name}, ${g.turn - old.turn} months after it was lost at ${g.regions[old.reg].name}. It carries the old colours and is ready for orders.` : `${b.name} has finished forming at ${at.name} and is ready for orders.`, nat, at.id, { ready: 'corps', unit: c.id });
+    // (Release 2, unitcards.ts: what veterans brought it, and what a rush order cost it. '' for neither.)
+    const how = formedWith(g, c, b);
+    if (nat === g.human) headline(g, 'info', old ? `${b.name} is raised again at ${at.name}, ${g.turn - old.turn} months after it was lost at ${g.regions[old.reg].name}. It carries the old colours and is ready for orders.${how}` : `${b.name} has finished forming at ${at.name} and is ready for orders.${how}`, nat, at.id, { ready: 'corps', unit: c.id });
   }
   const line = airLine(air);
   if (line) headline(g, 'info', line.text, nat, line.region, { ready: 'air' });
@@ -752,7 +773,8 @@ export function gunsWanted(g: Game, nat: string): boolean {
   if (guns >= G.most || guns * G.per >= rest) return false;
   let dug = 0;
   for (const c of g.corps) {
-    if (c.dead || !c.dug || !n.atWar.includes(c.nat) || !g.regions[c.reg].nb.some((j) => g.regions[j].ctrl === nat)) continue;
+    // (The enemy under your fog, release 2, staffknows.ts: a line is known to be dug in once its corps are identified.)
+    if (c.dead || !c.dug || !n.atWar.includes(c.nat) || !g.regions[c.reg].nb.some((j) => g.regions[j].ctrl === nat) || staffKnows(g, nat, c).level === 'none') continue;
     if (++dug >= G.facing) return true;
   }
   return false;
@@ -836,7 +858,9 @@ export function aiProduction(g: Game, nat: string): void {
     if (spare < cost * BUDGET.debt.aiMargin) break;
     // Nor does it raise new corps with men its armies in the field are waiting for (the grand campaign).
     if (!men(kind, specOf(g, kind)!.divs)) break;
-    if (!orderCorps(g, nat, kind, at)) break;
+    // (Release 2, staffcards.ts 'The staff prepares') A computer staff raises it round veterans where it has a seasoned
+    // corps standing whole and out of contact: the same corps at the same price. Null with the switch off.
+    if (!(staffRaises(g, nat, kind, at) ?? orderCorps(g, nat, kind, at))) break;
     spare -= cost;
   }
 }

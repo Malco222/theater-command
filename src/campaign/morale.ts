@@ -21,6 +21,7 @@ import { allied, atWar, enemyAshore, fortRow, monthsUnfed, onPortStores } from '
 import { crewStores, storesLeft } from './fortrows';
 import { cmdRally } from './commanders';
 import { floorWords, witherAt, witherStores, withered } from './wither';
+import { CIVIC, hardLinerAt } from './buildings';
 
 export const MORALE = data as unknown as {
   start: number;
@@ -39,7 +40,7 @@ export const MORALE = data as unknown as {
 export const moraleRules = (g: Game): boolean => g.flags.open === 1;
 
 /** The reasons that belong to the monthly reckoning: written afresh every month, never carried over. */
-const MONTHLY = new Set(['home', 'friends', 'alone', 'rested', 'cutOff', 'unpaid', 'winter', 'general', 'time']);
+const MONTHLY = new Set(['home', 'friends', 'alone', 'rested', 'cutOff', 'unpaid', 'winter', 'general', 'governor', 'time']);
 
 const r3 = (x: number): number => Math.round(x * 1000) / 1000;
 
@@ -162,6 +163,8 @@ export function moraleMonth(g: Game, c: Corps, facts: { owed: number; cold: bool
   if (facts.owed > 0) feel(c, 'unpaid', M.unpaid * facts.owed);
   if (facts.cold) feel(c, 'winter', M.winter);
   if (cmdRally(g, c) > 1) feel(c, 'general', M.general);
+  // (Town governors: a hard-liner keeps order in his own town when the mood sags. Off, no town has one.)
+  if (here.ctrl === c.nat && c.mor < MORALE.level && hardLinerAt(g, here)) feel(c, 'governor', CIVIC.governors.hard.morale);
   if (!c.mw.length) delete c.mw;
 }
 

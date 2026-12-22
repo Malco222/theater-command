@@ -51,6 +51,8 @@
 #include "Widgets/SCanvas.h"
 #include "Widgets/Text/SRichTextBlock.h"
 #include "Widgets/Text/STextBlock.h"
+#include "Misc/ScopeExit.h"
+#include "Campaign/SteadyLayout.h"
 
 namespace
 {
@@ -6818,7 +6820,7 @@ namespace
 					return FrameScale(Size.Y);
 				})
 				[
-					SAssignNew(ScreenRoot, SOverlay)
+					SAssignNew(ScreenRoot, SVeilOverlay) // (release 2, 10 December 2026: a panel that opens comes into sight in its place: see SteadyLayout.h)
 
 					// Under everything else on the screen: the names lettered across the map, and over them the name
 					// plates of the towns on the table.
@@ -7693,6 +7695,9 @@ namespace
 						// out with the panel: LayOutUnitBoard.)
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom).Padding(0.0f, 0.0f, 16.0f, 0.0f)
 						[
+							// (release 2, 10 December 2026: opened beside the panel, it comes into sight in its place: see SteadyLayout.h)
+							SNew(SVeil)
+							[
 							Piece(SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(20.0f, 14.0f, 20.0f, 14.0f))
 							.Visibility_Lambda([this, Region]()
 							{
@@ -7707,6 +7712,7 @@ namespace
 							[
 								SAssignNew(UnitBoardBox, SVerticalBox)
 							])
+							]
 						]
 
 						// The town of the province picked, when nothing is in hand: its building plots as pictures. A click on
@@ -7823,9 +7829,14 @@ namespace
 									SAssignNew(TrayFigures, SHorizontalBox)
 									.Visibility_Lambda([this]() { return bWrapCards && TrayFigures.IsValid() && TrayFigures->GetChildren()->Num() > 0 ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 								]
+								// (tc.UI.UnitBoard; the Mac's pictures, 9 December 2026: beside Berlin's panel PUT DOWN stood out past the
+								// tray's edge, and the orders alone carried the tray in under the small map, where its rows had to scroll.)
+								// The orders fold onto a second line at OrdersRoom: short of the small map, and never past the screen.
 								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 9.0f, 0.0f, 0.0f)
 								[
-									SAssignNew(TrayOrders, SHorizontalBox)
+									SAssignNew(TrayOrders, SWrapBox)
+									.PreferredSize_Lambda([this]() { return OrdersRoom(); })
+									.InnerSlotPadding(FVector2D(0.0f, 6.0f))
 								]
 								// (Ruling 118; the railway brief, section 2a.) Under the chips: what the trains will do for the army this month.
 								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 0.0f)
@@ -7843,10 +7854,10 @@ namespace
 								// the rows scroll.
 								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 10.0f, 0.0f, 0.0f)
 								[
-									SNew(SBox)
+									SAssignNew(CardRowsBox, SBox)
 									.Visibility_Lambda([this]() { return bWrapCards ? EVisibility::Visible : EVisibility::Collapsed; })
 									.WidthOverride_Lambda([this]() { return FOptionalSize(CardRowsWide()); })
-									.MaxDesiredHeight_Lambda([this]() { return FOptionalSize(FMath::Max(260.0f, (ScreenRoot.IsValid() ? static_cast<float>(ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y) : 900.0f) * 0.5f)); })
+									.MaxDesiredHeight_Lambda([this]() { return FOptionalSize(CardRowsHigh()); })
 									[
 										SNew(SScrollBox)
 										+ SScrollBox::Slot()[SAssignNew(CardsWrap, SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(8.0f, 8.0f))]
@@ -10026,6 +10037,22 @@ namespace
 		virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override
 		{
 			SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
+			// (Release 2, 10 December 2026: Brian, "when picking a faction, the screen would jump around a lot. Every time you
+			// clicked to the next faction in the menu ... Make sure this is fixed throughout the game in all the menus".) Once
+			// this frame's menus and boards are laid out below, anything new is measured, and every new line that folds and
+			// every new box of buttons is told the width it will be drawn at (see SteadyLayout.h), so a menu laid out afresh
+			// after a click is drawn whole and folded right on its very first frame, not a few frames later.
+			// And the pieces others are placed by (the date card the chief stands under, the tray the bigger card stands on,
+			// and the rest: see PlaceOf) are found where they will be drawn this frame, so what stands by them moves with
+			// them in the same frame, not a frame behind.
+			ON_SCOPE_EXIT
+			{
+				const bool bMeasured = SteadyLayout::Hold(*this, GetPrepassLayoutScaleMultiplier(), [this, &AllottedGeometry](const TSet<TSharedRef<SWidget>>& Find, TMap<TSharedRef<SWidget>, FArrangedWidget>& Found)
+				{
+					FindChildGeometries(AllottedGeometry, Find, Found);
+				});
+				TakePlaces(AllottedGeometry, bMeasured);
+			};
 			TakeOwedPortrait(); // (release 2, tc.Speed.PicturesAside: one picture a frame, owed by a card laid before this frame)
 			UpdateBigCard();
 			UpdateFold(InDeltaTime); // (release 2: before the staff's note, which stands under the date card)
@@ -10528,7 +10555,7 @@ namespace
 							{
 								const bool bHeld = Controller.IsValid() && Controller->IsTrayShown();
 								return FText::FromString(bHeld
-									? TEXT("The troops board stands here once the bottom of the screen is free: who holds the town, what forms there, and a card for each corps you can raise here.")
+									? TEXT("Put the army down to see the troops board here.") // (one line: the panel climbed over the money card with three)
 									: TEXT("The troops board stands beside this panel: who holds the town, what forms there, and a card for each corps you can raise here."));
 							})
 						];
@@ -10828,22 +10855,38 @@ namespace
 							Shown = Shown.Left(Stop + 1);
 						}
 						const bool bStrong = Army.bRailCan && !Army.RailStrong.IsEmpty() && Shown.StartsWith(Army.RailStrong);
-						TrayRail->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 7.0f, 9.0f, 0.0f)
+						// (tc.UI.UnitBoard; the Mac's pictures of the unit cards' third three, 11 December 2026: beside Berlin's panel
+						// "By rail this month to 16 more places: right-click a station dot. It takes the whole month." ran on one
+						// line to the small map's edge and carried the tray in under it, so CardRowsHigh cut the army's rows to a
+						// strip 160 high and every corps' card wanted the wheel.) With the unit cards, the line folds where the
+						// orders above it fold (OrdersRoom), less the piece of railway and the bold words at its head; the first
+						// line keeps its place, as before, and a second stands under it. Switched off, it keeps to one line.
+						TSharedPtr<STextBlock> RailHead;
+						TrayRail->AddSlot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 9.0f, 9.0f, 0.0f)
 						[
 							SNew(SBox).WidthOverride(27.0f).HeightOverride(10.0f)[Piece]
 						];
 						if (bStrong)
 						{
-							TrayRail->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 7.0f, 0.0f, 0.0f)
+							TrayRail->AddSlot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 7.0f, 0.0f, 0.0f)
 							[
-								SNew(STextBlock).Text(FText::FromString(Army.RailStrong)).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity(RailLit)
+								SAssignNew(RailHead, STextBlock).Text(FText::FromString(Army.RailStrong)).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity(RailLit)
 							];
 						}
-						TrayRail->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 7.0f, 0.0f, 0.0f)
+						TrayRail->AddSlot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 7.0f, 0.0f, 0.0f)
 						[
 							SNew(STextBlock).Text(FText::FromString(bStrong ? Shown.Mid(Army.RailStrong.Len()) : Shown)).Font(Font(TEXT("Regular"), 10))
 							.ColorAndOpacity(Army.bRailCan ? FLinearColor(FColor(214, 206, 188)) : FLinearColor(FColor(162, 153, 135)))
 							.ToolTipText(FText::FromString(Army.RailLine))
+							.WrapTextAt_Lambda([this, RailHead]()
+							{
+								if (!ACampaignPlayerController::IsUnitBoardStyle())
+								{
+									return 0.0f;
+								}
+								const float Head = RailHead.IsValid() ? static_cast<float>(RailHead->GetDesiredSize().X) : 0.0f;
+								return FMath::Max(160.0f, OrdersRoom() - 27.0f - 9.0f - Head);
+							})
 						];
 					}
 				}
@@ -10865,18 +10908,18 @@ namespace
 						return;
 					}
 					const FString Line = FString::Printf(TEXT("%d OF %d %s %s"), Held.Going, Held.GoingOf, bShips ? (Held.GoingOf == 1 ? TEXT("SHIP") : TEXT("SHIPS")) : TEXT("CORPS"), bShips ? TEXT("SAIL") : TEXT("GOING"));
-					TrayOrders->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(22.0f, 0.0f, 8.0f, 0.0f)
+					TrayOrders->AddSlot().VAlign(VAlign_Center).Padding(22.0f, 0.0f, 8.0f, 0.0f)
 					[
 						SNew(STextBlock).Text(FText::FromString(Line)).Font(SmallCaps()).ColorAndOpacity(Held.Going < Held.GoingOf ? BrightBrass : Muted)
 						.ToolTipText(FText::FromString(bShips
 							? TEXT("Click a ship's card to leave it behind, or to bring it back. Only the lit ships sail with the next order; the rest stay where they are, as a squadron of their own.")
 							: TEXT("Click a corps' card to leave it behind, or to bring it back. Only the lit corps go with the next order; the rest stay where they are.")))
 					];
-					TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 4.0f, 0.0f)[OrderButton(TEXT("ALL"), Held.Going == Held.GoingOf, [this]() { if (Controller.IsValid()) { Controller->PickGoing(1); } })];
-					TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 4.0f, 0.0f)[OrderButton(TEXT("NONE"), Held.Going == 0, [this]() { if (Controller.IsValid()) { Controller->PickGoing(0); } })];
+					TrayOrders->AddSlot().Padding(0.0f, 0.0f, 4.0f, 0.0f)[OrderButton(TEXT("ALL"), Held.Going == Held.GoingOf, [this]() { if (Controller.IsValid()) { Controller->PickGoing(1); } })];
+					TrayOrders->AddSlot().Padding(0.0f, 0.0f, 4.0f, 0.0f)[OrderButton(TEXT("NONE"), Held.Going == 0, [this]() { if (Controller.IsValid()) { Controller->PickGoing(0); } })];
 					if (bShips)
 					{
-						TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 4.0f, 0.0f)[OrderButton(TEXT("HALF"), false, [this]() { if (Controller.IsValid()) { Controller->PickGoing(2); } })];
+						TrayOrders->AddSlot().Padding(0.0f, 0.0f, 4.0f, 0.0f)[OrderButton(TEXT("HALF"), false, [this]() { if (Controller.IsValid()) { Controller->PickGoing(2); } })];
 					}
 				};
 				// (1.5.2) A fleet's order: dimmed where the rules refuse it (InWhy, its tip then), else with its own tip (InTip). The
@@ -10892,36 +10935,36 @@ namespace
 				{
 					// A fleet in hand: what it does at sea, the way home, and a card for each ship. (1.5.2) Held where this month's
 					// battle left it, or cut off beyond a shut strait, the orders refused are dimmed, each saying why, as its page does.
-					TrayOrders->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 9.0f, 0.0f)
+					TrayOrders->AddSlot().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 9.0f, 0.0f)
 					[
 						SNew(STextBlock).Text(FText::FromString(TEXT("At sea:"))).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Muted)
 					];
-					TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 5.0f, 0.0f)
+					TrayOrders->AddSlot().Padding(0.0f, 0.0f, 5.0f, 0.0f)
 					[
 						FleetButton(TEXT("PATROL"), Army.FleetNext == TEXT("patrol"), Army.FleetSeaWhy, TEXT("Seeks out the enemy's warships in its sea and guards the convoys that cross it."),
 							[this]() { if (Controller.IsValid()) { Controller->SetFleetStance(TEXT("patrol")); } })
 					];
-					TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, Army.bFleetGrand ? 5.0f : 22.0f, 0.0f)
+					TrayOrders->AddSlot().Padding(0.0f, 0.0f, Army.bFleetGrand ? 5.0f : 22.0f, 0.0f)
 					[
 						FleetButton(TEXT("RAID SHIPPING"), Army.FleetNext == TEXT("raid"), Army.FleetSeaWhy, TEXT("Goes for merchant ships and keeps clear of a fight with the enemy fleet."),
 							[this]() { if (Controller.IsValid()) { Controller->SetFleetStance(TEXT("raid")); } })
 					];
 					if (Army.bFleetGrand)
 					{
-						TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 22.0f, 0.0f)
+						TrayOrders->AddSlot().Padding(0.0f, 0.0f, 22.0f, 0.0f)
 						[
 							FleetButton(TEXT("HUNT SUBMARINES"), Army.FleetNext == TEXT("hunt"), Army.FleetSeaWhy, TEXT("Its destroyers sweep the sea for submarines: the more destroyers, the more it sinks. The pointer over a sea says what hunting there would do."),
 								[this]() { if (Controller.IsValid()) { Controller->SetFleetStance(TEXT("hunt")); } })
 						];
 					}
-					TrayOrders->AddSlot().AutoWidth()
+					TrayOrders->AddSlot()
 					[
 						FleetButton(TEXT("RETURN TO HARBOUR"), Army.FleetStance == TEXT("port"), Army.FleetHomeWhy, !Army.FleetHomeTip.IsEmpty() ? Army.FleetHomeTip : FString(TEXT("Safe from the enemy fleet, and takes no part at sea.")),
 							[this]() { if (Controller.IsValid()) { Controller->FleetToHarbour(); } })
 					];
 					if (Army.bFleetGrand)
 					{
-						TrayOrders->AddSlot().AutoWidth().Padding(22.0f, 0.0f, 0.0f, 0.0f)
+						TrayOrders->AddSlot().Padding(22.0f, 0.0f, 0.0f, 0.0f)
 						[
 							SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 							.ToolTipText(FText::FromString(TEXT("Everything this fleet could be told to do: every sea in reach with the enemy known there, shipping lanes to escort, coasts to shell, and splitting ships off or joining another fleet.")))
@@ -10934,7 +10977,7 @@ namespace
 					if (Army.FleetAircraft > 0)
 					{
 						// A fleet with carriers: the way to its aircraft.
-						TrayOrders->AddSlot().AutoWidth().Padding(6.0f, 0.0f, 0.0f, 0.0f)
+						TrayOrders->AddSlot().Padding(6.0f, 0.0f, 0.0f, 0.0f)
 						[
 							SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 							.ToolTipText(FText::FromString(TEXT("The fighters and strike aircraft its carriers bring. Send them to search a sea for the enemy, to strike a fleet your side has found, or to raid ships in a harbour.")))
@@ -10947,14 +10990,14 @@ namespace
 					}
 					if (!Army.FleetWarning.IsEmpty())
 					{
-						TrayOrders->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(16.0f, 0.0f, 0.0f, 0.0f)
+						TrayOrders->AddSlot().VAlign(VAlign_Center).Padding(16.0f, 0.0f, 0.0f, 0.0f)
 						[
 							SNew(STextBlock).Text(Army.FleetWarning).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Alarm)
 						];
 					}
 					AddGoing(Army, true);
-					TrayOrders->AddSlot().FillWidth(1.0f)[SNew(SSpacer)];
-					TrayOrders->AddSlot().AutoWidth().Padding(22.0f, 0.0f, 8.0f, 0.0f)
+					// (tc.UI.UnitBoard, the Mac's pictures of 9 December: the orders stand in a wrap box now, which has no stretching gap: PUT DOWN follows the chips.)
+					TrayOrders->AddSlot().Padding(22.0f, 0.0f, 8.0f, 0.0f)
 					[
 						OrderButton(TEXT("PUT DOWN"), false, [this]() { if (Controller.IsValid()) { Controller->PutDownFleet(); } })
 					];
@@ -11033,45 +11076,45 @@ namespace
 				// (an army only being looked at has no orders to give: its cards, and a way to put them away)
 				if (!Army.bLook)
 				{
-				TrayOrders->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 9.0f, 0.0f)
+				TrayOrders->AddSlot().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 9.0f, 0.0f)
 				[
 					SNew(STextBlock).Text(FText::FromString(TEXT("If attacked:"))).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Muted)
 				];
 				if (Controller.IsValid() && Controller->IsAutoDig())
 				{
 					// (Version 58, the grand campaign: whoever stands a month digs in unasked, so there are two orders, not three)
-					TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 5.0f, 0.0f)
+					TrayOrders->AddSlot().Padding(0.0f, 0.0f, 5.0f, 0.0f)
 					[
 						OrderButton(TEXT("STAND AND DIG IN"), Army.Posture != TEXT("back"), [this]() { if (Controller.IsValid()) { Controller->SetStance(TEXT("stand")); } })
 					];
 				}
 				else
 				{
-				TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 5.0f, 0.0f)
+				TrayOrders->AddSlot().Padding(0.0f, 0.0f, 5.0f, 0.0f)
 				[
 					OrderButton(TEXT("STAND"), Army.Posture == TEXT("stand"), [this]() { if (Controller.IsValid()) { Controller->SetStance(TEXT("stand")); } })
 				];
-				TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 5.0f, 0.0f)
+				TrayOrders->AddSlot().Padding(0.0f, 0.0f, 5.0f, 0.0f)
 				[
 					OrderButton(TEXT("DIG IN"), Army.Posture == TEXT("dig"), [this]() { if (Controller.IsValid()) { Controller->SetStance(TEXT("dig")); } })
 				];
 				}
-				TrayOrders->AddSlot().AutoWidth().Padding(0.0f, 0.0f, 22.0f, 0.0f)
+				TrayOrders->AddSlot().Padding(0.0f, 0.0f, 22.0f, 0.0f)
 				[
 					OrderButton(TEXT("FALL BACK"), Army.Posture == TEXT("back"), [this]() { if (Controller.IsValid()) { Controller->SetStance(TEXT("back")); } })
 				];
-				TrayOrders->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 9.0f, 0.0f)
+				TrayOrders->AddSlot().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 9.0f, 0.0f)
 				[
 					SNew(STextBlock).Text(FText::FromString(TEXT("Travel:"))).Font(Font(TEXT("Regular"), 10)).ColorAndOpacity(Muted)
 				];
 				// (Ruling 118: the BY RAIL switch is gone. Inside the march's reach a right-click marches; beyond it a
 				// right-click takes the train. The line under the chips says what the trains will do.)
-				TrayOrders->AddSlot().AutoWidth()
+				TrayOrders->AddSlot()
 				[
 					OrderButton(TEXT("BY SEA"), Army.bBySea, [this]() { if (Controller.IsValid()) { Controller->ToggleSea(); } })
 				];
 				// Drafts: taken as they come, or none, to keep the veterans together.
-				TrayOrders->AddSlot().AutoWidth().Padding(22.0f, 0.0f, 0.0f, 0.0f)
+				TrayOrders->AddSlot().Padding(22.0f, 0.0f, 0.0f, 0.0f)
 				[
 					SNew(SBox).ToolTipText(FText::FromString(TEXT("Lit: these corps keep their veterans together and take no drafts, so they stay seasoned but do not recover their strength. Unlit: they take drafts as they come, their ranks fill, and the new men water down their experience.")))
 					[
@@ -11081,7 +11124,7 @@ namespace
 				// Allied corps beside the army that could be asked to march with it.
 				if (!Army.JoinButton.IsEmpty())
 				{
-					TrayOrders->AddSlot().AutoWidth().Padding(22.0f, 0.0f, 0.0f, 0.0f)
+					TrayOrders->AddSlot().Padding(22.0f, 0.0f, 0.0f, 0.0f)
 					[
 						SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 						.ToolTipText(FText::FromString(TEXT("An ally's corps standing here can march with your army: it keeps its own flag and pay, but takes your orders, attacks beside your corps, and the ground you take together is yours. It goes home when you send it back, or if it is left a month with none of your troops beside it. It does not sail, dig in or get promoted.")))
@@ -11098,7 +11141,7 @@ namespace
 				// FIELD and FOLD WORN CORPS are plain. STAND AND DIG IN is lit as the chosen half of its pair.)
 				if (!Army.StormButton.IsEmpty())
 				{
-					TrayOrders->AddSlot().AutoWidth().Padding(22.0f, 0.0f, 0.0f, 0.0f)
+					TrayOrders->AddSlot().Padding(22.0f, 0.0f, 0.0f, 0.0f)
 					[
 						SNew(SButton).ButtonStyle(Army.bStormFavoured ? &EndMonthStyle : &PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 						.ToolTipText(Army.StormTip)
@@ -11110,7 +11153,7 @@ namespace
 				}
 				if (!Army.GarrisonButton.IsEmpty())
 				{
-					TrayOrders->AddSlot().AutoWidth().Padding(22.0f, 0.0f, 0.0f, 0.0f)
+					TrayOrders->AddSlot().Padding(22.0f, 0.0f, 0.0f, 0.0f)
 					[
 						SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 						.ToolTipText(Army.GarrisonTip)
@@ -11122,7 +11165,7 @@ namespace
 				}
 				if (!Army.FieldButton.IsEmpty())
 				{
-					TrayOrders->AddSlot().AutoWidth().Padding(22.0f, 0.0f, 0.0f, 0.0f)
+					TrayOrders->AddSlot().Padding(22.0f, 0.0f, 0.0f, 0.0f)
 					[
 						SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 						.ToolTipText(FText::FromString(TEXT("The corps in hand leave the town and stand in the open country of the province again, where they can march and attack.")))
@@ -11135,7 +11178,7 @@ namespace
 				// (Version 64) Two corps of the army worn thin: the card that makes one of them.
 				if (!Army.FoldButton.IsEmpty())
 				{
-					TrayOrders->AddSlot().AutoWidth().Padding(22.0f, 0.0f, 0.0f, 0.0f)
+					TrayOrders->AddSlot().Padding(22.0f, 0.0f, 0.0f, 0.0f)
 					[
 						SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
 						.ToolTipText(Army.FoldTip)
@@ -11151,10 +11194,10 @@ namespace
 				{
 					AddGoing(Army, false);
 				}
-				TrayOrders->AddSlot().FillWidth(1.0f)[SNew(SSpacer)];
+				// (and here: a wrap box has no stretching gap, so CLOSE or PUT DOWN follows the chips, and folds with them.)
 				if (!Army.PendingButton.IsEmpty())
 				{
-					TrayOrders->AddSlot().AutoWidth().Padding(22.0f, 0.0f, 6.0f, 0.0f)
+					TrayOrders->AddSlot().Padding(22.0f, 0.0f, 6.0f, 0.0f)
 					[
 						SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(14.0f, 4.0f)).IsFocusable(false)
 						.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->ConfirmPending(); } return FReply::Handled(); })
@@ -11163,7 +11206,7 @@ namespace
 						]
 					];
 				}
-				TrayOrders->AddSlot().AutoWidth().Padding(Army.PendingButton.IsEmpty() ? 22.0f : 0.0f, 0.0f, 8.0f, 0.0f)
+				TrayOrders->AddSlot().Padding(Army.PendingButton.IsEmpty() ? 22.0f : 0.0f, 0.0f, 8.0f, 0.0f)
 				[
 					OrderButton(Army.bLook ? TEXT("CLOSE") : TEXT("PUT DOWN"), false, [this, bLook = Army.bLook]() { if (Controller.IsValid()) { if (bLook) { Controller->StopLooking(); } else { Controller->PutDownArmy(); } } })
 				];
@@ -11310,16 +11353,18 @@ namespace
 				}
 				return FMargin(24.0f, 112.0f, 24.0f, 0.0f);
 			}
-			const FGeometry& Frame = ScreenRoot->GetTickSpaceGeometry();
+			Follow(ScreenRoot);
+			const FGeometry& Frame = PlaceOf(*ScreenRoot);
 			const float Whole = static_cast<float>(Frame.GetLocalSize().X);
-			auto Edges = [&Frame](const TWeakPtr<SWidget>& Kept, float& OutLeft, float& OutRight)
+			auto Edges = [this, &Frame](const TWeakPtr<SWidget>& Kept, float& OutLeft, float& OutRight)
 			{
 				const TSharedPtr<SWidget> Widget = Kept.Pin();
 				if (!Widget.IsValid() || !Widget->GetVisibility().IsVisible())
 				{
 					return false;
 				}
-				const FGeometry& Its = Widget->GetTickSpaceGeometry();
+				Follow(Widget);
+				const FGeometry& Its = PlaceOf(*Widget);
 				if (Its.GetLocalSize().X < 1.0f || Its.GetLocalSize().Y < 1.0f)
 				{
 					return false;
@@ -11520,12 +11565,15 @@ namespace
 			return Small.bIsValid ? FMath::Min(Limit, Small.Min.X - 12.0) : Limit;
 		}
 
-		/** (tc.UI.UnitBoard) How tall a board's shelves may stand before they scroll: its top is kept 16 under the doors (110 from the top at the least). */
+		/** (tc.UI.UnitBoard) How tall a board's shelves may stand before they scroll: its top is kept 16 under the doors and clear of the news line's row (156 from the top at the least). */
 		float BoardShelvesHigh() const
 		{
 			const double High = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y : 900.0;
 			const FBox2D Doors = InFrame(TopDoorsPiece);
-			const double Top = FMath::Max(110.0, Doors.bIsValid ? Doors.Max.Y + 16.0 : 0.0);
+			// (The Mac's pictures, 10 December 2026: Paris's board stood so tall that its top covered the lower half of the
+			// news line, "September 1939. You lead France.", which stands 112 from the top (NoticeGap) and is a line high.
+			// The board keeps that row clear always, so it does not jump as news comes and goes.)
+			const double Top = FMath::Max(156.0, Doors.bIsValid ? Doors.Max.Y + 16.0 : 0.0);
 			// (under the shelves: the screen's margin 24, the board's padding 28, its head 34, the rule 24 and the hint 34)
 			return static_cast<float>(FMath::Max(200.0, (High > 200.0 ? High : 900.0) - Top - 24.0 - 28.0 - 34.0 - 24.0 - 34.0));
 		}
@@ -11570,6 +11618,39 @@ namespace
 		}
 
 		/**
+		 * (tc.UI.UnitBoard) A name as a card's narrow face shows it. A word too long for the card (past 12 letters) takes
+		 * its usual short form, as the staffs wrote it ("Jagdgeschwader 1" is "JG 1", "1. Fliegerdivision" is "1. Fl.Div.");
+		 * a long word with none still breaks inside the card. The tip keeps the whole name. (The second pictures, 9
+		 * December 2026: "Jagdgeschwade / r / 1".)
+		 */
+		static FString CardName(const FString& Name)
+		{
+			struct FShortForm { const TCHAR* Long; const TCHAR* Short; };
+			static const FShortForm Forms[] = {
+				{ TEXT("Sturzkampfgeschwader"), TEXT("StG") }, { TEXT("Zerstörergeschwader"), TEXT("ZG") }, { TEXT("Kampfgeschwader"), TEXT("KG") },
+				{ TEXT("Jagdgeschwader"), TEXT("JG") }, { TEXT("Nachtjagdgeschwader"), TEXT("NJG") }, { TEXT("Transportgeschwader"), TEXT("TG") },
+				{ TEXT("Fliegerdivision"), TEXT("Fl.Div.") }, { TEXT("Panzerdivision"), TEXT("Pz.Div.") }, { TEXT("Infanteriedivision"), TEXT("Inf.Div.") },
+				{ TEXT("Gebirgsdivision"), TEXT("Geb.Div.") }, { TEXT("Fallschirmjäger"), TEXT("Fsch.Jg.") }, { TEXT("Expeditionary"), TEXT("Exped.") } };
+			TArray<FString> Words;
+			Name.ParseIntoArray(Words, TEXT(" "));
+			for (FString& Word : Words)
+			{
+				if (Word.Len() > 12)
+				{
+					for (const FShortForm& Form : Forms)
+					{
+						if (Word.Equals(Form.Long, ESearchCase::IgnoreCase))
+						{
+							Word = Form.Short;
+							break;
+						}
+					}
+				}
+			}
+			return Words.Num() > 0 ? FString::Join(Words, TEXT(" ")) : Name;
+		}
+
+		/**
 		 * (Release 2, tc.UI.UnitBoard; Brian, 8 December 2026: "the building units UI could be a lot more user friendly. I
 		 * like this UI for when you click on an army and can see each of the units".) The town's TROOPS board, beside the
 		 * province panel while it stands on TROOPS. IN <TOWN> NOW: the corps that hold the town, and those forming there,
@@ -11602,6 +11683,7 @@ namespace
 				{
 					const float Left = FMath::Clamp(Card.Share, 0.0f, 1.0f);
 					Now.Cards.Add(SNew(SBox).WidthOverride(CardWide)
+						.ToolTipText(FText::FromString(Card.Line.IsEmpty() ? Card.Name : FString::Printf(TEXT("%s\n%s"), *Card.Name, *Card.Line)))
 						[
 							SNew(SBorder).BorderImage(&TownLook().Tile).Padding(FMargin(5.0f, 5.0f, 5.0f, 6.0f))
 							[
@@ -11614,7 +11696,7 @@ namespace
 								[
 									SNew(SBox).MinDesiredHeight(26.0f)
 									[
-										SNew(STextBlock).Text(FText::FromString(Card.Name)).Font(Font(TEXT("Bold"), 9)).ColorAndOpacity(Cream).AutoWrapText(true).LineHeightPercentage(0.95f)
+										SNew(STextBlock).Text(FText::FromString(CardName(Card.Name))).Font(Font(TEXT("Bold"), 9)).ColorAndOpacity(Cream).AutoWrapText(true).LineHeightPercentage(0.95f)
 										.WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping) // (the Mac's pictures: "Jagdgeschwader" was cut to "Jagdgeschwa")
 									]
 								]
@@ -11635,7 +11717,9 @@ namespace
 				const FString When = Order.Months <= 0 ? FString(TEXT("ready now")) : FString::Printf(TEXT("ready %s"), *Order.Due);
 				const FString Left = Order.Months <= 0 ? FString(TEXT("now")) : FString::Printf(TEXT("%d mo left"), Order.Months);
 				Now.Cards.Add(SNew(SBox).WidthOverride(CardWide)
-					.ToolTipText(FText::FromString(FString::Printf(TEXT("%s%s\nForming here: %s."), *Order.Name, Order.Words.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" (%s)"), *Order.Words), *When)))
+					.ToolTipText(FText::FromString(FString::Printf(TEXT("%s%s\nForming here: %s.%s%s"), *Order.Name, Order.Words.IsEmpty() ? TEXT("") : *FString::Printf(TEXT(" (%s)"), *Order.Words), *When,
+						Order.VetFrom.IsEmpty() ? TEXT("") : *FString::Printf(TEXT("\nRound veterans of %s."), *Order.VetFrom),
+						Order.Rushed <= 0 ? TEXT("") : *FString::Printf(TEXT("\nRushed %d month%s sooner."), Order.Rushed, Order.Rushed == 1 ? TEXT("") : TEXT("s")))))
 					[
 						SNew(SBorder).BorderImage(&Look.Ghost).Padding(FMargin(5.0f, 5.0f, 5.0f, 6.0f))
 						[
@@ -11648,7 +11732,7 @@ namespace
 							[
 								SNew(SBox).MinDesiredHeight(26.0f)
 								[
-									SNew(STextBlock).Text(FText::FromString(Order.Name)).Font(Font(TEXT("Bold"), 9)).ColorAndOpacity(Muted).AutoWrapText(true).LineHeightPercentage(0.95f)
+									SNew(STextBlock).Text(FText::FromString(CardName(Order.Name))).Font(Font(TEXT("Bold"), 9)).ColorAndOpacity(Muted).AutoWrapText(true).LineHeightPercentage(0.95f)
 									.WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
 								]
 							]
@@ -11681,6 +11765,28 @@ namespace
 									SNew(STextBlock).Text(FText::FromString(TEXT("TAKE BACK"))).Font(SmallCaps()).ColorAndOpacity(Muted)
 								]
 							]
+							// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z: "Rush order".) A month sooner, for its price;
+							// unlit with the rules' reason once it cannot go faster. Only where the rules sent it: the switch on.
+							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 4.0f, 0.0f, 0.0f)
+							[
+								SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(7.0f, 2.0f)).IsFocusable(false)
+								.Visibility(Order.bRushKnown && (Order.RushLeft > 0 || Order.Rushed > 0) ? EVisibility::Visible : EVisibility::Collapsed)
+								.IsEnabled(Order.RushWhy.IsEmpty())
+								.ToolTipText(FText::FromString(Order.RushWhy.IsEmpty()
+									? FString::Printf(TEXT("Bring it on a month sooner, for %s. It starts a little greener for the time it does not spend on the ranges. %d more month%s can be cut."), *FText::AsNumber(Order.RushCost).ToString(), Order.RushLeft, Order.RushLeft == 1 ? TEXT("") : TEXT("s"))
+									: Order.RushWhy))
+								.OnClicked_Lambda([this, Id = Order.Id]()
+								{
+									if (Controller.IsValid())
+									{
+										Controller->UnitCardOrder(FString::Printf(TEXT("rush:%d"), Id));
+									}
+									return FReply::Handled();
+								})
+								[
+									SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("RUSH %s"), *FText::AsNumber(Order.RushCost).ToString()))).Font(SmallCaps()).ColorAndOpacity(Order.RushWhy.IsEmpty() ? BrightBrass : Faint)
+								]
+							]
 						]
 					]);
 			}
@@ -11692,27 +11798,20 @@ namespace
 			for (const FProvinceOption* Each : Recruits)
 			{
 				const FProvinceOption& Option = *Each;
-				Open += Option.bEnabled ? 1 : 0;
+				// (release 2, 'Build your own corps'; the Mac's pictures of 10 December: a smaller size that fits the money makes the card
+				// one that can be raised now, as its price already said)
+				Open += Option.bEnabled || Option.Sizes.ContainsByPredicate([](const FProvinceOption::FSize& Each) { return Each.bOk; }) ? 1 : 0;
 				const FString Name = (Option.Label.StartsWith(TEXT("Raise: ")) ? Option.Label.Mid(7) : Option.Label).Replace(TEXT(" corps"), TEXT(""));
 				// (money is the only thing in the way: the rules' words say what the treasury holds, or how much is short)
 				const bool bShort = !Option.bEnabled && (Option.Why.Contains(TEXT("treasury")) || Option.Why.Contains(TEXT(" short")));
 				const bool bWait = !Option.bEnabled && Option.Why.StartsWith(TEXT("It is not your month"));
 				const bool bLocked = !Option.bEnabled && !bShort && !bWait;
-				const FString Tip = Option.Why.IsEmpty() ? FString::Printf(TEXT("%s\n%s"), *Option.Label, *Option.Detail) : FString::Printf(TEXT("%s\n%s\n%s"), *Option.Label, *Option.Detail, *Option.Why);
+				const FString PlainTip = Option.Why.IsEmpty() ? FString::Printf(TEXT("%s\n%s"), *Option.Label, *Option.Detail) : FString::Printf(TEXT("%s\n%s\n%s"), *Option.Label, *Option.Detail, *Option.Why);
+				// (release 2, 'Hand-me-down guns': old guns of this arm in the town's depot, said under the rest)
+				const FString Tip = Option.OldGuns.IsEmpty() ? PlainTip : FString::Printf(TEXT("%s\n%s"), *PlainTip, *Option.OldGuns);
 				const FLinearColor PriceInk = Option.bEnabled ? BrightBrass : bShort ? Amber : Faint;
 				TSharedRef<SOverlay> Over = SNew(SOverlay)
 					+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(3.0f)[UnitSign(Option.Action, bLocked ? Faint : Cream)];
-				if (Option.bEnabled)
-				{
-					// (the brass plate: this one can be raised now)
-					Over->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(3.0f)
-					[
-						SNew(SBorder).BorderImage(&BadgeBrush).Padding(FMargin(5.0f, -1.0f, 5.0f, 0.0f))
-						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("+"))).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(OnBrass)
-						]
-					];
-				}
 				if (bLocked)
 				{
 					Over->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Center)
@@ -11725,62 +11824,188 @@ namespace
 						]
 					];
 				}
-				Raise.Cards.Add(SNew(SBox).WidthOverride(CardWide)
-					[
-						SNew(SButton).ButtonStyle(bLocked ? &Look.Locked : &TownLook().Row).ContentPadding(FMargin(5.0f, 5.0f, 5.0f, 6.0f)).IsFocusable(false)
-						.ToolTipText(FText::FromString(Tip))
-						.OnClicked_Lambda([this, Action = Option.Action, bCan = Option.bEnabled, Why = Option.Why]()
+				// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z: "Veteran cadres".) VETERANS under the card: the same corps,
+				// raised round men from the corps the rules name, starting at the grade they say. Unlit with their reason.
+				const bool bVetLit = Option.bVetKnown && Option.bVetOk;
+				const FString VetTip = bVetLit
+					? FString::Printf(TEXT("Raise it round veterans of %s, for the same price: it starts %s. %s gives a tenth of its men and a little of its edge, and cannot give again for six months."), *Option.VetFrom, *Option.VetGrade.ToLower(), *Option.VetFrom)
+					: Option.VetWhy;
+				// (Release 2, unitcards.ts; Brian 9 December 2026 20:49Z: "Build your own corps".) Where the rules sent sizes, - and +
+				// under the card pick it, one division at a time: the card's divisions, price and months follow the size picked,
+				// and RAISE and VETERANS order it at that size. The arm's own size is the card as before.
+				const TArray<FProvinceOption::FSize> SizeChoices = bLocked ? TArray<FProvinceOption::FSize>() : Option.Sizes;
+				const bool bSized = SizeChoices.Num() > 0;
+				const int32 OwnDivs = Option.Divisions;
+				auto ChosenSize = [this, Kind = Option.Action, OwnDivs, SizeChoices, Cost = Option.Cost, Months = Option.Months, bOk = Option.bEnabled, Why = Option.Why]() -> FProvinceOption::FSize
+				{
+					const int32* Want = BoardDivs.Find(Kind);
+					const int32 Divs = Want ? *Want : OwnDivs;
+					for (const FProvinceOption::FSize& SizeRow : SizeChoices)
+					{
+						if (SizeRow.Divs == Divs)
 						{
-							// (one that cannot be ordered can still be pressed, and says why)
+							return SizeRow;
+						}
+					}
+					FProvinceOption::FSize Usual;
+					Usual.Divs = OwnDivs;
+					Usual.Cost = Cost;
+					Usual.Months = Months;
+					Usual.bOk = bOk;
+					Usual.Why = Why;
+					return Usual;
+				};
+				// (the brass plate: this one can be raised now, at the size picked on the card; the Mac's pictures of 10 December:
+				// at a smaller size that fits the money the price turned brass and the card stayed unlit)
+				if (!bLocked && (Option.bEnabled || bSized))
+				{
+					Over->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(3.0f)
+					[
+						SNew(SBorder).BorderImage(&BadgeBrush).Padding(FMargin(5.0f, -1.0f, 5.0f, 0.0f))
+						.Visibility_Lambda([ChosenSize]() { return ChosenSize().bOk ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("+"))).Font(Font(TEXT("Bold"), 12)).ColorAndOpacity(OnBrass)
+						]
+					];
+				}
+				// (Release 2, unitcards.ts; Brian 10 December 2026 13:26Z: "Hand-me-down guns".) OLD GUNS at the foot of the picture:
+				// a corps that retrained here left this arm's guns in the depot, and the price shown is already the lower one.
+				if (!Option.OldGuns.IsEmpty())
+				{
+					Over->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(3.0f)
+					[
+						SNew(SBorder).BorderImage(&BadgeBrush).Padding(FMargin(4.0f, 0.0f, 4.0f, 0.0f)).Visibility(EVisibility::HitTestInvisible)
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("OLD GUNS"))).Font(SmallCaps()).ColorAndOpacity(OnBrass)
+						]
+					];
+				}
+				TSharedRef<SWidget> Sizer = !bSized
+					? StaticCastSharedRef<SWidget>(SNew(SSpacer).Size(FVector2D(0.0, 0.0)))
+					: StaticCastSharedRef<SWidget>(SNew(SHorizontalBox)
+						.ToolTipText(FText::FromString(TEXT("Pick its size, one division at a time: each costs its share of the price, and a corps bigger than its arm's usual takes a month longer for each extra division.")))
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+						[
+							SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(7.0f, 0.0f)).IsFocusable(false)
+							.IsEnabled_Lambda([ChosenSize, Least = SizeChoices[0].Divs]() { return ChosenSize().Divs > Least; })
+							.OnClicked_Lambda([this, ChosenSize, Kind = Option.Action, Least = SizeChoices[0].Divs]() { BoardDivs.Add(Kind, FMath::Max(Least, ChosenSize().Divs - 1)); return FReply::Handled(); })
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("\u2212"))).Font(Font(TEXT("Bold"), 11)).ColorAndOpacity(BrightBrass)
+							]
+						]
+						+ SHorizontalBox::Slot().FillWidth(1.0f).HAlign(HAlign_Center).VAlign(VAlign_Center)
+						[
+							SNew(STextBlock).Font(SmallCaps()).ColorAndOpacity(Cream)
+							.Text_Lambda([ChosenSize]() { const int32 Divs = ChosenSize().Divs; return FText::FromString(FString::Printf(TEXT("%d DIV"), Divs)); })
+						]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+						[
+							SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(7.0f, 0.0f)).IsFocusable(false)
+							.IsEnabled_Lambda([ChosenSize, Most = SizeChoices.Last().Divs]() { return ChosenSize().Divs < Most; })
+							.OnClicked_Lambda([this, ChosenSize, Kind = Option.Action, Most = SizeChoices.Last().Divs]() { BoardDivs.Add(Kind, FMath::Min(Most, ChosenSize().Divs + 1)); return FReply::Handled(); })
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("+"))).Font(Font(TEXT("Bold"), 11)).ColorAndOpacity(BrightBrass)
+							]
+						]);
+				TSharedRef<SWidget> Veterans = !Option.bVetKnown || bLocked
+					? StaticCastSharedRef<SWidget>(SNew(SSpacer).Size(FVector2D(0.0, 0.0)))
+					: StaticCastSharedRef<SWidget>(SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(5.0f, 2.0f)).IsFocusable(false).HAlign(HAlign_Center)
+						.IsEnabled(bVetLit)
+						.ToolTipText(FText::FromString(VetTip))
+						.OnClicked_Lambda([this, Action = Option.Action, ChosenSize, OwnDivs]()
+						{
 							if (Controller.IsValid())
 							{
-								if (bCan)
-								{
-									Controller->ProvinceAction(Action);
-								}
-								else
-								{
-									Controller->SayWhy(Why);
-								}
+								const int32 Divs = ChosenSize().Divs;
+								Controller->UnitCardOrder(Divs == OwnDivs ? FString::Printf(TEXT("vetraise:%s"), *Action) : FString::Printf(TEXT("vetraise:%s:%d"), *Action, Divs));
 							}
 							return FReply::Handled();
 						})
 						[
-							SNew(SVerticalBox)
-							+ SVerticalBox::Slot().AutoHeight()
+							SNew(STextBlock).Text(FText::FromString(TEXT("+ VETERANS"))).Font(SmallCaps()).ColorAndOpacity(bVetLit ? BrightBrass : Faint)
+						]);
+				Raise.Cards.Add(SNew(SBox).WidthOverride(CardWide)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight()
+						[
+							SNew(SButton).ButtonStyle(bLocked ? &Look.Locked : &TownLook().Row).ContentPadding(FMargin(5.0f, 5.0f, 5.0f, 6.0f)).IsFocusable(false)
+							.ToolTipText(FText::FromString(Tip))
+							.OnClicked_Lambda([this, Action = Option.Action, bCan = Option.bEnabled, Why = Option.Why, ChosenSize, OwnDivs]()
+							{
+								// (one that cannot be ordered can still be pressed, and says why)
+								if (Controller.IsValid())
+								{
+									// (release 2, 'Build your own corps': at the size picked, 'inf:4', where it is not the arm's own)
+									const FProvinceOption::FSize Picked = ChosenSize();
+									if (Picked.Divs != OwnDivs)
+									{
+										if (Picked.bOk)
+										{
+											Controller->ProvinceAction(FString::Printf(TEXT("%s:%d"), *Action, Picked.Divs));
+										}
+										else
+										{
+											Controller->SayWhy(Picked.Why);
+										}
+									}
+									else if (bCan)
+									{
+										Controller->ProvinceAction(Action);
+									}
+									else
+									{
+										Controller->SayWhy(Why);
+									}
+								}
+								return FReply::Handled();
+							})
 							[
-								UnitWell(Tag, Option.Action, PictureWide, PictureHigh, bLocked ? 0.35f : 1.0f, Over)
-							]
-							+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 5.0f, 1.0f, 0.0f)
-							[
-								SNew(SBox).MinDesiredHeight(26.0f)
+								SNew(SVerticalBox)
+								+ SVerticalBox::Slot().AutoHeight()
 								[
-									SNew(STextBlock).Text(FText::FromString(Name)).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity(bLocked ? Faint : Option.bEnabled ? Cream : Muted)
-									.AutoWrapText(true).LineHeightPercentage(0.95f).WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
+									UnitWell(Tag, Option.Action, PictureWide, PictureHigh, bLocked ? 0.35f : 1.0f, Over)
+								]
+								+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 5.0f, 1.0f, 0.0f)
+								[
+									SNew(SBox).MinDesiredHeight(26.0f)
+									[
+										SNew(STextBlock).Text(FText::FromString(Name)).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity_Lambda([ChosenSize, bLocked]() { return FSlateColor(bLocked ? Faint : ChosenSize().bOk ? Cream : Muted); })
+										.AutoWrapText(true).LineHeightPercentage(0.95f).WrappingPolicy(ETextWrappingPolicy::AllowPerCharacterWrapping)
+									]
+								]
+								+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 1.0f, 1.0f, 0.0f)
+								[
+									SNew(STextBlock).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(bLocked ? Faint : Muted)
+									.Text_Lambda([ChosenSize]() { const int32 Divs = ChosenSize().Divs; return FText::FromString(FString::Printf(TEXT("%d division%s"), Divs, Divs == 1 ? TEXT("") : TEXT("s"))); })
+								]
+								+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 4.0f, 1.0f, 0.0f)
+								[
+									SNew(SHorizontalBox)
+									+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 4.0f, 0.0f)
+									[
+										SNew(SBox).WidthOverride(7.0f).HeightOverride(7.0f)[SNew(SBorder).BorderImage(&DotBrush).BorderBackgroundColor(PriceInk)]
+									]
+									+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+									[
+										SNew(STextBlock).Text_Lambda([ChosenSize]() { return FText::AsNumber(ChosenSize().Cost); }).Font(Font(TEXT("Bold"), 10))
+										.ColorAndOpacity_Lambda([ChosenSize, PriceInk, OwnDivs]() { const FProvinceOption::FSize Picked = ChosenSize(); return FSlateColor(Picked.Divs == OwnDivs ? PriceInk : Picked.bOk ? BrightBrass : Faint); })
+									]
+									+ SHorizontalBox::Slot().FillWidth(1.0f)[SNew(SSpacer)]
+									+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
+									[
+										SNew(STextBlock).Text_Lambda([ChosenSize]() { const int32 Months = ChosenSize().Months; return FText::FromString(FString::Printf(TEXT("%d mo"), Months)); }).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(bLocked ? Faint : Muted)
+									]
 								]
 							]
-							+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 1.0f, 1.0f, 0.0f)
-							[
-								SNew(STextBlock).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(bLocked ? Faint : Muted)
-								.Text(FText::FromString(FString::Printf(TEXT("%d division%s"), Option.Divisions, Option.Divisions == 1 ? TEXT("") : TEXT("s"))))
-							]
-							+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 4.0f, 1.0f, 0.0f)
-							[
-								SNew(SHorizontalBox)
-								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 4.0f, 0.0f)
-								[
-									SNew(SBox).WidthOverride(7.0f).HeightOverride(7.0f)[SNew(SBorder).BorderImage(&DotBrush).BorderBackgroundColor(PriceInk)]
-								]
-								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-								[
-									SNew(STextBlock).Text(FText::AsNumber(Option.Cost)).Font(Font(TEXT("Bold"), 10)).ColorAndOpacity(PriceInk)
-								]
-								+ SHorizontalBox::Slot().FillWidth(1.0f)[SNew(SSpacer)]
-								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
-								[
-									SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("%d mo"), Option.Months))).Font(Font(TEXT("Regular"), 9)).ColorAndOpacity(bLocked ? Faint : Muted)
-								]
-							]
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, bSized ? 3.0f : 0.0f, 0.0f, 0.0f)
+						[
+							Sizer
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 3.0f, 0.0f, 0.0f)
+						[
+							Veterans
 						]
 					]);
 			}
@@ -11844,6 +12069,27 @@ namespace
 			return Pic == TEXT("factory") ? FString(TEXT("factory")) : Pic == TEXT("field") ? FString(TEXT("ftr")) : Pic == TEXT("yard") ? FString(TEXT("dd")) : FString(TEXT("defence"));
 		}
 
+		/** (Release 2, town titles; Brian 9 December 2026) A brass badge for each title a town carries ("MARKET TOWN"), side by side; nothing where it has none. */
+		TSharedRef<SWidget> TitleBadges(const TArray<FString>& Titles, const FLinearColor& Ink) const
+		{
+			if (Titles.Num() == 0)
+			{
+				return SNullWidget::NullWidget;
+			}
+			TSharedRef<SWrapBox> Row = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(4.0f, 3.0f));
+			for (const FString& Title : Titles)
+			{
+				Row->AddSlot()
+				[
+					SNew(SBorder).BorderImage(&BadgeBrush).Padding(FMargin(5.0f, 1.0f)).ToolTipText(FText::FromString(FString::Printf(TEXT("A %s: all three of its buildings of that kind stand, and they do a fifth more here."), *Title.ToLower())))
+					[
+						SNew(STextBlock).Text(FText::FromString(Title.ToUpper())).Font(Typed(8, true)).ColorAndOpacity(Ink)
+					]
+				];
+			}
+			return Row;
+		}
+
 		/**
 		 * (Release 2, tc.UI.Boards; Brian, 8 December 2026: "i didnt see any options to further build new buildings in
 		 * stockholm to increase the monthly income"; his pick at 22:23Z, "Build the three boards".) The town's BUILD board,
@@ -11876,11 +12122,15 @@ namespace
 				{
 					const FHomePlot& Plot = Board.Plots[Index];
 					const bool bFree = Plot.State == TEXT("free"), bGoing = Plot.State == TEXT("going");
-					const FString File = bFree ? FString(TEXT("row-lot.jpg")) : bGoing && Plot.Level <= 0 ? FString(TEXT("row-going.jpg")) : FString::Printf(TEXT("row-%s.jpg"), *Plot.Line);
-					const FString Word = bFree ? FString(TEXT("FREE")) : bGoing ? FString::Printf(TEXT("%d MO"), FMath::Max(1, Plot.Months)) : FString::Printf(TEXT("LEVEL %d"), Plot.Level);
+					// (Release 2, bombed buildings: a building flattened to its plot keeps it, in rubble, until it is rebuilt.)
+					const bool bRubble = Plot.State == TEXT("rubble");
+					const FString File = bFree ? FString(TEXT("row-lot.jpg")) : bGoing && Plot.Level <= 0 && Plot.Rubble <= 0 ? FString(TEXT("row-going.jpg")) : FString::Printf(TEXT("row-%s.jpg"), *Plot.Line);
+					const FString Word = bFree ? FString(TEXT("FREE")) : bGoing ? FString::Printf(TEXT("%d MO"), FMath::Max(1, Plot.Months)) : bRubble ? FString(TEXT("RUBBLE")) : FString::Printf(TEXT("LEVEL %d"), Plot.Level);
+					const FString Ruin = Plot.Rubble > 0 ? FString::Printf(TEXT(" The bombs brought %d level%s of it down: %s rebuilt at half the price."), Plot.Rubble, Plot.Rubble == 1 ? TEXT("") : TEXT("s"), Plot.Rubble == 1 ? TEXT("it is") : TEXT("they are")) : FString();
 					const FString Tip = bFree ? FString(TEXT("A free plot: a town building goes up on it."))
-						: bGoing ? FString::Printf(TEXT("%s: going up, %d month%s left."), *Plot.Name, FMath::Max(1, Plot.Months), Plot.Months == 1 ? TEXT("") : TEXT("s"))
-						: FString::Printf(TEXT("%s, level %d of 3."), *Plot.Name, Plot.Level);
+						: bGoing ? FString::Printf(TEXT("%s: going up, %d month%s left.%s"), *Plot.Name, FMath::Max(1, Plot.Months), Plot.Months == 1 ? TEXT("") : TEXT("s"), *Ruin)
+						: bRubble ? FString::Printf(TEXT("%s: flattened by bombs. The plot stays its own until it is rebuilt.%s"), *Plot.Name, *Ruin)
+						: FString::Printf(TEXT("%s, level %d of 3.%s"), *Plot.Name, Plot.Level, *Ruin);
 					Plots->AddSlot().AutoWidth().Padding(Index > 0 ? 4.0f : 0.0f, 0.0f, 0.0f, 0.0f)
 					[
 						SNew(SBox).WidthOverride(48.0f).ToolTipText(FText::FromString(Tip))
@@ -11888,11 +12138,11 @@ namespace
 							SNew(SVerticalBox)
 							+ SVerticalBox::Slot().AutoHeight()
 							[
-								SNew(SBorder).BorderImage(&TownLook().Well).Padding(FMargin(1.0f))[BoardPicture(File, TEXT("civic-market"), 46.0f, 34.0f, bFree ? 0.7f : 1.0f)]
+								SNew(SBorder).BorderImage(&TownLook().Well).Padding(FMargin(1.0f))[BoardPicture(File, TEXT("civic-market"), 46.0f, 34.0f, bFree ? 0.7f : bRubble ? 0.35f : 1.0f)]
 							]
 							+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 2.0f, 0.0f, 0.0f)
 							[
-								SNew(STextBlock).Text(FText::FromString(Word)).Font(Typed(8, true)).ColorAndOpacity(bFree ? Muted : bGoing ? BrightBrass : Cream)
+								SNew(STextBlock).Text(FText::FromString(Word)).Font(Typed(8, true)).ColorAndOpacity(bFree ? Muted : bGoing ? BrightBrass : bRubble ? Amber : Cream)
 							]
 						]
 					];
@@ -11902,9 +12152,33 @@ namespace
 						SNew(SVerticalBox)
 						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
 						[
-							SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("PLOTS  ·  %s"), *Board.Size.ToUpper()))).Font(SmallCaps()).ColorAndOpacity(Muted)
+							SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("PLOTS  ·  %s"), *Board.Size.ToUpper()))).Font(SmallCaps()).ColorAndOpacity(Muted) // (release 2, towns that grow: the line under the plots says what has grown; "· 1 GROWN" was cut at the column's edge)
 						]
 						+ SVerticalBox::Slot().AutoHeight()[Plots]
+						// (Release 2, towns that grow: how the town opens its next plot, in a line.)
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, Board.Grow.IsEmpty() ? 0.0f : 4.0f, 0.0f, 0.0f)
+						[
+							SNew(STextBlock).Text(FText::FromString(Board.Grow)).Font(Font(TEXT("Italic"), 9)).ColorAndOpacity(Muted).AutoWrapText(true)
+							.Visibility(Board.Grow.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible)
+						]
+						// (Release 2, town titles: a badge for each title the town carries.)
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)
+						[
+							TitleBadges(Board.Titles, OnBrass)
+						]
+						// (Release 2, rail towns: what the railway does for the town's building, a word in brass, or amber where the line is cut, and its sentence.)
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, Board.RailWord.IsEmpty() ? 0.0f : 5.0f, 0.0f, 0.0f)
+						[
+							SNew(SVerticalBox).Visibility(Board.RailWord.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible)
+							+ SVerticalBox::Slot().AutoHeight()
+							[
+								SNew(STextBlock).Text(FText::FromString(Board.RailWord)).Font(Typed(8, true)).ColorAndOpacity(Board.RailWord == TEXT("LINE CUT") ? Amber : BrightBrass).ToolTipText(FText::FromString(Board.RailLine))
+							]
+							+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 1.0f, 0.0f, 0.0f)
+							[
+								SNew(STextBlock).Text(FText::FromString(Board.RailLine)).Font(Font(TEXT("Italic"), 9)).ColorAndOpacity(Muted).AutoWrapText(true)
+							]
+						]
 					]);
 			}
 			{
@@ -11925,8 +12199,102 @@ namespace
 				Works->AddSlot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 0.0f)
 				[
 					SNew(STextBlock).Font(Font(TEXT("Italic"), 9)).ColorAndOpacity(Muted).AutoWrapText(true)
-					.Text(FText::FromString(Board.Going.Num() > 0 ? FString::Printf(TEXT("Going up: %s."), *FString::Join(Board.Going, TEXT("; "))) : FString(TEXT("Going up: nothing. A town puts up one building at a time."))))
+					.Text(FText::FromString(Board.Going.Num() > 0 ? FString::Printf(TEXT("Going up: %s."), *FString::Join(Board.Going, TEXT("; ")))
+						: Board.Gangs > 1 ? FString(TEXT("Going up: nothing. Two buildings can go up here at a time.")) : FString(TEXT("Going up: nothing. A town puts up one building at a time."))))
 				];
+				if (!Board.Raise.IsEmpty())
+				{
+					// (Release 2, builders or soldiers: corps raised here this month take the men off the building sites.)
+					Works->AddSlot().AutoHeight().Padding(0.0f, 4.0f, 0.0f, 0.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(Board.Raise)).Font(Font(TEXT("Italic"), 9)).ColorAndOpacity(Amber).AutoWrapText(true)
+					];
+				}
+				// (Release 2, Brian 9 December 2026: a second builders' yard, a governor and air-raid shelters, each bought once from
+				// here where its switch is on and the town can take it. What stands is in brass; the buttons buy it.)
+				for (const FBoardExtra& Extra : Board.Extras)
+				{
+					TSharedRef<SVerticalBox> Block = SNew(SVerticalBox);
+					if (Extra.bHas && !Extra.Says.IsEmpty())
+					{
+						Block->AddSlot().AutoHeight()
+						[
+							SNew(STextBlock).Text(FText::FromString(Extra.Says)).Font(Typed(8, true)).ColorAndOpacity(BrightBrass).ToolTipText(FText::FromString(Extra.Tip))
+						];
+					}
+					if (!Extra.Line.IsEmpty())
+					{
+						Block->AddSlot().AutoHeight().Padding(0.0f, Extra.bHas ? 1.0f : 0.0f, 0.0f, 0.0f)
+						[
+							SNew(STextBlock).Text(FText::FromString(Extra.Line)).Font(Font(TEXT("Italic"), 9)).ColorAndOpacity(Muted).AutoWrapText(true).ToolTipText(FText::FromString(Extra.Tip))
+						];
+					}
+					if (Extra.Choices.Num() > 0)
+					{
+						TSharedRef<SWrapBox> Buttons = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(4.0f, 4.0f));
+						for (const FBoardChoice& Choice : Extra.Choices)
+						{
+							const FLinearColor PriceInk = Choice.bOk ? BrightBrass : Choice.bPoor ? Amber : Faint;
+							const FString Tip = Choice.Why.IsEmpty() ? Choice.Tip : FString::Printf(TEXT("%s\n%s"), *Choice.Tip, *Choice.Why);
+							TSharedRef<SHorizontalBox> Face = SNew(SHorizontalBox)
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+								[
+									SNew(STextBlock).Text(FText::FromString(Choice.Label)).Font(Typed(8, true)).ColorAndOpacity(Choice.bOn ? OnBrass : Choice.bOk || Choice.bPoor ? Cream : Faint)
+								];
+							if (!Choice.bOn && Choice.Cost > 0) // (release 2, evacuate the works: a choice that costs no money shows no price)
+							{
+								Face->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 3.0f, 0.0f)
+								[
+									SNew(SBox).WidthOverride(6.0f).HeightOverride(6.0f)[SNew(SBorder).BorderImage(&DotBrush).BorderBackgroundColor(PriceInk)]
+								];
+								Face->AddSlot().AutoWidth().VAlign(VAlign_Center)
+								[
+									SNew(STextBlock).Text(FText::AsNumber(Choice.Cost)).Font(Font(TEXT("Bold"), 9)).ColorAndOpacity(PriceInk)
+								];
+								if (Choice.bPoor && !Choice.When.IsEmpty() && Choice.When != TEXT("NOW"))
+								{
+									Face->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(5.0f, 0.0f, 0.0f, 0.0f)
+									[
+										SNew(STextBlock).Text(FText::FromString(FString::Printf(TEXT("IN %s"), *Choice.When))).Font(Typed(8, true)).ColorAndOpacity(Amber)
+									];
+								}
+							}
+							Buttons->AddSlot()
+							[
+								SNew(SButton).ButtonStyle(Choice.bOn ? &TownLook().SegOn : &TownLook().Seg).ContentPadding(FMargin(6.0f, 3.0f)).IsFocusable(false)
+								.ToolTipText(FText::FromString(Tip))
+								.OnClicked_Lambda([this, Act = Choice.Act, bCan = Choice.bOk, bOn = Choice.bOn, Why = Choice.Why]()
+								{
+									if (Controller.IsValid() && !bOn)
+									{
+										if (bCan)
+										{
+											Controller->OrderOnBuildBoard(Act);
+										}
+										else
+										{
+											Controller->SayWhy(Why);
+										}
+									}
+									return FReply::Handled();
+								})
+								[
+									Face
+								]
+							];
+						}
+						Block->AddSlot().AutoHeight().Padding(0.0f, Extra.bHas || !Extra.Line.IsEmpty() ? 3.0f : 0.0f, 0.0f, 0.0f)[Buttons];
+					}
+					Works->AddSlot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 0.0f)
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 2.0f)
+						[
+							SNew(STextBlock).Text(FText::FromString(Extra.Head)).Font(SmallCaps()).ColorAndOpacity(Muted).ToolTipText(FText::FromString(Extra.Tip))
+						]
+						+ SVerticalBox::Slot().AutoHeight()[Block]
+					];
+				}
 				Now.Cards.Add(SNew(SBox).WidthOverride(NowWide)[Works]);
 			}
 			if (Board.Towns.Num() > 1)
@@ -11944,7 +12312,7 @@ namespace
 					Towns->AddSlot()
 					[
 						SNew(SButton).ButtonStyle(Town.bHere ? &TownLook().SegOn : &TownLook().Seg).ContentPadding(FMargin(6.0f, 2.0f)).IsFocusable(false)
-						.ToolTipText(FText::FromString(FString::Printf(TEXT("%s: %d free plot%s, %d building%s that can go up now or once the money is there. Click to open its board."), *Town.Town, Town.Free, Town.Free == 1 ? TEXT("") : TEXT("s"), Town.Can, Town.Can == 1 ? TEXT("") : TEXT("s"))))
+						.ToolTipText(FText::FromString(FString::Printf(TEXT("%s%s: %d free plot%s, %d building%s that can go up now or once the money is there. Click to open its board."), *Town.Town, *(Town.Title.IsEmpty() ? FString() : FString::Printf(TEXT(", a %s"), *Town.Title.ToLower())), Town.Free, Town.Free == 1 ? TEXT("") : TEXT("s"), Town.Can, Town.Can == 1 ? TEXT("") : TEXT("s"))))
 						.OnClicked_Lambda([this, Region = Town.Region, bHere = Town.bHere]()
 						{
 							if (Controller.IsValid() && !bHere)
@@ -11954,7 +12322,19 @@ namespace
 							return FReply::Handled();
 						})
 						[
-							SNew(STextBlock).Text(FText::FromString(Town.Free > 0 ? FString::Printf(TEXT("%s %d"), *Town.Town, Town.Free) : Town.Town)).Font(Font(Town.bHere ? TEXT("Bold") : TEXT("Regular"), 9)).ColorAndOpacity(Town.bHere ? OnBrass : Cream) // (the Mac's pictures: brass on the lit brass chip was blank)
+							SNew(SHorizontalBox)
+							// (Release 2, town titles: a brass dot before a town that carries one)
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 3.0f, 0.0f)
+							[
+								SNew(SBox).WidthOverride(5.0f).HeightOverride(5.0f).Visibility(Town.Title.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible)
+								[
+									SNew(SBorder).BorderImage(&DotBrush).BorderBackgroundColor(Town.bHere ? OnBrass : BrightBrass)
+								]
+							]
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+							[
+								SNew(STextBlock).Text(FText::FromString(Town.Free > 0 ? FString::Printf(TEXT("%s %d"), *Town.Town, Town.Free) : Town.Town)).Font(Font(Town.bHere ? TEXT("Bold") : TEXT("Regular"), 9)).ColorAndOpacity(Town.bHere ? OnBrass : Cream) // (the Mac's pictures: brass on the lit brass chip was blank)
+							]
 						]
 					];
 				}
@@ -11997,15 +12377,27 @@ namespace
 						]
 					];
 				}
-				if (Card.bBest)
+				if (Card.bBest || Card.bRepair)
 				{
+					// (Release 2, bombed buildings: a level the bombs brought down is rebuilt at half the price, and says so here.
+					// Both at once, REPAIR on the left and BEST on the right: "BEST · REPAIR" was cut at the picture's edge.)
 					Over->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(3.0f)
 					[
 						SNew(SBorder).BorderImage(&BadgeBrush).Padding(FMargin(4.0f, 0.0f))
 						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("BEST RETURN"))).Font(Typed(8, true)).ColorAndOpacity(OnBrass)
+							SNew(STextBlock).Text(FText::FromString(Card.bRepair ? TEXT("REPAIR") : TEXT("BEST RETURN"))).Font(Typed(8, true)).ColorAndOpacity(OnBrass)
 						]
 					];
+					if (Card.bBest && Card.bRepair)
+					{
+						Over->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(3.0f)
+						[
+							SNew(SBorder).BorderImage(&BadgeBrush).Padding(FMargin(4.0f, 0.0f)).ToolTipText(FText::FromString(TEXT("The quickest of these to pay for itself.")))
+							[
+								SNew(STextBlock).Text(FText::FromString(TEXT("BEST"))).Font(Typed(8, true)).ColorAndOpacity(OnBrass)
+							]
+						];
+					}
 				}
 				if (bNot)
 				{
@@ -12090,6 +12482,19 @@ namespace
 							[
 								SNew(SBox).MinDesiredHeight(26.0f)[Says]
 							]
+							// (Release 2, town titles: the title this level earns the town, in brass)
+							+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 2.0f, 1.0f, 0.0f)
+							[
+								SNew(SHorizontalBox).Visibility(Card.Title.IsEmpty() || bNot ? EVisibility::Collapsed : EVisibility::HitTestInvisible)
+								+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 4.0f, 0.0f)
+								[
+									SNew(SBox).WidthOverride(5.0f).HeightOverride(5.0f)[SNew(SBorder).BorderImage(&DotBrush).BorderBackgroundColor(BrightBrass)]
+								]
+								+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+								[
+									SNew(STextBlock).Text(FText::FromString(Card.Title)).Font(Typed(8, true)).ColorAndOpacity(BrightBrass).AutoWrapText(true)
+								]
+							]
 							+ SVerticalBox::Slot().AutoHeight().Padding(1.0f, 4.0f, 1.0f, 0.0f)
 							[
 								SNew(SHorizontalBox)
@@ -12128,7 +12533,9 @@ namespace
 					// (The Mac's pictures, 8 December 2026: a shelf of locked cards made the board a row taller for a word.
 					// What cannot go up here is a line under the cards, with why; on 9 December the builders' one reason
 					// stood seven times over, once for each town building, so the names that share a reason share it.)
-					const FString Why = Card.Why.TrimChar(TEXT('.'));
+					// (the Mac's pictures, 9 December 2026: "Technical school: Needs a city: Gothenburg is a town" read clumsily; a
+					// reason's own colon becomes a semicolon, so that only the name is followed by one)
+					const FString Why = Card.Why.TrimChar(TEXT('.')).Replace(TEXT(": "), TEXT("; "));
 					const int32 At = NotWhy.AddUnique(Why);
 					if (!NotNames.IsValidIndex(At))
 					{
@@ -12206,6 +12613,29 @@ namespace
 				TEXT("Click a card to build it here. An amber price: the month under it is when your savings reach it."));
 		}
 
+		/**
+		 * (tc.UI.UnitBoard; the Mac's pictures, 9 December 2026 night) How wide the army's orders may run before they fold
+		 * onto a second line. Beside a town's panel "If attacked ... GARRISON BERLIN ... PUT DOWN" ran past the tray's right
+		 * edge, and carried the tray in under the small map, where CardRowsHigh had to cut its rows short and HOLD AS
+		 * REARGUARD fell below the fold. They fold short of the small map now (BoardRight, less the tray's own right padding
+		 * of 10 and a hair), so the tray keeps to its left and its rows may stand as tall as half the screen. Switched off
+		 * (the old tray), the orders keep to one line as before.
+		 */
+		float OrdersRoom() const
+		{
+			if (!ACampaignPlayerController::IsUnitBoardStyle())
+			{
+				return 100000.0f;
+			}
+			const bool bPanel = Controller.IsValid() && Controller->GetRegionPanel().bVisible;
+			const FBox2D Orders = InFrame(TrayOrders);
+			// (where the row starts: read where it stands; before its first frame, the tray's margin and padding, beside the panel if it is up)
+			const double Left = Orders.bIsValid ? Orders.Min.X : 24.0 + 18.0 + (bPanel ? 366.0 : 0.0);
+			// (the Mac's pictures of 11 December 2026: the tray still stood 9 from the small map, inside CardRowsHigh's 12, so
+			// its rows were cut to a strip: 6 more of margin keeps it clear)
+			return static_cast<float>(FMath::Max(320.0, BoardRight() - 10.0 - 8.0 - Left));
+		}
+
 		/** (tc.UI.UnitBoard) How wide the army's rows of cards stand: the cards laid end to end, or the room the screen has, whichever is less. */
 		float CardRowsWide() const
 		{
@@ -12223,8 +12653,35 @@ namespace
 			const bool bPanel = Controller.IsValid() && Controller->GetRegionPanel().bVisible;
 			// (release 2, tc.UI.CalmLook: the panel folded to its tab takes only the tab's room)
 			const float Beside = !bPanel ? 0.0f : Controller->IsTownTucked() && TownTab.IsValid() ? static_cast<float>(TownTab->GetDesiredSize().X) + 16.0f : 406.0f;
-			const float Room = static_cast<float>(BoardRight()) - 24.0f - 28.0f - 12.0f - Beside;
+			// (The second pictures, 9 December: the army's orders, "If attacked ... GARRISON BERLIN ... PUT DOWN", make the
+			// tray wider than that beside a town's panel whatever its rows do. Where they do, the rows take the tray's
+			// width, which costs no more room and keeps the tray low; CardRowsHigh keeps it under the small map.)
+			const float Screen = ScreenRoot.IsValid() ? static_cast<float>(ScreenRoot->GetTickSpaceGeometry().GetLocalSize().X) : 0.0f;
+			const float Widest = (Screen > 200.0f ? Screen : 1477.0f) - 48.0f - 28.0f - 12.0f - Beside;
+			const float Orders = TrayOrders.IsValid() ? static_cast<float>(TrayOrders->GetDesiredSize().X) : 0.0f;
+			const float Room = FMath::Min(Widest, FMath::Max(static_cast<float>(BoardRight()) - 24.0f - 28.0f - 12.0f - Beside, Orders));
 			return FMath::Max(320.0f, FMath::Min(Natural + 2.0f, Room)); // (+2: a hair, so a row that just fits is not folded by rounding)
+		}
+
+		/**
+		 * (tc.UI.UnitBoard) How tall the army's rows may stand before they scroll: half the screen; and where the tray
+		 * reaches in under the small map (its orders can make it that wide), no taller than keeps the tray's top 10 under
+		 * the small map and its buttons. The tray's parts above and below the rows stay as they are; only the rows give.
+		 * (The second pictures, 9 December 2026: XIX Corps' tray stood over the small map's CAPITAL.)
+		 */
+		float CardRowsHigh() const
+		{
+			const double High = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y : 900.0;
+			float Most = FMath::Max(260.0f, static_cast<float>((High > 200.0 ? High : 900.0) * 0.5));
+			const FBox2D Small = InFrame(SmallMapPiece), Held = InFrame(TrayPiece), Rows = InFrame(CardRowsBox);
+			// (the Mac's pictures of 11 December 2026: a tray that stands clear of the small map, if only just, keeps its rows
+			// tall; only one that truly reaches in under it gives them up)
+			if (Small.bIsValid && Held.bIsValid && Rows.bIsValid && Held.Max.X > Small.Min.X - 2.0)
+			{
+				const double Above = Rows.Min.Y - Held.Min.Y, Below = Held.Max.Y - Rows.Max.Y;
+				Most = FMath::Min(Most, static_cast<float>(FMath::Max(110.0, Held.Max.Y - (Small.Max.Y + 10.0) - Above - Below)));
+			}
+			return Most;
 		}
 
 		/**
@@ -13082,6 +13539,126 @@ namespace
 		}
 
 		/** A piece of the frame as it stands in the frame's own measure (900 high); invalid when it is not on the screen. */
+		/**
+		 * (Release 2, 10 December 2026: Brian, "Make sure this is fixed throughout the game in all the menus".) Where Widget
+		 * stands as this frame is drawn. Pieces are placed by others (the chief under the date card, the bigger card on the
+		 * tray, a board short of the small map), and each read where the other stood when last drawn: where that one changed,
+		 * the piece stood a frame where it had been, and jumped. Every piece read so is followed (Follow), and once this
+		 * frame's menus are laid out and measured, where any followed piece has changed, all are found where they will be
+		 * drawn (TakePlaces); from then on this frame, they are read there. Before that, or where none has changed, it is
+		 * where it was drawn last.
+		 */
+		const FGeometry& PlaceOf(const SWidget& Widget) const
+		{
+			if (PlacesFrame == GFrameCounter)
+			{
+				if (&Widget == this)
+				{
+					return PlacesSelf;
+				}
+				if (const FGeometry* At = Places.Find(&Widget))
+				{
+					return *At;
+				}
+			}
+			return Widget.GetTickSpaceGeometry();
+		}
+
+		/** Follows Widget: see PlaceOf. */
+		void Follow(const TSharedPtr<SWidget>& Widget) const
+		{
+			if (!Widget.IsValid())
+			{
+				return;
+			}
+			for (const TWeakPtr<SWidget>& Each : Followed)
+			{
+				if (Each.HasSameObject(Widget.Get()))
+				{
+					return;
+				}
+			}
+			Followed.Add(Widget);
+		}
+
+		/**
+		 * Once a frame, after its menus are laid out and measured: where any followed piece has come or gone or changed its
+		 * size since the last frame (or anything was measured afresh), finds them all where they will be drawn this frame,
+		 * and where any stands elsewhere than it was drawn, measures the overlay again by those places and finds them again
+		 * (so a piece placed by a piece placed by another is right too). See PlaceOf.
+		 */
+		void TakePlaces(const FGeometry& AllottedGeometry, bool bMeasured)
+		{
+			// (for the layout watch: how often the places are taken, and what it costs)
+			static const bool bNote = FParse::Param(FCommandLine::Get(), TEXT("TheaterLayoutWatch"));
+			static int32 Frames = 0, Taken = 0;
+			static double Spent = 0.0;
+			const double Began = bNote ? FPlatformTime::Seconds() : 0.0;
+			ON_SCOPE_EXIT
+			{
+				if (bNote)
+				{
+					Spent += FPlatformTime::Seconds() - Began;
+					if (++Frames % 600 == 0)
+					{
+						UE_LOG(LogTemp, Log, TEXT("Places: %d pieces followed; taken in %d of the last 600 frames; %.0f microseconds a frame."), Followed.Num(), Taken, Spent / 600.0 * 1.0e6);
+						Taken = 0;
+						Spent = 0.0;
+					}
+				}
+			};
+			bool bChanged = bMeasured;
+			TSet<TSharedRef<SWidget>> Find;
+			TMap<const SWidget*, FVector2D> Sizes;
+			for (int32 Index = Followed.Num() - 1; Index >= 0; --Index)
+			{
+				const TSharedPtr<SWidget> Widget = Followed[Index].Pin();
+				if (!Widget.IsValid())
+				{
+					Followed.RemoveAtSwap(Index);
+					continue;
+				}
+				const bool bShown = Widget->GetVisibility().IsVisible();
+				const FVector2D Size = bShown ? Widget->GetDesiredSize() : FVector2D(-1.0, -1.0);
+				const FVector2D* Was = FollowedSizes.Find(Widget.Get());
+				bChanged |= !Was || !Was->Equals(Size, 0.5);
+				Sizes.Add(Widget.Get(), Size);
+				if (bShown)
+				{
+					Find.Add(Widget.ToSharedRef());
+				}
+			}
+			FollowedSizes = MoveTemp(Sizes);
+			if (!bChanged || Find.Num() == 0)
+			{
+				return;
+			}
+			++Taken;
+			for (int32 Round = 0; Round < 2; ++Round)
+			{
+				TMap<TSharedRef<SWidget>, FArrangedWidget> Found;
+				FindChildGeometries(AllottedGeometry, Find, Found);
+				TMap<const SWidget*, FGeometry> Now;
+				bool bMoved = false;
+				for (const TPair<TSharedRef<SWidget>, FArrangedWidget>& Each : Found)
+				{
+					const FGeometry& At = Each.Value.Geometry;
+					const FGeometry& Before = PlaceOf(Each.Key.Get());
+					bMoved |= !FVector2D(At.GetAbsolutePosition()).Equals(FVector2D(Before.GetAbsolutePosition()), 0.5)
+						|| !FVector2D(At.GetAbsoluteSize()).Equals(FVector2D(Before.GetAbsoluteSize()), 0.5);
+					Now.Add(&Each.Key.Get(), At);
+				}
+				Places = MoveTemp(Now);
+				PlacesSelf = AllottedGeometry;
+				PlacesFrame = GFrameCounter;
+				if (!bMoved)
+				{
+					break;
+				}
+				SlatePrepass(GetPrepassLayoutScaleMultiplier()); // (what is sized by where they stand, by where they stand now)
+			}
+		}
+
 		FBox2D InFrame(const TWeakPtr<SWidget>& Kept) const
 		{
 			const TSharedPtr<SWidget> Widget = Kept.Pin();
@@ -13089,8 +13666,10 @@ namespace
 			{
 				return FBox2D(ForceInit);
 			}
-			const FGeometry& Root = ScreenRoot->GetTickSpaceGeometry();
-			const FGeometry& Own = Widget->GetTickSpaceGeometry();
+			Follow(Widget);
+			Follow(ScreenRoot);
+			const FGeometry& Root = PlaceOf(*ScreenRoot);
+			const FGeometry& Own = PlaceOf(*Widget);
 			const FVector2D At = Own.GetAbsolutePosition(), Size = Own.GetAbsoluteSize();
 			if (Size.X < 1.0 || Size.Y < 1.0)
 			{
@@ -20474,6 +21053,29 @@ namespace
 			}
 		}
 
+		/** Shows or hides the opening card's page (its list and its foot), for a page laid out afresh: see LayOutOpening. */
+		void ShowList(bool bShow)
+		{
+			const float Opacity = bShow ? 1.0f : 0.0f;
+			if (ListArea.IsValid())
+			{
+				ListArea->SetRenderOpacity(Opacity);
+			}
+			if (OpeningFoot.IsValid())
+			{
+				OpeningFoot->SetRenderOpacity(Opacity);
+			}
+			if (bShow && OpeningCardBox.IsValid())
+			{
+				OpeningCardBox->SetRenderOpacity(1.0f);
+				bCardEverShown = true;
+			}
+			bListHidden = !bShow;
+			bListSecondHold = false;
+			ListShowIn = 0;
+			ListHiddenFrames = 0;
+		}
+
 		/**
 		 * (The UI director, on build 1596.) Whether the opening card's list runs on below what shows, how many cards are
 		 * not wholly in sight below, and how high the list stands: looked at once a frame, from where the list's rows
@@ -20487,6 +21089,13 @@ namespace
 		 */
 		void LookAtList()
 		{
+			const bool bRanOn = bListRunsOn; // (as the list stood last frame: kept while a click's new page settles, below)
+			const int32 WasBelow = ListBelow;
+			// (a new page comes into sight two frames after it has settled, or half a second after it was laid out at most)
+			if (bListHidden && ((ListShowIn > 0 && --ListShowIn == 0) || ++ListHiddenFrames > 40))
+			{
+				ShowList(true);
+			}
 			bListRunsOn = false;
 			ListBelow = 0;
 			if (!StartsScroll.IsValid() || !Starts.IsValid() || !ListArea.IsValid() || !Controller.IsValid() || !Controller->GetOpening().bVisible)
@@ -20611,6 +21220,70 @@ namespace
 				OpeningHigh = ScreenHigh;
 				OpeningSettle = FMath::Max(OpeningSettle, 3);
 			}
+			// (Release 2, 10 December 2026: Brian, "when picking a faction, the screen would jump around a lot. Every time
+			// you clicked to the next faction in the menu".) A click lays the card out afresh, and for a few frames what
+			// it measures wanders: the new lines take their sizes, the card is drawn a hair larger or smaller for what it
+			// then needs, its text is measured again at that scale, and the list's view, standing a few units either side
+			// of a tall block of the list (the two sides on ONE BATTLE), sprang 214 units up and down with it, the MORE
+			// plate and all under it with it, five to seven frames on every click. Now, after a click, the card, the list's
+			// view and its plate stand as they stood until what the card measures holds still for three frames running
+			// (at most twelve), and then take it in one step; and what the card needs grows as before but shrinks only for
+			// a page that needs much less, so a click that changes nothing the card holds moves nothing.
+			if (ListHold > 0)
+			{
+				--ListHold;
+				const float EndNow = ListFeet.Num() > 0 ? ListFeet.Last() : 0.0f;
+				const bool bSame = EndNow > 0.5f && FMath::Abs(EndNow - ListHeldEnd) <= 0.5f && FMath::Abs(Need - ListHeldNeed) <= 0.5f;
+				ListHeldSame = bSame ? ListHeldSame + 1 : 0;
+				ListHeldEnd = EndNow;
+				ListHeldNeed = Need;
+				if (ListHold > 0 && ListHeldSame < 2)
+				{
+					bListRunsOn = bRanOn;
+					ListBelow = WasBelow;
+					return;
+				}
+				ListHold = 0;
+				OpeningSettle = 0;
+				// (The card always stands tall enough for the page's first row of cards, whole: grown, it is given NeedSlack to
+				// spare, under half a line, as drawn a hair smaller its lines are rounded to whole pixels of a smaller size and it
+				// measures a few units more; a card fitted to the unit crept larger frame by frame, or rocked. Release 2, 11
+				// December 2026: a card left a few units short of its row, to stop that creep, showed the row under MORE, with a
+				// band of empty card above the plate, as ONE BATTLE's two sides did. After a click it never shrinks: a page that
+				// needs less keeps the card's size, so the title and the tabs hold still. Shrunk to the grand campaign's need
+				// on the click after coming back from ONE BATTLE, it moved every line on the card. So it grows at most once a
+				// page, the first time that page is opened, and holds still after that. A window drawn to a new size measures
+				// afresh, below.)
+				const float Was = OpeningNeed;
+				if (EndNow > 0.5f && Need > OpeningNeed + 0.5f)
+				{
+					OpeningNeed = Need + NeedSlack;
+				}
+				static const bool bWatchCard = FParse::Param(FCommandLine::Get(), TEXT("TheaterLayoutWatch"));
+				if (bWatchCard)
+				{
+					UE_LOG(LogTemp, Log, TEXT("Opening card: tab %d, page needs %.1f, card %.1f -> %.1f, list hidden %d, second hold %d, screen %.1f, rows %d"),
+						Controller.IsValid() ? Controller->GetOpening().Tab : -1, Need, Was, OpeningNeed, bListHidden ? 1 : 0, bListSecondHold ? 1 : 0, ScreenHigh, ListRows.Num());
+				}
+				Need = OpeningNeed;
+				// A new page, still out of sight: the card takes its new height unseen, and the page is measured once more
+				// at the scale the card is then drawn at, before it is shown.
+				if (bListHidden && !bListSecondHold && !FMath::IsNearlyEqual(Was, OpeningNeed, 0.5f))
+				{
+					bListSecondHold = true;
+					ListHold = 8;
+					ListHeldSame = 0;
+					ListHeldEnd = -1.0f;
+					ListHeldNeed = -1.0f;
+					bListRunsOn = bRanOn;
+					ListBelow = WasBelow;
+					return;
+				}
+				if (bListHidden && ListShowIn == 0)
+				{
+					ListShowIn = 2; // (the list's view takes its height this frame, drawn the next: shown after that)
+				}
+			}
 			// (The checker's note E.) Drawn smaller, the card's text is measured at the scale it is drawn at, a line a whole
 			// pixel high, so what it needs moves a little with the scale, and the scale with what it needs: left free, it
 			// could tremble between two scales for good. For its first frames after it is laid out it takes what it
@@ -20618,10 +21291,13 @@ namespace
 			// (Release 1, 22 November 2026.) Those first frames count only once the list has its size: a list just laid
 			// out that still measures as nothing would drop the card to its least height for a frame, and stand it up
 			// again on the next, a jump on every click.
+			// (Release 2, 11 December 2026: with NeedSlack to spare, as above, so that the creep of a few units a frame as it is
+			// drawn smaller, which moved every line on the card 8 frames after a click, is taken up, and the first row of
+			// cards still shows whole.)
 			const bool bListMeasured = ListFeet.Num() > 0 && ListFeet.Last() > 0.5f;
-			if ((OpeningSettle > 0 && bListMeasured) || Need > OpeningNeed)
+			if ((OpeningSettle > 0 && bListMeasured) || Need > OpeningNeed + 0.5f)
 			{
-				OpeningNeed = Need;
+				OpeningNeed = Need + NeedSlack;
 			}
 			if (OpeningSettle > 0 && bListMeasured)
 			{
@@ -20957,6 +21633,36 @@ namespace
 				];
 		}
 
+		/**
+		 * (Release 2, 10 December 2026: Brian, "Make sure this is fixed throughout the game in all the menus".) What the
+		 * setting picked in the foot means (a difficulty, a depth, a stop of the history dial), in a line that folds as
+		 * Folding's do. It stands as tall as the tallest of what any of its settings says, the others laid under it unseen:
+		 * a click on COLONEL, whose saying folds to a second line where CAPTAIN's does not, grew the foot a line, and the
+		 * card with it, and the list above sprang to its new height, 88 to 121 units, scrolled down with MORE.
+		 */
+		TSharedRef<SWidget> Saying(const TCHAR* Place, const FString& Says, TFunctionRef<FString(int32)> Each, int32 Count)
+		{
+			TSharedRef<SOverlay> Box = SNew(SOverlay);
+			TSet<FString> Laid;
+			for (int32 Index = 0; Index < Count; ++Index)
+			{
+				const FString Other = Each(Index);
+				if (Other != Says && !Laid.Contains(Other))
+				{
+					Laid.Add(Other);
+					Box->AddSlot()
+					[
+						Folding(Place, SNew(STextBlock).Text(FText::FromString(Other)).Font(Font(TEXT("Italic"), 10)).AutoWrapText(true).Visibility(EVisibility::Hidden))
+					];
+				}
+			}
+			Box->AddSlot().VAlign(VAlign_Center)
+			[
+				Folding(Place, SNew(STextBlock).Text(FText::FromString(Says)).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Muted).AutoWrapText(true))
+			];
+			return Box;
+		}
+
 		/** The names of a country's abilities in a line: each ability's line begins with its name and a full stop. */
 		static FString AbilityNames(const TArray<FString>& Lines)
 		{
@@ -21079,6 +21785,27 @@ namespace
 			ListRows.Reset();
 			ListHeads.Reset();
 			OpeningSettle = 3; // (see LookAtList)
+			// (Release 2, 10 December 2026) A card already measured holds as it stood while the new page settles (LookAtList).
+			// A page opened afresh (another tab, or the card's first showing) is all new lines, each finding its size: it is
+			// laid out and measured out of sight, under the title and the tabs, and shown when it has settled, so it comes
+			// into sight whole, a moment after the click, rather than in sight and jumping into place.
+			const bool bNewPage = Opening.Tab != ListTab;
+			if ((OpeningNeed > 0.0f && ListViewHigh >= 0.0f) || bNewPage)
+			{
+				ListHold = 12;
+				ListHeldSame = 0;
+				ListHeldEnd = -1.0f;
+				ListHeldNeed = -1.0f;
+			}
+			if (bNewPage)
+			{
+				ShowList(false);
+				// (its very first showing: the title and the tabs too, which move with the card as it finds its height)
+				if (!bCardEverShown && OpeningCardBox.IsValid())
+				{
+					OpeningCardBox->SetRenderOpacity(0.0f);
+				}
+			}
 			// (The checker's note: a new page opens at its top, not at the last page's place.)
 			if (Opening.Tab != ListTab && StartsScroll.IsValid())
 			{
@@ -21549,7 +22276,7 @@ namespace
 					];
 					Difficulty->AddSlot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(10.0f, 0.0f, 0.0f, 0.0f)
 					[
-						Folding(TEXT("Foot.Difficulty"), SNew(STextBlock).Text(FText::FromString(Says)).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Muted).AutoWrapText(true))
+						Saying(TEXT("Foot.Difficulty"), Says, [&Opening](int32 Index) { return Opening.Levels.IsValidIndex(Index) ? Opening.Levels[Index].Blurb : FString(); }, Opening.Levels.Num())
 					];
 				}
 				// (Rules version 66) How deep it is played: three depths, the chosen one lit, with what it means beside them.
@@ -21582,7 +22309,7 @@ namespace
 					];
 					HowDeep->AddSlot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(10.0f, 0.0f, 0.0f, 0.0f)
 					[
-						Folding(TEXT("Foot.Depth"), SNew(STextBlock).Text(FText::FromString(Says)).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Muted).AutoWrapText(true))
+						Saying(TEXT("Foot.Depth"), Says, [&Opening](int32 Index) { return Opening.Depths.IsValidIndex(Index) ? Opening.Depths[Index].Under + TEXT(". ") + Opening.Depths[Index].Blurb : FString(); }, Opening.Depths.Num())
 					];
 				}
 				// (Rules version 70) The history dial: five stops, the chosen one lit, with what it means beside them.
@@ -21616,7 +22343,7 @@ namespace
 					];
 					Dial->AddSlot().FillWidth(1.0f).VAlign(VAlign_Center).Padding(10.0f, 0.0f, 0.0f, 0.0f)
 					[
-						Folding(TEXT("Foot.History"), SNew(STextBlock).Text(FText::FromString(Says)).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Muted).AutoWrapText(true))
+						Saying(TEXT("Foot.History"), Says, [&Opening](int32 Index) { return Opening.Histories.IsValidIndex(Index) ? Opening.Histories[Index].Under + TEXT(". ") + Opening.Histories[Index].Blurb : FString(); }, Opening.Histories.Num())
 					];
 				}
 				Buttons->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(14.0f, 0.0f, 0.0f, 0.0f)
@@ -23036,6 +23763,93 @@ namespace
 							[this, Id = Card.CorpsId]() { if (Controller.IsValid()) { Controller->HoldAsRearguard(Id, true); } })
 				];
 			}
+			// (Release 2, unitcards.ts; Brian 9 December 2026 20:49Z "yes to add".) RETRAIN AS, a row of its own where one
+			// can be ordered now; while it retrains, its line and CALL BACK. Each with a backing that keeps its press.
+			TSharedRef<SHorizontalBox> RetrainRow = SNew(SHorizontalBox);
+			const bool bRetrainRow = !Card.bLook && Controller.IsValid() && (Card.RetrainPicks.Num() > 0 || !Card.RetrainLine.IsEmpty());
+			if (bRetrainRow)
+			{
+				RetrainRow->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 6.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(Card.RetrainLine.IsEmpty() ? FString(TEXT("RETRAIN AS")) : Card.RetrainLine)).Font(Card.RetrainLine.IsEmpty() ? SmallCaps() : Font(TEXT("Italic"), 9)).ColorAndOpacity(Card.RetrainLine.IsEmpty() ? Muted : BrightBrass)
+				];
+				for (const FCardPick& Arm : Card.RetrainPicks)
+				{
+					RetrainRow->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 4.0f, 0.0f)
+					[
+						BreakButton(Arm.Label, Arm.Tip, Arm.bLit, [this, Action = Arm.Action]() { if (Controller.IsValid()) { Controller->UnitCardOrder(Action); } })
+					];
+				}
+				if (Card.bRetrainBack)
+				{
+					RetrainRow->AddSlot().AutoWidth().VAlign(VAlign_Center)
+					[
+						BreakButton(TEXT("CALL BACK"), TEXT("Call it back from retraining: it was sent this month, so the money comes back and it is free to march."), true,
+							[this, Id = Card.CorpsId]() { if (Controller.IsValid()) { Controller->UnitCardOrder(FString::Printf(TEXT("retrain:back:%d"), Id)); } })
+					];
+				}
+			}
+			// (Release 2, unitcards.ts) Battle traits: the four specialties for a veteran of his to pick from, in a row of their own.
+			TSharedRef<SHorizontalBox> TraitRow = SNew(SHorizontalBox);
+			const bool bTraitRow = !Card.bLook && Controller.IsValid() && Card.TraitPicks.Num() > 0;
+			if (bTraitRow)
+			{
+				TraitRow->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 6.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("SPECIALTY"))).Font(SmallCaps()).ColorAndOpacity(Muted)
+					.ToolTipText(FText::FromString(TEXT("A veteran corps learns one trade, and fights stronger where it applies.")))
+				];
+				for (const FCardPick& Trade : Card.TraitPicks)
+				{
+					TraitRow->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 4.0f, 0.0f)
+					[
+						BreakButton(Trade.Label, Trade.Tip, Trade.bLit || Trade.bOn, [this, Action = Trade.Action]() { if (Controller.IsValid()) { Controller->UnitCardOrder(Action); } })
+					];
+				}
+			}
+			// (Release 2, unitcards.ts; Brian 10 December 2026 13:26Z "yes to all".) Old habits' line; the battle group's line
+			// with CALL BACK; LEND A DIVISION TO and a button for each corps of the other arm beside it, folding to the card.
+			TSharedRef<SVerticalBox> GroupRows = SNew(SVerticalBox);
+			const bool bGroupRows = !Card.bLook && Controller.IsValid() && (!Card.HabitLine.IsEmpty() || !Card.GroupLine.IsEmpty() || Card.LendPicks.Num() > 0);
+			if (bGroupRows)
+			{
+				if (!Card.HabitLine.IsEmpty())
+				{
+					GroupRows->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 4.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(Card.HabitLine)).Font(Font(TEXT("Italic"), 9)).ColorAndOpacity(Muted).AutoWrapText(true)
+					];
+				}
+				if (!Card.GroupLine.IsEmpty())
+				{
+					GroupRows->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 3.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(Card.GroupLine)).Font(Font(TEXT("Italic"), 9)).ColorAndOpacity(BrightBrass).AutoWrapText(true)
+					];
+					GroupRows->AddSlot().AutoHeight().HAlign(HAlign_Left)
+					[
+						BreakButton(TEXT("CALL BACK"), Card.GroupBackTip, Card.bGroupBack,
+							[this, Id = Card.CorpsId]() { if (Controller.IsValid()) { Controller->UnitCardOrder(FString::Printf(TEXT("lend:back:%d"), Id)); } })
+					];
+				}
+				if (Card.LendPicks.Num() > 0)
+				{
+					TSharedRef<SWrapBox> LendWrap = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(4.0f, 4.0f));
+					LendWrap->AddSlot().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 2.0f, 0.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(TEXT("LEND A DIVISION TO"))).Font(SmallCaps()).ColorAndOpacity(Muted)
+						.ToolTipText(FText::FromString(TEXT("Tanks with men on foot fight stronger together: lend one division to a corps of the other arm beside it.")))
+					];
+					for (const FCardPick& Mate : Card.LendPicks)
+					{
+						LendWrap->AddSlot().VAlign(VAlign_Center)
+						[
+							BreakButton(Mate.Label, Mate.Tip, Mate.bLit, [this, Action = Mate.Action]() { if (Controller.IsValid()) { Controller->UnitCardOrder(Action); } })
+						];
+					}
+					GroupRows->AddSlot().AutoHeight()[LendWrap];
+				}
+			}
 			if (!Card.bLook && Card.RejoinId != INDEX_NONE && Controller.IsValid())
 			{
 				bBreakRow = true;
@@ -23086,7 +23900,7 @@ namespace
 			// (Release 2: the battle schools. A corps at the schools takes no orders, but its card stays pressable for its
 			// BRING BACK: a press on the rest of the card does nothing.)
 			const TSharedRef<SButton> Whole = SNew(SButton).ButtonStyle(bGoing ? &PickedCard : &LeftCard).ContentPadding(FMargin(8.0f, 6.0f, 4.0f, 7.0f))
-				.IsFocusable(false).IsEnabled((Card.bCanOrder || Card.bLook || Card.bAtSchool) && Card.Apart.IsEmpty())
+				.IsFocusable(false).IsEnabled((Card.bCanOrder || Card.bLook || Card.bAtSchool || Card.bRetraining) && Card.Apart.IsEmpty())
 				.ToolTipText(Card.bUnknown ? FText::FromString(Tip) : !Card.Apart.IsEmpty() ? FText::FromString(Card.Apart) : FText::GetEmpty())
 				.OnHovered_Lambda([this, Id = Card.CorpsId]() { if (Controller.IsValid()) { Controller->ShowCorpsModel(Id); } })
 				.OnClicked_Lambda([this, Id = Card.CorpsId, bCardTakesPress = Card.bCanOrder || Card.bLook]()
@@ -23134,6 +23948,13 @@ namespace
 							.Text(FText::FromString(TEXT("NEW"))).Font(SmallCaps()).ColorAndOpacity(BrightBrass)
 							.ToolTipText(FText::FromString(TEXT("New this month: handed over as your month opened, and ready for its first orders. Its flagpole wears a brass NEW tag until the month ends.")))
 						]
+						// ---- (release 2, unitcards.ts) The battle specialty it fights with, in brass: STREET FIGHTERS.
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
+						[
+							SNew(STextBlock).Visibility(Card.TraitTag.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible)
+							.Text(FText::FromString(Card.TraitTag)).Font(SmallCaps()).ColorAndOpacity(BrightBrass)
+							.ToolTipText(FText::FromString(Card.TraitTip))
+						]
 						// ---- (end release 2)
 						+ SHorizontalBox::Slot().FillWidth(1.0f)[SNew(SSpacer)]
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
@@ -23165,6 +23986,31 @@ namespace
 							]
 						]
 						// ---- (end of the battle schools)
+						// ---- (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z: "Refill from the card".) REFILL with its
+						// price, or TAKE BACK while the men are on their way; unlit, the rules' reason is its tip. Its backing
+						// keeps a press on it, as the school button's does. No label, no button.
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
+						[
+							SNew(SBorder).BorderImage(&NoBrush).Padding(FMargin(0.0f))
+							.Visibility(Card.RefillLabel.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible)
+							.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+							.OnMouseDoubleClick_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
+							[
+								SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(6.0f, 1.0f)).IsFocusable(false).IsEnabled(Card.bRefillLit)
+								.ToolTipText(FText::FromString(Card.RefillTip))
+								.OnClicked_Lambda([this, Id = Card.CorpsId, bBack = Card.bRefillSent]()
+								{
+									if (Controller.IsValid())
+									{
+										Controller->UnitCardOrder(bBack ? FString::Printf(TEXT("refill:back:%d"), Id) : FString::Printf(TEXT("refill:%d"), Id));
+									}
+									return FReply::Handled();
+								})
+								[
+									SNew(STextBlock).Text(FText::FromString(Card.RefillLabel)).Font(SmallCaps()).ColorAndOpacity(Card.bRefillSent ? Muted : Card.bRefillLit ? BrightBrass : Faint)
+								]
+							]
+						]
 						// The way to the corps' service record: its honours and its diary.
 						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 4.0f, 0.0f)
 						[
@@ -23188,6 +24034,13 @@ namespace
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 4.0f, Card.bMood ? 6.0f : 0.0f)[Mood]
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 4.0f, Card.Carry.Num() >= 4 || Card.bDigging ? 6.0f : 0.0f)[CarryRow(Card, bGoing)]
 					+ SVerticalBox::Slot().AutoHeight()[DivisionRows]
+					// (release 2, unitcards.ts) old habits; the battle group and CALL BACK; LEND A DIVISION TO. Straight under the
+					// division tiles they belong to (the Mac's pictures of 11 December 2026: at the card's foot, under RETRAIN AS
+					// and SPECIALTY, they stood below the tray's fold and wanted the wheel)
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, bGroupRows ? 6.0f : 0.0f, 4.0f, 0.0f)
+					[
+						bGroupRows ? StaticCastSharedRef<SWidget>(GroupRows) : SNullWidget::NullWidget
+					]
 					// (release 2, breakup.ts) SPLIT OFF and REJOIN
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, bBreakRow ? 6.0f : 0.0f, 4.0f, 0.0f)
 					[
@@ -23197,6 +24050,15 @@ namespace
 					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, bRearRow ? 6.0f : 0.0f, 4.0f, 0.0f)
 					[
 						bRearRow ? StaticCastSharedRef<SWidget>(RearRow) : SNullWidget::NullWidget
+					]
+					// (release 2, unitcards.ts) RETRAIN AS, or its line while it retrains; and the specialties to pick from
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, bRetrainRow ? 6.0f : 0.0f, 4.0f, 0.0f)
+					[
+						bRetrainRow ? StaticCastSharedRef<SWidget>(RetrainRow) : SNullWidget::NullWidget
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, bTraitRow ? 6.0f : 0.0f, 4.0f, 0.0f)
+					[
+						bTraitRow ? StaticCastSharedRef<SWidget>(TraitRow) : SNullWidget::NullWidget
 					]
 				];
 			if (!Card.bUnknown)
@@ -23280,8 +24142,10 @@ namespace
 				GEngine->GameViewport->GetViewportSize(Size);
 			}
 			// (window pixels to this screen's units: the frame's own scale and, on top of it, Unreal's for the window's size. The pre-checker's find of 18 November 2026: by the first alone these came out two thirds too large in Brian's window.)
-			const float Scale = FrameScale(Size.Y) * FMath::Max(GetTickSpaceGeometry().Scale, 0.01f);
-			const FVector2D At = (FVector2D(Tray->GetTickSpaceGeometry().GetAbsolutePosition()) - FVector2D(GetTickSpaceGeometry().GetAbsolutePosition())) / Scale;
+			Follow(Tray);
+			const FGeometry& Self = PlaceOf(*this);
+			const float Scale = FrameScale(Size.Y) * FMath::Max(Self.Scale, 0.01f);
+			const FVector2D At = (FVector2D(PlaceOf(*Tray).GetAbsolutePosition()) - FVector2D(Self.GetAbsolutePosition())) / Scale;
 			const float High = static_cast<float>(BigCardShow->GetDesiredSize().Y);
 			return FMargin(static_cast<float>(At.X), FMath::Max(static_cast<float>(At.Y) - High - 8.0f, 8.0f), 0.0f, 0.0f);
 		}
@@ -23372,6 +24236,15 @@ namespace
 		TSharedPtr<SBox> OpeningCardBox;
 		float OpeningNeed = 0.0f;
 		int32 OpeningSettle = 0; // (frames after a laying out in which what is measured is taken as it is)
+		int32 ListHold = 0; // (frames left in which the card stands as it stood while a click's new page settles: see LookAtList)
+		static constexpr float NeedSlack = 10.0f; // (room the card is given to spare past what its first row needs: see LookAtList)
+		bool bCardEverShown = false; // (the card's first showing is laid out out of sight, title and all: see LayOutOpening)
+		bool bListHidden = false; // (a new page laid out out of sight until it settles: see LayOutOpening)
+		bool bListSecondHold = false; // (it has been measured once more at the card's new height)
+		int32 ListShowIn = 0; // (frames until it is shown)
+		int32 ListHiddenFrames = 0;
+		int32 ListHeldSame = 0; // (frames running in which what it measured held still)
+		float ListHeldEnd = -1.0f, ListHeldNeed = -1.0f; // (what it measured last frame, while held)
 		double OpeningHigh = 0.0; // (the screen's height the card was last measured for)
 		TArray<TPair<TWeakPtr<SWidget>, int32>> ListRows;
 		bool bListRunsOn = false;
@@ -23409,6 +24282,12 @@ namespace
 		TMap<FString, TSharedPtr<FSlateBrush>> LargePortraitBrushes; // (for the bigger unit card)
 		TArray<TPair<FString, bool>> OwedPortraits; // (tc.Speed.PicturesAside) the pictures cards are waiting for, in the order asked: the model, and whether large
 		TSharedPtr<SBox> BigCardShow;
+		// (Release 2, 10 December 2026) The pieces others are placed by, and where they stand this frame: see PlaceOf.
+		mutable TArray<TWeakPtr<SWidget>> Followed;
+		TMap<const SWidget*, FVector2D> FollowedSizes; // (their sizes when last looked at, or -1 put away)
+		TMap<const SWidget*, FGeometry> Places;
+		FGeometry PlacesSelf;
+		uint64 PlacesFrame = MAX_uint64;
 		TSharedPtr<SBorder> HoverTipBox;
 		struct FBigCardTarget
 		{
@@ -23417,6 +24296,8 @@ namespace
 			int32 Part = INDEX_NONE; // which of its divisions, or none for the corps' own card
 		};
 		TArray<FBigCardTarget> BigCardTargets;
+		// (Release 2, unitcards.ts 'Build your own corps') The size picked with - and + on each RAISE HERE card, by arm, until changed.
+		TMap<FString, int32> BoardDivs;
 		int32 BigCardCorps = INDEX_NONE, BigCardPart = INDEX_NONE, BigCardRevision = -1;
 		TWeakPtr<SWidget> TrayPiece; // the army's tray: the bigger card stands on its top edge
 		FSlateBrush BigCardBrush; // the bigger card's backing: leather that lets nothing through
@@ -23555,7 +24436,7 @@ namespace
 		TMap<FString, TSharedPtr<FSlateBrush>> FlagBrushes;
 		int32 ShownOpening = -1;
 		TSharedPtr<SVerticalBox> ProvinceBox;
-		TSharedPtr<SHorizontalBox> TrayOrders;
+		TSharedPtr<SWrapBox> TrayOrders; // (tc.UI.UnitBoard, 9 December 2026: a wrap box, so the orders fold short of the small map)
 		TSharedPtr<SHorizontalBox> TrayRail;
 		TSharedPtr<SVerticalBox> TownBarBox;
 		int32 ShownTownBar = -1;
@@ -23564,6 +24445,7 @@ namespace
 		TSharedPtr<SVerticalBox> UnitBoardBox;
 		bool bUnitBoardUp = false;
 		TSharedPtr<SWrapBox> CardsWrap;
+		TSharedPtr<SBox> CardRowsBox; // (tc.UI.UnitBoard) the box the army's rows stand in: CardRowsHigh measures the tray by it
 		TSharedPtr<SBox> TownTab; // (release 2, tc.UI.CalmLook) the province's card folded to a tab
 		bool bWrapCards = false;
 		TSharedPtr<SHorizontalBox> TrayFigures;

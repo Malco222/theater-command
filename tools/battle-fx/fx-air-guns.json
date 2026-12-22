@@ -1,0 +1,28 @@
+{
+ "what": "Gun smoke as a stream (the Battle rules card's \"Gun smoke trails\", row flyGunSmoke, release 2 ON; Brian, 11 December 2026: 'the fire from the machine guns didn't look that real'). Laid over battle-fx.json for an air battle by AAirBattle::Open when the row is on. Each smoked round's puff is drawn back along the gun's path over smoke_smear of the way to the last smoked round (AirRow::SmokeSmear), so each firing gun trails one thin grey line behind it, as wing guns do in gun camera and range films, thin at the muzzle (smoke_r0_m) and widening (smoke_r1_m) as it hangs smoke_s, within smoke_within_m of the eye, where every round of a heavy machine gun or a cannon smokes and every second of a rifle-calibre gun (smoke_every_near; the line joins up only so); past that one round in smoke_every puffs, as before. Near, so, some three times the puffs a gun laid before (about 100 alight for an eight-gun fighter firing), the first thing the kit sheds when its room fills (RoomGate, as before). The flash, the tracers (one in five, as the belts were loaded and as Brian ruled on 18 November) and the cannon's burst on the strike are as they were.",
+ "air_guns": {
+  "smoke_smear": 1.15,
+  "smoke_within_m": 400,
+  "rifle": {
+   "smoke_s": 0.8,
+   "smoke_alpha": 0.26,
+   "smoke_r0_m": 0.05,
+   "smoke_r1_m": 0.45,
+   "smoke_every_near": 2
+  },
+  "hmg": {
+   "smoke_s": 0.9,
+   "smoke_alpha": 0.32,
+   "smoke_r0_m": 0.07,
+   "smoke_r1_m": 0.65,
+   "smoke_every_near": 1
+  },
+  "cannon20": {
+   "smoke_s": 1.2,
+   "smoke_alpha": 0.4,
+   "smoke_r0_m": 0.12,
+   "smoke_r1_m": 1.0,
+   "smoke_every_near": 1
+  }
+ }
+}

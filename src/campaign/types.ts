@@ -410,12 +410,24 @@ export interface Build {
   airborne?: boolean;
   /** A corps raised again round its cadre (the grand campaign): the id of the corps that was folded away. */
   cadre?: number;
+  /** (Release 2, railtowns.ts) The months a town building has slipped because its town's railway was cut: at most rail.cut.slip. */
+  slip?: number;
   /** A wing bought abroad (arsenal.json smallAir.abroad): the great power that sells it. */
   from?: string;
   /** (Release 2, surplus arms; surplus.ts) Bought from this great power's old stocks: paid back if it is at war before they arrive. */
   surplus?: string;
   /** Its fighters' type, the seller's in production in the order month (the switch 'Fighter types'; the design director, 23 Nov 07:00Z). */
   mark?: string;
+  /** (Release 2, unitcards.ts, behind its switch) Raised round veterans: the corps that gave them, the experience they bring, the men they count for, and what the giver lost [strength, experience]. */
+  vet?: number;
+  vetXp?: number;
+  vetMen?: number;
+  vetLost?: [number, number];
+  /** (Release 2, unitcards.ts, behind its switch) Months cut off its forming by rush orders, and what they cost (part of 'cost'). */
+  rush?: number;
+  rushPaid?: number;
+  /** (Release 2, unitcards.ts 'Hand-me-down guns', behind its switch) Raised on old guns from the depot: the month they were left there. */
+  handDown?: number;
 }
 
 /** One line of a unit's diary: the month, what happened, where (a region, or a sea for a fleet), and a number that goes with it. */
@@ -557,6 +569,33 @@ export interface Corps extends Storied {
   home?: number;
   /** The player's standing order to take no drafts, so that the veterans are not thinned out with green men. No computer nation sets it. */
   lean?: boolean;
+  /** (Release 2, unitcards.ts, behind its switch) The month it last gave men to a new corps' cadre: it gives again only some months later. */
+  cadreAt?: number;
+  /** (Release 2, unitcards.ts, behind its switch) Replacements paid for and on their way: men in divisions' worth, the money, the month sent. */
+  refill?: { men: number; paid: number; turn: number };
+  /**
+   * (Release 2, unitcards.ts 'Retrain a corps', behind its switch) Being retrained at home as another arm: the arm, the
+   * month it is done, what was paid, the month it was ordered. It takes no orders meanwhile. Never set with the switch off.
+   */
+  retrain?: { to: Kind; eta: number; paid: number; from: number };
+  /**
+   * (Release 2, unitcards.ts 'Battle traits', behind its switch) The one battle specialty a veteran corps has taken, and
+   * the month it took it. Never set with the switch off.
+   */
+  trait?: { k: string; turn: number };
+  /**
+   * (Release 2, unitcards.ts 'Old habits', behind its switch) Newly retrained: the arm it was, and the month it finished.
+   * Until its first battle it fights the old way, unless a general who knows its new arm leads it. Never set with the switch off.
+   */
+  habit?: { was: Kind; turn: number };
+  /**
+   * (Release 2, unitcards.ts 'Battle groups', behind its switch) A division of another arm lent to it by one of the
+   * player's corps: the lender, that division's arm, its strength as a share of this corps' own (so it shares this
+   * corps' losses and drafts), its experience, the month it came, its name. Never set with the switch off.
+   */
+  lent?: { from: number; kind: Kind; rel: number; xp: number; turn: number; name: string };
+  /** (Release 2, unitcards.ts 'Battle groups') The corps it has lent one of its divisions to. Never set with the switch off. */
+  lending?: number;
   /** Sent home on a bond tour or to the training schools: out of the line until this month. */
   leave?: number;
   /**
@@ -1989,6 +2028,11 @@ export interface Game {
    * 'townQueue', and only while something is queued.
    */
   townQueue?: Record<string, { region: number; line: string; level: number }[]>;
+  /**
+   * (Release 2, railtowns.ts; Brian 10 December 2026) Factories on the trains: each evacuated from a threatened town,
+   * by nation, the province it left, the one it goes to and the month it arrives. Kept only while one is under way.
+   */
+  evacs?: { nat: string; from: number; to: number; due: number }[];
   links: [number, number][];
   /** The chart's west edge. 0 on the map of Europe; further west (negative) once the wider world is attached (world.ts). */
   x0: number;
@@ -2104,7 +2148,13 @@ export interface Ghost {
   /** A second agent standing there who did not see through it, and so agrees. */
   agree?: number;
   /** Found out (or seen through as it was fed): the month, how, and the line of news. */
-  out?: { turn: number; how: 'air' | 'agent' | 'battle' | 'seen'; text: string };
+  out?: { turn: number; how: 'air' | 'agent' | 'battle' | 'seen' | 'posts'; text: string };
+  /**
+   * (The enemy's dummy armies, release 2: staffdummy.ts.) Set where the ghost is a dummy army a computer staff set out
+   * for the player's forward posts to see, and not a plant fed to an agent of his (`by` is 0, `turn` the first month
+   * of his it stands on his map): the last month it stands.
+   */
+  dummy?: number;
 }
 
 /** (Secret operations, release 2: dummy armies, spyops.ts.) Rubber tanks and a radio unit playing an army, on one province. */
@@ -2127,6 +2177,8 @@ export interface HeldAgent {
   by: string;
   at: number;
   since: number;
+  /** (The enemy's spies serve his general, release 2, spystaff.ts.) The month its captors let the player know they would trade it. */
+  asked?: number;
 }
 
 /** (Secret operations, release 2: prisoner swaps.) An enemy agent the player's hunters arrested, held for a trade. */
@@ -2166,8 +2218,11 @@ export interface FoeAgent {
    * What it means to strike at; or 'watch' (Brian, 22 November, release 2: 'Busier, mostly watchers'), an agent that
    * never strikes and maps the province's defences for its own side's attacks.
    */
-  kind: 'factory' | 'rail' | 'airfield' | 'watch';
-  /** The month it strikes; for a watcher, the month from which its side's attacks on the province go in harder. */
+  kind: 'factory' | 'rail' | 'airfield' | 'watch' | 'arms';
+  /**
+   * The month it strikes; for a watcher, the month from which its side's attacks on the province go in harder. ('arms',
+   * release 2, spystaff.ts: an agent in ground the player occupies, who calls for rifles for the partisans that month.)
+   */
   strike: number;
   /** The month a hunter of the player's uncovered it, if one has. */
   found?: number;
@@ -2224,6 +2279,12 @@ export interface Intel {
   known?: Record<number, number>;
   /** How each of those corps was last identified. */
   how?: Record<number, 'battle' | 'agent' | 'air'>;
+  /**
+   * The enemy under your fog (release 2, staffknows.ts; only with its switch on): the foreign corps each computer
+   * country has identified (it fought them, its agent had them in view, its aircraft photographed them), and the month
+   * it last did: by nation, then by corps.
+   */
+  staffKnown?: Record<string, Record<number, number>>;
   /** Seas the player's aircraft have searched, and the month they did. */
   sea?: Record<number, number>;
   /** Seas each computer staff's aircraft have searched, and the month they did (ruling 52): by nation, then by sea. */

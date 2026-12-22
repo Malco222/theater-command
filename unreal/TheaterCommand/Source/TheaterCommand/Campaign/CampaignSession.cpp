@@ -576,6 +576,9 @@ namespace
 		static const TSet<FString> Own = {
 			TEXT("customOffer"), TEXT("customArmy"), TEXT("customCheck"), TEXT("customLook"), TEXT("customWhy"), TEXT("customAirStart"),
 			TEXT("battleTick"), TEXT("battleSpeed"), TEXT("battleOrder"), TEXT("battleView"), TEXT("battleEnd"),
+			// (the air rules helper, 11 December 2026: the Battle rules card's air rules rows, told to the rules as any air
+			// battle opens, a battle of your own too (AAirBattle::BeginLiveCall, TC.airRules); it touches no war)
+			TEXT("airRules"),
 		};
 		return Own.Contains(Function);
 	}
@@ -660,6 +663,12 @@ namespace
 		Object->TryGetStringField(TEXT("words"), Line.Words);
 		Object->TryGetBoolField(TEXT("star"), Line.bStar);
 		Object->TryGetNumberField(TEXT("share"), Line.Share);
+		// (Release 2, unitcards.ts) Rush orders: sent only with the switch on, for a corps of his own that is forming.
+		Line.bRushKnown = Object->TryGetStringField(TEXT("rushWhy"), Line.RushWhy);
+		Object->TryGetNumberField(TEXT("rushCost"), Line.RushCost);
+		Object->TryGetNumberField(TEXT("rushed"), Line.Rushed);
+		Object->TryGetNumberField(TEXT("rushLeft"), Line.RushLeft);
+		Object->TryGetStringField(TEXT("vetFrom"), Line.VetFrom);
 		return Line;
 	}
 
@@ -1350,6 +1359,15 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("carrierStrike"), Out.bCarrierStrike); // (release 2, harbourstrike.ts)
 	Object->TryGetBoolField(TEXT("wingByDate"), Out.bWingByDate); // (release 2, carriers.ts)
 	Object->TryGetBoolField(TEXT("settledTowns"), Out.bSettledTowns); // (release 2, buildings.ts)
+	Object->TryGetBoolField(TEXT("secondYard"), Out.bSecondYard); // (release 2, buildings.ts: Brian 9 December 2026)
+	Object->TryGetBoolField(TEXT("townTitles"), Out.bTownTitles);
+	Object->TryGetBoolField(TEXT("bombedBuildings"), Out.bBombedBuildings);
+	Object->TryGetBoolField(TEXT("townsGrow"), Out.bTownsGrow); // (release 2, buildings.ts: Brian 9 December 2026, "yes to add")
+	Object->TryGetBoolField(TEXT("governors"), Out.bGovernors);
+	Object->TryGetBoolField(TEXT("shelters"), Out.bShelters);
+	Object->TryGetBoolField(TEXT("railTowns"), Out.bRailTowns); // (release 2, railtowns.ts: Brian 10 December 2026, "yes to all")
+	Object->TryGetBoolField(TEXT("evacWorks"), Out.bEvacWorks);
+	Object->TryGetBoolField(TEXT("buildersSoldiers"), Out.bBuildersSoldiers);
 	Object->TryGetBoolField(TEXT("pressedTanks"), Out.bPressedTanks); // (release 2, pressed.ts)
 	Object->TryGetBoolField(TEXT("crewRoll"), Out.bCrewRoll); // (release 2, airpages.ts)
 	Object->TryGetBoolField(TEXT("warDiary"), Out.bWarDiary); // (release 2, diary.ts)
@@ -1364,6 +1382,17 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("splitSale"), Out.bSplitSale); // (release 2, bargains.ts: split the sale)
 	Object->TryGetBoolField(TEXT("borderWatch"), Out.bBorderWatch); // (release 2, watch.ts: the armed watch)
 	Object->TryGetBoolField(TEXT("surplusArms"), Out.bSurplusArms); // (release 2, surplus.ts: surplus arms)
+	// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z) The unit cards' three ideas.
+	Object->TryGetBoolField(TEXT("vetCadres"), Out.bVetCadres);
+	Object->TryGetBoolField(TEXT("rushOrders"), Out.bRushOrders);
+	Object->TryGetBoolField(TEXT("refillCards"), Out.bRefillCards);
+	// (Release 2, unitcards.ts; Brian 9 December 2026 20:49Z "yes to add") The second three.
+	Object->TryGetBoolField(TEXT("retrainCorps"), Out.bRetrainCorps);
+	Object->TryGetBoolField(TEXT("ownCorps"), Out.bOwnCorps);
+	Object->TryGetBoolField(TEXT("battleTraits"), Out.bBattleTraits);
+	Object->TryGetBoolField(TEXT("oldHabits"), Out.bOldHabits);
+	Object->TryGetBoolField(TEXT("handDownGuns"), Out.bHandDownGuns);
+	Object->TryGetBoolField(TEXT("battleGroups"), Out.bBattleGroups);
 	Object->TryGetBoolField(TEXT("townQueue"), Out.bTownQueue); // (release 2, townqueue.ts)
 	Object->TryGetBoolField(TEXT("cityDefences"), Out.bCityDefences); // (release 2, citydefences.ts)
 	Object->TryGetBoolField(TEXT("r2Switches"), Out.bR2Switches);
@@ -1383,6 +1412,13 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetNumberField(TEXT("opsDummyCost"), Out.OpsDummyCost);
 	Object->TryGetNumberField(TEXT("opsArmsCost"), Out.OpsArmsCost);
 	Object->TryGetBoolField(TEXT("spyLies"), Out.bSpyLies); // (release 2, spyreport.ts: false reports)
+	Object->TryGetBoolField(TEXT("staffPrepares"), Out.bStaffPrepares); // (release 2, staffcards.ts: the enemy prepares)
+	Object->TryGetBoolField(TEXT("staffSpies"), Out.bStaffSpies); // (release 2, spystaff.ts: the enemy's spies serve his general)
+	Object->TryGetBoolField(TEXT("staffDummies"), Out.bStaffDummies); // (release 2, staffdummy.ts: the enemy's dummy armies)
+	Object->TryGetBoolField(TEXT("staffChecks"), Out.bStaffChecks); // (release 2, staffchecks.ts: the enemy checks your dummy armies)
+	Object->TryGetBoolField(TEXT("staffRetools"), Out.bStaffRetools); // (release 2, staffretools.ts: the enemy retools)
+	Object->TryGetBoolField(TEXT("staffFog"), Out.bStaffFog); // (release 2, staffknows.ts: the enemy under your fog)
+	Object->TryGetBoolField(TEXT("openings"), Out.bOpenings); // (release 2, opening.ts: countries take their chance)
 	const TSharedPtr<FJsonObject>* Designs = nullptr;
 	if (Object->TryGetObjectField(TEXT("designs"), Designs))
 	{
@@ -1998,6 +2034,96 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 			C.bSchoolKnown = Unit->TryGetBoolField(TEXT("school"), C.bSchool);
 			Unit->TryGetStringField(TEXT("schoolTo"), C.SchoolTo);
 			Unit->TryGetStringField(TEXT("schoolWhy"), C.SchoolWhy);
+			// (Release 2, unitcards.ts) Refill from the card: sent only with the switch on, for his own corps.
+			C.bRefillKnown = Unit->TryGetBoolField(TEXT("refill"), C.bRefill);
+			Unit->TryGetNumberField(TEXT("refillCost"), C.RefillCost);
+			Unit->TryGetStringField(TEXT("refillWhy"), C.RefillWhy);
+			// (Release 2, unitcards.ts) Retrain a corps and battle traits: sent only with their switches on, for his corps.
+			{
+				const TArray<TSharedPtr<FJsonValue>>* RetrainList = nullptr;
+				C.bRetrainKnown = Unit->TryGetArrayField(TEXT("retrainTo"), RetrainList);
+				if (C.bRetrainKnown && RetrainList)
+				{
+					for (const TSharedPtr<FJsonValue>& RetrainValue : *RetrainList)
+					{
+						const TSharedPtr<FJsonObject> RetrainObject = RetrainValue.IsValid() ? RetrainValue->AsObject() : nullptr;
+						if (!RetrainObject.IsValid())
+						{
+							continue;
+						}
+						FCorpsChoice& RetrainPick = C.RetrainTo.AddDefaulted_GetRef();
+						RetrainObject->TryGetStringField(TEXT("kind"), RetrainPick.Key);
+						RetrainObject->TryGetStringField(TEXT("word"), RetrainPick.Word);
+						RetrainObject->TryGetStringField(TEXT("card"), RetrainPick.Card);
+						RetrainObject->TryGetNumberField(TEXT("cost"), RetrainPick.Cost);
+						RetrainObject->TryGetNumberField(TEXT("months"), RetrainPick.Months);
+						RetrainObject->TryGetStringField(TEXT("grade"), RetrainPick.Grade);
+						RetrainObject->TryGetBoolField(TEXT("ok"), RetrainPick.bOk);
+						RetrainObject->TryGetStringField(TEXT("why"), RetrainPick.Why);
+					}
+				}
+				const TSharedPtr<FJsonObject>* RetrainNow = nullptr;
+				if (Unit->TryGetObjectField(TEXT("retrain"), RetrainNow) && RetrainNow && RetrainNow->IsValid())
+				{
+					C.bRetraining = true;
+					(*RetrainNow)->TryGetStringField(TEXT("word"), C.RetrainWord);
+					(*RetrainNow)->TryGetStringField(TEXT("due"), C.RetrainDue);
+					(*RetrainNow)->TryGetBoolField(TEXT("back"), C.bRetrainBack);
+				}
+				C.bTraitKnown = Unit->TryGetStringField(TEXT("trait"), C.Trait);
+				Unit->TryGetStringField(TEXT("traitName"), C.TraitName);
+				Unit->TryGetStringField(TEXT("traitText"), C.TraitText);
+				const TArray<TSharedPtr<FJsonValue>>* TraitList = nullptr;
+				if (Unit->TryGetArrayField(TEXT("traits"), TraitList) && TraitList)
+				{
+					for (const TSharedPtr<FJsonValue>& TraitValue : *TraitList)
+					{
+						const TSharedPtr<FJsonObject> TraitObject = TraitValue.IsValid() ? TraitValue->AsObject() : nullptr;
+						if (!TraitObject.IsValid())
+						{
+							continue;
+						}
+						FCorpsChoice& TraitPick = C.Traits.AddDefaulted_GetRef();
+						TraitObject->TryGetStringField(TEXT("k"), TraitPick.Key);
+						TraitObject->TryGetStringField(TEXT("card"), TraitPick.Card);
+						TraitObject->TryGetStringField(TEXT("name"), TraitPick.Word);
+						TraitObject->TryGetStringField(TEXT("text"), TraitPick.Text);
+						TraitObject->TryGetBoolField(TEXT("ok"), TraitPick.bOk);
+						TraitObject->TryGetStringField(TEXT("why"), TraitPick.Why);
+						TraitObject->TryGetBoolField(TEXT("on"), TraitPick.bOn);
+					}
+				}
+			}
+			// (Release 2, unitcards.ts) The third three: old habits and battle groups, sent only with their switches on, for his corps.
+			{
+				Unit->TryGetStringField(TEXT("habit"), C.Habit);
+				C.bGroupKnown = Unit->TryGetStringField(TEXT("group"), C.Group);
+				Unit->TryGetBoolField(TEXT("groupBack"), C.bGroupBack);
+				Unit->TryGetStringField(TEXT("groupBackWhy"), C.GroupBackWhy);
+				const TArray<TSharedPtr<FJsonValue>>* LendList = nullptr;
+				if (Unit->TryGetArrayField(TEXT("lendTo"), LendList) && LendList)
+				{
+					for (const TSharedPtr<FJsonValue>& LendValue : *LendList)
+					{
+						const TSharedPtr<FJsonObject> LendObject = LendValue.IsValid() ? LendValue->AsObject() : nullptr;
+						if (!LendObject.IsValid())
+						{
+							continue;
+						}
+						double LendNumber = -1.0;
+						LendObject->TryGetNumberField(TEXT("id"), LendNumber);
+						if (LendNumber < 0.0)
+						{
+							continue;
+						}
+						FCorpsChoice& LendPick = C.LendTo.AddDefaulted_GetRef();
+						LendPick.Key = FString::FromInt(static_cast<int32>(LendNumber));
+						LendObject->TryGetStringField(TEXT("name"), LendPick.Word);
+						LendObject->TryGetStringField(TEXT("word"), LendPick.Card);
+						LendPick.bOk = true;
+					}
+				}
+			}
 			// (Release 2, breakup.ts) Sent only for his own corps, and only where breaking corps up is on.
 			C.bBreakKnown = Unit->TryGetStringField(TEXT("breakWhy"), C.BreakWhy);
 			{
@@ -3872,6 +3998,33 @@ FProvinceInfo FCampaignSession::Province(int32 RegionId)
 			Spec->TryGetNumberField(TEXT("divs"), Divisions);
 			Spec->TryGetBoolField(TEXT("ok"), Option.bEnabled);
 			Spec->TryGetStringField(TEXT("why"), Option.Why);
+			// (Release 2, unitcards.ts) Veteran cadres: sent only with the switch on.
+			Option.bVetKnown = Spec->TryGetBoolField(TEXT("vetOk"), Option.bVetOk);
+			Spec->TryGetStringField(TEXT("vetWhy"), Option.VetWhy);
+			Spec->TryGetStringField(TEXT("vetFrom"), Option.VetFrom);
+			Spec->TryGetStringField(TEXT("vetGrade"), Option.VetGrade);
+			// (Release 2, unitcards.ts) Hand-me-down guns: sent only with the switch on, where old guns wait in the depot.
+			Spec->TryGetStringField(TEXT("oldGuns"), Option.OldGuns);
+			// (Release 2, unitcards.ts) Build your own corps: the sizes, sent only with the switch on.
+			const TArray<TSharedPtr<FJsonValue>>* SizeList = nullptr;
+			if (Spec->TryGetArrayField(TEXT("sizes"), SizeList) && SizeList)
+			{
+				for (const TSharedPtr<FJsonValue>& SizeValue : *SizeList)
+				{
+					const TSharedPtr<FJsonObject> SizeObject = SizeValue.IsValid() ? SizeValue->AsObject() : nullptr;
+					if (!SizeObject.IsValid())
+					{
+						continue;
+					}
+					FProvinceOption::FSize& SizeRow = Option.Sizes.AddDefaulted_GetRef();
+					SizeObject->TryGetNumberField(TEXT("divs"), SizeRow.Divs);
+					SizeObject->TryGetNumberField(TEXT("cost"), SizeRow.Cost);
+					SizeObject->TryGetNumberField(TEXT("months"), SizeRow.Months);
+					SizeObject->TryGetNumberField(TEXT("keep"), SizeRow.Keep);
+					SizeObject->TryGetBoolField(TEXT("ok"), SizeRow.bOk);
+					SizeObject->TryGetStringField(TEXT("why"), SizeRow.Why);
+				}
+			}
 			Option.Cost = Cost;
 			Option.Months = Months;
 			Option.Divisions = Divisions;
@@ -4368,6 +4521,56 @@ FBuildBoard FCampaignSession::BuildBoard(int32 RegionId)
 			Entry->TryGetStringField(TEXT("name"), Plot.Name);
 			Entry->TryGetNumberField(TEXT("level"), Plot.Level);
 			Entry->TryGetNumberField(TEXT("months"), Plot.Months);
+			Entry->TryGetNumberField(TEXT("rubble"), Plot.Rubble);
+		}
+	}
+	// (Release 2, Brian 9 December 2026) The town's titles, its gangs of builders, how it grows, and its yard, governor and shelters.
+	Object->TryGetStringArrayField(TEXT("titles"), Out.Titles);
+	Object->TryGetNumberField(TEXT("gangs"), Out.Gangs);
+	Object->TryGetNumberField(TEXT("grown"), Out.Grown);
+	Object->TryGetStringField(TEXT("grow"), Out.Grow);
+	Object->TryGetStringField(TEXT("railWord"), Out.RailWord); // (release 2, rail towns; builders or soldiers)
+	Object->TryGetStringField(TEXT("railLine"), Out.RailLine);
+	Object->TryGetStringField(TEXT("raise"), Out.Raise);
+	Values = nullptr;
+	if (Object->TryGetArrayField(TEXT("extras"), Values))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Values)
+		{
+			const TSharedPtr<FJsonObject> Entry = Value->AsObject();
+			if (!Entry.IsValid())
+			{
+				continue;
+			}
+			FBoardExtra& Extra = Out.Extras.AddDefaulted_GetRef();
+			Entry->TryGetStringField(TEXT("key"), Extra.Key);
+			Entry->TryGetStringField(TEXT("head"), Extra.Head);
+			Entry->TryGetBoolField(TEXT("has"), Extra.bHas);
+			Entry->TryGetStringField(TEXT("says"), Extra.Says);
+			Entry->TryGetStringField(TEXT("line"), Extra.Line);
+			Entry->TryGetStringField(TEXT("tip"), Extra.Tip);
+			const TArray<TSharedPtr<FJsonValue>>* Choices = nullptr;
+			if (Entry->TryGetArrayField(TEXT("choices"), Choices))
+			{
+				for (const TSharedPtr<FJsonValue>& Each : *Choices)
+				{
+					const TSharedPtr<FJsonObject> One = Each->AsObject();
+					if (!One.IsValid())
+					{
+						continue;
+					}
+					FBoardChoice& Choice = Extra.Choices.AddDefaulted_GetRef();
+					One->TryGetStringField(TEXT("label"), Choice.Label);
+					One->TryGetNumberField(TEXT("cost"), Choice.Cost);
+					One->TryGetBoolField(TEXT("ok"), Choice.bOk);
+					One->TryGetBoolField(TEXT("poor"), Choice.bPoor);
+					One->TryGetBoolField(TEXT("on"), Choice.bOn);
+					One->TryGetStringField(TEXT("why"), Choice.Why);
+					One->TryGetStringField(TEXT("when"), Choice.When);
+					One->TryGetStringField(TEXT("act"), Choice.Act);
+					One->TryGetStringField(TEXT("tip"), Choice.Tip);
+				}
+			}
 		}
 	}
 	Values = nullptr;
@@ -4411,6 +4614,8 @@ FBuildBoard FCampaignSession::BuildBoard(int32 RegionId)
 			Entry->TryGetBoolField(TEXT("ok"), Card.bOk);
 			Entry->TryGetBoolField(TEXT("poor"), Card.bPoor);
 			Entry->TryGetBoolField(TEXT("best"), Card.bBest);
+			Entry->TryGetBoolField(TEXT("repair"), Card.bRepair);
+			Entry->TryGetStringField(TEXT("title"), Card.Title);
 		}
 	}
 	Values = nullptr;
@@ -4429,6 +4634,7 @@ FBuildBoard FCampaignSession::BuildBoard(int32 RegionId)
 			Entry->TryGetNumberField(TEXT("free"), Town.Free);
 			Entry->TryGetNumberField(TEXT("can"), Town.Can);
 			Entry->TryGetBoolField(TEXT("here"), Town.bHere);
+			Entry->TryGetStringField(TEXT("title"), Town.Title);
 		}
 	}
 	return Out;

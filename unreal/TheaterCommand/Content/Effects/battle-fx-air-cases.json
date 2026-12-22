@@ -1,0 +1,10 @@
+{
+ "what": "Falling cases (the Battle rules card's \"Falling cases\", row flyGunCases, release 2 ON; Brian, 11 December 2026: 'it would be cool to see the shell casings fall out of the machine guns on the fighters if that was realistic'). Laid over battle-fx.json for an air battle by AAirBattle::Open when the row is on. A fighter's wing and cowl guns threw their spent cases and links overboard through chutes under the wing or the nose, so a firing fighter trails a glinting spray of brass and dark links that streams aft and falls away (the kit's Spent, art director 04:40Z). Seen farther off (cases_within_m, was 60), never under least_px across (was 0.8), glinting brighter (glint, was 4). A bomber's hand-held guns (a waist window's) kept theirs: their cases fell to the floor inside (the scene passes the gun as '<kind>/kept', AirRowOf: no case or link thrown). The first thing left out as the kit's room fills, as before.",
+ "air_guns": {
+  "close": {
+   "cases_within_m": 90,
+   "least_px": 1.6,
+   "glint": 6
+  }
+ }
+}
