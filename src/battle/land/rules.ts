@@ -796,8 +796,8 @@ export const LAND = {
    *   has the same ground to win and goes over it more slowly. Without it 14 in 100 ran out of day in place of 9;
    *   with it as many as before.
    * The figures are this game's judgment, measured on and off (tools/crossing-gate.ts, 336 battles in hedged country): the
-   * attack won 59.5 in 100 with it and 61.9 without (2.4 fewer, give or take 2.6), where the odds card gives it 56.8; an
-   * attack with tanks won as often as before, 64.3. A block of a few hundred men loses about 5 seconds of battle time at a
+   * attack won 59.5 in 100 with it and 61.9 without (2.4 fewer, give or take 2.5), where the odds card gives it 56.8;
+   * an attack that had tanks 65.2 for 66.7, one without 44.0 for 47.6. A block of a few hundred men loses about 5 seconds of battle time at a
    * Norman bank with no gap, and 1 or 2 behind its tanks (21 marches of 500 m).
    *   lane: looked for every so many ticks; how far ahead of a vehicle block's front its lanes are laid out for the drawn
    *     vehicles to steer by; how far apart two gaps are kept; how far to one side its vehicle must have been eased for

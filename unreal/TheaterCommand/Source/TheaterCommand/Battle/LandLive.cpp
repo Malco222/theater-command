@@ -47,6 +47,16 @@ namespace
 		}
 		return Out;
 	}
+
+	/** The vehicles knock down what they drive through on the screen (the look "knockdown", or "all", in
+	 * -TheaterLandTrial=, read as the battle reads it: its LandParts::OnTrial). */
+	bool KnocksDown()
+	{
+		FString Looks;
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandTrial="), Looks, false);
+		Looks = FString::Printf(TEXT(",%s,"), *Looks.Replace(TEXT(" "), TEXT("")).ToLower());
+		return Looks.Contains(TEXT(",knockdown,")) || Looks.Equals(TEXT(",all,"));
+	}
 }
 
 FLandLive::FLandLive()
@@ -616,7 +626,7 @@ namespace
 		// its own (the ship list's knockdown). It is NOT looks only: it changes how long an attack over hedged country
 		// takes, and the attack wins 59.5 in 100 battles in hedged country in place of 61.9, where the odds card says 56.8
 		// (336 battles, tools/crossing-gate.ts). On by the ship list; Brian's ask, 22 December 2026.)
-		{ TEXT("crossing"), TEXT("Tanks clear the way through hedges"), TEXT("Soldiers on foot lose time climbing through a standing hedge. Where a tank or a lorry has driven through and flattened it, they run through without slowing down, so send your tanks in front. The gaps stay for the whole battle, and the enemy can use them too. Off: soldiers walk through every hedge as if it were not there. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoCrossing"), false, TEXT("TheaterLandRuleCrossing") },
+		{ TEXT("crossing"), TEXT("Tanks clear the way through hedges"), TEXT("Soldiers on foot lose time climbing through a standing hedge. Where a tank or a lorry has driven through and flattened it, they run through without slowing down, so send your tanks in front. The gaps stay for the whole battle, and the enemy can use them too. It needs the battle look that has vehicles knock down hedges and trees: with that switched off, this is off too. Off: soldiers walk through every hedge as if it were not there. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoCrossing"), false, TEXT("TheaterLandRuleCrossing") },
 		// (Sniper teams, release 2: Brian, 25 November 16:07Z, "should we add snipers? how would that impact the battle?",
 		// then "yes". The rules' LAND.snipers: each side's foot gives its army's share of its power to a few sniper teams,
 		// so the card's odds stand; they change how a battle goes, so this row waits for the design director's ruling and
@@ -758,7 +768,14 @@ bool FLandLive::Start(const FString& InKey, int32 InSeed, const FString& InMe, b
 		{
 			continue; // (the air battles' own switches, on the same card: flyLive, flyTroops, flyDefend, flySteadyEye, flyBoxKeep, flyTightBox, flyBoxClose, flyStragFall, flyEscortOver, flyBombRun, flyBombEye, flyBombBreak, flyRaidClock, noseArt, unitColours, b17Fine, airRealPace and those to come; the campaign and the air battle read them, the land rules never do)
 		}
-		const bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
+		bool bOn = RuleDrawn(R) && RuleNow(LandRuleTable[R].Key); // (a row not drawn on the card is off: RuleDrawn)
+		if (bOn && RuleKey.Equals(TEXT("crossing"), ESearchCase::CaseSensitive) && !KnocksDown())
+		{
+			// (the way through a hedge is a gap he sees: with the knock-down off the hedges all stand on the screen, and men
+			// would run through them there; the land battle thread's review, 22 December 2026)
+			bOn = false;
+			UE_LOG(LogTheater, Display, TEXT("Land battle (live): tanks clear the way through hedges: off, since the look that knocks the hedges down is off"));
+		}
 		Switches += FString::Printf(TEXT(",\"%s\":%s"), LandRuleTable[R].Key, bOn ? TEXT("true") : TEXT("false"));
 	}
 	// (snow deadens the field, the rules' snowquiet: the looks this game has on, "-TheaterLandTrial=climate,rice,...", which

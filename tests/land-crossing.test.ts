@@ -208,6 +208,8 @@ describe('off unless asked', () => {
     expect(liveTicket(ticket(), { me: null }).sim.crossing).toBe(false);
     expect(liveTicket(ticket(), { me: null, crossing: true }).sim.crossing).toBe(true);
     expect(game('Source/TheaterCommand/Battle/LandLive.cpp')).toMatch(/\{ TEXT\("crossing"\), TEXT\("[^"]+"\), TEXT\("[^"]+ Off: [^"]+"\), TEXT\("TheaterLandNoCrossing"\), false, TEXT\("TheaterLandRuleCrossing"\)/);
+    // (and never without the look that knocks the hedges down: men would run through hedges that stand on the screen)
+    expect(game('Source/TheaterCommand/Battle/LandLive.cpp')).toMatch(/RuleKey\.Equals\(TEXT\("crossing"\), ESearchCase::CaseSensitive\) && !KnocksDown\(\)/);
     expect(game('Source/TheaterCommand/Release2Ship.cpp')).toMatch(/\{ TEXT\("crossing"\), EKind::LandRule, TEXT\(""\), TEXT\(""\), TEXT\("crossing"\), true, /);
     const bridge = game('Rules/land-bridge.ts');
     expect(bridge).toContain('crossing: opts?.crossing === true');

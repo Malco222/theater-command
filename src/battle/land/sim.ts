@@ -1504,14 +1504,19 @@ export class LandBattle implements BattleSim<LandUnit> {
       if (!b0 || !b1 || (b0[0] === b1[0] && b0[1] === b1[1])) continue;
       const l = Math.hypot(b1[0] - b0[0], b1[1] - b0[1]), dx = (b1[0] - b0[0]) / l, dy = (b1[1] - b0[1]) / l, on = u.d / 2 + C.lane.ahead;
       let opened: Lane | undefined;
-      for (const g of this.lanes) if (!g.open && g.unit === u.id && (b1[0] - g.x) * g.over[0] + (b1[1] - g.y) * g.over[1] >= -u.d * C.lane.open) { g.open = true; opened ??= g; }
+      // (its own vehicle's way, not merely past the line the hedge runs on: an oblique hedge's far lanes, and one the block turned from)
+      const n = Math.max(1, u.figures0), gap = n > 1 ? clamp((u.w - 20) / (n - 1), 30, 50) : 0;
+      const place = (i: number): number => clamp((i % 2 ? -1 : 1) * Math.ceil(i / 2) * gap * 0.75, -u.w * 0.45, u.w * 0.45);
+      for (const g of this.lanes) if (!g.open && g.unit === u.id) {
+        const gx = g.x - b1[0], gy = g.y - b1[1], on1 = gx * dx + gy * dy;
+        if (on1 <= u.d * C.lane.open && on1 >= -u.d && Math.abs(gx * dy - gy * dx - place(g.seat)) < C.lane.stray) { g.open = true; opened ??= g; }
+      }
       if (opened) this.laneWord(u, opened);
       if (!this.hedgeMeet(b1[0], b1[1], b1[0] + dx * on, b1[1] + dy * on) && !this.lanes.some((g) => !g.open && g.unit === u.id)) continue;
       // Its vehicles' own places across its front as they drive (the drill's wedge: mindPlace), those it has left, each with
       // a lane where its way meets the hedge.
-      const n = Math.max(1, u.figures0), gap = n > 1 ? clamp((u.w - 20) / (n - 1), 30, 50) : 0;
       for (let i = 0; i < Math.max(1, u.figures); i++) {
-        const a = clamp((i % 2 ? -1 : 1) * Math.ceil(i / 2) * gap * 0.75, -u.w * 0.45, u.w * 0.45), x = b1[0] + dy * a, y = b1[1] - dx * a;
+        const a = place(i), x = b1[0] + dy * a, y = b1[1] - dx * a;
         const m = this.hedgeMeet(x, y, x + dx * on, y + dy * on);
         if (!m || m.kind === 'wall') continue;
         const by = (g: Gate): boolean => Math.abs(g.x - m.x) < C.lane.apart && Math.abs(g.y - m.y) < C.lane.apart;
