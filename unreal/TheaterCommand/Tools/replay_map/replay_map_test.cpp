@@ -6,6 +6,7 @@
 #include "Battle/LandFeed.h"
 #include "Battle/LandReplay.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -41,6 +42,84 @@ namespace
 		std::stringstream S;
 		S << In.rdbuf();
 		return S.str();
+	}
+
+	/** Whether a point lies in a shape (even-odd over all its rings). */
+	bool InShape(const LandReplay::Shape& S, double X, double Y)
+	{
+		bool bIn = false;
+		for (const std::vector<std::pair<double, double>>& Ring : S.Rings)
+		{
+			for (size_t K = 0, J = Ring.size() - 1; K < Ring.size(); J = K++)
+			{
+				const std::pair<double, double>& A = Ring[K];
+				const std::pair<double, double>& B = Ring[J];
+				if ((A.second > Y) != (B.second > Y) && X < (B.first - A.first) * (Y - A.second) / (B.second - A.second) + A.first)
+				{
+					bIn = !bIn;
+				}
+			}
+		}
+		return bIn;
+	}
+
+	/** How many of the map's shapes of a look (-1: of any) hold a point. */
+	int ShapesAt(const LandReplay::Map& M, double X, double Y, int Look)
+	{
+		int Count = 0;
+		for (const LandReplay::Shape& S : M.Shapes)
+		{
+			if ((Look < 0 || static_cast<int>(S.Kind) == Look) && InShape(S, X, Y))
+			{
+				++Count;
+			}
+		}
+		return Count;
+	}
+
+	/** The sharpest turn along any ring of the map's shapes (degrees); the count of level-then-upright corners (a cell's
+	 * step: two stretches each level or upright, meeting square); and the count of turns sharper than 46 degrees where a
+	 * stretch is longer than Short metres (a corner the eye would see). */
+	void Turns(const LandReplay::Map& M, double Short, double& OutSharpest, size_t& OutSquare, size_t& OutSeen)
+	{
+		OutSharpest = 0.0;
+		OutSquare = 0;
+		OutSeen = 0;
+		for (const LandReplay::Shape& S : M.Shapes)
+		{
+			// (fieldworks are dug square: their corners are the cells' own, checked as such in Shipped)
+			if (S.Kind == LandReplay::Look::Works)
+			{
+				continue;
+			}
+			for (const std::vector<std::pair<double, double>>& Ring : S.Rings)
+			{
+				const size_t N = Ring.size();
+				for (size_t K = 0; K < N; ++K)
+				{
+					const std::pair<double, double>& A = Ring[(K + N - 1) % N];
+					const std::pair<double, double>& B = Ring[K];
+					const std::pair<double, double>& C = Ring[(K + 1) % N];
+					const double Ux = B.first - A.first, Uy = B.second - A.second, Vx = C.first - B.first, Vy = C.second - B.second;
+					const double Lu = std::hypot(Ux, Uy), Lv = std::hypot(Vx, Vy);
+					if (Lu < 1.0e-9 || Lv < 1.0e-9)
+					{
+						continue;
+					}
+					const double Turn = std::acos(std::clamp((Ux * Vx + Uy * Vy) / (Lu * Lv), -1.0, 1.0)) * 180.0 / 3.14159265358979323846;
+					OutSharpest = std::max(OutSharpest, Turn);
+					if (Turn > 46.0 && std::max(Lu, Lv) > Short)
+					{
+						++OutSeen;
+					}
+					const bool bLevelU = std::fabs(Uy) < 1.0e-9 || std::fabs(Ux) < 1.0e-9, bLevelV = std::fabs(Vy) < 1.0e-9 || std::fabs(Vx) < 1.0e-9;
+					if (bLevelU && bLevelV && std::fabs(Turn - 90.0) < 1.0e-6)
+					{
+						++OutSquare;
+					}
+				}
+			}
+		}
 	}
 
 	/** A shipped battle's recording, laid as the map, and checked against the recording itself. */
@@ -126,83 +205,92 @@ namespace
 			Check(Near(Mid.X, (A.X + B.X) * 0.5, 1.0e-6) && Near(Mid.Y, (A.Y + B.Y) * 0.5, 1.0e-6), Name + ": between two views, the place in proportion");
 		}
 
-		// The ground, laid smooth (LandReplay::Fine): read on the finer grid the patches are laid on, each square of it at
-		// most one patch's and inside the field; the middle half of every cell (across and up) its own look, or nothing
-		// where the cell has none; no square shaded a look farther than the next cell from a cell of that look; each
-		// look's area near its cells' (a corner cut, a nook filled); and far fewer patches than shaded squares.
+		// The ground, traced and smoothed (LandReplay::Shape): read at four points a cell across and up, no point in two
+		// shapes of one look; the middle of every cell whose eight neighbours share its look in a shape of that look, and
+		// of every cell whose eight have none of a look in no shape of it; nothing shaded farther than the next cell from a
+		// cell of its look; each look's area near its cells'; every ring smooth (no turn of a right angle, none over
+		// 46 but between stretches under a third of a cell, no cell's square step); and its bands for the screen (a screen unit of 2.8 m, as on his screen) inside the field, never
+		// over one another, their area the shapes'.
 		const LandFeed::Field& F = Rec.Ground;
-		const int Fine = LandReplay::Fine, SubCols = F.Cols * Fine, SubRows = F.Rows * Fine;
-		const double Sub = F.Cell / Fine;
-		std::vector<int> Laid(static_cast<size_t>(SubCols) * static_cast<size_t>(SubRows), -1);
-		size_t Over = 0, Outside = 0, Squares = 0;
-		double Area[3] = { 0.0, 0.0, 0.0 };
-		for (const LandReplay::Patch& P : M.Patches)
-		{
-			if (P.X0 < -1.0e-6 || P.Y0 < -1.0e-6 || P.X1 > F.W + 1.0e-6 || P.Y1 > F.H + 1.0e-6 || P.X1 <= P.X0 || P.Y1 <= P.Y0)
-			{
-				++Outside;
-				continue;
-			}
-			Area[static_cast<int>(P.Kind)] += (P.X1 - P.X0) * (P.Y1 - P.Y0);
-			const int I0 = static_cast<int>(std::lround(P.X0 / Sub)), I1 = static_cast<int>(std::ceil(P.X1 / Sub - 1.0e-6));
-			const int J0 = static_cast<int>(std::lround(P.Y0 / Sub)), J1 = static_cast<int>(std::ceil(P.Y1 / Sub - 1.0e-6));
-			for (int J = J0; J < J1; ++J)
-			{
-				for (int I = I0; I < I1; ++I)
-				{
-					int& Square = Laid[static_cast<size_t>(J) * static_cast<size_t>(SubCols) + static_cast<size_t>(I)];
-					if (Square >= 0)
-					{
-						++Over;
-					}
-					Square = static_cast<int>(P.Kind);
-					++Squares;
-				}
-			}
-		}
 		auto LookAt = [&](int C, int R) -> int
 		{
-			if (C < 0 || R < 0 || C >= F.Cols || R >= F.Rows)
-			{
-				return -1;
-			}
+			C = std::clamp(C, 0, F.Cols - 1);
+			R = std::clamp(R, 0, F.Rows - 1);
 			const size_t G = F.Ground[static_cast<size_t>(R) * static_cast<size_t>(F.Cols) + static_cast<size_t>(C)];
 			LandReplay::Look L = LandReplay::Look::Woods;
 			return G < F.Grounds.size() && LandReplay::LookOf(F.Grounds[G], L) ? static_cast<int>(L) : -1;
 		};
-		size_t Missed = 0, Stray = 0, Cells = 0;
-		double CellArea[3] = { 0.0, 0.0, 0.0 };
+		size_t Twice = 0, Missed = 0, Spilled = 0, Stray = 0, Cells = 0, Samples = 0;
+		double Area[LandReplay::Looks] = {}, CellArea[LandReplay::Looks] = {};
+		const double Quarter = F.Cell / 4.0;
 		for (int R = 0; R < F.Rows; ++R)
 		{
 			for (int C = 0; C < F.Cols; ++C)
 			{
 				const int L = LookAt(C, R);
+				bool bAllSame = true, bNoneOf[LandReplay::Looks] = { true, true, true, true };
+				for (int Dr = -1; Dr <= 1; ++Dr)
+				{
+					for (int Dc = -1; Dc <= 1; ++Dc)
+					{
+						const int N = LookAt(C + Dc, R + Dr);
+						bAllSame = bAllSame && N == L;
+						if (N >= 0)
+						{
+							bNoneOf[N] = false;
+						}
+					}
+				}
+				const double Mx = (C + 0.5) * F.Cell, My = (R + 0.5) * F.Cell;
 				if (L >= 0)
 				{
 					++Cells;
 					CellArea[L] += (std::min(F.W, (C + 1) * F.Cell) - C * F.Cell) * (std::min(F.H, (R + 1) * F.Cell) - R * F.Cell);
-				}
-				for (int J = R * Fine; J < (R + 1) * Fine; ++J)
-				{
-					for (int I = C * Fine; I < (C + 1) * Fine; ++I)
+					if (bAllSame && ShapesAt(M, Mx, My, L) != 1)
 					{
-						const double U = (I + 0.5) / Fine - C, V = (J + 0.5) / Fine - R;
-						const int Has = Laid[static_cast<size_t>(J) * static_cast<size_t>(SubCols) + static_cast<size_t>(I)];
-						if (U > 0.25 && U < 0.75 && V > 0.25 && V < 0.75 && Has != L)
+						++Missed;
+					}
+				}
+				for (int K = 0; K < LandReplay::Looks; ++K)
+				{
+					if (bNoneOf[K] && ShapesAt(M, Mx, My, K) > 0)
+					{
+						++Spilled;
+					}
+				}
+				for (int J = 0; J < 4; ++J)
+				{
+					for (int I = 0; I < 4; ++I)
+					{
+						const double X = C * F.Cell + (I + 0.5) * Quarter, Y = R * F.Cell + (J + 0.5) * Quarter;
+						if (X > F.W || Y > F.H)
 						{
-							++Missed;
+							continue;
 						}
-						bool bNear = Has < 0;
-						for (int Dr = -1; Dr <= 1 && !bNear; ++Dr)
+						++Samples;
+						for (int K = 0; K < LandReplay::Looks; ++K)
 						{
-							for (int Dc = -1; Dc <= 1 && !bNear; ++Dc)
+							const int Holding = ShapesAt(M, X, Y, K);
+							if (Holding > 1)
 							{
-								bNear = LookAt(C + Dc, R + Dr) == Has;
+								++Twice;
 							}
-						}
-						if (!bNear)
-						{
-							++Stray;
+							if (Holding > 0)
+							{
+								Area[K] += Quarter * Quarter;
+								bool bNear = false;
+								for (int Dr = -1; Dr <= 1 && !bNear; ++Dr)
+								{
+									for (int Dc = -1; Dc <= 1 && !bNear; ++Dc)
+									{
+										bNear = LookAt(C + Dc, R + Dr) == K;
+									}
+								}
+								if (!bNear)
+								{
+									++Stray;
+								}
+							}
 						}
 					}
 				}
@@ -210,7 +298,7 @@ namespace
 		}
 		bool bAreas = true;
 		std::string Areas;
-		for (int L = 0; L < 3; ++L)
+		for (int L = 0; L < LandReplay::Looks; ++L)
 		{
 			if (CellArea[L] > 0.0)
 			{
@@ -223,12 +311,89 @@ namespace
 				bAreas = bAreas && Area[L] == 0.0;
 			}
 		}
-		Check(Cells > 0, Name + ": the field has woods, town or wet ground to shade");
-		Check(Over == 0 && Outside == 0, Name + ": no patch lies over another or off the field");
-		Check(Missed == 0, Name + ": the middle of every cell is shaded as its look, or not at all where it has none (" + std::to_string(Missed) + " squares wrong)");
-		Check(Stray == 0, Name + ": nothing shaded farther than the next cell from a cell of its look (" + std::to_string(Stray) + " squares)");
+		double Sharpest = 0.0;
+		size_t Square = 0, Seen = 0, Points = 0, Rings = 0;
+		Turns(M, 0.3 * F.Cell, Sharpest, Square, Seen);
+		for (const LandReplay::Shape& S : M.Shapes)
+		{
+			Rings += S.Rings.size();
+			for (const std::vector<std::pair<double, double>>& Ring : S.Rings)
+			{
+				Points += Ring.size();
+			}
+		}
+		Check(Cells > 0 && !M.Shapes.empty(), Name + ": the field has woods, town or wet ground, traced as shapes");
+		Check(Twice == 0, Name + ": no point lies in two shapes of one look (" + std::to_string(Twice) + " of " + std::to_string(Samples) + ")");
+		Check(Missed == 0, Name + ": the middle of every cell amid its own look lies in one shape of that look (" + std::to_string(Missed) + " not)");
+		Check(Spilled == 0, Name + ": the middle of a cell with none of a look round it lies in no shape of that look (" + std::to_string(Spilled) + " do)");
+		Check(Stray == 0, Name + ": nothing shaded farther than the next cell from a cell of its look (" + std::to_string(Stray) + " points)");
 		Check(bAreas, Name + ": each look's shaded area is within a fifth of its cells' (" + Areas + ")");
-		Check(M.Patches.size() * 6 < Squares, Name + ": the patches are far fewer than the squares they shade (" + std::to_string(M.Patches.size()) + " for " + std::to_string(Squares) + ")");
+		Check(Sharpest <= 90.0 && Square == 0 && Seen == 0, Name + ": every edge smooth: no turn of a right angle or more, even at the tip of a spur a cell wide (" + std::to_string(static_cast<int>(std::lround(Sharpest))) + "), none over 46 but on stretches under a third of a cell (" + std::to_string(Seen) + "), no square step (" + std::to_string(Square) + ")");
+		// Fieldworks (DUG IN): dug square as the rules dig them, so each ring runs on the cells' own corners and turns
+		// only square; the key's DUG IN stands where the field has some.
+		size_t WorksRings = 0, OffGrid = 0, Slanted = 0;
+		for (const LandReplay::Shape& S : M.Shapes)
+		{
+			if (S.Kind != LandReplay::Look::Works)
+			{
+				continue;
+			}
+			for (const std::vector<std::pair<double, double>>& Ring : S.Rings)
+			{
+				++WorksRings;
+				const size_t N = Ring.size();
+				for (size_t K = 0; K < N; ++K)
+				{
+					const double Gx = Ring[K].first / F.Cell, Gy = Ring[K].second / F.Cell;
+					if (std::fabs(Gx - std::round(Gx)) > 1.0e-6 || std::fabs(Gy - std::round(Gy)) > 1.0e-6)
+					{
+						++OffGrid;
+					}
+					const std::pair<double, double>& B = Ring[(K + 1) % N];
+					if (std::fabs(B.first - Ring[K].first) > 1.0e-6 && std::fabs(B.second - Ring[K].second) > 1.0e-6)
+					{
+						++Slanted;
+					}
+				}
+			}
+		}
+		Check(M.bWorks == (CellArea[static_cast<int>(LandReplay::Look::Works)] > 0.0) && (M.bWorks == (WorksRings > 0)), Name + ": DUG IN stands in the key just where the field has fieldworks (" + std::to_string(WorksRings) + " rings)");
+		Check(OffGrid == 0 && Slanted == 0, Name + ": the fieldworks are dug square, on the cells' own corners (" + std::to_string(OffGrid) + " off them, " + std::to_string(Slanted) + " slanting)");
+		const double Step = 2.8;
+		const std::vector<LandReplay::Patch>& Bands = LandReplay::BandsOf(M, Step);
+		size_t BandsOut = 0, BandsOver = 0;
+		double BandArea[LandReplay::Looks] = {};
+		for (size_t K = 0; K < Bands.size(); ++K)
+		{
+			const LandReplay::Patch& P = Bands[K];
+			if (P.X0 < -1.0e-6 || P.Y0 < -1.0e-6 || P.X1 > F.W + 1.0e-6 || P.Y1 > F.H + 1.0e-6 || P.X1 <= P.X0 || P.Y1 <= P.Y0)
+			{
+				++BandsOut;
+			}
+			BandArea[static_cast<int>(P.Kind)] += (P.X1 - P.X0) * (P.Y1 - P.Y0);
+		}
+		// (bands of one look over one another: each band's middle in no other band of its look)
+		for (size_t K = 0; K < Bands.size(); ++K)
+		{
+			const double X = 0.5 * (Bands[K].X0 + Bands[K].X1), Y = 0.5 * (Bands[K].Y0 + Bands[K].Y1);
+			for (size_t J = 0; J < Bands.size(); ++J)
+			{
+				if (J != K && Bands[J].Kind == Bands[K].Kind && X > Bands[J].X0 && X < Bands[J].X1 && Y > Bands[J].Y0 && Y < Bands[J].Y1)
+				{
+					++BandsOver;
+				}
+			}
+		}
+		bool bBandAreas = true;
+		for (int L = 0; L < LandReplay::Looks; ++L)
+		{
+			bBandAreas = bBandAreas && std::fabs(BandArea[L] - Area[L]) <= 0.05 * std::max(Area[L], 1.0) + 1.0;
+		}
+		Check(BandsOut == 0 && BandsOver == 0, Name + ": the bands lie inside the field, never over one another (" + std::to_string(BandsOut) + " out, " + std::to_string(BandsOver) + " over)");
+		Check(bBandAreas, Name + ": the bands cover what the shapes do, within a twentieth");
+		Check(&LandReplay::BandsOf(M, Step * 1.005) == &Bands && Bands.size() == LandReplay::BandsOf(M, Step).size(), Name + ": the bands are laid once for a size of map");
+		Check(Bands.size() < 6000, Name + ": a few thousand bands at most to fill (" + std::to_string(Bands.size()) + ")");
+		const size_t Squares = Samples;
 
 		// The ways: from the first mark to the last, each kept point at least a step from the one before, never longer
 		// than the marks' own path, never shorter than the straight line.
@@ -261,9 +426,9 @@ namespace
 			}
 		}
 		Check(WayWrong == 0, Name + ": every way runs from the first mark to the last, a step apart, between the path and the straight line");
-		Check(Movers > 0, Name + ": some blocks moved far enough for an arrow (" + std::to_string(Movers) + " of " + std::to_string(M.Pieces.size()) + ")");
-		std::printf("  %s: %zu pieces, %zu marks, %zu patches for %zu cells (%zu squares; areas %s of the cells'), %zu arrows, %.1f s of battle\n", Name.c_str(), M.Pieces.size(), Marks,
-			M.Patches.size(), Cells, Squares, Areas.c_str(), Movers, M.T1 - M.T0);
+		Check(Movers > 0, Name + ": some blocks moved far enough to leave a trace (" + std::to_string(Movers) + " of " + std::to_string(M.Pieces.size()) + ")");
+		std::printf("  %s: %zu pieces, %zu marks, %zu shapes (%zu rings, %zu points) for %zu cells (%zu points read; areas %s of the cells'), %zu bands at %.1f m, sharpest turn %.0f degrees, %zu traces, %.1f s of battle\n", Name.c_str(), M.Pieces.size(), Marks,
+			M.Shapes.size(), Rings, Points, Cells, Squares, Areas.c_str(), Bands.size(), Step, Sharpest, Movers, M.T1 - M.T0);
 	}
 
 	/** A live battle's views made by hand: his side 0, the enemy met at 20 s. */
@@ -341,8 +506,8 @@ namespace
 		const std::vector<std::pair<double, double>> Half = LandReplay::WayTo(A, 12.5);
 		Check(!Half.empty() && Near(Half.back().first, 225.0) && Near(Half.front().first, 100.0), "live: the way so far ends where it stands now");
 		Check(Near(LandReplay::Length(Half), 125.0), "live: the way so far is as long as it went (" + std::to_string(LandReplay::Length(Half)) + ")");
-		Check(LandReplay::Length(LandReplay::WayTo(A, 5.0)) < LandReplay::LeastMove, "live: 50 m is no arrow yet");
-		Check(LandReplay::Length(LandReplay::WayTo(A, 10.0)) >= LandReplay::LeastMove, "live: 100 m is an arrow");
+		Check(LandReplay::Length(LandReplay::WayTo(A, 5.0)) < LandReplay::LeastMove, "live: 50 m leaves no trace yet");
+		Check(LandReplay::Length(LandReplay::WayTo(A, 10.0)) >= LandReplay::LeastMove, "live: 100 m leaves a trace");
 		Check(LandReplay::WayTo(A, -1.0).empty(), "live: no way before it is there");
 
 		// The corners: facing east (pi/2), the front is east of the middle, the frontage runs north and south.
@@ -357,6 +522,86 @@ namespace
 			Check(Near(std::hypot(C[2].first - C[1].first, C[2].second - C[1].second), 60.0, 1.0e-6), "corners: the side is the depth long");
 			Check(C[0].first > P.X && C[1].first > P.X && C[2].first < P.X, "corners: facing east, the front is east of the middle");
 			Check(C[0].second > C[1].second, "corners: facing east, the front's left end is the north one");
+		}
+
+		Check(LandReplay::PoseAt(B, 39.0).Ended == LandReplay::End::Fled && LandReplay::PoseAt(B, 37.0).Ended == LandReplay::End::None
+				&& LandReplay::PoseAt(A, 39.0).Ended == LandReplay::End::None,
+			"ends: the enemy fled from the view that says gone; his block, routing, is still in the fight");
+
+		// Each end the recording knows, and the battle's last view, which knows every block.
+		{
+			LandFeed::Recording E = Rec;
+			E.Views.clear();
+			LandFeed::Block More = Rec.Blocks[1];
+			for (int Id = 3; Id <= 6; ++Id)
+			{
+				More.Id = Id;
+				E.Blocks.push_back(More);
+			}
+			for (int T = 0; T <= 30; ++T)
+			{
+				LandFeed::View V;
+				V.T = T == 30 ? 29.2 : T;
+				V.bOver = T == 30;
+				LandFeed::Unit U;
+				U.Side = 1;
+				U.Y = 500.0;
+				// (3: its men all gone at 10 s, still moving after; 4: fell back at 12 s; 5: in no view after 15 s; 6: never
+				// found until the last view, the battle's end; 2: found at 5 s)
+				U.Id = 3;
+				U.X = 100.0 + 5.0 * T;
+				U.Str = T >= 10 ? 0.0 : 0.5;
+				U.State = T >= 10 ? "routing" : "steady";
+				V.Units.push_back(U);
+				U.Id = 4;
+				U.X = 300.0;
+				U.Str = 0.6;
+				U.State = T >= 12 ? "withdrawn" : "steady";
+				V.Units.push_back(U);
+				if (T <= 15)
+				{
+					U.Id = 5;
+					U.X = 500.0;
+					U.State = "steady";
+					V.Units.push_back(U);
+				}
+				U.Id = 6;
+				U.X = 700.0;
+				U.bKnown = T == 30;
+				V.Units.push_back(U);
+				U.Id = 2;
+				U.X = 900.0;
+				U.bKnown = T >= 5;
+				V.Units.push_back(U);
+				E.Views.push_back(V);
+			}
+			LandReplay::Map N;
+			Check(LandReplay::Build(E, N, Why) && N.Pieces.size() == 5, "ends: the map is laid (" + Why + ")");
+			auto PieceOf = [&](int Id) -> const LandReplay::Piece&
+			{
+				for (const LandReplay::Piece& Each : N.Pieces)
+				{
+					if (Each.Id == Id)
+					{
+						return Each;
+					}
+				}
+				return N.Pieces.front();
+			};
+			const LandReplay::Pose Wiped = LandReplay::PoseAt(PieceOf(3), N.T1);
+			Check(Wiped.Ended == LandReplay::End::Destroyed && Near(Wiped.X, 150.0) && LandReplay::PoseAt(PieceOf(3), 9.5).Ended == LandReplay::End::None,
+				"ends: a block whose men are all gone is destroyed from that view, held where it stood (" + std::to_string(Wiped.X) + ")");
+			Check(LandReplay::PoseAt(PieceOf(4), N.T1).Ended == LandReplay::End::FellBack && LandReplay::PoseAt(PieceOf(4), 11.0).Ended == LandReplay::End::None, "ends: withdrawn is FELL BACK, from the view that says so");
+			Check(LandReplay::PoseAt(PieceOf(5), 15.5).Ended == LandReplay::End::None && LandReplay::PoseAt(PieceOf(5), 16.0).Ended == LandReplay::End::Gone && LandReplay::PoseAt(PieceOf(5), N.T1).Ended == LandReplay::End::Gone,
+				"ends: a block in no later view is GONE from the first view without it");
+			Check(N.bDestroyed && N.bFellBack && N.bGone && !N.bFled, "ends: the key has each end this map has, and only those");
+			Check(!LandReplay::PoseAt(PieceOf(6), N.T1).bSeen && LandReplay::PoseAt(PieceOf(2), N.T1).bSeen,
+				"last second: the battle's last view knows every block, but the map's last frame shows what his side knew the view before");
+			Check(N.Found == 3 && N.Enemies == 4 && Near(N.PlayEnd, 29.0), "last second: found 3 of the 4 enemy blocks in its view at 0:29, the last second of play (" + std::to_string(N.Found) + " of " + std::to_string(N.Enemies) + ")");
+			LandFeed::Recording Film = E;
+			Film.bLive = false;
+			LandReplay::Map Seen;
+			Check(LandReplay::Build(Film, Seen, Why) && Seen.Found == -1 && LandReplay::PoseAt(Seen.Pieces.back(), Seen.T1).bSeen, "last second: a film sees every block, and counts no finds");
 		}
 
 		// Errors.
@@ -407,27 +652,116 @@ namespace
 		const bool bLaid = LandReplay::Build(Rec, M, Why);
 		Check(bLaid, "smooth: a hand-made field is laid (" + Why + ")");
 		Check(M.bFellBack && !M.bFled && !M.bUnfound, "smooth: a block that fell back (withdrawn): the key says FELL BACK, not FLED");
-		auto Shaded = [&](double X, double Y)
-		{
-			for (const LandReplay::Patch& P : M.Patches)
-			{
-				if (X >= P.X0 && X < P.X1 && Y >= P.Y0 && Y < P.Y1)
-				{
-					return P.Kind == LandReplay::Look::Woods;
-				}
-			}
-			return false;
-		};
+		auto Shaded = [&](const LandReplay::Map& Of, double X, double Y) { return ShapesAt(Of, X, Y, static_cast<int>(LandReplay::Look::Woods)) == 1; };
 		double Area = 0.0;
-		for (const LandReplay::Patch& P : M.Patches)
+		for (int J = 0; J < 600; ++J)
 		{
-			Area += (P.X1 - P.X0) * (P.Y1 - P.Y0);
+			for (int I = 0; I < 600; ++I)
+			{
+				Area += Shaded(M, (I + 0.5) * 0.25, (J + 0.5) * 0.25) ? 0.0625 : 0.0;
+			}
 		}
 		// (the wood is 50 to 100 m each way)
-		Check(Shaded(75.0, 75.0) && Shaded(62.5, 62.5) && Shaded(87.5, 87.5) && Shaded(62.5, 87.5), "smooth: the wood's middle and the middles of its cells are shaded");
-		Check(Shaded(75.0, 52.0) && Shaded(52.0, 75.0) && !Shaded(75.0, 47.0) && !Shaded(47.0, 75.0), "smooth: the middle of each side lies where the cells' edge does");
-		Check(!Shaded(51.0, 51.0) && !Shaded(99.0, 99.0) && !Shaded(51.0, 99.0) && !Shaded(99.0, 51.0), "smooth: the wood's corners are cut round");
-		Check(Area > 0.8 * 2500.0 && Area < 2500.0, "smooth: a little less than the four cells' area (" + std::to_string(static_cast<int>(Area)) + " of 2500 square metres)");
+		Check(M.Shapes.size() == 1 && M.Shapes[0].Rings.size() == 1, "smooth: four cells of wood are one shape, one ring");
+		Check(Shaded(M, 75.0, 75.0) && Shaded(M, 62.5, 62.5) && Shaded(M, 87.5, 87.5) && Shaded(M, 62.5, 87.5), "smooth: the wood's middle and the middles of its cells are shaded");
+		Check(Shaded(M, 75.0, 52.0) && Shaded(M, 52.0, 75.0) && !Shaded(M, 75.0, 47.0) && !Shaded(M, 47.0, 75.0), "smooth: the middle of each side lies where the cells' edge does");
+		Check(!Shaded(M, 53.0, 53.0) && !Shaded(M, 97.0, 97.0) && !Shaded(M, 53.0, 97.0) && !Shaded(M, 97.0, 53.0), "smooth: the wood's corners are cut round");
+		Check(Area > 0.75 * 2500.0 && Area < 2500.0, "smooth: a little less than the four cells' area (" + std::to_string(static_cast<int>(Area)) + " of 2500 square metres)");
+
+		// A wood with a clearing, two woods meeting only at a corner, a slanting edge, a wood running off the field.
+		{
+			LandFeed::Recording G = Rec;
+			G.Ground.W = 400.0;
+			G.Ground.H = 400.0;
+			G.Ground.Cols = 16;
+			G.Ground.Rows = 16;
+			G.Ground.Ground.assign(256, 0);
+			auto Wood = [&](int C, int R) { G.Ground.Ground[static_cast<size_t>(R * 16 + C)] = 1; };
+			// (a ring of wood 5 cells across round a clearing of one, at columns 1 to 5, rows 1 to 5)
+			for (int R = 1; R <= 5; ++R)
+			{
+				for (int C = 1; C <= 5; ++C)
+				{
+					if (!(R == 3 && C == 3))
+					{
+						Wood(C, R);
+					}
+				}
+			}
+			// (two cells meeting at a corner: columns 8 and 9, rows 2 and 3)
+			Wood(8, 2);
+			Wood(9, 3);
+			// (a wood whose east edge slants, a cell a row: rows 8 to 13, from column 1 to 2 + the row's step)
+			for (int R = 8; R <= 13; ++R)
+			{
+				for (int C = 1; C <= R - 6; ++C)
+				{
+					Wood(C, R);
+				}
+			}
+			// (a wood running off the field's east edge: columns 13 to 15, rows 9 to 12)
+			for (int R = 9; R <= 12; ++R)
+			{
+				for (int C = 13; C <= 15; ++C)
+				{
+					Wood(C, R);
+				}
+			}
+			LandReplay::Map W;
+			Check(LandReplay::Build(G, W, Why), "shapes: a hand-made field is laid (" + Why + ")");
+			size_t WithClearing = 0;
+			for (const LandReplay::Shape& S : W.Shapes)
+			{
+				WithClearing += S.Rings.size() == 2 ? 1 : 0;
+			}
+			Check(W.Shapes.size() == 4 && WithClearing == 1, "shapes: four woods, one with a clearing as its own ring (" + std::to_string(W.Shapes.size()) + " shapes)");
+			Check(Shaded(W, 62.5, 37.5) && Shaded(W, 87.5, 62.5) && Shaded(W, 112.5, 87.5) && Shaded(W, 87.5, 112.5) && Shaded(W, 62.5, 87.5), "shapes: the ring of wood round the clearing is shaded");
+			Check(!Shaded(W, 87.5, 87.5), "shapes: the clearing's middle is not shaded");
+			Check(Shaded(W, 212.5, 62.5) && Shaded(W, 237.5, 87.5) && Shaded(W, 225.0, 75.0) && ShapesAt(W, 225.0, 75.0, 0) == 1, "shapes: two cells meeting only at a corner are one wood, joined across the corner");
+			// (the slanting edge: its points between rows 9 and 12 lie within a quarter cell of one straight line)
+			double Worst = 0.0;
+			for (const LandReplay::Shape& S : W.Shapes)
+			{
+				for (const std::pair<double, double>& P : S.Rings.front())
+				{
+					if (P.second > 9.5 * 25.0 && P.second < 12.5 * 25.0 && P.first > 2.0 * 25.0 && P.first < 9.0 * 25.0)
+					{
+						// (the cells' edge runs from the middle of the east side of row 8's last cell, x = 3 cells at y = 8.5,
+						// one cell east a row: x - y = -5.5 cells)
+						Worst = std::max(Worst, std::fabs((P.first - P.second) / 25.0 + 5.5) / std::sqrt(2.0));
+					}
+				}
+			}
+			Check(Worst < 0.25, "shapes: an edge that steps a cell a row is drawn straight, at a slant (" + std::to_string(Worst) + " of a cell off the line at most)");
+			Check(Shaded(W, 399.0, 262.5) && Shaded(W, 360.0, 230.0) && !Shaded(W, 399.0, 215.0), "shapes: a wood running off the field is cut by its edge, not rounded");
+			// (the woods but the thin join across a corner, whose ends are its width's half cell round)
+			LandReplay::Map Broad = W;
+			Broad.Shapes.erase(std::remove_if(Broad.Shapes.begin(), Broad.Shapes.end(), [](const LandReplay::Shape& S) { return InShape(S, 225.0, 75.0); }), Broad.Shapes.end());
+			double Sharpest = 0.0;
+			size_t Square = 0, Seen = 0;
+			Turns(Broad, 0.3 * 25.0, Sharpest, Square, Seen);
+			Check(Broad.Shapes.size() == 3 && Sharpest <= 80.0 && Square == 0, "shapes: no square step; the sharpest turn the slanting wood's tip, a corner of 45 degrees rounded to " + std::to_string(static_cast<int>(std::lround(Sharpest))));
+			// (Across: the clearing's row, west to east: the wood, the clearing, the wood again)
+			for (const LandReplay::Shape& S : W.Shapes)
+			{
+				if (S.Rings.size() == 2)
+				{
+					const std::vector<std::pair<double, double>> Runs = LandReplay::Across(S, 87.5);
+					Check(Runs.size() == 2 && Runs[0].second < 87.5 && Runs[1].first > 87.5 && Runs[0].first < 37.5 && Runs[1].second > 137.5, "shapes: across the clearing's row, two runs of wood either side of it");
+				}
+			}
+			const std::vector<LandReplay::Patch> Banded = LandReplay::Bands(W.Shapes.front(), 1.0, W.W, W.H);
+			bool bIn = !Banded.empty();
+			for (const LandReplay::Patch& P : Banded)
+			{
+				bIn = bIn && P.X0 >= 0.0 && P.X1 <= W.W && P.Y0 >= 0.0 && P.Y1 <= W.H && Shaded(W, 0.5 * (P.X0 + P.X1), 0.5 * (P.Y0 + P.Y1));
+			}
+			Check(bIn, "shapes: each band lies inside the field and in its shape");
+			const std::vector<std::vector<std::pair<double, double>>> Cut = LandReplay::Clip({ { -10.0, 10.0 }, { 50.0, 10.0 }, { 50.0, 50.0 }, { -10.0, 50.0 } }, true, 100.0, 100.0);
+			Check(Cut.size() == 1 && Cut[0].size() == 4 && Near(Cut[0].front().first, 0.0) && Near(Cut[0].back().first, 0.0), "shapes: a ring running off the field's edge is drawn as one path, cut at the edge");
+			const std::vector<std::vector<std::pair<double, double>>> Whole = LandReplay::Clip({ { 10.0, 10.0 }, { 50.0, 10.0 }, { 50.0, 50.0 } }, true, 100.0, 100.0);
+			Check(Whole.size() == 1 && Whole[0].size() == 4 && Near(Whole[0].back().first, 10.0) && Near(Whole[0].back().second, 10.0), "shapes: a ring wholly inside is drawn shut");
+		}
 
 		// The ground's lines.
 		LandReplay::Map L;
@@ -468,6 +802,43 @@ namespace
 		LandReplay::AddLine(L, { { -20.0, 20.0 }, { 40.0, 20.0 } }, LandReplay::Edge::Lane);
 		Check(L.Lines.size() == Before + 1 && Near(L.Lines.back().Points.front().first, 0.0) && Near(L.Lines.back().Points.back().first, 40.0),
 			"lines: a lane coming in from beyond starts at the field's edge");
+		// A farmyard's wall (12 to 16 m a side) keeps its corners: its points 3 m apart, not a hedge's 10.
+		std::vector<std::pair<double, double>> Yard;
+		for (int K = 0; K <= 14; ++K)
+		{
+			Yard.emplace_back(70.0 + K, 70.0);
+		}
+		for (int K = 1; K <= 14; ++K)
+		{
+			Yard.emplace_back(84.0, 70.0 - K);
+		}
+		const size_t Walls = L.Lines.size();
+		LandReplay::AddLine(L, Yard, LandReplay::Edge::Wall);
+		bool bCorner = L.Lines.size() == Walls + 1;
+		if (bCorner)
+		{
+			const std::vector<std::pair<double, double>>& P = L.Lines.back().Points;
+			bool bAt = false;
+			size_t Close = 0;
+			for (size_t K = 0; K < P.size(); ++K)
+			{
+				bAt = bAt || (Near(P[K].first, 84.0) && Near(P[K].second, 70.0));
+				if (K > 0 && std::hypot(P[K].first - P[K - 1].first, P[K].second - P[K - 1].second) < LandReplay::WallStep - 1.0e-9)
+				{
+					++Close;
+				}
+			}
+			// (only the corner and the end may stand nearer than a step to the point before)
+			bCorner = bAt && Close <= 2 && P.size() >= 8 && P.size() < Yard.size() && Near(P.back().first, 84.0) && Near(P.back().second, 56.0);
+		}
+		Check(bCorner, "lines: a farmyard's wall keeps its corner where it falls, its other points a wall's step apart");
+
+		// The buildings: kept where the middle lies on the field and the building has a size.
+		LandReplay::AddBuilding(L, 50.0, 30.0, 0.5, 12.0, 7.0);
+		LandReplay::AddBuilding(L, -5.0, 30.0, 0.0, 12.0, 7.0);
+		LandReplay::AddBuilding(L, 20.0, 20.0, 0.0, 0.0, 7.0);
+		Check(L.Buildings.size() == 1 && Near(L.Buildings[0].X, 50.0) && Near(L.Buildings[0].Yaw, 0.5) && Near(L.Buildings[0].Long, 12.0) && Near(L.Buildings[0].Deep, 7.0),
+			"buildings: a building on the field is kept as laid; none off it, none without a size");
 	}
 
 	void Fitting()
@@ -545,6 +916,7 @@ namespace
 		const std::string Paint = Between(Text, "void SLandBattleScreen::PaintReplay(", "\n}\n");
 		Check(!Paint.empty(), "screen: PaintReplay drawn");
 		for (const char* Word : { "TEXT(\"REPLAY MAP\")", "TEXT(\"AGAIN\")", "TEXT(\"SPACE\")", "TEXT(\"CLOSE\")", "TEXT(\"ESC\")", "TEXT(\"NOT YET FOUND\")", "TEXT(\"FLED\")", "TEXT(\"FELL BACK\")",
+				 "TEXT(\"DESTROYED\")", "TEXT(\"GONE\")",
 				 "\"replay:again\"", "\"replay:close\"" })
 		{
 			Check(Paint.find(Word) != std::string::npos, std::string("screen: the map shows ") + Word);
@@ -558,9 +930,17 @@ namespace
 			const size_t If = Paint.find(std::string("if (M.") + Flag + ")"), Said = Paint.find(Word);
 			return If != std::string::npos && Said != std::string::npos && If < Said && Said - If < 160;
 		};
-		Check(Guarded("bUnfound", "TEXT(\"NOT YET FOUND\")") && Guarded("bFled", "TEXT(\"FLED\")") && Guarded("bFellBack", "TEXT(\"FELL BACK\")"),
-			"screen: NOT YET FOUND, FLED and FELL BACK are in the key only where the map has one");
-		Check(Paint.find("TEXT(\"GONE\")") == std::string::npos, "screen: the key never says GONE (the rules' gone is a block that fled, not one lost)");
+		Check(Guarded("bUnfound", "TEXT(\"NOT YET FOUND\")") && Guarded("bFled", "TEXT(\"FLED\")") && Guarded("bFellBack", "TEXT(\"FELL BACK\")")
+				&& Guarded("bDestroyed", "TEXT(\"DESTROYED\")") && Guarded("bGone", "TEXT(\"GONE\")"),
+			"screen: NOT YET FOUND, DESTROYED, FLED, FELL BACK and GONE are in the key only where the map has one");
+		Check(Paint.find("TEXT(\"NOT YET FOUND\")") > Paint.find("TEXT(\"GONE\")") && Paint.find("TEXT(\"GONE\")") > Paint.find("TEXT(\"FLED\")"), "screen: the ends after the nations, NOT YET FOUND last");
+		Check(Paint.find("Heading") == std::string::npos && Paint.find("End::Fled") != std::string::npos, "screen: no head at a trace's end (the bar is where it went); a head only on FLED's stroke out across the edge");
+		Check(Paint.find("bBrass ? 0.7f : 1.0f") != std::string::npos, "screen: the enemy's traces in the bars' own slate, at full");
+		Check(Paint.find("const int32 Low = bEnded ? 0 : 3;") != std::string::npos, "screen: a block whose part ended lies under every bar still in the fight, its cross too");
+		Check(Paint.find("const FLinearColor Ink = Look == Press::Plain ? Cream : DeskInk;") != std::string::npos && Paint.find("Fill(X, Y, Wd, Ht, Brass, 31);") != std::string::npos,
+			"screen: AGAIN while the map plays keeps its brass edge and its words at full strength, only its fill off");
+		Check(Paint.find("NameW + 4.0") != std::string::npos && Paint.find("Fit.Y0 + MapH - 0.5") != std::string::npos, "screen: the town's plate fits its words; the scale's plate runs down to the frame");
+		Check(Paint.find("LandReplay::BandsOf(M,") != std::string::npos && Paint.find("LandReplay::Clip(Ring, true, M.W, M.H)") != std::string::npos, "screen: the ground filled from its shapes' bands, each shape's edge drawn smooth over them");
 		const std::string Scene = ReadFile(ScenePath);
 		for (const char* Word : { "\"open\"", "\"again\"", "\"close\"" })
 		{

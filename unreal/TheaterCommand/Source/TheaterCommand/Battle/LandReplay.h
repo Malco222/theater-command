@@ -21,19 +21,35 @@
 
 namespace LandReplay
 {
-	/** A patch of ground the map shades: woods, buildings, wet ground (water and marsh). */
+	/** A patch of ground the map shades: woods, buildings, wet ground (water and marsh), and the fieldworks the rules dig
+	 * under a dug-in block (works, bunker: DUG IN). */
 	enum class Look
 	{
 		Woods,
 		Town,
-		Wet
+		Wet,
+		Works
 	};
+	constexpr int Looks = 4;
 
-	/** A rectangle of the field's cells of one look, in field metres (x east, y north, from the south-west corner). */
+	/** A rectangle of one look, in field metres (x east, y north, from the south-west corner): a band of a shape as the
+	 * screen fills it (Bands). */
 	struct Patch
 	{
 		double X0 = 0.0, Y0 = 0.0, X1 = 0.0, Y1 = 0.0;
 		Look Kind = Look::Woods;
+	};
+
+	/** A piece of ground of one look as the map draws it: its outer edge first, then each clearing inside it, every ring
+	 * a closed path in field metres (its last point not the first again), filled even-odd. Traced round the field's
+	 * cells of that look (cells that touch only at a corner joined), each ring straightened (Straight), then its corners
+	 * cut (Cuts): a wood's edge runs as the wood does, not in the cells' steps. Fieldworks are dug square (the rules'
+	 * digWorks: a block's box grown to whole cells), so theirs keep the cells' own edges and corners. A shape may reach a
+	 * cell past the field's edge, where a wood runs off it: the screen draws only what lies inside. */
+	struct Shape
+	{
+		Look Kind = Look::Woods;
+		std::vector<std::vector<std::pair<double, double>>> Rings;
 	};
 
 	/** A line the map draws under the blocks, from the ground the scene laid (LandField's): a hedgerow (a lane's bank
@@ -45,6 +61,13 @@ namespace LandReplay
 		Lane
 	};
 
+	/** A building the scene laid (LandField::HouseFoot): its middle, the heading of its long side (radians from east),
+	 * its length and depth, metres. */
+	struct Building
+	{
+		double X = 0.0, Y = 0.0, Yaw = 0.0, Long = 0.0, Deep = 0.0;
+	};
+
 	struct Line
 	{
 		Edge Kind = Edge::Hedge;
@@ -52,12 +75,27 @@ namespace LandReplay
 		std::vector<std::pair<double, double>> Points;
 	};
 
+	/** How a block's part in the battle ended, as its recording tells it (none: still in it). */
+	enum class End
+	{
+		None,
+		/** Its men all gone where it stood (its strength 0 in a view his side could read): the map holds it there. */
+		Destroyed,
+		/** It broke and ran off the field (the rules' "gone", sim.ts's "has fled the field"; its men went with it). */
+		Fled,
+		/** It fell back out of the fight in order (the rules' "withdrawn": at its out line, or off its own edge). */
+		FellBack,
+		/** It is in no later view, and the recording does not say why. */
+		Gone
+	};
+
 	/** One block at one view of the battle. */
 	struct Mark
 	{
 		double T = 0.0, X = 0.0, Y = 0.0, Face = 0.0;
 		std::string State;
-		/** His side knew it then (his own; an enemy his side had met: live.ts landUnitOut's known; a film knows all). */
+		/** His side knew it then (his own; an enemy his side had met: live.ts landUnitOut's known; a film knows all). In
+		 * the view the rules take as the battle ends (it knows every block), what his side knew the view before. */
 		bool bSeen = true;
 	};
 
@@ -77,6 +115,10 @@ namespace LandReplay
 		std::vector<Mark> Marks;
 		/** Its way, thinned: the first mark, every mark at least WayStep metres from the last kept, the last mark. */
 		std::vector<Step> Way;
+		/** Destroyed (its marks end at the view that says so) or gone from the views, and from when; the rest of its ends
+		 * are read from its marks' states (PoseAt). */
+		End Ended = End::None;
+		double EndedAt = 0.0;
 	};
 
 	/** The map: the field, the ground's patches, the town, every block, the battle's span. */
@@ -91,30 +133,48 @@ namespace LandReplay
 		double TownX = 0.0, TownY = 0.0, TownR = 0.0;
 		/** The two sides' adjectives (American, German, ...), for a film's key. */
 		std::string Adj[2];
-		std::vector<Patch> Patches;
+		/** The woods, the built ground and the wet ground, each piece a shape. */
+		std::vector<Shape> Shapes;
+		/** The shapes as bands for the screen (BandsOf): laid once for the step it asks, again only if it asks another. */
+		mutable std::vector<Patch> Banded;
+		mutable double BandedStep = 0.0;
 		/** The hedgerows, walls and lanes (none until the scene adds its ground's: AddLine). */
 		std::vector<Line> Lines;
+		/** The buildings, as small blocks (none until the scene adds its ground's: AddBuilding). */
+		std::vector<Building> Buildings;
+		/** Some fieldworks lie on the field: the key's DUG IN. */
+		bool bWorks = false;
 		std::vector<Piece> Pieces;
 		/** Some block stands on the map at some view before his side has found it (drawn as its outline then): the key's
 		 * NOT YET FOUND is shown only for such a map, all through its 20 seconds. Never on a film's. */
 		bool bUnfound = false;
-		/** Some block fled (Pose::bGone) or fell back (Pose::bOff) by the last view: the key's FLED and FELL BACK, each
-		 * shown only where the map has one. */
-		bool bFled = false, bFellBack = false;
+		/** Some block was destroyed, fled, fell back or is gone by the last view: the key's DESTROYED, FLED, FELL BACK and
+		 * GONE, each shown only where the map has one. */
+		bool bDestroyed = false, bFled = false, bFellBack = false, bGone = false;
+		/** A live map's last second of play (the last view before the battle's end): its time, and of the enemy's blocks
+		 * then, how many his side had found (Found -1: a film's, or no such view). */
+		double PlayEnd = 0.0;
+		int Found = -1, Enemies = 0;
 	};
 
-	/** The ground's patches are sampled this many times finer than the field's cells, across and up. */
-	constexpr int Fine = 4;
+	/** A traced edge is straightened first: it keeps only the points that stand further than this share of a cell from
+	 * the straight stretch the kept points make (Douglas and Peucker's way), so a cell's step is never drawn. */
+	constexpr double Straight = 0.3;
+	/** Then its corners are cut this many times (Chaikin's way: each stretch's quarter and three quarters kept). */
+	constexpr int Cuts = 2;
 	/** A line's points are kept this far apart at least (metres): a few pixels on the map (a 3 km field across a
 	 * thousand), so Normandy's fifteen hundred hedgerows stay a few thousand points to draw. */
 	constexpr double LineStep = 10.0;
+	/** A wall's points this far apart at least, and its corners (a turn of more than 30 degrees) kept wherever they fall:
+	 * a farmyard's wall is 12 to 16 m a side, so its corners stay square. */
+	constexpr double WallStep = 3.0;
 	/** A block's way keeps a point once it is this far from the last kept (metres). */
 	constexpr double WayStep = 20.0;
 	/** A block whose way is shorter than this has not moved: no arrow (metres). */
 	constexpr double LeastMove = 60.0;
 
-	/** The ground word's look ("woods", "park": woods; "buildings", "suburb", "industry", "works", "bunker": town;
-	 * "water", "marsh": wet), false for the rest (open, field, road, rough, ...). */
+	/** The ground word's look ("woods", "park": woods; "buildings", "suburb", "industry": town; "water", "marsh": wet;
+	 * "works", "bunker": works), false for the rest (open, field, road, rough, ...). */
 	bool LookOf(const std::string& Ground, Look& Out);
 
 	/** The map from the battle's recording; false (and why) where it has no field or no views to replay. */
@@ -131,11 +191,30 @@ namespace LandReplay
 		 * field": its men went with it, never destroyed). "withdrawn": it fell back out of the fight (R, ALL FALL BACK, or
 		 * the rules' own pulling back of a worn block or a sniper team), stopped at its out line. "routing": running. */
 		bool bGone = false, bOff = false, bRouting = false;
+		/** How its part had ended by then (End::None: still in the fight, routing or not). */
+		End Ended = End::None;
 	};
 
+	/** Where a shape crosses the level line at Y (field metres): its runs inside, west to east, even-odd. */
+	std::vector<std::pair<double, double>> Across(const Shape& S, double Y);
+
+	/** A shape as level bands Step metres deep, inside the field (W by H), for the screen to fill: each band's runs at its
+	 * middle, a band carried up the next while every run holds within a quarter of the step. */
+	std::vector<Patch> Bands(const Shape& S, double Step, double W, double H);
+
+	/** Every shape of the map as bands (Bands), in the map's order of shapes, kept on the map for that step. */
+	const std::vector<Patch>& BandsOf(const Map& M, double Step);
+
+	/** A path (closed: bClosed, its first point again at its end) cut to the field (W by H): each piece inside a path of
+	 * its own; none where nothing lies inside. */
+	std::vector<std::vector<std::pair<double, double>>> Clip(const std::vector<std::pair<double, double>>& Points, bool bClosed, double W, double H);
+
 	/** A line of the ground added to the map: cut where it leaves the field (each piece inside a line of its own),
-	 * thinned to LineStep; nothing where no piece of it lies inside. */
+	 * thinned to LineStep (a wall to WallStep, its corners kept); nothing where no piece of it lies inside. */
 	void AddLine(Map& M, const std::vector<std::pair<double, double>>& Points, Edge Kind);
+
+	/** A building added to the map, where its middle lies on the field (nothing where it has no size). */
+	void AddBuilding(Map& M, double X, double Y, double Yaw, double Long, double Deep);
 
 	/** The block's pose at a battle time: between its two views, the place and facing in proportion; the state and what
 	 * his side knew from the earlier. */

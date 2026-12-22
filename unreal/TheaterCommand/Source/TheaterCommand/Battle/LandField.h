@@ -458,6 +458,13 @@ namespace LandField
 		int Kind = 0;
 	};
 
+	/** A building's footing as laid (for maps): its middle in metres from the field's south-west corner, the heading of its
+	 * long side (Yaw, radians from east) and its length along it and depth across it, metres. */
+	struct HouseFoot
+	{
+		double X = 0.0, Y = 0.0, Yaw = 0.0, Long = 0.0, Deep = 0.0;
+	};
+
 	/** A way through a hedgerow or a lane's bank: a field's gateway (its gate open or shut) or a breach blown through it
 	 * where the recording's men went over in numbers, bank and all. Metres from the field's south-west corner; Yaw the
 	 * hedge's own heading there (radians from east); Width the gap's, from bank end to bank end. */
@@ -613,6 +620,9 @@ namespace LandField
 		double BankRise(double X, double Y) const;
 		/** The lanes' middle lines. */
 		const std::vector<std::vector<std::pair<double, double>>>& Lanes() const;
+		/** Every building the field laid a floor for (the village's houses, the church, the farmsteads' houses, barns and
+		 * byres, the steppe's cottages and sheds): its footing, for maps (the replay map's small blocks). */
+		std::vector<HouseFoot> HouseFeet() const;
 		/** The parcel at a place (-1 where none: lanes, woods, beyond), for maps and tests. */
 		int ParcelAt(double X, double Y) const;
 		/** What a parcel grows, in a word ("wheat", "barley", "oats", "green wheat", "stubble", "roots", "grazed",

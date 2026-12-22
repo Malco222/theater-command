@@ -379,6 +379,9 @@ namespace LandFeed
 		double BalanceAtt = 0.5, BalanceDef = 0.5;
 		double BreakingAtt = 0.0, BreakingDef = 0.0;
 		double Contact = -1.0;
+		/** The view the rules took as the battle ended (it carries "over"): his side knows every block then, so the
+		 * replay map does not take that as found. */
+		bool bOver = false;
 		std::vector<Unit> Units;
 		/** The blocks of corps still coming up from next door that the player may know of (empty: none). */
 		std::vector<Arrival> Coming;

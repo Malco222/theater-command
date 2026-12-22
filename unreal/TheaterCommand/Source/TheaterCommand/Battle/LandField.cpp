@@ -9431,6 +9431,16 @@ namespace LandField
 	const std::vector<Placed>& Ground::Instances(Base B) const { return In->Inst[static_cast<size_t>(B)]; }
 	const std::vector<Footing>& Ground::Footings() const { return In->Footings; }
 	const std::vector<HedgeLine>& Ground::Hedges() const { return In->HedgeOut; }
+	std::vector<HouseFoot> Ground::HouseFeet() const
+	{
+		std::vector<HouseFoot> Out;
+		Out.reserve(In->Houses.size());
+		for (const House& H : In->Houses)
+		{
+			Out.push_back({ H.C.X, H.C.Y, H.Yaw, H.Long, H.Deep });
+		}
+		return Out;
+	}
 	const std::vector<HedgeOpening>& Ground::Openings() const { return In->OpeningOut; }
 	std::vector<SolidBox> Ground::Solids() const
 	{

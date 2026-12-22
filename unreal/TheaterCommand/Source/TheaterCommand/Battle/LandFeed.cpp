@@ -139,6 +139,7 @@ namespace LandFeed
 			V.BreakingAtt = J["breaking"]["att"].Num(0.0);
 			V.BreakingDef = J["breaking"]["def"].Num(0.0);
 			V.Contact = J["contact"].IsNumber() ? J["contact"].Num() : -1.0;
+			V.bOver = J["over"].IsObject();
 			for (const Json& U : J["units"].Items)
 			{
 				Unit Row;
