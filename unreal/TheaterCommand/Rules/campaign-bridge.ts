@@ -99,6 +99,7 @@ import { crossesToWhole, loadGame, peekSave, saveChart, saveGame } from '../../.
 import { ashoreSays } from '../../../src/campaign/ashore';
 import { guardSays } from '../../../src/campaign/guard';
 import { carried, gunsByResearchOn, setGunsByResearch } from '../../../src/campaign/support';
+import { setTankStand, setTankWorth, tankStandOn, tankWorthOn } from '../../../src/campaign/tankcard';
 import { briefTicket } from '../../../src/campaign/facing';
 import { guardMen, guardOf, garrisonOf, previewSally, salliers } from '../../../src/campaign/siege';
 import { GROUND, groundRules, groundSays } from '../../../src/campaign/ground';
@@ -1241,6 +1242,8 @@ function drawView(step = false) {
     intercepts: interceptsOn(s),
     // (Release 2, support.ts; the land playtest's ODDS-4) Whether a line's anti-tank guns go by research, never the year.
     gunsByResearch: gunsByResearchOn(s),
+    // (Release 2, tankcard.ts; the land playtest's ODDS-5 and ODDS-2) Whether tanks hold against tanks, and whether the odds count how good each side's are.
+    tankStand: tankStandOn(s), tankWorth: tankWorthOn(s),
     // (Release 2, bargains.ts; Brian 8 December 2026) Whether the neutrals sell their goods to the countries at war.
     bargains: bargainRules(s),
     // (Release 2; Brian 8 December 2026 23:03Z, "do all 3") Split the sale, the border watch, surplus arms: the switches as set.
@@ -9368,6 +9371,24 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : "Anti-tank guns by research are off: a line's anti-tank guns, and the tanks they are measured against, go by the year.";
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'tankstandrule') {
+    // (Release 2, tankcard.ts; the land playtest of 15 December 2026, ODDS-5) Tanks can hold against tanks, switched in any month.
+    const on = part[1] === 'on';
+    ok = setTankStand(s, on) === on;
+    note = tankStandOn(s)
+      ? 'Tanks can hold against tanks: a defending tank corps counts for as much as an attacking one, and a little more for firing from cover, against the part of an attack that is itself tanks. Two equal tank armies meet at about even odds. Against men on foot nothing changes.'
+      : 'Tanks can hold against tanks is off: a defending tank corps counts for less than half of an attacking one, whatever it meets.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'tankworthrule') {
+    // (Release 2, tankcard.ts; the land playtest of 15 December 2026, ODDS-2) The odds count how good the tanks are, switched in any month.
+    const on = part[1] === 'on';
+    ok = setTankWorth(s, on) === on;
+    note = tankWorthOn(s)
+      ? "The odds count how good the tanks are: where tanks meet tanks, whose guns get through whose armour is in the odds before the battle, as it is in the battle itself. Each country's tanks are the ones it has researched."
+      : 'The odds do not count how good the tanks are: a tank corps is a tank corps on the card, and the difference shows only in the battle.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'interceptsrule') {
     // (Release 2, intercepts.ts) Radio intercepts, switched in any month. Words only.
     ok = setIntercepts(s, part[1] === 'on');
@@ -10778,6 +10799,10 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   interceptsrule: (s) => setIntercepts(s, true) && interceptsOn(s),
   // (Release 2, support.ts; the land playtest's ODDS-4: anti-tank guns by research, switched in any month, so an older war takes it too.)
   gunsbyresearchrule: (s) => setGunsByResearch(s, true),
+  // (Release 2, tankcard.ts; the land playtest's ODDS-5 and ODDS-2: tanks hold against tanks, and the odds count how good
+  // each side's tanks are; each switched in any month, so an older war takes them too.)
+  tankstandrule: (s) => setTankStand(s, true),
+  tankworthrule: (s) => setTankWorth(s, true),
   // (Release 2, spycraft.ts: Brian's yes of 9 December 2026 17:59Z to three spy ideas, each switched in any month of a
   // grand campaign: the night drop, cover stories, radio hunters.)
   spydroprule: (s) => setDropRule(s, true),

@@ -356,8 +356,22 @@ export class LandBattle implements BattleSim<LandUnit> {
    * Measured armour (release 2; Brian, 22 November 04:03Z to 04:16Z; armour.ts, LAND.armour): a tank's or a gun's blow on
    * a tank weighs what its gun gets through the face it strikes at that range. Off unless whoever opens the field turns
    * it on; off, nothing here is read.
+   *
+   * Where the card has counted how good each side's tanks are (Reckoning.tanks, release 2, campaign/tankcard.ts), the
+   * shells here are that term: turning this on lays the blocks at the power before it, so it is never counted twice, and
+   * turning it off gives it back. Set before the clock starts. A ticket without the term: nothing moves.
    */
-  measured = false;
+  get measured(): boolean { return this.measuredOn; }
+  set measured(on: boolean) {
+    const k = this.ticket.reckoning.tanks;
+    if (on !== this.measuredOn && k) for (const s of ['att', 'def'] as Side[]) {
+      const f = on ? 1 / Math.max(1e-6, k[s]) : Math.max(1e-6, k[s]);
+      this.power[s] *= f;
+      for (const u of this.allBlocks()) if (u.side === s) { u.power0 *= f; if (u.priced !== undefined) u.priced *= f; }
+    }
+    this.measuredOn = on;
+  }
+  private measuredOn = false;
   /**
    * Hold until relieved (release 2; Brian, 22 November 12:48Z; "Hold until relieved" below): a block on foot may be told
    * to dig in and wait for a corps coming up from next door. Off unless whoever opens the field turns it on (the 2D

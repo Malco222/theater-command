@@ -31,13 +31,14 @@
 //           me: { nat, kit?, train?, buys?, works? }, them: { nat, kit?, train?, buys?, works? } }
 // A side's buys: { inf: 2, arm: 1, ... } on land, { ftr: 2, bmr: 3 } in the air; null or absent: the computer picks.
 
-import { addCorps, computeSupply, createGame, frontage, setWar, DEFENCE } from '../../../src/campaign/game';
+import { addCorps, assess, computeSupply, createGame, frontage, setWar, DEFENCE } from '../../../src/campaign/game';
 import { startOpen } from '../../../src/campaign/staff';
 import { PRODUCTION, corpsName } from '../../../src/campaign/economy';
 import { ARSENAL } from '../../../src/campaign/arsenal';
 import { STACK, type Corps, type Game, type Kind, type Region } from '../../../src/campaign/types';
 import { landTicket } from '../../../src/battle/land/ticket';
 import { kitYear } from '../../../src/campaign/tech';
+import { setTankStand, setTankWorth, tankWorthOn } from '../../../src/campaign/tankcard';
 import { staffOnly } from '../../../src/battle/land/offered';
 import { foundAirFleet } from '../../../src/campaign/air';
 import { riverBetween } from '../../../src/campaign/rivers';
@@ -53,7 +54,17 @@ type Domain = 'land' | 'air';
 type Role = 'att' | 'def';
 
 export interface CustomSide { nat: string; kit?: number; train?: number; buys?: Record<string, number> | null; works?: number }
-export interface CustomSpec { domain: Domain; place: string; size: string; role: Role; kind?: string; seed?: number; me: CustomSide; them: CustomSide }
+export interface CustomSpec { domain: Domain; place: string; size: string; role: Role; kind?: string; seed?: number; me: CustomSide; them: CustomSide; rules?: string[] }
+
+/**
+ * The campaign switches a battle of your own follows, by their Options ids: those the spec names in 'rules' (the 3D game
+ * sends the ones this release turns on in a war: Release2Ship::WarSwitchesJson), so its card is reckoned as a war's is.
+ * An id not here is a war's alone and is passed over; no 'rules', and the sandbox is the one it always was.
+ */
+export const CUSTOM_RULES: Record<string, (g: Game) => unknown> = {
+  tankstandrule: (g) => setTankStand(g, true),
+  tankworthrule: (g) => setTankWorth(g, true),
+};
 
 const TECH = techData as unknown as {
   eras: string[];
@@ -443,6 +454,7 @@ function buildSandbox(raw: CustomSpec): Sandbox | null {
   const tier = Math.max(attSide.kit ?? 3, defSide.kit ?? 3);
   g.turn = turnOf(KITS[Math.max(0, Math.min(3, tier - 1))].year, place.month);
   g.flags.custom = 1;
+  for (const id of raw.rules ?? []) CUSTOM_RULES[id]?.(g);
   g.human = attNat;
   g.order = [attNat, defNat, ...g.order.filter((x) => x !== attNat && x !== defNat)];
   g.phase = 0;
@@ -507,6 +519,12 @@ export function customLook(raw: CustomSpec) {
   const p = LAND_PLACES.find((x) => x.id === box.spec.place)!;
   // (no fog in a battle of his own: both sides' armies are known, so the odds are the card's own, never a staff's band)
   const { seen: _seen, ...reckoning } = t.reckoning;
+  // (the card's words on whose tanks are the better name his and theirs: told to the side he takes, not the attack's)
+  if (!meAtt && tankWorthOn(box.g)) {
+    box.g.human = box.defNat;
+    t.lines = assess(box.g, box.att, box.target).lines;
+    box.g.human = box.attNat;
+  }
   const ticket = {
     ...t,
     reckoning,
