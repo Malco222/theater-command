@@ -113,12 +113,13 @@ export function repairCost(g: Game, r: Region, nat: string = r.ctrl): number {
 /**
  * What repairing these towns would add to the nation's income each month, after every nation-wide gain and loss
  * (footing, sinkings, bombing, methods, the level, its abilities, supplies, the cabinet): its income as it would be,
- * less its income now. (The towns' damage is set aside for the reckoning and put back, in place.)
+ * less its income now. (The towns' damage is set aside for the reckoning and put back, in place.) 'was' is its income
+ * now where the caller has it already: a list of towns asks for it once and not once for each.
  */
-export function repairGain(g: Game, nat: string, regions: number[]): number {
+export function repairGain(g: Game, nat: string, regions: number[], was?: number): number {
   const ids = regions.filter((id) => g.flags[damageKey(id)] !== undefined);
   if (!ids.length) return 0;
-  const now = income(g, nat);
+  const now = was ?? income(g, nat);
   const kept = ids.map((id) => g.flags[damageKey(id)]);
   for (const id of ids) g.flags[damageKey(id)] = 0;
   try { return Math.max(0, income(g, nat) - now); } finally { ids.forEach((id, i) => { g.flags[damageKey(id)] = kept[i]; }); }
@@ -172,8 +173,8 @@ export interface RepairView {
   undo: boolean;
 }
 
-/** One damaged town as the viewer sees it, or null where the town stands whole. */
-export function repairView(g: Game, region: number, viewer: string | null = g.human): RepairView | null {
+/** One damaged town as the viewer sees it, or null where the town stands whole. ('now': the viewer's income as it is, where the caller has it.) */
+export function repairView(g: Game, region: number, viewer: string | null = g.human, now?: number): RepairView | null {
   const r = g.regions[region];
   if (!r) return null;
   const d = damageOf(g, r);
@@ -182,7 +183,7 @@ export function repairView(g: Game, region: number, viewer: string | null = g.hu
   const nat = viewer ?? r.ctrl;
   const mine = r.ctrl === nat;
   const cost = d > 0 ? repairCost(g, r, r.ctrl) : 0;
-  const lost = mine && d > 0 ? repairGain(g, nat, [r.id]) : 0;
+  const lost = mine && d > 0 ? repairGain(g, nat, [r.id], now) : 0;
   const why = viewer === null ? 'Only the country that holds a town repairs it.' : d > 0 ? whyNotRepair(g, viewer, region) : `${townName(r)} was repaired this month.`;
   return {
     region, town: townName(r), province: r.name, size: townSize(g, r), damage: d, pct: Math.round(d * 100), holder: r.ctrl,
@@ -195,7 +196,8 @@ export function repairView(g: Game, region: number, viewer: string | null = g.hu
 export function damagedTowns(g: Game, nat: string): RepairView[] {
   if (!damageRules(g) || !g.flags['dmg:any']) return [];
   const out: RepairView[] = [];
-  for (const r of g.regions) if (r.ctrl === nat && damageOf(g, r) > 0) out.push(repairView(g, r.id, nat)!);
+  let now: number | undefined;
+  for (const r of g.regions) if (r.ctrl === nat && damageOf(g, r) > 0) out.push(repairView(g, r.id, nat, now ??= income(g, nat))!);
   // (A repair is priced by what the damage costs, so every one pays back in about the same months: the dearest first.)
   return out.sort((a, b) => b.lost - a.lost || b.pct - a.pct || a.region - b.region);
 }

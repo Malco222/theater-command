@@ -1503,7 +1503,8 @@ function glanceStr(s: Game, c: Corps, see: GlanceSight): number {
 function glanceDamage(s: Game, id: number, see: GlanceSight, seen: Uint8Array) {
   const r = s.regions[id];
   if (!see.own && !see.ally && !see.agent && !(seen[id] > 0)) return null;
-  const ruin = repairView(s, id);
+  // (His own towns' damage is worked out once a picture, for the to-do list too: what each costs him is two readings of his whole income.)
+  const ruin = (pictureDepth > 0 && see.own ? pictureDamaged(s).find((t) => t.region === id) : null) ?? repairView(s, id);
   let lost = 0;
   try { lost = r.fac > 0 ? Math.max(0, r.fac - workingFactories(s, r)) : 0; } catch { lost = 0; }
   const town = ruin && ruin.damage > 0 ? ruin.pct : 0;
