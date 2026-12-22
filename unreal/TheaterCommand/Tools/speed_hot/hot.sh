@@ -7,6 +7,7 @@
 #   Tools/speed_hot/hot.sh [OUT]        (default: ~/Claude Game/speed-hot/<date-time>)
 #   HOT_LEGS="warm normandy prokhorovka map"   which legs, in this order (each by itself works too)
 #   HOT_SHORT=1                         one pair each (A B) in place of A B B A: about 30 minutes
+#   HOT_PROJECT=".../TheaterCommand.uproject"   the game to test, where this script stands outside its folder
 #
 # - It starts only on Malcos-MacBook-Air, with the charger in and no copy of the game open, and takes the Mac builder's
 #   lock (~/TC-mac-work/joblock); it gives the lock back at the end. An open game is never closed: it stands down.
@@ -18,7 +19,7 @@
 set -uo pipefail
 export LC_ALL=C
 HERE="$(cd "$(dirname "$0")" && pwd)"
-PROJECT="$(cd "$HERE/../.." && pwd)/TheaterCommand.uproject"
+PROJECT="${HOT_PROJECT:-$(cd "$HERE/../.." && pwd)/TheaterCommand.uproject}"
 GAME_BIN="${HOT_GAME:-/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor}"
 OUT="${1:-$HOME/Claude Game/speed-hot/$(date +%Y-%m-%d-%H%M)}"
 LOCK="$HOME/TC-mac-work/joblock"
@@ -33,6 +34,7 @@ if [ "${HOT_ANY_MACHINE:-0}" != 1 ]; then
   [ "$(scutil --get LocalHostName 2> /dev/null)" = "Malcos-MacBook-Air" ] || refuse "this is not Brian's own MacBook Air"
 fi
 [ -x "$GAME_BIN" ] || refuse "no game at $GAME_BIN"
+[ -f "$PROJECT" ] || refuse "no project at $PROJECT (say it with HOT_PROJECT)"
 charger() { pmset -g batt 2> /dev/null | head -1 | grep -q "AC Power" && echo yes || echo no; }
 [ "${HOT_ON_BATTERY:-0}" = 1 ] || [ "$(charger)" = yes ] || refuse "the charger is not in: on battery the Mac halves its graphics chip"
 pgrep -x UnrealEditor > /dev/null && refuse "a copy of the game is open"
