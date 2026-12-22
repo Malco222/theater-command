@@ -25,7 +25,8 @@ import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Call = (...a: unknown[]) => unknown;
 const TC = (globalThis as unknown as { TC: Record<string, Call> }).TC;
-interface Card { ids: number[]; pickedIds: number[]; opened: string; mass: string; massIds: number[]; tone: string }
+interface Card { ids: number[]; pickedIds: number[]; opened: string; mass: string; massIds: number[]; tone: string; lines: { label: string; value?: string; effect?: string }[] }
+const seatLine = (c: Card) => c.lines.find((l) => l.label === 'Your capital');
 const at = (g: Game, name: string): Region => g.byName[name];
 /**
  * Romania's own month at war with Yugoslavia, every corps of both struck off, then: Yugoslav armies on Romanian ground
@@ -172,13 +173,31 @@ describe('the card says so', () => {
     expect(c.mass.endsWith(' That would take your army out of Bucharest, your capital, while an enemy army at Moldavia is two marches from the city.')).toBe(true);
   });
 
-  it('"send everyone" is his own order: the card then carries them all and warns of nothing more', () => {
+  it('"send everyone" is his own order: the card then carries them all, and its ticket says what a win would do', () => {
     const g = trap();
     const first = card(g, ['4th Army'], 'Oltenia');
+    expect(seatLine(first)).toBeUndefined(); // (the army stays: nothing to say on the ticket)
     const all = TC.previewAttack(first.massIds, at(g, 'Oltenia').id, false) as Card;
     expect([...all.ids].sort()).toEqual([army(g, '3rd Army').id, army(g, '4th Army').id].sort());
     expect(all.tone).toBe('win');
     expect(all.mass).toBe('');
+    expect(seatLine(all)).toEqual({ label: 'Your capital', value: 'its army goes', effect: 'If this attack wins, the troops you send from Bucharest follow up into Oltenia, while an enemy army stands at Ploiesti, beside the city.' });
+  });
+
+  it('picked by hand, the same line stands on the ticket; with no such enemy, or for the pointer\'s glance at the odds, it does not', () => {
+    const g = trap();
+    const own = card(g, ['3rd Army'], 'Oltenia');
+    expect(own.ids).toContain(army(g, '3rd Army').id);
+    expect(seatLine(own)?.effect).toBe('If this attack wins, the troops you send from Bucharest follow up into Oltenia, while an enemy army stands at Ploiesti, beside the city.');
+    const glance = TC.previewAttack([army(g, '3rd Army').id], at(g, 'Oltenia').id, false, true) as Card;
+    expect(seatLine(glance)).toBeUndefined();
+    // The open road two marches off, in its own words.
+    const far = staged([['Oltenia', 3], ['Moldavia', 5]], [['3rd Army', 'Bucharest', 6], ['4th Army', 'Transylvania', 2]]);
+    expect(seatLine(card(far, ['3rd Army'], 'Oltenia'))?.effect).toBe('If this attack wins, the troops you send from Bucharest follow up into Oltenia, while an enemy army at Moldavia is two marches from the city.');
+    // Nobody else near the city: the ticket is as it was.
+    const calm = staged([['Oltenia', 3]], [['3rd Army', 'Bucharest', 6], ['4th Army', 'Transylvania', 2]]);
+    expect(seatLine(card(calm, ['3rd Army'], 'Oltenia'))).toBeUndefined();
+    expect(seatLine(card(calm, ['4th Army'], 'Oltenia'))).toBeUndefined(); // (the staff brings the capital's army in, as before)
   });
 
   it('with no such enemy the card and its words are as they were', () => {
