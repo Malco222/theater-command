@@ -845,6 +845,25 @@ static void GunTrueRead(AirShow::Show& Show)
 	}
 }
 
+// (release 2, pass 4 of 22 December 2026: Brian, 11 December, "the fighters fly around aimlessly") The Battle rules card's
+// "Fighters press their attacks" (FLandLive's rule "flyPressOn"; -TheaterAirPressOn on, -TheaterAirNoPressOn off), read once
+// as a battle opens into AirShow::Show::SetPressOn: on, the fighters in a fight fly about the bombers as they are drawn,
+// not about the battle's own place for them, kilometres off once a raid has bombed. Looks only: who is lost and when stay
+// the battle's. Said in the log only when on: off, the log is as it was, line for line.
+static bool PressOnOn()
+{
+	return FLandLive::RuleNow(TEXT("flyPressOn"));
+}
+
+static void PressOnRead(AirShow::Show& Show)
+{
+	Show.SetPressOn(PressOnOn());
+	if (Show.PressesOn())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Fighters press their attacks\" (flyPressOn) on: the fighters in a fight fly about the bombers as they are drawn, through their turn for home."));
+	}
+}
+
 // (release 2, pass 3 of 15 December 2026: Brian, "when the torpedo or dive bombers are going after a ship have tons of
 // anti aircraft gun flak like real like") The Battle rules card's "Ships throw up a wall of anti-aircraft fire" (FLandLive's
 // rule "flyShipFlak"; -TheaterAirShipFlak on, -TheaterAirNoShipFlak off), read once as a battle opens into
@@ -1163,6 +1182,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	FormationSay(S.Show);
 	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
 	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
+	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
 	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
 	LogBombRun(S.Show);
@@ -1259,6 +1279,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	FormationSay(S.Show);
 	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
 	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
+	PressOnRead(S.Show); // (the fighters about the bombers as drawn, read once as the battle opens; off, nothing changes)
 	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
 	LogBombRun(S.Show);

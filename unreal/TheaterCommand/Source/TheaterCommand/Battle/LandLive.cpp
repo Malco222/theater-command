@@ -298,6 +298,12 @@ namespace
 		// (AAirBattle's AirRowsRead); its key begins "fly" so it is never sent to the land rules. Off here and in
 		// Release2Ship.cpp until its Mac pictures are seen; -TheaterAirGlass on for a run, -TheaterAirNoGlass off.)
 		{ TEXT("flyGlass"), TEXT("See-through glass: the crews in their aircraft"), TEXT("In the battle in the air, the glass of an aircraft near you is clear: you see the bombardier in the nose, the pilots at their windows, the gunners in their turrets and a fighter pilot's head in his canopy, with the sky and the sun caught in the panes. Off: glass painted solid blue."), TEXT("TheaterAirNoGlass"), false, TEXT("TheaterAirGlass") },
+		// (Fighters press their attacks, release 2, pass 4 of 22 December 2026: Brian, 11 December, "the fighters fly around
+		// aimlessly". The battle turns a raid for home on the spot as it bombs, and the fighters in a fight flew about its
+		// empty place, up to 13 km from the bombers drawn (AirShow::Show::SetPressOn). Looks only: who is lost and when stay
+		// the battle's. Off here; Release2Ship.cpp ships it on; -TheaterAirPressOn turns it on for a run, -TheaterAirNoPressOn
+		// off. The air battle reads it once as a battle opens; its key begins "fly" so it is never sent to the land rules.)
+		{ TEXT("flyPressOn"), TEXT("Fighters press their attacks"), TEXT("In the battle in the air, fighters stay in their fight. As the bombers turn for home after their bombs, the fighters attacking them and those guarding them turn with them: pass, break, back to a perch and in again. Who is lost is still the battle's. Off: many fly about a place kilometres from the bombers until the fight is over."), TEXT("TheaterAirNoPressOn"), false, TEXT("TheaterAirPressOn") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the

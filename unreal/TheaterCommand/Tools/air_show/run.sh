@@ -743,5 +743,38 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+
+# ---- "Fighters press their attacks" (the Battle rules card's flyPressOn, AirShow::Show::SetPressOn, release 2 pass 4, 22
+# December 2026; AIR-SCENE.md item 113; Brian: "the fighters fly around aimlessly"). air_press_test, on made-up raids whose
+# fights go on as the bombers turn for home: with the row on a fighter of each group stays by the box it is fighting, its
+# passes come on, its losses are seen struck and a sweep's first guns come soon; off, the show is as it was. Built and run
+# with clang++ too where it is. Then the pass probe's gate on Bremen with it on, and every check of the show over the
+# recordings given with it on beside every row as shipped. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_press_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_press_test"; then echo "FAIL: air_press_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_press_test" "$HERE/data/lancaster-day.json" "$HERE/data/fleet-us-1944.json" "$HERE/data/lancaster-1944.json" > "$OUT/air_press_test.txt"; then
+    echo "pass: with flyPressOn on, the fighters stay in their fight ($C)"
+  else
+    echo "FAIL: the fighters pressing their attacks ($C; $OUT/air_press_test.txt):"
+    grep "FAIL" "$OUT/air_press_test.txt" || true
+    STATUS=1
+  fi
+done
+AIR_PASS_PRESS=1 AIR_PASS_ROW=1 AIR_PASS_HOME=1 AIR_PASS_GATE=1 AIR_PASS_SHARE=0.08 AIR_PASS_CIRCLES=0.10 AIR_PASS_SILENT=1 \
+  "$OUT/air_pass_probe" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 30 "$OUT/press-pass-bremen.csv" || STATUS=1
+mkdir -p "$OUT/press-on"
+for F in "$@"; do
+  if AIR_SHOW_PRESS_ON=1 AIR_SHOW_GUN_TRUE=1 AIR_SHOW_SHIP_FLAK=1 AIR_SHOW_BOX_APART=1 AIR_SHOW_TIGHT_BOX=1 AIR_SHOW_BOX_CLOSE=1 AIR_SHOW_STRAG_FALL=1 AIR_SHOW_ESCORT_OVER=1 AIR_SHOW_BOMB_RUN=1 AIR_SHOW_FLAK_HITS=1 AIR_SHOW_FALL_LOOKS=1 AIR_SHOW_PILOTS=1 AIR_SHOW_B17_FINE=1 \
+       "$OUT/air_show_test" "$F" "$OUT/press-on" > "$OUT/press-on/$(basename "$F" .json).txt"; then
+    echo "pass: with flyPressOn and every row as shipped on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with flyPressOn and every row as shipped on, the show over $(basename "$F") ($OUT/press-on/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/press-on/$(basename "$F" .json).txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS
