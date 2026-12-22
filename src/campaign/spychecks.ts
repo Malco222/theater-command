@@ -31,7 +31,7 @@ import { blocked } from './rivers';
 import { km } from './air';
 import { BUDGET } from './economy';
 import { SIGHT, corpsKnown, fogOn, identify, intelRules, note, sightOf } from './intel';
-import { falseWord, foundOut, ghostWords, ghostsOf, liesOn, reportedBy, troopsOf, usualDivs } from './spyreport';
+import { falseWord, foundOut, furtherWords, ghostsOf, liesOn, reportedBy, troopsOf, usualDivs, wereWord } from './spyreport';
 
 export interface Paper { id: string; nat: string; place: string }
 export const CHECKS = data as unknown as {
@@ -103,7 +103,7 @@ function tell(g: Game, reg: number, by: 'prisoners' | 'patrol', who: string, at:
   const fakes = ghostsOf(g, me).filter((x) => x.reg === reg);
   for (const x of fakes) {
     const there = troopsOf(g, x.nat, reg);
-    foundOut(g, x, by, `${who} ${force(there)} ${stand(there)} ${inOrAt(r)} and no more: the further ${ghostWords(x)} ${reportedBy(g, x)} there were ${falseWord(g, x)}.`);
+    foundOut(g, x, by, `${who} ${force(there)} ${stand(there)} ${inOrAt(r)} and no more: ${furtherWords(x)} ${reportedBy(g, x)} there ${wereWord(x)} ${falseWord(g, x)}.`);
   }
   // (Told once his month is over, in a battle he held: it is fresh news in the month he opens next.)
   const when = countsIn(g);
@@ -145,7 +145,7 @@ export function prisonersTalk(g: Game, rep: BattleReport, target: Region, attack
   return {
     label: 'Prisoners talk',
     value: named.length ? `They name ${listAnd(named.slice(0, 3).map((x) => `${x.real.length} corps ${inOrAt(x.r)}`))}${named.length > 3 ? ' and more beyond' : ''}` : 'They say no army stands in the provinces beside this one',
-    effect: fakes ? `${upFirst(inWords(fakes))} false report${fakes === 1 ? '' : 's'} found out` : 'Those corps are identified this month',
+    effect: fakes ? `${upFirst(inWords(fakes))} false report${fakes === 1 ? '' : 's'} found out` : named.length ? 'Those corps are identified this month' : 'A newspaper story of an army there is struck off',
   };
 }
 

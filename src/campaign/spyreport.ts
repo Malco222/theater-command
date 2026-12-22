@@ -177,6 +177,15 @@ export function ghostWords(x: Pick<Ghost, 'corps' | 'divs' | 'kind'>): string {
   const kind = x.kind === 'arm' ? 'armoured ' : '';
   return `${x.corps} ${kind}corps, about ${x.divs} division${x.divs === 1 ? '' : 's'}`;
 }
+/** What a ghost claimed beyond the troops that stand there, to open a sentence's second half: "the further 3 corps, about 9 divisions", "the further corps, about 2 divisions". */
+export const furtherWords = (x: Pick<Ghost, 'corps' | 'divs' | 'kind'>): string => `the further ${ghostWords(x).replace(/^1 /, '')}`;
+/** Troops that stand somewhere, in words: "2 corps, 7 divisions", "1 corps, 1 division", or none at all. */
+const troopWords = (xs: Corps[]): string => {
+  const d = Math.round(xs.reduce((s, c) => s + c.divs, 0));
+  return xs.length ? `${xs.length} corps, ${d} division${d === 1 ? '' : 's'}` : 'no troops at all';
+};
+/** "were" for the corps a ghost claimed, "was" for a single one. */
+export const wereWord = (x: Pick<Ghost, 'corps'>): string => (x.corps === 1 ? 'was' : 'were');
 
 function record(g: Game, a: Agent | undefined, field: 'wrong' | 'saw'): void {
   if (!a) return;
@@ -272,10 +281,9 @@ export function noteFought(g: Game, corps: Corps[]): void {
     const real = troopsOf(g, x.nat, x.reg);
     // (The enemy's dummy armies, release 2: a dummy army is reported BESIDE the real corps, and "met 5 corps, not the 3
     // reported" read as if the report had been too small. Its sentence says the further corps were the dummy army.)
-    const divs = real.reduce((s, c) => s + c.divs, 0);
     foundOut(g, x, 'battle', x.dummy !== undefined
-      ? `The battle ${inOrAt(g.regions[x.reg])} met ${real.length} corps, ${divs} division${divs === 1 ? '' : 's'} and no more: the further ${ghostWords(x)} ${reportedBy(g, x)} there were ${falseWord(g, x)}.`
-      : `The battle ${inOrAt(g.regions[x.reg])} met ${real.length} corps, ${divs} divisions, not the ${ghostWords(x)} ${reportedBy(g, x)} there: ${falseWord(g, x)}.`);
+      ? `The battle ${inOrAt(g.regions[x.reg])} met ${troopWords(real)} and no more: ${furtherWords(x)} ${reportedBy(g, x)} there ${wereWord(x)} ${falseWord(g, x)}.`
+      : `The battle ${inOrAt(g.regions[x.reg])} met ${troopWords(real)}, not the ${ghostWords(x)} ${reportedBy(g, x)} there: ${falseWord(g, x)}.`);
   }
 }
 
@@ -285,10 +293,9 @@ export function checkLies(g: Game, photographed: Set<number>): void {
   for (const x of g.intel.ghosts) {
     if (x.out || goneNow(g, x) || !photographed.has(x.reg)) continue;
     const real = troopsOf(g, x.nat, x.reg);
-    const divs = real.reduce((s, c) => s + c.divs, 0);
     foundOut(g, x, 'air', x.dummy !== undefined
-      ? `An air photograph ${inOrAt(g.regions[x.reg])} found ${real.length ? `${real.length} corps, ${divs} division${divs === 1 ? '' : 's'} and no more` : 'no troops at all'}: the further ${ghostWords(x)} ${reportedBy(g, x)} were rubber tanks and empty tents, ${falseWord(g, x)}.`
-      : `An air photograph ${inOrAt(g.regions[x.reg])} found ${real.length} corps, ${divs} divisions, not the ${ghostWords(x)} ${reportedBy(g, x)}: the rest were rubber tanks and empty tents, ${falseWord(g, x)}.`);
+      ? `An air photograph ${inOrAt(g.regions[x.reg])} found ${troopWords(real)}${real.length ? ' and no more' : ''}: ${furtherWords(x)} ${reportedBy(g, x)} ${wereWord(x)} rubber tanks and empty tents, ${falseWord(g, x)}.`
+      : `An air photograph ${inOrAt(g.regions[x.reg])} found ${troopWords(real)}, not the ${ghostWords(x)} ${reportedBy(g, x)}: the rest were rubber tanks and empty tents, ${falseWord(g, x)}.`);
   }
 }
 
