@@ -2413,7 +2413,7 @@ today they reach it only inside each side's starting strength). The test reads e
 `OnKeyDown`'s branch for his screen and fails where it does another deed, and every screen word against the screen.
 
 - `FieldNotes.h/.cpp`: the words, the notebook and the desk (which note is up from the battle's facts). Plain C++;
-  `Tools/field_notes/run.sh` plays a first battle through it with both compilers' strict flags (200 checks with the
+  `Tools/field_notes/run.sh` plays a first battle through it with both compilers' strict flags (216 checks with the
   whisper's and the practice card's, the shipped words among them: 30 words a note at most, each key and screen word against `LandBattleScreen.cpp`).
 - `FieldNotesStore.h/.cpp`: the switch, the words file, the player's notebook (`Saved/Campaign/field-notes.json`, kept
   with the player, never a save), the attack card's tip, the Guide's switch (`SetOn`, `OffInBattle`, `TakeOffAsked`).
@@ -2445,40 +2445,58 @@ Brian's yes, 28 November 2026 00:09Z, to the guided start's three ideas; each be
   body size (Serif 15). No key for QUIET, as LATER and NOTES OFF have none. It follows the staff notes' one switch, and
   QUIET or NOTES OFF puts it away for the battle. `LandBattleNotes.cpp` fills its facts.
 - **The practice battle with staff notes** (row `practicenotes`, `-TheaterPracticeNotes`, only beside `fieldnotes`):
-  under the front door's practice card (never inside its button: one press, one battle), a line says whether the staff
-  notes come with it, or that they can start again from the first and come back on the campaign map too; STAFF NOTES
-  FROM THE FIRST opens it with them again from the first note (`FieldNotes::Book::StartOver`, `FieldNotesStore::StartOver`): on, none done, the closing
+  the front door's practice card is the way in and the one bright press, brass edged with FIGHT THE BATTLE in brass at its
+  foot (no key cap: ENTER on the front door is the campaign's, and does nothing on this page). Under it (never inside its
+  button: one press, one battle) a line: "Your staff notes come with it, one short note at a time." until a staff note has
+  ever been given (`Book::bGiven`, kept in the notebook), then "Your staff notes can start again from the first, one short
+  note at a time." with the second press, an outline, STAFF NOTES FROM THE FIRST; with the notes off and none ever given,
+  neither. It opens the battle with them again from the first note (`FieldNotes::Book::StartOver`, `FieldNotesStore::StartOver`): on, none done, the closing
   note to come, the tips seen kept, and the campaign map's staff notes owed on (`TakeOnAsked`, the Guide's one switch, as
   NOTES OFF owes the off).
 
 ## The replay map (release 2, off until passed)
 
 Brian's yes, 28 November 2026 00:09Z. After a land battle the after card offers REPLAY MAP (key M) beside CONTINUE, and
-the whole battle plays again in 20 real seconds on a map seen from straight above, north up: the field's woods, town and
-wet ground shaded (`LandReplay::LookOf` names which ground words), laid smooth (the cells sampled four times finer and
-joined between their middles, so a corner is cut round, never stepped; wet ground pale and hatched, never the enemy's
-slate); the scene's own hedgerows, walls and lanes as thin lines (LandField's, added once the map is laid); the town's
-name and the scale on pale plates over the units, north; every unit a keylined bar of its side's ink its frontage long
-and its depth thick, where the recording's view had it (the rules send one a second of battle; between two, in
-proportion; only this battle's own blocks, a corps from next door from the view it walks on); behind each that went
-60 m or more the way it went (kept every 20 m), with an arrowhead ahead of it. A unit that fled (the rules' only gone: it
-broke and ran off the field, its men with it, never one destroyed) faded with a cross over every bar; one that fell
-back out of the fight (withdrawn: R, ALL FALL BACK, or the rules' own pulling back) faded, without one. The key names
-NOT YET FOUND, FLED and FELL BACK only where the map has one. His side brass, the enemy slate (never red); an enemy his
-side had not yet met (live.ts `known`) only its outline (none in a battle fought without fog, the practice battle's); a
-film's two sides by their nations. A second on the first view, then the
-battle at an even pace, then it holds on the last: the battle's story as arrows. AGAIN (SPACE) plays it again (muted while it
-plays, lit brass once done), CLOSE (ESC, M or Enter) is back to the after card.
+the whole battle plays again in 20 real seconds on a map seen from straight above, north up. The UI director's marks of
+28 November (02:16Z) are in it, below.
+
+- **The ground.** Woods, town and wet ground shaded (`LandReplay::LookOf` names which ground words): each traced round
+  its cells, straightened, its corners cut twice, a clearing its own ring (`Shape`), so an edge runs as the wood does and
+  never in the cells' steps; wet ground pale and hatched, never the enemy's slate. The scene's own hedgerows, walls and
+  lanes as thin lines and its buildings as small dark blocks (LandField's, added once the map is laid): a farm's walls
+  are broken by its own buildings, so without the blocks they read as loose strokes. The town's name and the scale on
+  pale plates over the units; north.
+- **Fieldworks** (the rules' works and bunker, dug under every dug-in block and along the front): dug square as the rules
+  dig them, DUG IN in the key where the field has any. An outline in their own shape until his side has found who is in
+  them, filled from then on (`Filled`). The rules' fog hides units and never ground ("fieldworks are known where they are
+  built", sim.ts), so the outline stands from the first frame; found is the first view in which a block he can see, an
+  enemy once found or his own come into it, has some of its ground in the work. His own side's zone, and a film's: filled
+  from the first view.
+- **The units.** Each a keylined bar of its side's ink, its frontage long and its depth thick, where the recording's view
+  had it (the rules send one a second of battle; between two, in proportion; only this battle's own blocks, a corps from
+  next door from the view it walks on). His side brass, the enemy slate (never red). An enemy his side had not yet met
+  (live.ts `known`) only its outline; the battle's last view knows every block, so the last frame shows what he knew the
+  view before. Behind each that went 60 m or more the way it went (kept every 20 m), a plain line that ends under its bar:
+  no head, for the bar is where it went. Slate ones in the bars' own slate, at full, so they never read as a track.
+- **How a unit's part ended**, each its own mark and word, the bar and its way at 45% with a thin edge, under every bar
+  still in the fight: DESTROYED (its strength 0: a cross where it stood), FLED (the rules' gone, it broke and ran off the
+  field: just inside the edge it crossed, a short stroke with an open head out past it), FELL BACK (withdrawn: R, ALL
+  FALL BACK, or the rules' own pulling back: faded only), GONE (in no later view, the recording does not say why: a cross).
+- **The key**, one vocabulary, nations and never YOURS or THE ENEMY: the brass swatch names every nation with a bar in
+  brass, the side's lead nation first ("AMERICAN, BRITISH AND CANADIAN"), the slate one the other side's, then DUG IN, the
+  ends, NOT YET FOUND last, each only where the map has one, all through the 20 seconds. An enemy nation he never found is
+  left out; where that leaves none, the other side's lead nation. The adjectives are the sides' own, and where a side has
+  more nations than one the live header's `nations` (live.ts `nationsOn`, from `ForceTicket.adj`; absent for one-nation
+  sides and in every older recording). The web page's practice armies are no nation's: YOUR ARMY and ENEMY ARMY.
+- **The 20 seconds.** A second on the first view, then the battle at an even pace, then it holds on the last. AGAIN
+  (SPACE) plays it again (an outline while it plays, lit brass once done), CLOSE (ESC, M or Enter) is back to the after card.
 
 - `LandReplay.h/.cpp`: the map from the recording (`Build`), a block's pose at a battle time, its way so far, its
   corners, the fit onto the screen, the 20 seconds' player, the clock. Plain C++; `Tools/replay_map/run.sh` lays both
-  shipped battles' recordings (every unit of every view where the view has it; the ground's patches on the finer grid,
-  none over another, every cell's middle its own look, none stray, each look's area within a fifth of its cells'; the
-  ways), a wood made by hand (its corners cut round), the ground's lines (cut at the field's edge, thinned), a live
-  battle made by hand (his side's, the enemy's before and after it is met, fled), the 20 seconds at 30 frames a second,
-  and the screen's words, keys and row from their files (116 checks, g++ and clang++).
-- `LandBattleReplay.cpp`: the map laid once the after card is up (with the scene's hedgerows, walls and lanes), its 20
-  seconds ticked, REPLAY MAP, AGAIN and CLOSE; the log line counts the units, those fled and fallen back, and the lines.
+  shipped battles' recordings and fields made by hand, plays the 20 seconds, and reads the screen's words, keys and row
+  from their files (196 checks, g++ and clang++). `tests/replay-nations-r2.test.ts` holds the header's nations.
+- `LandBattleReplay.cpp`: the map laid once the after card is up (with the scene's hedgerows, walls, lanes and
+  buildings), its 20 seconds ticked, REPLAY MAP, AGAIN and CLOSE; the log line counts the units and each end.
 - `SLandBattleScreen::PaintReplay`: the panel over the after card. The Mac walk presses REPLAY MAP after its after
   card still and takes `12-replay-start`, `13-replay-half-way` and `14-replay-end`, then CLOSE.
 - Switch: the ship list's row `replaymap` (`-TheaterReplayMap`), OFF. Off: nothing laid, nothing drawn.
