@@ -152,6 +152,19 @@ namespace AirShow
 			S.Long = Model == "Bf109" ? 8.6 : Model == "Zero" ? 9.1 : bD520 ? 8.8 : 9.4;
 			Engines({ 0.0 }, S.Long * 0.42, 0.0);
 		}
+		// The gunners whose guns stand well away from the windows above (1.5 m and more), where their files' sockets have them,
+		// less the middle of her near shape's box, so that their tracers leave their own guns (AIR-SCENE.md item 110): the
+		// Lancaster's mid-upper turret, aft of her wing; the plain bomber's dorsal turret; the Nell's two on her back; the
+		// Betty's dorsal blister; the Wellington's beam windows; the Stuka's rear gun. The other aircraft are as they were:
+		// those the shipped recordings fly, and the He 111.
+		auto Gunner = [&S](const char* Window, double X, double Y, double Z) { S.Stations[Window] = Vec(X, Y, Z); };
+		if (bFighter) {}
+		else if (Model == "Lancaster") Gunner("top", -3.85, 0.0, 1.46);
+		else if (Model == "Bomber" || Model.rfind("Bomber:", 0) == 0) Gunner("top", -2.08, 0.0, 1.04);
+		else if (Model == "G3M" || Model == "Nell") { Gunner("top", 1.45, 0.0, 1.40); Gunner("radio", -2.65, 0.0, 1.52); }
+		else if (Model == "G4M" || Model == "Betty") Gunner("radio", -2.05, 0.0, 0.60);
+		else if (Model == "Wellington") { Gunner("waistL", -1.83, -1.50, -0.82); Gunner("waistR", -1.83, 1.50, -0.82); }
+		else if (Model == "Stuka") Gunner("top", -1.00, 0.0, 1.03);
 		if (!S.Stations.count("cockpit")) S.Stations["cockpit"] = Vec(bFighter ? -0.5 : S.Long * 0.35, 0.0, 1.0);
 		return S;
 	}

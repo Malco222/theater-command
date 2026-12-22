@@ -642,5 +642,23 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 "$OUT/air_bombs_fly_test" "$ROOT/Content/Data/AirBattles/bremen-b17.json" 20 us-500 | tail -1 || STATUS=1
 "$OUT/air_bombs_fly_test" "$ROOT/Content/Data/AirBattles/oahu.json" 20 jp-800 jp-250 jp-91 | tail -1 || STATUS=1
 "$OUT/air_bombs_fly_test" "$ROOT/Content/Data/AirBattles/midway-fleet.json" 20 us-1000 us-mk13 | tail -1 || STATUS=1
+# ---- The gunners of the aircraft the three recordings do not fly (release 2 pass 4, 22 December 2026; AIR-SCENE.md item
+# 110). air_gunners_test: each gunner's window at his own gun in the aircraft's file (the Lancaster, the plain bomber, the
+# Nell, the Betty, the Wellington, the Stuka), and a turret that turns all the way round bearing and firing, over a made-up
+# day raid by Lancasters (data/lancaster-day.json) and the same raid by Nells. About ten seconds to fly, and two builds.
+# Built and run with clang++ too where it is (the Mac's compiler, -Wshadow -Werror). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_gunners_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_gunners_test"; then echo "FAIL: air_gunners_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_gunners_test" "$ROOT/Content/Models" "$HERE/data/lancaster-day.json" > "$OUT/air_gunners_test.txt"; then
+    echo "pass: every gunner's window at his own gun, and turrets that turn all the way round fire ($C)"
+  else
+    echo "FAIL: the gunners of the other bombers ($C; $OUT/air_gunners_test.txt):"
+    grep "FAIL" "$OUT/air_gunners_test.txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS

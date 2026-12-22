@@ -2881,3 +2881,18 @@ with what they send (nothing of it is in any recording today, so every golden st
    Unreal-only: AirBattle.cpp (the list of files that must be in the build, now five), LandLive.cpp and
    Release2Ship.cpp (the row's words). Not seen on the Mac yet. Look for: a deep-chested Lancaster with a tall framed
    canopy, round glazed turrets and fine panel lines; airscrews on their spinners; nothing popping at 300 to 450 m.
+
+110. **Gunners of the bombers the recordings do not fly** (release 2 pass 4, 22 December 2026, branch air4/types). Faults
+   mended for everyone, no row, all in AirShow.cpp; nothing Unreal-only. The three recordings fly B-17s and carrier
+   aircraft, and none of what follows touches those.
+   A turret that turns all the way round never fired: its arc, 0 to 360 degrees in guns.ts, was read as the remainder of
+   360, nothing (`Show::Bears`, `Show::MountsOf`; now `YawSpan`). So the Lancaster's mid-upper turret and the Nell's
+   dorsal turret were silent in every battle. Such an arc now has a power turret's window, on her back.
+   Guns fired from the wrong place: `ShapeOf` lays every bomber's windows by one rule, and the plain bomber's dorsal
+   turret was 5.7 m from its gun, the Stuka's rear gun 3.5 m, the Wellington's beam guns 2.5 m, the Nell's two dorsal
+   guns 2.3 m, the Betty's dorsal 1.6 m (the Lancaster's mid-upper would have been 8.6 m). Each now stands at its
+   file's sockets less the near box's middle. Not moved, for a decision, because recordings or pinned reports fly them:
+   the He 111's forward belly gun (4.7 m), the B-17's ball turret (4.1 m) and the rear gunners of the carrier
+   aircraft (2.6 to 4.1 m).
+   Test: air_gunners_test, with data/lancaster-day.json. Look for: a Lancaster under attack firing from the turret aft of
+   her wing, her tracers leaving the turret.
