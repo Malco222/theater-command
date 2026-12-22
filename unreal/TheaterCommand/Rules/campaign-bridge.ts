@@ -98,7 +98,7 @@ import { customCalls } from './custom-bridge';
 import { crossesToWhole, loadGame, peekSave, saveChart, saveGame } from '../../../src/campaign/save';
 import { ashoreSays } from '../../../src/campaign/ashore';
 import { guardSays } from '../../../src/campaign/guard';
-import { carried } from '../../../src/campaign/support';
+import { carried, gunsByResearchOn, setGunsByResearch } from '../../../src/campaign/support';
 import { briefTicket } from '../../../src/campaign/facing';
 import { guardMen, guardOf, garrisonOf, previewSally, salliers } from '../../../src/campaign/siege';
 import { GROUND, groundRules, groundSays } from '../../../src/campaign/ground';
@@ -1246,6 +1246,8 @@ function drawView(step = false) {
     fieldHospitals: hospOn(s),
     // (Release 2, batch 3) Radio intercepts (intercepts.ts): words only.
     intercepts: interceptsOn(s),
+    // (Release 2, support.ts; the land playtest's ODDS-4) Whether a line's anti-tank guns go by research, never the year.
+    gunsByResearch: gunsByResearchOn(s),
     // (Release 2, bargains.ts; Brian 8 December 2026) Whether the neutrals sell their goods to the countries at war.
     bargains: bargainRules(s),
     // (Release 2; Brian 8 December 2026 23:03Z, "do all 3") Split the sale, the border watch, surplus arms: the switches as set.
@@ -9380,6 +9382,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'Neutral war sales are off: no neutral sells to the countries at war, and no bids are made.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'gunsbyresearchrule') {
+    // (Release 2, support.ts; the land playtest of 15 December 2026, ODDS-4) Anti-tank guns by research, switched in any month.
+    const on = part[1] === 'on';
+    ok = setGunsByResearch(s, on) === on;
+    note = gunsByResearchOn(s)
+      ? "Anti-tank guns by research are on: a line's own anti-tank guns are the ones its country has researched (Anti-tank guns, then Submachine guns and mortars), never the year's, and attacking tanks are measured against the tanks those guns were made to stop. The same two armies get the same odds in any year."
+      : "Anti-tank guns by research are off: a line's anti-tank guns, and the tanks they are measured against, go by the year.";
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'interceptsrule') {
     // (Release 2, intercepts.ts) Radio intercepts, switched in any month. Words only.
     ok = setIntercepts(s, part[1] === 'on');
@@ -10855,6 +10866,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   hospitalsrule: (s) => setHosp(s, true) && hospOn(s),
   // (Release 2, batch 3: radio intercepts, words only, switched in any month; ON after the Mac check.)
   interceptsrule: (s) => setIntercepts(s, true) && interceptsOn(s),
+  // (Release 2, support.ts; the land playtest's ODDS-4: anti-tank guns by research, switched in any month, so an older war takes it too.)
+  gunsbyresearchrule: (s) => setGunsByResearch(s, true),
   // (Release 2, spycraft.ts: Brian's yes of 9 December 2026 17:59Z to three spy ideas, each switched in any month of a
   // grand campaign: the night drop, cover stories, radio hunters.)
   spydroprule: (s) => setDropRule(s, true),

@@ -37,6 +37,7 @@ import { PRODUCTION, corpsName } from '../../../src/campaign/economy';
 import { ARSENAL } from '../../../src/campaign/arsenal';
 import { STACK, type Corps, type Game, type Kind, type Region } from '../../../src/campaign/types';
 import { landTicket } from '../../../src/battle/land/ticket';
+import { kitYear } from '../../../src/campaign/tech';
 import { staffOnly } from '../../../src/battle/land/offered';
 import { foundAirFleet } from '../../../src/campaign/air';
 import { riverBetween } from '../../../src/campaign/rivers';
@@ -516,11 +517,24 @@ export function customLook(raw: CustomSpec) {
     hist: 4,
     attempt: 0,
   };
-  const designYears: Record<string, number> = {};
+  const designYears: Record<string, number> = {}, kitYears: Record<string, number> = {};
   for (const [nat, s] of [[box.attNat, box.spec.role === 'att' ? box.spec.me : box.spec.them], [box.defNat, box.spec.role === 'att' ? box.spec.them : box.spec.me]] as const) {
     designYears[nat] = KITS[Math.max(0, Math.min(3, (s.kit ?? 3) - 1))].year;
+    // (each army its own kit, the Battle rules card's ownkit: each side's kit year by its own kit's research, read as a
+    // campaign battle's is, never the newer side's for both)
+    const k = kitYear(box.g, nat);
+    if (k) kitYears[nat] = k;
   }
-  return { ticket, live: { fog: false, seen: [], designYears }, custom: { place: box.spec.place, region: box.target.id, turn: box.g.turn } };
+  return { ticket, live: { fog: false, seen: [], designYears, kitYears }, custom: { place: box.spec.place, region: box.target.id, turn: box.g.turn } };
+}
+
+/**
+ * The war of its own a land battle of his own is fought on, for a probe or a test to hand a field's result back to (the
+ * odds fixer's ODDS-3 test): its game, the two armies and the ground. Null where the battle cannot be fought.
+ */
+export function customSandbox(raw: CustomSpec): { g: Game; target: Region; att: Corps[]; def: Corps[] } | null {
+  const box = raw?.domain === 'land' ? buildSandbox(raw) : null;
+  return box ? { g: box.g, target: box.target, att: box.att, def: box.def } : null;
 }
 
 /** Why the last sandbox could not be built. */

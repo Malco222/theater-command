@@ -3211,7 +3211,7 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   // Men who go at trenches pay for it, and the men in them are harder to hit (the grand campaign).
   const ready = town ? 0 : a.prepared;
   const attFrac = attackLoss(RL) * (town ? SIEGE.assault.loss : 1) * (1 + (DEFENCE.prepared.losses.attacker - 1) * ready);
-  let attLost = 0, defLost = 0, prisoners = 0;
+  let attLost = 0, defLost = 0, prisoners = 0, attHad = 0, defHad = 0;
   // True if the field is won but the town holds out (the grand campaign), and if it gave itself up at the summons.
   let held = false, gates = false;
   let flakOut: { label: string; value: string } | null = null;
@@ -3241,6 +3241,7 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
     c.fought = true;
     attU[i].lost = before - men(c);
     attLost += attU[i].lost;
+    attHad += before;
     if (before > 0) bled.set(c.id, attU[i].lost / before);
   });
   const win = R >= 1.2;
@@ -3267,6 +3268,7 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
     c.fought = true;
     defU[i].lost = before - men(c);
     defLost += defU[i].lost;
+    defHad += before;
     if (before > 0) bled.set(c.id, defU[i].lost / before);
   });
   // Works wear down under attack (the grand campaign): whoever is still in them next month has less to stand behind,
@@ -3285,7 +3287,9 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   for (const nat of new Set(defenders.map((c) => c.nat))) identify(g, attackers, nat);
 
   // (Who carried the ground is the throw's; how far, today's run's. Off, they are one and the same.)
-  const level: VictoryLevel = win ? (RL >= 3 ? 'Heroic victory' : RL >= 2 ? 'Decisive victory' : attLost > defLost ? 'Pyrrhic victory' : 'Close victory') : RL >= 0.8 ? 'Close defeat' : 'Decisive defeat';
+  // (Pyrrhic: the attackers lost the larger share of the men they brought, never merely more heads; the land playtest's
+  // ODDS-9, as the field's own after card now reckons it.)
+  const level: VictoryLevel = win ? (RL >= 3 ? 'Heroic victory' : RL >= 2 ? 'Decisive victory' : attLost * defHad > defLost * attHad ? 'Pyrrhic victory' : 'Close victory') : RL >= 0.8 ? 'Close defeat' : 'Decisive defeat';
   const affected = new Set(defenders.map((c) => c.nat));
   // (Release 2, rearguard.ts; the design director's 19:18Z) The attackers fought the rearguards in one fight and share
   // its delay, each losing it once: in full where the rearguards held, half where they were broken. The time is lost

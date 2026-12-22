@@ -1066,7 +1066,7 @@ function showAfter(): void {
   // The army that broke, booked more than the field cost it: the pursuit's line straight after the strength line (b464).
   const pursuit = rep ? pursuitLine(t, r, rep) : null;
   // After a rout the line saying why comes second, so the strength line is the third (the sim's finish()).
-  const strengthAt = r.how === 'rout' && r.brokeBy && r.brokeBy.by !== 'none' ? 2 : 1;
+  const strengthAt = (r.how === 'rout' || r.how === 'spent') && r.brokeBy && r.brokeBy.by !== 'none' ? 2 : 1;
   const shown = bill ? [r.lines[0], `Your attack lost ${pct(bill.att)} of its strength, the defence ${pct(bill.def)}.`, ...r.lines.slice(1)]
     : pursuit ? [...r.lines.slice(0, strengthAt + 1), pursuit, ...r.lines.slice(strengthAt + 1)] : r.lines;
   const fieldLines = shown.map((l) => `<li>${esc(l)}</li>`).join('');

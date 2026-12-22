@@ -26,7 +26,7 @@ import { LandBattle, type Gate, type Hedge } from './sim';
 import { LAND, MOTION, type Kind } from './rules';
 import { calFor } from './shells';
 import type { LandUnit } from './units';
-import type { Drill, MenBlock, MenOut, Round } from './drill';
+import type { Drill, MenBlock, MenOut, Round, Solid } from './drill';
 import { PIECES, openSteppe, ticketOf, type SetPiece, type Steppe } from './pieces';
 import { withSnipers } from './snipers';
 import { AFV_PER_DIV } from './wrecks';
@@ -341,11 +341,24 @@ export interface LiveOpts {
    */
   pierce?: boolean;
   /**
+   * Line of sight (release 2, a real rule; the land playtest's AI-5, AI-6, GROUND-1, GROUND-2 and GROUND-14; the rules'
+   * sim.sight, LAND.los): a block strikes straight only at what it can see past hedges, woods, houses and rises, fire
+   * from far back only at what its side's observers see; a man lining a hedge bank is covered from fire across it; and
+   * with hiding on a block quiet in cover hides again. Off unless true.
+   */
+  sight?: boolean;
+  /**
    * Men who leave the field are seen leaving (release 2, looks only; Brian, 25 November 17:11Z: "some soldiers freeze
    * and then disapear"; Drill.exits): routing men run on past the field's edge, and the men of a block that has left
    * the fight stay in the feed, marked `lv`, until each is past his own edge. Off unless true.
    */
   exits?: boolean;
+  /**
+   * Wounded you can see (release 2, looks only; ODDS-11's drawn half; Drill.fallen): with the stretcher bearers off, about
+   * three in four of the men on foot who fall lie wounded where they fell, alive and moving, at one rate for every army
+   * (the mean of the rules' LAND.bearers.killed). Off unless true: every man who falls is drawn dead.
+   */
+  fallen?: boolean;
   /**
    * Support teams at work (release 2, looks only; Brian, 25 November 14:15Z: "There should be a machine gun teens that lay
    * down suppressing fire, such as the German MG 42 and the US machine gun", 15:36Z "yes to all"; Drill.teamwork): each
@@ -500,6 +513,15 @@ export interface LiveOpts {
   seen?: number[];
   designYears?: Record<string, number>;
   /**
+   * Each army fights with its own kit (release 2, the Battle rules card's "ownkit"; ODDS-1, ODDS-2, GROUND-16): the
+   * field's reads that went by the battle's month or the army's flag go by each side's own kit year (sim.ownkit). Off
+   * unless true. 'kitYears': each nation's kit year by its own research, never the calendar (the campaign's
+   * tech.ts kitYear; a battle of your own's kit), else its designYears; a nation in neither, as in a set piece, fights
+   * by the battle's own year.
+   */
+  ownkit?: boolean;
+  kitYears?: Record<string, number>;
+  /**
    * A campaign battle's sky over the field (looks only), where the 3D game or the campaign knows the place on the earth:
    * the cloud, the sun's latitude and longitude and the hour. Left out, ticketSky draws one from the ticket's weather and
    * seed; a set piece keeps its own.
@@ -607,6 +629,8 @@ export class LiveBattle {
     this.skyOf = opts.sky ?? ticketSky(opts.wet === false ? { ...ticket, weather: undefined } : ticket);
     // (sniper teams need hiding on, as the night patrol does: with it off no team is made and the field is as it was)
     const sim = (this.sim = new LandBattle(opts.snipers === true && opts.hide !== false ? withSnipers(ticket) : ticket));
+    // (each army its own kit: before any block's model is read)
+    if (opts.ownkit === true) { sim.ownkit = true; sim.ownYears = { ...(opts.kitYears ?? opts.designYears ?? {}) }; }
     this.steppe = piece?.open === 'steppe' ? openSteppe(sim.field, ticket.seed) : null;
     if (this.steppe) for (const u of sim.units) u.cover = groundAt(sim.field, u.x, u.y);
     // (every block, those of corps still coming up from next door too: neighbours join the fight, release 2)
@@ -625,7 +649,7 @@ export class LiveBattle {
     if (opts.cars === true && !piece) sim.cars = true;
     if (opts.aa === true && !piece) sim.aa = true;
     if (opts.light === true && !piece) sim.light = true;
-    this.drill = sim.drillOn({ sections: true, ...(opts.platoons === false ? {} : { platoons: true }), ...(opts.book !== undefined ? { book: opts.book } : {}), ...(opts.life === true ? { life: true } : {}), ...(opts.hatches === true ? { hatches: true } : {}), ...(opts.seasoned === true ? { seasoned: true } : {}), ...(opts.leaders === true ? { leaders: true } : {}), ...(opts.tankmind === true ? { tankmind: true } : {}), ...(opts.tankmg === true ? { tankmg: true } : {}), ...(opts.exits === true ? { exits: true } : {}), ...(opts.teamwork === true ? { teamwork: true } : {}) });
+    this.drill = sim.drillOn({ sections: true, ...(opts.platoons === false ? {} : { platoons: true }), ...(opts.book !== undefined ? { book: opts.book } : {}), ...(opts.life === true ? { life: true } : {}), ...(opts.hatches === true ? { hatches: true } : {}), ...(opts.seasoned === true ? { seasoned: true } : {}), ...(opts.leaders === true ? { leaders: true } : {}), ...(opts.tankmind === true ? { tankmind: true } : {}), ...(opts.tankmg === true ? { tankmg: true } : {}), ...(opts.exits === true ? { exits: true } : {}), ...(opts.teamwork === true ? { teamwork: true } : {}), ...(opts.fallen === true ? { fallen: true } : {}) });
     // Every block of his side placeable (the rules' setupOn all), not only his guns and teams.
     if (opts.setup && this.me) sim.setupOn(this.me, true);
     if (opts.hide !== false) sim.hideOn();
@@ -646,6 +670,7 @@ export class LiveBattle {
     if (opts.blast === true) sim.blast = true;
     if (opts.escort === true) sim.escort = true;
     if (opts.pierce === true) sim.pierce = true;
+    if (opts.sight === true) sim.sight = true;
     if (opts.trucks === true) sim.trucks = true;
     if (opts.patrol !== false && opts.hide !== false) sim.patrol = true;
     const tanksSeen: Record<string, number> = { att: 0, def: 0 };
@@ -681,6 +706,10 @@ export class LiveBattle {
       return {
         id: u.id, side: u.side, nat: u.nat, kind: u.kind, name: u.name, short: u.short, parent: u.parent, corps: u.corps,
         figures0: u.figures0, men0: u.men0, tray: u.tray, w: u.w, d: u.d, ...(u.cal ? { cal: u.cal } : {}), ...(u.team ? { team: u.team } : {}),
+        // (SCREEN-3, Brian's rule 4: the tanks a tank block stands for, as the game counts them, its divisions by their
+        // strength at an armoured division's own count (wrecks.ts AFV_PER_DIV), for the 3D plate's "about 50 tanks, shown
+        // as 5"; words only, the fight never reads it)
+        ...(u.kind === 'arm' && !u.team ? { afv: Math.max(1, Math.round((AFV_PER_DIV.arm ?? 0) * (u.worth ?? u.figures0 / Math.max(1, u.tray)))) } : {}),
         ...(u.crew ? { crew: u.crew } : {}), model, ...(a ? { army: a.army, ...(a.standIn ? { standIn: a.standIn } : {}) } : {}),
         ...(u.joined !== undefined ? { joins: true } : {}), ...(took ? { captured: took.from } : {}),
         // (release 2, the "japan" row: a Japanese block's vehicles in her own coat where the model is one she shares with
@@ -724,7 +753,9 @@ export class LiveBattle {
         // (the 3D look the campaign names for this ground, release 2 on its "island" option: LandScape reads it first)
         ...(this.island && t.look ? { look: t.look } : {}),
       },
-      limit: LAND.limit, contact: null, end: 0,
+      // (SCREEN-7: the rules' own day, which a city's or a capital's built ground lengthens, sim.ts: the 3D tug of war's
+      // end-of-day pull runs on it)
+      limit: this.sim.ticket.limit, contact: null, end: 0,
       blocks: this.blocks,
       phases: [], views: [], events: [], rounds: [], men: [], over: null,
       me: this.me, ...(room ? { setup: { side: this.me, room } } : {}),
@@ -824,6 +855,29 @@ export class LiveBattle {
     return this.sim.command(c, this.me);
   }
 
+  /** Why an order of his naming blocks was refused, in plain words (AI-13), or null where the rules say nothing more. */
+  orderWhy(c: Command): string | null {
+    if (!this.me) return 'Only your own troops take your orders.';
+    return this.sim.orderWhy(c, this.me);
+  }
+
+  /**
+   * A word on a move order he gave that was taken (AI-8): where a block of it is held by an enemy on top of it, that it
+   * pulls out only slowly and Fall back breaks off; null where there is nothing to say.
+   */
+  orderNote(c: Command): string | null {
+    const o = c as { do?: string; units?: unknown; x?: unknown; y?: unknown; x1?: unknown; y1?: unknown };
+    if (!this.me || (o.do !== 'move' && o.do !== 'line') || !Array.isArray(o.units)) return null;
+    // (where it is sent: the move's point, or the line's far end)
+    const x = Number(o.do === 'move' ? o.x : o.x1), y = Number(o.do === 'move' ? o.y : o.y1);
+    for (const id of o.units) {
+      const u = this.sim.unit(Number(id));
+      const why = u && u.side === this.me ? this.sim.heldWhy(u, Number.isFinite(x) ? x : undefined, Number.isFinite(y) ? y : undefined) : null;
+      if (why) return why;
+    }
+    return null;
+  }
+
   /**
    * Hold until relieved: why one of his blocks may not wait for help (null where it may), and the battle second help
    * could reach it there (null where it may not wait).
@@ -890,6 +944,14 @@ export class LiveBattle {
     const ok = this.sim.command({ do: 'land:place', units: [id], x, y, ...(face !== undefined ? { face } : {}) }, this.me);
     if (ok) this.replace();
     return ok;
+  }
+
+  /**
+   * The 3D field's houses and stone walls as laid (land fix 15 Dec, GROUND-5 and GROUND-13), for the drawn men only: the
+   * drill keeps its men, lorries and guns' crews clear of them. The fight never reads them. How many boxes it took.
+   */
+  solids(list: Solid[]): number {
+    return this.drill.solidsOn(list);
   }
 
   /**

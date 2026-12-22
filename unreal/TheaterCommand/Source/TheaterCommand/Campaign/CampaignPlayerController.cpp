@@ -736,6 +736,9 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 				Now.bHandDownGuns ? TEXT("ON") : TEXT("OFF"), Now.bHandDownGuns);
 			Add(TEXT("groupsrule"), TEXT("Battle groups"), TEXT("One of your corps can lend one division to a corps of the other arm in the same province, tanks to men on foot or men on foot to tanks. Press LEND A DIVISION on its card in the army tray. The division fights with its battle group, counts with it for combined arms, and shares its losses; CALL BACK brings it home where both stand. Switched off, every lent division goes home. It can be switched in any month."),
 				Now.bBattleGroups ? TEXT("ON") : TEXT("OFF"), Now.bBattleGroups);
+			// (Release 2, support.ts; the land playtest of 15 December 2026, ODDS-4: the card's anti-tank guns by research, never the year.)
+			Add(TEXT("gunsbyresearchrule"), TEXT("Anti-tank guns by research"), TEXT("A line's own anti-tank guns are the ones its country has researched (Anti-tank guns, then Submachine guns and mortars), never the year's, and attacking tanks are measured against the tanks those guns were made to stop, so the same two armies get the same odds in any year. Off: the guns and the tanks they face go by the year. It can be switched in any month."),
+				Now.bGunsByResearch ? TEXT("ON") : TEXT("OFF"), Now.bGunsByResearch);
 			// (Release 2, townqueue.ts; Brian 25 November 2026 13:41Z: "easy to manage the cities") What each town builds next, in order.
 			Add(TEXT("townqueuerule"), TEXT("Building queues"), TEXT("Each of your towns can be given its next buildings in order. At the opening of your month, once a town's builders are free and the treasury can pay, the next on its list is ordered for you at that day's price, as if you had pressed BUILD yourself. One the treasury cannot pay for yet waits at the head of its town's list. Your staff never touches a queue. It can be switched in any month."),
 				Now.bTownQueue ? TEXT("ON") : TEXT("OFF"), Now.bTownQueue);
@@ -1187,7 +1190,7 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the campaign, not with the options)
 	}
-	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("rousedrule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule") || Id == TEXT("retrainrule") || Id == TEXT("owncorpsrule") || Id == TEXT("traitsrule") || Id == TEXT("habitsrule") || Id == TEXT("handdownrule") || Id == TEXT("groupsrule"))
+	else if (Id == TEXT("nicknames") || Id == TEXT("columns") || Id == TEXT("fleetattackrule") || Id == TEXT("breakuprule") || Id == TEXT("marked") || Id == TEXT("taskforcerule") || Id == TEXT("fleetwhyrule") || Id == TEXT("rearguardrule") || Id == TEXT("teamsrule") || Id == TEXT("settledtownsrule") || Id == TEXT("pressedtanksrule") || Id == TEXT("crewrollrule") || Id == TEXT("diaryrule") || Id == TEXT("heldlinerule") || Id == TEXT("dumpfiresrule") || Id == TEXT("truereachrule") || Id == TEXT("wornoutrule") || Id == TEXT("hospitalsrule") || Id == TEXT("interceptsrule") || Id == TEXT("townqueuerule") || Id == TEXT("rearbridgesrule") || Id == TEXT("shadowrule") || Id == TEXT("voyagelogrule") || Id == TEXT("sailorsrule") || Id == TEXT("ownwaterrule") || Id == TEXT("seaminesrule") || Id == TEXT("heavyseasrule") || Id == TEXT("shadowrelayrule") || Id == TEXT("seekoncerule") || Id == TEXT("beatreachrule") || Id == TEXT("atomrule") || Id == TEXT("carrierstrikerule") || Id == TEXT("rousedrule") || Id == TEXT("wingbydaterule") || Id == TEXT("airnames") || Id == TEXT("citydefencesrule") || Id == TEXT("bargainsrule") || Id == TEXT("splitsalerule") || Id == TEXT("borderwatchrule") || Id == TEXT("surplusrule") || Id == TEXT("vetcadresrule") || Id == TEXT("rushrule") || Id == TEXT("refillrule") || Id == TEXT("retrainrule") || Id == TEXT("owncorpsrule") || Id == TEXT("traitsrule") || Id == TEXT("habitsrule") || Id == TEXT("handdownrule") || Id == TEXT("groupsrule") || Id == TEXT("gunsbyresearchrule"))
 	{
 		// (Release 2) Earned names, fleet attacks and breaking corps up, in any month; supply columns, in the campaign's first month only (the rules say so if not).
 		if (FCampaignSession* Session = GetSession())
@@ -1199,7 +1202,7 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 				: Id == TEXT("seaminesrule") ? Now.bSeaMines : Id == TEXT("heavyseasrule") ? Now.bHeavySeas : Id == TEXT("shadowrelayrule") ? Now.bShadowRelay : Id == TEXT("seekoncerule") ? Now.bSeekOnce : Id == TEXT("beatreachrule") ? Now.bBeatReach : Id == TEXT("atomrule") ? Now.bAtomBomb : Id == TEXT("carrierstrikerule") ? Now.bCarrierStrike : Id == TEXT("rousedrule") ? Now.bRoused : Id == TEXT("wingbydaterule") ? Now.bWingByDate : Id == TEXT("citydefencesrule") ? Now.bCityDefences : Id == TEXT("bargainsrule") ? Now.bBargains : Id == TEXT("splitsalerule") ? Now.bSplitSale : Id == TEXT("borderwatchrule") ? Now.bBorderWatch : Id == TEXT("surplusrule") ? Now.bSurplusArms
 				: Id == TEXT("vetcadresrule") ? Now.bVetCadres : Id == TEXT("rushrule") ? Now.bRushOrders : Id == TEXT("refillrule") ? Now.bRefillCards
 				: Id == TEXT("retrainrule") ? Now.bRetrainCorps : Id == TEXT("owncorpsrule") ? Now.bOwnCorps : Id == TEXT("traitsrule") ? Now.bBattleTraits
-				: Id == TEXT("habitsrule") ? Now.bOldHabits : Id == TEXT("handdownrule") ? Now.bHandDownGuns : Id == TEXT("groupsrule") ? Now.bBattleGroups : Now.bColumnsOn;
+				: Id == TEXT("habitsrule") ? Now.bOldHabits : Id == TEXT("handdownrule") ? Now.bHandDownGuns : Id == TEXT("groupsrule") ? Now.bBattleGroups : Id == TEXT("gunsbyresearchrule") ? Now.bGunsByResearch : Now.bColumnsOn;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
 				const bool bBreakUpRow = Id == TEXT("breakuprule");
@@ -15903,6 +15906,15 @@ void ACampaignPlayerController::LiveHandBack(int32 RegionId, const TArray<int32>
 	}
 	const FAttackResult Result = Session->SettleLandLive(CorpsIds, RegionId, ResultJson, TicketSeed);
 	UE_LOG(LogTheater, Display, TEXT("Campaign: the battle for %d booked (%s)"), RegionId, Result.bFought ? TEXT("fought") : TEXT("not booked"));
+	if (!Result.bFought)
+	{
+		// (SCREEN-9: a battle fought to its end that the campaign would not take, its rules' own reason "The attack the
+		// campaign would make now is not the battle that was fought": said so, the attack card as he left it, never "The
+		// attack could not go in" after a battle he fought)
+		Notify(Result.Note.IsEmpty() ? FString(TEXT("Nothing was booked: the campaign could not take this battle's result, as the attack it would make now is not the one you fought. SEND THEM IN lets your generals fight it."))
+			: Result.Note, 8.0);
+		return;
+	}
 	FaceOffSince = FPlatformTime::Seconds(); // (the result card's half second before Enter, as after SEND THEM IN)
 	AfterFight(RegionId, false, false, false, Result);
 }

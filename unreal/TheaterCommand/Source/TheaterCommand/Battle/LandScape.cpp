@@ -82,11 +82,40 @@ namespace LandScape
 		return WorldClimate::At(Lat, Lon);
 	}
 
+	/**
+	 * The look of each place from its own climate (release 2, on trial "climate": the land playtest's GROUND-8, -9, -10
+	 * and -12, 15 December 2026). Off, every place as before. On: the climate table's gaps mended where it named the wrong
+	 * country (ClimateOf: Delhi's plain out of the Tibet box); the Levant and the Transcaucasian lowland the dry south's,
+	 * not Russia's farmland (CountryOf); the winter by latitude, height and hemisphere, not by a longitude floor, the
+	 * Anatolian, Armenian and Iranian plateaus given theirs (WinterOf); and the campaign's own weather word for the month
+	 * over it (SnowOf): thaw mud lays no snow, a snowing month at least a fresh fall where the country holds snow at all,
+	 * rain thins it.
+	 */
+	static bool ClimateMended(const LandField::Field& F) { return !F.Trial.empty() && F.Tried("climate"); }
+
+	/** ClimateAt, mended on trial "climate": the Indo-Gangetic plain under the Himalaya's foot (Delhi, the Punjab's east)
+	 * out of the Tibet box, which reached south to 28.5 N. */
+	static const char* ClimateOf(const LandField::Field& F)
+	{
+		const char* C = ClimateAt(F.Lat, F.Lon);
+		if (!ClimateMended(F)) return C;
+		if (Is(C, "alpine") && F.Lat < 30.2 && F.Lon >= 72.0 && F.Lon < 81.0) return "dryplain";
+		return C;
+	}
+
 	/** The country's look at a place from the climate (Pick's, without a recording's word or the city's). */
 	static Look CountryOf(const LandField::Field& F)
 	{
-		const char* C = ClimateAt(F.Lat, F.Lon);
+		const char* C = ClimateOf(F);
 		if (F.Terrain == "desert" || Is(C, "desert")) return Look::Desert;
+		// (on trial "climate": the Levant (Lebanon, Damascus) and the Transcaucasian lowland (Kirovabad), which fell between
+		// the Mediterranean's box and the desert's into the middle latitudes' "temperate", the dry south's look, as Syria,
+		// Yerevan and Tbilisi already are; Mesopotamia's plain (Baghdad) the desert's, not the Mongolian steppe's)
+		if (ClimateMended(F) && F.Lat > 0.0 && F.Lon >= 25.0 && F.Lon <= 50.0)
+		{
+			if (Is(C, "temperate") && F.Lat < 41.5) return Look::Med;
+			if (Is(C, "steppe") && F.Lat < 34.5 && F.Lon < 48.5 && F.Terrain != "mountain" && F.Terrain != "hills") return Look::Desert;
+		}
 		// Rice country (release 2, on trial "rice" until the art director passes it and the Mac holds its frame rate):
 		// central and southern China north of the Burma and Indochina boxes, Korea, Japan south of Hokkaido and the
 		// Ryukyus; a beach or an islet there keeps the island's. Burma's, Siam's, Tonkin's and the Mekong's paddies stay
@@ -145,6 +174,35 @@ namespace LandScape
 		return CountryOf(F);
 	}
 
+	/**
+	 * How hard the winter is at a place on trial "climate" (0 none, 1 Russia's), by latitude and the continent, the high
+	 * plateaus and the terrain's height, either side of the equator: the east's continental winter fading south of 45 N to
+	 * none by 38 N (the Levant and Iraq had none of it); central Europe's and the Balkans' fading the same way; the
+	 * Atlantic's mild lowlands as before; the Anatolian plateau (Ankara, Konya, Kayseri, Sivas, Erzurum, Van, some 900 to
+	 * 2,000 m) and the Iranian one theirs, though the rules call their ground plains or hills; a mountain's and a hill's
+	 * winter harder, less so toward the tropics. The dry south (L Med) has snow only on its heights and plateaus, by
+	 * latitude: Granada's sierra and Cassino's mountains, not Gibraltar or the Levant's coast.
+	 */
+	static double WinterOf(const LandField::Field& F, Look L)
+	{
+		const double Lat = std::fabs(F.Lat), Lon = F.Lon;
+		const bool bNorth = F.Lat > 0.0;
+		const bool bPlateau = bNorth && ((Lat >= 37.3 && Lat <= 40.5 && Lon >= 30.5 && Lon <= 45.0) || (Lat >= 30.0 && Lat <= 39.0 && Lon >= 45.5 && Lon <= 61.0));
+		const double Up = F.Terrain == "mountain" ? 0.3 : F.Terrain == "hills" ? 0.1 : 0.0;
+		double W;
+		if (Lat >= 58.0) W = 1.0;
+		else if (bNorth && Lon >= 22.0 && Lon < 60.0) W = (0.55 + 0.45 * Smooth(44.0, 55.0, Lat)) * Smooth(38.0, 45.0, Lat);
+		else if (bNorth && Lon >= 6.0 && Lon < 22.0) W = (0.3 + 0.4 * Smooth(45.0, 54.0, Lat)) * Smooth(36.0, 44.0, Lat);
+		else if (bNorth && Lon >= 60.0 && Lon < 140.0) W = Smooth(38.0, 52.0, Lat); // (Siberia's and the Kazakh steppe's)
+		else W = 0.12 * Smooth(48.0, 53.0, Lat);
+		if (bNorth && Lat >= 49.4 && Lat <= 51.0 && Lon >= 4.6 && Lon <= 7.6) W = std::max(W, 0.78);
+		if (bPlateau) W = std::max(W, 0.45);
+		W += Up * Smooth(30.0, 40.0, Lat);
+		if (L == Look::Med) W = 2.0 * Up * Smooth(30.0, 42.0, Lat) + (bPlateau ? 0.45 : 0.0);
+		if (L == Look::Dry) W *= 0.75;
+		return W;
+	}
+
 	bool LeaflessOf(const LandField::Field& F, Look L)
 	{
 		if (L == Look::City) L = CountryOf(F); // (a city's parks and gardens bare as the country's woods round it)
@@ -183,17 +241,32 @@ namespace LandScape
 			W = Smooth(35.0, 45.0, Lat) * (Lon < -96.5 ? 0.85 : 1.0) + (F.Terrain == "mountain" ? 0.3 : F.Terrain == "hills" ? 0.1 : 0.0);
 		// (the dry plains: Manchuria's long hard winter; the North China plain's dry and mostly bare; none in India)
 		if (L == Look::Plain) W = (Lon < 95.0 ? 0.0 : Smooth(37.0, 47.0, Lat)) + (F.Terrain == "mountain" ? 0.3 : F.Terrain == "hills" ? 0.1 : 0.0);
+		const bool bMended = ClimateMended(F);
 		// (The front door's mends, one season for the whole world: south of the equator the winter is its own, June to
 		// August, and as hard as its latitude makes it: none on the lowlands of Australia, South Africa, the Plate or New
 		// Zealand, southern Patagonia's and Tierra del Fuego's real; mountains harder, as in the north. North of it, as before.)
 		if (Lat < 0.0) W = Smooth(42.0, 54.0, -Lat) + (F.Terrain == "mountain" ? 0.3 : F.Terrain == "hills" ? 0.1 : 0.0);
+		// (on trial "climate": north of the equator the winter by latitude and height, WinterOf, for the looks whose winter
+		// this reads; rice country's, America's and the dry plains' keep their own above; the south's is the front door's)
+		else if (bMended && L != Look::Rice && L != Look::America && L != Look::Plain) W = WinterOf(F, L);
 		const int M = Lat < 0.0 && F.Month >= 1 && F.Month <= 12 ? (F.Month + 5) % 12 + 1 : F.Month;
 		const double ByMonth = (M == 12 || M == 1 || M == 2) ? 1.0 : (M == 11 || M == 3) ? (W > 0.85 ? 0.9 : 0.5) : (M == 10 || M == 4) ? (W > 0.95 ? 0.4 : 0.0) : 0.0;
-		const double Cold = W * ByMonth;
+		double Cold = W * ByMonth;
+		if (bMended)
+		{
+			// The campaign's own word for the month over the place (the campaign map's weather, LandFeed's "weather"):
+			// the thaw's mud lays no snow; a snowing month lays at least a fresh fall wherever the country holds snow at
+			// all (the dry south only on its heights); rain thins what lies to an old crust in a hard winter, else none.
+			if (F.Weather == "mud") return 0.0;
+			if (F.Weather == "snow" && (L != Look::Med || W >= 0.12)) Cold = std::max(Cold, 0.4);
+			if (F.Weather == "rain" && Cold >= 0.35 && W <= 0.85) return 0.0;
+		}
 		if (Cold < 0.35) return 0.0;
 		// (each battle's own: a fresh fall, an old crust thinned by thaw)
 		const double Vary = 0.85 + 0.3 * Unit(Hash(F.Seed ^ 0x5A0Full, static_cast<uint64_t>(M)));
-		return Clamp01((0.3 + 0.7 * Smooth(0.35, 0.9, Cold)) * Vary);
+		const double Lying = Clamp01((0.3 + 0.7 * Smooth(0.35, 0.9, Cold)) * Vary);
+		if (bMended && F.Weather == "rain") return std::min(Lying, 0.3);
+		return Lying;
 	}
 
 	bool EastGold(Look L, double SnowLying, double Lat, double Lon, int Month, const std::string& Trial)

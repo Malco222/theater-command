@@ -754,8 +754,9 @@ describe('a fight, not a blink (the design director, ruling 226)', () => {
     expect(g.text).toBe(`${g.u.name} is worn out and falls back; the rest of its army holds.`);
     expect(g.u.gives).toBe(true);
     expect(g.u.order?.kind === 'withdraw' || g.u.state === 'withdrawn').toBe(true);
-    // Mark 2 as before: the army broke only once another regiment was worn, most of it having fought.
-    expect(b.over!.how).toBe('rout');
+    // Mark 2 as before: the army broke only once another regiment was worn, most of it having fought (worn out, it is
+    // spent; half of it running, routed: the land playtest's ODDS-10).
+    expect(b.over!.how).toBe(b.over!.brokeBy!.by === 'running' ? 'rout' : 'spent');
     expect(mine.filter((u) => u !== g.u).some((u) => u.str < u.str0 * LAND.fresh.str || u.state !== 'steady')).toBe(true);
     // And it cost less than standing there: the regiment that gave ground came off with more of its strength, and the army
     // with less lost.
@@ -829,7 +830,8 @@ describe('a fight, not a blink (the design director, ruling 226)', () => {
     // The fields at the break agree with the army as it stands, and come alike in the result, the 'broken' event and the view.
     const agrees = (b: LandBattle): BreakCause => {
       const o = b.over!, why = o.brokeBy!, s = o.broke!;
-      expect(o.how).toBe('rout');
+      // (worn out, spent; half of it running, routed: the land playtest's ODDS-10)
+      expect(o.how).toBe(why.by === 'running' ? 'rout' : 'spent');
       expect(why.side).toBe(s);
       const mine = b.units.filter((u) => u.side === s);
       expect(mine.length).toBeGreaterThan(LAND.fresh.upTo);
