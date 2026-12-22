@@ -16,7 +16,8 @@
 //
 // An arm is comma-separated words: luck | noluck (the switch), sight | nosight (line of sight), pierce | nopierce (only
 // anti-tank weapons take a tank), bearers | nobearers (the stretcher bearers), runs | noruns (planes hit what they fly
-// over); the last three are as ROWS below has them where not said. Every run is resumable.
+// over), long | nolong (tanks duel at long range), staff | nostaff (with pierce, the staffs know what stops a tank); all
+// but the first two are as ROWS below has them where not said. Every run is resumable.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { latLonOf } from '../../src/battle/air/sky';
@@ -42,7 +43,7 @@ interface Item { id: string; set: 'own' | 'war'; tags: string[]; odds: number; t
 // ---- The tickets ------------------------------------------------------------------------------------------------------
 
 /** The rows of the Battle rules card his game has on (Release2Ship.cpp, LandLive.cpp), the drawn-only ones left out. */
-const ROWS = { platoons: false, smoke: false, bearers: true, runs: true, ownkit: true, blast: true, escort: true, trucks: true, mech: true, spg: true, td: true, cars: true, aa: true, light: true, tankmind: true, life: true, exits: true, fallen: true };
+const ROWS = { platoons: false, smoke: false, bearers: true, runs: true, pierce: true, longshot: true, ownkit: true, blast: true, escort: true, trucks: true, mech: true, spg: true, td: true, cars: true, aa: true, light: true, tankmind: true, life: true, exits: true, fallen: true };
 
 const tagsOf = (t: T): string[] => {
   const foot = (s: 'att' | 'def'): boolean => !t[s].forces.some((f) => f.kind === 'arm' || f.kind === 'mot');
@@ -175,7 +176,7 @@ export const BANDS: [number, number][] = [[0.44, 0.8], [0.8, 1.2], [1.2, 1.7], [
 const bandOf = (o: number): number => BANDS.findIndex(([a, b]) => o >= a && o < b);
 
 interface Fighter { kind: string }
-interface Arm { luck: boolean; sight: boolean; pierce?: boolean; bearers?: boolean; runs?: boolean; long?: boolean }
+interface Arm { luck: boolean; sight: boolean; pierce?: boolean; bearers?: boolean; runs?: boolean; long?: boolean; staff?: boolean }
 function armOf(words: string): Arm {
   const a: Arm = { luck: false, sight: false };
   for (const w of words.split(',')) {
@@ -185,6 +186,7 @@ function armOf(words: string): Arm {
     else if (w === 'bearers' || w === 'nobearers') a.bearers = w === 'bearers';
     else if (w === 'runs' || w === 'noruns') a.runs = w === 'runs';
     else if (w === 'long' || w === 'nolong') a.long = w === 'long';
+    else if (w === 'staff' || w === 'nostaff') a.staff = w === 'staff';
     else throw new Error(`no such word: ${w}`);
   }
   return a;
@@ -223,6 +225,7 @@ function open(x: Item, s: number, arm: Arm) {
   const at = latLonFor(t.place.name);
   const live = liveTicket(t, { ...ROWS, ...x.live, sight: arm.sight, ...(arm.pierce === undefined ? {} : { pierce: arm.pierce }), ...(arm.bearers === undefined ? {} : { bearers: arm.bearers }), ...(arm.runs === undefined ? {} : { runs: arm.runs }), ...(arm.long === undefined ? {} : { longshot: arm.long }), me: null, ...(at ? { sky: { ...ticketSky(t), latLon: at } } : {}) } as Parameters<typeof liveTicket>[1]);
   const sim = live.sim;
+  if (arm.staff !== undefined) sim.pierceStaff = arm.staff;
   let h = 0;
   if (arm.sight) {
     const f = hedgesFor(live as unknown as { header(): Record<string, unknown> }, `${x.id}#${s}`);

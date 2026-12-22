@@ -572,6 +572,10 @@ export class LandBattle implements BattleSim<LandUnit> {
    * { pierce: true }, the Battle rules card's row), and with it off every battle is as before to the last figure.
    */
   pierce = false;
+  /** (pierce) The staffs know what stops a tank, and send their blocks and guns by it (ai.ts, knowsKit). Always so with the rule on: only a measuring tool or a test turns it off, to weigh it. */
+  pierceStaff = true;
+  /** (pierce) The guns a staff has laid on a tank block for the foot she is fighting, and which (ai.ts, gunsOnTanks). */
+  tankAims = new Map<number, number>();
   /**
    * The staff's strafing runs fly over what they hit (release 2; the land playtest's HITS-7: men 200 metres from the
    * strip fell to it). Each run is laid where its guns rake the most of what is owed (runsOver), not always down one
@@ -3584,7 +3588,7 @@ export class LandBattle implements BattleSim<LandUnit> {
    * reach; else with launchers (atHand) LAND.pierce.hand.at; else none (close assault and the early guns do not stop
    * tanks driving through). Never its army's name or the month: the overrun's old table is not read.
    */
-  private kitReach(e: LandUnit): number | null {
+  kitReach(e: LandUnit): number | null {
     if (!LAND.pierce.foot.includes(e.kind)) return null;
     return e.kit?.atGuns ? reachOf(e) : e.kit?.atHand ? LAND.pierce.hand.at : null;
   }

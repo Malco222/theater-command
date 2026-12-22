@@ -520,6 +520,8 @@ export const LAND = {
    * still take nothing off her; a block's fire on a tank is its anti-tank guns' fire, and past their reach there is
    * none. On 596 battles with tanks, the rules as shipped (tools/land-luck, the same battles off and on): the attack
    * wins 62.3 in 100 off and 62.1 on; with the attack's tanks +0.7, tanks on both sides -0.7, the defence's -1.2.
+   *   shy: a staff that knows what its blocks carry (ai.ts, laneFor) sends one whose fire on a tank is worth less than
+   *       this at whatever in its lane is not a tank: foot without armour piercing shot. A corps with it stands to tanks.
    */
   pierce: {
     guns: { with: 0.95, without: 0.7, destroyers: 0, most: 1 },
@@ -529,6 +531,7 @@ export const LAND = {
     most: 1,
     teams: { mg: 0, mor: 0.05, snp: 0 } as Record<Team, number>,
     fort: 0.6,
+    shy: 0.9,
     foot: ['inf', 'mtn', 'cav', 'eng', 'mot'] as Kind[],
     ground: ['woods', 'rough', 'buildings', 'industry', 'suburb'] as Ground[],
     works: ['works', 'bunker'] as Ground[],
