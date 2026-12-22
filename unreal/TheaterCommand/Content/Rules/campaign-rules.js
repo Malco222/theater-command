@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 15d84102 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 8b074f3c 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -1243,6 +1243,8 @@
     _about: "Fight on from the colonies (release 2, src/campaign/exile.ts; built switched off, 22 December 2026). On the whole-world map a player whose home country falls sails with his government to his best free colony and leads the war from there. All the numbers are ours, for balance: the record gives cases, not rates (the Dutch government went to London in May 1940 while the East Indies ran their own treasury and army until March 1942). They were set by playing: a Netherlands led from Batavia earns about three quarters of what it did, Britain without its islands about six tenths, France without its home country about a fifth.",
     least: 3,
     _least: "his own provinces overseas, still in his hands, that a government needs to fight on from. With fewer the country falls as it always did.",
+    gone: 0.9,
+    _gone: "a country too stubborn to give in (Britain) sails all the same once its capital and this share of its home ground by worth are in enemy hands.",
     hold: 0.5,
     _hold: "while he holds at least this share of his colonies by worth, a seat that is taken moves to the next port. With less he falls for good.",
     purse: 0.2,
@@ -85505,6 +85507,12 @@
     handedOver(g2, was);
     return true;
   }
+  function exileMonth(g2, nat) {
+    if (nat !== g2.human || homeComing(g2, nat)) return;
+    const n = g2.nations[nat], seat5 = g2.regions[n?.capital ?? -1];
+    if (!n?.alive || !seat5 || !exileSet(g2) || !atWar(g2, nat, seat5.ctrl)) return;
+    if (inExile(g2, nat) || homeLost(g2, nat) >= EXILE.gone) sailAway(g2, nat, seat5.ctrl);
+  }
   function endWords(g2, nat, text) {
     let t = text;
     if (inExile(g2, nat)) t = t.replace(/\bhome ground\b/g, "ground").replace(/\bhome provinces\b/g, "provinces");
@@ -97548,7 +97556,7 @@
     for (const x of growTowns(g2, nat)) if (nat === g2.human) headline(g2, "info", x.words, nat, x.region);
     engineersMonth(g2, nat);
     if (nat !== g2.human) n.pp = Math.min(n.pp, PRODUCTION.aiBank[canBuildYet(g2, nat) ? 1 : 0]);
-    homeComing(g2, nat);
+    exileMonth(g2, nat);
     n.armyPeak = Math.max(n.armyPeak, armySize(g2, nat));
     if (tempo) g2.flags[`tempo:${nat}:${g2.turn}`] = 1;
     storyMonth(g2, nat);
