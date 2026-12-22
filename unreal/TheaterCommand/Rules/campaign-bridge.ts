@@ -2870,12 +2870,15 @@ function leadOf(ids: number[], to: number) {
 // row's three sentences (the second left out where nothing of his is in reach), where the nearest help stands, what a
 // press picks up (`help.corps`), the province to right-click (`help.to`), and the paper's line after it (`hand`, ''
 // where no army can come).
+// (Release 2; the campaign playtest of 22 December 2026.) First among them, where it is so: the army his capital lies
+// open to, two marches off, on a row of its own ('open') or on the row it had with a sentence more.
 function alarmsOf(s: Game) {
   if (!s.human || !humanUp(s)) return [];
   let all: HomeAlarm[] = [];
   try { all = homeAlarms(s, s.human) ?? []; } catch { return []; }
   return all.map((a) => ({
-    case: a.case, region: a.region, by: a.by, lines: (a.lines ?? []).filter((t) => !!t),
+    // (Release 2, danger.ts openRoad.) Where his capital lies open to this army too, the row says so before the help.
+    case: a.case, region: a.region, by: a.by, lines: [a.lines?.[0], a.lines?.[1], a.capital, a.lines?.[2]].filter((t): t is string => !!t),
     help: a.help ? a.help.region : -1, pick: a.help?.corps ?? [], to: a.help?.to ?? a.region, hand: a.hand ?? '',
   }));
 }
