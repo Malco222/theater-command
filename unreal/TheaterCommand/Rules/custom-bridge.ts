@@ -38,7 +38,7 @@ import { ARSENAL } from '../../../src/campaign/arsenal';
 import { STACK, type Corps, type Game, type Kind, type Region } from '../../../src/campaign/types';
 import { landTicket } from '../../../src/battle/land/ticket';
 import { kitYear } from '../../../src/campaign/tech';
-import { setTankStand, setTankWorth, tankWorthOn } from '../../../src/campaign/tankcard';
+import { setTankStand, setTankWorth, tankStandOn, tankWorthOn } from '../../../src/campaign/tankcard';
 import { staffOnly } from '../../../src/battle/land/offered';
 import { foundAirFleet } from '../../../src/campaign/air';
 import { riverBetween } from '../../../src/campaign/rivers';
@@ -57,14 +57,20 @@ export interface CustomSide { nat: string; kit?: number; train?: number; buys?: 
 export interface CustomSpec { domain: Domain; place: string; size: string; role: Role; kind?: string; seed?: number; me: CustomSide; them: CustomSide; rules?: string[] }
 
 /**
- * The campaign switches a battle of your own follows, by their Options ids: those the spec names in 'rules' (the 3D game
- * sends the ones this release turns on in a war: Release2Ship::WarSwitchesJson), so its card is reckoned as a war's is.
- * An id not here is a war's alone and is passed over; no 'rules', and the sandbox is the one it always was.
+ * The campaign switches a battle of your own follows, by their Options ids: those the spec names in 'rules', so its card is
+ * reckoned as a war's is. The table's own call names them (customCalls). An id not here is a war's alone and is passed
+ * over; no 'rules', and the sandbox is the one it always was.
  */
-export const CUSTOM_RULES: Record<string, (g: Game) => unknown> = {
-  tankstandrule: (g) => setTankStand(g, true),
-  tankworthrule: (g) => setTankWorth(g, true),
+export const CUSTOM_RULES: Record<string, { set: (g: Game) => unknown; on: (g: Game) => boolean }> = {
+  tankstandrule: { set: (g) => setTankStand(g, true), on: tankStandOn },
+  tankworthrule: { set: (g) => setTankWorth(g, true), on: tankWorthOn },
 };
+/**
+ * Those rules as the table fights a battle of his own: each on, as it ships, unless the war he has open was given the
+ * switch and he has turned it off there ('r2:' and its id: campaign-bridge.ts r2Ship).
+ */
+export const customRules = (war: Game | null): string[] =>
+  Object.keys(CUSTOM_RULES).filter((id) => !war || war.flags['r2:' + id] !== 1 || CUSTOM_RULES[id].on(war));
 
 const TECH = techData as unknown as {
   eras: string[];
@@ -454,7 +460,7 @@ function buildSandbox(raw: CustomSpec): Sandbox | null {
   const tier = Math.max(attSide.kit ?? 3, defSide.kit ?? 3);
   g.turn = turnOf(KITS[Math.max(0, Math.min(3, tier - 1))].year, place.month);
   g.flags.custom = 1;
-  for (const id of raw.rules ?? []) CUSTOM_RULES[id]?.(g);
+  for (const id of raw.rules ?? []) CUSTOM_RULES[id]?.set(g);
   g.human = attNat;
   g.order = [attNat, defNat, ...g.order.filter((x) => x !== attNat && x !== defNat)];
   g.phase = 0;
@@ -605,12 +611,13 @@ export function customAirSettle(g: Game, kind: string, target: number, ids: numb
   g.human = rep.defNat;
   try { return { ...out, after: afterCard(g, rep, fought) }; } finally { g.human = was; }
 }
-export function customCalls(h: { airStartOn?: (g: Game, kind: string, target: number, ids: number[], nat: string, me: Role, settle?: (fought?: FoughtAir) => unknown) => unknown }) {
+/** The calls the table takes. 'rules': the campaign switches a land battle of his own follows (customRules). */
+export function customCalls(h: { rules?: () => string[]; airStartOn?: (g: Game, kind: string, target: number, ids: number[], nat: string, me: Role, settle?: (fought?: FoughtAir) => unknown) => unknown }) {
   return {
     customOffer,
     customArmy: (spec: CustomSpec, who?: 'me' | 'them') => customArmy(spec, who === 'me' ? 'me' : 'them'),
     customCheck,
-    customLook,
+    customLook: (spec: CustomSpec) => customLook(spec && spec.rules === undefined && h.rules ? { ...spec, rules: h.rules() } : spec),
     customWhy,
     customAirStart(spec: CustomSpec) {
       const box = airSandbox(spec);

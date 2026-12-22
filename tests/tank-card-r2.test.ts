@@ -5,7 +5,7 @@
 //   tankworthrule "The odds count how good the tanks are": the field's own sheet, on the card, and never twice.
 // Off, each is today's card and today's battle to the figure.
 import { describe, expect, it } from 'vitest';
-import { customLook, customSandbox, type CustomSpec } from '../unreal/TheaterCommand/Rules/custom-bridge';
+import { customLook, customRules, customSandbox, type CustomSpec } from '../unreal/TheaterCommand/Rules/custom-bridge';
 import { liveTicket, type LiveOpts } from '../src/battle/land/live';
 import { armourShare, blowWeight, setTankStand, setTankWorth, standMul, STAND_LINE, tankLine, tankOf, tankStandOn, TANKS_LINE, tankWorthOn } from '../src/campaign/tankcard';
 import { attackOutlook, previewAttack } from '../src/campaign/turn';
@@ -209,6 +209,19 @@ describe('the switches', () => {
     expect(act('tankworthrule:on').ok).toBe(true);
     const g = read();
     expect([tankStandOn(g), tankWorthOn(g)]).toEqual([false, true]);
+    // (a battle of his own follows the war he has open)
+    const own = TC().customLook(spec(side('GER', 4, A2), side('USA', 4, A2))) as { ticket: Ticket };
+    expect(Math.round(own.ticket.reckoning.odds * 1000) / 1000).toBe(odds(side('GER', 4, A2), side('USA', 4, A2), WORTH));
+    expect(act('tankstandrule:on').ok).toBe(true);
     expect(tankWorthOn(loadGame(saveGame(g))!)).toBe(true);
+    const both = TC().customLook(spec(side('GER', 4, A2), side('USA', 4, A2))) as { ticket: Ticket };
+    expect(Math.round(both.ticket.reckoning.odds * 1000) / 1000).toBe(odds(side('GER', 4, A2), side('USA', 4, A2), BOTH));
+  });
+  it('a battle of his own follows both where no war says otherwise', () => {
+    expect(customRules(null)).toEqual(BOTH);
+    const box = customSandbox(spec(side('GER', 4, A2), side('USA', 4, A2)))!;
+    expect(customRules(box.g)).toEqual(BOTH);
+    box.g.flags['r2:tankworthrule'] = 1;
+    expect(customRules(box.g)).toEqual(STAND);
   });
 });

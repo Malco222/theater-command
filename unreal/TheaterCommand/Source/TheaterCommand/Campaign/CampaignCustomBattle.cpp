@@ -17,7 +17,6 @@
 #include "TheaterCommand.h"
 #include "Battle/AirBattle.h"
 #include "Battle/LandBattle.h"
-#include "Release2Ship.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
 #include "Engine/World.h"
@@ -613,9 +612,6 @@ void ACampaignPlayerController::FightCustom()
 	}
 	// (a new battle each time: its own dice)
 	Spec->SetNumberField(TEXT("seed"), NewSeed());
-	// (reckoned as a war's battles are: the campaign switches this release ships ON, of which the rules follow the ones a
-	// battle of your own knows, custom-bridge.ts CUSTOM_RULES; the look and the hand-back are made from this same spec)
-	Spec->SetArrayField(TEXT("rules"), CustomBattle::ArrayOf(CustomBattle::Read(FString::Printf(TEXT("{\"rules\":%s}"), *Release2Ship::WarSwitchesJson())), TEXT("rules")));
 	const FString SpecText = CustomBattle::Written(Spec);
 	const FString Domain = Custom.Domain;
 	const TWeakObjectPtr<ACampaignPlayerController> Self(this);
