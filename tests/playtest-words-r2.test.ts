@@ -3,7 +3,7 @@
 // named the ARSENAL and THE HOME FRONT, doors it hides; a town 6 per cent damaged was "IN RUINS"; a town whose damage
 // costs nothing "pays for itself in 3197.1 months"; and a corps named for its country was given the country twice.
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadGame, saveGame } from '../src/campaign/save';
+import { KEEP_REPORTS, KEEP_SEA, loadGame, saveGame } from '../src/campaign/save';
 import { buildDoorOn, orderDoor, townsDoor } from '../src/campaign/doorwords';
 import { markBattle } from '../src/campaign/marked';
 import type { BattleReport, Corps, Game } from '../src/campaign/types';
@@ -54,6 +54,42 @@ describe('the month card after a load', () => {
     expect((TC().endMonth() as { month: unknown }).month).not.toBeNull();
     // (and the mark never stays among the war's flags once the file is read)
     expect(text()).toContain('"monthBook"');
+  }, 240000);
+
+  // (The playtest's second find, 22 December: from about the eighth month of Germany's war the first card after a load
+  // counted the month before again after all. A save keeps only the newest reports of each kind, and the mark pointed
+  // past the shortened lists, so the loaded file's mark was refused. The mark is moved back by as many as are left out.)
+  it('is still the right one in a long war, where the save leaves old reports out: the mark moves back with them', () => {
+    TC().start({ view: 'grand', human: 'GER', seed: 1939 });
+    for (let m = 0; m < 2; m++) TC().endMonth();
+    // (a long war in little: each list filled to what a save keeps with copies of its own oldest report in front, and
+    // the mark moved up by as many, so the next month's reports pass what a save keeps)
+    const g = loadGame(text())! as Game;
+    const mark = (g.flags as unknown as { monthBook: { r: number; s: number; a: number } }).monthBook;
+    const fill = <T,>(list: T[], keep: number): number => {
+      const more = list.length ? Math.max(0, keep - list.length) : 0;
+      list.unshift(...Array.from({ length: more }, () => structuredClone(list[0])));
+      return more;
+    };
+    mark.a += fill(g.airReports, KEEP_SEA);
+    mark.r += fill(g.reports, KEEP_REPORTS);
+    mark.s += fill(g.seaReports, KEEP_SEA);
+    expect(g.airReports.length === KEEP_SEA || g.reports.length === KEEP_REPORTS).toBe(true);
+    expect(TC().load(saveGame(g))).toBeTruthy();
+    TC().endMonth();
+    const kept = text();
+    const file = JSON.parse(kept) as { flags: { monthBook: { r: number; s: number; a: number } }; airReports: unknown[]; reports: unknown[]; seaReports: unknown[] };
+    expect(file.flags.monthBook.a).toBeLessThanOrEqual(file.airReports.length);
+    expect(file.flags.monthBook.r).toBeLessThanOrEqual(file.reports.length);
+    expect(file.flags.monthBook.s).toBeLessThanOrEqual(file.seaReports.length);
+    const card = (): string => {
+      const out = TC().endMonth() as { month: { score: unknown; rows: unknown; lead: unknown } | null };
+      expect(out.month).not.toBeNull();
+      return JSON.stringify([out.month!.score, out.month!.lead, out.month!.rows]);
+    };
+    const straight = card();
+    expect(TC().load(kept)).toBeTruthy();
+    expect(card()).toBe(straight);
   }, 240000);
 });
 

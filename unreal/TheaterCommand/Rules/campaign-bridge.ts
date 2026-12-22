@@ -95,7 +95,7 @@ import { GOALS, GOAL_KEYS, goalChecks, goalEnds, goalState, goalWhen, judgeGoals
 import { isOpen, startOpen } from '../../../src/campaign/staff';
 import { airPiece } from '../../../src/campaign/airversion';
 import { customCalls } from './custom-bridge';
-import { crossesToWhole, loadGame, peekSave, saveChart, saveGame } from '../../../src/campaign/save';
+import { KEEP_REPORTS, KEEP_SEA, crossesToWhole, loadGame, peekSave, saveChart, saveGame } from '../../../src/campaign/save';
 import { ashoreSays } from '../../../src/campaign/ashore';
 import { guardSays } from '../../../src/campaign/guard';
 import { carried } from '../../../src/campaign/support';
@@ -2609,7 +2609,15 @@ function save() {
   const flags = s.flags as Record<string, unknown>;
   if (lastMonth) flags.monthReport = lastMonth;
   if (lastCard) flags.monthCard = lastCard;
-  if (monthBook) flags.monthBook = monthBook;
+  // (A save keeps only the newest reports of each kind: the mark is moved back by as many as it leaves out, or a month
+  // begun after the eightieth air report would be counted from a place the loaded lists do not have.)
+  if (monthBook) {
+    const back = (at: number, had: number, keep: number): number => Math.max(0, at - Math.max(0, had - keep));
+    flags.monthBook = {
+      ...monthBook, r: back(monthBook.r, s.reports.length, KEEP_REPORTS), s: back(monthBook.s, s.seaReports.length, KEEP_SEA),
+      a: back(monthBook.a, s.airReports.length, KEEP_SEA), shore: back(monthBook.shore, (s.shoreReports ?? []).length, KEEP_SEA),
+    };
+  }
   try { return { text: saveGame(s) }; } finally { delete flags.monthReport; delete flags.monthCard; delete flags.monthBook; }
 }
 
