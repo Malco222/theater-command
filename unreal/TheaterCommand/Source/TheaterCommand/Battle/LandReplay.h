@@ -2,8 +2,9 @@
 
 // The battle's replay map (release 2; Brian's yes, 28 November 2026 00:09Z): after a land battle, the after card offers
 // REPLAY MAP, and the whole battle plays again in 20 real seconds on a map seen from straight above, north up: the
-// woods, the town and the water as a staff map draws them, every unit as a block of its side's ink, and behind each
-// one that moved the way it went, with an arrowhead ahead of it. At the end it holds: the battle's story as arrows.
+// woods, the town, the water and the fieldworks as a staff map draws them, every unit as a bar of its side's ink, and
+// behind each one that moved the way it went, a plain line that ends under its bar (no head on it: the bar is where it
+// went). At the end it holds: the battle's story as the ways they took.
 //
 // Like the sports pages' diagram of the winning play: the same field, the same players, drawn from above so you see in
 // a glance what you could not see from the touchline.
@@ -38,6 +39,8 @@ namespace LandReplay
 	{
 		double X0 = 0.0, Y0 = 0.0, X1 = 0.0, Y1 = 0.0;
 		Look Kind = Look::Woods;
+		/** Which of the map's shapes it fills (BandsOf; -1 where it was laid from a shape alone). */
+		int Of = -1;
 	};
 
 	/** A piece of ground of one look as the map draws it: its outer edge first, then each clearing inside it, every ring
@@ -50,6 +53,20 @@ namespace LandReplay
 	{
 		Look Kind = Look::Woods;
 		std::vector<std::vector<std::pair<double, double>>> Rings;
+		/**
+		 * Fieldworks only: his side has found them, and from which battle time; the map draws them as an outline till
+		 * then and filled from then on (Filled). The UI director's rule (mark B, 28 November 2026): "an outline in their
+		 * own shape until the unit in them, or the ground they stand on, is found, and filled from then on".
+		 *
+		 * The rules' own fog hides units and never ground: the field is sent whole before the first shot, and "fieldworks
+		 * are known where they are built" (sim.ts), so where a work lies is no secret and its outline stands from the
+		 * first frame. What it waits for is who is in it. The recording has no "found" for ground, so it is read from the
+		 * blocks: the first view in which one his side can see has some of its ground in the work, an enemy in it once
+		 * found or a block of his own come into it. Works on his own side's ground (its deployment zone) are his own, and
+		 * a film hides nothing: both filled from the first view.
+		 */
+		bool bFound = false;
+		double FoundAt = 0.0;
 	};
 
 	/** A line the map draws under the blocks, from the ground the scene laid (LandField's): a hedgerow (a lane's bank
@@ -109,6 +126,8 @@ namespace LandReplay
 	struct Piece
 	{
 		int Id = 0, Side = -1;
+		/** Its nation's code, from its block (empty where the recording does not say). */
+		std::string Nat;
 		/** Its kind (inf, arm, art, ...; empty where his side never met it) and its ground: frontage and depth, metres. */
 		std::string Kind;
 		double W = 150.0, D = 40.0;
@@ -131,8 +150,11 @@ namespace LandReplay
 		int Me = -1;
 		std::string Title, TownName;
 		double TownX = 0.0, TownY = 0.0, TownR = 0.0;
-		/** The two sides' adjectives (American, German, ...), for a film's key. */
-		std::string Adj[2];
+		/** The nations of the bars drawn in brass (0) and in slate (1), as the key names them ("American", "British"): brass
+		 * is his side's (a film's attacker's), slate the other's; the side's lead nation first, then each other nation in
+		 * the order its blocks came. An enemy nation none of whose blocks his side found before the battle's end is left
+		 * out, for the fog hid it; where that leaves none, the other side's lead nation, whom he knew he was fighting. */
+		std::vector<std::string> Nations[2];
 		/** The woods, the built ground and the wet ground, each piece a shape. */
 		std::vector<Shape> Shapes;
 		/** The shapes as bands for the screen (BandsOf): laid once for the step it asks, again only if it asks another. */
@@ -142,7 +164,7 @@ namespace LandReplay
 		std::vector<Line> Lines;
 		/** The buildings, as small blocks (none until the scene adds its ground's: AddBuilding). */
 		std::vector<Building> Buildings;
-		/** Some fieldworks lie on the field: the key's DUG IN. */
+		/** Some fieldworks lie on the field: the key's DUG IN (all through the 20 seconds, found yet or not). */
 		bool bWorks = false;
 		std::vector<Piece> Pieces;
 		/** Some block stands on the map at some view before his side has found it (drawn as its outline then): the key's
@@ -176,6 +198,12 @@ namespace LandReplay
 	/** The ground word's look ("woods", "park": woods; "buildings", "suburb", "industry": town; "water", "marsh": wet;
 	 * "works", "bunker": works), false for the rest (open, field, road, rough, ...). */
 	bool LookOf(const std::string& Ground, Look& Out);
+
+	/** Whether a shape is filled at a battle time: every wood, town and water always; fieldworks once found (Shape). */
+	bool Filled(const Shape& S, double T);
+
+	/** The key's words for one ink's nations: "American", "American and British", "American, British and Canadian". */
+	std::string Listed(const std::vector<std::string>& Names);
 
 	/** The map from the battle's recording; false (and why) where it has no field or no views to replay. */
 	bool Build(const LandFeed::Recording& Rec, Map& Out, std::string& OutWhy);
@@ -222,6 +250,10 @@ namespace LandReplay
 
 	/** The block's way up to a battle time: its kept points before it, and its place then last. */
 	std::vector<std::pair<double, double>> WayTo(const Piece& P, double T);
+
+	/** A block's pose as the map draws it: one that has run past the field's edge at the place it crossed; one that fled
+	 * drawn wholly inside that edge, so that its stroke out across it shows. */
+	Pose Drawn(const Map& M, const Piece& P, const Pose& At);
 
 	/** The length of a way (metres). */
 	double Length(const std::vector<std::pair<double, double>>& Way);

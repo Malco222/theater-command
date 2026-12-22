@@ -63,6 +63,143 @@ namespace LandReplay
 			return bIn;
 		}
 
+		/** Whether any of a block's ground lies in a shape: its box read every 20 m or so along its front and three deep,
+		 * by the shape's outer edge (fieldworks have no clearings to speak of). */
+		bool StandsIn(const Shape& S, const Piece& P, const Mark& At)
+		{
+			if (S.Rings.empty())
+			{
+				return false;
+			}
+			const std::vector<Point>& Ring = S.Rings.front();
+			double X0 = Ring.front().first, X1 = X0, Y0 = Ring.front().second, Y1 = Y0;
+			for (const Point& Each : Ring)
+			{
+				X0 = std::min(X0, Each.first);
+				X1 = std::max(X1, Each.first);
+				Y0 = std::min(Y0, Each.second);
+				Y1 = std::max(Y1, Each.second);
+			}
+			const double Reach = 0.5 * std::hypot(P.W, P.D);
+			if (At.X + Reach < X0 || At.X - Reach > X1 || At.Y + Reach < Y0 || At.Y - Reach > Y1)
+			{
+				return false;
+			}
+			const double Fx = std::sin(At.Face), Fy = std::cos(At.Face);
+			const int Along = std::max(2, static_cast<int>(std::ceil(P.W / 20.0)));
+			for (int J = -1; J <= 1; ++J)
+			{
+				for (int K = 0; K <= Along; ++K)
+				{
+					const double Across = (static_cast<double>(K) / Along - 0.5) * P.W, Ahead = 0.5 * J * P.D;
+					if (Inside(Ring, { At.X + Fy * Across + Fx * Ahead, At.Y - Fx * Across + Fy * Ahead }))
+					{
+						return true;
+					}
+				}
+			}
+			return false;
+		}
+
+		/** When each of the map's fieldworks is found (Shape::bFound), once its blocks' marks are laid. */
+		void FindWorks(const LandFeed::Field& F, Map& M)
+		{
+			// (his own side's ground: the zone it set out in, west, south, east and north)
+			const double* Zone = M.Me == 1 ? F.ZoneDef : F.ZoneAtt;
+			for (Shape& S : M.Shapes)
+			{
+				if (S.Kind != Look::Works || S.Rings.empty())
+				{
+					continue;
+				}
+				bool bOwn = M.Me < 0;
+				for (const Point& Each : S.Rings.front())
+				{
+					bOwn = bOwn || (Each.first > Zone[0] && Each.first < Zone[2] && Each.second > Zone[1] && Each.second < Zone[3]);
+				}
+				if (bOwn)
+				{
+					S.bFound = true;
+					S.FoundAt = M.T0;
+					continue;
+				}
+				for (const Piece& P : M.Pieces)
+				{
+					for (const Mark& K : P.Marks)
+					{
+						if (S.bFound && K.T >= S.FoundAt)
+						{
+							break;
+						}
+						if (K.bSeen && StandsIn(S, P, K))
+						{
+							S.bFound = true;
+							S.FoundAt = K.T;
+							break;
+						}
+					}
+				}
+			}
+		}
+
+		/** A nation's word for the key: the recording's adjective for it (its nations, else the side's whose lead nation it
+		 * is), else its code. The rules' practice armies are no nation's (sample.ts: RED and BLU, "Your" and "Enemy"), so
+		 * theirs reads as what it is, "Your army" and "Enemy army". */
+		std::string NationWord(const LandFeed::Recording& Rec, const std::string& Nat, int Side)
+		{
+			std::string Word;
+			for (const std::pair<std::string, std::string>& Each : Rec.Nations)
+			{
+				if (Each.first == Nat)
+				{
+					Word = Each.second;
+				}
+			}
+			for (const int S : { Side, 1 - Side })
+			{
+				if (Word.empty() && (Rec.Sides[S].Nat == Nat || (S == Side && Nat.empty())))
+				{
+					Word = Rec.Sides[S].Adj.empty() ? Rec.Sides[S].Nat : Rec.Sides[S].Adj;
+				}
+			}
+			if (Word.empty())
+			{
+				Word = Nat;
+			}
+			return Word == "Your" || Word == "Enemy" ? Word + " army" : Word;
+		}
+
+		/** The nations each ink's bars stand for (Map::Nations), once every block's marks are laid. */
+		void NameNations(const LandFeed::Recording& Rec, Map& M)
+		{
+			for (int Ink = 0; Ink < 2; ++Ink)
+			{
+				const int Brass = M.Me == 1 ? 1 : 0, Side = Ink == 0 ? Brass : 1 - Brass;
+				const std::string& Lead = Rec.Sides[Side].Nat;
+				std::vector<std::string>& Names = M.Nations[Ink];
+				// (the lead nation's blocks first, then every other's; a block no view showed him leaves its nation out)
+				for (const bool bLead : { true, false })
+				{
+					for (const Piece& P : M.Pieces)
+					{
+						if (P.Side != Side || (P.Nat.empty() || P.Nat == Lead) != bLead || std::none_of(P.Marks.begin(), P.Marks.end(), [](const Mark& K) { return K.bSeen; }))
+						{
+							continue;
+						}
+						const std::string Word = NationWord(Rec, P.Nat, Side);
+						if (!Word.empty() && std::find(Names.begin(), Names.end(), Word) == Names.end())
+						{
+							Names.push_back(Word);
+						}
+					}
+				}
+				if (Names.empty())
+				{
+					Names.push_back(NationWord(Rec, Lead, Side));
+				}
+			}
+		}
+
 		/** A closed ring straightened (Douglas and Peucker's way, Tolerance metres): its first point and the point
 		 * furthest from it kept, then in each stretch between kept points the point furthest from the stretch, while that
 		 * is further than Tolerance. Fewer than four left: the ring as it was. */
@@ -349,6 +486,21 @@ namespace LandReplay
 		return false;
 	}
 
+	bool Filled(const Shape& S, double T)
+	{
+		return S.Kind != Look::Works || (S.bFound && T >= S.FoundAt - 1.0e-6);
+	}
+
+	std::string Listed(const std::vector<std::string>& Names)
+	{
+		std::string Out;
+		for (size_t K = 0; K < Names.size(); ++K)
+		{
+			Out += (K == 0 ? "" : K + 1 == Names.size() ? " and " : ", ") + Names[K];
+		}
+		return Out;
+	}
+
 	bool Build(const LandFeed::Recording& Rec, Map& Out, std::string& OutWhy)
 	{
 		if (Rec.Ground.W <= 0.0 || Rec.Ground.H <= 0.0)
@@ -377,8 +529,6 @@ namespace LandReplay
 		M.TownX = Rec.Ground.TownX;
 		M.TownY = Rec.Ground.TownY;
 		M.TownR = Rec.Ground.TownR;
-		M.Adj[0] = Rec.Sides[0].Adj;
-		M.Adj[1] = Rec.Sides[1].Adj;
 		Trace(Rec.Ground, M.Shapes);
 		for (const Shape& Each : M.Shapes)
 		{
@@ -423,6 +573,7 @@ namespace LandReplay
 					{
 						if (B.Id == U.Id)
 						{
+							P.Nat = B.Nat;
 							if (B.W > 0.0 && B.D > 0.0)
 							{
 								P.W = B.W;
@@ -516,6 +667,8 @@ namespace LandReplay
 			OutWhy = "the views hold no units";
 			return false;
 		}
+		FindWorks(Rec.Ground, M);
+		NameNations(Rec, M);
 		Out = std::move(M);
 		return true;
 	}
@@ -616,10 +769,13 @@ namespace LandReplay
 			return M.Banded;
 		}
 		M.Banded.clear();
-		for (const Shape& S : M.Shapes)
+		for (size_t K = 0; K < M.Shapes.size(); ++K)
 		{
-			const std::vector<Patch> Laid = Bands(S, Step, M.W, M.H);
-			M.Banded.insert(M.Banded.end(), Laid.begin(), Laid.end());
+			for (Patch P : Bands(M.Shapes[K], Step, M.W, M.H))
+			{
+				P.Of = static_cast<int>(K);
+				M.Banded.push_back(P);
+			}
 		}
 		M.BandedStep = Step;
 		return M.Banded;
@@ -819,6 +975,22 @@ namespace LandReplay
 		{
 			Out.emplace_back(Now.X, Now.Y);
 		}
+		return Out;
+	}
+
+	Pose Drawn(const Map& M, const Piece& P, const Pose& At)
+	{
+		Pose Out = At;
+		double Hx = 0.0, Hy = 0.0;
+		if (At.Ended == End::Fled)
+		{
+			// (half its box east to west and south to north, never more than half the field)
+			const double Fx = std::fabs(std::sin(At.Face)), Fy = std::fabs(std::cos(At.Face));
+			Hx = std::min(0.5 * M.W, 0.5 * (P.W * Fy + P.D * Fx));
+			Hy = std::min(0.5 * M.H, 0.5 * (P.W * Fx + P.D * Fy));
+		}
+		Out.X = std::clamp(At.X, Hx, M.W - Hx);
+		Out.Y = std::clamp(At.Y, Hy, M.H - Hy);
 		return Out;
 	}
 

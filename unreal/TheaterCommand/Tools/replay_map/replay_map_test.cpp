@@ -604,6 +604,23 @@ namespace
 			Check(LandReplay::Build(Film, Seen, Why) && Seen.Found == -1 && LandReplay::PoseAt(Seen.Pieces.back(), Seen.T1).bSeen, "last second: a film sees every block, and counts no finds");
 		}
 
+		// Where the map draws a block at the field's edge: a block past it at the edge; one that fled wholly inside it.
+		{
+			LandReplay::Pose Past = LandReplay::PoseAt(B, 30.0);
+			Past.X = 500.0;
+			Past.Y = 830.0;
+			Past.Face = 0.0;
+			const LandReplay::Pose Running = LandReplay::Drawn(M, B, Past);
+			Check(Near(Running.X, 500.0) && Near(Running.Y, 800.0), "edge: a block past the field's edge is drawn at it");
+			Past.Ended = LandReplay::End::Fled;
+			const LandReplay::Pose Ran = LandReplay::Drawn(M, B, Past);
+			Check(Near(Ran.X, 500.0) && Near(Ran.Y, 780.0), "edge: one that fled lies wholly inside it, half its 40 m depth in (" + std::to_string(Ran.Y) + ")");
+			Past.X = -4.0;
+			Past.Y = 400.0;
+			const LandReplay::Pose West = LandReplay::Drawn(M, B, Past);
+			Check(Near(West.X, 75.0) && Near(West.Y, 400.0), "edge: over a side edge, half its 150 m front in");
+		}
+
 		// Errors.
 		LandFeed::Recording Empty;
 		Empty.Ground.W = 100.0;
@@ -841,6 +858,236 @@ namespace
 			"buildings: a building on the field is kept as laid; none off it, none without a size");
 	}
 
+	/** The key's nations, read from each block's nation and the recording's adjectives. */
+	void Named(const std::string& NormandyPath)
+	{
+		Check(LandReplay::Listed({}).empty() && LandReplay::Listed({ "American" }) == "American" && LandReplay::Listed({ "American", "British" }) == "American and British"
+				&& LandReplay::Listed({ "American", "British", "Canadian" }) == "American, British and Canadian",
+			"nations: one by itself, two joined by and, three with a comma between the first two");
+		const std::string Text = ReadFile(NormandyPath);
+		LandFeed::Recording Rec;
+		std::string Why;
+		Check(LandFeed::ReadRecording(Text, Rec, Why) && Rec.Nations.empty(), "nations: an old recording has no nations' map, and still reads (" + Why + ")");
+		LandReplay::Map M;
+		Check(LandReplay::Build(Rec, M, Why) && LandReplay::Listed(M.Nations[0]) == "American" && LandReplay::Listed(M.Nations[1]) == "German",
+			"nations: an old recording's key names the two sides' own adjectives (" + LandReplay::Listed(M.Nations[0]) + "; " + LandReplay::Listed(M.Nations[1]) + ")");
+
+		// The header as live.ts writes it where a side has more nations than one.
+		const std::string Sides = "\"sides\":{";
+		const size_t At = Text.find(Sides);
+		LandFeed::Recording Joint;
+		const bool bJoint = At != std::string::npos
+			&& LandFeed::ReadRecording(Text.substr(0, At) + "\"nations\":{\"UK\":\"British\",\"CAN\":\"Canadian\",\"ITA\":\"Italian\",\"USA\":\"American\",\"GER\":\"German\"}," + Text.substr(At), Joint, Why);
+		Check(bJoint && Joint.Nations.size() == 5 && Joint.Nations[0].first == "UK" && Joint.Nations[0].second == "British", "nations: the header's nations read, code and adjective (" + Why + ")");
+		if (!bJoint)
+		{
+			return;
+		}
+		// (as his own fight: his side attacks; the defender's blocks not found until each is said to be)
+		Joint.bLive = true;
+		Joint.Me = 0;
+		auto Give = [](LandFeed::Recording& To, int Side, const std::string& Nat, size_t Nth) -> int
+		{
+			size_t K = 0;
+			for (LandFeed::Block& B : To.Blocks)
+			{
+				if (B.Side == Side && K++ == Nth)
+				{
+					B.Nat = Nat;
+					return B.Id;
+				}
+			}
+			return 0;
+		};
+		auto Know = [](LandFeed::Recording& To, int Id, size_t From)
+		{
+			for (size_t V = 0; V < To.Views.size(); ++V)
+			{
+				for (LandFeed::Unit& U : To.Views[V].Units)
+				{
+					if (U.Side == 1 && (Id < 0 || U.Id == Id))
+					{
+						U.bKnown = V >= From;
+					}
+				}
+			}
+		};
+		const size_t Never = Joint.Views.size();
+		auto Key = [&Why](const LandFeed::Recording& Of) -> std::string
+		{
+			LandReplay::Map N;
+			return LandReplay::Build(Of, N, Why) ? LandReplay::Listed(N.Nations[0]) + "; " + LandReplay::Listed(N.Nations[1]) : "no map: " + Why;
+		};
+		LandFeed::Recording Two = Joint;
+		Give(Two, 0, "UK", 0);
+		Check(Key(Two) == "American and British; German", "nations: his allies' bars are named with his own, his lead nation first though theirs came first (" + Key(Two) + ")");
+		LandFeed::Recording Three = Two;
+		Give(Three, 0, "CAN", 1);
+		Give(Three, 0, "UK", 2);
+		Check(Key(Three) == "American, British and Canadian; German", "nations: three, each named once however many blocks it has (" + Key(Three) + ")");
+		const int Italian = Give(Three, 1, "ITA", 1);
+		Know(Three, -1, 0);
+		Know(Three, Italian, Never);
+		Check(Italian > 0 && Key(Three) == "American, British and Canadian; German", "nations: an enemy nation he never found is not named (" + Key(Three) + ")");
+		LandFeed::Recording Last = Three;
+		Last.Views.back().bOver = true;
+		Know(Last, Italian, Never - 1);
+		Check(Key(Last) == "American, British and Canadian; German", "nations: nor for the battle's last view, which knows every block (" + Key(Last) + ")");
+		LandFeed::Recording Met = Three;
+		Know(Met, Italian, Never / 2);
+		Check(Key(Met) == "American, British and Canadian; German and Italian", "nations: and named once found, half way (" + Key(Met) + ")");
+		LandFeed::Recording Blind = Three;
+		Know(Blind, -1, Never);
+		Check(Key(Blind) == "American, British and Canadian; German", "nations: nobody found at all, the slate bars are the lead nation he knew he was fighting (" + Key(Blind) + ")");
+		LandFeed::Recording Defends = Met;
+		Defends.Me = 1;
+		Check(Key(Defends) == "German and Italian; American, British and Canadian", "nations: the brass bars are his side's when he defends too (" + Key(Defends) + ")");
+		LandFeed::Recording Unsaid = Two;
+		Unsaid.Nations.clear();
+		Check(Key(Unsaid) == "American and UK; German", "nations: a nation the recording gives no word for is named by its code, never left out (" + Key(Unsaid) + ")");
+		LandFeed::Recording Drill = Rec;
+		Drill.Sides[0].Nat = "RED";
+		Drill.Sides[0].Adj = "Your";
+		Drill.Sides[1].Nat = "BLU";
+		Drill.Sides[1].Adj = "Enemy";
+		for (LandFeed::Block& B : Drill.Blocks)
+		{
+			B.Nat = B.Side == 0 ? "RED" : "BLU";
+		}
+		Check(Key(Drill) == "Your army; Enemy army", "nations: the practice field's two armies are no nation's, and read as armies (" + Key(Drill) + ")");
+	}
+
+	/** Fieldworks (DUG IN) in his own fight: an outline till found, filled from then on. */
+	void Works()
+	{
+		LandFeed::Recording Rec;
+		Rec.bLive = true;
+		Rec.Me = 0;
+		LandFeed::Field& F = Rec.Ground;
+		F.W = 1000.0;
+		F.H = 1000.0;
+		F.Cell = 25.0;
+		F.Cols = 40;
+		F.Rows = 40;
+		F.Grounds = { "open", "works", "bunker", "woods" };
+		F.Ground.assign(1600, 0);
+		const double Att[4] = { 100.0, 50.0, 900.0, 250.0 }, Def[4] = { 100.0, 700.0, 900.0, 950.0 };
+		std::copy(Att, Att + 4, F.ZoneAtt);
+		std::copy(Def, Def + 4, F.ZoneDef);
+		auto Dig = [&](int C0, int C1, int R0, int R1, uint8_t G)
+		{
+			for (int R = R0; R <= R1; ++R)
+			{
+				for (int C = C0; C <= C1; ++C)
+				{
+					F.Ground[static_cast<size_t>(R * 40 + C)] = G;
+				}
+			}
+		};
+		// (each 150 by 50 m or so: his own; the enemy's he meets at 10 s; one nobody he found stood in, that his own
+		// block walks into at 20 s; one he never found out about, an unfound enemy in it; a bunker with nobody near; a wood)
+		Dig(8, 13, 4, 5, 1);
+		Dig(8, 13, 32, 33, 1);
+		Dig(18, 23, 20, 21, 1);
+		Dig(28, 33, 32, 33, 1);
+		Dig(1, 3, 28, 29, 2);
+		Dig(30, 35, 10, 14, 3);
+		auto Stand = [&](int Id, int Side)
+		{
+			LandFeed::Block B;
+			B.Id = Id;
+			B.Side = Side;
+			B.Kind = "inf";
+			B.W = 120.0;
+			B.D = 30.0;
+			Rec.Blocks.push_back(B);
+		};
+		Stand(1, 0);
+		Stand(2, 1);
+		Stand(3, 0);
+		Stand(4, 1);
+		for (int T = 0; T <= 30; ++T)
+		{
+			LandFeed::View V;
+			V.T = T;
+			auto Put = [&](int Id, int Side, double X, double Y, bool bKnown)
+			{
+				LandFeed::Unit U;
+				U.Id = Id;
+				U.Side = Side;
+				U.X = X;
+				U.Y = Y;
+				U.State = "steady";
+				U.bKnown = bKnown;
+				V.Units.push_back(U);
+			};
+			Put(1, 0, 275.0, 125.0, true);
+			Put(2, 1, 275.0, 825.0, T >= 10);
+			// (north from 200 m at 15 m a second: its front, 15 m ahead, comes to the work's edge at 500 m at 19 s)
+			Put(3, 0, 525.0, 200.0 + 15.0 * T, true);
+			Put(4, 1, 775.0, 825.0, false);
+			Rec.Views.push_back(V);
+		}
+		LandReplay::Map M;
+		std::string Why;
+		Check(LandReplay::Build(Rec, M, Why), "works: the map is laid (" + Why + ")");
+		auto At = [&](const LandReplay::Map& Of, double X, double Y) -> const LandReplay::Shape*
+		{
+			for (const LandReplay::Shape& S : Of.Shapes)
+			{
+				if (InShape(S, X, Y))
+				{
+					return &S;
+				}
+			}
+			return nullptr;
+		};
+		const LandReplay::Shape* Own = At(M, 275.0, 125.0);
+		const LandReplay::Shape* Met = At(M, 275.0, 825.0);
+		const LandReplay::Shape* Walked = At(M, 525.0, 525.0);
+		const LandReplay::Shape* Unmet = At(M, 775.0, 825.0);
+		const LandReplay::Shape* Bunker = At(M, 62.5, 720.0);
+		const LandReplay::Shape* Wood = At(M, 825.0, 312.0);
+		const bool bAll = Own && Met && Walked && Unmet && Bunker && Wood;
+		Check(bAll && M.bWorks && M.Shapes.size() == 6, "works: five fieldworks and a wood, each its own shape; DUG IN in the key");
+		if (!bAll)
+		{
+			return;
+		}
+		Check(Own->bFound && LandReplay::Filled(*Own, 0.0), "works: his own side's are filled from the first view");
+		Check(!LandReplay::Filled(*Met, 0.0) && !LandReplay::Filled(*Met, 9.9) && LandReplay::Filled(*Met, 10.0) && LandReplay::Filled(*Met, 30.0), "works: the enemy's an outline until the unit in them is found, and filled from then on");
+		Check(!LandReplay::Filled(*Walked, 18.0) && LandReplay::Filled(*Walked, 19.0) && LandReplay::Filled(*Walked, 30.0), "works: found when a block of his own comes into them (from " + std::to_string(Walked->FoundAt) + " s)");
+		Check(!Unmet->bFound && !LandReplay::Filled(*Unmet, 30.0) && !LandReplay::Filled(*Bunker, 30.0), "works: an outline to the end where he found nobody in them");
+		Check(LandReplay::Filled(*Wood, 0.0), "works: woods are filled from the first view, found or not");
+		// (the bands the screen fills say which shape each is of, so an outline's are left out)
+		size_t Lost = 0;
+		for (const LandReplay::Patch& P : LandReplay::BandsOf(M, 2.0))
+		{
+			const bool bOf = P.Of >= 0 && static_cast<size_t>(P.Of) < M.Shapes.size();
+			Lost += bOf && M.Shapes[static_cast<size_t>(P.Of)].Kind == P.Kind && InShape(M.Shapes[static_cast<size_t>(P.Of)], 0.5 * (P.X0 + P.X1), 0.5 * (P.Y0 + P.Y1)) ? 0 : 1;
+		}
+		Check(Lost == 0, "works: each band names the shape it fills (" + std::to_string(Lost) + " not)");
+		LandFeed::Recording Other = Rec;
+		Other.Me = 1;
+		LandReplay::Map N;
+		Check(LandReplay::Build(Other, N, Why) && LandReplay::Filled(*At(N, 775.0, 825.0), 0.0) && LandReplay::Filled(*At(N, 275.0, 825.0), 0.0) && !LandReplay::Filled(*At(N, 62.5, 720.0), 0.0),
+			"works: where he defends, the works in the defenders' ground are his own (the one outside it an outline)");
+		LandFeed::Recording Film = Rec;
+		Film.bLive = false;
+		Film.Me = -1;
+		LandReplay::Map Shown;
+		bool bFilm = LandReplay::Build(Film, Shown, Why);
+		for (const LandReplay::Shape& S : Shown.Shapes)
+		{
+			bFilm = bFilm && LandReplay::Filled(S, 0.0);
+		}
+		Check(bFilm, "works: a film hides nothing, so all its works are filled");
+		LandFeed::Recording Bare = Rec;
+		std::fill(Bare.Ground.Ground.begin(), Bare.Ground.Ground.end(), static_cast<uint8_t>(0));
+		LandReplay::Map None;
+		Check(LandReplay::Build(Bare, None, Why) && !None.bWorks, "works: none on the field, no DUG IN in the key");
+	}
+
 	void Fitting()
 	{
 		LandReplay::Fit F;
@@ -930,6 +1177,16 @@ namespace
 			const size_t If = Paint.find(std::string("if (M.") + Flag + ")"), Said = Paint.find(Word);
 			return If != std::string::npos && Said != std::string::npos && If < Said && Said - If < 160;
 		};
+		// (DUG IN: where the field has fieldworks, after the nations and before the ends)
+		Check(Guarded("bWorks", "TEXT(\"DUG IN\")") && Paint.find("Swatch(Swatched::Dug, DeskInk, TEXT(\"DUG IN\"))") != std::string::npos, "screen: DUG IN is in the key only where the field has fieldworks, by its own swatch");
+		const size_t BrassKey = Paint.find("Swatch(Swatched::Bar, Brass, Wide(LandReplay::Listed(M.Nations[0])).ToUpper());"), SlateKey = Paint.find("Swatch(Swatched::Bar, Slate, Wide(LandReplay::Listed(M.Nations[1])).ToUpper());");
+		const size_t DugKey = Paint.find("TEXT(\"DUG IN\")"), EndKey = Paint.find("TEXT(\"DESTROYED\")");
+		Check(BrassKey != std::string::npos && SlateKey != std::string::npos && BrassKey < SlateKey && SlateKey < DugKey && DugKey < EndKey, "screen: the key names the brass nations, the slate nations, DUG IN, then the ends");
+		Check(Paint.find("\"YOURS\"") == std::string::npos && Paint.find("\"THE ENEMY\"") == std::string::npos, "screen: never YOURS or THE ENEMY in the key");
+		Check(Paint.find("!LandReplay::Filled(M.Shapes[static_cast<size_t>(P.Of)], T)") != std::string::npos && Paint.find("Lines(Path(Inside), WorksLine, 1.25f, 25);") != std::string::npos,
+			"screen: fieldworks are filled only once found, their outline drawn from the first frame");
+		Check(Paint.find("for (const LandReplay::Building& B : M.Buildings)") != std::string::npos && Paint.find("for (const LandReplay::Building& B : M.Buildings)") < Paint.find("for (const LandReplay::Piece& P : M.Pieces)"),
+			"screen: the buildings are drawn, under the blocks");
 		Check(Guarded("bUnfound", "TEXT(\"NOT YET FOUND\")") && Guarded("bFled", "TEXT(\"FLED\")") && Guarded("bFellBack", "TEXT(\"FELL BACK\")")
 				&& Guarded("bDestroyed", "TEXT(\"DESTROYED\")") && Guarded("bGone", "TEXT(\"GONE\")"),
 			"screen: NOT YET FOUND, DESTROYED, FLED, FELL BACK and GONE are in the key only where the map has one");
@@ -937,11 +1194,14 @@ namespace
 		Check(Paint.find("Heading") == std::string::npos && Paint.find("End::Fled") != std::string::npos, "screen: no head at a trace's end (the bar is where it went); a head only on FLED's stroke out across the edge");
 		Check(Paint.find("bBrass ? 0.7f : 1.0f") != std::string::npos, "screen: the enemy's traces in the bars' own slate, at full");
 		Check(Paint.find("const int32 Low = bEnded ? 0 : 3;") != std::string::npos, "screen: a block whose part ended lies under every bar still in the fight, its cross too");
+		Check(Paint.find("LandReplay::Drawn(M, P, At)") != std::string::npos && Paint.find("if (At.bSeen && !bEnded)") != std::string::npos && Paint.find("EndedEdge, 1.0f, 30 + Low") != std::string::npos,
+			"screen: a block whose part ended is faded with a thin edge, no dark plate under it; one that fled just inside the edge it crossed, its stroke out past it");
 		Check(Paint.find("const FLinearColor Ink = Look == Press::Plain ? Cream : DeskInk;") != std::string::npos && Paint.find("Fill(X, Y, Wd, Ht, Brass, 31);") != std::string::npos,
 			"screen: AGAIN while the map plays keeps its brass edge and its words at full strength, only its fill off");
 		Check(Paint.find("NameW + 4.0") != std::string::npos && Paint.find("Fit.Y0 + MapH - 0.5") != std::string::npos, "screen: the town's plate fits its words; the scale's plate runs down to the frame");
 		Check(Paint.find("LandReplay::BandsOf(M,") != std::string::npos && Paint.find("LandReplay::Clip(Ring, true, M.W, M.H)") != std::string::npos, "screen: the ground filled from its shapes' bands, each shape's edge drawn smooth over them");
 		const std::string Scene = ReadFile(ScenePath);
+		Check(Scene.find("LandReplay::AddBuilding(") != std::string::npos && Scene.find("LandReplay::AddLine(") != std::string::npos, "scene: the ground's lines and buildings are added to the map");
 		for (const char* Word : { "\"open\"", "\"again\"", "\"close\"" })
 		{
 			Check(Between(Scene, "void ALandBattle::ReplayDo(", "\n}\n").find(Word) != std::string::npos, std::string("scene: ReplayDo takes ") + Word);
@@ -962,6 +1222,8 @@ int main(int Argc, char** Argv)
 	Shipped(Argv[1]);
 	Shipped(Argv[2]);
 	Live();
+	Named(Argv[1]);
+	Works();
 	Smooth();
 	Fitting();
 	Playing();

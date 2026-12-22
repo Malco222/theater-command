@@ -2459,18 +2459,25 @@ void SLandBattleScreen::PaintReplay(const FGeometry& Geometry, FSlateWindowEleme
 	const FLinearColor Woods = Over(FieldPaper, Leaf, 0.85f), Town = Over(FieldPaper, InkSoft, 0.45f);
 	// (wet ground pale, with fine level hatching, so that it never reads as the enemy's slate)
 	const FLinearColor Wet = FLinearColor(FColor::FromHex(TEXT("C9DADD"))), WetLine = FLinearColor(FColor::FromHex(TEXT("7FA1AA")));
-	// (fieldworks, DUG IN: barely tinted paper inside a dark keyline, dug square as the rules dig them, so a block's NOT
-	// YET FOUND outline still reads inside one)
-	const FLinearColor Works = Over(FieldPaper, InkSoft, 0.12f), WorksLine = DeskInk * FLinearColor(1.0f, 1.0f, 1.0f, 0.65f);
+	// (fieldworks, DUG IN: a dark outline dug square as the rules dig them, on plain paper until his side has found who is
+	// in one (LandReplay::Filled: the rules' fog never hides ground, so the outline stands from the first frame), and
+	// filled from then on, a light earth well short of the town's, so a block's NOT YET FOUND outline still reads in one)
+	const FLinearColor Works = Over(FieldPaper, InkSoft, 0.22f), WorksLine = DeskInk * FLinearColor(1.0f, 1.0f, 1.0f, 0.65f);
 	auto LookInk = [&](LandReplay::Look Kind)
 	{
 		return Kind == LandReplay::Look::Woods ? Woods : Kind == LandReplay::Look::Town ? Town : Kind == LandReplay::Look::Works ? Works : Wet;
 	};
 	Fill(Fit.X0, Fit.Y0, MapW, MapH, FieldPaper, 23);
+	// (the battle time the 20 seconds have reached: which fieldworks are found by now, and where the blocks stand)
+	const double T = S.Replay.BattleAt(M);
 	// (the ground's shapes filled a screen unit's band at a time, laid once for this size of map, then each shape's edge
 	// drawn over its bands' ends in its own colour, smooth)
 	for (const LandReplay::Patch& P : LandReplay::BandsOf(M, Fit.Scale > 0.0 ? 1.0 / Fit.Scale : 0.0))
 	{
+		if (P.Of >= 0 && !LandReplay::Filled(M.Shapes[static_cast<size_t>(P.Of)], T))
+		{
+			continue;
+		}
 		const FVector2D TopLeft = On(P.X0, P.Y1), BottomRight = On(P.X1, P.Y0);
 		Fill(TopLeft.X, TopLeft.Y, BottomRight.X - TopLeft.X, BottomRight.Y - TopLeft.Y, LookInk(P.Kind), 24);
 	}
@@ -2579,13 +2586,13 @@ void SLandBattleScreen::PaintReplay(const FGeometry& Geometry, FSlateWindowEleme
 	// faded to 45%, its trace with it, under every bar still in the fight: destroyed, a cross over it; fled off the
 	// field, a short stroke out across the map's edge where it ran, an open head beyond; fell back, faded only; gone from
 	// the views, a cross. A cross never strikes out a bar still in the fight that stands there later.
-	const double T = S.Replay.BattleAt(M);
 	auto InkOf = [&](const LandReplay::Piece& P)
 	{
 		const bool bBrass = M.Me >= 0 ? P.Side == M.Me : P.Side == 0;
 		return bBrass ? Brass : Slate;
 	};
 	constexpr float EndedFade = 0.45f;
+	const FLinearColor EndedEdge = DeskInk * FLinearColor(1.0f, 1.0f, 1.0f, 0.5f);
 	for (const LandReplay::Piece& P : M.Pieces)
 	{
 		const LandReplay::Pose At = LandReplay::PoseAt(P, T);
@@ -2608,10 +2615,8 @@ void SLandBattleScreen::PaintReplay(const FGeometry& Geometry, FSlateWindowEleme
 				Lines(Path(Inside), Ink * FLinearColor(1.0f, 1.0f, 1.0f, TraceA), 2.0f, 28);
 			}
 		}
-		// (a block that ran off the field is drawn at the edge it crossed)
-		LandReplay::Pose Shown = At;
-		Shown.X = FMath::Clamp(At.X, 0.0, M.W);
-		Shown.Y = FMath::Clamp(At.Y, 0.0, M.H);
+		// (a block that ran off the field is drawn at the edge it crossed; once it has fled, just inside it)
+		const LandReplay::Pose Shown = LandReplay::Drawn(M, P, At);
 		const std::vector<std::pair<double, double>> C = LandReplay::Corners(P, Shown);
 		const FVector2D Middle = On(Shown.X, Shown.Y);
 		FVector2D Left = (On(C[0].first, C[0].second) + On(C[3].first, C[3].second)) * 0.5, Right = (On(C[1].first, C[1].second) + On(C[2].first, C[2].second)) * 0.5;
@@ -2624,18 +2629,24 @@ void SLandBattleScreen::PaintReplay(const FGeometry& Geometry, FSlateWindowEleme
 			Right = Middle + Half;
 		}
 		const double Deep = FMath::Max(4.0, P.D * Fit.Scale);
-		if (At.bSeen)
+		const FVector2D Along = (Right - Left).GetSafeNormal(), Ahead(Along.Y, -Along.X);
+		const FVector2D A = Left + Ahead * (Deep * 0.5), B = Right + Ahead * (Deep * 0.5), D = Right - Ahead * (Deep * 0.5), E = Left - Ahead * (Deep * 0.5);
+		if (At.bSeen && !bEnded)
 		{
 			// (a thin dark keyline round the bar, so that two sides' bars and the woods under them stay apart)
-			const FVector2D Out = (Right - Left).GetSafeNormal();
-			Lines({ Left - Out, Right + Out }, DeskInk * FLinearColor(1.0f, 1.0f, 1.0f, bEnded ? 0.4f : 0.85f), static_cast<float>(Deep + 2.0), 29 + Low);
+			Lines({ Left - Along, Right + Along }, DeskInk * FLinearColor(1.0f, 1.0f, 1.0f, 0.85f), static_cast<float>(Deep + 2.0), 29 + Low);
 			Lines({ Left, Right }, Ink, static_cast<float>(Deep), 30 + Low);
+		}
+		else if (At.bSeen)
+		{
+			// (faded: its ink thin on the ground and a thin edge round it, never the keyline's dark plate under it, which
+			// would make it heavier than a bar still in the fight and lose whose it was)
+			Lines({ Left, Right }, Ink, static_cast<float>(Deep), 29 + Low);
+			Lines({ A, B, D, E, A }, EndedEdge, 1.0f, 30 + Low);
 		}
 		else
 		{
 			// (not yet found by his side: the outline of where it stood, its true ground unknown to him then)
-			const FVector2D Along = (Right - Left).GetSafeNormal(), Ahead(Along.Y, -Along.X);
-			const FVector2D A = Left + Ahead * (Deep * 0.5), B = Right + Ahead * (Deep * 0.5), D = Right - Ahead * (Deep * 0.5), E = Left - Ahead * (Deep * 0.5);
 			Lines({ A, B, D, E, A }, Ink, 1.5f, 30 + Low);
 		}
 		if (At.Ended == LandReplay::End::Destroyed || At.Ended == LandReplay::End::Gone)
@@ -2646,7 +2657,7 @@ void SLandBattleScreen::PaintReplay(const FGeometry& Geometry, FSlateWindowEleme
 		else if (At.Ended == LandReplay::End::Fled)
 		{
 			// (out across the nearest edge of the map: the one it ran off)
-			const double ToEdge[4] = { Shown.X, M.W - Shown.X, Shown.Y, M.H - Shown.Y };
+			const double ToEdge[4] = { At.X, M.W - At.X, At.Y, M.H - At.Y };
 			int32 Nearest = 0;
 			for (int32 K = 1; K < 4; ++K)
 			{
@@ -2668,9 +2679,9 @@ void SLandBattleScreen::PaintReplay(const FGeometry& Geometry, FSlateWindowEleme
 	const FSlateFontInfo FootFace = Typed(10.0f, true, 20);
 	Write(FString(TEXT("BATTLE TIME ")) + Wide(LandReplay::Clock(T - M.T0)) + TEXT(" OF ") + Wide(LandReplay::Clock(M.T1 - M.T0)), Left, FY + 12.0, FootFace, DeskInk, 31);
 	{
-		// The key, one vocabulary for this map: the brass bars' nations (his own side's first), the slate bars' nations,
-		// each end this map has (DESTROYED, FLED, FELL BACK, GONE), NOT YET FOUND last; a second row where one would run
-		// past the map's width.
+		// The key, one vocabulary for this map: the brass bars' nations (his own first), the slate bars' nations, never
+		// YOURS and THE ENEMY; DUG IN where the field has fieldworks; each end this map has (DESTROYED, FLED, FELL BACK,
+		// GONE); NOT YET FOUND last; a second row where one would run past the map's width.
 		enum class Swatched { Bar, Outline, Cross, Fled, Faded, Dug };
 		double KX = Left, KY = FY + 38.0;
 		auto Swatch = [&](Swatched Mark, const FLinearColor& Ink, const FString& Words)
@@ -2692,8 +2703,8 @@ void SLandBattleScreen::PaintReplay(const FGeometry& Geometry, FSlateWindowEleme
 				break;
 			case Swatched::Fled:
 				// (a faded bar, and the stroke out across an edge with its open head)
-				Fill(KX - 1.0, KY + 2.0, 14.0, 10.0, DeskInk * FLinearColor(1.0f, 1.0f, 1.0f, 0.4f), 31);
-				Fill(KX, KY + 3.0, 12.0, 8.0, Ink, 32);
+				Fill(KX, KY + 3.0, 12.0, 8.0, Ink, 31);
+				Lines({ FVector2D(KX, KY + 3.0), FVector2D(KX + 12.0, KY + 3.0), FVector2D(KX + 12.0, KY + 11.0), FVector2D(KX, KY + 11.0), FVector2D(KX, KY + 3.0) }, EndedEdge, 1.0f, 32);
 				Lines({ FVector2D(KX + 15.0, KY + 1.0), FVector2D(KX + 15.0, KY + 13.0) }, DeskInk, 1.0f, 31);
 				Lines({ FVector2D(KX + 11.0, KY + 7.0), FVector2D(KX + 24.0, KY + 7.0) }, DeskInk, 1.5f, 31);
 				Lines({ FVector2D(KX + 20.0, KY + 3.5), FVector2D(KX + 24.0, KY + 7.0), FVector2D(KX + 20.0, KY + 10.5) }, DeskInk, 1.5f, 31);
@@ -2703,17 +2714,23 @@ void SLandBattleScreen::PaintReplay(const FGeometry& Geometry, FSlateWindowEleme
 				Lines({ FVector2D(KX, KY + 2.0), FVector2D(KX + 18.0, KY + 2.0), FVector2D(KX + 18.0, KY + 12.0), FVector2D(KX, KY + 12.0), FVector2D(KX, KY + 2.0) }, WorksLine, 1.25f, 32);
 				break;
 			case Swatched::Faded:
+				Fill(KX, KY + 3.0, 18.0, 8.0, Ink, 31);
+				Lines({ FVector2D(KX, KY + 3.0), FVector2D(KX + 18.0, KY + 3.0), FVector2D(KX + 18.0, KY + 11.0), FVector2D(KX, KY + 11.0), FVector2D(KX, KY + 3.0) }, EndedEdge, 1.0f, 32);
+				break;
 			case Swatched::Bar:
-				Fill(KX - 1.0, KY + 2.0, 20.0, 10.0, DeskInk * FLinearColor(1.0f, 1.0f, 1.0f, Mark == Swatched::Faded ? 0.4f : 0.85f), 31);
+				Fill(KX - 1.0, KY + 2.0, 20.0, 10.0, DeskInk * FLinearColor(1.0f, 1.0f, 1.0f, 0.85f), 31);
 				Fill(KX, KY + 3.0, 18.0, 8.0, Ink, 32);
 				break;
 			}
 			Write(Words, KX + MarkW, KY, SmallCaps(), DeskInk, 31);
 			KX += MarkW + WideOf(Words, SmallCaps()) + 18.0;
 		};
-		const int32 BrassSide = M.Me >= 0 ? M.Me : 0;
-		Swatch(Swatched::Bar, Brass, Wide(M.Adj[BrassSide]).ToUpper());
-		Swatch(Swatched::Bar, Slate, Wide(M.Adj[1 - BrassSide]).ToUpper());
+		Swatch(Swatched::Bar, Brass, Wide(LandReplay::Listed(M.Nations[0])).ToUpper());
+		Swatch(Swatched::Bar, Slate, Wide(LandReplay::Listed(M.Nations[1])).ToUpper());
+		if (M.bWorks)
+		{
+			Swatch(Swatched::Dug, DeskInk, TEXT("DUG IN"));
+		}
 		// (each end only where this map has one: the rules' gone is a block that broke and ran off the field, its men with
 		// it, never one destroyed; withdrawn, one that fell back out of the fight)
 		const FLinearColor Faded = Slate * FLinearColor(1.0f, 1.0f, 1.0f, EndedFade);
