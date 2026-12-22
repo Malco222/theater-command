@@ -3,8 +3,9 @@ import pickle,json,sys,os,shutil,numpy as np
 from man import PROJECT
 from squad import GEAR,face,L,man
 OUT=sys.argv[1] if len(sys.argv)>1 else PROJECT+'/Content/Models/Soldiers/Cloth'
-KITS=['helmet','cap','roll','sack','spade','bottle','bag','bayonet']   # kit k is bit k of a man's mask; 255: always worn
-ISSUE=dict(own_helmet='helmet',bare='cap',cap=.22,one_of=[dict(share=.52,kits=['roll']),dict(share=.33,kits=['sack']),dict(share=.15,kits=[])],each=dict(spade=.62,bottle=.72,bag=.8,bayonet=.3))
+KITS=['helmet','cap','roll','sack','spade','bottle','bag','bayonet','weapon']   # kit k is bit k of a man's mask; 255: always worn; weapon: all that rides on his gun's bones (put away: a rider unarmed)
+ISSUE=dict(own_helmet='helmet',bare='cap',cap=.22,one_of=[dict(share=.52,kits=['roll']),dict(share=.33,kits=['sack']),dict(share=.15,kits=[])],each=dict(spade=.62,bottle=.72,bag=.8,bayonet=.3),load=['roll','sack'],
+  own_finishes={'plain':0,'summer dust':.12,'mud':.25})   # the helmets of his old file that this one stands for, and the dirt each adds; the others are drawn as they were, on his head
 NEWP={60:('piping','6B1A2B'),61:('star','9E1412')}
 KIT={n:KITS.index(k) for k,v in GEAR.items() for n in v}
 def rnd(a,k): return [int(x) if float(x).is_integer() else x for x in np.round(np.asarray(a,float).ravel(),k).tolist()]
@@ -14,6 +15,7 @@ def paint_of(e):
     if d.get('ids') is not None: tri=d['ids'][d['t'][e['T']]]; return L['paints'][tri[np.arange(len(tri)),e['B'].argmax(1)]][e['v']]
     p={'piping':60,'star':61}.get(d['paint'],None); return np.full(len(e['p2']),p if p is not None else man_names.index(d['paint']) if isinstance(d['paint'],str) else d['paint'])
 from man import NAMES as man_names
+GUN=[i for i,n in enumerate(man.names) if n in('weapon','bolt','bipod')]
 KINDS=dict(cloth=1,board=1,wool=1,canvas=1,skin=2,face=2)
 def rows(ps,k=None):
     """pieces joined: every list one entry a point"""
@@ -27,7 +29,7 @@ def rows(ps,k=None):
         elif e['d'].get('ids') is not None: tri=e['d']['ids'][e['d']['t'][e['T']]]; B=e['B']; v=e['v']; P=P+np.einsum('nk,nkj->nj',B,(fp-L['points'])[tri])[v]; N=N+np.einsum('nk,nkj->nj',B,(fn-L['facings'])[tri])[v]; N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-9; T=np.einsum('nk,nkj->nj',B,ft[tri])[v]
         if k is None and f==0: pass
         o['at'].append(P);o['facing'].append(N);o['uv'].append(e['uv']);o['part'].append(a[:,0]);o['part2'].append(p2);o['w2'].append(w);o['paint'].append(pt);o['kit'].append(np.full(n,KIT.get(e['name'],255)));o['kind'].append(kd);o['triangles'].append(e['t2'][:,[0,2,1]]+off);ti.append(T);mul.append(e.get('mul',np.zeros((n,4)))); off+=n
-    o={q:np.concatenate(v) for q,v in o.items()}; o['tint']=np.concatenate(ti); o['mul']=np.concatenate(mul); return o
+    o={q:np.concatenate(v) for q,v in o.items()}; o['kit']=np.where((o['kit']==255)&np.isin(o['part'],GUN),KITS.index('weapon'),o['kit']); o['tint']=np.concatenate(ti); o['mul']=np.concatenate(mul); return o
 R=dict(at=4,facing=3,uv=5,part=0,part2=0,w2=3,paint=0,kit=0,kind=0,triangles=0,tint=3,mul=3)
 def put(o,keys): return {k:rnd(o[k],R[k]) for k in keys}
 FACE=[face(k) for k in range(len(man.d['faces']))]
