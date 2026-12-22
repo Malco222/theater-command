@@ -1380,9 +1380,9 @@ namespace LandMen
 		D->Gaits.assign(Clips.size(), std::vector<Cloth::Gait>());
 		struct Family { const char* Base; std::vector<std::pair<const char*, int>> May; };
 		static const Family Families[] = {
-			{ "run", { { "run", 0 }, { "run_b", 0 }, { "run_c", 0 }, { "run_d", 0 }, { "sprint", 0 }, { "sprint_b", 0 }, { "sprint_c", 0 }, { "run_tired", 1 }, { "jog_loaded", 2 } } },
+			{ "run", { { "run", 0 }, { "run_b", 0 }, { "run_c", 0 }, { "run_d", 0 }, { "sprint", 0 }, { "sprint_b", 0 }, { "sprint_c", 0 }, { "walk", 0 }, { "run_tired", 1 }, { "jog_loaded", 2 } } },
 			{ "flee", { { "flee", 0 }, { "sprint", 0 }, { "sprint_b", 0 }, { "sprint_c", 0 }, { "run_b", 0 }, { "run_d", 0 }, { "run_tired", 1 } } },
-			{ "advance", { { "advance", 0 }, { "advance_b", 0 }, { "advance_c", 0 }, { "advance_d", 0 }, { "dash", 0 }, { "dash_b", 0 }, { "run_tired", 1 }, { "jog_loaded", 2 } } },
+			{ "advance", { { "advance", 0 }, { "advance_b", 0 }, { "advance_c", 0 }, { "advance_d", 0 }, { "dash", 0 }, { "dash_b", 0 }, { "creep", 0 }, { "walk", 0 }, { "run_tired", 1 }, { "jog_loaded", 2 } } },
 			{ "walk", { { "walk", 0 }, { "limp_l", 3 }, { "limp_r", 4 } } } };
 		for (const Family& Fa : Families)
 		{
@@ -3541,8 +3541,13 @@ namespace LandMen
 			return static_cast<float>(std::hypot(Xb - Xa, Yb - Ya) / (B - A) / Life);
 		}
 
-		/** Out of breath: he has run longer than his own wind lasts (20 to 60 seconds of life). */
-		static bool Winded(const Man& M) { return M.Breath > 20.f + 40.f * static_cast<float>(Unit01(M.Who ^ 0x31D7ull)); }
+		/** Out of breath and showing it: he has run longer than his own wind lasts (20 seconds of life at the least, two
+		 * minutes for half of them, and the fittest hardly tire in a battle). */
+		static bool Winded(const Man& M)
+		{
+			const float U = static_cast<float>(Unit01(M.Who ^ 0x31D7ull));
+			return M.Breath > 20.f + 130.f * U / std::max(0.15f, 1.15f - U);
+		}
 
 		/**
 		 * Which gait a dressed man falls into for a stance's clip at a speed (life's metres a second): of those that suit
@@ -3559,7 +3564,7 @@ namespace LandMen
 			float BestScore = -1e9f;
 			for (const Cloth::Gait& G : C.Gaits[static_cast<size_t>(Base)])
 			{
-				const bool bMay = G.Who == 0 || (G.Who == 1 && Winded(M)) || (G.Who == 2 && bLaden) || (G.Who == 3 && M.RiseN > 0 && bLeft) || (G.Who == 4 && M.RiseN > 0 && !bLeft);
+				const bool bMay = G.Who == 0 || (G.Who == 1 && M.bTiredGait) || (G.Who == 2 && bLaden) || (G.Who == 3 && M.RiseN > 0 && bLeft) || (G.Who == 4 && M.RiseN > 0 && !bLeft);
 				if (!bMay) continue;
 				const Clip& Cl = M.S->Clips[static_cast<size_t>(G.Clip)];
 				const float Off = V < Cl.PaceLo ? Cl.PaceLo / std::max(V, 0.1f) - 1.f : V > Cl.PaceHi ? V / std::max(Cl.PaceHi, 0.1f) - 1.f : 0.f;
@@ -3579,18 +3584,21 @@ namespace LandMen
 			const bool bGait = M.Cur.How == Segment::Gait && M.Cur.Clip >= 0 && M.Cur.Base >= 0;
 			if (bGait && M.Going > 2.2f) M.Breath += Dl * (M.Going > 4.2f ? 1.7f : 1.f);
 			else M.Breath = std::max(0.f, M.Breath - 0.5f * Dl);
+			// (his breath read with some give, so he does not change twice about the mark)
+			const bool bTired = Winded(M) || (M.bTiredGait && M.Breath > 8.f);
+			if (!bGait) M.bTiredGait = bTired;
 			if (!bGait || !M.Queue.empty() || M.Going < 0.3f) { M.OffPace = 0.f; return; }
 			if (M.bPrev) return;
 			const Clip& C = M.S->Clips[static_cast<size_t>(M.Cur.Clip)];
 			const float V = M.Going / M.Own.Size[0];
 			const bool bOut = C.PaceHi > C.PaceLo && (V < C.PaceLo * 0.96f || V > C.PaceHi * 1.04f);
-			M.OffPace = bOut ? M.OffPace + Dl : 0.f;
-			// (his breath read with some give, so he does not change twice about the mark)
-			const bool bTired = Winded(M) || (M.bTiredGait && M.Breath > 8.f);
+			// (and sooner where he is far off it: a walk does not stretch into a run)
+			const bool bFar = bOut && (V < C.PaceLo * 0.8f || V > C.PaceHi * 1.25f);
+			M.OffPace = bOut ? M.OffPace + (bFar ? 3.f : 1.f) * Dl : 0.f;
 			if (M.OffPace < 0.25f && bTired == M.bTiredGait) return;
 			M.bTiredGait = bTired;
-			M.OffPace = -0.75f; // (and not again at once, where no gait of his suits the speed)
 			const int To = GaitOf(M, M.Cur.Base, M.Going);
+			M.OffPace = To == M.Cur.Clip ? -0.75f : 0.f; // (not asked again at once, where no gait of his suits the speed)
 			if (To == M.Cur.Clip) return;
 			const Clip& B = M.S->Clips[static_cast<size_t>(To)];
 			Segment G = M.Cur;

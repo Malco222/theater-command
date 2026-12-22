@@ -13,6 +13,11 @@ embreex, xatlas, pyfqmr, meshoptimizer, bpy, Pillow; pictures need Playwright):
 5. `levels.py` the three smaller men; `weigh.py` binds them too. `lods.py` draws all four side by side.
 6. `export.py` writes `Content/Models/Soldiers/Cloth/soldier_SOV.json` and his six pictures, which
    `Tools/build_content.py` brings in as textures (T_Cloth_*).
+7. `weave.py` makes the threads all of them share (T_Cloth_Weave.png), once.
+
+In the game: the row `clothmen` (`-TheaterLandClothMen`). `Battle/LandMen` gives each man his build, kit, wear and gaits,
+`Battle/LandCloth` draws him, bent on the graphics chip (`Battle/LandClothChip.inl`, `M_LandCloth` and `M_LandClothFar`).
+`Tools/land_show/land_cloth_test.cpp` checks that the battle stays the same.
 
 `squad.py` and `pair.py` draw the before and after pictures. `gaits/` holds the gaits of 25 November made again for the
 file (`run_styles/gaits.py`).
