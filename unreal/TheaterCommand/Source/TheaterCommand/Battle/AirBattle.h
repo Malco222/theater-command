@@ -214,7 +214,7 @@ private:
 		/** It is the finer B-17 (Content/Models/B17Fine.json, the rule "b17Fine"): its close-up copy counts toward the
 		 * most a battle makes (B17FineNearMost). */
 		bool bFine = false;
-		/** It is one of the finer bombers and attack aircraft (He111Fine, StukaFine, SturmovikFine, BomberFine; the rule
+		/** It is one of the finer bombers and attack aircraft (He111Fine, StukaFine, SturmovikFine, BomberFine, LancasterFine; the rule
 		 * "flyPlanesFine"): its close-up copy counts toward the most a battle makes of them (PlanesFineNearMost). */
 		bool bPlanesFine = false;
 		bool bNear = false;
@@ -1194,13 +1194,13 @@ private:
 	bool bB17FineHeldSaid = false;
 	/** The Battle rules card's "Finer bombers and attack aircraft" (rule "flyPlanesFine", AIR-SCENE.md item 100), read once
 	 * as a battle begins into its state's PlanesFineOn and the flight core's AirShow::SetFinePlanes; off when any of the
-	 * four files is not in the build. */
+	 * five files is not in the build. */
 	void PlanesFineRead();
-	/** The most close-up shapes of the finer four a battle makes, together (-TheaterAirPlanesFineNear=N, 8 unless asked),
+	/** The most close-up shapes of the finer five a battle makes, together (-TheaterAirPlanesFineNear=N, 8 unless asked),
 	 * and whether this aircraft may go to its close-up shape now (asked through B17FineNearRoom). */
 	static int32 PlanesFineNearMost();
 	bool PlanesFineNearRoom(const FPlaneMade& Made);
-	/** Whether the log has said the most of the finer four's close-up shapes are made, this battle. */
+	/** Whether the log has said the most of the finer five's close-up shapes are made, this battle. */
 	bool bPlanesFineHeldSaid = false;
 	/** The Battle rules card's "Raids fly at the slower, real pace" (rule "airRealPace", AIR-SCENE.md item 84), read once as
 	 * a battle begins into its clock (AirDesk::Clock::SetRealPace): on, x1 runs what x1/2 ran. Never for a picture run
