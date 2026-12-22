@@ -30,6 +30,7 @@ import { storyConvoy, storyEdge, storySea } from './stories';
 import { bookSeaAction, loseStars, mendStars } from './stars';
 import { seaHead, seaIs, seaPlural, seaWhat, seaWhere } from './sea-words';
 import { fleetWhyOn } from './fleetwhy';
+import { berthCruise, berthsTold } from './berthsea';
 import { SHADOW, allShadows } from './shadow';
 import { noteFight } from './voyage';
 import { techMul, techNotes } from './research';
@@ -3473,6 +3474,8 @@ const offChartFor = (g: Game, nat: string, fleet: string, ships: Partial<Ships>,
 
 export function navalUpkeep(g: Game, nat: string): void {
   const n = g.nations[nat];
+  // (Release 2, ships in harbour, berthsea.ts: a raid that missed a fleet on its month at sea is told. Nothing with that switch off.)
+  berthsTold(g);
   // (Release 2, carrier wings by date: the month a navy's room a deck changes, its player is told. The wings follow in syncWings.)
   wingStep(g, nat);
   // (Release 2, the far chart: its fleets in passage steam on, and those due come in, as the month opens; and a fleet
@@ -3620,6 +3623,10 @@ export function navalUpkeep(g: Game, nat: string): void {
   }
   if (!stopDef(g).book) {
     for (const f of fleetsOf(g, nat)) {
+      // (Release 2, ships in harbour, berthsea.ts: a computer's fleet waiting at a forward base in a tense peace has its
+      // own chance of the month at sea, from what is on the map, in the place of its row's. Null with that switch off.)
+      const b = berthCruise(g, f);
+      if (b) { if (b.z >= 0) out.set(f.id, b.z); continue; }
       const z = f.cruise && peace(f.cruise[2]) ? zoneOf(g, f.cruise[0]) : -1;
       if (z >= 0 && dialDraw(g, 'cruise', nat, f.name, g.turn) < f.cruise![1]) out.set(f.id, z);
     }

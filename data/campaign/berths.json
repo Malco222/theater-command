@@ -1,0 +1,41 @@
+{
+  "_about": {
+    "what": "Ships in harbour (release 2, src/campaign/berths.ts; built switched off on 22 December 2026 for Brian to choose). One rule behind one switch (the flag 'berths', act 'berthsrule:on'), the grand campaign only, for every navy, every year and the player on either end. With the switch off nothing here is read and every war is what it was.",
+    "why": "The computer's Japan opening its war on Pearl Harbor sank half of everything in the harbour, and the same half every war: 3 or 4 battleships, every carrier there, 9 or 10 cruisers and 18 to 20 destroyers. The count of hits was near the record's, but they were shared out by head count, so cruisers and destroyers soaked up most of them, one hit sank a cruiser, and the cap of half of all ships bound every time. And the same raid always found the same ships, because the battleships never left harbour in peace.",
+    "harbour": "A raid on ships in harbour, with the switch on. The count of hits is carriers.json's, unchanged. They fall on the classes by 'aim' times how many lie there: crews go for the big ships. A class's hits are multiplied by the raid's luck ('luck': one draw for the whole raid, 'all', and one for each class, 'each', both spreads of a bell curve on a log scale, never under 'least' nor over 'most'; drawn from the war's seed, the month, the harbour and the groups that fly, so the same raid replayed is the same and the battle dice are not touched). A forecast is made at even luck. Then, for each class: room = 'most' x the ships there (no raid sinks more of a class), and sunk = room x (1 - exp(-(hits / ('takes' x room)) ^ 'pile')). 'pile' under 1 is the piling on: the first hits each find a fresh ship, the later ones fall on ships already sinking, so a small raid does more for each aircraft than a great one. carriers.json's 'harbour.most' (half of all ships) is not read: each class has its own limit. Damage control (ruling 240) eases each fleet's share afterwards, as before. A ship counted sunk is one lost for good or out of the war for a year or more; one mended in a few months is not counted (the rules keep no damaged ships).",
+    "fit": "Fitted to: Pearl Harbor, 7 December 1941 (about 270 bombers through of 353 aircraft; 8 battleships present: 2 lost for good, 2 sunk and raised over two years, 1 beached and back in ten months; 8 cruisers, none sunk; about 30 destroyers, 2 wrecked and 1 badly hit; no carriers in port) and Taranto, 11 November 1940 (21 Swordfish; 6 battleships: 1 never returned, 2 mended in about half a year). Checked against Rabaul, 5 November 1943 (about 100 aircraft: no ship sunk, 4 heavy cruisers out for months) and Kure, July 1945. The full figures, and how sure each is, are in the notes (pacific-japan/playable-1215/harbour/NOTES.md).",
+    "sea": "A fleet's month at sea in a tense peace, with the switch on, at the stops of the history dial that keep no book, for a computer's navy only (a player's country is never moved for him, whoever runs his navy). It reads a fleet of surface ships lying in harbour at its base, tied to no station, no raider, with no enemy of a war its country is in within its reach, while its country is at peace with a power it watches: one that leans to the other side (diplomacy's own track), is at war with somebody, has 'ships' or more battleships and carriers, and holds a harbour within 'near' seas of the fleet's base. Each month such a fleet puts to sea with chance 'chance': 'cv' for a fleet with carriers (exercises, and ferrying aircraft to the outposts), 'bb' for a battle fleet (gunnery exercises). The chance is multiplied by 'oil' where the country has under 'oilMonths' months of oil in hand (ships short of oil stay in), and by 'seen' where its side has found a fleet of the watched power at sea within 'near' seas of the base, or it reads that power's signals or keeps a watch; never over 'most'. Drawn from the war's seed. It goes to a sea within 'out' seas of its base's own, in its reach, with no shore the watched power holds: one with an outpost of its own country's (an airfield on an island or shore that is not its base) where it has carriers, as often as 'ferry'; else its own waters. It is a real change of place, as the far side's row 'cruise' always was (navy.ts, navalUpkeep): at sea it is not in the harbour for a raid, it can be found and struck at sea, and the next month it is back. Where this reads for a fleet, the row's own 'cruise' chance is not drawn for it.",
+    "says": "What the player reads. 'on' and 'off': the switch's note. 'gone...': after a raid on a harbour whose fleet was at sea, to the country that owns the fleet ('goneOwn') and to the raider ('goneFoe', which says only what its pilots saw). {why} is one of 'why'."
+  },
+  "harbour": {
+    "aim": { "bb": 10, "cv": 12, "ca": 0.6, "dd": 0.15, "ss": 0 },
+    "takes": { "bb": 5, "cv": 3, "ca": 4, "dd": 1.3, "ss": 1 },
+    "most": { "bb": 0.75, "cv": 0.9, "ca": 0.5, "dd": 0.4, "ss": 0 },
+    "pile": 0.7,
+    "luck": { "all": 0.4, "each": 0.25, "least": 0.4, "most": 2.5 }
+  },
+  "sea": {
+    "ships": 2,
+    "near": 2,
+    "out": 1,
+    "chance": { "cv": 0.5, "bb": 0.2 },
+    "oilMonths": 3,
+    "oil": 0.5,
+    "seen": 1.5,
+    "most": 0.85,
+    "ferry": 0.6
+  },
+  "says": {
+    "on": "Ships in harbour is on. A raid on a harbour goes for the battleships and carriers first and takes only a few cruisers and destroyers, and how well it goes differs from raid to raid. A computer's fleet waiting at a forward base in a tense peace spends some months at sea, carriers more often than battleships, so a raid may find the harbour half empty. Your own fleets are never moved for you.",
+    "off": "Ships in harbour is off: a raid on a harbour shares its hits among all the ships there by their numbers, and can sink up to half of them.",
+    "why": {
+      "ferry": "ferrying aircraft to {place}",
+      "drill": "on exercises {where}",
+      "plain": "{where}"
+    },
+    "goneOwn": "{Fleet} was at sea when {harbour} was raided, {why}. The raid did not find it.",
+    "goneFoeCv": "The raid on {harbour} found no carriers there. The {adj} carriers had put to sea.",
+    "goneFoeBb": "The raid on {harbour} found no battleships there. The {adj} battle fleet had put to sea.",
+    "goneFoe": "The raid on {harbour} did not find all it came for. Part of the {adj} fleet had put to sea."
+  }
+}
