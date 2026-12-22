@@ -104,6 +104,14 @@ public:
 
 	int32 RegionAtWorld(const FVector& World) const;
 
+	/**
+	 * (The looks' mend, 22 December 2026.) What the ground round a place is painted with, in words for the log: whether
+	 * the haze lies on it, which sheet it is on, and the mean of its paint, its shading and the month's snow within 60 map
+	 * units. The photographer says it of every picture, so that ground that looks flat and grey can be told apart: under
+	 * the haze, on the coarse sheet, or painted so.
+	 */
+	FString SayGround(const FVector& World) const;
+
 	void SetSelectedRegion(int32 RegionId);
 	int32 GetSelectedRegion() const { return SelectedRegion; }
 	void SetHoveredRegion(int32 RegionId);
