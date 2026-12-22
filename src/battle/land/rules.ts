@@ -934,3 +934,18 @@ export const sniperShare = (nat: string): number => { const S = LAND.snipers; re
 export const bearerShare = (nat: string): number => { void nat; return LAND.bearers.share._; };
 /** An army's share of each loss killed, the rest wounded (LAND.bearers.killed), with the bearers on: one share for every army, the '_' row (ODDS-11). */
 export const killedShare = (nat: string): number => { void nat; return LAND.bearers.killed._; };
+/**
+ * Sound ranging (release 2, a real rule, LandBattle.ranging, off; Brian, 28 November 2026: "every shot from a hidden enemy
+ * gun tightens ... [the] circle around it on the map"; the design director's ruling of 02:36Z that day). A gun or mortar
+ * battery found by its own fire from far back is located by that fire: the seconds of LAND.hide.locate run only while it
+ * fires (or once it stands out of cover), so one that falls silent under cover keeps what is left of its circle, and an
+ * enemy within its LAND.hide.sight still locates it at once. From the seconds of fire it still has to give away ('left'):
+ *   share: what a blow back at it strikes, from LAND.hide.locate.fire up evenly to the whole;
+ *   r: the circle it is known to stand in, metres, from LAND.hide.search.ahead down to LAND.hide.search.reach.
+ * The blow and the picture both read this one function, so what the player sees is what his fire is worth. Nobody is
+ * needed to range, snow does not touch it, and it has no figure of its own.
+ */
+export const rangedAt = (left: number): { share: number; r: number } => {
+  const { locate: L, search: S } = LAND.hide, k = Math.max(0, Math.min(1, left / L.secs));
+  return { share: 1 - (1 - L.fire) * k, r: S.reach + (S.ahead - S.reach) * k };
+};

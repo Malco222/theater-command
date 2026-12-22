@@ -15,7 +15,7 @@ import { STYLE, styleFor, type Style } from './styles';
 import { BEND, buildField, coverAt, diggable, FIELD, groundAt, GROUNDS, heightAt, slopeAt, streetsOf, builtShare, zonesOf, type Ground, type LandField, type LandPlace } from './field';
 import { crewFor } from './crews';
 import { calFor, CRATER, REACH, SHELLS_FROM } from './shells';
-import { LAND, MOTION, bearerShare, gunsOf, killedShare, reachOf, smokeMeans, type Kind, type Motion, type SmokeMeans } from './rules';
+import { LAND, MOTION, bearerShare, gunsOf, killedShare, rangedAt, reachOf, smokeMeans, type Kind, type Motion, type SmokeMeans } from './rules';
 import { ARMOUR, armourWeight, faceOfAspect, kitVehicleOf, vehicleOf, type ArmourFace } from './armour';
 import { turnToDate } from '../../core/ticket';
 import { patrolSize } from './rules';
@@ -197,6 +197,8 @@ export function joinEdge(side: Side, toward: number | undefined, own?: 'west' | 
 const mix = (n: number): number => { let h = n >>> 0; h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
 /** A die keyed by place (its seed, the block, the tick, the salt), from no stream: the sniper teams' own (salts 341-359). */
 const roll = (...ns: number[]): number => { let h = 0x9e3779b9; for (const n of ns) h = Math.imul(h ^ (Math.floor(n) >>> 0), 0x01000193) + 0x7f4a7c15; return mix(h); };
+/** How far off a ranged battery's circle may have its middle, of the circle's radius (LandBattle.ring): a look, the battery always well inside. */
+const RING_OFF = 0.8;
 /** How a block moves and is seen: its kind's, but a sniper team's as men on foot (release 2, LAND.snipers; never as towed guns). */
 const motionOf = (u: LandUnit): Motion => (u.team === 'snp' ? 'foot' : MOTION[u.kind]);
 
@@ -587,6 +589,13 @@ export class LandBattle implements BattleSim<LandUnit> {
   private seenBy = new Map<number, number>();
   /** (sight) What each side's observers see, by enemy block, likewise. */
   private watchedBy = new Map<number, number>();
+  /**
+   * Sound ranging (release 2, a real rule; rangedAt in rules.ts): a hidden gun or mortar battery that fires from far back
+   * is located by its own fire, each round tightening the circle it is known to stand in, and one that falls silent keeps
+   * what is left of it. Works only with hiding on. Off unless turned on (the bridge's { soundranging: true }): with it off
+   * every battle is as before to the last figure.
+   */
+  ranging = false;
   /**
    * Men in lorries (release 1.5, looks only; Brian, 23 November 14:10Z and 15:50Z, "soldiers in the back of a truck and
    * they then hop out"): each man aboard says his lorry and seat (MenOut.sv), and lorried men get down over the tailboard
@@ -2843,18 +2852,24 @@ export class LandBattle implements BattleSim<LandUnit> {
     delete u.lostAt;
     // Found by its own fire, it is not yet located: the fire back strikes softer for a while (LAND.hide.locate).
     if (how === 'fired') u.unloc = Math.round((this.t + LAND.hide.locate.secs) * 1000) / 1000;
+    if (how === 'fired' && this.ranging && this.farBack(u, by)) u.ranged = true;
     const mineFound = this.ticket[u.side].human, theirs = this.ticket[other(u.side)].human;
     if (theirs) u.found = true;
     const where = this.inWoods(u) ? 'the woods' : u.team === 'snp' ? this.sniperWhere(u) : 'the hedges';
     // A sniper team found by its fire (release 2): its flash or its crack gave it away; it springs no ambush.
-    const text = u.team === 'snp' && how === 'fired'
+    // (sound ranging: nor does a battery firing from far back, which is told what its fire costs it)
+    const text = u.ranged
+      ? mineFound ? `${this.named(u)} opens fire from ${where}. Each round it fires helps the enemy find it.` : theirs ? `Enemy ${u.team === 'mor' ? 'mortars' : 'guns'} hidden in ${where} open fire${by ? ` on your ${by.name}` : ''}. Each round they fire tightens the circle round them.` : ''
+      : u.team === 'snp' && how === 'fired'
       ? mineFound ? `${this.named(u)} has been spotted by its fire in ${where}.` : theirs ? `${by ? `Your ${by.name} has` : 'We have'} spotted an enemy sniper in ${where}.` : ''
       : mineFound
       ? how === 'fired' ? `${this.named(u)} springs its ambush from ${where}.` : how === 'seen' ? `${this.named(u)} has been seen in ${where}.` : how === 'heard' ? `${this.named(u)} has been heard moving in ${where}.` : how === 'out' ? `${this.named(u)} has left cover and can be seen.` : how === 'searched' ? `${this.named(u)} is flushed out of ${where} by fire.` : how === 'patrol' ? `An enemy patrol found ${this.named(u)} in ${where} in the night.` : `${this.named(u)} is struck in ${where}: the enemy knows it is there.`
       : theirs
         ? how === 'fired' && by ? `Enemy troops hidden in ${where} open fire on your ${by.name}.` : (how === 'seen' || how === 'heard') && by ? `Your ${by.name} has found enemy troops in ${where}.` : how === 'searched' && by ? `Your ${by.name} has flushed enemy troops out of ${where}.` : how === 'patrol' ? 'Our night patrol found a hidden post.' : how === 'out' ? 'Enemy troops come out of cover.' : `Enemy troops found in ${where}.`
         : '';
-    this.say({ what: 'land:found', unit: u.id, side: u.side, text, x: u.x, y: u.y, extra: { how, ...(by ? { by: by.id } : {}) } });
+    // (sound ranging: the news stands at the circle's middle, never at the battery's own place)
+    const at = this.ring(u) ?? u;
+    this.say({ what: 'land:found', unit: u.id, side: u.side, text, x: at.x, y: at.y, extra: { how, ...(by ? { by: by.id } : {}) } });
   }
 
   /**
@@ -2866,6 +2881,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     for (const u of this.units) {
       const sight = H.sight[motionOf(u)];
       if (u.unloc !== undefined && (this.t >= u.unloc || !live(u) || this.units.some((e) => e.side !== u.side && fighting(e) && this.gap(u, e) <= sight))) delete u.unloc;
+      if (u.ranged && u.unloc === undefined) this.located(u);
       if (!u.hid) continue;
       if (!live(u)) { delete u.hid; continue; }
       if (!this.inCover(u)) { this.reveal(u, 'out'); continue; }
@@ -2877,6 +2893,46 @@ export class LandBattle implements BattleSim<LandUnit> {
       const by = this.units.find((e) => e.side !== u.side && fighting(e) && this.gap(u, e) <= Math.max(sees(e), heard) && (this.gap(u, e) <= heard || !veiled(e)));
       if (by) this.reveal(u, this.gap(u, by) <= sees(by) && !veiled(by) ? 'seen' : 'heard', by);
     }
+  }
+
+  // ---- Sound ranging (release 2; Brian, 28 November 2026; LandBattle.ranging, rangedAt) ------------------------------
+
+  /** Whether a block that has just given itself away fires from far back: at 'by', or at the cover it was told to fire on. */
+  private farBack(u: LandUnit, by?: LandUnit): boolean {
+    if (u.kind !== 'art' || (u.team && u.team !== 'mor')) return false;
+    if (by) return !this.direct(u, by);
+    return u.team === 'mor' || (!!u.search && dist(u.x, u.y, u.search[0], u.search[1]) >= gunsOf(u).closeAt);
+  }
+
+  /** Each tick: a battery being ranged that lies silent under cover gives nothing away, so its time to be located waits with it. */
+  private soundRange(): void {
+    for (const u of this.units) {
+      if (!u.ranged || u.unloc === undefined || !live(u) || !this.inCover(u)) continue;
+      if (!fighting(u) || (u.engaged === undefined && !u.search)) u.unloc = Math.round((u.unloc + DT) * 1000) / 1000;
+    }
+  }
+
+  /** A ranged battery is located: by its own fire, or by an enemy come close enough to see it. The player is told either way. */
+  private located(u: LandUnit): void {
+    delete u.ranged;
+    if (!live(u)) return;
+    const where = this.inWoods(u) ? ' in the woods' : this.onHedge(u.x, u.y) ? ' in the hedges' : '';
+    const text = this.ticket[u.side].human ? `The enemy has located your ${u.name}${where}.`
+      : this.ticket[other(u.side)].human ? `The enemy ${u.team === 'mor' ? 'mortars' : 'guns'}${where} have been located.` : '';
+    this.say({ what: 'land:located', unit: u.id, side: u.side, text, x: u.x, y: u.y });
+  }
+
+  /**
+   * The circle a ranged battery is known to stand in, metres; null once it is located, or where it is not ranged. Its
+   * middle is set off from the battery by a number fixed by the battle's seed and the block (never the battle's dice), so
+   * the middle never gives the place away; the battery is always inside, and the offset shrinks with the circle. A look:
+   * no rule reads the middle, and an order at the circle is an order at the block.
+   */
+  ring(u: LandUnit): { x: number; y: number; r: number } | null {
+    if (!u.ranged || u.unloc === undefined || this.t >= u.unloc) return null;
+    const { r } = rangedAt(u.unloc - this.t), n = (salt: number): number => roll(this.ticket.seed, this.ticket.attempt ?? 0, u.id, salt);
+    const a = 2 * Math.PI * n(361), off = RING_OFF * r * Math.sqrt(n(362));
+    return { x: u.x + off * Math.cos(a), y: u.y + off * Math.sin(a), r };
   }
 
   // ---- Night patrol (release 2) -----------------------------------------------------------------------------------
@@ -3136,6 +3192,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     this.spread();
     if (before) this.cutOn(before, moved!);
     if (tanks) this.wireTanks(tanks);
+    if (this.hide && this.ranging) this.soundRange();
     if (this.hide) this.spotHidden();
     // Gone to ground (AI-5, with line of sight on): a block quiet in cover hides again.
     if (this.hide && this.sight) this.goToGround();
@@ -3804,7 +3861,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (u.team === 'mor' && this.hide && this.units.some((f) => f.side === u.side && f.sprung !== undefined && this.t - f.sprung < SP.secs && f.engaged === t.id)) p *= SP.mortar;
     // Found by its fire but not yet located: the fire back at it is half aimed (LAND.hide.locate).
     const vague = t.unloc !== undefined && this.t < t.unloc;
-    if (vague) p *= LAND.hide.locate.fire;
+    // (sound ranging: the share rises as its own fire gives it away, rangedAt)
+    if (vague) p *= t.ranged ? rangedAt(t.unloc! - this.t).share : LAND.hide.locate.fire;
     // Smoke on call (release 2, ruling 242 S1-A): a direct blow across a screen standing between the shooter's middle and
     // the target's is fired at a place, not a seen target, as the vague share is, and as fire on cover at a block still
     // hidden is (blind: LAND.hide.search.blow, in step): never both. Fire from far back is not touched (direct). Strength
