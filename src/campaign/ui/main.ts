@@ -105,7 +105,7 @@ import { LANE_NO_STAFF, LANE_UNCOUNTED, laneCarries } from '../navy';
 import { bombard, fleetDoing, squadronName, type FleetCard, type ShipCard } from '../fleets';
 import { phaseFor, theatrePhases } from '../ai';
 import { SIDE_NAME, shareWords } from '../domination';
-import { GOALS, GOAL_KEYS, goalChecks, goalEndsIn, goalState, goalWhen, judgeGoals, openGoals, weeksLasted } from '../goals';
+import { GOALS, GOAL_KEYS, GOAL_NAME, goalChecks, goalEndsIn, goalOf, goalState, goalWhen, judgeGoals, openGoals, weeksLasted } from '../goals';
 import { RIVALS, fronts, isOpen, startOpen, type Front } from '../staff';
 import { ashoreSays } from '../ashore';
 import { LIB, liberate } from '../liberation';
@@ -3269,13 +3269,13 @@ function followAlert(kind: string): void {
 /** The player's short and long campaign, with what each one asks for ticked off as it is done. */
 function goalsBlock(): string {
   const me = g.human;
-  if (!me || !GOALS[me]) return '';
+  if (!me) return '';
   const rows = GOAL_KEYS.map((key) => {
-    const goal = GOALS[me]![key];
+    const goal = goalOf(g, me, key);
     const st = goalState(g, key);
     if (!goal || st === 'out') return '';
     const when = goalWhen(goal, date, goalEndsIn(g, me, goal), goal.war && g.nations[goal.war.with] ? theName(goal.war.with) : '');
-    return `<div class="goal ${st}"><span class="gk">${key === 'short' ? 'Short campaign' : 'Long campaign'} · ${when}</span><b>${esc(goal.title)}${st === 'won' ? ' <span class="tag good">Won</span>' : st === 'lost' ? ' <span class="tag bad">Lost</span>' : ''}</b><small>${esc(goal.text)}</small><span class="gchecks">${goalChecks(g, me, goal).map((c) => `<span class="${c.done ? 'done' : ''}">${c.done ? '✓' : '○'} ${esc(c.label)}</span>`).join('')}</span></div>`;
+    return `<div class="goal ${st}"><span class="gk">${GOAL_NAME[key][0].toUpperCase()}${GOAL_NAME[key].slice(1)} · ${when}</span><b>${esc(goal.title)}${st === 'won' ? ' <span class="tag good">Won</span>' : st === 'lost' ? ' <span class="tag bad">Lost</span>' : ''}</b><small>${esc(goal.text)}</small><span class="gchecks">${goalChecks(g, me, goal).map((c) => `<span class="${c.done ? 'done' : ''}">${c.done ? '✓' : '○'} ${esc(c.label)}</span>`).join('')}</span></div>`;
   }).join('');
   return rows ? `<h3>Campaign goals</h3>${rows}` : '';
 }
@@ -7489,7 +7489,7 @@ function startCard(): string {
   // year picked begins before the month history brought it into the war.
   const seat = pick.nat ? GRAND.nations.find((n) => n.id === pick.nat) : undefined;
   const under = seat?.under && (seat.peaceUntil === undefined || pick.year.turn < seat.peaceUntil) ? seat.under : '';
-  const goals = pick.nat && pick.year.turn === 1 ? GOAL_KEYS.map((key) => { const goal = GOALS[pick.nat]?.[key]; return goal ? `<span class="sgoal"><i>${key === 'short' ? 'Short campaign' : 'Long campaign'}</i>${esc(goal.text)}</span>` : ''; }).join('') : '';
+  const goals = pick.nat && pick.year.turn === 1 ? GOAL_KEYS.map((key) => { const goal = GOALS[pick.nat]?.[key]; return goal ? `<span class="sgoal"><i>${GOAL_NAME[key][0].toUpperCase()}${GOAL_NAME[key].slice(1)}</i>${esc(goal.text)}</span>` : ''; }).join('') : '';
   return `${startHead('Theater Command')}
     <div class="body"><p class="lead">Pick a country and a year, then <b>make your own history</b>. From the day you take over nobody follows the history books: you decide where your armies, fleets and air fleets go, and so does the staff of every other nation.</p>
     ${resume ? `<div class="sides">${resume}</div>` : staleSave(readSave() ?? '') ? '<div class="note">The campaign saved in this browser was played on an earlier, smaller map and cannot be continued in this version. Starting a new game replaces it.</div>' : ''}
@@ -7514,7 +7514,7 @@ function startCard(): string {
 }
 
 function scenarioCard(): string {
-  const aims = (id: string | null, from: number): string => (id && from === 1 ? GOAL_KEYS.map((key) => { const goal = GOALS[id]?.[key]; return goal ? `<span class="sgoal"><i>${key === 'short' ? 'Short campaign' : 'Long campaign'}</i>${esc(goal.text)}</span>` : ''; }).join('') : '');
+  const aims = (id: string | null, from: number): string => (id && from === 1 ? GOAL_KEYS.map((key) => { const goal = GOALS[id]?.[key]; return goal ? `<span class="sgoal"><i>${GOAL_NAME[key][0].toUpperCase()}${GOAL_NAME[key].slice(1)}</i>${esc(goal.text)}</span>` : ''; }).join('') : '');
   const side = (id: string | null, name: string, blurb: string, wide = false, from = 1, view = '') => `<button class="sidebtn${wide ? ' wide' : ''}" data-act="start" data-nat="${id ?? ''}" data-from="${from}" data-view="${view}">${id ? `<b>${flagIcon(id, g.nations[id].color, 26)} ${name}</b>` : `<b>${name}</b>`}<span>${blurb}</span>${aims(id, from)}</button>`;
   return `${startHead('Historical scenarios')}
     <div class="body"><p class="lead"><button class="btn small" data-act="menu" data-menu="grand">◂ Back to the grand campaign</button></p>

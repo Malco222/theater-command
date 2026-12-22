@@ -25,7 +25,8 @@ describe("Japan's goals as ruling 196 wrote them", () => {
     expect(GOALS.JAP.long).toMatchObject({ title: 'The ring holds', hold: ['Tokyo', 'Okinawa', 'Saipan', 'Palembang'], until: DEC_45 });
     const g = seat('JAP');
     for (const key of GOAL_KEYS) {
-      const goal = GOALS.JAP[key]!;
+      const goal = GOALS.JAP[key];
+      if (!goal) { expect(key).toBe('bold'); continue; } // (the bold campaign is the smaller countries' third goal)
       for (const name of goal.hold ?? []) expect(g.byName[name], name).toBeDefined();
       expect(goalState(g, key)).toBe('open');
     }
