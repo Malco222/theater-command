@@ -21,7 +21,7 @@ import type { Game, Ships } from './types';
 
 interface Rules {
   harbour: { aim: Ships; takes: Ships; most: Ships; pile: number; luck: { all: number; each: number; least: number; most: number } };
-  sea: { ships: number; near: number; out: number; chance: { cv: number; bb: number }; oilMonths: number; oil: number; seen: number; most: number; ferry: number };
+  sea: { ships: number; near: number; out: number; post: number; chance: { cv: number; bb: number }; oilMonths: number; oil: number; seen: number; most: number; ferry: number };
   says: { on: string; off: string; why: { ferry: string; drill: string; plain: string }; goneOwn: string; goneFoeCv: string; goneFoeBb: string; goneFoe: string };
 }
 export const BERTHS = data as unknown as Rules;

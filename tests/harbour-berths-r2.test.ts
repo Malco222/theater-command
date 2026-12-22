@@ -263,11 +263,14 @@ describe('a fleet\'s month at sea in a tense peace', () => {
     expect(berthChance(g, decks)).toMatchObject({ chance: BERTHS.sea.chance.cv, oil: false, seen: false });
     expect(berthChance(g, battle)).toMatchObject({ chance: BERTHS.sea.chance.bb, oil: false, seen: false });
     let cv = 0, bb = 0, both = 0;
-    const seas = new Set<number>();
+    const seas = new Set<number>(), posts = new Set<string>();
     for (let t = 1; t <= 400; t++) {
       g.turn = t;
       const a = berthCruise(g, decks)!, b = berthCruise(g, battle)!;
-      if (a.z >= 0) { cv++; seas.add(a.z); expect(g.flags[`berths:out:${decks.id}`]).toBe(t); } else expect(g.flags[`berths:out:${decks.id}`]).toBeUndefined();
+      if (a.z >= 0) { cv++; seas.add(a.z); expect(g.flags[`berths:out:${decks.id}`]).toBe(t); const to = g.flags[`berths:why:${decks.id}`]; if (to >= 0) posts.add(g.regions[to].name); }
+      else expect(g.flags[`berths:out:${decks.id}`]).toBeUndefined();
+      // (a battle fleet ferries nothing)
+      if (b.z >= 0) expect(g.flags[`berths:why:${battle.id}`]).toBe(-1);
       if (b.z >= 0) bb++;
       if (a.z >= 0 && b.z >= 0) both++;
     }
@@ -276,7 +279,11 @@ describe('a fleet\'s month at sea in a tense peace', () => {
     expect(both).toBeGreaterThan(0);
     // off no shore of Japan's, and never far: its own waters and the seas next to them
     for (const z of seas) expect(g.seas[z].coast.some((id) => g.regions[id].ctrl === 'JAP')).toBe(false);
-    expect(seas.size).toBeGreaterThanOrEqual(1);
+    expect(seas.size).toBeGreaterThanOrEqual(2);
+    // the carriers ferry aircraft to America's own island outposts, some months
+    expect(posts.size).toBeGreaterThanOrEqual(1);
+    expect([...posts]).toContain('Midway');
+    for (const name of posts) { const r = g.byName[name]; expect(r.ctrl).toBe('USA'); expect(r.nb.length === 0 || r.overseas).toBe(true); expect(name).not.toBe('Pearl Harbor'); }
   });
 
   it('does not read a fleet far from any such power, a navy with nothing to watch, a player\'s country, or a fleet without battleships or carriers', () => {
@@ -288,8 +295,9 @@ describe('a fleet\'s month at sea in a tense peace', () => {
     expect(berthWatched(g, decks)).toEqual([]);
     expect(berthCruise(g, decks)).toBeNull();
     const f = forward(); setBerths(f.g, true);
-    // Japan watches nobody here: America has taken no ground.
-    for (const x of f.g.fleets.filter((y) => y.nat === 'JAP')) expect(berthWatched(f.g, x).map((n) => n.id)).not.toContain('USA');
+    // Japan watches nobody here: America has taken no ground. And a navy whose staff has a war of its own still to
+    // open is preparing, not waiting: none of Japan's fleets is read while its strike south is unopened.
+    for (const x of f.g.fleets.filter((y) => y.nat === 'JAP')) { expect(berthWatched(f.g, x).map((n) => n.id)).not.toContain('USA'); expect(berthChance(f.g, x)).toBeNull(); }
     const boats = f.g.fleets.find((x) => x.nat === 'USA' && x.ships.bb + x.ships.cv === 0 && x.ships.ss > 0);
     if (boats) expect(berthChance(f.g, boats)).toBeNull();
     f.g.human = 'USA';

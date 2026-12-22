@@ -14,6 +14,7 @@ import { hasAirfield } from './air';
 import { oilMonths } from './resources';
 import { alertNation } from './traits';
 import { keepsWatch } from './watch';
+import { ops } from './staff';
 import { seaWhere } from './sea-words';
 
 const LEAN: Record<Align, number> = { allies: 1, allies_cobelligerent: 1, leaning_allies: 1, independent: 0, leaning_axis: -1, axis_cobelligerent: -1, axis: -1 };
@@ -62,6 +63,8 @@ export function berthChance(g: Game, f: Fleet): { chance: number; watched: Natio
   if (atSea(f) && f.cruised === undefined) return null;
   // (With an enemy of a war its country is in within its reach, it is its admiral's.)
   if (N.atWar.length && foeInReach(g, f, g.regions[f.base])) return null;
+  // (A navy whose own staff still has a war of its own to open is not waiting: it is preparing, and its fleets are its plan's.)
+  if (ops(f.nat).some((o) => o.declare?.some((x) => !!g.nations[x]?.alive && !atWar(g, f.nat, x)))) return null;
   const watched = berthWatched(g, f);
   if (!watched.length) return null;
   const near = seasNear(g, g.regions[f.base], S.near);
@@ -87,12 +90,13 @@ export function berthCruise(g: Game, f: Fleet): { z: number } | null {
   const S = BERTHS.sea, base = g.regions[f.base], reach = new Set(fleetReach(g, f));
   const foes = new Set(c.watched.map((W) => W.id));
   // Its own waters and the seas next to them, in its reach, off no shore the watched power holds.
-  const seas = [...seasNear(g, base, S.out).keys()].filter((z) => (z === f.home || reach.has(z)) && !g.seas[z].coast.some((id) => foes.has(g.regions[id].ctrl))).sort((a, b) => a - b);
-  // The outposts: its own country's airfields on those seas that are not its base.
+  const free = (hops: number): number[] => [...seasNear(g, base, hops).keys()].filter((z) => (z === f.home || reach.has(z)) && !g.seas[z].coast.some((id) => foes.has(g.regions[id].ctrl))).sort((a, b) => a - b);
+  const seas = free(S.out);
+  // The outposts: its own country's airfields on those seas, on an island or overseas, that are not its base.
   const posts: { r: Region; z: number }[] = [];
-  if (f.ships.cv > 0) for (const z of seas) for (const id of g.seas[z].coast) {
+  if (f.ships.cv > 0) for (const z of free(S.post)) for (const id of g.seas[z].coast) {
     const r = g.regions[id];
-    if (id !== f.base && r.ctrl === f.nat && hasAirfield(g, id) && !base.nb.includes(id) && !posts.some((p) => p.r.id === id)) posts.push({ r, z });
+    if (id !== f.base && r.ctrl === f.nat && (r.nb.length === 0 || r.overseas) && hasAirfield(g, id) && !base.nb.includes(id) && !posts.some((p) => p.r.id === id)) posts.push({ r, z });
   }
   let z = seas.includes(f.home) ? f.home : seas[0] ?? f.home, why = -1;
   if (posts.length && draw(g, 'ferry', f.id, g.turn) < S.ferry) {
