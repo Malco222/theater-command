@@ -14,19 +14,22 @@
 //   3. where the siege's own clock has carried it over: the LAST MONTH frame, "Germany gives in as October opens
 //      unless the siege of Berlin is broken.";
 //   4. a besieged capital's lead adds "It is your capital: the country will not long outlast it." (monthcard.ts).
+// Under the yield form (yield.ts) a fifth: the month its field army is beaten with no relief in reach, "the
+// Netherlands yields next month".
 // Nothing is written and no dice are thrown.
 import { clamp } from '../core/math';
 import { turnToDate } from '../core/ticket';
 import { armyCard } from './armies';
 import { specOf } from './economy';
-import { COLLAPSE, allied, armySize, atWar, capitalLost, exhausted, fights, gunsRule, homeLost, railReachFor, theName, victorOf } from './game';
+import { COLLAPSE, allied, armySize, atWar, capitalLost, exhausted, fights, gunsRule, homeLost, homeTaken, railReachFor, termsOf, theName, victorOf } from './game';
 import { armyOf } from './joint';
 import { sightOf } from './intel';
 import { standsFreed } from './liberation';
 import { farGround, planMarch, type GroundOf } from './marches';
-import { willLost } from './resources';
+import { RES, willLost } from './resources';
 import { SIEGE, besieged, besiegerOf, investedOn, ringClosed, siegeRules, siegeView, whyNotStorm } from './siege';
 import { townName } from './towns';
+import { yieldBand } from './yield';
 import { current, reach, type Reach } from './turn';
 import type { Corps, Game, Region } from './types';
 
@@ -268,6 +271,15 @@ export function fallWarning(g: Game, viewer: string | null = g.human, told = fal
     return make('last', head, `${parts}. A government shut in its capital loses its hold on the country month by month, and the siege has now lasted too long. Your campaign ends with it.`, 'Break the siege this month, or win back home ground.', `Break the siege of ${city} this month.`, {
       frame: { head: `${city} is shut in`, sub, sentence: `${head}. Your campaign ends with it.`, figures: [{ n: '1', label: 'month left' }, { n: String(r.lost), label: `of ${r.of} home provinces lost` }], month },
     });
+  }
+
+  // The yield form (yield.ts, behind its switch): the cause was met as his month opened. His field army is beaten and no
+  // ally's relief can reach the country; if that still holds as next month opens, it yields. A band that month.
+  if (yieldBand(g, r.nat)) {
+    const to = victorOf(g, r.nat);
+    const whom = to && g.nations[to] ? ` to ${theName(g.nations[to])}` : '';
+    const note = 'Put a corps of yours in supply into the field, or bring an ally within reach of the enemy on your ground.';
+    return make('fall', `${name} yields next month`, `${parts}. The field army is beaten, and no ally can come to ${mid} in time: if that still holds as next month opens, ${mid} yields${whom} and your campaign ends.`, note, note);
   }
 
   // 1. It can give in next month.
@@ -539,7 +551,7 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
     else {
       const v = siegeView(g, r.id);
       const left = v?.left ?? 0;
-      s1 = `${who} ${many ? 'are' : 'is'} round ${town}, ${v?.bySea ? 'which ships still feed' : left > 0 ? `which has stores for ${monthsWord(left)}` : 'whose stores are gone'}.`;
+      s1 = `${who} ${many ? 'are' : 'is'} round ${town}, ${v?.bySea ? 'which ships still feed' : v?.byBook ? 'which is fed across the lake' : left > 0 ? `which has stores for ${monthsWord(left)}` : 'whose stores are gone'}.`;
     }
     const named = reachIds.map((id) => (id === cap ? `${g.regions[id].name}, your capital` : g.regions[id].name));
     const s2 = !named.length ? '' : named.length === 1 ? `Next month ${many ? 'they' : 'it'} can reach ${named[0]}.`
@@ -608,4 +620,48 @@ export function gunsAlone(g: Game, nat: string | null = g.human): GunsAlone[] {
       : `Only ${what} are left round ${town}. No infantry or tanks of yours can reach them this month: the siege will be raised.` });
   }
   return out;
+}
+
+// ---- How near a country is to asking for terms (ruling 196(h); the UI director's sheet 25, box 5) -----------------
+
+/** One condition of a country's terms as a card says it: met or not, and no figure. */
+export interface TermsRow { text: string; met: boolean }
+export interface TermsCard { label: string; rows: TermsRow[]; then: string | null }
+
+/**
+ * The two conditions on which a country with a row of terms asks for them (game.ts termsOf), as both interfaces say
+ * them under the bar that shows how much fight it has left: a label, a line for each condition, and what follows.
+ * A condition is met or not yet: no share of the home ground and no count of privation is printed, so the lines
+ * give away nothing the bar does not. To another country's player, the month both hold: "Japan asks for terms as
+ * next month opens." Its own player is spared the rule and reads them as the measure of his war: the label says
+ * what the country would do led by the computer, and the last line that he decides when he is beaten. Null for a
+ * country with no row, and for one at peace or fallen.
+ */
+export function termsCard(g: Game, nat: string, reader: string | null = g.human): TermsCard | null {
+  const n = g.nations[nat], t = n?.alive && n.atWar.length ? termsOf(g, nat) : null;
+  if (!t) return null;
+  const own = reader === nat;
+  return {
+    label: own ? `Led by the computer, ${theName(n)} would ask for terms when both hold` : 'It asks for terms when both hold',
+    rows: [
+      { text: `The war has reached ${own ? 'your' : 'its'} home ground`, met: t.ground },
+      { text: `${own ? 'Your' : 'Its'} people can bear no more`, met: t.privation },
+    ],
+    then: own ? 'You decide when you are beaten.' : t.ground && t.privation ? `${theName(n, true)} asks for terms as next month opens.` : null,
+  };
+}
+
+/**
+ * The landing card's row for a place whose holding would bring the war to a country's home ground (ruling 196, the
+ * planner's third line; sheet 25, box 5, point 7): a row of ONCE IT IS YOURS under the key "Holding it", shown only
+ * where holding the place would make the first condition hold (Okinawa; not Iwo Jima alone, and Iwo Jima once
+ * Karafuto is held). Its bracket says what is still wanted, or that nothing is. Null anywhere else, once the
+ * condition holds already, and against a player's own country, which asks for no terms.
+ */
+export function warHome(g: Game, by: string, r: Region): { nat: string; key: string; text: string; note: string } | null {
+  const nat = r.owner, n = g.nations[nat];
+  if (!RES.will.terms?.[nat] || !n?.alive || nat === g.human || r.overseas || !atWar(g, by, nat) || atWar(g, nat, r.ctrl)) return null;
+  const t = termsOf(g, nat);
+  if (!t || t.ground || homeTaken(g, nat, r) < t.share - 1e-9) return null;
+  return { nat, key: 'Holding it', text: `brings the war to ${theName(n)}'s home ground`, note: `${theName(n, true)} asks for terms ${t.privation ? 'as the next month opens' : 'when its people can bear no more'}` };
 }

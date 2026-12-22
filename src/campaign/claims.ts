@@ -11,11 +11,13 @@
 // list. The dial leashes the computer-run world and never the player: no claim is pressed for him.
 
 import { DIPLOMACY, holds, majorsOf, signPeace } from './diplomacy';
-import { allied, atWar, bloc, collapseScore, declareWar, headline, joinedSide, theName, warning } from './game';
+import { allied, atWar, bloc, collapseScore, declareWar, headline, joinedSide, keptStoresHolder, theName, warning } from './game';
 import { HISTORY, dialDraw, dialRules, stopDef, stopOf, FREE, type Ambition, type Mark } from './history';
 import { deterred } from './league';
-import { fronts, launch } from './staff';
+import { fronts, launch, ops } from './staff';
 import type { Game, Region } from './types';
+import { feedClaims, lapseFeedClaims } from './bargains';
+import { keepsWatch, watchOdds } from './watch';
 
 const listOf = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 const cap = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s);
@@ -25,16 +27,47 @@ const cap = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s);
 /** One condition of a mark: as in diplomacy.json, with 'a|b' for either. */
 const markHolds = (g: Game, c: string): boolean => c.split('|').some((x) => holds(g, x));
 
-/** Closes the book in a theatre and in every theatre that depends on it. Returns the names of those closed. */
+/** True while a theatre whose book 'stays' (b530) may still outlast the closing of one it comes after. */
+const mayStay = (g: Game, id: string): boolean => {
+  const s = HISTORY.theatres[id]?.stays;
+  return !!s && s.stops.includes(stopOf(g)) && g.turn <= s.by;
+};
+
+/**
+ * Closes the book in a theatre and in every theatre that depends on it. Returns the names of those closed. A theatre
+ * whose book 'stays' is not closed with one it comes after while it may still stand: it waits (bookMonth reads it).
+ */
 function closeBook(g: Game, theatre: string): string[] {
   const out: string[] = [];
-  const shut = (id: string): void => {
+  const shut = (id: string, by?: string): void => {
     if (g.flags[`hist:off:${id}`]) return;
+    if (by && mayStay(g, id)) { g.flags[`hist:wait:${id}`] ??= g.turn; return; }
+    delete g.flags[`hist:wait:${id}`];
     g.flags[`hist:off:${id}`] = g.turn;
     out.push(HISTORY.theatres[id]?.name ?? id);
-    for (const [other, t] of Object.entries(HISTORY.theatres)) if (t.after.includes(id)) shut(other);
+    for (const [other, t] of Object.entries(HISTORY.theatres)) if (t.after.includes(id)) shut(other, id);
   };
   shut(theatre);
+  return out;
+}
+
+/**
+ * A theatre left waiting when one it comes after closed (b530): its book stands once its own conditions hold, and
+ * closes, with the theatres after it, if its month is past without them. Returns the names of those closed.
+ */
+function waitingBooks(g: Game): string[] {
+  const out: string[] = [];
+  for (const [id, t] of Object.entries(HISTORY.theatres)) {
+    if (g.flags[`hist:wait:${id}`] === undefined || g.flags[`hist:off:${id}`] || !t.stays) continue;
+    if (t.stays.if.every((c) => markHolds(g, c))) { delete g.flags[`hist:wait:${id}`]; g.flags[`hist:kept:${id}`] = g.turn; continue; }
+    if (g.turn <= t.stays.by) continue;
+    const closed = closeBook(g, id);
+    if (!closed.length) continue;
+    const [first, ...rest] = closed;
+    const told = `History's book is closed in ${first}: ${t.stays.why}.${rest.length ? ` With it the book is closed in ${listOf(rest)}.` : ''} From here on the staffs there decide for themselves.`;
+    if (g.human) warning(g, 'History\'s book', told, g.human); else headline(g, 'event', told);
+    out.push(...closed);
+  }
   return out;
 }
 
@@ -58,6 +91,7 @@ export function bookMonth(g: Game): Mark[] {
     const told = `History's book is closed in ${first}: ${m.why}.${rest.length ? ` With it the book is closed in ${listOf(rest)}.` : ''} From here on the staffs there decide for themselves.`;
     if (g.human) warning(g, 'History\'s book', told, g.human); else headline(g, 'event', told);
   });
+  waitingBooks(g);
   return failed;
 }
 
@@ -113,13 +147,21 @@ export function readable(g: Game, a: Ambition): boolean {
   const n = g.nations[a.nat], H = g.nations[a.on];
   if (!n?.alive || !H?.alive || n.dormant || H.dormant || a.nat === g.human) return false;
   if (!(a.if ?? []).every((c) => holds(g, c))) return false;
+  // A claim that is the staff's own war (the Winter War, ruling 228): not pressed while that war may still come, and
+  // put away once it has. Only a war that never came (its chance passed, or its target out of reach) leaves the claim.
+  if (a.op) {
+    const op = ops(a.nat).find((o) => o.id === a.op), done = g.flags[`st:done:${a.nat}:${a.op}`] ?? 0;
+    if (done > 0 || (!done && op && g.turn <= (op.to ?? 999))) return false;
+  }
   // Where anything goes, not every claim is alive in every war: who holds which is dealt from the war's seed.
-  if (S.share !== undefined && dialDraw(g, 'claim', a.id) >= S.share) return false;
+  // (A claim for patience spent is the war's own, not dealt: release 2's bargains.)
+  if (!a.feeds && S.share !== undefined && dialDraw(g, 'claim', a.id) >= S.share) return false;
   return stillHeld(g, a).length > 0;
 }
 
 /** Why a claimant thinks the moment has come, or null if it has not. */
 export function moment(g: Game, a: Ambition): string | null {
+  if (a.feeds) return feedMoment(g, a);
   const S = stopDef(g);
   const n = g.nations[a.nat], H = g.nations[a.on];
   // A claimant marches from peace: a country already at war has its hands full. Nor does it march on an ally or from inside the League.
@@ -134,8 +176,9 @@ export function moment(g: Game, a: Ambition): string | null {
   // has no front to weigh: it is weakly held when few stand on it.
   // (The front the claimed ground lies on, weighed against what stands on the line and a province behind it.)
   const f = fronts(g, a.nat, { extra: new Set([a.on]) }).find((x) => x.enemies.includes(a.on) && held.some((r) => x.depth[r.id] > 0));
-  const thin = held.every((r) => r.units.reduce((s, u) => s + (u.nat === a.on && !u.dead ? u.divs : 0), 0) <= C.thin);
-  const good = f ? f.near >= C.odds : thin;
+  // (Release 2, the border watch: a manned frontier is never held by a handful of troops, and a claim on it needs more odds. watch.ts.)
+  const thin = !keepsWatch(g, a.on) && held.every((r) => r.units.reduce((s, u) => s + (u.nat === a.on && !u.dead ? u.divs : 0), 0) <= C.thin);
+  const good = f ? f.near >= C.odds * watchOdds(g, a.on) : thin;
   // Where anything goes each claimant bides its own time, some for years: the month is dealt from the war's seed.
   const waited = g.turn >= 3 + Math.floor(dialDraw(g, 'wait', a.id) * (S.wait ?? 0));
   if (busy.length) {
@@ -150,6 +193,28 @@ export function moment(g: Game, a: Ambition): string | null {
   // Where anything goes a claimant needs no war to hide behind, only the odds and its month.
   if (!S.bold || !good || !waited) return null;
   return f ? 'the frontier is thinly held' : 'it is held by a handful of troops';
+}
+
+/**
+ * Why a great power at war thinks the moment has come to march on a neutral that feeds its enemy (release 2's
+ * bargains, patience spent, stops 4 and 5), or null: it is not hard pressed itself, and its front against the
+ * neutral's border ground would have the odds a claim needs.
+ */
+function feedMoment(g: Game, a: Ambition): string | null {
+  const n = g.nations[a.nat], H = g.nations[a.on];
+  if (n.league || allied(g, a.nat, a.on) || atWar(g, a.nat, a.on)) return null;
+  const held = stillHeld(g, a);
+  if (!held.length || collapseScore(g, a.nat) / n.resilience >= C.weak) return null;
+  const f = fronts(g, a.nat, { extra: new Set([a.on]) }).find((x) => x.enemies.includes(a.on) && held.some((r) => x.depth[r.id] > 0));
+  if (!f || f.near < C.odds * watchOdds(g, a.on)) return null;
+  return `${theName(H, true)}'s frontier is thinly held`;
+}
+
+/** The countries a claim can be pressed on this month (the border watch's reason, watch.ts watchMonth). */
+export function claimedNow(g: Game): Set<string> {
+  const out = new Set<string>();
+  for (const a of [...HISTORY.ambitions, ...feedClaims(g)] as Ambition[]) if (readable(g, a)) out.add(a.on);
+  return out;
 }
 
 /** The claimant takes the field: war on the holder, a side if the holder has enemies, and an offensive pressed for a season. */
@@ -199,7 +264,8 @@ function treaty(g: Game, a: Ambition): boolean {
   if (!all) { delete g.flags[`amb:held:${a.id}`]; return false; }
   const since = g.flags[`amb:held:${a.id}`] ?? (g.flags[`amb:held:${a.id}`] = g.turn);
   if (g.turn - since + 1 < C.treaty) return false;
-  for (const r of ground) { r.owner = a.nat; r.since = g.turn; }
+  // (Under true reach the claimant's kept stores in a port it already holds stay his: game.ts keptStoresHolder.)
+  for (const r of ground) { keptStoresHolder(g, r, a.nat); r.owner = a.nat; r.since = g.turn; }
   if (!signPeace(g, a.nat, a.on)) return false;
   g.supplyDirty = true;
   g.flags[`amb:done:${a.id}`] = g.turn;
@@ -209,8 +275,10 @@ function treaty(g: Game, a: Ambition): boolean {
 
 /** The month's ambitions: claims are pressed, dropped or marched for, allies stand by, and private wars end in treaties. */
 export function claimsMonth(g: Game): void {
+  // (A neutral's bargains, release 2: a warning for a feed claim no longer listed lapses first.)
+  lapseFeedClaims(g);
   let live = false;
-  for (const a of HISTORY.ambitions) {
+  for (const a of [...HISTORY.ambitions, ...feedClaims(g)] as Ambition[]) {
     const went = g.flags[`amb:go:${a.id}`];
     if (went) {
       // A war begun for a claim runs its course whatever the dial says now.
@@ -261,7 +329,7 @@ export interface ClaimView {
 export function claimsView(g: Game): ClaimView[] {
   if (!dialRules(g)) return [];
   const out: ClaimView[] = [];
-  for (const a of HISTORY.ambitions) {
+  for (const a of [...HISTORY.ambitions, ...feedClaims(g)] as Ambition[]) {
     const went = g.flags[`amb:go:${a.id}`];
     const n = g.nations[a.nat], H = g.nations[a.on];
     if (!n || !H) continue;

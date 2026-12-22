@@ -13,11 +13,15 @@
  * A historical scenario keeps no morale: its corps carry none, every multiplier here is exactly 1 for them, and so
  * its wars come out as they did before this rule was written. The numbers and words are in data/campaign/morale.json.
  */
+import heldData from '../../data/campaign/heldline.json';
 import data from '../../data/campaign/morale.json';
 import { clamp } from '../core/math';
 import type { Corps, Game, Region } from './types';
-import { allied, atWar } from './game';
+import { allied, atWar, enemyAshore, fortRow, monthsUnfed, onPortStores } from './game';
+import { crewStores, storesLeft } from './fortrows';
 import { cmdRally } from './commanders';
+import { floorWords, witherAt, witherStores, withered } from './wither';
+import { CIVIC, hardLinerAt } from './buildings';
 
 export const MORALE = data as unknown as {
   start: number;
@@ -36,7 +40,7 @@ export const MORALE = data as unknown as {
 export const moraleRules = (g: Game): boolean => g.flags.open === 1;
 
 /** The reasons that belong to the monthly reckoning: written afresh every month, never carried over. */
-const MONTHLY = new Set(['home', 'friends', 'alone', 'rested', 'cutOff', 'unpaid', 'winter', 'general', 'time']);
+const MONTHLY = new Set(['home', 'friends', 'alone', 'rested', 'cutOff', 'unpaid', 'winter', 'general', 'governor', 'time']);
 
 const r3 = (x: number): number => Math.round(x * 1000) / 1000;
 
@@ -54,12 +58,21 @@ export const restWord = (org: number): string => named(MORALE.restWords, org);
 /** Gives every corps that has none its starting morale. Called when a grand campaign opens, and when an older save of one is loaded. */
 export function openMorale(g: Game): void {
   if (!moraleRules(g)) return;
-  for (const c of g.corps) if (c.mor === undefined) c.mor = MORALE.start;
+  for (const c of g.corps) if (c.mor === undefined) c.mor = fresh(c);
 }
+
+/** Where a corps' morale settles when nothing is happening to it: its row's own will where the record gives it one (the far side), the common level otherwise. */
+// (Release 2, heldline.ts) A corps that held the line against long odds settles a little higher for the rest of the war;
+// 'held' is never set with that switch off.
+const HELD_LIFT = (heldData as { lift: number }).lift;
+export const levelOf = (c: Corps): number => (c.held ? Math.min(1, (c.will ?? MORALE.level) + HELD_LIFT) : c.will ?? MORALE.level);
+
+/** The morale of a fresh formation: as far above its own level as any other's is above the common one. */
+const fresh = (c: Corps): number => (c.will === undefined ? MORALE.start : r3(clamp(MORALE.start - MORALE.level + c.will, 0, 1)));
 
 /** A new corps raised in the grand campaign starts with the morale of a fresh formation. */
 export function raiseMorale(g: Game, c: Corps): void {
-  if (moraleRules(g)) c.mor = MORALE.start;
+  if (moraleRules(g)) c.mor = fresh(c);
 }
 
 /** Moves a corps' morale and writes down why. Nothing happens to a corps that keeps no morale. */
@@ -132,7 +145,7 @@ export function moraleMonth(g: Game, c: Corps, facts: { owed: number; cold: bool
   c.mw = (c.mw ?? []).filter((e) => e[2] === 0 && !MONTHLY.has(e[0])).map((e) => [e[0], e[1], 1]);
   const M = MORALE.month;
   const here = g.regions[c.reg];
-  feel(c, 'time', (MORALE.level - c.mor) * MORALE.drift);
+  feel(c, 'time', (levelOf(c) - c.mor) * MORALE.drift);
   if (here.owner === c.nat && !here.overseas) feel(c, 'home', M.home);
   const friend = (u: Corps): boolean => u !== c && !u.dead && allied(g, u.nat, c.nat);
   const beside = here.units.some(friend);
@@ -150,6 +163,8 @@ export function moraleMonth(g: Game, c: Corps, facts: { owed: number; cold: bool
   if (facts.owed > 0) feel(c, 'unpaid', M.unpaid * facts.owed);
   if (facts.cold) feel(c, 'winter', M.winter);
   if (cmdRally(g, c) > 1) feel(c, 'general', M.general);
+  // (Town governors: a hard-liner keeps order in his own town when the mood sags. Off, no town has one.)
+  if (here.ctrl === c.nat && c.mor < MORALE.level && hardLinerAt(g, here)) feel(c, 'governor', CIVIC.governors.hard.morale);
   if (!c.mw.length) delete c.mw;
 }
 
@@ -180,6 +195,11 @@ export interface Mood {
   why: MoodReason[];
   /** True if the corps will count as rested, should it neither march nor fight this month. */
   resting: boolean;
+  /**
+   * A fortress crew living on its works' own stores (the fortress rows): the months of them it has left, and the months
+   * it was stocked for. Its rest holds while they last (the design director's 09:06Z), so this is what runs down.
+   */
+  stores?: { left: number; months: number };
 }
 
 const lower = (s: string): string => s[0].toLowerCase() + s.slice(1);
@@ -189,12 +209,25 @@ const listed = (xs: string[]): string => (xs.length <= 1 ? xs.join('') : `${xs.s
 export function corpsMood(g: Game, c: Corps): Mood {
   const rest = clamp(c.org, 0, 1);
   const quiet = resting(g, c);
-  const restLine = !c.supplied ? 'Cut off from supply: it gets no rest at all.'
+  const left = fortRow(g, c) && (!c.supplied || onPortStores(g, c)) ? storesLeft(g, c) : null;
+  const stores = left !== null ? { left, months: crewStores(c)! } : undefined;
+  // (Ruling 173(e), the whole-world chart: cut off on an island of the historian's table, a garrison withers to the
+  // island's floor and does not lay down its arms from hunger. Its card says where it stands. wither.ts. A withered
+  // garrison eating a besieged town's stores, or not yet reached by the ships now able to, is withered still.)
+  const isle = !c.supplied || stores || withered(g, c) ? witherAt(g, c, enemyAshore(g, c)) : null;
+  const kept = isle ? witherStores(g, c) : undefined;
+  const months = (n: number): string => (n === 1 ? 'one month' : `${n} months`);
+  // (The UI director's words, 14:00Z 25 November 2026: in the last month of its stores the line says so.)
+  const last = kept ?? monthsUnfed(c.org);
+  const restLine = isle && kept === 0 ? `Cut off and out of stores. It has withered to ${floorWords(isle)} of its strength and holds on there. It gets no rest and no drafts, and cannot attack, until stores reach it by sea.`
+    : stores ? `${restWord(rest)}: living on its works' own stores, ${stores.left === 1 ? 'one month' : `${stores.left} months`} of them left. It holds its rest while they last, but gets no more; when they run out it ${isle ? `withers to ${floorWords(isle)} of its strength and holds on` : 'is starved into surrender'}.`
+    : isle ? `Cut off from supply. It gets no rest, and its stores ${last === 1 ? 'run out this month. Then' : `last ${months(last)} more. After that`} it withers to ${floorWords(isle)} of its strength: it holds on but cannot attack.`
+    : !c.supplied ? 'Cut off from supply: it gets no rest at all.'
     : c.fought ? `${restWord(rest)}: it has fought this month, and will get back less of its rest for it.`
     : quiet ? `${restWord(rest)}: left where it stands for the month, it rests, takes in drafts half as fast again and recovers its spirits.`
     : `${restWord(rest)}: it has marched this month. A month where it neither marches nor fights would rest it properly.`;
   if (c.mor === undefined) {
-    return { morale: null, moraleWord: '', trend: 'steady', rest, restWord: restWord(rest), line: '', restLine: !c.supplied ? restLine : `${restWord(rest)}.`, why: [], resting: false };
+    return { morale: null, moraleWord: '', trend: 'steady', rest, restWord: restWord(rest), line: '', restLine: !c.supplied || stores || isle ? restLine : `${restWord(rest)}.`, why: [], resting: false, ...(stores ? { stores } : {}) };
   }
   const why: MoodReason[] = (c.mw ?? [])
     .filter((e) => Math.abs(e[1]) >= 0.005)
@@ -210,7 +243,7 @@ export function corpsMood(g: Game, c: Corps): Mood {
     : told.length ? `${word} and ${trend}: ${listed(told)}.`
     : trend === 'falling' ? `${word}, and settling back towards its usual temper.`
     : `${word}, and recovering with time.`;
-  return { morale: c.mor, moraleWord: word, trend, rest, restWord: restWord(rest), line, restLine, why, resting: quiet };
+  return { morale: c.mor, moraleWord: word, trend, rest, restWord: restWord(rest), line, restLine, why, resting: quiet, ...(stores ? { stores } : {}) };
 }
 
 /** The morale of a force as one number: its corps weighed by their divisions. Null where no morale is kept. */

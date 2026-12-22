@@ -1,0 +1,21 @@
+bremen-b17, the bomb run off, 30 frames a second x1
+  group 2 303rd Bomb Group (B17): 8 dropped, 9 opened their doors, 13 fell before their bombs went, 0 opened and flew on without dropping
+    the lead at the head of the box as it set out: 13, shot down before the drop
+    first away: 49 at air 786.20 s (the bomber at the head of the box then: 51); the others' first bombs 0.77 to 1.63 air s after his (the middle 1.20); 0 before his
+    doors: start to open 10.0 to 11.6 air s before her first bomb, full open 7.5 to 9.1 before it; the box's doors start to open within 0.0 air s of each other
+    doors: start to shut 0.03 to 0.03 air s after her last bomb, shut 2.5 to 2.5 air s later; open 14.2 to 15.8 air s in all
+    FAIL: the bomber at the head of the box drops first, none before him
+    pass: the box's doors open together, within a second of each other, and full open before her first bomb
+    pass: her doors start to shut 0.0 air s after her last bomb (0.03 to 0.03) and are shut within 2.5 more
+  the bombs: nose down 0.3 degrees as they leave (her own nose 0.0 up), 7.0 a second into the fall, 19.9 at 3 s, 36.6 at 6 s (the middles of 96, 96, 96, 96)
+  pass: the bombs leave level with her (within 3 degrees) and their noses go down as they fall
+SOME CHECKS FAILED
+oahu, the bomb run off, 30 frames a second x1
+  group 5 Soryu and Hiryu level bombers (B5N): 8 dropped, 0 opened their doors, 12 fell before their bombs went, 0 opened and flew on without dropping
+    the lead at the head of the box as it set out: 41, shot down before the drop
+    first away: 86 at air 786.00 s (the bomber at the head of the box then: 103); the others' first bombs 0.77 to 1.63 air s after his (the middle 1.37); 0 before his
+    no doors: each bomb slung under her
+    FAIL: the bomber at the head of the box drops first, none before him
+  the bombs: nose down 0.2 degrees as they leave (her own nose 0.0 up), 6.9 a second into the fall, 19.8 at 3 s, 36.5 at 6 s (the middles of 8, 8, 8, 8)
+  pass: the bombs leave level with her (within 3 degrees) and their noses go down as they fall
+SOME CHECKS FAILED

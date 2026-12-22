@@ -1,0 +1,25 @@
+# The small countries' three (release 2; Brian, 8 December 2026 23:03Z: "do all 3"): surplus arms, split the sale, the
+# armed watch. Run with the release 2 ship list (it turns the three on) beside -TheaterShots=<folder> -TheaterSteps=<this
+# file, an ABSOLUTE path>, in Brian's window (1441 by 878). Each step's picture is step-NNN.png, NNN the step's number.
+# A split sale needs a round with a bid from each side, which Sweden's ore does not open until its first year is out: the
+# card's SELL HALF TO EACH is held by the cloud's own card test (Tools/bargains), not pictured here.
+
+# 001: Sweden, September 1939, seed 1
+start	SWE 1939-09 seed 1
+# 002: the opening flight skipped, as Space does
+key	space
+# 003: the foreign office: its new room, ARMS AND THE BORDER
+open-page	powers
+# 004: the room: the great powers' old stocks (fighters and tanks, price, months to arrive) and the border watch
+open-page	abroad
+# 005: KEEP A WATCH: men on every road in, a fifth of the income a month
+press	KEEP A WATCH
+# 006-007: October 1939: the treasury can pay for 80 older fighters now
+end-month
+open-page	abroad
+# 008: BUY FIGHTERS from the first great power that sells
+press	BUY FIGHTERS
+# 009: the order on its way, with the month it arrives
+open-page	abroad
+# 010: the money board: the watch's cost on its own line
+open-page	ledger

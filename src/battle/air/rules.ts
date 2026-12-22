@@ -1,0 +1,42 @@
+// The air battle's own rule switches (Brian, 11 December 2026, after a 3D bomber raid on his Play build; the rules
+// helper's items 19, 21 and 22). Each moves what the battle counts, so each is off until switched on, and off the
+// battle is today's to the byte:
+//
+// - units: the fighters fly in their air force's real tactical units ("the fighter wings are too big with 100
+//   fighters"): a campaign group bigger than its air force's tactical group (a Gruppe, a wing, a group) comes up as
+//   several of them, each with its own name, airfield and fight (squadrons.ts).
+// - day: the day of the battle has its own say ("I don't want every outcome of every air battle to be exactly the same
+//   ... sometimes the bombers to do better and the fighters to do better, but in a realistic manner"): the cloud over
+//   the target, how well the controllers vector the defence, whether the escort makes the rendezvous, how the leaders
+//   fly that day, each told to the player (day.ts).
+// - aces: named aces and veteran bomber crews ("some way to see when an ace is in the battle or a veteran bombing
+//   crew ... perform better ... distinct difference"): an ace scores at his own, higher rate and is named when he scores
+//   and if he falls; a veteran crew's gunners shoot straighter and the crew holds on through damage (aces.ts).
+//
+// The 3D game's Battle rules card sets them once a battle (TC.airRules, the battle bridge; rows flyRealUnits,
+// flyDayLuck and flyAces, shipped on in Release2Ship.cpp). A cloud run or a test can force them by TC_AIRRULES in its
+// environment or (globalThis as any).TC_AIRRULES = 'units,day,aces' (a comma list), as TC_FLY forces the raid kinds.
+
+export type AirRule = 'units' | 'day' | 'aces';
+export const AIR_RULES: AirRule[] = ['units', 'day', 'aces'];
+
+let set: Record<AirRule, boolean> = { units: false, day: false, aces: false };
+
+/**
+ * The switches: given some, sets those (the others keep what they were); either way answers which are on now, the
+ * forced ones (TC_AIRRULES) counted on.
+ */
+export function airRules(to?: Partial<Record<string, unknown>>): Record<AirRule, boolean> {
+  if (to) for (const k of AIR_RULES) if (k in to) set[k] = !!to[k];
+  const G = globalThis as { TC_AIRRULES?: unknown; process?: { env?: Record<string, string | undefined> } };
+  const forced = String(G.TC_AIRRULES ?? G.process?.env?.TC_AIRRULES ?? '').split(',').map((x) => x.trim());
+  return Object.fromEntries(AIR_RULES.map((k) => [k, set[k] || forced.includes(k)])) as Record<AirRule, boolean>;
+}
+
+/** Whether one switch is on now. */
+export const airRuleOn = (k: AirRule): boolean => airRules()[k];
+
+/** Every switch back off (the tests' own reset). */
+export function airRulesOff(): void {
+  set = { units: false, day: false, aces: false };
+}

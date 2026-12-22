@@ -17,14 +17,17 @@
 import { byHand } from './depth';
 import { Rng, hashString } from '../core/rng';
 import {
-  AIR, AIRWAR, CARRIERS, afloat, airFleetsOf, airPool, airRange, airWar, assessAir, carrierOf, carrierRules, fieldRoom, fly, forecastAir, homeOf, isOffensive,
+  AIR, AIRWAR, CARRIERS, afloat, airFleetsOf, airPool, airRange, airWar, assessAir, carrierOf, carrierRules, fieldRoom, fly, forecastAir, homeOf, isOffensive, joinPilots, poolIn,
   kmToSea, shipsInPort, whyNotBase, whyNotMission,
 } from './air';
 import { allied, atWar, headline } from './game';
 import { INTEL, agentsOf, atWork, fogOn } from './intel';
-import { CLASSES, FLEETS, airOver, atSea, fleetPower, fleetReach, fleetsOf, sail, seaSide, shipCount, shipList, surfaceShips } from './navy';
+import { CLASSES, FLEETS, NAVY, airOver, atSea, fleetName, fleetPower, fleetReach, fleetsOf, inPassage, keptByHand, orderedTo, passageWhy, sail, seaSide, shipCount, shipList, surfaceShips, zoneOf } from './navy';
+import { seaWhat, seaWhere } from './sea-words';
 import { RES, needOf } from './resources';
 import type { AirFleet, AirMission, Fleet, Game, Region, Ships } from './types';
+import { weatherOn, whyNotSky, zoneOfSea } from './weather';
+import { inCampaign } from './aircampaigns';
 
 type WingKind = 'ftr' | 'bmr';
 const KINDS: WingKind[] = ['ftr', 'bmr'];
@@ -33,8 +36,50 @@ const plural = (n: number, one: string, many = `${one}s`): string => `${num(n)} 
 
 // ---- The wings ------------------------------------------------------------------------------------------
 
-/** The aircraft one carrier of this navy brings. */
-export const wingSize = (nat: string): { ftr: number; bmr: number } => CARRIERS.wing[nat] ?? CARRIERS.wing._default;
+/** True where the carrier's wing goes by date (release 2, the switch 'Carrier wings by date'; the rider to rulings 189 and 202). */
+export const wingByDateOn = (g: Game): boolean => g.flags.open === 1 && g.flags.wingByDate === 1;
+/** Switches the carrier's wing by date on or off in a campaign under way. */
+export function setWingByDate(g: Game, on: boolean): void {
+  if (on) g.flags.wingByDate = 1;
+  else delete g.flags.wingByDate;
+}
+/** The navy's own wing a deck, undated. */
+const navyWing = (nat: string): { ftr: number; bmr: number } => CARRIERS.wing[nat] ?? CARRIERS.wing._default;
+/** The navy's wing a deck this month: its dated row where wings go by date (carriers.json 'wingByDate'), else its own. */
+function datedWing(g: Game | undefined, nat: string): { ftr: number; bmr: number } {
+  let w = navyWing(nat);
+  if (g && wingByDateOn(g)) for (const [t, ftr, bmr] of CARRIERS.wingByDate?.[nat]?.rows ?? []) if (t <= g.turn) w = { ftr, bmr };
+  return w;
+}
+/**
+ * The aircraft one carrier of this navy brings: its navy's wing (by date where wings go by date), and for a fleet whose
+ * carriers bring less than a whole one, its share (Fleet.deck: a light carrier that sailed alone, ruling 189(b)). A
+ * share may leave a part of an aircraft a deck: a fleet's wing is its decks' sum, rounded (`roomOf`).
+ */
+export const wingSize = (nat: string, g?: Game, c?: Fleet): { ftr: number; bmr: number } => {
+  const w = datedWing(g, nat), d = c?.deck;
+  return d !== undefined && d < 1 ? { ftr: w.ftr * d, bmr: w.bmr * d } : w;
+};
+/** A fleet's room for one kind: its carriers times the room a deck, rounded to whole aircraft. */
+const roomOf = (cv: number, per: number): number => Math.round(cv * per);
+/** Notes a wing's room a deck where it is not the navy's own (AirFleet.size), and takes the note off where it is. */
+const noteSize = (w: AirFleet, nat: string, kind: WingKind, per: number): void => { if (per !== navyWing(nat)[kind]) w.size = per; else delete w.size; };
+
+/**
+ * The month a navy's wing a deck changes by date (wings by date on): its player is told, while he has a carrier afloat
+ * or building (the UI director's line, carriers.json). The wings themselves follow in syncWings: room taken away sends
+ * what is over to the reserve; room added fills as losses are made good, in harbour, from the reserve (air.ts).
+ */
+export function wingStep(g: Game, nat: string): void {
+  const D = CARRIERS.wingByDate?.[nat];
+  if (!D || !wingByDateOn(g) || nat !== g.human || !g.nations[nat]?.alive) return;
+  const k = D.rows.findIndex((r) => r[0] === g.turn);
+  if (k < 0) return;
+  const was = k > 0 ? { ftr: D.rows[k - 1][1], bmr: D.rows[k - 1][2] } : navyWing(nat), now = { ftr: D.rows[k][1], bmr: D.rows[k][2] };
+  const decks = g.fleets.some((f) => f.nat === nat && f.ships.cv > 0) || g.nations[nat].queue.some((b) => b.what === 'ship' && b.item === 'cv');
+  if (!decks || (was.ftr === now.ftr && was.bmr === now.bmr)) return;
+  headline(g, 'info', D.words.replace('{ftr}', String(now.ftr)).replace('{bmr}', String(now.bmr)).replace('{wasFtr}', String(was.ftr)).replace('{wasBmr}', String(was.bmr)), nat);
+}
 
 /** The wings that fly from one fleet's carriers: fighters first. */
 export const wingsOf = (g: Game, fleet: number): AirFleet[] => g.airFleets.filter((f) => f.ship === fleet).sort((a, b) => (a.kind === 'ftr' ? 0 : 1) - (b.kind === 'ftr' ? 0 : 1));
@@ -75,11 +120,12 @@ export function openCarriers(g: Game): void {
   const before = new Map(navies.map((nat) => [nat, need(nat)]));
   for (const c of g.fleets) {
     if (c.ships.cv <= 0) continue;
-    const size = wingSize(c.nat);
+    const size = wingSize(c.nat, g, c);
     for (const kind of KINDS) {
       if (size[kind] <= 0) continue;
       const w = newWing(g, c, kind);
-      w.est[kind] = w[kind] = c.ships.cv * size[kind];
+      w.est[kind] = w[kind] = roomOf(c.ships.cv, size[kind]);
+      noteSize(w, c.nat, kind, size[kind]);
     }
   }
   for (const nat of navies) {
@@ -108,27 +154,41 @@ export function syncWings(g: Game): void {
     const home = Math.round(w[kind] * saved);
     loseAboard(g, w, kind, w[kind] - home);
     const p = airPool(g, w.nat);
-    if (kind === 'ftr') { p.ftr += home; p.pilots += home; } else p.bmr += home;
+    if (kind === 'ftr') { p.ftr += home; poolIn(g, w.nat, home, w); } else p.bmr += home;
     g.airFleets.splice(g.airFleets.indexOf(w), 1);
   }
   for (const c of g.fleets) {
     if (c.ships.cv <= 0 || !g.nations[c.nat]?.alive) { if (c.bare) delete c.bare; continue; }
-    const size = wingSize(c.nat);
+    const size = wingSize(c.nat, g, c);
     for (const kind of KINDS) {
+      let w = wingOf(g, c.id, kind);
+      // (A change of room a deck, by date or by share, is neither a carrier gained nor one lost: nothing is given and
+      // nothing goes down. Room taken away sends what is over to the reserve; room added stands empty until it is made
+      // good in harbour from the reserve, as losses are (air.ts). The rider to rulings 189 and 202, (2).)
+      const per = size[kind], perWas = w ? w.size ?? navyWing(c.nat)[kind] : per;
+      if (w && per !== perWas && perWas > 0) {
+        const ratio = per / perWas;
+        if (c.bare?.[kind]) c.bare[kind] = Math.round(c.bare[kind] * ratio);
+        const now = Math.max(0, Math.round(w.est[kind] * ratio));
+        const over = Math.max(0, w[kind] - now);
+        if (over > 0) { const p = airPool(g, w.nat); w[kind] -= over; if (kind === 'ftr') { p.ftr += over; poolIn(g, w.nat, over, w); } else p.bmr += over; }
+        w.est[kind] = now;
+      }
+      if (w) noteSize(w, c.nat, kind, per);
       // Deck room whose wing was ordered ashore stands empty: no new wing is raised for it (ruling 175(b)).
-      const full = c.ships.cv * size[kind];
+      const full = roomOf(c.ships.cv, size[kind]);
       if (c.bare && c.bare[kind] > full) c.bare[kind] = full;
       const est = full - bareOf(c, kind);
-      let w = wingOf(g, c.id, kind);
-      if (!w) { if (est > 0) { w = newWing(g, c, kind); w.est[kind] = w[kind] = est; } continue; }
+      // (Under Units decide a new wing's and new deck room's pilots come from the deck school, with no experience.)
+      if (!w) { if (est > 0) { w = newWing(g, c, kind); joinPilots(g, w, est, kind, 'school'); w.est[kind] = w[kind] = est; noteSize(w, c.nat, kind, per); } continue; }
       const was = w.est[kind];
-      if (est > was) w[kind] += est - was;
+      if (est > was) { joinPilots(g, w, est - was, kind, 'school'); w[kind] += est - was; }
       if (est < was && was > 0) {
         const aboard = w[kind] * (1 - est / was);
         loseAboard(g, w, kind, Math.min(w[kind], Math.round(aboard * (1 - saved))));
         // What is over for the decks that are left flies ashore to the reserve.
         const over = Math.max(0, w[kind] - est);
-        if (over > 0) { const p = airPool(g, w.nat); w[kind] -= over; if (kind === 'ftr') { p.ftr += over; p.pilots += over; } else p.bmr += over; }
+        if (over > 0) { const p = airPool(g, w.nat); w[kind] -= over; if (kind === 'ftr') { p.ftr += over; poolIn(g, w.nat, over, w); } else p.bmr += over; }
       }
       w.est[kind] = est;
       w.base = portOf(g, c);
@@ -145,7 +205,12 @@ export function syncWings(g: Game): void {
  */
 export function moveWings(g: Game, from: Fleet, to: Fleet, carriers: number, had: number): void {
   if (!carrierRules(g) || carriers <= 0 || had <= 0) return;
-  const size = wingSize(from.nat);
+  const size = wingSize(from.nat, g, from);
+  // (Carriers that bring less than a whole wing bring their share: the fleet they join has the mean a deck. Ruling 189(b).)
+  const before = to.ships.cv - carriers, mean = to.ships.cv > 0 ? (Math.max(0, before) * (to.deck ?? 1) + carriers * (from.deck ?? 1)) / Math.max(1, Math.max(0, before) + carriers) : 1;
+  if (mean < 1 && (to.deck !== undefined || from.deck !== undefined)) to.deck = mean;
+  else delete to.deck;
+  const sizeTo = wingSize(to.nat, g, to);
   for (const kind of KINDS) {
     // Decks whose wing is ashore stay with the first fleet as far as it keeps carriers to hold them: the carriers
     // sent are those with aircraft aboard first. With no wing ashore the share is the carriers that went, as ever.
@@ -169,8 +234,10 @@ export function moveWings(g: Game, from: Fleet, to: Fleet, carriers: number, had
     a[kind] -= n;
     if (a.flew !== undefined && (b.flew ?? -1) < a.flew) b.flew = a.flew;
     if (a.scouted !== undefined && (b.scouted ?? -1) < a.scouted) b.scouted = a.scouted;
-    b.est[kind] = Math.max(0, to.ships.cv * size[kind] - bareOf(to, kind));
-    a.est[kind] = Math.max(0, from.ships.cv * size[kind] - bareOf(from, kind));
+    b.est[kind] = Math.max(0, roomOf(to.ships.cv, sizeTo[kind]) - bareOf(to, kind));
+    a.est[kind] = Math.max(0, roomOf(from.ships.cv, size[kind]) - bareOf(from, kind));
+    noteSize(b, to.nat, kind, sizeTo[kind]);
+    noteSize(a, from.nat, kind, size[kind]);
     if (share >= 1) g.airFleets.splice(g.airFleets.indexOf(a), 1);
   }
   trimBare(from);
@@ -220,7 +287,7 @@ export function whyNotAshore(g: Game, w: AirFleet, r: Region): string | null {
   if (w.flew === g.turn) return 'It flew its strike this month: it is back aboard next month.';
   if (w.moved === g.turn) return 'It has already changed base this month.';
   if (!offShore(g, c, r.id)) {
-    return atSea(c) ? `The ${c.name} is in the ${g.seas[c.zone].name}: its wing can fly ashore only to an airfield on that sea.`
+    return atSea(c) ? `The ${c.name} is ${seaWhere(g.seas[c.zone].name)}: its wing can fly ashore only to an airfield on that sea.`
       : c.base >= 0 ? `The ${c.name} lies at ${c.port}: from harbour its wing can fly ashore only to the airfield there.`
       : `The ${c.name} lies at ${c.port}, where there is no airfield for its wing to fly to.`;
   }
@@ -246,7 +313,7 @@ export function whyNoShore(g: Game, w: AirFleet): string | null {
     if (allied(g, w.nat, g.regions[id].ctrl)) first ??= no;
   }
   if (first) return first;
-  return atSea(c) ? `No friendly airfield lies on the ${g.seas[c.zone].name}, where the ${c.name} is.`
+  return atSea(c) ? `The ${c.name} is ${seaWhere(g.seas[c.zone].name)}, and no friendly airfield lies on that sea.`
     : c.base >= 0 ? whyNotAshore(g, w, g.regions[c.base]) : `The ${c.name} lies at ${c.port}, where there is no airfield for its wing to fly to.`;
 }
 
@@ -274,7 +341,7 @@ export function whyNotAboard(g: Game, f: AirFleet, c: Fleet): string | null {
   if (f.flew === g.turn) return 'It flew its raid this month: it is back at its airfield next month.';
   if (f.moved === g.turn) return 'It has already changed base this month.';
   if (!offShore(g, c, f.base)) {
-    return atSea(c) ? `The ${c.name} is in the ${g.seas[c.zone].name}: the wing must be at an airfield on that sea to fly out to it.`
+    return atSea(c) ? `The ${c.name} is ${seaWhere(g.seas[c.zone].name)}: the wing must be at an airfield on that sea to fly out to it.`
       : `The ${c.name} lies at ${c.port}: the wing must be at the airfield there to go aboard.`;
   }
   return null;
@@ -288,7 +355,7 @@ export function decksFor(g: Game, f: AirFleet): DeckOption[] {
   if (!carrierRules(g) || f.ashore === undefined) return [];
   const kind = kindOfWing(f);
   return g.fleets.filter((c) => c.nat === f.nat && c.ships.cv > 0 && bareOf(c, kind) > 0)
-    .map((c) => ({ fleet: c.id, name: c.name, where: atSea(c) ? `in the ${g.seas[c.zone].name}` : `in harbour at ${c.port}`, room: bareOf(c, kind), why: whyNotAboard(g, f, c) }))
+    .map((c) => ({ fleet: c.id, name: c.name, where: atSea(c) ? seaWhere(g.seas[c.zone].name) : `in harbour at ${c.port}`, room: bareOf(c, kind), why: whyNotAboard(g, f, c) }))
     .sort((a, b) => (a.why ? 1 : 0) - (b.why ? 1 : 0) || (a.fleet === f.ashore ? 0 : 1) - (b.fleet === f.ashore ? 0 : 1) || a.fleet - b.fleet);
 }
 
@@ -306,7 +373,7 @@ export function flyAboard(g: Game, f: AirFleet, c: Fleet): boolean {
   const take = Math.min(bareOf(c, kind), f.est[kind]);
   // More aircraft than the deck room left for them (a carrier was lost meanwhile): the rest stay ashore in the reserve.
   const over = Math.max(0, f[kind] - take);
-  if (over > 0) { const p = airPool(g, f.nat); f[kind] -= over; if (kind === 'ftr') { p.ftr += over; p.pilots += over; } else p.bmr += over; }
+  if (over > 0) { const p = airPool(g, f.nat); f[kind] -= over; if (kind === 'ftr') { p.ftr += over; poolIn(g, f.nat, over, f); } else p.bmr += over; }
   c.bare![kind] -= take;
   trimBare(c);
   const ready = Math.max(AIR.ready.floor, f.ready - AIR.ready.move);
@@ -406,7 +473,7 @@ export function wingCards(g: Game, c: Fleet): WingCard[] {
     const away = w.flew === g.turn;
     const doing = away ? 'Flew its strike this month: back aboard next month'
       : w.mission === 'rest' ? 'Stood down to rest and refit'
-      : kind === 'ftr' ? (atSea(c) ? `On patrol over the ships in the ${g.seas[c.zone].name}` : `In harbour at ${c.port}: on patrol over its fleet`)
+      : kind === 'ftr' ? (atSea(c) ? `On patrol over the ships ${seaWhere(g.seas[c.zone].name)}` : `In harbour at ${c.port}: on patrol over its fleet`)
       : 'Ranged on deck, ready for a strike';
     const short = est - n;
     return {
@@ -432,12 +499,19 @@ export function searchOf(g: Game, nat: string, z: number): number {
   let w = 0;
   for (const f of g.fleets) {
     if (!atSea(f) || !(f.nat === nat || allied(g, f.nat, nat))) continue;
-    if (f.zone === z) { for (const c of CLASSES) w += f.ships[c] * S.ships[c] * (c === 'cv' ? wingShare(g, f) : 1); }
-    else if (f.ships.cv > 0 && g.seas[f.zone]?.adj.includes(z)) w += f.ships.cv * S.next * wingShare(g, f);
+    // (A carrier in passage to a new base flies nothing on its way, searches included: its ships keep their own
+    // lookout on the sea they cross. Release 2, the far chart.)
+    const wings = inPassage(f) ? 0 : wingShare(g, f);
+    if (f.zone === z) { for (const c of CLASSES) w += f.ships[c] * S.ships[c] * (c === 'cv' ? wings : 1); }
+    else if (f.ships.cv > 0 && wings > 0 && g.seas[f.zone]?.adj.includes(z)) w += f.ships.cv * S.next * wings;
   }
   w += airOver(g, z, nat) * S.air;
   const me = g.human;
-  if (me && (nat === me || allied(g, nat, me)) && g.intel?.sea?.[z] === g.turn) w += S.flight;
+  let flown = !!me && (nat === me || allied(g, nat, me)) && g.intel?.sea?.[z] === g.turn;
+  // A computer staff's search counts for its side as the player's does for his (ruling 52), once for a sea.
+  const by = g.intel?.seaBy;
+  if (!flown && by) for (const k in by) if (by[k][z] === g.turn && (k === nat || allied(g, k, nat))) { flown = true; break; }
+  if (flown) w += S.flight;
   return w;
 }
 
@@ -484,6 +558,16 @@ export function fleetFound(g: Game, f: Fleet, nat: string): SeaKnown {
   const w = searchOf(g, nat, f.zone);
   if (w >= S.find * need) return 'exact';
   return w >= S.report * need || met === g.turn - 1 ? 'report' : 'none';
+}
+
+/**
+ * True where a nation's side searches a sea well enough that boats at sea there would be reported to it, as fleetFound
+ * judges a fleet of boats alone: the sea is in its view for boats, whether any are there or not. Release 2, the sea
+ * patrol's record of what each side has seen (seasight.ts), and nothing else, reads it.
+ */
+export function boatsInView(g: Game, nat: string, z: number): boolean {
+  const S = CARRIERS.search;
+  return !!g.seas[z] && searchOf(g, nat, z) >= S.report * openness(g, z) * S.subs;
 }
 
 /**
@@ -582,6 +666,10 @@ export function whyNotSearch(g: Game, f: AirFleet, z: number): string | null {
   if (f.ftr + f.bmr <= 0) return 'It has no aircraft fit to fly.';
   if (f.scouted === g.turn) return 'It has flown its reconnaissance this month.';
   if (!g.nations[f.nat].atWar.length) return 'The nation is at peace.';
+  // (A carrier's aircraft fly no search while it is in passage to a new base: release 2, the far chart.)
+  { const c = carrierOf(g, f); if (c && inPassage(c)) return passageWhy(g, c); }
+  // Weather (ruling 127): no search flies from or over a closed sky.
+  if (weatherOn(g)) { const why = whyNotSky(g, f, zoneOfSea(g, z)); if (why) return why; }
   const R = airRange(f, g);
   return kmToSea(g, f, z) <= (f.bmr > 0 ? R.bmr : R.ftr) ? null : 'That sea is out of its range.';
 }
@@ -625,19 +713,81 @@ export function searchSea(g: Game, id: number, z: number, nat: string | null = g
   const news = foes.filter((_, i) => rank[after[i]] > rank[before[i]]);
   const told = news.map((x) => (fleetKnown(g, x, f.nat) === 'exact' ? `the ${x.name} (${shipList(x.ships)})` : `${g.nations[x.nat].adj} ships, not identified`));
   const sea = g.seas[z].name;
-  const text = told.length ? `Aircraft of the ${f.name} searching the ${sea} found ${told.join(', and ')}.`
-    : foes.some((_, i) => after[i] !== 'none') ? `Aircraft of the ${f.name} searched the ${sea} and found nothing new.`
-    : `Aircraft of the ${f.name} searched the ${sea} and found no enemy ships.`;
+  const text = told.length ? `Aircraft of the ${f.name} searching ${seaWhat(sea)} found ${told.join(', and ')}.`
+    : foes.some((_, i) => after[i] !== 'none') ? `Aircraft of the ${f.name} searched ${seaWhat(sea)} and found nothing new.`
+    : `Aircraft of the ${f.name} searched ${seaWhat(sea)} and found no enemy ships.`;
   if (f.nat === g.human) headline(g, 'info', text, f.nat);
   return { ok: true, text, found: news.length };
 }
 
 // ---- The computer's admirals and air staff at sea -------------------------------------------------------
 
+/**
+ * A computer staff's searches of the sea (ruling 52): flown as the player's are, a few aircraft of one group
+ * quartering one sea for the month at the same cost in readiness, and counted the same in its side's search of
+ * that sea. The staff looks where its own war points it, and at nothing it could not know: first a sea where enemy
+ * ships are reported and not identified; then the seas where its side's ships, cargoes or coasts were attacked
+ * since last month; then the seas off its own harbours and its fleets' stations, taken in turn. A sea its side
+ * has in full view already is left alone. So many searches a month and no more (carriers.json ai.searches), by
+ * the nearest group that can fly one, and never by a group the flight would leave unfit to raid.
+ */
+function staffSearch(g: Game, nat: string): void {
+  const most = CARRIERS.ai.searches ?? 0;
+  if (!(most > 0) || !g.intel) return;
+  const S = CARRIERS.search;
+  const ours = (k: string): boolean => k === nat || allied(g, k, nat);
+  const wanted: number[] = [];
+  const want = (z: number | undefined): void => { if (z !== undefined && g.seas[z] && !wanted.includes(z)) wanted.push(z); };
+  for (const x of g.fleets) if (atSea(x) && shipCount(x.ships) > 0 && atWar(g, nat, x.nat) && fleetFound(g, x, nat) === 'report') want(x.zone);
+  for (const f of g.fleets) if (ours(f.nat) && f.struck && f.struck[0] >= g.turn - 1) want(f.struck[2]);
+  for (let i = g.seaReports.length - 1; i >= 0 && g.seaReports[i].turn >= g.turn - 1; i--) if (ours(g.seaReports[i].attNat) || ours(g.seaReports[i].defNat)) want(g.seaReports[i].zone);
+  for (let i = g.shoreReports.length - 1; i >= 0 && g.shoreReports[i].turn >= g.turn - 1; i--) if (ours(g.shoreReports[i].defNat)) want(g.shoreReports[i].zone);
+  for (const rt of NAVY.convoys) {
+    const m = g.convoys[rt.id];
+    if (ours(rt.to) && m && m.turn >= g.turn - 1 && m.tons > 0) want(zoneOf(g, rt.zones[g.turn % rt.zones.length]));
+  }
+  const round = new Set<number>();
+  for (const f of fleetsOf(g, nat)) if (shipCount(f.ships) > 0) { round.add(f.station); round.add(f.home); }
+  for (const r of g.regions) if (r.port && r.ctrl === nat && r.owner === nat) for (const z of r.seas) round.add(z);
+  const beat = [...round].filter((z) => !!g.seas[z]).sort((a, b) => a - b);
+  for (let i = 0; i < beat.length; i++) want(beat[(i + g.turn) % beat.length]);
+  const by = ((g.intel.seaBy ??= {})[nat] ??= {});
+  for (const k of Object.keys(by)) if (by[+k] !== g.turn) delete by[+k];
+  const ready = AIRWAR.ai.raids.ready;
+  const groups = airFleetsOf(g, nat).filter((f) => f.ftr + f.bmr > 0 && f.scouted !== g.turn && !(f.ready >= ready && f.ready - S.ready < ready));
+  let flown = Object.keys(by).length;
+  for (const z of wanted) {
+    if (flown >= most || !groups.length) break;
+    if (by[z] === g.turn || searchOf(g, nat, z) >= S.find * openness(g, z)) continue;
+    let best: AirFleet | null = null, bd = 0;
+    for (const f of groups) {
+      if (f.scouted === g.turn || whyNotSearch(g, f, z)) continue;
+      const d = kmToSea(g, f, z);
+      if (!best || d < bd || (d === bd && f.id < best.id)) { best = f; bd = d; }
+    }
+    if (!best) continue;
+    best.scouted = g.turn;
+    best.ready = Math.max(AIR.ready.floor, best.ready - S.ready);
+    by[z] = g.turn;
+    flown++;
+  }
+}
+
+/** True where a strike on this sea would cost an enemy of this nation trade: his convoys cross it, or his coasters run under his own shore (air.ts counts it so). */
+function tradeIn(g: Game, nat: string, z: number): boolean {
+  const sea = g.seas[z];
+  if (NAVY.convoys.some((c) => atWar(g, nat, c.to) && c.zones.includes(sea.key))) return true;
+  return sea.coast.some((id) => { const r = g.regions[id]; return r.port && r.owner === r.ctrl && atWar(g, nat, r.ctrl); });
+}
+
 interface Blow { m: AirMission; t: number; fleets: AirFleet[]; v: number }
 
-/** The best strike on ships one bomber group could fly from where it is, with these fighters to go with it if fighters will come up. `sure` flies only at a fleet that is identified. */
-function bestBlow(g: Game, nat: string, lead: AirFleet, escorts: AirFleet[], hit: Set<string>, sure = false): Blow | null {
+/**
+ * The best strike on ships one bomber group could fly from where it is, with these fighters to go with it if fighters
+ * will come up. `sure` flies only at a fleet that is identified. With `trade`, the enemy's cargoes are weighed beside
+ * his warships (ruling 52): a strike at the shipping in a sea his convoys cross or his coasters work.
+ */
+function bestBlow(g: Game, nat: string, lead: AirFleet, escorts: AirFleet[], hit: Set<string>, sure = false, trade = false): Blow | null {
   const A = CARRIERS.ai;
   let best: Blow | null = null;
   const weigh = (m: AirMission, t: number): void => {
@@ -662,7 +812,56 @@ function bestBlow(g: Game, nat: string, lead: AirFleet, escorts: AirFleet[], hit
     if (k === 'exact' || (k === 'report' && !sure)) weigh('fleet', x.id);
   }
   for (const r of ports) if (shipsInPort(g, r, nat).length) weigh('harbour', r);
+  if (trade) for (const z of g.seas) if (tradeIn(g, nat, z.id)) weigh('strike', z.id);
   return best;
+}
+
+/**
+ * A strike the staff's plan orders by name (the far side, ruling 200(c): the carrier striking force on Pearl Harbor
+ * in the month Japan's blow falls). The fleet puts to sea, to the nearest sea in its reach from which its strike wing
+ * can fly at the harbour, and the wing goes for what lies there that month, with the fleet's fighters where fighters
+ * will come up. None of the admirals' sums is asked: the plan orders it. A harbour with no ship of an enemy's in it
+ * is not struck and nothing sails; afterwards the admirals' own rule decides. A player who runs his navy himself
+ * keeps his fleets his own; where his staff runs it, the plan's strike is flown as he declares (turn.ts, orderDeclare).
+ * `home`: the base the fleet makes for once the strike is flown, that same month (the force was back in the Inland Sea
+ * before December 1941 was out; its country moves last in a month, and left at its northern anchorage it would lie in
+ * reach of the fleet it had just struck through all of that fleet's January).
+ */
+export function plannedStrike(g: Game, nat: string, fleet: string, harbour: string, home?: { base: string; port: string; home: string; words: string }): boolean {
+  if (!carrierRules(g) || byHand(g, nat, 'navy')) return false;
+  const c = fleetsOf(g, nat).find((f) => f.name === fleet), r = g.byName[harbour];
+  if (!c || !r || c.ships.cv <= 0 || !atWar(g, nat, r.ctrl) || !shipsInPort(g, r.id, nat).length) return false;
+  // (A fleet the player keeps under his own orders is not sailed by the plan, nor left at sea after: the audit's
+  // re-check of 25 November 2026. He is told; with carrier strikes on, its own page offers the strike.)
+  if (keptByHand(g, c)) {
+    headline(g, 'info', `The staff's plan has ${fleetName(c)} strike ${r.name} from the air as war comes. You keep it under your own orders, so the plan's strike is not flown.`, nat);
+    return false;
+  }
+  const lead = wingOf(g, c.id, 'bmr'), cap = wingOf(g, c.id, 'ftr');
+  if (!lead || lead.bmr <= 0 || lead.flew === g.turn || lead.mission !== 'support') return false;
+  const can = (): boolean => whyNotMission(g, lead, 'harbour', r.id) === null && !assessAir(g, [lead], 'harbour', r.id).why;
+  const keep = { zone: c.zone, stance: c.stance };
+  let at = atSea(c) && can() ? c.zone : -1;
+  if (at < 0) {
+    // (The reach is told nearest first.)
+    for (const z of fleetReach(g, c)) {
+      c.zone = z; c.stance = 'patrol';
+      const ok = can();
+      c.zone = keep.zone; c.stance = keep.stance;
+      if (ok) { at = z; break; }
+    }
+    if (at < 0 || !sail(g, c, at, 'patrol')) return false;
+  }
+  let fleets = [lead];
+  const a = assessAir(g, fleets, 'harbour', r.id);
+  if (a.why) return false;
+  if (a.D >= 1 && cap && cap.ftr > 0 && cap.flew !== g.turn && cap.mission === 'support' && whyNotMission(g, cap, 'harbour', r.id) === null) fleets = [lead, cap];
+  const rep = fly(g, nat, 'harbour', r.id, fleets, ':plan');
+  if (!rep) return false;
+  for (const f of fleets) { f.mission = 'harbour'; f.target = r.id; f.flew = g.turn; }
+  // (Its way home is a voyage beyond a month's steaming: release 2, the far chart, the ruling of 15:48Z, 3.)
+  if (home) orderedTo(g, c, home, undefined, true);
+  return true;
 }
 
 /**
@@ -670,16 +869,20 @@ function bestBlow(g: Game, nat: string, lead: AirFleet, escorts: AirFleet[], hit
  * wing goes for the best fleet its side has found in reach, or for ships in a harbour; a carrier fleet lying in
  * harbour with nothing in reach puts to sea for the month to strike, where its side would be much the stronger.
  * A few of the land bombers may go for ships too. A strike is flown only where the forecast says it should pay.
+ * 'not' are the land groups a landing plan has named for its sky this month: they fly nothing else (air.ts, planSky).
  */
-export function seaStaff(g: Game, nat: string, what: 'all' | 'decks' | 'land' = 'all'): void {
+export function seaStaff(g: Game, nat: string, what: 'all' | 'decks' | 'land' = 'all', not?: Set<number>): void {
   // The player's carriers go with his navy and his land bombers with his air force: each flies for him only where
   // he has handed that desk to his staff (depth.ts), and then it is asked for by itself.
   const his = what === 'decks' ? byHand(g, nat, 'navy') : what === 'land' ? byHand(g, nat, 'air') : nat === g.human;
   if (!carrierRules(g) || his || !g.nations[nat]?.alive || !g.nations[nat].atWar.length) return;
   const A = CARRIERS.ai, R = AIRWAR.ai.raids;
+  // The searches first (ruling 52): what they find can be struck this month. The player's own reconnaissance stays his.
+  if (nat !== g.human) staffSearch(g, nat);
+  const trade = !!A.trade;
   const hit = new Set<string>();
   let flown = what === 'land' ? 100 : 0;
-  const fit = (f: AirFleet | undefined): f is AirFleet => !!f && f.flew !== g.turn && f.mission === 'support' && f.ready >= A.ready;
+  const fit = (f: AirFleet | undefined): f is AirFleet => !!f && f.flew !== g.turn && f.mission === 'support' && f.ready >= A.ready && !inCampaign(g, f) && !not?.has(f.id);
   const send = (b: Blow): void => {
     const rep = fly(g, nat, b.m, b.t, b.fleets, `:sea${flown++}`);
     hit.add(`${b.m}:${b.t}`);
@@ -687,14 +890,15 @@ export function seaStaff(g: Game, nat: string, what: 'all' | 'decks' | 'land' = 
   };
   // The carriers.
   for (const c of what === 'land' ? [] : fleetsOf(g, nat)) {
-    if (c.ships.cv <= 0) continue;
+    // (A carrier in passage to a new base flies nothing on its way: release 2, the far chart; air.ts whyNotMission.)
+    if (c.ships.cv <= 0 || c.stance === 'passage') continue;
     const lead = wingOf(g, c.id, 'bmr'), cap = wingOf(g, c.id, 'ftr');
     if (!fit(lead) || lead.bmr < 6) continue;
     const escorts = fit(cap) && cap.ftr > 0 ? [cap] : [];
-    const here = bestBlow(g, nat, lead, escorts, hit);
+    const here = bestBlow(g, nat, lead, escorts, hit, false, trade);
     if (here) { send(here); continue; }
     // In harbour with nothing in reach: a sortie, into a sea where its side would be much the stronger with it there.
-    if (atSea(c) || !(A.sortie > 0) || c.duty === 'raid' || c.ready < FLEETS.ai.ready) continue;
+    if (atSea(c) || !(A.sortie > 0) || c.duty === 'raid' || c.ready < FLEETS.ai.ready || keptByHand(g, c)) continue;
     const power = fleetPower(g, c);
     const keep = { zone: c.zone, stance: c.stance };
     let at = -1, plan: Blow | null = null;
@@ -719,7 +923,7 @@ export function seaStaff(g: Game, nat: string, what: 'all' | 'decks' | 'land' = 
   for (const lead of leads) {
     if (most <= 0) break;
     const escorts = airFleetsOf(g, nat).filter((x) => x.kind === 'ftr' && x.ftr > 0 && fit(x) && homeOf(x) === homeOf(lead));
-    const b = bestBlow(g, nat, lead, escorts, hit, true);
+    const b = bestBlow(g, nat, lead, escorts, hit, true, trade);
     if (!b) continue;
     send(b);
     most--;

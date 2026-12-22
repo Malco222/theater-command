@@ -3,6 +3,8 @@
 // one deliberate exception: Germany flies the black, white and red tricolour with an iron cross, not the party
 // flag, as most games of the period do.
 
+import { FAR_STAGE } from '../stage';
+
 const W = 22, H = 14;
 const WHITE = '#f3f1ea', BLACK = '#1b1b1d', RED = '#c8102e', BLUE = '#21468b', GOLD = '#d9a520';
 
@@ -66,7 +68,8 @@ export const FLAGS: Record<string, string> = {
   ITA: vb('#1b8a4b', WHITE, RED) + shield(11, 4.4, 3.8, 5.4, RED, BLUE) + `<path d="M11 4.9V9.2M9.5 6.7H12.5" stroke="${WHITE}" stroke-width=".9"/>`,
   UK: union(W, H),
   FRA: vb(BLUE, WHITE, RED),
-  VIC: vb(BLUE, WHITE, RED) + `<path d="M11 3V11" stroke="${GOLD}" stroke-width=".8"/><path d="M11 3.8Q8.5 4 8.7 6.6Q9.8 5.5 11 5.8Q12.2 5.5 13.3 6.6Q13.5 4 11 3.8Z" fill="${BLUE}"/>`,
+  // (The plain tricolour, as France's: no regime's emblem is drawn on a flag. The art director, 21 November 2026.)
+  VIC: vb(BLUE, WHITE, RED),
   POL: hb(WHITE, '#d4213d'),
   SOV: field('#cc1b1b') + star(4.4, 2.5, 1.5, GOLD) + `<path d="M3 5.2A2.3 2.3 0 1 0 6.1 8.1" fill="none" stroke="${GOLD}" stroke-width=".8" stroke-linecap="round"/><path d="M3.1 8.4L5.6 5.6M4.9 5L6.3 6.3" stroke="${GOLD}" stroke-width=".9" stroke-linecap="round"/>`,
   USA: stripes(),
@@ -141,6 +144,9 @@ export const FLAGS: Record<string, string> = {
   IND: ensign('#c8102e', disc(16.5, 7, 2.6, GOLD) + star(16.5, 7, 1.7, WHITE, 5, 0.45)),
   SAF: hb('#ff7900', WHITE, '#003580') + rect(9.2, 5.5, 3.6, 3, '#21468b') + rect(10.4, 5.5, 1.2, 3, '#ff7900'),
 };
+
+// The far side's rows write Japan as JAP (the planner's, the historian's and the seat builders' code): it flies the flag drawn above.
+if (FAR_STAGE) FLAGS.JAP = FLAGS.JPN;
 
 /** Every flag as a symbol the map's pieces can stamp out by name. */
 export function flagDefs(): string {

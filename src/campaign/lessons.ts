@@ -40,6 +40,11 @@ export interface Lesson {
   after?: string;
   /** Months since the campaign was taken over before it is due. With `after`, either one is enough. */
   months?: number;
+  /**
+   * Its sentences once the page it sends the player to is open (lesson 10, the ARSENAL): the note moves on to the step
+   * it asks for there, since a note never asks for what is already done (the UI director, build 1640).
+   */
+  there?: string;
 }
 export interface Tip { id: string; text: string; when: string }
 export interface LessonGroup { from: number; label: string; plain: string }
@@ -197,7 +202,7 @@ export function lessonMoment(g: Game, l: Lesson, m: Moment): boolean {
   switch (l.due) {
     case 'army': return pickupPlace(g) >= 0;
     case 'reach': return held(g, m).some((c) => [...reach(g, c)].some(([id, x]) => id !== c.reg && !x.attack));
-    case 'foe': return mine(g).some((c) => c.ap > 0 && c.kind !== 'art' && c.kind !== 'eng' && foesBeside(g, g.regions[c.reg], me));
+    case 'foe': return mine(g).some((c) => c.ap > 0 && c.kind !== 'art' && c.kind !== 'eng' && c.kind !== 'mg' && c.kind !== 'mor' && foesBeside(g, g.regions[c.reg], me));
     case 'month': return true;
     case 'siege': return siegeOf(g) !== null;
     case 'train': return trainInHand(g, m);
@@ -242,7 +247,8 @@ export function lessonDeed(g: Game, book: Notebook, does: Deed, m: Moment = {}):
 }
 
 /** The raids that count as bombing for lesson 9: anything the bombers fly at a target, never a fight for the sky. */
-export const BOMBING: readonly string[] = ['bomb', 'night', 'ground', 'line', 'town', 'harbour', 'strike', 'fleet'];
+// (Lesson 9 is earned by the deed, a raid ordered with bombers and a target, whatever its kind: the design director, 06:21Z. The airfield raid exists only with its switch.)
+export const BOMBING: readonly string[] = ['bomb', 'night', 'ground', 'line', 'town', 'harbour', 'strike', 'fleet', 'airfield'];
 
 /** Puts the note away with LATER: it waits in the Guide, and the next lesson due comes up. */
 export function putAway(book: Notebook, id: string): void {
@@ -275,8 +281,11 @@ export function namedWords(s: string, game: string, under = ''): string {
   return out;
 }
 
-/** A lesson's heading, sentences and deed line as one game says them, filled in from the campaign in hand. */
-export function lessonWords(g: Game, l: Lesson, game: string, under = ''): { head: string; text: string; deed: string } {
+/**
+ * A lesson's heading, sentences and deed line as one game says them, filled in from the campaign in hand. `open`: the
+ * page the lesson sends the player to is open now, and a lesson with words for that ('there') says them instead.
+ */
+export function lessonWords(g: Game, l: Lesson, game: string, under = '', open = false): { head: string; text: string; deed: string } {
   const at = pickupPlace(g), s = siegeOf(g);
   const fill = (t: string): string => t
     .split('{place}').join(at >= 0 ? placeThe(g.regions[at].name) : 'the front')
@@ -284,5 +293,5 @@ export function lessonWords(g: Game, l: Lesson, game: string, under = ''): { hea
     // (A province named for its city is not named twice, and with no siege the note reads the design director's words of
     // 18 November, 01:34Z: "The province is not yours until its city falls." Where the town has a name of its own, it is said.)
     .split('{city}').join(s && s.city !== s.province ? placeThe(s.city) : 'its city');
-  return { head: l.head, text: fill(namedWords(l.text, game, under)), deed: namedWords(l.deed, game, under) };
+  return { head: l.head, text: fill(namedWords(open && l.there ? l.there : l.text, game, under)), deed: namedWords(l.deed, game, under) };
 }

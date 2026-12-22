@@ -16,6 +16,7 @@ import { appoint, generalOf } from './commanders';
 import { MANPOWER, returnMen } from './manpower';
 import { cadreTerms } from './economy';
 import { noteCorps } from './stories';
+import { atItsPost, postWords } from './pacific';
 
 export const foldRules = (g: Game): boolean => g.flags.open === 1 && !!MANPOWER.fold;
 
@@ -28,11 +29,20 @@ export function whyNotFold(g: Game, keep: Corps, gone: Corps): string | null {
   if (keep.reg !== gone.reg || keep.town !== undefined || gone.town !== undefined) return 'The two corps must stand together in the field, in the same province.';
   if (keep.kind !== gone.kind) return 'The two corps must be of the same kind.';
   if ((keep.elite ?? '') !== (gone.elite ?? '') || !!keep.airborne !== !!gone.airborne) return 'A special formation folds only into another of its own.';
+  // A volunteer legion keeps its own name and flag (legions.ts; release 2): it is never folded into its patron's corps.
+  if ((keep.vol ?? '') !== (gone.vol ?? '')) return 'Volunteers fold only into a legion of their own country.';
   if (keep.joint || gone.joint) return 'A corps marching with an ally cannot be folded.';
+  // (Release 2, unitcards.ts 'Battle groups') A division lent or borrowed is called back first.
+  if (keep.lent || gone.lent || keep.lending !== undefined || gone.lending !== undefined) return 'One of them is part of a battle group: call the lent division back first.';
+  // (The far side: Vichy's corps at their posts in Indochina are folded into nobody, nor anybody into them: pacific.ts atItsPost.)
+  if (atItsPost(keep) || atItsPost(gone)) return postWords(atItsPost(keep) ? keep : gone, 'post') ?? 'It takes no orders.';
   if (keep.leave !== undefined || gone.leave !== undefined) return 'A corps at home cannot be folded.';
   if (!keep.supplied || !gone.supplied) return 'Cut off, the cadre has no way home.';
+  // (A corps its row keeps small is read against its own establishment, `full`: a regiment at a quarter of a division's
+  // strength is whole, not worn. Rider b594 to ruling 234. No corps has an establishment with the far side off.)
+  for (const c of [keep, gone]) if (c.full !== undefined && c.str >= c.full) return `${c.name} is already at full strength for its size.`;
   const worn = MANPOWER.fold.worn;
-  if (keep.str >= worn || gone.str >= worn) return `Both corps must be under ${Math.round(worn * 100)}% of their strength.`;
+  if (keep.str >= worn * (keep.full ?? 1) || gone.str >= worn * (gone.full ?? 1)) return `Both corps must be under ${Math.round(worn * 100)}% of their strength.`;
   return null;
 }
 
@@ -67,7 +77,8 @@ export interface FoldView {
 /** What folding 'gone' into 'keep' would do, whether or not it is allowed. */
 export function foldView(g: Game, keep: Corps, gone: Corps): FoldView {
   const mine = keep.str * keep.divs, theirs = gone.str * gone.divs;
-  const fill = Math.min(keep.divs, mine + theirs), from = Math.max(0, fill - mine);
+  // (The kept corps is filled no fuller than its own establishment: rider b594 to ruling 234.)
+  const fill = Math.min(keep.divs * (keep.full ?? 1), mine + theirs), from = Math.max(0, fill - mine);
   const mix = (a: number, b: number): number => (fill > 0 ? (a * mine + b * from) / fill : a);
   const { lead, out } = command(g, keep, gone);
   const t = cadreTerms(g, gone.nat, gone);
@@ -116,7 +127,14 @@ export function foldCorps(g: Game, keep: Corps, gone: Corps): boolean {
   noteCorps(g, gone, 'cadre', reg, keep.id);
   removeCorps(g, gone);
   gone.str = 0; gone.ap = 0;
+  // (A corps a dated row had the loan of is a cadre under its own name, and its loan is over: nothing of it goes
+  // back anywhere, and raised again it is its own corps. A division is laid once, drawn.ts.)
+  // (And no row's time, when it is up, finds the corps raised again from that cadre: it would be sent off whole.)
+  if (gone.drew || gone.rowed) for (const k of Object.keys(g.flags)) if (k.startsWith('lent:') && g.flags[k] === gone.id) g.flags[k] = -1;
+  const lentAs = gone.rowed ? gone.name : null;
+  if (gone.rowed) { gone.name = gone.rowed.name; gone.hold = gone.rowed.hold; if (gone.rowed.stay) gone.stay = true; else delete gone.stay; }
+  delete gone.drew; delete gone.rowed;
   (n.cadres ??= []).push(gone);
-  if (keep.nat === g.human) headline(g, 'info', `${gone.name} is folded into ${keep.name} at ${g.regions[reg].name}: ${v.men.toLocaleString('en-US')} men in one corps${v.back > 0 ? `, ${v.back.toLocaleString('en-US')} sent back to the reserve` : ''}. Its cadre has gone home and can be raised again from the arsenal.`, keep.nat, reg);
+  if (keep.nat === g.human) headline(g, 'info', `${lentAs ?? gone.name} is folded into ${keep.name} at ${g.regions[reg].name}: ${v.men.toLocaleString('en-US')} men in one corps${v.back > 0 ? `, ${v.back.toLocaleString('en-US')} sent back to the reserve` : ''}. Its cadre has gone home and can be raised again from the arsenal.`, keep.nat, reg);
   return true;
 }

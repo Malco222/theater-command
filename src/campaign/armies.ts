@@ -13,43 +13,283 @@
  *
  * The numbers divisions carry are kept in the grand campaign (the corps remembers the number of its first division,
  * and each nation counts on from the last one it raised). A historical scenario numbers them as they stand.
+ *
+ * The first day's corps carry their divisions' real numbers of 1 September 1939 where the record has them
+ * (setup-1939.json, 'nos'). Every other division is a stand-in, numbered from above the highest real number of its
+ * nation's arm (divisions.json, 'record'), so no stand-in ever takes a real number and no country carries one
+ * division's name twice (the design director, 18 November 2026).
+ *
+ * Above that top a stand-in still passes over any number whose name is another division's own (the design director,
+ * 12:49Z, 25 November 2026, "B, the skip"): one a dated row of its country gives for that arm, whether or not the row
+ * ever lands, or one a living named division of that arm carries. The 15th Panzer Division that lands at Tripoli keeps
+ * its name to itself: Germany's stand-ins run 11th, 12th, 13th, 14th, 16th. A named division that dies does not free
+ * its number where a row gave it. A war already under way keeps the names its save carries.
  */
+import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import data from '../../data/campaign/divisions.json';
+import setup from '../../data/campaign/setup-1939.json';
+import worldRows from '../../data/campaign/world.json';
+import diplomacyRows from '../../data/campaign/diplomacy.json';
+import siegeRows from '../../data/campaign/siege.json';
+import openRows from '../../data/campaign/open.json';
+import pacificRows from '../../data/campaign/pacific.json';
+import legionRows from '../../data/campaign/legions.json';
 import { hashString } from '../core/rng';
+import { FAR_STAGE } from './stage';
 import { turnToDate } from '../core/ticket';
+import { ARM_WORDS as RETRAIN_WORDS } from './unitcards';
 import { KIND, MEN_PER_DIV, type Corps, type Game, type Kind } from './types';
 import { allied, atWar, men } from './game';
 import { generalOf } from './commanders';
+import { postWords } from './pacific';
 import { grade, STORIES } from './stories';
 import { SIGHT, armyBand, corpsKnown, reportSource, sightOf, sortKnown, strengthBand, type Source } from './intel';
 import { armyOf } from './joint';
 import { townName } from './towns';
+import { whyNotTakeField } from './siege';
 import { corpsMood, forceMorale, moraleWord, restWord, type Mood } from './morale';
+import { withered } from './wither';
 
 export const DIVISIONS = data as unknown as {
   kinds: Record<Kind, { word: string; name: string; short: string }>;
   names: Record<string, Partial<Record<Kind, [string, string]>>>;
+  historic: Record<string, Record<string, [string, string][]>>;
+  /** The divisions a formation's own name gives where the name alone does not read as its record does: by nation and formation name. */
+  reads?: Record<string, Record<string, [string, string][]>>;
   order: Kind[];
   spread: { str: number; xp: number };
   hardened: number;
+  record: Record<string, Partial<Record<Kind, number[]>>>;
 };
 
 // ---- Numbers ----------------------------------------------------------------------------------
 
-const counter = (nat: string, kind: Kind): string => `dn:${nat}:${kind}`;
+const counter = (nat: string, kind: string): string => `dn:${nat}:${kind}`;
 
-/** Gives a corps the numbers its divisions will carry: the next ones its nation has free for that arm (the grand campaign). */
-export function numberCorps(g: Game, c: Corps): void {
-  if (g.flags.open !== 1 || c.dn !== undefined) return;
-  const key = counter(c.nat, c.kind);
-  c.dn = (g.flags[key] ?? 0) + 1;
-  g.flags[key] = c.dn + c.divs - 1;
+/** The first day's corps whose divisions the record numbers: their real numbers in order, null for a stand-in, by "nation:name". */
+const RECORD = new Map<string, (number | null)[]>();
+/** The highest real number of each nation's arm, by its counter: stand-ins are numbered from above it. */
+const TOP = new Map<string, number>();
+const reserve = (nat: string, kind: string, n: number): void => { const k = counter(nat, kind); TOP.set(k, Math.max(TOP.get(k) ?? 0, n)); };
+for (const row of (setup as any).corps as any[]) {
+  const nos = row[5]?.nos as (number | null)[] | undefined;
+  if (!nos) continue;
+  RECORD.set(`${row[0]}:${row[1]}`, nos);
+  for (const n of nos) if (n) reserve(row[0], row[2], n);
+}
+for (const [nat, arms] of Object.entries(DIVISIONS.record ?? {})) for (const [kind, ns] of Object.entries(arms)) for (const n of ns ?? []) reserve(nat, kind, n);
+
+/** The numbers a numbered corps' divisions carry, in order. */
+const numbersOf = (c: Corps): number[] => c.nos ?? Array.from({ length: c.divs }, (_, i) => c.dn! + i);
+
+/** Lays out a corps' numbers: its first, and the whole list only where they do not run on one from the next. */
+export function keepNumbers(c: Corps, list: number[]): void {
+  c.dn = list[0];
+  if (list.some((n, i) => n !== list[0] + i)) c.nos = list;
+  else delete c.nos;
 }
 
-/** Numbers every corps that has no numbers yet, oldest first. Called when a grand campaign opens, and when an older save of one is loaded. */
+// ---- Names that are another division's own (the design director, 12:49Z, 25 November 2026) -------------------
+
+/** What a formation's own name makes of its divisions, kept by "nation:kind:name" (the same few names are asked often). */
+const NAMED = new Map<string, [string, string][]>();
+/** The same in the grand campaign, where a dated row's name is read by the names table (`reads`) before its own words: a division is laid once, drawn.ts. */
+const READ = new Map<string, [string, string][]>();
+/**
+ * `grand` true in the grand campaign alone: there a row's name is read by the table that gives each of its divisions
+ * the one name the country's other rows know it by (divisions.json `reads`). A historical scenario reads every name
+ * as it always did, and its cards and battle tickets carry the names they were measured with.
+ */
+function ownNames(name: string, nat: string, kind: Kind, grand = false): [string, string][] {
+  const k = `${nat}:${kind}:${name}`, kept = grand ? READ : NAMED;
+  let got = kept.get(k);
+  if (!got) kept.set(k, got = DIVISIONS.historic[nat]?.[name] ?? (grand ? DIVISIONS.reads?.[nat]?.[name] : undefined) ?? namedDivisions(name, nat, kind));
+  return got;
+}
+
+/**
+ * The divisions a formation's own name gives in the grand campaign, as its cards show them there (the historian's
+ * table first, then the names table, then the name read): [name, short], in order. `grand` false: as a historical
+ * scenario reads it.
+ */
+export const divisionsNamed = (name: string, nat: string, kind: Kind, grand = true): [string, string][] => ownNames(name, nat, kind, grand);
+
+/**
+ * The division names the data's rows give, by nation: every row of the campaign's data files that names a formation
+ * of a country and an arm, as [nation, name, kind, ...] or dated, [month, nation, name, kind, ...] (the first day's
+ * corps, the expeditions, the wider world's and the far side's rows, the garrisons). Read once, when a division is
+ * first numbered: by then the far side's rows are laid over the files (far-rows.ts), where its switch is on. A row
+ * that never lands keeps its names all the same, and so does one whose division has died.
+ */
+const ROW_NAMES: { grand: Map<string, Set<string>> | null; history: Map<string, Set<string>> | null } = { grand: null, history: null };
+function rowNames(grand: boolean): Map<string, Set<string>> {
+  const got = grand ? ROW_NAMES.grand : ROW_NAMES.history;
+  if (got) return got;
+  const out = new Map<string, Set<string>>();
+  const note = (nat: string, name: string, kind: Kind): void => {
+    const own = ownNames(name, nat, kind, grand);
+    if (!own.length) return;
+    let set = out.get(nat);
+    if (!set) out.set(nat, set = new Set());
+    for (const [full] of own) set.add(full);
+  };
+  const walk = (x: unknown): void => {
+    if (Array.isArray(x)) {
+      const at = typeof x[0] === 'number' ? 1 : 0;
+      const nat = x[at], name = x[at + 1], kind = x[at + 2];
+      if (typeof nat === 'string' && /^[A-Z]{2,3}$/.test(nat) && typeof name === 'string' && typeof kind === 'string' && kind in KIND) note(nat, name, kind as Kind);
+      for (const y of x) if (y && typeof y === 'object') walk(y);
+    } else if (x && typeof x === 'object') for (const y of Object.values(x)) if (y && typeof y === 'object') walk(y);
+  };
+  for (const file of [setup, worldRows, diplomacyRows, siegeRows, openRows, pacificRows, legionRows]) walk(file);
+  // (The far side's divisions sent west are rows of another shape, [the corps it leaves, how many, the name it goes
+  // by]: pacific.json `west`. Each name is its division's own all the same: the 32nd Rifle Division that leaves the
+  // Far East for Moscow is no stand-in's number. Read where the far side's switch is on, as its other rows are.)
+  if (FAR_STAGE) {
+    const west = (pacificRows as unknown as { west?: { nat: string; waves?: { rows: [string, number, string][] }[] } }).west;
+    for (const w of west?.waves ?? []) for (const row of w.rows) note(west!.nat, row[2], 'inf');
+  }
+  if (grand) ROW_NAMES.grand = out; else ROW_NAMES.history = out;
+  return out;
+}
+
+/**
+ * The next stand-in number above `from` for a nation's arm whose name is no other division's own: none a row of the
+ * country gives, and none a living named division of the country carries (a corps broken up by hand keeps its
+ * divisions' names on itself, and they count). The living are read once for each corps numbered. `own` a corps that is
+ * being numbered now, with the numbers it keeps: the places it has yet to fill hold no number of anybody's.
+ */
+function standIns(g: Game, nat: string, kind: Kind, numbers = true, own?: { c: Corps; nos: number[] }): (from: number) => number {
+  const words = divisionWords(nat, kind).name;
+  const grand = g.flags.open === 1;
+  const rows = rowNames(grand).get(nat);
+  let living: Set<string> | null = null;
+  const taken = (name: string): boolean => {
+    if (rows?.has(name)) return true;
+    if (!living) {
+      living = new Set();
+      for (const o of g.corps) if (o.nat === nat && !o.dead) {
+        for (const [full] of o.names ?? ownNames(o.name, o.nat, o.kind, grand)) living.add(full);
+        // (`numbers`: nor any number a living division of the arm carries. A nation's own count never comes back to
+        // one; a corps that came under its flag from another country's army may carry one the count has yet to reach.)
+        if (numbers && o.kind === kind && o.dn !== undefined) for (const n of own?.c === o ? own.nos : numbersOf(o)) living.add(`${ordinal(n)} ${words}`);
+      }
+    }
+    return living.has(name);
+  };
+  return (from) => {
+    let n = from + 1;
+    while (taken(`${ordinal(n)} ${words}`)) n++;
+    return n;
+  };
+}
+
+/** True where a stand-in of this number would carry a name that is another division's own: a row's, or a living named division's. */
+export function numberSpokenFor(g: Game, nat: string, kind: Kind, n: number): boolean {
+  return standIns(g, nat, kind, false)(n - 1) !== n;
+}
+
+/**
+ * Gives a corps the numbers its divisions will carry (the grand campaign): the record's real ones where it has them
+ * and no division of the nation's arm carries them already, and otherwise the next stand-ins its nation has free.
+ */
+export function numberCorps(g: Game, c: Corps, real?: (number | null)[]): void {
+  if (g.flags.open !== 1 || c.dn !== undefined) return;
+  const key = counter(c.nat, c.kind);
+  let next = Math.max(g.flags[key] ?? 0, TOP.get(key) ?? 0);
+  const held = new Set<number>();
+  if (real) for (const o of g.corps) if (o !== c && !o.dead && o.nat === c.nat && o.kind === c.kind && o.dn !== undefined) for (const n of numbersOf(o)) held.add(n);
+  const free = standIns(g, c.nat, c.kind);
+  const list: number[] = [];
+  for (let i = 0; i < c.divs; i++) {
+    const n = real?.[i];
+    if (n && !held.has(n)) { held.add(n); list.push(n); } else list.push(next = free(next));
+  }
+  if (next > (g.flags[key] ?? 0)) g.flags[key] = next;
+  keepNumbers(c, list);
+}
+
+/**
+ * Numbers every corps that has no numbers yet, oldest first; a first-day corps the record holds takes its real
+ * numbers. Called when a grand campaign opens, and when an older save of one is loaded.
+ */
 export function numberDivisions(g: Game): void {
   if (g.flags.open !== 1) return;
-  for (const c of [...g.corps].sort((a, b) => a.id - b.id)) numberCorps(g, c);
+  for (const c of [...g.corps].sort((a, b) => a.id - b.id)) numberCorps(g, c, RECORD.get(`${c.nat}:${c.name}`));
+}
+
+/**
+ * A corps that takes more divisions in (an expedition row's 'joins'): the new ones carry its nation's next free
+ * numbers, never those of a corps beside it; one that changes arm takes the new arm's numbers for all of them.
+ */
+export function growCorps(g: Game, c: Corps, divs: number, kind: Kind): void {
+  const was = c.dn !== undefined && g.flags.open === 1 ? numbersOf(c) : null;
+  const same = kind === c.kind;
+  c.divs += divs;
+  c.kind = kind;
+  if (!was) return;
+  const key = counter(c.nat, kind);
+  let next = Math.max(g.flags[key] ?? 0, TOP.get(key) ?? 0);
+  // (It has grown already: the numbers it keeps count, the places it has yet to fill and an arm it has left do not.)
+  const list = same ? was : [];
+  const free = standIns(g, c.nat, kind, true, { c, nos: [...list] });
+  while (list.length < c.divs) list.push(next = free(next));
+  g.flags[key] = next;
+  keepNumbers(c, list);
+}
+
+/**
+ * A corps that has passed under another flag (a fallen country's garrison taken into keeping on the far side, the
+ * garrison of ground that was demanded, France's corps overseas under Vichy and back): each of its divisions that
+ * reads by its number keeps that number where it is no other division's name under the new flag, a row's or a living
+ * division's, and takes its new nation's next stand-in where it is. Called once the corps carries its new nation.
+ * The Netherlands Indies' garrisons were numbered 4th to 11th in their own army, and so were Britain's own: in
+ * keeping they read 19th and on. A division with a name of its own keeps it. The grand campaign only.
+ */
+export function numbersUnderFlag(g: Game, c: Corps): void {
+  if (g.flags.open !== 1 || c.dn === undefined) return;
+  const named = c.names ?? ownNames(c.name, c.nat, c.kind, true);
+  const words = divisionWords(c.nat, c.kind).name;
+  const rows = rowNames(true).get(c.nat);
+  let held: Set<string> | null = null;
+  const spoken = (n: number): boolean => {
+    const name = `${ordinal(n)} ${words}`;
+    if (rows?.has(name)) return true;
+    if (!held) {
+      held = new Set();
+      for (const o of g.corps) if (o !== c && o.nat === c.nat && !o.dead) for (const d of divisionsOf(g, o)) held.add(d.name);
+    }
+    return held.has(name);
+  };
+  const was = numbersOf(c);
+  const moves = was.map((n, i) => !named[i] && spoken(n));
+  if (!moves.some(Boolean)) return;
+  const key = counter(c.nat, c.kind);
+  let next = Math.max(g.flags[key] ?? 0, TOP.get(key) ?? 0);
+  const free = standIns(g, c.nat, c.kind);
+  keepNumbers(c, was.map((n, i) => (moves[i] ? (next = free(next)) : n)));
+  g.flags[key] = next;
+}
+
+/**
+ * The next stand-in numbers of a nation's arm, for divisions raised new into a corps that already stands (a division
+ * is laid once, drawn.ts): its nation counts on from them, as for a corps raised whole. None outside the grand campaign.
+ */
+export function standInNumbers(g: Game, nat: string, kind: Kind, count: number): number[] {
+  if (g.flags.open !== 1 || count <= 0) return [];
+  const key = counter(nat, kind);
+  let next = Math.max(g.flags[key] ?? 0, TOP.get(key) ?? 0);
+  const free = standIns(g, nat, kind);
+  const list: number[] = [];
+  while (list.length < count) list.push(next = free(next));
+  g.flags[key] = next;
+  return list;
+}
+
+/** A nation's count of an arm's stand-ins as it stands, and that count put back: for a corps laid with a place kept open that no new division fills (drawn.ts). */
+export const standInCount = (g: Game, nat: string, kind: Kind): number | undefined => g.flags[counter(nat, kind)];
+export function setStandInCount(g: Game, nat: string, kind: Kind, n: number | undefined): void {
+  if (n === undefined) delete g.flags[counter(nat, kind)]; else g.flags[counter(nat, kind)] = n;
 }
 
 /** The number a corps' first division carries. Where none is kept, the divisions are numbered as the armies stand. */
@@ -105,11 +345,39 @@ function characters(id: number, n: number, salt: string): number[] {
   return top > 0 ? off.map((x) => x / top) : off;
 }
 
-const stripesOf = (xp: number): number => {
+export const stripesOf = (xp: number): number => {
   let k = 0;
   STORIES.grades.forEach(([from], i) => { if (xp >= from) k = i; });
   return k;
 };
+
+const BARE = /^\d+(?:st|nd|rd|th)$/;
+
+/**
+ * The divisions a corps' own name gives, in its order, as [name, short] (the design director, b464(3)): "7th Armoured
+ * Division" is that one division, and "Fifth Army: VI Corps (36th and 34th Infantry Divisions)" those two. A name that
+ * names no division, or a corps or a group beside its divisions, gives none. A bare number takes the words after the
+ * next one only in a pair ("5th and 11th Panzer Divisions") or where they are the corps' own arm; else it is just a
+ * division ("50th, 49th and 7th Armoured Divisions": the 50th and the 49th are not armour).
+ */
+export function namedDivisions(name: string, nat: string, kind: Kind): [string, string][] {
+  const inner = /\(([^()]*Division[^()]*)\)/.exec(name)?.[1];
+  const text = (inner ?? name.replace(/\s*\([^()]*\)/g, '')).replace(/^[^:]*:\s*/, '').replace(/\s+and\s+(?:the\s+)?[^,]*\b(?:Brigade|garrison|Guard)$/, '').trim();
+  if (/\b(?:Corps|Brigade|Group|garrison|Command|Force|Guard)\b/.test(text)) return [];
+  if (/^Division\s/.test(text) && !/\sand\s/.test(text)) return [[text, text]];
+  const list = /^(.+?)\s+Divisions?$/.exec(text)?.[1];
+  if (!list) return [];
+  const items = list.split(/\s*,\s*(?:and\s+)?|\s+and\s+/).filter(Boolean);
+  const arm = divisionWords(nat, kind).short;
+  return items.map((it, i) => {
+    let full = it;
+    const next = items.slice(i + 1).find((x) => !BARE.test(x));
+    const words = BARE.test(it) && next ? /^\d+(?:st|nd|rd|th)\s+(.+)$/.exec(next)?.[1] : undefined;
+    if (words && (items.length === 2 || words === arm || words.endsWith(` ${arm}`))) full = `${it} ${words}`;
+    // The short name drops "Division" where what is left still reads as a division: "7th Armoured", never "78th" or "3rd Army".
+    return [`${full} Division`, BARE.test(full) || /\bArmy$/.test(full) ? `${full} Division` : full];
+  });
+}
 
 /** The divisions of a corps, each with its share of the corps' strength and experience. Together they add up to exactly the corps. */
 export function divisionsOf(g: Game, c: Corps): DivisionCard[] {
@@ -119,11 +387,15 @@ export function divisionsOf(g: Game, c: Corps): DivisionCard[] {
   const ds = characters(c.id, c.divs, 'ds'), dx = characters(c.id, c.divs, 'dx');
   // Each stands a little above or below the corps, within the room the corps' own figure leaves either side of it.
   const roomS = Math.min(str, 1 - str) * DIVISIONS.spread.str, roomX = Math.min(xp, 1 - xp) * DIVISIONS.spread.xp;
+  const named = c.names ?? ownNames(c.name, c.nat, c.kind, g.flags.open === 1);
   return Array.from({ length: c.divs }, (_, i) => {
     const s = str + ds[i] * roomS, x = xp + dx[i] * roomX;
-    const no = first + i;
+    const no = c.nos?.[i] ?? first + i;
+    // The 1939 order of battle's own divisions, where the historian has them, or those the corps' own name gives
+    // (b464(3)); else the nation's number for its kind. The number stays the nation's count either way.
+    const own = named[i];
     return {
-      slot: i, no, name: `${ordinal(no)} ${words.name}`, short: `${ordinal(no)} ${words.short}`, kind: c.kind, nat: c.nat,
+      slot: i, no, name: own?.[0] ?? `${ordinal(no)} ${words.name}`, short: own?.[1] ?? `${ordinal(no)} ${words.short}`, kind: c.kind, nat: c.nat,
       str: s, men: Math.round(s * MEN_PER_DIV), xp: x, grade: grade(x), stripes: stripesOf(x), hardened: x >= DIVISIONS.hardened,
     };
   });
@@ -220,8 +492,17 @@ export const FORT_NO_ORDERS = 'Fortress troops man their works and do not move.'
  */
 export function whyNotOrder(g: Game, c: Corps): string | null {
   if (c.dead || g.human === null || c.nat !== g.human) return null;
+  // (The far side: Vichy's corps that kept their posts in Indochina on the demand answer to their own officers, pacific.ts atItsPost.)
+  const post = postWords(c, 'card');
+  if (post) return post;
   if (c.kind === 'fort') return FORT_NO_ORDERS;
   if (c.leave !== undefined) return `It is at home, out of the line, and takes no orders until ${turnToDate(c.leave).label}.`;
+  if (c.school) return 'It is at the battle schools this month, and takes no orders until it is back. Call it back to march or fight now; it will have had no term.';
+  // (Release 2, unitcards.ts, behind its switch.)
+  // (Short, so it fits the card's one line: the Mac's pictures of 10 December cut the long one at "...takes no orders unti".)
+  if (c.retrain) return `Retraining as ${RETRAIN_WORDS[c.retrain.to] ?? 'another arm'}, ready ${turnToDate(c.retrain.eta).label}: no orders till then.`; // (CALL BACK stands on the card itself)
+  // (Ruling 173(e), the whole-world chart: a withered island garrison only defends.)
+  if (withered(g, c)) return 'Cut off and out of stores, it holds where it stands. It cannot attack, march or sail until stores reach it by sea.';
   if (c.town !== undefined) return garrisonLine(g, [c]);
   return null;
 }
@@ -230,12 +511,24 @@ export function whyNotOrder(g: Game, c: Corps): string | null {
  * or to attack (Version 84.2.4, on Brian's words of 2026-11-17: "if an enemy army is out of a city i couldnt attack
  * them"). A garrison takes no marching orders, and the sentence names the cure: TAKE THE FIELD, or a sortie where an
  * enemy army stands round the town. One corps is named; several are "They". The corps are of one province.
+ * (The 1.5.3 patch; the 1.5.1 playtest's find 18.) Corps that all went in this month come out with no move
+ * (apOutOfTown), so taking the field is no way to march: they are told when they can. (The 1.5.3 review.) On the eve
+ * of war no month passes, and a corps brought out then has no move until the war opens, when it has its whole month
+ * as every corps in the field has: Warsaw's Defence Command is told to take the field now, and that it marches when
+ * the war opens. And where the field outside has no room for another corps, TAKE THE FIELD is refused: the sentence
+ * gives the rules' reason (whyNotTakeField), not that order.
  */
 export function garrisonLine(g: Game, cs: Corps[]): string {
   const r = g.regions[cs[0].reg], town = townName(r), one = cs.length === 1;
   const who = one ? `${cs[0].name} is ${(r.garr?.length ?? 0) > 1 ? 'in ' : ''}the garrison of ${town}` : `They are the garrison of ${town}`;
   const shut = g.flags.sieges === 1 && r.units.some((u) => !u.dead && atWar(g, u.nat, r.ctrl));
-  return shut ? `${who}, shut in by the army round it. Order a sortie against that army.` : `${who}. Order ${one ? 'it' : 'them'} to take the field first.`;
+  if (shut) return `${who}, shut in by the army round it. Order a sortie against that army.`;
+  // (room outside as siege.ts whyNotTakeField counts it, and its sentence: asked of it, so that release 2's room, an
+  // island's and the fortress rows' that take none, is counted as TAKE THE FIELD counts it. With those off, as before.)
+  const full = whyNotTakeField(g, cs[0]);
+  if (full?.startsWith('There is no room in the field')) return `${who}. ${full}`;
+  if (cs.every((c) => c.town === g.turn)) return g.flags.eve === 1 ? `${who}. Order ${one ? 'it' : 'them'} to take the field now, and ${one ? 'it' : 'they'} can march when the war opens.` : `${who}. ${one ? 'It' : 'They'} went in this month, and can march out next month.`;
+  return `${who}. Order ${one ? 'it' : 'them'} to take the field first.`;
 }
 /** Why the player's corps inside the town of a province take no marching orders, in the rules' sentence; null where he has none inside. */
 export function whyNotOrderGarrison(g: Game, region: number): string | null {

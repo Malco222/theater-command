@@ -1,0 +1,345 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Battle/AirDesk.h"
+#include "Battle/AirFeed.h"
+#include "Battle/AirNoseArt.h"
+#include "Battle/AirShow.h"
+#include "Battle/AirUnitColours.h"
+#include "Battle/FreeEye.h"
+
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <vector>
+
+/**
+ * The air battle scene's plain state (the flight core, the feed and the screen's words), kept out of AAirBattle's
+ * header so that the reflection tool never reads the standard library's types. AAirBattle owns it; the battle screen
+ * reads it to draw. Places are in board metres (X east, Y north, Z up), as the flight core's.
+ */
+struct FAirBattleState
+{
+	FAirBattleState() : Show(238) {}
+
+	AirFeed::Sky Board;
+	AirShow::Show Show;
+	AirDesk::Desk Desk;
+	AirDesk::Clock Clock;
+	AirDesk::Words Words;
+	AirDesk::Card Card;
+	/** The effects kit's room for falling debris (the kit's AirFall), and the scene's room for smoke trails. */
+	AirShow::DebrisRoom Debris;
+	AirShow::TrailRoom Trails;
+	/** The day's sky (AirSky): where it is laid from, the clouds as laid, and their painter's work. */
+	AirSky::Placing SkyPlace;
+	AirSky::Field Sky;
+	/** The clouds in two rooms: the near clouds turned as the eye moves, the far ones when it has moved far enough to
+	 * show, with their shadows (AirSky::Rooms; the Mac's Midway stutter, 19 November). */
+	AirSky::Rooms SkyRooms;
+	/** The field as laid, the painter's own copy: a turn painted aside reads only this, so it shares nothing with the
+	 * frame (a deck keeps a memo of its tiles' lifts, which the flight core's falls ask every frame). */
+	AirSky::Field SkyAside;
+	/** GS6: the clouds turned on the graphics chip (AAirBattle::LaySky; none when the rooms turn them, as with
+	 * "-TheaterSkyChip=0"): their table, laid on the game's thread from SkyAside, and the painter of their shadows
+	 * alone, which lays them in SkyRooms's Shadows as the far room would. */
+	std::shared_ptr<AirSky::Chip> SkyChip;
+	AirSky::Painter SkyShade;
+
+	/** A recorded battle (Content/Data/AirBattles/<key>.json), played back: no orders are taken. */
+	bool bReplay = true;
+	/** (Release 2, the scramble offer) An enemy raid he meets himself (TC.scrambleStart): a failed end says his staff
+	 * meets it, as the month then does, not that FLY THE RAID still sends his crews. */
+	bool bScramble = false;
+	AirFeed::Recording Recording;
+	size_t NextView = 0;
+	/** The battle time the show has been asked for, and the latest view the feed has handed it. */
+	double BattleT = 0.0;
+	double FedT = 0.0;
+	std::string ClockTag;
+	bool bOver = false;       // the battle's over line has been shown
+	bool bCard = false;       // the after card is up
+	double OverRealT = -1.0;  // real seconds since the over line was shown
+
+	/** The groups in hand (his own), by id. */
+	std::vector<int> Hand;
+	/** The question standing: 0 none, 1 HAND IT TO THE STAFF, 2 BREAK OFF ALL. */
+	int Question = 0;
+	/** Each tag's place on the screen this frame, in the viewport's pixels; off the screen or behind the eye: absent. */
+	std::map<int, FVector2D> TagAt;
+	/** In the close view, the box the ridden aircraft fills on the screen this frame, in the viewport's pixels (no tag
+	 * and no dispatch covers it); bRiddenOn false when there is none. */
+	FVector2D RiddenMin = FVector2D::ZeroVector, RiddenMax = FVector2D::ZeroVector;
+	bool bRiddenOn = false;
+	/** The tags as the screen last drew them, in the viewport's pixels: a click inside one takes its group. A block of
+	 * tags that touched shows two and a line for the rest; that line is its first tag's. */
+	struct FTagBox
+	{
+		int Id = -1;
+		FVector2D Min = FVector2D::ZeroVector;
+		FVector2D Max = FVector2D::ZeroVector;
+	};
+	mutable std::vector<FTagBox> TagBoxes;
+	FVector2D ViewportPixels = FVector2D(1600.0, 1000.0);
+	/** A line the screen shows for a moment (an order the battle would not take). */
+	std::string Note;
+	double NoteAge = 0.0;
+	/** The close view is on (C), and what it rides. */
+	bool bClose = false;
+	AirDesk::Subject Subject;
+	/** The chase view: the squadron he chose to ride (a double click on its tag, a click on one in the close view, or a
+	 * step), which the view keeps to, stepping on to the next of its aircraft as one goes down; -1 while the close view
+	 * picks its own (the group in hand, else the fight). */
+	int RideGroup = -1;
+	/** The squadron of the aircraft ridden now, -1 when none. */
+	int RiddenGroup() const
+	{
+		for (const AirShow::PlaneOut& P : Show.Planes())
+		{
+			if (P.Key == Subject.Plane) return P.Group;
+		}
+		return -1;
+	}
+	/**
+	 * The flyover before the battle (Brian's, approved 19 November 2026): its shots, the real seconds into them, then
+	 * the glide into the strategy view. While it is on the battle runs at x1 and the screen stands in a film's frame,
+	 * black above and below, which draws back over the glide (FlyBars, 1 to 0).
+	 */
+	AirDesk::Flyover Fly;
+	/** The strategy camera's look and framing, flying smooth (AirShow::Show::SetSmooth; AAirBattle::AimEye). */
+	AirDesk::Overview Over;
+	/** The Battle rules card's "The raid camera holds steady" (FLandLive's rule "flySteadyEye", off until the Mac and the
+	 * art director pass it), read once as the battle opens: on, and flying smooth, the strategy camera is Over's;
+	 * off, AimEye's as it was (30899121's), to the byte. */
+	bool bSteadyEye = false;
+	/** (Release 2) The Battle rules card's "The camera watches the bomb run" (FLandLive's rule "flyBombEye"), read once as
+	 * the battle opens, and the watch (AirDesk::BombEye: AAirBattle::Tick, BombEyeAim, Draw). Off, nothing of it runs. */
+	bool bBombEye = false;
+	AirDesk::BombEye BombEye;
+	std::vector<int> BombEyeHand; // (the groups in his hand as the watch's eye was last on: a pick since gives it up)
+	/** The Battle rules card's rows that change only the effects kits' recipe (AAirBattle's ShowRowsRead, read once as the
+	 * battle opens; each laid over both kits in Open before they begin): "Flak by its size" (flyFlakLook,
+	 * battle-fx-air-flak.json), "Gun smoke trails" (flyGunSmoke, battle-fx-air-guns.json), "Falling cases"
+	 * (flyGunCases, battle-fx-air-cases.json). Off, the kits' recipe as it was, to the byte. ("Varied shoot-downs" and
+	 * "Flak that hits" are the flight core's: Show.FallLooks(), Show.FlakHitsOn().) */
+	bool bFlakLook = false, bGunSmoke = false, bGunCases = false;
+	/** "Tracers as thin sparks" (flyTracerLook, battle-fx-air-tracers.json; Brian's item 27 of 11 December 2026, pass 2):
+	 * read and laid as those three are. Off, the kits' recipe as it was, to the byte. */
+	bool bTracerLook = false;
+	/** "Ships throw up a wall of anti-aircraft fire" (flyShipFlak, battle-fx-air-shipflak.json and the flight core's
+	 * Show::SetShipFlak; Brian, 15 December 2026, pass 3): read in ShipFlakRead as a battle opens, laid in Open after the
+	 * rows above. Off, the kits' recipe and the flight core as they were, to the byte. */
+	bool bShipFlak = false;
+	/** With it on, where the player's wheel or trackpad has asked his zoom to go (AAirBattle::Zoom; -1 nowhere, the zoom
+	 * at rest) and the speed of its logarithm a second on its way there (AirDesk::Overview::ZoomEase, in AimEye). */
+	double ZoomWant = -1.0, ZoomVel = 0.0;
+	/** With it on, the strategy camera's jumps of the picture over 20 px since the log's last 5 s sky line (AimEye,
+	 * SteadyEyeSky), and what they are judged from: its eye and look the last two frames, the last frame's real seconds,
+	 * the engine's frame and the fuel ball cuts when last measured, and how many frames in a row it has measured. */
+	int32 OverJumps = 0;
+	FVector JumpEye[2] = { FVector::ZeroVector, FVector::ZeroVector }, JumpLook[2] = { FVector::ZeroVector, FVector::ZeroVector };
+	double JumpDt = 0.0;
+	uint64 JumpFrame = 0;
+	int32 JumpBallCuts = 0, JumpRun = 0;
+	/** With it on, in a picture run (-TheaterAirBattleShots): the pictures asked for as last seen (AAirBattle::Tick; -1
+	 * not yet), and how many frames more have their step held to a sixtieth of a second after one. */
+	int32 ShotsSeen = -1, ShotHold = 0;
+	bool bFlying = false;
+	bool bFlyTried = false;     // looked for once, when the battle's first groups stand
+	double FlyT = 0.0;
+	double GlideT = -1.0;       // real seconds into the glide; -1 before it
+	double GlideLong = 2.5;     // 0.8 when a click or a key cut the shots short
+	double FlyBars = 0.0;
+	double FlyEndRealT = -1.0;  // the scene's real clock when it ended
+	/**
+	 * (1.5.1, the opening held: the Mac's cold Rhineland raids, 24 November) The raid's first frames, while the draw
+	 * thread takes in the scene just made (about a second a frame for two frames, every raid), are drawn behind a black
+	 * frame with the raid's title, the clock held; it lifts once the frames come quick again (AAirBattle::WarmTick).
+	 * Curtain 1 is all black, easing to 0 as the flyover begins.
+	 */
+	bool bWarming = false;
+	double Curtain = 0.0;
+	int FlyPictures = 0;        // (the picture run: the flyover's shots taken, one bit each)
+	FVector GlideEye = FVector::ZeroVector;
+	FRotator GlideFacing = FRotator::ZeroRotator;
+
+	/** The Battle rules card's "Finer B-17" (rule "b17Fine", release 2), read as the battle began (AAirBattle::B17FineRead):
+	 * -1 not yet read, 0 off (the older B-17, Content/Models/B17.json), 1 on (B17Fine.json). */
+	int B17FineOn = -1;
+
+	/** The Battle rules card's "Finer bombers and attack aircraft" (rule "flyPlanesFine"), read as the battle began
+	 * (AAirBattle::PlanesFineRead): -1 not yet read, 0 off (today's He111, Stuka, Sturmovik, Bomber, Lancaster, Dauntless, Kate and Val files), 1 on. */
+	int PlanesFineOn = -1;
+
+	/** The Battle rules card's "Turning airscrews" (rule "flyPropSpin", release 2), read when the battle's first shape is
+	 * made (AAirBattle::PropSpinOn): -1 not yet read, 0 off, 1 on. Looks only: nothing the rules count reads it. */
+	int PropSpinOn = -1;
+
+	/** The Battle rules card's "Far airscrews a faint blur" (rule "flyPropBlur", release 2), read with PropSpinOn
+	 * (AAirBattle::PropBlurOn): -1 not yet read, 0 off, 1 on. Looks only: nothing the rules count reads it. */
+	int PropBlurOn = -1;
+
+	/** The bombers' nose art (AirBattleNoseArt.cpp, release 2): its switch as read when the battle's first frame was drawn
+	 * (-1 not yet read, 0 off, 1 on); the list and the panels' text (Content/Data/NoseArt), read then; each model's panel
+	 * once asked for (Cols 0: none); whether each model the battle names has one; and which painting each aircraft wears. */
+	int NoseArtOn = -1;
+	bool bNoseArtRead = false;
+	AirNoseArt::Index NoseArtList;
+	std::string NoseArtPanelsText;
+	/** (the finer B-17's own panel, Content/Data/NoseArt/panels-fine.json, read with the rest only while B17FineOn) */
+	std::string NoseArtFinePanelsText;
+	std::map<std::string, AirNoseArt::Panel> NoseArtPanels;
+	std::map<std::string, bool> NoseArtModels;
+	AirNoseArt::Book NoseArt;
+
+	/** The groups' earned colours (AirBattleUnitColours.cpp, release 2): its switch as read when the battle's first
+	 * aircraft was made (-1 not yet read, 0 off, 1 on); the art director's palette (Content/Data/Air/unit-colours.json),
+	 * read then; each model's file and the regions found on it, read when a group first wears colours on it (a model whose
+	 * file does not read is kept empty, and flies plain); the look being laid; and how many looks were written to the log. */
+	int UnitColoursOn = -1;
+	AirUnitColours::Palette UnitColoursPalette;
+	struct FUnitColoursModel
+	{
+		bool bRead = false;
+		AirUnitColours::Model Model;
+		AirUnitColours::Found Found;
+	};
+	std::map<std::string, FUnitColoursModel> UnitColoursModels;
+	AirUnitColours::Look UnitColoursLook;
+	std::string UnitColoursKind;
+	std::set<std::string> UnitColoursLogged;
+
+	/** The effects kit's air parts of 26 November (Brian: more of a film's dramatic detail in the battles), each behind its
+	 * row on the Battle rules card, read once as the battle opens, before its kits begin (AirBattle.cpp's AirRowsRead): -1 not
+	 * yet read, 0 off (every frame as before), 1 on. OilFilmOn, the row "flyOilFilm": a strike's Part (fuel, oil, coolant)
+	 * handed to the kit's AirHit, and battle-fx-air-spurt.json laid on both kits. Looks only. */
+	int OilFilmOn = -1;
+	/** VapourOn, the row "flyVapour": the kit's contrails (VapourMove, VapourStop) for every aircraft over the day's trail
+	 * height, near shapes and far copies alike, and battle-fx-air-vapour.json laid on both kits (AAirBattle::Draw).
+	 * VapourKeys: the aircraft the kit was told trail on the last frame drawn (sorted), rebuilt every frame from that frame
+	 * alone (VapourWas the frame before, kept only to spare an allocation), so a clock sought back or a battle closed leaves
+	 * nothing stale: a key that trails no longer is stopped once. VapourEngines: each model's engines in its own frame
+	 * (AirShow::ShapeOf), asked once a battle (its B-17 follows the row b17Fine, read as the battle began). */
+	int VapourOn = -1;
+	std::vector<int> VapourKeys;
+	std::vector<int> VapourWas;
+	std::map<std::pair<std::string, bool>, std::vector<AirShow::Vec>> VapourEngines;
+
+	/** The aircraft's looks of 11 December 2026 (Brian's raid of 10 December; Battle/AirLooks.h), each behind its row on
+	 * the Battle rules card: -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only: nothing the rules count
+	 * reads them. PropSoftOn, the row "flyPropSoft", read with PropSpinOn as the first shape is made
+	 * (AAirBattle::PropSoftOn); the others with the kit's rows as the battle opens (AirRowsRead): NoseArtSkinOn
+	 * ("flyNoseArtSkin"), HitSkinOn ("flyHitSkin"), MarkFitOn ("flyMarkFit"). */
+	int PropSoftOn = -1;
+	int NoseArtSkinOn = -1;
+	int HitSkinOn = -1;
+	int MarkFitOn = -1;
+	// ---- Close airscrews as film shows them (15 December 2026, Brian's pass 2 item 3, "close airscrews look frozen";
+	// Battle/AirLooks.h's flyPropFilm). ----
+	/** The row "flyPropFilm", read once a battle as the first near airscrew is made (AAirBattle::PropFilmOn, needs
+	 * DiscInk): -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only: nothing the rules count reads it. */
+	int PropFilmOn = -1;
+	/** Its veil's strength (AirLooks::MakeFilmDisc's Strength): 1, or the development word -TheaterAirPropFilmStrength=. */
+	double PropFilmStrength = 1.0;
+	// ---- Running airscrews seen over bright cloud (15 December 2026, pass 3: the Mac's stills, the film veil lost over a
+	// white cloud deck at strength 1.0 and 1.4; Battle/AirLooks.h's flyPropOverCloud). ----
+	/** The row "flyPropOverCloud", read once a battle as the first near airscrew or far blur disc is made
+	 * (AAirBattle::PropCloudOn, needs DiscInk): -1 not yet read, 0 off (as before, to the byte), 1 on. Looks only. */
+	int PropCloudOn = -1;
+	/** Its law (AirLooks::CloudLaw): AirLooks::CloudLawShipped, or the development word
+	 * -TheaterAirPropCloud=gain,most,floor,tipgain. Set when the row is read on. */
+	double PropCloudGain = 0.0, PropCloudMost = 0.0, PropCloudTipGain = 0.0, PropCloudFloor = 0.0;
+	// ---- The aircraft's paint shaded and worn (15 December 2026, Brian: "use blender of whatever you need to help
+	// improving the graphics to make it look even more realistic"; Battle/AirLooks.h's flyPlaneShade and flyPlaneWorn).
+	// Each row read once as the battle opens (AirRowsRead): -1 not yet read, 0 off (as before, to the byte), 1 on. Looks
+	// only: nothing the rules count reads them. ----
+	int PlaneShadeOn = -1;
+	/** The baked shade's strength (AirLooks::ShadeKept's): 1, or the development word -TheaterAirPlaneShadeStrength=. */
+	double PlaneShadeStrength = 1.0;
+	int PlaneWornOn = -1;
+	// ---- The aircraft's own finish and the sky's light on them (15 December 2026, Brian's pass 3; AIR-SCENE.md items 101
+	// and 102, Battle/AirSheen.h). The rows "flyB17Sheen" and "flyMustangMetal" read once as the battle begins
+	// (AAirBattle::B17SheenRead, MustangMetalRead), "flySkyFill" as it opens (AirRowsRead): -1 not yet read, 0 off (as
+	// before, to the byte), 1 on. Looks only: nothing the rules count reads them. ----
+	int B17SheenOn = -1;
+	int MustangMetalOn = -1;
+	int SkyFillOn = -1;
+	// ---- The bombs and torpedoes as the real ones were (22 December 2026; Brian, with a wartime photograph of a B-17
+	// letting go her stick: "make the bombs look realistic"; AIR-SCENE.md item 103, Battle/AirBombs.h). The row
+	// "flyBombLook" read once as the battle opens (AirRowsRead): -1 not yet read, 0 off (every bomb the plain grey rod,
+	// to the byte), 1 on. Looks only: nothing the rules count reads it. ----
+	int BombLookOn = -1;
+	// ---- Aircraft glass seen through (22 December 2026; Brian's Mac of 16 December shows the B-17's nose a solid blue cone
+	// with her crew modelled behind it; AIR-SCENE.md item 112, Battle/AirGlass.h). The row "flyGlass" read once as the
+	// battle opens (AirRowsRead): -1 not yet read, 0 off (glass painted solid, as before) or its material not in the
+	// build, 1 on. Looks only: nothing the rules count reads it. ----
+	int GlassOn = -1;
+	// ---- Guns and turrets follow their fire (22 December 2026; the B-17's top turret fired aft with its barrels drawn ahead;
+	// AIR-SCENE.md item 115, Battle/AirTurret.h). The row "flyGunsTurn" read once as the battle opens (GunsTurnRead): 0 off
+	// (every gun as modelled, as before), 1 on. Looks only: nothing the rules count reads it. ----
+	int GunsTurnOn = 0;
+	// ---- The camera (11 December 2026, Brian's items 13, 14, 15 and 25 after his play of a 3D air battle; the camera
+	// helper, AirBattleCamera.cpp). Each row of the Battle rules card read once as the battle opens
+	// (AAirBattle::CameraRowsRead); off, nothing here is set and the scene is as it was. ----
+	/** "The clock eases between its speeds" (flyPaceEase, item 14): the clock's pace eased (AirDesk::PaceEase, Tick). */
+	bool bPaceEase = false;
+	AirDesk::PaceEase Pace;
+	/** "Long flights are cut, not fast-forwarded" (flyTimeCut, AIR-SCENE.md item 116; Brian, 22 December 2026: "the bombers
+	 * are still flying to fast past the clouds"): the clock's own fast run flown behind a black (AirDesk::TimeCut, Tick;
+	 * drawn by SAirBattleScreen). Read once as a battle begins (AAirBattle::RealPaceRead). */
+	bool bTimeCut = false;
+	AirDesk::TimeCut Cut;
+	/** "A squadron you follow stays followed" (flyFollowKeep, item 13): the chase view keeps to the squadron chosen
+	 * (AirDesk::KeepRide, AimEye), a click takes a squadron only on its tag, and the strategy camera keeps to the
+	 * squadron last clicked, his or the enemy's (Watch: -1 none, the fight), until he clicks another or presses Esc,
+	 * or it has none left in the air (then the nearest of the same side and kind, said on the screen). */
+	bool bFollowKeep = false;
+	int Watch = -1;
+	/** "The defence climbs in the opening" (flyClimbShot, item 15): the flyover's climb (AirDesk::Flyover::BeginClimb). */
+	bool bClimbShot = false;
+	/** "Click an aircraft to fly with it" (flyLockOn, item 25): the aircraft clicked (LockKey, -1 none) and the eye on a
+	 * boom about it (Battle/FreeEye: drag to turn round it, the wheel to zoom); the player's drag and wheel since the
+	 * last frame; the real seconds it has been falling or down (-1 flying: held LockFallS, then let go); its label and
+	 * where it is drawn (viewport pixels, under the aircraft; X -1 none); and the glide back to the strategy view after a
+	 * let go (LockGlideT -1 none). */
+	bool bLockOn = false;
+	FreeEye::Eye Lock;
+	int LockKey = -1;
+	bool bLockBegun = false;
+	double LockTurn = 0.0, LockTilt = 0.0, LockZoom = 0.0;
+	double LockFallT = -1.0;
+	std::string LockLabel;
+	FVector2D LockLabelAt = FVector2D(-1.0, -1.0);
+	double LockGlideT = -1.0;
+	FVector LockGlideEye = FVector::ZeroVector;
+	FRotator LockGlideFacing = FRotator::ZeroRotator;
+
+	/** His side's own groups of one kind, as shown now. */
+	std::vector<int> MineOf(bool bFighter) const
+	{
+		std::vector<int> Out;
+		for (const AirDesk::Tag& T : Words.Tags)
+		{
+			if (T.bMine && !T.bGone && T.bFighter == bFighter) Out.push_back(T.Id);
+		}
+		return Out;
+	}
+	const AirDesk::Tag* TagOf(int Id) const
+	{
+		for (const AirDesk::Tag& T : Words.Tags)
+		{
+			if (T.Id == Id) return &T;
+		}
+		return nullptr;
+	}
+	bool HandHas(bool bFighter) const
+	{
+		for (int Id : Hand)
+		{
+			const AirDesk::Tag* T = TagOf(Id);
+			if (T && T->bFighter == bFighter) return true;
+		}
+		return false;
+	}
+};

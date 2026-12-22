@@ -10,36 +10,70 @@
 // falls by assault, which is quick and bloody, or by hunger, which is slow. A relieving army that beats the
 // besiegers in the field raises the siege. A town nobody holds falls to whoever walks in.
 //
+// Ruling 232 (Brian's ask of 18 November: "if i drive the army out of a city then i should conquer it"), behind the
+// switch `driveOut`: a field army beaten outside its town never falls back into it. Where no garrison stands in the
+// town, its guard fights in the same battle as the field army, behind its walls, and the town falls with the field.
+// Only a garrison ordered in beforehand holds the town after the field is lost, to be stormed or starved.
+//
 // A province is under siege exactly when troops at war with its holder stand in its field. Nothing more is stored
 // about who besieges whom: only the month the town was invested, the months it has been closely shut in, how much
 // of its works have been broken down and how much of its guard is out of action, all in the flags.
 
+import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import data from '../../data/campaign/siege.json';
 import { clamp } from '../core/math';
-import { GUNS_ALONE, aloneLine, allied, armySize, assess, atWar, capture, corpsBase, fights, headline, men, relocate, removeCorps, resolveBattle, retreatTarget, sendHome, theName, type Assessment } from './game';
+import { GUNS_ALONE, addCorps, aloneLine, allied, armySize, assess, atWar, capture, corpsBase, estAt, takenInWarThisMonth, fights, headline, keptStoresRun, men, natIndex, onPortStores, relocate, removeCorps, resolveBattle, retreatTarget, sendHome, theName, trueReach, worksFor, worksKept, fortRow, fortRows, roomless, type Assessment } from './game';
+import { farGuard, farGuardRow, type FarGuardRow } from './economy';
+import { crewStores, portStores, storesLeft } from './fortrows';
+import { seat } from './commanders';
+import { bookFed } from './history';
+import { drawMen } from './manpower';
 import { armyOf } from './joint';
-import { closedTo, seaOpenAt } from './navy';
+import { closedTo, openSeas, seaOpenAt } from './navy';
 import { storyFallen } from './stories';
 import { TOWNS, townName, townSize, type TownSize } from './towns';
-import { PRIZES, harbourOpen, prizesOnLoss } from './prizes';
-import { KIND, MEN_PER_DIV, STACK, type BattleReport, type Corps, type Game, type Region } from './types';
+import { PRIZES, harbourOpen, prizesOnLoss, willBurn } from './prizes';
+import { cityHit } from './repairs';
+import { islandOf, roomAt } from './islands';
+import { KIND, MEN_PER_DIV, type BattleReport, type Corps, type Game, type Region } from './types';
+import { seaWhatList } from './sea-words';
+import { flagName } from './flagnames';
+import { markStormed, townWorksWords, townWorksWorth } from './citydefences';
+import { withered } from './wither';
 
 export const SIEGE = data as unknown as {
   room: Record<TownSize, number>; fortRoom: number;
   bonus: Record<TownSize, number>; fortBonus: number[];
   guard: Record<TownSize, number>; guardShare: number; guardOrg: number;
+  /** The far chart's town guard, land by land (far-guards.json; laid only with the far side's switch on). */
+  farGuard?: FarGuardRow[];
   stores: Record<TownSize, number>; fortStores: number;
   ring: number; ringNear: number; pocket: { least: number; share: number }; summons: number; summonsNot: TownSize[]; stand: number;
   assault: { ap: number; loss: number; armour: number; hasty: Record<TownSize, number>; guardHit: number; dice: [number, number] };
-  breach: { gun: number; raid: number; shell: number; most: number; mend: number };
+  breach: { gun: number; raid: number; shell: number; most: number; air: number; mend: number };
   bombard: { raidFull: number; shellFull: number; org: number; floor: number; guard: number; intensity: number; value: number };
   sortie: number; pay: number;
   capital: number; capitalAfter: number; capitalYear: number;
-  ai: { hasty: number; assault: number; late: number; last: { after: number; odds: number }; sea: { after: number; blockade: number }; relieved: { months: number; odds: number }; sally: number; raid: number; invest: number; relief: { capital: number; other: number }; hold: Partial<Record<TownSize, number>> };
+  driveOut?: boolean;
+  startIn?: { nat: string; corps: string; name: string; gen?: string; trait?: string; xp?: number; str?: number; fortress?: boolean; town?: string; divs?: number }[];
+  rings?: { nat: string; town: string; corps: string; org: number }[];
+  ai: { hasty: number; assault: number; late: number; last: { after: number; odds: number }; sea: { after: number; blockade: number }; relieved: { months: number; odds: number }; sally: number; raid: number; invest: number; relief: { capital: number; other: number }; hold: Partial<Record<TownSize, number>>; great?: { works: number; on?: boolean; field?: number }; lateGarrison?: { stops: number[]; str: number; org: number } };
 };
 
 /** True where towns are garrisoned and besieged: the grand campaign. A historical scenario is fought as it always was. */
 export const siegeRules = (g: Game): boolean => g.flags.sieges === 1;
+
+// (A run outside the browser, or a test, can set the switch by TC_DRIVE=1 or 0, read as the modules load.)
+const G = globalThis as { TC_DRIVE?: unknown; process?: { env?: Record<string, string | undefined> } };
+const forcedDrive = G.TC_DRIVE ?? G.process?.env?.TC_DRIVE;
+/** The switch of ruling 232 (siege.json, 'driveOut'), as the game reads it: a test may turn it for its own file. */
+export const DRIVE = { on: forcedDrive !== undefined ? !!forcedDrive && forcedDrive !== '0' : SIEGE.driveOut === true };
+
+/**
+ * True where ruling 232 holds (the grand campaign, with its switch on): beat the army, take the city. A beaten field
+ * army never goes into the town, and a town with no garrison falls with the field.
+ */
+export const driveOut = (g: Game): boolean => DRIVE.on && siegeRules(g);
 
 /** Turns the rules on for a grand campaign: a new one, or one saved before there were sieges. */
 export function openSieges(g: Game): void {
@@ -55,6 +89,8 @@ export const tallySiege = (g: Game, what: string, by = 1): void => { g.flags[`sg
 
 /** The corps inside the town. */
 export const garrisonOf = (r: Region): Corps[] => r.garr ?? NONE;
+/** The corps inside that take a place of the town's room: fortress crews, under the fortress rows, take none (06:15Z (b)). */
+export const housed = (g: Game, r: Region): number => (r.garr ? r.garr.filter((c) => !roomless(g, c)).length : 0);
 
 /** The corps in the field of a province that are at war with whoever holds its town. */
 export function besiegers(g: Game, r: Region): Corps[] {
@@ -87,6 +123,31 @@ export function besiegerOf(g: Game, r: Region): string | null {
 /** How many corps the town can hold. */
 export const roomIn = (g: Game, r: Region): number => SIEGE.room[townSize(g, r)] + (r.fort ? SIEGE.fortRoom : 0);
 
+// Ruling 139: a staff holds its great cities. (A run outside the browser can turn it off by TC_GREAT=0, read as the modules load.)
+const GG = globalThis as { TC_GREAT?: unknown; process?: { env?: Record<string, string | undefined> } };
+const forcedGreat = GG.TC_GREAT ?? GG.process?.env?.TC_GREAT;
+export const GREAT = { on: forcedGreat !== undefined ? !!forcedGreat && forcedGreat !== '0' : !!SIEGE.ai.great?.on };
+
+/**
+ * A great city (ruling 139): a capital, or a city whose works stand at the level named in siege.json (ai.great.works)
+ * or higher. Its staff fills it before it leaves a corps in the field, and goes to its relief at the capital's odds.
+ */
+export function greatCity(g: Game, r: Region): boolean {
+  if (!GREAT.on || !SIEGE.ai.great || !siegeRules(g)) return false;
+  const size = townSize(g, r);
+  return size === 'capital' || (size === 'city' && !!r.fort && r.fort.lv >= SIEGE.ai.great.works);
+}
+
+/**
+ * A capital, or a city whose works stand at the great-city level (siege.json, ai.great.works), whether or not ruling
+ * 139's own switch is on: the places ruling 232's late garrison (rider b587) looks after.
+ */
+export function greatPlace(g: Game, r: Region): boolean {
+  if (!SIEGE.ai.great || !siegeRules(g)) return false;
+  const size = townSize(g, r);
+  return size === 'capital' || (size === 'city' && !!r.fort && r.fort.lv >= SIEGE.ai.great.works);
+}
+
 /** The share of the town's works that bombardment has broken down, 0 to 1. */
 export const breachOf = (g: Game, r: Region): number => clamp((g.flags[`breach:${r.id}`] ?? 0) / 100, 0, 1);
 
@@ -97,24 +158,40 @@ export function breach(g: Game, r: Region, pct: number): number {
   return now / 100;
 }
 
-/** What the town adds to its defenders before any bombardment: so much above 1. */
-const wallsOf = (g: Game, r: Region): number => SIEGE.bonus[townSize(g, r)] - 1 + (r.fort ? SIEGE.fortBonus[r.fort.lv] ?? 0 : 0);
+/** What the fortress works add inside the walls, where they serve the town's defenders (`works`): 0 where they do not. */
+export const fortTerm = (r: Region, works: boolean): number => (r.fort && works ? SIEGE.fortBonus[r.fort.lv] ?? 0 : 0);
+
+/**
+ * What the town adds to its defenders before any bombardment: so much above 1. With the city defences on, the
+ * garrison's town works count beside the forts as the larger of the two, never both (city defences, the design
+ * director's ruling of 25 Nov 2026 02:23Z, choice 6): barricades and a fort are the same kind of protection. Off, the
+ * works' term is 0 and the sum is the walls and the forts as before.
+ */
+const wallsOf = (g: Game, r: Region, works = worksFor(g, r, r.ctrl)): number => SIEGE.bonus[townSize(g, r)] - 1 + Math.max(fortTerm(r, works), townWorksWorth(g, r));
 
 /**
  * How much stronger the defenders fight inside the town. `eased` is the share of the works the guns and engineers
  * of this assault put out of account, on top of what earlier bombardment has broken down.
  */
-export const townBonus = (g: Game, r: Region, eased = 0): number => 1 + wallsOf(g, r) * (1 - breachOf(g, r)) * (1 - clamp(eased, 0, 1));
+export const townBonus = (g: Game, r: Region, eased = 0, works = worksFor(g, r, r.ctrl)): number => 1 + wallsOf(g, r, works) * (1 - breachOf(g, r)) * (1 - clamp(eased, 0, 1));
 
 /**
  * The town's own guard, in divisions' worth: depot troops, police and militia. It stands only while the place is
- * held by the country it belongs to, and a small country's towns have small guards.
+ * held by the country it belongs to, and a small country's towns have small guards. (On the far side's colonial
+ * ground the guard is a tenth, and none at a post whose record garrison is its whole defence: economy.ts farGuard.)
+ * (On the far side's whole world a town beyond the old chart whose land has a row in the guard table stands at the
+ * row's figure for its class, or its own where the row names it: the record's size, so no cap by the army is laid
+ * on it, and the record's figure for the month where it changed. A village has none, and the post rule stays first.
+ * economy.ts farGuardRow; far-guards.json.)
  */
 export function guardOf(g: Game, r: Region): number {
   if (g.flags.sieges !== 1 || r.ctrl !== r.owner) return 0;
   const n = g.nations[r.owner];
   if (!n || !n.alive) return 0;
-  const full = Math.min(SIEGE.guard[townSize(g, r)], SIEGE.guardShare * Math.max(n.armyPeak, armySize(g, n.id)));
+  const row = farGuardRow(g, r), size = townSize(g, r);
+  const full = row
+    ? (farGuard(r) === 0 ? 0 : estAt(row.named?.[r.name] ?? (size === 'village' ? 0 : row[size]), g.turn) ?? 0)
+    : Math.min(SIEGE.guard[size], SIEGE.guardShare * Math.max(n.armyPeak, armySize(g, n.id))) * farGuard(r);
   const left = full * (1 - clamp((g.flags[`guard:${r.id}`] ?? 0) / 100, 0, 1));
   return left > 0.02 ? left : 0;
 }
@@ -125,7 +202,15 @@ export const guardPower = (g: Game, r: Region): number => {
   return d > 0 ? d * KIND.inf.def * g.nations[r.owner].quality * Math.sqrt(0.15 + 0.85 * SIEGE.guardOrg) : 0;
 };
 
+/**
+ * The id a town's guard goes by on a battle field (ruling 232: the guard that fights beside the field army stands on the
+ * field as a block of its own, the coordinator's ruling of 22 November): below every corps id, one to a town, so the
+ * field's bill for it comes back apart from the corps'.
+ */
+export const guardForce = (r: Region): number => -1 - r.id;
+
 /** The men in the guard, for a report. */
+
 export const guardMen = (g: Game, r: Region): number => Math.round(guardOf(g, r) * MEN_PER_DIV);
 
 /** Puts part of the guard out of action: so many percent of what it was at full strength. */
@@ -134,11 +219,92 @@ function hitGuard(g: Game, r: Region, pct: number): void {
   if (now > 0) g.flags[`guard:${r.id}`] = Math.round(now);
 }
 
+/**
+ * The town's guard that fights beside its field army against an attack by `nat` (ruling 232), in divisions' worth:
+ * where no garrison stands in the town, the guard is in the same battle as the army outside, and falls with it.
+ * 0 where the rule is off, where a garrison holds the town (it is a separate fight), or where the attack is not an
+ * enemy's (a relief, a sortie).
+ */
+export function guardInField(g: Game, r: Region, nat: string, force?: Corps[]): number {
+  // (Shut in by an enemy already in the field, the guard is not beside the army there: a third power that beats the
+  // besiegers takes the siege over, as before.)
+  if (!driveOut(g) || garrisonOf(r).length || besieged(g, r) || !atWar(g, nat, r.ctrl)) return 0;
+  // (The design director's b531: a guard that would open its gates to this army at the first summons, a town's or a
+  // village's, does not stand in the field beside the army either. It gives itself up with the field, as it gave the
+  // town up after the field before ruling 232: only a city's or a capital's guard, which never opens at a summons,
+  // fights the field battle behind its walls.)
+  if (force?.length && opensTo(g, r, force)) return 0;
+  // (The book's dated attack fights the part of each side that met in the record's fight and no more: rider b580 to
+  // ruling 234. The town's guard was no part of that line, so it stays behind its walls and holds the town after.)
+  if (force?.some((c) => c.bookPart)) return 0;
+  return guardOf(g, r);
+}
+
+/**
+ * True where the town's guard opens its gates to this force at the first summons, without a fight: a town's or a
+ * village's guard, against odds of SIEGE.summons or better. A city's or a capital's never does.
+ */
+export const opensTo = (g: Game, r: Region, force: Corps[]): boolean =>
+  guardOf(g, r) > 0 && !SIEGE.summonsNot.includes(townSize(g, r)) && assess(g, wholeOf(force), r, { town: true }).odds >= SIEGE.summons;
+/**
+ * The army at the gates, whole. (By the book only a share of a corps may be in a dated fight, stations.ts, rider b580:
+ * the guard reads the whole of each corps that stands before it, as it did before. Nobody else has a share.)
+ */
+const wholeOf = (force: Corps[]): Corps[] => (force.some((c) => c.bookPart) ? force.map((c) => (c.bookPart ? { ...c, divs: c.divs / c.bookPart[0] } : c)) : force);
+
+/** A guard's size in words: "1 division's worth", "2.4 divisions' worth", and below one, "part of a division's worth" (never 0). */
+export const guardWorth = (d: number): string => d >= 0.95 && d < 1.05 ? "1 division's worth" : d >= 1.05 ? `${(Math.round(d * 10) / 10).toFixed(1)} divisions' worth` : "part of a division's worth";
+
+/**
+ * How much stronger the guard fights behind the town's walls in a battle for the province (ruling 232), as it would in
+ * a storm. Fortress works count for the guard only against the share of the attack (`open`, 0 to 1) they do not
+ * already slow in the field, so they are never counted twice.
+ */
+export const fieldWalls = (g: Game, r: Region, eased: number, open: number): number => {
+  // (City defences: the garrison's town works, where a garrison left any, count as the larger of them and the forts,
+  // scaled by the same open share, so that where the forts already slow the attack in the field nothing is counted
+  // twice. Off, or with no works, the forts' term exactly as before.)
+  const town = townWorksWorth(g, r);
+  const works = town > 0 ? Math.max(fortTerm(r, worksFor(g, r, r.ctrl)), town) * clamp(open, 0, 1)
+    : (r.fort && worksFor(g, r, r.ctrl) ? (SIEGE.fortBonus[r.fort.lv] ?? 0) * clamp(open, 0, 1) : 0);
+  return 1 + (SIEGE.bonus[townSize(g, r)] - 1 + works) * (1 - breachOf(g, r)) * (1 - clamp(eased, 0, 1));
+};
+
+/**
+ * The garrison's town works in a town line's comma list, after the strength (city defences, the UI director's words,
+ * section 4), the forts counted as the walls count them for the town's holder. '' with none or with the switch off.
+ */
+export const townWorksPhrase = (g: Game, r: Region): string => townWorksWords(g, r, fortTerm(r, worksFor(g, r, r.ctrl)));
+
 /** True while anybody holds the town: a garrison, or its guard. */
 export const townHeld = (g: Game, r: Region): boolean => garrisonOf(r).length > 0 || guardOf(g, r) > 0;
 
 /** Months the town feeds its defenders once it is closely invested. */
-export const storesOf = (g: Game, r: Region): number => SIEGE.stores[townSize(g, r)] + (r.fort ? SIEGE.fortStores * r.fort.lv : 0);
+// (A place's works set aside for a fight still keep its stores: game.ts worksKept, rider b628 to ruling 234.)
+export const storesOf = (g: Game, r: Region): number => rowStores(g, r) ?? SIEGE.stores[townSize(g, r)] + (worksKept(r)?.lv ?? 0) * SIEGE.fortStores;
+
+/**
+ * One figure for one larder (the design director's ruling of 22:08Z, 25 November 2026, on his 07:12Z of 22 November:
+ * "one stores"). Under true reach and the fortress rows, a fortified port overseas that holds a fortress row with a
+ * stores clock reads the row's months (fortrows.ts portStores) for the town's stores, the figure the supply picture's
+ * window already keeps (game.ts portKeep): the guard's cap and the siege's opening stores (invest), the months left and
+ * the starving (garrisonFed), the card (siegeView), a computer staff's patience (ai.ts) and a pocket living on the town
+ * all read it through storesOf. Null elsewhere, and with either switch off: the town keeps its own figure.
+ * At such a port each corps eats from one larder only. A fortress crew eats its own stores on its own clock
+ * (fortrows.ts crewMonth, `eaten:<corps id>`), the row's months once, whether it lives on the port's stores while the
+ * sea is shut (game.ts onPortStores) or is shut in by a siege (siegeSupply: a crew eats none of the town's stores). The
+ * rest of the garrison eats the place's one stores: the window's months while the sea is shut and no enemy stands round
+ * the town, and once the siege opens, the siege's clock (`sgm:`) against the same figure, with the kept months already
+ * run charged at the opening (keptAtOpening).
+ * A siege keeps the figure it opened with (`sgs:`, written by invest and cleared with the siege's other flags): the
+ * figure is read from the living rows, and a crew killed or starved out in mid siege would otherwise drop it to the
+ * town's own and starve the garrison at once. (The window, read only while no siege stands, still follows the living
+ * rows.)
+ */
+function rowStores(g: Game, r: Region): number | null {
+  if (!r.overseas || !r.port || !worksKept(r) || !fortRows(g) || !trueReach(g)) return null;
+  return g.flags[`sgs:${r.id}`] ?? portStores(g, r);
+}
 
 /** Months the town has been closely invested. */
 export const monthsShut = (g: Game, r: Region): number => g.flags[`sgm:${r.id}`] ?? 0;
@@ -170,15 +336,68 @@ export function portElsewhere(g: Game, nat: string, not: number[]): boolean {
   return false;
 }
 
-/** True where the defenders' ships can still bring food into the harbour: such a town is never starved. */
-export function fedBySea(g: Game, r: Region): boolean {
-  return feeders(g, r).some((id) => seaOpenAt(g, id, r));
+/**
+ * The seas nation x's ships reach carrying nation forNat's stores (true reach), one bit a sea, as the supply picture's
+ * own lanes give them: x's own lanes where forNat is x, and otherwise x's lanes walked with every sea closed to forNat
+ * closed to them as well (navy.ts openSeas, its `carrying`). The supply picture hands the siege its kept answers
+ * (game.ts computeSupply); every other reader takes seaReach, a fresh walk.
+ */
+export type SeaReach = (x: string, forNat: string) => Uint8Array;
+
+/** The fresh walk of SeaReach: x's lanes from where its ships set out this month, carrying forNat's stores. */
+export const seaReach = (g: Game, x: string, forNat: string): Uint8Array => openSeas(g, x, undefined, undefined, undefined, undefined, x === forNat ? undefined : forNat);
+
+/**
+ * Fresh walks kept for one reading only (one siegeView or siegesNow call): each (feeder, holder) is walked once however
+ * many towns or questions ask it, and nothing is kept past the call.
+ */
+const walkedOnce = (g: Game): SeaReach => {
+  const seen = new Map<string, Uint8Array>();
+  return (x, forNat) => {
+    const k = `${x} ${forNat}`;
+    let o = seen.get(k);
+    if (!o) seen.set(k, o = seaReach(g, x, forNat));
+    return o;
+  };
+};
+
+/**
+ * True where the defenders' ships can still bring food into the harbour: such a town is never starved.
+ *
+ * Under true reach (game.ts trueReach; the design director's rulings of 13:58Z, 14:26Z and 17:35Z, 25 November 2026)
+ * one town has one larder and one reach, and the reach is the holder's: the town is fed when the ships of one of its
+ * feeders, carrying the holder's stores, reach a sea off the harbour by the supply picture's own lanes. Paper reach is
+ * not reach: a sea off the harbour open to the feeder and the holder feeds nothing while the feeder's ships cannot sail
+ * there. (A sea closed to the feeder or to the holder is never open in that walk, so the town is never fed through it.)
+ * Every corps inside eats from the town, whoever's it is, and the holder needs no corps of its own inside. `reach`, if
+ * given, answers the walks (the supply picture's kept lanes); absent, each is walked afresh. Off, a sea off the harbour
+ * not closed to a feeder is enough.
+ */
+export function fedBySea(g: Game, r: Region, reach?: SeaReach): boolean {
+  if (!trueReach(g)) return feeders(g, r).some((id) => seaOpenAt(g, id, r));
+  const by = reach ?? ((x: string, id: string) => seaReach(g, x, id));
+  return feeders(g, r).some((x) => { const o = by(x, r.ctrl); return r.seas.some((z) => o[z] === 1); });
 }
 
-/** The seas the town's food comes in by: those off its harbour that are still open to someone who feeds it. Close them all and it starves like any other. */
-export function feedingSeas(g: Game, r: Region): number[] {
+/** True where the town's stores do not run down however closely it is ringed: ships still reach it, or the book feeds it (history.json 'restraint'). */
+export const fed = (g: Game, r: Region, reach?: SeaReach): boolean => fedBySea(g, r, reach) || fedByBook(g, r);
+const fedFrom = fed;
+
+/** True for a town the book feeds against the ring round it now: Leningrad against a computer Germany, at stops 1 and 2. */
+// (Each besieger by the army it fights in: a corps lent to a player stands in the player's ring.)
+export const fedByBook = (g: Game, r: Region): boolean => besieged(g, r) && bookFed(g, r.name, r.ctrl, [...new Set(besiegers(g, r).map(armyOf))]);
+
+/**
+ * The seas the town's food comes in by: those off its harbour that are still open to someone who feeds it. Close them
+ * all and it starves like any other. Under true reach, those some feeder's ships reach carrying the holder's stores
+ * (fedBySea); `reach` as there.
+ */
+export function feedingSeas(g: Game, r: Region, reach?: SeaReach): number[] {
   const who = feeders(g, r);
-  return r.seas.filter((z) => who.some((id) => !closedTo(g, z, id)));
+  if (!trueReach(g)) return r.seas.filter((z) => who.some((id) => !closedTo(g, z, id)));
+  const by = reach ?? ((x: string, id: string) => seaReach(g, x, id));
+  const open = who.map((x) => by(x, r.ctrl));
+  return r.seas.filter((z) => open.some((o) => o[z] === 1));
 }
 
 const strength = (cs: Corps[]): number => cs.reduce((s, c) => s + c.divs * c.str, 0);
@@ -204,7 +423,7 @@ export function ringClosed(g: Game, r: Region): boolean {
 }
 
 /** True while the garrison still eats: the stores last, or ships still come in. */
-export const garrisonFed = (g: Game, r: Region): boolean => !besieged(g, r) || monthsShut(g, r) <= storesOf(g, r) || fedBySea(g, r);
+export const garrisonFed = (g: Game, r: Region, reach?: SeaReach): boolean => !besieged(g, r) || monthsShut(g, r) <= storesOf(g, r) || fed(g, r, reach);
 
 // ---- A pocket: part of a country cut off from the rest of it ------------------------------------
 //
@@ -268,8 +487,6 @@ function larder(g: Game, nat: string, pocket: number[]): Region | null {
   return best;
 }
 
-const natIndex = (g: Game, nat: string): number => Object.keys(g.nations).indexOf(nat);
-
 /** The nation whose troops are cut off in a province, or null if it lies in no pocket. */
 export function pocketNat(g: Game, r: Region): string | null {
   if (g.flags.sieges !== 1 || g.flags[`pkt:${r.id}`] === undefined) return null;
@@ -280,7 +497,7 @@ export function pocketNat(g: Game, r: Region): string | null {
 export const inPocket = (g: Game, c: Corps): boolean => g.flags[`pkt:${c.reg}`] !== undefined && pocketNat(g, g.regions[c.reg]) === c.nat;
 
 /** True where a pocket's stores are spent: the province feeds nobody of the nation cut off in it (game.ts, the supply). */
-export const pocketDry = (g: Game, r: Region, nat: string): boolean => g.flags[`pktx:${r.id}`] === 1 && pocketNat(g, r) === nat;
+export const pocketDry = (g: Game, r: Region, nat: string): boolean => g.flags[flagName('pktx:', r.id)] === 1 && pocketNat(g, r) === nat;
 
 function clearPocket(g: Game, r: Region): void {
   delete g.flags[`pkt:${r.id}`];
@@ -295,7 +512,7 @@ function mouths(g: Game, nat: string, pocket: number[], town: Region): number {
   for (const id of pocket) {
     const x = g.regions[id];
     for (const c of x.units) if (c.nat === nat && !c.dead && c.kind !== 'fort') corps++;
-    for (const c of garrisonOf(x)) if (c.nat === nat && !c.dead) corps++;
+    for (const c of garrisonOf(x)) if (c.nat === nat && !c.dead && !roomless(g, c)) corps++;
   }
   return Math.max(1, corps / Math.max(1, roomIn(g, town)));
 }
@@ -406,12 +623,75 @@ export function joinTown(g: Game, r: Region, c: Corps): void {
 }
 
 /**
+ * Rider b606's garrisons are ruling 232's own and no part of the roster: a SIEGE.startIn row that carries 'town' and
+ * 'divs'. `startOpen` calls this first of all, on the first day of a 1939 grand campaign with the ruling's switch on:
+ * the corps is raised in that town's province, held there, as a row of the roster is, so that the campaign's opening
+ * counts (the depots, the numbers its divisions carry) take it as one; `startGarrisons` then takes it inside at the
+ * record's size. With the switch off, and in the history campaign, which never opens this way, there is no such corps
+ * and that war's roster is what it was.
+ */
+export function raiseGarrisons(g: Game): void {
+  if (g.turn !== 1 || !DRIVE.on) return;
+  for (const s of SIEGE.startIn ?? []) {
+    const r = s.town ? g.byName[s.town] : undefined;
+    if (!s.divs || !r || r.ctrl !== s.nat || r.owner !== s.nat || g.corps.some((x) => x.nat === s.nat && x.name === s.corps)) continue;
+    addCorps(g, s.nat, s.corps, 'inf', s.divs, r.id, { hold: 1 });
+  }
+}
+
+/**
+ * Ruling 232's mend for a city whose record garrison stood inside before any field army fell back (the design
+ * director's b566 and b567: Warsaw, September 1939). At the start of a 1939 grand campaign with the ruling on, each
+ * corps SIEGE.startIn names stands inside its own town, under the record's name, commander and experience. Its
+ * divisions are the row's own, so nothing is counted twice; the rest of a siege's garrison comes by play, under 232(d).
+ */
+export function startGarrisons(g: Game): void {
+  if (g.turn !== 1 || !driveOut(g)) return;
+  for (const s of SIEGE.startIn ?? []) {
+    const c = g.corps.find((x) => x.nat === s.nat && x.name === s.corps && !x.dead && x.town === undefined);
+    const r = c ? g.regions[c.reg] : undefined;
+    if (!c || !r || r.ctrl !== s.nat || r.owner !== s.nat || housed(g, r) >= roomIn(g, r)) continue;
+    r.units.splice(r.units.indexOf(c), 1);
+    joinTown(g, r, c);
+    c.name = s.name;
+    if (s.xp !== undefined) c.xp = s.xp;
+    if (s.gen) seat(g, c, s.gen, s.trait);
+    // (Rider b606: a row the record keeps small stands at its own size from the first day, and its army's count is taken again.)
+    if (s.str !== undefined) { c.str = c.full = s.str; g.nations[s.nat].armyPeak = armySize(g, s.nat); }
+    if (s.fortress) c.fortress = true;
+  }
+}
+
+/**
+ * Ruling 232's rider b606: a ring the record manned in the month its country was first attacked (Kiev, July 1941). The
+ * first time anyone declares war on a nation SIEGE.rings names, the corps the row names, if it still stands inside
+ * its town, fills to its full divisions before the attacker's battles that month: new men from the reserve, as a
+ * call-up wave's are, as far as the reserve allows. Once; no staff reads it.
+ */
+export function manRings(g: Game, nat: string): void {
+  if (!siegeRules(g) || !driveOut(g)) return;
+  for (const s of SIEGE.rings ?? []) {
+    const key = `ring:${s.town}`;
+    if (s.nat !== nat || g.flags[key] !== undefined) continue;
+    g.flags[key] = g.turn;
+    const r = g.byName[s.town];
+    const c = r && r.ctrl === nat ? garrisonOf(r).find((x) => x.nat === nat && x.name === s.corps && !x.dead) : undefined;
+    if (!r || !c || c.str >= 1) continue;
+    const men = drawMen(g, nat, (1 - c.str) * c.divs);
+    c.str = Math.min(1, c.str + men / c.divs);
+    delete c.full;
+    c.org = Math.min(c.org, s.org);
+    headline(g, 'event', `The forts round ${townName(r)} are manned.`, nat, r.id);
+  }
+}
+
+/**
  * Where a corps bound for a province goes when the enemy holds the country round its town and the town is full:
  * the nearest ground its own side still holds in the field with room for one more corps, or the nearest such
  * ground at all if every province is full. Null if the town has room, or there is no such ground.
  */
 export function musterNear(g: Game, nat: string, r: Region): Region | null {
-  if (garrisonOf(r).length < roomIn(g, r)) return null;
+  if (housed(g, r) < roomIn(g, r)) return null;
   const seen = new Uint8Array(g.regions.length);
   const q = [r.id];
   seen[r.id] = 1;
@@ -419,7 +699,7 @@ export function musterNear(g: Game, nat: string, r: Region): Region | null {
   for (let i = 0; i < q.length; i++) {
     const x = g.regions[q[i]];
     if (x !== r && allied(g, nat, x.ctrl) && allied(g, nat, fieldCtrl(g, x))) {
-      if (x.units.filter((u) => u.kind !== 'eng' && allied(g, u.nat, nat)).length < STACK) return x;
+      if (x.units.filter((u) => u.kind !== 'eng' && allied(g, u.nat, nat) && !roomless(g, u)).length < roomAt(g, x, nat)) return x;
       crowded ??= x;
     }
     for (const j of x.nb) if (!seen[j]) { seen[j] = 1; q.push(j); }
@@ -448,7 +728,7 @@ export function whyNotGarrison(g: Game, c: Corps): string | null {
   if (c.leave !== undefined) return 'It is out of the line this month.';
   if (!allied(g, c.nat, r.ctrl)) return `${name} is not in friendly hands.`;
   const room = roomIn(g, r);
-  if (garrisonOf(r).length >= room) return `${name} has room for ${room === 1 ? 'one corps' : `${room} corps`} only.`;
+  if (housed(g, r) >= room) return `${name} has room for ${room === 1 ? 'one corps' : `${room} corps`} only.`;
   return null;
 }
 
@@ -466,25 +746,30 @@ export function whyNotTakeField(g: Game, c: Corps): string | null {
   if (!c.town || c.dead) return 'It is not in a garrison.';
   const r = g.regions[c.reg];
   if (besieged(g, r)) return `The enemy holds the country round ${townName(r)}: the garrison can come out only if the siege is raised.`;
-  const here = r.units.filter((u) => allied(g, u.nat, c.nat) && u.kind !== 'eng').length;
-  if (here >= STACK) return `There is no room in the field at ${r.name} for another corps.`;
+  const here = r.units.filter((u) => allied(g, u.nat, c.nat) && u.kind !== 'eng' && !roomless(g, u)).length;
+  // (On an island of the Pacific the corps inside the town are counted in the island's room already, this one among
+  // them, so its coming out asks no new place: islands.ts.)
+  if (here >= roomAt(g, r, c.nat) + (islandOf(g, r) && !roomless(g, c) ? 1 : 0)) return `There is no room in the field at ${r.name} for another corps.`;
   return null;
 }
+
+/** The moves a corps of the garrison has left once it is out in the field: coming out costs one, and one that went in this month has none. */
+export const apOutOfTown = (g: Game, c: Corps): number => (c.town === g.turn ? 0 : Math.max(0, c.apMax - 1));
 
 /** Brings a corps out of the town into the field. One that went in this month has no marching time left. */
 export function takeField(g: Game, c: Corps): boolean {
   if (whyNotTakeField(g, c)) return false;
   const r = g.regions[c.reg];
-  const fresh = c.town === g.turn;
+  const ap = apOutOfTown(g, c);
   quitTown(g, c);
   r.units.push(c);
-  c.ap = fresh ? 0 : Math.max(0, c.apMax - 1);
+  c.ap = ap;
   return true;
 }
 
 /** True if a beaten corps with nowhere to go can fall back into the town instead of laying down its arms. */
 export function canShelter(g: Game, c: Corps, r: Region): boolean {
-  return siegeRules(g) && c.kind !== 'fort' && c.kind !== 'eng' && allied(g, c.nat, r.ctrl) && garrisonOf(r).length < roomIn(g, r);
+  return siegeRules(g) && c.kind !== 'fort' && c.kind !== 'eng' && allied(g, c.nat, r.ctrl) && housed(g, r) < roomIn(g, r);
 }
 
 // ---- News ---------------------------------------------------------------------------------------
@@ -498,23 +783,51 @@ function tell(g: Game, r: Region, text: string, nat: string, parties: string[], 
 
 const placeWords = (g: Game, r: Region): string => (r.cap && r.owner === r.ctrl ? `the capital of ${theName(g.nations[r.owner])}` : `the ${TOWNS.words[townSize(g, r)].toLowerCase()}`);
 const months = (n: number): string => (n <= 1 ? 'a month' : `${n} months`);
+/** Months in words up to ten and in digits above, for the card of a port under true reach (the UI director, 22:08Z). */
+const COUNTED = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const monthsSaid = (n: number): string => (n <= 1 ? 'a month' : `${n <= 10 ? COUNTED[n] : n} months`);
 
 // ---- Investing a town, raising a siege, and the fall --------------------------------------------
 
+/**
+ * The months of its kept stores a fortified port overseas has already eaten, for a siege that opens round it now
+ * (game.ts keptStoresRun; the design director's ruling of 19:01Z, 25 November 2026). Opened at the start of the
+ * holder's own month (siegeMonth, `monthOpen`), or in a nation's month that comes before the holder's, the siege's
+ * clock charges the present month. Opened later in the month, the holder's month has already been fed from the kept
+ * stores, and that month is charged here. Nothing off true reach.
+ */
+export function keptAtOpening(g: Game, r: Region, monthOpen = false): number {
+  if (!trueReach(g)) return 0;
+  return keptStoresRun(g, r, !monthOpen && g.order.indexOf(r.ctrl) <= g.phase);
+}
+
 /** The countryside is lost and the town holds: the siege begins. */
-export function invest(g: Game, r: Region, by: string): void {
+export function invest(g: Game, r: Region, by: string, monthOpen = false): void {
   const key = `siege:${r.id}`;
   if (g.flags[key] !== undefined) return;
   g.flags[key] = g.turn;
   // Who closed round it: so that an army driven off again can be told to burn what it held outside the walls.
   g.flags[`sgby:${r.id}`] = Object.keys(g.nations).indexOf(by);
   delete g.flags[`sgm:${r.id}`];
+  // (Under true reach and the fortress rows, the row's figure for the town's stores, kept for the siege: rowStores.)
+  delete g.flags[`sgs:${r.id}`];
+  const row = rowStores(g, r);
+  if (row !== null) g.flags[`sgs:${r.id}`] = row;
   // A town that has been feeding an army cut off round it starts its siege with those stores already eaten.
+  let eaten = 0;
   if (g.flags[`pkt:${r.id}`] !== undefined) {
-    const eaten = Math.min(storesOf(g, r), Math.floor((g.flags[`pkte:${r.id}`] ?? 0) / 10));
-    if (eaten > 0 && pocketNat(g, r) === r.ctrl) g.flags[`sgm:${r.id}`] = eaten;
+    const pocket = Math.min(storesOf(g, r), Math.floor((g.flags[`pkte:${r.id}`] ?? 0) / 10));
+    if (pocket > 0 && pocketNat(g, r) === r.ctrl) eaten = pocket;
     clearPocket(g, r);
   }
+  // Under true reach a fortified port overseas that has been living on its kept stores starts its siege with those
+  // months eaten too (the design director's ruling of 19:01Z, 25 November 2026): one larder, so the larger of the two
+  // clocks, never their sum, as both count the same eating, and never more than the town holds.
+  // (A siege raised and closed again in one nation's month, with no draw of the supply picture between, reads the
+  // stores' month as the siege left it. The picture is drawn between any two nations' months, and that order was not
+  // seen in the recorded wars.)
+  if (trueReach(g)) eaten = Math.min(storesOf(g, r), Math.max(eaten, keptAtOpening(g, r, monthOpen)));
+  if (eaten > 0) g.flags[`sgm:${r.id}`] = eaten;
   g.supplyDirty = true;
   tallySiege(g, 'begun');
   const inside = garrisonOf(r);
@@ -522,7 +835,9 @@ export function invest(g: Game, r: Region, by: string): void {
   tell(g, r, `${g.nations[by].adj} troops close round ${townName(r)}: ${placeWords(g, r)} is under siege, with ${who}.`, r.ctrl, [by, r.ctrl, ...inside.map((c) => c.nat)], { won: by, lost: r.ctrl });
   // What lies outside the walls goes with the field: the side driven off it burns what it was ordered to. What
   // changed hands whole is news in the month it starts to work for its new holder (prizes.ts).
-  prizesOnLoss(g, r, by, r.ctrl, 'outside');
+  // (Thrown for already this month: its town was relieved and the relieving army's foes threw for the same ground, or
+  // the province was taken in war, whole, from a side that burns. Its own dice then; game.ts takenInWarThisMonth.)
+  prizesOnLoss(g, r, by, r.ctrl, 'outside', g.flags[`relieved:${r.id}`] === g.turn || (takenInWarThisMonth(g, r) && willBurn(g, r.prev!, r)));
 }
 
 /** The besiegers are gone: the siege is raised. What was broken is mended month by month. */
@@ -534,22 +849,32 @@ export function lift(g: Game, r: Region, by: string | null = null): void {
   delete g.flags[key];
   delete g.flags[`sgby:${r.id}`];
   delete g.flags[`sgm:${r.id}`];
+  delete g.flags[`sgs:${r.id}`];
   // Raised by a relieving army: a staff that has just been driven off a town leaves it alone for a season (ai.ts).
   if (by) g.flags[`relieved:${r.id}`] = g.turn;
   g.supplyDirty = true;
   tallySiege(g, 'raised');
   tell(g, r, `The siege of ${townName(r)} is raised${lasted >= 1 ? ` after ${months(lasted)}` : ''}${by ? ` by ${g.nations[by].adj} troops` : ''}.`, r.ctrl, [r.ctrl, ...(by ? [by] : []), ...garrisonOf(r).map((c) => c.nat)], { won: r.ctrl, ...(was && g.nations[was] ? { lost: was } : {}) });
   // Driven off by a relieving army, the besiegers burn what they held outside the walls, if that is their order.
+  // (Always the month's first throw for what lies outside: a siege that has lasted a month was begun before this
+  // month, and nothing else throws for the field while it stands; a siege begun again this month has not lasted.)
   if (by && was && lasted >= PRIZES.settle) prizesOnLoss(g, r, by, was, 'outside');
 }
 
-export type Fell = 'storm' | 'gates' | 'hunger' | 'empty';
+/** How a town fell: stormed, opened to a summons, starved, empty, or with its guard in the battle for the province (ruling 232). */
+export type Fell = 'storm' | 'gates' | 'hunger' | 'empty' | 'field';
 
 /** The town falls, and the province with it. Anyone still inside lays down his arms. */
 export function fall(g: Game, r: Region, by: string, how: Fell): void {
   const since = g.flags[`siege:${r.id}`];
   const lasted = since === undefined ? 0 : g.turn - since;
   const old = r.ctrl;
+  // (Read before this fall's capture: a town taken in war already this month from a side that burns (r.prev) was
+  // thrown for, so it throws its own dice (game.ts takenInWarThisMonth). Not the side driven out now: prizesOnLoss
+  // throws only where it burns, so it would salt the month's first throw too. Where the town was relieved
+  // this month and the place is lost whole, what lay outside was thrown for by the besiegers driven off: those kinds
+  // only take the side, and what lies inside keeps its key.)
+  const again = (takenInWarThisMonth(g, r) && willBurn(g, r.prev!, r)) || (since === undefined && g.flags[`relieved:${r.id}`] === g.turn ? 'outside' : false);
   tallySiege(g, how);
   if (how !== 'empty') tallySiege(g, 'months', lasted);
   tallySiege(g, 'taken', garrisonOf(r).length);
@@ -560,6 +885,7 @@ export function fall(g: Game, r: Region, by: string, how: Fell): void {
   delete g.flags[`siege:${r.id}`];
   delete g.flags[`sgby:${r.id}`];
   delete g.flags[`sgm:${r.id}`];
+  delete g.flags[`sgs:${r.id}`];
   delete g.flags[`guard:${r.id}`];
   delete g.flags[`storm:${r.id}`];
   delete g.flags[`sally:${r.id}`];
@@ -568,8 +894,9 @@ export function fall(g: Game, r: Region, by: string, how: Fell): void {
   // A capital's fall is told by the rules that take it; the rest is told here.
   const cap = r.cap && r.owner === old;
   // Scorched earth: what was not already lost with the field is burned, if that is the order, as the place falls.
-  prizesOnLoss(g, r, by, old, since === undefined ? 'all' : 'inside');
-  if (!cap && how !== 'empty' && how !== 'storm') {
+  prizesOnLoss(g, r, by, old, since === undefined ? 'all' : 'inside', again);
+  // (A town stormed, or taken with the field (ruling 232), is told by the battle's own report.)
+  if (!cap && how !== 'empty' && how !== 'storm' && how !== 'field') {
     const text = how === 'gates' ? `${townName(r)} opens its gates to ${adj} troops without a fight.`
       : `Starved out after a siege of ${months(lasted)}, ${townName(r)} surrenders to ${adj} forces.`;
     tell(g, r, text, old, [by, old], { won: by, lost: old });
@@ -587,7 +914,7 @@ export function summon(g: Game, r: Region, by: string): boolean {
   const force = besiegers(g, r);
   if (!force.length) return false;
   // A great city does not give itself up at the first summons, whatever stands outside: its guard has to be beaten.
-  if (guardOf(g, r) > 0 && (SIEGE.summonsNot.includes(townSize(g, r)) || assess(g, force, r, { town: true }).odds < SIEGE.summons)) return false;
+  if (guardOf(g, r) > 0 && !opensTo(g, r, force)) return false;
   fall(g, r, by, guardOf(g, r) > 0 ? 'gates' : 'empty');
   return true;
 }
@@ -648,6 +975,39 @@ export function stormForce(g: Game, corps: Corps[], r: Region, lead?: string): C
   return [...first, ...fit.filter((c) => c.kind === 'eng')];
 }
 
+/**
+ * The months until hunger takes the fortress crews that hold a town (the fortress rows; the design director's 13:05Z):
+ * the most of the stores left among the crews in its garrison, the game's own clock (fortrows.ts storesLeft). Null where
+ * hunger does not take them: no crew there, a crew fed (in supply and not living on a port's stores), or a row with no
+ * clock. Off, null.
+ */
+export function crewClock(g: Game, r: Region): number | null {
+  if (!fortRows(g)) return null;
+  const crews = garrisonOf(r).filter((c) => !c.dead && fortRow(g, c));
+  if (!crews.length) return null;
+  let most = 0;
+  for (const c of crews) {
+    if (c.supplied && !onPortStores(g, c)) return null;
+    const left = storesLeft(g, c);
+    if (left === null) return null;
+    most = Math.max(most, left);
+  }
+  return most;
+}
+
+/**
+ * The odds a computer staff asks before it storms a town it has stood round for `sat` months (siege.json 'ai'): off
+ * the march only what it is sure to carry; after a month round the place what it probably will; when the siege has
+ * dragged on, less, and at last a gamble. Under the fortress rows (the design director's 13:05Z) the bar does not fall
+ * while hunger would take the town's fortress crews before the siege comes to its gamble: the staff storms only what
+ * it is sure to carry, or waits for the hunger. Every staff, every crew-held town; no number of its own.
+ */
+export function stormBar(g: Game, r: Region, sat: number): number {
+  const clock = crewClock(g, r);
+  if (clock !== null && sat + clock <= SIEGE.ai.last.after) return SIEGE.ai.hasty;
+  return sat >= SIEGE.ai.last.after ? SIEGE.ai.last.odds : sat >= 2 ? SIEGE.ai.late : sat >= 1 ? SIEGE.ai.assault : SIEGE.ai.hasty;
+}
+
 /** The odds of an assault, with its Battle Ticket. */
 export function previewStorm(g: Game, corps: Corps[], r: Region): Assessment | null {
   const going = stormForce(g, corps, r);
@@ -660,6 +1020,8 @@ export function storm(g: Game, corps: Corps[], r: Region): BattleReport | null {
   const going = stormForce(g, corps, r);
   if (!going.length || !besieged(g, r) || g.flags[`storm:${r.id}`] === g.turn) return null;
   g.flags[`storm:${r.id}`] = g.turn;
+  // (City defences: a town stormed, won or lost, puts up no works at its holder's month end. Off: nothing written.)
+  markStormed(g, r);
   return resolveBattle(g, going, r, { town: true });
 }
 
@@ -668,7 +1030,8 @@ export function storm(g: Game, corps: Corps[], r: Region): BattleReport | null {
 /** The corps of a garrison fit to come out against the army round the town. */
 export function salliers(g: Game, r: Region, nat: string): Corps[] {
   if (!besieged(g, r)) return NONE;
-  return garrisonOf(r).filter((c) => !c.dead && armyOf(c) === nat && c.kind !== 'fort' && c.org >= 0.25);
+  // (Ruling 173(e), the whole-world chart: a withered island garrison only defends. It makes no sortie.)
+  return garrisonOf(r).filter((c) => !c.dead && armyOf(c) === nat && c.kind !== 'fort' && c.org >= 0.25 && !withered(g, c));
 }
 
 /** Why a garrison cannot sally out, or null if it can. One sortie a month from each town. */
@@ -678,7 +1041,7 @@ export function whyNotSally(g: Game, r: Region, nat: string): string | null {
   if (!garrisonOf(r).some((c) => armyOf(c) === nat)) return `You have no garrison in ${townName(r)}.`;
   if (g.flags[`sally:${r.id}`] === g.turn) return `The garrison of ${townName(r)} has made its sortie this month.`;
   const out = salliers(g, r, nat);
-  if (!out.length) return 'The garrison is too shaken to come out.';
+  if (!out.length) return garrisonOf(r).some((c) => !c.dead && armyOf(c) === nat && withered(g, c)) ? 'The garrison is cut off and out of stores. It holds the town and makes no sortie.' : 'The garrison is too shaken to come out.';
   // A garrison of guns alone makes no sortie (ruling 211(a)).
   if (!out.some(fights)) return aloneLine(out);
   return null;
@@ -717,6 +1080,7 @@ export function dropSieges(g: Game, nat: string): void {
     delete g.flags[`siege:${r.id}`];
     delete g.flags[`sgby:${r.id}`];
     delete g.flags[`sgm:${r.id}`];
+    delete g.flags[`sgs:${r.id}`];
     delete g.flags[`guard:${r.id}`];
   }
 }
@@ -732,8 +1096,9 @@ export function siegeSweep(g: Game): void {
     for (const c of [...r.garr]) if (!allied(g, c.nat, r.ctrl)) sendHome(g, c);
     // A town whose works were blown up, or that shrank, holds fewer than it did: the last corps in come out again,
     // into the country round it if no enemy stands there, and otherwise to the nearest ground their side holds.
-    while (r.garr && r.garr.length > roomIn(g, r)) {
-      const c = r.garr[r.garr.length - 1];
+    while (r.garr && housed(g, r) > roomIn(g, r)) {
+      // (Fortress crews take no room, and stay in their works.)
+      const c = [...r.garr].reverse().find((x) => !roomless(g, x))!;
       if (!takeField(g, c)) { const to = musterNear(g, c.nat, r); if (!to) break; relocate(g, c, to); c.ap = 0; }
       if (r.garr?.includes(c)) break;
     }
@@ -804,15 +1169,17 @@ export function siegeMonth(g: Game, nat: string): void {
       continue;
     }
     const by = armyOf(foes[0]);
-    if (g.flags[`siege:${r.id}`] === undefined) invest(g, r, by);
+    if (g.flags[`siege:${r.id}`] === undefined) invest(g, r, by, true);
     if (!townHeld(g, r)) { fall(g, r, by, 'empty'); continue; }
     const weight = guns(foes);
     if (weight > 0) {
       breach(g, r, SIEGE.breach.gun * weight);
       // Shellfire wears on the men inside too.
       for (const c of garrisonOf(r)) c.org = Math.max(0.15, c.org - 0.03 * Math.min(4, weight));
+      // Damaged cities: the guns that play on its works wreck its streets as well, month after month.
+      cityHit(g, r, 'guns', weight);
     }
-    if (ringClosed(g, r) && !fedBySea(g, r)) g.flags[`sgm:${r.id}`] = monthsShut(g, r) + 1;
+    if (ringClosed(g, r) && !fed(g, r)) g.flags[`sgm:${r.id}`] = monthsShut(g, r) + 1;
     siegeEnds(g, r, by);
   }
 }
@@ -852,18 +1219,24 @@ export function siegeEmpties(g: Game): void {
   }
 }
 
-/** Marks which garrisons still eat. Called whenever the supply picture is drawn. */
-export function siegeSupply(g: Game): void {
+/**
+ * Marks which garrisons still eat. Called whenever the supply picture is drawn, which hands it the seas its lanes reach
+ * under true reach (`reach`, SeaReach), so that the siege reads the very voyage the quays are drawn by.
+ */
+export function siegeSupply(g: Game, reach?: SeaReach): void {
   if (!siegeRules(g)) return;
   for (const r of g.regions) {
     if (!r.garr || !r.garr.length || !besieged(g, r)) continue;
-    const fed = garrisonFed(g, r);
-    for (const c of r.garr) c.supplied = fed;
+    const fed = garrisonFed(g, r, reach);
+    // (A fortress crew inside eats none of the town's stores, the fortress rows' 06:15Z (b): it lives on its own, and
+    // is fed only where food still reaches the town from outside, by sea or across a lake.)
+    const outside = r.garr.some((c) => fortRow(g, c)) ? fedFrom(g, r, reach) : false;
+    for (const c of r.garr) c.supplied = fortRow(g, c) ? outside : fed;
   }
 }
 
 /** True for a corps shut in a besieged town: no drafts reach it. */
-export const shutIn = (g: Game, c: Corps): boolean => !!c.town && besieged(g, g.regions[c.reg]) && !fedBySea(g, g.regions[c.reg]);
+export const shutIn = (g: Game, c: Corps): boolean => !!c.town && besieged(g, g.regions[c.reg]) && !fed(g, g.regions[c.reg]);
 
 // ---- Softening a town: bombs and shells ---------------------------------------------------------
 
@@ -884,11 +1257,17 @@ export interface TownHit {
 /** The share of a bombardment in full that this weight comes to: bombers that get through, or the weight of a fleet's guns. */
 export const townShare = (kind: 'raid' | 'shell', weight: number): number => clamp(weight / (kind === 'raid' ? SIEGE.bombard.raidFull : SIEGE.bombard.shellFull), 0, 1);
 
+/**
+ * How far the works can be broken by bombs or by shells, in percent. Bombs stop at a fifth (ruling 139 rider b610: the
+ * record's bombing never broke a great city's lines); shells, like the siege guns, go on to the most.
+ */
+export const breachCeiling = (kind: 'raid' | 'shell'): number => (kind === 'raid' ? Math.min(SIEGE.breach.air, SIEGE.breach.most) : SIEGE.breach.most);
+
 /** What bombs or shells of this weight would do to a town. Nothing is changed. */
 export function planTownHit(g: Game, r: Region, kind: 'raid' | 'shell', share: number): TownHit {
   const B = SIEGE.bombard, s = clamp(share, 0, 1);
   const now = g.flags[`breach:${r.id}`] ?? 0;
-  const works = Math.max(0, Math.min(SIEGE.breach.most - now, SIEGE.breach[kind] * s));
+  const works = Math.max(0, Math.min(breachCeiling(kind) - now, SIEGE.breach[kind] * s));
   const inside = garrisonOf(r), guard = guardOf(g, r);
   return {
     share: s, works, broken: (now + works) / 100, bonus: townBonus(g, r), bonusAfter: 1 + wallsOf(g, r) * (1 - (now + works) / 100),
@@ -915,7 +1294,7 @@ export function townHitText(g: Game, r: Region, hit: TownHit, by: 'bombs' | 'she
   if (hit.works >= 0.5) out.push(done
     ? `The ${by} broke down ${Math.round(hit.works)}% of the works of ${name}: troops inside now fight ${stronger(hit.bonusAfter)} stronger, not ${stronger(hit.bonus)}.`
     : `Should break down about ${Math.round(hit.works)}% of the works of ${name}: troops inside would then fight ${stronger(hit.bonusAfter)} stronger, not ${stronger(hit.bonus)}.`);
-  else out.push(hit.share > 0 && (g.flags[`breach:${r.id}`] ?? 0) >= SIEGE.breach.most - 0.5
+  else out.push(hit.share > 0 && (g.flags[`breach:${r.id}`] ?? 0) >= breachCeiling(by === 'bombs' ? 'raid' : 'shell') - 0.5
     ? `The works of ${name} are already broken down as far as ${by} can break them.`
     : done ? `The ${by} did little to the works of ${name}.` : `Too little weight to break down the works of ${name}.`);
   if (hit.corps && hit.org >= 0.005) out.push(done ? `The garrison lost ${Math.round(hit.org * 100)}% of its organisation.` : `The garrison should lose about ${Math.round(hit.org * 100)}% of its organisation.`);
@@ -943,8 +1322,17 @@ export interface SiegeView {
   holder: string; by: string | null;
   /** The month it was invested (-1 if it is not), and the months it has been closely shut in. */
   since: number; months: number;
-  /** Months of stores when the gates shut, months left, whether ships still feed it, and whether the ring is closed. */
-  stores: number; left: number; bySea: boolean; closed: boolean;
+  /**
+   * Months of stores when the gates shut, months left, whether ships still feed it, whether the book feeds it across
+   * the lake (history.json 'restraint', 'fed'), and whether the ring is closed.
+   */
+  stores: number; left: number; bySea: boolean; byBook: boolean; closed: boolean;
+  /**
+   * The fortress crews' own stores (the fortress rows; the design director's 13:05Z): the months left before hunger
+   * takes the crews that hold the town, and the most months they were stocked for; null where hunger does not take
+   * them. Both sides read it, as the computer's staffs do (stormBar).
+   */
+  crew: { left: number; months: number } | null;
   /** How much stronger its defenders fight inside (1.45 is 45% stronger), and the share of its works broken down. */
   bonus: number; broken: number;
   /** Corps the town can hold and corps inside, and the town's own guard in divisions' worth. */
@@ -953,45 +1341,69 @@ export interface SiegeView {
   lines: string[];
 }
 
-/** The town of a province as a fortress: what it holds, what it adds, and how its siege stands. Null outside the grand campaign. */
-export function siegeView(g: Game, region: number): SiegeView | null {
+/**
+ * The town of a province as a fortress: what it holds, what it adds, and how its siege stands. Null outside the grand
+ * campaign. Under true reach whether ships still feed it is asked only of a town under siege (as whether the book feeds
+ * it is), since only there does it count, and each feeder's voyage is walked once for the call (`reach`, from siegesNow
+ * for every town it reads). Off, it is asked of every town, as before.
+ */
+export function siegeView(g: Game, region: number, reach?: SeaReach): SiegeView | null {
   const r = g.regions[region];
   if (!r || !siegeRules(g)) return null;
   const size = townSize(g, r), by = besiegerOf(g, r);
-  const stores = storesOf(g, r), shut = monthsShut(g, r), bySea = fedBySea(g, r);
+  const walk = trueReach(g) ? reach ?? walkedOnce(g) : undefined;
+  const stores = storesOf(g, r), shut = monthsShut(g, r), bySea = !walk ? fedBySea(g, r) : !!by && fedBySea(g, r, walk), byBook = fedByBook(g, r);
   const inside = garrisonOf(r).length, guard = guardOf(g, r), bonus = townBonus(g, r), broken = breachOf(g, r);
   const left = Math.max(0, stores - shut);
+  const clock = by ? crewClock(g, r) : null;
+  const crew = clock === null ? null : { left: clock, months: Math.max(...garrisonOf(r).filter((c) => !c.dead && fortRow(g, c)).map((c) => crewStores(c) ?? 0)) };
   const lines: string[] = [];
   const pct = Math.round((bonus - 1) * 100);
-  lines.push(`Troops inside ${townName(r)} fight ${pct}% stronger${broken > 0 ? `: bombardment has broken down ${Math.round(broken * 100)}% of its works` : ''}. It has room for ${roomIn(g, r) === 1 ? 'one corps' : `${roomIn(g, r)} corps`}.`);
-  if (guard > 0) lines.push(`Its own guard of depot troops, police and militia is worth ${guard >= 0.95 ? `${guard.toFixed(1)} divisions` : 'part of a division'}. It holds the town while no army does.`);
+  lines.push(`Troops inside ${townName(r)} fight ${pct}% stronger${townWorksPhrase(g, r)}${broken > 0 ? `: bombardment has broken down ${Math.round(broken * 100)}% of its works` : ''}. It has room for ${roomIn(g, r) === 1 ? 'one corps' : `${roomIn(g, r)} corps`}.`);
+  if (guard > 0) lines.push(`Its own guard of depot troops, police and militia is worth ${guard >= 0.95 ? `${guard.toFixed(1)} divisions` : 'part of a division'}. ${driveOut(g) && !inside && !by && r.units.some((u) => !u.dead && allied(g, u.nat, r.ctrl)) ? 'With no garrison inside, it fights beside the army in the field, and the town falls with the field.' : 'It holds the town while no army does.'}`);
+  // (Ruling 232: only a garrison ordered in beforehand holds the town once the field is lost.)
+  if (driveOut(g) && inside && !by) lines.push('The garrison will hold the town after the field is lost: it must then be stormed or starved out.');
   if (by) {
     const closed = ringClosed(g, r);
-    const seas = bySea ? feedingSeas(g, r).map((z) => g.seas[z].name) : [];
-    lines.push(bySea ? `Ships still reach the harbour${seas.length ? ` by the ${seas.length === 1 ? seas[0] : `${seas.slice(0, -1).join(', ')} and the ${seas[seas.length - 1]}`}` : ''}: the town cannot be starved while they do. A fleet at sea there, strong enough to close ${seas.length > 1 ? 'those waters' : 'that water'} to them, starts its stores running down.`
+    const seas = bySea ? feedingSeas(g, r, walk).map((z) => g.seas[z].name) : [];
+    lines.push(bySea ? `Ships still reach the harbour${seas.length ? ` by ${seaWhatList(seas)}` : ''}: the town cannot be starved while they do.${byBook ? ' Food comes in across the lake as well, so closing the sea would not starve it.' : ` A fleet at sea there, strong enough to close ${seas.length > 1 ? 'those waters' : 'that water'} to them, starts its stores running down.`}`
+      : byBook ? 'Food still comes in across the lake: however close the ring, the town is not starved while no player\'s troops stand in it.'
       : !closed ? 'The ring is not closed: a road out is still open, and the army round it is too weak to shut it in alone. Its stores are not running down. Take the ground next door, or bring more troops up beside it.'
       : left > 0 ? `Closely invested. Its stores will feed the defenders ${left === 1 ? 'one more month' : `${left} more months`}; after that they go hungry.`
       : inside ? 'Its stores are gone: the garrison is starving, and loses men and heart every month.' : 'Its stores are gone: it is about to give in.');
+    // The crews' own clock, read alike by both sides and by the computer's staffs (13:05Z).
+    if (crew) lines.push(`Its fortress crews live on their works' own stores: ${crew.left === 1 ? 'one month' : `${crew.left} months`} of them left. When they run out the crews give in, whatever the town's own stores.`);
     // A capital shut in: the government loses its hold on the country month by month.
     if (closed && r.cap && r.owner === r.ctrl) {
       const sat = Math.max(0, g.turn - investedOn(g, r));
       lines.push(sat >= SIEGE.capitalYear ? `Shut in for ${months(sat)}, the government has lost its hold on the country: the capital counts as lost when it reckons whether to fight on.`
         : `A government shut in its capital loses its hold on the country month by month. After ${months(SIEGE.capitalYear)} of siege the capital counts as lost, whether it has fallen or not.`);
     }
-  } else {
+  } else if (!trueReach(g)) {
     lines.push(`Closely invested, its stores would feed the defenders for ${months(stores)}${r.port ? ', and for as long as ships can reach its harbour' : ''}.`);
+  } else {
+    // Under true reach a fortified port overseas living on its kept stores has already eaten some of them: the card
+    // promises what a siege opened now would leave (keptAtOpening), as the siege's own line then reads, and says why
+    // the promise shrank (the UI director's words of 22:08Z, 25 November 2026, the numbers in words).
+    const eaten = Math.min(stores, keptAtOpening(g, r)), would = stores - eaten;
+    if (would <= 0) lines.push(`Closely invested, its defenders would go hungry at once: its stores have been eaten with no ship coming in${r.port ? ', and only ships reaching its harbour could feed them' : ''}.`);
+    else {
+      const ate = monthsSaid(eaten);
+      lines.push(`Closely invested, its stores would feed the defenders for ${monthsSaid(would)}${r.port ? ', and for as long as ships can reach its harbour' : ''}.`
+        + (eaten > 0 ? ` ${ate[0].toUpperCase()}${ate.slice(1)} of its stores ${eaten === 1 ? 'has' : 'have'} been eaten with no ship coming in.` : ''));
+    }
   }
   return {
     region, town: townName(r), size, sizeWord: TOWNS.words[size], holder: r.ctrl, by, since: investedOn(g, r), months: shut,
-    stores, left, bySea, closed: by ? ringClosed(g, r) : false, bonus, broken, room: roomIn(g, r), inside, guard, lines,
+    stores, left, bySea, byBook, closed: by ? ringClosed(g, r) : false, crew, bonus, broken, room: roomIn(g, r), inside, guard, lines,
   };
 }
 
 /** Every town under siege, for a map to mark. */
 export function siegesNow(g: Game): SiegeView[] {
   if (!siegeRules(g)) return [];
-  const out: SiegeView[] = [];
-  for (const r of g.regions) if (besieged(g, r)) out.push(siegeView(g, r.id)!);
+  const out: SiegeView[] = [], walk = trueReach(g) ? walkedOnce(g) : undefined;
+  for (const r of g.regions) if (besieged(g, r)) out.push(siegeView(g, r.id, walk)!);
   return out;
 }
 

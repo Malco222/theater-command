@@ -5,14 +5,17 @@
 // Every number is in data/campaign/trade.json. In the history campaigns trade stays the flat sum of diplomacy.json.
 
 import data from '../../data/campaign/trade.json';
+import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import diplomacyData from '../../data/campaign/diplomacy.json';
 import { civicHouses, civicSum } from './buildings';
 import { govMul } from './government';
 import { provinceYield } from './economy';
 import { atWar, bloc, headline } from './game';
-import { canPass, closedTo, seaRisk, zoneOf } from './navy';
+import { canPass, seaOdds, zoneOf } from './navy';
 import { WORLD, worldOn } from './world';
 import type { Game, Nation, Region, TradeDeal } from './types';
+import { chartDist } from './wrap';
+import { seaWhatList } from './sea-words';
 
 export const TRADE = data as unknown as {
   base: number; scale: number; far: number; farLeast: number; colony: number; transit: { toll: number; most: number };
@@ -98,9 +101,11 @@ function seaView(g: Game, nat: string, ctx: TradeCtx): SeaView {
   if (v) return v;
   const n = g.nations[nat];
   const war = n.atWar.length > 0;
+  // (Each sea's closing and risk from one count of its sides: navy.ts seaOdds. The playtest's finding 41.)
+  const odds = war ? g.seas.map((z) => seaOdds(g, z.id, nat)) : null;
   v = {
-    shut: g.seas.map((z) => war && closedTo(g, z.id, nat)),
-    risk: g.seas.map((z) => (war ? seaRisk(g, z.id, nat) : 0)),
+    shut: g.seas.map((_, i) => !!odds && odds[i].shut),
+    risk: g.seas.map((_, i) => (odds ? odds[i].risk : 0)),
     from: [],
   };
   // Goods are landed at a harbour. A country with none on the map still has its fishing ports: any coast will do.
@@ -435,7 +440,7 @@ export function tradePath(g: Game, d: TradeDeal): [number, number][] {
     for (const id of g.seas[z].coast) {
       const r = g.regions[id];
       if (!r.port || r.ctrl !== nat) continue;
-      const dist = home ? Math.hypot(r.x - home.x, r.y - home.y) : 0;
+      const dist = home ? chartDist(g, r, home) : 0;
       if (dist < far) { far = dist; best = r; }
     }
     return best;
@@ -500,8 +505,7 @@ const routeWords = (g: Game, r: { way: 'land' | 'sea' | 'none'; seas: number[]; 
     return r.via !== undefined && g.regions[r.via] ? `Overland, by way of ${g.regions[r.via].name}` : 'Overland';
   }
   if (r.way === 'none' || !r.seas.length) return 'No way open';
-  const names = r.seas.map((z) => `the ${g.seas[z].name}`);
-  return `By sea through ${names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`}`;
+  return `By sea through ${seaWhatList(r.seas.map((z) => g.seas[z].name))}`;
 };
 
 /** A nation's trade: its agreements, and every country it could sign with, the richest prospect first. */

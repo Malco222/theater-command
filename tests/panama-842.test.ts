@@ -65,7 +65,8 @@ describe('the last corps ordered out of a gate\'s province: the gate is left to 
     expect(left.gate).toBe(gateOf(g, /Panama/));
     expect(left.region).toBe(zone.id);
     // (The figure is the one the province card gives for a place held by its town guard only.)
-    const men = guardMen(g, zone).toLocaleString('en-US');
+    // (the UI director's HUD read, 22 November: the figure after "about" is rounded, to the nearest thousand from 1,000)
+    const men = (Math.round(guardMen(g, zone) / 1000) * 1000).toLocaleString('en-US');
     expect(left.men).toBe(guardMen(g, zone));
     expect(left.men).toBeGreaterThan(4000);
     expect(left.ifLine).toBe(`If they go, the Panama Canal is left to its town guard: about ${men} men, and no army.`);
@@ -173,7 +174,11 @@ describe('who resents a shut gate', () => {
     expect(wouldResent(g, 'UK', 'FRA')).toBe(false);
     expect(wouldResent(g, 'UK', 'GER')).toBe(false);
     expect(wouldResent(g, 'UK', 'UK')).toBe(false);
-    // Gibraltar shut: Ireland and Greece, whose agreement it stops, move toward the Axis.
+    // Gibraltar shut: Ireland and Greece, whose agreement it stops, move toward the Axis. (Their agreement by sea is
+    // made here: since Iran's oil came on the map (the realism audit, item 14) Greece's first deal is with Iran,
+    // overland, and Ireland's with Latvia.)
+    endTrade(g, 'IRN', 'GRE');
+    expect(signTrade(g, 'IRL', 'GRE', new Map(), true)?.seas).toContain(13);
     const gib = gateOf(g, /Gibraltar/);
     expect(gateQuestion(g, gib)!.resent.map((r) => r.nat).sort()).toEqual(['GRE', 'IRL']);
     orderGate(g, gib, true);

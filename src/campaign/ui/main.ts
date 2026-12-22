@@ -4,16 +4,20 @@
 
 import { flagDefs, flagIcon, flagUse } from './flags';
 import { ORDER_SIGN, ORDER_STAR } from './ordersigns';
-import { markFor, monthCard, monthOrders, opensCampaign, type MonthCard, type MonthMark } from '../monthcard';
-import { gunsAlone, homeAlarms } from '../danger';
+import { cardSeen, markFor, monthCard, monthOrders, opensCampaign, type MonthCard, type MonthMark } from '../monthcard';
+import { gunsAlone, homeAlarms, termsCard, warHome } from '../danger';
 import { monthCardHtml } from './monthview';
+import { footingCard, footingStrip } from './footingui';
+import { footingWord, type FootingId } from '../footing';
 import { NO_MOVES, aboutMonths, advanceMarches, forgetMarch, marchState, orderMarch, planMarch, settleMarches, type MarchPlan } from '../marches';
 import { armyRound, armyStands, frontIdle, nextArmy, roundCount, roundQuestion, roundWords, settleStands, standArmy } from '../round';
 import { gateBar, gateSpot, gateViews, onLand } from '../gates';
 import { inMonths } from '../orders';
+import { oddsSwing, oddsWord } from '../seaplan';
+import { FAR_PATHS } from '../far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import grandData from '../../../data/campaign/grand.json';
 import {
-  DEFENCE, DESERT, allied, atWar, chanceOn, collapseScore, convoyDrag, createGame, ensureSupply, evenOdds, fieldArmy, frozen, hostileUnits, inDesert, limitAttackers, lineStrength, men, railReach, refuge, standersAt, standersLine, theWords, weather, whyNotEvacuate,
+  DEFENCE, DESERT, allied, atWar, chanceOn, collapseScore, convoyDrag, createGame, ensureSupply, evenOdds, fieldArmy, luckOf, sureWords, winChanceOn, frozen, hostileUnits, inDesert, limitAttackers, lineStrength, men, railReach, refuge, standersAt, standersLine, theWords, weather, whyNotEvacuate,
 } from '../game';
 import {
   EVE_NO_RAID, beginEve, beginHuman, canOrder, candidates, current, declarable, gunsLeftAlone, marchOrder, whyNotLead, endEve, endHuman, eveAttacker, evePlan, humanUp, landTargets, onEve, orderAttack, orderBuildCorps, orderBuildFort, orderEvePlan,
@@ -21,15 +25,16 @@ import {
   pocketAt, previewAirOrder, previewAttack, previewLanding, reach, runTurnAI, shipTargets, stepAI, type Reach,
   airGroupBases, airGroupJobs, airfieldAt, airfieldsSeen, myAirGroups, orderGroupJob, orderRaid, orderScout, previewDayNight, previewRaid, raidMenu, raidMenuOne, raidTargetsFor, seaForecast,
   fleetsInSight, orderSearch, searchOptionsFor, seaPictureOf, wingsOfFleet, airGroupDecks, orderAboard,
-  orderCash, orderDrafts, orderSeen, arsenalOffers, orderArsenal, engineerJobs, orderBlowBridges, orderEngineers, orderStopWork, whyNotBlowBridges, orderCutRailway, whyNotCutRailway,
+  orderCash, orderDrafts, orderSchool, orderSeen, arsenalOffers, orderArsenal, engineerJobs, orderBlowBridges, orderEngineers, orderStopWork, whyNotBlowBridges, orderCutRailway, whyNotCutRailway, orderCrews, orderHero,
   invasions, previewDeclare, crossingStaffWord, announcement, fallenCapitalAt, nationsFallen, playerFell, playerLost,
   armyAt, corpsDetail, moodOf, prize, prizesNear, townIn, towns, attackOutlook, openingForce, corpsKnownAs, knowledgeOf,
   fieldworksLeft, foldChoicesAt, orderFold, orderProbe, orderSwap, softenOptions, swapChoices,
   joinOffers, jointForce, lending, orderJoin, orderJoinAll, orderSendBack,
-  fleetOptions, fleetView, lanesToGuard, orderBombard, orderEscort, orderMerge, orderSplit, previewBombard, whyNotSplit,
-  cabinetBillOf, cabinetIsOff, callUpOf, governmentOf, headWantedOf, manpowerOf, officeIsSecure, orderAppoint, orderCabinet, orderCallUp, orderDecree, orderEarlyClass, orderOffice, orderPromise, orderSetAside, orderStandBy, orderTakeBack, promiseTargetsOf, promiseTermsOf, whyNotOrderPromise, buildingTips, orderBuilding, orderEndTrade, orderTrade, townBuildings, tradeLedger, type BuildingTip, type TownBuildings,
+  fleetOptions, fleetView, lanesToGuard, orderBombard, orderEscort, orderMerge, orderScuttle, orderSplit, previewBombard, whyNotSplit,
+  footingOf, orderFootingTo, cabinetBillOf, cabinetIsOff, callUpOf, governmentOf, headWantedOf, manpowerOf, officeIsSecure, orderAppoint, orderCabinet, orderCallUp, orderDecree, orderEarlyClass, orderOffice, orderPromise, orderSetAside, orderStandBy, orderTakeBack, promiseTargetsOf, promiseTermsOf, whyNotOrderPromise, buildingTips, orderBuilding, orderEndTrade, orderTrade, townBuildings, tradeLedger, type BuildingTip, type TownBuildings,
   leagueInvites, leaguePartners, orderLeagueInvite, orderPath, paths, whyNotLeagueInvite,
   orderResearch, orderStopResearch,
+  cityDamage, orderRepair, orderRepairAll, orderUndoRepair, repairAllOutlook, setCityDamage, airCampaignsShipped, setAirCampaigns, airfieldTargetsShipped, setAirfieldTargets,
   garrisonsAt, myGarrison, orderGarrison, orderSally, orderStorm, orderTakeField, sallyOutlook, siegesInSight, marchOutlook, orderTake, stormChoice, guardOnly, gateLeft, type GateLeft, gateQuestion, orderGate, whyNotGate, whyNotOrder, whyNotOrderGarrison, verdictAt, verdictOf, asForecast, FAVOURED, type MarchOutlook, stormCandidates, stormOutlook, townSiege, whyNotGarrisonTown, whyNotLeaveTown, whyNotSallyOut, whyNotStormTown, type Outlook,
   orderBurn, orderScorchPolicy, orderWreck, prizesOf, prizesOnMap, whyNotWreckPrize,
   rivalStaff, rivalStaffs, type StaffView,
@@ -37,44 +42,66 @@ import {
   claimsOf, dialOf, historyStops, orderHistory,
   crossings, liftOf, orderCrossingPlan,
   ordersByCity, ordersIn, type CityOrders, type OrderLine,
-  agentReport, foreignBooks, orderAgentMission, orderFog, orderRecruitAgent, orderRetireAgent, orderSendAgent, lastAct, orderDomination, orderKeepPeace, secretService, standings, sight, whyNotRecruitAgent, whyNotSendAgent,
+  agentReport, foreignBooks, orderAgentMission, orderFog, orderRecruitAgent, orderArrest, orderTurn, orderRetireAgent, orderSendAgent, whyNotArrestAgent, whyNotTurnAgent, lastAct, orderDomination, orderKeepPeace, orderWinterPeace, whyNotOrderWinterPeace, winterCardDue, winterPeace, type WinterPeace, secretService, standings, sight, whyNotRecruitAgent, whyNotSendAgent,
+  orderBid, orderSellTo, orderLegion, orderRecall,
 } from '../turn';
+import { bargainOutputLoss, bargainRules, bargainsView, goodsOf, heldOf, replacedDeal, rowsOf as bargainRows, type BargainView } from '../bargains';
+import { LEGIONS, legionOffers, legionRules, legionsView, type LegionView } from '../legions';
 import { carried } from '../support';
-import { INTEL, armyKnown, cutSays, cutsKnown, fogOn, homeBase, intelRules, knowsBooks, type AgentView, type CutKnown, type Known, type SpyRoom } from '../intel';
+import { doublesOn } from '../secretwar';
+import { INTEL, THEFT, armyKnown, cutSays, cutsKnown, fogOn, homeBase, intelRules, knowsBooks, layNetwork, type AgentView, type CutKnown, type Known, type SpyRoom } from '../intel';
 import { armyOf } from '../joint';
+import { agreedWords, atItsPost } from '../pacific';
+import { stationed, stationShut } from '../far';
 import { DEPTH, deskDef, type DeskId } from '../depth';
 import { FREE as HIST_FREE, type DialView } from '../history';
 import type { ClaimView } from '../claims';
-import { setDepth, type CommandView } from '../desks';
-import { SIEGE, besiegers, garrisonOf, guardMen, salliers, siegeRules, stormForce, townHitText } from '../siege';
+import { deskRuns, setDepth, type CommandView } from '../desks';
+import { SIEGE, besiegers, driveOut, garrisonOf, guardMen, guardWorth, salliers, siegeRules, stormForce, townHitText } from '../siege';
 import { PRIZES, type PrizeKind, type ScorchPolicy } from '../prizes';
 import { GOV, type GovView, type PromiseTarget, type PromiseTerms } from '../government';
 import { MANPOWER, menWords } from '../manpower';
-import { CIVIC, civicSum, type CivicOffer, type PlotView } from '../buildings';
+import { CIVIC, civicSum, settleLeft, settledFor, settledTownsOn, type CivicOffer, type PlotView } from '../buildings';
+import { LIGHTS_TOP, cityDefences, lightsAt } from '../citydefences';
+import { damageOf } from '../citydamage';
+import type { RepairView } from '../repairs';
 import { dealsOf, endTrade, housesOf, signTrade, tradePath, tradeRules, type TradeOffer, type TradeRow } from '../trade';
 import { TECH, idleTeams, techView, type TechNode } from '../tech';
-import { GOOD_NAME, RES, fieldYield, keepsStores, resRules, seaLanes, standing as depotState, stores, type Book, type Lane, type ResLine } from '../resources';
+import { GOOD_NAME, RES, fieldCard, fieldOverseas, fieldYield, keepsStores, laneKey, laneNotCounted, resRules, seaLanes, standing as depotState, stores, type Book, type Lane, type ResLine } from '../resources';
 import { LEAGUE, leagueFounded, leagueMembers, ownPath, small as isSmall, type PathId, type PathOption } from '../league';
-import { ARSENAL, canStation, factoriesBuilt, aircraftTag, factoryTag, workLevel, worksOpening, yardLevel, type Hull, type Offer } from '../arsenal';
+import { ARSENAL, canLay, canStation, factoriesBuilt, aircraftTag, factoryTag, workLevel, worksOpening, yardLevel, type Hull, type Offer } from '../arsenal';
+import { PLANS, buildsOwn, planRules } from '../plans';
 import { GUARD_TOP, guardSays, guardTabs, type GuardTab } from '../guard';
-import { TRAITS, eliteCount, eliteIn, eliteOf, eliteRule, traitRule, traitsOf } from '../traits';
+import { TRAITS, eliteCount, eliteIn, eliteOf, eliteRule, traitRule, traitsOf, type Trait } from '../traits';
+import { unitsDecide } from '../units';
+import { columnsView } from '../columns';
+import { airKnown, airMetWords, routeSeenWords } from '../seasight';
+import { dumpsView } from '../logistics';
+import { nicknamesOn } from '../nicknames';
+import { UNITS_STAGE } from '../stage';
 import { barred, groundAttack, groundDefence, groundNotes, groundRules, groundSays, steep } from '../ground';
-import { ENGINEERING, blocked, bridgeDown, crossingsOf, noCrossing, riverNotes, riversOf, whyBlocked } from '../rivers';
+import { ENGINEERING, blocked, bridgeDown, crossingsOf, noCrossing, riverNotes, riversOf, whyBlocked, worksName } from '../rivers';
 import { jobLine, minesAt, type JobKind } from '../engineers';
 import { briefTicket, minesKnown } from '../facing';
 import { RAILWAYS, railCut, railLinks, railNote, railsAt } from '../rails';
-import { WORLD, beyondEurope, lakesOf, motherLine, patronOf, peaceFooting, warFooting, warWorkLeft, wouldStandWithAllies } from '../world';
-import { groupRow, type AirfieldRow, type GroupRow, type RaidKind, type RaidPlan, type RaidWay } from '../airwar';
+import { nearX, ringStretch, wrapSpan } from '../wrap';
+import { WORLD, beyondEurope, closedGround, lakesOf, motherLine, patronOf, peaceFooting, warFooting, warWorkLeft, wouldStandWithAllies } from '../world';
+import { groupRow, gunsTo, shippingWords, type AirfieldRow, type GroupRow, type RaidKind, type RaidPlan, type RaidWay } from '../airwar';
+import { strafedLine, type StrafeSection } from '../strafers';
 import { whyNotAboard, whyNotAshore, type FleetSeen, type WingCard } from '../carriers';
 import { DIFFICULTY, FAIR, levelIndex, levelOf, setLevel, type Level } from '../difficulty';
+import { ON_CAMPAIGN, landTicket, staffOnly } from '../../battle/land';
+import { fieldOpen, fightOnField } from '../../battle/ui/page';
 import {
   AIR, CARRIERS, MISSION, carrierRules, groupAt, moveTargets, airDeliveries, airFleetsOf, airIncomeLoss, airPlanFor, airPool, airRange, airTargets, airWar, cover, crowdedFields, crowdedRow, crowding, forecastAir, isOffensive,
-  km as airKm, overOcean, seaKm, skyOver, whyNotMoveAir, whyNotMission, type AirOrder,
+  brokeOff, skyWords, km as airKm, overOcean, seaKm, seenAgo, skyOver, standingGuns, smallOn, whyNotMoveAir, whyNotMission, type AirOrder,
 } from '../air';
+import { FIGHTERS, raidCardLines, setFighterTypes } from '../fighters';
 import {
-  FLEETS, NAVY, airborne as byAir, assaultStrength, atSea, baseTargets, canPass, closedLine, closedTo, fleetPower, fleetReach, fleetsOf, liftLeft, numberWord, oreRoute, seaAt, seaBorders, seaRisk, seaSide, seaWar, shipCount, shipList, surfaceShips, whyNotShip,
+  FLEETS, NAVY, adrift, airborne as byAir, assaultStrength, atSea, baseTargets, canPass, closedLine, closedTo, cutOff, cutOffLine, fleetPower, fleetReach, fleetsOf, harbourFor, liftLeft, numberWord, oreRoute, ownBoatsReach, faultyRaiders, torpedoWords, seaAt, seaBorders, seaRisk, seaSide, seaWar, shipCount, shipList, surfaceShips, whyNotShip, zoneOf,
   type CrossingAccount, type CrossingOutlook, type SeaHold,
 } from '../navy';
+import { LANE_NO_STAFF, LANE_UNCOUNTED, laneCarries } from '../navy';
 import { bombard, fleetDoing, squadronName, type FleetCard, type ShipCard } from '../fleets';
 import { phaseFor, theatrePhases } from '../ai';
 import { SIDE_NAME, shareWords } from '../domination';
@@ -90,13 +117,19 @@ import { COMMAND, SKILLS, corpsOf, fit, generalOf, popular, rankOf, serving, vac
 import { DIVISIONS, ordinal, type DivisionCard } from '../armies';
 import { TOWNS, townName, townSize, type Prize, type TownView } from '../towns';
 import type { Mood } from '../morale';
-import { STORIES, awardOf, awardTitle, cashWorth, citation, designation, diaryText, fallenOf, fameOf, grade, honourDef, honoursOf, isGuards, raisedXp, revivable, rivalryOf, stat, takeOver, training, unitOf, unseen, whyNotCash } from '../stories';
+import { STORIES, awardOf, drillTo, whyNoSchool, awardTitle, cashWorth, citation, designation, diaryText, fallenOf, fameOf, grade, honourDef, honoursOf, isGuards, raisedXp, revivable, rivalryOf, stat, takeOver, training, unitOf, unseen, whyNotCash } from '../stories';
 import { DIPLOMACY, RELATIONS, TRACK, TRACK_LABEL, TRACK_PHRASE, canCourt, courtable, envoysWord, freeCourt, friendsOf, momentum, pcIncome, receptive, standing, step, tradePartners, type Standing } from '../diplomacy';
-import { bloc, corpsNamed, forceWords, hasRoom, moveCost, newsName, litTracks, railReachFor, railSays, rideLines, roomForAll, setWar, trainReachFor, whyNoTrainFor, worksOf, worksShare, type NoTrain } from '../game';
-import { KIND, MEN_PER_DIV, type AirFleet, type AirMission, type AirReport, type AirSide, type Award, type BattleReport, type Cash, type Corps, type DiaryLine, type Fallen, type Storied, type UnitKind, type Field, type Fleet, type ShipClass, type Ships, type ShoreReport, type Game, type General, type Kind, type Mission, type Nation, type Posture, type Region, type SeaReport, type SeaSide, type Skill, type Stance } from '../types';
+import { bloc, corpsNamed, forceWords, hasRoom, moveCost, newsName, placeName, placeOwns, litTracks, railReachFor, railSays, rideLines, roomForAll, setWar, trainReachFor, whyNoRoom, whyNoTrainFor, worksOf, worksShare, type NoTrain } from '../game';
+import { roomSays } from '../islands';
+import { setTeams, TEAMS_RELEASE } from '../teams';
+import { KIND, MEN_PER_DIV, type AirFleet, type AirMission, type AirReport, type AirSide, type Award, type BattleReport, type Cash, type Corps, type DiaryLine, type Fallen, type Storied, type UnitKind, type Field, type Fleet, type ShipClass, type Ships, type ShoreReport, type Game, type General, type Kind, type Mission, type Nation, type Posture, type Region, type SeaReport, type SeaSide, type Skill, type Stance, type CrewOrder, type Hero } from '../types';
 import { tenthPct } from '../../core/math';
+import { BOMBERS, bomberCard, bomberMark, carriesNames, countWord, flownWord, headStart, tourOf } from '../bombers';
+import { VALOUR, awardTitleOf, heroesOf, heroesWaiting, sendWorth, whyNotSend } from '../valour';
 import { turnToDate } from '../../core/ticket';
 import { cardChanging, cardDrawn as lessonCard, guideCard, initFirstHour, lessonsAside, lessonsBegun, lessonsDrawn } from './firsthour';
+import { EVERYWHERE, Lines, Sheet, boxOf, boxOfLine, meetsAny, piece, pieceAt, within, type Area, type Piece } from './cull';
+import { seaAction, seaHead, seaIs, seaPlural, seaWhat, seaWhere, seaWhereList } from '../sea-words';
 
 let g: Game;
 /** The month after the last one the historical plans cover: February 1945, when the Bulge has been closed. */
@@ -135,7 +168,7 @@ const ui = {
   /** True once the player has asked to see every line of a Battle Ticket on a narrow screen, where it opens folded to the lines that matter most. */
   ticketAll: false,
   /** A battle won as forecast, told by a slip on its province (ruling 204): it lies there until the next press anywhere. */
-  result: null as null | { id: number; region: number },
+  result: null as null | { id: number; region: number; /** The battle the staff settled in place of the field (b464(4)). */ staff?: boolean },
   /** How each order that was fought this sitting was told: '' for the slip, else why its card opened. */
   resultLog: [] as { turn: number; id: number; why: string }[],
   /** True once the player has opened the tray's unit cards on a narrow screen, where the tray is folded to one row so that the map stays open to a finger. */
@@ -202,6 +235,8 @@ const ui = {
   gcDepth: DEPTH.start,
   /** The stop of the history dial the campaign being set up starts at: 1 (By the book) to 5 (Anything goes). */
   gcHist: HIST_FREE as number,
+  /** Whether the campaign being set up flies each nation's real fighters (the switch 'Fighter types'): off by default. */
+  gcFtr: false,
 };
 
 const $ = (s: string): HTMLElement => document.querySelector(s) as HTMLElement;
@@ -222,6 +257,20 @@ const natColor = (id: string): string => g.nations[id]?.color ?? WORLD.nations[i
 const theName = (id: string): string => { const nm = natName(id); return /^(United|Soviet|Netherlands|Dominican Republic)/.test(nm) ? `the ${nm}` : nm; };
 const upFirst = (s: string): string => (s ? s[0].toUpperCase() + s.slice(1) : s);
 /** "Germany", "Germany and Italy", "Germany, Italy, Hungary and 2 more". */
+
+/**
+ * (Release 2, the far chart: navy.ts goAdrift) The orders of a fleet of his that waits at sea with no harbour it can
+ * reach: a change of base, where a harbour is open to it now, and scuttling it (asked twice).
+ */
+let scuttleArmed = '';
+/** The first press of Scuttle, for this fleet in this game this month only: any other asks again. */
+const scuttleKey = (f: Fleet): string => `${g.seed}:${g.turn}:${f.id}`;
+function adriftButtons(f: Fleet, cls = ''): string {
+  const ports = fleetOptions(g, f.id)?.ports ?? [];
+  const c = cls ? ` class="${cls}${ui.rebase ? ' on' : ''}"` : (ui.rebase ? ' class="on"' : '');
+  return `${ports.length ? `<button${c} data-act="rebase" title="Pick a harbour open to it on the map: it makes for it.">Make for a harbour</button>` : ''}<button${cls ? ` class="${cls}"` : ''} data-act="fleetscuttle" title="Its ships go down at sea and are lost for good.">${scuttleArmed === scuttleKey(f) ? 'Scuttle: press again' : 'Scuttle'}</button>`;
+}
+
 function nameList(ids: string[], most = 3): string {
   const names = ids.slice(0, most).map(theName);
   if (ids.length > most) names.push(`${ids.length - most} more`);
@@ -261,7 +310,7 @@ function standingNote(r: Region): string {
   const wars = foes.length ? `At war with ${nameList(foes)}.` : 'Not at war with anyone.';
   let line: string;
   if (!me) line = `${N} is ${standPhrase(n)}. ${wars}`;
-  else if (kind === 'own') line = o === me ? 'Your own ground.' : 'Held by your troops.';
+  else if (kind === 'own') line = o === me ? 'Your own ground.' : stationed(g, r) ? 'Held by your troops by agreement.' : 'Held by your troops.';
   else if (kind === 'enemy') line = `${N} is at war with you.${foes.length ? ` Also at war with ${nameList(foes)}.` : ''}`;
   else if (kind === 'ally') line = n.atWar.some((x) => g.nations[me].atWar.includes(x)) ? `${N} is on your side and fighting the same enemy.` : `${N} is on your side. ${wars}`;
   else if (bloc(n)) line = foes.length ? `${N} is ${standPhrase(n)}, but not at war with you. ${wars}` : `${N} is ${standPhrase(n)}, but is not at war with anyone.`;
@@ -274,6 +323,8 @@ function standingNote(r: Region): string {
     else if (me) line += ' This is your own ground, in their hands.';
     else line += ` The ground is ${g.nations[o].adj}.`;
   }
+  // (Closed ground says so itself: the high plateau, rider b632 to ruling 234.)
+  line = closedGround(g, r) ?? line;
   return `<div class="rel ${kind}" style="--side:${n.color}"><b>${word}</b><span>${esc(line)}</span></div>`;
 }
 const date = (t: number): string => turnToDate(t).label;
@@ -327,11 +378,25 @@ function mix(a: string, b: string, t: number): string {
   return `rgb(${c[0]},${c[1]},${c[2]})`;
 }
 
+/** The outlines already written out: a province's never changes, and every redraw used to write each one afresh, several times. */
+const pathsMade = new WeakMap<object, string>();
 function pathOf(polys: [number, number][][][]): string {
-  let d = '';
+  let d = pathsMade.get(polys);
+  if (d !== undefined) return d;
+  d = '';
   for (const poly of polys) for (const ring of poly) d += 'M' + ring.map((p) => `${p[0]} ${p[1]}`).join('L') + 'Z';
+  pathsMade.set(polys, d);
   return d;
 }
+/** The box round an outline (a province's, kept as its outline is). */
+const boxesMade = new WeakMap<object, Area>();
+function areaOf(polys: [number, number][][][]): Area {
+  let b = boxesMade.get(polys);
+  if (!b) { b = boxOf(polys); boxesMade.set(polys, b); }
+  return b;
+}
+/** A province's outline as a piece of a layer: what is drawn on it reaches no further than a stroke beyond it. */
+const onOutline = (html: string, r: Region): Piece => piece(html, areaOf(r.polys), 4);
 
 // ---- Unit symbols (standard military map symbols, drawn in a w x h box) -------------------
 
@@ -347,6 +412,9 @@ function symbol(kind: Kind, w: number, h: number): string {
     case 'art': return `<circle class="symf" cx="${w / 2}" cy="${h / 2}" r="${h * 0.24}"/>`;
     // Engineers: a bridge span on its piers.
     case 'eng': return `<path class="sym" d="M${w * 0.22} ${h * 0.72}V${h * 0.32}H${w * 0.78}V${h * 0.72}M${w / 2} ${h * 0.32}V${h * 0.6}"/>`;
+    // Support teams (release 2): machine guns, a weapon's upward arrow on its tripod; mortars, a tube's arc over its plate.
+    case 'mg': return `<path class="sym" d="M${w / 2} ${h * 0.78}V${h * 0.22}M${w * 0.38} ${h * 0.4}L${w / 2} ${h * 0.22}L${w * 0.62} ${h * 0.4}M${w * 0.36} ${h * 0.78}H${w * 0.64}"/>`;
+    case 'mor': return `<path class="sym" d="M${w * 0.32} ${h * 0.75}Q${w / 2} ${h * 0.05} ${w * 0.68} ${h * 0.75}"/><circle class="symf" cx="${w / 2}" cy="${h * 0.75}" r="${h * 0.1}"/>`;
   }
 }
 
@@ -366,6 +434,8 @@ function badge(kind: Kind): string {
     case 'fort': s = `<path class="bsym" d="M2 ${h - 1.3}V1.7H3.6V2.9H5.4V1.7H7V${h - 1.3}Z"/>`; break;
     case 'art': s = `<circle class="bsymf" cx="${w / 2}" cy="${h / 2}" r="1.7"/>`; break;
     case 'eng': s = `<path class="bsym" d="M2 ${h - 1.4}V2H${w - 2}V${h - 1.4}M${w / 2} 2V${h - 2.2}"/>`; break;
+    case 'mg': s = `<path class="bsym" d="M${w / 2} ${h - 1.2}V1.2M${w / 2 - 1.6} 2.8L${w / 2} 1.2L${w / 2 + 1.6} 2.8"/>`; break;
+    case 'mor': s = `<path class="bsym" d="M2.2 ${h - 1.3}Q${w / 2} 0 ${w - 2.2} ${h - 1.3}"/>`; break;
   }
   return `<g class="badge" transform="translate(14.4 8.2)"><rect width="${w}" height="${h}" rx="1"/>${s}</g>`;
 }
@@ -455,7 +525,7 @@ function hullIcon(f: Fleet): string {
 }
 
 /** The fleets on the map: one marker for each navy in each sea, and a smaller one for ships lying in harbour. */
-function fleetMarks(): string {
+function fleetMarks(): Piece[] {
   // In the grand campaign the player sees his own side's fleets, and anybody else's only as far as they have been found.
   const fog = carrierRules(g) && !!g.human;
   const seen = new Map<number, FleetSeen>(fog ? fleetsInSight(g).map((s) => [s.id, s]) : []);
@@ -474,7 +544,7 @@ function fleetMarks(): string {
   const rows = new Map<string, number>();
   for (const key of groups.keys()) { const k = key.split(':').slice(0, 2).join(':'); rows.set(k, (rows.get(k) ?? 0) + 1); }
   const used = new Map<string, number>();
-  let out = '';
+  const out: Piece[] = [];
   for (const [key, fs] of groups) {
     const [where, idText, , tail] = key.split(':');
     const id = Number(idText), slot = `${where}:${id}`;
@@ -490,14 +560,16 @@ function fleetMarks(): string {
     const adj = g.nations[fs[0].nat].adj;
     const targets = fs.filter((f) => aim.has(f.id)).map((f) => f.id);
     const tipText = own ? `${fs.map((f) => `${f.name}: ${fleetDoing(g, f)}`).join(' · ')}. Click to pick ${fs.length > 1 ? 'one' : 'it'} up.`
-      : vague ? `${adj} ships reported ${where === 's' ? `in the ${g.seas[id].name}` : 'in harbour'}: ${fs.map((f) => (seen.get(f.id)?.size ?? 'ships').toLowerCase()).join(', and ')}. Not identified: search the sea with aircraft, or bring them to battle, to learn what they are.${targets.length ? ' Click to plan a strike on them.' : ''}`
+      : vague ? `${adj} ships reported ${where === 's' ? seaWhere(g.seas[id].name) : 'in harbour'}: ${fs.map((f) => (seen.get(f.id)?.size ?? 'ships').toLowerCase()).join(', and ')}. Not identified: search the sea with aircraft, or bring them to battle, to learn what they are.${targets.length ? ' Click to plan a strike on them.' : ''}`
       : fog ? `${fs.map((f) => `${f.name}: ${shipList(f.ships)}`).join(' · ')}.${targets.length ? ' Click to plan a strike.' : ''}` : '';
     // Carriers show their aircraft: a small aeroplane on the marker, where the fleet is one's own or identified.
     const decks = carrierRules(g) && !vague && fs.some((f) => f.ships.cv > 0);
     let x: number, y: number, small = false;
     if (where === 'p') { const r = g.regions[id]; x = r.x + 16 + i * 12; y = r.y + 12; small = true; }
     else { const z = g.seas[id]; x = z.x + (i - (rows.get(slot)! - 1) / 2) * 30; y = z.y + (where === 'h' ? 37 : 19); small = where === 'h'; }
-    out += `<g class="ctr flt${!vague && fs[0].stance === 'raid' ? ' raid' : ''}${small ? ' port' : ''}${vague ? ' vague' : ''}${targets.length ? ' aim' : ''}${tipText && where !== 'p' ? ' ftip' : ''}"${own ? ` data-fleets="${fs.map((f) => f.id).join(',')}"` : targets.length ? ` data-foe="${targets.join(',')}"` : ''} transform="translate(${x.toFixed(1)} ${y.toFixed(1)})${small ? ' scale(.68)' : ''}">${tipText ? `<title>${esc(tipText)}</title><circle class="fhit" r="15"/>` : ''}${picked ? '<circle class="fsel" r="17"/>' : ''}${targets.length ? '<circle class="faim" r="16"/>' : ''}<path class="hull" d="${shape}" fill="${g.nations[fs[0].nat].color}"/><g class="jack" transform="translate(-5 -12.4)">${flagUse(fs[0].nat, g.nations[fs[0].nat].color, 10, 6.4)}<rect width="10" height="6.4" fill="none"/></g><text x="0" y="11.5">${vague ? '?' : n}</text>${badge ? `<g class="fbadge"><circle cx="11" cy="-4.5" r="4.4"/><text x="11" y="-2.3">${badge}</text></g>` : ''}${decks ? `<g class="fbadge cvb"><circle cx="-11" cy="-4.5" r="4.4"/><path d="${PLANE}" transform="translate(-11 -4.5) scale(.36)"/></g>` : ''}</g>`;
+    // (The gate marks keep clear of every fleet: where each stands is kept, as its marker gives it.)
+    fleetSpots.push({ x: +x.toFixed(1), y: +y.toFixed(1) });
+    out.push(pieceAt(`<g class="ctr flt${!vague && fs[0].stance === 'raid' ? ' raid' : ''}${small ? ' port' : ''}${vague ? ' vague' : ''}${targets.length ? ' aim' : ''}${tipText && where !== 'p' ? ' ftip' : ''}"${own ? ` data-fleets="${fs.map((f) => f.id).join(',')}"` : targets.length ? ` data-foe="${targets.join(',')}"` : ''} transform="translate(${x.toFixed(1)} ${y.toFixed(1)})${small ? ' scale(.68)' : ''}">${tipText ? `<title>${esc(tipText)}</title><circle class="fhit" r="15"/>` : ''}${picked ? '<circle class="fsel" r="17"/>' : ''}${targets.length ? '<circle class="faim" r="16"/>' : ''}<path class="hull" d="${shape}" fill="${g.nations[fs[0].nat].color}"/><g class="jack" transform="translate(-5 -12.4)">${flagUse(fs[0].nat, g.nations[fs[0].nat].color, 10, 6.4)}<rect width="10" height="6.4" fill="none"/></g><text x="0" y="11.5">${vague ? '?' : n}</text>${badge ? `<g class="fbadge"><circle cx="11" cy="-4.5" r="4.4"/><text x="11" y="-2.3">${badge}</text></g>` : ''}${decks ? `<g class="fbadge cvb"><circle cx="-11" cy="-4.5" r="4.4"/><path d="${PLANE}" transform="translate(-11 -4.5) scale(.36)"/></g>` : ''}</g>`, x, y, 26));
   }
   return out;
 }
@@ -511,17 +583,17 @@ function planeIcon(f: AirFleet): string {
 }
 
 /** Air fleets at their bases, and a line from each one that is flying a mission to where it is flying it. */
-function airBaseMarks(): string {
-  let out = airWar(g) ? airfieldMarks() : '';
+function airBaseMarks(): Piece[] {
+  const out: Piece[] = airWar(g) ? airfieldMarks() : [];
   for (const f of g.airFleets) {
     if (!isOffensive(f.mission) || f.ftr + f.bmr <= 0) continue;
     // A wing aboard flies from where its fleet is, not from its home port.
     const b = f.ship !== undefined ? groupAt(g, f) : g.regions[f.base];
     const t = f.mission === 'strike' ? g.seas[f.target] : g.regions[f.target];
     if (!t) continue;
-    const ty = f.mission === 'strike' ? t.y + 9 : t.y;
+    const ty = f.mission === 'strike' ? t.y + 9 : t.y, tx = nearX(g, t.x, b.x);
     const c = g.nations[f.nat].color;
-    out += `<path class="airline under" d="M${b.x} ${b.y}L${t.x} ${ty}"/><path class="airline${f.mission === 'night' ? ' night' : ''}" d="M${b.x} ${b.y}L${t.x} ${ty}" stroke="${c}"/><circle class="airhit" cx="${t.x}" cy="${ty}" r="3.4" fill="${c}"/>`;
+    out.push(piece(`<path class="airline under" d="M${b.x} ${b.y}L${tx} ${ty}"/><path class="airline${f.mission === 'night' ? ' night' : ''}" d="M${b.x} ${b.y}L${tx} ${ty}" stroke="${c}"/><circle class="airhit" cx="${tx}" cy="${ty}" r="3.4" fill="${c}"/>`, { x0: Math.min(b.x, tx), y0: Math.min(b.y, ty), x1: Math.max(b.x, tx), y1: Math.max(b.y, ty) }, 6));
   }
   // Under the fog of war an airfield is seen but not what flies from it.
   const hidden = new Set(airWar(g) && g.human ? airfieldsSeen(g).filter((a) => a.groups < 0).map((a) => a.region) : []);
@@ -542,7 +614,9 @@ function airBaseMarks(): string {
     const picked = ui.tab === 'air' && fs.some((f) => f.id === ui.air);
     // In the air war the aircraft stand on their airfield's pad: smaller, with the count under the pad.
     const aw = airWar(g);
-    out += `<g class="ctr flt air${aw ? ' onpad' : ''}" transform="translate(${(r.x - 17 - i * (aw ? 16 : 13)).toFixed(1)} ${(r.y + 11).toFixed(1)}) scale(${aw ? '.5' : '.62'})">${picked ? `<circle class="fsel" r="${aw ? 22 : 17}"/>` : ''}<path class="hull" d="${PLANE}" fill="${g.nations[fs[0].nat].color}"/><g class="jack" transform="translate(${aw ? '9 -17' : '4.5 -12'})">${flagUse(fs[0].nat, g.nations[fs[0].nat].color, 10, 6.4)}<rect width="10" height="6.4" fill="none"/></g><text x="0" y="${aw ? 24 : 17.5}">${n}</text></g>`;
+    const ax = +(r.x - 17 - i * (aw ? 16 : 13)).toFixed(1), ay = +(r.y + 11).toFixed(1);
+    fleetSpots.push({ x: ax, y: ay });
+    out.push(pieceAt(`<g class="ctr flt air${aw ? ' onpad' : ''}" transform="translate(${(r.x - 17 - i * (aw ? 16 : 13)).toFixed(1)} ${(r.y + 11).toFixed(1)}) scale(${aw ? '.5' : '.62'})">${picked ? `<circle class="fsel" r="${aw ? 22 : 17}"/>` : ''}<path class="hull" d="${PLANE}" fill="${g.nations[fs[0].nat].color}"/><g class="jack" transform="translate(${aw ? '9 -17' : '4.5 -12'})">${flagUse(fs[0].nat, g.nations[fs[0].nat].color, 10, 6.4)}<rect width="10" height="6.4" fill="none"/></g><text x="0" y="${aw ? 24 : 17.5}">${n}</text></g>`, ax, ay, 22));
   }
   return out;
 }
@@ -567,16 +641,26 @@ const whyNotBaseFor = (f: AirFleet, r: Region): string | null => (f.ship !== und
 const movedLine = (name: string, deck: boolean, sea: boolean, to: string): string => (deck ? `${name} flies ashore to ${to}.` : sea ? `${name} is shipped across the ocean to the airfield at ${to}.` : `${name} moves to the airfield at ${to}.`);
 
 /** The reach of the picked air fleet, and where its next order could send it. */
+/**
+ * A group's reach drawn round its base: so many kilometres. Round a base of the old chart a circle of that many map
+ * units, as always. From a base of the far side the rules measure on the globe (wrap.ts, the design director's
+ * rulings of 04:47Z and 08:55Z, 22 November 2026), where the map draws a degree of longitude too short in the tropics
+ * and too long in the north: so the ring is the globe's, an ellipse by the base's latitude.
+ */
+function reachRing(cls: string, at: { id: number; x: number; y: number }, reachKm: number): string {
+  const r = reachKm / AIR.kmPerUnit, wide = ringStretch(g, at), x = at.x, y = at.y;
+  return wide === 1 ? `<circle class="mk ring ${cls}" cx="${x}" cy="${y}" r="${r.toFixed(1)}"/>` : `<ellipse class="mk ring ${cls}" cx="${x}" cy="${y}" rx="${(r * wide).toFixed(1)}" ry="${r.toFixed(1)}"/>`;
+}
+
 function airMarks(f: AirFleet): string {
   const b = g.regions[f.base];
   const R = airRange(f, g);
-  const u = AIR.kmPerUnit;
   let out = '';
   if (ui.airMode === 'base') for (const r of basesFor(f)) out += `<path class="mk rail" d="${pathOf(r.polys)}"/>`;
   else if (ui.airMode === 'strike') for (const z of airTargets(g, f, 'strike')) out += `<circle class="mk sea${f.mission === 'strike' && f.target === z ? ' at' : ''}" cx="${g.seas[z].x}" cy="${g.seas[z].y + 9}" r="29"/>`;
   else if (ui.airMode && ui.airMode !== 'scout' && ui.airMode !== 'search') for (const id of airTargets(g, f, ui.airMode)) out += `<path class="mk hit" d="${pathOf(g.regions[id].polys)}"/>`;
-  if (f.bmr > 0) out += `<circle class="mk ring bmr" cx="${b.x}" cy="${b.y}" r="${(R.bmr / u).toFixed(1)}"/>`;
-  if (f.ftr > 0) out += `<circle class="mk ring ftr" cx="${b.x}" cy="${b.y}" r="${(R.ftr / u).toFixed(1)}"/><circle class="mk ring full" cx="${b.x}" cy="${b.y}" r="${((R.ftr * AIR.range.fullAt) / u).toFixed(1)}"/>`;
+  if (f.bmr > 0) out += reachRing('bmr', b, R.bmr);
+  if (f.ftr > 0) out += reachRing('ftr', b, R.ftr) + reachRing('full', b, R.ftr * AIR.range.fullAt);
   return out;
 }
 
@@ -595,14 +679,14 @@ function mount(): void {
       <div class="mapwrap" id="mapwrap">
         <svg id="map" preserveAspectRatio="xMidYMid slice">
           <defs>${flagDefs()}<pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.6" height="5" fill="rgba(20,22,24,.3)"/></pattern></defs>
-          <g id="seas"></g><g id="lanes"></g><g id="land"></g><g id="regs"></g><g id="occ"></g><g id="riches"></g><g id="fog"></g><g id="fx"></g><g id="marks"></g><g id="rails"></g><g id="rivers"></g><g id="towns"></g><g id="labels"></g><g id="sieges"></g><g id="bridges"></g><g id="gates"></g><g id="fleets"></g><g id="units"></g><g id="obadges"></g><g id="orders"></g><g id="kept"></g><g id="route"></g><g id="guards"></g>
+          <g id="seas"></g><g id="lanes"></g><g id="land"></g><g id="regs"></g><g id="occ"></g><g id="riches"></g><g id="fog"></g><g id="fx"></g><g id="marks"></g><g id="rails"></g><g id="railsigns"></g><g id="columns"></g><g id="rivers"></g><g id="towns"></g><g id="labels"></g><g id="sieges"></g><g id="bridges"></g><g id="gates"></g><g id="fleets"></g><g id="units"></g><g id="obadges"></g><g id="orders"></g><g id="kept"></g><g id="route"></g><g id="guards"></g><g id="wrapw" class="wrapcopy" display="none"></g><g id="wrape" class="wrapcopy" display="none"></g>
         </svg>
         <svg id="mapfx" class="mapfx" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g id="fxmarks"></g><g id="fxcover"></g><g id="ghost"></g></svg>
         <div class="hint" id="hint"></div>
         <div class="passing" id="passing"></div>
         <div class="alerts" id="alerts"></div>
         <div class="tray" id="tray"></div>
-        <div class="legend"><span><i style="background:rgba(92,170,96,.5);border-color:#2f6b39"></i>Can march here</span><span><i style="background:rgba(207,90,65,.55);border-color:#a22d18"></i>Can attack</span><span id="legtrain" hidden><i style="background:rgba(78,126,190,.3);border-color:#2b4f7a"></i>By rail: the whole month</span><span id="legwar" hidden><i style="background:rgba(224,170,60,.5);border-color:#b07a12"></i>Neutral: marching in means war</span><span id="legleague" hidden><i style="background:rgba(42,157,143,.6);border-color:#1c6b61"></i>The League</span><span><i style="background:repeating-linear-gradient(45deg,#8a8a80 0 2px,#cfc9b8 2px 4px);border-color:#555"></i>Occupied</span><span id="legfree" hidden><svg width="14" height="14" viewBox="-7 -7 14 14" style="vertical-align:-3px;margin-right:4px"><circle r="5.2" fill="none" stroke="#e8c15a" stroke-width="1.6" stroke-dasharray="2.6 1.8"/></svg>Fallen capital: hold it at a month's end to free the country</span><span id="legdir" hidden><svg width="13" height="14" viewBox="-6.5 -5.4 13 11.6" style="vertical-align:-3px;margin-right:4px"><path d="M-5.6 -4.4H5.6V2.4L0 5.4-5.6 2.4Z" fill="#d8b25a" stroke="#15120f" stroke-width=".9"/></svg>The cabinet's directive, months left</span><span id="legvow" hidden><svg width="13" height="13" viewBox="-6.5 -6.5 13 13" style="vertical-align:-2px;margin-right:4px"><circle r="5.2" fill="#9cc0e6" stroke="#15120f" stroke-width=".9"/></svg>Your promise, months left</span><span id="legsiege" hidden><svg width="15" height="15" viewBox="-12 -12 24 24" style="vertical-align:-3px;margin-right:4px"><circle r="8.6" fill="none" stroke="#e2664d" stroke-width="3" stroke-dasharray="4.4 2.8"/><circle r="3" fill="#efe6cf"/></svg>Town under siege</span><span id="legprize" hidden><svg width="11" height="14" viewBox="-5 -6.6 10 12.2" style="vertical-align:-2px;margin-right:4px"><path d="M0 5C-3 5-4.6 3-4.2 .6-3.9-1.2-2.5-2-2.2-4-1-3.2-.6-2.3-.4-1.2.6-2.6.7-4.4-.2-6 2.6-4.8 4.6-2.2 4.4 .9 4.2 3.3 2.6 5 0 5Z" fill="#e8622c" stroke="#15120f" stroke-width=".9"/></svg>Wrecked: out of use</span><span id="legfog" hidden><i style="background:rgba(16,20,26,.62);border-color:#2a2f36"></i>Unseen ground: send an agent</span><span id="legsteep" hidden><svg width="15" height="10" viewBox="-6 -4.6 12 8" style="vertical-align:-1px;margin-right:4px"><path d="${PEAKS}" fill="none" stroke="#cfc9b8" stroke-width="1.1" stroke-linejoin="round"/></svg>Too steep for tanks</span><span id="legbridge" hidden><svg width="16" height="10" viewBox="-5.5 -3.4 11 6.8" style="vertical-align:-1px;margin-right:4px"><path d="M-3.6 -1.2H-1.1M1.1 -1.2H3.6M-3.6 1.2H-1.1M1.1 1.2H3.6M-1.5 -2.3L1.5 2.3M1.5 -2.3L-1.5 2.3" fill="none" stroke="#e2664d" stroke-width="1" stroke-linecap="round"/></svg>Bridges down</span><span id="legtrade" hidden><svg width="18" height="8" viewBox="0 0 18 8" style="vertical-align:0;margin-right:4px"><path d="M1 4H17" stroke="#15120f" stroke-width="3.2" stroke-linecap="round"/><path d="M1 4H17" stroke="#e8c15a" stroke-width="1.6" stroke-dasharray="4 2.4" stroke-linecap="round"/></svg>Your trade routes</span><span id="legrail" hidden><svg width="18" height="8" viewBox="0 0 18 8" style="vertical-align:0;margin-right:4px"><path d="M1 4H17" stroke="#15120f" stroke-width="3" stroke-linecap="round"/><path d="M1 4H17" stroke="#f1e9d4" stroke-width="1.5" stroke-dasharray="2.4 2.4"/></svg>Railway</span><span id="legrailcut" hidden><svg width="18" height="8" viewBox="0 0 18 8" style="vertical-align:0;margin-right:4px"><path d="M1 4H17" stroke="#e2664d" stroke-width="1.8" stroke-dasharray="1.4 2.6" stroke-linecap="round"/></svg>Line cut</span><span><svg width="44" height="13" viewBox="-8 -9.4 49 14" style="vertical-align:-2px;margin-right:4px">${townGlyph('capital', 4)}<g transform="translate(15 0)">${townGlyph('city', 2)}</g><g transform="translate(28 0)">${townGlyph('town', 0)}</g><g transform="translate(37 0)">${townGlyph('village', 0)}</g></svg>Capital, city, town, village: the more gold, the richer</span><span><svg width="22" height="10" viewBox="-13 -5.5 26 10.5" style="vertical-align:-1px;margin-right:4px"><path d="${HULL}" fill="#8f98a0" stroke="#15181b" stroke-width=".8"/></svg>Fleet at sea</span><span><svg width="13" height="12" viewBox="-10.5 -9.5 21 19.5" style="vertical-align:-2px;margin-right:4px"><path d="${PLANE}" fill="#8f98a0" stroke="#15181b" stroke-width=".8"/></svg><span id="legair">Air fleet</span></span><span id="legfield" hidden><svg width="19" height="14" viewBox="-9.5 -7 19 14" style="vertical-align:-3px;margin-right:4px"><rect x="-8.5" y="-6" width="17" height="12" rx="2" fill="#66733f" stroke="#e9dfc4" stroke-width=".9"/><path d="M-6.3 2.4H6.3M0 -4.3L-4.6 4M0 -4.3L4.6 4" fill="none" stroke="#f1e9d4" stroke-width="1.3" stroke-linecap="round"/></svg>Airfield: click to open</span></div>
+        <div class="legend"><span><i style="background:rgba(92,170,96,.5);border-color:#2f6b39"></i>Can march here</span><span><i style="background:rgba(207,90,65,.55);border-color:#a22d18"></i>Can attack</span><span id="legtrain" hidden><i style="background:rgba(78,126,190,.3);border-color:#2b4f7a"></i>By rail: the whole month</span><span id="legwar" hidden><i style="background:rgba(224,170,60,.5);border-color:#b07a12"></i>Neutral: marching in means war</span><span id="legleague" hidden><i style="background:rgba(42,157,143,.6);border-color:#1c6b61"></i>The League</span><span><i style="background:repeating-linear-gradient(45deg,#8a8a80 0 2px,#cfc9b8 2px 4px);border-color:#555"></i>Occupied</span><span id="legfree" hidden><svg width="14" height="14" viewBox="-7 -7 14 14" style="vertical-align:-3px;margin-right:4px"><circle r="5.2" fill="none" stroke="#e8c15a" stroke-width="1.6" stroke-dasharray="2.6 1.8"/></svg>Fallen capital: hold it at a month's end to free the country</span><span id="legdir" hidden><svg width="13" height="14" viewBox="-6.5 -5.4 13 11.6" style="vertical-align:-3px;margin-right:4px"><path d="M-5.6 -4.4H5.6V2.4L0 5.4-5.6 2.4Z" fill="#d8b25a" stroke="#15120f" stroke-width=".9"/></svg>The cabinet's directive, months left</span><span id="legvow" hidden><svg width="13" height="13" viewBox="-6.5 -6.5 13 13" style="vertical-align:-2px;margin-right:4px"><circle r="5.2" fill="#9cc0e6" stroke="#15120f" stroke-width=".9"/></svg>Your promise, months left</span><span id="legsiege" hidden><svg width="15" height="15" viewBox="-12 -12 24 24" style="vertical-align:-3px;margin-right:4px"><circle r="8.6" fill="none" stroke="#e2664d" stroke-width="3" stroke-dasharray="4.4 2.8"/><circle r="3" fill="#efe6cf"/></svg>Town under siege</span><span id="legprize" hidden><svg width="11" height="14" viewBox="-5 -6.6 10 12.2" style="vertical-align:-2px;margin-right:4px"><path d="M0 5C-3 5-4.6 3-4.2 .6-3.9-1.2-2.5-2-2.2-4-1-3.2-.6-2.3-.4-1.2.6-2.6.7-4.4-.2-6 2.6-4.8 4.6-2.2 4.4 .9 4.2 3.3 2.6 5 0 5Z" fill="#e8622c" stroke="#15120f" stroke-width=".9"/></svg>Wrecked: out of use</span><span id="legfog" hidden><i style="background:rgba(16,20,26,.62);border-color:#2a2f36"></i>Unseen ground: send an agent</span><span id="legsteep" hidden><svg width="15" height="10" viewBox="-6 -4.6 12 8" style="vertical-align:-1px;margin-right:4px"><path d="${PEAKS}" fill="none" stroke="#cfc9b8" stroke-width="1.1" stroke-linejoin="round"/></svg>Too steep for tanks</span><span id="legbridge" hidden><svg width="16" height="10" viewBox="-5.5 -3.4 11 6.8" style="vertical-align:-1px;margin-right:4px"><path d="M-3.6 -1.2H-1.1M1.1 -1.2H3.6M-3.6 1.2H-1.1M1.1 1.2H3.6M-1.5 -2.3L1.5 2.3M1.5 -2.3L-1.5 2.3" fill="none" stroke="#e2664d" stroke-width="1" stroke-linecap="round"/></svg>Bridges down</span><span id="legtrade" hidden><svg width="18" height="8" viewBox="0 0 18 8" style="vertical-align:0;margin-right:4px"><path d="M1 4H17" stroke="#15120f" stroke-width="3.2" stroke-linecap="round"/><path d="M1 4H17" stroke="#e8c15a" stroke-width="1.6" stroke-dasharray="4 2.4" stroke-linecap="round"/></svg>Your trade routes</span><span id="legrail" hidden><svg width="18" height="8" viewBox="0 0 18 8" style="vertical-align:0;margin-right:4px"><path d="M1 4H17" stroke="#15120f" stroke-width="3" stroke-linecap="round"/><path d="M1 4H17" stroke="#f1e9d4" stroke-width="1.5" stroke-dasharray="2.4 2.4"/></svg>Railway</span><span id="legrailcut" hidden><svg width="18" height="8" viewBox="0 0 18 8" style="vertical-align:0;margin-right:4px"><path d="M1 4H17" stroke="#e2664d" stroke-width="1.8" stroke-dasharray="1.4 2.6" stroke-linecap="round"/></svg>Line cut</span><span id="legcols" hidden><svg width="22" height="10" viewBox="0 0 22 10" style="vertical-align:-1px;margin-right:4px"><path d="M1 5H21" stroke="#3b2c18" stroke-width="3" stroke-linecap="round"/><path d="M1 5H21" stroke="#d9b56c" stroke-width="1.4" stroke-dasharray="3 2"/><rect x="8" y="2.6" width="6" height="4.8" rx=".8" fill="#6d5a3a" stroke="#15120f" stroke-width=".7"/></svg>Supply columns: lorries from the railhead to the front; a fire where they were caught</span><span><svg width="44" height="13" viewBox="-8 -9.4 49 14" style="vertical-align:-2px;margin-right:4px">${townGlyph('capital', 4)}<g transform="translate(15 0)">${townGlyph('city', 2)}</g><g transform="translate(28 0)">${townGlyph('town', 0)}</g><g transform="translate(37 0)">${townGlyph('village', 0)}</g></svg>Capital, city, town, village: the more gold, the richer</span><span><svg width="22" height="10" viewBox="-13 -5.5 26 10.5" style="vertical-align:-1px;margin-right:4px"><path d="${HULL}" fill="#8f98a0" stroke="#15181b" stroke-width=".8"/></svg>Fleet at sea</span><span><svg width="13" height="12" viewBox="-10.5 -9.5 21 19.5" style="vertical-align:-2px;margin-right:4px"><path d="${PLANE}" fill="#8f98a0" stroke="#15181b" stroke-width=".8"/></svg><span id="legair">Air fleet</span></span><span id="legfield" hidden><svg width="19" height="14" viewBox="-9.5 -7 19 14" style="vertical-align:-3px;margin-right:4px"><rect x="-8.5" y="-6" width="17" height="12" rx="2" fill="#66733f" stroke="#e9dfc4" stroke-width=".9"/><path d="M-6.3 2.4H6.3M0 -4.3L-4.6 4M0 -4.3L4.6 4" fill="none" stroke="#f1e9d4" stroke-width="1.3" stroke-linecap="round"/></svg>Airfield: click to open</span></div>
         <div class="zoom"><button class="btn" id="lensbtn" data-act="lens" aria-label="Show what every province is worth" title="Show what every province is worth: the richer the ground, the more gold on it."><svg width="18" height="18" viewBox="-9 -9 18 18"><circle r="6.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M0 -3.9V3.9M-2.3 -1.6Q-2.3 -3 0 -3T2.3 -1.6 0 0 -2.3 1.6 0 3 2.3 1.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></button><button class="btn" data-act="zin" aria-label="Zoom in">+</button><button class="btn" data-act="zout" aria-label="Zoom out">−</button></div>
         <div class="tip" id="tip"></div>
         <div class="rslip" id="rslip" role="status" hidden></div>
@@ -623,8 +707,10 @@ function mount(): void {
   document.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', forgetKeys);
   // A result's slip lies on the map until the next press anywhere (ruling 204). The press still does its own work.
+  // The staff's slip after a reload is not put down by a press on a card that came up over it (the month's first card):
+  // it waits on the map until the card is down (b464(4)).
   document.addEventListener('pointerdown', (e) => {
-    if (ui.result && !(e.target as Element | null)?.closest?.('#rslip')) { ui.result = null; drawResult(); }
+    if (ui.result && !(ui.result.staff && ui.modal) && !(e.target as Element | null)?.closest?.('#rslip')) { ui.result = null; drawResult(); }
   }, true);
   // A press on a button that is off is answered on the paper line with the sentence its hover carries (ruling 204: no silent press).
   document.addEventListener('pointerup', (e) => {
@@ -639,23 +725,104 @@ function mount(): void {
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { const w = $('#map').clientWidth; if (w && w !== mapPixels) { mapPixels = w; sizeGates(); } }).observe($('#map'));
   window.addEventListener('resize', drawTechLines);
   window.addEventListener('resize', fitMonth);
+  const sheet = (id: string, fresh?: (p: Piece, nodes: ChildNode[]) => void): Sheet => new Sheet($(`#${id}`), fresh);
+  layer = {
+    seas: sheet('seas'), land: new Lines($('#land')),
+    // A province put in the page takes its colour from the last redraw (refresh sets the colours of those already there).
+    regs: sheet('regs', (_p, nodes) => { const el = nodes[0] as Element | undefined; const fill = el ? regFill[Number(el.getAttribute('data-id'))] : undefined; if (el && fill) el.setAttribute('fill', fill); }),
+    occ: sheet('occ'), riches: sheet('riches'), fog: sheet('fog'), marks: sheet('marks'),
+    railLines: new Lines($('#rails')), railSigns: sheet('railsigns'),
+    rivers: sheet('rivers'), towns: sheet('towns'), labels: sheet('labels'), bridges: sheet('bridges'), fleets: sheet('fleets'), units: sheet('units'),
+  };
+}
+
+// ---- Drawing only what the view shows (cull.ts) ------------------------------------------------------------------
+
+/**
+ * The map's heavy layers. Each holds in the page only its pieces in the window round the view; the light ones (the
+ * sea lanes, the flashes and rings, the sieges, the gates and their guards, the city badges, the stamps and the roads)
+ * are drawn whole, as they always were.
+ */
+let layer: {
+  seas: Sheet; land: Lines; regs: Sheet; occ: Sheet; riches: Sheet; fog: Sheet; marks: Sheet; railLines: Lines; railSigns: Sheet;
+  rivers: Sheet; towns: Sheet; labels: Sheet; bridges: Sheet; fleets: Sheet; units: Sheet;
+} | null = null;
+/** Each province's colour as last drawn, by its id: given to its outline when that comes into the page. */
+let regFill: string[] = [];
+/** Where each army's flag stands, as the armies were last drawn (all of them, in the window or not): the flags' boxes are read from it. */
+let flagSpots: { x: number; y: number }[] = [];
+/** Where each fleet and air group stands on the map, as last drawn: the gate marks keep clear of them. */
+let fleetSpots: { x: number; y: number }[] = [];
+/**
+ * How far the window round the view reaches beyond it on every side, as a share of the view's width and height, and
+ * how far beyond the view a piece already drawn is kept. A pan inside the window costs nothing but the move; one that
+ * leaves it puts in the strip it comes to and lets go of what lies beyond the wider box behind.
+ */
+const CULL_IN = 0.3, CULL_OUT = 0.65;
+/** The window the layers hold, the wider box they keep what they hold within, and the width of the view they were made for. */
+let cullWin: Area[] = [EVERYWHERE], cullKeep: Area[] = [EVERYWHERE], cullW = Infinity;
+/** Everything, for the pieces of a layer drawn wherever the view is. */
+const whole = (html: string): Piece => piece(html, EVERYWHERE);
+
+/**
+ * The stretches of the map the screen can show: the view as last put on the map, grown by so much of itself on every
+ * side, and, where that reaches past the seam of a map that goes round the world, the stretch of the map that the copy
+ * beyond the seam shows there. Everything while the map has no view yet.
+ */
+function viewAreas(grow: number): Area[] {
+  const vb = ($('#map') as unknown as SVGSVGElement).viewBox?.baseVal;
+  if (!vb || !(vb.width > 0) || !(vb.height > 0)) return [EVERYWHERE];
+  const gx = vb.width * grow, gy = vb.height * grow;
+  const box: Area = { x0: vb.x - gx, y0: vb.y - gy, x1: vb.x + vb.width + gx, y1: vb.y + vb.height + gy };
+  const out = [box];
+  const round = wrapSpan(g);
+  if (round > 0) {
+    // The copy a world's width east of the map shows the map's west end there, and the one west of it its east end.
+    if (box.x1 > g.x0 + round) out.push({ x0: box.x0 - round, y0: box.y0, x1: box.x1 - round, y1: box.y1 });
+    if (box.x0 < g.x0) out.push({ x0: box.x0 + round, y0: box.y0, x1: box.x1 + round, y1: box.y1 });
+  }
+  return out;
+}
+
+/**
+ * Keeps the layers' window round the view: where the screen now shows something outside it, or the view has been
+ * brought so much nearer that the window holds far more than it needs, the window is made again round the view and
+ * every layer takes in and lets go of its pieces to match.
+ */
+function keepWindow(): void {
+  const need = viewAreas(0);
+  const w = need[0].x1 - need[0].x0;
+  if (need.every((n) => cullWin.some((win) => within(n, win))) && !(w * 2.5 < cullW)) return;
+  cullWin = viewAreas(CULL_IN); cullKeep = viewAreas(CULL_OUT); cullW = w;
+  if (!layer) return;
+  for (const s of [layer.seas, layer.land, layer.regs, layer.occ, layer.riches, layer.fog, layer.marks, layer.railLines, layer.railSigns, layer.rivers, layer.towns, layer.labels, layer.bridges, layer.fleets, layer.units]) s.recull(cullWin, cullKeep);
+  // A cut's lamp put in the page now is sized for the height the railways were drawn at: it takes the height of the map now.
+  sizeLamps();
 }
 
 function drawStatic(): void {
-  $('#seas').innerHTML = seaBorders(g).map((b) => `<path class="seaborder" d="M${b.map((p) => `${p[0]} ${p[1]}`).join('L')}"/>`).join('')
+  if (!layer) return;
+  keepWindow();
+  // (Each piece of a layer carries the box it draws in: a name's is wide enough for its letters, spaced as the map spaces them.)
+  layer.seas.set([
+    ...seaBorders(g).map((b) => piece(`<path class="seaborder" d="M${b.map((p) => `${p[0]} ${p[1]}`).join('L')}"/>`, boxOfLine(b), 2)),
     // The great lakes of the wider world are named where they lie: none is a sea a ship of the war sails.
-    + lakesOf(g).map((l) => `<text class="sealbl narrow lake" x="${l.x}" y="${l.y}">${esc(l.name.replace(/^Lake /, ''))}</text>`).join('')
-    + g.seas.map((z) => {
+    ...lakesOf(g).map((l) => { const name = l.name.replace(/^Lake /, ''); return pieceAt(`<text class="sealbl narrow lake" x="${l.x}" y="${l.y}">${esc(name)}</text>`, l.x, l.y - 3, name.length * 4.5 + 10, 14); }),
+    ...g.seas.map((z) => {
       // Long names, and names in tight water, go on two lines.
       const cut = z.narrow || z.name.length > 12 ? z.name.lastIndexOf(' ') : -1;
       const lines = cut > 0 ? [z.name.slice(0, cut), z.name.slice(cut + 1)] : [z.name];
       const step = z.narrow ? 9 : 11;
-      return `<text class="sealbl${z.narrow ? ' narrow' : ''}" y="${z.y - (lines.length - 1) * step / 2}">${lines.map((t, i) => `<tspan x="${z.x}" dy="${i ? step : 0}">${esc(t)}</tspan>`).join('')}</text>`;
-    }).join('');
-  $('#land').innerHTML = `<path class="land" d="${pathOf(g.land)}"/>`;
-  $('#regs').innerHTML = g.regions.map((r) => `<path class="reg" data-id="${r.id}" d="${pathOf(r.polys)}"/>`).join('');
+      return pieceAt(`<text class="sealbl${z.narrow ? ' narrow' : ''}" y="${z.y - (lines.length - 1) * step / 2}">${lines.map((t, i) => `<tspan x="${z.x}" dy="${i ? step : 0}">${esc(t)}</tspan>`).join('')}</text>`,
+        z.x, z.y - 3, Math.max(...lines.map((t) => t.length)) * 6 + 14, 30);
+    }),
+  ], cullWin);
+  // The land is one outline: each piece of it is drawn while it lies in the window, in one path as before.
+  layer.land.set([{ head: '<path class="land" d="', tail: '"/>', bits: g.land.map((poly) => piece(poly.map((ring) => 'M' + ring.map((p) => `${p[0]} ${p[1]}`).join('L') + 'Z').join(''), boxOf([poly]), 2)) }], cullWin);
+  regFill = [];
+  layer.regs.set(g.regions.map((r) => onOutline(`<path class="reg" data-id="${r.id}" d="${pathOf(r.polys)}"/>`, r)), cullWin);
   // The great rivers, each a smooth line with its name set along its middle reach.
-  $('#rivers').innerHTML = riversOf(g).map((rv) => {
+  layer.rivers.set(riversOf(g).map((rv) => {
     const p = rv.pts;
     let d = `M${p[0][0]} ${p[0][1]}`;
     for (let i = 0; i < p.length - 1; i++) {
@@ -668,8 +835,10 @@ function drawStatic(): void {
     let ang = (Math.atan2(p[k + 1][1] - p[k][1], p[k + 1][0] - p[k][0]) * 180) / Math.PI;
     if (ang > 90) ang -= 180; else if (ang < -90) ang += 180;
     const mx = (p[k][0] + p[k + 1][0]) / 2, my = (p[k][1] + p[k + 1][1]) / 2;
-    return `<path class="rivercase" d="${d}"/><path class="river" d="${d}"/>${best > 26 ? `<text class="rivlbl" transform="translate(${mx.toFixed(1)} ${my.toFixed(1)}) rotate(${ang.toFixed(0)})" y="-2.2">${esc(rv.name)}</text>` : ''}`;
-  }).join('');
+    // (The curve strays from its points by at most a third of its longest reach, and the name runs along a reach, half its length each way.)
+    return piece(`<path class="rivercase" d="${d}"/><path class="river" d="${d}"/>${best > 26 ? `<text class="rivlbl" transform="translate(${mx.toFixed(1)} ${my.toFixed(1)}) rotate(${ang.toFixed(0)})" y="-2.2">${esc(rv.name)}</text>` : ''}`,
+      boxOfLine(p), 8 + best / 3 + (best > 26 ? rv.name.length * 2.5 : 0));
+  }), cullWin);
 }
 
 /** Whether a point of the map lies inside a province. */
@@ -688,9 +857,11 @@ let litProvinces = new Set<number>();
  * The railways (the grand campaign). Each line runs from one province's centre to the next by the point where it
  * crosses the border, so each province owns its half: a province whose line is cut has its halves in broken red.
  */
-function railMarks(): string {
-  if (!groundRules(g)) return '';
-  let ok = '', cut = '', old = '', signs = '', lit = '';
+function railMarks(): { ok: Piece[]; cut: Piece[]; old: Piece[]; lit: Piece[]; signs: Piece[] } | null {
+  if (!groundRules(g)) return null;
+  // Each half of a line is a piece of its path, with its own move, so a path holds only the halves in the window.
+  const ok: Piece[] = [], cut: Piece[] = [], old: Piece[] = [], signs: Piece[] = [], lit: Piece[] = [];
+  const half = (x0: number, y0: number, x1: number, y1: number): Piece => piece(`M${x0} ${y0}L${x1} ${y1}`, { x0: Math.min(x0, x1), y0: Math.min(y0, y1), x1: Math.max(x0, x1), y1: Math.max(y0, y1) }, 3);
   // The cut's lamp (the art director's railway brief, section 7): one a cut province, on its longest stretch of track.
   // It stands inside its province by its own width and clear of the town's mark, where any place on its track allows.
   const lamp = new Map<number, { x: number; y: number; d: number; clear: boolean }>();
@@ -721,16 +892,16 @@ function railMarks(): string {
   litProvinces = new Set<number>(tracks.flat());
   for (const l of railLinks(g)) {
     const a = g.regions[l.a], b = g.regions[l.b];
-    const ha = `M${a.x} ${a.y}L${l.x} ${l.y}`, hb = `M${l.x} ${l.y}L${b.x} ${b.y}`;
-    if (glow.has(Math.min(l.a, l.b) * g.regions.length + Math.max(l.a, l.b))) lit += `M${a.x} ${a.y}L${l.x} ${l.y}L${b.x} ${b.y}`;
+    const ha = half(a.x, a.y, l.x, l.y), hb = half(l.x, l.y, b.x, b.y);
+    if (glow.has(Math.min(l.a, l.b) * g.regions.length + Math.max(l.a, l.b))) lit.push(piece(`M${a.x} ${a.y}L${l.x} ${l.y}L${b.x} ${b.y}`, { x0: Math.min(a.x, l.x, b.x), y0: Math.min(a.y, l.y, b.y), x1: Math.max(a.x, l.x, b.x), y1: Math.max(a.y, l.y, b.y) }, 3));
     // A cut shows where the player knows of it: seen now, or as he last knew it, drawn fainter (rulings 113 and 114).
     const ka = cutsSeen.get(l.a), kb = cutsSeen.get(l.b);
-    if (!ka) ok += ha; else if (ka.how === 'now') cut += ha; else old += ha;
-    if (!kb) ok += hb; else if (kb.how === 'now') cut += hb; else old += hb;
+    if (!ka) ok.push(ha); else if (ka.how === 'now') cut.push(ha); else old.push(ha);
+    if (!kb) ok.push(hb); else if (kb.how === 'now') cut.push(hb); else old.push(hb);
     if (ka) stretch(l.a, a, l.x, l.y);
     if (kb) stretch(l.b, b, l.x, l.y);
     // Where a working line meets a cut one it ends in a red buffer bar across the track, at the border (section 6).
-    if (!ka !== !kb && !(works.has(l.a) && works.has(l.b))) signs += `<rect class="railstop${(ka ?? kb)!.how === 'now' ? '' : ' old'}" x="-0.65" y="-2.1" width="1.3" height="4.2" transform="translate(${l.x} ${l.y}) rotate(${((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI).toFixed(0)})"/>`;
+    if (!ka !== !kb && !(works.has(l.a) && works.has(l.b))) signs.push(pieceAt(`<rect class="railstop${(ka ?? kb)!.how === 'now' ? '' : ' old'}" x="-0.65" y="-2.1" width="1.3" height="4.2" transform="translate(${l.x} ${l.y}) rotate(${((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI).toFixed(0)})"/>`, l.x, l.y, 4));
   }
   // (Seen: a red disc with a broken rail in cream. Known from a report or as last seen: the same, hollow, in a dashed
   // ring on a dark see-through disc, so that it reads on every country's ground as a lamp gone out.)
@@ -738,22 +909,37 @@ function railMarks(): string {
   const s = (R / 3.4).toFixed(3);
   for (const [id, p] of lamp) {
     const now = cutsSeen.get(id)!.how === 'now';
-    signs += `<g class="raillamp${now ? '' : ' old'}" data-x="${p.x.toFixed(1)}" data-y="${p.y.toFixed(1)}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${s})">${now && works.has(id) ? '<circle class="ring" r="4.1"/>' : ''}${now ? '' : '<circle class="back" r="3.85"/>'}<circle r="3"/><path d="M-1.9 -0.35H-0.25M0.3 -0.15L1.9 0.95"/></g>`;
+    // (A lamp keeps its size on the screen as the map is brought nearer or sent farther: its box is its size from far up.)
+    signs.push(pieceAt(`<g class="raillamp${now ? '' : ' old'}" data-x="${p.x.toFixed(1)}" data-y="${p.y.toFixed(1)}" transform="translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${s})">${now && works.has(id) ? '<circle class="ring" r="4.1"/>' : ''}${now ? '' : '<circle class="back" r="3.85"/>'}<circle r="3"/><path d="M-1.9 -0.35H-0.25M0.3 -0.15L1.9 0.95"/></g>`, p.x, p.y, 1.3 * lampUnits(widest() / Math.max(1, mapPixels || 1)) + 2));
   }
-  return `<path class="railbed" d="${ok}"/><path class="railtie" d="${ok}"/>${cut ? `<path class="railcutbed" d="${cut}"/><path class="railcut" d="${cut}"/>` : ''}${old ? `<path class="railcutbed" d="${old}"/><path class="railcut old" d="${old}"/>` : ''}${lit ? `<path class="raillitbed" d="${lit}"/><path class="raillit" d="${lit}"/>` : ''}${signs}`;
+  return { ok, cut, old, lit, signs };
+}
+/** The railways in their layer: the lines as paths of their halves in the window, then the stop bars and lamps. */
+function drawRails(): void {
+  if (!layer) return;
+  const m = railMarks();
+  const line = (cls: string, bits: Piece[]) => ({ head: `<path class="${cls}" d="`, tail: '"/>', bits });
+  layer.railLines.set(!m ? [] : [
+    line('railbed', m.ok), line('railtie', m.ok),
+    ...(m.cut.length ? [line('railcutbed', m.cut), line('railcut', m.cut)] : []),
+    ...(m.old.length ? [line('railcutbed', m.old), line('railcut old', m.old)] : []),
+    ...(m.lit.length ? [line('raillitbed', m.lit), line('raillit', m.lit)] : []),
+  ], cullWin);
+  layer.railSigns.set(m ? m.signs : [], cullWin);
 }
 
 /** The bridges over the rivers: a span where they stand, a broken one in red where they are down (the grand campaign). */
-function bridgeMarks(): string {
-  if (!groundRules(g)) return '';
-  return crossingsOf(g).map((x) => {
+function bridgeMarks(): Piece[] {
+  if (!groundRules(g)) return [];
+  const crossings = crossingsOf(g);
+  return crossings.map((x) => {
     const a = g.regions[x.a], b = g.regions[x.b];
     const ang = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
     const down = bridgeDown(g, x);
     return `<g class="bridge${down ? ' down' : ''}" transform="translate(${x.x} ${x.y}) rotate(${ang.toFixed(0)})">${down
       ? '<path class="deck" d="M-3.6 -1.2H-1.1M1.1 -1.2H3.6M-3.6 1.2H-1.1M1.1 1.2H3.6"/><path class="wing" d="M-3.6 -1.2l-1.1 -1.1M-3.6 1.2l-1.1 1.1M3.6 -1.2l1.1 -1.1M3.6 1.2l1.1 1.1"/><path class="gap" d="M-1.5 -2.3L1.5 2.3M1.5 -2.3L-1.5 2.3"/>'
       : '<rect class="road" x="-3.6" y="-1.2" width="7.2" height="2.4"/><path class="deck" d="M-3.6 -1.2H3.6M-3.6 1.2H3.6"/><path class="wing" d="M-3.6 -1.2l-1.1 -1.1M-3.6 1.2l-1.1 1.1M3.6 -1.2l1.1 -1.1M3.6 1.2l1.1 1.1"/>'}</g>`;
-  }).join('');
+  }).map((html, i) => pieceAt(html, crossings[i].x, crossings[i].y, 8));
 }
 
 function drawLabels(): void {
@@ -762,7 +948,8 @@ function drawLabels(): void {
   // (A town with an order badge keeps its mark for as long as the badge is drawn: a badge with no town over it reads as its neighbour's.)
   const cities = g.human && g.nations[g.human]?.alive ? ordersByCity(g).filter((c) => c.badge) : [];
   const badged = new Set(cities.map((c) => c.region));
-  $('#towns').innerHTML = list.map((t) => `<g${badged.has(t.region) ? ' class="haso"' : ''} transform="translate(${t.x} ${t.y})${t.size === 'capital' || t.size === 'city' ? ' scale(1.2)' : ''}">${townGlyph(t.size, t.rank, t.size !== 'capital' && !!g.regions[t.region].cap)}</g>`).join('');
+  if (!layer) return;
+  layer.towns.set(list.map((t) => pieceAt(`<g${badged.has(t.region) ? ' class="haso"' : ''} transform="translate(${t.x} ${t.y})${t.size === 'capital' || t.size === 'city' ? ' scale(1.2)' : ''}">${townGlyph(t.size, t.rank, t.size !== 'capital' && !!g.regions[t.region].cap)}</g>`, t.x, t.y - 2, 18)), cullWin);
   // Where each name would stand, and then where it does: names that run into each other are settled first.
   const spots: NameSpot[] = g.regions.map((r) => {
     const busy = r.units.length > 0, t = list[r.id], place = WORLD.labels?.[r.name];
@@ -771,7 +958,19 @@ function drawLabels(): void {
     return { lx, ly, west: place === 'west', nw: r.name.length * (r.cap ? 4.5 : 3.4), fw: figuresWide(t) };
   });
   const slid = settleNames(spots, list);
-  $('#labels').innerHTML = g.regions.map((r) => {
+  // Each province's marks and name are a piece of the layer: the fort and the peaks by its middle, the name and the
+  // worth line where they were settled, with room beyond the width the letters are reckoned at.
+  const marksBox = (r: Region): Area => ({ x0: r.x - 8, y0: r.y - 16, x1: r.x + 28, y1: r.y + 10 });
+  const labelPiece = (r: Region, html: string): Piece => {
+    let b = marksBox(r);
+    const l = labelBox[r.id];
+    if (l) for (const x of l.figs ? [l.name, l.figs] : [l.name]) {
+      const gx = Math.max(6, 0.3 * (x.x1 - x.x0));
+      b = { x0: Math.min(b.x0, x.x0 - gx), y0: Math.min(b.y0, x.y0 - 6), x1: Math.max(b.x1, x.x1 + gx), y1: Math.max(b.y1, x.y1 + 6) };
+    }
+    return piece(html, b);
+  };
+  layer.labels.set(g.regions.map((r) => {
     const busy = r.units.length > 0;
     const t = list[r.id];
     const star = '';
@@ -785,12 +984,12 @@ function drawLabels(): void {
     // The order badge hangs from the town's own mark, which never moves: a name shifts under the army that stands on it.
     badgeSpot[r.id] = { x: t.x, y: t.y + (t.size === 'capital' || t.size === 'city' ? 5.6 : 4.6) };
     // (A name with no room is not written, and its worth line with it: the art director's rule of 2026-11-16.)
-    if (slid[r.id].hide) { delete labelBox[r.id]; labelHtml[r.id] = ''; return `${star}${fort}${high}`; }
+    if (slid[r.id].hide) { delete labelBox[r.id]; labelHtml[r.id] = ''; return labelPiece(r, `${star}${fort}${high}`); }
     // Where the name and the worth line under it lie, for the marks that give way to them (Version 82).
     labelBox[r.id] = { ...nameBoxes(spots[r.id], slid[r.id].dx, slid[r.id].dy), cap: !!r.cap, size: t.size };
     labelHtml[r.id] = `<text class="lbl${r.cap ? ' cap' : t.size === 'city' ? ' big' : ''}${place === 'west' ? ' west' : ''}" x="${lx}" y="${ly}">${esc(r.name)}</text><g class="figs ${t.size}">${townFigures(t, lx, ly + 6.3, place === 'west')}</g>`;
-    return `${star}${fort}${high}${labelHtml[r.id]}`;
-  }).join('');
+    return labelPiece(r, `${star}${fort}${high}${labelHtml[r.id]}`);
+  }), cullWin);
   badgeDrawn = { cities, list };
   $('#obadges').innerHTML = orderBadges(cities, list);
 }
@@ -1001,7 +1200,7 @@ let lampSpots = new Map<number, { x: number; y: number }>();
 /** As the map is brought nearer or sent farther the lamps keep their size on the screen. */
 function sizeLamps(): void {
   const s = (lampUnits() / 3.4).toFixed(3);
-  for (const m of document.querySelectorAll<SVGGElement>('#rails .raillamp')) m.setAttribute('transform', `translate(${m.dataset.x} ${m.dataset.y}) scale(${s})`);
+  for (const m of document.querySelectorAll<SVGGElement>('#railsigns .raillamp')) m.setAttribute('transform', `translate(${m.dataset.x} ${m.dataset.y}) scale(${s})`);
 }
 /**
  * The provinces that have just changed hands flash once (ruling 206). The list is kept for the month, and every
@@ -1151,10 +1350,7 @@ function drawGates(): void {
   const views = gateViews(g, g.human && g.nations[g.human]?.alive ? g.human : null);
   // What a mark must not lie on: every army's flag, every fleet at sea or in port, and the marks of the towns.
   const solid: Box[] = [...flagBoxes()];
-  for (const f of document.querySelectorAll('#fleets g.ctr')) {
-    const m = /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(f.getAttribute('transform') ?? '');
-    if (m) solid.push({ x0: +m[1] - 13, y0: +m[2] - 11, x1: +m[1] + 13, y1: +m[2] + 9 });
-  }
+  for (const f of fleetSpots) solid.push({ x0: f.x - 13, y0: f.y - 11, x1: f.x + 13, y1: f.y + 9 });
   const list = towns(g);
   for (const t of list) if (t.size !== 'village') solid.push(markBox(t));
   solid.push(...shownLabels());
@@ -1244,14 +1440,12 @@ function askGate(id: number): void {
   refresh();
 }
 
-/** The box of every army's flag on the map just now, with the size it carries over it: read from what is drawn, so only what the player sees. */
+/**
+ * The box of every army's flag on the map just now, with the size it carries over it: as the armies were last drawn,
+ * so only what the player sees. (Read from where each flag was put, as the layer holds only those in the window.)
+ */
 function flagBoxes(): Box[] {
-  const out: Box[] = [];
-  for (const el of document.querySelectorAll('#units g.ctr.army')) {
-    const m = /translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(el.getAttribute('transform') ?? '');
-    if (m) out.push({ x0: +m[1], y0: +m[2] - 6, x1: +m[1] + 22, y1: +m[2] + 14 });
-  }
-  return out;
+  return flagSpots.map(({ x, y }) => ({ x0: x, y0: y - 6, x1: x + 22, y1: y + 14 }));
 }
 
 /**
@@ -1376,18 +1570,26 @@ function refresh(): void {
   const myTurn = humanUp(g);
   // Any other order to a corps ends its kept march: the page says so as soon as the order is given (Version 82).
   if (me && myTurn) settleMarches(g);
-  // Region colours: who holds it.
-  const regs = $('#regs').children;
-  let occ = '';
+  if (!layer) return;
+  // The heavy layers hold what lies in the window round the view (cull.ts): the window first, for the view as it is now.
+  keepWindow();
+  // Region colours: who holds it. (A province in the page is given its new colour; one out of it takes it as it comes in.)
+  const regs = layer.regs.pieces;
+  const occ: Piece[] = [];
   for (const r of g.regions) {
-    const n = g.nations[r.ctrl];
+    // (Ground held by agreement with its owner paints in the owner's colour and gets no occupation hatch: it is not
+    // conquered ground. The holder's troops stand on it as its own counters. The UI director's words of 20:58Z of 21
+    // November 2026 for the design director's form 2: Indochina under Japan's demand, far.ts `stationed`.)
+    const agreed = stationed(g, r);
+    const n = g.nations[agreed ? r.owner : r.ctrl];
     // The League shows in one colour of its own, as the third alliance it is.
-    (regs[r.id] as SVGPathElement).setAttribute('fill', mix(n.league ? LEAGUE.color : n.color, '#e9e2cf', n.atWar.length ? 0.4 : n.league ? 0.5 : 0.63));
-    if (r.ctrl !== r.owner) occ += `<path class="occ" d="${pathOf(r.polys)}"/>`;
+    const fill = mix(n.league ? LEAGUE.color : n.color, '#e9e2cf', n.atWar.length ? 0.4 : n.league ? 0.5 : 0.63);
+    if (regFill[r.id] !== fill) { regFill[r.id] = fill; (regs[r.id]?.nodes?.[0] as Element | undefined)?.setAttribute('fill', fill); }
+    if (r.ctrl !== r.owner && !agreed) occ.push(onOutline(`<path class="occ" d="${pathOf(r.polys)}"/>`, r));
   }
-  $('#occ').innerHTML = occ;
+  layer.occ.set(occ, cullWin);
   // The worth lens: every province tinted by what it pays, the poor ground dimmed and the rich in gold.
-  $('#riches').innerHTML = ui.lens === 'worth' ? towns(g).map((t) => `<path class="rich k${t.rank}" d="${pathOf(g.regions[t.region].polys)}"/>`).join('') + tradeMarks() : '';
+  layer.riches.set(ui.lens === 'worth' ? [...towns(g).map((t) => onOutline(`<path class="rich k${t.rank}" d="${pathOf(g.regions[t.region].polys)}"/>`, g.regions[t.region])), whole(tradeMarks())] : [], cullWin);
   ($('#legtrade') as HTMLElement).hidden = !(ui.lens === 'worth' && tradeRules(g) && g.trade.length > 0);
   $('#map').classList.toggle('lensworth', ui.lens === 'worth');
   $('#mapfx').classList.toggle('lensworth', ui.lens === 'worth');
@@ -1395,9 +1597,9 @@ function refresh(): void {
   // The fog of war: ground the player's side cannot see into is veiled, lightly where an army shows as a flag and a count.
   seen = sight(g);
   const foggy = fogOn(g);
-  let veil = '';
-  if (foggy) for (const r of g.regions) if (seen[r.id] < 2) veil += `<path class="fog ${seen[r.id] ? 'dim' : 'dark'}" d="${pathOf(r.polys)}"/>`;
-  $('#fog').innerHTML = veil;
+  const veil: Piece[] = [];
+  if (foggy) for (const r of g.regions) if (seen[r.id] < 2) veil.push(onOutline(`<path class="fog ${seen[r.id] ? 'dim' : 'dark'}" d="${pathOf(r.polys)}"/>`, r));
+  layer.fog.set(veil, cullWin);
   ($('#legfog') as HTMLElement).hidden = !foggy;
   // Where an air force has won the sky, the region is ringed in its colour.
   let skies = '';
@@ -1428,8 +1630,12 @@ function refresh(): void {
   $('#fxmarks').innerHTML = freeable + sg.turning + pm.moving + directiveMark();
   $('#orders').innerHTML = wonStamps();
 
-  // Where the picked corps can go.
-  let marks = '';
+  // Where the picked corps can go. (Each mark is a piece of its layer: a province's outline, a sea's ring, or, for the air war's marks, the whole of them.)
+  const marks: Piece[] = [];
+  const mark = (html: string, r: Region): void => { marks.push(onOutline(html, r)); };
+  // (Where the army in hand can march, ride or land is kept in the page wherever the view is: the first hour's pointer
+  // picks one of these marks and follows it as the map moves, off the screen and back, as it did before.)
+  const markGo = (html: string): void => { marks.push(whole(html)); };
   const picked = pickedCorps();
   reaches = [];
   trainTo = new Set<number>();
@@ -1440,63 +1646,78 @@ function refresh(): void {
   lands = picked.length && (g.regions[picked[0].reg].port || byAir(picked)) && g.nations[picked[0].nat].atWar.length ? landTargets(g, picked) : [];
   if (!lands.length) ui.land = false;
   const fl = ui.tab === 'navy' ? myFleet() : null;
-  if (!fl) ui.rebase = false;
+  // (Release 2, the far chart: a fleet in passage is held to its way. Its seas and ports are not ringed: it can only be turned back.)
+  const onWay = !!fl && fl.stance === 'passage';
+  // (One waiting at sea with no harbour it could reach may make for one that opens: its ports are ringed then.)
+  if (!fl || (onWay && !adrift(fl))) ui.rebase = false;
   // The coasts the picked fleet's guns can reach: red on the map, and a click on one plans a bombardment.
-  shellAt = fl && seaWar(g) && g.nations[fl.nat].atWar.length ? fleetOptions(g, fl.id)?.coasts ?? [] : [];
+  shellAt = fl && !onWay && seaWar(g) && g.nations[fl.nat].atWar.length ? fleetOptions(g, fl.id)?.coasts ?? [] : [];
   const af = ui.tab === 'air' ? myAir() : null;
   if (!af) ui.airMode = '';
   const raiding = ui.tab === 'air' && airWar(g) && !!g.human && humanUp(g);
   if (!raiding) { ui.raid = ''; ui.lead = -1; }
-  if (raiding && (af || ui.raid)) marks += airWarMarks();
-  else if (af) marks += airMarks(af);
+  if (raiding && (af || ui.raid)) marks.push(whole(airWarMarks()));
+  else if (af) marks.push(whole(airMarks(af)));
   else if (fl) {
-    if (ui.rebase) for (const r of baseTargets(g, fl)) marks += `<path class="mk rail" d="${pathOf(r.polys)}"/>`;
-    else {
-      for (const z of fleetReach(g, fl)) marks += `<circle class="mk sea${atSea(fl) && fl.zone === z ? ' at' : ''}" cx="${g.seas[z].x}" cy="${g.seas[z].y + 9}" r="29"/>`;
-      for (const id of shellAt) marks += `<path class="mk hit" d="${pathOf(g.regions[id].polys)}"/>`;
+    if (ui.rebase) for (const r of baseTargets(g, fl)) mark(`<path class="mk rail" d="${pathOf(r.polys)}"/>`, r);
+    else if (!onWay) {
+      // (1.5.3, the 1.5.2 review) A fleet cut off beyond a shut strait has its reach counted from its base, on the far side:
+      // no sea is ringed for it, as in the 3D game, since it can be sent to none of them.
+      if (!cutOff(g, fl)) for (const z of fleetReach(g, fl, false, true)) marks.push(pieceAt(`<circle class="mk sea${atSea(fl) && fl.zone === z ? ' at' : ''}" cx="${g.seas[z].x}" cy="${g.seas[z].y + 9}" r="29"/>`, g.seas[z].x, g.seas[z].y + 9, 33));
+      for (const id of shellAt) mark(`<path class="mk hit" d="${pathOf(g.regions[id].polys)}"/>`, g.regions[id]);
     }
   } else if (ui.rail && picked.length) {
-    for (const r of railTargets(picked[0])) marks += `<path class="mk rail" d="${pathOf(r.polys)}"/>`;
+    for (const r of railTargets(picked[0])) mark(`<path class="mk rail" d="${pathOf(r.polys)}"/>`, r);
   } else if (ui.land && picked.length) {
-    for (const r of lands) marks += `<path class="mk hit" d="${pathOf(r.polys)}"/>`;
+    for (const r of lands) markGo(`<path class="mk hit" d="${pathOf(r.polys)}"/>`);
   } else if (ui.ship && picked.length) {
     const ports = new Set<number>();
     for (const c of picked) for (const r of shipTargets(g, c)) ports.add(r.id);
-    for (const id of ports) marks += `<path class="mk rail" d="${pathOf(g.regions[id].polys)}"/>`;
+    for (const id of ports) mark(`<path class="mk rail" d="${pathOf(g.regions[id].polys)}"/>`, g.regions[id]);
   } else {
     const goes = new Map<number, boolean>();
     for (const c of picked) { const m = reach(g, c); reaches.push({ from: c.reg, ap: c.ap, map: m }); for (const [id, rc] of m) if (id !== c.reg) goes.set(id, (goes.get(id) ?? false) || rc.attack); }
-    for (const [id, attack] of goes) marks += `<path class="mk ${attack ? 'hit' : 'move'}" d="${pathOf(g.regions[id].polys)}"/>`;
+    for (const [id, attack] of goes) markGo(`<path class="mk ${attack ? 'hit' : 'move'}" d="${pathOf(g.regions[id].polys)}"/>`);
     // Beyond the march, in a second and quieter tint: every province the army in hand could ride to this month (ruling 110(b)).
-    if (ui.tab === 'region') { trainTo = trainReachFor(g, heldCorps(), goes); for (const id of trainTo) marks += `<path class="mk railfar" d="${pathOf(g.regions[id].polys)}"/>`; }
+    if (ui.tab === 'region') { trainTo = trainReachFor(g, heldCorps(), goes); for (const id of trainTo) markGo(`<path class="mk railfar" d="${pathOf(g.regions[id].polys)}"/>`); }
     // Neutral ground next to the picked armies: marching in means war, and the game asks first.
-    for (const id of invasions(g, picked).keys()) if (!goes.has(id)) marks += `<path class="mk war" d="${pathOf(g.regions[id].polys)}"/>`;
+    for (const id of invasions(g, picked).keys()) if (!goes.has(id)) mark(`<path class="mk war" d="${pathOf(g.regions[id].polys)}"/>`, g.regions[id]);
     // Ground the picked tanks cannot enter, where they stand next to it or to somewhere they can reach.
     if (groundRules(g)) {
       const near = new Set<number>([...goes.keys(), ...picked.map((c) => c.reg)]);
-      for (const r of g.regions) if (picked.some((c) => barred(g, c, r) || (g.regions[c.reg].nb.includes(r.id) && noCrossing(g, c.kind, c.reg, r.id))) && r.nb.some((j) => near.has(j))) marks += `<path class="mk nogo" d="${pathOf(r.polys)}"/>`;
+      for (const r of g.regions) if (picked.some((c) => barred(g, c, r) || (g.regions[c.reg].nb.includes(r.id) && noCrossing(g, c.kind, c.reg, r.id))) && r.nb.some((j) => near.has(j))) mark(`<path class="mk nogo" d="${pathOf(r.polys)}"/>`, r);
     }
   }
-  if (ui.sel >= 0) marks += `<path class="mk sel" d="${pathOf(g.regions[ui.sel].polys)}"/>`;
-  else if (ui.sea >= 0 && ui.tab === 'region') marks += `<circle class="mk seasel" cx="${g.seas[ui.sea].x}" cy="${g.seas[ui.sea].y + 9}" r="33"/>`;
-  $('#marks').innerHTML = marks;
-  ($('#legwar') as HTMLElement).hidden = !marks.includes('mk war');
+  if (ui.sel >= 0) mark(`<path class="mk sel" d="${pathOf(g.regions[ui.sel].polys)}"/>`, g.regions[ui.sel]);
+  else if (ui.sea >= 0 && ui.tab === 'region') marks.push(pieceAt(`<circle class="mk seasel" cx="${g.seas[ui.sea].x}" cy="${g.seas[ui.sea].y + 9}" r="33"/>`, g.seas[ui.sea].x, g.seas[ui.sea].y + 9, 37));
+  layer.marks.set(marks, cullWin);
+  ($('#legwar') as HTMLElement).hidden = !marks.some((m) => m.html.includes('mk war'));
   ($('#legtrain') as HTMLElement).hidden = !trainTo.size;
   cutsSeen = cutsKnown(g);
   ($('#legleague') as HTMLElement).hidden = !leagueMembers(g).length;
-  $('#rails').innerHTML = railMarks();
-  $('#bridges').innerHTML = bridgeMarks();
+  drawRails();
+  $('#columns').innerHTML = columnMarks();
+  ($('#legcols') as HTMLElement).hidden = !$('#columns').innerHTML;
+  layer.bridges.set(bridgeMarks(), cullWin);
   $('#lanes').innerHTML = laneMarks();
-  $('#fleets').innerHTML = airBaseMarks() + fleetMarks();
+  fleetSpots = [];
+  layer.fleets.set([...airBaseMarks(), ...fleetMarks()], cullWin);
 
   // Armies. Each nation's force in a region is one piece on the map: its colours on a standard with the branch
   // of its strongest corps, its commander's name over it, and under it a bar for the strength it has left.
-  let units = '';
+  const units: Piece[] = [];
+  flagSpots = [];
   // A piece a ring meets is drawn on the sheet, over the ring, and its own place on the map is kept but not shown.
+  // (Each is a piece of its layer: the standard, its base and bar, the count under it and the commander's name over it.)
+  // (The player's own armies are kept in the page wherever the view is: the first hour's pointer finds them there, and
+  // follows one off the screen and back. They are few beside the whole world's.)
+  const mine = g.human ? ` data-nat="${g.human}"` : '';
   const put = (x: number, y: number, top: boolean, more: boolean, html: string): void => {
-    if (!fxZones.length || !pieceBoxes(x, y, top, more).some(meetsZone)) { units += html; return; }
+    flagSpots.push({ x, y });
+    const at = (h: string): Piece => (mine && h.includes(mine) ? whole(h) : pieceAt(h, x + 11, y + 8, 34, 30));
+    if (!fxZones.length || !pieceBoxes(x, y, top, more).some(meetsZone)) { units.push(at(html)); return; }
     fxPieces += html;
-    units += html.replace('<g class="ctr army', '<g class="ctr army covered');
+    units.push(at(html.replace('<g class="ctr army', '<g class="ctr army covered')));
   };
   for (const r of g.regions) {
     if (!r.units.length) continue;
@@ -1538,23 +1759,28 @@ function refresh(): void {
       const fit = fitness(cs);
       const x = r.x - 11 + k * 4.5, y = r.y - 7 - k * 4;
       // A joint army flies its allies' colours in the corner of its standard.
-      const guests = [...new Set(cs.filter((c) => c.nat !== nat).map((c) => c.nat))].slice(0, 2);
+      // (The far side: the French garrison of Indochina, at its posts under Japan, is French troops and flies the
+      // French flag: the standard where it stands alone, the corner where Japan's own stand with it. The UI director's
+      // of 19:48Z of 21 November 2026.)
+      const colours = (c: Corps): string => (atItsPost(c) ? c.raised! : c.nat);
+      const flown = cs.every(atItsPost) ? colours(lead) : nat;
+      const guests = [...new Set(cs.filter((c) => colours(c) !== flown).map(colours))].slice(0, 2);
       const pennants = guests.map((o, i) => `<g class="pennant" transform="translate(${13.4 - i * 8.4} 8.2) scale(.4)">${flagUse(o, g.nations[o].color)}<rect class="box" width="22" height="14" rx=".7" fill="none"/></g>`).join('');
       put(x, y, k === 0, k === 0 && inSight > 1, `<g class="ctr army${ready ? ' ready' : ''}${spent ? ' spent' : ''}${chosen ? ' chosen' : ''}${who ? ' led' : ''}" data-reg="${r.id}" data-nat="${nat}" transform="translate(${x} ${y})"${marchHide && marchHide.reg === r.id && marchHide.nat === nat ? ' style="visibility:hidden"' : ''}>
         <ellipse class="base" cx="11" cy="16.2" rx="13" ry="3.4" fill="${g.nations[nat].color}"/><path class="pole" d="M-.6 -1.5V16.2"/>
-        ${worksMark(cs)}${standard(nat, lead.kind)}${pennants}
+        ${worksMark(cs)}${standard(flown, lead.kind)}${pennants}
         ${k === 0 ? `<rect class="strbg" x="0" y="15.2" width="22" height="2.2" rx=".6"/><rect class="str${fit < 0.5 ? ' low' : fit < 0.75 ? ' mid' : ''}" x="0" y="15.2" width="${(22 * Math.min(1, fit)).toFixed(1)}" height="2.2" rx=".6"/>
-        <text x="11" y="24.6">${num(sumDivs(cs))}</text><text class="size" x="11" y="-1.6">${cs.length > 1 ? 'XXXX' : 'XXX'}</text>${who ? `<text class="cmdr" x="11" y="-2">${esc(surname(who.name))}</text>` : ''}` : ''}
+        <text x="11" y="24.6">${num(sumDivs(cs))}</text><text class="size" x="11" y="-1.6">${cs.length > 1 ? 'XXXX' : 'XXX'}</text>${who ? `<text class="cmdr" x="11" y="-2">${esc(surname(who.name))}</text>` : ''}${nickOf(cs) ? `<text class="nick" x="11" y="30.6">${esc(nickOf(cs)!)}</text>` : ''}` : ''}
         ${k === 0 && inSight > 1 ? `<circle class="more" cx="22" cy="0" r="4"/><text class="moret" x="22" y="2">${inSight}</text>` : ''}</g>`);
     });
   }
   // Fieldworks standing empty on ground the player's side holds: a small dotted bank, under whatever stands there.
-  let left = '';
+  const left: Piece[] = [];
   if (groundRules(g)) for (const r of g.regions) {
     const v = fieldworksLeft(g, r.id);
-    if (v) left += `<g class="leftworks" transform="translate(${r.x - 11} ${r.y - 7})"><path class="u" d="M-2.8 17A13.8 4.2 0 0 0 24.8 17"/><path d="M-2.8 17A13.8 4.2 0 0 0 24.8 17"/><title>Fieldworks standing empty: room for ${v.corps === 1 ? 'one corps' : `${v.corps} corps`}, ${Math.round(v.months * 10) / 10} months of work. A corps of yours that marches in takes them over.</title></g>`;
+    if (v) left.push(pieceAt(`<g class="leftworks" transform="translate(${r.x - 11} ${r.y - 7})"><path class="u" d="M-2.8 17A13.8 4.2 0 0 0 24.8 17"/><path d="M-2.8 17A13.8 4.2 0 0 0 24.8 17"/><title>Fieldworks standing empty: room for ${v.corps === 1 ? 'one corps' : `${v.corps} corps`}, ${Math.round(v.months * 10) / 10} months of work. A corps of yours that marches in takes them over.</title></g>`, r.x, r.y + 10, 30, 20));
   }
-  $('#units').innerHTML = left + units + agentMarks();
+  layer.units.set([...left, ...units, whole(agentMarks())], cullWin);
   drawLabels();
   // The names a ring meets, a neighbour's too; then the shields; then the pieces: the map's own order.
   let fxNames = '';
@@ -1612,6 +1838,31 @@ function queueSave(): void {
 
 function readSave(): string | null {
   try { return localStorage.getItem(SAVE_KEY); } catch { return null; }
+}
+
+/**
+ * The battle the staff booked in place of the field (the design director, b464(4)). Opening the field keeps the attack
+ * settled by the staff; this mark, kept beside the save and never in it, names that battle and stamps the save's text.
+ * The field's own result, once kept, takes the mark away. A save continued with the mark on it, unchanged since, opens
+ * with the staff's result slip, once.
+ */
+const STAFF_KEY = 'theater-command-staff-v1';
+/** A save's text in one number (djb2 over its code units); its length goes beside it. */
+const stampOf = (text: string): number => { let h = 5381; for (let i = 0; i < text.length; i++) h = (Math.imul(h, 33) ^ text.charCodeAt(i)) >>> 0; return h; };
+function markStaff(text: string, id: number): void {
+  try { localStorage.setItem(STAFF_KEY, JSON.stringify({ id, n: text.length, stamp: stampOf(text) })); } catch { /* the save stands; only its slip is lost */ }
+}
+function unmarkStaff(): void { try { localStorage.removeItem(STAFF_KEY); } catch { /* storage is off */ } }
+/** The staff's battle, where `text` is the save kept as the field opened and nothing has been kept since. Read once. */
+function staffBooked(text: string, at: Game): BattleReport | null {
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(STAFF_KEY); } catch { return null; }
+  if (raw === null) return null;
+  unmarkStaff();
+  try {
+    const m = JSON.parse(raw) as { id?: unknown; n?: unknown; stamp?: unknown };
+    return m.n === text.length && m.stamp === stampOf(text) ? at.reports.find((r) => r.id === m.id) ?? null : null;
+  } catch { return null; }
 }
 
 const sumDivs = (cs: Corps[]): number => cs.reduce((s, c) => s + c.divs * c.str, 0);
@@ -1692,7 +1943,7 @@ function noOrderLine(id: number, z: number): string {
   if (!me || (id < 0 && z < 0)) return '';
   // A fleet in hand keeps to the sea (a right-click on a sea has already sent it there).
   const fl = ui.tab === 'navy' ? myFleet() : null;
-  if (fl) return id >= 0 ? `The ${fl.name} keeps to the sea: click a ringed sea to send it there.` : '';
+  if (fl) return id >= 0 ? fleetStuck(fl) || `The ${fl.name} keeps to the sea: click a ringed sea to send it there.` : '';
   // An air group in hand flies from land, and a carrier's wing from its fleet.
   const af = ui.tab === 'air' ? myAir() : null;
   if (af) return id >= 0 ? '' : af.ship !== undefined ? `${theGroup(af.name)} goes where its fleet goes: pick the fleet up to move it.` : `${theGroup(af.name)} is based on land: right-click a province with an airfield to move it there.`;
@@ -1760,7 +2011,8 @@ function keptRoad(): string {
     const ids = [c.reg, ...m.road], k = ids.join('-');
     if (seen.has(k)) continue;
     seen.add(k);
-    const d = `M${ids.map((id) => `${g.regions[id].x} ${g.regions[id].y}`).join('L')}`, end = g.regions[m.to];
+    const way = unwrapPts(ids.map((id) => [g.regions[id].x, g.regions[id].y]));
+    const d = `M${way.map((p) => `${p[0]} ${p[1]}`).join('L')}`, end = { x: way[way.length - 1][0], y: way[way.length - 1][1] };
     out += `<path class="road under" d="${d}"/><path class="road kept" d="${d}"/><circle class="roadring" cx="${end.x}" cy="${end.y}" r="4.2"/>`;
   }
   return out;
@@ -1841,7 +2093,7 @@ function hintText(): string {
   if (ui.tab === 'navy') {
     const f = myFleet();
     if (f && ui.rebase) return `New base for the ${f.name}: click any blue port. The fleet spends the month in harbour there.`;
-    return f ? `Click a ringed sea to send the ${f.name} there.` : 'Pick one of your fleets in the list to give it orders.';
+    return f ? fleetStuck(f) || `Click a ringed sea to send the ${f.name} there.` : 'Pick one of your fleets in the list to give it orders.';
   }
   if (ui.tab === 'air' && airWar(g) && g.human) {
     const f = myAir();
@@ -2131,11 +2383,13 @@ function corpsRow(c: Corps, mine: boolean): string {
   if (c.job) tags.push(`<span class="tag good" title="${esc(jobLine(g, c))}">At work</span>`);
   else if (c.kind === 'eng' && c.nat === g.human && groundRules(g)) tags.push('<span class="tag" title="Give it work from the list under the forces: bridges, railways, bombed factories, fortifications, minefields or demolition.">Engineers: ready for work</span>');
   if (c.airborne) tags.push(`<span class="tag good" title="Parachute and glider troops. Once a month they can be flown from a friendly coast to an enemy one across a single sea, with no ships and whoever holds the water. They fight there at ${Math.round(NAVY.landing.airborne * 100)}%, without heavy weapons, and not under a sky the enemy's fighters hold.">Airborne</span>`);
+  // A volunteer legion (release 2): whose men these are, under its patron's command.
+  if (c.vol && g.nations[c.vol]) tags.push(`${chip(c.vol)}<span class="tag good" title="${esc(`Volunteers from ${theName(c.vol)}, serving in ${theName(c.nat)}'s army under their own name and flag. Their drafts come from ${theName(c.vol)}, and they go home at their tour's end or when called.`)}">${esc(g.nations[c.vol].adj)} volunteers</span>`);
   if (c.hold && !mine) tags.push('<span class="tag">Garrison</span>');
   if (c.yields && c.nat === g.human) tags.push(`<span class="tag" title="${esc(STANCE_BACK)}">Falls back if attacked</span>`);
-  if (c.dug) tags.push(`<span class="tag good${autoDig() && worksOf(c) < 0.95 ? ' worn' : ''}" title="${esc(autoDig() ? `${worksWords(c)} ${STANCE_HOLD}` : STANCE_DIG)}">${autoDig() ? `Dug in · ${worksTag(c)}` : 'Dug in'}</span>`);
+  if (c.dug) tags.push(`<span class="tag good${autoDig() && worksOf(c) < 0.95 ? ' worn' : ''}" title="${esc(autoDig() ? `${worksWords(c)} ${stanceHold()}` : STANCE_DIG)}">${autoDig() ? `Dug in · ${worksTag(c)}` : 'Dug in'}</span>`);
   else if (c.digging && autoDig()) tags.push(`<span class="tag good worn" title="${esc('Digging in. There is rock under the sand here: in the open desert fieldworks come a month late. After another whole month where it stands its works are half finished.')}">Digging · no works yet</span>`);
-  else if (autoDig() ? mine && c.kind !== 'fort' && c.town === undefined && !c.yields && !c.fought && c.ap >= c.apMax : c.digs && c.nat === g.human) tags.push(`<span class="tag" title="${esc(autoDig() ? STANCE_HOLD : STANCE_DIG)}">Digging in: ready next month if it stays put</span>`);
+  else if (autoDig() ? mine && c.kind !== 'fort' && c.town === undefined && !c.yields && !c.fought && c.ap >= c.apMax : c.digs && c.nat === g.human) tags.push(`<span class="tag" title="${esc(autoDig() ? stanceHold() : STANCE_DIG)}">Digging in: ready next month if it stays put</span>`);
   const idle = whyNotOrder(g, c);
   const pips = idle ? `<span class="nolock" title="${esc(idle)}">${LOCK}</span>` : c.kind === 'fort' ? '' : `<span class="pips" title="Moves left this month">${Array.from({ length: Math.max(c.apMax, c.ap) }, (_, i) => `<i class="${i < c.ap ? '' : 'off'}"></i>`).join('')}</span>`;
   const el = mine && c.kind !== 'fort' && !onlyCorps(c) ? 'button' : 'div';
@@ -2198,7 +2452,9 @@ const pressedPace = (): string => { const r = DEFENCE.wear.regrow; return r <= 0
 /** How far a dug-in corps has got with its works (the grand campaign): for its tag, and for the tip behind it. */
 const worksTag = (c: Corps): string => { const w = Math.round(worksOf(c) * 10) / 10, full = DEFENCE.entrench.months; return w >= full ? 'works finished' : w < 0.05 ? 'works battered flat' : `works ${w} of ${full} months`; };
 const worksWords = (c: Corps): string => { const w = Math.round(worksOf(c) * 10) / 10, full = DEFENCE.entrench.months; return w >= full ? 'Its works are finished.' : `Its works are ${w === 1 ? 'a month' : `${w} months`} old of the ${full} they take to finish, and count for ${Math.round(worksShare(worksOf(c)) * 100)}% of finished ones.`; };
-const STANCE_HOLD = `Stand and fight. An army that spends a whole month where it stands, without marching or attacking, digs in: from then on it defends 25% stronger, and while it is in supply the day's luck runs against whoever attacks it, so that odds which would be safe in the open become a gamble (an even chance takes about ${evenOdds(DEFENCE.prepared.dice).toFixed(1)} to 1, and nothing is sure under ${(1.2 / DEFENCE.prepared.dice[0]).toFixed(1)} to 1). An attack thrown back from such a line does nothing more that month. Fieldworks (foxholes, gun pits, anti-tank ditches and mines) belong to the ground: an army that marches off leaves them behind, a corps of yours that marches in has them at once, and standing empty they lose a month of work every month. Where the province next door is full, send one corps at it all the same: it changes places with a corps there in one order, and each takes the other's works. Guns in the attack break them up, bombers can be sent against them, and a probe by a corps of ${num(DEFENCE.probe?.weight ?? 0)} men or more takes a month off them (a weaker corps takes less). Works take ${DEFENCE.entrench.months} months to finish, and the first month does half the job. Every real attack on a line, won or lost, takes a month off its works, more with guns, and troops who were attacked ${pressedPace()} that month: steady pressure wears a line away, and a quiet month builds it back.`;
+/** The luck an attack runs against a line dug in and fed: with the honest win chance (release 2), the record's, shrunk. */
+const heldDice = (): [number, number] => (g && winChanceOn(g) ? luckOf(1) : DEFENCE.prepared.dice);
+const stanceHold = (): string => `Stand and fight. An army that spends a whole month where it stands, without marching or attacking, digs in: from then on it defends 25% stronger, and while it is in supply the day's luck runs against whoever attacks it, so that odds which would be safe in the open become a gamble (an even chance takes about ${evenOdds(heldDice()).toFixed(1)} to 1, and ${sureWords(heldDice())}). An attack thrown back from such a line does nothing more that month. Fieldworks (foxholes, gun pits, anti-tank ditches and mines) belong to the ground: an army that marches off leaves them behind, a corps of yours that marches in has them at once, and standing empty they lose a month of work every month. Where the province next door is full, send one corps at it all the same: it changes places with a corps there in one order, and each takes the other's works. Guns in the attack break them up, bombers can be sent against them, and a probe by a corps of ${num(DEFENCE.probe?.weight ?? 0)} men or more takes a month off them (a weaker corps takes less). Works take ${DEFENCE.entrench.months} months to finish, and the first month does half the job. Every real attack on a line, won or lost, takes a month off its works, more with guns, and troops who were attacked ${pressedPace()} that month: steady pressure wears a line away, and a quiet month builds it back.`;
 const STANCE_DIG = 'Dig in. An army that spends a whole month where it stands, without marching or attacking, fights from fieldworks from then on (foxholes, gun pits, anti-tank ditches and mines) and defends 25% stronger. It keeps them for as long as it stays put, and loses them the moment it leaves the ground.';
 const STANCE_BACK = 'Give ground instead of fighting when the enemy comes on with odds of 1.2 to 1 or better, which is what it takes to carry a position. The troops slip away whole to the ground behind them, at a cost in cohesion and the region itself. Caught again in the same month, they stand. Fortress troops always stand, and nobody gives up their own capital without a fight.';
 
@@ -2233,6 +2489,11 @@ function moodMeters(c: Corps, m: Mood = moodOf(g, c), wide = false): string {
   const s = Math.round(c.str * 100);
   let out = row('Strength', c.str, c.str < 0.5 ? 'low' : '', `Strength ${s}%: ${num(men(c))} men`, `${s}%`)
     + row('Rest', m.rest, `org${m.rest < 0.4 ? ' low' : ''}`, `Rest ${Math.round(m.rest * 100)}%. ${m.restLine}`, m.restWord);
+  // (A fortress crew on its works' own stores: what runs down is the stores, not its rest, 09:06Z.)
+  if (m.stores) {
+    const { left, months } = m.stores, said = left === 1 ? 'one month left' : `${left} months left`;
+    out += row('Stores', months > 0 ? left / months : 0, `org${left <= 1 ? ' low' : ''}`, `Its own stores: ${said} of ${months}. When they run out it is starved into surrender.`, said);
+  }
   if (m.morale !== null) out += row('Morale', m.morale, `mor${m.morale < 0.4 ? ' low' : ''}`, `Morale ${Math.round(m.morale * 100)}%. ${m.line}`, m.moraleWord, `<i class="trend ${m.trend}" title="Morale ${m.trend}"></i>`);
   return `<span class="m3${wide ? ' wide' : ''}">${out}</span>`;
 }
@@ -2255,7 +2516,7 @@ function unitCard(c: Corps, mine: boolean): string {
   const special = eliteIn(c);
   const card = corpsDetail(g, c);
   const resting = card.mood.resting && c.nat === g.human && (c.str < 0.97 || c.org < 0.9 || (card.mood.morale ?? 1) < 0.7) ? `<span class="tag good" title="${esc(REST_RULE)}">Resting</span>` : '';
-  const flags = `${mine ? marchTag(c) : ''}${resting}${special ? `<span class="tag good" title="${esc(special.label)}: ${esc(eliteRule(special))}">★ ${esc(special.word)}</span>` : ''}${c.supplied ? '' : '<span class="tag bad">Cut off</span>'}${c.fought ? '<span class="tag">Fought</span>' : ''}${c.yields && c.nat === g.human ? '<span class="tag" title="Under orders to give ground when the enemy attacks in strength">Falls back</span>' : ''}${c.dug ? '<span class="tag good" title="In fieldworks: defends 25% stronger while it stands on this ground">Dug in</span>' : c.digging ? '<span class="tag" title="Digging in. There is rock under the sand here: in the open desert fieldworks come a month late. After another whole month where it stands its works are half finished.">Digging</span>' : c.digs && c.nat === g.human ? '<span class="tag" title="Under orders to dig in: the fieldworks are ready next month if it stays put">Digging</span>' : ''}`;
+  const flags = `${mine ? marchTag(c) : ''}${c.school && mine ? '<span class="tag good" title="At the battle schools this month: it takes no orders, and comes back a grade better if it is left in peace.">At battle school</span>' : resting}${special ? `<span class="tag good" title="${esc(special.label)}: ${esc(eliteRule(special))}">★ ${esc(special.word)}</span>` : ''}${c.supplied ? '' : '<span class="tag bad">Cut off</span>'}${c.fought ? '<span class="tag">Fought</span>' : ''}${c.yields && c.nat === g.human ? '<span class="tag" title="Under orders to give ground when the enemy attacks in strength">Falls back</span>' : ''}${c.dug ? '<span class="tag good" title="In fieldworks: defends 25% stronger while it stands on this ground">Dug in</span>' : c.digging ? '<span class="tag" title="Digging in. There is rock under the sand here: in the open desert fieldworks come a month late. After another whole month where it stands its works are half finished.">Digging</span>' : c.digs && c.nat === g.human ? '<span class="tag" title="Under orders to dig in: the fieldworks are ready next month if it stays put">Digging</span>' : ''}`;
   return `<${el} class="ucard corpsbox${ui.picked.has(c.id) ? ' pick' : ''}${can && c.ap <= 0 ? ' spent' : ''}" style="--n:${c.divs}" ${can && !onlyCorps(c) ? `data-act="pick" data-id="${c.id}"` : can ? 'aria-current="true"' : ''} title="${esc(c.name)}${c.nick ? `, ${esc(c.nick)}` : ''}${gen ? ` · ${esc(gen.name)}` : ''} · ${c.divs} ${esc(DIVISIONS.kinds[c.kind].word)} division${c.divs > 1 ? 's' : ''}, ${num(men(c))} men">
     <span class="utop"><b>${esc(c.name)}</b>${pips}</span>${idle ? `<span class="noorders">${esc(idle)}</span>` : ''}
     <span class="um vet">${c.joint ? `${chip(c.nat)} ${esc(g.nations[c.nat].adj)} · ` : ''}${esc(card.service)}${gen ? ` · ${esc(surname(gen.name))}` : ''}${c.leave !== undefined ? ' · at home' : ''} ${ribbons(c, 3)}</span>
@@ -2294,11 +2555,19 @@ function shipPlate(nat: string, cls: string, w = 22, h = 16): string {
   return `<svg width="${w}" height="${h}" viewBox="-1 -1 26 19" class="ctr"><rect class="box" x="0" y="0" width="24" height="15" rx="1.5" fill="${g.nations[nat].color}"/><path class="symf" d="${d}" transform="translate(12 7.5) scale(${k})"/></svg>`;
 }
 
+/**
+ * A card's battle stars (b477) as one plain line of text, the most decorated ship's: silver stars first (pale), then
+ * bronze (brass). Pointing at it lists the actions by name and month. The test kitchen's plain row: the look is the 3D game's.
+ */
+const starLine = (c: ShipCard): string => (c.stars
+  ? `<span class="um starrow" title="${esc(c.stars.words.join('\n'))}" aria-label="${esc(c.stars.words[0])}">${c.stars.silver ? `<b>${'\u2605'.repeat(c.stars.silver)}</b>` : ''}${'\u2605'.repeat(c.stars.bronze)}</span>`
+  : '');
+
 /** One class of a fleet's ships as a card: how many, a plate for each of the first few, and what they are for. */
 function shipCardHtml(card: FleetCard, c: ShipCard): string {
   const shown = Math.min(c.count, 10);
   return `<div class="ucard corpsbox shipbox" style="--n:3" title="${esc(c.label)}: ${esc(c.role)}">
-    <span class="utop"><b>${esc(c.label)}</b><span class="shipn">${c.count}</span></span>
+    <span class="utop"><b>${esc(c.label)}</b><span class="shipn">${c.count}</span></span>${starLine(c)}
     <span class="um vet">${esc(c.brief)}</span>
     <span class="hulls">${shipPlate(card.nat, c.cls, 26, 19).repeat(shown)}${c.count > shown ? `<i>+${c.count - shown}</i>` : ''}</span>
     ${c.lost ? `<span class="tags"><span class="tag bad" title="Sunk since the war began">${c.lost} lost</span></span>` : ''}</div>`;
@@ -2325,15 +2594,43 @@ function wingCardHtml(card: FleetCard, w: WingCard): string {
 }
 
 /** The order a fleet is under, or (in harbour) the one it will sail under when a sea is clicked. */
-const fleetStance = (f: Fleet): Stance => (atSea(f) ? f.stance : ui.stance);
+const fleetStance = (f: Fleet): Stance => (atSea(f) && f.stance !== 'passage' ? f.stance : ui.stance);
 
 /** The tray of a fleet that has been picked up: its admiral, its ships as cards by class, and its orders. */
+/**
+ * The fleet's fuel line (the UI director's sheet 24, box 4; ruling 194(g)): first under the admiral's line. Short of
+ * fuel is amber with what helps under it in ink; fuelled from the wells is ink and names the field; never both.
+ */
+function fleetFuelLine(card: FleetCard): string {
+  const F = card.fuel;
+  if (!F) return '';
+  if (F.kind === 'wells') return `<small class="sub fuel" style="color:var(--ink)"><b>Fuelled from the wells at ${esc(F.field)}:</b> it is not short of fuel while it is based there.</small>`;
+  return `<small class="sub fuel short" style="color:#e9c987"><b>Short of fuel:</b> its strength at sea is ${F.less}% lower.</small><small class="sub fuel" style="color:var(--ink)">What helps: oil in stock at home, or a base beside a working oilfield of your own.</small>`;
+}
+
+/**
+ * The fleet tray's line on its harbour patrols (the far side; the design director's ruling of 19:52Z of 22 November
+ * 2026): a fleet laid for harbour keeps a share of its destroyers hunting submarines off its own port.
+ */
+function harbourPatrolLine(card: FleetCard): string {
+  if (!card.harbour) return '';
+  const share = card.harbour === 0.25 ? 'a quarter' : `${Math.round(card.harbour * 100)}%`;
+  return `<small class="sub" style="color:var(--ink)"><b>Harbour patrols:</b> ${share} of its destroyers hunt submarines ${esc(seaWhere(card.sea))} while it lies in port.</small>`;
+}
+
+/** The fleet tray's line on the boats out on patrol (the far side's one measure; the UI director's words of 22 November 2026). */
+function boatsOutWords(out: number, boats: number): string {
+  if (boats === 1) return out >= 1 ? 'Its one submarine is out on patrol' : 'Its one submarine is not out on patrol';
+  return out <= 0 ? `None of its ${boats} submarines out on patrol` : out >= boats ? `All ${boats} of its submarines out on patrol` : `${out} of its ${boats} submarines out on patrol`;
+}
+
 function drawFleetTray(f: Fleet): void {
   const el = $('#tray');
   const card = fleetView(g, f.id)!;
   const n = g.nations[f.nat];
   const adm = card.admiral;
-  const can = !!myFleet() && n.atWar.length > 0;
+  // (Release 2, the far chart: a fleet of his waiting at sea with no harbour it can reach takes his order at peace too.)
+  const can = !!myFleet() && (n.atWar.length > 0 || adrift(f));
   const pieces = seaWar(g);
   const head = `<div class="tgen"><span class="seal${adm ? '' : ' none'}" style="background:${n.color}">${adm ? esc(initialsOf(adm.name)) : ''}</span><span class="grow"><b>${esc(card.name)}</b><small>${adm ? `Admiral ${esc(surname(adm.name))}, level ${adm.level} · ` : ''}${esc(card.doing)}</small></span></div>`;
   const bar = (label: string, v: number, cls: string, word: string, title: string): string => `<span class="mrow" title="${esc(title)}"><small>${label}</small><span class="meter"><i class="${cls}" style="width:${Math.round(v * 100)}%"></i></span><em>${esc(word)}</em></span>`;
@@ -2341,18 +2638,20 @@ function drawFleetTray(f: Fleet): void {
   const screen = pieces && heavy > 0
     ? bar('Screen', 1 - card.screen.gap, card.screen.gap > 0.4 ? 'low' : 'org', card.screen.word, `${card.screen.have} destroyers for ${heavy} heavy ships; ${card.screen.need} would screen them fully. A fleet short of destroyers can lose a heavy ship to a submarine${card.screen.risk >= 0.01 ? `: about ${Math.round(card.screen.risk * 100)}% this month where it is` : ''}.`)
     : '';
-  const tally = `<div class="tsum"><small class="tcount">${card.ships} ship${card.ships === 1 ? '' : 's'} · fleet strength ${num(card.power)}${pieces && card.guns >= FLEETS.bombard.least ? ` · guns ${num(card.guns)}` : ''}</small>
+  const tally = `<div class="tsum"><small class="tcount">${card.ships} ship${card.ships === 1 ? '' : 's'} · fleet strength ${num(card.power)}${pieces && card.guns >= FLEETS.bombard.least ? ` · guns ${num(card.guns)}` : ''}${card.boatsOut !== undefined ? ` · <span title="The boats out raid shipping, can be found and sunk, and burn fuel like ships at sea. The rest are on passage to the patrol and back, or refitting at the base.">${boatsOutWords(card.boatsOut, f.ships.ss)}</span>` : ''}</small>
     <span class="m3 wide">${bar('Ready', card.ready, card.ready < 0.5 ? 'low' : '', `${Math.round(card.ready * 100)}%`, 'How fit for sea the ships are. A fleet in harbour refits quickly.')}${screen}${card.deckRoom > 0 ? bar('Aircraft', card.decks, card.decks < 0.5 ? 'low' : 'mor', `${num(card.aboard)} of ${num(card.deckRoom)} aboard`, 'The aircraft aboard its carriers against what the decks can carry. A wing is made up to strength only while the fleet lies in harbour, and a carrier with empty decks is worth far less in a fight.') : ''}</span>${card.bare ? `<small class="tcount wingbare" title="${esc(card.bare)}">${WARN_SIGN}${esc(card.bareBrief)}</small>` : ''}</div>`;
   const now = fleetStance(f);
   const ord = (s: Stance, label: string): string => `<button class="${now === s ? 'on' : ''}" data-act="stance" data-stance="${s}" title="${esc(FLEETS.orders[s].blurb)}">${label}</button>`;
-  const orders = can
+  const orders = can && f.stance === 'passage'
+    ? `<div class="tstance fleetord" role="group" aria-label="Orders for this fleet"><small>Orders</small>${adrift(f) ? adriftButtons(f) : `<button data-act="toport" title="${esc(fleetOptions(g, f.id)?.held ?? '')}">Turn back</button>`}</div>`
+    : can
     ? `<div class="tstance fleetord" role="group" aria-label="Orders for this fleet"><small>Orders</small>${ord('patrol', 'Patrol')}${ord('raid', 'Raid')}${pieces ? `${ord('hunt', 'Hunt subs')}<button class="${f.stance === 'escort' ? 'on' : ''}" data-act="fleetsec" data-sec="flanes" title="${esc(FLEETS.orders.escort.blurb)}">Escort</button>` : ''}<button data-act="toport" ${atSea(f) ? '' : 'disabled'} title="${esc(atSea(f) ? FLEETS.orders.port.blurb : inHarbour(f))}">Port</button>${pieces ? `<button data-act="fleetsplit" ${fleetOptions(g, f.id)?.split ? '' : 'disabled'} title="${fleetOptions(g, f.id)?.split ? 'Send some of its ships off as a fleet of their own.' : esc(oneShip(f))}">Split</button>` : ''}</div>`
     : `<small class="tcount">${n.atWar.length ? 'Orders can be given in your own month.' : 'At peace: the fleet stays in harbour.'}</small>`;
   // The wings stand beside the carriers they fly from.
   const wingCol = card.wings.length || card.ashore.length ? `<div class="wingcol">${card.wings.map((w) => wingCardHtml(card, w)).join('')}${card.ashore.map((w) => `<button class="ucard wingmini ashore" data-act="wing" data-id="${w.id}" title="${esc(`${w.name}: ordered ashore. It is an air group at ${w.at} until it is sent back aboard.`)}"><span class="utop">${planePlate(card.nat, w.kind)}<b>${esc(w.label)}</b><span class="shipn">${num(w.aircraft)}</span></span><span class="um">Ashore at ${esc(w.at)}</span><span class="tags"><span class="tag">Carrier wing</span></span></button>`).join('')}</div>` : '';
   const withCv = card.cards.some((c) => c.cls === 'cv');
   const cards = card.cards.map((c) => shipCardHtml(card, c) + (c.cls === 'cv' ? wingCol : '')).join('') + (withCv ? '' : wingCol);
-  el.innerHTML = `<div class="thead">${head}${tally}${trayFold(card.ships, 'ship', 'ships')}${orders}</div><div class="cards${card.wings.length || card.ashore.length ? ' haswings' : ''}">${cards}</div>`;
+  el.innerHTML = `<div class="thead">${head}${fleetFuelLine(card)}${f.nat === g.human ? harbourPatrolLine(card) : ''}${card.sky ? `<small class="sub">${esc(card.sky)}</small>` : ''}${tally}${trayFold(card.ships, 'ship', 'ships')}${card.torpedoes && f.nat === g.human && f.stance === 'raid' ? `<small class="sub typed" style="font-family:'Courier Prime',monospace;color:var(--ink)">${esc(card.torpedoes)}</small>` : ''}${orders}</div><div class="cards${card.wings.length || card.ashore.length ? ' haswings' : ''}">${cards}</div>`;
   articled(el);
   el.classList.add('open');
   el.classList.toggle('slim', !ui.trayOpen);
@@ -2404,7 +2703,7 @@ function drawTray(): void {
   const all = (p: Posture): string => (under.size === 1 && under.has(p) ? 'on' : '');
   const stance = mine && field.length
     ? `<div class="tstance" role="group" aria-label="Orders if this army is attacked"><small>If attacked${under.size > 1 ? ' · mixed' : ''}</small>${autoDig()
-      ? `<button class="${!under.has('back') ? 'on' : ''}" data-act="ifattacked" data-v="stand" title="${esc(STANCE_HOLD)}">Stand and dig in</button>`
+      ? `<button class="${!under.has('back') ? 'on' : ''}" data-act="ifattacked" data-v="stand" title="${esc(stanceHold())}">Stand and dig in</button>`
       : `<button class="${all('stand')}" data-act="ifattacked" data-v="stand" title="${esc(STANCE_STAND)}">Stand</button><button class="${all('dig')}" data-act="ifattacked" data-v="dig" title="${esc(STANCE_DIG)}">Dig in</button>`}<button class="${all('back')}" data-act="ifattacked" data-v="back" title="${esc(STANCE_BACK)}">Fall back</button></div>`
     : '';
   // STAND THIS MONTH (Version 82): the one small order that takes the army in hand out of NEXT ARMY's round until next month.
@@ -2440,7 +2739,7 @@ function routeTo(id: number): { pts: [number, number][]; cost: number; ap: numbe
     for (let at = id; at >= 0 && at !== rc.from; at = rc.map.get(at)?.prev ?? -1) ids.unshift(at);
     ids.unshift(rc.from);
     // The slowest corps sets the pace: its road is the one shown.
-    if (!best || end.cost > best.cost) best = { pts: ids.map((k) => [g.regions[k].x, g.regions[k].y]), cost: end.cost, ap: rc.ap, attack: end.attack };
+    if (!best || end.cost > best.cost) best = { pts: unwrapPts(ids.map((k) => [g.regions[k].x, g.regions[k].y])), cost: end.cost, ap: rc.ap, attack: end.attack };
   }
   return best;
 }
@@ -2488,13 +2787,14 @@ function routeLine(id: number): void {
       const k = far > ring ? (far - ring) / far : 0;
       pts[pts.length - 1] = [px + (spot.x - px) * k, py + (spot.y - py) * k];
     }
+    unwrapPts(pts);
     const [ax, ay] = pts[pts.length - 2], [bx, by] = pts[pts.length - 1];
     const line = `M${pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('L')}`;
     $('#route').innerHTML = `<path class="road under" d="${line}"/><path class="road train" d="${line}"/><path class="roadhead train" transform="translate(${bx} ${by}) rotate(${(Math.atan2(by - ay, bx - ax) * 180 / Math.PI).toFixed(1)})" d="M4 0L-5 -4.6L-2.6 0L-5 4.6Z"/>`;
     return;
   }
   if (!way && marchPlan && marchPlan.plan.ok && !marchPlan.plan.now) {
-    const pts = [marchPlan.lead.reg, ...marchPlan.plan.road].map((k) => [g.regions[k].x, g.regions[k].y]);
+    const pts = unwrapPts([marchPlan.lead.reg, ...marchPlan.plan.road].map((k) => [g.regions[k].x, g.regions[k].y]));
     const [ex, ey] = pts[pts.length - 1];
     $('#route').innerHTML = `<path class="road under" d="M${pts.map((p) => `${p[0]} ${p[1]}`).join('L')}"/><path class="road kept" d="M${pts.map((p) => `${p[0]} ${p[1]}`).join('L')}"/><circle class="roadring" cx="${ex}" cy="${ey}" r="4.2"/>`;
     return;
@@ -2514,6 +2814,8 @@ function march(pts: [number, number][], nat: string, kind: Kind, to: number): vo
     ghost.innerHTML = '';
     marchHide = null;
     for (const real of document.querySelectorAll<SVGGElement>(`.army[data-reg="${to}"][data-nat="${nat}"]`)) real.style.visibility = '';
+    // (A piece out of the window comes into the page as the last redraw drew it: it comes in shown too.)
+    for (const p of layer?.units.pieces ?? []) if (!p.nodes && p.html.includes(`data-reg="${to}" data-nat="${nat}"`)) p.html = p.html.replace(' style="visibility:hidden"', '');
   };
   if (pts.length < 2 || typeof requestAnimationFrame !== 'function') { done(); return; }
   ghost.innerHTML = `<g class="ctr army chosen"><ellipse class="base" cx="11" cy="16.2" rx="13" ry="3.4" fill="${g.nations[nat].color}"/><path class="pole" d="M-.6 -1.5V16.2"/>${standard(nat, kind)}</g>`;
@@ -2608,6 +2910,11 @@ function marchTo(id: number, picked: Corps[], look = false): boolean {
     // A full province next door: one corps can still change places with a corps there, in one order.
     const one = picked.length === 1 ? picked[0] : null;
     if (one && g.regions[one.reg].nb.includes(id) && !hasRoom(g, r, one) && swapChoices(g, one, id).length) { openModal({ kind: 'swap', corps: one.id, target: id }); return true; }
+    // (Release 2, the Pacific's islands.) An island that has no room for one more corps says so in its own words to
+    // the corps next door that was refused, where nobody there can change places with it: "Singapore has room for
+    // 2 corps." (rulings 173(b) and 179(s); the 3D game's march says the same, campaign-bridge.ts).
+    const full = picked.filter((c) => g.regions[c.reg].nb.includes(id)).map((c) => whyNoRoom(g, c, r)).find(Boolean);
+    if (full) { ui.msg = full; refresh(); return true; }
     return false;
   }
   if (gateGone(leftGate)) ui.msg = gateGone(leftGate);
@@ -2776,6 +3083,9 @@ function alertList(): Alert[] {
   // The war between the alliances is decided and the player has not yet said what comes next.
   const act = lastAct(g);
   if (act?.open && !act.peace) out.unshift({ kind: 'lastact', text: 'The war is decided: take the victory, or World Domination' });
+  // Peace in the Winter War (ruling 228, 1b): the offer stands while the war lasts. War and peace are never a desk's.
+  const wp = winterPeace(g);
+  if (wp) out.push({ kind: 'winterpeace', text: `${upFirst(theName(wp.from))} ${wp.row.charAt(0).toLowerCase()}${wp.row.slice(1).replace(/\.$/, '')}` });
   // The alarm, first in the tray (ruling 211(c); words, section 1): an enemy army on his home ground, what it can reach
   // next month, and the nearest help. The row speaks of the one nearest his capital; each press goes on to the next.
   out.unshift(...guns);
@@ -2788,7 +3098,7 @@ function alertList(): Alert[] {
     });
   }
   // What belongs to a desk the staff runs is the staff's to deal with: it does not ask for the player's attention.
-  const theirs: Record<string, DeskId> = { build: 'build', tradeidle: 'build', tradecut: 'build', research: 'research', agent: 'spies', unescorted: 'navy', courtback: 'diplomacy', crowded: 'air' };
+  const theirs: Record<string, DeskId> = { build: 'build', tradeidle: 'towns', tradecut: 'towns', research: 'research', agent: 'spies', unescorted: 'navy', courtback: 'diplomacy', crowded: 'air' };
   return out.filter((a) => !(theirs[a.kind] && staffRunsDesk(g, theirs[a.kind])));
 }
 
@@ -2819,7 +3129,7 @@ function goNextArmy(): void {
   const svg = $('#map');
   const tall = svg.clientHeight / Math.max(1, svg.clientWidth);
   const here = ui.sel >= 0 ? g.regions[ui.sel] : null;
-  const nx = nextArmy(g, ui.roundSeen, here ? { x: here.x, y: here.y } : { x: ui.view.x + ui.view.w / 2, y: ui.view.y + (ui.view.w * tall) / 2 });
+  const nx = nextArmy(g, ui.roundSeen, here ? { x: here.x, y: here.y } : { x: ui.view.x + ui.view.w / 2, y: ui.view.y + (ui.view.w * tall) / 2 }, wrapSpan(g));
   if (!nx.army) { ui.msg = 'Every army has its orders.'; refresh(); return; }
   ui.roundSeen = nx.seen;
   const id = nx.army.reg, all = armyRound(g).length;
@@ -2894,10 +3204,10 @@ function followHomeAlarm(): void {
   // tray along its foot (the second Playtester's 84.2.6 find: Cleveland lay under the tray).
   const svg = $('#map');
   const tall = svg.clientHeight / Math.max(1, svg.clientWidth);
-  const A = g.regions[a.region], B = a.help ? g.regions[a.help.to] : A;
-  const span = Math.max(Math.abs(A.x - B.x), Math.abs(A.y - B.y) / Math.max(0.1, tall));
+  const A = g.regions[a.region], B = a.help ? g.regions[a.help.to] : A, bx = nearX(g, B.x, A.x);
+  const span = Math.max(Math.abs(A.x - bx), Math.abs(A.y - B.y) / Math.max(0.1, tall));
   const w = Math.min(1400, Math.max(Math.min(ui.view.w, 700), span * 2.4));
-  glide({ x: (A.x + B.x) / 2 - w / 2, y: (A.y + B.y) / 2 - w * tall * 0.4, w });
+  glide({ x: (A.x + bx) / 2 - w / 2, y: (A.y + B.y) / 2 - w * tall * 0.4, w });
 }
 
 /**
@@ -2921,10 +3231,10 @@ function followGunsAlone(): void {
   refresh();
   const svg = $('#map');
   const tall = svg.clientHeight / Math.max(1, svg.clientWidth);
-  const A = g.regions[a.region], B = g.regions[a.from];
-  const span = Math.max(Math.abs(A.x - B.x), Math.abs(A.y - B.y) / Math.max(0.1, tall));
+  const A = g.regions[a.region], B = g.regions[a.from], bx = nearX(g, B.x, A.x);
+  const span = Math.max(Math.abs(A.x - bx), Math.abs(A.y - B.y) / Math.max(0.1, tall));
   const w = Math.min(1400, Math.max(Math.min(ui.view.w, 700), span * 2.4));
-  glide({ x: (A.x + B.x) / 2 - w / 2, y: (A.y + B.y) / 2 - w * tall * 0.4, w });
+  glide({ x: (A.x + bx) / 2 - w / 2, y: (A.y + B.y) / 2 - w * tall * 0.4, w });
 }
 
 /** Goes where an alert points: the next place on its list, or the tab that deals with it. */
@@ -2937,6 +3247,7 @@ function followAlert(kind: string): void {
   if (kind === 'debt') { openModal({ kind: 'ledger' }); return; }
   if (kind === 'tradecut' || kind === 'tradeidle') { openModal({ kind: 'trade' }); return; }
   if (kind === 'lastact') { openModal({ kind: 'lastact' }); return; }
+  if (kind === 'winterpeace') { openModal({ kind: 'winterpeace' }); return; }
   if (kind === 'crowded' && a.regs?.length) { openAirfield(a.regs[0]); return; }
   if (kind === 'directive' || kind === 'cabinetfall' || kind === 'cabinetseat' || kind === 'cabinetdoubt' || kind === 'cabinethead' || kind === 'promise') { openModal({ kind: 'cabinet' }); refresh(); return; }
   if (kind.startsWith('short ') || kind.startsWith('low ')) { openModal({ kind: 'stores', nat: g.human || '' }); return; }
@@ -3069,7 +3380,7 @@ function provinceSlots(r: Region): string {
   const facs = r.fac ? `${r.fac} factor${r.fac === 1 ? 'y' : 'ies'}${occupied ? `, worth ${Math.round(PRODUCTION.occupiedIncome * 100)}% under occupation` : ''}` : 'No industry';
   const lv = r.fort?.lv ?? 0;
   const queued = me ? g.nations[me].queue.filter((b) => b.what === 'fort' && b.region === r.id).length : 0;
-  const state = `${lv ? `Level ${lv}` : 'No works'}${queued ? `, level ${lv + queued} building` : ''}`;
+  const state = `${lv ? `Level ${lv}: ${worksName(lv)}` : 'No works'}${queued ? `, level ${lv + queued} building` : ''}`;
   const sea = r.port ? 'A port: troops and supplies can come and go by sea' : r.seas.length ? 'A coast with no port' : 'Inland';
   const wings = g.airFleets.filter((f) => f.base === r.id && f.ship === undefined && f.ftr + f.bmr > 0);
   const flying = wings.length ? `${wings.length} air fleet${wings.length > 1 ? 's' : ''}, ${num(wings.reduce((t, f) => t + f.ftr + f.bmr, 0))} aircraft` : 'No air fleet based here';
@@ -3113,8 +3424,14 @@ function provinceSlots(r: Region): string {
     ? slot('work:field', plane, 'Airfield', !!afc.field, pipsOf(fl, flComing, 3), afc.field ? `${afc.field.word}: serves ${num(afc.field.holds)} aircraft. ${afc.hidden ? 'What flies from here is not known' : afc.rows.length ? `${afc.rows.length} air group${afc.rows.length > 1 ? 's' : ''}, ${num(afc.rows.reduce((t, x) => t + x.aircraft, 0))} aircraft` : 'No air group based here'}` : 'No airfield: no aircraft can be based here. Engineers can lay one out', afc.field ? `Enlarge it by ${num(ARSENAL.works.field.holds)} aircraft` : 'Build an airfield')
     : slot('work:field', plane, 'Airfields', wings.length > 0 || fl > 0, pipsOf(fl, flComing, 3), `${flying}${fl ? `. Level ${fl} fields: room for ${num(AIR.airfields.holds + fl * ARSENAL.works.field.holds)} aircraft` : ''}`, `Build level ${fl + flComing + 1}`);
   const aa = workLevel(g, 'aa', r.id), aaComing = coming('aa');
-  const guns = slot('work:aa', slotIcon(GUN), 'Air defence', aa > 0, pipsOf(aa, aaComing, 3), aa ? `Level ${aa} guns: they stop ${Math.round(aa * ARSENAL.works.aa.cut * 100)}% of any bombing here` : 'No anti-aircraft guns', `Build level ${aa + aaComing + 1}`);
-  return `<h3>The province</h3><div class="slots">${industry}${works}${harbour}${field}${guns}</div>${afc?.field ? `<div class="acts"><button class="btn small" data-act="airfield" data-id="${r.id}" title="See the air groups based here and give them their orders.">Open the airfield</button></div>` : ''}`;
+  // (The UI director, 25 Nov 2026 21:22Z, case a: a province is not always a town, so its standing guns are those "every
+  // province has"; the town glance keeps "every town has".)
+  const guns = slot('work:aa', slotIcon(GUN), 'Air defence', aa > 0, pipsOf(aa, aaComing, 3), aa ? `Level ${aa} guns: they stop ${Math.round(aa * ARSENAL.works.aa.cut * 100)}% of any bombing here` : `None built: only the ${num(standingGuns())} light guns every province has.`, `Build level ${aa + aaComing + 1}`);
+  // City defences (release 2): the searchlights beside the guns, with the switch on only. (No picture of their own
+  // yet: the works' glyph, as for any work without one.)
+  const lt = cityDefences(g) ? lightsAt(g, r.id) : 0, ltComing = cityDefences(g) ? coming('lights') : 0;
+  const lights = cityDefences(g) ? slot('work:lights', slotIcon(GLYPH.works), 'Searchlights', lt > 0, pipsOf(lt, ltComing, LIGHTS_TOP), lt ? `Level ${lt} searchlights: by night, under a clear sky` : 'No searchlights', `Build level ${lt + ltComing + 1}`) : '';
+  return `<h3>The province</h3><div class="slots">${industry}${works}${harbour}${field}${guns}${lights}</div>${afc?.field ? `<div class="acts"><button class="btn small" data-act="airfield" data-id="${r.id}" title="See the air groups based here and give them their orders.">Open the airfield</button></div>` : ''}`;
 }
 
 /** What the player can raise, station or lay down in this region, and what is already on order there. */
@@ -3131,7 +3448,7 @@ function provinceMuster(r: Region): string {
   if (canRaise(g, me, r)) out += head('Raise troops here') + shelf('army');
   if (budgeted(g)) {
     if (canStation(g, me, r)) out += head('Station aircraft here') + shelf('air');
-    if (isHome(g, me, r) && yardLevel(g, r) > 0) out += head('Lay down ships here') + shelf('navy');
+    if (canLay(g, me, r, 1)) out += head('Lay down ships here') + shelf('navy');
   }
   // What is forming here: the whole number first, then a row an order, units before works.
   const here = ordersIn(g, r.id);
@@ -3156,8 +3473,52 @@ function provinceWorth(r: Region): string {
   if (y.fac) parts.push(`${r.fac} factor${r.fac === 1 ? 'y' : 'ies'} ${cash(y.fac)}`);
   if (y.capital) parts.push(`the capital ${cash(y.capital)}`);
   const mine = !!me && r.ctrl === me;
-  const less = y.siege ? 'Under siege: it pays nothing until the siege is raised.' : r.ctrl !== r.owner ? 'Occupied ground pays half.' : r.overseas && budgeted(g) ? 'Overseas ground pays half.' : '';
-  return `<button class="worth" data-act="ledger" data-nat="${r.ctrl}" title="Open the ledger of ${esc(theName(r.ctrl))}"><span>${mine ? 'Pays into your treasury each month' : `Worth to ${esc(theName(r.ctrl))} each month`}</span><b>${some(y.total)}</b><small>${parts.join(' · ')}${less ? ` · ${less}` : ''}</small></button>`;
+  const less = y.siege ? 'Under siege: it pays nothing until the siege is raised.' : r.ctrl !== r.owner ? (stationed(g, r) ? 'Ground held by agreement pays half.' : 'Occupied ground pays half.') : r.overseas && budgeted(g) ? 'Overseas ground pays half.' : '';
+  // Damaged cities: the town in ruins pays that much less until it is repaired (the figures above are already cut).
+  const ruins = y.damage && inFull(r, r.ctrl) ? `The town is ${Math.round(y.damage * 100)}% in ruins: it pays that much less until it is repaired.` : '';
+  return `<button class="worth" data-act="ledger" data-nat="${r.ctrl}" title="Open the ledger of ${esc(theName(r.ctrl))}"><span>${mine ? 'Pays into your treasury each month' : `Worth to ${esc(theName(r.ctrl))} each month`}</span><b>${some(y.total)}</b><small>${parts.join(' · ')}${less ? ` · ${less}` : ''}${ruins ? ` · ${ruins}` : ''}</small></button>`;
+}
+
+/**
+ * Damaged cities (the grand campaign): how much of the province's town lies in ruins, what it costs, and the Repair
+ * button. A repair is paid and done at once, and can be taken back with the money in the month it was ordered. Only
+ * for a town the player can see, or one of his own side's.
+ */
+function repairBlock(r: Region): string {
+  const v = cityDamage(g, r.id);
+  if (!v || !inFull(r, r.ctrl)) return '';
+  const me = g.human;
+  const mine = !!me && r.ctrl === me;
+  const up = humanUp(g);
+  if (v.undo && v.damage <= 0) {
+    return `<div class="rivers"><div class="rrow rail"><span><b>${esc(v.town)} repaired this month</b></span><small>It pays in full again. You can take the repair back until the month ends, and have the money back.</small><button class="btn small" data-act="unrepair" data-id="${r.id}" ${up ? '' : 'disabled'}>Take back the repair</button></div></div>`;
+  }
+  const hit = v.hit ? ' <span class="tag bad">Hit this month</span>' : '';
+  const ruined = railNote(g, r.id)?.ruined ? ' Factories wrecked outright still need engineers.' : '';
+  const text = mine
+    ? `Its factories, land, harbour and town buildings pay ${v.pct}% less: ${cash(-v.lost, true)} a month to you. A repair costs ${money(v.cost)}, is done at once, and pays for itself in ${v.months} month${v.months === 1 ? '' : 's'}.${ruined}`
+    : `It pays ${esc(theName(v.holder))} ${v.pct}% less until it is repaired.`;
+  const why = !up ? 'It is not your month.' : v.why;
+  const btn = mine ? `<button class="btn small${why === null ? ' go' : ''}" data-act="repair" data-id="${r.id}" ${why === null ? `title="Pay to rebuild what bombs, shells and the fighting have broken: the town pays in full again from this month."` : `disabled title="${esc(why)}"`}>Repair · ${money(v.cost)}</button>` : '';
+  return `<div class="rivers"><div class="rrow down"><span><b>${esc(v.town)} ${v.pct}% in ruins</b>${hit}</span><small>${text}</small>${btn}${mine && v.poor ? `<small class="whyno">${esc(v.why!)}</small>` : ''}</div></div>`;
+}
+
+/** The ledger's damaged towns: each with its cost and its Repair button, and Repair all. Only the player's own ledger. */
+function repairsBlock(): string {
+  const plan = repairAllOutlook(g);
+  if (!plan || !plan.towns.length) return '';
+  const up = humanUp(g);
+  const lost = plan.towns.reduce((s, t) => s + t.lost, 0);
+  const row = (t: RepairView): string => {
+    const why = !up ? 'It is not your month.' : t.why;
+    return `<div class="rrow down"><span><b>${esc(t.town)}</b> ${t.pct}% in ruins${t.hit ? ' <span class="tag bad">Hit this month</span>' : ''}</span><small>${cash(-t.lost, true)} a month · repair ${money(t.cost)} · pays back in ${t.months} month${t.months === 1 ? '' : 's'}${t.why && !t.poor ? ` · ${esc(t.why)}` : ''}</small><button class="btn small" data-act="repair" data-id="${t.region}" ${why === null ? '' : `disabled title="${esc(why)}"`}>Repair</button></div>`;
+  };
+  const most = 8;
+  const all = `<button class="btn small go" data-act="repairall" ${up && plan.pick.length ? '' : 'disabled'} title="Repairs the towns whose damage costs you most first, as many as the treasury covers.">Repair all you can afford · ${money(plan.cost)}${plan.gain > 0 ? ` · ${cash(plan.gain, true)} a month` : ''}</button>`;
+  return `<h3>Damaged towns <span class="inhand">${plan.towns.length} · costing you ${cash(-lost, true)} a month</span></h3>
+      <p class="sub">Bombs, shells and the fighting leave towns in ruins, and a town pays as much less as lies in ruins. A repair costs a few months of what the damage costs, and is done at once.</p>
+      <div class="rivers">${plan.towns.slice(0, most).map(row).join('')}</div>
+      <div class="acts">${all}${plan.towns.length > most ? ` <small>and ${plan.towns.length - most} more</small>` : ''}${plan.short ? ` <small>${plan.short} must wait for money</small>` : ''}</div>`;
 }
 
 /** A town's glyph as a small picture for a panel or a card. */
@@ -3189,10 +3550,16 @@ function prizeHead(p: Prize): string {
   return g.human && atWar(g, g.human, r.ctrl) ? `The prize: what taking ${p.town} gives you` : `What ${p.town} would be worth to you`;
 }
 
+/**
+ * True for ground an agreement shuts to the player with no war of his own to open it (far.ts `stationShut`): no order
+ * of his can take it, so it is shown no prize and offered no promise (the UI director's rider of 21:27Z, 21 November 2026).
+ */
+const shutToMe = (r: Region): boolean => { const me = viewer(); return !!me && stationShut(g, me, r); };
+
 /** What a province gives whoever holds it, and what taking it would bring the player: the sentence, then the items one by one. */
 function prizeBlock(r: Region): string {
   const p = prize(g, r.id);
-  if (!p || !p.items.length) return '';
+  if (!p || !p.items.length || shutToMe(r)) return '';
   const figure = p.kind === 'taken' ? `+${num(p.income)}` : p.kind === 'restored' ? `−${num(p.incomeNow)}` : num(p.kind === 'ally' ? p.incomeNow : p.income);
   const under = p.kind === 'taken' ? 'a month to you' : p.kind === 'restored' ? `a month to ${esc(theName(r.ctrl))}` : 'a month';
   return `<div class="prize ${p.kind}"><div class="phead"><span>${esc(prizeHead(p))}</span><b>${figure}</b><small>${under}</small></div>
@@ -3281,7 +3648,7 @@ function vowLine(r: Region): string {
   if (!g.human || !isOpen(g) || cabinetIsOff(g)) return '';
   const p = promiseHere();
   if (p && p.region === r.id) return `<button class="dirline vow${p.left <= 1 ? ' late' : ''}" data-act="cabinet" title="Open the cabinet room"><i class="dseal">${p.left}</i><span class="grow"><b>Your word to the cabinet: ${esc(p.title)}</b><small>${p.left === 1 ? 'This is the last month' : `${p.left} months left`}. ${esc(p.progress)}</small></span></button>`;
-  if (p || !humanUp(g) || whyNotOrderPromise(g, r.id) !== null) return '';
+  if (p || !humanUp(g) || shutToMe(r) || whyNotOrderPromise(g, r.id) !== null) return '';
   return `<button class="btn small quiet vowbtn" data-act="govpromise" data-id="${r.id}" title="Go to your war cabinet and promise it ${esc(townName(r))} by a day you name. The odds today set what keeping your word earns and what breaking it costs.">Promise ${esc(townName(r))} to the cabinet</button>`;
 }
 
@@ -3412,11 +3779,13 @@ function swapCard(corpsId: number, target: number): string {
   const c = g.corps.find((x) => x.id === corpsId);
   const r = g.regions[target];
   const vs = c ? swapChoices(g, c, target) : [];
+  // (An island of the Pacific is full at its own room, and the card says that: "Singapore has room for 2 corps.")
+  const full = roomSays(g, r);
   const pct = (x: number): string => `${Math.round(x * 100)}%`;
   const state = (x: Corps): string => `${num(men(x))} men at ${pct(x.str)} of its strength, ${x.dug ? `dug in, ${worksTag(x)}` : 'not dug in'}`;
   const rows = c ? vs.map((b) => `<div class="foldopt"><span class="grow"><b class="foldkeep">${esc(b.name)}</b><small>${esc(state(b))}. It marches to ${esc(g.regions[c.reg].name)}${c.dug ? ` and takes over the fieldworks ${esc(c.name)} stands in` : ''}${b.dug ? `; ${esc(c.name)} takes over its fieldworks` : ''}.</small></span><button class="btn small go" data-act="swap" data-a="${c.id}" data-b="${b.id}" title="${esc(c.name)} and ${esc(b.name)} change places.">Change places</button></div>`).join('') : '';
   return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">${c ? `${esc(g.regions[c.reg].name)} and ${esc(r.name)}` : esc(r.name)} · ${date(g.turn)}</div><h2>Change places</h2></header>
-    <div class="body"><p class="sub" style="margin:0 0 10px">${esc(r.name)} holds every corps its roads will carry, so ${c ? esc(c.name) : 'the corps'} cannot march in beside them. It can change places with one of them in a single order${c ? ` (${esc(state(c))})` : ''}. Both march at the same moment, each spends the moves of its march, and each takes over the fieldworks the other leaves, so a worn corps comes out of the line and a fresh one goes in with nothing lost.</p>${rows || '<div class="empty">No corps there has the moves left to change places this month.</div>'}</div>
+    <div class="body"><p class="sub" style="margin:0 0 10px">${full ? `${esc(full)} ${c ? esc(c.name) : 'The corps'} cannot march in beside them.` : `${esc(r.name)} holds every corps its roads will carry, so ${c ? esc(c.name) : 'the corps'} cannot march in beside them.`} It can change places with one of them in a single order${c ? ` (${esc(state(c))})` : ''}. Both march at the same moment, each spends the moves of its march, and each takes over the fieldworks the other leaves, so a worn corps comes out of the line and a fresh one goes in with nothing lost.</p>${rows || '<div class="empty">No corps there has the moves left to change places this month.</div>'}</div>
     <footer><button class="btn" data-act="close">Leave them where they are</button></footer>`;
 }
 
@@ -3459,7 +3828,7 @@ function siegeBar(r: Region): string {
   const up = humanUp(g);
   if (v.by && atWar(g, me, r.ctrl) && stormCandidates(g, r.id).length) {
     const why = whyNotStormTown(g, r.id);
-    return `<div class="jointbar siegebar"><small title="${esc(v.lines.join(' '))}">${ringIcon(g.nations[me].color, 20)}Siege of ${esc(v.town)} · walls +${Math.round((v.bonus - 1) * 100)}%${v.broken > 0 ? `, ${Math.round(v.broken * 100)}% broken` : ''} · ${v.bySea ? 'fed by sea' : v.closed ? (v.left > 0 ? `stores for ${monthsWord(v.left)}` : 'stores gone') : 'ring not closed'}</small><button class="btn small go" data-act="storm" data-id="${r.id}" ${why ? `disabled title="${esc(why)}"` : 'title="See the odds of an assault before anything is ordered."'}>Storm the town</button></div>`;
+    return `<div class="jointbar siegebar"><small title="${esc(v.lines.join(' '))}">${ringIcon(g.nations[me].color, 20)}Siege of ${esc(v.town)} · walls +${Math.round((v.bonus - 1) * 100)}%${v.broken > 0 ? `, ${Math.round(v.broken * 100)}% broken` : ''} · ${v.bySea ? 'fed by sea' : v.byBook ? 'fed across the lake' : v.closed ? (v.left > 0 ? `stores for ${monthsWord(v.left)}` : 'stores gone') : 'ring not closed'}</small><button class="btn small go" data-act="storm" data-id="${r.id}" ${why ? `disabled title="${esc(why)}"` : 'title="See the odds of an assault before anything is ordered."'}>Storm the town</button></div>`;
   }
   if (r.ctrl === me && v.by && v.inside > 0) {
     const why = whyNotSallyOut(g, r.id);
@@ -3507,13 +3876,20 @@ function siegeBlock(r: Region): string {
     + fact('Town guard', v.guard > 0 ? `${v.guard.toFixed(1)} div` : 'None', v.guard > 0
       ? `Depot troops, police and militia who hold ${v.town} while no army does. ${SIEGE.summonsNot.includes(v.size) ? `A ${v.size === 'capital' ? 'capital' : 'city'} never opens its gates at a summons: its guard has to be beaten in the streets or starved out.` : `A town held only by its guard opens its gates to a force with odds of ${SIEGE.summons} to 1 or better.`}`
       : `${v.town} has no guard of its own${r.ctrl !== r.owner ? ': it is held by a foreign army' : ''}. With no troops inside, it falls to whoever wins the country round it.`)
-    + fact('Stores', v.by ? (v.bySea ? 'By sea' : `${v.left} of ${v.stores} mo`) : `${v.stores} mo`, v.by && v.bySea ? 'Ships still reach the harbour: the town cannot be starved while they do.' : `Closely shut in, ${v.town} feeds its defenders for ${monthsWord(v.stores)}. After that they go hungry, and a hungry garrison gives in.`, v.by && !v.bySea && v.left === 0 ? ' hurt' : '');
+    + fact('Stores', v.by ? (v.bySea ? 'By sea' : v.byBook ? 'Across the lake' : `${v.left} of ${v.stores} mo`) : `${v.stores} mo`, v.by && v.bySea ? 'Ships still reach the harbour: the town cannot be starved while they do.' : v.by && v.byBook ? 'Food still comes in across the lake: the town is not starved while it does.' : `Closely shut in, ${v.town} feeds its defenders for ${monthsWord(v.stores)}. After that they go hungry, and a hungry garrison gives in.`, v.by && !v.bySea && !v.byBook && v.left === 0 ? ' hurt' : '');
   let head: string;
   if (v.by) {
     const ours = alive && allied(g, me!, v.by);
     head = `<div class="sghead">${ringIcon(g.nations[v.by].color, 30)}<span class="grow"><b>${esc(v.town)} is under siege</b><small>${ours && v.by === me ? 'Your army holds' : `${esc(g.nations[v.by].adj)} troops hold`} the country round it${v.since >= 0 ? ` since ${date(v.since)}` : ''}. ${mine ? 'You still hold the town, and the province with it.' : `${esc(g.nations[v.holder].adj)} troops still hold the town, and the province with it.`}</small></span></div>`;
   } else {
-    const say = foe ? `Beat the army in the field and you hold the country round ${esc(v.town)}. The province is yours only when the town itself is stormed, starved out or opens its gates.`
+    // (Ruling 232: with no garrison inside, the town falls with the field; a garrison holds it after.)
+    const drive = driveOut(g);
+    const say = drive && foe ? (v.inside > 0 ? `Beat the army in the field and you hold the country round ${esc(v.town)}. The garrison will hold the town after the field is lost: it must then be stormed or starved out.`
+        : v.inside === 0 ? `Beat the army in the field and ${esc(v.town)} falls with it: with no garrison inside, its guard fights beside the army, behind its walls.`
+        : `If no garrison is inside, ${esc(v.town)} falls with the field. A garrison holds it after, to be stormed or starved out.`)
+      : drive && mine ? (v.inside > 0 ? `Whoever holds ${esc(v.town)} holds the province. The garrison will hold the town after the field is lost: an enemy must then storm it or starve it out.`
+        : `Whoever holds ${esc(v.town)} holds the province. With no garrison inside, an enemy who beats your army in the field takes the town with it. Troops you put inside hold it after the field is lost.`)
+      : foe ? `Beat the army in the field and you hold the country round ${esc(v.town)}. The province is yours only when the town itself is stormed, starved out or opens its gates.`
       : mine ? `Whoever holds ${esc(v.town)} holds the province. Troops you put inside fight from behind its walls, and an enemy who beats your army in the field must still take the town.`
       : `Whoever holds ${esc(v.town)} holds the province.`;
     head = `<div class="sghead plain"><span class="grow"><b>The key to ${esc(r.name)}</b><small>${say}</small></span></div>`;
@@ -3654,16 +4030,18 @@ function regionPane(): string {
   if (ui.sel < 0 && ui.sea >= 0) return seaPane();
   if (ui.sel < 0) {
     return `<h2>${g.human && !g.nations[g.human].alive ? `${esc(natName(g.human))} has fallen` : g.human ? 'Your orders' : 'The map'}</h2><p class="sub">${g.human && !g.nations[g.human].alive ? 'Your country has laid down its arms. End the month and the war goes on without you.' : g.human ? '' : 'Click any region to inspect it. Use Next month or Play to watch the war unfold.'}</p>${scopeNote()}${advice()}${prizesBlock()}${goalsBlock()}${g.human ? `<p class="sub pref">${watchPref() ? 'When you end the month, the map follows the other nations as they move.' : 'When you end the month, the other nations move at once.'} <button class="btn small" data-act="watchpref">${watchPref() ? 'Play them at once' : 'Show their moves'}</button></p>` : ''}
-      <h3>How a month works</h3><ol class="steps"><li>Each army gets four moves a month, shown as gold dots. Tanks and motorized troops in a fresh offensive get one or two more.</li><li>Marching through friendly ground costs one move. Entering enemy ground costs foot infantry two.</li><li>A friendly place too far for this month can still be ordered: right-click it and the army marches there by itself, going on as each month opens. An army with no moves left can be given the same order, and sets off next month. It halts and tells you if the enemy comes near or the way is closed, and any other order ends the march.</li><li>NEXT ARMY, the brass button at the top right of the map, takes you to each army that still has a move, one at a time (key: Tab). STAND THIS MONTH on an army's card takes it out of that round until next month. Its number is the armies at the front you have not touched, and any raised this month; the untouched armies in the rear are a quieter number beside it. END MONTH is never barred: it lights when the front has its orders.</li><li>An attack is settled at once from the Battle Ticket: forces, terrain, forts, supply, air, commanders.</li>${autoDig() ? '<li>An army left where it stands for a whole month digs in, yours and the enemy\'s alike: an earth bank shows under its flag, and the works take three months to finish. Against a line that is dug in and supplied, luck runs against the attacker: odds that are safe in the open become a gamble, the attack costs more men, and one thrown back is spent for the month. Massed guns, the first two months of a German offensive, and tanks against a line with no armour all weaken it. The attack card shows the chance before you commit.</li>' : ''}<li>A nation asks for terms when it has lost too much of its capital, its territory and its army.</li><li>Fleets hold the seas. A sea the enemy commands is closed to troopships and supply ships. Click any sea to see who holds it.</li>${airWar(g) ? '<li>Aircraft fly from airfields, the round pads on the map: click one to see the air groups based there. Fighters patrol their sky to catch raids, stick with a bomber group as its escort, or rest. Any group flies one raid a month. Open <b>Air</b> and plan it from its target: you see the chance of success and the losses to expect, then pick who goes. Bombers from several airfields can meet up for one raid, and the more that go together the smaller the share they lose. Engineers lay out new airfields.</li>' : '<li>Air fleets fly from airfields. Left alone they support the armies and defend their own sky. Given a mission they fight for the sky, bomb industry or strike at shipping, as far as their range allows.</li>'}${g.turn >= 9 ? '<li>In the desert an army is only as strong as the port behind it. Every region of desert between a corps and its nearest working port weakens its attacks and slows its advance, and cargoes sunk on the way to Libya lengthen the Axis line. Infantry on foot in open desert is easy meat for tanks unless it stands in a fortress.</li>' : ''}${g.corps.some((c) => c.airborne) ? '<li>Airborne troops need no ships. Once a month a corps marked Airborne can be dropped on an enemy coast across one sea, whoever holds the water, as long as the enemy\'s fighters do not hold the sky there. It fights without heavy weapons, so pick a weakly held target.</li>' : ''}${g.turn >= 20 ? '<li>Deep inside the Soviet Union an invader outruns his supplies: attacks weaken and marches slow until the railways behind are relaid. Mud and winter make it worse.</li>' : ''}${g.human ? '<li>Every province you hold pays into your treasury each month: factories most, then cities, farmland, harbours and oilfields. Your armies, fleets and air fleets draw their upkeep from it, and what is left buys ' + (budgeted(g) ? 'the arsenal: corps of every kind, aircraft by the wing, warships, and works for your provinces' : 'new corps and works') + '. The treasury is on the top bar: click it for the ledger. Click one of your own regions to raise corps or build works there, or open <b>Build</b> to see everything on order.</li>' + (budgeted(g) ? '<li>The town is the key to its province. Beat the army in the field and you hold only the country round the town: the province is yours when the town itself falls. A town held by nobody but its guard opens its gates to a strong army. A town with troops inside must be <b>stormed</b> (once a month, costly, and weaker the month you arrive), <b>softened</b> first by bombers, ships\' guns and artillery, or <b>starved</b> by keeping an army round it until its stores are gone. An army that closes round a held town marches no further that month. Put your own corps inside a town (click the province, then <b>Into the town</b>) and they fight from behind its walls; a garrison shut in can <b>sally out</b>, and an attack from a neighbouring province can raise the siege. A province under siege pays nothing, raises nothing and runs no trains. A country that is overrun, with its capital ringed, asks for terms.</li><li>Towns grow by what you build in them. The chief place of every province has building plots, one in a village and four in the capital: click a province and look under <b>The town</b>. Commerce pays money, farming feeds the depots, learning quickens research, training and medicine serve the army, and administration brings tax and makes conquered ground pay. Trade agreements pay you and your partner every month: open <b>Build</b>, <b>Towns</b>, <b>Trade agreements</b>. Each needs a trading house, and goods that go by sea can be sunk.</li><li>Every arm has its ground. Tanks are at their best in open country, weak in mountains, cities, marsh and forest, and cannot enter the steepest mountains at all (marked with a pair of peaks). Mountain troops are at home in mountains and hills. Lorries and guns bog down in marsh and mountain. Click any province to see how its ground treats each arm.</li><li>Tanks and infantry are worth more together. Infantry attacking with armour beside it hits up to 15% harder, and the tanks 10% harder with infantry to cover them. One armoured division supports about three of infantry. Tanks sent into a city or a forest alone are easy to pick off.</li><li>The great rivers are on the map, with a bridge wherever a road crosses one. An attack over standing bridges is a little weaker. Blow the bridges (click your province on the bank) and nothing on wheels or tracks can cross, in either direction: tanks, lorries and guns wait while infantry goes over in boats at a heavy cost. Troops driven off a river bank blow the bridges behind them unless fast troops seize them first. Nothing rebuilds itself: bring up an engineer corps.</li><li>The railways are on the map. Troops go by rail only along a working line, and an army is fed from its railhead: the nearest province joined by working track to one of your depots or supplied ports. More than two provinces of road beyond it, your troops fight weaker. Troops driven out of a province often tear up the track behind them, you can order your own to do it, and bombers can cut a line from the air. A cut line stays cut until engineers relay it, so an advance is only as fast as the railway behind it.</li><li>Engineers are raised on the Army shelf. Click the province an engineer corps stands in to give it a month of work there: rebuild bridges, relay a cut railway, rebuild a bombed factory, build field works, lay minefields and booby traps, or demolish fortifications. Sent in with an attack, engineers breach enemy works, clear lanes through his mines and help the infantry across a bridgeless river.</li><li>Heavy equipment needs industry. Tanks, artillery and motorized troops are raised only in a province with factories; aircraft need an aircraft industry and airfields to fly from; ships need a shipyard in a home port. Build a factory in a city and it also pays into the treasury every month. Ring your industry with anti-aircraft guns against bombing, and build airfields where you want fighter patrols.</li><li>A grand campaign is fought at one of five levels, from Cadet to Field Marshal, shown as a badge beside the date. Colonel is the fair fight. Below it your treasury and replacements get a helping hand and rival staffs are slower to attack; above it your rivals are richer and bolder, their bombers come for your factories and railways, and at Field Marshal they land on thinly held coasts and attack together. Battles are worked out the same way at every level. Click the badge to change the level in any month.</li>' : '') + (budgeted(g) ? '<li>Your government is under <b>Cabinet</b> on the top bar. The war cabinet has four offices: put a minister in one, for political capital, and he brings a gain and a price. Decrees put the economy and the call-up on a war footing, one step at a time. The cabinet\'s trust in you rises with ground and battles won and falls with home ground lost and debt. A cabinet that doubts you withholds political capital and a share of the treasury\'s income, and one with no trust left for three months running falls and takes your ministers with it. Every few months the cabinet, or an ally, sets a directive: a job with a last month and a reward. It is yours to carry out or to ignore, but each one ignored in a row costs more trust than the last, and setting one aside early costs half. The town a directive names carries a brass seal on the map with the months left. The cabinet also talks back. Every minister sits with the <b>hawks</b> or the <b>doves</b>: two more of one wing than the other and that wing shapes what the cabinet asks for and what it takes hard. You can <b>call your shot</b>: promise the cabinet an enemy town by a day you name, from the cabinet room or from the province the town stands in, and the odds on the day set what keeping your word earns and breaking it costs. The cabinet reckons a town the way the attack card does, with your corps in reach brought up, and it remembers how each month opened, so marching back a province before you promise changes nothing. And after defeats that could have been won the cabinet may <b>ask for the head of a general</b>, and shows the battles it holds against him: dismiss him and its trust recovers, or stand by him and let his next battle settle who was right. If you would sooner fight the war without the politics, click the level badge beside the date and switch the war cabinet off: what stands open is settled first, at its usual price. Or keep the cabinet and make <b>your office secure</b> on the same card: ministers, directives and trust all work as before, and a cabinet that doubts you still holds money back, but it never falls and you are never turned out.</li>' : '') + '<li>Neutral countries drift toward whoever is winning. Open <b>Powers</b> to court them with political capital, and to see who each one counts as a friend.</li><li>To invade a neutral, pick up an army beside its frontier and send it across. The ground shows in amber, and you are asked whether you mean war before anything moves.' + (budgeted(g) ? ' Striking a country at peace catches it unready: your attacks on its ground hit ' + Math.round((RELATIONS.sneak.attack - 1) * 100) + '% harder that month. The price is paid elsewhere. Every neutral grows warier of you, the victim\'s friends most of all, and some will stop trading with you or lean toward your enemies.' : '') + '</li>' + (budgeted(g) ? (paths(g).length ? '<li>Yours is a small country, and its path is its own. Open <b>Your path</b> on the top bar to join the Axis, join the Allies, stand alone, or found a League with a willing neighbour. No treaty signs your land away and no courting moves you; if you are attacked while you stand alone, you fight alone until you choose a side.</li>' : '') + '<li>Once in a while a few smaller nations found the League, a third alliance that belongs to neither the Axis nor the Allies and shows on the map in a colour of its own. Its members defend one another: declare war on one and you are at war with them all. The declaration prompt names them, and <b>Powers</b> lists its members.</li>' : '') + '<li>In the grand campaign every country has abilities of its own: Germany\'s tanks hit harder in open country, the Soviet Union makes good its losses faster and moves its factories out of reach, Switzerland is a fortress in its mountains and a bank while at peace. Many countries can also raise a special formation from the <b>Build</b> tab, marked with a star: Guards, Alpine troops, heavy tanks, ski troops. Open <b>Abilities</b> on the top bar, or from <b>Build</b> or <b>Powers</b>, to read any country\'s list. A battle\'s ticket names the abilities that count in it.</li><li>Generals gain experience in battle and earn traits from how they fight. Open <b>Generals</b> to give them commands and spend their skill points.</li><li>Every unit keeps a record, and one that has done enough is honoured: a breakthrough, a stand against the odds, a capital entered, a full tour of missions. Keep the honour at the front and the unit fights harder, or send its heroes home to sell war bonds or train the next drafts. Open <b>Honours</b>, or the <b>Record</b> strip under any unit.</li><li>Open <b>Navy</b> to send your fleets out. A corps standing in a port can be shipped to a friendly port or landed on an enemy coast.</li>' + (budgeted(g) ? '<li>Fleets are pieces on the map, handled like armies. Click one of your fleets to pick it up: its ships are laid out as cards by class, and the seas it can reach are ringed. Give it one of five orders. <b>Patrol</b> holds a sea and brings enemy fleets to battle. <b>Raid</b> goes after merchant ships. <b>Escort</b> binds it to one shipping lane and guards the convoys the whole way. <b>Hunt</b> sends its destroyers and carrier aircraft after submarines, which nothing else can sink. <b>Port</b> brings it home to refit. Battleships and cruisers standing off an enemy coast can shell the troops or the factories there once a month: shell first, attack after. Heavy ships need destroyers round them, or a submarine may get one. <b>Split off ships</b> makes an escort group or a bombardment force out of a big fleet.</li><li>A carrier is a floating airfield. Every fleet with carriers brings a wing of fighters and a wing of strike aircraft, laid out as cards beside its ships. At sea they reach every coast of the sea they are in, inland as far as their range allows, and the seas next door. The fighters keep enemy bombers off the fleet and rise to meet any raid on it. The strike aircraft go for a fleet at sea, for ships lying in a harbour, or for anything ashore: click a wing, or open <b>Air</b>, and plan the strike like any raid. Bombers on land can strike ships too, though few crews are trained for it. A fleet has to be found before it can be struck. You see only the enemy ships your side has identified or had reported, so keep the seas searched: ships and carriers search the sea they are in, aircraft search from your coasts, and any group can fly a search of one sea a month. Wings are made up to strength only in harbour, and a carrier with empty decks is worth little in a fight. A harbour raided in the month war is declared is caught unready.</li>' : '') + '<li>Open <b>Air</b> to move your air fleets and give them missions. The month\'s air campaigns are flown when you end the month.</li>' + (budgeted(g) ? '<li>Research is a tree of technologies in five branches: land, air, naval, industry and doctrine. Each of your research teams works on one technology at a time, and a technology opens when the ones before it are done. What you finish lasts for the rest of the war: stronger tanks and infantry weapons, better fighters, cheaper ships, more teams. Some things cannot be ordered at all until their technology is researched: armoured and motorised corps, aircraft carriers, airborne troops. A technology begun before its year takes longer. Open <b>Research</b>, then the tree; a locked order under <b>Build</b> takes you straight to the technology it waits on.</li><li>Money builds an army, oil moves it, and supplies keep it fighting. The six great powers keep a stock of each, shown beside the treasury on the top bar: every month what they make at home and bring in from abroad goes in, and what their tanks, aircraft, ships and people need comes out. When a stock runs dry the forces get only what arrived that month: tanks and lorried troops attack weaker and lose a move, aircraft and fleets are worth less, fewer replacements go out, factories stand idle, and after months of it the nation loses the will to fight. Oil comes from oilfields (click one on the map), from deals with neighbours, and across the sea along the shipping lanes drawn on the map. A lane in amber is losing cargoes to raiders and one in red is cut. Guard your own with an escort; send submarines into an enemy\'s. Synthetic fuel in the technology tree makes oil at home that no raider can reach. Smaller countries buy what they need abroad and are never short.</li><li>An army is made of men, and no country has them without end. Every nation has a reserve of men fit to bear arms, shown as <b>Men</b> on the top bar. Replacements for worn corps and every new corps are drawn from it, and each month a class of young men comes of age and joins it: a larger class in a great country, a smaller one as home ground is lost. When the reserve is spent only the month\'s class reaches the armies and no new corps can be raised, so a war of attrition is lost by the side that runs out of men first. The call-up decrees in the Cabinet enlarge the class. The count is in the ledger, and so is your say over the call-up: take the next class early, which is men now and none for some months after, or hold the standing call-up so that the men go to the corps in the field.</li><li>Allies can fight as one army. Where an ally\'s corps stands in a province with yours, the tray and the province panel offer <b>Join my army</b>. A corps that joins keeps its own flag, pay and supply, but takes your orders in your month: it marches and attacks with your corps, and the ground you take together is yours. Its country lends only a share of its army, and only against enemies it is itself at war with. Send it back from the same place, or leave it behind for a month and it goes home by itself.</li><li>The fog of war hides what your side cannot see. Beside your own lines a foreign army is a flag, a count of its corps and your staff\'s estimate of its strength; a province further off it is a flag and a count; deeper than that the map is dark. What an army is made of is known only once its corps are identified: by fighting them, by an agent with them in view, or by a reconnaissance flight over their province. A report is exact in the month it is made and then goes stale: the strength becomes an estimate that widens every month, morale and rest are no longer known, and after ' + INTEL.reports.keep + ' months the corps is unidentified again. Where the defence is not known, the card that plans an attack gives the odds as a band. Open <b>Spies</b> to recruit agents and send them anywhere on the map. An agent identifies every army in its province and around it, reads a government\'s books in its capital, and can wreck a factory, blow a railway or fire an oilfield in a country you are at war with. Every month abroad an agent may be caught. Keep one at home on guard, because the other side has saboteurs too. The fog can be lifted under <b>Spies</b> if you would rather see everything.</li><li>When a great power has fallen and the great powers have stopped fighting each other, the war is decided and a card gives you the choice: take the victory, or <b>World Domination</b>. That dissolves every alliance and sets every nation still standing against every other, yesterday\'s allies among them, until one is left. It cannot be undone. The Powers tab then shows the standings.</li>' : '<li>Weapons improve on history\'s clock. Open <b>Research</b> to put extra design teams on the branches you want early; a branch left without a team falls behind.</li>') + '' : ''}</ol>${g.human && !askPref() ? '<p class="sub">The question before the month ends is switched off. <button class="btn tiny" data-act="setask" data-on="1">Ask me again</button></p>' : ''}`;
+      <h3>How a month works</h3><ol class="steps"><li>Each army gets four moves a month, shown as gold dots. Tanks and motorized troops in a fresh offensive get one or two more.</li><li>Marching through friendly ground costs one move. Entering enemy ground costs foot infantry two.</li><li>A friendly place too far for this month can still be ordered: right-click it and the army marches there by itself, going on as each month opens. An army with no moves left can be given the same order, and sets off next month. It halts and tells you if the enemy comes near or the way is closed, and any other order ends the march.</li><li>NEXT ARMY, the brass button at the top right of the map, takes you to each army that still has a move, one at a time (key: Tab). STAND THIS MONTH on an army's card takes it out of that round until next month. Its number is the armies at the front you have not touched, and any raised this month; the untouched armies in the rear are a quieter number beside it. END MONTH is never barred: it lights when the front has its orders.</li><li>An attack is settled at once from the Battle Ticket: forces, terrain, forts, supply, air, commanders.</li>${autoDig() ? '<li>An army left where it stands for a whole month digs in, yours and the enemy\'s alike: an earth bank shows under its flag, and the works take three months to finish. Against a line that is dug in and supplied, luck runs against the attacker: odds that are safe in the open become a gamble, the attack costs more men, and one thrown back is spent for the month. Massed guns, the first two months of a German offensive, and tanks against a line with no armour all weaken it. The attack card shows the chance before you commit.</li>' : ''}<li>A nation asks for terms when it has lost too much of its capital, its territory and its army.</li><li>Fleets hold the seas. A sea the enemy commands is closed to troopships and supply ships. Click any sea to see who holds it.</li>${airWar(g) ? '<li>Aircraft fly from airfields, the round pads on the map: click one to see the air groups based there. Fighters patrol their sky to catch raids, stick with a bomber group as its escort, or rest. Any group flies one raid a month. Open <b>Air</b> and plan it from its target: you see the chance of success and the losses to expect, then pick who goes. Bombers from several airfields can meet up for one raid, and the more that go together the smaller the share they lose. Engineers lay out new airfields.</li>' : '<li>Air fleets fly from airfields. Left alone they support the armies and defend their own sky. Given a mission they fight for the sky, bomb industry or strike at shipping, as far as their range allows.</li>'}${g.turn >= 9 ? '<li>In the desert an army is only as strong as the port behind it. Every region of desert between a corps and its nearest working port weakens its attacks and slows its advance, and cargoes sunk on the way to Libya lengthen the Axis line. Infantry on foot in open desert is easy meat for tanks unless it stands in a fortress.</li>' : ''}${g.corps.some((c) => c.airborne) ? '<li>Airborne troops need no ships. Once a month a corps marked Airborne can be dropped on an enemy coast across one sea, whoever holds the water, as long as the enemy\'s fighters do not hold the sky there. It fights without heavy weapons, so pick a weakly held target.</li>' : ''}${g.turn >= 20 ? '<li>Deep inside the Soviet Union an invader outruns his supplies: attacks weaken and marches slow until the railways behind are relaid. Mud and winter make it worse.</li>' : ''}${g.human ? '<li>Every province you hold pays into your treasury each month: factories most, then cities, farmland, harbours and oilfields. Your armies, fleets and air fleets draw their upkeep from it, and what is left buys ' + (budgeted(g) ? 'the arsenal: corps of every kind, aircraft by the wing, warships, and works for your provinces' : 'new corps and works') + '. The treasury is on the top bar: click it for the ledger. Click one of your own regions to raise corps or build works there, or open <b>Build</b> to see everything on order.</li>' + (budgeted(g) ? '<li>The town is the key to its province. Beat the army in the field and you hold only the country round the town: the province is yours when the town itself falls. A town held by nobody but its guard opens its gates to a strong army. A town with troops inside must be <b>stormed</b> (once a month, costly, and weaker the month you arrive), <b>softened</b> first by bombers, ships\' guns and artillery, or <b>starved</b> by keeping an army round it until its stores are gone. An army that closes round a held town marches no further that month. Put your own corps inside a town (click the province, then <b>Into the town</b>) and they fight from behind its walls; a garrison shut in can <b>sally out</b>, and an attack from a neighbouring province can raise the siege. A province under siege pays nothing, raises nothing and runs no trains. A country that is overrun, with its capital ringed, asks for terms.</li><li>Towns grow by what you build in them. The chief place of every province has building plots, one in a village and four in the capital: click a province and look under <b>The town</b>. Commerce pays money, farming feeds the depots, learning quickens research, training and medicine serve the army, and administration brings tax and makes conquered ground pay. Trade agreements pay you and your partner every month: open <b>Build</b>, <b>Towns</b>, <b>Trade agreements</b>. Each needs a trading house, and goods that go by sea can be sunk.</li><li>Every arm has its ground. Tanks are at their best in open country, weak in mountains, cities, marsh and forest, and cannot enter the steepest mountains at all (marked with a pair of peaks). Mountain troops are at home in mountains and hills. Lorries and guns bog down in marsh and mountain. Click any province to see how its ground treats each arm.</li><li>Tanks and infantry are worth more together. Infantry attacking with armour beside it hits up to 15% harder, and the tanks 10% harder with infantry to cover them. One armoured division supports about three of infantry. Tanks sent into a city or a forest alone are easy to pick off.</li><li>The great rivers are on the map, with a bridge wherever a road crosses one. An attack over standing bridges is a little weaker. Blow the bridges (click your province on the bank) and nothing on wheels or tracks can cross, in either direction: tanks, lorries and guns wait while infantry goes over in boats at a heavy cost. Troops driven off a river bank blow the bridges behind them unless fast troops seize them first. Nothing rebuilds itself: bring up an engineer corps.</li><li>The railways are on the map. Troops go by rail only along a working line, and an army is fed from its railhead: the nearest province joined by working track to one of your depots or supplied ports. More than two provinces of road beyond it, your troops fight weaker. Troops driven out of a province often tear up the track behind them, you can order your own to do it, and bombers can cut a line from the air. A cut line stays cut until engineers relay it, so an advance is only as fast as the railway behind it.</li><li>Engineers are raised on the Army shelf. Click the province an engineer corps stands in to give it a month of work there: rebuild bridges, relay a cut railway, rebuild a bombed factory, build field works, lay minefields and booby traps, or demolish fortifications. Sent in with an attack, engineers breach enemy works, clear lanes through his mines and help the infantry across a bridgeless river.</li><li>Heavy equipment needs industry. Tanks, artillery and motorized troops are raised only in a province with factories; aircraft need an aircraft industry and airfields to fly from; ships need a shipyard in a home port. Build a factory in a city and it also pays into the treasury every month. Ring your industry with anti-aircraft guns against bombing, and build airfields where you want fighter patrols.</li><li>A grand campaign is fought at one of five levels, from Cadet to Field Marshal, shown as a badge beside the date. Colonel is the fair fight. Below it your treasury and replacements get a helping hand and rival staffs are slower to attack; above it your rivals are richer and bolder, their bombers come for your factories and railways, and at Field Marshal they land on thinly held coasts and attack together. Battles are worked out the same way at every level. Click the badge to change the level in any month.</li>' : '') + (budgeted(g) ? '<li>Your government is under <b>Cabinet</b> on the top bar. The war cabinet has four offices: put a minister in one, for political capital, and he brings a gain and a price. Decrees put the economy and the call-up on a war footing, one step at a time. The cabinet\'s trust in you rises with ground and battles won and falls with home ground lost and debt. A cabinet that doubts you withholds political capital and a share of the treasury\'s income, and one with no trust left for three months running falls and takes your ministers with it. Every few months the cabinet, or an ally, sets a directive: a job with a last month and a reward. It is yours to carry out or to ignore, but each one ignored in a row costs more trust than the last, and setting one aside early costs half. The town a directive names carries a brass seal on the map with the months left. The cabinet also talks back. Every minister sits with the <b>hawks</b> or the <b>doves</b>: two more of one wing than the other and that wing shapes what the cabinet asks for and what it takes hard. You can <b>call your shot</b>: promise the cabinet an enemy town by a day you name, from the cabinet room or from the province the town stands in, and the odds on the day set what keeping your word earns and breaking it costs. The cabinet reckons a town the way the attack card does, with your corps in reach brought up, and it remembers how each month opened, so marching back a province before you promise changes nothing. And after defeats that could have been won the cabinet may <b>ask for the head of a general</b>, and shows the battles it holds against him: dismiss him and its trust recovers, or stand by him and let his next battle settle who was right. If you would sooner fight the war without the politics, click the level badge beside the date and switch the war cabinet off: what stands open is settled first, at its usual price. Or keep the cabinet and make <b>your office secure</b> on the same card: ministers, directives and trust all work as before, and a cabinet that doubts you still holds money back, but it never falls and you are never turned out.</li>' : '') + '<li>Neutral countries drift toward whoever is winning. Open <b>Powers</b> to court them with political capital, and to see who each one counts as a friend.</li><li>To invade a neutral, pick up an army beside its frontier and send it across. The ground shows in amber, and you are asked whether you mean war before anything moves.' + (budgeted(g) ? ' Striking a country at peace catches it unready: your attacks on its ground hit ' + Math.round((RELATIONS.sneak.attack - 1) * 100) + '% harder that month. The price is paid elsewhere. Every neutral grows warier of you, the victim\'s friends most of all, and some will stop trading with you or lean toward your enemies.' : '') + '</li>' + (budgeted(g) ? (paths(g).length ? '<li>Yours is a small country, and its path is its own. Open <b>Your path</b> on the top bar to join the Axis, join the Allies, stand alone, or found a League with a willing neighbour. No treaty signs your land away and no courting moves you; if you are attacked while you stand alone, you fight alone until you choose a side.</li>' : '') + '<li>Once in a while a few smaller nations found the League, a third alliance that belongs to neither the Axis nor the Allies and shows on the map in a colour of its own. Its members defend one another: declare war on one and you are at war with them all. The declaration prompt names them, and <b>Powers</b> lists its members.</li>' : '') + '<li>In the grand campaign every country has abilities of its own: Germany\'s tanks hit harder in open country, the Soviet Union makes good its losses faster and moves its factories out of reach, Switzerland is a fortress in its mountains and a bank while at peace. Many countries can also raise a special formation from the <b>Build</b> tab, marked with a star: Guards, Alpine troops, heavy tanks, ski troops. Open <b>Abilities</b> on the top bar, or from <b>Build</b> or <b>Powers</b>, to read any country\'s list. A battle\'s ticket names the abilities that count in it.</li><li>Generals gain experience in battle and earn traits from how they fight. Open <b>Generals</b> to give them commands and spend their skill points.</li><li>Every unit keeps a record, and one that has done enough is honoured: a breakthrough, a stand against the odds, a capital entered, a full tour of missions. Keep the honour at the front and the unit fights harder, or send its heroes home to sell war bonds or train the next drafts. Open <b>Honours</b>, or the <b>Record</b> strip under any unit.</li><li>Open <b>Navy</b> to send your fleets out. A corps standing in a port can be shipped to a friendly port or landed on an enemy coast.</li>' + (budgeted(g) ? '<li>Fleets are pieces on the map, handled like armies. Click one of your fleets to pick it up: its ships are laid out as cards by class, and the seas it can reach are ringed. Give it one of five orders. <b>Patrol</b> holds a sea and brings enemy fleets to battle. <b>Raid</b> goes after merchant ships. <b>Escort</b> binds it to one shipping lane and guards the convoys the whole way. <b>Hunt</b> sends its destroyers and carrier aircraft after submarines, which nothing else can sink. <b>Port</b> brings it home to refit. Battleships and cruisers standing off an enemy coast can shell the troops or the factories there once a month: shell first, attack after. Heavy ships need destroyers round them, or a submarine may get one. <b>Split off ships</b> makes an escort group or a bombardment force out of a big fleet.</li><li>A carrier is a floating airfield. Every fleet with carriers brings a wing of fighters and a wing of strike aircraft, laid out as cards beside its ships. At sea they reach every coast of the sea they are in, inland as far as their range allows, and the seas next door. The fighters keep enemy bombers off the fleet and rise to meet any raid on it. The strike aircraft go for a fleet at sea, for ships lying in a harbour, or for anything ashore: click a wing, or open <b>Air</b>, and plan the strike like any raid. Bombers on land can strike ships too, though few crews are trained for it. A fleet has to be found before it can be struck. You see only the enemy ships your side has identified or had reported, so keep the seas searched: ships and carriers search the sea they are in, aircraft search from your coasts, and any group can fly a search of one sea a month. Wings are made up to strength only in harbour, and a carrier with empty decks is worth little in a fight. A harbour raided in the month war is declared is caught unready.</li>' : '') + '<li>Open <b>Air</b> to move your air fleets and give them missions. The month\'s air campaigns are flown when you end the month.</li>' + (budgeted(g) ? '<li>Research is a tree of technologies in six branches: land, air, naval, industry, doctrine and intelligence. Each of your research teams works on one technology at a time, and a technology opens when the ones before it are done. What you finish lasts for the rest of the war: stronger tanks and infantry weapons, better fighters, cheaper ships, more teams. Some things cannot be ordered at all until their technology is researched: armoured and motorised corps, aircraft carriers, airborne troops. A technology begun before its year takes longer. Open <b>Research</b>, then the tree; a locked order under <b>Build</b> takes you straight to the technology it waits on.</li><li>Money builds an army, oil moves it, and supplies keep it fighting. The six great powers keep a stock of each, shown beside the treasury on the top bar: every month what they make at home and bring in from abroad goes in, and what their tanks, aircraft, ships and people need comes out. When a stock runs dry the forces get only what arrived that month: tanks and lorried troops attack weaker and lose a move, aircraft and fleets are worth less, fewer replacements go out, factories stand idle, and after months of it the nation loses the will to fight. Oil comes from oilfields (click one on the map), from deals with neighbours, and across the sea along the shipping lanes drawn on the map. A lane in amber is losing cargoes to raiders and one in red is cut. Guard your own with an escort; send submarines into an enemy\'s. Synthetic fuel in the technology tree makes oil at home that no raider can reach. Smaller countries buy what they need abroad and are never short.</li><li>An army is made of men, and no country has them without end. Every nation has a reserve of men fit to bear arms, shown as <b>Men</b> on the top bar. Replacements for worn corps and every new corps are drawn from it, and each month a class of young men comes of age and joins it: a larger class in a great country, a smaller one as home ground is lost. When the reserve is spent only the month\'s class reaches the armies and no new corps can be raised, so a war of attrition is lost by the side that runs out of men first. The call-up decrees in the Cabinet enlarge the class. The count is in the ledger, and so is your say over the call-up: take the next class early, which is men now and none for some months after, or hold the standing call-up so that the men go to the corps in the field.</li><li>Allies can fight as one army. Where an ally\'s corps stands in a province with yours, the tray and the province panel offer <b>Join my army</b>. A corps that joins keeps its own flag, pay and supply, but takes your orders in your month: it marches and attacks with your corps, and the ground you take together is yours. Its country lends only a share of its army, and only against enemies it is itself at war with. Send it back from the same place, or leave it behind for a month and it goes home by itself.</li><li>The fog of war hides what your side cannot see. Beside your own lines a foreign army is a flag, a count of its corps and your staff\'s estimate of its strength; a province further off it is a flag and a count; deeper than that the map is dark. What an army is made of is known only once its corps are identified: by fighting them, by an agent with them in view, or by a reconnaissance flight over their province. A report is exact in the month it is made and then goes stale: the strength becomes an estimate that widens every month, morale and rest are no longer known, and after ' + INTEL.reports.keep + ' months the corps is unidentified again. Where the defence is not known, the card that plans an attack gives the odds as a band. Open <b>Spies</b> to recruit agents and send them anywhere on the map. An agent identifies every army in its province and around it, reads a government\'s books in its capital, and can wreck a factory, blow a railway or fire an oilfield in a country you are at war with.' + (planRules(g) ? ' A smaller country\'s agents can also steal a great power\'s plans of the weapons only the great powers make, at peace or at war, in its capital or its great yards and aircraft works; a great power that catches one at it may declare war.' : '') + ' Every month abroad an agent may be caught. Keep one at home on guard, because the other side has saboteurs too. The fog can be lifted under <b>Spies</b> if you would rather see everything.</li><li>When a great power has fallen and the great powers have stopped fighting each other, the war is decided and a card gives you the choice: take the victory, or <b>World Domination</b>. That dissolves every alliance and sets every nation still standing against every other, yesterday\'s allies among them, until one is left. It cannot be undone. The Powers tab then shows the standings.</li>' : '<li>Weapons improve on history\'s clock. Open <b>Research</b> to put extra design teams on the branches you want early; a branch left without a team falls behind.</li>') + '' : ''}</ol>${g.human && !askPref() ? '<p class="sub">The question before the month ends is switched off. <button class="btn tiny" data-act="setask" data-on="1">Ask me again</button></p>' : ''}`;
   }
   const r = g.regions[ui.sel];
   const me = g.human;
-  const held = r.ctrl === r.owner ? `${g.nations[r.owner].adj} territory` : `${g.nations[r.owner].adj} territory, held by ${theName(r.ctrl)}`;
+  // (Ground held by agreement says so under its name, with a line for who is reading: pacific.ts `agreedWords`.)
+  const agreed = agreedWords(g, r, me);
+  const held = agreed ? `${esc(agreed.all)}${agreed.own ? `<br>${esc(agreed.own)}` : ''}` : r.ctrl === r.owner ? `${g.nations[r.owner].adj} territory` : `${g.nations[r.owner].adj} territory, held by ${theName(r.ctrl)}`;
   const tags: string[] = [];
   if (r.cap) tags.push('<span class="tag good">Capital</span>');
   if (r.port) tags.push('<span class="tag">Port</span>');
   if (r.seas.length) tags.push(`<span class="tag">Coast: ${r.seas.map((z) => esc(g.seas[z].name)).join(', ')}</span>`);
-  if (r.fort) tags.push(`<span class="tag">Fortified, level ${r.fort.lv}, facing ${r.fort.vs.map((v) => g.nations[v]?.adj ?? v).join(' and ')} ground</span>`);
+  if (r.fort) tags.push(`<span class="tag">Fortified, level ${r.fort.lv} (${worksName(r.fort.lv)}), facing ${r.fort.vs.map((v) => g.nations[v]?.adj ?? v).join(' and ')} ground</span>`);
   if (me === 'POL' && r.sov && r.ctrl === 'POL' && !g.flags.sovietMove && g.turn <= 3) tags.push('<span class="tag bad" title="Once Poland\'s front breaks, the Red Army crosses the border under its pact with Germany and takes this province. Troops left here are lost.">East of the pact line</span>');
   if (me && g.nations[me].alive && allied(g, me, r.ctrl)) tags.push(g.supply[me]?.[r.id] ? '<span class="tag good">In your supply net</span>' : '<span class="tag bad">No supply line to here</span>');
   const sky = skyOver(g, r.id);
@@ -3700,7 +4078,7 @@ function regionPane(): string {
   return `<h2>${esc(r.name)}</h2><div class="sub">${held}</div>${townLine(r)}${dirLine(r)}${vowLine(r)}${pocketNote(r)}${leftWorksNote(r)}${siegeBlock(r)}${freeNote(r)}${standingNote(r)}
     <div class="facts"><div class="fact"><span>Terrain</span><b>${r.terrain[0].toUpperCase() + r.terrain.slice(1)}</b></div><div class="fact"><span>Victory pts</span><b>${r.vp}</b></div><div class="fact"><span>Industry</span><b>${r.fac}${railNote(g, r.id)?.ruined ? ` <small style="color:#f0b3a5;font-weight:500">${railNote(g, r.id)!.ruined} in ruins</small>` : ''}</b></div></div>
     ${tags.length ? `<div class="tags" style="display:flex;gap:5px;flex-wrap:wrap;margin-top:8px">${tags.join('')}</div>` : ''}
-    ${prizeBlock(r)}${placesBlock(r)}${groundBlock(r)}${riverBlock(r)}${railBlock(r)}${provinceWorth(r)}${oilNote(r)}${provinceSlots(r)}${townPlots(r)}
+    ${prizeBlock(r)}${placesBlock(r)}${groundBlock(r)}${riverBlock(r)}${railBlock(r)}${provinceWorth(r)}${repairBlock(r)}${oilNote(r)}${provinceSlots(r)}${townPlots(r)}
     <h3>Forces here</h3>${acts}${shipPorts()}${units}${jobBlock(r)}${spyBlock(r)}
     ${based.length ? `<h3>On the airfields</h3>${based.map((f) => airRow(f, false, true)).join('')}` : ''}${provinceMuster(r)}${ui.sel >= 0 && me ? advice() : ''}`;
 }
@@ -3727,7 +4105,7 @@ function riverBlock(r: Region): string {
     const yours = g.human && allied(g, g.human, r.ctrl);
     return `<div class="rrow"><span><b>${esc(n.river)}</b>, toward ${esc(far.name)}</span><small>Bridges standing. An attack across them is cut to ${Math.round(ENGINEERING.river.attack * 100)}%.</small>${yours ? `<button class="btn small" data-act="blow" data-from="${r.id}" data-to="${far.id}" ${why ? `disabled title="${esc(why)}"` : 'title="Blow the bridges. Nothing on wheels or tracks crosses here, in either direction, until engineers rebuild them."'}>Blow the bridges</button>` : ''}</div>`;
   }).join('');
-  const mined = mines ? `<div class="rrow mined"><span><b>Minefields</b>${mines > 1 ? ', two belts' : ''}</span><small>Mines and booby traps on every road in: an attack on ${esc(r.name)} is cut by ${Math.round(ENGINEERING.mines.attack * mines * 100)}% and costs the enemy a move more to enter, unless his engineers clear lanes.</small></div>` : '';
+  const mined = mines ? `<div class="rrow mined"><span><b>Minefields</b>${mines > 1 ? ', two belts' : ''}</span><small>Minefields and booby traps on every road in: an attack on ${esc(r.name)} is cut by ${Math.round(ENGINEERING.mines.attack * mines * 100)}% and costs the enemy a move more to enter, unless his engineers clear lanes.</small></div>` : '';
   return `<div class="rivers">${rows}${mined}</div>`;
 }
 
@@ -3800,8 +4178,10 @@ function buildPane(): string {
     <div class="facts"><div class="fact"><span>In the treasury</span><b${L.treasury < 0 ? ' style="color:var(--red)"' : ''}>${inHand(L.treasury)}</b></div><div class="fact"><span>${L.budget ? 'After upkeep, a month' : 'Each month'}</span><b${L.net < 0 ? ' style="color:var(--red)"' : ''}>${cash(L.net, true)}</b></div><div class="fact"><span>On order</span><b>${n.queue.length}</b></div></div>
     <div class="acts"><button class="btn small" data-act="ledger">Open the ledger</button>${L.budget && hasTraits(me) ? '<button class="btn small" data-act="traits">National abilities</button>' : ''}</div>`;
   if (L.treasury < 0) out += `<div class="note"><b>The treasury is in debt.</b> Nothing new can be ordered and no replacements go out until the books balance. Unpaid troops rest badly and men drift away.</div>`;
-  const footing = n.atWar.length ? null : peaceFooting(g, me);
-  if (!n.atWar.length) out += `<div class="note"><b>At peace.</b> ${footing === null ? 'Industry runs at half speed until the nation is at war' : `${Math.round(footing * 100)} in 100 of your industry is on war work${L.budget ? ', and the forces cost half as much to keep' : ''}. Once the nation is at war the share climbs step by step, and all of it is on war work in about ${warWorkLeft(g, me)} months`}${footing === null && L.budget ? ', and the forces cost half as much to keep' : ''}.</div>`;
+  const footing = n.atWar.length ? null : peaceFooting(g, me), fv = footingOf(g, me);
+  // (With the nation's footing switched on, its strip stands here in every month: ruling 172. A tip shows in its first month.)
+  if (fv) { const tip = fv.tip ? `foottip:${fv.tip}` : ''; if (tip && g.flags[tip] === undefined) g.flags[tip] = g.turn; out += footingStrip(fv, !!tip && g.flags[tip] === g.turn); }
+  else if (!n.atWar.length) out += `<div class="note"><b>At peace.</b> ${footing === null ? 'Industry runs at half speed until the nation is at war' : `${Math.round(footing * 100)} in 100 of your industry is on war work${L.budget ? ', and the forces cost half as much to keep' : ''}. Once the nation is at war the share climbs step by step, and all of it is on war work in about ${warWorkLeft(g, me)} months`}${footing === null && L.budget ? ', and the forces cost half as much to keep' : ''}.</div>`;
 
   const shelf = (k: Offer['group'], quiet = false): string => list.filter((o) => o.group === k).map((o) => offerButton(o, quiet)).join('');
   const army = (): string => {
@@ -3840,14 +4220,14 @@ function buildPane(): string {
       if (once) out += `<h3>Order aircraft</h3><p class="sub" style="margin:0 0 7px">${esc(once)}</p>${list.filter((o) => o.group === 'air').map((o) => offerButton(o, true, aircraftTag(g, me, o.key.split(':')[1] as 'ftr' | 'bmr') ?? '')).join('')}`;
       else out += `<h3>Order aircraft</h3><p class="sub" style="margin:0 0 7px">${airWar(g) ? 'Aircraft come by the wing from the nation\'s aircraft industry, and are stationed on an airfield of yours, the round pads on the map. A new wing joins a group of its kind there if one has room, or forms a new air group.' : 'Aircraft come by the wing from the nation\'s aircraft industry, and are stationed on airfields: a province where one of your air fleets is based, or one where you have built airfields.'} ${sel && canStation(g, me, sel) ? `Stationing at ${at(sel.name)}.` : 'Click such a province on the map to station them there.'}</p>${shelf('air')}`;
     } else if (ui.arm === 'navy') {
-      out += `<h3>Lay down ships</h3><p class="sub" style="margin:0 0 7px">Ships are laid down in a home port whose shipyard is big enough, and they take a long time. A level 1 yard builds destroyers, submarines and troopships, level 2 cruisers, level 3 carriers and battleships. ${sel && isHome(g, me, sel) && yardLevel(g, sel) > 0 ? `Building at ${at(sel.name)} where its yard will do.` : 'Click one of your ports on the map to build there.'}</p>${shelf('navy')}`;
+      out += `<h3>Lay down ships</h3><p class="sub" style="margin:0 0 7px">Ships are laid down in a home port whose shipyard is big enough, and they take a long time. A level 1 yard builds destroyers, submarines and troopships, level 2 cruisers, level 3 carriers and battleships. ${sel && canLay(g, me, sel, 1) ? `Building at ${at(sel.name)} where its yard will do.` : 'Click one of your ports on the map to build there.'}</p>${shelf('navy')}`;
     } else if (ui.arm === 'towns') out += townsShelf(sel);
     else {
       const own = !!sel && sel.ctrl === me;
       // A smaller power that began the war with no industry (ruling 213(e)): its sentence in place of the words about factories, and the row keeps its tag alone.
       const none = factoryTag(g, me) === 'No industry' ? list.find((o) => o.key === 'work:factory')?.why ?? null : null;
       const rows = none ? list.filter((o) => o.group === 'works').map((o) => (o.key === 'work:factory' ? offerButton(o, true, 'No industry') : offerButton(o, !own))).join('') : shelf('works', !own);
-      out += `<h3>Build works</h3><p class="sub" style="margin:0 0 7px">${own ? `Building at ${at(sel!.name)}.` : '<b style="color:var(--brass)">Click one of your own provinces on the map to build there.</b>'} ${none ? esc(none) : 'Factories go up in cities and add to your income every month.'} Shipyards go in ports. Anti-aircraft guns and airfields can go on any ground you hold.</p>${rows}`;
+      out += `<h3>Build works</h3><p class="sub" style="margin:0 0 7px">${own ? `Building at ${at(sel!.name)}.` : '<b style="color:var(--brass)">Click one of your own provinces on the map to build there.</b>'} ${none ? esc(none) : 'Factories go up in cities and add to your income every month.'} Shipyards go in ports. ${cityDefences(g) ? 'Anti-aircraft guns, searchlights and airfields' : 'Anti-aircraft guns and airfields'} can go on any ground you hold.</p>${rows}`;
     }
   }
 
@@ -3922,7 +4302,7 @@ function townCard(id: number): string {
         : `<button class="btn small${can ? ' go' : ''}" data-act="civic" data-id="${id}" data-line="${o.line}" ${can && humanUp(g) ? '' : 'disabled'}>${o.has ? 'Raise' : 'Build'} · ${money(o.cost)}<small>${months(o.months)}</small></button>`;
     return `<div class="civrow${o.has ? ' has' : ''}${!can && !going && !top && !o.poor ? ' off' : ''}">${civicGlyph(o.line)}<span class="grow"><b>${esc(o.name)}</b><span class="civlv">${names}</span><small>${esc(o.blurb)}</small>${top ? '' : `<small class="eff"><b>${esc(o.label)}:</b> ${esc(o.effect)}</small>`}${o.why && !going && !top ? `<small class="whyno">${esc(o.why)}</small>` : ''}</span>${btn}</div>`;
   };
-  const story = `Think of a town as a high street with a few empty lots. A village has one, a town two, a city three and the capital four. Each lot takes one kind of building, and each building can be raised two more levels. A lot once built on keeps its trade, so decide what each place is for: money, food, learning, soldiers, healing or government.${own ? '' : ' On conquered ground only administration and medicine can be set up.'}`;
+  const story = `Think of a town as a high street with a few empty lots. A village has one, a town two, a city three and the capital four. Each lot takes one kind of building, and each building can be raised two more levels. A lot once built on keeps its trade, so decide what each place is for: money, food, learning, soldiers, healing or government.${own ? '' : !settledTownsOn(g) ? ' On conquered ground only administration and medicine can be set up.' : settledFor(g, r.ctrl, r) ? ' This conquered town has settled: every kind of building can go up here.' : ` Until a conquered town has settled only administration and medicine can be set up: every kind of building can go up here in ${settleLeft(g, r.ctrl, r)} ${settleLeft(g, r.ctrl, r) === 1 ? 'month' : 'months'}.`}`;
   return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">The town plan · ${date(g.turn)}</div><h2>${tv ? townIcon(tv, 30) : ''} ${esc(t.town)}</h2></header>
     <div class="body ledger townplan">
       <div class="lfacts"><div class="lfact"><span>Size</span><b>${esc(upFirst(tv?.sizeWord ?? t.size))}</b></div><div class="lfact"><span>Building plots</span><b>${t.plots.length}</b></div><div class="lfact"><span>Free plots</span><b>${t.free}</b></div><div class="lfact net"><span>In the treasury</span><b class="${have < 0 ? 'neg' : ''}">${inHand(have)}</b></div></div>
@@ -3956,6 +4336,56 @@ function townsShelf(sel: Region | null): string {
     ${own ? `<div class="acts" style="margin-bottom:8px"><button class="btn small" data-act="town" data-id="${sel!.id}">The town plan of ${esc(townIn(g, sel!.id)?.name ?? sel!.name)}</button><button class="btn small" data-act="trade">Trade agreements</button></div>` : '<div class="acts" style="margin-bottom:8px"><button class="btn small" data-act="trade">Trade agreements</button></div>'}
     ${brings.length ? `<h3>What your ${s.count} building${s.count === 1 ? '' : 's'} bring${s.count === 1 ? 's' : ''}</h3><div class="facts brings">${brings.join('')}</div>` : ''}
     <h3>The staff's picks <span class="inhand">the best place for each kind</span></h3>${tips.map(tip).join('') || '<div class="empty">Every plot you hold is built on, or its builders are busy.</div>'}`;
+}
+
+/**
+ * A neutral's bargains (release 2), in the trade office: what the player buys or sells, and every round of bids he can
+ * take part in. A buyer bids a month's price; a seller chooses among the bids, or sells to nobody.
+ */
+function bargainsSection(me: string, up: boolean): string {
+  if (!bargainRules(g)) return '';
+  const rows = bargainsView(g, me).filter((v) => v.buyer === me || v.seller === me || (v.round && (v.round.canBid === null || v.round.mine !== null)));
+  const price = (pp: number | null): string => (pp === null ? '?' : cash(pp));
+  const one = (v: BargainView): string => {
+    const term = v.buyer ? `to ${esc(theName(v.buyer))} for ${price(v.price)} a month, ${v.monthsLeft} month${v.monthsLeft === 1 ? '' : 's'} left` : 'sold to nobody';
+    const tag = v.state === 'cut' ? ' <span class="tag bad">Cut</span>' : v.state === 'raided' ? ' <span class="tag bad">Raided</span>' : '';
+    let act = '';
+    const r = v.round;
+    if (r && r.accept) {
+      act = `<div class="acts">${r.bids.map((b) => `<button class="btn small go" data-act="bargainsell" data-id="${v.id}" data-nat="${b.nat}" ${up ? '' : 'disabled'}>Sell to ${esc(theName(b.nat))} for ${price(b.offer)}</button>`).join('')}<button class="btn small" data-act="bargainsell" data-id="${v.id}" data-nat="" ${up ? '' : 'disabled'}>Sell to nobody</button></div>`;
+    } else if (r && r.canBid === null && r.steps.length) {
+      const k = r.steps.length, pick = [...new Set([0, Math.floor(k / 4), Math.floor(k / 2), Math.floor((3 * k) / 4), k - 1])].map((i) => r.steps[i]);
+      act = `<div class="acts">${r.mine !== null ? `<small>Your bid: ${cash(r.mine)} a month.</small>` : ''}${pick.map((pp) => `<button class="btn small${r.mine === pp ? ' go' : ''}" data-act="bargainbid" data-id="${v.id}" data-pp="${pp}" ${up ? '' : 'disabled'}>Bid ${cash(pp)}</button>`).join('')}</div>`;
+    } else if (r && r.mine !== null) act = `<small>Your bid of ${cash(r.mine)} a month is in. ${esc(r.canBid ?? '')}</small>`;
+    return `<div class="tdeal">${chip(v.seller)}<span class="grow"><b>${esc(v.name)}</b>${tag}<small>${esc(v.sellerName)} sells it ${term}${r ? ` · a round of bids is open (${r.bids.length} bid${r.bids.length === 1 ? '' : 's'})` : ''}</small>${act}</span></div>`;
+  };
+  return `<h3>A neutral's bargains <span class="inhand">a term runs a year</span></h3>
+      <p class="sub">Countries at peace outside both sides sell their goods, or the use of a base, to one country at war a year at a time. When a term ends the countries at war bid a price a month, and the seller chooses. Feeding one side costs the seller the other side's patience.</p>
+      <div class="tdeals">${rows.map(one).join('') || '<div class="empty">You buy and sell nothing from the neutrals just now.</div>'}</div>`;
+}
+
+/**
+ * Volunteer legions (release 2), in the trade office: the legion the player's country has abroad and the patrons it
+ * could send one to, the legions serving in his own army, and every other legion abroad.
+ */
+function legionsSection(me: string, up: boolean): string {
+  if (!legionRules(g)) return '';
+  const all = legionsView(g);
+  const mine = all.find((v) => v.home === me);
+  const left = (v: LegionView): string => (v.corps < 0 ? 'on its way to the line' : `${v.men.toLocaleString('en-US')} men, ${v.monthsLeft} month${v.monthsLeft === 1 ? '' : 's'} of its tour left${v.recall ? ', called home' : ''}`);
+  const one = (v: LegionView, act = ''): string => `<div class="tdeal">${chip(v.home)}<span class="grow"><b>${esc(v.name)}</b><small>${esc(v.homeName)}'s volunteers with ${esc(theName(v.patron))} against ${esc(theName(v.against))} · ${esc(left(v))}</small>${act}</span></div>`;
+  let own = '';
+  if (mine) own = one(mine, mine.recall ? '' : `<div class="acts"><button class="btn small" data-act="legionrecall" ${up ? '' : 'disabled'}>Call them home</button></div>`);
+  else {
+    const offers = legionOffers(g, me);
+    own = offers.map((o) => `<div class="tdeal${o.why ? ' off' : ''}">${chip(o.patron)}<span class="grow"><b>${esc(theName(o.patron))} against ${esc(theName(o.against))}</b>${o.why ? `<small class="whyno">${esc(o.why)}</small>` : ''}</span><button class="btn small${o.why ? '' : ' go'}" data-act="legionsend" data-nat="${o.patron}" data-on="${o.against}" ${!o.why && up ? '' : 'disabled'} title="A legion costs ${LEGIONS.cost} political capital.">Send volunteers</button></div>`).join('');
+  }
+  const serving = all.filter((v) => v.patron === me), others = all.filter((v) => v.home !== me && v.patron !== me);
+  return `<h3>Volunteer legions <span class="inhand">one at a time, a division at most</span></h3>
+      <p class="sub">A country at peace outside both sides may send volunteers to fight for a country at war. They serve in its army under their own name and flag, their drafts come from home, and they come home at their tour's end or when called. The power they fight loses patience with their country.</p>
+      ${mine || legionOffers(g, me).length ? `<div class="tdeals">${own}</div>` : ''}
+      ${serving.length ? `<div class="tdeals">${serving.map((v) => one(v)).join('')}</div>` : ''}
+      <div class="tdeals">${others.map((v) => one(v)).join('') || '<div class="empty">No other volunteers serve abroad just now.</div>'}</div>`;
 }
 
 /** The trade office: the agreements in force and what each pays, the trading houses, and every country that could be signed with. */
@@ -3995,6 +4425,8 @@ function tradeCard(nat: string): string {
       ${mine ? `<h3>Countries that would sign <span class="inhand">${open.length ? `signing costs ${b.cost} political capital` : ''}</span></h3>
       <div class="tdeals">${open.map(offer).join('') || '<div class="empty">Nobody will sign just now.</div>'}</div>
       ${shut.length ? `<div class="acts"><button class="btn small" data-act="tradeall">${all ? 'Hide the countries that will not sign' : `Show the ${shut.length} that will not sign now, and why`}</button></div>${all ? `<div class="tdeals">${shut.map(offer).join('')}</div>` : ''}` : ''}` : ''}
+      ${mine ? bargainsSection(nat, up) : ''}
+      ${mine ? legionsSection(nat, up) : ''}
       <p class="sub" style="margin-top:8px">Your routes are drawn on the map in the wealth view, the coin button beside the zoom.</p>
     </div>
     <footer><button class="btn" data-act="ledger"${mine ? '' : ` data-nat="${nat}"`}>Open the ledger</button><button class="btn go" data-act="close">Close</button></footer>`;
@@ -4002,6 +4434,7 @@ function tradeCard(nat: string): string {
 
 /** A line through points, eased into a curve. */
 function easedPath(p: [number, number][]): string {
+  p = unwrapPts(p.map((q) => [q[0], q[1]] as [number, number]));
   let d = `M${p[0][0].toFixed(1)} ${p[0][1].toFixed(1)}`;
   for (let i = 0; i < p.length - 1; i++) {
     const a = p[i - 1] ?? p[i], b = p[i], c = p[i + 1], e = p[i + 2] ?? c;
@@ -4127,15 +4560,18 @@ function techPane(): string {
     return `<tr><td>${flagIcon(n.id, n.color, 18)} ${esc(n.name)}</td>${v.branches.map((b) => `<td>${b.done}<small>/${b.total}</small></td>`).join('')}</tr>`;
   }).join('')}</table>` : '';
   const v = me ? techView(g, me) : null;
-  if (!v) return `<h2>Research</h2><p class="sub">Every nation's research teams work through a tree of technologies in five branches: land, air, naval, industry and doctrine. What a nation finishes lasts for the rest of the war.</p><div class="acts" style="margin-top:8px"><button class="btn small" data-act="tech">See the technology tree</button></div><h3 style="margin-top:14px">What the great powers have researched</h3>${table}`;
+  if (!v) return `<h2>Research</h2><p class="sub">Every nation's research teams work through a tree of technologies in six branches: land, air, naval, industry, doctrine and intelligence. What a nation finishes lasts for the rest of the war.</p><div class="acts" style="margin-top:8px"><button class="btn small" data-act="tech">See the technology tree</button></div><h3 style="margin-top:14px">What the great powers have researched</h3>${table}`;
   const mine = humanUp(g);
-  const free = v.teams - v.busy;
   const work = v.nodes.filter((x) => x.state === 'work');
   const ready = v.nodes.filter((x) => x.state === 'ready');
   const lane = (id: string): string => TECH.branches.find((b) => b.id === id)?.label ?? id;
   let out = `<h2>Research</h2><p class="sub">Each research team works on one technology at a time. What it finishes lasts for the rest of the war: better weapons, new kinds of formation, cheaper ships, more teams.</p>
     <div class="facts"><div class="fact"><span>Research teams</span><b>${v.teams}</b></div><div class="fact"><span>At work</span><b>${v.busy}</b></div><div class="fact"><span>Researched</span><b>${v.done} of ${v.total}</b></div></div>`;
-  if (free > 0 && ready.length) out += `<div class="note"><b>${free === 1 ? 'One research team has' : `${free} research teams have`} nothing to do.</b> Pick ${free === 1 ? 'its' : 'their'} next work from the list below, or from the tree.</div>`;
+  // (Rider b542: a smaller country's secret service has a team of its own, on the Intelligence branch alone.)
+  if (v.spyTeams) out += `<p class="sub">${v.spyTeams === 1 ? 'One of your research teams is the secret service\'s own, and works' : `${v.spyTeams} of your research teams are the secret service's own, and work`} only on the Intelligence branch.</p>`;
+  const own = ready.filter((x) => x.branch !== 'intel'), spyReady = ready.filter((x) => x.branch === 'intel');
+  if (v.free > 0 && (own.length || spyReady.length)) out += `<div class="note"><b>${v.free === 1 ? 'One research team has' : `${v.free} research teams have`} nothing to do.</b> Pick ${v.free === 1 ? 'its' : 'their'} next work from the list below, or from the tree.</div>`;
+  if (v.spyFree > 0 && spyReady.length) out += `<div class="note"><b>The secret service's team has nothing to do.</b> Pick its next work from the Intelligence branch.</div>`;
   out += `<div class="acts" style="margin-top:10px"><button class="btn go" data-act="tech">Open the technology tree</button></div>`;
   out += `<h3 style="margin-top:14px">In the laboratories</h3>`;
   out += work.length ? work.map((x) => `<button class="buy techrow" data-act="tech" data-id="${x.id}">${branchSign(x.branch)}<span class="grow"><b>${esc(x.name)}</b><small>${esc(x.rule)}</small><span class="tbar"><i style="width:${Math.round((1 - x.left / Math.max(1, x.of)) * 100)}%"></i></span></span><span class="cost">${monthsWord(x.left)}</span></button>`).join('') : `<div class="empty">No team is at work.</div>`;
@@ -4173,7 +4609,7 @@ function techCard(pick?: string): string {
     const why = sel.state !== 'done' && sel.state !== 'work' && sel.why && g.human ? `<small class="whyno">${esc(sel.why)}</small>` : '';
     foot = `<div class="techsel"><div class="grow"><b>${esc(sel.name)}</b> <span class="tag">${esc(lane.label)} · step ${TIER[sel.tier]}</span><p class="flavor">${esc(sel.text)}</p><p class="rule">${esc(sel.rule)}</p>${needs}${sel.state === 'ready' || sel.state === 'locked' ? `<small>${esc(time)}</small>` : ''}${why}</div><div class="techacts">${act}<button class="btn small" data-act="close">Close</button></div></div>`;
   }
-  return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">Research</div><h2>${flagIcon(nat, n.color, 30)} The technology tree</h2><p class="sub">${v.teams} research team${v.teams === 1 ? '' : 's'}, ${v.busy} at work · ${v.done} of ${v.total} technologies researched. A technology opens when the ones before it are done; lines show what leads to what.</p></header>
+  return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">Research</div><h2>${flagIcon(nat, n.color, 30)} The technology tree</h2><p class="sub">${v.teams} research team${v.teams === 1 ? '' : 's'}${v.spyTeams ? `, ${v.spyTeams === 1 ? 'one' : v.spyTeams} of them the secret service's` : ''}, ${v.busy} at work · ${v.done} of ${v.total} technologies researched. A technology opens when the ones before it are done; lines show what leads to what.</p></header>
     <div class="body techbody"><div class="techscroll"><div class="techgrid"><svg class="techlines" aria-hidden="true"></svg>${eras}${lanes}</div></div></div>
     <footer class="techfoot">${foot}</footer>`;
 }
@@ -4387,6 +4823,7 @@ function storyTags(c: Corps): string[] {
   if (isGuards(g, c)) out.push(`<span class="tag hon" title="Named in the order of the day: the highest honour a formation can earn.">${esc(designation(c.nat))}</span>`);
   if (c.leave !== undefined) out.push(`<span class="tag" title="At home with its fame. It cannot be given orders until it is back.">At home until ${date(c.leave)}</span>`);
   if (c.lean && mine) out.push('<span class="tag" title="This corps takes no drafts. It stays as small as its losses leave it, and keeps what it knows.">Veterans only</span>');
+  if (c.school && mine) out.push('<span class="tag good" title="At the battle schools this month: it takes no orders, and comes back a grade better if it is left in peace.">At battle school</span>');
   const r = rivalryOf(g, c.rival);
   if (r && !r.over && mine) out.push(`<span class="tag hon" title="The two have met ${r.met} times. This corps fights ${Math.round(STORIES.rivals.edge * 100)}% harder in any battle its old enemy is in.">Old enemy: ${esc(r.theirsName)}</span>`);
   if (mine && c.rec?.exile && c.home !== undefined) out.push(`<span class="tag bad" title="The place this corps was raised in is in enemy hands.">${esc(g.regions[c.home].name)} lost</span>`);
@@ -4443,13 +4880,84 @@ function honourBlock(a: Award, open: boolean): string {
 
 const STAT_LABELS: Record<UnitKind, [string, string][]> = {
   corps: [['battles', 'Battles'], ['won', 'Won'], ['taken', 'Regions taken'], ['stormed', 'Breakthroughs'], ['stood', 'Stood against odds'], ['pris', 'Prisoners taken'], ['lost', 'Men lost'], ['caps', 'Capitals entered'], ['landings', 'Landings'], ['drops', 'Airborne drops'], ['cut', 'Months cut off'], ['winter', 'Winter battles'], ['desert', 'Desert battles'], ['scores', 'Old scores settled']],
-  air: [['flown', 'Operations flown'], ['missions', 'Bombing missions'], ['nights', 'Night raids'], ['skies', 'Skies won'], ['kills', 'Enemy aircraft downed'], ['sunk', 'Ships sunk'], ['defended', 'Raids met'], ['saved', 'Raiders shot down']],
+  air: [['flown', 'Operations flown'], ['missions', 'Bombing missions'], ['tours', 'Tours finished'], ['nights', 'Night raids'], ['skies', 'Skies won'], ['kills', 'Enemy aircraft downed'], ['sunk', 'Ships sunk'], ['defended', 'Raids met'], ['saved', 'Raiders shot down']],
   fleet: [['actions', 'Actions won'], ['capital', 'Capital ships sunk'], ['tons', 'Tons of shipping sunk'], ['escort', 'Months on escort']],
 };
 
 function statGrid(kind: UnitKind, u: Storied, always: number): string {
   const cells = STAT_LABELS[kind].filter(([k], i) => i < always || (u.rec?.[k] ?? 0) > 0).map(([k, label]) => `<div class="fact"><span>${label}</span><b>${num(u.rec?.[k] ?? 0)}</b></div>`);
   return cells.length ? `<div class="facts">${cells.join('')}</div>` : '';
+}
+
+/**
+ * A bomber group's bombers one by one (bombers.ts): the old hands with their missions and their gunners' kills, the
+ * crews that have gone home and the bombers lost, and for the player his standing order for crews who finish a tour.
+ */
+function bombersBlock(f: AirFleet): string {
+  const R = f.bombers;
+  if (!R || !R.on.length) return '';
+  const B = BOMBERS, rows = bomberCard(g, f), shown = rows.slice(0, 12);
+  const tour = tourOf(f.nat), word = flownWord(f.nat), named = carriesNames(f.nat);
+  const fact = (label: string, v: number | string): string => `<div class="fact"><span>${label}</span><b>${typeof v === 'number' ? num(v) : v}</b></div>`;
+  const shot = (k: number): string => (k === 1 ? 'a fighter shot down' : `${k} fighters shot down`);
+  // An American bomber goes by its name; any other by its marking, with the word its crew calls it by where it has one.
+  const called = (m: { name: string; mark: string }): string => (m.mark && m.mark !== m.name ? `${m.mark}, ${m.name}` : m.name);
+  const line = (r: (typeof rows)[number]): string => `<tr><td><b>${esc(called(r) || 'No name yet')}</b></td><td>${r.missions} ${r.missions === 1 ? word : `${word}s`}</td><td>${r.kills ? shot(r.kills) : ''}</td><td><small>${esc(r.grade)} crew, ${r.crew} of their ${tour}</small></td></tr>`;
+  // In running text a bomber goes by its name alone; its marking stays in its row above (the UI director).
+  const roll = R.roll.slice(-6).reverse().map((x) => {
+    const name = bomberMark(g, f, x.b, x.t).name;
+    const what = x.how === 'home'
+      ? `${name ? `${esc(name)}'s crew` : "A bomber's crew"} went home after ${tour} ${word}s${x.b[3] ? `, with ${shot(x.b[3])}` : ''}`
+      : `${esc(name) || 'A bomber'} was lost with ${x.b[2]} ${x.b[2] === 1 ? word : `${word}s`} flown${x.b[3] ? ` and ${shot(x.b[3])}` : ''}`;
+    return `<p>${date(x.t)}: ${what}.</p>`;
+  }).join('');
+  let order = '';
+  if (f.nat === g.human) {
+    const C = g.stories.crews?.[f.nat], now: CrewOrder = C?.order ?? 'split';
+    const opt = (how: CrewOrder, label: string): string => `<button class="btn ${now === how ? 'on' : ''}" data-act="crews" data-id="${f.id}" data-how="${how}">${label}</button>`;
+    const head = headStart(g, f.nat), tours = C?.bonds.length ?? 0;
+    const crews = (k: number): string => `${countWord(k, true)} ${k === 1 ? 'crew is' : 'crews are'}`;
+    const state = [
+      C?.school ? `${crews(C.school)} at the schools${head ? `: new crews arrive with ${head === 1 ? `${/^[aeiou]/.test(word) ? 'an' : 'a'} ${word}'s` : `${head} ${word}s'`} experience` : ''}.` : '',
+      tours ? `${crews(tours)} on a war bond tour: ${cash(B.bonds.pp * tours)} a month into the treasury.` : '',
+    ].filter(Boolean).join(' ');
+    order = `<p class="sub">Crews go home after ${tour} ${word}s, and their group's readiness rises. Where they go next is your standing order:</p>
+      <div class="seg">${opt('school', 'Train new crews')}${opt('bonds', 'War bond tour')}${opt('split', 'Both in turn')}</div>
+      <p class="sub">Crews at the schools give every new crew experience before their first ${word}, and their own bomber flies on with a new crew. Crews on a war bond tour fly their bomber home, and bring in money every month for ${B.bonds.months[0]} to ${B.bonds.months[1]} months.${state ? ` ${state}` : ''}</p>`;
+  }
+  return `<h3>Bombers</h3>
+      <div class="facts">${fact('On strength', R.on.length)}${fact('Crews gone home', R.home)}${fact(named ? 'Named bombers lost' : 'Bombers lost', R.gone)}</div>
+      <table class="ltab">${shown.map(line).join('')}</table>
+      ${rows.length > shown.length ? `<p class="sub">And ${rows.length - shown.length} more.</p>` : ''}
+      ${roll ? `<div class="reel diary">${roll}</div>` : ''}
+      ${order}`;
+}
+
+/** A unit's holders of its nation's highest award, and for the player's own what he can do with each (valour.ts). */
+function heroesBlock(kind: UnitKind, u: AnyUnit): string {
+  const hs = heroesOf(g, kind, u.id);
+  if (!hs.length) return '';
+  const mine = u.nat === g.human, up = mine && humanUp(g);
+  let todo = 0;
+  const row = (h: Hero): string => {
+    const at = h.at < 0 ? '' : h.kind === 'fleet' ? g.seas[h.at]?.name ?? '' : g.regions[h.at]?.name ?? '';
+    let state: string;
+    if (h.sent === 'bonds') state = `<small>${h.left ? `On a war bond tour: ${h.left} ${h.left === 1 ? 'month' : 'months'} to go` : 'With the unit, back from a war bond tour'}</small>`;
+    else if (h.sent === 'school') state = '<small>At home, training recruits</small>';
+    else if (!mine) state = '<small>With the unit</small>';
+    else {
+      todo++;
+      const opt = (how: Cash, label: string): string => {
+        const why = whyNotSend(g, h, how) || (up ? '' : 'Wait for your turn.');
+        return `<button class="btn small" data-act="hero" data-id="${h.id}" data-how="${how}" title="${esc(why || capital(sendWorth(h, how)))}" ${why ? 'disabled' : ''}>${label}</button>`;
+      };
+      state = `<small>With the unit</small><div class="seg" style="margin-top:5px">${opt('bonds', 'War bond tour')}${opt('school', 'Train recruits')}</div>`;
+    }
+    return `<div class="hon"><span class="grow"><b>${esc(awardTitleOf(h.nat, h.turn))}</b><small>${esc(h.who)} · ${date(h.turn)}${at ? ` · ${esc(at)}` : ''}</small>${state}</span></div>`;
+  };
+  const rows = hs.map(row).join('');
+  const B = VALOUR.bonds;
+  return `<h3>Highest award</h3>${rows}${todo ? `<p class="sub">A holder can stay with the unit or go home. On a war bond tour the crowds bring in ${cash(B.pp)} a month for ${B.months[0]} to ${B.months[1]} months. One who trains recruits sends every later draft to the front better trained.</p>` : ''}`;
 }
 
 function diaryBlock(u: { log?: DiaryLine[] }, shape: { kind?: unknown; ships?: unknown; ftr?: unknown }): string {
@@ -4505,6 +5013,17 @@ function unitRecordCard(kind: UnitKind, u: AnyUnit): string {
       const t = Math.round(training(g, c.nat) * 100);
       extra += `<h3>Replacements</h3><p class="sub" style="margin:0 0 7px">Drafts bring a corps back to strength, but men who have never been under fire thin out what it knows. Drafts reach the front at experience ${t} (${esc(grade(t / 100).toLowerCase())}); this corps stands at ${Math.round(c.xp * 100)}. A corps kept to veterans only stays as small as its losses leave it and keeps its edge.</p>
         <div class="seg"><button class="btn small${c.lean ? '' : ' on'}" data-act="drafts" data-id="${c.id}" data-v="take" ${up ? '' : 'disabled'}>Take drafts</button><button class="btn small${c.lean ? ' on' : ''}" data-act="drafts" data-id="${c.id}" data-v="lean" ${up ? '' : 'disabled'}>Veterans only</button></div>`;
+      // The battle schools (release 2): a quiet month at home, and the corps comes back a grade better.
+      if (g.flags.open === 1) {
+        const no = c.school ? null : whyNoSchool(g, c);
+        const to = drillTo(c.xp);
+        extra += `<h3>Battle school</h3><p class="sub" style="margin:0 0 7px">${c.school
+          ? `At the battle schools this month. If it is left in peace it comes back ${esc(grade(to).toLowerCase())} when your next month opens. It takes no orders until then.`
+          : `A whole quiet month at the battle schools at home brings a corps up one grade${to > c.xp ? `: this one would come back ${esc(grade(to).toLowerCase())}` : ''}. It takes no orders while it is there, and if it has to fight the term is lost. The schools teach drill; only battle makes an elite.`}${no ? ` <b>${esc(no)}</b>` : ''}</p>
+        <div class="seg">${c.school
+          ? `<button class="btn small" data-act="school" data-id="${c.id}" data-v="back" ${up ? '' : 'disabled'}>Call it back</button>`
+          : `<button class="btn small" data-act="school" data-id="${c.id}" data-v="go" ${up && !no ? '' : 'disabled'}>Send to battle school</button>`}</div>`;
+      }
     }
   } else if (kind === 'air') {
     const f = u as AirFleet;
@@ -4525,8 +5044,10 @@ function unitRecordCard(kind: UnitKind, u: AnyUnit): string {
     <div class="body">
       <div class="record">${badge}<div class="who">${who}</div></div>
       <h3>Honours</h3>${hs.length ? `${hs.map((a) => honourBlock(a, true)).join('')}${waiting ? `<p class="sub">An honour carried at the front makes the unit fight harder. Open one to send its heroes home instead: on a bond tour, or to the schools as instructors.</p>` : ''}` : `<div class="empty">None yet. Honours are earned from the record: ${kind === 'corps' ? 'breakthroughs, stands against the odds, capitals entered, sieges outlasted, long service' : kind === 'air' ? 'a full tour of twenty-five bombing missions, a sky won, raids broken up, ships sunk' : 'a great ship sunk in a fleet action, a year on convoy escort, tonnage sunk on the trade routes'}.</div>`}
+      ${heroesBlock(kind, u)}
       <h3>Record</h3>${statGrid(kind, u, kind === 'corps' ? 3 : 1)}
       ${extra}
+      ${kind === 'air' ? bombersBlock(u as AirFleet) : ''}
       <h3>Diary</h3>${diaryBlock(u, u)}
       ${letters.length ? `<h3>Letters</h3>${letters.slice(-4).reverse().map(letterBlock).join('')}` : ''}
     </div><footer>${where >= 0 ? `<button class="btn" data-act="showmap" data-id="${where}">Show on map</button>` : ''}<button class="btn go" data-act="close">Close</button></footer>`;
@@ -4642,6 +5163,16 @@ function honoursPane(): string {
     <div class="facts"><div class="fact"><span>Honours held</span><b>${held.length}</b></div><div class="fact"><span>Cadres at the schools</span><b>${schools} / ${STORIES.veterans.maxSchools}</b></div><div class="fact"><span>On the wall</span><b>${wall.length}</b></div></div>
     <p class="sub">Drafts reach the front at experience ${t} (${esc(grade(t / 100).toLowerCase())}), and a new corps starts at ${Math.round(raisedXp(g, me) * 100)}. Every cadre of veterans sent to the schools raises both.</p>`;
   if (waiting.length) out += `<div class="note"><b>${waiting.length} ${waiting.length === 1 ? 'citation is' : 'citations are'} waiting to be read.</b> <button class="btn small" data-act="nextaward" style="margin-left:6px">Read ${waiting.length === 1 ? 'it' : 'them'}</button></div>`;
+  const heroes = (S.heroes ?? []).filter((h) => h.nat === me);
+  if (heroes.length) {
+    const todo = heroesWaiting(g).length;
+    out += `<h3>${esc(awardTitleOf(me, g.turn))}</h3>${todo ? `<div class="note"><b>${todo} ${todo === 1 ? 'holder is' : 'holders are'} still with ${todo === 1 ? 'the unit' : 'their units'}.</b> Open a unit's record to send one home on a war bond tour or to train recruits.</div>` : ''}`;
+    for (const h of heroes.slice(-12).reverse()) {
+      const alive = !!unitOf(g, h.kind, h.unit);
+      const state = h.sent === 'bonds' ? (h.left ? `on a war bond tour, ${h.left} ${h.left === 1 ? 'month' : 'months'} to go` : 'back from a war bond tour') : h.sent === 'school' ? 'at home, training recruits' : alive ? 'with the unit' : 'lost with the unit';
+      out += `<${alive ? 'button' : 'div'} class="gen${alive ? '' : ' gone'}" ${alive ? `data-act="record" data-type="${h.kind}" data-id="${h.unit}"` : ''}><span class="grow"><b>${esc(h.who)} of ${esc(h.name)}</b><small>${date(h.turn)} · ${esc(capital(state))}</small></span></${alive ? 'button' : 'div'}>`;
+    }
+  }
   out += `<h3>Your honoured units</h3>${mine.length ? mine.map(([k, u]) => unitRow(k, u)).join('') : '<div class="empty">None yet. Honours are earned from the record: breakthroughs, stands against the odds, capitals entered, sieges outlasted, long service, a full tour of bombing missions. Every unit has a <b>Record</b> strip under its name; open it to see how it stands.</div>'}`;
   if (feuds.length || settled.length) {
     out += '<h3>Old enemies</h3>';
@@ -4717,14 +5248,14 @@ function airVerdict(r: AirReport): { text: string; cls: string } {
 
 function airTitle(r: AirReport): string {
   if (r.mission === 'fleet') return `Air strike on the ${r.ships?.[0]?.fleet ?? 'fleet'}`;
-  if (r.mission === 'harbour') return `Raid on the harbour of ${r.place}`;
-  if (r.mission === 'town') return `Bombing of the defences of ${r.region >= 0 ? townName(g.regions[r.region]) : r.place}`;
-  return r.mission === 'superiority' ? `The sky over ${r.place}` : r.mission === 'bomb' ? `Bombing of ${r.place}` : r.mission === 'night' ? `Night raids on ${r.place}` : r.mission === 'ground' ? `Raid on the troops at ${r.place}` : r.mission === 'line' ? `Bombing of the line at ${r.place}` : `Air strikes, ${r.place.replace(/^the /, '')}`;
+  if (r.mission === 'harbour') return `Raid on the harbour of ${placeName(r.place)}`;
+  if (r.mission === 'town') return `Bombing of the defences of ${placeName(r.region >= 0 ? townName(g.regions[r.region]) : r.place)}`;
+  return r.mission === 'superiority' ? `The sky over ${placeName(r.place)}` : r.mission === 'bomb' ? `Bombing of ${placeName(r.place)}` : r.mission === 'night' ? `Night raids on ${placeName(r.place)}` : r.mission === 'ground' ? `Raid on the troops at ${placeName(r.place)}` : r.mission === 'line' ? `Bombing of the line at ${placeName(r.place)}` : `Air strikes, ${g.seas[r.zone]?.name ?? r.place.replace(/^the /, '')}`;
 }
 
 function airBrow(r: AirReport): string {
   const v = airVerdict(r);
-  return `<button class="brow" data-act="airreport" data-id="${r.id}"><b>${esc(airTitle(r))}</b><span class="res ${v.cls}">${v.text}</span><span>${date(r.turn)} · ${airWar(g) ? 'air raid' : 'air campaign'}, ${g.nations[r.attNat].adj} against ${r.defNat ? g.nations[r.defNat].adj : 'enemy'} ${r.mission === 'strike' ? 'shipping' : r.mission === 'fleet' ? `ships in ${esc(r.place)}` : r.mission === 'harbour' ? 'ships in harbour' : r.mission === 'town' ? 'a town' : r.mission === 'superiority' ? 'fighters' : r.mission === 'ground' ? 'troops' : 'industry'}</span></button>`;
+  return `<button class="brow" data-act="airreport" data-id="${r.id}"><b>${esc(airTitle(r))}</b><span class="res ${v.cls}">${v.text}</span><span>${date(r.turn)} · ${airWar(g) ? 'air raid' : 'air campaign'}, ${g.nations[r.attNat].adj} against ${r.defNat ? g.nations[r.defNat].adj : 'enemy'} ${r.mission === 'strike' ? 'shipping' : r.mission === 'fleet' ? `ships ${esc(g.seas[r.zone] ? seaWhere(g.seas[r.zone].name) : `in ${r.place}`)}` : r.mission === 'harbour' ? 'ships in harbour' : r.mission === 'town' ? 'a town' : r.mission === 'superiority' ? 'fighters' : r.mission === 'ground' ? 'troops' : 'industry'}</span></button>`;
 }
 
 function landRow(r: BattleReport): string {
@@ -4821,7 +5352,7 @@ function agentCard(a: AgentView, can: boolean): string {
       ? `<div class="asees"><b>In sight</b>${sees.length ? `<ul>${sees.slice(0, 6).map((s) => `<li>${chip(s.nat)} ${s.corps} ${esc(g.nations[s.nat].adj)} corps at ${esc(g.regions[s.reg].name)}, ${num(s.divs)} ${Math.round(s.divs) === 1 ? 'division' : 'divisions'}</li>`).join('')}${sees.length > 6 ? `<li>and ${sees.length - 6} more armies</li>` : ''}</ul>` : '<p>No army in the province or around it.</p>'}</div>`
       : '';
     const here = g.regions[a.reg];
-    const offers = a.atWork ? a.missions.filter((m) => m.now || !((m.id === 'oil' && !here.oil) || (m.id === 'books' && !here.cap))).map((m) => {
+    const offers = a.atWork ? a.missions.filter((m) => m.now || !((m.id === 'oil' && !here.oil) || (m.id === 'books' && !here.cap) || (THEFT[m.id] !== undefined && (buildsOwn(a.nat) || !PLANS.great.includes(here.ctrl))))).map((m) => {
       const odds = m.success !== null ? `Comes off ${chance(m.success)} of the time · caught ${chance(m.caught)}` : a.abroad ? `Caught ${chance(m.caught)} a month` : 'No risk at home';
       return `<button class="buy offer amis${m.now ? ' now' : ''}" data-act="spymission" data-id="${a.id}" data-m="${m.id}" ${m.ok && can && !m.now ? '' : 'disabled'}><span class="grow"><b>${esc(m.label)}${m.now ? ' <span class="tag good">Current work</span>' : ''}</b><small>${esc(m.text)}</small><small class="odds">${odds}</small>${m.ok ? '' : `<small class="whyno">${esc(m.why)}</small>`}</span></button>`;
     }).join('') : `<p class="sub">${esc(a.doing)}. Orders can be given once the agent is at work.</p>`;
@@ -4842,7 +5373,7 @@ function spiesPane(): string {
   const why = whyNotRecruitAgent(g);
   const T = room.threat;
   const threat = T.foes.length
-    ? `<div class="note ${T.guards ? '' : 'warn'}"><b>Saboteurs at home.</b> ${esc(upFirst(listOf(T.foes.map(theName))))} ${T.foes.length === 1 ? 'has' : 'have'} agents of ${T.foes.length === 1 ? 'its' : 'their'} own. Each month there is about a ${chance(T.chance)} chance that one of them wrecks a factory or blows a railway on your home ground. ${T.guards ? `You have ${T.guards} ${T.guards === 1 ? 'agent' : 'agents'} on guard: a guard in or beside the province stops a plot ${chance(INTEL.enemy.near)} of the time, and is some help everywhere else.` : 'Nobody is on guard. An agent kept at home stops most plots in its own province and the ones beside it, and is some help everywhere else.'}</div>`
+    ? `<div class="note ${T.guards ? '' : 'warn'}"><b>Saboteurs at home.</b> ${esc(upFirst(listOf(T.foes.map(theName))))} ${T.foes.length === 1 ? 'has' : 'have'} agents of ${T.foes.length === 1 ? 'its' : 'their'} own. Each month there is about a ${chance(T.chance)} chance that one of them wrecks a factory or blows a railway on your home ground.${T.foes.length > 1 ? ` By country: ${esc(T.foes.map((f) => `${theName(f)} ${chance(T.rate[f] ?? 0)}`).join(', '))}.` : ''} ${T.guards ? `You have ${T.guards} ${T.guards === 1 ? 'agent' : 'agents'} on guard: a guard in or beside the province stops a plot ${chance(INTEL.enemy.near)} of the time, and is some help everywhere else.` : 'Nobody is on guard. An agent kept at home stops most plots in its own province and the ones beside it, and is some help everywhere else.'}</div>`
     : '';
   const books = room.books.length ? `<h3>Books you are reading</h3><div class="acts">${room.books.map((id) => `<button class="btn small" data-act="books" data-nat="${id}">${chip(id)} ${esc(natName(id))}</button>`).join('')}</div>` : '';
   const file = room.notes.slice(0, 14).map((n) => `<div class="snote ${n.good ? 'good' : 'bad'}"><small>${date(n.turn)}</small><span>${esc(n.text)}</span></div>`).join('');
@@ -4855,6 +5386,14 @@ function spiesPane(): string {
     <div class="acts" style="margin-top:8px"><button class="btn" data-act="spyrecruit" ${can && !why ? '' : `disabled title="${esc(can ? why ?? '' : 'Orders are given in your own month.')}"`}>Recruit an agent · ${num(room.cost)}</button><button class="btn small" data-act="fog" title="${room.fog ? 'Shows every army on the map, as before spies were in the game.' : 'Hides the armies your side cannot see.'}">${room.fog ? 'Lift the fog of war' : 'Lay the fog of war again'}</button></div>
     ${can && why && room.agents.length < room.most ? `<p class="sub whyno">${esc(why)}</p>` : ''}
     <h3>Your agents</h3>${list}
+    ${room.found?.length ? `<h3>Enemy agents uncovered</h3>${room.found.map((f) => {
+    // (Double agents, Brian, 22 November, release 2: TURN beside ARREST.)
+    const whyTurn = room.doubles ? whyNotTurnAgent(g, f.id) : null;
+    const turn = room.doubles ? `<button class="btn small" data-act="turnfoe" data-id="${f.id}" ${can && !whyTurn ? '' : 'disabled'} title="${esc(whyTurn ?? 'Turn the agent: they go back to their service and work for you, warning of every new agent the service sends and opening its books, until they are found out.')}">TURN</button>` : '';
+    return `<div class="snote bad"><span>${esc(f.text)}. ${esc(f.then)}</span><button class="btn small" data-act="arrest" data-id="${f.id}" ${can ? '' : 'disabled'} title="${f.watch ? 'Arrest the agent: they map your defences no more.' : 'Arrest the agent before they can strike.'}">ARREST</button>${turn}</div>`;
+  }).join('')}` : ''}
+    ${room.doubles?.length ? `<h3>Double agents</h3>${room.doubles.map((d) => `<div class="snote good">${chip(d.of)}<span>${esc(d.text)}</span></div>`).join('')}` : ''}
+    ${room.orders?.length ? `<h3>The enemy's orders</h3>${room.orders.map((o) => `<div class="snote ${o.done ? '' : 'good'}"><span>${esc(o.text)}</span><button class="btn small" data-act="showmap" data-id="${o.target}">Show on map</button></div>`).join('')}` : ''}
     ${books}${threat}
     <details class="spyhow"><summary>How the secret war works</summary><ul>
       <li>An agent sent to a province is on the road for a month. From then on it reports every army there and in the provinces around it, and your armies attack that province ${Math.round(INTEL.battle.attack * 100)}% harder.</li>
@@ -4862,6 +5401,8 @@ function spiesPane(): string {
       <li>Against a country you are at war with, an agent can wreck a factory, blow a railway or fire an oilfield. The attempt is made as the month turns, and afterwards the agent must lie low for ${INTEL.risk.lieLow} months.</li>
       <li>Every month abroad an agent may be caught, and a caught agent is gone for good. Capitals, countries at war with you and provinces on alert after sabotage are the most dangerous. A neutral that catches your spy thinks the worse of your side.</li>
       <li>Work that comes off earns experience. An ${esc(INTEL.agents.ranks[1].toLowerCase())} and then a ${esc(INTEL.agents.ranks[2].toLowerCase())} are harder to catch and surer in sabotage.</li>
+      ${room.watchHelp ? `<li>${esc(room.watchHelp)}</li>` : ''}
+      ${room.turnedHelp ? `<li>${esc(room.turnedHelp)}</li><li>An enemy agent your hunters uncover can be turned instead of arrested. As your double agent they warn of every new agent their service sends against you, and open their country's books, until their own side stops trusting them.</li>` : ''}
     </ul></details>
     ${file ? `<h3>The service's file</h3><div class="sfile">${file}</div>` : ''}`;
 }
@@ -4878,7 +5419,7 @@ function booksCard(nat: string): string {
   const staff = rivalStaff(g, nat);
   const depot = S ? `<div class="lfacts two"><div class="lfact"><span>Oil in the depots</span><b>${amt(S.oil.stock)} <small>${monthsWordOf(S.oil.months)}</small></b></div><div class="lfact"><span>Supplies in the depots</span><b>${amt(S.sup.stock)} <small>${monthsWordOf(S.sup.months)}</small></b></div></div>` : `<p class="sub">${esc(upFirst(theName(nat)))} keeps no stocks of oil and supplies.</p>`;
   return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">Secret intelligence · ${date(g.turn)}</div><h2>${flagIcon(nat, n.color, 34, 'inh')} The books of ${esc(theName(nat))}</h2></header>
-    <div class="body ledger books"><p class="sub">${b.agent ? `Read by agent ${esc(b.agent)} in ${esc(cap)}. For as long as the agent is not caught, these figures are the true ones, month by month.` : `${esc(upFirst(theName(nat)))} is your ally: its books are open to you.`}</p>
+    <div class="body ledger books"><p class="sub">${b.double ? `Read by double agent ${esc(b.agent ?? '')}, inside the ${esc(n.adj)} service. For as long as the agent is trusted there, these figures are the true ones, month by month.` : b.agent ? `Read by agent ${esc(b.agent)} in ${esc(cap)}. For as long as the agent is not caught, these figures are the true ones, month by month.${doublesOn(g) ? ' Unless the agent has been turned: then the army will look smaller than it is.' : ''}` : `${esc(upFirst(theName(nat)))} is your ally: its books are open to you.`}</p>
     <div class="lfacts"><div class="lfact"><span>Treasury</span><b>${inHand(b.treasury)}</b></div><div class="lfact"><span>Income a month</span><b>${cash(b.gross)}</b></div><div class="lfact"><span>Upkeep a month</span><b>${cash(b.upkeep)}</b></div><div class="lfact"><span>Left over</span><b class="${b.net < 0 ? 'neg' : ''}">${cash(b.net, true)}</b></div></div>
     <div class="lfacts"><div class="lfact"><span>Army</span><b>${num(b.divisions)} <small>divisions</small></b></div><div class="lfact"><span>Formations</span><b>${b.corps} <small>corps</small></b></div><div class="lfact"><span>Technologies</span><b>${b.researched} <small>researched</small></b></div><div class="lfact"><span>On order</span><b>${b.queue.length}</b></div></div>
     ${staff ? `<h3>Its general staff</h3>${staffRow(staff)}` : ''}
@@ -4908,6 +5449,8 @@ function nextCard(): typeof ui.modal {
     ui.seenPass = g.passings.length;
     if (ids.length) return { kind: 'passing', ids };
   }
+  // Peace in the Winter War (ruling 228, 1b): at the month's start, when the offer is new or its terms have changed.
+  if (me && g.nations[me].alive && !passing && humanUp(g) && !onEve(g) && winterCardDue(g)) return { kind: 'winterpeace' };
   if (!act || !me || !g.nations[me].alive || passing) return null;
   if (act.winner === me && !g.flags['dom:hail']) { g.flags['dom:hail'] = g.turn; return { kind: 'worldwon' }; }
   if (act.open && humanUp(g) && !onEve(g) && !g.flags['dom:seen']) { g.flags['dom:seen'] = g.turn; return { kind: 'lastact' }; }
@@ -4982,6 +5525,27 @@ function lastActCard(ask: boolean): string {
     <div class="pathrow domrow${ask ? ' now' : ''}"><div class="pathhead"><b>World Domination</b>${btn}</div><p>Every alliance is dissolved. All ${B.left} nations still standing, yesterday's allies among them, are at war with one another from today. Troops on a former ally's soil go home under safe conduct. Nobody makes peace again: <b>the last great power standing has the world</b> once it holds ${shareWords(B.need)} of it, and the countries still standing then lay down their arms.</p></div>
     ${can ? '' : `<div class="note">${esc(act.why ?? 'Orders are given in your own month.')}</div>`}</div>
     <footer><button class="btn go" data-act="close">Decide later</button></footer>`;
+}
+
+/**
+ * Peace in the Winter War (ruling 228, 1b): Finland asks it of a Soviet player, Moscow offers it to a Finnish one, on
+ * what the Red Army holds this month. FIGHT ON is lit and takes Enter and Esc, the answer next month can undo; the
+ * peace takes a click.
+ */
+function winterPeaceCard(wp: WinterPeace): string {
+  const why = whyNotOrderWinterPeace(g), keys = !fingers(), red = wp.to === 'SOV';
+  const facts = [
+    `<div class="fact"><span>${red ? 'Yours by the peace' : 'Given up by the peace'}</span><b>${wp.cede.length ? esc(listOf(wp.cede)) : 'No ground'}</b></div>`,
+    wp.back.length ? `<div class="fact"><span>${red ? 'Handed back to Finland' : 'Handed back to you'}</span><b>${esc(listOf(wp.back))}</b></div>` : '',
+    wp.since < g.turn ? `<div class="fact"><span>Offered since</span><b>${date(wp.since)}</b></div>` : '',
+  ].join('');
+  return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">The Winter War · ${date(g.turn)}</div><h2>${esc(wp.title)}</h2></header>
+    <div class="body path"><p class="lead">${esc(wp.body)}</p>${wp.note ? `<p class="lead quiet">${esc(wp.note)}</p>` : ''}
+    <div class="facts">${facts}</div>
+    <div class="pathrow"><div class="pathhead"><b>${esc(wp.yes)}</b><button class="btn" data-act="winterpeace" ${why ? 'disabled' : ''}>${esc(wp.yes)}</button></div><p>${esc(wp.yesLine)}</p></div>
+    <div class="pathrow now"><div class="pathhead"><b>${esc(wp.no)}</b></div><p>${esc(wp.noLine)}</p></div>
+    ${why ? `<div class="note">${esc(why)}</div>` : ''}</div>
+    <footer><button class="btn go" data-act="close">${esc(wp.no)}${keys ? '<kbd>Enter</kbd>' : ''}</button></footer>`;
 }
 
 /** The end of the last act, for a player who is the last one standing. */
@@ -5059,9 +5623,17 @@ function staffsCard(): string {
     <footer><button class="btn go" data-act="close">Close</button></footer>`;
 }
 
+/** How near a country with a row of terms is to asking for them: two lines under its bar, met or not yet, and no figure (ruling 196(h); sheet 25, box 5). */
+function termsRows(nat: string): string {
+  const t = termsCard(g, nat, g.human);
+  if (!t) return '';
+  return `<div class="will terms"><small class="termshead">${esc(t.label)}</small>${t.rows.map((r) => `<div class="termsrow${r.met ? ' met' : ''}"><span>${r.met ? '✓' : '○'} ${esc(r.text)}</span><i>${r.met ? 'MET' : 'NOT YET'}</i></div>`).join('')}${t.then ? `<div class="termsthen${nat === g.human ? ' own' : ''}">${esc(t.then)}</div>` : ''}</div>`;
+}
+
 function powersPane(): string {
   const act = lastAct(g);
   if (act?.on) return worldPane();
+  const wp = winterPeace(g);
   const at = Object.values(g.nations).filter((n) => !n.dormant && (n.atWar.length || n.fellOn));
   const neutral = Object.values(g.nations).filter((n) => n.alive && !n.atWar.length && !n.dormant);
   const offer = act?.open && act.decided
@@ -5079,7 +5651,7 @@ function powersPane(): string {
       const form = gv ? ` <button class="btn tiny" data-act="cabinet" data-nat="${n.id}" title="${esc(gv.form.name)}. ${esc(gv.form.blurb)}">${FORM_WORD[gv.form.id]}</button>` : '';
       // Its general staff: the character it has in this war, and its main effort where the player may know it.
       const staff = rivalStaff(g, n.id);
-      out += `<div class="nat">${chip(n.id)}<b>${esc(n.name)}${n.freedOn ? ` <i class="tag good" title="Liberated by ${esc(theName(n.freedOn.by))}. It stands for as long as its capital does.">Freed ${date(n.freedOn.turn)}</i>` : ''}</b><small${army.exact ? '' : ' title="Your staff\'s estimate. An agent reading its books in its capital would give the true figure."'}>${armyWords(army)}${books}${form}</small><div class="will"><div class="meter"><i class="${will < 0.35 ? 'low' : ''}" style="width:${Math.round(will * 100)}%"></i></div><small>At war with ${n.atWar.map(theName).join(', ')}</small></div>${staff ? staffRow(staff) : ''}</div>`;
+      out += `<div class="nat">${chip(n.id)}<b>${esc(n.name)}${n.freedOn ? ` <i class="tag good" title="Liberated by ${esc(theName(n.freedOn.by))}. It stands for as long as its capital does.">Freed ${date(n.freedOn.turn)}</i>` : ''}</b><small${army.exact ? '' : ' title="Your staff\'s estimate. An agent reading its books in its capital would give the true figure."'}>${armyWords(army)}${books}${form}${footingWord(g, n.id) ? ` · ${esc(footingWord(g, n.id)!)}` : ''}</small><div class="will"><div class="meter"><i class="${will < 0.35 ? 'low' : ''}" style="width:${Math.round(will * 100)}%"></i></div><small>At war with ${n.atWar.map(theName).join(', ')}</small></div>${termsRows(n.id)}${staff ? staffRow(staff) : ''}${wp?.from === n.id ? `<div class="peaceask"><small>${esc(wp.row)}</small><button class="btn tiny" data-act="peaceterms">Terms ▸</button></div>` : ''}</div>`;
     } else {
       const f = fallen.find((x) => x.nat === n.id);
       const how = f?.fell.how === 'annexed' ? `Annexed by ${theName(n.fellOn!.to)}` : f?.fell.how === 'terms' ? `Left the war by treaty with ${theName(n.fellOn!.to)}` : `Asked ${theName(n.fellOn!.to)} for terms in week ${n.fellOn!.week}`;
@@ -5218,7 +5790,7 @@ const SHIP_CLASSES: ShipClass[] = ['bb', 'cv', 'ca', 'dd', 'ss'];
 /** Ships that are reported and not identified, as a row: whose they are, where, and roughly how many. */
 function shipsReportRow(s: FleetSeen): string {
   return `<div class="corps fleet vague"><svg width="34" height="24" viewBox="-14 -9 28 18" class="ctr"><path class="hull" d="${HULL}" fill="${g.nations[s.nat].color}" opacity=".45"/><text x="0" y="3.2" class="qm">?</text></svg><span class="nm">${esc(s.name)}</span><span></span>
-    <span class="meta">${s.atSea ? `At sea in the ${esc(g.seas[s.zone].name)}` : `In harbour at ${esc(g.regions[s.base]?.name ?? 'their base')}`}</span>
+    <span class="meta">${s.atSea ? `At sea ${esc(seaWhere(g.seas[s.zone].name))}` : `In harbour at ${esc(g.regions[s.base]?.name ?? 'their base')}`}</span>
     <span class="meta">${esc(s.size)}. Not identified.</span></div>`;
 }
 
@@ -5244,9 +5816,12 @@ function seaOddsLine(f: Fleet, zone: number, meet: 'battle' | 'shy'): string {
   const lead = offers ? 'on patrol it would bring the enemy fleet to battle' : 'the enemy fleet is too strong here to offer battle';
   if (!p || !p.odds) return lead;
   const n = (s: Record<string, number>): number => Object.values(s).reduce((a, b) => a + b, 0);
-  const one = (x: number): string => (x >= 9.95 ? 'over 10' : x.toFixed(1));
+  // (1.5.3, playtest #33) The odds as the attack card says them (seaplan.ts): "more than 10", and "less than 0.1", not
+  // "0.0"; and said once where both ends of the band read the same, "more than 10 to 1 all day", not "(over 10 to over 10)".
+  const swing = oddsSwing(p.odds.low, p.odds.high);
+  const odds = swing.endsWith(' all day') ? lowerFirst(swing) : `${oddsWord(p.odds.mid)} to 1 (${oddsWord(p.odds.low)} to ${oddsWord(p.odds.high)})`;
   const ours = n(p.likely.ours), theirs = n(p.likely.theirs);
-  return `${lead}: odds ${one(p.odds.mid)} to 1 (${one(p.odds.low)} to ${one(p.odds.high)}), ${p.verdict.toLowerCase()}${offers ? '' : ' if he comes to you'}; likely to cost ${ours} of your ship${ours === 1 ? '' : 's'} for ${theirs} of his`;
+  return `${lead}: odds ${odds}, ${p.verdict.toLowerCase()}${offers ? '' : ' if he comes to you'}; likely to cost ${ours} of your ships for ${theirs} of his`;
 }
 
 /** The orders the player can give the fleet that is picked. */
@@ -5268,18 +5843,22 @@ function fleetOrders(f: Fleet): string {
     }
     if (s.torpedo >= 0.02) more.push(`<span style="color:var(--red)">${pc100(s.torpedo)} chance of a heavy ship torpedoed: too few destroyers</span>`);
     if (now === 'patrol' && s.meet !== 'clear') more.push(esc(seaOddsLine(f, s.zone, s.meet)));
-    return `<button class="pickrow${s.here ? ' pick' : ''}" data-act="sail" data-zone="${s.zone}"><span class="grow"><b>${esc(s.name)}</b><br>${small(`${foe} · your side ${num(s.ours)}${more.length ? `<br>${more.join(' · ')}` : ''}`)}</span>${s.here ? '<span class="tag good">Here now</span>' : ''}</button>`;
+    return `<button class="pickrow${s.here ? ' pick' : ''}" data-act="sail" data-zone="${s.zone}"><span class="grow"><b>${esc(s.name)}</b><br>${small(`${foe} · your side ${num(s.ours)}${more.length ? `<br>${more.join(' · ')}` : ''}`)}</span>${s.here ? '<span class="tag good">Here now</span>' : ''}${s.raidOnly ? '<span class="tag">Raid only</span>' : ''}</button>`;
   }).join('');
   const st = (s: Stance, label: string): string => `<button class="btn small${now === s ? ' on' : ''}" data-act="stance" data-stance="${s}" title="${esc(FLEETS.orders[s].blurb)}">${label}</button>`;
+  const passing = f.stance === 'passage';
   const will = now === 'raid' ? 'raid shipping' : now === 'hunt' ? 'hunt submarines' : 'patrol';
   let out = `<div class="orders">
-    <div class="acts">${st('patrol', 'Patrol')}${st('raid', 'Raid shipping')}${pieces ? st('hunt', 'Hunt submarines') : ''}<button class="btn small" data-act="toport" ${atSea(f) ? '' : 'disabled'} title="${esc(atSea(f) ? 'A fleet in harbour refits quickly.' : inHarbour(f))}">Return to port</button><button class="btn small${ui.rebase ? ' on' : ''}" data-act="rebase">Change base</button>${o.split ? '<button class="btn small" data-act="fleetsplit" title="Send some of its ships off as a fleet of their own: to escort a lane, to hunt submarines, to shell a coast.">Split off ships</button>' : ''}</div>`;
+    <div class="acts">${passing ? (adrift(f) ? adriftButtons(f, 'btn small') : `<button class="btn small" data-act="toport" title="${esc(o.held ?? '')}">Turn back</button>`) : `${st('patrol', 'Patrol')}${st('raid', 'Raid shipping')}${pieces ? st('hunt', 'Hunt submarines') : ''}<button class="btn small" data-act="toport" ${atSea(f) ? '' : 'disabled'} title="${esc(atSea(f) ? 'A fleet in harbour refits quickly.' : inHarbour(f))}">Return to port</button><button class="btn small${ui.rebase ? ' on' : ''}" data-act="rebase">Change base</button>`}${o.split ? '<button class="btn small" data-act="fleetsplit" title="Send some of its ships off as a fleet of their own: to escort a lane, to hunt submarines, to shell a coast.">Split off ships</button>' : ''}</div>${passing && o.held ? `<p class="sub">${esc(o.held)}</p>` : ''}`;
   const wings = wingsOfFleet(g, f.id);
   if (wings.length) {
     out += `<h3>Its aircraft</h3><p class="sub" style="margin:0 0 6px">A carrier is a floating airfield. At sea its aircraft reach every coast of the sea they are in, inland as far as their range allows, and the seas next door. Fighters keep enemy bombers off the fleet; strike aircraft go for ships, harbours and targets ashore. They are made up to strength only in harbour.</p>${wings.map((w) => `<button class="pickrow" data-act="wing" data-id="${w.id}">${groupIcon(w.kind, f.nat)}<span class="grow"><b>${esc(w.label)}</b> · ${num(w.aircraft)} of ${num(w.est)}<br>${small(esc(`${w.doing}. Reach ${num(w.range)} km.${w.aircraft < w.est ? ` ${w.note}` : ''}`))}</span><span class="tag${w.flew ? '' : ' good'}">${w.flew ? 'Flew' : w.kind === 'bmr' ? 'Plan a strike' : 'Orders'}</span></button>`).join('')}`;
   }
   if (pieces && o.lanes.length) {
-    out += `<h3 id="flanes">Escort a shipping lane</h3><p class="sub" style="margin:0 0 6px">An escort sails with the convoys the whole length of the lane. Destroyers count most, carriers and cruisers help, and battleships guard nothing.</p>${o.lanes.map((p) => `<div class="pickrow${p.bound ? ' pick' : ''}">${flagIcon(p.to, g.nations[p.to].color, 18, 'inh')}<span class="grow"><b>${esc(upFirst(p.name))}</b><br>${small(p.bound ? `This fleet is its escort. ${pc100(p.now)} of the cargoes are being sunk.` : p.why ? esc(p.why) : p.raid <= 0 ? 'No raiders are on it now.' : `Cargoes sunk: ${pc100(p.now)} now, ${pc100(p.then)} with this fleet as its escort.`)}</span>${p.bound ? '<span class="tag good">Escorting</span>' : `<button class="btn small go" data-act="escort" data-lane="${p.lane}" ${p.why ? `disabled title="${esc(p.why)}"` : ''}>Escort</button>`}</div>`).join('')}`;
+    // (Release 2: a lane whose shipping is not counted in the game says so in place of its losses, and that no staff
+    // guards or raids it: the design director's 12:39Z, Pacific batch 3, A(2); the UI director's words.)
+    const uncounted = (p: { lane: string; bound: boolean; why: string | null }): string => [p.bound ? 'This fleet is its escort.' : '', p.why ?? '', LANE_UNCOUNTED, LANE_NO_STAFF].filter(Boolean).map(esc).join(' ');
+    out += `<h3 id="flanes">Escort a shipping lane</h3><p class="sub" style="margin:0 0 6px">An escort sails with the convoys the whole length of the lane. Destroyers count most, carriers and cruisers help, and battleships guard nothing.</p>${o.lanes.map((p) => `<div class="pickrow${p.bound ? ' pick' : ''}">${flagIcon(p.to, g.nations[p.to].color, 18, 'inh')}<span class="grow"><b>${esc(upFirst(p.name))}</b><br>${small(!laneCarries(g, p.lane) ? uncounted(p) : p.bound ? `This fleet is its escort. ${pc100(p.now)} of the cargoes are being sunk.` : p.why ? esc(p.why) : p.raid <= 0 ? 'No raiders are on it now.' : `Cargoes sunk: ${pc100(p.now)} now, ${pc100(p.then)} with this fleet as its escort.`)}</span>${p.bound ? '<span class="tag good">Escorting</span>' : `<button class="btn small go" data-act="escort" data-lane="${p.lane}" ${p.why ? `disabled title="${esc(p.why)}"` : ''}>Escort</button>`}</div>`).join('')}`;
   }
   if (pieces) {
     const card = fleetView(g, f.id)!;
@@ -5294,7 +5873,12 @@ function fleetOrders(f: Fleet): string {
   if (o.merge.length) {
     out += `<h3>Join another fleet here</h3>${o.merge.map((id) => { const x = g.fleets.find((q) => q.id === id)!; return `<div class="pickrow">${hullIcon(x)}<span class="grow"><b>${esc(x.name)}</b><br>${small(esc(capital(shipList(x.ships))))}</span><button class="btn small" data-act="fleetjoin" data-id="${id}" title="The ships of the ${esc(f.name)} sail under the ${esc(x.name)}'s flag from now on.">Join it</button></div>`; }).join('')}`;
   }
-  out += `<h3>Seas in reach</h3><p class="sub" style="margin:0 0 6px">Fleet strength ${num(fleetPower(g, f))}. It can reach the seas within ${NAVY.range} of ${esc(f.port)}: click a ringed sea on the map, or pick one here. It will ${will} there.</p>${rows}</div>`;
+  // (1.5.3, the 1.5.2 review) Held where this month's battle left it, or cut off beyond a shut strait, no sea is offered: its
+  // line says why, held first as the 3D game's page says it, and a cut-off fleet's line where it can go (no sea is ringed).
+  const cut = o.held ? '' : cutOffLine(g, f);
+  const reachLine = o.held ? esc(o.held) : !cut ? `It can reach the seas within ${NAVY.range} seas of ${esc(f.port)}${o.seas.some((s) => s.raidOnly) ? `, and this month its submarines can raid shipping as far as ${ownBoatsReach(g, f)} seas out` : ''}: click a ringed sea on the map, or pick one here. It will ${will} there.`
+    : `${esc(cut)} Every sea in its reach lies beyond the shut strait${harbourFor(g, f) ? '. <b>Return to port</b> takes it to a harbour on its side.' : ', so it stays at sea.'}`;
+  out += `<h3>Seas in reach</h3><p class="sub" style="margin:0 0 6px">Fleet strength ${num(fleetPower(g, f))}. ${reachLine}</p>${rows}</div>`;
   return out;
 }
 
@@ -5341,7 +5925,7 @@ function shoreRow(r: ShoreReport): string {
 
 function shoreReportCard(r: ShoreReport): string {
   const v = shoreVerdict(r);
-  return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">Battle Ticket · shore bombardment · ${date(r.turn)}</div><h2>${esc(r.place)} shelled from the ${esc(g.seas[r.zone]?.name ?? 'sea')}</h2></header>
+  return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">Battle Ticket · shore bombardment · ${date(r.turn)}</div><h2>${esc(r.place)} shelled from ${esc(g.seas[r.zone] ? seaWhat(g.seas[r.zone].name) : 'the sea')}</h2></header>
     <div class="body"><div class="verdict ${v.cls}" style="font-size:24px">${v.text}</div><div class="sub">${esc(r.result)}</div>
     <h3>Battle Ticket</h3>${ticketTable(r.lines)}
     <h3>The ships that stood in</h3><ul class="ulist"><li><span>${esc(r.fleet)} <span style="color:var(--ink-3)">(${g.nations[r.nat].adj}${r.admiral ? `, ${esc(r.admiral)}` : ''})</span><br><span style="color:var(--ink-2)">${esc(capital(shipList(r.ships)))}</span></span><span>${shipCount(r.sunk) ? `lost ${esc(shipList(r.sunk))}` : 'no ships lost'}</span></li></ul></div>
@@ -5378,6 +5962,19 @@ function desertNote(route: (typeof NAVY.convoys)[number]): string {
   return ` ${line} ${esc(b.name)} is hunting the convoys${starved ? ', but is itself cut off and short of everything' : ''}. In Axis hands the route would be safe.`;
 }
 
+/**
+ * What the player's side last saw on a convoy route, with the month (release 2, once the sea patrol is live; seasight.ts,
+ * the design director's ruling of 24 November 2026 17:54Z, Q4 (a)), in the words his staff's count is read from: on his
+ * own side's routes the boats last seen on its seas, and on the enemy's the aircraft his side's boats last met over each
+ * of its seas they have been in. Empty otherwise.
+ */
+function seenNote(route: (typeof NAVY.convoys)[number], me: string | null): string {
+  if (!me) return '';
+  const zones = route.zones.map((k) => zoneOf(g, k)).filter((z) => z >= 0);
+  const lines = allied(g, me, route.to) ? [routeSeenWords(g, me, zones)] : atWar(g, me, route.to) ? zones.filter((z) => airKnown(g, me, z)).map((z) => airMetWords(g, me, z)) : [];
+  return lines.filter(Boolean).map((w) => ` ${esc(w)}.`).join('');
+}
+
 /** The convoy war and the ore traffic, for whoever has a stake in them. */
 function seaNotes(): string {
   const me = g.human && g.nations[g.human].alive ? g.human : null;
@@ -5386,12 +5983,21 @@ function seaNotes(): string {
     const m = g.convoys[route.id];
     if (!m || (me && me !== route.to && !atWar(g, me, route.to))) continue;
     const share = m.raid + m.guard > 0 ? m.raid / (m.raid + m.guard * NAVY.convoy.escortWorth) : 0;
-    out += `<div class="note"><b>${esc(capital(route.name))}.</b> ${num(m.tons)} tons of shipping sunk ${m.turn === g.turn ? 'this month' : 'last month'}, cutting ${g.nations[route.to].adj} production by ${(m.share * 100).toFixed(m.share < 0.095 ? 1 : 0)}%. ${m.subsLost} submarine${m.subsLost === 1 ? '' : 's'} and ${m.escortsLost} escort${m.escortsLost === 1 ? '' : 's'} lost. ${num(m.total)} tons since the war began.
-      <div class="oddsbar" title="Raiders against escorts"><i style="width:${Math.round(share * 100)}%;background:var(--red)"></i><i style="flex:1;background:#6f9fd0"></i></div><span style="font-size:11.5px">Raiders ${num(m.raid)} against escorts ${num(m.guard)}. ${seaWar(g) ? 'Fleets ordered to escort the route cut the losses most; destroyers sent to hunt in its seas sink the submarines.' : 'More escorts and patrolling fleets on the route cut the losses.'}${desertNote(route)}</span></div>`;
+    out += `<div class="note"><b>${esc(capital(route.name))}.</b> ${num(m.tons)} tons of shipping sunk ${m.turn === g.turn ? 'this month' : 'last month'}, cutting ${g.nations[route.to].adj} production by ${(m.share * 100).toFixed(m.share < 0.095 ? 1 : 0)}%. ${m.subsLost} submarine${m.subsLost === 1 ? '' : 's'}${m.byAircraft !== undefined && m.subsLost > 0 ? ` (aircraft sank ${m.byAircraft}, the convoys' escorts ${m.byEscorts ?? 0}, hunting groups ${Math.max(0, m.subsLost - m.byAircraft - (m.byEscorts ?? 0))})` : ''} and ${m.escortsLost} escort${m.escortsLost === 1 ? '' : 's'} lost. ${num(m.total)} tons since the war began.
+      <div class="oddsbar" title="Raiders against escorts"><i style="width:${Math.round(share * 100)}%;background:var(--red)"></i><i style="flex:1;background:#6f9fd0"></i></div><span style="font-size:11.5px">Raiders ${num(m.raid)} against escorts ${num(m.guard)}. ${seaWar(g) ? 'Fleets ordered to escort the route cut the losses most; destroyers sent to hunt in its seas sink the submarines.' : 'More escorts and patrolling fleets on the route cut the losses.'}${desertNote(route)}${seenNote(route, me)}</span></div>`;
   }
   const ore = oreRoute(g);
   const to = NAVY.ore.to;
-  if (ore !== 'none' && (!me || me === to || atWar(g, me, to))) {
+  // (With a neutral's bargains, release 2, the ore is Sweden's to sell: the note follows its term, not the old route.)
+  const sold = replacedDeal(g, 'ore') ? heldOf(g, 'swe-ore') : undefined;
+  if (sold && ore !== 'none' && (!me || me === to || me === 'SWE' || atWar(g, me, to))) {
+    const lost = bargainOutputLoss(g, to) > 0;
+    const text = sold.buyer === to && sold.share > 0
+      ? `Swedish iron ore is reaching ${theName(to)}, bought from Sweden${ore === 'narvik' ? `, through ${NAVY.ore.winterPort} while the Baltic ports are frozen` : ''}.`
+      : sold.buyer === to ? `Swedish iron ore bought by ${theName(to)} is not getting through.${lost ? ` It loses ${Math.round(NAVY.ore.share * 100)}% of its production until the ore comes again.` : ''}`
+      : `Sweden sells its iron ore to ${sold.buyer ? theName(sold.buyer) : 'nobody'}.${lost ? ` ${natName(to)} goes without, and loses ${Math.round(NAVY.ore.share * 100)}% of its production.` : ''}`;
+    out += `<div class="note"${lost ? ' style="border-left-color:var(--red)"' : ''}><b>The ore traffic.</b> ${esc(text)}</div>`;
+  } else if (!sold && ore !== 'none' && (!me || me === to || atWar(g, me, to))) {
     const text = ore === 'baltic' ? `Swedish iron ore is reaching ${theName(to)} across the Baltic.` : ore === 'narvik' ? `The Baltic ports are frozen. Swedish iron ore is reaching ${theName(to)} through ${NAVY.ore.winterPort}.` : `Swedish iron ore is not getting through. ${natName(to)} loses ${Math.round(NAVY.ore.share * 100)}% of its production until the route is open again.`;
     out += `<div class="note"${ore === 'cut' ? ' style="border-left-color:var(--red)"' : ''}><b>The ore traffic.</b> ${esc(text)}</div>`;
   }
@@ -5414,7 +6020,7 @@ function navyPane(): string {
     out += crossingNotes();
     out += seaNotes();
     out += laneNotes();
-    out += `<h3>Your fleets</h3>${mine.length ? mine.map((f) => fleetRow(f, order && n.atWar.length > 0) + (order && ui.fleet === f.id && n.atWar.length ? fleetOrders(f) : '')).join('') : '<div class="empty">No ships under your flag.</div>'}`;
+    out += `<h3>Your fleets</h3>${mine.length ? mine.map((f) => fleetRow(f, order && (n.atWar.length > 0 || adrift(f))) + (order && ui.fleet === f.id && (n.atWar.length || adrift(f)) ? fleetOrders(f) : '')).join('') : '<div class="empty">No ships under your flag.</div>'}`;
     const friends = g.fleets.filter((f) => f.nat !== me && afloat(f) && allied(g, f.nat, me)).sort(size);
     const foes = g.fleets.filter((f) => afloat(f) && atWar(g, f.nat, me)).sort(size);
     if (friends.length) out += `<h3>Allied fleets</h3>${friends.map((f) => fleetRow(f, false, true)).join('')}`;
@@ -5468,11 +6074,11 @@ function landWhy(plan: ReturnType<typeof previewLanding>, to: Region): string {
 
 /** The crossings list's word on the sea behind a beach: red where it can be closed, amber for a whole island or a contested sea. */
 function holdLine(h: SeaHold, to: Region): string {
-  const sea = esc(g.seas[h.sea].name);
+  const sea = esc(seaWhat(g.seas[h.sea].name)), is = seaIs(g.seas[h.sea].name), it = seaPlural(g.seas[h.sea].name) ? 'them' : 'it';
   if (!h.open) return h.island
-    ? `<div class="sub costwarn">Once ashore the force is on its own: it can take ${esc(to.name)}, but the enemy can close the ${sea} behind it. Cut off, it can hold out for about ${numberWord(h.months)} months on what it carries.</div>`
-    : `<div class="sub holdwarn">Once ashore, the enemy can close the ${sea} behind the force: he can bring more than twice your strength into it.</div>`;
-  return h.contested ? `<div class="sub costwarn">Once ashore, the ${sea} behind the force is contested: yours today, but the enemy can bring ships enough to fight you for it.</div>` : '';
+    ? `<div class="sub costwarn">Once ashore the force is on its own: it can take ${esc(to.name)}, but the enemy can close ${sea} behind it. Cut off, it can hold out for about ${numberWord(h.months)} months on what it carries.</div>`
+    : `<div class="sub holdwarn">Once ashore, the enemy can close ${sea} behind the force: he can bring more than twice your strength into ${it}.</div>`;
+  return h.contested ? `<div class="sub costwarn">Once ashore, ${sea} behind the force ${is} contested: yours today, but the enemy can bring ships enough to fight you for ${it}.</div>` : '';
 }
 
 /** Once ashore (Version 73): whether the sea behind the beach could be kept open, line by line like the crossing. */
@@ -5483,13 +6089,13 @@ function holdTicket(h: SeaHold): string {
 /** One way over the water: where from, where to, what it would cost today, and the button that makes it the plan. */
 function crossingRow(x: CrossingOutlook, order: boolean, again = false): string {
   const loss = lostAtSea(x.account.risk);
-  const route = x.path.map((z) => g.seas[z].name).join(', then the ');
+  const route = x.path.map((z) => seaWhat(g.seas[z].name)).join(', then ');
   // The short crossing a closed sea bars (ruling 207): one line under the way listed to the same shore, with the
   // sea, both strengths and what opens it. Said in full once for each sea, and by its name after that.
   if (x.short) {
-    const why = x.shut === undefined || !g.human ? x.bar ?? '' : again ? `The ${g.seas[x.shut].name} is closed to your troopships, as above.` : closedLine(g, x.shut, g.human);
+    const why = x.shut === undefined || !g.human ? x.bar ?? '' : again ? `${seaHead(g.seas[x.shut].name)} ${seaIs(g.seas[x.shut].name)} closed to your troopships, as above.` : closedLine(g, x.shut, g.human);
     return `<div class="cross short">
-    <div class="sub"><b style="color:var(--ink)">The short crossing</b>, from ${esc(x.from.name)} to ${esc(x.to.name)} by way of the ${esc(route)}, is barred today. ${esc(why)}</div>
+    <div class="sub"><b style="color:var(--ink)">The short crossing</b>, from ${esc(x.from.name)} to ${esc(x.to.name)} by way of ${esc(route)}, is barred today. ${esc(why)}</div>
     <div class="acts">${order ? `<button class="btn small" data-act="crossplan" data-id="${x.to.id}" data-from="${x.from.id}" title="Name this crossing as your plan. Staff you have handed the air war or the navy prepare it each month.">Make this the plan</button>` : ''}<button class="btn small" data-act="showmap" data-id="${x.to.id}">Show the beach</button></div>
   </div>`;
   }
@@ -5497,14 +6103,14 @@ function crossingRow(x: CrossingOutlook, order: boolean, again = false): string 
   const air = staffRunsDesk(g, 'air'), navy = staffRunsDesk(g, 'navy');
   const prep = !x.planned ? '' : `<p class="sub" style="margin-top:6px"><b style="color:var(--ink)">Your plan.</b> ${
     air && navy ? `Each month your air staff fights for the sky over ${esc(x.to.name)} and your admirals stand a fleet off the beach, where they judge they can.`
-    : air ? `Each month your air staff fights for the sky over ${esc(x.to.name)}. The fleets are yours to send: a fleet on patrol in the ${esc(g.seas[x.account.worst].name)} covers the troopships.`
+    : air ? `Each month your air staff fights for the sky over ${esc(x.to.name)}. The fleets are yours to send: a fleet on patrol ${esc(seaWhere(g.seas[x.account.worst].name))} covers the troopships.`
     : navy ? `Your admirals stand a fleet off the beach where they judge they can. The fight for the sky over ${esc(x.to.name)} is yours to fly, from the Air tab.`
-    : `The preparation is yours: fly a fight for the sky over ${esc(x.to.name)} from the Air tab, and send a fleet to patrol the ${esc(g.seas[x.account.worst].name)}. Hand the air war or the navy to your staff and they prepare the plan for you.`
+    : `The preparation is yours: fly a fight for the sky over ${esc(x.to.name)} from the Air tab, and send a fleet to patrol ${esc(seaWhat(g.seas[x.account.worst].name))}. Hand the air war or the navy to your staff and they prepare the plan for you.`
   } The landing is always your own order: stand the force on the quay at ${esc(x.from.name)}, and it can embark the month after.</p>`;
   return `<div class="cross${x.planned ? ' plan' : ''}">
     <div class="crhead"><b>${esc(natName(x.owner))}${x.owner !== x.foe ? `, held by ${esc(theName(x.foe))}` : ''}</b><span class="crloss ${x.bar ? 'bar' : loss >= 25 ? 'bad' : loss >= 10 ? 'mid' : 'ok'}">${x.bar ? 'Barred today' : loss > 0 ? `about ${loss}% lost at sea` : 'nothing in the way'}</span></div>
-    <div class="sub">From ${esc(x.from.name)} to ${esc(x.to.name)}, by way of the ${esc(route)}.${x.account.skyWon !== null ? ` <b style="color:var(--ink)">With the sky over ${esc(x.to.name)} won: ${lostAtSea(x.account.skyWon) > 0 ? `about ${lostAtSea(x.account.skyWon)}% lost` : 'almost nothing lost'}.</b>` : ''}${x.hope ? ' Your fighters can reach this beach: it would be the safest way once its sky is yours.' : ''}</div>
-    ${x.bar ? `<div class="note" style="margin-top:6px"><b>Barred.</b> ${esc(x.shut !== undefined && g.human ? (again ? `The ${g.seas[x.shut].name} is closed to your troopships, as above.` : closedLine(g, x.shut, g.human)) : x.bar)}</div>` : ''}
+    <div class="sub">From ${esc(x.from.name)} to ${esc(x.to.name)}, by way of ${esc(route)}.${x.account.skyWon !== null ? ` <b style="color:var(--ink)">With the sky over ${esc(x.to.name)} won: ${lostAtSea(x.account.skyWon) > 0 ? `about ${lostAtSea(x.account.skyWon)}% lost` : 'almost nothing lost'}.</b>` : ''}${x.hope ? ' Your fighters can reach this beach: it would be the safest way once its sky is yours.' : ''}</div>
+    ${x.bar ? `<div class="note" style="margin-top:6px"><b>Barred.</b> ${esc(x.shut !== undefined && g.human ? (again ? `${seaHead(g.seas[x.shut].name)} ${seaIs(g.seas[x.shut].name)} closed to your troopships, as above.` : closedLine(g, x.shut, g.human)) : x.bar)}</div>` : ''}
     ${holdLine(x.account.hold, x.to)}
     ${open ? crossingTicket(x.account) + holdTicket(x.account.hold) : ''}${prep}
     <div class="acts">${x.planned ? '' : `<button class="btn small" data-act="crosswhy" data-id="${x.to.id}">${open ? 'Hide the reckoning' : 'Why, and what would help'}</button>`}${order ? (x.planned ? '<button class="btn small" data-act="crossplan" data-id="-1" title="Your staff stops preparing this crossing.">Drop the plan</button>' : `<button class="btn small" data-act="crossplan" data-id="${x.to.id}" data-from="${x.from.id}" title="Name this crossing as your plan. Staff you have handed the air war or the navy prepare it each month.">Make this the plan</button>`) : ''}<button class="btn small" data-act="showmap" data-id="${x.to.id}">Show the beach</button></div>
@@ -5590,7 +6196,7 @@ function seaReportCard(r: SeaReport): string {
   const side = (ss: SeaSide[]): string => `<div class="big">${count(ss, 'ships')}</div><small>ships in ${ss.length} fleet${ss.length > 1 ? 's' : ''} · lost ${count(ss, 'sunk')}</small>`;
   const list = (ss: SeaSide[]): string => `<ul class="ulist">${ss.map((x) => `<li><span>${esc(x.fleet)} <span style="color:var(--ink-3)">(${g.nations[x.nat].adj}${x.admiral ? `, ${esc(x.admiral)}` : ''})</span><br><span style="color:var(--ink-2)">${esc(capital(shipList(x.ships)))}</span></span><span>${shipCount(x.sunk) ? `lost ${esc(shipList(x.sunk))}` : 'no ships lost'}</span></li>`).join('')}</ul>`;
   const beaten = g.nations[r.won ? r.defNat : r.attNat].adj;
-  return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">Battle Ticket · fleet action · ${date(r.turn)}</div><h2>Battle of the ${esc(r.zoneName)}</h2></header>
+  return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">Battle Ticket · fleet action · ${date(r.turn)}</div><h2>${esc(seaAction(r.zoneName, g.seaReports.filter((x) => x.turn === r.turn && x.zone === r.zone && x.id <= r.id).length))}</h2></header>
     <div class="body">
       <div class="verdict ${v.cls}">${v.text}</div>
       <div class="sub">The ${beaten} ships broke off and made for port. Final odds ${r.odds.toFixed(2)} to 1.</div>
@@ -5611,6 +6217,12 @@ function ashoreNote(cs: Corps[], target: Region): string {
   return s ? `<div class="note ashore${s.tone === 'lost' ? ' holdbad' : s.tone === 'even' ? ' holdamber' : ''}"><b>${esc(s.head)}</b> ${line}</div>` : '';
 }
 
+/** ONCE IT IS YOURS on the landing card: what holding the place brings (ruling 196: the war on Japan's home ground, where taking it makes that so). */
+function onceYours(target: Region): string {
+  const w = g.human ? warHome(g, g.human, target) : null;
+  return w ? `<h3>Once it is yours</h3><div class="sub onceyours"><b>${esc(w.key)}:</b> ${esc(w.text)} · (${esc(w.note)})</div>` : '';
+}
+
 function landingCard(): string {
   const m = ui.modal!;
   const target = g.regions[m.target];
@@ -5623,7 +6235,7 @@ function landingCard(): string {
   else {
     const a = plan.assess;
     const air = !!plan.air;
-    const route = plan.path.map((z) => g.seas[z].name).join(', then the ');
+    const route = plan.path.map((z) => seaWhat(g.seas[z].name)).join(', then ');
     const loss = Math.round(plan.risk * NAVY.intercept.loss * 100);
     const crossing = plan.surprise
       ? `War has only just been declared, so the enemy is caught unready: no fleet can stop the crossing this month, and the troops go ashore at full strength.`
@@ -5632,17 +6244,17 @@ function landingCard(): string {
     // land and be cut off says so in red, a crossing that costs one man in four says so in amber, and the fight
     // for the beach then has a line of its own. A fight that is itself all but lost keeps the headline.
     const h = plan.hold ?? null;
-    const sea = h ? esc(g.seas[h.sea].name) : '';
+    const sea = h ? esc(seaWhat(g.seas[h.sea].name)) : '', is = h ? seaIs(g.seas[h.sea].name) : 'is', it = h && seaPlural(g.seas[h.sea].name) ? 'them' : 'it';
     // What applies, worst first (the design director's rulings 24, 36 and 37): a mainland beach that can be cut off, a
     // costly crossing, a whole island that can be cut off (the force lives a while on what it carries), a contested sea.
     const warns: { cls: 'loss' | 'costly'; warn: 'holdwarn' | 'costwarn'; head: string; text: string; also: string }[] = [];
-    if (h && !h.open && !h.island) warns.push({ cls: 'loss', warn: 'holdwarn', head: 'Ashore, then cut off', text: `The force can land, but the enemy can close the ${sea} behind it and the troops would be cut off from their supplies.`, also: `And a force that did get ashore could be cut off: the enemy can close the ${sea} behind it.` });
+    if (h && !h.open && !h.island) warns.push({ cls: 'loss', warn: 'holdwarn', head: 'Ashore, then cut off', text: `The force can land, but the enemy can close ${sea} behind it and the troops would be cut off from their supplies.`, also: `And a force that did get ashore could be cut off: the enemy can close ${sea} behind it.` });
     // (Ruling 134(d): third in the order, after the fight's own and the force cut off, a force his staff would not expect to be still ashore.)
     const out = ashoreSays(g, cs, target)?.warn;
     if (out) warns.push({ cls: 'loss', warn: 'holdwarn', head: out.head, text: esc(out.text), also: esc(out.also) });
     if (!plan.surprise && loss >= 25) warns.push({ cls: 'costly', warn: 'costwarn', head: 'A costly crossing', text: `About ${loss}% of the force would be lost at sea before it lands.`, also: `And about ${loss}% of the force would be lost at sea before it lands.` });
-    if (h && !h.open && h.island) warns.push({ cls: 'costly', warn: 'costwarn', head: 'Ashore, but on its own', text: `The force can take ${esc(target.name)}, but the enemy can close the ${sea} behind it. Cut off, it can hold out for about ${numberWord(h.months)} months on what it carries.`, also: `And a force that took ${esc(target.name)} would be on its own: the enemy can close the ${sea} behind it, and cut off it can hold out for about ${numberWord(h.months)} months on what it carries.` });
-    if (h && h.contested) warns.push({ cls: 'costly', warn: 'costwarn', head: 'Ashore, on a contested sea', text: `The force can land and the ${sea} behind it is yours today. But the enemy can bring ships enough to fight you for it, and if he wins the troops are cut off.`, also: `And the ${sea} behind the force is contested: yours today, but the enemy can bring ships enough to fight you for it.` });
+    if (h && !h.open && h.island) warns.push({ cls: 'costly', warn: 'costwarn', head: 'Ashore, but on its own', text: `The force can take ${esc(target.name)}, but the enemy can close ${sea} behind it. Cut off, it can hold out for about ${numberWord(h.months)} months on what it carries.`, also: `And a force that took ${esc(target.name)} would be on its own: the enemy can close ${sea} behind it, and cut off it can hold out for about ${numberWord(h.months)} months on what it carries.` });
+    if (h && h.contested) warns.push({ cls: 'costly', warn: 'costwarn', head: 'Ashore, on a contested sea', text: `The force can land and ${sea} behind it ${is} yours today. But the enemy can bring ships enough to fight you for ${it}, and if he wins the troops are cut off.`, also: `And ${sea} behind the force ${is} contested: yours today, but the enemy can bring ships enough to fight you for ${it}.` });
     const p = a ? chanceOn(a.odds, a.dice) : 1;
     const hopeless = !!a && p < 0.3;
     const fight = !a ? 'The coast is undefended' : p >= 0.95 ? 'Victory is all but certain' : p >= FAVOURED ? 'The odds favour you' : p >= 0.3 ? 'It could go either way' : p > 0 ? 'A long shot' : air ? 'This assault will fail' : 'This landing will fail';
@@ -5661,10 +6273,10 @@ function landingCard(): string {
         <h3 class="fighthead">${air ? 'The fight on the ground' : 'The fight for the beach'}</h3><div class="fightline ${fightTone}">${fight}</div>${fightBody}`
       : `<div class="verdict ${fightTone}" style="font-size:24px">${fight}</div>${next ? `<div class="sub ${next.warn}">${next.also}</div>` : ''}${fightBody}`;
     body = `${odds}
-      ${air ? `<h3>The flight</h3><p class="lead" style="font-size:13px">Transport aircraft and gliders carry the force across the water. It needs no ships and no fleet can stop it, but the transports can mount only one assault a month${plan.sky ? ', and your air force holds the sky over the target' : ''}.</p>` : `<h3>The crossing</h3><p class="lead" style="font-size:13px">By way of the ${esc(route)}. ${crossing}</p>${plan.account && plan.account.risk > 0 ? crossingTicket(plan.account) : ''}${plan.hold ? holdTicket(plan.hold) : ''}`}
+      ${air ? `<h3>The flight</h3><p class="lead" style="font-size:13px">Transport aircraft and gliders carry the force across the water. It needs no ships and no fleet can stop it, but the transports can mount only one assault a month${plan.sky ? ', and your air force holds the sky over the target' : ''}.</p>` : `<h3>The crossing</h3><p class="lead" style="font-size:13px">By way of ${esc(route)}. ${crossing}</p>${plan.account && plan.account.risk > 0 ? crossingTicket(plan.account) : ''}${plan.hold ? holdTicket(plan.hold) : ''}`}
       ${a ? `<h3>Battle Ticket</h3><table class="ticket">${a.lines.map((l) => `<tr><td>${esc(l.label)}</td><td>${esc(l.value)}</td><td class="fx">${esc(l.effect ?? '')}</td></tr>`).join('')}</table>` : ''}
       <h3>${air ? 'Going in' : 'Going ashore'}</h3>${cs.map((c) => `<div class="pickrow pick">${icon(c)}<span class="grow"><b>${esc(c.name)}</b><br><span style="font-size:11.5px;color:var(--ink-2)">from ${esc(g.regions[c.reg].name)} · ${c.divs} division${c.divs > 1 ? 's' : ''} · ${num(men(c))} men</span></span></div>`).join('')}
-      <div class="note${h && !h.open ? (h.island ? ' holdamber' : ' holdbad') : h && h.contested ? ' holdamber' : ''}"><b>Once ${air ? 'down' : 'ashore'}</b> the force is supplied through a port you hold on a sea the enemy has not closed. ${h && !h.open && h.island ? `As things stand the enemy can close the ${sea} behind it. On an island the force can hold out for about ${numberWord(h.months)} months on what it carries: beat his fleets or bring more of your own ships and aircraft into that sea in that time.` : h && !h.open ? `As things stand the enemy can close the ${sea} behind it, and the troops would be cut off: beat his fleets or bring more of your own ships and aircraft into that sea first.` : h && h.contested ? `As things stand the ${sea} behind it is yours, but contested: the enemy can bring ships enough to fight you for it. More of your own ships and aircraft in that sea would make it safe.` : h ? `As things stand the enemy cannot close the ${sea} behind it.` : 'If your navy loses that sea, the troops are cut off.'}</div>${ashoreNote(cs, target)}`;
+      <div class="note${h && !h.open ? (h.island ? ' holdamber' : ' holdbad') : h && h.contested ? ' holdamber' : ''}"><b>Once ${air ? 'down' : 'ashore'}</b> the force is supplied through a port you hold on a sea the enemy has not closed. ${h && !h.open && h.island ? `As things stand the enemy can close ${sea} behind it. On an island the force can hold out for about ${numberWord(h.months)} months on what it carries: beat his fleets or bring more of your own ships and aircraft into that sea in that time.` : h && !h.open ? `As things stand the enemy can close ${sea} behind it, and the troops would be cut off: beat his fleets or bring more of your own ships and aircraft into that sea first.` : h && h.contested ? `As things stand ${sea} behind it ${is} yours, but contested: the enemy can bring ships enough to fight you for ${it}. More of your own ships and aircraft in that sea would make it safe.` : h ? `As things stand the enemy cannot close ${sea} behind it.` : 'If your navy loses that sea, the troops are cut off.'}</div>${onceYours(target)}${ashoreNote(cs, target)}`;
   }
   const fromAir = byAir(cs);
   return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">${fromAir ? 'Airborne assault' : 'Landing from the sea'} · ${date(g.turn)}</div><h2>${fromAir ? 'Assault on' : 'Landing at'} ${esc(target.name)}</h2></header>
@@ -5684,19 +6296,21 @@ function myAir(): AirFleet | null {
 }
 
 function missionText(f: AirFleet): string {
-  const where = f.mission === 'strike' ? `the ${g.seas[f.target]?.name ?? 'sea'}` : f.mission === 'fleet' ? `the ${g.fleets.find((x) => x.id === f.target)?.name ?? 'fleet'}` : g.regions[f.target]?.name ?? '';
+  const where = f.mission === 'strike' ? (g.seas[f.target] ? seaWhat(g.seas[f.target].name) : 'the sea') : f.mission === 'fleet' ? `the ${g.fleets.find((x) => x.id === f.target)?.name ?? 'fleet'}` : g.regions[f.target]?.name ?? '';
   switch (f.mission) {
     case 'support': return 'supporting the armies and defending its sky';
     case 'rest': return 'resting and refitting';
-    case 'superiority': return `fighting for the sky over ${where}`;
-    case 'bomb': return `bombing ${where} by day`;
-    case 'night': return `bombing ${where} by night`;
-    case 'strike': return `striking at shipping in ${where}`;
-    case 'ground': return `raiding the troops at ${where}`;
-    case 'line': return `bombing the fieldworks at ${where}`;
+    case 'superiority': return `fighting for the sky over ${placeName(where)}`;
+    case 'bomb': return `bombing ${placeName(where)} by day`;
+    case 'night': return `bombing ${placeName(where)} by night`;
+    case 'strike': return `striking at shipping ${g.seas[f.target] ? seaWhere(g.seas[f.target].name) : 'at sea'}`;
+    case 'ground': return `raiding the troops at ${placeName(where)}`;
+    case 'line': return `bombing the fieldworks at ${placeName(where)}`;
     case 'fleet': return `striking ${where}`;
-    case 'harbour': return `raiding the harbour of ${where}`;
-    case 'town': return `bombing the defences of ${g.regions[f.target] ? townName(g.regions[f.target]) : where}`;
+    case 'harbour': return `raiding the harbour of ${placeName(where)}`;
+    case 'town': return `bombing the defences of ${placeName(g.regions[f.target] ? townName(g.regions[f.target]) : where)}`;
+    case 'airfield': return `bombing the airfield at ${where}`;
+    case 'seapatrol': return `patrolling ${g.seas[f.target] ? seaWhat(g.seas[f.target].name) : 'the sea'} against submarines`;
   }
 }
 
@@ -5705,7 +6319,7 @@ function airRow(f: AirFleet, mine: boolean, whose = false): string {
   const short = Math.max(0, f.est.ftr - f.ftr) + Math.max(0, f.est.bmr - f.bmr);
   const crowd = crowding(g, f);
   const tags: string[] = [];
-  if (crowd < 1) tags.push(`<span class="tag bad" title="More aircraft are based in ${esc(g.regions[f.base].name)} than its airfields can serve. Move a fleet to a neighbouring region.">Crowded airfields: flies ${Math.round(crowd * 100)}%</span>`);
+  if (crowd < 1) tags.push(`<span class="tag bad" title="More aircraft are based in ${esc(placeName(g.regions[f.base].name))} than its airfields can serve. Move a fleet to a neighbouring region.">Crowded airfields: flies ${Math.round(crowd * 100)}%</span>`);
   if (short > (f.est.ftr + f.est.bmr) * 0.2) tags.push(`<span class="tag bad">${num(short)} aircraft short</span>`);
   if (f.moved === g.turn) tags.push('<span class="tag">Moved this month</span>');
   const lost = f.lost.ftr + f.lost.bmr;
@@ -5756,9 +6370,9 @@ function airOrders(f: AirFleet): string {
 }
 
 function airOrderText(o: AirOrder): string {
-  const from = o.base?.length ? ` from ${o.base[0]}` : '';
+  const from = o.base?.length ? ` from ${placeName(o.base[0])}` : '';
   const sea = o.sea ? g.seas.find((z) => z.key === o.sea)?.name ?? 'sea' : '';
-  const what = o.mission === 'superiority' ? `fights for the sky over ${o.region}` : o.mission === 'bomb' ? `bombs ${o.region} by day` : o.mission === 'night' ? `bombs ${o.region} by night` : o.mission === 'strike' ? `strikes at shipping in the ${sea}` : o.mission === 'rest' ? 'rests' : 'supports the armies';
+  const what = o.mission === 'superiority' ? `fights for the sky over ${placeName(o.region!)}` : o.mission === 'bomb' ? `bombs ${placeName(o.region!)} by day` : o.mission === 'night' ? `bombs ${placeName(o.region!)} by night` : o.mission === 'strike' ? `strikes at shipping ${seaWhere(sea)}` : o.mission === 'rest' ? 'rests' : 'supports the armies';
   return `${o.fleet}${from} ${what}.`;
 }
 
@@ -5766,7 +6380,7 @@ function airPane(): string {
   const me = g.human && g.nations[g.human].alive ? g.human : null;
   const size = (a: AirFleet, b: AirFleet): number => b.ftr + b.bmr - (a.ftr + a.bmr);
   const held = g.regions.filter((r) => skyOver(g, r.id));
-  const skyNote = held.length ? `<div class="note"><b>The sky.</b> ${held.map((r) => `The ${g.nations[skyOver(g, r.id)!].adj} air force holds the sky over ${esc(r.name)}.`).join(' ')} An army attacking there has the air on its side, and on a coast the holder's aircraft command the sea. It has to be won again every month.</div>` : '';
+  const skyNote = held.length ? `<div class="note"><b>The sky.</b> ${held.map((r) => `The ${g.nations[skyOver(g, r.id)!].adj} air force holds the sky over ${esc(placeName(r.name))}.`).join(' ')} An army attacking there has the air on its side, and on a coast the holder's aircraft command the sea. It has to be won again every month.</div>` : '';
   const plan = (nat: string, mine: boolean): string => {
     // A player sees the month he is about to play; a spectator the month that has just been flown.
     const ph = airPlanFor(g, nat, mine ? g.turn : Math.max(1, g.turn - 1));
@@ -5823,8 +6437,8 @@ function groupIcon(kind: 'ftr' | 'bmr' | 'mixed', nat: string): string {
 }
 
 /** Every airfield on the map: a patch of grass with its runways, larger for a larger field, rimmed in its holder's colours. A click opens it. */
-function airfieldMarks(): string {
-  let out = '';
+function airfieldMarks(): Piece[] {
+  const out: Piece[] = [];
   for (const a of airfieldsSeen(g)) {
     const k = Math.max(1, Math.min(4, a.size));
     const w = [0, 11, 14, 17, 19][k], h = [0, 8, 10, 12, 13.5][k];
@@ -5833,7 +6447,7 @@ function airfieldMarks(): string {
     const strips = k === 1 ? `M${(-w * 0.32).toFixed(1)} ${(h * 0.2).toFixed(1)}L${(w * 0.32).toFixed(1)} ${(-h * 0.2).toFixed(1)}`
       : k === 2 ? `M${(-w * 0.36).toFixed(1)} ${(h * 0.16).toFixed(1)}H${(w * 0.36).toFixed(1)}M${(-w * 0.16).toFixed(1)} ${(-h * 0.32).toFixed(1)}L${(w * 0.2).toFixed(1)} ${(h * 0.32).toFixed(1)}`
       : `M${(-w * 0.37).toFixed(1)} ${(h * 0.2).toFixed(1)}H${(w * 0.37).toFixed(1)}M0 ${(-h * 0.36).toFixed(1)}L${(-w * 0.27).toFixed(1)} ${(h * 0.33).toFixed(1)}M0 ${(-h * 0.36).toFixed(1)}L${(w * 0.27).toFixed(1)} ${(h * 0.33).toFixed(1)}`;
-    out += `<g class="afm ${a.side}${on ? ' on' : ''}" data-id="${a.region}" transform="translate(${(a.x - 17).toFixed(1)} ${(a.y + 11).toFixed(1)})">${on ? `<rect class="afsel" x="${(-w / 2 - 2.6).toFixed(1)}" y="${(-h / 2 - 2.6).toFixed(1)}" width="${(w + 5.2).toFixed(1)}" height="${(h + 5.2).toFixed(1)}" rx="3.6"/>` : ''}<rect class="afpad" x="${(-w / 2).toFixed(1)}" y="${(-h / 2).toFixed(1)}" width="${w}" height="${h}" rx="2"/><path class="afrun" d="${strips}"/></g>`;
+    out.push(pieceAt(`<g class="afm ${a.side}${on ? ' on' : ''}" data-id="${a.region}" transform="translate(${(a.x - 17).toFixed(1)} ${(a.y + 11).toFixed(1)})">${on ? `<rect class="afsel" x="${(-w / 2 - 2.6).toFixed(1)}" y="${(-h / 2 - 2.6).toFixed(1)}" width="${(w + 5.2).toFixed(1)}" height="${(h + 5.2).toFixed(1)}" rx="3.6"/>` : ''}<rect class="afpad" x="${(-w / 2).toFixed(1)}" y="${(-h / 2).toFixed(1)}" width="${w}" height="${h}" rx="2"/><path class="afrun" d="${strips}"/></g>`, a.x - 17, a.y + 11, w / 2 + 8, h / 2 + 8));
   }
   return out;
 }
@@ -5857,15 +6471,16 @@ function airWarMarks(): string {
     for (const t of raidTargetsFor(g, 'recon', f.id)) out += `<path class="mk scout" d="${pathOf(g.regions[t.id].polys)}"/>`;
   }
   if (f) {
-    const at = groupAt(g, f), R = airRange(f, g), u = AIR.kmPerUnit;
+    const at = groupAt(g, f), R = airRange(f, g);
     if (at.sea >= 0) {
       // A carrier wing at sea is anywhere in its sea: that sea is ringed, and the seas next door that it can reach.
       const z = g.seas[at.sea];
       out += `<circle class="mk ring ${f.bmr > 0 ? 'bmr' : 'ftr'}" cx="${z.x}" cy="${z.y + 9}" r="35"/>`;
       for (const j of z.adj) out += `<circle class="mk ring full" cx="${g.seas[j].x}" cy="${g.seas[j].y + 9}" r="31"/>`;
     } else {
-      if (f.bmr > 0) out += `<circle class="mk ring bmr" cx="${at.x}" cy="${at.y}" r="${(R.bmr / u).toFixed(1)}"/>`;
-      if (f.ftr > 0) out += `<circle class="mk ring ftr" cx="${at.x}" cy="${at.y}" r="${(R.ftr / u).toFixed(1)}"/><circle class="mk ring full" cx="${at.x}" cy="${at.y}" r="${((R.ftr * AIR.range.fullAt) / u).toFixed(1)}"/>`;
+      const spot = { id: at.region, x: at.x, y: at.y };
+      if (f.bmr > 0) out += reachRing('bmr', spot, R.bmr);
+      if (f.ftr > 0) out += reachRing('ftr', spot, R.ftr) + reachRing('full', spot, R.ftr * AIR.range.fullAt);
     }
   }
   return out;
@@ -5891,7 +6506,7 @@ function groupRowHtml(x: GroupRow, canOrder: boolean, whose = false): string {
     ${groupIcon(x.kind, x.nat)}<span class="nm">${esc(x.name)}${x.ashore >= 0 ? ' <span class="tag">Carrier wing</span>' : ''}${f?.nick ? ` <i class="nick">${esc(f.nick)}</i>` : ''}${ldr}</span><span></span>
     <span class="meta">${whose ? `${g.nations[x.nat].adj} · ` : ''}${esc(capital(kindWord(x.kind, x.aircraft)))}${x.command ? ` · ${esc(x.command)}` : ''}${x.ship >= 0 && whose ? ` · aboard the ${esc(x.baseName)}` : ''} · reach ${num(x.range)} km</span>
     ${x.ship >= 0 || x.ashore >= 0 ? `<span class="meta wingat">${inkSign(x.ship >= 0 ? 'cv' : 'ftr')}${esc(x.where)}${x.ashore >= 0 && x.fleetName ? ` · of the ${esc(x.fleetName)}` : ''}</span>` : ''}
-    <span class="meta">${esc(x.doing)}</span>
+    <span class="meta">${esc(x.doing)}</span>${x.sky ? `<span class="meta">${x.sky.map(esc).join(' ')}</span>` : ''}${x.pilots ? `<span class="meta">${esc(x.pilots)}${x.joined ? ` ${esc(x.joined)}` : ''}</span>` : ''}
     <span class="bars"><span>Readiness</span><span class="meter"><i class="${x.ready < 0.5 ? 'low' : ''}" style="width:${Math.round(x.ready * 100)}%"></i></span></span>
     ${tags.length ? `<span class="tags">${tags.join('')}</span>` : ''}</${el}>${f && (ui.air === x.id || Object.keys(f.rec ?? {}).length > 0 || (f.hon?.length ?? 0) > 0) ? recStrip('air', f) : ''}`;
 }
@@ -5930,7 +6545,7 @@ function groupOrders(x: GroupRow): string {
     const ts = raidTargetsFor(g, 'recon', x.id).slice(0, 8);
     body = `<p class="sub" style="margin:8px 0 6px">Click a marked province on the map, or pick one of the nearest. ${AIRWAR_RECON} aircraft go; fighters on patrol there may bring some down.</p>${ts.map((t) => `<button class="pickrow" data-act="scoutpick" data-id="${t.id}"><span class="grow"><b>${esc(t.name)}</b><br><span style="font-size:11.5px;color:var(--ink-2)">${num(t.km)} km · ${esc(t.what)}</span></span></button>`).join('') || '<div class="empty">Nothing in its reach is hidden from you.</div>'}`;
   }
-  return `<div class="orders"><p class="sub" style="margin:0 0 5px">Between raids:</p><div class="jobs">${jobs}</div>${acts}${body}</div>`;
+  return `<div class="orders">${x.schools ? `<p class="sub" style="margin:0 0 5px">${esc(x.schools)}</p>` : ''}<p class="sub" style="margin:0 0 5px">Between raids:</p><div class="jobs">${jobs}</div>${acts}${body}</div>`;
 }
 
 const AIRWAR_RECON = 12;
@@ -5976,7 +6591,7 @@ function airWarPane(me: string): string {
   const cut = airIncomeLoss(g, me);
   if (cut > 0) out += `<div class="note" style="border-left-color:var(--red)"><b>Under the bombs.</b> Bombing and attacks on coastal shipping stopped ${tenthPct(cut)} of your production this month.</div>`;
   const held = g.regions.filter((r) => skyOver(g, r.id));
-  if (held.length) out += `<div class="note"><b>The sky.</b> ${held.map((r) => `The ${g.nations[skyOver(g, r.id)!].adj} air force holds the sky over ${esc(r.name)}.`).join(' ')} An army attacking there has the air on its side. It has to be won again every month.</div>`;
+  if (held.length) out += `<div class="note"><b>The sky.</b> ${held.map((r) => `The ${g.nations[skyOver(g, r.id)!].adj} air force holds the sky over ${esc(placeName(r.name))}.`).join(' ')} An army attacking there has the air on its side. It has to be won again every month.</div>`;
 
   // An airfield opened that is not one of the player's own: what is known of it.
   const open = ui.field >= 0 ? airfieldAt(g, ui.field) : null;
@@ -5996,7 +6611,7 @@ function airWarPane(me: string): string {
       const fl = g.fleets.find((q) => q.id === id);
       if (!fl) continue;
       const here = groups.filter((x) => x.ship === id);
-      out += `<div class="afield deck${here.some((x) => x.id === ui.air) ? ' pick' : ''}"><button class="afhead" data-act="fleetgo" data-id="${id}" title="Pick the fleet up: its aircraft go where it goes."><b>${esc(fl.name)}</b><span>${fl.ships.cv} carrier${fl.ships.cv === 1 ? '' : 's'} · ${atSea(fl) ? `at sea in the ${esc(g.seas[fl.zone].name)}` : `in harbour at ${esc(fl.port)}`} · ${num(here.reduce((t, x) => t + x.aircraft, 0))} of ${num(here.reduce((t, x) => t + x.est, 0))} aircraft</span></button>
+      out += `<div class="afield deck${here.some((x) => x.id === ui.air) ? ' pick' : ''}"><button class="afhead" data-act="fleetgo" data-id="${id}" title="Pick the fleet up: its aircraft go where it goes."><b>${esc(fl.name)}</b><span>${fl.ships.cv} carrier${fl.ships.cv === 1 ? '' : 's'} · ${atSea(fl) ? `at sea ${esc(seaWhere(g.seas[fl.zone].name))}` : `in harbour at ${esc(fl.port)}`} · ${num(here.reduce((t, x) => t + x.aircraft, 0))} of ${num(here.reduce((t, x) => t + x.est, 0))} aircraft</span></button>
         ${here.map((x) => groupRowHtml(x, order) + (order && ui.air === x.id ? groupOrders(x) : '')).join('')}</div>`;
     }
   }
@@ -6029,7 +6644,7 @@ function airWarPane(me: string): string {
 /** Any air group as a row for a list, whoever it belongs to. */
 const myGroupRow = (f: AirFleet): GroupRow => (f.ship !== undefined ? groupRow(g, f) : airfieldAt(g, f.base)?.rows.find((x) => x.id === f.id) ?? {
   id: f.id, nat: f.nat, name: f.name, command: '', kind: f.bmr <= 0 ? 'ftr' : f.ftr <= 0 ? 'bmr' : 'mixed', ftr: f.ftr, bmr: f.bmr, aircraft: f.ftr + f.bmr, est: f.est.ftr + f.est.bmr, ready: f.ready,
-  leader: f.leader?.name ?? null, level: f.leader?.level ?? 0, base: f.base, baseName: g.regions[f.base].name, port: -1, ashore: f.ashore ?? -1, fleetName: '', where: `At ${g.regions[f.base].name}`, wingMove: null, ship: f.ship ?? -1, sea: -1, x: g.regions[f.base].x, y: g.regions[f.base].y, doing: `Based at ${g.regions[f.base].name}`, job: 'patrol', escorts: -1, flew: false, scouted: false, range: 0, crowd: 1, mine: false,
+  leader: f.leader?.name ?? null, level: f.leader?.level ?? 0, base: f.base, baseName: g.regions[f.base].name, port: -1, ashore: f.ashore ?? -1, fleetName: '', where: `At ${placeName(g.regions[f.base].name)}`, wingMove: null, ship: f.ship ?? -1, sea: -1, x: g.regions[f.base].x, y: g.regions[f.base].y, doing: `Based at ${g.regions[f.base].name}`, job: 'patrol', escorts: -1, flew: false, scouted: false, range: 0, crowd: 1, mine: false, pilots: '', joined: '', schools: '',
 });
 
 /** The art director's signs for a raid by day and a raid by night: a sun and a moon, one filled path each in a 24 by 16 box. */
@@ -6037,6 +6652,19 @@ const SUN_SIGN = '<svg class="wayic" viewBox="0 0 24 16" aria-hidden="true"><pat
 const MOON_SIGN = '<svg class="wayic" viewBox="0 0 24 16" aria-hidden="true"><path d="M15.4 1.2A7.0 7.0 0 1 0 18.4 12.4A5.9 5.9 0 0 1 15.4 1.2ZM19.03 4.03L17.5 4.6L19.03 5.17L19.6 6.7L20.17 5.17L21.7 4.6L20.17 4.03L19.6 2.5Z"/></svg>';
 
 /** The raid planner's card: the target, the chance of success and the losses to expect, and who flies it. Ticking groups works the odds out again. */
+/** The fighter types at the raid's height, and whose aircraft are stronger (the switch 'Fighter types'; nothing when off). Plain text: the odds carry the colour. */
+const typeLines = (t: { types: string; edge: string | null; pilots?: string } | undefined | null): string =>
+  t ? `<div class="sub" title="${esc(FIGHTERS.words.tooltip)}">${esc(t.types)}${t.edge ? `<br>${esc(t.edge)}` : ''}${t.pilots ? `<br>${esc(t.pilots)}` : ''}</div>` : '';
+
+/**
+ * (Release 2, a raid on troops with the strafers' rule on; the UI director's words of 15:04Z.) The card's section at
+ * the foot of the raid's forces: the heading, the muted line once and the groups a row each, or the line for none.
+ * No colour: no icon, no tag, the card's own muted and empty lines.
+ */
+const strafeHtml = (x: StrafeSection): string => `<h3>${esc(x.heading)}</h3>${x.names.length
+  ? `<p class="sub" style="margin:-2px 0 6px">${esc(x.note)}</p>${x.names.map((n) => `<div class="pickrow"><span class="grow"><b>${esc(n)}</b></span></div>`).join('')}`
+  : `<div class="empty">${esc(x.none)}</div>`}`;
+
 function raidCard(): string {
   const m = ui.modal!;
   const kind = m.raid as RaidKind;
@@ -6068,9 +6696,15 @@ function raidCard(): string {
           <div class="wayfoot">${esc(w.foot)}</div>`;
       return `<button class="way ${w.kind === 'bomb' ? 'day' : 'night'}${on ? ' on' : ''}" data-act="raidway" data-kind="${w.kind}" aria-pressed="${on}" ${on || w.why ? 'disabled' : ''}><span class="wayhead">${w.kind === 'bomb' ? SUN_SIGN : MOON_SIGN}<b>${esc(w.label)}</b>${on ? '<span class="waytag">Chosen</span>' : '<span class="wayring"></span>'}</span>${body}</button>`;
     };
+    // (The guns' hover, the UI director's 21:22Z marks, case d: it follows what the side knows. In sight, as item 10.)
+    const hid = !!dn.fog && !dn.fog.live, stop = pctOf(dn.day.gunsStop || dn.night.gunsStop);
+    const gunsHover = !hid ? (dn.guns ? `Guns built round the target: they stop ${stop} of the bombing and bring down more of the bombers.` : 'No guns are built round this target. It still puts up the flak any target does.')
+      : dn.fog!.gunLevel < 0 ? 'The guns built round this target are not known, so the forecast reckons them at the worst.'
+        : dn.guns ? `When ${seenAgo(dn.fog!.ago)}, level ${dn.guns} guns were built round this target: at that level they stop ${stop} of the bombing and bring down more of the bombers.`
+          : `No guns were built round this target when ${seenAgo(dn.fog!.ago)}. It still puts up the flak any target does.`;
     head = `<h3 style="margin-top:0">The forecast · by day or by night</h3>
-      <div class="waycommon"><span><b>${num(dn.bombers)}</b>bombers</span><span><b>${dn.foes ? num(dn.foes) : 'No'}</b>enemy fighters in reach</span><span title="${dn.guns ? `Guns built round the target: they stop ${pctOf(dn.day.gunsStop || dn.night.gunsStop)} of the bombing and bring down more of the bombers.` : 'No guns are built round this target. It still puts up the flak any target does.'}"><svg class="wayaa${dn.guns ? '' : ' none'}" width="26" height="17" viewBox="0 0 24 16" aria-hidden="true"><path d="${ORDER_SIGN.aa}"/></svg><span class="waypips" aria-hidden="true">${[1, 2, 3].map((i) => `<i${i <= dn.guns ? ' class="on"' : ''}></i>`).join('')}</span><b>${dn.guns ? `Level ${dn.guns}` : 'No'}</b>anti-aircraft guns${dn.gunsTail ? `<small class="waytail"> · ${esc(dn.gunsTail)}</small>` : ''}</span></div>
-      <div class="daynight">${column(dn.day, dn.chosen === 'bomb')}${column(dn.night, dn.chosen === 'night')}</div>
+      <div class="waycommon"><span><b>${num(dn.bombers)}</b>bombers</span><span title="${dn.foeSquadrons ? `Of the ${num(dn.foes)} fighters of the groups in reach, about ${num(dn.foesAble)} can get to the raid.` : 'No enemy fighter group can reach the raid.'}"><b>${dn.foes ? num(dn.foes) : 'No'}</b>enemy fighters in reach${dn.foesCount ? `<small class="waytail"> · ${esc(dn.foesCount)}</small>` : ''}</span><span title="${gunsHover}"><svg class="wayaa${dn.guns ? '' : ' none'}" width="26" height="17" viewBox="0 0 24 16" aria-hidden="true"><path d="${ORDER_SIGN.aa}"/></svg><span class="waypips" aria-hidden="true">${[1, 2, 3].map((i) => `<i${i <= dn.guns ? ' class="on"' : ''}></i>`).join('')}</span>${dn.guns ? `<b>Level ${dn.guns}</b>anti-aircraft guns${dn.gunsTail ? `<small class="waytail"> · ${esc(dn.gunsTail)}</small>` : ''}<small class="waytail"> · ${esc(dn.gunsCount)}</small>` : `${esc(dn.gunsCount)}${dn.gunsTail ? `<small class="waytail"> · ${esc(dn.gunsTail)}</small>` : ''}`}</span></div>
+      <div class="daynight">${column(dn.day, dn.chosen === 'bomb')}${column(dn.night, dn.chosen === 'night')}</div>${typeLines(p.fighterTypes)}
       ${p.why ? '' : `<div class="sub">${p.effects.map(esc).join(' ')}</div>`}
       ${p.massed ? `<div class="note good"><b>Meeting up.</b> ${esc(p.massed.replace(/^Meeting up pays: /, ''))}</div>` : ''}
       ${p.offPatrol ? `<div class="note" style="border-left-color:var(--red)"><b>Off patrol.</b> ${esc(upFirst(p.offPatrol))}</div>` : ''}`;
@@ -6078,18 +6712,20 @@ function raidCard(): string {
   else if (p.why) head = `<div class="verdict loss" style="font-size:22px">${esc(p.why)}</div>`;
   else {
     const cls = p.success >= 0.6 ? 'win' : p.success >= 0.4 ? '' : 'loss';
-    const loss = [p.bombers ? `<div class="fact"><span>Bombers likely lost</span><b>${num(p.bomberLossN)} of ${num(p.bombers)}</b><small>${pctOf(p.bomberLoss)}${p.guns.lossN > 0 ? ` · about ${num(p.guns.lossN)} to ${p.guns.level ? `flak and level ${p.guns.level} guns` : 'light flak'}` : ''}</small></div>` : '', p.fighters ? `<div class="fact"><span>Fighters likely lost</span><b>${num(p.fighterLossN)} of ${num(p.fighters)}</b></div>` : '', `<div class="fact"><span>Enemy fighters likely lost</span><b>${num(p.foeLossN)}</b></div>`].join('');
+    const loss = [p.bombers ? `<div class="fact"><span>Bombers likely lost</span><b>${num(p.bomberLossN)} of ${num(p.bombers)}</b><small>${pctOf(p.bomberLoss)}${p.guns.lossN > 0 ? ` · about ${num(p.guns.lossN)} to ${gunsTo(p.guns)}` : ''}</small></div>` : '', p.fighters ? `<div class="fact"><span>Fighters likely lost</span><b>${num(p.fighterLossN)} of ${num(p.fighters)}</b></div>` : '', `<div class="fact"><span>Enemy fighters likely lost</span><b>${num(p.foeLossN)}</b></div>`].join('');
     head = `<div class="verdict ${cls}" style="font-size:24px">${esc(p.verdict)}</div>
       <div class="oddsbar" title="The chance the raid costs the enemy more than it costs you"><i style="width:${Math.round(p.success * 100)}%;background:var(--brass)"></i><i style="flex:1;background:var(--panel-3)"></i></div>
-      <div class="facts raidfacts"><div class="fact"><span>Chance of success</span><b>${pctOf(p.success)}</b></div>${loss}</div>
+      <div class="facts raidfacts"><div class="fact"><span>Chance of success</span><b>${pctOf(p.success)}</b></div>${loss}</div>${typeLines(p.fighterTypes)}
       <div class="sub">${p.effects.map(esc).join(' ')}</div>
+      ${p.tooFew ? `<div class="note"><b>The sky.</b> ${esc(p.tooFew)}</div>` : ''}
       ${p.massed ? `<div class="note good"><b>Meeting up.</b> ${esc(p.massed.replace(/^Meeting up pays: /, ''))}</div>` : ''}
       ${p.offPatrol ? `<div class="note" style="border-left-color:var(--red)"><b>Off patrol.</b> ${esc(upFirst(p.offPatrol))}</div>` : ''}`;
   }
   const meets = p.meets.length ? p.meets.map((x) => `<div class="pickrow">${groupIcon('ftr', x.nat)}<span class="grow"><b>${esc(x.name)}</b><br><span style="font-size:11.5px;color:var(--ink-2)">${g.nations[x.nat].adj}, ${x.afloat ? 'from the carriers of the' : 'from'} ${esc(x.baseName)} · ${num(x.ftr)} fighters, about ${num(x.able)} able to meet the raid</span></span></div>`).join('') : '<div class="empty">No enemy fighters are in reach.</div>';
   return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">Raid planner · ${date(g.turn)}</div><h2>${esc(p.title)}</h2></header>
-    <div class="body">${head}
+    <div class="body">${p.sky ? `<div class="note"><b>The sky.</b> ${esc(p.sky)}</div>` : ''}${head}
       <h3>Flying the raid</h3>${going.map(seat).join('') || '<div class="empty">Nobody yet: tick a group below.</div>'}${stayers}
+      ${p.strafe && !p.why ? strafeHtml(p.strafe) : ''}
       ${could.length || daytime ? `<h3>Could join it</h3><p class="sub" style="margin:-2px 0 6px">Bombers from other airfields meet up on the way: together they lose a smaller share. Fighters in range go as escort.</p>${could.map(seat).join('')}${daytime}` : ''}
       ${p.why ? '' : `<h3>Rising to meet them</h3>${meets}<h3>Battle Ticket</h3>${ticketTable(p.lines)}`}
       ${cannot.length ? `<details class="cannot"><summary>${cannot.length} group${cannot.length === 1 ? '' : 's'} cannot go</summary>${cannot.map((s) => `<div class="pickrow">${groupIcon(s.kind, me)}<span class="grow"><b>${esc(s.name)}</b><br><span style="font-size:11.5px;color:var(--ink-2)">${esc(s.baseName)} · ${esc(s.why ?? '')}</span></span></div>`).join('')}</details>` : ''}
@@ -6123,8 +6759,8 @@ function airPlanCard(): string {
   const f = g.airFleets.find((x) => x.id === m.fleet)!;
   const mission = m.mission as AirMission;
   const sea = mission === 'strike';
-  const place = sea ? `the ${g.seas[m.target].name}` : g.regions[m.target].name;
-  const title = mission === 'superiority' ? `The sky over ${place}` : mission === 'bomb' ? `Bombing ${place}` : mission === 'night' ? `Night raids on ${place}` : `Strikes on shipping in ${place}`;
+  const place = sea ? seaWhat(g.seas[m.target].name) : g.regions[m.target].name;
+  const title = mission === 'superiority' ? `The sky over ${placeName(place)}` : mission === 'bomb' ? `Bombing ${placeName(place)}` : mission === 'night' ? `Night raids on ${placeName(place)}` : `Strikes on shipping ${seaWhere(g.seas[m.target].name)}`;
   const a = previewAirOrder(g, f.id, mission, m.target);
   const why = whyNotMission(g, f, mission, m.target) ?? a?.why ?? (a ? null : 'Nothing can reach the target.');
   let body: string;
@@ -6135,21 +6771,33 @@ function airPlanCard(): string {
     const defNat = a.def[0]?.f.nat ?? (sea ? '' : g.regions[m.target].ctrl);
     let head: string;
     if (mission === 'superiority') {
-      const word = a.D <= 0 ? 'No fighters will come up' : fc.odds >= AIR.sky.win * 1.25 ? 'The sky is within reach' : fc.odds >= AIR.sky.win ? 'The sky can be won, at a price' : fc.odds >= 1.2 ? 'A hard fight that wears them down' : fc.odds >= 0.8 ? 'An even fight' : 'The defenders have the edge';
+      // (1.5.2, the UI director 04:55Z: an arm that cannot hold the sky whatever the odds is told so here too, not
+      // promised a sky on the group's own card and refused it on the raid card.)
+      // (Mended after the review: the too-few words stand only where the odds alone would have promised the sky. At
+      // any other odds the band keeps its own words, and the line below the bar says the sky cannot be held; the
+      // verdict is never coloured as a win while it cannot be.)
+      const tooFew = smallOn(g) && a.E < AIR.sky.least && a.E > 0;
+      const short = `not enough fighters to hold it: it takes at least ${AIR.sky.least} fighters still over the target at the end`;
+      const word = a.D <= 0 ? 'No fighters will come up'
+        : fc.odds >= AIR.sky.win ? (tooFew ? `The sky is within reach, but ${short}` : fc.odds >= AIR.sky.win * 1.25 ? 'The sky is within reach' : 'The sky can be won, at a price')
+        : fc.odds >= 1.2 ? 'A hard fight that wears them down' : fc.odds >= 0.8 ? 'An even fight' : 'The defenders have the edge';
+      // (The UI director's second read, 05:38Z: the note ends as the raid card's own line does, with the player's number.)
+      const over = Math.floor(a.E), sent = Math.round(a.att.reduce((n, x) => n + x.f.ftr, 0));
+      const few = tooFew && !(a.D > 0 && fc.odds >= AIR.sky.win) ? `<div class="note"><b>The sky.</b> Too few fighters to hold this sky: it takes at least ${AIR.sky.least} fighters still over the target at the end, and you are sending ${sent > over ? `${sent}, of which only ${over} can be over it` : over}.</div>` : '';
       const share = a.Epow + a.Dpow > 0 ? a.Epow / (a.Epow + a.Dpow) : 1;
-      head = `<div class="verdict ${fc.odds >= AIR.sky.win ? 'win' : fc.odds >= 1.2 ? '' : 'loss'}" style="font-size:24px">${word}</div>
+      head = `<div class="verdict ${fc.odds >= AIR.sky.win && !tooFew ? 'win' : fc.odds >= 1.2 ? '' : 'loss'}" style="font-size:24px">${word}</div>${few}
         <div class="oddsbar"><i style="width:${Math.round(share * 100)}%;background:${g.nations[f.nat].color}"></i><i style="flex:1;background:${defNat ? g.nations[defNat].color : 'var(--panel-3)'}"></i></div>
         <div class="sub">Fighter odds ${fc.odds.toFixed(2)} to 1 going in. The sky is won when your fighters end the month with ${AIR.sky.win} times what the defender can still put up once his losses are made good.${a.B > 0 ? ` About ${lossPct}% of the bombers are likely to be lost.` : ''}${fc.cut > 0 ? ` Those that get through should cut the readiness of the fighters based there by about ${Math.round(fc.cut * 100)}%, and that carries over to next month.` : ''}</div>`;
     } else if (sea) {
       head = `<div class="verdict ${lossPct <= 10 ? 'win' : lossPct <= 25 ? '' : 'loss'}" style="font-size:24px">${lossPct <= 10 ? 'Light opposition' : lossPct <= 25 ? 'The fighters will take a toll' : 'Heavy losses are likely'}</div>
-        <div class="sub">About ${lossPct}% of the bombers are likely to be lost. Warships caught at sea there could lose up to ${Math.round(fc.cut * 100)}% of their number, and merchant ships in these waters will be sunk.</div>`;
+        <div class="sub">About ${lossPct}% of the bombers are likely to be lost. ${shippingWords(g, fc.cut, 'these')}</div>`;
     } else {
       head = `<div class="verdict ${lossPct <= 10 ? 'win' : lossPct <= 25 ? '' : 'loss'}" style="font-size:24px">${lossPct <= 10 ? 'Light losses expected' : lossPct <= 25 ? 'The fighters will take a toll' : 'Heavy losses are likely'}</div>
-        <div class="sub">About ${lossPct}% of the bombers are likely to be lost. ${g.regions[m.target].fac > 0 ? `The raids should stop about ${Math.round(fc.cut * 100)}% of ${esc(place)}'s output for a month: ${tenthPct(fc.nation)} of ${g.nations[g.regions[m.target].ctrl].adj} production.` : `There is no industry at ${esc(place)}: the bombers go for its rail yards and junctions.`}${fc.rail ? ` There is about a ${Math.round(fc.rail * 100)}% chance of cutting the railway through ${esc(place)}, which stays cut until engineers relay it.` : ''}${fc.ruin ? ` There is about a ${Math.round(fc.ruin * 100)}% chance of wrecking a factory outright.` : ''}</div>`;
+        <div class="sub">About ${lossPct}% of the bombers are likely to be lost. ${g.regions[m.target].fac > 0 ? `The raids should stop about ${Math.round(fc.cut * 100)}% of ${esc(placeOwns(place))} output for a month: ${tenthPct(fc.nation)} of ${g.nations[g.regions[m.target].ctrl].adj} production.` : `There is no industry at ${esc(placeName(place))}: the bombers go for its rail yards and junctions.`}${fc.rail ? ` There is about a ${Math.round(fc.rail * 100)}% chance of cutting the railway through ${esc(placeName(place))}, which stays cut until engineers relay it.` : ''}${fc.ruin ? ` There is about a ${Math.round(fc.ruin * 100)}% chance of wrecking a factory outright.` : ''}</div>`;
     }
     const flying = a.att.map((x) => `<div class="pickrow pick">${planeIcon(x.f)}<span class="grow"><b>${esc(x.f.name)}</b><br><span style="font-size:11.5px;color:var(--ink-2)">from ${esc(g.regions[x.f.base].name)}, ${num(x.d)} km · ${esc(craft(mission === 'night' ? 0 : x.f.ftr, x.bmr > 0 ? x.f.bmr : 0))}${x.crowd < 1 ? ` · crowded airfields, ${Math.round(x.crowd * 100)}% can fly` : ''}</span></span></div>`).join('');
     const meeting = a.def.length ? a.def.map((x) => `<div class="pickrow">${planeIcon(x.f)}<span class="grow"><b>${esc(x.f.name)}</b><br><span style="font-size:11.5px;color:var(--ink-2)">${g.nations[x.f.nat].adj}, from ${esc(g.regions[x.f.base].name)} · ${num(x.f.ftr)} fighters, about ${num(x.f.ftr * x.w)} able to meet the raids</span></span></div>`).join('') : '<div class="empty">No enemy fighters are in reach.</div>';
-    body = `${head}<h3>Battle Ticket</h3>${ticketTable(a.lines)}<h3>Flying the mission</h3>${flying}<h3>Rising to meet them</h3>${meeting}
+    body = `${head}${typeLines(raidCardLines(g, a, mission))}<h3>Battle Ticket</h3>${ticketTable(a.lines)}<h3>Flying the mission</h3>${flying}<h3>Rising to meet them</h3>${meeting}
       <div class="note"><b>Flown when you end the month.</b> Other fleets given the same mission against the same target fly it together. A fleet on a mission does not defend its own sky that month.</div>`;
   }
   return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">Air mission · ${esc(f.name)} · ${date(g.turn)}</div><h2>${esc(title)}</h2></header>
@@ -6162,7 +6810,8 @@ function airReportCard(r: AirReport): string {
   const sum = (ss: AirSide[], k: 'ftr' | 'bmr' | 'lostFtr' | 'lostBmr'): number => ss.reduce((n, x) => n + x[k], 0);
   const side = (ss: AirSide[]): string => ss.length ? `<div class="big">${num(sum(ss, 'ftr') + sum(ss, 'bmr'))}</div><small>aircraft in ${ss.length} air ${airWar(g) ? 'group' : 'fleet'}${ss.length > 1 ? 's' : ''} · lost ${num(sum(ss, 'lostFtr') + sum(ss, 'lostBmr'))}</small>` : '<div class="big">0</div><small>no fighters came up</small>';
   const list = (ss: AirSide[]): string => ss.length ? `<ul class="ulist">${ss.map((x) => `<li><span>${esc(x.fleet)} <span style="color:var(--ink-3)">(${g.nations[x.nat].adj}${x.leader ? `, ${esc(x.leader)}` : ''})</span><br><span style="color:var(--ink-2)">${esc(capital(craft(x.ftr, x.bmr)))}</span></span><span>${x.lostFtr + x.lostBmr ? `lost ${esc(craft(x.lostFtr, x.lostBmr))}` : 'no losses'}</span></li>`).join('')}</ul>` : '<div class="empty">None.</div>';
-  const sky = r.mission === 'superiority' ? (r.sky ? ` The ${g.nations[r.attNat].adj} air force won the sky over ${esc(r.place)}: its fighters ended the month with ${r.hold >= 9 ? 'no opposition left' : `${r.hold.toFixed(2)} times what the defenders could still put up`}.` : ` The attackers ended the month with ${r.hold.toFixed(2)} times the fighters the defenders could still put up. It takes ${AIR.sky.win} to win the sky.`) : '';
+  // (1.5.2: the sentence on the sky, in the UI director's words of 04:55Z, 05:38Z, 14:06Z and 15:04Z: air.ts skyWords.)
+  const sky = esc(skyWords(g, r));
   const what = r.mission === 'superiority' ? 'air superiority' : r.mission === 'bomb' ? 'day bombing' : r.mission === 'night' ? 'night bombing' : r.mission === 'ground' ? 'a raid on troops' : r.mission === 'line' ? 'bombing the line' : r.mission === 'fleet' ? 'a strike on a fleet' : r.mission === 'harbour' ? 'a raid on a harbour' : r.mission === 'town' ? 'a raid on a town' : 'strikes on shipping';
   const aw = airWar(g);
   // The ships under the bombs, fleet by fleet, as they were before the strike and with what each lost.
@@ -6172,7 +6821,7 @@ function airReportCard(r: AirReport): string {
   return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">Battle Ticket · ${aw ? 'air raid' : 'air campaign'}, ${what} · ${date(r.turn)}</div><h2>${esc(airTitle(r))}</h2></header>
     <div class="body">
       <div class="verdict ${v.cls}">${v.text}</div>
-      <div class="sub">${esc(r.result)}${sky}</div>
+      <div class="sub">${esc(r.result)}${sky}${strafedLine(r, g.human) ? ` ${esc(strafedLine(r, g.human))}` : ''}</div>
       <div class="vs"><div><h4>${chip(r.attNat)} ${natName(r.attNat)} attacking</h4>${side(r.att)}</div><div class="mid">vs</div><div class="r"><h4>${r.defNat ? natName(r.defNat) : 'No defenders'} ${r.defNat ? chip(r.defNat) : ''}</h4>${side(r.def)}</div></div>
       <h3>What the campaign map fed into the battle</h3>
       ${ticketTable(r.lines)}
@@ -6253,6 +6902,11 @@ function openModal(m: typeof ui.modal): void {
     if (!lastAct(g)?.decided || lastAct(g)!.on) { ui.modal = null; veil.classList.remove('open'); return; }
     card.innerHTML = lastActCard(!!m.ask);
   }
+  else if (m.kind === 'winterpeace') {
+    const wp = winterPeace(g);
+    if (!wp) { ui.modal = null; veil.classList.remove('open'); return; }
+    card.innerHTML = winterPeaceCard(wp);
+  }
   else if (m.kind === 'worldwon') {
     if (lastAct(g)?.winner !== g.human || !g.human) { ui.modal = null; veil.classList.remove('open'); return; }
     card.innerHTML = worldWonCard();
@@ -6267,6 +6921,11 @@ function openModal(m: typeof ui.modal): void {
   else if (m.kind === 'path') {
     if (!paths(g).length) { ui.modal = null; veil.classList.remove('open'); return; }
     card.innerHTML = pathCard(m.ask ?? '');
+  }
+  else if (m.kind === 'footing') {
+    const v = footingOf(g);
+    if (!v) { ui.modal = null; veil.classList.remove('open'); return; }
+    card.innerHTML = footingCard(v, cash, Math.floor(g.nations[v.nat].pc));
   }
   else if (m.kind === 'ledger') {
     const nat = m.nat || g.human;
@@ -6490,6 +7149,12 @@ function cabinetPicker(on: boolean, act: string, live = false): string {
     <div class="gclevelnote"><p>${note}</p></div>`;
 }
 
+/** The switch 'Fighter types', for a campaign being set up: off or on, and what it does. Set at setup only. */
+function ftrPicker(on: boolean): string {
+  return `<div class="gclevels two"><button class="gclevel${on ? '' : ' on'}" data-act="gcftr" data-on="0" aria-pressed="${!on}"><b>Off</b><span>Every nation's fighters alike</span></button><button class="gclevel${on ? ' on' : ''}" data-act="gcftr" data-on="1" aria-pressed="${on}"><b>On</b><span>Each nation's real fighters</span></button></div>
+    <div class="gclevelnote"><p>${esc(FIGHTERS.words.help)}</p></div>`;
+}
+
 /** Whether the player's government can fall: two buttons and what each means. A setting of its own beside the cabinet's switch. */
 function officePicker(secure: boolean, act: string): string {
   const note = secure
@@ -6509,7 +7174,7 @@ const capWord = (c: number): string => (c >= 100 ? 'all' : c === 75 ? 'three qua
 /** The three depths side by side, the chosen one lit, and under them what the chosen one puts on the player's desk. */
 function depthPicker(chosen: string | null, act: string, live = false): string {
   const on = DEPTH.depths.find((d) => d.id === chosen) ?? null;
-  const yours = on ? (['research', 'build', 'diplomacy', 'spies', 'air', 'navy'] as DeskId[]).filter((k) => !on.staff.includes(k)) : [];
+  const yours = on ? (['research', 'build', 'towns', 'diplomacy', 'spies', 'air', 'navy'] as DeskId[]).filter((k) => !on.staff.includes(k)) : [];
   const note = on
     ? `<p>${esc(on.blurb)}</p><ul class="one"><li><b>On your desk:</b> the armies and their battles${yours.length ? `, ${esc(deskNames(yours))}` : ''}.</li>${on.staff.length ? `<li><b>Your staff runs:</b> ${esc(deskNames(on.staff))}.</li>` : ''}<li>${on.cabinet ? (on.canFall ? 'A war cabinet sits behind you, and it can bring you down.' : 'A war cabinet sits behind you. It cannot bring you down.') : 'No war cabinet.'} ${on.fog ? 'The fog of war lies on the map.' : 'No fog of war: every army is in plain sight.'}</li></ul>`
     : '<p>You have made a mix of your own from the switches below. Pick a depth to set them all at once.</p>';
@@ -6525,9 +7190,9 @@ function deskRow(d: CommandView['desks'][number], full: boolean): string {
 
 /** What the staff may spend in a month: four steps, and what is left of this month's allowance. */
 function capPicker(v: CommandView): string {
-  const spends = v.desks.some((d) => d.staff && (d.id === 'build' || d.id === 'spies'));
+  const spends = v.desks.some((d) => d.staff && (d.id === 'build' || d.id === 'towns' || d.id === 'spies'));
   return `<div class="gclevels four">${v.caps.map((c) => `<button class="gclevel${c === v.cap ? ' on' : ''}" data-act="setcap" data-cap="${c}" aria-pressed="${c === v.cap}"><b>${esc(upFirst(capWord(c)))}</b><span>${c}% a month</span></button>`).join('')}</div>
-    <div class="gclevelnote"><p>Each month your staff may spend up to ${capWord(v.cap)} of what is in the treasury, on new corps, guns for bombed industry, buildings and agents. The rest is yours, and it pays for the replacements your armies ask for.</p><small>${spends ? `This month it may still spend ${money(v.left)}${v.spent > 0.005 ? `, and has spent ${money(v.spent)} on building` : ''}.${v.capNext ? ` The new share takes hold from next month: this month's allowance was already drawn.` : ''}` : 'Nothing your staff runs now spends money: this takes hold when you hand it building and trade, or the secret service.'}</small></div>`;
+    <div class="gclevelnote"><p>Each month your staff may spend up to ${capWord(v.cap)} of what is in the treasury, on new corps, guns for bombed industry, buildings and agents. The rest is yours, and it pays for the replacements your armies ask for.</p><small>${spends ? `This month it may still spend ${money(v.left)}${v.spent > 0.005 ? `, and has spent ${money(v.spent)} on building` : ''}.${v.capNext ? ` The new share takes hold from next month: this month's allowance was already drawn.` : ''}` : 'Nothing your staff runs now spends money: this takes hold when you hand it recruitment, towns and trade, or the secret service.'}</small></div>`;
 }
 
 /** The fog of war: on, or lifted. */
@@ -6551,7 +7216,7 @@ function deskHead(tab: string): string {
 function deskFoot(tab: string): string {
   const d = DEPTH.desks.find((x) => x.tab === tab);
   if (!d || !g.human || !isOpen(g) || !g.nations[g.human].alive || staffRunsDesk(g, d.id) || onEve(g)) return '';
-  return `<div class="deskfoot"><button class="link" data-act="desk" data-desk="${d.id}" data-on="1" title="${esc(d.runs)}">Let my staff run ${esc(lowFirst(d.name))} ›</button></div>`;
+  return `<div class="deskfoot"><button class="link" data-act="desk" data-desk="${d.id}" data-on="1" title="${esc(deskRuns(g, d.id))}">Let my staff run ${esc(lowFirst(d.name))} ›</button></div>`;
 }
 
 /** For a line of news from a desk the staff runs: the way to take that desk back. */
@@ -6592,7 +7257,10 @@ function traitList(nat: string, full = false): string {
   // A dominion (ruling 222, the UI director's words): war on it may bring its mother country in, as far as her own war in Europe allows.
   const patron = isOpen(g) && !g.flags.dom ? patronOf(nat) : null;
   const dom = patron && g.nations[patron] ? row('Dominion', '', `War on it may bring ${newsName(g.nations[patron])} in, as far as its war in Europe allows.`) : '';
-  return `<ul class="traits${full ? ' full' : ''}">${traitsOf(nat).map((t) => row(t.name, t.text, traitRule(t, BUDGET.scale))).join('')}${u ? row(u.label, u.text, `Special formation. ${eliteRule(u)}`, true) : ''}${dom}</ul>`;
+  // (Units decide: no nation's own trait cuts the convoy war; the escorts, aircraft and their kit decide it, navy.ts.)
+  const causes = isOpen(g) ? unitsDecide(g) : UNITS_STAGE;
+  const rule = (t: Trait): string => (causes && t.seaLoss !== undefined ? traitRule({ ...t, seaLoss: undefined }, BUDGET.scale) || 'Not in force: with Units decide, convoys are kept safe by escorts, aircraft and their equipment.' : traitRule(t, BUDGET.scale));
+  return `<ul class="traits${full ? ' full' : ''}">${traitsOf(nat).map((t) => row(t.name, t.text, rule(t))).join('')}${u ? row(u.label, u.text, `Special formation. ${eliteRule(u)}`, true) : ''}${dom}</ul>`;
 }
 
 /** What a country does best, with every other country's abilities a click away. */
@@ -6765,7 +7433,7 @@ function cabinetCard(nat: string): string {
   const tabs = `<div class="seg gvtabs">${page('now', 'Business', hd ? 'a question' : d && d.left <= 2 ? 'due' : '')}${page('table', 'Ministers', `${filled} of ${v.seats.length}`)}${page('decrees', 'Decrees', inForce ? `${inForce} in force` : '')}${page('minutes', 'Minutes')}</div>`;
   const comes = `<h3>What your government comes to</h3>${sums}`;
   const shown = tab === 'table' ? `<h3>The war cabinet <span class="inhand">an appointment costs ${v.appointCost} political capital, and the office then stays ${months(GOV.appoint.wait)}</span></h3>${table}<div class="gvseats">${seats}</div>${comes}`
-    : tab === 'decrees' ? `<h3>Decrees <span class="inhand">paid for in political capital, one step at a time</span></h3>${tracks}${comes}`
+    : tab === 'decrees' ? `<h3>Decrees <span class="inhand">paid for in political capital, one step at a time</span></h3>${tracks}${footingOf(g) ? '<p class="sub">The economy is set by the nation\'s footing: the line under the arsenal, where you buy. <button class="btn small" data-act="footing">The footing</button></p>' : ''}${comes}`
     : tab === 'minutes' ? (log || '<h3>The cabinet\'s minutes</h3><p class="sub">Nothing has been minuted yet.</p>')
     : `<h3>The directive</h3>${dir}${wants}
     <h3 id="gvvow">Your word to the cabinet <span class="inhand">a promise of your own, once every ${months(GOV.promise.every)}</span></h3>${vow}`;
@@ -6834,14 +7502,15 @@ function startCard(): string {
     <div class="gcyears">${GRAND.years.map((y) => `<button class="gcyear${y.year === pick.year.year ? ' on' : ''}" data-act="gcyear" data-year="${y.year}" ${years.includes(y.year) ? '' : 'disabled'} aria-pressed="${y.year === pick.year.year}"><b>${y.year}</b><span>${y.turn === 1 ? 'The war begins' : esc(date(y.turn))}</span></button>`).join('')}</div>${under ? `<p class="gcunder">${esc(under)}</p>` : ''}
     ${pick.nat ? `<h3>Choose how hard a war</h3>${levelPicker(ui.gcLevel, 'gclevel')}<h3>Choose how deep you play</h3>${depthPicker(ui.gcDepth, 'gcdepth')}` : ''}
     <h3 id="gchist">Choose how close to history</h3>${dialPicker(ui.gcHist, 'gchist')}
+    <h3 id="gcftr">${esc(FIGHTERS.words.setting)}</h3>${ftrPicker(ui.gcFtr)}
     <div class="gcbrief">${pick.nat ? flagIcon(pick.nat, natColor(pick.nat), 88) : ''}<div class="grow"><div class="kick">${esc(pick.year.date)}${pick.nat ? ` · ${esc(levelById(ui.gcLevel).name)} · ${esc(depthName(ui.gcDepth))}` : ''}${ui.gcHist !== HIST_FREE ? ` · ${esc(stopName(ui.gcHist))}` : ''}</div><h4>${pick.nat ? esc(natName(pick.nat)) : 'A war nobody has seen'}</h4>
-      <p>${esc(pick.year.text)}</p><p class="you">${esc(pick.text)}${smallPick ? ' Open <b>Your path</b> on the top bar to choose where you stand.' : ''}</p>${goals ? `<div class="gcgoals">${goals}</div>` : ''}
+      <p>${esc(pick.year.text)}</p><p class="you">${esc(pick.text)}${FAR_PATHS[pick.nat] ? ` ${esc(FAR_PATHS[pick.nat])}` : smallPick ? ' Open <b>Your path</b> on the top bar to choose where you stand.' : ''}</p>${goals ? `<div class="gcgoals">${goals}</div>` : ''}
       ${pick.nat && hasTraits(pick.nat) ? `<div class="gctraits"><h5>What ${esc(theName(pick.nat))} does best</h5>${traitList(pick.nat)}</div>` : ''}
       ${pick.year.turn > 1 ? `<small class="gcwait">The computer plays the first ${pick.year.turn - 1} months of the war first. That takes a few seconds.</small>` : ''}</div></div>
     <h3>Historical scenarios</h3>
     <div class="sides"><button class="sidebtn wide" data-act="menu" data-menu="scenarios"><b>Play a turning point of the war</b><span>Fourteen shorter campaigns, from the Battle of Britain and Barbarossa to D-Day and Operation Bagration. Each starts at a turning point with the other nations following history's plan, or you can sit back and watch history unfold.</span></button></div>
     ${STEPS}</div>
-    <footer class="gcfoot"><span class="grow">${pick.nat ? flagIcon(pick.nat, natColor(pick.nat), 30) : ''}<span><b>${pick.nat ? esc(natName(pick.nat)) : 'A war nobody has seen'}</b><small>${esc(pick.year.date)}${pick.nat ? ` · ${esc(levelById(ui.gcLevel).name)} · ${esc(depthName(ui.gcDepth))}` : ''}${ui.gcHist !== HIST_FREE ? ` · ${esc(stopName(ui.gcHist))}` : ''}</small></span></span><button class="btn go gcgo" data-act="start" data-nat="${pick.nat}" data-from="${pick.year.turn}" data-view="grand" data-level="${pick.nat ? ui.gcLevel : ''}" data-depth="${pick.nat ? ui.gcDepth : ''}" data-hist="${ui.gcHist}">${pick.nat ? 'Begin the campaign' : 'Watch it unfold'} ▸</button></footer>`;
+    <footer class="gcfoot"><span class="grow">${pick.nat ? flagIcon(pick.nat, natColor(pick.nat), 30) : ''}<span><b>${pick.nat ? esc(natName(pick.nat)) : 'A war nobody has seen'}</b><small>${esc(pick.year.date)}${pick.nat ? ` · ${esc(levelById(ui.gcLevel).name)} · ${esc(depthName(ui.gcDepth))}` : ''}${ui.gcHist !== HIST_FREE ? ` · ${esc(stopName(ui.gcHist))}` : ''}</small></span></span><button class="btn go gcgo" data-act="start" data-nat="${pick.nat}" data-from="${pick.year.turn}" data-view="grand" data-level="${pick.nat ? ui.gcLevel : ''}" data-depth="${pick.nat ? ui.gcDepth : ''}" data-hist="${ui.gcHist}" data-ftr="${ui.gcFtr ? 1 : 0}">${pick.nat ? 'Begin the campaign' : 'Watch it unfold'} ▸</button></footer>`;
 }
 
 function scenarioCard(): string {
@@ -6995,14 +7664,14 @@ function battleCard(c: Corps, opts: { act?: boolean; on?: boolean; note?: string
 const FATE: Record<string, string> = { '': 'held its ground', retreated: 'retreated', surrendered: 'surrendered', destroyed: 'destroyed', advanced: 'advanced', evacuated: 'evacuated by sea', yielded: 'gave ground under orders', sheltered: 'fell back into the town' };
 
 /** A corps after the battle: what it lost and what became of it. */
-function fateCard(u: BattleReport['attackers'][number], won: boolean): string {
+function fateCard(u: BattleReport['attackers'][number], won: boolean, streets = false): string {
   const left = u.men > 0 ? Math.max(0, 1 - u.lost / u.men) : 0;
   const gone = u.fate === 'surrendered' || u.fate === 'destroyed';
-  const fate = u.fate === '' && !won ? 'fell back' : FATE[u.fate];
+  const fate = u.fate === '' && !won ? 'fell back' : u.fate === 'sheltered' && streets ? 'fell back into the heart of the city' : FATE[u.fate];
   const named = corpsNamed(g, u.nat, u.name);
-  return `<div class="ucard${gone ? ' gone' : ''}" title="${esc(named)} · ${num(u.men)} men, lost ${num(u.lost)}">
+  return `<div class="ucard${gone ? ' gone' : ''}" title="${esc(named)} · ${num(u.men)} men, ${u.lost > 0 ? `lost ${num(u.lost)}` : 'lost none'}">
     <span class="utop"><svg width="34" height="24" viewBox="-1 -1 26 19" class="ctr"><rect class="box" x="0" y="0" width="24" height="15" rx="1.5" fill="${g.nations[u.nat].color}"/>${symbol(u.kind, 24, 15)}</svg></span><b>${esc(named)}</b>
-    <span class="um">${u.divs} ${KIND[u.kind].label.toLowerCase()} div${u.divs > 1 ? 's' : ''} · lost ${num(u.lost)}</span>
+    <span class="um">${u.divs} ${KIND[u.kind].label.toLowerCase()} div${u.divs > 1 ? 's' : ''} · ${u.lost > 0 ? `lost ${num(u.lost)}` : 'lost none'}</span>
     <span class="meter" title="${Math.round(left * 100)}% of its men left"><i class="${left < 0.5 ? 'low' : ''}" style="width:${Math.round(left * 100)}%"></i></span>
     <span class="tags"><span class="tag ${gone || u.fate === 'retreated' ? 'bad' : u.fate === 'advanced' ? 'good' : ''}">${fate}</span></span></div>`;
 }
@@ -7146,17 +7815,44 @@ function tellResult(rep: BattleReport, was: BeforeBattle): void {
   refresh();
   openModal(why ? { kind: 'report', id: rep.id } : null);
 }
+/** What holds out in a besieged province, by its size: a capital or a city is a city, the rest a town (the UI director, 19:06). */
+const walled = (r: Region): string => { const s = townSize(g, r); return s === 'capital' || s === 'city' ? 'city' : 'town'; };
+
 /** The slip's sentence: what was won, and what it cost each side. */
 function resultLine(r: BattleReport): string {
   const place = g.regions[r.region], town = townName(place), me = g.human;
   const mine = place.ctrl === me;
   const held = mine ? `${r.regionName} is yours.` : me && allied(g, me, place.ctrl) ? `${r.regionName} is freed.` : `${r.regionName} is taken.`;
   const and = town === r.regionName ? (mine ? ' and is yours.' : '.') : `. ${held}`;
-  const what = r.siege ? `The country round ${town} is won. The town holds out.` : r.town ? `${town} is stormed${and}` : r.gates ? `${town} opened its gates${and}` : held;
+  // (An attack thrown back, and a battle he defended, are told by a slip only where the staff settled them: b464(4).)
+  const what = !r.taken && !r.siege ? `The attack on ${r.regionName} was thrown back.` : r.siege ? (r.streets ? `${town}'s outer streets are won. The heart of the city holds out.` : `The country round ${town} is won. The ${walled(place)} holds out.`) : r.town ? `${town} is stormed${and}` : r.gates ? `${town} opened its gates${and}` : r.guarded && r.taken ? `${town} is taken${and}` : held;
   if (r.yielded) return `${what} The defenders fell back before the blow.`;
   const a = lostIn(r.attackers, r.attLost), d = lostIn(r.defenders, r.defLost);
-  return `${what} You lost ${num(a.lost)} men, they lost ${num(d.lost)}.`;
+  const [ours, theirs] = defending(r) ? [d, a] : [a, d];
+  const went = driveWords(r);
+  return `${what}${went ? ` ${went}` : ''} You lost ${num(ours.lost)} men, they lost ${num(theirs.lost)}.`;
 }
+/**
+ * Ruling 232: where a beaten field army went, in the ruling's words. "The Panamanian army falls back to Darien." or
+ * "Cut off, the Panamanian army lays down its arms." Empty where the rule was off when the battle was fought.
+ */
+function driveWords(r: BattleReport): string {
+  if (!r.taken || r.town || r.sally || r.yielded) return '';
+  const out: string[] = [];
+  const field = r.defenders.filter((u) => !u.guard);
+  for (const nat of new Set(field.map((u) => u.nat))) {
+    const us = field.filter((u) => u.nat === nat);
+    const places = [...new Set(us.filter((u) => u.to !== undefined && g.regions[u.to]).map((u) => placeName(g.regions[u.to!].name)))];
+    const cut = us.some((u) => u.cut);
+    if (!places.length && !cut) continue;
+    const adj = g.nations[nat]?.adj ?? nat;
+    if (places.length) out.push(`The ${adj} army falls back to ${places.length === 1 ? places[0] : `${places.slice(0, -1).join(', ')} and ${places[places.length - 1]}`}.`);
+    if (cut) out.push(places.length ? 'The rest, cut off, lay down their arms.' : `Cut off, the ${adj} army lays down its arms.`);
+  }
+  return out.join(' ');
+}
+/** Whether the player fought a battle on the defending side, as verdictFor reads it. */
+const defending = (r: BattleReport): boolean => !!g.human && r.attNat !== g.human && !r.attackers.some((u) => u.nat === g.human) && r.defenders.some((u) => u.nat === g.human);
 /** Where a province's town stands on the map. */
 const spotOf = (region: number): { x: number; y: number } => towns(g)[region] ?? g.regions[region];
 /** The slip itself: the verdict in the card's own word, the sentence, and the way to the full report. It takes no press. */
@@ -7164,7 +7860,10 @@ function drawResult(): void {
   const el = $('#rslip');
   const rep = ui.result ? g.reports.find((r) => r.id === ui.result!.id) : null;
   if (!rep || !g.human) { ui.result = null; if (!el.hidden) { el.hidden = true; el.innerHTML = ''; } return; }
-  el.innerHTML = `<b class="rv">${esc(verdictFor(rep).text)}</b><span class="rl">${esc(theWords(resultLine(rep)))}</span><button class="rread" data-act="report" data-id="${rep.id}">Read the report</button>`;
+  const v = verdictFor(rep);
+  // A battle the staff settled in place of the field says so first (the design director, b464(4); the UI director's words).
+  const staff = ui.result?.staff ? `<span class="rl">The staff settled ${defending(rep) ? 'the defence of' : 'the attack on'} ${esc(rep.regionName)}: a battle on the field is not kept in a save.</span>` : '';
+  el.innerHTML = `<b class="rv${v.cls === 'loss' ? ' loss' : ''}">${esc(v.text)}</b>${staff}<span class="rl">${esc(theWords(resultLine(rep)))}</span><button class="rread" data-act="report" data-id="${rep.id}">Read the report</button>`;
   el.hidden = false;
   placeResult();
 }
@@ -7173,7 +7872,7 @@ function placeResult(): void {
   if (!ui.result) return;
   const el = $('#rslip'), wrap = $('#mapwrap').getBoundingClientRect(), rect = $('#map').getBoundingClientRect();
   const at = spotOf(ui.result.region), k = Math.max(1, rect.width) / ui.view.w;
-  const x = rect.left - wrap.left + (at.x - ui.view.x) * k, y = rect.top - wrap.top + (at.y - ui.view.y) * k;
+  const x = rect.left - wrap.left + (nearX(g, at.x, ui.view.x + ui.view.w / 2) - ui.view.x) * k, y = rect.top - wrap.top + (at.y - ui.view.y) * k;
   const w = el.offsetWidth, h = el.offsetHeight;
   const left = Math.max(8, Math.min(wrap.width - w - 8, x - w / 2)), top = Math.max(46, Math.min(wrap.height - h - 8, y - h - 14 * k - 10));
   el.style.left = `${left.toFixed(0)}px`;
@@ -7212,7 +7911,7 @@ function reportCard(r: BattleReport): string {
       // A joint army attacks under the flag of the nation that commands it.
       nats: [...new Set(role === 'attacking' ? [r.attNat, ...us.map((u) => u.nat)] : us.map((u) => u.nat))], role, men: total, corps: us.filter((u) => !u.guard).length, divs: us.reduce((s, u) => s + u.divs, 0),
       under: `<div class="floss"><span class="meter"><i class="low" style="width:${Math.round(share * 100)}%"></i></span><small>${line}</small></div>`,
-      cards: us.map((u) => fateCard(u, won)).join(''),
+      cards: us.map((u) => fateCard(u, won, !!r.streets)).join(''),
     };
   };
   const share = r.aPower / Math.max(1e-9, r.aPower + r.dPower);
@@ -7221,16 +7920,20 @@ function reportCard(r: BattleReport): string {
   const spoils = won && (won.kind === 'yours' || won.kind === 'ally') ? `<div class="prizeline won">${townIcon(townIn(g, r.region)!, 30)}<span class="grow"><b>${won.kind === 'yours' ? 'The prize is yours.' : 'Freed.'}</b> ${esc(won.line)}</span></div>` : '';
   // The grand campaign: a fight for a town, or for the country round one, says which it was and what follows.
   const place = g.regions[r.region], town = esc(townName(place));
-  const kick = r.yielded ? 'Ground given up' : r.town ? 'Assault on a town' : r.sally ? 'Sortie' : r.relief ? 'Relief of a siege' : 'Battle result';
-  const title = r.yielded ? `${esc(r.regionName)} given up` : r.town ? `Assault on ${town}` : r.sally ? `Sortie from ${town}` : r.relief ? `Relief of ${town}` : `Battle of ${esc(r.regionName)}`;
+  const kick = r.yielded ? 'Ground given up' : r.breakout ? 'Breakout' : r.town ? 'Assault on a town' : r.sally ? 'Sortie' : r.relief ? 'Relief of a siege' : 'Battle result';
+  const title = r.yielded ? `${esc(r.regionName)} given up` : r.breakout ? `Breakout at ${esc(r.regionName)}` : r.town ? `Assault on ${town}` : r.sally ? `Sortie from ${town}` : r.relief ? `Relief of ${town}` : `Battle of ${esc(r.regionName)}`;
   // (Where the town and its province share a name, the name is said once: "Vancouver was stormed and has fallen.")
   const one = townName(place) === r.regionName;
   const told = r.town ? (r.taken ? (one ? `${town} was stormed and has fallen.` : `${town} was stormed: ${esc(r.regionName)} has fallen.`) : `The assault on ${town} was thrown back. The siege goes on.`)
     : r.sally ? (r.taken ? `The garrison of ${town} drove off the army round it. The siege is raised.` : `The sortie from ${town} was beaten back inside the walls. The siege goes on.`)
     : r.relief ? (r.taken ? `The army round ${town} was driven off. The siege is raised.` : `The attempt to relieve ${town} failed. The siege goes on.`)
-    : r.siege ? `The country round ${town} was won, but the town holds out. ${esc(r.regionName)} does not change hands until the town is stormed, starved out or opens its gates.`
+    // A battle fought by hand in a capital's or a city's streets was for its outer streets: the heart of the city holds
+    // out. A capital or a city is named as one, a town as a town (the UI director, 19:06).
+    : r.siege ? `${r.streets ? `The battle in ${town}'s outer streets was won, but the heart of the city holds out.` : `The country round ${town} was won, but the ${walled(place)} holds out.`} ${esc(r.regionName)} does not change hands until the ${walled(place)} is stormed, starved out or opens its gates.`
     : r.gates ? `The army outside was beaten, and ${town} opened its gates without a fight. ${one ? 'It' : esc(r.regionName)} has fallen.`
+    : r.guarded && r.taken ? (one ? `The army outside was beaten, and ${town} is taken.` : `The army outside was beaten, and ${town} is taken. ${esc(r.regionName)} has fallen.`)
     : r.taken ? `${esc(r.regionName)} was taken.` : `The attack on ${esc(r.regionName)} was thrown back.`;
+  const went = driveWords(r);
   const mineNow = !!r.siege && r.turn === g.turn && humanUp(g) && (r.attNat === g.human || r.attackers.some((u) => u.nat === g.human));
   const stormWhy = mineNow ? whyNotStormTown(g, r.region) : 'no';
   const next = r.siege && mineNow ? `<div class="note siegenote">${ringIcon(g.nations[r.attNat].color, 26)}<span><b>${town} is under siege.</b> Your army has closed round it and marches no further this month. You can storm it at once, off the march, or wait: next month the assault goes in at full weight, and anything your bombers, ships and guns break down meanwhile makes it easier. Keep the ring closed and hunger will do the work in the end.</span></div>`
@@ -7238,14 +7941,22 @@ function reportCard(r: BattleReport): string {
   return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">${kick} · ${date(r.turn)}, week ${r.week}</div><h2>${title}</h2></header>
     <div class="body">
       <div class="verdict ${v.cls}">${v.text}</div>
-      <div class="sub">${r.yielded ? `The defenders were under orders to give ground and slipped away before the blow fell. ${esc(r.regionName)} was given up without a fight. The odds against them were ${r.odds.toFixed(2)} to 1.` : `${told} ${priceLine(r)} Final odds ${r.odds.toFixed(2)} to 1${r.prisoners ? ` · ${num(r.prisoners)} prisoners` : ''}.`}</div>
-      ${paidLine(r)}${spoils}${next}${wornNote(r)}
+      <div class="sub">${r.yielded ? `The defenders were under orders to give ground and slipped away before the blow fell. ${esc(r.regionName)} was given up without a fight. The odds against them were ${r.odds.toFixed(2)} to 1.` : `${told}${went ? ` ${esc(went)}` : ''} ${priceLine(r)} Final odds ${r.odds.toFixed(2)} to 1${r.prisoners ? ` · ${num(r.prisoners)} prisoners` : ''}.`}</div>
+      ${paidLine(r)}${spoils}${ruinsLine(r)}${next}${wornNote(r)}
       <div class="faceoff">${sidePanel(side(r.attackers, r.attLost, 'attacking', r.taken), 'att')}<div class="fmid"><span class="vsmark">VS</span></div>${sidePanel(side(r.defenders, r.defLost, 'defending', !r.taken), 'def')}</div>
       <div class="balance"><div class="btrack"><div class="bal"><i style="width:${Math.round(share * 100)}%;background:${g.nations[r.attNat].color}"></i><i style="flex:1;background:${g.nations[r.defNat].color}"></i></div><span class="need" style="left:${(100 * 1.2 / 2.2).toFixed(1)}%" title="What it takes to carry the ground: roughly 1.2 to 1"></span></div>
         <div class="ends"><span>${esc(g.nations[r.attNat].adj)} strength on the day</span><span>${esc(g.nations[r.defNat].adj)} strength on the day</span></div></div>
       <div class="tcfolds">${foldBlock('report:ticket', 'The battle ticket', `${r.lines.length} lines: what the map fed in`, ticketTable(r.lines))}</div>
       ${r.yielded ? '<div class="note" style="margin-top:14px"><b>No battle was fought.</b> Troops ordered to fall back keep their strength and lose some cohesion and the ground. They stand if they are caught again before their own month comes round.</div>' : '<div class="note" style="margin-top:14px"><b>Auto-resolved.</b> In the full game you can choose to fight this battle yourself in 3D. The same ticket goes in and the same kind of result comes back, so the campaign never needs to know which one happened.</div>'}
     </div><footer><button class="btn" data-act="showmap" data-id="${r.region}">Show on map</button>${mineNow && !stormWhy ? `<button class="btn" data-act="storm" data-id="${r.region}" title="See the odds of an assault on the town before anything is ordered.">Storm the town</button>` : ''}<button class="btn go" data-act="close">Continue</button></footer>`;
+}
+
+/** Damaged cities: what a battle did to the town it was fought over. */
+function ruinsLine(r: BattleReport): string {
+  if (!r.city) return '';
+  const t = townName(g.regions[r.city.region]);
+  const pct = (x: number): string => `${x < 1 ? 'under 1' : Math.round(x)}%`;
+  return `<div class="note"><b>${esc(t)} took damage.</b> The fighting left ${pct(r.city.added)} more of it in ruins, ${pct(r.city.now)} in all: it pays that much less until it is repaired.</div>`;
 }
 
 /** What is at stake in a battle, said in one line on the card that plans it. */
@@ -7326,6 +8037,16 @@ function softenFold(target: Region, chosen: Corps[], look: Outlook | null): stri
   return foldBlock('attack:soften', 'Soften the line first', can.length ? can.join(', ') : 'nothing can be done to it this month', `<div class="softbody">${s?.html ?? ''}${scout ? `<div class="softopt">${scout}</div>` : ''}</div>`, open);
 }
 
+/** The field battle's own stylesheet, carried in by the campaign's build (build.mjs) for FIGHT IT YOURSELF. */
+declare const FIELD_CSS: string;
+/**
+ * FIGHT IT YOURSELF on the attack card (the design director, b439): the same attack fought on the land field, its
+ * result handed back through the campaign's own attack order. Behind ruling 226's gate (ON_CAMPAIGN in the field's
+ * offered.ts), which the design director opened on 18 November (b507); a page opened with ?field shows it either way.
+ */
+const fieldShown = (): boolean => ON_CAMPAIGN || /[?&]field(=|&|$)/.test(location.search);
+const FIELD_HOVER = 'You command the battle on the field, at the card\'s odds, and its result stands in the campaign. You can hand it to the staff at any time.';
+
 function attackCard(): string {
   const m = ui.modal!;
   const target = g.regions[m.target];
@@ -7360,11 +8081,15 @@ function attackCard(): string {
     nats: [me, ...new Set(chosen.filter((c) => c.nat !== me).map((c) => c.nat))], role: 'attacking', who: leaderOf(chosen), men: chosen.reduce((s, c) => s + men(c), 0), corps: chosen.length, divs: rollDivs(chosen),
     cards: cands.map((c) => corpsChip(c, { act: true, on: inSet.has(c.id), note: why(c) })).join(''),
   };
+  // The town's guard fighting beside them where no garrison stands (ruling 232): a defender on the card, with the odds.
+  const watch = a?.guard ?? 0, watchMen = watch > 0 ? guardMen(g, target) : 0;
+  const guardChip = watch > 0 ? `<div class="ucard" title="Town guard of ${esc(townName(target))}: ${guardWorth(watch)}, behind its walls. Win the field and the town falls with it."><span class="utop">${ringIcon(g.nations[target.ctrl].color, 30)}</span><b>Town guard</b><span class="um">${watch >= 0.95 ? `${watch.toFixed(1)} div · ` : ''}about ${num(watchMen)} men</span></div>` : '';
   const theirs: Side = {
-    nats: [...new Set(foes.map((c) => c.nat))], role: 'defending', who: leaderOf(foes), men: foes.reduce((s, c) => s + men(c), 0), corps: foes.length, divs: rollDivs(foes),
-    ...(sure ? {} : { menText: foeEst ? span(Math.round(foeEst.lo * 15) * 1000, Math.round(foeEst.hi * 15) * 1000) : '?', divsText: foeEst ? span(Math.max(1, Math.round(foeEst.lo)), Math.max(1, Math.round(foeEst.hi))) : '?' }),
-    cards: foeChips(foes),
-    under: target.fort ? `<small class="fhelp">Dug in behind level ${target.fort.lv} fortifications${target.fort.vs.includes(me) ? '' : ', which do not face you'}.</small>` : '',
+    nats: [...new Set(foes.map((c) => c.nat))], role: 'defending', who: leaderOf(foes), men: foes.reduce((s, c) => s + men(c), 0) + watchMen, corps: foes.length, divs: rollDivs(foes) + Math.round(watch * 10) / 10,
+    // (Under the fog the guard, which is no secret, is added to both ends of the estimate.)
+    ...(sure ? {} : { menText: foeEst ? span(Math.round(foeEst.lo * 15) * 1000 + watchMen, Math.round(foeEst.hi * 15) * 1000 + watchMen) : '?', divsText: foeEst ? span(Math.max(1, Math.round(foeEst.lo + watch)), Math.max(1, Math.round(foeEst.hi + watch))) : '?' }),
+    cards: foeChips(foes) + guardChip,
+    under: target.fort ? `<small class="fhelp">Dug in behind level ${target.fort.lv} fortifications, ${worksName(target.fort.lv)}${target.fort.vs.includes(me) ? '' : ', which do not face you'}.</small>` : '',
   };
   // The card is in the order of deciding (ruling 204): who fights, the verdict and its bar, what it should cost, what
   // he faces and the prize, the staff's line, and then the two folds, shut.
@@ -7404,9 +8129,15 @@ function attackCard(): string {
   const said = a && look ? verdictOf(look) : null;
   const dark = said?.tone === 'loss';
   const calloff = dark ? ` data-say="${esc(`Called off: ${lowerFirst(said!.word)}. To attack all the same, give the order again and click SEND THEM IN.`)}"` : '';
+  // FIGHT IT YOURSELF stays on the card where the field cannot fight this battle at the card's odds, off, with the
+  // staff's sentence at the foot's left; where SEND THEM IN is off too, only its reason is said (the UI director, b439).
+  const fieldT = fieldShown() && a ? landTicket(g, cands.filter((c) => m.chosen.has(c.id)), target) : null;
+  const staff = fieldT ? staffOnly(fieldT) ?? '' : '';
+  const fieldOn = !!fieldT && !staff;
+  const field = fieldShown() && (fieldT || !a) ? `<button class="btn" data-act="field" ${fieldOn ? '' : 'disabled'} title="${esc(fieldOn ? FIELD_HOVER : off || staff)}">Fight it yourself</button>` : '';
   return `<header><button class="x" data-act="close" aria-label="Close">×</button><div class="kick">The attack · ${date(g.turn)}</div><h2>The attack on ${esc(target.name)}</h2></header>
     <div class="body atk"><div class="faceoff">${sidePanel(ours, 'att', true)}<div class="fmid"><span class="against">against</span><small>${esc(ground)}</small></div>${sidePanel(theirs, 'def', true)}</div>${peaceNote(target)}${verdict}${faceBlock(look?.face)}${fog}${prizeStrip(target)}${massNote}${soft || ticket ? `<div class="tcfolds">${soft}${ticket}</div>` : ''}</div>
-    <footer>${whyOff(off)}<button class="btn${dark ? ' go' : ''}" data-act="${dark ? 'calloff' : 'close'}"${calloff} title="Call the attack off. Nothing is spent.">Call it off</button><button class="btn${dark ? '' : ' go'}" data-act="attack" ${a ? '' : 'disabled'} title="${a ? 'The battle is settled at once from the Battle Ticket.' : esc(off)}">Send them in</button></footer>`;
+    <footer${field ? ' class="atkfoot"' : ''}>${whyOff(off || staff)}<button class="btn${dark ? ' go' : ''}" data-act="${dark ? 'calloff' : 'close'}"${calloff} title="Call the attack off. Nothing is spent.">Call it off</button>${field}<button class="btn${dark ? '' : ' go'}" data-act="attack" ${a ? '' : 'disabled'} title="${a ? 'The battle is settled at once from the Battle Ticket.' : esc(off)}">Send them in</button></footer>`;
 }
 
 /** The news that changes the war, a declaration or a fall, set out as a card of its own. */
@@ -7527,6 +8258,8 @@ function bookBlock(b: Book): string {
   const row = (l: ResLine, sign: 1 | -1): string => {
     const unit = l.count === undefined || l.lane ? '' : l.key === 'fast' || l.key === 'foot' || l.key === 'army' ? `${num(l.count)} division${l.count === 1 ? '' : 's'}` : l.key === 'air' ? `${num(l.count)} aircraft` : l.key === 'sea' || l.key === 'port' ? `${num(l.count)} ship${l.count === 1 ? '' : 's'}` : l.key === 'fields' || l.key === 'taken' ? `${l.count} field${l.count === 1 ? '' : 's'}` : l.key === 'fac' || l.key === 'tech' ? `${num(l.count)} working factor${l.count === 1 ? 'y' : 'ies'}` : `${l.count} province${l.count === 1 ? '' : 's'}`;
     const stopped = l.lane !== undefined && Math.abs(l.amount) < 1e-9;
+    // (The oilfields overseas have no figure in the sum: their oil is counted once, on the lane under them. Ruling 194, sheet 24 box 1.)
+    if (l.bySea) return `<tr><td>${esc(l.label)}${l.note ? `<small class="lnote">${esc(l.note)}</small>` : ''}</td><td style="color:var(--ink-2)">by sea</td></tr>`;
     return `<tr${stopped ? ' class="stopped"' : ''}><td>${esc(l.label)}${unit ? ` <small>${unit}</small>` : ''}${l.note ? `<small class="lnote">${esc(l.note)}</small>` : ''}</td><td class="${l.amount * sign < -1e-9 ? 'neg' : ''}">${stopped ? '0' : signedAmt(l.amount * sign)}</td></tr>`;
   };
   return `<section class="sbook ${b.good}">
@@ -7539,12 +8272,20 @@ function bookBlock(b: Book): string {
   </section>`;
 }
 
-const seaNames = (zones: number[]): string => { const xs = zones.map((z) => `the ${g.seas[z].name}`); return xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`; };
+const seaNames = (zones: number[]): string => seaWhereList(zones.map((z) => g.seas[z].name));
+
+/** The fleets escorting a lane, as " Escorted by the X." ('' when none is). */
+function laneEscorts(id: string): string {
+  const fs = g.fleets.filter((f) => f.stance === 'escort' && f.lane === id && atSea(f) && shipCount(f.ships) > 0);
+  if (!fs.length) return '';
+  const names = fs.map((f) => `the ${esc(f.name)}`);
+  return ` Escorted by ${names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`}.`;
+}
 
 /** Who is escorting a lane, in a sentence for its row. */
 function laneGuards(id: string, own: boolean): string {
-  const fs = g.fleets.filter((f) => f.stance === 'escort' && f.lane === id && atSea(f) && shipCount(f.ships) > 0);
-  if (fs.length) { const names = fs.map((f) => `the ${esc(f.name)}`); return ` Escorted by ${names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`}.`; }
+  const escorted = laneEscorts(id);
+  if (escorted) return escorted;
   return own ? ' <b>No fleet is escorting it.</b> Pick up a fleet with destroyers and order it to escort this lane; a fleet that only patrols these seas gives a quarter of the cover.' : ' No fleet is escorting it.';
 }
 
@@ -7553,16 +8294,38 @@ function laneRow(l: Lane, me: string | null): string {
   const pct = Math.round(l.flow * 100);
   const mine = !!me && (l.to === me || allied(g, l.to, me)), foe = !!me && atWar(g, me, l.to);
   const carries = [l.full.oil > 0.05 ? `oil ${amt(l.oil)} of ${amt(l.full.oil)}` : '', l.full.sup > 0.05 ? `supplies ${amt(l.sup)} of ${amt(l.full.sup)}` : ''].filter(Boolean).join(' · ');
+  // A lane whose shipping the game does not count (the UI director's words, 12:57Z of 25 November 2026, 2(b)): "Not
+  // counted" in place of the share, its line in place of what is sunk, no bar and no colour of its own. A cut or idle
+  // one keeps the reason it stopped, which is no share of a cargo.
+  const uncounted = laneNotCounted(g, l);
   const status = l.state === 'cut' ? 'Cut' : l.state === 'idle' ? 'Not running' : `${pct}% getting through`;
+  // What the lane runs on, the last sentence of its row; for a stopped lane, what stopped it and what would start it again (the Pacific's lanes alone: ruling 195(c), sheet 25 box 1).
+  const key = laneKey(g, l.id, me), halted = l.state === 'cut' || l.state === 'idle';
+  // Faulty torpedoes (sheet 24, box 3): the last line, for the side whose boats are among the raiders, while the fault holds.
+  const faulty = me && foe && l.kind === 'sea' && !halted && faultyRaiders(g, me, l.zones) ? torpedoWords(g, me, 'your submarines') : null;
   const fight = l.kind === 'sea' && l.zones.length && l.state !== 'cut' && l.state !== 'idle' && g.nations[l.to].atWar.length
-    ? ` Raiders ${num(l.raid)} against escorts ${num(l.guard)} in ${seaNames(l.zones)}.` : '';
+    ? ` Raiders ${num(l.raid)} against escorts ${num(l.guard)} ${seaNames(l.zones)}.` : '';
   const advice = l.kind !== 'sea' || !l.zones.length || l.state === 'idle' ? ''
     : mine && l.state !== 'cut' ? (seaWar(g) ? laneGuards(l.id, l.to === me) : ` Fleets on patrol in those seas, and aircraft on the coasts, keep it open.`)
     : foe && l.state !== 'cut' ? ` Submarines and raiders sent into those seas bleed it.` : '';
+  if (uncounted) {
+    // No urging here: the line above says its loss takes nothing from the stores, so telling the player to escort it or
+    // to send raiders into it would ask for work the game says is worth nothing (the review of 25 November 2026). Only
+    // the fact of who is escorting it, if anyone is, stays. Stopped or running, it wears no colour and no bar (the UI
+    // director's 2(b): "None of these wears a colour"; an empty bar would read as a read zero): a lane that is cut or
+    // not running says why in its own sentence, as every stopped lane does.
+    const escorted = !halted && l.zones.length && seaWar(g) && mine ? laneEscorts(l.id) : '';
+    const stopped = !halted ? '' : key ? ` <b>${esc(key)}</b>` : l.why ? ` <b>${esc(l.why)}</b>` : '';
+    return `<div class="lane">
+    <div class="lhead">${flagIcon(l.to, g.nations[l.to].color, 18, 'inh')}<b>${esc(upFirst(l.name))}</b><span class="tag">By sea</span><span class="lflow">${esc(uncounted.value)}</span></div>
+    <small>${esc(l.text)} ${esc(uncounted.line)}${stopped}${esc(fight)}${escorted}${key && !halted ? ` ${esc(key)}` : ''}${faulty ? `<br><span style="color:var(--paper-100, #f3ead7)">${esc(faulty)}</span>` : ''}</small>
+    ${l.path.length ? `<div class="acts"><button class="btn small" data-act="lanego" data-id="${l.id}">Show on the map</button></div>` : ''}
+  </div>`;
+  }
   return `<div class="lane ${l.state}">
     <div class="lhead">${flagIcon(l.to, g.nations[l.to].color, 18, 'inh')}<b>${esc(upFirst(l.name))}</b><span class="tag">${l.kind === 'sea' ? 'By sea' : 'Overland'}</span><span class="lflow">${status}</span></div>
     <div class="oddsbar" title="${status}"><i style="width:${pct}%"></i></div>
-    <small>${esc(l.text)}${carries ? ` This month: ${carries}.` : ''}${l.why ? ` <b>${esc(l.why)}</b>` : ''}${esc(fight)}${advice}</small>
+    <small>${esc(l.text)}${carries ? ` This month: ${carries}.` : ''}${key && halted ? ` <b>${esc(key)}</b>` : l.why ? ` <b>${esc(l.why)}</b>` : ''}${esc(fight)}${advice}${key && !halted ? ` ${esc(key)}` : ''}${faulty ? `<br><span style="color:var(--paper-100, #f3ead7)">${esc(faulty)}</span>` : ''}</small>
     ${l.path.length ? `<div class="acts"><button class="btn small" data-act="lanego" data-id="${l.id}">Show on the map</button></div>` : ''}
   </div>`;
 }
@@ -7606,7 +8369,7 @@ function storesCard(nat: string): string {
   return `${head}<div class="body ledger stores">
     <p class="sub">${story}</p>
     <div class="lcols">${bookBlock(v.oil)}${bookBlock(v.sup)}</div>
-    ${v.willLost > 0.005 ? `<div class="note bad"><b>Privation at home.</b> Months of empty depots have worn away ${Math.round(v.willLost * 100)}% of the nation's will to fight. It counts toward surrender beside lost ground and a broken army, and it mends only slowly once the depots are filled again.</div>` : ''}
+    ${v.footWorn > 0.005 ? `<div class="note"><b>The will to fight: ${Math.round(v.willLost * 100)}% worn away.</b> All-out war has worn away ${Math.round(v.footWorn * 100)}%${v.hungerLost > 0.005 ? ` and months of shortage ${Math.round(v.hungerLost * 100)}%` : ''}. It counts toward surrender beside lost ground and a broken army. Stepping down from all-out war mends its share.</div>` : v.willLost - v.atomWorn > 0.005 ? `<div class="note bad"><b>Privation at home.</b> Months of empty depots have worn away ${Math.round((v.willLost - v.atomWorn) * 100)}% of the nation's will to fight. It counts toward surrender beside lost ground and a broken army, and it mends only slowly once the depots are filled again.</div>` : ''}${v.atomWorn > 0.005 ? `<div class="note">Atomic strikes on your cities have taken ${Math.round(v.atomWorn * 100)}% of your people's will to fight. It does not come back.</div>` : ''}
     <h3>Shipping lanes and deals <span class="inhand">what comes from abroad</span></h3>
     <div class="lanes">${laneList}</div>
     <h3>How the other powers stand <span class="inhand">as far as it shows from outside</span></h3>
@@ -7615,12 +8378,68 @@ function storesCard(nat: string): string {
 }
 
 /** The shipping lanes on the map: a line through each lane's seas, pale while cargoes pass, amber while raiders bleed it, red and broken when it is cut. */
+/** (Release 2, nicknames.ts) The name an army's flag carries: its most decorated named corps', where the names are shown. */
+function nickOf(cs: Corps[]): string | undefined {
+  if (!nicknamesOn(g)) return undefined;
+  const named = cs.filter((c) => c.nick).sort((a, b) => (b.hon?.length ?? 0) - (a.hon?.length ?? 0) || (b.rec?.hard ?? 0) - (a.rec?.hard ?? 0));
+  return named[0]?.nick ?? undefined;
+}
+
+/**
+ * (Release 2, columns.ts) The month's supply columns the player can see: the road from the railhead to the corps, its
+ * lorries on it (one for every hundred and fifty or so, four at most), and a fire wherever they were caught.
+ */
+function columnMarks(): string {
+  let out = '';
+  for (const v of columnsView(g)) {
+    const p = unwrapPts(v.points);
+    if (p.length < 2) continue;
+    const d = `M${p.map((q) => `${q[0].toFixed(1)} ${q[1].toFixed(1)}`).join('L')}`;
+    const got = Math.round(v.share * 100);
+    const tip = `${upFirst(g.nations[v.nat].adj)} supply column${v.fill ? ' stocking a forward dump' : ''}: ${v.lorries.toLocaleString('en-US')} lorries${v.horse ? ` and ${v.horse.toLocaleString('en-US')} horse-drawn wagons` : ''} from ${v.fromDump ? 'the forward dump at' : 'the railhead at'} ${g.regions[v.path[0]].name} to ${g.regions[v.path[v.path.length - 1]].name}. ${v.lost ? `${v.lost.toLocaleString('en-US')} lost on the road; ${got}% of what was needed got through.` : `${got}% of what was needed got through.`}`;
+    // The lorries, spaced along the road.
+    let len = 0;
+    const seg: number[] = [];
+    for (let i = 0; i + 1 < p.length; i++) { const l = Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]); seg.push(l); len += l; }
+    const n = Math.max(1, Math.min(4, Math.round((v.lorries + (v.horse ?? 0)) / 150)));
+    // (Release 2, logistics.ts) Where wagons carry part of it, that share of the marks are horse-drawn wagons, at the back.
+    const carts = v.horse ? Math.min(n, Math.round((n * v.horse) / (v.lorries + v.horse))) : 0;
+    let trucks = '';
+    for (let k = 0; k < n; k++) {
+      let at = (len * (k + 1)) / (n + 1);
+      let i = 0;
+      while (i < seg.length - 1 && at > seg[i]) { at -= seg[i]; i++; }
+      const t = seg[i] > 0 ? Math.min(1, at / seg[i]) : 0;
+      const x = p[i][0] + (p[i + 1][0] - p[i][0]) * t, y = p[i][1] + (p[i + 1][1] - p[i][1]) * t;
+      const ang = (Math.atan2(p[i + 1][1] - p[i][1], p[i + 1][0] - p[i][0]) * 180) / Math.PI;
+      trucks += k < carts
+        ? `<g class="wagon" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${ang.toFixed(0)}) scale(1.35)"><rect x="-3.4" y="-1.5" width="3.4" height="3" rx=".3"/><ellipse class="horse" cx="1.6" cy="0" rx="1.5" ry=".8"/></g>`
+        : `<g class="lorry" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${ang.toFixed(0)}) scale(1.35)"><rect x="-3.2" y="-1.6" width="4.6" height="3.2" rx=".5"/><rect class="cab" x="1.5" y="-1.4" width="1.8" height="2.8" rx=".4"/></g>`;
+    }
+    const fires = v.hits.map((h) => {
+      const q = unwrapPts([[h.x, h.y]])[0];
+      return `<g class="colhit ${h.by}" transform="translate(${q[0].toFixed(1)} ${(q[1] - 3).toFixed(1)}) scale(1.7)"><title>${esc(`${h.by === 'air' ? 'Caught by enemy aircraft' : 'Ambushed by partisans'} near ${g.regions[h.at].name}: ${h.lost.toLocaleString('en-US')} lorries lost.`)}</title><path d="M0 3.2C-2.4 3.2-3.4 1.8-3.1 .2-2.9-1-1.9-1.6-1.7-3-.8-2.4-.5-1.7-.3-.9.4-1.9.5-3.1-.1-4.2 1.9-3.4 3.3-1.6 3.1.6 3 2.2 1.8 3.2 0 3.2Z"/></g>`;
+    }).join('');
+    out += `<g class="column ${v.side}${v.share < 0.85 ? ' bled' : ''}"><title>${esc(tip)}</title><path class="colbed" d="${d}"/><path class="colroad" d="${d}"/>${trucks}${fires}</g>`;
+  }
+  // (Release 2, logistics.ts) The forward dumps in sight: a stack of crates, smaller as it is drawn down.
+  for (const d of dumpsView(g)) {
+    const q = unwrapPts([[d.x, d.y]])[0];
+    const tip = `${upFirst(g.nations[d.nat].adj)} forward dump at ${g.regions[d.region].name}: ${d.filling ? 'being brought up from the railhead' : `${d.stock} division-months of supply`}.`;
+    const tall = d.filling ? 1 : Math.max(1, Math.min(3, Math.ceil(d.stock / 10)));
+    let crates = '';
+    for (let k = 0; k < tall; k++) crates += `<rect x="${(-3 + (k % 2) * 1.2).toFixed(1)}" y="${(-2.4 * (k + 1)).toFixed(1)}" width="4.8" height="2.3" rx=".3"/>`;
+    out += `<g class="dump ${d.side}${d.filling ? ' filling' : ''}" transform="translate(${(q[0] + 6).toFixed(1)} ${(q[1] + 4).toFixed(1)}) scale(1.4)"><title>${esc(tip)}</title>${crates}</g>`;
+  }
+  return out;
+}
+
 function laneMarks(): string {
   const me = g.human && g.nations[g.human].alive ? g.human : null;
   let out = '';
   for (const l of seaLanes(g)) {
     if (l.state === 'idle' || l.path.length < 2) continue;
-    const p = l.path;
+    const p = unwrapPts(l.path.map((q) => [q[0], q[1]] as [number, number]));
     let d = `M${p[0][0]} ${p[0][1]}`;
     for (let i = 0; i < p.length - 1; i++) {
       const a = p[i - 1] ?? p[i], b = p[i], c = p[i + 1], e = p[i + 2] ?? c;
@@ -7650,9 +8469,21 @@ function laneNotes(): string {
 /** What an oilfield is worth in oil, for the province panel. */
 function oilNote(r: Region): string {
   if (!r.oil || !resRules(g)) return '';
+  // An oilfield overseas: what it yields at the wells, where its oil goes, and for an enemy's what it would be in the reader's hands (ruling 194, sheet 24 box 2).
+  const far = fieldCard(g, r, g.human ?? null);
+  if (far) return `<div class="note"><b>Oilfield</b> · ${esc(far.wells)}<br>${esc(far.goes)}${far.yours ? `<br><b>In your hands</b> ${esc(far.yours)}` : ''}</div>`;
   const own = fieldYield(g, r, r.owner), held = fieldYield(g, r);
-  const buyers = RES.deals.filter((d) => d.field === r.name && d.oil > 0 && stores(g, d.to)?.lanes.some((l) => l.id === d.id && l.state === 'open'));
-  const who = keepsStores(g, r.ctrl)
+  const buyers: { to: string; oil: number }[] = RES.deals.filter((d) => d.field === r.name && d.oil > 0 && !replacedDeal(g, d.id) && stores(g, d.to)?.lanes.some((l) => l.id === d.id && l.state === 'open'));
+  // (A deal a neutral's bargain has taken over, release 2: whoever buys the bargain this term, and what reaches it.)
+  for (const row of bargainRows(g)) {
+    const deal = row.replaces ? RES.deals.find((d) => d.id === row.replaces) : undefined;
+    const h = heldOf(g, row.id);
+    if (!deal || deal.field !== r.name || !replacedDeal(g, deal.id) || !h?.buyer || h.share <= 0) continue;
+    const oil = goodsOf(g, row).oil * h.share, had = buyers.find((b) => b.to === h.buyer);
+    if (oil > 0) { if (had) had.oil = Math.round((had.oil + oil) * 100) / 100; else buyers.push({ to: h.buyer, oil: Math.round(oil * 100) / 100 }); }
+  }
+  // (A field on colony ground gives nothing at home to anybody: resources.ts fieldOverseas. It is said to yield, not to give.)
+  const who = keepsStores(g, r.ctrl) && !fieldOverseas(r)
     ? `It gives ${esc(theName(r.ctrl))} ${amt(held)} oil a month${r.ctrl !== r.owner ? `, less than the ${amt(own)} it gave its owner` : ''}.`
     : `It yields ${amt(own)} oil a month.${buyers.length ? ` ${buyers.map((d) => `${natName(d.to)} buys ${amt(d.oil)}`).join(' and ')}.` : ''}`;
   return `<div class="note"><b>Oilfield.</b> ${who} A conqueror gets ${Math.round(RES.oil.occupied * 100)}% of what the owner did.</div>`;
@@ -7660,10 +8491,26 @@ function oilNote(r: Region): string {
 
 // ---- The ledger: where the money comes from, what the forces cost, and what every province pays ----
 
-type Arm = 'army' | 'navy' | 'air' | 'works';
-const ARMS: Arm[] = ['army', 'navy', 'air', 'works'];
-const ARM_OF = (key: string): Arm => (key.startsWith('corps:') ? 'army' : key.startsWith('ships:') ? 'navy' : key.startsWith('works:') ? 'works' : 'air');
-const ARM_NAME = { army: 'Army', navy: 'Navy', air: 'Air force', works: 'Guns and airfields' } as const;
+type Arm = 'army' | 'navy' | 'air' | 'works' | 'dues';
+const ARMS: Arm[] = ['army', 'navy', 'air', 'works', 'dues'];
+// (What a country pays neutrals for their goods, release 2's bargains, is its own group: it is not an arm's keep.)
+const ARM_OF = (key: string): Arm => (key.startsWith('corps:') ? 'army' : key.startsWith('ships:') ? 'navy' : key.startsWith('works:') ? 'works' : key === 'bargains' ? 'dues' : 'air');
+const ARM_NAME = { army: 'Army', navy: 'Navy', air: 'Air force', works: 'Guns and airfields', dues: 'Bought from neutrals' } as const;
+
+/**
+ * Another country's ledger, as the player may read it while the neutrals' bargains are in the campaign (release 2):
+ * the price of a bargain is a sealed bid, so a country whose books he cannot read (intel.ts knowsBooks) shows its
+ * ledger without its sales to the countries at war and its purchases from the neutrals.
+ */
+function sealedLedger(L: Ledger): Ledger {
+  const inc = L.income.filter((l) => l.key === 'bargains' || l.key === 'bought').reduce((s, l) => s + l.amount, 0);
+  const out = L.upkeep.filter((l) => l.key === 'bargains').reduce((s, l) => s + l.amount, 0);
+  if (inc === 0 && out === 0) return L;
+  return {
+    ...L, income: L.income.filter((l) => l.key !== 'bargains' && l.key !== 'bought'), upkeep: L.upkeep.filter((l) => l.key !== 'bargains'),
+    gross: L.gross - inc, upkeepTotal: L.upkeepTotal - out, net: L.net - inc + out,
+  };
+}
 
 function ledgerRows(lines: LedgerLine[], sign: 1 | -1, unit: (l: LedgerLine) => string): string {
   return lines.map((l) => `<tr${sign < 0 ? ' class="sub"' : ''}><td>${esc(l.label)}${unit(l) ? ` <small>${unit(l)}</small>` : ''}</td><td class="${l.amount * sign < 0 ? 'neg' : ''}">${cash(l.amount * sign, sign < 0 || l.amount < 0)}</td></tr>`).join('');
@@ -7671,11 +8518,12 @@ function ledgerRows(lines: LedgerLine[], sign: 1 | -1, unit: (l: LedgerLine) => 
 
 function ledgerCard(nat: string): string {
   const n = g.nations[nat];
-  const L: Ledger = ledger(g, nat);
   const mine = nat === g.human;
-  const by: Record<Arm, number> = { army: 0, navy: 0, air: 0, works: 0 };
-  // The three services always show; the guns and airfields only once some have been built.
-  const arm3 = ARMS.filter((k) => k !== 'works' || by.works > 0 || L.upkeep.some((l) => ARM_OF(l.key) === 'works'));
+  const sealed = !mine && bargainRules(g) && !!g.human && !knowsBooks(g, nat, g.human);
+  const L: Ledger = sealed ? sealedLedger(ledger(g, nat)) : ledger(g, nat);
+  const by: Record<Arm, number> = { army: 0, navy: 0, air: 0, works: 0, dues: 0 };
+  // The three services always show; the guns and airfields only once some have been built, and what is bought from neutrals only while it is.
+  const arm3 = ARMS.filter((k) => (k !== 'works' && k !== 'dues') || by[k] > 0 || L.upkeep.some((l) => ARM_OF(l.key) === k));
   for (const l of L.upkeep) by[ARM_OF(l.key)] += l.amount;
   // The picture: one bar for the month's income, cut into what each arm takes and what is left to spend.
   const whole = Math.max(L.gross, L.upkeepTotal, 1e-9);
@@ -7703,7 +8551,8 @@ function ledgerCard(nat: string): string {
     if (p.oil) bits.push(`oil ${cash(p.oil)}`);
     if (p.port) bits.push(`harbour ${cash(p.port)}`);
     if (p.land) bits.push(`${r.terrain} ${cash(p.land)}`);
-    return `<button class="lprov" data-act="ledgergo" data-id="${p.id}" title="Show ${esc(p.name)} on the map"><span class="grow"><b>${esc(p.name)}</b>${r.owner !== nat ? ' <span class="tag">Occupied</span>' : r.overseas ? ' <span class="tag">Overseas</span>' : ''}<small>${bits.join(' · ')}</small></span><span class="lbarx"><i style="width:${Math.max(2, (p.total / Math.max(L.provinces[0]?.total ?? 1, 1e-9)) * 100).toFixed(0)}%"></i></span><b class="amt">${cash(p.total)}</b></button>`;
+    const ruins = damageOf(g, r);
+    return `<button class="lprov" data-act="ledgergo" data-id="${p.id}" title="Show ${esc(p.name)} on the map"><span class="grow"><b>${esc(p.name)}</b>${r.owner !== nat ? ` <span class="tag">${stationed(g, r) && r.ctrl === nat ? 'By agreement' : 'Occupied'}</span>` : r.overseas ? ' <span class="tag">Overseas</span>' : ''}${ruins > 0 ? ` <span class="tag bad">${Math.round(ruins * 100)}% in ruins</span>` : ''}<small>${bits.join(' · ')}</small></span><span class="lbarx"><i style="width:${Math.max(2, (p.total / Math.max(L.provinces[0]?.total ?? 1, 1e-9)) * 100).toFixed(0)}%"></i></span><b class="amt">${cash(p.total)}</b></button>`;
   }).join('');
   const debt = L.treasury < 0
     ? `<div class="note" style="border-left-color:var(--red)"><b>In debt.</b> While the treasury is empty no replacements go out and nothing new can be ordered. Unpaid troops recover up to ${Math.round(BUDGET.debt.rest * 100)}% less cohesion each month and up to ${Math.round(BUDGET.debt.desert * 100)}% of every corps drifts away, worse the deeper the debt. Creditors stop lending at ${BUDGET.debt.floor} months of income.</div>`
@@ -7715,6 +8564,7 @@ function ledgerCard(nat: string): string {
     <div class="body ledger">
       <div class="lfacts"><div class="lfact"><span>In the treasury</span><b class="${L.treasury < 0 ? 'neg' : ''}">${inHand(L.treasury)}</b></div><div class="lfact"><span>Income a month</span><b>${cash(L.gross, true)}</b></div><div class="lfact"><span>Upkeep a month</span><b>${L.budget ? cash(-L.upkeepTotal, true) : '0'}</b></div><div class="lfact net"><span>${L.net >= 0 ? 'Left to spend a month' : 'Short each month'}</span><b class="${L.net < 0 ? 'neg' : 'pos'}">${cash(L.net, true)}</b></div></div>
       ${bar}${debt}
+      ${mine ? repairsBlock() : ''}
       <p class="sub">${story}</p>
       <div class="lcols"><div><h3>Money in</h3>${moneyIn}</div><div><h3>Money out</h3>${moneyOut}</div></div>
       ${menBlock(nat)}
@@ -7818,15 +8668,24 @@ function declareCard(): string {
 // ---- Running the game ---------------------------------------------------------------------
 
 /** Starts a campaign. With a later starting month, the computer plays history up to it and then hands over. */
-function newGame(human: string | null, seed?: number, from = 1, view = '', level: string = DIFFICULTY.start, cabinet = true, secure = false, depth = '', hist: number = HIST_FREE): void {
+function newGame(human: string | null, seed?: number, from = 1, view = '', level: string = DIFFICULTY.start, cabinet = true, secure = false, depth = '', hist: number = HIST_FREE, ftr = false): void {
   stopAuto();
   dropPassing();
   g = createGame(seed ?? (Date.now() % 900000) + 1, from > 1 ? null : human);
+  // Each nation's real fighters (the switch 'Fighter types'): set now, before the first month, or never.
+  if (ftr) setFighterTypes(g, true);
   // A grand campaign: history is played to the day the player takes over, and from then on nobody follows it.
   const grand = view === 'grand' || view === 'open';
   if (grand && from === 1) startOpen(g);
   while (g.turn < from) runTurnAI(g);
   if (grand && from > 1) startOpen(g);
+  // Air campaigns (ruling 236.2): flown in a new grand campaign as shipped (aircampaigns.json `on`; the design director,
+  // b623 and b636), set right after startOpen as the war runners set them (TC_AC=1), so the war is the one the gates measured.
+  if (grand && airCampaignsShipped()) setAirCampaigns(g, true);
+  // Damaged cities (Brian, 20 November 2026): a new grand campaign has them, after any history played to its start.
+  if (grand) setCityDamage(g, true);
+  // Airfields as targets: on for a new grand campaign only when the data says so (damage.json field.on; off as shipped).
+  if (grand && airfieldTargetsShipped()) setAirfieldTargets(g, true);
   g.human = human;
   // The history dial: how far the computer-run world may move away from history, in a watched war too.
   if (grand && hist !== HIST_FREE) orderHistory(g, hist, true);
@@ -7838,12 +8697,17 @@ function newGame(human: string | null, seed?: number, from = 1, view = '', level
   // How deep he plays: a depth sets the desks his staff runs, the cabinet, whether it can fall, and the fog of war.
   // (The staff goes to work when his first month opens. A game started with no depth is the full game.)
   if (grand && human && depth) setDepth(g, depth);
+  // A service in being (release 2, the switch 'sw:net'): the player's service opens the war with agents already at work.
+  if (grand && human) layNetwork(g, human);
+  // The support teams (release 2, teams.ts): on in a grand campaign once release 2 opens them, or with ?teams.
+  if (grand && (TEAMS_RELEASE || /[?&]teams(=|&|$)/.test(location.search))) setTeams(g, true);
   // Honours earned before the player took over are his to carry; their citations are old news.
   if (from > 1) takeOver(g);
   if (human) openGoals(g, human, from);
   ui.live = true;
   ui.sel = -1; ui.picked.clear(); ui.rail = ui.ship = false; ui.tab = 'region'; ui.unread = 0; ui.seenReports = from > 1 ? g.reports.length : 0; ui.flash = [];
   ui.sea = ui.fleet = -1; ui.land = ui.rebase = false; ui.msg = ''; ui.seenSea = from > 1 ? g.seaReports.length : 0;
+  scuttleArmed = '';
   ui.air = -1; ui.airMode = ''; ui.seenAir = from > 1 ? g.airReports.length : 0; ui.seenPass = g.passings.length;
   drawStatic();
   const italy = view === 'italy', west = view === 'west', east = view === 'east';
@@ -7867,21 +8731,26 @@ function newGame(human: string | null, seed?: number, from = 1, view = '', level
 
 /** Picks up the campaign saved in this browser. Returns false if there is none that can be read. */
 function continueGame(): boolean {
-  const loaded = loadGame(readSave() ?? '');
+  const text = readSave() ?? '';
+  const loaded = loadGame(text);
   if (!loaded) return false;
+  // The page closed in the middle of a field battle: the staff settled it, and its slip is the first thing on the map (b464(4)).
+  const staff = staffBooked(text, loaded);
   stopAuto();
   dropPassing();
   g = loaded;
   ui.live = true;
   ui.sel = -1; ui.picked.clear(); ui.rail = ui.ship = false; ui.tab = 'region'; ui.unread = 0; ui.seenReports = g.reports.length; ui.flash = [];
   ui.sea = ui.fleet = -1; ui.land = ui.rebase = false; ui.msg = ''; ui.seenSea = g.seaReports.length;
+  scuttleArmed = '';
   ui.air = -1; ui.airMode = ''; ui.seenAir = g.airReports.length; ui.seenPass = g.passings.length;
   drawStatic();
   const me = g.human;
   const cap = me ? g.nations[me].capital : -1;
-  const focus = cap >= 0 ? g.regions[cap] : g.byName['Paris'];
+  const focus = staff ? g.regions[staff.region] : cap >= 0 ? g.regions[cap] : g.byName['Paris'];
   ui.view = { x: focus.x - 300, y: focus.y - 230, w: 620 };
   applyView();
+  if (staff) { ui.result = { id: staff.id, region: staff.region, staff: true }; slipAt = performance.now(); }
   if (me && !humanUp(g)) advanceToHuman(false); else { if (me) ui.mark = markFor(g); refresh(); }
   return true;
 }
@@ -8072,6 +8941,9 @@ function arrive(show: boolean, from: Since, before: string[]): void {
   // design director's ruling 117, point 2.)
   ui.mark = g.human && humanUp(g) ? (g.turn === 1 && from.mark?.turn === 1 && from.mark.before.length === g.regions.length ? from.mark : markFor(g)) : null;
   if (card) { ui.lastCard = card; ui.monthAll = false; }
+  // The sky's tip is told once, on the card that first shows a closed sky where he flies or fights (ruling 143(g));
+  // the line when men run out, the first month and then every third (133(d)(1)).
+  if (card) cardSeen(g, card);
   refresh();
   if (lost) {
     openModal({ kind: 'news', from: hFrom, reports: rFrom, sea: sFrom, air: aFrom });
@@ -8196,7 +9068,8 @@ function nextMonth(): void {
 /** The view that takes in these regions with some room round them. */
 function viewFor(ids: number[]): { x: number; y: number; w: number } {
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-  for (const id of ids) { const r = g.regions[id]; x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x); y1 = Math.max(y1, r.y); }
+  const from = ids.length ? g.regions[ids[0]].x : 0;
+  for (const id of ids) { const r = g.regions[id], x = nearX(g, r.x, from); x0 = Math.min(x0, x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, x); y1 = Math.max(y1, r.y); }
   const svg = $('#map');
   const a = svg.clientHeight / Math.max(1, svg.clientWidth);
   const w = Math.max(420, x1 - x0 + 260, (y1 - y0 + 240) / a);
@@ -8214,6 +9087,8 @@ let glideToken = 0;
 /** Moves the map to a new view smoothly, as a camera would travel, instead of jumping there. */
 function glide(to: { x: number; y: number; w: number }, ms = 340): void {
   const from = { ...ui.view };
+  // (Round the world, the short way: a view a world's width away is the same view.)
+  to = { ...to, x: nearX(g, to.x + to.w / 2, from.x + from.w / 2) - to.w / 2 };
   const token = ++glideToken;
   const t0 = performance.now();
   const step = (now: number): void => {
@@ -8239,11 +9114,12 @@ function focusOnPoint(x: number, y: number): void {
 function mapPoint(cx: number, cy: number): { x: number; y: number } {
   const rect = $('#map').getBoundingClientRect();
   const k = ui.view.w / Math.max(1, rect.width);
-  return { x: ui.view.x + (cx - rect.left) * k, y: ui.view.y + (cy - rect.top) * k };
+  const x = ui.view.x + (cx - rect.left) * k, round = wrapSpan(g);
+  return { x: round > 0 ? g.x0 + ((((x - g.x0) % round) + round) % round) : x, y: ui.view.y + (cy - rect.top) * k };
 }
 
 /** The order a fleet will sail under when it is sent to a sea: the work it is doing, or its usual duty. Escorting is given by lane, not by sea. */
-const sailingAs = (f: Fleet): Stance => (atSea(f) && f.stance !== 'escort' ? f.stance : f.duty === 'raid' ? 'raid' : 'patrol');
+const sailingAs = (f: Fleet): Stance => (atSea(f) && f.stance !== 'escort' && f.stance !== 'passage' ? f.stance : f.duty === 'raid' ? 'raid' : 'patrol');
 
 /** Picks up one of the player's fleets: the Navy tab opens on it, its tray is laid out, and the map shows where it can go. */
 function pickFleet(id: number): void {
@@ -8277,6 +9153,28 @@ function myFleet(): Fleet | null {
   const f = g.fleets.find((x) => x.id === ui.fleet);
   return f && f.nat === g.human && shipCount(f.ships) > 0 ? f : null;
 }
+/** (1.5.3) Why one of the player's fleets stays where this month's battle left it, in the rules' words (fleetOptions().held), as the bridge's heldWhy gives it. '' when it is not held. */
+function heldLine(f: Fleet): string {
+  return f.attacked === g.turn ? fleetOptions(g, f.id)?.held ?? '' : '';
+}
+/**
+ * (1.5.3, the 1.5.2 review) Why one of the player's fleets is refused an order, as the 3D game answers it (the bridge's
+ * fleetWhyId): held where this month's battle left it first, then cut off beyond a shut strait (its card's line). '' for
+ * neither.
+ */
+function fleetWhy(f: Fleet): string {
+  return heldLine(f) || cutOffLine(g, f);
+}
+/**
+ * (1.5.3, the 1.5.2 review) What the paper tells the player of a fleet in hand that is held or cut off, in place of
+ * "click a ringed sea": it can be sent to no sea (and a cut-off one has none ringed). As the 3D game's tray says it: why,
+ * the way home where a harbour on its side can take it, and the coasts its guns can still shell. '' for neither.
+ */
+function fleetStuck(f: Fleet): string {
+  const held = heldLine(f), cut = held ? '' : cutOffLine(g, f);
+  if (!held && !cut) return '';
+  return `${held || cut}${cut && harbourFor(g, f) ? ' Return to port takes it to a harbour on its side.' : ''}${shellAt.length ? ' Click a red coast to shell it.' : ''}`;
+}
 
 /** Opens an airfield under the Air tab: the groups based there and what each is doing. */
 function openAirfield(id: number): void {
@@ -8295,10 +9193,10 @@ function onSea(z: number): void {
     if (ui.raid === 'fleet') {
       const ts = raidTargetsFor(g, 'fleet', ui.lead).filter((x) => x.zone === z);
       if (ts.length === 1) { openModal({ kind: 'raid', raid: 'fleet', target: ts[0].id, ids: ui.lead >= 0 ? [ui.lead] : undefined }); return; }
-      ui.msg = ts.length ? `${ts.length} enemy forces have been found in the ${g.seas[z].name}: click the one to strike, or pick it from the list.` : `The ${g.seas[z].name}: no enemy fleet has been found there in reach. A fleet has to be found before it can be struck: search the sea first.`;
+      ui.msg = ts.length ? `${ts.length} enemy forces have been found ${seaWhere(g.seas[z].name)}: click the one to strike, or pick it from the list.` : `${seaHead(g.seas[z].name)}: no enemy fleet has been found there in reach. A fleet has to be found before it can be struck: search the sea first.`;
     } else if (ui.raid !== 'strike') ui.msg = ui.raid === 'harbour' ? 'A raid on a harbour needs a port: click one of the red provinces.' : 'This raid needs a province: click one of the red ones.';
     else if (raidTargetsFor(g, 'strike', ui.lead).some((x) => x.sea && x.id === z)) { openModal({ kind: 'raid', raid: 'strike', target: z, ids: ui.lead >= 0 ? [ui.lead] : undefined }); return; }
-    else ui.msg = `The ${g.seas[z].name}: ${previewRaid(g, 'strike', z, ui.lead >= 0 ? [ui.lead] : undefined).why || 'no enemy shipping is known there, or no bomber reaches it.'}`;
+    else ui.msg = `${seaHead(g.seas[z].name)}: ${previewRaid(g, 'strike', z, ui.lead >= 0 ? [ui.lead] : undefined).why || 'no enemy shipping is known there, or no bomber reaches it.'}`;
     refresh();
     return;
   }
@@ -8314,22 +9212,29 @@ function onSea(z: number): void {
     if (ui.airMode === 'strike') {
       const why = whyNotMission(g, af, 'strike', z);
       if (!why) { openModal({ kind: 'airplan', fleet: af.id, mission: 'strike', target: z }); return; }
-      ui.msg = `The ${g.seas[z].name}: ${why}`;
+      ui.msg = `${seaHead(g.seas[z].name)}: ${why}`;
     } else ui.msg = ui.airMode === 'base' ? 'Airfields are on land: click one of the blue regions.' : 'This mission needs a region: click one of the red ones.';
     refresh();
     return;
   }
   const fl = ui.tab === 'navy' ? myFleet() : null;
   if (fl) {
-    if (ui.rebase) ui.msg = 'A base has to be a port: click one of the blue regions.';
+    if (fl.stance === 'passage') ui.msg = fleetOptions(g, fl.id)?.held ?? '';
+    else if (ui.rebase) ui.msg = 'A base has to be a port: click one of the blue regions.';
     else if (!g.nations[fl.nat].atWar.length) ui.msg = 'At peace the fleet stays in harbour.';
-    else if (atSea(fl) && fl.zone === z && fl.stance === ui.stance) ui.msg = `The ${fl.name} is already in the ${g.seas[z].name}.`;
+    else if (atSea(fl) && fl.zone === z && fl.stance === ui.stance) ui.msg = `The ${fl.name} is already ${seaWhere(g.seas[z].name)}.`;
     else {
       const stayed = atSea(fl) && fl.zone === z;
-      if (!orderFleet(g, fl.id, z, ui.stance)) ui.msg = gateBar(g, fl, z)?.line ?? `The ${g.seas[z].name} is out of reach of the ${fl.name} from ${fl.port}.`;
+      // A sea its submarines alone can reach (the far side's beats): the click sends them to raid there, whatever work was lit, and says so.
+      // (1.5.3) Held where this month's battle left it, or cut off beyond a shut strait, it is refused with that reason, as the
+      // 3D game answers it (the bridge's fleetWhyId).
+      if (ui.stance !== 'raid' && !fleetReach(g, fl).includes(z) && orderFleet(g, fl.id, z, 'raid')) {
+        ui.stance = 'raid';
+        ui.msg = `Ordered: the ${fl.name} sails to raid shipping ${seaWhere(g.seas[z].name)}. That sea is beyond its patrols from ${fl.port}: its submarines can raid shipping there, but not patrol.`;
+      } else if (!orderFleet(g, fl.id, z, ui.stance)) ui.msg = fleetWhy(fl) || (gateBar(g, fl, z)?.line ?? `${seaHead(g.seas[z].name)} ${seaIs(g.seas[z].name)} out of reach of the ${fl.name} from ${fl.port}.`);
       // The piece does not move when only its work changes, so the line says what was ordered.
-      else ui.msg = stayed ? `The ${fl.name} stays in the ${g.seas[z].name} and will ${ui.stance === 'raid' ? 'raid shipping' : ui.stance === 'hunt' ? 'hunt submarines' : 'patrol'} there.`
-        : `Ordered: the ${fl.name} sails to ${ui.stance === 'raid' ? 'raid shipping in' : ui.stance === 'hunt' ? 'hunt submarines in' : 'patrol'} the ${g.seas[z].name}.`;
+      else ui.msg = stayed ? `The ${fl.name} stays ${seaWhere(g.seas[z].name)} and will ${ui.stance === 'raid' ? 'raid shipping' : ui.stance === 'hunt' ? 'hunt submarines' : 'patrol'} there.`
+        : `Ordered: the ${fl.name} sails to ${ui.stance === 'raid' ? `raid shipping ${seaWhere(g.seas[z].name)}` : ui.stance === 'hunt' ? `hunt submarines ${seaWhere(g.seas[z].name)}` : `patrol ${seaWhat(g.seas[z].name)}`}.`;
     }
     refresh();
     return;
@@ -8346,8 +9251,8 @@ function stopAuto(): void {
 // ---- Clicks -------------------------------------------------------------------------------
 
 function onClick(e: MouseEvent): void {
-  // While the other staffs work no order is taken.
-  if (working) return;
+  // While the other staffs work no order is taken, nor while a battle is fought on the field over the campaign.
+  if (working || fieldOpen()) return;
   const t = (e.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
   if (!t) { if (e.target === $('#veil') && ui.modal && ui.modal.kind !== 'start') openModal(ui.modal.back ?? null); return; }
   const act = t.dataset.act!;
@@ -8359,10 +9264,10 @@ function onClick(e: MouseEvent): void {
     case 'start':
       // Nothing replaces a saved campaign without asking (ruling 130(a)): the game keeps one, and a slip on the front door must not cost him a war.
       if (t.dataset.sure !== '1' && peekSave(readSave() ?? '')) { openModal({ kind: 'replace', data: { ...t.dataset }, back: { kind: 'start' } }); break; }
-      if (t.dataset.view === 'grand') rememberPick(); openModal(null); newGame(t.dataset.nat || null, undefined, Number(t.dataset.from || 1), t.dataset.view || '', t.dataset.level || DIFFICULTY.start, t.dataset.cabinet !== '0', t.dataset.secure === '1', t.dataset.depth || '', t.dataset.view === 'grand' ? Number(t.dataset.hist) || HIST_FREE : HIST_FREE); lessonsBegun(t.dataset.first === '1'); break;
+      if (t.dataset.view === 'grand') rememberPick(); openModal(null); newGame(t.dataset.nat || null, undefined, Number(t.dataset.from || 1), t.dataset.view || '', t.dataset.level || DIFFICULTY.start, t.dataset.cabinet !== '0', t.dataset.secure === '1', t.dataset.depth || '', t.dataset.view === 'grand' ? Number(t.dataset.hist) || HIST_FREE : HIST_FREE, t.dataset.ftr === '1'); lessonsBegun(t.dataset.first === '1'); break;
     case 'menu': ui.menu = t.dataset.menu === 'scenarios' ? 'scenarios' : 'grand'; openModal({ kind: 'start' }); break;
-    case 'gcnat': case 'gcyear': case 'gclevel': case 'gccabinet': case 'gcsecure': case 'gcdepth': case 'gchist': {
-      if (act === 'gchist') ui.gcHist = Number(t.dataset.stop) || HIST_FREE; else if (act === 'gcdepth') ui.gcDepth = t.dataset.depth ?? DEPTH.start; else if (act === 'gcnat') ui.gcNat = t.dataset.nat ?? ''; else if (act === 'gclevel') ui.gcLevel = t.dataset.level ?? DIFFICULTY.start; else if (act === 'gccabinet') ui.gcCabinet = t.dataset.on === '1'; else if (act === 'gcsecure') ui.gcSecure = t.dataset.secure === '1'; else ui.gcYear = Number(t.dataset.year) || 1939;
+    case 'gcnat': case 'gcyear': case 'gclevel': case 'gccabinet': case 'gcsecure': case 'gcdepth': case 'gchist': case 'gcftr': {
+      if (act === 'gcftr') ui.gcFtr = t.dataset.on === '1'; else if (act === 'gchist') ui.gcHist = Number(t.dataset.stop) || HIST_FREE; else if (act === 'gcdepth') ui.gcDepth = t.dataset.depth ?? DEPTH.start; else if (act === 'gcnat') ui.gcNat = t.dataset.nat ?? ''; else if (act === 'gclevel') ui.gcLevel = t.dataset.level ?? DIFFICULTY.start; else if (act === 'gccabinet') ui.gcCabinet = t.dataset.on === '1'; else if (act === 'gcsecure') ui.gcSecure = t.dataset.secure === '1'; else ui.gcYear = Number(t.dataset.year) || 1939;
       // Repainting the card must not throw the reader back to its top.
       const keep = $('#card').scrollTop;
       openModal({ kind: 'start' });
@@ -8413,8 +9318,22 @@ function onClick(e: MouseEvent): void {
     case 'spymission': {
       const m = t.dataset.m as Mission;
       const a = secretService(g)?.agents.find((x) => x.id === id);
-      if (orderAgentMission(g, id, m) && a) ui.msg = m === 'factory' || m === 'rail' || m === 'oil' ? `Agent ${a.name} will make the attempt as the month turns.` : '';
+      if (orderAgentMission(g, id, m) && a) ui.msg = m === 'factory' || m === 'rail' || m === 'oil' || THEFT[m] !== undefined ? `Agent ${a.name} will make the attempt as the month turns.` : '';
       ui.spySend = false;
+      refresh();
+      break;
+    }
+    // An enemy agent the hunters uncovered (ruling 151(c)).
+    case 'arrest': {
+      const why = whyNotArrestAgent(g, id);
+      if (why) ui.msg = why; else orderArrest(g, id);
+      refresh();
+      break;
+    }
+    // ... or turned, to work for the player as a double agent (Brian, 22 November, release 2).
+    case 'turnfoe': {
+      const why = whyNotTurnAgent(g, id);
+      if (why) ui.msg = why; else orderTurn(g, id);
       refresh();
       break;
     }
@@ -8449,8 +9368,42 @@ function onClick(e: MouseEvent): void {
       if (ui.modal?.kind === 'town') openModal(ui.modal);
       break;
     }
+    case 'repair': case 'unrepair': case 'repairall': {
+      // Damaged cities: a repair is paid and done at once, and can be taken back in its month.
+      const v = act === 'repairall' ? null : cityDamage(g, id);
+      if (act === 'repairall') {
+        const plan = repairAllOutlook(g), done = orderRepairAll(g);
+        ui.msg = done.length ? `Repaired ${listOf(done)} for ${money(plan?.cost ?? 0)}.` : 'Nothing could be repaired.';
+        if (done.length) queueSave();
+      } else if (act === 'repair') {
+        if (orderRepair(g, id)) { ui.msg = `${v?.town ?? 'The town'} is repaired for ${money(v?.cost ?? 0)}: it pays in full again from this month.`; queueSave(); } else ui.msg = v?.why ?? 'It cannot be repaired now.';
+      } else if (orderUndoRepair(g, id)) { ui.msg = `The repair of ${v?.town ?? 'the town'} is taken back, and the money with it.`; queueSave(); }
+      refresh();
+      if (ui.modal) { const top = $('#card').scrollTop; openModal(ui.modal); $('#card').scrollTop = top; }
+      break;
+    }
     case 'trade': openModal({ kind: 'trade', nat: t.dataset.nat || '' }); break;
     case 'tradeall': if (ui.modal) { ui.modal.all = !ui.modal.all; openModal(ui.modal); } break;
+    case 'bargainbid': case 'bargainsell': {
+      const id = t.dataset.id!, h = g.headlines.length;
+      const why = act === 'bargainbid' ? orderBid(g, id, Number(t.dataset.pp)) : orderSellTo(g, id, t.dataset.nat || null);
+      ui.unread += g.headlines.length - h;
+      ui.msg = why ?? (act === 'bargainbid' ? 'Your bid is in. The seller chooses next month.' : 'The bargain is settled for a year.');
+      if (!why) queueSave();
+      refresh();
+      if (ui.modal?.kind === 'trade') openModal(ui.modal);
+      break;
+    }
+    case 'legionsend': case 'legionrecall': {
+      const h = g.headlines.length;
+      const why = act === 'legionsend' ? orderLegion(g, t.dataset.nat!, t.dataset.on!) : orderRecall(g);
+      ui.unread += g.headlines.length - h;
+      ui.msg = why ?? (act === 'legionsend' ? 'Your volunteers are on their way. They reach the line next month.' : 'Your volunteers come home at the month\'s end.');
+      if (!why) queueSave();
+      refresh();
+      if (ui.modal?.kind === 'trade') openModal(ui.modal);
+      break;
+    }
     case 'tradeask': if (ui.modal) { ui.modal.ask = t.dataset.nat || ''; openModal(ui.modal); } break;
     case 'tradesign': case 'tradeend': {
       const nat = t.dataset.nat!, h = g.headlines.length;
@@ -8483,6 +9436,14 @@ function onClick(e: MouseEvent): void {
       break;
     }
     case 'govkeep': if (ui.modal) { ui.modal.ask = ''; openModal(ui.modal); } break;
+    case 'footing': openModal({ kind: 'footing' }); break;
+    case 'footingdo': {
+      const h = g.headlines.length;
+      if (orderFootingTo(g, t.dataset.to as FootingId)) { ui.unread += g.headlines.length - h; queueSave(); }
+      refresh();
+      openModal({ kind: 'footing' });
+      break;
+    }
     case 'govpromise': {
       // Call your shot: from a province, or from the cabinet room, to the list of towns, to the terms, to the word given.
       const reg = t.dataset.id ?? '', mo = t.dataset.months ?? '';
@@ -8522,6 +9483,19 @@ function onClick(e: MouseEvent): void {
     case 'fallen': openModal({ kind: 'fallen', id }); break;
     case 'award': openModal({ kind: 'award', id }); refresh(); break;
     case 'nextaward': { const next = unseen(g)[0]; openModal(next ? { kind: 'award', id: next.id } : null); refresh(); break; }
+    case 'crews': {
+      if (orderCrews(g, t.dataset.how as CrewOrder)) queueSave();
+      refresh();
+      openModal({ kind: 'unit', type: 'air', id });
+      break;
+    }
+    case 'hero': {
+      const h = (g.stories.heroes ?? []).find((x) => x.id === id);
+      if (h && orderHero(g, id, t.dataset.how as Cash)) queueSave();
+      refresh();
+      if (h) openModal({ kind: 'unit', type: h.kind, id: h.unit });
+      break;
+    }
     case 'cash': {
       const a = awardOf(g, id);
       if (a && orderCash(g, id, t.dataset.how as Cash)) { ui.picked.clear(); queueSave(); }
@@ -8532,6 +9506,13 @@ function onClick(e: MouseEvent): void {
     case 'drafts': {
       const c = g.corps.find((x) => x.id === id);
       if (c && orderDrafts(g, c, t.dataset.v === 'take')) queueSave();
+      refresh();
+      openModal({ kind: 'unit', type: 'corps', id });
+      break;
+    }
+    case 'school': {
+      const c = g.corps.find((x) => x.id === id);
+      if (c && orderSchool(g, c, t.dataset.v === 'go')) { ui.picked.delete(c.id); queueSave(); }
       refresh();
       openModal({ kind: 'unit', type: 'corps', id });
       break;
@@ -8726,8 +9707,10 @@ function onClick(e: MouseEvent): void {
       if (f && atSea(f) && f.stance !== 'escort') {
         // The piece does not move when only its work changes, so the line says what was ordered, as a click on its sea does.
         // (The order it is already under is the lit button: pressed again, it stands.)
-        if (f.stance !== ui.stance) ui.msg = orderFleet(g, f.id, f.zone, ui.stance) ? `The ${f.name} stays in the ${g.seas[f.zone].name} and will ${seaWork(ui.stance)} there.` : `The ${f.name} cannot ${seaWork(ui.stance)} in the ${g.seas[f.zone].name} now.`;
-      } else if (f) ui.msg = `Click a ringed sea: the ${f.name} will ${seaWork(ui.stance)} there.`;
+        if (f.stance !== ui.stance) ui.msg = orderFleet(g, f.id, f.zone, ui.stance) ? `The ${f.name} stays ${seaWhere(g.seas[f.zone].name)} and will ${seaWork(ui.stance)} there.`
+          : fleetWhy(f) || (!fleetReach(g, f).includes(f.zone) && fleetReach(g, f, false, true).includes(f.zone) ? `The ${f.name} can only raid shipping ${seaWhere(g.seas[f.zone].name)}: that sea is beyond its patrols from ${f.port}.`
+          : `The ${f.name} cannot ${seaWork(ui.stance)} ${seaWhere(g.seas[f.zone].name)} now.`);
+      } else if (f) ui.msg = fleetStuck(f) || `Click a ringed sea: the ${f.name} will ${seaWork(ui.stance)} there.`;
       refresh(); break;
     }
     case 'fleetsec': {
@@ -8795,10 +9778,21 @@ function onClick(e: MouseEvent): void {
     case 'toport': {
       // The order is said as it is given (ruling 204(d)): the piece may not move on the map at this zoom.
       const f = myFleet();
-      if (f) ui.msg = !atSea(f) ? inHarbour(f) : orderFleet(g, f.id, f.home, 'port') ? `Ordered: the ${f.name} returns to ${f.port}.` : `The ${f.name} cannot be given orders now.`;
+      if (f) ui.msg = !atSea(f) ? inHarbour(f) : orderFleet(g, f.id, f.home, 'port') ? `Ordered: the ${f.name} returns to ${f.port}.` : fleetWhy(f) || `The ${f.name} cannot be given orders now.`;
       ui.rebase = false; refresh(); break;
     }
     case 'rebase': ui.rebase = !ui.rebase; refresh(); break;
+    case 'fleetscuttle': {
+      // (Release 2, the far chart: a fleet of his with no harbour it can reach. Asked twice, since it cannot be undone.)
+      const f = myFleet();
+      if (!f) { refresh(); break; }
+      if (scuttleArmed !== scuttleKey(f)) { scuttleArmed = scuttleKey(f); ui.msg = `Scuttle the ${f.name}? Its ships go down and are lost for good. Press Scuttle again to give the order.`; refresh(); break; }
+      scuttleArmed = '';
+      ui.rebase = false;
+      ui.msg = orderScuttle(g, f.id) ? `The ${f.name} is scuttled.` : `The ${f.name} cannot be scuttled: only a fleet with no harbour it can reach may be.`;
+      if (!myFleet()) ui.fleet = -1;
+      refresh(); break;
+    }
     case 'showsea': openModal(null); ui.sea = id; ui.sel = -1; ui.picked.clear(); ui.tab = 'region'; focusOnPoint(g.seas[id].x, g.seas[id].y); refresh(); break;
     case 'seareport': openModal({ kind: 'seareport', id, back: monthBack() }); break;
     case 'airfleet': {
@@ -9025,6 +10019,8 @@ function onClick(e: MouseEvent): void {
       break;
     }
     case 'showmap': openModal(null); ui.sel = id; ui.tab = 'region'; focusOn([id]); refresh(); break;
+    // The month card's line when men run out (ruling 133(d)(1)): OPEN THE ARSENAL.
+    case 'openarsenal': openModal(null); ui.tab = 'build'; refresh(); break;
     // The month card's warning that ends with the help: SHOW ON MAP is a press on the tray's red row, from its first alarm.
     case 'homealarm': openModal(null); ui.alarmAt = -1; followHomeAlarm(); break;
     case 'declare': openModal({ kind: 'declare' }); break;
@@ -9117,6 +10113,8 @@ function onClick(e: MouseEvent): void {
     case 'path': openModal({ kind: 'path', ask: t.dataset.ask ?? '' }); break;
     case 'lastact': g.flags['dom:seen'] ??= g.turn; openModal({ kind: 'lastact', ask: t.dataset.ask === '1' }); break;
     case 'keeppeace': if (orderKeepPeace(g)) { refresh(); openModal({ kind: 'lastact' }); } break;
+    case 'peaceterms': openModal({ kind: 'winterpeace' }); break;
+    case 'winterpeace': { const line = winterPeace(g)?.yesLine ?? '', h = g.headlines.length; if (orderWinterPeace(g)) { ui.unread += g.headlines.length - h; ui.msg = line; openModal(null); refresh(); } break; }
     case 'domination': {
       const h = g.headlines.length;
       if (orderDomination(g)) {
@@ -9318,6 +10316,61 @@ function onClick(e: MouseEvent): void {
       } else openModal(null);
       break;
     }
+    case 'field': {
+      // The attack fought on the field: the army the card shows (the corps chosen that can still go in: one spent on a
+      // probe has dropped off it), the same ticket, and the result back through the attack order.
+      const m = ui.modal!;
+      const target = g.regions[m.target];
+      const corps = candidates(g, target).filter((c) => m.chosen.has(c.id));
+      const ticket = fieldShown() && corps.length ? landTicket(g, corps, target) : null;
+      if (!ticket || staffOnly(ticket)) break;
+      const ids = new Set(corps.map((c) => c.id));
+      const h = g.headlines.length;
+      const before = g.regions.map((r) => r.ctrl);
+      const was = beforeBattle(m.look ?? null, 'attack', target.id);
+      const css = typeof FIELD_CSS === 'string' ? FIELD_CSS : '';
+      // Opening the field commits the attack, as SEND THEM IN does (the design director, b453): until the field's own
+      // result is booked, the campaign kept in this browser is this one with the attack settled by the staff, so a page
+      // closed or reloaded in the middle of the fight comes back to that, never to the attack unmade.
+      if (ui.live) {
+        try {
+          const staffs = loadGame(saveGame(g));
+          const theirs = staffs ? orderAttack(staffs, staffs.corps.filter((c) => ids.has(c.id)), staffs.regions[target.id]) : null;
+          if (staffs && theirs) {
+            if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
+            const text = saveGame(staffs);
+            localStorage.setItem(SAVE_KEY, text);
+            markStaff(text, theirs.id);
+          }
+        } catch { /* storage is off or full: the game still plays */ }
+      }
+      // A defence the card did not know: the field shows the card's band, never its own odds, until the fight ends (b453),
+      // and the after card's staff gives the card's own best guess (b464(6)).
+      // The after card speaks the chance as this card printed it, never a figure it did not show (b476(4)).
+      const look = m.look ?? null;
+      const band = look && !look.exact ? { lo: look.lo, hi: look.hi, guess: look.guess, said: { end: chanceEndOf(look), lo: oddsPct(look.chanceLo), hi: oddsPct(look.chanceHi), guess: look.wide ? oddsPct(look.guess) : null } } : undefined;
+      // The field's result, once booked, is kept at once in place of the staff's: a page closed on the after card comes
+      // back to what that card said, with no word of the staff.
+      const keep = (): void => {
+        if (!ui.live) return;
+        if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
+        try { localStorage.setItem(SAVE_KEY, saveGame(g)); unmarkStaff(); } catch { /* storage is off or full: the game still plays */ }
+      };
+      fightOnField(g, { target, corps, odds: ticket.reckoning.odds, ticket, ...(band ? { band } : {}) }, css, (rep) => {
+        ui.unread += g.headlines.length - h;
+        ui.flash = g.regions.filter((r, i) => r.ctrl !== before[i]).map((r) => r.id);
+        if (rep) {
+          ui.seenReports = g.reports.length;
+          if (rep.taken) {
+            const own = target.units.filter((c) => canOrder(g, c)), fresh = own.filter((c) => c.ap > 0);
+            ui.sel = target.id;
+            ui.picked = new Set((fresh.length ? fresh : own.filter((c) => c.kind !== 'fort')).map((c) => c.id));
+          }
+          tellResult(rep, was);
+        } else { refresh(); openModal(null); }
+      }, keep);
+      break;
+    }
   }
 }
 
@@ -9394,6 +10447,9 @@ function onKey(e: KeyboardEvent): void {
     ($('#card').querySelector('[data-act="askshow"]') as HTMLElement | null)?.click();
     return;
   }
+  // Peace in the Winter War (ruling 228, 1b): Enter, like Esc, is FIGHT ON, the answer next month can undo, even on a
+  // button in hand. The peace takes a click.
+  if (e.key === 'Enter' && ui.modal?.kind === 'winterpeace') { e.preventDefault(); if (!cardGuarded(e)) { openModal(ui.modal.back ?? null); refresh(); } return; }
   // NEXT ARMY: Tab takes up the next army that still has a move.
   if (e.key === 'Tab' && !e.shiftKey && !ui.modal && !passing && !tour && g.human && humanUp(g) && !onEve(g)) { e.preventDefault(); goNextArmy(); return; }
   // A key pressed on a button belongs to that button. On an order's card Enter is the lit button all the same,
@@ -9477,7 +10533,8 @@ function onRegion(id: number): void {
   // Under the Navy tab with a fleet picked, a click on a port is a change of base.
   const fl = ui.tab === 'navy' ? myFleet() : null;
   if (fl && ui.rebase) {
-    if (orderRebase(g, fl.id, id)) ui.rebase = false;
+    if (fl.stance === 'passage' && !adrift(fl)) { ui.rebase = false; ui.msg = fleetOptions(g, fl.id)?.held ?? ''; }
+    else if (orderRebase(g, fl.id, id)) ui.rebase = false;
     else ui.msg = `${r.name} cannot be the fleet's base: it has to be a friendly port the ships can steam to.`;
     refresh();
     return;
@@ -9545,10 +10602,11 @@ function insideInHand(): string {
   if (ui.sel < 0 || !g.human || !humanUp(g) || ui.tab !== 'region' || heldCorps().length) return '';
   const r = g.regions[ui.sel];
   if (r.units.some((c) => c.nat === g.human && !c.dead)) return '';
-  // (The rules' sentence, the same in both games; the page adds where the order is found.)
+  // (The rules' sentence, the same in both games; the page adds where the order is found. The 1.5.3 patch: a garrison
+  // that went in this month is told when it can march, and is not sent to TAKE THE FIELD, which gives it no move.)
   const line = whyNotOrderGarrison(g, ui.sel);
   if (!line) return '';
-  return besiegers(g, r).length ? `${line} ${fingers() ? 'Press and hold' : 'Right-click'} that army to plan it.` : `${line} TAKE THE FIELD is on the page of ${townName(r)}.`;
+  return besiegers(g, r).length ? `${line} ${fingers() ? 'Press and hold' : 'Right-click'} that army to plan it.` : line.endsWith('to take the field first.') ? `${line} TAKE THE FIELD is on the page of ${townName(r)}.` : line;
 }
 /** A right-click away from a town whose corps are all inside it: the line above, said. True if it was. */
 function insideSaid(id: number): boolean {
@@ -9633,7 +10691,7 @@ function keepMarches(id: number, held: Corps[]): boolean {
   const moved = lead.reg !== from;
   if (moved) { ui.sel = lead.reg; ui.picked = new Set(go.filter((p) => p.c.reg === lead.reg).map((p) => p.c.id)); ui.tab = 'region'; }
   const at = road.indexOf(lead.reg);
-  const pts: [number, number][] = moved && at >= 0 ? [from, ...road.slice(0, at + 1)].map((k) => [g.regions[k].x, g.regions[k].y]) : [];
+  const pts: [number, number][] = moved && at >= 0 ? unwrapPts([from, ...road.slice(0, at + 1)].map((k) => [g.regions[k].x, g.regions[k].y] as [number, number])) : [];
   marchHide = pts.length > 1 ? { reg: lead.reg, nat: lead.nat } : null;
   queueSave();
   refresh();
@@ -9691,6 +10749,44 @@ function shipPorts(): string {
 
 // ---- Moving around the map ----------------------------------------------------------------
 
+/** Where the pointer is across the map, as a share of its width (null while it is off the map): the view keeps that point on the map itself. */
+let pointerAt: number | null = null;
+
+/**
+ * One copy of the map beyond the seam: shown, a world's width east or west, while the view reaches past the edge.
+ *
+ * A copy is a group of the map's layers drawn again (`<use>`), one for each layer, and it is empty while it is put
+ * away. Two things the browser charges for, both found by the page check of Version 84.3.1 (steps 2e and 3b: a
+ * hurried second Enter came in after the key guard's half second had run out), and both paid on the map of Europe
+ * too, where nothing is ever copied:
+ * - a `<use>` keeps its own tree of what it points at and builds it again after every change there, shown or not:
+ *   two hidden copies of the whole map cost every redraw about 150 ms;
+ * - one group round all the layers (so that a copy could point at a single thing) makes the browser paint and
+ *   compose the whole map again whenever one layer changes: about 100 ms more a redraw.
+ * So the layers stand straight under the map as they always did, and a copy points at them only while it is shown.
+ */
+function showCopy(sel: string, on: boolean, dx: number): void {
+  const el = document.querySelector(sel);
+  if (!el) return;
+  if (!on) {
+    if (el.getAttribute('display') !== 'none') el.setAttribute('display', 'none');
+    if (el.firstChild) { el.innerHTML = ''; el.removeAttribute('data-of'); }
+    return;
+  }
+  el.setAttribute('transform', `translate(${dx} 0)`);
+  // Every layer under the map, in the map's order (the first hour's mark too, laid among them while it is up).
+  const of = [...$('#map').children].filter((k) => k.tagName === 'g' && !!k.id && !k.classList.contains('wrapcopy')).map((k) => k.id).join(' ');
+  if (el.getAttribute('data-of') !== of) { el.innerHTML = of.split(' ').map((id) => `<use href="#${id}"/>`).join(''); el.setAttribute('data-of', of); }
+  el.removeAttribute('display');
+}
+
+/** Points of a line laid one after another the short way round the world, so a line across the seam is drawn across it. */
+function unwrapPts<T extends number[]>(pts: T[]): T[] {
+  if (wrapSpan(g) <= 0) return pts;
+  for (let i = 1; i < pts.length; i++) pts[i][0] = nearX(g, pts[i][0], pts[i - 1][0]);
+  return pts;
+}
+
 /** How far the map can be drawn back: the whole of Europe, or the whole of the wider chart. */
 const widest = (): number => Math.max(2100, Math.min(5400, g.width + 400));
 
@@ -9700,13 +10796,27 @@ function applyView(): void {
   const v = ui.view;
   v.w = Math.max(150, Math.min(widest(), v.w));
   const h = v.w * a;
-  // The chart's west edge is at 0 on the map of Europe, and far to the left of it on the wider world.
-  v.x = Math.max(g.x0 - 200, Math.min(g.x0 + g.width + 200 - v.w, v.x));
+  // The chart's west edge is at 0 on the map of Europe, and far to the left of it on the wider world. Where the chart
+  // goes all the way round the world (the far stage) it has no edge east or west: the map runs on across the seam at
+  // 141 W, the far end of the world drawn again beyond it (the copies of the map, 'wrapw' and 'wrape'). The view is
+  // kept so that the point under the pointer (else the middle of the map) is on the map itself, never on a copy, so
+  // every click and every name under the pointer is the map's own; the copy it stands on instead looks the same.
+  const round = wrapSpan(g);
+  if (round > 0) {
+    const ax = v.x + (pointerAt ?? 0.5) * v.w;
+    if (ax >= g.x0 + round) v.x -= round;
+    else if (ax < g.x0) v.x += round;
+  } else v.x = Math.max(g.x0 - 200, Math.min(g.x0 + g.width + 200 - v.w, v.x));
   // The map ends in the Sahara: there is nothing to scroll to below it.
   v.y = Math.max(-200, Math.min(g.height - h, v.y));
   const box = `${v.x.toFixed(1)} ${v.y.toFixed(1)} ${v.w.toFixed(1)} ${h.toFixed(1)}`;
-  svg.setAttribute('viewBox', box);
-  $('#mapfx').setAttribute('viewBox', box);
+  // (The browser lays out every word on the map again whenever the view is set, even to the view it has: so only a new one is set.)
+  if (svg.getAttribute('viewBox') !== box) svg.setAttribute('viewBox', box);
+  showCopy('#wrape', round > 0 && v.x + v.w > g.x0 + round, round);
+  showCopy('#wrapw', round > 0 && v.x < g.x0, -round);
+  if ($('#mapfx').getAttribute('viewBox') !== box) $('#mapfx').setAttribute('viewBox', box);
+  // The heavy layers take in what the view now comes to (cull.ts).
+  keepWindow();
   placeResult();
   svg.classList.toggle('near', v.w < 600);
   svg.classList.toggle('mid', v.w < 760);
@@ -9726,6 +10836,20 @@ function applyView(): void {
   svg.classList.toggle('ob1', v.w < 700);
   svg.classList.toggle('ob2', v.w >= 700 && v.w < 900);
   svg.classList.toggle('ob3', v.w >= 900 && v.w < 1200);
+}
+
+/**
+ * Where the map goes round the world: the pointer stands at this share of the map's width, and if what lies under it
+ * is a copy of the map beyond the seam, the view steps a world's width to the map itself (nothing on the screen moves).
+ */
+function keepUnder(cx: number, rect: DOMRect): boolean {
+  pointerAt = Math.max(0, Math.min(1, (cx - rect.left) / Math.max(1, rect.width)));
+  const round = wrapSpan(g);
+  if (round <= 0) return false;
+  const x = ui.view.x + pointerAt * ui.view.w;
+  if (x < g.x0 + round && x >= g.x0) return false;
+  applyView();
+  return true;
 }
 
 function zoomBy(f: number, cx?: number, cy?: number): void {
@@ -9784,6 +10908,7 @@ function wireMap(): void {
   const flagFirst = (): boolean => ui.tab !== 'air' && ui.tab !== 'navy';
   svg.addEventListener('contextmenu', (e) => {
     e.preventDefault();
+    keepUnder(e.clientX, svg.getBoundingClientRect());
     const id = regionAt(e.clientX, e.clientY);
     if (humanUp(g) && rightClickElse(id, e.clientX, e.clientY)) return;
     // While SHIP BY SEA or INVADE BY SEA is choosing a place, a right-click is the same choice as a click (noOrderSaid
@@ -9793,6 +10918,7 @@ function wireMap(): void {
     else if (humanUp(g)) noOrderSaid(id, e.clientX, e.clientY);
   });
   svg.addEventListener('pointerdown', (e) => {
+    keepUnder(e.clientX, svg.getBoundingClientRect());
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     held = false;
     clearTimeout(hold);
@@ -9811,6 +10937,7 @@ function wireMap(): void {
   });
   svg.addEventListener('pointermove', (e) => {
     const rect = svg.getBoundingClientRect();
+    const stepped = keepUnder(e.clientX, rect);
     if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pts.size === 2) {
       const [p, q] = [...pts.values()];
@@ -9825,8 +10952,8 @@ function wireMap(): void {
       if (moved) { const k = ui.view.w / rect.width; ui.view.x = start.vx - dx * k; ui.view.y = start.vy - dy * k; applyView(); }
       return;
     }
-    // Hover: say what is under the cursor.
-    const el = (e.target as Element).closest?.('[data-id]') as HTMLElement | null;
+    // Hover: say what is under the cursor (after a step round the world, what is under it now).
+    const el = ((stepped ? document.elementFromPoint(e.clientX, e.clientY) : e.target) as Element | null)?.closest?.('[data-id]') as HTMLElement | null;
     const tip = $('#tip');
     if (e.pointerType !== 'mouse') { tip.style.display = 'none'; return; }
     drawRoute(el && el.classList.contains('reg') ? Number(el.dataset.id) : -1);
@@ -9882,9 +11009,9 @@ function wireMap(): void {
     const t = townIn(g, r.id)!;
     const pz = prize(g, r.id);
     const has = t.signs.filter((s) => s !== 'fort').map((s) => (s === 'factory' ? `${t.factories} factor${t.factories === 1 ? 'y' : 'ies'}` : TOWNS.words[s].toLowerCase()));
-    const stake = !pz ? (t.worth ? `Worth ${num(t.worth)} a month` : '') : pz.kind === 'yours' ? `Pays you ${num(pz.income)} a month` : pz.kind === 'ally' ? `Pays ${esc(theName(pz.to))} ${num(pz.incomeNow)} a month` : pz.kind === 'restored' ? `Taken, it goes back to ${esc(theName(pz.to))}` : `Worth ${num(pz.income)} a month to you if taken`;
+    const stake = !pz ? (t.worth ? `Worth ${num(t.worth)} a month` : '') : pz.kind === 'yours' ? `Pays you ${num(pz.income)} a month` : pz.kind === 'ally' ? `Pays ${esc(theName(pz.to))} ${num(pz.incomeNow)} a month` : pz.kind === 'restored' ? `Taken, it goes back to ${esc(theName(pz.to))}` : shutToMe(r) ? '' : `Worth ${num(pz.income)} a month to you if taken`;
     const town = `<br><span class="tiptown">${esc(t.sizeWord)}${t.name !== t.province ? ` of ${esc(t.name)}` : ''}${has.length ? ` · ${esc(has.join(', '))}` : ''}</span>${stake ? `<br><span class="tiptown gold">${stake}</span>` : ''}`;
-    tip.innerHTML = `<b>${esc(r.name)}</b><br>${natName(r.ctrl)} <span class="tiprel ${rel.kind}">${rel.word}</span>${r.ctrl !== r.owner ? ` (occupied ${g.nations[r.owner].adj} ground)` : ''} · ${r.terrain}${steep(g, r) ? ', too steep for tanks' : ''}${town}${here}${tp?.no?.code === 'cut' && tp.no.at === r.id ? '' : cutTip(r.id)}${order}${sortie}`;
+    tip.innerHTML = `<b>${esc(r.name)}</b><br>${natName(r.ctrl)} <span class="tiprel ${rel.kind}">${rel.word}</span>${r.ctrl !== r.owner ? (stationed(g, r) ? ` (${g.nations[r.owner].adj} ground, troops stationed by agreement)` : ` (occupied ${g.nations[r.owner].adj} ground)`) : ''} · ${r.terrain}${steep(g, r) ? ', too steep for tanks' : ''}${town}${here}${tp?.no?.code === 'cut' && tp.no.at === r.id ? '' : cutTip(r.id)}${order}${sortie}`;
     }
     placeTip(e.clientX, e.clientY, !!el && el.classList.contains('obadge'));
   });
@@ -9972,7 +11099,7 @@ function wireMap(): void {
   };
   svg.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') sayAgain(e.clientX, e.clientY); });
   svg.addEventListener('contextmenu', (e) => sayAgain(e.clientX, e.clientY));
-  svg.addEventListener('pointerleave', () => { $('#tip').style.display = 'none'; drawRoute(-1); });
+  svg.addEventListener('pointerleave', () => { pointerAt = null; $('#tip').style.display = 'none'; drawRoute(-1); });
   svg.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(Math.exp(e.deltaY * 0.0016), e.clientX, e.clientY); }, { passive: false });
 }
 

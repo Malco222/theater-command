@@ -17,8 +17,9 @@ import type { TicketLine } from '../core/ticket';
 import { fleetKnown, fleetsSeen, seaPicture, type SeaKnown } from './carriers';
 import { allied, atWar } from './game';
 import { fogOn } from './intel';
-import { CLASSES, NAVY, airOver, atSea, fleetPower, shipCount, surfaceShips } from './navy';
+import { CLASSES, NAVY, airOver, atSea, fleetPower, lossOf, shipCount, surfaceShips } from './navy';
 import type { Fleet, Game, ShipClass, Ships } from './types';
+import { seaWhere } from './sea-words';
 
 /** One fleet on a forecast, as the viewer knows it. */
 export interface SeaPlanFleet {
@@ -84,10 +85,30 @@ const SWING: [number, number] = [0.8, 1.2];
 const STEPS = 40;
 const zero = (): Ships => ({ bb: 0, cv: 0, ca: 0, dd: 0, ss: 0 });
 const pct = (x: number): string => `${Math.round(x * 100)}%`;
-const oneDp = (x: number): string => (x >= 9.95 ? 'more than 10' : x.toFixed(1));
 
-/** The share of its ships a side loses when the two sides' strengths stand at `r` after the dice (ours to his). */
-function shares(r: number): { ours: number; theirs: number } {
+/**
+ * Odds to one decimal place, as a sentence says them: "2.4", "more than 10", and (1.5.3) "less than 0.1" where they
+ * round to nothing, not "0.0". The month's sea forecast and the attack card (fleetattack.ts) both say them so.
+ */
+export const oddsWord = (x: number): string => (x >= 9.95 ? 'more than 10' : x < 0.05 ? 'less than 0.1' : x.toFixed(1));
+
+/**
+ * (1.5.3, playtest #33) The swing of the dice on the odds, from the worst to the best, in one sentence; said once where
+ * both ends read the same: "More than 10 to 1 all day", "About 0.4 to 1 all day", "Less than 0.1 to 1 all day". Where
+ * only the worse end rounds to nothing, the better end is the most there is: "No better than 0.1 to 1 all day".
+ */
+export function oddsSwing(low: number, high: number): string {
+  const worst = oddsWord(low), best = oddsWord(high);
+  if (worst === best) return `${/^\d/.test(worst) ? `About ${worst}` : `${worst[0].toUpperCase()}${worst.slice(1)}`} to 1 all day`;
+  if (worst === 'less than 0.1') return `No better than ${best} to 1 all day`;
+  return `Between ${worst} and ${best} to 1 as the day goes`;
+}
+
+/**
+ * The share of its ships a side loses when the two sides' strengths stand at `r` after the dice (ours to his).
+ * (Exported, with `lossAt`, so that a test can hold the forecast to the fight's own figures.)
+ */
+export function shares(r: number): { ours: number; theirs: number } {
   const won = r >= 1, edge = won ? r : 1 / r;
   const hard = clamp(0.14 + 0.08 * edge, 0.18, 0.5), light = clamp(0.16 / edge, 0.03, 0.14);
   return won ? { ours: light, theirs: hard } : { ours: hard, theirs: light };
@@ -96,10 +117,12 @@ function shares(r: number): { ours: number; theirs: number } {
 /**
  * The ships of each class a side should lose at that share. The fight rolls for each fleet and class about this
  * figure, to the whole number below it or above: `to` rounds each fleet's figure the same way, for the fewest and the most.
+ * (Ruling 240: navy.ts `lossOf` is the figure the fight rolls about, navy.json's `tough` eased by the fleet's own damage
+ * control, to the last bit; without it, it is release 1's figure.)
  */
-function lossAt(fleets: Fleet[], share: number, to: (x: number) => number = (x) => x): Ships {
+export function lossAt(g: Game, fleets: Fleet[], share: number, to: (x: number) => number = (x) => x): Ships {
   const out = zero();
-  for (const f of fleets) for (const c of CLASSES) out[c] += Math.min(f.ships[c], to(f.ships[c] * share * NAVY.classes[c].tough));
+  for (const f of fleets) for (const c of CLASSES) out[c] += Math.min(f.ships[c], to(lossOf(g, f, c, share)));
   return out;
 }
 
@@ -153,7 +176,7 @@ export function planSeaBattle(g: Game, id: number, zone: number, viewer: string 
   };
   const unseen = `${reported === 1 ? 'One force is' : `${reported} forces are`} reported there and not identified: ${reported === 1 ? 'its' : 'their'} strength is not known.`;
   if (surfaceShips(f) <= 0) plan.why = 'Submarines fight no fleet action: they raid shipping, and escorts hunt them.';
-  else if (!met.length) plan.why = `No enemy fleet is known to be at sea in the ${sea.name}.${reported ? ` ${unseen}` : ''}`;
+  else if (!met.length) plan.why = `No enemy fleet is known to be at sea ${seaWhere(sea.name)}.${reported ? ` ${unseen}` : ''}`;
   if (plan.why) return plan;
 
   // The odds as the fight works them out, on what is known: A to D, the dice swinging them by a fifth either way.
@@ -175,7 +198,7 @@ export function planSeaBattle(g: Game, id: number, zone: number, viewer: string 
     // Equal strengths go to whoever offered battle, as in the fight.
     if (offers ? r >= 1 : r > 1) wins++;
     const s = shares(offers || r !== 1 ? r : 0.999);
-    const a = lossAt(mine, s.ours), d = lossAt(met, s.theirs);
+    const a = lossAt(g, mine, s.ours), d = lossAt(g, met, s.theirs);
     for (const c of CLASSES) { lo[c] += a[c] / STEPS; lt[c] += d[c] / STEPS; }
   }
   plan.win = wins / STEPS;
@@ -183,22 +206,25 @@ export function planSeaBattle(g: Game, id: number, zone: number, viewer: string 
   plan.likely = { ours: each(lo, Math.round), theirs: each(lt, Math.round) };
   const worst = shares(ends[0]), best = shares(ends[1]);
   plan.range = {
-    ours: [lossAt(mine, best.ours, Math.floor), lossAt(mine, worst.ours, Math.ceil)],
-    theirs: [lossAt(met, worst.theirs, Math.floor), lossAt(met, best.theirs, Math.ceil)],
+    ours: [lossAt(g, mine, best.ours, Math.floor), lossAt(g, mine, worst.ours, Math.ceil)],
+    theirs: [lossAt(g, met, worst.theirs, Math.floor), lossAt(g, met, best.theirs, Math.ceil)],
   };
 
   const n = (fs: Fleet[]): number => fs.reduce((s, x) => s + shipCount(x.ships), 0);
-  plan.lines.push({ label: 'Forces', value: `${n(mine)} ships against ${n(met)}`, effect: `Fleet strength ${Math.round(ours.ships)} against ${Math.round(theirs.ships)}` });
+  // (1.5.3, playtest #26) "1 ship against 30", not "1 ships", as on the attack card.
+  const sent = n(mine);
+  plan.lines.push({ label: 'Forces', value: `${sent} ${sent === 1 ? 'ship' : 'ships'} against ${n(met)}`, effect: `Fleet strength ${Math.round(ours.ships)} against ${Math.round(theirs.ships)}` });
   if (airA > 0.5 || airD > 0.5) plan.lines.push({ label: 'Air', value: airA > airD ? 'You have the stronger air cover from the coast' : airD > airA ? 'The enemy has the stronger air cover from the coast' : 'Even', effect: `Worth ${Math.round(airA)} against ${Math.round(airD)}` });
-  plan.lines.push({ label: 'Odds', value: `${oneDp(mid)} to 1`, effect: `Between ${oneDp(ends[0])} and ${oneDp(ends[1])} to 1 as the day goes` });
+  // (1.5.3, playtest #33) Said once where both ends read the same, as on the attack card: "More than 10 to 1 all day".
+  plan.lines.push({ label: 'Odds', value: `${oddsWord(mid)} to 1`, effect: oddsSwing(ends[0], ends[1]) });
   if (reported) plan.lines.push({ label: 'Not identified', value: unseen.replace(' there', ' in this sea'), effect: 'Not in these figures' });
   plan.lines.push({ label: 'Search', value: search });
   const worn = mine.filter((x) => x.ready < 0.8);
   if (worn.length) plan.lines.push({ label: 'Readiness', value: `${worn.map((x) => x.name).join(', ')} not fully fit for sea`, effect: 'A fleet in need of refit fights below its strength' });
 
   plan.notes.push(offers
-    ? `Your admiral will offer battle: he wants ${B.seek} to 1 and has ${oneDp(mid)}.`
-    : `At these odds your admiral will not offer battle: he wants ${B.seek} to 1 and has ${oneDp(mid)}. An enemy who is patrolling and thinks himself strong enough will come to you.`);
+    ? `Your admiral will offer battle: he wants ${B.seek} to 1 and has ${oddsWord(mid)}.`
+    : `At these odds your admiral will not offer battle: he wants ${B.seek} to 1 and has ${oddsWord(mid)}. An enemy who is patrolling and thinks himself strong enough will come to you.`);
   if (plan.declines) plan.notes.push(plan.declines.who === 'theirs'
     ? `Outweighed ${B.evadeAt} to 1 or more, the enemy declines battle about ${pct(B.evade)} of the time and makes for port, which leaves you the sea.`
     : `Outweighed ${B.evadeAt} to 1 or more, your fleet declines battle about ${pct(B.evade)} of the time and makes for port.`);

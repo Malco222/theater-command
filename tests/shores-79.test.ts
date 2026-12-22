@@ -16,6 +16,7 @@ import { landingWatch } from '../src/campaign/ai';
 import { addCorps, atWar, capture, createGame, declareWar, removeCorps } from '../src/campaign/game';
 import { HISTORY, setStop, stopDef } from '../src/campaign/history';
 import { loadGame, saveGame } from '../src/campaign/save';
+import { FAR_STAGE } from '../src/campaign/stage';
 import { builtUp, frontAshore, joinsOn, massing, oceanRuns, opensOn, seaFoe, startOpen } from '../src/campaign/staff';
 import { runTurnAI } from '../src/campaign/turn';
 import { type Corps, type Game, type Region } from '../src/campaign/types';
@@ -38,10 +39,15 @@ const war: Record<number, string> = {};
 const landings: { turn: number; nat: string; to: string; owner: string; island: boolean; overseas: boolean; wave: boolean; entered: boolean }[] = [];
 const canada: { turn: number; across: number; inBritain: number; where: string[] }[] = [];
 {
-  // Seed 8 (seed 7 until Version 84, whose rules of what an attack brings and faces moved every war): nobody stands on
-  // Germany's ground in January 1943. (America's own landing was Marseille in June 1944 until ruling 227; since then it
-  // is Sardinia in July 1943.)
-  const g = wide(8);
+  // Seed 7: nobody stands on Germany's ground in January 1943. (A French corps is in the Saar in August 1940, and then
+  // nobody until the Red Army takes Memel in October 1943. America's own landing is Sardinia, an island, in April 1943,
+  // and Britain's is Rhodes that month. Britain lands at Marseille in November 1943 and America in Brittany in February
+  // 1944, both with France's date set aside: the Red Army stands on German ground by then.)
+  // (The seed's history. It was seed 7 until Version 84, whose rules of what an attack brings and faces moved every war,
+  // and seed 8 from then until release 2 opened a war with its heavy guns built, 25 November 2026, which moved them
+  // again: on seed 8 the Red Army is in Masuria in December 1942 and holds Memel in January 1943. Of seeds 1 to 11
+  // and 14, nine tell this file's whole story with the guns on, 7 among them; 1, 4 and 8 do not, each by that one line.)
+  const g = wide(7);
   landingWatch.tell = (e) => { landings.push({ turn: g.turn, nat: e.nat, to: e.to.name, owner: e.to.owner, island: e.to.nb.length === 0, overseas: e.to.overseas, wave: e.wave, entered: germanyEntered(g) }); };
   while (g.turn < OCT_44) {
     runTurnAI(g);
@@ -187,6 +193,11 @@ describe('Canada\'s corps are the island\'s guard', () => {
     for (const k of Object.keys(g.flags)) if (k.startsWith('st:lodged:')) delete g.flags[k];
     // Britain's own harbours are its base at any time.
     for (const name of ['Northumbria', 'Hampshire', 'Kent']) expect(joinsOn(g, 'CAN', R(g, name)), name).toBe(true);
+    // A colony overseas is open to her at any time on the older chart. With the whole world on it the island's guard
+    // holds against that too (ruling 231, 3, and its rider b462): Tripoli is no harbour of hers, whoever holds it.
+    expect(joinsOn(g, 'CAN', R(g, 'Tripoli'))).toBe(!FAR_STAGE);
+    expect(joinsOn(g, 'CAN', R(g, 'Tripoli'), 'UK')).toBe(!FAR_STAGE);
+    expect(joinsOn(g, 'USA', R(g, 'Tripoli'))).toBe(true);
     // December 1942: a harbour in France in British hands with the Germans next door is Britain's front, and America's, and not yet Canada's.
     const brest = hold(g, 'Brittany', 'UK');
     expect(brest.nb.some((j) => atWar(g, 'CAN', g.regions[j].ctrl))).toBe(true);
@@ -209,9 +220,11 @@ describe('Canada\'s corps are the island\'s guard', () => {
     expect(joinsOn(g, 'CAN', brest)).toBe(true);
     removeCorps(g, c);
     expect(joinsOn(g, 'CAN', brest)).toBe(false);
-    // Ground that was never on its list stays off it, and a colony overseas is open as before.
+    // Ground that was never on its list stays off it, and a colony overseas is open as before (with the whole world on
+    // the chart it stays shut to her for good, in 1943 as before it: her army never went to Africa as a formation).
     expect(joinsOn(g, 'CAN', R(g, 'Bergen'), 'UK')).toBe(false);
-    expect(joinsOn(g, 'CAN', R(g, 'Tripoli'))).toBe(true);
+    expect(joinsOn(g, 'CAN', R(g, 'Tripoli'))).toBe(!FAR_STAGE);
+    expect(joinsOn(g, 'CAN', R(g, 'Tripoli'), 'UK')).toBe(!FAR_STAGE);
   });
 
   it('at the two loosest stops Canada keeps no date, and goes only into a British or American landing that is ashore to stay (Version 83)', () => {

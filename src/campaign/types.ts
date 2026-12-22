@@ -1,7 +1,11 @@
 import type { Rng } from '../core/rng';
+import type { ColumnRun } from './columns';
+import type { Dump } from './logistics';
+import type { DumpFire } from './dumpfires';
 import type { TicketLine, VictoryLevel } from '../core/ticket';
 
-export type Kind = 'inf' | 'mot' | 'arm' | 'cav' | 'mtn' | 'fort' | 'art' | 'eng';
+/** The arms of a corps. 'mg' and 'mor' are the support teams (release 2, src/campaign/teams.ts): off unless switched on. */
+export type Kind = 'inf' | 'mot' | 'arm' | 'cav' | 'mtn' | 'fort' | 'art' | 'eng' | 'mg' | 'mor';
 export type Terrain = 'plains' | 'forest' | 'hills' | 'mountain' | 'marsh' | 'urban' | 'desert';
 export type Align = 'allies' | 'allies_cobelligerent' | 'leaning_allies' | 'independent' | 'leaning_axis' | 'axis_cobelligerent' | 'axis';
 
@@ -17,7 +21,8 @@ export interface Region {
   fac: number;
   cap: boolean;
   port: boolean;
-  fort: { lv: number; vs: string[] } | null;
+  /** Works: their level, the nations whose ground they face, and who dug them (ruling 232 rider b624; unset in an old save: the owner). */
+  fort: { lv: number; vs: string[]; by?: string; held?: string } | null;
   vichy: boolean;
   sov: boolean;
   oil: boolean;
@@ -74,6 +79,10 @@ export interface Nation {
   corpsNo: number;
   /** Public opinion, from -100 (wants the Allies) to +100 (wants the Axis), and the leaning it drifts back to. */
   opinion: number;
+  /** A smaller nation's plans of battleships or carriers, taken or stolen from a great power (plans.ts), in the order gained. */
+  plans?: PlanHeld[];
+  /** Fighter marks got from other nations' plans (the fighter's plans, intel.ts; the fighter types switch): each mark, whose it was, and when. */
+  stolenMarks?: { mark: string; from: string; turn: number }[];
   home: number;
   /** Political capital: what a government can spend on diplomacy. */
   pc: number;
@@ -95,6 +104,70 @@ export interface Nation {
   res?: Stores;
   /** The player's government (the grand campaign): his war cabinet, his decrees, the cabinet's trust and its directive. */
   gov?: GovState;
+  /** The nation's footing (ruling 172, the grand campaign with the lever switched on): see footing.ts. */
+  foot?: Footing;
+  /** The atomic project (Brian, 25 November 2026, release 2): its plants, its bombs, and the strikes it has taken. See atom.ts. */
+  atom?: AtomState;
+}
+
+/** The pace the atomic plants draw at: a share of the nation's earnings every month (data/campaign/atom.json). */
+export type AtomPace = 'steady' | 'full' | 'crash';
+
+/** A nation's atomic project (atom.ts), and the strikes it has taken. Absent for a country that has never touched it. */
+export interface AtomState {
+  /** The province the plants stand in, or will stand in once started. */
+  site?: number;
+  /** The work done on the plants, towards the bill; absent until they are started. */
+  plants?: number;
+  /** The pace they draw at; 'full' when absent. */
+  pace?: AtomPace;
+  /** Stopped by order: the plants draw nothing and their work stands. */
+  paused?: 1;
+  /** What the project drew from the earnings in that month: [month, amount] (economy.ts upkeep). */
+  paid?: [number, number];
+  /** The month the plants were finished. */
+  done?: number;
+  /** The month the first bomb was ready. */
+  ready?: number;
+  /** Bombs in hand. */
+  bombs?: number;
+  /** The making of the next bomb, in months of work. */
+  next?: number;
+  /** Ordered to make no more bombs. */
+  stopMaking?: 1;
+  /** A strike armed: [month, city]: the next bombing raid on that city in that month carries the bomb. */
+  armed?: [number, number];
+  /** Bombs that reached their city. */
+  used?: number;
+  /** The month of the last strike flown. */
+  struck?: number;
+  /** The strikes this country has taken: [month, by whom, city]. */
+  hits?: [number, string, number][];
+  /** Countries whose project papers this one took with their plants' ground. */
+  papers?: string[];
+  /** The month the newest bomb was ready (the bridge's chip shows from then until the page is opened). */
+  fresh?: number;
+  /** The month the player last opened THE ATOMIC PROJECT with a bomb in hand (display only: no rule reads it). */
+  seen?: number;
+}
+
+/**
+ * The nation's footing, where it differs from the one that comes of itself (ruling 172; footing.ts). Absent for a
+ * country that has never touched the lever: it earns exactly what it always did.
+ */
+export interface Footing {
+  /** The footing ordered above the one that comes of itself: Rearmament at peace, All-out war at war. */
+  step?: 'rearm' | 'allout';
+  /** How far the climb has come: the share of industry on war work, all of it on one shift = 1. */
+  share?: number;
+  /** The month the climb was ordered. */
+  since?: number;
+  /** No footing may be raised again before this month (a step down, by choice or for want of political capital). */
+  wait?: number;
+  /** The share of the will to fight all-out war has worn away: its own count, above what shortage takes. */
+  worn?: number;
+  /** The month the worn share first reached the amber mark in this war, so that the month card says it once. */
+  amber?: number;
 }
 
 /** A job the war cabinet, or an ally, has set the player (the grand campaign): optional, with a deadline and a reward. */
@@ -218,6 +291,71 @@ export interface TradeDeal {
   state: 'open' | 'raided' | 'cut';
 }
 
+/**
+ * A neutral's bargain as it stands (bargains.ts; release 2, with its switch on): who buys the good this term and at
+ * what price, how the goods go, and the round of bids open for it, if one is.
+ */
+export interface BargainHeld {
+  /** The country buying it this term, or null while nobody does. */
+  buyer: string | null;
+  /** What the buyer pays the seller a month, in production points, for the goods that arrive. */
+  price: number;
+  /** The month the term began and the last month it runs. */
+  since: number;
+  until: number;
+  /** How the goods go this month (trade.ts tradeRoute), the seas crossed, the share sunk, and the share that arrives. */
+  way: 'land' | 'sea' | 'none';
+  seas: number[];
+  lost: number;
+  share: number;
+  /** Months running the way has been shut. */
+  shut?: number;
+  /** A round of bids: the month it opened, each bidder's offer a month, and the month the seller in the player's seat was reminded. */
+  round?: { opened: number; bids: Record<string, number>; reminded?: number };
+  /**
+   * (Release 2, split the sale; Brian 8 December 2026) The term's other buyer when the seller sold half to each side:
+   * its bid, and how its half goes. 'buyer' then has the other half. Absent for a term sold whole.
+   */
+  half?: { buyer: string; price: number; way: 'land' | 'sea' | 'none'; seas: number[]; lost: number; share: number; shut?: number };
+}
+
+/** Every bargain's state, and each great power's patience with a seller that feeds its enemy. */
+export interface BargainBook {
+  rows: Record<string, BargainHeld>;
+  /** By 'power:seller': what is left of the power's patience, 0 to 100. Absent at 100. */
+  patience: Record<string, number>;
+  /** Every other country's exports, a month, by seller: fixed as the campaign opens from what it has to trade. */
+  generic: Record<string, number>;
+  /** By 'bargain:country': the last month the country had the goods, for a good its production comes to depend on. */
+  got: Record<string, number>;
+}
+
+/** A volunteer legion abroad (legions.ts; release 2, with its switch on), by its home. */
+export interface LegionAbroad {
+  /** Its corps in the patron's army; -1 in the month it is on its way. */
+  corps: number;
+  patron: string;
+  /** The enemy it was sent to fight. */
+  against: string;
+  name: string;
+  /** The record's row it is (legions.json), if it is one. */
+  row?: string;
+  /** Its size in divisions' worth of men. */
+  est: number;
+  /** The month it reaches the line, and the last month of its tour. */
+  since: number;
+  until: number;
+  /** Its home has called it back: it leaves at the next month's start. */
+  recall?: boolean;
+}
+
+/** The volunteer legions (legions.ts; release 2): who has one abroad, and the record's rows already played out. */
+export interface LegionBook {
+  abroad: Record<string, LegionAbroad>;
+  /** By the record's row: the month it ended. */
+  done: Record<string, number>;
+}
+
 /** A power's stocks of oil and supplies, and the share of last month's need of each that was met (1 unless the depots ran dry). */
 export interface Stores {
   oil: number; sup: number; oilMet: number; supMet: number;
@@ -229,7 +367,7 @@ export interface TechState {
   /** Technologies researched, in the order they were finished. */
   done: string[];
   /** One entry for each research team at work: the technology, the months still to go and the months it was begun with. */
-  work: { id: string; left: number; of: number }[];
+  work: { id: string; left: number; of: number; spy?: boolean }[];
 }
 
 /** The branches of research. */
@@ -250,9 +388,10 @@ export interface Build {
   id: number;
   /** A corps, a level of fortification, from the arsenal (aircraft, ships, or a work built in a province), or a level of a town's building ('civic', its line in 'item'). */
   what: 'corps' | 'fort' | 'air' | 'ship' | 'work' | 'civic';
+  /** A corps' kind. (Airfields as targets: a 'field' work carries 'strip' here where the level is a field strip, not concrete; read it as a string, isStripBuild.) */
   kind?: Kind;
   divs?: number;
-  /** For the arsenal: which aircraft ('ftr', 'bmr'), ship class ('dd', 'tp' and so on) or work ('factory', 'yard', 'aa', 'field'), and how many. */
+  /** For the arsenal: which aircraft ('ftr', 'bmr'), ship class ('dd', 'tp' and so on) or work ('factory', 'yard', 'aa', 'field', 'lights' with city defences), and how many. */
   item?: string;
   count?: number;
   name: string;
@@ -265,10 +404,30 @@ export interface Build {
   revive?: number;
   /** One of the nation's special formations (the grand campaign): the id of its unit in traits.json. */
   elite?: string;
+  /** Works or ships ordered in a conquered town that had settled (release 2, buildings.ts settledFor): delivered while the town is held, whatever the switch says by then. */
+  conq?: boolean;
   /** An airborne corps, unlocked by the technology tree (the grand campaign). */
   airborne?: boolean;
   /** A corps raised again round its cadre (the grand campaign): the id of the corps that was folded away. */
   cadre?: number;
+  /** (Release 2, railtowns.ts) The months a town building has slipped because its town's railway was cut: at most rail.cut.slip. */
+  slip?: number;
+  /** A wing bought abroad (arsenal.json smallAir.abroad): the great power that sells it. */
+  from?: string;
+  /** (Release 2, surplus arms; surplus.ts) Bought from this great power's old stocks: paid back if it is at war before they arrive. */
+  surplus?: string;
+  /** Its fighters' type, the seller's in production in the order month (the switch 'Fighter types'; the design director, 23 Nov 07:00Z). */
+  mark?: string;
+  /** (Release 2, unitcards.ts, behind its switch) Raised round veterans: the corps that gave them, the experience they bring, the men they count for, and what the giver lost [strength, experience]. */
+  vet?: number;
+  vetXp?: number;
+  vetMen?: number;
+  vetLost?: [number, number];
+  /** (Release 2, unitcards.ts, behind its switch) Months cut off its forming by rush orders, and what they cost (part of 'cost'). */
+  rush?: number;
+  rushPaid?: number;
+  /** (Release 2, unitcards.ts 'Hand-me-down guns', behind its switch) Raised on old guns from the depot: the month they were left there. */
+  handDown?: number;
 }
 
 /** One line of a unit's diary: the month, what happened, where (a region, or a sea for a fleet), and a number that goes with it. */
@@ -286,9 +445,20 @@ export interface Storied {
   nick?: string;
 }
 
+/**
+ * (Release 2, the marked army; marked.ts) An enemy corps that took one of the player's towns: where, and in which month.
+ * It wears a red tag on the table until he beats it.
+ */
+export interface CorpsMark {
+  place: number;
+  turn: number;
+}
+
 export interface Corps extends Storied {
   id: number;
   nat: string;
+  /** (Release 2, the marked army; marked.ts) It took one of the player's towns, and is marked until he beats it. */
+  mark?: CorpsMark;
   name: string;
   kind: Kind;
   divs: number;
@@ -305,6 +475,21 @@ export interface Corps extends Storied {
   /** Id of the general in command, if the corps has one. */
   general: number | null;
   hold: boolean;
+  /** The far side's ship move: the port a computer staff's corps is bound for by sea, a month a leg, where it lies further off than a month's sailing (navy.ts `sailOn`). */
+  sail?: number;
+  /** A garrison row marked to stay (ruling 221, H): a general offensive's release does not take its hold away. */
+  stay?: boolean;
+  /**
+   * On garrison in ground its country has taken (rider C of 20:45Z, 20 November 2026, to ruling 234; staff.ts,
+   * garrisonMonth). 1: a corps its staff named, held and marked to stay for as long as it is named. 0: a corps that
+   * stood there held already, or a client's, and counts as it stands. Such a corps is not free: a staff's sums of
+   * strength leave it out. None with the far side off.
+   */
+  garr?: 0 | 1;
+  /** The fullest this corps ever gets, where that is under a division's full strength (a setup row's 'est'): its drafts stop there. */
+  full?: number;
+  /** A record garrison marked to stay inside its town (ruling 232, rider b606): a computer's staff does not send it back to the field for want of an enemy near. */
+  fortress?: boolean;
   dyle: string | null;
   supplied: boolean;
   fought: boolean;
@@ -327,8 +512,52 @@ export interface Corps extends Storied {
   digging?: number;
   /** It was attacked since its own last month ended (the grand campaign): it does no digging this month. */
   pressed?: boolean;
+  /**
+   * (Release 2, pressed.ts, behind its switch) Captured tanks it has pressed into service: whose make, how many still
+   * run (a fraction while they wear out), and the month it last took any. Never set with the switch off.
+   */
+  kit?: { from: string; n: number; turn: number };
+  /**
+   * (Release 2, heldline.ts, behind its switch) The 'held the line' medal: it held its ground against long odds, where,
+   * when, and the chance it had of holding (0 to 1). Its morale settles higher for the rest of the war (morale.ts levelOf).
+   */
+  held?: { at: number; turn: number; chance: number };
+  /**
+   * (Release 2, wornout.ts, behind its switch) Worn out in the line: the share of its fighting power its months in the
+   * line have taken (0.02 to 0.1), and the months in the line in a row it has served. Never set with the switch off.
+   */
+  spent?: number;
+  runIn?: number;
+  /** (Release 2, fieldhospitals.ts, behind its switch) Its wounded who can still come back, in divisions' worth of men. */
+  wd?: number;
   /** It took over fieldworks left on this ground this month (the grand campaign): it keeps them at the month's end though it marched. */
   relief?: boolean;
+  /**
+   * The country that raised it, where it now answers to another: a fallen country's corps on far ground that passed
+   * into keeping (pacific.ts keptForces). By the book it still fights at the figure of the army that raised it
+   * (history.ts raisedQuality; rider b626 to ruling 234). No corps carries it with the far side off.
+   */
+  raised?: string;
+  /** The book has stationed it (stations.ts; ruling 234's rider b568): the months of works the record gives it where it stands, and it digs no more. No corps carries it with the far side off. */
+  bookWorks?: number;
+  /**
+   * Its row's own works, from the record (ruling 234's note of 22:05Z of 20 November 2026, item 5): [province, months].
+   * While it stands in that province its works stand at no more than those months (0 none, 1 begun), in place of the
+   * general rule that every corps left alone digs in whole. No corps carries it with the far side off.
+   */
+  ownWorks?: [number, number];
+  /**
+   * Its row's own will, from the record (the same note): where its morale settles when nothing is happening to it, in
+   * place of morale.json's level. No corps carries it with the far side off.
+   */
+  will?: number;
+  /** The book counts it a coast work (stations.ts; rider b579): fortress troops whose figure is in the record's own for the place. It adds nothing to a field fight that outflanks the place's works. No corps carries it with the far side off. */
+  bookCoast?: true;
+  /**
+   * Set only while a dated fight of the book is fought at the record's figures (stations.ts, rider b580): the share
+   * of this corps that is in the fight, and its strength as it went in. The rest of it is not on the field.
+   */
+  bookPart?: [share: number, str: number];
   /**
    * The weight of the attacks it has stood against since its own month began (the grand campaign): 1 for each
    * blow at full weight, less for a light one. Men who have fought all month fight the next blow tired.
@@ -340,8 +569,46 @@ export interface Corps extends Storied {
   home?: number;
   /** The player's standing order to take no drafts, so that the veterans are not thinned out with green men. No computer nation sets it. */
   lean?: boolean;
+  /** (Release 2, unitcards.ts, behind its switch) The month it last gave men to a new corps' cadre: it gives again only some months later. */
+  cadreAt?: number;
+  /** (Release 2, unitcards.ts, behind its switch) Replacements paid for and on their way: men in divisions' worth, the money, the month sent. */
+  refill?: { men: number; paid: number; turn: number };
+  /**
+   * (Release 2, unitcards.ts 'Retrain a corps', behind its switch) Being retrained at home as another arm: the arm, the
+   * month it is done, what was paid, the month it was ordered. It takes no orders meanwhile. Never set with the switch off.
+   */
+  retrain?: { to: Kind; eta: number; paid: number; from: number };
+  /**
+   * (Release 2, unitcards.ts 'Battle traits', behind its switch) The one battle specialty a veteran corps has taken, and
+   * the month it took it. Never set with the switch off.
+   */
+  trait?: { k: string; turn: number };
+  /**
+   * (Release 2, unitcards.ts 'Old habits', behind its switch) Newly retrained: the arm it was, and the month it finished.
+   * Until its first battle it fights the old way, unless a general who knows its new arm leads it. Never set with the switch off.
+   */
+  habit?: { was: Kind; turn: number };
+  /**
+   * (Release 2, unitcards.ts 'Battle groups', behind its switch) A division of another arm lent to it by one of the
+   * player's corps: the lender, that division's arm, its strength as a share of this corps' own (so it shares this
+   * corps' losses and drafts), its experience, the month it came, its name. Never set with the switch off.
+   */
+  lent?: { from: number; kind: Kind; rel: number; xp: number; turn: number; name: string };
+  /** (Release 2, unitcards.ts 'Battle groups') The corps it has lent one of its divisions to. Never set with the switch off. */
+  lending?: number;
   /** Sent home on a bond tour or to the training schools: out of the line until this month. */
   leave?: number;
+  /**
+   * At the battle schools this month (release 2): the player's order, for one month, to a corps standing on its own
+   * country's soil. It takes no orders while it is there, and comes back a grade better if it is left in peace. No computer nation sets it.
+   */
+  school?: boolean;
+  /** Weeks in the line since it was last rested or formed (release 2, looks only): see stories.json "wear". */
+  line?: number;
+  /** How worn its uniforms and kit look, 0.1 (fresh) to 1 (six weeks or more in the line); absent: fresh. Looks only. */
+  wear?: number;
+  /** Its share of men who joined it this month, in new kit (release 2, looks only): absent, none. 'wear' counts them in. */
+  fresh?: number;
   /** The work an engineer corps has in hand: what, where, and the month it is finished. Lost if the corps leaves the place. */
   job?: { what: string; reg: number; eta: number; ap?: number };
   /** The rivalry it is part of: an id on the list of rivalries. */
@@ -356,8 +623,52 @@ export interface Corps extends Storied {
   mw?: [string, number, number][];
   /** The number its first division carries (the grand campaign): its divisions are numbered on from there. */
   dn?: number;
+  /** Its divisions' numbers in order, where they do not run on from 'dn' (the grand campaign: real ones of 1939 beside stand-ins, armies.ts). */
+  nos?: number[];
   /** In garrison inside its province's town since this month (the grand campaign): it is on the region's `garr` list, not among its `units`. */
   town?: number;
+  /** A volunteer legion (legions.ts; release 2): the country at peace whose men these are. It fights in its patron's army under its own name and flag. */
+  vol?: string;
+  /** Its divisions' own names in order, [name, short], where they are not the ones its corps' name gives (breakup.ts; release 2). */
+  names?: [string, string][];
+  /** The corps it was split off from (breakup.ts; release 2): it can rejoin that one, or another part split off it. */
+  part?: number;
+  /** The numbers the divisions of the corps it belongs to carried, in order, before it was broken up (breakup.ts): no rejoining makes one bigger, and the parts go back in this order. */
+  whole?: number[];
+  /**
+   * (Release 2, the grand campaign: a division is laid once, drawn.ts.) The divisions a dated row brought into this
+   * corps from living corps, instead of laying them a second time: each one's name, its number, and the corps it came
+   * out of ('from': this corps' own id where the row took the whole corps, and the divisions are its own). 'conv'
+   * marks one formed out of another division (the 14th Panzer, out of the 4th Infantry): it never goes back. Read when
+   * the row's time with its campaign is up ('until'), or the war it was raised for is over: each goes back to its
+   * corps, or stands on where it is. 'rec' (the stood war rows, counting.json): drawn by share, it stands for this
+   * many of the divisions the record counts in the corps it came out of.
+   */
+  drew?: { name: [string, string]; no: number; from: number; conv?: true; rec?: number }[];
+  /** (The same.) Its own name and standing orders from before a dated row took the whole corps under the row's name: it has them back when the row's time is up. */
+  rowed?: { name: string; hold: boolean; stay?: boolean };
+  /**
+   * (The stood war rows, counting.json.) How many of the divisions the record counts in this corps dated rows have
+   * drawn out of it by share: the next share is taken of what is left. None where nothing was drawn.
+   */
+  out?: number;
+  /**
+   * (The stood war rows, counting.json.) How many divisions the record counts in this corps, from its first draw by
+   * share: with `out`, the share of its establishment the drafts still make good (drawn.ts ownShare).
+   */
+  outOf?: number;
+  /**
+   * (The stood war rows, counting.json.) How many of this corps' cards earlier rows counted as staying with it: the
+   * player's own, or a corps that stands where the row is for. A row after them counts the cards before those, so no
+   * card stands for two rows, and where none is left it raises new what the corps no longer holds. None where none was counted.
+   */
+  kept?: number;
+  /**
+   * A rearguard (release 2, rearguard.ts): the month it was ordered to hold where it stands, the weeks of marching it
+   * gave up for it (given back if it is stood down in the same month), and the province it holds (driven out of it, it
+   * is a rearguard no longer). Gone at the start of its side's next month.
+   */
+  rear?: [number, number, number];
 }
 
 /** What an army does on the day the enemy comes: fight where it stands, fight from trenches it has dug, or give ground. */
@@ -427,6 +738,12 @@ export interface ReportUnit {
   fate: '' | 'retreated' | 'surrendered' | 'destroyed' | 'advanced' | 'evacuated' | 'yielded' | 'sheltered';
   /** Not a corps: the town's own guard of depot troops, police and militia (the grand campaign). */
   guard?: boolean;
+  /** Ruling 232: the province a beaten field army fell back to, and a field army cut off that laid down its arms. */
+  to?: number;
+  cut?: boolean;
+  /** Units decide (#7 4(b)): men taken by a faster pursuit as the corps fell back; and the roads out a faster enemy cut first. */
+  chased?: number;
+  roadsCut?: number[];
 }
 
 export interface BattleReport {
@@ -451,6 +768,11 @@ export interface BattleReport {
   prisoners: number;
   /** No battle was fought: the defenders were under orders to give ground and fell back before the attack. */
   yielded?: boolean;
+  /**
+   * Fought on the field, that side's general ordered ALL FALL BACK (release 1.5; Brian, 23 November 14:47Z): its army
+   * withdrew behind the ground it started from to fight another day. The result is that side's defeat, as booked.
+   */
+  fellBack?: 'att' | 'def';
   /** The share of the defence that was dug in and in supply, where any was (the grand campaign): luck ran against the attack by that much. */
   prepared?: number;
   /** An attack thrown back from dug-in troops (the grand campaign): the months it took off their works, and the months of works they have left. */
@@ -458,12 +780,26 @@ export interface BattleReport {
   works?: number;
   /** The fight was for the town itself: an assault on its garrison (the grand campaign). */
   town?: boolean;
+  /** Units decide (#7 4(b)): a beaten army attacking the enemy on its road out, before a cut road takes it whole. */
+  breakout?: boolean;
   /** The field was won but the town holds out: the province is under siege, not taken (the grand campaign). */
   siege?: boolean;
+  /**
+   * Fought by hand on the field in a capital's or a city's streets (src/battle/land/field.ts streetsOf): the field drew the
+   * battle in its outer streets, so the after card says so, and that its old town holds out under a siege (the third
+   * playtester's hand check of 4086e97).
+   */
+  streets?: 'capital' | 'city';
   /** The field was won and the town, held only by its guard, opened its gates without a fight (the grand campaign). */
   gates?: boolean;
+  /** The town's guard fought beside the field army (ruling 232, the grand campaign): won, the town fell with the field. */
+  guarded?: boolean;
   /** A relief: the attackers came to raise a siege of their own side's town. */
   relief?: boolean;
+  /** Damaged cities (the grand campaign with its switch): what the fighting did to the province's town, in percent points added, and where it now stands. */
+  city?: { region: number; added: number; now: number };
+  /** Close air support (the grand campaign, air.json 'close'): the air strikes each side's groups on ground support flew over the battle. */
+  air?: { att: number; def: number };
   /** The garrison of a besieged town came out against the army round it. */
   sally?: boolean;
   /**
@@ -471,6 +807,8 @@ export interface BattleReport {
    * the defender does. "Your infantry paid most of it, to their machine guns. The tanks' shock counted for a third."
    */
   paid?: { att: string; def: string; sign?: 'tank' | 'anti-tank' | 'machine-gun' | 'mortar' | 'sniper' | 'gun' | 'scouted' };
+  /** Weeks of their month each attacking corps lost to a rearguard holding the field (release 2, rearguard.ts; may be a part of a week). */
+  rearguard?: number;
 }
 
 // ---- The war at sea ---------------------------------------------------------------------
@@ -482,6 +820,11 @@ export type Ships = Record<ShipClass, number>;
  * be bound to a shipping lane as its escort, or sent to a sea to hunt submarines.
  */
 export type Stance = 'patrol' | 'raid' | 'port' | 'escort' | 'hunt';
+/**
+ * What a fleet is doing, its orders and one state no order gives: 'passage', on its way to a new base beyond a month's
+ * steaming (release 2, the far chart: the design director's ruling of 04:33Z, 25 November 2026; navy.ts, rebase).
+ */
+export type FleetStance = Stance | 'passage';
 
 export interface SeaZone {
   id: number;
@@ -523,19 +866,54 @@ export interface Fleet extends Storied {
   ships: Ships;
   /** Ships lost since the war began. */
   lost: Ships;
+  /** Units decide (the convoy war by cause), written only under that switch: the boats it had when it first lost any this month and those lost since, for the hunt's monthly cap. Saved, so a month reloaded part-way plays on as the live one. */
+  capBook?: { turn: number; had: number; lost: number };
+  /**
+   * Units decide's quality store (DD 24 Nov 15:53Z, #2 form Part 2), written only under that switch: its crews' level,
+   * in navy.json's quality units, blended by ship count as ships join and leave. Unset, the fleet reads its navy's
+   * crew (QualityStore sea.crew).
+   */
+  crew?: number;
+  /** Its crews' experience, 0 to 1. Not laid yet: nothing writes or reads it. */
+  sxp?: number;
+  /** Boats working up after joining: how many, and the months each batch still has to go. They do not yet count on station. */
+  workup?: [boats: number, months: number][];
   /** Region of the home port, or -1 when the base is off the map. */
   base: number;
   /** What the base is called: Scapa Flow, Wilhelmshaven. */
   port: string;
   /** The sea the base opens on. */
   home: number;
+  /** The book has moved its base forward for a dated cover (stations.ts; riders b575, b577): the base, port, home sea and station it goes back to. No fleet carries it with the far side off. */
+  bookBase?: [base: number, port: string, home: number, station: number];
   /** The sea the fleet is in. A fleet in harbour is counted in its home sea but takes no part there. */
   zone: number;
-  stance: Stance;
+  stance: FleetStance;
+  /**
+   * A fleet in passage to a new base (release 2, the far chart; navy.ts, rebase): the base, port and home sea it left
+   * (`from`, `fromPort`, `fromHome`, where it is turned back to), the seas of its way in order (`way`), the month it set
+   * out on that way (`set`) and the month it comes in (`due`), and whether it is on its way back (`back`). `start`: the
+   * month it first set out, where a strait shut on the way has put it on another way since. Its base, port and home
+   * are the new harbour's from the month it sets out. Only while its stance is 'passage'. `adrift`: the month it began
+   * to wait at sea with no harbour it can reach (the design director's ruling of 15:48Z, 25 November 2026, 3): it is
+   * not scuttled, and waits there, doing nothing and open to attack, until one opens (navy.ts goAdrift).
+   */
+  passage?: { from: number; fromPort: string; fromHome: number; way: number[]; set: number; due: number; back?: true; start?: number; adrift?: number };
+  /**
+   * Its air strikes at anchor this month and last (release 2, the far chart; the design director's ruling of 04:33Z, 25
+   * November 2026, 2; navy.ts anchorLoss): for each, the month (`t`), the harbour (`at`), the ships sunk (`n`) and
+   * their share of its surface ships (`lost`), the strikers' weight in the air (`w`), and where they flew from as its
+   * side saw them (`from`: the sea of their carriers, or -1 and the airfield, and how far their bombers reach in km;
+   * with the strikers' nation and their carrier fleet, release 2's ruling of 15:48Z, for where they could be next month).
+   */
+  anchor?: { t: number; at: number; n: number; lost: number; w: number; from: { sea: number; field: number; km: number; nat?: string; fleet?: number }[] }[];
   /** Where a computer-run fleet goes when it has nothing better to do, and what it does there. */
   station: number;
   duty: Stance;
-  /** A fleet tied to its station is never sent anywhere else by the computer. */
+  /**
+   * A fleet tied to its station is never sent anywhere else by the computer. The tie lapses the month its home port
+   * falls, or once its station is out of reach from the port it is in (navy.ts tieLapses; ruling 233 rider b598).
+   */
   tied: boolean;
   /** 0..1: how fit for sea the ships are. Battle and long patrols wear it down; time in harbour restores it. */
   ready: number;
@@ -544,6 +922,16 @@ export interface Fleet extends Storied {
   fought: number;
   /** The shipping lane the fleet is escorting, while its stance is 'escort' (the grand campaign). */
   lane?: string;
+  /** Month the player last sent this fleet straight at an enemy fleet: once a month (release 2, fleetattack.ts; written only under that switch). */
+  attacked?: number;
+  /**
+   * Month this fleet last sought battle: on the seeking side of a fleet action, by order or in a month-end meeting, or
+   * sent at the enemy by an order that missed (release 2, the switch 'seekOnce'; written only under it). It seeks no
+   * more that month; it can still be found and fought.
+   */
+  sought?: number;
+  /** A submarine group of the far side's beats: how many seas off its base its boats raid (navy.ts boatsReach). No fleet carries it with the far side off. */
+  reach?: number;
   /** Month the fleet last shelled a coast: its guns speak once a month (the grand campaign). */
   shelled?: number;
   /** The month each nation last had this fleet in contact: it fought it, was shelled by it, or was struck by its aircraft (the grand campaign). */
@@ -556,6 +944,53 @@ export interface Fleet extends Storied {
    * share of their decks until the wing comes back aboard.
    */
   bare?: { ftr: number; bmr: number };
+  /** The far side (ruling 234(d)), from its row: [sea, chance, whose], where it may spend a month of peace at sea, and how likely, at a stop that keeps no book; 'whose', the country its peace is read against, where the row names one (navy.ts, navalUpkeep). */
+  cruise?: [string, number, string?];
+  /** The month it is at sea though its country is at peace, by the record or on such a cruise. */
+  cruised?: number;
+  /**
+   * Battle stars (b477), ship by ship: for each class, an entry for each of its ships, those longest in the fleet
+   * first, each the fleet actions it came through on the winning side (places in g.stories.seaActions). Ships at the
+   * back with none are left off, and a fleet with none has no record. Kept in step with the counts by stars.ts.
+   */
+  stars?: Partial<Record<ShipClass, number[][]>>;
+  /**
+   * The player gave this fleet an order himself (1.5.1; Brian, 24 November 2026 18:32Z: "when i move my navy they go
+   * right back to where they were before the next turn"). While his admirals run the navy for him (depth.ts) they leave
+   * it where he sent it, until he hands it back to them or hands them the navy afresh. Never set on a computer's fleet.
+   */
+  ordered?: true;
+  /**
+   * A base the staff's book moved it to while it was his (the far side's dated rows, navy.ts `bookWaits`; the audit's
+   * re-check of 25 November 2026): he keeps the fleet by hand, or runs the navy himself, so it waits. Handed back to
+   * the admirals it goes there with their next month; his fleet page offers the move meanwhile. Never on a computer's.
+   */
+  planBase?: { base: string; port: string; home: string; words: string; turn: number };
+  /**
+   * The share of its navy's wing each of its carriers brings, where its row says less than a whole one (ruling 189(b):
+   * a light carrier that sailed alone, Ryujo with the 3rd Fleet and Shoho with the 4th, a third of a wing). Carriers
+   * joined from another fleet bring theirs, and the fleet's share is the mean a deck (carriers.ts `moveWings`).
+   */
+  deck?: number;
+  /**
+   * A task force's standing job (release 2, taskforce.ts): the sea and what it does there, or the lane it escorts. It
+   * comes in to refit when worn and goes back to the job when fit, every month, until he changes or ends it.
+   */
+  task?: { zone: number; stance: Stance; lane?: string };
+  /** The month the player's admirals last ordered it and their reason, in a sentence (release 2, fleetwhy.ts). */
+  why?: [number, string];
+  /** The enemy fleet it shadows (release 2, shadow.ts): it follows that fleet each month and keeps it in contact. Written only under that switch. */
+  shadow?: number;
+  /** The month its shadow went on station (release 2, shadow.ts, the shadow relay): its fuel lasts SHADOW.relay.months from then. Written only under that switch. */
+  shadowAt?: number;
+  /** The month it last laid a field of mines (release 2, mines.ts): once a month. Written only under that switch. */
+  mined?: number;
+  /**
+   * Its voyage log (release 2, voyage.ts), oldest first: for each month, what it was doing at the month's end (`s`), the
+   * sea (`z`) or harbour (`p`), and the fleet actions it fought (`f`, a sentence each). A record only, apart from its
+   * diary (`log`, stories.ts). Written only under that switch.
+   */
+  voyage?: { t: number; s: FleetStance; z: number; p: string; f?: string[] }[];
 }
 
 /** A coast shelled from the sea: the troops on it, or the works of its city (the grand campaign). */
@@ -587,6 +1022,32 @@ export interface ShoreReport {
   lines: TicketLine[];
   /** What the shelling did, in a sentence. */
   result: string;
+  /** Damaged cities (the grand campaign with its switch): what the shells did to the town, in percent points added, and where it now stands. */
+  city?: { region: number; added: number; now: number };
+}
+
+/** A battleship or a carrier that went down: her name (null once the record of names runs out), her crew and the men lost with her (hulls.ts). */
+export interface LostHull {
+  name: string | null;
+  cls: 'bb' | 'cv';
+  crew: number;
+  lost: number;
+  /** Two light carriers counted as one (both names, both crews). */
+  pair?: boolean;
+  /** Her type where it is not her class's (the game counts Hood, Renown and Repulse as battleships). */
+  type?: 'battlecruiser';
+}
+
+/** A battleship or a carrier that went down: her name (null once the record of names runs out), her crew and the men lost with her (hulls.ts). */
+export interface LostHull {
+  name: string | null;
+  cls: 'bb' | 'cv';
+  crew: number;
+  lost: number;
+  /** Two light carriers counted as one (both names, both crews). */
+  pair?: boolean;
+  /** Her type where it is not her class's (the game counts Hood, Renown and Repulse as battleships). */
+  type?: 'battlecruiser';
 }
 
 export interface SeaSide {
@@ -595,6 +1056,10 @@ export interface SeaSide {
   admiral: string | null;
   ships: Ships;
   sunk: Ships;
+  /** The battleships and carriers it lost, by name (a record only: hulls.ts). */
+  hulls?: LostHull[];
+  /** A strike from the air (ruling 240): the ships damage control kept afloat, where it kept any (a record, for the after card). */
+  kept?: Ships;
 }
 
 export interface SeaReport {
@@ -612,6 +1077,8 @@ export interface SeaReport {
   odds: number;
   level: VictoryLevel;
   won: boolean;
+  /** The harbour, where the attacker went in after a fleet at anchor there (release 2, fleetattack.ts). Left out at sea. */
+  port?: string;
 }
 
 /** One month on a convoy route. */
@@ -629,6 +1096,38 @@ export interface ConvoyMonth {
   loss?: number;
   subsLost: number;
   escortsLost: number;
+  /** Release 2, with the convoy battle on (ruling 241), record only: the month's swing on the share sunk, and whether a night the player fought set it ('field'), or set it with a count held inside the dice's run ('clamped': a bare close result, b331). */
+  swing?: number;
+  fought?: 'field' | 'clamped';
+  /** Release 2, with Units decide (the convoy war by cause), record only: of subsLost, the boats the convoy's escorts sank in their attacks on it. */
+  byEscorts?: number;
+  /** Release 2, with Units decide and the sea patrol live (seapatrol.ts), record only: of subsLost, the boats the receiving nation's aircraft on patrol sank in the route's seas. */
+  byAircraft?: number;
+  /** Release 2, with Units decide and the route's convoy count laid (the one-pass ruling), record only: the boats on station on the route, the convoys that sailed (both ways), those sighted and attacked, the incidents with the escort at OEG T2's rate (the boats that fired), the boats a convoy attacked (the pack), and, where the tons are counted from the convoys' side, the ships a convoy attacked lost, on average. With the escorts' losses form laid, 'met' is the incidents with the escort a convoy attacked by cause (navy.ts escortWork), which the escort's kills read. */
+  count?: { boats: number; sailed: number; sighted: number; attacked: number; incidents: number; pack: number; sunk?: number; torps?: number; watched?: number; met?: number };
+}
+
+/** A boat or ship group in the submarine scene's record: its fleet, its nation and its boats or destroyers as the month began. */
+/** A fleet as the submarine scene stages it: 'n' its boats (or a hunter's destroyers); 'heavy', for a convoy's raider only, its battleships, carriers and cruisers. */
+export interface SubLookFleet { fleet: number; nat: string; n: number; heavy?: number }
+
+/**
+ * One nation's month at sea as the submarine scene stages it (release 2, ruling 241 D1; record only, read by no rule).
+ * Written in the nation's own month (navy.ts navalUpkeep) while the viewing setting is on; this month and last are kept.
+ */
+export interface SubLook {
+  turn: number;
+  /** The nation whose month it was: the hunter, the torpedoed fleets' owner and the convoys' receiver. */
+  nat: string;
+  /** Each sea its hunters went after enemy boats in: its hunting fleets (destroyers), the weight of its own aircraft over the sea, the enemy boats there, and the boats sunk and destroyers lost. */
+  hunts: { zone: number; hunters: SubLookFleet[]; air: number; quarry: SubLookFleet[]; sunk: number; cost: number }[];
+  /** Each heavy ship of this nation's torpedoed and sunk: its fleet, sea and class; the enemy boats' fleets in the sea that could have fired (as torpedoRisk counts them) and their nations, in the same order; and one of them picked for the look on its own key ('look:torpedo:<fleet>'), so no keyed roll moves, with its nation. */
+  /** sunk: false where damage control kept her afloat (ruling 240, C3): the same hit, told the same. */
+  torpedoes: { fleet: number; zone: number; cls: ShipClass; sunk: boolean; could: number[]; by: number | null; couldNat: string[]; byNat: string | null }[];
+  /** Each convoy route feeding this nation, sea by sea: the raiders (boats) and escorts (destroyers) there, the air guard's strength over it, and the month's tons sunk in it (the month's tons shared by the raiders' strength in each sea). */
+  /** With Units decide only (the convoy war by cause): the kit of the navy with most destroyers answering attacks in the sea (HF/DF has no rule yet, so always false; groups is its escort-group training), the air cover's kind, and the boats its escorts sank there. */
+  /** Also with Units decide only, kits: each allied navy with destroyers answering attacks in the sea, keyed by its nation, with its own kit; where none answers, the convoy's own nation alone. The scene keys its escorts' looks by it, so each navy's escorts are drawn with their own kit. It is look only: no rule reads it. */
+  convoys: { route: string; tons: number; seas: { zone: number; raiders: SubLookFleet[]; escorts: SubLookFleet[]; air: number; tons: number; kit?: { asdic: boolean; radar: boolean; hedgehog: boolean; hfdf: boolean; groups: boolean }; kits?: Record<string, { asdic: boolean; radar: boolean; hedgehog: boolean; hfdf: boolean; groups: boolean }>; cover?: 'none' | 'shore' | 'carrier' | 'long-range' | 'patrol'; lost?: number }[] }[];
 }
 
 export interface Headline {
@@ -648,12 +1147,24 @@ export interface Headline {
   /** A warning to the player, with its short title ('Coast watch'): an interface sets it out as a card of its own. */
   warn?: string;
   /**
+   * (Release 2; Brian, 24 November 2026 18:30Z: "let me know when a unit has been delivered".) News that a unit the
+   * player raised or bought has been handed over and is ready for orders: a corps (its id in `unit`), aircraft, or
+   * ships. Display only: no rule reads it.
+   */
+  ready?: 'corps' | 'air' | 'ship';
+  /**
    * A title of its own over a line of news that is no warning ('Britain stands by Canada', 'Britain stays out of
    * Canada's war': ruling 211(b)). An interface heads the news with it.
    */
   head?: string;
   /** For a warning: the country the news is about, where that is not the player's own (display only: a band flies its flag). */
   about?: string;
+  /**
+   * Its line on the month card, where the first sentence of the news is too long for a row there (display only: 'War
+   * has reached Japan's home ground.', the UI director's sheet 25). All reports and the newsreel keep the whole text.
+   * Among a country's news of the month it stands next after a fall.
+   */
+  card?: string;
   /**
    * Two tags on news of fighting (Version 80; display only, no rule reads them). `arm` is the arm that did the
    * fighting: on land, at sea or from the air. `won` and `lost` are the nation that had the better of it and the one
@@ -751,6 +1262,38 @@ export interface Stories {
   mail: Moment[];
   /** How many letters of each kind have been written, so that the same one is not sent twice running. */
   told: Record<string, number>;
+  /** Bomber crews who have finished a tour, by nation: where the player sends them, and those at the schools and selling bonds. */
+  crews?: Record<string, CrewsHome>;
+  /** (Release 2, diary.ts, behind its switch) The player's war diary: one entry for each month gone, by its turn. */
+  diary?: { t: number; text: string }[];
+  /** The holders of each nation's highest award for valour (valour.ts), oldest first. */
+  heroes?: Hero[];
+  /**
+   * The fleet actions of the war that one side won, in the order they were fought: the month and the sea. A ship's
+   * battle stars are places in this list (stars.ts). Absent until the first is won, and in a save from before.
+   */
+  seaActions?: [turn: number, zone: number][];
+}
+
+/** A man given his nation's highest award for valour (valour.ts). */
+export interface Hero {
+  id: number;
+  turn: number;
+  nat: string;
+  kind: UnitKind;
+  /** His unit's id, and its name on the day. */
+  unit: number;
+  name: string;
+  /** Who he is: 'A sergeant', 'A bomber pilot'. */
+  who: string;
+  /** Where it was won: a region, or a sea for a fleet. -1 if nowhere in particular. */
+  at: number;
+  /** The honour his unit earned that day (Award.id). */
+  award: number;
+  /** What the player did with him and when: a war bond tour, with the months of it left, or training recruits. */
+  sent?: Cash;
+  sentOn?: number;
+  left?: number;
 }
 
 /** Something that happened to one of the player's units: how much it matters, what it was, to whom and where. */
@@ -796,6 +1339,11 @@ export interface PlanPhase {
   staging?: Record<string, number>;
   /** Staging places that are a coast watch (the grand campaign): one with no corps within three marches is sent one by rail. */
   watch?: string[];
+  /**
+   * The capitals of allies this staff guards while their leaving is in play, and the corps each is to have (ruling 233,
+   * riders b612 and b627). A guard is named once and kept: it goes by rail as far as the trains run and marches on.
+   */
+  ward?: Record<string, number>;
   minOdds?: number;
   force?: number;
   /** Places the plan means to starve out rather than storm: never assaulted while the phase lasts. */
@@ -824,8 +1372,19 @@ export interface PlanPhase {
   strict?: boolean;
   /** The phase only applies while these two nations are at war with each other. */
   ifAtWar?: [string, string];
+  /** A war for a strip of frontier: only corps within this many marches of the front close up to it (the Winter War, ruling 228). */
+  near?: number;
   /** Corps sent across the sea, each to the first place on its list it can reach: an enemy coast is assaulted, a friendly port reinforced. */
   landings?: { corps: string; with?: string[]; to: string[]; minOdds?: number }[];
+  /** Harbours the nation holds without owning them from which the main plan's named landings may also sail (the far side: Japan's quays on Hainan and in Indochina, ruling 200 and the planner's paper 18). */
+  quays?: string[];
+  /**
+   * Strikes the plan orders of a carrier fleet in the month the blow falls: the fleet by name and the enemy harbour its
+   * wing goes for (the far side: the carrier striking force on Pearl Harbor, ruling 200(c)). `home`, where the row
+   * has it, is the base the fleet makes for once the strike is flown, in the same month (a base, the harbour's name,
+   * its sea's key and the news line, as a row of navy.json 'moves').
+   */
+  strikes?: { fleet: string; harbour: string; home?: { base: string; port: string; home: string; words: string } }[];
   /**
    * An expedition on someone else's ground that leaves rather than be lost with it: once the enemy holds any of the
    * places in 'when', its corps make for a port and are taken off, to one of the theatre's havens or else home.
@@ -873,12 +1432,91 @@ export interface PlanPhase {
 /** What an air fleet is doing. 'ground' is a raid on troops, flown only in the grand campaign's air war. */
 /** 'fleet' is a strike on one fleet at sea (its target is that fleet's id) and 'harbour' a raid on the ships lying in a port: the grand campaign's carriers and air-sea war. 'town' is a raid on the defences of a town an army means to take (the grand campaign's sieges). */
 /** 'line' is a raid on the fieldworks of an enemy line (the grand campaign): the bombers take months off the works of the troops dug in there. */
-export type AirMission = 'support' | 'superiority' | 'bomb' | 'night' | 'strike' | 'rest' | 'ground' | 'fleet' | 'harbour' | 'town' | 'line';
+/** 'airfield' is a raid on one enemy airfield (airfields as targets, behind its switch): its runway, hangars and the aircraft parked there. */
+/** 'seapatrol' is a standing patrol of one sea against submarines (release 2, Units decide, once it is live; seapatrol.ts): its target is the sea. */
+export type AirMission = 'support' | 'superiority' | 'bomb' | 'night' | 'strike' | 'rest' | 'ground' | 'fleet' | 'harbour' | 'town' | 'line' | 'airfield' | 'seapatrol';
 
 export interface AirLeader {
   name: string;
   level: number;
   xp: number;
+}
+
+/**
+ * One bomber of a group, kept by name (bombers.ts): the number of its name on the nose-art list (0: none yet, a new
+ * replacement), which of that name in this group it is (1, or 2 for 'II'), the missions the aircraft has flown (the
+ * bombs painted on its nose), the fighters its gunners have shot down, the experience its present crew arrived with
+ * from the schools, and the missions that crew has flown (its tour runs on these: a bomber outlives its first crew).
+ */
+export type BomberRow = [art: number, ord: number, missions: number, kills: number, head: number, crew: number, by?: Record<string, number>];
+
+/**
+ * One bomber of a group as an air battle is handed it (bombers.ts seatsOf; battle/air AirPlace.bombers): what the 3D
+ * game paints on it, and what the battle hands back about it. Shown, never counted.
+ */
+export interface BomberSeat {
+  /** What it is called ('Prize Pumpkin', 'G for George', '5J+DM') and its marking as painted ('KM-G', 'K-312'): both '' for a new aircraft not yet named. */
+  name: string;
+  mark: string;
+  /** Its number on the nose-art list, for a nation that paints nose art (America alone); 0 for a bare nose, and for every other nation. */
+  art: number;
+  /** The missions it has flown (a bomb painted for each), the aircraft its gunners have shot down (a symbol for each), and whose they were. */
+  missions: number;
+  kills: number;
+  by?: Record<string, number>;
+  /** Its present crew's missions, and what their experience is called. */
+  crew: number;
+  grade: string;
+  /** How likely a loss of the group is to be this one, beside the others: a green crew's the likeliest (stories.json bombers.risk). */
+  risk: number;
+  /** The campaign's own row for it, handed back as it is with what the battle saw of it. */
+  row: BomberRow;
+}
+
+/** A group's bombers for an air battle: how its nation marks them (bomber-marks.ts), and the seats, old hands first. */
+export interface BomberSeats {
+  style: string;
+  /** The missions from which a bomber's loss is told by name, and what its nation calls one ('mission', 'operation'). */
+  told: number;
+  flown: string;
+  seats: BomberSeat[];
+}
+
+/** What an air battle saw a bomber's gunners shoot down: the bomber's row as the battle was handed it, and how many of each nation's. */
+export interface BomberShot { row: BomberRow; by: Record<string, number> }
+
+/** A bomber group's aircraft one by one, and what became of those that have gone (bombers.ts). */
+export interface BomberRoster {
+  /** The bombers on strength, in the order they joined: as many as the group has bombers. */
+  on: BomberRow[];
+  /** The group's bomber losses already struck off here: AirFleet.lost.bmr when it was last made up. */
+  seen: number;
+  /** How many of this group have carried each name, by its number. */
+  used: Record<number, number>;
+  /** Crews that finished their tour and went home, and bombers with a name that were lost. */
+  home: number;
+  gone: number;
+  /** The last of them, oldest first: the month, how it went, and the bomber as it was. */
+  roll: { t: number; how: 'home' | 'lost'; b: BomberRow }[];
+  /** Draws made so far, so that no two of this group's are the same. */
+  n: number;
+  /** The month crews last finished a tour here, and what that has added to the group's readiness in it. */
+  lift?: [turn: number, by: number];
+}
+
+/** Where a nation's bomber crews go when they finish a tour: the training schools, a war bond tour, or one and then the other. */
+export type CrewOrder = 'school' | 'bonds' | 'split';
+
+/** A nation's bomber crews who have finished a tour (bombers.ts): the player's standing order, and what those at home are doing. */
+export interface CrewsHome {
+  order: CrewOrder;
+  /** Crews at the schools as instructors: new bombers arrive with more experience for them. */
+  school: number;
+  /** Bond tours under way: the months each has left. Each pays the treasury every month. */
+  bonds: number[];
+  /** Crews sent home so far, and the production points their bond tours have brought in. */
+  n: number;
+  sold: number;
 }
 
 export interface AirFleet extends Storied {
@@ -893,7 +1531,7 @@ export interface AirFleet extends Storied {
   /** The strength it is kept at. */
   est: { ftr: number; bmr: number };
   mission: AirMission;
-  /** A region for superiority and bombing, a sea for a strike on shipping, -1 for none. */
+  /** A region for superiority and bombing, a sea for a strike on shipping or a sea patrol, -1 for none. */
   target: number;
   /** 0..1: how fit the fleet is to fly. */
   ready: number;
@@ -916,13 +1554,95 @@ export interface AirFleet extends Storied {
   scouted?: number;
   /** A fighter group's standing order to stick with one bomber group: that group's id. It goes on every day raid the bombers fly, as far as its fighters reach. */
   escorts?: number;
+  /**
+   * A land fighter group's standing order 'Ground support' (the grand campaign, air.json 'close'): it flies over its
+   * own side's land battles within its fighters' reach, and does not meet raids or escort.
+   */
+  close?: boolean;
+  /** The week it last flew over a battle on that order, as month x 10 + week: one battle a week. */
+  closeAt?: number;
+  /** The air campaign it flies in (ruling 236.2): the campaign's id, while the campaign stands. */
+  camp?: number;
   /** A carrier wing: the id of the fleet whose carriers it flies from. It goes where that fleet goes and has no airfield (the grand campaign). */
   ship?: number;
+  /**
+   * A carrier wing's room a deck, where it is not its navy's (carriers.ts `wingSize`): a lone light carrier's share
+   * (ruling 189(b)), or the navy's wing by date (the rider to rulings 189 and 202). Kept so that a change of room is
+   * known for what it is: nothing is given and nothing lost by it. Absent while the room is the navy's own.
+   */
+  size?: number;
   /**
    * A carrier wing ordered ashore: the id of the fleet whose decks it left. It is based on an airfield like any air
    * group, with its own aircraft, pilots and fitness, and keeps a carrier wing's reach and its crews' training.
    */
   ashore?: number;
+  /**
+   * The country that raised it, where it now answers to another: a fallen country's group on far ground that passed
+   * into keeping (ruling 199, pacific.ts keptForces). Its row in air.json is still read under the country that raised it.
+   */
+  raised?: string;
+  /**
+   * The far side (ruling 184): the months running that its field has not been fed, counted as its country's month in
+   * the air opens. A group on an unfed field counts nothing toward the air over a sea. Unset while it is fed.
+   */
+  unfed?: number;
+  /** Its bombers one by one, where its nation's bombers carry names (bombers.ts): each with its missions and its gunners' kills. */
+  bombers?: BomberRoster;
+  /**
+   * Fighters bought abroad, by type, as shares of the group (the switch 'Fighter types'; 07:00Z): a bought wing keeps the
+   * seller's type, flown by this nation's pilots, and never upgrades with the seller's research. The rest is its own.
+   */
+  bought?: Record<string, number>;
+  /**
+   * Units decide's quality store (DD 24 Nov 15:53Z, #2 form Part 2), written only under that switch: its pilots' mean
+   * hours before first combat. None while its nation's school (or deck school, for a carrier wing) is not laid.
+   */
+  hours?: number;
+  /** Its one experience counter, 0 to 1, written only under that switch. */
+  fxp?: number;
+  /**
+   * Under that switch: the pilots who joined it in month `on`, how many, and its experience before the first of them
+   * (`was`), for the card's refit note (the UI director 24 Nov 18:10Z).
+   */
+  joined?: { on: number; n: number; was: number };
+  /**
+   * On its way to another airfield by stages (release 2, the switch 'ferry'; ferry.ts), written only under that switch:
+   * where it is going, the fields still to land at in order (the last is `to`), or `sea` when it goes crated by sea, and
+   * the month and the hops it has flown in it. Out of the fight while it is set. `base` is the field it has reached.
+   */
+  way?: { to: number; stops: number[]; sea?: boolean; at?: [number, number] };
+  /**
+   * (Release 2, better air unit names; the switch 'airNames') Written only as a group is named under that switch: the
+   * short form for the map counter, where its rung has one, and true where its name itself says fighters or bombers
+   * (so the role is not shown beside it). Words only; no rule reads them.
+   */
+  short?: string;
+  roleNamed?: boolean;
+  /**
+   * (Release 2, earned names under the switch 'nicknames') A group of an arm that gives the Guards title, once it has
+   * earned it: its number in the Guards series, and the name it bore before. Words only; no rule reads them.
+   */
+  guards?: number;
+  was?: string;
+  /**
+   * (Release 2, earned names for air groups under the switch 'nicknames'; airnicks.ts, Brian's answer of 25 November
+   * 2026 03:31Z) Its missions completed: the count (a hard fight counts double), the month it last completed one (one a
+   * month), whether that month's was already counted double, and its hard fights in all. Read by no rule but the naming.
+   */
+  done?: { n: number; at: number; x: number; h: number };
+  /**
+   * (Release 2, earned names under the switch 'nicknames'; airnicks.ts, the design director 12:59Z question 5) The place
+   * of its latest hard fight in this war: a region id, or -1 for one over no region (at sea). Written whenever a mission
+   * of its is hard; the city of a Guards title, and the place of a place name, is taken from it once, when the name is
+   * given. Absent until its first hard fight, and in a save from before it: no city then. Words only; no rule reads it.
+   */
+  hardAt?: number;
+  /**
+   * (The same) Its earned colours: the scheme it wears from its nation's palette (the 3D side's, data/campaign/
+   * air-colours.json 'count' per nation), the tier of marking reached (1 spinner, 2 nose band, 3 tail) and the month
+   * it was first earned. Words and paint only: no edge.
+   */
+  colours?: { scheme: number; tier: number; since: number };
 }
 
 /** A nation's reserve of aircraft and fighter pilots, and its tally for the war. */
@@ -973,6 +1693,10 @@ export interface AirReport {
   hold: number;
   /** What the bombers did, in a sentence. */
   result: string;
+  /** A raid fought out as an air battle (src/battle/air): the bombers that bombed, for its after card. */
+  dropped?: number;
+  /** A group caught by enemy fighters on its way to another airfield (ferry.ts): the field it was flying to. Never set with that switch off. */
+  ferry?: number;
   /** The grand campaign: what the raid achieved, on the scale its losses are counted on (one aircraft is 1). */
   worth?: number;
   /** A strike on a fleet or a raid on a harbour: the fleets hit, as they were before it, and what each lost. */
@@ -981,6 +1705,115 @@ export interface AirReport {
   fleet?: number;
   /** True when a harbour was caught unready in the month war was declared. */
   surprise?: boolean;
+  /** Damaged cities (the grand campaign with its switch): what the bombs did to the town, in percent points added, and where it now stands. */
+  city?: { region: number; added: number; now: number };
+  /** Airfields as targets (behind its switch): what the bombs did to the field: whether its runway is shut, the levels burned now, the aircraft destroyed on the ground. */
+  field?: { region: number; shut: boolean; levels: number; ground: number };
+  /**
+   * A raid on troops with the strafers' rule on (release 2, strafers.ts): the names of the raid's fighter groups that
+   * went down on the troops, as the report names them, in the raid's order; empty where none did. Written only with
+   * the switch on; a report without it (the switch off, or an older save) says nothing of strafing.
+   */
+  strafed?: string[];
+  /**
+   * City defences (the design director's ruling of 25 Nov 2026 02:23Z), a night raid flown with the switch on: the
+   * searchlights at the target, their level, whether cloud blinded them, and the share (0 to 1) of the guns' levels
+   * that fired by searchlight. Absent otherwise.
+   */
+  lights?: { level: number; cloud: boolean; lit: number };
+}
+
+/** Ruling 236.2: how a battle for the sky over one province stands, for the side fighting for it. */
+export type SkyState = 'contested' | 'held' | 'lost';
+
+/**
+ * The battle for the sky over one province (ruling 236.2): the side fighting for it, where it stands, and the months
+ * running it has gone that side's way (above 0) or the defender's (below 0). It carries over from month to month.
+ */
+export interface SkyFight {
+  by: string;
+  state: SkyState;
+  streak: number;
+  /** The month of the last fight, and the month the fight began. */
+  turn: number;
+  since: number;
+  /** The month it was won, while held. */
+  won?: number;
+  /** This month's best result so far (2 the defender's fields knocked out, 1 a month won, 0 even, -1 lost), and where the fight stood before it. */
+  best: number;
+  was: { state: SkyState; streak: number };
+}
+
+/**
+ * What the bombs have kept down in one province, of one kind ('works' its output, 'oil' its oilfield or fuel plants),
+ * ruling 236.2: damage carries over and comes back at the historian's rate for the target (air-campaign-236).
+ * 'v' is the share held down at the end of month 'at'; 'land' what raids have landed for later months; 'carry' what
+ * is still down this month from earlier raids, after the month's repair.
+ */
+export interface BombStock {
+  region: number;
+  kind: 'works' | 'oil';
+  by: string;
+  victim: string;
+  v: number;
+  rate: number;
+  at: number;
+  land: Record<number, number>;
+  carry: number;
+  /** This month: what came back, and what the raids did. */
+  mended: number;
+  done: number;
+  /** The last raid that landed here: its month, its side and what it did. */
+  last?: { turn: number; by: string; cut: number };
+}
+
+export type CampaignKind = 'sky' | 'bomb' | 'support';
+
+/** One month of an air campaign: where it went, what it sent and lost, and what it did (ruling 236.2). */
+export interface CampaignMonth {
+  turn: number;
+  target: number;
+  sent: number;
+  lost: number;
+  downed: number;
+  done: number;
+  sky?: SkyState;
+}
+
+/**
+ * An air campaign (ruling 236.2): a standing order to an air force, flown every month until it is called off. It
+ * holds its targets, its groups and escorts, day or night, and what it has done month by month.
+ */
+export interface AirCampaign {
+  id: number;
+  nat: string;
+  kind: CampaignKind;
+  name: string;
+  targets: number[];
+  /** The next target in turn, for a bombing campaign. */
+  next: number;
+  groups: number[];
+  escorts: number[];
+  night: boolean;
+  /** What a bombing campaign aims at: the works, the oil, or the railways. */
+  aim: 'works' | 'oil' | 'rail';
+  since: number;
+  /** The month it ended, and why. */
+  off?: number;
+  why?: string;
+  /** The row of the campaign table it was opened from, at the stops that follow the book. */
+  book?: number;
+  log: CampaignMonth[];
+}
+
+/** The air war's memory (ruling 236.2): the campaigns, the battles for the sky, and the damage the bombs left. */
+export interface AirWarMemory {
+  campaigns: AirCampaign[];
+  next: number;
+  sky: Record<number, SkyFight>;
+  stock: Record<string, BombStock>;
+  /** The last month each nation's ground was bombed by night (b569(2): its staff reaches for Fighter control). */
+  night?: Record<string, number>;
 }
 
 /**
@@ -989,6 +1822,77 @@ export interface AirReport {
  * at sea it stands nowhere: it is off the map and out of every count but its country's field army.
  */
 export interface Voyage { nat: string; corps: Corps; from: number; to: number; due: number }
+
+// ---- Units decide's quality store (release 2; DD 24 Nov 15:53Z, #2 form Part 2) ---------------------------------
+// The nation holds what its schools and staffs know; the unit holds what its own men have lived through. Every arm has
+// the same three parts: a school level per nation, a doctrine per nation, and the unit's own figure (the corps' xp, an
+// air group's hours and fxp, a fleet's crew). Each cause has one price, in one place. Seeded by units.ts openQuality,
+// from data/campaign/units.json and the tables it names; absent while the switch is off.
+
+/**
+ * A doctrine slot. Readers read `id` only: a change ordered by the player, chosen by a staff or taught by a research row
+ * goes in `next`, and takes over in month `ready`, so the old way holds while the new one trains in.
+ */
+export interface Way<T extends string> { id: T; next?: T; ready?: number; by: 'start' | 'chosen' | 'research' }
+
+/** A land staff's way (data/battle/lean.json): 'mass' attacks by orders; night and last-stand are fought as bold until they are built. */
+export type LandWay = 'mass' | 'methodical' | 'bold' | 'night' | 'last-stand';
+
+/** What a nation's army knows. Training rows, command c and the drafts' level are worked out from it and the tree, never stored. */
+export interface Land {
+  /** The army's training at the start (officers, NCOs, drill): a seed only. The level read is the higher of it and the ladder's rung for the training rows held. */
+  train: number;
+  /** Command earned in war, 0 to 1. Command c = the radios row's share if held, plus this, at most 1. */
+  earned: number;
+  /** The drafts' schools: new men and new corps join at the level they give. */
+  school: number;
+  /** The staff's way, attacking and defending. */
+  way: { att: Way<LandWay>; def: Way<LandWay> };
+}
+
+/** What a nation's air arm knows. Nothing reads these slots yet: they wait on the air thread's build. */
+export interface Air {
+  /** Hours before first combat a new pilot leaves school with; null where not laid. */
+  school: number | null;
+  /** The same for carrier pilots, kept apart; null where not laid. */
+  deck: number | null;
+  /** The level read wherever hours are not priced: today's air quality (air.json). */
+  held: number;
+  /** The reserve's mean hours (null while school is) and mean experience. */
+  pool: number | null;
+  poolXp: number;
+  /** Land bombers' training against ships (carriers.json naval.land). */
+  strike: number;
+  /** Fighter doctrine; null where no row is read. */
+  fighter: Way<'turn' | 'dive-zoom'> | null;
+  /** Escort doctrine; null where not laid. */
+  escort: Way<'tied' | 'free'> | null;
+}
+
+/** What a nation's navy knows. Nothing reads these slots yet: they wait on the naval thread's build. */
+export interface Sea {
+  /** A new crew's level from the navy's schools, in navy.json's quality units. */
+  crew: number;
+  /** Night drill and lookouts' training: null, not laid. */
+  night: number | null;
+  lookout: number | null;
+  /** The fleet staff's way. */
+  way: Way<'methodical' | 'bold' | 'mass'>;
+  /** Convoy doctrine: boats hunt alone, are homed from ashore, or are led at sea; and whether they go for warships first. */
+  pack: Way<'alone' | 'homed' | 'led'>;
+  target: Way<'merchants' | 'warships'>;
+}
+
+export interface Arms { land: Land; air: Air; sea: Sea }
+
+export interface QualityStore {
+  /** The month the campaign opened: 1, or a later start's first month (g.flags.openFrom). */
+  from: number;
+  /** Every nation in g.nations, seeded by one rule. */
+  nat: Record<string, Arms>;
+  /** News fired once when a cause passes a mark: '<nat>:<field>:<mark>' to the month it fired. */
+  news: Record<string, number>;
+}
 
 export interface Game {
   seed: number;
@@ -1033,6 +1937,25 @@ export interface Game {
   trade: TradeDeal[];
   /** Last month's result on each convoy route, by route id. */
   convoys: Record<string, ConvoyMonth>;
+  /**
+   * Release 2, with Units decide and the sea patrol live (seapatrol.ts): the boats each nation's aircraft on patrol sank
+   * in its month, by the boats' nation ('sunk'), by sea ('seas'), and by sea and the boats' nation ('at'), which the
+   * boats' own side reads as its boats lost to aircraft there (seasight.ts); and its part of the watch its patrols kept
+   * against the boats on station in each sea that month, by sea and the boats' nation ('met': the parts of a boat's time
+   * watched by its aircraft with anti-submarine kit and without), which the boats' own side reads as the aircraft its
+   * boats met there.
+   */
+  patrolSunk?: Record<string, { turn: number; sunk: Record<string, number>; seas: Record<number, number>; at?: Record<number, Record<string, number>>; met?: Record<number, Record<string, { kit: number; none: number }>> }>;
+  /** Release 2 (columns.ts), the grand campaign with supply columns on: each nation's lorry columns of its last month, by nation. Absent otherwise. */
+  columns?: Record<string, ColumnRun[]>;
+  /** Release 2 (logistics.ts), forward dumps on: the dumps stocked or being stocked beyond the railheads. Absent otherwise. */
+  dumps?: Dump[];
+  /** (Release 2, dumpfires.ts, behind its switch) Forward dumps set burning by enemy aircraft this month or last. Absent otherwise. */
+  dumpFires?: DumpFire[];
+  /** Release 2 (logistics.ts), moving the lorries on: the front each player nation sends its lorries to first, by nation. Absent otherwise. */
+  lorryFirst?: Record<string, string>;
+  /** Release 2 (ruling 241 D1), record only, written only while the submarine scene's viewing setting is on: this month's and last month's hunts, torpedoings and convoy months, for the scene to stage. Absent otherwise. */
+  subLook?: SubLook[];
   airFleets: AirFleet[];
   nextAir: number;
   airReports: AirReport[];
@@ -1050,6 +1973,66 @@ export interface Game {
   passings: Passing[];
   /** Corps at sea on a long passage, off the map until the month they land (ruling 229, part 1: the Cape). Absent while there are none. */
   atSea?: Voyage[];
+  /** The air campaigns (ruling 236.2, the grand campaign with the switch on): absent while the switch is off. */
+  ac?: AirWarMemory;
+  /**
+   * (Release 2, better air unit names; air.ts groupName under the switch 'airNames') The forming-order position of each
+   * nation's series of names ('at', keyed nation:kind:rung, or nation:day:rung, or nation:base:province) and the largest
+   * number handed out in it ('top'). Absent until a group is named under the switch. Words only.
+   */
+  airNames?: { at: Record<string, number>; top: Record<string, number> };
+  /**
+   * (Release 2, earned names for air groups under the switch 'nicknames'; airnicks.ts) Each air arm's running tally by
+   * kind of mission, nation:mission: aircraft that flew it and aircraft lost on it, for its running loss rate. Absent
+   * while that switch is off. Read by no rule but the naming.
+   */
+  airRates?: Record<string, [number, number]>;
+  /** A neutral's bargains (bargains.ts; release 2): absent while the switch is off. */
+  bargains?: BargainBook;
+  /** The volunteer legions (legions.ts; release 2): absent while the switch is off. */
+  legions?: LegionBook;
+  /**
+   * Units decide's quality store (release 2; DD 24 Nov 15:53Z, #2 form Part 2): what each nation's schools and staffs
+   * know, for soldiers, pilots and crews. Absent while the switch is off; read and seeded only through units.ts
+   * qualityStore.
+   */
+  qs?: QualityStore;
+  /**
+   * Scarred ground (release 2): for each region a land battle was fought in, how many have been fought there and the
+   * month of the last, and of those how many in the mud and the month of the last of them (mud memory), so a battle
+   * there is fought over ground already torn up. Kept apart from the reports, which a
+   * save keeps only the last of. Absent until the first battle.
+   */
+  scars?: Record<number, { n: number; last: number; mudN?: number; mudLast?: number }>;
+  /**
+   * Old wrecks (release 2, looks only): for each region a land battle was fought in, the armoured vehicles its battles
+   * left burnt out or knocked out on the field, by nation (game.ts wreckBump), and the month of the last that left any.
+   * Absent until the first; nothing in any fight reads it.
+   */
+  wrecks?: Record<number, { n: Record<string, number>; last: number }>;
+  /**
+   * Mines at sea (release 2, mines.ts): each field's sea (`z`), the nation that laid it, its strength (`s`, 1 new, worn
+   * by the months and the sweepers), the month laid (`t`), and the enemies who have found it (`known`). Kept only under
+   * that switch.
+   */
+  mines?: { z: number; nat: string; s: number; t: number; known?: string[] }[];
+  /**
+   * Captured kit (release 2, looks only): by nation, the enemy tanks it lately took in a heavy win, whose they were, how
+   * many tank blocks they make, and the month; kept six months, the three latest.
+   */
+  captured?: Record<string, { from: string; n: number; turn: number }[]>;
+  /**
+   * A queue for a town (release 2, townqueue.ts; the design director's ruling seamless-r2-1125.md part B): by nation,
+   * the buildings the player has queued, oldest first, each the line of building, the province and the level it is to
+   * be raised to. Each is a press of BUILD made for him at the opening of his month. Kept only under the switch
+   * 'townQueue', and only while something is queued.
+   */
+  townQueue?: Record<string, { region: number; line: string; level: number }[]>;
+  /**
+   * (Release 2, railtowns.ts; Brian 10 December 2026) Factories on the trains: each evacuated from a threatened town,
+   * by nation, the province it left, the one it goes to and the month it arrives. Kept only while one is under way.
+   */
+  evacs?: { nat: string; from: number; to: number; due: number }[];
   links: [number, number][];
   /** The chart's west edge. 0 on the map of Europe; further west (negative) once the wider world is attached (world.ts). */
   x0: number;
@@ -1087,8 +2070,14 @@ export interface Passing {
   player?: boolean;
 }
 
-/** What an agent is doing: watching, reading a government's books, an act of sabotage, or guarding the home country. */
-export type Mission = 'watch' | 'books' | 'factory' | 'rail' | 'oil' | 'guard';
+/** What an agent is doing: watching, reading a government's books, an act of sabotage, a theft of plans, or work at home (guarding, hunting enemy agents). */
+export type Mission = 'watch' | 'books' | 'factory' | 'rail' | 'oil' | 'airfield' | 'orders' | 'bbPlans' | 'cvPlans' | 'bomberPlans' | 'fighterPlans' | 'jetPlans' | 'rocketPlans' | 'guidedPlans' | 'guard' | 'hunt';
+
+/**
+ * Plans a smaller nation holds of a weapon only the great powers make (Brian, 18 November; ruling 235 and its rider
+ * b542): a battleship, a carrier, or one of four technologies. Whose they are, how it got them, and when.
+ */
+export interface PlanHeld { what: 'bb' | 'cv' | 'heavybombers' | 'jets' | 'rockets' | 'guided'; from: string; how: 'taken' | 'stolen'; turn: number }
 
 /** A spy: a piece the player recruits, sends abroad and may lose. */
 export interface Agent {
@@ -1108,10 +2097,164 @@ export interface Agent {
   rest?: number;
   /** Quiet months of work abroad, counted toward experience. */
   months?: number;
+  /**
+   * (Double agents, Brian, 22 November, release 2.) The month the enemy turned this agent, and the service it now
+   * works for. Kept from the player: no view he is sent reads them. Only its reports give it away.
+   */
+  turned?: number;
+  turnedFor?: string;
+  /**
+   * (Release 2, the spies thread of 24 November 2026.) Set on an agent of the network the player's service opens the
+   * war with (intel.ts layNetwork), so that the options page can take the network back in the campaign's first month.
+   */
+  net?: boolean;
+  /**
+   * (Spycraft, release 2; Brian, 9 December 2026: yes to Night drop, Cover stories and Radio hunters. spycraft.ts.)
+   * drop: the month the agent was parachuted in, while the landing still counts. cover: the cover the agent works
+   * under, unset for plain. radio: 'rarely' for an agent who reports rarely, unset for often. recover: the month the
+   * agent took up a new cover abroad, quiet until the next. came: the month the agent arrived at once (a night drop, a
+   * press pass), so that it does not move on again before the next.
+   */
+  drop?: number;
+  came?: number;
+  cover?: 'diplomat' | 'journalist' | 'business';
+  radio?: 'rarely';
+  recover?: number;
+  /**
+   * (Secret operations, release 2; Brian, 9 December 2026: yes to Dummy armies, Arm the resistance, Prisoner swaps.
+   * spyops.ts.) The month the agent last called for rifles for the partisans, while the drop still exposes the agent.
+   */
+  armed?: number;
+}
+
+/**
+ * (The intelligence report, release 2: spyreport.ts.) A plant a country at war with the player fed one of his agents:
+ * more corps reported with its troops in a province than stand there.
+ */
+export interface Ghost {
+  id: number;
+  /** Whose plant it is, and the province of its troops it was reported with. */
+  nat: string;
+  reg: number;
+  /** What it claims: corps, divisions, and armour ('arm') or not ('inf'). */
+  corps: number;
+  divs: number;
+  kind: 'arm' | 'inf';
+  /** The agent it was fed to; the month; whether the agent stood there; whether it came as last month's news. */
+  by: number;
+  turn: number;
+  eyes: boolean;
+  late?: boolean;
+  /** A second agent standing there who did not see through it, and so agrees. */
+  agree?: number;
+  /** Found out (or seen through as it was fed): the month, how, and the line of news. */
+  out?: { turn: number; how: 'air' | 'agent' | 'battle' | 'seen'; text: string };
+}
+
+/** (Secret operations, release 2: dummy armies, spyops.ts.) Rubber tanks and a radio unit playing an army, on one province. */
+export interface DummyArmy {
+  id: number;
+  /** Whose it is, and the province it stands on. */
+  nat: string;
+  reg: number;
+  /** The month it was set out, and the last month it stands. */
+  built: number;
+  until: number;
+  /** The enemy divisions in the provinces beside it as it was set out, for the report of what it has drawn. */
+  faced: number;
+}
+
+/** (Secret operations, release 2: prisoner swaps, spyops.ts.) One of the player's agents held by the country that caught it. */
+export interface HeldAgent {
+  agent: Agent;
+  /** The country holding it, the province it was caught in, and the month. */
+  by: string;
+  at: number;
+  since: number;
+}
+
+/** (Secret operations, release 2: prisoner swaps.) An enemy agent the player's hunters arrested, held for a trade. */
+export interface HeldFoe {
+  id: number;
+  nat: string;
+  /** Where it was arrested, and the month. */
+  reg: number;
+  since: number;
+}
+
+/**
+ * An enemy agent the player turned (Brian, 22 November, release 2: double agents): it stays in its own service and
+ * works for him, warning of every new agent that service sends against him and opening its books, until it is blown.
+ */
+export interface DoubleAgent {
+  id: number;
+  /** A codename from intel.json 'names'. */
+  name: string;
+  /** The service it seems to work for, and the player's nation it truly works for. */
+  of: string;
+  by: string;
+  /** The month it was turned. */
+  since: number;
+}
+
+/**
+ * An agent of the other side's service on the player's home ground (ruling 151(c), spy hunters): hidden until one of
+ * his hunters uncovers it, it strikes in its month unless it is arrested first or a guard stops it.
+ */
+export interface FoeAgent {
+  id: number;
+  /** The service it works for. */
+  nat: string;
+  reg: number;
+  /**
+   * What it means to strike at; or 'watch' (Brian, 22 November, release 2: 'Busier, mostly watchers'), an agent that
+   * never strikes and maps the province's defences for its own side's attacks.
+   */
+  kind: 'factory' | 'rail' | 'airfield' | 'watch';
+  /** The month it strikes; for a watcher, the month from which its side's attacks on the province go in harder. */
+  strike: number;
+  /** The month a hunter of the player's uncovered it, if one has. */
+  found?: number;
+}
+
+/**
+ * An enemy air staff's order for next month, read by the player's agent (ruling 135, spy orders): the groups on one
+ * field, the target, by day or by night. The staff flies it in its month if it still can; a stolen order is never false.
+ */
+export interface StolenOrder {
+  /** The staff whose order it is, and the field its groups fly from. */
+  nat: string;
+  field: number;
+  groups: number[];
+  target: number;
+  mission: 'bomb' | 'night';
+  bombers: number;
+  /** The month it is to be flown. */
+  turn: number;
+  /** The agent who read it, and the player's side. */
+  agent: string;
+  by: string;
+  /** Once its month has come: flown, or why it lapsed. */
+  done?: 'flown' | 'lapsed';
 }
 
 /** A line in the secret service's file: what happened, to whom, where, and whether it was good news. */
 export interface IntelNote { turn: number; agent: string; nat: string; reg: number; what: string; text: string; good: boolean }
+
+/** How a side saw the other at sea: its convoys attacked, its escort met them, its patrols sighted them, it sank them, its search found them, or its boats were kept down or attacked from the air. */
+export type SightHow = 'attack' | 'incident' | 'sighting' | 'loss' | 'search' | 'keptDown';
+
+/**
+ * What one side last saw of the other in one sea (seasight.ts): the enemy boats it saw on station there, and the enemy
+ * aircraft on patrol its own boats met there. Each part has its own month, since a side may watch a sea for boats in a
+ * month its own boats are not there, and the other way round.
+ */
+export interface SeaSight {
+  /** The enemy boats seen on station there (an expected count, as the convoy count is), the month, and how they were seen. */
+  boats?: { t: number; n: number; how: SightHow[] };
+  /** The enemy patrol as its own boats met it there: the parts of a boat's time watched by aircraft with anti-submarine kit and without (seapatrol.ts Watch), its boats lost to aircraft there, the month, and how. */
+  air?: { t: number; kit: number; none: number; lost: number; how: SightHow[] };
+}
 
 export interface Intel {
   agents: Agent[];
@@ -1127,18 +2270,63 @@ export interface Intel {
   how?: Record<number, 'battle' | 'agent' | 'air'>;
   /** Seas the player's aircraft have searched, and the month they did. */
   sea?: Record<number, number>;
+  /** Seas each computer staff's aircraft have searched, and the month they did (ruling 52): by nation, then by sea. */
+  seaBy?: Record<string, Record<number, number>>;
+  /**
+   * Where each side last saw the other at sea (release 2, Units decide, written and read only while the sea patrol is
+   * live; seasight.ts): by nation, then by sea, the enemy boats it last saw there and the enemy aircraft its own boats
+   * last met there, each with its month. Absent until the patrol is live.
+   */
+  seaSight?: Record<string, Record<number, SeaSight>>;
+  /**
+   * Fog on raids (airfog.ts; only with its switch on): the provinces each nation's aircraft have photographed and the
+   * month they did, by nation, then by province. A flight gives sight for the month flown and the next.
+   */
+  scoutBy?: Record<string, Record<number, number>>;
+  /**
+   * Fog on raids (airfog.ts; only with its switch on): what each nation last saw of the air defence of an enemy
+   * province, by nation, then by province: [the month, the enemy fighters in reach of its sky (to the nearest ten),
+   * the groups they were in, the level of its guns, the percent of the town in ruins].
+   */
+  airSeen?: Record<string, Record<number, number[]>>;
   /**
    * Cut railways as the player last knew them (rulings 113 and 114): the month, whether he saw the cut or has it by
    * the report of his own raid, agent or troops, and the cause where it was known. One record a province.
    */
   cuts?: Record<number, { t: number; how: 'seen' | 'report'; why?: 'bombed' | 'agent' | 'saboteurs' | 'retreat' | 'hasty' | 'order' }>;
+  /** The other side's agents on the player's ground (ruling 151(c)), and the next id. */
+  foes?: FoeAgent[];
+  foeNext?: number;
+  /** Enemy air orders the player's agents have read (ruling 135). */
+  orders?: StolenOrder[];
+  /** The player's double agents in enemy services (Brian, 22 November, release 2), and the next id. */
+  doubles?: DoubleAgent[];
+  doubleNext?: number;
+  /**
+   * (Secret operations, release 2; spyops.ts, each with its own switch.) The player's dummy armies and the next id; his
+   * agents held prisoner abroad; the enemy agents he holds.
+   */
+  dummies?: DummyArmy[];
+  dummyNext?: number;
+  /**
+   * (The intelligence report, release 2; Brian, 10 December 2026: ghosts on the map and in the odds. spyreport.ts.)
+   * The plants fed to his agents: those swallowed stand as ghosts until found out; those seen through, and those found
+   * out, stay a month for the report. records: for each agent, the plants it saw through and the times it was found
+   * fooled. fooled: the month each agent was last found fooled.
+   */
+  ghosts?: Ghost[];
+  ghostNext?: number;
+  records?: Record<number, { wrong: number; saw: number }>;
+  fooled?: Record<number, number>;
+  held?: HeldAgent[];
+  cells?: HeldFoe[];
 }
 
 export const MEN_PER_DIV = 15000;
 
 export const KIND: Record<Kind, { label: string; atk: number; def: number; move: number; mobile: boolean }> = {
   inf: { label: 'Infantry', atk: 10, def: 14, move: 2, mobile: false },
-  mot: { label: 'Motorized', atk: 12, def: 12, move: 1, mobile: true },
+  mot: { label: 'Motorised', atk: 12, def: 12, move: 1, mobile: true },
   arm: { label: 'Armor', atk: 24, def: 11, move: 1, mobile: true },
   cav: { label: 'Cavalry', atk: 8, def: 8, move: 1, mobile: true },
   mtn: { label: 'Mountain', atk: 9, def: 15, move: 2, mobile: false },
@@ -1147,6 +2335,11 @@ export const KIND: Record<Kind, { label: string; atk: number; def: number; move:
   art: { label: 'Artillery', atk: 14, def: 8, move: 2, mobile: false },
   // Engineers, raised only in the grand campaign: they are there for what they build and breach, not for their rifles.
   eng: { label: 'Engineers', atk: 4, def: 9, move: 2, mobile: false },
+  // Support teams (release 2, src/campaign/teams.ts): a machine-gun brigade and a mortar brigade, a division's worth
+  // each. Their own weight is small; what they do besides (a defence stiffened against foot, works broken up) is on the
+  // attack card. Never raised while the teams are off.
+  mg: { label: 'Machine guns', atk: 3, def: 7, move: 2, mobile: false },
+  mor: { label: 'Mortars', atk: 6, def: 4, move: 2, mobile: false },
 };
 
 export const TERRAIN_DEF: Record<Terrain, number> = { plains: 1, forest: 1.2, hills: 1.25, mountain: 1.6, marsh: 1.3, urban: 1.35, desert: 1 };

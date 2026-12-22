@@ -1,0 +1,357 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+/**
+ * Small models for the army pieces, made in code: a rifleman, a tank, a field
+ * gun, a lorry, a horseman, a mountain soldier by his rock, a bunker.
+ *
+ * They are the kind of figure a board game is sold with: simple, moulded in the
+ * nation's colour, with the working parts picked out darker. Each is built from
+ * boxes, cylinders and balls straight into one mesh, so a whole piece (its
+ * counters, its figures, its pole) is drawn in one go however many figures
+ * stand on it. Sculpted models can replace them later: everything that uses a
+ * figure only asks for "the figure for this kind of corps".
+ *
+ * All sizes are in the caller's units, with the figure standing on z = 0 and
+ * facing along -X (toward whoever is looking at the piece).
+ */
+struct FMiniatureMesh
+{
+	TArray<FVector> Vertices;
+	TArray<int32> Triangles;
+	TArray<FVector> Normals;
+	TArray<FColor> Colors;
+
+	/**
+	 * (fleets) The wake of ships under way: foam lying on the water, in a mesh of its own that is drawn see-through
+	 * over the sea. A point's colour says how white the foam is (red), how whole it still is (green: 1 unbroken by
+	 * the stern, falling as it breaks into streaks) and how much of it there is (alpha: nothing at a soft edge). Its
+	 * texture coordinate runs astern and across, in ship's beams, so that the streaks are in scale with the ship.
+	 */
+	struct FWakeMesh
+	{
+		TArray<FVector> Vertices;
+		TArray<int32> Triangles;
+		TArray<FVector> Normals;
+		TArray<FVector2D> UVs;
+		TArray<FColor> Colors;
+		int32 Add(const FVector& At, const FVector2D& UV, double White, double Whole, double Much, bool bBand = false); // (a point of the pale band under the foam says so in its blue)
+		void Quad(int32 A, int32 B, int32 C, int32 D);
+	};
+	/** Two wakes for a fleet at sea: on patrol, and on passage between seas (half as long again). */
+	FWakeMesh Wake[2];
+
+	/**
+	 * (fleets; release 2, a fleet under way) Which part of the mesh each ship of a fleet is: her points and her
+	 * triangles' corners, each a run of the arrays above; her middle on the water; the way her bows point (flat, a
+	 * unit); her length and beam; and her class as Campaign/ShipRide.h counts them (0 battleship, 1 carrier,
+	 * 2 cruiser, 3 destroyer, 4 submarine). So that a piece can give each ship a small mesh of her own, to heel in
+	 * her turn and ride the swell. Filled by Fleet, empty for everything else.
+	 */
+	struct FShip
+	{
+		int32 FirstVertex = 0, VertexCount = 0, FirstIndex = 0, IndexCount = 0;
+		FVector Middle = FVector::ZeroVector;
+		FVector Ahead = FVector(0.0, 1.0, 0.0);
+		double Long = 0.0, Beam = 0.0;
+		int32 Class = 2;
+		int32 FirstFunnel = 0, FunnelCount = 0; // (release 2, funnel smoke) which of FunnelTops are hers
+	};
+	TArray<FShip> Ships;
+	/**
+	 * (Release 2, funnel smoke: Campaign/ShipSmoke.h.) Where each funnel of a ship ends, at the middle of its top: noted
+	 * by the ship builders as they build one (Campaign/CampaignShips.cpp) and carried by Stamp, for the campaign map's
+	 * piece whose ships smoke. No point of any mesh is made or moved for it, and nothing else reads it.
+	 */
+	TArray<FVector> FunnelTops;
+
+	/** A box, given its middle, its size, and how far it is turned about the upright axis (degrees). */
+	void Box(const FVector& Center, const FVector& Size, const FLinearColor& Colour, double Turn = 0.0, double Tip = 0.0);
+
+	/** An upright cylinder or cone standing on Base: radius at the foot, radius at the top, height. */
+	void Pillar(const FVector& Base, double FootRadius, double TopRadius, double Height, const FLinearColor& Colour, int32 Sides = 12);
+
+	/** A rod from one point to another. */
+	void Rod(const FVector& From, const FVector& To, double Radius, const FLinearColor& Colour, int32 Sides = 6);
+
+	/** A rod that tapers from one end to the other: an arm, a leg, a rifle's stock. */
+	void Limb(const FVector& From, const FVector& To, double FromRadius, double ToRadius, const FLinearColor& Colour, int32 Sides = 8, bool bEnds = true);
+
+	/** A ball, or an egg if Size is not the same each way. */
+	void Ball(const FVector& Center, const FVector& Size, const FLinearColor& Colour, int32 Rings = 6, int32 Sides = 10);
+
+	/** A flat shape with upright sides: an outline (in the figure's own plan, x forward, y to its right) raised from Foot to Top. */
+	void Slab(const FVector& Where, double Scale, double Turn, const TArray<FVector2D>& Outline, double Foot, double Top, const FLinearColor& Colour);
+
+	// ---- Shapes for building real vehicles from their measurements. Each is set out from Where, turned by Turn,
+	// with the vehicle's own x forward, y to its right and z up, in units of Scale (a metre of the real thing).
+
+	/** A side view pushed through the vehicle's width: an outline in (forward, up), from Right0 to Right1 across. */
+	void Profile(const FVector& Where, double Scale, double Turn, const TArray<FVector2D>& SideOutline, double Right0, double Right1, const FLinearColor& Colour);
+
+	/** A shape that changes from one plan to another as it rises: two outlines of the same number of points, in (forward, right), at two heights. */
+	void Loft(const FVector& Where, double Scale, double Turn, const TArray<FVector2D>& Foot, double FootHeight, const TArray<FVector2D>& Head, double HeadHeight, const FLinearColor& Colour);
+
+	/**
+	 * A shape built up in layers: a plan outline (forward, right) at each height, all of the same number of
+	 * points. Flat-sided for welded plate; bSmooth rounds it into one skin, for cast armour.
+	 */
+	void Stack(const FVector& Where, double Scale, double Turn, const TArray<TArray<FVector2D>>& Plans, const TArray<double>& Heights, const FLinearColor& Colour, bool bSmooth);
+
+	/** A flat disc facing the way given: the face of a wheel, the lens of a lamp. */
+	void Disc(const FVector& Center, const FVector& Facing, double Radius, const FLinearColor& Colour, int32 Sides = 12);
+
+	/**
+	 * A national marking (as WingMarking) painted on a surface that faces the way given: the side of a hull, a
+	 * turret roof. Curve wraps it round a surface that is rounded top to bottom, such as the side of a
+	 * fuselage: it is the radius of that roundness.
+	 */
+	void Marking(const FVector& Where, double Radius, const FString& Tag, const FVector& Facing, double Curve = 0.0, bool bMirror = false);
+
+	/**
+	 * Marks where a finished vehicle (built nose toward -X, in metres) is knocked about, for the pieces' material:
+	 * its nose, its track guards and its hatches take their alpha down from a half toward nothing, and there the
+	 * paint chips most. With bAll every point is taken for painted metal; otherwise only those already marked so.
+	 */
+	void MarkWear(bool bAll, double Roof = 0.0);
+	/** A number painted on a surface that faces the way given, as a marking is: plain white figures, read from outside. */
+	void Numerals(const FVector& Where, double High, int32 Number, const FVector& Facing);
+	/** A number painted with a brush, round where a figure is round: an aircraft's side number. */
+	void PaintedNumerals(const FVector& Where, double High, int32 Number, const FVector& Facing, const FLinearColor& Ink);
+	/** Copies a finished model into this mesh, at a place, to a size, turned. */
+	void Stamp(const FMiniatureMesh& Model, const FVector& Where, double Scale, double Turn);
+
+	/**
+	 * A model sculpted outside the game by a script (art fix 12: "TrialTank", made by Tools/build_tank.py with
+	 * Blender) and read from Content/Models: set down at a place, to the game's scale, in the nation's paint.
+	 * bFar gives its plainer form for the far zoom. False if there is no such model on this machine.
+	 */
+	bool Sculpted(const FString& Name, const FString& Tag, const FVector& Where, double Metre, double Turn, bool bFar = false, const TArray<FLinearColor>* Kit = nullptr);
+	/**
+	 * Which of a sculpted aircraft's paints by date (its file's "schemes") stands in the painter's month: 0 for its own
+	 * colours, else one more than the scheme's place in its file. Name as Vehicle() takes it, "Mustang" or
+	 * "Mustang:USA". A model not read yet is read first (its far form). For a cache of shapes that must not hand out
+	 * one painted for another month.
+	 */
+	static int32 SchemeOf(const FString& Name);
+	/** Set from the command line ("-TheaterTrialTank"): armoured pieces show the trial tank in place of the nation's code-built one, to be judged beside it. */
+	static bool bTrialTank;
+	/** Set from the command line ("-TheaterOldPieces"): the pieces as they were before art fix 12 (plain bases, small figures in ranks, unweathered paint), to be photographed beside the new. */
+	static bool bOldPieces;
+	/** Set from the command line ("-TheaterCodeBuilt"): the vehicles built in code are shown even where a sculpted model of the same name exists. */
+	static bool bCodeBuilt;
+	/** Set by the air battle while it builds a torpedo group's aircraft: a model whose file carries both loads (its
+	 * "loads", torpedo and bombs: the Kate, the Devastator, the Nell, the Betty) is drawn with its torpedo and without its
+	 * bombs. Otherwise such a model is drawn with its bombs, as every aircraft on the campaign map is. */
+	static bool bTorpedoLoad;
+	/** Set by the air battle while it builds its aircraft with the Battle rules card's "Wing marks lie on the skin" on (row
+	 * flyMarkFit, Battle/AirLooks.h): each of an aircraft's flat national marks is laid onto the curve of its skin
+	 * (AirLooks::Drape), and the model so painted is kept apart. Otherwise the marks are flat discs, as before. */
+	static bool bMarkFit;
+	/** Set by the air battle while it builds its aircraft with the Battle rules card's "Planes shaded in their corners" on
+	 * (row flyPlaneShade; Brian, 15 December 2026: "use blender or whatever you need to help improving the graphics to make
+	 * it look even more realistic"): each point of an aircraft is painted in its colour times its file's `shade`, 0 to 1,
+	 * the light that cannot reach into its corners and the grime of service, baked by Blender (Tools/plane_shade.py); the
+	 * model so painted is kept apart. PlaneShadeBy is how much of the file's shade is taken (1: all of it). Otherwise, and
+	 * for a file with no shade, every aircraft is painted as before, to the byte, as every aircraft on the map is. */
+	static bool bPlaneShade;
+	static float PlaneShadeBy;
+
+	/**
+	 * A real vehicle, built from its measurements: "PanzerIV", "T34", "Sherman", "Matilda". Metre is the size
+	 * of a real metre on the table, so everything set out with the same Metre is in scale with everything
+	 * else. False if there is no model of that name.
+	 */
+	bool Vehicle(const FString& Name, const FVector& Where, double Metre, double Turn = 0.0, bool bFine = true);
+
+	/** The tank a nation's armour is known by, or nothing if none is modelled yet for it. */
+	static FString MainTankOf(const FString& Tag);
+	/** The heavy tank a nation's heavy tank corps is known by in the campaign's year, or nothing: it then stands as the line tank. */
+	static FString HeavyTankOf(const FString& Tag);
+
+	/** The year the campaign has reached: an army's tanks are those its nation had by then (the Tiger from 1943). */
+	static int32 Year;
+	/** By nation, the year its own designers have reached for tanks (X), fighters (Y) and bombers (Z): research moves it. */
+	static TMap<FString, FIntVector> DesignYears;
+	/** The year that counts for a nation's models of one branch (0 tanks, 1 fighters, 2 bombers): its own designers' if it has any. */
+	static int32 YearOf(const FString& Tag, int32 Branch);
+	bool MainTank(const FVector& Where, double Metre, const FString& Tag, double Turn = 0.0, bool bFine = true);
+
+	/** The field gun a nation's artillery is known by, and what its motorised troops ride in: names for Vehicle(). */
+	static FString MainGunOf(const FString& Tag);
+	static FString MainCarrierOf(const FString& Tag);
+
+	/**
+	 * A nation's infantryman, 1.75 m tall when Metre is a real metre: his helmet, uniform, boots, kit and rifle
+	 * as his army wore them. Any nation can be asked for; one with nothing special drawn wears a plain kit in
+	 * its own colour.
+	 */
+	void Soldier(const FString& Tag, const FVector& Where, double Metre, double Turn = 0.0, bool bFine = true);
+
+	/** The same nation's cavalryman on his horse, and its pioneer with a shovel in place of a rifle. */
+	void Rider(const FString& Tag, const FVector& Where, double Metre, double Turn = 0.0, bool bFine = true);
+	void Pioneer(const FString& Tag, const FVector& Where, double Metre, double Turn = 0.0, bool bFine = true);
+	void Figure(const FString& Tag, int32 Pose, const FVector& Where, double Metre, double Turn, bool bFine);
+
+	/** Every vehicle there is a model of; and a line about one, with its real length and height. */
+	static TArray<FString> VehicleNames();
+	static FString VehicleTitle(const FString& Name);
+	static FString VehicleNation(const FString& Name);
+	static TArray<FString> AircraftNames();
+	static TArray<FString> ShipNames(const FString& Tag);
+	/** How much room a model needs in a row, in metres; and how high an aircraft is shown flying (0 for things on the ground). */
+	static double VehicleRoom(const FString& Name);
+	static double VehicleAloft(const FString& Name);
+
+	/** The fighter and the bomber a nation's air force is known by: names for Vehicle(). Nothing if none is modelled. */
+	static FString MainFighterOf(const FString& Tag);
+	static FString MainBomberOf(const FString& Tag);
+
+	/**
+	 * (tc.Speed.ModelWarm.) Queues, by file, the models the tables could ask for: first those of the nations at the year and
+	 * at the year after (as Year and DesignYears would stand), then the other nations', then the rest. They are read on a
+	 * thread of their own and put in the table one a frame by PumpWarm. Game thread only; leaves Year and DesignYears as they were.
+	 */
+	static void WarmModels(const TArray<FString>& Nations, int32 CalendarYear, const TMap<FString, FIntVector>& Designs);
+	/** One file read is put in the table, and the next begun, once a frame. Game thread only. */
+	static void PumpWarm(float DeltaSeconds);
+	/** Drops the queue and waits for the file in flight (a table's end of play). */
+	static void StopWarm();
+	/** Every model name the tables give, the aircraft apart, with any ":Nation" left on. */
+	static void AllModelNames(TArray<FString>& Aircraft, TArray<FString>& Others);
+
+	/** Dust: anything added below DustTop is tinted toward Dust, most at DustFoot. Off while DustTop is not above DustFoot. */
+	double DustFoot = 0.0, DustTop = 0.0;
+	/** What the paint lies on (art fix 12), kept in each point's alpha for the pieces' material: 255 cloth, wood, earth and skin; 128 painted metal, which chips down to the bare metal. */
+	uint8 Finish = 255;
+	/** A mark painted on a land vehicle keeps inside its own disc: side bars are for aircraft (the art director, 19 November 2026). */
+	bool bMarkInDisc = false;
+	float DustAmount = 0.0f;
+	FColor Dust = FColor(138, 122, 92);
+
+	// ---- Ships and aircraft. A ship lies on the water at Where, bows along Turn; an aeroplane flies above its stand.
+
+	void Battleship(const FVector& Where, double Length, const FLinearColor& Nation, double Turn = 0.0);
+	void Cruiser(const FVector& Where, double Length, const FLinearColor& Nation, double Turn = 0.0);
+	void Destroyer(const FVector& Where, double Length, const FLinearColor& Nation, double Turn = 0.0);
+	void Carrier(const FVector& Where, double Length, const FLinearColor& Nation, double Turn = 0.0);
+	void Submarine(const FVector& Where, double Length, const FLinearColor& Nation, double Turn = 0.0);
+	void Aeroplane(const FVector& Where, double Span, bool bBomber, const FLinearColor& Nation, const FString& Tag, double Turn = 0.0);
+
+	/**
+	 * A nation's wartime aircraft marking, lying flat with its middle at Where: the RAF's roundel, the American
+	 * star, the Soviet red star, the Japanese red disc, the German straight-armed cross, and the rest. A nation
+	 * with no marking drawn here gets a plain pale disc.
+	 */
+	void WingMarking(const FVector& Where, double Radius, const FString& Tag, double Turn = 0.0);
+
+	/** A fleet: up to three ships for the classes it has most worth showing, lying together. Unit is one map unit. */
+	void Fleet(int32 Battleships, int32 Carriers, int32 Cruisers, int32 Destroyers, int32 Submarines, double Unit, const FLinearColor& Nation, const FString& Tag, bool bUnderWay = false);
+	/** One ship's wake laid on the water: the ribbon astern, the V from her bow and the curl at her stem. Reach is 1 on patrol and 1.5 on passage; the two rooms are how far the V may spread on each side (less than nothing: the open sea). */
+	static void LayWake(FWakeMesh& Out, const FVector& Sea, const FVector& Ahead, const FVector& Abeam, double Long, double Beam, double Reach, double RoomPlus, double RoomMinus);
+
+	/** An air fleet: a fighter and a bomber (whichever it has) over a patch of airfield. */
+	void AirFleet(int32 Fighters, int32 Bombers, double Unit, const FLinearColor& Nation, const FString& Tag);
+
+	// ---- Scenery for the table.
+
+	/** A house: four walls and a pitched roof, its ridge along its length. */
+	void House(const FVector& Where, double Length, double Width, double WallHeight, double RoofHeight, const FLinearColor& Wall, const FLinearColor& Roof, double Turn = 0.0);
+
+	/** Where the windows of the houses built since this was set are noted, each as its place and the way it faces: for lighting them at night. Null to note none. */
+	TArray<FVector>* Windows = nullptr;
+
+	/** A fir: a cone. A broad-leaved tree: a ball on a short trunk. */
+	void Fir(const FVector& Where, double Height, double Radius, const FLinearColor& Leaf);
+	void Broadleaf(const FVector& Where, double Height, double Radius, const FLinearColor& Leaf);
+
+	/**
+	 * A town standing on the table: a cluster of houses, more of them for a city, a great building with a dome
+	 * for a capital, a church for a city, and a works with a chimney for each pair of factories.
+	 */
+	void Town(const FVector& Where, double Unit, int32 Houses, bool bCapital, bool bCity, int32 Works, int32 Seed, TArray<FVector>* OutChimneys = nullptr, bool bHarbour = false);
+
+	/** What the map tells the builder of a town about the place it is to stand in (art fix 9: cities worth capturing). */
+	struct FTownSite
+	{
+		FVector2D Centre = FVector2D::ZeroVector; // on the map
+		double Radius = 5.0; // how far its roofs reach from its middle, in map units
+		double Unit = 21.0; // the size its houses are built to, in the table's units: a house is under one of them long
+		double MapUnit = 10.0; // the table's units to one unit of the map
+		int32 Tier = 0; // 0 a small place, 1 a town, 2 a city, 3 a capital
+		int32 Factories = 0;
+		int32 Ruined = 0; // how many of its works are wrecks: bombed out, roofless, their stacks broken and cold
+		int32 Seed = 0;
+		// roofs and walls by region: 0 middle Europe, 1 the north-west, 2 the south, 3 the north and east, 4 the far south;
+		// and beyond Europe (the art director's brief 3.4): 5 the New World north of Mexico, 6 the plaza town south of it;
+		// (release 2, the far side) 7 the walled town, 8 the timber town, 9 thatch and tin, 10 the Indian town, 11 the railway town
+		int32 Look = 0;
+		int32 Landmark = 0; // a capital's own great building, by kind (see Township)
+		bool bQuay = false; // it is a port, and its shore has been found:
+		FVector2D Quay = FVector2D::ZeroVector; // where its quay stands on the map, at the water's edge
+		double SeaBearing = 0.0; // and which way the open water lies from there, in degrees east of north
+		bool bPlots = false; // ground is kept clear inside it for the buildings its owner will give it:
+		double PlotsNear = 0.0, PlotsTurn = 0.0; // how far south of its middle that ground begins, and how far the whole quarter is turned (degrees)
+		TFunction<FVector(double, double, double)> Ground; // a point of the map standing on the ground, lifted a little
+		TFunction<bool(double, double)> Dry; // true where the town may be built: land, and its own province's
+		bool bPacked = false; // a city or capital in a province too small for it: built tight and tall, with no parks, works or detached houses
+		TArray<double> Arms; // the bearings (degrees east of north) of the roads and railways out of it: the town runs out along them
+		bool bFar = false; // the same town as seen from high up: one piece for each block, no trees, streets or cranes (laid out exactly as the near one is)
+		// (release 2, grander great cities: Campaign/GrandCity.h) a city or a capital with a fuller heart, turrets and small
+		// domes over it, and a garden suburb at its edge: the same town, every house where it stood, and no dice thrown for it
+		bool bGrand = false;
+		// (and the same for the far side's own kits, looks 7 to 10, each in its own manner of building: "tc.Map.GrandCitiesFar")
+		bool bGrandFar = false;
+	};
+	/**
+	 * A town as a place with a plan. A small place: a chapel and a street. A town: a church, a main street and a
+	 * cross street. A city: a grid of blocks, tall at its heart, a church and a town hall on its square, a station,
+	 * and a factory quarter with a shed and a stack for its factories. A capital: the same, greater, round a great
+	 * square with one landmark of its own that is known from the air. A port has its quay at the water's edge,
+	 * with cranes, warehouses, ships alongside and a lighthouse. Roofs and walls are those of its part of Europe.
+	 * OutQuarters takes the middles of its lit quarters, on the map, for its glow by night; OutBeacon the lantern
+	 * of its lighthouse, on the table (left alone where it has none). (Release 2, street cars.) OutAvenues takes,
+	 * for each arm of a city's or a capital's two avenues that a street car may work, two points of the map: her
+	 * stop by the square and her terminus (Campaign/StreetLife.h); asking for them throws no dice and builds nothing.
+	 */
+	void Township(const FTownSite& Site, TArray<FVector>* OutChimneys = nullptr, TArray<FVector2D>* OutQuarters = nullptr, FVector* OutBeacon = nullptr, FVector* OutLandmarkTop = nullptr, TArray<FVector2D>* OutAvenues = nullptr);
+	/**
+	 * One of the buildings a town is given by its owner, standing at the town's edge: Line is 0 a market, 1 farms,
+	 * 2 a school, 3 a drill ground, 4 a hospital, 5 a town hall. Each grows with its level (1 to 3); bGoing puts
+	 * builders' scaffolding beside it (or alone, at level 0) while the next level goes up.
+	 */
+	void Civic(const FVector& Where, double Unit, int32 Line, int32 Level, bool bGoing, const FLinearColor& Nation);
+
+	// ---- The figures. Each stands at Where, turned by Turn degrees, in the nation's colour.
+
+	void Rifleman(const FVector& Where, double Scale, const FLinearColor& Nation, double Turn = 0.0);
+	void Tank(const FVector& Where, double Scale, const FLinearColor& Nation, double Turn = 0.0);
+	void Lorry(const FVector& Where, double Scale, const FLinearColor& Nation, double Turn = 0.0);
+	void Horseman(const FVector& Where, double Scale, const FLinearColor& Nation, double Turn = 0.0);
+	/** (Release 2, logistics.ts) A horse-drawn supply wagon: a horse in the shafts, a covered cart and its driver. Faces +X as the lorry does. */
+	void Wagon(const FVector& Where, double Scale, const FLinearColor& Nation, double Turn = 0.0);
+	/** (Release 2, logistics.ts) A forward supply dump: stacks of crates (one to three high, as full as it is) and fuel drums under a tarpaulin; a bare pallet and one stack while it is still being brought up. */
+	void SupplyDump(const FVector& Where, double Scale, const FLinearColor& Nation, int32 Full, bool bFilling, double Turn = 0.0);
+	void Bunker(const FVector& Where, double Scale, const FLinearColor& Nation, double Turn = 0.0);
+	void FieldGun(const FVector& Where, double Scale, const FLinearColor& Nation, double Turn = 0.0);
+	void Crag(const FVector& Where, double Scale);
+
+	/**
+	 * The figures for a force of these kinds of corps (inf, arm, art, mot, cav, mtn, fort), set out on a round base
+	 * of the radius given: armour to the fore, the foot behind and beside it. Top is the height of the base.
+	 */
+	void Force(const TArray<FString>& Kinds, double BaseRadius, double Top, double Unit, const FLinearColor& Nation, const FString& Tag);
+
+	/**
+	 * What a nation's soldiers wore and what its vehicles were painted in the war years: German field grey and
+	 * tank grey, American olive drab, British khaki, and so on. A nation not listed wears a plain khaki.
+	 */
+	static FLinearColor UniformColour(const FString& Tag);
+	static FLinearColor VehicleColour(const FString& Tag);
+
+	// ---- The bare makings, for the files that build models.
+	int32 Add(const FVector& Position, const FVector& Normal, const FColor& Colour);
+	void Face(int32 A, int32 B, int32 C, const FVector& Outward);
+	void Quad(const FVector& A, const FVector& B, const FVector& C, const FVector& D, const FVector& Outward, const FColor& Colour);
+};
