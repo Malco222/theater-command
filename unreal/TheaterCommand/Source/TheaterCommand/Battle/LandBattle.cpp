@@ -11692,8 +11692,8 @@ USoundAttenuation* ALandBattle::FamilyOf(const FName& Name)
 	// gives it (LandSound::Mixer::SnowCarry: a half for rifles and machine guns, the whole for the rest).
 	// Not deadened, the one check below and everything as before.
 	const bool bSnowed = State.IsValid() && State->Mix.SnowDeadens();
-	const FName Key = bSnowed ? FName(Name, 5001) : Name;
-	if (TObjectPtr<USoundAttenuation>* Found = Families.Find(Key))
+	const FName FamilyKey = bSnowed ? FName(Name, 5001) : Name;
+	if (TObjectPtr<USoundAttenuation>* Found = Families.Find(FamilyKey))
 	{
 		return Found->Get();
 	}
@@ -11732,7 +11732,7 @@ USoundAttenuation* ALandBattle::FamilyOf(const FName& Name)
 			A.LPFFrequencyAtMax = static_cast<float>(Far[1]->AsNumber());
 		}
 	}
-	Families.Add(Key, Made);
+	Families.Add(FamilyKey, Made);
 	return Made;
 }
 
