@@ -14719,7 +14719,24 @@ void ACampaignPlayerController::ShowWar(const FCampaignView& View, const TArray<
 		}
 		HumanLaid = View.Human;
 		Map->SetHolders(View.RegionHolder, View.League, View.RegionOwner, View.SiegePaint);
-		Map->SetSeason(View.Turn);
+		// (Speed, 22 December 2026, tc.Speed.MonthQuick: where the rest of the table follows a frame later, a new month's
+		// snow, woods and ice have a frame of their own between the armies and the rest. An order changes no month, and adds none.)
+		const bool bSeasonApart = bPictureFirst && TheaterSpeed::MonthQuick() && Map->IsSeasonDue(View.Turn);
+		if (bSeasonApart)
+		{
+			Later([this]()
+			{
+				const FCampaignSession* Now = GetSession();
+				if (Now && Map.IsValid())
+				{
+					Map->SetSeason(Now->GetView().Turn);
+				}
+			});
+		}
+		else
+		{
+			Map->SetSeason(View.Turn);
+		}
 		Map->ShowArmies(View, Marches, CarriedFrom);
 		Map->ShowAgents(View); // (ruling 153: after the armies, whose bases an agent stands clear of)
 		if (AgentInHand != INDEX_NONE && !GetAgentInHand())
@@ -14770,7 +14787,15 @@ void ACampaignPlayerController::ShowWarRest(const FCampaignView& View)
 		Map->ShowWrecks(View.Wrecks, View.Turn);
 		Map->ShowIdle(View.Cold);
 		Map->ShowPrizes(View.Prizes);
-		Map->ShowWorksGoing(View.Going);
+		// (Speed, 22 December 2026, tc.Speed.MonthQuick: the works and the airfields are one model of 83,000 points, and in most
+		// months it was built twice over or three times: for what is going up, for what stands, and for the fields in use. The
+		// first and the last are told before it is built, and it is built once.)
+		const bool bStandOnce = TheaterSpeed::MonthQuick() && View.RegionWorks.Num() > 0;
+		Map->ShowWorksGoing(View.Going, !bStandOnce);
+		if (bStandOnce)
+		{
+			Map->UseAirfields(View.Airfields, false);
+		}
 		Map->ShowBuildings(View.RegionWorks);
 		Map->ShowAirfieldSigns(View.Airfields);
 		Map->ShowLanes(View.Lanes);

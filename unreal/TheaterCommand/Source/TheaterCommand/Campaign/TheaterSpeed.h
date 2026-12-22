@@ -153,6 +153,14 @@ class APlayerController;
  *                         world; and the rest of the table (works, scars, the front line, the haze and so on) and the
  *                         campaign's monthly save come a frame and two frames after the new holders and the armies.
  *                         0: all of it in the month's frame, as before. The same picture either way.
+ *   tc.Speed.MonthQuick   1 (default, 22 December 2026, from Brian's own sittings of 8, 10 and 15 December, where a month's
+ *                         end held the map still for 370 to 580 ms): the month is laid the short way. The rivers are not
+ *                         laid again for the winter: only the ice moves, and only the paints of the ribbons with it
+ *                         (SeasonRivers, 160 to 350 ms). A bridge's river is looked for only along the stretches of river
+ *                         within its reach (ShowWorks, 54 to 250 ms). The provinces' works and airfields are built once
+ *                         and not two or three times (ShowBuildings). The mud's wash is made over the cores (ShowMud, 42
+ *                         to 110 ms). And the season has a frame of its own after the armies'. 0: as before. The same
+ *                         picture either way, but for a river near a shore beyond Europe (see SetSeason).
  *   tc.Speed.SidesKept    1 (default): the sides view (the Y key's third view) is laid once on a mesh of its own and
  *                         kept while it is put away; shown again it is only recoloured, province by province, where the
  *                         sides have changed. It was laid afresh over the whole world on every press (ShowSides 211 ms
@@ -362,6 +370,7 @@ namespace TheaterSpeed
 	bool StandOne();
 	int32 ShowSpread(); // the points of towns' and trees' squares newly shown in a frame: 0 for no limit, as before
 	bool MonthSpread();
+	bool MonthQuick(); // (tc.Speed.MonthQuick) a new month laid the short way: false as before
 	bool SidesKept();
 	float SidesFade(); // (tc.Speed.SidesFade) the seconds the sides view fades in and out over: 0 at once, as before
 	double TreesSpread(); // (tc.Speed.TreesSpread) the ms a frame the woods' month turn may take: 0 all in the month's frame, as before
