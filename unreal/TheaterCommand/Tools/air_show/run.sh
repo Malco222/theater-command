@@ -678,5 +678,26 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+# ---- Aircraft glass seen through (release 2 pass 4, 22 December 2026; Brian's Mac of 16 December: the finer B-17's nose a
+# solid blue cone with her crew modelled behind it; the Battle rules card's flyGlass, shipped off; Battle/AirGlass,
+# AIR-SCENE.md item 112). air_glass_test: which triangles of every aircraft file are panes and which walls are lined, the
+# files left painted, the look's law and the game's side from its source; air_glass_material.py: M_AirGlass's own nodes
+# run on plain numbers against that law. Built and run with clang++ too where it is (the Mac's compiler, -Wshadow
+# -Werror). ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_glass_test.cpp" "$SRC/Battle/AirGlass.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirSheen.cpp" "$SRC/Battle/LandJson.cpp" \
+    -o "$OUT/air_glass_test"; then echo "FAIL: air_glass_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_glass_test" "$ROOT/Content/Models" "$SRC" > "$OUT/air_glass_test.txt"; then
+    echo "pass: aircraft glass: the panes, their lining and the look ($C)"
+  else
+    echo "FAIL: aircraft glass ($C; $OUT/air_glass_test.txt):"
+    grep "FAIL" "$OUT/air_glass_test.txt" || true
+    STATUS=1
+  fi
+  "$OUT/air_glass_test" --grid > "$OUT/air_glass_grid.txt" || STATUS=1
+  python3 -I -B "$HERE/air_glass_material.py" "$ROOT/Tools/build_content.py" "$OUT/air_glass_grid.txt" | grep -v "  ok" || STATUS=1
+done
 echo "tracks in $OUT"
 exit $STATUS
