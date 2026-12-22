@@ -3174,6 +3174,29 @@ bool ACampaignPlayerController::IsBuildDoorStyle()
 	return bAsked || CVarBuildDoor.GetValueOnGameThread() != 0;
 }
 
+// ---- (release 2, tc.UI.SlimBar; Brian, 16 December 2026: "the UI bars are big and hard to see the map some times")
+namespace
+{
+	// (Release 2; the campaign audit's fix C1.) Five doors in one low row and one MENU for the rest. -TheaterSlimBar for a
+	// run; the ship list's row "slimbar" sets it.
+	TAutoConsoleVariable<int32> CVarSlimBar(
+		TEXT("tc.UI.SlimBar"), 0,
+		TEXT("1 shows a slim top bar: BUILD, FORCES, MONEY, RESEARCH and DIPLOMACY in one low row, and one MENU that holds GENERALS, SPIES, HONOURS, GUIDE, OPTIONS and the game's menu; 0 the tall round doors with GUIDE and MENU beside them, as before (as -TheaterSlimBar)."));
+}
+
+bool ACampaignPlayerController::IsSlimBarStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterSlimBar"));
+	return bAsked || CVarSlimBar.GetValueOnGameThread() != 0;
+}
+
+void ACampaignPlayerController::ToggleSlimMenu()
+{
+	bSlimMenuOpen = !bSlimMenuOpen;
+	CampaignSounds::Play(this, TEXT("click"), 0.6f);
+}
+// ---- (end release 2)
+
 void ACampaignPlayerController::OpenBuildDoor()
 {
 	FCampaignSession* Session = GetSession();
@@ -8416,6 +8439,11 @@ void ACampaignPlayerController::Escape()
 	if (bFrameHidden)
 	{
 		ToggleFrame(); // (and first of all it brings back a frame that was put away)
+		return;
+	}
+	if (IsSlimMenuOpen())
+	{
+		CloseSlimMenu(); // (release 2, tc.UI.SlimBar: the top bar's menu first)
 		return;
 	}
 	if (Newsreel.bOn)
