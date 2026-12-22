@@ -112,7 +112,7 @@ def lin(h):
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
-FRESH, FADED, FABRIC, GRAY, GRAY2, ALU, SOOT, OIL, DIRT = [lin(h) for h in ("43432c", "63604a", "45412c", "7d8386", "8f9492", "b4b6b6", "17130f", "1d1710", "3a3226")]
+FRESH, FADED, FABRIC, GRAY, GRAY2, ALU, SOOT, OIL, DIRT = [lin(h) for h in ("3f402a", "5d5b43", "423f2b", "7d8386", "8f9492", "b4b6b6", "17130f", "1d1710", "3a3226")]
 PAL = np.stack([FRESH, FADED, FABRIC, GRAY, GRAY2, ALU, SOOT, OIL, DIRT])
 
 XF = np.array(sorted([7.02, 6.60, 5.66, 4.62, 3.66, 2.48, 1.25, -0.12, -1.30, -2.18, -3.05, -4.50, -6.25, -7.62, -8.95, -10.15, -11.15, -12.28, -13.42]))
@@ -178,7 +178,7 @@ def coat(A, kd, P, col, rgh, info):
                 o *= 1 + hue * (1 - q)
                 g = P[3, q] * (1 - g2) + P[4, q] * g2
                 col[r, c, q] = o * (1 - grey) + g * grey
-            rgh[r, c] = 0.40 + 0.10 * f + 0.05 * grey + (0.20 if fab else 0.0) + 0.10 * (fbm(x * 3, y * 3, z * 3, 3) - 0.5)
+            rgh[r, c] = 0.34 + 0.10 * f + 0.05 * grey + (0.20 if fab else 0.0) + 0.10 * (fbm(x * 3, y * 3, z * 3, 3) - 0.5)
             info[r, c] = 2 if fab else (1 if grey > 0.5 else 0)
 
 
