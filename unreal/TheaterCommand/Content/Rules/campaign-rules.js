@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 8b074f3c 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 35899110 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -34348,6 +34348,7 @@
     deckBred: () => deckBred,
     defendBattles: () => defendBattles,
     effortBattles: () => effortBattles,
+    farthest: () => farthest,
     fieldClass: () => fieldClass,
     fieldFed: () => fieldFed,
     fieldNear: () => fieldNear,
@@ -49928,17 +49929,28 @@
     if (by2) return allied(g2, nat, by2);
     return r.nb.some((j) => g2.regions[j].units.some((u) => !u.dead && allied(g2, u.nat, nat)));
   }
+  var ON_ENEMY_GROUND = /* @__PURE__ */ new Set(["bomb", "night", "superiority", "town", "airfield", "recon"]);
   function reachable(g2, nat, kind) {
     const out = /* @__PURE__ */ new Map();
-    const fleets = able(g2, nat);
+    const fleets = able(g2, nat).filter((f) => kind === "recon" ? f.scouted !== g2.turn : f.flew !== g2.turn && f.mission !== "rest" && f.mission !== "seapatrol" && !isOffensive(f.mission));
+    if (!fleets.length) return out;
+    const most = new Map(fleets.map((f) => [f, kind === "recon" ? Math.max(airRange(f, g2).ftr, airRange(f, g2).bmr) : farthest(g2, f, kind)]));
+    const land2 = kind !== "strike" && kind !== "fleet";
+    const foe = /* @__PURE__ */ new Map();
+    const foes = (n) => {
+      let v = foe.get(n);
+      if (v === void 0) foe.set(n, v = atWar(g2, nat, n));
+      return v;
+    };
     const needs = kindRow(kind).needs;
     const sight2 = kind === "ground" || kind === "line" || kind === "recon" ? sightOf(g2, nat) : null;
     for (const t of targetIds(g2, kind, nat)) {
+      if (ON_ENEMY_GROUND.has(kind) && !foes(g2.regions[t].ctrl)) continue;
       if ((kind === "ground" || kind === "line") && !troopsSeen(g2, nat, t, sight2)) continue;
       if (kind === "town" && !townWanted(g2, nat, t)) continue;
-      if (kind === "airfield" && (!atWar(g2, nat, g2.regions[t].ctrl) || airfieldsHold(g2, t) <= 0)) continue;
+      if (kind === "airfield" && airfieldsHold(g2, t) <= 0) continue;
       if (kind === "recon" && sight2[t] === SIGHT.full && !unidentified(g2, nat, t)) continue;
-      const can2 = fleets.filter((f) => whyNotSeat(g2, f, kind, t) === null);
+      const can2 = fleets.filter((f) => !(land2 && kmTo(g2, f, t) > most.get(f)) && whyNotSeat(g2, f, kind, t) === null);
       if (!can2.length || needs === "bmr" && !can2.some((f) => f.bmr > 0)) continue;
       out.set(t, can2);
     }
@@ -49951,10 +49963,11 @@
     const zs = [...new Set(fs.map((f) => zoneOfGroup(g2, f)))];
     return zs.length === 1 ? `Grounded this month: the sky is closed over ${zoneName(zs[0])}.` : "Grounded this month: the sky is closed over every airfield you fly from.";
   }
+  var raidKindRows = (g2, nat = g2.human) => !airWar(g2) || nat === null ? [] : AIRWAR.raids.kinds.filter((k) => k.key !== "airfield" || fieldRules(g2));
   function raidKinds(g2, nat = g2.human) {
     if (!airWar(g2) || nat === null) return [];
     const peace = !g2.nations[nat].atWar.length;
-    return AIRWAR.raids.kinds.filter((k) => k.key !== "airfield" || fieldRules(g2)).map((k) => {
+    return raidKindRows(g2, nat).map((k) => {
       const n = peace ? 0 : reachable(g2, nat, k.key).size;
       return { key: k.key, label: k.label, short: k.short, blurb: k.blurb, targets: n, why: peace ? "The nation is at peace." : n ? null : allGrounded(g2, nat) ?? "No group that can still fly this month has a target in reach." };
     });
@@ -61172,6 +61185,10 @@
     return { ...spec(nat), quality: w !== null ? w * spec(AIRWAR.weight.against).quality : rowQuality(own, g2) ?? natQuality(nat, g2), ftrRange, bmrRange: own?.bmrRange ?? spec(nat).bmrRange };
   };
   var raidJob = (m) => m === "bomb" || m === "town" ? "raid" : void 0;
+  var farthest = (g2, f, m) => {
+    const R3 = reach(f, g2, raidJob(m));
+    return Math.max(R3.ftrRange, R3.bmrRange);
+  };
   function rowQuality(own, g2) {
     if (own?.quality === void 0) return void 0;
     const up = g2 ? AIR.rise?.[own.nat] : void 0;
@@ -89637,7 +89654,7 @@
     const fresh6 = foes.filter((d) => corpsKnown(g2, d, g2.human).level !== "exact").length;
     const probe2 = who ? { corps: who.id, name: who.name, why: whyNoProbe(g2, who, target), ap: P2.ap, men: probeCost(g2, who), wear: Math.round(Math.min(P2.wear * probeWeight(who), works2) * 10) / 10, fresh: fresh6, weight: probeWeight(who), full: P2.weight ?? 0 } : { corps: -1, name: "", why: "No corps of yours stands beside that line with moves left.", ap: P2.ap, men: 0, wear: Math.min(P2.wear, works2), fresh: fresh6, weight: 1, full: P2.weight ?? 0 };
     let bomb = null;
-    if (raidKinds(g2, g2.human).some((k) => k.key === "line")) {
+    if (raidKindRows(g2, g2.human).some((k) => k.key === "line")) {
       if (works2 <= 0) bomb = { why: "Nobody there is dug in: there are no fieldworks to bomb.", groups: 0, bombers: 0, wear: 0, verdict: "" };
       else {
         const plan = planRaid(g2, "line", target.id, void 0, g2.human);
@@ -99965,11 +99982,13 @@
       // (A dim button says why: the order it has now, a reason from the rules, or that it is not the player's month.)
       buttons: [{ label: j.on ? "ITS ORDERS NOW" : "GIVE THIS ORDER", act: `job:${id}:${j.key}`, ok: up && !j.on && !j.why, tip: j.on ? "This is its standing order now. Give it one of the others to change it." : j.why ?? (up ? "" : "It is not your month.") }]
     }));
-    const menu = raidMenu(g2);
+    let menu = null;
+    const why = (kind) => (menu ?? (menu = raidMenu(g2))).find((k) => k.key === kind)?.why ?? null;
     const held3 = campaignWhy(g2, id);
-    const raids = menu.filter((k) => k.key !== "recon").map((k) => {
+    const raids = raidKindRows(g2).filter((k) => k.key !== "recon").map((row2) => {
+      const k = { ...row2, key: row2.key };
       const n = raidTargetsFor(g2, k.key, id).length;
-      const cannot = x.flew ? "It has flown its raid this month." : k.why ?? (n ? null : x.kind === "ftr" && k.key === "night" ? "Fighters do not fly with the night bombers." : (held3 && heldWhy(g2, k.key, id)) ?? "Nothing in its reach.");
+      const cannot = x.flew ? "It has flown its raid this month." : n ? null : why(k.key) ?? (x.kind === "ftr" && k.key === "night" ? "Fighters do not fly with the night bombers." : (held3 && heldWhy(g2, k.key, id)) ?? "Nothing in its reach.");
       return { nat: x.nat, title: k.label, lines: [k.blurb, cannot ?? `${n} target${n === 1 ? "" : "s"} in its reach.`], buttons: [{ label: "PICK A TARGET", act: `open:raid:${k.key}:${id}`, ok: up && !cannot, tip: cannot ?? "" }] };
     });
     const deck = x.ship >= 0;
@@ -100072,7 +100091,7 @@
     if (offers(g2, me).some((o) => o.key === "corps:eng")) return ": an engineer corps can lay one there. You have none: raise one in the ARSENAL.";
     return ".";
   }
-  var reachNothing = (g2) => raidMenu(g2).every((k) => raidTargetsFor(g2, k.key, -1).length === 0);
+  var reachNothing = (g2) => raidKindRows(g2).every((k) => raidTargetsFor(g2, k.key, -1).length === 0);
   function reachOnceFreed(g2, kind, id) {
     const i = g2.airFleets.findIndex((x) => x.id === id);
     if (i < 0) return 0;
@@ -100092,7 +100111,7 @@
     return why && reachOnceFreed(g2, kind, id) > 0 ? why : null;
   };
   function targetsPage(g2, kind, group) {
-    const k = raidMenu(g2).find((x) => x.key === kind);
+    const k = raidKindRows(g2).find((x) => x.key === kind);
     if (!k) return null;
     const up = humanUp(g2);
     const lead2 = group >= 0 ? [group] : void 0;
@@ -138368,7 +138387,7 @@ ${standing6}`,
       })();
       const card = {
         kind,
-        kindLabel: raidMenu(s).find((x) => x.key === kind)?.label ?? "",
+        kindLabel: raidKindRows(s).find((x) => x.key === kind)?.label ?? "",
         why: p.why ?? "",
         target: { id: target, name: here?.name ?? p.place, km: Math.round(here?.km ?? 0), holder: here?.holder ?? "", sort: raidSort(s, kind, target), act: "", now: true, picture: picture(target, here?.holder ?? ""), ...titled2(here, p.place) },
         // (about twenty words of prose on the card at most: the first sentence of what a hit would do; the rest is on the pointer)
