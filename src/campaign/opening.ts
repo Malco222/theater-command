@@ -208,7 +208,7 @@ export function friendNeed(g: Game, f: string): number {
 }
 
 /** The share of a staff's field corps that may stand on friends' ground at once, how far one is sent, and the room it leaves the player on his own. */
-export const helpAsks = (): { most: number; reach: number; room: number } => ({ most: OPENINGS.help?.most ?? 0, reach: OPENINGS.help?.reach ?? 0, room: OPENINGS.help?.room ?? 0 });
+export const helpAsks = (): { most: number; reach: number; room: number; march: number } => ({ most: OPENINGS.help?.most ?? 0, reach: OPENINGS.help?.reach ?? 0, room: OPENINGS.help?.room ?? 0, march: OPENINGS.help?.march ?? 0 });
 
 /**
  * What the player is told when a computer ally sends a corps to stand on his own ground (ai.ts defend): once in
@@ -287,7 +287,7 @@ export const OPENINGS = openingsData as unknown as {
   taste: { eye: [number, number]; appetite: [number, number]; loyalty: [number, number]; sits: number; keen: [number, number]; prep: number; lean: Record<Character, { eye: number; appetite: number }> };
   atWar: { relief: number; helpFrom: number; floor: number; show: number; effort: boolean; local: boolean; again: number };
   atPeace: { odds: number; keep: number; helpFrom: number; push: number; boost: number; alone: number; took: number; shield: number; back: number };
-  help?: { base: number; dire: number; gate: number; least: number; most: number; reach: number; room: number; again: number; leave: string[] };
+  help?: { base: number; dire: number; gate: number; least: number; most: number; reach: number; march?: number; room: number; again: number; leave: string[] };
   /** A chance at sea (staff.ts `seaChance`): off where the file has none. */
   atSea?: boolean;
 };

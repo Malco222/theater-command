@@ -97,6 +97,8 @@
     "least": 0.25,
     "most": 0.3,
     "reach": 12,
+    "march": 6,
+    "_march": "How far, in provinces over friendly ground, a corps is marched to a friend where no train takes it there: a month's march at the most. Nobody is sent to a friend he cannot get to (the place within a march, or one train ride setting him down within a march of it). A corps sent keeps on to that friend until it stands on his ground (the mark hlpTo), is marked as lent only once it has set off, and is called off in a month in which it makes no step. Before this (22 December 2026) three corps in four that were marked never reached the friend. Measured over four whole wars: at 4, 11 of 16 sent arrive; at 6, 15 of 19; at 12, 15 of 40.",
     "room": 1,
     "again": 4,
     "leave": [
