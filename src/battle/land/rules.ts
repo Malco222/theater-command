@@ -152,6 +152,7 @@ export const LAND = {
     search: { reach: 60, every: 10, odds: 1 / 3, blow: 0.5, ahead: 300, lane: 150 },
     hedge: { near: HEDGE_NEAR, gap: 3 },
     staff: { blocks: 2, ahead: 400, back: 100, across: 200 },
+    guns: { ahead: 100, back: 250, across: 300 },
   },
   /**
    * Line of sight (release 2; the land playtest's AI-6 and GROUND-1, 15 December 2026: "the rules have no line of

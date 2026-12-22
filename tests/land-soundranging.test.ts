@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LAND, LandBattle, sampleTicket, withTeams } from '../src/battle/land';
+import { GROUNDS } from '../src/battle/land/field';
 import { landUnitOut, livePiece } from '../src/battle/land/live';
 import { rangedAt } from '../src/battle/land/rules';
 import type { LandUnit } from '../src/battle/land/units';
@@ -193,6 +194,43 @@ describe('what the player is told and shown', () => {
     off.b.step();
     expect(off.g.unloc).toBeDefined();
     expect('ring' in landUnitOut(off.g, off.b.t, true, false, off.b)).toBe(false);
+  });
+});
+
+describe("the computer's batteries take cover before the clock starts", () => {
+  /** The player attacks; a hedge line runs 'back' metres behind each side's battery, far enough that neither stands on it. */
+  const drawn = (on: boolean, back: number): { b: LandBattle; theirs: LandUnit; his: LandUnit; at: [number, number][] } => {
+    const b = new LandBattle(withTeams(sampleTicket('plains', 1.3, { seed: 5, humanAtt: true })));
+    b.ranging = on;
+    // (the field's own woods felled, so the hedges are the only cover)
+    b.field.ground.forEach((k, i) => { if (k === GROUNDS.indexOf('woods')) b.field.ground[i] = GROUNDS.indexOf('open'); });
+    const theirs = gun(b, 'def'), his = gun(b, 'att');
+    const line = (g: LandUnit, dir: number): { kind: string; points: [number, number][] } => ({ kind: 'hedgerow', points: [[g.x - 250, g.y + dir * back], [g.x + 250, g.y + dir * back]] });
+    expect(b.hedgesOn([line(theirs, 1), line(his, -1)])).toBe(true);
+    b.hideOn();
+    const at = [theirs, his].map((g): [number, number] => [g.x, g.y]);
+    b.step();
+    return { b, theirs, his, at };
+  };
+
+  it('into the nearest hedge or wood, inside their own ground, and hidden there; his own stay where he put them', () => {
+    const { b, theirs, his, at } = drawn(true, 60);
+    const [far, side] = [Math.abs(theirs.y - at[0][1]), Math.abs(theirs.x - at[0][0])];
+    expect(far + side).toBeGreaterThan(20);
+    expect(far).toBeLessThanOrEqual(H.guns.back);
+    expect(side).toBeLessThanOrEqual(H.guns.across);
+    expect(theirs.hid || theirs.ranged).toBe(true);
+    for (const u of b.units) if (u !== theirs && u.kind !== 'fort') expect(Math.abs(u.x - theirs.x) < (u.w + theirs.w) / 2 - 1 && Math.abs(u.y - theirs.y) < (u.d + theirs.d) / 2 - 1).toBe(false);
+    expect([his.x, his.y]).toEqual(at[1]);
+    expect(his.hid).toBeUndefined();
+  });
+
+  it('nowhere where no cover lies near, and not with the rule off', () => {
+    const none = drawn(true, 900);
+    expect([none.theirs.x, none.theirs.y]).toEqual(none.at[0]);
+    const off = drawn(false, 60);
+    expect([off.theirs.x, off.theirs.y]).toEqual(off.at[0]);
+    expect(off.theirs.hid).toBeUndefined();
   });
 });
 
