@@ -3352,7 +3352,24 @@ FString ACampaignPlayerController::CardFamilyLine(bool bAir, int32 Here)
 			return FString();
 		}
 		Need = *Needed;
-		Head = FString::Printf(TEXT("Tanks need a town with %s."), *CardWhyFactories(Need));
+		// (The Mac's pictures of 22 December 2026: Sweden's head said "a town with 2 factories" and its tank card "Needs
+		// the technology Tank arm": two reasons, and nowhere a word that both hold. Where the design offices hold the card
+		// as well, the head names both, the technology first as the card does, so the card's line is the head's first
+		// step. The technology's name is read from the rules' own sentence, as CardFixFor reads it.)
+		FString TechHeld;
+		const FString TechWords(TEXT("Needs the technology "));
+		if (Tanks->Why.StartsWith(TechWords))
+		{
+			TechHeld = Tanks->Why.RightChop(TechWords.Len());
+			int32 TechStop = TechHeld.Find(TEXT(". Open Research"));
+			if (TechStop == INDEX_NONE)
+			{
+				TechStop = TechHeld.Find(TEXT("."));
+			}
+			TechHeld = (TechStop == INDEX_NONE ? TechHeld : TechHeld.Left(TechStop)).TrimStartAndEnd();
+		}
+		Head = TechHeld.IsEmpty() ? FString::Printf(TEXT("Tanks need a town with %s."), *CardWhyFactories(Need))
+			: FString::Printf(TEXT("Tanks need the technology %s and a town with %s."), *TechHeld, *CardWhyFactories(Need));
 	}
 	else
 	{
@@ -6475,9 +6492,13 @@ void ACampaignPlayerController::OpenHowToPlay()
 		TEXT("In the grand campaign you see only what your armies and your agents can see. A foreign army far off shows as a flag with a question mark, or not at all. ")
 		TEXT("DIPLOMACY has a door to THE SECRET SERVICE, where you recruit agents, send them to the province selected on the map, and give them work: watching, reading a government's books, sabotage, or guarding at home. The fog can be lifted there if you would rather see everything.\n")
 		TEXT("When the war between the alliances is decided, DIPLOMACY gains a door to THE LAST ACT. You can take the victory and keep the peace, or choose World Domination, where every nation still standing fights every other."));
-	Add(TEXT("MONEY AND BUILDING"),
-		TEXT("Every province you hold pays into your treasury each month. The treasury is at the top left: click it, or LEDGER, for the books.\n")
-		TEXT("The ARSENAL sells corps, aircraft, ships and works such as factories, shipyards, airfields and anti-aircraft guns. Click one of your own provinces first, so the game knows where to build. Works you build stand on the map."));
+	// (Release 2, tc.UI.BuildDoor; the campaign playtest of 22 December 2026: the Guide named the ARSENAL, a door the
+	// one BUILD door hides. Each sentence is said whole for either case, as THE TABLE's is for the trackpad.)
+	Add(TEXT("MONEY AND BUILDING"), IsBuildDoorStyle()
+		? TEXT("Every province you hold pays into your treasury each month. The treasury is at the top left: click it, or LEDGER, for the books.\n")
+		  TEXT("BUILD on the top bar (key 1) is the one place to order: corps, aircraft and ships to raise, and in each town works such as factories, shipyards, airfields and anti-aircraft guns. A card you cannot order yet says why, with a button to the fix. Works you build stand on the map.")
+		: TEXT("Every province you hold pays into your treasury each month. The treasury is at the top left: click it, or LEDGER, for the books.\n")
+		  TEXT("The ARSENAL sells corps, aircraft, ships and works such as factories, shipyards, airfields and anti-aircraft guns. Click one of your own provinces first, so the game knows where to build. Works you build stand on the map."));
 	Add(TEXT("OIL AND SUPPLIES"),
 		TEXT("In the grand campaign a great power keeps stocks of oil and of supplies. The two gauges under the treasury show how full the depots are and how many months they will last; rest the mouse on one to read where it comes from and where it goes. ")
 		TEXT("Tanks, aircraft and ships burn oil, and the people at home and the army eat supplies. Much of both comes by sea along the dashed lanes on the map: pale where cargoes get through, amber where raiders are at them, red where the lane is cut. The game warns you when a stock has six months left."));
@@ -6514,7 +6535,11 @@ void ACampaignPlayerController::OpenHowToPlay()
 		TEXT("A fighter group patrols its own sky, sticks with a bomber group as escort, or rests. Any group can fly one raid a month. To plan a raid you pick its kind and its target, and you are shown the chance of success and the losses to expect. ")
 		TEXT("Then you choose which groups fly it, from one airfield or several: bombers that meet up lose fewer of their number. The raid is flown at once, and you watch it go. ")
 		TEXT("When a month with great events ends, a newsreel tells them over the map: Space skips it, and K turns newsreels off or on. ")
-		TEXT("Engineers lay out new airfields and enlarge old ones; the ARSENAL builds bigger ones. In a historical scenario air fleets are given a mission for the month instead."));
+		TEXT("Engineers lay out new airfields and enlarge old ones; "));
+	// (Release 2, tc.UI.BuildDoor: the door that builds bigger airfields, as the top bar names it.)
+	Guide.Sections.Last().Body += IsBuildDoorStyle()
+		? TEXT("BUILD orders bigger ones. In a historical scenario air fleets are given a mission for the month instead.")
+		: TEXT("the ARSENAL builds bigger ones. In a historical scenario air fleets are given a mission for the month instead.");
 	if (FCampaignSession* Session = GetSession())
 	{
 		// What the player's own country does in its own way, from the rules.

@@ -226,6 +226,15 @@ bool FCampaignSession::Prepare(FString& OutError)
 		{
 			return false;
 		}
+		// ---- (release 2, tc.UI.BuildDoor; the campaign playtest of 22 December 2026: with the one BUILD door the to-do
+		// tips, the airfield pages and lesson 10 still said "Open the ARSENAL" and "Open THE HOME FRONT", doors it hides.)
+		// The rules name the door in their own sentences (src/campaign/doorwords.ts), so they are told which one shows.
+		if (bReal && bBuildDoor
+			&& !Host->Evaluate(TEXT("globalThis.TC_BUILD_DOOR = 1;"), TEXT("release 2 the one build door"), OutError))
+		{
+			return false;
+		}
+		// ---- (end release 2)
 	}
 	if (!Host->LoadScript(bReal ? RealRules : FPaths::Combine(RulesFolder, TEXT("stand-in-rules.js")), OutError))
 	{
