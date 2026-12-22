@@ -339,6 +339,13 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -DAIR_LIGHT_SCREWS -I"$SRC" \
   "$HERE/air_light_test.cpp" "$SRC/Battle/AirLight.cpp" "$SRC/Battle/AirScrew.cpp" -o "$OUT/air_light_screws_test"
 "$OUT/air_light_screws_test" "$ROOT"/Content/Models/*.json "$ROOT"/Content/Models/Old/*.json || STATUS=1
+# The light shapes of aircraft that carry their marks (AIR-SCENE.md item 108): the Fw 190 with her crosses and her
+# number laid as the miniatures lay them is the far shape Brian's Mac logged (3,392 triangles, 848 asked) and will not
+# come down whole; without her pieces under a pixel (AirLight::SpeckM) she does, within half a pixel of her far shape;
+# a shape that came down whole before is what it was, to the bit.
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_light_marks_test.cpp" "$SRC/Battle/AirLight.cpp" "$SRC/Battle/AirScrew.cpp" -o "$OUT/air_light_marks_test"
+"$OUT/air_light_marks_test" "$ROOT/Content/Models/Fw190.json" || STATUS=1
 # Gunners hold fire with a friend in the line (AirShow::Show::SetGunLine, AIR-SCENE.md item 82; Brian, 27 November 2026
 # 01:17:18Z: "make sure the bomber gunners dont shoot at the other bombers when trying to hit a fighter"; a fault mended,
 # on for everyone with no row, the design director 28 November 02:14Z): each recording given flown with the hold off (a
