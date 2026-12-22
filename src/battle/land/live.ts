@@ -436,6 +436,11 @@ export interface LiveOpts {
    */
   pierce?: boolean;
   /**
+   * Long shots (release 2, a real rule; the land playtest's AI-10; the rules' sim.long, LAND.long): tanks fight tanks
+   * they can see from about 600 metres and close to about 330. Works only with line of sight on. Off unless true.
+   */
+  longshot?: boolean;
+  /**
    * The staff's strafing runs fly over what they hit (release 2; the land playtest's HITS-7; the rules' sim.runs): a real
    * rule, it moves when and where the fighters' harm lands, never how much. Off unless true.
    */
@@ -771,6 +776,7 @@ export class LiveBattle {
     if (opts.escort === true) sim.escort = true;
     if (opts.pierce === true) sim.pierce = true;
     if (opts.runs === true) sim.runs = true;
+    if (opts.longshot === true) sim.long = true;
     if (opts.sight === true) sim.sight = true;
     if (opts.trucks === true) sim.trucks = true;
     if (opts.patrol !== false && opts.hide !== false) sim.patrol = true;

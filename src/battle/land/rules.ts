@@ -41,6 +41,26 @@ export const LAND = {
    * again on top of the card, which counts it already (b418, b420: the desert villages ran 38 points over their card).
    */
   reach: { inf: 200, mtn: 200, cav: 140, eng: 140, mot: 220, arm: 220, art: 1500, fort: 300 } as Record<Kind, number>,
+  /**
+   * Long shots (release 2; the land playtest's AI-10, 15 December 2026: tanks duelled at about 190 metres, muzzle to
+   * muzzle on open steppe; LandBattle.long): a tank block fires on an enemy tank block it can see out to 'reach' metres,
+   * and one sent at a tank block stands and fights it from 'stand' of that, not from its reach against foot. Against
+   * everything else its reach is as ever (b418: at 380 metres tanks struck foot that could not answer), and the nearest
+   * enemy is still its first. Past its old reach a blow weighs less the further it goes, evenly down to 'far' of itself
+   * at 'reach'. Needs line of sight (LAND.los): with it off no block knows what hides a tank, so nothing changes.
+   *   reach: tank actions in North-West Europe in 1944 and 1945 were fought at 701 yards (640 metres) on average, 556
+   *     casualties of the US First and Third Armies and the British Second Army, and most often near 330 yards (300
+   *     metres): the Ballistic Research Laboratories' 1951 paper, as Nicholas Moran quotes it ("The Chieftain's Hatch:
+   *     Range Maths"). So they open at about the average and close to about the commonest.
+   *   far: this game's judgment, set with 'bounds' so that who wins stays as it was: a blow at 600 metres does a quarter
+   *     of one at 200.
+   *   bounds: what a tank block's fire at tanks keeps while it is on the move ('moving' for everything else): tanks come on
+   *     at tanks in turns, some halted and firing while the others drive ("The platoon advances by fire and maneuver, one
+   *     section always covering the advance of the infantry and the other section", the US Army's FM 17-30, Tank Platoon,
+   *     1942, paragraph 40). Without it the side that must cross those last hundreds of metres paid for the whole way:
+   *     attackers fell from 58.6 to 54.6 wins in 100 (348 battles with tanks on both sides, the same seeds).
+   */
+  long: { reach: 600, stand: 0.55, far: 0.25, bounds: 0.7 },
   /** Frontage and depth in metres. */
   size: { inf: [150, 40], mtn: [140, 40], cav: [150, 50], eng: [120, 40], mot: [140, 60], arm: [130, 60], art: [110, 50], fort: [140, 50] } as Record<Kind, [number, number]>,
   /** Models on a full-strength tray (the art director, 17 November): one fades off for each share lost. */

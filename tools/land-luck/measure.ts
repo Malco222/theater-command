@@ -174,7 +174,8 @@ function attacksNow(g: Game, key: string): Item[] {
 export const BANDS: [number, number][] = [[0.44, 0.8], [0.8, 1.2], [1.2, 1.7], [1.7, 2.5], [2.5, 4], [4, 99]];
 const bandOf = (o: number): number => BANDS.findIndex(([a, b]) => o >= a && o < b);
 
-interface Arm { luck: boolean; sight: boolean; pierce?: boolean; bearers?: boolean; runs?: boolean }
+interface Fighter { kind: string }
+interface Arm { luck: boolean; sight: boolean; pierce?: boolean; bearers?: boolean; runs?: boolean; long?: boolean }
 function armOf(words: string): Arm {
   const a: Arm = { luck: false, sight: false };
   for (const w of words.split(',')) {
@@ -183,6 +184,7 @@ function armOf(words: string): Arm {
     else if (w === 'pierce' || w === 'nopierce') a.pierce = w === 'pierce';
     else if (w === 'bearers' || w === 'nobearers') a.bearers = w === 'bearers';
     else if (w === 'runs' || w === 'noruns') a.runs = w === 'runs';
+    else if (w === 'long' || w === 'nolong') a.long = w === 'long';
     else throw new Error(`no such word: ${w}`);
   }
   return a;
@@ -219,7 +221,7 @@ function open(x: Item, s: number, arm: Arm) {
   if (arm.luck) t.reckoning.spread = realLuckFor(t);
   else { delete t.reckoning.spread; t.reckoning.dice = t.reckoning.luck!; delete t.reckoning.luck; }
   const at = latLonFor(t.place.name);
-  const live = liveTicket(t, { ...ROWS, ...x.live, sight: arm.sight, ...(arm.pierce === undefined ? {} : { pierce: arm.pierce }), ...(arm.bearers === undefined ? {} : { bearers: arm.bearers }), ...(arm.runs === undefined ? {} : { runs: arm.runs }), me: null, ...(at ? { sky: { ...ticketSky(t), latLon: at } } : {}) } as Parameters<typeof liveTicket>[1]);
+  const live = liveTicket(t, { ...ROWS, ...x.live, sight: arm.sight, ...(arm.pierce === undefined ? {} : { pierce: arm.pierce }), ...(arm.bearers === undefined ? {} : { bearers: arm.bearers }), ...(arm.runs === undefined ? {} : { runs: arm.runs }), ...(arm.long === undefined ? {} : { longshot: arm.long }), me: null, ...(at ? { sky: { ...ticketSky(t), latLon: at } } : {}) } as Parameters<typeof liveTicket>[1]);
   const sim = live.sim;
   let h = 0;
   if (arm.sight) {
@@ -231,7 +233,7 @@ function open(x: Item, s: number, arm: Arm) {
 }
 const r4 = (v: number): number => Math.round(v * 1e4) / 1e4;
 /** What every line says of its battle: the ticket, the arm, the card's chance under the record's luck, and the run of luck it is read off. */
-const told = (x: Item, s: number, arm: Arm, card: number, h: number, sim: { fortune: number }) => ({ id: x.id, set: x.set, tags: x.tags, odds: x.odds, dice: x.ticket.reckoning.dice, chance: r4(card), luck: arm.luck, sight: arm.sight, ...(arm.pierce !== undefined ? { pierce: arm.pierce } : {}), ...(arm.bearers !== undefined ? { bearers: arm.bearers } : {}), ...(arm.runs !== undefined ? { runs: arm.runs } : {}), s, h, f: r4(sim.fortune) });
+const told = (x: Item, s: number, arm: Arm, card: number, h: number, sim: { fortune: number }) => ({ id: x.id, set: x.set, tags: x.tags, odds: x.odds, dice: x.ticket.reckoning.dice, chance: r4(card), luck: arm.luck, sight: arm.sight, ...(arm.pierce !== undefined ? { pierce: arm.pierce } : {}), ...(arm.bearers !== undefined ? { bearers: arm.bearers } : {}), ...(arm.runs !== undefined ? { runs: arm.runs } : {}), ...(arm.long !== undefined ? { long: arm.long } : {}), s, h, f: r4(sim.fortune) });
 
 /**
  * A battle fought on with nobody ever quitting, and each side's state written down every second: from it any pair of
@@ -263,9 +265,13 @@ function trace(x: Item, s: number, arm: Arm): Record<string, unknown> {
 
 function fight(x: Item, s: number, arm: Arm): Record<string, unknown> {
   const { t, sim, h, card } = open(x, s, arm);
+  // How far off tanks fight tanks: the gaps of their blows at one another, metres, their middle and the first.
+  const B = sim as unknown as { blow(u: Fighter, t: Fighter, ...r: unknown[]): unknown; gap(u: Fighter, t: Fighter): number }, blow = B.blow.bind(sim), gaps: number[] = [];
+  B.blow = (u, e, ...r) => { if (u.kind === 'arm' && e.kind === 'arm') gaps.push(Math.round(B.gap(u, e))); return blow(u, e, ...r); };
   for (let i = 0; i < 400000 && !sim.over; i++) sim.step();
+  const duel = gaps.length ? { duel: [gaps[0], [...gaps].sort((a, b) => a - b)[gaps.length >> 1], gaps.length] } : {};
   const o = sim.over!, S = t.reckoning.spread;
-  return { ...told(x, s, arm, card, h, sim), w: o.winner === 'att' ? 1 : 0, how: o.how, sec: o.seconds, R: o.R, la: r4(o.lost.att), ld: r4(o.lost.def), ...(S?.real ? { Wa: r4(S.W.att / S.real.mid.att), Wd: r4(S.W.def / S.real.mid.def) } : {}) };
+  return { ...told(x, s, arm, card, h, sim), w: o.winner === 'att' ? 1 : 0, how: o.how, sec: o.seconds, R: o.R, ...duel, la: r4(o.lost.att), ld: r4(o.lost.def), ...(S?.real ? { Wa: r4(S.W.att / S.real.mid.att), Wd: r4(S.W.def / S.real.mid.def) } : {}) };
 }
 
 // ---- The table ----------------------------------------------------------------------------------------------------------
