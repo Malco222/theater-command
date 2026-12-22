@@ -1117,7 +1117,7 @@ namespace LandTree
 				return Lo * (1.0 + 0.1 * Rough(U.X * 3.0, U.Y * 3.0, U.Z * 5.0, Seed)); }, Sides, Bands, Dark);
 		};
 		Trunk(Out.Near, 7, 6);
-		Within(Out.Near, 0.46, 7, 9);
+		Within(Out.Near, bSnow ? 0.26 : 0.46, 7, 9);
 		Dice RN(Seed ^ 0x1EA7);
 		Curtain(Out.Cards, 0.75, 7, 0.8, Frond, 0.8, RN);
 		// (under snow its boughs hang steep on both sides of their limb)
