@@ -209,7 +209,7 @@ int main(int Argc, char** Argv)
 		Craft Hair = Made;
 		for (size_t K = 0; K < Hair.Points.size(); ++K) Hair.Points[K] += (K % 3 == 0 ? 1.0 : -1.0) * 1.0e-9;
 		const AirGlass::Opened Off = AirGlass::Open(Are, Hair.Paints, Hair.Points, Hair.Facings, Hair.Triangles);
-		const bool bRight = std::set<std::string>{ "Dauntless", "DauntlessFine", "Kate", "Val" }.count(Name) == 1; // (the three of 19 November's men are right already; the finer Dauntless's, her gunner in the open, are turned in her file: Tools/planes_fine.py)
+		const bool bRight = std::set<std::string>{ "Dauntless", "DauntlessFine", "Kate", "SturmovikFine", "Val" }.count(Name) == 1; // (the three of 19 November's men are right already; the finer Dauntless's and the finer Sturmovik's, each with her gunner in the open, are turned in her file: Tools/planes_fine.py)
 		const AirGlass::Opened Again = AirGlass::Open(Are, After.Paints, After.Points, After.Facings, After.Triangles);
 		Check(NotMen == 0 && Got.Turned.empty() == bRight && Off.Turned == Got.Turned && Off.Panes == Got.Panes && Again.Turned.empty() && Again.Panes == Got.Panes && Again.Lining == Got.Lining,
 			std::string(Name) + ": her men right side out", std::to_string(Got.Turned.size()) + " triangles of theirs turned");

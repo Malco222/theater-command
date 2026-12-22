@@ -3225,3 +3225,32 @@ with what they send (nothing of it is in any recording today, so every golden st
    his tracers leaving those guns; from behind, the hood's far inner side, which is single-skinned and may show
    as a gap; over Oahu, red discs clear of the ailerons, and any Kate close by that looks plainer than her neighbours
    (the ninth). With `-TheaterAirGlass`, men in all three cockpits. The log must not say a file "is not in the build".
+118. **The backs of the men's heads** (release 2 pass 4, 22 December 2026, evening; no row, no switch, no engine call:
+   four files and the tool that makes them). Brian, of the test picture of the finer Dauntless: "the gunners helmet
+   isnt attached to this head". He was right. The modeller's man, in every file with such men, is a face, a neck and a
+   helmet that is a shell: open below and cut away behind from the ears down, with nothing in it. From behind and
+   above, where a camera riding with a dive bomber looks from, a hollow helmet stood over a thin neck with the sky
+   between them. `Tools/planes_fine.py` (backs_of_heads) lays the back of the head into each helmet, in the helmet's
+   leather: the part of a ball about the helmet's middle that lies behind the face, 3 mm inside the least reach of the
+   shell there, so it is under the shell wherever there is shell and is seen only below its edge, down to where the
+   neck goes into it, with a flat wall across its front behind the face. 192 triangles a man, added after the
+   modeller's points and triangles, none of his changed; then `Tools/plane_shade.py` again. Done in the finer
+   Dauntless, Kate and Val of item 117 (7 men) and in the finer Sturmovik (2). Triangles, near: Dauntless 45,163, Kate
+   57,170, Val 52,962, Sturmovik 50,430.
+   The Sturmovik had a second fault, in the game since 16 December: her rear gunner sits in an open cockpit and her
+   men were inside out in her file, as the Dauntless's were (item 117), so he was the far inside of a hollow head with
+   his face seen through it. Both her men are turned right side out in her file (3,040 triangles), by item 112's own
+   law. (No recording the 3D battle shows flies a Sturmovik, so it is unlikely anyone saw him.)
+   Who can be seen (rays from where the back of each head is, out past the whole aircraft; 41 files, 32 with such men):
+   with the glass painted, as shipped, only these two gunners (9 and 20 parts in 100 of the rays leave the aircraft),
+   and a Devastator's and two of a Wellington's men at 1 or 2. With item 112's glass on (shipped OFF) nearly every man:
+   up to 23 in 100. KNOWN AND LEFT OUT: the other 28 files' men have the same hollow helmets, and their heads are
+   still inside out in the files; both want mending before item 112's row is turned on. The mend here is the tool's
+   for any of them (helmets_of, backs_of_heads, men_right_side_out), but each file so mended is a new file to pin.
+   The country markings were never missing: the test pictures did not draw them. The game lays them from each
+   file's `marks` (CampaignMiniatures.cpp, PlaneMarks), and the finer Dauntless's file names the star on both sides of
+   her fuselage, above her port wing and below her starboard one.
+   Tests: air_planes_fine_test (the four files' new sizes and prints), air_glass_test (the finer Sturmovik's men now
+   need no turning; the Kate's and the Val's are turned as before, 3,874 and 2,703 triangles, the backs of their heads
+   not among them), `planes_fine.py --check` (the back of a head in each of these four files' helmets). Look for on the
+   Mac: over Midway, from ahead of and above a Dauntless, her gunner's helmet whole down to his collar.
