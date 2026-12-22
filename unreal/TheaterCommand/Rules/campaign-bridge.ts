@@ -8698,7 +8698,7 @@ function foldPage(s: Game, reg: number): Page | null {
 function raidSort(s: Game, kind: string, target: number): string {
   if (kind === 'fleet' || kind === 'strike') return 'fleet';
   if (kind === 'harbour') return 'harbour';
-  if (kind === 'superiority') return 'airfield';
+  if (kind === 'superiority' || kind === 'airfield') return 'airfield';
   if (kind === 'ground') return 'troops';
   if (kind === 'line') return 'works';
   if (kind === 'town') return 'town';
