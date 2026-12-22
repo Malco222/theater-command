@@ -408,7 +408,7 @@ describe('a fallen friend\'s country', () => {
       expect(op.declare).toEqual(['YUG']);
       expect(told).toContain('up:ITA:YUG:took:SVK');
       const card = g.headlines.find((h) => h.turn === g.turn && h.warn === 'An army on your frontier')!;
-      expect(card.text).toMatch(/^Italy is bringing its army up to your frontier: you hold Slovakia, which stood on its side, and its staff means to take that country back\. It may declare war as soon as /);
+      expect(card.text).toMatch(/^Italy is bringing its army up to your frontier: you made war on Slovakia, which stood on its side, and hold what you took\. Its staff means to take it back\. It may declare war as soon as /);
       expect(card.text).toMatch(/Man the frontier you share with it and it will think again\.$/);
       expect(staffPhase(g, 'ITA')?.declare ?? []).toEqual([]);
 
@@ -417,7 +417,7 @@ describe('a fallen friend\'s country', () => {
       for (let m = 0; m < t.prep + 1 && go.flags['st:go:ITA'] !== go.turn; m++) { go.turn++; decide(go, 'ITA'); }
       expect(go.flags['st:go:ITA']).toBe(go.turn);
       expect(staffPhase(go, 'ITA')!.declare).toEqual(['YUG']);
-      expect(pounceTold(go, 'ITA', 'YUG', 'go')).toBe('It means to take back Slovakia, which you made war on and conquered.');
+      expect(pounceTold(go, 'ITA', 'YUG', 'go')).toBe('It means to take back what you took from Slovakia.');
 
       // He mans the frontier Italy weighed: she stands down and says so. The cause stands, and she thinks again later.
       const off = clone(g);
@@ -440,7 +440,7 @@ describe('a fallen friend\'s country', () => {
     const n = g.headlines.length;
     pounceTold(g, 'ITA', 'YUG', 'up', 1, ['YUG']);
     expect(g.headlines.length).toBe(n + 1);
-    expect(g.headlines[n].text).toBe('Italy is bringing its army up to Yugoslavia\'s frontier: Yugoslavia holds Slovakia, which stood on its side.');
+    expect(g.headlines[n].text).toBe('Italy is bringing its army up to Yugoslavia\'s frontier: Yugoslavia made war on Slovakia, which stood on its side, and holds what it took.');
   });
 });
 

@@ -498,7 +498,8 @@ export function pounceTold(g: Game, nat: string, x: string, what: 'up' | 'off' |
   openingWatch.tell?.({ turn: g.turn, nat, on: x, what, why: r?.why, tied: r?.tied, with: r?.with, friend: r?.friend });
   if (what === 'go') {
     delete g.flags[key]; delete g.flags[warned];
-    if (r?.why === 'took' && r.friend) return `It means to take back ${nameOf(g, r.friend)}, which ${x === me ? 'you' : nameOf(g, x)} made war on and conquered.`;
+    // (Said so that it is true of a country that took a part as of one that took the whole.)
+    if (r?.why === 'took' && r.friend) return `It means to take back what ${x === me ? 'you' : nameOf(g, x)} took from ${nameOf(g, r.friend)}.`;
     if (r?.why === 'help' && r.friend) return `It comes in to take the weight off ${r.friend === me ? 'you' : nameOf(g, r.friend)}.`;
     return `It has watched ${x === me ? 'your army' : `${nameOf(g, x)}'s army`} taken up against ${busy}, and takes its chance.`;
   }
@@ -514,7 +515,7 @@ export function pounceTold(g: Game, nat: string, x: string, what: 'up' | 'off' |
       const whose = x === me ? 'your army' : `${nameOf(g, x)}'s army`;
       const where = x === me ? 'your frontier' : `the frontiers of ${nameOf(g, x)} and its allies, yours among them`;
       warning(g, 'An army on your frontier', r?.why === 'took' && r.friend
-        ? `${Name(g, nat)} is bringing its army up to ${where}: ${x === me ? 'you hold' : `${nameOf(g, x)} holds`} ${nameOf(g, r.friend)}, which stood on its side, and its staff means to take that country back. It may declare war as soon as ${span}. Man the frontier you share with it and it will think again.`
+        ? `${Name(g, nat)} is bringing its army up to ${where}: ${x === me ? 'you' : nameOf(g, x)} made war on ${nameOf(g, r.friend)}, which stood on its side, and ${x === me ? 'hold what you took' : 'holds what it took'}. Its staff means to take it back. It may declare war as soon as ${span}. Man the frontier you share with it and it will think again.`
         : r?.why === 'help' && r.friend
         ? `${Name(g, nat)} is bringing its army up to ${where}, to take the weight off ${nameOf(g, r.friend)}. It may declare war as soon as ${span}. Man the frontier you share with it and it will think again.`
         : `${Name(g, nat)} is bringing its army up to ${where}: its staff reckons ${whose} is taken up against ${busy}. It may declare war as soon as ${span}. Man the frontier you share with it, or see that army freed, and it will think again.`,
@@ -522,7 +523,7 @@ export function pounceTold(g: Game, nat: string, x: string, what: 'up' | 'off' |
     } else headline(g, 'event', `${Name(g, nat)} has stood its army down from your frontier: the moment has passed.`, nat);
   } else if (allied(g, me, x) || allied(g, me, nat)) {
     if (what === 'up') headline(g, 'info', r?.why === 'took' && r.friend
-      ? `${Name(g, nat)} is bringing its army up to ${nameOf(g, x)}'s frontier: ${nameOf(g, x)} holds ${nameOf(g, r.friend)}, which stood on its side.`
+      ? `${Name(g, nat)} is bringing its army up to ${nameOf(g, x)}'s frontier: ${nameOf(g, x)} made war on ${nameOf(g, r.friend)}, which stood on its side, and holds what it took.`
       : `${Name(g, nat)} is bringing its army up to ${nameOf(g, x)}'s frontier: its staff reckons ${nameOf(g, x)}'s army is taken up against ${busy}.`, nat, frontierOf(g, x, nat));
     else headline(g, 'info', `${Name(g, nat)} has stood its army down from ${nameOf(g, x)}'s frontier.`, nat);
   }

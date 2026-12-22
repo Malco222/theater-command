@@ -84,7 +84,7 @@ function peaceRows(): void {
 const t0 = Date.now();
 const wars: string[] = [];
 const news: string[] = [];
-const TOLD = /takes its chance|take the weight off|draw his army off|bringing its army up|stood its army down|comes in to take|has watched|means to take back/;
+const TOLD = /takes its chance|take the weight off|draw his army off|bringing its army up|stood its army down|comes in to take|has watched|means to take back|made war on/;
 if (human && !saved) { for (let k = 0; !humanUp(g) && k < 400; k++) stepAI(g); beginHuman(g); }
 for (let m = 0; m < months && (!human || g.nations[human]?.alive); m++) {
   const from = g.headlines.length;
