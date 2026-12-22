@@ -1,4 +1,5 @@
 #include "Battle/AirShow.h"
+#include "Battle/AirTurretLaws.h"
 #include "Battle/AirBombs.h"
 
 #include <cctype>
@@ -186,6 +187,14 @@ namespace AirShow
 			std::vector<TrueGun> Guns;
 			double HullZ = 0.0;
 		};
+		/** The battle's names for the aircraft with files, as the scene finds them: AAirBattle::ModelFor. */
+		std::string TrueNameOf(const std::string& Model)
+		{
+			static const std::map<std::string, std::string> Named = { { "G4M", "Betty" }, { "G3M", "Nell" }, { "Pe-2", "Pe2" }, { "LeO 451", "LeO451" }, { "SM.79", "SM79" },
+				{ "B5N", "Kate" }, { "D3A", "Val" }, { "SBD", "Dauntless" }, { "TBD", "Devastator" } };
+			const auto Name = Named.find(Model);
+			return Name == Named.end() ? Model : Name->second;
+		}
 		const TrueGuns* TrueGunsOf(const std::string& Model)
 		{
 			static const std::map<std::string, TrueGuns> Every = {
@@ -209,11 +218,7 @@ namespace AirShow
 				{ "Sturmovik", { { { "turret.1", -1.05, 0.0, 1.09 } }, 0.05 } },
 				{ "Bomber", { { { "turret.1", 7.52, 0.0, -0.39 }, { "turret.2", -2.08, 0.0, 1.04 } }, -0.20 } },
 			};
-			// (the battle's names for them, as the scene finds their files: AAirBattle::ModelFor)
-			static const std::map<std::string, std::string> Named = { { "G4M", "Betty" }, { "G3M", "Nell" }, { "Pe-2", "Pe2" }, { "LeO 451", "LeO451" }, { "SM.79", "SM79" },
-				{ "B5N", "Kate" }, { "D3A", "Val" }, { "SBD", "Dauntless" }, { "TBD", "Devastator" } };
-			const auto Name = Named.find(Model);
-			const auto Its = Every.find(Name == Named.end() ? Model : Name->second);
+			const auto Its = Every.find(TrueNameOf(Model));
 			return Its == Every.end() ? nullptr : &Its->second;
 		}
 	}
@@ -8528,8 +8533,23 @@ namespace AirShow
 				}
 			}
 			M.Index = Index;
-			Mounts.push_back(M);
 			Index += std::max(4, Of);
+			if (bGunsTurn && bGunTrue)
+			{
+				// (the row "flyGunsTurn": the gun her file has there, as the scene finds it, AirTurret::MountAt. Two of the rules'
+				// guns on the one gun she has, a Betty's two on her back: one gunner, and he can be on one fighter)
+				const bool bOwn = TrueGunsOf(C.Model) != nullptr;
+				const std::vector<AirTurret::Placed>* const Laws = AirTurret::LawsOf(bOwn ? TrueNameOf(C.Model) : "Bomber");
+				const double Fit = bOwn ? 1.0 : C.Form.Span / 19.8;
+				double Least = 0.4 * Fit;
+				if (Laws) for (const AirTurret::Placed& Each : *Laws)
+				{
+					const double Away = Len(Each.At * Fit - M.Station);
+					if (Away < Least) { Least = Away; M.Law = &Each.Is; }
+				}
+				if (M.Law && std::any_of(Mounts.begin(), Mounts.end(), [&M](const MountAt& Had) { return Had.Law == M.Law; })) continue;
+			}
+			Mounts.push_back(M);
 		}
 		return Mounts;
 	}
@@ -8597,15 +8617,15 @@ namespace AirShow
 		return 0;
 	}
 
-	bool Show::Bears(const Craft& C, const MountAt& M, const Loadout& L, const Craft& Foe) const
+	bool Show::Bears(const Craft& C, const MountAt& M, const Loadout& L, const Craft& Foe, double Past) const
 	{
 		const Gun& Row = *M.Row;
 		const Vec Rel = Foe.P - C.P;
 		if (Len(Rel) >= (Row.Kind == "rifle" ? L.ReachRifle : L.ReachHeavy)) return false;
-		return InArc(C, M, Rel);
+		return InArc(C, M, Rel, Past);
 	}
 
-	bool Show::InArc(const Craft& C, const MountAt& M, const Vec& Rel) const
+	bool Show::InArc(const Craft& C, const MountAt& M, const Vec& Rel, double Past) const
 	{
 		const Gun& Row = *M.Row;
 		const Vec F0 = Ahead(C.Hdg, C.Gam), R0 = RightOf(C.Hdg), U0 = R0.Cross(F0);
@@ -8626,7 +8646,100 @@ namespace AirShow
 			if (C.Form.bRearGun && Fx_ > 0.0) return false;
 			if (!(M.Window == "top" ? Pitch > -5.0 : M.Window == "ball" ? Pitch < 5.0 : M.Window == "chin" ? Fx_ > 0.0 && Pitch < 20.0 : Pitch > 0.0)) return false;
 		}
-		return OwnClear(C, M.Station, Norm(Vec(Fx_, Fy, Fz)));
+		const Vec Way = Norm(Vec(Fx_, Fy, Fz));
+		// (the row "flyGunsTurn": and his gun, as it is drawn, can be laid there)
+		if (M.Law && AirTurret::WayOf(*M.Law, AirTurret::Aim(*M.Law, Way)).Dot(Way) < std::cos((Past > 0.0 ? Past : 0.8 * GunBearsDeg) * Deg)) return false;
+		return OwnClear(C, M.Station, Way);
+	}
+
+	double Show::SwingGun(int Mount, const Craft& C, const MountAt& M, const Vec* Way, double Dt)
+	{
+		GunStand& S = Stands[Mount];
+		// (at rest until he first has somebody to follow: not on him at once, as a near shape newly drawn is)
+		S.Gun.bSeen = true;
+		const Vec Own = Way ? ToOwn(C, *Way) : Vec();
+		if (S.T != AirT) AirTurret::Step(S.Gun, *M.Law, Way ? &Own : nullptr, S.T < 0.0 ? Dt : AirT - S.T);
+		S.T = AirT;
+		return Way ? Between(AirTurret::WayOf(*M.Law, S.Gun.Is), Own) : 0.0;
+	}
+
+	bool Show::BurstOn(int Mount, bool bAlone) const
+	{
+		// (he opens as he has him and holds it 2.4 to 3.2 seconds, for few fighters stay longer in one gun's reach; then bursts of
+		// 1 to 1.6 with as long and a little more between, each gunner his own)
+		const auto Its = Stands.find(Mount);
+		if (Its == Stands.end() || Its->second.OnSince < 0.0) return true;
+		const double Own = std::fmod(static_cast<double>(Mount) * 0.6180339887498949, 1.0), First = 2.4 + 0.8 * Own;
+		const double Since = AirT - Its->second.OnSince;
+		// (her one gunner, back to back with her pilot, has nobody to spell him: he holds it near twice as long, and his pauses are half)
+		if (bAlone) return Since < 2.0 * First || std::fmod(Since - 2.0 * First, 3.2) >= 0.7;
+		if (Since < First) return true;
+		const double Rest = 1.8 - 0.4 * Own, Burst = 1.0 + 0.6 * Own;
+		return std::fmod(Since - First, Rest + Burst) >= Rest;
+	}
+
+	Vec Show::GunStands(int Mount, const Craft& C, const MountAt& M) const
+	{
+		const auto Its = Stands.find(Mount);
+		return Norm(Local(C, AirTurret::WayOf(*M.Law, Its == Stands.end() ? AirTurret::Angles() : Its->second.Gun.Is)) - C.P, Up);
+	}
+
+	double Show::SwingTime(int Mount, const Craft& C, const MountAt& M, const Vec& Way) const
+	{
+		const auto Its = Stands.find(Mount);
+		const AirTurret::Angles Is = Its == Stands.end() ? AirTurret::Angles() : Its->second.Gun.Is, To = AirTurret::Aim(*M.Law, ToOwn(C, Way), Is.Train);
+		// (the short way round where it goes all the way round, else back through the way it came; and the line, not the ring,
+		// as AirTurret::Step swings it)
+		const double Round = M.Law->bRound ? AirTurret::Wrapped(To.Train - Is.Train) : To.Train - Is.Train;
+		const double Rise = std::min(std::fabs(AirTurret::RiseOf(M.Law->Rest) + 0.5 * (Is.Lift + To.Lift)), 75.0);
+		return std::hypot(Round * std::cos(Rise * Deg), To.Lift - Is.Lift) / (M.Law->Free() ? AirTurret::HandSpeed : AirTurret::TurretSpeed);
+	}
+
+	void Show::WatchFor(const std::map<int, std::vector<Craft*>>& OnBox, double Dt)
+	{
+		for (const auto& Pair : Crafts)
+		{
+			const Craft& C = Pair.second;
+			if (C.bFighter || C.Doing == Role::Fall || C.Doing == Role::Gone || C.Doing == Role::Ground) continue;
+			const auto L = Loadouts.find(C.Nation + ":bmr");
+			if (L == Loadouts.end()) continue;
+			const auto OnIt = OnBox.find(C.Group);
+			const bool bWatch = OnIt != OnBox.end() && C.bShown && (C.Doing == Role::Slot || C.Doing == Role::Straggle);
+			for (const MountAt& M : MountsOf(C, L->second))
+			{
+				if (!M.Law) continue;
+				const int Key = C.Key * 64 + M.Index;
+				GunStand& S = Stands[Key];
+				if (S.T == AirT) continue;
+				const auto Laid = Lays.find(Key);
+				if (Laid != Lays.end() && Laid->second.T == AirT) { SwingGun(Key, C, M, &Laid->second.Way, Dt); continue; }
+				// (he looks round four times a second, each in his turn, and leaves the one he is on for one a fifth nearer)
+				if (!bWatch) S.Watch = 0;
+				else if (AirT >= S.Look)
+				{
+					S.Look = AirT + 0.2 + 0.1 * std::fmod(static_cast<double>(Key) * 0.6180339887498949, 1.0);
+					double Least = GunWatchM;
+					int Best = 0;
+					for (const Craft* F : OnIt->second)
+					{
+						if (F->Side == C.Side || !F->bShown) continue;
+						const double D = Len(F->P - C.P);
+						if (D >= GunWatchM) continue;
+						// (one his gun cannot reach yet, but nearly: he waits for him at its stop, ten metres to a degree)
+						const Vec Way = ToOwn(C, F->P - C.P) * (1.0 / std::max(1.0, D));
+						const double Past = Between(AirTurret::WayOf(*M.Law, AirTurret::Aim(*M.Law, Way, S.Gun.Is.Train)), Way) / Deg;
+						if (Past > 45.0) continue;
+						const double Off = (D + 10.0 * Past) * (F->Key == S.Watch ? 0.8 : 1.0);
+						if (Off < Least) { Least = Off; Best = F->Key; }
+					}
+					S.Watch = Best;
+				}
+				const Craft* const X = S.Watch ? Find(S.Watch) : nullptr;
+				if (!X || X->Doing != Role::Fight) { S.Watch = 0; SwingGun(Key, C, M, nullptr, Dt); continue; }
+				const Vec Way = GunWant(C, Local(C, M.Station), *X, Len(X->P - C.P), *M.Row, Key);
+				SwingGun(Key, C, M, &Way, Dt);
+			}
+		}
 	}
 
 	void Show::GiveGunners()
@@ -8647,6 +8760,9 @@ namespace AirShow
 			for (int Key_ : MembersOf(Box))
 			{
 				Craft& C = Crafts.find(Key_)->second;
+				// (the row "flyGunsTurn": none to a bomber whose own fall is upon her: her guns have stopped, FireGuns, and each
+				// frame he was given one it was taken from him, while another of her box could have had it)
+				if (bGunsTurn && bGunTrue && AirT + 2.0 * GunDt + 0.05 >= C.FallDue) continue;
 				if (C.Group == Box && !C.bFighter && C.bShown && (C.Doing == Role::Slot || C.Doing == Role::Straggle)) Ships.push_back(&C);
 			}
 			if (Ships.empty()) continue;
@@ -8670,6 +8786,7 @@ namespace AirShow
 				Craft* Best = nullptr;
 				MountAt BestM;
 				double BestScore = 1e18;
+				double BestTurn = 0.0; // (the row "flyGunsTurn": the seconds he needs to have his gun on it)
 				bool bNamedComing = false;
 				bool bNamedCrossed = false; // (the row "flyGunLine": a window of the named bomber's bore, a friend in its line)
 				// (on its run in, or on the wing of one: where it will be in a few seconds can be told)
@@ -8707,8 +8824,15 @@ namespace AirShow
 						double Score = Swing + (M.Row->Mount == "hand" ? 3.0 : 0.0) + (bNow ? 0.0 : 4.0) - (bNamed ? 1000.0 : 0.0);
 						// (his gun on another just now: the seconds it would take him to swing it round to this one. Too
 						// many, and it is not his)
+						// (the row "flyGunsTurn": wherever it stands, for it is drawn there)
+						const double Turns = M.Law ? SwingTime(Key, C, M, Norm(Rel, Ahead(C.Hdg))) : 0.0;
 						const auto Laid = Lays.find(Key);
-						if (Laid != Lays.end() && Laid->second.T >= 0.0 && AirT - Laid->second.T <= 0.5)
+						if (M.Law)
+						{
+							if (Turns > 2.0) continue;
+							Score += 2.0 * Turns;
+						}
+						else if (Laid != Lays.end() && Laid->second.T >= 0.0 && AirT - Laid->second.T <= 0.5)
 						{
 							const double Turn = Between(Laid->second.Way, Norm(Rel, Ahead(C.Hdg))) / ((M.Row->Mount == "hand" ? 50.0 : 40.0) * Deg);
 							if (Turn > 2.0) continue;
@@ -8739,7 +8863,7 @@ namespace AirShow
 								continue;
 							}
 						}
-						if (Score < BestScore) { BestScore = Score; Best = &C; BestM = M; }
+						if (Score < BestScore) { BestScore = Score; Best = &C; BestM = M; BestTurn = Turns; }
 					}
 				}
 				if (!Best) continue;
@@ -8748,6 +8872,7 @@ namespace AirShow
 				if (bNamedCrossed && BestScore > -500.0 && H.E.What == "air:lost") Check.GunLineNamedElsewhere++;
 				Shot* S = ShotOf(Book(At, *Best, X, Best->Key * 64 + BestM.Index, BestM.Window, BestM.Station));
 				S->OnAt = AirT + Shots.U(1.0, 1.4);
+				if (BestM.Law) S->OnAt = std::max(S->OnAt, AirT + BestTurn + 0.25);
 				if (Moment* Told = MomentOf(S->Id)) Told->StrikeAt = S->OnAt + Len(X.P - Best->P) / 700.0;
 			}
 		}
@@ -9250,11 +9375,28 @@ namespace AirShow
 						Touched.insert(S->Id);
 					}
 				}
+				if (M.Law && !Man.Shot && OnIt != OnBox.end())
+				{
+					// (the row "flyGunsTurn": of the fighters on his box he takes the one he can soonest be on, the seconds it is
+					// off at 150 m/s and those his gun needs to be laid on it: not the nearest his gun may never reach)
+					Man.X = nullptr;
+					double Soonest = 1e18;
+					for (Craft* Fp : OnIt->second)
+					{
+						const double D = Len(Fp->P - C.P);
+						if (Fp->Side == C.Side || D >= 700.0 || !Bears(C, M, L->second, *Fp, GunStopsDeg)) continue;
+						// (and one that crosses his sights faster than a gun is swung he leaves for one he can follow)
+						const Vec Rel = Fp->P - C.P;
+						const double Crosses = Len(Rel.Cross(Fp->GunV - C.GunV)) / std::max(1.0, D * D) / Deg;
+						const double Takes = D / 150.0 + SwingTime(Key, C, M, Norm(Rel, Up)) + 0.1 * std::max(0.0, Crosses - 35.0);
+						if (Takes < Soonest) { Soonest = Takes; Man.X = Fp; }
+					}
+				}
 				if (!Man.X) continue;
-				if (!Man.Shot && !Bears(C, M, L->second, *Man.X)) continue;
+				if (!Man.Shot && !M.Law && !Bears(C, M, L->second, *Man.X)) continue;
 				Check.GunnerSees[M.Window]++;
 				// (he fires in bursts while he is on it; all through the one that carries a hit)
-				Man.bFire = Man.Shot != 0 ? bBears : (AirT >= Lays[Key].HoldUntil && std::sin(AirT * 1.7 + C.Key * 0.37 + M.Index) > -0.25);
+				Man.bFire = Man.Shot != 0 ? bBears : M.Law ? AirT >= Lays[Key].HoldUntil && BurstOn(Key, C.Form.bRearGun) : (AirT >= Lays[Key].HoldUntil && std::sin(AirT * 1.7 + C.Key * 0.37 + M.Index) > -0.25);
 				Man.Far = Man.Shot ? -1.0 : Len(Local(C, M.Station) - Eye);
 				Crew.push_back(Man);
 			}
@@ -9305,7 +9447,24 @@ namespace AirShow
 				Run = CourseOf(X, Dt, B.Fl.Life + 2.0 * Dt);
 				bTrue = Safe(Run) && SolveOn(B, Run, WalkOf(*S), TrueWay, Flight0) && (AirT < X.HeldTo || Sure(X, Flight0));
 			}
-			const bool bOn = bTrue ? LayGun(Key, TrueWay, Row, 0.0, Way) : LayGun(Key, GunWant(C, B.At, X, Near, Row, Key), Row, 0.2, Way);
+			const Vec Sight = bTrue ? TrueWay : GunWant(C, B.At, X, Near, Row, Key);
+			if (Man.M.Law && (Lays[Key].T < 0.0 || AirT - Lays[Key].T > 1.5 * Dt + 0.01))
+			{
+				// (the row "flyGunsTurn": he takes it up from where his gun stands, not from on it)
+				Lays[Key].Way = GunStands(Key, C, Man.M);
+				Lays[Key].T = AirT - std::min(Dt, 0.5);
+			}
+			bool bOn = LayGun(Key, Sight, Row, bTrue ? 0.0 : Man.M.Law ? 0.1 : 0.2, Way);
+			if (Man.M.Law)
+			{
+				// (the row "flyGunsTurn": his bursts are counted from when he has him: he opens then, near on, and keeps on while
+				// he is as near as any gunner's fire is with it off)
+				GunStand& His = Stands[Key];
+				if (AirT - His.OnLast > 0.4) His.OnSince = -1.0;
+				bOn = bOn && (His.OnSince >= 0.0 || Between(Way, Sight) < GunOpensDeg * Deg);
+				if (bOn && His.OnSince < 0.0) His.OnSince = AirT;
+				if (bOn) His.OnLast = AirT;
+			}
 			if (!bOn || !Man.bFire || Man.Far > Cut) continue;
 			// (the damage timed: a round fired now would come after it had begun; he holds)
 			const double Stop = !S ? -1.0 : S->ReleaseAt >= 0.0 ? S->ReleaseAt : S->Plan;
@@ -9314,6 +9473,13 @@ namespace AirShow
 			Lay& G = Lays[Key];
 			double End = 0.0;
 			bool bStrikes = false;
+			if (Man.M.Law && !S)
+			{
+				// (the row "flyGunsTurn": the fighter, or the lead on him, a little past where his gun goes: he fires as near him
+				// as it does, along his gun, never along the line it cannot be laid on. A burst the battle counted never)
+				const Vec Own = ToOwn(C, Way), Goes = AirTurret::WayOf(*Man.M.Law, AirTurret::Aim(*Man.M.Law, Own));
+				if (Between(Goes, Own) > 0.5 * Deg) Way = Norm(Local(C, Goes) - C.P, Way);
+			}
 			if (bTrue && Between(Way, TrueWay) < 0.35 * Deg && OwnClear(C, Man.M.Station, ToOwn(C, TrueWay), Dt))
 			{
 				// (where they come into its airframe, and no other aircraft in their way there)
@@ -9398,6 +9564,13 @@ namespace AirShow
 				if (S->bLineWaited) Check.GunLineMarks.push_back({ S->Id, 'c', AirT, S->OnAt });
 				S->LineSince = -1.0;
 			}
+			if (Man.M.Law && SwingGun(Key, C, Man.M, &Way, Dt) > GunBearsDeg * Deg)
+			{
+				// (the row "flyGunsTurn": his gun is not on that line yet: he swings it there, and opens when it is)
+				Check.HeldSteps++;
+				Check.BearHolds++;
+				continue;
+			}
 			if (bGunTrue)
 			{
 				// (the row "flyGunTrue": his sidestep past the fighter's edge jumps as it rolls or crosses his sights close in. A
@@ -9481,6 +9654,7 @@ namespace AirShow
 			}
 			G.Fired = AirT;
 		}
+		if (bGunsTurn && bGunTrue) WatchFor(OnBox, Dt);
 
 		// The nearest guns first, as many as the kit can draw.
 		std::sort(Asked.begin(), Asked.end(), [](const Want& A, const Want& B) { return A.Far < B.Far; });
@@ -9972,7 +10146,9 @@ namespace AirShow
 		const bool bWatch = (C.Doing == Role::Slot || C.Doing == Role::Straggle) && C.bShown && Len(C.P - Eye) < GunWatchEyeM;
 		const auto First = Lays.lower_bound(C.Key * 64 + 32), Past = Lays.lower_bound(C.Key * 64 + 64);
 		const bool bLaid = std::any_of(First, Past, [this](const std::pair<const int, Lay>& Each) { return Each.second.T == AirT; });
-		if (!bWatch && !bLaid) return;
+		const auto Stood = Stands.lower_bound(C.Key * 64 + 32), Ends = Stands.lower_bound(C.Key * 64 + 64);
+		const bool bStands = std::any_of(Stood, Ends, [](const std::pair<const int, GunStand>& Each) { return Each.second.Gun.Is.Train != 0.0 || Each.second.Gun.Is.Lift != 0.0; });
+		if (!bWatch && !bLaid && !bStands) return;
 		const auto L = Loadouts.find(C.Nation + ":bmr");
 		if (L == Loadouts.end()) return;
 		std::vector<std::pair<double, const Craft*>> Coming; // (nearest first)
@@ -9995,7 +10171,18 @@ namespace AirShow
 			Line.Key = Key;
 			Line.Of = std::max(1, static_cast<int>(M.Row->At.size()));
 			Line.At = M.Station;
-			if (Its != Lays.end() && Its->second.T == AirT)
+			if (M.Law)
+			{
+				// (as his gun stands, at every distance from the eye: the scene's own step comes to it at once, and none is told
+				// for one at rest)
+				const auto Is = Stands.find(Key);
+				if (Is == Stands.end()) continue;
+				Line.bFiring = Its != Lays.end() && Its->second.ShownAt == AirT;
+				const AirTurret::Angles& At = Is->second.Gun.Is;
+				if (!Line.bFiring && At.Train == 0.0 && At.Lift == 0.0) continue;
+				Line.Way = AirTurret::WayOf(*M.Law, At);
+			}
+			else if (Its != Lays.end() && Its->second.T == AirT)
 			{
 				Line.bFiring = Its->second.ShownAt == AirT;
 				Line.Way = ToOwn(C, Line.bFiring ? Its->second.Shown : Its->second.Way);

@@ -779,19 +779,31 @@ done
 
 # ---- Guns and turrets follow their fire (release 2 pass 4, 22 December 2026; the Battle rules card's flyGunsTurn, shipped
 # off; Battle/AirTurret, AIR-SCENE.md item 115). air_turret_test: every turret and hand gun of every aircraft file, turned
-# over its travel (no muzzle in her own hull, on the line it is given, never past its limits), the laying, and three raids
-# flown with the row off and on: the same flight and effects to the last bit, and the guns drawn on their fire; the scene's
-# side from its source. Built and run with clang++ too where it is. ----
+# over its travel (no muzzle in her own hull, on the line it is given, never past its limits), the laying, the show's own table
+# of their travels against the files, and five raids flown with the row off and on: no stream leaves a gun not laid on it, the
+# sky no quieter, the same aircraft lost, every aircraft where it was until a gunner's fire first moves one; the scene's
+# side from its source. Then every check of the show over the recordings with the row on beside every row as shipped. Built and run with clang++ too where it is. ----
 for C in "$CXX" clang++; do
   command -v "$C" > /dev/null 2>&1 || continue
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
     "$HERE/air_turret_test.cpp" "$SRC/Battle/AirTurret.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
     -o "$OUT/air_turret_test"; then echo "FAIL: air_turret_test does not build with $C"; STATUS=1; continue; fi
-  if "$OUT/air_turret_test" "$ROOT/Content/Models" "$SRC" "$HERE/data/lancaster-day.json" "$HERE/data/fleet-us-1944.json" "$ROOT/Content/Data/AirBattles/bremen-b17.json" > "$OUT/air_turret_test.txt"; then
-    echo "pass: every turret and hand gun turns to its fire, clear of her own hull, and the row changes no flight ($C)"
+  if "$OUT/air_turret_test" "$ROOT/Content/Models" "$SRC" "$HERE/data/lancaster-day.json" "$HERE/data/fleet-us-1944.json" "$ROOT"/Content/Data/AirBattles/{bremen-b17,oahu,midway-fleet}.json > "$OUT/air_turret_test.txt"; then
+    echo "pass: every turret and hand gun turns to its fire, clear of her own hull, and no gunner fires until his bears ($C)"
   else
     echo "FAIL: guns and turrets that follow their fire ($C; $OUT/air_turret_test.txt):"
     grep "FAIL" "$OUT/air_turret_test.txt" || true
+    STATUS=1
+  fi
+done
+mkdir -p "$OUT/guns-turn"
+for F in "$@"; do
+  if AIR_SHOW_GUNS_TURN=1 AIR_SHOW_PRESS_ON=1 AIR_SHOW_GUN_TRUE=1 AIR_SHOW_SHIP_FLAK=1 AIR_SHOW_BOX_APART=1 AIR_SHOW_TIGHT_BOX=1 AIR_SHOW_BOX_CLOSE=1 AIR_SHOW_STRAG_FALL=1 AIR_SHOW_ESCORT_OVER=1 AIR_SHOW_BOMB_RUN=1 AIR_SHOW_FLAK_HITS=1 AIR_SHOW_FALL_LOOKS=1 AIR_SHOW_PILOTS=1 AIR_SHOW_B17_FINE=1 \
+       "$OUT/air_show_test" "$F" "$OUT/guns-turn" > "$OUT/guns-turn/$(basename "$F" .json).txt"; then
+    echo "pass: with flyGunsTurn and every row as shipped on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with flyGunsTurn and every row as shipped on, the show over $(basename "$F") ($OUT/guns-turn/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/guns-turn/$(basename "$F" .json).txt" || true
     STATUS=1
   fi
 done

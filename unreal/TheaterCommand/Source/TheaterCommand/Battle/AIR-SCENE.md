@@ -3084,18 +3084,35 @@ with what they send (nothing of it is in any recording today, so every golden st
    and out of sight, stays as modelled (`bShut`). It does not look at the barrel between mount and muzzle.
    How the line gets there: `AirShow::PlaneOut::GunLines`, filled only with the row on (`TellGunLines`): the line fired
    this frame, else the line laid, else, for a bomber within 600 m of the eye, the line to the fighter within 2,000 m
-   coming at his box and in his arc, so that his gun is on it when he opens fire. Read out only: nothing in the flight reads it.
+   coming at his box and in his arc, so that his gun is on it when he opens fire. (Since the last paragraph below: the way the gun stands.)
    His tracers are drawn from the turned muzzle, moved in the scene (`GunSwung`; the frame before's, as effects play first).
    With `flyGlass` on as well, a turret's own panes turn with it inside section 7 and stay see-through, and the lining
    of its walls goes into its piece.
-   Known: the show gives a gunner a new fighter at once, so a gun can trail its own tracers for up to about two seconds. A hand
+   Known: a hand
    gunner's forearms are part of his gun's piece and swing with it, his body is not: at wide angles they part from him
    (plain in a sketch of a B-17's waist at 50 degrees). Far shapes keep their guns at rest. The He 111's beam guns are
    not in her file. Fighters are never touched.
    Cost, on: one more piece drawn for each gun position of each near bomber (nine for a B-17), and 12,131 points
    worked again in a frame in which all nine move (14,460, and the panes' 2,158, with `flyGlass`); none at rest. The frame time is for the Mac to say.
-   Tests: air_turret_test (every aircraft file swept over its travel, the laying, three raids flown with the row off and
-   on to the same last bit, the scene's side from its source). Unreal-only: AirBattle.cpp and .h, AirBattleState.h,
+   Tests: air_turret_test (every aircraft file swept over its travel, the laying, five raids flown with the row off and
+   on, the scene's side from its source). Unreal-only: AirBattle.cpp and .h, AirBattleState.h,
    LandLive.cpp, Release2Ship.cpp.
    Look for: the B-17's top and ball turrets on their own tracers, no gap where a turret stands, none turning the wrong
    way, no gun through her fuselage.
+   **A gunner fires when his gun bears** (branch air8/bears, the same day; on only with the row). As first built the show gave
+   a gunner a fighter and he fired that frame, his gun drawn still at rest or on another: over 10 degrees off its own tracers in 11
+   to 67 of 100 firing frames, and in a Kate or a Stuka half the time along a line her one gun cannot be laid on. Now the show keeps
+   how every gun stands (`Show::Stands`, `SwingGun`), by the very step the scene draws it by (`AirTurret::Step`, now in
+   AirTurret.h) over the same travels: `AirTurretLaws.h`, a table made from the aircraft files by `air_turret_test --laws` and held
+   to them by that test. MAKE IT AGAIN when a file's guns, or her hull about them, change. A table and not the files read as they are
+   drawn, so that what is flown does not ask which shapes have loaded.
+   A gunner follows the nearest fighter coming at his box from 2,000 m, waiting at his gun's stop for one not yet in reach
+   (`WatchFor`), wherever the eye is; of those within 700 m he takes the one he can soonest be on; he opens with his sight within
+   10 degrees of his aim (`GunOpensDeg`) and his gun within 3 of the line his rounds leave by (`GunBearsDeg`), and never else.
+   A fighter up to 7 degrees past his gun's travel (`GunStopsDeg`) he fires on as near as the gun goes, along the gun. A burst the
+   battle counted goes to a gun that can be on it within two seconds. He holds his first burst 2.4 to 3.2 s, then fires bursts of 1 to
+   1.6 with longer rests (`BurstOn`; a lone rear gunner longer), counted from when he has the fighter, not from a clock. Two of the
+   rules' guns on the one gun a file has (a Betty's back) are one gunner. The step itself no longer hurries a gun over a sill:
+   its guns rise first, then train. `GunLines` tells how the gun stands, so the scene (`TurnGuns`) needed no change.
+   What is flown differs on from off only by what follows from the gunners' fire; the battle's losses are the same. The He 111's
+   beam guns, not in her file, fire as before.

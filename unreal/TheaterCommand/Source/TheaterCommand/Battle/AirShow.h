@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Battle/AirMarks.h"
+#include "Battle/AirTurret.h"
 #include "Battle/ShipGuns.h"
 #include "Effects/TheaterFxCore.h"
 
@@ -646,6 +647,8 @@ namespace AirShow
 		/** (SetGunTrue; 0 with it off) Stream steps held because the sidestep past a fighter's edge would have swung a
 		 * gunner's line faster than he lays it (in HeldSteps too). */
 		long SwingHolds = 0;
+		/** (SetGunsTurn; 0 with it off) Stream steps held because his gun was not yet laid on the line (in HeldSteps too). */
+		long BearHolds = 0;
 		int GunLineBursts = 0, GunLineKills = 0, GunLineHanded = 0, GunLineKillsHanded = 0;
 		/** (and the losses held on past their time for a window's line to clear; those the battle named a bomber for that
 		 * went to another of her box, every window of hers that bore having a friend in its line) */
@@ -1149,14 +1152,24 @@ namespace AirShow
 		/**
 		 * "Guns and turrets follow their fire" (release 2 pass 4, 22 December 2026; AIR-SCENE.md item 115). On, each bomber's
 		 * PlaneOut::GunLines tells which way every gunner with a fighter in his sights has his gun, for the scene to turn the gun
-		 * it draws. Read out only: nothing in the show asks for it, so every flight, stream and hit is the same on as off. It
-		 * needs SetGunTrue, whose guns stand where the file has them. Off here; the air battle sets it from the row "flyGunsTurn".
+		 * it draws; and no stream leaves a gun that is not laid on it. The show keeps how each gun stands by the law the scene
+		 * draws it by (AirTurret::Step, the travels of AirTurretLaws.h): a gunner follows a fighter in from GunWatchM, swings his
+		 * gun on to the one he is given no faster than he lays it, and fires while it is within GunBearsDeg of the line his rounds
+		 * leave by; one past his gun's travel is not his. So his streams start later than with it off, and some are another
+		 * gunner's; which aircraft the battle has lost, and how many, stay the battle's. What is flown does not ask where the eye
+		 * is, but for MostGuns as ever. It needs SetGunTrue, whose guns stand where the file has them. Off here; the air battle
+		 * sets it from the row "flyGunsTurn".
 		 */
-		void SetGunsTurn(bool bOn) { bGunsTurn = bOn; }
+		void SetGunsTurn(bool bOn) { bGunsTurn = bOn; MountsKept.clear(); }
 		bool GunsTurn() const { return bGunsTurn; }
 		/** (SetGunsTurn) How far off a gunner with nobody in reach follows a fighter coming at his box with his gun, so that it is
-		 * on him when he opens fire; reckoned only for a bomber this near the eye (past it she has no gun drawn that turns). */
+		 * on him when he opens fire (GunWatchEyeM: for a gun her file has not, only for a bomber this near the eye, and told only). */
 		double GunWatchM = 2000.0, GunWatchEyeM = 600.0;
+		/** (SetGunsTurn) How far, degrees, his rounds' line may be from the way his gun is laid for him to fire: about what the eye
+		 * can tell between a barrel and its tracers. And how near his aim his sight must be before he opens (15 with it off). */
+		double GunBearsDeg = 3.0, GunOpensDeg = 10.0;
+		/** (SetGunsTurn) How far past his gun's travel a fighter may be, degrees, for him to fire on it as near as the gun goes. */
+		double GunStopsDeg = 7.0;
 		bool GunLine() const { return bGunLine; }
 		double GunLineM = 5.0, GunLineWait = 0.75;
 		/** (SetGunLine) Whether a loss whose time is up still waits for a window's line to clear (Advance): GiveGunners
@@ -1619,6 +1632,7 @@ namespace AirShow
 			Vec Station;
 			int Index = 32;
 			std::vector<Vec> Barrels; // (SetGunTrue) each of its guns' muzzles from Station; empty: side by side in it
+			const AirTurret::Mount* Law = nullptr; // (SetGunsTurn) how the gun her file has there turns; none: she has none there
 		};
 		/** A gun as the gunnery sees it: where its rounds leave, what carries them, how they fly, whose it is. */
 		struct Barrel
@@ -1703,6 +1717,28 @@ namespace AirShow
 			double ShownAt = -1.0;
 		};
 		std::map<int, Lay> Lays;
+		/** (SetGunsTurn) How each gunner's gun stands in her own frame, by his mount's key; the air time it was last swung; the
+		 * fighter he is watching come in (0 none), and when he looks round again. */
+		struct GunStand
+		{
+			AirTurret::Laid Gun;
+			double T = -1.0;
+			int Watch = 0;
+			double Look = -1e9;
+			double OnSince = -1.0, OnLast = -1e9; // (since when, and when last, he had the fighter he lays on in his sights)
+		};
+		std::map<int, GunStand> Stands;
+		/** (SetGunsTurn) Swings his gun toward Way (in the world; null: nobody to follow) for Dt, once a frame; how far off it
+		 * stands from it then, radians. */
+		double SwingGun(int Mount, const Craft& C, const MountAt& M, const Vec* Way, double Dt);
+		/** Whether he is in a burst, or between two. */
+		bool BurstOn(int Mount, bool bAlone) const;
+		/** The way his gun stands now, in the world; and the seconds he needs to swing it on to Way. */
+		Vec GunStands(int Mount, const Craft& C, const MountAt& M) const;
+		double SwingTime(int Mount, const Craft& C, const MountAt& M, const Vec& Way) const;
+		/** The gunners of every bomber who laid no gun this frame: each follows the nearest fighter coming at his box that his
+		 * gun can reach, or nearly, or puts it back to rest. */
+		void WatchFor(const std::map<int, std::vector<Craft*>>& OnBox, double Dt);
 		/** The gunnery's own dice: nothing it draws moves the pilots' or the weaves'. */
 		Dice Shots;
 		std::vector<Shot> Booked;
@@ -2107,9 +2143,9 @@ namespace AirShow
 		 * fighter comes in. */
 		void GiveGunners();
 		/** Whether a mount bears on Foe: inside its arc and its reach, the line clear of its own aircraft. */
-		bool Bears(const Craft& C, const MountAt& M, const Loadout& L, const Craft& Foe) const;
+		bool Bears(const Craft& C, const MountAt& M, const Loadout& L, const Craft& Foe, double Past = 0.0) const;
 		/** Bears, but for how far off: whether what lies Rel of her is in the mount's arc, and his line there clear of her. */
-		bool InArc(const Craft& C, const MountAt& M, const Vec& Rel) const;
+		bool InArc(const Craft& C, const MountAt& M, const Vec& Rel, double Past = 0.0) const;
 		/** Whether a line out of a window (its own frame) clears its own fuselage, fin and wings; with Dt, as she will
 		 * lie that many seconds on as well, rolling and turning as she is. */
 		static bool OwnClear(const Craft& C, const Vec& Station, const Vec& Way, double Dt = 0.0);

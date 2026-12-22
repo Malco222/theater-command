@@ -5,13 +5,22 @@
 //      the pivot lies in the piece's own box grown a little; swept over its travel, no muzzle is ever inside her fuselage;
 //      turned to any line within its travel, its guns point within 3 degrees of it, and past it, never past its limits;
 //   T2 the laying: plus trains to the right and lifts; no faster than its gunner; the short way round; held, then home;
-//   T3 each recording flown with the row off and on: the same flight and the same streams to the last bit; no gun's line told
-//      with it off; each line told belongs to a mount of the file she is drawn from; how far a gun drawn is from its fire;
+//   T3 each recording flown with the row off and on. A gunner opens when his gun bears, so his streams are not the same on as
+//      off, nor what follows from them (a fighter flying on for the rounds on their way to it; the gunnery's dice, thrown for a
+//      round that comes down on the ground or for a burst the battle counted; one newly drawn put clear of the rounds in the
+//      air). What holds: every aircraft where it was, to the
+//      last bit, until the first of those; the same losses of the same groups to the end; no gun's line told with it off; each
+//      line told belongs to a mount of the file she is drawn from; no stream leaves a gun that is not drawn laid on it; the sky
+//      no quieter than four fifths of what it was; and none of it asks how near the eye is;
+//   T3a the show's own table of the guns' travels (Battle/AirTurretLaws.h) is the files';
 //   T4 the Unreal side read from its source: shipped OFF, read once, nothing keyed, lifted or turned with it off.
 //   air_turret_test --table <Content/Models>    the pieces of every file
+//   air_turret_test --laws <Content/Models>     the rows of Battle/AirTurretLaws.h, made from the files
+//   air_turret_test --measure <Content/Models> <recording.json ...>   the row off and on, a table: no checks
 #include "Battle/AirFeed.h"
 #include "Battle/AirShow.h"
 #include "Battle/AirTurret.h"
+#include "Battle/AirTurretLaws.h"
 #include "Battle/LandJson.h"
 #include "Battle/ShipGuns.h"
 
@@ -313,30 +322,49 @@ namespace
 		return Its == Named.end() ? "BomberFine" : Its->second;
 	}
 
+	/** What a player would see of a raid's gunners. */
 	struct Flown
 	{
-		unsigned long long Sum = 1469598103934665603ull;
-		long Lines = 0, Lost = 0, Fired = 0, Wide = 0, Lag10 = 0, Lag30 = 0, Frames = 0, Most = 0, Redrawn = 0;
+		long Lines = 0, Lost = 0, Fired = 0, Wide = 0, Lag3 = 0, Lag10 = 0, Lag30 = 0, Frames = 0, Most = 0, Redrawn = 0;
+		double Worst = 0.0;               // degrees, the farthest a firing gun was drawn off its own stream
+		long Streams = 0;                 // gunners' streams drawn, a gun a frame
+		long Given = 0, Struck = 0;       // hits the battle counted given to a gunner; of them seen to strike
+		std::vector<double> Opens;        // air seconds from being given a fighter to his first round
+		long Never = 0;                   // given one, and never fired on it
+		long Jumps = 0;                   // frames a stream drawn swung faster than 55 degrees a second
+		AirShow::Checks Is;
 		std::map<std::string, long> LostOf;
 		std::map<std::string, std::pair<long, long>> WideOf; // (fired, of them past its travel)
+		/** A frame's aircraft, bombers and fighters apart, to the last bit; and what a gunner's fire has done to them by then. */
+		struct Still
+		{
+			unsigned long long Bombers = 1469598103934665603ull, Fighters = 1469598103934665603ull;
+			long Gone = 0;                // hits a gunner has struck with so far
+			long Given = 0, Ground = 0;   // hits given to a gunner so far; stream steps that ended on the ground or the sea
+			bool bNew = false;            // an aircraft is drawn that was not before
+			std::set<int> Down;           // those falling
+		};
+		std::vector<Still> Film;
+		std::map<int, int> Fell;          // the aircraft that went down, by its group: how many
 	};
 
-	void Mix(Flown& F, double V)
+	void Mix(unsigned long long& Sum, double V)
 	{
 		unsigned long long Bits = 0;
 		std::memcpy(&Bits, &V, sizeof Bits);
-		F.Sum = (F.Sum ^ Bits) * 1099511628211ull;
+		Sum = (Sum ^ Bits) * 1099511628211ull;
 	}
 
-	/** The raid flown as the game ships it, with the row or without it; every bomber's guns turned as a near one's are. */
-	Flown Fly(const AirFeed::Recording& Rec, bool bTurn, const std::map<std::string, const Craft*>& Files)
+	/** The raid flown as the game ships it, with the row or without it; every bomber's guns turned as a near one's are, by the
+	 * files' own law, and held against the streams drawn (the Gun effects), not against what the show says of its guns. */
+	Flown Fly(const AirFeed::Recording& Rec, bool bTurn, const std::map<std::string, const Craft*>& Files, double EyeBack = 6000.0, double WatchEye = 1e9)
 	{
 		Flown Out;
 		AirShow::Show Show(Rec.Seed ? Rec.Seed : 238);
 		AirFeed::Apply(Rec.Board, Show);
 		Show.SetGunTrue(true);
 		Show.SetGunsTurn(bTurn);
-		Show.GunWatchEyeM = 1e9; // (every bomber as one near the eye)
+		Show.GunWatchEyeM = WatchEye; // (every bomber as one near the eye)
 		Show.SetHitRun(true);
 		Show.SetGoHome(true);
 		Show.SetTightBox(true);
@@ -345,7 +373,10 @@ namespace
 		Show.SetEscortOver(true);
 		Show.SetBombRun(true);
 		Show.SetBoxApart(true);
-		Show.Eye = AirShow::Vec(Rec.Board.TargetX, Rec.Board.TargetY - 6000.0, 5000.0);
+		Show.SetPressOn(true);
+		Show.SetFlakHits(true);
+		Show.SetFallLooks(true);
+		Show.Eye = AirShow::Vec(Rec.Board.TargetX, Rec.Board.TargetY - EyeBack, 5000.0);
 		size_t Taken = 0;
 		auto Next = [&]() { const AirFeed::Frame& F = Rec.Views[Taken++]; Show.Take(F.Head.T, F.Groups, F.Events, F.Ships); };
 		Next();
@@ -353,6 +384,9 @@ namespace
 		double T = Rec.Views.front().Head.T, Was = -1.0;
 		const double End = Rec.Views.back().Head.T;
 		std::map<int, std::vector<AirTurret::Laid>> Stand;
+		std::map<int, std::pair<int, double>> Told;    // each burst given to a gunner: his mount, when; when he fired, his mount -1
+		std::set<int> Hit, Known;
+		std::map<int, std::pair<Vec, double>> LastWay; // each gun's stream as last drawn, and when
 		while (T < End - 1e-9)
 		{
 			T = std::min(End, T + 1.0 / 60.0);
@@ -361,13 +395,36 @@ namespace
 			++Out.Frames;
 			const double Air = Show.AirNow(), Dt = Was < 0.0 ? 0.0 : Air - Was;
 			Was = Air;
+			std::map<int, Vec> Streams;
+			std::set<int> Bombers; // (a ship's guns and a fighter's have keys too)
+			for (const AirShow::PlaneOut& P : Show.Planes()) if (!P.bFighter) Bombers.insert(P.Key);
 			for (const AirShow::Fx& E : Show.Effects)
 			{
-				for (const double V : { static_cast<double>(E.Kind), static_cast<double>(E.Key), E.At.X, E.At.Y, E.At.Z, E.Aim.X, E.Aim.Y, E.Aim.Z, E.Tof, E.Reach }) Mix(Out, V);
+				if (E.Kind != AirShow::FxKind::Gun || E.Key % 64 < 32 || !Bombers.count(E.Key / 64)) continue;
+				Streams[E.Key] = (E.Aim - E.At).Unit();
+				++Out.Streams;
+				const auto Last = LastWay.find(E.Key);
+				if (Last != LastWay.end() && Air > Last->second.second && Air - Last->second.second < 0.06 && Between(Last->second.first, Streams[E.Key]) > 60.0 * (Air - Last->second.second) + 0.2) ++Out.Jumps;
+				LastWay[E.Key] = { Streams[E.Key], Air };
 			}
+			for (const auto& M : Show.Moments())
+			{
+				if (M.Gun < 0) continue;
+				const auto New = Told.try_emplace(M.Id, M.Gun, Air);
+				if (New.second) ++Out.Given;
+				if (New.first->second.first >= 0 && Streams.count(M.Gun)) { Out.Opens.push_back(Air - New.first->second.second); New.first->second.first = -1; }
+				if (M.Stage >= 1 && Hit.insert(M.Id).second) ++Out.Struck;
+			}
+			Flown::Still Now;
+			Now.Gone = Out.Struck;
+			Now.Given = Out.Given;
+			Now.Ground = Show.Checked().GroundSteps;
 			for (const AirShow::PlaneOut& P : Show.Planes())
 			{
-				for (const double V : { static_cast<double>(P.Key), P.At.X, P.At.Y, P.At.Z, P.Heading, P.Pitch, P.Bank, P.Speed }) Mix(Out, V);
+				for (const double V : { static_cast<double>(P.Key), P.At.X, P.At.Y, P.At.Z, P.Heading, P.Pitch, P.Bank, P.Speed }) Mix(P.bFighter ? Now.Fighters : Now.Bombers, V);
+				if (P.bFalling) Now.Down.insert(P.Key);
+				Now.bNew = Known.insert(P.Key).second || Now.bNew;
+				if (P.bFalling && (Out.Film.empty() || !Out.Film.back().Down.count(P.Key))) ++Out.Fell[P.Group];
 				Out.Lines += static_cast<long>(P.GunLines.size());
 				Out.Most = std::max(Out.Most, static_cast<long>(P.GunLines.size()));
 				if (P.bFighter || (P.GunLines.empty() && !Stand.count(P.Key))) continue;
@@ -384,15 +441,23 @@ namespace
 					if (M < 0) { ++Out.Lost; ++Out.LostOf[P.Model]; continue; }
 					if (!On[static_cast<size_t>(M)] || (G.bFiring && !On[static_cast<size_t>(M)]->bFiring)) On[static_cast<size_t>(M)] = &G;
 				}
+				// (her own frame: as the scene turns her)
+				const double H = P.Heading / 57.29577951308232, U = P.Pitch / 57.29577951308232, B = P.Bank / 57.29577951308232;
+				const Vec F(std::sin(H) * std::cos(U), std::cos(H) * std::cos(U), std::sin(U)), Ra(std::cos(H), -std::sin(H), 0.0), Ua = Ra.Cross(F);
+				const Vec R = Ra * std::cos(B) - Ua * std::sin(B), Up = Ua * std::cos(B) + Ra * std::sin(B);
 				for (size_t M = 0; M < Guns.size(); ++M)
 				{
 					AirTurret::Step(Guns[M], C.Is.Mounts[M], On[M] ? &On[M]->Way : nullptr, Dt);
 					if (Guns[M].Due()) { Guns[M].Drawn = Guns[M].Is; ++Out.Redrawn; }
-					if (!On[M] || !On[M]->bFiring) continue;
+					const auto Its_ = On[M] ? Streams.find(On[M]->Key) : Streams.end();
+					if (Its_ == Streams.end()) continue;
+					const Vec Way(Its_->second.Dot(F), Its_->second.Dot(R), Its_->second.Dot(Up));
 					++Out.Fired;
-					const double Off = Between(AirTurret::WayOf(C.Is.Mounts[M], Guns[M].Is), On[M]->Way);
-					const bool bWide = Between(AirTurret::WayOf(C.Is.Mounts[M], AirTurret::Aim(C.Is.Mounts[M], On[M]->Way, Guns[M].Is.Train)), On[M]->Way) > 3.0;
+					const double Off = Between(AirTurret::WayOf(C.Is.Mounts[M], Guns[M].Is), Way);
+					const bool bWide = Between(AirTurret::WayOf(C.Is.Mounts[M], AirTurret::Aim(C.Is.Mounts[M], Way, Guns[M].Is.Train)), Way) > 3.0;
+					Out.Worst = std::max(Out.Worst, Off);
 					Out.Wide += bWide ? 1 : 0;
+					Out.Lag3 += Off > 3.0 ? 1 : 0;
 					Out.Lag10 += Off > 10.0 ? 1 : 0;
 					Out.Lag30 += Off > 30.0 ? 1 : 0;
 					std::pair<long, long>& Of = Out.WideOf[C.Name + " " + C.Is.Mounts[M].Name];
@@ -400,9 +465,91 @@ namespace
 					Of.second += bWide ? 1 : 0;
 				}
 			}
+			Out.Film.push_back(Now);
 			Show.Effects.clear();
 		}
+		for (const auto& Each : Told) Out.Never += Each.second.first >= 0 ? 1 : 0;
+		std::sort(Out.Opens.begin(), Out.Opens.end());
+		Out.Is = Show.Checked();
 		return Out;
+	}
+
+	/** Frames until the first in which an aircraft of that sort is anywhere else, row off against on; -1 none. */
+	long Apart(const Flown& A, const Flown& B, bool bBombers)
+	{
+		for (size_t K = 0; K < std::min(A.Film.size(), B.Film.size()); ++K)
+			if (bBombers ? A.Film[K].Bombers != B.Film[K].Bombers : A.Film[K].Fighters != B.Film[K].Fighters) return static_cast<long>(K);
+		return -1;
+	}
+
+	void Measure(int Argc, char** Argv, const std::map<std::string, const Craft*>& Files)
+	{
+		std::printf("recording | row | gun frames | over 3 | over 10 | over 30 | past travel | worst | gunners' streams | bursts | given | struck | never fired | opens middle, worst | gunners' kills seen of | bursts on | hits+losses to guns seen | jumps | bombers, fighters apart from frame (of), struck by then\n");
+		for (int K = 3; K < Argc; ++K)
+		{
+			std::string Text, Why;
+			AirFeed::Recording Rec;
+			if (!ReadText(Argv[K], Text) || !AirFeed::ReadRecording(Text, Rec, Why)) { std::printf("%s does not read\n", Argv[K]); continue; }
+			const Flown Off = Fly(Rec, false, Files), On = Fly(Rec, true, Files);
+			for (const Flown* F : { &Off, &On })
+			{
+				const double N = std::max(1.0, static_cast<double>(F->Fired)) / 100.0;
+				const long B = Apart(Off, On, true), Fi = Apart(Off, On, false);
+				std::printf("%s | %s | %ld | %.2f | %.2f | %.2f | %.2f | %.1f | %ld | %d | %ld | %ld | %ld | %.2f, %.2f | %d of %d | %d | %d of %d | %ld | %ld, %ld (%ld), %ld\n", std::filesystem::path(Argv[K]).stem().string().c_str(), F == &On ? "on" : "off", F->Fired,
+					static_cast<double>(F->Lag3) / N, static_cast<double>(F->Lag10) / N, static_cast<double>(F->Lag30) / N, static_cast<double>(F->Wide) / N, F->Worst, F->Streams, F->Is.GunnerBursts, F->Given, F->Struck, F->Never,
+					F->Opens.empty() ? 0.0 : F->Opens[F->Opens.size() / 2], F->Opens.empty() ? 0.0 : F->Opens.back(), F->Is.GunnerKillsSeen, F->Is.GunnerKills, F->Is.GunnerBurstsOn,
+					F->Is.ToGunsStruck + F->Is.HitsStruck, F->Is.ToGuns + F->Is.HitsToGuns, F->Jumps, B, Fi, F->Frames, Fi < 0 ? -1L : On.Film[static_cast<size_t>(Fi)].Gone);
+				std::fflush(stdout);
+			}
+		}
+	}
+
+	/** Battle/AirTurretLaws.h, made from the files: each gun position's law as the show keeps it. */
+	void Laws(const std::vector<Craft>& Every)
+	{
+		for (const Craft& C : Every)
+		{
+			std::string Name = C.Name;
+			if (Name.size() > 4 && Name.compare(Name.size() - 4, 4, "Fine") == 0) Name.resize(Name.size() - 4);
+			for (const AirTurret::Mount& M : C.Is.Mounts)
+			{
+				const Vec At = M.Middle - C.Middle;
+				std::printf("\t\t\t\t{ \"%s\", \"%s\", %d, %d, { %.4f, %.4f, %.4f }, { %.3f, %.3f, %.3f }, %.2f, %.2f, %.2f, %.2f, {", Name.c_str(), M.Name.c_str(), M.Free() ? 1 : 0, M.bRound ? 1 : 0, M.Rest.X, M.Rest.Y, M.Rest.Z, At.X, At.Y, At.Z, M.TrainLo, M.TrainHi, M.LiftLo, M.LiftHi);
+				for (size_t K = 0; K < M.Low.size();)
+				{
+					size_t To = K;
+					while (To < M.Low.size() && std::fabs(M.Low[To] - M.Low[K]) < 0.005 && std::fabs(M.High[To] - M.High[K]) < 0.005) ++To;
+					std::printf("%s { %zu, %.2f, %.2f }", K ? "," : "", To - K, M.Low[K], M.High[K]);
+					K = To;
+				}
+				std::printf(" } },\n");
+			}
+		}
+	}
+
+	void Travels(const std::map<std::string, const Craft*>& Files)
+	{
+		std::printf("T3a the show's table of travels\n");
+		int Mounts = 0, Off = 0;
+		std::string First;
+		for (const auto& Each : Files)
+		{
+			std::string Name = Each.first;
+			if (Name.size() > 4 && Name.compare(Name.size() - 4, 4, "Fine") == 0) Name.resize(Name.size() - 4);
+			const std::vector<AirTurret::Placed>* const Has = AirTurret::LawsOf(Name);
+			const std::vector<AirTurret::Mount>& Is = Each.second->Is.Mounts;
+			bool bSame = Has && Has->size() == Is.size();
+			for (size_t K = 0; bSame && K < Is.size(); ++K)
+			{
+				const AirTurret::Mount &A = Is[K], &B = (*Has)[K].Is;
+				++Mounts;
+				bSame = A.Name == B.Name && A.Free() == B.Free() && A.bRound == B.bRound && Between(A.Rest, B.Rest) < 0.02 && ((*Has)[K].At - (A.Middle - Each.second->Middle)).Length() < 0.002
+					&& (A.LiftAxis - B.LiftAxis).Length() < 0.001 && (A.TrainAxis - B.TrainAxis).Length() < 0.001 && A.Low.size() == B.Low.size() && std::fabs(A.TrainLo - B.TrainLo) + std::fabs(A.TrainHi - B.TrainHi) < 0.02;
+				for (size_t S = 0; bSame && S < A.Low.size(); ++S) bSame = std::fabs(A.Low[S] - B.Low[S]) < 0.02 && std::fabs(A.High[S] - B.High[S]) < 0.02;
+			}
+			if (!bSame && !Off++) First = Each.first;
+		}
+		Check(Off == 0 && Mounts == 46, "every gun position's travel in Battle/AirTurretLaws.h is its file's (else make it again: --laws)", std::to_string(Mounts) + " mounts" + (Off ? "; not " + First : ""));
 	}
 
 	void Flights(int Argc, char** Argv, const std::map<std::string, const Craft*>& Files)
@@ -414,19 +561,38 @@ namespace
 			AirFeed::Recording Rec;
 			if (!ReadText(Argv[K], Text) || !AirFeed::ReadRecording(Text, Rec, Why)) { Check(false, std::string(Argv[K]) + " reads", Why); continue; }
 			const Flown Off = Fly(Rec, false, Files), On = Fly(Rec, true, Files);
-			Check(Off.Sum == On.Sum && Off.Lines == 0 && On.Lines > 0, Rec.Key + ": the same flight and the same effects to the last bit, and no line told with the row off", std::to_string(On.Lines) + " lines told with it on");
+			char Said[360];
+			// (the first frame in which a gunner's fire could move anything: a burst given him, or a round of his on the ground; and
+			// an aircraft newly drawn into its box is put where no round on its way comes through it, Show::InStream: Bremen's first)
+			long May = -1;
+			for (size_t F = 0; F < std::min(Off.Film.size(), On.Film.size()) && May < 0; ++F)
+				if (Off.Film[F].Given > 0 || On.Film[F].Given > 0 || Off.Film[F].Ground != On.Film[F].Ground) May = static_cast<long>(F);
+			const long B = Apart(Off, On, true), Fi = Apart(Off, On, false), Parts = B < 0 ? Fi : Fi < 0 ? B : std::min(B, Fi);
+			const bool bNew = Parts >= 0 && (Off.Film[static_cast<size_t>(Parts)].bNew || On.Film[static_cast<size_t>(Parts)].bNew);
+			std::snprintf(Said, sizeof Said, "%ld frames; a gunner's burst or a round of his on the ground could first move one in %ld; the first anywhere else in %ld (-1: none)%s", Off.Frames, May, Parts, bNew ? ", one newly drawn then" : "");
+			Check(Off.Film.size() == On.Film.size() && (Parts < 0 || bNew || (May >= 0 && Parts >= May)), Rec.Key + ": every aircraft flies the same to the last bit on as off, until a gunner's burst, his rounds on the ground, or one newly drawn clear of his rounds", Said);
+			Check(Off.Fell == On.Fell, Rec.Key + ": the same losses of the same groups, on as off", std::to_string(Off.Film.back().Down.size()) + " and " + std::to_string(On.Film.back().Down.size()) + " falling at the end");
+			Check(Off.Lines == 0 && On.Lines > 0, Rec.Key + ": no gun's line told with the row off", std::to_string(On.Lines) + " told with it on");
 			std::string Lost;
 			long Else = 0;
 			for (const auto& Each : On.LostOf) { Lost += " " + Each.first + " " + std::to_string(Each.second); if (Each.first != "He111") Else += Each.second; }
 			Check(Else == 0, Rec.Key + ": every line belongs to a gun of the file she is drawn from (but the He 111's beam guns, which it has not)", std::to_string(On.Lost) + " without one" + Lost);
-			char Said[260];
 			const double N = std::max(1.0, static_cast<double>(On.Fired)) / 100.0;
-			std::snprintf(Said, sizeof Said, "%ld mount-frames firing; the gun drawn over 10 degrees off its fire in %.1f in 100, over 30 in %.1f; the line past its travel in %.1f; at most %ld gunners on one aircraft", On.Fired, static_cast<double>(On.Lag10) / N, static_cast<double>(On.Lag30) / N, static_cast<double>(On.Wide) / N, On.Most);
-			Check(static_cast<double>(On.Lag10) < 20.0 * N && static_cast<double>(On.Lag30) < 15.0 * N && static_cast<double>(On.Wide) < 5.0 * N, Rec.Key + ": the guns drawn follow their fire (over 10 degrees off it in under 20 in 100, over 30 in under 15, past their travel in under 5)", Said);
-			for (const auto& Each : On.WideOf) if (Each.second.second) std::printf("      %s: %ld of %ld past its travel\n", Each.first.c_str(), Each.second.second, Each.second.first);
+			std::snprintf(Said, sizeof Said, "%ld mount-frames firing; the gun drawn over 3 degrees off its stream in %.2f in 100, over 10 in %.2f, over 30 in %.2f, the worst %.1f; the stream past its travel in %.2f; at most %ld gunners on one aircraft", On.Fired,
+				static_cast<double>(On.Lag3) / N, static_cast<double>(On.Lag10) / N, static_cast<double>(On.Lag30) / N, On.Worst, static_cast<double>(On.Wide) / N, On.Most);
+			// (bars set before the flight they judge: 2 in 100 over 10 degrees, none over 30, none past the travel, 22 December; then
+			// drawn in to what was reached. Before a gunner waited for his gun: 11 to 67 in 100 over 10, 7 to 20 over 30)
+			Check(On.Lag10 == 0 && On.Lag30 == 0 && On.Wide == 0 && static_cast<double>(On.Lag3) < 0.1 * N, Rec.Key + ": no stream leaves a gun not laid on it (over 3 degrees off in under 1 in 1,000, over 10 never, past its travel never)", Said);
+			std::snprintf(Said, sizeof Said, "%ld gun-frames of gunners' streams, %ld with it off; %d bursts, %d; %d of %d losses to gunners seen struck by one, %d of %d", On.Streams, Off.Streams, On.Is.GunnerBursts, Off.Is.GunnerBursts, On.Is.GunnerKillsSeen, On.Is.GunnerKills, Off.Is.GunnerKillsSeen, Off.Is.GunnerKills);
+			Check(5 * On.Streams >= 4 * Off.Streams && On.Is.GunnerKillsSeen + 1 >= Off.Is.GunnerKillsSeen, Rec.Key + ": the sky is no quieter (four fifths of the streams at the least, and at most one gunners' kill fewer seen struck)", Said);
+			if (K == 3)
+			{
+				// (nothing flown asks where the eye is, but the nearest guns the kit can draw, MostGuns, as ever: here not reached)
+				const Flown Near = Fly(Rec, true, Files, 6000.0, 600.0);
+				Check(Apart(On, Near, true) < 0 && Apart(On, Near, false) < 0 && Near.Streams == On.Streams && Near.Lines == On.Lines, Rec.Key + ": and none of it asks how near the eye is that watches (GunWatchEyeM)");
+			}
 		}
 	}
-
 	int Count(const std::string& Text, const std::string& What)
 	{
 		int N = 0;
@@ -452,9 +618,10 @@ namespace
 
 int main(int Argc, char** Argv)
 {
-	const bool bTable = Argc >= 3 && std::string(Argv[1]) == "--table";
-	if (!bTable && Argc < 3) return 2;
-	const std::string Models = bTable ? Argv[2] : Argv[1];
+	const std::string First = Argc >= 3 ? Argv[1] : "";
+	const bool bTable = First == "--table", bLaws = First == "--laws", bMeasure = First == "--measure";
+	if (Argc < 3) return 2;
+	const std::string Models = bTable || bLaws || bMeasure ? Argv[2] : Argv[1];
 	std::vector<Craft> Every;
 	std::vector<std::string> Names;
 	for (const auto& Entry : std::filesystem::directory_iterator(Models))
@@ -474,11 +641,14 @@ int main(int Argc, char** Argv)
 		for (const Craft& C : Every) Table(C);
 		return 0;
 	}
-	Files(Every);
 	std::map<std::string, const Craft*> ByName;
 	for (const Craft& C : Every) ByName[C.Name] = &C;
+	if (bLaws) { Laws(Every); return 0; }
+	if (bMeasure) { Measure(Argc, Argv, ByName); return 0; }
+	Files(Every);
 	Check(Every.size() == 16 && ByName.count("B17Fine") && ByName.count("LancasterFine"), "sixteen aircraft files with gunners", std::to_string(Every.size()));
 	if (ByName.count("B17Fine") && ByName.count("LancasterFine")) Laying(*ByName["B17Fine"], *ByName["LancasterFine"]);
+	Travels(ByName);
 	Flights(Argc, Argv, ByName);
 	Scene(Argv[2]);
 	std::printf("%d failed\n", Bad);
