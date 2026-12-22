@@ -32,6 +32,7 @@ import { BARGAINS_STAGE } from './stage';
 import { turnToDate } from '../core/ticket';
 import { fronts } from './staff';
 import { knowsBooks } from './intel';
+import { underFog } from './staffknows';
 import { LEGIONS, legionFeeds } from './legions';
 import type { BargainBook, BargainHeld, Game, Nation } from './types';
 import smallData from '../../data/campaign/smallpowers.json';
@@ -220,12 +221,14 @@ export function biddersOf(g: Game, row: BargainRow, ctx: TradeCtx = new Map()): 
 // ---- What a bargain is worth, and the computer's bid -------------------------------------------------------------
 
 /** What a bargain is worth to a country a month, in production points: its goods, the production it keeps going, a base right at the floor. */
-export function worthTo(g: Game, row: BargainRow, buyer: string): number {
+export function worthTo(g: Game, row: BargainRow, buyer: string, by?: string): number {
   const B = BARGAINS.bid, goods = goodsOf(g, row);
   const amount = row.inLane?.includes(buyer) ? 0 : goods.sup + goods.oil;
   let w = keepsStores(g, buyer) ? amount * B.unit : amount * BARGAINS.asMoney;
   const out = row.output?.[buyer] ?? 0;
-  if (out > 0) w += out * Math.max(0, income(g, buyer));
+  // (The enemy under your fog, release 2: `by` is a computer country weighing what the goods are worth to a rival. Its
+  // income is in its books; without them the staff goes by what the map shows of its ground, trade.ts wealthOf.)
+  if (out > 0) w += out * Math.max(0, by && underFog(g, by) && !knowsBooks(g, buyer, by) ? wealthOf(g, buyer) : income(g, buyer));
   if (row.gives.base) w += B.floor / B.share;
   return w;
 }
@@ -237,7 +240,7 @@ export const bidMost = (g: Game, buyer: string): number => r2(BARGAINS.bid.most 
 export function computerBid(g: Game, row: BargainRow, buyer: string, rivals: string[]): number {
   const B = BARGAINS.bid;
   let w = worthTo(g, row, buyer), deny = 0;
-  for (const r of rivals) if (r !== buyer && atWar(g, r, buyer)) deny = Math.max(deny, worthTo(g, row, r));
+  for (const r of rivals) if (r !== buyer && atWar(g, r, buyer)) deny = Math.max(deny, worthTo(g, row, r, buyer));
   w += B.deny * deny;
   if (w < B.floor) return 0;
   const most = bidMost(g, buyer);

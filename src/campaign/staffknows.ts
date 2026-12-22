@@ -182,6 +182,12 @@ export function genericDiv(g: Game, nat: string): number {
   return Math.sqrt(0.15 + 0.85 * A.org) * g.nations[nat].quality * (0.85 + 0.4 * A.xp) * techMul(g, nat, 'infantry');
 }
 
+/**
+ * What a staff takes so many corps of a country to be worth where it has only their number, in the measure of a
+ * division of infantry (to be multiplied by the kind's figure): the count times its guess of divisions to a corps.
+ */
+export const countWorth = (g: Game, eye: StaffEye, of: string, corps: number): number => corps * typicalOf(g, eye, of) * genericDiv(g, of);
+
 /** Divisions to a corps of a country, as this staff would guess from a bare count: the mean of that country's corps its side has a report of, or failing those of its own. */
 function typicalOf(g: Game, eye: StaffEye, of: string): number {
   let v = eye.typical.get(of);

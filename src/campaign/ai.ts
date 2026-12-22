@@ -3152,6 +3152,15 @@ function seenAtk(g: Game, nat: string, e: Region, eye: StaffEye | null, keep: (u
   return out.sort((a, b) => b - a);
 }
 
+/**
+ * The real defenders' share of what a staff thinks stands in a province with a dummy army of the player's
+ * (staffchecks.ts realShare): under the fog the real ones are those it reckons with itself, not the true corps.
+ */
+function shareAs(g: Game, nat: string, target: Region, rubber: number): number {
+  const eye = eyeOf(g, nat);
+  return realShare(g, hostileUnits(g, target, nat), rubber, eye ? seenAtk(g, nat, target, eye, () => true).reduce((s, p) => s + p, 0) : undefined);
+}
+
 /** A corps that may go onto this enemy-held ground: guns and engineers follow a fighting corps there, they never lead (ruling 211(a), the grand campaign). */
 const mayEnter = (g: Game, c: Corps, to: Region): boolean => !gunsRule(g) || fights(c) || gunsMayFollow(g, c, to);
 
@@ -3414,7 +3423,7 @@ function attacks(g: Game, nat: string, objs: string[], enemies: Set<string>, min
           const least = main ? Math.max(1, pool.filter((c) => fast(c)).length) : 1;
           // (Release 2, staffchecks.ts) With a dummy army of the player's there, the odds are taken against the army the
           // staff thinks it faces: the real defenders' share of it. 1 with none, and with the switch off.
-          const share = rubber.has(j) ? realShare(g, hostileUnits(g, target, nat), rubber.get(j)!) : 1;
+          const share = rubber.has(j) ? shareAs(g, nat, target, rubber.get(j)!) : 1;
           let pick: Corps[] | null = null, odds = 0, ready = 0;
           for (let k = least; k <= pool.length; k++) {
             const a = assessAs(g, nat, pool.slice(0, k), target);
@@ -3517,7 +3526,7 @@ function localAttacks(g: Game, nat: string): void {
       const pool = limitAttackers(g, avail, target).sort((a, b) => atkPower(g, b) - atkPower(g, a));
       if (!pool.length) continue;
       // (Release 2, staffchecks.ts) The odds against the army the staff thinks it faces: 1 with no dummy army there.
-      const share = rubber.has(j) ? realShare(g, hostileUnits(g, target, nat), rubber.get(j)!) : 1;
+      const share = rubber.has(j) ? shareAs(g, nat, target, rubber.get(j)!) : 1;
       let pick: Corps[] = pool, odds = 0;
       for (let k = 1; k <= pool.length; k++) {
         odds = assessAs(g, nat, pool.slice(0, k), target).odds * share;
