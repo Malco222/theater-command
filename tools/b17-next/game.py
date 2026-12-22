@@ -8,7 +8,7 @@ KIT and AO are the pickles of kit.py and web.py; SHEETS the folder of `paint.py 
 Her axes: x ahead, y to starboard, z up, metres. Every part name, pivot, gun, engine and crew place is today's B17Fine's,
 taken by name, so the battle finds what it already looks for.
 """
-import sys, os, ctypes, json, struct, pickle, time, zlib
+import sys, os, ctypes, json, math, struct, pickle, time, zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import meshoptimizer as mo
@@ -273,7 +273,10 @@ def section(ms):
     return dict(P=P[order], N=N[order], X=X[order], UV=UV[order], C=C[order], I=back[J])
 
 
-def write_pack(path, ms, pivots):
+def write_pack(path, ms, pivots, near, far):
+    """TCHULL02 (Battle/AirHullPack.h reads it): near and far, how many points her shapes in the .json have, so that the
+    game never flies a pack with another export's shapes; then how much of sheet B's corner is squares of one colour, and
+    where on it is plain white"""
     names = ["body", "bay.port", "bay.starboard"] + MOUNTS
     head, body = [], []
     count = np.zeros((len(LODS), 3), int)
@@ -294,7 +297,7 @@ def write_pack(path, ms, pivots):
                 nv = len(x["P"])
                 body += [x["P"].astype("<f4").tobytes(), np.c_[q16(x["N"]), np.zeros(nv, "<i2")].astype("<i2").tobytes(), q16(x["X"]).tobytes(), x["UV"].astype("<f4").tobytes(),
                          np.c_[(srgb(x["C"]) * 255 + .5).astype(np.uint8), np.full(nv, 255, np.uint8)].tobytes(), x["I"].astype("<u4").tobytes()]
-    data = struct.pack("<8s3I", b"TCHULL01", len(names), len(LODS), 3) + b"".join(head) + b"".join(body)
+    data = struct.pack("<8s5I4f", b"TCHULL02", len(names), len(LODS), 3, near, far, 8 * SW / SIDE, math.ceil(len(SWATCH) / 8) * SW / SIDE, *swatch("crew")) + b"".join(head) + b"".join(body)
     data += struct.pack("<I", zlib.crc32(data))
     open(path, "wb").write(data)
     for k in range(len(LODS)): print(f"  close level {k}: {count[k].sum():,} triangles (sheet A {count[k, 0]:,}, sheet B and plain {count[k, 1]:,}, glass {count[k, 2]:,})")
@@ -448,6 +451,7 @@ def write_shape(path, ms, sheets, game):
     json.dump(out, open(path, "w"), separators=(",", ":"))
     for k in ("near", "far"): print(f"  {k}: {len(out[k]['paints']):,} points, {len(out[k]['triangles']) // 3:,} triangles")
     print(" ", os.path.basename(path), f"{os.path.getsize(path) / 1e6:.1f} MB")
+    return len(out["near"]["paints"]), len(out["far"]["paints"])
 
 
 # ------------------------------------------------------------------------------------------------ her sheets
@@ -484,8 +488,8 @@ def main():
     kit, ao = (pickle.load(open(f, "rb")) for f in A[2:4]); out = f"{A[5]}/Content/Models/Hull"; os.makedirs(out, exist_ok=True)
     ms = bay(pieces(kit, ao))
     D = json.load(open(f"{A[5]}/Content/Models/B17Fine.json"))
-    write_pack(f"{out}/B17New.hull", ms, {p["name"]: p["pivot"] for p in D["parts"]})
-    write_shape(f"{out}/B17New.json", ms, A[4], A[5])
+    near, far = write_shape(f"{out}/B17New.json", ms, A[4], A[5])
+    write_pack(f"{out}/B17New.hull", ms, {p["name"]: p["pivot"] for p in D["parts"]}, near, far)
 
 
 if __name__ == "__main__": main()

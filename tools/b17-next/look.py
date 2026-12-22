@@ -13,7 +13,7 @@ import numpy as np
 def read(path):
     """{group: (pivot, [level: [A, B, glass]])} with each a dict of corners and corner numbers"""
     d = open(path, "rb").read(); assert zlib.crc32(d[:-4]) == struct.unpack("<I", d[-4:])[0], "the pack is damaged"
-    m, ng, nl, ns = struct.unpack_from("<8s3I", d, 0); assert m == b"TCHULL01"; o = 20; G = []
+    m, ng, nl, ns = struct.unpack_from("<8s3I", d, 0); assert m == b"TCHULL02"; o = 44; G = []
     for _ in range(ng):
         q = struct.unpack_from("<24s9f", d, o); o += 60; c = [[struct.unpack_from("<2I", d, o + 8 * (k * ns + s)) for s in range(ns)] for k in range(nl)]; o += 8 * nl * ns
         G.append((q[0].rstrip(b"\0").decode(), q[1:4], c))

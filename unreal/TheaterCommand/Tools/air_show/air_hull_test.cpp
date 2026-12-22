@@ -1,0 +1,481 @@
+// An aircraft with painted pictures on her skin, drawn close to (release 2, 22 December 2026; the row flyB17New,
+// Battle/AirHullPack.h, AIR-SCENE.md item 119). Usage:
+//   air_hull_test <Content> <Source/TheaterCommand>
+//   K1 her file (Content/Models/Hull/B17New.hull): read whole, its parts and pivots her model file's by name, every
+//      triangle and every sheet place facing the right way, and a file cut, changed or of another making refused;
+//   K2 her levels: each no further from the first than the paint on it is lifted, so no star sinks into her;
+//   K3 her country's stars and her number laid on her: on her skin, as big as they were, cut fine, their places on the
+//      sheet running with her own;
+//   K4 a group's earned colours the same, every scheme of hers at its full step;
+//   K5 the Unreal side read from its source: the row shipped OFF, and nothing drawn or read with it off.
+//   air_hull_test --lay <Content> <scheme> <in> <out>   triangles of paint (in: nine numbers a corner, its place, its facing
+//      and its colour) and a group's colours (scheme, -1 none) laid on her, for a picture (tools/b17-next/look.py)
+#include "Battle/AirHullPack.h"
+#include "Battle/AirUnitColours.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+using namespace AirHullPack;
+
+namespace
+{
+	int Bad = 0;
+
+	void Check(bool bOk, const std::string& What, const std::string& Got = "")
+	{
+		if (!bOk) ++Bad;
+		std::printf("  %s %s%s%s\n", bOk ? "ok  " : "FAIL", What.c_str(), Got.empty() ? "" : ": ", Got.c_str());
+	}
+
+	bool ReadAll(const std::string& Path, std::string& Out)
+	{
+		std::ifstream In(Path, std::ios::binary);
+		if (!In) return false;
+		std::stringstream Buf;
+		Buf << In.rdbuf();
+		Out = Buf.str();
+		return true;
+	}
+
+	std::string Said(const char* Form, double A, double B = 0.0, double C = 0.0, double D = 0.0)
+	{
+		char Text[256];
+		std::snprintf(Text, sizeof(Text), Form, A, B, C, D);
+		return Text;
+	}
+
+	V3 At3(const std::vector<float>& L, size_t K) { return { L[K * 3], L[K * 3 + 1], L[K * 3 + 2] }; }
+	V3 Dir(const std::vector<int16_t>& L, size_t K) { return { L[K * 4] / 32767.0, L[K * 4 + 1] / 32767.0, L[K * 4 + 2] / 32767.0 }; }
+	V3 Near3(const std::vector<double>& L, size_t K) { return { L[K * 3], L[K * 3 + 1], L[K * 3 + 2] }; }
+
+	/** How the ways a triangle's sheet place runs agree with the directions its corners carry. */
+	struct Turned
+	{
+		double Faces = 0, FacesWrong = 0, Runs = 0, RunsWrong = 0;
+	};
+
+	void Measure(const Piece& P, Turned& T, const Hull& H, bool bB)
+	{
+		for (size_t K = 0; K + 2 < P.Corners.size(); K += 3)
+		{
+			const size_t I[3] = { P.Corners[K], P.Corners[K + 1], P.Corners[K + 2] };
+			const V3 A = At3(P.At, I[0]), Ab = At3(P.At, I[1]) - A, Ac = At3(P.At, I[2]) - A;
+			const V3 Up = Ab.Cross(Ac);
+			const double Area = Up.Size() * 0.5;
+			const V3 N = Dir(P.Out, I[0]) + Dir(P.Out, I[1]) + Dir(P.Out, I[2]);
+			T.Faces += Area;
+			if (Up.Dot(N) < 0.0) T.FacesWrong += Area;
+			if (bB && P.Uv[I[0] * 2] < H.SquaresU && P.Uv[I[0] * 2 + 1] < H.SquaresV) continue;
+			const double U1 = P.Uv[I[1] * 2] - P.Uv[I[0] * 2], V1 = P.Uv[I[1] * 2 + 1] - P.Uv[I[0] * 2 + 1];
+			const double U2 = P.Uv[I[2] * 2] - P.Uv[I[0] * 2], V2 = P.Uv[I[2] * 2 + 1] - P.Uv[I[0] * 2 + 1];
+			const double Det = U1 * V2 - U2 * V1;
+			if (std::fabs(Det) < 1e-12) continue;
+			const V3 Du = (Ab * V2 - Ac * V1) * (1.0 / Det), Dv = (Ac * U1 - Ab * U2) * (1.0 / Det);
+			const V3 X = Dir(P.Along, I[0]), Nn = Dir(P.Out, I[0]);
+			const V3 Y = Nn.Cross(X) * (P.Along[I[0] * 4 + 3] < 0 ? -1.0 : 1.0);
+			T.Runs += Area;
+			if (Du.Dot(X) <= 0.0 || Dv.Dot(Y) <= 0.0) T.RunsWrong += Area;
+		}
+	}
+
+	double AreaOf(const V3& A, const V3& B, const V3& C) { return (B - A).Cross(C - A).Size() * 0.5; }
+
+	/** What the laid paint is like: how far off her skin, how fine, and how truly its sheet places run. */
+	struct Laid
+	{
+		double Area = 0.0, Longest = 0.0, Farthest = 0.0, Aloof = 0.0, Torn = 0.0, Backward = 0.0; // (Aloof: the area more than 2 mm off her)
+	};
+	Laid Look(const Ink& I, const Skin& S)
+	{
+		Laid L;
+		for (int Kind = 0; Kind < 2; ++Kind)
+		{
+			const Ink::Laid& P = I.Of[Kind];
+			for (size_t K = 0; K + 2 < P.Corners.size(); K += 3)
+			{
+				const size_t C[3] = { P.Corners[K], P.Corners[K + 1], P.Corners[K + 2] };
+				const double Area = AreaOf(P.At[C[0]], P.At[C[1]], P.At[C[2]]);
+				const V3 Mid = (P.At[C[0]] + P.At[C[1]] + P.At[C[2]]) * (1.0 / 3.0);
+				const V3 Out = (P.Out[C[0]] + P.Out[C[1]] + P.Out[C[2]]).Unit({});
+				Skin::Place Here;
+				if (!S.On(Mid, Out, 0.1, Here)) continue; // (a boss: off her skin)
+				L.Area += Area;
+				L.Farthest = std::max(L.Farthest, Here.Away);
+				L.Aloof += Here.Away > 0.002 ? Area : 0.0;
+				for (int E = 0; E < 3; ++E) L.Longest = std::max(L.Longest, (P.At[C[(E + 1) % 3]] - P.At[C[E]]).Size());
+				const double U1 = P.Uv[C[1] * 2] - P.Uv[C[0] * 2], V1 = P.Uv[C[1] * 2 + 1] - P.Uv[C[0] * 2 + 1];
+				const double U2 = P.Uv[C[2] * 2] - P.Uv[C[0] * 2], V2 = P.Uv[C[2] * 2 + 1] - P.Uv[C[0] * 2 + 1];
+				const double Sheet = std::sqrt(std::fabs(U1 * V2 - U2 * V1) * 0.5 / std::max(1e-12, Area));
+				if (Area > 1e-6 && (Here.Kind != Kind || Sheet > Here.Sheet * 1.6 + 1e-4 || Sheet < Here.Sheet * 0.4)) L.Torn += Area;
+				if ((P.At[C[1]] - P.At[C[0]]).Cross(P.At[C[2]] - P.At[C[0]]).Dot(Out) < 0.0) L.Backward += Area;
+			}
+		}
+		return L;
+	}
+
+	/** A marking's disc as the miniatures lay one: rings of triangles on the battle's shape of her. */
+	double Disc(const AirUnitColours::Mesh& Near, const V3& At, const V3& Facing, double R, Layer& On, double& AreaGiven)
+	{
+		const V3 Side = Facing.Cross({ 0.0, 0.0, 1.0 }).Unit({ 1.0, 0.0, 0.0 }), Up = Side.Cross(Facing).Unit({ 0.0, 0.0, 1.0 });
+		std::vector<size_t> About;
+		for (size_t T = 0; T + 2 < Near.Triangles.size(); T += 3)
+		{
+			const V3 A = Near3(Near.Points, static_cast<size_t>(Near.Triangles[T])), B = Near3(Near.Points, static_cast<size_t>(Near.Triangles[T + 1])), C = Near3(Near.Points, static_cast<size_t>(Near.Triangles[T + 2]));
+			const V3 Way = NearestShares(At, A, B, C);
+			if ((A * Way.X + B * Way.Y + C * Way.Z - At).Size() < R + 0.05) About.push_back(T);
+		}
+		double Off = 0.0;
+		const auto Down = [&](double X, double Y)
+		{
+			const V3 P = At + Side * X + Up * Y;
+			double Best = 1e9;
+			V3 Found = P;
+			for (const size_t T : About)
+			{
+				const V3 A = Near3(Near.Points, static_cast<size_t>(Near.Triangles[T])), B = Near3(Near.Points, static_cast<size_t>(Near.Triangles[T + 1])), C = Near3(Near.Points, static_cast<size_t>(Near.Triangles[T + 2]));
+				if ((B - A).Cross(C - A).Dot(Facing) <= 0.0) continue;
+				const V3 S = NearestShares(P, A, B, C);
+				const V3 Q = A * S.X + B * S.Y + C * S.Z;
+				if ((Q - P).Size() < Best) { Best = (Q - P).Size(); Found = Q; }
+			}
+			Off = std::max(Off, Best);
+			return Painted{ Found + Facing * 0.004, Facing, { 240, 240, 240 } };
+		};
+		constexpr int Round = 24, Rings = 3;
+		std::vector<Painted> P;
+		P.push_back(Down(0.0, 0.0));
+		for (int Q = 1; Q <= Rings; ++Q)
+		{
+			for (int K = 0; K < Round; ++K) P.push_back(Down(std::cos(K * 6.283185307 / Round) * R * Q / Rings, std::sin(K * 6.283185307 / Round) * R * Q / Rings));
+		}
+		const auto Lay = [&](size_t A, size_t B, size_t C)
+		{
+			AreaGiven += AreaOf(P[A].At, P[B].At, P[C].At);
+			On.Lay(P[A], P[B], P[C]);
+		};
+		for (size_t K = 0; K < Round; ++K)
+		{
+			const size_t L = (K + 1) % Round;
+			Lay(0, 1 + K, 1 + L);
+			for (size_t Q = 0; Q + 1 < Rings; ++Q)
+			{
+				Lay(1 + Q * Round + K, 1 + (Q + 1) * Round + K, 1 + (Q + 1) * Round + L);
+				Lay(1 + Q * Round + K, 1 + (Q + 1) * Round + L, 1 + Q * Round + L);
+			}
+		}
+		return Off;
+	}
+
+	void EveryMark(const AirUnitColours::Model& M, Layer& On, double& AreaGiven, double& Off)
+	{
+		for (const AirUnitColours::MarkPlace& K : M.Marks)
+		{
+			for (int Way = 0; Way < (K.bBoth ? 2 : 1); ++Way)
+			{
+				const double S = Way == 0 ? 1.0 : -1.0;
+				Off = std::max(Off, Disc(M.Near, { K.At[0], K.At[1] * S, K.At[2] }, V3{ K.Facing[0], K.Facing[1] * S, K.Facing[2] }.Unit({ 0.0, 1.0, 0.0 }), K.Radius, On, AreaGiven));
+			}
+		}
+	}
+
+	/** The triangles a look paints, as the game hands them over (Battle/AirBattleHull.inl): all three corners earned. */
+	void Earned(const AirUnitColours::Model& M, const AirUnitColours::Coat& Coat, Layer& On, double& AreaGiven, size_t& Many)
+	{
+		std::vector<Painted> P(M.Near.Count());
+		std::vector<bool> bEarned(P.size(), false);
+		for (size_t K = 0; K < P.size(); ++K)
+		{
+			P[K].At = Near3(M.Near.Points, K);
+			P[K].Out = Near3(M.Near.Facings, K);
+		}
+		std::vector<int> After;
+		std::vector<std::pair<int, int>> Added;
+		AirUnitColours::LayTriangles(Coat, M.Near.Triangles, static_cast<int>(P.size()), static_cast<int>(P.size()), After, Added);
+		for (const std::pair<int, int>& Each : Added)
+		{
+			const AirUnitColours::Corner& C = Coat.Cuts[static_cast<size_t>(Each.first)].Corners[static_cast<size_t>(Each.second)];
+			Painted New;
+			for (int I = 0; I < 3; ++I)
+			{
+				New.At = New.At + P[static_cast<size_t>(C.From[I])].At * C.Weight[I];
+				New.Out = New.Out + P[static_cast<size_t>(C.From[I])].Out * C.Weight[I];
+			}
+			New.Out = New.Out.Unit({ 0.0, 0.0, 1.0 });
+			New.Rgb[0] = C.Colour.R; New.Rgb[1] = C.Colour.G; New.Rgb[2] = C.Colour.B;
+			P.push_back(New);
+			bEarned.push_back(C.bEarned);
+		}
+		for (const std::pair<int, AirUnitColours::Rgb>& Each : Coat.Points)
+		{
+			const size_t K = static_cast<size_t>(Each.first);
+			bEarned[K] = true;
+			P[K].Rgb[0] = Each.second.R; P[K].Rgb[1] = Each.second.G; P[K].Rgb[2] = Each.second.B;
+		}
+		for (size_t T = 0; T + 2 < After.size(); T += 3)
+		{
+			const size_t C[3] = { static_cast<size_t>(After[T]), static_cast<size_t>(After[T + 1]), static_cast<size_t>(After[T + 2]) };
+			if (!bEarned[C[0]] || !bEarned[C[1]] || !bEarned[C[2]]) continue;
+			AreaGiven += AreaOf(P[C[0]].At, P[C[1]].At, P[C[2]].At);
+			++Many;
+			On.Lay(P[C[0]], P[C[1]], P[C[2]]);
+		}
+	}
+
+	int Count(const std::string& Text, const std::string& What)
+	{
+		int N = 0;
+		for (size_t At = Text.find(What); At != std::string::npos; At = Text.find(What, At + 1)) ++N;
+		return N;
+	}
+}
+
+int main(int Argc, char** Argv)
+{
+	const bool bInk = Argc == 6 && std::string(Argv[1]) == "--lay";
+	if (Argc != 3 && !bInk)
+	{
+		std::printf("usage: air_hull_test <Content> <Source/TheaterCommand>\n");
+		return 2;
+	}
+	const std::string Content = Argv[bInk ? 2 : 1];
+	std::string File, Text, Why;
+	Hull H;
+	AirUnitColours::Model M;
+	if (!ReadAll(Content + "/Models/Hull/B17New.hull", File) || !ReadAll(Content + "/Models/Hull/B17New.json", Text))
+	{
+		std::printf("  FAIL her files are not in %s/Models/Hull\n", Content.c_str());
+		return 1;
+	}
+	const uint8_t* Bytes = reinterpret_cast<const uint8_t*>(File.data());
+	const auto Began = std::chrono::steady_clock::now();
+	const bool bRead = Read(Bytes, File.size(), H, Why);
+	const auto Since = [](const std::chrono::steady_clock::time_point& From) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - From).count(); };
+	const double ReadTook = Since(Began);
+	if (!bInk) std::printf("K1 her file\n");
+	if (!bRead || !AirUnitColours::ReadModel(Text, "Hull/B17New", M, Why))
+	{
+		std::printf("  FAIL her files do not read: %s\n", Why.c_str());
+		return 1;
+	}
+	const auto Making = std::chrono::steady_clock::now();
+	Skin S;
+	S.Make(H);
+	const double SkinTook = Since(Making);
+	std::string PaletteText;
+	AirUnitColours::Palette Pal;
+	if (!ReadAll(Content + "/Data/Air/unit-colours.json", PaletteText) || !AirUnitColours::ReadPalette(PaletteText, Pal, Why))
+	{
+		std::printf("  FAIL the palette does not read\n");
+		return 1;
+	}
+	const AirUnitColours::Found F = AirUnitColours::Find(M);
+	const auto LookOf = [](int Scheme)
+	{
+		AirUnitColours::Look L;
+		L.Nation = "USA";
+		L.Scheme = Scheme;
+		L.Tier = 3;
+		return L;
+	};
+	if (bInk)
+	{
+		Ink I;
+		{
+			Layer On(H, S, I);
+			double Given = 0.0;
+			size_t Many = 0;
+			const int Scheme = std::atoi(Argv[3]);
+			if (Scheme >= 0) Earned(M, AirUnitColours::Paint(M, F, false, Pal, LookOf(Scheme)), On, Given, Many);
+			std::string Paint;
+			ReadAll(Argv[4], Paint);
+			std::vector<float> Row(Paint.size() / 4);
+			if (!Row.empty()) std::memcpy(Row.data(), Paint.data(), Row.size() * 4);
+			for (size_t K = 0; K + 26 < Row.size(); K += 27)
+			{
+				Painted P[3];
+				for (size_t C = 0; C < 3; ++C)
+				{
+					const float* R = &Row[K + C * 9];
+					P[C].At = { R[0], R[1], R[2] };
+					P[C].Out = { R[3], R[4], R[5] };
+					for (int A = 0; A < 3; ++A) P[C].Rgb[A] = static_cast<uint8_t>(R[6 + A]);
+				}
+				On.Lay(P[0], P[1], P[2]);
+			}
+		}
+		std::ofstream Out(Argv[5], std::ios::binary);
+		for (int Kind = 0; Kind < 2; ++Kind)
+		{
+			const Ink::Laid& L = I.Of[Kind];
+			const uint32_t Head[2] = { static_cast<uint32_t>(L.At.size()), static_cast<uint32_t>(L.Corners.size()) };
+			Out.write(reinterpret_cast<const char*>(Head), sizeof(Head));
+			for (size_t K = 0; K < L.At.size(); ++K)
+			{
+				const V3 P = L.At[K] + L.Out[K] * InkLift[0];
+				const float Row[15] = { static_cast<float>(P.X), static_cast<float>(P.Y), static_cast<float>(P.Z), static_cast<float>(L.Out[K].X), static_cast<float>(L.Out[K].Y), static_cast<float>(L.Out[K].Z),
+					static_cast<float>(L.Along[K].X), static_cast<float>(L.Along[K].Y), static_cast<float>(L.Along[K].Z), L.Side[K], L.Uv[K * 2], L.Uv[K * 2 + 1],
+					static_cast<float>(L.Colour[K * 3]), static_cast<float>(L.Colour[K * 3 + 1]), static_cast<float>(L.Colour[K * 3 + 2]) };
+				Out.write(reinterpret_cast<const char*>(Row), sizeof(Row));
+			}
+			Out.write(reinterpret_cast<const char*>(L.Corners.data()), static_cast<std::streamsize>(L.Corners.size() * 4));
+		}
+		return 0;
+	}
+
+	size_t Triangles[Levels] = { 0, 0, 0 };
+	Turned T[Levels];
+	for (const Group& G : H.Groups)
+	{
+		for (int L = 0; L < Levels; ++L)
+		{
+			for (int K = 0; K < Kinds; ++K)
+			{
+				Triangles[L] += G.Of[L][K].Corners.size() / 3;
+				if (K != Glass) Measure(G.Of[L][K], T[L], H, K == 1);
+			}
+		}
+	}
+	Check(Triangles[0] > 200000 && Triangles[1] < Triangles[0] / 3 && Triangles[2] < Triangles[1] / 2, "three levels, each much lighter than the one before", Said("%.0f, %.0f and %.0f triangles (read in %.0f ms)", static_cast<double>(Triangles[0]), static_cast<double>(Triangles[1]), static_cast<double>(Triangles[2]), ReadTook));
+	Check(H.NearPoints == M.Near.Count() && H.FarPoints == M.Far.Count(), "written with the shapes beside it", Said("%.0f and %.0f points", static_cast<double>(H.NearPoints), static_cast<double>(H.FarPoints)));
+	int Astray = 0, Parts = 0;
+	for (const Group& G : H.Groups)
+	{
+		if (G.Name == "body") continue;
+		const std::string Bare = G.Name.size() > 5 && G.Name.substr(G.Name.size() - 5) == ".guns" ? G.Name : G.Name;
+		bool bThere = false;
+		for (const AirUnitColours::Part& P : M.Parts)
+		{
+			if (P.Name != Bare) continue;
+			bThere = std::fabs(P.Pivot[0] - G.Pivot[0]) + std::fabs(P.Pivot[1] - G.Pivot[1]) + std::fabs(P.Pivot[2] - G.Pivot[2]) < 1e-4;
+		}
+		++Parts;
+		Astray += bThere ? 0 : 1;
+	}
+	Check(Parts == 14 && Astray == 0, "two bay doors and twelve gun parts, each turning about her model file's own pivot", Said("%.0f parts, %.0f astray", Parts, Astray));
+	for (int L = 0; L < Levels; ++L)
+	{
+		Check(T[L].FacesWrong <= T[L].Faces * 0.004, "level " + std::to_string(L) + ": her faces face out", Said("%.2f of %.0f square metres do not", T[L].FacesWrong, T[L].Faces));
+		Check(T[L].RunsWrong <= T[L].Runs * 0.01, "level " + std::to_string(L) + ": her sheets run the way her corners say", Said("%.2f of %.0f square metres do not", T[L].RunsWrong, T[L].Runs));
+	}
+	{
+		Hull Bad1;
+		std::string Cut = File.substr(0, File.size() / 2), Changed = File, Other = File;
+		Changed[Changed.size() / 3] = static_cast<char>(Changed[Changed.size() / 3] ^ 1);
+		Other[7] = '1';
+		const auto Refused = [&Bad1, &Why](const std::string& Given) { return !Read(reinterpret_cast<const uint8_t*>(Given.data()), Given.size(), Bad1, Why) && Bad1.Groups.empty() && !Why.empty(); };
+		Check(Refused(Cut) && Refused(Changed) && Refused(Other) && Refused("") && Refused(std::string(100, 'T')), "cut short, changed by one bit, or of another making: refused");
+		// (counts that lie, with the sum put right: never read past the file)
+		std::string Lying = File;
+		const uint32_t Huge = 0x7FFFFFFFu;
+		std::memcpy(&Lying[44 + 60], &Huge, 4);
+		const uint32_t Sum = Crc(reinterpret_cast<const uint8_t*>(Lying.data()), Lying.size() - 4);
+		std::memcpy(&Lying[Lying.size() - 4], &Sum, 4);
+		Check(Refused(Lying), "counts past the file's end: refused", Why);
+	}
+
+	std::printf("K2 her levels\n");
+	Check(S.Count() > 30000, "her painted skin found", Said("%.0f triangles, sorted in %.0f ms", static_cast<double>(S.Count()), SkinTook));
+	{
+		// (every corner of the battle's shape and of each lighter level that lies on her outer skin)
+		const Group* Body = H.Find("body");
+		for (int L = 1; L < Levels; ++L)
+		{
+			double Worst = 0.0, Over = 0.0, All = 0.0;
+			for (int K = 0; K < Glass; ++K)
+			{
+				const Piece& P = Body->Of[L][K];
+				for (size_t C = 0; C + 2 < P.Corners.size(); C += 3)
+				{
+					const size_t I[3] = { P.Corners[C], P.Corners[C + 1], P.Corners[C + 2] };
+					if (K == 1 && P.Uv[I[0] * 2] < H.SquaresU && P.Uv[I[0] * 2 + 1] < H.SquaresV) continue;
+					const V3 Mid = (At3(P.At, I[0]) + At3(P.At, I[1]) + At3(P.At, I[2])) * (1.0 / 3.0);
+					const double Area = AreaOf(At3(P.At, I[0]), At3(P.At, I[1]), At3(P.At, I[2]));
+					Skin::Place Here;
+					const V3 N = (Dir(P.Out, I[0]) + Dir(P.Out, I[1]) + Dir(P.Out, I[2])).Unit({});
+					if (!S.On(Mid, N, 0.1, Here)) continue;
+					const double Proud = (Mid - Here.At).Dot(Here.Out);
+					All += Area;
+					Worst = std::max(Worst, Proud);
+					Over += Proud > InkLift[L] ? Area : 0.0;
+				}
+			}
+			Check(Over <= All * 0.002, "level " + std::to_string(L) + " stands no prouder than paint is lifted on it", Said("%.1f mm at most, paint lifted %.1f; %.3f of %.0f square metres over", Worst * 1000.0, InkLift[L] * 1000.0, Over, All));
+		}
+		double Far = 0.0;
+		size_t On = 0, Wide = 0, Off = 0;
+		for (size_t K = 0; K < M.Near.Count(); ++K)
+		{
+			// (her coat's own paints, on what does not move)
+			const std::string& Part = M.Parts[static_cast<size_t>(M.Near.Parts[K])].Name;
+			if (M.Near.Paints[K] > 2 || H.Find(Part) || Part.rfind("prop", 0) == 0) continue;
+			Skin::Place Here;
+			if (!S.On(Near3(M.Near.Points, K), Near3(M.Near.Facings, K), InkReach, Here)) { ++Off; continue; }
+			++On;
+			Wide += Here.Away > 0.006 ? 1 : 0;
+			Far = std::max(Far, Here.Away);
+		}
+		Check(On > 5000 && Off * 15 < On && Wide * 50 < On, "the battle's shape of her lies on the skin that is seen", Said("%.0f of its coat's points, %.0f of them more than 6 mm off (%.1f mm at most) and %.0f, plain fittings in her olive, with none near", static_cast<double>(On), static_cast<double>(Wide), Far * 1000.0, static_cast<double>(Off)));
+	}
+
+	std::printf("K3 her stars and her number\n");
+	{
+		Ink I;
+		double Given = 0.0, Off = 0.0;
+		{
+			Layer On(H, S, I);
+			EveryMark(M, On, Given, Off);
+		}
+		const Laid L = Look(I, S);
+		Check(I.Off == 0 && I.OnSkin > 500, "all of them set down on her skin", Said("%.0f triangles, %.0f off it", static_cast<double>(I.OnSkin), static_cast<double>(I.Off)));
+		Check(std::fabs(L.Area / Given - 1.0) < 0.01, "as big as they were", Said("%.3f square metres of %.3f", L.Area, Given));
+		Check(L.Farthest < 0.0025 && L.Longest < InkEdge * 1.1, "close on her curve", Said("%.2f mm off it at most, longest edge %.3f m", L.Farthest * 1000.0, L.Longest));
+		Check(L.Torn < L.Area * 0.002 && L.Backward < L.Area * 0.0002, "her sheet runs through them unbroken", Said("%.3f square metres torn, %.3f backward", L.Torn, L.Backward));
+	}
+
+	std::printf("K4 a group's earned colours\n");
+	{
+		double WorstArea = 0.0, WorstTorn = 0.0, Farthest = 0.0, Aloof = 0.0, Took = 0.0, Backward = 0.0;
+		size_t Most = 0, Least = SIZE_MAX, OffSkin = 0;
+		const auto Start = std::chrono::steady_clock::now();
+		for (int Scheme = 0; Scheme < 16; ++Scheme)
+		{
+			Ink I;
+			double Given = 0.0;
+			size_t Many = 0;
+			{
+				Layer On(H, S, I);
+				Earned(M, AirUnitColours::Paint(M, F, false, Pal, LookOf(Scheme)), On, Given, Many);
+			}
+			const Laid L = Look(I, S);
+			double Bosses = 0.0;
+			for (int Kind = 0; Kind < 2; ++Kind)
+			{
+				const Ink::Laid& P = I.Of[Kind];
+				for (size_t K = 0; K + 2 < P.Corners.size(); K += 3) Bosses += AreaOf(P.At[P.Corners[K]], P.At[P.Corners[K + 1]], P.At[P.Corners[K + 2]]);
+			}
+			WorstArea = std::max(WorstArea, std::fabs(Bosses / std::max(1e-9, Given) - 1.0));
+			WorstTorn = std::max(WorstTorn, L.Torn / std::max(1e-9, L.Area));
+			Farthest = std::max(Farthest, L.Farthest);
+			Aloof = std::max(Aloof, L.Aloof / std::max(1e-9, L.Area));
+			Backward = std::max(Backward, L.Backward / std::max(1e-9, L.Area));
+			Most = std::max(Most, I.Triangles());
+			Least = std::min(Least, I.Triangles());
+			OffSkin = std::max(OffSkin, I.Off);
+		}
+		Took = Since(Start) / 16.0;
+		Check(Least > 1000 && WorstArea < 0.03, "every scheme laid whole", Said("%.0f to %.0f triangles, the painted area within %.1f in a hundred", static_cast<double>(Least), static_cast<double>(Most), WorstArea * 100.0));
+		Check(WorstTorn < 0.002 && Backward < 0.0002, "her sheet runs through them unbroken", Said("%.3f in a hundred torn at most, %.4f backward", WorstTorn * 100.0, Backward * 100.0));
+		Check(Aloof < 0.002 && Farthest < 0.01, "close on her curve", Said("%.3f in a hundred over 2 mm off it, %.2f mm at most; %.0f triangles of her propellers' bosses left where they are; about %.0f ms a scheme here", Aloof * 100.0, Farthest * 1000.0, static_cast<double>(OffSkin), Took));
+	}
+	(void)&Count;
+	std::printf(Bad == 0 ? "air_hull_test: all well\n" : "air_hull_test: %d FAILED\n", Bad);
+	return Bad == 0 ? 0 : 1;
+}
