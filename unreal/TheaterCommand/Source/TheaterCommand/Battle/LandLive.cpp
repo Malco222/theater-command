@@ -608,6 +608,15 @@ namespace
 		// the header, so the field drawn is the field fought on. One rule for both sides. It is NOT looks only, but
 		// not who wins either (188 battles in deep snow, 3 the other way). On by the ship list; Brian's pick, 22 December 2026.)
 		{ TEXT("snowquiet"), TEXT("Snow deadens the field"), TEXT("Where snow lies deep, engines carry only half as far: a tank creeping through woods or hedges is heard at half the distance, so theirs can come closer before you know, and so can yours. The same for both sides. Off: a moving tank is heard as far over snow as over bare ground."), TEXT("TheaterLandNoSnowQuiet"), false, TEXT("TheaterLandRuleSnowQuiet") },
+		// (Hedges slow men on foot, and vehicles clear the way, release 2: Brian, 22 December 2026, "have it that the
+		// soldiers can run through hedge rows faster when they are knocked down vs not", "so there is an advantage of having
+		// vechicles clear a pay". The rules' LAND.crossing: before, a block on foot walked through a hedge as if none were
+		// there. On, a standing one costs it about five seconds, and the lanes its own side's or the enemy's vehicles have
+		// driven through it cost it next to none. One rule for both sides and every army; the knock-down itself is a look of
+		// its own (the ship list's knockdown). It is NOT looks only: it changes how long an attack over hedged country
+		// takes, and the attack wins 58.6 in 100 battles in hedged country in place of 61.9, where the odds card says 56.8
+		// (336 battles, tools/crossing-gate.ts). On by the ship list; Brian's ask, 22 December 2026.)
+		{ TEXT("crossing"), TEXT("Tanks clear the way through hedges"), TEXT("Soldiers on foot lose time climbing through a standing hedge. Where a tank or a lorry has driven through and flattened it, they run through without slowing down, so send your tanks in front. The gaps stay for the whole battle, and the enemy can use them too. Off: soldiers walk through every hedge as if it were not there. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoCrossing"), false, TEXT("TheaterLandRuleCrossing") },
 		// (Sniper teams, release 2: Brian, 25 November 16:07Z, "should we add snipers? how would that impact the battle?",
 		// then "yes". The rules' LAND.snipers: each side's foot gives its army's share of its power to a few sniper teams,
 		// so the card's odds stand; they change how a battle goes, so this row waits for the design director's ruling and
