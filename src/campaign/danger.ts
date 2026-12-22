@@ -35,7 +35,7 @@ import { RES, willLost } from './resources';
 import { SIEGE, besieged, besiegerOf, investedOn, ringClosed, siegeRules, siegeView, whyNotStorm } from './siege';
 import { townName } from './towns';
 import { yieldBand } from './yield';
-import { current, reach, type Reach } from './turn';
+import { attackOutlook, current, openingForce, reach, verdictOf, type Reach } from './turn';
 import type { Corps, Game, Region } from './types';
 
 /** The title of the warning: the band's own name on the card. */
@@ -571,7 +571,7 @@ function nearestHelp(g: Game, nat: string, target: number, all: Helper[], rails:
  * hand by its name alone: "First Army is in hand", not "First Army at New York".
  */
 function handLine(g: Game, help: NonNullable<HomeAlarm['help']>, r: Region, cure: 'empty' | 'storm' | 'attack'): string {
-  const held = help.name.startsWith('the army ') ? `The${help.name.slice(3)}` : g.corps.find((c) => c.id === help.corps[0])?.name ?? help.name;
+  const held = heldName(g, help);
   if (help.to === r.id) return `${held} is in hand. Right-click ${r.name} to ${cure === 'empty' ? 'march in' : 'send it'}.`;
   // (One verb a case, as the hint line has them: the UI director.)
   if (help.to === help.region) return `${held} is in hand. It can ${cure === 'empty' ? 'march into' : cure} ${r.name} next month.`;
@@ -601,6 +601,44 @@ function holdsTheSeat(g: Game, nat: string, help: NonNullable<HomeAlarm['help']>
   const mine = g.regions[cap].units.filter((c) => help.corps.includes(c.id) && (!gunsRule(g) || fights(c)));
   return weight(foes.filter(threat)) * SEAT_SORTIE > weight(mine);
 }
+
+/** (Release 2) The attack card's verdict on the attack a row would ask for, kept through a month while the troops on both sides of it are the same. */
+const lostKept = new WeakMap<Game, { turn: number; by: Map<string, boolean> }>();
+
+/**
+ * (Release 2; the campaign playtest of 22 December 2026: of 86 rows of saved wars that ended "Right-click X to send
+ * it" at an enemy army in reach, the attack card on that very order was red in 65, and one of those 65 was won; of
+ * the 9 it called good, all 9. In 57 the army named already stood in a town the enemy could reach next.) True where
+ * the attack a row would ask for is one its own card calls lost: the corps a press picks up, widened as the card
+ * widens them to everyone the roads will carry where that is the better attack (openingForce), forecast as the card
+ * forecasts it (attackOutlook, with what the fog hides), and the verdict's tone 'loss'. The row then says so, and what
+ * the army can do instead. Reckoned once for the same troops: nothing is written and no dice are thrown.
+ */
+function attackLost(g: Game, nat: string, picked: Corps[], r: Region): boolean {
+  // (The card is the player's: its fog and the corps it brings in are his alone. And a forecast draws the supply
+  // picture afresh where it is stale, which a row may not do: the alarms read the position and write nothing. Both
+  // games make supply fresh before they draw anything, so a row on the screen always has the card's answer.)
+  if (!picked.length || nat !== g.human || g.supplyDirty) return false;
+  let memo = lostKept.get(g);
+  if (!memo || memo.turn !== g.turn) { memo = { turn: g.turn, by: new Map() }; lostKept.set(g, memo); }
+  const mark = (u: Corps): string => `${u.id}:${u.divs}:${Math.round(u.str * 100)}:${u.ap > 0 ? 1 : 0}`;
+  const beside: string[] = [];
+  for (const j of r.nb) for (const u of g.regions[j].units) if (!u.dead && allied(g, u.nat, nat)) beside.push(mark(u));
+  const key = `${r.id}|${picked.map((c) => c.id).join(',')}|${beside.join(',')}|${r.units.filter((u) => !u.dead).map(mark).join(',')}`;
+  const known = memo.by.get(key);
+  if (known !== undefined) return known;
+  let lost = false;
+  try {
+    const look = attackOutlook(g, openingForce(g, picked, r).corps, r);
+    lost = !!look && verdictOf(look).tone === 'loss';
+  } catch { lost = false; }
+  memo.by.set(key, lost);
+  return lost;
+}
+
+/** The help as the paper names it once it is in hand: "The army at Chicago", or a lone corps by its name alone. */
+const heldName = (g: Game, help: NonNullable<HomeAlarm['help']>): string =>
+  help.name.startsWith('the army ') ? `The${help.name.slice(3)}` : g.corps.find((c) => c.id === help.corps[0])?.name ?? help.name;
 
 /**
  * The alarms of a nation's home ground (its own provinces, not those overseas): every province of it where an enemy
@@ -676,10 +714,35 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
     const s2 = !named.length ? '' : named.length === 1 ? `Next month ${many ? 'they' : 'it'} can reach ${named[0]}.`
       : named.length === 2 ? `Next month ${many ? 'they' : 'it'} can reach ${named[0]} or ${named[1]}.`
       : `Next month ${many ? 'they' : 'it'} can reach ${named[0]}${named[0].includes(',') ? ',' : ''} and ${named.length - 1} more towns of yours.`;
-    const s3 = !help ? (stay ? `No other army of yours can come: ${stay} must hold your capital. A new corps takes ${monthsWord(raise)}.` : `No army of yours can come. A new corps takes ${monthsWord(raise)}.`)
+    let s3 = !help ? (stay ? `No other army of yours can come: ${stay} must hold your capital. A new corps takes ${monthsWord(raise)}.` : `No army of yours can come. A new corps takes ${monthsWord(raise)}.`)
       : help.months === 0 ? `Nearest help: ${help.name}, in reach this month.`
       : `Nearest help: ${help.name}, ${monthsWord(help.months)} by ${help.rail ? 'rail' : 'road'}.`;
-    const hand = help ? handLine(g, help, r, inTown ? 'storm' : 'attack') : '';
+    let hand = help ? handLine(g, help, r, inTown ? 'storm' : 'attack') : '';
+    // (Release 2) The help is in reach, and the press the row asks for is an attack on the army there. Where the
+    // attack card itself would call that attack lost, the row does not ask for it: the army keeps the town it stands
+    // in where the enemy can come there next, or goes to one he can, or waits for more.
+    if (help && help.months === 0 && !help.rail && help.to === r.id && !inTown) {
+      const from = help.region;
+      const sent = (all.find((h) => h.region === from)?.fighters ?? []).filter((c) => help!.corps.includes(c.id) && !!kept.reach(c)().get(r.id)?.attack);
+      if (attackLost(g, nat, sent, r)) {
+        const name = heldName(g, help);
+        const walks = (id: number): boolean => id !== from && sent.every((c) => { const e = kept.reach(c)().get(id); return !!e && !e.attack; });
+        const next = reachIds.includes(from) ? from : reachIds.find(walks) ?? -1;
+        const weak = `Nearest help: ${help.name}, in reach this month but too weak to win there.`;
+        if (next === from) {
+          s3 = `${weak} Keep it at ${g.regions[from].name}, where the enemy can come next month.`;
+          hand = `${name} is in hand. An attack on ${r.name} would fail: keep it at ${g.regions[from].name}.`;
+          help = { ...help, to: from };
+        } else if (next >= 0) {
+          s3 = `${weak} Send it to ${g.regions[next].name} instead, where the enemy can come next month.`;
+          hand = `${name} is in hand. An attack on ${r.name} would fail: right-click ${g.regions[next].name} to hold that instead.`;
+          help = { ...help, to: next };
+        } else {
+          s3 = `${weak} Bring up more troops before you attack.`;
+          hand = `${name} is in hand. An attack on ${r.name} would fail as things stand: bring up more troops first.`;
+        }
+      }
+    }
     out.push({ case: kase, region: r.id, by, reach: reachIds, help, raise, lines: [s1, s2, s3], hand });
   }
   out.sort((a, b) => far(a.region) - far(b.region) || a.region - b.region);
