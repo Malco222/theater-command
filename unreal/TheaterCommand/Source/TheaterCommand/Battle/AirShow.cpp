@@ -4720,7 +4720,10 @@ namespace AirShow
 			K.Gam = std::min(K.Gam, -55.0 * Deg);
 			Fly(C, K, Dt, false);
 			C.Spd = std::min(C.Spd, 115.0); // (the dive brakes)
-			if (C.P.Z < GroundAt(C.P.X, C.P.Y) + 600.0 || C.StepT > 60.0)
+			// (her bomb goes at 600 m; the clock is only for a dive that never gets there. At 60 s it cut short true ones, the
+			// last of a long line of dive bombers with 7 km to come down: 6 of 19 Helldivers let go at up to 940 m and
+			// levelled off at up to 760. The longest of them takes 63 s)
+			if (C.P.Z < GroundAt(C.P.X, C.P.Y) + 600.0 || C.StepT > 90.0)
 			{
 				Drop(C, false);
 				C.Step = Phase::Pull;

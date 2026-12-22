@@ -8,8 +8,10 @@
 // - A turret that turns all the way round (its arc 0 to 360) bears on the fighters about it and fires: read as an arc of
 //   nothing, the Lancaster's mid-upper and the Nell's dorsal turret never fired a round. Flown over a day raid by
 //   Lancasters, with the rows as shipped, and over the same raid flown by Nells.
+// - Dive bombers in a long line each take their dive down to 600 m before the bomb goes, and leave low: a strike by
+//   Helldivers on carriers, one model to an aircraft (data/fleet-us-1944.json).
 //
-//   air_gunners_test <Content/Models> <lancaster-day.json>
+//   air_gunners_test <Content/Models> <lancaster-day.json> <fleet-us-1944.json>
 
 #include "Battle/AirFeed.h"
 #include "Battle/AirShow.h"
@@ -128,9 +130,9 @@ namespace
 
 int main(int Argc, char** Argv)
 {
-	if (Argc < 3)
+	if (Argc < 4)
 	{
-		std::fprintf(stderr, "usage: air_gunners_test <Content/Models> <lancaster-day.json>\n");
+		std::fprintf(stderr, "usage: air_gunners_test <Content/Models> <lancaster-day.json> <fleet-us-1944.json>\n");
 		return 2;
 	}
 	const std::string Models = Argv[1];
@@ -212,6 +214,17 @@ int main(int Argc, char** Argv)
 		Hand("rifle", "turret.3", 750.0, 745.0, 30.0, 150.0, -40.0, 50.0), Hand("rifle", "turret.4", 750.0, 745.0, 210.0, 330.0, -40.0, 50.0) };
 	Nells.Board.Guns[Nation + ":bmr"] = Guns;
 	Turrets("Nell", Fly(Nells), { "radio", "top", "waistL", "waistR" });
+
+	std::printf("Dive bombers in a long line\n");
+	AirFeed::Recording Strike;
+	if (!ReadText(Argv[3], Text) || !AirFeed::ReadRecording(Text, Strike, Error)) Check(false, "the Helldivers' strike read", Error);
+	else
+	{
+		const double High = Fly(Strike).LeftLowMost;
+		char Line[96];
+		std::snprintf(Line, sizeof Line, "%.0f m the highest one flew after her dive (at most 500; none 0)", High);
+		Check(High > 0.0 && High <= 500.0, "each dives to 600 m before her bomb goes, and leaves low", Line);
+	}
 
 	std::printf(Bad == 0 ? "ALL CHECKS PASSED\n" : "SOME CHECKS FAILED\n");
 	return Bad == 0 ? 0 : 1;

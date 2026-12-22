@@ -2894,5 +2894,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    file's sockets less the near box's middle. Not moved, for a decision, because recordings or pinned reports fly them:
    the He 111's forward belly gun (4.7 m), the B-17's ball turret (4.1 m) and the rear gunners of the carrier
    aircraft (2.6 to 4.1 m).
-   Test: air_gunners_test, with data/lancaster-day.json. Look for: a Lancaster under attack firing from the turret aft of
+   Dive bombers let go too high: a dive ended at 600 m or after 60 seconds, and the last of a long line (one model to an
+   aircraft, from 7 km) ran out of time: 6 of 19 Helldivers dropped at up to 940 m. The clock is now 90 s; the longest
+   such dive takes 63.
+   Test: air_gunners_test, with data/lancaster-day.json and data/fleet-us-1944.json. Look for: a Lancaster under attack firing from the turret aft of
    her wing, her tracers leaving the turret.
