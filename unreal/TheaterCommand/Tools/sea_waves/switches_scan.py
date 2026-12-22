@@ -82,15 +82,15 @@ TABLE = [
     ("TheaterSeaTrueSide=", "0, 1 (a torpedo's or shell's hit lists her toward the side it struck)", "0", "own", "M10.1", True),
     ("TheaterSeaGunSmoke=", "0, 1 (a salvo's smoke the kit's naval rows; refused, off, on a kit without its sea lamps)", "0", "own", "M11.2", True),
     ("TheaterSeaLimpLooks=", "0, 1 (a ship leaving the line plays a look for a ship out of the fight)", "0", "own", "M10.7", True),
+    # (the dramatic splashes: the shells', bombs', near misses' and hits' naval columns; and a torpedo's, the air scene's too)
+    ("TheaterSeaSplashes=", "0, 1 (naval columns of water by the shell's calibre)", "0", "own", "splashes", True),
+    ("TheaterSeaTorpedoColumn=", "0, 1 (a torpedo's column against a ship's side; Pearl Harbor and Midway too)", "0", "own", "splashes", True),
     # (the ship detail plan, round 1: the ships at sea, review pictures until the art director's Mac check, and the reel's two)
     ("TheaterSeaShipLight=", "0 or off; 1 or on (the file's shade on each point, the ships' top light 0.10); or a top light from 0.0 to 0.30 to at most four places (0.08, 0.12, the map's 0.26); anything else refused, off", "0", "review", "R1.3", True),
     ("TheaterSeaShipSkin=", "0, 1 (the rust ramp and the ruled salt, M_MapSurface's own wear on the sea's steel ink)", "0", "review", "R1.4", True),
     ("TheaterSeaShipShade=", "0, 1 (occlusion, 0.3 m contact shadows, shadow quality 3)", "0", "review", "R1.3", True),
     ("TheaterSeaReel=", "off, or shots by their planned names (with -TheaterSeaBattleShots=)", "off", "review", "R1.1", True),
     ("TheaterSeaRideStrip=", "off, or key,from,seconds (with -TheaterSeaBattleShots=)", "off", "review", "R1.1", True),
-    # (the dramatic splashes: the shells', bombs', near misses' and hits' naval columns; and a torpedo's, the air scene's too)
-    ("TheaterSeaSplashes=", "0, 1 (naval columns of water by the shell's calibre)", "0", "own", "splashes", True),
-    ("TheaterSeaTorpedoColumn=", "0, 1 (a torpedo's column against a ship's side; Pearl Harbor and Midway too)", "0", "own", "splashes", True),
 ]
 # The bench's own (step 0): measuring only, it draws nothing differently, so it is no look switch and not on the line.
 MEASURE = [("TheaterSeaBench=", "drop,span (seconds; Tools/sea_bench.sh)", "0", "Step 0", True)]

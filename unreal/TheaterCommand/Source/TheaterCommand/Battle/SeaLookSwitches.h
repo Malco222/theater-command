@@ -95,6 +95,10 @@ namespace SeaLookSwitches
 		{ "TheaterSeaTrueSide=", "0", "own", "M10.1", true },
 		{ "TheaterSeaGunSmoke=", "0", "own", "M11.2", true },
 		{ "TheaterSeaLimpLooks=", "0", "own", "M10.7", true },
+		// (the dramatic splashes, Battle/SeaSplashRows.h: a shell's, bomb's, near miss's and hit's naval column; and a
+		// torpedo's, which the air scene reads too, at Pearl Harbor and Midway. Each its own; off, no row and no draw differs)
+		{ "TheaterSeaSplashes=", "0", "own", "splashes", true },
+		{ "TheaterSeaTorpedoColumn=", "0", "own", "splashes", true },
 		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the
 		// light, the file's shade on each point and the top light, which takes a value (off or 0, none; 1 or on, 0.10; or a
 		// top light from 0.0 to 0.30: TakeReviewNumber); the skin, the rust ramp and the material's own wear; the shade,
@@ -104,10 +108,6 @@ namespace SeaLookSwitches
 		{ "TheaterSeaShipShade=", "0", "review", "R1.3", true },
 		{ "TheaterSeaReel=", "off", "review", "R1.1", true },
 		{ "TheaterSeaRideStrip=", "off", "review", "R1.1", true },
-		// (the dramatic splashes, Battle/SeaSplashRows.h: a shell's, bomb's, near miss's and hit's naval column; and a
-		// torpedo's, which the air scene reads too, at Pearl Harbor and Midway. Each its own; off, no row and no draw differs)
-		{ "TheaterSeaSplashes=", "0", "own", "splashes", true },
-		{ "TheaterSeaTorpedoColumn=", "0", "own", "splashes", true },
 	};
 	inline constexpr int Count = static_cast<int>(sizeof(All) / sizeof(All[0]));
 
