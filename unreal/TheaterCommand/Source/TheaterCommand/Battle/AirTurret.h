@@ -2,6 +2,8 @@
 
 #include "Effects/TheaterFxCore.h"
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -108,4 +110,126 @@ namespace AirTurret
 	/** Which of her mounts has its guns at At (the show's own frame: metres from the middle of her box, X forward, Y right, Z
 	 * up), Middle that middle in the file, Fit her size over the file's: the nearest, within 0.4 m; -1 none. */
 	int MountAt(const File& Of, const Vec& At, const Vec& Middle, double Fit);
+
+	// The law's own workings, here and not in AirTurret.cpp so that the show (AirShow.cpp), which keeps every gun's stand by the
+	// same law the scene draws it by, needs no other file beside it.
+	namespace Workings
+	{
+		constexpr double TurretRad = 3.14159265358979323846 / 180.0;
+
+		inline Vec About(const Vec& Axis, double Degrees, const Vec& V)
+		{
+			const double C = std::cos(Degrees * TurretRad), S = std::sin(Degrees * TurretRad);
+			return V * C + Axis.Cross(V) * S + Axis * (Axis.Dot(V) * (1.0 - C));
+		}
+
+		inline double Within(double V, double Lo, double Hi)
+		{
+			return std::min(std::max(V, Lo), Hi);
+		}
+
+		/** The same bearing, more than -180 and at most 180. */
+		inline double Wrapped(double Degrees)
+		{
+			const double Round = std::fmod(Degrees, 360.0);
+			return Round > 180.0 ? Round - 360.0 : Round <= -180.0 ? Round + 360.0 : Round;
+		}
+
+		inline double RiseOf(const Vec& Way)
+		{
+			return std::atan2(Way.Z, std::hypot(Way.X, Way.Y)) / TurretRad;
+		}
+
+		inline double BearingOf(const Vec& Way)
+		{
+			return std::atan2(Way.Y, Way.X) / TurretRad;
+		}
+	}
+
+	using namespace Workings;
+
+	inline void LiftsAt(const Mount& M, double Train, double& Lo, double& Hi)
+	{
+		Lo = M.LiftLo;
+		Hi = M.LiftHi;
+		if (M.Low.empty() || M.Low.size() != M.High.size()) return;
+		const double Place = Within((Train - M.TrainLo) / ClearStep, 0.0, static_cast<double>(M.Low.size() - 1));
+		const size_t A = static_cast<size_t>(Place), B = std::min(A + 1, M.Low.size() - 1);
+		const double Share = Place - static_cast<double>(A);
+		Lo = M.Low[A] + (M.Low[B] - M.Low[A]) * Share;
+		Hi = M.High[A] + (M.High[B] - M.High[A]) * Share;
+	}
+
+	inline Angles Aim(const Mount& M, const Vec& Way, double Now)
+	{
+		Angles Out;
+		const Vec Along = Way.Unit(M.Rest);
+		const double Bearing = std::hypot(Along.X, Along.Y) < 0.02 ? Now : Wrapped(BearingOf(Along) - BearingOf(M.Rest));
+		Out.Train = M.bRound ? Bearing : Within(Bearing, M.TrainLo, M.TrainHi);
+		double Lo = 0.0, Hi = 0.0;
+		LiftsAt(M, Out.Train, Lo, Hi);
+		Out.Lift = Within(RiseOf(Along) - RiseOf(M.Rest), Lo, Hi);
+		return Out;
+	}
+
+	inline Vec Turned(const Mount& M, const Angles& At, const Vec& Point, bool bGuns)
+	{
+		const Vec From = Point - M.Pivot;
+		return M.Pivot + About(M.TrainAxis, At.Train, bGuns ? About(M.LiftAxis, At.Lift, From) : From);
+	}
+
+	inline Vec WayOf(const Mount& M, const Angles& At)
+	{
+		return About(M.TrainAxis, At.Train, About(M.LiftAxis, At.Lift, M.Rest));
+	}
+
+	inline bool Laid::Due() const
+	{
+		const double Off = std::max(std::fabs(Wrapped(Is.Train - Drawn.Train)), std::fabs(Is.Lift - Drawn.Lift));
+		const bool bHome = Is.Train == 0.0 && Is.Lift == 0.0;
+		return Off > DrawnStep || (bHome && Off > 0.0);
+	}
+
+	inline void Step(Laid& L, const Mount& M, const Vec* Way, double Dt)
+	{
+		L.Idle = Way ? 0.0 : L.Idle + std::max(0.0, Dt);
+		const bool bAtOnce = !L.bSeen || Dt > 0.5 || Dt < 0.0;
+		L.bSeen = true;
+		if (!Way && L.Idle <= RestAfter && !bAtOnce) return;
+		const Angles To = Way ? Aim(M, *Way, L.Is.Train) : Angles();
+		if (bAtOnce) { L.Is = To; return; }
+		const double Most = (M.Free() ? HandSpeed : TurretSpeed) * Dt;
+		// (one that turns all the way round goes the short way; one that cannot, back through the way it came. It is the line that
+		// is laid no faster: with the guns well up or down a turret trains farther for the same swing of it)
+		const double Rise = std::min(std::fabs(RiseOf(M.Rest) + L.Is.Lift), 75.0);
+		const double Round = M.bRound ? Wrapped(To.Train - L.Is.Train) : To.Train - L.Is.Train, Up = To.Lift - L.Is.Lift;
+		const double Swing = std::hypot(Round * std::cos(Rise * TurretRad), Up);
+		if (Swing <= Most) { L.Is = To; return; }
+		// (and clear of her own skin on the way there: where the next of its train needs its guns higher, or lower, they go there
+		// first and it trains on as they come clear, all at the one speed)
+		const Angles Was = L.Is;
+		auto Moved = [&](double Share, double& Train, double& Lift)
+		{
+			double Lo = 0.0, Hi = 0.0;
+			Train = Was.Train + Round * (Most / Swing) * Share;
+			if (M.bRound) Train = Wrapped(Train);
+			LiftsAt(M, Train, Lo, Hi);
+			Lift = Within(Was.Lift + Up * (Most / Swing), Lo, Hi);
+		};
+		double Train = Was.Train, Lift = Was.Lift;
+		Moved(1.0, Train, Lift);
+		const double Needs = Lift;
+		for (double Share = 1.0; std::hypot(Round * (Most / Swing) * Share * std::cos(Rise * TurretRad), Lift - Was.Lift) > Most * 1.0001; )
+		{
+			Share = Share > 0.03 ? 0.5 * Share : 0.0;
+			Moved(Share, Train, Lift);
+			if (Share > 0.0) continue;
+			double Lo = 0.0, Hi = 0.0;
+			LiftsAt(M, Was.Train, Lo, Hi);
+			Lift = Within(Was.Lift + Within(Needs - Was.Lift, -Most, Most), Lo, Hi);
+			break;
+		}
+		L.Is.Train = Train;
+		L.Is.Lift = Lift;
+	}
 }
