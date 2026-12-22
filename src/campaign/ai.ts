@@ -47,7 +47,7 @@ import { aiFieldRepair } from './fieldstate';
 import { REARGUARD, rearguardOn, staffRearguard } from './rearguard';
 import { SIGHT, divisionsBand, sightOf } from './intel';
 import { STAFF_FOG, genericDiv, reckonSeen, staffEye, staffKnows, staffLooks, underFog, unseenAt, type StaffEye } from './staffknows';
-import { openingTold } from './opening';
+import { helpAsks, helpTold, openingTold, standsBy } from './opening';
 import {
   DEFENCE, EASTERN, aidOf, allied, assess, atWar, collapseScore, fortRows, corpsBase, declareWar, ensureSupply, evacuate, fights, friendlyUnits, placed, roomless, frontage, gunsMayFollow, gunsRule, havensOf, headline,
   hasRoom, hostileUnits, worksAgainst, limitAttackers, moveCorps as moveTo, moveCost, nearHarbour, probeLine, probeRules, probeWeight, putToSea, railMove, railReach, resolveBattle, sailOn, shipMove, shoreRoom, takeOut, voyagesOf, weekOf, whyNoProbe, worksOf,
@@ -3837,8 +3837,24 @@ function defend(g: Game, nat: string, line = true): void {
   // identified next door, and within three marches of the capital what it sees and what it reckons. Null, and the
   // true map, with the switch off.)
   const eye = eyeOf(g, nat);
+  // (Countries take their chance, release 2; Brian, 16 December 2026: "I want you to really work well and try and
+  // support your allies"; opening.ts `standsBy`.) A friend's own country, where that friend is at war with an enemy
+  // of this staff's and still holds the ground: the staff's reserves may go there too, at the weight its loyalty and
+  // the friend's need give that ground beside its own. Measured before it was built, over three whole wars: Hungary
+  // fell with forty German divisions standing idle within twelve provinces and none on its soil; Romania, Finland,
+  // Slovakia and Italy fell with no friend's soldier on theirs. A side theatre's army is its own plan's and stands by
+  // nobody. Nothing with the switch off: no province is weighed that was not, and nobody is sent.
+  const stood = scope ? null : standsBy(g, nat);
+  const friendly = stood ? new Float32Array(N) : null;
+  if (stood && friendly) for (const r of g.regions) {
+    const w = r.owner !== nat ? stood.get(r.owner) : undefined;
+    if (w && ctl(g, r) === r.owner && !aside(g, r, nat)) friendly[r.id] = w;
+  }
+  const helped = (r: Region): boolean => !!friendly && friendly[r.id] > 0;
+  /** A corps this staff sent to stand on a friend's ground: still its own to move, there and home again. */
+  const guest = (c: Corps): boolean => g.flags[`hlp:${c.id}`] !== undefined;
   for (const r of g.regions) {
-    if (!mine(r)) continue;
+    if (!mine(r) && !helped(r)) continue;
     for (const j of r.nb) {
       const e = g.regions[j];
       if (!atWar(g, nat, ctl(g, e)) || masked.has(j)) continue; // a garrison the plan leaves to others threatens nobody
@@ -3897,10 +3913,27 @@ function defend(g: Game, nat: string, line = true): void {
     return !!onAttack?.(c);
   };
   const movers = g.corps.filter((c) => c.nat === nat && !c.hold && !c.dyle && c.kind !== 'fort' && c.ap > 0);
+  // (What the staff has on friends' ground already, and the most it may have there: asked only where a friend is stood by.)
+  let lent = -1, most = 0;
+  const asks = helpAsks();
+  // (A corps back on its staff's own ground is lent to nobody: it is a reserve like any other again.)
+  for (const c of g.corps) if (c.nat === nat && c.reg >= 0 && guest(c) && mine(g.regions[c.reg])) delete g.flags[`hlp:${c.id}`];
+  const mayHelp = (): boolean => {
+    if (lent < 0) {
+      lent = 0;
+      let field = 0;
+      for (const c of g.corps) if (c.nat === nat && !c.dead && c.kind !== 'fort') { field++; if (guest(c)) lent++; }
+      most = Math.floor(asks.most * field);
+    }
+    return lent < most;
+  };
   for (const c of movers) {
     if (c.dead || c.ap <= 0 || massed.has(c.id)) continue;
     const here = g.regions[c.reg];
-    if (!mine(here)) continue; // abroad on an ally's ground: stand where the plan put it
+    // Abroad on an ally's ground: stand where the plan put it. A corps the staff itself sent to stand by a friend is
+    // still its own to move.
+    const away = !mine(here);
+    if (away && !guest(c)) continue;
 
     // Step back into ground the enemy has left empty behind his spearheads. An army overseas that its plan
     // has told to stand quiet stays where it is: it is being saved for a set-piece battle, not a scramble.
@@ -3937,11 +3970,23 @@ function defend(g: Game, nat: string, line = true): void {
     for (const r of g.regions) {
       // (A held row that answers on its own ground this month is a reserve for that ground and no other: it does not
       // leave its post for a place it may not go. `withAnswer`. Nobody is tied where `answersHere` reads nothing.)
-      if (!mine(r) || d[r.id] <= 0 || placed(g, r, nat).length >= roomAt(g, r, nat) || offHome(c, r)) continue;
-      const s = need(r) / (1 + 0.5 * d[r.id]);
+      const own = mine(r);
+      if ((!own && !(friendly && friendly[r.id] > 0)) || d[r.id] <= 0 || placed(g, r, nat).length >= roomAt(g, r, nat) || offHome(c, r)) continue;
+      // (A friend's ground at its weight beside the staff's own, and no further off than a neighbour's line; no more
+      // corps abroad than the staff may spare; and on a province of the player's no place taken that he would miss.)
+      if (!own && (d[r.id] > asks.reach || (!guest(c) && !mayHelp()) || (r.owner === g.human && placed(g, r, nat).length + asks.room >= roomAt(g, r, nat)))) continue;
+      const s = (own ? 1 : friendly![r.id]) * need(r) / (1 + 0.5 * d[r.id]);
       if (s > bs) { bs = s; to = r; }
     }
-    if (!to) continue;
+    if (!to) {
+      // Nothing calls for it: a corps lent to a friend who has fallen, made peace or is no longer stood by goes home.
+      if (away && !helped(here) && n.capital >= 0 && d[n.capital] > 0) {
+        if (!railToward(g, c, g.regions[n.capital])) walkToward(g, c, g.regions[n.capital]);
+      }
+      // (On its own ground with nowhere to go it is lent to nobody.)
+      if (guest(c) && mine(g.regions[c.reg])) { delete g.flags[`hlp:${c.id}`]; lent = -1; }
+      continue;
+    }
     // (The far side: what a front on the attack counts stays with its front.)
     const kept = counted(c);
     reserveWatch.tell?.({ nat, corps: c, from: here, to, kept });
@@ -3951,6 +3996,9 @@ function defend(g: Game, nat: string, line = true): void {
     if (!scope && !n.slowCommand && d[to.id] > 2 && c.ap >= 4) railToward(g, c, to);
     else walkToward(g, c, to);
     if (c.reg !== before) { held[here.id] -= spared; held[to.id] += defPower(g, c, to); }
+    // (Sent to stand by a friend it is marked as lent, and counted against what the staff may spare; home again, it is not.)
+    if (!mine(to)) { if (!guest(c)) { g.flags[`hlp:${c.id}`] = g.turn; lent++; helpTold(g, nat, c.name, to); } }
+    else if (guest(c) && mine(g.regions[c.reg])) { delete g.flags[`hlp:${c.id}`]; lent = -1; }
   }
 
   // Counter-attack where the odds are clearly good. A counter-attack answers a fresh loss: ground

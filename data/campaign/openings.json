@@ -85,5 +85,19 @@
     "alone": 0.5,
     "took": 0.35,
     "shield": 0.3
+  },
+  "help": {
+    "_about": "Standing by a friend (Brian, 16 December 2026: 'I want you to really work well and try and support your allies'). A computer staff on the defensive sends its spare corps where the line is thinnest for what it protects (ai.ts defend). With this it weighs a friend's own country too, where that friend is at war with an enemy of the staff's and still holds the ground, and the two are joined by land their side holds. The friend's ground counts beside the staff's own by the greater of loyalty x (base + (1 - base) x need) and dire x need. 'loyalty' is what the staff was dealt for this war (taste). 'need' runs from 0 to 1 as the friend loses up to half its home country, and is at least 'gate' while an enemy holds a province next to the friend's capital: both are things every map shows. Ground that weighs under 'least' is left to its owner. So a faithful staff shores up a friend's thin line before anything is lost, a lukewarm one comes when the friend is in real trouble, and even the coldest comes once the enemy is at a friend's capital or a quarter of its country is gone, because a fallen friend is an open flank. Its own ground always counts whole. 'most': the share of its field corps a staff may have on friends' ground at once. 'reach': how far a corps is sent, in provinces by land their side holds: a neighbour's line, not a front across a continent (unbounded, Britain's garrison of Burma took the train to the Ukraine). 'leave': staffs that send nobody by this rule; Japan's army is the Pacific rules' to place. 'room': the places it leaves free on a province of the player's, so that its help never crowds out his own corps. A corps sent this way is marked (flag hlp:<corps>) and comes home when its own ground calls louder or the friend is no longer stood by. Nothing here reads the calendar or history's book.",
+    "base": 0.4,
+    "dire": 0.5,
+    "gate": 0.5,
+    "least": 0.25,
+    "most": 0.3,
+    "reach": 12,
+    "room": 1,
+    "again": 4,
+    "leave": [
+      "JAP"
+    ]
   }
 }

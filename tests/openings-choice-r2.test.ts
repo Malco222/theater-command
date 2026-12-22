@@ -5,8 +5,9 @@
 import { describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { OPENINGS, OPENING_OP, couldPounce, isOpeningOp, openingBoost, openingFor, openingOps, openingTold, openingWatch, openingsOn, pounceRead, pounceTold, setOpenings, shieldOf, tasteOf, tiedRead, tookFrom, type Opening } from '../src/campaign/opening';
-import { atWar, capitulate, createGame, declareWar, fieldArmy, setWar } from '../src/campaign/game';
+import { OPENINGS, OPENING_OP, couldPounce, friendNeed, helpTold, isOpeningOp, openingBoost, openingFor, openingOps, openingTold, openingWatch, openingsOn, pounceRead, pounceTold, setOpenings, shieldOf, standsBy, tasteOf, tiedRead, tookFrom, type Opening } from '../src/campaign/opening';
+import { reserveWatch, runAI } from '../src/campaign/ai';
+import { allied, atWar, capitulate, createGame, declareWar, fieldArmy, homeLost, setWar } from '../src/campaign/game';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { decide, fronts, ops, opsOf, probing, prospect, staffPhase, startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, runTurnAI, stepAI } from '../src/campaign/turn';
@@ -512,3 +513,155 @@ describe('a fallen friend\'s country', () => {
   });
 });
 
+// "I want you to really work well and try and support your allies" (Brian, 16 December 2026). Measured before this
+// was built: over three whole wars no computer country ever put a reserve on a friend's ground, and Hungary fell with
+// forty German divisions idle beside it.
+describe('standing by a friend', () => {
+  /** Every staff dealt the same loyalty, for the length of one test. */
+  const loyal = <T>(l: number, run: () => T): T => {
+    const was = OPENINGS.taste.loyalty;
+    OPENINGS.taste.loyalty = [l, l];
+    try { return run(); } finally { OPENINGS.taste.loyalty = was; }
+  };
+  /** Belgium in the war beside France, the two provinces of its frontier with Germany left bare. */
+  function belgium(me: string | null = null): Game {
+    const g = opened(me);
+    g.nations.BEL.align = 'allies';
+    setWar(g, 'BEL', 'GER');
+    for (const r of g.regions) if (r.owner === 'BEL' && r.nb.some((j) => g.regions[j].ctrl === 'GER')) {
+      for (const c of g.corps) if (c.reg === r.id && c.nat === 'BEL' && c.kind !== 'fort') c.reg = g.nations.BEL.capital;
+    }
+    return g;
+  }
+  const lentOf = (g: Game, nat: string) => g.corps.filter((c) => c.nat === nat && !c.dead && g.flags[`hlp:${c.id}`] !== undefined);
+
+  it('a staff stands by the friends that fight its own enemy, by its loyalty and their need', () => {
+    const g = opened(null);
+    const H = OPENINGS.help!;
+    expect(atWar(g, 'FRA', 'GER') && atWar(g, 'POL', 'GER') && allied(g, 'FRA', 'POL')).toBe(true);
+    // A faithful staff weighs a friend's ground before anything is lost; a friend at peace is nobody's to stand by.
+    expect(friendNeed(g, 'UK')).toBe(0);
+    const faithful = loyal(1, () => standsBy(g, 'FRA'))!;
+    expect(faithful.get('UK')).toBeCloseTo(H.base, 6);
+    expect(faithful.has('BEL')).toBe(false);
+    expect(faithful.has('FRA')).toBe(false);
+    // The enemy at a friend's capital (East Prussia lies next to Warsaw): every staff comes, the faithful with more,
+    // and a cold one leaves an unhurt friend to itself.
+    const seat = g.regions[g.nations.POL.capital];
+    expect(seat.nb.some((j) => g.regions[j].ctrl === 'GER')).toBe(true);
+    expect(friendNeed(g, 'POL')).toBe(H.gate);
+    expect(faithful.get('POL')).toBeCloseTo(H.base + (1 - H.base) * H.gate, 6);
+    const cold = loyal(0.2, () => standsBy(g, 'FRA'))!;
+    expect(cold.get('POL')).toBeCloseTo(H.dire * H.gate, 6);
+    expect(cold.has('UK')).toBe(false);
+    // With no enemy at the gate and nothing lost, the cold staff stands by nobody.
+    const far = clone(g);
+    for (const j of far.regions[far.nations.POL.capital].nb) if (far.regions[j].ctrl === 'GER') far.regions[j].ctrl = 'POL';
+    expect(friendNeed(far, 'POL')).toBe(0);
+    expect(loyal(0.2, () => standsBy(far, 'FRA'))).toBeNull();
+    // Half its home country lost: its need is whole.
+    const home = g.regions.filter((r) => r.owner === 'POL' && r.id !== seat.id).sort((a, b) => b.vp - a.vp);
+    for (const r of home) { if (homeLost(g, 'POL') >= 0.5) break; r.ctrl = 'GER'; }
+    expect(friendNeed(g, 'POL')).toBe(1);
+    expect(loyal(0.2, () => standsBy(g, 'FRA'))!.get('POL')).toBeCloseTo(H.dire, 6);
+    expect(loyal(1, () => standsBy(g, 'FRA'))!.get('POL')).toBe(1);
+  });
+
+  it('nobody with the rule off, where history\'s book stands, or for the player\'s own country', () => {
+    loyal(1, () => {
+      const g = opened(null);
+      expect(standsBy(g, 'FRA')).not.toBeNull();
+      for (const stop of [1, 2]) { const h = clone(g); h.flags.hist = stop; expect(standsBy(h, 'FRA')).toBeNull(); }
+      const off = clone(g);
+      setOpenings(off, false);
+      expect(standsBy(off, 'FRA')).toBeNull();
+      expect(standsBy(g, 'SWE')).toBeNull(); // a country at peace has nobody's war to help in
+      const fra = opened('FRA');
+      expect(standsBy(fra, 'FRA')).toBeNull();
+      expect(standsBy(fra, 'UK')!.has('FRA')).toBe(true);
+      // Nor a staff whose army another rule places (Japan's, in the file).
+      expect(OPENINGS.help!.leave).toEqual(['JAP']);
+      OPENINGS.help!.leave = ['JAP', 'FRA'];
+      try { expect(standsBy(g, 'FRA')).toBeNull(); expect(standsBy(g, 'UK')).not.toBeNull(); } finally { OPENINGS.help!.leave = ['JAP']; }
+    });
+  });
+
+  it('its spare corps go to hold a friend\'s bare line, marked as lent and no more than its share; none with the rule off', () => {
+    loyal(1, () => {
+      const g = belgium();
+      const off = clone(g);
+      setOpenings(off, false);
+      const sent: string[] = [];
+      reserveWatch.tell = (e) => { if (e.nat === 'FRA' && e.to.owner === 'BEL') sent.push(e.corps.name); };
+      const reach = OPENINGS.help!.reach;
+      try {
+        runAI(off, 'FRA');
+        expect(sent).toEqual([]);
+        expect(lentOf(off, 'FRA')).toEqual([]);
+        // A neighbour's line and no further: with no reach nobody goes.
+        const near = clone(g);
+        OPENINGS.help!.reach = 0;
+        runAI(near, 'FRA');
+        expect(sent).toEqual([]);
+        expect(lentOf(near, 'FRA')).toEqual([]);
+        OPENINGS.help!.reach = reach;
+        runAI(g, 'FRA');
+      } finally { reserveWatch.tell = null; OPENINGS.help!.reach = reach; }
+      expect(sent.length).toBeGreaterThan(0);
+      const lent = lentOf(g, 'FRA');
+      expect(lent.map((c) => c.name).sort()).toEqual([...sent].sort());
+      for (const c of lent) expect(g.regions[c.reg].owner === 'BEL' || g.regions[c.reg].owner === 'FRA').toBe(true);
+      expect(lent.some((c) => g.regions[c.reg].owner === 'BEL')).toBe(true);
+      const field = g.corps.filter((c) => c.nat === 'FRA' && !c.dead && c.kind !== 'fort').length;
+      expect(lent.length).toBeLessThanOrEqual(Math.floor(OPENINGS.help!.most * field));
+      // The mark is kept in the save, and the staff sends no second wave past its share.
+      const again = clone(g);
+      expect(lentOf(again, 'FRA').length).toBe(lent.length);
+      const was = OPENINGS.help!.most;
+      OPENINGS.help!.most = lent.length / field;
+      try {
+        for (const c of again.corps) if (c.nat === 'FRA') c.ap = 6;
+        runAI(again, 'FRA');
+        expect(lentOf(again, 'FRA').length).toBeLessThanOrEqual(lent.length);
+      } finally { OPENINGS.help!.most = was; }
+    });
+  });
+
+  it('a lent corps comes home, and loses its mark, when the friend is no longer stood by', () => {
+    loyal(1, () => {
+      const g = belgium();
+      runAI(g, 'FRA');
+      const lent = lentOf(g, 'FRA');
+      expect(lent.length).toBeGreaterThan(0);
+      // A corps marked as lent that stands on its own country's ground is a reserve like any other the next time its staff looks.
+      const home = clone(g);
+      const idle = home.corps.find((c) => c.nat === 'FRA' && !c.dead && c.kind !== 'fort' && home.regions[c.reg].owner === 'FRA' && home.flags[`hlp:${c.id}`] === undefined)!;
+      home.flags[`hlp:${idle.id}`] = home.turn;
+      setOpenings(home, false);
+      runAI(home, 'FRA');
+      expect(home.flags[`hlp:${idle.id}`]).toBeUndefined();
+      // The rule turned off in the middle of a war: nobody is stood by, and the staff brings its corps back.
+      setOpenings(g, false);
+      for (let m = 0; m < 4 && lentOf(g, 'FRA').length; m++) { for (const c of g.corps) if (c.nat === 'FRA') c.ap = 6; runAI(g, 'FRA'); }
+      expect(lentOf(g, 'FRA')).toEqual([]);
+      for (const c of lent) if (!c.dead) expect(g.regions[c.reg].owner).toBe('FRA');
+    });
+  });
+
+  it('tells the player when the help is for his own line, once in a while, and nobody else\'s help', () => {
+    const g = opened('FRA');
+    const at = g.regions.find((r) => r.owner === 'FRA' && r.ctrl === 'FRA')!;
+    const n = g.headlines.length;
+    helpTold(g, 'UK', 'I Corps', at);
+    expect(g.headlines.length).toBe(n + 1);
+    expect(g.headlines[n].text).toBe(`The United Kingdom stands by you: its I Corps is coming up to help hold ${at.name}. It stays its own to command, and goes home when its own line needs it.`);
+    helpTold(g, 'UK', 'II Corps', at);
+    expect(g.headlines.length).toBe(n + 1);
+    g.turn += OPENINGS.help!.again;
+    helpTold(g, 'UK', 'II Corps', at);
+    expect(g.headlines.length).toBe(n + 2);
+    const pol = g.regions.find((r) => r.owner === 'POL' && r.ctrl === 'POL')!;
+    helpTold(g, 'UK', 'III Corps', pol);
+    expect(g.headlines.length).toBe(n + 2);
+  });
+});
