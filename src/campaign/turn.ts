@@ -10,7 +10,7 @@ import { fleetKnown, fleetsSeen, flyAboard, flyAshore, plannedStrike, searchOpti
 import { planSeaBattle, type SeaPlan } from './seaplan';
 import { attackTargets, fleetAttackOn, orderFleetAttack, planFleetAttack, whyNotFleetAttack, type FleetAttackPlan, type FleetAttackResult } from './fleetattack';
 import {
-  airGroups, airfieldCard, airfields, dayOrNight, groupBases, groupDecks, groupJobs, launchRaid, planRaid, raidKindRows, raidKinds, raidKindsOne, raidReplays, raidTargets, scout, setGroupJob,
+  airGroups, airfieldCard, airfields, dayOrNight, groupBases, groupDecks, groupJobs, launchRaid, planRaid, raidKinds, raidKindsOne, raidReplays, raidTargets, scout, setGroupJob,
   type AirfieldCard, type AirfieldRow, type BaseOption, type DayNight, type GroupJob, type GroupRow, type RaidKind, type RaidKindView, type RaidPlan, type RaidReplay, type RaidTarget,
 } from './airwar';
 import { NAVY, adrift, baseTargets, canPass, cutOff, fleetName, inPassage, laneNear, laneSteps, laneStepsFrom, passageWhy, scuttleFleet, turnBack, crossingsOf, gateHolder, gateShutSince, gatesTick, setGate, landCorps, landingTargets, planCrossing, planLanding, rebase, sail, seaBattles, canShip, type CrossingOutlook, type Landing, type LandingPlan } from './navy';
@@ -779,7 +779,7 @@ export function softenOptions(g: Game, corps: Corps[], target: Region): SoftenVi
     ? { corps: who.id, name: who.name, why: whyNoProbe(g, who, target), ap: P.ap, men: probeCost(g, who), wear: Math.round(Math.min(P.wear * probeWeight(who), works) * 10) / 10, fresh, weight: probeWeight(who), full: P.weight ?? 0 }
     : { corps: -1, name: '', why: 'No corps of yours stands beside that line with moves left.', ap: P.ap, men: 0, wear: Math.min(P.wear, works), fresh, weight: 1, full: P.weight ?? 0 };
   let bomb: SoftenView['bomb'] = null;
-  if (raidKindRows(g, g.human).some((k) => k.key === 'line')) {
+  if (raidKinds(g, g.human).some((k) => k.key === 'line')) {
     if (works <= 0) bomb = { why: 'Nobody there is dug in: there are no fieldworks to bomb.', groups: 0, bombers: 0, wear: 0, verdict: '' };
     else {
       const plan = planRaid(g, 'line', target.id, undefined, g.human);
