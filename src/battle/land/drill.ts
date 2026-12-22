@@ -562,6 +562,11 @@ const gauss = (a: number, b: number): number => Math.sqrt(-2 * Math.log(Math.max
  * second (the battle runs faster than life), so a man must outpace that to catch up; the 3D game caps its run clip's rate.
  */
 const CATCH_UP = 7.5;
+/**
+ * Battle seconds a light case up again is passed over for the next to fall while another man can be (thinBy): he gets up
+ * where the last round found him, the man nearest the enemy, and would be shot down again as he rose, every time.
+ */
+const UP_AGAIN = 20;
 /** The rules' killed share of the fallen (LAND.bearers.killed) at its mean over the table: one rate for every army (Drill.fallen). */
 const KILLED_MEAN = ((): number => { const v = Object.values(LAND.bearers.killed); return v.reduce((a, x) => a + x, 0) / Math.max(1, v.length); })();
 /** The planes' key among a block's strikers this step (Drill.hitNow): no block on the field. */
@@ -2626,7 +2631,7 @@ export class Drill {
       let best = 0, score = Infinity;
       pool.forEach((m, i) => {
         const p = burst ?? from;
-        const sc = (gapTo(m, p) * (2 - (DR.rounds.cover[m.cover] ?? 1))) / (blast ? this.exposed(m) : 1) + (burst ? 6 : foes.length ? 15 : 40) * roll(this.seed, u.id, m.n, sq.lost, 81);
+        const sc = (gapTo(m, p) * (2 - (DR.rounds.cover[m.cover] ?? 1))) / (blast ? this.exposed(m) : 1) + (burst ? 6 : foes.length ? 15 : 40) * roll(this.seed, u.id, m.n, sq.lost, 81) + (m.back !== undefined && b.t - m.back < UP_AGAIN ? 1e6 : 0);
         if (sc < score) { score = sc; best = i; }
       });
       const m = pool[best];
