@@ -11,7 +11,7 @@ sheet (art-director/explosions/explosions-look.md in the project files).
 - `preview/`: draws the core's own frames in the cloud, with no Unreal.
   ```
   SRC=unreal/TheaterCommand/Source/TheaterCommand
-  clang++ -O2 -std=c++20 -I $SRC tools/battle-fx/preview/fxpreview.cpp $SRC/Effects/TheaterFxCore.cpp -o fxpreview
+  clang++ -O2 -std=c++20 -I $SRC tools/battle-fx/preview/fxpreview.cpp $SRC/Effects/TheaterFxCore.cpp $SRC/Battle/LandBurn.cpp -o fxpreview
   python3 tools/battle-fx/preview/flatten.py tools/battle-fx/fx.json > recipe.txt
   mkdir -p out && ./fxpreview recipe.txt out how105 earth 0,8,40 1920x1080
   ```
@@ -2142,3 +2142,87 @@ Preview: `FX_GUNS_EYE=x,y,z`, or `FX_GUNS_EYE_PLANE=t` with `FX_GUNS_EYE_OFF=x,y
 dive bomber's place at t s), `FX_GUNS_LOOK=x,y,z` its look; `FX_AIM_YAW` (and `FX_AIM_UP`) lays the air shot's guns
 that many degrees round from the nose, as a gunner's; `FX_BURST=on,off` fires in bursts. None set: the shots as before.
 Test: `unreal/TheaterCommand/Tools/fx_air_ten/run.sh`, part C.
+
+## The sea scene's naval columns: rows that stand (splash-r1 and splash-r2, after head 0531fa9b)
+
+Asked for on 25 November: far more dramatic splashes in the sea battles.
+The fleet action passed the land's rows on water (bomb500 for a heavy shell, bomb250, how150, how105), and the ship
+looks table drew bomb500 for a torpedo against her side, in the fleet action and at Pearl Harbor and Midway alike
+(`fates.json` `sizes.sea.torpedo`): columns at 90% of their height in half a second, back on the sea by 3.5 s, a thin
+mist gone by 9 s, and 2.5 km off no mist at all.
+
+- **Rows**, in two files laid over the recipe only when their switch is on, so the recipe itself is untouched:
+  `fx-sea-splashes.json` (`-TheaterSeaSplashes=1`) and `fx-sea-torpedo.json` (`-TheaterSeaTorpedoColumn=1`; the game's
+  `Content/Effects/battle-fx-sea-splashes.json` and `battle-fx-sea-torpedo.json`, the same bytes). `_sea_rows` says who
+  passes them; heights `crown_m` to `spout_m`:
+  `sea_heavy11` (11 and 12 inch, 40 to 55 m), `sea_heavy` (14 to 16 inch, 55 to 75 m), `sea_heavy18` (18 inch, 65 to
+  85 m), `sea_medium` (8 inch, 30 to 42 m), `sea_light` (4.7 to 6 inch, 16 to 24 m), `sea_small` (a submarine's or a
+  merchant's deck gun, 10 to 15 m), `sea_torpedo` (against her side, 32 to 46 m, North Carolina's "height of the stacks"
+  by an estimate the historian has to confirm: dark and oily low, a narrow white head leaning over her) and `sea_bomb250` (a 250 kg bomb's burst under the water beside
+  her, 32 to 46 m). No muzzle row and no old size row is touched.
+- **A column that stands** (`Battle::StandOf`). A size whose own `spout` row has `hang_s` throws its column the way
+  `sea_splash` does: up in `rise_s` (a 50 m column's; a smaller one sooner by the root of its height), near its height
+  for `hang_s`, then down as a heavy curtain over `curtain_s` (none: `fall_s`, by the root), its top the last down; a
+  foam patch `foam_reach` of the height across that lasts `foam_s`; its foot breaking `foot_white` of the way to white
+  water as it stands; far off, `far_px`, `far_over` and `far_foot` as `sea_splash`'s. Any size without `hang_s` in its
+  own row: no random draw is taken and `Spout` is called as before.
+- **New keys for any spout row**, each as before when unwritten:
+  - splash-r1: `spray_keep` and `mist_keep` (a far column keeps its streamers, its mist, as the far share to that
+    power), `streamer_thick`, `mist_r` (each mist piece's widest, a share of the height), `mist_up`, `mist_hold`.
+  - splash-r2: `foot_keep` (how far toward white a standing column's dark foot may go as it ages: a dark oily foot that
+    stays dark), `inboard` (0 to 1, a standing row's: with the way to the ship given, that share of its crown's fingers,
+    streamers and side spray swing toward her and its head leans over her, so its water falls back over her deck),
+    `surge_streak` (its base ring torn into ragged streaks racing out, never one smooth disc), `curtain_hold` (the share
+    of the curtain its water keeps its thickness as it falls: heavy water coming down, never a ghostly veil),
+    `foam_keep` (a far column's foam as many small soft pieces, never a few big ovals), `mist_stretch`, `mist_sink` (0:
+    the mist hangs where it was left), `mist_rest` (its middle never lower than that share of its radius over the sea,
+    so the sea never cuts it along a straight line), `mist_lumps` and `mist_lumps_px` (broken mist, never one smooth
+    card), and `quarter_past` (a row's own point for its quarter, under the room's four fifths, so a heavy salvo's
+    later columns leave the room to the smoke and fires).
+  - The heavy, medium, torpedo and bomb rows leave 4 or 5 soft pieces of mist that live 12 to 18 s; far off a column
+    keeps about half of them (`mist_keep` 0.5) and about 60% of its spray (`spray_keep` 0.6). `sea_light` and
+    `sea_small` leave none (`mist` 0): the kit would keep one piece of so small a column, and one piece reads as steam.
+- **The calls.** `Battle::Shell` and `FBattleEffects::ShellOfSize` take an optional `Inboard` (the level way from the
+  column to the ship); zero, or a row without `inboard`, is the call as before.
+- **The scene.** `SeaBattle`'s `SplashRow` goes by the shell's calibre (the show's `Size`, mm): the show's "small" (a
+  submarine's or a merchant's deck gun, whatever its bore) `sea_small`; a warship's 60 to 114 `sea_small`, 115 to 169
+  `sea_light`, 170 to 249 `sea_medium`, 250 to 329 `sea_heavy11`, 330 to 419 `sea_heavy`, 420 and up `sea_heavy18`; a
+  light anti-aircraft round under 60 the kit's `light`; with no calibre, by the show's weight. A near miss: `bomb250`
+  `sea_bomb250`; `bomb60` (a dive bomber's wing bombs and every level bomber's miss, SeaShow B5.4 and B5.5)
+  `sea_light`; any other `how105` as before.
+- **The columns beside a ship struck.** `AAirStage::SetColumnRows` names a row by strike ("torpedo", "dive", "level",
+  "bomb", "shell_heavy", "shell_medium", "shell_light", and "magazine" for the column of an exploding ship); it serves
+  the stage's own fall-back call and the ship looks table's `column` beats (`FShipLooks::Hit`'s `ColumnRow`), and
+  `AAirStage::Hit` takes a row for one hit (`SeaBattle`'s `HitColumnRow`: a shell's hit by its calibre, as its miss).
+  The fleet action names its naval rows (`sea_torpedo`; dive `sea_bomb250`; level and magazine `sea_heavy`; shells by
+  weight). The air scene names `sea_torpedo` only, so Pearl Harbor and Midway now show it; their bombs keep the table's
+  rows. A torpedo's column is passed the way to her (`inboard`). A strike left out: the table's row, or the stage's
+  `torpedo` and `bomb500`, as before. A plane into the sea and a ditching keep `how105`.
+- **Measured** (the close shot, 300 m, 2,880-pixel window, five rolls; the captions have every row and the
+  overview): `sea_heavy` 62 to 74 m, 90% up by 1.1 to 1.2 s, at 80% of its height or more for 4.2 to 5.4 s, back on the
+  sea by 9.5 to 10.9 s, 4 wide pieces of mist gone by 21 to 24 s, foam 20 s (bomb500: 42 to 54 m, 1.2 to 1.6 s, down by
+  3.7 s, mist gone by 9.4 s, foam 16 s). `sea_torpedo` 37 to 45 m, dark for its lower half: at 1440x900 8,038 to 9,915
+  pixels darker than the hull at 0.5 to 1 s (bomb500 1,450 to 1,650), and a dark foot 2.5 km off (346 to 383 pixels at 1
+  to 2 s; bomb500 none).
+- **Room** (3,000 pieces; 300 m unless said; drawn at most, asked in brackets): one column close 98 to 547 pieces
+  drawn at most (`sea_heavy` 354 to 422; bomb500 318 to 455). Nine `sea_heavy` columns 0.05 s apart, alongside a ship
+  (`FX_SHORT=0`): 1,872 (1,878); fourteen: 1,364 (2,198); bomb500's nine 2,369 (2,374). Four destroyers' 20 rounds
+  every 4 s, then a nine-column heavy straddle at 40 s: 1,616 (1,970), its first column 475 pieces against 434 to 479
+  alone. Four-minute fights with the show's dispersion: one battleship 1,709 (2,026), two 1,792 (2,129), at 55 m 927
+  (2,194); the show's column cap full 1,685 (1,977); a fleet 1,962 (2,044).
+- **Fill** (the screen area of the translucent pieces, in screens, mean from minute one): two battleships 0.5 at 300 m
+  and 1.0 at 55 m (bomb500 0.2 and 0.5; splash-r1 1.8 and 2.7); the column cap full 1.2 at 300 m (0.6); a fleet at 55 m
+  1.4 (0.9); the mist is 0.2 to 0.5 screens of it, the rest the standing columns.
+- **Proofs.** 0531fa9b's code and recipe against this: every old row (grenade, light, mortar, gun75, how105, how150,
+  bomb250, bomb500, torpedo, churn) on earth, water, sand, snow, town, mud, rock and woods, at two kit scales, the sea
+  scene's close and overview calls of each, `sea_splash` by calibre and by dye, the salvos, the fleet shot, a raid, a
+  wreck, an air hit, oil and a screen: 1,221 frame and log hashes, byte for byte (clang, -ffp-contract=off); and
+  torpedo, bomb500, how105, churn and bomb250 with a way given (`FX_INBOARD=0,1`): 40 more, the same as 0531fa9b's
+  without it. No warnings (g++ and clang, -Wall -Wextra -Wshadow). Wild numbers (NaN, infinities, ±1e300, 0, -1, 7):
+  each splash-r2 key alone in sea_torpedo and planted in how105 with `hang_s`, all of them at once in sea_heavy,
+  sea_torpedo and how105 near and far, and the way given itself: 229 runs under ASAN and UBSAN (with
+  float-cast-overflow), no faults (splash-r1's keys: 198 runs).
+- The preview: `FX_OLD=sea_heavy FX_NO_SHIPS=1 FX_SHORT=0 FX_KIT_PX=1 FX_DIST=300 FX_EYE_H=20 FX_LOOK_H=25 FX_LENS=42
+  ./fxpreview recipe.txt out seafx splash 33,60,150,480 2880x1800`; the torpedo at her side: `FX_OLD=sea_torpedo
+  FX_SHORT=17 FX_INBOARD=0,1` without `FX_NO_SHIPS` (`FX_INBOARD=x,y`: the level way to the ship, as the scene passes it).
+- Stills: `sea-scene/splashes/after/` in the project files, against `sea-scene/splashes/before/`.

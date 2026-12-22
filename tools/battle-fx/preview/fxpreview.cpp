@@ -35,8 +35,11 @@
 // FX_DIST m (5000) abeam, FX_EYE_H m (24) up, looking at the middle of what is laid by then; FX_FUNNEL=funnel: their
 // funnels smoke too. "splash": FX_SPLASHES shells (1) of FX_CAL mm (406) dyed FX_DYE (none) fall FX_SHORT m (120)
 // short of a ship FX_DIST m (1000) off, FX_SPREAD m (90) apart, from FX_FALL_AT s (1) and FX_EVERY s (0.3) apart
-// (SeaSplash); FX_OLD=bomb500 (or another size): the call the scene made before, Shell on water. FX_SUN, FX_DUSK, FX_BG,
-// FX_NO_SHIPS as in the sea shot; FX_STEP=n draws the frames between n at a time.
+// (SeaSplash); FX_OLD=bomb500 (or another size): the call the scene made before, Shell on water (FX_INBOARD=x,y: with the
+// level way to the ship it stands against, as the sea scene passes a torpedo's). FX_SPLASH_AT=x,y;x,y;...: the shells land
+// at those level places instead, one each (the ship lies along +X with her middle at 0,FX_DIST). FX_EYE_X, FX_EYE_Y: the
+// eye's level place (0,0), FX_LOOK_Y the place looked at's (FX_DIST): from her bow quarter, or 14 m off her side. FX_SUN,
+// FX_DUSK, FX_BG, FX_NO_SHIPS as in the sea shot; FX_STEP=n draws the frames between n at a time.
 //
 // The raid shot (bomb carpets from the air scene's wide view, BombStick): FX_STICKS bombers (22) in boxes of six,
 // FX_BOX_GAP s (12) apart, each dropping a stick of FX_BOMBS (11) FX_SIZE (bomb500) FX_STICK_M m (300) long along +X,
@@ -2097,6 +2100,24 @@ namespace
 		const double Spread = EnvNum("FX_SPREAD", 90.0), Short = EnvNum("FX_SHORT", 120.0);
 		const char* DyeIs = std::getenv("FX_DYE");
 		const char* OldIs = std::getenv("FX_OLD");
+		// (FX_SPLASH_AT=x,y;x,y;...: each shell lands at that level place instead, in turn, as many shells as places (a
+		// straddle laid out by hand round the ship, at the scene's own close eye). Unset: the row above, as before)
+		std::vector<Vec> Places;
+		if (const char* PlacesIs = std::getenv("FX_SPLASH_AT"))
+		{
+			std::string Rest = PlacesIs;
+			while (!Rest.empty())
+			{
+				const size_t Cut = Rest.find(';');
+				double X = 0.0, Y = 0.0;
+				if (std::sscanf(Rest.substr(0, Cut).c_str(), "%lf,%lf", &X, &Y) == 2 && Places.size() < 64)
+				{
+					Places.push_back(Vec(X, Y, 0.0));
+				}
+				Rest = Cut == std::string::npos ? std::string() : Rest.substr(Cut + 1);
+			}
+		}
+		const int Falls = Places.empty() ? Splashes : static_cast<int>(Places.size());
 		int Fallen = 0;
 		bool bStopped = false;
 		auto Play = [&](double Now)
@@ -2130,13 +2151,24 @@ namespace
 				}
 				return;
 			}
-			while (Fallen < Splashes && Now >= FallAt + Fallen * FallEvery)
+			while (Fallen < Falls && Now >= FallAt + Fallen * FallEvery)
 			{
 				const double T = FallAt + Fallen * FallEvery;
-				const Vec At(-0.5 * Spread * (Splashes - 1) + Spread * Fallen, Dist - Short * (Fallen % 2 == 0 ? 1.0 : -0.6), 0.0);
+				const Vec At = Places.empty() ? Vec(-0.5 * Spread * (Splashes - 1) + Spread * Fallen, Dist - Short * (Fallen % 2 == 0 ? 1.0 : -0.6), 0.0) : Places[static_cast<size_t>(Fallen)];
 				if (OldIs)
 				{
-					Fx.Shell(T, At, OldIs, "water", false);
+					// (FX_INBOARD=x,y: the level way from the column to the ship it stands against, as the sea scene passes a
+					// torpedo's; a row with spout.inboard throws its crown that way. Unset: the call as before)
+					double InX = 0.0, InY = 0.0;
+					const char* InIs = std::getenv("FX_INBOARD");
+					if (InIs && std::sscanf(InIs, "%lf,%lf", &InX, &InY) == 2)
+					{
+						Fx.Shell(T, At, OldIs, "water", false, Vec(InX, InY, 0.0));
+					}
+					else
+					{
+						Fx.Shell(T, At, OldIs, "water", false);
+					}
 				}
 				else
 				{
@@ -2146,12 +2178,13 @@ namespace
 			}
 		};
 		// (the eye: FX_DIST m off, abeam, FX_EYE_H m (24) up, looking FX_LOOK_H m (screens 20, splash 25) up at the
-		// middle of what the screens have laid by then, or at the target ship; FX_LOOK_X overrides)
+		// middle of what the screens have laid by then, or at the target ship; FX_LOOK_X overrides. FX_EYE_X, FX_EYE_Y:
+		// the eye's own level place instead (from her bow quarter, say), and FX_LOOK_Y the place looked at's; unset, as before)
 		auto Aim = [&](double Now)
 		{
 			const double LookX = std::getenv("FX_LOOK_X") ? EnvNum("FX_LOOK_X", 0.0) : (bScreen ? 0.5 * Speed * std::min(Now, StopAt) - 0.5 * Long : 0.0);
-			Cam.Eye = Vec(LookX, 0.0, EnvNum("FX_EYE_H", 24.0));
-			Cam.Forward = (Vec(LookX, Dist, EnvNum("FX_LOOK_H", bScreen ? 20.0 : 25.0)) - Cam.Eye).Unit();
+			Cam.Eye = Vec(EnvNum("FX_EYE_X", LookX), EnvNum("FX_EYE_Y", 0.0), EnvNum("FX_EYE_H", 24.0));
+			Cam.Forward = (Vec(LookX, EnvNum("FX_LOOK_Y", Dist), EnvNum("FX_LOOK_H", bScreen ? 20.0 : 25.0)) - Cam.Eye).Unit();
 			Cam.Right = Cam.Forward.Cross(Vec(0, 0, 1)).Unit();
 			Cam.Up = Cam.Right.Cross(Cam.Forward).Unit();
 			View.Eye = Cam.Eye;

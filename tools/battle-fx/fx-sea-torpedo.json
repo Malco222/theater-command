@@ -1,0 +1,143 @@
+{
+ "what": "A torpedo's column against a ship's side (release 2, behind -TheaterSeaTorpedoColumn, off as made; the fleet action's, and the air scene's at Pearl Harbor and Midway). Laid over battle-fx.json for that battle alone (FBattleEffects::LayOver): one row of its own name, sizes.sea_torpedo, passed only when the switch is on.",
+ "sizes": {
+  "sea_torpedo": {
+   "_what": "a torpedo against a ship's side (the fleet action's and the air scene's: AAirStage::SetColumnRows): a huge sheet of oily water 46 to 60 m, higher than her funnels, along her side, wide at its foot; its lower half dark and oily (water, smoke and fuel oil) under a white head that leans over her (inboard: the scene passes the way to her), its crown still climbing and its streamers thrown her way and falling back over her deck through the two or three seconds it stands; back on the sea by eight or nine; a foam patch for about twenty seconds and a little mist lying low down the wind.",
+   "scale": 5.2,
+   "crown_m": [
+    46.0,
+    60.0
+   ],
+   "spout_m": [
+    46.0,
+    60.0
+   ],
+   "crater_m": 0.0,
+   "linger_s": [
+    60,
+    120
+   ],
+   "shake_within_m": 200,
+   "cue_size": "bomb",
+   "lens_near_m": 30.0,
+   "spout": {
+    "colour": [
+     255,
+     255,
+     255
+    ],
+    "rise_s": 0.9,
+    "hang_s": [
+     2.0,
+     3.0
+    ],
+    "curtain_s": [
+     4.0,
+     5.5
+    ],
+    "wide": 0.3,
+    "crown_wide": 0.34,
+    "piece_max_m": 3.0,
+    "body": 100,
+    "fingers": [
+     10,
+     13
+    ],
+    "finger_lean_deg": [
+     3,
+     15
+    ],
+    "finger_reach": [
+     0.6,
+     0.97
+    ],
+    "streamers": [
+     1,
+     2
+    ],
+    "streamer_pieces": 4,
+    "streamer_out": [
+     0.24,
+     0.4
+    ],
+    "streamer_thick": 2.2,
+    "side_spray": 6,
+    "foot": 40,
+    "surge": 26,
+    "foam": 20,
+    "foam_reach": 0.5,
+    "foam_alpha": 0.65,
+    "foam_s": [
+     18,
+     24
+    ],
+    "mist": 5,
+    "mist_alpha": [
+     0.18,
+     0.26
+    ],
+    "mist_s": [
+     12,
+     18
+    ],
+    "mist_keep": 0.25,
+    "mist_r": [
+     0.24,
+     0.36
+    ],
+    "mist_up": [
+     0.06,
+     0.3
+    ],
+    "mist_stretch": [
+     2.2,
+     3.2
+    ],
+    "base_to": 0.5,
+    "base_colour": [
+     36,
+     34,
+     32
+    ],
+    "foot_white": 0.0,
+    "foot_keep": 0.0,
+    "inboard": 0.8,
+    "halve_past": 1800,
+    "quarter_past": 2300,
+    "busy_quarter": 0.45,
+    "side_shade_steep": 4.0,
+    "far_px": 70,
+    "far_foot": 0.15,
+    "hang_spray": 0.28,
+    "hang_droop_deg": [
+     8.0,
+     15.0
+    ],
+    "hang_rise": 0.05,
+    "spray_keep": 0.6,
+    "mist_hold": 0.6,
+    "mist_sink": 0.3,
+    "mist_rest": 1.0,
+    "mist_lumps": 3,
+    "mist_lumps_px": 60,
+    "surge_streak": 1.0,
+    "foam_keep": 0.5,
+    "curtain_hold": 0.5,
+    "foot_break_s": [
+     1.2,
+     2.6
+    ],
+    "full_px": 300,
+    "far_least": 0.2,
+    "far_over": 1.15,
+    "side_shade": 1.0,
+    "shadow": [
+     86,
+     94,
+     104
+    ],
+    "busy_coarse_max": 1.3
+   }
+  }
+ }
+}
