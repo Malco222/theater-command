@@ -1,80 +1,105 @@
-# Pacific pictures that need no rebuild (22 December 2026)
+# Pacific pictures that need no rebuild (Tuesday 22 December 2026)
 
-For whoever holds the Mac on Tuesday evening, **after** that evening's own build and pictures are done, on the Play that
-build leaves behind. About 25 minutes. Drop it, whole or in part, if the owner wants his Mac, the battery is under 40%
-off the charger, or the time runs out: nothing waits on it but two decisions about looks.
+Item 9 of Tuesday's brief: last in line, the first to be dropped, started only before 9:05 PM Boston. Four steps, about
+23 minutes, **in order of worth: stop after any of them**. Steps 1 and 2 alone answer both questions.
 
-**What it is for.** The first Pacific run (15 December) showed two faults. It settles both before the Pacific's rebuild:
+| Step | Runs | Minutes | Answers |
+|---|---|---|---|
+| 1 | 2 | 5 | Is the grey far-side land the fog-of-war haze? |
+| 2 | 1 | 6.5 | Does warm sand cure the snow-white island? |
+| 3 | 3 | 7 | Which lighter haze still says "I cannot see here"? |
+| 4 | 2 | 4.5 | Does that lighter haze spoil Europe? |
 
-1. Land the player cannot see reads as grey asphalt in the tropics (Manila, Singapore, Rangoon), where China and Manchuria,
-   which he does see, look right. The likely cause is the fog-of-war haze: it was tuned on France, and on green jungle
-   under a warm country's colour it leaves no colour at all.
-2. The island battle's ground is snow-white. The warm sand look exists and was not switched on in that run.
+(A land run took 6 min 15 s on 15 December. A map run's time is reckoned: 42 pictures took 5 minutes then.)
 
-**Rules.** Nothing here builds, changes the checkout, a setting or a file of the game. Picture runs keep their own saves
-(`Saved/Campaign/campaign-pictures*.json`). **Never copy anything back over `Saved/Campaign`**: the owner's own wars,
-`campaign.json` and `campaign-whole.json`, are newer than any backup. Hold the job lock while it runs. If the owner starts
-his game, stop at once.
+**This file stands alone.** Nothing else of this branch is needed, no save is loaded, nothing is built, checked out or
+changed. The words used are all in Play as of the front door's build (checked at 4d8cf7e9). No console values
+(`-TheaterSet`) are set: none is needed. Picture runs write `Saved/Campaign/campaign-pictures*.json` only. **Never copy
+anything over `Saved/Campaign`.** Hold the job lock. If the owner starts his game, stop at once.
 
 ```bash
-P="$HOME/Total War WW2/unreal/TheaterCommand"          # (or wherever the Play checkout's project stands)
-W="$HOME/TC-mac-work/pacific-1222"; OUT="$HOME/Claude Game/pacific-1222"
+P="$HOME/Total War WW2/unreal/TheaterCommand"     # (or wherever the Play checkout's project stands: the brief says)
+W="$HOME/TC-mac-work/pacific-pictures"; OUT="$HOME/Claude Game/pacific-1222"
 E="/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
 LOG="$HOME/Library/Logs/TheaterCommand/TheaterCommand.log"
-mkdir -p "$W/logs" "$W/shots" "$W/tickets" "$OUT"
+mkdir -p "$W/logs" "$W/shots" "$W/tickets" "$OUT"; cd "$P"; export THEATER_WINDOW=1441x878
+FAR="-TheaterLook=Manila:0.45;Singapore:0.45;Rangoon:0.45;Pearl Harbor:0.15;Sydney:0.45;Tokyo:0.45;Mukden:0.45;Chungking:0.45"
+haze() { local n="$1"; shift
+  caffeinate -dimsu Tools/take_pictures.sh "$W/shots/H-$n/" -TheaterWorld -TheaterFar -TheaterSpeedLog -TheaterGrand=JAP,0 -TheaterHazeTravel=0 "$FAR" "$@"
+  cp "$LOG" "$W/logs/H-$n.log"; }
 ```
 
-## 1. The haze, five ways (about 8 minutes)
+## 1. The haze on, and off
 
-The same eight places each time. The first five are hidden from Japan at the start of the war, the last three are seen.
-`-TheaterHaze=` is darkness, how much colour is drained, and how thick the wisps are.
+Japan's chair, September 1939. The first five places are hidden from Japan, the last three it sees.
 
 ```bash
-cd "$P"; F="-TheaterWorld -TheaterFar -TheaterSpeedLog -TheaterGrand=JAP,0 -TheaterHazeTravel=0"
-LOOK="-TheaterLook=Manila:0.45;Singapore:0.45;Rangoon:0.45;Pearl Harbor:0.15;Sydney:0.45;Tokyo:0.45;Mukden:0.45;Chungking:0.45"
-haze() { local n="$1"; shift; caffeinate -dimsu Tools/take_pictures.sh "$W/shots/H-$n/" $F "$LOOK" "$@"; cp "$LOG" "$W/logs/H-$n.log"; }
 haze 1-now
-haze 2-half    -TheaterHaze=0.40,0.25,0.26
-haze 3-colour  -TheaterHaze=0.46,0.00,0.20
-haze 4-thin    -TheaterLandScalar=FogStrength:0.6
-haze 5-none    -TheaterLandScalar=FogStrength:0
-# and Europe's own unseen ground under the two mends, so that a cure for Manila does not spoil Paris
-EU="-TheaterLook=Paris:0.45;Kiev:0.45;Rome:0.45;Berlin:0.45"
-for n in "1-now" "2-half -TheaterHaze=0.40,0.25,0.26" "3-colour -TheaterHaze=0.46,0.00,0.20"; do set -- $n; k="$1"; shift
-  caffeinate -dimsu Tools/take_pictures.sh "$W/shots/HE-$k/" -TheaterSpeedLog -TheaterGrand=GER,0 -TheaterHazeTravel=0 "$EU" "$@"; cp "$LOG" "$W/logs/HE-$k.log"; done
+haze 2-none -TheaterLandScalar=FogStrength:0
 ```
 
-What answers the question: in `5-none` Manila, Singapore and Rangoon turn green. If they stay grey with no haze at all, the
-ground's own paint is at fault and the haze is not. Of 2, 3 and 4, the wanted one still reads at a glance as "I cannot see
-here", and yet shows jungle as jungle.
+**Reads as:** if Manila, Singapore, Rangoon and Sydney turn from grey to green or tan in `2-none`, the haze was the fault.
+If they stay grey, the ground's own paint is. Tokyo, Mukden and Chungking should hardly change.
 
-## 2. The island on warm sand (about 13 minutes)
+## 2. The island on warm sand
 
-Make the island ticket as `MAC-RUN-PACIFIC.md`, E1, does (its three-ticket script; only `island-guadalcanal-1942` is used),
-with this `$W`. Then, from any log of tonight's own picture runs:
+The same battle, seed and moments as `E-isl-japan` of 15 December, with the two sand looks added. A typed
+`-TheaterLandTrial=` replaces the ship list's own words, so they are read from step 1's log and typed too.
 
 ```bash
-TRIAL="$(grep -o -- '-TheaterLandTrial=[^ ]*' "$W/logs/H-1-now.log" | tail -1 | cut -d= -f2)"; echo "trial words: $TRIAL"
-land() { local n="$1" t="$2"; shift 2; mkdir -p "$W/shots/E-$n/"
-  caffeinate -dimsu "$E" "$P/TheaterCommand.uproject" -game -windowed -TheaterWindow=1441x878 -nosound -TheaterLandTicket="$W/tickets/$t.json" \
-    -TheaterLandSide=att -TheaterLandSeed=11 -TheaterLandScript="$W/shots/E-$n/" -TheaterSpeedLog -abslog="$W/logs/E-$n.log" "$@"; }
-land isl-warm island-guadalcanal-1942 -TheaterLandRuleIsland -TheaterLandRuleJapan "-TheaterLandTrial=${TRIAL:+$TRIAL,}islandsand,islandstop"
+/usr/bin/python3 - "$P/Tools/land_live/campaign-look-sample.json" "$W/tickets/island-guadalcanal-1942.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); t = d["ticket"]
+t["title"], t["date"], t["look"], t["latLon"] = "The beach at Lunga Point", "August 1942", "island", [-9.43, 160.0]
+t["place"].update({"name": "Guadalcanal", "terrain": "island", "town": "Guadalcanal", "townSize": "village"})
+for side, nat, adj, color in (("att", "USA", "American", "#6b7a4a"), ("def", "JAP", "Japanese", "#b03a2e")):
+    t[side].update({"nat": nat, "adj": adj, "color": color})
+    for f in t[side]["forces"]: f["nat"] = nat
+json.dump(d, open(sys.argv[2], "w")); print("wrote", sys.argv[2])
+PY
+TRIAL="$(grep -o -- '-TheaterLandTrial=[^ "]*' "$W/logs/H-1-now.log" | tail -1 | cut -d= -f2)"
+[ -n "$TRIAL" ] || TRIAL="houses,church,walltop,spruce,edge,plain,america,runs,wetlook,wornlook,capturedlook"   # (Play's list on 15 December)
+echo "trial words: $TRIAL"; mkdir -p "$W/shots/E-isl-warm"
+caffeinate -dimsu "$E" "$P/TheaterCommand.uproject" -game -windowed -TheaterWindow=1441x878 -nosound \
+  -TheaterLandTicket="$W/tickets/island-guadalcanal-1942.json" -TheaterLandSide=att -TheaterLandSeed=11 \
+  -TheaterLandScript="$W/shots/E-isl-warm/" -TheaterSpeedLog -abslog="$W/logs/E-isl-warm.log" \
+  -TheaterLandRuleIsland -TheaterLandRuleJapan "-TheaterLandTrial=$TRIAL,islandsand,islandstop"
 ```
 
-Set it beside `E-isl-japan-field-general-*.jpg` of the first run (`~/Claude Game/pacific-1215/E-land/`): the same battle, same
-seed, same moments. Wanted: warm sand, not white, palms no darker than before, and the frame rate within 3 of that run's
-48.5. Then open it once more by hand (the same words without `-TheaterLandScript=...`), take the eye to one of the field's long
-sides, look outward and keep a still of the beach, the wet band and the reef. If the camera will not go that far, say so.
+This run carries no `-TheaterShots=`, on purpose (the map's photographer would shoot over the battle), so to any other
+script it looks like the owner playing.
 
-## 3. If there is time left (about 5 minutes)
+**Wanted:** warm sand, not white; palms no darker than in `~/Claude Game/pacific-1215/E-land/`; an average frame rate within
+3 of that run's 48.5. (The land fixes in tonight's build may move the fighting itself: only the ground is judged.)
 
-Pearl Harbor from the air was never run on this Mac's build:
+## 3. Three lighter hazes
+
+`-TheaterHaze=` is darkness, colour drained, thickness of the wisps. Play's own is `0.33,0.5,0.34`.
 
 ```bash
-caffeinate -dimsu Tools/take_pictures.sh "$W/shots/E-air-unused/" -TheaterSpeedLog -TheaterAirBattle=oahu -TheaterAirBattleShots="$W/shots/E-air-oahu/"; cp "$LOG" "$W/logs/E-air-oahu.log"
+haze 3-half   -TheaterHaze=0.40,0.25,0.26
+haze 4-colour -TheaterHaze=0.46,0.00,0.20
+haze 5-thin   -TheaterLandScalar=FogStrength:0.6
+```
+
+**Wanted:** the one where jungle reads as jungle and it is still plain at a glance which land Japan cannot see.
+
+## 4. The same on Europe
+
+```bash
+EU="-TheaterLook=Kiev:0.45;Moscow:0.45;Madrid:0.45;Berlin:0.45"
+eu() { local n="$1"; shift; caffeinate -dimsu Tools/take_pictures.sh "$W/shots/HE-$n/" -TheaterSpeedLog -TheaterGrand=GER,0 -TheaterHazeTravel=0 "$EU" "$@"; cp "$LOG" "$W/logs/HE-$n.log"; }
+eu 1-now
+eu 4-colour -TheaterHaze=0.46,0.00,0.20
 ```
 
 ## After
 
-JPEGs into `$OUT` as the sheet's F1 does (82 quality, one folder a run), the logs' `Speed:` lines beside them, and a short
-NOTES.md: what ran, on which Play head, on the charger or not, and anything odd. Then tell the Pacific thread.
+```bash
+for d in "$W"/shots/*/; do n="$(basename "$d")"; mkdir -p "$OUT/$n"
+  find "$d" -name '*.png' | while read -r f; do sips -s format jpeg -s formatOptions 82 "$f" --out "$OUT/$n/$(basename "${f%.png}").jpg" >/dev/null; done; done
+grep -h "Speed: [0-9.]* s, \|LogTheater: Error" "$W"/logs/*.log > "$OUT/speed-and-errors.txt"
+```
+
+A short `$OUT/NOTES.md`: which steps ran, Play's head, on the charger or not, the trial words, anything odd. Then tell the
+Pacific thread that the folder is there.
