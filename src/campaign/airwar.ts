@@ -25,7 +25,7 @@ import { turnToDate, type TicketLine } from '../core/ticket';
 import type { AirFleet, AirMission, AirReport, Game } from './types';
 import type { FoughtAir } from './airfought';
 import {
-  AIR, AIRWAR, CLOSE, afloat, pilotWords, schoolWords, airFleetsOf, airPool, airRange, airWar, airfieldsHold, assessAir, carrierOf, carrierRules, closeRules, cover, crowding, fightersOver, fly, forecastAir, groupAt, guardsLand, gunsAt, gunsStop, homeOf, isOffensive, kmTo, kmToSea, overOcean, setMission, shipsInPort, skyZone, smallOn, whyNotBase, whyNotMission, whyNotShipAir, flakGuns, noneSeen, seenAgo, squadronsOf, standingGuns, type AirForecast,
+  AIR, AIRWAR, CLOSE, afloat, pilotWords, schoolWords, airFleetsOf, airPool, airRange, airWar, airfieldsHold, assessAir, carrierOf, carrierRules, closeRules, cover, crowding, farthest, fightersOver, fly, forecastAir, groupAt, guardsLand, gunsAt, gunsStop, homeOf, isOffensive, kmTo, kmToSea, overOcean, setMission, shipsInPort, skyZone, smallOn, whyNotBase, whyNotMission, whyNotShipAir, flakGuns, noneSeen, seenAgo, squadronsOf, standingGuns, type AirForecast,
 } from './air';
 import { damageRules } from './citydamage';
 import { PRICE_ASHORE, decksFor, fleetKnown, shoresOf, whyNoDeck, whyNoShore, whyNotAshore, type DeckOption } from './carriers';
@@ -552,18 +552,30 @@ function townWanted(g: Game, nat: string, region: number): boolean {
   return r.nb.some((j) => g.regions[j].units.some((u) => !u.dead && allied(g, u.nat, nat)));
 }
 
+/** The kinds aimed at ground the enemy holds, which whyNotSeat refuses everywhere else. (Raids on troops go by the troops there.) */
+const ON_ENEMY_GROUND: ReadonlySet<RaidKind> = new Set<RaidKind>(['bomb', 'night', 'superiority', 'town', 'airfield', 'recon']);
+
 function reachable(g: Game, nat: string, kind: RaidKind): Map<number, AirFleet[]> {
   const out = new Map<number, AirFleet[]>();
-  const fleets = able(g, nat);
+  // (What whyNotSeat refuses a group for wherever it is sent, and whose ground a target is, are asked once here and not
+  // for every pair of a group and a province: the whole-world map has some 2,000 provinces, and a great power dozens of groups.)
+  const fleets = able(g, nat).filter((f) => (kind === 'recon' ? f.scouted !== g.turn : f.flew !== g.turn && f.mission !== 'rest' && f.mission !== 'seapatrol' && !isOffensive(f.mission)));
+  if (!fleets.length) return out;
+  // (And how far each could fly at the most: past that whyNotSeat refuses it a province whatever is there.)
+  const most = new Map(fleets.map((f) => [f, kind === 'recon' ? Math.max(airRange(f, g).ftr, airRange(f, g).bmr) : farthest(g, f, kind)]));
+  const land = kind !== 'strike' && kind !== 'fleet';
+  const foe = new Map<string, boolean>();
+  const foes = (n: string): boolean => { let v = foe.get(n); if (v === undefined) foe.set(n, (v = atWar(g, nat, n))); return v; };
   const needs = kindRow(kind).needs;
   const sight = kind === 'ground' || kind === 'line' || kind === 'recon' ? sightOf(g, nat) : null;
   for (const t of targetIds(g, kind, nat)) {
+    if (ON_ENEMY_GROUND.has(kind) && !foes(g.regions[t].ctrl)) continue;
     if ((kind === 'ground' || kind === 'line') && !troopsSeen(g, nat, t, sight!)) continue;
     if (kind === 'town' && !townWanted(g, nat, t)) continue;
-    if (kind === 'airfield' && (!atWar(g, nat, g.regions[t].ctrl) || airfieldsHold(g, t) <= 0)) continue;
+    if (kind === 'airfield' && airfieldsHold(g, t) <= 0) continue;
     // Ground in full view has something to show a camera only where an army there is not identified, or known from an old report.
     if (kind === 'recon' && sight![t] === SIGHT.full && !unidentified(g, nat, t)) continue;
-    const can = fleets.filter((f) => whyNotSeat(g, f, kind, t) === null);
+    const can = fleets.filter((f) => !(land && kmTo(g, f, t) > most.get(f)!) && whyNotSeat(g, f, kind, t) === null);
     // A raid that needs bombers is not offered where only fighters reach.
     if (!can.length || (needs === 'bmr' && !can.some((f) => f.bmr > 0))) continue;
     out.set(t, can);
@@ -580,12 +592,17 @@ function allGrounded(g: Game, nat: string): string | null {
   return zs.length === 1 ? `Grounded this month: the sky is closed over ${zoneName(zs[0])}.` : 'Grounded this month: the sky is closed over every airfield you fly from.';
 }
 
+/**
+ * The kinds of raid on the planner's menu, without counting the targets of each: for a caller that wants a kind's name,
+ * or to know that it is there. (Airfields as targets: the airfield raid is on the menu only with its switch on.)
+ */
+export const raidKindRows = (g: Game, nat: string | null = g.human) => (!airWar(g) || nat === null ? [] : AIRWAR.raids.kinds.filter((k) => k.key !== 'airfield' || fieldRules(g)));
+
 /** The planner's menu: every kind of raid, with the number of targets a group could still fly against this month. */
 export function raidKinds(g: Game, nat: string | null = g.human): RaidKindView[] {
   if (!airWar(g) || nat === null) return [];
   const peace = !g.nations[nat].atWar.length;
-  // (Airfields as targets: the airfield raid is on the menu only with its switch on.)
-  return AIRWAR.raids.kinds.filter((k) => k.key !== 'airfield' || fieldRules(g)).map((k) => {
+  return raidKindRows(g, nat).map((k) => {
     const n = peace ? 0 : reachable(g, nat, k.key as RaidKind).size;
     return { key: k.key as RaidKind, label: k.label, short: k.short, blurb: k.blurb, targets: n, why: peace ? 'The nation is at peace.' : n ? null : allGrounded(g, nat) ?? 'No group that can still fly this month has a target in reach.' };
   });
