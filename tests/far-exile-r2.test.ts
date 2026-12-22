@@ -31,7 +31,7 @@ function seated(nat: string, on = true): Game {
 const text: Record<string, string> = {};
 /** A fresh copy of that war for each test. */
 const war = (nat: string, on = true): Game => { const g = loadGame(text[nat])!; setExile(g, on); computeSupply(g); return g; };
-beforeAll(() => { for (const nat of ['NED', 'DEN', 'FRA', 'UK']) text[nat] = saveGame(seated(nat)); }, 240_000);
+beforeAll(() => { for (const nat of ['NED', 'DEN', 'FRA', 'UK', 'BEL', 'POR']) text[nat] = saveGame(seated(nat)); }, 300_000);
 
 const home = (g: Game, nat: string): Region[] => g.regions.filter((r) => r.owner === nat && !r.overseas);
 const isles = (g: Game, nat: string): Region[] => g.regions.filter((r) => r.owner === nat && r.overseas);
@@ -93,6 +93,34 @@ describe('the home country falls', () => {
     declareWar(g, 'GER', 'NED');
     capitulate(g, 'NED', 'GER');
     expect(g.nations.NED.alive).toBe(false);
+  });
+
+  it('a country with no army overseas finds the colony’s own troops at its new seat, and only such a country', () => {
+    const g = war('BEL');
+    expect(g.corps.some((c) => c.nat === 'BEL' && g.regions[c.reg].overseas)).toBe(false);
+    capitulate(g, 'BEL', 'GER');
+    const own = g.corps.filter((c) => c.nat === 'BEL');
+    expect(own.map((c) => [c.name, c.kind, c.divs, c.str, c.reg])).toEqual([['Force Publique (the Belgian Congo)', 'inf', 1, 1, g.nations.BEL.capital]]);
+    expect(own[0].xp).toBeLessThan(0.1);
+    expect(g.headlines.at(-1)!.text).toMatch(/The army at home has laid down its arms\. The Force Publique is all the army it has left\.$/);
+    computeSupply(g);
+    expect(own[0].supplied).toBe(true);
+    // Fewer provinces, fewer men.
+    const p = war('POR');
+    for (const r of isles(p, 'POR').slice(0, 15)) r.ctrl = 'UK';
+    const held = isles(p, 'POR').filter((r) => r.ctrl === 'POR').length;
+    capitulate(p, 'POR', 'GER');
+    const few = p.corps.filter((c) => c.nat === 'POR');
+    expect(few).toHaveLength(1);
+    expect(few[0].name).toBe('Portuguese colonial troops');
+    expect(few[0].str).toBeCloseTo(Math.max(EXILE.muster.least, EXILE.muster.each * held), 5);
+    expect(p.headlines.at(-1)!.text).toContain('The Portuguese colonial troops are all the army it has left.');
+    // The government moves on: nobody new reports to it.
+    const n = own.length;
+    declareWar(g, 'JAP', 'BEL');
+    capture(g, g.regions[g.nations.BEL.capital], 'JAP');
+    expect(inExile(g, 'BEL')).toBe(true);
+    expect(g.corps.filter((c) => c.nat === 'BEL').length).toBeLessThanOrEqual(n);
   });
 
   it('never for a port with an enemy at its gates', () => {

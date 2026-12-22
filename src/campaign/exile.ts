@@ -9,7 +9,8 @@
 // port of it and leads the war from there. What was at home is lost: the army that stood there, the aircraft on its
 // fields, the corps still forming and a share of the treasury. What he had overseas, at sea or on an ally's ground stays
 // his, so an army shipped out in time is an army saved. From then on the colonies are the country: they pay him, his
-// corps are raised in their ports. A seat that is taken moves to the next port while he holds more than half of them,
+// corps are raised in their ports. A country with no army overseas (Belgium, Portugal) finds the colony's own troops
+// mustered at the new seat. A seat that is taken moves to the next port while he holds more than half of them,
 // and he falls for good when it is lost with less than that. If his side frees the old capital the government goes home.
 //
 // The player's own country only: a computer's country that falls passes its colonies to a keeper, as before. The numbers
@@ -20,15 +21,16 @@
 import data from '../../data/campaign/exile.json';
 import NATIONS from '../../data/campaign/nations.json';
 import { handedOver, holdersNow } from './buildings';
-import { allied, armySize, atWar, capitalDistances, headline, homeLost, removeCorps, theName } from './game';
+import { addCorps, allied, armySize, atWar, capitalDistances, headline, homeLost, pluralName, removeCorps, theName } from './game';
 import { besieged, garrisonOf } from './siege';
-import type { Game, Region } from './types';
+import type { Corps, Game, Region } from './types';
 import { FAR_FIRST, farOn } from './world';
 
 interface Rules {
   least: number; gone: number; hold: number; purse: number; works: number; court: number; men: number; gold: number;
+  muster: { under: number; each: number; least: number; xp: number; names: Record<string, string>; name: string };
   says: { on: string; off: string };
-  lines: { sails: string; moves: string; back: string; ends: string };
+  lines: { sails: string; muster: string; moves: string; back: string; ends: string };
 }
 export const EXILE = data as unknown as Rules;
 
@@ -98,6 +100,21 @@ export function seatFor(g: Game, nat: string): Region | null {
   return ports.map((r) => ({ r, w: worth(r) })).sort((a, b) => b.w - a.w || a.r.id - b.r.id)[0]?.r ?? null;
 }
 
+/**
+ * The colonies' own troops report to a government that has no army overseas: one division at its new seat, as strong as
+ * the colonies are wide. Belgium's Congo and Portugal's Africa start the war with nobody on the map, and a player led
+ * from there waited half a year for his first soldier. Null where he has troops enough (exile.json `muster`).
+ */
+function muster(g: Game, nat: string, seat: Region): Corps | null {
+  const M = EXILE.muster;
+  if (g.corps.reduce((s, c) => s + (c.nat === nat && !c.dead ? c.divs * c.str : 0), 0) >= M.under) return null;
+  const held = g.regions.filter((r) => newHome(nat, r) && r.ctrl === nat).length;
+  const name = M.names[nat] ?? fill(M.name, { adj: g.nations[nat].adj });
+  const c = addCorps(g, nat, name, 'inf', 1, seat.id, { xp: M.xp });
+  c.str = Math.min(1, Math.max(M.least, M.each * held));
+  return c;
+}
+
 function moveSeat(g: Game, nat: string, to: Region): void {
   const n = g.nations[nat];
   for (const r of g.regions) if (r.owner === nat && r.cap && r !== to) r.cap = false;
@@ -138,9 +155,11 @@ export function sailAway(g: Game, nat: string, by: string): boolean {
   g.flags[`exile:${nat}`] = g.turn;
   g.flags[`exhome:${nat}`] = old;
   moveSeat(g, nat, seat);
+  const own = muster(g, nat, seat);
   // Its army is what it has now: it is not weighed against the one it lost at home.
   n.armyPeak = armySize(g, nat);
-  headline(g, 'fall', fill(EXILE.lines.sails, { Home: home, adj: n.adj, seat: seat.name }), nat, seat.id, { arm: 'land', won: by, lost: nat });
+  const left = own ? ` ${fill(EXILE.lines.muster, { troops: `The ${own.name.replace(/\s*\(.*$/, '')}`, is: pluralName(own.name) ? 'are' : 'is' })}` : '';
+  headline(g, 'fall', `${fill(EXILE.lines.sails, { Home: home, adj: n.adj, seat: seat.name })}${left}`, nat, seat.id, { arm: 'land', won: by, lost: nat });
   handedOver(g, was);
   return true;
 }
