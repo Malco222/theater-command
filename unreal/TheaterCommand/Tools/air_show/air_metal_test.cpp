@@ -183,7 +183,7 @@ int main(int Argc, char** Argv)
 	const size_t NearN = Base.Near.Count(), FarN = Base.Far.Count();
 
 	std::printf("M1 the B-17's sheen file reads, and is her file's\n");
-	Check(NearN == 143899 && FarN == 15534, "her counts (the game's B17SheenRead asks these)", std::to_string(NearN) + " / " + std::to_string(FarN));
+	Check(NearN == 147166 && FarN == 15534, "her counts (the game's B17SheenRead asks these)", std::to_string(NearN) + " / " + std::to_string(FarN));
 	AirSheen::Sheen Sh;
 	const bool bRead = AirSheen::Read(SheenText, NearN, FarN, Sh, Why);
 	Check(bRead, "the sheen file reads", Why);

@@ -5,6 +5,9 @@ December 2026: "use blender or whatever you need to help improving the graphics 
     python plane_shade.py --all Content/Models                               every aircraft file in the folder
     python plane_shade.py --check Content/Models/Fw190.json                  say what a file's shade is, change nothing
 
+A file with men added by Tools/plane_crew.py (B17Fine) is not baked again here: that tool shades its own men and
+keeps the rest; to bake such a file anew, take it without them, bake it, set that tool's BASE, and run it.
+
 Run by Blender's own Python (Blender --background --python plane_shade.py -- ARGS) or by any Python with the bpy module
 (pip install bpy). Only Blender's ray caster (mathutils.bvhtree) and point finder (mathutils.kdtree) are used.
 
