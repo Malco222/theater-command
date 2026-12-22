@@ -38,6 +38,9 @@ namespace LandTopple
 		double CrownAt = 0.0, CrownRound = 0.0;
 		/** A fence's or a gate's length along its own x, from its origin. */
 		double Along0 = 0.0, Along1 = 0.0;
+		/** A pole that carries wires to the next one, or a long arm: how far they reach, and which way from its own x (radians). It
+		 * goes over square to them, or their far end would swing forty metres up. */
+		double Wires = 0.0, WiresAt = 0.0;
 	};
 	Make MakeOf(LandField::Base B, const LandField::BaseMesh& M);
 
@@ -192,7 +195,7 @@ namespace LandTopple
 		 * her that leads. */
 		struct Sweep
 		{
-			double X = 0.0, Y = 0.0, AlongX = 0.0, AlongY = 1.0, Fore = 3.0, Half = 1.4, Pace = 2.0;
+			double X = 0.0, Y = 0.0, AlongX = 0.0, AlongY = 1.0, Fore = 3.0, Aft = 3.0, Half = 1.4, Pace = 2.0;
 			int Id = 0;
 			bool bLight = false;
 		};

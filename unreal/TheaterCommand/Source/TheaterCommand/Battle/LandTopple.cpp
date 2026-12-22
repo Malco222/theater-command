@@ -123,7 +123,8 @@ namespace LandTopple
 			{
 				return How::Stays;
 			}
-			if (M.bTree || M.Class == BaseMesh::Draw::Tree || Has(Name, "Tree"))
+			// (an island's palm with its top shot off is no tree to the far draw, but a trunk of nine metres all the same)
+			if (M.bTree || M.Class == BaseMesh::Draw::Tree || Has(Name, "Tree") || Has(Name, "Palm"))
 			{
 				return How::Tree;
 			}
@@ -135,11 +136,13 @@ namespace LandTopple
 			{
 				return How::Fence;
 			}
-			if (Has(Name, "Stook") || Has(Name, "Shock"))
+			if (Has(Name, "Stook") || Has(Name, "Shock") || Has(Name, "Thorn") || Has(Name, "Shrub"))
 			{
 				return How::Bush;
 			}
-			return M.Paint != 0 && M.Height <= 7.0f ? How::Bush : How::Stays;
+			// (what is painted as leaves: a thicket is a bush, and the jungle's edge, its creepers hung sixteen metres down
+			// from the last trees, comes down whole as a tree does)
+			return M.Paint == 0 ? How::Stays : M.Height <= 7.0f ? How::Bush : M.Paint == 1 ? How::Tree : How::Stays;
 		}
 
 		/** A tree's lean by its own weight Since the push let go of it, from Pushed at Rate (radians a life second): a rod
@@ -243,7 +246,8 @@ namespace LandTopple
 	Make MakeOf(Base B, const BaseMesh& M)
 	{
 		Make Out;
-		if (M.Near.Empty())
+		// (a hedge shrub in winter has no near mesh left, its solid leaves all gone, only the twigs on its cards)
+		if (M.Near.Empty() && M.Cards.Empty() && M.Sprigs.Empty())
 		{
 			return Out;
 		}
@@ -269,6 +273,15 @@ namespace LandTopple
 		{
 			Out.Trunk = std::clamp(TrunkOf(M.Near, Out.High, 0.14), 0.08, 0.3);
 			Out.CrownAt = Out.High;
+			for (size_t K = 0; K + 2 < M.Near.Positions.size(); K += 3)
+			{
+				const double X = M.Near.Positions[K], Y = M.Near.Positions[K + 1], To = std::hypot(X, Y);
+				if (To > 0.6 * Out.High && To > Out.Wires)
+				{
+					Out.Wires = To;
+					Out.WiresAt = std::atan2(Y, X);
+				}
+			}
 		}
 		else if (Out.Goes == How::Fence)
 		{
@@ -628,6 +641,7 @@ namespace LandTopple
 				W.AlongX = bAstern ? -Sn : Sn;
 				W.AlongY = bAstern ? -Cs : Cs;
 				W.Fore = std::clamp(bAstern ? H.Aft : H.Fore, 0.3, 12.0);
+				W.Aft = std::clamp(bAstern ? H.Fore : H.Aft, 0.3, 12.0);
 				if (!W.bLight)
 				{
 					Bank(T, W, S);
@@ -758,20 +772,19 @@ namespace LandTopple
 				}
 				return;
 			}
-			// (what is behind her middle she has passed, or stood in when she began to move)
-			if (Ahead < 0.0)
-			{
-				return;
-			}
 			if (M.Goes == How::Tree || M.Goes == How::Pole)
 			{
-				if (!H.bLight && Off <= H.Half + W.Reach && Ahead <= H.Fore + LeadTrunk + W.Reach)
+				// (behind her middle only one well inside her outline: her tail swung into it as she turned, or she stood
+				// in it when she set off)
+				const bool bInside = Ahead > -0.7 * H.Aft && Off < H.Half - 0.1;
+				if (!H.bLight && (Ahead >= 0.0 || bInside) && Off <= H.Half + W.Reach && Ahead <= H.Fore + LeadTrunk + W.Reach)
 				{
 					Met.emplace_back(&W, false);
 				}
 				return;
 			}
-			if (Ahead > H.Fore + LeadBush + 0.3 * W.Reach || Off > H.Half + W.Reach)
+			// (a bush behind her middle she has passed, or stood in when she began to move)
+			if (Ahead < 0.0 || Ahead > H.Fore + LeadBush + 0.3 * W.Reach || Off > H.Half + W.Reach)
 			{
 				return;
 			}
@@ -824,20 +837,29 @@ namespace LandTopple
 		// (the side it goes to: the one it stands on, a thing dead ahead by its own draw)
 		const double Side = std::fabs(Aside) > 0.12 ? (Aside > 0.0 ? 1.0 : -1.0) : (Own(1) < 0.5 ? -1.0 : 1.0);
 		const double RightX = H.AlongY, RightY = -H.AlongX;
+		// (on ahead of her, or back past her tail where that struck it)
+		const double Fro = (M.Goes == How::Tree || M.Goes == How::Pole) && Ahead < 0.0 ? -1.0 : 1.0;
 		const auto Toward = [&](double Degrees)
 		{
 			const double A = Degrees * Pi / 180.0;
-			F.DirX = H.AlongX * std::cos(A) + RightX * Side * std::sin(A);
-			F.DirY = H.AlongY * std::cos(A) + RightY * Side * std::sin(A);
+			F.DirX = H.AlongX * Fro * std::cos(A) + RightX * Side * std::sin(A);
+			F.DirY = H.AlongY * Fro * std::cos(A) + RightY * Side * std::sin(A);
 		};
 		if (M.Goes == How::Tree || M.Goes == How::Pole)
 		{
 			Toward(38.0 + 40.0 * std::min(1.0, std::fabs(Aside) / std::max(0.5, H.Half)) + 14.0 * (Own(2) - 0.5));
+			if (M.Wires > 0.0)
+			{
+				const double Along = P.Yaw + M.WiresAt, Nx = -std::sin(Along), Ny = std::cos(Along);
+				const double Way = Nx * F.DirX + Ny * F.DirY >= 0.0 ? 1.0 : -1.0;
+				F.DirX = Nx * Way;
+				F.DirY = Ny * Way;
+			}
 			F.Plate = M.Goes == How::Tree ? std::clamp(2.1 * F.Trunk + 0.25, 0.4, 2.2) : 0.0;
 			// (its foot shoved on with her bow and out of her way to her side)
 			const double On = (0.7 + 0.5 * Own(3)), Out = std::clamp(H.Half + F.Trunk + 0.35 - std::fabs(Aside), 0.0, 2.6);
-			F.SlideX = H.AlongX * On + RightX * Side * Out;
-			F.SlideY = H.AlongY * On + RightY * Side * Out;
+			F.SlideX = H.AlongX * Fro * On + RightX * Side * Out;
+			F.SlideY = H.AlongY * Fro * On + RightY * Side * Out;
 			F.Push = std::clamp(1.2 / H.Pace, 0.3, 1.3);
 			const double Fx = F.X + F.SlideX, Fy = F.Y + F.SlideY;
 			F.ZDown = S.Under(Fx, Fy) - (M.Goes == How::Tree ? 0.12 * F.Plate : 0.0);
