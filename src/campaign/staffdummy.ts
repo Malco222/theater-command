@@ -25,13 +25,15 @@
 
 import data from '../../data/campaign/staffdummy.json';
 import { Rng, hashString } from '../core/rng';
-import type { Game, Ghost } from './types';
+import type { Corps, Game, Ghost } from './types';
 import { allied, atWar } from './game';
 import { inOrAt } from './towns';
 import { SIGHT, agentsOf, atWork, intelRules, skillOf, sightOf } from './intel';
 import { SPYOPS, dummiesOf, dummyOn } from './spyops';
 import { creditSaw, foundOut, ghostWords, ghostsOf, liesOn, troopsOf, usualDivs } from './spyreport';
 import { sectorsOn } from './spystaff';
+import { characterOf } from './staff';
+import { reckonSeen, staffEye, type StaffEye } from './staffknows';
 
 export const STAFF_DUMMY = data as unknown as { keep: number; threat: number; least: number; away: number; rest: number };
 
@@ -76,12 +78,15 @@ const worth = (c: { divs: number; str: number }): number => c.divs * Math.max(0.
  * The player's divisions this staff believes stand in the field next door to a province: those it can see, and his
  * dummy armies there, which it weighs as he means it to (spyops.ts) until it has seen through them.
  */
-function hisBeside(g: Game, me: string, reg: number, sight: Uint8Array): number {
+function hisBeside(g: Game, me: string, reg: number, sight: Uint8Array, eye: StaffEye | null): number {
   const rubber = new Set(dummiesOf(g, me).map((d) => d.reg));
+  const his = (c: Corps): boolean => !c.dead && c.nat === me && c.kind !== 'fort' && c.town === undefined;
+  // (The enemy under your fog, release 2, staffknows.ts: with an eye, his corps at the staff's estimate until it has identified them.)
   let n = 0;
   for (const j of g.regions[reg].nb) {
     if (sight[j] !== SIGHT.full) continue;
-    for (const c of g.regions[j].units) if (!c.dead && c.nat === me && c.kind !== 'fort' && c.town === undefined) n += worth(c);
+    if (eye) for (const x of reckonSeen(g, eye, g.regions[j], his)) n += x.divs;
+    else for (const c of g.regions[j].units) if (his(c)) n += worth(c);
     if (rubber.has(j)) n += SPYOPS.dummy.corps * usualDivs(g, me);
   }
   return n;
@@ -149,12 +154,13 @@ export function dummyPlan(g: Game, nat: string): DummyPlan | null {
   const spent = new Set<number>(ghostsOf(g).filter((x) => x.nat === nat).map((x) => x.reg));
   for (const x of g.intel.ghosts ?? []) if (x.nat === nat && x.dummy !== undefined && x.out) spent.add(x.reg);
   const sight = sightOf(g, nat);
+  const eye = staffEye(g, nat, characterOf(g, nat));
   const struck = struckLately(g, nat);
   const front: { reg: number; his: number; own: number; faces: boolean }[] = [];
   for (const r of g.regions) {
     if (r.ctrl !== nat || doors.has(r.id) || spent.has(r.id) || resting(g, r.id) || !troopsOf(g, nat, r.id).length || r.nb.some((j) => struck.has(j))) continue;
     const faces = r.nb.some((j) => g.regions[j].ctrl === me);
-    const his = hisBeside(g, me, r.id, sight);
+    const his = hisBeside(g, me, r.id, sight, eye);
     if (faces || his > 0) front.push({ reg: r.id, his, own: ownAt(g, nat, r.id), faces });
   }
   if (sectors.length) {

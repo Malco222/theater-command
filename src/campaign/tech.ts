@@ -24,6 +24,7 @@ import { techLift } from './lift';
 import { UNITS, unitsDecide } from './units';
 import causeData from '../../data/campaign/convoycause.json';
 import { ATOM, atomOn, atomWanted } from './atom';
+import { staffKnows } from './staffknows';
 
 export type Branch = 'land' | 'air' | 'naval' | 'industry' | 'doctrine' | 'intel';
 
@@ -380,10 +381,10 @@ export function winterAhead(g: Game, nat: string): boolean {
 }
 
 const SUPPORT_TECH = (supportData as unknown as { tech: { antiTank: string } }).tech;
-/** True when a country is at war with one that has a tank corps in the field. */
+/** True when a country is at war with one that has a tank corps in the field; under the fog (staffknows.ts), one its side has a report of. */
 export function facesTanks(g: Game, nat: string): boolean {
   const foes = g.nations[nat]?.atWar ?? [];
-  return foes.length > 0 && g.corps.some((c) => !c.dead && c.kind === 'arm' && foes.includes(c.nat));
+  return foes.length > 0 && g.corps.some((c) => !c.dead && c.kind === 'arm' && foes.includes(c.nat) && staffKnows(g, nat, c).level !== 'none');
 }
 
 /** What a computer-run nation's staff would research next, or null when nothing is open to it. */
