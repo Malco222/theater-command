@@ -18,6 +18,9 @@
  *   from the eye and the engine does not draw it: through the glass the sky would show where her side should be (3 to 7
  *   parts in 100 of what is seen through the panes, 16 in 100 through the B-17's cockpit, counted by rays). Those walls,
  *   near a pane and with their backs to it, are drawn a second time facing in, in the file's own cockpit paint.
+ * And its MEN are put right side out (Open's Turned): in all the files but three (the Dauntless, the Kate, the Val) the men's heads, flying helmets and most boots are
+ * laid inside out, every one of their facings pointing into them (counted on all of them, 22 December 2026), so the engine
+ * draws the far inside of a hollow head. Nobody saw it through painted glass. The files are the modeller's and are left.
  * Only a file whose glass has somebody behind it (men, and an inside) is opened: an older file with nothing in it keeps
  * its painted glass, as every far shape does. Nothing here depends on a date, a draw or a counted result.
  */
@@ -54,6 +57,12 @@ namespace AirGlass
 	 * inside of a hull is in shadow, and nothing in the scene shades it). */
 	constexpr double LinedWithinM = 1.2;
 	constexpr double LiningKept = 0.8;
+	/** How far inside its wall the lining lies, metres: never on the same plane, so neither the shadow maps nor a picture
+	 * can mistake one for the other. */
+	constexpr double LiningInsetM = 0.005;
+
+	/** The least triangles of a man's piece that may be turned right side out. */
+	constexpr int TurnedLeast = 20;
 
 	struct Opened
 	{
@@ -61,6 +70,9 @@ namespace AirGlass
 		bool bOpen = false;
 		/** Triangle numbers (a triangle's place in the list given, its first corner's over 3), rising; no triangle in both. */
 		std::vector<int> Panes, Lining;
+		/** The triangles of its men's pieces laid inside out, to be wound the other way, and those pieces' points, whose
+		 * facings turn about; both rising. */
+		std::vector<int> Turned, TurnedPoints;
 		/** How many of its points are men's and its cockpit's. */
 		int Men = 0, Inside = 0;
 	};
@@ -71,6 +83,9 @@ namespace AirGlass
 	 * metres, one a point of the shape at least as many as PointPaints; any frame, for only distances and turns are read.
 	 * Triangles: the shape's as they now stand (its airscrews and its bay already lifted out), three corners each, wound
 	 * either way: a triangle faces the way its corners' facings say, as FMiniatureMesh::Face winds it.
+	 * A man's piece (what joins at the same places, 0.1 mm, in one paint) is turned when it is whole (TurnedLeast triangles
+	 * or more, and four in five of its edges shared by two) and its facings point into it (its volume, summed by them, is
+	 * less than nothing).
 	 * A wall is lined when its middle lies within LinedWithinM of a pane's middle, behind that pane, with its back to it.
 	 */
 	Opened Open(const Paints& Are, const std::vector<int>& PointPaints, const std::vector<double>& Points, const std::vector<double>& Facings, const std::vector<int>& Triangles);

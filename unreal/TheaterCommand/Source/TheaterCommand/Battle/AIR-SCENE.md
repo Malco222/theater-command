@@ -2945,3 +2945,36 @@ with what they send (nothing of it is in any recording today, so every golden st
    such dive takes 63.
    Test: air_gunners_test, with data/lancaster-day.json and data/fleet-us-1944.json. Look for: a Lancaster under attack firing from the turret aft of
    her wing, her tracers leaving the turret.
+
+112. **See-through glass: the crews in their aircraft** (release 2 pass 4, 22 December 2026, branch air5/glass; the row
+   `flyGlass`, shipped OFF until its Mac pictures are seen; `-TheaterAirGlass` on, `-TheaterAirNoGlass` off). Brian's Mac,
+   16 December: the finer B-17's nose is a solid blue cone, with her whole crew modelled behind it. The game painted
+   glass as one more opaque paint. Counted by rays through every pane from 24 bearings: behind a B-17's glass the eye
+   meets a man 14 parts in 100, the cockpit's walls 29, skin 22, fittings 6, nothing (clear through her) 15, and the
+   back of a wall 14. The back of a wall is not drawn (one-sided inks), and for 8 of those 14 there is nothing beyond
+   it but sky: opened alone, she would have shown holes.
+   With the row on, a NEAR shape (within 300 m, kept to 450 m; ridden always) is drawn in three (Battle/AirGlass, plain
+   C++): all of her but her glass as before; her panes, section 7, on a new see-through material, `M_AirGlass`
+   (build_air_glass: unlit, one face, its tint, the sky and the cloud mirrored in it more toward its rim, the sun's
+   glint); and her lining, section 8, the walls within 1.2 m of a pane that turn their backs to it, drawn a second time
+   facing in, 5 mm inside the wall, in the file's own cockpit paint. Holes left: under 0.6 part in 100 for eleven
+   aircraft measured of twelve (B-17 0.3 of 6.9); 7.7 of 58 through the SM.79's small cabin windows.
+   Found on the way: in all the files but the Dauntless', Kate's and Val's, the men's heads, flying helmets and most boots are
+   laid inside out (every facing pointing in), so the engine would draw the hollow far side of his head. The row turns
+   them right side out as it opens the glass. The files are the modeller's and are not changed; mended there, nothing
+   here would turn them again. His face may be a little dark: his
+   baked shade was made with him inside out (0.53 of its light kept on the Mustang's pilot, 0.58 to 0.63 on those three).
+   Not chosen: a dither or mask in the solid paint. It would have changed the two inks every aircraft shares, shimmered
+   under the Mac's temporal smoothing, and still shaded the crew.
+   Unchanged by it: every far shape and copy (painted glass, so the glass changes at 300 m); the older files with nobody
+   in them (B17, Bomber, He111, Lancaster, Stuka, Sturmovik). Off, no shape is keyed, no section made, no material
+   loaded, no light set. No model file, no flight core, no count, no date is touched.
+   Cost, on: up to two more pieces drawn for each near aircraft, and 17,567 more triangles for a finer B-17 (12 parts in
+   100), 2,378 for a Mustang. The frame time is for the Mac to say.
+   Known: a bullet strike near a window may lie on the plane of the glass; a pane sorts as a whole with her airscrews'
+   discs, so from some angles one may be drawn over the other in the wrong order.
+   `-TheaterAirGlassLook=veil,face,rim,glint` (0.16,0.08,0.85,1) for stills. Material: TC_REBUILD=M_AirGlass
+   Tools/build_content.sh; missing or older, said once, painted glass kept.
+   Tests: air_glass_test (every aircraft file, the look, the source), air_glass_material.py (the material's nodes against
+   AirGlass::Look). Unreal-only: AirBattle.cpp and .h, AirBattleState.h, LandLive.cpp, Release2Ship.cpp, build_content.py.
+   Look for: the bombardier in a clear nose, two pilots behind their windows, no sky through a hull, the glass still there.

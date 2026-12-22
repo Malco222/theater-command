@@ -219,6 +219,117 @@ namespace AirGlass
 			return Found;
 		}
 		Found.bOpen = true;
+		// (the men's pieces laid inside out: their triangles joined by the places their corners share, paint by paint)
+		std::vector<int> MenHere;
+		for (size_t T = 0; T < Count; ++T)
+		{
+			if (SortAt(T) == Sort::Man && PointPaints[static_cast<size_t>(Triangles[T * 3])] == PointPaints[static_cast<size_t>(Triangles[T * 3 + 1])]
+				&& PointPaints[static_cast<size_t>(Triangles[T * 3])] == PointPaints[static_cast<size_t>(Triangles[T * 3 + 2])])
+			{
+				MenHere.push_back(static_cast<int>(T));
+			}
+		}
+		std::map<std::array<long, 4>, int> Places;
+		std::vector<int> Joined;
+		auto PlaceOf = [&](int Point)
+		{
+			const size_t At = static_cast<size_t>(Point) * 3;
+			const std::array<long, 4> Mark{ std::lround(Points[At] * 1.0e4), std::lround(Points[At + 1] * 1.0e4), std::lround(Points[At + 2] * 1.0e4), static_cast<long>(PointPaints[static_cast<size_t>(Point)]) };
+			const auto Put = Places.emplace(Mark, static_cast<int>(Joined.size()));
+			if (Put.second)
+			{
+				Joined.push_back(static_cast<int>(Joined.size()));
+			}
+			return Put.first->second;
+		};
+		auto RootOf = [&Joined](int Place)
+		{
+			while (Joined[static_cast<size_t>(Place)] != Place)
+			{
+				Joined[static_cast<size_t>(Place)] = Joined[static_cast<size_t>(Joined[static_cast<size_t>(Place)])];
+				Place = Joined[static_cast<size_t>(Place)];
+			}
+			return Place;
+		};
+		std::vector<std::array<int, 3>> MenPlaces;
+		for (const int T : MenHere)
+		{
+			std::array<int, 3> Three{};
+			for (size_t C = 0; C < 3; ++C)
+			{
+				Three[C] = PlaceOf(Triangles[static_cast<size_t>(T) * 3 + C]);
+			}
+			MenPlaces.push_back(Three);
+			Joined[static_cast<size_t>(RootOf(Three[1]))] = RootOf(Three[0]);
+			Joined[static_cast<size_t>(RootOf(Three[2]))] = RootOf(Three[0]);
+		}
+		std::map<int, std::vector<size_t>> Pieces;
+		for (size_t K = 0; K < MenHere.size(); ++K)
+		{
+			Pieces[RootOf(MenPlaces[K][0])].push_back(K);
+		}
+		std::set<int> About;
+		for (const auto& Piece : Pieces)
+		{
+			if (Piece.second.size() < static_cast<size_t>(TurnedLeast))
+			{
+				continue;
+			}
+			double Mid[3] = { 0.0, 0.0, 0.0 };
+			std::map<std::pair<int, int>, int> Edges;
+			for (const size_t K : Piece.second)
+			{
+				const Tile Made = TileAt(static_cast<size_t>(MenHere[K]));
+				for (size_t A = 0; A < 3; ++A)
+				{
+					Mid[A] += Made.Mid[A] / static_cast<double>(Piece.second.size());
+					const int From = MenPlaces[K][A], To = MenPlaces[K][(A + 1) % 3];
+					if (From != To)
+					{
+						++Edges[{ std::min(From, To), std::max(From, To) }];
+					}
+				}
+			}
+			size_t Shared = 0;
+			for (const auto& Edge : Edges)
+			{
+				Shared += Edge.second == 2 ? 1 : 0;
+			}
+			if (Shared * 5 < Edges.size() * 4)
+			{
+				continue;
+			}
+			// (its volume: each triangle's area by how far out its own facing carries it from the piece's middle)
+			double Volume = 0.0;
+			for (const size_t K : Piece.second)
+			{
+				const size_t T = static_cast<size_t>(MenHere[K]);
+				const Tile Made = TileAt(T);
+				const size_t P0 = static_cast<size_t>(Triangles[T * 3]) * 3, P1 = static_cast<size_t>(Triangles[T * 3 + 1]) * 3, P2 = static_cast<size_t>(Triangles[T * 3 + 2]) * 3;
+				double U[3], V[3], Out = 0.0;
+				for (size_t A = 0; A < 3; ++A)
+				{
+					U[A] = Points[P1 + A] - Points[P0 + A];
+					V[A] = Points[P2 + A] - Points[P0 + A];
+					Out += (Made.Mid[A] - Mid[A]) * Made.Out[A];
+				}
+				const double N[3] = { U[1] * V[2] - U[2] * V[1], U[2] * V[0] - U[0] * V[2], U[0] * V[1] - U[1] * V[0] };
+				Volume += Out * std::sqrt(N[0] * N[0] + N[1] * N[1] + N[2] * N[2]) / 6.0;
+			}
+			if (Volume < 0.0)
+			{
+				for (const size_t K : Piece.second)
+				{
+					Found.Turned.push_back(MenHere[K]);
+					for (size_t C = 0; C < 3; ++C)
+					{
+						About.insert(Triangles[static_cast<size_t>(MenHere[K]) * 3 + C]);
+					}
+				}
+			}
+		}
+		std::sort(Found.Turned.begin(), Found.Turned.end());
+		Found.TurnedPoints.assign(About.begin(), About.end());
 		for (const int T : Walls)
 		{
 			const Tile Wall = TileAt(static_cast<size_t>(T));

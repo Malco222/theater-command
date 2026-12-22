@@ -6212,10 +6212,10 @@ namespace AirParts
 
 	/**
 	 * (the row "flyGlass", Battle/AirGlass.h) A near shape's panes lifted out of it into a piece of their own, and the walls
-	 * about them laid again facing in, in the file's cockpit paint: last of all, once its airscrews and its bay are out. A
+	 * about them laid again facing in, in the file's cockpit paint, and her men put right side out: last of all, once its airscrews and its bay are out. A
 	 * file whose glass has nobody behind it, or whose points are not the shape's, is left as it was. True when opened.
 	 */
-	static bool TakePanes(FShape& Shape, const FMiniatureMesh& Made, const FString& Kind, double Fit, double U)
+	static bool TakePanes(FShape& Shape, const FMiniatureMesh& Made, const FString& Kind, const FVector& Middle, double Fit, double U)
 	{
 		FString Text;
 		if (!(Fit > 0.0) || Shape.Points.Num() != Made.Vertices.Num() || Shape.Normals.Num() != Shape.Points.Num() || Shape.Colors.Num() != Shape.Points.Num()
@@ -6235,7 +6235,7 @@ namespace AirParts
 		Out.reserve(static_cast<size_t>(Shape.Points.Num()) * 3);
 		for (int32 K = 0; K < Shape.Points.Num(); ++K)
 		{
-			const FVector Place = Shape.Points[K] / (U * Fit);
+			const FVector Place = Shape.Points[K] / (U * Fit) + Middle / U; // (in the file's own metres, as ShapeOf took them)
 			At.insert(At.end(), { Place.X, Place.Y, Place.Z });
 			Out.insert(Out.end(), { Shape.Normals[K].X, Shape.Normals[K].Y, Shape.Normals[K].Z });
 		}
@@ -6245,7 +6245,19 @@ namespace AirParts
 		{
 			return false;
 		}
-		auto Lift = [&Shape](const std::vector<int>& Which, FShape::FPiece& Into, bool bInward, const FColor& Within)
+		// (her men's heads, helmets and boots right side out, before anybody sees them: AirGlass::Opened::Turned)
+		for (const int Triangle : Found.Turned)
+		{
+			const int32 Second = Shape.Triangles[Triangle * 3 + 1];
+			Shape.Triangles[Triangle * 3 + 1] = Shape.Triangles[Triangle * 3 + 2];
+			Shape.Triangles[Triangle * 3 + 2] = Second;
+		}
+		for (const int Point : Found.TurnedPoints)
+		{
+			Shape.Normals[Point] = -Shape.Normals[Point];
+		}
+		const double Inset = AirGlass::LiningInsetM * U * Fit;
+		auto Lift = [&Shape, Inset](const std::vector<int>& Which, FShape::FPiece& Into, bool bInward, const FColor& Within)
 		{
 			TMap<int32, int32> Remap;
 			for (const int Triangle : Which)
@@ -6258,7 +6270,7 @@ namespace AirParts
 					if (!Was)
 					{
 						Was = &Remap.Add(Corner, Into.Points.Num());
-						Into.Points.Add(Shape.Points[Corner]);
+						Into.Points.Add(bInward ? Shape.Points[Corner] - Shape.Normals[Corner] * Inset : Shape.Points[Corner]);
 						Into.Normals.Add(bInward ? -Shape.Normals[Corner] : Shape.Normals[Corner]);
 						Into.Colors.Add(bInward ? Within : Shape.Colors[Corner]);
 					}
@@ -7045,7 +7057,7 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 				Shapes.Add(ShapeKey + TEXT("|far"), MoveTemp(Away));
 				// (the row "flyGlass": her panes out of her near shape, and the walls about them lined; after all else is out, and
 				// only for one with a far shape too: PlaneNear draws the panes, and one shape alone is never handed to it)
-				if (bGlass && AirParts::TakePanes(Near, Made, Kind, Fit, UnitsPerMetre))
+				if (bGlass && AirParts::TakePanes(Near, Made, Kind, Middle, Fit, UnitsPerMetre))
 				{
 					UE_LOG(LogTheater, Display, TEXT("Air battle: see-through glass: %s: %d triangles of glass see-through, %d of wall about them drawn facing in as well."),
 						*ShapeKey, Near.Panes.Triangles.Num() / 3, Near.Lining.Triangles.Num() / 3);

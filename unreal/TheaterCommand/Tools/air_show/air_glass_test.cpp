@@ -3,7 +3,7 @@
 //   air_glass_test <Content/Models> <Source/TheaterCommand>
 //   G1 every aircraft file: one with a crew behind its glass opens, one without keeps its painted glass; its panes are
 //      exactly the triangles whose three corners are glass or glint, none of them lined; every lined triangle a wall
-//      with its back to a pane near it; no man, fitting or marking lined;
+//      with its back to a pane near it; no man, fitting or marking lined; every whole piece of a man left facing out;
 //   G2 what is left as it was: a file without names, points past the file's own, no men, no inside, short lists;
 //   G3 the launch word's numbers (-TheaterAirGlassLook);
 //   G4 the look (AirGlass::Look): the share between nothing and all, clear looked at squarely, a mirror along its face,
@@ -11,7 +11,7 @@
 //   G5 the Unreal side read from its source: the row shipped OFF, read once, and nothing keyed, taken, inked or lit
 //      with it off.
 //   air_glass_test --grid              AirGlass::Look on a fixed grid, for air_glass_material.py
-//   air_glass_test --taken <file>      a file's panes ("p" lines) and lined triangles ("l"), for a ray check or a picture
+//   air_glass_test --taken <file>      a file's panes ("p" lines) lined triangles ("l") and men's turned ("t"), for a ray check or a picture
 #include "Battle/AirGlass.h"
 #include "Battle/AirScrew.h"
 #include "Battle/LandJson.h"
@@ -136,6 +136,7 @@ int main(int Argc, char** Argv)
 		const AirGlass::Opened Got = AirGlass::Open(AirGlass::PaintsOf(Made.Text), Made.Paints, Made.Points, Made.Facings, Made.Triangles);
 		for (const int T : Got.Panes) std::printf("p %d\n", T);
 		for (const int T : Got.Lining) std::printf("l %d\n", T);
+		for (const int T : Got.Turned) std::printf("t %d\n", T);
 		return 0;
 	}
 	if (Argc != 3)
@@ -148,7 +149,6 @@ int main(int Argc, char** Argv)
 	std::printf("G1 the aircraft files: glass triangles see-through, wall triangles drawn facing in as well\n");
 	const char* Crewed[] = { "B17Fine", "Betty", "Bf109", "BomberFine", "C202", "CarrierFighter", "D520", "Dauntless", "Devastator", "Fighter", "Fw190", "He111Fine", "Hellcat", "Hurricane", "Kate",
 		"LancasterFine", "LeO451", "Me262", "Mustang", "MustangBare", "Nell", "Pe2", "SM79", "Spitfire", "StukaFine", "SturmovikFine", "Val", "Warhawk", "Wellington", "Wildcat", "Yak", "Zero" };
-	Craft B17;
 	for (const char* Name : Crewed)
 	{
 		Craft Made;
@@ -195,7 +195,24 @@ int main(int Argc, char** Argv)
 		const bool bRising = std::is_sorted(Got.Panes.begin(), Got.Panes.end()) && std::is_sorted(Got.Lining.begin(), Got.Lining.end()) && Panes.size() == Got.Panes.size();
 		Check(Got.bOpen && AllGlass > 0 && AllGlass == Got.Panes.size() && Mixed == 0 && Wrong == 0 && Far == 0 && bRising && !Got.Lining.empty(),
 			std::string(Name) + ": opened", std::to_string(Got.Panes.size()) + " glass, " + std::to_string(Got.Lining.size()) + " lined, of " + std::to_string(Made.Triangles.size() / 3));
-		if (std::string(Name) == "B17Fine") B17 = Made;
+		// (turned as the game turns them, a second reading finds none left inside out, and only men were touched)
+		size_t NotMen = 0;
+		Craft After = Made;
+		for (const int T : Got.Turned)
+		{
+			std::swap(After.Triangles[static_cast<size_t>(T * 3 + 1)], After.Triangles[static_cast<size_t>(T * 3 + 2)]);
+			NotMen += Are.At(Made.Paints[static_cast<size_t>(Made.Triangles[static_cast<size_t>(T * 3)])]) == AirGlass::Sort::Man ? 0 : 1;
+		}
+		for (const int P : Got.TurnedPoints)
+			for (int A = 0; A < 3; ++A) After.Facings[static_cast<size_t>(P * 3 + A)] *= -1.0;
+		// (and the same read from places a hair off, as the game's sums give them back)
+		Craft Hair = Made;
+		for (size_t K = 0; K < Hair.Points.size(); ++K) Hair.Points[K] += (K % 3 == 0 ? 1.0 : -1.0) * 1.0e-9;
+		const AirGlass::Opened Off = AirGlass::Open(Are, Hair.Paints, Hair.Points, Hair.Facings, Hair.Triangles);
+		const bool bRight = std::set<std::string>{ "Dauntless", "Kate", "Val" }.count(Name) == 1; // (these three files' men are right already)
+		const AirGlass::Opened Again = AirGlass::Open(Are, After.Paints, After.Points, After.Facings, After.Triangles);
+		Check(NotMen == 0 && Got.Turned.empty() == bRight && Off.Turned == Got.Turned && Off.Panes == Got.Panes && Again.Turned.empty() && Again.Panes == Got.Panes && Again.Lining == Got.Lining,
+			std::string(Name) + ": her men right side out", std::to_string(Got.Turned.size()) + " triangles of theirs turned");
 	}
 
 	std::printf("G2 what is left as it was\n");
@@ -233,6 +250,35 @@ int main(int Argc, char** Argv)
 		const AirGlass::Opened With = AirGlass::Open(Are, Paint, P2, F2, Marked);
 		Check(With.Panes == Got.Panes && With.Lining == Got.Lining, "a marking laid after the file's own points stays paint");
 		Check(!AirGlass::Open(Are, Paint, std::vector<double>(P.begin(), P.end() - 3), F, T).bOpen && !AirGlass::Open(AirGlass::PaintsOf("{}"), Paint, P, F, T).bOpen, "short lists, or a file without names: painted");
+	}
+
+	{
+		// A man's ball (a globe of 8 by 12) facing out, then in, then with half of it gone.
+		const AirGlass::Paints Are = AirGlass::PaintsOf("{\"paint_names\":[\"glass\",\"skin\",\"inside\"],\"colours\":[\"#6f8799\",\"#c59b7c\",\"#506478\"]}");
+		std::vector<double> P = { 0, 0, 2, 1, 0, 2, 0, 1, 2, 0, 0, -2, 1, 0, -2, 0, 1, -2 }, F;
+		for (int K = 0; K < 6; ++K) F.insert(F.end(), { 0.0, 0.0, 1.0 });
+		std::vector<int> Paint = { 0, 0, 0, 2, 2, 2 }, T = { 0, 1, 2, 3, 4, 5 };
+		const double Pi = 3.14159265358979323846;
+		for (int I = 0; I <= 8; ++I)
+			for (int J = 0; J < 12; ++J)
+			{
+				const double Up = Pi * I / 8, Round = 2 * Pi * J / 12;
+				for (const double V : { std::sin(Up) * std::cos(Round), std::sin(Up) * std::sin(Round), std::cos(Up) }) { P.push_back(0.1 * V); F.push_back(V); }
+				Paint.push_back(1);
+			}
+		for (int I = 0; I < 8; ++I)
+			for (int J = 0; J < 12; ++J)
+			{
+				const int A = 6 + I * 12 + J, B = 6 + I * 12 + (J + 1) % 12;
+				if (I > 0) T.insert(T.end(), { A, A + 12, B });
+				if (I < 7) T.insert(T.end(), { B, A + 12, B + 12 });
+			}
+		std::vector<double> In = F;
+		for (size_t K = 18; K < In.size(); ++K) In[K] *= -1.0;
+		const AirGlass::Opened OutWard = AirGlass::Open(Are, Paint, P, F, T), InWard = AirGlass::Open(Are, Paint, P, In, T);
+		Check(OutWard.bOpen && OutWard.Turned.empty() && InWard.Turned.size() == 168 && InWard.TurnedPoints.size() >= 84 && InWard.TurnedPoints.front() >= 6, "a man's ball facing out left, one facing in turned whole");
+		const std::vector<int> Few(T.begin(), T.begin() + 6 + 3 * (AirGlass::TurnedLeast - 1));
+		Check(AirGlass::Open(Are, Paint, P, In, Few).Turned.empty(), "a scrap of one left as it is");
 	}
 
 	std::printf("G3 the launch word's numbers\n");
@@ -286,6 +332,10 @@ int main(int Argc, char** Argv)
 		Check(Count(Battle, "GetScalarParameterValue(TEXT(\"GlassEdition\")) - static_cast<float>(AirGlass::Edition)") == 1 && Count(Battle, "S.GlassOn = 0;") == 1, "missing or older: said, and the row off");
 		Check(Count(Battle, "const bool bGlass = State && State->GlassOn == 1 && GlassInk;") == 1 && Count(Battle, "if (bGlass)\n\t{\n\t\tShapeKey += TEXT(\"|glass\");") == 1
 				&& Count(Battle, "TakePanes(") == 2 && Count(Battle, "if (bGlass && AirParts::TakePanes(") == 1, "off: no shape keyed or opened");
+		Check(Count(Battle, "AirGlass::LiningInsetM * U * Fit") == 1 && Count(Battle, "Shape.Points[Corner] - Shape.Normals[Corner] * Inset") == 1 && Count(Battle, "Into.Triangles.Append({ Three[0], Three[2], Three[1] });") == 1,
+			"the lining turned to face in, a little inside its wall");
+		Check(Count(Battle, "for (const int Triangle : Found.Turned)") == 1 && Count(Battle, "for (const int Point : Found.TurnedPoints)") == 1 && Count(Battle, "Shape.Points[K] / (U * Fit) + Middle / U;") == 1,
+			"her men put right side out in the file's own metres");
 		Check(Count(Battle, "if (GlassInk && Near->Panes.Triangles.Num() > 0)") == 1 && Count(Battle, "CreateMeshSection(7,") == 1 && Count(Battle, "CreateMeshSection(8,") == 1
 				&& Count(Battle, "Made->bGlass = true;") == 1 && Count(Battle, "if (Made->bGlass)") == 1 && Count(Head, "bool bGlass = false;") == 1, "off: no section made, shown or hidden");
 		Check(Count(Battle, "if (!State.IsValid() || State->GlassOn != 1 || !GlassInk)") == 1 && Count(Battle, "if (GlassInk)\n") == 1, "off: no light set, no shader warmed");
