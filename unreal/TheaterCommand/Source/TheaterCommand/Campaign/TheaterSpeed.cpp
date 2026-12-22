@@ -176,7 +176,7 @@ namespace
 		TEXT("tc.Speed.Pace: the seconds the Mac must say a lower heat, together, before one step of the pace is lifted (5 to 600). Twice as long for each relapse, to eight times, and to four times where lifted steps fall at once on trial one after another. Once the Mac has said nominal heat for a plain rest together, what was learnt of a warm Mac is let go; the relapses of steps lifted on nominal itself are kept."));
 	TAutoConsoleVariable<float> CVarPaceTrial(
 		TEXT("tc.Speed.PaceTrial"), 150.0f,
-		TEXT("tc.Speed.Pace: a step just lifted is on trial for this many seconds (15 to 600; 0 no trial), counted from 3 s after the lift, in stretches of five seconds. If the game makes under 95 in 100 of the frames a second the lifted step asks in any one stretch, the step is taken back; if it had held a stretch first and then fell, that is a relapse and the rest before the next lift is doubled. No further step is lifted while one is on trial. A step that falls in its first stretch is no relapse, but such falls one after another are spaced: the plain rest, twice it, then four times it. Frames that are no word on the chip's pace are left out: a hitch of three frames' time or more (60 ms where 50 a second are asked), a frame with the game's window not in front, one whose wait for the cap overran by 2 ms or more; a stretch with over a tenth of its seconds left out is not judged, and a trial with over a tenth of its seconds left out ends unjudged, the lift standing. A trial's line gives the hitches left out on trial beside those of the same span before the lift. (The Mac's word on its heat is coarse: it has said moderate while its chip was still slowed, and the chip slows 25 to 110 s after the work rises. The trial is the check that a lift had room, and it lasts as long as the Mac takes to answer.) No trial where the cap the lift leaves is not the pace's own (a lift to none, or to tc.Speed.FrameCap's own cap), or is no higher."));
+		TEXT("tc.Speed.Pace: a step just lifted is on trial for this many seconds (15 to 600; 0 no trial), counted from 3 s after the lift, in stretches of five seconds. If the game makes under 95 in 100 of the frames a second the lifted step asks in any one stretch, the step is taken back; if it had held a stretch first and then fell, that is a relapse and the rest before the next lift is doubled. No further step is lifted while one is on trial. A step that falls in its first stretch is no relapse, but such falls one after another are spaced: the plain rest, twice it, then four times it. Frames that are no word on the chip's pace are left out: a hitch of three frames' time or more (60 ms where 50 a second are asked), a frame with the game's window not in front, one whose wait for the cap overran by 2 ms or more; a stretch with over a tenth of its seconds left out is not judged, and a trial with over a tenth of its seconds left out ends unjudged, the lift standing. A trial's line gives the hitches left out on trial beside those of the same span before the lift, and the frames over 33 ms of both. (The Mac's word on its heat is coarse: it has said moderate while its chip was still slowed, and the chip slows 25 to 110 s after the work rises. The trial is the check that a lift had room, and it lasts as long as the Mac takes to answer.) No trial where the cap the lift leaves is not the pace's own (a lift to none, or to tc.Speed.FrameCap's own cap), or is no higher."));
 	TAutoConsoleVariable<int32> CVarPaceTry(
 		TEXT("tc.Speed.PaceTry"), -1,
 		TEXT("tc.Speed.Pace, for a test: the heat the pace is told (0 nominal, 1 moderate, 2 heavy) in place of the Mac's own word; -1 the Mac's own."));
@@ -322,8 +322,49 @@ namespace
 	double PaceTrialLowest = 0.0; // (...and the fewest frames a second any of them made)
 	double PaceTrialOut = 0.0; // (...and the seconds of frames left out of the count: long ones, the window not in front, the cap's wait overrun)
 	double PaceTrialStretchOut = 0.0; // (...those of them in the stretch under way)
-	TArray<double> PaceHitches; // (...when each hitch of the last twenty minutes was, a frame of three frames' time or more with the window in front: a lift's own are told from the game's)
-	double PaceHitchesSince = 0.0; // (...since when they have been kept)
+	/** tc.Speed.Pace: when each long frame of a kind was, the last twenty minutes of them, so that a trial can set its own beside those before its lift. */
+	struct FPaceMarks
+	{
+		TArray<double> At; // (the newest last)
+		double Since = 0.0; // (since when none is missing)
+		int32 Most = 4096; // (kept at most: the oldest quarter goes, and Since with it)
+
+		void Begin(double Now)
+		{
+			At.Reset();
+			Since = Now;
+		}
+		void Add(double Now)
+		{
+			int32 Old = 0; // (twenty minutes covers the longest trial and the same span before its lift)
+			while (Old < At.Num() && At[Old] < Now - 1210.0)
+			{
+				++Old;
+			}
+			if (At.Num() - Old >= Most)
+			{
+				Old += Most / 4;
+			}
+			if (Old > 0)
+			{
+				Since = FMath::Max(Since, At[Old - 1]);
+				At.RemoveAt(0, Old);
+			}
+			At.Add(Now);
+		}
+		/** How many fell after From and up to To. */
+		int32 In(double From, double To) const
+		{
+			int32 Count = 0;
+			for (const double Each : At)
+			{
+				Count += Each > From && Each <= To ? 1 : 0;
+			}
+			return Count;
+		}
+	};
+	FPaceMarks PaceHitches; // (...the hitches: a frame of three frames' time or more with the window in front: a lift's own are told from the game's)
+	FPaceMarks PaceOver33; // (...and the frames over 33 ms, the speed log's own count of a long frame, for the guardian's reads)
 	double PaceFrameLast = 0.0; // (...and when the last frame was seen)
 	struct FLeanKept
 	{
@@ -1348,34 +1389,26 @@ namespace TheaterSpeed
 		PaceTrialFrames = PaceTrialAsks = PaceTrialBlocks = 0;
 	}
 
-	/** tc.Speed.Pace: the hitches kept that fell after From and up to To. */
-	static int32 PaceHitchesIn(double From, double To)
-	{
-		int32 Count = 0;
-		for (const double At : PaceHitches)
-		{
-			Count += At > From && At <= To ? 1 : 0;
-		}
-		return Count;
-	}
-
 	/**
 	 * tc.Speed.Pace: what a trial's line says of the hitches it left out: those on trial beside those of the same span
 	 * before the lift. (The speed guardian, 28 November: a lift can bring hitches of its own, new ground streamed in
 	 * at more frames a second, and the tenth rule would not see eight of 60 ms in five seconds. A player feels a
 	 * hitch more than a slow average. Told, and marked where the lift has twice as many and two more; the step is
-	 * not taken back for it until the Mac's S2 has shown how far two spans of one battle differ by themselves.)
+	 * not taken back for it until the Mac's S2 has shown how far two spans of one battle differ by themselves. The
+	 * frames over 33 ms beside them are the count the guardian's reads make, over the same spans.)
 	 */
 	static FString PaceHitchesSaid(double Now)
 	{
 		const double Lift = PaceTrialFrom - 3.0;
 		const double Span = FMath::Max(Now - PaceTrialFrom, 0.0);
-		const double SeenFrom = FMath::Max(Lift - Span, PaceHitchesSince);
-		const int32 OnTrial = PaceHitchesIn(PaceTrialFrom, Now);
-		const int32 Before = PaceHitchesIn(SeenFrom, Lift);
-		const bool bSameSpan = Lift - SeenFrom >= Span - 1.0;
-		return FString::Printf(TEXT("; hitches left out: %d in %.0f s on trial, %d in the %.0f s before the lift%s"), OnTrial, Span, Before, FMath::Max(Lift - SeenFrom, 0.0),
-			bSameSpan && OnTrial >= 2 * Before && OnTrial >= Before + 2 ? TEXT(", twice as many and two more: the lift may bring hitches of its own") : TEXT(""));
+		const double SeenFrom = FMath::Max3(Lift - Span, PaceHitches.Since, PaceOver33.Since);
+		const double SpanBefore = FMath::Max(Lift - SeenFrom, 0.0);
+		const int32 OnTrial = PaceHitches.In(PaceTrialFrom, Now);
+		const int32 Before = PaceHitches.In(SeenFrom, Lift);
+		const bool bSameSpan = SpanBefore >= Span - 1.0;
+		return FString::Printf(TEXT("; hitches left out: %d in %.0f s on trial, %d in the %.0f s before the lift%s; frames over 33 ms: %d on trial, %d before"), OnTrial, Span, Before, SpanBefore,
+			bSameSpan && OnTrial >= 2 * Before && OnTrial >= Before + 2 ? TEXT(", twice as many and two more: the lift may bring hitches of its own") : TEXT(""),
+			PaceOver33.In(PaceTrialFrom, Now), PaceOver33.In(SeenFrom, Lift));
 	}
 
 	/**
@@ -1424,8 +1457,9 @@ namespace TheaterSpeed
 			bPaceLiftCool = false;
 			PaceReadAt = PaceLowerSince = PaceLiftedAt = PaceTryBegan = PaceNominalSince = 0.0;
 			PaceTryWas = -1;
-			PaceHitches.Reset();
-			PaceHitchesSince = PaceFrameLast = 0.0;
+			PaceHitches.Begin(0.0);
+			PaceOver33.Begin(0.0);
+			PaceFrameLast = 0.0;
 			EndPaceTrial();
 			return;
 		}
@@ -1438,22 +1472,21 @@ namespace TheaterSpeed
 			const double FrameTook = PaceFrameLast > 0.0 ? Now - PaceFrameLast : 0.0;
 			if (PaceFrameLast <= 0.0)
 			{
-				PaceHitchesSince = Now;
+				PaceHitches.Begin(Now);
+				PaceOver33.Begin(Now);
+				PaceOver33.Most = 16384; // (a chip sagged under 30 a second makes every frame one: nine minutes of them)
 			}
 			PaceFrameLast = Now;
-			if (FrameTook >= Hitch && FrameTook < 5.0 && bInFront)
+			if (FrameTook < 5.0 && bInFront)
 			{
-				int32 Old = 0; // (twenty minutes covers the longest trial and the same span before its lift)
-				while (Old < PaceHitches.Num() && (PaceHitches[Old] < Now - 1210.0 || PaceHitches.Num() - Old >= 4096))
+				if (FrameTook >= Hitch)
 				{
-					++Old;
+					PaceHitches.Add(Now);
 				}
-				if (Old > 0)
+				if (FrameTook > 0.0334)
 				{
-					PaceHitchesSince = FMath::Max(PaceHitchesSince, PaceHitches[Old - 1]);
-					PaceHitches.RemoveAt(0, Old);
+					PaceOver33.Add(Now);
 				}
-				PaceHitches.Add(Now);
 			}
 		}
 		if (PaceTrialFrom > 0.0 && Now >= PaceTrialFrom)
@@ -1672,7 +1705,7 @@ namespace TheaterSpeed
 				{
 					PaceTrialFrom = Now + 3.0;
 					PaceTrialAsks = After;
-					Trial = FString::Printf(TEXT("; the lifted step is on trial for %.0f s, no further step lifted meanwhile: taken back if any five seconds of them make under %.1f frames a second"), TrialFor, 0.95 * static_cast<double>(After));
+					Trial = FString::Printf(TEXT("; the lifted step is on trial for %.0f s, no further step lifted meanwhile: taken back if one of their stretches of five seconds makes under %.1f frames a second"), TrialFor, 0.95 * static_cast<double>(After));
 				}
 			}
 		}
