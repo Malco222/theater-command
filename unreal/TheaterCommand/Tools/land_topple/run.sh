@@ -6,6 +6,7 @@
 # LAND_TOPPLE_SHOT="x y t bearing distance up" paints that place before, during and after, LAND_TOPPLE_ONLY=K one of them.
 # Usage: Tools/land_topple/run.sh [recording.json ...]   (default: every recording)
 # LAND_TOPPLE_BIG=1: with the look "bigtrees" (young trees in the woods, the trees too thick for a vehicle stand).
+# LAND_TOPPLE_TRUNKS=<folder>: writes the field's trunks there, for Tools/land_record (LAND_RECORD_TRUNKS).
 # LAND_TOPPLE_OUT: the out folder; LAND_TOPPLE_CLANG=0: g++ alone.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"

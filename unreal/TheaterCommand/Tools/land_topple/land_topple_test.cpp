@@ -521,6 +521,22 @@ int main(int Argc, char** Argv)
 		const LandField::Ground G(Words);
 		std::printf("\n== %s: %s, %s\n", Name.c_str(), Rec.Title.c_str(), G.LookWord());
 		Tell(G);
+		// (LAND_TOPPLE_TRUNKS=<folder>: the field's trunks as the game hands them to the rules, <recording>.trunks.json there;
+		// Tools/land_record takes them (LAND_RECORD_TRUNKS), so a battle can be recorded with its vehicles going round them)
+		if (const char* Folder = std::getenv("LAND_TOPPLE_TRUNKS"))
+		{
+			std::vector<LandTopple::Trunk> Trunks;
+			LandTopple::TrunksOf(G, Rec.Ground.W, Rec.Ground.H, 20.0, Trunks);
+			std::ofstream To(std::filesystem::path(Folder) / (Name + ".trunks.json"));
+			To << '[';
+			char Line[96];
+			for (size_t K = 0; K < Trunks.size(); ++K)
+			{
+				std::snprintf(Line, sizeof(Line), "%s%.2f,%.2f,%.2f,%.3f", K ? "," : "", Trunks[K].X, Trunks[K].Y, Trunks[K].Foot, Trunks[K].Chest);
+				To << Line;
+			}
+			To << "]\n";
+		}
 
 		const double Life = 2.0, Dt = 1.0 / 60.0; // (a frame of the game at 30 a second)
 		const LandField::Ground* Gp = &G;
