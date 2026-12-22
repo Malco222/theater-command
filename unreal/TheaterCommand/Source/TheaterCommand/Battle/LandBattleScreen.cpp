@@ -36,6 +36,9 @@ namespace
 	const FLinearColor LeafInk = FLinearColor(FColor::FromHex(TEXT("3F6B36")));  // the kit's --gain-deep
 	/** The kit's --alarm-deep: something being lost (men running), the one thing besides a deadline given red. */
 	const FLinearColor Alarm = FLinearColor(FColor::FromHex(TEXT("8C2F22")));
+	/** The dispatches strip on his screen: three lines at most, 20 apart (the field notes' home lies under a full one). */
+	constexpr int32 GeneralStripLines = 3;
+	constexpr double GeneralStripLineH = 20.0;
 
 	/** PT Serif from Content/Fonts (SIL OFL 1.1), as the campaign frame's: names and titles. */
 	FSlateFontInfo Serif(const TCHAR* Weight, float Size)
@@ -465,13 +468,13 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			// the older fading; the foot is the cards' alone: the UI director, 18:26Z)
 			double NY = BarH + 4.0;
 			int32 Shown = 0;
-			for (int32 K = Pieces.Num() - 1; K >= 0 && Shown < 3; --K)
+			for (int32 K = Pieces.Num() - 1; K >= 0 && Shown < GeneralStripLines; --K)
 			{
 				const LandDesk::Line& L = W.Lines[static_cast<size_t>(K)];
 				const float Fade = static_cast<float>(FMath::Clamp(1.0 - (L.Age - 0.7) / 0.3, 0.0, 1.0)) * (Shown == 0 ? 1.0f : Shown == 1 ? 0.8f : 0.6f);
 				for (const FString& Text : Pieces[K])
 				{
-					if (Shown >= 3)
+					if (Shown >= GeneralStripLines)
 					{
 						break;
 					}
@@ -480,7 +483,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 						Fill(18.0, NY, WideOf(Text, Face) + 16.0, 19.0, Leather * FLinearColor(1.0f, 1.0f, 1.0f, 0.88f * Fade), 2);
 						Write(Text, 26.0, NY + 1.0, Face, (L.Side == W.Own ? Cream : Paper) * FLinearColor(1.0f, 1.0f, 1.0f, Fade), 3);
 					}
-					NY += 20.0;
+					NY += GeneralStripLineH;
 					++Shown;
 				}
 			}
@@ -566,6 +569,50 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		}
 	}
 
+	// ---- Field notes (release 2, -TheaterFieldNotes; FieldNotes.h): FIRST COMMAND's staff note carried onto his screen,
+	// one at a time, with the art director's look of it (first-hour-look-brief.md: the paper, the clip, the head row,
+	// the heading, the sentences, the deed line, DONE, the brass corners). Home: the left edge under the dispatches; the
+	// right edge where it would lie on a unit in hand or on the thing it points at. Never over a question or the after
+	// card (the desk holds it then). ----
+	if (bGeneral && !S.General.bAllBackAsk && !S.bCard)
+	{
+		PaintFieldNote(Geometry, OutDrawElements, LayerId, BarH);
+	}
+
+	// ---- The chief of staff's whisper (release 2, -TheaterStaffWhisper; StaffWhisper.h): one quiet line about the unit
+	// in his hand, low on the left above his cards, CHIEF OF STAFF in brass before it and QUIET after it; in for a
+	// quarter second, out over its last half. The desk holds it under a staff note, a question or the after card. ----
+	if (bGeneral && !S.General.bAllBackAsk && !S.bCard && S.WhisperDesk.Showing() && S.WhisperDesk.Now().bShown)
+	{
+		const StaffWhisper::Up& Whisper = S.WhisperDesk.Now();
+		const float Fade = static_cast<float>(FMath::Clamp(FMath::Min(Whisper.Age / 0.25, (StaffWhisper::Desk::Stays - Whisper.Age) / 0.5), 0.0, 1.0));
+		// (its words at the staff note's own body size, Serif Regular 15 on 22: one staff speaking in one hand)
+		const FSlateFontInfo TagFace = Typed(9.0f, true, 120), SaidFace = Serif(TEXT("Regular"), 15.0f), QuietFace = Typed(9.0f, true, 60);
+		const FString Head = Wide(S.WhisperDesk.TheWords().Label.empty() ? std::string("CHIEF OF STAFF") : S.WhisperDesk.TheWords().Label);
+		const FString Quiet = TEXT("QUIET");
+		const double HeadW = WideOf(Head, TagFace), QuietW = WideOf(Quiet, QuietFace);
+		const double Room = FMath::Clamp(Size.X - 300.0 - HeadW - QuietW, 240.0, 820.0);
+		const TArray<FString> Said = Wrap(Wide(Whisper.Text), SaidFace, Room);
+		double SaidW = 0.0;
+		for (const FString& Line : Said)
+		{
+			SaidW = FMath::Max(SaidW, WideOf(Line, SaidFace));
+		}
+		const double LineH = 22.0, X = 18.0, PlateH = 10.0 + LineH * Said.Num();
+		const double Y = Size.Y - CardsH - 10.0 - PlateH;
+		const FLinearColor Seen(1.0f, 1.0f, 1.0f, Fade);
+		Fill(X, Y, 12.0 + HeadW + 12.0 + SaidW + 16.0 + QuietW + 12.0, PlateH, Plate * FLinearColor(1.0f, 1.0f, 1.0f, Fade), 6);
+		Fill(X, Y, 3.0, PlateH, Brass * Seen, 7);
+		Write(Head, X + 12.0, Y + 10.0, TagFace, Brass * Seen, 7);
+		for (int32 K = 0; K < Said.Num(); ++K)
+		{
+			Write(Said[K], X + 12.0 + HeadW + 12.0, Y + 5.0 + LineH * K, SaidFace, Cream * Seen, 7);
+		}
+		const double QX = X + 12.0 + HeadW + 12.0 + SaidW + 16.0;
+		Write(Quiet, QX, Y + 10.0, QuietFace, Muted * Seen, 7);
+		Buttons.Add({ FSlateRect(static_cast<float>(QX - 6.0), static_cast<float>(Y), static_cast<float>(QX + QuietW + 6.0), static_cast<float>(Y + PlateH)), FString(TEXT("notes:quiet")) });
+	}
+
 	// ---- ALL FALL BACK's question (release 1.5; Brian, 23 November 14:47Z): asked once, in the middle of the screen;
 	// ALL FALL BACK gives the order, KEEP FIGHTING (or Esc) takes the question away. ----
 	if (bGeneral && S.General.bAllBackAsk && !S.General.bAllBack && !S.bCard)
@@ -627,8 +674,14 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		}
 	}
 
-	// ---- The after card: the result's stamp, the battle's name, its lines, CONTINUE. ----
-	if (S.bCard)
+	// ---- The after card: the result's stamp, the battle's name, its lines, CONTINUE (and, release 2, REPLAY MAP). The
+	// replay map, open, lies over it in its place. ----
+	const bool bReplayOpen = S.bCard && S.Replay.IsOpen() && Scene->ReplayShown();
+	if (bReplayOpen)
+	{
+		PaintReplay(Geometry, OutDrawElements, LayerId);
+	}
+	if (S.bCard && !bReplayOpen)
 	{
 		const FSlateFontInfo TitleFace = Serif(TEXT("Bold"), 21.0f), LineFace = Typed(10.0f);
 		// (the verdict as a stamp in the kit's brass, never a box where a close button goes; "Close" read as "shut this",
@@ -712,9 +765,27 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 			Fill(CapX + 1.0, BY + 5.0, CapW - 2.0, Ht - 10.0, FLinearColor(Brass.R, Brass.G, Brass.B, 1.0f), 28);
 			Write(Key, CapX + 5.0, BY + 5.0, CapFace, DeskInk, 29);
 			Buttons.Add({ FSlateRect(static_cast<float>(BX), static_cast<float>(BY), static_cast<float>(BX + Wd), static_cast<float>(BY + Ht)), FString(TEXT("continue")) });
+			// (the replay map, release 2, -TheaterReplayMap: REPLAY MAP and its key M to CONTINUE's left, unlit, where the
+			// row is on and the map was laid from the recording)
+			if (Scene->ReplayShown())
+			{
+				const FString MapLabel = TEXT("REPLAY MAP"), MapKey = TEXT("M");
+				const double MapLabelW = WideOf(MapLabel, Face), MapCapW = WideOf(MapKey, CapFace) + 10.0;
+				const double MapW = MapLabelW + 22.0 + MapCapW + 8.0;
+				const double MX = BX - 10.0 - MapW;
+				Fill(MX, BY, MapW, Ht, Brass, 25);
+				Fill(MX + 1.0, BY + 1.0, MapW - 2.0, Ht - 2.0, Leather, 26);
+				Write(MapLabel, MX + 11.0, BY + 5.0, Face, Cream, 27);
+				const double MapCapX = MX + 11.0 + MapLabelW + 8.0;
+				Fill(MapCapX, BY + 4.0, MapCapW, Ht - 8.0, Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.7f), 27);
+				Fill(MapCapX + 1.0, BY + 5.0, MapCapW - 2.0, Ht - 10.0, Leather, 28);
+				Write(MapKey, MapCapX + 5.0, BY + 5.0, CapFace, Cream, 29);
+				Buttons.Add({ FSlateRect(static_cast<float>(MX), static_cast<float>(BY), static_cast<float>(MX + MapW), static_cast<float>(BY + Ht)), FString(TEXT("replay:open")) });
+			}
 		}
 	}
-	return LayerId + 30;
+	// (the replay map's buttons reach layer 35)
+	return LayerId + 36;
 }
 
 // ---- The general's screen (a live battle of his own) ---------------------------------------------------------
@@ -2019,6 +2090,567 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	return CardsH;
 }
 
+// ---- Field notes (release 2) ---------------------------------------------------------------------------------
+
+void SLandBattleScreen::PaintFieldNote(const FGeometry& Geometry, FSlateWindowElementList& OutDrawElements, int32 LayerId, double BarH) const
+{
+	const ALandBattle* Scene = Battle.Get();
+	const FLandBattleState* State = Scene ? Scene->GetState() : nullptr;
+	if (!State)
+	{
+		return;
+	}
+	const FLandBattleState& S = *State;
+	const FieldNotes::Up& NoteUp = S.FieldDesk.Now();
+	const FieldNotes::Note* N = S.FieldDesk.Current();
+	if (!S.FieldDesk.Showing() || !NoteUp.bShown || !N)
+	{
+		return;
+	}
+	const bool bClosing = NoteUp.Index < 0;
+	static const FSlateColorBrush Solid(FLinearColor::White);
+	const FVector2D Size = Geometry.GetLocalSize();
+	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+	const float TextScale = FMath::Max(Geometry.GetAccumulatedLayoutTransform().GetScale(), 0.01f);
+	auto WideOf = [&Measure, TextScale](const FString& Words, const FSlateFontInfo& Face) { return static_cast<double>(Measure->Measure(Words, Face, TextScale).X) / TextScale; };
+	auto Fill = [&](double X, double Y, double Wd, double Ht, const FLinearColor& Ink, int32 Layer)
+	{
+		if (DrawnBox(X, Y, Wd, Ht))
+		{
+			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(FVector2D(Wd, Ht), FSlateLayoutTransform(FVector2D(X, Y))), &Solid, ESlateDrawEffect::None, Ink);
+		}
+	};
+	auto Write = [&](const FString& Words, double X, double Y, const FSlateFontInfo& Face, const FLinearColor& Ink, int32 Layer)
+	{
+		if (DrawnWords(Words, X, Y))
+		{
+			FSlateDrawElement::MakeText(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(FVector2D(1400.0, 60.0), FSlateLayoutTransform(FVector2D(X, Y))), Words, Face, ESlateDrawEffect::None, Ink);
+		}
+	};
+	auto Wrap = [&WideOf](const FString& Text, const FSlateFontInfo& Face, double Room) -> TArray<FString>
+	{
+		TArray<FString> Pieces, Out;
+		Text.ParseIntoArray(Pieces, TEXT(" "), true);
+		FString Now;
+		for (const FString& Piece : Pieces)
+		{
+			const FString Tried = Now.IsEmpty() ? Piece : Now + TEXT(" ") + Piece;
+			if (!Now.IsEmpty() && WideOf(Tried, Face) > Room)
+			{
+				Out.Add(Now);
+				Now = Piece;
+			}
+			else
+			{
+				Now = Tried;
+			}
+		}
+		if (!Now.IsEmpty() || Out.Num() == 0)
+		{
+			Out.Add(Now);
+		}
+		return Out;
+	};
+	auto HandHas = [](const std::vector<int>& Hand, int Block)
+	{
+		for (const int Each : Hand)
+		{
+			if (Each == Block)
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	auto Rect = [](double X, double Y, double Wd, double Ht) { return FSlateRect(static_cast<float>(X), static_cast<float>(Y), static_cast<float>(X + Wd), static_cast<float>(Y + Ht)); };
+
+	// The words, measured: 340 wide, 18 above, 16 at the sides, 12 below (the art director's section 1).
+	const double NW = FMath::Min(340.0, FMath::Max(240.0, Size.X - 48.0)), Pad = 16.0, Inner = NW - Pad * 2.0;
+	const FSlateFontInfo HeadFace = Typed(11.0f, true, 140), CountFace = Typed(11.0f), HeadingFace = Serif(TEXT("Bold"), 18.0f),
+		TextFace = Serif(TEXT("Regular"), 15.0f), DeedFace = Typed(13.0f), QuietFace = Typed(9.0f, true, 60);
+	const FString Label = Wide(S.FieldDesk.TheWords().Label.empty() ? std::string("STAFF NOTE") : S.FieldDesk.TheWords().Label);
+	const FString Count = bClosing ? FString() : FString::Printf(TEXT("%d OF %d"), NoteUp.Number, NoteUp.Of);
+	const FString Quiet = bClosing || NoteUp.bStamped ? FString(TEXT("CLOSE")) : FString(TEXT("LATER"));
+	const TArray<FString> Heading = Wrap(Wide(N->Heading), HeadingFace, Inner);
+	const TArray<FString> Text = Wrap(Wide(N->Text), TextFace, Inner);
+	const bool bDeed = !bClosing && !N->Deed.empty();
+	const double HeadH = 18.0, DeedH = bDeed ? 1.0 + 10.0 + 22.0 : 0.0, FootH = bClosing ? 0.0 : 20.0; // (the closing note: no foot)
+	const double NH = 18.0 + HeadH + 10.0 + 24.0 * Heading.Num() + 6.0 + 22.0 * Text.Num() + 10.0 + DeedH + FootH + 12.0;
+
+	// What it points at (the brass corners), as drawn this frame: a button, one of his units' tags, the tug of war.
+	bool bAim = false;
+	FSlateRect AimAt;
+	if (!NoteUp.bStamped && !bClosing)
+	{
+		if (N->Aim == "begin" || N->Aim == "pause")
+		{
+			const FString Want = N->Aim == "begin" ? FString(TEXT("general:begin")) : FString(TEXT("speed:0"));
+			for (const FButton& B : Buttons)
+			{
+				if (B.Action == Want)
+				{
+					AimAt = B.Rect;
+					bAim = true;
+				}
+			}
+		}
+		else if (N->Aim == "tag")
+		{
+			const LandCommand::General& Clip = S.General.Clipboard;
+			const std::vector<int> Hand = Clip.Chosen();
+			for (const FTagBox& B : TagBoxes)
+			{
+				const LandCommand::Tag* T = Clip.TagOf(B.Block);
+				if (!T || !T->bMine || !T->bOrderable)
+				{
+					continue;
+				}
+				const bool bInHand = HandHas(Hand, B.Block);
+				if (!bAim || bInHand)
+				{
+					AimAt = B.Rect;
+					bAim = true;
+				}
+				if (bInHand)
+				{
+					break;
+				}
+			}
+		}
+		else if (N->Aim == "bar")
+		{
+			const double Mid = Size.X * 0.5;
+			AimAt = Rect(Mid - 190.0 - 40.0, 6.0, 460.0, 50.0);
+			bAim = true;
+		}
+	}
+
+	// Home: the left edge under the dispatches; the right edge where it would lie on a unit in hand or on what it points
+	// at; it chooses when it comes and does not move while he reads (kept by the desk's note: the side is worked out
+	// from the first frame's tags and held).
+	// (the UI director 28 November 00:08Z: its top a gap below the dispatches strip's last line, y 146 the least; the strip
+	// on his screen holds GeneralStripLines at most, so the home under a full strip is the one place, and it never moves)
+	const double LeftX = 24.0, RightX = Size.X - 24.0 - NW, NY = FMath::Max(146.0, BarH + 4.0 + GeneralStripLines * GeneralStripLineH + 16.0);
+	auto Covers = [&](double X)
+	{
+		const FSlateRect Sheet = Rect(X, NY - 10.0, NW, NH + 10.0);
+		if (bAim && FSlateRect::DoRectanglesIntersect(Sheet, AimAt))
+		{
+			return true;
+		}
+		const std::vector<int> Hand = S.General.Clipboard.Chosen();
+		for (const FTagBox& B : TagBoxes)
+		{
+			if (HandHas(Hand, B.Block) && FSlateRect::DoRectanglesIntersect(Sheet, B.Rect))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+	if (NoteShown != NoteUp.Index || NoteSince > S.Real)
+	{
+		NoteShown = NoteUp.Index;
+		NoteSince = S.Real;
+		bNoteRight = Covers(LeftX) && !Covers(RightX);
+	}
+	const double NX = bNoteRight ? RightX : LeftX;
+
+	// The paper, its shadow and its clip.
+	Fill(NX + 2.0, NY + 4.0, NW, NH, FLinearColor(0.0f, 0.0f, 0.0f, 0.35f), 9);
+	Fill(NX - 1.0, NY - 1.0, NW + 2.0, NH + 2.0, Track, 10);
+	Fill(NX, NY, NW, NH, Cream, 10);
+	Fill(NX + 26.0, NY - 8.0, 44.0, 15.0, Brass, 11);
+	Fill(NX + 27.0, NY - 7.0, 42.0, 5.0, BrightBrass, 12);
+	// (the paper's body takes the click: nothing under it is ordered through it; a stamped note or the closing note goes)
+	Buttons.Add({ Rect(NX, NY - 8.0, NW, NH + 8.0), FString(TEXT("notes:paper")) });
+
+	// The head row: the label, the count, LATER (or CLOSE) at the right over a brass rule.
+	double Y = NY + 18.0;
+	Write(Label, NX + Pad, Y, HeadFace, DeskInk, 12);
+	if (!Count.IsEmpty())
+	{
+		Write(Count, NX + Pad + WideOf(Label, HeadFace) + 10.0, Y, CountFace, InkSoft, 12);
+	}
+	{
+		const double QW = WideOf(Quiet, HeadFace), QX = NX + NW - Pad - QW;
+		Write(Quiet, QX, Y, HeadFace, InkSoft, 12);
+		Fill(QX, Y + 16.0, QW, 1.0, Brass, 12);
+		Buttons.Add({ Rect(QX - 6.0, Y - 4.0, QW + 12.0, 26.0), bClosing || NoteUp.bStamped ? FString(TEXT("notes:close")) : FString(TEXT("notes:later")) });
+	}
+	Y += HeadH + 10.0;
+	for (const FString& Line : Heading)
+	{
+		Write(Line, NX + Pad, Y, HeadingFace, DeskInk, 12);
+		Y += 24.0;
+	}
+	Y += 6.0;
+	for (const FString& Line : Text)
+	{
+		Write(Line, NX + Pad, Y, TextFace, DeskInk, 12);
+		Y += 22.0;
+	}
+	Y += 10.0;
+	// The deed line: a dashed rule, its box (ticked once done) and its words; DONE stamped at its right.
+	if (bDeed)
+	{
+		for (double DX = 0.0; DX < Inner; DX += 8.0)
+		{
+			Fill(NX + Pad + DX, Y, FMath::Min(4.0, Inner - DX), 1.0, InkSoft * FLinearColor(1.0f, 1.0f, 1.0f, 0.6f), 12);
+		}
+		Y += 11.0;
+		const double BoxX = NX + Pad, BoxY = Y + 1.0;
+		Fill(BoxX, BoxY, 18.0, 18.0, InkSoft, 12);
+		Fill(BoxX + 1.5, BoxY + 1.5, 15.0, 15.0, Cream, 13);
+		if (NoteUp.bStamped)
+		{
+			Fill(BoxX + 4.0, BoxY + 4.0, 10.0, 10.0, LeafInk, 13);
+		}
+		Write(Wide(N->Deed), BoxX + 28.0, Y + 1.0, DeedFace, DeskInk, 12);
+		Y += 22.0;
+		if (NoteUp.bStamped)
+		{
+			const FSlateFontInfo StampFace = Serif(TEXT("Bold"), 22.0f);
+			const FString Done = TEXT("DONE");
+			const double SW = WideOf(Done, StampFace) + 20.0, SH = 36.0;
+			// (lands with a little thump: a touch larger for its first fifth of a second)
+			const double Grow = FMath::Clamp(1.0 - NoteUp.StampAge / 0.22, 0.0, 1.0) * 6.0;
+			const double SX = NX + NW - Pad - SW - Grow * 0.5, SY = Y - 30.0 - Grow * 0.5;
+			Fill(SX, SY, SW + Grow, SH + Grow, LeafInk, 14);
+			Fill(SX + 3.0, SY + 3.0, SW + Grow - 6.0, SH + Grow - 6.0, Cream, 15);
+			Write(Done, SX + 10.0 + Grow * 0.5, SY + 3.0 + Grow * 0.5, StampFace, LeafInk, 16);
+		}
+	}
+	// The foot: NOTES OFF, quiet, at the right (no more notes in any battle; the Guide or FIRST COMMAND brings them back);
+	// not under the DONE stamp, whose note goes in two seconds anyway, and not on the closing note, where nothing follows
+	// (the UI director 28 November 00:08Z: CLOSE alone).
+	if (!NoteUp.bStamped && !bClosing)
+	{
+		const FString Off = TEXT("NOTES OFF");
+		const double OW = WideOf(Off, QuietFace), OX = NX + NW - Pad - OW, OY = NY + NH - 12.0 - 14.0;
+		Write(Off, OX, OY, QuietFace, InkSoft * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 12);
+		Buttons.Add({ Rect(OX - 6.0, OY - 4.0, OW + 12.0, 20.0), FString(TEXT("notes:off")) });
+	}
+
+	// The brass corners round what it points at: 6 clear of it, breathing out 4 and back in two seconds.
+	if (bAim)
+	{
+		const double Breath = 2.0 + 2.0 * FMath::Sin(S.Real * UE_PI), Clear = 6.0 + Breath;
+		const double L = AimAt.Left - Clear, T = AimAt.Top - Clear, R = AimAt.Right + Clear, B = AimAt.Bottom + Clear;
+		const double Arm = (R - L) < 60.0 && (B - T) < 60.0 ? 12.0 : 16.0, Th = 3.0;
+		const FLinearColor Glow = BrightBrass * FLinearColor(1.0f, 1.0f, 1.0f, 0.3f), Under = FLinearColor(0.02f, 0.015f, 0.01f, 0.6f);
+		const double Xs[2] = { L, R - Th }, Ys[2] = { T, B - Th };
+		for (int32 CX = 0; CX < 2; ++CX)
+		{
+			for (int32 CY = 0; CY < 2; ++CY)
+			{
+				const double AX = CX == 0 ? L : R - Arm, AY = CY == 0 ? T : B - Arm;
+				Fill(AX - 1.5, Ys[CY] - 1.5, Arm + 3.0, Th + 3.0, Under, 9);
+				Fill(Xs[CX] - 1.5, AY - 1.5, Th + 3.0, Arm + 3.0, Under, 9);
+				Fill(AX - 2.5, Ys[CY] - 2.5, Arm + 5.0, Th + 5.0, Glow, 10);
+				Fill(Xs[CX] - 2.5, AY - 2.5, Th + 5.0, Arm + 5.0, Glow, 10);
+				Fill(AX, Ys[CY], Arm, Th, BrightBrass, 11);
+				Fill(Xs[CX], AY, Th, Arm, BrightBrass, 11);
+			}
+		}
+	}
+}
+
+void SLandBattleScreen::PaintReplay(const FGeometry& Geometry, FSlateWindowElementList& OutDrawElements, int32 LayerId) const
+{
+	const ALandBattle* Scene = Battle.Get();
+	const FLandBattleState* State = Scene ? Scene->GetState() : nullptr;
+	if (!State || State->ReplayLaid <= 0)
+	{
+		return;
+	}
+	const FLandBattleState& S = *State;
+	const LandReplay::Map& M = S.ReplayMap;
+	static const FSlateColorBrush Solid(FLinearColor::White);
+	const FVector2D Size = Geometry.GetLocalSize();
+	const TSharedRef<FSlateFontMeasure> Measure = FSlateApplication::Get().GetRenderer()->GetFontMeasureService();
+	const float TextScale = FMath::Max(Geometry.GetAccumulatedLayoutTransform().GetScale(), 0.01f);
+	auto WideOf = [&Measure, TextScale](const FString& Words, const FSlateFontInfo& Face) { return static_cast<double>(Measure->Measure(Words, Face, TextScale).X) / TextScale; };
+	auto Fill = [&](double X, double Y, double Wd, double Ht, const FLinearColor& Ink, int32 Layer)
+	{
+		if (DrawnBox(X, Y, Wd, Ht))
+		{
+			FSlateDrawElement::MakeBox(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(FVector2D(Wd, Ht), FSlateLayoutTransform(FVector2D(X, Y))), &Solid, ESlateDrawEffect::None, Ink);
+		}
+	};
+	auto Write = [&](const FString& Words, double X, double Y, const FSlateFontInfo& Face, const FLinearColor& Ink, int32 Layer)
+	{
+		if (DrawnWords(Words, X, Y))
+		{
+			FSlateDrawElement::MakeText(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(FVector2D(1400.0, 60.0), FSlateLayoutTransform(FVector2D(X, Y))), Words, Face, ESlateDrawEffect::None, Ink);
+		}
+	};
+	auto Lines = [&](const TArray<FVector2D>& Points, const FLinearColor& Ink, float Thick, int32 Layer)
+	{
+		const TArray<FVector2D> Trimmed = DrawnLine(Points);
+		if (Trimmed.Num() >= 2)
+		{
+			FSlateDrawElement::MakeLines(OutDrawElements, LayerId + Layer, Geometry.ToPaintGeometry(), Trimmed, ESlateDrawEffect::None, Ink, true, Thick);
+		}
+	};
+	// A button with its key's cap after it, as the after card's CONTINUE: its width first, for laying them from the right.
+	// Lit brass (AGAIN once the 20 seconds are played), plain leather (CLOSE), or muted: no fill of its own, its words and
+	// edge soft on the paper (AGAIN while they play, a button still).
+	enum class Press { Muted, Plain, Lit };
+	const FSlateFontInfo KeyFace = Typed(10.0f, true, 30), KeyCapFace = Typed(10.0f, true, 0);
+	auto KeyWidth = [&](const FString& Label, const FString& Key) { return WideOf(Label, KeyFace) + 22.0 + WideOf(Key, KeyCapFace) + 10.0 + 8.0; };
+	auto KeyButton = [&](const FString& Label, const FString& Key, const FString& Action, double X, double Y, Press Look)
+	{
+		const double LabelW = WideOf(Label, KeyFace), CapW = WideOf(Key, KeyCapFace) + 10.0;
+		const double Wd = LabelW + 22.0 + CapW + 8.0, Ht = 26.0;
+		const FLinearColor Face = Look == Press::Lit ? FLinearColor(Brass.R, Brass.G, Brass.B, 1.0f) : Look == Press::Plain ? Leather : Paper;
+		const FLinearColor Ink = Look == Press::Lit ? DeskInk : Look == Press::Plain ? Cream : InkSoft;
+		Fill(X, Y, Wd, Ht, Look == Press::Muted ? InkSoft * FLinearColor(1.0f, 1.0f, 1.0f, 0.4f) : Brass, 31);
+		Fill(X + 1.0, Y + 1.0, Wd - 2.0, Ht - 2.0, Face, 32);
+		Write(Label, X + 11.0, Y + 5.0, KeyFace, Ink, 33);
+		const double CapX = X + 11.0 + LabelW + 8.0;
+		Fill(CapX, Y + 4.0, CapW, Ht - 8.0, Ink * FLinearColor(1.0f, 1.0f, 1.0f, 0.7f), 33);
+		Fill(CapX + 1.0, Y + 5.0, CapW - 2.0, Ht - 10.0, Face, 34);
+		Write(Key, CapX + 5.0, Y + 5.0, KeyCapFace, Ink, 35);
+		Buttons.Add({ FSlateRect(static_cast<float>(X), static_cast<float>(Y), static_cast<float>(X + Wd), static_cast<float>(Y + Ht)), Action });
+	};
+
+	// The panel: the map as large as the screen allows, its head (REPLAY MAP and the battle's name) above, its clock,
+	// key and buttons below; paper, with a brass edge, over the dimmed battle.
+	const double Pad = 26.0, HeadH = 62.0, FootH = 84.0;
+	const double MostW = FMath::Max(320.0, FMath::Min(Size.X - 40.0, 1400.0)), MostH = FMath::Max(240.0, Size.Y - 40.0);
+	LandReplay::Fit Fit;
+	Fit.Into(M.W, M.H, 0.0, 0.0, MostW - 2.0 * Pad, FMath::Max(120.0, MostH - HeadH - FootH));
+	const double MapW = M.W * Fit.Scale, MapH = M.H * Fit.Scale;
+	const double PW = FMath::Min(MostW, FMath::Max(MapW + 2.0 * Pad, 620.0)), PH = HeadH + MapH + FootH;
+	const double PX = (Size.X - PW) * 0.5, PY = FMath::Max(10.0, (Size.Y - PH) * 0.5);
+	Fit.Into(M.W, M.H, PX + (PW - MapW) * 0.5, PY + HeadH, MapW, MapH);
+	Fill(0.0, 0.0, Size.X, Size.Y, FLinearColor(0.0f, 0.0f, 0.0f, 0.55f), 20);
+	Fill(PX - 1.0, PY - 1.0, PW + 2.0, PH + 2.0, Brass, 21);
+	Fill(PX, PY, PW, PH, Paper, 22);
+	Write(TEXT("REPLAY MAP"), PX + Pad, PY + 16.0, SmallCaps(), InkSoft, 23);
+	Write(Wide(M.Title), PX + Pad, PY + 30.0, Serif(TEXT("Bold"), 17.0f), DeskInk, 23);
+
+	// The field: lighter paper, its woods, town and wet ground, the town's name, a hairline round it, north, a scale.
+	auto On = [&](double X, double Y)
+	{
+		const std::pair<double, double> P = Fit.On(X, Y);
+		return FVector2D(P.first, P.second);
+	};
+	const FLinearColor FieldPaper = FMath::Lerp(Paper, Cream, 0.55f);
+	const FLinearColor Woods = Leaf * FLinearColor(1.0f, 1.0f, 1.0f, 0.85f), Town = InkSoft * FLinearColor(1.0f, 1.0f, 1.0f, 0.45f);
+	// (wet ground pale, with fine level hatching, so that it never reads as the enemy's slate)
+	const FLinearColor Wet = FLinearColor(FColor::FromHex(TEXT("C9DADD"))), WetLine = FLinearColor(FColor::FromHex(TEXT("7FA1AA")));
+	Fill(Fit.X0, Fit.Y0, MapW, MapH, FieldPaper, 23);
+	for (const LandReplay::Patch& P : M.Patches)
+	{
+		const FVector2D TopLeft = On(P.X0, P.Y1), BottomRight = On(P.X1, P.Y0);
+		Fill(TopLeft.X, TopLeft.Y, BottomRight.X - TopLeft.X, BottomRight.Y - TopLeft.Y, P.Kind == LandReplay::Look::Woods ? Woods : P.Kind == LandReplay::Look::Town ? Town : Wet, 24);
+		if (P.Kind == LandReplay::Look::Wet)
+		{
+			// (one hatch line every 4 pixels down the map, so the lines of patches side by side meet)
+			for (double Y = Fit.Y0 + FMath::CeilToDouble((TopLeft.Y - Fit.Y0) / 4.0) * 4.0; Y < BottomRight.Y; Y += 4.0)
+			{
+				Lines({ FVector2D(TopLeft.X, Y), FVector2D(BottomRight.X, Y) }, WetLine, 1.0f, 25);
+			}
+		}
+	}
+	// (the scene's lanes, walls and hedgerows, thin, under the blocks: a lane a soft broad band, a wall stone grey, a
+	// hedgerow dark green)
+	for (const LandReplay::Line& L : M.Lines)
+	{
+		TArray<FVector2D> Drawn;
+		Drawn.Reserve(static_cast<int32>(L.Points.size()));
+		for (const std::pair<double, double>& Each : L.Points)
+		{
+			Drawn.Add(On(Each.first, Each.second));
+		}
+		if (L.Kind == LandReplay::Edge::Lane)
+		{
+			Lines(Drawn, Muted, 2.5f, 25);
+		}
+		else if (L.Kind == LandReplay::Edge::Wall)
+		{
+			Lines(Drawn, InkSoft * FLinearColor(1.0f, 1.0f, 1.0f, 0.7f), 1.25f, 26);
+		}
+		else
+		{
+			Lines(Drawn, LeafInk * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 1.0f, 26);
+		}
+	}
+	Lines({ FVector2D(Fit.X0, Fit.Y0), FVector2D(Fit.X0 + MapW, Fit.Y0), FVector2D(Fit.X0 + MapW, Fit.Y0 + MapH), FVector2D(Fit.X0, Fit.Y0 + MapH), FVector2D(Fit.X0, Fit.Y0) }, DeskInk, 1.0f, 26);
+	{
+		// (north: an arrow up in the top right corner, N under it)
+		const double NX = Fit.X0 + MapW - 22.0, NY = Fit.Y0 + 10.0;
+		Lines({ FVector2D(NX, NY + 22.0), FVector2D(NX, NY) }, DeskInk, 1.5f, 26);
+		Lines({ FVector2D(NX - 5.0, NY + 7.0), FVector2D(NX, NY), FVector2D(NX + 5.0, NY + 7.0) }, DeskInk, 1.5f, 26);
+		Write(TEXT("N"), NX - WideOf(TEXT("N"), SmallCaps()) * 0.5, NY + 24.0, SmallCaps(), DeskInk, 26);
+		// (the scale, on a pale plate over the blocks: a kilometre, or 500 metres where a kilometre would take more than a
+		// third of the map's width)
+		const double Metres = 1000.0 * Fit.Scale <= MapW / 3.0 ? 1000.0 : 500.0;
+		const double SX = Fit.X0 + 12.0, SY = Fit.Y0 + MapH - 14.0, Long = Metres * Fit.Scale;
+		const FString Says = Metres >= 1000.0 ? FString(TEXT("1 KM")) : FString(TEXT("500 M"));
+		Fill(SX - 6.0, SY - 14.0, Long + 6.0 + WideOf(Says, SmallCaps()) + 12.0, 20.0, FieldPaper * FLinearColor(1.0f, 1.0f, 1.0f, 0.9f), 31);
+		Lines({ FVector2D(SX, SY - 4.0), FVector2D(SX, SY), FVector2D(SX + Long, SY), FVector2D(SX + Long, SY - 4.0) }, DeskInk, 1.5f, 32);
+		Write(Says, SX + Long + 6.0, SY - 11.0, SmallCaps(), DeskInk, 32);
+	}
+	if (!M.TownName.empty() && M.TownR > 0.0)
+	{
+		// (the town's name on a pale plate of the field's paper, over the blocks, so it reads over the town's shading and
+		// whatever stands in it)
+		const FString Name = Wide(M.TownName).ToUpper();
+		const FVector2D At = On(M.TownX, M.TownY);
+		const double NameW = WideOf(Name, SmallCaps());
+		Fill(At.X - NameW * 0.5 - 4.0, At.Y - 7.0, NameW + 8.0, 15.0, FieldPaper * FLinearColor(1.0f, 1.0f, 1.0f, 0.85f), 31);
+		Write(Name, At.X - NameW * 0.5, At.Y - 6.0, SmallCaps(), DeskInk * FLinearColor(1.0f, 1.0f, 1.0f, 0.75f), 32);
+	}
+
+	// The blocks at the battle time the 20 seconds have reached: the way each went behind it (one that moved far enough),
+	// itself as a bar of its side's ink its frontage long and its depth thick, keylined (one not yet found: its outline
+	// only), an arrowhead ahead of it the way it last went. One that fled (broke and ran off the field: the rules' gone)
+	// faded, with a cross; one that fell back out of the fight (withdrawn, at its out line) faded, without one.
+	const double T = S.Replay.BattleAt(M);
+	auto InkOf = [&](const LandReplay::Piece& P)
+	{
+		const bool bBrass = M.Me >= 0 ? P.Side == M.Me : P.Side == 0;
+		return bBrass ? Brass : Slate;
+	};
+	for (const LandReplay::Piece& P : M.Pieces)
+	{
+		const LandReplay::Pose At = LandReplay::PoseAt(P, T);
+		if (!At.bThere)
+		{
+			continue;
+		}
+		const bool bOut = At.bGone || At.bOff;
+		const FLinearColor Ink = InkOf(P) * FLinearColor(1.0f, 1.0f, 1.0f, bOut ? 0.45f : 1.0f);
+		const std::vector<std::pair<double, double>> Way = LandReplay::WayTo(P, T);
+		const bool bMoved = LandReplay::Length(Way) >= LandReplay::LeastMove;
+		if (bMoved)
+		{
+			TArray<FVector2D> Drawn;
+			for (const std::pair<double, double>& Each : Way)
+			{
+				Drawn.Add(On(Each.first, Each.second));
+			}
+			Lines(Drawn, Ink * FLinearColor(1.0f, 1.0f, 1.0f, 0.7f), 2.0f, 27);
+		}
+		const std::vector<std::pair<double, double>> C = LandReplay::Corners(P, At);
+		const FVector2D Middle = On(At.X, At.Y);
+		FVector2D Left = (On(C[0].first, C[0].second) + On(C[3].first, C[3].second)) * 0.5, Right = (On(C[1].first, C[1].second) + On(C[2].first, C[2].second)) * 0.5;
+		// (never smaller than 8 by 4 on the screen, so a small field's blocks still read)
+		const double Across = FVector2D::Distance(Left, Right);
+		if (Across < 8.0)
+		{
+			const FVector2D Half = Across > 1.0e-6 ? (Right - Left) * (4.0 / Across) : FVector2D(4.0, 0.0);
+			Left = Middle - Half;
+			Right = Middle + Half;
+		}
+		const double Deep = FMath::Max(4.0, P.D * Fit.Scale);
+		if (At.bSeen)
+		{
+			// (a thin dark keyline round the bar, so that two sides' bars and the woods under them stay apart)
+			const FVector2D Out = (Right - Left).GetSafeNormal();
+			Lines({ Left - Out, Right + Out }, DeskInk * FLinearColor(1.0f, 1.0f, 1.0f, bOut ? 0.4f : 0.85f), static_cast<float>(Deep + 2.0), 28);
+			Lines({ Left, Right }, Ink, static_cast<float>(Deep), 29);
+		}
+		else
+		{
+			// (not yet found by his side: the outline of where it stood, its true ground unknown to him then)
+			const FVector2D Along = (Right - Left).GetSafeNormal(), Ahead(Along.Y, -Along.X);
+			const FVector2D A = Left + Ahead * (Deep * 0.5), B = Right + Ahead * (Deep * 0.5), D = Right - Ahead * (Deep * 0.5), E = Left - Ahead * (Deep * 0.5);
+			Lines({ A, B, D, E, A }, Ink, 1.5f, 29);
+		}
+		if (At.bGone)
+		{
+			// (over every bar, so a block that fell under another's still shows its cross)
+			Lines({ Middle + FVector2D(-5.0, -5.0), Middle + FVector2D(5.0, 5.0) }, DeskInk, 2.0f, 30);
+			Lines({ Middle + FVector2D(-5.0, 5.0), Middle + FVector2D(5.0, -5.0) }, DeskInk, 2.0f, 30);
+		}
+		else if (bMoved && !At.bOff)
+		{
+			// (the arrowhead: the way's last stretch longer than 2 on the screen gives its heading)
+			FVector2D Heading = FVector2D::ZeroVector;
+			for (size_t K = Way.size() - 1; K > 0; --K)
+			{
+				const FVector2D Step = On(Way[K].first, Way[K].second) - On(Way[K - 1].first, Way[K - 1].second);
+				if (Step.Size() > 2.0)
+				{
+					Heading = Step.GetSafeNormal();
+					break;
+				}
+			}
+			if (!Heading.IsNearlyZero())
+			{
+				const FVector2D Side(-Heading.Y, Heading.X);
+				const FVector2D Tip = Middle + Heading * (Deep * 0.5 + 9.0);
+				Lines({ Tip - Heading * 8.0 + Side * 5.0, Tip, Tip - Heading * 8.0 - Side * 5.0 }, Ink, 2.0f, 30);
+			}
+		}
+	}
+
+	// The foot: the battle's clock and how far through it the map is, the key to its marks, AGAIN and CLOSE.
+	const double FY = Fit.Y0 + MapH + 14.0, Left = Fit.X0, Wd = MapW;
+	const double Share = M.T1 > M.T0 ? FMath::Clamp((T - M.T0) / (M.T1 - M.T0), 0.0, 1.0) : 1.0;
+	Fill(Left, FY, Wd, 4.0, Track * FLinearColor(1.0f, 1.0f, 1.0f, 0.45f), 30);
+	Fill(Left, FY, Wd * Share, 4.0, Brass, 31);
+	const FSlateFontInfo FootFace = Typed(10.0f, true, 20);
+	Write(FString(TEXT("BATTLE TIME ")) + Wide(LandReplay::Clock(T - M.T0)) + TEXT(" OF ") + Wide(LandReplay::Clock(M.T1 - M.T0)), Left, FY + 12.0, FootFace, DeskInk, 31);
+	{
+		double KX = Left;
+		const double KY = FY + 38.0;
+		auto Swatch = [&](const FLinearColor& Ink, bool bHollow, const FString& Words)
+		{
+			if (Ink.A < 0.01f)
+			{
+				// (a cross: FLED)
+				Lines({ FVector2D(KX + 4.0, KY + 2.0), FVector2D(KX + 14.0, KY + 12.0) }, DeskInk, 2.0f, 31);
+				Lines({ FVector2D(KX + 4.0, KY + 12.0), FVector2D(KX + 14.0, KY + 2.0) }, DeskInk, 2.0f, 31);
+			}
+			else if (bHollow)
+			{
+				Lines({ FVector2D(KX, KY + 3.0), FVector2D(KX + 18.0, KY + 3.0), FVector2D(KX + 18.0, KY + 11.0), FVector2D(KX, KY + 11.0), FVector2D(KX, KY + 3.0) }, Ink, 1.5f, 31);
+			}
+			else
+			{
+				Fill(KX - 1.0, KY + 2.0, 20.0, 10.0, DeskInk * FLinearColor(1.0f, 1.0f, 1.0f, 0.85f), 31);
+				Fill(KX, KY + 3.0, 18.0, 8.0, Ink, 32);
+			}
+			Write(Words, KX + 24.0, KY, SmallCaps(), DeskInk, 31);
+			KX += 24.0 + WideOf(Words, SmallCaps()) + 18.0;
+		};
+		if (M.Me >= 0)
+		{
+			Swatch(Brass, false, TEXT("YOURS"));
+			Swatch(Slate, false, TEXT("THE ENEMY"));
+			// (only where some block stands on this map before it was found: a battle fought in the open has none)
+			if (M.bUnfound)
+			{
+				Swatch(Slate, true, TEXT("NOT YET FOUND"));
+			}
+		}
+		else
+		{
+			Swatch(Brass, false, Wide(M.Adj[0]).ToUpper());
+			Swatch(Slate, false, Wide(M.Adj[1]).ToUpper());
+		}
+		// (each only where this map has one: the rules' gone is a block that broke and ran off the field, its men with it,
+		// never one destroyed; withdrawn, one that fell back out of the fight)
+		if (M.bFled)
+		{
+			Swatch(FLinearColor::Transparent, false, TEXT("FLED"));
+		}
+		if (M.bFellBack)
+		{
+			Swatch(InkSoft * FLinearColor(1.0f, 1.0f, 1.0f, 0.45f), false, TEXT("FELL BACK"));
+		}
+	}
+	const FString Again = TEXT("AGAIN"), Space = TEXT("SPACE"), Close = TEXT("CLOSE"), Esc = TEXT("ESC");
+	const double CloseX = Left + Wd - KeyWidth(Close, Esc), AgainX = CloseX - 10.0 - KeyWidth(Again, Space);
+	KeyButton(Again, Space, TEXT("replay:again"), AgainX, FY + 14.0, S.Replay.IsDone() ? Press::Lit : Press::Muted);
+	KeyButton(Close, Esc, TEXT("replay:close"), CloseX, FY + 14.0, Press::Plain);
+}
+
 bool SLandBattleScreen::PressDrawn(const FString& Action)
 {
 	for (const FButton& Shown : Buttons)
@@ -2061,6 +2693,13 @@ void SLandBattleScreen::Do(const FString& Action)
 	else if (Action.StartsWith(TEXT("general:")))
 	{
 		Scene->GeneralDo(Action.Mid(8));
+	}
+	else if (Action.StartsWith(TEXT("notes:")))
+	{
+		// (field notes: LATER, NOTES OFF, or a click on a stamped note or the closing note, which sends it; the whisper's
+		// QUIET)
+		const FString Word = Action.Mid(6);
+		Scene->FieldNotesDo(Word == TEXT("paper") ? FString(TEXT("close")) : Word);
 	}
 	else if (Action == TEXT("cards:next") || Action == TEXT("cards:back"))
 	{
@@ -2365,6 +3004,10 @@ FReply SLandBattleScreen::OnMouseMove(const FGeometry& Geometry, const FPointerE
 		{
 			HoverBlock = -1;
 		}
+		if (FLandBattleState* Pointed = Battle->EditState())
+		{
+			Pointed->FieldHover = HoverBlock; // (field notes: a unit pointed at, a tag or a card)
+		}
 		Battle->GeneralMove(GeneralHeld < 0 && (bAsking || Over) ? FVector2D(-1.0, -1.0) : ToPixels(Geometry, Local), bAsking ? -1 : TagHere);
 		return FReply::Handled();
 	}
@@ -2389,6 +3032,25 @@ FReply SLandBattleScreen::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 	if (S->NightNow.bNight)
 	{
 		Scene->Press(TEXT("night"));
+		return FReply::Handled();
+	}
+	// (the replay map open over the after card, release 2: SPACE plays it again, ESC (or M, or Enter) closes it, back to
+	// the card; nothing else reaches the battle under it)
+	if (S->bCard && S->Replay.IsOpen() && Scene->ReplayShown())
+	{
+		if (Key == EKeys::SpaceBar)
+		{
+			Scene->Press(TEXT("replay:again"));
+		}
+		else if (Key == EKeys::Escape || Key == EKeys::M || Key == EKeys::Enter)
+		{
+			Scene->Press(TEXT("replay:close"));
+		}
+		return FReply::Handled();
+	}
+	if (Key == EKeys::M && S->bCard && Scene->ReplayShown())
+	{
+		Scene->Press(TEXT("replay:open"));
 		return FReply::Handled();
 	}
 	if (Key == EKeys::Enter && S->bCard)

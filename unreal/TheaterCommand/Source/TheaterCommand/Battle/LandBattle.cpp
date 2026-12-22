@@ -7789,6 +7789,7 @@ void ALandBattle::Tick(float DeltaSeconds)
 		const double ScreenBegan = LandParts::Seconds();
 		LAND_SCOPE(ShowGeneral);
 		ShowGeneral();
+		TickFieldNotes();
 		GeneralScreenMs += (LandParts::Seconds() - ScreenBegan) * 1000.0;
 		LandFell::Phase("tick: the walk", ScriptStep);
 		TickScript();
@@ -7915,10 +7916,12 @@ void ALandBattle::Tick(float DeltaSeconds)
 			S.bCard = true;
 		}
 	}
+	// (the replay map, release 2: laid once the after card is up, and its 20 seconds)
+	TickReplay(Real);
 	if (S.NoteAge >= 0.0)
 	{
 		S.NoteAge += Real;
-		if (S.NoteAge > 2.5)
+		if (S.NoteAge > (!S.NoteLong.empty() && S.Note == S.NoteLong ? 5.0 : 2.5))
 		{
 			S.NoteAge = -1.0;
 			S.Note.clear();
@@ -8646,6 +8649,10 @@ void ALandBattle::Press(const FString& Button)
 		{
 			Finish();
 		}
+	}
+	else if (Button.StartsWith(TEXT("replay:")))
+	{
+		ReplayDo(Button.Mid(7));
 	}
 	else if (Button == TEXT("cut"))
 	{

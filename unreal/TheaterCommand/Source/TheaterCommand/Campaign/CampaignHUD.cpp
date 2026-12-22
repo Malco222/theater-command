@@ -12,6 +12,7 @@
 #include "Campaign/TownStanding.h" // (release 2, tc.Map.TownStanding: the towns' standing tags)
 #include "Battle/LandBattle.h"
 #include "Battle/LandLive.h"
+#include "Battle/FieldNotesStore.h" // (release 2, field notes: the attack card's tip)
 #include "EngineUtils.h"
 #include "Campaign/BargainLayer.h" // R2 bargains hook
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -8745,6 +8746,32 @@ namespace
 										SNew(STextBlock).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Cream).AutoWrapText(true)
 										.Visibility_Lambda([Face]() { const FFaceOff* F = Face(); return F && !F->bResolved && !F->Alone.IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 										.Text_Lambda([Face]() { const FFaceOff* F = Face(); return F ? F->Alone : FText::GetEmpty(); })
+									]
+									// (release 2, field notes: the one tip that leads a new general off the card onto the field, on the
+									// first card that offers FIGHT IT YOURSELF, for as long as that card is open; -TheaterFieldNotes)
+									+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.0f, 14.0f, 12.0f, 0.0f)
+									[
+										SNew(SBox).MaxDesiredWidth(560.0f)
+										.Visibility_Lambda([this, Face]()
+										{
+											const FFaceOff* F = Face();
+											return F && !F->bResolved && Controller.IsValid() && Controller->CanFightLive() && !FieldNotesStore::FightTip().IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+										})
+										[
+											SNew(SHorizontalBox)
+											+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Top).Padding(0.0f, 2.0f, 10.0f, 0.0f)
+											[
+												SNew(SBorder).BorderImage(&BarBrush).BorderBackgroundColor(FLinearColor(FColor::FromHex(TEXT("2F5068")))).Padding(FMargin(6.0f, 1.0f))
+												[
+													SNew(STextBlock).Text(FText::FromString(TEXT("TIP"))).Font(Font(TEXT("Bold"), 10, 140)).ColorAndOpacity(Cream)
+												]
+											]
+											+ SHorizontalBox::Slot().FillWidth(1.0f)
+											[
+												SNew(STextBlock).Font(Font(TEXT("Regular"), 12)).ColorAndOpacity(Cream).AutoWrapText(true)
+												.Text_Lambda([]() { return FText::FromString(FieldNotesStore::FightTip()); })
+											]
+										]
 									]
 									// What to do about it. (The foot stands at the right: CALL IT OFF, then the order.)
 									+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0.0f, 20.0f, 12.0f, 0.0f)
@@ -24804,24 +24831,64 @@ namespace
 					Folding(TEXT("Practice.Aside"), SNew(STextBlock).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Brass).AutoWrapText(true).LineHeightPercentage(1.15f)
 					.Text(FText::FromString(TEXT("A battle on its own, in the 3D field: nothing in a campaign changes."))))
 				];
-			return SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(14.0f, 10.0f, 14.0f, 12.0f)).IsFocusable(false)
-				.OnClicked_Lambda([this]()
+			// (one at a time: a second click while the first is opening does nothing; bNotesOver, the staff notes from the
+			// first note again before it opens)
+			auto Open = [this](bool bNotesOver)
+			{
+				UWorld* World = Controller.IsValid() ? Controller->GetWorld() : nullptr;
+				if (!World || TActorIterator<ALandBattle>(World))
 				{
-					UWorld* World = Controller.IsValid() ? Controller->GetWorld() : nullptr;
-					// (one at a time: a second click while the first is opening does nothing)
-					if (!World || TActorIterator<ALandBattle>(World))
-					{
-						return FReply::Handled();
-					}
-					if (ALandBattle* Land = World->SpawnActor<ALandBattle>(FVector::ZeroVector, FRotator::ZeroRotator))
-					{
-						Land->LiveWhenReady(TEXT("normandy-1944"), TEXT("att"), 0, true);
-					}
 					return FReply::Handled();
-				})
+				}
+				if (bNotesOver)
+				{
+					FieldNotesStore::StartOver();
+				}
+				if (ALandBattle* Land = World->SpawnActor<ALandBattle>(FVector::ZeroVector, FRotator::ZeroRotator))
+				{
+					Land->LiveWhenReady(TEXT("normandy-1944"), TEXT("att"), 0, true);
+				}
+				return FReply::Handled();
+			};
+			// The card, pressed anywhere, opens the battle.
+			const TSharedRef<SWidget> Card = SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(14.0f, 10.0f, 14.0f, 12.0f)).IsFocusable(false)
+				.OnClicked_Lambda([Open]() { return Open(false); })
 				[
 					Body
 				];
+			// (release 2, -TheaterPracticeNotes beside -TheaterFieldNotes; Brian's yes, 28 November 00:09Z: the practice
+			// battle is where the staff notes are learnt without a campaign at stake. Under the card, never inside its button
+			// (the pre-check's note: one press, one battle): a line that says whether they come with it as it stands, and
+			// STAFF NOTES FROM THE FIRST, which begins them again from the first note and opens the battle. The UI
+			// director's and the design director's words, 28 November.)
+			if (!FieldNotesStore::PracticeOn())
+			{
+				return Card;
+			}
+			return SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						Card
+					]
+					+ SVerticalBox::Slot().AutoHeight().Padding(14.0f, 8.0f, 14.0f, 0.0f)
+					[
+						SNew(STextBlock).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Brass).AutoWrapText(true).LineHeightPercentage(1.15f)
+						.Text_Lambda([]()
+						{
+							const FieldNotes::Words* Notes = FieldNotesStore::Words();
+							const bool bComing = FieldNotesStore::Shown() && Notes && !FieldNotesStore::Book().AllDone(*Notes);
+							return FText::FromString(bComing ? TEXT("Your staff notes come with it, one short note at a time.")
+								: TEXT("Your staff notes can start again from the first, one short note at a time. They come back on the campaign map too."));
+						})
+					]
+					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(14.0f, 6.0f, 14.0f, 0.0f)
+					[
+						SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(10.0f, 4.0f)).IsFocusable(false)
+						.OnClicked_Lambda([Open]() { return Open(true); })
+						[
+							SNew(STextBlock).Text(FText::FromString(TEXT("STAFF NOTES FROM THE FIRST"))).Font(Font(TEXT("Bold"), 11, 140)).ColorAndOpacity(BrightBrass)
+						]
+					];
 		}
 
 		/**
