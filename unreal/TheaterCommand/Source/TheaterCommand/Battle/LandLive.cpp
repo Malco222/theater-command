@@ -612,9 +612,9 @@ namespace
 		// soldiers can run through hedge rows faster when they are knocked down vs not", "so there is an advantage of having
 		// vechicles clear a pay". The rules' LAND.crossing: before, a block on foot walked through a hedge as if none were
 		// there. On, a standing one costs it about five seconds, and the lanes its own side's or the enemy's vehicles have
-		// driven through it cost it next to none. One rule for both sides and every army; the knock-down itself is a look of
+		// driven through it cost it a second or two. One rule for both sides and every army; the knock-down itself is a look of
 		// its own (the ship list's knockdown). It is NOT looks only: it changes how long an attack over hedged country
-		// takes, and the attack wins 58.6 in 100 battles in hedged country in place of 61.9, where the odds card says 56.8
+		// takes, and the attack wins 59.5 in 100 battles in hedged country in place of 61.9, where the odds card says 56.8
 		// (336 battles, tools/crossing-gate.ts). On by the ship list; Brian's ask, 22 December 2026.)
 		{ TEXT("crossing"), TEXT("Tanks clear the way through hedges"), TEXT("Soldiers on foot lose time climbing through a standing hedge. Where a tank or a lorry has driven through and flattened it, they run through without slowing down, so send your tanks in front. The gaps stay for the whole battle, and the enemy can use them too. Off: soldiers walk through every hedge as if it were not there. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoCrossing"), false, TEXT("TheaterLandRuleCrossing") },
 		// (Sniper teams, release 2: Brian, 25 November 16:07Z, "should we add snipers? how would that impact the battle?",
