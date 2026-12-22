@@ -323,6 +323,10 @@ export function landUnitOut(u: LandUnit, t: number, known = true, mine = false, 
     ...(u.taken ? { taken: true } : {}),
     // Hidden in the woods from the other side (release 2, LAND.hide): his own show the forest mark, the enemy's are not drawn.
     ...(u.hid ? { hid: 1 } : {}),
+    // Found by its fire but not yet located, as the bridge writes it: the fire back at it is half aimed (LAND.hide.locate).
+    ...(u.unloc !== undefined && t < u.unloc ? { vague: 1 } : {}),
+    // And his own firing on cover to flush out what may hide there: its label says so (LAND.hide.search).
+    ...(mine && u.search ? { search: [r1(u.search[0]), r1(u.search[1])] } : {}),
     ...(u.orderAt !== undefined ? { orderIn: Math.max(0, r1(u.orderAt - t)) } : {}),
     // Hold until relieved (release 2, sim.relief), his own blocks only: waiting for a corps coming up from next door, dug in
     // where it stands while not free; late, help never came and its men break sooner.
