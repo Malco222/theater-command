@@ -16,8 +16,15 @@ function load(opts = {}) {
   (0, eval)(fs.readFileSync(path.join(ROOT, 'unreal/TheaterCommand/Content/Rules/campaign-rules.js'), 'utf8'));
   return globalThis.TC;
 }
-// The war switches release 2 ships (Release2Ship.cpp, the CampaignRule rows that are ON)
-load.SWITCHES = ["nicknames","marked","taskforcerule","rearguardrule","rearbridgesrule","shadowrule","voyagelogrule","seaminesrule","heavyseasrule","shadowrelayrule","fleetwhyrule","settledtownsrule","columns","logistics:lorryShift","logistics:wagons","logistics:dumps"];
+// The war switches the game itself turns on: the CampaignRule rows of its ship list that are ON (Release2Ship.cpp,
+// WarSwitchesJson). Read from the source each time, so a new switch is never missed; no list means no check.
+load.SWITCHES = (() => {
+  const src = fs.readFileSync(path.join(ROOT, 'unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp'), 'utf8');
+  const rows = [...src.matchAll(/^\s*\{ TEXT\("\w+"\), EKind::CampaignRule, TEXT\("[^"]*"\), TEXT\("[^"]*"\), TEXT\("([^"]*)"\), (true|false),/gm)];
+  const all = (src.match(/EKind::CampaignRule, TEXT/g) || []).length;
+  if (!rows.length || rows.length !== all) throw new Error(`Release2Ship.cpp: read ${rows.length} of ${all} war switch rows`);
+  return rows.filter(r => r[2] === 'true').map(r => r[1]);
+})();
 const DIR = process.env.STEPS_DIR || __dirname;
 const files = process.argv.slice(2).length ? process.argv.slice(2) : fs.readdirSync(DIR).filter(f => f.endsWith('.steps.txt'));
 const FAR = new Set(['far-pacific.steps.txt']);
@@ -197,4 +204,5 @@ for (const file of files) {
   console.log(`== ${file}: ${n} steps`);
   console.log(out.join('\n'));
 }
+console.log(`\n${load.SWITCHES.length} war switches on, as the game ships them`);
 console.log(bad ? `\n${bad} FAILURES` : '\nall steps check out');
