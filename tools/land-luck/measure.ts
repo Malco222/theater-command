@@ -5,6 +5,8 @@
 //
 //   tickets <tickets.json> [months] [take]    battles of your own over every kind of ground and mix, and attacks out of
 //                                             computer-played wars, each as its ticket stands with the switch on
+//   rare <tickets.json> [months] [wars] [take]    attacks out of the wars on the rarer grounds alone (swamp, mountains, city
+//                                             streets, the northern forests), 'take' of each kind and band of odds
 //   fight <tickets.json> <arm> <out.jsonl> <seeds> <part>/<parts>     battles fought to their end, one line each
 //   trace <tickets.json> <arm> <out.jsonl> <seeds> <part>/<parts>     the same with nobody ever quitting, for the fit
 //   check <trace.jsonl> [...]                 the bands from the traces, over every draw of the two breaking points
@@ -12,7 +14,8 @@
 //   pair <trace.jsonl> <out.jsonl>            whether each fight ended as its trace says it must, on the points it drew
 //   fit <trace.jsonl> [...]                   the numbers of realluck.json worked out afresh from the traces
 //
-// An arm is comma-separated words: luck | noluck (the switch), sight | nosight (line of sight). Every run is resumable.
+// An arm is comma-separated words: luck | noluck (the switch), sight | nosight (line of sight), pierce | nopierce (only
+// anti-tank weapons take a tank). Every run is resumable.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { latLonOf } from '../../src/battle/air/sky';
@@ -107,6 +110,30 @@ function warTickets(months: number, take: number): Item[] {
   return picked;
 }
 
+/** The rarer grounds, which the main set holds too few of to judge, from every month of the wars: swamp, mountains, city streets and the northern pine forests. */
+function rareTickets(months: number, seeds: number[], take: number): Item[] {
+  const by = new Map<string, Item[]>();
+  for (const seed of seeds) {
+    const g = war(seed);
+    let last = g.turn;
+    while (g.turn <= months) {
+      stepAI(g);
+      if (g.turn === last) continue;
+      last = g.turn;
+      for (const x of attacksNow(g, `rare${seed}:${g.turn}`)) {
+        const T = x.ticket.place.terrain, at = latLonFor(x.ticket.place.name);
+        const kind = T === 'forest' ? (at && at[0] > 55 && at[1] > 5 ? 'pine forest' : null) : ['marsh', 'mountain', 'urban'].includes(T) ? T : null;
+        if (!kind) continue;
+        if (kind === 'pine forest') x.tags.push('pine');
+        const k = `${kind}|${x.tags[1]}|${bandOf(x.odds)}`, q = by.get(k) ?? by.set(k, []).get(k)!;
+        // (no place twice in a kind while another could stand in for it)
+        if (q.length < take && (kind === 'marsh' || !q.some((y) => y.ticket.place.name === x.ticket.place.name))) q.push(x);
+      }
+    }
+  }
+  return [...by.keys()].sort().flatMap((k) => by.get(k)!);
+}
+
 /** Every attack a front would allow this month, each country asked in turn as if its general sat at the table. */
 function attacksNow(g: Game, key: string): Item[] {
   const out: Item[] = [], keep = { human: g.human, order: g.order, phase: g.phase };
@@ -146,12 +173,13 @@ function attacksNow(g: Game, key: string): Item[] {
 export const BANDS: [number, number][] = [[0.44, 0.8], [0.8, 1.2], [1.2, 1.7], [1.7, 2.5], [2.5, 4], [4, 99]];
 const bandOf = (o: number): number => BANDS.findIndex(([a, b]) => o >= a && o < b);
 
-interface Arm { luck: boolean; sight: boolean }
+interface Arm { luck: boolean; sight: boolean; pierce: boolean }
 function armOf(words: string): Arm {
-  const a: Arm = { luck: false, sight: false };
+  const a: Arm = { luck: false, sight: false, pierce: false };
   for (const w of words.split(',')) {
     if (w === 'luck' || w === 'noluck') a.luck = w === 'luck';
     else if (w === 'sight' || w === 'nosight') a.sight = w === 'sight';
+    else if (w === 'pierce' || w === 'nopierce') a.pierce = w === 'pierce';
     else throw new Error(`no such word: ${w}`);
   }
   return a;
@@ -188,7 +216,7 @@ function open(x: Item, s: number, arm: Arm) {
   if (arm.luck) t.reckoning.spread = realLuckFor(t);
   else { delete t.reckoning.spread; t.reckoning.dice = t.reckoning.luck!; delete t.reckoning.luck; }
   const at = latLonFor(t.place.name);
-  const live = liveTicket(t, { ...ROWS, ...x.live, sight: arm.sight, me: null, ...(at ? { sky: { ...ticketSky(t), latLon: at } } : {}) } as Parameters<typeof liveTicket>[1]);
+  const live = liveTicket(t, { ...ROWS, ...x.live, sight: arm.sight, pierce: arm.pierce, me: null, ...(at ? { sky: { ...ticketSky(t), latLon: at } } : {}) } as Parameters<typeof liveTicket>[1]);
   const sim = live.sim;
   let h = 0;
   if (arm.sight) {
@@ -200,7 +228,7 @@ function open(x: Item, s: number, arm: Arm) {
 }
 const r4 = (v: number): number => Math.round(v * 1e4) / 1e4;
 /** What every line says of its battle: the ticket, the arm, the card's chance under the record's luck, and the run of luck it is read off. */
-const told = (x: Item, s: number, arm: Arm, card: number, h: number, sim: { fortune: number }) => ({ id: x.id, set: x.set, tags: x.tags, odds: x.odds, dice: x.ticket.reckoning.dice, chance: r4(card), luck: arm.luck, sight: arm.sight, s, h, f: r4(sim.fortune) });
+const told = (x: Item, s: number, arm: Arm, card: number, h: number, sim: { fortune: number }) => ({ id: x.id, set: x.set, tags: x.tags, odds: x.odds, dice: x.ticket.reckoning.dice, chance: r4(card), luck: arm.luck, sight: arm.sight, ...(arm.pierce ? { pierce: true } : {}), s, h, f: r4(sim.fortune) });
 
 /**
  * A battle fought on with nobody ever quitting, and each side's state written down every second: from it any pair of
@@ -210,8 +238,9 @@ const told = (x: Item, s: number, arm: Arm, card: number, h: number, sim: { fort
  */
 function trace(x: Item, s: number, arm: Arm): Record<string, unknown> {
   const { sim, h, card } = open(x, s, arm);
-  const b = sim as unknown as { judge(): void; brokenShare(s: string): number; freshShare(s: string): number; wornShare(s: string): number; lostShares(): Record<'att' | 'def', number>; units: { side: string; state: string; str: number; str0: number; power0: number; kind: string }[]; power: Record<'att' | 'def', number>; t: number; over: unknown; ticket: { limit: number } };
-  const rows: number[][] = [], limit = b.ticket.limit;
+  const b = sim as unknown as { judge(): void; brokenShare(s: string): number; freshShare(s: string): number; wornShare(s: string): number; lostShares(): Record<'att' | 'def', number>; units: { side: string; state: string; str: number; str0: number; power0: number; kind: string }[]; power: Record<'att' | 'def', number>; t: number; over: unknown; dayEnds: number };
+  // (the day the battle itself keeps to: a quarter longer with line of sight on, LAND.los.day)
+  const rows: number[][] = [], limit = b.dayEnds;
   let next = 0, done = false;
   // The loser's count at the end: every block still standing falls back, and leaves its stragglers.
   const beaten = (side: 'att' | 'def'): number => b.units.filter((u) => u.side === side).reduce((a, u) => a + u.power0 * (1 - (u.state === 'gone' ? u.str * (side === 'att' ? 0.9 : 0.85) : u.state === 'withdrawn' ? u.str : u.str * 0.95) / u.str0), 0) / b.power[side];
@@ -221,7 +250,7 @@ function trace(x: Item, s: number, arm: Arm): Record<string, unknown> {
     const L = b.lostShares();
     rows.push([Math.round(b.t), r4(b.wornShare('att')), r4(b.wornShare('def')), r4(b.brokenShare('att')), r4(b.brokenShare('def')), r4(b.freshShare('att')), r4(b.freshShare('def')), r4(L.att), r4(L.def), r4(beaten('att')), r4(beaten('def'))]);
     const last = rows[rows.length - 1];
-    if (b.t >= limit * 1.6 || last[3] >= 0.8 || last[4] >= 0.8 || last[1] > 0.55 || last[2] > 0.55) done = true;
+    if (b.t >= limit * 1.3 || last[3] >= 0.8 || last[4] >= 0.8 || last[1] > 0.55 || last[2] > 0.55) done = true;
   };
   for (let i = 0; i < 400000 && !done && !b.over; i++) sim.step();
   // (the quiet minutes before the first loss are not kept)
@@ -330,7 +359,7 @@ function pair(traces: string, fights: string): void {
 /** Works out level, attack, even, odds and ground from traces: the field's share won by band and by ground on the card's, each sight arm on its own, the beaten armies' losses near what they were. */
 function fit(files: string[]): void {
   const traces = files.flatMap((f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Trace)).filter((t) => bandOf(t.odds) >= 0 && t.rows.length);
-  const grounds = ['plains', 'forest', 'hills', 'desert'], M = REALLUCK.middle, X = REALLUCK.exchange;
+  const grounds = ['plains', 'forest', 'hills', 'desert', 'marsh', 'mountain', 'urban'].filter((g) => traces.some((t) => t.tags[0] === g)), M = REALLUCK.middle, X = REALLUCK.exchange;
   const lay = (v: number[]): void => { M.level = Math.exp(v[0]); M.attack = v[1]; X.even = v[2]; X.odds = v[3]; grounds.forEach((g, i) => { X.ground[g] = v[4 + i]; }); };
   const arms = [false, true].filter((s) => traces.some((t) => t.sight === s));
   const score = (v: number[], say = false): number => {
@@ -366,8 +395,8 @@ function fit(files: string[]): void {
   console.log(`middle: level ${r3(M.level)}, attack ${r3(M.attack)}\nexchange: even ${r3(X.even)}, odds ${r3(X.odds)}, ground ${JSON.stringify(Object.fromEntries(grounds.map((g) => [g, r3(X.ground[g])])))}`);
 }
 const [cmd, ...rest] = process.argv.slice(2);
-if (cmd === 'tickets') {
-  const items = [...ownTickets(), ...warTickets(Number(rest[1] ?? 44), Number(rest[2] ?? 90))];
+if (cmd === 'tickets' || cmd === 'rare') {
+  const items = cmd === 'rare' ? rareTickets(Number(rest[1] ?? 36), (rest[2] ?? '1,2').split(',').map(Number), Number(rest[3] ?? 3)) : [...ownTickets(), ...warTickets(Number(rest[1] ?? 44), Number(rest[2] ?? 90))];
   writeFileSync(rest[0], JSON.stringify(items));
   const n: Record<string, number> = {};
   for (const x of items) { const k = `${x.set} ${BANDS[bandOf(x.odds)]?.join('-')}`; n[k] = (n[k] ?? 0) + 1; for (const q of x.tags) n[`tag ${q}`] = (n[`tag ${q}`] ?? 0) + 1; }
