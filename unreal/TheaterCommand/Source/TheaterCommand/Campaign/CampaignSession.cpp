@@ -1362,6 +1362,30 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 			}
 		}
 	}
+	// (Release 2, weather.ts) The month's sky over every weather zone, for the map's own sky layer; none with the weather off.
+	const TArray<TSharedPtr<FJsonValue>>* Skies = nullptr;
+	if (Object->TryGetArrayField(TEXT("skies"), Skies))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Skies)
+		{
+			const TSharedPtr<FJsonObject> Entry = Value.IsValid() ? Value->AsObject() : nullptr;
+			if (!Entry.IsValid())
+			{
+				continue;
+			}
+			FViewSky& ZoneSky = Out.Skies.AddDefaulted_GetRef();
+			Entry->TryGetStringField(TEXT("name"), ZoneSky.Name);
+			Entry->TryGetNumberField(TEXT("sky"), ZoneSky.Sky);
+			const TArray<TSharedPtr<FJsonValue>>* Under = nullptr;
+			if (Entry->TryGetArrayField(TEXT("regions"), Under))
+			{
+				for (const TSharedPtr<FJsonValue>& RegionValue : *Under)
+				{
+					ZoneSky.Regions.Add(FMath::RoundToInt32(RegionValue->AsNumber()));
+				}
+			}
+		}
+	}
 	// (Release 2, columns.ts) The month's supply columns: their roads as map points, and where each was caught (four
 	// numbers a place: x, y, 1 aircraft or 2 partisans, lorries lost).
 	const TArray<TSharedPtr<FJsonValue>>* Columns = nullptr;
@@ -1481,6 +1505,9 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("splitSale"), Out.bSplitSale); // (release 2, bargains.ts: split the sale)
 	Object->TryGetBoolField(TEXT("borderWatch"), Out.bBorderWatch); // (release 2, watch.ts: the armed watch)
 	Object->TryGetBoolField(TEXT("surplusArms"), Out.bSurplusArms); // (release 2, surplus.ts: surplus arms)
+	Object->TryGetBoolField(TEXT("weatherOver"), Out.bWeatherOver); // (release 2, weather.ts: the weather over the war)
+	Object->TryGetBoolField(TEXT("wxStations"), Out.bWxStations); // (release 2, wxstations.ts: weather stations)
+	Object->TryGetBoolField(TEXT("squeezeLand"), Out.bSqueezeLand); // (release 2, squeeze.ts: squeezing the occupied land)
 	// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z) The unit cards' three ideas.
 	Object->TryGetBoolField(TEXT("vetCadres"), Out.bVetCadres);
 	Object->TryGetBoolField(TEXT("rushOrders"), Out.bRushOrders);

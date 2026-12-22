@@ -33,6 +33,8 @@ import { fieldOut, keepsStores, shortOfOil, supIncome } from './resources';
 import { SIEGE, besieged } from './siege';
 import { atomBill } from './atom';
 import { watchBill } from './watch';
+import { wxBill } from './wxstations';
+import { moneyShare } from './squeeze';
 import { SURPLUS, surplusDue } from './surplus';
 import { formedWith, handDownCancelled, handDownPrice, handDownTaken, vetCancelled } from './unitcards';
 import { prizeIncome, prizeOut, prizeRules } from './prizes';
@@ -259,8 +261,11 @@ export function provinceYield(g: Game, r: Region, nat: string = r.ctrl, whole = 
   // (An ally that keeps such a colony for its fallen country is no conqueror: the Indies in Britain's keeping after
   // May 1940 are no more a purse of London's than India is, and pay her a tenth of a keeper's share.)
   const far = farColony(r) && (own || allied(g, nat, r.owner)) ? BUDGET.farColony : null;
-  const fac = (own ? works : works * (PRODUCTION.occupiedIncome + lift)) * (far?.fac ?? 1);
-  const k = !own ? BUDGET.occupied + lift : colonyPurse(r) ? BUDGET.overseas : 1;
+  // (Release 2, squeeze.ts, behind its switch: an occupier that takes more gets more, and less where the people are angry.)
+  const taken = !own && g.occ && nat === r.ctrl;
+  const facShare = own ? 1 : taken ? moneyShare(g, r, PRODUCTION.occupiedIncome + lift) : PRODUCTION.occupiedIncome + lift;
+  const fac = (own ? works : works * facShare) * (far?.fac ?? 1);
+  const k = !own ? (taken ? moneyShare(g, r, BUDGET.occupied + lift) : BUDGET.occupied + lift) : colonyPurse(r) ? BUDGET.overseas : 1;
   // (One cut, not two: ruling 234(e)3. Where the far colony's tenth is taken, ruling 214's factor is not, and the
   // ground pays as any country's far colony does; the factor falls on the rest of that country's ground.)
   const worth = bare || !budgeted(g) || far ? 1 : landFactor(r);
@@ -365,6 +370,9 @@ export function upkeep(g: Game, nat: string): LedgerLine[] {
   // The border watch on its frontier, for a country at peace that keeps one (release 2, watch.ts).
   const watch = watchBill(g, nat);
   if (watch > 0) out.push({ key: 'watch', label: 'The border watch', amount: watch });
+  // Its weather posts and weather ships (release 2, wxstations.ts).
+  const wx = wxBill(g, nat);
+  if (wx > 0) out.push({ key: 'wx', label: 'Weather stations', amount: wx });
   return out;
 }
 

@@ -1118,6 +1118,14 @@ struct FViewLane
 	float Flow = 1.0f; // the share of its cargoes getting through
 };
 
+/** (Release 2, weather.ts; Brian 22 December 2026) One weather zone's sky this month: 0 clear, 1 in cloud, 2 closed, and the provinces under it. */
+struct FViewSky
+{
+	FString Name;
+	int32 Sky = 0;
+	TArray<int32> Regions;
+};
+
 /** (Release 2, columns.ts) Where a supply column was caught on the road: on the map, by whom, and how many lorries burned. */
 struct FViewColumnHit
 {
@@ -1524,6 +1532,7 @@ struct FCampaignView
 	FViewStock Supplies;
 	TArray<FViewLane> Lanes;
 	TArray<FViewColumn> Columns; // (release 2, columns.ts) the month's supply columns the player can see
+	TArray<FViewSky> Skies; // (release 2, weather.ts) the month's sky over every weather zone; none with the weather off
 	bool bNickFlags = false; // (release 2, nicknames.ts) the names corps earn are shown on their flags
 	bool bAirNames = false; // (release 2, airnames.ts) new air groups are named with their own air force's numbers and words
 	bool bMarkedOn = false; // (release 2, marked.ts) the armies that took his towns are marked in red
@@ -1563,6 +1572,9 @@ struct FCampaignView
 	bool bBargains = false; // (release 2, bargains.ts; Brian 8 December 2026, as Sweden) the neutrals sell their goods to the countries at war
 	bool bSplitSale = false; // (release 2, bargains.ts; Brian 8 December 2026 23:03Z) a neutral can sell half its goods to each side
 	bool bBorderWatch = false; // (release 2, watch.ts; Brian 8 December 2026 23:03Z) a neutral can pay to keep an armed watch at its border
+	bool bWeatherOver = false; // (release 2, weather.ts; Brian 16 November and 22 December 2026) the weather over the war
+	bool bWxStations = false; // (release 2, wxstations.ts; Brian 22 December 2026 02:54Z) weather stations
+	bool bSqueezeLand = false; // (release 2, squeeze.ts; Brian 22 December 2026 02:54Z) squeezing the occupied land
 	bool bSurplusArms = false; // (release 2, surplus.ts; Brian 8 December 2026 23:03Z) a small country can buy a great power's older fighters or tanks
 	// (Release 2, unitcards.ts; Brian 9 December 2026 17:59Z, yes to all three) Veteran cadres, rush orders, refill from the card.
 	bool bVetCadres = false;

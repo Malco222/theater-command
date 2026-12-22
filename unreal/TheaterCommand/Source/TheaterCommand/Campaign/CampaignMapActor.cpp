@@ -18798,6 +18798,31 @@ void ACampaignMapActor::SetSelectedRegion(int32 RegionId)
 
 // ---------------------------------------------------------------------------- the weather's sky (ruling 127)
 
+void ACampaignMapActor::ShowSkies(const TArray<FViewSky>& Skies)
+{
+	// (Every new picture of the war comes by here, an order's as well as a month's: the borders between the skies are
+	// worked out again only when a sky has changed.)
+	FString Now;
+	for (const FViewSky& One : Skies)
+	{
+		Now.AppendInt(One.Sky);
+	}
+	if (Now == SkiesLaid)
+	{
+		return;
+	}
+	SkiesLaid = Now;
+	TArray<FSkyZone> Zones;
+	for (const FViewSky& One : Skies)
+	{
+		FSkyZone& Zone = Zones.AddDefaulted_GetRef();
+		Zone.Name = One.Name;
+		Zone.Sky = One.Sky;
+		Zone.Regions = One.Regions;
+	}
+	ShowSky(Zones);
+}
+
 void ACampaignMapActor::ShowSky(const TArray<FSkyZone>& Zones)
 {
 	SkyZones = Zones;
