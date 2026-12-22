@@ -323,6 +323,9 @@ export function landUnitOut(u: LandUnit, t: number, known = true, mine = false, 
     ...(u.taken ? { taken: true } : {}),
     // Hidden in the woods from the other side (release 2, LAND.hide): his own show the forest mark, the enemy's are not drawn.
     ...(u.hid ? { hid: 1 } : {}),
+    // Sound ranging (release 2, sim.ranging): the circle a battery firing from far back is known to stand in, till it is
+    // located: [middle x, middle y, radius], metres. An enemy's is drawn in place of the battery itself.
+    ...ringOut(u, sim),
     ...(u.orderAt !== undefined ? { orderIn: Math.max(0, r1(u.orderAt - t)) } : {}),
     // Hold until relieved (release 2, sim.relief), his own blocks only: waiting for a corps coming up from next door, dug in
     // where it stands while not free; late, help never came and its men break sooner.
@@ -334,6 +337,12 @@ export function landUnitOut(u: LandUnit, t: number, known = true, mine = false, 
     ...(mine && sim?.smoke ? smokeOut(sim, u) : {}),
     order: u.order ? { kind: u.order.kind, x: r1(u.order.x), y: r1(u.order.y), target: u.order.target ?? -1, path: u.path.map(([x, y]) => [r1(x), r1(y)]) } : null,
   };
+}
+
+/** A ranged battery's circle for the 3D game (sound ranging): nothing where it is not ranged, or already located. */
+function ringOut(u: LandUnit, sim?: LandBattle): Record<string, unknown> {
+  const c = u.ranged && sim ? sim.ring(u) : null;
+  return c ? { ring: [r1(c.x), r1(c.y), r1(c.r)] } : {};
 }
 
 /** A block's smoke for the 3D game (smoke on call): the screens it has left, where its army has the means. */
@@ -408,6 +417,12 @@ export interface LiveOpts {
    * with hiding on a block quiet in cover hides again. Off unless true.
    */
   sight?: boolean;
+  /**
+   * Sound ranging (release 2, a real rule; Brian, 28 November 2026; the rules' sim.ranging, rangedAt): a hidden battery
+   * firing from far back is located by its own fire, a circle closing on it round by round, and one that falls silent
+   * keeps what is left of it. Works only with hiding on. Off unless true.
+   */
+  soundranging?: boolean;
   /**
    * Men who leave the field are seen leaving (release 2, looks only; Brian, 25 November 17:11Z: "some soldiers freeze
    * and then disapear"; Drill.exits): routing men run on past the field's edge, and the men of a block that has left
@@ -743,6 +758,7 @@ export class LiveBattle {
     if (opts.escort === true) sim.escort = true;
     if (opts.pierce === true) sim.pierce = true;
     if (opts.sight === true) sim.sight = true;
+    if (opts.soundranging === true && opts.hide !== false) sim.ranging = true;
     if (opts.trucks === true) sim.trucks = true;
     if (opts.patrol !== false && opts.hide !== false) sim.patrol = true;
     const tanksSeen: Record<string, number> = { att: 0, def: 0 };
