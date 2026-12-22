@@ -330,6 +330,27 @@ export interface BargainBook {
   got: Record<string, number>;
 }
 
+/** An occupied province more is taken from, or that is still angry at it (squeeze.ts; release 2, with its switch on). */
+export interface OccupiedGround {
+  /** The occupier it was ordered by, and whom the anger is meant for. */
+  by: string;
+  /** The month the order was given; absent once it is lifted and only the anger is left. */
+  since?: number;
+  /** 0 to 100. */
+  anger: number;
+}
+
+/** A weather station (wxstations.ts; release 2, with its switch on). */
+export interface WxStation {
+  nat: string;
+  /** A post on a coast, or a weather ship at sea. */
+  kind: 'post' | 'ship';
+  /** The province a post stands in, or the sea a ship keeps. */
+  at: number;
+  /** The first month it reports. */
+  since: number;
+}
+
 /** A volunteer legion abroad (legions.ts; release 2, with its switch on), by its home. */
 export interface LegionAbroad {
   /** Its corps in the patron's army; -1 in the month it is on its way. */
@@ -1950,6 +1971,10 @@ export interface Game {
   columns?: Record<string, ColumnRun[]>;
   /** Release 2 (logistics.ts), forward dumps on: the dumps stocked or being stocked beyond the railheads. Absent otherwise. */
   dumps?: Dump[];
+  /** Release 2 (squeeze.ts), squeezing the occupied land on: the occupied provinces more is taken from, or still angry at it, by their place on the chart. Absent while there are none. */
+  occ?: Record<number, OccupiedGround>;
+  /** Release 2 (wxstations.ts), weather stations on: every country's posts and weather ships, in the order they were set up. Absent while there are none. */
+  wx?: WxStation[];
   /** (Release 2, dumpfires.ts, behind its switch) Forward dumps set burning by enemy aircraft this month or last. Absent otherwise. */
   dumpFires?: DumpFire[];
   /** Release 2 (logistics.ts), moving the lorries on: the front each player nation sends its lorries to first, by nation. Absent otherwise. */

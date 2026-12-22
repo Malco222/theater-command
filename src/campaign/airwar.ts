@@ -42,6 +42,7 @@ import { besiegerOf, siegeRules, siegeView, townHeld, townHitText, townWorksPhra
 import { townName } from './towns';
 import { shipRule } from './tech';
 import { forecastLine, grounded, skyOf, skyRaidLine, weatherOn, whyNotSky, zoneName, zoneOfGroup, zoneOfRegion } from './weather';
+import { pickedLine } from './wxstations';
 import { whyNotField, wrecked } from './airversion';
 import { wayWords } from './ferry';
 import { strafeSection, type StrafeSection } from './strafers';
@@ -1047,7 +1048,9 @@ export function planRaid(g: Game, kind: RaidKind, target: number, ids?: number[]
   if (weatherOn(g)) {
     const z = skyZone(g, kind as AirMission, target);
     const line = skyRaidLine(g, z, place);
-    if (line) plan.sky = line;
+    // (Release 2, wxstations.ts: under cloud, what the planner's own forecast saves of the bombs it would waste.)
+    const picked = pickedLine(g, nat, z, 'raid');
+    if (line) plan.sky = picked ? `${line} ${picked}` : line;
     if (skyOf(g, z) === 'closed') { plan.why = `Closed sky this month: nothing flies over ${zoneName(z)}.`; return plan; }
   }
   if (quarry && fleetKnown(g, quarry, nat) === 'none') { plan.why = 'No fleet has been found there. Search that sea first: a fleet has to be found before it can be struck.'; return plan; }

@@ -332,6 +332,7 @@ void ACampaignGameMode::LayOutWar()
 		Table->ShowFreeCapitals(Now.FreeCapitals);
 		Table->ShowShroud(Now.Unseen, Now.Glimpsed);
 		Table->ShowMud(Now.bMud ? Now.WeatherGround : TArray<int32>());
+		Table->ShowSkies(Now.Skies); // (release 2, weather.ts: none with the weather off)
 	});
 	LaySteps.Emplace([this]()
 	{

@@ -87,6 +87,8 @@ import { dropBehind, pressQueue } from './townqueue';
 import { HISTORY, dialView, setStop, whyNotStop, type DialView, type Stop } from './history';
 import { claimedNow, claimsView, historyMonth, type ClaimView } from './claims';
 import { watchMonth, watchOn } from './watch';
+import { aiStations, stationsMonth } from './wxstations';
+import { aiSqueeze, squeezeMonth } from './squeeze';
 import { finishMonthEnd, finishMonthOpen } from './finish';
 import { staffRuns, type DeskId } from './depth';
 import { makeTask, releaseTask, retask, taskForcesMonth, whyNotTask } from './taskforce';
@@ -141,6 +143,10 @@ function closePhase(g: Game, nat: string): void {
     logVoyages(g);
     // Minefields wear and are swept (release 2, mines.ts; nothing with that switch off).
     minesMonth(g);
+    // Weather ships meet the enemy's fleets and the month's gales, and posts fall with their ground (release 2, wxstations.ts).
+    stationsMonth(g);
+    // The people of squeezed land grow angrier, and the angry strike (release 2, squeeze.ts).
+    squeezeMonth(g);
     g.phase = 0; g.turn++; g.week = 1;
     // Airfields as targets: the repairs in hand do the month's work (fieldstate.ts; nothing with the switch off).
     fieldsMonth(g);
@@ -190,6 +196,10 @@ export function stepAI(g: Game): string {
     aiShadows(g, nat);
     // And lay their mines (release 2, mines.ts).
     aiMines(g, nat);
+    // And its weather service sets up a station, or raids one it has heard (release 2, wxstations.ts).
+    aiStations(g, nat);
+    // And its administrators take more from the land it occupies, or ease off (release 2, squeeze.ts).
+    aiSqueeze(g, nat);
   }
   closePhase(g, nat);
   // Supply is clean whenever the rules hand the month on (release 2, the supply window): a step that ends with a

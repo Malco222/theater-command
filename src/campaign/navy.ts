@@ -23,6 +23,7 @@ import { turnToDate, type TicketLine, type VictoryLevel } from '../core/ticket';
 import { AIR, CARRIERS, airPool, airRange, assessAir, carrierRules, fieldNear, groupOverSea, groupsOver, hasAirfield, km, nearRow, seaKm, skyDenies, skyOver, skyReach } from './air';
 import { dayShare, oddsOf, skyAtSea, skySupport, weatherOn, zoneOfSea } from './weather';
 import { galeConvoyLoss, galeLaneLoss, galeSeas } from './heavyseas';
+import { timesGale } from './wxstations';
 import { capOver, deckWorth, fleetFound, fleetKnown, syncWings, wingShare, wingStep } from './carriers';
 import { COMMAND } from './commanders';
 import { nameLosses, nameSide } from './hulls';
@@ -2271,7 +2272,8 @@ export function fleetReach(g: Game, f: Sailing, calm = false, raid = false): num
   // (1.5.2, the playtest's #28: a harbour on both sides of a strait shut to it is no way round it: baseSeas.)
   for (const z of baseSeas(g, f)) if (d[z] < 0) { d[z] = 1; q.push(z); }
   for (let i = 0; i < q.length; i++) {
-    if (d[q[i]] >= range || gales?.has(q[i])) continue;
+    // (wxstations.ts: a good forecast lets a fleet time its passage between the storms.)
+    if (d[q[i]] >= range || (gales?.has(q[i]) && !timesGale(g, f.nat, q[i]))) continue;
     for (const j of g.seas[q[i]].adj) if (d[j] < 0 && canPass(g, q[i], j, f.nat)) { d[j] = d[q[i]] + 1; q.push(j); }
   }
   return q;
