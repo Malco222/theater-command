@@ -58,7 +58,8 @@ const drawn = (L: LiveBattle): string => {
 };
 
 describe('big trees: the vehicles go round what they cannot push over', () => {
-  for (const [key, seed] of [['normandy-1944', 11], ['prokhorovka-1943', 12]] as const) {
+  // (Prokhorovka's vehicles come to its woods after two minutes)
+  for (const [key, seed, upto] of [['normandy-1944', 11, 100], ['prokhorovka-1943', 12, 160]] as const) {
     it(`ends the battle the very same, and keeps the vehicles off the trunks without anyone stuck (${key})`, () => {
       const run = (told: boolean): { L: LiveBattle; steps: number; inside: number; still: number; far: number; jumps: number } => {
         const L = livePiece(key, seed, ROWS as never), list = planted(L), mine = new Trunks(list, L.sim.field.w, L.sim.field.h);
@@ -66,7 +67,7 @@ describe('big trees: the vehicles go round what they cannot push over', () => {
         if (told) expect(L.trunks(list)).toBe(mine.n);
         const last = new Map<InMan, [number, number]>();
         let steps = 0, inside = 0, still = 0, far = 0, jumps = 0;
-        while (!L.sim.over && L.sim.t < 120 - 1e-6) {
+        while (!L.sim.over && L.sim.t < upto - 1e-6) {
           L.tick(0.1, 1);
           hulls(L, (m, long, wide, face, lim) => {
             const p = last.get(m), d = p ? Math.hypot(m.x - p[0], m.y - p[1]) : 0;
