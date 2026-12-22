@@ -2358,6 +2358,7 @@ void ACampaignPlayerController::EnterCampaign()
 		Adviser.Revision = Next;
 		Adviser.bOn = Nation != nullptr && View.Turn <= 2 && !bScripted && bAdviserWanted && !bNotesOn;
 	}
+	KeptNotices.Reset(); // (release 2, tc.UI.DispatchLog: no notice of the war before; this war's first is the line below)
 	Notify(Nation
 		? FString::Printf(TEXT("%s. You lead %s.%s"), *View.Date, *WithThe(Nation->Name), View.bEve ? TEXT(" Place your army, then end the month.") : TEXT(""))
 		: FString::Printf(TEXT("%s. End the month to watch the war."), *View.Date), 7.0);
@@ -2500,6 +2501,7 @@ void ACampaignPlayerController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &ACampaignPlayerController::SpaceKey);
 	InputComponent->BindKey(EKeys::M, IE_Pressed, this, &ACampaignPlayerController::ToggleMusic);
 	InputComponent->BindKey(EKeys::H, IE_Pressed, this, &ACampaignPlayerController::OpenGuide);
+	InputComponent->BindKey(EKeys::J, IE_Pressed, this, &ACampaignPlayerController::OpenDispatches); // (release 2, tc.UI.DispatchLog: nothing with the switch off)
 	InputComponent->BindKey(EKeys::N, IE_Pressed, this, &ACampaignPlayerController::ToggleEffects);
 	InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &ACampaignPlayerController::TabKey); // (rules 84.3.2: through the key guard)
 	InputComponent->BindKey(EKeys::L, IE_Pressed, this, &ACampaignPlayerController::OpenForces);
@@ -3669,6 +3671,23 @@ bool ACampaignPlayerController::IsHoldOrderStyle()
 {
 	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterHoldOrder"));
 	return bAsked || CVarHoldOrder.GetValueOnGameThread() != 0;
+}
+
+// ---- (release 2, tc.UI.DispatchLog)
+namespace
+{
+	// (Release 2, the campaign audit's feedback find: a notice stands a few seconds at the top of the map and is gone for
+	// good; Brian, 16 December 2026: "very choppy, clunky, and hard to navigate".) DISPATCHES, a page of what the notice
+	// line has said lately. -TheaterDispatchLog for a run; the ship list's row "dispatchlog" sets it.
+	TAutoConsoleVariable<int32> CVarDispatchLog(
+		TEXT("tc.UI.DispatchLog"), 0,
+		TEXT("1 offers DISPATCHES (J, or in the MENU): the last thirty notices said at the top of the map, newest first under the month each was said in; 0 a notice is gone once it has left the screen, as before (as -TheaterDispatchLog)."));
+}
+
+bool ACampaignPlayerController::IsDispatchLogStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterDispatchLog"));
+	return bAsked || CVarDispatchLog.GetValueOnGameThread() != 0;
 }
 // ---- (end release 2)
 
@@ -6617,6 +6636,64 @@ void ACampaignPlayerController::OpenGuide()
 	}
 }
 
+// (Release 2, tc.UI.DispatchLog.) DISPATCHES: what the notice line has said lately, on the same kind of page as "How to
+// play". Newest first, one heading for each month; the same key or Esc puts it away. It asks the rules nothing.
+void ACampaignPlayerController::OpenDispatches()
+{
+	if (!IsDispatchLogStyle())
+	{
+		return;
+	}
+	EndNewsreel(); // (a screen is never opened over a newsreel: the reel gives way to it)
+	if (bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible)
+	{
+		return;
+	}
+	if (Document.bValid && Document.Title == TEXT("Dispatches"))
+	{
+		CloseDocument();
+		return;
+	}
+	if (bLessonGuideOpen)
+	{
+		bLessonGuideOpen = false; // (the list of lessons gives way, as it does to "How to play")
+		++LessonGuideRevision;
+	}
+	CampaignSounds::Play(this, TEXT("click"), 0.6f);
+	CloseArsenal();
+	CloseLedger();
+	CloseDiplomacy();
+	CloseResearch();
+	CloseGenerals();
+	FDocumentPage Sheet;
+	Sheet.bValid = true;
+	Sheet.Title = TEXT("Dispatches");
+	Sheet.Subtitle = TEXT("What your staff has told you at the top of the map, newest first. The last thirty are kept. Esc, or J again, closes this page.");
+	for (int32 Index = KeptNotices.Num() - 1; Index >= 0; --Index)
+	{
+		const FKeptNotice& Kept = KeptNotices[Index];
+		const FString SaidIn = Kept.When.IsEmpty() ? FString(TEXT("Before the war")) : Kept.When;
+		if (Sheet.Sections.Num() == 0 || Sheet.Sections.Last().Heading != SaidIn)
+		{
+			Sheet.Sections.AddDefaulted_GetRef().Heading = SaidIn;
+		}
+		FString& Told = Sheet.Sections.Last().Body;
+		if (!Told.IsEmpty())
+		{
+			Told += TEXT("\n");
+		}
+		Told += Kept.Text;
+	}
+	if (Sheet.Sections.Num() == 0)
+	{
+		FDocumentSection& Blank = Sheet.Sections.AddDefaulted_GetRef();
+		Blank.Heading = TEXT("Nothing yet");
+		Blank.Body = TEXT("Nothing has been said in this war so far. What your staff tells you at the top of the map is kept here as it is said.");
+	}
+	Document = Sheet;
+	++DocumentRevision;
+}
+
 bool ACampaignPlayerController::OpenLessonGuide()
 {
 	FCampaignSession* Session = GetSession();
@@ -6807,6 +6884,11 @@ void ACampaignPlayerController::OpenHowToPlay()
 		TEXT("The date plate says when the weather is against you: in the mud of the eastern spring and autumn the ground there turns brown and every army on it is slowed, and in the eastern winter armies without winter kit fight and march badly. ")
 		TEXT("In the grand campaign, ground under a shadow is ground you have no eyes on: what stands there is not known until your troops, your allies, an agent or a reconnaissance flight come near."));
 	Door(TEXT("Its RECRUIT and WORKS tabs hold what can be ordered there."), TEXT("What can be ordered there, and in every other town, is under BUILD on the top bar."));
+	if (IsDispatchLogStyle())
+	{
+		// (release 2, tc.UI.DispatchLog: where a notice can be read again once it has left the screen)
+		Guide.Sections.Last().Body += TEXT(" What your staff tells you at the top of the map stands only a few seconds: DISPATCHES (J, or in the MENU) keeps the last thirty, newest first.");
+	}
 	Add(TEXT("YOUR ARMIES' CARDS"),
 		TEXT("Pick an army up and each corps is a card, with a small card for each of its divisions: its name, its strength and its stripes of experience. ")
 		TEXT("Two bars belong to the whole corps. MORALE rises with victories, on home soil, with friends near and with rest, and falls with defeats, hunger and want of pay; it is worth up to fifteen parts in a hundred in battle. ")
@@ -18691,6 +18773,19 @@ void ACampaignPlayerController::Notify(const FString& Text, double Seconds)
 	++NoticesSaid; // (the playtester's hook: a sentence said again is still an answer)
 	NoticeText = Text;
 	NoticeUntil = FPlatformTime::Seconds() + Seconds;
+	// (Release 2, tc.UI.DispatchLog.) Kept for the DISPATCHES page, switch or no switch, so that a page switched on in
+	// the middle of a war has what was said before: the last thirty, and a sentence said twice running once.
+	if (!Text.IsEmpty() && (KeptNotices.Num() == 0 || KeptNotices.Last().Text != Text))
+	{
+		const FCampaignSession* Teller = GetSession();
+		FKeptNotice& Kept = KeptNotices.AddDefaulted_GetRef();
+		Kept.Text = Text;
+		Kept.When = Teller ? Teller->GetView().Date : FString();
+		if (KeptNotices.Num() > 30)
+		{
+			KeptNotices.RemoveAt(0);
+		}
+	}
 }
 
 // (Brian's memorial card, 19 November 2026.) A battleship or a carrier that goes down in a fight the player's side

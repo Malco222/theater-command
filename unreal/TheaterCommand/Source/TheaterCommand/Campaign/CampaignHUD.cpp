@@ -15374,6 +15374,15 @@ namespace
 						[
 							SlimRow(5, TEXT("HONOURS"), TEXT(""), TEXT("The roll of honour: the formations that have made a name, and the men who have fallen."), [this]() { Controller->OpenRoll(); })
 						]
+						// ---- (release 2, tc.UI.DispatchLog: what the notice line has said lately, to read again)
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
+						[
+							SNew(SBox)
+							.Visibility_Lambda([]() { return ACampaignPlayerController::IsDispatchLogStyle() ? EVisibility::Visible : EVisibility::Collapsed; })
+							[
+								SlimRow(-1, TEXT("DISPATCHES"), TEXT("J"), TEXT("What your staff has told you lately at the top of the map, newest first: a notice stands there only a few seconds. (J)"), [this]() { Controller->OpenDispatches(); })
+							]
+						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
 						[
 							SlimRow(4, TEXT("GUIDE"), TEXT("H"), TEXT("The Guide: the ten lessons of FIRST COMMAND, done, waiting and to come; and how to play, the table, a month and what every button is for. (H)"), [this]() { Controller->OpenGuide(); }, [this]() { return SlimLessons(); })

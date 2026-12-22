@@ -1067,6 +1067,7 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else if (Page == TEXT("buildboard")) { Player.OpenBuildBoard(INDEX_NONE); } // (release 2, tc.UI.Boards: the top bar's BUILD, the capital's board)
 		else if (Page == TEXT("builddoor")) { Player.OpenBuildDoor(); } // (release 2, tc.UI.BuildDoor: the top bar's one BUILD door, whose button carries no words)
 		else if (Page == TEXT("guide")) { Player.OpenHowToPlay(); } // (release 2: the Guide's typed page, "How to play")
+		else if (Page == TEXT("dispatches")) { Player.OpenDispatches(); } // (release 2, tc.UI.DispatchLog: what the notice line has said lately)
 		else if (Page == TEXT("arms")) { if (!Player.ShowArmsLesson()) { bMissing = true; Note = TEXT("nothing to say on tanks and planes: the BUILD door is off, or the scenario buys neither"); } } // (release 2, tc.UI.BuildDoor)
 		else if (Page.StartsWith(TEXT("buildboard ")))
 		{
@@ -1134,6 +1135,7 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else if (Key == TEXT("r")) { Player.OpenReports(); }
 		else if (Key == TEXT("k")) { Player.KeyMoment(); bFilm = Player.GetNewsreel().bOn; } // (release 2, tc.UI.MomentBanner: the banner's film or card; the picture is taken while the film runs)
 		else if (Key == TEXT("g")) { Player.PressGo(); } // (release 2: SHOW ME, TAKE ME THERE, or the banner's place)
+		else if (Key == TEXT("j")) { Player.OpenDispatches(); } // (release 2, tc.UI.DispatchLog: the page of what the notice line has said lately; nothing with the switch off)
 		else if (Key == TEXT("1"))
 		{
 			// (release 2, tc.UI.BuildDoor: the key 1 as its binding gives it, OpenScreen1: the BUILD door with the switch on, else the arsenal)
