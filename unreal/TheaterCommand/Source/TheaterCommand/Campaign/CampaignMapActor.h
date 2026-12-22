@@ -152,6 +152,8 @@ public:
 	 * old stay as they were.
 	 */
 	void ShowSky(const TArray<FSkyZone>& Zones);
+	/** (Release 2, weather.ts) The same from the rules' own picture of the month: laid only when a sky has changed, and nothing at all while the weather is off. */
+	void ShowSkies(const TArray<FViewSky>& Skies);
 	/** The sky view: on with an air group in hand, the planner open or a raid card up, and off with them. It comes and goes over a third of a second. */
 	void SetSkyView(bool bOn) { bSkyViewWanted = bOn; }
 	const TArray<FSkyZone>& GetSkyZones() const { return SkyZones; }
@@ -1027,6 +1029,7 @@ private:
 
 	// (Ruling 127.) The weather's sky.
 	TArray<FSkyZone> SkyZones;
+	FString SkiesLaid; // (ShowSkies: the skies last laid from the rules, a figure a zone; empty for none)
 	bool bSkyKnown = false, bSkyEverKnown = false, bSkyViewWanted = false, bSkyViewHeld = false, bSkySnowHeld = false, bSkySnowShown = false;
 	float SkyViewNow = 0.0f;
 	int32 SkyNX = 0, SkyNY = 0;
