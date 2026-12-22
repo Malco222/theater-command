@@ -43,6 +43,8 @@ namespace
 		if (RowEnv("AIR_SHOW_SHIP_FLAK")) S.SetShipFlak(true);
 		// (pass 4 of 22 December 2026: AIR_SHOW_GUN_TRUE=1 "Gunners' fire true to their guns", Show::SetGunTrue)
 		if (RowEnv("AIR_SHOW_GUN_TRUE")) S.SetGunTrue(true);
+		// (AIR_SHOW_GUNS_TURN=1 "Guns and turrets follow their fire", Show::SetGunsTurn: read out only, so every track is the same)
+		if (RowEnv("AIR_SHOW_GUNS_TURN")) S.SetGunsTurn(true);
 	}
 
 	/**

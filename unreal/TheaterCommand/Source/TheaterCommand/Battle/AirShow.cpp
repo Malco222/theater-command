@@ -8475,6 +8475,12 @@ namespace AirShow
 		const Gun& Row = *M.Row;
 		const Vec Rel = Foe.P - C.P;
 		if (Len(Rel) >= (Row.Kind == "rifle" ? L.ReachRifle : L.ReachHeavy)) return false;
+		return InArc(C, M, Rel);
+	}
+
+	bool Show::InArc(const Craft& C, const MountAt& M, const Vec& Rel) const
+	{
+		const Gun& Row = *M.Row;
 		const Vec F0 = Ahead(C.Hdg, C.Gam), R0 = RightOf(C.Hdg), U0 = R0.Cross(F0);
 		const double Fx_ = Rel.Dot(F0), Fy = Rel.Dot(R0), Fz = Rel.Dot(U0);
 		double Yaw = std::atan2(Fy, Fx_) / Deg;
@@ -9806,7 +9812,55 @@ namespace AirShow
 			P.At.Z += Lifted(C);
 			P.Struck = C.Struck;
 			P.NamedArt = C.NamedArt;
+			if (bGunsTurn && bGunTrue && !C.bFighter) TellGunLines(C, P);
 			Out.push_back(P);
+		}
+	}
+
+	void Show::TellGunLines(const Craft& C, PlaneOut& P) const
+	{
+		// (the row "flyGunsTurn") The gunners who laid their guns this frame (LayGun): the line their rounds left by where they
+		// fired (Lay's Shown, sidestep and all), else the one they are following their fighter along. Near the eye, one with
+		// nobody in reach follows the nearest fighter coming at his box that is in his arc: his gun is on it as it comes in, and
+		// has not half her length to swing through while it fires.
+		const bool bWatch = (C.Doing == Role::Slot || C.Doing == Role::Straggle) && C.bShown && Len(C.P - Eye) < GunWatchEyeM;
+		const auto First = Lays.lower_bound(C.Key * 64 + 32), Past = Lays.lower_bound(C.Key * 64 + 64);
+		const bool bLaid = std::any_of(First, Past, [this](const std::pair<const int, Lay>& Each) { return Each.second.T == AirT; });
+		if (!bWatch && !bLaid) return;
+		const auto L = Loadouts.find(C.Nation + ":bmr");
+		if (L == Loadouts.end()) return;
+		std::vector<std::pair<double, const Craft*>> Coming; // (nearest first)
+		if (bWatch)
+		{
+			for (const auto& Pair : Crafts)
+			{
+				const Craft& F = Pair.second;
+				if (!F.bFighter || F.Side == C.Side || F.Doing != Role::Fight || F.TargetGroup != C.Group || !F.bShown) continue;
+				const double Off = Len(F.P - C.P);
+				if (Off < GunWatchM) Coming.emplace_back(Off, &F);
+			}
+			std::sort(Coming.begin(), Coming.end(), [](const auto& A, const auto& B) { return A.first < B.first || (A.first == B.first && A.second->Key < B.second->Key); });
+		}
+		for (const MountAt& M : MountsOf(C, L->second))
+		{
+			const int Key = C.Key * 64 + M.Index;
+			const auto Its = Lays.find(Key);
+			PlaneOut::GunLine Line;
+			Line.Key = Key;
+			Line.Of = std::max(1, static_cast<int>(M.Row->At.size()));
+			Line.At = M.Station;
+			if (Its != Lays.end() && Its->second.T == AirT)
+			{
+				Line.bFiring = Its->second.ShownAt == AirT;
+				Line.Way = ToOwn(C, Line.bFiring ? Its->second.Shown : Its->second.Way);
+			}
+			else
+			{
+				const auto On = std::find_if(Coming.begin(), Coming.end(), [&](const auto& Each) { return InArc(C, M, Each.second->P - C.P); });
+				if (On == Coming.end()) continue;
+				Line.Way = ToOwn(C, GunWant(C, Local(C, M.Station), *On->second, On->first, *M.Row, Key));
+			}
+			P.GunLines.push_back(Line);
 		}
 	}
 
