@@ -14,6 +14,7 @@
 #include "Campaign/CampaignSession.h"
 #include "Campaign/EnemyMoves.h" // (release 2, the enemy's month near you)
 #include "Campaign/FilmCritic.h" // film critic: the development facts (-FilmCritic)
+#include "Campaign/TownStanding.h" // (release 2, tc.Map.TownStanding: the towns' standing tags)
 #include "TheaterCommand.h"
 #include "HAL/FileManager.h"
 #include "Components/InputComponent.h"
@@ -24,6 +25,11 @@
 #include "Battle/LandField.h"
 #include "Battle/LandScape.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Framework/Application/IInputProcessor.h" // (release 2, tc.Map.Trackpad: the trackpad's gestures, first)
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Widgets/SViewport.h"
+#include "Widgets/SWindow.h"
 #include "Layout/WidgetPath.h"
 #include "HAL/IConsoleManager.h"
 #include "InputCoreTypes.h"
@@ -37,6 +43,103 @@
 #include "Policies/CondensedJsonPrintPolicy.h"
 #include "Misc/Parse.h"
 #include "Release2Ship.h"
+
+namespace
+{
+	// (Release 2; Brian, 16 December 2026, playing on his MacBook Air's trackpad: "not easy to move around the map".) The
+	// map under the hand. -TheaterTrackpad for a run; the ship list's row "trackpad" sets it.
+	TAutoConsoleVariable<int32> CVarTrackpad(
+		TEXT("tc.Map.Trackpad"), 0,
+		TEXT("1: on a trackpad two fingers sliding drag the map under them (with Option held they tilt and turn the view), a pinch zooms where the pointer is and a twist turns the view; a mouse's wheel zooms where the pointer is; a double click on open ground glides the view there. 0: as before, a slide zooms a whole notch at each of its steps, the wheel zooms on the screen's middle and a double click centres the province (as -TheaterTrackpad)."));
+
+	/**
+	 * (tc.Map.Trackpad) Whether a point of the screen (Slate's own, as an event gives it) lies on the open table: in the
+	 * game's window, on its viewport, under none of the frame's panels (whose lists keep their wheel, as bPointerOverPanel
+	 * judges them) and no battle's screen (whose own gestures and wheel are its own).
+	 */
+	bool OnOpenTable(FSlateApplication& Slate, const FVector2D& At)
+	{
+		if (!GEngine || !GEngine->GameViewport)
+		{
+			return false;
+		}
+		const TSharedPtr<SWindow> Window = GEngine->GameViewport->GetWindow();
+		const TSharedPtr<SWidget> Game = TSharedPtr<SWidget>(GEngine->GameViewport->GetGameViewportWidget());
+		if (!Window.IsValid() || !Game.IsValid())
+		{
+			return false;
+		}
+		const FWidgetPath Under = Slate.LocateWindowUnderMouse(At, Slate.GetInteractiveTopLevelWindows(), true);
+		static const FName OverlayType(TEXT("SCampaignOverlay")), LandType(TEXT("SLandBattleScreen")), AirType(TEXT("SAirBattleScreen")),
+			SeaType(TEXT("SSeaBattleScreen")), GuardType(TEXT("SSeaKeyGuard"));
+		bool bInWindow = false, bOnGame = false;
+		for (int32 Index = 0; Under.IsValid() && Index < Under.Widgets.Num(); ++Index)
+		{
+			const SWidget& Widget = Under.Widgets[Index].Widget.Get();
+			bInWindow = bInWindow || &Widget == static_cast<const SWidget*>(Window.Get());
+			bOnGame = bOnGame || &Widget == Game.Get();
+			const FName Type = Widget.GetType();
+			if (Type == OverlayType || Type == LandType || Type == AirType || Type == SeaType || Type == GuardType)
+			{
+				return false;
+			}
+		}
+		return bInWindow && bOnGame;
+	}
+
+	/**
+	 * (tc.Map.Trackpad) Slate's own first look at a wheel's or a trackpad's event, before any panel or the viewport has
+	 * it (FSlateApplication::RegisterInputPreProcessor). On the Mac a trackpad's gesture (a two-finger slide, a pinch, a
+	 * twist) comes with a wheel event made of it, routed only if nothing takes the gesture: every step of a slide, and of
+	 * its glide after the fingers lift, was a whole notch of the wheel. Taken here, it is the table's alone. A mouse's
+	 * wheel, with no gesture, is left to go on to the panels and the table as before (WheelUp, WheelDown).
+	 */
+	class FCampaignFingers : public IInputProcessor
+	{
+	public:
+		explicit FCampaignFingers(ACampaignPlayerController* InHand) : Hand(InHand) {}
+
+		virtual void Tick(const float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor) override
+		{
+		}
+
+		virtual bool HandleMouseWheelOrGestureEvent(FSlateApplication& SlateApp, const FPointerEvent& InWheelEvent, const FPointerEvent* InGestureEvent) override
+		{
+			ACampaignPlayerController* Player = Hand.Get();
+			if (!InGestureEvent || !Player || !ACampaignPlayerController::IsTrackpadStyle())
+			{
+				return false;
+			}
+			ETableFingers Kind = ETableFingers::Slide;
+			switch (InGestureEvent->GetGestureType())
+			{
+			case EGestureEvent::Scroll:
+				Kind = ETableFingers::Slide;
+				break;
+			case EGestureEvent::Magnify:
+				Kind = ETableFingers::Pinch;
+				break;
+			case EGestureEvent::Rotate:
+				Kind = ETableFingers::Twist;
+				break;
+			default:
+				return false;
+			}
+			const FVector2D At = InGestureEvent->GetScreenSpacePosition();
+			if (!OnOpenTable(SlateApp, At))
+			{
+				return false;
+			}
+			const FVector2D Delta = InGestureEvent->GetGestureDelta();
+			// (Option, as the land battle reads it: on the event, or on the keyboard as Slate last saw it)
+			const bool bAlt = InGestureEvent->IsAltDown() || SlateApp.GetModifierKeys().IsAltDown();
+			return Player->TakeTrackpad(Kind, Delta, bAlt);
+		}
+
+	private:
+		TWeakObjectPtr<ACampaignPlayerController> Hand;
+	};
+}
 
 namespace
 {
@@ -648,6 +751,24 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 		Add(TEXT("colour"), TEXT("How strongly countries are coloured"), TEXT("Light shows more of the land itself, strong more of whose it is. Key Y has flat colours."), Strength == 0 ? TEXT("LIGHT") : Strength == 1 ? TEXT("MIDDLE") : TEXT("STRONG"), Strength == 2);
 	}
 	Add(TEXT("edge"), TEXT("Sliding the map at the window's edge"), TEXT("Rest the pointer at the window's very edge and the table slides that way."), bEdgeScroll ? TEXT("ON") : TEXT("OFF"), bEdgeScroll);
+	// (Release 2, tc.Map.Trackpad; Brian, 16 December 2026: "not easy to move around the map".) What two fingers sliding on
+	// a trackpad do. (A Magic Mouse's top sends the same slide: its owner may want the old way.)
+	if (IsTrackpadStyle())
+	{
+		Add(TEXT("trackpadslide"), TEXT("Two-finger slide on a trackpad"), TEXT("Moves the map: the table follows two fingers sliding on a trackpad as it follows a drag, and hold Option to tilt and turn the view instead. Zooms: the slide zooms the map, the old way, as a mouse's wheel does (a Magic Mouse's top sends the same slide). Either way a pinch zooms where the pointer is and a twist turns the view."),
+			bSlideZooms ? TEXT("ZOOMS") : TEXT("MOVES THE MAP"), !bSlideZooms);
+	}
+	// (Release 2, screen pieces; Brian, 16 December 2026: "the UI bars are big and hard to see the map some times", and "can
+	// we hide the world map if we want?")
+	{
+		const int32 Size = GetScreenSize();
+		Add(TEXT("screensize"), TEXT("Screen size"), TEXT("How big the panels, cards and buttons stand on the screen, all of them together: LARGE as before, MEDIUM four fifths of that, SMALL two thirds. The map itself is not changed. It changes at once."),
+			Size == 0 ? TEXT("LARGE") : Size == 2 ? TEXT("SMALL") : TEXT("MEDIUM"), true);
+	}
+	Add(TEXT("smallmap"), TEXT("The small map in the corner"), TEXT("Open, or folded with its five buttons to a slim SMALL MAP tab at the top right. HIDE under the small map folds it and a click on the tab opens it; L, R, O, C and Y open FORCES, REPORT, GOALS, your capital and the map views either way."),
+		bSmallMapFolded ? TEXT("FOLDED") : TEXT("OPEN"), !bSmallMapFolded);
+	Add(TEXT("compass"), TEXT("The compass"), TEXT("While the view is turned away from north, a small brass compass stands beside the small map, its needle pointing north. A click on it turns the view back to north the short way round, keeping its tilt."),
+		bCompass ? TEXT("ON") : TEXT("OFF"), bCompass);
 	// (Release 2 assembly; Brian, 25 November 2026: "turn them on automatically") Release 2's looks, effects and map pieces
 	// that have no switch of their own anywhere else: each comes on, and each can be turned off here (Release2Ship.h).
 	// (The battle's rules are switched on the Battle rules card, and a grand war's rules in its own rows above.)
@@ -827,6 +948,24 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 	else if (Id == TEXT("edge"))
 	{
 		bEdgeScroll = !bEdgeScroll;
+	}
+	else if (Id == TEXT("trackpadslide"))
+	{
+		bSlideZooms = !bSlideZooms; // (release 2, tc.Map.Trackpad)
+	}
+	else if (Id == TEXT("screensize")) // (release 2, screen pieces: LARGE, MEDIUM, SMALL and round again; the frame takes it at once)
+	{
+		SetScreenSize((GetScreenSize() + 1) % 3);
+		RegionPanel.Revision = ++PanelRevision; // (a town's board is laid out again for the room the screen has now)
+	}
+	else if (Id == TEXT("smallmap")) // (release 2, screen pieces)
+	{
+		bSmallMapFolded = !bSmallMapFolded;
+		RegionPanel.Revision = ++PanelRevision;
+	}
+	else if (Id == TEXT("compass")) // (release 2, screen pieces)
+	{
+		bCompass = !bCompass;
 	}
 	else if (Id == TEXT("lamp"))
 	{
@@ -1058,7 +1197,11 @@ void ACampaignPlayerController::SaveOptions() const
 	// (Release 2, the scramble offer) "Scramble offers", kept only once it has been changed from big raids only, so that
 	// the file is written as before until then.
 	const FString ScrambleKept = ScrambleMode == TEXT("big") ? FString() : FString::Printf(TEXT(",\"scramble\":\"%s\""), *ScrambleMode);
-	FFileHelper::SaveStringToFile(Text.LeftChop(2) + FString::Printf(TEXT(",\"reportOpens\":%s,\"enemyMoves\":%s,\"alliesNear\":%s,\"takeMe\":%s,\"cornerPings\":%s,\"sail\":%s,\"wakes\":%s,\"readyNotice\":%s%s}\n"), Word(bMonthReportOpens), Word(bEnemyMoves), Word(bAlliesNear), Word(bTakeMeThere), Word(bCornerPings), Word(bShipsSail), Word(bWakes), Word(bReadyNotice), *ScrambleKept), *OptionsFile());
+	// (Release 2, tc.Map.Trackpad) "Two-finger slide on a trackpad", kept the same way: only once it zooms.
+	const FString SlideKept = bSlideZooms ? FString(TEXT(",\"slideZooms\":true")) : FString();
+	// (Release 2, screen pieces) "Screen size", the small map folded and the compass, kept with the rest.
+	const FString PiecesKept = FString::Printf(TEXT(",\"screenSize\":%d,\"smallMapFolded\":%s,\"compass\":%s"), GetScreenSize(), Word(bSmallMapFolded), Word(bCompass));
+	FFileHelper::SaveStringToFile(Text.LeftChop(2) + FString::Printf(TEXT(",\"reportOpens\":%s,\"enemyMoves\":%s,\"alliesNear\":%s,\"takeMe\":%s,\"cornerPings\":%s,\"sail\":%s,\"wakes\":%s,\"readyNotice\":%s%s%s%s}\n"), Word(bMonthReportOpens), Word(bEnemyMoves), Word(bAlliesNear), Word(bTakeMeThere), Word(bCornerPings), Word(bShipsSail), Word(bWakes), Word(bReadyNotice), *ScrambleKept, *SlideKept, *PiecesKept), *OptionsFile());
 	// (the options page, if it is up, is drawn again)
 	++const_cast<ACampaignPlayerController*>(this)->Opening.Revision;
 }
@@ -1104,6 +1247,7 @@ void ACampaignPlayerController::LoadOptions()
 	bAdviserWanted = Yes(TEXT("adviser"), true);
 	bWatchAll = Yes(TEXT("watchAll"), true);
 	bEdgeScroll = Yes(TEXT("edge"), true);
+	bSlideZooms = Yes(TEXT("slideZooms"), false); // (release 2, tc.Map.Trackpad: the slide moves the map unless it was set to zoom)
 	bBriefings = Yes(TEXT("briefing"), true);
 	bHelpSeen = Yes(TEXT("helped"), false);
 	bMoments = Yes(TEXT("moments"), true);
@@ -1127,6 +1271,14 @@ void ACampaignPlayerController::LoadOptions()
 	// (Release 2, the scramble offer) "Scramble offers": big raids only unless it was changed.
 	FString ScrambleKept;
 	ScrambleMode = Kept->TryGetStringField(TEXT("scramble"), ScrambleKept) && (ScrambleKept == TEXT("every") || ScrambleKept == TEXT("never")) ? ScrambleKept : FString(TEXT("big"));
+	// (Release 2, screen pieces) "Screen size" as kept, MEDIUM where nothing is (a run's -TheaterScreenSize= keeps its own);
+	// the small map folded or not, and the compass.
+	if (Kept->TryGetNumberField(TEXT("screenSize"), Number) && !FCString::Strifind(FCommandLine::Get(), TEXT("TheaterScreenSize=")))
+	{
+		SetScreenSize(Number);
+	}
+	bSmallMapFolded = Yes(TEXT("smallMapFolded"), false);
+	bCompass = Yes(TEXT("compass"), true);
 	if (UWorld* World = GetWorld())
 	{
 		TActorIterator<ACampaignEnvironment> Room(World);
@@ -1675,6 +1827,14 @@ void ACampaignPlayerController::EnterCampaign()
 	// one month to the next is inked over)
 	TurnLaid = Session->GetView().Turn;
 	HumanLaid = Session->GetView().Human;
+	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+	// (a war begun or read in: the standings start afresh, with no rise or fall in its first month)
+	ForgetTownStanding();
+	if (IsTownStandingStyle())
+	{
+		NoteTownStanding(Session->GetView());
+	}
+	// ---- (end release 2)
 	// A clean table: nothing in hand, nothing picked, no old news.
 	Afterwards.Reset(); // (what was left of an order's answer belonged to the war before; the session dropped its own)
 	RaidCardDue.Reset(); // (nor the report of a raid flown in the campaign left)
@@ -1695,6 +1855,25 @@ void ACampaignPlayerController::EnterCampaign()
 	ReadyUnits.Reset(); // (new units ready: nor a READY plate of the campaign left)
 	bReadyDue = false;
 	ReadySaid = -1;
+	// ---- (end release 2)
+	// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") Nor the stops
+	// picked for a tour, the nudge on END THE MONTH or the eye's calm travel of the war just left; and where the war left
+	// was ending its month (evening falls as END THE MONTH is pressed), it is morning in this one.
+	NearPicked.Reset();
+	NearPauses.Reset();
+	NearLeftOut = 0;
+	EndNudgeSince = -1.0;
+	if (bSmoothGlide || SmoothGlideUntil > 0.0)
+	{
+		EndSmoothGlide();
+	}
+	if (IsSmoothMonthStyle())
+	{
+		for (TActorIterator<ACampaignEnvironment> Room(GetWorld()); Room; ++Room)
+		{
+			Room->SetMonthsEnd(false);
+		}
+	}
 	// ---- (end release 2)
 	ArmyRegion = INDEX_NONE;
 	PickedCorps.Reset();
@@ -1778,6 +1957,15 @@ void ACampaignPlayerController::EnterCampaign()
 void ACampaignPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	if (FilmCritic::On()) { FilmCritic::Shutdown(); } // film critic: the last facts written, the strips' grabber put away
+	if (Fingers.IsValid())
+	{
+		// (release 2, tc.Map.Trackpad: Slate's first look at the trackpad is given back)
+		if (FSlateApplication::IsInitialized())
+		{
+			FSlateApplication::Get().UnregisterInputPreProcessor(Fingers);
+		}
+		Fingers.Reset();
+	}
 	HushNarrator();
 	// Leaving the game keeps the campaign.
 	if (ACampaignGameMode* Mode = GetMode())
@@ -1824,6 +2012,14 @@ void ACampaignPlayerController::BeginPlay()
 	Mode.SetHideCursorDuringCapture(false);
 	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	SetInputMode(Mode);
+
+	// (Release 2, tc.Map.Trackpad.) A trackpad's gestures are seen first here, before any panel or the viewport: taken
+	// only with the switch on and the pointer on the open table (FCampaignFingers), and left alone otherwise.
+	if (FSlateApplication::IsInitialized() && !Fingers.IsValid())
+	{
+		Fingers = MakeShared<FCampaignFingers>(this);
+		FSlateApplication::Get().RegisterInputPreProcessor(Fingers);
+	}
 
 	if (TActorIterator<ACampaignMapActor> It(GetWorld()); It)
 	{
@@ -1909,6 +2105,11 @@ void ACampaignPlayerController::SetupInputComponent()
 
 void ACampaignPlayerController::WheelUp()
 {
+	if (IsTrackpadStyle())
+	{
+		WheelAt(-1.0f); // (release 2, tc.Map.Trackpad: the same notch, toward the table under the pointer)
+		return;
+	}
 	if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
 	{
 		Eye->ZoomBy(-1.0f);
@@ -1917,6 +2118,11 @@ void ACampaignPlayerController::WheelUp()
 
 void ACampaignPlayerController::WheelDown()
 {
+	if (IsTrackpadStyle())
+	{
+		WheelAt(1.0f);
+		return;
+	}
 	if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
 	{
 		Eye->ZoomBy(1.0f);
@@ -2089,6 +2295,47 @@ bool ACampaignPlayerController::IsSeaWaitsStyle()
 	return bAsked || CVarSeaWaits.GetValueOnGameThread() != 0;
 }
 
+// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky")
+namespace
+{
+	// (Release 2; Brian, 16 December 2026: "i want the overall campaign game play to be world class and easy, intuitive,
+	// and fun. right now its very choppy, clunky, and hard to navigate".) The smooth end to the month: one press, about
+	// eight seconds of calm, and he can act. -TheaterSmoothMonth for a run; the ship list's row "smoothmonth" sets it.
+	TAutoConsoleVariable<int32> CVarSmoothMonth(
+		TEXT("tc.UI.SmoothMonth"), 0,
+		TEXT("1 ends the month smoothly: evening falls at once while the world plays its month, the moves near you are at most three calm stops in about eight seconds, the month at sea always waits behind THE MONTH AT SEA, armies without orders are a nudge on END THE MONTH (Enter again ends the month) instead of a question card, and the new month opens with one plate (the date, READY FOR ORDERS and the new units); 0 as before (as -TheaterSmoothMonth)."));
+
+	/** The calm tour's travel: the camera's interpolation speed (the usual 9, hurried 26); about 3.75 arrives in a second. */
+	constexpr float SmoothTourGlide = 3.75f;
+	/** The calm tour's stops: at most this many, the most that matter to him. */
+	constexpr int32 SmoothTourStops = 3;
+	/** The least a stop stands: its sentence read (about 1.8 s) and the eye's travel to it (about 0.8 s at the glide). */
+	constexpr double SmoothStopLeast = 2.6;
+	/** What the stops share between them; the longer ones are cut down to fit. */
+	constexpr double SmoothTourSeconds = 8.0;
+}
+
+bool ACampaignPlayerController::IsSmoothMonthStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterSmoothMonth"));
+	return bAsked || CVarSmoothMonth.GetValueOnGameThread() != 0;
+}
+
+void ACampaignPlayerController::EndSmoothGlide()
+{
+	SmoothGlideUntil = 0.0;
+	bSmoothGlide = false;
+	// (a moment at the front keeps its own slow travel, and gives it back itself: MomentGlideUntil)
+	if (!bMomentOn && MomentGlideUntil <= 0.0)
+	{
+		if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
+		{
+			Eye->SetGlide(0.0f);
+		}
+	}
+}
+// ---- (end release 2)
+
 bool ACampaignPlayerController::IsTownCardStyle()
 {
 	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterTownCard"));
@@ -2128,6 +2375,181 @@ bool ACampaignPlayerController::IsCalmLookStyle()
 	return bAsked || CVarCalmLook.GetValueOnGameThread() != 0;
 }
 
+bool ACampaignPlayerController::IsTrackpadStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterTrackpad"));
+	return bAsked || CVarTrackpad.GetValueOnGameThread() != 0;
+}
+
+bool ACampaignPlayerController::IsTableFreeToMove() const
+{
+	// (A card or a page open beside the table does not hold it: the left button drags the table under them too, and the
+	// pointer on one of them is on a panel, which the gesture is left to.)
+	return !bScripted && !bWatching && !Newsreel.bOn && !Opening.bVisible && Announcements.Num() == 0 && !FaceOff.bVisible && !WarPrompt.bVisible
+		&& !bMomentOn && !Scramble.bVisible && !IsFightingLive() && Map.IsValid() && !Map->IsPutAway() && GetSession() != nullptr;
+}
+
+bool ACampaignPlayerController::TableUnder(const FVector2D* At, FVector& OutWorld)
+{
+	if (!At)
+	{
+		return PointerOnTable(OutWorld);
+	}
+	FVector Origin, Direction;
+	return Map.IsValid() && DeprojectScreenPositionToWorld(static_cast<float>(At->X), static_cast<float>(At->Y), Origin, Direction) && RayOnTable(Origin, Direction, OutWorld);
+}
+
+float ACampaignPlayerController::PixelsPerPoint()
+{
+	if (GEngine && GEngine->GameViewport)
+	{
+		const TSharedPtr<SWindow> Window = GEngine->GameViewport->GetWindow();
+		if (Window.IsValid())
+		{
+			return FMath::Max(Window->GetDPIScaleFactor(), 1.0f);
+		}
+	}
+	return 1.0f;
+}
+
+bool ACampaignPlayerController::TakeTrackpad(ETableFingers Kind, const FVector2D& Delta, bool bAlt, const FVector2D* At)
+{
+	if (!IsTrackpadStyle() || !IsTableFreeToMove() || !Cast<ACampaignCameraPawn>(GetPawn()))
+	{
+		return false;
+	}
+	if (Kind == ETableFingers::Slide && bSlideZooms)
+	{
+		return false; // (OPTIONS: the slide zooms, the old way: the wheel made of it goes on)
+	}
+	if (Kind == ETableFingers::Slide)
+	{
+		(bAlt ? FingersTurn : FingersSlide) += Delta;
+	}
+	else if (Kind == ETableFingers::Pinch)
+	{
+		FingersPinch += static_cast<float>(Delta.X);
+	}
+	else
+	{
+		FingersTwist += static_cast<float>(Delta.X);
+	}
+	bFingersAt = At != nullptr;
+	FingersAt = At ? *At : FVector2D::ZeroVector;
+	return true;
+}
+
+void ACampaignPlayerController::ZoomToward(ACampaignCameraPawn& Eye, float Notches, const FVector* Toward)
+{
+	const float Was = Eye.GetZoom();
+	Eye.ZoomBy(Notches);
+	const float Now = Eye.GetZoom();
+	if (!Toward || Now == Was || Eye.MinDistance <= 0.0f)
+	{
+		return;
+	}
+	// The point under the pointer is held where it is on the screen: the eye's distance is scaled about it, as about the
+	// middle before, so the place looked at moves toward it by the share of the distance given up (away, zooming out).
+	// (The view's slant changes a little with its height, so a point far from the middle drifts a little: the rule.)
+	const double Kept = FMath::Pow(static_cast<double>(Eye.MaxDistance) / Eye.MinDistance, static_cast<double>(Now - Was)); // (the new distance over the old)
+	const FVector From = Eye.GetFocus();
+	Eye.GoTo(From + FVector(Toward->X - From.X, Toward->Y - From.Y, 0.0) * (1.0 - Kept));
+}
+
+void ACampaignPlayerController::SlideTable(ACampaignCameraPawn& Eye, const FVector2D& Pixels, int32 ViewWidth) const
+{
+	if (ViewWidth <= 0)
+	{
+		return;
+	}
+	// (the left button's drag, to the letter: the ground under the hand goes with it)
+	const double PerPixel = 2.0 * Eye.GetDistance() * FMath::Tan(FMath::DegreesToRadians(Eye.GetHorizontalFov() * 0.5)) / ViewWidth;
+	const FRotator Heading(0.0f, Eye.GetYaw(), 0.0f);
+	const FVector Forward = Heading.Vector();
+	const FVector Right = FRotationMatrix(Heading).GetUnitAxis(EAxis::Y);
+	const double Foreshorten = 1.0 / FMath::Max(0.3, FMath::Sin(FMath::DegreesToRadians(-Eye.GetPitch())));
+	Eye.PanWorld(-Right * Pixels.X * PerPixel + Forward * Pixels.Y * PerPixel * Foreshorten);
+}
+
+void ACampaignPlayerController::WheelAt(float Notches, const FVector2D* At)
+{
+	ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
+	if (!Eye)
+	{
+		return;
+	}
+	// (over a panel the wheel no list took zooms on the middle, as it did; so it does while the eye is not his, and with
+	// the switch off, as a step plays it)
+	FVector Under;
+	const bool bAim = IsTrackpadStyle() && IsTableFreeToMove() && (At || !bPointerOverPanel) && TableUnder(At, Under);
+	ZoomToward(*Eye, Notches, bAim ? &Under : nullptr);
+}
+
+bool ACampaignPlayerController::OpenGroundGlide(ACampaignCameraPawn& Eye, const FVector2D& Spot, const FVector* OnTable, int32 Ground, bool bFreeNow, double ClickedAt)
+{
+	// (both clicks on open table with nothing in hand and no panel over it, the second straight after the first, on the
+	// same ground and within a few points of it: the first picked the ground, the second takes the eye there, the zoom
+	// kept but for a touch closer)
+	if (!bLastClickOpen || !bFreeNow || !OnTable || Ground != LastClickRegion || ClickedAt - LastClickAt >= 0.38
+		|| FVector2D::Distance(Spot, LastClickSpot) > 8.0 * PixelsPerPoint())
+	{
+		return false;
+	}
+	Eye.GoTo(*OnTable, FMath::Max(Eye.GetZoom() - 0.06f, 0.0f), false);
+	LastClickRegion = INDEX_NONE;
+	bLastClickOpen = false;
+	return true;
+}
+
+bool ACampaignPlayerController::DoubleClickAt(const FVector2D& At, FString& OutWhy)
+{
+	ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
+	if (!Eye || !Map.IsValid())
+	{
+		OutWhy = TEXT("no table");
+		return false;
+	}
+	if (IsTableBusy() || IsAnswering())
+	{
+		OutWhy = TEXT("a card or a page lies over the table, or an order is being answered: the click does not reach it");
+		return false;
+	}
+	FVector OnTable;
+	const bool bTable = TableUnder(&At, OnTable);
+	const int32 Ground = bTable ? Map->RegionAtWorld(OnTable) : INDEX_NONE;
+	// The first click, as the left button's release gives it on open table (ClickRegion's: never the airfield the real
+	// pointer rests by).
+	const double First = FPlatformTime::Seconds();
+	LastClickRegion = Ground;
+	LastClickAt = First;
+	LastClickSpot = At;
+	bLastClickOpen = bTable && ArmyRegion == INDEX_NONE && FleetInHand == INDEX_NONE && AgentInHand == INDEX_NONE;
+	PointedField = INDEX_NONE;
+	ClickOnTable(nullptr, Ground);
+	// The second, on the same spot straight after.
+	const double Second = FPlatformTime::Seconds();
+	const bool bFreeNow = ArmyRegion == INDEX_NONE && FleetInHand == INDEX_NONE && AgentInHand == INDEX_NONE;
+	if (IsTrackpadStyle())
+	{
+		if (OpenGroundGlide(*Eye, At, bTable ? &OnTable : nullptr, Ground, bFreeNow, Second))
+		{
+			return true;
+		}
+		OutWhy = !bTable ? TEXT("the point is not on the table") : !bFreeNow ? TEXT("something is in hand: a second click is an order") : TEXT("the two clicks were not taken for one double click");
+		return false;
+	}
+	// (the switch off: the left button's second click as it always was, on the province's middle)
+	if (ArmyRegion == INDEX_NONE && FleetInHand == INDEX_NONE && Ground != INDEX_NONE && Ground == LastClickRegion && Second - LastClickAt < 0.38 && Map->GetData().Regions.IsValidIndex(Ground))
+	{
+		const FVector2D Middle = Map->GetData().Regions[Ground].Center;
+		Eye->GoTo(Map->MapToWorld(Middle.X, Middle.Y), FMath::Min(Eye->GetZoom(), 0.34f), false);
+		LastClickRegion = INDEX_NONE;
+		return true;
+	}
+	OutWhy = Ground == INDEX_NONE ? TEXT("no province there: a double click on the sea does nothing") : TEXT("the two clicks were not taken for one double click");
+	return false;
+}
+
 bool ACampaignPlayerController::IsTownTucked() const
 {
 	if (!IsCalmLookStyle() || bTownUntucked || LookRegion == INDEX_NONE || LookRegion != SelectedRegion || !RegionPanel.bVisible)
@@ -2152,6 +2574,921 @@ void ACampaignPlayerController::UntuckTown()
 		CampaignSounds::Play(this, TEXT("click"), 0.6f);
 		bTownUntucked = true;
 	}
+}
+
+namespace
+{
+	// (Release 2, screen pieces; Brian, 16 December 2026, of his MacBook Air's 1441 by 878 window: "not easy to move around
+	// the map and the UI bars are big and hard to see the map some times".) One panel at a time. -TheaterOnePanel for a
+	// run; the ship list's row "onepanel" sets it.
+	TAutoConsoleVariable<int32> CVarOnePanel(
+		TEXT("tc.UI.OnePanel"), 0,
+		TEXT("1 shows one panel at a time: while a town's TROOPS or BUILD board stands, the town's card folds to a tab at the screen's foot (a click opens the card), the board sits low and wide along the bottom, no taller than 45 hundredths of the screen with its shelves scrolling, and the eye slides so the town stands clear above it; the MONEY board sits low and wide along the bottom too; 0 the card and the board side by side, and the MONEY board in the middle, as before (as -TheaterOnePanel)."));
+
+	/** (Release 2, screen pieces) Options' "Screen size": 0 LARGE, 1 MEDIUM, 2 SMALL; -1 until first read. */
+	int32 GScreenSize = -1;
+
+	/** -TheaterScreenSize=large, medium or small: the size a run starts at, whatever options.json holds; -1 where not asked. */
+	int32 ScreenSizeAsked()
+	{
+		FString Asked;
+		if (!FParse::Value(FCommandLine::Get(), TEXT("TheaterScreenSize="), Asked))
+		{
+			return -1;
+		}
+		Asked = Asked.ToLower();
+		return Asked == TEXT("large") || Asked == TEXT("0") ? 0 : Asked == TEXT("small") || Asked == TEXT("2") ? 2 : 1;
+	}
+}
+
+bool ACampaignPlayerController::IsOnePanelStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterOnePanel"));
+	return bAsked || CVarOnePanel.GetValueOnGameThread() != 0;
+}
+
+// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+namespace
+{
+	// (Release 2; Brian, 16 December 2026: "also its hard to see the size or value of a city, should we do a number which
+	// represents size", and yes to "a 1 to 9 worth tag on every city, with notches for its factories".) Every town's name
+	// plate wears a small stamped tag at its left end with its standing, 1 to 9 (TownStanding.h). -TheaterTownStanding for
+	// a run; the ship list's row "townstanding" sets it.
+	TAutoConsoleVariable<int32> CVarTownStanding(
+		TEXT("tc.Map.TownStanding"), 0,
+		TEXT("1: every town's name plate wears a small metal tag at its left end with one numeral, 1 to 9, for what the town is worth (what it pays a month, what is left of it where it is known to be damaged, and 40 for each victory point, against fixed steps), the tag's metal for its size (iron a village, steel a town, brass a city, gilt the capital), a notch along its foot for each factory (hollow where it is known to be out of use), the numeral green with a mark in the month it rose and red in the month it fell; from far off a town of standing 5 or more keeps its tag where its name is hidden (at most 40 at once); the pointer's tip says it in one line; 0 the name alone, as before (as -TheaterTownStanding)."));
+}
+
+bool ACampaignPlayerController::IsTownStandingStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterTownStanding"));
+	return bAsked || CVarTownStanding.GetValueOnGameThread() != 0;
+}
+// ---- (end release 2)
+
+// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
+namespace
+{
+	// (Release 2; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks
+	// and planes?", and "can cities with factories start building multiple factories so 2+ units can be made at a
+	// time?") Locked cards say why, with a GO button to the fix, and x1 x2 x3 on the cards that can be ordered.
+	// -TheaterCardWhy for a run; the ship list's row "cardwhy" sets it.
+	TAutoConsoleVariable<int32> CVarCardWhy(
+		TEXT("tc.UI.CardWhy"), 0,
+		TEXT("1: a locked card on a town's TROOPS board or on the arsenal says what is missing in one plain line on its face (the factories here and in his best town, the money and the months of saving), with a GO button to the fix where there is one (RAISE IT IN another town, BUILD A FACTORY WORKS in the town that gets there soonest, OPEN RESEARCH, BUY ABROAD); a card that can be ordered has x1 x2 x3, the corps formed side by side; the board's head says how the country gets tanks and aircraft while they are locked everywhere; 0 the reason in the tip and the italic line as before (as -TheaterCardWhy)."));
+
+	/**
+	 * (tc.UI.CardWhy) The arsenal's own numbers, read once from data/campaign/arsenal.json, the file the rules bundle is
+	 * built from and the 3D game reads its stage and nations beside: how many factories the province a corps is raised in
+	 * must have ('needs'), and a great power's fighter and bomber wing ('air', 'factories'); and the great powers, whose
+	 * wings need that industry (the rest build on their own works' timetable). Nothing is known where the file cannot be
+	 * read, and every card then says the rules' own sentence.
+	 */
+	struct FCardWhyBook
+	{
+		TMap<FString, int32> Needs; // "arm" 2, "mot" 1; "air:ftr" 2, "air:bmr" 3
+		TArray<FString> Great;
+	};
+
+	const FCardWhyBook& CardWhyBook()
+	{
+		static FCardWhyBook Book;
+		static bool bTried = false;
+		if (bTried)
+		{
+			return Book;
+		}
+		bTried = true;
+		FString Text;
+		TSharedPtr<FJsonObject> Root;
+		const FString Path = FCampaignMapData::ResolveDataFile(TEXT("arsenal.json"), TEXT("data/campaign"));
+		if (!FFileHelper::LoadFileToString(Text, *Path) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Card why: %s could not be read: locked cards say the rules' own sentence"), *Path);
+			return Book;
+		}
+		const TSharedPtr<FJsonObject>* Needs = nullptr;
+		if (Root->TryGetObjectField(TEXT("needs"), Needs))
+		{
+			for (const TPair<FString, TSharedPtr<FJsonValue>>& Each : (*Needs)->Values)
+			{
+				double Count = 0.0;
+				if (Each.Value.IsValid() && Each.Value->TryGetNumber(Count))
+				{
+					Book.Needs.Add(Each.Key, FMath::RoundToInt32(Count));
+				}
+			}
+		}
+		const TSharedPtr<FJsonObject>* Air = nullptr;
+		if (Root->TryGetObjectField(TEXT("air"), Air))
+		{
+			static const TCHAR* const Wings[] = { TEXT("ftr"), TEXT("bmr") };
+			for (const TCHAR* Wing : Wings)
+			{
+				const TSharedPtr<FJsonObject>* Spec = nullptr;
+				int32 Factories = 0;
+				if ((*Air)->TryGetObjectField(Wing, Spec) && (*Spec)->TryGetNumberField(TEXT("factories"), Factories))
+				{
+					Book.Needs.Add(FString(TEXT("air:")) + Wing, Factories);
+				}
+			}
+		}
+		const TSharedPtr<FJsonObject>* Plans = nullptr;
+		if (Root->TryGetObjectField(TEXT("plans"), Plans))
+		{
+			(*Plans)->TryGetStringArrayField(TEXT("great"), Book.Great);
+		}
+		return Book;
+	}
+
+	/** (tc.UI.CardWhy) "1 factory", "2 factories". */
+	FString CardWhyFactories(int32 Count)
+	{
+		return Count == 1 ? FString(TEXT("1 factory")) : FString::Printf(TEXT("%d factories"), Count);
+	}
+
+	/**
+	 * (tc.UI.CardWhy) Money short: by how much, and the months of saving at what the treasury gains a month, as the BUILD
+	 * board's "the month your savings reach its price" reckons it (the rules' savedBy: what is short over the month's net).
+	 */
+	FString CardWhySaving(const FTreasury& Treasury, int32 Cost, const FString& Why)
+	{
+		const int32 Short = Cost - Treasury.Money;
+		if (!Treasury.bValid || Short <= 0)
+		{
+			return Why;
+		}
+		const int32 Month = Treasury.bBudget ? Treasury.Net : Treasury.Gross;
+		const FString ShortWords = FText::AsNumber(Short).ToString();
+		if (Month <= 0)
+		{
+			return FString::Printf(TEXT("Short by %s, and the treasury is not growing."), *ShortWords);
+		}
+		const int32 Months = (Short + Month - 1) / Month;
+		return FString::Printf(TEXT("Short by %s: about %d month%s of saving at +%s a month."), *ShortWords, Months, Months == 1 ? TEXT("") : TEXT("s"), *FText::AsNumber(Month).ToString());
+	}
+}
+
+bool ACampaignPlayerController::IsCardWhyStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterCardWhy"));
+	return bAsked || CVarCardWhy.GetValueOnGameThread() != 0;
+}
+
+FString ACampaignPlayerController::CardWhyStamp() const
+{
+	const FCampaignSession* Session = GetSession();
+	if (!Session)
+	{
+		return FString();
+	}
+	const FCampaignView& View = Session->GetView();
+	return FString::Printf(TEXT("%s|%d|%d|%d|%d|%d"), *View.Human, View.Turn, View.Treasury.Money, View.Going.Num(), View.Treasury.Orders.Num(), View.bHumanUp ? 1 : 0);
+}
+
+const FArsenal& ACampaignPlayerController::CardWhyArsenal(int32 Here)
+{
+	const FString Stamp = CardWhyStamp();
+	if (Stamp != CardWhyArsenalStamp || Here != CardWhyArsenalHere)
+	{
+		CardWhyArsenalStamp = Stamp;
+		CardWhyArsenalHere = Here;
+		FCampaignSession* Session = GetSession();
+		CardWhyStock = Session ? Session->Arsenal(Here) : FArsenal();
+	}
+	return CardWhyStock;
+}
+
+void ACampaignPlayerController::CardWhyTowns()
+{
+	const FString Stamp = CardWhyStamp();
+	if (Stamp == CardWhyTownsStamp)
+	{
+		return;
+	}
+	CardWhyTownsStamp = Stamp;
+	CardWhyBest = INDEX_NONE;
+	CardWhyBestHas = -1;
+	CardWhyWorks = INDEX_NONE;
+	CardWhyWorksHas = -1;
+	CardWhyWorksMonths = 0;
+	FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid())
+	{
+		return;
+	}
+	const FCampaignView& View = Session->GetView();
+	// His home towns (held, his by right, not a colony), by the factories each has: the map's first-day count and the
+	// works built since. Only the order is guessed so: the town named is then asked of the rules themselves.
+	struct FCardTown
+	{
+		int32 Id = INDEX_NONE;
+		int32 Guess = 0;
+		bool bCapital = false;
+	};
+	TArray<FCardTown> Towns;
+	for (const FCampaignRegion& Region : Map->GetData().Regions)
+	{
+		const int32 Id = Region.Id;
+		if (Region.bColony || !View.RegionHolder.IsValidIndex(Id) || View.RegionHolder[Id] != View.Human
+			|| (View.RegionOwner.IsValidIndex(Id) && !View.RegionOwner[Id].IsEmpty() && View.RegionOwner[Id] != View.Human))
+		{
+			continue;
+		}
+		FCardTown& Town = Towns.AddDefaulted_GetRef();
+		Town.Id = Id;
+		Town.Guess = Region.Factories + (View.RegionWorks.IsValidIndex(Id) ? View.RegionWorks[Id].X : 0);
+		Town.bCapital = Region.bCapital;
+	}
+	if (Towns.Num() == 0)
+	{
+		return;
+	}
+	Towns.Sort([](const FCardTown& A, const FCardTown& B)
+	{
+		if (A.Guess != B.Guess)
+		{
+			return A.Guess > B.Guess;
+		}
+		if (A.bCapital != B.bCapital)
+		{
+			return A.bCapital;
+		}
+		return A.Id < B.Id;
+	});
+	auto Has = [Session](const FCardTown& Town)
+	{
+		const int32 Told = Session->Province(Town.Id).Industry;
+		return Told >= 0 ? Told : Town.Guess;
+	};
+	CardWhyBest = Towns[0].Id;
+	CardWhyBestHas = Has(Towns[0]);
+	// The town that gets there soonest: the one with the most factories whose BUILD board still takes a factory works
+	// (its card off the NOT HERE shelf: a city with room for one more, under a smaller power's ceiling). At most eight are asked.
+	const int32 Asked = FMath::Min(Towns.Num(), 8);
+	for (int32 Index = 0; Index < Asked; ++Index)
+	{
+		const FBuildBoard Board = Session->BuildBoard(Towns[Index].Id);
+		if (!Board.bValid || Board.Region != Towns[Index].Id)
+		{
+			continue;
+		}
+		const FBoardCard* Works = Board.Cards.FindByPredicate([](const FBoardCard& Card) { return Card.Key == TEXT("work:factory") && Card.Shelf != TEXT("not"); });
+		if (Works)
+		{
+			CardWhyWorks = Towns[Index].Id;
+			CardWhyWorksHas = Index == 0 ? CardWhyBestHas : Has(Towns[Index]);
+			CardWhyWorksMonths = Works->Months;
+			break;
+		}
+	}
+}
+
+FCardFix ACampaignPlayerController::CardFixFor(const FString& Key, int32 Here, const FString& Why, bool bPoor, int32 Cost, int32 HereIndustry)
+{
+	FCardFix Fix;
+	Fix.Line = Why;
+	FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid())
+	{
+		return Fix;
+	}
+	const FCampaignView& View = Session->GetView();
+	if (bPoor)
+	{
+		Fix.Line = CardWhySaving(View.Treasury, Cost, Why);
+		return Fix;
+	}
+	if (!View.bHumanUp)
+	{
+		return Fix;
+	}
+	// The design offices hold it back: the rules' sentence names the technology, and RESEARCH is a press away. (The one
+	// place the rules' words are read: the arsenal's gate says it so, and the game is sent no other mark of it.)
+	if (Why.StartsWith(TEXT("Needs the technology")))
+	{
+		Fix.Button = TEXT("OPEN RESEARCH");
+		Fix.Go = ECardGo::Research;
+		return Fix;
+	}
+	FString Group, Kind;
+	if (!Key.Split(TEXT(":"), &Group, &Kind) || (Group != TEXT("corps") && Group != TEXT("air")))
+	{
+		return Fix;
+	}
+	const bool bAir = Group == TEXT("air");
+	const FCardWhyBook& Book = CardWhyBook();
+	if (bAir && !Book.Great.Contains(View.Human))
+	{
+		// A smaller power builds aircraft on its own works' timetable, and the rules' sentence says when. Where his foreign
+		// office sells older fighters from a great power's stocks (ARMS AND THE BORDER), that is a press away.
+		if (Kind == TEXT("ftr") && View.PageIds.Contains(TEXT("abroad")))
+		{
+			const FOfficePage Abroad = Session->Page(TEXT("abroad"), INDEX_NONE);
+			bool bSells = false;
+			for (const FPageSection& Section : Abroad.Sections)
+			{
+				for (const FPageRow& Row : Section.Rows)
+				{
+					bSells |= Row.Buttons.ContainsByPredicate([](const FPageButton& Button) { return Button.Act.StartsWith(TEXT("surplus:buy:")) && Button.Act.EndsWith(TEXT(":ftr")); });
+				}
+			}
+			if (bSells)
+			{
+				Fix.Button = TEXT("BUY ABROAD");
+				Fix.Go = ECardGo::Abroad;
+			}
+		}
+		return Fix;
+	}
+	const int32* Needed = Book.Needs.Find(bAir ? Key : Kind);
+	const int32 Need = Needed ? *Needed : 0;
+	if (Need <= 0 || !Map->GetData().Regions.IsValidIndex(0))
+	{
+		return Fix;
+	}
+	const TArray<FCampaignRegion>& Regions = Map->GetData().Regions;
+	auto NameOf = [&Regions](int32 Id) { return Regions.IsValidIndex(Id) ? Regions[Id].Name : FString(); };
+	CardWhyTowns();
+	if (!bAir && Here != INDEX_NONE && HereIndustry >= 0)
+	{
+		// On a town's TROOPS board: this town's factories against the kind's.
+		if (HereIndustry >= Need || !Regions.IsValidIndex(Here))
+		{
+			return Fix; // (it has them: something else holds it, and the rules' sentence says what)
+		}
+		Fix.Line = FString::Printf(TEXT("Needs %s here. %s has %d."), *CardWhyFactories(Need), *NameOf(Here), HereIndustry);
+		// Another town of his has them: where the rules would raise it (the arsenal's 'at', this town not doing).
+		const FArsenalOffer* Offer = CardWhyArsenal(Here).Offers.FindByPredicate([&Key](const FArsenalOffer& Each) { return Each.Key == Key; });
+		if (Offer && Offer->At != INDEX_NONE && Offer->At != Here && Regions.IsValidIndex(Offer->At))
+		{
+			Fix.Button = FString::Printf(TEXT("RAISE IT IN %s"), *NameOf(Offer->At).ToUpper());
+			Fix.Go = ECardGo::Troops;
+			Fix.Region = Offer->At;
+			return Fix;
+		}
+	}
+	else
+	{
+		// On the arsenal: the whole country's best town against the kind's (a great power's wing, or a corps nowhere to form).
+		if (CardWhyBest == INDEX_NONE || CardWhyBestHas >= Need)
+		{
+			return Fix;
+		}
+		Fix.Line = FString::Printf(TEXT("Needs a town with %s. Your best, %s, has %d."), *CardWhyFactories(Need), *NameOf(CardWhyBest), CardWhyBestHas);
+	}
+	// No town has them yet: a factory works where one can still go up, the town with the most factories first.
+	if (CardWhyWorks != INDEX_NONE && CardWhyWorksMonths > 0)
+	{
+		Fix.Button = FString::Printf(TEXT("BUILD A FACTORY WORKS IN %s  \u00B7  %d %s"), *NameOf(CardWhyWorks).ToUpper(), CardWhyWorksMonths, CardWhyWorksMonths == 1 ? TEXT("MONTH") : TEXT("MONTHS"));
+		Fix.Go = ECardGo::Build;
+		Fix.Region = CardWhyWorks;
+	}
+	return Fix;
+}
+
+FString ACampaignPlayerController::CardFamilyLine(bool bAir, int32 Here)
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid() || !Session->GetView().bHumanUp)
+	{
+		return FString();
+	}
+	const FString Human = Session->GetView().Human;
+	const FArsenal& Stock = CardWhyArsenal(Here);
+	if (!Stock.bValid || !Stock.bBudget)
+	{
+		return FString();
+	}
+	const FCardWhyBook& Book = CardWhyBook();
+	const FArsenalOffer* Tanks = Stock.Offers.FindByPredicate([](const FArsenalOffer& Each) { return Each.Key == TEXT("corps:arm"); });
+	const FArsenalOffer* Fighters = Stock.Offers.FindByPredicate([](const FArsenalOffer& Each) { return Each.Key == TEXT("air:ftr"); });
+	const FArsenalOffer* Bombers = Stock.Offers.FindByPredicate([](const FArsenalOffer& Each) { return Each.Key == TEXT("air:bmr"); });
+	FString Head;
+	int32 Need = 0;
+	if (!bAir)
+	{
+		// Tanks: nowhere at home has the factories (the rules would raise them nowhere).
+		const int32* Needed = Book.Needs.Find(TEXT("arm"));
+		if (!Tanks || !Needed || Tanks->At != INDEX_NONE)
+		{
+			return FString();
+		}
+		Need = *Needed;
+		Head = FString::Printf(TEXT("Tanks need a town with %s."), *CardWhyFactories(Need));
+	}
+	else
+	{
+		// Aircraft: neither wing can be ordered, and not for the money.
+		if (!Fighters || !Bombers || Fighters->Why.IsEmpty() || Bombers->Why.IsEmpty() || Fighters->bPoor || Bombers->bPoor)
+		{
+			return FString();
+		}
+		if (!Book.Great.Contains(Human))
+		{
+			// (a smaller power: its works' timetable, in the rules' own sentence, said once)
+			return Fighters->Why == Bombers->Why ? Fighters->Why : FString::Printf(TEXT("%s %s"), *Fighters->Why, *Bombers->Why);
+		}
+		const int32* NeedFighters = Book.Needs.Find(TEXT("air:ftr"));
+		const int32* NeedBombers = Book.Needs.Find(TEXT("air:bmr"));
+		CardWhyTowns();
+		if (!NeedFighters || !NeedBombers || CardWhyBestHas >= *NeedFighters)
+		{
+			return FString(); // (the industry is there: the cards say what else holds them)
+		}
+		Need = *NeedFighters;
+		Head = FString::Printf(TEXT("Fighters need a town with %s, bombers %d."), *CardWhyFactories(Need), *NeedBombers);
+	}
+	CardWhyTowns();
+	const TArray<FCampaignRegion>& Regions = Map->GetData().Regions;
+	if (!Regions.IsValidIndex(CardWhyBest))
+	{
+		return Head;
+	}
+	const FString Works = Regions.IsValidIndex(CardWhyWorks) ? Regions[CardWhyWorks].Name : FString();
+	const FString Way = Works.IsEmpty() ? FString(TEXT("."))
+		: CardWhyWorks == CardWhyBest ? FString(TEXT(": build a factory works there."))
+		: FString::Printf(TEXT(": build a factory works in %s."), *Works);
+	if (CardWhyBestHas <= 0)
+	{
+		return Works.IsEmpty() ? FString::Printf(TEXT("%s None of your towns has a factory."), *Head)
+			: FString::Printf(TEXT("%s None of your towns has a factory: build a factory works in %s."), *Head, *Works);
+	}
+	return FString::Printf(TEXT("%s Your best is %s with %d%s"), *Head, *Regions[CardWhyBest].Name, CardWhyBestHas, *Way);
+}
+
+void ACampaignPlayerController::GoCardFix(const FCardFix& Fix)
+{
+	switch (Fix.Go)
+	{
+	case ECardGo::Troops:
+		OpenTroopsBoard(Fix.Region);
+		break;
+	case ECardGo::Build:
+		OpenBuildBoard(Fix.Region);
+		CardWhyLit = Fix.Region; // (its factory card lit, until another province is picked)
+		break;
+	case ECardGo::Research:
+		OpenResearch();
+		break;
+	case ECardGo::Abroad:
+		OpenPage(TEXT("abroad"));
+		break;
+	default:
+		break;
+	}
+}
+
+void ACampaignPlayerController::OpenTroopsBoard(int32 RegionId)
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || RegionId == INDEX_NONE || bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Session->GetView().Human.IsEmpty())
+	{
+		return;
+	}
+	ClosePage();
+	CloseArsenal();
+	CloseDiplomacy();
+	CloseResearch();
+	CloseGenerals();
+	CampaignSounds::Play(this, TEXT("click"), 0.6f);
+	ShowProvince(RegionId); // (closes the ledger, picks the town and flies to it)
+	SetProvinceTab(1);
+}
+
+void ACampaignPlayerController::RaiseSeveral(const FString& Action, int32 Count)
+{
+	if (Count <= 1)
+	{
+		ProvinceAction(Action);
+		return;
+	}
+	FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid() || Map->GetSelectedRegion() == INDEX_NONE)
+	{
+		return;
+	}
+	// The same order Count times, as one press each would give it (the rules take any number of corps at one town in a
+	// month: money, men and the town's industry are the only bounds); the first the rules refuse ends it.
+	const int32 Where = Map->GetSelectedRegion();
+	TArray<FString> Notes;
+	FString Refused; // (the rules' own reason for the first they refuse, said as one press would say it)
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		FString Note;
+		if (!Session->OrderInProvince(Action, Where, Note))
+		{
+			Refused = Note;
+			break;
+		}
+		Notes.Add(Note);
+	}
+	RefreshRegionPanel(Where);
+	if (Notes.Num() == 0)
+	{
+		Notify(Refused.IsEmpty() ? FString(TEXT("That cannot be ordered now.")) : Refused, 5.0);
+		return;
+	}
+	CampaignSounds::Play(this, TEXT("stamp"), 0.6f);
+	// (the count first; then why the next was refused, in the rules' words, or the last order's own line)
+	Notify(Notes.Num() < Count
+		? FString::Printf(TEXT("Only %d of %d could be ordered. %s"), Notes.Num(), Count, Refused.IsEmpty() ? *Notes.Last() : *Refused)
+		: FString::Printf(TEXT("%d ordered, to form side by side. %s"), Notes.Num(), *Notes.Last()), 7.0);
+}
+
+void ACampaignPlayerController::OrderFromArsenalTimes(const FString& Key, int32 Count)
+{
+	if (Count <= 1)
+	{
+		OrderFromArsenal(Key);
+		return;
+	}
+	FCampaignSession* Session = GetSession();
+	if (!Session || !bArsenalOpen)
+	{
+		return;
+	}
+	const FCampaignView& View = Session->GetView();
+	const bool bMine = View.RegionHolder.IsValidIndex(SelectedRegion) && View.RegionHolder[SelectedRegion] == View.Human;
+	TArray<FString> Names;
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		FString Name;
+		if (!Session->OrderArsenal(Key, bMine ? SelectedRegion : INDEX_NONE, Name))
+		{
+			break;
+		}
+		Names.Add(Name);
+	}
+	if (Names.Num() == 0)
+	{
+		Notify(TEXT("That could not be ordered."), 4.0);
+	}
+	else
+	{
+		Notify(Names.Num() < Count
+			? FString::Printf(TEXT("Only %d of %d could be ordered: %s."), Names.Num(), Count, *FString::Join(Names, TEXT(", ")))
+			: FString::Printf(TEXT("Ordered, to form side by side: %s."), *FString::Join(Names, TEXT(", "))), 6.0);
+		CampaignSounds::Play(this, TEXT("coins"), 0.6f);
+		CampaignSounds::PlayLater(this, CampaignSounds::OfOrder(Key), 0.35f, 0.35f);
+	}
+	const int32 Revision = Arsenal.Revision + 1;
+	Arsenal = Session->Arsenal(bMine ? SelectedRegion : INDEX_NONE);
+	Arsenal.Revision = Revision;
+	RefreshRegionPanel(SelectedRegion);
+}
+// ---- (end release 2)
+
+// ---- (release 2, tc.UI.BuildDoor; Brian, 16 December 2026: "i still dont find an easy place to build units?")
+namespace
+{
+	// (Release 2; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks
+	// and planes?"; shown one BUILD door for troops, planes, ships and buildings in place of TROOPS and BUILD, he answered
+	// "yes to all".) One BUILD door on the top bar that opens THE HOME FRONT. -TheaterBuildDoor for a run; the ship list's
+	// row "builddoor" sets it. The rules name the board's room only when told so as they load (CampaignSession.cpp), so a
+	// change on OPTIONS counts from the next campaign begun or loaded: until then the door opens the arsenal.
+	TAutoConsoleVariable<int32> CVarBuildDoor(
+		TEXT("tc.UI.BuildDoor"), 0,
+		TEXT("1 shows one BUILD door on the top bar in place of TROOPS and BUILD: it and the key 1 open THE HOME FRONT, every town's buildings and every corps, wing and ship on one board, with the arsenal a link on its head (the arsenal where the rules give no board); 0 TROOPS and BUILD as before (as -TheaterBuildDoor). The board's room is named by the rules when a campaign's rules are loaded, so set it before the campaign is begun or loaded."));
+}
+
+bool ACampaignPlayerController::IsBuildDoorStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterBuildDoor"));
+	return bAsked || CVarBuildDoor.GetValueOnGameThread() != 0;
+}
+
+void ACampaignPlayerController::OpenBuildDoor()
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || bWatching || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || Session->GetView().Human.IsEmpty())
+	{
+		return; // (as every door: nobody playing, or the table busy)
+	}
+	// Never a dead end: where the rules give no board (the room not named, his country fallen, a campaign begun before the
+	// switch was set) or it comes back without its board, the arsenal opens instead, so there is always a way to build.
+	if (Session->GetView().PageIds.Contains(TEXT("home")))
+	{
+		OpenPage(TEXT("home"));
+		if (bPageOpen && Page.Home.bValid)
+		{
+			return;
+		}
+		UE_LOG(LogTheater, Warning, TEXT("Build door: the rules' room \"home\" came back without its board: the arsenal opens instead"));
+	}
+	else
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Build door: the rules offer no room \"home\" (tc.UI.BuildDoor set after the campaign was begun or loaded, or no capital to build in): the arsenal opens instead"));
+	}
+	OpenArsenal();
+	if (!bArsenalOpen)
+	{
+		Notify(TEXT("Nothing can be built or raised now."), 4.0);
+	}
+}
+
+void ACampaignPlayerController::ToggleBuildDoor()
+{
+	if (IsHomeFrontOpen())
+	{
+		ClosePage();
+	}
+	else if (bArsenalOpen)
+	{
+		CloseArsenal(); // (the arsenal the door fell back to, or reached from the board's head: the key 1 shuts it, as before)
+	}
+	else
+	{
+		OpenBuildDoor();
+	}
+}
+
+FCardFix ACampaignPlayerController::HomeRaiseFix(const FHomeRaise& Offer)
+{
+	// The board's RAISE list is the arsenal's own offers with no province in mind (the rules' homeBoard: arsenalOffers(s,
+	// -1), works left out), by the same keys ("corps:arm", "air:ftr", "ship:dd"). Whether money alone is in the way is the
+	// arsenal's to say: the board sends only its sentence.
+	bool bPoor = false;
+	if (Page.Home.bValid && Page.Home.bUp)
+	{
+		const FArsenalOffer* Same = CardWhyArsenal(INDEX_NONE).Offers.FindByPredicate([&Offer](const FArsenalOffer& Each) { return Each.Key == Offer.Key; });
+		bPoor = Same && Same->bPoor;
+	}
+	return CardFixFor(Offer.Key, INDEX_NONE, Offer.Why, bPoor, Offer.Cost, -1);
+}
+
+void ACampaignPlayerController::RaiseFromHomeTimes(const FString& Act, int32 Count)
+{
+	if (Count <= 1)
+	{
+		PressPage(Act);
+		return;
+	}
+	FCampaignSession* Session = GetSession();
+	if (!Session || !bPageOpen || !Page.Home.bValid || Act.IsEmpty())
+	{
+		return;
+	}
+	// The board's own order ("home:order:<key>", raised where the rules raise it) Count times, as one press each would give
+	// it; the first the rules refuse ends it. The board is read again once, at the end.
+	const FString Id = Page.Id;
+	TArray<FString> Notes;
+	FString Refused;
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		FString Note;
+		if (!Session->Act(Act, PageRegion(Id), Note))
+		{
+			Refused = Note;
+			break;
+		}
+		Notes.Add(Note);
+	}
+	CampaignSounds::Play(this, Notes.Num() > 0 ? TEXT("stamp") : TEXT("click"), 0.6f);
+	if (Notes.Num() > 0)
+	{
+		ShowWar(Session->GetView(), TArray<FCorpsMove>());
+		RefreshOrders();
+		Notify(Notes.Num() < Count
+			? FString::Printf(TEXT("Only %d of %d could be ordered. %s"), Notes.Num(), Count, Refused.IsEmpty() ? *Notes.Last() : *Refused)
+			: FString::Printf(TEXT("%d ordered, to form side by side. %s"), Notes.Num(), *Notes.Last()), 7.0);
+	}
+	else
+	{
+		Notify(Refused.IsEmpty() ? FString(TEXT("That cannot be ordered now.")) : Refused, 5.0);
+	}
+	const int32 Revision = Page.Revision + 1;
+	Page = Session->Page(Id, PageRegion(Id));
+	Page.Revision = Revision;
+	bPageOpen = Page.bValid;
+	LessonPageChanged();
+}
+// ---- (end release 2)
+
+int32 ACampaignPlayerController::GetScreenSize()
+{
+	if (GScreenSize < 0)
+	{
+		const int32 Asked = ScreenSizeAsked();
+		GScreenSize = Asked >= 0 ? Asked : 1; // (MEDIUM as it comes: Brian's ask of 16 December 2026)
+	}
+	return GScreenSize;
+}
+
+void ACampaignPlayerController::SetScreenSize(int32 Size)
+{
+	GScreenSize = FMath::Clamp(Size, 0, 2);
+}
+
+float ACampaignPlayerController::GetScreenSizeScale()
+{
+	const int32 Size = GetScreenSize();
+	return Size == 0 ? 1.0f : Size == 2 ? 2.0f / 3.0f : 0.8f;
+}
+
+void ACampaignPlayerController::SetSmallMapFolded(bool bFold)
+{
+	if (bSmallMapFolded == bFold)
+	{
+		return;
+	}
+	CampaignSounds::Play(this, TEXT("click"), 0.6f);
+	bSmallMapFolded = bFold;
+	RegionPanel.Revision = ++PanelRevision; // (a town's board laid out short of the small map is laid out again for the room it has now)
+	SaveOptions();
+}
+
+float ACampaignPlayerController::GetViewTurn() const
+{
+	const ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
+	if (!Eye)
+	{
+		return 0.0f;
+	}
+	// (the yaw runs on past a whole turn as the view is turned round and round: north is its nearest whole turn)
+	const float Yaw = Eye->GetYaw();
+	return Yaw - 360.0f * FMath::RoundToFloat(Yaw / 360.0f);
+}
+
+bool ACampaignPlayerController::IsCompassShown() const
+{
+	return bCompass && !bWatching && IsMapShown() && FMath::Abs(GetViewTurn()) > 3.0f;
+}
+
+void ACampaignPlayerController::TurnToNorth()
+{
+	ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
+	if (!Eye)
+	{
+		return;
+	}
+	CampaignSounds::Play(this, TEXT("click"), 0.6f);
+	// (the nearest whole turn is never more than half a turn away: the short way round; the tilt asked for is kept)
+	const float Yaw = Eye->GetYaw();
+	Eye->SetHeading(360.0f * FMath::RoundToFloat(Yaw / 360.0f), Eye->GetTilt());
+}
+
+void ACampaignPlayerController::FrameTownSoon(int32 RegionId)
+{
+	if (bScripted || bWatching || RegionId == INDEX_NONE)
+	{
+		FrameTownFor = INDEX_NONE;
+		return;
+	}
+	FrameTownFor = RegionId;
+	FrameTownFrom = FPlatformTime::Seconds() + 0.3; // (the board is laid out, and its place on the screen taken, a frame or two after it opens)
+	FrameTownUntil = FPlatformTime::Seconds() + 4.0; // (the flight to the town that opened it comes first)
+}
+
+void ACampaignPlayerController::FrameTownTick()
+{
+	if (FrameTownFor == INDEX_NONE)
+	{
+		return;
+	}
+	const FVector CameraSpot = PlayerCameraManager ? PlayerCameraManager->GetCameraLocation() : FVector::ZeroVector;
+	const bool bViewStill = FVector::DistSquared(CameraSpot, FrameTownSpot) < 1.0;
+	FrameTownSpot = CameraSpot;
+	const double Now = FPlatformTime::Seconds();
+	// (a turn or a drag of the view, another town, or the month played out: the map stays where the player put it)
+	if (!Map.IsValid() || Map->GetSelectedRegion() != FrameTownFor || bScripted || bWatching || bDragging || bTurning || Now > FrameTownUntil)
+	{
+		FrameTownFor = INDEX_NONE;
+		return;
+	}
+	if (Now < FrameTownFrom || !bViewStill || bLeftHeld || bRightHeld)
+	{
+		return;
+	}
+	const int32 Town = FrameTownFor;
+	FrameTownFor = INDEX_NONE;
+	FrameTownClear(Town);
+}
+
+void ACampaignPlayerController::FrameTownClear(int32 RegionId)
+{
+	// (as FrameReach frames an army's reach, for one town: its board along the foot, its tab, the date card and the corner)
+	ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn());
+	int32 Width = 0, Height = 0;
+	GetViewportSize(Width, Height);
+	if (!Eye || !Map.IsValid() || !Map->GetData().Regions.IsValidIndex(RegionId) || Width <= 0 || Height <= 0 || FrameOnScreen.Num() == 0)
+	{
+		return;
+	}
+	const FVector2D Screen(Width, Height);
+	const double Gap = 0.01 * Screen.Y;
+	TArray<FBox2D> Panels;
+	for (const FBox2D& Each : FrameOnScreen)
+	{
+		Panels.Add(FBox2D(Each.Min - FVector2D(Gap, Gap), Each.Max + FVector2D(Gap, Gap)));
+	}
+	const FVector2D Place = Map->GetData().Regions[RegionId].Center;
+	FVector2D Spot;
+	if (!ProjectWorldLocationToScreen(Map->MapToWorld(Place.X, Place.Y), Spot) || Spot.X < -Screen.X || Spot.X > 2.0 * Screen.X || Spot.Y < -Screen.Y || Spot.Y > 2.0 * Screen.Y)
+	{
+		return; // (behind the eye, or round the world's seam: not framed)
+	}
+	// The town, its pieces over it and its name plate under it: a box round its middle, a tenth of the screen's height each
+	// way (in the viewport's own pixels, which are the Mac's fine ones).
+	const double Room = 0.1 * Screen.Y;
+	const FBox2D Ground(Spot - FVector2D(Room, Room), Spot + FVector2D(Room, Room));
+	bool bHidden = Spot.X < 0.0 || Spot.Y < 0.0 || Spot.X > Screen.X || Spot.Y > Screen.Y;
+	for (const FBox2D& Panel : Panels)
+	{
+		bHidden |= Panel.Intersect(Ground);
+	}
+	if (!bHidden)
+	{
+		return; // (it stands clear already: the map stays where it is)
+	}
+	TArray<double> Xs = { 0.0, Screen.X }, Ys = { 0.0, Screen.Y };
+	for (const FBox2D& Panel : Panels)
+	{
+		Xs.AddUnique(FMath::Clamp(Panel.Min.X, 0.0, Screen.X));
+		Xs.AddUnique(FMath::Clamp(Panel.Max.X, 0.0, Screen.X));
+		Ys.AddUnique(FMath::Clamp(Panel.Min.Y, 0.0, Screen.Y));
+		Ys.AddUnique(FMath::Clamp(Panel.Max.Y, 0.0, Screen.Y));
+	}
+	Xs.Sort();
+	Ys.Sort();
+	const FVector2D Need = Ground.GetSize(), Middle = Ground.GetCenter();
+	auto ShiftInto = [&Need, &Middle](const FBox2D& Open, bool bFits) -> FVector2D
+	{
+		if (!bFits)
+		{
+			return Open.GetCenter() - Middle;
+		}
+		const FVector2D Low = Open.Min + Need * 0.5, High = Open.Max - Need * 0.5;
+		return FVector2D(FMath::Clamp(Middle.X, Low.X, High.X), FMath::Clamp(Middle.Y, Low.Y, High.Y)) - Middle;
+	};
+	FBox2D Best(ForceInit);
+	double BestFit = 0.0, BestTravel = 0.0;
+	for (int32 Left = 0; Left < Xs.Num(); ++Left)
+	{
+		for (int32 Right = Left + 1; Right < Xs.Num(); ++Right)
+		{
+			for (int32 Top = 0; Top < Ys.Num(); ++Top)
+			{
+				for (int32 Bottom = Top + 1; Bottom < Ys.Num(); ++Bottom)
+				{
+					const FBox2D Open(FVector2D(Xs[Left], Ys[Top]), FVector2D(Xs[Right], Ys[Bottom]));
+					const FVector2D Size = Open.GetSize();
+					if (Size.X < Need.X * 0.5 || Size.Y < Need.Y * 0.5)
+					{
+						continue;
+					}
+					bool bClear = true;
+					for (const FBox2D& Panel : Panels)
+					{
+						if (Panel.Min.X < Open.Max.X - 0.5 && Panel.Max.X > Open.Min.X + 0.5 && Panel.Min.Y < Open.Max.Y - 0.5 && Panel.Max.Y > Open.Min.Y + 0.5)
+						{
+							bClear = false;
+							break;
+						}
+					}
+					if (!bClear)
+					{
+						continue;
+					}
+					const double Fit = FMath::Min(1.0, FMath::Min(Size.X / FMath::Max(Need.X, 1.0), Size.Y / FMath::Max(Need.Y, 1.0)));
+					const double Travel = ShiftInto(Open, Fit >= 0.999).Size();
+					if (Fit > BestFit + 0.01 || (Fit > BestFit - 0.01 && Travel < BestTravel))
+					{
+						Best = Open;
+						BestFit = Fit;
+						BestTravel = Travel;
+					}
+				}
+			}
+		}
+	}
+	if (!Best.bIsValid || BestFit <= 0.0)
+	{
+		return;
+	}
+	// (the eye keeps its height: only the table slides under it)
+	const FVector2D Shift = ShiftInto(Best, BestFit >= 0.999);
+	auto OnTable = [this](const FVector2D& At, FVector& Out) -> bool
+	{
+		FVector Origin, Direction;
+		return DeprojectScreenPositionToWorld(static_cast<float>(At.X), static_cast<float>(At.Y), Origin, Direction) && RayOnTable(Origin, Direction, Out);
+	};
+	FVector GroundAt, GoalAt;
+	if (!OnTable(Middle, GroundAt) || !OnTable(Middle + Shift, GoalAt))
+	{
+		return;
+	}
+	const FVector Focus = Eye->GetFocus();
+	const FVector Goal = GroundAt - (GoalAt - Focus);
+	if (FVector::Dist2D(Goal, Focus) < 1.0)
+	{
+		return;
+	}
+	Eye->GoTo(FVector(Goal.X, Goal.Y, 0.0), -1.0f, false);
+	// (as FrameReach: the view moved under a pointer that did not)
+	float PointerX = 0.0f, PointerY = 0.0f;
+	TipHushedAt = GetMousePosition(PointerX, PointerY) ? FVector2D(PointerX, PointerY) : LastMouse;
+	bTipHushed = true;
 }
 
 namespace
@@ -2289,7 +3626,9 @@ namespace
 bool ACampaignPlayerController::IsHomeFrontStyle()
 {
 	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterHomeFront"));
-	return bAsked || CVarHomeFront.GetValueOnGameThread() != 0;
+	// (release 2, tc.UI.BuildDoor: the one BUILD door opens this board, so the board is on with it; its own HOME FRONT door
+	// on the top bar stays away while the BUILD door stands in its place)
+	return bAsked || CVarHomeFront.GetValueOnGameThread() != 0 || IsBuildDoorStyle();
 }
 
 namespace
@@ -3573,10 +4912,26 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 			FarKept.Add(SelectedRegion);
 		}
 	}
+	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+	// Every plate wears its town's standing tag; and from far off a town of standing 5 or more whose name is not shown at
+	// this height keeps its tag alone, so that the whole map reads as where the value is. Those are gathered here (on the
+	// stack: this runs every frame), and at most the 40 highest on the screen handed over, after the name plates.
+	const bool bStanding = IsTownStandingStyle() && TownStandingRows.Num() > 0;
+	TArray<TPair<const ACampaignMapActor::FPlateSpot*, FVector2D>, TInlineAllocator<160>> BareTags;
+	// ---- (end release 2)
 	for (const ACampaignMapActor::FPlateSpot& Spot : Map->GetPlateSpots())
 	{
 		if (Spot.Tier > State && !FarKept.Contains(Spot.Region))
 		{
+			// ---- (release 2, tc.Map.TownStanding)
+			FVector2D BareAt;
+			if (bStanding && TownStandingRows.IsValidIndex(Spot.Region) && TownStandingRows[Spot.Region].Now >= TheaterTownStanding::BareFrom
+				&& OneView.Project(Spot.World + Toward * Spot.Reach, BareAt)
+				&& BareAt.X > -40.0 && BareAt.X < Width + 40.0 && BareAt.Y > -20.0 && BareAt.Y < Height + 20.0)
+			{
+				BareTags.Add(TPair<const ACampaignMapActor::FPlateSpot*, FVector2D>(&Spot, BareAt));
+			}
+			// ---- (end release 2)
 			continue;
 		}
 		FVector2D Screen;
@@ -3598,6 +4953,10 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		{
 			Plate.Colour = FLinearColor(Nation->Color);
 		}
+		if (bStanding)
+		{
+			PutTownStanding(Plate); // (release 2, tc.Map.TownStanding: the tag at the plate's left end)
+		}
 	}
 	// (The same read of run 4.) The plates are laid down in this order and a plate that would overlap one already down is
 	// left out, so the picked town's goes first: where it and a neighbour's would overlap, it is the neighbour's that goes.
@@ -3610,6 +4969,44 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		}
 		return A.Rank > B.Rank;
 	});
+	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+	// The bare tags, after the name plates so that a name always wins the room: the highest standings first, at most 40
+	// (where more stand on the screen, those of the lowest standing taken are the ones left out, in the map's own order).
+	if (BareTags.Num() > 0)
+	{
+		int32 Room[10] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+		for (const TPair<const ACampaignMapActor::FPlateSpot*, FVector2D>& Bare : BareTags)
+		{
+			++Room[FMath::Clamp(TownStandingRows[Bare.Key->Region].Now, 0, 9)];
+		}
+		int32 Left = TheaterTownStanding::BareMost;
+		for (int32 Level = 9; Level >= 0; --Level)
+		{
+			Room[Level] = FMath::Min(Room[Level], Left);
+			Left -= Room[Level];
+		}
+		for (const TPair<const ACampaignMapActor::FPlateSpot*, FVector2D>& Bare : BareTags)
+		{
+			const int32 Level = FMath::Clamp(TownStandingRows[Bare.Key->Region].Now, 0, 9);
+			if (Room[Level] <= 0)
+			{
+				continue;
+			}
+			--Room[Level];
+			FTownPlate& Tag = Out.AddDefaulted_GetRef();
+			Tag.At = Bare.Value;
+			Tag.Region = Bare.Key->Region;
+			Tag.bStandingBare = true;
+			Tag.Rank = Bare.Key->Rank;
+			const FString BareHolder = View.RegionHolder.IsValidIndex(Tag.Region) ? View.RegionHolder[Tag.Region] : (Data.Regions.IsValidIndex(Tag.Region) ? Data.Regions[Tag.Region].Owner : FString());
+			if (const FCampaignNation* Nation = Data.FindNation(BareHolder))
+			{
+				Tag.Colour = FLinearColor(Nation->Color);
+			}
+			PutTownStanding(Tag);
+		}
+	}
+	// ---- (end release 2)
 	// The town a directive of the war cabinet names wears a small brass seal with the months left on it, at any height;
 	// and the town the player has promised the cabinet wears one in wax red. (Where they are the same town, side by side.)
 	for (int32 Which = 0; Which < 2; ++Which)
@@ -3836,6 +5233,149 @@ void ACampaignPlayerController::GetTownPlates(TArray<FTownPlate>& Out) const
 		}
 	}
 }
+
+// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+void ACampaignPlayerController::ForgetTownStanding()
+{
+	TownStandingRows.Reset();
+	TownStandingTurn = -1;
+	TownStandingHuman.Reset();
+}
+
+void ACampaignPlayerController::NoteTownStanding(const FCampaignView& View)
+{
+	THEATER_SPEED_SCOPE(NoteTownStanding);
+	FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid())
+	{
+		return;
+	}
+	const FCampaignMapData& Data = Map->GetData();
+	const int32 RegionCount = Data.Regions.Num();
+	if (View.Turn != TownStandingTurn || View.Human != TownStandingHuman || TownStandingRows.Num() != RegionCount)
+	{
+		// A new month (or the first picture of a war): the rules' list of towns is asked again, once, for what each town
+		// pays and its factories and victory points as they are now. What each stood at as the last month ended is kept
+		// for the rise and the fall; where this month does not follow that one in the same war, nothing is kept.
+		const bool bFollows = TownStandingTurn >= 0 && View.Turn == TownStandingTurn + 1 && View.Human == TownStandingHuman && TownStandingRows.Num() == RegionCount;
+		TownStandingRows.SetNum(RegionCount);
+		for (FTownStandingRow& Row : TownStandingRows)
+		{
+			Row.Last = bFollows ? Row.Now : 0;
+			Row.bKnown = false;
+			Row.Now = 0;
+		}
+		TownStandingTurn = View.Turn;
+		TownStandingHuman = View.Human;
+		const TArray<FTownInfo> Listed = Session->Towns();
+		for (const FTownInfo& Town : Listed)
+		{
+			if (!TownStandingRows.IsValidIndex(Town.Region) || !Data.Regions.IsValidIndex(Town.Region))
+			{
+				continue;
+			}
+			const FCampaignRegion& Region = Data.Regions[Town.Region];
+			FTownStandingRow& Row = TownStandingRows[Town.Region];
+			Row.bKnown = true;
+			Row.Worth = FMath::Max(Town.Worth, 0);
+			Row.VictoryPoints = FMath::Max(Town.VictoryPoints >= 0 ? Town.VictoryPoints : Region.VictoryPoints, 0);
+			Row.Factories = FMath::Max(Town.Factories >= 0 ? Town.Factories : Region.Factories, 0);
+			Row.Metal = Town.Size.Equals(TEXT("capital"), ESearchCase::IgnoreCase) ? 3
+				: Town.Size.Equals(TEXT("city"), ESearchCase::IgnoreCase) ? 2
+				: Town.Size.Equals(TEXT("town"), ESearchCase::IgnoreCase) ? 1 : 0;
+		}
+	}
+	// The damage he knows of: his own towns' and those his intelligence reaches, as their plates under the name say it
+	// (the rules' list has every town's, but another country's ruins are not his to see unless his eyes are there).
+	for (FTownStandingRow& Row : TownStandingRows)
+	{
+		Row.Damage = 0;
+	}
+	for (const FCityGlance& Town : View.Glance)
+	{
+		if (TownStandingRows.IsValidIndex(Town.Region) && !Town.DamageFigure.IsEmpty())
+		{
+			TownStandingRows[Town.Region].Damage = FMath::Clamp(Town.Damage, 0, 100);
+		}
+	}
+	for (FTownStandingRow& Row : TownStandingRows)
+	{
+		Row.Now = Row.bKnown ? TheaterTownStanding::Of(Row.Worth, Row.VictoryPoints, Row.Damage) : 0;
+		Row.Hollow = Row.bKnown ? TheaterTownStanding::Hollow(Row.Factories, Row.Damage) : 0;
+	}
+}
+
+void ACampaignPlayerController::PutTownStanding(FTownPlate& Plate) const
+{
+	if (!TownStandingRows.IsValidIndex(Plate.Region))
+	{
+		return;
+	}
+	const FTownStandingRow& Row = TownStandingRows[Plate.Region];
+	if (!Row.bKnown || Row.Now <= 0)
+	{
+		return;
+	}
+	Plate.Standing = Row.Now;
+	Plate.StandingMove = Row.Last <= 0 || Row.Last == Row.Now ? 0 : Row.Now > Row.Last ? 1 : -1;
+	Plate.StandingMetal = Row.Metal;
+	Plate.StandingFactories = Row.Factories;
+	Plate.StandingHollow = Row.Hollow;
+}
+
+FString ACampaignPlayerController::TownStandingLine(int32 RegionId) const
+{
+	if (!IsTownStandingStyle() || !TownStandingRows.IsValidIndex(RegionId) || !Map.IsValid() || !Map->GetData().Regions.IsValidIndex(RegionId))
+	{
+		return FString();
+	}
+	const FTownStandingRow& Row = TownStandingRows[RegionId];
+	if (!Row.bKnown || Row.Now <= 0)
+	{
+		return FString();
+	}
+	// "Gothenburg  ·  standing 4  ·  town  ·  pays 118 a month  ·  1 factory  ·  1 victory point": the same figures the tag
+	// is worked out from, in the order the tag shows them (the numeral, the metal, the notches), then the rest.
+	const FTownInfo* Town = Map->TownOf(RegionId);
+	const FCampaignRegion& Region = Map->GetData().Regions[RegionId];
+	TArray<FString> Parts;
+	Parts.Add(Town && !Town->Name.IsEmpty() ? Town->Name : Region.Name);
+	FString Said = FString::Printf(TEXT("standing %d"), Row.Now);
+	if (Row.Last > 0 && Row.Last != Row.Now)
+	{
+		Said += FString::Printf(TEXT(" (%s from %d this month)"), Row.Now > Row.Last ? TEXT("up") : TEXT("down"), Row.Last);
+	}
+	Parts.Add(Said);
+	static const TCHAR* const Sizes[4] = { TEXT("village"), TEXT("town"), TEXT("city"), TEXT("capital") };
+	Parts.Add(Sizes[FMath::Clamp(Row.Metal, 0, 3)]);
+	if (Row.Worth > 0)
+	{
+		Parts.Add(Row.Damage > 0 ? FString::Printf(TEXT("pays %d a month, %d%% of it wrecked"), Row.Worth, Row.Damage) : FString::Printf(TEXT("pays %d a month"), Row.Worth));
+	}
+	if (Row.Factories > 0)
+	{
+		FString Works = FString::Printf(TEXT("%d %s"), Row.Factories, Row.Factories == 1 ? TEXT("factory") : TEXT("factories"));
+		if (Row.Hollow > 0)
+		{
+			Works += FString::Printf(TEXT(" (%d out of use)"), Row.Hollow);
+		}
+		Parts.Add(Works);
+	}
+	if (Region.bOil)
+	{
+		Parts.Add(TEXT("oil"));
+	}
+	if (Region.bPort)
+	{
+		Parts.Add(TEXT("harbour"));
+	}
+	if (Row.VictoryPoints > 0)
+	{
+		Parts.Add(FString::Printf(TEXT("%d %s"), Row.VictoryPoints, Row.VictoryPoints == 1 ? TEXT("victory point") : TEXT("victory points")));
+	}
+	return FString::Join(Parts, TEXT("  \u00B7  "));
+}
+// ---- (end release 2)
 
 int32 ACampaignPlayerController::GateUnder(const FVector2D& Pointer) const
 {
@@ -4531,9 +6071,14 @@ void ACampaignPlayerController::OpenHowToPlay()
 		Section.Heading = Heading;
 		Section.Body = Body;
 	};
-	Add(TEXT("THE TABLE"),
-		TEXT("You are looking down at a map table. Drag to move across it, scroll to zoom, and right-drag (or press Q and E) to turn the view. ")
-		TEXT("Every flag is an army, a fleet or an air fleet, and the number under it is its strength. Click any province to see who holds it and what it has."));
+	// (Release 2, tc.Map.Trackpad: the trackpad's fingers named where the switch is on)
+	Add(TEXT("THE TABLE"), IsTrackpadStyle()
+		? TEXT("You are looking down at a map table. Drag it, or slide two fingers on a trackpad, to move across it; scroll or pinch to zoom in where the pointer is; ")
+		  TEXT("right-drag, twist two fingers or press Q and E to turn the view, and hold Option as you slide to tilt it. Double-click open ground to glide there. ")
+		  TEXT("(OPTIONS can make the two-finger slide zoom instead.) ")
+		  TEXT("Every flag is an army, a fleet or an air fleet, and the number under it is its strength. Click any province to see who holds it and what it has.")
+		: TEXT("You are looking down at a map table. Drag to move across it, scroll to zoom, and right-drag (or press Q and E) to turn the view. ")
+		  TEXT("Every flag is an army, a fleet or an air fleet, and the number under it is its strength. Click any province to see who holds it and what it has."));
 	Add(TEXT("A MONTH"),
 		TEXT("Each turn is one month. Give your orders, then press END THE MONTH, or Enter. The other nations move, and the month's news is shown at the top right. ")
 		TEXT("Every corps has a few moves each month: marching through friendly ground costs one, and entering enemy ground costs more."));
@@ -4553,9 +6098,13 @@ void ACampaignPlayerController::OpenHowToPlay()
 		TEXT("In the grand campaign you see only what your armies and your agents can see. A foreign army far off shows as a flag with a question mark, or not at all. ")
 		TEXT("DIPLOMACY has a door to THE SECRET SERVICE, where you recruit agents, send them to the province selected on the map, and give them work: watching, reading a government's books, sabotage, or guarding at home. The fog can be lifted there if you would rather see everything.\n")
 		TEXT("When the war between the alliances is decided, DIPLOMACY gains a door to THE LAST ACT. You can take the victory and keep the peace, or choose World Domination, where every nation still standing fights every other."));
-	Add(TEXT("MONEY AND BUILDING"),
-		TEXT("Every province you hold pays into your treasury each month. The treasury is at the top left: click it, or LEDGER, for the books.\n")
-		TEXT("The ARSENAL sells corps, aircraft, ships and works such as factories, shipyards, airfields and anti-aircraft guns. Click one of your own provinces first, so the game knows where to build. Works you build stand on the map."));
+	// (Release 2, tc.UI.BuildDoor; the campaign playtest of 22 December 2026: the Guide named the ARSENAL, a door the
+	// one BUILD door hides. Each sentence is said whole for either case, as THE TABLE's is for the trackpad.)
+	Add(TEXT("MONEY AND BUILDING"), IsBuildDoorStyle()
+		? TEXT("Every province you hold pays into your treasury each month. The treasury is at the top left: click it, or LEDGER, for the books.\n")
+		  TEXT("BUILD on the top bar (key 1) is the one place to order: corps, aircraft and ships to raise, and in each town works such as factories, shipyards, airfields and anti-aircraft guns. A card you cannot order yet says why, with a button to the fix. Works you build stand on the map.")
+		: TEXT("Every province you hold pays into your treasury each month. The treasury is at the top left: click it, or LEDGER, for the books.\n")
+		  TEXT("The ARSENAL sells corps, aircraft, ships and works such as factories, shipyards, airfields and anti-aircraft guns. Click one of your own provinces first, so the game knows where to build. Works you build stand on the map."));
 	Add(TEXT("OIL AND SUPPLIES"),
 		TEXT("In the grand campaign a great power keeps stocks of oil and of supplies. The two gauges under the treasury show how full the depots are and how many months they will last; rest the mouse on one to read where it comes from and where it goes. ")
 		TEXT("Tanks, aircraft and ships burn oil, and the people at home and the army eat supplies. Much of both comes by sea along the dashed lanes on the map: pale where cargoes get through, amber where raiders are at them, red where the lane is cut. The game warns you when a stock has six months left."));
@@ -4592,7 +6141,11 @@ void ACampaignPlayerController::OpenHowToPlay()
 		TEXT("A fighter group patrols its own sky, sticks with a bomber group as escort, or rests. Any group can fly one raid a month. To plan a raid you pick its kind and its target, and you are shown the chance of success and the losses to expect. ")
 		TEXT("Then you choose which groups fly it, from one airfield or several: bombers that meet up lose fewer of their number. The raid is flown at once, and you watch it go. ")
 		TEXT("When a month with great events ends, a newsreel tells them over the map: Space skips it, and K turns newsreels off or on. ")
-		TEXT("Engineers lay out new airfields and enlarge old ones; the ARSENAL builds bigger ones. In a historical scenario air fleets are given a mission for the month instead."));
+		TEXT("Engineers lay out new airfields and enlarge old ones; "));
+	// (Release 2, tc.UI.BuildDoor: the door that builds bigger airfields, as the top bar names it.)
+	Guide.Sections.Last().Body += IsBuildDoorStyle()
+		? TEXT("BUILD orders bigger ones. In a historical scenario air fleets are given a mission for the month instead.")
+		: TEXT("the ARSENAL builds bigger ones. In a historical scenario air fleets are given a mission for the month instead.");
 	if (FCampaignSession* Session = GetSession())
 	{
 		// What the player's own country does in its own way, from the rules.
@@ -4716,8 +6269,9 @@ void ACampaignPlayerController::TabKey()
 	// and puts the question down by a key: the map's own Enter then waits the guard's half second, so Tab and a hurried
 	// Enter never end the month the question was asked about.
 	const bool bCardUp = IsCardUp();
+	const bool bNudged = IsEndNudged(); // (release 2, tc.UI.SmoothMonth: so is the nudge on END THE MONTH, Tab its "see them")
 	NextArmy();
-	if (bCardUp && !IsCardUp())
+	if ((bCardUp && !IsCardUp()) || (bNudged && !IsEndNudged()))
 	{
 		KeyShutAt = FPlatformTime::Seconds();
 	}
@@ -4747,7 +6301,16 @@ void ACampaignPlayerController::SpaceBar()
 }
 
 // The number keys open the screens of the top bar, and the same key puts one away again.
-void ACampaignPlayerController::OpenScreen1() { if (bArsenalOpen) { CloseArsenal(); } else { OpenArsenal(); } }
+void ACampaignPlayerController::OpenScreen1()
+{
+	// (release 2, tc.UI.BuildDoor: the key 1 is the BUILD door's)
+	if (IsBuildDoorStyle())
+	{
+		ToggleBuildDoor();
+		return;
+	}
+	if (bArsenalOpen) { CloseArsenal(); } else { OpenArsenal(); }
+}
 void ACampaignPlayerController::OpenScreen2() { if (bGeneralsOpen) { CloseGenerals(); } else { OpenGenerals(); } }
 void ACampaignPlayerController::OpenScreen3() { if (bResearchOpen) { CloseResearch(); } else { OpenResearch(); } }
 void ACampaignPlayerController::OpenScreen4() { if (bDiplomacyOpen) { CloseDiplomacy(); } else { OpenDiplomacy(); } }
@@ -6214,6 +7777,14 @@ void ACampaignPlayerController::AimLesson()
 					// LET MY STAFF's row while the staff has the desk, else on the first thing he can order, as the browser.)
 					OnScreen(Build && Build->bStaff ? TEXT("deskbar:build") : TEXT("order"));
 				}
+				// ---- (release 2, tc.UI.BuildDoor; Brian, 16 December 2026: "i still dont find an easy place to build units?")
+				// Through the BUILD door the board stands where the arsenal stood: the pointer is on its first RAISE that can be
+				// given (the board names it "order"), while the desk is his own.
+				else if (Id == TEXT("build") && IsBuildDoorStyle() && IsHomeFrontOpen() && !(Build && Build->bStaff))
+				{
+					OnScreen(TEXT("order"));
+				}
+				// ---- (end release 2)
 			}
 			else if (Id == TEXT("pickup") || Id == TEXT("city"))
 			{
@@ -6771,6 +8342,10 @@ void ACampaignPlayerController::NextArmy()
 		}
 		EndAsk.bVisible = false;
 	}
+	// ---- (release 2, tc.UI.SmoothMonth) The nudge on END THE MONTH: Tab is its "see them", as SHOW ME was the card's,
+	// and the first army that waits is put in his hand below. The nudge lapses: the next Enter asks nothing more this month.
+	EndNudgeSince = -1.0;
+	// ---- (end release 2)
 	// (Rulings 88, 101 and 102.) The round is the rules' own: the front first, then the rear; in each, those not yet
 	// touched before the others, then the nearest; each is shown once before any is shown again.
 	if (Session->GetView().Round.All <= 0)
@@ -7192,6 +8767,27 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			Back->SetGlide(0.0f);
 		}
 	}
+	// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") The eye's calm
+	// travel of the tour near him is kept until it is back where he left it (about a second and a half after the tour
+	// ends), or until he takes the map in hand; then it is quick again.
+	if (SmoothGlideUntil > 0.0 && (FPlatformTime::Seconds() >= SmoothGlideUntil || bLeftHeld || bRightHeld || bDragging))
+	{
+		EndSmoothGlide();
+	}
+	// The nudge on END THE MONTH lapses after six seconds, or as soon as he does anything else: an order given (the count
+	// of armies that wait changes), something taken in hand, a card, page or watch over the table, or the month gone.
+	if (EndNudgeSince >= 0.0)
+	{
+		const FCampaignSession* Nudged = GetSession();
+		const bool bLapsed = !Nudged || !IsSmoothMonthStyle() || FPlatformTime::Seconds() - EndNudgeSince >= 6.0 || bWatching || bMonthTurning || IsTableBusy() || IsAnswering()
+			|| EndAsk.bVisible || ArmyRegion != INDEX_NONE || FleetInHand != INDEX_NONE || AgentInHand != INDEX_NONE
+			|| Nudged->GetView().Turn != EndAskedTurn || Nudged->GetView().Round.Bright != EndNudgeCount;
+		if (bLapsed)
+		{
+			EndNudgeSince = -1.0;
+		}
+	}
+	// ---- (end release 2)
 	// A moment at the front is over after about three seconds, or as soon as the player touches anything.
 	if (bMomentOn)
 	{
@@ -7617,6 +9213,37 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 		}
 	}
 
+	// ---- (Release 2, tc.Map.Trackpad) The fingers on a trackpad since the last frame, as TakeTrackpad gathered them: a
+	// slide drags the table under them as the left button does; Option with it tilts and turns the view as in the land
+	// battle (a slide the screen's height, 120 degrees; its width, 180); a pinch zooms where the pointer is (a notch for
+	// each tenth of the fingers' spread, as in the land battle); a twist turns the view.
+	if (!FingersSlide.IsZero() || !FingersTurn.IsZero() || FingersPinch != 0.0f || FingersTwist != 0.0f)
+	{
+		const float Fine = PixelsPerPoint(); // (the fingers are counted in points, the viewport in its pixels)
+		if (!FingersSlide.IsZero())
+		{
+			SlideTable(*Eye, FingersSlide * Fine, ViewWidth);
+		}
+		if (!FingersTurn.IsZero() && ViewWidth > 0 && ViewHeight > 0)
+		{
+			Eye->TiltBy(static_cast<float>(FingersTurn.Y / (ViewHeight / Fine) * 120.0));
+			Eye->RotateBy(static_cast<float>(-FingersTurn.X / (ViewWidth / Fine) * 180.0));
+		}
+		if (FingersPinch != 0.0f)
+		{
+			FVector Under = bOnTable ? PointerWorld : FVector::ZeroVector;
+			const bool bAim = bFingersAt ? TableUnder(&FingersAt, Under) : (bOnTable && !bPointerOverPanel);
+			ZoomToward(*Eye, -FingersPinch * 10.0f, bAim ? &Under : nullptr);
+		}
+		if (FingersTwist != 0.0f)
+		{
+			Eye->RotateBy(FingersTwist);
+		}
+		FingersSlide = FingersTurn = FVector2D::ZeroVector;
+		FingersPinch = FingersTwist = 0.0f;
+		bFingersAt = false;
+	}
+
 	// Right button: a press and drag turns and tilts the view; a press and release gives the army in hand its order.
 	if (WasInputKeyJustPressed(EKeys::RightMouseButton) && bHaveMouse)
 	{
@@ -7854,8 +9481,16 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			// A second click on the same ground straight after the first goes there: the view centres on it, a little closer.
 			const double ClickedAt = FPlatformTime::Seconds();
 			const int32 Ground = PointedPiece && PointedPiece->IsArmy() ? PointedPiece->GetRegionId() : PointedRegion;
+			// (Release 2, tc.Map.Trackpad: on open ground, no piece under the pointer, the view glides to the point itself,
+			// the zoom kept but for a touch closer, and not with anything in hand or a panel over it: OpenGroundGlide. A
+			// second click on a flag is as it was.)
+			const bool bOpenGround = IsTrackpadStyle() && !PointedPiece;
+			if (bOpenGround && OpenGroundGlide(*Eye, Mouse, bOnTable ? &PointerWorld : nullptr, Ground, bHandsFree && !bPointerOverPanel, ClickedAt))
+			{
+				// (glided)
+			}
 			// (not with an army or a fleet in hand: there a second click on the same ground is the order to go)
-			if (ArmyRegion == INDEX_NONE && FleetInHand == INDEX_NONE && Ground != INDEX_NONE && Ground == LastClickRegion && ClickedAt - LastClickAt < 0.38 && Map->GetData().Regions.IsValidIndex(Ground))
+			else if (!bOpenGround && ArmyRegion == INDEX_NONE && FleetInHand == INDEX_NONE && Ground != INDEX_NONE && Ground == LastClickRegion && ClickedAt - LastClickAt < 0.38 && Map->GetData().Regions.IsValidIndex(Ground))
 			{
 				const FVector2D At = Map->GetData().Regions[Ground].Center;
 				Eye->GoTo(Map->MapToWorld(At.X, At.Y), FMath::Min(Eye->GetZoom(), 0.34f), false);
@@ -7871,6 +9506,8 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			{
 				LastClickRegion = Ground;
 				LastClickAt = ClickedAt;
+				LastClickSpot = Mouse; // (release 2, tc.Map.Trackpad: where it fell, and whether on open table with nothing in hand)
+				bLastClickOpen = !PointedPiece && bHandsFree && !bPointerOverPanel && bOnTable;
 				ClickOnTable(PointedPiece, PointedRegion);
 				// (The art director's airfield spec, item 1.) Where a town's ring and an airfield's overlap, the next click on the
 				// same spot takes the other one, and the one after that this one again.
@@ -8127,6 +9764,15 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 			if (Region.Factories > 0) { Worth.Add(FString::Printf(TEXT("%d %s"), Region.Factories, Region.Factories == 1 ? TEXT("factory") : TEXT("factories"))); }
 			if (Region.bOil) { Worth.Add(TEXT("oil")); }
 			if (Region.bPort) { Worth.Add(TEXT("harbour")); }
+			// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+			// (the line under the head says the town's standing, and from what: the same figures as its tag)
+			const FString StandingSaid = TownStandingLine(TipRegion);
+			if (!StandingSaid.IsEmpty())
+			{
+				Line += TEXT("\n") + StandingSaid;
+				Worth.Reset(); // (said in the standing's line)
+			}
+			// ---- (end release 2)
 			if (Worth.Num() > 0)
 			{
 				Line += TEXT("\n") + FString::Join(Worth, TEXT("  \u00B7  "));
@@ -12850,6 +14496,12 @@ void ACampaignPlayerController::ShowWar(const FCampaignView& View, const TArray<
 void ACampaignPlayerController::ShowWarRest(const FCampaignView& View)
 {
 	THEATER_SPEED_SCOPE(ShowWarRest);
+	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+	if (IsTownStandingStyle())
+	{
+		NoteTownStanding(View); // (the rules' list of towns once a month; the standings again from it and the view's damage)
+	}
+	// ---- (end release 2)
 	if (Map.IsValid())
 	{
 		Map->ShowWorks(View.BridgesDown, View.RailsCut);
@@ -14470,7 +16122,19 @@ void ACampaignPlayerController::EndMonth()
 		}
 		EndAsk.bVisible = false;
 	}
-	else if (!bScripted && bAskAtMonthsEnd && EndAskedTurn != Session->GetView().Turn)
+	// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") The nudge stands on
+	// END THE MONTH: this press, a second Enter or a click on the pill, ends the month; but not in the nudge's first half
+	// second, so that a held or doubled Enter cannot end a month before he has seen it.
+	else if (EndNudgeSince >= 0.0 && IsSmoothMonthStyle())
+	{
+		if (FPlatformTime::Seconds() - EndNudgeSince < 0.5)
+		{
+			return;
+		}
+		EndNudgeSince = -1.0;
+	}
+	// ---- (end release 2)
+	else if ((!bScripted || (IsSmoothMonthStyle() && FParse::Param(FCommandLine::Get(), TEXT("TheaterMonthNudge")))) && bAskAtMonthsEnd && EndAskedTurn != Session->GetView().Turn)
 	{
 		// (Ruling 111(4): the question's number is the button's number.)
 		const int32 Idle = Session->GetView().Round.Bright;
@@ -14478,6 +16142,24 @@ void ACampaignPlayerController::EndMonth()
 		if (Idle > 0)
 		{
 			EndAskedTurn = Session->GetView().Turn;
+			// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") No card: the
+			// first press arms a nudge on END THE MONTH itself for six seconds ("3 ARMIES WITHOUT ORDERS", Enter again to
+			// end, Tab to see them), with a soft click, and the map stays live under it. Nothing lit is unsafe (the UI
+			// director's ruling of 17 November: Enter presses the lit button, and the lit button is the safe one), because
+			// there is no card: only a second, deliberate press ends the month. Asked once a month, as the card was; the
+			// Options tick "ask at the month's end" still turns it off. "-TheaterMonthNudge" lets a run that takes pictures
+			// arm it, for the picture of the pill.
+			if (IsSmoothMonthStyle())
+			{
+				PutDownArmy(); // (whatever was in hand is let go, as the month's end would: a thing in hand is an order begun, and would let the nudge lapse)
+				PutDownFleet();
+				PutDownAgent();
+				EndNudgeSince = FPlatformTime::Seconds();
+				EndNudgeCount = Idle;
+				CampaignSounds::Play(this, TEXT("click"), 0.4f);
+				return;
+			}
+			// ---- (end release 2)
 			EndAsk.bVisible = true;
 			EndAsk.Count = Idle;
 			EndAsk.Since = FPlatformTime::Seconds();
@@ -14516,6 +16198,20 @@ void ACampaignPlayerController::EndMonth()
 	// card follows once they are in. The switch off, or a run that takes pictures: at once, as before, inside this call.
 	const bool bWatchAsked = bAlwaysWatch; // (END THE MONTH AND WATCH holds it for this press only)
 	bMonthTurning = true;
+	// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") Evening comes over
+	// the table at once, while the rules play the world's month (1.0 to 1.7 s): the wait reads as the day ending, not as a
+	// table frozen. Every way out of the month comes back to morning: FinishMonth (the tour's end, a month with nothing to
+	// watch, his country fallen, a scramble's answer through MonthAnswered), and EnterCampaign for a war begun or read in
+	// before the answer came. (In a run that takes pictures the month is played inside this call, and morning follows in it.)
+	if (IsSmoothMonthStyle())
+	{
+		EndNudgeSince = -1.0;
+		for (TActorIterator<ACampaignEnvironment> Room(GetWorld()); Room; ++Room)
+		{
+			Room->SetMonthsEnd(true);
+		}
+	}
+	// ---- (end release 2)
 	const TWeakObjectPtr<ACampaignPlayerController> Self(this);
 	Session->EndMonthAside(!bScripted, [Self, bWatchAsked](FMonthResult&& Played)
 	{
@@ -14600,11 +16296,25 @@ void ACampaignPlayerController::MonthAnswered()
 	ReadyUnits.Reset();
 	bReadyDue = false;
 	ReadySaid = -1;
+	// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") The stops picked
+	// for a calm tour: none yet (all near stops are shown where none are picked).
+	NearPicked.Reset();
+	NearPauses.Reset();
+	NearLeftOut = 0;
+	// ---- (end release 2)
 	if (bEnemyMoves && !bWatchEvery && (!bScripted || (bWatchAsked && bNearPictures)))
 	{
-		for (const FMonthStep& Step : Month.Steps)
+		// ---- (release 2, tc.UI.SmoothMonth) At most three stops, the three that matter most to him, in their own order;
+		// the rest happened all the same (WatchNextStep), and are on the month's card (TOUR THE MAP).
+		if (IsSmoothMonthStyle())
 		{
-			if (IsNearStep(Step))
+			PickNearStops();
+		}
+		// ---- (end release 2)
+		for (int32 StepIndex = 0; StepIndex < Month.Steps.Num(); ++StepIndex)
+		{
+			const FMonthStep& Step = Month.Steps[StepIndex];
+			if (IsShownNearStep(StepIndex))
 			{
 				++NearCount;
 				// (round 2: each stop's place and ink, for TAKE ME THERE and the corner pings)
@@ -14632,7 +16342,25 @@ void ACampaignPlayerController::MonthAnswered()
 		}
 		if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
 		{
-			Eye->SetHurry(true);
+			// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") The tour
+			// near him is not hurried: the eye eases from stop to stop, arriving in about a second, and comes home as
+			// calmly (FinishMonth, PlayerTick). The whole month's tour keeps its hurried rate.
+			if (IsSmoothMonthStyle() && bWatchNear && !bWatchEvery)
+			{
+				Eye->SetHurry(false);
+				Eye->SetGlide(SmoothTourGlide);
+				SmoothGlideUntil = 0.0;
+				bSmoothGlide = true;
+			}
+			else
+			{
+				if (bSmoothGlide || SmoothGlideUntil > 0.0)
+				{
+					EndSmoothGlide(); // (a calm travel still running from the last month's tour gives way to the hurried one)
+				}
+				Eye->SetHurry(true);
+			}
+			// ---- (end release 2)
 		}
 	}
 	else
@@ -14901,7 +16629,8 @@ void ACampaignPlayerController::WatchNextStep()
 {
 	// ---- (release 2, the enemy's month near you) Only the others' months that came near him; what is passed over
 	// happened all the same: its armies are seen where it left them when the next one is shown.
-	while (bWatchNear && Month.Steps.IsValidIndex(WatchIndex) && !IsNearStep(Month.Steps[WatchIndex]))
+	// (release 2, tc.UI.SmoothMonth: and of those, only the stops picked for the calm tour, where any were: IsShownNearStep)
+	while (bWatchNear && Month.Steps.IsValidIndex(WatchIndex) && !IsShownNearStep(WatchIndex))
 	{
 		++WatchIndex;
 	}
@@ -15087,6 +16816,12 @@ void ACampaignPlayerController::WatchNextStep()
 			Moves += Arrow.Kind == 0 ? 1 : 0;
 		}
 		Pause = TheaterEnemyMoves::Pause(Attacks, Lost, Moves, Step.Raids.Num() > 0 ? Pause : 0.0, Step.Sinkings.Num() > 0 ? Pause : 0.0);
+		// ---- (release 2, tc.UI.SmoothMonth) The calm tour's stops share about eight seconds (PickNearStops)
+		if (NearPicked.Num() > 0 && NearPauses.IsValidIndex(NearShown - 1))
+		{
+			Pause = NearPauses[NearShown - 1];
+		}
+		// ---- (end release 2)
 	}
 	// (round 2: his allies' battles have a sentence of their own, after his)
 	FString NearSaid = Step.NearNote;
@@ -15112,6 +16847,134 @@ bool ACampaignPlayerController::IsNearStep(const FMonthStep& Step) const
 	const FString Human = Session ? Session->GetView().Human : FString();
 	return (Step.bNear || (bAlliesThisWatch && Step.bNearAllies)) && !Human.IsEmpty() && Step.Nation != Human;
 }
+
+// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky")
+bool ACampaignPlayerController::IsShownNearStep(int32 StepIndex) const
+{
+	if (!Month.Steps.IsValidIndex(StepIndex) || !IsNearStep(Month.Steps[StepIndex]))
+	{
+		return false;
+	}
+	// (with no stops picked, every near stop is shown, as before)
+	return NearPicked.Num() == 0 || NearPicked.Contains(StepIndex);
+}
+
+int32 ACampaignPlayerController::NearStopRank(const FMonthStep& Step) const
+{
+	// What matters most to him first: ground of his lost, then an attack on him (or his own corps falling back), then a
+	// raid or a sinking that touched him, then armies only coming near (and his allies' battles near him).
+	bool bLost = false, bAttacked = false;
+	for (const FStepArrow& Arrow : Step.Arrows)
+	{
+		if (Arrow.bAlly)
+		{
+			continue;
+		}
+		if (Arrow.Kind == 1 || Arrow.Kind == 2)
+		{
+			bAttacked = true;
+			bLost = bLost || (Arrow.Kind == 1 && Arrow.bTaken);
+		}
+	}
+	if (bLost)
+	{
+		return 0;
+	}
+	if (bAttacked)
+	{
+		return 1;
+	}
+	if (Step.bMine && (Step.Raids.Num() > 0 || Step.Sinkings.Num() > 0))
+	{
+		return 2;
+	}
+	return 3;
+}
+
+double ACampaignPlayerController::NearStopPause(const FMonthStep& Step) const
+{
+	// (as WatchNextStep times a stop of the tour near him, before the calm tour shares its seconds out)
+	const double Flown = Step.Raids.Num() > 0 ? (Step.bMine ? 6.0 : 2.2) : Step.Sinkings.Num() > 0 ? 6.4 : Step.SeaFights.Num() > 0 && Step.Battles.Num() == 0 ? (Step.bMine ? 2.4 : 1.4) : Step.bMine ? 1.3 : Step.bMarchOnly ? 0.55 : 0.8;
+	int32 Attacks = 0, Lost = 0, Moves = 0;
+	for (const FStepArrow& Arrow : Step.Arrows)
+	{
+		if (Arrow.bAlly && !bAlliesThisWatch)
+		{
+			continue;
+		}
+		Attacks += Arrow.Kind == 1 ? 1 : 0;
+		Lost += Arrow.Kind == 1 && Arrow.bTaken && !Arrow.bAlly ? 1 : 0;
+		Moves += Arrow.Kind == 0 ? 1 : 0;
+	}
+	return TheaterEnemyMoves::Pause(Attacks, Lost, Moves, Step.Raids.Num() > 0 ? Flown : 0.0, Step.Sinkings.Num() > 0 ? Flown : 0.0);
+}
+
+void ACampaignPlayerController::PickNearStops()
+{
+	NearPicked.Reset();
+	NearPauses.Reset();
+	NearLeftOut = 0;
+	TArray<int32> Near;
+	for (int32 StepIndex = 0; StepIndex < Month.Steps.Num(); ++StepIndex)
+	{
+		if (IsNearStep(Month.Steps[StepIndex]))
+		{
+			Near.Add(StepIndex);
+		}
+	}
+	if (Near.Num() == 0)
+	{
+		return;
+	}
+	// The three that matter most, the worst first; among the same, the earlier. Then back in the month's own order.
+	for (int32 Rank = 0; Rank <= 3 && NearPicked.Num() < SmoothTourStops; ++Rank)
+	{
+		for (const int32 StepIndex : Near)
+		{
+			if (NearPicked.Num() < SmoothTourStops && NearStopRank(Month.Steps[StepIndex]) == Rank)
+			{
+				NearPicked.Add(StepIndex);
+			}
+		}
+	}
+	NearPicked.Sort();
+	NearLeftOut = Near.Num() - NearPicked.Num();
+	// The seconds: each stop at least long enough to reach and read; together about eight, the longer ones cut down in
+	// proportion. A raid on his own sky keeps its six seconds, so that its bombers are seen over their target (the flight
+	// lasts eleven and strikes at about five and a half: CampaignMapActor's FlightLasts; cut short, the eye would leave
+	// them in mid-air, and they would strike off screen while the eye goes home).
+	TArray<double> Raw;
+	TArray<bool> Kept;
+	double KeptSeconds = 0.0, Over = 0.0;
+	int32 Shared = 0;
+	for (const int32 StepIndex : NearPicked)
+	{
+		const FMonthStep& Step = Month.Steps[StepIndex];
+		const bool bOwnSky = Step.bMine && Step.Raids.Num() > 0;
+		const double Seconds = FMath::Max(NearStopPause(Step), SmoothStopLeast);
+		Raw.Add(Seconds);
+		Kept.Add(bOwnSky);
+		if (bOwnSky)
+		{
+			KeptSeconds += Seconds;
+		}
+		else
+		{
+			++Shared;
+			Over += Seconds - SmoothStopLeast;
+		}
+	}
+	const double Spare = FMath::Max(SmoothTourSeconds - KeptSeconds - Shared * SmoothStopLeast, 0.0);
+	const double Share = Over > Spare && Over > 0.0 ? Spare / Over : 1.0;
+	double InAll = 0.0;
+	for (int32 Stop = 0; Stop < Raw.Num(); ++Stop)
+	{
+		NearPauses.Add(Kept[Stop] ? Raw[Stop] : SmoothStopLeast + (Raw[Stop] - SmoothStopLeast) * Share);
+		InAll += NearPauses.Last();
+	}
+	UE_LOG(LogTheater, Display, TEXT("Smooth month: %d of %d stops near him shown (%d on the month's card), %.1f s in all"), NearPicked.Num(), Near.Num(), NearLeftOut, InAll);
+}
+// ---- (end release 2)
 
 void ACampaignPlayerController::ClearStepArrows()
 {
@@ -15200,6 +17063,37 @@ void ACampaignPlayerController::SayReady()
 	ReadyNext = 0;
 }
 
+// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky")
+void ACampaignPlayerController::SayMonthReady(const FString& Date, const FString& Warning)
+{
+	bReadyDue = false;
+	if (!bReadyNotice || ReadyUnits.Num() == 0)
+	{
+		return;
+	}
+	// The stock warning first (it takes months to do anything about it), then each unit in the rules' own line, three at most.
+	TArray<FString> Lines;
+	if (!Warning.IsEmpty())
+	{
+		Lines.Add(Warning);
+	}
+	for (int32 K = 0; K < ReadyUnits.Num() && K < 3; ++K)
+	{
+		Lines.Add(ReadyUnits[K].Text);
+	}
+	if (ReadyUnits.Num() > 3)
+	{
+		Lines.Add(FString::Printf(TEXT("And %d more: press R for the month's report."), ReadyUnits.Num() - 3));
+	}
+	const FString When = Date.ToUpper();
+	ReadyHeading = ReadyUnits.Num() == 1 ? FString::Printf(TEXT("%s  \u00B7  READY FOR ORDERS"), *When)
+		: FString::Printf(TEXT("%s  \u00B7  READY FOR ORDERS  \u00B7  %d NEW"), *When, ReadyUnits.Num());
+	Notify(FString::Join(Lines, TEXT("\n")), FMath::Min(6.0 + 1.5 * Lines.Num(), 10.0));
+	ReadySaid = NoticesSaid;
+	ReadyNext = 0;
+}
+// ---- (end release 2)
+
 void ACampaignPlayerController::ShowReady()
 {
 	if (!CanShowReady() || !Map.IsValid())
@@ -15268,6 +17162,12 @@ FString ACampaignPlayerController::GetWatchHeading() const
 	}
 	const FCampaignNation* Nation = Map->GetData().FindNation(WatchNation);
 	const FString Name = Nation ? Nation->Name : WatchNation;
+	// ---- (release 2, tc.UI.SmoothMonth) Where the calm tour left stops out, the heading says so, and where they are
+	if (NearLeftOut > 0)
+	{
+		return FString::Printf(TEXT("MOVES NEAR YOU  \u00B7  %s  \u00B7  %d OF %d  \u00B7  %d MORE ON THE MONTH'S CARD"), *Name.ToUpper(), FMath::Min(NearShown, NearCount), NearCount, NearLeftOut);
+	}
+	// ---- (end release 2)
 	return FString::Printf(TEXT("MOVES NEAR YOU  \u00B7  %s  \u00B7  %d OF %d"), *Name.ToUpper(), FMath::Min(NearShown, NearCount), NearCount);
 }
 // ---- (end release 2)
@@ -15298,6 +17198,11 @@ void ACampaignPlayerController::WatchAgain()
 	for (TActorIterator<ACampaignEnvironment> Room(GetWorld()); Room; ++Room)
 	{
 		Room->SetMonthsEnd(true);
+	}
+	// (release 2, tc.UI.SmoothMonth: a calm travel still running from the tour near him gives way to the whole month's hurried one)
+	if (bSmoothGlide || SmoothGlideUntil > 0.0)
+	{
+		EndSmoothGlide();
 	}
 	if (ACampaignCameraPawn* Eye = Cast<ACampaignCameraPawn>(GetPawn()))
 	{
@@ -15357,6 +17262,17 @@ void ACampaignPlayerController::FinishMonth()
 			Eye->GoTo(WatchReturnFocus, WatchReturnZoom);
 		}
 	}
+	// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") After the calm tour
+	// the eye goes home as calmly, and is quick again once it is there (PlayerTick: about a second and a half).
+	NearPicked.Reset();
+	NearPauses.Reset();
+	NearLeftOut = 0;
+	if (bSmoothGlide)
+	{
+		bSmoothGlide = false;
+		SmoothGlideUntil = FPlatformTime::Seconds() + 1.5;
+	}
+	// ---- (end release 2)
 	RefreshOrders();
 	RefreshRegionPanel(Map->GetSelectedRegion());
 	if (bRewatching)
@@ -15500,7 +17416,18 @@ void ACampaignPlayerController::FinishMonth()
 		{
 			Warning += TEXT(" ") + Alert;
 		}
-		if (ScrambleNote.IsEmpty())
+		// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky") Where units were
+		// handed over to him and nothing else holds the screen, the month opens with one plate on one timer: its heading
+		// the date and READY FOR ORDERS, its lines any stock warning and then the units, standing 6 s and 1.5 s a line, 10 s
+		// at most. G still goes to each unit in turn (ShowReady). Otherwise the month's line, and the READY plate after it.
+		const bool bScreenHeld = Newsreel.bOn || Announcements.Num() > 0 || IsFightingLive() || FaceOff.bVisible || WarPrompt.bVisible || Opening.bVisible || bPageOpen
+			|| (bMonthCardDue && (!bEdgeNewsDue || bMonthReportOpens));
+		if (ScrambleNote.IsEmpty() && IsSmoothMonthStyle() && bReadyDue && !View.Human.IsEmpty() && !bScreenHeld)
+		{
+			SayMonthReady(View.Date, Warning.TrimStart());
+		}
+		// ---- (end release 2)
+		else if (ScrambleNote.IsEmpty())
 		{
 			Notify(View.Human.IsEmpty() ? View.Date : FString::Printf(TEXT("%s. Your orders.%s"), *View.Date, *Warning), Warning.IsEmpty() ? 4.0 : 10.0);
 		}
@@ -15931,6 +17858,7 @@ void ACampaignPlayerController::RefreshRegionPanel(int32 RegionId)
 				RegionPanel.DetailsShort = FText::FromString(CampaignText::Phrases(FString::Printf(TEXT("Chief town %s  \u00B7  %s"), *Province.Town, *RegionPanel.DetailsShort.ToString())));
 			}
 			RegionPanel.TileYield = Province.YieldTotal;
+			RegionPanel.Industry = Province.Industry; // (release 2, tc.UI.CardWhy)
 			RegionPanel.Prize = FText::FromString(Province.PrizeLine);
 			RegionPanel.PrizeTip = FText::FromString(FString::Join(Province.PrizeItems, TEXT("\n")));
 			RegionPanel.bPrizeToTake = Province.PrizeKind == TEXT("taken") || Province.PrizeKind == TEXT("restored");

@@ -13,6 +13,18 @@ class ACampaignCameraPawn;
 class AArmyPiece;
 class FCampaignSession;
 class FJsonObject;
+class IInputProcessor;
+
+/**
+ * (Release 2, tc.Map.Trackpad; Brian, 16 December 2026, on his MacBook's trackpad: "not easy to move around the map".)
+ * What two fingers on a trackpad did, as ACampaignPlayerController::TakeTrackpad takes it.
+ */
+enum class ETableFingers : uint8
+{
+	Slide, // two fingers sliding (with Option held: the view tilted and turned)
+	Pinch, // two fingers spreading apart or closing
+	Twist, // two fingers turning
+};
 
 /** What the panel shows about the territory the player has clicked. Worked out once, when the selection changes. */
 struct FRegionPanelInfo
@@ -57,8 +69,32 @@ struct FRegionPanelInfo
 	// rules give no figure), its industry, its worth and its works' level; and the details line without them.
 	int32 TileYield = -1, TileIndustry = 0, TileWorth = 0, TileWorks = 0;
 	FText DetailsShort;
+	// (Release 2, tc.UI.CardWhy) The factories the province has now, as the rules count them (the province's "industry",
+	// built ones included): what a locked card on its TROOPS board measures against. -1 where the rules gave none.
+	int32 Industry = -1;
 	int32 Revision = 0;
 };
+
+// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
+/** (tc.UI.CardWhy) Where a locked card's GO button takes him: a town's TROOPS board, its BUILD board with the factory card lit, RESEARCH, or ARMS AND THE BORDER. */
+enum class ECardGo : uint8
+{
+	None,
+	Troops,
+	Build,
+	Research,
+	Abroad,
+};
+
+/** (tc.UI.CardWhy) What a locked card says on its face, in one plain line, and the fix its GO button names (no words, no button). */
+struct FCardFix
+{
+	FString Line;
+	FString Button;
+	ECardGo Go = ECardGo::None;
+	int32 Region = INDEX_NONE;
+};
+// ---- (end release 2)
 
 /** (Release 2, unitcards.ts) One button on a corps' card in the tray: RETRAIN AS an arm, or a battle specialty. */
 struct FCardPick
@@ -507,7 +543,35 @@ struct FTownPlate
 	bool bAgentSign = false;
 	bool bAgentFoe = false;
 	int32 Agent = INDEX_NONE;
+	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+	// The town's standing tag, hung from the left end of its name plate: the numeral 1 to 9 (0: no tag), whether it rose
+	// (1) or fell (-1) this month, the tag's metal for the town's size (0 iron for a village, 1 steel for a town, 2 brass
+	// for a city, 3 gilt for the capital), and a notch along its foot for each factory, the ones the player knows are out
+	// of use hollow. bStandingBare: the tag alone, from far off, where the town's name is not shown (Name empty).
+	int32 Standing = 0;
+	int32 StandingMove = 0;
+	int32 StandingMetal = 0;
+	int32 StandingFactories = 0;
+	int32 StandingHollow = 0;
+	bool bStandingBare = false;
+	// ---- (end release 2)
 };
+
+// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+/** One province's town as its standing tag reads it: what the rules said this month, and the standing now and at the last month's end. */
+struct FTownStandingRow
+{
+	bool bKnown = false; // the rules' list had the town
+	int32 Worth = 0; // what it pays its own country a month at its best
+	int32 VictoryPoints = 0;
+	int32 Factories = 0;
+	int32 Metal = 0; // 0 village, 1 town, 2 city, 3 capital
+	int32 Damage = 0; // percent wrecked, as far as the player knows (his towns and the ones his intelligence reaches)
+	int32 Hollow = 0; // factories out of use for that
+	int32 Now = 0; // 1 to 9; 0 unknown
+	int32 Last = 0; // at the end of last month; 0 where there was no last month in this war (just begun or read in)
+};
+// ---- (end release 2)
 
 /** (Release 2, the city at a glance; the art director's spec, section 3.) One line of the paper card over a town: a mark in words. */
 struct FHoverGlanceLine
@@ -865,15 +929,32 @@ public:
 	 * THE MONTH AT SEA, a press away, until the month ends. Other months play it as before.
 	 */
 	static bool IsSeaWaitsStyle();
-	bool HoldsMonthSea() const { return IsSeaWaitsStyle() && bNearShownThisMonth; }
+	/** (release 2, tc.UI.SmoothMonth) With the smooth month's end on, the scene waits behind THE MONTH AT SEA in every month that has one, tour or no tour. */
+	bool HoldsMonthSea() const { return (IsSeaWaitsStyle() && bNearShownThisMonth) || IsSmoothMonthStyle(); }
 	/** The scene at sea is held and waiting (set by AMonthSeaScene; false once it has played or its month has gone). */
 	void OfferMonthSea(bool bOffer) { bSeaOffered = bOffer; if (!bOffer) { bSeaAsked = false; } }
-	bool IsMonthSeaOffered() const { return bSeaOffered && !bWatching; }
+	/** (release 2, tc.UI.SmoothMonth: and not while the world plays its next month, the chip of the month ending gone with it) */
+	bool IsMonthSeaOffered() const { return bSeaOffered && !bWatching && !(bMonthTurning && IsSmoothMonthStyle()); }
 	/** THE MONTH AT SEA pressed: the held scene plays once the table is free. */
 	void AskMonthSea() { if (bSeaOffered) { bSeaAsked = true; } }
 	bool TakeMonthSeaAsk() { const bool bWas = bSeaAsked; bSeaAsked = false; return bWas; }
 	/** Says the READY plate now (the month's end does, once the screen is free; a picture asks for it at once). */
 	void SayReady();
+	// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky")
+	/**
+	 * The smooth end to the month, under tc.UI.SmoothMonth (-TheaterSmoothMonth for a run; the release 2 ship list's row
+	 * "smoothmonth" sets it): evening falls as END THE MONTH is pressed, the moves near him are at most three calm stops in
+	 * about eight seconds, the month at sea waits behind its chip, armies without orders are a nudge on END THE MONTH and
+	 * not a card, and the month opens with one plate (the date, READY FOR ORDERS, the units).
+	 */
+	static bool IsSmoothMonthStyle();
+	/** The month opens with one plate: the date and READY FOR ORDERS over any stock warning and the units handed over. */
+	void SayMonthReady(const FString& Date, const FString& Warning);
+	/** The nudge on END THE MONTH stands ("3 ARMIES WITHOUT ORDERS", Enter again ends the month, Tab shows them); it takes no key and holds nothing. */
+	bool IsEndNudged() const { return EndNudgeSince >= 0.0; }
+	/** How many armies at the front wait without orders, as the nudge was armed. */
+	int32 GetEndNudgeCount() const { return EndNudgeCount; }
+	// ---- (end release 2)
 	/** G: TAKE ME THERE while the watch offers it, else SHOW ME while the READY plate is up. */
 	void PressGo();
 	// ---- (end release 2)
@@ -1225,9 +1306,136 @@ public:
 	 * what is seen and what is reported.
 	 */
 	static bool IsCalmLookStyle();
+	/**
+	 * (Release 2; Brian, 16 December 2026, on his MacBook's trackpad: "not easy to move around the map".) The map under the
+	 * hand, under tc.Map.Trackpad (-TheaterTrackpad for a run; the release 2 ship list turns it on): two fingers sliding on
+	 * a trackpad drag the table under them, a pinch zooms where the pointer is, a twist turns the view, Option with the
+	 * slide tilts and turns it; a mouse's wheel zooms where the pointer is; a double click on open ground glides the view
+	 * there. Off: as before (a slide's every step a whole notch of the wheel, on the screen's middle).
+	 */
+	static bool IsTrackpadStyle();
+	/**
+	 * (tc.Map.Trackpad) One gesture of a trackpad's, from Slate's own first look at it (the controller's input
+	 * pre-processor) or from a step: a slide (Delta in points, the way the fingers went), a pinch (the spread's change,
+	 * + apart) or a twist (degrees). True where the table takes it: gathered for this frame's tick, and the wheel Slate
+	 * makes of the same event does not zoom as well. False leaves the event as it was. At: where the pointer stands, in
+	 * the viewport's pixels, for a step; null for the real pointer.
+	 */
+	bool TakeTrackpad(ETableFingers Kind, const FVector2D& Delta, bool bAlt, const FVector2D* At = nullptr);
+	/** (tc.Map.Trackpad) Wheel notches (+ out, as ACampaignCameraPawn::ZoomBy) toward the table under the pointer: At in the viewport's pixels for a step, null for the real pointer. */
+	void WheelAt(float Notches, const FVector2D* At = nullptr);
+	/** (A step.) A double click at a point of the viewport, its two clicks judged as the left button's are. True where the view glided; else OutWhy says why not. */
+	bool DoubleClickAt(const FVector2D& At, FString& OutWhy);
+	/** (tc.Map.Trackpad) OPTIONS' "Two-finger slide on a trackpad": false MOVES THE MAP, true ZOOMS (the old way). */
+	bool IsSlideZooms() const { return bSlideZooms; }
 	/** (tc.UI.CalmLook) The province's card is folded to its tab now; UntuckTown opens it again for this look. */
 	bool IsTownTucked() const;
 	void UntuckTown();
+	/**
+	 * (Release 2, screen pieces; Brian, 16 December 2026, of his MacBook Air's 1441 by 878 window: "the UI bars are big and
+	 * hard to see the map some times".) One panel at a time, under tc.UI.OnePanel (-TheaterOnePanel for a run; the release
+	 * 2 ship list's row "onepanel" sets it): while a town's TROOPS or BUILD board stands, the town's card folds to the calm
+	 * look's tab and the board sits low and wide along the screen's foot, and the eye slides so the town stands clear
+	 * above it; the MONEY board sits low and wide along the foot too.
+	 */
+	static bool IsOnePanelStyle();
+	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+	/**
+	 * Each town's standing tag, under tc.Map.TownStanding (-TheaterTownStanding for a run; the release 2 ship list's row
+	 * "townstanding" sets it): a numeral 1 to 9 for what the town is worth (TownStanding.h) on a small metal tag hung from
+	 * the left end of its name plate, a notch for each factory, and the same in one line on the pointer's tip.
+	 */
+	static bool IsTownStandingStyle();
+	/** The tip's line for a town's standing: "Essen  ·  standing 8  ·  city  ·  pays 530 a month  ·  5 factories  ·  4 victory points"; empty where none is known. */
+	FString TownStandingLine(int32 RegionId) const;
+	// ---- (end release 2)
+	/** (Release 2, screen pieces) Options' "Screen size": 0 LARGE (as before), 1 MEDIUM (as it comes), 2 SMALL; and the frame's scale for it, 1, 0.8 or 2/3. */
+	static int32 GetScreenSize();
+	static void SetScreenSize(int32 Size);
+	static float GetScreenSizeScale();
+	/** (Release 2, screen pieces; Brian, 16 December 2026: "can we hide the world map if we want?") The small map folded to its tab, its five buttons with it, as Options keeps it. */
+	bool IsSmallMapFolded() const { return bSmallMapFolded; }
+	void SetSmallMapFolded(bool bFold);
+	/** (Release 2, screen pieces) How far the view is turned from north, -180 to 180 degrees (positive the way E turns it); whether the compass stands; and its press, back to north the short way, the tilt kept. */
+	float GetViewTurn() const;
+	bool IsCompassShown() const;
+	void TurnToNorth();
+	/** (tc.UI.OnePanel) A town's board has come up: once the view is still, the town is framed clear of the panels. FrameTownTick is called by the screen each frame. */
+	void FrameTownSoon(int32 RegionId);
+	void FrameTownTick();
+	// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
+	/**
+	 * (Release 2; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks
+	 * and planes?" and "can cities with factories start building multiple factories so 2+ units can be made at a time?")
+	 * Locked cards say why, under tc.UI.CardWhy (-TheaterCardWhy for a run; the release 2 ship list's row "cardwhy" sets
+	 * it): on a town's TROOPS board and on the arsenal a locked card says what is missing in one plain line on its face,
+	 * with a GO button to the fix where there is one (another town that has the factories, a factory works in the town
+	 * that gets there soonest, RESEARCH, the arms from abroad); a card that can be ordered has x1 x2 x3, the corps formed
+	 * side by side; and the board's head says how this country gets tanks and aircraft while they are locked everywhere.
+	 */
+	static bool IsCardWhyStyle();
+	/**
+	 * (tc.UI.CardWhy) The line and the fix for a locked card: Key the arsenal's ("corps:arm", "air:ftr"); Here the town whose
+	 * TROOPS board it stands on, with its factories now (HereIndustry), or INDEX_NONE and -1 on the arsenal; Why the rules'
+	 * own reason, which is the line wherever nothing better can be said from what the game is given; bPoor where money is
+	 * the only thing in the way, and Cost its price (the treasury's measure).
+	 */
+	FCardFix CardFixFor(const FString& Key, int32 Here, const FString& Why, bool bPoor, int32 Cost, int32 HereIndustry);
+	/** (tc.UI.CardWhy) The head's sentence for tanks (bAir false) or aircraft: how this country gets them, while they are locked for him everywhere; empty otherwise. */
+	FString CardFamilyLine(bool bAir, int32 Here);
+	/** (tc.UI.CardWhy) A GO button's press. */
+	void GoCardFix(const FCardFix& Fix);
+	/** (tc.UI.CardWhy) Opens a town's TROOPS board: the town picked and shown, its panel on TROOPS (as OpenBuildBoard does BUILD). */
+	void OpenTroopsBoard(int32 RegionId);
+	/** (tc.UI.CardWhy) A raise card's press at x2 or x3: the same order Count times in the town picked, stopping at the first the rules refuse, and one notice of how many. */
+	void RaiseSeveral(const FString& Action, int32 Count);
+	/** (tc.UI.CardWhy) The arsenal's press at x2 or x3, the same way. */
+	void OrderFromArsenalTimes(const FString& Key, int32 Count);
+	/** (tc.UI.CardWhy) The town whose BUILD board a GO button opened: its factory card is lit until another province is picked. */
+	int32 GetCardWhyLit() const { return CardWhyLit; }
+	void SetCardWhyLit(int32 RegionId) { CardWhyLit = RegionId; }
+	// ---- (end release 2)
+	// ---- (release 2, tc.UI.BuildDoor; Brian, 16 December 2026: "i still dont find an easy place to build units?")
+	/**
+	 * (Release 2; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks
+	 * and planes?", and "yes to all" to one BUILD door for troops, planes, ships and buildings in place of today's TROOPS
+	 * and BUILD.) One BUILD door, under tc.UI.BuildDoor (-TheaterBuildDoor for a run; the release 2 ship list's row
+	 * "builddoor" sets it): the top bar's BUILD, and the key 1, open THE HOME FRONT, every town's buildings and every
+	 * corps, wing and ship on one board; the arsenal is a link on its head. It turns IsHomeFrontStyle on with it.
+	 */
+	static bool IsBuildDoorStyle();
+	/** (tc.UI.BuildDoor) The door's press: the board, or the arsenal where the rules give no board (with a warning in the log), so there is always a way to build. */
+	void OpenBuildDoor();
+	/** (tc.UI.BuildDoor) The door and the key 1: open what is shut, shut what the door opened. */
+	void ToggleBuildDoor();
+	/** (tc.UI.BuildDoor, with tc.UI.CardWhy) A RAISE card's line and its fix on the board: the arsenal's own reasoning for that key, raised where the rules raise it. */
+	FCardFix HomeRaiseFix(const FHomeRaise& Offer);
+	/** (tc.UI.BuildDoor, with tc.UI.CardWhy) A RAISE card's press at x2 or x3: the board's own order Count times, stopping at the first the rules refuse, the board laid out once, one notice of how many. */
+	void RaiseFromHomeTimes(const FString& Act, int32 Count);
+	// ---- (end release 2)
+private:
+	// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
+	/** (tc.UI.CardWhy) The arsenal with Here in mind, read once for the view as it stands (Stamp), for where each kind would form. */
+	const FArsenal& CardWhyArsenal(int32 Here);
+	/** (tc.UI.CardWhy) His home towns by their factories, the most first: where a works would get a kind there soonest is the first whose BUILD board takes a factory works. */
+	void CardWhyTowns();
+	/** (tc.UI.CardWhy) The view as it stands, in a word: what the reads above are kept for. */
+	FString CardWhyStamp() const;
+	int32 CardWhyLit = INDEX_NONE;
+	FString CardWhyArsenalStamp, CardWhyTownsStamp;
+	int32 CardWhyArsenalHere = INDEX_NONE;
+	FArsenal CardWhyStock;
+	int32 CardWhyBest = INDEX_NONE, CardWhyBestHas = -1; // his home town with the most factories, and how many
+	int32 CardWhyWorks = INDEX_NONE, CardWhyWorksHas = -1, CardWhyWorksMonths = 0; // the town to put a factory works up in, its factories and the works' months
+	// ---- (end release 2)
+	/** (tc.UI.OnePanel) Frames the town in the stretch of the screen no panel covers that it need travel least to reach, where it lies under a panel now. */
+	void FrameTownClear(int32 RegionId);
+	bool bSmallMapFolded = false; // (release 2, screen pieces) kept in options.json as "smallMapFolded"
+	bool bCompass = true; // (release 2, screen pieces) kept as "compass"
+	int32 FrameTownFor = INDEX_NONE; // (tc.UI.OnePanel) the town to frame clear of its board once the view is still
+	double FrameTownFrom = 0.0, FrameTownUntil = 0.0;
+	FVector FrameTownSpot = FVector::ZeroVector; // (where the camera stood at the last look, to tell that the view is still)
+public:
 	/**
 	 * (Release 2; Brian, 8 December 2026: "i didnt see any options to further build new buildings in stockholm to increase
 	 * the monthly income"; his pick at 22:23Z, "Build the three boards".) One place each for troops, buildings and money,
@@ -1726,6 +1934,28 @@ private:
 	void WheelDown();
 	void Escape();
 
+	// ---- (Release 2, tc.Map.Trackpad) the map under the hand: see IsTrackpadStyle ----
+	/** Nothing holds the eye: no script, no replay of the month, no newsreel, opening, announcement, question, moment at the front or battle's screen, and the table is out. */
+	bool IsTableFreeToMove() const;
+	/** The table under a point of the viewport (in its pixels), or under the real pointer where At is null. */
+	bool TableUnder(const FVector2D* At, FVector& OutWorld); // (not const: the engine's deprojection is asked)
+	/** Wheel notches (+ out) on the eye; Toward given, the eye is drawn toward that point of the table so that it stays where it was on the screen. */
+	void ZoomToward(ACampaignCameraPawn& Eye, float Notches, const FVector* Toward);
+	/** The table dragged by so many of the viewport's pixels, as the left button drags it. */
+	void SlideTable(ACampaignCameraPawn& Eye, const FVector2D& Pixels, int32 ViewWidth) const;
+	/** The viewport's pixels to a point of the screen: two on Brian's Mac, where the map is drawn at every fine pixel. */
+	static float PixelsPerPoint();
+	/** The second click of a double click on open ground (no piece under it): glides the view to the point and returns true, as the first click allowed. */
+	bool OpenGroundGlide(ACampaignCameraPawn& Eye, const FVector2D& Spot, const FVector* OnTable, int32 Ground, bool bFreeNow, double ClickedAt);
+	TSharedPtr<IInputProcessor> Fingers; // Slate's first look at a trackpad's gestures, while this controller plays
+	FVector2D FingersSlide = FVector2D::ZeroVector, FingersTurn = FVector2D::ZeroVector; // points slid since the last tick: plain, and with Option held
+	float FingersPinch = 0.0f, FingersTwist = 0.0f;
+	FVector2D FingersAt = FVector2D::ZeroVector; // (a step's) where its pointer stands, in the viewport's pixels
+	bool bFingersAt = false;
+	bool bSlideZooms = false; // OPTIONS: a two-finger slide zooms, the old way
+	FVector2D LastClickSpot = FVector2D::ZeroVector; // where the last plain click fell on the screen
+	bool bLastClickOpen = false; // it fell on open table with nothing in hand and no panel over it
+
 	/** Where on the table the pointer is, allowing for the height of the ground. */
 	bool PointerOnTable(FVector& OutWorld) const;
 
@@ -2062,6 +2292,25 @@ private:
 	/** Puts away the step's arrows. */
 	void ClearStepArrows();
 	// ---- (end release 2)
+	// ---- (release 2, tc.UI.SmoothMonth; Brian, 16 December 2026: "right now its very choppy, clunky")
+	/** A step the tour near him shows: a near step, and one of the stops picked for the calm tour where any were picked. */
+	bool IsShownNearStep(int32 StepIndex) const;
+	/** How much a near step matters to him: 0 ground of his lost, 1 an attack on him, 2 a raid or sinking that touched him, 3 armies coming near. */
+	int32 NearStopRank(const FMonthStep& Step) const;
+	/** How long the tour near him would stand at a step (WatchNextStep's own reckoning), before the calm tour shares its seconds out. */
+	double NearStopPause(const FMonthStep& Step) const;
+	/** Picks the calm tour's stops (at most three, the most that matter, in the month's order) and their seconds (about eight in all). */
+	void PickNearStops();
+	/** The eye's calm travel ends: it is quick again (unless a moment at the front holds its own). */
+	void EndSmoothGlide();
+	TArray<int32> NearPicked; // the steps the calm tour stops at, in the month's order; empty: every near step, as before
+	TArray<double> NearPauses; // each picked stop's seconds, in the same order
+	int32 NearLeftOut = 0; // the near steps the calm tour left out (they are on the month's card)
+	double EndNudgeSince = -1.0; // the nudge on END THE MONTH was armed then; negative: none
+	int32 EndNudgeCount = 0; // the armies that waited without orders as it was armed
+	bool bSmoothGlide = false; // the calm tour's travel is on the eye
+	double SmoothGlideUntil = 0.0; // and stays until then, the eye on its way home
+	// ---- (end release 2)
 	bool bMonthCardDue = false; // the month's card is to open once the replay, the newsreel and the great moments are over
 	// (Release 2, news at the map's edge; ruling 131: merge by hand) Where bMonthCardDue is for a month just resolved, its
 	// rows are laid as seals on the map's edge instead of the card opening by itself, unless the option "Month report:
@@ -2316,6 +2565,21 @@ private:
 	TArray<TPair<int32, FBox2D>> FieldBadges; // (the UI director's HUD read, 22 November: mend 1) the airfields' badges as last drawn, by province
 	TArray<TPair<int32, FBox2D>> AgentFlagBoxes; // (release 2, the flag over a spy) the agents' flags as last drawn, by agent
 	TArray<TPair<int32, FBox2D>> TownPlateBoxes; // (the UI director's read of run 7, 22 November: mend 3) the towns' plates as last drawn, by province
+	// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+	/**
+	 * The towns' standings, by province id. The rules' list of towns is asked once a month (at the first picture of a
+	 * new month, never per frame), and the standings worked out again from it and the view's damage at each picture of
+	 * the war; the plates read them from here as they are gathered. NoteTownStanding is called by ShowWarRest; a war
+	 * begun or read in starts afresh (EnterCampaign), with no rise or fall shown in its first month.
+	 */
+	void NoteTownStanding(const FCampaignView& View);
+	void ForgetTownStanding();
+	/** The tag's fields of a town's plate, from its row; nothing where none is known. */
+	void PutTownStanding(FTownPlate& Plate) const;
+	TArray<FTownStandingRow> TownStandingRows;
+	int32 TownStandingTurn = -1; // the month the rules' list was last asked for, and for whom
+	FString TownStandingHuman;
+	// ---- (end release 2)
 	int32 StagedGate = INDEX_NONE;
 	int32 HoverGate = INDEX_NONE;
 	// (The code checker, 17 November.) The padlock under the pointer when the left button went down: the hover is blanked

@@ -210,11 +210,26 @@ bool FCampaignSession::Prepare(FString& OutError)
 	// asked here. In a shipped build too: the ship list turns the board on by its launch word.
 	{
 		const IConsoleVariable* HomeFront = IConsoleManager::Get().FindConsoleVariable(TEXT("tc.UI.HomeFront"));
-		if (bReal && (FParse::Param(FCommandLine::Get(), TEXT("TheaterHomeFront")) || (HomeFront && HomeFront->GetInt() != 0))
+		// ---- (release 2, tc.UI.BuildDoor; Brian, 16 December 2026: "i still dont find an easy place to build units?")
+		// The one BUILD door opens this board: the rules are asked for its room with it (-TheaterBuildDoor, or the ship
+		// list's row "builddoor").
+		const IConsoleVariable* BuildDoor = IConsoleManager::Get().FindConsoleVariable(TEXT("tc.UI.BuildDoor"));
+		const bool bBuildDoor = FParse::Param(FCommandLine::Get(), TEXT("TheaterBuildDoor")) || (BuildDoor && BuildDoor->GetInt() != 0);
+		// ---- (end release 2)
+		if (bReal && (FParse::Param(FCommandLine::Get(), TEXT("TheaterHomeFront")) || (HomeFront && HomeFront->GetInt() != 0) || bBuildDoor)
 			&& !Host->Evaluate(TEXT("globalThis.TC_HOME_FRONT = 1;"), TEXT("release 2 the home front"), OutError))
 		{
 			return false;
 		}
+		// ---- (release 2, tc.UI.BuildDoor; the campaign playtest of 22 December 2026: with the one BUILD door the to-do
+		// tips, the airfield pages and lesson 10 still said "Open the ARSENAL" and "Open THE HOME FRONT", doors it hides.)
+		// The rules name the door in their own sentences (src/campaign/doorwords.ts), so they are told which one shows.
+		if (bReal && bBuildDoor
+			&& !Host->Evaluate(TEXT("globalThis.TC_BUILD_DOOR = 1;"), TEXT("release 2 the one build door"), OutError))
+		{
+			return false;
+		}
+		// ---- (end release 2)
 	}
 	if (!Host->LoadScript(bReal ? RealRules : FPaths::Combine(RulesFolder, TEXT("stand-in-rules.js")), OutError))
 	{
@@ -3931,6 +3946,7 @@ FProvinceInfo FCampaignSession::Province(int32 RegionId)
 	int32 Industry = 0, Works = 0;
 	bool bHarbour = false;
 	Object->TryGetNumberField(TEXT("industry"), Industry);
+	Info.Industry = Object->HasField(TEXT("industry")) ? Industry : -1; // (release 2, tc.UI.CardWhy: what a locked card on the TROOPS board measures against)
 	Object->TryGetNumberField(TEXT("works"), Works);
 	Object->TryGetBoolField(TEXT("harbour"), bHarbour);
 	TArray<FString> Holdings;
@@ -4215,6 +4231,11 @@ TArray<FTownInfo> FCampaignSession::Towns()
 		Entry->TryGetStringField(TEXT("size"), Town.Size);
 		Entry->TryGetNumberField(TEXT("worth"), Town.Worth);
 		Entry->TryGetNumberField(TEXT("rank"), Town.Rank);
+		// ---- (release 2, tc.Map.TownStanding; Brian, 16 December 2026: "its hard to see the size or value of a city")
+		// (the rules' TownView has them already: towns.ts 'factories' and 'vp'; nothing else reads them)
+		Entry->TryGetNumberField(TEXT("factories"), Town.Factories);
+		Entry->TryGetNumberField(TEXT("vp"), Town.VictoryPoints);
+		// ---- (end release 2)
 	}
 	return Out;
 }
@@ -4329,6 +4350,8 @@ FArsenal FCampaignSession::Arsenal(int32 RegionId)
 			Entry->TryGetNumberField(TEXT("upkeep"), Offer.Upkeep);
 			Entry->TryGetNumberField(TEXT("months"), Offer.Months);
 			Entry->TryGetBoolField(TEXT("poor"), Offer.bPoor);
+			Entry->TryGetNumberField(TEXT("at"), Offer.At); // (release 2, tc.UI.CardWhy: where it would form; -1 nowhere)
+			Entry->TryGetStringField(TEXT("where"), Offer.Where);
 		}
 	}
 	const TArray<TSharedPtr<FJsonValue>>* Orders = nullptr;

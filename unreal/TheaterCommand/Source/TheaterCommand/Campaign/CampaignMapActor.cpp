@@ -14887,11 +14887,21 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 	const double Metre = 100.0;
 	FMiniatureMesh Built;
 	FString Kind, Tag;
+	// (Release 2, tc.UI.BattlePortraits: a foot soldier as the land battle draws him, on his patch of ground before the
+	// sky. The picture is framed on the man alone, Framing, not on the ground he stands on; the sky and the far ground
+	// are the stage's backdrop, put away for every other model.)
+	TArray<FVector> Framing;
+	bool bBattleLook = false;
+	SetStudioBackdrop(Stage, false, 0.0);
 	if (Model.Split(TEXT(":"), &Kind, &Tag) && (Kind == TEXT("Soldier") || Kind == TEXT("Rider") || Kind == TEXT("Pioneer")))
 	{
-		if (Kind == TEXT("Rider")) { Built.Rider(Tag, FVector::ZeroVector, Metre, 0.0, true); }
-		else if (Kind == TEXT("Pioneer")) { Built.Pioneer(Tag, FVector::ZeroVector, Metre, 0.0, true); }
-		else { Built.Soldier(Tag, FVector::ZeroVector, Metre, 0.0, true); }
+		bBattleLook = IsBattlePortraitStyle() && StageBattleFigure(Model, Kind, Tag, Built, Framing);
+		if (!bBattleLook)
+		{
+			if (Kind == TEXT("Rider")) { Built.Rider(Tag, FVector::ZeroVector, Metre, 0.0, true); }
+			else if (Kind == TEXT("Pioneer")) { Built.Pioneer(Tag, FVector::ZeroVector, Metre, 0.0, true); }
+			else { Built.Soldier(Tag, FVector::ZeroVector, Metre, 0.0, true); }
+		}
 	}
 	else if (Kind == TEXT("Civic"))
 	{
@@ -15041,9 +15051,17 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 	{
 		return false;
 	}
-	const FBox Box(Built.Vertices);
+	if (Framing.Num() == 0)
+	{
+		Framing = Built.Vertices; // (every model but a battle figure is framed on all of itself, as before)
+	}
+	const FBox Box(Framing);
 	const FVector Middle = Box.GetCenter();
 	for (FVector& Point : Built.Vertices)
+	{
+		Point -= Middle;
+	}
+	for (FVector& Point : Framing)
 	{
 		Point -= Middle;
 	}
@@ -15052,7 +15070,7 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 		// (For the large portrait's fit: the box of all but the outermost hundredth of the model's points each way,
 		// so that a thin aerial does not make the whole tank small in its picture. The aerial may leave the frame.)
 		TArray<double> Along[3];
-		for (const FVector& Point : Built.Vertices)
+		for (const FVector& Point : Framing)
 		{
 			Along[0].Add(Point.X);
 			Along[1].Add(Point.Y);
@@ -15065,10 +15083,12 @@ bool ACampaignMapActor::StageModel(const FString& Model, UProceduralMeshComponen
 			StagedExtent[Axis] = FMath::Max(FMath::Abs(Along[Axis][Skip]), FMath::Abs(Along[Axis][Along[Axis].Num() - 1 - Skip]));
 		}
 	}
-	StagedPoints = Built.Vertices;
+	StagedPoints = MoveTemp(Framing);
 	Stage->ClearAllMeshSections();
 	Stage->CreateMeshSection(0, Built.Vertices, Built.Triangles, Built.Normals, TArray<FVector2D>(), Built.Colors, TArray<FProcMeshTangent>(), false);
 	Stage->SetMaterial(0, SceneryMaterial);
+	// (release 2, tc.UI.BattlePortraits: his feet stand where the figure was built from, under the middle by its height)
+	SetStudioBackdrop(Stage, bBattleLook, -Middle.Z);
 	return true;
 }
 
@@ -15161,64 +15181,75 @@ UTextureRenderTarget2D* ACampaignMapActor::GetPortrait(const FString& Model, boo
 	if (PortraitMesh && PortraitCamera && StageModel(Model, PortraitMesh, Radius))
 	{
 		Picture = NewObject<UTextureRenderTarget2D>(this);
-		Picture->ClearColor = FLinearColor(0.03f, 0.028f, 0.024f, 1.0f);
+		// (release 2, tc.UI.BattlePortraits: a battle figure's picture is cleared to his sky, not to the studio's black)
+		Picture->ClearColor = PortraitBackdrop && PortraitBackdrop->IsVisible() ? BattleBackdropColour() : FLinearColor(0.03f, 0.028f, 0.024f, 1.0f);
 		Picture->InitCustomFormat(bLarge ? 552 : 184, bLarge ? 336 : 112, PF_B8G8R8A8, false); // (the same shape, three times the size)
 		Picture->UpdateResourceImmediate(true);
-		AimStudioCamera(PortraitCamera, PortraitMesh->GetRelativeLocation(), Radius);
-		if (bLarge)
-		{
-			// (The art director's ruling: the whole piece in the picture with a tenth of margin round it. The small
-			// pictures are framed on the model's roundness, which cut a standing figure at the helmet and the knee.
-			// The large one is fitted to the model's own box, as the camera sees it: its width and its height.)
-			// (a raid's target is a town on a board, looked down on as the table is; a machine is looked at from lower)
-			const FVector From = (Model.StartsWith(TEXT("Target:")) ? FVector(-0.66, -0.4, 0.64) : FVector(-0.78, -0.5, 0.36)).GetSafeNormal();
-			const FRotator Looks = (-From).Rotation();
-			const FRotationMatrix Axes(Looks);
-			auto Half = [this](const FVector& Axis) { return FMath::Abs(StagedExtent.X * Axis.X) + FMath::Abs(StagedExtent.Y * Axis.Y) + FMath::Abs(StagedExtent.Z * Axis.Z); };
-			const double Wide = Half(Axes.GetUnitAxis(EAxis::Y)), High = Half(Axes.GetUnitAxis(EAxis::Z)), Deep = Half(Axes.GetUnitAxis(EAxis::X));
-			const double TanWide = FMath::Tan(FMath::DegreesToRadians(PortraitCamera->FOVAngle * 0.5)), TanHigh = TanWide * 336.0 / 552.0;
-			// (An aircraft is as deep as it is wide, and set back by half its depth it filled little more than half the
-			// picture. The art director's ruling of round 21: show the plane large. It is set back by a sixth.)
-			FString Kind = Model, Whose;
-			Model.Split(TEXT(":"), &Kind, &Whose);
-			const double Back = FMath::Max(Wide / TanWide, High / TanHigh) * 1.1 + Deep * (FMiniatureMesh::VehicleAloft(Kind) > 0.0 ? 0.16 : 0.5);
-			const FVector Middle = PortraitMesh->GetRelativeLocation(), Eye = Middle + From * Back;
-			PortraitCamera->SetRelativeLocationAndRotation(Eye, (Middle - Eye).Rotation());
-		}
-		FString What = Model, Owner;
-		Model.Split(TEXT(":"), &What, &Owner);
-		const bool bAircraft = FMiniatureMesh::VehicleAloft(What) > 0.0;
-		if (bAircraft)
-		{
-			// (An aircraft, large or small, is fitted to the machine itself: nine tenths of the picture's width.)
-			// (And it is looked at from higher than a tank is: its camouflage and its markings are on its back and its
-			// wings, and seen from low down the sky's light glances off them and washes them pale.)
-			static float PlaneFill = 0.9f;
-			static const bool bFillAsked = FParse::Value(FCommandLine::Get(), TEXT("TheaterPlaneFill="), PlaneFill);
-			static FVector PlaneFrom(-0.5, -0.72, 0.5); // (from here every one of the fifteen fills its picture both ways)
-			static bool bFromRead = false;
-			if (!bFromRead)
-			{
-				bFromRead = true;
-				FString Asked;
-				TArray<FString> Parts;
-				if (FParse::Value(FCommandLine::Get(), TEXT("TheaterPlaneFrom="), Asked, false) && Asked.ParseIntoArray(Parts, TEXT(",")) == 3)
-				{
-					PlaneFrom = FVector(FCString::Atod(*Parts[0]), FCString::Atod(*Parts[1]), FCString::Atod(*Parts[2]));
-				}
-			}
-			FitStudioCamera(PortraitCamera, PortraitMesh->GetRelativeLocation(), 336.0 / 552.0, PlaneFill, PlaneFrom.GetSafeNormal());
-		}
-		else if (Model.StartsWith(TEXT("Target:")))
-		{
-			// (a raid's target is looked down on as the table is, and its board fills the picture, large or small)
-			FitStudioCamera(PortraitCamera, PortraitMesh->GetRelativeLocation(), 336.0 / 552.0, 0.95, FVector(-0.66, -0.4, 0.64).GetSafeNormal());
-		}
-		PortraitCamera->TextureTarget = Picture;
-		TakeStudioPicture(PortraitCamera, bAircraft);
+		ShootPortrait(Model, bLarge, Radius, Picture);
 	}
 	Kept_.Add(Model, Picture); // (kept even when there is none, so that it is not tried again every frame)
 	return Picture;
+}
+
+void ACampaignMapActor::ShootPortrait(const FString& Model, bool bLarge, double Radius, UTextureRenderTarget2D* Picture)
+{
+	// (as GetPortrait took every picture before release 2's battle portraits, which take a kept one again: RetakePortrait)
+	if (!PortraitMesh || !PortraitCamera || !Picture)
+	{
+		return;
+	}
+	AimStudioCamera(PortraitCamera, PortraitMesh->GetRelativeLocation(), Radius);
+	if (bLarge)
+	{
+		// (The art director's ruling: the whole piece in the picture with a tenth of margin round it. The small
+		// pictures are framed on the model's roundness, which cut a standing figure at the helmet and the knee.
+		// The large one is fitted to the model's own box, as the camera sees it: its width and its height.)
+		// (a raid's target is a town on a board, looked down on as the table is; a machine is looked at from lower)
+		const FVector From = (Model.StartsWith(TEXT("Target:")) ? FVector(-0.66, -0.4, 0.64) : FVector(-0.78, -0.5, 0.36)).GetSafeNormal();
+		const FRotator Looks = (-From).Rotation();
+		const FRotationMatrix Axes(Looks);
+		auto Half = [this](const FVector& Axis) { return FMath::Abs(StagedExtent.X * Axis.X) + FMath::Abs(StagedExtent.Y * Axis.Y) + FMath::Abs(StagedExtent.Z * Axis.Z); };
+		const double Wide = Half(Axes.GetUnitAxis(EAxis::Y)), High = Half(Axes.GetUnitAxis(EAxis::Z)), Deep = Half(Axes.GetUnitAxis(EAxis::X));
+		const double TanWide = FMath::Tan(FMath::DegreesToRadians(PortraitCamera->FOVAngle * 0.5)), TanHigh = TanWide * 336.0 / 552.0;
+		// (An aircraft is as deep as it is wide, and set back by half its depth it filled little more than half the
+		// picture. The art director's ruling of round 21: show the plane large. It is set back by a sixth.)
+		FString Kind = Model, Whose;
+		Model.Split(TEXT(":"), &Kind, &Whose);
+		const double Back = FMath::Max(Wide / TanWide, High / TanHigh) * 1.1 + Deep * (FMiniatureMesh::VehicleAloft(Kind) > 0.0 ? 0.16 : 0.5);
+		const FVector Middle = PortraitMesh->GetRelativeLocation(), Eye = Middle + From * Back;
+		PortraitCamera->SetRelativeLocationAndRotation(Eye, (Middle - Eye).Rotation());
+	}
+	FString What = Model, Owner;
+	Model.Split(TEXT(":"), &What, &Owner);
+	const bool bAircraft = FMiniatureMesh::VehicleAloft(What) > 0.0;
+	if (bAircraft)
+	{
+		// (An aircraft, large or small, is fitted to the machine itself: nine tenths of the picture's width.)
+		// (And it is looked at from higher than a tank is: its camouflage and its markings are on its back and its
+		// wings, and seen from low down the sky's light glances off them and washes them pale.)
+		static float PlaneFill = 0.9f;
+		static const bool bFillAsked = FParse::Value(FCommandLine::Get(), TEXT("TheaterPlaneFill="), PlaneFill);
+		static FVector PlaneFrom(-0.5, -0.72, 0.5); // (from here every one of the fifteen fills its picture both ways)
+		static bool bFromRead = false;
+		if (!bFromRead)
+		{
+			bFromRead = true;
+			FString Asked;
+			TArray<FString> Parts;
+			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterPlaneFrom="), Asked, false) && Asked.ParseIntoArray(Parts, TEXT(",")) == 3)
+			{
+				PlaneFrom = FVector(FCString::Atod(*Parts[0]), FCString::Atod(*Parts[1]), FCString::Atod(*Parts[2]));
+			}
+		}
+		FitStudioCamera(PortraitCamera, PortraitMesh->GetRelativeLocation(), 336.0 / 552.0, PlaneFill, PlaneFrom.GetSafeNormal());
+	}
+	else if (Model.StartsWith(TEXT("Target:")))
+	{
+		// (a raid's target is looked down on as the table is, and its board fills the picture, large or small)
+		FitStudioCamera(PortraitCamera, PortraitMesh->GetRelativeLocation(), 336.0 / 552.0, 0.95, FVector(-0.66, -0.4, 0.64).GetSafeNormal());
+	}
+	PortraitCamera->TextureTarget = Picture;
+	TakeStudioPicture(PortraitCamera, bAircraft);
 }
 
 void ACampaignMapActor::SetShowpiece(const FString& Model)
@@ -18199,6 +18230,7 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 	UpdateSidesFade(GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f); // (release 2: the Y key's sides view fades, tc.Speed.SidesFade)
 	PlantTreesDue(CameraFocus); // (release 2, map run 8: the woods' month turn, a few squares a frame, tc.Speed.TreesSpread)
 	UpdateOwnershipPaint();
+	UpdateBattlePortraits(); // (release 2, tc.UI.BattlePortraits: the battle's men made aside come in; pictures taken again, CampaignBattlePortraits.cpp)
 	// The showpiece turns slowly on its stand.
 	if (ShowMesh && !ShowModel.IsEmpty() && GetWorld())
 	{
