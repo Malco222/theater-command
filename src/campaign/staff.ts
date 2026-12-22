@@ -50,7 +50,7 @@ import { WORLD_FIRST, WORLD_MAP, acrossOcean, attachWorld, beyondEurope, farOn, 
 import { patronOfClient, stationed, tieWar } from './far';
 import { inTheWay, pacificGround, runQuays } from './pacific';
 import { fits, islandOf, roomLeft, roomForDivision } from './islands';
-import { EASTERN, addCorps, allied, assess, atWar, bloc, carriedRows, collapseScore, computeSupply, corpsBase, friendlyUnits, frozen, headline, hostileUnits, joinedSide, limitAttackers, lineOwners, theName, weather, worksAgainst, worksFor, placed, roomless } from './game';
+import { EASTERN, addCorps, allied, assess, atWar, bloc, carriedRows, collapseScore, computeSupply, corpsBase, friendlyUnits, frozen, headline, hostileUnits, joinedSide, limitAttackers, lineOwners, pastStores, theName, weather, worksAgainst, worksFor, placed, roomless } from './game';
 import { openWinter, winterOver } from './winter';
 import { ATOM_STAGE, BREAKUP_STAGE, CARRIERSTRIKE_STAGE, COLUMNS_STAGE, CONVOY_STAGE, DUMPS_STAGE, FLEETATTACK_STAGE, FLEETWHY_STAGE, HEAVYSEAS_STAGE, LORRYSHIFT_STAGE, MARKED_STAGE, NICKNAMES_STAGE, REARBRIDGES_STAGE, REARGUARD_STAGE, SEAMINES_STAGE, SEEKONCE_STAGE, SETTLEDTOWNS_STAGE, SHADOWRELAY_STAGE, SHADOW_STAGE, TASKFORCE_STAGE, TOWNQUEUE_STAGE, TRUEREACH_STAGE, UNITS_STAGE, VOYAGELOG_STAGE, WAGONS_STAGE, WINCHANCE_STAGE, WINGBYDATE_STAGE, AIRNAMES_STAGE, FERRY_STAGE, CITYDEFENCES_STAGE, FLAKGROUND_STAGE, OFFERS_STAGE } from './stage';
 import { FORT_MUL, KIND, STACK, TERRAIN_DEF, type Corps, type Game, type PlanPhase, type Region } from './types';
@@ -1253,7 +1253,7 @@ function aimed(g: Game, nat: string, f: Front, M: Membership): boolean {
   let reps: Corps[] | null = null;
   for (const id of u.edge) {
     const t = g.regions[id];
-    if (lineShut(g, nat, t)) continue;
+    if (lineShut(g, nat, t) || pastStores(g, nat, t)) continue;
     if (!reps) {
       const seen = new Set<string>();
       reps = g.corps.filter((c) => !c.dead && M.counts(c, f) && !seen.has(`${c.nat}:${c.kind}`) && !!seen.add(`${c.nat}:${c.kind}`));
@@ -1568,7 +1568,7 @@ function sector(g: Game, nat: string, f: Front, least: number, beside?: Region):
     // Behind strong works there is no way in; a place nobody holds is walked into, not attacked.
     if (f.depth[id] !== 1 || (beside && !beside.nb.includes(id)) || !atWar(g, nat, fieldCtrl(g, t)) || !hostileUnits(g, t, nat).length) continue;
     // (By the book, no main effort goes for ground beyond the record's line: line.ts.)
-    if (lineShut(g, nat, t)) continue;
+    if (lineShut(g, nat, t) || pastStores(g, nat, t)) continue;
     const doors = t.nb.filter((j) => (ours.has(j) || (beside && j === beside.id)) && allied(g, nat, fieldCtrl(g, g.regions[j])));
     if (!doors.length) continue;
     const front: Corps[] = [], back: Corps[] = [];

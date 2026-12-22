@@ -45,7 +45,7 @@ import { REARGUARD, rearguardOn, staffRearguard } from './rearguard';
 import { SIGHT, divisionsBand, sightOf } from './intel';
 import {
   DEFENCE, EASTERN, aidOf, allied, assess, atWar, collapseScore, fortRows, corpsBase, declareWar, ensureSupply, evacuate, fights, friendlyUnits, placed, roomless, frontage, gunsMayFollow, gunsRule, havensOf, headline,
-  hasRoom, hostileUnits, worksAgainst, limitAttackers, moveCorps as moveTo, moveCost, nearHarbour, probeLine, probeRules, probeWeight, putToSea, railMove, railReach, resolveBattle, sailOn, shipMove, shoreRoom, takeOut, voyagesOf, weekOf, whyNoProbe, worksOf,
+  hasRoom, hostileUnits, worksAgainst, limitAttackers, moveCorps as moveTo, moveCost, nearHarbour, pastStores, probeLine, probeRules, probeWeight, putToSea, railMove, railReach, resolveBattle, sailOn, shipMove, shoreRoom, takeOut, voyagesOf, weekOf, whyNoProbe, worksOf,
 } from './game';
 import { fitCount, fitWave, fits, islandOf, roomForDivision, roomLeft } from './islands';
 import { blunted } from './wornout';
@@ -53,7 +53,9 @@ import { blunted } from './wornout';
 const PLAN = plan as unknown as Record<string, PlanPhase[] | string>;
 
 /** A computer staff's march: by the book none goes into ground the record's line shuts to it this month (line.ts). */
-const moveCorps = (g: Game, c: Corps, to: Region): boolean => !lineShut(g, c.nat, to) && !offFront(g, c, to) && !offHome(c, to) && !lastGuard(g, c) && moveTo(g, c, to);
+/** True where a staff's army may not go this month: beyond the book's line (line.ts), or on enemy ground its stores could never reach (game.ts pastStores). */
+const shutTo = (g: Game, nat: string, r: Region): boolean => lineShut(g, nat, r) || (pastStores(g, nat, r) && atWar(g, nat, ctl(g, r)));
+const moveCorps = (g: Game, c: Corps, to: Region): boolean => !shutTo(g, c.nat, to) && !offFront(g, c, to) && !offHome(c, to) && !lastGuard(g, c) && moveTo(g, c, to);
 // (A row on a live front of its plan goes nowhere that takes it off that front, by road or by rail: planfronts.ts,
 // rider b633 to ruling 234. No plan names fronts with the far side off.)
 const blocked = (g: Game, c: Corps, to: Region, from = c.reg): boolean => groundBars(g, c, to, from) || offFront(g, c, to) || offHome(c, to) || lastGuard(g, c);
@@ -555,7 +557,7 @@ export function sieges(g: Game, nat: string, after = false): void {
   if (!after) {
     for (const r of g.regions) {
       if (!n.alive) return;
-      if (r.units.length || !within(r) || !atWar(g, nat, r.ctrl) || !townHeld(g, r) || lineShut(g, nat, r)) continue;
+      if (r.units.length || !within(r) || !atWar(g, nat, r.ctrl) || !townHeld(g, r) || shutTo(g, nat, r)) continue;
       const size = townSize(g, r);
       if (!garrisonOf(r).length && size !== 'capital' && size !== 'city') continue;
       const inside = garrisonOf(r).reduce((s, c) => s + c.divs * c.str, 0) + guardOf(g, r);
@@ -3309,7 +3311,7 @@ function attacks(g: Game, nat: string, objs: string[], enemies: Set<string>, min
         const kept = door !== null && wave <= 2 && KIND[c.kind].mobile && !massed.has(c.id) && door[c.reg] >= 0 && door[c.reg] <= c.ap;
         for (const j of g.regions[c.reg].nb) {
           const r = g.regions[j];
-          if (failed.has(j) || halt.has(r.name) || (only && !only.has(r.name)) || !enemies.has(ctl(g, r)) || !atWar(g, nat, ctl(g, r)) || notYet(r.name) || lineShut(g, nat, r)) continue;
+          if (failed.has(j) || halt.has(r.name) || (only && !only.has(r.name)) || !enemies.has(ctl(g, r)) || !atWar(g, nat, ctl(g, r)) || notYet(r.name) || shutTo(g, nat, r)) continue;
           if (kept && !axis.has(r.name)) continue;
           if (blocked(g, c, r)) continue; // no tanks up the steepest ground
           let list = cand.get(j);
@@ -3409,7 +3411,7 @@ function localAttacks(g: Game, nat: string): void {
       for (const j of g.regions[c.reg].nb) {
         const r = g.regions[j];
         const lord = ctl(g, r);
-        if (failed.has(j) || !P.enemies.has(lord) || !atWar(g, nat, lord) || aside(g, r, nat) || blocked(g, c, r) || lineShut(g, nat, r)) continue;
+        if (failed.has(j) || !P.enemies.has(lord) || !atWar(g, nat, lord) || aside(g, r, nat) || blocked(g, c, r) || shutTo(g, nat, r)) continue;
         let list = cand.get(j);
         if (!list) cand.set(j, (list = []));
         list.push(c);
@@ -3463,7 +3465,7 @@ export function softenLine(g: Game, nat: string, enemies: Set<string>, halt: Set
     if (scope && !scope.has(c.reg)) continue;
     for (const j of g.regions[c.reg].nb) {
       const r = g.regions[j];
-      if (halt.has(r.name) || (only && !only.has(r.name)) || !enemies.has(ctl(g, r)) || !atWar(g, nat, ctl(g, r)) || blocked(g, c, r) || lineShut(g, nat, r)) continue;
+      if (halt.has(r.name) || (only && !only.has(r.name)) || !enemies.has(ctl(g, r)) || !atWar(g, nat, ctl(g, r)) || blocked(g, c, r) || shutTo(g, nat, r)) continue;
       let list = cand.get(j);
       if (!list) cand.set(j, (list = []));
       list.push(c);

@@ -48,6 +48,7 @@ import winData from '../../data/campaign/winchance.json';
 import pursuitData from '../../data/campaign/pursuit.json';
 import { unitsDecide } from './units';
 import { columnShare, columnsMonth } from './columns';
+import { trimRoads } from './cutoff';
 import rivalsData from '../../data/campaign/rivals.json';
 import { barred, barredKind, combinedArms, groundAttack, groundDefence, groundLine, groundMarch, groundRules, groundSays, isFoot, lentDiv, whyBarred } from './ground';
 import { SUPPORT, antiTank, assaultFire, footShare, machineGuns, mortars, snipedIn, tollFor, tollOf, whoPaid, type Faced, type Facing } from './support';
@@ -57,7 +58,7 @@ import { ENGINEERING, blocked, bridgeDown, bridgesOnCapture, downBetween, noCros
 import { engineersMonth, liftMines, minesAt, sappers } from './engineers';
 import { CAUSE_WORDS, cutCause, cutOn, hastyLeft, lineSince, onNet, railCut, railOnCapture, railheadOf, railsAt, resetRailheads } from './rails';
 import { junctionOpenTo, mendPrizes, railOnScorch, tellBurnt, tellSettled, willBurn } from './prizes';
-import { answersOf, beyondEurope, farOn, patronOf, pressData, protectorOf, shipsItsOwn, shoreOf, worldOn } from './world';
+import { answersOf, beyondEurope, FAR_FIRST, farOn, patronOf, pressData, protectorOf, shipsItsOwn, shoreOf, worldOn } from './world';
 import { FAR_STAGE } from './stage';
 import { drawnLine, formedLine, joinedLine, nationDone, notFormedLine, rowDone, struckForPlace, struckForPlaceLines, tellLoan, tellPlace, tellWait, waitedOn, type StruckForPlace } from './arrivalwaits';
 import { govCapital, govMonth, govMul, judgeDirective } from './government';
@@ -1068,7 +1069,7 @@ interface RailNow { step: Float64Array; home: Uint8Array }
  * with (by the holders' numbers) and the book's log as far as it had got then.
  */
 interface RoadsSeen { mask: Uint8Array; friend: Uint8Array; at: number }
-interface SupplyDrawn extends RoadsSeen { seeds: number[]; heads: number[]; ok: Uint8Array; reach: Float32Array; east: boolean; rail: RailNow | null }
+interface SupplyDrawn extends RoadsSeen { seeds: number[]; heads: number[]; cuts: number[]; ok: Uint8Array; reach: Float32Array; east: boolean; rail: RailNow | null }
 /**
  * A country's sea lanes, with what its walk set out from, every answer it had on the way, and the call at which those
  * answers were last found good, with every country's friends and wars then (fkey, friendsKeyOf).
@@ -1121,12 +1122,41 @@ const storesHeldKey = (id: number): string => `stores:held:${id}`;
 const storesAtKeys: string[] = [];
 const storesAtKey = (id: number): string => (storesAtKeys[id] ??= `stores:at:${id}`);
 
+/** Ground where a province is a step of road from the last railway or source of supply: the far side's, overseas (cutoff.ts). */
+const byLorry = (r: Region): boolean => r.overseas && r.id >= FAR_FIRST;
+
+/** What each picture handed out was drawn from, and the seas the nation's supply ships had then; `could` and `left` are pastStores' own. */
+interface DrawnFrom { seeds: number[]; cuts: number[]; open: Uint8Array | null; could?: Uint8Array; left?: Uint8Array }
+const drawnFrom = new WeakMap<Uint8Array, DrawnFrom>();
+/**
+ * True for a province beyond Europe that a nation's stores would not reach by road (cutoff.ts) once its army had taken
+ * it: the army would starve there. Beside ground it is fed on, the next step of that road is asked; beside ground it
+ * is not (a beach just landed on, a ring to break out of), whether its roads could ever come there, with every province
+ * on the way and every harbour its ships can sail to its own. A computer's staff neither attacks such a place nor
+ * marches into it (pastStores). The player's army goes where he sends it, and the card he sends it from says this
+ * first (the bridge's hungryLine). Call ensureSupply first.
+ */
+export const pastStores = (g: Game, nat: string, r: Region): boolean => nat !== g.human && storesEnd(g, nat, r);
+export function storesEnd(g: Game, nat: string, r: Region): boolean {
+  if (!byLorry(r) || !farOn(g)) return false;
+  const ok = g.supply[nat], from = ok && drawnFrom.get(ok);
+  if (!from || !from.seeds.length) return false;
+  const open = from.open, quay = (p: Region): boolean => !!open && p.port && p.seas.some((z) => open[z]);
+  if (quay(r)) return false;
+  if (r.nb.some((j) => ok[j])) {
+    if (!from.left) trimRoads(g.regions, ok.slice(), from.seeds, from.cuts, byLorry, railsAt, (from.left = new Uint8Array(ok.length)));
+    return !r.nb.some((j) => ok[j] && from.left![j] > 0);
+  }
+  if (!from.could) trimRoads(g.regions, (from.could = new Uint8Array(ok.length).fill(1)), [...from.seeds, ...g.regions.filter(quay).map((p) => p.id)], from.cuts, byLorry, railsAt);
+  return !from.could[r.id];
+}
+
 /** One country's supply picture from its stores outward over the provinces its roads may pass, and its lines' lengths. */
-function drawSupply(g: Game, id: string, pass: Uint8Array, seeds: number[], heads: number[], wide: boolean, long: string[], deep: Uint8Array, sand: Uint8Array, rail: RailNow): { ok: Uint8Array; reach: Float32Array; east: boolean } {
+function drawSupply(g: Game, id: string, pass: Uint8Array, seeds: number[], heads: number[], cuts: number[], wide: boolean, long: string[], deep: Uint8Array, sand: Uint8Array, rail: RailNow): { ok: Uint8Array; reach: Float32Array; east: boolean } {
   const size = g.regions.length;
   const ok = new Uint8Array(size);
   const q: number[] = [];
-  let east = false, desert = false;
+  let east = false, desert = false, over = false;
   for (const at of seeds) {
     // In the grand campaign the table also remembers where the stores are: the railheads are counted from there.
     ok[at] = wide ? 2 : 1; q.push(at);
@@ -1139,8 +1169,11 @@ function drawSupply(g: Game, id: string, pass: Uint8Array, seeds: number[], head
       ok[j] = 1; q.push(j);
       if (deep[j]) east = true;
       if (sand[j]) desert = true;
+      if (!over && byLorry(g.regions[j])) over = true;
     }
   }
+  // Beyond Europe the stores go only so far by road, and a depot nothing refills feeds the ground round it (cutoff.ts).
+  if (over) trimRoads(g.regions, ok, seeds, cuts, byLorry, railsAt);
   // A country with no supplied ground inside the Soviet Union has no line there to measure, and one with none in
   // the desert or overseas has none there: both tables stay empty, as the long way round would leave them.
   const reach = east ? reachInto(g, id, ok, long, deep, rail) : new Float32Array(size);
@@ -1411,6 +1444,8 @@ export function computeSupply(g: Game): void {
     // Where the supply comes from, and in the desert how much of a head start each base gives: [province, start].
     const seeds: number[] = [];
     const heads: number[] = [];
+    // (The far side's depots among them that are a source by their mark alone, with no ship coming in: cutoff.ts.)
+    const cuts: number[] = [];
     const sunk = convoyDrag(g, id);
     // A nation with ships can also be fed through any friendly port its supply ships can still reach.
     const open = lanesOf(id);
@@ -1451,27 +1486,31 @@ export function computeSupply(g: Game): void {
       // A pocket that has eaten its stores feeds nobody (the grand campaign): its depot is a name, and no ship comes in.
       if (field && r.ctrl === id && pocketDry(g, r, id)) continue;
       seeds.push(r.id);
+      if (depot && !quay && !r.cap && r.fac < 3 && r.id >= FAR_FIRST) cuts.push(r.id);
       heads.push(r.id, depot || !r.overseas ? 0 : (DESERT.ports[r.name] ?? DESERT.port) + sunk);
     }
     // Its picture: the one kept, if nothing it was drawn from moved (the provinces its roads may pass are laid out only
     // to draw it again, or when its friends have changed).
     const kept = book.drawn.get(id);
-    if (kept && sameBytes(kept.seeds, seeds) && sameBytes(kept.heads, heads) && railHolds(kept.rail) && roadsHold(kept, friend, road)) {
+    if (kept && sameBytes(kept.seeds, seeds) && sameBytes(kept.heads, heads) && sameBytes(kept.cuts, cuts) && railHolds(kept.rail) && roadsHold(kept, friend, road)) {
       if (supplyCheck) {
         const pass = maskOf(friend, road);
         if (!sameBytes(pass, kept.mask)) throw new Error(`roads kept for ${id} in month ${g.turn} differ from fresh ones`);
-        const fresh = drawSupply(g, id, pass, seeds, heads, wide, long, deep, sand, rail);
+        const fresh = drawSupply(g, id, pass, seeds, heads, cuts, wide, long, deep, sand, rail);
         if (!sameBytes(fresh.ok, kept.ok) || !sameBytes(fresh.reach, kept.reach)) throw new Error(`supply picture kept for ${id} in month ${g.turn} differs from a fresh one`);
       }
+      const from = drawnFrom.get(kept.ok);
+      if (from && from.open !== open) { from.open = open; from.could = undefined; }
       g.supply[id] = kept.ok;
       g.reach[id] = kept.reach;
       continue;
     }
     const pass = maskOf(friend, road);
-    const drawn = drawSupply(g, id, pass, seeds, heads, wide, long, deep, sand, rail);
+    const drawn = drawSupply(g, id, pass, seeds, heads, cuts, wide, long, deep, sand, rail);
+    drawnFrom.set(drawn.ok, { seeds, cuts, open });
     g.supply[id] = drawn.ok;
     g.reach[id] = drawn.reach;
-    book.drawn.set(id, { mask: pass, friend, at: logEnd, seeds, heads, ...drawn, rail: drawn.east ? rail : null });
+    book.drawn.set(id, { mask: pass, friend, at: logEnd, seeds, heads, cuts, ...drawn, rail: drawn.east ? rail : null });
   }
   // An army at peace is fed by its own country wherever it stands.
   for (const c of g.corps) c.supplied = !g.nations[c.nat].atWar.length || !!g.supply[c.nat]?.[c.reg];
