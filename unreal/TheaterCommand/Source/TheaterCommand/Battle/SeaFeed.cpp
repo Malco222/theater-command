@@ -68,8 +68,8 @@ namespace SeaFeed
 		Out.TorpRadius = J["torp"]["radius"].Num(Out.TorpRadius);
 		Out.StrikeWindup = J["strike"]["windup"].Num(Out.StrikeWindup);
 		Out.StrikeRadius = J["strike"]["radius"].Num(Out.StrikeRadius);
-		// (the naval rules' "Friendly torpedoes" switch, where the field says it: TC.seaStart's, or a stand-in's ownWater; the
-		// rules' recorder writes no mark of it. The torpedo words' gate alone: FriendlyTorpedoes)
+		// (the naval rules' "Friendly torpedoes" switch, where the field says it: TC.seaStart and the
+		// rules' recorder both write ownWater from 27 November. The torpedo words' gate alone: FriendlyTorpedoes)
 		Out.bOwnWater = J["ownWater"].Truth(false);
 		// A convoy's night (ruling 241, form.md §5): light{sun, moon, vis}, each a number or an object. sun: the sun's height
 		// (degrees, below 0 at night), or {up}; moon: the share of her lit, or {lit, up, from} (her height and bearing,

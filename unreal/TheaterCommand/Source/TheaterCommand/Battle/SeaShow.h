@@ -125,7 +125,7 @@ namespace SeaShow
 		 * 22 November 04:14Z, the real numbers; past it each ship's men are thinned, and the share is told). */
 		int MenMost = 2400;
 		/** Whether the battle was fought with the naval rules' "Friendly torpedoes" switch on (field.ownWater, where the field
-		 * says it: TC.seaStart's, or a stand-in's; the rules' recorder writes no mark of it). The torpedo words' gate
+		 * says it: TC.seaStart and the rules' recorder both write it from 27 November). The torpedo words' gate
 		 * (SeaFeed::FriendlyTorpedoes); the show itself never reads it. */
 		bool bOwnWater = false;
 	};
