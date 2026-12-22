@@ -1,0 +1,322 @@
+// Countries take their chance (release 2; Brian, 16 December 2026: "i want countries to be oppertunistic. if they see
+// your bogged down in one thearter they might try and take advantage of it else where", "it doesnt always happen the
+// same way. i want it to feel diferent each time. also I want you to really work well and try and support your
+// allies"). src/campaign/opening.ts, the choice: what a staff does with the two readings, behind its own switch.
+import { describe, expect, it } from 'vitest';
+// @ts-ignore node's own module: the tree's type check loads three's types only
+import { readFileSync } from 'node:fs';
+import { OPENINGS, OPENING_OP, couldPounce, isOpeningOp, openingBoost, openingFor, openingOps, openingTold, openingWatch, openingsOn, pounceRead, setOpenings, tasteOf, tiedRead, type Opening } from '../src/campaign/opening';
+import { atWar, createGame, fieldArmy } from '../src/campaign/game';
+import { loadGame, saveGame } from '../src/campaign/save';
+import { decide, fronts, ops, opsOf, probing, prospect, staffPhase, startOpen } from '../src/campaign/staff';
+import { beginHuman, humanUp, runTurnAI, stepAI } from '../src/campaign/turn';
+import type { Game } from '../src/campaign/types';
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+
+type Call = (...a: unknown[]) => any;
+const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<string, Call> }).TC;
+
+/** A grand campaign at its first month, nobody in a seat or one country led by the player, the rule on or off. */
+function opened(me: string | null, seed = 1, on = true): Game {
+  const g = startOpen(createGame(seed, me as unknown as string));
+  if (me) { for (let k = 0; !humanUp(g) && k < 80; k++) stepAI(g); beginHuman(g); }
+  if (on) setOpenings(g, true);
+  return g;
+}
+/** A war nobody plays (seed 3), so many months in. */
+function war(months: number, on = true): Game {
+  const g = opened(null, 3, false);
+  for (let m = 0; m < months; m++) runTurnAI(g);
+  if (on) setOpenings(g, true);
+  return g;
+}
+const clone = (g: Game): Game => loadGame(saveGame(g))!;
+/** France is fighting Germany this month: her army on that frontier counts whole, not as watching a quiet front. */
+const fighting = (g: Game): void => { g.nations.FRA.lastFight.GER = g.turn; };
+const made = (g: Game, nat: string) => opsOf(g, nat)[(g.flags[`st:op:${nat}`] ?? 0) - 1];
+
+describe('the switch', () => {
+  it('is off until it is turned on, and off nothing answers', () => {
+    const g = opened(null, 1, false);
+    expect(openingsOn(g)).toBe(false);
+    expect(openingOps(g, 'ITA')).toEqual([]);
+    expect(opsOf(g, 'ITA')).toBe(ops('ITA'));
+    expect(couldPounce(g, 'ITA', 'FRA')).toBe(false);
+    expect(pounceRead(g, 'ITA', 'FRA')).toBeNull();
+    expect(openingBoost(g, 'ITA', ['FRA'])).toBe(1);
+    for (const f of fronts(g, 'GER')) expect(openingFor(g, 'GER', f)).toBeNull();
+    expect(setOpenings(g, true)).toBe(true);
+    expect(openingsOn(g)).toBe(true);
+    expect(openingsOn(clone(g))).toBe(true);
+  });
+
+  it('turned off again it forgets what it kept and stands down an army brought up for a chance', () => {
+    const g = opened('FRA');
+    g.flags['opn:up:ITA:FRA'] = 3;
+    g.flags['st:op:ITA'] = ops('ITA').length + 2;
+    g.flags['st:opAt:ITA'] = 3;
+    g.flags['st:op:GER'] = 1;
+    expect(setOpenings(g, false)).toBe(true);
+    expect(Object.keys(g.flags).filter((k) => k.startsWith('opn:'))).toEqual([]);
+    expect(g.flags['st:op:ITA']).toBeUndefined();
+    expect(g.flags['st:op:GER']).toBe(1);
+    expect(g.flags.openings).toBeUndefined();
+  });
+
+  it('is an act of the bridge and a row of the 3D game', () => {
+    const tc = TC();
+    tc.start({ human: 'FRA', view: 'grand', seed: 3 });
+    expect(tc.view().openings).toBe(false);
+    expect(tc.act('openingsrule:on').ok).toBe(true);
+    expect(tc.view().openings).toBe(true);
+    expect(tc.act('openingsrule:off').ok).toBe(true);
+    expect(tc.view().openings).toBe(false);
+    const root = 'unreal/TheaterCommand/Source/TheaterCommand/';
+    expect(readFileSync(`${root}Release2Ship.cpp`, 'utf8')).toMatch(/\{ TEXT\("openings"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("openingsrule"\), (true|false),/);
+    const pc = readFileSync(`${root}Campaign/CampaignPlayerController.cpp`, 'utf8');
+    expect(pc).toContain('Add(TEXT("openingsrule"), TEXT("Countries take their chance")');
+    expect(pc).toContain('else if (Id == TEXT("openingsrule"))');
+    expect(readFileSync(`${root}Campaign/CampaignView.h`, 'utf8')).toContain('bool bOpenings = false;');
+    expect(readFileSync(`${root}Campaign/CampaignSession.cpp`, 'utf8')).toContain('TryGetBoolField(TEXT("openings"), Out.bOpenings)');
+  });
+});
+
+describe('what each staff is dealt', () => {
+  it('is the same all through one war, inside the ranges, and differs from war to war and staff to staff', () => {
+    const T = OPENINGS.taste;
+    const eyes = new Set<string>(), sat: boolean[] = [];
+    for (let seed = 1; seed <= 12; seed++) {
+      const g = opened(null, seed);
+      const t = tasteOf(g, 'ITA');
+      expect(tasteOf(g, 'ITA')).toEqual(t);
+      expect(t.eye).toBeGreaterThanOrEqual(0.2);
+      expect(t.eye).toBeLessThanOrEqual(0.9);
+      expect(t.appetite).toBeGreaterThanOrEqual(0);
+      expect(t.loyalty).toBeGreaterThanOrEqual(T.loyalty[0]);
+      expect(t.loyalty).toBeLessThanOrEqual(T.loyalty[1]);
+      expect(t.prep).toBeGreaterThanOrEqual(1);
+      expect(t.prep).toBeLessThanOrEqual(T.prep);
+      expect(t.keen === 0 || (t.keen >= T.keen[0] && t.keen <= T.keen[1])).toBe(true);
+      eyes.add(t.eye.toFixed(3));
+      sat.push(t.keen === 0);
+      expect(tasteOf(g, 'GER')).not.toEqual(t);
+    }
+    expect(eyes.size).toBeGreaterThan(8);
+    // Some staffs sit a war out, most do not.
+    expect(sat.some(Boolean)).toBe(true);
+    expect(sat.filter(Boolean).length).toBeLessThan(8);
+  });
+});
+
+describe('at war', () => {
+  it('a staff weighs one front: the enemy on the ground it looks from is not elsewhere', () => {
+    const g = war(8);
+    const all = tiedRead(g, 'SOV', 'GER');
+    expect(all.tied).toBeGreaterThan(0.3);
+    // Looked at from every province Germany's troops stand in, none of them is away.
+    const where = [...new Set(g.corps.filter((c) => c.nat === 'GER' && !c.dead && c.reg >= 0).map((c) => c.reg))];
+    expect(tiedRead(g, 'SOV', 'GER', where).tied).toBe(0);
+  });
+
+  it('shortens the odds a staff asks where its enemy looks taken up, never under the floor, and tells why', () => {
+    let found: { nat: string; O: Opening } | null = null;
+    for (const months of [8, 9]) {
+      const g = war(months);
+      const before = saveGame(g);
+      for (const nat of Object.keys(g.nations)) {
+        const n = g.nations[nat];
+        if (!n.alive || n.dormant || !n.atWar.length) continue;
+        for (const f of fronts(g, nat)) {
+          const O = openingFor(g, nat, f);
+          if (!O) continue;
+          expect(O.ask).toBeGreaterThanOrEqual(OPENINGS.atWar.floor);
+          expect(O.ask).toBeLessThanOrEqual(1 - OPENINGS.atWar.show);
+          expect(atWar(g, nat, O.enemy)).toBe(true);
+          expect(O.enemy).toBe(f.key);
+          if (O.why === 'tied') { expect(O.tied).toBeGreaterThanOrEqual(tasteOf(g, nat).eye); found ??= { nat, O }; }
+          else expect(O.friend).not.toBeNull();
+        }
+      }
+      // (A reading: nothing is written, nothing rolled.)
+      expect(saveGame(g)).toBe(before);
+    }
+    expect(found).not.toBeNull();
+  });
+
+  it('a staff on the defensive strikes at weak points at once, and only with the rule on', () => {
+    const g = war(8);
+    let seen = 0;
+    for (const nat of Object.keys(g.nations)) {
+      const P = probing(g, nat);
+      for (const [e, O] of P?.seen ?? []) { seen++; expect(P!.enemies.has(e)).toBe(true); expect(O.enemy).toBe(e); }
+    }
+    expect(seen).toBeGreaterThan(0);
+    setOpenings(g, false);
+    for (const nat of Object.keys(g.nations)) expect(probing(g, nat)?.seen).toBeUndefined();
+  });
+
+  it('never for the player\'s own country, and never where history\'s book stands', () => {
+    const g = opened('GER');
+    for (const f of fronts(g, 'GER')) expect(openingFor(g, 'GER', f)).toBeNull();
+    expect(openingOps(g, 'GER')).toEqual([]);
+    const h = war(8);
+    const some = (): number => Object.keys(h.nations).reduce((s, nat) => s + (h.nations[nat].alive && h.nations[nat].atWar.length ? fronts(h, nat).filter((f) => openingFor(h, nat, f)).length : 0), 0);
+    expect(some()).toBeGreaterThan(0);
+    for (const stop of [1, 2]) { h.flags.hist = stop; expect(some()).toBe(0); expect(openingOps(h, 'ITA')).toEqual([]); expect(couldPounce(h, 'ITA', 'FRA')).toBe(false); }
+  });
+
+  it('tells the player when it is against him, for him, or an ally\'s doing, and nobody else', () => {
+    const O: Opening = { ask: 0.8, enemy: 'FRA', why: 'tied', tied: 0.6, with: 'GER', friend: null };
+    const said = (g: Game): string[] => g.headlines.filter((h) => h.turn === g.turn).map((h) => h.text);
+    const fra = opened('FRA');
+    openingTold(fra, 'ITA', O);
+    expect(said(fra).some((t) => /Italy takes its chance: its staff reckons your army is taken up against Germany, and opens an offensive against you/.test(t))).toBe(true);
+    // A weak point struck: told with the place, and once in 'again' months for the same two countries.
+    const n = fra.headlines.length;
+    const at = fra.regions.find((r) => r.ctrl === 'FRA')!;
+    openingTold(fra, 'ITA', O, at.id);
+    expect(fra.headlines.length).toBe(n + 1);
+    expect(fra.headlines[n].text).toContain(`strikes at a weak point of your line, ${at.name}`);
+    openingTold(fra, 'ITA', O, at.id);
+    expect(fra.headlines.length).toBe(n + 1);
+    // For him: a friend's offensive to take the weight off the player.
+    const help: Opening = { ask: 0.85, enemy: 'GER', why: 'help', tied: 0.1, with: 'FRA', friend: 'FRA' };
+    openingTold(fra, 'UK', help);
+    expect(said(fra).some((t) => /The United Kingdom opens an offensive against Germany to take the weight off you/.test(t))).toBe(true);
+    // Nobody else's wars: a neutral seat hears nothing.
+    const swe = opened('SWE');
+    const m = swe.headlines.length;
+    openingTold(swe, 'ITA', O);
+    expect(swe.headlines.length).toBe(m);
+  });
+});
+
+describe('at peace', () => {
+  it('who may go for whom: a side\'s member or a leaner against that side\'s enemy, across a frontier of its own', () => {
+    const g = opened(null);
+    expect(couldPounce(g, 'ITA', 'FRA')).toBe(true);
+    expect(couldPounce(g, 'ESP', 'FRA')).toBe(true);
+    // Not its own side, not a country nobody else is fighting, not without a frontier, not itself.
+    expect(couldPounce(g, 'ITA', 'GER')).toBe(false);
+    expect(couldPounce(g, 'ITA', 'YUG')).toBe(false);
+    expect(couldPounce(g, 'ITA', 'POL')).toBe(false);
+    expect(couldPounce(g, 'ITA', 'ITA')).toBe(false);
+    // A country outside both sides only where anything goes.
+    expect(couldPounce(g, 'SOV', 'POL')).toBe(false);
+    g.flags.hist = 5;
+    expect(couldPounce(g, 'SOV', 'POL')).toBe(true);
+    // Alone, it weighs the whole army it would face: a small country does not go for a great power's colony.
+    expect(tiedRead(g, 'BRA', 'FRA').army * (1 - tiedRead(g, 'BRA', 'FRA').tied)).toBeGreaterThan(fieldArmy(g, 'BRA') / OPENINGS.atPeace.alone);
+    expect(couldPounce(g, 'BRA', 'FRA')).toBe(true);
+    g.nations.FRA.lastFight.GER = g.turn;
+    expect(pounceRead(g, 'BRA', 'FRA')).toBeNull();
+    // Japan's choices and America's entry are decided elsewhere.
+    for (const x of Object.keys(g.nations)) for (const nat of OPENINGS.leave) expect(couldPounce(g, nat, x)).toBe(false);
+  });
+
+  it('a staff\'s own great choices come after history\'s, one for each other country, and keep their places', () => {
+    const g = opened(null);
+    expect(tasteOf(g, 'ITA').keen).toBeGreaterThan(0);
+    const list = opsOf(g, 'ITA'), own = openingOps(g, 'ITA');
+    expect(list.slice(0, ops('ITA').length)).toEqual(ops('ITA'));
+    expect(own.length).toBe(Object.keys(g.nations).length - 1);
+    expect(own.every((o) => isOpeningOp(o) && o.declare![0] === o.chief && o.id === `${OPENING_OP}${o.chief}` && o.if!.includes(`opening:${o.chief}`))).toBe(true);
+    // War on France is war on her allies already fighting Italy's side: one war.
+    const fra = own.find((o) => o.chief === 'FRA')!;
+    expect(fra.declare).toEqual(expect.arrayContaining(['FRA', 'UK', 'POL']));
+    expect(own.find((o) => o.chief === 'YUG')!.declare).toEqual(['YUG']);
+    const at = list.findIndex((o) => o.id === 'opening:FRA');
+    for (let m = 0; m < 3; m++) runTurnAI(g);
+    expect(opsOf(g, 'ITA').findIndex((o) => o.id === 'opening:FRA')).toBe(at);
+  });
+
+  it('brings the army up, warns the player, and declares war when it is up', () => {
+    const g = opened('FRA');
+    const t = tasteOf(g, 'ITA');
+    expect(t.keen).toBeGreaterThan(0);
+    // France's army only watches the German frontier: Italy sees no opening. Once it is fighting there, she does.
+    expect(pounceRead(g, 'ITA', 'FRA')).toBeNull();
+    fighting(g);
+    const why = pounceRead(g, 'ITA', 'FRA')!;
+    expect(why).toMatchObject({ why: 'tied', with: 'GER' });
+    expect(why.tied).toBeGreaterThanOrEqual(t.eye);
+    const p = prospect(g, 'ITA', opsOf(g, 'ITA').find((o) => o.id === 'opening:FRA')!, undefined)!;
+    expect(p.ratio).toBeGreaterThan(OPENINGS.atPeace.odds);
+    const told: string[] = [];
+    openingWatch.tell = (e) => { told.push(`${e.what}:${e.nat}:${e.on}`); };
+    try {
+      for (let m = 0; m < 24 && !g.flags['st:op:ITA']; m++) { if (m) g.turn++; fighting(g); decide(g, 'ITA'); }
+      const op = made(g, 'ITA');
+      expect(isOpeningOp(op)).toBe(true);
+      expect(['FRA', 'UK']).toContain(op.chief);
+      expect(told).toContain(`up:ITA:${op.chief}`);
+      const card = g.headlines.find((h) => h.turn === g.turn && h.warn === 'An army on your frontier')!;
+      expect(card.text).toMatch(/^Italy is bringing its army up to /);
+      expect(card.text).toContain('taken up against Germany');
+      expect(card.text).toContain('It may declare war as soon as');
+      // While the army comes up nothing is declared.
+      expect(staffPhase(g, 'ITA')?.declare ?? []).toEqual([]);
+
+      // He does nothing about it: the blow falls when the army is up.
+      const go = clone(g);
+      for (let m = 0; m < t.prep + 1 && go.flags['st:go:ITA'] !== go.turn; m++) { go.turn++; fighting(go); decide(go, 'ITA'); }
+      expect(go.flags['st:go:ITA']).toBe(go.turn);
+      expect(opsOf(go, 'ITA')[go.flags['st:goOp:ITA'] - 1].id).toBe(op.id);
+      expect(staffPhase(go, 'ITA')!.declare).toEqual(expect.arrayContaining(['FRA', 'UK']));
+
+      // He mans the frontier Italy weighed: she stands down, says so, and thinks again in half a year.
+      const off = clone(g);
+      off.turn++;
+      fighting(off);
+      const line = prospect(off, 'ITA', made(off, 'ITA'), undefined)!;
+      for (const c of off.corps) if (!c.dead && (c.nat === 'FRA' || c.nat === 'UK') && line.depth[c.reg] >= 1 && line.depth[c.reg] <= 2) c.divs *= 8;
+      // (The odds are gone, or a frontier the war would open could no longer be held: either way there is no prospect.)
+      const now = prospect(off, 'ITA', made(off, 'ITA'), undefined);
+      expect(now === null || now.ratio < 0.8 * OPENINGS.atPeace.odds).toBe(true);
+      decide(off, 'ITA');
+      expect(off.flags['st:op:ITA']).toBeUndefined();
+      expect(off.flags['st:go:ITA'] ?? 0).not.toBe(off.turn);
+      expect(off.flags[`st:cool:ITA:${op.id}`]).toBe(off.turn + 6);
+      expect(off.headlines.some((h) => h.turn === off.turn && /Italy has stood its army down from your frontier/.test(h.text))).toBe(true);
+      expect(told).toContain(`off:ITA:${op.chief}`);
+      expect(Object.keys(off.flags).filter((k) => k.startsWith('opn:up:') || k.startsWith('opn:me:'))).toEqual([]);
+    } finally { openingWatch.tell = null; }
+  });
+
+  it('a country at peace brings its army up on its own ground, never on ground a friend fights that war from', () => {
+    const g = opened('FRA');
+    fighting(g);
+    const k = opsOf(g, 'ITA').findIndex((o) => o.id === 'opening:FRA');
+    g.flags['st:op:ITA'] = k + 1;
+    g.flags['st:opAt:ITA'] = g.turn;
+    // (Little to be had in Africa, and an army at home: the front she weighs is the one in Europe.)
+    for (const c of g.corps) if (g.regions[c.reg].overseas) c.divs = c.nat === 'ITA' ? 0.05 : 0.1; else if (c.nat === 'ITA') c.divs *= 3;
+    // Italy is at peace, and Germany, her friend, fights France along the Rhine: the front a war would open has both.
+    const line = prospect(g, 'ITA', opsOf(g, 'ITA')[k], undefined)!;
+    expect(line.ours.some((id) => g.regions[id].ctrl === 'GER')).toBe(true);
+    // (A month's orders are kept once given: a copy of the game reads them afresh.)
+    const ph = staffPhase(clone(g), 'ITA')!;
+    expect(ph.posture).toBe('redeploy');
+    expect(ph.assembly!.length).toBeGreaterThan(0);
+    for (const nm of [...ph.assembly!, ...ph.armour!]) expect(g.byName[nm].ctrl).toBe('ITA');
+    // Her fast troops stand at the French frontier itself, wherever the war's best way in would lie.
+    expect(ph.armour!.length).toBeGreaterThan(0);
+    expect(ph.armour!.some((nm) => g.byName[nm].nb.some((j) => g.regions[j].ctrl === 'FRA'))).toBe(true);
+  });
+
+  it('with the rule off the same staff in the same months makes up nothing', () => {
+    const g = opened('FRA', 1, false);
+    for (let m = 0; m < 12; m++) { if (m) g.turn++; fighting(g); decide(g, 'ITA'); expect(g.flags['st:op:ITA'] ?? 0).toBeLessThanOrEqual(ops('ITA').length); }
+    expect(Object.keys(g.flags).filter((k) => k.startsWith('opn:'))).toEqual([]);
+  });
+
+  it('a great choice of history\'s is taken up likelier against a country that looks taken up, never less likely', () => {
+    const g = opened(null);
+    fighting(g);
+    const b = openingBoost(g, 'ITA', ['FRA', 'UK']);
+    expect(b).toBeGreaterThan(1);
+    expect(b).toBeLessThanOrEqual(1 + OPENINGS.atPeace.boost);
+    expect(openingBoost(g, 'ITA', [])).toBe(1);
+    expect(openingBoost(g, 'ITA', ['YUG'])).toBe(1);
+  });
+});
