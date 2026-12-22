@@ -541,8 +541,8 @@ namespace
 		// ambushes get closer before they're heard"; the design director's ruling DD-0236, form 2. The rules hear one thing
 		// alone, a tank on the move in cover, at LAND.hide.heard; on, where snow lies deep on this field, at half that. The
 		// snow is reckoned once, on the rules' side (src/battle/land/snow.ts, this game's own LandScape::SnowOf), and sent in
-		// the header, so the field drawn is the field fought on. One rule for both sides. It is NOT looks only. Off until
-		// Brian's word and the Mac; -TheaterLandRuleSnowQuiet turns it on for a run.)
+		// the header, so the field drawn is the field fought on. One rule for both sides. It is NOT looks only, but
+		// not who wins either (188 battles in deep snow, 3 the other way). On by the ship list; Brian's pick, 22 December 2026.)
 		{ TEXT("snowquiet"), TEXT("Snow deadens the field"), TEXT("Where snow lies deep, engines carry only half as far: a tank creeping through woods or hedges is heard at half the distance, so theirs can come closer before you know, and so can yours. The same for both sides. Off: a moving tank is heard as far over snow as over bare ground."), TEXT("TheaterLandNoSnowQuiet"), false, TEXT("TheaterLandRuleSnowQuiet") },
 		// (Sniper teams, release 2: Brian, 25 November 16:07Z, "should we add snipers? how would that impact the battle?",
 		// then "yes". The rules' LAND.snipers: each side's foot gives its army's share of its power to a few sniper teams,

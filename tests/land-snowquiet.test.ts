@@ -1,4 +1,4 @@
-// Snow deadens the field (release 2, off; Brian, 28 November 2026: "in winter, gunfire and engines carry half as far, so
+// Snow deadens the field (release 2, on by the ship list; Brian, 28 November 2026: "in winter, gunfire and engines carry half as far, so
 // ambushes get closer before they're heard"; the design director's ruling DD-0236, form 2: one fact, the snow lying on this
 // field, reckoned once on the rules' side and sent). Where snow lies deep a tank moving in cover is heard at half the
 // distance, by both sides alike; the header carries the snow and the share, and the 3D game's own sounds take theirs from
@@ -145,7 +145,7 @@ describe('one copy with the 3D game', () => {
   it('is off unless asked, in the bridge, on the Battle rules card and in the ship list', () => {
     expect(game('Source/TheaterCommand/Battle/LandLive.cpp')).toMatch(/\{ TEXT\("snowquiet"\), TEXT\("[^"]+"\), TEXT\("[^"]+ Off: [^"]+"\), TEXT\("TheaterLandNoSnowQuiet"\), false, TEXT\("TheaterLandRuleSnowQuiet"\)/);
     expect(game('Source/TheaterCommand/Battle/LandLive.cpp')).toContain('if (RuleNow(TEXT("snowquiet")))');
-    expect(game('Source/TheaterCommand/Release2Ship.cpp')).toMatch(/\{ TEXT\("snowquiet"\), EKind::LandRule, TEXT\(""\), TEXT\(""\), TEXT\("snowquiet"\), false, /);
+    expect(game('Source/TheaterCommand/Release2Ship.cpp')).toMatch(/\{ TEXT\("snowquiet"\), EKind::LandRule, TEXT\(""\), TEXT\(""\), TEXT\("snowquiet"\), true, /);
     const bridge = game('Rules/land-bridge.ts');
     expect(bridge).toContain('snowquiet: opts?.snowquiet === true, looksOn: opts?.looksOn');
     expect(bridge).toContain('snowquiet: o.snowquiet === true, looksOn: o.looksOn');
