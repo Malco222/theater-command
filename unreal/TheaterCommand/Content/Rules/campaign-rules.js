@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 4eb88cf8 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 47587c94 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -32447,7 +32447,7 @@
     const kept4 = isle ? witherStores(g2, c) : void 0;
     const months4 = (n) => n === 1 ? "one month" : `${n} months`;
     const last = kept4 ?? monthsUnfed(c.org);
-    const restLine = isle && kept4 === 0 ? `Cut off and out of stores. It has withered to ${floorWords(isle)} of its strength and holds on there. It gets no rest and no drafts, and cannot attack, until stores reach it by sea.` : stores2 ? `${restWord(rest)}: living on its works' own stores, ${stores2.left === 1 ? "one month" : `${stores2.left} months`} of them left. It holds its rest while they last, but gets no more; when they run out it ${isle ? `withers to ${floorWords(isle)} of its strength and holds on` : "is starved into surrender"}.` : isle ? `Cut off from supply. It gets no rest, and its stores ${last === 1 ? "run out this month. Then" : `last ${months4(last)} more. After that`} it withers to ${floorWords(isle)} of its strength: it holds on but cannot attack.` : !c.supplied ? "Cut off from supply: it gets no rest at all." : c.fought ? `${restWord(rest)}: it has fought this month, and will get back less of its rest for it.` : quiet2 ? `${restWord(rest)}: left where it stands for the month, it rests, takes in drafts half as fast again and recovers its spirits.` : `${restWord(rest)}: it has marched this month. A month where it neither marches nor fights would rest it properly.`;
+    const restLine = isle && kept4 === 0 ? `Cut off and out of stores. It has withered to ${floorWords(isle)} of its strength and holds on there. It gets no rest and no drafts, and cannot attack, until stores reach it by sea.` : stores2 ? `${restWord(rest)}: living on its works' own stores, ${stores2.left === 1 ? "one month" : `${stores2.left} months`} of them left. It holds its rest while they last, but gets no more; when they run out it ${isle ? `withers to ${floorWords(isle)} of its strength and holds on` : "is starved into surrender"}.` : isle ? `Cut off from supply. It gets no rest, and its stores ${last === 1 ? "run out this month. Then" : `last ${months4(last)} more. After that`} it withers to ${floorWords(isle)} of its strength: it holds on but cannot attack.` : !c.supplied ? `Cut off from supply: it gets no rest and loses men, and it lays down its arms ${last === 1 ? "when this month ends" : `within ${months4(last)}`} unless supplies reach it or it marches back to them.` : c.fought ? `${restWord(rest)}: it has fought this month, and will get back less of its rest for it.` : quiet2 ? `${restWord(rest)}: left where it stands for the month, it rests, takes in drafts half as fast again and recovers its spirits.` : `${restWord(rest)}: it has marched this month. A month where it neither marches nor fights would rest it properly.`;
     if (c.mor === void 0) {
       return { morale: null, moraleWord: "", trend: "steady", rest, restWord: restWord(rest), line: "", restLine: !c.supplied || stores2 || isle ? restLine : `${restWord(rest)}.`, why: [], resting: false, ...stores2 ? { stores: stores2 } : {} };
     }
@@ -93455,6 +93455,7 @@
   var men = (c) => Math.round(c.divs * c.str * MEN_PER_DIV);
   var UNFED = 0.4;
   var monthsUnfed = (org = 1) => Math.max(1, Math.ceil(org / UNFED));
+  var handsUpIn = (g2, c) => c.supplied || fortRow(g2, c) || farOn(g2) && witherAt(g2, c, enemyAshore(g2, c)) ? null : monthsUnfed(c.org);
   function airOf(g2, nats, enemies) {
     let s = 0;
     for (const id of nats) s += ratedAir(g2, id) * fuelAir(g2, id);
@@ -97351,11 +97352,24 @@
       else if (level === 3) headline(g2, "info", "The reserve of men is spent. From now on only the class that comes of age each month reaches the armies, and no new corps can be raised.", nat);
     }
     siegeFalls(g2, nat);
+    const his = [];
+    let hisMen = 0;
     for (const [reg, lost] of starved) {
-      if (lost.men <= 3e4 && g2.flags[`ring:${reg}`] === void 0) continue;
+      if (lost.men <= 3e4 && g2.flags[`ring:${reg}`] === void 0) {
+        if (nat === g2.human) {
+          for (const name of lost.names) his.push({ name, at: g2.regions[reg].name, reg });
+          hisMen += lost.men;
+        }
+        continue;
+      }
       const place3 = g2.regions[reg].name;
       if (lost.names.length === 1) headline(g2, "battle", `Cut off and out of supply, ${lost.names[0]} lays down its arms at ${place3}.`, nat, reg, { arm: "land", lost: nat });
       else headline(g2, "battle", `Cut off and out of supply, the ${n.adj} army at ${place3} lays down its arms: ${lost.names.length} corps, ${lost.men.toLocaleString("en-US")} men.`, nat, reg, { arm: "land", lost: nat });
+    }
+    if (his.length === 1) headline(g2, "battle", `Cut off and out of supply, ${his[0].name} lays down its arms at ${his[0].at}.`, nat, his[0].reg, { arm: "land", lost: nat });
+    else if (his.length) {
+      const told3 = his.slice(0, his.length > 4 ? 3 : 4).map((x) => `${x.name} at ${x.at}`), more = his.length - told3.length;
+      headline(g2, "battle", `Cut off and out of supply, ${his.length} of your corps lay down their arms: ${told3.join(", ")}${more ? ` and ${more} more` : ""}, ${hisMen.toLocaleString("en-US")} men.`, nat, his[0].reg, { arm: "land", lost: nat });
     }
     n.pp = budgeted(g2) ? n.pp > -1e-9 ? Math.max(0, n.pp) : Math.max(-credit2, n.pp) : Math.max(0, n.pp);
     if (budgeted(g2)) {
@@ -127218,7 +127232,7 @@
       if (escorts && ships) row2.line = `Sunk by escorts of the ${escorts[1]}.`;
       const arms = /^Cut off and out of supply, (.+?) lays? down (?:its|their) arms(?: at ([^:.]+))?(?:: (?:.+?, )?([\d,]+) men)?\./.exec(h.text);
       if (arms) {
-        row2.line = `${cap21(arms[1])} lays down its arms${arms[2] ? ` at ${arms[2]}` : ""}.`;
+        row2.line = `${cap21(arms[1])} ${/^\d+ of your corps$/.test(arms[1]) ? "lay down their" : "lays down its"} arms${arms[2] ? ` at ${arms[2]}` : ""}.`;
         if (arms[3]) row2.figures = [{ n: arms[3], label: side6(h.lost) || mine5(h.nat) ? "men lost" : "prisoners" }];
       }
       used.add(h);
@@ -135552,6 +135566,22 @@ ${next.text}` : ""}` : next ? next.also : "";
       const mine5 = all.filter((v) => v.holder === me.id), theirs2 = all.filter((v) => v.by === me.id && !lone.has(v.region));
       if (mine5.length) out.push({ k: `goto:${mine5[0].region}`, t: mine5.length === 1 ? `${mine5[0].town.toUpperCase()} IS BESIEGED` : `${mine5.length} OF YOUR TOWNS ARE BESIEGED`, tip: `${mine5.map((v) => v.town).slice(0, 4).join(", ")}: ${mine5[0].lines[mine5[0].lines.length - 1]} Attack the army round it to raise the siege, or let the garrison sally out.` });
       if (theirs2.length) out.push({ k: `siege:${theirs2[0].region}`, t: theirs2.length === 1 ? `YOU BESIEGE ${theirs2[0].town.toUpperCase()}` : `YOU BESIEGE ${theirs2.length} TOWNS`, tip: `${theirs2.map((v) => v.town).slice(0, 4).join(", ")}. Starve it out, or storm it: a press takes your army there in hand, and STORM on its card attacks the town.` });
+    } catch {
+    }
+    try {
+      ensureSupply(s);
+      const shut = new Set(pictureSieges(s).filter((v) => v.by && v.holder === me.id).map((v) => v.region));
+      const starving = s.corps.filter((c) => !c.dead && c.nat === me.id && !shut.has(c.reg)).map((c) => ({ c, left: handsUpIn(s, c) })).filter((x) => x.left !== null && x.left <= 2).sort((a, b) => a.left - b.left || b.c.divs * b.c.str - a.c.divs * a.c.str);
+      const now = starving.filter((x) => x.left <= 1), named7 = now.length ? now : starving, n = starving.length;
+      if (n) {
+        const who = listNames2(named7.map((x) => `${x.c.name} ${inOrAt(s.regions[x.c.reg])}`));
+        out.push({
+          k: `goto:${named7[0].c.reg}`,
+          tone: now.length ? 2 : 1,
+          t: n === 1 ? "A CORPS HAS NO SUPPLIES" : `${n} CORPS HAVE NO SUPPLIES`,
+          tip: `${upFirst7(theWords(who))} will lay down ${named7.length === 1 ? "its" : "their"} arms when ${now.length ? "this month" : "next month"} ends${now.length && n > now.length ? `, and ${n - now.length === 1 ? "another corps" : `${inWords3(n - now.length)} more corps`} a month later` : ""}. March ${n === 1 ? "it" : "them"} back to ground your supplies reach, or take the ground that cuts the road.`
+        });
+      }
     } catch {
     }
     const book3 = pictureTrade(s);
