@@ -29,8 +29,8 @@ import { openAirWar, openPilots, openWorldAir, skyDenies } from './air';
 import { isCity, openSmallAir } from './arsenal';
 import { openCarriers } from './carriers';
 import { fieldCtrl, openSieges, raiseGarrisons, startGarrisons } from './siege';
-import { SIGHT, agentsOf, atWork, knowsBooks } from './intel';
-import { genericDiv, reckonSeen, staffEye, unseenAt } from './staffknows';
+import { SIGHT, agentsOf, atWork, knowsBooks, oddsBand } from './intel';
+import { STAFF_FOG, genericDiv, reckonSeen, staffEye, underFog, unseenAt } from './staffknows';
 import { OPENINGS, OPENING_OP, isOpeningOp, keepReadings, openingBoost, openingEffort, openingFor, openingOps, openingTold, pounceRead, pounceTold, type Opening } from './opening';
 import { interceptEffort } from './intercepts';
 import { startEngineers } from './engineers';
@@ -1006,7 +1006,11 @@ function axis(g: Game, nat: string, f: Front, placed = false): string[] {
   const N = g.regions.length;
   const cost = new Float32Array(N).fill(1e9);
   const from = new Int16Array(N).fill(-1);
-  const step = (r: Region): number => 1 + (GOING[r.terrain] ?? 0) + (r.fort && r.fort.vs.includes(nat) && worksAgainst(g, r, nat) ? 2.5 * r.fort.lv : 0) + 0.2 * r.units.length;
+  // (The enemy under your fog, release 2, staffknows.ts: how many corps stand on the way is a count where the staff's
+  // side has the ground in sight, and what it reckons to stand there where it has not.)
+  const eye = staffEye(g, nat, characterOf(g, nat));
+  const crowd = (r: Region): number => (eye && eye.sight[r.id] === SIGHT.none ? (r.ctrl ? unseenAt(g, eye, r.ctrl, r.id) / STAFF_FOG.typical : 0) : r.units.length);
+  const step = (r: Region): number => 1 + (GOING[r.terrain] ?? 0) + (r.fort && r.fort.vs.includes(nat) && worksAgainst(g, r, nat) ? 2.5 * r.fort.lv : 0) + 0.2 * crowd(r);
   const open: number[] = [];
   const doors = f.edge.filter((id) => f.depth[id] === 1);
   // With the army in the field, the road starts where the army is: a thrust cannot be launched out of a corner
@@ -1071,9 +1075,13 @@ function bound(g: Game, nat: string, f: Front, way: string[], opening: boolean, 
     if (near[r.id] === 0 || near[r.id] === 1 || (near[r.id] === 2 && f.depth[r.id] === 1)) out.add(r.name);
   }
   // Elsewhere on the front: what is worth a battle, and what will fall to a push.
+  // (The enemy under your fog, release 2, staffknows.ts: a weak place is one that looks weak to this staff.)
+  const eye = staffEye(g, nat, characterOf(g, nat));
   for (const id of f.edge) {
     const r = g.regions[id];
-    const held = r.units.reduce((s, u) => s + (atWar(g, nat, u.nat) ? u.divs * u.str : 0), 0);
+    const held = eye
+      ? reckonSeen(g, eye, r, (u) => atWar(g, nat, u.nat)).reduce((s, x) => s + x.divs, 0) + (eye.sight[id] === SIGHT.none && r.ctrl && atWar(g, nat, r.ctrl) ? unseenAt(g, eye, r.ctrl, id) : 0)
+      : r.units.reduce((s, u) => s + (atWar(g, nat, u.nat) ? u.divs * u.str : 0), 0);
     // A bulge in the line, with more of this army's ground around it than the enemy's, is a base for a stroke into
     // the flank of the advance. It is cleared: nothing is left standing behind the front.
     const round = r.nb.map((j) => g.regions[j]);
@@ -1596,6 +1604,19 @@ const busyElsewhere = (g: Game, e: string, nat: string): boolean => Object.keys(
   x !== nat && x !== e && Math.max(g.nations[e]?.lastFight[x] ?? -99, g.nations[x].lastFight[e] ?? -99) >= g.turn - RIVALS.effort.busy);
 
 /**
+ * The odds of an attack as this staff reads them: the player's own band of odds for that target this month (intel.ts
+ * oddsBand: it holds the truth, and is as wide as the defenders are little known), read at the point where a staff
+ * of its character reads a band. The true odds where every defender is identified, and with the switch off.
+ */
+export function oddsAs(g: Game, nat: string, odds: number, target: Region): number {
+  if (!(odds > 0) || !Number.isFinite(odds) || !underFog(g, nat)) return odds;
+  const b = oddsBand(g, hostileUnits(g, target, nat), odds, target.id, nat);
+  if (b.exact) return odds;
+  const strong = odds / b.lo, weak = odds / b.hi;
+  return odds / (weak + (STAFF_FOG.reads[characterOf(g, nat)] ?? 0.5) * (strong - weak));
+}
+
+/**
  * The best place for a main effort on a front: the enemy province where the force that could be massed in a month
  * (the field corps beside it, and those a province further back as far as there is room to bring them up) has the
  * best prospect, worth counted. Only places where that force would go in at 'least' odds or better; 'beside' keeps
@@ -1631,7 +1652,7 @@ function sector(g: Game, nat: string, f: Front, least: number, beside?: Region):
     back.sort((a, b) => atkP(g, b) - atkP(g, a) || a.id - b.id);
     const force = limitAttackers(g, [...front, ...back.slice(0, room)], t);
     if (!force.length) continue;
-    const odds = assess(g, force, t).odds;
+    const odds = oddsAs(g, nat, assess(g, force, t).odds, t);
     if (odds < least) continue;
     const score = Math.min(odds, 3) + t.vp * 2 + (t.cap ? 8 : 0) + (prize.includes(t.name) ? 2 : 0);
     if (!best || score > best.score || (score === best.score && t.id < best.target.id)) best = { target: t, odds, score };
@@ -2945,6 +2966,7 @@ export function coastWatch(g: Game, nat: string): Record<string, number> {
   // not through a strait that is shut to them.
   const ids = Object.keys(g.nations);
   const want = new Uint8Array(g.seas.length);
+  const eye = staffEye(g, nat, characterOf(g, nat));
   let fresh = false, any = false;
   for (const e of [...n.atWar].sort()) {
     const x = g.nations[e];
@@ -2957,12 +2979,16 @@ export function coastWatch(g: Game, nat: string): Record<string, number> {
     // Kept to a watcher whose seat stands beyond the old chart, on the far side: Europe's watches stay as they were,
     // and the general form waits for after the release. The design director's 06:05Z of the same day.)
     if (farOn(g) && shoreOf(n.capital) === 2 && atGrips(g, e, nat)) { gripsWatch.tell?.({ turn: g.turn, nat, foe: e }); continue; }
-    if (quietWith(g, e, nat) >= (D.abroad ?? 3) || SLOT.some((s) => ids[flag(g, `st:foe:${e}${s}`) - 1] === nat)) fresh = true;
+    // (The enemy under your fog, release 2, staffknows.ts: his staff's plan for a descent is his secret. A staff under the
+    // fog acts on it only where it knows his plans, as the player would; and it counts his troops in an ally's port
+    // only where it can see them.)
+    const told = !eye || plansKnown(g, e, nat) !== null;
+    if (quietWith(g, e, nat) >= (D.abroad ?? 3) || (told && SLOT.some((s) => ids[flag(g, `st:foe:${e}${s}`) - 1] === nat))) fresh = true;
     const d = new Int16Array(g.seas.length).fill(-1);
     const q: number[] = [];
     for (const r of g.regions) {
       if (!r.port || !r.seas.length) continue;
-      if (r.ctrl !== e && !(allied(g, e, r.ctrl) && r.units.some((u) => u.nat === e && !u.dead && u.kind !== 'fort'))) continue;
+      if (r.ctrl !== e && !(allied(g, e, r.ctrl) && (!eye || eye.sight[r.id] !== SIGHT.none) && r.units.some((u) => u.nat === e && !u.dead && u.kind !== 'fort'))) continue;
       for (const z of r.seas) if (d[z] < 0) { d[z] = 1; q.push(z); }
     }
     for (let i = 0; i < q.length; i++) {
