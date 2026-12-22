@@ -231,7 +231,7 @@ export const OPENINGS = openingsData as unknown as {
   leave: string[];
   taste: { eye: [number, number]; appetite: [number, number]; loyalty: [number, number]; sits: number; keen: [number, number]; prep: number; lean: Record<Character, { eye: number; appetite: number }> };
   atWar: { relief: number; helpFrom: number; floor: number; show: number; effort: boolean; local: boolean; again: number };
-  atPeace: { odds: number; keep: number; helpFrom: number; push: number; boost: number; alone: number; took: number };
+  atPeace: { odds: number; keep: number; helpFrom: number; push: number; boost: number; alone: number; took: number; shield: number };
 };
 
 /** True where countries take their chances: the grand campaign, with the switch on. */
@@ -467,18 +467,51 @@ function reasonNow(g: Game, nat: string, x: string, keeping: boolean): Reason | 
   return null;
 }
 
+/**
+ * The country a staff would set free by going for a target: one the target is at war with, no friend of the staff's
+ * and not of its side, that the staff is itself at war with, or that stands on the staff's own frontier with an army
+ * (as the staff knows it) of at least `shield` of the staff's own field army. The target is the staff's shield then:
+ * the army it keeps busy would come free on the staff's own border. Null where there is none. (The Soviet Union went
+ * for China in the third month of a war while China held most of Japan's army, and the Netherlands for Britain with
+ * Germany at its door: each would have done its most dangerous neighbour's work for it.) Read from the map, from who
+ * is at war with whom and from the army's size as the staff knows it: nothing of history's.
+ */
+export function shieldOf(g: Game, nat: string, x: string): string | null {
+  const share = OPENINGS.atPeace.shield;
+  const n = g.nations[nat], X = g.nations[x];
+  if (!(share > 0) || !n?.alive || !X?.alive) return null;
+  const side = sideOf(n);
+  let mine = -1, eye: StaffEye | null | undefined;
+  for (const z of X.atWar) {
+    const Z = g.nations[z];
+    if (z === nat || !Z?.alive || allied(g, nat, z) || (side !== null && sideOf(Z) === side)) continue;
+    if (atWar(g, nat, z)) return z;
+    let faces = false;
+    for (const r of g.regions) { if (r.ctrl === nat) for (const j of r.nb) if (g.regions[j].ctrl === z) { faces = true; break; } if (faces) break; }
+    if (!faces) continue;
+    if (mine < 0) mine = fieldArmy(g, nat);
+    if (eye === undefined) eye = eyeOf(g, nat);
+    if ((eye ? armyReckoned(g, eye, z) : fieldArmy(g, z)) >= share * mine) return z;
+  }
+  return null;
+}
+
 /** The reading behind a chance at peace: why the staff would go, or null where it may not or sees no opening. `keeping`: the army is already coming up. */
 export function pounceRead(g: Game, nat: string, x: string, keeping = false): Reason | null {
   return atOnce(g, () => pounceNow(g, nat, x, keeping));
 }
 function pounceNow(g: Game, nat: string, x: string, keeping: boolean): Reason | null {
   if (!couldPounce(g, nat, x) || !(tasteOf(g, nat).keen > 0)) return null;
-  // A country outside both sides goes alone, with nobody's war to cover it: it weighs the whole army it would face
-  // once that army comes free, and not the frontier alone.
-  if (!sideOf(g.nations[nat])) {
+  // A country that belongs to no alliance goes alone, with nobody's army to cover it, whether it stands outside both
+  // sides or only leans to one: it weighs the whole army it would face once that army comes free, and not the
+  // frontier alone. (On the whole-world map Liberia, leaning to the Axis with a third of a division, declared war on
+  // the British Empire because Sierra Leone stood empty while Britain fought Italy.)
+  if (!bloc(g.nations[nat])) {
     const r = tiedOf(g, nat, x);
     if (fieldArmy(g, nat) < OPENINGS.atPeace.alone * r.army * (1 - r.tied)) return null;
   }
+  // Nor does a staff knock down the country that keeps a dangerous neighbour busy.
+  if (shieldOf(g, nat, x)) return null;
   return reasonOf(g, nat, x, keeping);
 }
 

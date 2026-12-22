@@ -5,8 +5,8 @@
 import { describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { OPENINGS, OPENING_OP, couldPounce, isOpeningOp, openingBoost, openingFor, openingOps, openingTold, openingWatch, openingsOn, pounceRead, pounceTold, setOpenings, tasteOf, tiedRead, tookFrom, type Opening } from '../src/campaign/opening';
-import { atWar, capitulate, createGame, declareWar, fieldArmy } from '../src/campaign/game';
+import { OPENINGS, OPENING_OP, couldPounce, isOpeningOp, openingBoost, openingFor, openingOps, openingTold, openingWatch, openingsOn, pounceRead, pounceTold, setOpenings, shieldOf, tasteOf, tiedRead, tookFrom, type Opening } from '../src/campaign/opening';
+import { atWar, capitulate, createGame, declareWar, fieldArmy, setWar } from '../src/campaign/game';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { decide, fronts, ops, opsOf, probing, prospect, staffPhase, startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, runTurnAI, stepAI } from '../src/campaign/turn';
@@ -212,6 +212,74 @@ describe('at peace', () => {
     expect(pounceRead(g, 'BRA', 'FRA')).toBeNull();
     // Japan's choices and America's entry are decided elsewhere.
     for (const x of Object.keys(g.nations)) for (const nat of OPENINGS.leave) expect(couldPounce(g, nat, x)).toBe(false);
+  });
+
+  it('a country in no alliance goes only with an army of its own: a leaner as a country outside both sides', () => {
+    // (Found on the whole-world map, 22 December 2026: Liberia, leaning to the Axis with a third of a division, declared
+    // war on the British Empire because Sierra Leone stood empty while Britain fought Italy.)
+    const g = opened(null);
+    fighting(g);
+    expect(g.nations.ESP.align).toBe('leaning_axis');
+    expect(couldPounce(g, 'ESP', 'FRA')).toBe(true);
+    const r = tiedRead(g, 'ESP', 'FRA'), free = r.army * (1 - r.tied);
+    const was = { ...OPENINGS.atPeace }, sits = OPENINGS.taste.sits, eye = OPENINGS.taste.eye;
+    try {
+      // (Every staff keen and sharp-eyed for this: what is weighed here is the army, not the staff's temper.)
+      OPENINGS.taste.sits = 0; OPENINGS.taste.eye = [0.2, 0.2];
+      expect(r.tied).toBeGreaterThan(tasteOf(g, 'ESP').eye);
+      // France has far more free than twice Spain's army: no chance, however wide the opening looks.
+      expect(fieldArmy(g, 'ESP')).toBeLessThan(OPENINGS.atPeace.alone * free);
+      expect(pounceRead(g, 'ESP', 'FRA')).toBeNull();
+      // The army is what holds it: asked for less, the same staff in the same month has its reason.
+      OPENINGS.atPeace.alone = 0.5 * fieldArmy(g, 'ESP') / free;
+      expect(pounceRead(g, 'ESP', 'FRA')).not.toBeNull();
+      // A member of an alliance has that alliance's war to cover it, and is asked for no such army.
+      Object.assign(OPENINGS.atPeace, was);
+      OPENINGS.atPeace.alone = 99;
+      expect(pounceRead(g, 'ITA', 'FRA')).toMatchObject({ why: 'tied', with: 'GER' });
+    } finally { Object.assign(OPENINGS.atPeace, was); OPENINGS.taste.sits = sits; OPENINGS.taste.eye = eye; }
+  });
+
+  it('no staff knocks down the country that keeps a dangerous neighbour busy', () => {
+    // (Found by the Pacific thread, 22 December 2026: where anything goes the Soviet Union declared war on China in the
+    // third month, "taken up against Japan", and so set Japan's army free on its own frontier.)
+    const g = opened(null);
+    g.flags.hist = 5;
+    g.nations.POL.lastFight.GER = g.turn;
+    const sits = OPENINGS.taste.sits, eye = OPENINGS.taste.eye, was = OPENINGS.atPeace.shield;
+    try {
+      // (Every staff keen and sharp-eyed for this: what is weighed here is the map, not the staff's temper.)
+      OPENINGS.taste.sits = 0; OPENINGS.taste.eye = [0.2, 0.2];
+      // Germany does not stand on the Soviet frontier yet: Poland is nobody's shield, and the Red Army may take its chance.
+      const touches = (a: string, b: string): boolean => g.regions.some((r) => r.ctrl === a && r.nb.some((j) => g.regions[j].ctrl === b));
+      expect(touches('SOV', 'GER')).toBe(false);
+      expect(shieldOf(g, 'SOV', 'POL')).toBeNull();
+      expect(pounceRead(g, 'SOV', 'POL')).toMatchObject({ why: 'tied' });
+      // The same month with a German province on that frontier: Poland holds a great army off the Soviet border.
+      const h = clone(g);
+      const door = h.regions.find((r) => r.ctrl !== 'SOV' && r.ctrl !== 'POL' && r.ctrl !== 'GER' && r.nb.some((j) => h.regions[j].ctrl === 'SOV') && r.nb.some((j) => h.regions[j].ctrl === 'POL'))
+        ?? h.regions.find((r) => r.ctrl === 'POL' && r.nb.some((j) => h.regions[j].ctrl === 'SOV') && !r.units.length)!;
+      door.ctrl = 'GER';
+      expect(h.regions.some((r) => r.ctrl === 'SOV' && r.nb.includes(door.id))).toBe(true);
+      expect(fieldArmy(h, 'GER')).toBeGreaterThan(OPENINGS.atPeace.shield * fieldArmy(h, 'SOV'));
+      expect(shieldOf(h, 'SOV', 'POL')).toBe('GER');
+      expect(pounceRead(h, 'SOV', 'POL')).toBeNull();
+      // Only an army worth fearing makes a shield of its enemy.
+      OPENINGS.atPeace.shield = 50;
+      expect(shieldOf(h, 'SOV', 'POL')).toBeNull();
+      expect(pounceRead(h, 'SOV', 'POL')).toMatchObject({ why: 'tied' });
+      OPENINGS.atPeace.shield = was;
+      // A country the staff is itself at war with needs no frontier and no size: its enemy is fighting the staff's war.
+      const w = clone(g);
+      setWar(w, 'SOV', 'GER');
+      expect(shieldOf(w, 'SOV', 'POL')).toBe('GER');
+      expect(pounceRead(w, 'SOV', 'POL')).toBeNull();
+      // Its own side's army set free is no danger to it: Italy has Germany on the Brenner, and France is no shield of hers.
+      expect(touches('ITA', 'GER')).toBe(true);
+      fighting(g);
+      expect(shieldOf(g, 'ITA', 'FRA')).toBeNull();
+      expect(pounceRead(g, 'ITA', 'FRA')).toMatchObject({ why: 'tied', with: 'GER' });
+    } finally { OPENINGS.taste.sits = sits; OPENINGS.taste.eye = eye; OPENINGS.atPeace.shield = was; }
   });
 
   it('a staff\'s own great choices come after history\'s, one for each other country, and keep their places', () => {
