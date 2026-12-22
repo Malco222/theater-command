@@ -193,6 +193,75 @@ int main()
 	}
 	Check(bNorthSame, "north of the equator the southern winter changes nothing");
 
+	// (The looks' mend, 22 December 2026: the snow painted on the ground beyond Europe's own sheet, MaskSnow.) The
+	// places of the Mac's January pictures (-TheaterSeason=5: the winter 1 in the north, 0 in the south), on their plains
+	// and on a mountain of some 2,900 m, with no rock and no snow of the whole year.
+	const double PlainHeight = 0.3, MountainHeight = 6.3;
+	auto Painted = [&](double Lon, double Lat, double Ragged, double Height, double Hard = 1.0, double SouthHard = 0.0)
+	{
+		const double X = XOf(Lon), Y = YOf(Lat);
+		return MaskSnow(0.0, 0.0, Height, X, Y, FarLying(X, Y, Ragged, Hard, SouthHard), Hard, SouthHard);
+	};
+	struct FPlace
+	{
+		const char* Name;
+		double Lon, Lat;
+	};
+	for (const FPlace& P : { FPlace{ "Sapporo", 141.35, 43.06 }, FPlace{ "Hsinking", 125.32, 43.88 }, FPlace{ "Vladivostok", 131.9, 43.1 }, FPlace{ "Irkutsk", 104.3, 52.3 } })
+	{
+		Check(Painted(P.Lon, P.Lat, 0.0, PlainHeight) > 0.1, std::string("snow is painted on the ground in January at ") + P.Name + Fmt(" (%.3f)", Painted(P.Lon, P.Lat, 0.0, PlainHeight)));
+		Check(Painted(P.Lon, P.Lat, 0.0, PlainHeight, 0.0, 1.0) == 0.0, std::string("none in July at ") + P.Name);
+	}
+	for (const FPlace& P : { FPlace{ "Shanghai", 121.5, 31.2 }, FPlace{ "Manila", 120.98, 14.6 }, FPlace{ "Midway", -177.4, 28.2 }, FPlace{ "Oahu", -157.9, 21.3 },
+		FPlace{ "Sydney", 151.2, -33.9 }, FPlace{ "Port Moresby", 147.2, -9.4 }, FPlace{ "Formosa", 121.0, 23.5 }, FPlace{ "Singapore", 103.8, 1.3 } })
+	{
+		bool bBare = true;
+		for (double Ragged : { -0.6 * RaggedMost, 0.0, 0.6 * RaggedMost })
+		{
+			for (int H = 0; H <= 4; ++H)
+			{
+				for (int S = 0; S <= 4; ++S)
+				{
+					bBare = bBare && Painted(P.Lon, P.Lat, Ragged, PlainHeight, H / 4.0, S / 4.0) == 0.0 && Painted(P.Lon, P.Lat, Ragged, MountainHeight, H / 4.0, S / 4.0) == 0.0;
+				}
+			}
+		}
+		Check(bBare, std::string("no month's snow is painted, on the plain or on a mountain, at ") + P.Name);
+	}
+	Check(Painted(139.7, 35.7, 0.0, PlainHeight) * 255.0 < 2.0, Fmt("next to none at Tokyo (%.4f)", Painted(139.7, 35.7, 0.0, PlainHeight)));
+	std::printf("painted in January: Sapporo %.3f, Hsinking %.3f, Tokyo %.4f; Tokyo's most, the ragged edge at its farthest, %.3f\n",
+		Painted(141.35, 43.06, 0.0, PlainHeight), Painted(125.32, 43.88, 0.0, PlainHeight), Painted(139.7, 35.7, 0.0, PlainHeight), Painted(139.7, 35.7, -RaggedMost, PlainHeight));
+	// It never takes away the snow that lies the whole year, nor lays more than there can be.
+	Check(MaskSnow(0.8, 0.0, 0.0, XOf(139.7), YOf(35.7), 1.0, 1.0, 0.0) == 0.8, "the snow of the whole year is kept");
+	Check(MaskSnow(0.0, 0.0, 12.0, XOf(130.0), YOf(65.0), 1.0, 1.0, 0.0) <= 0.9 + 1.0e-9, "a mountain takes no more than Europe's");
+	// West of the Urals it is Europe's own paint (ACampaignMapActor::MakeSnowMasks) as far south as Europe's sheet goes,
+	// so the two sheets meet with no line; and at the Urals and the seam it does not jump.
+	bool bEurope = true, bNoStep = true;
+	for (int H = 1; H <= 4; ++H)
+	{
+		const double Hard = H / 4.0;
+		for (double Height = 0.0; Height <= 8.0; Height += 0.5)
+		{
+			for (double Lying = 0.0; Lying <= 1.0; Lying += 0.25)
+			{
+				for (double Rock = 0.0; Rock <= 1.0; Rock += 0.5)
+				{
+					const double Plain = 0.15 * std::sqrt(Hard) * Lying, High = 0.9 * Smooth(5.0 - 1.5 * Hard, 6.6 - 1.7 * Hard, Height);
+					const double Europes = std::fmax(0.1, std::fmax(Plain * (1.0 - 0.35 * Rock), High));
+					for (double Lat : { 70.0, 45.0, 28.6 })
+					{
+						bEurope = bEurope && std::fabs(MaskSnow(0.1, Rock, Height, XOf(47.0), YOf(Lat), Lying, Hard, 0.0) - Europes) < 1.0e-9;
+						const double West = MaskSnow(0.1, Rock, Height, UralsX(), YOf(Lat), Lying, Hard, 0.0), East = MaskSnow(0.1, Rock, Height, UralsX() + 0.01, YOf(Lat), Lying, Hard, 0.0);
+						bNoStep = bNoStep && std::fabs(West - East) < 1.0e-3;
+					}
+				}
+			}
+		}
+	}
+	Check(bEurope, "west of the Urals the snow is painted as Europe's own sheet paints it");
+	Check(bNoStep, "at the Urals the painted snow does not jump");
+	Check(MaskSnow(0.0, 0.0, 9.0, XOf(37.3), YOf(-3.1), 0.0, 1.0, 1.0) == 0.0 && MaskSnow(0.0, 0.0, 9.0, XOf(38.4), YOf(13.2), 0.0, 1.0, 0.0) == 0.0, "no month's snow on Africa's mountains");
+
 	std::printf("%d checks, %d faults\n", Checks, Faults);
 	return Faults == 0 ? 0 : 1;
 }

@@ -3718,7 +3718,9 @@ void ACampaignMapActor::BuildWorld()
 	WorldOccupiedPicture = WorldPaint.Occupied.Num() == WorldPaint.NX * WorldPaint.NY ? Picture(WorldPaint.Occupied, WorldPaint.NX, WorldPaint.NY, true, TEXT("WorldOccupied")) : nullptr;
 	WorldLandMaterial->SetTextureParameterValue(TEXT("Tint"), WorldTintPicture);
 	WorldLandMaterial->SetTextureParameterValue(TEXT("Relief"), WorldReliefPicture);
-	WorldLandMaterial->SetTextureParameterValue(TEXT("Masks"), Picture(WorldPaint.Masks, WorldPaint.NX, WorldPaint.NY, false, TEXT("WorldMasks")));
+	WorldSnowPicture = Picture(WorldPaint.Masks, WorldPaint.NX, WorldPaint.NY, false, TEXT("WorldMasks"));
+	WorldSnowFor = WorldSouthSnowFor = 0.0f; // (made without the month's snow: LaySnowBeyond lays it)
+	WorldLandMaterial->SetTextureParameterValue(TEXT("Masks"), WorldSnowPicture);
 	WorldLandMaterial->SetTextureParameterValue(TEXT("Cover"), Picture(WorldPaint.Cover, WorldPaint.NX, WorldPaint.NY, false, TEXT("WorldCover")));
 	WorldLandMaterial->SetTextureParameterValue(TEXT("Lie"), Lie);
 	WorldLandMaterial->SetTextureParameterValue(TEXT("Fog"), Picture(Clear, 4, 4, false, TEXT("WorldFog"))); // (nothing beyond the map is hidden: nobody is there yet)
@@ -3825,6 +3827,99 @@ void ACampaignMapActor::BuildWorld()
 		Data.WorldWidth, Data.WorldHeight, WorldTerrain.NX, WorldTerrain.NY, WorldTerrain.Cell, WorldLand.TopLevel + 1, FPlatformTime::Seconds() - StartTime);
 }
 
+int32 ACampaignMapActor::MakeSnowMasksBeyond(const FCampaignTerrain& Shape, const FCampaignGround& Painted, float Hard, float SouthHard, TArray<FColor>& Pixels)
+{
+	Pixels = Painted.Masks;
+	const int32 NX = Shape.NX, NY = Shape.NY;
+	if ((Hard <= 0.0f && SouthHard <= 0.0f) || NX <= 0 || Pixels.Num() != NX * NY || Shape.Height.Num() != NX * NY || Shape.Coverage.Num() != NX * NY)
+	{
+		return 0;
+	}
+	std::atomic<int32> Snowed { 0 };
+	ParallelFor(NY, [&](int32 J)
+	{
+		int32 InRow = 0;
+		for (int32 I = 0; I < NX; ++I)
+		{
+			const int32 Idx = Shape.Index(I, J);
+			if (Shape.Coverage[Idx] < 0.4f)
+			{
+				continue; // the sea does not lie under snow
+			}
+			// (the rule is Campaign/SnowLine.h's, which the cloud checks: Tools/snow_line/run.sh)
+			const FVector2D P = Shape.PointAt(I, J);
+			const double Lying = SnowLying(P, Hard, SouthHard);
+			FColor& Mask = Pixels[Idx];
+			const double Snow = TheaterSnowLine::MaskSnow(Mask.G / 255.0, Mask.R / 255.0, Shape.Height[Idx], P.X, P.Y, Lying, Hard, SouthHard);
+			const uint8 Green = static_cast<uint8>(FMath::Clamp(FMath::RoundToInt32(Snow * 255.0), 0, 255));
+			InRow += Green > Mask.G ? 1 : 0;
+			Mask.G = Green;
+		}
+		Snowed += InRow;
+	});
+	return Snowed.load();
+}
+
+void ACampaignMapActor::WintersBeyond(float& Hard, float& SouthHard) const
+{
+	// (Only on the whole world's map. Europe's own sheet has its snow from SetSeason, and the map of Europe and the
+	// Americas stays as it was.)
+	Hard = Data.bFar ? WinterHard : 0.0f;
+	SouthHard = Data.bFar ? SouthWinterHard : 0.0f;
+}
+
+bool ACampaignMapActor::IsSnowOld(const FFineSheet& Sheet) const
+{
+	// (one with no masks picture yet has its snow laid as it is dressed)
+	float Hard = 0.0f, SouthHard = 0.0f;
+	WintersBeyond(Hard, SouthHard);
+	return Sheet.SnowPicture && (Sheet.SnowFor != Hard || Sheet.SouthSnowFor != SouthHard);
+}
+
+bool ACampaignMapActor::LaySnowBeyond()
+{
+	// (The looks' mend, 22 December 2026. The season laid its snow on Europe's own masks picture and nowhere else: the
+	// coarse sheet of the world and the fine sheets beyond Europe kept the masks they were first painted with, so
+	// Hokkaido and Manchuria lay bare in January though the snow line said that snow lay there.)
+	float Hard = 0.0f, SouthHard = 0.0f;
+	WintersBeyond(Hard, SouthHard);
+	bool bLaid = false, bOwed = false;
+	if (WorldSnowPicture && (WorldSnowFor != Hard || WorldSouthSnowFor != SouthHard))
+	{
+		THEATER_SPEED_SCOPE(SeasonMasksBeyond);
+		TArray<FColor> Pixels;
+		const int32 Snowed = MakeSnowMasksBeyond(WorldTerrain, WorldPaint, Hard, SouthHard, Pixels);
+		MeetAtSeam(Pixels, WorldPaint.NX, WorldPaint.NY, 16, true);
+		CampaignTextures::Update(WorldSnowPicture, Pixels);
+		WorldSnowFor = Hard;
+		WorldSouthSnowFor = SouthHard;
+		bLaid = true;
+		UE_LOG(LogTheater, Display, TEXT("Snow beyond Europe: month %d, winter %.2f in the north and %.2f in the south, laid on %d points of the world's coarse sheet"), ShownMonth + 1, Hard, SouthHard, Snowed);
+	}
+	for (const auto& Pair : FineSheets)
+	{
+		FFineSheet& Sheet = *Pair.Value;
+		if (!Sheet.bBuilt || Sheet.bShelved || !IsSnowOld(Sheet))
+		{
+			continue; // (one on the shelf has its snow laid when it comes off it, before any of it is seen)
+		}
+		if (bLaid)
+		{
+			bOwed = true; // (one picture a frame)
+			break;
+		}
+		THEATER_SPEED_SCOPE(SeasonMasksBeyond);
+		TArray<FColor> Pixels;
+		const int32 Snowed = MakeSnowMasksBeyond(Sheet.Shape, Sheet.Paint, Hard, SouthHard, Pixels);
+		CampaignTextures::Update(Sheet.SnowPicture, Pixels);
+		Sheet.SnowFor = Hard;
+		Sheet.SouthSnowFor = SouthHard;
+		bLaid = true;
+		UE_LOG(LogTheater, Log, TEXT("Snow beyond Europe: fine sheet %d,%d: laid on %d points"), Sheet.Key.X, Sheet.Key.Y, Snowed);
+	}
+	return bOwed;
+}
+
 void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& CameraFocus)
 {
 	THEATER_SPEED_SCOPE(UpdateFineSheets);
@@ -3832,6 +3927,7 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 	{
 		return;
 	}
+	const bool bSnowOwed = LaySnowBeyond(); // (the month's snow on the ground beyond Europe, a picture a frame)
 	const double Now = FPlatformTime::Seconds();
 	// Which sheets the view wants: those within reach of what the eye looks at, while it is low enough for the
 	// coarse sheet's cells to show. (The map's own box needs none: it is fine already.)
@@ -3930,11 +4026,13 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 			// lies now; the frame that dresses it takes them where they are still what it would make itself.
 			const bool bAside = TheaterSpeed::FineAside();
 			TSet<int32> Haze = bAside ? HazeSet : TSet<int32>();
+			float Hard = 0.0f, SouthHard = 0.0f; // (and with the snow that lies this month)
+			WintersBeyond(Hard, SouthHard);
 			// (Speed: tc.Speed.QuietModel, for measuring. How its loops run: spread over the cores as before, on this one
 			// thread alone, or spread at the background's priority. And where it runs: on the engine's pool as before, or
 			// on a thread of its own at the lowest priority. See TheaterSpeed::ModelAside.)
 			const int32 Quiet = TheaterSpeed::QuietModel();
-			Sheet->Building = TheaterSpeed::ModelAside(Quiet, [Sheet, Map, Box, Scale, bAside, Quiet, HazeThen = MoveTemp(Haze)]()
+			Sheet->Building = TheaterSpeed::ModelAside(Quiet, [Sheet, Map, Box, Scale, bAside, Quiet, Hard, SouthHard, HazeThen = MoveTemp(Haze)]()
 			{
 				const double Began = FPlatformTime::Seconds();
 				const TheaterSpeed::FQuietModelling QuietHere(Quiet);
@@ -3943,7 +4041,7 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 				Sheet->Paint.Build(*Map, Sheet->Shape, Scale);
 				if (bAside)
 				{
-					PrepareFineSheet(*Sheet, HazeThen);
+					PrepareFineSheet(*Sheet, HazeThen, Hard, SouthHard);
 				}
 				Sheet->ModelSeconds = FPlatformTime::Seconds() - Began; // (for the speed log: read only once bBuilt is seen)
 				Sheet->bBuilt = true;
@@ -3951,7 +4049,7 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 		}
 	}
 
-	bFineSheetsComing = bStillComing;
+	bFineSheetsComing = bStillComing || bSnowOwed;
 
 	// Bring on the ones that are built, and take down the ones the eye left a while ago.
 	TArray<FIntPoint> Gone;
@@ -4012,6 +4110,11 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 		}
 		else if (!Sheet.bStanding)
 		{
+			if (IsSnowOld(Sheet))
+			{
+				bFineSheetsComing = true;
+				continue; // (the month turned while it lay on the shelf: LaySnowBeyond lays its snow before any of it is seen)
+			}
 			if (Sheet.HoldersChanged.bIsValid)
 			{
 				// (Speed: tc.Speed.SheetShelf. Ground changed hands while it lay on the shelf, which did not paint it
@@ -4089,7 +4192,7 @@ void ACampaignMapActor::UpdateFineSheets(float CameraDistance, const FVector& Ca
 	}
 }
 
-void ACampaignMapActor::PrepareFineSheet(FFineSheet& Sheet, const TSet<int32>& Haze)
+void ACampaignMapActor::PrepareFineSheet(FFineSheet& Sheet, const TSet<int32>& Haze, float Hard, float SouthHard)
 {
 	// (On the thread that modelled the sheet.) Every picture DressFineSheet makes, from the same pixels, in the same
 	// size and kind: keep the two lists the same. One that does not match is made in the frame, as before.
@@ -4102,7 +4205,14 @@ void ACampaignMapActor::PrepareFineSheet(FFineSheet& Sheet, const TSet<int32>& H
 	Ahead(TEXT("Ground"), Painted.Ground, Painted.NX, Painted.NY, true);
 	Ahead(TEXT("Tint"), Painted.Tint, Painted.NX, Painted.NY, true);
 	Ahead(TEXT("Relief"), Painted.Relief, Painted.NX, Painted.NY, false);
-	Ahead(TEXT("Masks"), Painted.Masks, Painted.NX, Painted.NY, false);
+	{
+		// (with the snow that lay when it was asked for)
+		TArray<FColor> Snowed;
+		MakeSnowMasksBeyond(Sheet.Shape, Painted, Hard, SouthHard, Snowed);
+		Ahead(TEXT("Masks"), Snowed, Painted.NX, Painted.NY, false);
+		Sheet.SnowFor = Hard;
+		Sheet.SouthSnowFor = SouthHard;
+	}
 	Ahead(TEXT("Cover"), Painted.Cover, Painted.NX, Painted.NY, false);
 	{
 		// (the staff's paper over what nobody of the player's can see there: as DressFineSheet lays it, for this haze)
@@ -4218,7 +4328,25 @@ void ACampaignMapActor::DressFineSheet(FFineSheet& Sheet)
 	if (Sheet.DressStage == 3)
 	{
 		THEATER_SPEED_SCOPE(DressPictures);
-		Sheet.LandPaint->SetTextureParameterValue(TEXT("Masks"), Picture(Painted.Masks, Painted.NX, Painted.NY, false, TEXT("Masks")));
+		{
+			// (the ground's masks with the snow that lies this month: made with the sheet, where the month has not turned since)
+			float Hard = 0.0f, SouthHard = 0.0f;
+			WintersBeyond(Hard, SouthHard);
+			const CampaignTextures::FLevels* SnowAhead = Sheet.Ahead.Find(FName(TEXT("Masks")));
+			if (SnowAhead && SnowAhead->Each.Num() > 0 && Sheet.SnowFor == Hard && Sheet.SouthSnowFor == SouthHard)
+			{
+				Sheet.SnowPicture = Picture(SnowAhead->Each[0], Painted.NX, Painted.NY, false, TEXT("Masks"));
+			}
+			else
+			{
+				TArray<FColor> Snowed;
+				MakeSnowMasksBeyond(Sheet.Shape, Painted, Hard, SouthHard, Snowed);
+				Sheet.SnowPicture = Picture(Snowed, Painted.NX, Painted.NY, false, TEXT("Masks"));
+				Sheet.SnowFor = Hard;
+				Sheet.SouthSnowFor = SouthHard;
+			}
+			Sheet.LandPaint->SetTextureParameterValue(TEXT("Masks"), Sheet.SnowPicture);
+		}
 		Sheet.LandPaint->SetTextureParameterValue(TEXT("Cover"), Picture(Painted.Cover, Painted.NX, Painted.NY, false, TEXT("Cover")));
 		++Sheet.DressStage;
 		if (Enough())
@@ -13972,6 +14100,7 @@ void ACampaignMapActor::SetSeason(int32 Turn)
 		const bool bTrees = Looks[Month] != TreeLook || FMath::Abs(Hard - WinterHard) > 0.3f;
 		TreeLook = Looks[Month];
 		WinterHard = Hard;
+		SouthWinterHard = WinterHardInMonth(Month + 6); // (and with it the snow beyond Europe, which UpdateFineSheets lays: LaySnowBeyond)
 		if (LandMaterial)
 		{
 			LandVector(TEXT("WoodsColour"), Cloth[TreeLook]);
