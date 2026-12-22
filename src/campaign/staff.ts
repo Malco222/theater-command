@@ -31,7 +31,7 @@ import { openCarriers } from './carriers';
 import { fieldCtrl, openSieges, raiseGarrisons, startGarrisons } from './siege';
 import { SIGHT, agentsOf, atWork, knowsBooks, oddsBand } from './intel';
 import { STAFF_FOG, genericDiv, reckonSeen, staffEye, underFog, unseenAt } from './staffknows';
-import { OPENINGS, OPENING_OP, atOnce, isOpeningOp, keepReadings, openingBoost, openingEffort, openingFor, openingOps, openingTold, pounceRead, pounceTold, type Opening } from './opening';
+import { OPENINGS, OPENING_OP, atOnce, isOpeningOp, keepReadings, openingBoost, openingEffort, openingFor, openingOps, openingTold, pounceRead, pounceTold, staffsOwn, type Opening } from './opening';
 import { interceptEffort } from './intercepts';
 import { startEngineers } from './engineers';
 import { openMorale } from './morale';
@@ -2462,6 +2462,43 @@ const dated = (g: Game): boolean => !stopDef(g).ambitions;
 /** True once an enemy of a country stands on its home ground, or holds any of it. */
 const entered = (g: Game, id: string): boolean => g.regions.some((r) => r.owner === id && !r.overseas && (atWar(g, id, r.ctrl) || r.units.some((u) => !u.dead && atWar(g, id, u.nat))));
 /**
+ * Its own country across the water (release 2, with 'Countries take their chance' on; the campaign playtest's find
+ * of 22 December 2026: Ireland took Ulster with one division in 1940 and held it to the war's end, with fifteen to
+ * thirty-six British divisions at home and ships for five corps a month, and Britain's staff made no landing
+ * anywhere in those years). Home ground of a staff's own nation that an enemy holds, where the enemy's ground it
+ * lies in (walked from it over land, through ground held by countries the nation is at war with) nowhere touches
+ * ground the nation or a friend of it holds: there is no front an army could march to it from, so the ships must.
+ * Such ground is not "the enemy on its own soil" that keeps a staff's ships at home (`seaFoe`: that was written for
+ * an invaded mainland, where the army is wanted on the front); its holder is the ships' first business, with no
+ * year's wait and no monthly dice (`holdsOurs`, ai.ts crossSea); and it is open to the staff whatever history's list
+ * of shores says (`opensOn`, `builtUp`). The landing itself passes every test a landing passes: the crossing's
+ * risk, the odds on a defended beach, the army within a march of it, the test of strength.
+ *
+ * False with the switch off and where history's book stands (dial stops 1 and 2); for a province behind a front,
+ * however deep (the old rule stands whole there); and for the ground of Asia and the Pacific, which the Pacific's
+ * own landings look after (ai.ts, the hops).
+ */
+export function lostOverSea(g: Game, nat: string, r: Region): boolean {
+  if (r.owner !== nat || r.overseas || !staffsOwn(g) || !atWar(g, nat, r.ctrl) || pacificGround(g, r)) return false;
+  const seen = new Uint8Array(g.regions.length), todo = [r.id];
+  seen[r.id] = 1;
+  for (let i = 0; i < todo.length; i++) {
+    for (const j of g.regions[todo[i]].nb) {
+      if (seen[j]) continue;
+      seen[j] = 1;
+      const z = g.regions[j].ctrl;
+      if (z === nat || allied(g, nat, z)) return false;
+      if (atWar(g, nat, z)) todo.push(j);
+    }
+  }
+  return true;
+}
+/** True for an enemy who holds a harbour on such ground of a staff's own country. */
+export function holdsOurs(g: Game, nat: string, e: string): boolean {
+  return staffsOwn(g) && g.regions.some((r) => r.ctrl === e && r.owner === nat && !!r.port && r.seas.length > 0 && lostOverSea(g, nat, r));
+}
+
+/**
  * True where a staff may open a second front by a landing of its own (see `planned`). History's dates (Version 79,
  * the design director's ruling 60): at the stops where they hold, a mainland shore with a date under 'from' is not
  * opened before that month. An island is open always, and a date lapses for as long as an enemy of the country
@@ -2469,6 +2506,8 @@ const entered = (g: Game, id: string): boolean => g.regions.some((r) => r.owner 
  * province named under 'not' is no part of the list, whoever owns it (Albania is not the Italian mainland).
  */
 export function opensOn(g: Game, nat: string, r: Region): boolean {
+  // (Its own country across the water is open to it always: `lostOverSea`.)
+  if (lostOverSea(g, nat, r)) return true;
   const P = planned(g, nat);
   // (A staff that waits behind its allies opens no front of its own on a mainland at any stop: Version 83, ruling 89(e).)
   if (!P && waitsUndated(g, nat) && !r.overseas && r.nb.length > 0 && !ownShore(g, nat, r)) return false;
@@ -2525,7 +2564,7 @@ export function onTheDay(g: Game, nat: string, you: string, sfx: string): boolea
  */
 export function builtUp(g: Game, nat: string, r: Region): boolean {
   const need = planned(g, nat)?.with;
-  return !need || !!r.overseas || !r.nb.length || ownShore(g, nat, r) || armyAcross(g, nat) >= need;
+  return !need || !!r.overseas || !r.nb.length || ownShore(g, nat, r) || lostOverSea(g, nat, r) || armyAcross(g, nat) >= need;
 }
 /** The field corps a nation has across its ocean. */
 function armyAcross(g: Game, nat: string): number {
@@ -2700,7 +2739,8 @@ export function seaFoe(g: Game, nat: string, slot = 0): { foe: string; L: Landin
   const L = landingsFor(g, nat), you = seat(g);
   if (L && you !== null && atWar(g, nat, you)) return { foe: you, L };
   if (!D || !isOpen(g)) return null;
-  if (g.regions.some((r) => r.owner === nat && !r.overseas && atWar(g, nat, r.ctrl))) return null;
+  // (Ground of its own that only ships can reach is no invaded mainland: `lostOverSea`. Nothing passes it with that rule off.)
+  if (g.regions.some((r) => r.owner === nat && !r.overseas && atWar(g, nat, r.ctrl) && !lostOverSea(g, nat, r))) return null;
   const ids = Object.keys(g.nations);
   const key = `st:foe:${nat}`, at = `st:foeAt:${nat}`;
   const home = homeGround(g, nat);
@@ -2733,7 +2773,11 @@ export function seaFoe(g: Game, nat: string, slot = 0): { foe: string; L: Landin
   };
   const turnsTo = (e: string): boolean => { const x = g.nations[e]; return e !== kept && !!x?.alive && x.capital >= 0 && due(e) > (kept ? due(kept) : 0) && !inTouch(g, nat, e, home.on); };
   const later = !!kept && !!P?.from && !lodgment(g, nat) && n.atWar.some(turnsTo);
-  if (kept && g.nations[kept].alive && atWar(g, nat, kept) && !later) {
+  // (An enemy who holds ground of its own country across the water is the ships' first business: the staff turns to
+  // him from whomever it had chosen, unless it has men ashore with a front to hold.)
+  const ours = staffsOwn(g) ? [...n.atWar].sort().find((e) => g.nations[e]?.alive && g.nations[e].capital >= 0 && holdsOurs(g, nat, e) && !inTouch(g, nat, e, home.on) && inReach(e)) : undefined;
+  const first = ours !== undefined && kept !== ours && !lodgment(g, nat);
+  if (kept && g.nations[kept].alive && atWar(g, nat, kept) && !later && !first) {
     if (g.turn - flag(g, at) < 12 || lodgment(g, nat)) return { foe: kept, L: D, second: true };
     if (inReach(kept) && !inTouch(g, nat, kept, home.on)) { g.flags[at] = g.turn; return { foe: kept, L: D, second: true }; }
   }
@@ -2744,7 +2788,7 @@ export function seaFoe(g: Game, nat: string, slot = 0): { foe: string; L: Landin
     const x = g.nations[e];
     if (!x?.alive || x.capital < 0) continue;
     // (Nor does a staff beyond the old chart wait a year for an enemy on its own side of the ocean: he is its first business. Version 81.)
-    const q = e === claim ? 999 : later && turnsTo(e) ? 900 + due(e) : neighbourAcrossTheWater(g, nat, e) ? 500 + quietWith(g, nat, e) : quietWith(g, nat, e);
+    const q = e === claim ? 999 : e === ours ? 950 : later && turnsTo(e) ? 900 + due(e) : neighbourAcrossTheWater(g, nat, e) ? 500 + quietWith(g, nat, e) : quietWith(g, nat, e);
     if (q > bq && !inTouch(g, nat, e, home.on) && inReach(e)) { bq = q; best = e; }
   }
   if (!best) { delete g.flags[key]; return null; }

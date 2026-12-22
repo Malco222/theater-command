@@ -288,6 +288,8 @@ export const OPENINGS = openingsData as unknown as {
 
 /** True where countries take their chances: the grand campaign, with the switch on. */
 export const openingsOn = (g: Game): boolean => g.flags.open === 1 && g.flags.openings === 1;
+/** True where the computer staffs act on their own reading of the map: the switch on, at a stop of the history dial that lets them. */
+export const staffsOwn = (g: Game): boolean => openingsOn(g) && stopRule(g) !== null;
 
 /** The dial's word: who may take a chance at this stop; null where history's book stands (stops 1 and 2). */
 const stopRule = (g: Game): { who: ('bloc' | 'leaning' | 'independent')[]; keen: number } | null => {

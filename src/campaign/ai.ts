@@ -27,7 +27,7 @@ import { shoreAI } from './fleets';
 import { plannedStrike } from './carriers';
 import { readinessMonth } from './readiness';
 import { shoreOpen, stopOf, stormHeldBy, unitsFree } from './history';
-import { RIVALS, afterDeclaring, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, isOpen, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
+import { RIVALS, afterDeclaring, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
 import { STRENGTH, followUp } from './ashore';
 import { HOP_AIMS, firstOnRun, hopAims, hopShores, laneOn, pacificGround } from './pacific';
 import { beyondEurope, enemyAtTheDoor, farOn, oceanShares, overseasOf, shoreOf, type OverseasRules } from './world';
@@ -2600,7 +2600,10 @@ function crossSea(g: Game, nat: string, slot: number): void {
     .sort((a, b) => (gunsRule(g) ? Number(fights(b)) - Number(fights(a)) : 0) || atkPower(g, b) - atkPower(g, a) || a.id - b.id);
   // (From a quay at home, no more go than the floor at home lets go: ruling 229, 1b. The home commands that hold in
   // place are not counted in the floor, and never sail: three of them stand on harbours.)
-  if (leavesHome(g, nat, quay)) { const go = ready.filter((u) => !u.hold).slice(0, mayLeave(g, nat)); ready.splice(0, ready.length, ...go); }
+  // (Kept apart: the staff's own corps at the quay before the floor is asked. One that crosses to ground of its own
+  // country does not leave home, and the floor counts it at home there as here: `ours`, below.)
+  const atQuay = leavesHome(g, nat, quay) ? ready.filter((u) => !u.hold) : [...ready];
+  if (leavesHome(g, nat, quay)) ready.splice(0, ready.length, ...atQuay.slice(0, mayLeave(g, nat)));
   if (sea.second) {
     const ashore = lodgment(g, nat, slot);
     if (ashore?.short && ashore.ports.length) {
@@ -2664,7 +2667,11 @@ function crossSea(g: Game, nat: string, slot: number): void {
   };
   if (sea.second) takeAim(g, nat, sfx, quay, ready.slice(0, L.force), L, you, ask === null ? null : waveFor);
   const force = ready.slice(0, Math.min(L.force, liftLeft(g, nat)));
-  if (force.length < L.force) return;
+  // (Its own country across the water, staff.ts `lostOverSea`: against an enemy who holds ground of the staff's own
+  // nation that only ships can reach, the staff does not wait for the second front's whole force. See below.)
+  const ours = sea.second && !slot && holdsOurs(g, nat, you);
+  const own = ours ? atQuay.slice(0, Math.min(L.force, liftLeft(g, nat))) : [];
+  if (force.length < L.force && !own.length) return;
   const went = (k: number): void => { for (const c of force) c.hold = false; g.flags[`st:seaNext:${nat}${sfx}`] = g.turn + k; };
   if (g.turn < (g.flags[`st:seaNext:${nat}${sfx}`] ?? 0)) return;
   // The men already ashore come first: while their harbour is still a front, the next lift goes to them.
@@ -2674,9 +2681,48 @@ function crossSea(g: Game, nat: string, slot: number): void {
     for (const c of force) if (c.nat === nat && placed(g, lodged, nat).length < roomAt(g, lodged, nat) && holdsAshore(g, nat, lodged, [c], followUp(g, nat, quay, [c], lodged)) && shipMove(g, c, lodged)) sent++;
     if (sent) { went(2); return; }
   }
+  // Its own country across the water comes first (staff.ts `lostOverSea`; the campaign playtest's find of 22 December
+  // 2026: one Irish division held Ulster for five years against a Britain that asked itself for three corps at the
+  // quay before it would cross anywhere). The fewest of the corps ready at the quay that will do go for it, the
+  // month they are ready, with no dice: one corps where one has the staff's odds on the beach (open.json,
+  // 'descent'), is not outnumbered by the army within a march of it and passes its test of strength; failing one,
+  // two, up to the force. Every test of a landing stands: the crossing's risk, the forecast of the sea behind the
+  // beach, the tanks that do not go ashore alone. The floor at home is not asked: the ground is home.
+  if (ours) {
+    const eye = eyeOf(g, nat);
+    for (const r of g.regions) {
+      if (r.ctrl !== you || !r.port || !lostOverSea(g, nat, r)) continue;
+      for (let k = 1; k <= own.length; k++) {
+        const w = mixed(r, own.slice(0, k));
+        if (!w) continue;
+        const plan = planLanding(g, w, r);
+        if (plan.why || plan.risk > L.risk) continue;
+        const warned = !!plan.hold && !plan.hold.open;
+        if (heedsCard(r) && warned) break;
+        if (plan.defended && (!plan.assess || oddsAs(g, nat, plan.assess.odds, r) < L.odds)) continue;
+        if (nearShore(g, nat, r, eye) > L.near * w.reduce((t, c) => t + c.divs * c.str, 0)) continue;
+        if (!holdsAshore(g, nat, r, w) && !(k === own.length && holdsAshore(g, nat, r, w, followUp(g, nat, quay, w, r)))) continue;
+        const res = landCorps(g, w, r);
+        if (!res.ok) continue;
+        for (const c of w) c.hold = false;
+        landingWatch.tell?.({ nat, to: r, force: w, warned, sea: plan.hold?.sea ?? -1, wave: false, taken: !!res.taken });
+        went(L.every);
+        delete g.flags[`st:aim:${nat}${sfx}`];
+        delete g.flags[`st:more:${nat}${sfx}`];
+        delete g.flags[`st:moreFrom:${nat}${sfx}`];
+        if (res.taken) {
+          g.flags[`st:lodged:${nat}${sfx}`] = r.id + 1;
+          for (const c of w) if (!c.dead) g.flags[`sf:${c.id}`] = 1;
+        }
+        return;
+      }
+    }
+    // (With fewer at the quay than the second front's force there is nothing else to try this month.)
+    if (force.length < L.force) return;
+  }
   // (Against an enemy on the staff's own side of the ocean nobody waits for a day to be picked: he is attacked the
-  // month the force stands ready. Version 81.)
-  const atOnce = sea.second && neighbourAcrossTheWater(g, nat, you);
+  // month the force stands ready. Version 81. Nor against one who holds ground of the staff's own country.)
+  const atOnce = sea.second && (neighbourAcrossTheWater(g, nat, you) || ours);
   const diced = !atOnce && hashString(`descent:${g.seed}:${g.turn}:${nat}${sfx}`) / 4294967296 >= L.chance;
   if (diced && !day) return;
   let best: Region | null = null, bv = 0, bw = false, bz = -1, bf = force, weak = false, weakMain = false;
