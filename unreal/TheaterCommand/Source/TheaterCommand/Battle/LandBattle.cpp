@@ -3703,8 +3703,9 @@ namespace
 	 * cloth and splashes mud higher, snow leaves white on shoulders and helmets). The soil: the field's dirt
 	 * (FieldDustOf, the hulls' own colour) as sRGB 0 to 1, or the soldier files' own dry dust where snow lies a quarter
 	 * or more of the ground (no earth shows) or the mean failed. The rain from the campaign's weather word as the field
-	 * took it (the recording's, or the Mac's -TheaterLandWeatherWord= stand-in): rain 1, mud 0.7, snow 0.15, else none;
-	 * the snow on the men only with the word snow, by the snow lying (at least half, at most whole). bRough: each
+	 * took it (the recording's, or the Mac's -TheaterLandWeatherWord= stand-in): rain 1, mud 0.7, snow 0.15 (0.5 where the
+	 * country holds no snow), else none; the snow on the men only with the word snow, by the snow lying (none where none
+	 * does, else at least half, at most whole). bRough: each
 	 * paint's roughness written into the men's points' alpha (ALandBattle::bMenRough). Each man's wear W is the crowd's
 	 * (his side's months in the line where uniforms age, SetWorn).
 	 */
@@ -3716,9 +3717,12 @@ namespace
 		FString Word(UTF8_TO_TCHAR(S.Rec.WeatherWord.c_str()));
 		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandWeatherWord="), Word);
 		Word = Word.TrimStartAndEnd().ToLower();
-		Mix.Rain = Word == TEXT("rain") ? 1.0f : Word == TEXT("mud") ? 0.7f : Word == TEXT("snow") ? 0.15f : 0.0f;
 		const double Lying = S.Field ? FMath::Clamp(S.Field->SnowLying(), 0.0, 1.0) : 0.0;
-		Mix.Snow = Word == TEXT("snow") ? static_cast<float>(FMath::Clamp(Lying, 0.5, 1.0)) : 0.0f;
+		// (the word snow over a country that holds none, Crete's or Baghdad's in January: a wet winter's day, and no white
+		// on their shoulders; LandWeather's Pick lets rain fall there)
+		const bool bSnow = Word == TEXT("snow") && Lying > 0.0;
+		Mix.Rain = Word == TEXT("rain") ? 1.0f : Word == TEXT("mud") ? 0.7f : bSnow ? 0.15f : Word == TEXT("snow") ? 0.5f : 0.0f;
+		Mix.Snow = bSnow ? static_cast<float>(FMath::Clamp(Lying, 0.5, 1.0)) : 0.0f;
 		FLinearColor Dust;
 		const bool bMean = FieldDustOf(S, Dust);
 		const bool bField = bMean && Lying < 0.25;
