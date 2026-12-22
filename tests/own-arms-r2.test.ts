@@ -9,6 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { bomberOf, designYear, fighterOf } from '../src/battle/air/doctrine';
 import { createGame } from '../src/campaign/game';
+import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { TECH, grantTech, hasTech, monthsFor, outOfTree, staffPick, techById, techOf, whyNotResearch } from '../src/campaign/tech';
 import type { Game } from '../src/campaign/types';
@@ -229,3 +230,26 @@ describe('the research page of the 3D game', () => {
     expect(/Lancaster/.test(pageRule('UK', 'heavybombers'))).toBe(bomberOf('UK', 1942) === 'Lancaster' && bomberOf('UK', 1941) === 'Wellington');
   }, 120000);
 });
+
+describe('the month report names the aircraft a finished research brings (the playtest, 22 December 2026)', () => {
+  /** Britain's player in January 1942, one research a month from done; his month ended, and the report's research rows. */
+  function reportAfter(id: string): { text: string; tip: string }[] {
+    TC().start({ human: 'UK', from: jan(1942), view: 'grand', seed: 7, world: true });
+    const g = loadGame((TC().save() as { text: string }).text)!;
+    const mine = techOf(g, 'UK')!;
+    mine.done = mine.done.filter((d) => d !== id);
+    mine.work = [{ id, left: 1, of: 6 }];
+    TC().load(saveGame(g));
+    const told = TC().endMonth() as { month: { home?: { text: string; tip: string }[] } | null };
+    return (told.month?.home ?? []).filter((l) => l.text.startsWith('Research complete'));
+  }
+
+  it('Four-engined bombers: the Lancaster by name, and the research page\'s sentence as the row\'s tip', () => {
+    expect(reportAfter('heavybombers')).toEqual([{ ...{ text: 'Research complete: Four-engined bombers (Lancaster)', tip: 'Your bomber squadrons fly the Lancaster in place of the Wellington.' } }].map((x) => expect.objectContaining(x)));
+  });
+
+  it('a research that brings no aircraft reads as it always did', () => {
+    expect(reportAfter('sonar').map((r) => [r.text, r.tip])).toEqual([[`Research complete: ${techById('sonar')!.name}`, '']]);
+  });
+});
+

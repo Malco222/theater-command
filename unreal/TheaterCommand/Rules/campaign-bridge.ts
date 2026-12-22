@@ -4227,7 +4227,9 @@ function shownCard(s: Game, c: RuleCard): MonthCard {
     // (A work or a town building is not counted, ruling 133(g): 'Anti-aircraft guns ready', 'Market hall finished', with
     // no number before it. The 3D card draws whatever count it is sent.)
     ...c.home.filter((x) => !x.next).map((x) => ({ sign: x.sign, count: x.bare ? '' : String(x.count), text: x.text, where: x.place, grey: false, tip: '', ready: x.count, next: 0 })),
-    ...c.research.map((text) => ({ sign: 'star', count: '', text: `Research complete: ${text}`, where: '', grey: false, tip: '', ready: 0, next: 0 })),
+    // (The playtest, 22 December 2026: the month's news never named an aircraft, so the Lancaster a research had just
+    // brought showed only in an air battle. The row names the machine, and its tip is the research page's sentence.)
+    ...c.research.map((text) => ({ sign: 'star', count: '', ...researchRow(s, text), where: '', grey: false, ready: 0, next: 0 })),
     ...c.home.filter((x) => x.next).map((x) => ({ sign: x.sign, count: String(x.count), text: x.text, where: x.place, grey: true, tip: '', ready: 0, next: x.count })),
     ...c.also.map((text, i) => ({ sign: '', count: '', text, where: '', grey: false, tip: c.alsoFull[i] ?? text, ready: 0, next: 0 })),
   ];
@@ -10343,6 +10345,22 @@ const PLANE_NAME: Record<string, string> = {
   Bf109: 'Bf 109', Fw190: 'Fw 190', Hurricane: 'Hurricane', Spitfire: 'Spitfire', Warhawk: 'P-40', Mustang: 'Mustang', Yak: 'Yak', D520: 'D.520', C202: 'C.202', Zero: 'Zero',
 };
 
+/** The machine a research row brings a country's squadrons, the one it replaces, the year it first flies and whether that year is still ahead; null where the row brings none. */
+function planeBrought(s: Game, nat: string, id: string): { who: string; name: string; old: string; y: number; wait: boolean } | null {
+  const of = id === 'escorts' ? fighterOf : id === 'heavybombers' ? bomberOf : null;
+  if (!of) return null;
+  const year = 1939 + Math.floor((Math.max(1, s.turn) + 7) / 12);
+  // The first design year the row opens, and the last it leaves open without it (the two bounds of 'designs').
+  const from = id === 'escorts' ? 1943 : 1942, was = of(nat, 1941);
+  for (let y = from; y <= 1946; y++) {
+    const now = of(nat, y);
+    if (now === was) continue;
+    const name = PLANE_NAME[now];
+    if (!name) return null;
+    return { who: id === 'escorts' ? 'fighter' : 'bomber', name, old: PLANE_NAME[was] ? ` in place of the ${PLANE_NAME[was]}` : '', y, wait: y > Math.max(from, year) };
+  }
+  return null;
+}
 /**
  * The aircraft a research row brings to the player's own squadrons, in a sentence for the research page, or '' where
  * it brings none. Two rows decide which machines a country flies (the 'designs' of view(), doctrine.ts designYear):
@@ -10353,33 +10371,35 @@ const PLANE_NAME: Record<string, string> = {
  * than the one that flies; a machine that also waits for its own year (the Mustang, 1944) says so.
  */
 function planeWords(s: Game, nat: string, id: string, done: boolean): string {
-  const of = id === 'escorts' ? fighterOf : id === 'heavybombers' ? bomberOf : null;
-  if (!of) return '';
-  const year = 1939 + Math.floor((Math.max(1, s.turn) + 7) / 12);
-  // The first design year the row opens, and the last it leaves open without it (the two bounds of 'designs').
-  const from = id === 'escorts' ? 1943 : 1942, was = of(nat, 1941);
-  for (let y = from; y <= 1946; y++) {
-    const now = of(nat, y);
-    if (now === was) continue;
-    const name = PLANE_NAME[now];
-    if (!name) return '';
-    const who = id === 'escorts' ? 'fighter' : 'bomber';
-    const old = PLANE_NAME[was] ? ` in place of the ${PLANE_NAME[was]}` : '';
-    const wait = y > Math.max(from, year);
-    if (done) return wait ? `From ${y} your ${who} squadrons fly the ${name}${old}.` : `Your ${who} squadrons fly the ${name}${old}.`;
-    // (The playtest, 22 December 2026: Canada still on the Wellington beside a Britain that never took the row. A
-    // country that cannot research the row itself, rider b542, is not told that it can: a dominion has it once its
-    // senior partner has researched it, and the sentence names that partner. Any other country that waits for a
-    // great power's plans is told so by the row's own reason, and nothing is promised here.)
-    let when = 'once this is researched';
-    if (whyNoTechPlans(s, nat, id) !== null) {
-      const senior = PLANS.kin[nat];
-      if (senior === undefined) return '';
-      when = theWords(`once ${s.nations[senior]?.name ?? senior} has researched this`);
-    }
-    return `Your ${who} squadrons fly the ${name}${old} ${when}${wait ? `, from ${y} at the earliest` : ''}.`;
+  const p = planeBrought(s, nat, id);
+  if (!p) return '';
+  const { who, name, old, y, wait } = p;
+  if (done) return wait ? `From ${y} your ${who} squadrons fly the ${name}${old}.` : `Your ${who} squadrons fly the ${name}${old}.`;
+  // (The playtest, 22 December 2026: Canada still on the Wellington beside a Britain that never took the row. A
+  // country that cannot research the row itself, rider b542, is not told that it can: a dominion has it once its
+  // senior partner has researched it, and the sentence names that partner. Any other country that waits for a
+  // great power's plans is told so by the row's own reason, and nothing is promised here.)
+  let when = 'once this is researched';
+  if (whyNoTechPlans(s, nat, id) !== null) {
+    const senior = PLANS.kin[nat];
+    if (senior === undefined) return '';
+    when = theWords(`once ${s.nations[senior]?.name ?? senior} has researched this`);
   }
-  return '';
+  return `Your ${who} squadrons fly the ${name}${old} ${when}${wait ? `, from ${y} at the earliest` : ''}.`;
+}
+/**
+ * A finished research on the month's report: its name, with the aircraft it brings the player's squadrons in brackets
+ * ("Research complete: Four-engined bombers (Lancaster)", "… Long-range fighters (Mustang, from 1944)"), and the
+ * research page's own sentence as the row's tip. A research that brings no machine reads as it always did.
+ */
+function researchRow(s: Game, name: string): { text: string; tip: string } {
+  const plain = `Research complete: ${name}`;
+  try {
+    const id = TECH_TREE.techs.find((t) => t.name === name)?.id;
+    const p = id && s.human ? planeBrought(s, s.human, id) : null;
+    if (!p || !id || !s.human) return { text: plain, tip: '' };
+    return { text: `${plain} (${p.name}${p.wait ? `, from ${p.y}` : ''})`, tip: planeWords(s, s.human, id, true) };
+  } catch { return { text: plain, tip: '' }; }
 }
 
 /**
