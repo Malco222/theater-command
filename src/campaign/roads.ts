@@ -26,8 +26,10 @@
 //     from the war's seed. So two wars differ on the same map, and the same seed gives the same war. No dates.
 //   READY. A road is ready when the forces the strike south names for the road's own enemies stand on their quays,
 //     its striking fleet is fit and in reach if it flies a strike, and the test of strength passes at the road's own
-//     beaches: readiness.ts's test, cut to the road's enemies as staff.ts asGoes cuts the plan. Nothing here raises a
-//     force. So the floor is the map's: no road is ready before its landing forces stand on the map.
+//     beaches: readiness.ts's test, cut to the road's enemies as staff.ts asGoes cuts the plan. The floor is the
+//     map's: no road is ready before its landing forces stand on the map. (As first built nothing here raised a
+//     force and those forces were dated rows, so no road was ready before November 1941. Since 22 December 2026 the
+//     staff gathers them, and the shipping, when it prepares, by cause: THE MUSTER, below.)
 //   GO. The staff favours the road of greatest weight; ready, it strikes on a monthly draw whose chance grows with
 //     its oil running down, with what the map adds to the road, with its nerve, and with every month it has waited
 //     ready. The freeze is no longer the only cause: an opening can take Japan to war with its oil still flowing, and
