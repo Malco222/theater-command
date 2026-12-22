@@ -642,7 +642,7 @@ namespace LandFieldPicture
 					const bool bTree = Bm.bTree || (P.Kind >= Base::Oak && P.Kind <= Base::Apple) || P.Kind == Base::Birch;
 					const bool bShrub = P.Kind == Base::ShrubA || P.Kind == Base::ShrubB || P.Kind == Base::ShrubC;
 					if ((bTree && Dist > 1000.0) || (bShrub && Dist > 300.0)) return;
-					bNear = Dist < (bTree ? 150.0 : bShrub ? 80.0 : static_cast<double>(Bm.FarFrom));
+					bNear = Dist < (bTree && Bm.bBoughs ? std::min(150.0, static_cast<double>(Bm.FarFrom)) : bTree ? 150.0 : bShrub ? 80.0 : static_cast<double>(Bm.FarFrom));
 					if (bTree && Dist > 250.0) Round = Bm.bBoughs ? &Bm.Crown : CrownFor(Bm);
 				}
 				else if (Bm.bBoughs && Dist > 250.0 && !Bm.Crown.Empty()) Round = &Bm.Crown;

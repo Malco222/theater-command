@@ -3295,6 +3295,11 @@ void ALandBattle::LayThings()
 			{
 				Plain = FMath::Min(Plain, 300.0);
 			}
+			// (a tree grown leaf by leaf: from where its own field says, since its plain level wears leaves too)
+			if (bTree && Shape.bBoughs)
+			{
+				Plain = FMath::Min(Plain, static_cast<double>(Shape.FarFrom));
+			}
 			// (a region's kit: its file's middle level from MidFrom, where it has one and the plain level is well beyond;
 			// and the bocage's farmhouses built to the vehicles' detail, the trial "houses": LandHouse's middle level)
 			if ((Step >= 0 || bHouse) && !Shape.Mid.Empty() && !Shape.Far.Empty() && Shape.MidFrom * 1.2 < Plain)

@@ -1,5 +1,7 @@
 #include "Battle/LandTree.h"
 
+#include "Battle/LandBoughCuts.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -349,24 +351,26 @@ namespace LandTree
 		};
 
 		/** A card W across and H high carrying one cell of the boughs' picture: its branch's foot at Foot, its tip along Up,
-		 * its face as near Face as may be. Its normals bent Bend of the way to Soft at each corner, its paint from Colour.
-		 * bTurned: the cell mirrored. */
-		void Card(Mesh& M, const Vec& Foot, const Vec& Up, const Vec& Face, double W, double H, int CellOf, bool bTurned, const std::function<Vec(const Vec&)>& Soft, double Bend, const std::function<Paint(const Vec&)>& Colour)
+		 * its face as near Face as may be. bCut: cut close round the cell's leaves (LandBoughCuts.h), since the graphics chip
+		 * pays for a card's holes as for its leaves; whole, two triangles, on the furthest level, where a card is small and
+		 * the trees are many. Its normals bent Bend of the way to Soft at each corner, its paint from Colour. bTurned: the
+		 * cell mirrored. */
+		void Card(Mesh& M, const Vec& Foot, const Vec& Up, const Vec& Face, double W, double H, int CellOf, bool bTurned, const std::function<Vec(const Vec&)>& Soft, double Bend, const std::function<Paint(const Vec&)>& Colour, bool bCut = true)
 		{
+			static constexpr float Whole[4][2] = { { 0.004f, 0.002f }, { 0.996f, 0.002f }, { 0.996f, 0.998f }, { 0.004f, 0.998f } };
 			const Vec U = Way(Up), F = Square(Face, U), Rt = Cross(U, F); // (the viewer's right, seen from the front)
-			const double Cw = 0.25, Ch = 0.125, E = 0.002, U0 = Cw * (CellOf % 4), V0 = Ch * (CellOf / 4);
-			const Vec P[4] = { Foot - Rt * (0.5 * W), Foot + Rt * (0.5 * W), Foot + Rt * (0.5 * W) + U * H, Foot - Rt * (0.5 * W) + U * H };
-			const double Lo = bTurned ? U0 + Cw - E : U0 + E, Hi = bTurned ? U0 + E : U0 + Cw - E;
-			const double Uv[4][2] = { { Lo, V0 + Ch - 0.5 * E }, { Hi, V0 + Ch - 0.5 * E }, { Hi, V0 + 0.5 * E }, { Lo, V0 + 0.5 * E } };
-			uint32_t At[4];
-			for (int K = 0; K < 4; ++K)
+			const int Corners = bCut ? CutCorners : 4;
+			uint32_t At[CutCorners];
+			for (int K = 0; K < Corners; ++K)
 			{
-				At[K] = Put(M, P[K], Way(F * (1.0 - Bend) + Soft(P[K]) * Bend, F), Colour(P[K]));
-				M.Uvs.push_back(static_cast<float>(Uv[K][0]));
-				M.Uvs.push_back(static_cast<float>(Uv[K][1]));
+				const int Of = bTurned ? Corners - 1 - K : K;
+				const float* C = bCut ? CutAt[CellOf][Of] : Whole[Of];
+				const Vec P = Foot + Rt * (W * (bTurned ? 0.5 - C[0] : C[0] - 0.5)) + U * (H * C[1]);
+				At[K] = Put(M, P, Way(F * (1.0 - Bend) + Soft(P) * Bend, F), Colour(P));
+				M.Uvs.push_back(static_cast<float>(0.25 * (CellOf % 4 + C[0])));
+				M.Uvs.push_back(static_cast<float>(0.125 * (CellOf / 4 + 1.0 - C[1])));
 			}
-			Three(M, At[0], At[1], At[2]);
-			Three(M, At[0], At[2], At[3]);
+			for (int K = 2; K < Corners; ++K) Three(M, At[0], At[K - 1], At[K]);
 		}
 
 		// Winter's paints: bare twigs, a hedge's thorn, and the paint its pictures in snow are made for (SNOW_PAINT).
@@ -387,8 +391,22 @@ namespace LandTree
 		 * width (a palm's leaf, a fir's limb); 0 flat, one strip wide. */
 		void Strip(Mesh& M, const std::vector<Vec>& P, const Vec& Side, double W, double Fold, int CellOf, bool bTurned, const std::function<Vec(const Vec&)>& Soft, double Bend, const std::function<Paint(const Vec&, double)>& Colour)
 		{
-			const double Cw = 0.25, Ch = 0.125, E = 0.002, U0 = Cw * (CellOf % 4), V0 = Ch * (CellOf / 4);
 			const int Wide = Fold > 0.0 ? 3 : 2;
+			// (no wider than the picture's leaves reach at each of its points, nor at any height between two of them)
+			std::vector<std::array<double, 2>> Edge(P.size(), { 0.5, 0.5 });
+			for (int Side_ = 0; Side_ < 2; ++Side_)
+			{
+				const double Sign = Side_ ? 1.0 : -1.0, Last = static_cast<double>(P.size() - 1);
+				for (int H = 0; H < CutHeights; ++H)
+				{
+					const double At = Last * H / (CutHeights - 1), Reach = Sign * (CutEdge[CellOf][H][Side_] - 0.5);
+					const size_t K = std::min(P.size() - 2, static_cast<size_t>(At));
+					const double T = At - static_cast<double>(K), Got = Sign * (Edge[K][static_cast<size_t>(Side_)] * (1.0 - T) + Edge[K + 1][static_cast<size_t>(Side_)] * T - 0.5);
+					if (Got >= Reach) continue;
+					if (T < 1.0) Edge[K][static_cast<size_t>(Side_)] += Sign * (Reach - Got);
+					if (T > 0.0) Edge[K + 1][static_cast<size_t>(Side_)] += Sign * (Reach - Got);
+				}
+			}
 			std::vector<uint32_t> Before, Now;
 			for (size_t K = 0; K < P.size(); ++K)
 			{
@@ -398,13 +416,14 @@ namespace LandTree
 				Now.clear();
 				for (int C = 0; C < Wide; ++C)
 				{
-					const double A = static_cast<double>(C) / (Wide - 1), S = 2.0 * A - 1.0;
+					// (A: across the picture; S: across the strip, -1 to 1)
+					const bool bLeft = (C == 0) != bTurned;
+					const double A = Wide == 3 && C == 1 ? 0.5 : bLeft ? std::max(0.002, Edge[K][0]) : std::min(0.998, Edge[K][1]), S = (2.0 * A - 1.0) * (bTurned ? -1.0 : 1.0);
 					const Vec Q = P[K] + Rt * (0.5 * W * S) - F * (Fold * 0.5 * W * std::fabs(S));
 					const Vec N = Way(F + Rt * (Fold * S));
 					Now.push_back(Put(M, Q, Way(N * (1.0 - Bend) + Soft(Q) * Bend, N), Colour(Q, T)));
-					const double U = bTurned ? 1.0 - A : A;
-					M.Uvs.push_back(static_cast<float>(U0 + E + (Cw - 2.0 * E) * U));
-					M.Uvs.push_back(static_cast<float>(V0 + 0.5 * E + (Ch - E) * (1.0 - T)));
+					M.Uvs.push_back(static_cast<float>(0.25 * (CellOf % 4 + A)));
+					M.Uvs.push_back(static_cast<float>(0.125 * (CellOf / 4 + 1.0 - (0.004 + 0.992 * T))));
 				}
 				if (K > 0)
 					for (size_t C = 0; C + 1 < Now.size(); ++C)
@@ -416,7 +435,7 @@ namespace LandTree
 			}
 		}
 
-		/** Its size as built: to where its wood and its leaves end (a card's leaves stop short of its corners). */
+		/** Its size as built: to where its wood and its leaves end (a card's corners stand a little off its leaves). */
 		void Sized(BaseMesh& B)
 		{
 			float R = 0.0f, H = 0.0f;
@@ -426,24 +445,58 @@ namespace LandTree
 			};
 			for (size_t K = 0; K + 2 < B.Near.Positions.size(); K += 3) See(B.Near.Positions[K], B.Near.Positions[K + 1], B.Near.Positions[K + 2]);
 			const std::vector<float>& P = B.Cards.Positions;
-			for (size_t K = 0; K + 11 < P.size(); K += 12)
+			constexpr size_t Each = 3 * CutCorners;
+			for (size_t K = 0; K + Each <= P.size(); K += Each)
 			{
-				// (three places a card's leaves reach: its tip's middle, and either side of its middle)
-				float Tip[3], Left[3], Right[3];
-				for (size_t A = 0; A < 3; ++A)
-				{
-					const float Low = 0.5f * (P[K + A] + P[K + 3 + A]), High = 0.5f * (P[K + 6 + A] + P[K + 9 + A]);
-					Tip[A] = Low + (High - Low) * 0.92f;
-					const float L = 0.4f * P[K + A] + 0.6f * P[K + 9 + A], Rt = 0.4f * P[K + 3 + A] + 0.6f * P[K + 6 + A];
-					Left[A] = L + (Rt - L) * 0.1f;
-					Right[A] = L + (Rt - L) * 0.9f;
-				}
-				See(Tip[0], Tip[1], Tip[2]);
-				See(Left[0], Left[1], Left[2]);
-				See(Right[0], Right[1], Right[2]);
+				float Mid[3] = {};
+				for (size_t C = 0; C < Each; ++C) Mid[C % 3] += P[K + C] / CutCorners;
+				for (size_t C = 0; C < Each; C += 3) See(Mid[0] + (P[K + C] - Mid[0]) * 0.92f, Mid[1] + (P[K + C + 1] - Mid[1]) * 0.92f, Mid[2] + (P[K + C + 2] - Mid[2]) * 0.92f);
 			}
 			B.Radius = R;
 			B.Height = H;
+		}
+
+		/**
+		 * The shade inside a crown: a rough dark body well under its leaves, Reach metres from O each way. Seen only where
+		 * the leaves part, and there as the dark one sees inside a tree; what it is for is behind it, since the leaves on a
+		 * tree's far side, and in a wood on every tree beyond, are never worked out where it stands before them.
+		 */
+		void Dusk(Mesh& M, const Vec& O, const std::function<double(const Vec&)>& Reach, int Sides, int Bands, const Paint& Dark)
+		{
+			// (its light as its leaves have it: from the side and a little above, also on its lower half)
+			auto Point = [&](const Vec& U) { return Put(M, O + U * Reach(U), Way({ U.X, U.Y, 0.3 * std::hypot(U.X, U.Y) + 0.1 }), Times(Dark, 0.86 + 0.24 * U.Z)); };
+			const uint32_t Top = Point({ 0, 0, 1 }), Foot = Point({ 0, 0, -1 });
+			std::vector<std::vector<uint32_t>> Ring;
+			for (int B = 1; B < Bands; ++B)
+			{
+				Ring.emplace_back();
+				const double Pol = TreePi * B / Bands;
+				for (int K = 0; K < Sides; ++K)
+				{
+					const double A = 2.0 * TreePi * (K + 0.5 * (B % 2)) / Sides;
+					Ring.back().push_back(Point({ std::sin(Pol) * std::cos(A), std::sin(Pol) * std::sin(A), std::cos(Pol) }));
+				}
+			}
+			for (int K = 0; K < Sides; ++K)
+			{
+				const size_t A = static_cast<size_t>(K), C = static_cast<size_t>((K + 1) % Sides);
+				Three(M, Top, Ring.front()[A], Ring.front()[C]);
+				Three(M, Foot, Ring.back()[C], Ring.back()[A]);
+				for (size_t B = 0; B + 1 < Ring.size(); ++B)
+				{
+					// (each band's points stand half a side round from the last's)
+					if (B % 2 == 0)
+					{
+						Three(M, Ring[B][A], Ring[B + 1][A], Ring[B][C]);
+						Three(M, Ring[B][C], Ring[B + 1][A], Ring[B + 1][C]);
+					}
+					else
+					{
+						Three(M, Ring[B][A], Ring[B + 1][A], Ring[B + 1][C]);
+						Three(M, Ring[B][A], Ring[B + 1][C], Ring[B][C]);
+					}
+				}
+			}
 		}
 
 		/**
@@ -717,10 +770,10 @@ namespace LandTree
 			Dress(Out.Cards, Cr, L, Count, T.SprayM, 0.35, 0.8, T.Flat < 0.6 ? 0.35 : 0.6, 1.0, Near, NearTwo, T.High, Hang, RN);
 		}
 
-		// Far: the trunk and its limbs, and whole boughs, five or so to a lump.
+		// Far: the trunk and its limbs, and half a dozen branch ends to a lump.
 		Wood WF;
 		WF.K.assign(W.K.begin(), W.K.begin() + static_cast<std::ptrdiff_t>(Limbs));
-		Timber(Out.Far, WF, Bark, T.High, T.Gnarl, 0.1, 5, 2, Seed, 0.95);
+		Timber(Out.Far, WF, Bark, T.High, T.Gnarl, T.Trunk > 0.6 ? 0.16 : 0.1, 4, 2, Seed, 0.95);
 		if (bBare)
 		{
 			// (bare, the limbs that bear the crown are seen from the trunk to their twigs, and the leader to its top)
@@ -735,7 +788,20 @@ namespace LandTree
 			}
 		}
 		Dice RF(Seed ^ 0xFA4);
-		for (const Lump& L : Cr.L) Dress(Out.FarCards, Cr, L, bBare ? 3 : 4 + (L.R > T.LumpR ? 1 : 0), L.R * (bBare ? 1.62 : 1.7), 0.0, bBare ? 0.1 : 0.25, bBare ? 0.2 : 0.7, 0.97, Far, FarTwo, T.High, Hang, RF);
+		for (const Lump& L : Cr.L)
+		{
+			if (bBare)
+			{
+				Dress(Out.FarCards, Cr, L, 3, L.R * 1.62, 0.0, 0.1, 0.2, 0.97, Far, FarTwo, T.High, Hang, RF);
+				continue;
+			}
+			// (as near: a whole bough within, in the shade, and branch ends over it, each as wide as its lump is deep. Boughs
+			// alone, half as many and as wide as a lump, show their own shapes from 100 m, like feathers stuck on a ball)
+			Lump Inner = L;
+			Inner.R = L.R * 0.72;
+			Dress(Out.FarCards, Cr, Inner, 1, L.R * 1.7, 0.0, 0.2, 0.8, 0.82, Far, FarTwo, T.High - 0.25, Hang, RF);
+			Dress(Out.FarCards, Cr, L, L.R > 0.95 * T.LumpR ? 6 : 5, L.R * 1.12, 0.3, 0.75, T.Flat < 0.6 ? 0.35 : 0.65, 1.0, Near, NearTwo, T.High, Hang, RF);
+		}
 
 		// The crown, furthest off: a score of big boughs over the whole crown as one lump after another taken together,
 		// and the trunk as three sides.
@@ -773,7 +839,7 @@ namespace LandTree
 					const Lump* In = &Cr.L[0];
 					for (const Lump& L : Cr.L)
 						if (Size(L.C - Mid) < Size(In->C - Mid)) In = &L;
-					Card(Out.CrownCards, Foot, Up, Face, S, S, RC.Next() < 0.6 && Far != Shoots ? Far : FarTwo, RC.Next() < 0.5, [&](const Vec& X) { return Cr.Soft(X, *In); }, 0.85, [&](const Vec& X) { return Cr.At(X, *In, 0.97); });
+					Card(Out.CrownCards, Foot, Up, Face, S, S, RC.Next() < 0.6 && Far != Shoots ? Far : FarTwo, RC.Next() < 0.5, [&](const Vec& X) { return Cr.Soft(X, *In); }, 0.85, [&](const Vec& X) { return Cr.At(X, *In, 0.97); }, false);
 				}
 			}
 			// (its top, seen from above: three laid over it, leaning out)
@@ -786,7 +852,7 @@ namespace LandTree
 				const double Tip = std::max(Foot.Z, Foot.Z + Up.Z * S);
 				if (Tip > T.High - 0.2) Foot.Z -= Tip - (T.High - 0.2);
 				const Lump* In = &Cr.L[0];
-				Card(Out.CrownCards, Foot, Up, Face, S, S, K == 1 || Far == Shoots ? FarTwo : Far, K == 2, [&](const Vec& X) { return Cr.Soft(X, *In); }, 0.85, [&](const Vec& X) { return Cr.At(X, *In, 0.97); });
+				Card(Out.CrownCards, Foot, Up, Face, S, S, K == 1 || Far == Shoots ? FarTwo : Far, K == 2, [&](const Vec& X) { return Cr.Soft(X, *In); }, 0.85, [&](const Vec& X) { return Cr.At(X, *In, 0.97); }, false);
 			}
 		}
 		if (bSnow)
@@ -883,7 +949,7 @@ namespace LandTree
 				if (Zf > 0.35 && Rl.Next() < 0.35) From.Z += Rl.Range(0.0, S.Loose);
 				const double Tip = From.Z + std::max(0.0, Up.Z) * Sz * 0.93;
 				if (Tip > S.Top + S.Loose * 0.4) From.Z -= Tip - (S.Top + S.Loose * 0.4);
-				Card(M, From, Up, Face, Sz, Sz, Of, Rl.Next() < 0.5, Soft, 0.65, Shade(!bKept ? Twig : bOther ? S.Second : S.Leaf, Dim * Rl.Range(0.88, 1.12) * (bBare && bKept ? 0.7 : 1.0))); // (the winter's green is dark: ivy, holly)
+				Card(M, From, Up, Face, Sz, Sz, Of, Rl.Next() < 0.5, Soft, 0.65, Shade(!bKept ? Twig : bOther ? S.Second : S.Leaf, Dim * Rl.Range(0.88, 1.12) * (bBare && bKept ? 0.7 : 1.0)), &M != &Out.CrownCards); // (the winter's green is dark: ivy, holly)
 			}
 		};
 		// (bare, its heart is smaller and its stems are seen through it)
@@ -1023,13 +1089,30 @@ namespace LandTree
 					const double Tip = Foot.Z + (bHangs ? 0.0 : Up.Z * S);
 					if (Tip > T.High) Foot.Z -= Tip - T.High;
 					const auto Colour = Shade(Rl.Range(0.9, 1.1), Dim);
-					Card(M, Foot, bHangs ? Up * -1.0 : Up, Face, S, S, CellOf, Rl.Next() < 0.5, Soft, 0.75, [&](const Vec& P) { return Colour(P, 0.0); });
+					Card(M, Foot, bHangs ? Up * -1.0 : Up, Face, S, S, CellOf, Rl.Next() < 0.5, Soft, 0.75, [&](const Vec& P) { return Colour(P, 0.0); }, &M != &Out.CrownCards);
 				}
 			}
 		};
+		// The dark within it, Share of the way out to its limbs' ends, ragged: a spruce is closed to the eye long before
+		// its stem.
+		auto Within = [&](Mesh& M, double Share, int Sides, int Bands) {
+			const double Low = T.First + 0.25, Top = T.High * 0.93, Half = 0.5 * (Top - Low);
+			// (in snow, snow in shade: a dark body would stand as a black post between white limbs)
+			const Paint Dark = bSnow ? Times(SnowPaint, 0.72) : Blend(Times(T.Leaf, 0.5), { 20, 30, 24 }, 0.3);
+			Dusk(M, Stem(Low + Half), [&](const Vec& U) {
+				// (out along the way as far as the spire's own slope, and never past its two ends)
+				double Lo = 0.0, Hi = Half * 1.02;
+				for (int K = 0; K < 14; ++K)
+				{
+					const double At = 0.5 * (Lo + Hi), V = Within01((Low + Half + U.Z * At - T.First) / (T.High - T.First));
+					(std::hypot(U.X, U.Y) * At < Share * Reach(V) ? Lo : Hi) = At;
+				}
+				return Lo * (1.0 + 0.1 * Rough(U.X * 3.0, U.Y * 3.0, U.Z * 5.0, Seed)); }, Sides, Bands, Dark);
+		};
 		Trunk(Out.Near, 7, 6);
+		Within(Out.Near, 0.46, 7, 9);
 		Dice RN(Seed ^ 0x1EA7);
-		Curtain(Out.Cards, 0.55, 8, 0.8, Frond, 0.8, RN);
+		Curtain(Out.Cards, 0.75, 7, 0.8, Frond, 0.8, RN);
 		Limbs(Out.Cards, T.Tiers, 7, 2, 0.86, 1.0, RN);
 		// (its top: a tuft or two standing round the leader)
 		auto Leader = [&](Mesh& M, int Tufts, double Share) {
@@ -1037,11 +1120,12 @@ namespace LandTree
 			{
 				const double A = TreePi * K / Tufts, S = Share * T.High;
 				const auto Colour = Shade(1.0, 1.0);
-				Card(M, Stem(T.High - S * 0.97), { 0, 0, 1 }, { std::cos(A), std::sin(A), 0 }, S * 0.7, S, Frond, K == 1, Soft, 0.6, [&](const Vec& P) { return Colour(P, 0.0); });
+				Card(M, Stem(T.High - S * 0.97), { 0, 0, 1 }, { std::cos(A), std::sin(A), 0 }, S * 0.7, S, Frond, K == 1, Soft, 0.6, [&](const Vec& P) { return Colour(P, 0.0); }, &M != &Out.CrownCards);
 			}
 		};
 		Leader(Out.Cards, 3, 0.085);
 		Trunk(Out.Far, 2, 4);
+		Within(Out.Far, 0.36, 5, 7);
 		Dice RF(Seed ^ 0xFA4);
 		if (!bSnow) Curtain(Out.FarCards, 0.52, 6, 1.35, FirBough, 0.86, RF);
 		// (the side picture has no snow of its own: in its place the limb's, hung)
@@ -1051,6 +1135,7 @@ namespace LandTree
 		{
 			std::vector<Vec> P{ { 0, 0, -0.3 }, Stem(T.High * 0.9) };
 			Tube(Out.Crown, P, { T.Trunk, T.Trunk * 0.2 }, T.Bark, T.High, 0.0, 3, Seed, false, 0.9);
+			Within(Out.Crown, 0.3, 4, 4);
 			Dice RC(Seed ^ 0xC404);
 			Curtain(Out.CrownCards, 0.62, 4, 1.9, bSnow ? SnowFir : FirBough, 0.9, RC);
 			Leader(Out.CrownCards, 2, 0.17);
@@ -1139,7 +1224,7 @@ namespace LandTree
 		Dead(Out.FarCards, T.Dead > 0 ? 2 : 0, RF);
 		Trunk(Out.Crown, 1, 3, false);
 		Dice RC(Seed ^ 0xC404);
-		Crown(Out.CrownCards, 8, 2, 1.6, true, RC);
+		Crown(Out.CrownCards, 10, 2, 1.45, true, RC);
 		Out.bBoughs = true;
 		SizedByPoints(Out);
 	}
@@ -1165,17 +1250,17 @@ namespace LandTree
 					const Vec Side{ std::cos(A), std::sin(A), 0.0 };
 					const double S = Tall * High * Rl.Range(0.85, 1.15), Vm = Within01(V + 0.4 * S / High), W = std::max(0.35, Broad * Wide(Vm));
 					const Vec Face = Way(Side + Anyhow(Rl) * 0.22), Up = Square(Vec{ 0, 0, 1 } - Side * (0.5 * CR * V / High) + Anyhow(Rl) * 0.05, Face);
-					Vec Foot = Side * (Wide(Vm) * Rl.Range(0.62, 0.86)) + Vec{ 0, 0, First + (High - First) * V - 0.05 * S };
+					Vec Foot = Side * (Wide(Vm) * (&M == &Out.CrownCards ? 0.7 : 1.0) * Rl.Range(0.62, 0.86)) + Vec{ 0, 0, First + (High - First) * V - 0.05 * S };
 					const double Tip = Foot.Z + Up.Z * S * 0.96;
 					if (Tip > High) Foot.Z -= Tip - High;
-					Card(M, Foot, Up, Face, W, S, Cypress, Rl.Next() < 0.5, Soft, 0.8, Shade(Rl.Range(0.88, 1.12), Dim));
+					Card(M, Foot, Up, Face, W, S, Cypress, Rl.Next() < 0.5, Soft, 0.8, Shade(Rl.Range(0.88, 1.12), Dim), &M != &Out.CrownCards);
 				}
 			}
 			// (its point)
 			for (int K = 0; K < 2; ++K)
 			{
 				const double A = 0.5 * TreePi * K, S = 0.16 * High;
-				Card(M, { 0, 0, High - S * 0.97 }, { 0, 0, 1 }, { std::cos(A), std::sin(A), 0 }, 0.75 * CR, S, Cypress, K == 1, Soft, 0.7, Shade(1.0, 1.0));
+				Card(M, { 0, 0, High - S * 0.97 }, { 0, 0, 1 }, { std::cos(A), std::sin(A), 0 }, 0.75 * CR, S, Cypress, K == 1, Soft, 0.7, Shade(1.0, 1.0), &M != &Out.CrownCards);
 			}
 		};
 		auto Stem = [&](Mesh& M, int Sides) { Tube(M, { { 0, 0, -0.3 }, { 0, 0, First + 0.4 }, { 0, 0, High * 0.8 } }, { Trunk, Trunk * 0.9, Trunk * 0.2 }, Bark, High, 0.2, Sides, Seed, true, 1.0); };
@@ -1248,7 +1333,7 @@ namespace LandTree
 					Vec Foot = P - Up * (0.45 * S);
 					const double Tip = std::max(Foot.Z, Foot.Z + Up.Z * S * 0.93);
 					if (Tip > High + 0.3) Foot.Z -= Tip - High - 0.3;
-					Card(M, Foot, Up, Face, S, S, Bamboo, Rl.Next() < 0.5, Soft, 0.7, Shade(Each[K].Tone * Rl.Range(0.9, 1.1)));
+					Card(M, Foot, Up, Face, S, S, Bamboo, Rl.Next() < 0.5, Soft, 0.7, Shade(Each[K].Tone * Rl.Range(0.9, 1.1)), &M != &Out.CrownCards);
 				}
 		};
 		Canes(Out.Near, true, 1, 4);
@@ -1288,7 +1373,7 @@ namespace LandTree
 				const Vec Mid{ X, Swell(X, Z) - Back + R.Range(-0.3, 0.3), std::min(Z, Top - 0.4 * S) };
 				const Vec Face = Way(Vec{ R.Range(-0.6, 0.6), 1.0, 0.3 + R.Range(-0.35, 0.5) });
 				const Vec Up = Square(Vec{ 0, 0, R.Next() < 0.33 ? -1.0 : 1.0 } + Anyhow(R) * 0.7, Face);
-				Card(M, Mid - Up * (0.5 * S), Up, Face, S, S, R.Next() < 0.7 ? CellA : CellB, R.Next() < 0.5, Soft, 0.7, Shade(Dim * R.Range(0.86, 1.14)));
+				Card(M, Mid - Up * (0.5 * S), Up, Face, S, S, R.Next() < 0.7 ? CellA : CellB, R.Next() < 0.5, Soft, 0.7, Shade(Dim * R.Range(0.86, 1.14)), &M != &Out.CrownCards);
 			}
 		};
 		Dice RB(Seed ^ 0xB0AD);
@@ -1335,33 +1420,33 @@ namespace LandTree
 		if (Is("Spruce") || Is("SpruceSnow"))
 		{
 			Spire(Out, { 18.6, 3.7, 0.24, 0.9, 16, 0.42, { 50, 72, 48 }, { 92, 80, 68 } }, Seed, Is("SpruceSnow") || When == Season::Snow ? Season::Snow : Season::Leaf);
-			From = 90.0f;
+			From = 70.0f;
 		}
 		else if (Is("Birch") || Is("BirchBare"))
 		{
 			//      High  Bole Trunk Lean Gnarl  CZ   CR   CV  Waist Lumps LumpR Apart Rise Sprays SprayM Boughs Light
 			Grow(Out, { 14.8, 4.6, 0.15, 0.15, 0.35, 9.6, 2.7, 5.3, 0.0, 17, 1.15, 0.9, -0.28, 13, 1.25, 1, 0.26, { 96, 116, 52 }, { 206, 204, 196 }, true, false, Birch, Birch, AiryBough, AiryBough }, Seed, Is("BirchBare") && When == Season::Leaf ? Season::Bare : When);
-			From = 120.0f;
+			From = 80.0f;
 		}
 		else if (Is("PoplarLeaf") || Is("PoplarBare") || Is("PoplarSnowBare"))
 		{
 			Grow(Out, { 20.6, 2.6, 0.24, 0.05, 0.2, 11.6, 1.9, 9.0, 0.0, 26, 1.05, 0.5, 1.0, 9, 1.3, 1, 0.2, { 84, 106, 48 }, { 134, 130, 116 }, true, false, Birch, Birch, AiryBough, AiryBough, 1.5, 0.75 }, Seed, Is("PoplarSnowBare") ? Season::Snow : Is("PoplarBare") ? Season::Bare : When);
-			From = 110.0f;
+			From = 80.0f;
 		}
 		else if (Is("Willow"))
 		{
 			Grow(Out, { 7.7, 2.1, 0.26, 0.25, 0.8, 5.0, 3.7, 2.6, 0.0, 15, 1.45, 0.4, -0.75, 14, 1.9, 1, 0.2, { 104, 124, 62 }, { 104, 94, 78 }, false, false, Shoots, Shoots, Shoots, OliveBough, 1.0, 0.72 }, Seed, When);
-			From = 90.0f;
+			From = 75.0f;
 		}
 		else if (Is("OliveTree"))
 		{
 			Grow(Out, { 3.7, 1.0, 0.22, 0.3, 1.0, 2.5, 2.5, 1.25, 0.0, 14, 0.92, 0.6, 0.35, 13, 0.85, 1, 0.16, { 118, 128, 92 }, { 122, 114, 100 }, false, false, Olive, Olive, OliveBough, OliveBough }, Seed);
-			From = 90.0f;
+			From = 60.0f;
 		}
 		else if (Is("Cypress"))
 		{
 			Column(Out, 12.0, 1.15, 0.16, { 52, 70, 44 }, { 110, 98, 82 }, Seed);
-			From = 120.0f;
+			From = 80.0f;
 		}
 		else if (Is("Macchia")) Hedge(Out, { 1.0, 0.2, 0.95, 2.0, 60, 0.5, 0.12, { 84, 100, 54 }, { 104, 110, 70 }, 0.35, Oval, Olive, OliveBough }, Seed);
 		else if (Is("CamelThorn")) Hedge(Out, { 0.85, 0.12, 0.85, 2.0, 38, 0.5, 0.1, { 128, 130, 88 }, { 140, 134, 96 }, 0.3, Olive, Thorn, OliveBough, 0.0 }, Seed);
@@ -1375,22 +1460,22 @@ namespace LandTree
 		{
 			// (the hill pine of the scroll paintings: a bent stem, its boughs in level pads with the sky between)
 			Grow(Out, { 12.3, 4.6, 0.3, 1.1, 1.0, 9.0, 6.2, 3.1, 0.0, 15, 2.35, 1.0, 0.1, 15, 1.5, 1, 0.12, { 62, 84, 50 }, { 124, 92, 70 }, true, false, Pine, Pine, PineBough, PineBough, 0.42 }, Seed);
-			From = 100.0f;
+			From = 80.0f;
 		}
 		else if (Is("Bamboo"))
 		{
 			Clump(Out, 11.8, 6.5, 17, { 98, 122, 54 }, { 116, 128, 66 }, Seed);
-			From = 80.0f;
+			From = 70.0f;
 		}
 		else if (Is("JungleTree"))
 		{
 			Grow(Out, { 16.2, 7.6, 0.32, 0.4, 0.5, 12.0, 6.2, 3.8, 0.0, 19, 2.3, 0.6, 0.35, 15, 1.9, 2, 0.2, { 66, 92, 40 }, { 126, 118, 102 }, true, false, BigLeaf, Oval, BigBough, BoughTwo, 0.75 }, Seed);
-			From = 90.0f;
+			From = 80.0f;
 		}
 		else if (Is("JungleGiant"))
 		{
-			Grow(Out, { 32.6, 19.0, 0.75, 0.6, 0.35, 26.6, 12.6, 5.6, 0.0, 26, 3.9, 0.7, 0.3, 17, 2.6, 2, 0.2, { 60, 86, 38 }, { 142, 136, 122 }, true, false, BigLeaf, Oval, BigBough, BoughTwo, 0.65 }, Seed);
-			From = 130.0f;
+			Grow(Out, { 32.6, 19.0, 0.75, 0.6, 0.35, 26.6, 12.6, 5.6, 0.0, 22, 4.25, 0.7, 0.3, 11, 3.35, 1, 0.2, { 60, 86, 38 }, { 142, 136, 122 }, true, false, BigLeaf, Oval, BigBough, BoughTwo, 0.65 }, Seed);
+			From = 110.0f;
 		}
 		else if (Is("CoconutPalm")) Palm(Out, { 16.0, 0.17, 3.2, 24, 5.2, 2.6, 1.45, 5, { 98, 122, 54 }, { 142, 132, 114 }, CocoLeaf }, Seed);
 		else if (Is("CoconutPalmTall")) Palm(Out, { 21.5, 0.18, 6.4, 24, 5.4, 2.6, 1.5, 6, { 94, 118, 52 }, { 146, 136, 118 }, CocoLeaf }, Seed);
@@ -1410,7 +1495,7 @@ namespace LandTree
 			return true;
 		}
 		else return false;
-		if (From <= 0.0f && std::strstr(Name, "Palm")) From = 90.0f;
+		if (From <= 0.0f && std::strstr(Name, "Palm")) From = 80.0f;
 
 		// (an evergreen under the snow: what faces up on it whitened, at every level alike)
 		if (When == Season::Snow && (Is("HillPine") || Is("OliveTree") || Is("Cypress") || Is("Macchia") || Is("CamelThorn") || Is("Bamboo")))
