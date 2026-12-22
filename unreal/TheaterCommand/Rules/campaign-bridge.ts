@@ -140,6 +140,7 @@ import { orderCarrierStrikeFleet } from '../../../src/campaign/turn';
 import { galeLine, galeSeas, heavySeasOn, setHeavySeas } from '../../../src/campaign/heavyseas';
 import { setVoyageLog, voyageLines, voyageOn } from '../../../src/campaign/voyage';
 import { ownWaterOn, sailorsOn, setOwnWater, setSailors } from '../../../src/battle/sea/ticket';
+import { bomberOf, fighterOf } from '../../../src/battle/air/doctrine';
 import { oddsWord } from '../../../src/campaign/seaplan';
 import { raidMenu as raidKinds, raidTargetsFor as raidStopsFor } from '../../../src/campaign/turn';
 import { raidFogOn, skyKnown } from '../../../src/campaign/airfog';
@@ -10323,6 +10324,41 @@ function research() {
   };
 }
 
+/** The names a player reads for the aircraft the 3D game draws (src/battle/air/doctrine.ts fighterOf, bomberOf). A country's plain machine has none. */
+const PLANE_NAME: Record<string, string> = {
+  Lancaster: 'Lancaster', Wellington: 'Wellington', B17: 'B-17', He111: 'He 111', SM79: 'SM.79', Pe2: 'Pe-2', LeO451: 'LeO 451', Betty: 'G4M', Nell: 'G3M',
+  Bf109: 'Bf 109', Fw190: 'Fw 190', Hurricane: 'Hurricane', Spitfire: 'Spitfire', Warhawk: 'P-40', Mustang: 'Mustang', Yak: 'Yak', D520: 'D.520', C202: 'C.202', Zero: 'Zero',
+};
+
+/**
+ * The aircraft a research row brings to the player's own squadrons, in a sentence for the research page, or '' where
+ * it brings none. Two rows decide which machines a country flies (the 'designs' of view(), doctrine.ts designYear):
+ * without Long-range fighters its fighters stay at their 1941 marks, without Four-engined bombers its bombers do. The
+ * page said only "Bombers that get through do 8% more damage", so a player leading Britain could not know that his
+ * Lancasters wait on that row (22 December 2026, from the air battles' find that almost no war showed a Lancaster).
+ * Read from the same two functions the battle's models are picked by, so the sentence cannot name another machine
+ * than the one that flies; a machine that also waits for its own year (the Mustang, 1944) says so.
+ */
+function planeWords(s: Game, nat: string, id: string, done: boolean): string {
+  const of = id === 'escorts' ? fighterOf : id === 'heavybombers' ? bomberOf : null;
+  if (!of) return '';
+  const year = 1939 + Math.floor((Math.max(1, s.turn) + 7) / 12);
+  // The first design year the row opens, and the last it leaves open without it (the two bounds of 'designs').
+  const from = id === 'escorts' ? 1943 : 1942, was = of(nat, 1941);
+  for (let y = from; y <= 1946; y++) {
+    const now = of(nat, y);
+    if (now === was) continue;
+    const name = PLANE_NAME[now];
+    if (!name) return '';
+    const who = id === 'escorts' ? 'fighter' : 'bomber';
+    const old = PLANE_NAME[was] ? ` in place of the ${PLANE_NAME[was]}` : '';
+    const wait = y > Math.max(from, year);
+    if (done) return wait ? `From ${y} your ${who} squadrons fly the ${name}${old}.` : `Your ${who} squadrons fly the ${name}${old}.`;
+    return `Your ${who} squadrons fly the ${name}${old} once this is researched${wait ? `, from ${y} at the earliest` : ''}.`;
+  }
+  return '';
+}
+
 /**
  * The technology tree of the grand campaign as the player's nation sees it: every technology with its branch and
  * step, what it does, what it needs, where it stands, and why it cannot be started now. ok is false in a
@@ -10347,7 +10383,7 @@ function tech() {
     eras: t.eras,
     branches: t.branches,
     nodes: t.nodes.map((n) => ({
-      id: n.id, branch: n.branch, tier: n.tier, name: n.name, text: n.text, rule: n.rule, state: n.state,
+      id: n.id, branch: n.branch, tier: n.tier, name: n.name, text: n.text, rule: ((more) => (more ? `${n.rule} ${more}` : n.rule))(planeWords(s, me.id, n.id, n.state === 'done')), state: n.state,
       months: n.months, left: n.left, of: n.of,
       needs: n.needs.filter((x) => !x.done).map((x) => x.name),
       // (The research tree's chart.) Its year and its months in its own time; every need, met or not; and its tag.
