@@ -2,6 +2,7 @@
 // your bogged down in one thearter they might try and take advantage of it else where", "it doesnt always happen the
 // same way. i want it to feel diferent each time. also I want you to really work well and try and support your
 // allies"). src/campaign/opening.ts, the choice: what a staff does with the two readings, behind its own switch.
+import { harbourName } from '../src/campaign/towns';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
@@ -813,7 +814,7 @@ describe('its own country across the water', () => {
     const { g } = seized(true, 'IRL');
     const quay = lone(g);
     coastReport(g, 'UK');
-    expect(told(g)).toEqual([`The coast watch reports British shipping gathering at ${quay.name}, with troops on the quays: enough to carry one corps. Ulster is within their reach, and a landing could come as soon as next month.`]);
+    expect(told(g)).toEqual([`The coast watch reports British shipping gathering at ${harbourName(quay)}, with troops on the quays: enough to carry one corps. Ulster is within their reach, and a landing could come as soon as next month.`]);
     expect(g.flags['st:watch:IRL']).toBe(g.turn);
     // Once in the watch's half year, whichever harbour the corps stands in; then again.
     put(g, quay.units.find((u) => u.nat === 'UK' && u.kind === 'inf')! as Corps, g.byName.Clydeside);
@@ -823,7 +824,7 @@ describe('its own country across the water', () => {
     g.turn += NAVY.watch!.every;
     coastReport(g, 'UK');
     expect(told(g).length).toBe(2);
-    expect(told(g)[1]).toContain('gathering at Clydeside');
+    expect(told(g)[1]).toContain(`gathering at ${harbourName(g.byName.Clydeside)}`);
     expect(told(g)[1]).toContain('Ulster is within their reach');
     // With the rule off one corps on a quay is no gathering, as it never was; two are, and the coast named is Ireland's own.
     const off = seized(false, 'IRL').g;
