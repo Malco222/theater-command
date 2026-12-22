@@ -124,6 +124,22 @@ describe('the landing card and what nobody has seen', () => {
     expect(ashoreSays(g, force, P, 'UK', [told])).toEqual(ashoreSays(g, force, P));
   });
 
+  it('says so where its call turns on a report he has not checked', () => {
+    const { g, P, inland, force } = harbour();
+    for (const r of inland) photograph(g, r);
+    put(g, inland[0], 1);
+    const plain = ashoreSays(g, force, P)!;
+    expect(plain.tone).toBe('holds');
+    const told = { nat: 'GER', reg: inland[0].id, corps: 5, divs: 60 };
+    const s = ashoreSays(g, force, P, 'UK', [told])!;
+    expect(s.tone).toBe('lost');
+    expect(s.line).toContain('still ashore by then. It turns on a report not yet checked: if that is false, your staff would expect to hold it.');
+    // Lost either way, or well either way: nothing hangs on it.
+    expect(ashoreSays(g, force, P, 'UK', [{ ...told, divs: 1 }])!.line).not.toContain('It turns on');
+    for (let k = 0; k < 20; k++) put(g, inland[0], 6);
+    expect(ashoreSays(g, force, P, 'UK', [told])!.line).not.toContain('It turns on');
+  });
+
   it('counts the corps of his side near the beach only where they can walk to it over ground his side holds', () => {
     const { g, P, inland, force } = harbour();
     const alone = ashoreSays(g, force, P)!;
