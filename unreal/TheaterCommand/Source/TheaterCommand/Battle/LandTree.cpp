@@ -1120,7 +1120,8 @@ namespace LandTree
 		Within(Out.Near, 0.46, 7, 9);
 		Dice RN(Seed ^ 0x1EA7);
 		Curtain(Out.Cards, 0.75, 7, 0.8, Frond, 0.8, RN);
-		Limbs(Out.Cards, T.Tiers, 7, 2, 0.86, 1.0, RN, 0.45);
+		// (under snow its boughs hang steep on both sides of their limb)
+		Limbs(Out.Cards, T.Tiers, 7, 2, 0.86, 1.0, RN, bSnow ? 1.0 : 0.45);
 		// (its top: a tuft or two standing round the leader)
 		auto Leader = [&](Mesh& M, int Tufts, double Share) {
 			for (int K = 0; K < Tufts; ++K)
