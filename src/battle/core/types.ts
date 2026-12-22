@@ -569,7 +569,8 @@ export interface FieldResult {
   /**
    * 'rout': the loser's army broke, half of it running or gone. 'spent': it broke worn out along its line, the rest still
    * standing: an attack called off, a defence giving up the ground (the land playtest's ODDS-10; billed as a break, as
-   * 'rout' is). 'withdrew': the loser left the field. 'time': the clock ran out and the defender held. 'objective': the
+   * 'rout' is). 'withdrew': the loser left the field. 'time': the clock ran out and the defender held (or, with
+   * line of sight on, a land defence close to breaking gave up its ground in the night). 'objective': the
    * assault took or failed to take its ground.
    */
   how: 'rout' | 'spent' | 'destroyed' | 'withdrew' | 'time' | 'objective';

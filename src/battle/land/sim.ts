@@ -1054,7 +1054,7 @@ export class LandBattle implements BattleSim<LandUnit> {
       const any = this.coming.some((c) => c.u.side === u.side && c.u.corps !== u.corps && c.u.kind !== 'art') || this.units.some((r) => this.helps(r, u));
       return any ? 'Each corps coming up relieves one block, and each is spoken for.' : 'No help is coming up from next door.';
     }
-    if (d.due > this.ticket.limit) return 'Help could not reach it before the day is out.';
+    if (d.due > this.dayEnds) return 'Help could not reach it before the day is out.';
     return null;
   }
 
@@ -1809,7 +1809,8 @@ export class LandBattle implements BattleSim<LandUnit> {
         const t = this.unit(c.target);
         const all = mine(c.units);
         // Never at a block hidden from his side (release 2): nobody there knows it is there.
-        if (!t || t.side === by || !live(t) || t.hid || !all.length) return false;
+        // (Line of sight on: a staff's attack goes on at one gone to ground again where it was last seen, LAND.los.press.)
+        if (!t || t.side === by || !live(t) || (t.hid && !(this.staffing && this.lostTrack(t))) || !all.length) return false;
         hands(all);
         // A sniper team sent in with others (the plain attack: every block at the nearest enemy) takes no lane in the
         // line abreast: it stays in its cover and takes the target as its aim, as a fire order gives it (land:fire). In
@@ -2067,7 +2068,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     delete u.aim; delete u.search; delete u.searchR; delete u.cut;
     // An attack's way is the one it will walk: to its place in the lane before its target, as the march works it out.
     const t = o.kind === 'attack' && o.target !== undefined ? this.unit(o.target) : undefined;
-    const at = t ? this.lanePoint(u, t, this.closeTo(u)) : [o.x, o.y];
+    const lost = t ? this.lostTrack(t) : null;
+    const at = lost ?? (t ? this.lanePoint(u, t, this.closeTo(u)) : [o.x, o.y]);
     u.path = at ? this.route(u, at[0], at[1]) : [];
   }
 
@@ -2816,6 +2818,7 @@ export class LandBattle implements BattleSim<LandUnit> {
   private reveal(u: LandUnit, how: 'fired' | 'seen' | 'heard' | 'out' | 'struck' | 'searched' | 'patrol', by?: LandUnit): void {
     if (!u.hid) return;
     delete u.hid;
+    delete u.lostAt;
     // Found by its own fire, it is not yet located: the fire back strikes softer for a while (LAND.hide.locate).
     if (how === 'fired') u.unloc = Math.round((this.t + LAND.hide.locate.secs) * 1000) / 1000;
     const mineFound = this.ticket[u.side].human, theirs = this.ticket[other(u.side)].human;
@@ -3008,7 +3011,8 @@ export class LandBattle implements BattleSim<LandUnit> {
         continue;
       }
       // Only fire on cover strikes a block still hidden (targetOf): it lands blind (LAND.hide.search).
-      const blind = !!t.hid;
+      // (line of sight on: and fire from far back on a place by the map, LAND.los.area)
+      const mapped = this.sight && this.suspect(u, t), blind = !!t.hid;
       if (this.contactAt === null && u.kind !== 'art') this.contactAt = this.t;
       // A hidden block that opens fire gives itself away, and its first fire is the ambush's (release 2, LAND.hide).
       if (u.hid && u.team === 'snp') this.snipeFromHiding(u, t);
@@ -3034,6 +3038,7 @@ export class LandBattle implements BattleSim<LandUnit> {
       if (u.team === 'snp' && t.kind === 'arm') { if (!blind) t.closedTo = Math.round((this.t + LAND.closed.secs) * 1000) / 1000; continue; }
       const blow = this.blow(u, t);
       const struck = blow.dmg;
+      if (mapped && !blind) blow.dmg *= LAND.los.area;
       // Field telephone lines (release 2): a gun's or a mortar team's blow may cut the wire to the block it falls on.
       if (this.phones && this.wires.length) this.wireBlow(u, t);
       if (blind) {
@@ -3302,6 +3307,14 @@ export class LandBattle implements BattleSim<LandUnit> {
         if (d <= reach && d < score && this.mayStrike(u, e)) { score = d; best = e; }
       }
     }
+    // Fire from far back with nobody seen for it: on where an enemy is known to stand, or was last seen (LAND.los.area).
+    if (!best && LAND.los.area > 0) {
+      for (const e of this.units) {
+        if (e.side === u.side || !live(e) || !this.suspect(u, e)) continue;
+        const d = this.gap(u, e);
+        if (d <= reach && d < score) { score = d; best = e; }
+      }
+    }
     return best;
   }
 
@@ -3351,6 +3364,15 @@ export class LandBattle implements BattleSim<LandUnit> {
   }
 
   /**
+   * (sight) Whether fire from far back may be laid on a block nobody sees, by the map: on where it is known to stand, or
+   * was last seen before it went to ground (LAND.los.area: fired at a place, not a seen target). Never straight fire.
+   */
+  private suspect(u: LandUnit, e: LandUnit): boolean {
+    if (!this.sight || !(LAND.los.area > 0) || this.direct(u, e)) return false;
+    return e.hid ? !!this.lostTrack(e) : !this.watched(u.side, e);
+  }
+
+  /**
    * A blow struck straight across a hedge bank the target lines (LAND.los.bank): what it takes there, the better of its
    * ground's (as groundTake reckons it) and the bank's; its ground's where it lines none, or the blow comes from far
    * back, or it is a vehicle. Men and guns only.
@@ -3378,9 +3400,32 @@ export class LandBattle implements BattleSim<LandUnit> {
       if (u.calm < O.calm) continue;
       delete u.calm;
       u.hid = true;
+      u.lostAt = [u.x, u.y];
       const where = this.inWoods(u) ? 'the woods' : 'the hedges';
       this.say({ what: 'land:hidden', unit: u.id, side: u.side, text: this.ticket[u.side].human ? `${this.named(u)} has gone to ground in ${where}.` : '', x: u.x, y: u.y });
     }
+  }
+
+  /** (sight) Where a block gone to ground again was last seen by the other side; null where it is not hidden, or was never seen. */
+  lostTrack(t: LandUnit): [number, number] | null {
+    return this.sight && LAND.los.press > 0 && t.hid && t.lostAt ? t.lostAt : null;
+  }
+
+  /**
+   * (sight) Whether a block on its way at one it cannot see stands and fights another it does see: that one is fighting
+   * still, and within the share LAND.los.stand of the reach it closes to. It never walks past an enemy under its fire.
+   */
+  private standsTo(u: LandUnit, t: LandUnit): boolean {
+    if (!LAND.los.stand || u.engaged === undefined || u.engaged === t.id || u.kind === 'art') return false;
+    const e = this.unit(u.engaged);
+    return !!e && fighting(e) && !e.hid && this.gap(u, e) <= this.closeTo(u) * LAND.los.stand && !this.wet(u, u.x, u.y);
+  }
+
+  /** (sight) Close fighting among trees, houses and hedges (LAND.los.close): what a block's blow is worth there, or 1. */
+  private closeIn(u: LandUnit, t: LandUnit, gu: Ground): number {
+    const C = LAND.los.close;
+    if (u.team || (MOTION[u.kind] !== 'foot' && u.kind !== 'mot') || t.kind === 'arm' || this.gap(u, t) > C.within) return 1;
+    return C.ground.includes(gu) || C.ground.includes(coverAt(this.field, t.x, t.y)) || this.onHedge(u.x, u.y) || this.onHedge(t.x, t.y) ? C.punch : 1;
   }
 
   /**
@@ -3746,6 +3791,7 @@ export class LandBattle implements BattleSim<LandUnit> {
       if (u.team && t.kind === 'arm' && !this.pierce) p *= LAND.teams[u.team].armour;
     }
     if (u.kind === 'arm' && LAND.tanksClose.ground.includes(gu)) p *= LAND.tanksClose.punch;
+    if (this.sight) p *= this.closeIn(u, t, gu);
     // Closed up (LAND.closed): her commanders down inside, she finds less of the men on foot to fire at.
     if (u.kind === 'arm' && motionOf(t) === 'foot' && this.closed(u)) p *= LAND.closed.foot;
     // (line of sight on, GROUND-14: the heights as the 3D game draws them, a river's bed 2 m under its banks, never the
@@ -3902,8 +3948,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     // On the ground it leaves its crater to the end of the fight; on armour, or in the river, none.
     if (!armour && !inRiver(ground)) {
       // (a shell whose drawn round is still in flight leaves its crater as it lands: layCraters)
-      if (lands !== undefined && lands > this.t + 1e-6) this.cratersDue.push({ x, y, r: CRATER[cal] / 2, until: this.ticket.limit, at: lands, cal });
-      else this.craters.push({ id: -(this.craters.length + 1), kind: 'crater', x, y, r: CRATER[cal] / 2, until: this.ticket.limit, at: lands ?? at, cal });
+      if (lands !== undefined && lands > this.t + 1e-6) this.cratersDue.push({ x, y, r: CRATER[cal] / 2, until: this.dayEnds, at: lands, cal });
+      else this.craters.push({ id: -(this.craters.length + 1), kind: 'crater', x, y, r: CRATER[cal] / 2, until: this.dayEnds, at: lands ?? at, cal });
     }
   }
 
@@ -3918,7 +3964,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     const [across, along] = wreckOffset(t.id, n, t.w, t.d);
     const c = Math.cos(t.face), s = Math.sin(t.face);
     const x = clamp(t.x + across * c + along * s, 2, this.field.w - 2), y = clamp(t.y - across * s + along * c, 2, this.field.h - 2);
-    const z: Zone = { id: this.wrecks.length + 1, kind: 'wreck', x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, r: LAND.wreck.r, until: this.ticket.limit, side: t.side, at: Math.round(this.t * 10) / 10, unit: t.id };
+    const z: Zone = { id: this.wrecks.length + 1, kind: 'wreck', x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, r: LAND.wreck.r, until: this.dayEnds, side: t.side, at: Math.round(this.t * 10) / 10, unit: t.id };
     this.wrecks.push(z);
     return z;
   }
@@ -3993,7 +4039,15 @@ export class LandBattle implements BattleSim<LandUnit> {
           this.send(u, { kind: 'attack', x: next.x, y: next.y, target: next.id, press: true, ...(ax === undefined ? {} : { lane, axis: ax }) }); t = next;
         }
       }
+      const lost = t && live(t) ? this.lostTrack(t) : null;
       if (!t || !live(t)) { u.order = null; u.path = []; }
+      // Line of sight on: what it attacks has gone to ground again. It goes on to where that was last seen, as far as it
+      // sees nobody else to fight, until it finds it; there and nobody found, it is gone (LAND.los.press).
+      else if (lost && dist(u.x, u.y, lost[0], lost[1]) < 30) { delete t.lostAt; u.order = null; u.path = []; }
+      else if (lost) {
+        if (this.standsTo(u, t)) { u.path = []; to = null; }
+        else { u.path = this.route(u, lost[0], lost[1]); to = u.path[0]; }
+      }
       else {
         // Close until it is well in reach, then stand and fight.
         // Never stands in the water to fight, or on the bridge: it presses on to its own ground on the far bank.
@@ -4003,7 +4057,7 @@ export class LandBattle implements BattleSim<LandUnit> {
         const far = this.standRule && u.stoodFor === t.id ? want + (reachOf(u) - want) / 2 : want;
         // Line of sight on (LAND.los): a block that cannot see its target where it would stand walks on at it until it
         // can (guns and support teams stand: they fire from far back, or not at all).
-        const blind = this.sight && u.kind !== 'art' && this.gap(u, t) <= far && !this.wet(u, u.x, u.y) && !this.canSee(u, t);
+        const blind = this.sight && u.kind !== 'art' && this.gap(u, t) <= far && !this.wet(u, u.x, u.y) && !this.canSee(u, t) && !this.standsTo(u, t);
         const at = blind ? [t.x, t.y] as [number, number] : this.gap(u, t) > far || this.wet(u, u.x, u.y) ? this.lanePoint(u, t, want) : null;
         if (at) { u.path = this.route(u, at[0], at[1]); to = u.path[0]; if (this.standRule) u.stoodFor = undefined; }
         else { u.path = []; to = null; if (this.standRule) u.stoodFor = t.id; }
@@ -4633,6 +4687,21 @@ export class LandBattle implements BattleSim<LandUnit> {
     return !!u.gives && (u.order?.kind === 'withdraw' || u.state === 'routing');
   }
 
+  /** When the day is done: the ticket's limit, longer with line of sight on (LAND.los.day). What is timed by the day's share (joiners, an attack's latest start) keeps to the ticket's. */
+  get dayEnds(): number { return this.sight ? Math.round(this.ticket.limit * LAND.los.day) : this.ticket.limit; }
+
+  /**
+   * Who has the ground when night falls with neither army broken: the defence, as ever; with line of sight on, the
+   * attack where it clearly has the better of the day and stands at the defence's line (LAND.los.night).
+   */
+  private nightfall(): Side {
+    const N = LAND.los.night;
+    if (!this.sight || this.bar.def < N.bar || this.bar.def - this.bar.att < N.over) return 'def';
+    const up = this.units.some((u) => u.side === 'att' && u.kind !== 'art' && fighting(u)
+      && this.units.some((e) => e.side === 'def' && e.kind !== 'art' && fighting(e) && this.gap(u, e) <= N.near));
+    return up ? 'att' : 'def';
+  }
+
   private judge(): void {
     for (const s of ['att', 'def'] as Side[]) {
       // Falling back (all fall back), a fort's garrison cannot go with it: the battle ends when the rest are out.
@@ -4679,10 +4748,10 @@ export class LandBattle implements BattleSim<LandUnit> {
       }
     }
     // The day done with an army still falling back: it withdrew, the rest of it caught on the way (all fall back).
-    if (this.t >= this.ticket.limit) {
+    if (this.t >= this.dayEnds) {
       if (this.falling.def !== null) this.finish('att', 'withdrew');
       else if (this.falling.att !== null) this.finish('def', 'withdrew');
-      else this.finish('def', 'time');
+      else this.finish(this.nightfall(), 'time');
     }
   }
 
@@ -4772,6 +4841,7 @@ export class LandBattle implements BattleSim<LandUnit> {
         : how === 'spent' ? this.spentAfter(loser, why)
         : how === 'withdrew' && this.falling[loser] !== null ? `${this.army(loser)} fell back behind the ground it started from, to fight another day.`
         : how === 'withdrew' ? `${this.army(loser)} withdrew from the field.`
+          : how === 'time' && winner === 'att' ? `${line} was close to breaking when the day was done, and gave up its ground in the night.`
           : how === 'time' ? `${line} held until the day was done.`
             : how === 'destroyed' ? `${this.army(loser)} was driven from the field.`
               : this.staffLine(),
@@ -5162,7 +5232,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (on) ev.on = on.id;
     this.events.push(ev);
     this.drill?.shelled(x, y);
-    if (!armour && !inRiver(ground)) this.craters.push({ id: -(this.craters.length + 1), kind: 'crater', x, y, r: CRATER.bomb / 2, until: this.ticket.limit, at, cal: 'bomb' });
+    if (!armour && !inRiver(ground)) this.craters.push({ id: -(this.craters.length + 1), kind: 'crater', x, y, r: CRATER.bomb / 2, until: this.dayEnds, at, cal: 'bomb' });
   }
 
   /**
@@ -5329,7 +5399,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     // Every block on the field is in sight: what the player knows of each is known() (b464(2)). 'as' only sorts the cuts
     // and screens a side sees (hedge cutters, smoke on call; release 2), and the night's patrol (night patrol); and under
     // the field spread the other side's bar and its cause, as his staff reads them (shownBar, causeAs).
-    return { t: this.t, limit: this.ticket.limit, units: this.units, balance: this.standing(), events: ev, zones: this.wrecks.concat(this.craters).map((z) => ({ ...z })), ai: { ...this.ai }, over: this.over, breaking: { att: this.shownBar('att', as), def: this.shownBar('def', as) }, breakingBy: { att: this.causeAs('att', as), def: this.causeAs('def', as) }, contact: this.contactAt, ...(this.setup ? { setup: this.setup } : {}), ...(this.falling.att !== null || this.falling.def !== null ? { fallBack: { att: this.falling.att !== null, def: this.falling.def !== null } } : {}), ...this.airView(), ...this.planView(), ...this.comingView(), ...this.riderView(), ...this.patrolView(as), ...this.cutView(as), ...this.screenView(as), ...this.phonesView(as), ...this.bearerView(as) };
+    return { t: this.t, limit: this.dayEnds, units: this.units, balance: this.standing(), events: ev, zones: this.wrecks.concat(this.craters).map((z) => ({ ...z })), ai: { ...this.ai }, over: this.over, breaking: { att: this.shownBar('att', as), def: this.shownBar('def', as) }, breakingBy: { att: this.causeAs('att', as), def: this.causeAs('def', as) }, contact: this.contactAt, ...(this.setup ? { setup: this.setup } : {}), ...(this.falling.att !== null || this.falling.def !== null ? { fallBack: { att: this.falling.att !== null, def: this.falling.def !== null } } : {}), ...this.airView(), ...this.planView(), ...this.comingView(), ...this.riderView(), ...this.patrolView(as), ...this.cutView(as), ...this.screenView(as), ...this.phonesView(as), ...this.bearerView(as) };
   }
 
   /** Air support's part of the view, only where a side has fighters on call. */

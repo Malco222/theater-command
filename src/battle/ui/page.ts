@@ -274,7 +274,7 @@ function startBattle(t: FieldTicket<LandPlace>, o: Offer | null, ground: Practic
   app.innerHTML = `<div class="battle tc">
     <header class="bbar">
       <div class="btitle"><b class="tc-title-3">${esc(t.title)}</b><span class="tc-data">${esc(t.date)}</span>${placeLine(t)}</div>
-      <div class="bclock" title="At ${mmss(b.ticket.limit)} the day is done, and the defender holds."><span class="tc-label" id="clockState">Paused</span><span class="tc-data" id="time">0:00</span></div>
+      <div class="bclock" title="At ${mmss(b.dayEnds)} the day is done, and the defender holds${b.sight ? ' unless its line is close to breaking' : ''}."><span class="tc-label" id="clockState">Paused</span><span class="tc-data" id="time">0:00</span></div>
       <div class="bspeed" role="group" aria-label="Speed">
         <button class="tc-btn tc-btn--sm" data-speed="0" title="Pause (Space)"><span id="pauseWord">Paused</span> <span class="tc-key">Space</span></button>
         <button class="tc-btn tc-btn--sm" data-speed="1" title="Normal speed (1)">×1 <span class="tc-key">1</span></button>
@@ -491,7 +491,7 @@ const SPEED_TIPS: Record<number, string> = { 0: 'Pause (Space)', 1: 'Normal spee
 function updateTop(force = false): void {
   const b = S.b!;
   const el = (id: string): HTMLElement => byId(id)!;
-  el('time').textContent = `${mmss(b.t)} of ${mmss(b.ticket.limit)}`;
+  el('time').textContent = `${mmss(b.t)} of ${mmss(b.dayEnds)}`;
   const bal = b.standing();
   const k = b.ticket.reckoning, band = S.offer?.band;
   // Both shares are of the same whole, so their ratio is the odds standing now (the card's at the start).

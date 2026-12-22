@@ -178,6 +178,23 @@ export const LAND = {
    * hedge as rough); men and guns only, never from the air. With hiding on, a block in cover that has gone 'calm'
    * seconds unstruck and not firing, with no enemy within 'clear' metres, hides again (AI-5; a sniper team's slip,
    * LAND.snipers.slip's secs and clear). The card prices none of it (b418): it is the field's own.
+   * Ending battles in daylight (22 December 2026: with sight on, the main effort stood on its start line all day when
+   * the block it was sent at had gone to ground, and attacks in streets and woods met too late for the clock):
+   * - An attack knows where a block that went to ground was last seen, and goes on at that place till it finds it, or
+   *   gets there and nobody is there ('press': 1 on, 0 off).
+   * - A block that cannot see the one it is sent at, and is in a fight with another within 'stand' of the reach it
+   *   closes to, stands and fights that one, never walks past it under its fire (0: walks on).
+   * - Guns and mortar teams with nobody seen to fire on fire by the map, where an enemy is known to stand or was last
+   *   seen, at 'area' of their blow (a place, not a seen target: the rules' own figure, LAND.smoke.share and
+   *   LAND.hide.locate.fire; 0: they wait). Straight fire never passes a shut line.
+   * - Close fighting: foot and lorried infantry within 'close.within' metres (the hidden man's sight, LAND.hide.sight)
+   *   strike men and guns 'close.punch' as hard where either stands on 'close.ground' or lines a hedge: grenades and
+   *   submachine guns, either side alike. A knob.
+   * - The day runs 'day' times as long: an army that has to find its enemy first meets him later (in a city's streets
+   *   by about a minute). In the open the battle is over before it.
+   * - At nightfall a defence at 'night.bar' of its breaking point or more, 'night.over' nearer to it than the attack to
+   *   its own, with the attack's line still within 'night.near' metres of it, gives up its ground in the dark; else it
+   *   holds, as ever (knobs).
    */
   los: {
     every: 1, step: 12.5, flank: 0.6, far: 1500, built: 50,
@@ -185,6 +202,10 @@ export const LAND = {
     hedge: { hedgerow: 3.5, bank: 3.5, garden: 1.8, wall: 1.6 } as Record<string, number>,
     bank: { hedgerow: 'woods', bank: 'woods', garden: 'rough', wall: 'rock' } as Record<string, Ground>,
     calm: 30, clear: 150,
+    press: 1, stand: 1, area: 0.5,
+    close: { within: 60, punch: 1.5, ground: ['woods', 'buildings', 'industry', 'suburb', 'blown'] as Ground[] },
+    day: 1.25,
+    night: { bar: 0.6, over: 0.15, near: 200 },
   },
   /**
    * Night patrol (release 2; Brian, 22 November 17:33Z: "lets do all three but make it where we can toggle it off if

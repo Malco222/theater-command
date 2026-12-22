@@ -82,7 +82,8 @@ export function thinkFor(b: LandBattle, side: Side): void {
   // A block the player has taken in hand is his, not his staff's (direct command, release 2: LandUnit.taken).
   const mine = b.units.filter((u) => u.side === side && ok(u) && u.kind !== 'fort' && !u.taken && !round?.has(u.id));
   // Only what its side has found (release 2, hidden in the woods: "the AI will not know they are there").
-  const foes = b.units.filter((u) => u.side !== side && ok(u) && !u.hid);
+  // (Line of sight on: an attack still counts one gone to ground again, where it was last seen, till it is found or gone.)
+  const foes = b.units.filter((u) => u.side !== side && ok(u) && (!u.hid || (side === 'att' && b.lostTrack(u) !== null)));
   if (!foes.length) {
     // An attack that sees nobody still has the place to take: it feels its way forward until it finds them.
     if (side === 'att' && b.units.some((u) => u.side !== side && ok(u))) probe(b, side, mine);
@@ -225,6 +226,21 @@ const hasTarget = (u: LandUnit, foes: LandUnit[]): boolean => u.order?.kind === 
 /** The enemy in this block's lane: nearest across the field, a little for depth. */
 const inLane = (u: LandUnit, foes: LandUnit[]): LandUnit => foes.reduce((best, f) => (Math.abs(f.x - u.x) + 0.3 * Math.abs(f.y - u.y) < Math.abs(best.x - u.x) + 0.3 * Math.abs(best.y - u.y) ? f : best), foes[0]);
 
+/**
+ * Line of sight on: a machine-gun team, which fires straight, with nobody in its reach that it sees comes up behind the
+ * nearest of its side's foot in a fight, and fires from there; it never goes ahead of them. (Standing where it drew up,
+ * hedges and houses before it, it fired on no one all day.)
+ */
+function teamUp(b: LandBattle, side: Side, u: LandUnit, foes: LandUnit[]): void {
+  if (!b.sight || u.team !== 'mg' || u.order || u.hid || (u.waits && !u.waits.free)) return;
+  if (foes.some((f) => !f.hid && b.gap(u, f) <= reachOf(u) && b.canSee(u, f))) return;
+  const up = b.units.filter((f) => f.side === side && ok(f) && isFoot(f) && !f.team && f.engaged !== undefined)
+    .reduce<LandUnit | null>((m, f) => (!m || dist(f.x, f.y, u.x, u.y) < dist(m.x, m.y, u.x, u.y) ? f : m), null);
+  if (!up) return;
+  const dir = side === 'att' ? 1 : -1, y = up.y - dir * ((up.d + u.d) / 2 + 30);
+  if (dir * (y - u.y) > 40) b.command({ do: 'move', units: [u.id], x: up.x, y, face: dir > 0 ? 0 : Math.PI }, side);
+}
+
 /** Guns come up until the enemy is in reach, and stand. */
 function gunsUp(b: LandBattle, side: Side, u: LandUnit, foes: LandUnit[]): void {
   const near = foes.reduce((m, f) => Math.min(m, b.gap(u, f)), Infinity);
@@ -233,6 +249,7 @@ function gunsUp(b: LandBattle, side: Side, u: LandUnit, foes: LandUnit[]): void 
     const cy = foes.reduce((s, f) => s + f.y, 0) / foes.length;
     b.command({ do: 'move', units: [u.id], x: u.x, y: Math.min(cy - reach * 0.75, u.y + 400) }, side);
   }
+  teamUp(b, side, u, foes);
 }
 
 /**
@@ -461,7 +478,8 @@ const mainNow = (b: LandBattle, P: AttackPlan): LandUnit | null => P.main.map((i
 
 /** A block of the main effort: the main stretch while it stands, then its lane. */
 function mainTarget(b: LandBattle, P: AttackPlan, u: LandUnit, foes: LandUnit[]): LandUnit {
-  const stretch = P.main.map((id) => b.unit(id)).filter((f): f is LandUnit => !!f && ok(f));
+  // (Line of sight on: of the stretch, those its side knows of still: seen, or last seen before they went to ground.)
+  const stretch = P.main.map((id) => b.unit(id)).filter((f): f is LandUnit => !!f && ok(f) && (!b.sight || foes.includes(f)));
   if (stretch.length) return stretch.reduce((m, f) => (Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m), stretch[0]);
   return inLane(u, foes);
 }
@@ -634,6 +652,7 @@ function defend(b: LandBattle, side: Side, style: Style | null, mine: LandUnit[]
   const near = !struck.length && shift ? coming(b, mine, foes, shift) : null;
   for (const u of mine) {
     if (u.team === 'snp' && !skip?.has(u.id)) { snipersUp(b, side, u, mine, foes); continue; }
+    if (u.team === 'mg' && u.order?.kind !== 'withdraw' && !skip?.has(u.id)) teamUp(b, side, u, foes);
     if (u.kind === 'art' || u.order?.kind === 'withdraw' || skip?.has(u.id)) continue;
     // Hidden in the woods (release 2): its line keeps there, holding its fire, until the enemy finds it.
     if (u.hid && u.reserve !== 'held') continue;

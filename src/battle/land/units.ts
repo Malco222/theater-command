@@ -68,6 +68,8 @@ export interface LandUnit extends UnitBase {
   hid?: boolean;
   /** (line of sight on, with hiding) Seconds it has lain quiet in cover, unstruck and not firing, no enemy near (LAND.los.calm). */
   calm?: number;
+  /** (line of sight on, with hiding) Gone to ground again: where the other side last saw it, until it is found or not there (LAND.los.press). */
+  lostAt?: [number, number];
   /** When it sprang its ambush (opened fire while hidden): its first fire strikes harder (LAND.hide.surprise). */
   sprung?: number;
   /**
