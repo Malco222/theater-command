@@ -10,6 +10,7 @@
 //  - a delta that names a track out of turn is refused.
 // Usage: land_live_test <folder with header.json, deltas.jsonl, whole.json>
 
+#include "Battle/LandDesk.h"
 #include "Battle/LandFeed.h"
 #include "Battle/LandJson.h"
 #include "Battle/LandPlay.h"
@@ -214,6 +215,20 @@ int main(int Argc, char** Argv)
 	Check(Near(Live.Contact, Whole.Contact), "contact");
 	Check(Near(Live.End, Whole.End), "end " + std::to_string(Live.End) + " v " + std::to_string(Whole.End));
 	Check(Live.Result.Winner == Whole.Result.Winner && Live.Result.How == Whole.Result.How, "result");
+	// The after card's level from the side he plays (SCREEN-1): the desk is begun as the scene begins it, with the
+	// header's me; a defender is told his own result, never the attacker's level, and a victory only where his side won.
+	{
+		LandDesk::Desk Desk;
+		Desk.Begin(Live, Live.Me == 1 ? 1 : 0);
+		const LandDesk::Words& W = Desk.Update(Live.End + 1.0, 0.0);
+		Check(W.bOver, "the desk reads the battle over");
+		Check(W.Own == (Live.Me == 1 ? 1 : 0), "the desk reads the side he plays");
+		Check(W.Level == LandDesk::LevelFor(Live.Result.Level, W.Own), "the after card's level is his side's");
+		const bool bHisWon = Live.Result.Winner == (W.Own == 1 ? "def" : "att");
+		if (!W.Level.empty()) Check((W.Level.find("victory") != std::string::npos) == bHisWon, "the after card names the side that won as his victory");
+		std::printf("after card: \"%s\" for the %s (the rules' level \"%s\", %s won)\n", W.Level.c_str(), W.Own == 1 ? "defence" : "attack",
+			Live.Result.Level.c_str(), Live.Result.Winner.c_str());
+	}
 	// The views carry the general's marks where he gave orders (deltas.ts gives a few when asked).
 	int Taken = 0, OnAir = 0;
 	for (const LandFeed::View& V : Live.Views)

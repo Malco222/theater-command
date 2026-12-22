@@ -1,0 +1,55 @@
+# Land fixes, picture run 1 (Tuesday 22 December 2026): a tank battle on the plains at about even odds.
+# Germany, July 1943, seed 1: XVI Corps attacks Tula, held by Soviet armour. The card reads about 0.9 to 1 and a chance
+# of about 51 in 100 (before this update it said no chance at all), with the line TANK AGAINST TANK.
+# Also shows: tanks each with their own mind and halts, hits marked, men bent low in the open, wounded and bearers.
+
+# 001: the campaign table as it opens
+start	GER 1943-07 seed 1
+# 002: XVI Corps picked up: the army in hand
+select-unit	XVI Corps
+# 003: KEY: the attack card for Tula: the odds and the chance side by side, and its lines
+order-province	Tula	card
+# 004: FIGHT IT YOURSELF: the battle opens
+press	FIGHT IT YOURSELF	does
+# 005: 8 real s of the placing view: both armies placed
+land-wait	8s
+# 006: KEY: O: the top view of the whole field
+land-key	o	view
+# 007: O again: his own view
+land-key	o	view
+# 008: Enter: BEGIN
+land-key	enter
+# 009: 3: pace x4 until contact
+land-key	3	running
+# 010: past any night before the attack
+land-wait	begun
+# 011: Tab: a unit in hand
+land-key	tab	does
+# 012: V: the film rides with it
+land-key	v	does
+# 013: KEY: until the armies meet, riding with the unit
+land-wait	contact
+# 014: 2: x1 in the film
+land-key	2	running
+# 015: KEY: 20 real s of the close fight
+land-wait	20s
+# 016: Esc: his map
+land-key	esc	does
+# 017: KEY: Space: paused: tanks where they stand, wrecks, crews out
+land-key	space	paused
+# 018: Space: on again
+land-key	space	running
+# 019: C: the film takes the camera
+land-key	c	does
+# 020: KEY: 16 real s of the film's own cutting
+land-wait	16s
+# 021: Esc: his map
+land-key	esc	does
+# 022: 3: x4 to the end
+land-key	3	running
+# 023: KEY: the after card: who won and how, each side's losses
+land-wait	card	card
+# 024: CONTINUE: the battle handed back
+land-click	continue
+# 025: KEY: the map after the battle: Tula held by whom the card said
+check-province	Tula

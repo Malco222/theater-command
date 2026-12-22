@@ -124,9 +124,10 @@ namespace
 		// (Tanks with minds of their own, release 2: Brian, 25 November 15:57Z, "i dont want the tanks and vehicles doing
 		// the exact same thing as each other. i want everything to see like it has its own mind". The drill's, looks only:
 		// the block's place and pace stay the rules', and a battle ends the same with it on or off (tests/land-tank-mind).
-		// It needs neither squad life nor the drill book. Off until a Mac off/on line and the art director pass it;
-		// -TheaterLandRuleTankMind turns it on for a run.)
-		{ TEXT("tankmind"), TEXT("Tanks with minds of their own"), TEXT("Each tank and vehicle acts for itself within its platoon's plan: it takes up an order at its own moment, stops briefly at its own spot to fire and moves on while its partner covers, and keeps its hull to the threat and its turret on its own arc. Off: a platoon's tanks drive, halt and turn as one."), TEXT("TheaterLandNoTankMind"), false, TEXT("TheaterLandRuleTankMind") },
+		// It needs neither squad life nor the drill book. Built by the tanks helper (AI-3, AI-9, AI-10, AI-12, HITS-6:
+		// drill.ts minds, drill.json tankmind). -TheaterLandRuleTankMind turns it on for a run, -TheaterLandNoTankMind
+		// off.)
+		{ TEXT("tankmind"), TEXT("Tanks with minds of their own"), TEXT("Each tank acts for herself within her platoon's plan: she takes up an order at her own moment, keeps her own place in a line or a wedge 30 to 50 m from her mates, halts at her own spot to fire and moves on while her partner covers, fires her main gun from the halt, and keeps her own target, her hull to the threat and her turret on it. Most rounds fired at tanks miss, the more the further. Off: a platoon's tanks drive, halt and fire as one, and most rounds at tanks strike."), TEXT("TheaterLandNoTankMind"), false, TEXT("TheaterLandRuleTankMind") },
 		// (Tank machine guns, release 2: Brian, 25 November 15:55Z, "i never see the machine guns on the tanks firing",
 		// and 15:56Z, "i dont want it to be all the time as thats unrealistic with ammo". The drill's, looks only: a
 		// battle ends the same with it on or off (tests/land-tankmg). It needs neither squad life nor the drill book.
@@ -137,10 +138,19 @@ namespace
 		// LAND.pierce): it changes results, so it stays off until the design director's ruling and the paired measure
 		// pass it, then a Mac off/on line; -TheaterLandRulePierce turns it on for a run.)
 		{ TEXT("pierce"), TEXT("Only anti-tank weapons stop tanks"), TEXT("Rifles and machine guns can no longer knock out a tank. A tank falls only to other tanks, to guns, to anti-tank launchers at short range, or to infantry assaulting it up close. Off: infantry fire wears tanks down from as far as it can reach."), TEXT("TheaterLandNoPierce"), false, TEXT("TheaterLandRulePierce") },
+		// (Line of sight, release 2: the land playtest's AI-5, AI-6, GROUND-1, GROUND-2 and GROUND-14, 15 December. A REAL
+		// rule (the rules' sim.sight, LAND.los): it changes results. On from the ship list (Release2Ship.cpp);
+		// -TheaterLandNoSight turns it off for a run.)
+		{ TEXT("sight"), TEXT("Line of sight"), TEXT("Units fire only at enemies they can see: hedges, woods, houses and the rise of the ground hide what is behind them, and guns firing from far back hit half as hard where nobody on their side can see the target. Men behind a hedge bank or a wall are harder to hit through it, and a unit that goes quiet in a wood hides again. The battle may run a quarter longer, as an attack must find its enemy first. Off: every unit fires at any enemy in range, through anything, as before."), TEXT("TheaterLandNoSight"), false, TEXT("TheaterLandRuleSight") },
 		// (Men who leave the field are seen leaving, release 2: Brian, 25 November 17:11Z, "some soldiers freeze and
 		// then disapear". The drill's, looks only: a battle ends the same with it on or off (tests/land-exits). Off
 		// until a Mac off/on line and the art director pass it; -TheaterLandRuleExits turns it on for a run.)
 		{ TEXT("exits"), TEXT("Soldiers leave the field on foot"), TEXT("Men who run away keep running past the edge of the field, and the men of a unit that falls back are seen running to the rear until they are gone, instead of stopping where they stand and vanishing. Off: a unit that leaves the battle disappears where it is."), TEXT("TheaterLandNoExits"), false, TEXT("TheaterLandRuleExits") },
+		// (Wounded you can see, release 2: the land fix of 15 December (ODDS-11's drawn half; Brian's rule 1, "every hit
+		// shows on what it struck"). The drill's, looks only: with the stretcher bearers off, about three in four of the
+		// men who fall lie wounded, at one rate for every army (the rules' own killed share, at its mean). Off: every
+		// man who falls lies dead, as before; -TheaterLandNoFallen turns it off for a run.)
+		{ TEXT("fallen"), TEXT("Wounded you can see"), TEXT("Of the soldiers who fall, about three in four lie wounded where they fell, alive, moving and calling for help, as the records have it, the same in every army. Off: every soldier who falls lies dead."), TEXT("TheaterLandNoFallen"), false, TEXT("TheaterLandRuleFallen") },
 		// (Machine gun and mortar teams at work, release 2: Brian, 25 November 14:15Z, machine gun and mortar teams "lay down
 		// suppressing fire, such as the German MG 42 and the US machine gun". The drill's, looks only: where a team sets up,
 		// how its crew works the gun (number two at the feed, the NCO with his glasses, bearers running ammunition), bursts
@@ -551,6 +561,15 @@ namespace
 		// -TheaterLandRuleStand turns it on for a run. The two rows above do nothing without it (the same ruling: the
 		// bridge and live.ts read all three). Key, name and line: mine until the UI director names them.)
 		{ TEXT("stand"), TEXT("Units keep their stand"), TEXT("A unit sent to attack closes to good range, stops and fights from there, and moves up again only when its enemy has drawn well back. Off: it asks itself every moment whether it is close enough, so with its enemy right at the edge of range it stops, turns to fight, turns back and steps on, over and over, and rocks on the spot, as before. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoStand"), false, TEXT("TheaterLandRuleStand") },
+		// (Each army fights with its own kit, release 2: the land playtest of 15 December 2026, ODDS-1, ODDS-2 and
+		// GROUND-16. Off, a battle's tanks, radios, telephones, foot anti-tank weapons, patrols and hedge cutters go by the
+		// battle's month and by the flag on the hull, so the same two armies with the same kit win or lose by the calendar
+		// and by their nation. On, each side's kit year comes from its own research (the rules' sim.ownkit, fed the
+		// bridge's kitYears), and every flag reads one table for radios, telephones, patrols and foot anti-tank weapons.
+		// Each nation keeps its own tank line by that year (armour.ts kitTankOf, the one place: one tank table for every
+		// flag is a line there). It is NOT looks only: it changes results. ON in release 2; -TheaterLandNoOwnKit turns it
+		// off for a run.)
+		{ TEXT("ownkit"), TEXT("Each army fights with its own kit"), TEXT("Each side's tanks, radios, field telephones, anti-tank weapons and hedge cutters come from its own research, never the battle's month, and every army waits alike for its orders, its telephone lines and its night patrols. Each nation still fields its own tanks of that year. Off: they go by the battle's month and the army's nation, as before. This changes how battles turn out. A change takes effect from the next battle."), TEXT("TheaterLandNoOwnKit"), false, TEXT("TheaterLandRuleOwnKit") },
 		// (Sniper teams, release 2: Brian, 25 November 16:07Z, "should we add snipers? how would that impact the battle?",
 		// then "yes". The rules' LAND.snipers: each side's foot gives its army's share of its power to a few sniper teams,
 		// so the card's odds stand; they change how a battle goes, so this row waits for the design director's ruling and
@@ -567,10 +586,11 @@ int32 FLandLive::RuleCount()
 
 bool FLandLive::RuleDrawn(int32 Index)
 {
-	// (The Play top-up, 27 November 2026. On this tree these four rows are wired with nothing behind them, or an early
-	// copy: on, the field draws exactly what off draws (the tank and soldier AI thread's read of 04:56Z; tankmg's
-	// drill.json block is a heading only). Their pieces are on the pass-2 line, rows off, and come with their code.)
-	static const TCHAR* const NotDrawn[] = { TEXT("seasoned"), TEXT("leaders"), TEXT("tankmind"), TEXT("tankmg") };
+	// (The Play top-up, 27 November 2026. On this tree these rows are wired with nothing behind them, or an early copy:
+	// on, the field draws exactly what off draws (the tank and soldier AI thread's read of 04:56Z; tankmg's drill.json
+	// block is a heading only). Their pieces are on the pass-2 line, rows off, and come with their code. tankmind came
+	// with its code from the tanks helper, and is drawn.)
+	static const TCHAR* const NotDrawn[] = { TEXT("seasoned"), TEXT("leaders"), TEXT("tankmg") };
 	const TCHAR* const RowKey = RuleAt(Index).Key;
 	for (const TCHAR* const Key : NotDrawn)
 	{
@@ -780,9 +800,9 @@ void FLandLive::Begin()
 	if (Wake) Wake->Trigger();
 }
 
-void FLandLive::Field(const FString& HedgesJson, const FString& GatesJson)
+void FLandLive::Field(const FString& HedgesJson, const FString& GatesJson, const FString& SolidsJson)
 {
-	Requests.Enqueue({ TEXT("hedges"), TEXT("landHedges"), TEXT("[") + HedgesJson + TEXT(",") + GatesJson + TEXT("]"), FString() });
+	Requests.Enqueue({ TEXT("hedges"), TEXT("landHedges"), TEXT("[") + HedgesJson + TEXT(",") + GatesJson + TEXT(",") + SolidsJson + TEXT("]"), FString() });
 	if (Wake) Wake->Trigger();
 }
 
@@ -812,6 +832,12 @@ double FLandLive::TimeOf(const std::string& Delta, bool& bOutLast)
 	}
 	bOutLast = std::strncmp(Past, ",\"end\":", 7) == 0;
 	return T;
+}
+
+bool FLandLive::Stuck(double Secs) const
+{
+	const double From = CallFrom.load();
+	return From > 0.0 && FPlatformTime::Seconds() - From > Secs;
 }
 
 void FLandLive::Stop()
@@ -894,11 +920,18 @@ uint32 FLandLive::Run()
 			FAnswer A;
 			A.Kind = Asked.Kind;
 			A.Asked = Asked.Asked;
+			CallFrom.store(FPlatformTime::Seconds());
 			A.bOk = Host->Call(Asked.Function, Asked.Arguments, Reply, Error) && Reply.Contains(TEXT("\"ok\":true"));
+			CallFrom.store(0.0);
 			if (!A.bOk)
 			{
 				A.Why = FieldText(Reply, TEXT("why"));
 				if (A.Why.IsEmpty() && !Error.IsEmpty()) A.Why = Error;
+			}
+			// (an order taken may carry a word with it: a block held by an enemy on top of it pulls out only slowly, AI-8)
+			else if (Asked.Kind == TEXT("order"))
+			{
+				A.Why = FieldText(Reply, TEXT("note"));
 			}
 			// (a block placed stands its men again: the next piece starts them afresh; begun, the clock runs)
 			if (A.bOk && Asked.Kind == TEXT("place")) bNeedPiece = true;
@@ -923,7 +956,10 @@ uint32 FLandLive::Run()
 			const double To = bBehind ? FMath::Min(Target, Now + 0.5) : Now;
 			FString Answer;
 			const double Began = FPlatformTime::Seconds();
-			if (!Host->Call(TEXT("landTo"), FString::Printf(TEXT("[%.3f,50]"), To), Answer, Error))
+			CallFrom.store(Began);
+			const bool bStepped = Host->Call(TEXT("landTo"), FString::Printf(TEXT("[%.3f,50]"), To), Answer, Error);
+			CallFrom.store(0.0);
+			if (!bStepped)
 			{
 				Fail(FString::Printf(TEXT("TC.landTo failed at %.1f s: %s"), Now, *Error));
 				break;
@@ -945,11 +981,20 @@ uint32 FLandLive::Run()
 				// (the result as the campaign takes it, kept for its hand-back, TC.battleSettleLand: before the last delta
 				// goes, so the game thread that reads the end finds it)
 				FString Over;
-				if (Host->Call(TEXT("landResult"), TEXT("[]"), Over, Error))
+				bool bResult = Host->Call(TEXT("landResult"), TEXT("[]"), Over, Error) && Over.StartsWith(TEXT("{"));
+				if (!bResult)
 				{
-					FScopeLock Hold(&HeaderGate);
-					ResultJson = Over;
+					bResult = Host->Call(TEXT("landResult"), TEXT("[]"), Over, Error) && Over.StartsWith(TEXT("{"));
 				}
+				if (!bResult)
+				{
+					// (SCREEN-9: fought to its end, but its result could not be had: the battle is taken as stopped here, as any
+					// failure of the rules is, never shown as a normal end whose result then books nothing)
+					Fail(FString::Printf(TEXT("TC.landResult failed at the end (%.1f s): %s"), T, *Error));
+					break;
+				}
+				FScopeLock Hold(&HeaderGate);
+				ResultJson = Over;
 			}
 			Deltas.Enqueue(MoveTemp(Delta));
 			FoughtT.store(T);

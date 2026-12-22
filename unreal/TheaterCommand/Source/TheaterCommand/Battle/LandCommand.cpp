@@ -73,11 +73,13 @@ namespace LandCommand
 			W.D = B.D;
 			W.Figures0 = B.Figures0;
 			W.Men0 = B.Men0;
+			W.Afv = B.Afv;
 			W.bVehicles = !B.Model.empty();
 			Blocks.push_back(W);
 		}
 		std::sort(Blocks.begin(), Blocks.end(), [](const Words& A, const Words& B) { return A.Id < B.Id; });
 		DrawnOf.assign(Blocks.size(), 0);
+		TanksOf.assign(Blocks.size(), 0);
 		Counted = 0;
 		RatioOf[0] = RatioOf[1] = 0;
 	}
@@ -92,19 +94,24 @@ namespace LandCommand
 		if (Rec.Tracks.size() < Counted || DrawnOf.size() != Blocks.size())
 		{
 			DrawnOf.assign(Blocks.size(), 0);
+			TanksOf.assign(Blocks.size(), 0);
 			Counted = 0;
 		}
 		for (size_t I = Counted; I < Rec.Tracks.size(); ++I)
 		{
 			const LandFeed::Track& Tr = Rec.Tracks[I];
-			if (Tr.Role == "tank" || Tr.Role == "gun" || Tr.Role == "lorry")
+			const bool bTank = Tr.Role == "tank";
+			if (!bTank && (Tr.Role == "gun" || Tr.Role == "lorry"))
 			{
 				continue;
 			}
 			auto It = std::lower_bound(Blocks.begin(), Blocks.end(), Tr.Block, [](const Words& W, int Key) { return W.Id < Key; });
 			if (It != Blocks.end() && It->Id == Tr.Block)
 			{
-				++DrawnOf[static_cast<size_t>(It - Blocks.begin())];
+				// (a tank counted as a tank drawn, never as a man: SCREEN-3)
+				const size_t At = static_cast<size_t>(It - Blocks.begin());
+				if (bTank) ++TanksOf[At];
+				else ++DrawnOf[At];
 			}
 		}
 		Counted = Rec.Tracks.size();
@@ -243,6 +250,8 @@ namespace LandCommand
 				const size_t Wi = static_cast<size_t>(W - Blocks.data());
 				G.Drawn = Wi < DrawnOf.size() ? DrawnOf[Wi] : 0;
 				G.Ratio = !W->bVehicles && G.Drawn > 0 && U.Side >= 0 && U.Side <= 1 ? RatioOf[U.Side] : 0;
+				G.Afv = W->Afv;
+				G.Tanks = Wi < TanksOf.size() ? TanksOf[Wi] : 0;
 			}
 			G.Men = U.bKnown ? U.Men : -1;
 			G.Str = U.Str;

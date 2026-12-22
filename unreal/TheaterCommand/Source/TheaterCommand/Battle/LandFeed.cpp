@@ -796,6 +796,7 @@ namespace LandFeed
 			Row.Cal = B["cal"].Str("");
 			Row.Figures0 = B["figures0"].Int(0);
 			Row.Men0 = B["men0"].Int(0);
+			Row.Afv = B["afv"].Int(0);
 			Row.W = B["w"].Num(0.0);
 			Row.D = B["d"].Num(0.0);
 			Row.Corps = B["corps"].Int(0);

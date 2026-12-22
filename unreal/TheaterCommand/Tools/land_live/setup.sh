@@ -20,7 +20,9 @@ CXX="${CXX:-g++}"
 CHECKS="-fsanitize=address,undefined -fno-omit-frame-pointer -D_GLIBCXX_ASSERTIONS"
 echo 'int main(){return 0;}' > "$OUT/asan-probe.cpp"
 $CXX $CHECKS "$OUT/asan-probe.cpp" -o "$OUT/asan-probe" 2>/dev/null || CHECKS="-fno-omit-frame-pointer -D_GLIBCXX_ASSERTIONS"
-CORES="$B/LandJson.cpp $B/LandFeed.cpp $B/LandPlay.cpp $B/LandMen.cpp $B/LandCommand.cpp $B/LandKit.cpp $B/Fates.cpp $B/LandEye.cpp $B/LandGeneralEye.cpp $B/LandDesk.cpp $B/LandField.cpp $B/LandSteppe.cpp $B/LandSight.cpp $B/LandCrater.cpp $B/LandSound.cpp"
+# (the field's own files from the one shared list: Tools/land_field/field_files.sh)
+. "$ROOT/Tools/land_field/field_files.sh"
+CORES="$B/LandJson.cpp $B/LandFeed.cpp $B/LandPlay.cpp $B/LandMen.cpp $B/LandCommand.cpp $B/LandKit.cpp $B/Fates.cpp $B/LandEye.cpp $B/LandGeneralEye.cpp $B/LandDesk.cpp $LAND_FIELD_FILES $B/LandSight.cpp $B/LandCrater.cpp $B/LandSound.cpp"
 $CXX -std=c++20 -O1 -g $CHECKS -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/land_live_setup_test.cpp" $CORES -o "$OUT/land_live_setup_test"
 "$OUT/land_live_setup_test" "$OUT/normandy-walk" "$ROOT/Content" || STATUS=1
 # (the crash locator: no checkers, which keep crash handlers of their own)
