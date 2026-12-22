@@ -803,6 +803,7 @@
    "carrier_paint": "pale grey early; dark green over grey from 1942 to 1943",
    "paint": "988256",
    "paint_name": "as built",
+   "winter_wash": true,
    "marking": "as built",
    "battleship": {
     "src": "own",

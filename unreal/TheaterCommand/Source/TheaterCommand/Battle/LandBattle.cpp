@@ -1708,6 +1708,19 @@ bool ALandBattle::Open()
 		// (release 2, G10: rain falling over this battle wets its open ground, laid with it; none without
 		// -TheaterLandFalling: Battle/LandBattleWeather.cpp)
 		Lay.Rain = RainOnField(LandParts::Wide(Lay.Weather), LandParts::Wide(std::string(LandScape::NameOf(LandScape::Pick(Lay)))));
+		// (the looks' mend, 22 December 2026: which country's look the ground takes, and by what; and on an island whether
+		// its sand looks are on, for without them its coral ground is all but white, and reads as snow under the palms)
+		{
+			const LandScape::Look Taken = LandScape::Pick(Lay);
+			UE_LOG(LogTheater, Display, TEXT("Land battle: the ground's look: %s (asked for: %s; ground kind %s; at %.1f, %.1f; month %d; snow lying %.2f)"), *LandParts::Wide(std::string(LandScape::NameOf(Taken))),
+				Lay.Look.empty() ? TEXT("none, taken from the place") : *LandParts::Wide(Lay.Look), *LandParts::Wide(Lay.Terrain), Lay.Lat, Lay.Lon, static_cast<int32>(Lay.Month), LandScape::SnowOf(Lay, Taken));
+			if (Taken == LandScape::Look::Island)
+			{
+				UE_LOG(LogTheater, Display, TEXT("Land battle: the island's warm sand (islandsand) is %s, its light stopped down (islandstop) is %s%s; its beach, reef and sea lie outside the field, from some 60 m past its edges"),
+					Lay.Tried("islandsand") ? TEXT("ON") : TEXT("off"), Lay.Tried("islandstop") ? TEXT("ON") : TEXT("off"),
+					Lay.Tried("islandsand") ? TEXT("") : TEXT(" (the ground is near-white coral: not snow)"));
+			}
+		}
 		S.Field = std::make_unique<LandField::Ground>(Lay);
 		S.Sight.Lay(S.Field.get());
 	}
