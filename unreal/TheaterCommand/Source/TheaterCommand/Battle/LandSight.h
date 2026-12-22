@@ -149,6 +149,9 @@ namespace LandSight
 	public:
 		/** Lays the field's own things in a grid of 4 m squares (once; some tens of ms for the dry run's 175,000). */
 		void Lay(const LandField::Ground* InGround);
+		/** The thing that stands at (X, Y), its own place as laid, is down (a vehicle drove through it, LandTopple): it
+		 * hides nothing and nothing is inside it from now on. */
+		void Fell(double X, double Y);
 		/** The movers, again before each frame's questions. */
 		void ClearMovers();
 		void Add(const Man& M);

@@ -2419,6 +2419,10 @@ bool ALandBattle::Open()
 	// (release 2: scorched ground round the burning vehicles, -TheaterLandTrial=scorch; off: no scorch laid, the holes as before)
 	bScorch = LandParts::OnTrial("scorch");
 	UE_LOG(LogTheater, Log, TEXT("Land battle: scorched ground round the wrecks %s"), bScorch ? TEXT("ON (-TheaterLandTrial=scorch, release 2)") : TEXT("off"));
+	// (release 2: hedges, trees and banks knocked down by what drives through them, -TheaterLandTrial=knockdown; off: they
+	// stand, and the vehicles go through them as before)
+	bKnockDown = LandParts::OnTrial("knockdown");
+	UE_LOG(LogTheater, Log, TEXT("Land battle: hedges and trees knocked down by what drives through them %s"), bKnockDown ? TEXT("ON (-TheaterLandTrial=knockdown, release 2)") : TEXT("off"));
 	// (Brian, 22 November: "explosions should create craters": a mortar bomb's or a shell's hole dug into open ground,
 	// the ground drawn cut away over its bowl; "-TheaterLandShallowHoles" lays them all over the ground as before)
 	if (!FParse::Param(FCommandLine::Get(), TEXT("TheaterLandShallowHoles")))
@@ -3024,6 +3028,7 @@ void ALandBattle::LayThings()
 	CutStage.Init(0, CutBanks.Num());
 	CutsTorn = 0;
 	CutShrubs.Reset();
+	BeginKnockDown();
 	const auto CutAt = [&CutBanks](const LandField::Placed& One) -> int32
 	{
 		for (int32 K = 0; K < CutBanks.Num(); ++K)
@@ -3400,6 +3405,11 @@ void ALandBattle::LayThings()
 				if (ShadeOf(Kind, One->Tint.R, One->Tint.G, One->Tint.B) == Shade)
 				{
 					const int32 Cut = bHedgeShrub ? CutAt(*One) : -1;
+					if (bKnockDown)
+					{
+						// (which copy it is, for what a vehicle knocks down; a cutter's shrub is hers, MakeBreaches's)
+						NoteStanding(Kind, static_cast<int32>(One - G.Instances(Base).data()), Cut < 0 ? Copies : nullptr, Places.Num());
+					}
 					if (Cut < 0)
 					{
 						Places.Add(LandParts::PlacedAt(*One, U));
@@ -3453,6 +3463,26 @@ void ALandBattle::LayThings()
 					CutShrubs.Add(Found);
 				}
 			}
+		}
+	}
+	if (bKnockDown && ThingInk)
+	{
+		// (a knocked-down tree's plate of roots, in the field's own torn earth; its copies one a tree, KnockDown's)
+		LandField::Mesh Plate;
+		const LandCrater::Rgb8 Earth = LandCrater::SoilOf(State->Rec.Ground.Steppe.bOn ? "blackearth" : *G.EarthWord() ? G.EarthWord() : "earth").Wall;
+		LandTopple::PlateMesh(Plate, { Earth.R, Earth.G, Earth.B });
+		if (UStaticMesh* Made = LandParts::GroundMesh(this, MakeUniqueObjectName(this, UStaticMesh::StaticClass(), TEXT("LandRootPlate_Mesh")), Plate, ThingInk, U))
+		{
+			ThingMeshes.Add(Made);
+			RootPlates = NewObject<UInstancedStaticMeshComponent>(this, MakeUniqueObjectName(this, UInstancedStaticMeshComponent::StaticClass(), TEXT("LandRootPlates")));
+			RootPlates->SetupAttachment(Root);
+			RootPlates->SetStaticMesh(Made);
+			RootPlates->SetMaterial(0, ThingInk);
+			RootPlates->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			RootPlates->SetCanEverAffectNavigation(false);
+			RootPlates->SetCastShadow(true);
+			RootPlates->SetCullDistances(0, FMath::RoundToInt32(300.0 * U));
+			RootPlates->RegisterComponent();
 		}
 	}
 	// The clutter's squares (LandCarpet): each thing's mesh by its kind and shade, how near the eye a kind is laid, and
@@ -7840,6 +7870,8 @@ void ALandBattle::Tick(float DeltaSeconds)
 	Mark = LandParts::Seconds();
 	LandFell::Phase("tick: the breaches");
 	MakeBreaches();
+	LandFell::Phase("tick: what the vehicles knock down");
+	KnockDown();
 	LandFell::Phase("tick: the craters");
 	MakeCraters();
 	LandFell::Phase("tick: the wires");
@@ -8776,7 +8808,6 @@ void ALandBattle::MakeBreaches()
 		return;
 	}
 	const LandField::Ground& G = *S.Field;
-	const LandField::Ground* FieldPtr = S.Field.get();
 	// (a shrub's own draw, the same every run: from the cut and its place in its copies)
 	const auto Draw = [](int32 Cut, int32 Index, uint32 Salt)
 	{
@@ -8815,52 +8846,13 @@ void ALandBattle::MakeBreaches()
 		const int Through = Left >= 0.0 ? 1 : -1;
 		const double OutX = -Sa * Through, OutY = Ca * Through; // (the way she drives out, level)
 		const double Half = 0.5 * Cut.Width;
-		const auto GroundUnder = [&S, FieldPtr](double X, double Y)
-		{
-			double Z = FieldPtr->HeightAt(X, Y), Top = 0.0;
-			if (S.Holes.TopAt(X, Y, Top) && (Top > Z || S.Holes.InCut(X, Y)))
-			{
-				Z = Top;
-			}
-			return Z;
-		};
 		int32 Thrown = 0, Crushed = 0, Leaning = 0;
 		bool bTorn = false;
 		if (Now == 2)
 		{
 			// The bank torn through (its earth down to the gap's floor, the spoil heaped the side she drove out to;
 			// MakeCraters sends it with the holes, and cuts the ground drawn over it).
-			LandCrater::Breach B;
-			B.X = BP.X;
-			B.Y = BP.Y;
-			B.Yaw = BP.Yaw;
-			B.Half = Half;
-			B.Foot = BP.Foot;
-			B.Through = Through;
-			bTorn = S.Holes.AddBreach(B, [FieldPtr](double X, double Y) { return FieldPtr->BankRise(X, Y); }, "earth");
-			if (bTorn)
-			{
-				++CutsTorn;
-				const double Out = S.Holes.All().back().Out;
-				// (bodies lying on the bank laid again on what is left of it; the grass over it and its spoil cleared)
-				if (S.Men)
-				{
-					S.Men->Unsettle(BP.X, BP.Y, Out);
-				}
-				if (Carpet.IsValid())
-				{
-					Carpet->Mark(BP.X, BP.Y, Out + 0.5);
-				}
-				// (the earth she bursts out with: three low spurts thrown ahead of her blade across the gap)
-				if (Effects)
-				{
-					for (const double Along : { -0.6 * Half, 0.0, 0.6 * Half })
-					{
-						const double X = BP.X + Ca * Along + OutX * (BP.Foot + 0.3), Y = BP.Y + Sa * Along + OutY * (BP.Foot + 0.3);
-						Effects->Skip(World(X, Y, GroundUnder(X, Y) + 0.2), WorldWay(OutX, OutY, 0.35).GetSafeNormal(), TEXT("earth"));
-					}
-				}
-			}
+			bTorn = TearBank(BP.X, BP.Y, BP.Yaw, Half, BP.Foot, Through, bKnockDown);
 		}
 		// The hedge's shrubs at the gap: shaken toward the way she drives as she pushes into the bank; when it gives,
 		// those in the gap thrown down ahead of her blade (some crushed under her and the spoil, not seen again), those
@@ -8911,7 +8903,7 @@ void ALandBattle::MakeBreaches()
 					const double X = Shrub.X + OutX * Push + Ca * Aside, Y = Shrub.Y + OutY * Push + Sa * Aside;
 					const double Spin = 40.0 * (Draw(K, Shrub.Index, 5) - 0.5);
 					Where = FTransform(Tilt(OutX, OutY, 70.0 + 18.0 * Draw(K, Shrub.Index, 6)) * FRotator(0.0, Spin, 0.0).Quaternion() * Turn,
-						World(X, Y, GroundUnder(X, Y) - 0.15), Size);
+						World(X, Y, TornGroundZ(X, Y) - 0.15), Size);
 					++Thrown;
 				}
 			}
@@ -8920,7 +8912,7 @@ void ALandBattle::MakeBreaches()
 				// (at the gap's ends: leaning out of it and a little ahead, its roots torn on the gap's side)
 				const double Side = Along >= 0.0 ? 1.0 : -1.0;
 				Where = FTransform(Tilt(Ca * Side + 0.4 * OutX, Sa * Side + 0.4 * OutY, 15.0 + 20.0 * Draw(K, Shrub.Index, 7)) * Turn,
-					World(Shrub.X, Shrub.Y, GroundUnder(Shrub.X, Shrub.Y) - 0.05), Size);
+					World(Shrub.X, Shrub.Y, TornGroundZ(Shrub.X, Shrub.Y) - 0.05), Size);
 				++Leaning;
 			}
 			Copies->UpdateInstanceTransform(Shrub.Index, Where, true, false, true);
@@ -8929,7 +8921,7 @@ void ALandBattle::MakeBreaches()
 		if (Now == 2)
 		{
 			UE_LOG(LogTheater, Log, TEXT("Land battle: hedge cutter %d (track %d) tore the bank at %.0f, %.0f, battle %.1f s: %s; %d shrubs thrown down, %d crushed, %d left leaning; %d of %d torn"),
-				K, Cut.Unit, BP.X, BP.Y, S.Battle, bTorn ? TEXT("the gap torn") : TEXT("NOT torn (no room left for holes, or no bank's rise)"), Thrown, Crushed, Leaning, CutsTorn, Cuts);
+				K, Cut.Unit, BP.X, BP.Y, S.Battle, bTorn ? TEXT("the gap torn") : TEXT("NOT torn (no room left for holes, or no bank's rise)"), Thrown, Crushed, Leaning, CutsTorn - BanksKnocked, Cuts);
 		}
 	}
 	// (the moved places sent at the frame's end with the instances, as the clutter's are, not the mesh made again)
