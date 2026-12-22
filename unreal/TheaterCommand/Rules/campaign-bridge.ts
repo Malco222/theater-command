@@ -6993,7 +6993,7 @@ function briefing() {
   const cards: { region: number; zoom: number; turn: number; title: string; text: string }[] = [];
   const cap = me.capital >= 0 ? me.capital : s.regions.find((r) => r.ctrl === me.id)?.id ?? -1;
   const num = (n: number): string => Math.round(n).toLocaleString('en-US');
-  const count = (n: number, one: string, many: string): string => `${num(n)} ${n === 1 ? one : many}`;
+  const count = (n: number, one: string, many: string): string => `${num(n)} ${Math.round(n) === 1 ? one : many}`;
   // What answers to him.
   const mine = s.corps.filter((c) => !c.dead && c.nat === me.id);
   // (Counted as YOUR FORCES counts its armies, every province where his corps stand: the playtest's finding 13.)
