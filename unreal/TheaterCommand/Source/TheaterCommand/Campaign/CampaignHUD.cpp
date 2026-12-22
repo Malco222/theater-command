@@ -54,6 +54,7 @@
 #include "Widgets/Text/STextBlock.h"
 #include "Misc/ScopeExit.h"
 #include "Campaign/SteadyLayout.h"
+#include "Campaign/SlowedMac.h" // (release 2, tc.Speed.Tell: the start screen says what slows the Mac)
 
 namespace
 {
@@ -9090,7 +9091,7 @@ namespace
 							// and keeps only its title and CLOSE at its head)
 							// (The art director's brief: the month's card shrinks to fit the screen before it would scroll. A scale
 							// box that only ever scales down: every other page has a size that fits, and is left as it is.)
-							SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+							SNew(SFitBox)
 							[
 							SAssignNew(PageCardBox, SBox).WidthOverride_Lambda([this]() { return FOptionalSize(IsMonthCard() ? 1300.0f : IsRaidCard() ? 1180.0f : IsHomeBoard() ? 1380.0f : 1100.0f); }).HeightOverride_Lambda([this]() { return IsMonthCard() ? FOptionalSize() : FOptionalSize(IsRaidCard() ? 934.0f : IsHomeBoard() ? 888.0f : 780.0f); }) // (release 2: THE HOME FRONT is a board, 1380 by 888)
 							// (the month's card is as tall as what it has to tell: a quiet month is a small card)
@@ -9257,7 +9258,7 @@ namespace
 						.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
 						[
 							// (fitted to the screen whatever its size: the chart is never cut and never scrolls)
-							SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+							SNew(SFitBox)
 							[
 								SNew(SBox).WidthOverride(1572.0f).HeightOverride(976.0f)
 								[
@@ -10081,7 +10082,7 @@ namespace
 						.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetOpening().bVisible ? EVisibility::Visible : EVisibility::Collapsed; })
 						.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
 						[
-							SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+							SNew(SFitBox)
 							[
 							SAssignNew(OpeningCardBox, SBox).WidthOverride(1240.0f)
 							.HeightOverride_Lambda([this]()
@@ -10104,6 +10105,15 @@ namespace
 										+ SOverlay::Slot().HAlign(HAlign_Center)
 										[
 											SNew(STextBlock).Text(FText::FromString(TEXT("THEATER COMMAND"))).Font(Font(TEXT("Bold"), 30, 420)).ColorAndOpacity(Cream)
+										]
+										// (Release 2, tc.Speed.Tell.) What slows the Mac outside the game, while it does: at the title
+										// band's left, which is free. Three lines at most, no taller than the title beside them, so the
+										// card is laid out the same with them and without.
+										+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Center)
+										[
+											SNew(STextBlock).Font(Typed(8.5f)).ColorAndOpacity(BrightBrass).WrapTextAt(250.0f)
+											.Visibility_Lambda([]() { return SlowedMac::Words().IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible; })
+											.Text_Lambda([]() { return SlowedMac::Words(); })
 										]
 										// (Release 1.5.1; Brian, 24 November 2026: "yes add save button so i can save multiple games".)
 										// SAVE and LOAD on the title band, at its right, clear of the title: SAVE over a war under way
@@ -15722,7 +15732,7 @@ namespace
 										// 7.5 x 10/8.3 = 9.04, set at 10.)
 										+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
 										[
-											SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly).HAlign(HAlign_Left)
+											SNew(SFitBox).HAlign(HAlign_Left)
 											.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsRoundMixed() && !Controller->GetRoundWords().IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 											[
 												SNew(STextBlock).ColorAndOpacity(DeskInk.CopyWithNewOpacity(0.85f)).Font(Typed(10.0f))

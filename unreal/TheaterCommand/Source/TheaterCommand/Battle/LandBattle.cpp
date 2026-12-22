@@ -2530,6 +2530,10 @@ bool ALandBattle::Open()
 			Variable->Set(static_cast<float>(LandSize), ECVF_SetByCode);
 		}
 	}
+	// (tc.Speed.LeanLand: the battle's lighter frame, laid last, over everything of the battle's own just set and after
+	// everything it keeps to put back, so that what this lays is never what the battle keeps as "the map's"; lifted
+	// first in EndPlay. Nothing with the switch off, and nothing where the battle keeps the map's light.)
+	TheaterSpeed::LayLeanLand(!FParse::Param(FCommandLine::Get(), TEXT("TheaterLandMapLight")));
 	// (the eye stood on the opening shot before it is the view: spawned at the world's middle, its first frame was
 	// drawn from there)
 	if (Eye)
@@ -11824,6 +11828,7 @@ void ALandBattle::EndPlay(const EEndPlayReason::Type Reason)
 	StopDarkRead();
 	CloseLive();
 	HideScreen();
+	TheaterSpeed::LiftLeanLand(); // (tc.Speed.LeanLand, first: its settings as the battle's light had them, for the trims below to put back the map's)
 	// (the map's own light trims again, and its sun's contact shadow)
 	for (const TPair<FString, FString>& Kept : KeptTrims)
 	{
