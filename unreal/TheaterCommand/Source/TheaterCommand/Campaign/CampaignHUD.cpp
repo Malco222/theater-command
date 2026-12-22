@@ -5177,6 +5177,18 @@ namespace
 						break;
 					}
 				}
+				// R2 bargains hook: the capital an open bid card hangs at keeps its name: its plate steps sideways clear of the
+				// card, no further than its own width and never onto an army's colours (else it is crowded out as before).
+				const FBox2D CardRoom(Corner - FVector2D(3.0 + TagLeft, 2.0), Corner + FVector2D(AllWide + 3.0, FMath::Max(AllHigh, TagFoot) + 2.0));
+				const double CardAside = BargainLayer::PlateAside(Each.Region, CardRoom);
+				if (CardAside != 0.0 && FMath::Abs(CardAside) <= AllWide + TagLeft)
+				{
+					const FBox2D Moved = CardRoom.ShiftBy(FVector2D(CardAside, 0.0));
+					if (!Colours.ContainsByPredicate([&Moved](const FBox2D& Flag) { return Flag.Intersect(Moved); }))
+					{
+						Corner.X += CardAside;
+					}
+				}
 				auto Crowded = [&Frame, &Taken](const FBox2D& Test)
 				{
 					if (UnderFrame(Frame, Test)) // (a plate that would sit under a piece of the frame is not drawn)

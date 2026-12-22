@@ -2045,6 +2045,23 @@ namespace BargainLayer
 		return Plate && Plate->Line.Num() > 0 ? FVector2D(Plate->Lay.Size.X, Plate->Lay.Size.Y) : FVector2D::ZeroVector;
 	}
 
+	double PlateAside(int32 Region, const FBox2D& Room)
+	{
+		const Impl::FState& S = Impl::State();
+		const Bargains::FRow* Open = Region != INDEX_NONE && Impl::CardShown() ? S.Book.Row(S.Open.Row()) : nullptr;
+		if (!Open || Open->Capital != Region)
+		{
+			return 0.0;
+		}
+		constexpr double Gap = 8.0; // (between the card's edge and the plate's room: past the 4 the HUD grows a frame piece by, or the plate counts as under it)
+		const Bargains::FRect& Card = S.Placed.Card;
+		if (Room.Max.X + Gap <= Card.X || Room.Min.X - Gap >= Card.X + Card.W || Room.Max.Y + Gap <= Card.Y || Room.Min.Y - Gap >= Card.Y + Card.H)
+		{
+			return 0.0;
+		}
+		return S.Placed.Spot == 1 ? Card.X - Gap - Room.Max.X : Card.X + Card.W + Gap - Room.Min.X;
+	}
+
 	void DrawPlateLine(FSlateWindowElementList& Out, int32 Layer, const FGeometry& Geometry, int32 Region, const FVector2D& TopLeft)
 	{
 		Impl::FPlateLaid* Plate = Impl::PlateOf(Region);
