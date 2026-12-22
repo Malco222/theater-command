@@ -1,0 +1,42 @@
+# A new month laid the short way (tc.Speed.MonthQuick; 22 December 2026, from Brian's own sittings, where a month's end
+# held the map still for 370 to 580 ms). Run twice, with
+#   -TheaterSteps=<this file> -TheaterShots=<folder> -TheaterSpeedLog
+# once as it stands and once with -TheaterSet=tc.Speed.MonthQuick=0, and lay the pictures side by side: each pair is to be
+# the same picture (the sea and the lamps move by themselves; nothing else may differ).
+# The war opens in October 1941 and runs to April 1942, because by the rules that stretch has everything the switch
+# touches: mud in November and April, the rivers' ice in December, January and February and the thaw in March, bridges
+# blown in November and mended in January, railways cut in every month from November, and other airfields in use each month.
+# The times are in the log: "a long frame, N ms (...)" at each month's end, with SeasonRivers, ShowWorks, ShowMud and
+# ShowBuildings among its jobs. A step run lays the whole month in one frame, so here the frame itself is longer than in
+# play, where the season and the rest each have a frame of their own: it is the jobs that are to be compared.
+
+# 001-002: the table as it opens, the opening flight skipped
+start	GER 1941-10 seed 1
+key	space
+# 003-004: the east from high up with its rivers in sight, and from the middle: the same two views for every month below
+look-at	Kiev far
+look-at	Kiev middle
+# 005-007: November: mud, three bridges down
+end-month
+look-at	Kiev far
+look-at	Kiev middle
+# 008-010: December: the rivers freeze where the snow lies
+end-month
+look-at	Kiev far
+look-at	Kiev middle
+# 011-013: January: the hardest month: the bridges mended
+end-month
+look-at	Kiev far
+look-at	Kiev middle
+# 014-016: February: ice still
+end-month
+look-at	Kiev far
+look-at	Kiev middle
+# 017-019: March: the thaw: no ice left
+end-month
+look-at	Kiev far
+look-at	Kiev middle
+# 020-022: April: mud again
+end-month
+look-at	Kiev far
+look-at	Kiev middle
