@@ -1,0 +1,52 @@
+# Big moments as a banner, and one set of words for building (release 2, tc.UI.MomentBanner and tc.UI.BuildDoor; Brian,
+# 16 December 2026: "very choppy, clunky, and hard to navigate and get really immersed in it"; "also how do you build
+# tanks and planes?"). A big moment of the month (a capital falls, a country in or out of the war, a great power falls, a
+# new year) is a slim banner at the top of the map; K plays its film or opens its card, G goes to the place.
+# Run with the release 2 ship list (its rows "momentbanner" and "builddoor" turn both on), or with -TheaterMomentBanner
+# -TheaterBuildDoor -TheaterCardWhy -TheaterBoards, beside -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's
+# window (1441 by 878), at MEDIUM and once more with -TheaterScreenSize=large. Each step's picture is step-NNN.png.
+# In a run that takes pictures a banner stands 30 seconds, not 8, so that a step can press its key.
+# Before pictures: the same file with -TheaterR2Without=momentbanner: no banner; K then turns the newsreels off and on
+# (its line under the map says so), and G does nothing.
+# moments-ger.steps.txt takes Germany's lesson on tanks and planes.
+
+# 001: the table as it opens (Sweden, September 1939, seed 1)
+start	SWE 1939-09 seed 1
+# 002: the opening flight skipped
+key	space
+# 003: the staff note on tanks and planes for Sweden, on the desk at its usual place. Must show: STAFF NOTE and CLOSE, the
+# heading TANKS AND PLANES FOR SWEDEN, and in the text "Tanks need the technology Tank arm and a town with 2 factories. Your
+# best is Stockholm with 1: ..." (the town and its count as the rules have them), who sells or builds fighters and bombers
+# and at which town, and "Order them all under BUILD on the top bar, or press 1." No ARSENAL, TROOPS or LEDGER in it.
+open-page	arms
+# 004: CLOSE is drawn, not a button the hook can press: the board under BUILD, opened by its key. The note stands in the
+# board's margin or laid under its head; the board's own words agree with it.
+key	1
+close
+# 006: the Guide's typed page. Must show, under MONEY AND BUILDING: "or MONEY on the top bar", then "BUILD on the top bar
+# (key 1) is the one place to order", then the section TANKS AND PLANES FOR SWEDEN, a line for each kind. Scrolled down
+# by hand: RESEARCH AND GENERALS says "under BUILD"; FINDING YOUR WAY ABOUT names no RECRUIT or WORKS tab.
+open-page	guide
+close
+# 008: the month ends: October 1939. Poland falls. Must show at the top middle, between the date plate and the doors:
+# the flag, POLAND HAS FALLEN, one line, and "WARSAW   K · PLAY THE NEWSREEL   G · GO THERE". Nothing dimmed; the map,
+# the plates and the small map as bright as before; the news line ("October 1939. Your orders.") whole and under it.
+# No film, no black card. The staff note has gone with the month.
+end-month
+# 009: G: the eye over Warsaw, the banner still standing
+key	g
+# 010: K: the newsreel of that one story, in black and white, its card POLAND HAS FALLEN (the picture is taken as it runs)
+key	k
+# 011: the film over, the eye back where it was. If more was to tell (Slovakia out of the war), its banner now, one at a
+# time, with the key that fits it (no film of its own: "K · THE MONTH'S REPORT").
+check-province	Stockholm
+# 012-013: November, a quiet month: no banner. December: the Soviet Union enters the war (Finland): its banner, MOSCOW.
+end-month
+end-month
+# 014: January 1940. The new year as a banner: Sweden's flag, "1940 · SWEDEN AT PEACE", "At peace.", STOCKHOLM, "K · THE
+# YEAR'S CARD". The great title card has NOT come by itself.
+end-month
+# 015: K: the year's own title card, as it always was
+key	k
+# 016: the card gone by: the map as it was left, no banner
+check-province	Stockholm
