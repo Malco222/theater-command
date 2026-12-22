@@ -62,7 +62,7 @@ namespace
 	/** What one battle showed. */
 	struct Tally
 	{
-		int Ringed = 0, Shots = 0, Moved = 0, Struck = 0, NoFlash = 0, Clicks = 0, Located = 0;
+		int Ringed = 0, Shots = 0, Moved = 0, Struck = 0, NoFlash = 0, Clicks = 0, Crossed = 0, Located = 0;
 		double First = 0.0, Last = 0.0, NearestTold = 1e9;
 	};
 
@@ -136,15 +136,21 @@ namespace
 				Check(Tag.X == Tag.RingX && Tag.Y == Tag.RingY, "the enemy's tag stands at the circle's middle");
 				Check(std::hypot(Tag.X - Tag.VeilX - X, Tag.Y - Tag.VeilY - Y) < 1.0, "its veil is the way from its guns to the middle");
 				Seen.NearestTold = std::min(Seen.NearestTold, std::hypot(Tag.VeilX, Tag.VeilY));
-				// (a click anywhere in it: the battery, or an enemy he can see nearer the pointer)
+				// (a click anywhere in it: the battery, an enemy he can see nearer the pointer, or, where two batteries' circles
+				// cross, the other one if the click is nearer its middle; its own middle is always its own)
+				const auto Share = [](const LandCommand::Tag& Of, double X1, double Y1) { return std::hypot(X1 - Of.RingX, Y1 - Of.RingY) / Of.RingR; };
+				const LandCommand::Tag* Mid = G.TagOf(G.EnemyAt(Tag.RingX, Tag.RingY, 5.0));
+				Check(Mid && (Mid->Block == Tag.Block || (!Mid->bRanged && !Mid->bHidden)), "a click on the circle's middle is a click on the battery");
 				for (int A = 0; A < 8; ++A)
 				{
 					const double Turn = A * 0.785398, Out = Tag.RingR * (A % 2 ? 0.9 : 0.5);
 					const double Px = Tag.RingX + Out * std::sin(Turn), Py = Tag.RingY + Out * std::cos(Turn);
 					const int Hit = G.EnemyAt(Px, Py, 5.0);
 					const LandCommand::Tag* On = G.TagOf(Hit);
-					Check(Hit == Tag.Block || (On && !On->bRanged && !On->bHidden), "a click in the circle is a click on the battery");
+					const bool bOther = On && On->bRanged && Hit != Tag.Block && Share(*On, Px, Py) <= Share(Tag, Px, Py) + 1e-9;
+					Check(Hit == Tag.Block || bOther || (On && !On->bRanged && !On->bHidden), "a click in the circle is a click on the battery");
 					if (Hit == Tag.Block) ++Seen.Clicks;
+					if (bOther) ++Seen.Crossed;
 				}
 			}
 			Was = Is;
@@ -215,6 +221,7 @@ int main(int Argc, char** Argv)
 	Check(A.Shots > 0 && A.NoFlash > 0, "a ranged battery fires unseen");
 	Check(A.Struck > 0, "what lands on a ranged battery bursts at its circle");
 	Check(A.Clicks > 0, "a click in a circle takes the battery");
+	std::printf("%d clicks in a circle took its battery, %d the other one whose circle crosses it, its middle nearer\n", A.Clicks, A.Crossed);
 	Check(D.Ringed > 100, "the battle he defends has a battery of his own ranged");
 	std::printf("he attacks: a circle in %d tenths of a second, %.0f m closing to %.0f m, its middle never nearer the guns than %.0f m; %d shots heard from it, %d flashes held back, %d bursts and %d sounds moved to it, located %d times\n",
 		A.Ringed, A.First, A.Last, A.NearestTold, A.Shots, A.NoFlash, A.Struck, A.Moved, A.Located);
