@@ -8276,6 +8276,11 @@ namespace LandField
 		auto At = [this](Base B) -> BaseMesh& { return Bases[static_cast<size_t>(B)]; };
 		const uint64_t S = 0xBA5E;
 
+		// (the trees' leaves, for those grown leaf by leaf: down in the winter's months, and snow on the twigs where it lies)
+		const LandTree::Season LeavesNow = SnowLay ? (SnowIs > 0.22 ? LandTree::Season::Snow : LandTree::Season::Bare)
+										: LandScape::LeaflessOf(Fd, LookIs) ? LandTree::Season::Bare
+																			: LandTree::Season::Leaf;
+
 		// The hedge shrubs, built ShrubHigh (2.8 m) tall: hawthorn and blackthorn dark, dense and upright-sided; hazel and
 		// field maple lighter and rounder; holly and elder (dark and light clusters mixed) tall and loose, their sprigs above
 		// the rest. Bramble low and sprawling, a metre high.
@@ -8306,23 +8311,24 @@ namespace LandField
 		if (Fd.LeafTrees())
 		{
 			namespace LT = LandTree;
+			const LT::Season When = LeavesNow;
 			auto Fresh = [&At](Base B) -> BaseMesh& {
 				BaseMesh& Bm = At(B);
 				Bm.Near = Bm.Far = Bm.Cards = Bm.Sprigs = Mesh();
 				return Bm;
 			};
-			LT::Hedge(Fresh(Base::ShrubA), { 2.8, 0.5, 1.3, 2.5, 135, 0.78, 0.35, { 50, 68, 34 }, { 58, 74, 36 }, 0.25, LT::Thorn, LT::Thorn, LT::Bough }, S + 1);
-			LT::Hedge(Fresh(Base::ShrubB), { 2.8, 0.5, 1.4, 2.2, 115, 0.85, 0.25, { 72, 94, 42 }, { 84, 100, 46 }, 0.3, LT::Round, LT::Oak, LT::BoughTwo }, S + 2);
-			LT::Hedge(Fresh(Base::ShrubC), { 2.8, 0.5, 1.15, 2.4, 120, 0.8, 0.6, { 42, 60, 34 }, { 70, 90, 44 }, 0.4, LT::Oval, LT::Ash, LT::BoughTwo }, S + 3);
-			LT::Hedge(Fresh(Base::Bramble), { 1.0, 0.3, 0.95, 2.0, 70, 0.55, 0.15, { 58, 72, 38 }, { 66, 76, 40 }, 0.2, LT::Thorn, LT::Oval, LT::Bough }, S + 4);
+			LT::Hedge(Fresh(Base::ShrubA), { 2.8, 0.5, 1.3, 2.5, 135, 0.78, 0.35, { 50, 68, 34 }, { 58, 74, 36 }, 0.25, LT::Thorn, LT::Thorn, LT::Bough }, S + 1, When);
+			LT::Hedge(Fresh(Base::ShrubB), { 2.8, 0.5, 1.4, 2.2, 115, 0.85, 0.25, { 72, 94, 42 }, { 84, 100, 46 }, 0.3, LT::Round, LT::Oak, LT::BoughTwo }, S + 2, When);
+			LT::Hedge(Fresh(Base::ShrubC), { 2.8, 0.5, 1.15, 2.4, 120, 0.8, 0.6, { 42, 60, 34 }, { 70, 90, 44 }, 0.4, LT::Oval, LT::Ash, LT::BoughTwo, 0.6, 0.35 }, S + 3, When);
+			LT::Hedge(Fresh(Base::Bramble), { 1.0, 0.3, 0.95, 2.0, 70, 0.55, 0.15, { 58, 72, 38 }, { 66, 76, 40 }, 0.2, LT::Thorn, LT::Oval, LT::Bough }, S + 4, When);
 			At(Base::Bramble).Far = At(Base::Bramble).FarCards = Mesh();
 			//                               High  Bole Trunk Lean Gnarl  CZ    CR   CV  Waist Lumps LumpR Apart Rise Sprays SprayM Boughs Light Leaf             Bark              leader pollard near        two        far              two
-			LT::Grow(Fresh(Base::Oak), { 15.0, 3.0, 0.45, 0.15, 0.6, 8.8, 6.6, 5.6, 0.0, 20, 2.35, 0.7, 0.15, 17, 1.6, 2, 0.2, { 62, 84, 38 }, { 88, 82, 70 }, true, false, LT::Oak, LT::Oak, LT::Bough, LT::Bough }, S + 10);
-			LT::Grow(Fresh(Base::Elm), { 18.0, 4.2, 0.42, 0.1, 0.35, 11.2, 5.0, 6.8, 0.28, 21, 2.0, 0.7, 0.6, 17, 1.5, 2, 0.16, { 56, 78, 36 }, { 78, 70, 60 }, true, false, LT::Oval, LT::Oval, LT::BoughTwo, LT::Bough }, S + 11);
-			LT::Grow(Fresh(Base::Ash), { 15.0, 3.8, 0.36, 0.1, 0.3, 9.6, 5.4, 5.3, 0.0, 19, 1.9, 1.0, 0.7, 17, 1.55, 1, 0.26, { 80, 100, 46 }, { 118, 114, 102 }, true, false, LT::Ash, LT::Ash, LT::AiryBough, LT::AiryBough }, S + 12);
-			LT::Grow(Fresh(Base::Beech), { 18.0, 3.2, 0.42, 0.05, 0.15, 10.6, 7.0, 7.2, 0.0, 24, 2.5, 0.35, 0.45, 18, 1.65, 3, 0.18, { 66, 92, 38 }, { 128, 126, 116 }, true, false, LT::Oval, LT::Round, LT::BoughTwo, LT::Bough }, S + 13);
-			LT::Grow(Fresh(Base::Pollard), { 8.0, 2.8, 0.42, 0.1, 0.8, 5.4, 3.1, 2.5, 0.0, 15, 1.35, 0.4, 0.8, 16, 1.15, 3, 0.18, { 68, 90, 40 }, { 86, 80, 68 }, false, true, LT::Oval, LT::Oak, LT::Bough, LT::BoughTwo }, S + 14);
-			LT::Grow(Fresh(Base::Apple), { 5.5, 1.2, 0.17, 0.5, 1.0, 3.5, 3.2, 1.9, 0.0, 15, 1.2, 0.5, 0.1, 15, 1.0, 2, 0.22, { 72, 96, 44 }, { 92, 82, 70 }, false, false, LT::Oval, LT::Oval, LT::BoughTwo, LT::Bough }, S + 15);
+			LT::Grow(Fresh(Base::Oak), { 15.0, 3.0, 0.45, 0.15, 0.6, 8.8, 6.6, 5.6, 0.0, 20, 2.35, 0.7, 0.15, 17, 1.6, 2, 0.2, { 62, 84, 38 }, { 88, 82, 70 }, true, false, LT::Oak, LT::Oak, LT::Bough, LT::Bough }, S + 10, When, 0.12);
+			LT::Grow(Fresh(Base::Elm), { 18.0, 4.2, 0.42, 0.1, 0.35, 11.2, 5.0, 6.8, 0.28, 21, 2.0, 0.7, 0.6, 17, 1.5, 2, 0.16, { 56, 78, 36 }, { 78, 70, 60 }, true, false, LT::Oval, LT::Oval, LT::BoughTwo, LT::Bough }, S + 11, When);
+			LT::Grow(Fresh(Base::Ash), { 15.0, 3.8, 0.36, 0.1, 0.3, 9.6, 5.4, 5.3, 0.0, 19, 1.9, 1.0, 0.7, 17, 1.55, 1, 0.26, { 80, 100, 46 }, { 118, 114, 102 }, true, false, LT::Ash, LT::Ash, LT::AiryBough, LT::AiryBough }, S + 12, When);
+			LT::Grow(Fresh(Base::Beech), { 18.0, 3.2, 0.42, 0.05, 0.15, 10.6, 7.0, 7.2, 0.0, 24, 2.5, 0.35, 0.45, 18, 1.65, 3, 0.18, { 66, 92, 38 }, { 128, 126, 116 }, true, false, LT::Oval, LT::Round, LT::BoughTwo, LT::Bough }, S + 13, When, 0.12);
+			LT::Grow(Fresh(Base::Pollard), { 8.0, 2.8, 0.42, 0.1, 0.8, 5.4, 3.1, 2.5, 0.0, 15, 1.35, 0.4, 0.8, 16, 1.15, 3, 0.18, { 68, 90, 40 }, { 86, 80, 68 }, false, true, LT::Oval, LT::Oak, LT::Bough, LT::BoughTwo }, S + 14, When);
+			LT::Grow(Fresh(Base::Apple), { 5.5, 1.2, 0.17, 0.5, 1.0, 3.5, 3.2, 1.9, 0.0, 15, 1.2, 0.5, 0.1, 15, 1.0, 2, 0.22, { 72, 96, 44 }, { 92, 82, 70 }, false, false, LT::Oval, LT::Oval, LT::BoughTwo, LT::Bough }, S + 15, When);
 		}
 
 		// A five-bar field gate on its hinge post, weathered silver-grey: the hinge at the origin, the gate along +x 3.6 m.
@@ -8965,6 +8971,7 @@ namespace LandField
 			LandSteppe::BirchBark(M.Mid, false);
 			LandSteppe::BirchBark(M.Far, false);
 		}
+		if (Fd.LeafTrees()) LandTree::Regrow(At(Base::Birch), "Birch", S + 16, LeavesNow);
 		// A haycock of the bocage's mown meadows (July 1944: the hay cut in June, forked into cocks to make before it is
 		// carted): a beehive of hay 1.4 m high and 1.7 m across, settled a little wider at its foot, rounded to its top.
 		// Built up in layers of forkfuls, each layer's foot hanging over the one below like thatch (a ragged lip and a
@@ -9157,6 +9164,8 @@ namespace LandField
 				}
 				M.Name = Name;
 				Rg->KitLook(K, M);
+				// (its trees grown leaf by leaf, on trial: LandTree)
+				if (Fd.LeafTrees()) LandTree::Regrow(M, Name, S + 100 + static_cast<uint64_t>(K), LeavesNow);
 			}
 			for (int K = 0; K < 6; ++K) Rg->ClutterMesh(K, At(static_cast<Base>(static_cast<int>(Base::Clut0) + K)));
 			for (int K = static_cast<int>(Base::Tuft); K < static_cast<int>(Base::Clut0); ++K) Rg->OwnClutter(static_cast<Base>(K), At(static_cast<Base>(K)));
@@ -9194,6 +9203,7 @@ namespace LandField
 				const bool bBuilt = Slot >= 0 && Slot < static_cast<int>(HouseModels.size());
 				// (a burnt-out house's snow is its own: laid as it is built, scoured off its ashes in patches)
 				if (bBuilt && HouseModels[static_cast<size_t>(Slot)].Kind == 9) continue;
+				if (Bases[K].bBoughs) continue; // (grown for the winter: LandTree)
 				Mesh Kept = bBuilt ? std::move(Bases[K].Mid) : Mesh();
 				Bases[K].Mid = Mesh();
 				SnowLay->Base(static_cast<Base>(K), Bases[K]);
@@ -9210,7 +9220,8 @@ namespace LandField
 		else if (LandScape::LeaflessOf(Fd, LookIs))
 		{
 			const std::unique_ptr<LandScape::Snow> Bare = LandScape::MakeSnowCover(0.0, LookIs, Seed ^ 0x5D0Bull);
-			for (size_t K = 0; K < Bases.size(); ++K) Bare->Leafless(static_cast<Base>(K), Bases[K]);
+			for (size_t K = 0; K < Bases.size(); ++K)
+				if (!Bases[K].bBoughs) Bare->Leafless(static_cast<Base>(K), Bases[K]);
 		}
 		for (BaseMesh& B : Bases) Measure(B);
 		// (a burnt-out house in sight as the kit's thing it stands for was: the same shape, its stove and chimney, not its

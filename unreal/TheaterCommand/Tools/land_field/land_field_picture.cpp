@@ -240,11 +240,15 @@ namespace LandFieldPicture
 				size_t Got;
 				while ((Got = std::fread(Chunk, 1, sizeof(Chunk), P)) > 0) Buf.insert(Buf.end(), Chunk, Chunk + Got);
 				pclose(P);
-				const size_t Side = static_cast<size_t>(std::lround(std::sqrt(static_cast<double>(Buf.size() / 4))));
-				if (Side > 0 && Side * Side * 4 == Buf.size())
+				// (square, or twice as high as it is wide: the boughs' eight rows of four)
+				for (const size_t Tall : { size_t{ 1 }, size_t{ 2 } })
 				{
-					Out.W = Out.H = static_cast<int>(Side);
+					const size_t Side = static_cast<size_t>(std::lround(std::sqrt(static_cast<double>(Buf.size() / 4 / Tall))));
+					if (Side == 0 || Side * Side * 4 * Tall != Buf.size()) continue;
+					Out.W = static_cast<int>(Side);
+					Out.H = static_cast<int>(Side * Tall);
 					Out.Px = std::move(Buf);
+					break;
 				}
 				std::printf("  leaves' picture %s: %s\n", Path.c_str(), Out.Ok() ? (std::to_string(Out.W) + " px").c_str() : "not read (the sprigs are drawn)");
 				if (Out.Ok()) Out.Shrink();

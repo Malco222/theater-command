@@ -1389,10 +1389,12 @@ int main(int Argc, char** Argv)
 		Check((Crowns > 0 || F.LeafTrees()) && Bad.empty(), "the trees far off as crowns of 30 to 48 triangles, inside the tree, faces out, darker beneath", Bad.empty() ? Fmt("%.0f trees", Crowns) : "wrong:" + Bad);
 	}
 	// The trees and hedges grown leaf by leaf (LandTree; on trial "leaftrees"): every level wood and cut-out boughs, each
-	// lighter than the last and none heavier than the trees before them (near 2,900 triangles at most, far 460, the crown 60),
+	// lighter than the last and none heavier than the trees before them (near 3,100 triangles at most, a jungle's giant with its
+	// roots; far 800; the crown 100, a palm with its leaves or a tree bare in winter with its limbs seen through it),
 	// its foot where it stands, its trunk in its place, nothing of it far outside its own size. (Its levels are as bright as one another as
 	// drawn, within 3 in 100, by the picture; by their paint the further ones are a little lighter, as they have fewer leaves
 	// hidden deep in the crown.)
+	int Leafed = 0; // (the kinds grown so that carry their own leaves near; undergrowth is grown only far off)
 	if (F.LeafTrees())
 	{
 		std::string Line, Bad;
@@ -1402,9 +1404,10 @@ int main(int Argc, char** Argv)
 			const LandField::BaseMesh& Bm = G.BaseOf(static_cast<LandField::Base>(B));
 			if (!Bm.bBoughs) continue;
 			++Grown;
+			if (!Bm.Cards.Empty()) ++Leafed;
 			const size_t Near = Bm.Near.Tris() + Bm.Cards.Tris(), Far = Bm.Far.Tris() + Bm.FarCards.Tris(), Crown = Bm.Crown.Tris() + Bm.CrownCards.Tris();
 			Line += " " + Bm.Name + " " + std::to_string(Near) + "/" + std::to_string(Far) + "/" + std::to_string(Crown) + ";";
-			if (Near > 2900 || Far > 460 || Crown > 60 || (Far > 0 && Far >= Near) || (Crown > 0 && Crown >= Far)) Bad += " " + Bm.Name + " (triangles)";
+			if ((Near > 3100 && !Bm.Cards.Empty()) || Far > 800 || Crown > 100 || (Far > 0 && Far >= Near) || (Crown > 0 && Crown >= Far)) Bad += " " + Bm.Name + " (triangles)";
 			double Mean[3] = { 0.0, 0.0, 0.0 };
 			const LandField::Mesh* const Leaves[3] = { &Bm.Cards, &Bm.FarCards, &Bm.CrownCards };
 			for (int L = 0; L < 3; ++L)
@@ -1418,13 +1421,13 @@ int main(int Argc, char** Argv)
 					Mean[L] += (0.3 * C.R + 0.59 * C.G + 0.11 * C.B) / static_cast<double>(Leaves[L]->Points());
 				}
 				if (Out > 0.0) Bad += " " + Bm.Name + Fmt(" (level %.0f, %.1f m outside)", L, Out);
-				if (L > 0 && Mean[L] > 0.0 && (Mean[L] < 0.75 * Mean[0] || Mean[L] > 1.45 * Mean[0])) Bad += " " + Bm.Name + Fmt(" (level %.0f, its leaves %.2f as bright)", L, Mean[L] / Mean[0]);
+				if (L > 0 && Mean[0] > 0.0 && Mean[L] > 0.0 && (Mean[L] < 0.75 * Mean[0] || Mean[L] > 1.45 * Mean[0])) Bad += " " + Bm.Name + Fmt(" (level %.0f, its leaves %.2f as bright)", L, Mean[L] / Mean[0]);
 			}
 		}
 		std::printf("  grown leaf by leaf (leaftrees), triangles near/far/crown:%s\n", Line.c_str());
 		Check(Grown >= 10 && Bad.empty(), "the trial \"leaftrees\": every level of a tree or a hedge wood and boughs, within budget, inside its size, its paint near and far alike", Bad.empty() ? Fmt("%.0f kinds", Grown) : "wrong:" + Bad);
 	}
-	Check(BadCards.empty() && Carded == 10, "the hedge shrubs and the trees have their leaf cards, each point its place on the leaves' picture, and no other mesh has any",
+	Check(BadCards.empty() && Carded == (F.LeafTrees() ? Leafed : 10), "the hedge shrubs and the trees have their leaf cards, each point its place on the leaves' picture, and no other mesh has any",
 	      Fmt("%.0f bases with cards", Carded) + (BadCards.empty() ? std::string() : ", wrong:" + BadCards));
 
 	// The clutter: what a soldier's eye gets round it, and that boxes that overlap agree.
