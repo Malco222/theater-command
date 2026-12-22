@@ -15,6 +15,7 @@
 #include "Battle/LandScape.h"
 #include "Battle/LandShade.h"
 #include "Battle/LandTeamGun.h"
+#include "Battle/LandCloth.h"
 #include "Battle/LandVat.h" // SO1
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
@@ -3921,9 +3922,30 @@ void ALandBattle::MakeMen()
 	// pose bank and the crowd's sets all come after: nothing to make again). Each man's wear is his side's months in the
 	// line where uniforms age (above), else the files' own baked look's. Off: no wear read, every man as before.
 	const bool bWornMen = WholeLook::WornOn();
+	// The men dressed in real cloth (release 2, -TheaterLandClothMen, the row "clothmen"; Brian, 22 December: "the soldier
+	// graphics dont look good", "i want each person to feel like their own person and not unified group running with the
+	// same look and feel"; Battle/LandCloth): an army whose dressed file is in Models/Soldiers/Cloth is drawn by it, each
+	// man his own build, kit, wear and way of moving. An army with none, and every man without the inks, is as before.
+	UMaterialInterface* ClothNear = nullptr;
+	UMaterialInterface* ClothFar = nullptr;
+	if (FParse::Param(FCommandLine::Get(), TEXT("TheaterLandClothMen")) && ManInk)
+	{
+		ClothNear = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandCloth.M_LandCloth"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		ClothFar = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandClothFar.M_LandClothFar"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!ClothNear || !ClothFar)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Land battle: M_LandCloth or M_LandClothFar is missing (run Tools/build_content.sh): the men are not dressed in cloth."));
+		}
+	}
+	const bool bClothMen = ClothNear && ClothFar;
+	LandMen::Crowd::WearMix FieldMix;
+	if (bWornMen || bClothMen)
+	{
+		FieldMix = MenWear(S, bMenRough);
+	}
 	if (bWornMen)
 	{
-		Crowd->SetWearMix(MenWear(S, bMenRough));
+		Crowd->SetWearMix(FieldMix);
 	}
 	// Run styles (release 2, on trial: "-TheaterLandTrial=runs"; Brian's 23 Nov "not all players are running exactly the
 	// same at the same time"): each man runs and advances as his own one of his file's four runners, so a squad on the
@@ -4046,11 +4068,15 @@ void ALandBattle::MakeMen()
 	int32 Crouching = 0;
 	TSet<FString> DetailArmies;
 	int32 Files = 0;
+	int32 DressedFiles = 0;
+	const FString ClothFolder = Folder / TEXT("Cloth");
 	for (const FString& Army : Armies)
 	{
 		const FString Name = TEXT("soldier_") + Army + TEXT(".json");
 		FString Text;
-		if (bDetailMen && FFileHelper::LoadFileToString(Text, *(Folder / TEXT("Detail") / Name)))
+		// (an army dressed in cloth is dressed on its usual file's body, so its detailed one is left alone)
+		const bool bDress = bClothMen && FPaths::FileExists(ClothFolder / Name);
+		if (bDetailMen && !bDress && FFileHelper::LoadFileToString(Text, *(Folder / TEXT("Detail") / Name)))
 		{
 			auto Detail = std::make_shared<LandMen::Soldier>();
 			std::string Why;
@@ -4077,6 +4103,29 @@ void ALandBattle::MakeMen()
 		{
 			UE_LOG(LogTheater, Warning, TEXT("Land battle: soldier_%s.json: %s"), *Army, *LandParts::Wide(Error));
 			continue;
+		}
+		if (bDress)
+		{
+			FString ClothText;
+			std::string Why = "the file could not be read";
+			if (!FFileHelper::LoadFileToString(ClothText, *(ClothFolder / Name)) || !One->Dress(LandParts::Narrow(ClothText), Why))
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Land battle: Cloth/%s: %s (its men are drawn as before)"), *Name, *LandParts::Wide(Why));
+			}
+			else if (static_cast<int32>(One->Bones.size()) > LandClothPack::MostBones)
+			{
+				One->Dressed.reset();
+				UE_LOG(LogTheater, Warning, TEXT("Land battle: Cloth/%s: he has %d bones, more than a line of the bones' picture holds: its men are drawn as before"), *Name, static_cast<int32>(One->Bones.size()));
+			}
+			else if (!FLandCloth::HasPictures(*One->Dressed))
+			{
+				One->Dressed.reset();
+				UE_LOG(LogTheater, Warning, TEXT("Land battle: Cloth/%s: its pictures are not in /Game/Campaign/Textures/Men (TC_REBUILD=M_LandCloth Tools/build_content.sh): its men are drawn as before"), *Name);
+			}
+			else
+			{
+				++DressedFiles;
+			}
 		}
 		Crowd->AddSoldier(LandParts::Narrow(Army), One);
 		++Files;
@@ -4118,6 +4167,7 @@ void ALandBattle::MakeMen()
 	bLeaveWalk = LandParts::OnTrial("leave") && !FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoLeave"));
 	Crowd->SetLeaveWalk(bLeaveWalk);
 	UE_LOG(LogTheater, Log, TEXT("Land battle: men who leave with their block %s"), bLeaveWalk ? TEXT("walk or run off ON (-TheaterLandTrial=leave, release 2)") : TEXT("as before (stopped and cut)"));
+	Crowd->SetCloth(DressedFiles > 0);
 	std::string Error;
 	// (the men's ground is the field's, and the shell holes' own face where one is torn: their floors and rims stand a
 	// little over the drawn ground, and a body laid across a rim lies on it, not sunk in it)
@@ -4255,6 +4305,24 @@ void ALandBattle::MakeMen()
 			}
 		}
 	}
+	if (DressedFiles > 0)
+	{
+		float Px = 1.0f;
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterLandClothPx="), Px);
+		ClothPx = FMath::Clamp(static_cast<double>(Px), 0.1, 4.0);
+		Cloth = MakeShared<FLandCloth>(this, Root.Get(), ClothNear, ClothFar, ManInk.Get(), UnitsPerMetre, ClothKept);
+		const FColor FieldSoil(static_cast<uint8>(FMath::Clamp(FieldMix.Soil[0], 0.0f, 1.0f) * 255.0f), static_cast<uint8>(FMath::Clamp(FieldMix.Soil[1], 0.0f, 1.0f) * 255.0f),
+			static_cast<uint8>(FMath::Clamp(FieldMix.Soil[2], 0.0f, 1.0f) * 255.0f));
+		Cloth->SetWeather(FLinearColor(FieldSoil), FieldMix.Rain, FieldMix.Snow);
+		if (!Cloth->Grow(*Crowd))
+		{
+			Crowd->SetCloth(false);
+			Cloth->OutAll();
+			Cloth.Reset();
+		}
+		UE_LOG(LogTheater, Display, TEXT("Land battle: the men dressed in cloth %s (%d soldier files dressed; a man counts %.2f of his lines)"),
+			Cloth.IsValid() ? TEXT("ON (-TheaterLandClothMen, release 2)") : TEXT("could not be made: drawn as before"), DressedFiles, ClothPx);
+	}
 	S.Men = std::move(Crowd);
 	// (the men aboard on their carriers' benches: read from the carriers as SeatCarriers left them this frame; the men's
 	// posing threads only read them)
@@ -4307,13 +4375,23 @@ void ALandBattle::DrawMen(const FVector& EyeWorld)
 	}
 	LandMen::Crowd& Crowd = *S.Men;
 	double Aspect = 16.0 / 9.0;
+	double Tall = 1080.0;
 	if (GEngine && GEngine->GameViewport)
 	{
 		FVector2D Size;
 		GEngine->GameViewport->GetViewportSize(Size);
 		Aspect = Size.Y > 0.0 ? Size.X / Size.Y : Aspect;
+		Tall = Size.Y > 0.0 ? Size.Y : Tall;
 	}
 	const LandPlay::Vec EyeAt(EyeWorld.Y / UnitsPerMetre, EyeWorld.X / UnitsPerMetre, EyeWorld.Z / UnitsPerMetre);
+	// (the dressed men: a man of 1.8 m, a metre off, in the picture's own lines at the 50 degree lens SeenDistance is read
+	// at, so a tall window has the finer sizes from farther; and the men come since they were last looked at, riders or a
+	// live battle's)
+	const double ClothLines = ClothPx * 1.8 * FMath::Clamp(Tall, 600.0, 2200.0) / (2.0 * FMath::Tan(FMath::DegreesToRadians(25.0)));
+	if (Cloth.IsValid() && Cloth->Known() != Crowd.Count())
+	{
+		Cloth->Grow(Crowd);
+	}
 	// First who is drawn, and who must be skinned again (in the picture or close by, and moved since he was last
 	// drawn); then the skins, spread over the cores (the drill's sections: six hundred men); then the meshes, here.
 	struct FSkinJob
@@ -4408,8 +4486,57 @@ void ALandBattle::DrawMen(const FVector& EyeWorld)
 				{
 					Vat->Out(Man);
 				}
+				if (Cloth.IsValid())
+				{
+					Cloth->Out(Man);
+				}
 			}
 			continue;
+		}
+		// Dressed in cloth (release 2, Battle/LandCloth): an instance at his own size in the picture, bent by his bones on
+		// the card, near or far; grown in the mass shot and the general's view as a far man is below. (One who falls as his
+		// file's gore twin is drawn as before from then.)
+		if (Cloth.IsValid())
+		{
+			bool bPlaced = false;
+			if (Crowd.Dressed(Man))
+			{
+				const double Seen = FMath::Max(0.25, Crowd.SeenDistance(Man));
+				FTransform Body = LandParts::BankedAt(Crowd.WorldFrame(Man), UnitsPerMetre);
+				const bool bFar = Crowd.LodOf(Man) == LandMen::Far;
+				double Grow = 1.0;
+				if (bFar && bMass && MassMinPx > 0.0)
+				{
+					Grow = FMath::Max(1.0, MassMinPx * Seen / FMath::Max(1.0, S.MenLines));
+				}
+				else if (bFar && bHigh && GeneralMinPx > 0.0 && !(bInFilm && FilmFar < CornerTrueWithin))
+				{
+					Grow = FMath::Clamp(GeneralMinPx * Seen / FMath::Max(1.0, S.MenLines), 1.0, 2.5);
+				}
+				if (Grow > 1.0)
+				{
+					Body.SetScale3D(Body.GetScale3D() * Grow);
+					++MassGrown;
+					MostGrow = FMath::Max(MostGrow, Grow);
+				}
+				bPlaced = Cloth->Place(Crowd, Man, Body, ClothLines / Seen, !bFar);
+			}
+			if (bPlaced)
+			{
+				BankOut(D);
+				if (Vat.IsValid())
+				{
+					Vat->Out(Man);
+				}
+				if (D.Mesh.IsValid())
+				{
+					D.Mesh->SetVisibility(false);
+				}
+				// (skinned afresh if he is ever drawn as before again)
+				D.Stamp = 0xFFFFFFFFu;
+				continue;
+			}
+			Cloth->Out(Man);
 		}
 		const int32 Pose = Crowd.BankPose(Man);
 		// Banked mid or far (SO1's draw, Battle/LandVat): an instance of his body set at his level, between the bank's
@@ -4586,6 +4713,10 @@ void ALandBattle::DrawMen(const FVector& EyeWorld)
 	if (Vat.IsValid())
 	{
 		Vat->Send();
+	}
+	if (Cloth.IsValid())
+	{
+		Cloth->Send();
 	}
 	if (Jobs.Num() == 0)
 	{
@@ -8120,6 +8251,10 @@ void ALandBattle::Tick(float DeltaSeconds)
 			static_cast<double>(MenRebuilt) / LogFrames, static_cast<double>(RebuildsPut) / LogFrames, Vat.IsValid() ? TEXT("on") : TEXT("off"),
 			static_cast<double>(VatMid) / LogFrames, static_cast<double>(VatFar) / LogFrames, MassMinPx, static_cast<double>(MassGrown) / LogFrames, MostGrow, ClutterPlaces, ClutterLaid,
 			TornSent, TornBakedCount, TornHot.Num(), TornBakeMostMs, PuffsMost, PuffsMostAsked);
+		if (Cloth.IsValid())
+		{
+			UE_LOG(LogTheater, Display, TEXT("Land battle: %s"), *Cloth->Told());
+		}
 		// (release 2, on trial "leave": how often the picture came back to ground a man had left and his body was drawn
 		// again where he is now, in the span; the Mac's read of whether the stale body was ever there to see)
 		if (bLeaveWalk)

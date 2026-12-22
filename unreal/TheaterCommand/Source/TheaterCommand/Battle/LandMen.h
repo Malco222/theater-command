@@ -170,6 +170,9 @@ namespace LandMen
 		/** The clip's prop keys by name, or none. */
 		const PropKeys* PropOf(const std::string& Track) const;
 		float Speed() const { return Long > 0.f && Stride > 0.f ? Stride / Long : 0.f; }
+		/** The speeds a gait looks right at, life metres a second (a dressed file's "pace", Soldier::Dress); 0 and 0: none
+		 * given. */
+		float PaceLo = 0.f, PaceHi = 0.f;
 	};
 
 	/** A face (about_variety): moved points and new facings at each level, the skin's tone, the hair's tint. */
@@ -194,6 +197,58 @@ namespace LandMen
 		std::string Season, Front;
 		double Share = 0.0;
 		Mesh Lods[LodCount];
+	};
+
+	/**
+	 * A soldier dressed in real cloth (release 2, the Options row "clothmen"; Brian, 22 December 2026: "the soldier
+	 * graphics dont look good", "i want each person to feel like their own person and not unified group running with the
+	 * same look and feel"). Content/Models/Soldiers/Cloth/soldier_<ARMY>.json, made by Tools/battle_units/cloth_men from
+	 * the soldier file of the same name: the same skeleton and faces, cloth draped on the body, sewn boots and kit, at
+	 * four sizes, with pictures of relief and wear for the three nearer ones; every piece of kit a man may carry or
+	 * leave behind; and more ways to run. The chip bends him (Battle/LandCloth): nothing here is skinned.
+	 */
+	struct ClothLevel
+	{
+		int Points = 0;
+		std::vector<float> At, Facing;              // 3 a point, metres, his own axes (as Mesh)
+		std::vector<float> Uv;                      // 2 a point, on the level's picture; none at the far level
+		std::vector<uint8_t> Part, Part2;           // the two bones a point rides on
+		std::vector<float> W2;                      // the second bone's share
+		std::vector<uint8_t> Paint;                 // the army's paint, or the file's own (Cloth::Paints)
+		std::vector<uint8_t> Kit;                   // the piece of kit it belongs to (Cloth::Kits), 255: always worn
+		std::vector<uint8_t> Kind;                  // 0 as painted, 1 cloth (his cloth's tone and fading), 2 skin (his face's tone)
+		std::vector<float> Tint;                    // 3 a point on its colour, or none
+		std::vector<float> Mul;                     // 4 a point, the far level's: tone, fading, dirt and roughness (no picture)
+		std::vector<uint32_t> Triangles;            // wound as Mesh's
+	};
+	struct Cloth
+	{
+		static constexpr int Levels = 4;            // near, close, middle, far: by his height on the screen
+		static constexpr int EveryKit = 255;
+		std::string Name;
+		std::string Picture[Levels];                // T_Cloth_<ARMY>_<level> without its _N or _M; none at the far level
+		ClothLevel Body[Levels];
+		std::vector<ClothLevel> Heads[Levels];      // one a face where the level keeps the faces apart (the two nearer)
+		std::vector<std::string> Kits;              // kit k is bit k of a man's Kit
+		std::map<int, uint32_t> Paints;             // the file's own paints, 0xRRGGBB
+		Vec3 Muzzle;                                // his gun's muzzle at rest, his own axes
+		bool bMuzzle = false;
+		// Who carries what: the bit of his own helmet, of what a bare head wears, of a cap in its place (Cap's share of
+		// men), one of the first list, each of the second by its share; his gun's.
+		uint32_t OwnHelmet = 0, Bare = 0, Gun = 0;
+		double CapShare = 0.0;
+		struct Choice { double Share = 0.0; uint32_t Bits = 0; };
+		std::vector<Choice> OneOf, Each;
+		uint32_t Load = 0;                          // the packs that weigh on his back (of OneOf's bits)
+		/** Helmet finishes (Soldier::Finishes) this file's own helmet stands for, and the dirt each adds. */
+		std::map<std::string, float> OwnFinishes;
+		/** The bones under his spine, his neck and his head, and his gun's, a bit each, for his bearing. */
+		uint64_t UnderSpine = 0, UnderNeck = 0, UnderHead = 0;
+		int Spine = -1, Neck = -1, Head = -1;
+		/** The gaits a man may show for each of the file's (run, advance, flee, walk): clip, and who for (0 any man, 1 one
+		 * out of breath, 2 one with a pack, 3 one hit in the left leg, 4 the right). */
+		struct Gait { int Clip = -1; int Who = 0; };
+		std::vector<std::vector<Gait>> Gaits;       // per clip of the file; empty: only itself
 	};
 
 	/** One soldier file (soldier_<ARMY>.json), read once. */
@@ -298,6 +353,14 @@ namespace LandMen
 		/** Per clip, the clip and its styles (its own first, then each clip whose StyleOf names it, in the file's order):
 		 * run, run_b, run_c, run_d. Empty for a clip with no styles. */
 		std::vector<std::vector<int>> Styles;
+		/** His dressed file, where one was read (Dress). */
+		std::shared_ptr<const Cloth> Dressed;
+		/**
+		 * Read his dressed file (Cloth): after Load, before the crowd is given him (AddSoldier) or his gore twin (AddGore).
+		 * Its clips are added after the file's own, whose numbers stay; its pace tells which speeds each gait suits. False,
+		 * with nothing changed, where the text is not a dressed file of this skeleton.
+		 */
+		bool Dress(const std::string& Text, std::string& OutError);
 
 		int ClipIndex(const std::string& Name) const;
 		int BoneIndex(const std::string& Name) const;
@@ -800,6 +863,44 @@ namespace LandMen
 		 * at his next change of gait. Off unless set (each man the file's own run, as before).
 		 */
 		void SetRunStyles(bool bOn);
+		/**
+		 * Men dressed in real cloth, each his own person (release 2, the row "clothmen"): on, every man whose soldier file
+		 * was given a dressed one (Soldier::Dress) is one: his own height and build (a few parts in a hundred), his own
+		 * kit, cloth and bearing, which gait he falls into at the speed the battle gives him (a sprint, a tired run, a run
+		 * under a pack, his own runner's), and where he looks as he goes. He is never banked (BankPose -1) and his looks
+		 * are Dressed's, not LookOf's: the scene bends him on the chip (Battle/LandCloth) from ModelOf, and on a thrifty
+		 * frame he is still placed (WorldFrame, FramesOf), only his pose held (PoseNo, HeldFor). A man who falls as his
+		 * file's gore twin is drawn as before from then. Where the battle has him, when he fires and falls is as before.
+		 * Any time; off unless set: every man as before.
+		 */
+		void SetCloth(bool bOn);
+		bool ClothOn() const;
+		/** Drawn from his dressed file now. */
+		bool Dressed(int Man) const;
+		/** What makes him himself. */
+		struct ClothMan
+		{
+			uint32_t Kit = 0;                       // the pieces he has on (Cloth::Kits' bits), his gun's while he has it in hand
+			float Bleach = 0.5f, Dirt = 0.7f;       // his cloth faded and soiled, 0 to 1
+			float Tone[3] = { 1.f, 1.f, 1.f };      // his cloth's own shade
+			float Skin[3] = { 1.f, 1.f, 1.f };      // his face's
+			int Face = 0;
+			int Finish = -1;                        // a helmet finish drawn at his head in place of his own helmet (HatMesh)
+			float Size[3] = { 1.f, 1.f, 1.f };      // his build, on his own axes: already in ModelOf's
+		};
+		const ClothMan& ClothOf(int Man) const;
+		/** Men of one dressed file and one army's colours: their set, how many sets, a set's file and its paints. */
+		int ClothSet(int Man) const;
+		int ClothSets() const;
+		const Soldier* ClothSetFile(int Set) const;
+		uint32_t ClothPaint(int Set, int Paint) const;
+		/** A helmet finish of the set's file at a level: its points in his axes at rest and its colours (Mesh, Look). */
+		bool HatMesh(int Set, int Finish, Lod L, std::vector<float>& OutPoints, std::vector<float>& OutFacings, Look& OutLook) const;
+		/** His bones in his own axes as last posed (his soldier's bones in order), his build in them. */
+		const Xform* ModelOf(int Man) const;
+		/** Moves on each time he is posed; and how many frames he keeps the pose he has (1: every frame another). */
+		uint32_t PoseNo(int Man) const;
+		int HeldFor(int Man) const;
 		/** The detail levels' bounds, in metres as the picture sees him (SeenDistance, a 50 degree lens's): Near under
 		 * NearTo, Mid under MidTo, Far beyond, each crossed back with a twentieth's give. 25 and 120 unless set; the scene
 		 * sets them by his height on the screen (the battle-scale plan's GS3). */
