@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 67c63261b 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of f6de1d890 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -1091,8 +1091,9 @@
      *   has the same ground to win and goes over it more slowly. Without it 14 in 100 ran out of day in place of 9;
      *   with it as many as before.
      * The figures are this game's judgment, measured on and off (tools/crossing-gate.ts, 336 battles in hedged country): the
-     * attack won 58.6 in 100 with it and 61.9 without, where the odds card gives it 56.8. A block of a few
-     * hundred men loses about 7 seconds of battle time, some half a minute of the day, at a Norman bank with no gap.
+     * attack won 59.5 in 100 with it and 61.9 without (2.4 fewer, give or take 2.6), where the odds card gives it 56.8; an
+     * attack with tanks won as often as before, 64.3. A block of a few hundred men loses about 5 seconds of battle time at a
+     * Norman bank with no gap, and 1 or 2 behind its tanks (21 marches of 500 m).
      *   lane: looked for every so many ticks; how far ahead of a vehicle block's front its lanes are laid out for the drawn
      *     vehicles to steer by; how far apart two gaps are kept; how far to one side its vehicle must have been eased for
      *     its lane to be laid afresh; and how far ahead of its middle, of its own depth, the hedge may still lie as its
