@@ -1,0 +1,35 @@
+# Soldiers on the cards as in battle (release 2, tc.UI.BattlePortraits; Brian, 16 December 2026, with his picture of the
+# army tray's grey figures on black: "make the units look more like how they do in the game during a battle"): the
+# pictures of foot soldiers (an army's division cards, the turning picture beside them, the TROOPS board's cards) are the
+# land battle's own men, his army's soldier file posed and painted by the battle's crowd, on a patch of meadow before the
+# haze and a pale sky.
+# Run with the release 2 ship list (it turns tc.UI.BattlePortraits on; -TheaterBattlePortraits for a run without the
+# list) beside -TheaterShots=<folder> -TheaterSteps=<this file>, in Brian's window (1441 by 878). Each step's picture is
+# step-NNN.png, NNN the step's number. The log says for each foot soldier which soldier file stood for him, which row of
+# armies.json painted him and how long he took ("Battle portraits: Soldier:SWE: soldier_POL.json (by its head, dome),
+# painted by TC_SWE, idle at 1.20 s: ... points, ... triangles, made in ... ms (made aside)").
+# For side by side, the same file with -TheaterR2Without=battleportraits takes the painted figures on black, as before.
+# A man is read aside (a soldier file is 10 to 16 MB of text): a step waits up to 20 s for him to stand in his cards.
+# portraits-ger.steps.txt and portraits-uk.steps.txt take the same pictures of a German and a British army (each a run of
+# its own: a step file begins one campaign). The bigger card (its large picture, the whole man with a tenth of margin)
+# opens only under a resting pointer, which no step plays: rest the pointer on one of the Eastern Army's cards to see it.
+
+# 001: the table as it opens (Sweden, September 1939, seed 1)
+start	SWE 1939-09 seed 1
+# 002: the opening flight skipped, as Space does
+key	space
+# 003: Stockholm's town clicked: the Eastern Army in hand, its tray along the foot. Its three infantry divisions' cards
+# each show a Swedish rifleman as the battle draws its men (no Swedish soldier file: the Pole's body, the battle's own
+# stand-in for an army with no file, in Sweden's own grey cloth from the figures' kit, with his file's helmet and rifle),
+# standing at ease on a patch of meadow, the far ground going into the haze behind his belt and a pale sky over his
+# shoulders; no black anywhere in the picture. The turning picture beside the tray: the same man, turning on his patch
+# with the sky still behind him.
+click-mark	Stockholm
+# 004: Esc puts the army down: the panel stays, and the foot of the screen is free
+close
+# 005: TROOPS: Stockholm's board, a card for each corps to raise. Infantry: the standing rifleman as in 003; cavalry,
+# where it is offered: the same man walking with his rifle in hand (the battle has no horses: as its horse holders go);
+# engineers, where offered: the same man kneeling at his work, his rifle slung. Armour, guns and aircraft as before.
+press	TROOPS
+# 006: a moment later, the same board (a picture still being made in 005 stands in it now)
+check-province	Stockholm

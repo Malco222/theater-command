@@ -472,6 +472,20 @@ public:
 
 	/** The model that stands for a kind of corps of a nation, as it is this year: its tank, its gun, its soldier. */
 	static FString ModelFor(const FString& Nation, const FString& Kind);
+	/**
+	 * (Release 2; Brian, 16 December 2026, of the army tray: "make the units look more like how they do in the game
+	 * during a battle".) The studio's pictures of foot soldiers ("Soldier:", "Rider:", "Pioneer:") as the land battle
+	 * draws its men, under tc.UI.BattlePortraits (-TheaterBattlePortraits for a run; the release 2 ship list's row
+	 * "battleportraits" sets it): his army's own soldier file posed by the battle's own crowd (Battle/LandMen: the body,
+	 * the uniform, the helmet and the rifle a battle draws), standing on a patch of meadow before a pale sky. Off: the
+	 * painted figure on black, as before. A switch on OPTIONS takes the pictures already made again, one a frame.
+	 * (Campaign/CampaignBattlePortraits.cpp)
+	 */
+	static bool IsBattlePortraitStyle();
+	/** (tc.UI.BattlePortraits) Whether a foot soldier's battle figure is still being made aside, or a picture of one is still
+	 * to be taken again with him in it: a step run's step waits for him before its picture (FStepPlayer), as for the fine
+	 * sheets. Always false with the switch off. */
+	bool AreBattlePortraitsComing() const;
 
 	/** The model shown large and slowly turning beside the cards; empty for none. */
 	void SetShowpiece(const FString& Model);
@@ -908,6 +922,30 @@ private:
 	/** Sets a model alone on a mesh, its middle at the mesh's own middle; says how big it is. False if there is none of that name. */
 	bool StageModel(const FString& Model, UProceduralMeshComponent* Stage, double& OutRadius);
 	void AimStudioCamera(USceneCaptureComponent2D* Camera, const FVector& Middle, double Radius);
+	/** The model just staged on PortraitMesh photographed into Picture, small or large, framed as its kind is. */
+	void ShootPortrait(const FString& Model, bool bLarge, double Radius, UTextureRenderTarget2D* Picture);
+	// (Release 2, tc.UI.BattlePortraits: Campaign/CampaignBattlePortraits.cpp.) The sky and the far ground behind a
+	// battle figure, one for each stage: made the first time a figure stands there, seen by that stage's camera only,
+	// still while the showpiece turns.
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> PortraitBackdrop;
+	UPROPERTY()
+	TObjectPtr<UProceduralMeshComponent> ShowBackdrop;
+	/** The battle's own man for a foot soldier's model, into Built with his patch of ground, and the points the picture
+	 * is framed on into OutFraming (his own; a standing man's box while his file is still being read). False where no
+	 * battle figure can be had (no soldier file): the painted figure then stands as before. */
+	bool StageBattleFigure(const FString& Model, const FString& Kind, const FString& Tag, FMiniatureMesh& Built, TArray<FVector>& OutFraming);
+	/** The backdrop of that stage shown (his feet FeetZ under the stage's middle) or put away. */
+	void SetStudioBackdrop(UProceduralMeshComponent* Stage, bool bOn, double FeetZ);
+	/** The colour a battle figure's picture is cleared to before it is first taken: the backdrop's horizon. */
+	static FLinearColor BattleBackdropColour();
+	/** Each frame (UpdateForCamera): the figures made aside brought in, and one model's pictures taken again where its
+	 * figure came or the switch was turned. */
+	void UpdateBattlePortraits();
+	/** Every kept picture of the model (small, large, the showpiece) taken again as the studio now stages it. */
+	void RetakePortrait(const FString& Model);
+	int32 BattlePortraitsWere = -1; // (the switch at the last frame: -1 before the first)
+	TArray<FString> PortraitsToRetake;
 	UPROPERTY()
 	TObjectPtr<UProceduralMeshComponent> SortieMesh;
 	struct FFlight
