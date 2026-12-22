@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of cb058997 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 1039a033 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -1257,12 +1257,15 @@
     _men: "the yearly classes the colonies bring while he is away from home, as a share of what the whole home country brought, times the share of the colonies he still holds.",
     gold: 0.5,
     _gold: "the share of the treasury that sails with the government.",
+    muster: { under: 1, each: 0.04, least: 0.3, xp: 0.05, names: { BEL: "Force Publique (the Belgian Congo)" }, name: "{adj} colonial troops" },
+    _muster: "a colony has troops of its own, companies and police, that the starting armies leave out where they were spread too thin to matter. A government that sails with less than 'under' divisions left overseas finds them mustered at its new seat as one division: 'each' of its men for every province of the colonies, never less than 'least' and never more than whole. The Belgian Congo's 26 provinces give a whole one, about 15,000 men, the size the Force Publique had in 1940. They are green ('xp'). A country with an army overseas (the Dutch Indies, France in Africa, the Empire) gets nothing.",
     says: {
       on: "Fight on from the colonies is on. On the whole-world map, if your home country falls while you still hold colonies overseas, your government sails to the best of them and the war goes on from there. The colonies of a country with no ships for an army feed their own garrisons.",
       off: "Fight on from the colonies is off. If your home country falls, your campaign ends."
     },
     lines: {
       sails: "{Home} is lost, but the war is not. The {adj} government sails for {seat} and fights on from there. The army at home has laid down its arms.",
+      muster: "{troops} {is} all the army it has left.",
       moves: "{old} is lost. The {adj} government moves to {seat} and fights on from there.",
       back: "{Home} is free again. The {adj} government comes home from {seat}.",
       ends: "your government sails for {seat} to fight on from there"
@@ -85468,6 +85471,15 @@
     const ports = mine5.filter((r) => r.port && r.id !== g2.nations[nat].capital && !besieged(g2, r) && !foe(r) && !r.nb.some((j) => foe(g2.regions[j])));
     return ports.map((r) => ({ r, w: worth4(r) })).sort((a, b) => b.w - a.w || a.r.id - b.r.id)[0]?.r ?? null;
   }
+  function muster2(g2, nat, seat5) {
+    const M2 = EXILE.muster;
+    if (g2.corps.reduce((s, c2) => s + (c2.nat === nat && !c2.dead ? c2.divs * c2.str : 0), 0) >= M2.under) return null;
+    const held3 = g2.regions.filter((r) => newHome(nat, r) && r.ctrl === nat).length;
+    const name = M2.names[nat] ?? fill11(M2.name, { adj: g2.nations[nat].adj });
+    const c = addCorps(g2, nat, name, "inf", 1, seat5.id, { xp: M2.xp });
+    c.str = Math.min(1, Math.max(M2.least, M2.each * held3));
+    return c;
+  }
   function moveSeat(g2, nat, to) {
     const n = g2.nations[nat];
     for (const r of g2.regions) if (r.owner === nat && r.cap && r !== to) r.cap = false;
@@ -85502,8 +85514,10 @@
     g2.flags[`exile:${nat}`] = g2.turn;
     g2.flags[`exhome:${nat}`] = old;
     moveSeat(g2, nat, seat5);
+    const own = muster2(g2, nat, seat5);
     n.armyPeak = armySize(g2, nat);
-    headline(g2, "fall", fill11(EXILE.lines.sails, { Home: home, adj: n.adj, seat: seat5.name }), nat, seat5.id, { arm: "land", won: by2, lost: nat });
+    const left = own ? ` ${fill11(EXILE.lines.muster, { troops: `The ${own.name.replace(/\s*\(.*$/, "")}`, is: pluralName(own.name) ? "are" : "is" })}` : "";
+    headline(g2, "fall", `${fill11(EXILE.lines.sails, { Home: home, adj: n.adj, seat: seat5.name })}${left}`, nat, seat5.id, { arm: "land", won: by2, lost: nat });
     handedOver(g2, was);
     return true;
   }
