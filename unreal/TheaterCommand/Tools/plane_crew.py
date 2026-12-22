@@ -1,5 +1,6 @@
 """A man at every gun (Brian, 26 November 2026: every gun position on an aircraft is manned). The finer B-17 drew nobody
-at her two cheek guns or her radio room gun, and the finer He 111 nobody at her belly gondola's guns. This puts them in:
+at her two cheek guns or her radio room gun, and the finer He 111 nobody at her belly gondola's guns. This puts in the one
+of them who can be seen, the B-17's navigator; the other two are made here and shelved (SHELVED, below, says why):
 
     python plane_crew.py Content/Models [--only=B17Fine]       write the men (Python with the bpy module: the shade needs it)
     python plane_crew.py --check Content/Models                change nothing; fail if a file is not what this writes
@@ -241,7 +242,12 @@ BELLY_ELBOWS, BELLY_ANKLES = (0.0, 1.0, -0.8), 0.035
 NAV_GRIPS, NAV_SITS, NAV_UP = 1.15, (6.30, 0.0, -0.10), 20
 RADIO_GRIPS, RADIO_HEAD, RADIO_KNEES = 1.08, (-0.95, 0.0, 1.33), 0.05
 BELLY_GRIPS, BELLY_CHEST, BELLY_HEAD, BELLY_NOD, BELLY_NECK, BELLY_KNEES, BELLY_FEET = 0.93, (-0.76, 0.0, -1.17), (-1.01, 0.0, -1.115), 0, 55, 0.15, 0.07
-MEN = {"B17Fine": (navigator, radio_operator), "He111Fine": (belly_gunner,)}
+MEN = {"B17Fine": (navigator,)}
+# (made and fitted, but not laid: neither can be shown as a man yet, so neither is paid for. Under the glass of the B-17's
+# radio hatch her skin is whole, 0.25 m down, and the operator shows as a head and two gloves lying on it; the He 111's
+# gondola windows are glass laid on whole skin, and nothing of her belly gunner shows from anywhere. Each goes into MEN
+# once the modeller has opened the skin behind that glass; the pins named in AIR-SCENE.md item 109 move with them)
+SHELVED = {"B17Fine": (radio_operator,), "He111Fine": (belly_gunner,)}
 
 
 def cut_back(D, name):

@@ -194,11 +194,11 @@ int main(int Argc, char** Argv)
 	// (panels.json baked again, say) fails these two, and is no fault of the row: then set the new size and hash here.)
 	// (15 December 2026: both aircraft files pinned again with Tools/plane_shade.py's "shade" list baked in as the last list
 	// of each shape, and no other byte changed: air_plane_shade_test checks the lists. 22 December: B17Fine.json again with
-	// the navigator and the radio operator, Tools/plane_crew.py, after its near shape's last point and triangle; that tool's
+	// her navigator, Tools/plane_crew.py, after its near shape's last point and triangle; that tool's
 	// --check holds the rest of the file to the sha256 it had.)
 	Check(bOld && OldText.size() == 1635687u && Print(OldText) == 0xe1ec44f7681d6dc0ull, "B17.json the base's bytes, as pinned here (the row off reads them; changed on purpose? update the pin)",
 		std::to_string(OldText.size()) + " bytes, " + Hex(Print(OldText)));
-	Check(bFineFile && FineText.size() == 11266586u && Print(FineText) == 0xea678f42043788b7ull, "B17Fine.json the modeller's file as handed over (sha256 5e1f3900...d0d79b) with its shade baked in and its two men added, as pinned here",
+	Check(bFineFile && FineText.size() == 11062655u && Print(FineText) == 0x28ec94631952d7b1ull, "B17Fine.json the modeller's file as handed over (sha256 5e1f3900...d0d79b) with its shade baked in and her navigator added, as pinned here",
 		std::to_string(FineText.size()) + " bytes, " + Hex(Print(FineText)));
 	Check(bPanels && Panels.size() == 186570u && Print(Panels) == 0x24d2774256b94f3full, "panels.json the base's bytes, as pinned here (the row off reads it alone; changed on purpose? update the pin)",
 		std::to_string(Panels.size()) + " bytes, " + Hex(Print(Panels)));

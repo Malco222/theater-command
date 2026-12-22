@@ -643,9 +643,9 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
 "$OUT/air_bombs_fly_test" "$ROOT/Content/Data/AirBattles/oahu.json" 20 jp-800 jp-250 jp-91 | tail -1 || STATUS=1
 "$OUT/air_bombs_fly_test" "$ROOT/Content/Data/AirBattles/midway-fleet.json" 20 us-1000 us-mk13 | tail -1 || STATUS=1
 # ---- A man at every gun (release 2 pass 4, 22 December 2026; Brian: every gun position manned; AIR-SCENE.md item 109).
-# Tools/plane_crew.py --check: the finer B-17 and He 111 are the files they were (sha256 pinned there) with that tool's
-# men after their near shapes' last points and triangles and nothing else changed, and the B-17's finish file is hers
-# with them. The men's shade is worked out again only where this python3 has Blender's bpy module. ----
+# Tools/plane_crew.py --check: the finer B-17 is the file she was (sha256 pinned there) with that tool's navigator
+# after her near shape's last point and triangle and nothing else changed, and her finish file is hers with him. His
+# shade is worked out again only where this python3 has Blender's bpy module. ----
 if python3 -c "import numpy" > /dev/null 2>&1; then
   python3 "$ROOT/Tools/plane_crew.py" --check "$ROOT/Content/Models" || { echo "FAIL: plane_crew.py --check"; STATUS=1; }
 else

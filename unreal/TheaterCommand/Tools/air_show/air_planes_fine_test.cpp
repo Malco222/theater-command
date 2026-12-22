@@ -159,8 +159,7 @@ namespace
 
 	/** Today's four and their finer files, pinned: size and FNV-1a. Today's as they stood at fb268aacc (with
 	 * Tools/plane_shade.py's shade lists, acfbd3050); the finer ones as Tools/planes_fine.py and Tools/plane_shade.py made
-	 * them from the modeller's files of 21 November (their sha256 pinned in planes_fine.py), He111Fine with her belly gunner
-	 * (22 December, Tools/plane_crew.py). A change made on purpose fails
+	 * them from the modeller's files of 21 November (their sha256 pinned in planes_fine.py). A change made on purpose fails
 	 * these, and is no fault of the row: then set the new size and print here. */
 	struct Pin
 	{
@@ -171,7 +170,7 @@ namespace
 	const Pin Pins[] = {
 		{ "He111", 1023441u, 0x61927daadf32f42eull }, { "Stuka", 703628u, 0x44b4174492434893ull },
 		{ "Sturmovik", 639092u, 0xc935c41c92a07830ull }, { "Bomber", 936081u, 0x81b951e0be627671ull },
-		{ "He111Fine", 5792248u, 0xd9863d3d01e930a8ull }, { "StukaFine", 4123476u, 0x43dccc098fb61c09ull },
+		{ "He111Fine", 5598924u, 0x37e9b8d01b6212a9ull }, { "StukaFine", 4123476u, 0x43dccc098fb61c09ull },
 		{ "SturmovikFine", 3743219u, 0x983ec3b324443914ull }, { "BomberFine", 4437354u, 0x73090ffd4bfb92b4ull },
 		// (the Lancaster, 22 December 2026: today's as it stood at 8b1610ac7)
 		{ "Lancaster", 1699488u, 0x7bb57f39aa2b222aull }, { "LancasterFine", 5609472u, 0xf15ec02880161190ull },
