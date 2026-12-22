@@ -6,9 +6,12 @@
 #include "Battle/SeaFeed.h"
 #include "Battle/SeaLookField.h" // (the release 2 ocean, step 11: the field's hour, sun and night for the day)
 #include "Battle/SeaLookSwitches.h" // (the release 2 ocean, step 0: the "Sea look:" line)
+#include "Battle/SeaReel.h" // (the ship detail plan, R1.1: the BEFORE reel)
 #include "Battle/SeaSailors.h"
 #include "Battle/SeaShow.h"
+#include "Battle/SeaWordsCore.h"
 #include "Battle/ShipGuns.h"
+#include "Battle/ShipPaintCore.h" // (the ship detail plan, round 1: the ships' paint at sea)
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -21,6 +24,7 @@
 #include "Campaign/CampaignHUD.h"
 #include "Campaign/CampaignMapActor.h"
 #include "Campaign/CampaignMiniatures.h"
+#include "Campaign/TheaterStillMesh.h"
 #include "Components/AudioComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -38,6 +42,7 @@
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -70,6 +75,13 @@
 #include <utility>
 #include <vector>
 
+// (the ship detail plan, R1.1: the reel reads the engine's draw calls and primitives of the last frame, GNumDrawCallsRHI
+// and GNumPrimitivesDrawnRHI, only where this engine has them, which the Mac's check in the reel's run sheet says; until
+// it is set to 1 here, the reel's lines say "draw calls not read")
+#ifndef THEATER_SEA_REEL_DRAW_CALLS
+#define THEATER_SEA_REEL_DRAW_CALLS 0
+#endif
+
 /** What the scene keeps of the action: the recording, the playback core, and the battle's clock. */
 struct FSeaBattleState
 {
@@ -77,6 +89,9 @@ struct FSeaBattleState
 	SeaFeed::Recording Rec;
 	SeaShow::Show Show;
 	size_t Taken = 0;       // the recording's views handed to the show so far
+	/** The naval rules' "Friendly torpedoes" switch as the recording says it (SeaFeed::FriendlyTorpedoes): the torpedo
+	 * words' gate, read once; off, they show nothing. */
+	bool bFriendlyTorpedoes = false;
 	double BattleT = 0.0;   // the battle's clock now (seconds)
 	double BeginT = 0.0, EndT = 0.0;
 	/** The sailor files read (Content/Models/Soldiers/soldier_<ARMY>_sailor.json), and the navies' dresses over them as
@@ -1712,6 +1727,50 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	// (the release 2 ocean plan, step 1(a), pay first: DrawMarks' two meshes sent again in place while their shape holds,
 	// -TheaterSeaMarksPool=1; by default, until the Mac's A/B, both made afresh every frame, as today)
 	bMarksPool = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaMarksPool=");
+	// (the ship detail plan, R1.1: the BEFORE reel's two switches, taken only in a picture run and never in the month's
+	// scene, their values in force written back for the "Sea look:" line; Battle/SeaReel.h)
+	{
+		const SeaReel::Taken Reel = SeaReel::Take(SeaLook, !ShotFolder.IsEmpty() && !bMonthScene);
+		ReelShots = Reel.Shots;
+		ReelRide = Reel.Strip;
+		bReel = !ReelShots.empty();
+		bRideStrip = ReelRide.bOn;
+	}
+	// (the sea free eye, Battle/SEA-FREE-EYE.md: a camera the player flies, -TheaterSeaFreeEye=1, taken only in a full
+	// battle watched live, never in the month's scene nor a picture run; -TheaterSeaFreeEyeRide=1 and
+	// -TheaterSeaFreeEyeDrive= (tour, or a drive file: the Mac's check) only with it; their values in force written back
+	// for the "Sea look:" line. Off, nothing of it runs.)
+	{
+		const SeaFreeEye::Taken FreeTaken = SeaFreeEye::Take(SeaLook, !bMonthScene && ShotFolder.IsEmpty());
+		bFreeEye = FreeTaken.bOn;
+		bFreeRide = FreeTaken.bRide;
+		Free = FreeEye::Eye();
+		Free.Set = SeaFreeEye::SeaSettings(16.0 / 9.0); // (its lenses fitted again to the window's shape at each take, its ceiling each frame)
+		FreeState = SeaFreeEye::State();
+		FreeState.bRide = bFreeRide;
+		FreeFloor = SeaFreeEye::SeaFloor(); // (today's still face: the swell's lane hands it FleetWaves::SampleNear on the scene's Near)
+		bFreeNow = false;
+		FreeHero = -1;
+		FreeRealNow = 0.0;
+		FreeCeiling = SeaFreeEye::EyeMost;
+		FunnelsFree = SeaFreeEye::Refresh();
+		WrecksFree = SeaFreeEye::Refresh();
+		if (bFreeEye && FreeTaken.Drive != "off")
+		{
+			std::string DriveText = FreeTaken.Drive == "tour" ? std::string(SeaFreeEye::TourText()) : std::string();
+			FString DriveFile;
+			if (FreeTaken.Drive != "tour" && FFileHelper::LoadFileToString(DriveFile, UTF8_TO_TCHAR(FreeTaken.Drive.c_str())))
+			{
+				DriveText = TCHAR_TO_UTF8(*DriveFile);
+			}
+			std::string DriveError = DriveText.empty() ? std::string("no such file") : std::string();
+			if (DriveText.empty() || !SeaFreeEye::ParseDrive(DriveText, FreeState.D, DriveError))
+			{
+				UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaFreeEyeDrive=%s does not read (%s): no drive."), UTF8_TO_TCHAR(FreeTaken.Drive.c_str()), UTF8_TO_TCHAR(DriveError.c_str()));
+				FreeState.D = SeaFreeEye::Drive();
+			}
+		}
+	}
 	// S6 hook (heavy weather; the look bible's S6, the release 2 ocean plan steps 6(b) and 12(b)): the bow sheets under
 	// -TheaterSeaSpray=1, and the hulls' ice under -TheaterSeaIce=1 (the frost set on the stage below). Both off by default:
 	// nothing is drawn. The gale is false here until step 14(c) lands it (the sea gale switch, another thread's, which is not
@@ -1723,6 +1782,24 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	const bool bSeaSpray = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaSpray=");
 	Weather.Reset();
 	const bool bSeaIce = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaIce=");
+	// (the ship detail plan, round 1: the ships at sea, each off by default and each for review pictures until the art
+	// director's Mac check, so, as the reel's two, never taken in the month's scene inside a campaign.
+	// -TheaterSeaShipLight=: the file's shade on each point and the ships' top light, the art director's 0.10 asked as 1 or
+	// on, or a top light of its own from 0.0 to 0.30 to at most four places (0.08, 0.12, or the map's 0.26 to compare),
+	// with or without the skin; off or 0 for none; anything else (0.0000000001 among it) refused and taken as off.
+	// -TheaterSeaShipSkin=1: the rust ramp, the ruled salt, the wooden deck held, and M_MapSurface's own wear on the sea's
+	// steel ink, its blot mottle with no chips; both set on the stage once the sea is raised, below, before a ship is laid.
+	// -TheaterSeaShipShade=1: occlusion, contact shadows of 0.3 m and shadow quality 3, taken with the room and given back
+	// as the scene ends.)
+	const SeaLookSwitches::Number ShipLight = SeaLookSwitches::TakeReviewNumber(SeaLook, "TheaterSeaShipLight=", !bMonthScene, ShipPaintCore::SeaTopLight, ShipPaintCore::SeaTopLightMost);
+	if (ShipLight.bRefused)
+	{
+		UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaShipLight=%s refused: it takes off, 0, 1, on, or a top light from 0.0 to %.2f to at most %d places after the point. Taken as off."),
+			UTF8_TO_TCHAR(ShipLight.Typed.c_str()), ShipPaintCore::SeaTopLightMost, SeaLookSwitches::NumberPlaces);
+	}
+	const bool bShipLight = ShipLight.Value > 0.0f;
+	const bool bShipSkin = SeaLookSwitches::TakeReview(SeaLook, "TheaterSeaShipSkin=", !bMonthScene);
+	bShipShade = SeaLookSwitches::TakeReview(SeaLook, "TheaterSeaShipShade=", !bMonthScene);
 	// (funnel smoke wherever the kit has its own "funnel" kind; with a kit before it, none: the air trail borrowed for it
 	// stood as a fence of streaks behind a ship, the first Mac frames of 21 November. "-TheaterSeaNoFunnels" for none.)
 	bFunnels = SeaParts::HasFunnelSmoke<FBattleEffects>() && !FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaNoFunnels"));
@@ -1738,9 +1815,14 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 			}
 		}
 	}
+	// (the shore guns plan, sea-scene/shore-guns/plan.md R1.8: the shelling scene's own switch, -TheaterSeaShore=1, off by
+	// default and its value in force written back for the "Sea look:" line. Under it the reader takes a staged shelling's
+	// coast, its own events and its windows' shots, where the recording has them, and keeps them beside the show; nothing
+	// is drawn from them yet (R2 on). Off, every recording is read exactly as before.)
+	const bool bSeaShore = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaShore=");
 	SeaFeed::Recording Rec;
 	std::string Error;
-	if (!SeaFeed::ReadRecording(Narrow(Text), Rec, Error) || Rec.Views.empty())
+	if (!SeaFeed::ReadRecording(Narrow(Text), Rec, Error, bSeaShore) || Rec.Views.empty())
 	{
 		UE_LOG(LogTheater, Warning, TEXT("Sea battle: %s: %s"), *Where, Error.empty() ? TEXT("no views") : *Wide(Error));
 		return false;
@@ -1750,6 +1832,7 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	State = MakeShared<FSeaBattleState>(Seed);
 	FSeaBattleState& S = *State;
 	S.Rec = std::move(Rec);
+	S.bFriendlyTorpedoes = SeaFeed::FriendlyTorpedoes(S.Rec);
 	S.Show.SetField(S.Rec.Board);
 	// Enemy boats unseen until found (the player's side from the first view's "me", as bDefender below): her hull, her
 	// wake, her looks and the camera's eye kept off her until an escort holds her, a blow finds her or she is out of the
@@ -1780,6 +1863,14 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 
 	// The effects kit, drawn out to the sea distance (a fleet action is watched from far off).
 	Effects = MakeUnique<FBattleEffects>();
+	// Effects (R2), no false brass at sea (-TheaterSeaNoFalseCases; item 11 of Brian's film details, 26 November): the big
+	// turrets fire by the howitzer's row, whose field-gun case was thrown on the water and left lying there; laid over,
+	// no gun standing on "water" throws one (battle-fx-sea-cases.json, ground_cases.not_on)
+	if (FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaNoFalseCases")))
+	{
+		Effects->LayOver(TEXT("battle-fx-sea-cases.json"));
+		UE_LOG(LogTheater, Log, TEXT("Sea battle: no ground gun's case thrown on the water (-TheaterSeaNoFalseCases, release 2)"));
+	}
 	// (its ground: a ship's deck where the point lies over one, so a hit that is not on armour bursts on her deck, not at
 	// the sea inside her hull; the sea's face everywhere else)
 	if (!Effects->Begin(Root, UnitsPerMetre, [this](const FVector& Point)
@@ -1853,6 +1944,25 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	// S6 hook (ship ice): the frost of the battle's place, month and wind set on the stage, which glazes each hull's colours
 	// as LayShip lays her (Battle/ShipIce; -TheaterSeaIce=1 only, so by default the hulls are laid as made).
 	if (bSeaIce) { FHeavyWeather::Ice(Stage, S.Rec.Board, S.Show.WindSpeed(), S.Show.WindFrom(), S.BeginT); } // S6 hook (ship ice)
+	// (the ship detail plan, round 1: the ships' paint at sea, set on the stage before it lays a ship. The map, Pearl Harbor
+	// and Midway never set it, so they lay today's paint; so does this scene with both switches off, and the month's scene,
+	// which never takes them. The top light shows with or without the skin: the stage gives its steel ink the wear the lift
+	// needs, the skin's own or, with the light alone, too little to lay a mottle anyone could see (ShipPaintCore::SteelOf);
+	// the skin alone draws no top light, as the sea never has.)
+	if (bShipLight || bShipSkin)
+	{
+		ShipPaintCore::Options Paint;
+		Paint.bShade = bShipLight;
+		Paint.TopLight = bShipLight ? ShipLight.Value : -1.0f;
+		Paint.bRustRamp = bShipSkin;
+		Stage->SetShipPaint(Paint, bShipSkin ? ShipPaintCore::SeaFirstLookWear : 0.0f);
+		const FString TopLightSaid = !bShipLight ? FString(TEXT("none, as the sea has always drawn"))
+			: FString(UTF8_TO_TCHAR(SeaLookSwitches::NumberSaid(ShipLight.Value).c_str())) +
+				(bShipSkin ? FString() : FString::Printf(TEXT(" (the light alone: the steel ink's wear at %.2f, too little to show its mottle)"), ShipPaintCore::SeaLightAloneWear));
+		UE_LOG(LogTheater, Display, TEXT("Sea battle: the ships' paint at sea: the file's shade %s, the top light %s, the rust ramp %s."),
+			bShipLight ? TEXT("on") : TEXT("off"), *TopLightSaid,
+			bShipSkin ? *FString::Printf(TEXT("on, with the wooden decks held and the steel ink's own wear at %.1f (its blot mottle, no chips)"), ShipPaintCore::SeaFirstLookWear) : TEXT("off"));
+	}
 
 	// The paint: the wakes and tracks see-through and unlit (M_Highlight, by each point's alpha), the aircraft as the
 	// air battle's.
@@ -1976,6 +2086,27 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	}
 	TakeTheRoom(SunAzimuth, SunElevation);
 	DressTheDay(); // (step 11: field mode's exposure, night grade and unlit inks; nothing in seed mode)
+	// (the ship detail plan, round 1, -TheaterSeaShipShade=1: the soft shade in corners and under things, the contact shadows
+	// and the finer sun shadows, which the map's speed trims switch off for the whole game, back at sea as the land battle
+	// has them; the console's own values kept and given back however the scene ends, EndPlay)
+	if (bShipShade && KeptShipShade.IsEmpty())
+	{
+		static const TPair<const TCHAR*, const TCHAR*> SeaShade[] = {
+			{ TEXT("r.AmbientOcclusionLevels"), TEXT("-1") },
+			{ TEXT("r.ContactShadows"), TEXT("1") },
+			{ TEXT("sg.ShadowQuality"), TEXT("3") },
+		};
+		for (const TPair<const TCHAR*, const TCHAR*>& One : SeaShade)
+		{
+			if (IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(One.Key))
+			{
+				KeptShipShade.Add(TPair<FString, FString>(One.Key, Variable->GetString()));
+				Variable->Set(One.Value, ECVF_SetByCode);
+			}
+		}
+		UE_LOG(LogTheater, Display, TEXT("Sea battle: the shade at sea: occlusion, contact shadows (%s) and shadow quality 3, %d of 3 settings found."),
+			KeptShipContact >= 0.0f ? TEXT("0.3 m of world on the sun") : TEXT("no sun's lamp found for their length"), KeptShipShade.Num());
+	}
 	// The clouds and the weather (the release 2 ocean plan, step 13): the day's sky from the recording's field, laid
 	// through the air battle's own clouds, with the cloud dome, the clouds' shade on the sea and the far rain behind
 	// their own switches. Nothing is drawn unless one is asked for.
@@ -1997,6 +2128,15 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		{
 			SkyWeather->SetDayLight(Day.UnlitShare); // (step 11: the dome, the sheets and the rain dim with the day)
 		}
+	}
+	if (bFreeEye)
+	{
+		// (the sea free eye: its ceiling under this battle's sky, 150 m under a deck the dome draws, fixed for the battle
+		// as the day is laid once; the player's side for Tab, as the views' "me")
+		double DeckBase = -1.0;
+		const bool bDeck = SkyWeather && SkyWeather->DeckDrawn(DeckBase);
+		FreeCeiling = SeaFreeEye::Ceiling(bDeck, DeckBase);
+		FreeSide = SeaFeed::SideOf(S.Rec.Views.front().Head.Me) == 1 ? 1 : 0;
 	}
 	if (Effects)
 	{
@@ -2069,6 +2209,10 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	}
 
 	PlanShots();
+	if (bReel || bRideStrip)
+	{
+		ReelPlan(); // (the ship detail plan, R1.1: the reel's shots kept, or the ride strip's one)
+	}
 	if (!ShotFolder.IsEmpty())
 	{
 		IFileManager::Get().MakeDirectory(*ShotFolder, true);
@@ -2160,6 +2304,22 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		if (ACampaignGameMode* Campaign = Cast<ACampaignGameMode>(UGameplayStatics::GetGameMode(this)))
 		{
 			Campaign->DuckForScene(true);
+		}
+	}
+	else if (bFreeEye)
+	{
+		// (the sea free eye: the screen focused so the camera's keys come to it, under GameAndUI, not UI only: the keys it
+		// leaves unhandled, Escape, Space, M, N, H, 1-5 and the rest, go on to the campaign exactly as with the switch off;
+		// HideScreen gives the campaign's own mode back)
+		if (APlayerController* Controller = Here->GetFirstPlayerController(); Controller && Screen.IsValid())
+		{
+			FInputModeGameAndUI Mode;
+			Mode.SetWidgetToFocus(Screen);
+			Mode.SetHideCursorDuringCapture(false);
+			Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+			Controller->SetInputMode(Mode);
+			Controller->SetShowMouseCursor(true);
+			bOwnInput = true;
 		}
 	}
 	UE_LOG(LogTheater, Display, TEXT("Sea battle: %s, %s (%s), %d views, %.0f s, the sun at %.0f degrees and %.0f up at %.1f h, %d shots%s%s."), *RecordKey,
@@ -2306,6 +2466,16 @@ void ASeaBattle::TakeTheRoom(double SunAzimuth, double SunElevation)
 				Fog->SetFogInscatteringColor(Ink);
 			}
 		}
+	}
+	// (the ship detail plan, round 1, -TheaterSeaShipShade=1: the sun's contact shadow a world length, 0.3 m, as the land
+	// battle's, enough to ground a gun house or a boat on her deck; given back in GiveBackTheRoom)
+	if (bShipShade && BattleKey.IsValid() && KeptShipContact < 0.0f)
+	{
+		KeptShipContact = BattleKey->ContactShadowLength;
+		bKeptShipContactInWorld = BattleKey->ContactShadowLengthInWS;
+		BattleKey->ContactShadowLengthInWS = true;
+		BattleKey->ContactShadowLength = 0.3f * static_cast<float>(UnitsPerMetre);
+		BattleKey->MarkRenderStateDirty();
 	}
 	LightTheBattle();
 }
@@ -2456,6 +2626,14 @@ void ASeaBattle::GiveBackTheRoom()
 			}
 		}
 	}
+	// (the ship detail plan, round 1: the sun's own contact shadow again, -TheaterSeaShipShade=1)
+	if (KeptShipContact >= 0.0f && BattleKey.IsValid())
+	{
+		BattleKey->ContactShadowLength = KeptShipContact;
+		BattleKey->ContactShadowLengthInWS = bKeptShipContactInWorld;
+		BattleKey->MarkRenderStateDirty();
+	}
+	KeptShipContact = -1.0f;
 	BattleKey.Reset();
 	KeptHazes.Reset();
 	KeptLamps.Reset();
@@ -2695,7 +2873,12 @@ void ASeaBattle::LayAndSteer()
 			Given.Nation = SeaParts::Wide(Ship.Nation);
 			Given.At = At;
 			Given.Face = Face;
+			const uint64 LaidFrom = bReel || bRideStrip ? FPlatformTime::Cycles64() : 0; // (the ship detail plan, R1.1: each laying timed)
 			Stage->SetShips(TArray<FStageShip>{ Given });
+			if (bReel || bRideStrip)
+			{
+				ReelLaid(Ship.Key, Given.Class, Given.Nation, FPlatformTime::ToMilliseconds64(FPlatformTime::Cycles64() - LaidFrom));
+			}
 			Laid.Add(Ship.Key);
 			double Long = Ship.Long;
 			FVector Bow = FVector::ZeroVector;
@@ -4042,7 +4225,9 @@ void ASeaBattle::DrawWrecks()
 	// Two meshes: what is near the eye (LiveReach), every man going over the side or up a net and the boats, laid every
 	// frame and throwing shadows; the rest laid twice a second and at a cut, as it barely moves at that distance. A thing
 	// new since the far mesh was laid is laid with the near until the next.
-	const bool bFarDue = TicksSinceCut == 0 || Now - WrecksFarAt >= WreckFarEvery || Now < WrecksFarAt;
+	// (the sea free eye: while it owns the camera, at its cut, once it has moved half LiveReach, or half a real second)
+	const bool bFarDue = bFreeNow ? SeaFreeEye::FarWreckDue(WrecksFree, FreeRealNow, SeaFreeEye::Vec{ EyeBoard.X, EyeBoard.Y, EyeBoard.Z }, TicksSinceCut == 0, 0.5 * LiveReach)
+	                              : (TicksSinceCut == 0 || Now - WrecksFarAt >= WreckFarEvery || Now < WrecksFarAt);
 	if (bFarDue)
 	{
 		WrecksFarAt = Now;
@@ -4678,11 +4863,11 @@ void ASeaBattle::DrawWrecks()
 					{
 						// (into the copies of his new pose: a slot put away there before, or a new one)
 						SailorAway(*Had);
-						TArray<int32>& Free = SailorFree[Copy];
+						TArray<int32>& Spare = SailorFree[Copy];
 						const FTransform Put(Turn, Feet);
-						if (Free.Num() > 0)
+						if (Spare.Num() > 0)
 						{
-							Had->Slot = Free.Pop();
+							Had->Slot = Spare.Pop();
 							SailorCopies[Copy]->UpdateInstanceTransform(Had->Slot, Put, false, false, true);
 						}
 						else
@@ -5105,12 +5290,20 @@ void ASeaBattle::RunTrails()
 	// what she has while she stays a little inside the count, so plumes are not stopped and started as ships pass.
 	// (chosen again at once when the camera cuts, and the ships the shot is of first of all: the hero destroyer of the
 	// funnels picture went without, Samar r2e frame 01)
-	if (bFunnels && (Now - FunnelsChosenAt >= 4.0 || ShotNow != FunnelsShot))
+	// (the sea free eye: while it owns the camera, chosen again on its own cut, a change of the ship it follows, or once
+	// it has moved 1 km or 4 real seconds have passed, never on the director's shot changing unseen; its hero first)
+	const bool bFunnelsFree = bFunnels && bFreeNow;
+	if (bFunnelsFree ? SeaFreeEye::FunnelsDue(FunnelsFree, FreeRealNow, SeaFreeEye::Vec{ BoardOf(EyeAt).X, BoardOf(EyeAt).Y, BoardOf(EyeAt).Z }, TicksSinceCut == 0, FreeHero)
+	                 : (bFunnels && (Now - FunnelsChosenAt >= 4.0 || ShotNow != FunnelsShot)))
 	{
 		FunnelsChosenAt = Now;
 		FunnelsShot = ShotNow;
 		int32 Hero = -1, Second = -1;
-		if (Shots.IsValidIndex(ShotNow))
+		if (bFunnelsFree)
+		{
+			Hero = FreeHero;
+		}
+		else if (Shots.IsValidIndex(ShotNow))
 		{
 			Hero = Shots[ShotNow].Subject;
 			Second = Shots[ShotNow].Kind == ESeaShot::Funnels ? Shots[ShotNow].Other : -1;
@@ -6571,9 +6764,12 @@ void ASeaBattle::AimEye()
 	const double WantCut = Shots.IsValidIndex(Want) ? Shots[Want].At - SeaParts::CutBefore : S.EndT + 1e9;
 	const int32 Standing = Under ? Under->StandsIn(S.BattleT, WantCut, !ShotFolder.IsEmpty()) : INDEX_NONE;
 	bool bUnderEye = Standing != INDEX_NONE && Under->EyeFor(Standing, S.Show, S.BattleT, From, To, Lens);
+	// (the torpedo words: the ship the eye is on, its shot's subject while that shot's own eye is used)
+	EyeSubject = !bUnderEye && Shots.IsValidIndex(Want) ? Shots[Want].Subject : -1;
 	if (!bUnderEye && (!Shots.IsValidIndex(Want) || !ShotEye(Shots[Want], From, To, Lens)))
 	{
 		ShotEye(Whole, From, To, Lens);
+		EyeSubject = -1;
 	}
 	// (the under shots of a picture run go through ShotEye: its eye is under the water too)
 	bUnderEye = bUnderEye || (Shots.IsValidIndex(Want) && Shots[Want].Kind == ESeaShot::Under && From.Z < 0.0);
@@ -6584,13 +6780,27 @@ void ASeaBattle::AimEye()
 	}
 	const int32 WasWindow = UnderWindow;
 	UnderWindow = bUnderEye ? (Standing != INDEX_NONE ? Standing : static_cast<int32>(Shots[Want].Way.X)) : INDEX_NONE; // U1 hook
+	// SeaFreeEye block begins (Battle/SEA-FREE-EYE.md: with -TheaterSeaFreeEye=1 and the camera his, everything above ran
+	// as the director's, untouched, and ShotNow still follows his plan below; the free eye's picture replaces From, To and
+	// Lens, and none of the director's under windows is this picture's; his own dive, U, keeps the director's)
+	bool bFreeCut = false;
+	bFreeNow = false;
+	if (bFreeEye)
+	{
+		FreeAim(Standing == FSeaUnder::ByHandWindow, From, To, Lens, bFreeNow, bFreeCut);
+		if (bFreeNow)
+		{
+			UnderWindow = INDEX_NONE;
+		}
+	}
+	// SeaFreeEye block ends
 	// A cut: a new shot whose eye is not where the last left it, the first, or after a skip. (The ride strip's pictures
 	// follow on from each other, the eye carried with her: no cut, the history kept.) U1 hook (under water): through the
 	// sea's face, and from one window to another, always a clean cut.
 	const FVector Looking = (To - From).GetSafeNormal();
 	const bool bMoved = FVector::Dist(From, EyeAt) > 25.0 * UnitsPerMetre || FMath::Abs(Lens - EyeLens) > 2.0 ||
 		FVector::DotProduct(Looking, EyeFacing.Vector()) < FMath::Cos(FMath::DegreesToRadians(3.0));
-	if (bEyeCut || (Want != ShotNow && bMoved) || ((From.Z < 0.0) != (EyeAt.Z < 0.0)) || (UnderWindow != WasWindow && bMoved))
+	if (SeaFreeEye::CutNow(bFreeNow, bEyeCut, bFreeCut, Want != ShotNow, bMoved, (From.Z < 0.0) != (EyeAt.Z < 0.0), UnderWindow != WasWindow))
 	{
 		bEyeCut = false;
 		TicksSinceCut = 0;
@@ -6643,6 +6853,11 @@ void ASeaBattle::TakePictures()
 	{
 		return;
 	}
+	if (bRideStrip)
+	{
+		RideStripFrame(); // (the ship detail plan, R1.1: a picture every frame of the strip, then the scene quits)
+		return;
+	}
 	FSeaBattleState& S = *State;
 	if (!Shots.IsValidIndex(NextPicture))
 	{
@@ -6670,6 +6885,10 @@ void ASeaBattle::TakePictures()
 		PictureAt = RealT;
 		++PicturesTaken;
 		bLastFrameApart = true;
+		if (bReel) // (the ship detail plan, R1.1: held until 8 s after the picture or 3 s before the next kept shot)
+		{
+			ReelHoldUntil = SeaReel::HoldUntil(S.BattleT, Shots.IsValidIndex(NextPicture + 1) ? Shots[NextPicture + 1].At : S.EndT + 15.0);
+		}
 		if (Shot.Kind == ESeaShot::Water && Shot.Spot.X < 0.0)
 		{
 			// (the ride strip: each ship's pose as the show gives it, to read the frame against; a ship's pitch plus is by
@@ -6685,9 +6904,17 @@ void ASeaBattle::TakePictures()
 			}
 		}
 	}
+	else if (bReel && PictureAt >= 0.0 && S.BattleT < ReelHoldUntil)
+	{
+		// (the ship detail plan, R1.1: the reel's shot held, its frames counted, the camera on it)
+	}
 	else if (PictureAt >= 0.0 && RealT >= PictureAt + 0.5)
 	{
 		// (half a second for the picture to be written before the camera moves on)
+		if (bReel)
+		{
+			ReelSayShot(Shot); // (the ship detail plan, R1.1: the held shot's numbers)
+		}
 		Shot.bTaken = true;
 		++NextPicture;
 		PictureAt = -1.0;
@@ -6713,6 +6940,10 @@ void ASeaBattle::SayFrameTimes()
 	UE_LOG(LogTheater, Display, TEXT("Sea battle: frame times over %d frames (%.0f s, %dx%d): mean %.1f ms (%.0f a second), middle %.1f, 95th in the hundred %.1f, 99th %.1f, worst %.1f; %d frames apart (skips ahead, %d pictures)."),
 		Sorted.Num(), Sum, Size.X, Size.Y, 1000.0 * Sum / Sorted.Num(), Sum > 0.0 ? Sorted.Num() / Sum : 0.0, At(0.5), At(0.95), At(0.99), At(1.0), FramesLeftOut, PicturesTaken);
 	SayThreadsAndLook(); // (the release 2 ocean plan, step 0)
+	if (bReel || bRideStrip)
+	{
+		UE_LOG(LogTheater, Display, TEXT("%s"), UTF8_TO_TCHAR(SeaReel::LaidSum(ReelLaidMs).c_str())); // (the ship detail plan, R1.1)
+	}
 	if (SkyWeather)
 	{
 		SkyWeather->SayFrameTimes(); // (step 13: the cloud dome's paints)
@@ -6754,6 +6985,153 @@ void ASeaBattle::Quit(const FString& Why)
 	SetActorTickEnabled(false);
 	UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
 	FPlatformMisc::RequestExit(false);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The BEFORE reel (the ship detail plan, R1.1; Battle/SeaReel.h): review pictures only, each switch off by default, so
+// none of this runs unless -TheaterSeaReel= or -TheaterSeaRideStrip= is asked for with -TheaterSeaBattleShots=.
+
+void ASeaBattle::ReelPlan()
+{
+	if (bRideStrip)
+	{
+		// (one shot, a hit's eye on her, which follows her each frame; its name is for the pictures only)
+		FShot Ride;
+		Ride.Kind = ESeaShot::Hit;
+		Ride.Subject = ReelRide.Ship;
+		Ride.At = ReelRide.From;
+		Ride.Name = UTF8_TO_TCHAR(SeaReel::RideName(ReelRide.Ship).c_str());
+		Shots.Reset();
+		Shots.Add(Ride);
+		UE_LOG(LogTheater, Display, TEXT("Sea battle: ride strip of ship %d from %.3f s for %.0f s: a picture and a line every frame, then the scene quits."), ReelRide.Ship,
+			ReelRide.From, ReelRide.Seconds);
+		return;
+	}
+	// (the reel's "under": the first window under the water that is not its -burst picture)
+	FString FirstUnder;
+	for (const FShot& Shot : Shots)
+	{
+		if (Shot.Kind == ESeaShot::Under && !Shot.Name.EndsWith(TEXT("-burst")))
+		{
+			FirstUnder = Shot.Name;
+			break;
+		}
+	}
+	const int32 Planned = Shots.Num();
+	std::vector<std::string> Seen;
+	for (const FShot& Shot : Shots)
+	{
+		Seen.push_back(SeaReel::Unnumbered(std::string(TCHAR_TO_UTF8(*Shot.Name))));
+		if (!FirstUnder.IsEmpty() && Shot.Name == FirstUnder)
+		{
+			Seen.push_back("under");
+		}
+	}
+	// (their planned numbers and moments unchanged)
+	Shots.RemoveAll([this, &FirstUnder](const FShot& Shot)
+		{ return !SeaReel::Keeps(ReelShots, std::string(TCHAR_TO_UTF8(*Shot.Name)), !FirstUnder.IsEmpty() && Shot.Name == FirstUnder); });
+	std::vector<std::pair<std::string, double>> Kept;
+	for (const FShot& Shot : Shots)
+	{
+		Kept.emplace_back(std::string(TCHAR_TO_UTF8(*Shot.Name)), Shot.At);
+	}
+	std::vector<std::string> Missing;
+	for (const std::string& One : ReelShots)
+	{
+		if (std::find(Seen.begin(), Seen.end(), One) == Seen.end())
+		{
+			Missing.push_back(One);
+		}
+	}
+	UE_LOG(LogTheater, Display, TEXT("%s"), UTF8_TO_TCHAR(SeaReel::OpenLine(ReelShots, Planned, Kept, Missing).c_str()));
+}
+
+void ASeaBattle::ReelCount(double Took)
+{
+	FSeaBattleState& S = *State;
+	if (!Shots.IsValidIndex(NextPicture) || !SeaReel::Counts(ShotNow == NextPicture, TicksSinceCut >= SeaParts::SettleTicks, bLastFrameApart, RealT, Took,
+		Shots[NextPicture].At, S.BattleT, PictureAt >= 0.0, RealT - PictureAt))
+	{
+		return;
+	}
+	// (the ship parts on screen: the stage's own meshes, not its ground, sea and works, drawn in the last frame; on their
+	// far mesh where that section is the one shown)
+	int32 Parts = 0, Far = 0;
+	TArray<UProceduralMeshComponent*> Meshes;
+	Stage->GetComponents(Meshes);
+	for (const UProceduralMeshComponent* Mesh : Meshes)
+	{
+		if (Mesh && !Mesh->IsA<UTheaterStillMesh>() && Mesh->IsVisible() && Mesh->WasRecentlyRendered(0.1f))
+		{
+			++Parts;
+			Far += Mesh->IsMeshSectionVisible(1) ? 1 : 0;
+		}
+	}
+#if THEATER_SEA_REEL_DRAW_CALLS
+	const int32 Calls = GNumDrawCallsRHI[0], Prims = GNumPrimitivesDrawnRHI[0];
+#else
+	const int32 Calls = -1, Prims = -1;
+#endif
+	// (the threads' times read as the threads' line reads them, Tick's Threads.Add)
+	ReelHeld.Add(FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(GRHIThreadTime),
+		FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), 1000.0 * Took, S.BattleT, Parts, Far, Calls, Prims);
+}
+
+void ASeaBattle::ReelLaid(int32 Key, const FString& Class, const FString& Nation, double Ms)
+{
+	FString File;
+	FVector Stretch = FVector::OneVector;
+	if (!Stage || !Stage->ShipModel(Key, File, Stretch) || File.IsEmpty())
+	{
+		File.Empty();
+	}
+	else
+	{
+		File = FPaths::GetCleanFilename(File) + TEXT(".json");
+	}
+	const std::string Line = SeaReel::LaidLine(Key, std::string(TCHAR_TO_UTF8(*Class)), std::string(TCHAR_TO_UTF8(*Nation)), std::string(TCHAR_TO_UTF8(*File)), Ms,
+		State.IsValid() ? State->BattleT : 0.0, bSkipping);
+	UE_LOG(LogTheater, Display, TEXT("%s"), UTF8_TO_TCHAR(Line.c_str()));
+	ReelLaidMs.push_back(static_cast<float>(Ms));
+	ReelHeld.Lay(Ms);
+}
+
+void ASeaBattle::ReelSayShot(const FShot& Shot)
+{
+	const std::string Line = SeaReel::ShotLine(std::string(TCHAR_TO_UTF8(*Shot.Name)), SeaReel::WordsOf(static_cast<int>(Shot.Kind)), Shot.Subject, Shot.At, ReelHeld);
+	UE_LOG(LogTheater, Display, TEXT("%s"), UTF8_TO_TCHAR(Line.c_str()));
+	ReelHeld = SeaReel::Held();
+	ReelHoldUntil = -1.0;
+}
+
+void ASeaBattle::RideStripFrame()
+{
+	FSeaBattleState& S = *State;
+	if (SeaReel::RideOver(ReelRide, S.BattleT) || !Shots.IsValidIndex(0))
+	{
+		if (QuitAt < 0.0)
+		{
+			QuitAt = RealT + 1.5; // (the last pictures written first)
+		}
+		else if (RealT >= QuitAt)
+		{
+			Quit(TEXT("the ride strip is taken"));
+		}
+		return;
+	}
+	if (!SeaReel::InRide(ReelRide, S.BattleT) || ShotNow != 0 || TicksSinceCut < SeaParts::SettleTicks)
+	{
+		return;
+	}
+	const std::string Picture = SeaReel::RidePicture(std::string(TCHAR_TO_UTF8(*RecordKey)), ReelRide.Ship, RideFrame);
+	FScreenshotRequest::RequestScreenshot(FPaths::Combine(ShotFolder, FString(UTF8_TO_TCHAR(Picture.c_str()))), true, false);
+	const SeaShow::ShipOut* Ship = S.Show.Ship(ReelRide.Ship);
+	const std::string Line = SeaReel::RideLine(RideFrame, S.BattleT, ReelRide.Ship, Ship ? Ship->Class : std::string("not in the show"), Ship ? Ship->Heel : 0.0,
+		Ship ? Ship->Pitch : 0.0, Ship ? Ship->Heave : 0.0);
+	UE_LOG(LogTheater, Display, TEXT("%s"), UTF8_TO_TCHAR(Line.c_str()));
+	++RideFrame;
+	++PicturesTaken;
+	bLastFrameApart = true;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -7059,6 +7437,7 @@ void ASeaBattle::Tick(float DeltaSeconds)
 		return;
 	}
 	FSeaBattleState& S = *State;
+	FreeDt = DeltaSeconds; // (the sea free eye: real seconds, unclamped; the core holds them to a quarter second itself)
 	const double Dt = FMath::Clamp(static_cast<double>(DeltaSeconds), 0.0, 0.1);
 	// (the frame before this one, timed on the real clock: the battle's own frames, from its second second on; a gap
 	// over half a minute is the game held, not a frame)
@@ -7087,6 +7466,10 @@ void ASeaBattle::Tick(float DeltaSeconds)
 	{
 		Quit(TEXT("the bench run is over")); // (the release 2 ocean plan, step 0: Tools/sea_bench.sh)
 		return;
+	}
+	if (bReel)
+	{
+		ReelCount(Took); // (the ship detail plan, R1.1: the frame just drawn, counted to its kept shot)
 	}
 	bLastFrameApart = false;
 	RealT += Dt;
@@ -7142,11 +7525,12 @@ void ASeaBattle::Tick(float DeltaSeconds)
 	RunTrails();
 	DrawMarks();
 	AimEye();
+	PlaceTorpedoWords(); // (the torpedo words over the eye just aimed: Battle/SeaWordsCore)
 	// U1 hook (under water): the water round the eye once it is under the sea's face (its murk and light, the silt, the
 	// charges sinking, the sounds) and the U key; through the face, the lamps said again this same frame.
 	if (Under)
 	{
-		Under->Tick(S.Show, S.BattleT, EyeAt, EyeFacing, UnderWindow, bSkipping || bSkippedOn, !bMonthScene && ShotFolder.IsEmpty());
+		Under->Tick(S.Show, S.BattleT, EyeAt, EyeFacing, UnderWindow, bSkipping || bSkippedOn, !bMonthScene && ShotFolder.IsEmpty() && !bFreeEye);
 		if (Under->Crossed())
 		{
 			RoomCheckedAt = -10.0;
@@ -7240,8 +7624,154 @@ void ASeaBattle::UnderKey(bool bShift)
 	// skipping the scene (a modifier alone it lets by).
 	if (Under && State.IsValid())
 	{
-		Under->PressU(bShift, State->Show, State->BattleT, EyeAt);
+		// (the sea free eye: a U that gave the free camera back dives from the director's eye of the frame shown, never
+		// from where the free eye was flown, so the free eye never aims a dive (Q9); off, bFreeNow is false: EyeAt)
+		Under->PressU(bShift, State->Show, State->BattleT, bFreeNow ? FreeDirAt : EyeAt);
 	}
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The sea free eye (Battle/SEA-FREE-EYE.md): the screen's hands to the glue, and the glue's frame to AimEye. Every rule is
+// the glue's (Battle/SeaFreeEyeGlue, tested in the cloud by Tools/sea_free_eye); these only move values.
+
+bool ASeaBattle::FreeKey(SeaFreeEye::KeyName Key, bool bDown, bool bShift, bool bRepeat, bool bChord)
+{
+	if (!bFreeEye)
+	{
+		return false;
+	}
+	// (the screen's answer is the glue's rule: a release Handled only for a key whose press the screen took)
+	SeaFreeEye::KeyTaken Taken = SeaFreeEye::KeyTaken::NotMine;
+	const bool bHandled = SeaFreeEye::ScreenKey(FreeState, Key, bDown, bShift, bRepeat, bChord, Taken);
+	bool bDive = false;
+	if (Taken == SeaFreeEye::KeyTaken::Under)
+	{
+		// (the lead's ruling on Q9: U while he has the free camera first gives it back to the director, as C does, and
+		// then works exactly as today; while a drive plays, nothing)
+		SeaFreeEye::UnderPressed(FreeState, bDive);
+	}
+	if (bDive)
+	{
+		UnderKey(bShift);
+	}
+	return bHandled;
+}
+
+void ASeaBattle::FreeWheel(float Notches)
+{
+	if (bFreeEye && FMath::IsFinite(Notches))
+	{
+		FreeState.H.Wheel += Notches;
+	}
+}
+
+void ASeaBattle::FreeGesture(double SlideRight, double SlideAhead, double Pinch, double Twist)
+{
+	if (bFreeEye)
+	{
+		FreeState.H.SlideRight += FMath::IsFinite(SlideRight) ? SlideRight : 0.0;
+		FreeState.H.SlideAhead += FMath::IsFinite(SlideAhead) ? SlideAhead : 0.0;
+		FreeState.H.Pinch += FMath::IsFinite(Pinch) ? Pinch : 0.0;
+		FreeState.H.Twist += FMath::IsFinite(Twist) ? Twist : 0.0;
+	}
+}
+
+void ASeaBattle::FreeClick(const FVector2D& Share, bool bDouble)
+{
+	UWorld* Here = GetWorld();
+	APlayerController* Controller = Here ? Here->GetFirstPlayerController() : nullptr;
+	int32 ViewW = 0, ViewH = 0;
+	if (Controller)
+	{
+		Controller->GetViewportSize(ViewW, ViewH);
+	}
+	FVector WorldAt = FVector::ZeroVector, WorldWay = FVector::ZeroVector;
+	if (!bFreeEye || !Controller || ViewW <= 0 || ViewH <= 0 ||
+		!Controller->DeprojectScreenPositionToWorld(static_cast<float>(Share.X * ViewW), static_cast<float>(Share.Y * ViewH), WorldAt, WorldWay))
+	{
+		return;
+	}
+	// (the board's ray: its start as a place, BoardOf; its way only swapped as the axes are, never scaled as a place is)
+	const FVector At = BoardOf(WorldAt);
+	SeaFreeEye::Ray Along;
+	Along.From = SeaFreeEye::Vec{ At.X, At.Y, At.Z };
+	Along.Way = SeaFreeEye::Vec{ WorldWay.Y, WorldWay.X, WorldWay.Z };
+	SeaFreeEye::ClickAt(FreeState.H, Along, bDouble);
+}
+
+void ASeaBattle::FreeLetGoKeys()
+{
+	SeaFreeEye::ScreenLostKeys(FreeState);
+}
+
+void ASeaBattle::FreeAim(bool bHandDive, FVector& From, FVector& To, double& Lens, bool& bOutFree, bool& bOutCut)
+{
+	bOutFree = false;
+	bOutCut = false;
+	FreeDirAt = From; // (the director's eye of this frame, whoever has the camera: a U that gives it back dives from it)
+	if (!bFreeEye || !State.IsValid())
+	{
+		return;
+	}
+	FSeaBattleState& S = *State;
+	int32 ViewW = 1600, ViewH = 900;
+	UWorld* Here = GetWorld();
+	if (APlayerController* Controller = Here ? Here->GetFirstPlayerController() : nullptr)
+	{
+		Controller->GetViewportSize(ViewW, ViewH);
+	}
+	FreeRealNow += FMath::Max(0.0, FreeDt);
+	// (each hull's length as the stage fitted her, else the show's)
+	SeaFreeEye::Lengths Long;
+	Long.Of = [](const void* Context, int Key) -> double
+	{
+		const double* Found = static_cast<const TMap<int32, double>*>(Context)->Find(Key);
+		return Found ? *Found : 0.0;
+	};
+	Long.Context = &DrawnLong;
+	const FVector DirEye = BoardOf(From), DirLook = BoardOf(To);
+	SeaFreeEye::Scene In;
+	In.Ships = &S.Show.Ships();
+	In.Long = &Long;
+	In.MySide = FreeSide;
+	In.RealDt = FreeDt;
+	In.Aspect = ViewW > 0 && ViewH > 0 ? static_cast<double>(ViewW) / static_cast<double>(ViewH) : 16.0 / 9.0;
+	In.DirEye = SeaFreeEye::Vec{ DirEye.X, DirEye.Y, DirEye.Z };
+	In.DirLook = SeaFreeEye::Vec{ DirLook.X, DirLook.Y, DirLook.Z };
+	In.DirLens = Lens;
+	In.bHandDive = bHandDive;
+	In.Floor = &FreeFloor;
+	In.BoardSize = S.Show.Board().Size;
+	In.CeilingNow = FreeCeiling;
+	// (the drive starts at the bench's first counted frame, or at once without a bench)
+	In.bDriveMayStart = BenchUntil <= 0.0 || RealT >= ThreadsFrom;
+	const SeaFreeEye::Shot Out = SeaFreeEye::Step(FreeState, Free, In);
+	for (const std::string& Line : SeaFreeEye::TakeSaid(FreeState))
+	{
+		UE_LOG(LogTheater, Display, TEXT("%s"), UTF8_TO_TCHAR(Line.c_str()));
+	}
+	FreeHero = Out.Hero;
+	if (Out.bTaken)
+	{
+		// (taken: the free eye's own refreshes start afresh on its first frame)
+		FunnelsFree = SeaFreeEye::Refresh();
+		WrecksFree = SeaFreeEye::Refresh();
+	}
+	if (Out.bGiveBack)
+	{
+		// (C or U: the director's first frame back is a cut, and his funnels are chosen again on it)
+		bEyeCut = true;
+		FunnelsShot = -2;
+	}
+	if (!Out.bFree)
+	{
+		return;
+	}
+	bOutFree = true;
+	bOutCut = Out.bCut;
+	From = World(Out.Eye.X, Out.Eye.Y, Out.Eye.Z);
+	To = World(Out.Look.X, Out.Look.Y, Out.Look.Z);
+	Lens = Out.Lens;
 }
 
 bool ASeaBattle::RunMonthScene()
@@ -7372,6 +7902,15 @@ void ASeaBattle::EndPlay(const EEndPlayReason::Type Reason)
 	{
 		GiveBackTheRoom(); // (taken down in the game: the table comes back as it was)
 	}
+	// (the ship detail plan, round 1: the map's own shade again, however the scene ends, -TheaterSeaShipShade=1)
+	for (const TPair<FString, FString>& Kept : KeptShipShade)
+	{
+		if (IConsoleVariable* Variable = IConsoleManager::Get().FindConsoleVariable(*Kept.Key))
+		{
+			Variable->Set(*Kept.Value, ECVF_SetByCode);
+		}
+	}
+	KeptShipShade.Reset();
 	if (bTablePutAway)
 	{
 		bTablePutAway = false;
@@ -7425,6 +7964,86 @@ bool ASeaBattle::GetBar(double& OutKnot, UTexture2D*& OutMine, UTexture2D*& OutT
 	OutMine = MyFlag.Get();
 	OutTheirs = TheirFlag.Get();
 	return true;
+}
+
+bool ASeaBattle::GetTorpedoWords(TArray<FTorpedoTag>& OutTags, FString& OutLine) const
+{
+	if (!bBegun || !State.IsValid())
+	{
+		return false;
+	}
+	OutTags = TorpedoTags;
+	OutLine = TorpedoLine;
+	return OutTags.Num() > 0 || !OutLine.IsEmpty();
+}
+
+void ASeaBattle::PlaceTorpedoWords()
+{
+	TorpedoTags.Reset();
+	TorpedoLine.Reset();
+	// (none under the sea's face, U1: the words are the ships' on the surface)
+	if (!State.IsValid() || !Eye || EyeAt.Z < 0.0 || State->Rec.Views.empty())
+	{
+		return;
+	}
+	const FSeaBattleState& S = *State;
+	// The words for the moment shown (Battle/SeaWordsCore): the player's side as the scene takes it (the first view's "me",
+	// whatever -TheaterSeaShowAll draws), the camera's subject by her piece, the line that piece's own or none; as the
+	// picture shows the torpedoes (the scene's own holds, the tracks in the water), behind the "Friendly torpedoes" switch.
+	const SeaShow::ShipOut* Subject = EyeSubject >= 0 ? S.Show.Ship(EyeSubject) : nullptr;
+	const int32 SubjectPiece = Subject ? Subject->Piece : EyeSubject >= 0 ? EyeSubject / 64 : -1;
+	const int32 Mine = SeaFeed::SideOf(S.Rec.Views.front().Head.Me);
+	const SeaWords::Words Said = SeaWords::Write(S.Show, Mine, SubjectPiece, S.bFriendlyTorpedoes);
+	TorpedoLine = SeaParts::Wide(Said.Line);
+	if (Said.Tags.empty())
+	{
+		return;
+	}
+	// Each tag over the top of its piece's leading ship, put on the screen through the eye AimEye has just set (this frame's
+	// eye, not the camera manager's last), its lens across the screen's width (the eye keeps no aspect of its own:
+	// bConstrainAspectRatio off); none behind the eye or off the screen.
+	int32 ViewW = 0, ViewH = 0;
+	if (APlayerController* Controller = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr)
+	{
+		Controller->GetViewportSize(ViewW, ViewH);
+	}
+	if (ViewW <= 0 || ViewH <= 0)
+	{
+		return;
+	}
+	const FQuat Facing = EyeFacing.Quaternion();
+	const FVector Ahead = Facing.GetForwardVector(), Right = Facing.GetRightVector(), Up = Facing.GetUpVector();
+	const double HalfWide = FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(EyeLens, 1.0, 170.0) * 0.5));
+	const double Aspect = static_cast<double>(ViewW) / static_cast<double>(ViewH);
+	for (const SeaWords::Tag& One : Said.Tags)
+	{
+		const int32 LeadKey = S.Show.LeaderOf(One.Piece);
+		const SeaShow::ShipOut* Lead = LeadKey >= 0 ? S.Show.Ship(LeadKey) : nullptr;
+		if (!Lead || !Lead->bShown)
+		{
+			continue;
+		}
+		// (about her masthead: a destroyer's some 19 m, a battleship's some 36; a boat under, over the sea where she lies)
+		const double Top = FMath::Max(Lead->At.Z, 0.0) + Lead->Heave + 6.0 + 0.12 * Lead->Long;
+		const FVector Off = World(Lead->At.X, Lead->At.Y, Top) - EyeAt;
+		const double Deep = FVector::DotProduct(Off, Ahead);
+		if (Deep < UnitsPerMetre)
+		{
+			continue;
+		}
+		const double Across = 0.5 + 0.5 * FVector::DotProduct(Off, Right) / (Deep * HalfWide);
+		const double Down = 0.5 - 0.5 * Aspect * FVector::DotProduct(Off, Up) / (Deep * HalfWide);
+		if (Across < 0.0 || Across > 1.0 || Down < 0.0 || Down > 1.0)
+		{
+			continue;
+		}
+		FTorpedoTag& Placed = TorpedoTags.AddDefaulted_GetRef();
+		Placed.At = FVector2D(Across, Down);
+		Placed.Text = SeaParts::Wide(One.Text);
+		Placed.Deep = Deep;
+		Placed.Piece = One.Piece;
+		Placed.bSubject = SubjectPiece >= 0 && One.Piece == SubjectPiece;
+	}
 }
 
 void ASeaBattle::MoveKnot(double RealDt, bool bAtOnce)
