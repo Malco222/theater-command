@@ -7203,7 +7203,7 @@ namespace
 								+ SVerticalBox::Slot().AutoHeight().Padding(-8.0f, 2.0f, 0.0f, -4.0f)
 								[
 									SNew(SButton).ButtonStyle(&PlateButton).ContentPadding(FMargin(8.0f, 3.0f)).IsFocusable(false)
-									.ToolTipText(FText::FromString(TEXT("Open the ledger: where the money comes from, what the forces cost, and what every province gives.")))
+									.ToolTipText_Lambda([]() { return TreasuryTip(); })
 									.Visibility_Lambda([this]() { return Controller.IsValid() && !Controller->GetTreasuryText().IsEmpty() ? EVisibility::Visible : EVisibility::Collapsed; })
 									.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->OpenLedger(); } return FReply::Handled(); })
 									[
@@ -8967,7 +8967,8 @@ namespace
 											SNew(SVerticalBox)
 											+ SVerticalBox::Slot().AutoHeight()
 											[
-												SNew(STextBlock).Text(FText::FromString(TEXT("THE ARSENAL"))).Font(Font(TEXT("Bold"), 11, 240)).ColorAndOpacity(Brass)
+												// (release 2, tc.UI.BuildDoor: by the name of the link that opens it from BUILD)
+												SNew(STextBlock).Text_Lambda([]() { return FText::FromString(ACampaignPlayerController::IsBuildDoorStyle() ? TEXT("ALL FORCES") : TEXT("THE ARSENAL")); }).Font(Font(TEXT("Bold"), 11, 240)).ColorAndOpacity(Brass)
 											]
 											+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
 											[
@@ -10600,10 +10601,12 @@ namespace
 				const FAdviser& Adviser = Controller->GetAdviser();
 				ShownAdviser = Adviser.Revision;
 				AdviserSteps->ClearChildren();
-				static const TCHAR* Steps[5] = {
+				const TCHAR* Steps[5] = {
 					TEXT("Pick up an army: click one of your flags, or press Tab."),
 					TEXT("Send it: right-click ground that lights up. Red ground is an attack, and you are asked first."),
-					TEXT("Look at a place: click a town. THE PRIZE says what taking it is worth; RECRUIT raises troops."),
+					// (release 2, tc.UI.BuildDoor: the one door that raises troops, by its name)
+					ACampaignPlayerController::IsBuildDoorStyle() ? TEXT("Look at a place: click a town. THE PRIZE says what taking it is worth. BUILD on the top bar raises troops, tanks and planes.")
+						: TEXT("Look at a place: click a town. THE PRIZE says what taking it is worth; RECRUIT raises troops."),
 					TEXT("Click an airfield to plan a raid, or one of your fleets to send it to sea."),
 					TEXT("End the month with Enter and watch the others move. Space hurries it."),
 				};
@@ -15450,9 +15453,19 @@ namespace
 			return FText::FromString(Line);
 		}
 
+		/** (Release 2, tc.UI.BuildDoor: one set of words) The treasury's own tooltip, by the name its door has on the top bar. */
+		static FText TreasuryTip()
+		{
+			return FText::FromString(ACampaignPlayerController::IsBuildDoorStyle() && ACampaignPlayerController::IsBoardsStyle()
+				? TEXT("Open MONEY: where the money comes from, what the forces cost, and what every province gives.")
+				: TEXT("Open the ledger: where the money comes from, what the forces cost, and what every province gives."));
+		}
+
 		static FText ArsenalSummary(const FArsenal& Stock)
 		{
-			FString Line = Stock.Region.IsEmpty()
+			FString Line = Stock.Region.IsEmpty() && ACampaignPlayerController::IsBuildDoorStyle()
+				? FString(TEXT("No province of yours is selected, so works cannot be built from here: press BUILD, which lists every town. Corps, aircraft and ships go where the notes say."))
+				: Stock.Region.IsEmpty()
 				? FString(TEXT("No province of yours is selected, so works cannot be built: close this, click one of your provinces, and open the arsenal again. Corps, aircraft and ships go where the notes say."))
 				: FString::Printf(TEXT("With %s in mind: works are built there, and new corps form up there if it has the industry they need."), *Stock.Region);
 			if (!Stock.bBudget)
@@ -17140,7 +17153,7 @@ namespace
 								+ SOverlay::Slot()
 								[
 									SNew(SButton).ButtonStyle(&GlanceCellStyle).ContentPadding(FMargin(12.0f, 10.0f, 12.0f, 9.0f)).IsFocusable(false)
-									.ToolTipText(FText::FromString(TEXT("Open the ledger: where the money comes from, what the forces cost, and what every province gives.")))
+									.ToolTipText_Lambda([]() { return TreasuryTip(); })
 									.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->OpenLedger(); } return FReply::Handled(); })
 									[
 										SNew(SVerticalBox)
@@ -19638,7 +19651,7 @@ namespace
 				HomeHead->AddSlot().AutoWidth()
 				[
 					bDoor
-						? Head(TEXT("ALL FORCES"), true, TEXT("The arsenal: every corps, wing and ship with its picture, raised in the province you have picked, and the works a province can take, such as factories and forts."), [this]() { if (Controller.IsValid()) { Controller->OpenArsenal(); } })
+						? Head(TEXT("ALL FORCES"), true, TEXT("Every corps, wing and ship with its picture, raised in the province you have picked, and the works a province can take, such as factories and forts."), [this]() { if (Controller.IsValid()) { Controller->OpenArsenal(); } })
 						: Head(TEXT("THE ARSENAL"), true, TEXT("The arsenal: every order with its picture, and the works a province can take. (1)"), [this]() { if (Controller.IsValid()) { Controller->OpenArsenal(); } })
 				];
 				// ---- (end release 2)

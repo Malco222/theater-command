@@ -1201,7 +1201,9 @@ void ACampaignPlayerController::SaveOptions() const
 	const FString SlideKept = bSlideZooms ? FString(TEXT(",\"slideZooms\":true")) : FString();
 	// (Release 2, screen pieces) "Screen size", the small map folded and the compass, kept with the rest.
 	const FString PiecesKept = FString::Printf(TEXT(",\"screenSize\":%d,\"smallMapFolded\":%s,\"compass\":%s"), GetScreenSize(), Word(bSmallMapFolded), Word(bCompass));
-	FFileHelper::SaveStringToFile(Text.LeftChop(2) + FString::Printf(TEXT(",\"reportOpens\":%s,\"enemyMoves\":%s,\"alliesNear\":%s,\"takeMe\":%s,\"cornerPings\":%s,\"sail\":%s,\"wakes\":%s,\"readyNotice\":%s%s%s%s}\n"), Word(bMonthReportOpens), Word(bEnemyMoves), Word(bAlliesNear), Word(bTakeMeThere), Word(bCornerPings), Word(bShipsSail), Word(bWakes), Word(bReadyNotice), *ScrambleKept, *SlideKept, *PiecesKept), *OptionsFile());
+	// (Release 2, tc.UI.BuildDoor) The countries whose note on tanks and planes he has had, kept once there is one.
+	const FString ArmsKept = ArmsTold.IsEmpty() ? FString() : FString::Printf(TEXT(",\"armsTold\":\"%s\""), *ArmsTold);
+	FFileHelper::SaveStringToFile(Text.LeftChop(2) + FString::Printf(TEXT(",\"reportOpens\":%s,\"enemyMoves\":%s,\"alliesNear\":%s,\"takeMe\":%s,\"cornerPings\":%s,\"sail\":%s,\"wakes\":%s,\"readyNotice\":%s%s%s%s}\n"), Word(bMonthReportOpens), Word(bEnemyMoves), Word(bAlliesNear), Word(bTakeMeThere), Word(bCornerPings), Word(bShipsSail), Word(bWakes), Word(bReadyNotice), *ScrambleKept, *SlideKept, *(PiecesKept + ArmsKept)), *OptionsFile());
 	// (the options page, if it is up, is drawn again)
 	++const_cast<ACampaignPlayerController*>(this)->Opening.Revision;
 }
@@ -1254,6 +1256,7 @@ void ACampaignPlayerController::LoadOptions()
 	bAskAtMonthsEnd = Yes(TEXT("askEnd"), true);
 	bMarchSlipDone = Yes(TEXT("marchSlip"), false);
 	bShowsFirst = Yes(TEXT("showsFirst"), false);
+	Kept->TryGetStringField(TEXT("armsTold"), ArmsTold); // (release 2, tc.UI.BuildDoor: the note on tanks and planes, once for each country)
 	bMonthReportOpens = Yes(TEXT("reportOpens"), false); // (Release 2, news at the map's edge; ruling 131: merge by hand)
 	bEnemyMoves = Yes(TEXT("enemyMoves"), true); // (Release 2, the enemy's month near you)
 	bAlliesNear = Yes(TEXT("alliesNear"), true); // (Release 2, the enemy's month near you, round 2)
@@ -3341,6 +3344,142 @@ void ACampaignPlayerController::RaiseFromHomeTimes(const FString& Act, int32 Cou
 	Page.Revision = Revision;
 	bPageOpen = Page.bValid;
 	LessonPageChanged();
+}
+// ---- (end release 2)
+
+// ---- (release 2, tc.UI.BuildDoor; Brian, 16 December 2026: "also how do you build tanks and planes?") The lesson on tanks
+// and planes for his own country: the arsenal's own answer for each kind, where it would form and what holds it back
+// (CardWhyArsenal, CardFixFor and CardFamilyLine, as the locked cards say it), in three lines.
+
+FString ACampaignPlayerController::ArmsHeading() const
+{
+	const FCampaignSession* Session = GetSession();
+	const FCampaignNation* Nation = Session && Map.IsValid() ? Map->GetData().FindNation(Session->GetView().Human) : nullptr;
+	return Nation ? TEXT("TANKS AND PLANES FOR ") + WithThe(Nation->Name).ToUpper() : FString(TEXT("TANKS AND PLANES"));
+}
+
+FString ACampaignPlayerController::ArmsLesson(bool bWhole)
+{
+	const FCampaignSession* Session = GetSession();
+	if (!IsBuildDoorStyle() || !Session || !Map.IsValid() || Session->GetView().Human.IsEmpty() || !Session->GetView().bHumanUp)
+	{
+		return FString();
+	}
+	const FArsenal Stock = CardWhyArsenal(INDEX_NONE); // (a copy: the lines below ask the arsenal again)
+	if (!Stock.bValid || !Stock.bBudget)
+	{
+		return FString(); // (a historical scenario buys neither: its corps and air fleets come by its own dates)
+	}
+	const FTreasury& Treasury = Session->GetView().Treasury;
+	static const TCHAR* const Keys[3] = { TEXT("corps:arm"), TEXT("air:ftr"), TEXT("air:bmr") };
+	static const TCHAR* const Names[3] = { TEXT("Tanks"), TEXT("Fighters"), TEXT("Bombers") };
+	TArray<FString> Lines;
+	FString HeldLast;
+	for (int32 Index = 0; Index < 3; ++Index)
+	{
+		const FString Key = Keys[Index];
+		const FArsenalOffer* Offer = Stock.Offers.FindByPredicate([&Key](const FArsenalOffer& Each) { return Each.Key == Key; });
+		if (!Offer)
+		{
+			continue;
+		}
+		if ((Offer->Why.IsEmpty() || Offer->bPoor) && !Offer->Where.IsEmpty())
+		{
+			// A town of his takes the order: now, or once he has the money. A wing his works do not build is bought abroad.
+			const FString When = Offer->bPoor ? FString::Printf(TEXT("once you have %s"), *FText::AsNumber(Offer->Cost).ToString()) : FString(TEXT("now"));
+			const FString Months = FString::Printf(TEXT("%d month%s"), Offer->Months, Offer->Months == 1 ? TEXT("") : TEXT("s"));
+			const FString Bought(TEXT("Bought from "));
+			const int32 Stop = Offer->Note.StartsWith(Bought) ? Offer->Note.Find(TEXT(".")) : INDEX_NONE;
+			FString Said = Stop != INDEX_NONE
+				? FString::Printf(TEXT("%s: %s will sell them %s, and they reach %s in %s."), Names[Index], *HeadThe(Offer->Note.Mid(Bought.Len(), Stop - Bought.Len())), *When, *Offer->Where, *Months)
+				: FString::Printf(TEXT("%s: %s can build them %s, ready in %s."), Names[Index], *Offer->Where, *When, *Months);
+			if (bWhole && Offer->bPoor)
+			{
+				Said += TEXT(" ") + CardWhySaving(Treasury, Offer->Cost, FString());
+			}
+			Lines.Add(Said);
+			continue;
+		}
+		// Something comes first: a technology, a factory works, or an order abroad.
+		const FString Family = Index == 0 ? CardFamilyLine(false, INDEX_NONE) : FString();
+		const FCardFix Fix = CardFixFor(Key, INDEX_NONE, Offer->Why, Offer->bPoor, Offer->Cost, -1);
+		FString Held = Family.IsEmpty() ? Fix.Line : Family;
+		if (Held.IsEmpty())
+		{
+			continue;
+		}
+		if (Fix.Go == ECardGo::Research && !Family.IsEmpty())
+		{
+			Held += TEXT(" RESEARCH on the top bar begins the technology.");
+		}
+		else if (Fix.Go == ECardGo::Build && Family.IsEmpty() && Map->GetData().Regions.IsValidIndex(Fix.Region))
+		{
+			Held += FString::Printf(TEXT(" Build a factory works in %s first."), *Map->GetData().Regions[Fix.Region].Name);
+		}
+		else if (Fix.Go == ECardGo::Abroad)
+		{
+			Held += TEXT(" Or buy older ones: BUY ABROAD on their card.");
+		}
+		if (Index == 2 && Held == HeldLast && Lines.Num() > 0)
+		{
+			Lines.Last() = TEXT("Fighters and bombers: ") + Held; // (one reason for both, said once)
+			continue;
+		}
+		HeldLast = Index == 1 ? Held : FString();
+		Lines.Add(Family.IsEmpty() ? FString(Names[Index]) + TEXT(": ") + Held : Held);
+	}
+	if (Lines.Num() == 0)
+	{
+		return FString();
+	}
+	Lines.Add(TEXT("Order them all under BUILD on the top bar, or press 1."));
+	return FString::Join(Lines, bWhole ? TEXT("\n") : TEXT(" "));
+}
+
+bool ACampaignPlayerController::ShowArmsLesson()
+{
+	const FString Words = ArmsLesson(false);
+	if (Words.IsEmpty())
+	{
+		return false;
+	}
+	ArmsNote = FLessonNote();
+	ArmsNote.Kind = TEXT("closing"); // (a note with a heading, its sentences and CLOSE, and no deed)
+	ArmsNote.Id = TEXT("game:arms");
+	ArmsNote.Head = ArmsHeading();
+	ArmsNote.Text = Words;
+	bArmsNote = true;
+	ShowDeskNote(FPlatformTime::Seconds());
+	return true;
+}
+
+void ACampaignPlayerController::OfferArmsLesson()
+{
+	// Once for each country he leads, from his second month there, when no other note is on the desk and the map is his.
+	const FCampaignSession* Session = GetSession();
+	if (bScripted || !Session || !IsBuildDoorStyle() || !bAdviserWanted || bArmsNote || bLessonNote || Lessons.bNote || bLessonLaid || bLessonStampOwed || LessonStampUntil > 0.0
+		|| !bOptionsRead || IsLessonQuiet() || !IsMomentBannerFree() || IsAnswering() || GetMomentBanner())
+	{
+		return;
+	}
+	const FCampaignView& View = Session->GetView();
+	if (View.Human.IsEmpty() || !View.bHumanUp || View.Turn == SeatTurn || View.Turn == ArmsTriedTurn)
+	{
+		return;
+	}
+	TArray<FString> Told;
+	ArmsTold.ParseIntoArray(Told, TEXT(" "));
+	if (Told.Contains(View.Human))
+	{
+		return;
+	}
+	ArmsTriedTurn = View.Turn; // (asked once a month at most, where the arsenal has nothing to say)
+	const FString Tag = View.Human;
+	if (ShowArmsLesson())
+	{
+		ArmsTold += (ArmsTold.IsEmpty() ? FString() : FString(TEXT(" "))) + Tag;
+		SaveOptions();
+	}
 }
 // ---- (end release 2)
 
@@ -6184,6 +6323,27 @@ void ACampaignPlayerController::OpenHowToPlay()
 		  TEXT("BUILD on the top bar (key 1) is the one place to order: corps, aircraft and ships to raise, and in each town works such as factories, shipyards, airfields and anti-aircraft guns. A card you cannot order yet says why, with a button to the fix. Works you build stand on the map.")
 		: TEXT("Every province you hold pays into your treasury each month. The treasury is at the top left: click it, or LEDGER, for the books.\n")
 		  TEXT("The ARSENAL sells corps, aircraft, ships and works such as factories, shipyards, airfields and anti-aircraft guns. Click one of your own provinces first, so the game knows where to build. Works you build stand on the map."));
+	// (Release 2, tc.UI.BuildDoor: one set of words.) With the one BUILD door on, the Guide never names a door it retired:
+	// the few words of the section just added are changed here, and with it off every section stands as it was written.
+	auto Door = [&Guide](const TCHAR* Old, const TCHAR* New)
+	{
+		if (IsBuildDoorStyle())
+		{
+			Guide.Sections.Last().Body = Guide.Sections.Last().Body.Replace(Old, New);
+		}
+	};
+	if (IsBoardsStyle())
+	{
+		Door(TEXT("click it, or LEDGER, for the books."), TEXT("click it, or MONEY on the top bar, for the books and the quickest ways to earn more."));
+	}
+	// And how his own country comes by tanks and planes, as things stand this month.
+	const FString Arms = ArmsLesson(true);
+	if (!Arms.IsEmpty())
+	{
+		FDocumentSection& Section = Guide.Sections.AddDefaulted_GetRef();
+		Section.Heading = ArmsHeading();
+		Section.Body = Arms;
+	}
 	Add(TEXT("OIL AND SUPPLIES"),
 		TEXT("In the grand campaign a great power keeps stocks of oil and of supplies. The two gauges under the treasury show how full the depots are and how many months they will last; rest the mouse on one to read where it comes from and where it goes. ")
 		TEXT("Tanks, aircraft and ships burn oil, and the people at home and the army eat supplies. Much of both comes by sea along the dashed lanes on the map: pale where cargoes get through, amber where raiders are at them, red where the lane is cut. The game warns you when a stock has six months left."));
@@ -6191,6 +6351,7 @@ void ACampaignPlayerController::OpenHowToPlay()
 		TEXT("RESEARCH is where your research teams get their work. In the grand campaign it is a tree of technologies: pick one for each idle team, because a team never chooses for itself, and the button at the top says when some are idle. ")
 		TEXT("Some technologies unlock orders in the arsenal, and medium and heavy tanks, long-range fighters and heavy bombers change the models on your pieces. In a historical scenario research keeps to history's dates, and you move design teams between branches instead.\n")
 		TEXT("GENERALS lists your commanders. Give a waiting general a corps, promote an officer from the ranks, and spend the skill points your generals earn in battle. A corps with no general fights by the book."));
+	Door(TEXT("unlock orders in the arsenal"), TEXT("unlock new orders under BUILD"));
 	Add(TEXT("RIVERS, RAILWAYS AND ENGINEERS"),
 		TEXT("The great rivers are crossed at bridges. Blow the bridges and nothing on wheels or tracks can cross until engineers rebuild them. ")
 		TEXT("Armies are fed along the railways, and troops beyond a cut line fight weaker until engineers relay it. Click a province to see the work that can be ordered there."));
@@ -6203,6 +6364,7 @@ void ACampaignPlayerController::OpenHowToPlay()
 		TEXT("The room's day goes slowly by, and at night the towns on the map light their windows; T holds it at day or at night. ")
 		TEXT("The date plate says when the weather is against you: in the mud of the eastern spring and autumn the ground there turns brown and every army on it is slowed, and in the eastern winter armies without winter kit fight and march badly. ")
 		TEXT("In the grand campaign, ground under a shadow is ground you have no eyes on: what stands there is not known until your troops, your allies, an agent or a reconnaissance flight come near."));
+	Door(TEXT("Its RECRUIT and WORKS tabs hold what can be ordered there."), TEXT("What can be ordered there, and in every other town, is under BUILD on the top bar."));
 	Add(TEXT("YOUR ARMIES' CARDS"),
 		TEXT("Pick an army up and each corps is a card, with a small card for each of its divisions: its name, its strength and its stripes of experience. ")
 		TEXT("Two bars belong to the whole corps. MORALE rises with victories, on home soil, with friends near and with rest, and falls with defeats, hunger and want of pay; it is worth up to fifteen parts in a hundred in battle. ")
@@ -6225,6 +6387,13 @@ void ACampaignPlayerController::OpenHowToPlay()
 	Guide.Sections.Last().Body += IsBuildDoorStyle()
 		? TEXT("BUILD orders bigger ones. In a historical scenario air fleets are given a mission for the month instead.")
 		: TEXT("the ARSENAL builds bigger ones. In a historical scenario air fleets are given a mission for the month instead.");
+	// ---- (release 2, tc.UI.MomentBanner: how the month's great events are told with the banners on)
+	if (IsMomentBannerStyle())
+	{
+		Guide.Sections.Last().Body = Guide.Sections.Last().Body.Replace(TEXT("When a month with great events ends, a newsreel tells them over the map: Space skips it, and K turns newsreels off or on. "),
+			TEXT("When a month brings great events, a banner at the top of the map tells each for a few seconds: K plays its newsreel or opens its card, and G goes to the place. Space skips a newsreel, and with no banner up K turns newsreels off or on. "));
+	}
+	// ---- (end release 2)
 	if (FCampaignSession* Session = GetSession())
 	{
 		// What the player's own country does in its own way, from the rules.
@@ -7394,6 +7563,8 @@ void ACampaignPlayerController::ResetLessons()
 {
 	Lessons = FLessonDesk();
 	LessonNote = LessonGone = LessonLaid = FLessonNote();
+	bArmsNote = false; // (release 2, tc.UI.BuildDoor: the note on tanks and planes)
+	ArmsTriedTurn = INDEX_NONE;
 	bLessonNote = bLessonLaid = bLessonsDue = bOpeningCardOwed = bLessonStampOwed = bLessonGoneStamped = bLessonNoteHidden = bArsenalStrip = bArsenalStripPutAway = false;
 	bLessonLaidSpoken = false;
 	if (bLessonGuideOpen)
@@ -7553,10 +7724,13 @@ void ACampaignPlayerController::TakeLessons(const FLessonDesk& Desk)
 
 void ACampaignPlayerController::ShowDeskNote(double Now, bool bWasStamped)
 {
-	const bool bSame = bLessonNote && Lessons.bNote && Lessons.Note.Kind == LessonNote.Kind && Lessons.Note.Id == LessonNote.Id;
+	// (Release 2, tc.UI.BuildDoor: the note on tanks and planes stands where the rules have no note of their own on the desk.)
+	const bool bNext = Lessons.bNote || bArmsNote;
+	const FLessonNote& Next = Lessons.bNote ? Lessons.Note : ArmsNote;
+	const bool bSame = bLessonNote && bNext && Next.Kind == LessonNote.Kind && Next.Id == LessonNote.Id;
 	if (bSame)
 	{
-		LessonNote = Lessons.Note; // (its words may name another place now; it stays where it stands)
+		LessonNote = Next; // (its words may name another place now; it stays where it stands)
 		return;
 	}
 	if (bLessonNote)
@@ -7567,9 +7741,9 @@ void ACampaignPlayerController::ShowDeskNote(double Now, bool bWasStamped)
 		LessonGoneAt = Now;
 		bLessonNote = false;
 	}
-	if (Lessons.bNote)
+	if (bNext)
 	{
-		LessonNote = Lessons.Note;
+		LessonNote = Next;
 		bLessonNote = true;
 		++LessonArrival;
 		LessonCameAt = LessonGoneAt >= 0.0 && Now - LessonGoneAt < 0.11 ? LessonGoneAt + 0.11 : Now;
@@ -7586,6 +7760,14 @@ void ACampaignPlayerController::PressLesson(const FString& Action)
 		{
 			LessonStampUntil = FPlatformTime::Seconds();
 		}
+		return;
+	}
+	// (Release 2, tc.UI.BuildDoor) The note on tanks and planes is the game's own, not one of the rules' ten: CLOSE puts it
+	// away here, and nothing is sent.
+	if (bArmsNote && bLessonNote && LessonNote.Id == ArmsNote.Id)
+	{
+		bArmsNote = false;
+		ShowDeskNote(FPlatformTime::Seconds());
 		return;
 	}
 	LessonActsOwed.Add(Action);
@@ -8801,6 +8983,7 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 		{
 			AskLessons();
 		}
+		OfferArmsLesson(); // (release 2, tc.UI.BuildDoor: how his country gets tanks and planes, once)
 		// What the note points at this frame (the screen draws a button's; the ground's is laid here).
 		AimLesson();
 		// (The Guide's list is a card over the war: whatever else is opened, the others' turn, or a reel (the briefing's
@@ -12736,7 +12919,9 @@ void ACampaignPlayerController::RefreshOrders()
 	if (const FString* Worn = View.Folds.Find(ArmyRegion))
 	{
 		Tray.FoldButton = FText::FromString(TEXT("FOLD WORN CORPS"));
-		Tray.FoldTip = FText::FromString(FString::Printf(TEXT("%s are worn thin. The men of both can fill one corps, under the better of the two generals; the corps that is emptied goes home as a cadre, to be raised again from the arsenal at half the price of a new corps. Nothing is done until you have seen what it makes of them."), **Worn));
+		Tray.FoldTip = FText::FromString(IsBuildDoorStyle() // (release 2: one set of words, the one BUILD door's)
+			? FString::Printf(TEXT("%s are worn thin. The men of both can fill one corps, under the better of the two generals; the corps that is emptied goes home as a cadre, to be raised again from BUILD at half the price of a new corps. Nothing is done until you have seen what it makes of them."), **Worn)
+			: FString::Printf(TEXT("%s are worn thin. The men of both can fill one corps, under the better of the two generals; the corps that is emptied goes home as a cadre, to be raised again from the arsenal at half the price of a new corps. Nothing is done until you have seen what it makes of them."), **Worn));
 	}
 	// The model of one of its corps stands beside the cards: the one last pointed at, or the first.
 	{
@@ -14212,6 +14397,7 @@ void ACampaignPlayerController::DescribeScreen(FString& OutOpen, FString& OutWor
 	TArray<FString> Said;
 	const FString Notice = GetNotice().ToString();
 	if (!Notice.IsEmpty()) { Said.Add(Notice); }
+	if (bArmsNote && HasLessonNote()) { Said.Add(TEXT("STAFF NOTE: ") + LessonNote.Head + TEXT(". ") + LessonNote.Text); } // (release 2, tc.UI.BuildDoor: the note on tanks and planes)
 	if (const FMomentBanner* Moment = GetMomentBanner()) { Said.Add(FString::Printf(TEXT("BANNER: %s. %s [%s] %s"), *Moment->Head, *Moment->Line, *Moment->Place, *GetMomentBannerKeys())); } // (release 2, tc.UI.MomentBanner)
 	if (FaceOff.bVisible)
 	{
@@ -16263,6 +16449,7 @@ void ACampaignPlayerController::EndMonth()
 	}
 	// ---- (release 2, tc.UI.MomentBanner) Last month's banners go; and who holds each province, and who is at war, as he
 	// ends the month: what changes from here is the month's own.
+	bArmsNote = false; // (release 2, tc.UI.BuildDoor: the note on tanks and planes was this month's; the Guide keeps it)
 	ForgetMoments();
 	MomentHolders = Session->GetView().RegionHolder;
 	MomentAtWar = Session->GetView().Blackout;
