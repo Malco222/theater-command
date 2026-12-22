@@ -387,8 +387,9 @@ namespace LandTree
 		}
 
 		/** A card bent along a run of points (its foot at the first, its tip at the last), W across, one cell of the picture
-		 * laid along it. Side: across it at its foot. Fold: how far its two halves hang below its rib, a share of half its
-		 * width (a palm's leaf, a fir's limb); 0 flat, one strip wide. */
+		 * laid along it. Side: across it at its foot, to the right of one who looks out along it, so that its face is up.
+		 * Fold: how far its two halves hang below its rib, a share of half its width (a palm's leaf, a fir's limb); 0 flat,
+		 * one strip wide. */
 		void Strip(Mesh& M, const std::vector<Vec>& P, const Vec& Side, double W, double Fold, int CellOf, bool bTurned, const std::function<Vec(const Vec&)>& Soft, double Bend, const std::function<Paint(const Vec&, double)>& Colour)
 		{
 			const int Wide = Fold > 0.0 ? 3 : 2;
@@ -774,16 +775,22 @@ namespace LandTree
 		Wood WF;
 		WF.K.assign(W.K.begin(), W.K.begin() + static_cast<std::ptrdiff_t>(Limbs));
 		Timber(Out.Far, WF, Bark, T.High, T.Gnarl, T.Trunk > 0.6 ? 0.16 : 0.1, 4, 2, Seed, 0.95);
-		if (bBare)
+		if (bBare || (T.Trunk < 0.25 && T.CR > 0.4 * T.CV))
 		{
-			// (bare, the limbs that bear the crown are seen from the trunk to their twigs, and the leader to its top)
-			const Vec Over = Cr.Hub - Fork, Top = Cr.Hub + Vec{ 0, 0, 0.7 * T.CV };
+			// (bare, the limbs that bear the crown are seen from the trunk to their twigs, and the leader to its top; in leaf,
+			// those of a slight, open tree, whose lumps would hang in the air without them: a birch, not a poplar)
+			const Vec Over = Cr.Hub - Fork, Top = Cr.Hub + Vec{ 0, 0, (bBare ? 0.7 : 0.4) * T.CV };
 			Tube(Out.Far, { Fork, Cr.Hub, Top }, { T.Trunk * 0.62, T.Trunk * 0.36, T.Trunk * 0.08 }, Bark, T.High, 0.0, 3, Seed + 5, false, 0.95);
 			for (size_t K = 0; K < Cr.L.size(); ++K)
 			{
 				const Vec To = Cr.L[K].C;
 				const double Out_ = std::hypot(To.X - Cr.Hub.X, To.Y - Cr.Hub.Y), Z = std::max(Fork.Z - 0.3, To.Z - 0.9 * Out_), Up = Over.Z > 0.1 ? Within01((Z - Fork.Z) / Over.Z) : 0.0;
 				const Vec From{ Fork.X + Over.X * Up, Fork.Y + Over.Y * Up, Z };
+				if (!bBare)
+				{
+					if (Out_ > 0.7 * Cr.L[K].R) Tube(Out.Far, { From, To }, { T.Trunk * (0.36 - 0.16 * Up), T.Trunk * 0.12 }, Bark, T.High, 0.0, 3, Seed + 31 * static_cast<uint32_t>(K), false, 0.95);
+					continue;
+				}
 				Tube(Out.Far, { From, From + (To - From) * 0.55 + Vec{ 0, 0, -0.06 * Out_ }, To + (To - From) * 0.12 }, { T.Trunk * (0.42 - 0.2 * Up), T.Trunk * 0.22, T.Trunk * 0.06 }, Bark, T.High, 0.0, 3, Seed + 31 * static_cast<uint32_t>(K), false, 0.95);
 			}
 		}
@@ -1046,7 +1053,7 @@ namespace LandTree
 		};
 		// Its limbs, a tier at a time, each a bough's picture bent along it: out and down where it is low and long, its end
 		// turned up; level half way, climbing near the top.
-		auto Limbs = [&](Mesh& M, int Tiers, int Most, int Bends, double Broad, double Dim, Dice& Rl) {
+		auto Limbs = [&](Mesh& M, int Tiers, int Most, int Bends, double Broad, double Dim, Dice& Rl, double Fold) {
 			for (int K = 0; K < Tiers; ++K)
 			{
 				const double V = std::pow((K + 0.35) / Tiers, 0.92);
@@ -1064,8 +1071,8 @@ namespace LandTree
 						const double F = static_cast<double>(B) / Bends;
 						P.push_back(Stem(Z) + Side * (L * F) + Vec{ 0, 0, L * (-Fall * F + 0.2 * F * F * std::max(0.0, Fall / T.Droop)) });
 					}
-					const Vec Over = Way(Vec{ -Side.Y, Side.X, 0.0 } + Vec{ 0, 0, 1 } * Rl.Range(-0.35, 0.35));
-					Strip(M, P, Over, L * Broad * Rl.Range(0.9, 1.1), 0.55, Limb, Rl.Next() < 0.5, Soft, 0.6, Shade(Rl.Range(0.88, 1.12), Dim));
+					const Vec Over = Way(Vec{ Side.Y, -Side.X, 0.0 } + Vec{ 0, 0, 1 } * Rl.Range(-0.35, 0.35));
+					Strip(M, P, Over, L * Broad * Rl.Range(0.9, 1.1), Fold, Limb, Rl.Next() < 0.5, Soft, 0.6, Shade(Rl.Range(0.88, 1.12), Dim));
 				}
 			}
 		};
@@ -1113,7 +1120,7 @@ namespace LandTree
 		Within(Out.Near, 0.46, 7, 9);
 		Dice RN(Seed ^ 0x1EA7);
 		Curtain(Out.Cards, 0.75, 7, 0.8, Frond, 0.8, RN);
-		Limbs(Out.Cards, T.Tiers, 7, 2, 0.86, 1.0, RN);
+		Limbs(Out.Cards, T.Tiers, 7, 2, 0.86, 1.0, RN, 0.45);
 		// (its top: a tuft or two standing round the leader)
 		auto Leader = [&](Mesh& M, int Tufts, double Share) {
 			for (int K = 0; K < Tufts; ++K)
@@ -1130,7 +1137,7 @@ namespace LandTree
 		if (!bSnow) Curtain(Out.FarCards, 0.52, 6, 1.35, FirBough, 0.86, RF);
 		// (the side picture has no snow of its own: in its place the limb's, hung)
 		else Curtain(Out.FarCards, 0.52, 6, 1.2, SnowFir, 0.8, RF);
-		Limbs(Out.FarCards, 5, 5, 1, 1.0, 1.0, RF);
+		Limbs(Out.FarCards, 5, 5, 1, 1.0, 1.0, RF, 0.55);
 		Leader(Out.FarCards, 2, 0.13);
 		{
 			std::vector<Vec> P{ { 0, 0, -0.3 }, Stem(T.High * 0.9) };
@@ -1139,7 +1146,7 @@ namespace LandTree
 			Dice RC(Seed ^ 0xC404);
 			Curtain(Out.CrownCards, 0.62, 4, 1.9, bSnow ? SnowFir : FirBough, 0.9, RC);
 			Leader(Out.CrownCards, 2, 0.17);
-			Limbs(Out.CrownCards, 1, 4, 1, 1.2, 1.0, RC);
+			Limbs(Out.CrownCards, 1, 4, 1, 1.2, 1.0, RC, 0.55);
 		}
 		if (bSnow)
 			for (Mesh* M : { &Out.Near, &Out.Far }) Whiten(*M, 0.5, 0.5);
@@ -1199,7 +1206,7 @@ namespace LandTree
 					P.push_back(P.back() + (Side * std::cos(Down) + Vec{ 0, 0, std::sin(Down) }) * (L / Bends));
 				}
 				const double Tone = (1.12 - 0.3 * Age) * Rl.Range(0.92, 1.08), Yellow = 0.22 * std::pow(Age, 3.0);
-				const Vec Over = Way(Vec{ -Side.Y, Side.X, 0.0 } + Vec{ 0, 0, 1 } * Rl.Range(-0.3, 0.3));
+				const Vec Over = Way(Vec{ Side.Y, -Side.X, 0.0 } + Vec{ 0, 0, 1 } * Rl.Range(-0.3, 0.3));
 				Strip(M, P, Over, T.LeafW * Broad, bFold ? 0.4 : 0.0, T.Of, Rl.Next() < 0.5, Soft, 0.4, [&](const Vec&, double Along) {
 					return Blend(Times(T.Leaf, Tone * (0.74 + 0.32 * Along)), { 150, 138, 74 }, Yellow);
 				});
@@ -1211,7 +1218,7 @@ namespace LandTree
 				const double A = K * 2.39996 + 0.7, L = T.LeafM * Rl.Range(0.55, 0.8);
 				const Vec Side{ std::cos(A), std::sin(A), 0.0 };
 				const Vec P0 = Head + Side * (T.Trunk * 0.8) - Vec{ 0, 0, 0.1 }, P1 = P0 + Side * (0.24 * L) - Vec{ 0, 0, 0.3 * L }, P2 = P1 + Side * (0.04 * L) - Vec{ 0, 0, 0.6 * L };
-				Strip(M, { P0, P1, P2 }, { -Side.Y, Side.X, 0.0 }, T.LeafW * 0.55, 0.0, T.Of, K % 2 == 0, Soft, 0.3, [&](const Vec&, double) { return Paint{ 118, 98, 68 }; });
+				Strip(M, { P0, P1, P2 }, { Side.Y, -Side.X, 0.0 }, T.LeafW * 0.55, 0.0, T.Of, K % 2 == 0, Soft, 0.3, [&](const Vec&, double) { return Paint{ 118, 98, 68 }; });
 			}
 		};
 		Trunk(Out.Near, 11, 7, true);
