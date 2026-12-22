@@ -2,8 +2,8 @@
 # The ground battle's cloud test: builds the replay, sound, camera, desk and shell-hole cores (the game's own
 # Battle/LandFeed, LandPlay, LandSound, LandEye, LandDesk, LandCrater, and the field LandField with LandSight, no engine) and plays a recorded ground battle through them at 60 frames a
 # second. Usage: Tools/land_play/run.sh [recording.json ...]  (default: every recording)
-# Release 2's battle acoustics (the game's -TheaterLandSoundTravel, -TheaterLandSoundTails, -TheaterLandSoundEcho, on
-# trial) are off here as in the game unless asked for: LAND_PLAY_ACOUSTICS=all (or any of travel,tails,echo) runs the
+# Release 2's battle acoustics (the game's -TheaterLandSoundTravel, -TheaterLandSoundTails, -TheaterLandSoundEcho; on in
+# the game by Release2Ship.cpp) are off here unless asked for: LAND_PLAY_ACOUSTICS=all (or any of travel,tails,echo) runs the
 # same recordings with those parts on and their checks. LAND_PLAY_TAKES_DUMP=<file> (one recording at a time) writes
 # every frame's ear, take and bed as the sound core asked for them: with the parts off that file must be the same, byte
 # for byte, as the code before a change to them writes, and Tools/land_sound/render_clip.py lays a stretch of it on a
