@@ -16,6 +16,10 @@
 //
 // The fixture was written by this file itself on the untouched tree (ROADS_BASE=write); it is never written in an
 // ordinary run, and a run that finds none fails.
+//
+// The reference was retaken on 654b5391 (22 December 2026). The rule for the depots of a cut-off army (cutoff.ts,
+// 88a6e39f and 4eb88cf8) has no switch and changes every whole-world war, so the old one no longer held; on 3ed28dcc,
+// the last head before that rule, this test passed whole against it. The label in the fixture keeps the first head's name.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only
