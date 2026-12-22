@@ -280,11 +280,14 @@ describe('the army that holds the capital is not sent out against the odds', () 
 });
 
 describe('a row never asks for an attack its own card calls lost', () => {
-  // The playtest's count of 22 December 2026: of 86 rows of saved wars that ended "Right-click X to send it" at an
-  // enemy army in reach, the attack card on that very order was red in 65, and one of those 65 was won; in 57 the
-  // army named already stood in a town the enemy could reach next. The Soviet Union, September 1942: "The army at
-  // Tikhvin is in hand. Right-click Valdai", and then the card: "This attack will fail". So the row asks the card
-  // first: the corps a press picks up, widened as the card widens them, forecast as the card forecasts it.
+  // The playtest's count of 22 December 2026, with the card read as the 3D game opens it (everyone in reach): of 88
+  // rows of saved wars that ended "Right-click X to send it" at an enemy army in reach, the attack card on that very
+  // order was red in 43, and none of those 43 was won when fought; in 40 of them the army named already stood in a
+  // town the enemy could reach next, and staying kept that town three months on more often than attacking did (21
+  // against 16). (Its first count, 65 of 86, had read the card with the named army alone.) The Soviet Union,
+  // September 1942: "The army at Tikhvin is in hand. Right-click Valdai", and then the card: "This attack will fail".
+  // So the row asks the card first: the corps a press picks up, widened as the card widens them, forecast as the
+  // card forecasts it.
   /** Romania's own month, a strong army in Bucharest, a Yugoslav army in the Banat (two marches off), and Romania's other armies as given. */
   const staged = (theirs: number, mine: [string, number][], foreign: string[] = []): Game => {
     const g = startOpen(createGame(7, 'ROM'));
