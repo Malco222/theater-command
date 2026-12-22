@@ -1,0 +1,49 @@
+# Land fixes, picture run 3: a city battle in summer, among ruined streets.
+# Soviet Union, July 1943, seed 1: the 23rd Army attacks German-held Kharkov at about even odds (about 55 in 100).
+# Shows: the field drawn as a bombed city (row city), attackers coming up several streets and finding hidden defenders
+# (line of sight), houses where the rules put them, and the day running to 7:50 at the latest where it is needed.
+
+# 001: the campaign table as it opens
+start	SOV 1943-07 seed 1
+# 002: 23rd Army picked up: the army in hand
+select-unit	23rd Army
+# 003: KEY: the attack card for Kharkov: the odds and the chance side by side, and its lines
+order-province	Kharkov	card
+# 004: FIGHT IT YOURSELF: the battle opens
+press	FIGHT IT YOURSELF	does
+# 005: 8 real s of the placing view: both armies placed
+land-wait	8s
+# 006: KEY: O: the top view: streets, blocks, suburbs
+land-key	o	view
+# 007: O again: his own view
+land-key	o	view
+# 008: Enter: BEGIN
+land-key	enter
+# 009: 3: x4 until contact
+land-key	3	running
+# 010: past any night before the attack
+land-wait	begun
+# 011: Tab: a unit in hand
+land-key	tab	does
+# 012: V: ride with it
+land-key	v	does
+# 013: KEY: until the armies meet, in the streets
+land-wait	contact
+# 014: 2: x1 in the film
+land-key	2	running
+# 015: KEY: 20 real s of the street fight
+land-wait	20s
+# 016: Esc: his map
+land-key	esc	does
+# 017: KEY: O: the top view in mid battle: both armies among the blocks
+land-key	o	view
+# 018: O again
+land-key	o	view
+# 019: 3: x4 to the end
+land-key	3	running
+# 020: KEY: the after card: who won and how, each side's losses
+land-wait	card	card
+# 021: CONTINUE: the battle handed back
+land-click	continue
+# 022: KEY: the map after the battle: Kharkov held by whom the card said
+check-province	Kharkov

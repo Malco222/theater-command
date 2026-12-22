@@ -19,20 +19,24 @@ const UPTO = 300;
 interface Block { id: number }
 interface Crush { t: number; by: number | undefined; on: number; booked: number | undefined }
 interface Inside {
-  strikerOf(u: Block): Block | undefined;
+  thinBy(sq: { u: Block }, by: Block | undefined, k: number, cand: unknown[]): void;
   killRound(by: Block | undefined, vq: { u: Block }, v: unknown, p?: unknown, mate?: boolean, crush?: unknown): void;
 }
 
-/** Every crush the drill draws in L from here on: the block drawn, the block struck, the block the rules had booked. */
+/**
+ * Every crush the drill draws in L from here on: the block drawn, the block struck, the block the rules had booked. (The
+ * booking: since the land fix of 15 December, HITS-4, each loss is drawn to a block that struck it in the rules that
+ * step, Drill.strikersFor, each striker's share taken by Drill.thinBy; where none struck it then, to the one owed most,
+ * Drill.strikerOf, as before. So the booked block is the one thinBy is taking men for.)
+ */
 function watch(L: LiveBattle): Crush[] {
   const out: Crush[] = [];
   const d = L.drill as unknown as Inside;
   const booked = new Map<number, number | undefined>();
-  const strikerOf = d.strikerOf.bind(d), killRound = d.killRound.bind(d);
-  d.strikerOf = (u) => {
-    const s = strikerOf(u);
-    booked.set(u.id, s?.id);
-    return s;
+  const thinBy = d.thinBy.bind(d), killRound = d.killRound.bind(d);
+  d.thinBy = (sq, by, k, cand) => {
+    booked.set(sq.u.id, by?.id);
+    thinBy(sq, by, k, cand);
   };
   d.killRound = (by, vq, v, p, mate, crush) => {
     if (crush) out.push({ t: +L.sim.t.toFixed(1), by: by?.id, on: vq.u.id, booked: booked.get(vq.u.id) });
@@ -79,9 +83,12 @@ describe('infantry with tanks: a crush is drawn only by the block the rules book
     sameBlock('Italian foot, Normandy 11', crushes, tracks);
   }, 600000);
 
-  it('Prokhorovka, seed 12: the crushes that named the right block before are still drawn', () => {
+  // (land fix 15 December, HITS-4: the one crush drawn here before, at 265.3 s, was by a tank of block 3, the block owed
+  // most for block 19's harm over the battle, though the fire that took the man was blocks 1, 11, 12 and 13's that step
+  // and block 3's none: drawn to the wrong block, the playtester's HITS-4. With each loss drawn to the fire that struck
+  // it, there is no crush in this battle; the Italian foot above keeps the look.)
+  it('Prokhorovka, seed 12: every crush drawn is by the block the rules booked', () => {
     const { crushes, tracks } = fight(prokhorovka(12));
-    expect(crushes.length).toBeGreaterThan(0);
     sameBlock('Prokhorovka 12', crushes, tracks);
   }, 600000);
 

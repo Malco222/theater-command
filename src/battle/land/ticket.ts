@@ -1,10 +1,9 @@
 // The campaign's side of the hand-off: an attack the player could order, written as a FieldTicket; and the field's
 // result handed back through the rules' own attack order, with R standing in for the dice.
 
-import { hashString } from '../../core/rng';
 import { turnToDate } from '../../core/ticket';
 import { generalOf } from '../../campaign/commanders';
-import { assess, corpsBase, evenOdds, limitAttackers, men, worksOf, type FieldBill } from '../../campaign/game';
+import { assess, attemptsOn, corpsBase, evenOdds, fieldSeed, limitAttackers, men, worksOf, type FieldBill } from '../../campaign/game';
 import { divisionsOf } from '../../campaign/armies';
 import { armyOf } from '../../campaign/joint';
 import { bridgeDown, riverBetween, riverName } from '../../campaign/rivers';
@@ -23,6 +22,7 @@ import type { AirOnCall, FieldResult, FieldTicket, ForceKit, ForceTicket, SideTi
 import { streetsOf, type LandPlace } from './field';
 import { LAND } from './rules';
 import { bearingOf, streamFor } from './stream';
+import { realLuckFor, realLuckOn } from '../../campaign/realluck';
 import { spreadFor, spreadOn } from '../../campaign/spread';
 
 /** The corps that would actually go in, as the attack card and the battle count them. */
@@ -183,28 +183,34 @@ export function landTicket(g: Game, chosen: Corps[], target: Region): FieldTicke
   // defence, its bar at the middle. The safety net reads the card (offered.ts), never the truth behind it.
   const band = oddsBand(g, a.defenders, a.odds, target.id, g.human);
   const cardAir = (a as { air?: CardAir }).air;
-  const weighDef = (c: Corps): number => corpsBase(g, c) * KIND[c.kind].def * (1 + 0.25 * Math.min(1, worksOf(c)));
+  // (Tanks that hold against tanks, release 2, tankcard.ts: the defending armour's share of the defence is what the card
+  // counted it for against this attack. Exactly as it was with the switch off.)
+  const standing = (k: Kind): number => KIND[k].def * (k === 'arm' && a.stand ? a.stand : 1);
+  const weighDef = (c: Corps): number => corpsBase(g, c) * standing(c.kind) * (1 + 0.25 * Math.min(1, worksOf(c)));
   // (What one division of an arm is worth on each side, for a battle group's lent division: its arm's attack, or its defence.)
-  const atkArm = (k: Kind): number => KIND[k].atk, defArm = (k: Kind): number => KIND[k].def;
+  const atkArm = (k: Kind): number => KIND[k].atk, defArm = standing;
   const t: FieldTicket<LandPlace> = {
-    domain: 'land', kind: 'field', seed: hashString(`field:${g.seed}:${g.turn}:${target.id}:${attNat}`) >>> 0,
+    domain: 'land', kind: 'field', seed: fieldSeed(g, target, attNat),
     turn: g.turn, date: date.label, title: `The Battle of ${target.name}`, place,
     // The card's river line counts the corps that cross as those with the river between them and the place (assess in
     // game.ts): the field lays the river before those, and no others.
     att: { ...sideOf(g, attNat, going, (c) => corpsBase(g, c) * KIND[c.kind].atk, atkArm, crossing ? (c) => !!riverBetween(g, c.reg, target.id) : undefined), ...onCall(cardAir?.att) },
     def: { ...withGuard(g, target, a.guard ?? 0, sideWeight(g, a.defenders, weighDef, defArm), sideOf(g, defNat, a.defenders, weighDef, defArm)), ...onCall(cardAir?.def) },
-    reckoning: { A: a.A, D: a.D, odds: a.odds, dice: [a.dice[0], a.dice[1]], even: evenOdds(a.dice), ...(a.luck ? { luck: [a.luck[0], a.luck[1]] as [number, number] } : {}), ...(band.exact ? {} : { seen: band.mid }), ...(a.teamFire ? { teamFire: { att: a.teamFire.att, def: a.teamFire.def } } : {}) },
+    reckoning: { A: a.A, D: a.D, odds: a.odds, dice: [a.dice[0], a.dice[1]], even: evenOdds(a.dice), ...(a.luck ? { luck: [a.luck[0], a.luck[1]] as [number, number] } : {}), ...(band.exact ? {} : { seen: band.mid }), ...(a.teamFire ? { teamFire: { att: a.teamFire.att, def: a.teamFire.def } } : {}), ...(a.tanks ? { tanks: { att: a.tanks.att, def: a.tanks.def } } : {}) },
     // (Support teams on the card, release 2 behind `teams`: the card's term for them rides with the reckoning, so the field
     // lays its blocks at the power before it: Reckoning.teamFire, read by sim.ts only when own-team blocks are on the ticket.)
     lines: a.lines, limit: LAND.limit,
     // The attacks already made on this place this month by this side: the same ground, a fresh day's luck.
-    attempt: g.reports.filter((x) => x.turn === g.turn && x.region === target.id && x.attNat === attNat).length,
+    attempt: attemptsOn(g, target, attNat),
     // The history dial's stop: at 1 to 3 the computer general fights in its nation's style, at 4 and 5 the situation's (styles.ts).
     hist: stopOf(g),
   };
   // The field spread (release 2, bench-only): the battle's one draw, on the ticket's own seed and attempt; only where the
   // switch is on. Draws nothing on g.rng and writes nothing in the game.
   if (spreadOn(g)) t.reckoning.spread = spreadFor(g, t);
+  // Luck like real battles (release 2): each army's own breaking point, on the same key. None where the card's own run is
+  // today's: guns caught alone are overrun, whatever the day.
+  else if (realLuckOn(g) && a.luck) t.reckoning.spread = realLuckFor(t);
   return t;
 }
 

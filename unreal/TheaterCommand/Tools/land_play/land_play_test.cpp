@@ -2537,6 +2537,37 @@ int main(int argc, char** argv)
 	if (std::abs(KnotStart - 0.5) > 0.06) Fault("the bar did not start level");
 	const bool bAttWon = Rec.Result.Winner == "att";
 	if ((KnotEnd > 0.5) != bAttWon) Fault("the bar did not end on the winner's side");
+	// The desk read from the defence (SCREEN-1, 2: a battle of his own where he defends): the knot the attack's turned
+	// round at every second, his breaking bar the defence's, his flag the defence's, and the after card's level the
+	// defender's own (a defender who held is told he won, never the attacker's "Close defeat").
+	{
+		LandDesk::Desk Theirs;
+		Theirs.Begin(Rec, 1);
+		int Unmirrored = 0;
+		for (double T = 0.0; T <= Rec.End + 2.0; T += 1.0)
+		{
+			if (std::abs(Theirs.KnotAt(T) - (1.0 - Desk.KnotAt(T))) > 1e-9) ++Unmirrored;
+		}
+		if (Unmirrored > 0) Fault("the defender's bar is not the attacker's turned round");
+		const LandDesk::Words& Mine = Desk.Update(Rec.End + 1.0, 0.0);
+		const std::string AttLevel = Mine.Level, AttNat = Mine.OwnNat;
+		const double AttBreak = Mine.BreakOwn, AttEnemyBreak = Mine.BreakEnemy;
+		const LandDesk::Words& Def = Theirs.Update(Rec.End + 1.0, 0.0);
+		if (Def.Own != 1 || Def.OwnNat != Rec.Sides[1].Nat) Fault("the defender's desk does not carry his side");
+		if (std::abs(Def.BreakOwn - AttEnemyBreak) > 1e-12 || std::abs(Def.BreakEnemy - AttBreak) > 1e-12) Fault("the defender's breaking bars are not his own");
+		if (Def.Level != LandDesk::LevelFor(AttLevel, 1) || (!AttLevel.empty() && Def.Level == AttLevel)) Fault("the defender's after card reads the attacker's level");
+		const bool bDefWon = Rec.Result.Winner == "def";
+		if (!Def.Level.empty() && (Def.Level.find("victory") != std::string::npos) != bDefWon) Fault("the defender's after card names the wrong winner");
+		static const char* const Pairs[][2] = { { "Heroic victory", "Crushing defeat" }, { "Decisive victory", "Decisive defeat" },
+			{ "Close victory", "Close defeat" }, { "Pyrrhic victory", "Close defeat" }, { "Close defeat", "Close victory" },
+			{ "Decisive defeat", "Decisive victory" }, { "Crushing defeat", "Heroic victory" } };
+		for (const auto& P : Pairs)
+		{
+			if (LandDesk::LevelFor(P[0], 1) != P[1] || LandDesk::LevelFor(P[0], 0) != P[0]) Fault("a level is not turned round as result.ts levelFor turns it");
+		}
+		std::printf("desk from the defence: knot mirrored at every second (%d off), the after card \"%s\" (the attacker's \"%s\"), %s won\n",
+			Unmirrored, Def.Level.c_str(), AttLevel.c_str(), Rec.Result.Winner.c_str());
+	}
 
 	std::printf("rounds: %d fired, %d shell events (%d one blast with their kill round, %d alone)\n", Play.RoundsPlayed(), ShellEvents, Play.BlastsPaired(), Play.BlastsAlone());
 	if (bSections)

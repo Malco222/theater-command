@@ -8,6 +8,8 @@
     "tankDestroyers": 0.15,
     "_handHeld": "Hand-held anti-tank weapons, with Assault rifles: worth more in close country.",
     "handHeld": { "open": 0.1, "close": 0.2, "ground": ["forest", "hills"] },
+    "_rungs": "Anti-tank guns by research (release 2, the campaign card's switch, Options gunsbyresearchrule; the land playtest of 15 December 2026, ODDS-4; Brian's rule: never the calendar). With it on, a defending corps' own guns are the step of 'byYear' its nation has researched, never the year's: each rung is a research row and the year of the step it reaches, and a corps stands on the highest rung whose row its nation holds (Submachine guns and mortars stands in for the second, as the guns-by-fact design of 27 November has it: the tree has no row for a later towed gun). With none, its infantry has no anti-tank guns of its own ('without' is not read). The attacker's armour is then measured against the tank rows printed up to that step's year (armourStep a row), never the calendar's. Off, the day's, as before.",
+    "rungs": [["antitank", 1939], ["smg", 1941]],
     "_armourStep": "Better armour wins the edge back: each tank technology the attacker has beyond those of the day (Medium tanks 1941, Heavy tanks 1942, Late-war armour 1944) takes this much off, and each one it lacks adds it.",
     "armourStep": 0.08,
     "_guns": "Artillery in the line, firing over open sights: a division of guns.",

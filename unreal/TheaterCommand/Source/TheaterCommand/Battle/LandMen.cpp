@@ -3718,7 +3718,20 @@ namespace LandMen
 			const double DX = SX - M.X, DY = SY - M.Y;
 			if (DX * DX + DY * DY < 1.0) return "front";
 			const double Bearing = std::atan2(DX, DY);
-			const double Off = std::fabs(Turn(M.F, Bearing));
+			// (his facing as his track keeps it where he fell: its last kept point at or before his fall on his own
+			// timeline, never a live battle's provisional last point. The frame's facing, lerped toward that point live
+			// and toward the next kept one read whole, parts by a few hundredths of a radian, enough to turn a fall from
+			// the front into one from the side and, by the Fates rule, the falls of the men after him; this is the same
+			// in both readings. Land fix 15 Dec, TESTS-3)
+			float Face = M.F;
+			if (M.Track >= 0 && static_cast<size_t>(M.Track) < Tracks.size())
+			{
+				const TrackData& Own = Tracks[static_cast<size_t>(M.Track)];
+				const size_t Kept = Own.T.size() - (Own.bTail && !Own.T.empty() ? 1 : 0);
+				const auto Past = std::upper_bound(Own.T.begin(), Own.T.begin() + static_cast<std::ptrdiff_t>(Kept), M.Info.Dead - M.Info.Delay);
+				if (Past != Own.T.begin()) Face = Own.F[static_cast<size_t>(Past - Own.T.begin()) - 1];
+			}
+			const double Off = std::fabs(Turn(Face, Bearing));
 			return Off < 1.22 ? "front" : Off > 1.92 ? "back" : "side";
 		}
 

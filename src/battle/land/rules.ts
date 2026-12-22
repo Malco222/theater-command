@@ -87,11 +87,17 @@ export const LAND = {
    * wireless); 1943 on, the Soviet a quarter more as the German (ours). A tank block waits as its model's share with a
    * set talks (data/battle/armour.json radio, the modeller's sheet: a radio in every German, American and British
    * tank; two T-34s in five to 1943) and the rest as its army's foot.
+   * 'own': with each army its own kit (LandBattle.ownkit), one wait for every army by its kit's year in place of
+   * 'nations': a quarter more through the 1942 kit (sets few below battalion, telephone and runners first: the German
+   * figure above, the middle of the table), the plain wait from the 1943 kit, when the pack sets came in quantity (the
+   * American SCR-536 and SCR-300 "well into 1943", the German Feldfu in the forward echelon: LAND.phones.fallback's own
+   * sources). A tank block still waits as its model's share with a set.
    */
   double: { pace: { foot: 1.5, wheels: 1.2, tracks: 1.15, guns: 1, fixed: 0 } as Record<Motion, number>, exposed: 1.25, blows: 0.75, winded: 20 },
   radio: {
     delay: 5, cut: 3.5, hqAt: 0.5,
     nations: { SOV: [[1942, 2], [9999, 1.25]], JAP: [[9999, 2]], ITA: [[9999, 1.5]], GER: [[9999, 1.25]] } as Record<string, [number, number][]>,
+    own: [[1942, 1.25], [9999, 1]] as [number, number][],
   },
   /**
    * Measured armour (release 2; Brian, 22 November 04:03Z to 04:16Z; armour.ts): off unless the battle is opened with it
@@ -148,6 +154,64 @@ export const LAND = {
     staff: { blocks: 2, ahead: 400, back: 100, across: 200 },
   },
   /**
+   * Line of sight (release 2; the land playtest's AI-6 and GROUND-1, 15 December 2026: "the rules have no line of
+   * sight"; LandBattle.sight, sight.ts). Off unless the battle is opened with it. A block strikes straight only at an
+   * enemy block it can see, front to front, along any of three lines (the middles', and either flank's, each end 'flank'
+   * of its half width out), asked once every 'every' seconds for each pair. A line is shut by:
+   * - a hedge line the 3D game handed over (hedgerow, lane bank, garden hedge, wall; whether or not the bocage row is
+   *   on) more than LAND.hide.hedge.near metres beyond either block's own ground, standing higher than the line there
+   *   ('hedge', metres over the ground: a Norman bank and hedge 3 to 4 m, LandField.cpp's own; a garden hedge a man's
+   *   height, a knob; a wall 1.3 to 1.9 m, LandField.cpp's AddWall, so a tank sees over a wall a man lies behind);
+   * - more than LAND.hide.forest metres of woods (in forest a man sees no further: the hidden block's hold, and a sniper
+   *   team's edge, LAND.snipers.edge);
+   * - more than 'built' metres of houses (buildings and industry; suburb's half, its houses standing apart; a knob: two
+   *   cells, a street's houses either side);
+   * - the ground above the line anywhere between, each end's eye 'eye' metres over its own ground (by how it moves:
+   *   a man kneeling to fire, a tank's sights, a gun's layer; knobs), on the heights as the 3D game draws them (a
+   *   river's bed 2 m under its lowest bank: LandField.cpp's mend; the rules' own heights lay it at sea level less 2 m).
+   * Fire from far back (not direct: guns beyond their close range, mortar teams) falls on what a block of its side
+   * within 'far' metres sees (its observers; the guns' own reach, LAND.reach.art), or, while its side's aircraft are
+   * over the field, on a block not in woods or houses. A block on an attack order that cannot see its target walks on
+   * at it until it can. A blow struck straight across a hedge the target lines (within its own ground and
+   * LAND.hide.hedge.near of its middle) takes the better of its ground's cover and the hedge's: 'bank', the ground in
+   * LAND.cover whose figure it gives (an earth bank and hedge, or a lane's bank, as woods; a wall as rock; a garden
+   * hedge as rough); men and guns only, never from the air. With hiding on, a block in cover that has gone 'calm'
+   * seconds unstruck and not firing, with no enemy within 'clear' metres, hides again (AI-5; a sniper team's slip,
+   * LAND.snipers.slip's secs and clear). The card prices none of it (b418): it is the field's own.
+   * Ending battles in daylight (22 December 2026: with sight on, the main effort stood on its start line all day when
+   * the block it was sent at had gone to ground, and attacks in streets and woods met too late for the clock):
+   * - An attack knows where a block that went to ground was last seen, and goes on at that place till it finds it, or
+   *   gets there and nobody is there ('press': 1 on, 0 off).
+   * - A block that cannot see the one it is sent at, and is in a fight with another within 'stand' of the reach it
+   *   closes to, stands and fights that one, never walks past it under its fire (0: walks on); and among trees, houses
+   *   and hedges it never walks past one within 'pass' metres (a grenade's throw), whoever it was sent at.
+   * - While an attack has found less than half of their line, a block sent at one more than 'front' metres to one side
+   *   goes forward in its own lane till it finds one there or is level with him, then turns in on his flank (ai.ts goIn;
+   *   0: straight at him, the whole army at the one enemy in sight).
+   * - Guns and mortar teams with nobody seen to fire on fire by the map, where an enemy is known to stand or was last
+   *   seen, at 'area' of their blow (a place, not a seen target: the rules' own figure, LAND.smoke.share and
+   *   LAND.hide.locate.fire; 0: they wait). Straight fire never passes a shut line.
+   * - Close fighting: foot and lorried infantry within 'close.within' metres (the hidden man's sight, LAND.hide.sight)
+   *   strike men and guns 'close.punch' as hard where either stands on 'close.ground' or lines a hedge: grenades and
+   *   submachine guns, either side alike. A knob.
+   * - The day runs 'day' times as long: an army that has to find its enemy first meets him later (in a city's streets
+   *   by about a minute). In the open the battle is over before it.
+   * - At nightfall a defence at 'night.bar' of its breaking point or more, 'night.over' nearer to it than the attack to
+   *   its own, with the attack's line still within 'night.near' metres of it, gives up its ground in the dark; else it
+   *   holds, as ever (knobs).
+   */
+  los: {
+    every: 1, step: 12.5, flank: 0.6, far: 1500, built: 50,
+    eye: { foot: 1.5, wheels: 2.0, tracks: 2.3, guns: 1.2, fixed: 1.0 } as Record<Motion, number>,
+    hedge: { hedgerow: 3.5, bank: 3.5, garden: 1.8, wall: 1.6 } as Record<string, number>,
+    bank: { hedgerow: 'woods', bank: 'woods', garden: 'rough', wall: 'rock' } as Record<string, Ground>,
+    calm: 30, clear: 150,
+    press: 1, stand: 1, pass: 30, area: 0.5, front: 250,
+    close: { within: 60, punch: 1.5, ground: ['woods', 'buildings', 'industry', 'suburb', 'blown'] as Ground[] },
+    day: 1.25,
+    night: { bar: 0.6, over: 0.15, near: 200 },
+  },
+  /**
    * Night patrol (release 2; Brian, 22 November 17:33Z: "lets do all three but make it where we can toggle it off if
    * someone doesnt want it"; the design director, 18:36Z, Q6 to Q8; LandBattle.patrol): off unless the battle is opened
    * with it, and it needs hiding on (LAND.hide): with hiding off nothing is hidden to find, so no patrol goes out and
@@ -170,7 +234,8 @@ export const LAND = {
    *     squad (10 men)": Intelligence Bulletin, July 1944); GER 10 (patrols "not less strong than a squad": German
    *     Motorized Infantry Regiment, MIS 1942, ¶40); FRA and VIC 2 (night patrols "by riflemen alone": Passmore 2025;
    *     the count a knob); ITA 4 (unsourced: knob); every other army '_' 4 (knob). Kin follow Britain, Vichy France.
-   *     Its pictures, and the men its block loses when it is caught.
+   *     Its pictures, and the men its block loses when it is caught. With each army its own kit (LandBattle.ownkit),
+   *     every army's patrol is '_'.
    *   night: battle seconds the patrol is out, before the clock starts (negative: the night before). Looks only, a knob.
    */
   patrol: {
@@ -336,6 +401,10 @@ export const LAND = {
    * Commonwealth's foot carries Britain's): the US bazooka from November 1942; Britain's Boys rifle 1939-42, then the
    * PIAT; Germany's anti-tank rifles 1939-42, the Panzerschreck and Panzerfaust from late 1943; the Soviet anti-tank
    * rifles from 1941. Japan, Italy and the rest none until the historian names one.
+   * 'own': with each army its own kit (LandBattle.ownkit), one year for every army in place of 'at': its foot carries
+   * its own anti-tank weapon from its 1943 kit on, the launchers' years (the bazooka from November 1942, the PIAT 1943,
+   * the Panzerschreck and Panzerfaust from late 1943), as the pierce ruling's P5 has it that the early anti-tank rifles
+   * do not stop a tank driving through (kitReach).
    */
   overrun: {
     reverse: 0.5,
@@ -346,6 +415,7 @@ export const LAND = {
       SOV: [[1941, 9999]],
     } as Record<string, [number, number][]>,
     commonwealth: ['CAN', 'AUS', 'NZL', 'NZ', 'SAF', 'IND'],
+    own: 1943,
   },
   /**
    * Only anti-tank weapons take a tank (release 2; Brian, 25 November 2026, 15:58Z: "are bullets taking out german
@@ -765,6 +835,9 @@ export const LAND = {
    *       (3DNews). JAP runners: 0 to 4 sets a battalion (TTT 46), "a pool of runners" at company (MIS Bulletin 16).
    *     ITA runners (nothing sourced but the telephone). FRA and VIC runners: "only French heavy tanks had radios" in 1940
    *       (GlobalSecurity). Every other army runners ('_'): knob (DD 18:36Z).
+   *   own: with each army its own kit (LandBattle.ownkit), one fallback for every army by its kit's year in place of
+   *     'fallback': runners through the 1942 kit, the wireless from the 1943 kit (the American and German rows above,
+   *     the two that are dated by a source); and every army's wire one line ('lines' '_').
    */
   phones: {
     cut: 0.12,
@@ -775,6 +848,7 @@ export const LAND = {
       USA: [[1942, 'runner'], [9999, 'radio']], UK: [[9999, 'radio']], CAN: [[9999, 'radio']], AUS: [[9999, 'radio']], NZL: [[9999, 'radio']], SAF: [[9999, 'radio']], IND: [[9999, 'radio']],
       GER: [[1942, 'runner'], [9999, 'radio']], SOV: [[9999, 'runner']], JAP: [[9999, 'runner']], ITA: [[9999, 'runner']], FRA: [[9999, 'runner']], VIC: [[9999, 'runner']], _: [[9999, 'runner']],
     } as Record<string, [number, PhoneFallback][]>,
+    own: [[1942, 'runner'], [9999, 'radio']] as [number, PhoneFallback][],
   },
   /**
    * Stretcher bearers (release 2; Brian, 22 November 17:33Z: "lets do all three but make it where we can toggle it off";
@@ -851,7 +925,12 @@ export const smokeMeans = (nat: string): SmokeMeans | null => LAND.smoke.means[L
  * read, so the share can move into the land quality store as a starting level by changing this line.
  */
 export const sniperShare = (nat: string): number => { const S = LAND.snipers; return S.share[S.kin[nat] ?? nat] ?? S.share._; };
-/** An army's stretcher bearers, as a share of a block's men (LAND.bearers.share): its own, or every other army's. */
-export const bearerShare = (nat: string): number => LAND.bearers.share[nat] ?? LAND.bearers.share._;
-/** An army's share of each loss killed, the rest wounded (LAND.bearers.killed): its own, or every other army's. */
-export const killedShare = (nat: string): number => LAND.bearers.killed[nat] ?? LAND.bearers.killed._;
+/**
+ * An army's stretcher bearers, as a share of a block's men (LAND.bearers.share), read only with the bearers on: one share
+ * for every army, the '_' row, whatever its flag (the land playtest of 15 December 2026, ODDS-11; Brian's rule 8: the
+ * flag never changes the fight, and the men out carrying the wounded strike nothing). The sourced rows by nation stay
+ * in the table as the historian's record; 'nat' is kept for the callers.
+ */
+export const bearerShare = (nat: string): number => { void nat; return LAND.bearers.share._; };
+/** An army's share of each loss killed, the rest wounded (LAND.bearers.killed), with the bearers on: one share for every army, the '_' row (ODDS-11). */
+export const killedShare = (nat: string): number => { void nat; return LAND.bearers.killed._; };

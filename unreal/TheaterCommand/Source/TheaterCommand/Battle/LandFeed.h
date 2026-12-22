@@ -35,6 +35,8 @@ namespace LandFeed
 		int Figures0 = 0;
 		/** The real men it stands for at the start (a live battle's header; 0 where the recording does not say). */
 		int Men0 = 0;
+		/** (SCREEN-3) A tank block's real tanks, as the game counts them (the header's afv; 0 where not said). */
+		int Afv = 0;
 		double W = 0.0, D = 0.0;
 		/** The corps it belongs to (a live battle's header; 0 where not said), and whether that corps comes up from next door
 		 * later in the battle (neighbours join the fight, release 2): its block is in the header from the start, in the
