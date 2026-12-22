@@ -4,7 +4,8 @@
 //
 // With the switch off this seed's Japan strikes south on America, Britain and the Dutch together in month 30
 // (tests/roads-base-fdfde960.json, `struck`). With it on its staff favours the road south, and leave America alone,
-// from the month its landing forces stand on their quays (27), is ready, and draws badly six months running: it
+// begins to prepare in month 27 as its oil runs down (the muster: its landing forces and shipping are gathered by
+// cause, no longer given in month 27), is ready in month 29, and draws badly four months running: it
 // strikes in month 33, pressed for oil, on Britain alone. America had joined Britain's alliance in month 28, so it
 // declares on Japan that same month (pacific.ts, the tie of the two), and Japan's second blow falls on it in month
 // 34: Guam, Davao and Jolo that month.
@@ -56,8 +57,10 @@ describe('a war with Japan\'s war plans on: seed 17 takes the road south and lea
     expect(roadAt(g)).toBe(33);
     expect(g.flags['st:done:JAP:south']).toBe(33);
     expect(g.flags['pac:strike']).toBe(33);
-    // (Its forces stood ready from month 27: the staff waited six months on its draw, not on a date.)
-    expect(g.flags['roads:ready']).toBe(27);
+    // (The muster, 22 December 2026: its staff began to prepare in month 27, its oil running down after the freeze,
+    // and its forces and shipping stood ready from month 29: it waited four months on its draw, not on a date.)
+    expect(g.flags['muster:at']).toBe(27);
+    expect(g.flags['roads:ready']).toBe(29);
   });
 
   it('Japan declared on Britain alone; America, already in Britain\'s alliance, declared on Japan; nobody declared twice', () => {
