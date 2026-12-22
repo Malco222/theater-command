@@ -6,12 +6,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { OPENINGS, OPENING_OP, backOf, couldPounce, friendNeed, helpTold, isOpeningOp, openingBoost, openingFor, openingOps, openingTold, openingWatch, openingsOn, pounceRead, pounceTold, setOpenings, shieldOf, standsBy, tasteOf, tiedRead, tookFrom, type Opening } from '../src/campaign/opening';
-import { reserveWatch, runAI } from '../src/campaign/ai';
+import { landingWatch, reserveWatch, runAI } from '../src/campaign/ai';
 import { allied, atWar, capitulate, createGame, declareWar, fieldArmy, homeLost, setWar } from '../src/campaign/game';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { decide, fronts, ops, opsOf, probing, prospect, staffPhase, startOpen } from '../src/campaign/staff';
+import { decide, fronts, holdsOurs, lostOverSea, opensOn, ops, opsOf, probing, prospect, seaBase, seaFoe, staffPhase, startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, runTurnAI, stepAI } from '../src/campaign/turn';
-import type { Game } from '../src/campaign/types';
+import type { Corps, Game, Region } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
 type Call = (...a: unknown[]) => any;
@@ -703,5 +703,97 @@ describe('standing by a friend', () => {
     const pol = g.regions.find((r) => r.owner === 'POL' && r.ctrl === 'POL')!;
     helpTold(g, 'UK', 'III Corps', pol);
     expect(g.headlines.length).toBe(n + 2);
+  });
+});
+
+// The campaign playtest's find of 22 December 2026: Ireland took Ulster with one division in the war's second month
+// and held it to December 1945, with fifteen to thirty-six British divisions at home and ships for five corps a
+// month. Two rules stood in the way: "a nation with the enemy on its own soil sends nobody by sea", written for an
+// invaded mainland, and the second front's force of three corps asked at the quay before any crossing.
+describe('its own country across the water', () => {
+  const put = (g: Game, c: Corps, to: Region): void => { const from = g.regions[c.reg]; from.units.splice(from.units.indexOf(c), 1); c.reg = to.id; to.units.push(c); };
+  /** Ireland at war with Britain and standing in Ulster with its army, in the war's first month. */
+  function seized(on = true): { g: Game; ulster: Region } {
+    const g = opened(null, 7, on);
+    const ulster = g.byName.Ulster;
+    setWar(g, 'IRL', 'UK');
+    for (const c of [...ulster.units]) if (c.nat !== 'IRL') put(g, c, g.regions[g.nations.UK.capital]);
+    ulster.ctrl = 'IRL';
+    put(g, g.corps.find((c) => c.nat === 'IRL' && !c.dead && c.kind !== 'fort')!, ulster);
+    return { g, ulster };
+  }
+
+  it('is ground of its own that an enemy holds and no army can march to: only with the rule on, and never where history\'s book stands', () => {
+    const { g, ulster } = seized();
+    expect(ulster.owner).toBe('UK');
+    expect(ulster.nb.every((j) => g.regions[j].ctrl === 'IRL')).toBe(true);
+    expect(lostOverSea(g, 'UK', ulster)).toBe(true);
+    expect(holdsOurs(g, 'UK', 'IRL')).toBe(true);
+    expect(holdsOurs(g, 'UK', 'GER')).toBe(false);
+    // Ireland's own ground is not Britain's to call lost, nor is Ulster Ireland's.
+    expect(lostOverSea(g, 'UK', g.byName.Dublin)).toBe(false);
+    expect(lostOverSea(g, 'IRL', ulster)).toBe(false);
+    for (const stop of [1, 2]) { const h = clone(g); h.flags.hist = stop; expect(lostOverSea(h, 'UK', h.byName.Ulster)).toBe(false); expect(holdsOurs(h, 'UK', 'IRL')).toBe(false); }
+    const off = clone(g);
+    setOpenings(off, false);
+    expect(lostOverSea(off, 'UK', off.byName.Ulster)).toBe(false);
+    expect(holdsOurs(off, 'UK', 'IRL')).toBe(false);
+    // With a British army beside it there is a land front, and the old rule stands whole: so with a friend's.
+    const beside = clone(g);
+    beside.byName.Connacht.ctrl = 'UK';
+    expect(lostOverSea(beside, 'UK', beside.byName.Ulster)).toBe(false);
+    beside.byName.Connacht.ctrl = 'FRA';
+    expect(allied(beside, 'UK', 'FRA')).toBe(true);
+    expect(lostOverSea(beside, 'UK', beside.byName.Ulster)).toBe(false);
+    // And a mainland province the enemy has taken is the army's business, beside the front or deep behind it.
+    const inv = opened(null, 7);
+    const lost = inv.regions.find((r) => r.owner === 'POL' && !r.overseas && r.nb.some((j) => inv.regions[j].ctrl === 'GER') && r.nb.some((j) => inv.regions[j].ctrl === 'POL'))!;
+    lost.ctrl = 'GER';
+    expect(atWar(inv, 'POL', 'GER')).toBe(true);
+    expect(lostOverSea(inv, 'POL', lost)).toBe(false);
+    for (const j of lost.nb) if (inv.regions[j].ctrl === 'POL') inv.regions[j].ctrl = 'GER';
+    expect(lost.nb.some((j) => inv.regions[j].ctrl === 'POL')).toBe(false);
+    expect(inv.regions.some((r) => r.ctrl === 'POL')).toBe(true);
+    expect(lostOverSea(inv, 'POL', lost)).toBe(false);
+  });
+
+  it('does not keep the staff\'s ships at home, and its holder is their first business: with the rule off they send nobody', () => {
+    const { g, ulster } = seized();
+    const sea = seaFoe(g, 'UK');
+    expect(sea?.foe).toBe('IRL');
+    expect(sea?.second).toBe(true);
+    // History's list of shores has no word for the British Isles: its own ground is open to it all the same.
+    expect(opensOn(g, 'UK', ulster)).toBe(true);
+    expect(opensOn(g, 'UK', g.byName.Dublin)).toBe(false);
+    expect(seaBase(g, 'UK', 0)?.owner).toBe('UK');
+    const { g: off, ulster: there } = seized(false);
+    expect(seaFoe(off, 'UK')).toBeNull();
+    expect(opensOn(off, 'UK', there)).toBe(false);
+  });
+
+  it('the fewest corps that will do cross for it the month they stand at the quay; with the rule off nobody crosses', () => {
+    const scene = (on: boolean): { ulster: Region; landed: { to: string; force: string[]; taken: boolean }[]; sent: Corps[] } => {
+      const { g, ulster } = seized(on);
+      // (The quay the staff picks with the rule on; the same harbour with it off, where the staff names none.)
+      const quay = on ? seaBase(g, 'UK', 0)! : g.byName[seaBase(seized().g, 'UK', 0)!.name];
+      const sent = g.corps.filter((c) => c.nat === 'UK' && !c.dead && c.kind === 'inf' && g.regions[c.reg].owner === 'UK' && !g.regions[c.reg].overseas).slice(0, 3);
+      for (const c of sent) { put(g, c, quay); c.hold = false; }
+      const landed: { to: string; force: string[]; taken: boolean }[] = [];
+      landingWatch.tell = (e) => { if (e.nat === 'UK') landed.push({ to: e.to.name, force: e.force.map((c) => c.name), taken: e.taken }); };
+      try { runAI(g, 'UK'); } finally { landingWatch.tell = null; }
+      return { ulster, landed, sent };
+    };
+    const a = scene(true);
+    expect(a.sent.length).toBe(3);
+    expect(a.landed.length).toBe(1);
+    expect(a.landed[0].to).toBe('Ulster');
+    expect(a.landed[0].taken).toBe(true);
+    // One corps of two divisions has not the staff's odds on one division dug in at Belfast; two have, and the third stays.
+    expect(a.landed[0].force).toEqual(a.sent.slice(0, 2).map((c) => c.name));
+    expect(a.ulster.ctrl).toBe('UK');
+    expect(a.ulster.units.filter((u) => u.nat === 'UK' && !u.dead).length).toBe(2);
+    const b = scene(false);
+    expect(b.landed).toEqual([]);
+    expect(b.ulster.ctrl).toBe('IRL');
   });
 });
