@@ -12,10 +12,10 @@
 // the nearest help a press picks up. Display only: no rule is changed, nothing is written and no dice are thrown.
 import { describe, expect, it } from 'vitest';
 import { SEAT_SORTIE, fallWarning, homeAlarms, openRoad, reading, withinReach } from '../src/campaign/danger';
-import { addCorps, atWar, createGame, setWar } from '../src/campaign/game';
+import { addCorps, atWar, createGame, ensureSupply, setWar } from '../src/campaign/game';
 import { saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
-import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
+import { attackOutlook, beginHuman, humanUp, openingForce, reach, stepAI, verdictOf } from '../src/campaign/turn';
 import type { Corps, Game, Kind, Region } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 
@@ -276,6 +276,132 @@ describe('the army that holds the capital is not sent out against the odds', () 
     expect(row.lines[2]).toBe('No other army of yours can reach it: 3rd Army at Bucharest must hold your capital. A new corps takes 5 months.');
     // The one enemy army beside the city is far the weaker, and nothing else is near: against it the army may go.
     expect(rowAt(g, 'Ploiesti').help?.region).toBe(seatOf(g).id);
+  });
+});
+
+describe('a row never asks for an attack its own card calls lost', () => {
+  // The playtest's count of 22 December 2026: of 86 rows of saved wars that ended "Right-click X to send it" at an
+  // enemy army in reach, the attack card on that very order was red in 65, and one of those 65 was won; in 57 the
+  // army named already stood in a town the enemy could reach next. The Soviet Union, September 1942: "The army at
+  // Tikhvin is in hand. Right-click Valdai", and then the card: "This attack will fail". So the row asks the card
+  // first: the corps a press picks up, widened as the card widens them, forecast as the card forecasts it.
+  /** Romania's own month, a strong army in Bucharest, a Yugoslav army in the Banat (two marches off), and Romania's other armies as given. */
+  const staged = (theirs: number, mine: [string, number][], foreign: string[] = []): Game => {
+    const g = startOpen(createGame(7, 'ROM'));
+    for (let k = 0; !humanUp(g) && k < 80; k++) stepAI(g);
+    beginHuman(g);
+    if (!atWar(g, 'ROM', 'YUG')) setWar(g, 'ROM', 'YUG');
+    for (const c of [...g.corps]) if (c.nat === 'ROM' || c.nat === 'YUG') { const r = g.regions[c.reg]; c.dead = true; r.units = r.units.filter((u) => u !== c); if (r.garr) r.garr = r.garr.filter((u) => u !== c); }
+    for (const name of foreign) at(g, name).ctrl = 'ROM';
+    put(g, 'ROM', 'inf', 12, 'Bucharest');
+    put(g, 'YUG', 'inf', theirs, 'Banat');
+    for (const [where, divs] of mine) addCorps(g, 'ROM', '4th Army', 'inf', divs, where, {});
+    return g;
+  };
+  const row = (g: Game) => homeAlarms(g, 'ROM').find((a) => a.region === at(g, 'Banat').id)!;
+  const card = (g: Game, from: string): string => {
+    const r = at(g, 'Banat');
+    const look = attackOutlook(g, openingForce(g, at(g, from).units.filter((c) => c.nat === 'ROM'), r).corps, r)!;
+    return verdictOf(look).tone;
+  };
+
+  it('an army strong enough is sent as before', () => {
+    const g = staged(1, [['Transylvania', 8]]);
+    expect(card(g, 'Transylvania')).not.toBe('loss');
+    const a = row(g);
+    expect(a.help).toMatchObject({ region: at(g, 'Transylvania').id, months: 0, to: at(g, 'Banat').id });
+    expect(a.lines[2]).toBe('Nearest help: 4th Army at Transylvania, in reach this month.');
+    expect(a.hand).toBe('4th Army is in hand. Right-click Banat to send it.');
+  });
+
+  it('a weak army in a town the enemy can reach next is told to keep it', () => {
+    const g = staged(8, [['Transylvania', 1]]);
+    expect(card(g, 'Transylvania')).toBe('loss');
+    const a = row(g);
+    expect(a.reach).toContain(at(g, 'Transylvania').id);
+    // A press still takes that army in hand; the place the paper points at is where it stands.
+    expect(a.help).toMatchObject({ region: at(g, 'Transylvania').id, months: 0, to: at(g, 'Transylvania').id });
+    expect(a.lines[2]).toBe('Nearest help: 4th Army at Transylvania, in reach this month but too weak to win there. Keep it at Transylvania, where the enemy can come next month.');
+    expect(a.hand).toBe('4th Army is in hand. An attack on Banat would fail: keep it at Transylvania.');
+    expect(a.hand).not.toContain('Right-click');
+  });
+
+  it('a weak army on ground that is not his home is sent to a town of his the enemy can reach next', () => {
+    // (Belgrade taken from Yugoslavia: beside the Banat and beside Oltenia, and no home ground of Romania's.)
+    const g = staged(8, [['Belgrade', 1]], ['Belgrade']);
+    expect(card(g, 'Belgrade')).toBe('loss');
+    const a = row(g);
+    expect(a.help!.region).toBe(at(g, 'Belgrade').id);
+    expect(a.reach).not.toContain(at(g, 'Belgrade').id);
+    const to = a.help!.to;
+    expect(a.reach).toContain(to);
+    const town = g.regions[to].name;
+    const corps = at(g, 'Belgrade').units.find((c) => c.nat === 'ROM')!;
+    expect(reach(g, corps).get(to)).toMatchObject({ attack: false });
+    expect(a.lines[2]).toBe(`Nearest help: 4th Army at Belgrade, in reach this month but too weak to win there. Send it to ${town} instead, where the enemy can come next month.`);
+    expect(a.hand).toBe(`4th Army is in hand. An attack on Banat would fail: right-click ${town} to hold that instead.`);
+  });
+
+  it('with no town of his in its reach, it is told to wait for more', () => {
+    // (Vojvodina taken from Yugoslavia: beside the Banat, and beside no other ground of Romania's.)
+    const g = staged(8, [['Vojvodina', 1]], ['Vojvodina']);
+    expect(at(g, 'Vojvodina').nb.filter((j) => g.regions[j].owner === 'ROM').map((j) => g.regions[j].name)).toEqual(['Banat']);
+    expect(card(g, 'Vojvodina')).toBe('loss');
+    const a = row(g);
+    expect(a.help).toMatchObject({ region: at(g, 'Vojvodina').id, to: at(g, 'Banat').id });
+    expect(a.lines[2]).toBe('Nearest help: 4th Army at Vojvodina, in reach this month but too weak to win there. Bring up more troops before you attack.');
+    expect(a.hand).toBe('4th Army is in hand. An attack on Banat would fail as things stand: bring up more troops first.');
+  });
+
+  it('says nothing new for a country the player does not play: the card is his alone', () => {
+    const g = staged(8, [['Transylvania', 1]]);
+    g.human = 'YUG';
+    expect(row(g).lines[2]).toBe('Nearest help: 4th Army at Transylvania, in reach this month.');
+  });
+
+  it('where the staff can bring in enough from elsewhere, the card is not red and the row stands', () => {
+    // The card opens on everyone the roads will carry: one division at Transylvania and eight at Oltenia together.
+    const g = staged(3, [['Transylvania', 1], ['Oltenia', 8]]);
+    expect(card(g, 'Transylvania')).not.toBe('loss');
+    const a = row(g);
+    expect(a.lines[2]).toMatch(/^Nearest help: 4th Army at (Transylvania|Oltenia), in reach this month\.$/);
+    expect(a.hand).toMatch(/^4th Army is in hand\. Right-click Banat to send it\.$/);
+  });
+
+  it('asks the card once for the same troops, writes nothing, and a war with it is the war without', () => {
+    const g = staged(8, [['Transylvania', 1]]);
+    const before = saveGame(g);
+    const first = homeAlarms(g, 'ROM');
+    expect(homeAlarms(g, 'ROM')).toEqual(first);
+    expect(saveGame(g)).toBe(before);
+    // The troops change, and the row follows at once: seven more divisions come up beside the one.
+    addCorps(g, 'ROM', '5th Army', 'inf', 12, 'Transylvania', {});
+    expect(card(g, 'Transylvania')).not.toBe('loss');
+    expect(row(g).hand).toMatch(/Right-click Banat to send it\.$/);
+  });
+
+  it('never draws the supply picture afresh itself: on a stale one the row stands as it was', () => {
+    // (Both games make supply fresh before they draw, the browser's refresh and the doorway's view, so a row on
+    // the screen has the card's answer; a reading of the alarms in between writes nothing all the same.)
+    const g = staged(8, [['Transylvania', 1]]);
+    g.supplyDirty = true;
+    const before = saveGame(g);
+    expect(row(g).lines[2]).toBe('Nearest help: 4th Army at Transylvania, in reach this month.');
+    expect(saveGame(g)).toBe(before);
+    ensureSupply(g);
+    expect(row(g).lines[2]).toMatch(/too weak to win there\. Keep it at Transylvania/);
+  });
+
+  it('the 3D game is sent the province to point at and the new words', () => {
+    const g = staged(8, [['Transylvania', 1]]);
+    const door = (globalThis as Record<string, unknown>).TC as { load(text: string): unknown; view(): { alarms: { region: number; lines: string[]; help: number; pick: number[]; to: number; hand: string }[] } };
+    door.load(saveGame(g));
+    const sent = door.view().alarms.find((a) => a.region === at(g, 'Banat').id)!;
+    expect(sent.help).toBe(at(g, 'Transylvania').id);
+    expect(sent.to).toBe(at(g, 'Transylvania').id);
+    expect(sent.pick.length).toBe(1);
+    expect(sent.lines[sent.lines.length - 1]).toBe('Nearest help: 4th Army at Transylvania, in reach this month but too weak to win there. Keep it at Transylvania, where the enemy can come next month.');
+    expect(sent.hand).toBe('4th Army is in hand. An attack on Banat would fail: keep it at Transylvania.');
   });
 });
 
