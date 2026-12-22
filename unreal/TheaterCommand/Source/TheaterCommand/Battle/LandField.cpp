@@ -8323,12 +8323,15 @@ namespace LandField
 			LT::Hedge(Fresh(Base::Bramble), { 1.0, 0.3, 0.95, 2.0, 70, 0.55, 0.15, { 58, 72, 38 }, { 66, 76, 40 }, 0.2, LT::Thorn, LT::Oval, LT::Bough }, S + 4, When);
 			At(Base::Bramble).Far = At(Base::Bramble).FarCards = Mesh();
 			//                               High  Bole Trunk Lean Gnarl  CZ    CR   CV  Waist Lumps LumpR Apart Rise Sprays SprayM Boughs Light Leaf             Bark              leader pollard near        two        far              two
-			LT::Grow(Fresh(Base::Oak), { 15.0, 3.0, 0.45, 0.15, 0.6, 8.8, 6.6, 5.6, 0.0, 20, 2.35, 0.7, 0.15, 17, 1.6, 2, 0.2, { 62, 84, 38 }, { 88, 82, 70 }, true, false, LT::Oak, LT::Oak, LT::Bough, LT::Bough }, S + 10, When, 0.12);
-			LT::Grow(Fresh(Base::Elm), { 18.0, 4.2, 0.42, 0.1, 0.35, 11.2, 5.0, 6.8, 0.28, 21, 2.0, 0.7, 0.6, 17, 1.5, 2, 0.16, { 56, 78, 36 }, { 78, 70, 60 }, true, false, LT::Oval, LT::Oval, LT::BoughTwo, LT::Bough }, S + 11, When);
+			LT::Grow(Fresh(Base::Oak), { 15.0, 3.0, 0.45, 0.15, 0.6, 8.8, 6.6, 5.6, 0.0, 20, 2.35, 0.7, 0.15, 17, 1.6, 1, 0.2, { 62, 84, 38 }, { 88, 82, 70 }, true, false, LT::Oak, LT::Oak, LT::Bough, LT::Bough }, S + 10, When, 0.12);
+			LT::Grow(Fresh(Base::Elm), { 18.0, 4.2, 0.42, 0.1, 0.35, 11.2, 5.0, 6.8, 0.28, 21, 2.0, 0.7, 0.6, 17, 1.5, 1, 0.16, { 56, 78, 36 }, { 78, 70, 60 }, true, false, LT::Oval, LT::Oval, LT::BoughTwo, LT::Bough }, S + 11, When);
 			LT::Grow(Fresh(Base::Ash), { 15.0, 3.8, 0.36, 0.1, 0.3, 9.6, 5.4, 5.3, 0.0, 19, 1.9, 1.0, 0.7, 17, 1.55, 1, 0.26, { 80, 100, 46 }, { 118, 114, 102 }, true, false, LT::Ash, LT::Ash, LT::AiryBough, LT::AiryBough }, S + 12, When);
-			LT::Grow(Fresh(Base::Beech), { 18.0, 3.2, 0.42, 0.05, 0.15, 10.6, 7.0, 7.2, 0.0, 24, 2.5, 0.35, 0.45, 18, 1.65, 3, 0.18, { 66, 92, 38 }, { 128, 126, 116 }, true, false, LT::Oval, LT::Round, LT::BoughTwo, LT::Bough }, S + 13, When, 0.12);
-			LT::Grow(Fresh(Base::Pollard), { 8.0, 2.8, 0.42, 0.1, 0.8, 5.4, 3.1, 2.5, 0.0, 15, 1.35, 0.4, 0.8, 16, 1.15, 3, 0.18, { 68, 90, 40 }, { 86, 80, 68 }, false, true, LT::Oval, LT::Oak, LT::Bough, LT::BoughTwo }, S + 14, When);
-			LT::Grow(Fresh(Base::Apple), { 5.5, 1.2, 0.17, 0.5, 1.0, 3.5, 3.2, 1.9, 0.0, 15, 1.2, 0.5, 0.1, 15, 1.0, 2, 0.22, { 72, 96, 44 }, { 92, 82, 70 }, false, false, LT::Oval, LT::Oval, LT::BoughTwo, LT::Bough }, S + 15, When);
+			LT::Grow(Fresh(Base::Beech), { 18.0, 3.2, 0.42, 0.05, 0.15, 10.6, 7.0, 7.2, 0.0, 22, 2.6, 0.35, 0.45, 16, 1.7, 2, 0.18, { 66, 92, 38 }, { 128, 126, 116 }, true, false, LT::Oval, LT::Round, LT::BoughTwo, LT::Bough }, S + 13, When, 0.12);
+			LT::Grow(Fresh(Base::Pollard), { 8.0, 2.8, 0.42, 0.1, 0.8, 5.4, 3.1, 2.5, 0.0, 15, 1.35, 0.4, 0.8, 16, 1.15, 2, 0.18, { 68, 90, 40 }, { 86, 80, 68 }, false, true, LT::Oval, LT::Oak, LT::Bough, LT::BoughTwo }, S + 14, When);
+			LT::Grow(Fresh(Base::Apple), { 5.5, 1.2, 0.17, 0.5, 1.0, 3.5, 3.2, 1.9, 0.0, 15, 1.2, 0.5, 0.1, 15, 1.0, 1, 0.22, { 72, 96, 44 }, { 92, 82, 70 }, false, false, LT::Oval, LT::Oval, LT::BoughTwo, LT::Bough }, S + 15, When);
+			// (their plain levels wear leaves too, and are taken nearer)
+			for (const Base B : { Base::Oak, Base::Elm, Base::Ash, Base::Beech }) At(B).FarFrom = 100.0f;
+			for (const Base B : { Base::Pollard, Base::Apple }) At(B).FarFrom = 70.0f;
 		}
 
 		// A five-bar field gate on its hinge post, weathered silver-grey: the hinge at the origin, the gate along +x 3.6 m.
