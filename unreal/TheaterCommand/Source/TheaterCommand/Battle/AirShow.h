@@ -438,6 +438,13 @@ namespace AirShow
 		/** (and the air seconds of fall it had left at (WantX, WantY) as it was last steered: kept, so that a hit waiting
 		 * for a bomb is weighed against each bomb without working its fall out again every frame) */
 		double LandLeft = 0.0;
+		/** (A bomb or a torpedo, for the eye only: nothing the fight counts reads these.) Which real one it is, its place
+		 * in Battle/AirBombs.h's Kinds (-1: none named), by the aircraft that let it go; its own number for the way it
+		 * rocks as the air takes its fins; and whether it was stowed nose up and leaves tail first (the He 111's and the
+		 * SM.79's). Drawn so with the row "flyBombLook" on. */
+		int Sort = -1;
+		double Sway = 0.0;
+		bool bTailFirst = false;
 	};
 
 	/** An aircraft's size and where its engines and gun stations are, in its own frame (X forward, Y right, Z up). */

@@ -323,6 +323,10 @@ private:
 	FPlaneCopies* CopiesFor(const FString& Key, bool bShadow, UStaticMesh* Mesh, UMaterialInterface* Ink);
 	/** AS2: the bombs and torpedoes falling, copies of one mesh each (made the first time), not rods laid afresh in the
 	 * small things' mesh every frame; and the air clock as last drawn, for each one's place a frame before. */
+	/** The row "flyBombLook": the copies of a real bomb or torpedo (Battle/AirBombs.h's Kinds, by its place there), its
+	 * fine shape or its lighter one, made the first time and kept in PlaneStills as "bomb|<name>|near" and "|far". Null
+	 * for no such kind. */
+	FPlaneCopies* BombCopiesOf(int32 Sort, bool bLighter);
 	UPROPERTY()
 	TObjectPtr<UStaticMesh> BombStill;
 	UPROPERTY()

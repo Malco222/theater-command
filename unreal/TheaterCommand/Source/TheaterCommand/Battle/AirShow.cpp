@@ -1,4 +1,5 @@
 #include "Battle/AirShow.h"
+#include "Battle/AirBombs.h"
 
 #include <cctype>
 #include <cstdio>
@@ -6445,6 +6446,13 @@ namespace AirShow
 				B.Vel = V + Vec(0.0, 0.0, -Gee * Ago);
 				B.Size = C.bStickTorpedo ? 5.5 : C.Form.Span > 25.0 ? 2.2 : 1.8;
 				B.Heading = C.Hdg;
+				// (which real bomb or torpedo she carries, and its own rocking as it leaves: for the eye, Battle/AirBombs.h)
+				{
+					const AirBombs::Load Carried = AirBombs::LoadFor(C.Model, C.Nation, C.bStickTorpedo);
+					B.Sort = Carried.Sort;
+					B.bTailFirst = Carried.bTailFirst;
+					B.Sway = std::fmod(K * 2.399963 + C.Key * 0.754877, 6.283185307179586);
+				}
 				// (a raid on troops: each bomb its number, and laid clear of every piece; AirShowTroops.cpp)
 				if (Column.Has() && !B.bTorpedo)
 				{

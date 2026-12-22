@@ -7,6 +7,7 @@
 #include "Battle/AirBattleScreen.h"
 #include "Battle/AirBattleState.h"
 #include "Battle/AirBattleUnitColours.inl"
+#include "Battle/AirBombs.h"
 #include "Battle/AirGround.h"
 #include "Battle/AirLight.h"
 #include "Battle/AirLand.h"
@@ -1359,6 +1360,17 @@ static void AirRowsRead(FAirBattleState& S)
 	if (S.SkyFillOn < 0)
 	{
 		S.SkyFillOn = FLandLive::RuleNow(TEXT("flySkyFill")) ? 1 : 0;
+	}
+	// (the bombs and torpedoes as the real ones were, 22 December 2026: Battle/AirBombs.h's flyBombLook, AIR-SCENE.md
+	// item 103)
+	if (S.BombLookOn < 0)
+	{
+		S.BombLookOn = FLandLive::RuleNow(TEXT("flyBombLook")) ? 1 : 0;
+		if (S.BombLookOn == 1)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Air battle: bombs as the real ones were: on (the Battle rules card's row flyBombLook, or -TheaterAirBombLook): %d real bombs and torpedoes to their own sizes and paint (Battle/AirBombs.h), each aircraft letting go her own country's, the fine shape near the eye and a lighter one past it; each rocks as the air takes its fins and steadies. Off: every one a plain grey rod."),
+				static_cast<int32>(AirBombs::Kinds().size()));
+		}
 	}
 }
 
@@ -7251,6 +7263,52 @@ AAirBattle::FPlaneCopies* AAirBattle::BombCopies(bool bTorpedo)
 	return CopiesFor(bTorpedo ? TEXT("torpedo") : TEXT("bomb"), false, Still, PlainInk);
 }
 
+AAirBattle::FPlaneCopies* AAirBattle::BombCopiesOf(int32 Sort, bool bLighter)
+{
+	const std::vector<AirBombs::Kind>& Every = AirBombs::Kinds();
+	if (Sort < 0 || Sort >= static_cast<int32>(Every.size()))
+	{
+		return nullptr;
+	}
+	const AirBombs::Kind& Real = Every[Sort];
+	const FString CopyKey = FString::Printf(TEXT("bomb|%s|%s"), *AirParts::Wide(Real.Is.Name), bLighter ? TEXT("far") : TEXT("near"));
+	const TObjectPtr<UStaticMesh>* Kept = PlaneStills.Find(CopyKey);
+	if (!Kept)
+	{
+		// (Battle/AirBombs.h's shape, metres about the bomb's middle with its nose along +X and its lugs up: its points,
+		// facings and paints as they stand, each triangle put the way round the engine draws by its corners' facings)
+		const AirBombs::Shape& From = bLighter ? Real.Far : Real.Near;
+		const double PerMetre = UnitsPerMetre;
+		FMiniatureMesh Laid;
+		const int32 Count = From.Count();
+		for (int32 Point = 0; Point < Count; ++Point)
+		{
+			Laid.Add(FVector(From.Points[3 * Point], From.Points[3 * Point + 1], From.Points[3 * Point + 2]) * PerMetre,
+				FVector(From.Facings[3 * Point], From.Facings[3 * Point + 1], From.Facings[3 * Point + 2]),
+				FColor(From.Paints[Point].R, From.Paints[Point].G, From.Paints[Point].B, 255));
+		}
+		const int32 Corners = static_cast<int32>(From.Triangles.size());
+		for (int32 Corner = 0; Corner + 2 < Corners; Corner += 3)
+		{
+			const int32 A = From.Triangles[Corner], B = From.Triangles[Corner + 1], C = From.Triangles[Corner + 2];
+			if (A < 0 || B < 0 || C < 0 || A >= Count || B >= Count || C >= Count)
+			{
+				continue;
+			}
+			Laid.Face(A, B, C, Laid.Normals[A] + Laid.Normals[B] + Laid.Normals[C]);
+		}
+		AirParts::FShape Cast;
+		Cast.Points = Laid.Vertices;
+		Cast.Triangles = Laid.Triangles;
+		Cast.Normals = Laid.Normals;
+		Cast.Colors = Laid.Colors;
+		// (null kept where none can be made, as an aircraft's: asked for once)
+		Kept = &PlaneStills.Add(CopyKey, AirParts::StillOf(this, Cast, PlainInk));
+	}
+	UStaticMesh* Mesh = Kept->Get();
+	return Mesh ? CopiesFor(CopyKey, false, Mesh, PlainInk) : nullptr;
+}
+
 void AAirBattle::SendCopies()
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(AirBattle_SendCopies);
@@ -7428,6 +7486,28 @@ void AAirBattle::WarmShapes()
 		const bool bTorpedo = !P.bFighter && Flown != S.Show.Groups().end() && Flown->second.Strike == "torpedo";
 		Ready(AirParts::Wide(P.Model), AirParts::Wide(P.Nation), P.bFighter, P.Span, bTorpedo);
 	}
+	// (the row "flyBombLook": the meshes of the bombs and torpedoes this raid's bombers carry, fine and lighter, so the
+	// first stick to leave makes none in flight)
+	if (S.BombLookOn == 1 || (S.BombLookOn < 0 && FLandLive::RuleNow(TEXT("flyBombLook"))))
+	{
+		TSet<int32> BombsReady;
+		for (const AirShow::PlaneOut& P : S.Show.Planes())
+		{
+			if (P.bFighter)
+			{
+				continue;
+			}
+			const auto Flown = S.Show.Groups().find(P.Group);
+			const bool bTorpedo = Flown != S.Show.Groups().end() && Flown->second.Strike == "torpedo";
+			const int32 Carried = AirBombs::LoadFor(P.Model, P.Nation, bTorpedo).Sort;
+			if (Carried >= 0 && !BombsReady.Contains(Carried))
+			{
+				BombsReady.Add(Carried);
+				BombCopiesOf(Carried, false);
+				BombCopiesOf(Carried, true);
+			}
+		}
+	}
 	// The place's main models of both sides, as the board names them ("<nat>:ftr", "<nat>:bmr"): a side's fighters
 	// that are not yet in the air (the Bf 109s over the Rhineland, first seen 18 s in) are made here too. A stand-in is
 	// made to its group's own span when it first shows, as before.
@@ -7541,6 +7621,15 @@ void AAirBattle::Draw(double Real)
 	}();
 	const double Lens = Eye && Eye->GetCameraComponent() ? FMath::Clamp(static_cast<double>(Eye->GetCameraComponent()->FieldOfView), 5.0, 120.0) : 55.0;
 	const double Enlarged = FMath::Tan(FMath::DegreesToRadians(55.0 * 0.5)) / FMath::Tan(FMath::DegreesToRadians(Lens * 0.5));
+	// (the row "flyBombLook": a falling bomb's fine shape within this of the eye through the battle's 55 degree lens, a
+	// narrower lens carrying it as much farther as it enlarges; its lighter shape past it. Development only:
+	// -TheaterAirBombNearM=<metres>)
+	static const double BombNearM = []
+	{
+		double Metres = 150.0;
+		FParse::Value(FCommandLine::Get(), TEXT("TheaterAirBombNearM="), Metres);
+		return FMath::Clamp(Metres, 0.0, 1.0e5);
+	}();
 	CopiesDrawn = 0;
 	TSet<int32> Seen;
 	// Contrails (the row flyVapour; the effects kit's VapourMove): this frame's trailing aircraft, from this frame alone.
@@ -7887,11 +7976,24 @@ void AAirBattle::Draw(double Real)
 		{
 			const FVector Velocity = WorldVector(T.Vel.X, T.Vel.Y, T.Vel.Z);
 			const FVector Way = Velocity.GetSafeNormal();
-			if (FPlaneCopies* Falling = bCopiesOn ? BombCopies(T.bTorpedo) : nullptr)
+			// (the row "flyBombLook": the real bomb or torpedo her aircraft carried, a copy of its own mesh, the fine one
+			// near the eye; off, or with none named or none made, the rod's copies as before)
+			FPlaneCopies* RealBomb = S.BombLookOn == 1 && bCopiesOn && T.Sort >= 0
+				? BombCopiesOf(T.Sort, FVector::Dist(At, EyeAt) > BombNearM * U * Enlarged) : nullptr;
+			if (FPlaneCopies* Falling = RealBomb ? RealBomb : bCopiesOn ? BombCopies(T.bTorpedo) : nullptr)
 			{
 				// (AS2: a copy of the bomb's mesh, along its fall; where it was a frame before from its velocity and the
 				// air time the frame drew on, none on the first frame or a clock run back)
-				const FTransform Here(FRotationMatrix::MakeFromX(Way.IsNearlyZero() ? FVector(0.0, 0.0, -1.0) : Way).ToQuat(), At);
+				FQuat Stands = FRotationMatrix::MakeFromX(Way.IsNearlyZero() ? FVector(0.0, 0.0, -1.0) : Way).ToQuat();
+				if (RealBomb)
+				{
+					// (as the air takes its fins it rocks a few degrees about its fall and steadies; one stowed nose up
+					// leaves tail first and swings over: AirBombs::Sway, about the bomb's own axes)
+					double NoseUp = 0.0, NoseAside = 0.0;
+					AirBombs::Sway(T.Age, T.Sway, T.bTailFirst, T.bTorpedo, NoseUp, NoseAside);
+					Stands = Stands * FRotator(FMath::RadiansToDegrees(NoseUp), FMath::RadiansToDegrees(NoseAside), 0.0).Quaternion();
+				}
+				const FTransform Here(Stands, At);
 				FTransform There = Here;
 				if (AirStep > 0.0 && AirStep < 1.0)
 				{
