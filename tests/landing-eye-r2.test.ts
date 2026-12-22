@@ -124,6 +124,31 @@ describe('the landing card and what nobody has seen', () => {
     expect(ashoreSays(g, force, P, 'UK', [told])).toEqual(ashoreSays(g, force, P));
   });
 
+  it('counts the corps of his side near the beach only where they can walk to it over ground his side holds', () => {
+    const { g, P, inland, force } = harbour();
+    const alone = ashoreSays(g, force, P)!;
+    const d = marches(g, P);
+    const X = inland.find((r) => d.get(r.id) === 2 && !P.nb.includes(r.id))!;
+    X.ctrl = 'UK';
+    addCorps(g, 'UK', 'Far Corps', 'inf', 40, X.id, {});
+    const R = reckon(g, 'UK', P, force, 0, undefined, undefined, undefined, playersEye(g, 'UK', P))!;
+    expect(R.friends).toBe(0);
+    expect(R.apart).toBe(40);
+    const cut = ashoreSays(g, force, P)!;
+    expect(cut.divs.ours).toBe(alone.divs.ours);
+    expect(cut.line).toContain(`you would have about ${cut.divs.ours} divisions there. Another 40 divisions of your side are near, but with enemy ground between. Your staff `);
+    // The province between them taken too, they can come, and nothing more is said of them.
+    const between = X.nb.map((id) => g.regions[id]).find((r) => P.nb.includes(r.id) && inland.includes(r))!;
+    between.ctrl = 'UK';
+    const open = ashoreSays(g, force, P)!;
+    expect(open.divs.ours).toBe(alone.divs.ours + 40);
+    expect(open.line).not.toContain('enemy ground between');
+    // A computer's staff reckons as it always has.
+    between.ctrl = 'GER';
+    expect(reckon(g, 'UK', P, force)!.friends).toBeGreaterThan(0);
+    expect(reckon(g, 'UK', P, force)!.apart).toBeUndefined();
+  });
+
   it('writes nothing into the war', () => {
     const { g, P, force } = harbour();
     const was = saveGame(g);
