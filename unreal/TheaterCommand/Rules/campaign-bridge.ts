@@ -91,7 +91,7 @@ import { COMMAND, SKILLS, corpsOf, fit, generalOf, rankOf, vacant, waiting, whyN
 import { STORIES, awardTitle, citation, designation, diaryText, fameOf, grade, honourDef, honoursOf, isGuards, stat, takeOver } from '../../../src/campaign/stories';
 import { KIND, MEN_PER_DIV, TERRAIN_DEF } from '../../../src/campaign/types';
 import { MANPOWER, menLeft } from '../../../src/campaign/manpower';
-import { GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalOf, goalState, goalWhen, judgeGoals, openGoals, type GoalCheck, type GoalKey } from '../../../src/campaign/goals';
+import { GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalOf, goalState, goalWhen, judgeGoals, openGoals, type GoalCheck, type GoalKey, type GoalState } from '../../../src/campaign/goals';
 import { isOpen, startOpen } from '../../../src/campaign/staff';
 import { airPiece } from '../../../src/campaign/airversion';
 import { customCalls, customRules } from './custom-bridge';
@@ -182,7 +182,7 @@ import { FAR_PATHS } from '../../../src/campaign/far-rows';
 import { warGoesOn } from '../../../src/campaign/domination';
 import { atSea as fleetAtSea, shipCount as shipsIn } from '../../../src/campaign/navy';
 import { fleetKnown as fleetKnownTo, fleetsSeen, seaPicture as seaPictureOf } from '../../../src/campaign/carriers';
-import { airfieldsSeen, announcements, attackOutlook, openingForce, pocketAt, softenOptions, orderProbe, foldChoicesAt, orderFold, fieldworksLeft, rivalStaff, swapChoices, orderSwap, jointForce, whyNotAttack, corpsDetail, corpsKnownAs, fallenCapitalAt, flownRaids, knowledgeOf, nationsFallen, playerFell, prize as prizeOfPlace, townIn, towns as townsOfMap } from '../../../src/campaign/turn';
+import { airfieldsSeen, announcements, attackOutlook, openingForce, pocketAt, softenOptions, orderProbe, foldChoicesAt, orderFold, fieldworksLeft, rivalStaff, swapChoices, orderSwap, jointForce, whyNotAttack, corpsDetail, corpsKnownAs, fallenCapitalAt, flownRaids, knowledgeOf, nationsFallen, playerFell, playerLost, prize as prizeOfPlace, townIn, towns as townsOfMap } from '../../../src/campaign/turn';
 import { STARTS } from './starts';
 import grandData from '../../../data/campaign/grand.json';
 // (the history book's dated arrivals, for the city panel's "Arriving" rows: the same rows game.ts reads as each month opens)
@@ -2385,6 +2385,29 @@ function runOthers(s: Game, steps: unknown[] | null): void {
   }
 }
 
+/**
+ * The card for a player whose country has fallen with campaigns won: which they were, each goal's end at its foot, and
+ * the rules' own words on how the country can come back (`back`, from the roll's entry for its fall). Null when none
+ * was won: the fall is told as it always was.
+ */
+function wonBeforeFall(s: Game, nat: string, back: string): { nat: string; title: string; text: string; good: boolean; kicker: string; more: string; facts: { label: string; value: string }[]; ending: boolean } | null {
+  const n = s.nations[nat];
+  if (!n) return null;
+  const goals = GOAL_KEYS.flatMap((key) => { const goal = goalOf(s, nat, key); return goal ? [{ key, goal, state: goalState(s, key) }] : []; });
+  const won = goals.filter((x) => x.state === 'won');
+  if (!won.length) return null;
+  const when = turnToDate(n.fellOn?.turn ?? s.turn).label;
+  const end: Record<GoalState, string> = { won: 'won', lost: 'lost', out: 'not in play', open: 'not decided' };
+  return {
+    nat, title: 'WON BEFORE THE FALL',
+    text: `${upFirst(theName(s, nat))} fell in ${when}, with ${won.length === 1 ? 'one campaign' : `${inWords(won.length)} campaigns`} won: ${listNames(won.map((x) => `${x.goal.title} (the ${GOAL_NAME[x.key]})`))}.`,
+    more: back || 'The war goes on without you.',
+    kicker: `Your campaigns \u00B7 ${when}`,
+    facts: goals.slice(0, 3).map((x) => ({ label: x.goal.title, value: end[x.state] })),
+    good: true, ending: true,
+  };
+}
+
 /** Opens the player's month once the others have had theirs. Returns the nation that fell, if the player's did. */
 function arrive(s: Game): string | null {
   if (s.human) judgeGoals(s, s.human);
@@ -4235,12 +4258,19 @@ let lastCard: MonthCard | null = null;
  * (Release 2; the campaign playtest of 22 December 2026, find A: "185 TOWNS CAN BUILD", "A TRADING HOUSE STANDS IDLE" and
  * "N TOWNS IN RUINS" stood in the chief's list nearly every month of whole wars, so a row that mattered looked the same
  * as one that never left.) For each standing job of the list (todoRows' `cls`), how many months running it stood there
- * as the player ended his month. The table's, not the rules': kept as the month's mark is, written into a save only
- * while it is made and taken out as it is loaded, so the war itself never carries it.
+ * as the player's month opened without his doing it; and under `<cls>:at`, for a job with a number, the number it had
+ * when it was folded. The table's, not the rules': kept as the month's mark is, written into a save only while it is
+ * made and taken out as it is loaded, so the war itself never carries it.
+ * (The playtest's six whole wars on the first build of this, 22 December 2026: it was counted as the month ended, when
+ * a player who spends his money has no town he can pay for, so "N TOWNS CAN BUILD" stood 76 months of 77 for America
+ * and never folded; and the damaged towns were a new job whenever their number moved, which in a war is every month,
+ * so "N TOWNS DAMAGED" stood 54 months of 55 for Germany.)
  */
 let todoStood: Record<string, number> = {};
-/** A standing job left as it is for this many months running is folded to the foot of the list. */
+/** A standing job shown fresh for this many months running and left each time is folded to the foot of the list. */
 const TODO_STALE = 3;
+/** A folded job with a number is news again once the number has grown by this share since it was folded; never when it falls. */
+const TODO_GROWN = 0.25;
 
 function openMonthBook(s: Game): void {
   // (the rules' own mark: in a campaign's first month it reaches back to the war's opening, so that the declaration
@@ -4349,7 +4379,7 @@ function endMonth() {
     if (onEve(s)) endEve(s);
     else {
       judgeGoals(s, s.human);
-      try { noteTodoStood(s); } catch { /* the list is shown whole without it */ }
+      try { noteTodoDone(s); } catch { /* the list is shown whole without it */ }
       try { if (monthBook) monthBook.orders = monthOrders(s); } catch { /* the card tells of home without it */ }
       // The raids to read next month are those filed from here on (airpages.ts raidsToRead): his own side's as his
       // month closes, the other nations', and those he orders then.
@@ -4411,7 +4441,10 @@ function endMonth() {
     if (h.warn && s.human && h.nat === s.human) announce.push({ nat: s.human, title: h.warn.toUpperCase(), text: h.text, good: false, kicker: 'A WARNING', region: typeof h.region === 'number' ? h.region : undefined });
   }
   // The rules keep a roll of every nation that leaves the war or comes back into it, in words (the grand campaign).
-  const cards = [...new Set([month0, s.turn])].flatMap((t) => announcements(s, t)).filter((c) => c.id > roll0 && c.nat !== fallen);
+  // (Every month from the one he ended to the one now open: when his country falls the month it fell in is played out
+  // to its end, so the roll's entries of that month lie between the two, and were told in the plain words below.)
+  const told = Array.from({ length: Math.max(1, s.turn - month0 + 1) }, (_, i) => month0 + i).flatMap((t) => announcements(s, t)).filter((c) => c.id > roll0);
+  const cards = told.filter((c) => c.nat !== fallen);
   for (const c of cards) {
     const foe = s.human ? atWar(s, s.human, c.nat) : false;
     const friend = s.human ? allied(s, s.human, c.nat) || c.nat === s.human : false;
@@ -4446,6 +4479,13 @@ function endMonth() {
         region: capitalOfNat(me0), good: now === 'won', ending: true,
       });
     });
+  }
+  // (Release 2; the campaign playtest of 22 December 2026: the Netherlands won "Behind the water" as June 1940 opened,
+  // fell that same month and was never told. Poland, whose campaigns are won by going down late, the same.) The country
+  // has fallen with campaigns of its own won, this month or before: one card says which, with how it can come back.
+  if (fallen) {
+    const card = wonBeforeFall(s, fallen, told.find((c) => c.nat === fallen && c.kind === 'fell')?.more ?? '');
+    if (card) announce.unshift({ ...card, region: capitalOfNat(fallen) });
   }
   // The newsreel: the month's few great stories, each with the place to show while it is told. A quiet month has none.
   const short = (t: string, most = 230): string => (t.length <= most ? t : `${t.slice(0, t.lastIndexOf('.', most) + 1) || `${t.slice(0, most)}...`}`);
@@ -4514,6 +4554,8 @@ function endMonth() {
     month = fallen || !s.human ? null : shownCard(s, cardOfRules(s, monthBook ?? markBackTo(s, month0), s.human, { whole: true }));
   } catch { month = null; }
   lastCard = month;
+  // (as his month opens, with its income in: the standing jobs the list shows him now)
+  if (!fallen && s.human && humanUp(s)) { try { noteTodoOpened(s); } catch { /* the list is shown whole without it */ } }
   try { openMonthBook(s); } catch { monthBook = null; }
   // (Release 2; Brian, 24 November 2026 18:30Z) The units handed over to him this month, for the table to say plainly.
   const ready = fallen ? [] : readyOf(s, h0);
@@ -5692,7 +5734,7 @@ function todoOf(s: Game): { k: string; t: string; tip: string; tone?: number }[]
   // (Release 2; the campaign playtest of 22 December 2026, find A.) A standing job he has left as it is for three months
   // running goes to the foot of the list, and two or more of them wait there as one quiet row: so a row that is new
   // this month is the one that shows. Nothing is hidden: the row's hover names each, and a press opens the first.
-  const stale = rows.filter((r) => r.cls && !r.tone && (todoStood[r.cls] ?? 0) >= TODO_STALE);
+  const stale = rows.filter((r) => r.cls && !r.tone && (todoStood[r.cls] ?? 0) > TODO_STALE);
   if (!stale.length) return rows.map(plain);
   const fresh = rows.filter((r) => !stale.includes(r));
   if (stale.length === 1) return [...fresh, stale[0]].map(plain);
@@ -5703,15 +5745,42 @@ function todoOf(s: Game): { k: string; t: string; tip: string; tone?: number }[]
   }];
 }
 
-/** A row of the chief's list as the bridge makes it: `cls` marks a standing job, by its kind, and `said` is the job inside a sentence. */
-interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: string; said?: string }
+/** A row of the chief's list as the bridge makes it: `cls` marks a standing job, by its kind, `n` is the job's number where it has one, and `said` is the job inside a sentence. */
+interface TodoRow { k: string; t: string; tip: string; tone?: number; cls?: string; n?: number; said?: string }
 
-/** As his month ends: which standing jobs were still in the list, and for how many months running (todoStood). */
-function noteTodoStood(s: Game): void {
-  const now = new Set(todoRows(s).map((r) => r.cls).filter((c): c is string => !!c));
+/**
+ * As his month opens: which standing jobs the list shows him, and for how many months running (todoStood). One that is
+ * not there this month starts again from nothing. A folded job with a number (the damaged towns, the queued
+ * buildings) is news again when the number has grown by a quarter or more since it was folded, and never when it falls.
+ */
+function noteTodoOpened(s: Game): void {
   const next: Record<string, number> = {};
-  for (const c of now) next[c] = (todoStood[c] ?? 0) + 1;
+  for (const r of todoRows(s)) {
+    if (!r.cls || next[r.cls] !== undefined) continue;
+    let months = (todoStood[r.cls] ?? 0) + 1;
+    let at: number | undefined = todoStood[`${r.cls}:at`];
+    if (r.n !== undefined && months > TODO_STALE) {
+      if (at === undefined) at = Math.max(1, r.n);
+      else if (r.n >= Math.ceil(at * (1 + TODO_GROWN))) { months = 1; at = undefined; }
+    }
+    next[r.cls] = months;
+    if (at !== undefined && months > TODO_STALE) next[`${r.cls}:at`] = at;
+  }
   todoStood = next;
+}
+
+/**
+ * As his month ends: a standing job he did this month was not left, and starts again from nothing. A building ordered
+ * in a town of his (by his hand, or by the queue he set) is the towns' job done; a town repaired is the damaged towns'.
+ */
+function noteTodoDone(s: Game): void {
+  const me = s.human;
+  if (!me) return;
+  const forget = (cls: string): void => { delete todoStood[cls]; delete todoStood[`${cls}:at`]; };
+  if (s.nations[me]?.queue.some((b) => b.what === 'civic' && b.ordered === s.turn)) forget('towns');
+  let mended = false;
+  try { mended = !!repairCalls.view && s.regions.some((r) => r.ctrl === me && repairCalls.view!(s, r.id)?.undo === true); } catch { mended = false; }
+  if (mended) forget('ruins');
 }
 
 /**
@@ -5864,8 +5933,8 @@ function todoRows(s: Game): TodoRow[] {
     const one = `${ruins[0].town.toUpperCase()} IS ${word}`;
     out.push({
       k: 'page:repairs', t: ruins.length > 1 ? `${ruins.length} TOWNS ${word}` : one.length <= 34 ? one : `A TOWN IS ${word}`, tip: `${listNames(ruins.map((t) => `${t.town} (${t.pct}%)`))}: ${ruins.length > 1 ? 'they pay' : 'it pays'} that much less until repaired. Open DAMAGED TOWNS to repair them.`,
-      // (A standing job by its count and its word: one more town damaged, or the first in ruins, is news again.)
-      cls: `ruins:${word}:${ruins.length}`, said: `${ruins.length > 1 ? `${ruins.length} towns are` : `${ruins[0].town} is`} ${word === 'IN RUINS' ? 'in ruins' : 'damaged'} (DAMAGED TOWNS)`,
+      // (A standing job with its number: once folded it is news again only when a quarter more towns are damaged.)
+      cls: 'ruins', n: ruins.length, said: `${ruins.length > 1 ? `${ruins.length} towns are` : `${ruins[0].town} is`} ${word === 'IN RUINS' ? 'in ruins' : 'damaged'} (DAMAGED TOWNS)`,
     });
   }
   // (Release 2, the spies thread of 24 November 2026: Brian played and saw no spies.) The secret service asks for him
@@ -5929,7 +5998,7 @@ function todoRows(s: Game): TodoRow[] {
       out.push({
         k: 'page:home', t: waits.length === 1 ? 'A QUEUED BUILDING WAITS' : `${waits.length} QUEUED BUILDINGS WAIT`,
         tip: `The treasury holds ${inHand(me.pp).toLocaleString('en-US')}.${waitWords} Each is ordered for you at the opening of a month once it can be paid for. Open ${townsDoor()} to see the queues.`,
-        cls: `queue:${waits.length}`, said: `${waits.length === 1 ? 'a queued building waits' : `${waits.length} queued buildings wait`} for money (${townsDoor()})`,
+        cls: 'queue', n: waits.length, said: `${waits.length === 1 ? 'a queued building waits' : `${waits.length} queued buildings wait`} for money (${townsDoor()})`,
       });
     }
   }
@@ -7091,8 +7160,11 @@ function goalRow(s: Game, me: Nation): { k: string; t: string; tip: string } | n
 
 /** What winning means: the player's short campaign and his long one, each thing they ask for ticked or not, and how long is left. */
 function goalsPage(s: Game): Page | null {
-  const me = s.human;
-  if (!me) return null;
+  // (The playtest of 22 December 2026: after the fall the page answered nothing, so what had been won could not be read.)
+  // A player whose country has fallen still reads its page: every campaign is decided, and it says how each ended.
+  const me = s.human ?? playerLost(s) ?? fallenNation;
+  if (!me || !s.nations[me]) return null;
+  const gone = !s.human;
   const date = (turn: number): string => turnToDate(turn).label;
   const sections: Page['sections'] = [];
   let open = 0, wonAny = 0;
@@ -7125,7 +7197,7 @@ function goalsPage(s: Game): Page | null {
   if (!sections.length) return null;
   return {
     id: 'goals', title: 'YOUR OBJECTIVES', headline: wonAny ? `${wonAny} campaign${wonAny === 1 ? '' : 's'} won${open ? `, ${open} still to win` : ''}` : open ? `${open} campaign${open === 1 ? '' : 's'} to win` : 'Nothing left to win',
-    note: 'What winning means for your country. Goals judge the war and never change it: you can play on after they are decided.',
+    note: gone ? `What ${theName(s, me)} played for, and how each campaign ended. The country has fallen, and the war goes on without you.` : 'What winning means for your country. Goals judge the war and never change it: you can play on after they are decided.',
     top: [], sections,
   };
 }

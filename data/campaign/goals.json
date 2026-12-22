@@ -1,5 +1,5 @@
 {
-  "_about": "Campaign goals: what winning means for each nation a person can play. Every nation has a short campaign and a long one. 'hold' lists cities that must be in the nation's own hands or an ally's. 'beaten' lists nations that must have capitulated. 'by' is the last month in which the goal can be reached (months count from 1 = September 1939, so 16 is December 1940 and 76 is December 1945): the goal is won the moment everything holds, and lost when that month has gone by. 'until' makes it a goal of endurance instead: nothing is decided until the month after it opens, and the goal is won if everything still holds then. 'war' gives a goal of endurance the clock of one war, history's begun in month 'from': a war that comes later moves the day it is decided by as many months, and with no war yet nothing is decided. 'outlast' makes it a goal of holding out: the nation is still in the war after that many weeks of it, four to a month, and a nation that goes down fighting later than that has won it all the same. 'ashore' asks for an army of the nation's own on the ground: one of its field corps stands in a province first owned by one of the countries listed ('in'), on that country's mainland (not overseas, not a lone island), and 'label' is how the panel names it; with 'beaten' beside it the goal is settled the day the enemy falls, so an army that arrives afterwards does not win it (the design director's ruling 33: a goal an idle player cannot win). Except for 'outlast', the player's nation must still be in the war. Goals judge the war and never change it: no computer nation knows about them. (Release 2; Brian's pick of 22 December 2026, 'Write goals for all 21', on the campaign playtest's find that 44 of the 51 seats on his map had nothing to win; the rows and their numbers are the playtest's draft, /mnt/project-files/playtest/campaign-dec22/goals-draft.md, reached in wars it played and not taken from history.) Every other country that can be led has goals as well, and a third one, 'bold': the bold campaign, an offer to a player who starts something and never a duty (one that runs out untaken 'was not taken up', and no card mourns it). Their rows use six more kinds of check. 'own' lists cities that must be under the country's own flag (an ally keeping one does not count). 'all' asks that every province the country had on the day its seat was taken is under its own flag; a province lost and taken back before the day still counts. 'div' is a number of divisions in its field corps, forts not counted. 'land' is a number of provinces under its own flag. 'league' lists countries that must be members of the League beside it, and 'pact' asks only that it does not stand alone: a member of the League, the Axis or the Allies. 'trade' lists trade contracts of its own (bargains.json's rows, 'gen-XXX' for a country's general exports): one of them has a buyer, or the contracts its goals name have had buyers in twelve months by then, since a term ends and the next round of bids takes a month. A goal that asks for a contract while the neutrals' war sales are switched off is shown as not in play. No short or long goal may be one an idle player wins (ruling 33): each asks for more divisions than the country is handed, for a pact, for a sale, or for ground it does not hold. 'shared' is the one set the nineteen smallest countries take ('nations'): {Name} and {Capital} are filled in, and 'divUp' and 'landUp' count divisions and provinces up from what the country has on the day the seat is taken. Luxembourg, which starts with no army, has rows of its own.",
+  "_about": "Campaign goals: what winning means for each nation a person can play. Every nation has a short campaign and a long one. 'hold' lists cities that must be in the nation's own hands or an ally's. 'beaten' lists nations that must have capitulated. 'by' is the last month in which the goal can be reached (months count from 1 = September 1939, so 16 is December 1940 and 76 is December 1945): the goal is won the moment everything holds, and lost when that month has gone by. 'until' makes it a goal of endurance instead: nothing is decided until the month after it opens, and the goal is won if everything still holds then. 'war' gives a goal of endurance the clock of one war, history's begun in month 'from': a war that comes later moves the day it is decided by as many months, and with no war yet nothing is decided. 'outlast' makes it a goal of holding out: the nation is still in the war after that many weeks of it, four to a month, and a nation that goes down fighting later than that has won it all the same. 'ashore' asks for an army of the nation's own on the ground: one of its field corps stands in a province first owned by one of the countries listed ('in'), on that country's mainland (not overseas, not a lone island), and 'label' is how the panel names it; with 'beaten' beside it the goal is settled the day the enemy falls, so an army that arrives afterwards does not win it (the design director's ruling 33: a goal an idle player cannot win). Except for 'outlast', the player's nation must still be in the war. Goals judge the war and never change it: no computer nation knows about them. (Release 2; Brian's pick of 22 December 2026, 'Write goals for all 21', on the campaign playtest's find that 44 of the 51 seats on his map had nothing to win; the rows and their numbers are the playtest's draft, /mnt/project-files/playtest/campaign-dec22/goals-draft.md, reached in wars it played and not taken from history.) Every other country that can be led has goals as well, and a third one, 'bold': the bold campaign, an offer to a player who starts something and never a duty (one that runs out untaken 'was not taken up', and no card mourns it). Their rows use six more kinds of check. 'own' lists cities that must be under the country's own flag (an ally keeping one does not count). 'all' asks that every province the country had on the day its seat was taken is under its own flag; a province lost and taken back before the day still counts. 'div' is a number of divisions in its field corps, forts not counted. 'land' is a number of provinces under its own flag. 'league' lists countries that must be members of the League beside it, and 'pact' asks only that it does not stand alone: a member of the League, the Axis or the Allies. 'trade' lists trade contracts of its own (bargains.json's rows, 'gen-XXX' for a country's general exports): one of them has a buyer, or the contracts its goals name have had buyers in twelve months by then, since a term ends and the next round of bids takes a month. A goal that asks for a contract while the neutrals' war sales are switched off is shown as not in play. No short or long goal may be one an idle player wins (ruling 33): each asks for more divisions than the country is handed, for a pact, for a sale, or for ground it does not hold. 'shared' is the one set the nineteen smallest countries take ('nations'): {Name} and {Capital} are filled in, and 'divUp' and 'landUp' count divisions and provinces up from what the country has on the day the seat is taken. Luxembourg, which starts with no army, has rows of its own, and 'apart' inside the shared set gives one of the nineteen a row of its own in place of the shared one (Estonia's bold campaign). (The campaign playtest's wars of 22 December 2026 on the built goals changed twelve countries' rows: Finland's first two, the bold campaigns of Sweden, Norway, Denmark, Yugoslavia and Colombia, which a league alone had won, and those of Spain, Mexico, Belgium, the Netherlands, Luxembourg and Estonia, which no war of its had won. Its reasons are at the foot of goals-draft.md.)",
   "nations": {
     "GER": {
       "short": { "title": "Master of the continent", "text": "Hold Warsaw, Oslo and Paris by the end of 1940, as history's Germany did.", "hold": ["Berlin", "Warsaw", "Oslo", "Paris"], "by": 16 },
@@ -32,32 +32,32 @@
     "SWE": {
       "short": { "title": "Ore for whoever pays", "text": "An ore contract is running and 8 divisions are under arms when 1942 opens.", "div": 8, "trade": ["swe-ore"], "until": 28 },
       "long": { "title": "The northern fortress", "text": "Every province of Sweden is still yours when 1946 opens, with 12 divisions to guard it.", "all": true, "div": 12, "until": 76 },
-      "bold": { "title": "A Nordic house", "text": "Stockholm, Oslo and Helsinki stand together, in a league or under your flag, when 1946 opens.", "hold": ["Stockholm", "Oslo", "Helsinki"], "until": 76 }
+      "bold": { "title": "A Nordic house", "text": "Stockholm, Oslo and Helsinki stand together, in a league or under your flag, when 1946 opens, with 14 divisions of your own.", "hold": ["Stockholm", "Oslo", "Helsinki"], "div": 14, "until": 76 }
     },
     "NOR": {
       "short": { "title": "Men for a long coast", "text": "Oslo and Narvik are yours and 9 divisions are under arms when 1943 opens.", "own": ["Oslo", "Narvik"], "div": 9, "until": 40 },
       "long": { "title": "The free fjords", "text": "Every province of Norway is still yours when 1946 opens, with 12 divisions to guard it.", "all": true, "div": 12, "until": 76 },
-      "bold": { "title": "The ore road", "text": "Narvik and the iron of Norrbotten are both yours, or your ally's, when 1946 opens.", "hold": ["Narvik", "Norrbotten"], "until": 76 }
+      "bold": { "title": "The ore road", "text": "Narvik and the iron of Norrbotten are both yours, or your ally's, when 1946 opens, with 14 divisions of your own.", "hold": ["Narvik", "Norrbotten"], "div": 14, "until": 76 }
     },
     "DEN": {
       "short": { "title": "Friends in the north", "text": "Denmark and Sweden are in one league and a trade contract is running by the end of February 1940.", "league": ["SWE"], "trade": ["gen-DEN"], "by": 6 },
       "long": { "title": "The flag still flies", "text": "Copenhagen is still Danish when 1946 opens, with 6 divisions under arms.", "own": ["Zealand"], "div": 6, "until": 76 },
-      "bold": { "title": "The old union", "text": "Copenhagen, Oslo and Stockholm stand together, in a league or under your flag, when 1946 opens.", "hold": ["Zealand", "Oslo", "Stockholm"], "until": 76 }
+      "bold": { "title": "The old union", "text": "Copenhagen, Oslo and Stockholm stand together, in a league or under your flag, when 1946 opens, with 7 divisions of your own.", "hold": ["Zealand", "Oslo", "Stockholm"], "div": 7, "until": 76 }
     },
     "FIN": {
-      "short": { "title": "The forest line", "text": "Helsinki and Karelia are still Finnish when 1941 opens, with 8 divisions under arms.", "own": ["Helsinki", "Karelia"], "div": 8, "until": 16 },
-      "long": { "title": "Never moved", "text": "Every province of Finland is still yours when 1946 opens, with 12 divisions to guard it.", "all": true, "div": 12, "until": 76 },
+      "short": { "title": "The forest line", "text": "Finland and Sweden are in one league and Helsinki is still Finnish when 1941 opens, with 8 divisions under arms.", "own": ["Helsinki"], "div": 8, "league": ["SWE"], "until": 16 },
+      "long": { "title": "Never moved", "text": "Helsinki is still yours when 1946 opens, with 12 divisions to guard it.", "own": ["Helsinki"], "div": 12, "until": 76 },
       "bold": { "title": "East to the lakes", "text": "Petrozavodsk and Belomorsk are under your flag by the end of 1945.", "own": ["Petrozavodsk", "Belomorsk"], "by": 76 }
     },
     "BEL": {
       "short": { "title": "Before the storm", "text": "Belgium and the Netherlands are in one league and a trade contract is running by the end of February 1940.", "league": ["NED"], "trade": ["gen-BEL"], "by": 6 },
       "long": { "title": "The canal line", "text": "Brussels is still Belgian when July 1940 opens, and Belgium does not stand alone.", "own": ["Brussels"], "pact": true, "until": 10 },
-      "bold": { "title": "Three small neighbours", "text": "Brussels, Holland and Luxembourg stand together, in a league or under your flag, when 1942 opens.", "hold": ["Brussels", "Holland", "Luxembourg"], "until": 28 }
+      "bold": { "title": "Outlast the spring", "text": "Brussels is still Belgian when August 1940 opens, and Belgium does not stand alone.", "own": ["Brussels"], "pact": true, "until": 11 }
     },
     "NED": {
       "short": { "title": "Before the storm", "text": "The Netherlands and Belgium are in one league and a trade contract is running by the end of February 1940.", "league": ["BEL"], "trade": ["gen-NED"], "by": 6 },
       "long": { "title": "Behind the water", "text": "Holland is still Dutch when June 1940 opens, and the Netherlands do not stand alone.", "own": ["Holland"], "pact": true, "until": 9 },
-      "bold": { "title": "The whole delta", "text": "Holland, Antwerp and Flanders stand together, in a league or under your flag, when 1942 opens.", "hold": ["Holland", "Antwerp", "Flanders"], "until": 28 }
+      "bold": { "title": "Outlast the spring", "text": "Holland is still Dutch when July 1940 opens, and the Netherlands do not stand alone.", "own": ["Holland"], "pact": true, "until": 10 }
     },
     "GRE": {
       "short": { "title": "Friends over the mountains", "text": "Greece and Yugoslavia are in one league and a trade contract is running by the end of February 1940.", "league": ["YUG"], "trade": ["gen-GRE"], "by": 6 },
@@ -77,7 +77,7 @@
     "YUG": {
       "short": { "title": "Men for seven borders", "text": "11 divisions are under arms when 1943 opens, with Belgrade still yours.", "own": ["Belgrade"], "div": 11, "until": 40 },
       "long": { "title": "Between three fires", "text": "Every province of Yugoslavia is still yours when 1946 opens, with 15 divisions to guard it.", "all": true, "div": 15, "until": 76 },
-      "bold": { "title": "The Balkan house", "text": "Belgrade, Athens and Bucharest stand together, in a league or under your flag, when 1946 opens.", "hold": ["Belgrade", "Athens", "Bucharest"], "until": 76 }
+      "bold": { "title": "The Balkan house", "text": "Belgrade, Athens and Bucharest stand together, in a league or under your flag, when 1946 opens, with 16 divisions of your own.", "hold": ["Belgrade", "Athens", "Bucharest"], "div": 16, "until": 76 }
     },
     "BUL": {
       "short": { "title": "A real army", "text": "5 divisions are under arms when 1943 opens, with Sofia still yours.", "own": ["Sofia"], "div": 5, "until": 40 },
@@ -92,7 +92,7 @@
     "ESP": {
       "short": { "title": "Back on its feet", "text": "Every province of Spain is still yours when 1943 opens, with 13 divisions under arms.", "all": true, "div": 13, "until": 40 },
       "long": { "title": "Neither side's soldier", "text": "Every province of Spain is still yours when 1946 opens, with 19 divisions to guard it.", "all": true, "div": 19, "until": 76 },
-      "bold": { "title": "The Rock", "text": "Gibraltar is under your flag by the end of 1945, with Madrid still yours.", "own": ["Madrid", "Gibraltar"], "by": 76 }
+      "bold": { "title": "Across the strait", "text": "Fez, Casablanca and Oran are under your flag by the end of 1945, with Madrid still yours.", "own": ["Madrid", "Fez", "Casablanca", "Oran"], "by": 76 }
     },
     "POR": {
       "short": { "title": "Rent from the Atlantic", "text": "The Azores are let for the year and 4 divisions are under arms when 1943 opens.", "div": 4, "trade": ["por-azores"], "until": 40 },
@@ -132,7 +132,7 @@
     "COL": {
       "short": { "title": "Beside the Canal", "text": "A trade contract is running and 4 divisions are under arms when 1943 opens.", "div": 4, "trade": ["gen-COL"], "until": 40 },
       "long": { "title": "Two coasts, one flag", "text": "Every province of Colombia is still yours when 1946 opens, with 6 divisions to guard it.", "all": true, "div": 6, "until": 76 },
-      "bold": { "title": "The great union", "text": "Bogota, Caracas and Quito stand together, in a league or under your flag, when 1946 opens.", "hold": ["Bogota", "Caracas", "Quito"], "until": 76 }
+      "bold": { "title": "The great union", "text": "Bogota, Caracas and Quito stand together, in a league or under your flag, when 1946 opens, with 7 divisions of your own.", "hold": ["Bogota", "Caracas", "Quito"], "div": 7, "until": 76 }
     },
     "VEN": {
       "short": { "title": "Oil for all comers", "text": "An oil contract is running and 4 divisions are under arms when 1943 opens.", "div": 4, "trade": ["gen-VEN"], "until": 40 },
@@ -147,18 +147,21 @@
     "MEX": {
       "short": { "title": "Our own oil", "text": "An oil contract is running and 6 divisions are under arms when 1943 opens.", "div": 6, "trade": ["gen-MEX"], "until": 40 },
       "long": { "title": "A quiet frontier", "text": "Every province of Mexico is still yours when 1946 opens, with 9 divisions to guard it.", "all": true, "div": 9, "until": 76 },
-      "bold": { "title": "The lost north", "text": "San Antonio and Brownsville are under your flag by the end of 1945, with Mexico City still yours.", "own": ["Mexico City", "San Antonio", "Brownsville"], "by": 76 }
+      "bold": { "title": "The old empire", "text": "Guatemala City, San Salvador, Tegucigalpa and Managua are under your flag by the end of 1945, with Mexico City still yours.", "own": ["Mexico City", "Guatemala City", "San Salvador", "Tegucigalpa", "Managua"], "by": 76 }
     },
     "LUX": {
       "short": { "title": "Before the storm", "text": "Luxembourg and Belgium are in one league and a trade contract is running by the end of February 1940.", "league": ["BEL"], "trade": ["gen-LUX"], "by": 6 },
       "long": { "title": "The smallest wall", "text": "Luxembourg is still yours when May 1940 opens, and it does not stand alone.", "own": ["Luxembourg"], "pact": true, "until": 8 },
-      "bold": { "title": "Three small neighbours", "text": "Brussels, Holland and Luxembourg stand together, in a league or under your flag, when 1942 opens.", "hold": ["Brussels", "Holland", "Luxembourg"], "until": 28 }
+      "bold": { "title": "Outlast the spring", "text": "Luxembourg is still yours when June 1940 opens, and it does not stand alone.", "own": ["Luxembourg"], "pact": true, "until": 9 }
     }
   },
   "shared": {
     "nations": ["BOL", "COS", "CUB", "DOM", "ECU", "ELS", "EST", "GUA", "HAI", "HON", "IRN", "IRQ", "LAT", "LIT", "NIC", "PAN", "PAR", "SVK", "URU"],
     "short": { "title": "Still on the map", "text": "Every province of {Name} is still yours when 1942 opens, with one division more than you began with.", "all": true, "divUp": 1, "until": 28 },
     "long": { "title": "Small and free", "text": "{Capital} is still yours when 1946 opens, with 2 divisions more than you began with.", "own": ["{Capital}"], "divUp": 2, "until": 76 },
-    "bold": { "title": "No longer small", "text": "Two more provinces are under your flag than on the first day, by the end of 1945.", "landUp": 2, "by": 76 }
+    "bold": { "title": "No longer small", "text": "Two more provinces are under your flag than on the first day, by the end of 1945.", "landUp": 2, "by": 76 },
+    "apart": {
+      "EST": { "bold": { "title": "Three flags on the Baltic", "text": "Estonia, Latvia and Lithuania stand together, in a league or under your flag, when 1946 opens, with 6 divisions of your own.", "hold": ["Estonia", "Latvia", "Lithuania"], "div": 6, "until": 76 } }
+    }
   }
 }

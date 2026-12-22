@@ -25,6 +25,7 @@ import { monthCard, monthMark } from '../src/campaign/monthcard';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
 import { townName } from '../src/campaign/towns';
+import { orderRepair } from '../src/campaign/turn';
 import { sizeTerms } from '../src/campaign/unitcards';
 import { turnToDate } from '../src/core/ticket';
 import type { Game, Region } from '../src/campaign/types';
@@ -55,6 +56,9 @@ function start(human: string): void {
   TC().start({ human, view: 'grand', seed: 7, world: true, level: door.level, depth: door.depth, ship: SHIP });
   TC().r2Ship(SHIP);
 }
+
+/** A country's provinces, the ones with most factories and points first: damage to these costs it something every month. */
+const richest = (g: Game, nat: string): Region[] => g.regions.filter((r) => r.ctrl === nat).sort((a, b) => b.fac - a.fac || b.vp - a.vp || a.id - b.id);
 
 const OPEN_ROAD = /^(THE ROAD TO .+ IS OPEN|ENEMY GROUND LIES OPEN|ONLY A TOWN GUARD HOLDS .+|A TOWN HAS ONLY ITS GUARD|NO ARMY BARS THE WAY.*)$/;
 
@@ -107,7 +111,7 @@ describe('the chief\'s list says when enemy ground lies open (find G)', () => {
 });
 
 describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
-  it('counts the months a standing job is left, keeps the count in a save and not in the war, and forgets it in a new war', () => {
+  it('counts the months a standing job is shown as each opens, keeps the count in a save and not in the war, and forgets it in a new war', () => {
     board();
     start('GER');
     expect(todo().some((r) => /TOWNS? CAN BUILD$/.test(r.t))).toBe(true);
@@ -120,24 +124,72 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     // (Loaded, the count is the table's again, and the next save carries it on.)
     expect(TC().load(kept)).toBeTruthy();
     expect(stoodIn(game())?.towns).toBe(2);
-    TC().endMonth();
-    expect(stoodIn(game())?.towns).toBe(3);
-    // Three months running: it is the last row now, still its own (one standing job is no heap).
-    const rows = todo();
-    expect(rows.at(-1)!.t).toMatch(/TOWNS? CAN BUILD$/);
-    expect(rows.some((r) => /STANDING JOBS$/.test(r.t))).toBe(false);
     start('GER');
     expect(stoodIn(game())).toBeUndefined();
   }, 240000);
 
-  it('makes one row of two or more, names each in it, and shows a job afresh when its count changes', () => {
+  it('still counts for a player who has spent his money by the month\'s end (the playtest\'s Turkey and America)', () => {
+    board();
+    start('GER');
+    TC().endMonth();
+    expect(stoodIn(game())?.towns).toBe(1);
+    // He spends the treasury on other things: as the month ends no town can pay for anything, and the row is gone.
+    const g = game();
+    g.nations.GER.pp = 0;
+    expect(TC().load(saveGame(g))).toBeTruthy();
+    expect(todo().some((r) => /TOWNS? CAN BUILD$/.test(r.t))).toBe(false);
+    // The next month opens with its income, the row is back, and it was left a second month: it is not a new job.
+    TC().endMonth();
+    expect(todo().some((r) => /TOWNS? CAN BUILD$/.test(r.t))).toBe(true);
+    expect(stoodIn(game())?.towns).toBe(2);
+  }, 240000);
+
+  // (Sweden for these two: at peace nothing damages a town or hands him a damaged one between two months, so the
+  // numbers are the test's own.)
+  it('starts again from nothing once he does the job: a building ordered in a town, a town repaired', () => {
+    board();
+    start('SWE');
+    const g = game();
+    const [first, second] = richest(g, 'SWE');
+    setDamage(g, first, 12);
+    setDamage(g, second, 12);
+    g.nations.SWE.pp += 80000;
+    setStood(g, { towns: 9, ruins: 9, 'ruins:at': 2 });
+    // Left alone, both are counted on as the next month opens.
+    expect(TC().load(saveGame(g))).toBeTruthy();
+    expect(todo().at(-1)!.t, todo().map((r) => r.t).join(' | ')).toBe('2 STANDING JOBS');
+    TC().endMonth();
+    expect(stoodIn(game())).toMatchObject({ towns: 10, ruins: 10, 'ruins:at': 2 });
+
+    // A building ordered in a town this month: the towns' job was done, and is a new job next month.
+    const built = loadGame(saveGame(g))! as Game;
+    const town = built.regions.find((r) => r.ctrl === 'SWE' && orderCivic(built, 'SWE', r.id, 'market') !== null)!;
+    expect(town).toBeDefined();
+    expect(TC().load(saveGame(built))).toBeTruthy();
+    TC().endMonth();
+    expect(stoodIn(game())).toMatchObject({ towns: 1, ruins: 10 });
+    expect(todo().some((r) => /TOWNS? CAN BUILD/.test(r.t))).toBe(true);
+
+    // A town repaired this month: the damaged towns' job was done, and the one still damaged is a new job next month.
+    const mended = loadGame(saveGame(g))! as Game;
+    expect(orderRepair(mended, first.id)).toBe(true);
+    expect(TC().load(saveGame(mended))).toBeTruthy();
+    TC().endMonth();
+    const stood = stoodIn(game())!;
+    expect(stood.towns).toBe(10);
+    expect(stood.ruins).toBe(1);
+    expect(stood['ruins:at']).toBeUndefined();
+    expect(todo().some((r) => / IS DAMAGED$/.test(r.t))).toBe(true);
+  }, 240000);
+
+  it('makes one row of two or more after three months shown fresh, names each in it, and does not believe a count that reads wrong', () => {
     board();
     start('GER');
     const g = game();
     const berlin = g.regions[g.nations.GER.capital];
     setDamage(g, berlin, 12);
     g.nations.GER.pp += 50000;
-    setStood(g, { towns: 3, 'ruins:DAMAGED:1': 3 });
+    setStood(g, { towns: 4, ruins: 4, 'ruins:at': 1 });
     expect(TC().load(saveGame(g))).toBeTruthy();
     const rows = todo();
     const heap = rows.at(-1)!;
@@ -148,28 +200,64 @@ describe('standing jobs go to the foot of the chief\'s list (find A)', () => {
     expect(heap.k).toBe('page:repairs');
     expect(rows.filter((r) => /TOWNS? CAN BUILD$| IS DAMAGED$| TOWNS DAMAGED$/.test(r.t))).toEqual([]);
 
-    // Two months is not three: both stand as they did.
+    // Shown fresh at three openings is not yet left for three months: both stand as they did.
     const h = loadGame(saveGame(g))! as Game;
-    setStood(h, { towns: 2, 'ruins:DAMAGED:1': 2 });
+    setStood(h, { towns: 3, ruins: 3 });
     expect(TC().load(saveGame(h))).toBeTruthy();
     expect(todo().some((r) => /STANDING JOBS$/.test(r.t))).toBe(false);
     expect(todo().some((r) => / IS DAMAGED$/.test(r.t))).toBe(true);
 
-    // The count was of two damaged towns and there is one: that is news, and stands in its own place again.
-    const k = loadGame(saveGame(g))! as Game;
-    setStood(k, { towns: 3, 'ruins:DAMAGED:2': 3 });
-    expect(TC().load(saveGame(k))).toBeTruthy();
+    // One job folded and one fresh: the folded one waits at the foot as itself, under the fresh one.
+    const one = loadGame(saveGame(g))! as Game;
+    setStood(one, { towns: 2, ruins: 6, 'ruins:at': 1 });
+    expect(TC().load(saveGame(one))).toBeTruthy();
     const after = todo();
     expect(after.some((r) => /STANDING JOBS$/.test(r.t))).toBe(false);
-    expect(after.some((r) => / IS DAMAGED$/.test(r.t))).toBe(true);
-    expect(after.at(-1)!.t).toMatch(/TOWNS? CAN BUILD$/);
+    expect(after.at(-1)!.t).toMatch(/ IS DAMAGED$/);
+    expect(after.at(-2)!.t).toMatch(/TOWNS? CAN BUILD$/);
 
     // A save's count that does not read right is not believed.
     const bad = loadGame(saveGame(g))! as Game;
-    setStood(bad, { towns: 'always', 'ruins:DAMAGED:1': -4 });
+    setStood(bad, { towns: 'always', ruins: -4 });
     expect(TC().load(saveGame(bad))).toBeTruthy();
     expect(todo().some((r) => /STANDING JOBS$/.test(r.t))).toBe(false);
     expect(stoodIn(game())).toBeUndefined();
+  }, 240000);
+
+  it('calls folded damage news again only when a quarter more towns are damaged, and never when fewer are (the playtest\'s Germany: 54 months of 55)', () => {
+    board();
+    start('SWE');
+    const g = game();
+    const towns = richest(g, 'SWE').slice(0, 5);
+    expect(towns.length).toBe(5);
+    g.nations.SWE.pp += 400000;
+    const damaged = (n: number, at: number): Todo[] => {
+      const h = loadGame(saveGame(g))! as Game;
+      for (const r of towns.slice(0, n)) setDamage(h, r, 12);
+      setStood(h, { ruins: 6, 'ruins:at': at });
+      expect(TC().load(saveGame(h))).toBeTruthy();
+      TC().endMonth();
+      return todo();
+    };
+    const DAMAGE = / TOWNS DAMAGED$| TOWNS IN RUINS$/;
+    const fresh = (rows: Todo[]): boolean => { const i = rows.findIndex((r) => DAMAGE.test(r.t)); return i >= 0 && i < rows.findIndex((r) => /TOWNS? CAN BUILD/.test(r.t)); };
+    const count = (rows: Todo[]): number => Number(/^(\d+) TOWNS/.exec(rows.find((r) => DAMAGE.test(r.t))?.t ?? '')?.[1] ?? 0);
+
+    // Folded at four towns. Four a month later is the same old job, and so is three: it stays at the foot.
+    let rows = damaged(4, 4);
+    expect(count(rows), rows.map((r) => r.t).join(' | ')).toBe(4);
+    expect(fresh(rows)).toBe(false);
+    expect(stoodIn(game())).toMatchObject({ ruins: 7, 'ruins:at': 4 });
+    rows = damaged(3, 4);
+    expect(count(rows)).toBe(3);
+    expect(fresh(rows)).toBe(false);
+    expect(stoodIn(game())).toMatchObject({ ruins: 7, 'ruins:at': 4 });
+    // Five towns is a quarter more than four: news again, in its own place, and counted from one.
+    rows = damaged(5, 4);
+    expect(count(rows)).toBe(5);
+    expect(fresh(rows)).toBe(true);
+    expect(stoodIn(game())!.ruins).toBe(1);
+    expect(stoodIn(game())!['ruins:at']).toBeUndefined();
   }, 240000);
 });
 

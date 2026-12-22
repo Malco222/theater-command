@@ -10,6 +10,9 @@
 // switches cannot offer goes out of play without a word; a war saved before these goals takes them up when it is
 // loaded; and the first line of the to-do list names the next step to the player's goal.
 //
+// The playtest then played all 44 countries on the built goals (22 December 2026) and changed twelve countries' rows:
+// the last block pins those, and that a country which falls with a campaign won is told so.
+//
 // Not pinned here: that an idle player cannot win a short or a long campaign (ruling 33). The first day is checked
 // below; the whole war, with END MONTH alone, is the playtest's, on every one of the 44 countries.
 // @ts-ignore node's own module: the tree's type check loads three's types only
@@ -27,7 +30,7 @@ const TC = (): Record<string, Call> => (globalThis as unknown as { TC: Record<st
 interface Todo { k: string; t: string; tip: string }
 interface View { todo: Todo[] }
 interface Card { title: string; text: string }
-interface Page { headline: string; sections: { heading: string; text: string; rows: { title: string; lines: string[] }[] }[] }
+interface Page { headline: string; note: string; sections: { heading: string; text: string; rows: { title: string; lines: string[] }[] }[] }
 const text = (): string => (TC().save() as { text: string }).text;
 const game = (): Game => loadGame(text())! as Game;
 const view = (): View => TC().view() as View;
@@ -370,4 +373,102 @@ describe('what the player is shown', () => {
     }
     finally { swe.short!.until = kept.short; swe.bold!.until = kept.bold; }
   }, 120000);
+});
+
+describe('after the playtest\'s wars on the built goals (22 December 2026)', () => {
+  it('Finland plays for a league with Sweden and for Helsinki, and its list opens with the league', () => {
+    const g = seat('FIN');
+    expect(goalOf(g, 'FIN', 'short')).toMatchObject({ own: ['Helsinki'], div: 8, league: ['SWE'], until: 16 });
+    expect(goalOf(g, 'FIN', 'long')).toMatchObject({ own: ['Helsinki'], div: 12, until: 76 });
+    expect(goalOf(g, 'FIN', 'long')!.all).toBeUndefined();
+    start('FIN');
+    const first = view().todo[0];
+    expect(first).toMatchObject({ k: 'page:goals', t: 'YOUR GOAL: A LEAGUE WITH SWEDEN' });
+    expect(first.tip).toMatch(/^The short campaign, The forest line: /);
+  }, 120000);
+
+  it('a league alone no longer wins a house of neighbours: each asks for an army of the country\'s own as well', () => {
+    for (const nat of ['SWE', 'NOR', 'DEN', 'YUG', 'COL', 'EST']) {
+      const g = seat(nat), bold = goalOf(g, nat, 'bold')!;
+      expect(bold.hold?.length, nat).toBeGreaterThan(1);
+      expect(bold.div, nat).toBeGreaterThan(fieldDivisions(g, nat));
+      expect(bold.text, nat).toContain(`with ${bold.div} divisions of your own`);
+      // Every city in friendly hands on the day, and the army as it began: not won.
+      for (const name of bold.hold!) g.byName[name].ctrl = nat;
+      g.turn = 77;
+      expect(judgeGoals(g, nat).find((d) => d.key === 'bold')?.won, nat).toBe(false);
+      // The same with the army raised: won.
+      const h = seat(nat);
+      for (const name of bold.hold!) h.byName[name].ctrl = nat;
+      h.corps.find((c) => c.nat === nat && !c.dead && c.kind !== 'fort')!.divs += bold.div!;
+      h.turn = 77;
+      expect(judgeGoals(h, nat).find((d) => d.key === 'bold')?.won, nat).toBe(true);
+    }
+  });
+
+  it('Estonia has a bold campaign of its own inside the shared set, and the other eighteen keep the shared one', () => {
+    expect(SHARED.nations).toContain('EST');
+    expect(GOALS.EST).toBeUndefined();
+    const g = seat('EST');
+    expect(goalOf(g, 'EST', 'bold')).toMatchObject({ title: 'Three flags on the Baltic', hold: ['Estonia', 'Latvia', 'Lithuania'], div: 6, until: 76 });
+    expect(goalOf(g, 'EST', 'bold')!.land).toBeUndefined();
+    expect(goalOf(g, 'EST', 'short')!.title).toBe(SHARED.short!.title);
+    expect(goalOf(g, 'EST', 'long')!.title).toBe(SHARED.long!.title);
+    for (const nat of SHARED.nations.filter((n) => n !== 'EST' && seats.includes(n))) {
+      const s = seat(nat);
+      expect(goalOf(s, nat, 'bold'), nat).toMatchObject({ title: 'No longer small', land: landOf(s, nat) + 2 });
+    }
+  });
+
+  it('the three Low Countries\' bold campaign is to last one month longer than their long one; Spain and Mexico look where a war of theirs was won', () => {
+    for (const nat of ['BEL', 'NED', 'LUX']) {
+      const g = seat(nat), long = goalOf(g, nat, 'long')!, bold = goalOf(g, nat, 'bold')!;
+      expect(bold.title, nat).toBe('Outlast the spring');
+      expect(bold.own, nat).toEqual(long.own);
+      expect(bold.pact, nat).toBe(true);
+      expect(goalEnds(bold), nat).toBe(goalEnds(long) + 1);
+    }
+    expect(GOALS.ESP.bold!.own).toEqual(['Madrid', 'Fez', 'Casablanca', 'Oran']);
+    expect(GOALS.MEX.bold!.own).toEqual(['Mexico City', 'Guatemala City', 'San Salvador', 'Tegucigalpa', 'Managua']);
+  });
+
+  // (Poland for these two: it falls to an idle player in every war, and its goals' weeks are moved for the test's own
+  // run, so that what is won does not hang on the week this seed's Poland goes down.)
+  const fallOfPoland = (shortWeeks: number, longWeeks: number): { out: { fallen: string | null; announce: (Card & { kicker?: string; more?: string; good: boolean; ending?: boolean; facts?: { label: string; value: string }[] })[] }; months: number } => {
+    const pol = GOALS.POL, kept = [pol.short!.outlast, pol.long!.outlast];
+    try {
+      pol.short!.outlast = shortWeeks; pol.long!.outlast = longWeeks;
+      start('POL');
+      let out = TC().endMonth() as ReturnType<typeof fallOfPoland>['out'], months = 1;
+      while (!out.fallen && months < 12) { out = TC().endMonth() as typeof out; months++; }
+      return { out, months };
+    }
+    finally { pol.short!.outlast = kept[0]; pol.long!.outlast = kept[1]; }
+  };
+
+  it('a country that falls with a campaign won is told so on one card, with how it can come back, and its page still reads', () => {
+    // (the short campaign is won by coming through the first week; the long one cannot be won)
+    const { out } = fallOfPoland(1, 999);
+    expect(out.fallen).toBe('POL');
+    const card = out.announce[0];
+    expect(card.title, out.announce.map((a) => a.title).join(' | ')).toBe('WON BEFORE THE FALL');
+    expect(card.text).toMatch(/^Poland fell in [A-Z][a-z]+ 19\d\d, with one campaign won: Through September \(the short campaign\)\.$/);
+    expect(card.kicker).toMatch(/^Your campaigns \u00B7 [A-Z][a-z]+ 19\d\d$/);
+    expect(card.more).toMatch(/^Poland can come back\. .+ and you are given it back to lead\.$|^Poland will not return\. |^The war goes on without you\.$/);
+    expect(card.facts).toEqual([{ label: 'Through September', value: 'won' }, { label: 'Longer than five weeks', value: 'lost' }]);
+    expect(card).toMatchObject({ good: true, ending: true });
+    // (nobody else's card says Poland has fallen: the strip under the map does)
+    expect(out.announce.filter((a) => /POLAND/.test(a.title))).toEqual([]);
+    const p = page();
+    expect(p.headline).toBe('1 campaign won');
+    expect(p.note).toBe('What Poland played for, and how each campaign ended. The country has fallen, and the war goes on without you.');
+    expect(p.sections.map((s) => s.text.split('\n').at(-1))).toEqual(['Won.', 'Lost: its time ran out, or the country fell.']);
+  }, 240000);
+
+  it('a country that falls with nothing won gets no such card', () => {
+    const { out } = fallOfPoland(999, 999);
+    expect(out.fallen).toBe('POL');
+    expect(out.announce.some((a) => a.title === 'WON BEFORE THE FALL')).toBe(false);
+    expect(page().headline).toBe('Nothing left to win');
+  }, 240000);
 });
