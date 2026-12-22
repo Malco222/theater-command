@@ -307,10 +307,10 @@ int main(int Argc, char** Argv)
 				++Others;
 			}
 		}
-		// (15 December 2026: and the four finer files of the row flyPlanesFine, the same modeller's make; air_planes_fine_test
+		// (15 December 2026: and the finer files of the row flyPlanesFine, the same modeller's make, five with the Lancaster of 22 December; air_planes_fine_test
 		// checks theirs)
-		Check(Following == 5 && AirUnitColours::LinesTakeCoat("B17Fine") && !AirUnitColours::LinesTakeCoat("B17") && !AirUnitColours::LinesTakeCoat("He111") && !AirUnitColours::LinesTakeCoat("Bomber"),
-			"only the finer files' lines take the coat's colour (the finer B-17's and the four of flyPlanesFine); today's models' never",
+		Check(Following == 6 && AirUnitColours::LinesTakeCoat("B17Fine") && !AirUnitColours::LinesTakeCoat("B17") && !AirUnitColours::LinesTakeCoat("He111") && !AirUnitColours::LinesTakeCoat("Bomber"),
+			"only the finer files' lines take the coat's colour (the finer B-17's and the five of flyPlanesFine); today's models' never",
 			std::to_string(Others) + " others;" + Which);
 	}
 
