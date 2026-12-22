@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b51fad45 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of f563cc66 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -76631,7 +76631,7 @@
 
   // ../../data/campaign/lift.json
   var lift_default = {
-    _about: "Sea lift by the record (ruling 234, the design director's note of 10:25Z on rider b630; historian/sea-lift-record-b630.md). A nation's 'sealift' in nations.json and world.json is the number of corps rows its shipping can put to sea in a month, its traits and bought troopships adding to it. 'dated' rows change it by date, at every stop of the grand campaign and in every campaign: [turn, nation, added, why]. A row is read once, at the start of the first phase of that nation on or after its turn, so a campaign that opens later opens with it. 'techFrom' holds a technology's shipping back for a nation until a month: a nation that takes the technology earlier has the rest of it at once and the shipping from that month. The record's figures: America about 2 before December 1941 and 3 to 4 from January 1942 (the 34th Division to Northern Ireland, Task Force 6814 to New Caledonia, the convoys to Australia), so 2 from September 1939 and one more from turn 29; America's landing craft (Higgins boats and attack transports, first used at Guadalcanal in August 1942) come in 1942, not 1941, so the technology's shipping waits for turn 29 there. Norway's and Greece's merchant fleets sailed for the Allies and carried no force of their own (their traits now give 1, the record's busiest month: Norway's coastal steamers in the north, April-May 1940; the 5th Cretan Division to the mainland, November-December 1940), and Denmark moved no force by sea before the occupation (its trait gives none).",
+    _about: "Sea lift by the record (ruling 234, the design director's note of 10:25Z on rider b630; historian/sea-lift-record-b630.md). A nation's 'sealift' in nations.json and world.json is the number of corps rows its shipping can put to sea in a month, its traits and bought troopships adding to it. 'dated' rows change it by date, at every stop of the grand campaign and in every campaign: [turn, nation, added, why]. A row is read once, at the start of the first phase of that nation on or after its turn, so a campaign that opens later opens with it. 'techFrom' holds a technology's shipping back for a nation until a month: a nation that takes the technology earlier has the rest of it at once and the shipping from that month. The record's figures: America about 2 before December 1941 and 3 to 4 from January 1942 (the 34th Division to Northern Ireland, Task Force 6814 to New Caledonia, the convoys to Australia), so 2 from September 1939 and one more from turn 29; America's landing craft (Higgins boats and attack transports, first used at Guadalcanal in August 1942) come in 1942, not 1941, so the technology's shipping waits for turn 29 there. Where a country's own ships decide the Pacific's landings (pacific.ts shoreFreeOn: the whole-world map, stops 3 to 5, Brian's choice of 22 December 2026) no date is read: a dated row comes the month its country is first at war, and the technology's shipping with the technology. Norway's and Greece's merchant fleets sailed for the Allies and carried no force of their own (their traits now give 1, the record's busiest month: Norway's coastal steamers in the north, April-May 1940; the 5th Cretan Division to the mainland, November-December 1940), and Denmark moved no force by sea before the occupation (its trait gives none).",
     dated: [
       [29, "USA", 1, "January 1942: the 34th Division to Northern Ireland, Task Force 6814 to New Caledonia, the convoys to Australia"]
     ],
@@ -76645,15 +76645,16 @@
   function liftDates(g2, nat) {
     const n = g2.nations[nat];
     if (!n) return;
+    const own = shoreFreeOn(g2);
     LIFT.dated.forEach(([turn2, who, add], i) => {
       const key9 = `lfd:${i}`;
-      if (who !== nat || g2.turn < turn2 || g2.flags[key9]) return;
+      if (who !== nat || g2.flags[key9] || (own ? !n.atWar.length : g2.turn < turn2)) return;
       g2.flags[key9] = 1;
       n.sealift = Math.max(0, (n.sealift ?? 0) + add);
     });
     for (const id of Object.keys(LIFT.techFrom)) {
       const key9 = `lft:${nat}:${id}`, due = g2.flags[key9];
-      if (due === void 0 || g2.turn < due) continue;
+      if (due === void 0 || g2.turn < due && !own) continue;
       n.sealift += g2.flags[`${key9}:n`] ?? 1;
       delete g2.flags[key9];
       delete g2.flags[`${key9}:n`];
@@ -76661,7 +76662,7 @@
   }
   function techLift(g2, nat, id, lift2) {
     const from2 = LIFT.techFrom[id]?.[nat];
-    if (from2 !== void 0 && g2.turn < from2) {
+    if (from2 !== void 0 && g2.turn < from2 && !shoreFreeOn(g2)) {
       g2.flags[`lft:${nat}:${id}`] = from2;
       g2.flags[`lft:${nat}:${id}:n`] = lift2;
       return;
@@ -80730,15 +80731,16 @@
   var sailsWith = (g2, nat, c) => g2.flags.open === 1 && g2.human !== nat && g2.human !== c.nat && c.joint === void 0 && allied(g2, nat, c.nat);
   var airborne = (cs) => cs.length > 0 && cs.every((c) => !!c.airborne);
   var dropKey = (g2, nat) => `drop:${nat}:${g2.turn}`;
-  function assaultStrength(g2, nat) {
+  function assaultStrength(g2, nat, to) {
     let s = NAVY.landing.assault;
-    for (const [from2, nats, to] of NAVY.landing.craft ?? []) if (g2.turn >= from2 && nats.includes(nat)) s = Math.max(s, to);
+    const own = !!to && shoreFreeOn(g2) && pacificGround(g2, to);
+    for (const [from2, nats, to2] of NAVY.landing.craft ?? []) if (own ? from2 <= 1 && nats.includes(nat) || hasTech(g2, nat, "landingcraft") : g2.turn >= from2 && nats.includes(nat)) s = Math.max(s, to2);
     return s;
   }
   function landingOpts(g2, cs, to) {
     if (airborne(cs)) return { sea: NAVY.landing.airborne, surprise: false, air: true };
     const surprise = surpriseOn(g2, cs[0].nat, to);
-    return { sea: surprise ? NAVY.landing.surprise : assaultStrength(g2, cs[0].nat), surprise };
+    return { sea: surprise ? NAVY.landing.surprise : assaultStrength(g2, cs[0].nat, to), surprise };
   }
   function sortieAgainst(g2, nat, path) {
     const near2 = new Set(path);
@@ -80926,7 +80928,7 @@
       hold: way.hold ?? seaHold(g2, nat, path, to),
       sky: sky !== null && allied(g2, sky, nat),
       sortie: surprise ? 0 : sortieAgainst(g2, nat, path),
-      assess: defended ? assess(g2, cs, to, { sea: surprise ? NAVY.landing.surprise : assaultStrength(g2, nat), surprise }) : null
+      assess: defended ? assess(g2, cs, to, { sea: surprise ? NAVY.landing.surprise : assaultStrength(g2, nat, to), surprise }) : null
     };
   }
   var landWatch = { tell: null };
