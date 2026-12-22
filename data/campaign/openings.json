@@ -1,0 +1,87 @@
+{
+  "_about": "Countries take their chance (release 2; Brian, 16 December 2026: 'i want countries to be oppertunistic. if they see your bogged down in one thearter they might try and take advantage of it else where', 'it doesnt always happen the same way. i want it to feel diferent each time. also I want you to really work well and try and support your allies', and his example of Japan striking America for its own oil and to draw America off Britain's war; src/campaign/opening.ts). A computer staff reads, from what its own side can see and has been told, how much of another country's army is taken up against somebody else (tiedDown) and how much a blow at that country would do for a friend (helpsAlly). Where it is at war with that country already it attacks on shorter odds, and names a main effort without its usual wait. Where it is at peace and stands on the other side, it brings its army up to the frontier, the country it threatens is warned, and it declares war when the army is up, unless by then the frontier is manned or the army it watched has come free. How sharp each staff's eye is, how much it will risk and how much it will do for a friend are dealt afresh from each war's seed, so no two wars go the same way. Nothing here reads the calendar, and nothing reads more of the map than the staff's own picture (staffknows.ts).",
+  "stops": {
+    "_about": "The history dial. Stops 1 and 2 keep history's book: nobody takes a chance history did not. From stop 3 (the usual game) a country already at war does, and so does a country at peace that belongs to an alliance or leans to one, against that alliance's enemy. At stop 5 a country outside both sides may go for a neighbour whose army is taken up, on its own account. 'keen' multiplies the monthly chance at peace.",
+    "3": {
+      "who": [
+        "bloc",
+        "leaning"
+      ],
+      "keen": 1
+    },
+    "4": {
+      "who": [
+        "bloc",
+        "leaning"
+      ],
+      "keen": 1.4
+    },
+    "5": {
+      "who": [
+        "bloc",
+        "leaning",
+        "independent"
+      ],
+      "keen": 1.4
+    }
+  },
+  "leave": [
+    "JAP",
+    "USA"
+  ],
+  "_leave": "Countries whose going to war is decided elsewhere and is not touched here: Japan's choices and America's entry are the Pacific's (pacific.ts, readiness.ts). They may still be pounced on, and at war they take their chances on a front like anyone.",
+  "taste": {
+    "_about": "What each staff is dealt for one war, from the war's seed. 'eye': the share of a country's army that must look taken up elsewhere before this staff sees an opening (between the two numbers). 'appetite': how far it shortens the odds it asks when the opening is as wide as it can be. 'loyalty': how much a friend's trouble weighs with it, from deaf to faithful. 'sits': the chance that this staff takes no chance at peace in this war at all. 'keen': the monthly chance, while an opening at peace lasts, that it takes it up. 'prep': the months it takes to bring the army up, one to this many. 'lean' shifts eye and appetite by the staff's character (rivals.json).",
+    "eye": [
+      0.3,
+      0.65
+    ],
+    "appetite": [
+      0.12,
+      0.32
+    ],
+    "loyalty": [
+      0.2,
+      1
+    ],
+    "sits": 0.25,
+    "keen": [
+      0.12,
+      0.4
+    ],
+    "prep": 2,
+    "lean": {
+      "bold": {
+        "eye": -0.03,
+        "appetite": 0.04
+      },
+      "cautious": {
+        "eye": 0.08,
+        "appetite": -0.06
+      },
+      "opportunist": {
+        "eye": -0.1,
+        "appetite": 0.06
+      }
+    }
+  },
+  "atWar": {
+    "_about": "A staff at war with the country it watches. The odds it asks to open an offensive on that front are multiplied by 1 - appetite x pull - relief x loyalty x need, never below 'floor': pull runs from 0 at the staff's eye to 1 at an army wholly taken up, need from 0 at 'helpFrom' to 1 for a friend in the worst trouble with that enemy's army on his neck. 'show' is the least cut that counts as an opening at all. 'effort': an opening seen lets a staff of any character name a main effort without its wait, as an opportunist's does today when its enemy has fought someone else lately, and it asks that much less of its strength and of the odds at the place it masses against. A staff weighs each front by itself: the enemy's army on the rest of a line it shares with its allies is not elsewhere. 'local': a staff standing on the defensive that sees an opening makes its local attacks at once, at the odds it asks for them (open.json, impatience), without waiting for the front to go quiet; the player is told why once in 'again' months.",
+    "relief": 0.25,
+    "helpFrom": 0.5,
+    "floor": 0.6,
+    "show": 0.05,
+    "effort": true,
+    "local": true,
+    "again": 6
+  },
+  "atPeace": {
+    "_about": "A country at peace with the one it watches. 'odds': the strength ratio in prospect on the frontier it takes to bring the army up (0.9 of it) and to march; 'keep': while the army comes up the opening holds for as long as the army watched looks taken up to this share of the staff's eye; 'helpFrom': a friend's trouble this deep is a reason by itself, weighed by the staff's loyalty; 'push': months the war is pressed once begun; 'boost': a great choice the staff already has against a country (open.json) is taken up this much likelier, at the most, while that country's army is taken up. 'alone': a country outside both sides has nobody's war to cover it, so it goes only where its own field army is at least this share of what the country it watches still has free (its army as known, less the part taken up).",
+    "odds": 1.15,
+    "keep": 0.75,
+    "helpFrom": 0.55,
+    "push": 3,
+    "boost": 1,
+    "alone": 0.5
+  }
+}

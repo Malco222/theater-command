@@ -1,0 +1,482 @@
+// Openings (release 2; Brian, 16 December 2026: "i want countries to be oppertunistic. if they see your bogged down in
+// one thearter they might try and take advantage of it else where", "really work well and try and support your
+// allies", and his example: "japan attacked the US to help them with oil but also distract them from helping the
+// british vs the germans").
+//
+// Two readings, and nothing else: pure, with no dice and no side effects, so that any staff's choice can weigh them
+// (staff.ts, claims.ts, and Japan's plans in pacific.ts, which belong to the Pacific thread).
+//   - tiedDown(g, watcher, target): how much of the target's army, as the watcher knows it, stands against somebody
+//     else and away from the watcher's own ground. 0 is an army with nothing else to do; 1 is an army wholly taken up
+//     elsewhere.
+//   - helpsAlly(g, nat, target): how much a blow at the target would do for a friend of nat's who is fighting it, or
+//     fighting someone the target stands behind. 0 is no help to anyone; 1 is a friend in real trouble, with most of
+//     the target's army on his neck.
+// Both read what the watcher knows and no more. With 'The enemy under your fog' on (staffknows.ts) that is what its
+// side can see and has identified, and what it reckons of the rest from public facts; with it off, or for the
+// player's own country, the true map, as every staff reads it then. Like a boxer watching a rival's other fight from
+// the ropes: he cannot see every punch, but he can tell when the man's hands are full.
+
+import openingsData from '../../data/campaign/openings.json';
+import type { Game, Nation } from './types';
+import { allied, atWar, bloc, fieldArmy, headline, homeLost, theName, warning } from './game';
+import { stopOf } from './history';
+import { SIGHT } from './intel';
+import { characterOf, monthly, ops, type Character, type Front, type Op } from './staff';
+import { armyReckoned, reckonSeen, staffEye, unseenSpread, type StaffEye } from './staffknows';
+
+/** Ground this many provinces or fewer from the watcher's own counts as facing the watcher, unless another enemy of the target's stands nearer to it. */
+export const HERE = 2;
+/** An army stands against a country where it is this many provinces or fewer from ground that country holds. */
+export const AGAINST = 2;
+/** Months within which a battle between two countries still counts as fighting: after that the front is only watched. */
+export const LATELY = 2;
+/** What an army merely watching a quiet front counts for beside one that is fighting on it. */
+export const WATCHING = 0.5;
+/** Ground more than this many provinces by land from the watcher's, or with no way to it by land at all, is far away. */
+export const FAR = 6;
+/** What an army far away counts for while its country has another war on its hands: it is held there, and cannot come in a month. */
+export const DISTANT = 0.35;
+
+/** How far each province is from a set of provinces, up to `steps`; -1 beyond. */
+function rings(g: Game, from: number[], steps: number): Int8Array {
+  const dist = new Int8Array(g.regions.length).fill(-1);
+  let ring = from;
+  for (const id of from) dist[id] = 0;
+  for (let d = 1; d <= steps && ring.length; d++) {
+    const next: number[] = [];
+    for (const id of ring) for (const j of g.regions[id].nb) if (dist[j] < 0) { dist[j] = d; next.push(j); }
+    ring = next;
+  }
+  return dist;
+}
+
+/** The divisions of one country a watcher reckons to stand in each province: what its side sees and what it reckons unseen; the true map where it reads that. */
+function divsBy(g: Game, eye: StaffEye | null, of: string): Float64Array {
+  const out = new Float64Array(g.regions.length);
+  if (!eye) {
+    for (const c of g.corps) if (c.nat === of && !c.dead && c.reg >= 0) out[c.reg] += c.divs * c.str;
+    return out;
+  }
+  const want = (u: { nat: string }): boolean => u.nat === of;
+  for (const r of g.regions) {
+    if (eye.sight[r.id] === SIGHT.none || !r.units.length) continue;
+    for (const x of reckonSeen(g, eye, r, want)) out[r.id] += x.divs;
+  }
+  for (const [id, divs] of unseenSpread(g, eye, of)) out[id] += divs;
+  return out;
+}
+
+/** A watcher's reading of how a country's army is taken up. */
+export interface Tied {
+  /** The target's army in divisions, as the watcher knows it. */
+  army: number;
+  /** What of it stands on or near the watcher's own ground. */
+  here: number;
+  /** What of it stands against other countries, away from the watcher: fighting counted whole, watching a quiet front by half. */
+  away: number;
+  /** `away` by the country it stands against. */
+  against: Record<string, number>;
+  /** away / army, from 0 to 1. */
+  tied: number;
+}
+
+/**
+ * The reading behind tiedDown, with its parts: for a headline's words, a staff's choice and the tests.
+ * `ground`: the provinces the watcher looks from, where that is not all the ground it holds: a staff at war weighs
+ * one front, and the enemy's army on the rest of the line it shares with its allies is not "elsewhere" to it.
+ */
+export function tiedRead(g: Game, watcher: string, target: string, ground?: number[]): Tied {
+  const out: Tied = { army: 0, here: 0, away: 0, against: {}, tied: 0 };
+  const T = g.nations[target];
+  if (!T?.alive || !g.nations[watcher]?.alive || watcher === target) return out;
+  const eye = staffEye(g, watcher, characterOf(g, watcher));
+  out.army = eye ? armyReckoned(g, eye, target) : fieldArmy(g, target);
+  if (!(out.army > 0)) return out;
+  const divs = divsBy(g, eye, target);
+  const own = rings(g, ground ?? g.regions.filter((r) => r.ctrl === watcher).map((r) => r.id), FAR);
+  // Whoever else the target is at war with, and how near each province is to that country's ground.
+  const others = T.atWar.filter((e) => e !== watcher && g.nations[e]?.alive);
+  const near = others.map((e) => rings(g, g.regions.filter((r) => r.ctrl === e).map((r) => r.id), AGAINST));
+  const last = others.map((e) => T.lastFight?.[e] ?? -99);
+  const busy = last.map((t) => (g.turn - t <= LATELY ? 1 : WATCHING));
+  // (The war that holds its far-away troops where they are: the one it fought in last.)
+  let chief = -1;
+  for (let k = 0; k < others.length; k++) if (chief < 0 || last[k] > last[chief]) chief = k;
+  for (let id = 0; id < divs.length; id++) {
+    const d = divs[id];
+    if (!(d > 0)) continue;
+    // The nearest of its other enemies claims it; the watcher's own ground does where that is as near or nearer.
+    let best = -1;
+    for (let k = 0; k < others.length; k++) if (near[k][id] >= 0 && (best < 0 || near[k][id] < near[best][id])) best = k;
+    if (own[id] >= 0 && own[id] <= HERE && (best < 0 || own[id] <= near[best][id])) { out.here += d; continue; }
+    // Beside none of them: far from the watcher while another war is on, it is held where it stands; nearer, it is free to come.
+    const k = best >= 0 ? best : own[id] < 0 ? chief : -1;
+    if (k < 0) continue;
+    const v = d * (best >= 0 ? busy[k] : DISTANT);
+    out.away += v;
+    out.against[others[k]] = (out.against[others[k]] ?? 0) + v;
+  }
+  out.tied = Math.max(0, Math.min(1, out.away / out.army));
+  return out;
+}
+
+/**
+ * How much of the target's army, as the watcher knows it, is taken up against other countries and away from the
+ * watcher's own ground: from 0 to 1. Pure: no dice, nothing written.
+ */
+export const tiedDown = (g: Game, watcher: string, target: string): number => tiedRead(g, watcher, target).tied;
+
+/** A friend of a country's: an ally, or a country of its own bloc, itself apart. */
+export const friendOf = (g: Game, nat: string, x: string): boolean => {
+  if (x === nat || !g.nations[x]?.alive) return false;
+  if (allied(g, nat, x)) return true;
+  const b = bloc(g.nations[nat]);
+  return b !== null && b === bloc(g.nations[x]);
+};
+
+/** A country's reading of whom a blow at a target would help. */
+export interface Helped { friend: string | null; help: number; direct: boolean }
+
+/** The reading behind helpsAlly, with the friend it would help most. */
+export function helpRead(g: Game, nat: string, target: string): Helped {
+  let out: Helped = { friend: null, help: 0, direct: false };
+  const T = g.nations[target];
+  if (!T?.alive || !g.nations[nat]?.alive || nat === target) return out;
+  let read: Tied | null = null;
+  for (const f of Object.keys(g.nations)) {
+    if (!friendOf(g, nat, f)) continue;
+    // The friend fights the target itself, or fights someone the target stands behind (its ally, or of its bloc).
+    const direct = atWar(g, f, target);
+    const behind = !direct && g.nations[f].atWar.some((e) => g.nations[e]?.alive && friendOf(g, target, e));
+    if (!direct && !behind) continue;
+    // How hard-pressed the friend is, from what every newspaper prints: the share of his home country he has lost.
+    const need = Math.max(0, Math.min(1, homeLost(g, f) * 2));
+    let help: number;
+    if (direct) {
+      read ??= tiedRead(g, nat, target);
+      const onHim = read.army > 0 ? Math.min(1, (read.against[f] ?? 0) / read.army) : 0;
+      help = Math.min(1, 0.25 + 0.5 * onHim + 0.5 * need);
+    } else {
+      help = Math.min(1, 0.15 + 0.35 * need);
+    }
+    if (help > out.help) out = { friend: f, help, direct };
+  }
+  return out;
+}
+
+/**
+ * How much a blow at the target would do for a friend of nat's who is fighting it, or fighting someone the target
+ * stands behind: from 0 to 1. Pure: no dice, nothing written.
+ */
+export const helpsAlly = (g: Game, nat: string, target: string): number => helpRead(g, nat, target).help;
+
+
+// ---- The choice (release 2, behind its own switch) ---------------------------------------------------------
+//
+// What a staff does with the two readings. The numbers are in data/campaign/openings.json; the switch is
+// g.flags.openings ('Countries take their chance' in Options, bridge act `openingsrule`). With it off nothing below
+// answers, and every staff decides as it did.
+//   - At war (staff.ts decide, mainEffort): `openingFor` shortens the odds a staff asks on a front whose enemy looks
+//     taken up elsewhere, or whose enemy is on a hard-pressed friend's neck.
+//   - At peace (staff.ts opsOf, cond 'opening'): `openingOps` gives a staff one more great choice for every country it
+//     could go for, made from the map and not from history's list. It is taken up, prepared, called off and carried
+//     out by the same lines as history's choices: the army comes up, and the blow falls only if the odds on the
+//     frontier still hold and the army watched is still taken up.
+//   - `openingBoost`: a great choice the staff has already (open.json) is taken up likelier while its target is tied down.
+// Each staff's eye, appetite and loyalty are dealt from the war's seed (`tasteOf`), so no two wars go alike.
+
+export const OPENINGS = openingsData as unknown as {
+  stops: Record<string, { who: ('bloc' | 'leaning' | 'independent')[]; keen: number } | string>;
+  leave: string[];
+  taste: { eye: [number, number]; appetite: [number, number]; loyalty: [number, number]; sits: number; keen: [number, number]; prep: number; lean: Record<Character, { eye: number; appetite: number }> };
+  atWar: { relief: number; helpFrom: number; floor: number; show: number; effort: boolean; local: boolean; again: number };
+  atPeace: { odds: number; keep: number; helpFrom: number; push: number; boost: number; alone: number };
+};
+
+/** True where countries take their chances: the grand campaign, with the switch on. */
+export const openingsOn = (g: Game): boolean => g.flags.open === 1 && g.flags.openings === 1;
+
+/** The dial's word: who may take a chance at this stop; null where history's book stands (stops 1 and 2). */
+const stopRule = (g: Game): { who: ('bloc' | 'leaning' | 'independent')[]; keen: number } | null => {
+  const r = OPENINGS.stops[String(stopOf(g))];
+  return r && typeof r !== 'string' ? r : null;
+};
+
+/** The id of the great choice a staff makes up for itself against one country. */
+export const OPENING_OP = 'opening:';
+
+/** Turns the rule on or off. Off, what it remembered is forgotten and an army being brought up for a chance is stood down. */
+export function setOpenings(g: Game, on: boolean): boolean {
+  if (g.flags.open !== 1) return false;
+  if (on) { g.flags.openings = 1; return true; }
+  delete g.flags.openings;
+  for (const k of Object.keys(g.flags)) if (k.startsWith('opn:')) delete g.flags[k];
+  // (A choice being prepared is remembered by its place in the staff's list: one past history's own was made up here.)
+  for (const nat of Object.keys(g.nations)) if ((g.flags[`st:op:${nat}`] ?? 0) > ops(nat).length) { delete g.flags[`st:op:${nat}`]; delete g.flags[`st:opAt:${nat}`]; }
+  return true;
+}
+
+const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
+const between = (r: [number, number], x: number): number => r[0] + (r[1] - r[0]) * x;
+/** How far past a bar a reading stands: 0 at the bar or under it, 1 at the top. */
+const pull = (x: number, bar: number): number => (x <= bar || bar >= 1 ? 0 : (x - bar) / (1 - bar));
+
+/** What a staff is dealt for this war: see openings.json, 'taste'. */
+export interface Taste { eye: number; appetite: number; loyalty: number; keen: number; prep: number }
+
+/** A staff's taste for a chance in this war: drawn once from the war's seed, with its character's lean. Pure. */
+export function tasteOf(g: Game, nat: string): Taste {
+  const D = OPENINGS.taste, L = D.lean[characterOf(g, nat)] ?? { eye: 0, appetite: 0 };
+  const d = (k: string): number => monthly(g, nat, 'opening', k);
+  return {
+    eye: clamp(between(D.eye, d('eye')) + L.eye, 0.2, 0.9),
+    appetite: clamp(between(D.appetite, d('appetite')) + L.appetite, 0, 0.45),
+    loyalty: between(D.loyalty, d('loyalty')),
+    keen: d('sits') < D.sits ? 0 : between(D.keen, d('keen')),
+    prep: 1 + Math.min(D.prep - 1, Math.floor(d('prep') * D.prep)),
+  };
+}
+
+// (The readings of one staff's month are asked several times over: kept while staff.ts decide runs, and no longer.
+// Nothing moves on the map while a staff decides, so what is kept is what a fresh reading would give.)
+let kept: { g: Game; tied: Map<string, Tied>; help: Map<string, Helped> } | null = null;
+export function keepReadings(g: Game | null): void { kept = g ? { g, tied: new Map(), help: new Map() } : null; }
+type Line = Pick<Front, 'enemies'> & Partial<Pick<Front, 'ours' | 'edge' | 'key'>>;
+/** The ground a front is looked at from: its own provinces and the enemy's they face. Undefined for a reading from all the watcher's ground. */
+const groundOf = (f?: Line): number[] | undefined => (f?.ours && f.edge ? [...f.ours, ...f.edge] : undefined);
+const tiedOf = (g: Game, w: string, t: string, f?: Line): Tied => {
+  const ground = groundOf(f);
+  if (kept?.g !== g) return tiedRead(g, w, t, ground);
+  const k = ground ? `${w}:${t}:${f!.edge![0] ?? -1}:${f!.edge!.length}:${f!.ours!.length}` : `${w}:${t}`;
+  let v = kept.tied.get(k);
+  if (!v) kept.tied.set(k, v = tiedRead(g, w, t, ground));
+  return v;
+};
+const helpOf = (g: Game, w: string, t: string): Helped => {
+  if (kept?.g !== g) return helpRead(g, w, t);
+  const k = `${w}:${t}`;
+  let v = kept.help.get(k);
+  if (!v) kept.help.set(k, v = helpRead(g, w, t));
+  return v;
+};
+
+/** Whom most of a country's army away from the watcher stands against, by the watcher's reading. */
+const busyWith = (r: Tied): string | null => {
+  let best: string | null = null;
+  for (const [e, v] of Object.entries(r.against)) if (v > 0 && (best === null || v > r.against[best])) best = e;
+  return best;
+};
+
+/** An opening a staff sees against an enemy it is at war with. */
+export interface Opening {
+  /** What the odds it asks are multiplied by: under 1. */
+  ask: number;
+  /** The enemy whose army is taken up, or who is on a friend's neck. */
+  enemy: string;
+  /** The greater of the two reasons. */
+  why: 'tied' | 'help';
+  tied: number;
+  /** Whom the enemy's army is taken up against, and the friend the blow would help. */
+  with: string | null;
+  friend: string | null;
+}
+
+/**
+ * The opening a staff at war sees on one of its fronts, or null: with the switch off, where history's book stands,
+ * for the player's own country, and where it sees none. Pure: no dice but the war's deal, nothing written.
+ */
+export function openingFor(g: Game, nat: string, f: Line): Opening | null {
+  if (!openingsOn(g) || nat === g.human || !stopRule(g)) return null;
+  const A = OPENINGS.atWar, t = tasteOf(g, nat);
+  let out: Opening | null = null;
+  // (The enemy who holds the country behind the front is the one weighed: a guest's corps on his line does not make it another country's front.)
+  for (const e of f.key !== undefined ? [f.key] : f.enemies) {
+    if (!g.nations[e]?.alive || !atWar(g, nat, e)) continue;
+    // (How much of his army stands away from this front: the rest of a line shared with allies is not elsewhere.)
+    const r = tiedOf(g, nat, e, f);
+    const h = helpOf(g, nat, e);
+    const byTied = t.appetite * pull(r.tied, t.eye);
+    const byHelp = h.direct ? A.relief * t.loyalty * pull(h.help, A.helpFrom) : 0;
+    const ask = Math.max(A.floor, 1 - byTied - byHelp);
+    // (A cut too small to tell anybody about is no opening.)
+    if (1 - ask < A.show) continue;
+    if (ask < (out?.ask ?? 1)) out = { ask, enemy: e, why: byHelp > byTied ? 'help' : 'tied', tied: r.tied, with: busyWith(r), friend: byHelp > 0 ? h.friend : null };
+  }
+  return out;
+}
+
+/** Told to whoever is reading the chances taken: tests and the measuring tool. Nothing in the game hears it. */
+export const openingWatch: { tell: ((e: { turn: number; nat: string; on: string; what: 'attack' | 'local' | 'effort' | 'up' | 'off' | 'go'; why?: 'tied' | 'help'; tied?: number; with?: string | null; friend?: string | null; ask?: number }) => void) | null } = { tell: null };
+
+/** A main effort named without its wait because of an opening: noted for whoever is reading. (The player learns of a main effort by his own means: staff.ts effortNamed.) */
+export function openingEffort(g: Game, nat: string, o: Opening): void {
+  openingWatch.tell?.({ turn: g.turn, nat, on: o.enemy, what: 'effort', why: o.why, tied: o.tied, with: o.with, friend: o.friend, ask: o.ask });
+}
+
+const nameOf = (g: Game, id: string | null): string => (id && g.nations[id] ? theName(g.nations[id]) : 'its other enemies');
+const Name = (g: Game, id: string): string => theName(g.nations[id], true);
+
+/**
+ * What the player is told when a staff takes a chance at war: an offensive opened on shorter odds than it would
+ * otherwise ask (staff.ts decide, the month it opens), or with `at` a weak point of a quiet front struck (ai.ts
+ * localAttacks; told once in 'again' months for the same two countries). Against him, for him, or by an ally of his:
+ * nobody else's wars are told.
+ */
+export function openingTold(g: Game, nat: string, o: Opening, at?: number): void {
+  const local = at !== undefined, key = `opn:loc:${nat}:${o.enemy}`;
+  if (local && g.flags[key] && g.turn - g.flags[key] < OPENINGS.atWar.again) return;
+  if (local) g.flags[key] = g.turn;
+  openingWatch.tell?.({ turn: g.turn, nat, on: o.enemy, what: local ? 'local' : 'attack', why: o.why, tied: o.tied, with: o.with, friend: o.friend, ask: o.ask });
+  const me = g.human;
+  if (me === null || !g.nations[me]?.alive || nat === me) return;
+  const foe = o.enemy === me || allied(g, me, o.enemy), friend = allied(g, me, nat);
+  if (!foe && !friend) return;
+  const yours = o.enemy === me;
+  const whose = yours ? 'your' : `${nameOf(g, o.enemy)}'s`;
+  const does = local ? `strikes at a weak point of ${whose} line${g.regions[at!] ? `, ${g.regions[at!].name}` : ''}` : `opens an offensive against ${yours ? 'you' : nameOf(g, o.enemy)}`;
+  if (o.why === 'help' && o.friend) {
+    const him = o.friend === me ? 'you' : nameOf(g, o.friend);
+    headline(g, foe ? 'event' : 'info', `${Name(g, nat)} ${does} to take the weight off ${him}${local ? '.' : `: its staff attacks on shorter odds than it would for itself.`}`, nat, at);
+    return;
+  }
+  const busy = o.with === me ? 'you' : nameOf(g, o.with);
+  headline(g, foe ? 'event' : 'info', `${Name(g, nat)} takes its chance: its staff reckons ${whose} army is taken up against ${busy}, and ${does}${local ? '. It will keep at it while the army it watches is away.' : ' on shorter odds than it would otherwise ask.'}`, nat, at);
+}
+
+/** The side a country stands on or leans to, for a chance at peace: null outside both. */
+const sideOf = (n: Nation): 'axis' | 'allies' | null => {
+  const b = bloc(n);
+  if (b === 'axis' || b === 'allies') return b;
+  return n.align === 'leaning_axis' ? 'axis' : n.align === 'leaning_allies' ? 'allies' : null;
+};
+
+/** True where a country at peace with another could go for it at all: the gates that cost nothing, before any reading. */
+export function couldPounce(g: Game, nat: string, x: string): boolean {
+  const S = stopRule(g);
+  if (!openingsOn(g) || !S || nat === x || nat === g.human || OPENINGS.leave.includes(nat)) return false;
+  const n = g.nations[nat], X = g.nations[x];
+  if (!n?.alive || n.dormant || !X?.alive || X.dormant || n.league || allied(g, nat, x) || atWar(g, nat, x)) return false;
+  // Someone else has to be at war with it already: an army with nothing to do is tied down by nobody.
+  const others = X.atWar.filter((e) => g.nations[e]?.alive);
+  if (!others.length) return false;
+  const side = sideOf(n);
+  if (side) {
+    if (!S.who.includes(bloc(n) ? 'bloc' : 'leaning')) return false;
+    // Its own side's enemy, and nobody of its own side.
+    if (sideOf(X) === side || !others.some((e) => bloc(g.nations[e]) === side)) return false;
+  } else if (!S.who.includes('independent')) return false;
+  // A frontier of its own with that country: the chance is taken where the two already face each other.
+  for (const r of g.regions) if (r.ctrl === nat) for (const j of r.nb) if (g.regions[j].ctrl === x) return true;
+  return false;
+}
+
+/** Why a staff would go for a country, by its own reading, whatever stands between the two: null where it sees no reason. */
+function reasonOf(g: Game, nat: string, x: string, keeping: boolean): { why: 'tied' | 'help'; tied: number; with: string | null; friend: string | null } | null {
+  const P = OPENINGS.atPeace, t = tasteOf(g, nat);
+  const r = tiedOf(g, nat, x);
+  if (r.tied >= t.eye * (keeping ? P.keep : 1)) return { why: 'tied', tied: r.tied, with: busyWith(r), friend: null };
+  // A friend's trouble is a reason by itself to a staff faithful enough.
+  const h = helpOf(g, nat, x);
+  if (h.friend && h.help * t.loyalty >= (keeping ? P.helpFrom * P.keep : P.helpFrom)) return { why: 'help', tied: r.tied, with: busyWith(r), friend: h.friend };
+  return null;
+}
+
+/** The reading behind a chance at peace: why the staff would go, or null where it may not or sees no opening. `keeping`: the army is already coming up. */
+export function pounceRead(g: Game, nat: string, x: string, keeping = false): { why: 'tied' | 'help'; tied: number; with: string | null; friend: string | null } | null {
+  if (!couldPounce(g, nat, x) || !(tasteOf(g, nat).keen > 0)) return null;
+  // A country outside both sides goes alone, with nobody's war to cover it: it weighs the whole army it would face
+  // once that army comes free, and not the frontier alone.
+  if (!sideOf(g.nations[nat])) {
+    const r = tiedOf(g, nat, x);
+    if (fieldArmy(g, nat) < OPENINGS.atPeace.alone * r.army * (1 - r.tied)) return null;
+  }
+  return reasonOf(g, nat, x, keeping);
+}
+
+/** True for one of the great choices a staff makes up for itself. */
+export const isOpeningOp = (op: { id: string } | null | undefined): boolean => !!op && op.id.startsWith(OPENING_OP);
+
+/**
+ * The great choices a staff makes up for itself, as they stand this month: one against every other country, in the
+ * order the countries are kept (so a choice keeps its place in the list from month to month, and a country added
+ * later comes last). Each names the country whose frontier it weighs ('chief') and declares on that country's allies
+ * already at war with the staff's own side as well. Empty with the switch off, where history's book stands, for the player, and for a staff that sits this war
+ * out. staff.ts reads them after history's own (`opsOf`), and its condition 'opening:X' is `pounceRead`.
+ */
+export function openingOps(g: Game, nat: string): Op[] {
+  const S = stopRule(g);
+  if (!openingsOn(g) || !S || nat === g.human || OPENINGS.leave.includes(nat) || !g.nations[nat]) return [];
+  const P = OPENINGS.atPeace, t = tasteOf(g, nat);
+  if (!(t.keen > 0)) return [];
+  const out: Op[] = [];
+  const side = sideOf(g.nations[nat]);
+  for (const x of Object.keys(g.nations)) {
+    if (x === nat) continue;
+    // War on one of an alliance at war with its own side is war on those of them already fighting that side: one war.
+    const declare = [x];
+    if (side && couldPounce(g, nat, x)) for (const y of Object.keys(g.nations)) {
+      const Y = g.nations[y];
+      if (y === x || y === nat || !Y.alive || Y.dormant || !allied(g, x, y) || allied(g, nat, y) || atWar(g, nat, y)) continue;
+      if (Y.atWar.some((e) => g.nations[e]?.alive && bloc(g.nations[e]) === side)) declare.push(y);
+    }
+    out.push({ id: `${OPENING_OP}${x}`, name: `its chance against ${g.nations[x].name}`, declare, chief: x, if: ['quiet', `opening:${x}`], ratio: P.odds, prep: t.prep, chance: Math.min(1, t.keen * S.keen), push: P.push });
+  }
+  return out;
+}
+
+/**
+ * How much likelier a staff takes up a great choice it has already (open.json) while the country it would declare
+ * on looks taken up elsewhere, or is on a friend's neck: from 1 to 1 + boost. 1 with the switch off.
+ */
+export function openingBoost(g: Game, nat: string, who: string[]): number {
+  if (!openingsOn(g) || nat === g.human || !stopRule(g) || OPENINGS.leave.includes(nat) || !who.length) return 1;
+  const t = tasteOf(g, nat);
+  let best = 0;
+  for (const x of who) {
+    if (!g.nations[x]?.alive) continue;
+    const h = helpOf(g, nat, x);
+    best = Math.max(best, pull(tiedOf(g, nat, x).tied, t.eye), t.loyalty * pull(h.help, OPENINGS.atPeace.helpFrom));
+  }
+  return 1 + OPENINGS.atPeace.boost * best;
+}
+
+/** The province of a country's that lies on its frontier with another: for a warning's map pin. */
+const frontierOf = (g: Game, of: string, facing: string): number | undefined => g.regions.find((r) => r.ctrl === of && r.nb.some((j) => g.regions[j].ctrl === facing))?.id;
+
+/**
+ * News of a chance at peace, as the player meets it. `what`: 'up' the month the army begins to come up, 'off' when
+ * it is stood down, and for 'go' the words that follow the declaration of war in the same line (returned, not told).
+ * `also`: the countries it would declare on besides the one whose frontier it weighs.
+ */
+export function pounceTold(g: Game, nat: string, x: string, what: 'up' | 'off' | 'go', months = 1, also: string[] = []): string {
+  const me = g.human, key = `opn:up:${nat}:${x}`, warned = `opn:me:${nat}:${x}`;
+  const r = what === 'off' ? null : reasonOf(g, nat, x, what !== 'up');
+  const busy = r?.with === me ? 'you' : nameOf(g, r?.with ?? null);
+  openingWatch.tell?.({ turn: g.turn, nat, on: x, what, why: r?.why, tied: r?.tied, with: r?.with, friend: r?.friend });
+  if (what === 'go') {
+    delete g.flags[key]; delete g.flags[warned];
+    if (r?.why === 'help' && r.friend) return `It comes in to take the weight off ${r.friend === me ? 'you' : nameOf(g, r.friend)}.`;
+    return `It has watched ${x === me ? 'your army' : `${nameOf(g, x)}'s army`} taken up against ${busy}, and takes its chance.`;
+  }
+  if (what === 'up') g.flags[key] = g.turn; else if (g.flags[key]) delete g.flags[key]; else return '';
+  if (me === null || !g.nations[me]?.alive) return '';
+  const span = months <= 1 ? 'next month' : `in ${months} months`;
+  // (The player is warned where the war would be declared on him: as the country watched, or as one of its allies.)
+  const mine = what === 'up' ? x === me || also.includes(me) : g.flags[warned] === 1;
+  if (what === 'off') delete g.flags[warned];
+  if (mine) {
+    if (what === 'up') {
+      g.flags[warned] = 1;
+      const whose = x === me ? 'your army' : `${nameOf(g, x)}'s army`;
+      const where = x === me ? 'your frontier' : `the frontiers of ${nameOf(g, x)} and its allies, yours among them`;
+      warning(g, 'An army on your frontier', r?.why === 'help' && r.friend
+        ? `${Name(g, nat)} is bringing its army up to ${where}, to take the weight off ${nameOf(g, r.friend)}. It may declare war as soon as ${span}. Man the frontier you share with it and it will think again.`
+        : `${Name(g, nat)} is bringing its army up to ${where}: its staff reckons ${whose} is taken up against ${busy}. It may declare war as soon as ${span}. Man the frontier you share with it, or see that army freed, and it will think again.`,
+      me, frontierOf(g, me, nat), nat);
+    } else headline(g, 'event', `${Name(g, nat)} has stood its army down from your frontier: the moment has passed.`, nat);
+  } else if (allied(g, me, x) || allied(g, me, nat)) {
+    if (what === 'up') headline(g, 'info', `${Name(g, nat)} is bringing its army up to ${nameOf(g, x)}'s frontier: its staff reckons ${nameOf(g, x)}'s army is taken up against ${busy}.`, nat, frontierOf(g, x, nat));
+    else headline(g, 'info', `${Name(g, nat)} has stood its army down from ${nameOf(g, x)}'s frontier.`, nat);
+  }
+  return '';
+}
