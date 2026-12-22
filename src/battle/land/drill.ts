@@ -43,6 +43,7 @@ import type { LandUnit } from './units';
 import { fateOf } from './armour';
 import { BOOK, Suppression, boundOf, missionStep, schoolNums, turnOf, turns, type Bound, type Mission } from './tactics';
 import { REACH } from './shells';
+import { farther, nearer } from './nearer';
 import { turnToDate } from '../../core/ticket';
 import type { Calibre } from '../core/types';
 
@@ -281,6 +282,26 @@ export interface Man {
   lowAt?: number;
 }
 
+/** Every field of T that may be left out, there and undefined. A field missing from such a list doesn't compile. */
+type Blank<T> = Record<{ [K in keyof T]-?: object extends Pick<T, K> ? K : never }[keyof T], undefined>;
+/**
+ * What a man has none of as he is made. Every man is made with all his fields, in one order: the script engine then
+ * keeps one layout for them all, where men given their fields one by one as things befall them each end up with a layout
+ * of their own, and every look at a man (thousands a step) has to find its way about him. A quarter of the drill's time.
+ */
+const NO_MAN_YET: Blank<Man> = {
+  tm: undefined, hull: undefined, j: undefined, sec: undefined, pr: undefined, scout: undefined, sub: undefined, lead: undefined, hasSec: undefined,
+  plat: undefined, lor: undefined, seat: undefined, ml: undefined, sw: undefined, duty: undefined, post: undefined, shots: undefined, cyc: undefined,
+  via: undefined, viaFor: undefined, viaAt: undefined, wayDry: undefined, aim: undefined, shot: undefined, fell: undefined, hidden: undefined,
+  buttoned: undefined, way: undefined, aid: undefined, rushed: undefined, went: undefined, bus: undefined, out: undefined, off: undefined,
+  lv: undefined, lvGo: undefined, lvV: undefined, lvDir: undefined, lvA: undefined, lvP: undefined, lvOut: undefined, lvHk: undefined,
+  road: undefined, roadF: undefined, fired: undefined, burst: undefined, marks: undefined, el: undefined, rapid: undefined, call: undefined,
+  short: undefined, callAt: undefined, due: undefined, coax: undefined, cmdDown: undefined, shutAt: undefined, shutTo: undefined, wd: undefined,
+  light: undefined, back: undefined, cy: undefined, gone: undefined, br: undefined, job: undefined, esc: undefined, dodged: undefined,
+  lagTo: undefined, riseAt: undefined, sentry: undefined, lay: undefined, cj: undefined, feed: undefined, hand: undefined, dn: undefined,
+  dk: undefined, doom: undefined, doomAt: undefined, low: undefined, lowAt: undefined,
+};
+
 /**
  * A stretcher's carry (stretcher bearers, release 2): the man carried, his front and rear bearers; fetching him (the
  * bearers walking to him), lifting (at his side, turning to the way), carrying him to the aid post, or walking home; where
@@ -501,7 +522,7 @@ export const DRILL = DR;
 
 /** A fixed hash to [0, 1): the drill's own dice, never the battle's. */
 const mix = (n: number): number => { let h = n >>> 0; h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
-const roll = (...ns: number[]): number => { let h = 0x9e3779b9; for (const n of ns) h = Math.imul(h ^ (Math.floor(n) >>> 0), 0x01000193) + 0x7f4a7c15; return mix(h); };
+const roll = (...ns: number[]): number => { let h = 0x9e3779b9; for (let i = 0; i < ns.length; i++) h = Math.imul(h ^ (Math.floor(ns[i]) >>> 0), 0x01000193) + 0x7f4a7c15; return mix(h); };
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 /** A share r (0 to 1) of the way from lo to hi. */
 const lerpIn = ([lo, hi]: readonly [number, number], r: number): number => lo + (hi - lo) * r;
@@ -894,6 +915,8 @@ const LEADS: Partial<Record<Role, Role[]>> = { loader: ['mg', 'at', 'hmg', 'mort
  * each other at their gun (the 3D ground battle scene, 21 November 21:17Z: two riflemen drawn one inside the other).
  */
 const SPACE = { men: 1.6, crew: 1.1, cell: 2 };
+/** No one in that cell (crowd, room): nothing made for an empty one. */
+const NOBODY: never[] = [];
 /** The places booked so far, by 2 m cell: each man where he is going, or where he is if still. */
 type Room = Map<number, { m: Man; x: number; y: number }[]>;
 const GUN_CREW: [number, number][] = [[-1.4, -1.6], [1.4, -1.9], [-0.9, -3.4], [1.0, -3.8], [-2.4, -4.6], [2.2, -5.3], [0, -7.5], [-3, -8]];
@@ -1399,7 +1422,7 @@ export class Drill {
     const man = (k: number, nn: number, role: Role, team: 0 | 1 | 2): Man => {
       nn += B * 100;
       const jx = (roll(this.seed, u.id, nn, 1) - 0.5) * 6, jy = (roll(this.seed, u.id, nn, 2) - 0.5) * 5;
-      return { k: k + B, n: nn, role, team, x: u.x, y: u.y, face: u.face, pose: 'idle', v: 0, spot: [u.x, u.y], cover: 'none', until: 0, slotAt: [u.x, u.y], jx, jy };
+      return { k: k + B, n: nn, role, team, x: u.x, y: u.y, face: u.face, pose: 'idle', v: 0, spot: [u.x, u.y], cover: 'none', until: 0, slotAt: [u.x, u.y], jx, jy, ...NO_MAN_YET };
     };
     for (let k = 0; k < n; k++) men.push(man(k, k, roles[k][0], roles[k][1]));
     // (self-propelled guns and tank destroyers, looks only: a gun or tank drawn as another model, ml; a self-propelled
@@ -2243,11 +2266,20 @@ export class Drill {
   /** The men on their feet (footGrid), as clearOfVehicles moves them out of a vehicle's way. */
   private footNow(): Map<number, [Man, Side][]> {
     const g = new Map<number, [Man, Side][]>();
+    // Only the men about a vehicle: she looks at the cells next to hers (steer), and is never a whole cell on in a step.
+    const about = new Set<number>();
+    const by = (v: Man): void => {
+      if (v.fell !== undefined || !VEHICLE.has(v.role)) return;
+      const cx = Math.floor(v.x / 10), cy = Math.floor(v.y / 10);
+      for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) about.add((cx + i) * 65536 + cy + j);
+    };
+    for (const sq of this.squads.values()) { for (const v of sq.men) by(v); for (const v of sq.veh) by(v); }
     for (const sq of this.squads.values()) {
       if (!live(sq.u) || sq.u.kind === 'arm' || sq.u.kind === 'art') continue;
       for (const m of sq.men) {
-        if (!this.stands(sq, m) || VEHICLE.has(m.role) || CARRIED.has(m.pose) || m.pose === 'wounded') continue;
-        const key = Math.floor(m.x / 10) * 65536 + Math.floor(m.y / 10), l = g.get(key);
+        const key = Math.floor(m.x / 10) * 65536 + Math.floor(m.y / 10);
+        if (!about.has(key) || !this.stands(sq, m) || VEHICLE.has(m.role) || CARRIED.has(m.pose) || m.pose === 'wounded') continue;
+        const l = g.get(key);
         if (l) l.push([m, sq.u.side]); else g.set(key, [[m, sq.u.side]]);
       }
     }
@@ -3551,14 +3583,14 @@ export class Drill {
   private clear(room: Room, sq: Squad, m: Man, p: [number, number]): [number, number] {
     const free = (x: number, y: number): boolean => {
       const cx = Math.floor(x / SPACE.cell), cy = Math.floor(y / SPACE.cell);
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of room.get((cx + i) * 65536 + cy + j) ?? []) {
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of room.get((cx + i) * 65536 + cy + j) ?? NOBODY) {
         const min = m.role === 'crew' && q.m.role === 'crew' && (m.sec ?? m.k) === (q.m.sec ?? q.m.k) ? SPACE.crew
           // (support teams at work: a number two at his own gun, at the belt or the tube)
           : m.cj === 'two' && CREWED.has(q.m.role) && (m.sec ?? m.k) === q.m.k ? DR.teamwork.seat.near
           // (a bearer handing ammunition up, by his own gun and its number two; a man kneeling beside a mate who fell)
           : m.hand && (m.sec ?? m.k) === (q.m.sec ?? q.m.k) && (q.m.cj === 'two' || CREWED.has(q.m.role)) ? DR.teamwork.seat.near
           : q.m.fell !== undefined ? DR.teamwork.seat.near : SPACE.men;
-        if (Math.hypot(q.x - x, q.y - y) < min) return false;
+        if (nearer(q.x - x, q.y - y, min)) return false;
       }
       return true;
     };
@@ -3675,7 +3707,8 @@ export class Drill {
       if (pace[g] <= (going === 'foot' ? 0 : 0.12)) continue;
       const c = this.shelter(cx, cy, g, dir, going === 'foot', m.role === 'tank');
       let s = c.v - (settle ? 0.008 : 0.015) * Math.hypot(cx - p[0], cy - p[1]);
-      for (const o of near) if (Math.hypot(o.spot[0] - cx, o.spot[1] - cy) < sep) s -= 0.3;
+      if (!(s > best.v)) continue; // a mate near it only makes it worse
+      for (const o of near) if (nearer(o.spot[0] - cx, o.spot[1] - cy, sep)) s -= 0.3;
       if (s > best.v) best = { x: cx, y: cy, kind: c.kind, v: s };
     }
     if (best.v === -Infinity) best = { x: clamp(p[0], 3, f.w - 3), y: clamp(p[1], 3, f.h - 3), kind: 'none', v: 0 };
@@ -3696,10 +3729,12 @@ export class Drill {
     if (rise >= (tank ? lo : 0.8) && rise <= (tank ? hi : 4)) { const c = tank ? 0.8 : C.crest; if (c > v - 0.05) { v = Math.max(v, c) + 0.05; kind = 'crest'; } }
     if (foot) {
       for (const z of this.b.wrecks) {
-        const [zx, zy] = this.wreckSpot(z), dx = zx - x, dy = zy - y, d = Math.hypot(dx, dy);
+        const [zx, zy] = this.wreckSpot(z), dx = zx - x, dy = zy - y;
+        if (Math.abs(dx) > 9 || Math.abs(dy) > 9) continue;
+        const d = Math.hypot(dx, dy);
         if (d > 2 && d < 8 && (dx * dir[0] + dy * dir[1]) / d > 0.5 && C.wreck > v) { v = C.wreck; kind = 'wreck'; }
       }
-      if (v < C.crater) for (const z of this.b.craters) if (Math.hypot(z.x - x, z.y - y) <= Math.max(1.5, z.r)) { v = C.crater; kind = 'crater'; break; }
+      if (v < C.crater) for (const z of this.b.craters) if (!farther(z.x - x, z.y - y, Math.max(1.5, z.r))) { v = C.crater; kind = 'crater'; break; }
     }
     return { v, kind };
   }
@@ -3924,7 +3959,7 @@ export class Drill {
 
   private via(sq: Squad, m: Man): [number, number] | null {
     const sp = m.spot, veh = VEHICLE.has(m.role);
-    if (!m.viaFor || Math.hypot(sp[0] - m.viaFor[0], sp[1] - m.viaFor[1]) > 2 || (!m.via?.length && (!m.viaAt || Math.hypot(m.x - m.viaAt[0], m.y - m.viaAt[1]) > 5))) {
+    if (!m.viaFor || farther(sp[0] - m.viaFor[0], sp[1] - m.viaFor[1], 2) || (!m.via?.length && (!m.viaAt || farther(m.x - m.viaAt[0], m.y - m.viaAt[1], 5)))) {
       m.viaFor = [sp[0], sp[1]]; m.viaAt = [m.x, m.y]; m.via = veh ? this.wayFor(sq, m) : this.gateFor(sq, m);
     }
     // (a vehicle passes her way's points within a few metres: she cannot turn on the spot)
@@ -3963,7 +3998,7 @@ export class Drill {
   private leash(sq: Squad, p: [number, number], extra = 0): [number, number] {
     const u = sq.u, m = (sq.phase === 'flee' ? 70 : 45) + extra;
     if (!sq.ax || sq.ax[0] !== u.face) { const [rx0, ry0] = right(u.face), [fx0, fy0] = fwd(u.face); sq.ax = [u.face, rx0, ry0, fx0, fy0]; }
-    const [, rx, ry, fx, fy] = sq.ax;
+    const ax = sq.ax, rx = ax[1], ry = ax[2], fx = ax[3], fy = ax[4];
     const dx = p[0] - u.x, dy = p[1] - u.y, a0 = dx * rx + dy * ry, l0 = dx * fx + dy * fy;
     const a = clamp(a0, -u.w / 2 - m, u.w / 2 + m), l = clamp(l0, -u.d / 2 - m, u.d / 2 + m);
     return a === a0 && l === l0 ? p : [u.x + a * rx + l * fx, u.y + a * ry + l * fy];
@@ -6131,7 +6166,9 @@ export class Drill {
     const u = sq.u, f = this.b.field, t = this.b.t;
     let e: LandUnit | null | undefined;
     // Drawn as sections, the men on foot where they stand, by 2 m cell: a man on the move steps round a mate in his way.
-    const crowd = sq.tier >= 1 ? new Map<number, Man[]>() : null;
+    // (made only where a man on foot is on the move as the step begins: no one else looks at it, and no man sets off
+    // within a step but at its end)
+    const crowd = sq.tier >= 1 && sq.men.some((m) => m.v > 0 && m.fell === undefined && MOVING.has(m.pose) && !VEHICLE.has(m.role)) ? new Map<number, Man[]>() : null;
     if (crowd) for (const m of sq.men) {
       if (m.fell !== undefined || m.job || VEHICLE.has(m.role) || CARRIED.has(m.pose)) continue;
       const key = Math.floor(m.x / SPACE.cell) * 65536 + Math.floor(m.y / SPACE.cell);
@@ -6209,10 +6246,12 @@ export class Drill {
           if (crowd && !veh && s > 0.02 && s < d - 1e-9 && MOVING.has(m.pose)) {
             let rx = 0, ry = 0, slow = 1;
             const cx = Math.floor(m.x / SPACE.cell), cy = Math.floor(m.y / SPACE.cell);
-            for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of crowd.get((cx + i) * 65536 + cy + j) ?? []) {
+            for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of crowd.get((cx + i) * 65536 + cy + j) ?? NOBODY) {
               if (q === m || q.fell !== undefined) continue;
-              const ox = m.x - q.x, oy = m.y - q.y, od = Math.hypot(ox, oy);
-              if (od >= SPACE.men || ox * ux + oy * uy > 0.5 * od) continue; // behind him: no matter
+              const ox = m.x - q.x, oy = m.y - q.y;
+              if (!nearer(ox, oy, SPACE.men)) continue;
+              const od = Math.hypot(ox, oy);
+              if (ox * ux + oy * uy > 0.5 * od) continue; // behind him: no matter
               const w = (SPACE.men - od) / SPACE.men, along = od > 1e-6 ? (ox * ux + oy * uy) / od : -1;
               let px = od > 1e-6 ? ox / od - along * ux : 0, py = od > 1e-6 ? oy / od - along * uy : 0;
               const pl = Math.hypot(px, py);
@@ -6272,8 +6311,9 @@ export class Drill {
       const extra = m.role === 'lorry' ? 120 : 0;
       // (squad life: each man on foot his own few metres of slack, so a line the block leaves behind gets up man by man)
       const slack = this.life && !veh && !CREWED.has(m.role) ? DR.life.react.leash * roll(this.seed, u.id, m.n, 153) : 0;
-      const [lx, ly] = this.leash(sq, [m.x, m.y], extra + slack);
-      const gd = Math.hypot(lx - m.x, ly - m.y);
+      const here: [number, number] = [m.x, m.y], in1 = this.leash(sq, here, extra + slack);
+      if (in1 === here) return; // inside it, as he nearly always is
+      const gd = Math.hypot(in1[0] - m.x, in1[1] - m.y);
       if (gd === 0) return;
       const fast = m.role === 'tank' ? tankTop(sq) : veh ? 16 : m.pose === 'ride' || m.pose === 'mounted' ? 14 : CATCH_UP, need = Math.min(fast, Math.max(3, sq.speed * 1.25));
       // Mounting again, he makes for his lorry or his horse, wherever the block has got to (board).
@@ -6873,15 +6913,17 @@ export class Drill {
       // (a man whose killing round is still in flight as his block leaves the fight is drawn where he stands till it
       // lands, then falls: dooms; HITS-5)
       if (u.state === 'withdrawn' && !sq.men.some((m) => m.fell !== undefined || m.doom !== undefined) && !(this.exits && this.leavingIn(u.id))) continue;
-      const men = sq.men.filter((m) => m.fell !== undefined || m.job !== undefined || (this.stands(sq, m) && (live(u) || m.doom !== undefined)) || this.leavingNow(m)).map((m) => {
+      const men: MenOut[] = [], on = live(u);
+      for (const m of sq.men) {
+        if (!(m.fell !== undefined || m.job !== undefined || (this.stands(sq, m) && (on || m.doom !== undefined)) || this.leavingNow(m))) continue;
         const o = one(m);
         // (squad life: under the enemy's rifles in the open he is drawn bent low, AI-15)
         if (m.low && m.fell === undefined) o.p = this.bentLow(sq, m);
         if (b.trucks && m.pose === 'mounted' && m.fell === undefined && sq.veh.length) o.sv = m.out !== undefined ? [this.lorryOf(sq, m).k, this.seatNo(sq, m), Math.round(m.out * 100) / 100] : [this.lorryOf(sq, m).k, this.seatNo(sq, m)];
         if (mark !== undefined && m.fell === undefined && grp(m) === mark && m.role !== 'lorry' && m.role !== 'holder') o.ld = 1;
-        return o;
-      });
-      for (const v of sq.veh) if (live(u) || this.leavingNow(v)) men.push(one(v));
+        men.push(o);
+      }
+      for (const v of sq.veh) if (on || this.leavingNow(v)) men.push(one(v));
       if (sq.of !== undefined) { const own = byId.get(sq.of); if (own) own.men.push(...men); continue; }
       const blk: MenBlock = { id: u.id, ph: sq.phase, men };
       byId.set(u.id, blk);

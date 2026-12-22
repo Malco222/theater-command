@@ -26,6 +26,7 @@ import { NERVE_PARTS, REF_NERVE, SPREAD, ledgerK, nerveSplit, noTrace, weighsOf,
 import { isOwnTeam, ownTeamParents } from './own-teams';
 import { chanceFrom, exchangeAt, outlast, verdictR, zOf, type Standing } from './realluck';
 import { Sightlines } from './sight';
+import { farther } from './nearer';
 
 const other = (s: Side): Side => (s === 'att' ? 'def' : 'att');
 
@@ -83,6 +84,8 @@ const HEDGE_CELL = 10;
 const OPEN_GROUND: Ground[] = ['open', 'field', 'road', 'bridge', 'marsh'];
 /** The squares the hedge segments are filed by (metres), how far from where a man's way meets a hedge a gate still serves him, and how near a gate's own run ends may be to it. */
 const GATE_CELL = 25, GATE_REACH = 120;
+/** No hedge in that cell (hedgeCross): nothing made for an empty one. */
+const NO_SEGS: number[][] = [];
 /**
  * The bocage (hedge cutters' C1-B, LandBattle.bocage): a tank block without cutters finds its way over the field's own
  * cells (FIELD.cell, 25 m), so a hedge line bars the cells whose middles lie within HEDGE_BAR cells of it (a band about
@@ -2481,12 +2484,10 @@ export class LandBattle implements BattleSim<LandUnit> {
     const len = Math.hypot(x1 - x0, y1 - y0);
     if (len <= skip) return null;
     let best: [number, number] | null = null, bestK = Infinity;
-    const seen = new Set<number[]>();
     for (let c = Math.floor(Math.min(x0, x1) / GATE_CELL); c <= Math.floor(Math.max(x0, x1) / GATE_CELL); c++)
       for (let r = Math.floor(Math.min(y0, y1) / GATE_CELL); r <= Math.floor(Math.max(y0, y1) / GATE_CELL); r++)
-        for (const s of this.hedgeSegs.get(c * 4096 + r) ?? []) {
-          if (seen.has(s)) continue;
-          seen.add(s);
+        for (const s of this.hedgeSegs.get(c * 4096 + r) ?? NO_SEGS) {
+          // (one that lies in two of the cells is asked twice: the same answer, never a nearer one)
           const k = segHit(x0, y0, x1, y1, s[0], s[1], s[2], s[3]);
           if (k !== null && k * len > skip && k < bestK) { bestK = k; best = [x0 + (x1 - x0) * k, y0 + (y1 - y0) * k]; }
         }
@@ -2502,7 +2503,12 @@ export class LandBattle implements BattleSim<LandUnit> {
     const at = this.hedgeCross(x0, y0, x1, y1, skip);
     // A place on the hedge itself (a man lining it) is reached from either side: no gate.
     if (!at || Math.hypot(at[0] - x1, at[1] - y1) < 0.75) return null;
-    const near = this.gates.map((g) => ({ g, d: Math.hypot(g.x - at[0], g.y - at[1]) })).filter((x) => x.d <= GATE_REACH).sort((a, b) => a.d - b.d);
+    const near: { g: Gate; d: number }[] = [];
+    for (const g of this.gates) {
+      const dx = g.x - at[0], dy = g.y - at[1];
+      if (!farther(dx, dy, GATE_REACH)) near.push({ g, d: Math.hypot(dx, dy) });
+    }
+    near.sort((a, b) => a.d - b.d);
     for (const { g } of near) {
       // Walkable straight to it: nothing in his way short of the gap itself.
       const to = this.hedgeCross(x0, y0, g.x, g.y, skip);
