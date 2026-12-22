@@ -3148,6 +3148,84 @@ def build_air_paint_or_tell():
             unreal.log_error("Theater Command: and the half-built M_AirPaint could not be removed:\n" + traceback.format_exc())
 
 
+def build_air_glass():
+    """AN AIRCRAFT'S GLASS SEEN THROUGH (release 2, the Battle rules card's row flyGlass, AIR-SCENE item 112; Brian's Mac of
+    16 December 2026 shows the B-17's nose a solid blue cone with her whole crew modelled behind it). The panes of an
+    aircraft near the eye are a mesh section of their own (Battle/AirGlass.h) in this: see-through, light that is not
+    shaded (the cheapest kind there is), one face only. Three things in it: its own faint tint, the file's glass paint lit
+    by the half of the world it faces; the sky above and the cloud, sea or ground below mirrored in it, a little looked at
+    squarely and nearly all along its face; and the sun's glint. The sums are AirGlass::Look's, node for node
+    (Tools/air_show/air_glass_material.py runs these nodes on plain numbers against it). "GlassEdition" is the game's
+    stale-asset sentinel, never set by it: change it here and in AirGlass.h with any change to these nodes."""
+    m = new_material("M_AirGlass")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    facing = node(m, unreal.MaterialExpressionVertexNormalWS, -2000, 0)
+    eye = node(m, unreal.MaterialExpressionCameraVectorWS, -2000, 200)
+    sun = vector(m, "GlassSun", (0.0, 0.0, 0.0, 0.0), -2000, 400)
+    sky = vector(m, "GlassSky", (0.15, 0.18, 0.22, 0.0), -2000, 600)
+    below = vector(m, "GlassBelow", (0.10, 0.12, 0.14, 0.0), -2000, 800)
+    # How much it mirrors.
+    toward = node(m, unreal.MaterialExpressionDotProduct, -1800, 0)
+    connect(facing, "", toward, "A")
+    connect(eye, "", toward, "B")
+    slant = one_in(m, unreal.MaterialExpressionOneMinus, one_in(m, unreal.MaterialExpressionSaturate, toward, -1650, 0), -1500, 0)
+    slant2 = times(m, slant, slant, -1350, 0)
+    slant5 = times(m, times(m, slant2, slant2, -1200, 0), slant, -1050, 0)
+    mirrors = lerp(m, scalar(m, "GlassFace", 0.08, -1050, 120), scalar(m, "GlassRim", 0.85, -1050, 220), slant5, -900, 50)
+    # What it mirrors: the eye's way turned about its facing, 2 (N.E) N - E, and which half of the world that meets.
+    turned = node(m, unreal.MaterialExpressionSubtract, -1350, 300)
+    connect(times(m, facing, times(m, toward, 2.0, -1650, 300), -1500, 300), "", turned, "A")
+    connect(eye, "", turned, "B")
+    turned_up = node_from(m, unreal.MaterialExpressionComponentMask, turned, -1200, 300, r=False, g=False, b=True, a=False)
+    half = one_in(m, unreal.MaterialExpressionSaturate, plus(m, times(m, turned_up, 0.5, -1050, 330), 0.5, -900, 330), -750, 330)
+    mirrored = times(m, lerp(m, below, sky, half, -600, 350), mirrors, -450, 350)
+    # Its own tint, the points' paint (kept as a picture file keeps it: Power 2.2, as M_MapSurface).
+    paint = node(m, unreal.MaterialExpressionPower, -1800, 1000, const_exponent=2.2)
+    connect(node(m, unreal.MaterialExpressionVertexColor, -2000, 1000), "", paint, "Base")
+    face_up = node_from(m, unreal.MaterialExpressionComponentMask, facing, -1650, 900, r=False, g=False, b=True, a=False)
+    face_half = plus(m, times(m, face_up, 0.5, -1500, 900), 0.5, -1350, 900)
+    tint = times(m, one_in(m, unreal.MaterialExpressionOneMinus, mirrors, -900, 700), scalar(m, "GlassVeil", 0.16, -900, 800), -750, 750)
+    own = times(m, times(m, paint, lerp(m, below, sky, face_half, -1200, 900), -1050, 950), tint, -600, 850)
+    # The sun in it, a spot some eight degrees across (the 256th power, by eight squarings); "GlassSun" the way to the sun,
+    # its alpha the glint's strength, both set by C++.
+    spot = node(m, unreal.MaterialExpressionDotProduct, -1200, 500)
+    connect(turned, "", spot, "A")
+    connect(sun, "", spot, "B")
+    spot = one_in(m, unreal.MaterialExpressionSaturate, spot, -1050, 500)
+    for step in range(8):
+        spot = times(m, spot, spot, -900 + 100 * step, 500)
+    lit = times(m, spot, (sun, "A"), 0, 500)
+    share = one_in(m, unreal.MaterialExpressionSaturate,
+                   plus(m, plus(m, mirrors, tint, -300, 700), times(m, spot, one_in(m, unreal.MaterialExpressionSaturate, (sun, "A"), 0, 620), 100, 620), 200, 700), 300, 700)
+    # (the engine lays the light times the share over what is behind it: so the light is divided by the share)
+    at_least = node(m, unreal.MaterialExpressionMax, 400, 600)
+    _feed(m, at_least, "A", share)
+    _feed(m, at_least, "B", 0.01)
+    light = node(m, unreal.MaterialExpressionDivide, 550, 400)
+    connect(plus(m, plus(m, own, mirrored, 200, 350), lit, 350, 350), "", light, "A")
+    connect(at_least, "", light, "B")
+    # (times "GlassEdition", 1, the sentinel: wired, so that the asset keeps it)
+    to_property(times(m, light, scalar(m, "GlassEdition", 1.0, 550, 550), 700, 400), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    to_property(share, "", unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+
+
+def build_air_glass_or_tell():
+    """M_AirGlass is the row flyGlass's alone: without it the row says so once and every aircraft keeps its painted glass.
+    Whatever goes wrong in it is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        build_air_glass()
+    except Exception:
+        unreal.log_error("Theater Command: M_AirGlass was not built (the aircraft keep their painted glass):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_AirGlass"):
+                eal.delete_asset(f"{MATERIALS}/M_AirGlass")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_AirGlass could not be removed:\n" + traceback.format_exc())
+
+
 def build_land_worn_or_tell():
     """M_LandWorn (M_MapSurface with the soot and the worn paint, see build_map_surface) is the ground battle's alone and
     only with tc.Look.Worn on; without it the switch leaves the vehicles their even coat, said once. Whatever goes wrong
@@ -3791,11 +3869,13 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # (M_ScrewHaze, the air battle's far airscrews' haze on its copies (row flyPropSpin), the same: built once when missing.)
 # (M_AirPaint, the air battle's aircraft ink for the rows flyB17Sheen, flyMustangMetal and flySkyFill, the same: built
 # once when missing; TC_REBUILD=M_AirPaint after a change to M_MapSurface or to its "if air:" block.)
+# (M_AirGlass, an aircraft's panes seen through (row flyGlass), the same: built once when missing; TC_REBUILD=M_AirGlass
+# after a change to build_air_glass.)
 # (The wind and the clouds' shadows, release 2, 23 November: M_LandBlades, the grass, corn and trees the wind bends, and
 # M_LandCloudShade, the clouds' shadows on the field, the same; they and M_LandSurface, M_LandLeaves and M_LandStalks read
 # Tools/land_look/T_LandCloudWind.png: TC_REBUILD=M_LandBlades,M_LandCloudShade,M_LandSurface,M_LandLeaves,M_LandStalks
 # once, and again after make_sky_textures.py.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+for name, build in (("M_MapSurface", build_map_surface), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandCloth", lambda: build_land_cloth_or_tell("M_LandCloth", False)), ("M_LandClothFar", lambda: build_land_cloth_or_tell("M_LandClothFar", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)

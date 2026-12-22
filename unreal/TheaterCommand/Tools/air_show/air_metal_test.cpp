@@ -183,7 +183,7 @@ int main(int Argc, char** Argv)
 	const size_t NearN = Base.Near.Count(), FarN = Base.Far.Count();
 
 	std::printf("M1 the B-17's sheen file reads, and is her file's\n");
-	Check(NearN == 143899 && FarN == 15534, "her counts (the game's B17SheenRead asks these)", std::to_string(NearN) + " / " + std::to_string(FarN));
+	Check(NearN == 147166 && FarN == 15534, "her counts (the game's B17SheenRead asks these)", std::to_string(NearN) + " / " + std::to_string(FarN));
 	AirSheen::Sheen Sh;
 	const bool bRead = AirSheen::Read(SheenText, NearN, FarN, Sh, Why);
 	Check(bRead, "the sheen file reads", Why);
@@ -677,7 +677,7 @@ int main(int Argc, char** Argv)
 		Check(Count(Battle, "\tHideTheTable();\n\tLayDeckShade();\n") == 1 && Battle.find("\tSheenSunSet();", Battle.find("\tHideTheTable();\n\tLayDeckShade();\n")) - Battle.find("\tHideTheTable();\n\tLayDeckShade();\n") < 400,
 			"the glare guard's and the fill's sun set after HideTheTable, where the key light is aimed");
 		Check(Count(Battle, "CopiesFor(CopiesKey, Lit->bShadow, Still, bLight ? PlaneInk.Get() : InkFor(Lit->Shape, true))") == 1
-				&& Count(Battle, "StillOf(this, *From, bLight ? PlaneInk.Get() : InkFor(Shape, true),") == 1 && Count(Battle, "InkFor(Made->Shape, false)") == 3
+				&& Count(Battle, "StillOf(this, *From, bLight ? PlaneInk.Get() : InkFor(Shape, true),") == 1 && Count(Battle, "InkFor(Made->Shape, false)") == 5 // (the fourth the row flyGlass's lining, the fifth flyGunsTurn's guns)
 				&& Count(Battle, "InkFor(ShapeKey, false)") == 1 && Count(Battle, "if (SheenInk)\n\t{\n\t\tQuad(TEXT(\"AirWarmSheen\")") == 1,
 			"every section and copy of her shapes on InkFor; her inks warmed under the black");
 	}

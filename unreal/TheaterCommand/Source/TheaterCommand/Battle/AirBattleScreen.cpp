@@ -269,6 +269,22 @@ int32 SAirBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geometr
 		return LayerId + 2;
 	}
 
+	// ---- (release 2, the row "flyTimeCut"; Brian, 22 December 2026: "the bombers are still flying to fast past the
+	// clouds") The clock's own fast run behind a black, as a film cuts: the raid's title and the minutes that pass
+	// (AirDesk::TimeCut, AAirBattle::Tick). Whole, nothing else is drawn; coming down or lifting, it lies over the
+	// picture and under the screen's own furniture. ----
+	const float CutA = S.bTimeCut ? static_cast<float>(FMath::Clamp(S.Cut.Cover(), 0.0, 1.0)) : 0.0f;
+	if (CutA > 0.0f)
+	{
+		Fill(0.0, 0.0, Size.X, Size.Y, FLinearColor(0.0f, 0.0f, 0.0f, CutA), 0);
+		Centred(Wide(W.AimTarget), Size.X * 0.5, Size.Y * 0.5 - 26.0, Serif(TEXT("Bold"), 20.0f), FLinearColor(Cream.R, Cream.G, Cream.B, Cream.A * CutA), 1);
+		Centred(Wide(S.Cut.Says()), Size.X * 0.5, Size.Y * 0.5 + 12.0, Typed(13.0f, true, 30), FLinearColor(Muted.R, Muted.G, Muted.B, Muted.A * CutA), 1);
+		if (CutA >= 0.999f)
+		{
+			return LayerId + 2;
+		}
+	}
+
 	// ---- The top bar (land's form, b384): the sides, the chance, the tug-of-war bar, the bars, the clock. ----
 	const double BarH = 66.0;
 	Fill(0.0, 0.0, Size.X, BarH, Leather, 0);

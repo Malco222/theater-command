@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Async/Future.h"
+#include "Battle/AirTurret.h"
 #include "Effects/BattleEffects.h"
 #include "GameFramework/Actor.h"
 #include "AirBattle.generated.h"
@@ -214,7 +215,7 @@ private:
 		/** It is the finer B-17 (Content/Models/B17Fine.json, the rule "b17Fine"): its close-up copy counts toward the
 		 * most a battle makes (B17FineNearMost). */
 		bool bFine = false;
-		/** It is one of the finer bombers and attack aircraft (He111Fine, StukaFine, SturmovikFine, BomberFine; the rule
+		/** It is one of the finer bombers and attack aircraft (He111Fine, StukaFine, SturmovikFine, BomberFine, LancasterFine, DauntlessFine, KateFine, ValFine; the rule
 		 * "flyPlanesFine"): its close-up copy counts toward the most a battle makes of them (PlanesFineNearMost). */
 		bool bPlanesFine = false;
 		bool bNear = false;
@@ -233,6 +234,18 @@ private:
 		bool bBay = false;
 		double BayShown = 0.0;
 		bool bBombsGone = false;
+		/** The row "flyBombLook": her load as the real bombs hang (AirParts::Hungs, by this key; empty: her file's own, as
+		 * before), in section 4; how many of it are drawn gone; and whether it is shown (her doors open, or slung outside). */
+		FString Hung;
+		int32 HungAway = 0;
+		bool bHungShown = false;
+		/** The row "flyGlass": her near shape's panes are see-through (section 7; section 8 the walls about them, facing in). */
+		bool bGlass = false;
+		/** The row "flyGunsTurn": her near shape's guns are pieces of their own (section 9 on, one a mount, Battle/AirTurret);
+		 * how each stands, and the air time they were last stepped (below 0: not since she came near). */
+		bool bGuns = false;
+		std::vector<AirTurret::Laid> GunsLaid;
+		double GunsAt = -1.0;
 		/** Drawn this frame as a copy (AS1: PlaneCopies), its own mesh hidden; as a copy of its light shape (past
 		 * AirLight::LightFromM); and where it was drawn the frame before, as a copy or on its own mesh, for the copies'
 		 * motion (bWas false: not drawn the frame before). */
@@ -656,6 +669,15 @@ private:
 	/** The fill last set on the inks (none yet this battle: below 0), and its sky's green last told the log. */
 	FLinearColor FillSkyWas = FLinearColor(-1.0f, -1.0f, -1.0f), FillBelowWas = FLinearColor(-1.0f, -1.0f, -1.0f);
 	float FillLogged = -1.0f;
+	/** The row "flyGlass" (Battle/AirGlass.h, AIR-SCENE.md item 112): the panes' see-through ink, M_AirGlass; null with the
+	 * row off or its material missing or older than this build. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> GlassInk;
+	/** What the panes mirror and the sun's glint in them, set by LightTheBattle as the day's light where the eye is changes;
+	 * as last set (none yet this battle: below 0), and the glint's strength for this run (-TheaterAirGlassLook=). */
+	void GlassLightSet(double UnderScale);
+	FLinearColor GlassSkyWas = FLinearColor(-1.0f, -1.0f, -1.0f), GlassBelowWas = FLinearColor(-1.0f, -1.0f, -1.0f), GlassSunWas = FLinearColor(0.0f, 0.0f, 0.0f, -1.0f);
+	double GlassGlint = 0.0;
 	/** Whether PlaneInk and PlaneWornInk are themselves M_AirPaint's (the row flySkyFill on: every aircraft is lit
 	 * alike), not M_MapSurface's. */
 	bool bPlaneInksAir = false;
@@ -838,6 +860,12 @@ private:
 	TMap<int32, FBattleEffects*> GunKits;
 	/** Each aircraft's nation (by its key), for its tracers' colour. */
 	TMap<int32, FString> GunNations;
+	/** The row "flyGunsTurn": how far each gun's muzzle, turned, is from where it was modelled, by the gun's key, as last drawn
+	 * (engine units, in the world): its tracers are drawn from there. Empty with the row off. */
+	TMap<int32, FVector> GunSwung;
+	/** A near aircraft's guns turned to their fire (section 9 on, and her turrets' panes in section 7), drawn again only when
+	 * they have moved. */
+	void TurnGuns(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P, const FQuat& Attitude);
 	/** Each ship's name (else her class), by her key, and the battleships and carriers (the guns-fire-back picture's
 	 * ship and its log line). */
 	TMap<int32, FString> ShipNames;
@@ -1219,13 +1247,13 @@ private:
 	bool bB17FineHeldSaid = false;
 	/** The Battle rules card's "Finer bombers and attack aircraft" (rule "flyPlanesFine", AIR-SCENE.md item 100), read once
 	 * as a battle begins into its state's PlanesFineOn and the flight core's AirShow::SetFinePlanes; off when any of the
-	 * four files is not in the build. */
+	 * eight files is not in the build. */
 	void PlanesFineRead();
-	/** The most close-up shapes of the finer four a battle makes, together (-TheaterAirPlanesFineNear=N, 8 unless asked),
+	/** The most close-up shapes of the finer eight a battle makes, together (-TheaterAirPlanesFineNear=N, 8 unless asked),
 	 * and whether this aircraft may go to its close-up shape now (asked through B17FineNearRoom). */
 	static int32 PlanesFineNearMost();
 	bool PlanesFineNearRoom(const FPlaneMade& Made);
-	/** Whether the log has said the most of the finer four's close-up shapes are made, this battle. */
+	/** Whether the log has said the most of the finer eight's close-up shapes are made, this battle. */
 	bool bPlanesFineHeldSaid = false;
 	/** The Battle rules card's "Raids fly at the slower, real pace" (rule "airRealPace", AIR-SCENE.md item 84), read once as
 	 * a battle begins into its clock (AirDesk::Clock::SetRealPace): on, x1 runs what x1/2 ran. Never for a picture run

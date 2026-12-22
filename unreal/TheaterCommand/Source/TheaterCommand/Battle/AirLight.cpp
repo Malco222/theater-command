@@ -156,7 +156,8 @@ namespace AirLight
 		}
 	}
 
-	Made Lighten(const Shape& In, int MostTriangles, double CreaseDegrees)
+	/** The shape taken down whole, every piece of it: Lighten, before its specks are thought of. */
+	static Made LightenWhole(const Shape& In, int MostTriangles, double CreaseDegrees)
 	{
 		Made Out;
 		const size_t Given = In.Points.size() / 3;
@@ -538,6 +539,172 @@ namespace AirLight
 			++Out.Kept;
 		}
 		return Out;
+	}
+
+	/**
+	 * In without its specks: its pieces (triangles that meet at a point, points at one place being one point, as
+	 * LightenWhole joins them) whose box is under Speck on every side. Its points are left as they were (a point no
+	 * triangle uses is drawn by nothing); Pieces and Gone, the pieces and the triangles left out. Nothing is left out of
+	 * a shape that is all specks.
+	 */
+	static Shape WithoutSpecks(const Shape& In, double Speck, int& Pieces, int& Gone)
+	{
+		Pieces = 0;
+		Gone = 0;
+		const size_t Given = In.Points.size() / 3;
+		if (Given == 0 || In.Triangles.size() < 3 || !(Speck > 0.0))
+		{
+			return In;
+		}
+		V3 Lo{ std::numeric_limits<double>::max(), std::numeric_limits<double>::max(), std::numeric_limits<double>::max() };
+		V3 Hi{ -Lo.X, -Lo.Y, -Lo.Z };
+		for (size_t K = 0; K < Given; ++K)
+		{
+			const V3 At = PointAt(In.Points, K);
+			Lo = { std::min(Lo.X, At.X), std::min(Lo.Y, At.Y), std::min(Lo.Z, At.Z) };
+			Hi = { std::max(Hi.X, At.X), std::max(Hi.Y, At.Y), std::max(Hi.Z, At.Z) };
+		}
+		const double Grain = std::max(Length(Hi - Lo) * 1e-7, 1e-12);
+		std::unordered_map<PlaceKey, int, PlaceHash> Joined;
+		Joined.reserve(Given);
+		std::vector<int> Into(Given, -1);
+		int Places = 0;
+		for (size_t K = 0; K < Given; ++K)
+		{
+			const V3 At = PointAt(In.Points, K);
+			const PlaceKey Key{ std::llround(At.X / Grain), std::llround(At.Y / Grain), std::llround(At.Z / Grain) };
+			const auto Found = Joined.find(Key);
+			if (Found != Joined.end())
+			{
+				Into[K] = Found->second;
+			}
+			else
+			{
+				Into[K] = Places;
+				Joined.emplace(Key, Places);
+				++Places;
+			}
+		}
+		// The pieces: each place's piece is the root it leads to.
+		std::vector<int> Root(static_cast<size_t>(Places));
+		for (int K = 0; K < Places; ++K)
+		{
+			Root[static_cast<size_t>(K)] = K;
+		}
+		auto RootOf = [&Root](int K)
+		{
+			while (Root[static_cast<size_t>(K)] != K)
+			{
+				Root[static_cast<size_t>(K)] = Root[static_cast<size_t>(Root[static_cast<size_t>(K)])];
+				K = Root[static_cast<size_t>(K)];
+			}
+			return K;
+		};
+		const size_t Count = In.Triangles.size() / 3;
+		std::vector<char> bDrawn(Count, 0);
+		for (size_t T = 0; T < Count; ++T)
+		{
+			const int I0 = In.Triangles[T * 3], I1 = In.Triangles[T * 3 + 1], I2 = In.Triangles[T * 3 + 2];
+			if (I0 < 0 || I1 < 0 || I2 < 0 || static_cast<size_t>(I0) >= Given || static_cast<size_t>(I1) >= Given || static_cast<size_t>(I2) >= Given)
+			{
+				continue;
+			}
+			const int A = Into[static_cast<size_t>(I0)], B = Into[static_cast<size_t>(I1)], C = Into[static_cast<size_t>(I2)];
+			if (A == B || B == C || A == C)
+			{
+				continue;
+			}
+			bDrawn[T] = 1;
+			const int RA = RootOf(A);
+			Root[static_cast<size_t>(RootOf(B))] = RA;
+			Root[static_cast<size_t>(RootOf(C))] = RA;
+		}
+		struct Piece
+		{
+			V3 Least{ std::numeric_limits<double>::max(), std::numeric_limits<double>::max(), std::numeric_limits<double>::max() };
+			V3 Most{ -std::numeric_limits<double>::max(), -std::numeric_limits<double>::max(), -std::numeric_limits<double>::max() };
+			int Triangles = 0;
+		};
+		std::unordered_map<int, Piece> Of;
+		for (size_t T = 0; T < Count; ++T)
+		{
+			if (!bDrawn[T])
+			{
+				continue;
+			}
+			Piece& P = Of[RootOf(Into[static_cast<size_t>(In.Triangles[T * 3])])];
+			++P.Triangles;
+			for (int C = 0; C < 3; ++C)
+			{
+				const V3 At = PointAt(In.Points, static_cast<size_t>(In.Triangles[T * 3 + static_cast<size_t>(C)]));
+				P.Least = { std::min(P.Least.X, At.X), std::min(P.Least.Y, At.Y), std::min(P.Least.Z, At.Z) };
+				P.Most = { std::max(P.Most.X, At.X), std::max(P.Most.Y, At.Y), std::max(P.Most.Z, At.Z) };
+			}
+		}
+		auto bSpeck = [Speck](const Piece& P)
+		{
+			return std::max({ P.Most.X - P.Least.X, P.Most.Y - P.Least.Y, P.Most.Z - P.Least.Z }) < Speck;
+		};
+		int Stays = 0;
+		for (const auto& [Key, P] : Of)
+		{
+			(void)Key;
+			if (bSpeck(P))
+			{
+				++Pieces;
+				Gone += P.Triangles;
+			}
+			else
+			{
+				++Stays;
+			}
+		}
+		if (Pieces == 0 || Stays == 0)
+		{
+			Pieces = 0;
+			Gone = 0;
+			return In;
+		}
+		Shape Out;
+		Out.Points = In.Points;
+		Out.Tones = In.Tones;
+		Out.Triangles.reserve(In.Triangles.size());
+		for (size_t T = 0; T < Count; ++T)
+		{
+			// (a triangle the taking down would pass over is left for it to pass over)
+			if (bDrawn[T] && bSpeck(Of[RootOf(Into[static_cast<size_t>(In.Triangles[T * 3])])]))
+			{
+				continue;
+			}
+			Out.Triangles.insert(Out.Triangles.end(), { In.Triangles[T * 3], In.Triangles[T * 3 + 1], In.Triangles[T * 3 + 2] });
+		}
+		return Out;
+	}
+
+	Made Lighten(const Shape& In, int MostTriangles, double CreaseDegrees, double Speck)
+	{
+		Made Out = LightenWhole(In, MostTriangles, CreaseDegrees);
+		if (!(Speck > 0.0) || Out.Kept <= std::max(1, MostTriangles))
+		{
+			return Out;
+		}
+		// It would not come down to what was asked: some of its pieces refuse every join (a mark's thin slabs laid one on
+		// another, a painted figure's two-sided ribbons). The pieces too small to be seen from where a light shape is
+		// drawn are left out, and what is left is taken down from the start, with the whole of what was asked to itself.
+		int Pieces = 0, Gone = 0;
+		const Shape Rest = WithoutSpecks(In, Speck, Pieces, Gone);
+		if (Pieces == 0)
+		{
+			return Out;
+		}
+		Made Again = LightenWhole(Rest, MostTriangles, CreaseDegrees);
+		if (Again.Kept == 0 || Again.Kept > std::max(1, MostTriangles))
+		{
+			return Out;
+		}
+		Again.Specks = Pieces;
+		Again.SpeckTriangles = Gone;
+		return Again;
 	}
 
 	Apart Distance(const std::vector<double>& APoints, const std::vector<double>& BPoints, const std::vector<int>& BTriangles)

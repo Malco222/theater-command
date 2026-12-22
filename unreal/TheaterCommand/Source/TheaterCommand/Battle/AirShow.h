@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Battle/AirMarks.h"
+#include "Battle/AirTurret.h"
 #include "Battle/ShipGuns.h"
 #include "Effects/TheaterFxCore.h"
 
@@ -396,12 +397,25 @@ namespace AirShow
 		/** Its stick's last bomb has left the bay: the load the model racks there is gone (kept in place until then, so
 		 * that each bomb seems to come out of it; a bomber shot down before it dropped takes hers with it). */
 		bool bBombsGone = false;
+		/** How many of her stick have left her so far: the row "flyBombLook" draws the rest still hanging. */
+		int StickAway = 0;
 		/** The bursts that have struck it so far (each a run of Hit effects along it), for marks on the model. */
 		int Struck = 0;
 		/** A bomber the battle has named (Event::BomberArt): the nose art's number of the bomber by name the loss she fell
 		 * for, or her falling out of her box, says she is (0 a bare nose); -1 where none has named her, or the loss she
 		 * fell for named none. For her nose art only (Battle/AirNoseArt): the show never reads it. */
 		int NamedArt = -1;
+		/** (the row "flyGunsTurn", Show::SetGunsTurn; empty with it off, and for a fighter) Her gunners with a fighter in their
+		 * sights this frame, or watching one come in, for the guns drawn on her to follow (Battle/AirTurret): the key of the mount's first Gun effect and
+		 * how many guns it has; where they are, and the way they are laid, or fired this frame, in her own frame (X forward, Y
+		 * right, Z up). */
+		struct GunLine
+		{
+			int Key = 0, Of = 1;
+			Vec At, Way;
+			bool bFiring = false;
+		};
+		std::vector<GunLine> GunLines;
 	};
 
 	/** The small things drawn in one mesh: a parachute, a piece of a wreck, a bomb or a torpedo. */
@@ -455,9 +469,18 @@ namespace AirShow
 		std::vector<Vec> Engines;                // engine.1 (port outer) onward
 		std::map<std::string, Vec> Stations;     // nose, chin, top, ball, waistL, waistR, tail, radio
 		bool bDive = false;                      // a dive bomber: brakes, a 5 g pull-out
+		// (the row "flyGunTrue", LayTrueGuns; empty, 0 and false with it off)
+		std::map<std::string, Vec> Guns;         // her file's gunners' muzzles by socket ("turret.3"), about the middle of her box
+		double HullZ = 0.0;                      // how high her fuselage's middle lies from the middle of her box
+		bool bRearGun = false;                   // one gunner alone, at her back seat (window "top"), firing aft
 	};
 	/** The built-in shape of a model, by name, until the model files carry their sockets. */
 	Shape ShapeOf(const std::string& Model, bool bFighter);
+	/** "Gunners' fire true to their guns" (Show::SetGunTrue): a bomber's shape with every gunner's window at his own gun in
+	 * the file she is drawn from, and no window on an aircraft with a rear gunner alone but his. */
+	void LayTrueGuns(Shape& S, const std::string& Model);
+	/** Whether a bomber's one gunner is at her back seat: the carrier aircraft, the Stuka, the Sturmovik. */
+	bool RearGunOnly(const std::string& Model);
 	/**
 	 * The finer B-17 (the Battle rules card's "Finer B-17", row b17Fine, release 2): whether this battle draws the B-17 from
 	 * the modeller's newer file, set once as an air battle begins (AAirBattle::B17FineRead) and read by ShapeOf, whose
@@ -471,17 +494,18 @@ namespace AirShow
 	std::string FileOf(const std::string& Kind, bool bFine);
 	/**
 	 * The finer bombers and attack aircraft (the Battle rules card's "Finer bombers and attack aircraft", row flyPlanesFine):
-	 * whether this battle draws the He 111, the Stuka, the Sturmovik and the plain twin-engined bomber from the modeller's
-	 * newer files, set once as an air battle begins (AAirBattle::PlanesFineRead) and read by ShapeOf, whose He 111, Stuka
-	 * and plain bomber then have their engines where those files' sockets put them (spans, lengths and gunners' stations
-	 * the same). Off unless set.
+	 * whether this battle draws the He 111, the Stuka, the Sturmovik, the plain twin-engined bomber and (22 December)
+	 * the Lancaster, the Dauntless, the Kate and the Val from the modeller's
+	 * newer files, set once as an air battle begins (AAirBattle::PlanesFineRead) and read by ShapeOf, whose He 111, Stuka,
+	 * plain bomber and Lancaster then have their engines where those files' sockets put them (spans, lengths and gunners' stations
+	 * the same), and by LayTrueGuns, whose Dauntless then has her finer file's guns and their travel. Off unless set.
 	 */
 	void SetFinePlanes(bool bOn);
 	bool FinePlanes();
-	/** The model file of the four when bFine: "He111Fine", "StukaFine", "SturmovikFine", and "BomberFine" for "Bomber" or a
+	/** The model file of the eight when bFine: "He111Fine", "StukaFine", "SturmovikFine", "LancasterFine", "DauntlessFine", "KateFine", "ValFine", and "BomberFine" for "Bomber" or a
 	 * nation's stand-in "Bomber:<nation>"; any other name, or bFine false, its own. (Apart from FileOf, which is the B-17's.) */
 	std::string FinePlaneFileOf(const std::string& Kind, bool bFine);
-	/** Whether a shape's name ("He111Fine:GER") is one of the four finer files' (their close-up copies are counted). */
+	/** Whether a shape's name ("He111Fine:GER") is one of the eight finer files' (their close-up copies are counted). */
 	bool IsFinePlaneShape(const std::string& ShapeKey);
 	/** Where a slot of a group's formation lies (the flyover frames its lead three by it). */
 	Vec SlotOf(const Group& G, int Slot);
@@ -518,6 +542,9 @@ namespace AirShow
 	/** Whether a point of an aircraft's own frame lies in its airframe (the fuselage, the wing, the tailplane, the
 	 * fin), grown by Grow metres all round: what a round strikes, and what a stream laid to miss is kept clear of. */
 	bool InAirframe(const Shape& S, const Vec& Point, double Grow = 0.0);
+	/** Whether a round of her own gunner's is in her: her fuselage, wing and tail at their height in her file (LayTrueGuns;
+	 * InAirframe's where they are not laid, "Gunners' fire true to their guns" off). */
+	bool InOwnAirframe(const Shape& S, const Vec& Point);
 	/** A round's place Age seconds after it left the muzzle at Vel (its gun's speed along its aim and the aircraft's
 	 * own velocity): the effects kit's own flight for an air gun's round, slowing by Drag a second and falling. */
 	Vec RoundAt(const Vec& Muzzle, const Vec& Vel, double Age, double Drag = 0.36, double Drop = 9.81);
@@ -617,6 +644,11 @@ namespace AirShow
 		 * battle counted whose gunner held for one, and the losses among them; those handed back for another window, and
 		 * the losses among them. */
 		long GunLineSteps = 0, GunLineCarrying = 0, GunLineSkips = 0;
+		/** (SetGunTrue; 0 with it off) Stream steps held because the sidestep past a fighter's edge would have swung a
+		 * gunner's line faster than he lays it (in HeldSteps too). */
+		long SwingHolds = 0;
+		/** (SetGunsTurn; 0 with it off) Stream steps held because his gun was not yet laid on the line (in HeldSteps too). */
+		long BearHolds = 0;
 		int GunLineBursts = 0, GunLineKills = 0, GunLineHanded = 0, GunLineKillsHanded = 0;
 		/** (and the losses held on past their time for a window's line to clear; those the battle named a bomber for that
 		 * went to another of her box, every window of hers that bore having a friend in its line) */
@@ -638,6 +670,7 @@ namespace AirShow
 		double MostLay = 0.0;              // degrees, the most a fighter's fixed guns were laid off his nose
 		int StrikesDropped = 0;            // strikes not drawn, an aircraft already going down being in the way
 		int StrikesWide = 0;               // strikes not drawn, the aircraft having turned out of the rounds' way while they flew
+		int StrikesOthers = 0;             // strikes drawn for a burst's slower or faster rounds, landing apart from any other
 		int HitsToFlak = 0, FlakStrikes = 0; // hits survived and bombers put out of their box by flak; the splinters drawn on them
 		int HitsUnderShips = 0;              // (SetShipFlak) of those, hits with a ship's light guns laid on the plane as it is struck
 		int FlakKillsShown = 0;              // (SetFlakHits) losses to flak whose shell was drawn hitting: the burst off the part, its splinters
@@ -671,6 +704,7 @@ namespace AirShow
 		// (release 2, pass 2 of 11 December 2026: Show::SetBoxApart)
 		long FallAsideSteps = 0;           // a falling bomber's steps eased out of the way of one still flying (FallAside)
 		int FallsCapped = 0;               // falls begun still flying whose speed the height lost held down, at least one step
+		int FallsSteepened = 0;            // of those, burning ones who steepened to come down in the battle's time
 		long FlyAsideSteps = 0;            // a bomber off her place, flying, her way given aside of another's (FlyAside)
 	};
 
@@ -741,6 +775,12 @@ namespace AirShow
 		/** A fall begun lower than this over the ground or the sea strikes as soon as it can (the loss is the battle's;
 		 * only its time down is shorter than the battle's figure for a fall from the band). */
 		double LowFallM = 400.0;
+		/**
+		 * A burning bomber's nose is never put down further than this many degrees to meet the battle's time (with
+		 * SetBoxApart, whose speed gathered by the height lost made the shallow ones late: PilotFall), short of the
+		 * vertical: as steep as her pilots being hit puts her (60 to 84, FallHow::Pilot).
+		 */
+		static constexpr double FallSteepest = 80.0;
 		double StickSteady = 1.5, RunBankMost = 2.0, RallyBankMost = 20.0, HeavyBankMost = 30.0, HeavyRollMost = 5.0;
 		/**
 		 * The bomb run, its doors shut once the bay is clear (FLandLive's row flyBombRun; Brian, 27 November 2026, 01:18:42Z
@@ -940,6 +980,26 @@ namespace AirShow
 		void SetGoHome(bool bOn) { bGoHome = bOn; }
 		bool GoHome() const { return bGoHome; }
 		/**
+		 * Fighters press their attacks (release 2 pass 4, 22 December 2026; AIR-SCENE.md item 113). The battle turns a raid
+		 * for home on the spot, the moment it has bombed; the bombers drawn fly on, turn as a box can on their lead (Rally),
+		 * and are up to 13 km from the battle's own place for them for five minutes. Their escort out of a fight flew by
+		 * them as drawn (RallyFrame); every fighter in a fight flew his passes, his perch, his guard and his duels about
+		 * the battle's empty place, and the bombers' losses came due with nobody near them. On, a fighter in a fight flies
+		 * about the box as it is drawn (LayFlown, AsFlown), and the next of a group coming into such a fight comes in behind
+		 * it. Who is lost and when stay the battle's. Off here (every test and probe as it was, to the byte); the air battle
+		 * sets it from the Battle rules card's row "flyPressOn".
+		 */
+		void SetPressOn(bool bOn) { bPressOn = bOn; Flown.clear(); }
+		bool PressesOn() const { return bPressOn; }
+		/** (SetPressOn) An escort's fight is about its bombers while they are no farther than this from the middle of the
+		 * two groups fighting; farther off, as a sweep's is, about that middle. */
+		double EscortFightM = 3000.0;
+		/** (SetPressOn) Bombers this much lower than the highest a fighter group is after are another fight: its leaders
+		 * part, some down after the low ones, the rest up with the high (PartLevels), and none goes to and fro. */
+		double PartM = 2500.0;
+		/** (SetPressOn) The bank a fighter comes round at, back to dive or torpedo bombers behind him, degrees. */
+		double HardRoundBank = 71.0;
+		/**
 		 * Varied shoot-downs (the Battle rules card's "Varied shoot-downs", FLandLive's rule "flyFallLooks"; Brian, 11
 		 * December 2026: "I don't want every air battle to be the same"). On, each Fall effect carries what the effects
 		 * kit needs to draw the way down the battle ruled rather than one of three: Nth its look (0 to 3, the battle's
@@ -1083,6 +1143,38 @@ namespace AirShow
 		 * SetGunLine(false) only): the gunners fire as they did before it, to the byte.
 		 */
 		void SetGunLine(bool bOn) { bGunLine = bOn; }
+		/**
+		 * "Gunners' fire true to their guns" (release 2 pass 4, 22 December 2026; AIR-SCENE.md item 111). On, every bomber's
+		 * gunner fires from where her file has his gun (LayTrueGuns: his sockets, each muzzle its own), not from a window laid
+		 * by one rule for every bomber; a carrier aircraft's one gunner is at her back seat and fires aft, and she has no nose,
+		 * belly or waist gun she never had; and a burst meant to miss is not fired where stepping it past the fighter's edge
+		 * would swing his gun faster than he lays it. Looks only: who is lost and when stay the battle's. Set before the first
+		 * view is taken: an aircraft has the guns she was made with. Off here (every test and probe as it was, to the byte);
+		 * the air battle sets it from the Battle rules card's row "flyGunTrue".
+		 */
+		void SetGunTrue(bool bOn) { bGunTrue = bOn; MountsKept.clear(); }
+		bool GunTrue() const { return bGunTrue; }
+		/**
+		 * "Guns and turrets follow their fire" (release 2 pass 4, 22 December 2026; AIR-SCENE.md item 115). On, each bomber's
+		 * PlaneOut::GunLines tells which way every gunner with a fighter in his sights has his gun, for the scene to turn the gun
+		 * it draws; and no stream leaves a gun that is not laid on it. The show keeps how each gun stands by the law the scene
+		 * draws it by (AirTurret::Step, the travels of AirTurretLaws.h): a gunner follows a fighter in from GunWatchM, swings his
+		 * gun on to the one he is given no faster than he lays it, and fires while it is within GunBearsDeg of the line his rounds
+		 * leave by; one past his gun's travel is not his. So his streams start later than with it off, and some are another
+		 * gunner's; which aircraft the battle has lost, and how many, stay the battle's. What is flown does not ask where the eye
+		 * is, but for MostGuns as ever. It needs SetGunTrue, whose guns stand where the file has them. Off here; the air battle
+		 * sets it from the row "flyGunsTurn".
+		 */
+		void SetGunsTurn(bool bOn) { bGunsTurn = bOn; MountsKept.clear(); }
+		bool GunsTurn() const { return bGunsTurn; }
+		/** (SetGunsTurn) How far off a gunner with nobody in reach follows a fighter coming at his box with his gun, so that it is
+		 * on him when he opens fire (GunWatchEyeM: for a gun her file has not, only for a bomber this near the eye, and told only). */
+		double GunWatchM = 2000.0, GunWatchEyeM = 600.0;
+		/** (SetGunsTurn) How far, degrees, his rounds' line may be from the way his gun is laid for him to fire: about what the eye
+		 * can tell between a barrel and its tracers. And how near his aim his sight must be before he opens (15 with it off). */
+		double GunBearsDeg = 3.0, GunOpensDeg = 10.0;
+		/** (SetGunsTurn) How far past his gun's travel a fighter may be, degrees, for him to fire on it as near as the gun goes. */
+		double GunStopsDeg = 7.0;
 		bool GunLine() const { return bGunLine; }
 		double GunLineM = 5.0, GunLineWait = 0.75;
 		/** (SetGunLine) Whether a loss whose time is up still waits for a window's line to clear (Advance): GiveGunners
@@ -1115,8 +1207,13 @@ namespace AirShow
 			double Fore = 0.0, Aft = 0.0, Up = -1.2, Half = 0.25;
 		};
 		std::map<std::string, BayPlace> BaysOf;
-		/** Where a stick's bomb K of Size leaves her, in her own frame (forward, right, up), by BaysOf. */
-		Vec BombStation(const std::string& Model, int K, int Size) const;
+		/** Where each bomb of a model's load hangs, in the order they leave, in her own frame (forward, right, up; metres),
+		 * as the scene hung them (the row "flyBombLook", Battle/AirBombRacks.h): each leaves from its own place, not
+		 * BaysOf's two rows. By HungKey: her torpedo's place apart from her bombs'. Empty with the row off: as before. */
+		std::map<std::string, std::vector<Vec>> HungOf;
+		static std::string HungKey(const std::string& Model, bool bTorpedo) { return bTorpedo ? Model + "|torpedo" : Model; }
+		/** Where a stick's bomb K of Size leaves her, in her own frame (forward, right, up), by HungOf, else BaysOf. */
+		Vec BombStation(const std::string& Model, int K, int Size, bool bTorpedo = false) const;
 		/** The target ring's radius (BOOK target.r): a land raid's view carries no run, so a box's run is timed from
 		 * when it comes inside the ring (the rules' run is held there 45 air s). */
 		double TargetR = 6000.0;
@@ -1293,6 +1390,8 @@ namespace AirShow
 			bool bHeavy = false;     // a bomber: slower rolls and spins, long curves
 			Vec FallV;               // a tumbling or spinning fall's own velocity (its nose no longer its way)
 			double FallZ0 = 0.0, FallV0 = 0.0; // (SetBoxApart) her height and speed as her fall began
+			bool bFallOpen = false;            // (SetBoxApart) no cloud deck under her as her fall began
+			double FallSteep = 0.0;            // (SetBoxApart) the nose this far down at least, radians: a burning bomber who would come down late
 			Vec AsideV;               // (SetBoxApart) her way the step before, for how fast her sink is growing (FallAside)
 			bool bAsideV = false;
 			bool bFallCapped = false;          // (SetBoxApart) her speed held down by the height she has lost, once at least
@@ -1370,12 +1469,17 @@ namespace AirShow
 			double HitBy = 0.0;
 			// (going home, SetGoHome: the air time he turned for home, -1 not yet, and his heading home)
 			double HomeAt = -1.0, HomeHdg = 0.0;
+			// (SetPressOn: a leader whose group is after bombers high up and bombers low down at once: up with the high
+			// ones, 1, or gone down after the low ones, -1; 0, no such parting. And that he has begun his way down)
+			int Level = 0;
+			bool bStooping = false;
 			const char* Task = "";
 			double Weave = 0.0;      // its own phase in an escort's weave
 			bool bDropped = false;   // its bombs gone
 			/** Its stick: bombs still in the bay to go, when the next leaves, and whether it is a torpedo. Its bay doors:
 			 * 0 shut to 1 open, as they stand; when the last bomb of the stick left (-1: none yet). */
 			int StickLeft = 0, StickSize = 0;
+			int StickAway = 0;       // (how many have left her: PlaneOut's)
 			double StickNext = 0.0;
 			bool bStickTorpedo = false, bStickBay = false; // (bStickBay: a level bomber's stick, let go through her doors)
 			double Bay = 0.0;        // (the doors' travel, even in time: the picture's opening is this eased)
@@ -1395,6 +1499,7 @@ namespace AirShow
 			double PastT = -1.0;
 			double GunErr = 9.0;     // metres its place was lately out, a third of a second on, from where its flight then told (9: not known yet)
 			double StruckAt = -1e9;  // the last air time rounds struck it
+			double OtherAt = -1e9;   // (and the last time one of a burst's other rounds was drawn on it: LandOthers)
 			int StruckBy = -1;       // (the group whose guns they were)
 			int Struck = 0;          // the bursts that have struck it
 			int ShotOn = 0;          // the burst now bringing it down (a Shot's Id), 0: none
@@ -1436,6 +1541,10 @@ namespace AirShow
 			std::map<int, Wave> Waves;         // a fighter group: the beat of its passes on each box
 			double FightAt = -1.0;             // a fighter group: the air time its fight began (-1: in none)
 			double ShareAt = -1e9;             // a fighter group: the air time its pairs may next be shared out again
+			std::set<int> Soon;                // (SetPressOn) boxes a fighter group is among and has not yet been given to fire on: half its leaders' (ShareOut)
+			std::set<int> HadFire;             // (and those it has fired on in this fight)
+			int LowBox = -1;                   // (SetPressOn) a fighter group closing on a raid: the low box its lower half is going down after (-1: none)
+			double LowIn = 0.0;                // (and the air seconds until it is among them)
 			int Pending = 0;                   // losses of the group held for the guns to bear (Held::bForShot)
 			int Extra = 0;                     // the further models still to fall with a held loss of several (Event::Models)
 			std::map<int, std::string> Pass;   // the pass its contact named against each group
@@ -1530,6 +1639,7 @@ namespace AirShow
 			Vec Spot;                // (a little scatter about it, the victim's own frame)
 			Vec In;                  // the way back to the gun, in the world
 			std::string Kind, Part;
+			bool bOther = false;     // (LandOthers) one of a burst's slower or faster rounds: drawn where it lands, and nothing follows from it
 		};
 		/** One of a bomber's gun mounts: its row, the window its gunner stands at, the key of its first gun. */
 		struct MountAt
@@ -1538,6 +1648,9 @@ namespace AirShow
 			std::string Window;
 			Vec Station;
 			int Index = 32;
+			std::vector<Vec> Barrels; // (SetGunTrue) each of its guns' muzzles from Station; empty: side by side in it
+			const AirTurret::Mount* Law = nullptr; // (SetGunsTurn) how the gun her file has there turns; none: she has none there
+			bool bHeld = false;                    // (SetGunsTurn) the gun her file has there is shut in (AirTurret::HeldIn): no law, and no line told
 		};
 		/** A gun as the gunnery sees it: where its rounds leave, what carries them, how they fly, whose it is. */
 		struct Barrel
@@ -1618,12 +1731,41 @@ namespace AirShow
 			double HoldUntil = 0.0; // no clean line: his finger off the trigger until then
 			Vec Push;               // the side of the fighter his stream last went wide by (the fighter's own frame)
 			double PushAt = -1e9;
+			Vec Shown;              // (SetGunTrue) his line as his last round left it, sidestep and all, and when
+			double ShownAt = -1.0;
 		};
 		std::map<int, Lay> Lays;
+		/** (SetGunsTurn) How each gunner's gun stands in her own frame, by his mount's key; the air time it was last swung; the
+		 * fighter he is watching come in (0 none), and when he looks round again. */
+		struct GunStand
+		{
+			AirTurret::Laid Gun;
+			double T = -1.0;
+			int Watch = 0;
+			double Look = -1e9;
+			double OnSince = -1.0, OnLast = -1e9; // (since when, and when last, he had the fighter he lays on in his sights)
+		};
+		std::map<int, GunStand> Stands;
+		/** (SetGunsTurn) Swings his gun toward Way (in the world; null: nobody to follow) for Dt, once a frame; how far off it
+		 * stands from it then, radians. */
+		double SwingGun(int Mount, const Craft& C, const MountAt& M, const Vec* Way, double Dt);
+		/** Whether he is in a burst, or between two. */
+		bool BurstOn(int Mount, bool bAlone) const;
+		/** The way his gun stands now, in the world; and the seconds he needs to swing it on to Way. */
+		Vec GunStands(int Mount, const Craft& C, const MountAt& M) const;
+		double SwingTime(int Mount, const Craft& C, const MountAt& M, const Vec& Way) const;
+		/** The gunners of every bomber who laid no gun this frame: each follows the nearest fighter coming at his box that his
+		 * gun can reach, or nearly, or puts it back to rest. */
+		void WatchFor(const std::map<int, std::vector<Craft*>>& OnBox, double Dt);
 		/** The gunnery's own dice: nothing it draws moves the pilots' or the weaves'. */
 		Dice Shots;
 		std::vector<Shot> Booked;
 		std::vector<Landing> InFlight;
+		/** The rounds of a fighter's slower or faster guns that end on it apart from the strike of the frame they left in. */
+		std::vector<Landing> Others;
+		/** Those landing now with no strike near them in time: each has its own (LandStrikes). */
+		void LandOthers();
+		static constexpr double OthersApartS = 0.19;
 		std::vector<Moment> Seen;
 		int NextShot = 1;
 		/** By gun, a stream that comes down on the ground or the sea: the rounds owed their strike there, and where its
@@ -1673,6 +1815,19 @@ namespace AirShow
 		bool bFlakHits = false;              // (SetFlakHits)
 		bool bNoStall = false;               // (SetNoStall)
 		bool bBoxApart = false;             // (SetBoxApart)
+		bool bGunTrue = false;              // (SetGunTrue)
+		bool bPressOn = false;              // (SetPressOn)
+		/** (SetPressOn) A box flown away from the battle's own place for it: the group as drawn (its place, height and
+		 * heading), its way, and how far that place is from the battle's. Laid once a frame, only for boxes on their lead
+		 * after their bombs: empty with the row off, and before any box has bombed. */
+		struct FlownBox
+		{
+			Group As;
+			Vec Vel, Off;
+		};
+		std::map<int, FlownBox> Flown;
+		bool bGunsTurn = false;             // (SetGunsTurn)
+		void TellGunLines(const Craft& C, PlaneOut& P) const;
 		bool bShipFlak = false;             // (SetShipFlak)
 		long PilotSteps = 0;                 // the pilots' steps flown so far (Craft::PlaceStep)
 		bool bGunLine = true;                // (SetGunLine: on for everyone, a fault mended; off only in a test)
@@ -1764,6 +1919,22 @@ namespace AirShow
 		void PairUp(const Group& G);
 		/** Each pair its enemy group, by how hard the group fires on each. */
 		void ShareOut(const Group& G, Band& B);
+		/** An enemy group a fighter group's leaders are shared out to: how hard the group fires on it, the leaders wanted
+		 * on it and those it has. */
+		struct SharedFoe
+		{
+			int Id = -1;
+			double Rate = 0.0;
+			int Want = 0, Have = 0;
+		};
+		void ShareAmong(std::vector<SharedFoe>& Marks, const std::vector<Craft*>& Leaders);
+		/** (SetPressOn) The enemy's bombers a fighter group has about it within so many metres over the ground, its marks
+		 * among them or not: each with the height it is drawn at. */
+		std::vector<std::pair<int, double>> BoxesBy(const Group& G, double Within) const;
+		/** (SetPressOn) Its leaders parted between bombers far apart in height, for good: LowWant of them down. */
+		void PartLevels(const std::vector<Craft*>& Leaders, int LowWant, double LowAlt);
+		/** (SetPressOn) A patrol closing on a raid with bombers far below it: half of it starts down before they meet. */
+		void PartEarly(const Group& G, Band& B);
 		/** An escort's pairs kept by its box. */
 		void SetGuards(const Group& G);
 		/** The pairs whose guns are empty. */
@@ -2006,7 +2177,9 @@ namespace AirShow
 		 * fighter comes in. */
 		void GiveGunners();
 		/** Whether a mount bears on Foe: inside its arc and its reach, the line clear of its own aircraft. */
-		bool Bears(const Craft& C, const MountAt& M, const Loadout& L, const Craft& Foe) const;
+		bool Bears(const Craft& C, const MountAt& M, const Loadout& L, const Craft& Foe, double Past = 0.0) const;
+		/** Bears, but for how far off: whether what lies Rel of her is in the mount's arc, and his line there clear of her. */
+		bool InArc(const Craft& C, const MountAt& M, const Vec& Rel, double Past = 0.0) const;
 		/** Whether a line out of a window (its own frame) clears its own fuselage, fin and wings; with Dt, as she will
 		 * lie that many seconds on as well, rolling and turning as she is. */
 		static bool OwnClear(const Craft& C, const Vec& Station, const Vec& Way, double Dt = 0.0);
@@ -2097,6 +2270,21 @@ namespace AirShow
 		 * (the last fallen out), the frame it last had flown on at its way (Band::KeepZero), never the battle's own,
 		 * kilometres off and already turned for home. */
 		bool BoxFrame(const Group& G, Vec& Zero, double& Face, Vec& Vel) const;
+		/** (SetPressOn) The boxes flown away from the battle's place for them, laid for this frame. */
+		void LayFlown();
+		/** (SetPressOn) Dive or torpedo bombers after their attack, strewn from the ships home: the most of them together
+		 * (within StrewnM of one of them), their middle, heading and way. */
+		bool StrewnFrame(const Group& G, Vec& Zero, double& Face, Vec& Vel) const;
+		static constexpr double StrewnM = 1500.0;
+		/** (SetPressOn) A group as it is drawn, for a fighter flying about it: the group itself with the row off, and
+		 * wherever the two are one place. And its velocity so. */
+		const Group& AsFlown(const Group& G) const;
+		Vec FlownVelocity(int GroupId) const;
+		/** (SetPressOn) The box a fighter group's fight is about, where that is drawn away from the battle's place for it:
+		 * the box it guards, else the box it is fighting, else the box its enemy guards. Null with the row off, and wherever
+		 * the two are one place. And how far the fight is drawn from the battle's place for it. */
+		const FlownBox* FlownAbout(const Group& G) const;
+		Vec FlownOff(const Group& G) const { const FlownBox* B = FlownAbout(G); return B ? B->Off : Vec(); }
 		/** How fast a box's frame turns now (radians an air second): its lead's turn while it turns for home
 		 * (RallyFrame), else its heading's between the views either side of now. */
 		double BoxTurnRate(int GroupId) const;
