@@ -50,8 +50,8 @@ import { SIGHT, divisionsBand, sightOf } from './intel';
 import { STAFF_FOG, genericDiv, reckonSeen, staffEye, staffKnows, staffLooks, underFog, unseenAt, type StaffEye } from './staffknows';
 import { helpAsks, helpTold, openingTold, standsBy } from './opening';
 import {
-  DEFENCE, EASTERN, aidOf, allied, assess, atWar, collapseScore, fortRows, corpsBase, declareWar, ensureSupply, evacuate, fights, friendlyUnits, placed, roomless, frontage, gunsMayFollow, gunsRule, havensOf, headline,
-  hasRoom, hostileUnits, worksAgainst, limitAttackers, moveCorps as moveTo, moveCost, nearHarbour, probeLine, probeRules, probeWeight, putToSea, railMove, railReach, resolveBattle, sailOn, shipMove, shoreRoom, takeOut, voyagesOf, weekOf, whyNoProbe, worksOf,
+  DEFENCE, EASTERN, aidOf, allied, assess, atWar, byLorry, collapseScore, fortRows, corpsBase, declareWar, ensureSupply, evacuate, fedNextMonth, fights, friendlyUnits, placed, roomless, frontage, gunsMayFollow, gunsRule, havensOf, headline,
+  hasRoom, hostileUnits, worksAgainst, limitAttackers, moveCorps as moveTo, moveCost, nearHarbour, pastStores, probeLine, probeRules, probeWeight, putToSea, railMove, railReach, resolveBattle, sailOn, shipMove, shoreRoom, takeOut, voyagesOf, weekOf, whyNoProbe, worksOf,
 } from './game';
 import { fitCount, fitWave, fits, islandOf, roomForDivision, roomLeft } from './islands';
 import { blunted } from './wornout';
@@ -59,11 +59,15 @@ import { blunted } from './wornout';
 const PLAN = plan as unknown as Record<string, PlanPhase[] | string>;
 
 /** A computer staff's march: by the book none goes into ground the record's line shuts to it this month (line.ts). */
-const moveCorps = (g: Game, c: Corps, to: Region): boolean => !lineShut(g, c.nat, to) && !offFront(g, c, to) && !offHome(c, to) && !lastGuard(g, c) && moveTo(g, c, to);
+/** True where a staff's army may not go this month: beyond the book's line (line.ts), or on enemy ground its stores could never reach (game.ts pastStores). */
+const shutTo = (g: Game, nat: string, r: Region): boolean => lineShut(g, nat, r) || (pastStores(g, nat, r) && atWar(g, nat, ctl(g, r)));
+/** True for a march out of ground where a corps is fed onto friendly ground where it would not be (the whole-world map; toStores brings back whoever is caught out there). */
+const strays = (g: Game, c: Corps, to: Region): boolean => pastStores(g, c.nat, to) && !pastStores(g, c.nat, g.regions[c.reg]);
+const moveCorps = (g: Game, c: Corps, to: Region): boolean => !shutTo(g, c.nat, to) && !strays(g, c, to) && !offFront(g, c, to) && !offHome(c, to) && !lastGuard(g, c) && moveTo(g, c, to);
 // (A row on a live front of its plan goes nowhere that takes it off that front, by road or by rail: planfronts.ts,
 // rider b633 to ruling 234. No plan names fronts with the far side off.)
 const blocked = (g: Game, c: Corps, to: Region, from = c.reg): boolean => groundBars(g, c, to, from) || offFront(g, c, to) || offHome(c, to) || lastGuard(g, c);
-const railCorps = (g: Game, c: Corps, to: Region): boolean => !offFront(g, c, to) && !offHome(c, to) && !lastGuard(g, c) && railMove(g, c, to);
+const railCorps = (g: Game, c: Corps, to: Region): boolean => !strays(g, c, to) && !offFront(g, c, to) && !offHome(c, to) && !lastGuard(g, c) && railMove(g, c, to);
 /**
  * The part of a landing force an island of the Pacific takes, in plan order, each corps that still fits in men and one
  * too large for what is left passed over (islands.ts `fitWave`), with its count; on ground that is no island the whole
@@ -427,7 +431,42 @@ function campaign(g: Game, nat: string): void {
   // corps beside it stay there for the relief once half its stores are eaten.)
   const kept = reliefFirst(g, nat);
   standBy = new Set(kept);
+  // (The whole-world map.) Troops beyond the reach of their stores, or about to be, go back to where they are fed.
+  kept.push(...toStores(g, nat));
   try { campaignMoves(g, nat); } finally { if (n.alive) garrisons(g, nat, true); sacks = new Set(); for (const c of rested) c.hold = false; rested = []; for (const c of kept) c.hold = false; standBy = new Set(); frontsClear(); }
+}
+
+/**
+ * The whole-world map: a computer staff does not leave its men past the end of their stores (cutoff.ts). A corps on
+ * the far side's overseas ground that goes hungry, or will next month when a cut-off depot carries less far
+ * (game.ts fedNextMonth), marches back over friendly ground to the nearest province that is still fed and has room.
+ * It stays there for the month. A corps of the book's keeps its station, and one with no road back stands where it is.
+ * Returns the corps that went, for the month's end to free.
+ */
+export function toStores(g: Game, nat: string): Corps[] {
+  const went: Corps[] = [];
+  if (!farOn(g) || nat === g.human || !g.nations[nat].atWar.length) return went;
+  ensureSupply(g);
+  const fed = fedNextMonth(g, nat);
+  const out = g.corps.filter((c) => c.nat === nat && !c.dead && c.kind !== 'fort' && !c.hold && !c.airborne && !c.town && c.joint === undefined && c.bookWorks === undefined && c.ap > 0 && !fed[c.reg] && byLorry(g.regions[c.reg]));
+  if (!out.length) return went;
+  // How far each province lies from fed ground, over ground the side holds: the nearest go first and leave the road free.
+  const road = (r: Region): boolean => allied(g, nat, ctl(g, r)) && !hostileUnits(g, r, nat).length;
+  const d = new Int16Array(g.regions.length).fill(-1);
+  const q: number[] = [];
+  for (const r of g.regions) if (fed[r.id] && byLorry(r) && road(r)) { d[r.id] = 0; q.push(r.id); }
+  for (let i = 0; i < q.length; i++) for (const j of g.regions[q[i]].nb) if (d[j] < 0 && road(g.regions[j])) { d[j] = d[q[i]] + 1; q.push(j); }
+  for (const c of out.sort((a, b) => d[a.reg] - d[b.reg] || a.id - b.id)) {
+    const was = c.reg;
+    for (let step = 0; step < 6 && c.ap > 0 && d[c.reg] > 0; step++) {
+      const next = g.regions[c.reg].nb.map((j) => g.regions[j])
+        .filter((r) => d[r.id] >= 0 && d[r.id] < d[c.reg] && fits(g, r, nat, [c], { rows: placed(g, r, nat).length }) && !blocked(g, c, r))
+        .sort((a, b) => friendlyUnits(g, a, nat).length - friendlyUnits(g, b, nat).length || a.id - b.id)[0];
+      if (!next || !moveCorps(g, c, next)) break;
+    }
+    if (c.reg !== was && !c.hold) { c.hold = true; went.push(c); }
+  }
+  return went;
 }
 
 /**
@@ -592,7 +631,7 @@ export function sieges(g: Game, nat: string, after = false): void {
   if (!after) {
     for (const r of g.regions) {
       if (!n.alive) return;
-      if (r.units.length || !within(r) || !atWar(g, nat, r.ctrl) || !townHeld(g, r) || lineShut(g, nat, r)) continue;
+      if (r.units.length || !within(r) || !atWar(g, nat, r.ctrl) || !townHeld(g, r) || shutTo(g, nat, r)) continue;
       const size = townSize(g, r);
       if (!garrisonOf(r).length && size !== 'capital' && size !== 'city') continue;
       const inside = garrisonOf(r).reduce((s, c) => s + c.divs * c.str, 0) + guardOf(g, r);
@@ -3428,7 +3467,7 @@ function attacks(g: Game, nat: string, objs: string[], enemies: Set<string>, min
         const kept = door !== null && wave <= 2 && KIND[c.kind].mobile && !massed.has(c.id) && door[c.reg] >= 0 && door[c.reg] <= c.ap;
         for (const j of g.regions[c.reg].nb) {
           const r = g.regions[j];
-          if (failed.has(j) || halt.has(r.name) || (only && !only.has(r.name)) || !enemies.has(ctl(g, r)) || !atWar(g, nat, ctl(g, r)) || notYet(r.name) || lineShut(g, nat, r)) continue;
+          if (failed.has(j) || halt.has(r.name) || (only && !only.has(r.name)) || !enemies.has(ctl(g, r)) || !atWar(g, nat, ctl(g, r)) || notYet(r.name) || shutTo(g, nat, r)) continue;
           if (kept && !axis.has(r.name)) continue;
           if (blocked(g, c, r)) continue; // no tanks up the steepest ground
           let list = cand.get(j);
@@ -3548,7 +3587,7 @@ function localAttacks(g: Game, nat: string): void {
       for (const j of g.regions[c.reg].nb) {
         const r = g.regions[j];
         const lord = ctl(g, r);
-        if (failed.has(j) || !P.enemies.has(lord) || !atWar(g, nat, lord) || aside(g, r, nat) || blocked(g, c, r) || lineShut(g, nat, r)) continue;
+        if (failed.has(j) || !P.enemies.has(lord) || !atWar(g, nat, lord) || aside(g, r, nat) || blocked(g, c, r) || shutTo(g, nat, r)) continue;
         let list = cand.get(j);
         if (!list) cand.set(j, (list = []));
         list.push(c);
@@ -3608,7 +3647,7 @@ export function softenLine(g: Game, nat: string, enemies: Set<string>, halt: Set
     if (scope && !scope.has(c.reg)) continue;
     for (const j of g.regions[c.reg].nb) {
       const r = g.regions[j];
-      if (halt.has(r.name) || (only && !only.has(r.name)) || !enemies.has(ctl(g, r)) || !atWar(g, nat, ctl(g, r)) || blocked(g, c, r) || lineShut(g, nat, r)) continue;
+      if (halt.has(r.name) || (only && !only.has(r.name)) || !enemies.has(ctl(g, r)) || !atWar(g, nat, ctl(g, r)) || blocked(g, c, r) || shutTo(g, nat, r)) continue;
       let list = cand.get(j);
       if (!list) cand.set(j, (list = []));
       list.push(c);
@@ -4051,7 +4090,7 @@ function defend(g: Game, nat: string, line = true): void {
     if (scope && !scope.has(r.id)) continue;
     // (A town of the nation's own side under siege is relieved whenever the odds allow, however long the siege has lasted.)
     const shut = besieged(g, r) && allied(g, nat, r.ctrl);
-    if (!atWar(g, nat, ctl(g, r)) || !lost(r) || (!shut && (late(r) || g.turn - r.since > COUNTER_WINDOW)) || !hostileUnits(g, r, nat).length || !allowed(g, r) || lineShut(g, nat, r)) continue;
+    if (!atWar(g, nat, ctl(g, r)) || !lost(r) || (!shut && (late(r) || g.turn - r.since > COUNTER_WINDOW)) || !hostileUnits(g, r, nat).length || !allowed(g, r) || shutTo(g, nat, r)) continue;
     // Troops that have already fought this month are in no state to be thrown straight into another attack.
     // In free play the force a staff keeps at a place stays there: it is not thrown into a counter-attack next door.
     const kept = isOpen(g) ? massed : null;

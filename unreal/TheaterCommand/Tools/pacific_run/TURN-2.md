@@ -40,8 +40,14 @@ The first run built `r2-pacific-door` from the branch as it stood before these t
    a player's Japan with `roads` on has a room of that name, and its landing forces come on his order.
 7. **January's snow beyond Europe** (22 December): `CampaignMapActor.cpp` `MakeSnowMasksBeyond` and `LaySnowBeyond`,
    `Campaign/SnowLine.h`; and log lines for the grey far side and the white island.
+8. **Ships in harbour** (rule `berths`, ship row OFF, added 22 December): the same four places (`berthsrule`,
+   `berths`, `bBerths`), and rule code in `src/campaign/berths.ts` and `berthsea.ts`.
+9. **A wider call-up** (rule `wider`, ship row OFF until this turn's picture passes, added 22 December): the same four
+   places (`widerrule`, `widerCall`, `bWiderCall`), and rule code in `src/campaign/wider.ts`.
 
-**None of it has been through a compiler.** Expect the first errors in the files above.
+**A cloud test build compiled items 1 to 7** joined to Play as it stood on 22 December before that evening's update
+(156 files, one error, mended since; it cannot see code inside `#if PLATFORM_MAC`, nor whether the game runs). Items 8
+and 9 and the join with the newer Play are checked the same way before this turn; the Pacific thread says so with the head.
 
 Play has moved several times since this page was first written. Build on whatever Play is when the lock comes to
 you, and only the head the Pacific thread names: it says which of the computer-opponent thread's commits are in it.
@@ -70,7 +76,7 @@ what the compiler asks for, one small commit a mend, four failed builds at most,
 
 `start GER 1939-09 seed 1`, three `end-month`, on the default map. Pass: every step DOES, no ERROR.
 
-## T3. The four new OPTIONS rows
+## T3. The six new OPTIONS rows
 
 One step run on the opening screen, as the sheet's B1 (`press OPTIONS`), with `-TheaterWorld -TheaterFar`. Keep
 the log line `Options page: N rows: ...` and one still of each row in view. A row's title is not a button, and
@@ -83,10 +89,13 @@ bring it into view say so and let the log line stand as the proof.
 | `parleyrule` | Peace by asking | hidden in a normal run, OFF |
 | `shorefreerule` | Pacific landings by your own ships | hidden in a normal run, OFF |
 | `roadsrule` | Japan's war plans differ from war to war | hidden in a normal run, OFF |
+| `berthsrule` | Ships in harbour | hidden in a normal run, OFF |
+| `widerrule` | A wider call-up | hidden in a normal run, OFF |
 
-Press `fromwaitrule` on and off once (`OFF#n` then `ON#n`, counted from the log line). Pass: the four rows are
+Press `fromwaitrule` on and off once (`OFF#n` then `ON#n`, counted from the log line). Pass: the six rows are
 there with their words whole, and the press turns the first one on and off. Then one run with
-`-TheaterR2RowsAsShipped`: the second, third and fourth rows must **not** be on the page.
+`-TheaterR2RowsAsShipped`: the last five rows must **not** be on the page. If the Pacific thread's note
+with the head says a row now ships ON, that row must be there and read ON in both runs.
 
 ## T4. PEACE TALKS, seated as Japan
 
@@ -175,6 +184,58 @@ cp "$LOG" "$W/logs/T5c.log"
 Then one picture run of the map on the second save with `-TheaterLook=Hainan:0.15;Palau:0.15;Formosa:0.15`, to see the
 gathered forces standing at their ports.
 
+## T5c2. A raid on Pearl Harbor that does not find the carriers, seated as America
+
+`saves/usa-1941-11-before-pearl-harbor.json.gz` is America in November 1941 (whole world, stop 3, seed 5), at peace,
+with Japan's war plans and Ships in harbour already on. In the cloud the next month's news read: "The Mobile Fleet's
+strike wing and carrier fighters raid Pearl Harbor without warning. Six battleships, 2 cruisers and 5 destroyers of
+the Pacific Fleet are sunk at anchor. 9 aircraft lost, 4 American fighters shot down." and "The Pacific Carrier Fleet
+was at sea when Pearl Harbor was raided, off Midway. The raid did not find it."
+
+```bash
+gunzip -kc "$P/Tools/pacific_run/saves/usa-1941-11-before-pearl-harbor.json.gz" > "$W/steps/usa-pearl.json"
+printf 'load\tusa-pearl.json\tdoes\nend-month\t\tdoes\nopen-page\tnews\tdoes\n' > "$W/steps/t5c2-pearl.steps.txt"
+cd "$P" && caffeinate -dimsu Tools/take_pictures.sh "$W/shots/T5c2-pearl/" -TheaterWorld -TheaterFar -TheaterSpeedLog -TheaterSteps="$W/steps/t5c2-pearl.steps.txt"
+cp "$LOG" "$W/logs/T5c2.log"
+```
+
+Pass: the month ends with no ERROR and both sentences can be read whole, in the month's report or on the news page.
+A second picture of the map at Pearl Harbor (`-TheaterLook=Pearl Harbor:0.15` on the save made after the month, if the
+step player offers one) is worth having: the battleship row thinner than before, and no carrier in the harbour.
+
+## T5c3. China is told it may join the Allies, seated as China (short, two pictures)
+
+`saves/chn-1942-03-alone.json.gz` is China in March 1942 (whole world, stop 3, seed 5), at war with Japan beside nobody
+while Britain and the United States fight Japan too. The first month's end brings the news and a row in the to-do list
+(src/campaign/commoncause.ts); pressing the row opens DIPLOMACY, which is the one new line of C++ here (PressToDo).
+
+```bash
+gunzip -kc "$P/Tools/pacific_run/saves/chn-1942-03-alone.json.gz" > "$W/steps/chn-alone.json"
+printf 'load\tchn-alone.json\tdoes\nend-month\t\tdoes\npress\tTHE ALLIES WOULD TAKE YOU IN\tdoes\n' > "$W/steps/t5c3-china.steps.txt"
+cd "$P" && caffeinate -dimsu Tools/take_pictures.sh "$W/shots/T5c3-china/" -TheaterWorld -TheaterFar -TheaterSpeedLog -TheaterSteps="$W/steps/t5c3-china.steps.txt"
+cp "$LOG" "$W/logs/T5c3.log"
+```
+
+Pass: the row reads whole under END THE MONTH, and the press opens DIPLOMACY with YOUR COUNTRY'S PATH saying "Britain
+and the United States are at war with Japan, as you are."
+
+## T5c4. A wider call-up, seated as Manchukuo (short, three pictures)
+
+`saves/man-1939-09-wider.json.gz` is Manchukuo in September 1939 (whole world, stop 3, seed 7) with the switch
+already on. Its reserve holds 14,190 men, too few for any division.
+
+```bash
+gunzip -kc "$P/Tools/pacific_run/saves/man-1939-09-wider.json.gz" > "$W/steps/man-wider.json"
+printf 'load\tman-wider.json\tdoes\nopen-page\tmen\tdoes\npress\tCALL UP MORE\tdoes\npress\tCALL UP MORE\tdoes\n' > "$W/steps/t5c4-wider.steps.txt"
+cd "$P" && caffeinate -dimsu Tools/take_pictures.sh "$W/shots/T5c4-wider/" -TheaterWorld -TheaterFar -TheaterSteps="$W/steps/t5c4-wider.steps.txt"
+cp "$LOG" "$W/logs/T5c4.log"
+```
+
+Pass: THE RESERVE OF MEN shows the row "A wider call-up" with its two sentences whole and the button CALL UP MORE; the
+first press only asks (what it brings and costs, "Press it again to call them up."); after the second the headline
+reads 44,190 men in reserve and the button is dark, with "The last call is still being gathered in. The next can go
+out in December 1939."
+
 ## T5d. January beyond Europe
 
 READ-FIRST's C3 again on this build: `-TheaterSeason=5` with
@@ -192,7 +253,7 @@ card with China seated on the whole world (the rifle store's lines); a raid card
 
 ## After
 
-JPEGs to `$OUT` by group (the sheet's F1 `jpg` function: `T3-options`, `T4-peace`, `T5-landing`, `T5b-blow`, `T5c-south`, `T5d-january`, `T6-looks`),
+JPEGs to `$OUT` by group (the sheet's F1 `jpg` function: `T3-options`, `T4-peace`, `T5-landing`, `T5b-blow`, `T5c-south`, `T5c2-pearl`, `T5c3-china`, `T5d-january`, `T6-looks`),
 `$OUT/NOTES.md` with each step as PASS or FAIL and its line, the build rounds and mends, the month-end times and
 the heat word. Install `r2-pacific-door-2` as Play only if the build is clean, T2 passes and T3's as-shipped run
 shows OPTIONS as the owner saw it before plus the one row `fromwaitrule`; otherwise put Play back as the sheet's F2

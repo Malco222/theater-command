@@ -28,6 +28,7 @@ import { weatherMonth } from './weather';
 import { guarantorsOf, type Guarantor } from './guarantees';
 import { stationed } from './far';
 import { liftMonth, pacificOpening, pacificSides, pactBinds } from './pacific';
+import { commonCauseMonth } from './commoncause';
 import { rousedDue, rousedMonth, rousedWar, rousedWords } from './roused';
 import { parleyMonth, truceBars, truceMonth } from './parley';
 
@@ -1010,6 +1011,8 @@ export function monthlyDiplomacy(g: Game): void {
   }
   // The far side: who stands where once the month's events are in (Japan beside the Axis, China with the Allies).
   pacificSides(g);
+  // A player's small country that now shares an enemy with a bloc is told so: the choice is his (commoncause.ts).
+  commonCauseMonth(g);
   // (For 'taken': each watched place that stands in other hands, now that its flag is raised, is noted.)
   for (const [side, place, flag] of WATCHED) {
     const r = g.byName[place], h = r ? g.nations[r.ctrl] : undefined;
