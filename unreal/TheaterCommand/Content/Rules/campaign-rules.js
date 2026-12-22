@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 230a02fb 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of cb058997 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -42595,10 +42595,10 @@
     if (damageOf(g2, r) <= 0) return 0;
     return Math.max(DAMAGE.repair.least, tenth2(lostPay(g2, r, nat) * DAMAGE.repair.months));
   }
-  function repairGain(g2, nat, regions, was) {
+  function repairGain(g2, nat, regions, stands2) {
     const ids2 = regions.filter((id) => g2.flags[damageKey(id)] !== void 0);
     if (!ids2.length) return 0;
-    const now = was ?? income(g2, nat);
+    const now = stands2 ?? income(g2, nat);
     const kept4 = ids2.map((id) => g2.flags[damageKey(id)]);
     for (const id of ids2) g2.flags[damageKey(id)] = 0;
     try {
@@ -42626,7 +42626,7 @@
     if (why) return why;
     return g2.nations[nat].pp < repairCost(g2, r, nat) ? POOR : null;
   }
-  function repairView(g2, region, viewer = g2.human, now) {
+  function repairView(g2, region, viewer = g2.human, now, gain = true) {
     const r = g2.regions[region];
     if (!r) return null;
     const d = damageOf(g2, r);
@@ -42635,7 +42635,7 @@
     const nat = viewer ?? r.ctrl;
     const mine5 = r.ctrl === nat;
     const cost = d > 0 ? repairCost(g2, r, r.ctrl) : 0;
-    const lost = mine5 && d > 0 ? repairGain(g2, nat, [r.id], now) : 0;
+    const lost = gain && mine5 && d > 0 ? repairGain(g2, nat, [r.id], now) : 0;
     const why = viewer === null ? "Only the country that holds a town repairs it." : d > 0 ? whyNotRepair(g2, viewer, region) : `${townName(r)} was repaired this month.`;
     return {
       region,
@@ -89655,7 +89655,7 @@
     const fresh6 = foes.filter((d) => corpsKnown(g2, d, g2.human).level !== "exact").length;
     const probe2 = who ? { corps: who.id, name: who.name, why: whyNoProbe(g2, who, target), ap: P2.ap, men: probeCost(g2, who), wear: Math.round(Math.min(P2.wear * probeWeight(who), works2) * 10) / 10, fresh: fresh6, weight: probeWeight(who), full: P2.weight ?? 0 } : { corps: -1, name: "", why: "No corps of yours stands beside that line with moves left.", ap: P2.ap, men: 0, wear: Math.min(P2.wear, works2), fresh: fresh6, weight: 1, full: P2.weight ?? 0 };
     let bomb = null;
-    if (raidKindRows(g2, g2.human).some((k) => k.key === "line")) {
+    if (airWar(g2) && AIRWAR.raids.kinds.some((k) => k.key === "line")) {
       if (works2 <= 0) bomb = { why: "Nobody there is dug in: there are no fieldworks to bomb.", groups: 0, bombers: 0, wear: 0, verdict: "" };
       else {
         const plan = planRaid(g2, "line", target.id, void 0, g2.human);
@@ -90593,8 +90593,8 @@
     openDamage(g2, on2);
     return damageRules(g2) === on2;
   }
-  function cityDamage(g2, region) {
-    return damageRules(g2) ? repairView(g2, region, g2.human) : null;
+  function cityDamage(g2, region, gain = true) {
+    return damageRules(g2) ? repairView(g2, region, g2.human, void 0, gain) : null;
   }
   function damagedCities(g2) {
     return g2.human && damageRules(g2) ? damagedTowns(g2, g2.human) : [];
@@ -131881,7 +131881,7 @@
   function glanceDamage(s, id, see, seen2) {
     const r = s.regions[id];
     if (!see.own && !see.ally && !see.agent && !(seen2[id] > 0)) return null;
-    const ruin = (pictureDepth > 0 && see.own ? pictureDamaged(s).find((t) => t.region === id) : null) ?? repairView2(s, id);
+    const ruin = repairView2(s, id, false);
     let lost = 0;
     try {
       lost = r.fac > 0 ? Math.max(0, r.fac - workingFactories(s, r)) : 0;
@@ -133026,9 +133026,9 @@
   function startGunsLoaded(g2) {
     if (startGunsOnLoad(g2, majorsOf(g2))) headline(g2, "info", "Anti-aircraft guns now stand round each great power's capital and its two chief factory towns.", g2.human ?? void 0);
   }
-  var repairView2 = (g2, region) => {
+  var repairView2 = (g2, region, gain = true) => {
     try {
-      return repairCalls.view?.(g2, region) ?? null;
+      return repairCalls.view?.(g2, region, gain) ?? null;
     } catch {
       return null;
     }
