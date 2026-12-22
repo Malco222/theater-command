@@ -2225,4 +2225,22 @@ mist gone by 9 s, and 2.5 km off no mist at all.
 - The preview: `FX_OLD=sea_heavy FX_NO_SHIPS=1 FX_SHORT=0 FX_KIT_PX=1 FX_DIST=300 FX_EYE_H=20 FX_LOOK_H=25 FX_LENS=42
   ./fxpreview recipe.txt out seafx splash 33,60,150,480 2880x1800`; the torpedo at her side: `FX_OLD=sea_torpedo
   FX_SHORT=17 FX_INBOARD=0,1` without `FX_NO_SHIPS` (`FX_INBOARD=x,y`: the level way to the ship, as the scene passes it).
+- **splash-r4 (22 December, rebuilt from the notes of rounds 3 and 4, whose code was lost).** The numbers above are
+  round 2's; the keys below, each read only where a standing row writes it and none moving a die an old row takes, are
+  told in full in `_sea_rows` and in `Spout`'s own comments.
+  - The fall is streaks, not a curtain that slides down whole: `curtain_true`, `curtain_streak`, `curtain_spread`,
+    `finger_fade`, `crown_rain`, `ghost`; white water at the foot while it stands and where it lands: `hang_skirt`,
+    `hang_skirt_from`, `fall_surge`, `dark_soft`; the head: `crown_haze`, `crown_mid`, `body_low`.
+  - The mist is a long torn bank down the wind: `mist_lead`, `mist_trail`, `mist_shade`, `mist_rough`, `mist_crest`.
+  - Near and far: `near_piece_px`, `near_busy_pieces`, `curtain_near`, `mist_near_alpha`, `far_shade`,
+    `busy_full_past`.
+  - The torpedo: `inboard_clear` (its low water kept outside her plating), `deck_pour` (white water off her deck edge),
+    `base_sheet` (the wash she stands in); now 46 to 60 m.
+  - Measured close (300 m, 2,880-pixel window, seeds 1 to 3): `sea_heavy` 61 to 67 m, 423 to 446 pieces thrown;
+    `sea_heavy11` 317 to 334; `sea_heavy18` 510 to 545; `sea_medium` 287 to 294; `sea_bomb250` 323 to 365; `sea_light`
+    148 to 159; `sea_small` 126 to 131; `sea_torpedo` 50 to 53 m, 434 to 459 (401 to 491 over eight seeds), none born
+    inside her hull. The biggest dense piece is 48 pixels of radius. Ten one-minute fights (a battleship, a column cap,
+    a fleet, near and at 55 m, two with the fleet's smokes): never over the room of 3,000.
+  - Preview dials, each as before when unset: `FX_SHIP_LOOK=battleship` (the target in a big-gun ship's plain shapes),
+    `FX_PAINT_SEA=r,g,b` and `FX_PAINT_SKY=r,g,b` (each one flat linear light, for a frame put through the scene's grade).
 - Stills: `sea-scene/splashes/after/` in the project files, against `sea-scene/splashes/before/`.

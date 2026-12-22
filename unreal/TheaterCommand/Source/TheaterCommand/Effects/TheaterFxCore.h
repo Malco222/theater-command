@@ -302,6 +302,12 @@ namespace TheaterFx
 		// out and arc down through the column's hang, never a still bouquet. 0: never, as ever)
 		Vec Drift;
 		double DriftFrom = 0.0, DriftFor = 0.0;
+		// (and through its fall, Spout's curtain_spread: SweepFor over 0, from SweepFrom seconds old it goes Sweep metres in all
+		// over SweepFor seconds, slowly at first, so the water spreads out over the sea as it comes down. NarrowTo under 1:
+		// it is drawn that much narrower by the time its stretch is reached (StretchAfter, StretchBy), so a falling piece
+		// draws out into a streak, never a blade as broad as it was. 1: as wide as its radius says, as ever)
+		Vec Sweep;
+		double SweepFrom = 0.0, SweepFor = 0.0, NarrowTo = 1.0;
 		// (a falling aircraft's piece: its other flat way at birth, square to Along; how fast it tumbles about Along,
 		// radians a second; how strongly it catches the sun)
 		Vec Face;

@@ -990,6 +990,12 @@ namespace TheaterFx
 			const double X = Clamp01((Age - B.DriftFrom) / B.DriftFor);
 			P = P + B.Drift * (X * X * (3.0 - 2.0 * X));
 		}
+		if (B.SweepFor > 0.0)
+		{
+			// (a falling column's water, Spout's curtain_spread: out over the sea, slowly at first)
+			const double X = Clamp01((Age - B.SweepFrom) / B.SweepFor);
+			P = P + B.Sweep * (X * std::sqrt(X));
+		}
 		return P;
 	}
 
@@ -1019,6 +1025,10 @@ namespace TheaterFx
 		{
 			const double X = (Age - B.DriftFrom) / B.DriftFor;
 			return V + B.Drift * (6.0 * X * (1.0 - X) / B.DriftFor);
+		}
+		if (B.SweepFor > 0.0 && Age > B.SweepFrom && Age < B.SweepFrom + B.SweepFor)
+		{
+			return V + B.Sweep * (1.5 * std::sqrt((Age - B.SweepFrom) / B.SweepFor) / B.SweepFor);
 		}
 		return V;
 	}
@@ -3125,7 +3135,19 @@ namespace TheaterFx
 		const Rgb WetCol = Picture(PathOf("base_colour"), Rgb::FromPicture(84, 98, 104)).Mix(ShadowCol, Look ? Look->FarFoot : 0.0); // (SeaSplash far off: its foot never a dark puff)
 		const Rgb FoamCol = Picture(PathOf("foam_colour"), Rgb::FromPicture(206, 222, 220));
 		const double ShadowK = NumOf("shadow_k", 0.7, 0.0, 1.0), BaseTo = NumOf("base_to", 0.3, 0.01, 1.0), Solid = NumOf("alpha", 0.95, 0.0, 1.0);
-		const double SideShade = NumOf("side_shade", 0.6, 0.0, 1.0);
+		// (the standing rows' own keys, read only where a standing row writes them: Given. Pair: one number of a list of them.
+		// NearPxM: how many pixels a metre is at the column, in the last frame; none known, none)
+		auto Given = [&](const char* Name) { return Look && (Has(PathOf(Name)) || Has(PathOf(Name) + ".0")); };
+		auto Pair = [&](const char* Name, int I, double Usual, double Least, double Most)
+		{
+			return SafeNum(Num(PathOf(Name) + "." + std::to_string(I), Usual), Least, Most, Usual);
+		};
+		const double EyeOff = bEyeKnown ? std::max(1.0, (LastEye - At).Length()) : 1.0e9;
+		const double NearPxM = bEyeKnown ? SafeNum(LastPpr, 1.0, 1.0e7, 1000.0) / EyeOff : 0.0;
+		// (far_shade, [px, share]: a column under that many pixels tall keeps only that share of its side shade, all of it at twice
+		// that, so from the general's height its shade half stands clear of the dark sea behind it)
+		const double FarShadeK = Given("far_shade") && bEyeKnown ? 1.0 - (1.0 - Pair("far_shade", 1, 1.0, 0.0, 1.0)) * Clamp01(2.0 - H * NearPxM / Pair("far_shade", 0, 200.0, 1.0, 1.0e4)) : 1.0;
+		const double SideShade = NumOf("side_shade", 0.6, 0.0, 1.0) * FarShadeK;
 		const double HalvePast = NumOf("halve_past", 1800.0, 0.0, 1e6);
 		// (a small splash is far fewer pieces, each bigger for its size; on a busy screen a new column is half as many,
 		// and with the room four fifths full a quarter: a salvo's last columns are coarse, never missing)
@@ -3142,7 +3164,10 @@ namespace TheaterFx
 		const double QuarterPast = Has(PathOf("quarter_past")) ? NumOf("quarter_past", 0.8 * MaxPuffs, 0.0, 1e6) : 0.8 * MaxPuffs;
 		// (busy_quarter, a standing row's: the share a column keeps past quarter_past, so a heavy salvo's last columns on an
 		// open sea keep that much of their water (review of 25 November: at least two fifths); without it, a quarter, as ever)
-		const double QuarterK = Look && Has(PathOf("busy_quarter")) ? NumOf("busy_quarter", 0.25, 0.1, 0.5) : 0.25;
+		// (busy_full_past: on a screen asked for more than that many pieces, a column past its quarter_past falls back to the quarter,
+		// whatever busy_quarter keeps, so the fleet's smoke and a long fight's last columns fit the room together)
+		const bool bFullPast = Given("busy_full_past") && Asked > NumOf("busy_full_past", 1.0e6, 0.0, 1.0e6);
+		const double QuarterK = Look && !bFullPast && Has(PathOf("busy_quarter")) ? NumOf("busy_quarter", 0.25, 0.1, 0.5) : 0.25;
 		const double BusyK = HalvePast > 0.0 && Asked > HalvePast ? (Asked > QuarterPast ? QuarterK : 0.5) : 1.0;
 		const double ManyNear = std::clamp(std::pow(H / 50.0, 0.6), 0.12, 1.3) * BusyK;
 		const double Many = std::max(0.03, ManyNear * FarK);
@@ -3151,9 +3176,9 @@ namespace TheaterFx
 		// as big as the same column alone would have them, so a salvo's later columns are sparser water, never a few
 		// big balls of cotton stacked into a pillar (review of 25 November). Without it, as big as its share asks, as it was)
 		const double BusyCoarseMax = Look && BusyK < 1.0 && Has(PathOf("busy_coarse_max")) ? NumOf("busy_coarse_max", 4.0, 1.0, 4.0) : 0.0;
-		auto CapBusy = [&](double Grown, double FarPart)
+		auto CapBusy = [&](double Grown, double OfFar)
 		{
-			return BusyCoarseMax > 0.0 ? std::min(Grown, BusyCoarseMax / std::clamp(std::sqrt(ManyNear / BusyK), 0.5, 1.0) / FarPart) : Grown;
+			return BusyCoarseMax > 0.0 ? std::min(Grown, BusyCoarseMax / std::clamp(std::sqrt(ManyNear / BusyK), 0.5, 1.0) / OfFar) : Grown;
 		};
 		const double Coarse = CapBusy(Coarse0, std::sqrt(FarK));
 		// (spray_keep, mist_keep: a far column keeps its streamers and its mist as FarK to that power, 0 all of them, so
@@ -3175,6 +3200,33 @@ namespace TheaterFx
 		const double InAz = InK > 0.0 ? std::atan2(InWay.Y, InWay.X) : 0.0;
 		auto SwungIn = [&](double Az) { return InK > 0.0 ? InAz + std::remainder(Az - InAz, 2.0 * Pi) * (1.0 - 0.6 * InK) : Az; };
 		auto ThrownIn = [&](const Vec& Away) { return InK > 0.0 ? 1.0 + 0.8 * InK * std::max(0.0, Away.Dot(InWay)) : 1.0; };
+		// (inboard_clear: her side stands 3 m from the hit (AAirStage::Hit and ShipLooks lay it so), and none of the column's low
+		// water may stand inside it: a place under about a third of the column's height that would lie past that share of the
+		// 3 m is brought back to it and goes along her side instead, the way it was already going, so the column's foot is a
+		// sheet along her and only its head leans over her deck. OutOf: a way over the sea, turned back out where it ran at her)
+		const double ClearK = InK > 0.0 && Given("inboard_clear") ? NumOf("inboard_clear", 0.0, 0.0, 1.0) : 0.0;
+		const Vec AlongHer(-InWay.Y, InWay.X, 0.0);
+		auto Clear = [&](const Vec& FromHit, double Rad)
+		{
+			if (!(ClearK > 0.0))
+			{
+				return FromHit;
+			}
+			const double Low = 1.0 - Clamp01((FromHit.Z - 0.22 * H) / (0.18 * H)); // (all of it to 0.22 of the height, none from 0.4)
+			const double Past = FromHit.Dot(InWay) - (3.0 * ClearK - 0.6 * Rad);
+			if (!(Past > 0.0) || !(Low > 0.0))
+			{
+				return FromHit;
+			}
+			return FromHit - InWay * (Past * Low) + AlongHer * (0.8 * Past * Low * (FromHit.Dot(AlongHer) < 0.0 ? -1.0 : 1.0));
+		};
+		// (the same for a soft piece left in the air lower than her deck, about 10 m: straight back out to her side)
+		auto OffHull = [&](const Vec& From)
+		{
+			const double Past = ClearK > 0.0 && From.Z - At.Z < 10.0 ? (From - At).Dot(InWay) - 3.0 * ClearK : 0.0;
+			return Past > 0.0 ? From - InWay * Past : From;
+		};
+		auto OutOf = [&](const Vec& Way) { return ClearK > 0.0 && Way.Dot(InWay) > 0.0 ? Way - InWay * (2.0 * Way.Dot(InWay)) : Way; };
 		// (foam_keep: a far column keeps its foam as the far share to that power, each piece as much smaller, so its patch far
 		// off is many small soft pieces, never a few big ovals; surge_streak, 0 to 1: its ring of spray torn into ragged
 		// streaks racing out, each drawn out along its own way out, narrower and thinner, never one smooth disc of white round
@@ -3342,7 +3394,7 @@ namespace TheaterFx
 			// it that spreads; all soft-edged, so no piece shows an outline of its own)
 			const bool bPatch = I < 0, bInner = !bPatch && I % 2 == 0;
 			const double A = 2.0 * Pi * (I + D.U(-0.5, 0.5)) / std::max(NFoam, 1);
-			const Vec Outward(std::cos(A), std::sin(A), 0.0);
+			const Vec Outward = OutOf(Vec(std::cos(A), std::sin(A), 0.0));
 			const double Start = bPatch ? 0.0 : (bInner ? D.U(0.1, 0.9) * StalkR : D.U(0.5, 1.1) * HeadR);
 			const double Slow = 0.7 / Tall;
 			Bit B;
@@ -3383,7 +3435,7 @@ namespace TheaterFx
 		for (int I = 0; I < NSurge; ++I)
 		{
 			const double A = 2.0 * Pi * (I + D.U(-0.4, 0.4)) / std::max(NSurge, 1);
-			const Vec Outward(std::cos(A), std::sin(A), 0.0);
+			const Vec Outward = OutOf(Vec(std::cos(A), std::sin(A), 0.0));
 			const double Drag = 5.0 / Tall * D.U(0.85, 1.15);
 			const double Out_ = D.U(0.45, 1.0);
 			Bit B;
@@ -3587,6 +3639,70 @@ namespace TheaterFx
 			B.CoolFrom = From / B.Life;
 			B.Cool = (B.Life - From) / (To - From);
 		};
+		// (the standing rows' fall and what stands about the column, each only where the row writes it:
+		//  - curtain_true, 1: a piece is down as soon as its height lets it fall, the low water first, so the column's top comes
+		//    down through its own height and it is never one shape squashed into the sea;
+		//  - curtain_streak, [longer, narrower]: as it falls each piece is drawn out that many times longer and to that share of
+		//    its width, so the curtain is falling streaks with the light between them, never broad blades;
+		//  - curtain_spread: it comes down out over the sea, by that many times the column's own half width at the most;
+		//  - finger_fade, [from, to]: the crown's fingers are gone by that share of the fall, their tips first, so nothing
+		//    upright and pointed stands over a falling curtain;
+		//  - body_low: how much denser the column is low down (1.15 as it was), so its foot is one body and never two legs;
+		//  - dark_soft: the dark water's edges fade over that many pixels, so no hard dark shard hangs on the column;
+		//  - curtain_near, [share, gone, m]: nearer the eye than m, only that share of the falling water comes down as a curtain
+		//    and the rest is spray, gone by that share of the fall, so close by it is never a white sheet across the lens;
+		//  - near_piece_px, near_busy_pieces: a piece over that many pixels of radius is laid as two or three smaller ones side
+		//    by side (on a busy screen, that many at the most), so near the eye the column is as finely broken as from afar)
+		const double FallFrom = RiseS + HangS;
+		const bool bTrueFall = Given("curtain_true") && NumOf("curtain_true", 0.0, 0.0, 1.0) > 0.5;
+		const bool bCurtainStreak = Given("curtain_streak");
+		const double StreakLong = bCurtainStreak ? Pair("curtain_streak", 0, 1.5, 1.0, 8.0) : 1.0, StreakWide = bCurtainStreak ? Pair("curtain_streak", 1, 1.0, 0.1, 1.0) : 1.0;
+		const double CurtainSpread = Given("curtain_spread") ? NumOf("curtain_spread", 0.0, 0.0, 6.0) : 0.0;
+		const bool bFingerFade = Given("finger_fade");
+		const Span FingerFade = bFingerFade ? SpanOf("finger_fade", 0.2, 0.3, 0.0, 1.0) : Span();
+		const double BodyLow = Given("body_low") ? NumOf("body_low", 1.15, 0.5, 4.0) : 1.15;
+		const double CrownMid = Given("crown_mid") ? NumOf("crown_mid", 0.0, 0.0, 1.0) : 0.0;
+		const double DarkSoft = Given("dark_soft") ? NumOf("dark_soft", 0.0, 0.0, 64.0) : 0.0;
+		const bool bCurtainNear = Given("curtain_near") && bEyeKnown;
+		const double NearM = bCurtainNear ? Pair("curtain_near", 2, 100.0, 1.0, 1.0e4) : 1.0;
+		const double NearK = bCurtainNear ? Clamp01((1.4 * NearM - EyeOff) / (0.4 * NearM)) : 0.0;
+		const double NearShare = bCurtainNear ? 1.0 - (1.0 - Pair("curtain_near", 0, 1.0, 0.0, 1.0)) * NearK : 1.0, NearThins = bCurtainNear ? Pair("curtain_near", 1, 0.2, 0.01, 1.0) : 1.0;
+		const double NearAlpha = 1.0 - 0.8 * NearK; // (its hazes thin by it too)
+		const double NearPiecePx = Given("near_piece_px") ? NumOf("near_piece_px", 0.0, 0.0, 1.0e4) : 0.0;
+		const int NearMost = BusyK < 1.0 && Given("near_busy_pieces") ? (BusyK < 0.5 ? 1 : static_cast<int>(NumOf("near_busy_pieces", 3.0, 1.0, 3.0))) : 3;
+		// (a number from 0 to 1 of a piece's own seed: no draw of the dice, so a key read or not moves nothing after it)
+		auto OfSeed = [](uint32_t Seed, uint32_t Salt)
+		{
+			uint32_t X = Seed ^ (Salt * 0x9E3779B9u);
+			X = (X ^ (X >> 16)) * 0x7FEB352Du;
+			X = (X ^ (X >> 15)) * 0x846CA68Bu;
+			return static_cast<double>((X ^ (X >> 16)) >> 8) / 16777216.0;
+		};
+		auto LayWater = [&](const Bit& B)
+		{
+			const double Wide = std::max(B.R0, B.R1), Px = Wide * NearPxM;
+			if (!(NearPiecePx > 0.0) || !(Px > NearPiecePx) || NearMost < 2)
+			{
+				Bits.push_back(B);
+				return;
+			}
+			const int N = std::clamp(static_cast<int>(std::ceil(0.8 * Px * Px / (NearPiecePx * NearPiecePx))), 2, NearMost);
+			const double Less = 1.12 / std::sqrt(static_cast<double>(N));
+			const Vec Across = (LastEye - At).Cross(ZUp).Unit(Vec(1.0, 0.0, 0.0));
+			for (int I = 0; I < N; ++I)
+			{
+				// (side by side up its length and across it, each its own outline; they stand where the one would have)
+				const double Up_ = (I - 0.5 * (N - 1)) * 0.75 * Wide * std::max(1.0, 0.5 * B.StretchFrom), Side = (OfSeed(B.LumpSeed, 11u + I) - 0.5) * 1.3 * Wide * (I % 2 == 0 ? 1.0 : -1.0);
+				const Vec Off = B.Along * Up_ + Across * Side;
+				Bit Part = B;
+				Part.Vel = B.Vel + Off * B.Drag;
+				Part.R0 = B.R0 * Less;
+				Part.R1 = B.R1 * Less;
+				Part.LumpSeed = B.LumpSeed ^ (0x5BD1E995u * static_cast<uint32_t>(I + 1));
+				Part.Turn = B.Turn + 2.1 * (I + 1);
+				Bits.push_back(Part);
+			}
+		};
 		// the dark wet base: heavy unbroken water heaved up and out round the foot, back down first
 		const int NFoot = bBoil ? 0 : static_cast<int>(NumOf("foot", 20.0, 0.0, 100.0) * Many);
 		for (int I = 0; I < NFoot; ++I)
@@ -3598,6 +3714,12 @@ namespace TheaterFx
 			const double Reach = (bMound ? D.U(0.08, 0.18) : D.U(0.1, 0.22)) * H;
 			const double Rad = std::min(PieceMax, StalkR * D.U(0.5, 0.85) * Coarse);
 			Bit B = Water(At + Vec(std::cos(A), std::sin(A), 0.0) * (StalkR * D.U(0.0, 0.5)) + ZUp * 0.1, At + Dir * Reach, FallG() * 1.3, Rad, WetCol * D.U(0.9, 1.15));
+			if (ClearK > 0.0)
+			{
+				const Vec Root = Clear(B.From - At, Rad);
+				B.From = At + Root;
+				B.Vel = (Clear(Dir * Reach, Rad) - Root) * Kd;
+			}
 			B.Born = T0 + D.U(0.0, 0.03);
 			B.Col2 = WetCol.Mix(WaterCol, bFootKeep ? std::min(0.6, FootKeep) : 0.6); // (breaking white as it falls back)
 			B.ShadowK = 0.0; // (dark all round: the froth's pale shadow colour would grey it)
@@ -3612,8 +3734,9 @@ namespace TheaterFx
 			{
 				Dye(B, Look->DyeFoot);
 				BreaksWhite(B);
+				B.FeatherPx = DarkSoft;
 			}
-			Bits.push_back(B);
+			LayWater(B);
 		}
 		// the column: white water all the way up, dark and wet at its base, wider toward its head
 		// (in a sea battle, UseSea, its jets and fingers are never under sea.column.least_px long on the screen: 15 km off
@@ -3622,10 +3745,11 @@ namespace TheaterFx
 		const int NBody = bBoil ? 0 : static_cast<int>(NumOf("body", 110.0, 0.0, 400.0) * Many);
 		for (int I = 0; I < NBody; ++I)
 		{
-			const double F = 0.04 + 0.7 * std::pow(D.U(), 1.15); // (how far up the column it stands: a little denser low down; the fingers are its top)
-			const double Flare = Clamp01((F - 0.35) / 0.5);
+			const double F0 = 0.04 + 0.7 * std::pow(D.U(), BodyLow); // (how far up the column it stands: a little denser low down; the fingers are its top)
+			const double Flare = Clamp01((F0 - 0.35) / 0.5);
 			const double Rc = StalkR + (HeadR - StalkR) * Flare * Flare * (3.0 - 2.0 * Flare);
 			const double A = D.U(0.0, 2.0 * Pi), Off = std::sqrt(D.U());
+			const double F = CrownMid > 0.0 ? F0 * (1.0 - 0.3 * CrownMid * Off * Off * Flare) : F0; // (crown_mid: its head domed, its outer water lower)
 			const Vec Outward(std::cos(A), std::sin(A), 0.0);
 			// (big pieces fill its middle; its sides are many small ones, so its outline is broken froth, never facets)
 			const double Rad = std::min(PieceMax, Rc * (Off < 0.6 ? D.U(0.34, 0.52) : D.U(0.18, 0.32)) * (1.0 - 0.3 * Flare) * Coarse);
@@ -3638,8 +3762,10 @@ namespace TheaterFx
 			const Rgb Froth = Sided(D.U() < 0.2 ? WaterCol.Mix(ShadowCol, D.U(0.3, 0.6)) : WaterCol, Outward, Off);
 			const Rgb Col = WetCol.Mix(Froth, White) * Tint;
 			const Vec BodyTo0 = At + Outward * (0.9 * Rc * Off) + ZUp * (F * H);
-			const Vec BodyTo = InK > 0.0 ? BodyTo0 + InWay * (0.15 * InK * H * Flare) : BodyTo0; // (inboard: its head over her)
-			Bit B = Water(At + Outward * (0.6 * StalkR * Off) + ZUp * 0.1, BodyTo, FallG(), Rad * D.U(0.8, 1.25), Col);
+			const Vec BodyTo1 = InK > 0.0 ? BodyTo0 + InWay * (0.15 * InK * H * Flare) : BodyTo0; // (inboard: its head over her)
+			const Vec BodyTo = ClearK > 0.0 ? At + Clear(BodyTo1 - At, Rad) : BodyTo1;
+			const Vec BodyFrom = Outward * (0.6 * StalkR * Off);
+			Bit B = Water(At + (ClearK > 0.0 ? Clear(BodyFrom, Rad) : BodyFrom) + ZUp * 0.1, BodyTo, FallG(), Rad * D.U(0.8, 1.25), Col);
 			B.Born = T0 + 0.03 * (1.0 - F);
 			B.Along = (ZUp + Outward * D.U(-0.12, 0.22) + Vec(-Outward.Y, Outward.X, 0.0) * D.U(-0.15, 0.15)).Unit(ZUp); // (no two jets quite upright)
 			B.ShadowK = ShadowK * White; // (dark water's shadow side is its own dark, never the froth's pale grey)
@@ -3657,7 +3783,8 @@ namespace TheaterFx
 			if (Look)
 			{
 				// (SeaSplash: it stands, the column's top the last down; it falls as a curtain once its hang is over)
-				const double Ends = (RiseS + HangS + Look->FallS) * D.U(0.9, 1.05) * (0.8 + 0.2 * F / 0.74);
+				const double EndRoll = D.U(0.9, 1.05), UpBy = Clamp01(F / 0.74);
+				const double Ends = bTrueFall ? FallFrom + Look->FallS * EndRoll * (0.22 + 0.78 * std::sqrt(UpBy)) : (RiseS + HangS + Look->FallS) * EndRoll * (0.8 + 0.2 * F / 0.74);
 				if (HangRise > 0.0)
 				{
 					StandHang(B, B.From, BodyTo, Ends, Vec());
@@ -3679,8 +3806,72 @@ namespace TheaterFx
 				Dye(B, DyeAt(F, Broken));
 				B.LitOver = Look->FarOver;
 				BreaksWhite(B);
+				if (Broken < 0.5)
+				{
+					B.FeatherPx = DarkSoft;
+				}
+				if (bTrueFall)
+				{
+					B.Windage = 0.08 + 0.34 * F; // (its foot stays on its foam and its head goes with the wind, so it leans a little as it stands)
+				}
+				if (bCurtainStreak)
+				{
+					B.Stretch = B.StretchFrom * (1.0 + (StreakLong - 1.0) * (0.6 + 0.8 * OfSeed(B.LumpSeed, 1u)));
+					B.NarrowTo = StreakWide * (0.8 + 0.4 * OfSeed(B.LumpSeed, 2u));
+					B.StretchAfter = FallFrom - 0.15 * HangS;
+					B.StretchBy = std::max(0.3, 0.8 * (Ends - B.StretchAfter));
+				}
+				if (CurtainSpread > 0.0)
+				{
+					const Vec Way = OutOf(Outward);
+					B.Sweep = Way * (CurtainSpread * StalkR * (0.25 + 0.75 * Off) * (0.5 + 0.7 * OfSeed(B.LumpSeed, 3u)));
+					B.SweepFrom = FallFrom;
+					B.SweepFor = std::max(0.3, Ends - FallFrom);
+				}
+				if (ClearK > 0.0 && (BodyTo + B.Sweep - At).Dot(InWay) > 3.0)
+				{
+					// (what comes down over her ends on her deck, about 8 m up, and is never drawn on inside her)
+					B.Life = std::min(B.Life, FallFrom + (Ends - FallFrom) * std::sqrt(Clamp01(1.0 - 8.0 / std::max(F * H, 8.1))) + 0.15);
+				}
+				if (OfSeed(B.LumpSeed, 4u) > NearShare)
+				{
+					// (curtain_near: gone to fine spray early in the fall)
+					B.Life = std::min(B.Life, FallFrom + NearThins * Look->FallS * (0.5 + OfSeed(B.LumpSeed, 5u)));
+					B.Hold = std::min(B.Hold, Clamp01((FallFrom - 0.2 * HangS) / B.Life));
+				}
 			}
-			Bits.push_back(B);
+			LayWater(B);
+		}
+		// (crown_haze, [pieces, alpha, radius]: the fine spray the crown stands in, a few soft pieces about its head that go up
+		// with it and thin as it comes down, so the plume glows in the light and is never bare fingers on the sky)
+		if (Given("crown_haze"))
+		{
+			const int NHaze = static_cast<int>(Pair("crown_haze", 0, 0.0, 0.0, 24.0) * SprayMany + 0.5);
+			const double HazeA = Pair("crown_haze", 1, 0.3, 0.0, 1.0), HazeR = Pair("crown_haze", 2, 0.09, 0.01, 0.5) * H;
+			for (int I = 0; I < NHaze; ++I)
+			{
+				const double Up_ = 0.45 + 0.42 * (I + D.U(0.1, 0.9)) / NHaze, A = D.U(0.0, 2.0 * Pi), Out_ = D.U(0.1, 0.8);
+				const double Wide = HazeR * D.U(0.75, 1.25), HazeUp = D.U(0.85, 1.05);
+				const Vec Outward(std::cos(A), std::sin(A), 0.0);
+				const Vec To = At + Outward * (Out_ * HeadR) + ZUp * (Up_ * H) + InWay * (0.2 * InK * H * Up_);
+				Bit B = Water(At + ZUp * 0.1, To, 1.0, Wide, Sided(WaterCol, Outward, 0.8 * Out_));
+				StandHang(B, B.From, To, FallFrom + Look->FallS * HazeUp, Vec());
+				B.Born = T0 + 0.02;
+				B.Life = FallFrom + 0.55 * Look->FallS * HazeUp;
+				B.R0 = 0.4 * Wide;
+				B.Grow = 0.5;
+				B.Along = (ZUp + Outward * 0.3).Unit(ZUp);
+				B.Stretch = B.StretchFrom = 1.5;
+				B.Alpha = HazeA * NearAlpha;
+				B.FadeIn = 0.7 * RiseS;
+				B.Hold = Clamp01(FallFrom / B.Life);
+				B.Heart = 0.5;
+				B.Inner = 0.45;
+				B.Rough = 0.6;
+				Dye(B, 0.6);
+				B.LitOver = Look->FarOver;
+				Bits.push_back(B);
+			}
 		}
 		// the crown: fingers of water thrown on past the column's head, uneven and leaning out, each drawn to a torn
 		// point; and streamers of spray leaving their heads, which bend over and are down before the column is
@@ -3703,8 +3894,10 @@ namespace TheaterFx
 			const double Az = SwungIn(AzFrom + 2.0 * Pi * (J + D.U(-0.35, 0.35)) / std::max(NFingers, 1));
 			// (a finger goes up inside the column and bends out of its head: its lean is its tip's, so the column stands
 			// straight under a spreading crown and is never a fan from the foot)
-			const double Spread = std::tan(Radians(J == 0 ? D.U(0.0, 4.0) : FingerLean.Pick(D)));
-			const double ReachJ = H * (J == 0 ? D.U(1.0, 1.06) : (J == 1 ? D.U(0.84, 0.92) : FingerReach.Pick(D))); // (one tallest, the next clearly shorter, the rest uneven)
+			const double LeanJ = J == 0 ? D.U(0.0, 4.0) : FingerLean.Pick(D);
+			const double Spread = std::tan(Radians(CrownMid > 0.0 && J == 1 ? LeanJ * (1.0 - 0.8 * CrownMid) : LeanJ)); // (crown_mid: its two tallest near its middle)
+			const double Reach0 = H * (CrownMid > 0.0 && J == 0 ? 1.0 - 0.06 * CrownMid : 1.0) * (J == 0 ? D.U(1.0, 1.06) : (J == 1 ? D.U(0.84, 0.92) : FingerReach.Pick(D))); // (one tallest, the next clearly shorter, the rest uneven)
+			const double ReachJ = CrownMid > 0.0 && J > 1 ? Reach0 * (1.0 - 0.28 * CrownMid * std::pow(Clamp01(LeanJ / std::max(FingerLean.B, 1.0)), 2.0)) : Reach0; // (and the rest lower the further out they lean: a dome)
 			const Vec Out2(std::cos(Az), std::sin(Az), 0.0);
 			const double RootOff = 0.6 * StalkR * D.U(0.2, 1.0);
 			const double Rf = std::min(PieceMax, StalkR * D.U(0.3, 0.5) * Coarse), Rt = Rf * 0.22;
@@ -3723,6 +3916,10 @@ namespace TheaterFx
 				// (where a finger stands inside the column's dark base it is that dark water too, as the body round it)
 				const double WhiterJ = Clamp01((F * ReachJ / H - 0.25 * BaseTo) / (0.75 * BaseTo)), WhiteJ = WhiterJ * WhiterJ * (3.0 - 2.0 * WhiterJ);
 				Bit B = Water(At + Out2 * (0.6 * RootOff) + ZUp * 0.1, Stands + Side, G, Rl * D.U(0.85, 1.2), WetCol.Mix(FingerCol, WhiteJ));
+				if (ClearK > 0.0)
+				{
+					B.From = At + Clear(B.From - At, Rl);
+				}
 				B.ShadowK = ShadowK * WhiteJ;
 				B.Born = T0 + 0.03 * (1.0 - F);
 				B.Life = std::min(B.Life, Fades * D.U(0.8, 1.2) * (1.0 - 0.3 * Fn)); // (its tip first: nothing is left standing alone over the column as it comes down)
@@ -3753,13 +3950,22 @@ namespace TheaterFx
 					{
 						Stand(B, B.From, Stands + Side, EndsJ);
 					}
-					B.Life = std::min(B.Life, Fades * D.U(0.8, 1.2) * (1.0 - 0.3 * Fn));
+					const double FadeRoll = D.U(0.8, 1.2);
+					B.Life = std::min(B.Life, bFingerFade ? FallFrom + Look->FallS * (FingerFade.A + (FingerFade.B - FingerFade.A) * Clamp01((FadeRoll - 0.8) / 0.4)) * (1.5 - 1.2 * Fn) : Fades * FadeRoll * (1.0 - 0.3 * Fn));
+					if (bFingerFade)
+					{
+						B.Hold = Clamp01((FallFrom - 0.25 * HangS * Fn) / B.Life);
+					}
+					if (bTrueFall)
+					{
+						B.Windage = 0.08 + 0.34 * F;
+					}
 					B.StretchAfter = RiseS + HangS;
 					B.StretchBy = 0.5 * Look->FallS;
 					Dye(B, DyeAt(F * ReachJ / H, WhiteJ));
 					B.LitOver = Look->FarOver;
 				}
-				Bits.push_back(B);
+				LayWater(B);
 				F += std::max(0.02, Rl * std::max(1.0, (2.0 + 1.4 * Fn) * JetK) * 0.85 / std::max(ReachJ, 1e-3) * D.U(0.7, 1.1)) * Coarse;
 			}
 			const int NSpray = D.Whole(static_cast<int>(Streamers.A * SprayMany), static_cast<int>(Streamers.B * SprayMany));
@@ -3812,6 +4018,242 @@ namespace TheaterFx
 				Spray(Leaves, Away, H * Out_ * Less * ThrownIn(Away), H * Up, T0 + RiseS + X * HangS, SprayPieces);
 			}
 		}
+		// (crown_rain: as its hang ends the crown breaks into heavy drops that fall out of it past the curtain, that many, each
+		// drawn out by its own speed, so the fall is seen as falling water over all its height)
+		const int NRain = Given("crown_rain") ? static_cast<int>(NumOf("crown_rain", 0.0, 0.0, 120.0) * SprayMany * (1.0 + 1.6 * NearK) + 0.5) : 0; // (more of it near the eye, where the curtain is let go: curtain_near)
+		for (int I = 0; I < NRain; ++I)
+		{
+			const double A = SwungIn(D.U(0.0, 2.0 * Pi)), Out_ = D.U(0.3, 1.5), Up_ = D.U(0.42, 0.98), When = D.U(-0.3, 0.5);
+			const double G = 9.8 * D.U(0.9, 1.5), Down0 = D.U(0.0, 3.0), Thick = std::max(H, 12.0) * D.U(0.0024, 0.0046) * Coarse, Away_ = D.U(0.3, 1.0), Sheen = D.U(0.5, 0.85);
+			const Vec Outward(std::cos(A), std::sin(A), 0.0);
+			Bit B;
+			B.Form = Bit::Shape::Streak;
+			B.Born = T0 + FallFrom + When * Look->FallS;
+			B.From = At + Outward * (Out_ * (Up_ > 0.6 ? HeadR : 0.5 * (HeadR + StalkR))) + ZUp * (Up_ * H * (1.0 - 0.35 * std::max(0.0, When))) + InWay * (0.25 * InK * H * Up_);
+			B.Vel = Outward * (0.05 * H * Away_) - ZUp * Down0;
+			B.Along = -ZUp;
+			B.Drag = 0.25;
+			B.Gravity = G;
+			B.Windage = 0.6;
+			B.Life = std::max(0.3, 0.94 * (std::sqrt(Down0 * Down0 + 2.0 * G * (B.From.Z - At.Z)) - Down0) / G);
+			B.R0 = Thick;
+			B.R1 = 0.6 * Thick;
+			B.HalfLength = 0.045 * H;
+			B.BySpeed = 0.22;
+			B.Col = Sided(WaterCol, Outward, 0.7);
+			B.Col2 = B.Col;
+			B.Alpha = Solid * Sheen;
+			B.FadeIn = 0.12;
+			B.Hold = 0.6;
+			B.Heart = 0.8;
+			B.Rim = 0.1;
+			B.Point = 0.4;
+			B.Tail = 0.7;
+			B.LeastPx = 1.0;
+			Dye(B, 0.7);
+			B.LitOver = Look->FarOver;
+			Bits.push_back(B);
+		}
+		// (hang_skirt: heaps of white broken water that heave up round the foot, one after another, from the moment the column
+		// stands (hang_skirt_from: from that many times the end of its hang) until its curtain is down, the higher the more of
+		// it has come down, so the column always stands on white water. fall_surge: the ragged white surge that the curtain
+		// throws out over the sea where it lands, that many pieces)
+		const int NSkirt = Given("hang_skirt") ? static_cast<int>(NumOf("hang_skirt", 0.0, 0.0, 80.0) * SprayMany + 0.5) : 0;
+		const double SkirtFrom = NSkirt > 0 && Given("hang_skirt_from") ? NumOf("hang_skirt_from", 0.0, 0.0, 3.0) * FallFrom : 1.1 * RiseS;
+		for (int I = 0; I < NSkirt; ++I)
+		{
+			const double When = std::max(SkirtFrom, 0.05) + (FallFrom + 0.95 * Look->FallS - SkirtFrom) * (I + D.U(0.0, 1.0)) / NSkirt;
+			const double ComeDown = Clamp01((When - FallFrom) / Look->FallS); // (how far the curtain has come down)
+			const double Heaps = std::sin(Pi * Clamp01(1.1 * ComeDown));
+			const double A = 2.39996 * I + D.U(-0.5, 0.5), Out_ = D.U(0.45, 1.0) + 0.7 * CurtainSpread * Heaps * D.U(0.2, 1.0);
+			const double Wide = std::min(1.2 * PieceMax, StalkR * D.U(0.36, 0.56) * (1.0 + 0.35 * Heaps) * Coarse), High = H * D.U(0.02, 0.055) * (1.0 + Heaps), Lasts = D.U(1.3, 2.1) * Tall;
+			const double Long = D.U(1.0, 1.7), Tone = D.U(0.9, 1.0), Thin = D.U(0.6, 0.85), TipsBy = D.U(-0.5, 0.5);
+			const Vec Outward = OutOf(Vec(std::cos(A), std::sin(A), 0.0));
+			Bit B = Water(At, At + ZUp, 1.0, Wide, Sided(WaterCol, Outward, 0.7) * Tone);
+			B.Born = T0 + When;
+			B.From = At + Clear(Outward * (Out_ * StalkR), Wide) + ZUp * (0.25 * Wide) + Wind * (0.12 * When);
+			B.Windage = 0.12;
+			B.Vel = ZUp * (4.0 * High / Lasts) + Outward * (0.35 * StalkR / Lasts);
+			B.Drag = 0.0;
+			B.Gravity = 8.0 * High / (Lasts * Lasts);
+			B.Life = Lasts;
+			B.R0 = 0.4 * Wide;
+			B.Grow = 0.5;
+			B.Along = (ZUp * 0.6 + Vec(-Outward.Y, Outward.X, 0.0) * TipsBy + Outward * 0.4).Unit(ZUp);
+			B.Stretch = Long;
+			B.FadeIn = 0.2;
+			B.Hold = 0.4;
+			B.Alpha = Solid * Thin;
+			B.Heart = 0.7;
+			B.Inner = 0.5;
+			B.Rough = 0.8;
+			if (ClearK > 0.0)
+			{
+				// (against a ship's side: low and drawn out along her, one broken white line of wash and never separate tufts)
+				B.Along = (AlongHer + ZUp * (0.35 * TipsBy)).Unit(ZUp);
+				B.Stretch = B.StretchFrom = 1.3 + Long;
+				B.Alpha = 0.8 * B.Alpha;
+				B.Heart = 0.55;
+			}
+			Dye(B, 0.4);
+			B.LitOver = Look->FarOver;
+			Bits.push_back(B);
+		}
+		const int NFallSurge = Given("fall_surge") ? static_cast<int>(NumOf("fall_surge", 0.0, 0.0, 80.0) * SprayMany + 0.5) : 0;
+		for (int I = 0; I < NFallSurge; ++I)
+		{
+			const double A = 2.0 * Pi * (I + D.U(-0.45, 0.45)) / NFallSurge, Drag = 2.2 / Tall * D.U(0.8, 1.2), Out_ = D.U(0.45, 1.0), When = D.U(0.3, 0.85);
+			const double Wide = std::min(0.45, D.U(0.13, 0.22) * Coarse) * FoamReach, Low = D.U(0.35, 0.65), Lasts = D.U(2.2, 3.6) * Tall, Thin = D.U(0.3, 0.5);
+			const Vec Outward = OutOf(Vec(std::cos(A), std::sin(A), 0.0));
+			Bit B;
+			B.Form = Bit::Shape::Upright;
+			B.bHug = true;
+			B.Born = T0 + FallFrom + When * Look->FallS;
+			B.From = At + Clear(Outward * (StalkR * (0.7 + 0.6 * CurtainSpread)), 0.0) + Wind * (0.12 * (FallFrom + When * Look->FallS));
+			B.Vel = Outward * (0.8 * FoamReach * Out_ * Drag);
+			B.Drag = Drag;
+			B.Windage = 0.6;
+			B.Life = Lasts;
+			B.R0 = 0.4 * Wide;
+			B.R1 = Wide;
+			B.Grow = 0.5;
+			B.Along = Outward;
+			B.Stretch = 2.2;
+			B.Flatten = Low;
+			B.Col = Sided(WaterCol, Outward, 0.6);
+			B.Col2 = B.Col;
+			B.Alpha = Solid * Thin * NearAlpha;
+			B.FadeIn = 0.25;
+			B.Hold = 0.2;
+			B.ShadeK = 1.3;
+			B.ShadowCol = ShadowCol;
+			B.ShadowK = ShadowK;
+			B.Heart = 0.5;
+			B.Inner = 0.4;
+			B.Rough = 0.7;
+			B.LumpSeed = static_cast<uint32_t>(D.U() * 4294967295.0);
+			B.Turn = D.U(0.0, 2.0 * Pi);
+			Dye(B, 0.4);
+			B.LitOver = Look->FarOver;
+			Bits.push_back(B);
+		}
+		// (base_sheet, [pieces, height]: that many broad soft pieces of its dark oily water side by side round its foot, along her
+		// side where it stands against a ship, up to that share of its height, standing until its curtain is down)
+		if (Given("base_sheet"))
+		{
+			const int NSheet = static_cast<int>(Pair("base_sheet", 0, 0.0, 0.0, 40.0) * std::max(Many, 0.4 * SprayMany) + 0.5);
+			const double SheetH = Pair("base_sheet", 1, 0.3, 0.02, 1.0) * H;
+			const Vec Side = ClearK > 0.0 ? AlongHer : (bEyeKnown ? (LastEye - At).Cross(ZUp).Unit(Vec(1.0, 0.0, 0.0)) : Vec(1.0, 0.0, 0.0));
+			for (int I = 0; I < NSheet; ++I)
+			{
+				// (every other one stands higher and is greyer with the air in it, so the dark runs up into the white with no edge)
+				const bool bUpper = I % 2 == 1;
+				const double X = NSheet > 1 ? 2.0 * (I + D.U(0.1, 0.9)) / NSheet - 1.0 : 0.0, High = D.U(0.8, 1.1) * (1.0 - 0.3 * X * X), Tone = D.U(0.85, 1.15), Late = D.U(0.75, 1.0);
+				const double Wide = StalkR * D.U(0.26, 0.36), Deep = D.U(-0.45, 0.1), Long = D.U(1.1, 1.5);
+				const Vec Root = Side * (1.0 * StalkR * X) + (ClearK > 0.0 ? InWay : Vec()) * (Deep * StalkR);
+				const Vec To = At + Clear(Root, Wide) + ZUp * ((bUpper ? 0.72 : 0.34) * SheetH * High);
+				Bit B = Water(At + Clear(Root, Wide) + ZUp * 0.1, To, 1.0, Wide, WetCol.Mix(WaterCol, bUpper ? 0.07 : 0.0) * Tone);
+				Stand(B, B.From, To, FallFrom + Look->FallS * Late);
+				B.Born = T0;
+				B.Life = FallFrom + Look->FallS * Late;
+				B.Along = (ZUp + Side * (0.2 * X)).Unit(ZUp);
+				B.StretchFrom = B.Stretch = Long;
+				B.StretchAfter = FallFrom;
+				B.StretchBy = Look->FallS;
+				B.Col2 = WetCol.Mix(WaterCol, FootKeep);
+				B.Cool = 1.0;
+				B.ShadowK = 0.0;
+				B.Alpha = Solid * (bUpper ? 0.7 : 0.85);
+				B.Hold = Clamp01((FallFrom + 0.45 * Look->FallS) / B.Life);
+				B.Heart = 0.75;
+				B.Inner = 0.45;
+				B.Rough = 0.6;
+				B.FeatherPx = DarkSoft;
+				BreaksWhite(B);
+				Bits.push_back(B);
+			}
+		}
+		// (deck_pour, [streaks, metres, pieces]: a column thrown over a ship's deck comes back off it: that many streaks of white
+		// water down her side from that height to the sea, each of that many pieces one after another, from about a quarter of the
+		// way through its fall until its curtain is down)
+		if (InK > 0.0 && Given("deck_pour"))
+		{
+			const int NPour = static_cast<int>(Pair("deck_pour", 0, 0.0, 0.0, 24.0) * std::min(1.0, SprayMany) + 0.5), EachPour = static_cast<int>(Pair("deck_pour", 2, 3.0, 1.0, 8.0));
+			const double DeckH = Pair("deck_pour", 1, 8.0, 0.5, 30.0);
+			for (int I = 0; I < NPour; ++I)
+			{
+				const double X = 2.0 * (I + D.U(0.1, 0.9)) / NPour - 1.0, From0 = D.U(0.15, 0.4), Wide0 = D.U(0.6, 1.0);
+				for (int K = 0; K < EachPour; ++K)
+				{
+					const double When = From0 * Look->FallS + (K + D.U(0.0, 0.6)) * ((1.0 - From0) * Look->FallS + 0.2) / EachPour, Wide = Wide0 * D.U(0.8, 1.3), Thin = D.U(0.3, 0.5), Slides = D.U(-0.8, 0.8);
+					Bit B;
+					B.Born = T0 + FallFrom + When;
+					B.From = At + InWay * (3.0 * ClearK) + AlongHer * (1.25 * HeadR * X * (0.6 + 0.4 * std::fabs(X)) + Slides) + ZUp * (DeckH - 1.6);
+					B.Vel = InWay * -0.4 - ZUp * 1.0;
+					B.Drag = 0.0;
+					B.Gravity = 4.0;
+					B.Life = std::sqrt(2.0 * DeckH / 4.0);
+					B.R0 = 0.6 * Wide;
+					B.R1 = 1.2 * Wide;
+					B.Along = ZUp;
+					B.StretchFrom = 3.2;
+					B.Stretch = 5.5;
+					B.StretchBy = 0.6 * B.Life;
+					B.Col = B.Col2 = WaterCol;
+					B.Alpha = Thin * (1.0 - 0.35 * std::fabs(X)) * (1.0 - 0.4 * K / EachPour); // (thinning as the deck runs dry, and toward its ends)
+					B.FadeIn = 0.25;
+					B.Hold = 0.5;
+					B.Heart = 0.7;
+					B.Inner = 0.5;
+					B.Rough = 0.5;
+					B.ShadowCol = ShadowCol;
+					B.ShadowK = ShadowK;
+					B.LumpSeed = static_cast<uint32_t>(D.U() * 4294967295.0);
+					Bits.push_back(B);
+				}
+			}
+		}
+		// (ghost, [pieces, alpha]: the fine spray left standing in the air where the column stood as its heavy water falls out of
+		// it, tall and thin, going off down the wind and settling, the last of the column to go)
+		if (Given("ghost"))
+		{
+			const int NGhost = static_cast<int>(Pair("ghost", 0, 0.0, 0.0, 24.0) * MistMany + 0.5);
+			const double GhostA = Pair("ghost", 1, 0.2, 0.0, 1.0) * NearAlpha;
+			for (int I = 0; I < NGhost; ++I)
+			{
+				const double Up_ = 0.16 + 0.62 * (I + D.U(0.2, 0.8)) / NGhost, A = D.U(0.0, 2.0 * Pi), Off_ = D.U(0.0, 0.5), When = D.U(-0.1, 0.35), Lasts = D.U(4.5, 7.0) * Tall, Wide = H * D.U(0.075, 0.115), Thin = D.U(0.8, 1.2), Leans = D.U(0.15, 0.5), Blown = D.U(0.75, 1.05);
+				Bit B;
+				B.Born = T0 + FallFrom + When * Look->FallS;
+				B.From = At + Vec(std::cos(A), std::sin(A), 0.0) * (Off_ * HeadR) + ZUp * (Up_ * H) + InWay * (0.2 * InK * H * Up_);
+				B.Vel = -ZUp * (0.035 * H);
+				B.Drag = 0.1;
+				B.Windage = Blown * (0.6 + 0.5 * Up_);
+				B.Life = Lasts;
+				B.R0 = 0.6 * Wide;
+				B.R1 = 1.5 * Wide;
+				B.Grow = 0.7;
+				B.Along = (ZUp + Downwind * Leans).Unit(ZUp);
+				B.Stretch = 1.9;
+				B.Col = B.Col2 = WaterCol;
+				B.Alpha = GhostA * Thin;
+				B.FadeIn = 0.5 * Look->FallS;
+				B.Hold = 0.35;
+				B.Heart = 0.45;
+				B.Rough = 0.7;
+				B.ShadowCol = ShadowCol;
+				B.ShadowK = ShadowK;
+				B.Lumps = 4;
+				B.LumpsPx = 40.0;
+				B.LumpsAlpha = 0.6;
+				B.LumpsLight = 0.3;
+				B.LumpsRim = 0.9;
+				B.LumpSeed = static_cast<uint32_t>(D.U() * 4294967295.0);
+				B.Turn = D.U(0.0, 2.0 * Pi);
+				Dye(B, Look->MistDye);
+				B.From = OffHull(B.From);
+				Bits.push_back(B);
+			}
+		}
 		// the mist: a little fine spray left in the air as the water comes down, thin, going off down the wind
 		// (mist_r: each piece's widest, a share of the height; mist_up: how high in the column it is left; mist_hold: the
 		// share of its life it keeps its thickness before it thins. The naval rows' mist is a few wide pieces that hang
@@ -3828,6 +4270,16 @@ namespace TheaterFx
 		const double MistSink = NumOf("mist_sink", 1.0, 0.0, 1.0), MistRest = NumOf("mist_rest", 0.0, 0.0, 2.0);
 		const int MistLumps = static_cast<int>(NumOf("mist_lumps", 0.0, 0.0, 8.0));
 		const double MistLumpsPx = NumOf("mist_lumps_px", 80.0, 1.0, 1.0e4);
+		// (the mist as a bank, each only where a standing row writes it. mist_lead, mist_trail: its pieces are laid one behind the
+		// other down the wind, the first that share of the column's height from its foot and the last as much further as the
+		// trail says, each as the curtain comes down on it, so it is a long torn bank and never one cloud; mist_shade: each a
+		// grey belly; mist_rough: how torn its outline is; mist_crest: that many small puffs along its top, so its upper edge
+		// billows; mist_near_alpha: near the eye (curtain_near's distance) no thicker than that)
+		const bool bBank = Given("mist_trail");
+		const double MistLead = Given("mist_lead") ? NumOf("mist_lead", 0.0, -1.0, 4.0) : 0.0, MistTrail = bBank ? NumOf("mist_trail", 0.0, 0.0, 6.0) : 0.0;
+		const double MistShade = Given("mist_shade") ? NumOf("mist_shade", 0.0, 0.0, 1.0) : 0.0, MistRough = Given("mist_rough") ? NumOf("mist_rough", 0.3, 0.0, 2.0) : 0.3;
+		const int MistCrest = Given("mist_crest") ? static_cast<int>(NumOf("mist_crest", 0.0, 0.0, 12.0) * std::min(1.0, MistMany) + 0.5) : 0;
+		const double MistNearMost = Given("mist_near_alpha") ? 1.0 - (1.0 - NumOf("mist_near_alpha", 1.0, 0.0, 1.0)) * NearK : 1.0;
 		const int NMist = static_cast<int>(NumOf("mist", 10.0, 0.0, 100.0) * MistMany);
 		for (int I = 0; I < NMist; ++I)
 		{
@@ -3876,7 +4328,38 @@ namespace TheaterFx
 				}
 				Dye(B, Look->MistDye);
 			}
+			if (bBank)
+			{
+				const double Along_ = MistLead + MistTrail * (I + 0.5) / std::max(NMist, 1);
+				B.From = At + Downwind * (Along_ * H) + Vec(-Downwind.Y, Downwind.X, 0.0) * ((B.From - At).Dot(Vec(-Downwind.Y, Downwind.X, 0.0)) * 0.5) + ZUp * (B.From.Z - At.Z);
+				B.Born = T0 + FallFrom + Look->FallS * (0.15 + 0.6 * (I + OfSeed(B.LumpSeed, 7u)) / std::max(NMist, 1));
+				B.FadeIn = 1.4 * Tall;
+			}
+			if (MistShade > 0.0)
+			{
+				B.ShadeK = 1.0 + 0.8 * MistShade;
+				B.ShadowK = std::max(ShadowK, MistShade);
+			}
+			B.Rough = MistRough;
+			B.Alpha = std::min(B.Alpha, MistNearMost);
+			B.From = OffHull(B.From);
 			Bits.push_back(B);
+			for (int K = 0; K < MistCrest; ++K)
+			{
+				// (small puffs along its upper edge, going with it: from its own seed, so they cost no dice)
+				const double X = -0.85 + 1.7 * (K + 0.2 + 0.6 * OfSeed(B.LumpSeed, 20u + K)) / MistCrest, Small = 0.3 + 0.35 * OfSeed(B.LumpSeed, 40u + K);
+				Bit Top = B;
+				Top.Lumps = 0;
+				Top.From = B.From + Downwind * (X * B.R1 * B.Stretch * 0.75) + ZUp * (B.R1 * (0.75 * std::sqrt(1.0 - X * X) - 0.15));
+				Top.R0 = B.R0 * Small;
+				Top.R1 = B.R1 * Small * 1.25;
+				Top.Stretch = 1.3 + 1.2 * OfSeed(B.LumpSeed, 60u + K);
+				Top.Alpha = B.Alpha * 0.8;
+				Top.Life = B.Life * (0.6 + 0.35 * OfSeed(B.LumpSeed, 80u + K));
+				Top.LumpSeed = B.LumpSeed ^ (0x9E3779B9u * static_cast<uint32_t>(K + 1));
+				Top.Rest = 0.0;
+				Bits.push_back(Top);
+			}
 		}
 	}
 
@@ -15768,6 +16251,10 @@ namespace TheaterFx
 		// (one that lingers: its looks by the life it was laid with, Bit::bTail)
 		const double F = B.bTail ? std::min(Shown / std::max(B.LookLife, 1e-6), 1.0) : Shown / B.Life;
 		double Rad = B.R0 + (B.R1 - B.R0) * std::pow(F, B.Grow);
+		if (B.NarrowTo < 1.0 && B.StretchBy > 0.0)
+		{
+			Rad *= 1.0 - (1.0 - std::max(B.NarrowTo, 0.05)) * Clamp01((Age - B.StretchAfter) / B.StretchBy); // (a spout's water drawn out into streaks as it falls)
+		}
 		// (a ribbon's piece, in two stages: see Bit::GrowBy)
 		auto RadTwo = [](double R0_, double RMid_, double R1_, double Age_, double Life_, double By_, double Early_, double Late_)
 		{
