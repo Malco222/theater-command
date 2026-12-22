@@ -37,6 +37,7 @@
 import data from '../../../data/battle/drill.json';
 import { DT, type Side, type Zone } from '../core/types';
 import { GROUNDS, type Ground, type LandField } from './field';
+import { Trunks, type Going } from './trunks';
 import { LAND, MOTION, bearerShare, killedShare, type Kind, type Team } from './rules';
 import type { LandBattle, Screen } from './sim';
 import type { LandUnit } from './units';
@@ -153,6 +154,10 @@ export interface Man {
   viaAt?: [number, number];
   /** A vehicle's way round the river by the rules' cells (Drill.dryWay): her place's cell, hers when found, the cells. */
   wayDry?: { g: number; s: number; cells: number[] | undefined };
+  /** A vehicle's way round the big trees (Drill.wind): its next points, the place it was found for, and the trunks there is no way round. */
+  wind?: { pts: [number, number][]; to: [number, number]; thru: ReadonlySet<number> };
+  /** Seconds she has driven at a big tree and got nowhere (Drill.offTrunks): after DR.trunks.jam she goes through it. */
+  jam?: number;
   /** What shelters him at his spot. */
   cover: CoverKind;
   /** Where he fires, while he fires. */
@@ -303,7 +308,7 @@ type Blank<T> = Record<{ [K in keyof T]-?: object extends Pick<T, K> ? K : never
 const NO_MAN_YET: Blank<Man> = {
   tm: undefined, hull: undefined, j: undefined, sec: undefined, pr: undefined, scout: undefined, sub: undefined, lead: undefined, hasSec: undefined,
   plat: undefined, lor: undefined, seat: undefined, ml: undefined, sw: undefined, duty: undefined, post: undefined, shots: undefined, cyc: undefined,
-  via: undefined, viaFor: undefined, viaAt: undefined, wayDry: undefined, aim: undefined, shot: undefined, fell: undefined, hidden: undefined,
+  via: undefined, wind: undefined, jam: undefined, viaFor: undefined, viaAt: undefined, wayDry: undefined, aim: undefined, shot: undefined, fell: undefined, hidden: undefined,
   buttoned: undefined, way: undefined, aid: undefined, rushed: undefined, went: undefined, bus: undefined, out: undefined, off: undefined,
   lv: undefined, lvGo: undefined, lvV: undefined, lvDir: undefined, lvA: undefined, lvP: undefined, lvOut: undefined, lvHk: undefined,
   road: undefined, roadF: undefined, fired: undefined, burst: undefined, marks: undefined, el: undefined, rapid: undefined, call: undefined,
@@ -500,6 +505,7 @@ const DR = data as unknown as {
   };
   ways: { ringRiver: number; lead: number; reach: [number, number]; leash: number };
   hulls: { pad: number; look: number; clear: number; steer: number; most: number; men: { ahead: number; half: number; short: number }; tank: [number, number]; lorry: [number, number]; gun: [number, number]; models: Record<string, [number, number]> };
+  trunks: { tracks: number; size: number; least: number; most: number; wheels: number; soft: string[]; look: number; side: number; again: number; off: number; stand: number; jam: number; going: Going & { lane: number } };
   life: {
     rush: { spread: number; wave: number; len: [number, number]; roll: number; knee: number; sprint: number; upright: number };
     drift: { across: number; along: number; every: [number, number] };
@@ -978,6 +984,10 @@ export class Drill {
   /** The 3D field's houses and stone walls (solidsOn), filed by BOX_CELL square: the drawn men keep clear of them. */
   private boxes: Box[] = [];
   private readonly boxAt = new Map<number, number[]>();
+  /** The 3D field's tree trunks (trunksOn; none: the vehicles drive as they always did). */
+  private trunks: Trunks | null = null;
+  /** The thickest trunk each vehicle pushes over (its radius): pushes. */
+  private readonly pushOf = new Map<Man, number>();
   /** Shells in flight (HITS-5): [x, y, when it lands]; men near it duck as it bursts. */
   private readonly bursts: [number, number, number][] = [];
   /** Where each wreck lies as drawn (the rules' wreck id to where her tank fell): she burns where she stood. */
@@ -1573,6 +1583,7 @@ export class Drill {
       const s = toWorld(u, u.face, (i - (sq.veh.length - 1) / 2) * 14, -u.d / 2 - 30);
       v.x = s[0]; v.y = s[1]; v.spot = s; v.slotAt = s; v.pose = 'parked';
     });
+    if (this.trunks) this.clearTrunks(sq);
     // Lorried infantry start aboard their lorries, unless their block opens holding its ground: then they are down
     // and in their places already, the lorries parked behind.
     if (u.kind === 'mot') {
@@ -1887,7 +1898,8 @@ export class Drill {
       } else if (m.pose !== 'towed' || tow.lv === undefined) { m.v = 0; m.pose = 'deployed'; }
     } else {
       const gun = veh && m.role === 'lorry' ? this.toFetch(sq, m) : undefined;
-      const want = gun ? bearing(m.x, m.y, gun.x, gun.y) : (m.lvDir! > 0 ? 0 : Math.PI) + m.lvA!;
+      let want = gun ? bearing(m.x, m.y, gun.x, gun.y) : (m.lvDir! > 0 ? 0 : Math.PI) + m.lvA!;
+      if (veh && this.trunks) { const far = gun ? Math.hypot(gun.x - m.x, gun.y - m.y) : DR.trunks.look, p = this.wind(sq, m, [m.x + Math.sin(want) * far, m.y + Math.cos(want) * far]); if (p) want = bearing(m.x, m.y, p[0], p[1]); }
       const rate = (m.role === 'tank' ? TURN.tank : veh ? TURN.wheels : m.pose === 'ride' ? TURN.ride : TURN.foot) * DT;
       m.face = turnTo(m.face, want, rate);
       const go = t >= m.lvGo!;
@@ -1897,6 +1909,7 @@ export class Drill {
         m.x = clamp(m.x + Math.sin(m.face) * s, 1, f.w - 1); m.y += Math.cos(m.face) * s;
       } else m.v = 0;
     }
+    if (veh && this.trunks) this.offTrunks(sq, m, x0, y0);
     m.spot = [m.x, m.y]; m.slotAt = [m.x, m.y];
     m.went = Math.hypot(m.x - x0, m.y - y0) / DT;
   }
@@ -2390,7 +2403,7 @@ export class Drill {
    * most DR.hulls.steer, to the side it is not on; keeps behind one going her way ahead of her (cap: her step no longer
    * than the room); and halts short of one standing on her place (stop).
    */
-  private steer(sq: Squad, m: Man, way: number, d: number): { way: number; cap: number; stop: boolean } {
+  private steer(sq: Squad, m: Man, way: number, d: number, last = true): { way: number; cap: number; stop: boolean } {
     const H = DR.hulls, g = this.hullGrid, out = { way, cap: Infinity, stop: false };
     if (!g) return out;
     const [L, W] = this.hullOf(sq, m), hl = L / 2 + H.pad, hw = W / 2 + H.pad;
@@ -2410,7 +2423,7 @@ export class Drill {
       // (going her way ahead of her, near as fast as she would: she keeps behind; a slower one she goes round)
       const goes = !o.fixed && (om.went ?? 0) > Math.max(0.5, 0.8 * m.v) && Math.cos(wrap((om.pose === 'reverse' ? om.face + Math.PI : om.face) - way)) > 0.7;
       // (standing on her place, or going her way: she keeps short of it)
-      if (goes || (Math.abs(d - along) < ra + hl && Math.abs(across) < rc + hw)) {
+      if (goes || (last && Math.abs(d - along) < ra + hl && Math.abs(across) < rc + hw)) {
         const gap = along - ra - hl - (goes ? 1.5 : 0.5);
         out.cap = Math.min(out.cap, Math.max(0, gap));
         if (!goes && gap < 0.05) out.stop = true;
@@ -2434,6 +2447,12 @@ export class Drill {
         if (gap < 0.05) out.stop = true;
         turn = 0;
       }
+    }
+    // (nor into a big tree, where its other side is clear of them)
+    const T = this.trunks;
+    if (turn && T) {
+      const lim = this.pushes(m), on = near + hl + 2, open = (a: number): boolean => T.leg(m.x, m.y, m.x + Math.sin(way + a) * on, m.y + Math.cos(way + a) * on, W / 2, lim, m.wind?.thru);
+      if (!open(turn) && open(wide) && (!this.wet || dry(wide))) turn = wide;
     }
     // (infantry with tanks: a man of her own side on his feet just ahead of her on her way, the way she now steers or
     // backs, she waits for: he gets out of it, clearOfVehicles)
@@ -3825,6 +3844,7 @@ export class Drill {
       if (s > best.v) best = { x: cx, y: cy, kind: c.kind, v: s };
     }
     if (best.v === -Infinity) best = { x: clamp(p[0], 3, f.w - 3), y: clamp(p[1], 3, f.h - 3), kind: 'none', v: 0 };
+    if (this.trunks && VEHICLE.has(m.role)) { const at = this.stand(sq, m, [best.x, best.y]); best.x = at[0]; best.y = at[1]; }
     return best;
   }
 
@@ -4136,6 +4156,7 @@ export class Drill {
    */
   private follow(sq: Squad, m: Man, s: [number, number], pose: Pose, mul = 1, pace = sq.speed, slack = 0): void {
     const v = pace, on = v > 0.4, [hx, hy] = fwd(sq.heading);
+    if (!on && this.trunks && VEHICLE.has(m.role)) s = this.stand(sq, m, s);
     const off = Math.hypot(s[0] - m.x, s[1] - m.y), behind = (s[0] - m.x) * hx + (s[1] - m.y) * hy;
     // He heads for a point a second and a half ahead of his place (or of himself, where he is ahead of it), so he never
     // runs onto it while the block moves; behind his place he closes up, ahead of it he eases off, and well ahead of it
@@ -5552,7 +5573,7 @@ export class Drill {
     sq.veh.forEach((tr, i) => {
       if (!own && i > 0) return;
       const s = toWorld(u, u.face, own ? (i - (sq.veh.length - 1) / 2) * 16 : 0, -u.d / 2 - 50);
-      if (Math.hypot(s[0] - tr.slotAt[0], s[1] - tr.slotAt[1]) > 20) { tr.spot = s; tr.slotAt = s; tr.pose = 'drive'; tr.v = 4; } else if (Math.hypot(tr.x - tr.spot[0], tr.y - tr.spot[1]) < 2) { tr.pose = 'parked'; tr.v = 0; }
+      if (Math.hypot(s[0] - tr.slotAt[0], s[1] - tr.slotAt[1]) > 20) { tr.spot = this.stand(sq, tr, s); tr.slotAt = s; tr.pose = 'drive'; tr.v = 4; } else if (Math.hypot(tr.x - tr.spot[0], tr.y - tr.spot[1]) < 2) { tr.pose = 'parked'; tr.v = 0; }
     });
     const firing = u.engaged !== undefined && !!e;
     const direct = !!e && (b.gap(u, e) < LAND.guns.closeAt || (e.kind === 'arm' && b.gap(u, e) < 800));
@@ -6329,6 +6350,7 @@ export class Drill {
       walkOne(m);
       // (never inside a house or a wall of the 3D field: GROUND-5, GROUND-13)
       if (this.boxes.length) this.clearOf(m);
+      if (this.trunks && VEHICLE.has(m.role)) this.offTrunks(sq, m, x0, y0);
       m.went = Math.hypot(m.x - x0, m.y - y0) / DT;
       if (m.role === 'tank') m.way = Math.max(m.went, (m.way ?? 0) - TANK_SHED * DT);
       // (Men in lorries: the way a lorry has come over her last metre of road, held while she stands: the 3D game faces
@@ -6357,7 +6379,9 @@ export class Drill {
       // nor in the river.
       if (veh && (this.b.hedges.length || this.wet) && !(m.role === 'lorry' && sq.hop !== undefined)) { this.offBank(sq, m); if (this.wet) this.offWater(m); }
       const gaps = this.b.gates.length > 0 || this.b.lanes.length > 0;
-      const via = MOVING.has(m.pose) && (veh ? (gaps || this.wet) : gaps) ? this.via(sq, m) : null;
+      const gap = MOVING.has(m.pose) && (veh ? (gaps || this.wet) : gaps) ? this.via(sq, m) : null;
+      // (and round the big trees on the way there: wind)
+      const bend = veh && this.trunks && m.v > 0 && MOVING.has(m.pose) && !(m.role === 'lorry' && sq.hop !== undefined) ? this.wind(sq, m, gap ?? m.spot) : null, via = bend ?? gap;
       const dx = (via ? via[0] : m.spot[0]) - m.x, dy = (via ? via[1] : m.spot[1]) - m.y, d = Math.hypot(dx, dy);
       if (m.v > 0 && (d > 0.05 || MOVING.has(m.pose))) {
         // A step toward his spot, turning toward it as fast as he can turn; a last step under 5 cm still arrives (no tank
@@ -6367,9 +6391,9 @@ export class Drill {
         let sw: number | undefined, cap = Infinity, stop = false;
         if (d > 0.3) {
           let way = Math.atan2(dx, dy);
-          if (veh && this.hullGrid) { const st = this.steer(sq, m, way, d); if (st.way !== way) sw = way = st.way; cap = st.cap; stop = st.stop; }
+          if (veh && this.hullGrid) { const st = this.steer(sq, m, way, d, !bend); if (st.way !== way) sw = way = st.way; cap = st.cap; stop = st.stop; }
           // A tank whose next place is behind her backs into it, her front to the enemy (never her thin rear).
-          if (m.role === 'tank' && m.pose === 'drive' && d < 30 && Math.abs(wrap(way - m.face)) > 1.9) { m.pose = 'reverse'; m.v = Math.min(m.v, 4); s = Math.min(d, m.v * DT); }
+          if (m.role === 'tank' && m.pose === 'drive' && (bend ? Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y) : d) < 30 && Math.abs(wrap(way - m.face)) > 1.9) { m.pose = 'reverse'; m.v = Math.min(m.v, 4); s = Math.min(d, m.v * DT); }
           const want = way + (m.pose === 'reverse' ? Math.PI : 0), f0 = m.face;
           m.face = turnTo(m.face, want, rate);
           // He turns before he goes: a man about-turns on the spot, a tank, a lorry or a gun slows while her nose is off
@@ -6610,6 +6634,143 @@ export class Drill {
     // (a vehicle is never carried over the river, GROUND-6: she comes round by her bridge, unless she is far behind)
     if (this.wet && VEHICLE.has(m.role) && r < R + DR.ways.ringRiver && !this.clearLeg(m.x, m.y, x, y, 0)) return;
     m.x = x; m.y = y;
+  }
+
+  // ---- Big trees (release 2): the vehicles go round the trunks they cannot push over ----------------------------------
+
+  /** The radius of the thickest trunk she pushes over (DR.trunks): by her size on tracks, little on wheels, a gun none. */
+  private pushes(m: Man): number {
+    let r = this.pushOf.get(m);
+    if (r === undefined) {
+      const K = DR.trunks, ml = m.ml?.split('|')[0], wheels = m.role === 'lorry' ? !ml || K.soft.includes(ml) : !!ml && K.soft.includes(ml);
+      const [L, W] = (ml && DR.hulls.models[ml]) || DR.hulls.tank;
+      r = m.role === 'gun' && !ml ? 0 : wheels ? K.wheels : K.tracks * clamp(Math.sqrt((L * W) / K.size), K.least, K.most);
+      this.pushOf.set(m, r);
+    }
+    return r;
+  }
+
+  /** A trunk in a lane or a gate of the hedge goes over with the bank as she comes through: she passes it by only where that is easy. */
+  private inLane(i: number): boolean {
+    const T = this.trunks!, x = T.x[i], y = T.y[i], R = LAND.crossing.width / 2 + T.r[i];
+    for (const l of [this.b.lanes, this.b.gates]) for (const g of l) if (Math.abs(g.x - x) < R && Math.abs(g.y - y) < R) return true;
+    return false;
+  }
+
+  /** Where she stands for a place: it, or the nearest clear of the big trees as she faces with her block. */
+  private stand(sq: Squad, m: Man, p: [number, number]): [number, number] {
+    const T = this.trunks, f = this.b.field;
+    if (!T) return p;
+    const [L, W] = this.hullOf(sq, m), o = T.off(p[0], p[1], sq.u.face, L / 2 + DR.trunks.stand, W / 2 + DR.trunks.stand, this.pushes(m), 12);
+    return o ? [clamp(p[0] + o[0], 1, f.w - 1), clamp(p[1] + o[1], 1, f.h - 1)] : p;
+  }
+
+  /**
+   * The next point on her way round the big trees between her and where she makes for, or null where the straight way is
+   * clear. She looks DR.trunks.look metres on; a way once found she keeps, its side of each tree with it, and only adds to
+   * its end as her place moves on with her block: she looks for a new one where that end no longer leads there.
+   */
+  private wind(sq: Squad, m: Man, to: readonly [number, number]): [number, number] | null {
+    const T = this.trunks!, K = DR.trunks, f = this.b.field, dx = to[0] - m.x, dy = to[1] - m.y, d = Math.hypot(dx, dy);
+    if (d < 0.5) { m.wind = undefined; return null; }
+    const W = this.hullOf(sq, m)[1], half = W / 2 + K.side, lim = this.pushes(m), look = Math.min(d, K.look);
+    let w = m.wind;
+    // (the end of what she looks at, off any trunk)
+    const end = (): [number, number] => {
+      const [x, y] = T.clear(m.x + (dx / d) * look, m.y + (dy / d) * look, half + 0.1, lim);
+      return [clamp(x, 1, f.w - 1), clamp(y, 1, f.h - 1)];
+    };
+    const open = (x0: number, y0: number, p: readonly [number, number]): boolean =>
+      T.leg(x0, y0, p[0], p[1], half, lim, w?.thru) && (!this.wet || this.clearLeg(x0, y0, p[0], p[1], half)) && (!this.b.hedges.length || !this.b.hedgeMeet(x0, y0, p[0], p[1]));
+    if (w) {
+      // Past a point, or the next one straight ahead already: on to that.
+      while (w.pts.length && (Math.hypot(w.pts[0][0] - m.x, w.pts[0][1] - m.y) < 0.8 || (w.pts.length > 1 && open(m.x, m.y, w.pts[1])))) w.pts.shift();
+      if (!w.pts.length) w = m.wind = undefined;
+      else if (farther(to[0] - w.to[0], to[1] - w.to[1], K.again)) {
+        const last = w.pts[w.pts.length - 1], was = w.pts.length > 1 ? w.pts[w.pts.length - 2] : [m.x, m.y], e = end();
+        const on = (e[0] - last[0]) * (last[0] - was[0]) + (e[1] - last[1]) * (last[1] - was[1]) > 0 && w.pts.length < 8;
+        if (on && open(last[0], last[1], e)) { w.pts.push(e); w.to = [to[0], to[1]]; }
+        else w = m.wind = undefined;
+      }
+    }
+    if (!w) {
+      const e = end();
+      if (T.leg(m.x, m.y, e[0], e[1], half, lim)) return null;
+      const found = this.windFrom(m, e, half, lim);
+      if (!found) return null;
+      w = m.wind = { ...found, to: [to[0], to[1]] };
+    }
+    return w.pts[0];
+  }
+
+  /** Her way round the big trees to a point (Trunks.way): over no river, and through a bank or a house only where nothing else is left. */
+  private windFrom(m: Man, e: [number, number], half: number, lim: number): { pts: [number, number][]; thru: Set<number> } | undefined {
+    const b = this.b, f = b.field, x0 = Math.min(m.x, e[0]) - 16, x1 = Math.max(m.x, e[0]) + 16, y0 = Math.min(m.y, e[1]) - 16, y1 = Math.max(m.y, e[1]) + 16;
+    // The banks, the ways through them and the houses about her.
+    const segs = new Set<number[]>(), g = this.bankSegs(), R = half + 0.5;
+    if (g) for (let c = Math.floor(x0 / 25); c <= Math.floor(x1 / 25); c++) for (let r = Math.floor(y0 / 25); r <= Math.floor(y1 / 25); r++) for (const s of g.get(c * 4096 + r) ?? []) segs.add(s);
+    const banks = [...segs], ways = banks.length ? [...b.gates, ...b.lanes].filter((q) => q.x > x0 && q.x < x1 && q.y > y0 && q.y < y1) : [];
+    const houses = this.boxes.filter((q) => !q.wall && Math.abs(q.x - (x0 + x1) / 2) < (x1 - x0) / 2 + q.hl && Math.abs(q.y - (y0 + y1) / 2) < (y1 - y0) / 2 + q.hl);
+    const ground = this.wet || banks.length || houses.length ? (x: number, y: number): 'river' | 'house' | 'bank' | null => {
+      if (this.wet && riverAt(groundOf(f, x, y))) return 'river';
+      for (const q of houses) { const [u, v] = this.inBox(q, [x, y]); if (Math.abs(u) < q.hl + half && Math.abs(v) < q.hd + half) return 'house'; }
+      for (const s of banks) {
+        const dx = s[2] - s[0], dy = s[3] - s[1], l2 = dx * dx + dy * dy, k = l2 > 0 ? clamp(((x - s[0]) * dx + (y - s[1]) * dy) / l2, 0, 1) : 0, qx = s[0] + dx * k - x, qy = s[1] + dy * k - y;
+        if (qx * qx + qy * qy < R * R) return ways.some((q) => !farther(q.x - x, q.y - y, R + 0.5)) ? null : 'bank';
+      }
+      return null;
+    } : undefined;
+    return this.trunks!.way(m.x, m.y, e[0], e[1], half, lim, DR.trunks.going, ground, banks.length ? (i) => this.inLane(i) : undefined);
+  }
+
+  /**
+   * After each step: a vehicle touching a big tree is put off it, by the least way and no further than DR.trunks.off a
+   * step. One she has driven well into all the same (no way round it) goes over, as the 3D game fells it; and one that has
+   * held her DR.trunks.jam seconds she then drives through.
+   */
+  private offTrunks(sq: Squad, m: Man, x0: number, y0: number): void {
+    const T = this.trunks!, K = DR.trunks;
+    if (m.fell !== undefined) return;
+    const goes = MOVING.has(m.pose) && m.v > 0, touches = this.putOff(sq, m, K.off, m.wind?.thru);
+    if (!goes) { m.wind = undefined; m.jam = undefined; return; }
+    const [L, W] = this.hullOf(sq, m), lim = this.pushes(m);
+    T.fell(m.x, m.y, this.hullFace(m), L / 2, W / 2, lim);
+    if (!touches || Math.hypot(m.x - x0, m.y - y0) > 0.05) { if (m.jam !== undefined) m.jam = Math.max(0, m.jam - DT) || undefined; return; }
+    m.jam = (m.jam ?? 0) + DT;
+    if (m.jam < K.jam) return;
+    m.jam = undefined;
+    m.wind = { pts: [[m.spot[0], m.spot[1]]], to: [m.spot[0], m.spot[1]], thru: T.about(m.x, m.y, Math.hypot(L, W) / 2 + 1.5, lim) };
+  }
+
+  /** Puts a vehicle off the big trees she touches, 'most' metres at the most (the men seated in a lorry with her). Whether she touched any. */
+  private putOff(sq: Squad, m: Man, most: number, thru?: ReadonlySet<number>): boolean {
+    const f = this.b.field, [L, W] = this.hullOf(sq, m), o = this.trunks!.off(m.x, m.y, this.hullFace(m), L / 2, W / 2, this.pushes(m), most, thru);
+    if (!o) return false;
+    const x = clamp(m.x + o[0], 1, f.w - 1), y = m.y < 0 || m.y > f.h ? m.y : clamp(m.y + o[1], 1, f.h - 1), dx = x - m.x, dy = y - m.y;
+    if ((!dx && !dy) || (this.wet && riverAt(groundOf(f, x, y)))) return true;
+    m.x = x; m.y = y;
+    if (m.v === 0 || !MOVING.has(m.pose)) m.spot = [x, y];
+    if (m.role === 'lorry' && sq.veh.includes(m)) for (const q of sq.men) if (q.pose === 'mounted' && q.fell === undefined && this.lorryOf(sq, q) === m) { q.x += dx; q.y += dy; q.spot = [q.x, q.y]; }
+    return true;
+  }
+
+  /** A block's vehicles put clear of the big trees where they stand, at once (as the field is laid). */
+  private clearTrunks(sq: Squad): void {
+    for (const m of sq.men) if (VEHICLE.has(m.role) && m.fell === undefined) this.putOff(sq, m, 12);
+    for (const m of sq.veh) if (m.fell === undefined) this.putOff(sq, m, 12);
+  }
+
+  /**
+   * The 3D field's tree trunks as it laid them (LiveBattle.trunks): x, y, radius at the foot and at chest height of each, metres,
+   * one after another. From now on every drawn vehicle goes round those she cannot push over, and those standing now are put clear at once.
+   * Looks only: the fight never reads them. A list given again replaces the last. How many were taken.
+   */
+  trunksOn(list: ArrayLike<number>): number {
+    const f = this.b.field, T = new Trunks(list, f.w, f.h);
+    this.trunks = T.n ? T : null;
+    for (const sq of this.squads.values()) { for (const m of [...sq.men, ...sq.veh]) m.wind = undefined; if (this.trunks) this.clearTrunks(sq); }
+    if (this.trunks && this.b.t <= 0) for (let i = 0; i < 4; i++) { this.hullsApart(Infinity); this.hullGrid = null; for (const sq of this.squads.values()) this.clearTrunks(sq); }
+    return T.n;
   }
 
   // ---- What the 3D game reads ---------------------------------------------------------------------------------------
