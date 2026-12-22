@@ -60,8 +60,11 @@ export const TANK_CARD = {
    *     are too few to carry the ground, and few good ones standing are hard to shift. At most this, in the odds' logarithm.
    *   stall: an attack whose guns hardly get through runs out of day before the defence breaks, whatever comes back at it:
    *     its odds are never better than this times what its blows weigh.
+   *   meet: where infantry share the fight, tanks still meet tanks for more than their share of it (each goes for the
+   *     other): the two sides' shares of armour, multiplied, to this power (1 would be an even mixing; fitted to 1,100
+   *     fights of tanks and infantry on both sides).
    */
-  range: 160, side: 0.23, power: 0.45, apart: 0.15, stall: 1.7,
+  range: 160, side: 0.23, power: 0.45, apart: 0.15, stall: 1.7, meet: 0.78,
 };
 
 /** One corps, or a battle group's lent division, as it weighs on the field: its nation, its arm and its weight. */
@@ -111,11 +114,12 @@ export function tankTerm(g: Game, att: Weighed[], def: Weighed[], guard = 0): Ta
   if (!(A > 0) || !(D > 0)) return null;
   const a = mix(att, A), d = mix(def, D);
   if (!a.length || !d.length) return null;
+  const sum = (xs: { share: number }[]): number => xs.reduce((p, x) => p + x.share, 0), both = sum(a) * sum(d), more = Math.pow(both, TANK_CARD.meet - 1);
   let up = 1, back = 1;
   for (const x of a) for (const y of d) {
     const to = blowWeight(x.tank, y.tank.model, g.turn), fro = blowWeight(y.tank, x.tank.model, g.turn);
     if (to === null || fro === null) continue;
-    up += x.share * y.share * (to - 1); back += x.share * y.share * (fro - 1);
+    up += more * x.share * y.share * (to - 1); back += more * x.share * y.share * (fro - 1);
   }
   const L = Math.log(up / back), T = Math.min(Math.exp(TANK_CARD.power * L - (TANK_CARD.apart * L * L) / (1 + L * L)), TANK_CARD.stall * up);
   const most = <X extends { share: number }>(xs: X[]): X => xs.reduce((p, x) => (x.share > p.share ? x : p));
