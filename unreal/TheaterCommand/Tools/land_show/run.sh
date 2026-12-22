@@ -63,6 +63,10 @@ for F in "$@"; do
   "$OUT/land_vat_test" "$F" "$SOLDIERS" "$ROOT/Content/Data/LandBattles/armies.json" "$SOLDIERS/pose_bank.json" || STATUS=1
   "$OUT/land_vat_pack_test" "$F" "$SOLDIERS" "$ROOT/Content/Data/LandBattles/armies.json" "$SOLDIERS/pose_bank.json" || STATUS=1
 done
+# (the dressed men of the armies no recording has: 75 seconds of Normandy each, fought by them)
+for SWAP in USA=UK,GER=ITA USA=FRA,GER=JAP USA=POL,GER=CHN; do
+  LAND_CLOTH_SECONDS=75 "$OUT/land_cloth_test" "$ROOT/Content/Data/LandBattles/normandy-1944.json" "$SOLDIERS" "$ROOT/Content/Data/LandBattles/armies.json" "$SWAP" || STATUS=1
+done
 "$OUT/land_pack_test" "$SOLDIERS" "$ROOT/Content/Data/LandBattles/armies.json" "$ROOT/Content/Models/Soldiers" || STATUS=1
 "$OUT/land_worn_men_test" "$SOLDIERS" "$ROOT/Content/Data/LandBattles/armies.json" "$SOLDIERS/pose_bank.json" || STATUS=1
 if [ "${LAND_MEN_PICTURES:-}" = "1" ]; then

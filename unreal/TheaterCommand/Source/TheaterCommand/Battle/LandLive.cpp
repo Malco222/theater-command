@@ -161,7 +161,7 @@ namespace
 		{ TEXT("fallen"), TEXT("Wounded you can see"), TEXT("Of the soldiers who fall, about three in four lie wounded where they fell, alive, moving and calling for help, as the records have it, the same in every army. Off: every soldier who falls lies dead."), TEXT("TheaterLandNoFallen"), false, TEXT("TheaterLandRuleFallen") },
 		// (Each man his own spacing and pace, release 2: Brian, 22 December 16:49Z, "i want each person to feel like their
 		// own person and not unified group running with the same look and feel". The drill's, looks only: a battle ends the
-		// same with it on or off (tests/land-ownpace). Off until his yes; -TheaterLandRuleOwnPace turns it on for a run.)
+		// same with it on or off (tests/land-ownpace). On by the ship list, his card of 22 December; -TheaterLandNoOwnPace turns it off for a run.)
 		{ TEXT("ownpace"), TEXT("Each soldier at his own pace"), TEXT("Soldiers on the move keep uneven gaps, and each goes at a pace of his own, dropping back a few steps and catching up again. Off: a squad keeps even places and one pace."), TEXT("TheaterLandNoOwnPace"), false, TEXT("TheaterLandRuleOwnPace") },
 		// (Machine gun and mortar teams at work, release 2: Brian, 25 November 14:15Z, machine gun and mortar teams "lay down
 		// suppressing fire, such as the German MG 42 and the US machine gun". The drill's, looks only: where a team sets up,

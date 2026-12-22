@@ -3019,21 +3019,32 @@ def build_land_men_worn_or_tell(name, crowd):
             unreal.log_error(f"Theater Command: and the half-built {name} could not be removed:\n" + traceback.format_exc())
 
 
-def _cloth_chip_text():
-    """Battle/LandClothChip.inl as it stands: what bends and colours the men dressed in cloth, which the cloud test also
-    compiles as C++ (Tools/land_show/land_cloth_test.cpp)."""
+def _battle_text(name):
+    """A file of Source/TheaterCommand/Battle as it stands."""
     import os
     places = []
     try:
-        places.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Source", "TheaterCommand", "Battle", "LandClothChip.inl"))
+        places.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Source", "TheaterCommand", "Battle", name))
     except NameError:  # (run where the script's own path is not given)
         pass
-    places.append(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Source", "TheaterCommand", "Battle", "LandClothChip.inl"))
+    places.append(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Source", "TheaterCommand", "Battle", name))
     for path in places:
         if os.path.isfile(path):
             with open(path, encoding="utf-8") as f:
                 return f.read()
-    raise RuntimeError("Battle/LandClothChip.inl was not found at " + " or ".join(places))
+    raise RuntimeError(f"Battle/{name} was not found at " + " or ".join(places))
+
+
+def _cloth_chip_text():
+    """Battle/LandClothChip.inl as it stands: what bends and colours the men dressed in cloth, which the cloud test also
+    compiles as C++ (Tools/land_show/land_cloth_test.cpp)."""
+    return _battle_text("LandClothChip.inl")
+
+
+def _cloth_bones_wide():
+    """The texels of a dressed man's one pose in his line of bones: three a bone (LandClothPack::BonesWide)."""
+    import re
+    return 3 * int(re.search(r"constexpr int MostBones = (\d+);", _battle_text("LandClothPack.h")).group(1))
 
 
 MEN_TEXTURES = "/Game/Campaign/Textures/Men"
@@ -3124,7 +3135,7 @@ def build_land_cloth(name="M_LandCloth", far=False):
     m = new_material(name)
     m.set_editor_property("used_with_instanced_static_meshes", True)
     m.set_editor_property("tangent_space_normal", False)  # (his facing is given in the world)
-    chip = _cloth_chip_text()
+    chip, wide = _cloth_chip_text(), _cloth_bones_wide()
     colour = node(m, unreal.MaterialExpressionVertexColor, -3400, 0)
     own = [node(m, unreal.MaterialExpressionPerInstanceCustomData, -3400, 200 + 90 * k, data_index=k) for k in range(8)]
     bones = node(m, unreal.MaterialExpressionTextureObjectParameter, -3400, 1000, parameter_name="Bones", texture=stand_in(True), sampler_type=sampler_for(stand_in(True)))
@@ -3154,8 +3165,8 @@ FLandCloth Cloth;
 Cloth.Pad = 0.0f;
 int LcWhole = (int)(LcLine + 0.5f);
 int LcRow = LcWhole / 2;
-int LcTo = (LcWhole - LcRow * 2) * 90;
-int LcFrom = 90 - LcTo;
+int LcTo = (LcWhole - LcRow * 2) * {wide};
+int LcFrom = {wide} - LcTo;
 int LcA = (int)(LcRides.x + 0.5f) * 3;
 int LcB = (int)(LcRides.y + 0.5f) * 3;
 float3 LcRest = LcAt / LcUnits;

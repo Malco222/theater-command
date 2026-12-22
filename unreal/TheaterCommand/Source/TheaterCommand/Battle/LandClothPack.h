@@ -20,7 +20,8 @@
  */
 namespace LandClothPack
 {
-	constexpr int MostBones = 30;
+	/** The most bones a man has: 30, two more where his pouches swing, four more in the radio man's whip. */
+	constexpr int MostBones = 36;
 	constexpr int BonesWide = MostBones * 3;
 	constexpr int Wide = BonesWide * 2;
 	/** An instance's own numbers: his line and half, how far he has gone now and a frame before, his kit, his fading, his

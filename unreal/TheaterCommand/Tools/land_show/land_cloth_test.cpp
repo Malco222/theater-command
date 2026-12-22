@@ -9,7 +9,8 @@
 //     its place a frame before the place it was sent the frame before;
 //   - the cost: Update, the bones' packing, the lines and runs sent a frame, and the triangles in the picture at Brian's
 //     window (1,436 lines).
-// Usage: land_cloth_test <recording.json> <soldiers folder> <armies.json>
+// Usage: land_cloth_test <recording.json> <soldiers folder> <armies.json> [USA=JAP,GER=CHN]
+// (the last: the same recording fought by other armies, so that each of the nine is seen in a battle)
 // LAND_SHOW_LIFE=x (2 by default), LAND_CLOTH_SECONDS=s plays only the first s seconds.
 #include "land_json.h"
 #include "land_cloth_chip.h"
@@ -21,6 +22,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <memory>
@@ -41,6 +43,44 @@ namespace
 		std::stringstream S;
 		S << F.rdbuf();
 		return S.str();
+	}
+	/** A recording with other armies in the place of its own: Swaps as "USA=JAP,GER=CHN". */
+	std::string FoughtBy(std::string Text, const std::string& Swaps)
+	{
+		std::map<std::string, std::string> To;
+		std::stringstream List(Swaps);
+		for (std::string One; std::getline(List, One, ',');)
+		{
+			const size_t Eq = One.find('=');
+			if (Eq != std::string::npos) To["\"" + One.substr(0, Eq) + "\""] = "\"" + One.substr(Eq + 1) + "\"";
+		}
+		// (by way of a mark of its own, so that USA=GER,GER=USA changes places)
+		int Mark = 0;
+		for (int Pass = 0; Pass < 2; ++Pass)
+		{
+			Mark = 0;
+			for (const auto& KV : To)
+			{
+				const std::string Between = "\"@" + std::to_string(Mark++) + "\"";
+				const std::string& From = Pass ? Between : KV.first;
+				const std::string& Into = Pass ? KV.second : Between;
+				for (size_t P = Text.find(From); P != std::string::npos; P = Text.find(From, P + Into.size())) Text.replace(P, From.size(), Into);
+			}
+		}
+		return Text;
+	}
+	/** The armies and special men with a dressed file, by name. */
+	std::vector<std::string> DressedArmies(const std::string& Folder)
+	{
+		std::vector<std::string> Out;
+		std::error_code None;
+		for (const auto& F : std::filesystem::directory_iterator(Folder, None))
+		{
+			const std::string Name = F.path().filename().string();
+			if (Name.rfind("soldier_", 0) == 0 && F.path().extension() == ".json") Out.push_back(Name.substr(8, Name.size() - 13));
+		}
+		std::sort(Out.begin(), Out.end());
+		return Out;
 	}
 	double Ms(std::chrono::steady_clock::time_point A, std::chrono::steady_clock::time_point B) { return std::chrono::duration<double, std::milli>(B - A).count(); }
 
@@ -112,7 +152,7 @@ namespace
 		Cloth.Pad = 0.f;
 		const size_t K = static_cast<size_t>(P);
 		const auto Load = [Line](int X) { const float* T = Line + X * 4; return Chip::float4(T[0], T[1], T[2], T[3]); };
-		const int To = Half * 90, From = 90 - To;
+		const int To = Half * LandClothPack::BonesWide, From = LandClothPack::BonesWide - To;
 		const int A = L.Part[K] * 3, B = bFar ? A : L.Part2[K] * 3;
 		const float Share = bFar ? 0.f : L.W2[K];
 		Chip::float4 R[3];
@@ -126,7 +166,7 @@ int main(int Argc, char** Argv)
 {
 	if (Argc < 4)
 	{
-		std::fprintf(stderr, "usage: land_cloth_test <recording.json> <soldiers folder> <armies.json>\n");
+		std::fprintf(stderr, "usage: land_cloth_test <recording.json> <soldiers folder> <armies.json> [USA=JAP,GER=CHN]\n");
 		return 2;
 	}
 	int Fails = 0;
@@ -174,15 +214,15 @@ int main(int Argc, char** Argv)
 		if (L != 2) Fail("the levels with their give end at %d", L);
 	}
 
-	const std::string RecText = ReadFile(Argv[1]);
+	const std::string RecText = FoughtBy(ReadFile(Argv[1]), Argc > 4 ? Argv[4] : "");
 	LandJson::Value Rec;
 	std::string Err;
 	if (RecText.empty() || !LandJson::Parse(RecText, Rec)) { std::printf("cannot read %s\n", Argv[1]); return 1; }
 	std::map<std::string, std::shared_ptr<Soldier>> Plain, Cloths;
 	int DressedFiles = 0;
-	for (const char* Army : { "GER", "POL", "USA", "USA_bar", "USA_nco", "USA_bazooka", "USA_loader", "USA_radio", "SOV" })
+	for (const std::string& Army : DressedArmies(std::string(Argv[2]) + "/Cloth"))
 	{
-		const std::string Name = std::string("/soldier_") + Army + ".json";
+		const std::string Name = "/soldier_" + Army + ".json";
 		const std::string Text = ReadFile(Argv[2] + Name);
 		if (Text.empty()) continue;
 		auto S = std::make_shared<Soldier>(), D = std::make_shared<Soldier>();
@@ -194,9 +234,10 @@ int main(int Argc, char** Argv)
 			const size_t Clips = D->Clips.size();
 			if (D->Dress("{\"levels\": {}}", No) || D->Dressed || D->Clips.size() != Clips) Fail("an empty dressed file was taken");
 			const auto A = std::chrono::steady_clock::now();
-			if (!D->Dress(Cloth, Err)) { std::printf("cannot dress %s: %s\n", Army, Err.c_str()); return 1; }
-			std::printf("%s dressed in %.0f ms: %zu clips (%zu before); points %d, %d, %d, %d; %zu faces\n", Army, Ms(A, std::chrono::steady_clock::now()), D->Clips.size(), Clips,
+			if (!D->Dress(Cloth, Err)) { std::printf("cannot dress %s: %s\n", Army.c_str(), Err.c_str()); return 1; }
+			std::printf("%s dressed in %.0f ms: %zu clips (%zu before); points %d, %d, %d, %d; %zu faces\n", Army.c_str(), Ms(A, std::chrono::steady_clock::now()), D->Clips.size(), Clips,
 				D->Dressed->Body[0].Points, D->Dressed->Body[1].Points, D->Dressed->Body[2].Points, D->Dressed->Body[3].Points, D->Dressed->Heads[0].size());
+			if (static_cast<int>(D->Bones.size()) > LandClothPack::MostBones) Fail("%s has %d bones, more than a line holds", Army.c_str(), static_cast<int>(D->Bones.size()));
 			++DressedFiles;
 		}
 		Plain[Army] = S;
@@ -230,7 +271,7 @@ int main(int Argc, char** Argv)
 	const int N = C.Count();
 	int DressedMen = 0;
 	for (int I = 0; I < N; ++I) DressedMen += C.Dressed(I);
-	std::printf("%s: %d men, %d of them dressed, %d sets\n", Argv[1], N, DressedMen, C.ClothSets());
+	std::printf("%s%s%s: %d men, %d of them dressed, %d sets\n", Argv[1], Argc > 4 ? " fought by " : "", Argc > 4 ? Argv[4] : "", N, DressedMen, C.ClothSets());
 	if (DressedFiles == 0 || DressedMen == 0)
 	{
 		std::printf("land cloth: nobody to dress here\n");
@@ -452,7 +493,9 @@ int main(int Argc, char** Argv)
 				// (a man thrown by a shell flies metres from where he stood)
 				const bool bFell = C.Info(I).Dead >= 0.0 && T >= C.Info(I).Dead;
 				if (!bFell) Reach = std::max(Reach, Far);
-				if (!(Sum > 2.4 && Sum < 3.7) || !(Far < (bFell ? 14.0 : 3.5))) { Fail("man %d's bone %d is wild at %.2f s (%s): %.3f, %.2f m", I, B, T, P.Clip.c_str(), Sum, Far); break; }
+				// (the radio man's whip stands well over his head)
+				const double Most = bFell ? 14.0 : S.Bones[static_cast<size_t>(B)].Name.rfind("whip", 0) == 0 ? 4.6 : 3.5;
+				if (!(Sum > 2.4 && Sum < 3.7) || !(Far < Most)) { Fail("man %d's bone %d is wild at %.2f s (%s): %.3f, %.2f m", I, B, T, P.Clip.c_str(), Sum, Far); break; }
 			}
 
 			// A point of his: where the chip puts it now, and a frame before.

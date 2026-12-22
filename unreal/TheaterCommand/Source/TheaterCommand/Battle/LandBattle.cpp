@@ -3963,6 +3963,11 @@ void ALandBattle::MakeMen()
 			{
 				UE_LOG(LogTheater, Warning, TEXT("Land battle: Cloth/%s: %s (its men are drawn as before)"), *Name, *LandParts::Wide(Why));
 			}
+			else if (static_cast<int32>(One->Bones.size()) > LandClothPack::MostBones)
+			{
+				One->Dressed.reset();
+				UE_LOG(LogTheater, Warning, TEXT("Land battle: Cloth/%s: he has %d bones, more than a line of the bones' picture holds: its men are drawn as before"), *Name, static_cast<int32>(One->Bones.size()));
+			}
 			else if (!FLandCloth::HasPictures(*One->Dressed))
 			{
 				One->Dressed.reset();
