@@ -825,6 +825,25 @@ static void BoxApartRead(AirShow::Show& Show)
 	}
 }
 
+// (release 2, pass 4 of 22 December 2026: Brian, 11 December, "the fire from the machine guns didn't look that real") The
+// Battle rules card's "Gunners' fire true to their guns" (FLandLive's rule "flyGunTrue"; -TheaterAirGunTrue on,
+// -TheaterAirNoGunTrue off), read once as a battle opens into AirShow::Show::SetGunTrue: on, every bomber's tracers leave
+// the gun her file has, and no gunner swings his gun faster than he can lay it. Looks only: who is lost, when and where stay
+// the battle's. Said in the log only when on: off, the log is as it was, line for line.
+static bool GunTrueOn()
+{
+	return FLandLive::RuleNow(TEXT("flyGunTrue"));
+}
+
+static void GunTrueRead(AirShow::Show& Show)
+{
+	Show.SetGunTrue(GunTrueOn());
+	if (Show.GunTrue())
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: \"Gunners' fire true to their guns\" (flyGunTrue) on: each gunner's tracers leave his own gun in his aircraft's file, and a burst that would swing his gun faster than he lays it is held a quarter of a second."));
+	}
+}
+
 // (release 2, pass 3 of 15 December 2026: Brian, "when the torpedo or dive bombers are going after a ship have tons of
 // anti aircraft gun flak like real like") The Battle rules card's "Ships throw up a wall of anti-aircraft fire" (FLandLive's
 // rule "flyShipFlak"; -TheaterAirShipFlak on, -TheaterAirNoShipFlak off), read once as a battle opens into
@@ -1142,6 +1161,7 @@ bool AAirBattle::BeginReplay(const FString& Key)
 	GunLineSay(S.Show);
 	FormationSay(S.Show);
 	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
+	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
 	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
 	LogBombRun(S.Show);
@@ -1237,6 +1257,7 @@ bool AAirBattle::BeginLiveCall(FCampaignSession* InSession, const FString& Funct
 	GunLineSay(S.Show);
 	FormationSay(S.Show);
 	BoxApartRead(S.Show); // (the bombers kept apart, read once as the battle opens; off, nothing changes)
+	GunTrueRead(S.Show); // (the gunners' fire from their own guns, read once as the battle opens; off, nothing changes)
 	ShipFlakRead(S); // (the ships' wall of fire, read once as the battle opens; off, nothing changes)
 	S.Show.SetBombRun(BombRunOn());
 	LogBombRun(S.Show);

@@ -678,5 +678,29 @@ for C in "$CXX" clang++; do
     STATUS=1
   fi
 done
+
+# ---- "Gunners' fire true to their guns" (the Battle rules card's flyGunTrue, AirShow::Show::SetGunTrue, release 2 pass 4,
+# 22 December 2026; AIR-SCENE.md item 111; Brian: "the fire from the machine guns didn't look that real"). air_gunners_test,
+# just built and run, holds every window to its aircraft's file with the row on; here its tracers and its gunners' lines
+# over the recordings given, and every check of the show over each with the row on beside every row as shipped. Off, the
+# show is as it was: the runs above. ----
+if "$OUT/air_gunners_test" "$ROOT/Content/Models" "$HERE/data/lancaster-day.json" "$HERE/data/fleet-us-1944.json" "$@" > "$OUT/air_gunners_true.txt"; then
+  echo "pass: with flyGunTrue on, every tracer leaves its own gun and no gunner swings his faster than he lays it, over every recording"
+else
+  echo "FAIL: with flyGunTrue on, the gunners' fire ($OUT/air_gunners_true.txt):"
+  grep "FAIL" "$OUT/air_gunners_true.txt" || true
+  STATUS=1
+fi
+mkdir -p "$OUT/gun-true"
+for F in "$@"; do
+  if AIR_SHOW_GUN_TRUE=1 AIR_SHOW_SHIP_FLAK=1 AIR_SHOW_BOX_APART=1 AIR_SHOW_TIGHT_BOX=1 AIR_SHOW_BOX_CLOSE=1 AIR_SHOW_STRAG_FALL=1 AIR_SHOW_ESCORT_OVER=1 AIR_SHOW_BOMB_RUN=1 AIR_SHOW_FLAK_HITS=1 AIR_SHOW_FALL_LOOKS=1 AIR_SHOW_PILOTS=1 AIR_SHOW_B17_FINE=1 \
+       "$OUT/air_show_test" "$F" "$OUT/gun-true" > "$OUT/gun-true/$(basename "$F" .json).txt"; then
+    echo "pass: with flyGunTrue and every row as shipped on, every check of the show over $(basename "$F")"
+  else
+    echo "FAIL: with flyGunTrue and every row as shipped on, the show over $(basename "$F") ($OUT/gun-true/$(basename "$F" .json).txt):"
+    grep "FAIL" "$OUT/gun-true/$(basename "$F" .json).txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS

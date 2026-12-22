@@ -169,6 +169,115 @@ namespace AirShow
 		return S;
 	}
 
+	namespace
+	{
+		/** A gun of an aircraft's file, by its socket ("turret.3"): its muzzle less the middle of the file's near shape's
+		 * box, metres, as the scene hangs the shape on the craft. */
+		struct TrueGun
+		{
+			const char* Socket;
+			double X, Y, Z;
+		};
+		/** The guns of the file an aircraft is drawn from (Content/Models, the finer file where there are two: the older
+		 * ones carry no sockets), and how high her fuselage's middle lies from the middle of her box, which her fin takes up:
+		 * the airframe the gunnery reckons with (SlabsOf) has it at 0. air_gunners_test holds every number to its file. */
+		struct TrueGuns
+		{
+			std::vector<TrueGun> Guns;
+			double HullZ = 0.0;
+		};
+		const TrueGuns* TrueGunsOf(const std::string& Model)
+		{
+			static const std::map<std::string, TrueGuns> Every = {
+				{ "B17", { { { "turret.1", 11.57, 0.16, -2.76 }, { "turret.2", 11.57, -0.16, -2.76 }, { "turret.3", 7.77, 0.21, 0.62 }, { "turret.4", 7.77, -0.21, 0.62 },
+					{ "turret.5", 1.75, 0.20, -3.36 }, { "turret.6", 1.75, -0.20, -3.36 }, { "turret.7", 10.97, 1.12, -1.50 }, { "turret.8", 10.97, -1.12, -1.50 },
+					{ "turret.9", -2.38, 1.90, -1.45 }, { "turret.10", -2.38, -1.90, -1.45 }, { "turret.11", 1.42, 0.0, 0.38 }, { "turret.12", -11.65, 0.09, -1.41 }, { "turret.13", -11.65, -0.09, -1.41 } }, -1.35 } },
+				{ "Lancaster", { { { "turret.1", 10.66, 0.10, 0.24 }, { "turret.2", 10.66, -0.10, 0.24 }, { "turret.3", -3.85, 0.13, 1.46 }, { "turret.4", -3.85, -0.13, 1.46 },
+					{ "turret.5", -10.66, 0.31, 0.47 }, { "turret.6", -10.66, -0.31, 0.47 }, { "turret.7", -10.66, 0.31, 0.05 }, { "turret.8", -10.66, -0.31, 0.05 } }, -0.35 } },
+				{ "He111", { { { "turret.1", 8.38, 0.0, -0.56 }, { "turret.2", 0.98, 0.0, 1.18 }, { "turret.3", -1.27, 0.0, -1.76 }, { "turret.4", 2.43, 0.0, -1.77 } }, -0.35 } },
+				{ "Betty", { { { "turret.1", 10.70, 0.0, -1.13 }, { "turret.2", -2.05, 0.0, 0.60 }, { "turret.3", -4.00, 1.70, -0.74 }, { "turret.4", -4.00, -1.70, -0.74 }, { "turret.5", -10.70, 0.0, -0.80 } }, -1.05 } },
+				{ "Nell", { { { "turret.1", 1.45, 0.0, 1.40 }, { "turret.2", -2.65, 0.0, 1.52 }, { "turret.3", -3.85, 1.35, 0.36 }, { "turret.4", -3.85, -1.35, 0.36 } }, -0.05 } },
+				{ "Wellington", { { { "turret.1", 9.82, 0.12, -0.68 }, { "turret.2", 9.82, -0.12, -0.68 }, { "turret.3", -9.83, 0.12, -1.14 }, { "turret.4", -9.83, -0.12, -1.14 }, { "turret.5", -1.83, 1.50, -0.82 }, { "turret.6", -1.83, -1.50, -0.82 } }, -1.15 } },
+				{ "Pe2", { { { "turret.1", 2.21, 0.0, 1.20 }, { "turret.2", -1.84, 0.0, -0.68 } }, 0.10 } },
+				{ "LeO451", { { { "turret.1", -0.94, 0.0, 1.08 }, { "turret.2", -1.64, 0.0, -1.59 } }, -0.30 } },
+				{ "SM79", { { { "turret.1", 4.56, 0.0, 1.36 }, { "turret.2", 1.31, 0.0, 1.63 }, { "turret.3", -3.29, 0.0, -0.99 }, { "turret.4", -1.84, 1.00, 0.47 }, { "turret.5", -1.84, -1.00, 0.47 } }, 0.15 } },
+				{ "Kate", { { { "turret.1", -1.23, 0.0, 0.71 } }, -0.20 } },
+				{ "Val", { { { "turret.1", -0.30, 0.0, 0.82 } }, 0.10 } },
+				{ "Dauntless", { { { "turret.1", -1.58, 0.07, 1.15 }, { "turret.2", -1.58, -0.07, 1.15 } }, 0.15 } },
+				{ "Devastator", { { { "turret.1", -1.75, 0.0, 0.69 } }, -0.55 } },
+				{ "Stuka", { { { "turret.1", -1.00, 0.0, 1.03 } }, 0.10 } },
+				{ "Sturmovik", { { { "turret.1", -1.05, 0.0, 1.09 } }, 0.05 } },
+				{ "Bomber", { { { "turret.1", 7.52, 0.0, -0.39 }, { "turret.2", -2.08, 0.0, 1.04 } }, -0.20 } },
+			};
+			// (the battle's names for them, as the scene finds their files: AAirBattle::ModelFor)
+			static const std::map<std::string, std::string> Named = { { "G4M", "Betty" }, { "G3M", "Nell" }, { "Pe-2", "Pe2" }, { "LeO 451", "LeO451" }, { "SM.79", "SM79" },
+				{ "B5N", "Kate" }, { "D3A", "Val" }, { "SBD", "Dauntless" }, { "TBD", "Devastator" } };
+			const auto Name = Named.find(Model);
+			const auto Its = Every.find(Name == Named.end() ? Model : Name->second);
+			return Its == Every.end() ? nullptr : &Its->second;
+		}
+	}
+
+	bool RearGunOnly(const std::string& Model)
+	{
+		// (the carrier aircraft and the single-engined attack aircraft: one gunner, back to back with her pilot. The rules arm
+		// them as their country's land bomber, with a nose, a belly and waists they have not)
+		for (const char* Each : { "B5N", "B6N", "D3A", "D4Y", "SBD", "SB2C", "Skua", "TBD", "TBF", "Swordfish", "Barracuda", "Stuka", "Sturmovik" })
+		{
+			if (Model == Each) return true;
+		}
+		return Model.rfind("Dive", 0) == 0 || Model.rfind("Torpedo", 0) == 0;
+	}
+
+	void LayTrueGuns(Shape& S, const std::string& Model)
+	{
+		// (one with no file of her own is drawn from the plain bomber's, to her own span)
+		const TrueGuns* Its = TrueGunsOf(Model);
+		const double Fit = Its ? 1.0 : S.Span / 19.8;
+		if (!Its) Its = TrueGunsOf("Bomber");
+		S.Guns.clear();
+		for (const TrueGun& Each : Its->Guns) S.Guns[Each.Socket] = Vec(Each.X, Each.Y, Each.Z) * Fit;
+		S.HullZ = Its->HullZ * Fit;
+		auto At = [&S](const char* Window, std::initializer_list<const char*> Sockets)
+		{
+			Vec Sum;
+			for (const char* Each : Sockets) Sum = Sum + S.Guns.at(Each);
+			S.Stations[Window] = Sum * (1.0 / static_cast<double>(Sockets.size()));
+		};
+		const bool bOwn = TrueGunsOf(Model) != nullptr;
+		if (RearGunOnly(Model))
+		{
+			// Her one gunner, and no gun where she has none.
+			for (const char* None : { "nose", "chin", "ball", "radio", "waistL", "waistR", "tail" }) S.Stations.erase(None);
+			S.bRearGun = true;
+			if (!bOwn) At("top", { "turret.2" });
+			else if (S.Guns.size() > 1) At("top", { "turret.1", "turret.2" });
+			else At("top", { "turret.1" });
+			return;
+		}
+		if (!bOwn) { At("nose", { "turret.1" }); At("top", { "turret.2" }); }
+		else if (Model == "B17")
+		{
+			// (the nose and the chin as the F has them, a cheek gun each side; the G's chin turret has its own sockets: MountsOf)
+			At("nose", { "turret.7" }); At("chin", { "turret.8" }); At("top", { "turret.3", "turret.4" }); At("ball", { "turret.5", "turret.6" });
+			At("radio", { "turret.11" }); At("waistR", { "turret.9" }); At("waistL", { "turret.10" }); At("tail", { "turret.12", "turret.13" });
+		}
+		else if (Model == "Lancaster") { At("nose", { "turret.1", "turret.2" }); At("top", { "turret.3", "turret.4" }); At("tail", { "turret.5", "turret.6", "turret.7", "turret.8" }); }
+		else if (Model == "He111")
+		{
+			At("nose", { "turret.1" }); At("radio", { "turret.2" }); At("ball", { "turret.3" }); At("chin", { "turret.4" });
+			// (her beam guns are not in her file: at the middle of the glass in each side of her, from her file)
+			S.Stations["waistR"] = Vec(0.42, 0.85, 0.05);
+			S.Stations["waistL"] = Vec(0.42, -0.85, 0.05);
+		}
+		else if (Model == "G4M" || Model == "Betty") { At("nose", { "turret.1" }); At("radio", { "turret.2" }); At("top", { "turret.2" }); At("waistR", { "turret.3" }); At("waistL", { "turret.4" }); At("tail", { "turret.5" }); }
+		else if (Model == "G3M" || Model == "Nell") { At("top", { "turret.1" }); At("radio", { "turret.2" }); At("waistR", { "turret.3" }); At("waistL", { "turret.4" }); }
+		else if (Model == "Wellington") { At("nose", { "turret.1", "turret.2" }); At("tail", { "turret.3", "turret.4" }); At("waistR", { "turret.5" }); At("waistL", { "turret.6" }); }
+		else if (Model == "Pe2" || Model == "Pe-2" || Model == "LeO451" || Model == "LeO 451") { At("radio", { "turret.1" }); At("ball", { "turret.2" }); }
+		else if (Model == "SM79" || Model == "SM.79") { At("radio", { "turret.2" }); At("ball", { "turret.3" }); At("waistR", { "turret.4" }); At("waistL", { "turret.5" }); }
+		else { At("nose", { "turret.1" }); At("top", { "turret.2" }); }
+	}
+
 	Show::Show(uint64_t Seed) : Roll(Seed), Shots(Seed * 2654435761ull + 2111ull)
 	{
 		// (the effects kit's air_guns rows, 21 November)
@@ -1217,6 +1326,7 @@ namespace AirShow
 	{
 		C.Model = G.Model;
 		C.Form = ShapeOf(G.Model, C.bFighter);
+		if (bGunTrue && !C.bFighter) LayTrueGuns(C.Form, G.Model);
 		// A liquid-cooled engine hit in its cooling trails white glycol; a radial, blue-grey oil smoke (the art director).
 		// The rules name it (extra.cool); an older recording does not, and the model's name tells.
 		static const char* Cooled[] = { "Spitfire", "Bf109", "Mustang", "Warhawk", "Hurricane", "Yak", "Sturmovik", "Stuka", "He111", "Lancaster" };
@@ -6988,7 +7098,9 @@ namespace AirShow
 			const int N = SlabsOf(S, Slabs);
 			for (int K = 0; K < N; ++K)
 			{
-				const Vec O = From - Slabs[K].Mid;
+				// (the row "flyGunTrue": her fuselage, wing and tail at their height in her file, HullZ, 0 with it off; her engines,
+				// the slabs after those four, stand where her file has them as they are)
+				const Vec O = From - Slabs[K].Mid - Vec(0.0, 0.0, K < 4 ? S.HullZ : 0.0);
 				const double Os[3] = { O.X, O.Y, O.Z }, Ds[3] = { Way.X, Way.Y, Way.Z };
 				const double Hs[3] = { Slabs[K].Half.X + Grow, Slabs[K].Half.Y + Grow, Slabs[K].Half.Z + Grow };
 				double Lo = Near, Hi = Far;
@@ -7048,6 +7160,14 @@ namespace AirShow
 			if (std::fabs(D.X) <= Slabs[K].Half.X + Grow && std::fabs(D.Y) <= Slabs[K].Half.Y + Grow && std::fabs(D.Z) <= Slabs[K].Half.Z + Grow) return true;
 		}
 		return false;
+	}
+
+	bool InOwnAirframe(const Shape& S, const Vec& P)
+	{
+		if (S.HullZ == 0.0) return InAirframe(S, P, 0.0);
+		Slab Slabs[10];
+		const int N = SlabsOf(S, Slabs);
+		return InSlabs(Slabs, 4, P - Vec(0.0, 0.0, S.HullZ), 0.0) || (N > 4 && InSlabs(Slabs + 4, N - 4, P, 0.0));
 	}
 
 	Vec RoundAt(const Vec& Muzzle, const Vec& Vel, double Age, double Drag, double Drop)
@@ -8195,7 +8315,22 @@ namespace AirShow
 		// (the turrets and the mounts with one place of their own first, so a second gun looking the same way never
 		// takes the tail gunner's window or a turret's; then the others, each in its row's order)
 		std::map<const Gun*, std::string> Windows;
-		for (int Round = 0; Round < 2; ++Round)
+		if (C.Form.bRearGun)
+		{
+			// (the row "flyGunTrue": of the guns the rules arm her with, her country's land bomber's, the one her rear gunner's is
+			// most like: a turret on the back, else a gun that looks up and aft, else the tail's)
+			const Gun* Rear = nullptr;
+			int Least = 3;
+			for (const Gun& Row : L.Guns)
+			{
+				if (Row.Mount == "fixed") continue;
+				const std::string First = ChoicesOf(Row).front();
+				const int Like = First == "top" ? 0 : First == "radio" ? 1 : First == "tail" ? 2 : 3;
+				if (Like < Least) { Least = Like; Rear = &Row; }
+			}
+			if (Rear) Windows[Rear] = "top";
+		}
+		else for (int Round = 0; Round < 2; ++Round)
 		{
 			for (const Gun& Row : L.Guns)
 			{
@@ -8227,6 +8362,25 @@ namespace AirShow
 			M.Row = &Row;
 			M.Window = Its->second;
 			M.Station = C.Form.Stations.at(Its->second);
+			if (bGunTrue && !C.Form.bRearGun)
+			{
+				// (the row "flyGunTrue": this mount's own guns in her file, by the sockets its row names, each muzzle in its own
+				// place: a window's rule for one that names none)
+				std::vector<Vec> Each;
+				Vec Sum;
+				for (const std::string& Socket : Row.At)
+				{
+					const auto Own = C.Form.Guns.find(Socket);
+					if (Own == C.Form.Guns.end()) break;
+					Each.push_back(Own->second);
+					Sum = Sum + Own->second;
+				}
+				if (!Each.empty() && Each.size() == Row.At.size())
+				{
+					M.Station = Sum * (1.0 / static_cast<double>(Each.size()));
+					for (const Vec& Muzzle : Each) M.Barrels.push_back(Muzzle - M.Station);
+				}
+			}
 			M.Index = Index;
 			Mounts.push_back(M);
 			Index += std::max(4, Of);
@@ -8316,6 +8470,8 @@ namespace AirShow
 		else
 		{
 			// A power turret: the top one above the wing, the ball below, the chin ahead and below.
+			// (the row "flyGunTrue": a rear gunner sits with his back to the pilot and fires aft of her beam)
+			if (C.Form.bRearGun && Fx_ > 0.0) return false;
 			if (!(M.Window == "top" ? Pitch > -5.0 : M.Window == "ball" ? Pitch < 5.0 : M.Window == "chin" ? Fx_ > 0.0 && Pitch < 20.0 : Pitch > 0.0)) return false;
 		}
 		return OwnClear(C, M.Station, Norm(Vec(Fx_, Fy, Fz)));
@@ -9069,6 +9225,22 @@ namespace AirShow
 				if (S->bLineWaited) Check.GunLineMarks.push_back({ S->Id, 'c', AirT, S->OnAt });
 				S->LineSince = -1.0;
 			}
+			if (bGunTrue)
+			{
+				// (the row "flyGunTrue": his sidestep past the fighter's edge jumps as it rolls or crosses his sights close in. A
+				// line it would take a quicker hand than his to bring round is not fired: his finger is off a moment, and he comes
+				// on again there. Never a burst the battle counted, his to land: the hit it carries is owed)
+				if (!bStrikes && !S && G.ShownAt >= 0.0 && AirT > G.ShownAt && AirT - G.ShownAt < 0.1
+					&& Between(Way, G.Shown) > (Row.Mount == "hand" ? 50.0 : 40.0) * 1.1 * Deg * (AirT - G.ShownAt))
+				{
+					Check.HeldSteps++;
+					Check.SwingHolds++;
+					G.HoldUntil = std::max(G.HoldUntil, AirT + 0.25);
+					continue;
+				}
+				G.Shown = Way;
+				G.ShownAt = AirT;
+			}
 			const bool bLow = !bStrikes && Low(B, Way);
 			bool bDown = false;
 			const int Of = std::max(1, static_cast<int>(Row.At.size()));
@@ -9077,7 +9249,9 @@ namespace AirShow
 			for (int K = 0; K < Of; ++K)
 			{
 				// A twin mount is one opening: its two guns side by side in it, laid together.
-				const Vec Here = Local(C, Man.M.Station + Vec(0.0, Of > 1 ? (K == 0 ? -0.15 : 0.15) : 0.0, 0.0)) + Lift;
+				// (the row "flyGunTrue": each from its own muzzle)
+				const Vec Beside = static_cast<size_t>(K) < Man.M.Barrels.size() ? Man.M.Barrels[static_cast<size_t>(K)] : Vec(0.0, Of > 1 ? (K == 0 ? -0.15 : 0.15) : 0.0, 0.0);
+				const Vec Here = Local(C, Man.M.Station + Beside) + Lift;
 				Want W;
 				W.Fl = B.Fl;
 				W.F.Kind = FxKind::Gun;

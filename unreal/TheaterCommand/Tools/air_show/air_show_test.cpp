@@ -41,6 +41,8 @@ namespace
 		if (RowEnv("AIR_SHOW_BOX_APART")) S.SetBoxApart(true);
 		// (pass 3 of 15 December 2026: AIR_SHOW_SHIP_FLAK=1 "Ships throw up a wall of anti-aircraft fire", Show::SetShipFlak)
 		if (RowEnv("AIR_SHOW_SHIP_FLAK")) S.SetShipFlak(true);
+		// (pass 4 of 22 December 2026: AIR_SHOW_GUN_TRUE=1 "Gunners' fire true to their guns", Show::SetGunTrue)
+		if (RowEnv("AIR_SHOW_GUN_TRUE")) S.SetGunTrue(true);
 	}
 
 	/**
@@ -369,7 +371,9 @@ namespace
 						const Vec L = Into(Fr, AirShow::RoundAt(R.From, R.Vel, At, R.Drag, R.Drop) - (P.At - PlaneVel * (Air - (R.Born + At))));
 						// (a round that ends: where it ends is its strike, or the mark it stopped short of)
 						const bool bLast = R.bEnds && At >= R.End - 0.0025;
-						if (AirShow::InAirframe(Sh, L, 0.0))
+						// (its own fuselage where her file has it, with "Gunners' fire true to their guns" on, as the show has it
+						// there: Shape::HullZ, 0 with it off)
+						if (bOwn ? AirShow::InOwnAirframe(Sh, L) : AirShow::InAirframe(Sh, L, 0.0))
 						{
 							if (bLast) { EndOn = P.Key; EndLocal = L; }
 							else bIn = true;
@@ -581,7 +585,11 @@ namespace
 		{
 			const std::string Name = P.Model + (P.bFighter ? "/f" : "/b");
 			auto It = Shapes.find(Name);
-			if (It == Shapes.end()) It = Shapes.emplace(Name, AirShow::ShapeOf(P.Model, P.bFighter)).first;
+			if (It == Shapes.end())
+			{
+				It = Shapes.emplace(Name, AirShow::ShapeOf(P.Model, P.bFighter)).first;
+				if (RowEnv("AIR_SHOW_GUN_TRUE") && !P.bFighter) AirShow::LayTrueGuns(It->second, P.Model);
+			}
 			return It->second;
 		}
 		std::vector<Round> Flying;
@@ -1694,6 +1702,12 @@ int main(int Argc, char** Argv)
 	}
 	std::printf("  gunners' lines swing %.1f deg/s (half), %.1f (9 in 10), %.1f (99 in 100); %ld pairs on one fighter, %ld on one spot\n",
 	            SwingMid, Swing90, Swing99, WebPairs, WebOnePoint);
+	if (RowEnv("AIR_SHOW_GUN_TRUE"))
+	{
+		const long Fast = static_cast<long>(Swings.end() - std::upper_bound(Swings.begin(), Swings.end(), 55.0));
+		std::printf("  gunners' fire true to their guns: %ld of %zu lines swung faster than 55 deg/s (%.2f in 100); %ld steps held for it\n",
+		            Fast, Swings.size(), Swings.empty() ? 0.0 : 100.0 * static_cast<double>(Fast) / static_cast<double>(Swings.size()), Show.Checked().SwingHolds);
+	}
 	std::printf("  chase view: %ld squadron lines stepped round (%ld aircraft), %ld falls stepped on from, %ld wrong%s%s\n",
 	            ChaseLines, ChaseAircraft, ChaseFalls, ChaseBad, ChaseBad ? ", first: " : "", ChaseFirstBad.c_str());
 	std::printf("  rides on the fighters at the bombers: %d seconds with one closing, the ride on a bomber in %d, head-on in %d, its quarry %.0f m off on the mean\n",

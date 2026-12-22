@@ -457,9 +457,18 @@ namespace AirShow
 		std::vector<Vec> Engines;                // engine.1 (port outer) onward
 		std::map<std::string, Vec> Stations;     // nose, chin, top, ball, waistL, waistR, tail, radio
 		bool bDive = false;                      // a dive bomber: brakes, a 5 g pull-out
+		// (the row "flyGunTrue", LayTrueGuns; empty, 0 and false with it off)
+		std::map<std::string, Vec> Guns;         // her file's gunners' muzzles by socket ("turret.3"), about the middle of her box
+		double HullZ = 0.0;                      // how high her fuselage's middle lies from the middle of her box
+		bool bRearGun = false;                   // one gunner alone, at her back seat (window "top"), firing aft
 	};
 	/** The built-in shape of a model, by name, until the model files carry their sockets. */
 	Shape ShapeOf(const std::string& Model, bool bFighter);
+	/** "Gunners' fire true to their guns" (Show::SetGunTrue): a bomber's shape with every gunner's window at his own gun in
+	 * the file she is drawn from, and no window on an aircraft with a rear gunner alone but his. */
+	void LayTrueGuns(Shape& S, const std::string& Model);
+	/** Whether a bomber's one gunner is at her back seat: the carrier aircraft, the Stuka, the Sturmovik. */
+	bool RearGunOnly(const std::string& Model);
 	/**
 	 * The finer B-17 (the Battle rules card's "Finer B-17", row b17Fine, release 2): whether this battle draws the B-17 from
 	 * the modeller's newer file, set once as an air battle begins (AAirBattle::B17FineRead) and read by ShapeOf, whose
@@ -521,6 +530,9 @@ namespace AirShow
 	/** Whether a point of an aircraft's own frame lies in its airframe (the fuselage, the wing, the tailplane, the
 	 * fin), grown by Grow metres all round: what a round strikes, and what a stream laid to miss is kept clear of. */
 	bool InAirframe(const Shape& S, const Vec& Point, double Grow = 0.0);
+	/** Whether a round of her own gunner's is in her: her fuselage, wing and tail at their height in her file (LayTrueGuns;
+	 * InAirframe's where they are not laid, "Gunners' fire true to their guns" off). */
+	bool InOwnAirframe(const Shape& S, const Vec& Point);
 	/** A round's place Age seconds after it left the muzzle at Vel (its gun's speed along its aim and the aircraft's
 	 * own velocity): the effects kit's own flight for an air gun's round, slowing by Drag a second and falling. */
 	Vec RoundAt(const Vec& Muzzle, const Vec& Vel, double Age, double Drag = 0.36, double Drop = 9.81);
@@ -620,6 +632,9 @@ namespace AirShow
 		 * battle counted whose gunner held for one, and the losses among them; those handed back for another window, and
 		 * the losses among them. */
 		long GunLineSteps = 0, GunLineCarrying = 0, GunLineSkips = 0;
+		/** (SetGunTrue; 0 with it off) Stream steps held because the sidestep past a fighter's edge would have swung a
+		 * gunner's line faster than he lays it (in HeldSteps too). */
+		long SwingHolds = 0;
 		int GunLineBursts = 0, GunLineKills = 0, GunLineHanded = 0, GunLineKillsHanded = 0;
 		/** (and the losses held on past their time for a window's line to clear; those the battle named a bomber for that
 		 * went to another of her box, every window of hers that bore having a friend in its line) */
@@ -1086,6 +1101,17 @@ namespace AirShow
 		 * SetGunLine(false) only): the gunners fire as they did before it, to the byte.
 		 */
 		void SetGunLine(bool bOn) { bGunLine = bOn; }
+		/**
+		 * "Gunners' fire true to their guns" (release 2 pass 4, 22 December 2026; AIR-SCENE.md item 111). On, every bomber's
+		 * gunner fires from where her file has his gun (LayTrueGuns: his sockets, each muzzle its own), not from a window laid
+		 * by one rule for every bomber; a carrier aircraft's one gunner is at her back seat and fires aft, and she has no nose,
+		 * belly or waist gun she never had; and a burst meant to miss is not fired where stepping it past the fighter's edge
+		 * would swing his gun faster than he lays it. Looks only: who is lost and when stay the battle's. Set before the first
+		 * view is taken: an aircraft has the guns she was made with. Off here (every test and probe as it was, to the byte);
+		 * the air battle sets it from the Battle rules card's row "flyGunTrue".
+		 */
+		void SetGunTrue(bool bOn) { bGunTrue = bOn; MountsKept.clear(); }
+		bool GunTrue() const { return bGunTrue; }
 		bool GunLine() const { return bGunLine; }
 		double GunLineM = 5.0, GunLineWait = 0.75;
 		/** (SetGunLine) Whether a loss whose time is up still waits for a window's line to clear (Advance): GiveGunners
@@ -1543,6 +1569,7 @@ namespace AirShow
 			std::string Window;
 			Vec Station;
 			int Index = 32;
+			std::vector<Vec> Barrels; // (SetGunTrue) each of its guns' muzzles from Station; empty: side by side in it
 		};
 		/** A gun as the gunnery sees it: where its rounds leave, what carries them, how they fly, whose it is. */
 		struct Barrel
@@ -1623,6 +1650,8 @@ namespace AirShow
 			double HoldUntil = 0.0; // no clean line: his finger off the trigger until then
 			Vec Push;               // the side of the fighter his stream last went wide by (the fighter's own frame)
 			double PushAt = -1e9;
+			Vec Shown;              // (SetGunTrue) his line as his last round left it, sidestep and all, and when
+			double ShownAt = -1.0;
 		};
 		std::map<int, Lay> Lays;
 		/** The gunnery's own dice: nothing it draws moves the pilots' or the weaves'. */
@@ -1678,6 +1707,7 @@ namespace AirShow
 		bool bFlakHits = false;              // (SetFlakHits)
 		bool bNoStall = false;               // (SetNoStall)
 		bool bBoxApart = false;             // (SetBoxApart)
+		bool bGunTrue = false;              // (SetGunTrue)
 		bool bShipFlak = false;             // (SetShipFlak)
 		long PilotSteps = 0;                 // the pilots' steps flown so far (Craft::PlaceStep)
 		bool bGunLine = true;                // (SetGunLine: on for everyone, a fault mended; off only in a test)
