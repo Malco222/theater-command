@@ -4,7 +4,7 @@
 import type { FoughtAir } from './airfought';
 import { KIND, MEN_PER_DIV, STACK, type Agent, type AirFleet, type AirMission, type AirReport, type BattleReport, type Build, type Cash, type Corps, type CrewOrder, type Field, type Fleet, type Game, type General, type Headline, type Ships, type ShoreReport, type Kind, type Mission, type Posture, type Region, type Skill, type Stance } from './types';
 import { plansView, type PlanItem } from './plans';
-import { airBattles, airBases, airTargets, crowdedNews, moveTargets, overOcean, previewAir, rebaseAir, setMission, shipAir, spreadAir, type AirAssess } from './air';
+import { AIRWAR, airBattles, airBases, airTargets, airWar, crowdedNews, moveTargets, overOcean, previewAir, rebaseAir, setMission, shipAir, spreadAir, type AirAssess } from './air';
 import { raidFogOn, rememberSkies } from './airfog';
 import { fleetKnown, fleetsSeen, flyAboard, flyAshore, plannedStrike, searchOptions, searchSea, seaPicture, syncWings, wingCards, type DeckOption, type FleetSeen, type SeaPicture, type SearchOption, type WingCard } from './carriers';
 import { planSeaBattle, type SeaPlan } from './seaplan';
@@ -779,7 +779,9 @@ export function softenOptions(g: Game, corps: Corps[], target: Region): SoftenVi
     ? { corps: who.id, name: who.name, why: whyNoProbe(g, who, target), ap: P.ap, men: probeCost(g, who), wear: Math.round(Math.min(P.wear * probeWeight(who), works) * 10) / 10, fresh, weight: probeWeight(who), full: P.weight ?? 0 }
     : { corps: -1, name: '', why: 'No corps of yours stands beside that line with moves left.', ap: P.ap, men: 0, wear: Math.min(P.wear, works), fresh, weight: 1, full: P.weight ?? 0 };
   let bomb: SoftenView['bomb'] = null;
-  if (raidKinds(g, g.human).some((k) => k.key === 'line')) {
+  // (Only whether the kind is on the menu: raidKinds counts every target every group could fly against, which was
+  // nine tenths of the attack card's time in a large war.)
+  if (airWar(g) && AIRWAR.raids.kinds.some((k) => k.key === 'line')) {
     if (works <= 0) bomb = { why: 'Nobody there is dug in: there are no fieldworks to bomb.', groups: 0, bombers: 0, wear: 0, verdict: '' };
     else {
       const plan = planRaid(g, 'line', target.id, undefined, g.human);
@@ -2512,8 +2514,8 @@ export function setCityDamage(g: Game, on: boolean): boolean {
 export { raidFogShipped, setRaidFog } from './airfog';
 
 /** A town's damage as the player sees it on clicking it: how badly, what it costs him, the price of a repair and why not. Null where it stands whole. */
-export function cityDamage(g: Game, region: number): RepairView | null {
-  return damageRules(g) ? repairView(g, region, g.human) : null;
+export function cityDamage(g: Game, region: number, gain = true): RepairView | null {
+  return damageRules(g) ? repairView(g, region, g.human, undefined, gain) : null;
 }
 
 /** Every damaged town the player holds, the ones whose damage costs him most first. */
