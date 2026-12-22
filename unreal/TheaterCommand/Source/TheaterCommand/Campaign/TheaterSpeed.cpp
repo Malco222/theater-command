@@ -3,7 +3,10 @@
 #include "TheaterCommand.h"
 #include "Async/Async.h" // (AsyncThread: a fine sheet modelled on a thread of its own, tc.Speed.QuietModel)
 #include "CoreGlobals.h" // (IsInGameThread)
+#include "Campaign/PictureSize.h" // (tc.Speed.Size's arithmetic)
+#include "Campaign/SlowedMacWords.h" // (whether the command line is the Play icon's own)
 #include "Campaign/TheaterStillMesh.h"
+#include "Campaign/WastedPictures.h" // (tc.Speed.Waste's rule)
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/Engine.h" // (GEngine->ForceGarbageCollection: tc.Speed.TidyAside)
@@ -162,6 +165,20 @@ namespace
 		TEXT("tc.Speed.FrameCap"), 0,
 		TEXT("0 leaves the frames free, as before (a cool Mac draws 80 to 97 pictures a second for a screen that shows 60, and the chip's work for the rest is only heat). 20 to 240 holds the game to that many frames a second (t.MaxFPS, set by code: a value set by hand or by -TheaterSet stays); -1 has each frame wait for the screen's refresh (r.VSync 1). Seen at once; set back to 0, both are put back as they stood. The same picture either way. A capped game sleeps between frames, and macOS stretches the sleeps when the screen is dark or the window hidden: time it on a lit screen, the window in front."));
 
+	TAutoConsoleVariable<int32> CVarWaste(
+		TEXT("tc.Speed.Waste"), 0,
+		TEXT("0 draws as many pictures as the Mac can, wherever the window is, as before. 1 draws none that nobody sees: a hair over the screen's sixty a second at most; thirty where no key, button or mouse has been touched for ten seconds on the start screen or thirty on the map, with nothing under way, free again in the frame of the first touch; ten where the window has stood behind another for two seconds and a half (thirty while a battle or the month runs on it). Put in force as tc.Speed.FrameCap is, and a lower cap stands. Only in a game played from the Play icon: a run with a test's words on its command line keeps the frames it had; 2 has it in any run. The same picture either way. Set by release 2's ship list."));
+
+	TAutoConsoleVariable<int32> CVarSize(
+		TEXT("tc.Speed.Size"), 0,
+		TEXT("0 draws the picture at the size the window gives it, as before. 1 lets the size follow the graphics chip: where two seconds together make too few frames (under tc.Speed.SizeAim, or a lower cap in force) and the chip is the reason, the picture is drawn a little smaller, at most a tenth each way at a step and never under tc.Speed.SizeLeast of its own size, and filled out by Unreal's upscaler as it always is; it comes back a small step at a time, on trial, once the frames hold. The lettering is not touched. Only in a game played from the Play icon; 2 has it in any run. Not with -TheaterLandSize or -TheaterAirSize, which set the same size. It changes the picture a little in the heaviest minutes: not on without the art director's pairs and the hot Mac's times."));
+	TAutoConsoleVariable<float> CVarSizeAim(
+		TEXT("tc.Speed.SizeAim"), 50.0f,
+		TEXT("tc.Speed.Size: the frames a second it works for (30 to 60), where no lower cap is in force."));
+	TAutoConsoleVariable<float> CVarSizeLeast(
+		TEXT("tc.Speed.SizeLeast"), 0.85f,
+		TEXT("tc.Speed.Size: the least the picture is drawn at, as a share of its own size each way (0.7 to 1)."));
+
 	TAutoConsoleVariable<int32> CVarPace(
 		TEXT("tc.Speed.Pace"), 0,
 		TEXT("0 leaves the frames as tc.Speed.FrameCap has them, as before. 1 keeps a steady pace by the Mac's own word on its heat: while the Mac is cool nothing is touched; when it says it is warming (moderate, 1 of 4) the game holds itself to tc.Speed.PaceWarm frames a second, and when it says heavy (2 of 4) or worse, to tc.Speed.PaceHot. A step is lifted again once the Mac has said the lower level for tc.Speed.PaceRest seconds together, and twice as long each time it warms again soon after one was lifted; a lifted step the game cannot hold is taken back (tc.Speed.PaceTrial). A Mac with no fan slows its own chip about half a minute after it says heavy, by a quarter to nearly a half: a game that asks less of it before then keeps an even pace where it had 60 and then a fall. The same picture either way. Where the machine does not tell its heat, nothing is done."));
@@ -300,7 +317,16 @@ namespace
 	bool bCapSetMax = false, bCapSetSync = false; // (...whether it set t.MaxFPS or r.VSync itself, and so has them to put back)
 	float CapMaxWas = 0.0f; // (...t.MaxFPS as it stood before)
 	int32 CapSyncWas = 0; // (...and r.VSync)
-	bool bCapPaced = false; // (...and whether it was tc.Speed.Pace that asked for the cap in force)
+	enum class ECapOf : uint8 { FrameCap, Pace, Waste };
+	ECapOf CapOf = ECapOf::FrameCap; // (...and which switch asked for the cap in force: tc.Speed.FrameCap, tc.Speed.Pace or tc.Speed.Waste)
+	FWastedPictures Waste; // (tc.Speed.Waste: since when the window has been behind, and what the last answer rests on)
+	bool bTableStart = false, bTableUnderWay = false; // (...what the table is doing, as the player's tick last said: NoteTable)
+	bool bWasteFront = false; // (...whether the window was in front at the last look)
+	double WasteFrontAt = 0.0; // (...and since when: coming forward counts as a touch)
+	FPictureSize PictureSize; // (tc.Speed.Size)
+	float SizeOwn = 0.0f; // (...r.ScreenPercentage as the game set it by itself; 0: not read yet)
+	float SizeLaid = 0.0f; // (...and as this file last laid it: anything else read back is somebody's new setting)
+	double SizeFrameLast = 0.0; // (...when its last frame was)
 	int32 PaceLevel = 0; // (tc.Speed.Pace: the step in force: 0 none, 1 the warm pace, 2 the hot one)
 	int32 PaceHeat = -1; // (...the heat it was last told: the Mac's own word, or tc.Speed.PaceTry's)
 	int32 PaceRelapses = 0; // (...how many times running the Mac warmed again soon after a step was lifted, to three)
@@ -1382,6 +1408,108 @@ namespace TheaterSpeed
 		return bPaced ? Paced : Want;
 	}
 
+	/** The switch's name, for the log. */
+	static const TCHAR* CapName(ECapOf Of)
+	{
+		return Of == ECapOf::Pace ? TEXT("tc.Speed.Pace") : Of == ECapOf::Waste ? TEXT("tc.Speed.Waste") : TEXT("tc.Speed.FrameCap");
+	}
+
+	bool IsPlayersRun()
+	{
+		// (the words typed, not those release 2's ship list adds as the game starts)
+		static const bool bPlayers = !FApp::IsUnattended() && !SlowedMacWords::IsTestRun(FCommandLine::GetOriginal());
+		return bPlayers;
+	}
+
+	void NoteTable(bool bStartScreen, bool bUnderWay)
+	{
+		bTableStart = bStartScreen;
+		bTableUnderWay = bUnderWay;
+	}
+
+	/** tc.Speed.Waste: the pictures a second worth drawing now; 0 where it asks for nothing. (See WastedPictures.h.) */
+	static int32 WasteCapNow()
+	{
+		const int32 Asked = CVarWaste.GetValueOnGameThread();
+		if (Asked <= 0 || (Asked == 1 && !IsPlayersRun()) || !FSlateApplication::IsInitialized())
+		{
+			Waste = FWastedPictures();
+			bWasteFront = false;
+			return 0;
+		}
+		const FSlateApplication& Slate = FSlateApplication::Get();
+		const double Now = FPlatformTime::Seconds();
+		const bool bFront = Slate.IsActive();
+		if (bFront && !bWasteFront)
+		{
+			WasteFrontAt = Now; // (come forward by the Dock or Command and Tab: no key of ours, and a touch all the same)
+		}
+		bWasteFront = bFront;
+		return Waste.Cap(Now, bFront, Now - FMath::Max(Slate.GetLastUserInteractionTime(), WasteFrontAt), bTableStart, bTableUnderWay);
+	}
+
+	/**
+	 * tc.Speed.Size: one frame for the picture's size (see PictureSize.h, which has the arithmetic). The game sets
+	 * r.ScreenPercentage itself when its window changes size; whatever is read that this file did not lay is taken for
+	 * its new own size, and the share begins again at the whole of it.
+	 */
+	static void TickPictureSize(double Now)
+	{
+		static IConsoleVariable* const Drawn = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
+		if (!Drawn)
+		{
+			return;
+		}
+		const int32 Asked = CVarSize.GetValueOnGameThread();
+		const float Stands = Drawn->GetFloat();
+		const bool bOurs = SizeLaid > 0.0f && FMath::IsNearlyEqual(Stands, SizeLaid, 0.01f);
+		if (Asked <= 0 || (Asked == 1 && !IsPlayersRun()))
+		{
+			if (bOurs && PictureSize.Share < 1.0)
+			{
+				Drawn->Set(SizeOwn, ECVF_SetByCode);
+				UE_LOG(LogTheater, Display, TEXT("Speed: the picture is drawn at its own size again, r.ScreenPercentage %.1f (tc.Speed.Size 0)"), Drawn->GetFloat());
+			}
+			SizeOwn = SizeLaid = 0.0f;
+			SizeFrameLast = 0.0;
+			PictureSize.Rest();
+			return;
+		}
+		if (!bOurs)
+		{
+			SizeOwn = SizeLaid = Stands;
+			PictureSize.Rest();
+		}
+		const double Took = SizeFrameLast > 0.0 ? Now - SizeFrameLast : 0.0;
+		SizeFrameLast = Now;
+		if (SizeOwn <= 0.0f)
+		{
+			return; // (0: Unreal's own choice of size, which this does not know)
+		}
+		static const IConsoleVariable* const MaxFPS = IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"));
+		const double Cap = MaxFPS ? static_cast<double>(MaxFPS->GetFloat()) : 0.0;
+		PictureSize.Aim = static_cast<double>(FMath::Clamp(CVarSizeAim.GetValueOnGameThread(), 30.0f, 60.0f));
+		PictureSize.Least = static_cast<double>(FMath::Clamp(CVarSizeLeast.GetValueOnGameThread(), 0.7f, 1.0f));
+		// (a fair frame: the window in front, the cap's wait kept to within 2 ms as the pace has it, and not one of the
+		// thirty a second of a game nobody has touched, which say nothing of what the chip can keep up)
+		const bool bInFront = FSlateApplication::IsInitialized() && FSlateApplication::Get().IsActive();
+		const bool bFair = bInFront && !(CapOf == ECapOf::Waste && CapInForce < 60) && !(FApp::GetIdleTime() > 0.0 && FApp::GetIdleTimeOvershoot() >= 0.002);
+		const double ChipMs = FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+		const double ShareWas = PictureSize.Share;
+		const FPictureSize::EStep Step = PictureSize.Frame(Now, Took, ChipMs, Cap, bFair);
+		if (Step == FPictureSize::EStep::None)
+		{
+			return;
+		}
+		Drawn->Set(SizeOwn * static_cast<float>(PictureSize.Share), ECVF_SetByCode);
+		SizeLaid = SizeOwn * static_cast<float>(PictureSize.Share);
+		const bool bTaken = FMath::IsNearlyEqual(Drawn->GetFloat(), SizeLaid, 0.01f);
+		UE_LOG(LogTheater, Display, TEXT("Speed: the picture is drawn at %.0f hundredths of its own size, was %.0f (%s; the chip %.1f ms, %.0f frames a second asked): r.ScreenPercentage %.1f%s (tc.Speed.Size)"),
+			PictureSize.Share * 100.0, ShareWas * 100.0,
+			Step == FPictureSize::EStep::Down ? TEXT("two seconds fell short") : Step == FPictureSize::EStep::Up ? TEXT("a step up, on trial") : TEXT("the step up taken back"),
+			ChipMs, PictureSize.Asked(Cap), Drawn->GetFloat(), bTaken ? TEXT("") : TEXT(", set by hand or by -TheaterSet"));
+	}
+
 	/** tc.Speed.Pace: no lifted step is on trial. */
 	static void EndPaceTrial()
 	{
@@ -1734,17 +1862,25 @@ namespace TheaterSpeed
 	 */
 	static void ApplyFrameCap()
 	{
-		// (tc.Speed.Pace: its cap where it asks for fewer frames than tc.Speed.FrameCap does: see CapWanted.)
+		// (tc.Speed.Pace: its cap where it asks for fewer frames than tc.Speed.FrameCap does: see CapWanted. And
+		// tc.Speed.Waste's where it asks for fewer than both.)
 		bool bPaced = false;
-		const int32 Want = CapWanted(PaceLevel, bPaced);
+		int32 Want = CapWanted(PaceLevel, bPaced);
+		ECapOf Of = bPaced ? ECapOf::Pace : ECapOf::FrameCap;
+		const int32 Wasted = WasteCapNow();
+		if (Wasted > 0 && (Want == 0 || (Want < 0 && Wasted < 60) || (Want > 0 && Wasted < Want)))
+		{
+			Want = Wasted;
+			Of = ECapOf::Waste;
+		}
 		if (Want == CapInForce)
 		{
-			bCapPaced = bPaced; // (the same cap, and whose it is now: the pace's 45 under a tc.Speed.FrameCap since set to 45, or the other way)
+			CapOf = Of; // (the same cap, and whose it is now: the pace's 45 under a tc.Speed.FrameCap since set to 45, or the other way)
 			return;
 		}
-		const TCHAR* const Why = bPaced ? TEXT("tc.Speed.Pace") : TEXT("tc.Speed.FrameCap");
-		const TCHAR* const WhyWas = bCapPaced ? TEXT("tc.Speed.Pace") : TEXT("tc.Speed.FrameCap"); // (whose cap is put back)
-		bCapPaced = bPaced;
+		const TCHAR* const Why = CapName(Of);
+		const TCHAR* const WhyWas = CapName(CapOf); // (whose cap is put back)
+		CapOf = Of;
 		static const TCHAR* const MaxName = TEXT("t.MaxFPS");
 		static const TCHAR* const SyncName = TEXT("r.VSync");
 		IConsoleVariable* MaxFPS = IConsoleManager::Get().FindConsoleVariable(MaxName);
@@ -1770,10 +1906,10 @@ namespace TheaterSpeed
 				return;
 			}
 			CapMaxWas = MaxFPS->GetFloat(); // (read after this file's own earlier cap is put back: never a value it set)
-			if (bPaced && CapMaxWas > 0.0f && CapMaxWas <= static_cast<float>(Want))
+			if (Of != ECapOf::FrameCap && CapMaxWas > 0.0f && CapMaxWas <= static_cast<float>(Want))
 			{
-				// (the pace only ever asks for fewer frames: a limit already at or under its own, a tester's or a
-				// player's, is not raised because the Mac is warming)
+				// (the pace, and tc.Speed.Waste, only ever ask for fewer frames: a limit already at or under their own, a
+				// tester's or a player's, is not raised because the Mac is warming)
 				UE_LOG(LogTheater, Display, TEXT("Speed: %s left at %.0f, at or under the %d asked already (%s)"), MaxName, CapMaxWas, Want, Why);
 				return;
 			}
@@ -1811,6 +1947,7 @@ namespace TheaterSpeed
 		TickPace(FPlatformTime::Seconds()); // (tc.Speed.Pace: the step the Mac's heat asks for, which the cap below puts in force)
 		SayLeanLand(FPlatformTime::Seconds()); // (tc.Speed.LeanLand: the line owed two seconds after a lay or a lift)
 		ApplyFrameCap(); // (after the command line's sets, so that -TheaterSet=tc.Speed.FrameCap=60 is in force from the first frame)
+		TickPictureSize(FPlatformTime::Seconds()); // (tc.Speed.Size: after the cap, which says how many frames are asked)
 		// (Speed: tc.Speed.TidyAside, the second half. The frame just ended by the machine's own clock, which the game's
 		// speed and its pauses do not stretch; and when the engine last cleared out, whoever asked.)
 		const double SeenNow = FPlatformTime::Seconds();
@@ -2069,7 +2206,12 @@ namespace TheaterSpeed
 				// (tc.Speed.Pace on: its step, and whether the cap in force is its own. Off, the line is as it was.)
 				// (its cap is its own only where t.MaxFPS took it: one set by hand, or lower already, stands in its place)
 				Cap += FString::Printf(TEXT(", tc.Speed.Pace at step %d of 2%s"), PaceLevel,
-					!bCapPaced ? TEXT("") : bCapSetMax && FMath::IsNearlyEqual(MaxNow, static_cast<float>(CapInForce), 0.5f) ? TEXT(" and the cap its own") : TEXT(" and its cap not in force, t.MaxFPS standing as it was set elsewhere"));
+					CapOf != ECapOf::Pace ? TEXT("") : bCapSetMax && FMath::IsNearlyEqual(MaxNow, static_cast<float>(CapInForce), 0.5f) ? TEXT(" and the cap its own") : TEXT(" and its cap not in force, t.MaxFPS standing as it was set elsewhere"));
+			}
+			if (CapOf == ECapOf::Waste)
+			{
+				Cap += Waste.Why == FWastedPictures::EWhy::Behind ? TEXT(", tc.Speed.Waste's, the window behind another")
+					: Waste.Why == FWastedPictures::EWhy::Idle ? TEXT(", tc.Speed.Waste's, nobody at the keys") : TEXT(", tc.Speed.Waste's, what the screen can show");
 			}
 			UE_LOG(LogTheater, Display, TEXT("Speed: held frames: tc.Speed.FrameCap %s (t.MaxFPS %.0f, r.VSync %d); the engine waited %.1f ms a frame to keep to it, its waits overran by %.1f; the game's window in front in %d of %d frames"),
 				*Cap, MaxNow, SyncNow, WindowIdle / Frames, WindowOverslept / Frames, WindowInFront, WindowFrames);

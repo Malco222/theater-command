@@ -202,7 +202,29 @@ class APlayerController;
  *                         the pictures are taken one a frame after it (PortraitOwed in the log), each appearing in its
  *                         place. A run that takes pictures takes them at once. 0: all in the press's frame, as before.
  *                         The same pictures either way, a few frames later.
- * And one that is off until a run on the Mac says otherwise:
+ * (Release 2, 22 December 2026, from the logs of Brian's own sittings: a start screen that cost 17 to 28 ms of the game's
+ * thread a frame, an older copy left drawing behind his game for six hours, and an evening on the battery's Low Power
+ * Mode. Each 0 here and set to 1 by release 2's ship list.)
+ *   tc.Speed.CalmMenus    1: a card that is drawn smaller to fit (the start screen, the month's card, the research
+ *                         chart) keeps the scale it found while nothing it rests on has changed, so that its text is
+ *                         measured once a frame at the one scale it is drawn at and keeps its shaping (SFitBox,
+ *                         SteadyLayout.h). 0: Unreal's own box, which measures all of it twice a frame, at full size and
+ *                         at its scale, every line shaped afresh each time. The same picture either way.
+ *   tc.Speed.Waste        1: no pictures drawn that nobody sees (WastedPictures.h): 62 a second at most, 30 where nobody
+ *                         has touched anything for a while and nothing is under way, 10 where the window stands behind
+ *                         another (30 with a battle or the month on it). Put in force as tc.Speed.FrameCap is; a lower
+ *                         cap stands. 1 only in a game played from the Play icon (IsPlayersRun): a test's run keeps the
+ *                         frames it always had. 2: in any run. 0: as before.
+ *   tc.Speed.Tell         1: says once, quietly, that Low Power Mode is on or another copy of the game is open
+ *                         (SlowedMac.h). 0: nothing said.
+ * And those that are off until a run on the Mac says otherwise:
+ *   tc.Speed.Size         0 (default): the picture drawn at the size the window gives it. 1: that size follows the
+ *                         graphics chip (PictureSize.h): two seconds that fall short of tc.Speed.SizeAim (50), or of a
+ *                         lower cap, with the chip the reason, take it down by at most a tenth, never under
+ *                         tc.Speed.SizeLeast (0.85) of its own, and it comes back a small step at a time, each on
+ *                         trial for twelve seconds. The lettering keeps every pixel. As Waste, 1 is the Play icon's
+ *                         game alone and 2 any run. It changes the picture a little in the heaviest minutes: off until
+ *                         the hot Mac's times and the art director's pairs.
  *   tc.Speed.FrameCap     0 (default): the frames are free, as before. A cool Mac draws 80 to 97 pictures a second
  *                         for a screen that shows 60 (capture 4, runs K to N), and the chip's work for the rest is only
  *                         heat, on a Mac with no fan. 20 to 240: the game holds itself to that many frames a second
@@ -271,6 +293,14 @@ namespace TheaterSpeed
 
 	/** ("-TheaterSet=name=value,...") Sets the console variables the command line names, once: as the table begins to be laid. */
 	void ApplyCommandLineSets();
+
+	/** Whether this is a game somebody plays: started with the Play icon's own words and no others of the game's (a
+	 * test, a film or a timing has more, or -unattended). Game thread first, the same answer all run. */
+	bool IsPlayersRun();
+
+	/** tc.Speed.Waste: what the table is doing, told by the player's tick just before NoteFrame: whether the start screen
+	 * is up, and whether something is under way that is watched with no hand on it (a battle, the month, a film). */
+	void NoteTable(bool bStartScreen, bool bUnderWay);
 
 	/** Once a frame, from the player's controller: keeps the frame count, and writes the summary when it is due. */
 	void NoteFrame(float DeltaSeconds, UWorld* World);

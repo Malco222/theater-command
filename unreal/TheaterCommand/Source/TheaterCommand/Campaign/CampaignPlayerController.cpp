@@ -1,5 +1,6 @@
 #include "Campaign/CampaignPlayerController.h"
 #include "Campaign/TheaterSpeed.h"
+#include "Campaign/SlowedMac.h" // (release 2, tc.Speed.Tell: a word when the Mac itself slows the game)
 #include "Campaign/CampaignText.h"
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/CampaignSounds.h"
@@ -8582,7 +8583,22 @@ namespace
 
 void ACampaignPlayerController::PlayerTick(float DeltaTime)
 {
+	// (release 2, tc.Speed.Waste) What is watched with no hand on it: a battle or a raid (its own camera is the view), the
+	// month being played or shown, an order being answered, a war being laid, and any run the step player drives.
+	const bool bUnderWay = GetViewTarget() != GetPawn() || IsFightingLive() || IsBusyForSteps() || bMonthTurning || Afterwards.Num() > 0 || !Opening.Laying.IsEmpty() || bScripted;
+	TheaterSpeed::NoteTable(Opening.bVisible, bUnderWay);
 	TheaterSpeed::NoteFrame(DeltaTime, GetWorld()); // ("-TheaterSpeedLog": what the frame costs)
+	{
+		// (release 2, tc.Speed.Tell) The Mac's own reasons for a slow game: on the start screen the title band says them
+		// while they stand (SlowedMac::Words), on the map the news line once, when it has nothing else to say.
+		const bool bInFront = FSlateApplication::IsInitialized() && FSlateApplication::Get().IsActive();
+		SlowedMac::Tick(FPlatformTime::Seconds(), bInFront && !bUnderWay, Opening.bVisible);
+		FString Slowed;
+		if (bInFront && !bUnderWay && IsMapShown() && !IsCardUp() && GetNotice().IsEmpty() && SlowedMac::TakeNews(Slowed))
+		{
+			Notify(Slowed, 12.0);
+		}
+	}
 	if (FilmCritic::On()) { FilmCritic::Frame(*this, DeltaTime); } // film critic: the map's camera and fleets, the strips, the facts file
 	THEATER_SPEED_SCOPE(PlayerTick);
 	Super::PlayerTick(DeltaTime);

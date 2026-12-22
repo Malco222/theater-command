@@ -13,6 +13,7 @@
 #include "Misc/Parse.h"
 #include "Types/ISlateMetaData.h"
 #include "Framework/Application/SlateApplication.h"
+#include "HAL/IConsoleManager.h"
 #include "Widgets/Layout/SScrollBar.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SWrapBox.h"
@@ -395,4 +396,50 @@ int32 SVeil::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, 
 		return SCompoundWidget::OnPaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId, Unseen(InWidgetStyle), bParentEnabled);
 	}
 	return SCompoundWidget::OnPaint(Args, AllottedGeometry, MyCullingRect, OutDrawElements, LayerId, InWidgetStyle, bParentEnabled);
+}
+
+namespace
+{
+	TAutoConsoleVariable<int32> CVarCalmMenus(
+		TEXT("tc.Speed.CalmMenus"), 0,
+		TEXT("1: a card drawn smaller to fit the screen (the start screen, the month's card, the research chart) keeps the scale it found while nothing it is found from has changed, and its text is measured once a frame. 0: it is measured twice a frame, at full size and at its scale, every line shaped afresh each time, as before. The same picture either way. Set by release 2's ship list."));
+}
+
+void SFitBox::Construct(const FArguments& InArgs)
+{
+	SScaleBox::Construct(SScaleBox::FArguments()
+		.Stretch(EStretch::ScaleToFit)
+		.StretchDirection(EStretchDirection::DownOnly)
+		.HAlign(InArgs._HAlign)
+		.VAlign(InArgs._VAlign)
+		[
+			InArgs._Content.Widget
+		]);
+}
+
+bool SFitBox::CustomPrepass(float LayoutScaleMultiplier)
+{
+	SWidget& Inside = ChildSlot.GetWidget().Get();
+	const FVector2D Room(GetPaintSpaceGeometry().GetLocalSize());
+	// (NeedsPrepass: something has asked for this box itself to be measured again, as Unreal's own does when it is drawn
+	// in a room of another size.)
+	if (bFound && !NeedsPrepass() && FoundScale == LayoutScaleMultiplier && FoundRoom.Equals(Room) && Inside.GetVisibility() != EVisibility::Collapsed
+		&& CVarCalmMenus.GetValueOnAnyThread() != 0)
+	{
+		Inside.SlatePrepass(LayoutScaleMultiplier * GetRelativeLayoutScale(0, LayoutScaleMultiplier));
+		if (FVector2D(Inside.GetDesiredSize()).Equals(FoundSize, 0.0))
+		{
+			return false; // (measured, at the scale it is drawn at: nothing more to do)
+		}
+	}
+	bFound = true;
+	FoundScale = LayoutScaleMultiplier;
+	FoundRoom = Room;
+	return SScaleBox::CustomPrepass(LayoutScaleMultiplier);
+}
+
+FVector2D SFitBox::ComputeDesiredSize(float LayoutScaleMultiplier) const
+{
+	FoundSize = FVector2D(ChildSlot.GetWidget()->GetDesiredSize()); // (its content has just been measured at the scale found)
+	return SScaleBox::ComputeDesiredSize(LayoutScaleMultiplier);
 }
