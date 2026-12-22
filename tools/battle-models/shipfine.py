@@ -36,6 +36,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
+import turnout
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 THREADS = 2
 RAYS = 64
@@ -614,6 +616,9 @@ def finish(D, mid=None, far=None, cuts=True, log=print, buried=False):
     if D.get("kind") != "ship":
         raise SystemExit("not a ship model: kind %r" % D.get("kind"))
     raise_scopes(D)
+    plates, area = turnout.mend(D["near"], D["paint_names"], D["length"])   # (her shell's plates all looking outward, before anything is measured on them)
+    if plates:
+        log("      plates of her hull turned to look outward: %d, %.0f square metres" % (plates, area))
     tm, tf = SPARE[class_of(D)]
     tm, tf = mid or tm, far or tf
     M = Mesh(D["near"])

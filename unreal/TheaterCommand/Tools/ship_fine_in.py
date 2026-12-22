@@ -30,6 +30,9 @@ import zlib
 
 import numpy as np
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tools", "battle-models"))
+import turnout  # noqa: E402  (whether her hull's plates all look outward: the game draws a plate from its face only)
+
 FORMS = ("near", "mid", "far")
 
 
@@ -166,6 +169,10 @@ def main(out, paths):
         if model.get("kind") != "ship":
             sys.exit("%s is not a ship" % path)
         print(name)
+        for form in FORMS:
+            plates, area = turnout.mend(model[form], model["paint_names"], model["length"], look=True)
+            if plates:
+                sys.exit("%s, %s: %d plates of her hull (%.1f square metres) look inward: tools/battle-models/turnout.py" % (name, form, plates, area))
         turrets, group = turrets_of(model)
         head = {"name": model["name"], "about": model.get("about", ""), "kind": "ship"}
         for k in ("length", "beam", "draught", "waterline", "rust"):

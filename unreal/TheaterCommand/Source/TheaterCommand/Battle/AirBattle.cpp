@@ -2036,6 +2036,8 @@ void AAirBattle::Raise()
 			// fleet action, dark and oily low and falling back over her deck; a bomb's column is the looks table's. Off: none
 			// named, as before)
 			TMap<FString, FString> ShipColumns;
+			FString Column;
+			const bool bTorpedoColumn = FParse::Value(FCommandLine::Get(), TEXT("TheaterSeaTorpedoColumn="), Column, false) && Column == TEXT("1");
 			for (const std::pair<std::string, std::string>& Row : SeaSplashRows::Columns(false, bTorpedoColumn))
 			{
 				ShipColumns.Add(AirParts::Wide(Row.first), AirParts::Wide(Row.second));

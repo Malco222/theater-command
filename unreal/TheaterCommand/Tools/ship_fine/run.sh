@@ -8,6 +8,18 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 SRC="$ROOT/Source/TheaterCommand"
 OUT="${SHIP_FINE_OUT:-${TMPDIR:-/tmp}/ship_fine}"
 mkdir -p "$OUT"
+# (the older ships' hulls: every plate looking outward, since the game draws a plate from its face only and an inward one is
+# a hole in her bow; tools/battle-models/turnout.py mends them, and ship_fine_in.py takes no finer ship with one)
+echo "== the older ships' plates"
+OLDER=()
+for F in "$ROOT"/Content/Models/Ships/*.json; do case "$F" in *.sockets.json) ;; *) OLDER+=("$F") ;; esac; done
+python3 -B "$ROOT/../../tools/battle-models/turnout.py" --look "${OLDER[@]}" > "$OUT/plates.txt"
+if grep -qE '[^0-9]([1-9][0-9]*) plates' "$OUT/plates.txt"; then
+  grep -E '[^0-9]([1-9][0-9]*) plates' "$OUT/plates.txt"
+  echo "SOME PLATES LOOK INWARD"
+  exit 1
+fi
+echo "  ${#OLDER[@]} ships, no plate looking inward"
 FILES=("$HERE/fine_core_test.cpp" "$SRC/Battle/ShipFineCore.cpp" "$SRC/Battle/ShipPaintCore.cpp" "$SRC/Battle/LandJson.cpp")
 for CXX in ${SHIP_FINE_COMPILERS:-g++ clang++}; do
   NAME="$(basename "$CXX")"
