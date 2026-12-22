@@ -1695,6 +1695,14 @@ public:
 	bool IsHoldingLine() const;
 	/** (Release 2, tc.UI.HoldOrder) HOLD THIS LINE is offered on an army's card. An order already given can be taken back either way. */
 	static bool IsHoldOrderStyle();
+	/**
+	 * (Release 2, tc.UI.DispatchLog; the campaign audit's "a notice stands a few seconds and is gone for good"; Brian, 16
+	 * December 2026, of the campaign: "very choppy, clunky".) DISPATCHES: what the notice line has said lately, newest
+	 * first under the month it was said in. J, or the MENU's DISPATCHES; the same again, or Esc, puts the page away.
+	 */
+	void OpenDispatches();
+	/** (Release 2, tc.UI.DispatchLog) The DISPATCHES page is offered. The notices are kept either way. */
+	static bool IsDispatchLogStyle();
 	/** The question at the month's end, put once a month when armies at the front have had no orders. */
 	struct FEndAsk
 	{
@@ -2337,6 +2345,13 @@ private:
 
 	FString NoticeText;
 	double NoticeUntil = 0.0;
+	// (release 2, tc.UI.DispatchLog) what the notice line has said lately, oldest first, each with the month it was said in
+	struct FKeptNotice
+	{
+		FString Text;
+		FString When;
+	};
+	TArray<FKeptNotice> KeptNotices;
 	FMemorialShow Memorial;
 	FString DispatchText;
 	double DispatchUntil = 0.0;
