@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
 import { NAVY, coastReport } from '../src/campaign/navy';
-import { OPENINGS, OPENING_OP, backOf, couldPounce, friendNeed, helpTold, isOpeningOp, openingBoost, openingFor, openingLanded, openingOps, openingTold, openingWatch, openingsOn, pounceRead, pounceTold, setOpenings, shieldOf, standsBy, tasteOf, tiedRead, tookFrom, type Opening } from '../src/campaign/opening';
+import { OPENINGS, OPENING_OP, backOf, couldPounce, friendNeed, helpAsks, helpTold, isOpeningOp, openingBoost, openingFor, openingLanded, openingOps, openingTold, openingWatch, openingsOn, pounceRead, pounceTold, setOpenings, shieldOf, standsBy, tasteOf, tiedRead, tookFrom, type Opening } from '../src/campaign/opening';
 import { landingWatch, reserveWatch, runAI } from '../src/campaign/ai';
 import { allied, atWar, capitulate, createGame, declareWar, fieldArmy, homeLost, setWar } from '../src/campaign/game';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -687,6 +687,107 @@ describe('standing by a friend', () => {
       for (let m = 0; m < 4 && lentOf(g, 'FRA').length; m++) { for (const c of g.corps) if (c.nat === 'FRA') c.ap = 6; runAI(g, 'FRA'); }
       expect(lentOf(g, 'FRA')).toEqual([]);
       for (const c of lent) if (!c.dead) expect(g.regions[c.reg].owner).toBe('FRA');
+    });
+  });
+
+  // (Four whole wars followed corps by corps, 22 December 2026: of 98 corps marked as lent 25 ever stood on the
+  // friend's ground. A corps no train could take nearer was marked and stayed where it was; one that set off was
+  // called elsewhere the month after; and a country with an army in a side theatre lost every journey each month.)
+  it('nobody is promised who cannot get there: a corps is marked and counted only once it has set off', () => {
+    loyal(1, () => {
+      const g = belgium();
+      // An army that takes no train (a slow command): a friend's line is within a month's march, or out of reach.
+      g.nations.FRA.slowCommand = true;
+      const march = OPENINGS.help!.march;
+      expect(march).toBeGreaterThan(0);
+      expect(helpAsks().march).toBe(march);
+      const sent: Corps[] = [];
+      reserveWatch.tell = (e) => { if (e.nat === 'FRA' && e.to.owner === 'BEL' && !e.kept) sent.push(e.corps); };
+      try {
+        const none = clone(g);
+        OPENINGS.help!.march = 0;
+        runAI(none, 'FRA');
+        expect(sent).toEqual([]);
+        expect(lentOf(none, 'FRA')).toEqual([]);
+        OPENINGS.help!.march = march;
+        const at = new Map(g.corps.map((c) => [c.id, c.reg]));
+        runAI(g, 'FRA');
+        expect(sent.length).toBeGreaterThan(0);
+        const lent = lentOf(g, 'FRA');
+        expect(lent.length).toBeGreaterThan(0);
+        for (const c of lent) expect(c.reg).not.toBe(at.get(c.id));
+        for (const c of sent) if (c.reg === at.get(c.id)) { expect(g.flags[`hlp:${c.id}`]).toBeUndefined(); expect(g.flags[`hlpTo:${c.id}`]).toBeUndefined(); }
+        // Still on its way a corps keeps where it is bound; on the friend's ground it is on its way no more.
+        for (const c of lent) {
+          expect(g.flags[`hlp:${c.id}`]).toBe(g.turn);
+          expect(g.flags[`hlpTo:${c.id}`] === undefined).toBe(g.regions[c.reg].owner === 'BEL');
+        }
+      } finally { reserveWatch.tell = null; OPENINGS.help!.march = march; }
+    });
+  });
+
+  it('a corps on its way keeps on to that friend; a month with no step, or nobody stood by, calls it off', () => {
+    loyal(1, () => {
+      const g = belgium();
+      // A corps the staff would send this month, found on a copy of the war.
+      const dry = clone(g);
+      let pick = -1, bound = -1;
+      reserveWatch.tell = (e) => { if (pick < 0 && e.nat === 'FRA' && e.to.owner === 'BEL' && !e.kept && dry.regions[e.corps.reg].owner === 'FRA') { pick = e.corps.id; bound = e.to.id; } };
+      try { runAI(dry, 'FRA'); } finally { reserveWatch.tell = null; }
+      expect(pick).toBeGreaterThanOrEqual(0);
+      const onWay = (x: Game, last: number, ap: number): Corps => {
+        const c = x.corps.find((q) => q.id === pick)!;
+        x.flags[`hlp:${pick}`] = last;
+        x.flags[`hlpTo:${pick}`] = bound;
+        c.ap = ap;
+        return c;
+      };
+      // It made its step last month: this month it goes on, to the friend it was sent to.
+      const on = clone(g);
+      const c = onWay(on, on.turn - 1, 6);
+      const from = c.reg;
+      runAI(on, 'FRA');
+      expect(c.reg).not.toBe(from);
+      expect(on.flags[`hlp:${pick}`]).toBe(on.turn);
+      const now = on.regions[c.reg];
+      if (now.owner === 'BEL') expect(on.flags[`hlpTo:${pick}`]).toBeUndefined();
+      else expect(on.regions[on.flags[`hlpTo:${pick}`]].owner).toBe('BEL');
+      // With no moves in hand it waits a month and is still on its way; after a whole month without a step it is
+      // called off, and on its own country's ground it is lent to nobody.
+      const waits = clone(g);
+      onWay(waits, waits.turn - 1, 0);
+      runAI(waits, 'FRA');
+      expect(waits.flags[`hlpTo:${pick}`]).toBe(bound);
+      expect(waits.flags[`hlp:${pick}`]).toBe(waits.turn - 1);
+      const stale = clone(g);
+      onWay(stale, stale.turn - 2, 0);
+      runAI(stale, 'FRA');
+      expect(stale.flags[`hlpTo:${pick}`]).toBeUndefined();
+      expect(stale.flags[`hlp:${pick}`]).toBeUndefined();
+      // Nobody stood by any more (the rule turned off): nobody is on his way.
+      const off = clone(g);
+      onWay(off, off.turn - 1, 0);
+      setOpenings(off, false);
+      runAI(off, 'FRA');
+      expect(off.flags[`hlpTo:${pick}`]).toBeUndefined();
+      expect(off.flags[`hlp:${pick}`]).toBeUndefined();
+    });
+  });
+
+  it('a staff with an army in a side theatre keeps its journeys like any other', () => {
+    loyal(1, () => {
+      // Britain, with her army in Egypt under a staff of its own, has a corps at home on its way to France.
+      const g = opened(null);
+      expect(standsBy(g, 'UK')!.has('FRA')).toBe(true);
+      const c = g.corps.find((q) => q.nat === 'UK' && !q.dead && q.kind !== 'fort' && g.regions[q.reg].owner === 'UK' && q.reg === g.nations.UK.capital)
+        ?? g.corps.find((q) => q.nat === 'UK' && !q.dead && q.kind !== 'fort' && g.regions[q.reg].owner === 'UK' && g.regions[q.reg].ctrl === 'UK')!;
+      const to = g.regions[g.nations.FRA.capital];
+      g.flags[`hlp:${c.id}`] = g.turn - 1;
+      g.flags[`hlpTo:${c.id}`] = to.id;
+      c.ap = 0;
+      runAI(g, 'UK');
+      expect(g.flags[`hlpTo:${c.id}`]).toBe(to.id);
+      expect(g.flags[`hlp:${c.id}`]).toBe(g.turn - 1);
     });
   });
 
