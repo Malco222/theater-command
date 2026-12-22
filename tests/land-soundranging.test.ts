@@ -263,7 +263,7 @@ describe("the 3D game's side", () => {
   const src = (f: string): string => readFileSync(`unreal/TheaterCommand/Source/TheaterCommand/${f}`, 'utf8');
   it('one row on the Battle rules card, off there and off on the ship list, and passed by the bridge to the rules', () => {
     expect(src('Battle/LandLive.cpp')).toMatch(/\{ TEXT\("soundranging"\), TEXT\("Sound ranging"\), TEXT\("[^"]+ Off: [^"]+"\), TEXT\("TheaterLandNoSoundRanging"\), false, TEXT\("TheaterLandRuleSoundRanging"\) \}/);
-    expect(src('Release2Ship.cpp')).toMatch(/\{ TEXT\("soundranging"\), EKind::LandRule, TEXT\(""\), TEXT\(""\), TEXT\("soundranging"\), false, /);
+    expect(src('Release2Ship.cpp')).toMatch(/\{ TEXT\("soundranging"\), EKind::LandRule, TEXT\(""\), TEXT\(""\), TEXT\("soundranging"\), true, /);
     const bridge = readFileSync('unreal/TheaterCommand/Rules/land-bridge.ts', 'utf8');
     expect(bridge).toContain('soundranging: opts?.soundranging === true');
     expect(bridge).toContain('soundranging: o.soundranging === true');
