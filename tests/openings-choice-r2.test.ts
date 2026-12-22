@@ -5,11 +5,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 // @ts-ignore node's own module: the tree's type check loads three's types only
 import { readFileSync } from 'node:fs';
-import { OPENINGS, OPENING_OP, backOf, couldPounce, friendNeed, helpTold, isOpeningOp, openingBoost, openingFor, openingOps, openingTold, openingWatch, openingsOn, pounceRead, pounceTold, setOpenings, shieldOf, standsBy, tasteOf, tiedRead, tookFrom, type Opening } from '../src/campaign/opening';
+import { NAVY, coastReport } from '../src/campaign/navy';
+import { OPENINGS, OPENING_OP, backOf, couldPounce, friendNeed, helpTold, isOpeningOp, openingBoost, openingFor, openingLanded, openingOps, openingTold, openingWatch, openingsOn, pounceRead, pounceTold, setOpenings, shieldOf, standsBy, tasteOf, tiedRead, tookFrom, type Opening } from '../src/campaign/opening';
 import { landingWatch, reserveWatch, runAI } from '../src/campaign/ai';
 import { allied, atWar, capitulate, createGame, declareWar, fieldArmy, homeLost, setWar } from '../src/campaign/game';
 import { loadGame, saveGame } from '../src/campaign/save';
-import { decide, fronts, holdsOurs, lostOverSea, opensOn, ops, opsOf, probing, prospect, seaBase, seaFoe, staffPhase, startOpen } from '../src/campaign/staff';
+import { decide, fronts, holdsOurs, lostOverSea, opensOn, ops, opsOf, probing, prospect, quietWith, seaBase, seaChance, seaFoe, staffPhase, startOpen } from '../src/campaign/staff';
 import { beginHuman, humanUp, runTurnAI, stepAI } from '../src/campaign/turn';
 import type { Corps, Game, Region } from '../src/campaign/types';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
@@ -713,8 +714,8 @@ describe('standing by a friend', () => {
 describe('its own country across the water', () => {
   const put = (g: Game, c: Corps, to: Region): void => { const from = g.regions[c.reg]; from.units.splice(from.units.indexOf(c), 1); c.reg = to.id; to.units.push(c); };
   /** Ireland at war with Britain and standing in Ulster with its army, in the war's first month. */
-  function seized(on = true): { g: Game; ulster: Region } {
-    const g = opened(null, 7, on);
+  function seized(on = true, me: string | null = null): { g: Game; ulster: Region } {
+    const g = opened(me, 7, on);
     const ulster = g.byName.Ulster;
     setWar(g, 'IRL', 'UK');
     for (const c of [...ulster.units]) if (c.nat !== 'IRL') put(g, c, g.regions[g.nations.UK.capital]);
@@ -796,4 +797,223 @@ describe('its own country across the water', () => {
     expect(b.landed).toEqual([]);
     expect(b.ulster.ctrl).toBe('IRL');
   });
+
+  it('is watched for by the coast watch of whoever holds it: one corps on a quay is reported, and it is the coast named', () => {
+    // (The campaign playtest's find of 22 December 2026: one British corps crossed to Ulster and Ireland's player had no warning.)
+    const told = (g: Game): string[] => g.headlines.map((h) => h.text).filter((t) => t.startsWith('The coast watch reports British shipping'));
+    /** Britain's home army off its quays but for one corps, in a harbour within a landing of Ulster. */
+    const lone = (g: Game): Region => {
+      const quay = g.byName.Lancashire, inland = g.regions.find((r) => r.owner === 'UK' && !r.overseas && !r.port)!;
+      expect(!!quay.port && quay.owner === 'UK' && !!inland).toBe(true);
+      const field = g.corps.filter((c) => c.nat === 'UK' && !c.dead && c.kind !== 'fort' && c.kind !== 'eng' && !c.airborne && !c.town && g.regions[c.reg].owner === 'UK' && !g.regions[c.reg].overseas);
+      for (const c of field) put(g, c, inland);
+      put(g, field.find((c) => c.kind === 'inf')!, quay);
+      return quay;
+    };
+    const { g } = seized(true, 'IRL');
+    const quay = lone(g);
+    coastReport(g, 'UK');
+    expect(told(g)).toEqual([`The coast watch reports British shipping gathering at ${quay.name}, with troops on the quays: enough to carry one corps. Ulster is within their reach, and a landing could come as soon as next month.`]);
+    expect(g.flags['st:watch:IRL']).toBe(g.turn);
+    // Once in the watch's half year, whichever harbour the corps stands in; then again.
+    put(g, quay.units.find((u) => u.nat === 'UK' && u.kind === 'inf')! as Corps, g.byName.Clydeside);
+    g.turn += 1;
+    coastReport(g, 'UK');
+    expect(told(g).length).toBe(1);
+    g.turn += NAVY.watch!.every;
+    coastReport(g, 'UK');
+    expect(told(g).length).toBe(2);
+    expect(told(g)[1]).toContain('gathering at Clydeside');
+    expect(told(g)[1]).toContain('Ulster is within their reach');
+    // With the rule off one corps on a quay is no gathering, as it never was; two are, and the coast named is Ireland's own.
+    const off = seized(false, 'IRL').g;
+    const there = lone(off);
+    coastReport(off, 'UK');
+    expect(told(off)).toEqual([]);
+    put(off, off.corps.find((c) => c.nat === 'UK' && !c.dead && c.kind === 'inf' && c.reg !== there.id)!, there);
+    coastReport(off, 'UK');
+    expect(told(off).length).toBe(1);
+    expect(told(off)[0]).not.toContain('Ulster');
+    // The player's own lone corps in a harbour of his is seen as it always was: nobody mans a harbour for it.
+    const mine = seized(true, 'UK').g;
+    lone(mine);
+    const before = mine.headlines.length;
+    coastReport(mine, 'UK');
+    expect(mine.headlines.length).toBe(before);
+    expect(mine.flags['st:watch:IRL']).toBeUndefined();
+  });
 });
+
+describe('a chance at sea', () => {
+  const put = (g: Game, c: Corps, to: Region): void => { const from = g.regions[c.reg]; from.units.splice(from.units.indexOf(c), 1); c.reg = to.id; to.units.push(c); };
+  /** Every staff dealt a sharp eye for an opening and the appetite to go with it, for the length of one test. */
+  const keen = <T>(run: () => T): T => {
+    const eye = OPENINGS.taste.eye, appetite = OPENINGS.taste.appetite;
+    OPENINGS.taste.eye = [0.2, 0.2];
+    OPENINGS.taste.appetite = [0.45, 0.45];
+    try { return run(); } finally { OPENINGS.taste.eye = eye; OPENINGS.taste.appetite = appetite; }
+  };
+  /** With no chance at sea in the file, for the length of one call. */
+  const without = <T>(run: () => T): T => { OPENINGS.atSea = false; try { return run(); } finally { OPENINGS.atSea = true; } };
+  /**
+   * Italy at war with Britain and with France in the war's first month, at a stop of the history dial ('Loose', where
+   * no shore waits for history's date, unless another is asked): its army stands on the Alps and in Libya, and the
+   * garrison of Sardinia has been called to the mainland.
+   */
+  function scene(stop = 4, on = true): { g: Game; sardinia: Region } {
+    const g = opened(null, 1, on);
+    setWar(g, 'ITA', 'UK');
+    setWar(g, 'ITA', 'FRA');
+    if (stop !== 3) g.flags.hist = stop;
+    const sardinia = g.byName.Sardinia;
+    for (const c of [...sardinia.units]) if (c.nat === 'ITA') put(g, c, g.regions[g.nations.ITA.capital]);
+    return { g, sardinia };
+  }
+
+  it('is an opening read from the shores a staff could land on: his army taken up against another enemy, and away from them', () => {
+    const { g } = scene();
+    // The staff Britain is dealt in this war asks to see more of his army away than it does: no chance.
+    const tied = keen(() => seaChance(g, 'UK', 'ITA'))!.tied;
+    expect(tasteOf(g, 'UK').eye).toBeGreaterThan(tied);
+    expect(seaChance(g, 'UK', 'ITA')).toBeNull();
+    keen(() => {
+      const O = seaChance(g, 'UK', 'ITA')!;
+      expect(O.enemy).toBe('ITA');
+      expect(O.why).toBe('tied');
+      expect(O.with).toBe('FRA');
+      expect(O.tied).toBeGreaterThan(0.2);
+      expect(O.ask).toBeLessThan(1);
+      // An enemy with no other war on his hands is tied down by nobody.
+      const alone = opened(null, 1);
+      alone.flags.hist = 4;
+      setWar(alone, 'ITA', 'UK');
+      expect(seaChance(alone, 'UK', 'ITA')).toBeNull();
+      // But an army fighting the staff's own in another theatre is taken up there: half of Italy's field army on the
+      // frontier of British Africa, in battle this month, is away from Sardinia to a British staff, and "elsewhere"
+      // is the word for it.
+      const africa = opened(null, 1);
+      africa.flags.hist = 4;
+      setWar(africa, 'ITA', 'UK');
+      const border = africa.regions.find((r) => r.ctrl === 'ITA' && r.overseas && r.nb.some((j) => africa.regions[j].ctrl === 'UK'))!;
+      const army = africa.corps.filter((c) => c.nat === 'ITA' && !c.dead && c.kind !== 'fort' && !africa.regions[c.reg].overseas);
+      for (const c of army.slice(0, Math.ceil(army.length / 2))) put(africa, c, border);
+      (africa.nations.ITA.lastFight ??= {}).UK = africa.turn;
+      const shores = africa.regions.filter((r) => r.ctrl === 'ITA' && r.name === 'Sardinia').map((r) => r.id);
+      expect(tiedRead(africa, 'UK', 'ITA', shores).tied).toBe(0);
+      expect(tiedRead(africa, 'UK', 'ITA', shores, true).tied).toBeGreaterThan(0.3);
+      const A = seaChance(africa, 'UK', 'ITA')!;
+      expect(A.why).toBe('tied');
+      expect(A.with).toBe('UK');
+      // (On a land front the rule is as it was: the rest of the enemy's line is not elsewhere.)
+      expect(openingFor(africa, 'UK', { enemies: ['ITA'], ours: [], edge: shores })).toBeNull();
+      // Nor is one whose shores are out of a landing's reach of the seas the staff sails from.
+      expect(seaChance(g, 'UK', 'ITA', [])).toBeNull();
+      expect(seaChance(g, 'UK', 'ITA', g.byName.Clydeside.seas)).toBeNull();
+      // Nothing with the switch off, where history's book stands, with no chance at sea in the file, for a staff
+      // whose wars are decided elsewhere, or for the player's own country.
+      const off = clone(g);
+      setOpenings(off, false);
+      expect(seaChance(off, 'UK', 'ITA')).toBeNull();
+      for (const stop of [1, 2]) { const h = clone(g); h.flags.hist = stop; expect(seaChance(h, 'UK', 'ITA')).toBeNull(); }
+      expect(without(() => seaChance(g, 'UK', 'ITA'))).toBeNull();
+      const leave = OPENINGS.leave;
+      OPENINGS.leave = [...leave, 'UK'];
+      try { expect(seaChance(g, 'UK', 'ITA')).toBeNull(); } finally { OPENINGS.leave = leave; }
+      const mine = clone(g);
+      mine.human = 'UK';
+      expect(seaChance(mine, 'UK', 'ITA')).toBeNull();
+      // History's dates stand at the stop that keeps them: Italy's own shores, the islands too, are shut to a
+      // second front until April 1943 there, and a shore shut to the staff is no shore to read an opening from.
+      const usual = scene(3).g;
+      expect(opensOn(usual, 'UK', usual.byName.Sardinia)).toBe(true);
+      expect(seaChance(usual, 'UK', 'ITA')).toBeNull();
+      expect(seaFoe(usual, 'UK')).toBeNull();
+    });
+  });
+
+  it('turns the staff\'s ships to him without the quiet year, for a season, and after it only while the opening still reads', () => {
+    const { g } = scene();
+    keen(() => {
+      const sea = seaFoe(g, 'UK');
+      expect(sea?.foe).toBe('ITA');
+      expect(sea?.second).toBe(true);
+      expect(g.flags['st:foeCh:UK']).toBe(1);
+      expect(quietWith(g, 'UK', 'ITA')).toBeLessThan(12);
+      expect(seaBase(g, 'UK', 0)?.owner).toBe('UK');
+      // With no chance at sea, or with the rule off, the staff waits its quiet year as it always did.
+      const b = scene().g;
+      expect(without(() => seaFoe(b, 'UK'))).toBeNull();
+      expect(b.flags['st:foe:UK']).toBeUndefined();
+      expect(b.flags['st:foeCh:UK']).toBeUndefined();
+      expect(seaFoe(scene(4, false).g, 'UK')).toBeNull();
+      // While the opening reads it keeps him, season after season.
+      const still = clone(g);
+      still.turn += 3;
+      expect(seaFoe(still, 'UK')?.foe).toBe('ITA');
+      expect(still.flags['st:foeAt:UK']).toBe(still.turn);
+    });
+    // The opening gone (the staff's own eye asks more than it sees): he is kept for the season, and then let go.
+    expect(clone(g).flags['st:foeCh:UK']).toBe(1);
+    expect(seaFoe(g, 'UK')?.foe).toBe('ITA');
+    g.turn += 2;
+    expect(seaFoe(g, 'UK')?.foe).toBe('ITA');
+    g.turn += 1;
+    expect(seaFoe(g, 'UK')).toBeNull();
+    expect(g.flags['st:foe:UK']).toBeUndefined();
+    expect(g.flags['st:foeCh:UK']).toBeUndefined();
+  });
+
+  it('lands the month its force stands ready and every test passes, with no dice; the same force waits where the dice are thrown', () => {
+    const run = (how: 'chance' | 'dice' | 'none'): { sardinia: Region; landed: { to: string; corps: number; taken: boolean }[]; told: string[] } => keen(() => {
+      const { g, sardinia } = scene();
+      // (The staff chooses him for the opening; for 'dice' the opening is then left unread at the moment of sailing.)
+      const sea = how === 'none' ? without(() => seaFoe(g, 'UK')) : seaFoe(g, 'UK');
+      const quay = how === 'none' ? g.byName.Cornwall : seaBase(g, 'UK', 0)!;
+      expect(quay.name).toBe('Cornwall');
+      expect(sea?.foe).toBe(how === 'none' ? undefined : 'ITA');
+      const sent = g.corps.filter((c) => c.nat === 'UK' && !c.dead && c.kind === 'inf' && g.regions[c.reg].owner === 'UK' && !g.regions[c.reg].overseas).slice(0, 3);
+      for (const c of sent) { put(g, c, quay); c.hold = false; }
+      const landed: { to: string; corps: number; taken: boolean }[] = [], told: string[] = [];
+      landingWatch.tell = (e) => { if (e.nat === 'UK') landed.push({ to: e.to.name, corps: e.force.length, taken: e.taken }); };
+      openingWatch.tell = (e) => { if (e.what === 'landing') told.push(`${e.nat} on ${e.on}: ${e.why}, against ${e.with}`); };
+      try { if (how === 'chance') runAI(g, 'UK'); else without(() => runAI(g, 'UK')); } finally { landingWatch.tell = null; openingWatch.tell = null; }
+      return { sardinia, landed, told };
+    });
+    const a = run('chance');
+    expect(a.landed).toEqual([{ to: 'Sardinia', corps: 3, taken: true }]);
+    expect(a.sardinia.ctrl).toBe('UK');
+    expect(a.told).toEqual(['UK on ITA: tied, against FRA']);
+    // (The war's dice for Britain's landing say no in its first month.)
+    const b = run('dice');
+    expect(b.landed).toEqual([]);
+    expect(b.sardinia.ctrl).toBe('ITA');
+    const c = run('none');
+    expect(c.landed).toEqual([]);
+    expect(c.told).toEqual([]);
+  });
+
+  it('tells the player when the landing is on him or his ally, or made by his ally, and nobody else', () => {
+    const O: Opening = { ask: 0.9, enemy: 'ITA', why: 'tied', tied: 0.5, with: 'FRA', friend: null };
+    const ita = opened('ITA');
+    const at = ita.byName.Sardinia.id;
+    let n = ita.headlines.length;
+    openingLanded(ita, 'UK', O, at);
+    expect(ita.headlines.length).toBe(n + 1);
+    expect(ita.headlines[n].text).toBe('The United Kingdom takes its chance by sea: its staff reckons your army is taken up against France, and lands at Sardinia.');
+    expect(ita.headlines[n].kind).toBe('event');
+    openingLanded(ita, 'UK', { ...O, with: 'UK' }, at);
+    expect(ita.headlines[n + 1].text).toBe('The United Kingdom takes its chance by sea: its staff reckons your army is taken up elsewhere, and lands at Sardinia.');
+    const fra = opened('FRA');
+    n = fra.headlines.length;
+    openingLanded(fra, 'UK', O, at);
+    expect(fra.headlines[n].text).toBe('The United Kingdom takes its chance by sea: its staff reckons Italy\'s army is taken up against you, and lands at Sardinia.');
+    expect(fra.headlines[n].kind).toBe('info');
+    openingLanded(fra, 'UK', { ...O, why: 'help', friend: 'FRA' }, at);
+    expect(fra.headlines[n + 1].text).toBe('The United Kingdom lands at Sardinia to take the weight off you.');
+    const swe = opened('SWE');
+    n = swe.headlines.length;
+    openingLanded(swe, 'UK', O, at);
+    expect(swe.headlines.length).toBe(n);
+  });
+});
+

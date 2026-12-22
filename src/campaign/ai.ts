@@ -27,7 +27,7 @@ import { shoreAI } from './fleets';
 import { plannedStrike } from './carriers';
 import { readinessMonth } from './readiness';
 import { shoreOpen, stopOf, stormHeldBy, unitsFree } from './history';
-import { RIVALS, afterDeclaring, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
+import { RIVALS, afterDeclaring, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, holdsOurs, isOpen, lostOverSea, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaChance, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
 import { STRENGTH, followUp } from './ashore';
 import { HOP_AIMS, firstOnRun, hopAims, hopShores, laneOn, pacificGround } from './pacific';
 import { beyondEurope, enemyAtTheDoor, farOn, oceanShares, overseasOf, shoreOf, type OverseasRules } from './world';
@@ -47,7 +47,7 @@ import { aiFieldRepair } from './fieldstate';
 import { REARGUARD, rearguardOn, staffRearguard } from './rearguard';
 import { SIGHT, divisionsBand, sightOf } from './intel';
 import { STAFF_FOG, genericDiv, reckonSeen, staffEye, staffKnows, staffLooks, underFog, unseenAt, type StaffEye } from './staffknows';
-import { helpAsks, helpTold, openingTold, standsBy } from './opening';
+import { helpAsks, helpTold, openingLanded, openingTold, standsBy } from './opening';
 import {
   DEFENCE, EASTERN, aidOf, allied, assess, atWar, collapseScore, fortRows, corpsBase, declareWar, ensureSupply, evacuate, fights, friendlyUnits, placed, roomless, frontage, gunsMayFollow, gunsRule, havensOf, headline,
   hasRoom, hostileUnits, worksAgainst, limitAttackers, moveCorps as moveTo, moveCost, nearHarbour, probeLine, probeRules, probeWeight, putToSea, railMove, railReach, resolveBattle, sailOn, shipMove, shoreRoom, takeOut, voyagesOf, weekOf, whyNoProbe, worksOf,
@@ -2722,7 +2722,10 @@ function crossSea(g: Game, nat: string, slot: number): void {
   }
   // (Against an enemy on the staff's own side of the ocean nobody waits for a day to be picked: he is attacked the
   // month the force stands ready. Version 81. Nor against one who holds ground of the staff's own country.)
-  const atOnce = sea.second && (neighbourAcrossTheWater(g, nat, you) || ours);
+  // (Nor does a staff that sees an opening on him across the sea throw dice for its landing: Countries take their
+  // chance, release 2, staff.ts `seaChance`. Null with that switch off.)
+  const chance = sea.second && !ours && !neighbourAcrossTheWater(g, nat, you) ? seaChance(g, nat, you, slot ? quay.seas : undefined) : null;
+  const atOnce = sea.second && (neighbourAcrossTheWater(g, nat, you) || ours || !!chance);
   const diced = !atOnce && hashString(`descent:${g.seed}:${g.turn}:${nat}${sfx}`) / 4294967296 >= L.chance;
   if (diced && !day) return;
   let best: Region | null = null, bv = 0, bw = false, bz = -1, bf = force, weak = false, weakMain = false;
@@ -2784,6 +2787,7 @@ function crossSea(g: Game, nat: string, slot: number): void {
   if (!res.ok) return;
   for (const c of bf) c.hold = false;
   landingWatch.tell?.({ nat, to: best, force: bf, warned: bw, sea: bz, wave: false, taken: !!res.taken });
+  if (chance) openingLanded(g, nat, chance, best.id);
   went(L.every);
   delete g.flags[`st:aim:${nat}${sfx}`];
   delete g.flags[`st:more:${nat}${sfx}`];

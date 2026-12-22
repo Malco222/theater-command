@@ -106,6 +106,10 @@ export interface Tied {
  * The reading behind tiedDown, with its parts: for a headline's words, a staff's choice and the tests.
  * `ground`: the provinces the watcher looks from, where that is not all the ground it holds: a staff at war weighs
  * one front, and the enemy's army on the rest of the line it shares with its allies is not "elsewhere" to it.
+ * `self` (with `ground`; a chance at sea, staff.ts seaChance): the watcher's own war with the target counts as one
+ * of his wars too, where his troops stand beside ground the watcher holds, away from the ground looked at. An army
+ * fighting Britain in Africa is taken up there, to a British staff that looks at Sardinia. His troops beside nobody's
+ * ground are held where they stand only by a war with somebody else, as before.
  */
 /** A staff's own picture for this reading (null where it reads the true map): made once while a moment is kept. */
 function eyeOf(g: Game, watcher: string): StaffEye | null {
@@ -115,7 +119,7 @@ function eyeOf(g: Game, watcher: string): StaffEye | null {
   return eye;
 }
 
-export function tiedRead(g: Game, watcher: string, target: string, ground?: number[]): Tied {
+export function tiedRead(g: Game, watcher: string, target: string, ground?: number[], self = false): Tied {
   const M = now(g), key = ground ? '' : `${watcher}:${target}`;
   const had = key ? M?.tied.get(key) : undefined;
   if (had) return had;
@@ -129,13 +133,13 @@ export function tiedRead(g: Game, watcher: string, target: string, ground?: numb
   const divs = divsBy(g, eye, target);
   const own = ground ? rings(g, ground, FAR) : ringsOf(g, M?.own, watcher, FAR);
   // Whoever else the target is at war with, and how near each province is to that country's ground.
-  const others = T.atWar.filter((e) => e !== watcher && g.nations[e]?.alive);
+  const others = T.atWar.filter((e) => (e !== watcher || (self && !!ground)) && g.nations[e]?.alive);
   const near = others.map((e) => ringsOf(g, M?.near, e, AGAINST));
   const last = others.map((e) => T.lastFight?.[e] ?? -99);
   const busy = last.map((t) => (g.turn - t <= LATELY ? 1 : WATCHING));
   // (The war that holds its far-away troops where they are: the one it fought in last.)
   let chief = -1;
-  for (let k = 0; k < others.length; k++) if (chief < 0 || last[k] > last[chief]) chief = k;
+  for (let k = 0; k < others.length; k++) if (others[k] !== watcher && (chief < 0 || last[k] > last[chief])) chief = k;
   for (let id = 0; id < divs.length; id++) {
     const d = divs[id];
     if (!(d > 0)) continue;
@@ -284,6 +288,8 @@ export const OPENINGS = openingsData as unknown as {
   atWar: { relief: number; helpFrom: number; floor: number; show: number; effort: boolean; local: boolean; again: number };
   atPeace: { odds: number; keep: number; helpFrom: number; push: number; boost: number; alone: number; took: number; shield: number; back: number };
   help?: { base: number; dire: number; gate: number; least: number; most: number; reach: number; room: number; again: number; leave: string[] };
+  /** A chance at sea (staff.ts `seaChance`): off where the file has none. */
+  atSea?: boolean;
 };
 
 /** True where countries take their chances: the grand campaign, with the switch on. */
@@ -336,15 +342,15 @@ export function tasteOf(g: Game, nat: string): Taste {
 // Nothing moves on the map while a staff decides, so what is kept is what a fresh reading would give.)
 let kept: { g: Game; tied: Map<string, Tied>; help: Map<string, Helped> } | null = null;
 export function keepReadings(g: Game | null): void { kept = g ? { g, tied: new Map(), help: new Map() } : null; }
-type Line = Pick<Front, 'enemies'> & Partial<Pick<Front, 'ours' | 'edge' | 'key'>>;
+type Line = Pick<Front, 'enemies'> & Partial<Pick<Front, 'ours' | 'edge' | 'key'>> & { self?: boolean };
 /** The ground a front is looked at from: its own provinces and the enemy's they face. Undefined for a reading from all the watcher's ground. */
 const groundOf = (f?: Line): number[] | undefined => (f?.ours && f.edge ? [...f.ours, ...f.edge] : undefined);
 const tiedOf = (g: Game, w: string, t: string, f?: Line): Tied => {
   const ground = groundOf(f);
-  if (kept?.g !== g) return tiedRead(g, w, t, ground);
-  const k = ground ? `${w}:${t}:${f!.edge![0] ?? -1}:${f!.edge!.length}:${f!.ours!.length}` : `${w}:${t}`;
+  if (kept?.g !== g) return tiedRead(g, w, t, ground, f?.self);
+  const k = ground ? `${w}:${t}:${f!.edge![0] ?? -1}:${f!.edge!.length}:${f!.ours!.length}${f!.self ? ':s' : ''}` : `${w}:${t}`;
   let v = kept.tied.get(k);
-  if (!v) kept.tied.set(k, v = tiedRead(g, w, t, ground));
+  if (!v) kept.tied.set(k, v = tiedRead(g, w, t, ground, f?.self));
   return v;
 };
 const helpOf = (g: Game, w: string, t: string): Helped => {
@@ -404,7 +410,7 @@ function openingNow(g: Game, nat: string, f: Line): Opening | null {
 }
 
 /** Told to whoever is reading the chances taken: tests and the measuring tool. Nothing in the game hears it. */
-export const openingWatch: { tell: ((e: { turn: number; nat: string; on: string; what: 'attack' | 'local' | 'effort' | 'up' | 'off' | 'go'; why?: 'tied' | 'help' | 'took'; tied?: number; with?: string | null; friend?: string | null; ask?: number }) => void) | null } = { tell: null };
+export const openingWatch: { tell: ((e: { turn: number; nat: string; on: string; what: 'attack' | 'local' | 'effort' | 'up' | 'off' | 'go' | 'landing'; why?: 'tied' | 'help' | 'took'; tied?: number; with?: string | null; friend?: string | null; ask?: number }) => void) | null } = { tell: null };
 
 /** A main effort named without its wait because of an opening: noted for whoever is reading. (The player learns of a main effort by his own means: staff.ts effortNamed.) */
 export function openingEffort(g: Game, nat: string, o: Opening): void {
@@ -439,6 +445,27 @@ export function openingTold(g: Game, nat: string, o: Opening, at?: number): void
   }
   const busy = o.with === me ? 'you' : nameOf(g, o.with);
   headline(g, foe ? 'event' : 'info', `${Name(g, nat)} takes its chance: its staff reckons ${whose} army is taken up against ${busy}, and ${does}${local ? '. It will keep at it while the army it watches is away.' : ' on shorter odds than it would otherwise ask.'}`, nat, at);
+}
+
+/**
+ * What the player is told when a landing is a chance taken at sea (staff.ts `seaChance`; ai.ts crossSea, the month
+ * it is made): against him or an ally of his, or by an ally of his. Nobody else's wars are told.
+ */
+export function openingLanded(g: Game, nat: string, o: Opening, at: number): void {
+  openingWatch.tell?.({ turn: g.turn, nat, on: o.enemy, what: 'landing', why: o.why, tied: o.tied, with: o.with, friend: o.friend, ask: o.ask });
+  const me = g.human;
+  if (me === null || !g.nations[me]?.alive || nat === me) return;
+  const foe = o.enemy === me || allied(g, me, o.enemy), friend = allied(g, me, nat);
+  if (!foe && !friend) return;
+  const where = g.regions[at]?.name ?? 'the coast';
+  if (o.why === 'help' && o.friend) {
+    headline(g, foe ? 'event' : 'info', `${Name(g, nat)} lands at ${where} to take the weight off ${o.friend === me ? 'you' : nameOf(g, o.friend)}.`, nat, at);
+    return;
+  }
+  const whose = o.enemy === me ? 'your' : `${nameOf(g, o.enemy)}'s`;
+  // (Taken up against the lander itself, in another theatre: "elsewhere" says it.)
+  const busy = o.with === nat ? 'elsewhere' : `against ${o.with === me ? 'you' : nameOf(g, o.with)}`;
+  headline(g, foe ? 'event' : 'info', `${Name(g, nat)} takes its chance by sea: its staff reckons ${whose} army is taken up ${busy}, and lands at ${where}.`, nat, at);
 }
 
 /** The side a country stands on or leans to, for a chance at peace: null outside both. */
