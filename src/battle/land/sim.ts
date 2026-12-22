@@ -24,6 +24,7 @@ import { Drill, wreckOffset } from './drill';
 import { phoneFallback, phoneLines, type PhoneFallback } from './rules';
 import { NERVE_PARTS, REF_NERVE, SPREAD, ledgerK, nerveSplit, noTrace, weighsOf, type BlowWeights, type LedgerTrace, type NerveParts } from './spread';
 import { isOwnTeam, ownTeamParents } from './own-teams';
+import { chanceFrom, exchangeAt, outlast, verdictR, zOf, type Standing } from './realluck';
 import { Sightlines } from './sight';
 
 const other = (s: Side): Side => (s === 'att' ? 'def' : 'att');
@@ -204,7 +205,8 @@ const motionOf = (u: LandUnit): Motion => (u.team === 'snp' ? 'foot' : MOTION[u.
  */
 export function breakLine(why: BreakCause, who: string, past = false): string {
   if (why.by === 'running') return past ? `${who} broke: half of it was running or gone, and the rest would not stand alone.` : `${who} breaks: half of it is running or gone, and the rest will not stand alone.`;
-  const pays = why.side === 'att' ? 'as much as an attack will pay before it is called off' : 'as much as a defence will pay before it gives up the ground';
+  // (Luck like real battles: every army has its own point, so the words are of this one, on this day.)
+  const pays = why.drawn ? (why.side === 'att' ? 'all it would pay that day before the attack was called off' : 'all it would pay that day before it gave up the ground') : why.side === 'att' ? 'as much as an attack will pay before it is called off' : 'as much as a defence will pay before it gives up the ground';
   const still = why.stillSteady === 'all' ? ', though every part of it was still steady' : why.stillSteady === 'most' ? ', though most of it was still steady' : '';
   // (Worn out, it is spent, not routed (the land playtest's ODDS-10): nobody need be running.)
   return `${who} ${past ? 'was spent when it had lost' : 'is spent: it has lost'} about ${Math.round(why.worn * 100)}% of its men along the whole line, ${pays}${still}.`;
@@ -216,7 +218,7 @@ export function breakLine(why: BreakCause, who: string, past = false): string {
  */
 export function warnLine(why: BreakCause): string {
   return why.nearer === 'running' ? 'Your army is near breaking: nearly half of it is running or gone. Pull back the worn, or hand it to the staff.'
-    : `Your army is near breaking: its losses along the whole line are near what ${why.side === 'att' ? 'an attack' : 'a defence'} will pay. Withdraw, or hand it to the staff.`;
+    : `Your army is near breaking: its losses along the whole line are near what ${why.drawn ? 'it' : why.side === 'att' ? 'an attack' : 'a defence'} will ${why.drawn ? 'stand today' : 'pay'}. Withdraw, or hand it to the staff.`;
 }
 
 export class LandBattle implements BattleSim<LandUnit> {
@@ -4567,7 +4569,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     const steady = p0 > 0 ? on.filter((u) => u.state === 'steady').reduce((a, u) => a + weightOf(u), 0) / p0 : 0;
     return {
       side: s, bar: r3(b.bar), by: Math.max(w, r) < 1 ? 'none' : nearer, nearer,
-      worn: r3(b.worn), spent: this.spentOf(s), ...(this.led ? { ledger: r3(this.ledgerShare(s)) } : {}), running: r3(b.running), breaks: LAND.breaks,
+      worn: r3(b.worn), spent: this.spentOf(s), ...(this.ticket.reckoning.spread?.real ? { drawn: true as const } : {}), ...(this.led ? { ledger: r3(this.ledgerShare(s)) } : {}), running: r3(b.running), breaks: LAND.breaks,
       fresh: r3(this.freshShare(s)), fought: LAND.fought, small: this.freshHold[s],
       holding: b.holding, held: this.heldFor[s] > 0, heldFor: Math.round(this.heldFor[s] * 10) / 10,
       blocks: mine.length, blocksWorn: mine.filter((u) => u.str < u.str0 * LAND.fresh.str).length, wornAt: LAND.fresh.str,
@@ -4839,7 +4841,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     const ended = `${side[0].toUpperCase()}${side.slice(1)} ${s === 'att' ? 'was called off' : 'gave up the ground'} ${span} of fighting`;
     if (!why || why.by === 'none') return `${ended}.`;
     const still = why.stillSteady === 'all' ? ', though every part of it was still steady' : why.stillSteady === 'most' ? ', though most of it was still steady' : '';
-    return `${ended}: it had lost about ${Math.round(why.worn * 100)}% of its men along the whole line, as much as ${s === 'att' ? 'an attack' : 'a defence'} will pay${still}.`;
+    return `${ended}: it had lost about ${Math.round(why.worn * 100)}% of its men along the whole line, ${why.drawn ? 'all it would pay that day' : `as much as ${s === 'att' ? 'an attack' : 'a defence'} will pay`}${still}.`;
   }
 
   private brokeAfter(s: Side, why?: BreakCause): string {
@@ -4868,6 +4870,8 @@ export class LandBattle implements BattleSim<LandUnit> {
    * STAFF's question (ruling 226(5)).
    */
   chanceNow(): number {
+    const real = this.staffReads(this.ticket.reckoning.odds);
+    if (real !== null) return real;
     // As toDice would roll it: what the fighters on call still owe paid first, and what waits' cover spared.
     const k = this.ticket.reckoning, sh = this.standingShares(this.dueNow());
     if (k.odds * k.dice[0] >= RATIO.carry) return 1;
@@ -4881,11 +4885,36 @@ export class LandBattle implements BattleSim<LandUnit> {
    * where the card did not know the defence (b453), so HAND IT TO THE STAFF gives a range and never the true chance.
    */
   chanceAt(card: number): number {
+    const real = this.staffReads(card);
+    if (real !== null) return real;
     const k = this.ticket.reckoning, bal = this.standing(this.dueNow()), r = bal.att / Math.max(1e-6, bal.def) / Math.max(1e-6, k.odds);
     if (card * k.dice[0] >= RATIO.carry) return 1;
     if (card * k.dice[1] < RATIO.carry) return 0;
     const now = card * r;
     return Math.max(0, Math.min(1, (k.dice[1] - RATIO.carry / Math.max(1e-6, now)) / (k.dice[1] - k.dice[0])));
+  }
+
+  /**
+   * Luck like real battles (realluck.ts), a fight already begun: a side as the staff find it. Before the armies met, null:
+   * the staff throw the card's own chance. 'known' where its breaking point may be read.
+   */
+  private asItStands(s: Side, known: boolean): Standing | null {
+    const S = this.ticket.reckoning.spread;
+    if (!S?.real || this.contactAt === null) return null;
+    return { worn: this.wornShare(s), running: this.brokenShare(s) / LAND.breaks, middle: known ? S.real.mid[s] : S.shown?.[s] ?? S.real.mid[s], ...(known ? { point: S.W[s] } : {}) };
+  }
+  /** The staff's chance from here at a card's odds under luck like real battles, as the player's own staff can know it: his army's state, and the enemy's as far as it shows. Null without it. */
+  private staffReads(card: number): number | null {
+    const h = { att: !!this.ticket.att.human, def: !!this.ticket.def.human };
+    const att = this.asItStands('att', h.att && !h.def), def = this.asItStands('def', h.def && !h.att);
+    return att && def ? chanceFrom(att, def, exchangeAt(card, this.ticket.place.terrain)) : null;
+  }
+  /** Where the staff take the battle from here under luck like real battles: whoever would quit first, on the two breaking points the battle was drawn with, never a fresh throw. Null without it, or before the armies met. */
+  private staffSettles(): number | null {
+    const k = this.ticket.reckoning, att = this.asItStands('att', true), def = this.asItStands('def', true);
+    if (!att || !def) return null;
+    const day = outlast(att as Standing & { point: number }, def as Standing & { point: number }, exchangeAt(k.odds, this.ticket.place.terrain), zOf(this.rng.next()));
+    return verdictR(k, day < 0, this.rng.next());
   }
 
   /** Hand it to the staff (ruling 217(4), the button named in b348): the rest is rolled on the dice, at the ratio then standing. */
@@ -4896,7 +4925,7 @@ export class LandBattle implements BattleSim<LandUnit> {
     for (const s of ['att', 'def'] as Side[]) if (this.airOn[s]) this.airSettled[s] = this.airLeft[s];
     this.payAir();
     this.payWaits();
-    const R = diceNow(k.odds, k.dice, this.standingShares(), this.rng.next());
+    const R = this.staffSettles() ?? diceNow(k.odds, k.dice, this.standingShares(), this.rng.next());
     this.finish(R >= RATIO.carry ? 'att' : 'def', 'objective', R);
   }
 

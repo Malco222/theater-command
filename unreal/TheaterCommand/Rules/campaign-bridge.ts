@@ -99,6 +99,7 @@ import { crossesToWhole, loadGame, peekSave, saveChart, saveGame } from '../../.
 import { ashoreSays } from '../../../src/campaign/ashore';
 import { guardSays } from '../../../src/campaign/guard';
 import { carried, gunsByResearchOn, setGunsByResearch } from '../../../src/campaign/support';
+import { realLuckOn, setRealLuck } from '../../../src/campaign/realluck';
 import { briefTicket } from '../../../src/campaign/facing';
 import { guardMen, guardOf, garrisonOf, previewSally, salliers } from '../../../src/campaign/siege';
 import { GROUND, groundRules, groundSays } from '../../../src/campaign/ground';
@@ -1241,6 +1242,8 @@ function drawView(step = false) {
     intercepts: interceptsOn(s),
     // (Release 2, support.ts; the land playtest's ODDS-4) Whether a line's anti-tank guns go by research, never the year.
     gunsByResearch: gunsByResearchOn(s),
+    // (Release 2, realluck.ts; the land playtest's ODDS-6 to ODDS-8, Brian 22 December 2026) Luck like real battles.
+    realLuck: realLuckOn(s),
     // (Release 2, bargains.ts; Brian 8 December 2026) Whether the neutrals sell their goods to the countries at war.
     bargains: bargainRules(s),
     // (Release 2; Brian 8 December 2026 23:03Z, "do all 3") Split the sale, the border watch, surplus arms: the switches as set.
@@ -9368,6 +9371,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : "Anti-tank guns by research are off: a line's anti-tank guns, and the tanks they are measured against, go by the year.";
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'realluckrule') {
+    // (Release 2, realluck.ts; the land playtest of 15 December 2026, ODDS-6 to ODDS-8; Brian, 22 December 2026) Luck like real battles, switched in any month.
+    const on = part[1] === 'on';
+    ok = setRealLuck(s, on) === on;
+    note = realLuckOn(s)
+      ? 'Luck like real battles is on: a land attack wins about as often as attacks at the same odds did in 457 real battles. An even fight is won a little more than half the time, three to one about 85 times in 100, and no odds make it sure. Each army has its own breaking point, new in every battle, so the losses differ too. The chance on the card is the chance you get, whether you fight the battle or your staff does.'
+      : 'Luck like real battles is off: luck moves a battle by a fifth at most, so a small edge nearly always wins, and a beaten army always loses about the same share.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'interceptsrule') {
     // (Release 2, intercepts.ts) Radio intercepts, switched in any month. Words only.
     ok = setIntercepts(s, part[1] === 'on');
@@ -10609,7 +10621,8 @@ const battleTable = battleCalls({ game, attack: playerOrder(attack), raid: (k, t
   // same orders given from the map are.
   ...battleTable,
   // (release 2) A battle of your own (custom-bridge.ts): two sides, a treasury each, fought on a war of their own.
-  ...customCalls({ airStartOn: battleTable.airStartOn }),
+  // (Luck like real battles there too: on, unless the war he has open was given the switch and he has turned it off.)
+  ...customCalls({ airStartOn: battleTable.airStartOn, luck: () => !g || g.flags['r2:realluckrule'] !== 1 || realLuckOn(g) }),
   // (release 2 and the 1.5.1 patch: the general's battle of a garrison in hand is looked at, and settled, with it out of its town)
   battleLook: lookOut(battleTable.battleLook), battleSettleLand: goOut(battleTable.battleSettleLand),
 };
@@ -10778,6 +10791,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   interceptsrule: (s) => setIntercepts(s, true) && interceptsOn(s),
   // (Release 2, support.ts; the land playtest's ODDS-4: anti-tank guns by research, switched in any month, so an older war takes it too.)
   gunsbyresearchrule: (s) => setGunsByResearch(s, true),
+  // (Release 2, realluck.ts; the land playtest's ODDS-6 to ODDS-8, Brian 22 December 2026: luck like real battles, switched in any month, so an older war takes it too.)
+  realluckrule: (s) => setRealLuck(s, true),
   // (Release 2, spycraft.ts: Brian's yes of 9 December 2026 17:59Z to three spy ideas, each switched in any month of a
   // grand campaign: the night drop, cover stories, radio hunters.)
   spydroprule: (s) => setDropRule(s, true),
