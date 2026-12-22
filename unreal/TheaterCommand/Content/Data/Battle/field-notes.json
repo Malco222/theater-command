@@ -102,7 +102,7 @@
       "when": "fight",
       "aim": "none",
       "heading": "Give an order",
-      "text": "With units in hand, click ground to send them there, or an enemy to attack. Click twice to go at the double. Orders go by radio and take a moment.",
+      "text": "With units in hand, click ground to send them there, or an enemy to attack. Click twice to go at the double. An order takes a moment to reach them.",
       "deed": "Give one order.",
       "keys": [],
       "shows": []
@@ -122,7 +122,7 @@
       "when": "fight",
       "aim": "bar",
       "heading": "Who gives up the field",
-      "text": "The bar between the flags weighs both sides' losses. Under it, each side's HOW NEAR TO BREAKING OFF fills as men fall and run; the first to fill falls back.",
+      "text": "Each side's HOW NEAR TO BREAKING OFF fills as men fall and run; the first to fill falls back. If night falls first, the defence usually keeps the field.",
       "deed": "Let the battle run one minute.",
       "keys": [],
       "shows": [

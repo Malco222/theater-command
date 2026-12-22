@@ -2435,7 +2435,7 @@ Brian's yes, 28 November 2026 00:09Z, to the guided start's three ideas; each be
 
 - **The whisper** (`StaffWhisper.h/.cpp`, words `Content/Data/Battle/staff-whispers.json`, row `whisper`,
   `-TheaterStaffWhisper`): one quiet line, CHIEF OF STAFF in brass before it and QUIET after it, low on the left above
-  his cards, about the first unit in his hand when there is something true to say: an order on the radio and the seconds
+  his cards, about the first unit in his hand when there is something true to say: an order on its way and the seconds
   till it lands (live.ts orderIn), a unit wavering (R sends it back to his edge and out of the battle: sim.ts's
   withdraw), one hidden in cover (firing springs its ambush and gives it away, as leaving cover or an enemy close does:
   sim.ts's reveal; never a sniper team, found only by odds), hedge cutters (X, then a hedge), smoke to lay (K), guns
