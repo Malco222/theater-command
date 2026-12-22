@@ -27,6 +27,7 @@
 
 import { allied, hostileUnits } from './game';
 import { isOpen, ops, type Op } from './staff';
+import { planHook } from './musterhooks';
 import { bookKept } from './stations';
 import type { Corps, Game, Region } from './types';
 
@@ -40,13 +41,6 @@ export interface FrontPlan { op: Op; at: number; fronts: PlanFront[] }
  */
 export interface FrontRow { c: Corps; k: number; front: PlanFront; place: Region; next: { k: number; i: number; f: FollowOn } | null; waits: boolean; road: Region | null }
 export interface FrontsNow { nat: string; plan: FrontPlan; live: boolean[]; rows: Map<number, FrontRow> }
-
-/**
- * A plan as this war has it (release 2, Japan's war plans: roads.ts sets it as it loads; null and unread until then,
- * and it answers null wherever that rule does not read): the plan's choice as it goes on the road taken, and its
- * fronts as that road has them.
- */
-export const planHook: { read: ((g: Game, nat: string, op: Op) => { op: Op; fronts: PlanFront[] } | null) | null } = { read: null };
 
 const overKey = (nat: string, k: number): string => `st:frO:${nat}:${k}`;
 /** Set once a row of the front's list has stood on the board: a front whose rows are still to come has not lost its force. */

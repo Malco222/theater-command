@@ -1,4 +1,4 @@
-# The Pacific Mac run, second turn (written 16 December 2026)
+# The Pacific Mac run, second turn (written 16 December 2026, brought up to date 22 December)
 
 For a Mac turn **after** the first run of 15 December has sent its closing report and released the lock. The names
 and commands are the sheet's (`MAC-RUN-PACIFIC.md` section 0); the mend limits and what becomes of Play are
@@ -6,9 +6,16 @@ and commands are the sheet's (`MAC-RUN-PACIFIC.md` section 0); the mend limits a
 run on a Mac. Use a work folder of its own:
 
 ```bash
-W="$HOME/TC-mac-work/pacific-1216"; OUT="$HOME/Claude Game/pacific-1216"
+W="$HOME/TC-mac-work/pacific-turn2"; OUT="$HOME/Claude Game/pacific-turn2"
 mkdir -p "$W/logs/" "$W/shots/" "$W/steps/" "$W/backup/" "$OUT/"
 ```
+
+**No picture, log or report goes through GitHub.** The repository is public. Everything comes back as JPEGs and notes
+in `$OUT`, which the thread reads from the approved folder. Compile mends come back the same way, as patches in
+`$OUT/patches/`; nothing is pushed from the Mac.
+
+This page waits for two things: the owner's own yes for the Pacific's rebuild, on a day he picks, and the head to
+build, which the Pacific thread sends after it has joined Play (as the 22 December update leaves it) in the cloud.
 
 ## What the branch gained since the first run was built
 
@@ -27,18 +34,22 @@ The first run built `r2-pacific-door` from the branch as it stood before these t
 4. **Japan's war plans differ from war to war** (rule `roads`, ship row OFF, added 16 December): the same four
    places (`roadsrule`, `roads`, `bRoads`), and rule code in `src/campaign/roads.ts`.
 
+5. **Japan's landing forces gather by cause** (22 December; rules only, inside the rule `roads`): the computer's
+   Japan can strike in any month, no longer only from November 1941.
+6. **THE SOUTHERN ARMY** (22 December; rules only but for the words of the Options row, `CampaignPlayerController.cpp`):
+   a player's Japan with `roads` on has a room of that name, and its landing forces come on his order.
+7. **January's snow beyond Europe** (22 December): `CampaignMapActor.cpp` `MakeSnowMasksBeyond` and `LaySnowBeyond`,
+   `Campaign/SnowLine.h`; and log lines for the grey far side and the white island.
+
 **None of it has been through a compiler.** Expect the first errors in the files above.
 
-Play has moved since this page was first written: by the air thread's word it is local branch `r2-air-fixes-3`
-(6b3040285 at 04:35Z 16 December, itself on top of `r2-pacific-door` and its one compile mend), and other jobs may
-have moved it again. Build on whatever Play is when the lock comes to you. Build ONLY
-`origin/claude/project-thread-2id1ft`: the computer-opponent thread's work is not to reach this Mac before its own
-turn.
+Play has moved several times since this page was first written. Build on whatever Play is when the lock comes to
+you, and only the head the Pacific thread names: it says which of the computer-opponent thread's commits are in it.
 
 ## T1. Build
 
 Do the sheet's A1 to A5 afresh in the new `$W` (the lock, nobody playing, which branch is Play, its Binaries and the
-owner's Saved folders backed up). Play may be `r2-pacific-door` now, if the first run installed it. Then:
+owner's Saved folders backed up). Name the Play folder by its full path in every step. Then:
 
 ```bash
 cd "$G" && git fetch origin claude/project-thread-2id1ft
@@ -48,9 +59,8 @@ caffeinate -dimsu Tools/build.sh 2>&1 | tee "$W/logs/T1-build.txt"
 ```
 
 A conflict in `Content/Rules/campaign-rules.js` only: take theirs, as the sheet's A6 says. Any other conflict: abort,
-go back to `$PLAY`, report the files, release the lock, stop. If the first run made compile mends on
-`r2-pacific-door`, they are in Play (if installed) or in `$HOME/Claude Game/pacific-1215/patches/`: apply those
-first with `git am` if they are not already in the merge. A failed build is mended under READ-FIRST's limits (only
+go back to `$PLAY`, report the files, release the lock, stop. The first run's compile mend is in the branch. A
+failed build is mended under READ-FIRST's limits (only
 what the compiler asks for, one small commit a mend, four failed builds at most, every mend saved with
 `git format-patch -o "$OUT/patches/"`).
 
@@ -140,6 +150,39 @@ cp "$LOG" "$W/logs/T5b.log"
 Pass: the month ends with no ERROR, and the month's report or the news page carries the sentence that names the
 road Japan took and why, whole and readable. Keep the still that shows it best and the month end's time.
 
+## T5c. THE SOUTHERN ARMY, seated as Japan
+
+Two saves, both Japan on the whole world, stop 3, seed 17, with Japan's war plans on:
+`saves/jap-1939-10-southern-army.json.gz` (October 1939, nothing ordered) and
+`saves/jap-1940-03-southern-army-gathered.json.gz` (March 1940, the forces gathered at Hainan, Formosa, Okinawa,
+Palau, Chichi Jima and Kwajalein).
+
+```bash
+gunzip -kc "$P/Tools/pacific_run/saves/jap-1939-10-southern-army.json.gz" > "$W/steps/jap-south.json"
+gunzip -kc "$P/Tools/pacific_run/saves/jap-1940-03-southern-army-gathered.json.gz" > "$W/steps/jap-south-gathered.json"
+printf 'load\tjap-south.json\tdoes\nopen-page\tsouth\tdoes\npress\tGATHER THE SOUTHERN ARMY\tdoes\nend-month\t\tdoes\nopen-page\tsouth\tdoes\nload\tjap-south-gathered.json\tdoes\nopen-page\tsouth\tdoes\n' > "$W/steps/t5c-south.steps.txt"
+cd "$P" && caffeinate -dimsu Tools/take_pictures.sh "$W/shots/T5c-south/" -TheaterWorld -TheaterFar -TheaterSpeedLog -TheaterSteps="$W/steps/t5c-south.steps.txt"
+cp "$LOG" "$W/logs/T5c.log"
+```
+
+| Picture | Must show to pass |
+|---|---|
+| step-002 | The room THE SOUTHERN ARMY: "Still to gather: 24 forces", the button GATHER THE SOUTHERN ARMY, the ships' bar about a third full, and the forces in groups (Malaya and Borneo, the Philippines, Guam and Wake, To follow them), each group with CALL THESE FIRST. Nothing cut off, and the last group can be scrolled to. |
+| step-003 | The order's note: "The order is given. The first forces and ships come together as next month opens." |
+| step-005 | "The southern army is gathering.", the first forces said to be formed. |
+| step-007 | "The southern army is gathered.", the ships' bar full, the button STOP, SHIPS BACK TO TRADE. |
+
+Then one picture run of the map on the second save with `-TheaterLook=Hainan:0.15;Palau:0.15;Formosa:0.15`, to see the
+gathered forces standing at their ports.
+
+## T5d. January beyond Europe
+
+READ-FIRST's C3 again on this build: `-TheaterSeason=5` with
+`-TheaterLook=Sapporo:0.45;Hsinking:0.45;Tokyo:0.45;Shanghai:0.45;Manila:0.45;Sydney:0.45;Szepingkai:0.15`. Pass: snow lies
+in Hokkaido and Manchuria and nowhere else in the list; the vehicles at Szepingkai are whitewashed. Keep the log's
+"Snow beyond Europe:" line and the "the ground:" line under each picture, and one map speed reading at Hsinking with
+the heat word, since the snow is a new texture layer.
+
 ## T6. The join's looks (only if the owner is not waiting for his Mac)
 
 From the join's notes: the map with `-TheaterSet=tc.Map.SeasonTurn=1` and with `-TheaterSet=tc.Map.FleetBerths=1`
@@ -149,7 +192,7 @@ card with China seated on the whole world (the rifle store's lines); a raid card
 
 ## After
 
-JPEGs to `$OUT` by group (the sheet's F1 `jpg` function: `T3-options`, `T4-peace`, `T5-landing`, `T5b-blow`, `T6-looks`),
+JPEGs to `$OUT` by group (the sheet's F1 `jpg` function: `T3-options`, `T4-peace`, `T5-landing`, `T5b-blow`, `T5c-south`, `T5d-january`, `T6-looks`),
 `$OUT/NOTES.md` with each step as PASS or FAIL and its line, the build rounds and mends, the month-end times and
 the heat word. Install `r2-pacific-door-2` as Play only if the build is clean, T2 passes and T3's as-shipped run
 shows OPTIONS as the owner saw it before plus the one row `fromwaitrule`; otherwise put Play back as the sheet's F2
