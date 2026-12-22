@@ -46,6 +46,7 @@ import { alongside, riding } from './stations';
 import { stationBars, whyStationBars } from './far';
 import { FAR_SEAS_FIRST, WORLD, farOn } from './world';
 import { PACIFIC, coversBeaches, hopAims, keepersOf, pacificGround, ringDrawn, shoreLift, skiesOver, useShoreLift, type ShoreLift } from './pacific';
+import { lostOverSea } from './staff';
 import { HISTORY, bookDate, dialDraw, onBook, stopDef, stopOf, theatreOf, unitsFree } from './history';
 import { aloneLine, allied, thornGround, assess, atWar, capture, fights, friendlyUnits, gunsMayFollow, gunsRule, hasRoom, headline, hostileUnits, men, monthsUnfed, placeName, relocate, resolveBattle, roomForAll, routineNews, warning, placed, type Assessment } from './game';
 import { islandOf, roomAt, roomRefusal, roomSays } from './islands';
@@ -2218,6 +2219,14 @@ export function crossingsOf(g: Game, nat: string, o: { short?: boolean } = {}): 
  * coast watch reports it: his staff mans its harbours, and a player is told. Only a corps that has not moved in
  * the month can embark, so the report always comes a month before the landing can. A coast the attacker's own
  * army could march to is not watched for this: the war there is a land war already.
+ *
+ * Release 2 ('Countries take their chance', staff.ts `lostOverSea`; the campaign playtest's find of 22 December
+ * 2026: Britain's one corps crossed to Ulster and Ireland's player was never warned). A computer staff sails back
+ * for a province of its own country that an enemy holds across the water with the fewest corps that pass a
+ * landing's tests, and one will often do. So where this enemy holds such a province, one corps on a quay within
+ * a landing of it is reported, and that province is the coast named: it is where the landing will come. Nothing of
+ * this with that rule off, and nothing for the player's own quays (he lands what he likes, and a lone corps of his
+ * in a harbour is seen as it always was).
  */
 /**
  * True when a nation has come ashore from the sea on another's homeland since their war began, and holds or stands
@@ -2235,16 +2244,21 @@ export function coastReport(g: Game, att: string): void {
   if (!W || !seaWar(g) || !n?.alive || n.sealift <= 0 || !n.atWar.length) return;
   // The field corps on a quay as the month closes: they will have had no march to make when the next one opens. A town's garrison is not counted.
   const idle = (r: Region): number => r.units.reduce((s, u) => s + (u.nat === att && !u.dead && u.kind !== 'fort' && u.kind !== 'eng' && !u.airborne && !u.town ? 1 : 0), 0);
-  const quays = g.regions.filter((r) => r.port && r.seas.length > 0 && allied(g, att, r.ctrl) && idle(r) >= W.corps).sort((a, b) => idle(b) - idle(a) || a.id - b.id);
-  if (!quays.length) return;
+  const quaysOf = (least: number): Region[] => g.regions.filter((r) => r.port && r.seas.length > 0 && allied(g, att, r.ctrl) && idle(r) >= least).sort((a, b) => idle(b) - idle(a) || a.id - b.id);
+  const quays = quaysOf(W.corps);
+  // (Its own country's ground across the water, in an enemy's hands: one corps may cross for it.)
+  const lost = att === g.human ? [] : g.regions.filter((r) => r.owner === att && r.ctrl !== att && r.seas.length > 0 && lostOverSea(g, att, r));
+  if (!quays.length && !lost.length) return;
+  const lone = lost.length ? quaysOf(1) : quays;
   const byLand = armyReach(g, att);
   for (const d of [...n.atWar].sort()) {
     const x = g.nations[d];
     if (!x?.alive || x.capital < 0) continue;
-    const coasts = g.regions.filter((r) => r.owner === d && r.ctrl === d && !r.overseas && r.seas.length > 0 && !byLand[r.id]);
+    const ours = lost.filter((r) => r.ctrl === d);
+    const coasts = ours.length ? ours : g.regions.filter((r) => r.owner === d && r.ctrl === d && !r.overseas && r.seas.length > 0 && !byLand[r.id]);
     if (!coasts.length) continue;
     let seen: { quay: Region; coast: Region; corps: number } | null = null;
-    for (const q of quays) {
+    for (const q of ours.length ? lone : quays) {
       let near: Region | null = null, len = Infinity;
       // (one search from the quay for all the coasts: seaPath's, which reads nothing of where it goes)
       const from = seaSearch(g, att, q, { max: NAVY.landing.range });
@@ -2257,9 +2271,11 @@ export function coastReport(g: Game, att: string): void {
     if (!seen) continue;
     // His staff mans the harbours of the homeland from now (staff.ts, the coast watch).
     g.flags[`st:watch:${d}`] = g.turn;
-    const key = `cw:${att}:${d}`, at = `cwAt:${att}:${d}`;
-    if (g.flags[key] === seen.quay.id + 1 && g.turn - (g.flags[at] ?? -99) < W.every) continue;
-    g.flags[key] = seen.quay.id + 1;
+    // (Lone corps come and go between the harbours of a country: its own province across the water is reported once
+    // in 'every' months whichever quay they stand on, a gathering against his own coast once for each quay, as before.)
+    const key = `cw:${att}:${d}`, at = `cwAt:${att}:${d}`, mark = ours.length ? -1 - seen.coast.id : seen.quay.id + 1;
+    if (g.flags[key] === mark && g.turn - (g.flags[at] ?? -99) < W.every) continue;
+    g.flags[key] = mark;
     g.flags[at] = g.turn;
     // A warning never comes after its event (ruling 229(e)): once this attacker has come ashore from the sea on the
     // enemy's homeland in this war and stands on it still, the landing is not news to come, and nobody is told.
