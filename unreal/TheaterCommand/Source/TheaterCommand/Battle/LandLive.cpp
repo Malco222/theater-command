@@ -264,12 +264,12 @@ namespace
 		// (The finer bombers and attack aircraft, 15 December 2026, release 2, AIR-SCENE.md item 100: Brian, "use blender of
 		// whatever you need to help improving the graphics to make it look even more realistic". The modeller's newer
 		// He 111, Ju 87 Stuka, Il-2 Sturmovik and plain twin-engined bomber (Content/Models/He111Fine.json, StukaFine.json,
-		// SturmovikFine.json, BomberFine.json, brought in and mended by Tools/planes_fine.py) drawn in place of today's four,
+		// SturmovikFine.json, BomberFine.json; and since 22 December the Lancaster, LancasterFine.json, item 107; brought in and mended by Tools/planes_fine.py) drawn in place of today's five,
 		// as the finer B-17 is (row b17Fine): in the air battles, every nation's stand-in bomber among them, and in the land
 		// battle's air strikes (their far forms). Looks only: nothing the rules count reads it. Its key begins "fly" so that
 		// FLandLive::Start passes it over; the air battle reads it once as it starts (AAirBattle::PlanesFineRead), at most
 		// -TheaterAirPlanesFineNear=N (8) of their close-up shapes made a battle; never sent to the land rules.)
-		{ TEXT("flyPlanesFine"), TEXT("Finer bombers and attack aircraft"), TEXT("The He 111, the Stuka, the Sturmovik and the plain twin-engined bomber that stands in for a country's own are drawn from the modeller's newer, finer models: their panel lines, rivets, cockpits and engines close to, in their own paint, in the air battles and in the land battle's air strikes. Off: today's simpler four."), TEXT("TheaterAirNoPlanesFine"), false, TEXT("TheaterAirPlanesFine") },
+		{ TEXT("flyPlanesFine"), TEXT("Finer bombers and attack aircraft"), TEXT("The He 111, the Stuka, the Sturmovik, the Lancaster and the plain twin-engined bomber that stands in for a country's own are drawn from the modeller's newer, finer models: their panel lines, rivets, cockpits and engines close to, in their own paint, in the air battles and in the land battle's air strikes. Off: today's simpler five."), TEXT("TheaterAirNoPlanesFine"), false, TEXT("TheaterAirPlanesFine") },
 		// (The aircraft's own finish and the sky's light on them, 15 December 2026, release 2 pass 3: AIR-SCENE.md items 101
 		// and 102, Battle/AirSheen.h. Looks only: nothing the rules count reads them. Their keys begin "fly" only so that
 		// FLandLive::Start passes them over; the air battle reads each once a battle; none is ever sent to the land rules.)

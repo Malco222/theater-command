@@ -5074,9 +5074,10 @@ void AAirBattle::PlanesFineRead()
 {
 	// The Battle rules card's "Finer bombers and attack aircraft" (FLandLive's rule "flyPlanesFine", AIR-SCENE.md item 100):
 	// the He 111, the Stuka, the Sturmovik and the plain twin-engined bomber drawn from the modeller's newer files
-	// (He111Fine.json, StukaFine.json, SturmovikFine.json, BomberFine.json), read once as the battle begins, as the finer
+	// (He111Fine.json, StukaFine.json, SturmovikFine.json, BomberFine.json; and the Lancaster, item 107, from
+	// LancasterFine.json), read once as the battle begins, as the finer
 	// B-17 is (B17FineRead): every reader of their files, every shape kept for the run and the flight core's engines
-	// (AirShow::SetFinePlanes) agree for the whole battle. Off when any of the four is not in the build. Said only when on.
+	// (AirShow::SetFinePlanes) agree for the whole battle. Off when any of the five is not in the build. Said only when on.
 	if (!State)
 	{
 		return;
@@ -5084,12 +5085,12 @@ void AAirBattle::PlanesFineRead()
 	State->PlanesFineOn = FLandLive::RuleNow(TEXT("flyPlanesFine")) ? 1 : 0;
 	if (State->PlanesFineOn == 1)
 	{
-		static const TCHAR* const FineFiles[] = { TEXT("He111Fine"), TEXT("StukaFine"), TEXT("SturmovikFine"), TEXT("BomberFine") };
+		static const TCHAR* const FineFiles[] = { TEXT("He111Fine"), TEXT("StukaFine"), TEXT("SturmovikFine"), TEXT("BomberFine"), TEXT("LancasterFine") };
 		for (const TCHAR* FineFile : FineFiles)
 		{
 			if (!FPaths::FileExists(FPaths::ProjectContentDir() / TEXT("Models") / (FString(FineFile) + TEXT(".json"))))
 			{
-				UE_LOG(LogTheater, Warning, TEXT("Air battle: finer bombers and attack aircraft: Content/Models/%s.json is not in the build, so the older four fly."), FineFile);
+				UE_LOG(LogTheater, Warning, TEXT("Air battle: finer bombers and attack aircraft: Content/Models/%s.json is not in the build, so the older five fly."), FineFile);
 				State->PlanesFineOn = 0;
 				break;
 			}
@@ -5106,8 +5107,8 @@ void AAirBattle::PlanesFineRead()
 
 int32 AAirBattle::PlanesFineNearMost()
 {
-	// (as B17FineNearMost: each finer He 111, Stuka, Sturmovik or plain bomber that once comes near keeps her close-up
-	// shape for the battle, 50,000 to 76,000 triangles, about half a finer B-17's; no more than this many, the four
+	// (as B17FineNearMost: each finer He 111, Stuka, Sturmovik, plain bomber or Lancaster that once comes near keeps her
+	// close-up shape for the battle, 50,000 to 79,000 triangles, about half a finer B-17's; no more than this many, the five
 	// together, for aircraft not ridden; the rest stay on their far shapes however near they come)
 	static const int32 Most = []()
 	{
@@ -5423,7 +5424,7 @@ FString AAirBattle::ModelFor(const FString& Model, const FString& Nation, bool b
 	// with the row off, the name and every one of them is what it always was)
 	const bool bFine = State && State->B17FineOn == 1;
 	// (and its "Finer bombers and attack aircraft", row flyPlanesFine: the He 111, the Stuka, the Sturmovik and the plain
-	// bomber, a nation's stand-in among them, drawn from their newer files the same way: AirShow::FinePlaneFileOf)
+	// bomber, a nation's stand-in among them, and the Lancaster, drawn from their newer files the same way: AirShow::FinePlaneFileOf)
 	const bool bPlanesFine = State && State->PlanesFineOn == 1;
 	// (and its "Silver Mustang": every Mustang drawn from MustangBare.json, her bare metal file, the same way, from the
 	// month her file's natural metal scheme stands (with the campaign's one look, every month); with the row off, her
@@ -6834,7 +6835,7 @@ UProceduralMeshComponent* AAirBattle::PlaneMesh(int32 Key, const FString& Model,
 	Made.Shape = ShapeKey;
 	Made.bTwoShapes = Far != nullptr;
 	Made.bFine = ShapeKey.StartsWith(AirParts::Wide(AirShow::FileOf("B17", true)) + TEXT(":")); // (the finer B-17: her close-up copies counted, B17FineNearRoom)
-	Made.bPlanesFine = AirShow::IsFinePlaneShape(AirParts::Narrow(ShapeKey)); // (the finer four, row flyPlanesFine: theirs counted, PlanesFineNearRoom)
+	Made.bPlanesFine = AirShow::IsFinePlaneShape(AirParts::Narrow(ShapeKey)); // (the finer five, row flyPlanesFine: theirs counted, PlanesFineNearRoom)
 	Made.Phase = static_cast<double>(GetTypeHash(Key) % 360u);
 	Made.Marks = MoveTemp(Struck);
 	Made.Shape = UnitColoursShape(Key, Mesh, Made.Shape, Shapes); // (a group's earned colours: AirBattleUnitColours.inl)

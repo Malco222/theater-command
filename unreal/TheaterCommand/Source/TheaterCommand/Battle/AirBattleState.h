@@ -169,7 +169,7 @@ struct FAirBattleState
 	int B17FineOn = -1;
 
 	/** The Battle rules card's "Finer bombers and attack aircraft" (rule "flyPlanesFine"), read as the battle began
-	 * (AAirBattle::PlanesFineRead): -1 not yet read, 0 off (today's He111, Stuka, Sturmovik and Bomber files), 1 on. */
+	 * (AAirBattle::PlanesFineRead): -1 not yet read, 0 off (today's He111, Stuka, Sturmovik, Bomber and Lancaster files), 1 on. */
 	int PlanesFineOn = -1;
 
 	/** The Battle rules card's "Turning airscrews" (rule "flyPropSpin", release 2), read when the battle's first shape is

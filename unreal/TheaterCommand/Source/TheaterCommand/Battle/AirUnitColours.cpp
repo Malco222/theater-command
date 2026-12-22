@@ -840,7 +840,8 @@ namespace AirUnitColours
 	{
 		// (and the finer bombers and attack aircraft, row flyPlanesFine: the modeller's files of the same make, their lines a
 		// shade of the coat beside them as the finer B-17's are)
-		return Kind == "B17Fine" || Kind == "He111Fine" || Kind == "StukaFine" || Kind == "SturmovikFine" || Kind == "BomberFine";
+		return Kind == "B17Fine" || Kind == "He111Fine" || Kind == "StukaFine" || Kind == "SturmovikFine" || Kind == "BomberFine"
+			|| Kind == "LancasterFine";
 	}
 
 	TailPart PartFor(const std::string& Nation)

@@ -1,13 +1,16 @@
 """The finer bombers and attack aircraft (the Battle rules card's "Finer bombers and attack aircraft", row flyPlanesFine;
 Brian, 15 December 2026: "use blender of whatever you need to help improving the graphics to make it look even more
 realistic"). The aircraft modeller's newer He 111, Ju 87 Stuka, Il-2 Sturmovik and twin-engined plain bomber
-(battle-models/air/{He111,Stuka,Sturmovik,Bomber}.json, 21 November 2026) brought into the game as models of their own
-names beside today's, as the finer B-17 was (Content/Models/B17Fine.json, row b17Fine):
+(battle-models/air/{He111,Stuka,Sturmovik,Bomber}.json, 21 November 2026), and since 22 December the same folder's
+Lancaster, brought into the game as models of their own names beside today's, as the finer B-17 was
+(Content/Models/B17Fine.json, row b17Fine):
 
     python3 Tools/planes_fine.py <the modeller's air folder> Content/Models     write He111Fine.json, StukaFine.json,
-                                                                                 SturmovikFine.json and BomberFine.json
-    /home/user/blender-env/venv/bin/python Tools/plane_shade.py Content/Models/{He111,Stuka,Sturmovik,Bomber}Fine.json
-    python3 Tools/planes_fine.py --check Content/Models                         check the four files, change nothing
+                                                                                 SturmovikFine.json, BomberFine.json and
+                                                                                 LancasterFine.json
+    /home/user/blender-env/venv/bin/python Tools/plane_shade.py Content/Models/{He111,Stuka,Sturmovik,Bomber,Lancaster}Fine.json
+    (--only=Lancaster: that one alone; the others' files as they are)
+    python3 Tools/planes_fine.py --check Content/Models                         check the five files, change nothing
 
 Each file is checked against everything the game reads from an aircraft's file (Campaign/CampaignMiniatures.cpp's
 BuildRaw, Battle/AirBattle.cpp's readers of the airscrews, the bay, the tally and the blur, Battle/AirUnitColours.cpp,
@@ -24,6 +27,15 @@ modeller's, byte for byte, until plane_shade.py adds its "shade" lists):
   german logo is centered on the wings", and every wing marking since lies wholly on the wing). Each is laid again at
   the same span station and size on the middle of the main wing's own chord (its parts wing.port and wing.starboard),
   on the skin there, 12 mm off it, facing as it faces, by Tools/lay_wing_marks.py's own skin finder.
+- Lancaster (22 December 2026; the night bomber, the last the game drew from an old plain file): (1) her far shape, 14,116
+  triangles, more than a far shape may have. Over 2,000 of them went on things smaller than a pixel where a far shape is
+  meant to be seen: the fairing round her mid-upper turret (1,200 on a ring 1.3 m wide: every second station and every
+  second point of each station kept, 308), her 48 exhaust stubs (37 each: the end against the cowling and the soot
+  strip beside it left out, 20 kept) and her ten cabin windows (52 each: a pane of 2 in a frame of 8, on corners of
+  its own). Her near shape keeps all of them as made. (2) Her instrument panel stood at the foot of her windscreen with
+  its two top corners out through the raked glass, two black points beside the nose; it goes 0.22 m aft with its dials,
+  inside the glass and still ahead of the control wheel. Her black underside (1B1C1E) is right and is kept: Bomber Command's night
+  bombers were Dark Green and Dark Earth above, Special Night black under and up the sides, fins and all.
 - Sturmovik: her far shape. It carries the near shape's eight RS-82 rockets whole, 996 triangles each, 7,968 of her far
   shape's 16,050: an 82 mm rocket is a tenth of a pixel at 300 m. Each is drawn there as a six-sided rod with a pointed
   nose, 22 triangles, of the rocket's own length, girth, paint and part. Her near shape keeps them as made.
@@ -33,7 +45,8 @@ facings, paints, blend, soot, wear, part, shade the lengths BuildRaw and the ear
 corners in the points; every point's paint and part named); her paints' names and colours one for one, with the ones
 the game reads by name (upper, upper2, under, nose, boss, blade, blur, glass, rivet...); an engine socket for each
 engine and a spin part prop.N for each, inside her span; a bay of two doors with their pivots, axes and limits where
-she has bomb doors; her span her shape's; her underside a day finish, not black; every wing marking wholly on her wing; her far shape at most FAR_MOST
+she has bomb doors; her span her shape's; her underside a day finish, not black (the Lancaster's a night
+finish, black); every wing marking wholly on her wing; her far shape at most FAR_MOST
 triangles.
 """
 import hashlib
@@ -48,13 +61,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lay_wing_marks  # noqa: E402  (its skin finder: tris_at_y, chord_at, skin)
 
-NAMES = ("He111", "Stuka", "Sturmovik", "Bomber")
+NAMES = ("He111", "Stuka", "Sturmovik", "Bomber", "Lancaster")
+NIGHT = ("Lancaster",)    # (the night bombers among them: a black underside asked of these, and of these only)
 # (the modeller's files as handed over, 21 November 2026: sha256 and size, checked before anything is read)
 HANDED = {
     "He111": ("850aac68f3ecd1c4a6810c3cf482f5bb55bddcab79f0330ef5476c16de4f1dcd", 5341945),
     "Stuka": ("da99d863c0efd35e3eb864e97a0c2ac6ab1191b44134f16bf77be23b358cce3c", 3932215),
     "Sturmovik": ("ce856ec466a005916db28d56dfd0569ff4bc931ca2374ca573b083c617471a27", 3860010),
     "Bomber": ("1cab70fe019789c7f8e1cf38d62faee032b998191a0f0424697f1fae6dad159f", 4233785),
+    "Lancaster": ("93622e2ea8fee160b6098e082dc995fdc9246434a1c1743e044b7a0b425830ff", 5487229),
 }
 FAR_MOST = 12000          # (a far shape's triangles at most: the finer B-17's is 20,514, today's He 111's 3,834)
 COAT_FROM_HE111 = ("upper", "upper2", "under", "nose", "boss", "frame", "line", "stain", "rivet", "rivet_under", "seam", "seam_under")
@@ -252,6 +267,149 @@ def rods_for_far_load(D):
     return far, said
 
 
+PANEL_AFT = 0.22          # (how far the Lancaster's instrument panel goes aft, metres)
+
+
+def panel_in_cockpit(D):
+    """The Lancaster's instrument panel, with its dials, moved aft inside her windscreen: as handed over it stood at the
+    screen's foot, its two top corners 0.1 m out through the raked glass, black. The far shape's one dark plate there
+    has its front edge moved the same."""
+    names = D["paint_names"]
+    out, moved = {}, {}
+    for lod, paints, lo, hi in (("near", ("gunmetal", "lens"), (7.83, -0.63, 0.76), (7.89, 0.63, 1.12)),
+                                ("far", ("inside",), (7.77, -0.56, 1.12), (7.79, 0.56, 1.16))):
+        M = dict(D[lod])
+        P = np.array(M["points"], float).reshape(-1, 3)
+        inside = np.all((P >= lo) & (P <= hi), axis=1) & np.isin(np.array(M["paints"], int), [names.index(n) for n in paints])
+        points = list(M["points"])
+        for i in np.nonzero(inside)[0]:
+            points[3 * i] = round(points[3 * i] - PANEL_AFT, 4)
+        M["points"] = points
+        # (whole pieces only: nothing stretched but the far shape's plate)
+        T = np.array(M["triangles"], int).reshape(-1, 3)
+        k = inside[T].sum(axis=1)
+        moved[lod] = (int((k == 3).sum()), int(((k > 0) & (k < 3)).sum()))
+        out[lod] = M
+    assert moved["near"][0] >= 12 and moved["near"][1] == 0 and moved["far"] == (0, 2), "the panel's triangles %s" % moved
+    return out, "her instrument panel and its dials (%d triangles) %.2f m aft, inside her windscreen" % (moved["near"][0], PANEL_AFT)
+
+
+def thin_lancaster_far(D):
+    """The Lancaster's far shape less what no eye sees where a far shape is meant to be seen: her mid-upper turret's
+    fairing with every second station and every second point of each, her exhaust stubs without their inner ends and the
+    soot strips beside them, each cabin window a plain pane in a plain frame. Nothing is moved; the points left without a triangle
+    go, and every other point and triangle is kept in its order."""
+    names = D["paint_names"]
+    parts = [p["name"] for p in D["parts"]]
+    F = D["far"]
+    P = np.array(F["points"], float).reshape(-1, 3)
+    N = np.array(F["facings"], float).reshape(-1, 3)
+    T = np.array(F["triangles"], int).reshape(-1, 3)
+    paint, part = np.array(F["paints"], int)[T[:, 0]], np.array(F["part"], int)[T[:, 0]]
+    Q, facing = P[T], N[T].mean(axis=1)
+    drop = np.zeros(len(T), bool)
+    plane, wings = parts.index("plane"), [parts.index("wing.port"), parts.index("wing.starboard")]
+    upper, under, soot, exhaust, engine = (names.index(n) for n in ("upper", "under", "soot", "exhaust", "engine"))
+
+    # (the exhaust stubs: 48, six a side of each engine. Each is a tube of five sides, 10 triangles, a cap of 5 at each
+    # end, a dark mouth of 5 on the outer cap, and a strip of soot of 12; the inner cap faces its own nacelle)
+    axis = np.array([(5.84 if abs(y) > 5.5 else 6.46, math.copysign(7.76 if abs(y) > 5.5 else 3.52, y)) for y in Q[:, :, 1].mean(axis=1)])
+    outward = np.sign(Q[:, :, 1].mean(axis=1) - axis[:, 1])
+    on_wing = np.isin(part, wings)
+    inner = on_wing & (paint == exhaust) & (facing[:, 1] * outward < -0.5) & (facing[:, 0] > 0.5) & (np.abs(facing[:, 2]) < 0.1)
+    strips = on_wing & (paint == soot)
+    assert strips.sum() == 48 * 12 and inner.sum() == 48 * 5, "the stubs' strips %d and inner ends %d" % (strips.sum(), inner.sum())
+    drop |= strips | inner
+
+    # (the cabin windows: ten, a frame of 28 triangles and a pane of 24 in the fuselage's sides over the bay)
+    box = (Q[:, :, 0] > -3.6).all(axis=1) & (Q[:, :, 0] < 0.1).all(axis=1) & (np.abs(Q[:, :, 1]) > 0.79).all(axis=1) \
+        & (Q[:, :, 2] > 0.61).all(axis=1) & (Q[:, :, 2] < 0.79).all(axis=1) & (part == plane) & np.isin(paint, (upper, engine))
+    assert box.sum() == 10 * 52, "the windows' triangles %d" % box.sum()
+    drop |= box
+    skin = []
+
+    def face(t, way):
+        turned = np.dot(np.cross(P[t[1]] - P[t[0]], P[t[2]] - P[t[0]]), way) < 0
+        skin.append((t[0], t[2], t[1]) if turned else t)
+
+    def corners(ids, to):
+        """The four of these points nearest four places (x, z), in the places' order."""
+        return [min(ids, key=lambda i: (math.hypot(P[i, 0] - x, P[i, 2] - z), i)) for x, z in to]
+    windows = {}
+    for t in np.nonzero(box)[0]:
+        m = Q[t].mean(axis=0)
+        windows.setdefault((m[1] > 0, int(np.argmin(np.abs(np.array([-0.09, -0.89, -1.69, -2.59, -3.39]) - m[0])))), []).append(t)
+    assert len(windows) == 10 and all(len(w) == 52 for w in windows.values()), "ten windows alike"
+    before = len(skin)
+    for w in windows.values():
+        w = np.array(w)
+        pane, frame = np.unique(T[w[paint[w] == engine]]), np.unique(T[w[paint[w] == upper]])
+
+        def square(ids):
+            x0, x1, z0, z1 = P[ids, 0].min(), P[ids, 0].max(), P[ids, 2].min(), P[ids, 2].max()
+            return [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+        glass = corners(pane, square(pane))
+        (x0, z0), _, (x1, z1), _ = square(frame)
+        # (its rim's outer points and its inner ones, told by how far out they stand)
+        out_ = np.maximum(np.abs(2 * P[frame, 0] - x0 - x1) / (x1 - x0), np.abs(2 * P[frame, 2] - z0 - z1) / (z1 - z0)) > 0.93
+        outer, inner_ = corners(frame[out_], square(frame)), corners(frame[~out_], square(pane))
+        assert len(set(outer + inner_)) == 8, "a window's frame with eight corners"
+        way = N[list(glass)].sum(axis=0)
+        face((glass[0], glass[1], glass[2]), way)
+        face((glass[0], glass[2], glass[3]), way)
+        for k in range(4):
+            j = (k + 1) % 4
+            face((outer[k], outer[j], inner_[j]), way)
+            face((outer[k], inner_[j], inner_[k]), way)
+    per_window = (len(skin) - before) // 10
+
+    # (the fairing: stations of 24 points along her back, each point one of the far shape's, skinned station to station)
+    near = (part == plane) & np.isin(paint, (upper, under)) & (Q[:, :, 0] > -4.61).all(axis=1) & (Q[:, :, 0] < -2.16).all(axis=1) \
+        & (np.abs(Q[:, :, 1]) < 0.64).all(axis=1) & (Q[:, :, 2] > 1.06).all(axis=1)
+    # (its stations stand 0.10 to 0.11 m apart, the fuselage's own 0.3 m and more: a triangle no longer than that is its)
+    fairing = near & (np.ptp(Q[:, :, 0], axis=1) < 0.115)
+    stations = {}
+    for i in np.unique(T[fairing]):
+        ring = stations.setdefault(round(float(P[i, 0]), 3), {})
+        ring.setdefault(tuple(np.round(P[i], 4)), int(i))
+    xs = sorted(stations)
+    assert len(xs) == 25 and fairing.sum() == 1200, "the fairing's stations %d, triangles %d" % (len(xs), fairing.sum())
+    rings = []
+    for x in xs[::2]:
+        s = list(stations[x].values())
+        cy, cz = 0.0, 0.5 * (min(P[i, 2] for i in s) + max(P[i, 2] for i in s))
+        s = [i for i in s if math.hypot(P[i, 1] - cy, P[i, 2] - cz) > 0.01]     # (less the middle of an end's cap)
+        assert len(s) == 24, "a station of the fairing with %d points" % len(s)
+        rings.append(sorted(s, key=lambda i: math.atan2(P[i, 2] - cz, P[i, 1] - cy))[::2])
+    first = len(skin)
+    for a, b in zip(rings, rings[1:]):
+        for k in range(12):
+            j = (k + 1) % 12
+            for t in ((a[k], b[k], b[j]), (a[k], b[j], a[j])):
+                face(t, N[list(t)].sum(axis=0))
+    for ring, way in ((rings[0], (-1.0, 0.0, 0.0)), (rings[-1], (1.0, 0.0, 0.0))):
+        for k in range(1, 11):
+            face((ring[0], ring[k], ring[k + 1]), np.array(way))
+    drop |= fairing
+
+    kept = np.concatenate([T[~drop], np.array(skin, int)])
+    used = np.zeros(len(P), bool)
+    used[kept.ravel()] = True
+    index = -np.ones(len(P), int)
+    index[used] = np.arange(used.sum())
+    far = dict(F)
+    keep = np.nonzero(used)[0]
+    for k in ("points", "facings"):
+        far[k] = [v for i in keep for v in F[k][3 * i:3 * i + 3]]
+    for k in ("paints", "blend", "soot", "wear", "part"):
+        far[k] = [F[k][i] for i in keep]
+    far["triangles"] = [int(v) for v in index[kept].ravel()]
+    far.pop("shade", None)
+    said = "far shape: her mid-upper turret's fairing %d -> %d triangles, 48 exhaust stubs of 37 -> 20, 10 cabin windows of 52 -> %d; %d -> %d triangles" % (
+        fairing.sum(), len(skin) - first, per_window, len(T), len(kept))
+    return far, said
+
+
 # ---- Checks
 
 def check(D, name, log):
@@ -267,10 +425,15 @@ def check(D, name, log):
     for want in READ_BY_NAME:
         need(want in names, "paint %s named" % want)
     if "under" in names:
-        # (a black underside is a night finish to the earned colours, AirUnitColours' bBlackUnder: none of the four flew by night)
+        # (a black underside is a night finish to the earned colours, AirUnitColours' bBlackUnder: of these only the Lancaster
+        # flew by night)
         u = colours[names.index("under")]
         rgb = [int(u[i:i + 2], 16) for i in (0, 2, 4)]
-        need(not (max(rgb) <= 0x30 and max(rgb) - min(rgb) <= 0x10), "her underside a day finish, not black (%s)" % u)
+        black = max(rgb) <= 0x30 and max(rgb) - min(rgb) <= 0x10
+        if name[:-len("Fine")] in NIGHT:
+            need(black, "her underside a night finish, black (%s)" % u)
+        else:
+            need(not black, "her underside a day finish, not black (%s)" % u)
     parts = [p.get("name") for p in D.get("parts") or []]
     shapes = {}
     for lod in ("near", "far"):
@@ -341,10 +504,10 @@ def summary(D):
     return ", ".join(out)
 
 
-def bring(src_folder, models, log=print):
-    he111 = json.load(open(os.path.join(src_folder, "He111.json")))
+def bring(src_folder, models, names=NAMES, log=print):
+    he111 = json.load(open(os.path.join(src_folder, "He111.json"))) if "Stuka" in names else None
     ok = True
-    for name in NAMES:
+    for name in names:
         src = os.path.join(src_folder, name + ".json")
         digest, size = sha(src), os.path.getsize(src)
         want = HANDED[name]
@@ -366,8 +529,15 @@ def bring(src_folder, models, log=print):
             far, s = rods_for_far_load(D)
             text = put(text, "far", far)
             said.append(s)
+        if name == "Lancaster":
+            both, s = panel_in_cockpit(D)
+            said.append(s)
+            text = put(text, "near", both["near"])
+            far, s = thin_lancaster_far(dict(D, far=both["far"]))
+            text = put(text, "far", far)
+            said.append(s)
         if said:
-            about = D["about"] + " Brought into the game by Tools/planes_fine.py (15 December 2026): " + "; ".join(said) + "."
+            about = D["about"] + " Brought into the game by Tools/planes_fine.py (%s): " % ("22 December 2026" if name == "Lancaster" else "15 December 2026") + "; ".join(said) + "."
             text = put_string(text, "about", about)
         Out = json.loads(text)
         # (nothing else changed: every other key the modeller's)
@@ -394,8 +564,10 @@ def main(argv):
                                                       "baked" if all("shade" in D[l] for l in ("near", "far")) else "NOT baked (run Tools/plane_shade.py)"))
             ok = ok and good and all("shade" in D[l] for l in ("near", "far"))
         return 0 if ok else 1
-    if len(argv) == 2:
-        return 0 if bring(argv[0], argv[1]) else 1
+    only = [a[len("--only="):] for a in argv if a.startswith("--only=")]
+    argv = [a for a in argv if not a.startswith("--only=")]
+    if len(argv) == 2 and all(n in NAMES for n in only):
+        return 0 if bring(argv[0], argv[1], only or NAMES) else 1
     print(__doc__)
     return 2
 

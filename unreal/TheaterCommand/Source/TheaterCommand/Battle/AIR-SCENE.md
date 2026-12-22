@@ -2824,3 +2824,24 @@ with what they send (nothing of it is in any recording today, so every golden st
    curve); it draws the peach blobs of 15 December and the red dashes of 16 December much as the Mac did. Not seen on
    the Mac yet. Look for (`-TheaterAirBattle=oahu`, the picture oahu-06b-guns-fire-back; then `midway-fleet`): glowing
    orange points climbing from the ships and burning out, small yellow flickers along their decks, none on the water.
+
+
+107. **The Lancaster from the modeller's finer file** (release 2 pass 4, 22 December 2026, branch air4/lanc). The
+   fifth aircraft of item 100, inside its row `flyPlanesFine`: no new row, no new switch, no new engine call. With the
+   row on she is drawn from Content/Models/LancasterFine.json; off, from Lancaster.json, untouched, with the numbers she
+   had. `Tools/planes_fine.py` brings the modeller's file in (pinned by its sha256) and mends two things: her far shape,
+   14,116 triangles, brought to 11,988 (the mid-upper turret's fairing, the exhaust stubs and the cabin windows drawn
+   simpler far off; the near shape as made), and her instrument panel, whose top corners stood out through the
+   windscreen, 0.22 m aft with its dials. `Tools/plane_shade.py` lays her corner shade (item 96). Near shape 78,912
+   triangles. Her four engines in `ShapeOf` stand at her file's sockets less her near box's middle, so airscrews, fire
+   and smoke sit on them. Black underside and sides kept: she is a night bomber. Her seam and rivet lines take the
+   coat's colour (AirUnitColours), and she lets go the same gb-1000 as before (AirBombs).
+   Cost: 120 of her, the most seen in a battle worked out here, 8 near and the rest far, are 1,973,952 triangles;
+   today's file with the same 8 near 950,720, and with all 120 near 2,809,920. So she shares the row's bound of 8
+   close-up shapes (`-TheaterAirPlanesFineNear=N`) and has none of her own. Frame time is for the Mac.
+   Who flies her: none of the three recordings. In a campaign Britain and the Commonwealth's day bombing raids, from
+   1942, once they have researched four-engined bombers; until then they fly the Wellington. Night raids are not fought
+   in 3D, so no night stream is drawn. Tests: air_planes_fine_test, air_b17_fine_test, air_unit_colours_test.
+   Unreal-only: AirBattle.cpp (the list of files that must be in the build, now five), LandLive.cpp and
+   Release2Ship.cpp (the row's words). Not seen on the Mac yet. Look for: a deep-chested Lancaster with a tall framed
+   canopy, round glazed turrets and fine panel lines; airscrews on their spinners; nothing popping at 300 to 450 m.

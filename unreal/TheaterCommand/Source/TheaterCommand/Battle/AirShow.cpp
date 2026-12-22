@@ -68,7 +68,7 @@ namespace AirShow
 	std::string FinePlaneFileOf(const std::string& Kind, bool bFine)
 	{
 		if (!bFine) return Kind;
-		if (Kind == "He111" || Kind == "Stuka" || Kind == "Sturmovik") return Kind + "Fine";
+		if (Kind == "He111" || Kind == "Stuka" || Kind == "Sturmovik" || Kind == "Lancaster") return Kind + "Fine";
 		// (the plain twin-engined bomber, by its own name or as a nation's stand-in, "Bomber:SOV")
 		if (Kind == "Bomber" || Kind.rfind("Bomber:", 0) == 0) return "BomberFine";
 		return Kind;
@@ -76,7 +76,7 @@ namespace AirShow
 
 	bool IsFinePlaneShape(const std::string& ShapeKey)
 	{
-		for (const char* Each : { "He111Fine:", "StukaFine:", "SturmovikFine:", "BomberFine:" })
+		for (const char* Each : { "He111Fine:", "StukaFine:", "SturmovikFine:", "BomberFine:", "LancasterFine:" })
 		{
 			if (ShapeKey.rfind(Each, 0) == 0) return true;
 		}
@@ -111,6 +111,10 @@ namespace AirShow
 		// 1.610), so her span, length and gunners' stations are the same numbers.)
 		if (Model == "B17" && bFineB17) { S.Span = 31.6; S.Long = 22.7; S.Engines = { Vec(7.99, -6.08, -1.55), Vec(8.45, -3.06, -1.70), Vec(8.45, 3.06, -1.70), Vec(7.99, 6.08, -1.55) }; Bomber(22.7, 2.2); }
 		else if (Model == "B17") { S.Span = 31.6; S.Long = 22.7; Engines({ -9.2, -4.9, 4.9, 9.2 }, 1.6, 0.2); Bomber(22.7, 2.2); }
+		// (the finer Lancaster, LancasterFine.json, while the battle's row flyPlanesFine is on: her four Merlins where her
+		// file's sockets engine.1 to engine.4 put them, less the middle of her near shape's box (x -0.325, z 0.385); the
+		// outer pair 0.62 m behind the inner, and higher with the wing's dihedral; the rest the same numbers)
+		else if (Model == "Lancaster" && bFinePlanes) { S.Span = 31.1; S.Long = 21.2; S.Engines = { Vec(6.165, -7.76, -0.285), Vec(6.785, -3.52, -0.555), Vec(6.785, 3.52, -0.555), Vec(6.165, 7.76, -0.285) }; Bomber(21.2, 2.1); }
 		else if (Model == "Lancaster") { S.Span = 31.1; S.Long = 21.2; Engines({ -8.9, -4.2, 4.2, 8.9 }, 1.8, 0.3); Bomber(21.2, 2.1); }
 		// (the finer He 111, He111Fine.json, while the battle's row flyPlanesFine is on: her engines where her file's sockets
 		// engine.1 and engine.2 put them, less the middle of her near shape's box (x -0.781, z 0.340), as the finer B-17's are;
