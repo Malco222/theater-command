@@ -2763,8 +2763,8 @@ with what they send (nothing of it is in any recording today, so every golden st
    and Midway through the flight core: B17 the us-500, B5N the jp-800 and jp-91, D3A the jp-250, SBD the us-1000, TBD
    the us-mk13). Pictures: Tools/bomb_look.py (Blender; a B-17 with her stick of twelve as the core lays it, the old
    rod beside the new bomb, every kind in a row). Unreal-only: AirBattle.cpp (AirRowsRead, BombCopiesOf, WarmShapes,
-   Draw's bomb case), AirBattle.h, AirBattleState.h, LandLive.cpp, Release2Ship.cpp. Not yet: the bombs racked inside
-   the finer B-17's open bay are still her file's own plain ones. Look for: beside and under a B-17 on her run, olive
+   Draw's bomb case), AirBattle.h, AirBattleState.h, LandLive.cpp, Release2Ship.cpp. The load still hanging in
+   her before it falls: item 106. Look for: beside and under a B-17 on her run, olive
    bombs with box fins and yellow bands leaving level one after another, rocking and steadying; a Stuka's single bomb;
    a Kate's torpedo with its wooden tail; far sticks as dark specks as before; frame times against the off run.
 
@@ -2802,3 +2802,40 @@ with what they send (nothing of it is in any recording today, so every golden st
    squadron in): from 8 to 10 km out a field of black specks over the fleet that thickens as she closes; bursts
    opening ahead of the squadron and passed through, old ones paling behind; frame times against
    `-TheaterAirNoShipFlak`. To judge more or less fire: `-TheaterAirShipFlakMost=20,1000,160,80`.
+
+106. **Real bombs hanging in the open bay and under her** (release 2, 22 December 2026; Brian's "make the bombs look
+   realistic" again). Inside the row `flyBombLook` (item 103): no new row; off, every aircraft is drawn as before, her
+   shapes, their keys and the sections of her mesh. What was wrong: the doors opened on the modeller's plain shapes (the
+   finer B-17: two dark bars), and twelve real bombs then fell out; the whole load hung unchanged until the last bomb had
+   left, then vanished at once; and a store slung outside (Dauntless, Val, Kate, Stuka, Devastator, Nell, the Betty's
+   torpedo) was part of her skin, so she flew home with it still under her. Now one law (Battle/AirBombRacks.h, plain
+   C++, no list of aircraft) hangs the very bombs she lets go, from what her file says: its part `bombs` or `torpedo`,
+   its `bay.port` and `bay.starboard`, and its skin.
+   (a) In a bay, `HangInBay`: as many as the flight core lets go (`BombsOf`), two racks either side of the middle line
+   (one, where the file's own load is a single file of bombs), nose forward, one above another, as many rows as her
+   doors are long; a tail wider than its body (the American box) set a tail's length fore or aft of its neighbour's so
+   that they hang closer; nose up in cells where they leave tail first (He 111, SM.79). The lowest leave first. The
+   racks go on up inside her as the real ones did: a modelled bay is often lower than the real one (the finer B-17's is
+   closed by the wing's skin some 0.7 m above her doors), and a bomb wholly above its roof is not drawn until it falls
+   past it: of the B-17's twelve four are seen, and the other eight come down out of the dark after them.
+   (b) Outside, `HangOutside`: at the file's own store, tilted as it is, the real one's back where its back was, let
+   down up to 12 cm if its fins would stand in her belly; two side by side (Nell). A part that is no single store (the
+   finer Sturmovik's `bombs` are eight rockets on her wings) is left as the file has it.
+   (c) Each bomb leaves from its own place (`Show::HungOf`, used by `BombStation`; empty with the row off, and then
+   `BaysOf`'s two rows as before) and is gone from the racks as it goes (`PlaneOut::StickAway`), so the count left always
+   agrees with the count fallen. A bomber's load is drawn only while her doors are open. No aircraft flies otherwise:
+   Bremen, Oahu and Midway flown side by side with and without are the same to the bit.
+   Cost: section 4 of a near mesh, as the racked load was, on the falling bombs' ink. A finer B-17's open bay is 2,048
+   triangles where it was 320, none with the doors shut; the eight near ones a battle makes, all open at once, 16,384
+   where they were 2,560, beside the 1,143,168 of the eight aircraft. The most of any file is the Lancaster's 6,076;
+   `HungMostTriangles` 6,200 bounds it (past it, the lighter shapes). Slung outside it is cheaper: 296 to 796 where the
+   files' own are 996 to 4,480. Tests: air_bombs_test `--models` (every file: as many as she lets go, none in another,
+   over her doors, inside her back, the lowest first; every country's bombs in the plain bomber), air_bombs_fly_test (the
+   raids flown twice). Pictures: Tools/bomb_look.py `hang`. Unreal-only: AirBattle.cpp (TakeBay, FHung, Hungs, HangLoad,
+   HungLeft, BombLookNow, ShapeFor's key `|hang`, PlaneMesh, PlaneNear, Draw), AirBattle.h (FPlaneMade).
+   Not done: a far shape (past 300 to 450 m) with a store outside keeps its file's own plain one, before the drop and
+   after, as before; the finer B-17's bay has no catwalk or racks modelled; the real B-17 hung twelve 500 lb on four
+   racks (four a side inboard, two outboard), here on two. Look for: close under a B-17 as her doors open, olive bombs with
+   yellow bands and box tails in the bay, the lowest going first and the bay empty when the last has gone; a Dauntless, a
+   Val or a Kate close to, her real bomb or torpedo under her, and nothing there after she drops. The log says for each
+   shape "load hung: N of them, M to be seen".
