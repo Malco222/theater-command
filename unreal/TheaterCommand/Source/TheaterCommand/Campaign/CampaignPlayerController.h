@@ -1436,6 +1436,18 @@ public:
 	/** (tc.UI.BuildDoor, with tc.UI.CardWhy) A RAISE card's press at x2 or x3: the board's own order Count times, stopping at the first the rules refuse, the board laid out once, one notice of how many. */
 	void RaiseFromHomeTimes(const FString& Act, int32 Count);
 	// ---- (end release 2)
+	// ---- (release 2, tc.UI.SlimBar; Brian, 16 December 2026: "the UI bars are big and hard to see the map some times", "its still very big and cluttered")
+	/**
+	 * A slim top bar, under tc.UI.SlimBar (-TheaterSlimBar for a run; the release 2 ship list's row "slimbar" sets it): five
+	 * doors in one low row (BUILD, FORCES, MONEY, RESEARCH, DIPLOMACY) and one MENU that drops the rest under it. The menu
+	 * folds away at a click anywhere, at Esc, and when a screen opens over the map. Off: the tall round doors as before.
+	 */
+	static bool IsSlimBarStyle();
+	/** (tc.UI.SlimBar) Whether the bar's MENU is dropped open; its press; and folding it away. */
+	bool IsSlimMenuOpen() const { return bSlimMenuOpen && IsSlimBarStyle(); }
+	void ToggleSlimMenu();
+	void CloseSlimMenu() { bSlimMenuOpen = false; }
+	// ---- (end release 2)
 private:
 	// ---- (release 2, tc.UI.CardWhy; Brian, 16 December 2026: "i still dont find an easy place to build units? also how do you build tanks and planes?")
 	/** (tc.UI.CardWhy) The arsenal with Here in mind, read once for the view as it stands (Stamp), for where each kind would form. */
@@ -2570,6 +2582,7 @@ private:
 	void StopSpeaking();
 	bool IsSpeaking();
 	void SpeakAdviser();
+	bool bSlimMenuOpen = false; // (release 2, tc.UI.SlimBar) the slim top bar's MENU is dropped open
 	int32 ProvinceTab = 3; // (release 2) 3 AT A GLANCE, which a newly picked town opens on; 1 ORDER; 2 BUILD; 0 PROVINCE
 	int32 FleetInHand = INDEX_NONE; // the fleet picked up, by its id
 	int32 AgentInHand = INDEX_NONE; // (ruling 153) the agent picked up, by his id

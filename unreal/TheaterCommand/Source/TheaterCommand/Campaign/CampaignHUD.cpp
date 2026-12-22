@@ -595,6 +595,11 @@ namespace
 				Line({ { 0.06, 0.5 }, { 0.34, 0.5 } });
 				Line({ { 0.66, 0.5 }, { 0.94, 0.5 } });
 				break;
+			case 35: // (release 2, tc.UI.SlimBar) three lines, one under another: the top bar's menu
+				Line({ { 0.14, 0.26 }, { 0.86, 0.26 } });
+				Line({ { 0.14, 0.5 }, { 0.86, 0.5 } });
+				Line({ { 0.14, 0.74 }, { 0.86, 0.74 } });
+				break;
 			case 33: // (release 2, the home front) a chevron pointing down: unfold what lies under the row
 				Line({ { 0.25, 0.38 }, { 0.5, 0.63 }, { 0.75, 0.38 } });
 				break;
@@ -7461,10 +7466,16 @@ namespace
 						[
 							// (release 2: remembered, for the room the date strip has on its left: see UpdateFold)
 							Edge(TopDoorsPiece, SNew(SHorizontalBox)
+							// (Release 2, tc.UI.SlimBar) Five doors in one low row and one MENU, in place of the strip and of GUIDE and MENU.
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 10.0f, 0.0f)
+							[
+								SlimDoors()
+							]
 							// The six doors, on a strip of leather: round and dark, each with its sign engraved in brass.
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 10.0f, 0.0f)
 							[
 								SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(10.0f, 7.0f, 10.0f, 5.0f))
+								.Visibility_Lambda([]() { return ACampaignPlayerController::IsSlimBarStyle() ? EVisibility::Collapsed : EVisibility::Visible; }) // (release 2, tc.UI.SlimBar: the slim row stands here)
 								.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); }) // the strip is not the map
 								[
 									SNew(SHorizontalBox)
@@ -7550,6 +7561,7 @@ namespace
 							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 8.0f, 0.0f)
 							[
 								SNew(SVerticalBox)
+								.Visibility_Lambda([]() { return ACampaignPlayerController::IsSlimBarStyle() ? EVisibility::Collapsed : EVisibility::SelfHitTestInvisible; }) // (release 2, tc.UI.SlimBar: both are in the slim row's MENU)
 								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
 								[
 									SNew(SOverlay)
@@ -7790,6 +7802,19 @@ namespace
 							]
 						])
 					]
+					]
+
+					// (Release 2, tc.UI.SlimBar) The slim bar's MENU, dropped open under its button. While it is open a click
+					// anywhere else folds it away, and does nothing more.
+					+ SOverlay::Slot()
+					[
+						SNew(SBorder).BorderImage(&ClearBrush).HAlign(HAlign_Right).VAlign(VAlign_Top)
+						.Visibility_Lambda([this]() { return SlimMenuUp() ? EVisibility::Visible : EVisibility::Collapsed; })
+						.Padding_Lambda([this]() { return SlimMenuPlace(); })
+						.OnMouseButtonDown_Lambda([this](const FGeometry&, const FPointerEvent&) { if (Controller.IsValid()) { Controller->CloseSlimMenu(); } return FReply::Handled(); })
+						[
+							SlimMenu()
+						]
 					]
 
 					// (Brian's memorial card, 19 November 2026.) A battleship or a carrier lost at sea is named, low on the
@@ -10464,6 +10489,10 @@ namespace
 			UpdateBigCard();
 			UpdateFold(InDeltaTime); // (release 2: before the staff's note, which stands under the date card)
 			UpdateEase(InDeltaTime); // (release 2, tc.UI.Ease: the rooms and the province panel ease in and out)
+			if (Controller.IsValid() && Controller->IsSlimMenuOpen() && !SlimMenuUp())
+			{
+				Controller->CloseSlimMenu(); // (release 2, tc.UI.SlimBar: a screen opened over the map folds the top bar's menu for good)
+			}
 			PlaceLessonNote();
 			PlaceLessonPointer();
 			LookAtList();
@@ -14634,6 +14663,12 @@ namespace
 				{
 					continue;
 				}
+				// (Release 2, tc.UI.SlimBar) The tall doors put away for the slim row, switched on OPTIONS in the middle of a war,
+				// keep the place they last stood at: a door in a row that is put away is not pointed at.
+				if (const TSharedPtr<SWidget> Door = Each.Value.Pin(); ACampaignPlayerController::IsSlimBarStyle() && Door.IsValid() && !IsShownNow(Door.ToSharedRef()))
+				{
+					continue;
+				}
 				// (Scrolled out of its card, it is not pointed at: the clamps would hang over the card's head round nothing.
 				// So it is tried against the card, and against every scroll box it lies in.)
 				const double Middle = Box.GetCenter().Y;
@@ -14782,6 +14817,224 @@ namespace
 					]
 				];
 		}
+
+		// ---- (release 2, tc.UI.SlimBar; Brian, 16 December 2026: "the UI bars are big and hard to see the map some times", "its still very big and cluttered")
+		/** (tc.UI.SlimBar) How many are waiting behind the slim bar's MENU: the secret service's news, and the lessons put off with LATER. */
+		int32 SlimSpies() const
+		{
+			const FCampaignSession* Rules = Controller.IsValid() ? Controller->GetSession() : nullptr;
+			return Rules && Rules->GetView().PageIds.Contains(TEXT("spies")) ? Controller->GetSpiesWaiting() : 0;
+		}
+
+		int32 SlimLessons() const
+		{
+			const FCampaignSession* Rules = Controller.IsValid() ? Controller->GetSession() : nullptr;
+			return Rules && !Rules->GetView().Human.IsEmpty() ? Controller->GetLessonsWaiting() : 0;
+		}
+
+		/** (tc.UI.SlimBar) The brass tally of what is waiting behind a door, beside its word; nothing waiting, no tally. */
+		TSharedRef<SWidget> SlimTally(TFunction<int32()> Waiting)
+		{
+			return SNew(SBorder).BorderImage(&BadgeBrush).Padding(FMargin(5.0f, 0.0f))
+				.Visibility_Lambda([this, Waiting]() { return Waiting && Controller.IsValid() && Waiting() > 0 ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+				[
+					SNew(STextBlock).Font(Typed(10, true)).ColorAndOpacity(DeskInk)
+					.Text_Lambda([this, Waiting]() { return FText::AsNumber(Waiting && Controller.IsValid() ? Waiting() : 0); })
+				];
+		}
+
+		/** (tc.UI.SlimBar) One door of the slim bar: a low button, its sign and its word side by side, and its tally. */
+		TSharedRef<SWidget> SlimDoor(int32 Sign, const TCHAR* Label, const TCHAR* Tip, TFunction<void()> Do, TFunction<int32()> Waiting = nullptr)
+		{
+			return SNew(SButton).ButtonStyle(&PromptStyle).ContentPadding(FMargin(10.0f, 7.0f)).IsFocusable(false).HAlign(HAlign_Center).VAlign(VAlign_Center)
+				.ToolTipText(FText::FromString(Tip))
+				.OnClicked_Lambda([this, Do]() { if (Controller.IsValid()) { Do(); } return FReply::Handled(); })
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+					[
+						SNew(SLineIcon).Kind(Sign).Size(18.0f).Weight(1.5f).Ink(DoorBrass)
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(Label)).Font(SmallCaps()).ColorAndOpacity(Cream.CopyWithNewOpacity(0.92f))
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(5.0f, 0.0f, 0.0f, 0.0f)
+					[
+						SlimTally(Waiting)
+					]
+				];
+		}
+
+		/** (tc.UI.SlimBar) The slim bar: BUILD, FORCES, MONEY, RESEARCH and DIPLOMACY in one low row, and MENU for the rest. */
+		TSharedRef<SWidget> SlimDoors()
+		{
+			const TSharedRef<SWidget> MenuDoor = SlimDoor(35, TEXT("MENU"), TEXT("Generals, spies, honours, the Guide, the options, and saving, loading or a new war. The number is what is waiting there."),
+				[this]() { Controller->ToggleSlimMenu(); }, [this]() { return SlimSpies() + SlimLessons(); });
+			SlimMenuPiece = MenuDoor;
+			return SNew(SBorder).BorderImage(&ClearBrush).Padding(FMargin(0.0f))
+				.Visibility_Lambda([]() { return ACampaignPlayerController::IsSlimBarStyle() ? EVisibility::Visible : EVisibility::Collapsed; })
+				.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); }) // the row is not the map
+				[
+					SNew(SHorizontalBox)
+					// (BUILD opens what the first door opens today: THE HOME FRONT, or the arsenal where the BUILD door is switched off.
+					// Lesson 10's pointer finds it by the arsenal's name, as it finds the tall one.)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+					[
+						Aimed(TEXT("arsenal"), SlimDoor(31, TEXT("BUILD"), TEXT("Build anything: buildings in your towns, and every corps, wing and ship you can raise. (1)"), [this]()
+						{
+							if (ACampaignPlayerController::IsBuildDoorStyle())
+							{
+								Controller->ToggleBuildDoor();
+							}
+							else
+							{
+								Controller->OpenArsenal();
+							}
+						}))
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
+					[
+						SlimDoor(18, TEXT("FORCES"), TEXT("Every army, fleet and airfield you command, each with a way to go to it, and the door to your generals. (L)"), [this]() { Controller->OpenForces(); })
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
+					[
+						SlimDoor(12, TEXT("MONEY"), TEXT("Where the money comes from and where it goes, what your savings buy month by month, and the quickest ways to earn more. (5)"), [this]() { Controller->OpenLedger(); })
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
+					[
+						SlimDoor(2, TEXT("RESEARCH"), TEXT("The design offices: put design teams on the branches whose new weapons you want early. The number is the teams standing idle. (3)"), [this]() { Controller->OpenResearch(); }, [this]() { return Controller->GetIdleTeams(); })
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
+					[
+						SlimDoor(3, TEXT("DIPLOMACY"), TEXT("The foreign office: who is at war, where every neutral stands, courting them, and declaring war. (4)"), [this]() { Controller->OpenDiplomacy(); })
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
+					[
+						MenuDoor
+					]
+				];
+		}
+
+		/** (tc.UI.SlimBar) One row of the slim bar's MENU: its sign, its name, its tally, and its key. A press folds the menu and opens the room. Kind below 0: no sign. */
+		TSharedRef<SWidget> SlimRow(int32 Sign, const TCHAR* Label, const TCHAR* KeyWord, const TCHAR* Tip, TFunction<void()> Do, TFunction<int32()> Waiting = nullptr)
+		{
+			return SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(11.0f, 7.0f)).IsFocusable(false).HAlign(HAlign_Fill).VAlign(VAlign_Center)
+				.ToolTipText(FText::FromString(Tip))
+				.OnClicked_Lambda([this, Do]()
+				{
+					if (Controller.IsValid())
+					{
+						Controller->CloseSlimMenu();
+						Do();
+					}
+					return FReply::Handled();
+				})
+				[
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 9.0f, 0.0f)
+					[
+						SNew(SBox).WidthOverride(18.0f).HeightOverride(18.0f)
+						[
+							Sign >= 0 ? StaticCastSharedRef<SWidget>(SNew(SLineIcon).Kind(Sign).Size(18.0f).Weight(1.5f).Ink(DoorBrass)) : SNullWidget::NullWidget
+						]
+					]
+					+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)
+					[
+						SNew(STextBlock).Text(FText::FromString(Label)).Font(SmallCaps()).ColorAndOpacity(Cream)
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
+					[
+						SlimTally(Waiting)
+					]
+					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8.0f, 0.0f, 0.0f, 0.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(KeyWord)).Font(SmallCaps()).ColorAndOpacity(Muted)
+					]
+				];
+		}
+
+		/** (tc.UI.SlimBar) What the slim bar's MENU drops: every door that is not one of the five, and the game's own menu. */
+		TSharedRef<SWidget> SlimMenu()
+		{
+			return Piece(SNew(SBox).WidthOverride(226.0f)
+				[
+					SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(8.0f, 8.0f, 8.0f, 3.0f))
+					.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); }) // the menu's edge is not the map
+					[
+						SNew(SVerticalBox)
+						// (the two old doors that only stand while the one BUILD door is switched off)
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
+						[
+							SNew(SBox)
+							.Visibility_Lambda([this]() { return ACampaignPlayerController::IsHomeFrontStyle() && !ACampaignPlayerController::IsBuildDoorStyle() && Controller.IsValid() && Controller->GetSession() && Controller->GetSession()->GetView().PageIds.Contains(TEXT("home")) ? EVisibility::Visible : EVisibility::Collapsed; })
+							[
+								SlimRow(31, TEXT("HOME FRONT"), TEXT(""), TEXT("The home front: every town of yours on one board with what to build in each, the forces you can raise, and everything on order."), [this]() { Controller->OpenHomeFront(); })
+							]
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
+						[
+							SNew(SBox)
+							.Visibility_Lambda([]() { return ACampaignPlayerController::IsBoardsStyle() && !ACampaignPlayerController::IsBuildDoorStyle() ? EVisibility::Visible : EVisibility::Collapsed; })
+							[
+								SlimRow(31, TEXT("TOWN BUILDINGS"), TEXT(""), TEXT("Put up buildings: your capital's BUILD board. Your other towns are a click away on it."), [this]() { Controller->OpenBuildBoard(INDEX_NONE); })
+							]
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
+						[
+							SlimRow(1, TEXT("GENERALS"), TEXT("2"), TEXT("Your generals: who commands what, who is waiting for a command, and the corps that have nobody. (2)"), [this]() { Controller->OpenGenerals(); })
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
+						[
+							SNew(SBox)
+							.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetSession() && Controller->GetSession()->GetView().PageIds.Contains(TEXT("spies")) ? EVisibility::Visible : EVisibility::Collapsed; })
+							[
+								SlimRow(9, TEXT("SPIES"), TEXT(""), TEXT("The secret service: your agents, where they are and what they report, and recruiting more. The number is the enemy agents your hunters have uncovered, and your agents newly at work this month."), [this]() { Controller->OpenPage(TEXT("spies")); }, [this]() { return SlimSpies(); })
+							]
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
+						[
+							SlimRow(5, TEXT("HONOURS"), TEXT(""), TEXT("The roll of honour: the formations that have made a name, and the men who have fallen."), [this]() { Controller->OpenRoll(); })
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
+						[
+							SlimRow(4, TEXT("GUIDE"), TEXT("H"), TEXT("The Guide: the ten lessons of FIRST COMMAND, done, waiting and to come; and how to play, the table, a month and what every button is for. (H)"), [this]() { Controller->OpenGuide(); }, [this]() { return SlimLessons(); })
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
+						[
+							SlimRow(-1, TEXT("OPTIONS"), TEXT(""), TEXT("How the game looks, sounds and handles, and a switch for each new feature."), [this]()
+							{
+								Controller->OpenMenu();
+								if (Controller->GetOpening().bVisible)
+								{
+									Controller->ShowOpeningTab(2);
+								}
+							})
+						]
+						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
+						[
+							SlimRow(-1, TEXT("SAVE, LOAD OR NEW WAR"), TEXT(""), TEXT("The game's own menu: save this war, open another, or begin a new one."), [this]() { Controller->OpenMenu(); })
+						]
+					]
+				]);
+		}
+
+		/** (tc.UI.SlimBar) Whether the menu stands now: dropped open, with the map before him and no screen over it. */
+		bool SlimMenuUp() const
+		{
+			return Controller.IsValid() && Controller->IsSlimMenuOpen() && Controller->IsMapShown() && !Controller->IsTableBusy() && !PlatesAway();
+		}
+
+		/** (tc.UI.SlimBar) Where the menu hangs: 6 under the bar, its right edge on its button's. */
+		FMargin SlimMenuPlace() const
+		{
+			const double Across = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().X : 0.0;
+			const FBox2D Doors = InFrame(TopDoorsPiece), Under = InFrame(SlimMenuPiece);
+			const double Down = Doors.bIsValid ? Doors.Max.Y + 6.0 : 80.0;
+			const double In = Under.bIsValid && Across > 200.0 ? FMath::Max(24.0, Across - Under.Max.X) : 24.0;
+			return FMargin(0.0f, static_cast<float>(Down), static_cast<float>(In), 0.0f);
+		}
+		// ---- (end release 2)
 
 		/** One of the small buttons under the minimap. */
 		TSharedRef<SWidget> MapButton(const TCHAR* Label, const TCHAR* Tip, TFunction<void()> Do)
@@ -19500,6 +19753,14 @@ namespace
 			if (Page.Top.Num() > 0)
 			{
 				PageBody->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 14.0f)[PageButtons(Page.Top)];
+			}
+			if (Page.Id == TEXT("forces") && ACampaignPlayerController::IsSlimBarStyle())
+			{
+				// (Release 2, tc.UI.SlimBar) The slim bar has one door for the forces and the men who lead them.
+				PageBody->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 0.0f, 0.0f, 14.0f)
+				[
+					OfficeButton(TEXT("YOUR GENERALS"), BrightBrass, true, TEXT("Who commands what, who is waiting for a command, and the corps that have nobody. (2)"), [this]() { if (Controller.IsValid()) { Controller->OpenGenerals(); } })
+				];
 			}
 			if (Page.Month.bValid)
 			{
@@ -25668,6 +25929,7 @@ namespace
 		int32 ShownAdviser = -1;
 		TSharedPtr<SHorizontalBox> WatchStrip;
 		TWeakPtr<SWidget> TopDoorsPiece; // (release 2) the doors, the guide and the menu, and the end of the month: the date strip keeps clear of them
+		TWeakPtr<SWidget> SlimMenuPiece; // (release 2, tc.UI.SlimBar) the slim bar's MENU button: the menu hangs under it
 		TWeakPtr<SWidget> TopLeftPiece; // the calendar plate, and
 		TArray<TWeakPtr<SWidget>> TopChips; // the chips down the right: the news line keeps between them
 		/**
