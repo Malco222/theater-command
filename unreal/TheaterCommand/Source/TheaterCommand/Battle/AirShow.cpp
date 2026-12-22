@@ -605,6 +605,9 @@ namespace AirShow
 			if (G.bFighter || G.Strike == "torpedo") continue;
 			double In = 0.0, From = 0.0;
 			TrueBand(G, In, From);
+			// (SetPressOn: and every other dive bomber as the Dauntless: the battle's 7,200 m is its high band, not a height
+			// they came in at; a Helldiver or a Judy went over from 3,000 to 4,500)
+			if (bPressOn && In <= 0.0 && G.Strike == "dive") { In = 5600.0; From = 4500.0; }
 			const auto B = Bands.find(G.Id);
 			const bool bDropped = B != Bands.end() && B->second.bDropped;
 			const double Floor = std::max(0.0, GroundAt(G.X, G.Y));
@@ -2609,7 +2612,31 @@ namespace AirShow
 				}
 			}
 		}
-		if (C.bFighter && Len(GV) < 105.0 && !bStation)
+		// (SetPressOn: his half of the patrol going down after the low bombers, PartEarly: from where he is in the
+		// formation, over the ground with the rest of it, down as steeply as it takes to be 700 m over them when the two
+		// meet, begun when that is 70 m a second of it, and never more than 80, a 35 degree dive at 145 m/s)
+		bool bStoop = false;
+		if (bPressOn && C.bFighter && G->Doing != Act::Fight && !C.bJoining)
+		{
+			const Band& Mine = Bands[C.Group];
+			const Craft* L = C.Lead != C.Key && C.Lead != 0 ? Find(C.Lead) : &C;
+			const auto Lo = Mine.LowBox >= 0 ? Now.find(Mine.LowBox) : Now.end();
+			if (Lo != Now.end() && L && L->Level < 0)
+			{
+				const double Over = C.P.Z - std::max(Lo->second.Alt, GroundAt(C.P.X, C.P.Y)) - 700.0;
+				const double Sink = Over / std::max(4.0, Mine.LowIn);
+				if (Sink > 70.0) C.bStooping = true;
+				if (C.bStooping)
+				{
+					bStoop = true;
+					C.Task = "closing";
+					To.Z = C.P.Z;
+					ToVel.Z = -Clamp(Sink, 0.0, 80.0);
+				}
+			}
+			else C.bStooping = false;
+		}
+		if (C.bFighter && Len(GV) < 105.0 && !bStation && !bStoop)
 		{
 			// Wide, slow esses: the escort keeps its speed up (about 85 to 120 m/s) and its turns gentle (400 m and more).
 			// With the enemy coming it swings wider and a little higher, to have fighting speed in hand when he arrives.
@@ -2640,7 +2667,7 @@ namespace AirShow
 		// slower as she nears it, to come into it without running on past it. Flat out, 17 m a second over her box 60 m
 		// behind her place as it bombed and turned to rally, a B-17 over Bremen ran 80 m on past it, held behind it in the
 		// rally, and dropped back through the place of one of her box)
-		double Most = Gap > 300.0 ? C.VMax : C.VMax * 0.9;
+		double Most = bStoop ? C.VTop : Gap > 300.0 ? C.VMax : C.VMax * 0.9;
 		if (TightKept(*G) && bSmooth && bBoxKeep && !C.bFighter && C.bJoining)
 		{
 			const double Along = std::max(0.0, (To - C.P).Dot(Ahead(G->Face)));
@@ -2683,6 +2710,12 @@ namespace AirShow
 		if (Left == Alive.end() || Left->second <= 0) return false;
 		if (Id == G.Engaged) return true;
 		for (const Fire& F : G.Firing) if (F.On == Id) return true;
+		if (bPressOn)
+		{
+			// (going for bombers the battle has it fire on in a moment, the group parted between high ones and low)
+			const auto B = Bands.find(G.Id);
+			if (B != Bands.end() && B->second.Soon.count(Id)) return true;
+		}
 		// (or one the battle has counted a hit on at this group's guns which the scene has yet to show, the group's
 		// fire gone elsewhere since: its pilots still have that to act out)
 		return DueAllOn(Id, G.Id) > 0;
@@ -2730,6 +2763,8 @@ namespace AirShow
 		C.PassAt = -1.0;
 		C.YoYo = 0.0;
 		C.SightOn = C.SightBack = -1;
+		C.Level = 0;
+		C.bStooping = false;
 	}
 
 	void Show::Brief()
@@ -2812,6 +2847,9 @@ namespace AirShow
 			{
 				B.FightAt = -1.0;
 				B.Waves.clear();
+				B.Soon.clear();
+				B.HadFire.clear();
+				if (bPressOn) PartEarly(G, B);
 				continue;
 			}
 			if (B.FightAt < 0.0)
@@ -2826,6 +2864,7 @@ namespace AirShow
 			{
 				if (F.On < 0) continue;
 				Wave& W = B.Waves[F.On];
+				if (bPressOn) B.HadFire.insert(F.On);
 				const bool bWas = W.bKnown && W.bGo;
 				W.bKnown = F.Go >= 0.0 || F.Wait >= 0.0;
 				if (!W.bKnown) continue;
@@ -2976,18 +3015,12 @@ namespace AirShow
 
 	void Show::ShareOut(const Group& G, Band& B)
 	{
-		struct Mark
-		{
-			int Id = -1;
-			double Rate = 0.0;
-			int Want = 0, Have = 0;
-		};
-		std::vector<Mark> Marks;
+		std::vector<SharedFoe> Marks;
 		double Sum = 0.0;
 		for (const Fire& F : G.Firing)
 		{
 			if (F.Rate <= 0.0 || !Fights(G, F.On)) continue;
-			Mark M;
+			SharedFoe M;
 			M.Id = F.On;
 			M.Rate = F.Rate;
 			Marks.push_back(M);
@@ -2998,9 +3031,9 @@ namespace AirShow
 		{
 			if (Owed.first.second != G.Id || Owed.second <= 0 || !Fights(G, Owed.first.first)) continue;
 			bool bHas = false;
-			for (const Mark& Each : Marks) bHas = bHas || Each.Id == Owed.first.first;
+			for (const SharedFoe& Each : Marks) bHas = bHas || Each.Id == Owed.first.first;
 			if (bHas) continue;
-			Mark M;
+			SharedFoe M;
 			M.Id = Owed.first.first;
 			M.Rate = Marks.empty() ? 1.0 : 0.5 * Sum / static_cast<double>(Marks.size());
 			Marks.push_back(M);
@@ -3008,7 +3041,7 @@ namespace AirShow
 		}
 		if (Marks.empty() && Fights(G, G.Engaged))
 		{
-			Mark M;
+			SharedFoe M;
 			M.Id = G.Engaged;
 			M.Rate = 1.0;
 			Marks.push_back(M);
@@ -3020,17 +3053,192 @@ namespace AirShow
 			Craft& C = Crafts.find(Key_)->second;
 			if (C.Group == G.Id && C.bFighter && Live(C) && C.Doing != Role::Ground && C.Lead == C.Key && !C.bGuard) Leaders.push_back(&C);
 		}
+		// (SetPressOn: among dive and torpedo bombers, one on his way home, his guns empty or hit, holds no place on an enemy:
+		// counted there still, over a made-up fleet he was the only one on the torpedo planes, for two minutes, 7 km over
+		// them. Not on other raids: those fly as they did, to the bit)
+		bool bSea = false;
+		if (bPressOn) for (const SharedFoe& Each : Marks)
+		{
+			const auto E = Now.find(Each.Id);
+			bSea = bSea || (E != Now.end() && (E->second.Strike == "dive" || E->second.Strike == "torpedo"));
+		}
+		if (bSea) Leaders.erase(std::remove_if(Leaders.begin(), Leaders.end(), [](const Craft* L) { return L->Step == Phase::Away; }), Leaders.end());
 		if (Marks.empty() || Leaders.empty()) return;
+		auto Has = [](const std::vector<SharedFoe>& Of, int Id)
+		{
+			for (const SharedFoe& Each : Of) if (Each.Id == Id) return true;
+			return false;
+		};
+		// (SetPressOn: bombers far apart in height, torpedo planes on the water and dive bombers at 5 to 7 km: no pair can
+		// be by both, so its leaders part. High and Low: the marks and the leaders of each)
+		std::vector<SharedFoe> High, Low;
+		std::vector<Craft*> Uppers, Lowers;
+		if (bPressOn)
+		{
+			B.Soon.clear();
+			std::vector<std::pair<int, double>> Boxes;
+			// (those it fires on, and those near it that it has not fired on yet in this fight; one it has done with is
+			// nobody's to go for)
+			for (const auto& Box : BoxesBy(G, 9000.0)) if (Has(Marks, Box.first) || !B.HadFire.count(Box.first)) Boxes.push_back(Box);
+			double Top = -1e9, Floor = 1e9, LowRate = 0.0, HighRate = 0.0;
+			for (const auto& Box : Boxes) Top = std::max(Top, Box.second);
+			for (const auto& Box : Boxes)
+			{
+				SharedFoe M;
+				M.Id = Box.first;
+				for (const SharedFoe& Each : Marks) if (Each.Id == Box.first) M.Rate = Each.Rate;
+				const bool bLow = Box.second < Top - PartM;
+				(bLow ? LowRate : HighRate) += M.Rate;
+				(bLow ? Low : High).push_back(M);
+				Floor = std::min(Floor, Box.second);
+			}
+			if (!Low.empty() && LowRate + HighRate > 0.0)
+			{
+				// (bombers among it the battle has it fire on in a moment, not yet: half its fire's worth, so that those up
+				// with them are not called down and up again)
+				if (HighRate <= 0.0) { HighRate = LowRate; High.front().Rate = LowRate; }
+				if (LowRate <= 0.0) { LowRate = HighRate; Low.front().Rate = HighRate; }
+				auto Idle = [](const SharedFoe& M) { return M.Rate <= 0.0; };
+				High.erase(std::remove_if(High.begin(), High.end(), Idle), High.end());
+				Low.erase(std::remove_if(Low.begin(), Low.end(), Idle), Low.end());
+				const int All = static_cast<int>(Leaders.size());
+				PartLevels(Leaders, All < 2 ? 0 : std::min(All - 1, std::max(1, static_cast<int>(std::lround(All * LowRate / (LowRate + HighRate))))), Floor);
+				for (Craft* L : Leaders) (L->Level < 0 ? Lowers : Uppers).push_back(L);
+				// (the enemy's fighters: to those of it who have them already, else to the more numerous)
+				for (const std::vector<SharedFoe>* Of : { &High, &Low }) for (const SharedFoe& Each : *Of) if (!Has(Marks, Each.Id)) B.Soon.insert(Each.Id);
+				for (const SharedFoe& Each : Marks)
+				{
+					const auto E = Now.find(Each.Id);
+					if (E == Now.end() || !E->second.bFighter) continue;
+					int OnUp = 0, OnLow = 0;
+					for (const Craft* L : Uppers) OnUp += L->TargetGroup == Each.Id;
+					for (const Craft* L : Lowers) OnLow += L->TargetGroup == Each.Id;
+					// (never the only one there)
+					const bool bToLow = Lowers.size() < 2 ? false : Uppers.size() < 2 ? true : OnUp != OnLow ? OnLow > OnUp : Lowers.size() > Uppers.size();
+					(bToLow ? Low : High).push_back(Each);
+				}
+			}
+			else
+			{
+				High.clear();
+				Low.clear();
+				for (Craft* L : Leaders) L->Level = 0;
+			}
+		}
+		const bool bParted = !Low.empty();
+		bool bAdrift = false;
+		for (const Craft* L : Leaders) bAdrift = bAdrift || !Has(!bParted ? Marks : L->Level < 0 ? Low : High, L->TargetGroup);
+		// (shared out again only now and then, or when a pair has no enemy: a pair stays on its enemy)
+		if (!bAdrift && AirT < B.ShareAt) return;
+		B.ShareAt = AirT + 6.0;
+		if (bParted)
+		{
+			if (!Uppers.empty()) ShareAmong(High, Uppers);
+			if (!Lowers.empty()) ShareAmong(Low, Lowers);
+			return;
+		}
+		ShareAmong(Marks, Leaders);
+	}
+
+	std::vector<std::pair<int, double>> Show::BoxesBy(const Group& G, double Within) const
+	{
+		std::vector<std::pair<int, double>> Boxes;
+		for (const auto& Pair : Now)
+		{
+			const Group& O = Pair.second;
+			if (O.bFighter || O.Side == G.Side || O.Doing == Act::Down) continue;
+			const auto Up_ = Aloft.find(O.Id);
+			if (Up_ == Aloft.end() || Up_->second <= 0) continue;
+			const Group& As = AsFlown(O);
+			if (std::hypot(As.X - G.X, As.Y - G.Y) < Within) Boxes.emplace_back(O.Id, As.Alt);
+		}
+		return Boxes;
+	}
+
+	void Show::PartLevels(const std::vector<Craft*>& Leaders, int LowWant, double LowAlt)
+	{
+		// A patrol that met torpedo planes and dive bombers at once sent sections down and kept the rest up. Who has gone
+		// down stays down (5 km is several minutes' climb); one still high over the low ones may yet be kept up with the
+		// rest; and one goes down after them only when nobody is on his way there. The lowest of them now go first, then the
+		// fours at the back of the formation. (one leading in his lost leader's place: after what that one was after)
+		int Downs = 0, Ups = 0;
+		for (Craft* L : Leaders)
+		{
+			Downs += L->Level < 0;
+			Ups += L->Level > 0;
+			if (Craft* W = L->Wing ? Find(L->Wing) : nullptr) W->Level = L->Level;
+		}
+		std::vector<Craft*> Order = Leaders;
+		std::stable_sort(Order.begin(), Order.end(), [](const Craft* A, const Craft* Bc)
+		{
+			if (std::fabs(A->P.Z - Bc->P.Z) > 1500.0) return A->P.Z < Bc->P.Z;
+			return A->Flight != Bc->Flight ? A->Flight > Bc->Flight : A->Seat > Bc->Seat;
+		});
+		for (Craft* L : Order)
+		{
+			if (L->Level != 0) continue;
+			const bool bDown = Downs < LowWant;
+			L->Level = bDown ? -1 : 1;
+			(bDown ? Downs : Ups)++;
+		}
+		auto Busy = [](const Craft& L) { return L.bPress || L.Burst > 0.0 || Dodging(L) || L.Step == Phase::Run || L.Step == Phase::Break; };
+		const int All = static_cast<int>(Leaders.size());
+		for (auto It = Order.rbegin(); It != Order.rend() && Ups < All - LowWant; ++It)
+		{
+			Craft& L = **It;
+			if (L.Level > 0 || L.P.Z < LowAlt + PartM || Busy(L)) continue;
+			L.Level = 1;
+			Ups++;
+			Downs--;
+		}
+		if (Downs > 0 || LowWant < 1 || Ups < 2) return;
+		for (Craft* L : Order)
+		{
+			if (Busy(*L)) continue;
+			L->Level = -1;
+			break;
+		}
+	}
+
+	void Show::PartEarly(const Group& G, Band& B)
+	{
+		B.LowBox = -1;
+		if (G.With >= 0 || G.Quarry < 0 || G.Alt < PartM) return;
+		std::vector<Craft*> Leaders;
+		for (int Key_ : MembersOf(G.Id))
+		{
+			Craft& C = Crafts.find(Key_)->second;
+			if (C.Group == G.Id && C.bFighter && Live(C) && C.Doing == Role::Slot && C.Lead == C.Key) Leaders.push_back(&C);
+		}
+		if (Leaders.size() < 2) return;
+		// The low bombers it will be among soonest, as the two are flying: from 22 km, about as far as a formation was seen
+		// from above over the sea.
+		double Soonest = 180.0;
+		for (const auto& Box : BoxesBy(G, 22000.0))
+		{
+			if (Box.second > G.Alt - PartM) continue;
+			const Group& O = Now.find(Box.first)->second;
+			Vec Rel(O.X - G.X, O.Y - G.Y, 0.0), Way = GroupVelocity(G.Id) - GroupVelocity(O.Id);
+			Way.Z = 0.0;
+			const double Apart = Flat(Rel), Closing = Way.Dot(Rel) / std::max(1.0, Apart);
+			const double In = std::max(0.0, Apart - 2500.0) / std::max(1.0, Closing);
+			if (Closing < 40.0 || In >= Soonest) continue;
+			Soonest = In;
+			B.LowBox = Box.first;
+			B.LowIn = In;
+		}
+		if (B.LowBox >= 0) PartLevels(Leaders, static_cast<int>(Leaders.size()) / 2, Now.find(B.LowBox)->second.Alt);
+	}
+
+	void Show::ShareAmong(std::vector<SharedFoe>& Marks, const std::vector<Craft*>& Leaders)
+	{
+		double Sum = 0.0;
+		for (const SharedFoe& Each : Marks) Sum += Each.Rate;
 		auto IndexOf = [&Marks](int Id)
 		{
 			for (size_t K = 0; K < Marks.size(); ++K) if (Marks[K].Id == Id) return static_cast<int>(K);
 			return -1;
 		};
-		bool bAdrift = false;
-		for (const Craft* L : Leaders) bAdrift = bAdrift || IndexOf(L->TargetGroup) < 0;
-		// (shared out again only now and then, or when a pair has no enemy: a pair stays on its enemy)
-		if (!bAdrift && AirT < B.ShareAt) return;
-		B.ShareAt = AirT + 6.0;
 		const int N = static_cast<int>(Leaders.size()), M = static_cast<int>(Marks.size());
 		// Each enemy's share of the pairs by how hard the group fires on it, to the nearest pair; a pair on every enemy
 		// it fires on while there are pairs enough.
@@ -3066,7 +3274,7 @@ namespace AirShow
 			if (K < 0) Free.push_back(L);
 			else Marks[static_cast<size_t>(K)].Have++;
 		}
-		for (Mark& M_ : Marks)
+		for (SharedFoe& M_ : Marks)
 		{
 			auto EIt = Now.find(M_.Id);
 			const Group* As = EIt == Now.end() ? nullptr : &AsFlown(EIt->second);
@@ -3093,9 +3301,9 @@ namespace AirShow
 		}
 		for (Craft* L : Free)
 		{
-			Mark* Best = nullptr;
+			SharedFoe* Best = nullptr;
 			double BestCost = 1e18;
-			for (Mark& M_ : Marks)
+			for (SharedFoe& M_ : Marks)
 			{
 				auto EIt = Now.find(M_.Id);
 				if (EIt == Now.end()) continue;
@@ -3136,7 +3344,15 @@ namespace AirShow
 		for (Craft* L : Leaders)
 		{
 			const double Empty = bGoHome ? 0.02 + 2.5 * (L->Thrift - 0.02) : L->Thrift;
-			const bool bNow = L->bDry || (Dry < Most && G.Ammo < Empty);
+			bool bNow = L->bDry || (Dry < Most && G.Ammo < Empty);
+			// (SetPressOn: a group parted between high bombers and low: the last pair of it at either is not the next to go
+			// home, another is. Over a made-up fleet the three pairs up with the dive bombers all went, and two stayed low)
+			if (bPressOn && bNow && !L->bDry && L->Level != 0)
+			{
+				int Left = 0;
+				for (const Craft* O : Leaders) Left += O->Level == L->Level && !O->bDry && !O->bHurt;
+				if (Left < 2 && !L->bHurt) bNow = false;
+			}
 			if (bNow) Dry++;
 			if (bNow && !L->bDry) Check.Dry++;
 			L->bDry = bNow;
@@ -4497,6 +4713,15 @@ namespace AirShow
 			{
 				K.Spd = std::max(Fast, C.Spd);
 				Ease(C, K, (C.Spd > 138.0 ? 45.0 : 66.0) * Deg);
+			}
+			// (SetPressOn: but the turn first, when his way back is behind him: hard round on the speed of his dive, about
+			// three g, level, and then the climb. At 45 degrees of bank and 150 m/s he turned four degrees a second, a half
+			// circle five kilometres wide that took him 6 km off dive bombers going the other way)
+			if (bPressOn && std::fabs(Wrap(K.Hdg - C.Hdg)) > 20.0 * Deg)
+			{
+				K.Spd = Fast;
+				K.Gam = std::min(K.Gam, 3.0 * Deg);
+				Ease(C, K, HardRoundBank * Deg);
 			}
 			MindGround(C, K);
 			Fly(C, K, Dt, true);
@@ -6433,7 +6658,12 @@ namespace AirShow
 			FlownBox Box;
 			Vec Zero;
 			double Face = 0.0;
-			if (!BoxFrame(G, Zero, Face, Box.Vel)) continue;
+			const auto Bd = Bands.find(G.Id);
+			if ((G.Strike == "dive" || G.Strike == "torpedo") && Bd != Bands.end() && Bd->second.bDropped)
+			{
+				if (!StrewnFrame(G, Zero, Face, Box.Vel)) continue;
+			}
+			else if (!BoxFrame(G, Zero, Face, Box.Vel)) continue;
 			Box.As = G;
 			Box.As.X = Zero.X;
 			Box.As.Y = Zero.Y;
@@ -6442,6 +6672,44 @@ namespace AirShow
 			Box.Off = Zero - Vec(G.X, G.Y, G.Alt);
 			Flown.emplace(Pair.first, Box);
 		}
+	}
+
+	bool Show::StrewnFrame(const Group& G, Vec& Zero, double& Face, Vec& Vel) const
+	{
+		// Dive and torpedo bombers after their attack fly no box and no rally: the battle has them turned for home, low, the
+		// moment the first bomb goes, while as drawn the dive bombers still go over one after another from 5 to 7 km up,
+		// and the torpedo planes fly on past the ships for most of a minute, 2 to 13 km from the battle's place for them.
+		// The fight is about the most of them together: the one with the most others by her (the one nearest the battle's
+		// place, of two alike), and the middle of those.
+		std::vector<const Craft*> Mine;
+		for (int Key_ : MembersOf(G.Id))
+		{
+			const Craft& C = Crafts.find(Key_)->second;
+			if (C.Group == G.Id && C.bShown && Live(C) && C.Doing != Role::Ground && C.Doing != Role::Straggle) Mine.push_back(&C);
+		}
+		const Craft* Best = nullptr;
+		int Most = -1;
+		const Vec Place(G.X, G.Y, G.Alt);
+		for (const Craft* C : Mine)
+		{
+			int By = 0;
+			for (const Craft* O : Mine) By += Len(O->P - C->P) < StrewnM;
+			if (By > Most || (By == Most && Len(C->P - Place) < Len(Best->P - Place))) { Most = By; Best = C; }
+		}
+		if (!Best) return false;
+		Zero = Vel = Vec();
+		for (const Craft* O : Mine)
+		{
+			if (Len(O->P - Best->P) >= StrewnM) continue;
+			Zero += O->P;
+			Vel += Velocity(*O);
+		}
+		Zero = Zero * (1.0 / Most);
+		Vel = Vel * (1.0 / Most);
+		// (going over into their dives: their way over the sea, not down)
+		Vel.Z = 0.0;
+		Face = Flat(Vel) > 20.0 ? std::atan2(Vel.X, Vel.Y) : Best->Hdg;
+		return true;
 	}
 
 	const Group& Show::AsFlown(const Group& G) const

@@ -994,6 +994,11 @@ namespace AirShow
 		/** (SetPressOn) An escort's fight is about its bombers while they are no farther than this from the middle of the
 		 * two groups fighting; farther off, as a sweep's is, about that middle. */
 		double EscortFightM = 3000.0;
+		/** (SetPressOn) Bombers this much lower than the highest a fighter group is after are another fight: its leaders
+		 * part, some down after the low ones, the rest up with the high (PartLevels), and none goes to and fro. */
+		double PartM = 2500.0;
+		/** (SetPressOn) The bank a fighter comes round at, back to dive or torpedo bombers behind him, degrees. */
+		double HardRoundBank = 71.0;
 		/**
 		 * Varied shoot-downs (the Battle rules card's "Varied shoot-downs", FLandLive's rule "flyFallLooks"; Brian, 11
 		 * December 2026: "I don't want every air battle to be the same"). On, each Fall effect carries what the effects
@@ -1460,6 +1465,10 @@ namespace AirShow
 			double HitBy = 0.0;
 			// (going home, SetGoHome: the air time he turned for home, -1 not yet, and his heading home)
 			double HomeAt = -1.0, HomeHdg = 0.0;
+			// (SetPressOn: a leader whose group is after bombers high up and bombers low down at once: up with the high
+			// ones, 1, or gone down after the low ones, -1; 0, no such parting. And that he has begun his way down)
+			int Level = 0;
+			bool bStooping = false;
 			const char* Task = "";
 			double Weave = 0.0;      // its own phase in an escort's weave
 			bool bDropped = false;   // its bombs gone
@@ -1528,6 +1537,10 @@ namespace AirShow
 			std::map<int, Wave> Waves;         // a fighter group: the beat of its passes on each box
 			double FightAt = -1.0;             // a fighter group: the air time its fight began (-1: in none)
 			double ShareAt = -1e9;             // a fighter group: the air time its pairs may next be shared out again
+			std::set<int> Soon;                // (SetPressOn) boxes a fighter group is among and has not yet been given to fire on: half its leaders' (ShareOut)
+			std::set<int> HadFire;             // (and those it has fired on in this fight)
+			int LowBox = -1;                   // (SetPressOn) a fighter group closing on a raid: the low box its lower half is going down after (-1: none)
+			double LowIn = 0.0;                // (and the air seconds until it is among them)
 			int Pending = 0;                   // losses of the group held for the guns to bear (Held::bForShot)
 			int Extra = 0;                     // the further models still to fall with a held loss of several (Event::Models)
 			std::map<int, std::string> Pass;   // the pass its contact named against each group
@@ -1901,6 +1914,22 @@ namespace AirShow
 		void PairUp(const Group& G);
 		/** Each pair its enemy group, by how hard the group fires on each. */
 		void ShareOut(const Group& G, Band& B);
+		/** An enemy group a fighter group's leaders are shared out to: how hard the group fires on it, the leaders wanted
+		 * on it and those it has. */
+		struct SharedFoe
+		{
+			int Id = -1;
+			double Rate = 0.0;
+			int Want = 0, Have = 0;
+		};
+		void ShareAmong(std::vector<SharedFoe>& Marks, const std::vector<Craft*>& Leaders);
+		/** (SetPressOn) The enemy's bombers a fighter group has about it within so many metres over the ground, its marks
+		 * among them or not: each with the height it is drawn at. */
+		std::vector<std::pair<int, double>> BoxesBy(const Group& G, double Within) const;
+		/** (SetPressOn) Its leaders parted between bombers far apart in height, for good: LowWant of them down. */
+		void PartLevels(const std::vector<Craft*>& Leaders, int LowWant, double LowAlt);
+		/** (SetPressOn) A patrol closing on a raid with bombers far below it: half of it starts down before they meet. */
+		void PartEarly(const Group& G, Band& B);
 		/** An escort's pairs kept by its box. */
 		void SetGuards(const Group& G);
 		/** The pairs whose guns are empty. */
@@ -2238,6 +2267,10 @@ namespace AirShow
 		bool BoxFrame(const Group& G, Vec& Zero, double& Face, Vec& Vel) const;
 		/** (SetPressOn) The boxes flown away from the battle's place for them, laid for this frame. */
 		void LayFlown();
+		/** (SetPressOn) Dive or torpedo bombers after their attack, strewn from the ships home: the most of them together
+		 * (within StrewnM of one of them), their middle, heading and way. */
+		bool StrewnFrame(const Group& G, Vec& Zero, double& Face, Vec& Vel) const;
+		static constexpr double StrewnM = 1500.0;
 		/** (SetPressOn) A group as it is drawn, for a fighter flying about it: the group itself with the row off, and
 		 * wherever the two are one place. And its velocity so. */
 		const Group& AsFlown(const Group& G) const;

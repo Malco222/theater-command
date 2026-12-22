@@ -747,7 +747,8 @@ done
 # ---- "Fighters press their attacks" (the Battle rules card's flyPressOn, AirShow::Show::SetPressOn, release 2 pass 4, 22
 # December 2026; AIR-SCENE.md item 113; Brian: "the fighters fly around aimlessly"). air_press_test, on made-up raids whose
 # fights go on as the bombers turn for home: with the row on a fighter of each group stays by the box it is fighting, its
-# passes come on, its losses are seen struck and a sweep's first guns come soon; off, the show is as it was. Built and run
+# passes come on, its losses are seen struck and a sweep's first guns come soon; off, the show is as it was.
+# A made-up strike on ships and Midway's: a group on dive bombers and torpedo planes at once parts between them. Built and run
 # with clang++ too where it is. Then the pass probe's gate on Bremen with it on, and every check of the show over the
 # recordings given with it on beside every row as shipped. ----
 for C in "$CXX" clang++; do
@@ -755,7 +756,7 @@ for C in "$CXX" clang++; do
   if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
     "$HERE/air_press_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
     -o "$OUT/air_press_test"; then echo "FAIL: air_press_test does not build with $C"; STATUS=1; continue; fi
-  if "$OUT/air_press_test" "$HERE/data/lancaster-day.json" "$HERE/data/fleet-us-1944.json" "$HERE/data/lancaster-1944.json" > "$OUT/air_press_test.txt"; then
+  if "$OUT/air_press_test" "$HERE/data/lancaster-day.json" "$HERE/data/fleet-us-1944.json" "$HERE/data/lancaster-1944.json" "$HERE/data/fleet-ita-1941.json" "$ROOT/Content/Data/AirBattles/midway-fleet.json" > "$OUT/air_press_test.txt"; then
     echo "pass: with flyPressOn on, the fighters stay in their fight ($C)"
   else
     echo "FAIL: the fighters pressing their attacks ($C; $OUT/air_press_test.txt):"

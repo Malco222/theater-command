@@ -3024,7 +3024,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    169 to 4 s, 180 to 2, 80 to 11. Losses to guns seen struck on lancaster-1944: 18 of 38 to 32 of 38.
    No better for it: over six plays each, the share within 1.5 km is 83 and 81 in 100 on stuka-1940, 41 and 41 on
    Oahu, 34 and 33 on Midway (off and on); on stuka-1940 gunners' kills seen struck fell from 10 of 12 to 5 of 12.
-   Not mended: strikes at sea still have gaps of one to two minutes. The battle has one group fire on two boxes 7 km
+   Not mended then (see the last paragraph): strikes at sea still have gaps of one to two minutes. The battle has one group fire on two boxes 7 km
    apart in height (torpedo planes on the water, dive bombers at 7,200 m), and few fighters can be by only one. Dive and
    torpedo bombers fly no rally, so after the turn they too are drawn 2 to 5 km from the battle's place.
    A fighter flown close through a bomber on lancaster-day (about 8 passes in 100, by air_press_test's measure) is as
@@ -3033,6 +3033,21 @@ with what they send (nothing of it is in any recording today, so every golden st
    AIR_PASS_PRESS=1, air_show_test with AIR_SHOW_PRESS_ON=1. Unreal-only: AirBattle.cpp, LandLive.cpp, Release2Ship.cpp.
    Switches: `-TheaterAirPressOn`, `-TheaterAirNoPressOn`. Look for: after the bombs, the fighters still in among the
    bombers as they turn, not a crowd wheeling kilometres off.
+   Strikes at sea, the same day. Causes, measured: a patrol met the raid at 7 km, the torpedo planes 6.7 km below it,
+   and took 50 to 70 s to dive to them; leaders on their way home with empty guns still held a box's place, so nobody
+   went there; after the drop the battle has the bombers low and turned for home while those drawn are up to 7 km off,
+   some still at 7 km queuing to dive; and a fighter came round after a pass at 45 degrees of bank, a turn 5 km wide.
+   On: bombers more than 2.5 km apart in height (`PartM`) are two fights and the group's leaders part between them, some
+   down, the rest up, for good (`ShareOut`, `PartLevels`); a patrol closing on such a raid sends half down before they
+   meet, at 80 m/s of sink at most (`PartEarly`); the last pair of either part is not the next sent home (`SetSpent`);
+   dive and torpedo bombers after their attack are laid where the most of them are together (`StrewnFrame`); back from a
+   pass at them a fighter comes hard round, 71 degrees of bank (`HardRoundBank`, about three g), before he climbs; and
+   every dive bomber without a height of its own comes in at 5,600 m and dives from 4,500, not at the battle's 7,200.
+   Raids with no dive or torpedo bombers fly to the bit as before it (seven recordings). Figures: air_press_test
+   --plays. Not mended: gaps of about a minute remain where a group is down to three or four aircraft or its guns
+   are nearly dry, and over Oahu, where two to four Warhawks have three boxes and an escort to fight.
+   Tests: air_press_test's data/fleet-ita-1941 and midway-fleet, which fail on the show before this. Look for: over a
+   fleet, some fighters going down to the torpedo planes as the raid is met, and others staying with the dive bombers.
 
 
 114. **The opening shot that holds the raid, the fall that meets its time, the hit that shows** (release 2 pass 4, 22
