@@ -96,14 +96,15 @@ try {
   // ---- files, with real progress
   const N = small || R.capabilities.maxTextureSize < 4096 ? 2048 : 4096;
   const sheets = ['skinA', 'skinB'].flatMap(s => [`${s}_colour_${N}.webp`, `${s}_normal_${N}.jpg`, `${s}_orm_2048.webp`]);
-  const names = ['new.glb', 'old.glb', 'light.bin', 'sky.jpg', 'star.png', '11.png', ...sheets];
-  const expect = (N === 4096 ? 9.5 : 6.5) * 1e6; let got = 0;
+  const names = ['new.json', 'old.json', 'light.json', 'sky.jpg', 'star.png', '11.png', ...sheets];
+  const expect = (N === 4096 ? 11.8 : 9.1) * 1e6; let got = 0;
   const F = {};
   await Promise.all(names.map(async n => {
     const r = await fetch(n); if (!r.ok) throw Error(n + ' did not load');
     const rd = r.body.getReader(), parts = [];
     for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; $('done').style.width = Math.min(96, got / expect * 100) + '%'; }
     F[n] = new Blob(parts);
+    if (n.endsWith('.json')) F[n] = new Blob([Uint8Array.from(atob(JSON.parse(await F[n].text()).base64), c => c.charCodeAt(0))]);   // models and light travel as text
   }));
   const picture = async (n, colour) => {
     const t = new T.Texture(await createImageBitmap(F[n], {imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none'}));
@@ -113,7 +114,7 @@ try {
   // ---- air: one round sky behind her, the same sky as her light, and the sun
   const S = new T.Scene();
   {
-    const h = new Uint16Array(await F['light.bin'].arrayBuffer()), q = new Uint16Array(512 * 256 * 4);
+    const h = new Uint16Array(await F['light.json'].arrayBuffer()), q = new Uint16Array(512 * 256 * 4);
     for (let i = 0, j = 0; i < h.length; i += 3, j += 4) { q[j] = h[i]; q[j + 1] = h[i + 1]; q[j + 2] = h[i + 2]; q[j + 3] = 15360; }
     const t = new T.DataTexture(q, 512, 256, T.RGBAFormat, T.HalfFloatType);
     t.mapping = T.EquirectangularReflectionMapping; t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true;
@@ -130,7 +131,7 @@ try {
   // ---- the two machines
   const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
   const load = async n => (await L.parseAsync(await F[n].arrayBuffer(), '')).scene;
-  const fresh = await load('new.glb'), today = await load('old.glb');
+  const fresh = await load('new.json'), today = await load('old.json');
   const clear = o => { // panes: almost nothing of their own, only what the sky throws back
     const m = o.material; m.color.set(0); m.transparent = true; m.opacity = m.name === 'glassdark' ? .45 : .1; m.roughness = .04; m.metalness = 0; m.envMapIntensity = 1.5;
     m.blending = T.CustomBlending; m.blendSrc = T.OneFactor; m.blendDst = T.OneMinusSrcAlphaFactor; m.depthWrite = false; m.vertexColors = false; m.side = T.FrontSide; m.needsUpdate = true; o.renderOrder = 3;
