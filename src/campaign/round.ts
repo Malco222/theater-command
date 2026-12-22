@@ -42,6 +42,10 @@
  *   holdArmy(g, reg, on)     HOLD THIS LINE for the army in that province, or taking it back
  *   armyHolds(g, reg)        'all', 'some' or 'none' of the army there holds its line (null: nothing that could)
  *   wokenArmies(g)           the armies whose line the enemy reached this month and that still wait for an order
+ *   rearToPost(g)            the armies in the rear that could be told to hold and are not holding yet
+ *   heldArmies(g)            the armies that hold their line
+ *   holdRear(g)              HOLD THIS LINE for every army in the rear at one press (the armies it posted)
+ *   releaseHolds(g)          every order to hold taken back at one press (the armies it freed)
  */
 import { atWar } from './game';
 import { marchOf } from './marches';
@@ -231,6 +235,37 @@ export function holdArmy(g: Game, reg: number, on: boolean): number {
     n++;
   }
   return n;
+}
+
+/**
+ * (Release 2; the plan's part 5, for the great powers: "Armies you've posted stay posted and stop asking for orders
+ * every month". The Soviet Union opens with twenty-one armies that ask and none of them beside an enemy: posting them
+ * one card at a time is forty presses.) The armies in the rear that could be told to hold and are not all holding
+ * yet: no ground of a country he is at war with lies next door. Empty when it is not his month.
+ */
+export function rearToPost(g: Game): number[] {
+  if (!g.human || !humanUp(g) || onEve(g)) return [];
+  const out: number[] = [];
+  for (const r of g.regions) if (r.units.some((c) => couldHold(g, c) && !holdsLine(g, c)) && !atFront(g, r.id)) out.push(r.id);
+  return out;
+}
+
+/** The provinces where a corps of the player's holds its line. */
+export function heldArmies(g: Game): number[] {
+  if (!g.human) return [];
+  const out: number[] = [];
+  for (const r of g.regions) if (r.units.some((c) => canOrder(g, c) && holdsLine(g, c))) out.push(r.id);
+  return out;
+}
+
+/** HOLD THIS LINE for every army in the rear, at one press: the provinces it posted. The front is never posted for him. */
+export function holdRear(g: Game): number[] {
+  return rearToPost(g).filter((reg) => holdArmy(g, reg, true) > 0);
+}
+
+/** Every order to hold taken back at one press: the provinces whose army waits for orders again. */
+export function releaseHolds(g: Game): number[] {
+  return heldArmies(g).filter((reg) => holdArmy(g, reg, false) > 0);
 }
 
 /**

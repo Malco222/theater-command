@@ -235,6 +235,16 @@ bool FCampaignSession::Prepare(FString& OutError)
 			return false;
 		}
 		// ---- (end release 2)
+		// ---- (release 2, tc.UI.HoldOrder) The FORCES page is laid out by the rules: they are told that HOLD THIS LINE is
+		// offered, so that the page offers it only where the army's own card does (-TheaterHoldOrder, or the ship list's
+		// row "holdorder").
+		const IConsoleVariable* HoldLine = IConsoleManager::Get().FindConsoleVariable(TEXT("tc.UI.HoldOrder"));
+		if (bReal && (FParse::Param(FCommandLine::Get(), TEXT("TheaterHoldOrder")) || (HoldLine && HoldLine->GetInt() != 0))
+			&& !Host->Evaluate(TEXT("globalThis.TC_HOLD_ORDER = 1;"), TEXT("release 2 hold this line"), OutError))
+		{
+			return false;
+		}
+		// ---- (end release 2)
 	}
 	if (!Host->LoadScript(bReal ? RealRules : FPaths::Combine(RulesFolder, TEXT("stand-in-rules.js")), OutError))
 	{
