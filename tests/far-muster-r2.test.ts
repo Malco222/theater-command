@@ -10,7 +10,8 @@
 //      above it, and is not given on the date; nothing of it is free (Japan's men under arms and in reserve together
 //      do not rise by more than the classes that came of age); the month it begins, its reserve of men and its
 //      treasury fall by what the rows and the ships cost, a Japan with an empty treasury gathers nothing, and a Japan
-//      short of men does not begin;
+//      short of men does not begin; and with its cause gone for as long as its patience it stands down: the ships
+//      go back to trade and the rows that formed stand;
 //   2. a save made in the middle of the preparation, read back in, is the same save, and plays the same months;
 //   3. a staff that never has cause: the rows' dates pass and nothing forms, nothing is struck for its half year, and
 //      the lift stays where it was; given cause afterwards, each row forms once;
@@ -143,6 +144,26 @@ describe('the muster: a staff with cause in 1940 gathers its landing forces and 
       expect(preparing(bled)).toBe(false);
       expect(bled.nations[J].sealift).toBe(lift0);
       expect(menLeft(bled, J)).toBe(ROADS.muster.men.begin - 1);
+    } finally { ROADS.roads.forEach((r, k) => { r.gather = bars[k]; }); }
+
+    // Standing down, on the save made mid-preparation: its cause gone (every bar far above its press) for as many
+    // months as the staff's patience, the ships go back to trade and what has formed stands; nothing is refunded.
+    try {
+      for (const r of ROADS.roads) r.gather = 99;
+      const d = loadGame(mid!.text)!, had = d.nations[J].sealift, formed = musterList(d).filter((r) => r.sent === 1).length, pp = d.nations[J].pp;
+      expect(had).toBeGreaterThan(lift0);
+      for (let k = 1; k < ROADS.muster.patience; k++) { roadsMonth(d, J); expect(preparing(d), `month ${k}`).toBe(true); }
+      roadsMonth(d, J);
+      expect(preparing(d)).toBe(false);
+      expect(d.nations[J].sealift).toBe(lift0);
+      expect(d.nations[J].pp).toBeLessThanOrEqual(pp);
+      expect(musterList(d).filter((r) => r.sent === 1).length).toBe(formed);
+      expect(d.headlines.some((h) => h.text === ROADS.says.stood)).toBe(true);
+      // (And nothing more is called while it stands down.)
+      const calledThen = musterList(d).filter((r) => r.called !== null).length;
+      roadsMonth(d, J);
+      expect(musterList(d).filter((r) => r.called !== null).length).toBe(calledThen);
+      expect(d.nations[J].sealift).toBe(lift0);
     } finally { ROADS.roads.forEach((r, k) => { r.gather = bars[k]; }); }
   }, 900000);
 });
