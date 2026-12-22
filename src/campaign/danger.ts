@@ -606,9 +606,11 @@ function holdsTheSeat(g: Game, nat: string, help: NonNullable<HomeAlarm['help']>
 const lostKept = new WeakMap<Game, { turn: number; by: Map<string, boolean> }>();
 
 /**
- * (Release 2; the campaign playtest of 22 December 2026: of 86 rows of saved wars that ended "Right-click X to send
- * it" at an enemy army in reach, the attack card on that very order was red in 65, and one of those 65 was won; of
- * the 9 it called good, all 9. In 57 the army named already stood in a town the enemy could reach next.) True where
+ * (Release 2; the campaign playtest of 22 December 2026, with the card read as the 3D game opens it: of 88 rows of
+ * saved wars that ended "Right-click X to send it" at an enemy army in reach, the attack card on that very order was
+ * red in 43, and none of those 43 was won when fought; of the 30 it called good, 25 were. In 40 of the 43 the army
+ * named already stood in a town the enemy could reach next. Its first count, 65 of 86, had read the card with the
+ * named army alone.) True where
  * the attack a row would ask for is one its own card calls lost: the corps a press picks up, widened as the card
  * widens them to everyone the roads will carry where that is the better attack (openingForce), forecast as the card
  * forecasts it (attackOutlook, with what the fog hides), and the verdict's tone 'loss'. The row then says so, and what
