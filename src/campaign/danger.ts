@@ -16,6 +16,11 @@
 //   4. a besieged capital's lead adds "It is your capital: the country will not long outlast it." (monthcard.ts).
 // Under the yield form (yield.ts) a fifth: the month its field army is beaten with no relief in reach, "the
 // Netherlands yields next month".
+// (Release 2; the campaign playtest of 22 December 2026: a player's Romania fell in March 1941 and his Greece that
+// February with no band the month before. In each an enemy army stood two provinces from the capital, and one month
+// was enough to break through the province between and march in.) The reading also looks two marches out: an enemy
+// army he can see that outweighs all of his side on its road is within reach of the capital, and is weighed as one
+// beside it (openRoad). The same reading leads the alarms of his home ground with the help that can come.
 // Nothing is written and no dice are thrown.
 import { clamp } from '../core/math';
 import { turnToDate } from '../core/ticket';
@@ -92,6 +97,65 @@ function atTheGates(g: Game, nat: string, seat: number, invaded = false): { by: 
   return best ? { by: best.by, from: best.from } : null;
 }
 
+/**
+ * The capital lies open: an enemy army two provinces from it by land that outweighs, in divisions at their strength,
+ * all of his side on its road, the troops in the province between and those in the capital together. Forts march
+ * nowhere and, under the guns rule, guns and engineers take no ground alone: neither is an attacker, and both defend.
+ * Ground of a country at peace bars the road. Only an army the viewer can see is counted (`seen`, his sightOf): the
+ * warning never tells him of one the fog hides. Of several, the one that outweighs its road by most.
+ */
+export interface OpenRoad {
+  /** The enemy army's flag (the heaviest there), where it stands, and the province between it and the capital. */
+  by: string;
+  from: number;
+  via: number;
+  /** Its weight, and the weight of his side on its road: in the province between and in the capital. */
+  foe: number;
+  own: number;
+  /** His side's corps in the province between (none where it is the enemy's ground). */
+  barred: number;
+  /** Nobody of his side stands in the capital, in the field or inside the town. */
+  bare: boolean;
+}
+
+export function openRoad(g: Game, nat: string, seen: Uint8Array = sightOf(g, nat)): OpenRoad | null {
+  const n = g.nations[nat];
+  if (!n || n.capital < 0) return null;
+  const seat = g.regions[n.capital];
+  const ours = (u: Corps): boolean => !u.dead && allied(g, u.nat, nat);
+  const weight = (cs: Corps[]): number => cs.reduce((sum, u) => sum + u.divs * u.str, 0);
+  const inSeat = [...seat.units, ...(seat.garr ?? [])].filter(ours);
+  let best: OpenRoad | null = null, most = 0;
+  for (const mid of seat.nb) {
+    const via = g.regions[mid];
+    const held = allied(g, nat, via.ctrl);
+    if (!held && !atWar(g, via.ctrl, nat)) continue;
+    const onRoad = held ? [...via.units, ...(via.garr ?? [])].filter(ours) : [];
+    const own = weight(onRoad) + weight(inSeat);
+    for (const far of via.nb) {
+      if (far === seat.id || seat.nb.includes(far) || !seen[far]) continue;
+      const foes = g.regions[far].units.filter((u) => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, nat) && (!gunsRule(g) || fights(u)));
+      const foe = weight(foes);
+      if (!foes.length || foe <= own) continue;
+      const by = new Map<string, number>();
+      for (const u of foes) by.set(armyOf(u), (by.get(armyOf(u)) ?? 0) + u.divs * u.str);
+      const over = foe / (own + 0.1);
+      if (best && over <= most) continue;
+      most = over;
+      best = { by: [...by.keys()].sort((a, b) => by.get(b)! - by.get(a)! || (a < b ? -1 : 1))[0], from: far, via: mid, foe, own, barred: onRoad.length, bare: !inSeat.length };
+    }
+  }
+  return best;
+}
+
+/** What bars an open road, as a clause: "only one corps at Oltenia stands on its road". `they` where the enemy is said in the plural. */
+function roadBars(g: Game, road: OpenRoad, they: boolean): string {
+  const its = they ? 'their' : 'its', it = they ? 'they' : 'it', is = they ? 'are' : 'is';
+  const via = g.regions[road.via].name;
+  if (road.bare) return road.barred ? `only ${road.barred === 1 ? 'one corps' : `${road.barred} corps`} at ${via} ${road.barred === 1 ? 'stands' : 'stand'} on ${its} road` : `nothing of yours stands on ${its} road`;
+  return road.barred ? `${it} ${is} stronger than your troops at ${via} and in the city together` : `nothing stands on ${its} road, and ${it} ${is} stronger than your troops in the city`;
+}
+
 /** The one reading of the player's own country that both interfaces are handed. */
 export interface Reading {
   nat: string;
@@ -128,16 +192,18 @@ export interface Reading {
   sure: boolean;
   /** The siege's own clock has carried it over: it gives in as this month closes unless the siege is broken. */
   lastMonth: boolean;
-  /** An enemy army stands in the capital's province, or beside it on the country's own home ground; and the reckoning is past two thirds of its limit. */
+  /** An enemy army stands in the capital's province, beside it on the country's own home ground, or two marches off with its road open; and the reckoning is past two thirds of its limit. */
   within: boolean;
   twoThirds: boolean;
+  /** With no enemy army beside the capital yet: one two marches off that outweighs all on its road (openRoad), or null. */
+  open: OpenRoad | null;
 }
 
 /**
  * The reading of a country as its player's month opens; null for nobody, a country at peace or out of the war, and
  * one that stands by its capital alone (a country freed).
  */
-export function reading(g: Game, viewer: string | null = g.human): Reading | null {
+export function reading(g: Game, viewer: string | null = g.human, seen?: Uint8Array): Reading | null {
   if (!viewer) return null;
   const n = g.nations[viewer];
   if (!n?.alive || n.capital < 0 || standsFreed(g, n)) return null;
@@ -152,6 +218,8 @@ export function reading(g: Game, viewer: string | null = g.human): Reading | nul
   const sieged = held && besieged(g, seat);
   const shut = sieged && siegeRules(g) && ringClosed(g, seat);
   const state: Reading['seat'] = !held ? 'lost' : sieged ? 'besieged' : gates ? 'reach' : 'free';
+  // (Release 2.) A free capital with no enemy army beside it: is one two marches off, with its road open?
+  const road = state === 'free' ? openRoad(g, viewer, seen) : null;
 
   // The home country: by province for the words, by worth for the reckoning (as the rule weighs it).
   let of = 0, lost = 0, vp = 0, vpLost = 0, vpSieged = 0, vpFront = 0;
@@ -169,7 +237,9 @@ export function reading(g: Game, viewer: string | null = g.human): Reading | nul
   const share = (x: number): number => (vp ? x / vp : 0);
   const city = seat.name;
   const byAdj = gates && g.nations[gates.by] ? g.nations[gates.by].adj : 'Enemy';
-  const capital = state === 'lost' ? `${city} is lost` : state === 'besieged' ? `${city} is besieged` : state === 'reach' ? `${byAdj} troops are a march from ${city}` : `${city} is free`;
+  const roadAdj = road && g.nations[road.by] ? g.nations[road.by].adj : 'Enemy';
+  const capital = state === 'lost' ? `${city} is lost` : state === 'besieged' ? `${city} is besieged` : state === 'reach' ? `${byAdj} troops are a march from ${city}`
+    : road ? `${city} ${road.bare ? 'stands empty' : 'lies open'}, two marches from ${roadAdj} troops at ${g.regions[road.from].name}` : `${city} is free`;
   const home = lost === 0 ? 'no home province is lost' : `${lost} of ${of} home provinces ${lost === 1 ? 'is' : 'are'} lost`;
 
   // What the month to come can do. With the capital go its province and the troops inside it; the home ground under
@@ -178,7 +248,7 @@ export function reading(g: Game, viewer: string | null = g.human): Reading | nul
   let how: Reading['how'] = null, sure = false;
   const next = shut ? standing(g, viewer, 1) : now;
   if (shut && (now.score >= limit || next.score >= limit)) { how = 'clock'; sure = true; }
-  if (!how && gates) {
+  if (!how && (gates || road)) {
     const inside = g.corps.reduce((s, c) => (c.nat === viewer && !c.dead && c.reg === seat.id ? s + c.divs * c.str : s), 0);
     const army = n.armyPeak > 0 ? clamp((armySize(g, viewer) - inside) / n.armyPeak, 0, 1) : 1;
     const own = seat.owner === viewer && !seat.overseas ? seat.vp : 0;
@@ -199,7 +269,7 @@ export function reading(g: Game, viewer: string | null = g.human): Reading | nul
     nat: viewer, region: seat.id, score: now.score, limit, near: limit > 0 ? now.score / limit : 0, parts: now,
     seat: state, by: gates?.by ?? null, from: gates?.from ?? null, reachBy: invader?.by ?? null, reachFrom: invader?.from ?? null, lost, of, capital, home, army: armyWords(now.army),
     canFall: how !== null, how, sure, lastMonth: shut && now.score >= limit,
-    within: !!invader, twoThirds: limit > 0 && now.score >= REACH_AT * limit,
+    within: !!invader || !!road, twoThirds: limit > 0 && now.score >= REACH_AT * limit, open: road,
   };
 }
 
@@ -259,7 +329,8 @@ export function fallWarning(g: Game, viewer: string | null = g.human, told = fal
       ? { title: IN_DANGER, level, head, text: `${head}. ${sub} ${tail} ${help}`, sub: `${sub} ${help}`, note, nat: r.nat, region: r.region, reading: r, alarm, ...more }
       : { title: IN_DANGER, level, head, text: `${head}. ${sub} ${tail}`, sub, note, nat: r.nat, region: r.region, reading: r, ...more };
   const stop = r.seat === 'besieged' ? `Break the siege of ${city}, or win back home ground.` : r.seat === 'reach' ? `Hold ${city}, or win back home ground.`
-    : r.seat === 'lost' ? `Take back ${city} or other home ground.` : 'Win back home ground, and keep the army in being.';
+    : r.seat === 'lost' ? `Take back ${city} or other home ground.` : r.open ? (allied(g, r.nat, g.regions[r.open.via].ctrl) ? `Put an army into ${city}, or bar the road at ${g.regions[r.open.via].name}.` : `Put an army into ${city}.`)
+    : 'Win back home ground, and keep the army in being.';
 
   // 3. The siege's own clock has carried it over: his last month.
   if (r.lastMonth) {
@@ -296,6 +367,12 @@ export function fallWarning(g: Game, viewer: string | null = g.human, told = fal
   // 2. Once, earlier: the enemy within reach.
   if ((r.within || r.twoThirds) && !told) {
     const way = `${name} gives in when the capital, the home provinces and the army lost together pass what the country will bear, and your campaign ends with it: it is ${pct(r.near)} of the way there.`;
+    if (r.open && !r.reachBy) {
+      // (Release 2.) Two marches off with the road open: who, from where, and what bars the way.
+      const adj = g.nations[r.open.by] ? g.nations[r.open.by].adj : 'Enemy';
+      const where = `${adj} troops at ${g.regions[r.open.from].name} can reach ${city} next month: ${roadBars(g, r.open, true)}${r.open.bare ? `, and ${city} stands empty` : ''}`;
+      return make('reach', `The enemy is within reach of ${city}`, `${where}. ${r.home[0].toUpperCase()}${r.home.slice(1)} and ${r.army}. ${way}`, stop, stop);
+    }
     if (r.within) {
       const adj = r.reachBy && g.nations[r.reachBy] ? g.nations[r.reachBy].adj : 'Enemy';
       const where = r.reachFrom === r.region ? `${adj} troops are at the gates of ${city}` : `${adj} troops stand in ${g.regions[r.reachFrom!].name}, beside the capital`;
@@ -329,8 +406,9 @@ export interface HomeAlarm {
    * 'stands' on his ground; 'taken' a town of his since he last ended a month; round a town of his that it can
    * 'storm' this month, or whose 'stores' it counts; 'empty', his ground still in enemy hands with no troops of
    * theirs in it (the design director's b385), whose row names the cure and stands until the ground is his again.
+   * (Release 2) 'open': an army off his home ground, two marches from his capital with its road open (openRoad).
    */
-  case: 'stands' | 'taken' | 'storm' | 'stores' | 'empty';
+  case: 'stands' | 'taken' | 'storm' | 'stores' | 'empty' | 'open';
   /** The province, and the enemy army's flag (the heaviest there; for 'empty', its holder's). */
   region: number;
   by: string;
@@ -349,6 +427,11 @@ export interface HomeAlarm {
    * the town, "attack" where an enemy army stands) where it already stands beside it.
    */
   hand: string;
+  /**
+   * (Release 2) On the row of an army that stands on his home ground and to which his capital also lies open
+   * (openRoad): the sentence that says so, read after the second. The row's own sentences, reach and help stand.
+   */
+  capital?: string;
 }
 
 /** The kinds of corps as the row names them. */
@@ -564,6 +647,37 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
     out.push({ case: kase, region: r.id, by, reach: reachIds, help, raise, lines: [s1, s2, s3], hand });
   }
   out.sort((a, b) => far(a.region) - far(b.region) || a.region - b.region);
+  // (Release 2; the campaign playtest of 22 December 2026.) The capital lies open to an army two marches off: said
+  // first. Where that army has a row already, standing on his home ground, the row is the one: its own sentences,
+  // reach and help stand, and a sentence after the second names the capital. Else it has a row of its own, 'open',
+  // with the help that can come to the capital (never the troops already on that road, whose leaving would open it
+  // wider) and the city as what a press sends that help to.
+  try {
+    const now = reading(g, nat, kept.sight(nat));
+    const road = now?.open ?? null;
+    if (now && road) {
+      const seat = g.regions[now.region], city = seat.name;
+      const { who, many } = enemyWords(g, road.from, road.by, nat, false, kept.sight(nat));
+      const it = many ? 'they' : 'it';
+      const ends = now.how === 'taken' && now.sure ? ` If ${city} falls, ${theName(n)} is out of the war.` : '';
+      const old = out.findIndex((a) => a.region === road.from && a.by === road.by);
+      if (old >= 0) {
+        const row: HomeAlarm = { ...out[old], capital: `In the same month ${it} can go on to ${city}, your capital${road.bare ? ', which stands empty' : ''}: ${roadBars(g, road, many)}.${ends}` };
+        out.splice(old, 1);
+        out.unshift(row);
+      } else {
+        if (!all) all = helpers(g, nat);
+        const help = nearestHelp(g, nat, seat.id, all.filter((h) => h.region !== seat.id && h.region !== road.via), rails, true, kept);
+        const whom = /^An? /.test(who) ? `${who[0].toLowerCase()}${who.slice(1)}` : who;
+        const s1 = road.bare ? `${city} stands empty, two marches from ${whom} at ${g.regions[road.from].name}.` : `${city} lies open to ${whom} at ${g.regions[road.from].name}, two marches off.`;
+        const s2 = `Next month ${it} can reach the city: ${roadBars(g, road, many)}.${ends}`;
+        const s3 = !help ? `No other army of yours can come in time. A new corps takes ${monthsWord(raise)}.`
+          : help.months === 0 ? `Nearest help for ${city}: ${help.name}, in reach this month.`
+          : `Nearest help for ${city}: ${help.name}, ${monthsWord(help.months)} by ${help.rail ? 'rail' : 'road'}.`;
+        out.unshift({ case: 'open', region: road.from, by: road.by, reach: [seat.id], help, raise, lines: [s1, s2, s3], hand: help ? handLine(g, help, seat, 'empty') : '' });
+      }
+    }
+  } catch { /* a campaign whose rules give no such reading */ }
   // Home ground still in enemy hands with no troops in it (b385; the UI director's words, section 1): two sentences,
   // the first bold, and the cure: "Buffalo, on your home ground, is still in Canadian hands, with no troops in it.
   // First Army at Pittsburgh can march in and take it back this month."
