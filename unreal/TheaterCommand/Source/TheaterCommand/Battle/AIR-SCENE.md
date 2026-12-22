@@ -3131,6 +3131,19 @@ with what they send (nothing of it is in any recording today, so every golden st
    its guns rise first, then train. `GunLines` tells how the gun stands, so the scene (`TurnGuns`) needed no change.
    What is flown differs on from off only by what follows from the gunners' fire; the battle's losses are the same. The He 111's
    beam guns, not in her file, fire as before.
+   **Guns shut in by a canopy modelled closed are left as they are** (22 December 2026, the joined batch; on only with the
+   row). A Kate's, a Val's, a Stuka's and a Pe-2's rear gun cannot be laid lower than 10 degrees over level across more than
+   half of their train (`AirTurret::HeldIn`: 84, 77, 58 and 74 of 100 of it; the next, an SM.79's and an He 111's, 35 at
+   most): their files have the canopy closed over a gunner who flew with it slid open. Laid by that travel he sat silent
+   through most passes: over Oahu, once the fighters part between the dive bombers and the torpedo planes (item 113), the
+   gunners' streams fell to 76 of 100 of the row off's, under this item's own bar of four fifths. The show gives such a gun
+   no law and tells no line for it (`MountAt::bHeld`): its gunner fires as he does with the row off and it is drawn as
+   modelled, as today. KNOWN AND LEFT OUT: those four guns do not follow their fire until their files open the canopy
+   (model work; then `air_turret_test --laws` again, and the test's line that names the four changes).
+   And the test now knows the flight core's old rule for a fall (`Show::Release`): an aircraft lost with no burst to
+   bring it down goes a frame later where a gun of her own fired in the frame just drawn. Since the gunners' fire is not the
+   same on as off, that alone can be the first thing to part two flights (fleet-us-1944: an SB2C, frame 17,928); the
+   test takes it only where those falling differ by just such aircraft (`LateFall`).
 116. **Long flights are cut, not fast-forwarded** (release 2 pass 4, 22 December 2026; the row `flyTimeCut`, shipped ON;
    `-TheaterAirTimeCut` / `-TheaterAirNoTimeCut`). Brian, 22 December 2026 17:08Z, with a raid on his Mac's screen: "the
    bombers are still flying to fast past the clouds. i thought we fixed this". Fault: item 84 (`airRealPace`) halved the

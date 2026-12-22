@@ -8815,6 +8815,10 @@ namespace AirShow
 					const double Away = Len(Each.At * Fit - M.Station);
 					if (Away < Least) { Least = Away; M.Law = &Each.Is; }
 				}
+				// (a hand gun her file shuts in, AirTurret::HeldIn: a Kate's under her canopy. Laid by its travel it could not be
+				// brought down to most passes: Oahu's gunners fired a quarter less. No law and no line told: its gunner fires as
+				// with the row off, and it is drawn as modelled)
+				if (M.Law && AirTurret::HeldIn(*M.Law)) { M.Law = nullptr; M.bHeld = true; }
 				if (M.Law && std::any_of(Mounts.begin(), Mounts.end(), [&M](const MountAt& Had) { return Had.Law == M.Law; })) continue;
 			}
 			Mounts.push_back(M);
@@ -10435,6 +10439,7 @@ namespace AirShow
 		{
 			const int Key = C.Key * 64 + M.Index;
 			const auto Its = Lays.find(Key);
+			if (M.bHeld) continue; // (a gun shut in by its canopy: drawn as modelled, MountsOf)
 			PlaneOut::GunLine Line;
 			Line.Key = Key;
 			Line.Of = std::max(1, static_cast<int>(M.Row->At.size()));

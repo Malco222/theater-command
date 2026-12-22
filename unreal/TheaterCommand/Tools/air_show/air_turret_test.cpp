@@ -343,9 +343,11 @@ namespace
 			long Given = 0, Ground = 0;   // hits given to a gunner so far; stream steps that ended on the ground or the sea
 			bool bNew = false;            // an aircraft is drawn that was not before
 			std::set<int> Down;           // those falling
+			std::set<int> Firing;         // the bombers a gun of whose own had a stream drawn
 		};
 		std::vector<Still> Film;
 		std::map<int, int> Fell;          // the aircraft that went down, by its group: how many
+		long Lawful = 0;                  // gun positions of the bombers flown that the show lays by a law (not AirTurret::HeldIn)
 	};
 
 	void Mix(unsigned long long& Sum, double V)
@@ -398,8 +400,10 @@ namespace
 			std::map<int, Vec> Streams;
 			std::set<int> Bombers; // (a ship's guns and a fighter's have keys too)
 			for (const AirShow::PlaneOut& P : Show.Planes()) if (!P.bFighter) Bombers.insert(P.Key);
+			std::set<int> FiringNow; // (any gun of her own: as the show's Firing, by which Show::Release holds a fall a frame)
 			for (const AirShow::Fx& E : Show.Effects)
 			{
+				if (E.Kind == AirShow::FxKind::Gun && Bombers.count(E.Key / 64)) FiringNow.insert(E.Key / 64);
 				if (E.Kind != AirShow::FxKind::Gun || E.Key % 64 < 32 || !Bombers.count(E.Key / 64)) continue;
 				Streams[E.Key] = (E.Aim - E.At).Unit();
 				++Out.Streams;
@@ -419,11 +423,18 @@ namespace
 			Now.Gone = Out.Struck;
 			Now.Given = Out.Given;
 			Now.Ground = Show.Checked().GroundSteps;
+			Now.Firing = FiringNow;
 			for (const AirShow::PlaneOut& P : Show.Planes())
 			{
 				for (const double V : { static_cast<double>(P.Key), P.At.X, P.At.Y, P.At.Z, P.Heading, P.Pitch, P.Bank, P.Speed }) Mix(P.bFighter ? Now.Fighters : Now.Bombers, V);
 				if (P.bFalling) Now.Down.insert(P.Key);
-				Now.bNew = Known.insert(P.Key).second || Now.bNew;
+				const bool bFirst = Known.insert(P.Key).second;
+				Now.bNew = bFirst || Now.bNew;
+				if (bFirst && !P.bFighter)
+				{
+					const auto Hers = Files.find(FileFor(P.Model));
+					if (Hers != Files.end()) for (const AirTurret::Mount& M : Hers->second->Is.Mounts) Out.Lawful += AirTurret::HeldIn(M) ? 0 : 1;
+				}
 				if (P.bFalling && (Out.Film.empty() || !Out.Film.back().Down.count(P.Key))) ++Out.Fell[P.Group];
 				Out.Lines += static_cast<long>(P.GunLines.size());
 				Out.Most = std::max(Out.Most, static_cast<long>(P.GunLines.size()));
@@ -480,6 +491,30 @@ namespace
 		for (size_t K = 0; K < std::min(A.Film.size(), B.Film.size()); ++K)
 			if (bBombers ? A.Film[K].Bombers != B.Film[K].Bombers : A.Film[K].Fighters != B.Film[K].Fighters) return static_cast<long>(K);
 		return -1;
+	}
+
+	/** The first parting told by Show::Release's own rule and nothing else: an aircraft lost with no burst to bring it down
+	 * falls a frame later where a gun of her own fired in the frame just drawn, so that none of her rounds is about her as
+	 * she goes over. The gunners' fire is not the same on as off, so one flight may have her firing then and the other
+	 * not. True when, in that frame, those falling differ only by aircraft that begin to fall in it in the one flight,
+	 * no gun of theirs having fired the frame before, and one frame later in the other, where one had. */
+	bool LateFall(const Flown& A, const Flown& B, long At)
+	{
+		if (At < 1 || static_cast<size_t>(At) + 1 >= std::min(A.Film.size(), B.Film.size())) return false;
+		const size_t K = static_cast<size_t>(At);
+		int Late = 0;
+		for (const Flown* Early : { &A, &B })
+		{
+			const Flown* Other = Early == &A ? &B : &A;
+			for (const int Key : Early->Film[K].Down)
+			{
+				if (Other->Film[K].Down.count(Key)) continue;
+				if (Early->Film[K - 1].Down.count(Key) || Early->Film[K - 1].Firing.count(Key)) return false;
+				if (!Other->Film[K - 1].Firing.count(Key) || !Other->Film[K + 1].Down.count(Key)) return false;
+				++Late;
+			}
+		}
+		return Late > 0;
 	}
 
 	void Measure(int Argc, char** Argv, const std::map<std::string, const Craft*>& Files)
@@ -550,6 +585,19 @@ namespace
 			if (!bSame && !Off++) First = Each.first;
 		}
 		Check(Off == 0 && Mounts == 46, "every gun position's travel in Battle/AirTurretLaws.h is its file's (else make it again: --laws)", std::to_string(Mounts) + " mounts" + (Off ? "; not " + First : ""));
+		// (the hand guns their files shut in, AirTurret::HeldIn: the show gives them no law, so their gunners fire as with the
+		// row off and they are drawn as modelled. By the files and by the table alike; a file that opens a canopy changes this
+		// line, and is to)
+		std::string Held, HeldTable;
+		for (const auto& Each : Files)
+		{
+			std::string Name = Each.first;
+			if (Name.size() > 4 && Name.compare(Name.size() - 4, 4, "Fine") == 0) Name.resize(Name.size() - 4);
+			for (const AirTurret::Mount& M : Each.second->Is.Mounts) if (AirTurret::HeldIn(M)) Held += (Held.empty() ? "" : ", ") + Name + " " + M.Name;
+			if (const std::vector<AirTurret::Placed>* const Has = AirTurret::LawsOf(Name))
+				for (const AirTurret::Placed& P : *Has) if (AirTurret::HeldIn(P.Is)) HeldTable += (HeldTable.empty() ? "" : ", ") + Name + " " + P.Is.Name;
+		}
+		Check(Held == "Kate flexgun.1, Pe2 flexgun.1, Stuka flexgun.1, Val flexgun.1" && HeldTable == Held, "the hand guns shut in by a canopy modelled closed, left as they are with the row off: a Kate's, a Pe-2's, a Stuka's and a Val's rear gun, and no other", Held + (HeldTable == Held ? "" : "; by the table " + HeldTable));
 	}
 
 	void Flights(int Argc, char** Argv, const std::map<std::string, const Craft*>& Files)
@@ -569,10 +617,15 @@ namespace
 				if (Off.Film[F].Given > 0 || On.Film[F].Given > 0 || Off.Film[F].Ground != On.Film[F].Ground) May = static_cast<long>(F);
 			const long B = Apart(Off, On, true), Fi = Apart(Off, On, false), Parts = B < 0 ? Fi : Fi < 0 ? B : std::min(B, Fi);
 			const bool bNew = Parts >= 0 && (Off.Film[static_cast<size_t>(Parts)].bNew || On.Film[static_cast<size_t>(Parts)].bNew);
-			std::snprintf(Said, sizeof Said, "%ld frames; a gunner's burst or a round of his on the ground could first move one in %ld; the first anywhere else in %ld (-1: none)%s", Off.Frames, May, Parts, bNew ? ", one newly drawn then" : "");
-			Check(Off.Film.size() == On.Film.size() && (Parts < 0 || bNew || (May >= 0 && Parts >= May)), Rec.Key + ": every aircraft flies the same to the last bit on as off, until a gunner's burst, his rounds on the ground, or one newly drawn clear of his rounds", Said);
+			// (and a bomber lost with no burst to bring her down goes a frame later where her own gun had just fired, Show::Release:
+			// fleet-us-1944's first, an SB2C whose gunner was firing with the row off and waiting for his gun to bear with it on)
+			const bool bLate = Parts >= 0 && !bNew && !(May >= 0 && Parts >= May) && LateFall(Off, On, Parts);
+			std::snprintf(Said, sizeof Said, "%ld frames; a gunner's burst or a round of his on the ground could first move one in %ld; the first anywhere else in %ld (-1: none)%s%s", Off.Frames, May, Parts, bNew ? ", one newly drawn then" : "",
+				bLate ? ", one falling a frame later there for her own gun's fire" : "");
+			Check(Off.Film.size() == On.Film.size() && (Parts < 0 || bNew || bLate || (May >= 0 && Parts >= May)), Rec.Key + ": every aircraft flies the same to the last bit on as off, until a gunner's burst, his rounds on the ground, one newly drawn clear of his rounds, or one whose fall waits a frame for her own gun", Said);
 			Check(Off.Fell == On.Fell, Rec.Key + ": the same losses of the same groups, on as off", std::to_string(Off.Film.back().Down.size()) + " and " + std::to_string(On.Film.back().Down.size()) + " falling at the end");
-			Check(Off.Lines == 0 && On.Lines > 0, Rec.Key + ": no gun's line told with the row off", std::to_string(On.Lines) + " told with it on");
+			// (a raid all of whose gun positions are shut in by their canopies, AirTurret::HeldIn, has none told: Oahu's Kates and Vals)
+			Check(Off.Lines == 0 && (On.Lines > 0) == (On.Lawful > 0), Rec.Key + ": no gun's line told with the row off; with it on, for every raid with a gun the show lays by a law", std::to_string(On.Lines) + " told with it on, " + std::to_string(On.Lawful) + " such gun positions flown");
 			std::string Lost;
 			long Else = 0;
 			for (const auto& Each : On.LostOf) { Lost += " " + Each.first + " " + std::to_string(Each.second); if (Each.first != "He111") Else += Each.second; }

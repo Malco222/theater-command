@@ -148,6 +148,22 @@ namespace AirTurret
 
 	using namespace Workings;
 
+	/** A hand gun her file shuts in: the lowest it can be laid stands more than HeldInDeg over level across more than half of
+	 * its train. A Kate's, a Val's, a Stuka's and a Pe-2's rear gun, under canopies modelled closed where their gunners flew
+	 * with them slid open: laid by its travel such a gun could not be brought down to a fighter coming in level or from
+	 * below, and its gunner would sit silent through most passes. The show gives it no law (AirShow.cpp, MountsOf): he
+	 * fires as he does with the row "flyGunsTurn" off and his gun is drawn as modelled, until the file opens his canopy.
+	 * A gun on her back that her own hull keeps from firing down, an He 111's, is not one (a third of its train at most). */
+	constexpr double HeldInDeg = 10.0;
+	inline bool HeldIn(const Mount& M)
+	{
+		if (!M.Free() || M.Low.empty()) return false;
+		const double Rest = RiseOf(M.Rest);
+		size_t Over = 0;
+		for (const double Low : M.Low) Over += Rest + Low > HeldInDeg ? 1 : 0;
+		return 2 * Over > M.Low.size();
+	}
+
 	inline void LiftsAt(const Mount& M, double Train, double& Lo, double& Hi)
 	{
 		Lo = M.LiftLo;

@@ -1646,6 +1646,7 @@ namespace AirShow
 			int Index = 32;
 			std::vector<Vec> Barrels; // (SetGunTrue) each of its guns' muzzles from Station; empty: side by side in it
 			const AirTurret::Mount* Law = nullptr; // (SetGunsTurn) how the gun her file has there turns; none: she has none there
+			bool bHeld = false;                    // (SetGunsTurn) the gun her file has there is shut in (AirTurret::HeldIn): no law, and no line told
 		};
 		/** A gun as the gunnery sees it: where its rounds leave, what carries them, how they fly, whose it is. */
 		struct Barrel
