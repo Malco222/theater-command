@@ -2945,3 +2945,30 @@ with what they send (nothing of it is in any recording today, so every golden st
    such dive takes 63.
    Test: air_gunners_test, with data/lancaster-day.json and data/fleet-us-1944.json. Look for: a Lancaster under attack firing from the turret aft of
    her wing, her tracers leaving the turret.
+
+111. **Gunners' fire true to their guns** (release 2 pass 4, 22 December 2026, branch air5/guns; Brian, 11 December: "the
+   fire from the machine guns didn't look that real"). Row `flyGunTrue`, shipped ON, `-TheaterAirGunTrue` /
+   `-TheaterAirNoGunTrue`; read once as a battle opens (GunTrueRead, AirBattle.cpp) into `AirShow::Show::SetGunTrue`. Off:
+   as before, to the byte. Looks only: who is lost and when stay the battle's.
+   **Every tracer from its own gun.** `ShapeOf` lays every bomber's gun windows by one rule, so the B-17's ball turret
+   fired from 4.1 m off its gun (and one in five of the ways it could fire went through her own belly), the He 111's
+   forward belly gun 4.7 m, the carrier aircraft's rear guns 2.6 to 4.2 m. On, `LayTrueGuns` puts each window at its
+   file's sockets (`turret.N` less the middle of the near shape's box; an aircraft drawn from the plain bomber's file, that
+   file's to her own span), and `MountsOf` takes each mount's own sockets by the names the rules' row gives (`Gun::At`), so
+   a mount's guns each fire from their own muzzle, all four in a Lancaster's tail. A power turret takes the window its sockets are
+   nearest, so its arc is its own: before, a B-17G's chin turret, first in her rows, had the top turret's window, her top
+   turret the ball's and her ball the chin's. The scene draws a stream from the
+   show's `Fx::At` (AirBattle.cpp, `case AirShow::FxKind::Gun`), so nothing there changes. The files have no gun for the
+   He 111's beam guns: they fire from the glass in her sides. `Shape::HullZ`: her fuselage lies lower than the middle of
+   her box, which her fin takes up; a gunner's own line is held clear of her where her file has her (`OwnClear`).
+   **One rear gunner.** The rules arm a carrier aircraft as her country's land bomber (guns.ts has none of her own), and she
+   fired from a nose, a belly and waists she has not. On, she has the one gun at her back seat, and it fires aft of her
+   beam (`RearGunOnly`: the carrier aircraft, the Stuka, the Sturmovik). His gun is still the land bomber's: a Dauntless's
+   twin .30 is shown as a pair of .50s. That is the rules', left.
+   **No faster than a man.** A gunner lays his gun at 40 degrees a second in a turret, 50 by hand; but a burst meant to miss
+   is then stepped sideways past the fighter's edge, and as the fighter rolls or crosses his sights close in that step
+   jumps. On, a line more than a tenth faster than he lays is not fired and his finger is off for 0.25 s (FireGuns; Lay's
+   Shown; `Checks::SwingHolds`). Never a burst the battle counted: its hit is owed, so about one line in a thousand still jumps.
+   Test: air_gunners_test (`--table` the windows, `--swing` the gunners' lines) and run.sh's last block. Look for: a B-17
+   under attack from below, her tracers leaving the ball turret itself; a Dauntless or a Kate firing only from the back
+   seat, only aft.

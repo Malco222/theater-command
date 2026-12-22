@@ -89,6 +89,7 @@ namespace
 	{
 		AirShow::Checks Is;
 		long Streams = 0, Off = 0, Ahead = 0; // a gun's frames of fire; those leaving more than 0.1 m from every gun of her file; a rear gunner's going ahead of her beam
+		long Wrong = 0;                       // a B-17's top turret firing down, her ball turret up, or her chin turret aft, by more than 15 degrees
 		double Worst = 0.0;                   // the farthest one left from the nearest gun of her file, metres
 		long Lines = 0, Fast = 0;             // a gun's turns from a frame to the next; those over 55 degrees a second
 		double Swing99 = 0.0;
@@ -155,7 +156,18 @@ namespace
 				const AirShow::Vec Right = R0 * std::cos(Bk) - U0 * std::sin(Bk), Up = U0 * std::cos(Bk) + R0 * std::sin(Bk), D = E.At - P.At;
 				const AirShow::Vec Here(D.Dot(Fore), D.Dot(Right), D.Dot(Up));
 				double Least = 1e9;
-				for (const auto& Gun : Form->second.Guns) Least = std::min(Least, (Gun.second - Here).Length());
+				std::string From;
+				for (const auto& Gun : Form->second.Guns)
+				{
+					const double Away = (Gun.second - Here).Length();
+					if (Away < Least) { Least = Away; From = Gun.first; }
+				}
+				if (P.Model == "B17" && Least < 0.1)
+				{
+					const double Rise = Way.Dot(Up);
+					Out.Wrong += ((From == "turret.3" || From == "turret.4") && Rise < -0.26) || ((From == "turret.5" || From == "turret.6") && Rise > 0.26)
+						|| ((From == "turret.1" || From == "turret.2") && Way.Dot(Fore) < -0.26) ? 1 : 0;
+				}
 				// (the He 111's beam guns are not in her file: at the glass in her sides)
 				if (P.Model == "He111") for (const char* Side : { "waistL", "waistR" }) Least = std::min(Least, (Form->second.Stations.at(Side) - Here).Length());
 				Out.Streams++;
@@ -176,7 +188,7 @@ namespace
 	std::string Said(const Fire& F)
 	{
 		char Line[320];
-		std::snprintf(Line, sizeof Line, "%ld of %ld lines over 55 deg/s (%.2f in 100), 99 in 100 at %.1f; %ld steps held for it; losses to gunners %d, unseen %d", F.Fast, F.Lines,
+		std::snprintf(Line, sizeof Line, "%ld of %ld lines over 55 deg/s (%.2f in 100), 99 in 100 at %.1f; %ld steps held for it; losses to guns of every kind %d, unseen %d", F.Fast, F.Lines,
 			F.Lines ? 100.0 * static_cast<double>(F.Fast) / static_cast<double>(F.Lines) : 0.0, F.Swing99, F.Is.SwingHolds, F.Is.ToGuns, F.Is.ToGunsUnseen);
 		return Line;
 	}
@@ -186,6 +198,7 @@ namespace
 		char Line[200];
 		std::snprintf(Line, sizeof Line, "%ld of %ld gun-frames off, the worst %.2f m", F.Off, F.Streams, F.Worst);
 		Check(F.Streams > 0 && F.Off == 0, Who + ": with the row on, every tracer leaves a gun of her file (0.1 m)", Line);
+		Check(F.Wrong == 0, Who + ": no B-17's turret fires where it cannot look (top down, ball up, chin aft)", std::to_string(F.Wrong) + " gun-frames");
 		Check(F.Ahead == 0, Who + ": no rear gunner fires ahead of her beam", std::to_string(F.Ahead) + " gun-frames");
 		Check(F.Lines > 0 && F.Fast * 200 <= F.Lines, Who + ": no gunner swings his gun faster than he lays it (at most 1 line in 200)", Said(F));
 	}
@@ -364,6 +377,7 @@ int main(int Argc, char** Argv)
 			{
 				const Fire F = Fly(Rec, bTrue);
 				std::printf("%s row %s: %s; %ld of %ld gun-frames off her guns, worst %.2f m\n", Argv[K], bTrue ? "on" : "off", Said(F).c_str(), F.Off, F.Streams, F.Worst);
+				std::printf("    %ld stream steps, %ld held (%ld for a friend in the line), %ld laid wide, %ld ended short\n", F.Is.StreamSteps, F.Is.HeldSteps, F.Is.GunLineSteps, F.Is.WideSteps, F.Is.ShortSteps);
 				for (const auto& Pair : F.Is.GunnerSees)
 				{
 					const auto Fires = F.Is.GunnerFires.find(Pair.first);

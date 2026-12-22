@@ -8296,9 +8296,28 @@ namespace AirShow
 		// opening.
 		std::vector<MountAt>& Mounts = Kept->second;
 		std::set<std::string> Used;
-		auto ChoicesOf = [](const Gun& Row) -> std::vector<std::string>
+		auto ChoicesOf = [this, &C](const Gun& Row) -> std::vector<std::string>
 		{
-			if (!Row.bArc) return { "top", "ball", "chin", "radio" };
+			if (!Row.bArc)
+			{
+				// (the row "flyGunTrue": the window by the turret's own sockets, the nearest to them: a B-17G's chin turret, first
+				// in her rows, had the top one's window and arc, her top turret the ball's, and her ball the chin's)
+				const auto Own = Row.At.empty() ? C.Form.Guns.end() : C.Form.Guns.find(Row.At.front());
+				if (bGunTrue && !C.Form.bRearGun && Own != C.Form.Guns.end())
+				{
+					std::string Nearest_ = "top";
+					double Least = 1e18;
+					for (const char* Each : { "top", "ball", "chin" })
+					{
+						const auto Its = C.Form.Stations.find(Each);
+						if (Its == C.Form.Stations.end() || Len(Its->second - Own->second) >= Least) continue;
+						Least = Len(Its->second - Own->second);
+						Nearest_ = Each;
+					}
+					return { Nearest_ };
+				}
+				return { "top", "ball", "chin", "radio" };
+			}
 			// (all the way round, a turret's from 0 to 360: no way of its own to look, a power turret's windows, or the belly's
 			// where it only looks down; YawSpan)
 			if (YawSpan(Row) >= 360.0) return Row.Pitch1 <= 0.0 ? std::vector<std::string>{ "ball" } : std::vector<std::string>{ "top", "radio" };
@@ -9163,7 +9182,10 @@ namespace AirShow
 				// tell from a hit (past its nose, its tail or a wing tip, on the side he already errs to), ended short
 				// of any other aircraft beyond it, and never fired through one on the way.
 				// (and the fighter may not be quite where its flight tells by the time the rounds are there)
-				const double Margin = 1.2;
+				// (the row "flyGunTrue": and each of his guns so far clear, the stream being reckoned from the middle of them)
+				double Beside = 0.0;
+				for (const Vec& Each : Man.M.Barrels) Beside = std::max(Beside, Len(Each));
+				const double Margin = 1.2 + Beside;
 				Vec Spot;
 				bool bClear = true;
 				if (WideOf(B, Way, X, Margin + 0.005 * Range + DriftOf(X, Flight1), 1.0, Spot))
