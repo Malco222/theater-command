@@ -396,6 +396,8 @@ namespace AirShow
 		/** Its stick's last bomb has left the bay: the load the model racks there is gone (kept in place until then, so
 		 * that each bomb seems to come out of it; a bomber shot down before it dropped takes hers with it). */
 		bool bBombsGone = false;
+		/** How many of her stick have left her so far: the row "flyBombLook" draws the rest still hanging. */
+		int StickAway = 0;
 		/** The bursts that have struck it so far (each a run of Hit effects along it), for marks on the model. */
 		int Struck = 0;
 		/** A bomber the battle has named (Event::BomberArt): the nose art's number of the bomber by name the loss she fell
@@ -1116,8 +1118,13 @@ namespace AirShow
 			double Fore = 0.0, Aft = 0.0, Up = -1.2, Half = 0.25;
 		};
 		std::map<std::string, BayPlace> BaysOf;
-		/** Where a stick's bomb K of Size leaves her, in her own frame (forward, right, up), by BaysOf. */
-		Vec BombStation(const std::string& Model, int K, int Size) const;
+		/** Where each bomb of a model's load hangs, in the order they leave, in her own frame (forward, right, up; metres),
+		 * as the scene hung them (the row "flyBombLook", Battle/AirBombRacks.h): each leaves from its own place, not
+		 * BaysOf's two rows. By HungKey: her torpedo's place apart from her bombs'. Empty with the row off: as before. */
+		std::map<std::string, std::vector<Vec>> HungOf;
+		static std::string HungKey(const std::string& Model, bool bTorpedo) { return bTorpedo ? Model + "|torpedo" : Model; }
+		/** Where a stick's bomb K of Size leaves her, in her own frame (forward, right, up), by HungOf, else BaysOf. */
+		Vec BombStation(const std::string& Model, int K, int Size, bool bTorpedo = false) const;
 		/** The target ring's radius (BOOK target.r): a land raid's view carries no run, so a box's run is timed from
 		 * when it comes inside the ring (the rules' run is held there 45 air s). */
 		double TargetR = 6000.0;
@@ -1373,6 +1380,7 @@ namespace AirShow
 			/** Its stick: bombs still in the bay to go, when the next leaves, and whether it is a torpedo. Its bay doors:
 			 * 0 shut to 1 open, as they stand; when the last bomb of the stick left (-1: none yet). */
 			int StickLeft = 0, StickSize = 0;
+			int StickAway = 0;       // (how many have left her: PlaneOut's)
 			double StickNext = 0.0;
 			bool bStickTorpedo = false, bStickBay = false; // (bStickBay: a level bomber's stick, let go through her doors)
 			double Bay = 0.0;        // (the doors' travel, even in time: the picture's opening is this eased)

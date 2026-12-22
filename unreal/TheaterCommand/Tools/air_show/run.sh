@@ -631,10 +631,10 @@ done
 # go naming its own aircraft's kind, and its size (which decides its blast) as before. Built with clang++ too where it
 # is (the Mac's compiler, -Wshadow -Werror). ----
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/air_bombs_test.cpp" -o "$OUT/air_bombs_test"
-"$OUT/air_bombs_test" --source "$SRC" > "$OUT/air_bombs_test.txt" && tail -1 "$OUT/air_bombs_test.txt" || { grep "FAIL" "$OUT/air_bombs_test.txt" || true; STATUS=1; }
+"$OUT/air_bombs_test" --source "$SRC" --models "$ROOT/Content/Models" > "$OUT/air_bombs_test.txt" && tail -1 "$OUT/air_bombs_test.txt" || { grep "FAIL" "$OUT/air_bombs_test.txt" || true; STATUS=1; }
 if command -v clang++ > /dev/null 2>&1; then
   clang++ ${AIR_SHOW_FLAGS:-} -std=c++20 -O1 -Wall -Wextra -Wshadow -Werror -I"$SRC" "$HERE/air_bombs_test.cpp" -o "$OUT/air_bombs_test_clang" \
-    && "$OUT/air_bombs_test_clang" > /dev/null && echo "pass: air_bombs_test and Battle/AirBombs.h build and pass with clang++ -Wshadow -Werror" || { echo "FAIL: air_bombs_test with clang++"; STATUS=1; }
+    && "$OUT/air_bombs_test_clang" --models "$ROOT/Content/Models" > /dev/null && echo "pass: air_bombs_test and Battle/AirBombs.h build and pass with clang++ -Wshadow -Werror" || { echo "FAIL: air_bombs_test with clang++"; STATUS=1; }
 fi
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
   "$HERE/air_bombs_fly_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
