@@ -489,7 +489,10 @@
 //   TC.seaLook()                 -> { actions: [{ key, title, ticket }] }: the player's fleet actions the month's end
 //                                   will bring, found on a copy of the game (call it only when the player has asked to
 //                                   fight his fleet actions: it plays the computer's months once more on the copy)
-//   TC.seaStart(key)             -> { field: { size, edge, zoneName }, view }: that action, opened paused
+//   TC.seaStart(key)             -> { field: { size, edge, zoneName, ownWater? }, view }: that action, opened paused.
+//                                   ownWater: true only where release 2's own water is on for it (its ticket's
+//                                   place.ownWater, as the sim reads it), for the scene's "Friendly torpedoes" words;
+//                                   off, there is no key. Look only
 // then tick, speed, order, view as above (the sea's own orders: { do: 'sea:speed', units, speed: 'slow' | 'cruise' |
 // 'flank' }; the carrier strike is the core's ability command with key 'strike'), and TC.battleEnd() -> { key, R,
 // level, lines, sunk, burnt } once it is over. Nothing is booked yet: the played result waits until TC.endMonth()
@@ -1010,7 +1013,9 @@ export function battleCalls(h: BattleHooks) {
         const x = r.extra as unknown as SeaLosses;
         return { key: a.key, R: r.R, level: r.level, lines: r.lines, sunk: x.sunk, burnt: x.burnt };
       });
-      return { field: { size: SEA.field.size, edge: SEA.field.edge, zoneName: a.ticket.place.zoneName }, view: viewOut(ses, sim.view(ses.me)) };
+      // (ownWater: on only where the ticket has it on, as the recorder writes it; off, the field is as before)
+      const field = { size: SEA.field.size, edge: SEA.field.edge, zoneName: a.ticket.place.zoneName, ...(a.ticket.place.ownWater ? { ownWater: true as const } : {}) };
+      return { field, view: viewOut(ses, sim.view(ses.me)) };
     },
     airKinds(kinds?: string[]) {
       return { kinds: flyKinds(Array.isArray(kinds) ? kinds.map(String) : undefined) };

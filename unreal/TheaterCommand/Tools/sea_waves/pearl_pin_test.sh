@@ -5,6 +5,12 @@
 #  - PEARL_CAMPAIGN=report passes on a change by another lane and names the file and each commit (sha and subject);
 #  - report mode still fails on a sea lane's commit ("Sea ..." or "Storms and night at sea ..."), on a change not yet
 #    committed, and on any Pearl or Midway pin changed; an unknown PEARL_CAMPAIGN fails.
+# Each case sets the mode it means: the default's cases run pearl_pin with PEARL_CAMPAIGN unset, the report cases with
+# PEARL_CAMPAIGN=report, so a caller's own PEARL_CAMPAIGN (the assembler's report) never leaks into a case, and the test
+# means the same and passes the same whether it is run with PEARL_CAMPAIGN unset or set to report.
+# Each check reads the output whole, from a here-string (grep -q PATTERN <<< "$OUT"), never through a pipe: grep -q stops
+# at its first match, and under pipefail the printf still writing into the pipe could die of SIGPIPE and fail a check that
+# matched (3 in 3000 such pipes on pearl_pin's 18 KB of output on this tree, 27 Nov).
 # Usage: Tools/sea_waves/pearl_pin_test.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -32,8 +38,8 @@ run() { # mode, then the output in OUT and the exit in CODE
   OUT="$(PEARL_ROOT="$REPO" PEARL_BASE="$BASE" PEARL_CAMPAIGN="$1" bash "$PIN" --campaign-only 2>&1)"
   CODE=$?
 }
-runs_default() {
-  OUT="$(PEARL_ROOT="$REPO" PEARL_BASE="$BASE" bash "$PIN" --campaign-only 2>&1)"
+runs_default() { # (PEARL_CAMPAIGN unset, whatever the caller's: the default, gate)
+  OUT="$(env -u PEARL_CAMPAIGN PEARL_ROOT="$REPO" PEARL_BASE="$BASE" bash "$PIN" --campaign-only 2>&1)"
   CODE=$?
 }
 
@@ -47,12 +53,12 @@ printf 'void Row() {}\n' >> "$REPO/Source/TheaterCommand/Campaign/CampaignHUD.cp
 G commit -qam "Map: the month's row on the HUD"
 MAPSHA="$(G rev-parse --short HEAD)"
 runs_default
-check "$([ $CODE -ne 0 ] && printf '%s' "$OUT" | grep -q "FAIL Campaign/CampaignHUD" && echo 1)" "the default fails on a changed campaign file, whoever changed it"
+check "$([ $CODE -ne 0 ] && grep -q "FAIL Campaign/CampaignHUD" <<< "$OUT" && echo 1)" "the default fails on a changed campaign file, whoever changed it"
 run report
 check "$([ $CODE -eq 0 ] && echo 1)" "report mode passes on another lane's change"
-check "$(printf '%s' "$OUT" | grep -q "note Campaign/CampaignHUD.{h,cpp} changed since" && printf '%s' "$OUT" | grep -q "$MAPSHA Map: the month's row on the HUD" && echo 1)" \
+check "$(grep -q "note Campaign/CampaignHUD.{h,cpp} changed since" <<< "$OUT" && grep -q "$MAPSHA Map: the month's row on the HUD" <<< "$OUT" && echo 1)" \
   "report mode names the changed file and its commit, sha and subject"
-check "$(printf '%s' "$OUT" | grep -q "ok   Campaign/CampaignMapActor" && echo 1)" "report mode still says the unchanged files are as at the base"
+check "$(grep -q "ok   Campaign/CampaignMapActor" <<< "$OUT" && echo 1)" "report mode still says the unchanged files are as at the base"
 
 # (a sea lane's commit on a side branch, merged in: followed through the merge)
 G checkout -q -b sea "$BASE"
@@ -62,35 +68,35 @@ SEASHA="$(G rev-parse --short HEAD)"
 G checkout -q -
 G merge -q --no-edit sea
 run report
-check "$([ $CODE -ne 0 ] && printf '%s' "$OUT" | grep -q "FAIL Campaign/CampaignMapActor.{h,cpp} was touched by a sea lane" && printf '%s' "$OUT" | grep -q "$SEASHA Sea look: a hook on the map" && echo 1)" \
+check "$([ $CODE -ne 0 ] && grep -q "FAIL Campaign/CampaignMapActor.{h,cpp} was touched by a sea lane" <<< "$OUT" && grep -q "$SEASHA Sea look: a hook on the map" <<< "$OUT" && echo 1)" \
   "report mode fails on a sea lane's commit (\"Sea ...\"), merged in from a side branch, and names it"
 G reset -q --hard HEAD~1
 printf 'void Storm() {}\n' >> "$REPO/Source/TheaterCommand/Campaign/CampaignPlayerController.cpp"
 G commit -qam "Storms and night at sea: a key on the map"
 run report
-check "$([ $CODE -ne 0 ] && printf '%s' "$OUT" | grep -q "FAIL Campaign/CampaignPlayerController.{h,cpp} was touched by a sea lane" && echo 1)" \
+check "$([ $CODE -ne 0 ] && grep -q "FAIL Campaign/CampaignPlayerController.{h,cpp} was touched by a sea lane" <<< "$OUT" && echo 1)" \
   "report mode fails on the storms lane's commit (\"Storms and night at sea ...\")"
 G reset -q --hard HEAD~1
 
 # (a change not committed yet: no commit can be named for it)
 printf '// loose\n' >> "$REPO/Source/TheaterCommand/Campaign/CampaignMapActor.cpp"
 run report
-check "$([ $CODE -ne 0 ] && printf '%s' "$OUT" | grep -q "FAIL Campaign/CampaignMapActor.{h,cpp} has a change not yet committed" && echo 1)" \
+check "$([ $CODE -ne 0 ] && grep -q "FAIL Campaign/CampaignMapActor.{h,cpp} has a change not yet committed" <<< "$OUT" && echo 1)" \
   "report mode fails on a change not yet committed"
 G checkout -q -- .
 
 run everything
-check "$([ $CODE -ne 0 ] && printf '%s' "$OUT" | grep -q "FAIL PEARL_CAMPAIGN=everything" && echo 1)" "an unknown PEARL_CAMPAIGN fails"
+check "$([ $CODE -ne 0 ] && grep -q "FAIL PEARL_CAMPAIGN=everything" <<< "$OUT" && echo 1)" "an unknown PEARL_CAMPAIGN fails"
 
 # (the Pearl and Midway pins on this tree, in report mode: as they stand they pass; one pin changed fails)
 OUT="$(PEARL_CAMPAIGN=report bash "$PIN" 2>&1)"
 CODE=$?
-check "$([ $CODE -eq 0 ] && printf '%s' "$OUT" | grep -q "pins, 0 changed" && echo 1)" "report mode on this tree: every Pearl and Midway pin as pinned"
+check "$([ $CODE -eq 0 ] && grep -q "pins, 0 changed" <<< "$OUT" && echo 1)" "report mode on this tree: every Pearl and Midway pin as pinned"
 # (the first pin's digest, its first character turned: 0 to 1, anything else to 0)
 awk '!done && /^[0-9a-f]{64}  / { $0 = (substr($0, 1, 1) == "0" ? "1" : "0") substr($0, 2); done = 1 } { print }' "$HERE/pearl.sha" > "$WORK/pearl.sha"
 OUT="$(PEARL_CAMPAIGN=report PEARL_PINS="$WORK/pearl.sha" bash "$PIN" 2>&1)"
 CODE=$?
-check "$([ $CODE -ne 0 ] && printf '%s' "$OUT" | grep -q "pins, 1 changed" && echo 1)" "report mode still fails on one Pearl or Midway pin changed"
+check "$([ $CODE -ne 0 ] && grep -q "pins, 1 changed" <<< "$OUT" && echo 1)" "report mode still fails on one Pearl or Midway pin changed"
 cmp -s "$HERE/pearl.sha" "$WORK/pearl.sha"
 check "$([ $? -ne 0 ] && echo 1)" "(the test changed its own copy of the pins, never pearl.sha)"
 

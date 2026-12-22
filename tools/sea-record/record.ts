@@ -15,12 +15,13 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { FieldEvent, Side, Zone } from '../../src/battle/core/types';
-import { SEA, waterOf } from '../../src/battle/sea/numbers';
+import { waterOf } from '../../src/battle/sea/numbers';
 import { SeaSim } from '../../src/battle/sea/sim';
 import { plainTicket, type PlainFleet } from '../../src/battle/sea/ticket';
 import { seaLoop } from '../../src/battle/sea/cues';
 import { PRACTICE } from '../../src/battle/sea/practice';
 import type { SeaTicket, SeaUnit } from '../../src/battle/sea/types';
+import { recordField } from './field';
 
 interface Navy { nat: string; adj: string }
 const NAVY: Record<string, Navy> = {
@@ -203,16 +204,8 @@ function record(P: SetPiece, outDir: string, step = 2.0, tries = 60): void {
   }
   const { s, t, views, events } = best!;
   const over = s.over!;
-  const sideOut = (side: Side) => ({ nat: t[side].nat, adj: t[side].adj, human: t[side].human, fleets: t.place.fleets.filter((f) => f.side === side).map((f) => ({ id: f.id, name: f.name, ships: f.ships })) });
-  const field = {
-    size: SEA.field.size, edge: SEA.field.edge, zoneName: t.place.zoneName,
-    // (what TC.seaStart's field leaves to the ticket: the scene's title, date and navies; and the look's own inputs)
-    title: t.title, date: t.date, when: P.when, lat: P.latLon[0], lon: P.latLon[1], att: sideOut('att'), def: sideOut('def'),
-    classes: Object.fromEntries(Object.entries(SEA.classes).map(([c, k]) => [c, { len: k.len, beam: k.beam, speed: k.speed, turn: k.turn, reach: k.reach }])),
-    torp: { travel: SEA.torp.travel, radius: SEA.torp.radius }, strike: { windup: SEA.strike.windup, radius: SEA.strike.radius },
-    // The look's wind (L6): the battle's own bearing it blows from and its speed (SeaSim.wind, windSpeed: hashes of the seed).
-    wind: { from: s.wind, speed: s.windSpeed },
-  };
+  // (field.ts: with ownWater: true where the ticket has own water on, as by default here; none with SEA_OWN_WATER=0)
+  const field = recordField(t, s, P);
   // With men in the water: the ships each fleet's own call abandoned, what the side holding the water picked up after the
   // fight (for the closing shot), and each side's men saved, lost and taken prisoner, with the calls made.
   const x = over.extra as { abandoned?: unknown; rescue?: unknown; sailors?: unknown } | undefined;
