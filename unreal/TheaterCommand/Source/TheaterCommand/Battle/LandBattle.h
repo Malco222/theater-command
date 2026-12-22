@@ -12,6 +12,7 @@ class ACampaignEnvironment;
 class ACampaignMapActor;
 class FJsonObject;
 class FLandCrowd; // TK1
+class FLandCloth; // (release 2: the men dressed in cloth)
 class FLandVat; // SO1
 class FLandLive;
 class FFrameGrabber;
@@ -509,6 +510,16 @@ private:
 	TSharedPtr<FLandVat> Vat;
 	UPROPERTY()
 	TArray<TObjectPtr<UObject>> VatKept;
+
+	// ---- The men dressed in real cloth, each his own person (release 2, the row "clothmen": Battle/LandCloth) ----
+	/** None unless -TheaterLandClothMen, an army's dressed file and its ink are there; then his army's men are drawn by it
+	 * near and far, in place of the skinned, the banked and the Vat's. What it makes is held in ClothKept. ClothPx: how
+	 * many of the picture's lines a man counts for against his own ("-TheaterLandClothPx=": under 1 the finer sizes come
+	 * nearer the eye, for the Mac's reading). */
+	TSharedPtr<FLandCloth> Cloth;
+	UPROPERTY()
+	TArray<TObjectPtr<UObject>> ClothKept;
+	double ClothPx = 1.0;
 	/** In the wide mass shot a far man is drawn no smaller than MassMinPx of the picture's lines (GS3's measure): grown
 	 * about his feet ("-TheaterLandMassMinPx=", 2; 0 none). For the 10 s log: men placed as instances (mid, far), men
 	 * grown and the most grown, and the card's own frame time (ms, summed). */

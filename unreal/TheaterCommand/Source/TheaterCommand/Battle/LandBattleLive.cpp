@@ -18,6 +18,7 @@
 #include "Battle/LandFell.h"
 #include "Battle/LandLive.h"
 #include "Battle/LandMen.h"
+#include "Battle/LandCloth.h"
 #include "Battle/LandVat.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
@@ -455,6 +456,15 @@ void ALandBattle::PumpLive()
 			if (Vat->MidMissing())
 			{
 				S.Men->SetPoseBankMid(false);
+			}
+		}
+		if (Cloth && S.Men)
+		{
+			LandFell::Phase("live: the dressed men grown");
+			if (!Cloth->Grow(*S.Men, G.bReset))
+			{
+				S.Men->SetCloth(false);
+				Cloth->OutAll();
 			}
 		}
 		Lap(MsCrowd);

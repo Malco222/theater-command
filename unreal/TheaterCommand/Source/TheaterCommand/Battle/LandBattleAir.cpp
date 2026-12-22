@@ -16,6 +16,7 @@
 
 #include "Battle/LandAir.h"
 #include "Battle/LandBattleState.h"
+#include "Battle/LandCloth.h"
 #include "Campaign/CampaignMiniatures.h"
 #include "Campaign/TheaterSpeed.h"
 #include "Components/DirectionalLightComponent.h"
@@ -510,7 +511,7 @@ void ALandBattle::FlyOver(const FVector& EyeWorld)
 			// frame at the swap, and could again in a frame whose rebuilds were spent. One frame shows him twice, in place)
 			if (!Him.Clip.empty() && !Him.bRiderSeen)
 			{
-				const bool bDrawn = Him.Man >= 0 && Him.Man < MenDrawn.Num() && MenDrawn[Him.Man].Mesh.IsValid() && MenDrawn[Him.Man].Lod >= 0;
+				const bool bDrawn = Him.Man >= 0 && Him.Man < MenDrawn.Num() && ((MenDrawn[Him.Man].Mesh.IsValid() && MenDrawn[Him.Man].Lod >= 0) || (Cloth && Cloth->LevelNow(Him.Man) >= 0));
 				Him.bRiderSeen = bDrawn || ++Him.HeldFrames > LandAir::RiderHoldFrames;
 			}
 			const double Lying = C.bDown && (C.bInMesh || Him.Clip.empty() || !Him.bRiderSeen) ? (C.bInMesh ? C.Fallen : 1.0) : -1.0;
