@@ -100,8 +100,11 @@ export function sightOf(g: Game, viewer: string | null = g.human): Uint8Array {
   // Who is on the viewer's side, asked once a nation.
   const side = new Map<string, boolean>();
   const ours = (n: string): boolean => { let v = side.get(n); if (v === undefined) side.set(n, (v = allied(g, n, me))); return v; };
+  // (Asked thousands of times a month by the computer staffs: a plain walk, with no helper made for each province.)
   for (const r of g.regions) {
-    if (ours(r.ctrl) || r.units.some((u) => !u.dead && ours(u.nat))) { dist[r.id] = 0; ring.push(r.id); }
+    let mine = ours(r.ctrl);
+    if (!mine) { const U = r.units; for (let i = 0; i < U.length; i++) if (!U[i].dead && ours(U[i].nat)) { mine = true; break; } }
+    if (mine) { dist[r.id] = 0; ring.push(r.id); }
   }
   for (const a of agentsOf(g, me)) if (atWork(g, a) && dist[a.reg] !== 0) { dist[a.reg] = 0; ring.push(a.reg); }
   // (The enemy under your fog, release 2, staffknows.ts: a computer country's agents on foreign ground are its eyes

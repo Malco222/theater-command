@@ -50,6 +50,28 @@ function rings(g: Game, from: number[], steps: number): Int8Array {
   return dist;
 }
 
+// (The speed pass of 22 December 2026: these readings were a tenth of a late month's end.) A staff that takes several
+// readings at one moment, with nothing moving on the map in between, shares what the first of them works out: its
+// own eye, how far every province lies from each country's ground, the share of its home a friend has lost, and a
+// whole reading asked for twice. `atOnce` opens such a moment round a piece of pure reading and closes it after;
+// inside another moment it joins that one. Nothing kept outlives the call, so every reading is what a fresh one
+// would have been. Like a staff officer who looks at the wall map once for the whole briefing, not once a question.
+interface Moment { g: Game; eye: Map<string, StaffEye | null>; own: Map<string, Int8Array>; near: Map<string, Int8Array>; lost: Map<string, number>; tied: Map<string, Tied> }
+let moment: Moment | null = null;
+export function atOnce<T>(g: Game, read: () => T): T {
+  if (moment?.g === g) return read();
+  const before = moment;
+  moment = { g, eye: new Map(), own: new Map(), near: new Map(), lost: new Map(), tied: new Map() };
+  try { return read(); } finally { moment = before; }
+}
+const now = (g: Game): Moment | null => (moment?.g === g ? moment : null);
+/** How far each province is from the ground a country holds, up to `steps`: asked once a moment for each country. */
+function ringsOf(g: Game, book: Map<string, Int8Array> | undefined, nat: string, steps: number): Int8Array {
+  let v = book?.get(nat);
+  if (!v) { v = rings(g, g.regions.filter((r) => r.ctrl === nat).map((r) => r.id), steps); book?.set(nat, v); }
+  return v;
+}
+
 /** The divisions of one country a watcher reckons to stand in each province: what its side sees and what it reckons unseen; the true map where it reads that. */
 function divsBy(g: Game, eye: StaffEye | null, of: string): Float64Array {
   const out = new Float64Array(g.regions.length);
@@ -85,18 +107,30 @@ export interface Tied {
  * `ground`: the provinces the watcher looks from, where that is not all the ground it holds: a staff at war weighs
  * one front, and the enemy's army on the rest of the line it shares with its allies is not "elsewhere" to it.
  */
+/** A staff's own picture for this reading (null where it reads the true map): made once while a moment is kept. */
+function eyeOf(g: Game, watcher: string): StaffEye | null {
+  const M = now(g);
+  let eye = M?.eye.get(watcher);
+  if (eye === undefined) { eye = staffEye(g, watcher, characterOf(g, watcher)); M?.eye.set(watcher, eye); }
+  return eye;
+}
+
 export function tiedRead(g: Game, watcher: string, target: string, ground?: number[]): Tied {
+  const M = now(g), key = ground ? '' : `${watcher}:${target}`;
+  const had = key ? M?.tied.get(key) : undefined;
+  if (had) return had;
   const out: Tied = { army: 0, here: 0, away: 0, against: {}, tied: 0 };
+  if (key) M?.tied.set(key, out);
   const T = g.nations[target];
   if (!T?.alive || !g.nations[watcher]?.alive || watcher === target) return out;
-  const eye = staffEye(g, watcher, characterOf(g, watcher));
+  const eye = eyeOf(g, watcher);
   out.army = eye ? armyReckoned(g, eye, target) : fieldArmy(g, target);
   if (!(out.army > 0)) return out;
   const divs = divsBy(g, eye, target);
-  const own = rings(g, ground ?? g.regions.filter((r) => r.ctrl === watcher).map((r) => r.id), FAR);
+  const own = ground ? rings(g, ground, FAR) : ringsOf(g, M?.own, watcher, FAR);
   // Whoever else the target is at war with, and how near each province is to that country's ground.
   const others = T.atWar.filter((e) => e !== watcher && g.nations[e]?.alive);
-  const near = others.map((e) => rings(g, g.regions.filter((r) => r.ctrl === e).map((r) => r.id), AGAINST));
+  const near = others.map((e) => ringsOf(g, M?.near, e, AGAINST));
   const last = others.map((e) => T.lastFight?.[e] ?? -99);
   const busy = last.map((t) => (g.turn - t <= LATELY ? 1 : WATCHING));
   // (The war that holds its far-away troops where they are: the one it fought in last.)
@@ -150,7 +184,10 @@ export function helpRead(g: Game, nat: string, target: string): Helped {
     const behind = !direct && g.nations[f].atWar.some((e) => g.nations[e]?.alive && friendOf(g, target, e));
     if (!direct && !behind) continue;
     // How hard-pressed the friend is, from what every newspaper prints: the share of his home country he has lost.
-    const need = Math.max(0, Math.min(1, homeLost(g, f) * 2));
+    const M = now(g);
+    let lost = M?.lost.get(f);
+    if (lost === undefined) { lost = homeLost(g, f); M?.lost.set(f, lost); }
+    const need = Math.max(0, Math.min(1, lost * 2));
     let help: number;
     if (direct) {
       read ??= tiedRead(g, nat, target);
@@ -290,6 +327,9 @@ export interface Opening {
  * for the player's own country, and where it sees none. Pure: no dice but the war's deal, nothing written.
  */
 export function openingFor(g: Game, nat: string, f: Line): Opening | null {
+  return atOnce(g, () => openingNow(g, nat, f));
+}
+function openingNow(g: Game, nat: string, f: Line): Opening | null {
   if (!openingsOn(g) || nat === g.human || !stopRule(g)) return null;
   const A = OPENINGS.atWar, t = tasteOf(g, nat);
   let out: Opening | null = null;
@@ -409,6 +449,9 @@ export interface Reason { why: 'tied' | 'help' | 'took'; tied: number; with: str
 
 /** Why a staff would go for a country, by its own reading, whatever stands between the two: null where it sees no reason. */
 function reasonOf(g: Game, nat: string, x: string, keeping: boolean): Reason | null {
+  return atOnce(g, () => reasonNow(g, nat, x, keeping));
+}
+function reasonNow(g: Game, nat: string, x: string, keeping: boolean): Reason | null {
   const P = OPENINGS.atPeace, t = tasteOf(g, nat);
   const r = tiedOf(g, nat, x);
   if (r.tied >= t.eye * (keeping ? P.keep : 1)) return { why: 'tied', tied: r.tied, with: busyWith(r), friend: null };
@@ -426,6 +469,9 @@ function reasonOf(g: Game, nat: string, x: string, keeping: boolean): Reason | n
 
 /** The reading behind a chance at peace: why the staff would go, or null where it may not or sees no opening. `keeping`: the army is already coming up. */
 export function pounceRead(g: Game, nat: string, x: string, keeping = false): Reason | null {
+  return atOnce(g, () => pounceNow(g, nat, x, keeping));
+}
+function pounceNow(g: Game, nat: string, x: string, keeping: boolean): Reason | null {
   if (!couldPounce(g, nat, x) || !(tasteOf(g, nat).keen > 0)) return null;
   // A country outside both sides goes alone, with nobody's war to cover it: it weighs the whole army it would face
   // once that army comes free, and not the frontier alone.
@@ -472,6 +518,9 @@ export function openingOps(g: Game, nat: string): Op[] {
  * on looks taken up elsewhere, or is on a friend's neck: from 1 to 1 + boost. 1 with the switch off.
  */
 export function openingBoost(g: Game, nat: string, who: string[]): number {
+  return atOnce(g, () => boostNow(g, nat, who));
+}
+function boostNow(g: Game, nat: string, who: string[]): number {
   if (!openingsOn(g) || nat === g.human || !stopRule(g) || OPENINGS.leave.includes(nat) || !who.length) return 1;
   const t = tasteOf(g, nat);
   let best = 0;

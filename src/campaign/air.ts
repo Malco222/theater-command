@@ -52,7 +52,7 @@ import { airPiece, nightGunShare, whyNotField, wrecked } from './airversion';
 import { cityDefences, cityNight, lightsAt, lightsFloor, markNightRaid } from './citydefences';
 import { FIELD, burnedRoom, damageField, fieldKnown, fieldRules, fieldShut, fieldTier, planFieldHit, type FieldBlow, type FieldHit } from './fieldstate';
 import { sightOf } from './intel';
-import { raidFogOn, rememberSkies, skiesReckoned, staffScouts, staffWeigh } from './airfog';
+import { raidFogOn, rememberSkies, skiesReckoned, staffLook, staffScouts, staffWeigh, type StaffLook } from './airfog';
 import { reckonSeen, staffEye, underFog } from './staffknows';
 import { characterOf } from './staff';
 import { RESEARCH } from './research';
@@ -4586,6 +4586,11 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
   const you = B ? seat(g) : null;
   const rng = airRng(g, `staff:${nat}`);
   const used = new Set<number>();
+  // (One look serves every raid weighed with nothing flown in between: airfog.ts StaffLook. Drawn when first asked
+  // for, and thrown away the moment anything flies. Nothing with the fog on raids off.)
+  const foggy = raidFogOn(g);
+  let look: StaffLook | null = null;
+  const seeing = (): StaffLook | undefined => (foggy ? (look ??= staffLook(g, nat)) : undefined);
   // (A group on ground support flies over the army's battles, not on raids or sweeps. Nor does a group a landing
   // plan has named for its sky fly anything else this month: planSky.)
   const fit = (f: AirFleet): boolean => !used.has(f.id) && f.flew !== g.turn && f.mission === 'support' && !f.close && !plan?.named.has(f.id);
@@ -4629,6 +4634,7 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
   const soured = (m: AirMission, t: number): boolean => !!S && g.turn < (g.flags[`rso:${nat}:${m}:${t}`] ?? 0);
   const send = (m: AirMission, t: number, fleets: AirFleet[], k: number): void => {
     const rep = fly(g, nat, m, t, fleets, `:staff${k}`);
+    look = null;
     hit.add(t);
     for (const f of fleets) { used.add(f.id); if (rep) { f.mission = m; f.target = t; f.flew = g.turn; } }
     if (!rep || !S || (m !== 'bomb' && m !== 'night')) return;
@@ -4676,7 +4682,7 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
       for (const [t, divs] of spots) {
         const fleets = fightersAt(base).filter((f) => f.ready >= R.ready && whyNotMission(g, f, 'superiority', t) === null);
         if (!fleets.length) continue;
-        const { a, fc } = staffWeigh(g, nat, fleets, 'superiority', t);
+        const { a, fc } = staffWeigh(g, nat, fleets, 'superiority', t, seeing());
         if (!fc || a.E < AIR.sky.least) continue;
         if (fc.odds < AIR.sky.win * R.sky) continue;
         const v = R.skyWorth * Math.min(1, divs / 6) + fc.foeLoss - fc.ftrLoss;
@@ -4690,7 +4696,7 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
       if (hit.has(t)) continue;
       const fleets = mine.filter((f) => fit(f) && f.kind === 'ftr' && f.ftr > 0 && f.ready >= R.ready && f.ready >= AIRWAR.ai.escortReady && whyNotMission(g, f, 'superiority', t) === null);
       if (!fleets.length) continue;
-      const { a, fc } = staffWeigh(g, nat, fleets, 'superiority', t);
+      const { a, fc } = staffWeigh(g, nat, fleets, 'superiority', t, seeing());
       if (!fc || a.E < AIR.sky.least) continue;
       if (fc.odds < AIR.sky.win * BP.sky) continue;
       const v = R.skyWorth + fc.foeLoss - fc.ftrLoss;
@@ -4711,7 +4717,7 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
     if (!bombers.length) return;
     const fleets = [...bombers];
     for (const base of new Set(bombers.map(homeOf))) fleets.push(...fightersAt(base).filter((e) => whyNotMission(g, e, 'line', t) === null));
-    const { fc } = staffWeigh(g, nat, fleets, 'line', t);
+    const { fc } = staffWeigh(g, nat, fleets, 'line', t, seeing());
     if (!fc) return;
     if (fc.bomberLoss > rules.loss || fc.success < R.success || fc.cut < rivalsData.soften.raid) return;
     send('line', t, fleets, flown++);
@@ -4734,14 +4740,15 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
   // Fog on raids (airfog.ts, its switch on): before it weighs them, the staff photographs the targets it would weigh
   // that it has never seen, or last saw too long ago, so many a month; then it weighs every target on what it knows.
   if (raidFogOn(g)) {
-    const look: number[] = [];
+    const photos: number[] = [];
     const fields = new Set<number>();
     for (const f of leads().sort((a, b) => b.bmr - a.bmr || a.id - b.id)) {
       if (fields.has(homeOf(f))) continue;
       fields.add(homeOf(f));
-      for (const r of worksFor(f)) if (!look.includes(r.id)) look.push(r.id);
+      for (const r of worksFor(f)) if (!photos.includes(r.id)) photos.push(r.id);
     }
-    staffScouts(g, nat, mine, look);
+    staffScouts(g, nat, mine, photos);
+    look = null;
   }
   // The bombers: so many raids a month as the staff's share of the groups fit to fly, taken to the nearest whole raid by the luck of the month.
   const most = Math.floor(leads().length * rules.share + rng.range(0, 1));
@@ -4758,7 +4765,7 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
         if (soured(m, r.id)) return;
         // (The fight back: a staff never bombs the factories of its own country's ground the enemy has taken.)
         if (FB && (m === 'bomb' || m === 'night') && r.owner === nat) return;
-        const { fc } = staffWeigh(g, nat, fleets, m, r.id);
+        const { fc } = staffWeigh(g, nat, fleets, m, r.id, seeing());
         if (!fc) return;
         if (fc.bomberLoss > rules.loss || fc.success < R.success || (m === 'line' && fc.cut < rivalsData.soften.raid)) return;
         // Factories stopped, a factory wrecked, a junction cut or an army shaken, against the aircraft it should cost.
@@ -4805,7 +4812,7 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
     // (Release 2, the sea patrol, where it is live and laid: before the raid flies the patrol staff weighs its bomber
     // group's patrol against the raid's own score, and a group it takes onto patrol gives up the raid, which is not
     // flown (the design director's ruling of 24 November 2026 17:49Z, 2 (a)). The month's count of raids stands.)
-    if (patrol?.(pick.best.fleets[0], pick.best.v)) continue;
+    if (patrol?.(pick.best.fleets[0], pick.best.v)) { look = null; continue; }
     send(pick.best.m, pick.best.t, pick.best.fleets, flown++);
   }
 }
@@ -4846,9 +4853,11 @@ export function fieldOrder(g: Game, nat: string, field: number): { groups: numbe
   const escorts = g.airFleets.filter((x) => here(x) && x.kind === 'ftr' && x.ftr > 0 && x.ready >= AIRWAR.ai.escortReady);
   const S = R.sour;
   let best: { m: 'bomb' | 'night'; t: number; fleets: AirFleet[]; v: number } | null = null;
+  // (Nothing flies while an order is written: one look serves the whole weighing, airfog.ts StaffLook.)
+  let look: StaffLook | undefined;
   const weigh = (m: 'bomb' | 'night', r: Region, fleets: AirFleet[]): void => {
     if (S && g.turn < (g.flags[`rso:${nat}:${m}:${r.id}`] ?? 0)) return;
-    const { fc } = staffWeigh(g, nat, fleets, m, r.id);
+    const { fc } = staffWeigh(g, nat, fleets, m, r.id, raidFogOn(g) ? (look ??= staffLook(g, nat)) : undefined);
     if (!fc) return;
     if (fc.bomberLoss > rules.loss || fc.success < R.success) return;
     const railWorth = r.fac <= 0 ? rules.rail : 1;
