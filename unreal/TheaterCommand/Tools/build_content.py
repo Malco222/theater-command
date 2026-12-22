@@ -2925,7 +2925,29 @@ def build_land_surface():
     finish(m)
 
 
-def build_land_leaves():
+def not_edge_on(m, cut, x, y):
+    """A card's cut-out (cut) let go as the card turns edge on to the eye: times 0 where its face is under 0.14 off the
+    way to the eye (a cosine), whole from 0.39. Its shadow is cast by the cut-out alone. The painter's picture does the
+    same (land_field_picture.cpp, Fill)."""
+    where = node(m, unreal.MaterialExpressionWorldPosition, x, y)
+    where.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
+    face = node(m, unreal.MaterialExpressionCrossProduct, x + 300, y)
+    connect(one_in(m, unreal.MaterialExpressionDDX, where, x + 150, y), "", face, "A")
+    connect(one_in(m, unreal.MaterialExpressionDDY, where, x + 150, y + 100), "", face, "B")
+    # (the cross of two slopes is short, a pixel's ground across: made longer before it is made one, or it is nothing)
+    face = one_in(m, unreal.MaterialExpressionNormalize, times(m, face, 1000.0, x + 400, y), x + 500, y)
+    toward = node(m, unreal.MaterialExpressionDotProduct, x + 650, y)
+    connect(face, "", toward, "A")
+    connect(node(m, unreal.MaterialExpressionCameraVectorWS, x + 500, y + 150), "", toward, "B")
+    seen = times(m, plus(m, one_in(m, unreal.MaterialExpressionAbs, toward, x + 800, y), -0.14, x + 900, y), 4.0, x + 1000, y)
+    kept = times(m, cut, one_in(m, unreal.MaterialExpressionSaturate, seen, x + 1100, y), x + 1200, y)
+    cast = node(m, unreal.MaterialExpressionShadowReplace, x + 1350, y)
+    connect(kept, "", cast, "Default")
+    connect(cut, "", cast, "Shadow")
+    return cast
+
+
+def build_land_leaves(name="M_LandLeaves", picture="T_LandLeaves", edges=False):
     """THE HEDGES' AND THE TREES' LEAVES (release 2; Brian, 22 November: "i want the grass and bushes and plants to
     look more realistic"). The ground battle's shrubs and trees carry their leaves on flat cards (LandField's LeafCard),
     each a spray of the leaves' picture (T_LandLeaves, Tools/land_look/make_leaf_textures.py): its twigs and leaves cut
@@ -2933,14 +2955,19 @@ def build_land_leaves():
     vertex colour is its paint (sRGB, made linear, as M_MapSurface's), the picture's colour a number about it (0.5 as
     painted: each leaf a little lighter or darker, a pale midrib, the twigs dark). Lit as foliage: what the sun shines
     through from behind glows a little, yellow-green ("Through", "ThroughStrength"). Instanced, as the shrubs and trees
-    are. Without it (build_content.py not run since it came) the game draws the old solid sprigs instead, said once."""
-    m = new_material("M_LandLeaves")
+    are. Without it (build_content.py not run since it came) the game draws the old solid sprigs instead, said once.
+    name, picture (M_LandBoughs, T_LandBoughs; Brian, 22 December: "the trees look blocky"): the same for the trees grown
+    leaf by leaf (LandTree, the trial "leaftrees"), whose cards carry whole branch ends and boughs at every distance
+    (Tools/land_look/make_bough_textures.py). edges: such a big card seen nearly edge on is a sliver of smeared leaves,
+    so it is thinned away as it turns: whole from 23 degrees off its edge, gone under 15. By the card's own face, from
+    the slope of the ground it covers in the picture, as its normals are bent round to the crown's. Its shadow keeps it."""
+    m = new_material(name)
     m.set_editor_property("used_with_instanced_static_meshes", True)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     m.set_editor_property("two_sided", True)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     m.set_editor_property("opacity_mask_clip_value", 0.5)
-    leaves_picture = land_texture("T_LandLeaves", cut_out=True)
+    leaves_picture = land_texture(picture, cut_out=True)
     colour = node(m, unreal.MaterialExpressionVertexColor, -900, 0)
     to_linear = node(m, unreal.MaterialExpressionPower, -700, 0, const_exponent=2.2)
     connect(colour, "", to_linear, "Base")
@@ -2951,13 +2978,15 @@ def build_land_leaves():
     through = times(m, times(m, painted, vector(m, "Through", (0.9, 1.0, 0.45, 1.0), -350, 300), -200, 250),
                     scalar(m, "ThroughStrength", 0.6, -350, 400), -50, 300)
     to_property(through, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
-    to_property((leaves, "A") if False else node_from(m, unreal.MaterialExpressionComponentMask, (leaves, "A"), -500, 500, r=True, g=False, b=False, a=False),
-                "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    cut = node_from(m, unreal.MaterialExpressionComponentMask, (leaves, "A"), -500, 500, r=True, g=False, b=False, a=False)
+    if edges:
+        cut = windy(name + "'s cards seen edge on", lambda: not_edge_on(m, cut, -1500, 700)) or cut
+    to_property(cut, "", unreal.MaterialProperty.MP_OPACITY_MASK)
     to_property(scalar(m, "Roughness", 0.75, -200, 600), "", unreal.MaterialProperty.MP_ROUGHNESS)
     to_property(scalar(m, "Specular", 0.3, -200, 700), "", unreal.MaterialProperty.MP_SPECULAR)
     # (the wind: the tree or the shrub bends as its wood does, M_LandBlades with the same numbers, and each card
     # flutters besides; nothing unless C++ says. Brian, 23 November: grass, trees and sky "more visually realistic")
-    sway = windy("M_LandLeaves", lambda: wind_sway(m, -1800, 1000, leaves=True))
+    sway = windy(name, lambda: wind_sway(m, -1800, 1000, leaves=True))
     if sway is not None:
         to_property(sway, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     finish(m)
@@ -3165,6 +3194,21 @@ def build_land_leaves_or_tell():
                 eal.delete_asset(f"{MATERIALS}/M_LandLeaves")
         except Exception:
             unreal.log_error("Theater Command: and the half-built M_LandLeaves could not be removed:\n" + traceback.format_exc())
+
+
+def build_land_boughs_or_tell():
+    """M_LandBoughs is the ground battle's alone, and the battle keeps the trees before it without it (LandBattle's
+    LoadInks): whatever goes wrong in it is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        build_land_leaves("M_LandBoughs", "T_LandBoughs", edges=True)
+    except Exception:
+        unreal.log_error("Theater Command: M_LandBoughs was not built (the ground battle keeps its trees as before):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/M_LandBoughs"):
+                eal.delete_asset(f"{MATERIALS}/M_LandBoughs")
+        except Exception:
+            unreal.log_error("Theater Command: and the half-built M_LandBoughs could not be removed:\n" + traceback.format_exc())
 
 
 def build_land_cloud_shade():
@@ -3477,6 +3521,7 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # (M_LandSurface, the ground battle's ground, comes after M_MapSurface and can never stop the rest: see
 # build_land_surface_or_tell. After the pictures are painted again, TC_REBUILD=M_LandSurface brings them in again.
 # M_LandLeaves, its hedges' and trees' leaves, the same: TC_REBUILD=M_LandLeaves after make_leaf_textures.py.
+# M_LandBoughs, the boughs of its trees grown leaf by leaf, the same: TC_REBUILD=M_LandBoughs after make_bough_textures.py.
 # M_LandShade, the footprint shade under tanks, guns and men, the same; M_LandStalks, the corn's stalks near the lens,
 # the same. M_LandSteel, the far vehicles' instanced pieces with their soot (TK1), the same: TC_REBUILD=M_LandSteel
 # after a change to M_MapSurface. M_LandCrowd, the mid and far men as posed instances (SO1), the same:
@@ -3494,7 +3539,7 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # M_LandCloudShade, the clouds' shadows on the field, the same; they and M_LandSurface, M_LandLeaves and M_LandStalks read
 # Tools/land_look/T_LandCloudWind.png: TC_REBUILD=M_LandBlades,M_LandCloudShade,M_LandSurface,M_LandLeaves,M_LandStalks
 # once, and again after make_sky_textures.py.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+for name, build in (("M_MapSurface", build_map_surface), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandBoughs", build_land_boughs_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)

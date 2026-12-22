@@ -146,6 +146,12 @@ namespace LandField
 			return false;
 		}
 
+		/** The game has no material for the boughs' picture (M_LandBoughs not built): the trees and hedges as they were before
+		 * the trial "leaftrees", also where it is asked for. */
+		bool bNoBoughs = false;
+		/** Whether the trees and hedges are the ones grown leaf by leaf (LandTree; the trial "leaftrees"). */
+		bool LeafTrees() const { return !Trial.empty() && Tried("leaftrees") && !bNoBoughs; }
+
 		/**
 		 * Where men and vehicles go, if known (a recording's men tracks, each man's kept points): a hedge they cross is
 		 * opened there, as wide as HalfWidth either side plus half a metre, and nothing is built or planted on them. Leave
@@ -387,6 +393,14 @@ namespace LandField
 		 * material, Sprigs, small solid clusters of leaves in their places. Empty for every other base.
 		 */
 		Mesh Cards, Sprigs;
+		/**
+		 * A tree or a shrub grown by LandTree (release 2, the trial "leaftrees"): its leaves on cards at every level.
+		 * FarCards lie over Far; Crown and CrownCards are its furthest level, in place of CrownOf's ball. bBoughs: all its
+		 * cards carry the boughs' picture (T_LandBoughs, M_LandBoughs), not the leaves' (T_LandLeaves). Empty, and
+		 * false, for every other base.
+		 */
+		Mesh FarCards, Crown, CrownCards;
+		bool bBoughs = false;
 		float FarFrom = 100.0f;
 		/** The base's size as built (before an instance's scale): radius round its origin and height. */
 		float Radius = 1.0f, Height = 1.0f;

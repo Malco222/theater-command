@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <functional>
 #include <limits>
+#include <map>
 #include <string>
 #include <thread>
 #include <vector>
@@ -170,25 +171,66 @@ namespace LandFieldPicture
 		{
 			int W = 0, H = 0;
 			std::vector<uint8_t> Px; // RGBA
+			std::vector<std::vector<uint8_t>> Small; // its smaller pictures, each half the last (Shrink)
+			bool bThinEdges = false; // its cards let go where they are seen edge on (the boughs')
 			bool Ok() const { return W > 0 && H > 0; }
 			const uint8_t* At(double U, double V) const
 			{
 				const int X = std::clamp(static_cast<int>(std::floor(U * W)), 0, W - 1), Y = std::clamp(static_cast<int>(std::floor(V * H)), 0, H - 1);
 				return &Px[(static_cast<size_t>(Y) * W + X) * 4];
 			}
+			/** The same in its smaller picture Level (0 the full one), as a card far off is drawn. */
+			const uint8_t* At(double U, double V, int Level) const
+			{
+				Level = std::min(Level, static_cast<int>(Small.size()));
+				if (Level <= 0) return At(U, V);
+				const int SW = W >> Level, SH = H >> Level;
+				const int X = std::clamp(static_cast<int>(std::floor(U * SW)), 0, SW - 1), Y = std::clamp(static_cast<int>(std::floor(V * SH)), 0, SH - 1);
+				return &Small[static_cast<size_t>(Level) - 1][(static_cast<size_t>(Y) * SW + X) * 4];
+			}
+			/** Its smaller pictures as the engine makes a cut-out's (build_content.py's land_texture, cut_out): each pixel the
+			 * mean of four, and each picture's alpha raised or lowered until as much of it is over the clip as in the full
+			 * one, so a tree does not thin to twigs with distance. */
+			void Shrink()
+			{
+				Small.clear();
+				size_t Over = 0;
+				for (size_t K = 3; K < Px.size(); K += 4) Over += Px[K] >= 128 ? 1 : 0;
+				const double Want = static_cast<double>(Over) / std::max<size_t>(1, Px.size() / 4);
+				std::vector<uint8_t> Last = Px;
+				for (int SW = W / 2, SH = H / 2; SW >= 8 && SH >= 8; SW /= 2, SH /= 2)
+				{
+					std::vector<uint8_t> Next(static_cast<size_t>(SW) * SH * 4);
+					for (int Y = 0; Y < SH; ++Y)
+						for (int X = 0; X < SW; ++X)
+							for (int C = 0; C < 4; ++C)
+							{
+								const size_t LW = static_cast<size_t>(SW) * 2, A = (static_cast<size_t>(Y) * 2 * LW + static_cast<size_t>(X) * 2) * 4 + static_cast<size_t>(C);
+								Next[(static_cast<size_t>(Y) * SW + X) * 4 + C] = static_cast<uint8_t>((Last[A] + Last[A + 4] + Last[A + LW * 4] + Last[A + LW * 4 + 4] + 2) / 4);
+							}
+					Last = Next;
+					std::array<size_t, 256> Of{};
+					for (size_t K = 3; K < Next.size(); K += 4) ++Of[Next[K]];
+					size_t Sum = 0;
+					int Cut = 255;
+					while (Cut > 1 && static_cast<double>(Sum + Of[static_cast<size_t>(Cut)]) < Want * SW * SH) Sum += Of[static_cast<size_t>(Cut--)];
+					for (size_t K = 3; K < Next.size(); K += 4) Next[K] = static_cast<uint8_t>(std::min(255, Next[K] * 128 / Cut));
+					Small.push_back(std::move(Next));
+				}
+			}
 		};
 
-		const Leaves& LeafPicture()
+		Leaves ReadLeaves(const char* Asked, const std::string& Name)
 		{
-			static const Leaves L = [] {
+			{
 				Leaves Out;
 				std::string Path;
-				if (const char* Env = std::getenv("LAND_LEAVES")) Path = Env;
+				if (const char* Env = std::getenv(Asked)) Path = Env;
 				else
 				{
 					Path = __FILE__;
 					const size_t Cut = Path.rfind("land_field/");
-					Path = Cut == std::string::npos ? std::string("Tools/land_look/T_LandLeaves.png") : Path.substr(0, Cut) + "land_look/T_LandLeaves.png";
+					Path = Cut == std::string::npos ? "Tools/land_look/" + Name : Path.substr(0, Cut) + "land_look/" + Name;
 				}
 				const std::string Cmd = "convert '" + Path + "' -depth 8 RGBA:- 2>/dev/null";
 				FILE* P = popen(Cmd.c_str(), "r");
@@ -205,6 +247,21 @@ namespace LandFieldPicture
 					Out.Px = std::move(Buf);
 				}
 				std::printf("  leaves' picture %s: %s\n", Path.c_str(), Out.Ok() ? (std::to_string(Out.W) + " px").c_str() : "not read (the sprigs are drawn)");
+				if (Out.Ok()) Out.Shrink();
+				return Out;
+			}
+		}
+		const Leaves& LeafPicture()
+		{
+			static const Leaves L = ReadLeaves("LAND_LEAVES", "T_LandLeaves.png");
+			return L;
+		}
+		/** The boughs' picture (Tools/land_look/T_LandBoughs.png): the cards of the trees and hedges LandTree grows. */
+		const Leaves& BoughPicture()
+		{
+			static const Leaves L = [] {
+				Leaves Out = ReadLeaves("LAND_BOUGHS", "T_LandBoughs.png");
+				Out.bThinEdges = true;
 				return Out;
 			}();
 			return L;
@@ -331,6 +388,24 @@ namespace LandFieldPicture
 			if (X0 > X1 || Y0 > Y1) return;
 			const double Inv = 1.0 / Area;
 			const bool bPersp = !V.bOrtho;
+			// (which of the picture's sizes: as many of its pixels to one of ours as the card's own size on the screen gives)
+			int Level = 0;
+			if (Cards)
+			{
+				const double Texels = std::fabs(static_cast<double>(B.U - A.U) * (C.V - A.V) - static_cast<double>(B.V - A.V) * (C.U - A.U)) * Cards->W * Cards->H;
+				Level = std::max(0, static_cast<int>(std::lround(0.5 * std::log2(std::max(1e-9, Texels / std::fabs(Area))))));
+			}
+			// (a card of boughs seen nearly edge on is let go, as M_LandBoughs does: a thin sliver of smeared leaves else)
+			int Clip = 128;
+			if (Cards && Cards->bThinEdges)
+			{
+				const V3 PA{ A.X, A.Y, A.Z }, PB{ B.X, B.Y, B.Z }, PC{ C.X, C.Y, C.Z };
+				const V3 Face = Unit(Cross(PB - PA, PC - PA));
+				const V3 Eye = V.bOrtho ? V3{ 0, 0, 1 } : Unit((PA + PB + PC) * (1.0 / 3.0));
+				const double Seen = std::clamp((std::fabs(Dot(Face, Eye)) - 0.14) * 4.0, 0.0, 1.0);
+				if (Seen <= 0.5) return;
+				Clip = static_cast<int>(std::lround(128.0 / Seen));
+			}
 			const double IA = bPersp ? 1.0 / A.Z : 1.0, IB = bPersp ? 1.0 / B.Z : 1.0, IC = bPersp ? 1.0 / C.Z : 1.0;
 			for (int Y = Y0; Y <= Y1; ++Y)
 			{
@@ -362,8 +437,8 @@ namespace LandFieldPicture
 					const uint8_t* Leaf = nullptr;
 					if (Cards)
 					{
-						Leaf = Cards->At(W0 * A.U + W1 * B.U + W2 * C.U, W0 * A.V + W1 * B.V + W2 * C.V);
-						if (Leaf[3] < 128) continue; // (between the leaves)
+						Leaf = Cards->At(W0 * A.U + W1 * B.U + W2 * C.U, W0 * A.V + W1 * B.V + W2 * C.V, Level);
+						if (Leaf[3] < Clip) continue; // (between the leaves)
 					}
 					T.Depth[K] = static_cast<float>(Z);
 					if (T.bDepthOnly) continue;
@@ -511,6 +586,21 @@ namespace LandFieldPicture
 			}
 		}
 
+		/** LAND_FIELD_GAME=1: things drawn at the levels the game takes in the bocage (see Gather). */
+		bool GameLevels()
+		{
+			static const bool bOn = std::getenv("LAND_FIELD_GAME") && std::atoi(std::getenv("LAND_FIELD_GAME")) > 0;
+			return bOn;
+		}
+		/** The game's crown for a tree without one of its own (LandField::CrownOf), made once a kind. */
+		const LandField::Mesh* CrownFor(const LandField::BaseMesh& Bm)
+		{
+			static std::map<const LandField::BaseMesh*, LandField::Mesh> Made;
+			const auto Got = Made.find(&Bm);
+			if (Got != Made.end()) return &Got->second;
+			return &(Made[&Bm] = LandField::CrownOf(Bm.Far.Empty() ? Bm.Near : Bm.Far));
+		}
+
 		void Gather(Scene& S, const LandField::Ground& G, const View& Cull, const V3& Eye, double NearTiles, bool bAllNear, const std::vector<LandField::Placed>& Clutter)
 		{
 			auto Add = [&S](const LandField::Mesh& M, uint8_t Mat) {
@@ -538,18 +628,34 @@ namespace LandFieldPicture
 			auto Place = [&](const LandField::Placed& P) {
 				const LandField::BaseMesh& Bm = G.BaseOf(P.Kind);
 				const double Dist = bAllNear ? 1e9 : std::hypot(P.X - Eye.X, P.Y - Eye.Y, P.Z - Eye.Z);
-				const bool bNear = Dist < Bm.FarFrom;
-				const LandField::Mesh& M = bNear ? Bm.Near : Bm.Far;
+				// (LAND_FIELD_GAME=1: the levels at the distances the game takes them in the bocage, LandBattle's third rung:
+				// trees plain from 150 m, a crown from 250, none past 1,000; shrubs plain from 80, none past 300)
+				bool bNear = Dist < Bm.FarFrom;
+				const LandField::Mesh* Round = nullptr;
+				if (GameLevels() && !bAllNear)
+				{
+					using LandField::Base;
+					const bool bTree = Bm.bTree || (P.Kind >= Base::Oak && P.Kind <= Base::Apple) || P.Kind == Base::Birch;
+					const bool bShrub = P.Kind == Base::ShrubA || P.Kind == Base::ShrubB || P.Kind == Base::ShrubC;
+					if ((bTree && Dist > 1000.0) || (bShrub && Dist > 300.0)) return;
+					bNear = Dist < (bTree ? 150.0 : bShrub ? 80.0 : static_cast<double>(Bm.FarFrom));
+					if (bTree && Dist > 250.0) Round = Bm.bBoughs ? &Bm.Crown : CrownFor(Bm);
+				}
+				else if (Bm.bBoughs && Dist > 250.0 && !Bm.Crown.Empty()) Round = &Bm.Crown;
+				const LandField::Mesh& M = Round ? *Round : bNear ? Bm.Near : Bm.Far;
 				if (M.Empty()) return;
 				const double R = std::max(static_cast<double>(Bm.Radius) * P.Scale, 0.5 * Bm.Height * P.ScaleZ) + 0.5;
 				if (!Cull.Sees({ P.X, P.Y, P.Z + 0.5 * Bm.Height * P.ScaleZ }, R)) return;
-				// (near, its leaves: on cards where the picture was read, else the sprigs, as the game draws them)
-				if (bNear && (!Bm.Cards.Empty() || !Bm.Sprigs.Empty()))
+				// (near, its leaves: on cards where the picture was read, else the sprigs, as the game draws them; a tree or
+				// a hedge of LandTree's, its boughs at every level)
+				const LandField::Mesh& OnCards = Bm.bBoughs && Round ? Bm.CrownCards : Bm.bBoughs && !bNear ? Bm.FarCards : Bm.Cards;
+				if ((bNear || Bm.bBoughs) && (!OnCards.Empty() || !Bm.Sprigs.Empty()))
 				{
-					const bool bCards = LeafPicture().Ok() && !Bm.Cards.Empty();
+					const Leaves& Picture = Bm.bBoughs ? BoughPicture() : LeafPicture();
+					const bool bCards = Picture.Ok() && !OnCards.Empty();
 					Draw L;
-					L.M = bCards ? &Bm.Cards : &Bm.Sprigs;
-					L.Cards = bCards ? &LeafPicture() : nullptr;
+					L.M = bCards ? &OnCards : &Bm.Sprigs;
+					L.Cards = bCards ? &Picture : nullptr;
 					L.bPlaced = true;
 					L.X = P.X;
 					L.Y = P.Y;

@@ -363,6 +363,9 @@ namespace LandParts
 		const LandField::Mesh* Mesh = nullptr;
 		double From = 0.0;
 		bool bShadow = true;
+		/** Its leaves on cards, drawn with the leaves' material as the near level's are (a tree of LandTree's); none on a
+		 * level that is one solid. */
+		const LandField::Mesh* Cards = nullptr;
 	};
 
 	/** The share of the screen's height a thing of this bounds radius (Unreal's units) fills Metres off at the usual 50
@@ -387,6 +390,12 @@ namespace LandParts
 		// section; without that material, the solid sprigs in the first, on the paint.
 		const bool bCards = LeafInk && !Base.Cards.Empty() && Base.Cards.Uvs.size() == 2 * Base.Cards.Points();
 		const LandField::Mesh* Leaves = bCards ? &Base.Cards : Base.Sprigs.Empty() ? nullptr : &Base.Sprigs;
+		// (a further level's leaves, on their cards alike where it has some)
+		const auto CardsAt = [&](int32 L) -> const LandField::Mesh*
+		{
+			const LandField::Mesh* Its = L == 0 ? Leaves : Further[L - 1].Cards;
+			return L == 0 || (bCards && Its && !Its->Empty() && Its->Uvs.size() == 2 * Its->Points()) ? Its : nullptr;
+		};
 		TArray<FMeshDescription> Descriptions;
 		Descriptions.SetNum(Levels.Num());
 		for (int32 L = 0; L < Descriptions.Num(); ++L)
@@ -403,11 +412,11 @@ namespace LandParts
 			Uvs.SetNumChannels(1);
 			// (the near level: its body on the paint, then its leaves, on their cards in a section of their own or the
 			// sprigs in the body's)
-			const LandField::Mesh* Parts[2] = { Levels[L], L == 0 ? Leaves : nullptr };
+			const LandField::Mesh* Parts[2] = { Levels[L], CardsAt(L) };
 			const FPolygonGroupID Group = D.CreatePolygonGroup();
 			Attributes.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("Ink");
 			FPolygonGroupID LeafGroup = Group;
-			if (L == 0 && bCards)
+			if (bCards && Parts[1])
 			{
 				LeafGroup = D.CreatePolygonGroup();
 				Attributes.GetPolygonGroupMaterialSlotNames()[LeafGroup] = TEXT("Leaves");
@@ -1283,6 +1292,23 @@ void ALandBattle::LoadInks()
 			UE_LOG(LogTheater, Warning, TEXT("Land battle: /Game/Campaign/Materials/M_LandLeaves is missing (run Tools/build_content.sh): the hedges and trees carry their solid sprigs."));
 		}
 	}
+	// The boughs of the trees grown leaf by leaf (release 2, the trial "leaftrees": LandTree; M_LandBoughs, build_content.py).
+	// Without it the battle keeps the trees before them (Open takes the word off the field), said once.
+	BoughInk = nullptr;
+	if (LandParts::OnTrial("leaftrees"))
+	{
+		UMaterialInterface* Boughs = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandBoughs.M_LandBoughs"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		BoughInk = Boughs ? UMaterialInstanceDynamic::Create(Boughs, this) : nullptr;
+		if (!Boughs)
+		{
+			static bool bToldNoBoughs = false;
+			if (!bToldNoBoughs)
+			{
+				bToldNoBoughs = true;
+				UE_LOG(LogTheater, Warning, TEXT("Land battle: /Game/Campaign/Materials/M_LandBoughs is missing (run Tools/build_content.sh with TC_REBUILD=M_LandBoughs): the trees are drawn as before \"leaftrees\"."));
+			}
+		}
+	}
 	// The corn's stalks near a low lens (M_LandStalks, build_content.py; the art director's cut 4, fix 4): without it, the
 	// bundles to the lens, said once. Shown from NearFrom + NearSpan of depth past the lens, gone from FarTo along the
 	// ground, where the bundles (cleared within LandParts::StalkClear) take over.
@@ -1392,14 +1418,14 @@ void ALandBattle::LoadInks()
 				return Made;
 			};
 			// (a tree's leaves on their own copy of LeafInk, to sway as their wood does)
-			auto LeavesLike = [&]() -> UMaterialInstanceDynamic*
+			auto LeavesLike = [&](UMaterialInstanceDynamic* Of) -> UMaterialInstanceDynamic*
 			{
-				if (!LeafInk || !LeafInk->Parent)
+				if (!Of || !Of->Parent)
 				{
 					return nullptr;
 				}
-				UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(LeafInk->Parent.Get(), this);
-				Made->CopyParameterOverrides(LeafInk.Get());
+				UMaterialInstanceDynamic* Made = UMaterialInstanceDynamic::Create(Of->Parent.Get(), this);
+				Made->CopyParameterOverrides(Of);
 				return Made;
 			};
 			// (as ThingInk, the clutter's and the trees' paint until now)
@@ -1409,8 +1435,10 @@ void ALandBattle::LoadInks()
 			WoodInk = Swaying(0.9f, 0.2f, 0.06f);
 			LivelyInk = Swaying(0.9f, 0.2f, 0.06f);
 			PalmInk = Swaying(0.9f, 0.2f, 0.06f);
-			LivelyLeafInk = LeavesLike();
-			PalmLeafInk = LeavesLike();
+			LivelyLeafInk = LeavesLike(LeafInk.Get());
+			PalmLeafInk = LeavesLike(LeafInk.Get());
+			LivelyBoughInk = LeavesLike(BoughInk.Get());
+			PalmBoughInk = LeavesLike(BoughInk.Get());
 			// The grass leans from its root, about 8 degrees in a gust at a fresh breeze, its sheen 6 per cent. The ripe
 			// wheat bends toward the ear and nods back over 1.7 s, its sheen 11 per cent; the corn's and gaoliang's
 			// stalks alike, taller. A bush less. An oak bends toward its top, some 20 cm at 18 m, slowly, its leaves
@@ -1438,6 +1466,9 @@ void ALandBattle::LoadInks()
 			Blow(LivelyLeafInk, OfLivelyLeaf);
 			Blow(PalmInk, OfPalm);
 			Blow(PalmLeafInk, OfPalmLeaf);
+			Blow(BoughInk, OfLeaf);
+			Blow(LivelyBoughInk, OfLivelyLeaf);
+			Blow(PalmBoughInk, OfPalmLeaf);
 			Blow(GroundInk, OfGround);
 			UE_LOG(LogTheater, Display, TEXT("Land battle: the wind ON (-TheaterLandWind=%.2f): %.1f m/s toward %.0f degrees, the gusts run %.1f m/s, %.2f of a full sway"),
 				WindAsked, Speed, FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)), Travel, Gusty);
@@ -1651,6 +1682,8 @@ bool ALandBattle::Open()
 		{
 			// (taken loosely, as the weather word is: "Church, Walltop" reads as "church,walltop")
 			Lay.Trial = LandParts::TrialWords();
+			// ("leaftrees" without its boughs' material, said by LoadInks: the trees as before it)
+			Lay.bNoBoughs = !BoughInk;
 			if (!Lay.Trial.empty())
 			{
 				UE_LOG(LogTheater, Display, TEXT("Land battle: -TheaterLandTrial=%s: these looks on trial are ON"), *LandParts::Wide(Lay.Trial));
@@ -3003,9 +3036,10 @@ void ALandBattle::LayThings()
 		}
 		using LB = LandField::Base;
 		const auto Named = [&Shape](const char* Word) { return Shape.Name.find(Word) != std::string::npos; };
-		const FWindPaint AsTree{ WoodInk.Get(), LeafInk.Get() };
-		const FWindPaint AsLively{ LivelyInk.Get(), LivelyLeafInk ? static_cast<UMaterialInterface*>(LivelyLeafInk.Get()) : LeafInk.Get() };
-		const FWindPaint AsPalm{ PalmInk.Get(), PalmLeafInk ? static_cast<UMaterialInterface*>(PalmLeafInk.Get()) : LeafInk.Get() };
+		const auto LeavesOn = [&Shape](UMaterialInstanceDynamic* Leaves, UMaterialInstanceDynamic* Boughs) -> UMaterialInterface* { return Shape.bBoughs ? Boughs : Leaves; };
+		const FWindPaint AsTree{ WoodInk.Get(), LeavesOn(LeafInk.Get(), BoughInk.Get()) };
+		const FWindPaint AsLively{ LivelyInk.Get(), LeavesOn(LivelyLeafInk ? LivelyLeafInk.Get() : LeafInk.Get(), LivelyBoughInk ? LivelyBoughInk.Get() : BoughInk.Get()) };
+		const FWindPaint AsPalm{ PalmInk.Get(), LeavesOn(PalmLeafInk ? PalmLeafInk.Get() : LeafInk.Get(), PalmBoughInk ? PalmBoughInk.Get() : BoughInk.Get()) };
 		switch (B)
 		{
 		case LB::Wheat:
@@ -3198,7 +3232,7 @@ void ALandBattle::LayThings()
 			}
 			if (!Shape.Far.Empty())
 			{
-				Further.Add({ &Shape.Far, Plain, true });
+				Further.Add({ &Shape.Far, Plain, true, &Shape.FarCards });
 				if (bTree)
 				{
 					SaidTreeFar = Plain;
@@ -3211,14 +3245,23 @@ void ALandBattle::LayThings()
 			const LandField::Mesh& Last = Shape.Far.Empty() ? Shape.Near : Shape.Far;
 			if (bShrub && ShrubShadowTo > 0.0f && (ShrubsTo <= 0.0f || ShrubShadowTo < ShrubsTo))
 			{
-				Further.Add({ &Last, FMath::Max(static_cast<double>(ShrubShadowTo), Plain * 1.2), false });
+				Further.Add({ &Last, FMath::Max(static_cast<double>(ShrubShadowTo), Plain * 1.2), false, Shape.Far.Empty() ? nullptr : &Shape.FarCards });
 			}
 			if (bTree && CrownFrom > 0.0f && (TreesTo <= 0.0f || CrownFrom < TreesTo))
 			{
-				Crown = LandField::CrownOf(Last);
-				if (!Crown.Empty())
+				const double From = FMath::Max(static_cast<double>(CrownFrom), Plain * 1.2);
+				if (Shape.bBoughs && !Shape.CrownCards.Empty())
 				{
-					Further.Add({ &Crown, FMath::Max(static_cast<double>(CrownFrom), Plain * 1.2), false });
+					// (a tree of LandTree's: its own furthest level, a score of boughs)
+					Further.Add({ &Shape.Crown, From, false, &Shape.CrownCards });
+				}
+				else
+				{
+					Crown = LandField::CrownOf(Last);
+					if (!Crown.Empty())
+					{
+						Further.Add({ &Crown, From, false });
+					}
 				}
 			}
 			// (a big thing casts no shadow past the trees' crowns, a house none past 1,200 m)
@@ -3249,9 +3292,9 @@ void ALandBattle::LayThings()
 			const FWindPaint Wind = bStalks ? FWindPaint() : WindInk(Base, Shape);
 			UMaterialInstanceDynamic* Blown = Wind.Paint;
 			UMaterialInterface* Paint = bStalks ? StalkInk.Get() : Blown ? Blown : ThingInk.Get();
-			UMaterialInterface* Leaves = Wind.Leaves ? Wind.Leaves : LeafInk.Get();
+			UMaterialInterface* Leaves = Wind.Leaves ? Wind.Leaves : Shape.bBoughs ? BoughInk.Get() : LeafInk.Get();
 			// (what the wind moves: its own paint, its leaves' cards, the stalks)
-			const bool bSways = Blown != nullptr || bStalks || (LeafInk && !Shape.Cards.Empty());
+			const bool bSways = Blown != nullptr || bStalks || (Leaves && !Shape.Cards.Empty());
 			UStaticMesh* Mesh = LandParts::ThingMesh(this, FName(*(Name + TEXT("_Mesh"))), Shape, Tint, Paint, bStalks ? nullptr : Leaves, U, Further);
 			if (!Mesh)
 			{
@@ -3266,7 +3309,7 @@ void ALandBattle::LayThings()
 			Copies->SetupAttachment(Root);
 			Copies->SetStaticMesh(Mesh);
 			Copies->SetMaterial(0, Paint);
-			if (LeafInk && Mesh->GetStaticMaterials().Num() > 1)
+			if (Leaves && Mesh->GetStaticMaterials().Num() > 1)
 			{
 				Copies->SetMaterial(1, Leaves);
 			}
@@ -3300,7 +3343,7 @@ void ALandBattle::LayThings()
 					Shadowed->SetupAttachment(Root);
 					Shadowed->SetStaticMesh(Mesh);
 					Shadowed->SetMaterial(0, Paint);
-					if (LeafInk && Mesh->GetStaticMaterials().Num() > 1)
+					if (Leaves && Mesh->GetStaticMaterials().Num() > 1)
 					{
 						Shadowed->SetMaterial(1, Leaves);
 					}
@@ -3366,7 +3409,7 @@ void ALandBattle::LayThings()
 				Own->SetupAttachment(Root);
 				Own->SetStaticMesh(Mesh);
 				Own->SetMaterial(0, Paint);
-				if (LeafInk && Mesh->GetStaticMaterials().Num() > 1)
+				if (Leaves && Mesh->GetStaticMaterials().Num() > 1)
 				{
 					Own->SetMaterial(1, Leaves);
 				}
