@@ -26,9 +26,9 @@ The first run built `r2-pacific-door` from the branch as it stood before these t
    `CampaignSession.cpp`, `CampaignVehicles.cpp`, `CampaignView.h`); new files `CampaignSeasonTurn.cpp`,
    `SeasonTurn.cpp`, `SeasonTurn.h`, `FleetBerths.h`; and two commits that say NOT COMPILED in their own message
    (China's rifle store on the arsenal card, the OPTIONS row `fromwaitrule`).
-2. **Peace by asking** (rule `parley`, ship row OFF): `Release2Ship.cpp` row, `CampaignPlayerController.cpp` OPTIONS
+2. **Peace by asking** (rule `parley`, ship row ON since 22 December, Brian's choice): `Release2Ship.cpp` row, `CampaignPlayerController.cpp` OPTIONS
    row `parleyrule` and both id lists, `CampaignSession.cpp` (`parley`), `CampaignView.h` (`bParley`).
-3. **Pacific landings by your own ships** (rule `shorefree`, ship row OFF): the same four places (`shorefreerule`,
+3. **Pacific landings by your own ships** (rule `shorefree`, ship row ON since 22 December, Brian's choice): the same four places (`shorefreerule`,
    `shoreFree`, `bShoreFree`).
 
 4. **Japan's war plans differ from war to war** (rule `roads`, ship row OFF, added 16 December): the same four
@@ -48,9 +48,13 @@ The first run built `r2-pacific-door` from the branch as it stood before these t
 10. **Fight on from the colonies** (rule `exile`, ship row OFF, added 22 December): the same four places (`exilerule`,
     `exile`, `bExile`), and rule code in `src/campaign/exile.ts`.
 
+11. **Taken ground must be held** (rule `takenheld`, ship row OFF until Brian chooses, added 22 December): the same four
+    places (`takenheldrule`, `takenHeld`, `bTakenHeld`), and rule code in `src/campaign/takenheld.ts`. Beside it, with
+    no C++: how far an army is fed inside China (`data/campaign/cutoff.json`).
+
 **A cloud test build compiled items 1 to 7** joined to Play as it stood on 22 December before that evening's update
 (156 files, one error, mended since; it cannot see code inside `#if PLATFORM_MAC`, nor whether the game runs). Items 8
-to 10 and the join with the newer Play are checked the same way before this turn; the Pacific thread says so with the head.
+to 11 and the join with the newer Play are checked the same way before this turn; the Pacific thread says so with the head.
 
 Play has moved several times since this page was first written. Build on whatever Play is when the lock comes to
 you, and only the head the Pacific thread names: it says which of the computer-opponent thread's commits are in it.
@@ -89,16 +93,18 @@ bring it into view say so and let the log line stand as the proof.
 | Row id | Title | Ships |
 |---|---|---|
 | `fromwaitrule` | Arrivals wait while their corps are at the front | shows in a normal run too (it has no ship row), OFF |
-| `parleyrule` | Peace by asking | hidden in a normal run, OFF |
-| `shorefreerule` | Pacific landings by your own ships | hidden in a normal run, OFF |
+| `parleyrule` | Peace by asking | shows in a normal run too, ON |
+| `shorefreerule` | Pacific landings by your own ships | shows in a normal run too, ON |
 | `roadsrule` | Japan's war plans differ from war to war | hidden in a normal run, OFF |
 | `berthsrule` | Ships in harbour | hidden in a normal run, OFF |
 | `widerrule` | A wider call-up | hidden in a normal run, OFF |
 | `exilerule` | Fight on from the colonies | hidden in a normal run, OFF |
+| `takenheldrule` | Taken ground must be held | hidden in a normal run, OFF |
 
-Press `fromwaitrule` on and off once (`OFF#n` then `ON#n`, counted from the log line). Pass: the seven rows are
+Press `fromwaitrule` on and off once (`OFF#n` then `ON#n`, counted from the log line). Pass: the eight rows are
 there with their words whole, and the press turns the first one on and off. Then one run with
-`-TheaterR2RowsAsShipped`: the last six rows must **not** be on the page. If the Pacific thread's note
+`-TheaterR2RowsAsShipped`: the rows marked hidden must **not** be on the page, and the two marked ON must be there and
+read ON. If the Pacific thread's note
 with the head says a row now ships ON, that row must be there and read ON in both runs.
 
 ## T4. PEACE TALKS, seated as Japan
@@ -115,13 +121,46 @@ cp "$LOG" "$W/logs/T4.log"
 
 | Picture | Must show to pass |
 |---|---|
-| step-002 | The room PEACE TALKS, headline "Nobody you are fighting will talk yet.", one row for China under AT WAR WITH YOU: six lines (the label, by sea "Yes", by land "Not yet", ground "Not yet", "0 of 6 months.", "China will not talk yet."), a bar, the button ASK FOR PEACE. Nothing cut off, nothing over another line. |
+| step-002 | The room PEACE TALKS, headline "Nobody you are fighting will talk yet.", one row for China under AT WAR WITH YOU: six lines (the label, by sea "Yes", by land "Not yet" and how strong it is where the armies meet, ground "Not yet. You are 5 short." and the places that count most, "0 of 6 months.", "China will not talk yet."), a bar, the button ASK FOR PEACE. Nothing cut off, nothing over another line. |
 | step-003 | After the press: China's refusal shown as the act's note, saying why. |
 | step-004 | The foreign office: China's row ends with the peace line "(0 of 6 months)". |
 
 If the save does not open ("no saved game could be opened from that file"), say so with the log's lines around it,
 and make the war by hand instead: `start JAP 1939-09 seed 7`, the OPTIONS row `parleyrule` pressed on, one
 `end-month`.
+
+## T4b. A peace that was earned, seated as Japan (short, three pictures; the best one for Brian)
+
+`saves/jap-1941-02-china-offers-peace.json.gz` is Japan in February 1941, played there from September 1939 in the
+cloud (whole world, stop 3, seed 23): Chungking has fallen, China's army is broken, and China has just offered peace.
+
+```bash
+gunzip -kc "$P/Tools/pacific_run/saves/jap-1941-02-china-offers-peace.json.gz" > "$W/steps/jap-offer.json"
+printf 'load\tjap-offer.json\tdoes\nopen-page\tpeace\tdoes\npress\tACCEPT\tdoes\nend-month\t\tdoes\n' > "$W/steps/t4b-offer.steps.txt"
+cd "$P" && caffeinate -dimsu Tools/take_pictures.sh "$W/shots/T4b-offer/" -TheaterWorld -TheaterFar -TheaterSpeedLog -TheaterSteps="$W/steps/t4b-offer.steps.txt"
+cp "$LOG" "$W/logs/T4b.log"
+```
+
+Pass: under END THE MONTH the to-do row CHINA OFFERS PEACE; the room's headline "China has offered you peace. The offer
+stands while all three hold.", three conditions at "Yes", "6 of 6 months.", "You would keep Nanking, Shanghai, Canton and
+96 more.", the button ACCEPT; after the press "Japan makes peace with China and keeps Nanking, Shanghai, Canton and 96
+more.", and the room shows the truce, 24 of 24 months. The month then ends with no ERROR and no fighting in China.
+
+## T4c. Two places with no troops near, seated as Japan (short, two pictures)
+
+`saves/jap-1940-09-two-places-bare.json.gz` is Japan in September 1940 with Taken ground must be held already on (its
+row may still ship OFF). Foochow and Wenchow have stood two months with none of its troops in them or next door.
+
+```bash
+gunzip -kc "$P/Tools/pacific_run/saves/jap-1940-09-two-places-bare.json.gz" > "$W/steps/jap-bare.json"
+printf 'load\tjap-bare.json\tdoes\npress\t2 PLACES HAVE NO TROOPS NEAR\tdoes\nend-month\t\tdoes\nopen-page\tnews\tdoes\n' > "$W/steps/t4c-bare.steps.txt"
+cd "$P" && caffeinate -dimsu Tools/take_pictures.sh "$W/shots/T4c-bare/" -TheaterWorld -TheaterFar -TheaterSteps="$W/steps/t4c-bare.steps.txt"
+cp "$LOG" "$W/logs/T4c.log"
+```
+
+Pass: the to-do row 2 PLACES HAVE NO TROOPS NEAR in red; pressed, the camera goes to Foochow and its page says how long
+it has; after the month the news reads "Chinese guerrillas take back Foochow and Wenchow: none of your troops had stood
+there or next door for three months." and both are in China's colour on the map.
 
 ## T5. A landing with the landings switch on, seated as America
 
