@@ -1,7 +1,7 @@
 // The muster's hooks (Japan's war plans, roads.ts; release 2, behind that rule's switch). A leaf file with no imports
 // of its own, so that game.ts and pacific.ts can ask and roads.ts can answer whatever order the game's files load in.
-// Both are null until roads.ts loads, and answer "the date stands" wherever that rule does not read: with its switch
-// off, at stops 1 and 2 of the history dial, and for a player's Japan, nothing changes.
+// All are null until roads.ts loads, and answer "the date stands" wherever that rule does not read: with its switch
+// off, and at stops 1 and 2 of the history dial, nothing changes.
 
 import type { Game } from './types';
 
@@ -17,6 +17,10 @@ export const rowHooks: { when: ((g: Game, nat: string, i: number, row: any[]) =>
 /**
  * The record's sea lift (pacific.ts liftMonth). Where the rule reads, the shipping is gathered by the staff as it
  * prepares, not on the date: false, and the date adds nothing; a number where part was gathered before the rule
- * stopped reading (the rest then comes by the date); undefined wherever the date stands.
+ * stopped reading (the rest then comes by the date); undefined wherever the date stands. `month` is a player's Japan as
+ * the month opens: what he has ordered gathered is called and paid for (nothing for anyone else).
  */
-export const liftHook: { own: ((g: Game, nat: string, i: number, add: number) => number | false | undefined) | null } = { own: null };
+export const liftHook: {
+  own: ((g: Game, nat: string, i: number, add: number) => number | false | undefined) | null;
+  month: ((g: Game) => void) | null;
+} = { own: null, month: null };

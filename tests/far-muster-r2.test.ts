@@ -15,8 +15,9 @@
 //   2. a save made in the middle of the preparation, read back in, is the same save, and plays the same months;
 //   3. a staff that never has cause: the rows' dates pass and nothing forms, nothing is struck for its half year, and
 //      the lift stays where it was; given cause afterwards, each row forms once;
-//   4. a player's Japan with the switch on: the same save as with it off, every month through the dates (but for the
-//      switch's own flag).
+//   4. a player's Japan: with the switch off its rows and its lift come by their dates; with it on they come when he
+//      orders the southern army gathered (the room THE SOUTHERN ARMY), at the staff's own pace and price, once each,
+//      and never on a date; and nobody else has the room.
 // (A tuning pass of roads.json may move seed 23's months: the months named here move with it, the rest must hold.)
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
@@ -24,7 +25,7 @@ import { describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { classNow, menLeft } from '../src/campaign/manpower';
 import { PACIFIC } from '../src/campaign/pacific';
-import { ROADS, musterList, preparing, roadAt, roadsMonth, roadsOn } from '../src/campaign/roads';
+import { ROADS, musterList, preparing, roadAt, roadsMonth, roadsOn, seatOrder, seatView } from '../src/campaign/roads';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { passMonth, runTurnAI } from '../src/campaign/turn';
 import type { Game } from '../src/campaign/types';
@@ -202,23 +203,87 @@ describe('the muster: a staff with no cause', () => {
   }, 900000);
 });
 
-describe('the muster reads nothing for a player\'s Japan', () => {
-  it('seated Japan, the switch on: the same save as with it off after each of twenty-eight months, but for the switch\'s flag; his rows and his lift come by their dates', () => {
-    const play = (on: boolean): { saves: string[]; g: Game } => {
-      const g = start(17, J, on), saves: string[] = [];
-      for (let m = 0; m < 28; m++) {
-        passMonth(g);
-        const copy = loadGame(saveGame(g))!;
-        if (on) { expect(copy.flags.roads).toBe(1); delete copy.flags.roads; }
-        saves.push(saveGame(copy));
-      }
-      return { saves, g };
-    };
-    const off = play(false), on = play(true);
-    on.saves.forEach((s, m) => expect(s === off.saves[m], `month ${m + 2}`).toBe(true));
-    expect(on.g.nations[J].sealift).toBe(lift1);
-    expect(on.g.flags[`lift:own:${J}:1`]).toBe(liftDate);
-    expect(Object.keys(on.g.flags).filter((k) => k.startsWith('muster:'))).toEqual([]);
-    expect(on.g.corps.some((c) => c.nat === J && !c.dead && c.name === '25th Army (5th Division)')).toBe(true);
-  }, 1200000);
+describe('a player\'s Japan: the southern army gathers on his order, never on a date (the room THE SOUTHERN ARMY)', () => {
+  interface Btn { label: string; act: string; ok: boolean }
+  interface Room { ok?: boolean; id: string; headline: string; note: string; top: Btn[]; sections: { rows: { title: string; lines: string[]; buttons: Btn[] }[] }[] }
+  const room = (): Room => TC().page('south') as Room;
+  const rooms = (): string[] => ((TC().view() as { pages?: { id: string }[] }).pages ?? []).map((x) => x.id);
+  const act = (what: string): { ok: boolean; note: string } => TC().act(what) as { ok: boolean; note: string };
+
+  it('the switch off: no such room, no such order, and his rows and his lift come by their dates, nothing of the muster kept', () => {
+    const g = start(17, J, false);
+    expect(room().ok).toBe(false);
+    expect(act('south:go').ok).toBe(false);
+    expect(seatView(g)).toBeNull();
+    for (let m = 0; m < 28; m++) passMonth(g);
+    expect(g.nations[J].sealift).toBe(lift1);
+    expect(g.flags[`lift:own:${J}:1`]).toBe(liftDate);
+    expect(Object.keys(g.flags).filter((k) => k.startsWith('muster:'))).toEqual([]);
+    expect(g.corps.some((c) => c.nat === J && !c.dead && c.name === '25th Army (5th Division)')).toBe(true);
+  }, 900000);
+
+  it('the switch on and never ordered: the dates bring neither a force nor a ship, and none is struck; ordered then, each forms once', () => {
+    const g = start(17, J, true), names = musterList(g).map((r) => r.name).filter((nm) => !g.corps.some((c) => c.nat === J && c.name === nm));
+    for (let m = 0; m < 28; m++) passMonth(g);
+    expect(g.turn).toBeGreaterThan(liftDate + 1);
+    expect(g.nations[J].sealift).toBe(lift0);
+    expect(Object.values(named(g, names)).reduce((a, b) => a + b, 0)).toBe(0);
+    expect(musterList(g).every((r) => r.called === null && r.sent === 0)).toBe(true);
+    expect(seatOrder(g, 'go').ok).toBe(true);
+    for (let m = 0; m < 6; m++) passMonth(g);
+    expect(g.nations[J].sealift).toBe(lift1);
+    const end = musterList(g);
+    expect(end.filter((r) => r.sent === 2)).toEqual([]);
+    // (All but the three whose ground is not his, and two tank regiments whose loan to the campaign is over by then.)
+    const left = seatView(g)!;
+    expect(end.filter((r) => r.sent === 1).length + left.waits + left.groups.flatMap((x) => x.rows).filter((r) => r.state === 'gone').length).toBe(end.length);
+    expect(left.state).toBe('gathered');
+    for (const [nm, n] of Object.entries(named(g, names))) expect(n, nm).toBeLessThanOrEqual(1);
+  }, 900000);
+
+  it('ordered in October 1939 through the room: it is paid for, gathered by the spring of 1940, and lands on Guam and Wake that March; stopped, the ships go back to trade', () => {
+    start(17, J, true);
+    expect(rooms()).toContain('south');
+    const first = room();
+    expect(first.headline).toBe(ROADS.seat.says.idle);
+    expect(first.top[0]).toMatchObject({ act: 'south:go', ok: true });
+    expect(act('south:go')).toMatchObject({ ok: true, note: ROADS.seat.says.go });
+    expect(act('south:go').ok).toBe(false);
+    expect(act('south:first:2').ok).toBe(true);
+    const now = (): Game => loadGame((TC().save() as { text: string }).text)!;
+    TC().endMonth();
+    // (Its turn first: the forces for Guam and Wake are of the first month's.)
+    let g = now();
+    expect(named(g, ['South Seas Detachment'])['South Seas Detachment']).toBe(1);
+    for (let m = 0; m < 5; m++) TC().endMonth();
+    g = now();
+    expect(g.nations[J].sealift).toBe(lift1);
+    expect(room().headline).toBe(ROADS.seat.says.gathered);
+    expect(g.headlines.filter((h) => h.text === ROADS.seat.says.done).length).toBe(1);
+    // (The division the record renames in the same October is waited for, not paid for in new men and lost.)
+    for (const r of musterList(g).filter((x) => x.sent === 1)) expect(g.corps.some((c) => c.nat === J && !c.dead && c.name === r.name), r.name).toBe(true);
+    const text = (TC().save() as { text: string }).text;
+    expect((TC().declare('USA') as { ok: boolean }).ok).toBe(true);
+    const id = (nm: string): number => g.byName[nm].id;
+    for (const [nm, isle] of [['South Seas Detachment', 'Guam'], ['Naval landing force (Maizuru 2nd, for Wake)', 'Wake']]) {
+      const c = g.corps.find((x) => x.nat === J && x.name === nm)!;
+      expect((TC().landOn([c.id], id(isle)) as { ok: boolean }).ok, isle).toBe(true);
+    }
+    // Stopped instead: the ships go, the forces stay, and it may be ordered again.
+    TC().load(text);
+    expect(room().top[0].act).toBe('south:stop');
+    expect(act('south:stop')).toMatchObject({ ok: true, note: ROADS.seat.says.stopShips });
+    g = now();
+    expect(g.nations[J].sealift).toBe(lift0);
+    expect(named(g, ['South Seas Detachment'])['South Seas Detachment']).toBe(1);
+    expect(room().top[0]).toMatchObject({ act: 'south:go', ok: true });
+  }, 900000);
+
+  it('nobody else has the room: a player\'s Britain, and a Japan that keeps the book', () => {
+    start(17, 'UK', true);
+    expect(room().ok).toBe(false);
+    TC().start({ view: 'grand', human: J, seed: 17, world: true, history: 1, ship: SHIP.slice() });
+    act('roadsrule:on');
+    expect(room().ok).toBe(false);
+  }, 300000);
 });

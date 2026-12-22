@@ -364,6 +364,7 @@ function westMonth(g: Game): void {
  */
 export function liftMonth(g: Game): void {
   if (!PACIFIC || !farOn(g)) return;
+  liftHook.month?.(g);
   for (const [nat, rows] of Object.entries(PACIFIC.lift?.own ?? {})) {
     const n = g.nations[nat];
     if (!n) continue;
