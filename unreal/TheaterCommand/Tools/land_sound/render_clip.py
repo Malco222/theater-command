@@ -3,7 +3,8 @@
 
 The land_play test (Tools/land_play) plays a recorded battle through the game's own sound core (Battle/LandSound) and,
 with LAND_PLAY_TAKES_DUMP=<file>, writes what the core asked the scene to start: each frame's ear (E), each take (T)
-and each bed (B). This reads that list and the recordings themselves (Sounds/Real) and lays them on a stereo track as
+and each bed (B), and, on a field deadened by snow (release 2, the mix's land.acoustics.snow), an S row at its head.
+This reads that list and the recordings themselves (Sounds/Real) and lays them on a stereo track as
 the scene's players would: each take from its place, at its level less its family's loss over the distance (the
 scene's law, ALandBattle::FamilyOf: none to `full`, then falling evenly in decibels to -60 at `silent`), its top taken
 off with distance (the family's lpf points) and by an echo's own filters, panned by where it stands against the
@@ -115,7 +116,22 @@ def main():
         p = line.split()
         if not p:
             continue
-        if p[0] == "E":
+        if p[0] == "S":
+            # (a field deadened by snow: the families the mix names carry its share as far, as the core reckoned and
+            # as the scene's players lose it, ALandBattle::FamilyOf: full, silent and the lpf points' distances)
+            snow = mix["land"]["acoustics"]["snow"]
+            carry = min(1.0, max(0.1, float(snow.get("carry", 0.5))))
+            for name in snow.get("families", []):
+                if name in families:
+                    dry = families[name]
+                    wet = dict(dry)
+                    wet["full"] = dry.get("full", 25.0) * carry
+                    wet["silent"] = dry.get("silent", 700.0) * carry
+                    if dry.get("lpf"):
+                        wet["lpf"] = [[at * carry, hz] for at, hz in dry["lpf"]]
+                    families[name] = wet
+            print(f"snow: the list is of a deadened field (snow lying {p[1]}): {', '.join(snow.get('families', []))} carry {carry:g} as far")
+        elif p[0] == "E":
             frames.append(float(p[1]))
             eye, look, ear = [float(v) for v in p[3:6]], [float(v) for v in p[6:9]], [float(v) for v in p[9:12]]
             ears.append((ear, (look[0] - eye[0], look[1] - eye[1])))

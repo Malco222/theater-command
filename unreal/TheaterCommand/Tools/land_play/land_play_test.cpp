@@ -983,7 +983,21 @@ int main(int argc, char** argv)
 		}
 	};
 	std::printf("acoustics (release 2): the reports' crossing %s, the bursts' tails %s, the echoes %s\n", Mix.bTravel ? "ON" : "off", Mix.bTails ? "ON" : "off", Mix.bEcho ? "ON" : "off");
+	// Release 2, snow deadens the field (LandSound's bSnow; the scene's -TheaterLandSoundSnow): off here as in the game
+	// unless asked for. LAND_PLAY_SNOW=field tells the mixer the snow lying on this battle's own field, as the scene
+	// does (ALandBattle::Open); LAND_PLAY_SNOW=<0 to 1> tries the battle as if that much lay (none of the recorded
+	// battles is a winter one), for the probes' twin on a whole battle and for a clip of it.
+	const char* const SnowAsked = std::getenv("LAND_PLAY_SNOW");
+	const double SnowOnField = Field.SnowLying();
+	const double SnowTold = !SnowAsked ? 0.0 : std::string(SnowAsked) == "field" ? SnowOnField : std::clamp(std::atof(SnowAsked), 0.0, 1.0);
+	Mix.bSnow = SnowAsked != nullptr;
+	Mix.LieUnderSnow(SnowTold);
+	std::printf("snow's quiet (release 2): %s; snow lying on this field %.2f, the mixer told %.2f (deadens from %.2f): %s\n", Mix.bSnow ? "ON" : "off", SnowOnField, SnowTold, Mix.SnowLyingFrom(),
+		Mix.SnowDeadens() ? "rifles and machine guns carry a share as far" : "every distance as the mix gives it");
 	std::FILE* TakesDump = std::getenv("LAND_PLAY_TAKES_DUMP") ? std::fopen(std::getenv("LAND_PLAY_TAKES_DUMP"), "w") : nullptr;
+	// (a deadened field says so at the head of its list, so the clip renderer loses the deadened families' sound over
+	// the carried distances as the scene's players do; not deadened, no such row, and the list as it always was)
+	if (TakesDump && Mix.SnowDeadens()) std::fprintf(TakesDump, "S %.2f\n", SnowTold);
 	double EchoLookMs = 0.0, EchoLookSlowest = 0.0;
 	int EchoesBadLag = 0, EchoTakesSeen = 0;
 	// (and from the take list alone: reports marked as held for their crossing; echoes laid within 0.15 s of another echo
@@ -3369,6 +3383,99 @@ int main(int argc, char** argv)
 				if (bHighEcho) Fault("acoustics: an echo was started for a camera over cameraBelow");
 			}
 			else Fault("acoustics: the probe's mixer could not read the mix");
+		}
+		{
+			// Snow's quiet (release 2, LandSound's bSnow): the probes, on mixers of their own. One left dry, one told the
+			// field lies under deep snow: the families the mix names carry its share as far, the rest as they did.
+			LandSound::Mixer Dry, Snowed;
+			std::string DryError, SnowedError;
+			if (Dry.Begin(MixText, 11, DryError) && Snowed.Begin(MixText, 11, SnowedError))
+			{
+				Dry.Length = Snowed.Length = Mix.Length;
+				// (the switch off, whatever lies: nothing deadened)
+				Snowed.LieUnderSnow(1.0);
+				const bool bOffIsDry = !Snowed.SnowDeadens() && Snowed.LossDb("small_arms", 300.0) == Dry.LossDb("small_arms", 300.0) && Snowed.SnowCarry("small_arms") == 1.0;
+				// (the switch on, the snow lying under the mix's cut: nothing deadened)
+				Snowed.bSnow = true;
+				Snowed.LieUnderSnow(std::max(0.0, Snowed.SnowLyingFrom() - 0.2));
+				const bool bThinIsDry = !Snowed.SnowDeadens() && Snowed.LossDb("small_arms", 300.0) == Dry.LossDb("small_arms", 300.0) && Snowed.LossDb("mg", 500.0) == Dry.LossDb("mg", 500.0);
+				// (deep snow: a rifle and a machine gun lose over a distance what they lost dry over that distance less
+				// the share; a tank's gun, a shell's burst and an engine lose what they did)
+				Snowed.LieUnderSnow(1.0);
+				const double Carry = Snowed.SnowCarry("small_arms");
+				bool bCarried = Snowed.SnowDeadens() && Carry > 0.0 && Carry < 1.0 && Snowed.SnowCarry("mg") == Carry && Snowed.SnowCarry("sniper") == Carry;
+				for (const double Far : { 20.0, 100.0, 300.0, 600.0 })
+				{
+					bCarried = bCarried && std::fabs(Snowed.LossDb("small_arms", Far * Carry) - Dry.LossDb("small_arms", Far)) < 1e-9
+						&& std::fabs(Snowed.LossDb("mg", Far * Carry) - Dry.LossDb("mg", Far)) < 1e-9
+						&& std::fabs(Snowed.LossDb("sniper", Far * Carry) - Dry.LossDb("sniper", Far)) < 1e-9;
+				}
+				bool bRestAsBefore = Snowed.SnowCarry("big_guns") == 1.0 && Snowed.SnowCarry("explosions") == 1.0 && Snowed.SnowCarry("engines") == 1.0 && Snowed.SnowCarry("voices") == 1.0;
+				for (const char* Family : { "big_guns", "explosions", "engines", "lorries", "voices", "body", "aircraft", "fire" })
+				{
+					for (const double Far : { 20.0, 100.0, 300.0, 1000.0 }) bRestAsBefore = bRestAsBefore && Snowed.LossDb(Family, Far) == Dry.LossDb(Family, Far);
+				}
+				// (the same shots into both: a rifle 500 m off is heard dry and is out of hearing under snow; a rifle 200 m
+				// off is on a close recording dry and on a far one under snow, as it would be dry from twice as far; a
+				// rifle 60 m off and a tank's gun 1,000 m off are heard on both)
+				LandSound::Listener SnEar;
+				SnEar.At = Vec(0.0, 0.0, 1.6);
+				SnEar.CameraHeight = 1.6;
+				auto Rifle = [&SnEar](LandSound::Mixer& M, double Far, double Now, std::string& OutName) -> int
+				{
+					LandPlay::Noise Shot;
+					Shot.Kind = LandPlay::NoiseKind::Shot;
+					Shot.Weapon = "rifle";
+					Shot.Army = "GER";
+					Shot.At = Shot.From = Vec(-Far, 0.0, 1.5);
+					Shot.To = Vec(-Far, 200.0, 1.5);
+					std::vector<LandSound::Take> SnCue;
+					const int Were = M.ShotsOutOfHearing;
+					M.Hear(Shot, Now, Now, 1.0, SnEar, SnCue);
+					int Reports = 0;
+					for (const LandSound::Take& T : SnCue) if (T.Family == "small_arms" && (M.InList("rifle.far", T.Name) || M.InList("byNation.rifle.GER", T.Name) || M.InList("byNation.rifle.*", T.Name))) { ++Reports; OutName = T.Name; }
+					return M.ShotsOutOfHearing > Were ? -1 : Reports;
+				};
+				std::string DryFarName, SnowFarName, DryMidName, SnowMidName, DryNearName, SnowNearName;
+				const int DryFar = Rifle(Dry, 500.0, 400.0, DryFarName), SnowFar = Rifle(Snowed, 500.0, 400.0, SnowFarName);
+				const int DryMid = Rifle(Dry, 200.0, 410.0, DryMidName), SnowMid = Rifle(Snowed, 200.0, 410.0, SnowMidName);
+				const int DryNear = Rifle(Dry, 60.0, 420.0, DryNearName), SnowNear = Rifle(Snowed, 60.0, 420.0, SnowNearName);
+				const bool bFarGone = DryFar == 1 && SnowFar == -1;
+				const bool bMidOnFar = DryMid == 1 && SnowMid == 1 && !Dry.InList("rifle.far", DryMidName) && Snowed.InList("rifle.far", SnowMidName);
+				const bool bNearHeard = DryNear == 1 && SnowNear == 1 && !Snowed.InList("rifle.far", SnowNearName);
+				int GunsHeard = 0;
+				for (LandSound::Mixer* M : { &Dry, &Snowed })
+				{
+					LandPlay::Noise Gun;
+					Gun.Kind = LandPlay::NoiseKind::Shot;
+					Gun.Weapon = "tank";
+					Gun.Army = "GER";
+					Gun.Role = "tank";
+					Gun.At = Gun.From = Vec(-1000.0, 0.0, 2.0);
+					Gun.To = Vec(-1000.0, 600.0, 1.5);
+					std::vector<LandSound::Take> SnCue;
+					M->Hear(Gun, 430.0, 430.0, 1.0, SnEar, SnCue);
+					for (const LandSound::Take& T : SnCue) if (T.Family == "big_guns") { ++GunsHeard; break; }
+				}
+				const double SnowLoss300 = Snowed.LossDb("small_arms", 300.0);
+				// (the snow gone again, the switch still on: the distances are the mix's own)
+				Snowed.LieUnderSnow(0.0);
+				const bool bThawed = !Snowed.SnowDeadens() && Snowed.LossDb("small_arms", 300.0) == Dry.LossDb("small_arms", 300.0) && Snowed.LossDb("mg", 800.0) == Dry.LossDb("mg", 800.0);
+				std::printf("snow's quiet, probes: under deep snow rifles and machine guns carry %.2f as far (a rifle's loss at 300 m %.1f dB, dry %.1f dB; at 600 m dry %.1f dB), big guns, blasts and engines as before (%s); a rifle 500 m off heard dry (%s) and %s under snow; a rifle 200 m off on %s dry and on %s under snow (%s); a rifle 60 m off heard under snow on %s; a tank's gun 1,000 m off heard by %d of the two; the switch off %s, thin snow %s, the snow gone again %s\n",
+					Carry, SnowLoss300, Dry.LossDb("small_arms", 300.0), Dry.LossDb("small_arms", 600.0), bRestAsBefore ? "yes" : "NO",
+					DryFarName.c_str(), SnowFar == -1 ? "out of hearing" : "HEARD", DryMidName.c_str(), SnowMidName.c_str(), bMidOnFar ? "a far recording" : "NOT a far recording", SnowNearName.c_str(), GunsHeard,
+					bOffIsDry ? "leaves every distance" : "DEADENS", bThinIsDry ? "leaves every distance" : "DEADENS", bThawed ? "gives them back" : "does NOT give them back");
+				if (!bOffIsDry) Fault("snow's quiet: with its switch off a field under snow deadened a sound");
+				if (!bThinIsDry) Fault("snow's quiet: snow lying under the mix's cut deadened a sound");
+				if (!bCarried) Fault("snow's quiet: under deep snow a rifle's, a machine gun's or a sniper's loss over the carried share of a distance was not its dry loss over the whole of it");
+				if (!bRestAsBefore) Fault("snow's quiet: under deep snow a family the mix does not name (a gun, a blast, an engine, a voice) lost more or less than it does dry");
+				if (!bFarGone) Fault("snow's quiet: a rifle 500 m off was not heard dry, or was not out of hearing under deep snow");
+				if (!bMidOnFar) Fault("snow's quiet: a rifle 200 m off was not on a close recording dry and a far one under deep snow");
+				if (!bNearHeard) Fault("snow's quiet: a rifle 60 m off was not heard on a close recording under deep snow");
+				if (GunsHeard != 2) Fault("snow's quiet: a tank's gun 1,000 m off was not heard dry and under deep snow alike");
+				if (!bThawed) Fault("snow's quiet: told the snow was gone, the mixer did not give the distances back");
+			}
+			else Fault("snow's quiet: the probes' mixers could not read the mix");
 		}
 		for (const char* Model : { "Panzer IV", "Tiger", "M4 Sherman" })
 		{

@@ -120,6 +120,21 @@ namespace LandSound
 		 * bEcho: a shot, a gun or a blast is thrown back by the woods' edges and the houses round the ear: the same
 		 * recording again from that face, later by the longer way round, softer, dulled and thinned. */
 		bool bTravel = false, bTails = false, bEcho = false;
+		/** Release 2, snow deadens the field (the mix's land.acoustics.snow; Brian, 28 November 2026: "in winter, gunfire
+		 * and engines carry half as far"; the scene's -TheaterLandSoundSnow). bSnow off, or the field not lying under
+		 * deep snow, every distance is the mix's own. On, on a field whose snow lies at the mix's lyingFrom or more, the
+		 * families the mix names (rifles and machine guns; the engines join them with the rules' own snow row, the
+		 * design director 28 November 02:36Z) carry `carry` as far: their full, silent and far-takes
+		 * distances are multiplied by it, for everything the core reckons by distance (what is out of hearing, which
+		 * recording is the far one, how loud a tail or an echo reaches the ear). The scene asks SnowCarry for the same
+		 * share for its players, so the ear hears what the core reckoned. The scene sets bSnow, then tells the core how
+		 * the field lies once it is laid (LieUnderSnow, 0 to 1); told again, the distances are reckoned afresh. */
+		bool bSnow = false;
+		void LieUnderSnow(double Lying);
+		/** The share of its distances a family carries now: the mix's carry for a deadened family, 1 for any other. */
+		double SnowCarry(const std::string& FamilyName) const;
+		bool SnowDeadens() const { return bSnowNow; }
+		double SnowLyingFrom() const { return SnowFrom; }
 		/** The cover at a place of the field, for the echoes: 0 open ground, 1 woods, 2 a house, 3 water, 4 a hedgerow on
 		 * its bank, and the ground's height there (the scene's field, asked once a cell). Unset: nothing throws a sound
 		 * back. */
@@ -242,6 +257,12 @@ namespace LandSound
 
 	private:
 		std::map<std::string, Family> Families;
+		// (snow: the families' distances as the mix gives them, which families the snow takes, from how much snow lying,
+		// and the share they carry; bSnowNow while this field's are deadened)
+		std::map<std::string, Family> FamiliesDry;
+		std::vector<std::string> SnowFamilies;
+		double SnowFrom = 0.5, SnowCarryBy = 0.5;
+		bool bSnowNow = false;
 		std::map<std::string, int> Limits;
 		int WorldTotal = 64;
 		double FtbFrom = 150.0, FtbSpeed = 343.0, FtbMost = 3.0;
