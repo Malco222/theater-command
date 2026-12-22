@@ -1,5 +1,5 @@
-// Peace by asking (release 2, src/campaign/parley.ts; built switched off on 15 December 2026 for Brian to choose and
-// try). Played on the whole-world chart. A country the computer runs signs a peace with the player once three things
+// Peace by asking (release 2, src/campaign/parley.ts; built 15 December 2026, on since Brian chose it on 22
+// December). Played on the whole-world chart. A country the computer runs signs a peace with the player once three things
 // read from the map have all held six months running: it cannot come at him by sea, it cannot come at him by land,
 // and it has lost more ground to him than it has taken. Here: where the rule reads and where it does not; that the
 // blow on a harbour alone brings no peace, and that a fleet rebuilt sets the months back to nothing; that Japan,
@@ -301,9 +301,9 @@ describe('Japan holds the Pacific: peace for the asking', () => {
     expect(card).toMatchObject({ nat: 'USA', name: 'America', n: 6, of: 6, months: '6 of 6 months', then: 'America will sign if you ask.', signs: true, offer: true });
     expect(card.label).toBe('America signs a peace when all three have held for 6 months running');
     expect(card.rows).toEqual([
-      { text: 'It cannot come at you by sea', met: true },
-      { text: 'It cannot come at you by land', met: true },
-      { text: 'It has lost more ground to you than it has taken from you', met: true },
+      { text: 'It cannot come at you by sea', met: true, now: '' },
+      { text: 'It cannot come at you by land', met: true, now: '' },
+      { text: 'It has lost more ground to you than it has taken from you', met: true, now: '' },
     ]);
     expect(card.terms[0]).toBe('Each side keeps the ground it holds.');
     expect(card.terms[1]).toBe('You would keep Manila, Honolulu, Pearl Harbor and 6 more.');
@@ -414,7 +414,7 @@ describe('China, at a land front', () => {
     expect(parleyMonths(g, 'CHN')).toBe(0);
     expect(parleyOffer(g, 'CHN')).toBe(false);
     expect(parleyAsk(g, 'CHN')).toEqual({ ok: false, said: 'China will not talk yet: it has not lost more ground to you since this campaign began than it has taken from you (what you held on the first day is not counted). All three must hold together for 6 months running: 0 of 6 months so far.' });
-    expect(parleyCard(g, 'CHN')!.rows[2]).toEqual({ text: 'It has lost more ground to you since this campaign began than it has taken from you', met: false });
+    expect(parleyCard(g, 'CHN')!.rows[2]).toEqual({ text: 'It has lost more ground to you since this campaign began than it has taken from you', met: false, now: 'You are 5 short. The places that count most, and for how much: Chungking (4), Changsha (1), Foochow (1).' });
     for (const l of parleyCard(g, 'CHN')!.lines) plainWords(l);
   });
 

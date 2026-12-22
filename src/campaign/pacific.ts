@@ -815,7 +815,7 @@ export function pacificGround(g: Game, r: Region): boolean {
 }
 
 /**
- * Pacific landings by a country's own ships (release 2, 16 December 2026; built switched off, for Brian to choose).
+ * Pacific landings by a country's own ships (release 2, 16 December 2026; on since Brian chose it on 22 December).
  * His rule for the whole game: battles are decided by what is on the field, "never by the calendar or by what really
  * happened"; real records only tune how much each thing matters. The Allies' landing ships by the record (`shoreLift`
  * below) are a count by the date: seated as America in March 1942, with Japan at war with him, a player is told

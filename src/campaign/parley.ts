@@ -1,4 +1,4 @@
-// Peace by asking (release 2; built switched off, 15 December 2026, for Brian to choose and try). Until now a war the
+// Peace by asking (release 2; built 15 December 2026, on since Brian chose it on 22 December). Until now a war the
 // player fought on the far side of the world ended only when a country fell: there was no way to ask a beaten enemy
 // for peace, and no enemy ever offered one. Where this rule reads, a country the computer runs will sign a peace with
 // the player once three things read from the map, never from a date, have all held for some months running: it
@@ -27,6 +27,7 @@ interface Rules {
   power: string; stops: number[];
   sea: number; land: number; lead: number; months: number; truce: number; roused: number;
   names: Record<string, string>;
+  far: { sea: [number, string][]; land: [number, string][] };
   says: Record<string, string>;
 }
 export const PARLEY = data as unknown as Rules;
@@ -473,7 +474,8 @@ export function parleyWarLine(g: Game, by: string, on: string): string | null {
 // ---- What the player reads ------------------------------------------------------------------------------
 
 /** One condition as a card says it: met or not, and no figure (the idiom of danger.ts TermsCard). */
-export interface ParleyRow { text: string; met: boolean }
+/** One condition: what it asks, whether it holds, and where it does not, how far off it is (`now`, '' where it holds). */
+export interface ParleyRow { text: string; met: boolean; now: string }
 /** The peace talks with one enemy, as both interfaces say them. */
 export interface ParleyCard {
   nat: string; name: string;
@@ -493,6 +495,34 @@ export interface ParleyCard {
 export interface ParleyTruce { nat: string; name: string; left: number; of: number; line: string }
 export interface ParleyView { cards: ParleyCard[]; truces: ParleyTruce[] }
 
+/** How far off, in the words of parley.json 'far': the first line whose number the enemy's share of the player's reaches. */
+function far(rows: [number, string][], his: number, yours: number): string {
+  const share = yours > 0 ? his / yours : Infinity;
+  return (rows.find(([from]) => share >= from) ?? rows[rows.length - 1])[1];
+}
+
+/**
+ * How far off each condition is, for the player to work by: his enemy's fleet and its army at the front against his
+ * own in words, and how much ground he is short of with the places that would count most (what the enemy owns that his
+ * side does not hold, and what of his own the enemy's side holds), those that touch ground his side holds first.
+ */
+function howFar(g: Game, x: string, y: string, read: ParleyRead): { sea: string; land: string; ground: string } {
+  const S = PARLEY.says, out = { sea: '', land: '', ground: '' };
+  if (!read.sea) { const s = parleySea(g, x, y); out.sea = fill(S.seaNow, { far: far(PARLEY.far.sea, s.his, s.yours) }); }
+  if (!read.land) { const l = parleyLand(g, x, y); out.land = fill(S.landNow, { far: far(PARLEY.far.land, l.his, l.yours) }); }
+  if (!read.ground) {
+    const q = parleyGround(g, x, y), n = PARLEY.lead - (q.lost - q.taken - q.before);
+    const sx = side(g, x, y), sy = side(g, y, x);
+    const left = g.regions.filter((r) => r.vp > 0 && ((r.owner === y && !sx.has(r.ctrl)) || (r.owner === x && sy.has(r.ctrl))));
+    const near = (r: Region): number => (r.nb.some((j) => sx.has(g.regions[j].ctrl)) ? 1 : 0);
+    const by = left.sort((a, b) => b.vp - a.vp || near(b) - near(a) || (a.name < b.name ? -1 : 1)).slice(0, 3);
+    out.ground = by.length
+      ? fill(S.groundNow, { n, places: by.map((r) => `${r.name} (${r.vp})`).join(', ') })
+      : fill(S.groundNone, { n });
+  }
+  return out;
+}
+
 /** The talks with y as the player reads them: null where the rule does not read that war. */
 export function parleyCard(g: Game, y: string): ParleyCard | null {
   const me = player(g);
@@ -503,13 +533,14 @@ export function parleyCard(g: Game, y: string): ParleyCard | null {
   const moved = changes(g, me.id, y), cx = camp(g, me.id);
   const mine = moved.filter((m) => cx.includes(m.to)).map((m) => m.r), his = moved.filter((m) => !cx.includes(m.to)).map((m) => m.r);
   const terms = [S.terms, ...(mine.length ? [fill(S.termsKeep, { places: places(mine) })] : []), ...(his.length ? [fill(S.termsGive, { Name, places: places(his) })] : [])];
-  const rows: ParleyRow[] = [{ text: S.sea, met: read.sea }, { text: S.land, met: read.land }, { text: parleyOld(g, me.id, y) ? S.groundOld : S.ground, met: read.ground }];
+  const off = howFar(g, me.id, y, read);
+  const rows: ParleyRow[] = [{ text: S.sea, met: read.sea, now: off.sea }, { text: S.land, met: read.land, now: off.land }, { text: parleyOld(g, me.id, y) ? S.groundOld : S.ground, met: read.ground, now: off.ground }];
   const months = fill(S.count, { n, months: PARLEY.months });
   const label = fill(S.label, { Name, months: PARLEY.months });
   const then = fill(signs ? S.willSign : S.wontTalk, { Name });
   const lines = [
     `${label}:`,
-    ...rows.map((r) => `${r.text}: ${r.met ? S.met : S.notMet}.`),
+    ...rows.map((r) => `${r.text}: ${r.met ? S.met : S.notMet}.${r.now ? ` ${r.now}` : ''}`),
     `${cap(months)}.`,
     offer ? fill(S.offered, { Name }) : then,
     ...(signs || offer ? terms : []),

@@ -4,8 +4,8 @@
 // at the head of the page); the room PEACE TALKS that the general panel draws with no new C++ (TC.page('peace'), on the
 // list of rooms, a chip under END THE MONTH while an offer stands); the two acts 'parley:ask:<nat>' and
 // 'parley:accept:<nat>'; the declare card's line about a truce. Every word a player is given is plain English: no key
-// of the rules, no country's code, and never "VP". And the C++ rows that name the switch (NOT COMPILED where they were
-// written): the Options row, the picture's field, and the ship list's row, which ships OFF.
+// of the rules, no country's code, and never "VP". And the C++ rows that name the switch: the Options row, the
+// picture's field, and the ship list's row, which ships ON.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -136,8 +136,8 @@ describe('the foreign office and the room', () => {
     expect(row.lines).toEqual([
       'China signs a peace when all three have held for 6 months running:',
       'It cannot come at you by sea: Yes.',
-      'It cannot come at you by land: Not yet.',
-      'It has lost more ground to you since this campaign began than it has taken from you: Not yet.',
+      'It cannot come at you by land: Not yet. Where your armies meet it has about as many men as you. It must have no more than three men for every five of yours.',
+      'It has lost more ground to you since this campaign began than it has taken from you: Not yet. You are 5 short. The places that count most, and for how much: Chungking (4), Changsha (1), Foochow (1).',
       '0 of 6 months.',
       'China will not talk yet.',
     ]);
@@ -278,10 +278,24 @@ describe('the words and the C++ rows', () => {
     expect(rule).not.toMatch(/[^.\w](0\.5|0\.6|24)[^\w]/);
   });
 
-  it('the Options row, the picture\'s field and the ship list name the same switch, and it ships OFF', () => {
+  it('how far off a condition is comes in words, from the most down, and says the rule\'s own numbers', () => {
+    // (Each list runs down to 0, so every share has its line, and none is left that a condition already met would need.)
+    for (const [rows, line] of [[PARLEY.far.sea, PARLEY.sea], [PARLEY.far.land, PARLEY.land]] as [[number, string][], number][]) {
+      expect(rows.map(([from]) => from)).toEqual(rows.map(([from]) => from).sort((a, b) => b - a));
+      expect(rows[rows.length - 1][0]).toBe(0);
+      expect(rows[rows.length - 2][0]).toBeGreaterThan(line);
+      for (const [, words] of rows) expect(words).toMatch(/^[a-z][^{}0-9]*\.$/);
+    }
+    expect(PARLEY.sea).toBe(0.5);
+    expect(PARLEY.says.seaNow).toContain('no more than half of yours');
+    expect(PARLEY.land).toBe(0.6);
+    expect(PARLEY.says.landNow).toContain('no more than three men for every five of yours');
+  });
+
+  it('the Options row, the picture\'s field and the ship list name the same switch, and it ships ON', () => {
     const src = (p: string): string => (readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/${p}`, import.meta.url), 'utf8') as string);
     const ship = src('Release2Ship.cpp'), pc = src('Campaign/CampaignPlayerController.cpp'), cs = src('Campaign/CampaignSession.cpp'), cv = src('Campaign/CampaignView.h');
-    expect(ship).toMatch(/\{ TEXT\("parley"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("parleyrule"\), false, TEXT\("Peace by asking [^"]*off until Brian has chosen and tried it[^"]*NOT COMPILED[^"]*"\), false \},/);
+    expect(ship).toMatch(/\{ TEXT\("parley"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("parleyrule"\), true, TEXT\("Peace by asking [^\n]*Brian's choice 22 Dec 2026[^\n]*"\), false \},/);
     expect(pc).toContain('Add(TEXT("parleyrule"), TEXT("Peace by asking")');
     expect(pc).toContain('Now.bParley ? TEXT("ON") : TEXT("OFF"), Now.bParley);');
     expect(pc).toContain('Id == TEXT("parleyrule") ? Now.bParley');

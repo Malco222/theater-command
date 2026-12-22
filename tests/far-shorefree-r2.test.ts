@@ -1,5 +1,5 @@
-// Pacific landings by a country's own ships (release 2, src/campaign/pacific.ts shoreFreeOn; built switched off on
-// 16 December 2026 for Brian to choose). The play of America that day: seated as America in March 1942, with Japan at
+// Pacific landings by a country's own ships (release 2, src/campaign/pacific.ts shoreFreeOn; built on 16
+// December 2026, on since Brian chose it on 22 December). The play of America that day: seated as America in March 1942, with Japan at
 // war with him and two divisions on the quays of Hawaii, a player is told "There are no landing ships in these waters
 // for American troops yet. The first are due in June 1942", whatever he has built. That is the Allies' landing ships
 // by the record (rider b614 to ruling 234), a count by the date. With the switch on, at a stop of the history dial
@@ -7,7 +7,7 @@
 // bound as a landing anywhere else is. Here: the switch (act 'shorefreerule:on|off', the picture's field `shoreFree`,
 // the ship list's road); where it reads and where it does not; that the refusal by the date is gone and every other
 // refusal of a landing stands; that it keeps nothing in the campaign but its own flag; and the C++ rows that name it
-// (NOT COMPILED where they were written), with the ship list's row shipping OFF.
+// with the ship list's row shipping ON.
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -142,10 +142,10 @@ describe('the words and the C++ rows', () => {
     expect(P.lift.until).toBe(52);
   });
 
-  it('the Options row, the picture\'s field and the ship list name the same switch, and it ships OFF', () => {
+  it('the Options row, the picture\'s field and the ship list name the same switch, and it ships ON', () => {
     const src = (p: string): string => (readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/${p}`, import.meta.url), 'utf8') as string);
     const ship = src('Release2Ship.cpp'), pc = src('Campaign/CampaignPlayerController.cpp'), cs = src('Campaign/CampaignSession.cpp'), cv = src('Campaign/CampaignView.h');
-    expect(ship).toMatch(/\{ TEXT\("shorefree"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("shorefreerule"\), false, TEXT\("Pacific landings by your own ships [^"]*off until Brian has chosen[^"]*NOT COMPILED[^"]*"\), false \},/);
+    expect(ship).toMatch(/\{ TEXT\("shorefree"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("shorefreerule"\), true, TEXT\("Pacific landings by your own ships [^\n]*Brian's choice 22 Dec 2026[^\n]*"\), false \},/);
     expect(pc).toContain('Add(TEXT("shorefreerule"), TEXT("Pacific landings by your own ships")');
     expect(pc).toContain('Now.bShoreFree ? TEXT("ON") : TEXT("OFF"), Now.bShoreFree);');
     expect(pc).toContain('Id == TEXT("shorefreerule") ? Now.bShoreFree');

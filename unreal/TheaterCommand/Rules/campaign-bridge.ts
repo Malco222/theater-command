@@ -5591,7 +5591,7 @@ function peacePage(s: Game): Page | null {
   const P = PARLEY.says, up = humanUp(s) && !onEve(s);
   const rows: PageRow[] = v.cards.map((c) => {
     const open = c.signs || c.offer;
-    const lines = [`${c.label}:`, ...c.rows.map((r) => `${r.text}: ${r.met ? P.met : P.notMet}.`), `${c.months[0].toUpperCase()}${c.months.slice(1)}.`, c.offer ? parleyWords(P.offered, { Name: c.name }) : c.then, ...(open ? c.terms : [])];
+    const lines = [`${c.label}:`, ...c.rows.map((r) => `${r.text}: ${r.met ? P.met : P.notMet}.${r.now ? ` ${r.now}` : ''}`), `${c.months[0].toUpperCase()}${c.months.slice(1)}.`, c.offer ? parleyWords(P.offered, { Name: c.name }) : c.then, ...(open ? c.terms : [])];
     const tones = ['muted', ...c.rows.map((r) => (r.met ? 'green' : 'muted')), '', open ? 'amber' : '', ...(open ? c.terms.map(() => 'muted') : [])];
     const button: PageButton = c.offer
       ? { label: P.accept, act: `parley:accept:${c.nat}`, ok: up, tip: parleyWords(P.acceptTip, { name: c.name, truce: PARLEY.truce }), danger: true }
@@ -9049,7 +9049,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'shorefreerule') {
-    // (Release 2, pacific.ts) Pacific landings by a country's own ships, switched in any month. Built switched off, for Brian to choose.
+    // (Release 2, pacific.ts) Pacific landings by a country's own ships, switched in any month. On since Brian chose it on 22 December 2026.
     setShoreFree(s, part[1] === 'on');
     ok = true;
     note = (shoreFreeSet(s) ? PACIFIC_RULES?.says.shoreFreeOn : PACIFIC_RULES?.says.shoreFreeOff) ?? 'Pacific landings by your own ships reads only on the whole-world map.';
@@ -9084,7 +9084,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'parleyrule') {
-    // (Release 2, parley.ts) Peace by asking, switched in any month. Built switched off, for Brian to choose and try.
+    // (Release 2, parley.ts) Peace by asking, switched in any month. On since Brian chose it on 22 December 2026.
     setParley(s, part[1] === 'on');
     ok = true;
     note = parleySet(s) ? parleyWords(PARLEY.says.on, { months: PARLEY.months, truce: PARLEY.truce }) : PARLEY.says.off;
@@ -11098,11 +11098,11 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, roused.ts: America's patience, Brian's choice of 15 December 2026; switched in any month, so an older
   // war takes it too, beginning with the patience its present map would have used up: roused.json 'late'.)
   rousedrule: (s) => setRoused(s, true),
-  // (Release 2, parley.ts: Peace by asking. Built switched off: its ship list row ships OFF until Brian has chosen and
-  // tried it, so this is reached only when that row is turned on or a run asks for it by name.)
+  // (Release 2, parley.ts: Peace by asking, 15 December 2026. Its ship list row ships ON since Brian chose it on 22
+  // December. The rule itself is off until this or the options row turns it on.)
   parleyrule: (s) => setParley(s, true),
-  // (Release 2, pacific.ts: Pacific landings by a country's own ships, 16 December 2026. Built switched off: its ship
-  // list row ships OFF until Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
+  // (Release 2, pacific.ts: Pacific landings by a country's own ships, 16 December 2026. Its ship list row ships ON
+  // since Brian chose it on 22 December. The rule itself is off until this or the options row turns it on.)
   shorefreerule: (s) => setShoreFree(s, true),
   // (Release 2, berths.ts: Ships in harbour, 22 December 2026. Built switched off: its ship list row ships OFF until
   // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
