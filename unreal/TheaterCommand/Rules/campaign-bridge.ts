@@ -53,7 +53,7 @@ import { setTeamFire, teamFireOn } from '../../../src/campaign/teamfire';
 import { DEFENCE, allied, atWar, bloc, collapseScore, createGame, ensureSupply, fieldArmy, frontage, hostileUnits, keepSupply, limitAttackers, men, moveCost, railReach as railReachOf, litTracks, railReachFor, railSays, rideLines, whyNoRoom, whyNoTrain, whyNoTrainFor, weather as weatherNow, worksOf } from '../../../src/campaign/game';
 import { FIELDS, MAX_TEAMS, RESEARCH, arrival, bureauCost, doctrineOf, inService, lead, monthsAhead, nextStep, stepsOf, teamsFree, teamsTotal } from '../../../src/campaign/research';
 import type { Field, Skill } from '../../../src/campaign/types';
-import { ARSENAL as arsenalBook, airJoinsPlan, factoriesBuilt, joinsFleet, workLevel, yardLevel } from '../../../src/campaign/arsenal';
+import { ARSENAL as arsenalBook, NO_MEN, airJoinsPlan, factoriesBuilt, joinsFleet, workLevel, yardLevel } from '../../../src/campaign/arsenal';
 import { TECH as TECH_TREE, hasTech, idleTeams, techOf } from '../../../src/campaign/tech';
 import { eliteOf, traitRule, traitRules, traitsOf, eliteRule } from '../../../src/campaign/traits';
 import { commandOf, menWord, orderDepth, orderDesk, orderStaffCap, staffRunsDesk } from '../../../src/campaign/turn';
@@ -4769,13 +4769,16 @@ function province(id: number) {
               const t = sizeTerms(s, me, kind, d);
               const own = d === spec.divs;
               const no = own ? null : whyNoSize(s, me, kind, d, id);
+              // (the money and the men are counted for this size by whyNoSize: a reserve too small for the arm's own three
+              // divisions may still fill one)
+              const arms = o?.why && !o.poor && !o.why.startsWith(NO_MEN) ? o.why : null;
               return {
                 // (the old guns in this depot take their share off every size: release 2, 'Hand-me-down guns')
                 divs: d, cost: own ? shown(price) : shown(handDownPrice(s, me, kind, id, t?.cost ?? 0)), months: own ? spec.months : t?.months ?? spec.months,
                 keep: budgeted(s) ? shown(corpsUpkeep(kind, d, 1)) : 0,
                 // (another size's own price is its own yes: the arm's offer being short of money says nothing of it)
-                ok: own ? up && !!o && !o.why && here : up && !!o && (!o.why || o.poor) && here && !no,
-                why: own ? why : !up ? 'It is not your month.' : !o ? 'It cannot be ordered now.' : o.why && !o.poor ? o.why : !here ? `${short}.${o.at >= 0 ? ` Raise it at ${s.regions[o.at].name}.` : ''}` : no ?? '',
+                ok: own ? up && !!o && !o.why && here : up && !!o && !arms && here && !no,
+                why: own ? why : !up ? 'It is not your month.' : !o ? 'It cannot be ordered now.' : arms ? arms : !here ? `${short}.${o.at >= 0 ? ` Raise it at ${s.regions[o.at].name}.` : ''}` : no ?? '',
               };
             }),
           } : {}),

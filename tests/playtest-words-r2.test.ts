@@ -142,3 +142,32 @@ describe('a corps named for its country', () => {
     expect(g.headlines.slice(before).map((h) => h.text).join(' ')).toContain('The British 1st Army took');
   }, 120000);
 });
+
+describe('a reserve with the men for one division', () => {
+  it('is not refused every size for want of the men for three: one division says yes, a bigger size says its own no', () => {
+    TC().start({ view: 'grand', human: 'SWE', seed: 7 });
+    TC().r2Ship(['owncorpsrule']);
+    const g = loadGame(text())! as Game;
+    (g.flags as unknown as Record<string, number>)['mp:SWE'] = 1.4;
+    g.nations.SWE.pp = 20000;
+    expect(TC().load(saveGame(g))).toBeTruthy();
+    interface Size { divs: number; ok: boolean; why: string }
+    const p = TC().province(g.nations.SWE.capital) as { raise: { kind: string; ok: boolean; why: string; sizes: Size[] }[] };
+    const inf = p.raise.find((x) => x.kind === 'inf')!;
+    // (the arm's own three divisions are beyond the reserve, and its card says so)
+    expect(inf.ok).toBe(false);
+    expect(inf.why).toMatch(/^The reserve has not the men: this takes 45,000 /);
+    const size = (d: number): Size => inf.sizes.find((x) => x.divs === d)!;
+    expect(size(1).ok, size(1).why).toBe(true);
+    expect(size(2).ok).toBe(false);
+    expect(size(2).why).toBe('The reserve of men cannot fill 2 divisions.');
+    // (and with the men for none, the one division says so in the singular)
+    const h = loadGame(text())! as Game;
+    (h.flags as unknown as Record<string, number>)['mp:SWE'] = 0.4;
+    expect(TC().load(saveGame(h))).toBeTruthy();
+    const q = TC().province(h.nations.SWE.capital) as typeof p;
+    const none = q.raise.find((x) => x.kind === 'inf')!.sizes.find((x) => x.divs === 1)!;
+    expect(none.ok).toBe(false);
+    expect(none.why).toBe('The reserve of men cannot fill 1 division.');
+  }, 120000);
+});
