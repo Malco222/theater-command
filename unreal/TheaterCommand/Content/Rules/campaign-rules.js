@@ -145449,9 +145449,9 @@ ${standing7}`,
       setSettledTowns(s, true);
       return settledTownsOn(s);
     },
-    // (Release 2, battle/sea/ticket.ts ownWaterOn: Brian, 25 November 2026 12:52Z, "the friendly ships would pass though
-    // right in front of torpedoes". Fleet actions fought live only, switched in any month, so an older war takes it too;
-    // the 3D's list holds its row (ownwater) OFF until the Mac's destroyer clip.)
+    // (Release 2, battle/sea/ticket.ts ownWaterOn: the owner's ask of 25 November 2026, friendly ships no longer pass
+    // right in front of torpedoes. Fleet actions fought live only, switched in any month, so an older war takes it too;
+    // the 3D's list has its row (ownwater).)
     ownwaterrule: (s) => {
       setOwnWater(s, true);
       return ownWaterOn(s);
