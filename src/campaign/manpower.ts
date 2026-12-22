@@ -15,6 +15,7 @@
 //   mpl:<nat>   the lowest warning the player has been given (1 half gone, 2 three quarters gone, 3 spent)
 //   mpe:<nat>   the last month in which no class comes of age, after one was called up early
 
+import { EXILE, inExile, newHome } from './exile';
 import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import data from '../../data/campaign/manpower.json';
 import { turnToDate } from '../core/ticket';
@@ -89,6 +90,11 @@ function ensure(g: Game, nat: string): void {
  */
 export function homeShare(g: Game, nat: string): number {
   let all = 0, held = 0;
+  // (A country led from its colonies, exile.ts: their young men, who are fewer.)
+  if (inExile(g, nat)) {
+    for (const r of g.regions) if (newHome(nat, r)) { const w = 1 + r.vp + r.fac; all += w; if (r.ctrl === nat) held += w; }
+    return all ? (EXILE.men * held) / all : 0;
+  }
   for (const r of g.regions) {
     if (r.owner !== nat || r.overseas) continue;
     const w = (1 + r.vp + r.fac) * farShare(r);

@@ -32,6 +32,7 @@ import { stopDef, stopOf } from './history';
 import { whyBarred } from './ground';
 import { blocked } from './rivers';
 import { lineShut } from './line';
+import { inExile } from './exile';
 import { standsFreed } from './liberation';
 import { farGround, marchMonths } from './marches';
 import { fieldCtrl } from './siege';
@@ -411,7 +412,8 @@ export function yieldMonth(g: Game, nat: string): void {
   noteBlows(g, nat);
   const key = `yield:${nat}`;
   // A country that has been liberated stands for as long as its capital does, as it does against the fall.
-  if (standsFreed(g, n)) { delete g.flags[key]; return; }
+  // (So does a country led from its colonies: its new seat, exile.ts.)
+  if (standsFreed(g, n) || inExile(g, nat)) { delete g.flags[key]; return; }
   const mine = nat === g.human;
   // (The record's row is the first fall's. A country liberated since falls again by the cause.)
   if (!mine && !n.freedOn && stopOf(g) <= 2 && stopDef(g).book) {

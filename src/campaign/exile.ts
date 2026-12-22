@@ -1,0 +1,176 @@
+// Fight on from the colonies (release 2; built switched off on 22 December 2026). Brian's rule for the whole game: no
+// historical handcuffs.
+//
+// A country gives in when its capital, its home provinces and its army are gone, and a player's campaign ended with it.
+// In a player's Netherlands that was May 1940, nine months in, with the whole East Indies, the army there and the fleet
+// untouched. On the whole-world map that is a war half fought.
+//
+// So where the player's home country falls while he holds ground of his own overseas, his government sails to the best
+// port of it and leads the war from there. What was at home is lost: the army that stood there, the aircraft on its
+// fields, the corps still forming and a share of the treasury. What he had overseas, at sea or on an ally's ground stays
+// his, so an army shipped out in time is an army saved. From then on the colonies are the country: they pay him, his
+// corps are raised in their ports. A seat that is taken moves to the next port while he holds more than half of them,
+// and he falls for good when it is lost with less than that. If his side frees the old capital the government goes home.
+//
+// The player's own country only: a computer's country that falls passes its colonies to a keeper, as before. The numbers
+// and the words are in data/campaign/exile.json. Flags, so it is saved with the campaign:
+//   exile        the switch
+//   exile:<nat>  the month the government sailed
+//   exhome:<nat> the capital it left (the province's number)
+import data from '../../data/campaign/exile.json';
+import NATIONS from '../../data/campaign/nations.json';
+import { handedOver, holdersNow } from './buildings';
+import { allied, armySize, atWar, capitalDistances, headline, homeLost, removeCorps, theName } from './game';
+import { besieged, garrisonOf } from './siege';
+import type { Game, Region } from './types';
+import { FAR_FIRST, farOn } from './world';
+
+interface Rules {
+  least: number; hold: number; purse: number; works: number; court: number; men: number; gold: number;
+  says: { on: string; off: string };
+  lines: { sails: string; moves: string; back: string; ends: string };
+}
+export const EXILE = data as unknown as Rules;
+
+/** The switch as set (the options row). */
+export const exileSet = (g: Game): boolean => g.flags.exile === 1;
+/** Switches it on or off in a campaign under way. A government already overseas stays there. */
+export function setExile(g: Game, on: boolean): boolean {
+  if (on) g.flags.exile = 1;
+  else delete g.flags.exile;
+  g.supplyDirty = true;
+  return exileSet(g);
+}
+
+/** True while a country is led from its colonies. */
+export const inExile = (g: Game, nat: string): boolean => g.flags[`exile:${nat}`] !== undefined;
+/** Whether a province is overseas for its country: a colony, unless the government sits in the colonies. */
+export const abroad = (g: Game, nat: string, r: Region): boolean => !!r.overseas && !inExile(g, nat);
+/** The ground a country led from its colonies stands or falls by, and what each province of it weighs. */
+export const newHome = (nat: string, r: Region): boolean => r.owner === nat && !!r.overseas;
+export const newHomeWorth = (r: Region): number => 1 + r.vp;
+
+/**
+ * The colonies that feed the troops standing in them, for the supply picture (game.ts computeSupply): those of a
+ * country that came to the war with no shipping for an army. Whoever garrisons them was raised there and lives off the
+ * land, as the Dutch army of the Indies did. Without this a player's Netherlands lost every garrison from Medan to
+ * Ambon to hunger three months after Germany marched in, with the nearest enemy an ocean away. It feeds them on that
+ * ground alone: an army that goes over the border needs a port or a capital behind it like any other. Countries whose
+ * armies go overseas in their own ships (Britain, America, Japan, Italy) are fed by those ships, or go hungry.
+ */
+export function colonyLarder(g: Game, nat: string): number[] {
+  if (!exileSet(g) || !farOn(g) || g.nations[nat].seaSupply || ((NATIONS as Record<string, { sealift?: number }>)[nat]?.sealift ?? 0) > 0) return NONE;
+  return g.regions.filter((r) => r.id >= FAR_FIRST && r.owner === nat && r.ctrl === nat && r.overseas && !besieged(g, r)).map((r) => r.id);
+}
+const NONE: number[] = [];
+
+const fill = (text: string, words: Record<string, string>): string => text.replace(/\{(\w+)\}/g, (_, k: string) => words[k] ?? '');
+
+/** What lies round a port in his own colonies, `STEPS` provinces deep: a seat needs a country behind it. */
+const STEPS = 5;
+function behind(g: Game, nat: string, at: Region): number {
+  const seen = new Set([at.id]);
+  let ring = [at], sum = 0;
+  for (let k = 0; k <= STEPS && ring.length; k++) {
+    const next: Region[] = [];
+    for (const r of ring) {
+      sum += newHomeWorth(r) + r.fac;
+      for (const j of r.nb) if (!seen.has(j) && newHome(nat, g.regions[j]) && g.regions[j].ctrl === nat) { seen.add(j); next.push(g.regions[j]); }
+    }
+    ring = next;
+  }
+  return sum;
+}
+
+/**
+ * Where the player's government would sail if his capital fell today, or null: the switch off, a country that is not
+ * his, too little left overseas, or, for one led from its colonies already, half of them lost. The best free port, by the town itself, the
+ * colony behind it and the troops in it; never one with an enemy army round it or beside it.
+ */
+export function seatFor(g: Game, nat: string): Region | null {
+  if (!exileSet(g) || nat !== g.human || !farOn(g) || g.flags.open !== 1) return null;
+  if (inExile(g, nat) && homeLost(g, nat) > 1 - EXILE.hold) return null;
+  const mine = g.regions.filter((r) => newHome(nat, r) && r.ctrl === nat);
+  if (mine.length < EXILE.least) return null;
+  const foe = (r: Region): boolean => r.units.some((u) => !u.dead && atWar(g, u.nat, nat));
+  const worth = (r: Region): number => 3 * r.vp + 2 * r.fac + (r.fort ? 1 : 0) + behind(g, nat, r) / 5 + r.units.reduce((s, u) => s + (u.nat === nat && !u.dead ? 0.5 * u.divs * u.str : 0), 0);
+  const ports = mine.filter((r) => r.port && r.id !== g.nations[nat].capital && !besieged(g, r) && !foe(r) && !r.nb.some((j) => foe(g.regions[j])));
+  return ports.map((r) => ({ r, w: worth(r) })).sort((a, b) => b.w - a.w || a.r.id - b.r.id)[0]?.r ?? null;
+}
+
+function moveSeat(g: Game, nat: string, to: Region): void {
+  const n = g.nations[nat];
+  for (const r of g.regions) if (r.owner === nat && r.cap && r !== to) r.cap = false;
+  to.cap = true;
+  n.capital = to.id;
+  g.capDist[nat] = capitalDistances(g, to.id);
+  g.supplyDirty = true;
+}
+
+/**
+ * The player's home country falls to `by`: his government sails, if it has anywhere to go. True where it did, and the
+ * country fights on; false where it falls as it always has (game.ts capitulate goes on).
+ */
+export function sailAway(g: Game, nat: string, by: string): boolean {
+  const seat = seatFor(g, nat);
+  if (!seat) return false;
+  const n = g.nations[nat], was = holdersNow(g), old = n.capital, home = theName(n, true);
+  if (inExile(g, nat)) {
+    // The seat in the colonies is lost and most of them are not: the government moves on, as Java's ports fell one by one.
+    if (n.pp > 0) n.pp *= EXILE.gold;
+    moveSeat(g, nat, seat);
+    headline(g, 'fall', fill(EXILE.lines.moves, { old: g.regions[old].name, adj: n.adj, seat: seat.name }), nat, seat.id, { arm: 'land', won: by, lost: nat });
+    return true;
+  }
+  const atHome = (r: Region): boolean => r.owner === nat && !r.overseas;
+  // What stood at home lays down its arms with it (as an army does that surrenders with its country: no memorial wall).
+  for (const c of [...g.corps]) if (c.nat === nat && atHome(g.regions[c.reg])) removeCorps(g, c);
+  g.airFleets = g.airFleets.filter((f) => f.nat !== nat || f.ship !== undefined || !atHome(g.regions[f.base]));
+  n.queue = [];
+  if (n.pp > 0) n.pp *= EXILE.gold;
+  // The ground at home is the victor's, but for what an ally's troops still hold.
+  for (const r of g.regions) {
+    if (!atHome(r) || r.ctrl !== nat) continue;
+    for (const k of ['siege', 'sgby', 'sgm', 'sgs', 'guard']) delete g.flags[`${k}:${r.id}`];
+    const stays = [...r.units, ...garrisonOf(r)].find((u) => !u.dead && u.nat !== nat && atWar(g, u.nat, by));
+    r.prev = r.ctrl; r.ctrl = stays ? stays.nat : by; r.since = g.turn;
+  }
+  g.flags[`exile:${nat}`] = g.turn;
+  g.flags[`exhome:${nat}`] = old;
+  moveSeat(g, nat, seat);
+  // Its army is what it has now: it is not weighed against the one it lost at home.
+  n.armyPeak = armySize(g, nat);
+  headline(g, 'fall', fill(EXILE.lines.sails, { Home: home, adj: n.adj, seat: seat.name }), nat, seat.id, { arm: 'land', won: by, lost: nat });
+  handedOver(g, was);
+  return true;
+}
+
+/** As its month opens: the old capital is in its own side's hands again, and the government goes home. */
+export function homeComing(g: Game, nat: string): boolean {
+  if (!inExile(g, nat)) return false;
+  const old = g.regions[g.flags[`exhome:${nat}`]], n = g.nations[nat];
+  if (!old || !n?.alive || !allied(g, nat, old.ctrl) || besieged(g, old)) return false;
+  const from = g.regions[n.capital], was = holdersNow(g);
+  // What his allies have freed of the country is his again; what the enemy still holds is still to be won.
+  for (const r of g.regions) if (r.owner === nat && !r.overseas && r.ctrl !== nat && allied(g, nat, r.ctrl) && !besieged(g, r)) { r.prev = r.ctrl; r.ctrl = nat; r.since = g.turn; }
+  delete g.flags[`exile:${nat}`];
+  delete g.flags[`exhome:${nat}`];
+  moveSeat(g, nat, old);
+  n.armyPeak = armySize(g, nat);
+  headline(g, 'event', fill(EXILE.lines.back, { Home: theName(n, true), adj: n.adj, seat: from?.name ?? '' }), nat, old.id);
+  handedOver(g, was);
+  return true;
+}
+
+/**
+ * A warning's words about the end of the campaign (danger.ts), put right where his government would sail instead: the
+ * country is lost, and he plays on. (Led from the colonies already, nothing is said of a home country that is gone.)
+ */
+export function endWords(g: Game, nat: string, text: string): string {
+  let t = text;
+  if (inExile(g, nat)) t = t.replace(/\bhome ground\b/g, 'ground').replace(/\bhome provinces\b/g, 'provinces');
+  const seat = seatFor(g, nat);
+  if (!seat) return t;
+  const ends = fill(EXILE.lines.ends, { seat: seat.name });
+  return t.replace(/\bgives in\b/g, 'is lost').replace(/\b([Yy])our campaign ends( with it)?\b/g, (_, y: string) => y + ends.slice(1));
+}

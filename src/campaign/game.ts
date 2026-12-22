@@ -27,6 +27,7 @@ import { liftDates } from './lift';
 import { RES, fuelAir, fuelMet, fuelSlows, hungerLost, resourcesTick, shortAttack, shortDefence, supDrafts, suppliesMet, willLost } from './resources';
 import { armDrafts, armShares, armWants, riflesMonth } from './rifles';
 import { crown, warGoesOn } from './domination';
+import { colonyLarder, homeComing, inExile, newHome, newHomeWorth, sailAway } from './exile';
 import { afterFall, recordFall, rememberWars, retaken, standsFreed } from './liberation';
 import { honour } from './guarantees';
 import { MORALE, forceMorale, heart, moraleBattle, moraleCapital, moraleMonth, moraleWord, nerve, raiseMorale, restedDrafts, restedMonth, restedOrg } from './morale';
@@ -799,7 +800,9 @@ export const placed = (g: Game, r: Region, nat: string): Corps[] => r.units.filt
 /** The army at home and on the Continent, in divisions. Troops in the colonies are not there to defend the homeland, and do not count. */
 export function armySize(g: Game, nat: string): number {
   let s = 0;
-  for (const c of g.corps) if (c.nat === nat && !g.regions[c.reg].overseas) s += c.divs * c.str;
+  // (A country led from its colonies, exile.ts: they are the homeland now.)
+  const away = inExile(g, nat);
+  for (const c of g.corps) if (c.nat === nat && (away || !g.regions[c.reg].overseas)) s += c.divs * c.str;
   return s;
 }
 
@@ -1069,7 +1072,7 @@ interface RailNow { step: Float64Array; home: Uint8Array }
  * with (by the holders' numbers) and the book's log as far as it had got then.
  */
 interface RoadsSeen { mask: Uint8Array; friend: Uint8Array; at: number }
-interface SupplyDrawn extends RoadsSeen { seeds: number[]; heads: number[]; cuts: number[]; carry: number[]; lands: number[]; ok: Uint8Array; reach: Float32Array; east: boolean; rail: RailNow | null }
+interface SupplyDrawn extends RoadsSeen { seeds: number[]; heads: number[]; cuts: number[]; carry: number[]; lands: number[]; larder: number[]; ok: Uint8Array; reach: Float32Array; east: boolean; rail: RailNow | null }
 /**
  * A country's sea lanes, with what its walk set out from, every answer it had on the way, and the call at which those
  * answers were last found good, with every country's friends and wars then (fkey, friendsKeyOf).
@@ -1226,7 +1229,7 @@ export function storesEnd(g: Game, nat: string, r: Region, staff = false): boole
 }
 
 /** One country's supply picture from its stores outward over the provinces its roads may pass, and its lines' lengths. */
-function drawSupply(g: Game, id: string, pass: Uint8Array, seeds: number[], heads: number[], cuts: number[], carry: number[], wide: boolean, long: string[], deep: Uint8Array, sand: Uint8Array, rail: RailNow): { ok: Uint8Array; reach: Float32Array; east: boolean; by: Int16Array | null } {
+function drawSupply(g: Game, id: string, pass: Uint8Array, seeds: number[], heads: number[], cuts: number[], carry: number[], larder: number[], wide: boolean, long: string[], deep: Uint8Array, sand: Uint8Array, rail: RailNow): { ok: Uint8Array; reach: Float32Array; east: boolean; by: Int16Array | null } {
   const size = g.regions.length;
   const ok = new Uint8Array(size);
   const q: number[] = [];
@@ -1248,6 +1251,8 @@ function drawSupply(g: Game, id: string, pass: Uint8Array, seeds: number[], head
   }
   // Beyond Europe the stores go only so far by road, and a depot nothing refills feeds the ground round it (cutoff.ts).
   const by = over ? trimRoads(g.regions, ok, seeds, cuts, carry, byLorry, (r) => r.owner === id, railsAt) : null;
+  // (Release 2, exile.ts) Colonies that feed their own garrisons: that ground and no step past it.
+  for (const j of larder) if (!ok[j] && pass[j]) ok[j] = 1;
   // A country with no supplied ground inside the Soviet Union has no line there to measure, and one with none in
   // the desert or overseas has none there: both tables stay empty, as the long way round would leave them.
   const reach = east ? reachInto(g, id, ok, long, deep, rail) : new Float32Array(size);
@@ -1564,15 +1569,17 @@ export function computeSupply(g: Game): void {
       heads.push(r.id, depot || !r.overseas ? 0 : (DESERT.ports[r.name] ?? DESERT.port) + sunk);
     }
     // (A cut depot feeds its country's own ground, so that ground is part of what the picture is kept by.)
+    // (Release 2, exile.ts, behind its switch: the colonies of a country with no ships for an army feed their own garrisons.)
+    const larder = colonyLarder(g, id);
     const lands = cuts.length ? g.regions.filter((r) => r.owner === id && r.id >= FAR_FIRST).map((r) => r.id) : cuts;
     // Its picture: the one kept, if nothing it was drawn from moved (the provinces its roads may pass are laid out only
     // to draw it again, or when its friends have changed).
     const kept = book.drawn.get(id);
-    if (kept && sameBytes(kept.seeds, seeds) && sameBytes(kept.heads, heads) && sameBytes(kept.cuts, cuts) && sameBytes(kept.carry, carry) && sameBytes(kept.lands, lands) && railHolds(kept.rail) && roadsHold(kept, friend, road)) {
+    if (kept && sameBytes(kept.seeds, seeds) && sameBytes(kept.heads, heads) && sameBytes(kept.cuts, cuts) && sameBytes(kept.carry, carry) && sameBytes(kept.lands, lands) && sameBytes(kept.larder, larder) && railHolds(kept.rail) && roadsHold(kept, friend, road)) {
       if (supplyCheck) {
         const pass = maskOf(friend, road);
         if (!sameBytes(pass, kept.mask)) throw new Error(`roads kept for ${id} in month ${g.turn} differ from fresh ones`);
-        const fresh = drawSupply(g, id, pass, seeds, heads, cuts, carry, wide, long, deep, sand, rail);
+        const fresh = drawSupply(g, id, pass, seeds, heads, cuts, carry, larder, wide, long, deep, sand, rail);
         if (!sameBytes(fresh.ok, kept.ok) || !sameBytes(fresh.reach, kept.reach)) throw new Error(`supply picture kept for ${id} in month ${g.turn} differs from a fresh one`);
       }
       const from = drawnFrom.get(kept.ok);
@@ -1582,11 +1589,11 @@ export function computeSupply(g: Game): void {
       continue;
     }
     const pass = maskOf(friend, road);
-    const drawn = drawSupply(g, id, pass, seeds, heads, cuts, carry, wide, long, deep, sand, rail);
+    const drawn = drawSupply(g, id, pass, seeds, heads, cuts, carry, larder, wide, long, deep, sand, rail);
     drawnFrom.set(drawn.ok, { seeds, cuts, carry, open, by: drawn.by });
     g.supply[id] = drawn.ok;
     g.reach[id] = drawn.reach;
-    book.drawn.set(id, { mask: pass, friend, at: logEnd, seeds, heads, cuts, carry, lands, ...drawn, rail: drawn.east ? rail : null });
+    book.drawn.set(id, { mask: pass, friend, at: logEnd, seeds, heads, cuts, carry, lands, larder, ...drawn, rail: drawn.east ? rail : null });
   }
   // An army at peace is fed by its own country wherever it stands.
   for (const c of g.corps) c.supplied = !g.nations[c.nat].atWar.length || !!g.supply[c.nat]?.[c.reg];
@@ -4401,6 +4408,8 @@ for (const a of CAP_MARKS.annexed ?? []) for (const name of a.regions) ANNEXED.s
  * the country it belongs to stays fallen. Otherwise its owner. Off, exactly release 1's 'owner and not overseas'.
  */
 export function homeOf(g: Game, r: Region): string | null {
+  // (A player's country led from its colonies, exile.ts: they are its home ground now, and the old country is the enemy's.)
+  if (r.owner === g.human && inExile(g, r.owner)) return r.overseas ? r.owner : null;
   if (overseasRead(g, r)) return null;
   if (yieldMarks(g)) {
     const a = ANNEXED.get(r.name);
@@ -4426,7 +4435,9 @@ export function annexMonth(g: Game): void {
 /** The share of a nation's home country, by worth, that is in enemy hands. */
 export function homeLost(g: Game, nat: string): number {
   let vp = 0, held = 0;
-  for (const r of g.regions) if (homeOf(g, r) === nat) { vp += r.vp; if (allied(g, nat, r.ctrl)) held += r.vp; }
+  // (A country led from its colonies stands or falls by them: exile.ts.)
+  if (inExile(g, nat)) { for (const r of g.regions) if (homeOf(g, r) === nat) { const w = newHomeWorth(r); vp += w; if (allied(g, nat, r.ctrl)) held += w; } }
+  else for (const r of g.regions) if (homeOf(g, r) === nat) { vp += r.vp; if (allied(g, nat, r.ctrl)) held += r.vp; }
   return vp ? 1 - held / vp : 0;
 }
 
@@ -4604,6 +4615,8 @@ function nearestFriendly(g: Game, c: Corps): Region | null {
 export function capitulate(g: Game, nat: string, by: string, said?: string): void {
   const X = g.nations[nat];
   if (!X.alive) return;
+  // (Release 2, exile.ts, behind its switch) The player's government sails to his colonies and fights on.
+  if (sailAway(g, nat, by)) return;
   const was = holdersNow(g); // settled towns (release 2): ground handed over here starts settling this month
   X.alive = false;
   X.fellOn = { turn: g.turn, week: g.week, to: by, how: 'beaten' };
@@ -7586,6 +7599,7 @@ export function startPhase(g: Game, nat: string): void {
   for (const x of growTowns(g, nat)) if (nat === g.human) headline(g, 'info', x.words, nat, x.region);
   engineersMonth(g, nat);
   if (nat !== g.human) n.pp = Math.min(n.pp, PRODUCTION.aiBank[canBuildYet(g, nat) ? 1 : 0]);
+  homeComing(g, nat);
   n.armyPeak = Math.max(n.armyPeak, armySize(g, nat));
   if (tempo) g.flags[`tempo:${nat}:${g.turn}`] = 1;
   storyMonth(g, nat);

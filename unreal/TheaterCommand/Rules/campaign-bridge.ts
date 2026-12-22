@@ -144,6 +144,7 @@ import { PARLEY, parleyAccept, parleyAsk, parleyHas, parleySet, parleyView, parl
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
 import { CUTOFF } from '../../../src/campaign/cutoff';
+import { EXILE, exileSet, setExile } from '../../../src/campaign/exile';
 import { WIDER, callWider, setWider, widerSet, widerView, widerWords } from '../../../src/campaign/wider';
 import { ROADS, roadsSet, seatOrder, seatView, setRoads } from '../../../src/campaign/roads';
 import { setWingByDate, wingByDateOn } from '../../../src/campaign/carriers';
@@ -1257,6 +1258,8 @@ function drawView(step = false) {
     berths: berthsSet(s),
     // (Release 2, wider.ts) Whether the player of a smaller country may call up more of its people than the yearly classes bring (the switch as set: it reads in the grand campaign).
     widerCall: widerSet(s),
+    // (Release 2, exile.ts) Whether the player's government sails to his colonies and fights on when his home country falls (the switch as set: it reads on the whole-world chart).
+    exile: exileSet(s),
     // (Release 2, roads.ts) Whether the computer's Japan chooses among several plans of war, the choice differing from war to war (the switch as set: it reads on the whole-world chart, at the stops that keep no book, and never for a player's Japan).
     roads: roadsSet(s),
     wingByDate: wingByDateOn(s),
@@ -9066,6 +9069,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = widerSet(s) ? WIDER.says.on : WIDER.says.off;
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'exilerule') {
+    // (Release 2, exile.ts) Fight on from the colonies, switched in any month. Built switched off, for Brian to choose.
+    setExile(s, part[1] === 'on');
+    ok = true;
+    note = exileSet(s) ? EXILE.says.on : EXILE.says.off;
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'roadsrule') {
     // (Release 2, roads.ts) Japan's war plans, switched in any month. Built switched off, for Brian to choose.
     setRoads(s, part[1] === 'on');
@@ -11100,6 +11110,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, wider.ts: A wider call-up, 22 December 2026. Built switched off: its ship list row ships OFF until it
   // has been seen on the Mac, so this is reached only when that row is turned on or a run asks by name.)
   widerrule: (s) => setWider(s, true),
+  // (Release 2, exile.ts: Fight on from the colonies, 22 December 2026. Built switched off: its ship list row ships OFF
+  // until Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
+  exilerule: (s) => setExile(s, true),
   // (Release 2, roads.ts: Japan's war plans, 16 December 2026. Built switched off: its ship list row ships OFF until
   // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
   roadsrule: (s) => setRoads(s, true),

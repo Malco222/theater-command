@@ -2,6 +2,7 @@
 // what is left buys new formations and fortifications that take months to arrive.
 // The numbers live in data/campaign/production.json so they can be changed without code.
 
+import { EXILE, inExile } from './exile';
 import { byHand } from './depth';
 import data from '../../data/campaign/production.json';
 import budgetData from '../../data/campaign/budget.json';
@@ -256,9 +257,11 @@ export function provinceYield(g: Game, r: Region, nat: string = r.ctrl, whole = 
   // and of the Americas pay as they always have, and so does ground a conqueror has taken.
   // (An ally that keeps such a colony for its fallen country is no conqueror: the Indies in Britain's keeping after
   // May 1940 are no more a purse of London's than India is, and pay her a tenth of a keeper's share.)
-  const far = farColony(r) && (own || allied(g, nat, r.owner)) ? BUDGET.farColony : null;
-  const fac = (own ? works : works * (PRODUCTION.occupiedIncome + lift)) * (far?.fac ?? 1);
-  const k = !own ? BUDGET.occupied + lift : colonyPurse(r) ? BUDGET.overseas : 1;
+  // (A country led from its colonies, exile.ts: their treasury is its own, and pays it more than the tenth.)
+  const seat = own && !!r.overseas && inExile(g, nat);
+  const far = !seat && farColony(r) && (own || allied(g, nat, r.owner)) ? BUDGET.farColony : null;
+  const fac = (own ? works : works * (PRODUCTION.occupiedIncome + lift)) * (seat ? EXILE.works : far?.fac ?? 1);
+  const k = !own ? BUDGET.occupied + lift : seat ? EXILE.purse : colonyPurse(r) ? BUDGET.overseas : 1;
   // (One cut, not two: ruling 234(e)3. Where the far colony's tenth is taken, ruling 214's factor is not, and the
   // ground pays as any country's far colony does; the factor falls on the rest of that country's ground.)
   const worth = bare || !budgeted(g) || far ? 1 : landFactor(r);
@@ -266,7 +269,7 @@ export function provinceYield(g: Game, r: Region, nat: string = r.ctrl, whole = 
   // A harbour blocked pays nothing until it is mended (prizes.ts), and an oilfield alight pays only for the wells still at work.
   const port = r.port && (whole || prizeOut(g, r, 'harbour') <= 0) ? BUDGET.port * k * worth * (far?.port ?? 1) * share : 0;
   const oil = r.oil ? BUDGET.oil * k * (whole ? 1 : 1 - fieldOut(g, r)) * (far?.oil ?? 1) * share : 0;
-  const capital = own && g.nations[nat]?.capital === r.id ? BUDGET.capital : 0;
+  const capital = own && g.nations[nat]?.capital === r.id ? BUDGET.capital * (seat ? EXILE.court : 1) : 0;
   // A town damaged by bombs, shells or the fighting pays that much less from all that stands in it, until it is
   // repaired (citydamage.ts). Its oilfields lie outside it. (Trade's reading, `bare`, sees the town as it was built.)
   const dmg = bare ? 0 : damageOf(g, r);
@@ -514,7 +517,8 @@ export function corpsName(nat: string, kind: Kind, no: number): string {
 export const isHome = (g: Game, nat: string, r: Region): boolean => r.owner === nat && r.ctrl === nat;
 
 /** Where new formations can be raised: at home, not in the colonies. Troops for overseas are raised at home and shipped. */
-export const canRaise = (g: Game, nat: string, r: Region): boolean => isHome(g, nat, r) && !r.overseas && !besieged(g, r);
+// (A country led from its colonies raises them in the colonies' ports: exile.ts.)
+export const canRaise = (g: Game, nat: string, r: Region): boolean => isHome(g, nat, r) && (!r.overseas || (inExile(g, nat) && (r.port || r.cap))) && !besieged(g, r);
 
 /**
  * Orders a new corps. The points are paid now; the corps arrives in a few months. 'revive' names a destroyed
