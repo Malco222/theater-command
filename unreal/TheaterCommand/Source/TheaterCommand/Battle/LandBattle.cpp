@@ -1299,7 +1299,11 @@ void ALandBattle::LoadInks()
 	{
 		UMaterialInterface* Boughs = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_LandBoughs.M_LandBoughs"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		BoughInk = Boughs ? UMaterialInstanceDynamic::Create(Boughs, this) : nullptr;
-		if (!Boughs)
+		if (Boughs)
+		{
+			UE_LOG(LogTheater, Display, TEXT("Land battle: the trees and hedges grown leaf by leaf (\"leaftrees\"), on M_LandBoughs"));
+		}
+		else
 		{
 			static bool bToldNoBoughs = false;
 			if (!bToldNoBoughs)
@@ -3334,7 +3338,8 @@ void ALandBattle::LayThings()
 			// (a big thing casts no shadow past the trees' crowns, a house none past 1,200 m)
 			if (bBig && CrownFrom > 0.0f && (TreesTo <= 0.0f || CrownFrom < TreesTo))
 			{
-				Further.Add({ &Last, FMath::Max(static_cast<double>(CrownFrom), Plain * 1.2), false });
+				const bool bOwn = Shape.bBoughs && !Shape.CrownCards.Empty(); // (a jungle's edge, LandTree's)
+				Further.Add({ bOwn ? &Shape.Crown : &Last, FMath::Max(static_cast<double>(CrownFrom), Plain * 1.2), false, bOwn ? &Shape.CrownCards : nullptr });
 			}
 			else if (bHouse)
 			{

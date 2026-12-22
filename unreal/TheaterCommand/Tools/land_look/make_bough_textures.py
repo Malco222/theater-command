@@ -9,14 +9,20 @@ off, so a tree is cut out leaf by leaf at every distance.
 
 writes, beside this script:
 
-T_LandBoughs.png   2048 px, sixteen cells of 512 (four rows of four, from the top left), each a card's whole picture,
-                   the branch's foot at the bottom middle:
+T_LandBoughs.png   2048 by 4096 px, thirty-two cells of 512 (eight rows of four, from the top left), each a card's whole
+                   picture, the branch's foot at the bottom middle:
                        0 oak            1 round (hazel, maple)  2 oval (elm, beech, apple)  3 thorn (hawthorn)
                        4 ash (feathered) 5 birch, poplar        6 fir, spruce               7 pine
                        8 bough, dense    9 bough, dense, other 10 bough, airy              11 fir bough
-                      12 olive, willow  13 olive bough         14 palm leaf                 15 cypress, juniper
+                      12 olive          13 olive bough         14 date palm's leaf          15 cypress, juniper
+                      16 bare twigs     17 bare bough          18 birch's bare twigs        19 thorn's bare twigs
+                      20 fir under snow 21 fir limb under snow 22 willow's hanging shoots   23 big leaves (the jungle)
+                      24 their bough    25 coconut palm's leaf 26 bamboo                    27 fir limb, from above
+                      28 twigs in snow  29 bough in snow       30 thorn in snow             31 pine bough
                    RGB  linear numbers, not colours: 0.5 is the card's paint as it is. Every cell has the same mean over
-                        its leaves (LEVEL), so a tree keeps its brightness as it goes from one level to the next.
+                        its leaves (LEVEL), so a tree keeps its brightness as it goes from one level to the next. The
+                        cells in snow (20, 21, 28, 29, 30) carry their own colours, white and green or brown, for a card
+                        painted SNOW_PAINT (LandTree's Snowy): snow and needles can't both be shades of one paint.
                    A    the leaves and twigs (1); between them 0, written as 1/255 (as T_LandLeaves).
 
 Each cell is a branch grown in three dimensions (twigs off twigs, a leaf at each place on its own stalk and turned its
@@ -36,9 +42,14 @@ from PIL import Image, ImageDraw, ImageFilter
 HERE = os.path.dirname(os.path.abspath(__file__))
 CELL = 512
 ACROSS = 4
+DOWN = 8
 SS = 3  # drawn at three times the size, then brought down: soft edges
 SEED = 19441222
 LEVEL = 0.47  # every cell's mean over its leaves
+
+# The paint a card in snow wears (sRGB), and the colours its picture holds beneath it (sRGB).
+SNOW_PAINT = (178, 184, 192)
+UNDER = {"fir": (44, 62, 46), "twig": (92, 80, 70)}
 
 LIGHT = np.array([0.18, 0.62, 0.76])  # (toward the light: mostly the viewer's side, from above)
 LIGHT = LIGHT / np.linalg.norm(LIGHT)
@@ -90,6 +101,8 @@ class Branch:
     def __init__(self):
         self.leaves = []  # (foot, way, normal, length, width, kind, tone, tint)
         self.twigs = []   # (from, to, radius from, radius to)
+        self.snow = []    # (from, to, half width from, half width to, tone): snow lying along a twig
+        self.under = None # what is under the snow (UNDER), when the picture carries its own colours
 
     def leaf(self, foot, way, normal, length, width, kind, tone, tint):
         self.leaves.append((foot, way, normal, length, width, kind, tone, tint))
@@ -101,6 +114,8 @@ class Branch:
             self.leaves.append((at + m @ (foot * scale), m @ way, m @ normal, length * scale, width * scale, kind, t * tone, tint))
         for a, b, r0, r1 in other.twigs:
             self.twigs.append((at + m @ (a * scale), at + m @ (b * scale), r0 * scale, r1 * scale))
+        for a, b, w0, w1, t in other.snow:
+            self.snow.append((at + m @ (a * scale), at + m @ (b * scale), w0 * scale, w1 * scale, t * tone))
 
 
 def grow_twig(b, at, way, length, radius, bend, rng, steps=8):
@@ -312,13 +327,205 @@ def bough(rng, make, size, sprays, wide=0.5, heads=11, open_=0.0):
     return b
 
 
+
+# ---- winter ---------------------------------------------------------------------------------------------------------
+
+def bare(rng, size, sides, thin=1.0, droop=0.0, fan=0.9, fine=3, crook=0.35, snow=0.0):
+    """A branch end with its leaves down: a stem, side twigs, twigs off those and spurs off those, thin at their ends.
+    snow: how thick it lies along them, in metres; nought for none."""
+    b = Branch()
+    b.under = "twig" if snow > 0.0 else None
+
+    def one(at, way, length, radius, depth):
+        pts, ways = grow_twig(b, at, way, length, radius, crook * rng.standard_normal(), rng, 9 if depth == 0 else 6)
+        if droop > 0.0:
+            # (hung: each point let down by how far it is along)
+            n = len(pts)
+            drop = [np.array([0.0, -droop * length * (j / (n - 1)) ** 2 * (0.3 if depth == 0 else 0.8), 0.0]) for j in range(n)]
+            del b.twigs[-(n - 1):]
+            pts = [p + d for p, d in zip(pts, drop)]
+            for j in range(n - 1):
+                f0, f1 = 1.0 - 0.75 * j / (n - 1), 1.0 - 0.75 * (j + 1) / (n - 1)
+                b.twigs.append((pts[j], pts[j + 1], radius * f0, radius * f1))
+        if snow > 0.0:
+            for j in range(len(pts) - 1):
+                level = 1.0 - abs(float(unit(pts[j + 1] - pts[j])[1])) ** 3
+                if level < 0.3 or rng.random() < (0.15 if depth < 2 else 0.5):
+                    continue
+                up = np.array([0.0, 0.9 * radius + 0.9 * snow, 0.012])
+                w = snow * (0.55 + 0.7 * rng.random()) * (1.0 if depth < 2 else 0.75) * (0.55 + 0.45 * level)
+                b.snow.append((pts[j] + up, pts[j + 1] + up, w, w * 0.9, 1.0 + 0.05 * rng.standard_normal()))
+        if depth >= fine:
+            return
+        count = sides if depth == 0 else max(3, int(sides * 0.62))
+        for k in range(count):
+            t = (0.12 if depth == 0 else 0.2) + 0.78 * (k + 0.7 * rng.random()) / count
+            i = min(len(pts) - 2, int(t * (len(pts) - 1)))
+            s = 1.0 if k % 2 == 0 else -1.0
+            w = ways[i]
+            aside = unit(np.cross(w, np.array([0.0, 0.0, 1.0])))
+            out = unit(w * (0.75 + 0.25 * rng.random()) + aside * (s * fan * (0.7 + 0.6 * rng.random())) + np.array([0.0, 0.1, 0.55 * rng.standard_normal()]))
+            one(pts[i], out, length * (0.62 - 0.3 * t) * (0.75 + 0.5 * rng.random()), radius * 0.6, depth + 1)
+
+    one(np.zeros(3), unit(np.array([0.06 * rng.standard_normal(), 1.0, 0.0])), size * 0.88, 0.009 * size * thin, 0)
+    return b
+
+
+def bare_bough(rng, size=4.6, heads=9, snow=0.0):
+    """A whole bough with its leaves down: limbs from under its foot fanning to its heads, bare twigs on each."""
+    b = Branch()
+    b.under = "twig" if snow > 0.0 else None
+    base = np.array([0.0, 0.0, 0.0])
+    for k in range(heads):
+        a = 0.5 * math.pi + (k / (heads - 1) - 0.5) * 2.3 + 0.12 * rng.standard_normal()
+        long_ = size * (0.42 + 0.2 * rng.random()) * (0.72 + 0.28 * math.sin(a))
+        out = unit(np.array([math.cos(a), max(0.12, math.sin(a)), 0.4 * rng.standard_normal()]))
+        z = unit(np.array([0.0, 0.1, 1.0]) + 0.3 * rng.standard_normal(3))
+        z = unit(z - out * float(np.dot(z, out)))
+        start = base + out * (0.16 * size * rng.random())
+        b.put(bare(rng, 1.0, 9, thin=0.72, fine=3, crook=0.45, snow=snow / long_), start, np.cross(out, z), out, z, long_ * 1.05, 1.0 + 0.1 * rng.standard_normal())
+        far = base + out * long_ * (0.5 + 0.3 * rng.random())
+        out2 = unit(out + np.array([0.3 * rng.standard_normal(), 0.5, 0.3 * rng.standard_normal()]))
+        z2 = unit(z - out2 * float(np.dot(z, out2)))
+        b.put(bare(rng, 1.0, 9, thin=0.6, fine=3, crook=0.45, snow=snow / (0.5 * size)), far, np.cross(out2, z2), out2, z2, 0.42 * size * (0.8 + 0.4 * rng.random()), 1.0 + 0.1 * rng.standard_normal())
+    return b
+
+
+def snowed(b, rng, thick, share):
+    """Snow along a fir's twigs: pads as wide as the needles are long, broken here and there, the needles' tips dark
+    round them."""
+    b.under = "fir"
+    for a, c, r0, r1 in list(b.twigs):
+        if rng.random() > share:
+            continue
+        w = thick * (0.6 + 0.7 * rng.random())
+        up = np.array([0.0, 0.012, 0.035])
+        b.snow.append((a + up, c + up, w, w * 0.85, 1.0 + 0.05 * rng.standard_normal()))
+    return b
+
+
+def fir_limb(rng, snow=0.0, size=3.6):
+    """A spruce's whole limb from above: a long stem, its side fronds paired and shortening to the tip, hanging a
+    little, over one another."""
+    b = Branch()
+    stem, ways = grow_twig(b, np.zeros(3), np.array([0.0, 1.0, 0.0]), size * 0.9, 0.012 * size, 0.15 * rng.standard_normal(), rng, 14)
+    n = 11
+    for k in range(n):
+        t = 0.03 + 0.9 * (k + 0.3 * rng.random()) / n
+        i = min(len(stem) - 2, int(t * (len(stem) - 1)))
+        for s in (-1.0, 1.0):
+            reach = size * (0.46 * (1.0 - t) ** 0.7 + 0.1) * (0.8 + 0.4 * rng.random())
+            out = unit(np.array([s, 0.62 + 0.3 * rng.random(), -0.12 + 0.2 * rng.standard_normal()]))
+            z = unit(np.array([0.12 * s, 0.1, 1.0]) + 0.22 * rng.standard_normal(3))
+            z = unit(z - out * float(np.dot(z, out)))
+            one = conifer(rng, 1.0, 0.055 / reach * 1.1)
+            if snow > 0.0:
+                snowed(one, rng, snow / reach, 0.4)
+            b.put(one, stem[i] + np.array([0.0, 0.0, 0.05 * rng.random()]), np.cross(out, z), out, z, reach, 1.0 + 0.1 * rng.standard_normal())
+    tip = conifer(rng, 1.0, 0.055 / (0.4 * size))
+    if snow > 0.0:
+        snowed(tip, rng, snow / (0.4 * size), 0.4)
+        b.under = "fir"
+    b.put(tip, stem[-4], np.array([1.0, 0, 0]), np.array([0, 1.0, 0]), np.array([0, 0, 1.0]), 0.4 * size, 1.0)
+    return b
+
+
+# ---- warmer lands ---------------------------------------------------------------------------------------------------
+
+def shoots(rng, size=2.4):
+    """A willow's hanging shoots: long whips side by side from the card's foot, which hangs uppermost, a narrow leaf at
+    every few centimetres on each."""
+    b = Branch()
+    for k in range(64):
+        x0 = 0.12 * size * rng.standard_normal()
+        lean = 0.32 * x0 / (0.12 * size) * 0.5 + 0.1 * rng.standard_normal()
+        length = size * (0.45 + 0.5 * rng.random())
+        pts, ways = grow_twig(b, np.array([x0, 0.12 * size * rng.random(), 0.12 * size * rng.standard_normal()]), unit(np.array([lean, 1.0, 0.1 * rng.standard_normal()])), length, 0.0022 * size, 0.12, rng, 10)
+        tone, tint = 1.0 + 0.12 * rng.standard_normal(), 0.5 + 0.08 * rng.standard_normal()
+        n = int(length / 0.03)
+        for q in range(n):
+            f = 0.999 * (q + rng.random()) / n * (len(pts) - 1)
+            i = int(f)
+            at = pts[i] + (pts[i + 1] - pts[i]) * (f - i)
+            s = 1.0 if q % 2 == 0 else -1.0
+            way = unit(ways[i] * 0.85 + np.array([0.5 * s, 0.0, 0.0]) + 0.22 * rng.standard_normal(3))
+            b.leaf(at, way, leaf_facing(way, rng, 0.5), 0.12 * (0.75 + 0.5 * rng.random()), 0.026, "narrow", tone, tint)
+    return b
+
+
+def big_leaves(rng, size=1.7, leaf=0.27):
+    """A jungle tree's branch end: big leathery leaves in whorls at the ends of a few stout twigs."""
+    b = Branch()
+    stem, ways = grow_twig(b, np.zeros(3), np.array([0.0, 1.0, 0.0]), size * 0.72, 0.01 * size, 0.3 * rng.standard_normal(), rng, 9)
+    ends = [(stem[-1], ways[-1])]
+    for k in range(13):
+        t = 0.1 + 0.8 * (k + 0.5 * rng.random()) / 13
+        i = min(len(stem) - 2, int(t * (len(stem) - 1)))
+        s = 1.0 if k % 2 == 0 else -1.0
+        out = unit(np.array([s * (0.8 + 0.4 * rng.random()), 0.55 + 0.3 * rng.random(), 0.6 * rng.standard_normal()]))
+        pts, w2 = grow_twig(b, stem[i], out, size * (0.44 - 0.22 * t) * (0.8 + 0.4 * rng.random()), 0.006 * size, 0.3, rng, 6)
+        ends.append((pts[-1], w2[-1]))
+        ends.append((pts[3], w2[3]))
+    for at, way in ends:
+        tone, tint = 1.0 + 0.12 * rng.standard_normal(), 0.5 + 0.08 * rng.standard_normal()
+        for q in range(7):
+            turn = across(way, rng)
+            open_ = 0.7 + 0.6 * rng.random()
+            lw = unit(way * math.cos(open_) + turn * math.sin(open_) - np.array([0.0, 0.25 * rng.random(), 0.0]))
+            length = leaf * (0.7 + 0.5 * rng.random())
+            b.leaf(at, lw, leaf_facing(lw, rng, 0.42), length, length * 0.42, "oval", tone * (1.0 + 0.08 * rng.standard_normal()), tint)
+    return b
+
+
+def coconut(rng, size=4.6):
+    """A coconut palm's leaf: its rib up the card, its leaflets long, close and hanging, the whole feather full."""
+    b = Branch()
+    stem = [np.array([0.0, size * 0.95 * j / 16.0, 0.0]) for j in range(17)]
+    for j in range(16):
+        b.twigs.append((stem[j], stem[j + 1], 0.011 * size * (1.0 - 0.045 * j), 0.011 * size * (1.0 - 0.045 * (j + 1))))
+    n = 84
+    for k in range(n):
+        t = 0.12 + 0.875 * k / n
+        f = t * (len(stem) - 1)
+        i = min(len(stem) - 2, int(f))
+        at = stem[i] + (stem[i + 1] - stem[i]) * (f - i)
+        long_ = size * 0.36 * min(1.0, 1.9 * (1.02 - t)) ** 0.6 * min(1.0, 0.45 + 2.2 * (t - 0.1)) * (0.85 + 0.25 * rng.random())
+        for s in (-1.0, 1.0):
+            if rng.random() < 0.07:
+                continue
+            way = unit(np.array([s, 0.5 + 0.25 * rng.random(), 0.18 * rng.standard_normal()]))
+            tone, tint = 1.0 + 0.13 * rng.standard_normal(), 0.5 + 0.06 * rng.standard_normal()
+            b.leaf(at, way, leaf_facing(way, rng, 0.3), long_ * 0.66, size * 0.0165, "narrow", tone, tint)
+            hang = unit(way + np.array([0.0, 0.35 - 0.6 * rng.random(), 0.0]))
+            b.leaf(at + way * long_ * 0.42, hang, leaf_facing(hang, rng, 0.35), long_ * 0.6, size * 0.014, "narrow", tone * 0.93, tint)
+    return b
+
+
+def bamboo(rng, size=2.2):
+    """A bamboo culm's side: thin branches climbing off it, narrow leaves in hands at their ends, hanging."""
+    b = Branch()
+    for k in range(52):
+        x = size * 0.36 * (2.0 * rng.random() - 1.0)
+        y = size * (0.06 + 0.74 * rng.random())
+        at = np.array([x * 0.55, y, 0.14 * size * rng.standard_normal()])
+        out = unit(np.array([1.3 * x / (0.36 * size) + 0.3 * rng.standard_normal(), 0.75 + 0.3 * rng.random(), 0.3 * rng.standard_normal()]))
+        pts, w2 = grow_twig(b, at, out, size * (0.16 + 0.1 * rng.random()), 0.0025 * size, 0.6, rng, 5)
+        tone, tint = 1.0 + 0.13 * rng.standard_normal(), 0.5 + 0.09 * rng.standard_normal()
+        for j in (2, 3, 4, 5):
+            for q in range(4):
+                way = unit(w2[j] * 0.6 + across(w2[j], rng) * 0.7 - np.array([0.0, 0.3 + 0.6 * rng.random(), 0.0]))
+                b.leaf(pts[j], way, leaf_facing(way, rng, 0.45), 0.2 * (0.7 + 0.5 * rng.random()), 0.03, "narrow", tone, tint)
+    b.twigs.append((np.array([0.0, 0.0, -0.2]), np.array([0.06 * size, 0.9 * size, -0.2]), 0.008 * size, 0.003 * size))
+    return b
+
+
 # ---- drawing --------------------------------------------------------------------------------------------------------
 
 def fit(b, size, margin=0.015, whole=False):
     """What makes a branch fill its card: metres to the card's share, its foot at the bottom middle; a whole bough, which
     is hung by its middle, has its leaves in the middle of the card. (No leaf is cut by
     the card's rim but one in a thousand: a straight edge of leaves gives a card away.)"""
-    pts = np.array([l[0] + l[1] * l[3] for l in b.leaves])
+    pts = np.array([l[0] + l[1] * l[3] for l in b.leaves] or [t[1] for t in b.twigs])
     lo, hi = np.percentile(pts, 0.1, axis=0), np.percentile(pts, 99.9, axis=0)
     low = lo[1] if whole else min(0.0, lo[1])
     span = max(hi[0] - lo[0], hi[1] - low)
@@ -336,17 +543,21 @@ def draw(b, size, deep_dark=0.55, near_dark=0.6, twig_tone=0.45, midrib=True, wh
     def at(p):
         return ((p[0] - mid) * k + 0.5 * S, S * (1.0 - 0.015) - (p[1] - low) * k)
 
-    zs = np.array([l[0][2] + 0.5 * l[1][2] * l[3] for l in b.leaves])
+    zs = np.array([l[0][2] + 0.5 * l[1][2] * l[3] for l in b.leaves] or [t[1][2] for t in b.twigs])
+    bare_ = not b.leaves
     z0, z1 = np.percentile(zs, 2), np.percentile(zs, 98)
     span = max(1e-6, z1 - z0)
     alpha, value = Image.new("L", (S, S), 0), Image.new("L", (S, S), 0)
     warm, depth = Image.new("L", (S, S), 128), Image.new("L", (S, S), 0)
-    da, dv, dw, dz = (ImageDraw.Draw(i) for i in (alpha, value, warm, depth))
+    white = Image.new("L", (S, S), 0)
+    da, dv, dw, dz, ds = (ImageDraw.Draw(i) for i in (alpha, value, warm, depth, white))
     things = []
     for l in b.leaves:
         things.append((l[0][2] + 0.5 * l[1][2] * l[3], 0, l))
     for t in b.twigs:
         things.append((0.5 * (t[0][2] + t[1][2]), 1, t))
+    for w in b.snow:
+        things.append((0.5 * (w[0][2] + w[1][2]) + 0.004, 2, w))
     things.sort(key=lambda q: q[0])
     for z, what, one in things:
         d = float(np.clip((z - z0) / span, 0.0, 1.0))
@@ -354,13 +565,29 @@ def draw(b, size, deep_dark=0.55, near_dark=0.6, twig_tone=0.45, midrib=True, wh
         if what == 1:
             a, c, r0, r1 = one
             pa, pc = at(a), at(c)
-            w = max(1.0, (r0 + r1) * k)
+            # (bare twigs are the whole picture: none thinner than the picture can hold)
+            w = max(1.15 * SS if bare_ else 1.0, (r0 + r1) * k)
             line = [pa, pc]
+            if bare_:
+                run = unit(c - a)
+                twig_tone = 0.62 + 0.3 * abs(float(run[0])) + 0.12 * float(rng_of(a))
             iw = max(1, int(round(w)))
             da.line(line, fill=255, width=iw)
             dv.line(line, fill=int(128 * twig_tone * (0.8 + 0.4 * d)), width=iw)
-            dw.line(line, fill=215, width=iw)
+            dw.line(line, fill=128 if bare_ else 215, width=iw)
             dz.line(line, fill=zb, width=iw)
+            ds.line(line, fill=0, width=iw)
+            continue
+        if what == 2:
+            a, c, w0, w1, tone = one
+            pa, pc = at(a), at(c)
+            iw = max(int(1.2 * SS), int(round((w0 + w1) * k)))
+            v = int(np.clip(128 * tone * (0.9 + 0.12 * d), 8, 250))
+            for dr, f in ((da, 255), (dv, v), (dw, 128), (dz, zb), (ds, 255)):
+                dr.line([pa, pc], fill=f, width=iw)
+                for p, wd in ((pa, iw), (pc, iw)):
+                    r = 0.5 * wd
+                    dr.ellipse([p[0] - r, p[1] - r, p[0] + r, p[1] + r], fill=f)
             continue
         foot, way, normal, length, width, kind, tone, tint = one
         side = np.cross(way, normal)
@@ -381,6 +608,7 @@ def draw(b, size, deep_dark=0.55, near_dark=0.6, twig_tone=0.45, midrib=True, wh
                     dv.polygon(poly_all, fill=vv)
                     dw.polygon(poly_all, fill=int(np.clip(tint, 0.1, 0.9) * 255))
                     dz.polygon(poly_all, fill=zb)
+                    ds.polygon(poly_all, fill=0)
                 continue
             vv = int(np.clip(128 * v, 8, 250))
             da.polygon(poly, fill=255)
@@ -412,7 +640,13 @@ def draw(b, size, deep_dark=0.55, near_dark=0.6, twig_tone=0.45, midrib=True, wh
     cover = small(np.where(a > 0.5, 1.0, 0.0))
     v = small(v) / np.maximum(cover, 1e-3) / 255.0
     w = small(w) / np.maximum(cover, 1e-3) / 255.0
-    return v * shade, np.where(cover > 0.02, w, 0.5), cover
+    snow = small(np.where(a > 0.5, np.asarray(white, dtype=np.float32), 0.0)) / np.maximum(cover, 1e-3) / 255.0
+    return v * shade, np.where(cover > 0.02, w, 0.5), cover, snow, shade
+
+
+def rng_of(p):
+    """A number from 0 to 1 that goes with a place."""
+    return math.modf(abs(math.sin(float(p[0]) * 127.1 + float(p[1]) * 311.7 + float(p[2]) * 74.7)) * 43758.5453)[0]
 
 
 def dilate_into_clear(rgb, alpha, steps=40):
@@ -471,6 +705,22 @@ CELLS = [
     ("olivebough", lambda r: bough(r, lambda q: broadleaf(q, "narrow", 1.2, 0.09, 0.027, 11, 18, droop=0.1), 3.6, 52, heads=11)),
     ("palm", lambda r: palm(r, 4.0)),
     ("cypress", lambda r: cypress(r, 2.4)),
+    ("twigs", lambda r: bare(r, 1.7, 13)),
+    ("twigbough", lambda r: bare_bough(r)),
+    ("birchtwigs", lambda r: bare(r, 1.7, 16, thin=0.75, droop=0.5, fan=0.6)),
+    ("thorntwigs", lambda r: bare(r, 1.1, 19, thin=1.0, fan=1.15, crook=0.6)),
+    ("snowfir", lambda r: snowed(conifer(r, 1.3, 0.05), r, 0.019, 0.42)),
+    ("snowfirlimb", lambda r: fir_limb(r, snow=0.027)),
+    ("shoots", lambda r: shoots(r)),
+    ("bigleaf", lambda r: big_leaves(r)),
+    ("bigbough", lambda r: bough(r, lambda q: big_leaves(q, 1.5, 0.3), 5.2, 44, heads=11, open_=0.5)),
+    ("coconut", lambda r: coconut(r)),
+    ("bamboo", lambda r: bamboo(r)),
+    ("firlimb", lambda r: fir_limb(r)),
+    ("snowtwigs", lambda r: bare(r, 1.7, 13, snow=0.0065)),
+    ("snowtwigbough", lambda r: bare_bough(r, snow=0.013)),
+    ("snowthorn", lambda r: bare(r, 1.1, 19, thin=1.0, fan=1.15, crook=0.6, snow=0.0045)),
+    ("pinebough", lambda r: bough(r, lambda q: pine(q), 4.2, 22, heads=10, open_=0.6)),
 ]
 
 
@@ -496,19 +746,28 @@ def cell(k):
     name, make = CELLS[k]
     rng = np.random.default_rng(SEED + 101 * k)
     b = make(rng)
-    far = name.endswith("bough") or name == "bough2"
-    v, w, a = draw(b, CELL, midrib=not far, whole=far, deep_dark=0.75 if far else 0.5, near_dark=0.7 if far else 0.55)
-    on = a > 0.5
-    v = v * (LEVEL / max(1e-3, float(v[on].mean())))
+    far = name in ("bough", "bough2", "airybough", "firbough", "olivebough", "bigbough", "pinebough")
+    v, w, a, snow, shade = draw(b, CELL, midrib=not far, whole=far, deep_dark=0.75 if far else 0.5, near_dark=0.7 if far else 0.55)
+    on = a > (0.5 if b.leaves else 0.3)
     warmth = (w - 0.5) * 2.0
-    rgb = np.stack([v * (1.0 + 0.14 * warmth), v, v * (1.0 - 0.22 * warmth)], axis=-1)
+    if b.under:
+        # (its own colours: what is under the snow by its own light, the snow near white, blue in its shade)
+        lin = lambda c: np.array([((x / 255.0 + 0.055) / 1.055) ** 2.4 for x in c])
+        paint = 2.0 * lin(SNOW_PAINT)
+        dark = v[..., None] * (1.0 / max(1e-3, float(v[on & (snow < 0.5)].mean()))) * lin(UNDER[b.under]) / paint
+        lit = np.clip(0.55 + 0.45 * (shade - 0.45) / 0.45, 0.42, 1.0)[..., None]
+        cold = 1.0 - (1.0 - lit) * np.array([1.0, 0.92, 0.78])
+        rgb = dark + (0.96 * cold - dark) * np.clip(snow, 0.0, 1.0)[..., None]
+    else:
+        v = v * (LEVEL / max(1e-3, float(v[on].mean())))
+        rgb = np.stack([v * (1.0 + 0.14 * warmth), v, v * (1.0 - 0.22 * warmth)], axis=-1)
     rgb = dilate_into_clear(rgb, a)
     # (nothing on the cell's rim: its neighbour's leaves would show there in the smaller pictures)
     rim = 3
     a = a.copy()
     a[:rim, :] = a[-1:, :] = 0.0
     a[:, :rim] = a[:, -rim:] = 0.0
-    print(f"  {k:2d} {name:10s} {len(b.leaves):6d} leaves, {on.mean() * 100:3.0f}% of the card, spread {float(v[on].std() / LEVEL):.2f}", flush=True)
+    print(f"  {k:2d} {name:13s} {len(b.leaves):6d} leaves {len(b.twigs):5d} twigs, {on.mean() * 100:3.0f}% of the card, spread {float(v[on].std() / LEVEL):.2f}", flush=True)
     return rgb, a
 
 
@@ -522,11 +781,11 @@ def main():
     from concurrent.futures import ProcessPoolExecutor
     N = CELL * ACROSS
     path = os.path.join(args.out, "T_LandBoughs.png")
-    img = np.zeros((N, N, 4), dtype=np.float32)
+    img = np.zeros((CELL * DOWN, N, 4), dtype=np.float32)
     img[..., :3] = 0.5
     if args.only and os.path.exists(path):  # (the cells not asked for stay as they are)
-        img = np.asarray(Image.open(path).convert("RGBA"), dtype=np.float32) / 255.0
-        img = img.copy()
+        had = np.asarray(Image.open(path).convert("RGBA"), dtype=np.float32) / 255.0
+        img[:had.shape[0]] = had
     with ProcessPoolExecutor(args.jobs or os.cpu_count()) as pool:
         for k, (rgb, a) in zip(which, pool.map(cell, which)):
             y, x = (k // ACROSS) * CELL, (k % ACROSS) * CELL
