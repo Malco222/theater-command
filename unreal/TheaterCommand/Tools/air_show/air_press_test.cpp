@@ -354,7 +354,8 @@ int main(int Argc, char** Argv)
 		for (const Flown& F : Ons) { Shuttles = std::max(Shuttles, F.Shuttles); Sink = std::max(Sink, F.Sink); }
 		for (const Flown& F : Offs) SinkOff = std::max(SinkOff, F.Sink);
 		Check(Shuttles <= 1, "no fighter goes to and fro between boxes far above one another", std::to_string(Shuttles) + " goings over by one at most (1)");
-		Check(Sink <= std::max(SinkOff, 180.0), "none sinks faster than its kind dives", Say("%.0f m/s at most over a second (180, or the row off's %.0f)", Sink, SinkOff));
+		// (200 m/s is the fastest the show lets a fighter dive, Craft::VTop)
+		Check(Sink <= 200.0, "none sinks faster than its kind dives", Say("%.0f m/s at most over a second (200; %.0f with the row off)", Sink, SinkOff));
 		if (K > 2) continue;
 		const Flown Untold = Fly(Rec, RowAs::Untold);
 		Check(Untold.Digest == Offs[0].Digest && Untold.Digest != Ons[0].Digest, "with the row off, every aircraft and effect as if there were none", Untold.Digest == Offs[0].Digest ? "the same, frame for frame" : "not the same");

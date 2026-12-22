@@ -3050,7 +3050,7 @@ namespace AirShow
 		}
 		// (SetPressOn: among dive and torpedo bombers, one on his way home, his guns empty or hit, holds no place on an enemy:
 		// counted there still, over a made-up fleet he was the only one on the torpedo planes, for two minutes, 7 km over
-		// them. Not on a raid over land: there the pairs shared out anew flew more circles over Bremen, 0.17 a fighter-minute)
+		// them. Not on other raids: those fly as they did, to the bit)
 		bool bSea = false;
 		if (bPressOn) for (const SharedFoe& Each : Marks)
 		{
