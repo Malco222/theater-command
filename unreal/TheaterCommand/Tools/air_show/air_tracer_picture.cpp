@@ -273,7 +273,7 @@ int main(int Argc, char** Argv)
 	const double EndT = Rec.Views.back().Head.T;
 	size_t NextTime = 0, MostBits = 0, MostSparks = 0;
 	int MostLaid = 0, MostStreams = 0, Status = 0;
-	long Tracers = 0, Sparks = 0, Frames = 0, StreamFrames = 0;
+	long Tracers = 0, Sparks = 0, StreamFrames = 0;
 	double SumBits = 0.0, SumStreams = 0.0;
 	std::map<int, int> CountWas;
 	while (T < EndT - 1e-9)
@@ -325,7 +325,6 @@ int main(int Argc, char** Argv)
 		MostBits = std::max(MostBits, Fx.Bits.size());
 		MostSparks = std::max(MostSparks, Fx.FarSparkEnds.size());
 		MostLaid = std::max(MostLaid, Puffs);
-		++Frames;
 		if (bAuto && Streams >= 20 && Times.size() < 3 && (Times.empty() || Now > Times.back() + 15.0)) Times.push_back(Now + 2.0);
 		if (NextTime >= Times.size() || Now < Times[NextTime] - 1e-9) continue;
 		++NextTime;
