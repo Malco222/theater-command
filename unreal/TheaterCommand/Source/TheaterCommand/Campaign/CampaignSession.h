@@ -123,6 +123,14 @@ public:
 	FString Stand(int32 RegionId, bool bOn);
 	/** How the army in a province stands this month, without changing it. */
 	FString Stands(int32 RegionId);
+	/**
+	 * (Release 2, tc.UI.HoldOrder) HOLD THIS LINE for the army in a province, or taking it back: the order to stand with
+	 * no month in it, kept by the rules with the saved game. Returns how much of the army there now holds ("all", "some",
+	 * "none", or empty); OutNote is the rules' sentence for the notice line, empty where nothing changed.
+	 */
+	FString Hold(int32 RegionId, bool bOn, FString& OutNote);
+	/** (Release 2, tc.UI.HoldOrder) How much of the army in a province holds its line, without changing it: read from the answer to Stands' own question. */
+	FString Holds(int32 RegionId);
 	/** (For the photographer only.) Gives a province anti-aircraft guns of a level, for a picture of the raid card's defences. */
 	void StageGuns(int32 RegionId, int32 Level);
 	/** (For the photographer only.) Cuts a province's railway, with a cause; "report" or "seen" only writes down that the player knows of a cut there. */

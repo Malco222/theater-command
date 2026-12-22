@@ -2652,6 +2652,34 @@ FString FCampaignSession::Stands(int32 RegionId)
 	return Now;
 }
 
+// ---- (release 2, tc.UI.HoldOrder) HOLD THIS LINE: the rules keep the order with the saved game, as they keep STAND THIS MONTH.
+FString FCampaignSession::Hold(int32 RegionId, bool bOn, FString& OutNote)
+{
+	FString Now;
+	TSharedPtr<FJsonObject> Object;
+	OutNote.Reset();
+	if (CallRules(TEXT("hold"), FString::Printf(TEXT("[%d,%s]"), RegionId, bOn ? TEXT("true") : TEXT("false")), Object))
+	{
+		Object->TryGetStringField(TEXT("holds"), Now);
+		Object->TryGetStringField(TEXT("note"), OutNote);
+		TakeView(Object);
+	}
+	return Now;
+}
+
+FString FCampaignSession::Holds(int32 RegionId)
+{
+	FString Now;
+	TSharedPtr<FJsonObject> Object;
+	// (Asked with the stand's own question: "stands" is kept while nothing has been ordered, so this is no second asking.)
+	if (CallRules(TEXT("stands"), RegionArgs(RegionId), Object))
+	{
+		Object->TryGetStringField(TEXT("holds"), Now);
+	}
+	return Now;
+}
+// ---- (end release 2)
+
 FMarchPlan FCampaignSession::PlanMarch(const TArray<int32>& CorpsIds, int32 RegionId, const FString& Army, const TArray<int32>& ArmyIds)
 {
 	FMarchPlan Plan;

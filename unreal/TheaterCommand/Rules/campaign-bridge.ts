@@ -121,7 +121,7 @@ import { SPYCRAFT, buildVans, coverOn, dropAgent, dropCost, dropOn, dropRiskPct,
 import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar';
 import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll } from '../../../src/campaign/navy';
 import { gateBar, gateSpot, gateViews } from '../../../src/campaign/gates';
-import { armyRound, armyStands, frontIdle, nextArmy, roundCount, roundQuestion, roundWords, settleStands, standArmy } from '../../../src/campaign/round';
+import { armyHolds, armyRound, armyStands, atFront, frontIdle, holdArmy, nextArmy, roundCount, roundQuestion, roundWords, settleStands, standArmy, wokenArmies } from '../../../src/campaign/round';
 import { AIR, MISSION, SHIP_AIR_TIP, airRange, airTargets, fightersOver, flakGuns, forecastAir, gunsAt as gunsRound, gunsStop, km as airKm, moveTargets, noneSeen, overOcean, seenAgo, skyOver, standingGuns, whyNotMission } from '../../../src/campaign/air';
 import type { AirMission, Stance } from '../../../src/campaign/types';
 import { DIFFICULTY } from '../../../src/campaign/difficulty';
@@ -3216,7 +3216,32 @@ function standOf(reg: number, on: boolean) {
   try { changed = standArmy(s, reg, on); } catch { changed = 0; }
   let stands = '';
   try { stands = armyStands(s, reg) ?? ''; } catch { stands = ''; }
-  return { changed, stands, view: view() };
+  return { changed, stands, holds: holdsWord(s, reg), view: view() };
+}
+
+/** How much of the army in a province holds its line: 'all', 'some', 'none', or '' where it has nothing that could. */
+function holdsWord(s: Game, reg: number): string {
+  try { return armyHolds(s, reg) ?? ''; } catch { return ''; }
+}
+
+/**
+ * (Release 2; Brian, 16 December 2026, of the campaign: "very choppy, clunky"; the plan he said "yes to all" to:
+ * "'Hold this line' orders that last. Armies you've posted stay posted and stop asking for orders every month".)
+ * HOLD THIS LINE for the army in a province, or taking it back: kept in the game itself, so in its saves. `note` is
+ * what the order means where it was given, in a sentence for the notice line.
+ */
+function holdOf(reg: number, on: boolean) {
+  const s = game();
+  let changed = 0, front = false;
+  try { changed = holdArmy(s, reg, on); front = atFront(s, reg); } catch { changed = 0; }
+  const holds = holdsWord(s, reg);
+  let stands = '';
+  try { stands = armyStands(s, reg) ?? ''; } catch { stands = ''; }
+  const note = !changed ? ''
+    : !on ? 'The order to hold is taken back: this army waits for orders again.'
+      : front ? 'This army holds its line. It asks for no more orders until you give it one or take this back.'
+        : 'This army holds its line. It asks for no more orders until you give it one, or an enemy comes next door.';
+  return { changed, holds, stands, note, view: view() };
 }
 
 /**
@@ -3334,7 +3359,8 @@ function stageRecon(region: number) {
 
 /** How much of the army in a province stands this month: 'all', 'some', 'none', or '' where it has nothing to stand. */
 function standsOf(reg: number) {
-  try { return { stands: armyStands(game(), reg) ?? '' }; } catch { return { stands: '' }; }
+  // (`holds`, release 2: how much of it holds its line, HOLD THIS LINE; asked with the same question)
+  try { return { stands: armyStands(game(), reg) ?? '', holds: holdsWord(game(), reg) }; } catch { return { stands: '', holds: '' }; }
 }
 
 /**
@@ -5898,6 +5924,23 @@ function openRoads(s: Game, me: Nation): { to: Region; from: Region; army: Corps
   return out.sort((a, b) => rank[a.kind] - rank[b.kind] || Number(!!b.to.cap) - Number(!!a.to.cap) || (b.to.fac ?? 0) - (a.to.fac ?? 0) || a.to.id - b.to.id);
 }
 
+/**
+ * (Release 2, HOLD THIS LINE.) The row of the chief's list for the armies whose line the enemy reached as this month
+ * opened (round.ts wokenArmies): told to hold where no enemy stood next door, they wait for orders again. Said in the
+ * month it happens, while they are untouched. A press takes the first in hand.
+ */
+function wokenRow(s: Game): TodoRow | null {
+  const at = wokenArmies(s);
+  if (!at.length) return null;
+  const names = at.map((id) => placeName(s.regions[id].name));
+  const one = at.length === 1;
+  const t = !one ? `THE ENEMY HAS REACHED ${at.length} LINES` : `THE ENEMY IS BESIDE ${s.regions[at[0]].name.toUpperCase()}`;
+  return {
+    k: `siege:${at[0]}`, t: t.length <= 34 ? t : 'THE ENEMY HAS REACHED A LINE', tone: 1,
+    tip: `You told your ${one ? 'army' : 'armies'} at ${listNames(names)} to hold ${one ? 'its line' : 'their lines'} while no enemy stood next door. One does now, so the order has ended and ${one ? 'the army waits' : 'they wait'} for you again. A press takes ${one ? 'it' : 'the first'} in hand: give it an order, or HOLD THIS LINE to keep it where it is.`,
+  };
+}
+
 /** The row of the chief's list for ground that lies open (openRoads), or null. A press takes the army beside it in hand. */
 function openRoadRow(s: Game, me: Nation): TodoRow | null {
   const roads = openRoads(s, me);
@@ -5923,6 +5966,8 @@ function todoRows(s: Game): TodoRow[] {
   try { const row = goalRow(s, me); if (row) out.push(row); } catch { /* a campaign without goals */ }
   // (Release 2) Then the best move the map offers and nobody has named: enemy ground that lies open beside an army of his.
   try { const row = openRoadRow(s, me); if (row) out.push(row); } catch { /* a campaign whose rules have no such march */ }
+  // (Release 2, HOLD THIS LINE) An army he posted in a quiet rear, in the month the enemy comes next door: its order has ended.
+  try { const row = wokenRow(s); if (row) out.push(row); } catch { /* rules without the order */ }
   // A general waiting for a command while a corps he may take has nobody.
   const open = vacant(s, me.id).filter((c) => !c.dead);
   const free = open.length ? waiting(s, me.id).filter((x) => open.some((c) => !whyNotAssign(s, x, c))) : [];
@@ -11449,7 +11494,7 @@ const battleTable = battleCalls({ game, attack: playerOrder(attack), raid: (k, t
 (globalThis as Record<string, unknown>).TC = {
   digest, find,
   raidsFlown, fleetInHand, warFleetAttack, briefing, sack: sackGeneral, drafts: draftsFor, school: schoolFor, evePlanGo, towns: townsList, join: joinArmyAt, sendBack, seaAt: (x: number, y: number) => { try { return { sea: seaUnder(x, y, game()) }; } catch { return { sea: seaUnder(x, y) }; } },
-  land, work: playerOrder(work), force, forceOrder: playerOrder(forceOrder), seaReach, bySeaWhy, ship, landingPlan, landOn: playerOrder(landOn, 'march'), record, roll, stance, railReach, rail: playerOrder(sayWhyInside(rail, 'said', (r) => !r.moved.length, (s, cs, [ids, to]) => railTip(ids, to).no || stayLine(s, cs)), 'rail'), railShow, railTip, province, raise: playerOrder(raise), fortify: playerOrder(fortify), cancel, declare, warPlan, diplomacy, court: courtNation, path: takePathOf, invite: inviteNation, page, act: playerOrder(act, '', (action) => !staffAct(action)), abilities, research, tech, techStart, techStop, teams, bureau, generals, assign, promote: promoteIn, relieve: relieveOf, skill: skillUp, ledger, arsenal, order: playerOrder(order), starts, grand, nationsBook, start, save, peek, peekChart, load, view, reach: reachHand, marchPlan: lookOut(marchPlanOf), nextArmy: nextArmyOf, stand: standOf, stands: standsOf, stageGuns, stageCut, stageRecon, stageAgent, stageCaught, agentWhy, move: playerOrder(sayWhyInside(goOut(move), 'note', (r) => !r.moved.length, garrisonOrPlace), 'march'), previewAttack: lookOut(preview), attack: playerOrder(goOut(attack)), takeOutlook: lookOut(takeOutlook), take: playerOrder(goOut(take), 'march'), stormLook, storm: playerOrder(storm), gateAsk, gateOrder, gateLeft: gateLeftOf, approach: approachHand, garrisonWhy, sallyLook, sally: playerOrder(sally), endMonth: endMonthWithLessons, lead: lookOut(leadOf),
+  land, work: playerOrder(work), force, forceOrder: playerOrder(forceOrder), seaReach, bySeaWhy, ship, landingPlan, landOn: playerOrder(landOn, 'march'), record, roll, stance, railReach, rail: playerOrder(sayWhyInside(rail, 'said', (r) => !r.moved.length, (s, cs, [ids, to]) => railTip(ids, to).no || stayLine(s, cs)), 'rail'), railShow, railTip, province, raise: playerOrder(raise), fortify: playerOrder(fortify), cancel, declare, warPlan, diplomacy, court: courtNation, path: takePathOf, invite: inviteNation, page, act: playerOrder(act, '', (action) => !staffAct(action)), abilities, research, tech, techStart, techStop, teams, bureau, generals, assign, promote: promoteIn, relieve: relieveOf, skill: skillUp, ledger, arsenal, order: playerOrder(order), starts, grand, nationsBook, start, save, peek, peekChart, load, view, reach: reachHand, marchPlan: lookOut(marchPlanOf), nextArmy: nextArmyOf, stand: standOf, hold: holdOf, stands: standsOf, stageGuns, stageCut, stageRecon, stageAgent, stageCaught, agentWhy, move: playerOrder(sayWhyInside(goOut(move), 'note', (r) => !r.moved.length, garrisonOrPlace), 'march'), previewAttack: lookOut(preview), attack: playerOrder(goOut(attack)), takeOutlook: lookOut(takeOutlook), take: playerOrder(goOut(take), 'march'), stormLook, storm: playerOrder(storm), gateAsk, gateOrder, gateLeft: gateLeftOf, approach: approachHand, garrisonWhy, sallyLook, sally: playerOrder(sally), endMonth: endMonthWithLessons, lead: lookOut(leadOf),
   // (Rules 84.3.3) FIRST COMMAND's notes, the Guide's list, the notebook, and the card lesson 1 lies on.
   lessonNow, lessonDeed: lessonDeedOf, lessonAct, notebook: lessonNotebook, guide: lessonGuide, openingCard,
   // The played battles (battle-bridge.ts): the field's own sims on the shared clock, each settled through the player's

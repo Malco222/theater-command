@@ -14,6 +14,16 @@
  * that nobody plays can move. It is kept with the saved game in one flag for each corps:
  *   stood:ID            the month it was told to stand and where, as MONTH * 100000 + the region's id + 1
  *
+ * HOLD THIS LINE (release 2; Brian, 16 December 2026: the campaign "very choppy, clunky"; the plan he said "yes to all"
+ * to: "'Hold this line' orders that last. Armies you've posted stay posted and stop asking for orders every month").
+ * The same small order without the month in it: an army told to hold stays out of the round until he gives it another
+ * order (a march, work for its engineers, a train or a ship: anything that takes it from the province), or takes the
+ * order back. One thing ends it for him: an army posted where no enemy stood next door asks for orders again in the
+ * month the enemy comes there, and the list says why. An army told to hold beside the enemy holds beside the enemy.
+ * It is book-keeping as STAND THIS MONTH is, with its own flag for each corps and its own flag for the month it woke:
+ *   held:ID             where it was told to hold, and whether the enemy was next door: (the region's id + 1) * 2 + 1 or 0
+ *   woke:ID             the month the enemy came next door and where, as MONTH * 100000 + the region's id + 1
+ *
  * The two numbers (ruling 88(c) as amended by ruling 101(e)): the round is every army with a move, but the count that
  * keeps NEXT ARMY bright and holds the light from END THE MONTH is only the armies at the front not yet touched, and
  * any army raised this month that has had no order. The rear is a second, quieter number: the other armies not yet
@@ -28,7 +38,10 @@
  *   standArmy(g, reg, on)    STAND THIS MONTH for the army in that province, or taking it back
  *   armyStands(g, reg)       'all', 'some' or 'none' of the army there is standing this month (null: nothing to stand)
  *   frontIdle(g)             the armies at the front that have not moved at all and have no orders (the question)
- *   settleStands(g)          as the player's month opens: last month's marks are forgotten
+ *   settleStands(g)          as the player's month opens: last month's marks are forgotten, and a line the enemy has reached wakes
+ *   holdArmy(g, reg, on)     HOLD THIS LINE for the army in that province, or taking it back
+ *   armyHolds(g, reg)        'all', 'some' or 'none' of the army there holds its line (null: nothing that could)
+ *   wokenArmies(g)           the armies whose line the enemy reached this month and that still wait for an order
  */
 import { atWar } from './game';
 import { marchOf } from './marches';
@@ -40,6 +53,18 @@ const stamp = (g: Game, c: Corps): number => g.turn * 100000 + c.reg + 1;
 
 /** True for a corps told to stand this month, while it is still where it was told. */
 export const standsThisMonth = (g: Game, c: Corps): boolean => g.flags[key(c.id)] === stamp(g, c);
+
+const heldKey = (id: number): string => `held:${id}`;
+const wokeKey = (id: number): string => `woke:${id}`;
+
+/** True for a corps told to hold its line, while it is still where it was told and has no other standing order. */
+export const holdsLine = (g: Game, c: Corps): boolean => {
+  const v = g.flags[heldKey(c.id)];
+  return v !== undefined && v >> 1 === c.reg + 1 && !c.job && marchOf(g, c) < 0;
+};
+
+/** A corps the player could tell to hold its line: his to order, in the field, with no standing order of another kind. A spent month is no bar: he marches it to its post and tells it to hold there. */
+const couldHold = (g: Game, c: Corps): boolean => canOrder(g, c) && c.kind !== 'fort' && c.town === undefined && !c.job && marchOf(g, c) < 0;
 
 /** A corps that has neither moved nor fought this month. */
 const fresh = (c: Corps): boolean => c.ap >= c.apMax && !c.fought;
@@ -53,7 +78,7 @@ function couldStand(g: Game, c: Corps): boolean {
 }
 
 /** A corps of the player's that still wants an order this month. */
-export const wantsOrder = (g: Game, c: Corps): boolean => couldStand(g, c) && !standsThisMonth(g, c);
+export const wantsOrder = (g: Game, c: Corps): boolean => couldStand(g, c) && !standsThisMonth(g, c) && !holdsLine(g, c);
 
 /** True where the province touches ground held by a country the player is at war with. */
 export function atFront(g: Game, reg: number): boolean {
@@ -186,7 +211,57 @@ export function frontIdle(g: Game): number[] {
   return armyRound(g).filter((a) => a.front && g.regions[a.reg].units.every((c) => !canOrder(g, c) || c.kind === 'fort' || fresh(c))).map((a) => a.reg);
 }
 
-/** As the player's month opens: the marks of earlier months are forgotten. */
-export function settleStands(g: Game): void {
-  for (const k of Object.keys(g.flags)) if (k.startsWith('stood:') && Math.floor(g.flags[k] / 100000) !== g.turn) delete g.flags[k];
+/** How much of the army in a province holds its line; null where it has nothing that could be told to. */
+export function armyHolds(g: Game, reg: number): 'all' | 'some' | 'none' | null {
+  const cs = g.regions[reg]?.units.filter((c) => couldHold(g, c)) ?? [];
+  if (!cs.length) return null;
+  const n = cs.filter((c) => holdsLine(g, c)).length;
+  return n === cs.length ? 'all' : n ? 'some' : 'none';
+}
+
+/** HOLD THIS LINE for the army in a province (`on`), or taking the order back. Returns the corps it changed. */
+export function holdArmy(g: Game, reg: number, on: boolean): number {
+  let n = 0;
+  if (!g.regions[reg]) return n;
+  const front = on && atFront(g, reg) ? 1 : 0;
+  for (const c of g.regions[reg].units) {
+    if (!couldHold(g, c) || holdsLine(g, c) === on) continue;
+    if (on) g.flags[heldKey(c.id)] = (c.reg + 1) * 2 + front; else delete g.flags[heldKey(c.id)];
+    delete g.flags[wokeKey(c.id)];
+    n++;
+  }
+  return n;
+}
+
+/**
+ * The armies whose line the enemy reached as this month opened and that still wait for an order: what the list tells
+ * him once, in the month it happens. One he has since moved, stood or told to hold again is not named.
+ */
+export function wokenArmies(g: Game): number[] {
+  if (!g.human || !humanUp(g) || onEve(g)) return [];
+  const out: number[] = [];
+  for (const r of g.regions) if (r.units.some((c) => g.flags[wokeKey(c.id)] === stamp(g, c) && fresh(c) && wantsOrder(g, c))) out.push(r.id);
+  return out;
+}
+
+/**
+ * As the player's month opens: the marks of earlier months are forgotten. An order to hold is forgotten where its
+ * corps is gone, has left the province or has been given work or a march; one given where no enemy stood next door
+ * ends in the month the enemy comes there (the provinces are returned, and marked for the list); one given beside the
+ * enemy is kept as a rear order once the front has moved away, so that it too wakes if the enemy comes back.
+ */
+export function settleStands(g: Game): number[] {
+  const woke = new Set<number>();
+  let byId: Map<number, Corps> | null = null;
+  for (const k of Object.keys(g.flags)) {
+    if (k.startsWith('stood:') || k.startsWith('woke:')) { if (Math.floor(g.flags[k] / 100000) !== g.turn) delete g.flags[k]; continue; }
+    if (!k.startsWith('held:')) continue;
+    byId ??= new Map(g.corps.map((c) => [c.id, c]));
+    const c = byId.get(Number(k.slice(5))), v = g.flags[k];
+    if (!c || c.dead || !g.human || (c.nat !== g.human && c.joint !== g.human) || v >> 1 !== c.reg + 1 || c.job || marchOf(g, c) >= 0 || c.kind === 'fort' || c.town !== undefined) { delete g.flags[k]; continue; }
+    const front = atFront(g, c.reg);
+    if (front && !(v & 1)) { delete g.flags[k]; g.flags[wokeKey(c.id)] = stamp(g, c); woke.add(c.reg); }
+    else if (!front && (v & 1)) g.flags[k] = v - 1;
+  }
+  return [...woke].sort((a, b) => a - b);
 }
