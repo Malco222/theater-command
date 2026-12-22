@@ -4,7 +4,7 @@
 # file, an ABSOLUTE path>, in Brian's window (1441 by 878). Each step's picture is step-NNN.png, NNN the step's number.
 # The four saves beside this file were made by the cloud (tools/general/scenes.ts, which also checks them on any tree)
 # with the same rules and the whole ship list on, each a war in which the player had only ended his months: France
-# (seed 3) at February 1940, the Soviet Union (seed 3) at October 1941, Germany (seed 1) at December 1939, Britain
+# (seed 1) at February 1940, the Soviet Union (seed 3) at October 1941, Germany (seed 1) at December 1939, Britain
 # (seed 1) at February 1940. The cloud played each from its save as these steps do (load, press, end the month) and
 # read the words named below; the pictures themselves are only known from the Mac.
 
