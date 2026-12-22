@@ -147,7 +147,7 @@ int main(int Argc, char** Argv)
 
 	// Once over: the battle grown is the battle read whole.
 	Check(Live.Tracks.size() == Whole.Tracks.size(), "tracks " + std::to_string(Live.Tracks.size()) + " v " + std::to_string(Whole.Tracks.size()));
-	int TailsLeft = 0;
+	int TailsLeft = 0, Up = 0, UpAndDown = 0;
 	for (size_t I = 0; I < Live.Tracks.size() && I < Whole.Tracks.size(); ++I)
 	{
 		const LandFeed::Track& T = Live.Tracks[I];
@@ -172,10 +172,17 @@ int main(int Argc, char** Argv)
 		}
 		Check(T.Shots == W.Shots, Who + ": shots");
 		Check(Near(T.Fell, W.Fell), Who + ": fell");
+		// (the bearers' light cases: every fall he got up from, and when)
+		Check(T.Rises.size() == W.Rises.size(), Who + ": got up " + std::to_string(T.Rises.size()) + " v " + std::to_string(W.Rises.size()));
+		for (size_t R = 0; R < T.Rises.size() && R < W.Rises.size(); ++R)
+			Check(Near(T.Rises[R].Fell, W.Rises[R].Fell) && Near(T.Rises[R].Rose, W.Rises[R].Rose) && T.Rises[R].Rose > T.Rises[R].Fell, Who + ": got up " + std::to_string(R));
+		Up += T.Rises.empty() ? 0 : 1;
+		UpAndDown += T.FallCount() > 1 ? 1 : 0;
 		Check(Near(T.Out, W.Out), Who + ": out");
 		Check(T.Marks.size() == W.Marks.size(), Who + ": scars");
 		Check(T.bTwin == W.bTwin, Who + ": twin");
 	}
+	std::printf("  %d men got up from a wound, %d of them fell again\n", Up, UpAndDown);
 	Check(TailsLeft == 0, std::to_string(TailsLeft) + " provisional points left at the end");
 	Check(Live.Rounds.size() == Whole.Rounds.size(), "rounds " + std::to_string(Live.Rounds.size()) + " v " + std::to_string(Whole.Rounds.size()));
 	for (size_t I = 0; I < Live.Rounds.size() && I < Whole.Rounds.size(); ++I)

@@ -324,6 +324,22 @@ namespace LandFeed
 			return bAny;
 		}
 
+		/** The falls he got up from ("rose": [[fell, rose]]), added to his own: the fall told before is taken back. True
+		 * when any. (A "d" beside it is a later fall: read after this.) */
+		bool ReadRises(const Json& J, Track& T)
+		{
+			const Json& Rose = J["rose"];
+			for (const Json& R : Rose.Items)
+			{
+				Track::Spell Row;
+				Row.Fell = R.At(0).Num(0.0);
+				Row.Rose = std::max(Row.Fell, R.At(1).Num(Row.Fell));
+				T.Rises.push_back(Row);
+				T.Fell = -1.0;
+			}
+			return Rose.Count() > 0;
+		}
+
 		/** A man's carries ("cy": [[from, to, by1, by2]]), added to his own, by time. True when any. */
 		bool ReadCarries(const Json& J, Track& T, const Recording& R)
 		{
@@ -468,6 +484,7 @@ namespace LandFeed
 			ReadPoints(J["at"], T.At);
 			ReadChanges(J["ch"], T.Ch);
 			T.Shots = LandJson::Numbers(J["s"]);
+			ReadRises(J, T);
 			T.Fell = J["d"].IsNumber() ? J["d"].Num() : -1.0;
 			T.Out = J["out"].IsNumber() ? J["out"].Num() : -1.0;
 			PinWreck(T);
@@ -943,6 +960,7 @@ namespace LandFeed
 				for (const double S : LandJson::Numbers(M["s"])) T.Shots.push_back(S);
 				Note(Out.Shot, N);
 			}
+			if (ReadRises(M, T)) Note(Out.Fell, N);
 			if (M["d"].IsNumber()) { T.Fell = M["d"].Num(); Note(Out.Fell, N); }
 			if (M["out"].IsNumber())
 			{

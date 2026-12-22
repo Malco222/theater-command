@@ -172,7 +172,9 @@ namespace LandPlay
 		for (size_t I = 0; I < Rec->Tracks.size(); ++I)
 		{
 			const Track& T = Rec->Tracks[I];
-			if (T.Fell >= 0.0 && !T.bTwin) { Falls.push_back({ T.Fell, static_cast<int>(I), T.IsVehicle() }); FallListed[I] = 1; }
+			if (T.bTwin) continue;
+			for (size_t F = 0; F < T.FallCount(); ++F) Falls.push_back({ T.FallAt(F), static_cast<int>(I), T.IsVehicle() });
+			FallListed[I] = static_cast<int>(T.FallCount());
 		}
 		// (men down on one step in the order of their tracks: a live battle's come in that order)
 		std::sort(Falls.begin(), Falls.end(), [](const FallRow& A, const FallRow& B) { return A.T != B.T ? A.T < B.T : A.Track < B.Track; });
@@ -260,12 +262,15 @@ namespace LandPlay
 		for (const int K : G.Fell)
 		{
 			const Track& T = Rec->Tracks[static_cast<size_t>(K)];
-			if (T.Fell < 0.0 || T.bTwin || FallListed[static_cast<size_t>(K)]) continue;
-			FallListed[static_cast<size_t>(K)] = 1;
-			const FallRow Row { T.Fell, K, T.IsVehicle() };
-			const auto At = std::upper_bound(Falls.begin() + static_cast<std::ptrdiff_t>(NextFall), Falls.end(), Row.T,
-				[](double Tm, const FallRow& F) { return Tm < F.T; });
-			Falls.insert(At, Row);
+			// (a man lightly hurt may get up and fall again: each fall once)
+			int& Listed = FallListed[static_cast<size_t>(K)];
+			for (; !T.bTwin && Listed < static_cast<int>(T.FallCount()); ++Listed)
+			{
+				const FallRow Row { T.FallAt(static_cast<size_t>(Listed)), K, T.IsVehicle() };
+				const auto At = std::upper_bound(Falls.begin() + static_cast<std::ptrdiff_t>(NextFall), Falls.end(), Row.T,
+					[](double Tm, const FallRow& F) { return Tm < F.T; });
+				Falls.insert(At, Row);
+			}
 		}
 	}
 
@@ -446,8 +451,12 @@ namespace LandPlay
 			L.Track = F.Track;
 			L.bVehicle = F.bVehicle;
 			L.At = Vec(S.X, S.Y, HeightAt(S.X, S.Y));
+			// (a man who got up from an earlier fall: the round of this one, landed since he rose)
+			double Since = -1e9;
+			for (const LandFeed::Track::Spell& R : Tr.Rises)
+				if (R.Rose <= F.T) Since = R.Rose;
 			for (size_t I = 0; I < Rounds.size(); ++I)
-				if (TargetTrack[I] == F.Track && Rounds[I].R == Result::Kill) { L.By = Rounds[I].W; break; }
+				if (TargetTrack[I] == F.Track && Rounds[I].R == Result::Kill && Rounds[I].L >= Since) { L.By = Rounds[I].W; break; }
 			OutLoss.push_back(L);
 			Noise N;
 			N.T = F.T;
