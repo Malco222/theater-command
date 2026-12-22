@@ -1,4 +1,5 @@
 #include "Battle/LandLive.h"
+#include "Battle/LandLivePace.h"
 
 #include "TheaterCommand.h"
 #include "HAL/Event.h"
@@ -861,6 +862,8 @@ uint32 FLandLive::Run()
 
 	// The first piece is the men as they stand (every track first seen), fought or not; then the rules are kept ahead.
 	// The clock waits for the 3D field's hedges (Field), or 20 s.
+	// (asked only once a step of theirs is due: LandLivePace. "-TheaterLandEmptyPieces": as before, to measure)
+	const bool bEmptyPieces = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandEmptyPieces"));
 	bool bNeedPiece = true;
 	bool bDeploying = bSetup;
 	const double HeaderAt = FPlatformTime::Seconds();
@@ -903,11 +906,11 @@ uint32 FLandLive::Run()
 		const double Target = WantT.load() + AheadT.load();
 		const double Now = FoughtT.load();
 		const bool bFieldWait = !bFieldIn.load() && FPlatformTime::Seconds() - HeaderAt < 20.0;
-		const bool bBehind = !bDeploying && !bFieldWait && !bOver.load() && Now + 1e-6 < Target;
+		const bool bBehind = !bDeploying && !bFieldWait && !bOver.load() && LandLivePace::Due(Now, Target, bEmptyPieces);
 		if (bNeedPiece || bBehind)
 		{
 			// At most half a battle second a call, so orders given meanwhile wait no longer than that.
-			const double To = bBehind ? FMath::Min(Target, Now + 0.5) : Now;
+			const double To = bBehind ? LandLivePace::To(Now, Target) : Now;
 			FString Answer;
 			const double Began = FPlatformTime::Seconds();
 			CallFrom.store(Began);
