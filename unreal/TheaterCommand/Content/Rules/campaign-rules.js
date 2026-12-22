@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of f6de1d890 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 9bae9e684 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -1091,8 +1091,8 @@
      *   has the same ground to win and goes over it more slowly. Without it 14 in 100 ran out of day in place of 9;
      *   with it as many as before.
      * The figures are this game's judgment, measured on and off (tools/crossing-gate.ts, 336 battles in hedged country): the
-     * attack won 59.5 in 100 with it and 61.9 without (2.4 fewer, give or take 2.6), where the odds card gives it 56.8; an
-     * attack with tanks won as often as before, 64.3. A block of a few hundred men loses about 5 seconds of battle time at a
+     * attack won 59.5 in 100 with it and 61.9 without (2.4 fewer, give or take 2.5), where the odds card gives it 56.8;
+     * an attack that had tanks 65.2 for 66.7, one without 44.0 for 47.6. A block of a few hundred men loses about 5 seconds of battle time at a
      * Norman bank with no gap, and 1 or 2 behind its tanks (21 marches of 500 m).
      *   lane: looked for every so many ticks; how far ahead of a vehicle block's front its lanes are laid out for the drawn
      *     vehicles to steer by; how far apart two gaps are kept; how far to one side its vehicle must have been eased for
@@ -112691,15 +112691,19 @@
         if (!b0 || !b1 || b0[0] === b1[0] && b0[1] === b1[1]) continue;
         const l = Math.hypot(b1[0] - b0[0], b1[1] - b0[1]), dx = (b1[0] - b0[0]) / l, dy = (b1[1] - b0[1]) / l, on2 = u.d / 2 + C5.lane.ahead;
         let opened;
-        for (const g2 of this.lanes) if (!g2.open && g2.unit === u.id && (b1[0] - g2.x) * g2.over[0] + (b1[1] - g2.y) * g2.over[1] >= -u.d * C5.lane.open) {
-          g2.open = true;
-          opened ?? (opened = g2);
+        const n = Math.max(1, u.figures0), gap = n > 1 ? clamp8((u.w - 20) / (n - 1), 30, 50) : 0;
+        const place3 = (i) => clamp8((i % 2 ? -1 : 1) * Math.ceil(i / 2) * gap * 0.75, -u.w * 0.45, u.w * 0.45);
+        for (const g2 of this.lanes) if (!g2.open && g2.unit === u.id) {
+          const gx = g2.x - b1[0], gy = g2.y - b1[1], on1 = gx * dx + gy * dy;
+          if (on1 <= u.d * C5.lane.open && on1 >= -u.d && Math.abs(gx * dy - gy * dx - place3(g2.seat)) < C5.lane.stray) {
+            g2.open = true;
+            opened ?? (opened = g2);
+          }
         }
         if (opened) this.laneWord(u, opened);
         if (!this.hedgeMeet(b1[0], b1[1], b1[0] + dx * on2, b1[1] + dy * on2) && !this.lanes.some((g2) => !g2.open && g2.unit === u.id)) continue;
-        const n = Math.max(1, u.figures0), gap = n > 1 ? clamp8((u.w - 20) / (n - 1), 30, 50) : 0;
         for (let i = 0; i < Math.max(1, u.figures); i++) {
-          const a = clamp8((i % 2 ? -1 : 1) * Math.ceil(i / 2) * gap * 0.75, -u.w * 0.45, u.w * 0.45), x = b1[0] + dy * a, y = b1[1] - dx * a;
+          const a = place3(i), x = b1[0] + dy * a, y = b1[1] - dx * a;
           const m = this.hedgeMeet(x, y, x + dx * on2, y + dy * on2);
           if (!m || m.kind === "wall") continue;
           const by2 = (g2) => Math.abs(g2.x - m.x) < C5.lane.apart && Math.abs(g2.y - m.y) < C5.lane.apart;
