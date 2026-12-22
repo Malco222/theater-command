@@ -1,6 +1,7 @@
 #include "Rules/RulesHost.h"
 
 #include "TheaterCommand.h"
+#include "Campaign/TheaterSpeed.h" // (NoteRulesHelper: the speed log gives the helper's work as a figure of its own)
 #include "Misc/FileHelper.h"
 #include "Misc/ScopeLock.h"
 
@@ -276,11 +277,18 @@ struct FRulesHost::FImpl
 			StopHelper();
 			return false;
 		}
+		// (Told to the speed log only once it has answered: a helper that never did is not one the rules ran in, and
+		// the log's line on the machine stays as it is with the rules inside the game.)
+		TheaterSpeed::NoteRulesHelper(static_cast<int32>(Helper), true);
 		return true;
 	}
 
 	void StopHelper()
 	{
+		if (Helper > 0)
+		{
+			TheaterSpeed::NoteRulesHelper(static_cast<int32>(Helper), false); // (first, while it still runs: its last reading)
+		}
 		if (ToHelper >= 0)
 		{
 			close(ToHelper); // (its line ends: the helper reads that and goes)
