@@ -654,6 +654,17 @@ export function ticketSky(t: FieldTicket<LandPlace>): LiveSky {
   return { cover: c(0.45), base: 1000, kind: 'cumulus', hour: 10 };
 }
 
+/**
+ * Every nation on the field by its adjective ({ USA: 'American', UK: 'British', GER: 'German' }), where some corps is
+ * not its side's lead nation's (ForceTicket.adj): the 3D game's replay map names them in its key. Null where each side
+ * is one nation, whose adjective the header's sides carry already. Words only.
+ */
+export function nationsOn(t: FieldTicket<LandPlace>): Record<string, string> | null {
+  const more = [...t.att.forces, ...(t.att.joiners ?? []), ...t.def.forces, ...(t.def.joiners ?? [])].filter((f) => !!f.adj);
+  if (!more.length) return null;
+  return { ...Object.fromEntries(more.map((f) => [f.nat, f.adj!])), [t.att.nat]: t.att.adj, [t.def.nat]: t.def.adj };
+}
+
 /** The live battle: a set piece (or any land ticket) fought step by step, written as the recording's pieces. */
 export class LiveBattle {
   readonly sim: LandBattle;
@@ -789,6 +800,7 @@ export class LiveBattle {
   header(): Record<string, unknown> {
     const p = this.piece, f = this.sim.field, t = this.ticket;
     const room = this.sim.setupRoom();
+    const nations = nationsOn(t);
     return {
       what: 'LIVE: a land battle fought as the 3D game shows it (src/battle/land/live.ts). The recording\'s shapes; the men, rounds, events, views and phases come in the deltas.',
       recording: true, live: true, key: p?.key ?? 'field', seed: t.seed, dt: DT, title: t.title, date: t.date, turn: t.turn,
@@ -806,6 +818,8 @@ export class LiveBattle {
         att: { nat: t.att.nat, adj: t.att.adj, color: t.att.color, ...(p ? { army: p.att.army, ...(p.att.standIn ? { standIn: p.att.standIn } : {}) } : {}), ...(t.att.worn !== undefined && this.looks.worn ? { worn: t.att.worn } : {}) },
         def: { nat: t.def.nat, adj: t.def.adj, color: t.def.color, ...(p ? { army: p.def.army, ...(p.def.standIn ? { standIn: p.def.standIn } : {}) } : {}), ...(t.def.worn !== undefined && this.looks.worn ? { worn: t.def.worn } : {}) },
       },
+      // (each nation's adjective, only where a side has more than one: the replay map's key names them all)
+      ...(nations ? { nations } : {}),
       field: {
         w: f.w, h: f.h, cell: f.cell, cols: f.cols, rows: f.rows, grounds: GROUNDS, ground: f.ground, height: f.height.map((x: number) => r1(x)),
         zones: f.zones, town: f.town, place: t.place,

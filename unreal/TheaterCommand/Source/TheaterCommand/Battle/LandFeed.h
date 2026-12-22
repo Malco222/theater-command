@@ -474,6 +474,10 @@ namespace LandFeed
 		 * "mud"; the root's "weather"), empty where it keeps none: "mud" lays the thaw's mud (LandField::Field::Weather). */
 		std::string WeatherWord;
 		SideInfo Sides[2];
+		/** Each nation's adjective by its code (root "nations": {"USA": "American", "UK": "British", ...}), in the order
+		 * written: only where a side of the battle has more than one nation. Empty otherwise, and in every older recording:
+		 * each side's own adjective (Sides) says it then. The replay map's key names them. */
+		std::vector<std::pair<std::string, std::string>> Nations;
 		Field Ground;
 		double Limit = 0.0, Contact = -1.0, End = 0.0;
 		std::vector<Block> Blocks;

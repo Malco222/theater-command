@@ -775,6 +775,11 @@ namespace LandFeed
 			Out.Sides[S].Army = J["army"].Str("");
 			Out.Sides[S].StandIn = J["standIn"].Str("");
 		}
+		const Json& Named = Root["nations"];
+		for (size_t K = 0; K < Named.Keys.size() && K < Named.Values.size(); ++K)
+		{
+			if (!Named.Keys[K].empty() && !Named.Values[K].Str().empty()) Out.Nations.emplace_back(Named.Keys[K], Named.Values[K].Str());
+		}
 		ReadField(Root["field"], Out.Ground);
 		Out.Limit = Root["limit"].Num(0.0);
 		Out.Contact = Root["contact"].IsNumber() ? Root["contact"].Num() : -1.0;
