@@ -45,7 +45,7 @@ import { lineShut } from './line';
 import { alongside, riding } from './stations';
 import { stationBars, whyStationBars } from './far';
 import { FAR_SEAS_FIRST, WORLD, beyondEurope, farOn } from './world';
-import { PACIFIC, coversBeaches, hopAims, keepersOf, pacificGround, ringDrawn, shoreLift, shoreLiftOpen, skiesOver, useShoreLift, type ShoreLift } from './pacific';
+import { PACIFIC, coversBeaches, hopAims, keepersOf, pacificGround, ringDrawn, shoreFreeOn, shoreLift, shoreLiftOpen, skiesOver, useShoreLift, type ShoreLift } from './pacific';
 import { harbourName } from './towns';
 import { HISTORY, bookDate, dialDraw, onBook, stopDef, stopOf, theatreOf, unitsFree } from './history';
 import { aloneLine, allied, thornGround, assess, atWar, capture, fights, friendlyUnits, gunsMayFollow, gunsRule, headline, hostileUnits, men, monthsUnfed, placeName, relocate, resolveBattle, roomForAll, routineNews, warning, placed, type Assessment } from './game';
@@ -1612,9 +1612,14 @@ const dropKey = (g: Game, nat: string): string => `drop:${nat}:${g.turn}`;
  * The share of its strength a nation's troops keep when they fight their way off a beach: more for one that has
  * landing ships built for the work and the naval gunfire to cover them, from the month it has them.
  */
-export function assaultStrength(g: Game, nat: string): number {
+export function assaultStrength(g: Game, nat: string, to?: Region): number {
   let s = NAVY.landing.assault;
-  for (const [from, nats, to] of NAVY.landing.craft ?? []) if (g.turn >= from && nats.includes(nat)) s = Math.max(s, to);
+  // (On a shore `to` of the Pacific's ground where a country's own ships decide, pacific.ts shoreFreeOn, no month is
+  // read: a country has such craft from the first day, as Japan had, or once it has studied them, whoever it is. By the
+  // date Britain and America came off a beach stronger from June 1943 and never before, and nobody else ever did,
+  // whatever they had built. Every other shore, Europe's among them, goes by the record's month as before.)
+  const own = !!to && shoreFreeOn(g) && pacificGround(g, to);
+  for (const [from, nats, to] of NAVY.landing.craft ?? []) if (own ? (from <= 1 && nats.includes(nat)) || hasTech(g, nat, 'landingcraft') : g.turn >= from && nats.includes(nat)) s = Math.max(s, to);
   return s;
 }
 
@@ -1622,7 +1627,7 @@ export function assaultStrength(g: Game, nat: string): number {
 export function landingOpts(g: Game, cs: Corps[], to: Region): { sea: number; surprise: boolean; air?: boolean } {
   if (airborne(cs)) return { sea: NAVY.landing.airborne, surprise: false, air: true };
   const surprise = surpriseOn(g, cs[0].nat, to);
-  return { sea: surprise ? NAVY.landing.surprise : assaultStrength(g, cs[0].nat), surprise };
+  return { sea: surprise ? NAVY.landing.surprise : assaultStrength(g, cs[0].nat, to), surprise };
 }
 
 export interface LandingPlan {
@@ -1919,7 +1924,7 @@ export function planLanding(g: Game, cs: Corps[], to: Region): LandingPlan {
     ...(surprise ? {} : { account: crossingAccount(g, nat, path, to) }),
     hold: way.hold ?? seaHold(g, nat, path, to),
     sky: sky !== null && allied(g, sky, nat), sortie: surprise ? 0 : sortieAgainst(g, nat, path),
-    assess: defended ? assess(g, cs, to, { sea: surprise ? NAVY.landing.surprise : assaultStrength(g, nat), surprise }) : null,
+    assess: defended ? assess(g, cs, to, { sea: surprise ? NAVY.landing.surprise : assaultStrength(g, nat, to), surprise }) : null,
   };
 }
 

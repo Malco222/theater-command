@@ -16,10 +16,12 @@ import { readFileSync } from 'node:fs';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import pacificData from '../data/campaign/pacific.json';
 import { createGame, declareWar } from '../src/campaign/game';
-import { whyNotLand } from '../src/campaign/navy';
+import { liftDates, techLift } from '../src/campaign/lift';
+import { assaultStrength, whyNotLand } from '../src/campaign/navy';
 import { setShoreFree, shoreFreeOn, shoreFreeSet, shoreLift, shoreLiftOpen } from '../src/campaign/pacific';
 import { loadGame, saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
+import { techOf } from '../src/campaign/tech';
 import { beginHuman, humanUp, stepAI } from '../src/campaign/turn';
 import type { Corps, Game } from '../src/campaign/types';
 
@@ -91,6 +93,60 @@ describe('the switch', () => {
     setShoreFree(g, true);
     const last = loadGame(saveGame(g))!; last.flags.dom = 1; expect(shoreFreeOn(last)).toBe(false);
     const old = loadGame(saveGame(g))!; delete old.flags.world; expect(shoreFreeOn(old)).toBe(false);
+  });
+
+  it("America's shipping goes by the war and not by January 1942: one more force a month from the month it is at war, once", () => {
+    const g = loadGame(america)!, lift = g.nations.USA.sealift;
+    setShoreFree(g, true);
+    // At peace the date brings nothing by itself.
+    g.turn = 29; liftDates(g, 'USA');
+    expect(g.nations.USA.sealift).toBe(lift);
+    // At war it comes, however early, and only once.
+    const early = loadGame(america)!;
+    setShoreFree(early, true);
+    declareWar(early, 'USA', 'JAP');
+    early.turn = 6; liftDates(early, 'USA'); liftDates(early, 'USA');
+    early.turn = 29; liftDates(early, 'USA');
+    expect(early.nations.USA.sealift).toBe(lift + 1);
+    // With the switch off, or by the book, the record's month brings it as before.
+    const dated = loadGame(america)!;
+    declareWar(dated, 'USA', 'JAP');
+    dated.turn = 28; liftDates(dated, 'USA');
+    expect(dated.nations.USA.sealift).toBe(lift);
+    dated.turn = 29; liftDates(dated, 'USA');
+    expect(dated.nations.USA.sealift).toBe(lift + 1);
+  });
+
+  it('landing craft carry their troops the month they are studied, and what was held back comes when the switch goes on', () => {
+    const g = loadGame(america)!, lift = g.nations.USA.sealift;
+    g.turn = 12;
+    techLift(g, 'USA', 'landingcraft', 1);
+    expect(g.nations.USA.sealift).toBe(lift); // (held to January 1942: the switch is off)
+    setShoreFree(g, true);
+    liftDates(g, 'USA');
+    expect(g.nations.USA.sealift).toBe(lift + 1);
+    const h = loadGame(america)!;
+    setShoreFree(h, true);
+    h.turn = 12;
+    techLift(h, 'USA', 'landingcraft', 1);
+    expect(h.nations.USA.sealift).toBe(lift + 1);
+  });
+
+  it('a beach is stormed with the craft a country has studied, not with the month: anybody, on the Pacific\'s shores alone', () => {
+    const g = loadGame(america)!, wake = g.byName['Wake'], brest = g.byName['Brest'];
+    const at = (nat: string, to = wake): number => assaultStrength(g, nat, to);
+    setShoreFree(g, true);
+    g.turn = 50;
+    expect([at('USA'), at('UK'), at('AUS'), at('JAP')]).toEqual([0.6, 0.6, 0.6, 0.8]);
+    expect(at('USA', brest)).toBe(0.8); // (Europe's shores by the record's month, June 1943, as before)
+    g.turn = 20;
+    for (const nat of ['USA', 'AUS']) techOf(g, nat)!.done.push('landingcraft');
+    expect([at('USA'), at('UK'), at('AUS'), at('JAP')]).toEqual([0.8, 0.6, 0.8, 0.8]);
+    expect(at('USA', brest)).toBe(0.6);
+    setShoreFree(g, false);
+    expect([at('USA'), at('AUS'), at('JAP')]).toEqual([0.6, 0.6, 0.8]);
+    g.turn = 50;
+    expect([at('USA'), at('UK'), at('AUS')]).toEqual([0.8, 0.8, 0.6]);
   });
 
   it('keeps nothing in the campaign but its own flag: switched off again the save is the save it was', () => {
