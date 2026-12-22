@@ -44,7 +44,7 @@ import { whyBarred } from './ground';
 import { lineShut } from './line';
 import { alongside, riding } from './stations';
 import { stationBars, whyStationBars } from './far';
-import { FAR_SEAS_FIRST, WORLD, farOn } from './world';
+import { FAR_SEAS_FIRST, WORLD, beyondEurope, farOn } from './world';
 import { PACIFIC, coversBeaches, hopAims, keepersOf, pacificGround, ringDrawn, shoreLift, shoreLiftOpen, skiesOver, useShoreLift, type ShoreLift } from './pacific';
 import { harbourName } from './towns';
 import { HISTORY, bookDate, dialDraw, onBook, stopDef, stopOf, theatreOf, unitsFree } from './history';
@@ -1965,6 +1965,9 @@ export function landCorps(g: Game, cs: Corps[], to: Region, fight?: (cs: Corps[]
     g.flags[`landedAt:${to.id}:${nat}`] = g.turn;
     landWatch.tell?.({ nat, from, to, path, surprise, force: cs, lostAtSea });
   }
+  // (An island of the far side, one of the table's or a province no road leads to, keeps the size of the largest force that has come ashore on it, and how often
+  // it has been taken from the sea: its next guard is measured by them. staff.ts `againGuard`.)
+  const isle = farOn(g) && (!!islandOf(g, to) || (!to.nb.length && beyondEurope(to))), ashore = isle ? worthOf(cs) : 0;
   let taken = true;
   let report: BattleReport | null = null;
   if (hostileUnits(g, to, nat).length) {
@@ -1994,6 +1997,10 @@ export function landCorps(g: Game, cs: Corps[], to: Region, fight?: (cs: Corps[]
   // beach reads as a landing (b641) and a drop as one, never as an entry by land". Nothing is marked with the far
   // side off and Units decide off, nor at the book's stops with the far side off.)
   if (field !== null && taken && (to.ctrl !== held || fieldCtrl(g, to) !== field)) g.flags[`shoreWon:${to.id}`] = g.turn;
+  if (isle) {
+    g.flags[`isleForce:${to.id}`] = Math.max(g.flags[`isleForce:${to.id}`] ?? 0, Math.round(ashore * 100) / 100);
+    if (taken && to.ctrl !== held) g.flags[`isleTook:${to.id}`] = (g.flags[`isleTook:${to.id}`] ?? 0) + 1;
+  }
   const adj = g.nations[nat].adj;
   if (air) headline(g, 'battle', taken ? `${adj} airborne troops take ${to.name} from the air.` : `A ${adj} airborne assault on ${to.name} is beaten off with heavy loss.`, nat, to.id, { arm: 'land', won: taken ? nat : held, lost: taken ? held : nat });
   else headline(g, 'battle', taken ? `${adj} troops land at ${to.name} from the sea.` : `A ${adj} landing at ${to.name} is thrown back into the sea.`, nat, to.id, { arm: 'land', won: taken ? nat : held, lost: taken ? held : nat });

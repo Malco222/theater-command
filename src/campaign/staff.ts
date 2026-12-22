@@ -53,7 +53,7 @@ import { fits, islandOf, roomLeft, roomForDivision } from './islands';
 import { EASTERN, addCorps, allied, assess, atWar, bloc, carriedRows, collapseScore, computeSupply, corpsBase, friendlyUnits, frozen, headline, hostileUnits, joinedSide, limitAttackers, lineOwners, pastStores, theName, weather, worksAgainst, worksFor, placed, roomless } from './game';
 import { openWinter, winterOver } from './winter';
 import { ATOM_STAGE, BREAKUP_STAGE, CARRIERSTRIKE_STAGE, COLUMNS_STAGE, CONVOY_STAGE, DUMPS_STAGE, FLEETATTACK_STAGE, FLEETWHY_STAGE, HEAVYSEAS_STAGE, LORRYSHIFT_STAGE, MARKED_STAGE, NICKNAMES_STAGE, REARBRIDGES_STAGE, REARGUARD_STAGE, SEAMINES_STAGE, SEEKONCE_STAGE, SETTLEDTOWNS_STAGE, SHADOWRELAY_STAGE, SHADOW_STAGE, TASKFORCE_STAGE, TOWNQUEUE_STAGE, TRUEREACH_STAGE, UNITS_STAGE, VOYAGELOG_STAGE, WAGONS_STAGE, WINCHANCE_STAGE, WINGBYDATE_STAGE, AIRNAMES_STAGE, FERRY_STAGE, CITYDEFENCES_STAGE, FLAKGROUND_STAGE, OFFERS_STAGE } from './stage';
-import { FORT_MUL, KIND, STACK, TERRAIN_DEF, type Corps, type Game, type PlanPhase, type Region } from './types';
+import { FORT_MUL, KIND, MEN_PER_DIV, STACK, TERRAIN_DEF, type Corps, type Game, type PlanPhase, type Region } from './types';
 import { openBargains } from './bargains';
 import { openLegions } from './legions';
 import { openQuality } from './units';
@@ -143,7 +143,7 @@ const OPEN = openData as unknown as {
    * towns, each [divisions' worth, the row's name]. Far-side rows alone give it, and a country with no table of its
    * own gets nothing.
    */
-  rear?: { stops: number[]; xp?: number; says?: [one: string, several: string]; by: Record<string, { each: number; name: string; says?: [one: string, several: string]; of: string[]; towns: Record<string, [worth: number, name?: string]> }> };
+  rear?: { stops: number[]; xp?: number; again?: { share: number; name: string; says?: string }; says?: [one: string, several: string]; by: Record<string, { each: number; name: string; says?: [one: string, several: string]; of: string[]; towns: Record<string, [worth: number, name?: string]> }> };
 };
 
 /** The organisation a corps needs before a staff counts it fit to send into battle (the staffs' own fit line; the yield form reads it too). */
@@ -881,6 +881,29 @@ export function garrisonMonth(g: Game, nat: string, plans?: (c: Corps) => boolea
 /** For the measuring harness and the tests: told of each rear garrison as it comes. Nothing in the game listens. */
 export const rearWatch: { tell: ((e: { nat: string; at: Region; corps: Corps; worth: number }) => void) | null } = { tell: null };
 
+/** Men as the guard's line says them: to the nearest hundred, with a comma. */
+const roundMen = (worth: number): string => (Math.round(worth * MEN_PER_DIV / 100) * 100).toLocaleString('en-US');
+
+/**
+ * The guard an island asks for once it has gone back and forth, in divisions; 0 for one that has not.
+ *
+ * As measured on whole-world wars of 60 months (22 December 2026): a division takes Wake, its base command of 1,000
+ * men comes, the division sails for Midway, and the next boatload from the other side takes Wake back. Wake changed
+ * hands ten times in one war and Midway six in another, about every second month, with nobody's fleet the cause: each
+ * side left behind a guard that no landing had to stop for. The record's answer to the same lesson was men. After the
+ * raid on Makin in August 1942, whose guard was under two hundred men, Japan put some 4,800 on Tarawa.
+ *
+ * So by cause, and never by a date or for one country: an island taken from the sea a second time gets a guard of
+ * `share` of the largest force that has yet landed there, whoever landed it (navy.ts landCorps keeps both marks).
+ * The men come out of its owner's reserve like any rear garrison's. The first taking keeps the table's figure. Four
+ * such wars each way: Wake, Midway and Kwajalein changed hands 51 times without it and 24 with it.
+ */
+export function againGuard(g: Game, r: Region): number {
+  const A = OPEN.rear?.again;
+  if (!A || (g.flags[`isleTook:${r.id}`] ?? 0) < 2) return 0;
+  return Math.round(A.share * (g.flags[`isleForce:${r.id}`] ?? 0) * 100) / 100;
+}
+
 /**
  * The rear garrison of a taken port (the design director's ruling of 16:36Z of 21 November 2026, with 16:44Z and
  * 16:46Z, on the trace of "offensives against nothing": pacific-r2/membership/READ-STOOD-12.md).
@@ -917,36 +940,46 @@ export const rearWatch: { tell: ((e: { nat: string; at: Region; corps: Corps; wo
  * fell was not taken.
  */
 export function rearMonth(g: Game, nat: string): void {
-  const C = OPEN.rear, T = C?.by?.[nat], n = g.nations[nat];
+  const C = OPEN.rear, own = C?.by?.[nat], n = g.nations[nat];
+  // (A country with no table leaves no guard behind a first taking; on an island that has gone back and forth it
+  // leaves one like everybody, under the common name: New Zealand's division sailed from Kwajalein and left nobody.)
+  const T = own ?? (C?.again ? { each: 0, name: C.again.name, of: [], towns: {} } as { each: number; name: string; says?: [one: string, several: string]; of: string[]; towns: Record<string, [worth: number, name?: string]> } : undefined);
   if (!C || !T || !isOpen(g) || !farOn(g) || !C.stops.includes(stopOf(g)) || !n?.alive) return;
   const told: Region[] = [];
   for (const r of g.regions) {
     // (A place the last guard could bind, a port or a city (ai.ts `cityBound`), that the country holds on the
     // Pacific's ground: its own, freed, or ground its table covers.)
-    if (!(r.port || r.vp > 0 || isCity(r)) || r.ctrl !== nat || !(r.owner === nat || T.of.includes(r.owner)) || !pacificGround(g, r)) continue;
+    if (!(r.port || r.vp > 0 || isCity(r)) || r.ctrl !== nat || !(own ? r.owner === nat || T.of.includes(r.owner) : againGuard(g, r) > 0) || !pacificGround(g, r)) continue;
     // (A living ally's ground is that ally's to hold. And the port was taken from an enemy still fought: ground that
     // came into a country's keeping as its owner fell, game.ts capitulate, was not taken, and has its kept garrison.)
     if ((r.owner !== nat && allied(g, nat, r.owner) && g.nations[r.owner]?.alive) || !r.prev || !atWar(g, nat, r.prev)) continue;
     const since = r.since ?? 0;
     if (since <= 0 || g.turn <= since || g.flags[`rear:${r.id}`] === since) continue;
-    const row = T.towns[r.name], worth = row?.[0] ?? T.each;
-    // (On an island of the table the corps to be raised is known, one division at `worth`: it asks whether that corps
+    const row = T.towns[r.name], usual = row?.[0] ?? T.each;
+    if (hostileUnits(g, r, nat).length) continue;
+    // (On an island of the table the corps to be raised is known, one division at `w`: it asks whether that corps
     // fits, the island's men and its five, as economy.ts deliver does (the design director, 00:20Z, 27 November 2026,
-    // D5 and D6: "Where a check names its corps, it asks with that corps"). Other ground: room for a division, as built.)
-    const room = islandOf(g, r) && worth > 0
-      ? fits(g, r, nat, [{ nat, kind: 'inf', divs: 1, str: worth } as Corps])
-      : roomForDivision(g, r, nat, friendlyUnits(g, r, nat).filter((u) => u.kind !== 'eng').length);
-    if (hostileUnits(g, r, nat).length || !room) continue;
+    // D5 and D6: "Where a check names its corps, it asks with that corps"). Other ground: room for a division, as built.
+    // The stronger guard comes ashore beside the landing force that is about to sail: it may stand over the room by
+    // its own men, or the island would lie empty the month the force leaves.)
+    const room = (w: number, slack: number): boolean => (islandOf(g, r) && w > 0
+      ? fits(g, r, nat, [{ nat, kind: 'inf', divs: 1, str: w } as Corps], { slack })
+      : roomForDivision(g, r, nat, friendlyUnits(g, r, nat).filter((u) => u.kind !== 'eng').length));
+    const given = (w: number): boolean => !(menRules(g) && menLeft(g, nat) + 1e-9 < w) && canArm(g, nat, w);
+    // (An island that has gone back and forth gets the guard its last fights ask for, `againGuard`; a country whose
+    // reserve cannot give that many sends the usual one.)
+    const again = againGuard(g, r), more = again > usual && room(again, again) && given(again);
+    const worth = more ? again : usual;
+    if (!more && !room(usual, 0)) continue;
     if (!(worth > 0)) { g.flags[`rear:${r.id}`] = since; continue; }
-    if (menRules(g) && menLeft(g, nat) + 1e-9 < worth) continue;
-    if (!canArm(g, nat, worth)) continue;
+    if (!more && !given(usual)) continue;
     drawMen(g, nat, worth);
     armOrder(g, nat, worth);
     const c = addCorps(g, nat, row?.[1] ?? T.name.replace('{place}', r.name), 'inf', 1, r.id, { xp: C.xp ?? 0.1, est: worth, hold: 1, stay: 1 });
     c.str = worth;
     g.flags[`rear:${r.id}`] = since;
     g.supplyDirty = true;
-    if (nat === g.human) told.push(r);
+    if (nat === g.human) { told.push(r); if (more && C.again?.says) headline(g, 'info', C.again.says.replace('{men}', roundMen(worth)).replace('{place}', r.name), nat, r.id); }
     rearWatch.tell?.({ nat, at: r, corps: c, worth });
   }
   // (A player sees them come: one line in his month's report however many ports got their guard, the table's own
