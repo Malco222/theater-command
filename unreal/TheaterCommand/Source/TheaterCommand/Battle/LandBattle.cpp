@@ -2026,6 +2026,49 @@ bool ALandBattle::Open()
 			return Pinned->Armour->Vehicles()[static_cast<size_t>(Pinned->VehicleOf[static_cast<size_t>(Track)])].Look().RoofGun();
 		};
 	}
+	// Sound (R2), battle acoustics (Brian, 27 November 23:33Z: the gunfire more real; LandSound::Mixer::bTravel, bTails,
+	// bEcho; the numbers in mix.json land.acoustics). Three parts, each off unless its switch (release 2, on trial: the
+	// ship list turns them on after the Mac listen): a rifle's or machine gun's report crossing the ground at the speed
+	// of sound, the round's crack ahead of it (-TheaterLandSoundTravel); a burst cut to its rounds ending in its own
+	// recording's dying echo (-TheaterLandSoundTails); a gun's or a burst's own recording thrown back off the wood
+	// edges, houses and hedgerows round the ear, later by the longer way (-TheaterLandSoundEcho; the faces read from
+	// this field's drawn ground). All off, every take as before.
+	S.Mix.bTravel = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandSoundTravel"));
+	S.Mix.bTails = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandSoundTails"));
+	S.Mix.bEcho = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandSoundEcho"));
+	S.Mix.CoverOf = nullptr;
+	if (S.Mix.bEcho)
+	{
+		S.Mix.CoverOf = [FieldPtr](double X, double Y, double& OutGroundZ)
+		{
+			LandField::Drawn What2 = LandField::Drawn::Pasture;
+			OutGroundZ = FieldPtr->HeightAt(X, Y, &What2);
+			switch (What2)
+			{
+			case LandField::Drawn::Woods: return 1;
+			case LandField::Drawn::Floor: return 2;
+			case LandField::Drawn::Water: return 3;
+			case LandField::Drawn::Bank: return 4;
+			default: return 0;
+			}
+		};
+	}
+	UE_LOG(LogTheater, Log, TEXT("Land battle sound, acoustics: the reports' crossing %s, the bursts' tails %s, the echoes %s"),
+		S.Mix.bTravel ? TEXT("ON (-TheaterLandSoundTravel, release 2, on trial)") : TEXT("off (-TheaterLandSoundTravel)"),
+		S.Mix.bTails ? TEXT("ON (-TheaterLandSoundTails, release 2, on trial)") : TEXT("off (-TheaterLandSoundTails)"),
+		S.Mix.bEcho ? TEXT("ON (-TheaterLandSoundEcho, release 2, on trial)") : TEXT("off (-TheaterLandSoundEcho)"));
+	// Sound (R2), snow deadens the field (Brian, 28 November 00:53Z: "in winter, gunfire and engines carry half as
+	// far"; LandSound::Mixer::bSnow, the numbers in mix.json land.acoustics.snow). Off unless its switch
+	// (-TheaterLandSoundSnow; release 2, on trial): on a field lying under deep snow, as this field is drawn, the
+	// rifles' and machine guns' distances are halved, in the core here and in the players' own (FamilyOf). The engines
+	// keep theirs until the rules' own snow row halves the distance a hidden tank is heard at (the design director,
+	// 28 November 02:36Z: what he hears and what the rules hear are one fact).
+	// Off, or on a field without that snow, every distance as the mix gives it.
+	S.Mix.bSnow = FParse::Param(FCommandLine::Get(), TEXT("TheaterLandSoundSnow"));
+	S.Mix.LieUnderSnow(FieldPtr->SnowLying());
+	UE_LOG(LogTheater, Log, TEXT("Land battle sound, snow: %s; snow lying %.2f on this field (deadens from %.2f)"),
+		!S.Mix.bSnow ? TEXT("off (-TheaterLandSoundSnow)") : S.Mix.SnowDeadens() ? TEXT("ON and this field deadened: rifles and machine guns carry a share as far (-TheaterLandSoundSnow, release 2, on trial)") : TEXT("ON, but this field does not lie under deep snow: every distance as before (-TheaterLandSoundSnow, release 2, on trial)"),
+		FieldPtr->SnowLying(), S.Mix.SnowLyingFrom());
 	S.Play.Begin(Rec, PlayWorld);
 	MakeRiders();
 	SeatLight(0);
@@ -10742,9 +10785,14 @@ void ALandBattle::PlaySound(double RealDt)
 	// (the fighters on call, as FlyOver drew them: their own takes, and the ground's guns firing up at them as this
 	// frame's noises; release 2 sound check, -TheaterLandAirSound)
 	SoundOverhead(Ear.At.X, Ear.At.Y, Ear.At.Z);
+	// Sound (R2), battle acoustics: the rifles' and machine guns' reports that have crossed the ground to the ear by
+	// this frame are given their voice now, ahead of the frame's own noises (-TheaterLandSoundTravel; with it off
+	// nothing waits and this starts nothing).
+	const double SoundPace = FMath::Max(0.25 / S.Life, S.SpeedNow / S.Life);
+	S.Mix.Arrive(S.Real, SoundPace, Ear, S.Takes);
 	for (const LandPlay::Noise& N : S.Noises)
 	{
-		S.Mix.Hear(N, S.Real, S.Battle, FMath::Max(0.25 / S.Life, S.SpeedNow / S.Life), Ear, S.Takes);
+		S.Mix.Hear(N, S.Real, S.Battle, SoundPace, Ear, S.Takes);
 	}
 	// The beds by how much of the battle is fighting round the ear, and the ground the ear stands on.
 	int32 Fighting = 0, Blocks = 0;
@@ -10908,6 +10956,16 @@ void ALandBattle::PlaySound(double RealDt)
 		};
 		for (const FRecent& One : Recent)
 		{
+			if (One.Lpf > 0.0f)
+			{
+				// (Sound (R2), battle acoustics: an echo keeps its face's dulling, the blast's under it while it is on)
+				if (UAudioComponent* Echoed = One.Player.Get())
+				{
+					Echoed->SetLowPassFilterEnabled(true);
+					Echoed->SetLowPassFilterFrequency(bOn ? FMath::Min(Hz, One.Lpf) : One.Lpf);
+				}
+				continue;
+			}
 			Dull(One.Player.Get());
 		}
 		for (TPair<FName, TObjectPtr<UAudioComponent>>& Pair : BedPlayers)
@@ -10933,6 +10991,14 @@ void ALandBattle::LogSound() const
 	UE_LOG(LogTheater, Display, TEXT("Land battle sound: %d shots heard, %d takes started, %d dropped (%d on the screen), %d out of hearing; %d cracks (%d runs), %d rounds struck near the ear (%d whined off), %d bursts cut to their rounds, %d Garand clips (%d reloads), %d shouts, %d shells heard coming in; held at most %.2f s, %d on time at another pitch; lift down among the men %+.1f dB; meter %.2f"),
 		S.Mix.ShotsHeard, S.Mix.ShotTakes, S.Mix.ShotsDropped, S.Mix.ShotsOnScreenDropped, S.Mix.ShotsOutOfHearing, S.Mix.Cracks, S.Mix.CrackRuns, S.Mix.GroundStrikes,
 		S.Mix.Whines, S.Mix.BurstsCut, S.Mix.Clips, S.Mix.Reloads, S.Mix.Shouts, S.Mix.Incoming, S.Mix.MostDelay, S.Mix.Repitched, LiftDb, S.Mix.Meter());
+	if (S.Mix.bTravel || S.Mix.bTails || S.Mix.bEcho)
+	{
+		// (Sound (R2), battle acoustics: what each part did, for the Mac listen's log)
+		UE_LOG(LogTheater, Display, TEXT("Land battle sound, acoustics: %d reports crossed the ground (the longest %.2f s; %d waits of a step for a free pitch, %d steps at the most), %d cracks ahead of their report, %d behind (%.3f s at the latest); %d bursts' tails (%d too faint for one, %d on another gun's, %d with every tail's place sounding, %d under what a busy share asks); %d echoes (%d off woods, %d off houses, %d off hedgerows; %d too faint, %d over the most at once, %d under what a busy share asks, the most in a second %d), %d faces round the ear on %d looks, %d places of the field asked"),
+			S.Mix.Travelled, S.Mix.MostTravel, S.Mix.CrossedAgain, S.Mix.CrossedAgainMost, S.Mix.CracksBeforeThump, S.Mix.CracksAfterThump, S.Mix.CrackMostBehind, S.Mix.Tails, S.Mix.TailsFaint, S.Mix.TailsShared,
+			S.Mix.TailsFull, S.Mix.TailsUnder, S.Mix.Echoes, S.Mix.EchoesWoods, S.Mix.EchoesWalls, S.Mix.EchoesHedges,
+			S.Mix.EchoesFaint, S.Mix.EchoesFull, S.Mix.EchoesUnder, S.Mix.EchoesMostASecond, S.Mix.EchoFaces, S.Mix.EchoLooks, S.Mix.EchoCellsAsked);
+	}
 	if (bPoolVoices)
 	{
 		// (land.voices: a take that gave way to another means land.voices.most is too few; players made during the
@@ -10982,11 +11048,24 @@ void ALandBattle::StartTakes()
 			{
 				Moving.Add({ Player, T.Track, LastVoice, LastVoiceUse });
 			}
-			Recent.Add({ Player, RealT, LastVoice, LastVoiceUse });
+			Recent.Add({ Player, RealT, LastVoice, LastVoiceUse, static_cast<float>(T.LpfHz) });
 			if (ShockLeft > 0.0)
 			{
 				Player->SetLowPassFilterEnabled(true);
 				Player->SetLowPassFilterFrequency(static_cast<float>(ShockLpf));
+			}
+			// Sound (R2), battle acoustics: an echo's own filters (the face it came off: leaves take the top, a hedge
+			// the top and the body). Only an echo carries any (LandSound::Take::LpfHz, HpfHz), so with -TheaterLandSoundEcho
+			// off nothing here runs.
+			if (T.LpfHz > 0.0)
+			{
+				Player->SetLowPassFilterEnabled(true);
+				Player->SetLowPassFilterFrequency(static_cast<float>(ShockLeft > 0.0 ? FMath::Min(ShockLpf, T.LpfHz) : T.LpfHz));
+			}
+			if (T.HpfHz > 0.0)
+			{
+				Player->SetHighPassFilterEnabled(true);
+				Player->SetHighPassFilterFrequency(static_cast<float>(T.HpfHz));
 			}
 		}
 	}
@@ -11091,6 +11170,11 @@ UAudioComponent* ALandBattle::StartPooled(USoundBase* Played, const FName& Take,
 	Player->SetPitchMultiplier(Pitch);
 	// (a voice keeps its last take's dulling: StartTakes dulls it again while a blast's is on)
 	Player->SetLowPassFilterEnabled(false);
+	if (State->Mix.bEcho)
+	{
+		// (Sound (R2), battle acoustics: nor an echo's high-pass, which only -TheaterLandSoundEcho ever sets)
+		Player->SetHighPassFilterEnabled(false);
+	}
 	if (bSpatial)
 	{
 		Player->SetWorldLocation(Where);
@@ -11607,7 +11691,13 @@ USoundBase* ALandBattle::SoundOf(const FName& Name, bool bLoop)
 
 USoundAttenuation* ALandBattle::FamilyOf(const FName& Name)
 {
-	if (TObjectPtr<USoundAttenuation>* Found = Families.Find(Name))
+	// Sound (R2), snow deadens the field (-TheaterLandSoundSnow): on a field the core holds deadened, each family is
+	// kept under a key of its own (the family's name with a number), made with the share of its distances the core
+	// gives it (LandSound::Mixer::SnowCarry: a half for rifles and machine guns, the whole for the rest).
+	// Not deadened, the one check below and everything as before.
+	const bool bSnowed = State.IsValid() && State->Mix.SnowDeadens();
+	const FName FamilyKey = bSnowed ? FName(Name, 5001) : Name;
+	if (TObjectPtr<USoundAttenuation>* Found = Families.Find(FamilyKey))
 	{
 		return Found->Get();
 	}
@@ -11618,9 +11708,12 @@ USoundAttenuation* ALandBattle::FamilyOf(const FName& Name)
 	{
 		return nullptr;
 	}
+	const double Carry = bSnowed ? State->Mix.SnowCarry(TCHAR_TO_UTF8(*Name.ToString())) : 1.0;
 	double Full = 25.0, Silent = 700.0;
 	Family->TryGetNumberField(TEXT("full"), Full);
 	Family->TryGetNumberField(TEXT("silent"), Silent);
+	Full *= Carry;
+	Silent *= Carry;
 	USoundAttenuation* Made = NewObject<USoundAttenuation>(this);
 	FSoundAttenuationSettings& A = Made->Attenuation;
 	A.bAttenuate = true;
@@ -11637,13 +11730,13 @@ USoundAttenuation* ALandBattle::FamilyOf(const FName& Name)
 		if (Near.Num() == 2 && Far.Num() == 2)
 		{
 			A.bAttenuateWithLPF = true;
-			A.LPFRadiusMin = static_cast<float>(Near[0]->AsNumber() * UnitsPerMetre);
-			A.LPFRadiusMax = static_cast<float>(Far[0]->AsNumber() * UnitsPerMetre);
+			A.LPFRadiusMin = static_cast<float>(Near[0]->AsNumber() * Carry * UnitsPerMetre);
+			A.LPFRadiusMax = static_cast<float>(Far[0]->AsNumber() * Carry * UnitsPerMetre);
 			A.LPFFrequencyAtMin = static_cast<float>(Near[1]->AsNumber());
 			A.LPFFrequencyAtMax = static_cast<float>(Far[1]->AsNumber());
 		}
 	}
-	Families.Add(Name, Made);
+	Families.Add(FamilyKey, Made);
 	return Made;
 }
 
