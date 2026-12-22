@@ -339,7 +339,7 @@ namespace
 		int32 From; // (the switch's least value that lays it)
 		double Above; // (the eye's height it is laid over; lifted 1,500 under it)
 		bool bLaid = false;
-		FString Was;
+		FString Was = FString();
 		EConsoleVariableFlags By = ECVF_SetByScalability;
 	};
 	FHighTrim HighTrims[] = {
