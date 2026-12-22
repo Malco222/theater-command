@@ -9720,7 +9720,11 @@ namespace AirShow
 			case ShipGuns::ShotKind::Burst:
 				// (SetShipFlak: one far from the eye as the kit's cheaper far burst, the same burst in fewer lobes, told as a
 				// ship's; else as before)
-				if (bShipFlak) Emit(FxKind::Flak, S.At, Len(S.At - Eye) > ShipFlakFarM ? "heavy_far" : "heavy").Text = "ship";
+				if (bShipFlak)
+				{
+					const double Away = Len(S.At - Eye);
+					Emit(FxKind::Flak, S.At, Away > ShipFlakSpeckM ? "ship_speck" : Away > ShipFlakFarM ? "heavy_far" : "ship_heavy").Text = "ship";
+				}
 				else Emit(FxKind::Flak, S.At, "heavy");
 				break;
 			case ShipGuns::ShotKind::Splash:

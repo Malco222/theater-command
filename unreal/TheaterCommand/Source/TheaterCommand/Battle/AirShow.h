@@ -1054,6 +1054,7 @@ namespace AirShow
 		int ShipWallSplashMost() const { return Gunners.WallSplashMost; }
 		double ShipWallPockMost() const { return Gunners.WallPockMost; }
 		double ShipFlakFarM = 2500.0;
+		double ShipFlakSpeckM = 5000.0; // (and past this as the kit's "ship_speck": one round puff, a speck against the sky; within ShipFlakFarM "ship_heavy". 22 December 2026: each of the three is seen to its own air_flak.<kind>.beyond_m, 14 km, where the air battle draws nothing else past 4)
 		double ApartM = 40.0 * 0.3048, ApartMost = 40.0, ApartLookS = 3.0, StragLookS = 8.0, StragAsideMost = 8.0, StragApartM = 60.0 * 0.3048;
 		double AsideLookS = 8.0, AsideMost = 8.0, AsideFloorM = 60.0, AsideApartM = 50.0 * 0.3048;
 		double PathSpan = 0.5, RollDamping = 0.7;

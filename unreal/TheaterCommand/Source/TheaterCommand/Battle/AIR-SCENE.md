@@ -2767,3 +2767,38 @@ with what they send (nothing of it is in any recording today, so every golden st
    the finer B-17's open bay are still her file's own plain ones. Look for: beside and under a B-17 on her run, olive
    bombs with box fins and yellow bands leaving level one after another, rocking and steadying; a Stuka's single bomb;
    a Kate's torpedo with its wooden tail; far sticks as dark specks as before; frame times against the off run.
+
+104. **The ships' wall, seen and flown into** (release 2, 22 December 2026; Brian's "tons of anti aircraft gun flak
+   like real like" again, after his Mac of 16 December showed 8 to 15 black bursts in a view and
+   `-TheaterAirShipFlakMost=24,480,160,80` changed nothing). Inside the row `flyShipFlak` (item 98): no new row, and
+   with the row off every scene and test is as before, to the byte. What was wrong, measured in the cloud
+   (Tools/air_show/air_flak_picture.cpp, a rough painter of the kit's pieces from the chase eye or a ship's deck):
+   (a) the air battle draws nothing farther than `air.draw_beyond_m`, 4 km, from the eye, so on the run in the barrage
+   over the fleet was not drawn at all; (b) a burst was dark for 9 s, pulled into a streak by `stretch_mps` 6, and
+   gone by 25 s; (c) the director's lead was 0.65 to 0.95 of the shell's flight, so the bursts went off astern of the
+   aircraft (on average 112 m astern over Midway) and the eye that follows her never saw them; (d) the fire shown was
+   shared by how near the eye each ship is, not the planes she fires at. Now: a ship's burst has three forms by how
+   far it is from the eye, `ship_heavy`, `heavy_far` past `ShipFlakFarM` 2.5 km and `ship_speck` past
+   `ShipFlakSpeckM` 5 km (AirShow.cpp; battle-fx-air-shipflak.json), each drawn out to its own
+   `air_flak.<kind>.beyond_m`, 14 km (TheaterFxCore: `Bit::OwnBeyond`, read where a burst is laid; a kind without
+   one is drawn as before), blacker, stretching 2.2 m/s, dark 12 to 17 s and hanging to 50 s
+   (`linger.flak.by.<kind>`); the wall's bounds `WallRoundsMost` 14, `WallBurstsMost` 650, `WallHangS` 50 (11.7 a
+   second sustained); barrage fire, the director's lead `WallLeadLo` 0.9 to `WallLeadHi` 1.35 and `WallAheadShare`
+   0.65 of the rounds laid on a plane on its run bursting up to `WallAheadS` 18 s of its flight farther along the
+   run (never past its ship, never under `WallAheadFloorM` 80 m), scattered wider the farther ahead; a ship's fire
+   shown by how near the eye the plane she is laid on is (`WallEyePlaneM` 1,200 m); and of the planes on their runs
+   a director or a light gun's crew could pick, one within `WallEyePickM` 2,500 m of the eye is taken as if nearer
+   (`WallEyePickLeast` 0.5). The looks only, as before: the ships' gunnery has its own dice and who falls is the
+   battle's. Measured (the chase eye on a group through its attack, the bursts of the last 9 s within 1 km of the
+   eye, 16 December's against now): Midway 7 and 29, 1 and 26, 4 and 14, 41 and 43, 9 and 16; Oahu 13 and 188, 17 and
+   68, 42 and 86, 29 and 61, 21 and 48; bursts hanging at most 200 and 364, 174 and 502; the bursts on average 11 m
+   ahead of the nearest aircraft where they were 112 m astern. The pieces: a heavy burst is 17, `ship_heavy` 11,
+   `heavy_far` 8, `ship_speck` 4, so the wall's sustained fire hanging 50 s (585 bursts) holds 976 pieces where the
+   four a second of before the row held 1,072 (fx_air_ten part E), and the room asked for at the painter's nine
+   moments stays under 3,000 where 16 December's passed it (Midway 2,314 at most against 3,198; Oahu 2,931 against
+   3,304). Tests: air_ship_flak_test (barrage: on average 252 m ahead against the old aim's 89 m astern; of two planes
+   as near a ship the watched one is fired on), fx_air_ten part E (seen at 9 km, not past the reach; the pieces; the
+   room). Not seen on the Mac yet. Look for (`-TheaterAirBattle=midway-fleet`, then `oahu`; follow a dive or torpedo
+   squadron in): from 8 to 10 km out a field of black specks over the fleet that thickens as she closes; bursts
+   opening ahead of the squadron and passed through, old ones paling behind; frame times against
+   `-TheaterAirNoShipFlak`. To judge more or less fire: `-TheaterAirShipFlakMost=20,1000,160,80`.

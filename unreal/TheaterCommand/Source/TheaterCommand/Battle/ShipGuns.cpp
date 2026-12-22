@@ -626,6 +626,7 @@ namespace ShipGuns
 						double Score = D * (bClosing ? 0.6 : 1.0) * (P.bFighter ? 1.15 : 1.0);
 						// (bWall: a plane on its run first, the one on its run at her most of all, so several ships' streams meet on it)
 						if (bWallNow && P.RunAt >= 0) Score *= P.RunAt == H.Id ? 0.45 : 0.6;
+						if (bWallNow && P.RunAt >= 0) Score *= WallEyePick(P);
 						if (Score < Best) { Best = Score; Index = static_cast<long>(K); }
 					}
 					C.Target = Index >= 0 ? Planes[static_cast<size_t>(Index)].Key : -1;
@@ -765,13 +766,23 @@ namespace ShipGuns
 					const double D = Len(P.P - Mid);
 					double Score = D * (P.V.Dot(Mid - P.P) > 0.0 ? 0.7 : 1.0);
 					if (bWallNow && P.RunAt >= 0) Score *= P.RunAt == H.Id ? 0.45 : 0.6; // (bWall: a plane on its run first)
+					if (bWallNow && P.RunAt >= 0) Score *= WallEyePick(P); // (and of those, the ones the eye is on a little before the rest)
 					if (Score < Best) { Best = Score; Target = static_cast<long>(K); }
 				}
 				Dr.Target = Target >= 0 ? Planes[static_cast<size_t>(Target)].Key : -1;
 				Dr.Pick = Now + Roll.U(6.0, 12.0);
 				Dr.Lead = Roll.U(0.65, 0.95);
+				// (bWall: barrage fire, laid ahead of the attackers; the same throw of the dice)
+				if (bWallNow) Dr.Lead = WallLeadLo + (Dr.Lead - 0.65) / 0.3 * (WallLeadHi - WallLeadLo);
 			}
 			if (Target < 0) { Dr.Owed = 0.0; continue; }
+			// (bWall: her fire shown by how near the eye the plane she is laid on is, too)
+			double Shown = Weight;
+			if (bWallNow)
+			{
+				if (WallEyePlaneM > 0.0) Shown *= std::clamp(WallEyePlaneM / std::max(1.0, Len(Planes[static_cast<size_t>(Target)].P - Eye)), 0.5, 3.0);
+				WallWeightNow[H.Id] = Shown;
+			}
 			// (her guns on the side the plane is on, about half of them; her crews as manned)
 			double PerSecond = 0.0;
 			std::vector<const Piece*> On;
@@ -794,7 +805,7 @@ namespace ShipGuns
 				R.Mount = Dr.Next++;
 				R.Of = std::max(1, B.HeavyBarrels() / 2);
 				R.Far = Len(Mid - Eye);
-				R.Weight = Weight;
+				R.Weight = Shown;
 				Rounds.push_back(R);
 			}
 		}
@@ -841,8 +852,23 @@ namespace ShipGuns
 					const Vec Los = Norm(T.P - Muzzle);
 					const Vec A1 = Norm(Los.Cross(Up), RightOf(H.Face));
 					const Vec A2 = A1.Cross(Los);
-					const double Lead = std::clamp(Directors[H.Id].Lead + Roll.Bell() * 0.12, 0.4, 1.2);
-					Vec Where = T.P + T.V * (Tof * Lead) + Los * (Roll.Bell() * (35.0 + 0.012 * D) * K) + A1 * (Roll.Bell() * (18.0 + 0.006 * D) * K) + A2 * (Roll.Bell() * (10.0 + 0.004 * D) * K);
+					const double Lead = std::clamp(Directors[H.Id].Lead + Roll.Bell() * 0.12, 0.4, bWallNow ? std::max(1.2, WallLeadHi + 0.25) : 1.2);
+					// (bWall: barrage fire, a share of the rounds laid on a plane on its run farther along it, in the sky it
+					// has yet to fly through: no farther than its ship, and never down to the sea)
+					double Further = 0.0, Wider = 1.0;
+					if (bWallNow && T.RunAt >= 0 && Roll.U() < WallAheadShare)
+					{
+						double Most = WallAheadS;
+						const double Speed = Len(T.V);
+						for (const Hull& Hers : Ships)
+						{
+							if (Hers.Id == T.RunAt) Most = std::min(Most, Len(Hers.At - T.P) / std::max(20.0, Speed) - Tof * Lead);
+						}
+						if (T.V.Z < -1.0) Most = std::min(Most, (T.P.Z - WallAheadFloorM) / -T.V.Z - Tof * Lead);
+						Further = std::max(0.0, Most) * Roll.U();
+						Wider = 1.0 + Further / 6.0;
+					}
+					Vec Where = T.P + T.V * (Tof * Lead + Further) + Los * (Roll.Bell() * (35.0 + 0.012 * D) * K * Wider) + A1 * (Roll.Bell() * (18.0 + 0.006 * D) * K * Wider) + A2 * (Roll.Bell() * (10.0 + 0.004 * D) * K * Wider);
 					Where.Z = std::min(Where.Z, G.Ceiling);
 					for (const Plane& P : Planes)
 					{
@@ -999,6 +1025,13 @@ namespace ShipGuns
 	{
 		for (const Plane& P : Planes) if (P.RunAt >= 0 && !P.bFalling) return true;
 		return false;
+	}
+
+	double Gunnery::WallEyePick(const Plane& P) const
+	{
+		// (a plane on its run within WallEyePickM of the eye is picked as if it were nearer its ship, down to
+		// WallEyePickLeast of the way at the eye itself; the looks only: what is hit is the rules')
+		return std::clamp(Len(P.P - Eye) / std::max(1.0, WallEyePickM), WallEyePickLeast, 1.0);
 	}
 
 	double Gunnery::WallWeight(const Hull& H, const std::vector<Plane>& Planes) const

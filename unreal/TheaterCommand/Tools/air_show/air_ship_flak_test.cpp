@@ -17,7 +17,11 @@
 //   - with the wall off, a plane's run (Plane::RunAt) is read by nothing: the shots are the same to the byte as with no
 //     run marked, so every scene and test with the row off is as it was;
 //   - no burst under or skimming the sea (a shell laid on a diving plane goes into the water as a splash);
-//   - Hurt lays the nearest ship's light guns on a plane the battle hits, inside their reach, and not past it.
+//   - Hurt lays the nearest ship's light guns on a plane the battle hits, inside their reach, and not past it;
+//   - barrage fire (22 December: on Brian's Mac the bursts were few and left astern): with the wall up the bursts, taken
+//     by the aircraft nearest each as it goes off, fall ahead of her on the whole and a good share well ahead, where the
+//     old aim (WallLeadLo 0.65, WallLeadHi 0.95, WallAheadShare 0) left them astern; and of two planes on their
+//     runs as near a ship, her batteries are laid on the one the eye is beside (WallEyePickLeast).
 //
 // Usage: air_ship_flak_test   (exit 0 when every check passes)
 #include "Battle/ShipGuns.h"
@@ -26,8 +30,10 @@
 #include <cmath>
 #include <cstdio>
 #include <deque>
+#include <functional>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -192,6 +198,10 @@ namespace
 		long Rounds = 0, RoundsRunning = 0, Bursts = 0, WallSplashes = 0, Pocks = 0, Streams = 0;
 		int MostRoundsSecond = 0, MostBurstsAlive = 0, MostStreams = 0, MostWallSplashes = 0, MostPocksSecond = 0;
 		double FarthestPock = 0.0, LowestBurst = 1e9;
+		// (the bursts by the aircraft nearest each as it goes off: ahead of her along her way, more than 150 m ahead or
+		// astern, the sum of the distances along)
+		long Ahead = 0, WellAhead = 0, WellAstern = 0;
+		double AlongSum = 0.0;
 		ShipGuns::Tally T;
 		uint64_t Hash = 1469598103934665603ull;
 		double RunSeconds = 0.0;
@@ -203,13 +213,14 @@ namespace
 		H = (H ^ static_cast<uint64_t>(Q)) * 1099511628211ull;
 	}
 
-	Run Play(const Fleet& F, bool bWall, bool bMark, const Vec& Eye)
+	Run Play(const Fleet& F, bool bWall, bool bMark, const Vec& Eye, const std::function<void(Gunnery&)>& Tune = {})
 	{
 		Gunnery G(239);
 		G.Year = F.Year;
 		G.Month = F.Month;
 		G.bWall = bWall;
 		G.Eye = Eye;
+		if (Tune) Tune(G);
 		Run R;
 		std::deque<double> RoundAt, BurstAt, WallSplashAt, PockAt;
 		const double Dt = 1.0 / 60.0;
@@ -252,6 +263,23 @@ namespace
 					++R.Bursts;
 					R.LowestBurst = std::min(R.LowestBurst, S.At.Z);
 					BurstAt.push_back(T);
+					{
+						const Plane* Nearest = nullptr;
+						double Least = 1e18;
+						for (const Plane& P : Planes)
+						{
+							const double D = (S.At - P.P).Length();
+							if (D < Least) { Least = D; Nearest = &P; }
+						}
+						if (Nearest && Nearest->V.Length() > 1.0)
+						{
+							const double Along = (S.At - Nearest->P).Dot(Nearest->V) / Nearest->V.Length();
+							R.AlongSum += Along;
+							if (Along > 0.0) ++R.Ahead;
+							if (Along > 150.0) ++R.WellAhead;
+							if (Along < -150.0) ++R.WellAstern;
+						}
+					}
 					break;
 				case ShotKind::Splash:
 					if (S.What == "wall")
@@ -352,6 +380,18 @@ int main()
 			const double Share = Wall.T.WallDue > 0 ? static_cast<double>(Wall.T.WallShown) / static_cast<double>(Wall.T.WallDue) : 0.0;
 			Check(Wall.T.WallDue > 0 && Share >= 0.9, "alone, she shows nearly every round she fires", Fmt("%.0f of %.0f", static_cast<double>(Wall.T.WallShown), static_cast<double>(Wall.T.WallDue)));
 		}
+		if (F.Ships.size() > 1)
+		{
+			// (barrage fire: the old aim is the wall's as it shipped on 16 December, the director's lead 0.65 to 0.95 of
+			// the shell's flight and nothing laid farther along the run)
+			const Run OldAim = Play(F, true, true, Eye, [](Gunnery& G) { G.WallLeadLo = 0.65; G.WallLeadHi = 0.95; G.WallAheadShare = 0.0; });
+			const double Mean = Wall.Bursts > 0 ? Wall.AlongSum / static_cast<double>(Wall.Bursts) : 0.0;
+			const double OldMean = OldAim.Bursts > 0 ? OldAim.AlongSum / static_cast<double>(OldAim.Bursts) : 0.0;
+			Check(Wall.Bursts > 50 && Mean > 0.0 && Wall.WellAhead > Wall.WellAstern && Wall.WellAhead * 6 >= Wall.Bursts && OldMean < 0.0 && OldAim.WellAhead * 10 < OldAim.Bursts,
+				"barrage fire: the bursts ahead of the attackers, where the old aim left them astern",
+				Fmt("on average %.0f m ahead, %.0f of %.0f well ahead, %.0f well astern; ", Mean, static_cast<double>(Wall.WellAhead), static_cast<double>(Wall.Bursts), static_cast<double>(Wall.WellAstern))
+					+ Fmt("the old aim %.0f m, %.0f of %.0f well ahead", OldMean, static_cast<double>(OldAim.WellAhead), static_cast<double>(OldAim.Bursts)));
+		}
 		std::printf("  info %-70s %s\n", "off and on", Fmt("rounds %.0f / %.0f, bursts %.0f / %.0f, most streams %.0f / ", static_cast<double>(Off.Rounds), static_cast<double>(Wall.Rounds), static_cast<double>(Off.Bursts), static_cast<double>(Wall.Bursts), Off.MostStreams).append(Fmt("%.0f, hits %.0f / %.0f", Wall.MostStreams, Off.T.Hits, Wall.T.Hits)).c_str());
 	}
 	std::printf("the fleets against each other\n");
@@ -361,6 +401,54 @@ int main()
 	Check(Big.T.WallDue > Jp.T.WallDue && Jp.T.WallDue > 3 * Dd.T.WallDue, "the fire comes from the batteries: 1944 group, then 1942 Japanese, then a lone destroyer",
 		Fmt("%.0f, %.0f and %.0f heavy rounds fired while the runs were on", static_cast<double>(Big.T.WallDue), static_cast<double>(Jp.T.WallDue), static_cast<double>(Dd.T.WallDue)));
 	Check(Big.T.StreamFrames > Dd.T.StreamFrames * 4, "and the light guns' streams likewise", Fmt("%.0f against %.0f stream frames", static_cast<double>(Big.T.StreamFrames), static_cast<double>(Dd.T.StreamFrames)));
+	// (whom the batteries are laid on: a battleship alone, two planes on their runs at her, one either side of her and as
+	// far from her at every moment, a minute at 60 frames a second; the eye beside the second. The bursts by which of
+	// the two each is nearer)
+	{
+		auto Laid = [](double PickLeast)
+		{
+			Gunnery G(239);
+			G.Year = 1944;
+			G.Month = 10;
+			G.bWall = true;
+			G.Eye = Vec(-3200.0, 0.0, 2400.0);
+			G.WallEyePickLeast = PickLeast;
+			std::vector<Hull> Ships = { Ship(1, "USA", "bb", 0.0, 0.0, 1) };
+			Ships[0].Vel = Vec(0.0, 0.0, 0.0);
+			long First = 0, Second = 0;
+			std::vector<Shot> Out;
+			const double Dt = 1.0 / 60.0;
+			for (int K = 0; K <= 60 * 60; ++K)
+			{
+				const double T = K * Dt;
+				std::vector<Plane> Planes(2);
+				for (int I = 0; I < 2; ++I)
+				{
+					Plane& P = Planes[static_cast<size_t>(I)];
+					P.Key = 300 + I;
+					P.Side = 0;
+					P.Span = 14.0;
+					P.Long = 10.0;
+					P.P = Vec(I == 0 ? 3000.0 : -3000.0, -2250.0 + 75.0 * T, 2500.0);
+					P.V = Vec(0.0, 75.0, 0.0);
+					P.Hdg = 0.0;
+					P.RunAt = 1;
+				}
+				Out.clear();
+				G.Fire(T, Dt, Ships, Planes, Out);
+				for (const Shot& S : Out)
+				{
+					if (S.Kind != ShotKind::Burst) continue;
+					((S.At - Planes[0].P).Length() < (S.At - Planes[1].P).Length() ? First : Second)++;
+				}
+			}
+			return std::make_pair(First, Second);
+		};
+		const std::pair<long, long> Watched = Laid(Defaults.WallEyePickLeast), Unwatched = Laid(1.0);
+		Check(Watched.second > 3 * Watched.first && Watched.second > Unwatched.second,
+			"of two planes as near her, her batteries are laid on the one the eye is beside (WallEyePickLeast)",
+			Fmt("%.0f bursts about the watched plane and %.0f about the other; without the eye's say %.0f and %.0f", static_cast<double>(Watched.second), static_cast<double>(Watched.first), static_cast<double>(Unwatched.second), static_cast<double>(Unwatched.first)));
+	}
 	// (Hurt: a plane the battle hits, 700 m off a ship's beam at 300 m, and one 6 km off)
 	{
 		const Fleet F = Us1944();

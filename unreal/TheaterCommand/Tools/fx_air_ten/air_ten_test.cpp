@@ -24,7 +24,11 @@
 //   E. ships throw up a wall of anti-aircraft fire (flyShipFlak, battle-fx-air-shipflak.json; Brian, 15 December): the
 //      row's wiring read as text; a far ship's .50 and 1.1-inch dots under half as wide and red, no longer burning past
 //      white; a Japanese ship's keep their colour; a near ship gun's and an aircraft's far gun's frames as before; the
-//      wall's heavy flak (240 bursts hanging, those past 2.5 km heavy_far) within twice today's puffs a frame.
+//      wall's heavy flak as it is laid since 22 December (Brian's Mac of 16 December showed 8 to 15 bursts in a view:
+//      the air battle draws nothing past 4 km, and the barrage over a fleet is past that on the run in): a ship's burst
+//      by how far it is from the eye (ship_heavy, heavy_far past 2.5 km, ship_speck past 5 km), each seen out to its
+//      own beyond_m 14 km where a burst of any other kind stops at the draw range, the far forms a few pieces each, and
+//      the wall's sustained fire hanging 50 s held under two thirds of the room.
 //
 //   AIR_TEN_BENCH=1: what one vapour piece costs to lay, with each of its looks taken off (no checks).
 //
@@ -1218,18 +1222,19 @@ namespace
 	}
 
 	/** A wall of heavy flak as the flight core lays it: Rate bursts a second for Secs seconds, along an attack's path 1 to
-	 * 6 km from the eye at 300 to 2,000 m, each past FarM from the eye laid as FarKind (else heavy); drawn at 30 frames a
-	 * second: the most pieces held, the most puffs a frame, and the ms a frame. */
+	 * 6 km from the eye at 300 to 2,000 m, each laid as NearKind, past FarM from the eye as FarKind and past SpeckM as
+	 * SpeckKind; drawn as the air battle draws (air.draw_beyond_m) at 30 frames a second, to Secs and 10 s on: the most
+	 * pieces held, the most puffs a frame, and the ms a frame. */
 	struct WallRun
 	{
 		size_t MostBits = 0;
 		int MostLaid = 0, Bursts = 0;
 		double Ms = 0.0;
 	};
-	WallRun WallPlay(const JsonRecipe& R, double Rate, double Secs, double FarM, const char* FarKind)
+	WallRun WallPlay(const JsonRecipe& R, double Rate, double Secs, const char* NearKind, double FarM, const char* FarKind, double SpeckM, const char* SpeckKind)
 	{
 		Battle Fx;
-		Begin(Fx, R);
+		BeginAir(Fx, R);
 		WallRun Out;
 		const Vec EyeAt(0.0, -1000.0, 300.0), Look(0.0, 2500.0, 600.0);
 		Fx.Draw(0.0, Eye(EyeAt, Look));
@@ -1251,7 +1256,8 @@ namespace
 					const double BurstY = 5000.0 * Next();
 					const double BurstZ = 300.0 + 1700.0 * Next();
 					const Vec At(BurstX, BurstY, BurstZ);
-					Fx.AirFlak(T, At, (At - EyeAt).Length() > FarM ? FarKind : "heavy");
+					const double Away = (At - EyeAt).Length();
+					Fx.AirFlak(T, At, Away > SpeckM ? SpeckKind : Away > FarM ? FarKind : NearKind);
 					++Out.Bursts;
 				}
 			}
@@ -1310,20 +1316,61 @@ namespace
 		const DotRun AirWas = DotPlay(Before, Fighter, Ahead, Flying, Abeam, "hmg", 800.0, 887.0, "us");
 		const DotRun AirNow = DotPlay(After, Fighter, Ahead, Flying, Abeam, "hmg", 800.0, 887.0, "us");
 		Check(AirWas.All == AirNow.All, "an aircraft's far gun 2 km off: frames as before", Hex(AirNow.All));
-		// (the wall's room: what the flight core may lay with the row on, against what it laid before. Before: four
-		// heavy bursts a second for 25 s (RoundsMost), 100 hanging. On: its bound, WallBurstsMost 240 hanging, laid at
-		// 9.6 a second for 25 s, those past 2.5 km as heavy_far; and the same all heavy, to show what heavy_far saves)
-		const WallRun Today = WallPlay(Before, 4.0, 25.0, 1e9, "heavy");
-		const WallRun Wall = WallPlay(After, 9.6, 25.0, 2500.0, "heavy_far");
-		const WallRun AllHeavy = WallPlay(After, 9.6, 25.0, 1e9, "heavy");
+		// (the three forms of a ship's burst, and how far each is seen)
+		const double Reach = After.Get("air_flak.ship_speck.beyond_m", 0.0);
+		Check(Reach >= 10000.0 && After.Get("air_flak.ship_heavy.beyond_m", 0.0) == Reach && After.Get("air_flak.heavy_far.beyond_m", 0.0) == Reach && Before.Get("air_flak.heavy.beyond_m", 0.0) == 0.0 && After.Get("air_flak.heavy.beyond_m", 0.0) == 0.0,
+			"the overlay: a ship's burst near, far and a speck, each with a reach of its own; heavy with none", Fmt("beyond_m %.0f m", Reach));
+		// (one burst Off metres from the eye, a little above it, looked at for 3 s: the most puffs laid for the eye in a
+		// frame, and the pieces the burst made)
+		auto OneBurst = [](const JsonRecipe& R, const char* Kind, double Off, size_t& Pieces)
+		{
+			Battle Fx;
+			BeginAir(Fx, R);
+			const Vec EyeAt(0.0, 0.0, 300.0), At(0.0, Off, 900.0);
+			Fx.Draw(0.0, Eye(EyeAt, At));
+			const size_t From = Fx.Bits.size();
+			Fx.AirFlak(0.0, At, Kind);
+			Pieces = Fx.Bits.size() - From;
+			int Most = 0;
+			for (int F = 1; F <= 90; ++F)
+			{
+				Most = std::max(Most, Fx.Draw(F / 30.0, Eye(EyeAt, At)));
+			}
+			return Most;
+		};
+		size_t HeavyPieces = 0, NearPieces = 0, FarPieces = 0, SpeckPieces = 0, Unused = 0;
+		const int HeavyNear = OneBurst(Before, "heavy", 2000.0, HeavyPieces);
+		const int HeavyPast = OneBurst(Before, "heavy", 6000.0, Unused);
+		const int ShipNear = OneBurst(After, "ship_heavy", 2000.0, NearPieces);
+		const int ShipFar = OneBurst(After, "heavy_far", 4500.0, FarPieces);
+		const int SpeckSeen = OneBurst(After, "ship_speck", 9000.0, SpeckPieces);
+		const int SpeckPast = OneBurst(After, "ship_speck", Reach + 1500.0, Unused);
+		Check(HeavyNear > 0 && HeavyPast == 0 && ShipNear > 0 && ShipFar > 0 && SpeckSeen > 0 && SpeckPast == 0,
+			"a ship's burst is seen from the run in: 9 km off laid for the eye, where a heavy burst 6 km off is not; none past its reach",
+			Fmt("puffs laid: heavy 2 km %.0f and 6 km %.0f; a ship's 2 km %.0f, 4.5 km %.0f, ", HeavyNear, HeavyPast, ShipNear, ShipFar) + Fmt("9 km %.0f, past its reach %.0f", SpeckSeen, SpeckPast));
+		// (a speck: one puff and its flash's three pieces, which are gone in a tenth of a second)
+		Check(SpeckPieces >= 1 && SpeckPieces < FarPieces && FarPieces < NearPieces && NearPieces <= HeavyPieces && SpeckPieces <= 4,
+			"the farther the burst the fewer its pieces: a speck four at most, the near one no more than heavy's",
+			Fmt("heavy %.0f, a ship's near %.0f, far %.0f, a speck %.0f", static_cast<double>(HeavyPieces), static_cast<double>(NearPieces), static_cast<double>(FarPieces), static_cast<double>(SpeckPieces)));
+		// (the wall's room. Before the row: four heavy bursts a second for 25 s (RoundsMost). The row on, as the flight
+		// core lays it since 22 December: the wall's sustained fire, 0.9 of WallBurstsMost 650 over WallHangS 50 s, 11.7
+		// a second, for those 50 s, each burst by how far it is from the eye, ship_heavy to 2.5 km, heavy_far to 5 km and
+		// ship_speck past that; and the same all as heavy, to show what the three forms save. The room: game.max_puffs)
+		const WallRun Today = WallPlay(Before, 4.0, 25.0, "heavy", 1e9, "heavy", 1e9, "heavy");
+		const WallRun Wall = WallPlay(After, 11.7, 50.0, "ship_heavy", 2500.0, "heavy_far", 5000.0, "ship_speck");
+		const WallRun AllHeavy = WallPlay(After, 11.7, 50.0, "heavy", 1e9, "heavy", 1e9, "heavy");
+		const double Room = After.Get("game.max_puffs", 0.0);
 		std::printf("  info %-66s %s\n", "the wall's room: pieces held, puffs a frame, ms a frame",
-			(std::string(Fmt("before (4 a second) %.0f, %.0f, %.3f ms; ", static_cast<double>(Today.MostBits), Today.MostLaid, Today.Ms)) + Fmt("on (9.6, far ones heavy_far) %.0f, %.0f, %.3f ms; ", static_cast<double>(Wall.MostBits), Wall.MostLaid, Wall.Ms) + Fmt("all heavy %.0f, %.0f, %.3f ms", static_cast<double>(AllHeavy.MostBits), AllHeavy.MostLaid, AllHeavy.Ms)).c_str());
-		// (the puffs a frame are in the info line only: the two compilers lay one puff more or less at a frame's edge)
-		Check(Wall.MostBits < AllHeavy.MostBits && Wall.MostLaid <= AllHeavy.MostLaid, "far bursts as heavy_far cost less than all heavy",
-			Fmt("%.0f against %.0f pieces held at most", static_cast<double>(Wall.MostBits), static_cast<double>(AllHeavy.MostBits)));
-		Check(Wall.MostBits * 2 <= Today.MostBits * 3 && Wall.MostBits <= 1500 && Wall.MostLaid <= 3 * Today.MostLaid,
-			"the wall, 2.4 times today's bursts: under 1.5 times today's pieces, 1,500 at most, puffs a frame under 3 times",
-			Fmt("%.0f pieces held at most (today %.0f)", static_cast<double>(Wall.MostBits), static_cast<double>(Today.MostBits)));
+			(std::string(Fmt("before (4 a second, 25 s) %.0f, %.0f, %.3f ms; ", static_cast<double>(Today.MostBits), Today.MostLaid, Today.Ms)) + Fmt("on (11.7 a second, 50 s, by distance) %.0f, %.0f, %.3f ms; ", static_cast<double>(Wall.MostBits), Wall.MostLaid, Wall.Ms) + Fmt("all heavy %.0f, %.0f, %.3f ms", static_cast<double>(AllHeavy.MostBits), AllHeavy.MostLaid, AllHeavy.Ms)).c_str());
+		// (the puffs a frame, and the wall's pieces to the one, are in the info line only: the two compilers lay one puff
+		// more or less at a frame's edge, and a burst of 3 or 4 lobes one lobe more or less; the checks say them to the
+		// nearest hundred)
+		auto Hundreds = [](size_t N) { return std::round(static_cast<double>(N) / 100.0) * 100.0; };
+		Check(Wall.MostBits * 2 < AllHeavy.MostBits, "a ship's three forms hold under half the pieces the same fire would as heavy",
+			Fmt("about %.0f against about %.0f pieces held at most", Hundreds(Wall.MostBits), Hundreds(AllHeavy.MostBits)));
+		Check(Room > 0.0 && static_cast<double>(Wall.MostBits) * 3.0 <= Room * 2.0 && Wall.Bursts > 5 * Today.Bursts,
+			"the wall, six times today's bursts in the sky: under two thirds of the room",
+			Fmt("about %.0f pieces held at most of %.0f (today's about %.0f); ", Hundreds(Wall.MostBits), Room, Hundreds(Today.MostBits)) + Fmt("%.0f bursts against %.0f", Wall.Bursts, Today.Bursts));
 	}
 
 }

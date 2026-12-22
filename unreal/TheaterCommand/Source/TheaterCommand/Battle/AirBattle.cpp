@@ -844,7 +844,7 @@ static void ShipFlakRead(FAirBattleState& S)
 		// (development only: -TheaterAirShipFlakMost=24,480,160,80 (the heavy rounds shown a second, the bursts hanging at
 		// once, the light streams, the splashes of the splash wall standing); each one given takes the place of the shipped
 		// bound, for judging on the Mac how much fire the frame carries. The rounds a second only tell while the bursts
-		// hanging allow them: a burst hangs 25 s, so 480 hanging carries about 17 a second.)
+		// hanging allow them: a burst hangs 50 s (WallHangS), so the shipped 650 hanging carry about 11.7 a second and 1,000 would carry 18.)
 		FString FlakWallWords;
 		if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirShipFlakMost="), FlakWallWords, false))
 		{
