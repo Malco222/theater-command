@@ -4604,7 +4604,19 @@ void AAirBattle::Tick(float DeltaSeconds)
 	// (and at the player's pace while the strike is on and 5 s after, so the bombs and the dives are seen at the
 	// battle's own pace: the flight core's Show::StrikeOn, the realism audit's 4.2)
 	S.Clock.bStrike = S.Show.StrikeOn();
-	const double Asked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
+	const double Clocked = S.Clock.Step(Real, S.Desk.Head(), S.Board.Scale, S.ClockTag);
+	// (the row "flyTimeCut", Brian, 22 December 2026: "the bombers are still flying to fast past the clouds": the clock's
+	// own fast run, until the formations meet and on the way home, is flown behind a black and never seen: AirDesk::TimeCut.
+	// While the black stands or moves nothing is eased, the pace taken at once as off a hold; off, as it was)
+	const double Asked = S.bTimeCut ? S.Cut.Step(Clocked, S.Clock.PlayerRun(), S.Clock.FastShare(), S.Clock.Home(), Real, S.Board.Scale) : Clocked;
+	if (S.bTimeCut && S.Cut.Cover() > 0.0)
+	{
+		S.Pace.Step(0.0, Real);
+		if (S.Cut.Running())
+		{
+			S.ClockTag = S.Cut.Says();
+		}
+	}
 	// (the row "flyPaceEase", Brian's item 14: the pace eased between the clock's speeds, never a twentyfold step between two
 	// frames as the formations meet or the fight winds down: AirDesk::PaceEase; off, as it was)
 	const double Run = S.bPaceEase ? S.Pace.Step(Asked, Real) : Asked;
@@ -5121,6 +5133,20 @@ void AAirBattle::RealPaceRead()
 		UE_LOG(LogTheater, Display, TEXT("Air battle: the slower pace: %s"), bTimed
 			? TEXT("on, but this is a picture run, the timing eye or a run of fixed steps: x1 stays real time")
 			: TEXT("on (the Battle rules card's Raids fly at the slower, real pace, or -TheaterAirRealPace): x1 runs at half of real time, as x1/2 ran"));
+	}
+	// The Battle rules card's "Long flights are cut, not fast-forwarded" (rule "flyTimeCut", AIR-SCENE.md item 116; Brian,
+	// 22 December 2026 17:08Z: "the bombers are still flying to fast past the clouds. i thought we fixed this"): the
+	// clock's own x10, until the formations meet and on the way home, flown behind a black (AirDesk::TimeCut, Tick). Read
+	// here, once, with the pace. Not for a run that is timed (as above) or that nobody watches (-unattended: the Mac's
+	// jobs take their pictures and marks by the clock's own run), unless -TheaterAirTimeCut asks for it by name.
+	const bool bCutRow = FLandLive::RuleNow(TEXT("flyTimeCut"));
+	const bool bCutAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterAirTimeCut"));
+	State->bTimeCut = bCutRow && (bCutAsked || !(bTimed || FApp::IsUnattended()));
+	if (bCutRow)
+	{
+		UE_LOG(LogTheater, Display, TEXT("Air battle: long flights cut: %s"), State->bTimeCut
+			? TEXT("on (the Battle rules card's Long flights are cut, not fast-forwarded, or -TheaterAirTimeCut): the clock's x10 is flown behind a black")
+			: TEXT("on, but this run is timed or unattended: the clock's x10 runs in view (-TheaterAirTimeCut for the cut)"));
 	}
 }
 

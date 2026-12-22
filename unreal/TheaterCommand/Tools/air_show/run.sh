@@ -387,6 +387,15 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
   "$HERE/air_real_pace_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_real_pace_test"
 "$OUT/air_real_pace_test" "$SRC" "$@" "$HERE/data/raid-steps.json" || STATUS=1
+# Long flights cut, not fast-forwarded (the Battle rules card's "Long flights are cut, not fast-forwarded", row flyTimeCut,
+# AIR-SCENE.md item 116; Brian, 22 December 2026 17:08Z: "the bombers are still flying to fast past the clouds. i thought
+# we fixed this"): the slower pace above left the clock's own x10 in view. The cut's law on a made clock, each recording
+# given flown through the game's clock at x1 with the cut off and on (nothing in view past the player's pace, the same
+# battle flown, how long each black stands), and the Unreal side's lines.
+$CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+  "$HERE/air_time_cut_test.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+  -o "$OUT/air_time_cut_test"
+"$OUT/air_time_cut_test" "$SRC" "$@" || STATUS=1
 # The bomb run watched, a break in the clouds over the target and the countdown to the target (the Battle rules card's
 # "The camera watches the bomb run", "A break in the clouds over the target" and "Countdown to the target", rows
 # flyBombEye, flyBombBreak and flyRaidClock, AIR-SCENE.md item 88; Brian, 11 December 2026: "When the bombers were over

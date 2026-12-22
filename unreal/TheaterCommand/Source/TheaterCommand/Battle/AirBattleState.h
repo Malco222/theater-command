@@ -285,6 +285,11 @@ struct FAirBattleState
 	/** "The clock eases between its speeds" (flyPaceEase, item 14): the clock's pace eased (AirDesk::PaceEase, Tick). */
 	bool bPaceEase = false;
 	AirDesk::PaceEase Pace;
+	/** "Long flights are cut, not fast-forwarded" (flyTimeCut, AIR-SCENE.md item 116; Brian, 22 December 2026: "the bombers
+	 * are still flying to fast past the clouds"): the clock's own fast run flown behind a black (AirDesk::TimeCut, Tick;
+	 * drawn by SAirBattleScreen). Read once as a battle begins (AAirBattle::RealPaceRead). */
+	bool bTimeCut = false;
+	AirDesk::TimeCut Cut;
 	/** "A squadron you follow stays followed" (flyFollowKeep, item 13): the chase view keeps to the squadron chosen
 	 * (AirDesk::KeepRide, AimEye), a click takes a squadron only on its tag, and the strategy camera keeps to the
 	 * squadron last clicked, his or the enemy's (Watch: -1 none, the fight), until he clicks another or presses Esc,

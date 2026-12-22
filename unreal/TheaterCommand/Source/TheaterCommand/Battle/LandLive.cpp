@@ -491,6 +491,12 @@ namespace
 		// the player's pace in one frame, a twentyfold step, and jumped back the same way as the fight wound down; on, its
 		// pace eases between its speeds over about a second, AirDesk::PaceEase.)
 		{ TEXT("flyPaceEase"), TEXT("The clock eases between its speeds"), TEXT("In the battle in the air, when the clock slows from its fast run as the formations meet, or speeds up again as the fight winds down, it changes over about a second instead of at once, so the aircraft never leap or stall across the picture. Off: the clock steps between its speeds."), TEXT("TheaterAirNoPaceEase"), false, TEXT("TheaterAirPaceEase") },
+		// (Brian, 22 December 2026 17:08Z, watching a raid on his Mac: "the bombers are still flying to fast past the clouds.
+		// i thought we fixed this". The slower pace, airRealPace, halved his x1 and left the clock's own x10 in view: forty
+		// times his pace until the formations meet and on the way home. AirDesk::TimeCut, AIR-SCENE.md item 116; read with
+		// the pace in AAirBattle::RealPaceRead; -TheaterAirTimeCut turns it on for a run, a run nobody watches too,
+		// -TheaterAirNoTimeCut off.)
+		{ TEXT("flyTimeCut"), TEXT("Long flights are cut, not fast-forwarded"), TEXT("In the battle in the air, the minutes before the formations meet and the flight home are no longer shown racing by at ten times speed. The picture goes to black with the raid's name and the minutes that pass, as a film cuts, and comes back as the formations meet. Off: the clock runs x10 in full view."), TEXT("TheaterAirNoTimeCut"), false, TEXT("TheaterAirTimeCut") },
 		// (Item 14: a fighter whose target went down in the middle of its firing pass stood still in the air for one frame
 		// before breaking away, the jump Brian saw; on, it flies that frame on as it was flying, AirShow::Show::SetNoStall.)
 		{ TEXT("flyNoStall"), TEXT("No fighter stops in the air"), TEXT("In the battle in the air, a fighter whose target goes down in the middle of its firing pass flies straight on into its break instead of standing still for a moment. Off: it pauses for one frame before it breaks."), TEXT("TheaterAirNoStallMend"), false, TEXT("TheaterAirStallMend") },

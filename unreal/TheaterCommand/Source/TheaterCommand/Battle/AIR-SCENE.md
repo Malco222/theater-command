@@ -3131,3 +3131,34 @@ with what they send (nothing of it is in any recording today, so every golden st
    its guns rise first, then train. `GunLines` tells how the gun stands, so the scene (`TurnGuns`) needed no change.
    What is flown differs on from off only by what follows from the gunners' fire; the battle's losses are the same. The He 111's
    beam guns, not in her file, fire as before.
+116. **Long flights are cut, not fast-forwarded** (release 2 pass 4, 22 December 2026; the row `flyTimeCut`, shipped ON;
+   `-TheaterAirTimeCut` / `-TheaterAirNoTimeCut`). Brian, 22 December 2026 17:08Z, with a raid on his Mac's screen: "the
+   bombers are still flying to fast past the clouds. i thought we fixed this". Fault: item 84 (`airRealPace`) halved the
+   player's x1 and left alone the clock's own fast run, "x10 UNTIL THE FORMATIONS MEET" and "x10 UNTIL THE LAST ARE HOME"
+   (`AirDesk::Clock::Step`): 10 battle seconds, 20 air seconds, a real second, forty times his x1, for 23 to 38 real
+   seconds of every raid. The box's bombers then cross 2,000 to 2,300 m of sky a real second, in full view.
+   With the row on the fast run is never seen. As the clock begins it the picture goes to black over 0.6 s at the
+   player's own pace; under the whole black the battle is flown at the clock's x10 times 4 (`AirDesk::TimeCut::Under`:
+   nobody is looking, and `Show::Advance` flies any step in pilot steps of 0.05 air s); as the formations meet, or the
+   battle ends, the pace is the player's at once and the black lifts over 0.9 s. The black carries the raid's title, as
+   the opening curtain does, and the cut's words: "THE FORMATIONS CLOSE · 9 MINUTES LATER", "THE FLIGHT HOME · 1 MINUTE
+   LATER", the air minutes counted as they pass. A clock he holds and a question that stands lift it; the flyover and
+   the strike (the clock's own hold, `StrikeHoldS`) are never cut. The clock's step is untouched: it only tells the cut
+   where it stands (`FastShare`, `PlayerRun`, `Home`). The pace ease (item 14's `flyPaceEase`) is taken at once while
+   the black stands or moves, as off a hold. The battle flown is the same: the same battle seconds, the same aircraft
+   fallen from the same groups; only the real seconds differ (a raid 7 to 20 s shorter to watch).
+   NOT for a run that is timed (`-TheaterAirBattleShots`, the timing eye, `-benchmark`, fixed steps) or that nobody
+   watches (`-unattended`: the Mac's picture jobs and the film critic keep the clock's run in view, their pictures taken
+   by it), unless `-TheaterAirTimeCut` asks by name; the log says which ("Air battle: long flights cut: ...").
+   Measured over 23 recordings at x1 with the slower pace on, 60 frames a second: off, 20 air seconds a real second in
+   view; on, never over 0.5 (the box's bombers 46 to 61 m a real second); the black stands 4.9 to 8.1 s before the
+   meeting and 0.8 to 1.5 s for the flight home.
+   Tests: air_time_cut_test (the law on a made clock; the three recordings given off and on; the Unreal side from its
+   source). Unreal-only, never compiled in the cloud: AirBattle.cpp (Tick, RealPaceRead), AirBattleScreen.cpp (OnPaint),
+   AirBattleState.h, LandLive.cpp, Release2Ship.cpp.
+   Look for, in a battle he starts himself: the black within a second of taking command, the title and the minutes
+   counting, the picture back as the fighters arrive, and no moment in which the clouds race. In a LIVE battle (the
+   rules fed each frame, `Feed`) the hidden run asks four times the rules' work a frame: if the feed cannot keep up the
+   black only stands longer (the battle time is held to what is fed); time it. What it does NOT change: how fast the
+   clouds pass at the player's own pace. The decks' tops stand some 2.5 km under a box in the rules' MED band (4,500 m);
+   a real B-17 box had 5.6 km of air under it. Drawing heavy day bombers higher is not built.

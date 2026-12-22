@@ -165,6 +165,8 @@ namespace AirDesk
 	{
 		Tag.clear();
 		bFast = false;
+		FastNow = RunNow = 0.0;
+		bHomeNow = false;
 		SinceStrike = bStrike ? 0.0 : SinceStrike + std::max(0.0, Real);
 		if (Head.bOver) return 0.0;
 		if (bQuestion)
@@ -192,13 +194,20 @@ namespace AirDesk
 		const auto RunFast = [&](const char* Words) {
 			const double Share = std::min(1.0, std::max(0.0, (SinceStrike - StrikeHoldS) / std::max(StrikeEaseS, 0.01)));
 			bFast = Share > 0.5;
+			FastNow = Share; // (for the row "flyTimeCut", TimeCut: read only)
+			RunNow = Run;
 			Tag = Share <= 0.0 ? std::string("THE STRIKE \xC2\xB7 RUNNING \xC3\x97") + (Speed == 0.5 ? "\xC2\xBD" : std::to_string(static_cast<int>(Speed))) : std::string(Words);
 			return Run + (Real * 10.0 - Run) * Share;
 		};
 		if (Head.Contact < 0.0) return RunFast("\xC3\x97" "10 UNTIL THE FORMATIONS MEET");
 		if (SinceMet < 0.0) SinceMet = 0.0;
 		SinceMet += Real;
-		if (Head.bWinding) return RunFast("\xC3\x97" "10 UNTIL THE LAST ARE HOME");
+		if (Head.bWinding)
+		{
+			const double Fast = RunFast("\xC3\x97" "10 UNTIL THE LAST ARE HOME");
+			bHomeNow = true;
+			return Fast;
+		}
 		if (SinceMet < 3.0) Tag = "THE FORMATIONS MEET \xC2\xB7 RUNNING \xC3\x97" "1";
 		else if (Speed == 0.5) Tag = "RUNNING \xC3\x97\xC2\xBD";
 		else if (Speed != 1.0) Tag = "RUNNING \xC3\x97" + std::to_string(static_cast<int>(Speed));
@@ -2168,6 +2177,31 @@ namespace AirDesk
 		const double Most = std::exp(std::log(20.0) * Real / TwentyfoldS);
 		Now = std::clamp(Want, Now / Most, Now * Most);
 		return Now * Real;
+	}
+
+	double TimeCut::Step(double Asked, double Player, double Share, bool bHome, double Real, double Scale)
+	{
+		if (!(Real > 0.0) || !std::isfinite(Asked)) return Asked;
+		// (the clock is in its fast run, or easing into it after a strike: a clock held, in the flyover or over asks none)
+		if (Share > 0.0 && Asked > 0.0)
+		{
+			if (!bRunning && Black <= 0.0) AirS = 0.0; // (a new cut)
+			bRunning = true;
+			double Run = Player; // (the picture goes dark at the player's own pace: nothing races while it can be seen)
+			if (Black < 1.0) Black = std::min(1.0, Black + Real / std::max(OutS, 0.01));
+			else
+			{
+				Run = Real * 10.0 * std::max(1.0, Under);
+				AirS += Run * std::max(Scale, 0.1);
+			}
+			const long Minutes = static_cast<long>(AirS / 60.0);
+			Words = bHome ? "THE FLIGHT HOME" : "THE FORMATIONS CLOSE";
+			if (Minutes >= 1) Words += " \xC2\xB7 " + std::to_string(Minutes) + (Minutes == 1 ? " MINUTE LATER" : " MINUTES LATER");
+			return Run;
+		}
+		bRunning = false;
+		if (Black > 0.0) Black = std::max(0.0, Black - Real / std::max(InS, 0.01));
+		return Asked;
 	}
 
 	RideKept KeepRide(const std::vector<AirShow::PlaneOut>& Planes, int Squadron, int Current, bool bLost, const std::vector<int>& Unclear)
