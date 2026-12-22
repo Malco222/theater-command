@@ -846,6 +846,10 @@ function fire(g: Game, e0: DiploEvent): boolean {
     const live = (id: string): boolean => !!g.nations[id]?.alive && g.nations[id].atWar.length > 0;
     const stake = (id: string): number => home.reduce((s, r) => s + (r.ctrl === id ? 1 : 0) + (r.units.some((u) => u.nat === id && u.kind !== 'fort') ? 1 : 0), 0);
     const first = (list: string[]): string | undefined => list.find((id) => live(id) && (!open || !!e.partition!.marchIn || stake(id) > 0));
+    // (The campaign playtest, 22 December 2026.) Where nobody can inherit, nothing is signed: this is asked before
+    // anything is struck off. It was asked after, so an Allied army in Casablanca with nobody on Vichy's home ground
+    // dissolved Vichy's whole army, fleet and air force every month without a word, and Vichy lived on.
+    if (!e.partition.shares.some(([takers]) => first(takers)) && !(open && Object.keys(g.nations).some((id) => id !== X.id && live(id) && stake(id) > 0))) return false;
     const held = new Set(g.regions.filter((r) => r.ctrl === X.id).map((r) => r.id));
     for (const c of g.corps.filter((c) => c.nat === X.id)) removeCorps(g, c);
     endVoyages(g, X.id);
