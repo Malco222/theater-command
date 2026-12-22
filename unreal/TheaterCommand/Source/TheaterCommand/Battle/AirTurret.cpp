@@ -196,15 +196,30 @@ namespace AirTurret
 	void Clear(File& Of, const std::vector<Vec>& Points, const std::vector<int>& Triangles)
 	{
 		constexpr double Thick = 0.05; // (metres between two cuts across her)
+		constexpr double Give = 0.02; // (metres of a hand gun's breech or its gunner's arms let through her side)
 		struct Edge { double Ay, Az, By, Bz; };
 		const std::vector<int> Has = Whose(Of, Triangles);
-		for (Mount& M : Of.Mounts)
+		for (size_t Which = 0; Which < Of.Mounts.size(); ++Which)
 		{
+			Mount& M = Of.Mounts[Which];
 			M.Low.clear();
 			M.High.clear();
 			// Cuts across her own skin wherever a muzzle of this mount can come.
 			double Reach = 0.0;
 			for (const Vec& Each : M.Muzzles) Reach = std::max(Reach, (Each - M.Pivot).Length());
+			// (and what a hand gun has behind its mount, its breech and grips and its gunner's forearms: a spread of its points)
+			std::vector<Vec> Behind;
+			for (size_t K = 0; M.Free() && K < std::min(Of.Part.size(), Points.size()); ++K)
+			{
+				if (Of.Part[K] == M.Guns && (Points[K] - M.Pivot).Dot(M.Rest) < -0.02) Behind.push_back(Points[K]);
+			}
+			if (Behind.size() > 240)
+			{
+				std::vector<Vec> Spread;
+				for (size_t K = 0; K < 240; ++K) Spread.push_back(Behind[K * Behind.size() / 240]);
+				Behind.swap(Spread);
+			}
+			for (const Vec& Each : Behind) Reach = std::max(Reach, (Each - M.Pivot).Length());
 			const double From = M.Pivot.X - Reach - Thick;
 			const int Cuts = static_cast<int>(2.0 * Reach / Thick) + 4;
 			std::vector<std::vector<Edge>> Across(static_cast<size_t>(Cuts));
@@ -252,6 +267,22 @@ namespace AirTurret
 				}
 				return bUp && bDown && bLeft && bRight;
 			};
+			auto Nearer = [](double V, double To) { return V > To ? std::max(To, V - Give) : std::min(To, V + Give); };
+			// (within her sides: her skin over it and under it, whatever window is beside it; under it alone, at an open cockpit)
+			auto Indoors = [&Across, From, Cuts](const Vec& At, bool bOpen)
+			{
+				const int C = static_cast<int>(std::lround((At.X - From) / Thick));
+				if (C < 0 || C >= Cuts) return false;
+				bool bUp = false, bDown = false;
+				for (const Edge& E : Across[static_cast<size_t>(C)])
+				{
+					if ((E.Ay <= At.Y) != (E.By <= At.Y)) (E.Az + (E.Bz - E.Az) * (At.Y - E.Ay) / (E.By - E.Ay) > At.Z ? bUp : bDown) = true;
+				}
+				return (bUp || bOpen) && bDown;
+			};
+			bool bOpenTop = false;
+			for (const Vec& Each : Behind) bOpenTop = bOpenTop || (Indoors(Each, true) && !Indoors(Each, false));
+			Behind.erase(std::remove_if(Behind.begin(), Behind.end(), [&Indoors, bOpenTop](const Vec& Each) { return !Indoors(Each, bOpenTop); }), Behind.end());
 			const int Steps = static_cast<int>(std::lround((M.TrainHi - M.TrainLo) / ClearStep)) + 1;
 			std::vector<double> Lo(static_cast<size_t>(Steps)), Hi(static_cast<size_t>(Steps));
 			std::vector<bool> Open(static_cast<size_t>(Steps));
@@ -262,6 +293,12 @@ namespace AirTurret
 				auto Free = [&](double Lift)
 				{
 					for (const Vec& Each : M.Muzzles) if (Boxed(Turned(M, Angles{ Train, Lift }, Each, true))) return false;
+					// (what is behind a hand gun's mount and in her stays in her, but for a finger's breadth)
+					for (const Vec& Each : Behind)
+					{
+						const Vec At = Turned(M, Angles{ Train, Lift }, Each, true);
+						if (!Indoors(At, bOpenTop) && !Indoors(Vec(At.X, Nearer(At.Y, 0.0), Nearer(At.Z, M.Pivot.Z)), bOpenTop)) return false;
+					}
 					return true;
 				};
 				// (from the clear lift nearest the modelled one, up and down as far as it stays clear, 5 degrees short of the skin)
@@ -315,6 +352,19 @@ namespace AirTurret
 			const double Was = M.TrainLo;
 			M.TrainLo = Was + Left * ClearStep;
 			M.TrainHi = Was + Right * ClearStep;
+			// (a gun shut in so close that its breech lets it turn hardly at all, a B-17's in her tail: it turns at the mount, and
+			// what is behind it, out of sight, stays hers as modelled)
+			if (M.Free() && !M.bShut && M.TrainHi - M.TrainLo < ShutTrain)
+			{
+				M.bShut = true;
+				for (size_t K = 0; K < std::min(Of.Part.size(), Points.size()); ++K)
+				{
+					if (Of.Part[K] == M.Guns && (Points[K] - M.Pivot).Dot(M.Rest) < -0.02) Of.Part[K] = -1;
+				}
+				M.TrainLo = M.LiftLo = -ShutTrain;
+				M.TrainHi = M.LiftHi = ShutTrain;
+				--Which; // (and its travel found again)
+			}
 		}
 	}
 

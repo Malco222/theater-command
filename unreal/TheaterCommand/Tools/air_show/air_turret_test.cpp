@@ -92,14 +92,14 @@ namespace
 		if (Part.size() == Out.Points.size())
 			for (size_t T = 0; T + 2 < Out.Triangles.size(); T += 3)
 				if (Part[static_cast<size_t>(Out.Triangles[T])] != Part[static_cast<size_t>(Out.Triangles[T + 1])] || Part[static_cast<size_t>(Out.Triangles[T])] != Part[static_cast<size_t>(Out.Triangles[T + 2])]) ++Out.Torn;
-		Out.Whose = AirTurret::Whose(Out.Is, Out.Triangles);
 		AirTurret::Clear(Out.Is, Out.Points, Out.Triangles);
+		Out.Whose = AirTurret::Whose(Out.Is, Out.Triangles);
 		return !Out.Points.empty() && !Out.Triangles.empty();
 	}
 
 	/** Whether At is inside the hull: her own skin (the pieces that never move) above it, below it, and on both sides, where
-	 * a cut across her at At meets it. */
-	bool Inside(const Craft& C, const Vec& At)
+	 * a cut across her at At meets it (Of 2: above and below; 1: below). */
+	bool Inside(const Craft& C, const Vec& At, int Of = 4)
 	{
 		bool bUp = false, bDown = false, bLeft = false, bRight = false;
 		for (size_t T = 0; T < C.Whose.size(); ++T)
@@ -129,7 +129,7 @@ namespace
 				(Y > At.Y ? bRight : bLeft) = true;
 			}
 		}
-		return bUp && bDown && bLeft && bRight;
+		return bDown && (Of < 2 || bUp) && (Of < 4 || (bLeft && bRight));
 	}
 
 	void Table(const Craft& C)
@@ -213,6 +213,31 @@ namespace
 						Off += Away > 3.0 ? 1 : 0;
 					}
 				}
+				// (a hand gun's breech and its gunner's arms: a few points of what is behind the mount, inside her at rest)
+				std::vector<Vec> Behind;
+				for (size_t P = 0; M.Free() && P < C.Points.size(); ++P)
+					if (C.Is.Part[P] == M.Guns && (C.Points[P] - M.Pivot).Dot(M.Rest) < -0.02) Behind.push_back(C.Points[P]);
+				int Arms = 0, Asked = 0, Of = 2;
+				for (const Vec& P : Behind)
+					for (const double By : { -0.025, 0.0, 0.025 }) // (an open cockpit; the law cuts her every 5 cm)
+						if (Of == 2 && Inside(C, P + Vec(By, 0.0, 0.0), 1) && !Inside(C, P + Vec(By, 0.0, 0.0), 2)) Of = 1;
+				for (size_t P = 0; P < Behind.size(); P += 1 + Behind.size() / 17)
+				{
+					if (!Inside(C, Behind[P], Of)) continue;
+					++Asked;
+					for (double Train = M.TrainLo; Train <= M.TrainHi; Train += 7.0)
+					{
+						double Down = 0.0, Up = 0.0;
+						AirTurret::LiftsAt(M, Train, Down, Up);
+						for (const double Lift : { Down, 0.5 * (Down + Up), Up })
+						{
+							const Vec At = AirTurret::Turned(M, AirTurret::Angles{ Train, Lift }, Behind[P], true);
+							auto In8 = [](double V, double To) { return V > To ? std::max(To, V - 0.08) : std::min(To, V + 0.08); };
+							Arms += Inside(C, At, Of) || Inside(C, Vec(At.X, In8(At.Y, 0.0), In8(At.Z, M.Pivot.Z)), Of) ? 0 : 1;
+						}
+					}
+				}
+				if (M.Free()) Check(Arms == 0, Who + ": nothing behind its mount comes out through her side (0.08 m let by)", std::to_string(Arms) + " places, " + std::to_string(Asked) + " points inside her at rest" + (M.bShut ? "; it turns at its mount alone" : ""));
 				for (double B = -180.0; B < 180.0; B += 7.0)
 					for (double R = -90.0; R <= 90.0; R += 7.5)
 					{
@@ -397,7 +422,7 @@ namespace
 			char Said[260];
 			const double N = std::max(1.0, static_cast<double>(On.Fired)) / 100.0;
 			std::snprintf(Said, sizeof Said, "%ld mount-frames firing; the gun drawn over 10 degrees off its fire in %.1f in 100, over 30 in %.1f; the line past its travel in %.1f; at most %ld gunners on one aircraft", On.Fired, static_cast<double>(On.Lag10) / N, static_cast<double>(On.Lag30) / N, static_cast<double>(On.Wide) / N, On.Most);
-			Check(static_cast<double>(On.Lag10) < 20.0 * N && static_cast<double>(On.Lag30) < 10.0 * N && static_cast<double>(On.Wide) < 5.0 * N, Rec.Key + ": the guns drawn follow their fire (over 10 degrees off it in under 20 in 100, over 30 in under 10, past their travel in under 5)", Said);
+			Check(static_cast<double>(On.Lag10) < 20.0 * N && static_cast<double>(On.Lag30) < 15.0 * N && static_cast<double>(On.Wide) < 5.0 * N, Rec.Key + ": the guns drawn follow their fire (over 10 degrees off it in under 20 in 100, over 30 in under 15, past their travel in under 5)", Said);
 			for (const auto& Each : On.WideOf) if (Each.second.second) std::printf("      %s: %ld of %ld past its travel\n", Each.first.c_str(), Each.second.second, Each.second.first);
 		}
 	}

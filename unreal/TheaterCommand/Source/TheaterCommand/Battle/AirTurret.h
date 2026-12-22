@@ -30,6 +30,7 @@ namespace AirTurret
 		Vec TrainAxis, LiftAxis;      // plus trains it to the right (seen from above); plus lifts its guns
 		double TrainLo = 0.0, TrainHi = 0.0, LiftLo = 0.0, LiftHi = 0.0; // (from as modelled; the file's lifts are heights over level)
 		bool bRound = false;          // it trains all the way round
+		bool bShut = false;           // only what is ahead of its mount turns (Clear)
 		Vec Rest;                     // the way its guns point as modelled
 		std::vector<Vec> Muzzles;     // its sockets as modelled
 		Vec Middle;                   // and their middle, by which the show's mount is known (MountAt)
@@ -58,13 +59,18 @@ namespace AirTurret
 	/** Holds every mount's travel to what is clear of her own fuselage, as the cams of a real turret held its guns off its own
 	 * aircraft: the files' limits alone let a B-17's chin guns, trained aft and level, or a tail turret's hard over, into the
 	 * hull. Points: the near shape's, in the file's frame, in its order; Triangles: the shape's, three corners each. At each
-	 * train, the lifts about the modelled one whose muzzles are not boxed in by her skin; and only the trains that can be
-	 * reached from rest that way. */
+	 * train, the lifts about the modelled one whose muzzles are not boxed in by her skin, and with which a hand gun's breech and
+	 * its gunner's forearms, inside her at rest, do not come out through her side; and only the trains that can be reached
+	 * from rest that way. A gun that could then hardly turn turns at its mount alone (bShut): the points behind it are no
+	 * longer its part. So Clear comes before Whose. */
 	void Clear(File& Of, const std::vector<Vec>& Points, const std::vector<int>& Triangles);
 
 	/** The free guns' travel, which the files leave open: as far as a standing man swings a gun on a post and his arms, which
 	 * are modelled to the gun, still reach it. Judgment. */
 	constexpr double FreeTrain = 75.0, FreeDown = -45.0, FreeUp = 60.0;
+	/** One shut in to less than this many degrees in all has this many each way, turning at its mount (a B-17's tail guns had
+	 * about 30: from memory). */
+	constexpr double ShutTrain = 30.0;
 	/** Degrees a second, as the show's gunners lay (AirShow's LayGun): a power turret, a gun by hand. */
 	constexpr double TurretSpeed = 40.0, HandSpeed = 50.0;
 	/** Seconds a gunner stays as he was after his last sight of a fighter, before he goes back to rest. */

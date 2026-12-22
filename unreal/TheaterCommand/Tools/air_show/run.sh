@@ -727,7 +727,7 @@ done
 
 # ---- Guns and turrets follow their fire (release 2 pass 4, 22 December 2026; the Battle rules card's flyGunsTurn, shipped
 # off; Battle/AirTurret, AIR-SCENE.md item 115). air_turret_test: every turret and hand gun of every aircraft file, turned
-# over its travel (no muzzle in her own hull, on the line it is given, never past its limits), the laying, and two raids
+# over its travel (no muzzle in her own hull, on the line it is given, never past its limits), the laying, and three raids
 # flown with the row off and on: the same flight and effects to the last bit, and the guns drawn on their fire; the scene's
 # side from its source. Built and run with clang++ too where it is. ----
 for C in "$CXX" clang++; do
