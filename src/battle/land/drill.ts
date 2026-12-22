@@ -970,6 +970,8 @@ export class Drill {
    * bigger ones, a sniper team beside a company's rifles, gets the men its own fire earned in time, not never.
    */
   private readonly owing = new Map<number, Map<number, number>>();
+  /** Where the drawn vehicles went over a bank (tread). Empty while the switch is off. */
+  private readonly trodden: { x: number; y: number; width: number }[] = [];
   private readonly hitLate = new Map<number, { t: number; by: Map<number, number> }>();
   /** Model kills whose round is already booked this step (a shell's, Drill.shelled): when it lands, by 'block:model'. */
   private readonly landAt = new Map<string, number>();
@@ -3894,6 +3896,7 @@ export class Drill {
     }
     if (best >= r) return;
     for (const gt of this.b.gates) if (Math.abs(gt.x - px) < 8 && Math.abs(gt.y - py) < 8 && Math.hypot(gt.x - px, gt.y - py) < (gt.width ?? 3) / 2 + 1) return;
+    for (const gt of this.b.lanes) if (Math.abs(gt.x - px) < 8 && Math.abs(gt.y - py) < 8 && Math.hypot(gt.x - px, gt.y - py) < gt.width / 2 + 1) return;
     // (out to her own side of it: the side she stands on)
     let nx = px - bx, ny = py - by;
     const side = (m.x - bx) * nx + (m.y - by) * ny;
@@ -4074,15 +4077,27 @@ export class Drill {
       m.viaFor = [sp[0], sp[1]]; m.viaAt = [m.x, m.y]; m.via = veh ? this.wayFor(sq, m) : this.gateFor(sq, m);
     }
     // (a vehicle passes her way's points within a few metres: she cannot turn on the spot)
-    while (m.via?.length && Math.hypot(m.via[0][0] - m.x, m.via[0][1] - m.y) < (veh ? (this.b.gates.length ? DR.ways.reach[0] : DR.ways.reach[1]) : 0.4)) {
+    while (m.via?.length && Math.hypot(m.via[0][0] - m.x, m.via[0][1] - m.y) < (veh ? (this.b.gates.length || this.b.lanes.length ? DR.ways.reach[0] : DR.ways.reach[1]) : 0.4)) {
       m.via.shift();
       if (!m.via.length) { m.viaAt = [m.x, m.y]; m.via = veh ? this.wayFor(sq, m) : this.gateFor(sq, m); break; }
     }
     return m.via?.[0] ?? null;
   }
 
+  /**
+   * Through the hedges (LAND.crossing): where a drawn vehicle goes over a bank the 3D game flattens it, in one of the
+   * rules' lanes or not (a towed gun, a jeep, a tank eased out of her way), so the drawn men run through there, and make
+   * for the lanes one went through. Looks only: the fight never reads it.
+   */
+  private tread(x0: number, y0: number, x1: number, y1: number): void {
+    const k = this.b.hedgeMeet(x0, y0, x1, y1);
+    if (!k || k.kind === 'wall') return;
+    for (const g of this.b.lanes) if (Math.abs(g.x - k.x) < 3 && Math.abs(g.y - k.y) < 3) g.flat = true;
+    if (!this.trodden.some((g) => Math.abs(g.x - k.x) < 2 && Math.abs(g.y - k.y) < 2)) this.trodden.push({ x: k.x, y: k.y, width: LAND.crossing.width });
+  }
+
   private gateFor(sq: Squad, m: Man, veh = false): [number, number][] | undefined {
-    const g = this.b.gateOn(m.x, m.y, m.spot[0], m.spot[1]);
+    const g = this.b.gateOn(m.x, m.y, m.spot[0], m.spot[1], 0, veh);
     if (!g) return undefined;
     // (a vehicle may go as far out as the ring round her block for a gap: she never goes through a bank)
     const [lx, ly] = this.leash(sq, [g.x, g.y], veh ? DR.ways.leash : 0);
@@ -6341,7 +6356,8 @@ export class Drill {
       // vehicle too (GROUND-4), and over a bridge where the river is in her way (GROUND-6); her place is never on a bank
       // nor in the river.
       if (veh && (this.b.hedges.length || this.wet) && !(m.role === 'lorry' && sq.hop !== undefined)) { this.offBank(sq, m); if (this.wet) this.offWater(m); }
-      const via = MOVING.has(m.pose) && (veh ? (this.b.gates.length > 0 || this.wet) : this.b.gates.length > 0) ? this.via(sq, m) : null;
+      const gaps = this.b.gates.length > 0 || this.b.lanes.length > 0;
+      const via = MOVING.has(m.pose) && (veh ? (gaps || this.wet) : gaps) ? this.via(sq, m) : null;
       const dx = (via ? via[0] : m.spot[0]) - m.x, dy = (via ? via[1] : m.spot[1]) - m.y, d = Math.hypot(dx, dy);
       if (m.v > 0 && (d > 0.05 || MOVING.has(m.pose))) {
         // A step toward his spot, turning toward it as fast as he can turn; a last step under 5 cm still arrives (no tank
@@ -6366,6 +6382,9 @@ export class Drill {
         }
         // A tank gathers way as a tank does: no faster this step than TANK_GAIN past the way she has on.
         if (m.role === 'tank') s = Math.min(s, ((m.way ?? 0) + TANK_GAIN * DT) * DT);
+        // Through the hedges (LAND.crossing): he climbs a standing bank slowly, each man at his own pace, and runs through
+        // a gap in it.
+        if (this.b.crossing && !veh && s > 0) { const c = this.b.climbAt(m.x, m.y, this.trodden); if (c < 1) s *= Math.min(1, c * (0.75 + 0.5 * roll(this.seed, u.id, m.n, 601))); }
         if (stop) { s = 0; m.spot = [m.x, m.y]; }
         else { s = Math.min(s, cap); if (sw !== undefined && s >= d - 1e-9) s = Math.max(0, d - 0.06); }
         if (d > 0 && !stop) {
@@ -6403,6 +6422,7 @@ export class Drill {
             }
           }
           const nx = m.x + ux * s, ny = m.y + uy * s;
+          if (veh && this.b.crossing && this.b.hedges.length) this.tread(m.x, m.y, nx, ny);
           // (men who leave the field: a routing block's men run on past its edge, as its middle does, and never halt on it)
           const on = this.exits && sq.phase === 'flee';
           // (and one a rout carried past it whose block then rallied comes back onto the field on his own feet: he is

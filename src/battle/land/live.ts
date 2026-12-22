@@ -558,6 +558,12 @@ export interface LiveOpts {
   cutters?: boolean;
   smoke?: boolean;
   /**
+   * Hedges slow men on foot, and vehicles clear the way (release 2, a real rule; Brian, 22 December 2026: "have it that the
+   * soldiers can run through hedge rows faster when they are knocked down vs not"; the rules' sim.crossing, LAND.crossing).
+   * On a field with hedges alone. Off unless true.
+   */
+  crossing?: boolean;
+  /**
    * The bocage (ruling 242 C1-B, as amended 17:45Z; the rules' sim.bocage): on a field with hedges, a tank block without
    * cutters crosses a hedge line only at a gap. Off unless turned on (the tactics thread is still finishing it).
    */
@@ -816,6 +822,7 @@ export class LiveBattle {
     if (opts.cutters !== false) sim.cutters = true;
     if (opts.smoke !== false) sim.smoke = true;
     if (opts.bocage) sim.bocage = true;
+    if (opts.crossing === true) sim.crossing = true;
     if (opts.phones !== false) sim.phones = true;
     if (opts.bearers !== false) sim.bearers = true;
     if (opts.stand === true) sim.standRule = true;

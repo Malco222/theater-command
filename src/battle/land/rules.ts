@@ -777,6 +777,41 @@ export const LAND = {
    */
   cutters: { from: 59, share: 0.6, secs: 6, width: 3.2, near: HEDGE_NEAR },
   /**
+   * Hedges slow men on foot, and vehicles clear the way (release 2; Brian, 22 December 2026 21:01Z: "have it that the
+   * soldiers can run through hedge rows faster when they are knocked down vs not", "so there is an advantage of having
+   * vechicles clear a pay" (a path); LandBattle.crossing): off unless the battle is opened with it. Before, a block on
+   * foot walked through a hedge as if none were there. With it, on a field with hedges:
+   * - While its middle lies within 'band' metres of a standing hedge across its way, a block on foot goes at 'pace' of its
+   *   pace, by the hedge's kind: men climb the bank and push through the bushes a few at a time. A stone wall slows no
+   *   one, as before: nothing here knocks one down, and the walled fields of the south have no gates (the land battle
+   *   thread's check, 22 December: they would slow every attack there and give nobody's tanks a use).
+   * - A block of tanks, or of lorried men not yet in contact, that drives through a hedge flattens a lane for each of its
+   *   vehicles, 'width' metres wide, which stays for the battle and serves both sides.
+   * - Each gap within the block's front lets the men within 'serves' metres of it either side go through at their own
+   *   pace: a block with half its front served loses half as much, and one with its whole front served loses nothing. A
+   *   gateway or a cut is one narrow way (45 in 100 crossings have one within half the block's width: were it enough for
+   *   the whole block, nobody would need a tank); a lane comes with its neighbours', trodden flat. So the gain is for men
+   *   who follow their tanks.
+   * - The day is longer by 'day' where there are such hedges, as a city's is for its streets (LAND.city.clock): the attack
+   *   has the same ground to win and goes over it more slowly. Without it 14 in 100 ran out of day in place of 9;
+   *   with it as many as before.
+   * The figures are this game's judgment, measured on and off (tools/crossing-gate.ts, 336 battles in hedged country): the
+   * attack won 59.5 in 100 with it and 61.9 without (2.4 fewer, give or take 2.5), where the odds card gives it 56.8;
+   * an attack that had tanks 65.2 for 66.7, one without 44.0 for 47.6. A block of a few hundred men loses about 5 seconds of battle time at a
+   * Norman bank with no gap, and 1 or 2 behind its tanks (21 marches of 500 m).
+   *   lane: looked for every so many ticks; how far ahead of a vehicle block's front its lanes are laid out for the drawn
+   *     vehicles to steer by; how far apart two gaps are kept; how far to one side its vehicle must have been eased for
+   *     its lane to be laid afresh; and how far ahead of its middle, of its own depth, the hedge may still lie as its
+   *     lanes open to men on foot (its first vehicles are through by then).
+   *   climb: looks only, the drawn man's own pace within 'reach' metres of the bank, by kind as 'pace' is.
+   */
+  crossing: {
+    band: HEDGE_NEAR, serves: { gate: 15, lane: 35 }, width: 4, day: 1.06,
+    pace: { hedgerow: 0.4, bank: 0.4, garden: 0.65 } as Record<string, number>,
+    lane: { every: 5, ahead: 30, apart: 6, stray: 15, open: 0.15 },
+    climb: { reach: 1.8, pace: { hedgerow: 0.3, bank: 0.3, garden: 0.5 } as Record<string, number> },
+  },
+  /**
    * Smoke on call (release 2; Brian, 22 November 14:19Z: "a section lays a smoke line to cover a crossing, when and where
    * the player orders it"; the design director's ruling 242, S1-A to S6, amended 17:45Z from the historian's answers;
    * LandBattle.smoke): off unless the battle is opened with it. A block on foot, or lorried infantry, whose army has the
