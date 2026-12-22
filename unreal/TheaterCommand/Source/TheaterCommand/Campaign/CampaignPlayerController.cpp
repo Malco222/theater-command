@@ -1718,7 +1718,7 @@ void ACampaignPlayerController::EnterCampaign()
 	LastReelDate.Reset();
 	EdgeNews.Clear(); // (Release 2, news at the map's edge; ruling 131: merge by hand) (nor its seals)
 	bEdgeNewsDue = false;
-	BargainLayer::Forget(); // (release 2, a neutral's bargains: nor the war before's bid card, nor the month it last opened itself in)
+	BargainLayer::EnterWar(this); // (release 2, a neutral's bargains: the war before's card and lanes put away, and this war's book read)
 	bNightTold = false;
 	AlarmShown = 0;
 	RefreshOrders();

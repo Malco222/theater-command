@@ -49,10 +49,11 @@ namespace BargainLayer
 	void ShowOnMap(ACampaignPlayerController* Player);
 
 	/**
-	 * A war read in from a save or begun (ACampaignPlayerController::EnterCampaign): the layer forgets the war before
-	 * (its marks, its open card and the month that card last opened itself in) and reads the book again at its next tick.
+	 * A war read in from a save or begun (ACampaignPlayerController::EnterCampaign, its table just laid out): the layer
+	 * forgets the war before (its marks, its open card and the month that card last opened itself in) and reads this one's
+	 * book, as ShowOnMap does for each picture after it.
 	 */
-	void Forget();
+	void EnterWar(ACampaignPlayerController* Player);
 
 	/** Esc's turn at the bid card (ACampaignPlayerController::Escape): true where a card was shown and is put away. */
 	bool CloseCard();

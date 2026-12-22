@@ -5,9 +5,9 @@
 # split sale, border watch and surplus arms switches on): August 1940 with the ore's round open, and September 1940
 # with the ore sold to Britain for a year.
 
-# (16 December 2026: the first Mac run showed no card and no lane after each load. The game's log now says, once a month,
-# why the bargains stand down ("Bargains: the map is covered ...") and what each new month's book held ("Bargains: the
-# book for turn ..."): read it beside the pictures.)
+# (16 December 2026: the first Mac run showed no card and no lane after each load: a war read in had its trade book read
+# only at its next order or month. Now it is read as the war is entered, and the game's log says so, once a month:
+# "Bargains: the book for turn N read: R rows, L lanes, S seals, the card open: swe-ore".)
 
 # 001: Sweden, August 1940: the ore's round is open. Before, only Germany and Italy bid; now Britain and Canada too
 load	narvik-aug1940.save.json
