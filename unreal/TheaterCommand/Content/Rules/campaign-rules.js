@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of b509f018 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of bdd470b5 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -48309,6 +48309,157 @@
   }
   var lineAny = (g2, nat) => lines().some((L3) => !L3.stays && lineBinds(g2, L3) && nat !== g2.human && withSide(g2, nat, L3.taker));
 
+  // ../../data/campaign/wider.json
+  var wider_default = {
+    _about: {
+      what: "A wider call-up (release 2, src/campaign/wider.ts; built switched off on 22 December 2026). One order behind one switch (the flag 'wider', act 'widerrule:on'), the grand campaign only, for the player's own country where it has a row in 'people'. With the switch off nothing here is read or written, but for the price of men already called.",
+      why: "A small country's reserve was sized to the army history gave it, and the reserve never refills past what it opened with. So a player's Manchukuo (four divisions, 14,000 men in reserve, 300 more a month) or Mongolia could not raise one new division in a whole war, whatever it earned. Brian's rule for the game: you build and attack with no historical handcuffs. The people were there; what it costs to take them from their work is what ought to decide.",
+      share: "One call brings this share of the people, by the share of the homeland still held, but never more than 'most' divisions' worth of men at once: what a small staff can take in, clothe and train in a season.",
+      gap: "Months from one call to the next.",
+      all: "The share of the people that such calls can bring in all. New Zealand, about the fullest call-up of any small country in the war, had some 157,000 of its 1.6 million in uniform at its peak in 1942, near one in ten; its opening reserve and first division here are about 40,000 of them, and this brings the rest.",
+      capital: "The political capital a call takes: at war, and at peace, where it is harder to ask.",
+      work: "What is lost of the month's income for each share of the people called: at 3, one in a hundred called costs three in a hundred of the income. A soldier is a grown man at work, and those are about a third of any people.",
+      back: "The share of that loss that remains from one month to the next: women, older men and the young take the jobs over bit by bit, half of them in about a year and a half.",
+      people: "The people of each country in 1939, in millions, the home country alone. One list, so that they compare: Wikipedia, 'List of countries by population in 1939', read on 22 December 2026. Two are open to doubt: China's is of the country less what Japan held, and Manchukuo's 50.0 is above the 43 million or so of its census of 1940. Neither moves anything, since 'most' decides for both. No great power has a row: their reserves are their own (manpower.json)."
+    },
+    share: 0.01,
+    most: 2,
+    gap: 3,
+    all: 0.08,
+    capital: { war: 3, peace: 6 },
+    work: 3,
+    back: 0.96,
+    people: {
+      SVK: 2.66,
+      POL: 34.85,
+      BEL: 8.39,
+      NED: 8.73,
+      LUX: 0.3,
+      DEN: 3.8,
+      NOR: 2.95,
+      SWE: 6.34,
+      FIN: 3.7,
+      EST: 1.13,
+      LAT: 1.99,
+      LIT: 2.58,
+      IRL: 2.96,
+      SUI: 4.21,
+      ESP: 25.64,
+      POR: 7.63,
+      HUN: 9.13,
+      ROM: 19.93,
+      YUG: 15.49,
+      BUL: 6.46,
+      GRE: 7.22,
+      TUR: 17.37,
+      IRQ: 3.7,
+      IRN: 14.34,
+      CAN: 11.27,
+      MEX: 19.32,
+      CUB: 4.24,
+      BRA: 40.29,
+      ARG: 13.95,
+      CHL: 4.91,
+      PER: 6.57,
+      COL: 8.9,
+      VEN: 3.63,
+      GUA: 2.15,
+      ELS: 1.46,
+      HON: 1.1,
+      NIC: 0.81,
+      COS: 0.62,
+      PAN: 0.61,
+      HAI: 2.71,
+      DOM: 1.63,
+      ECU: 2.41,
+      BOL: 2.66,
+      PAR: 0.93,
+      URU: 1.95,
+      SAF: 10.16,
+      SAU: 2.67,
+      AFG: 6.97,
+      YEM: 2.78,
+      NEP: 6.09,
+      LBR: 0.78,
+      CHN: 267.57,
+      AUS: 6.97,
+      NZL: 1.63,
+      THA: 15.02,
+      MAN: 50,
+      MGL: 0.82
+    },
+    says: {
+      on: "A wider call-up is on. Open the reserve of men to call up more of your people than the old classes bring, at a price in income and political capital.",
+      off: "A wider call-up is off. Men already called stay with the colours, and the jobs they left are filled bit by bit."
+    }
+  };
+
+  // ../../src/campaign/wider.ts
+  var WIDER = wider_default;
+  var widerSet = (g2) => g2.flags.wider === 1;
+  function setWider(g2, on2) {
+    if (on2) g2.flags.wider = 1;
+    else delete g2.flags.wider;
+    return widerSet(g2);
+  }
+  var peopleOf2 = (nat) => (WIDER.people[nat] ?? 0) * 1e6;
+  var widerOn = (g2) => widerSet(g2) && menRules(g2) && !!g2.human && peopleOf2(g2.human) > 0;
+  function missed(g2, nat) {
+    const then = g2.flags[`widew:${nat}`];
+    return then === void 0 ? 0 : then * WIDER.back ** Math.max(0, g2.turn - (g2.flags[`widet:${nat}`] ?? g2.turn));
+  }
+  function widerMul(g2, nat) {
+    const away2 = missed(g2, nat), people = away2 > 0 ? peopleOf2(nat) : 0;
+    return people > 0 ? Math.max(0, 1 - WIDER.work * away2 / people) : 1;
+  }
+  function widerView(g2) {
+    if (!widerOn(g2)) return null;
+    const nat = g2.human, n = g2.nations[nat], people = peopleOf2(nat);
+    const called = g2.flags[`wide:${nat}`] ?? 0, all = people * WIDER.all, last = g2.flags[`widet:${nat}`];
+    const home = homeShare(g2, nat);
+    const men2 = Math.floor(Math.max(0, Math.min(people * WIDER.share * home, WIDER.most * menPer(nat), all - called)) / 100) * 100;
+    const cost = n?.atWar.length ? WIDER.capital.war : WIDER.capital.peace;
+    const next = last === void 0 ? 0 : last + WIDER.gap;
+    let why = null, wants = null;
+    if (!n?.alive) why = "There is no government left to call anyone up.";
+    else if (all - called < 1e3) why = "You have called up as many of your people as the country can spare.";
+    else if (men2 < 1e3) why = "Too little of your homeland is in your hands to call anyone up from it.";
+    else if (g2.turn < next) {
+      why = `The last call is still being gathered in. The next can go out in ${turnToDate(next).label}.`;
+      wants = "months";
+    } else if (n.pc < cost) {
+      why = `It takes ${cost} political capital and you hold ${Math.floor(n.pc)}.`;
+      wants = "capital";
+    }
+    return { men: men2, cost, loses: 100 * WIDER.work * men2 / people, called, all, why, wants };
+  }
+  function callWider(g2) {
+    const v = widerView(g2);
+    if (!v || v.why) return 0;
+    const nat = g2.human, away2 = missed(g2, nat);
+    g2.nations[nat].pc -= v.cost;
+    levyMen(g2, nat, v.men / menPer(nat));
+    g2.flags[`wide:${nat}`] = v.called + v.men;
+    g2.flags[`widew:${nat}`] = away2 + v.men;
+    g2.flags[`widet:${nat}`] = g2.turn;
+    headline(g2, "info", `The call-up is widened: ${menWords(v.men)} men leave their work and join the reserve.`, nat);
+    return v.men;
+  }
+  var part = (x) => x >= 1 ? String(Math.round(x)) : Math.max(0.1, Math.round(x * 10) / 10).toFixed(1);
+  function widerWords(v) {
+    return {
+      brings: `Call up more of your people than the yearly classes bring: ${menWords(v.men)} men join the reserve at once.`,
+      costs: `It takes ${v.cost} political capital, and their work is missed: about ${part(v.loses)} in 100 of your income at first, less each month as others take their jobs.`,
+      gone: v.called > 0 ? `Called up this way so far: ${menWords(v.called)} men. The country can spare ${menWords(v.all)} in all.` : null
+    };
+  }
+  function widerHint(g2, nat, why) {
+    if (!why || nat !== g2.human || !widerOn(g2) || !/^The reserve (has not the men|is \S+ m[ae]n short)/.test(why)) return why;
+    const v = widerView(g2);
+    if (!v || v.why && !v.wants) return why;
+    return `${why} You can call up more of your people: press MEN IN RESERVE.${v.why ? ` ${v.why}` : ""}`;
+  }
+
   // ../../data/campaign/trade.json
   var trade_default = {
     _about: {
@@ -52475,7 +52626,7 @@
   }
   var POOR2 = "The treasury cannot cover it.";
   function offers(g2, nat, sel = -1) {
-    return listOffers(g2, nat, sel).map((o) => ({ ...o, poor: o.why === POOR2 }));
+    return listOffers(g2, nat, sel).map((o) => ({ ...o, why: widerHint(g2, nat, o.why), poor: o.why === POOR2 }));
   }
   function listOffers(g2, nat, sel) {
     const n = g2.nations[nat];
@@ -53324,9 +53475,9 @@
   var SECRET_PARTS = ["hunt", "orders", "all", "double", "watch", "net"];
   var secretWarOn = (g2) => g2.flags.open === 1 && SECRET_PARTS.some((p) => g2.flags[`sw:${p}`] === 1);
   var secretWarSettable = (g2) => g2.flags.open === 1 && g2.turn === (g2.flags.openFrom ?? 1);
-  function setSecretWar(g2, part, on2) {
-    if (on2) g2.flags[`sw:${part}`] = 1;
-    else delete g2.flags[`sw:${part}`];
+  function setSecretWar(g2, part2, on2) {
+    if (on2) g2.flags[`sw:${part2}`] = 1;
+    else delete g2.flags[`sw:${part2}`];
   }
   var ordersDue = (g2, nat) => ordersOn(g2) ? (g2.intel.orders ?? []).filter((o) => o.nat === nat && o.turn === g2.turn && !o.done) : [];
   var ordersKnown = (g2, viewer = g2.human) => viewer && ordersOn(g2) ? (g2.intel.orders ?? []).filter((o) => o.by === viewer && o.turn >= g2.turn) : [];
@@ -60005,7 +60156,7 @@
     const at4 = g2.airFleets.indexOf(f);
     const out = [];
     plan.forEach((p, i) => {
-      const part = (n) => Math.floor(n / p.of) + (p.k < n % p.of ? 1 : 0);
+      const part2 = (n) => Math.floor(n / p.of) + (p.k < n % p.of ? 1 : 0);
       const grp2 = i === 0 ? f : {
         id: g2.nextAir++,
         nat: f.nat,
@@ -60026,10 +60177,10 @@
       grp2.share = 1 / p.of;
       if (i > 0 && f.hours !== void 0) grp2.hours = f.hours;
       if (i > 0 && f.fxp !== void 0) grp2.fxp = f.fxp;
-      grp2.ftr = p.kind === "ftr" ? part(whole2.ftr) : 0;
-      grp2.bmr = p.kind === "bmr" ? part(whole2.bmr) : 0;
-      grp2.est = { ftr: p.kind === "ftr" ? part(whole2.est.ftr) : 0, bmr: p.kind === "bmr" ? part(whole2.est.bmr) : 0 };
-      if (whole2.extra) grp2.extra = { ftr: p.kind === "ftr" ? part(whole2.extra.ftr) : 0, bmr: p.kind === "bmr" ? part(whole2.extra.bmr) : 0 };
+      grp2.ftr = p.kind === "ftr" ? part2(whole2.ftr) : 0;
+      grp2.bmr = p.kind === "bmr" ? part2(whole2.bmr) : 0;
+      grp2.est = { ftr: p.kind === "ftr" ? part2(whole2.est.ftr) : 0, bmr: p.kind === "bmr" ? part2(whole2.est.bmr) : 0 };
+      if (whole2.extra) grp2.extra = { ftr: p.kind === "ftr" ? part2(whole2.extra.ftr) : 0, bmr: p.kind === "bmr" ? part2(whole2.extra.bmr) : 0 };
       if (i > 0) g2.airFleets.splice(at4 + i, 0, grp2);
       out.push(grp2);
     });
@@ -60284,9 +60435,9 @@
           const f = bySize[bySize.length - 1];
           const to = placesFor(f).filter((r) => free2(r.id) >= LEAST_PART).sort((a, b) => free2(b.id) - free2(a.id))[0];
           if (!to) break;
-          const part = Math.min(over, free2(to.id));
-          if (part < LEAST_PART || part >= keepsRoom(f)) break;
-          pick5 = { f: splitOff(g2, f, part / keepsRoom(f)), to };
+          const part2 = Math.min(over, free2(to.id));
+          if (part2 < LEAST_PART || part2 >= keepsRoom(f)) break;
+          pick5 = { f: splitOff(g2, f, part2 / keepsRoom(f)), to };
         }
         if (!rebaseAir(g2, pick5.f, pick5.to)) break;
         moved.push(pick5.f);
@@ -60935,11 +61086,11 @@
     if (L3.tough) {
       const plain2 = { ...sunk }, tough = L3.tough;
       const by2 = L3.fleets.map((x, i) => {
-        const part = noShips();
-        for (const c of SHIPS) if (have[c] > 0) part[c] = plain2[c] * (x.ships[c] / have[c]) / (c === "ss" ? 1 : tough[i] ?? 1);
-        return part;
+        const part2 = noShips();
+        for (const c of SHIPS) if (have[c] > 0) part2[c] = plain2[c] * (x.ships[c] / have[c]) / (c === "ss" ? 1 : tough[i] ?? 1);
+        return part2;
       });
-      for (const c of SHIPS) sunk[c] = by2.reduce((s, part) => s + part[c], 0);
+      for (const c of SHIPS) sunk[c] = by2.reduce((s, part2) => s + part2[c], 0);
       count4 = SHIPS.reduce((s, c) => s + sunk[c], 0);
       return { hits, sunk, count: count4, value: SHIPS.reduce((s, c) => s + sunk[c] * S4.value[c], 0), by: by2, plain: plain2 };
     }
@@ -61403,8 +61554,8 @@
     if (fix) for (const x of a.att) guns2[x.f.id] = battle?.guns?.[x.f.id] ?? 0;
     else {
       const lostD = def.reduce((s, x) => s + x.lostFtr, 0), was = a.def.reduce((s, x) => s + had(x.f).ftr, 0);
-      const part = dLoss + gunKills > 0 ? gunKills / (dLoss + gunKills) : 0;
-      const more = wholeShares(Math.round(Math.max(0, lostD - was) * part), a.att.map((x) => x.bmr));
+      const part2 = dLoss + gunKills > 0 ? gunKills / (dLoss + gunKills) : 0;
+      const more = wholeShares(Math.round(Math.max(0, lostD - was) * part2), a.att.map((x) => x.bmr));
       a.att.forEach((x, i) => {
         guns2[x.f.id] = (staff ? battle?.guns?.[x.f.id] ?? 0 : 0) + more[i];
       });
@@ -66404,8 +66555,8 @@
   function seaLane(g2, row2, need) {
     const zones = row2.zones.map((k) => zoneOf(g2, k)).filter((z) => z >= 0);
     const other4 = row2.split ? RES.lanes.find((l) => l.id === row2.split.lane) : void 0;
-    const part = row2.split && other4 && !laneStop(g2, other4) ? row2.split : row2;
-    const full2 = { oil: part.oil * need.oil, sup: part.sup * need.sup * (1 - carvedShare(g2, row2.id)) };
+    const part2 = row2.split && other4 && !laneStop(g2, other4) ? row2.split : row2;
+    const full2 = { oil: part2.oil * need.oil, sup: part2.sup * need.sup * (1 - carvedShare(g2, row2.id)) };
     if (row2.fields) full2.oil = carried(g2, row2).reduce((s, r) => s + fieldYield(g2, r, row2.to), 0);
     const lane = { id: row2.id, path: lanePath(g2, row2), kind: "sea", name: row2.name, from: row2.from, to: row2.to, text: row2.text, zones, full: full2, flow: 1, oil: 0, sup: 0, raid: 0, guard: 0, state: "open", why: "" };
     const to = row2.to;
@@ -72365,14 +72516,14 @@
       shores.sort((a, b) => a.id - b.id);
     }
     for (const r of shores) {
-      const part = forceFor(r), men2 = part.reduce((s, c) => s + c.divs * c.str, 0);
+      const part2 = forceFor(r), men2 = part2.reduce((s, c) => s + c.divs * c.str, 0);
       if (r.ctrl !== you || !r.port) continue;
       if (diced && !opensNow(g2, nat, r)) continue;
       const soon = sea.second && opensSoon(g2, nat, r);
       if (sea.second && (!soon && !opensOn(g2, nat, r) || !builtUp(g2, nat, r))) continue;
-      if (part.some((c) => c.nat !== nat && !joinsOn(g2, c.nat, r, nat))) continue;
+      if (part2.some((c) => c.nat !== nat && !joinsOn(g2, c.nat, r, nat))) continue;
       if (!soon && !shoreOpen(g2, r.owner, !!r.overseas, r.name, pacificGround(g2, r))) continue;
-      const plan = planLanding(g2, part, r);
+      const plan = planLanding(g2, part2, r);
       if (plan.why || plan.risk > L3.risk) continue;
       const warned = !!plan.hold && !plan.hold.open;
       if (heedsCard(r) && warned) continue;
@@ -75307,7 +75458,7 @@
   }
   function orderSecretWar(g2, on2) {
     if (!secretWarSettable(g2)) return false;
-    for (const part of SECRET_PARTS) setSecretWar(g2, part, on2);
+    for (const part2 of SECRET_PARTS) setSecretWar(g2, part2, on2);
     if (on2) layNetwork(g2);
     else {
       liftNetwork(g2);
@@ -79641,8 +79792,8 @@
         const w = watchAgainst(g2, z, f.nat);
         const mine5 = w?.by[nat] ?? 0;
         if (!w || mine5 <= 0) continue;
-        const part = (w.kit + w.none) * mine5 / w.A;
-        (met2[z] ?? (met2[z] = {}))[f.nat] = kit ? { kit: part, none: 0 } : { kit: 0, none: part };
+        const part2 = (w.kit + w.none) * mine5 / w.A;
+        (met2[z] ?? (met2[z] = {}))[f.nat] = kit ? { kit: part2, none: 0 } : { kit: 0, none: part2 };
       }
       const rng = seaRng(g2, `patrol:${nat}:${z}`);
       let n = 0;
@@ -82733,12 +82884,12 @@
     setLevel2(g2, p, lp > fp - 1e-12 ? fp : lp);
     setLevel2(g2, c, lc > fc - 1e-12 ? fc : lc);
   }
-  function riflesJoin(g2, part, into) {
+  function riflesJoin(g2, part2, into) {
     if (!binds(g2, into.nat)) return;
-    const a = into.divs, b = part.divs, all = a + b;
+    const a = into.divs, b = part2.divs, all = a + b;
     if (all <= 0) return;
-    setLevel2(g2, into, (levelOf4(g2, into) * a + levelOf4(g2, part) * b) / all);
-    const k = kLevel(String(part.id));
+    setLevel2(g2, into, (levelOf4(g2, into) * a + levelOf4(g2, part2) * b) / all);
+    const k = kLevel(String(part2.id));
     if (k in g2.flags) delete g2.flags[k];
   }
   var isFoot2 = (g2, c) => needsOf(g2, c.kind) === 0;
@@ -84667,58 +84818,58 @@
     const root = c.part ?? c.id;
     return g2.regions[c.reg].units.filter((o) => o !== c && !o.dead && (o.id === root || o.part === root) && whyNotRejoin(g2, c, o) === null);
   }
-  function whyNotRejoin(g2, part, into) {
+  function whyNotRejoin(g2, part2, into) {
     if (!breakUpOn(g2)) return "Corps are put back together only where that is switched on.";
-    if (!part || !into || part.dead || into.dead || part === into) return "There is nothing to put back together.";
-    if (part.nat !== g2.human || into.nat !== g2.human || !hisMonth3(g2)) return "Only your own corps, in your own month.";
-    const root = part.part ?? part.id;
+    if (!part2 || !into || part2.dead || into.dead || part2 === into) return "There is nothing to put back together.";
+    if (part2.nat !== g2.human || into.nat !== g2.human || !hisMonth3(g2)) return "Only your own corps, in your own month.";
+    const root = part2.part ?? part2.id;
     if (!(into.id === root || into.part === root || (into.part ?? into.id) === root)) return "A part rejoins only the corps it was split from, or another part of it.";
-    if (part.reg !== into.reg || part.town !== void 0 || into.town !== void 0) return "The two must stand together in the field, in the same province.";
-    if (part.kind !== into.kind) return "The two must be of the same kind.";
-    if (part.joint !== void 0 || into.joint !== void 0) return "A corps marching with an ally's army cannot be put back together.";
-    if (part.leave !== void 0 || into.leave !== void 0 || part.school || into.school || part.retrain || into.retrain) return "Both must be in the line.";
-    if (part.lent || into.lent || part.lending !== void 0 || into.lending !== void 0) return "One of them is part of a battle group: call the lent division back first.";
-    const most = Math.max(part.whole?.length ?? part.divs, into.whole?.length ?? into.divs);
-    if (part.divs + into.divs > most) return `Together they would be bigger than the corps was: ${most} divisions at most.`;
+    if (part2.reg !== into.reg || part2.town !== void 0 || into.town !== void 0) return "The two must stand together in the field, in the same province.";
+    if (part2.kind !== into.kind) return "The two must be of the same kind.";
+    if (part2.joint !== void 0 || into.joint !== void 0) return "A corps marching with an ally's army cannot be put back together.";
+    if (part2.leave !== void 0 || into.leave !== void 0 || part2.school || into.school || part2.retrain || into.retrain) return "Both must be in the line.";
+    if (part2.lent || into.lent || part2.lending !== void 0 || into.lending !== void 0) return "One of them is part of a battle group: call the lent division back first.";
+    const most = Math.max(part2.whole?.length ?? part2.divs, into.whole?.length ?? into.divs);
+    if (part2.divs + into.divs > most) return `Together they would be bigger than the corps was: ${most} divisions at most.`;
     return null;
   }
-  function rejoin(g2, part, into) {
-    if (whyNotRejoin(g2, part, into) !== null) return false;
-    const a = divisionsOf(g2, into), b = divisionsOf(g2, part);
+  function rejoin(g2, part2, into) {
+    if (whyNotRejoin(g2, part2, into) !== null) return false;
+    const a = divisionsOf(g2, into), b = divisionsOf(g2, part2);
     const all = [...a, ...b];
-    const men2 = into.str * into.divs + part.str * part.divs;
-    const xp = men2 > 1e-9 ? (into.xp * into.str * into.divs + part.xp * part.str * part.divs) / men2 : into.xp;
-    const mine5 = into.str * into.divs, theirs = part.str * part.divs;
-    if (into.mor !== void 0 && part.mor !== void 0 && men2 > 1e-9) into.mor = (into.mor * mine5 + part.mor * theirs) / men2;
-    into.org = men2 > 1e-9 ? (into.org * mine5 + part.org * theirs) / men2 : into.org;
-    const seq = into.whole ?? part.whole ?? [];
+    const men2 = into.str * into.divs + part2.str * part2.divs;
+    const xp = men2 > 1e-9 ? (into.xp * into.str * into.divs + part2.xp * part2.str * part2.divs) / men2 : into.xp;
+    const mine5 = into.str * into.divs, theirs = part2.str * part2.divs;
+    if (into.mor !== void 0 && part2.mor !== void 0 && men2 > 1e-9) into.mor = (into.mor * mine5 + part2.mor * theirs) / men2;
+    into.org = men2 > 1e-9 ? (into.org * mine5 + part2.org * theirs) / men2 : into.org;
+    const seq = into.whole ?? part2.whole ?? [];
     const at4 = (no) => {
       const i = seq.indexOf(no);
       return i < 0 ? seq.length + no : i;
     };
     all.sort((x, y) => at4(x.no) - at4(y.no));
     const nos = all.map((d) => d.no);
-    riflesJoin(g2, part, into);
+    riflesJoin(g2, part2, into);
     into.divs = all.length;
     into.str = Math.max(0, Math.min(1, men2 / into.divs));
     into.xp = Math.max(0, Math.min(1, xp));
-    into.ap = Math.min(into.ap, part.ap);
+    into.ap = Math.min(into.ap, part2.ap);
     into.dn = nos[0];
     if (nos.some((n, i) => n !== nos[0] + i)) into.nos = nos;
     else delete into.nos;
     into.names = all.map((d) => [d.name, d.short]);
-    if (part.fought) into.fought = true;
-    carryBattle(g2, part.id, into.id);
-    if (part.pressed) into.pressed = true;
-    if ((part.blows ?? 0) > (into.blows ?? 0)) into.blows = part.blows;
-    if ((part.whole?.length ?? 0) > (into.whole?.length ?? 0)) into.whole = part.whole;
-    if (into.part === void 0 && into.whole !== void 0 && into.divs >= into.whole.length && !g2.corps.some((o) => o !== part && !o.dead && o.part === into.id)) {
+    if (part2.fought) into.fought = true;
+    carryBattle(g2, part2.id, into.id);
+    if (part2.pressed) into.pressed = true;
+    if ((part2.blows ?? 0) > (into.blows ?? 0)) into.blows = part2.blows;
+    if ((part2.whole?.length ?? 0) > (into.whole?.length ?? 0)) into.whole = part2.whole;
+    if (into.part === void 0 && into.whole !== void 0 && into.divs >= into.whole.length && !g2.corps.some((o) => o !== part2 && !o.dead && o.part === into.id)) {
       delete into.whole;
       const written = into.names;
       delete into.names;
       if (divisionsOf(g2, into).some((d, i) => d.name !== written[i]?.[0])) into.names = written;
     }
-    removeCorps(g2, part);
+    removeCorps(g2, part2);
     g2.supplyDirty = true;
     return true;
   }
@@ -85313,7 +85464,8 @@
     const hard = budget ? incomeMul(g2, nat) : 1;
     const fed2 = budget ? supIncome(g2, nat) : 1;
     const cabinet = budget ? govMul(g2, nat, "income") : 1;
-    const gross = budget ? afterAir * tech2 * hard * gift.mul * fed2 * cabinet : income(g2, nat);
+    const called = budget ? widerMul(g2, nat) : 1;
+    const gross = budget ? afterAir * tech2 * hard * gift.mul * fed2 * cabinet * called : income(g2, nat);
     const lines2 = [
       { key: "capital", label: budget ? "The capital and the state" : "The state", amount: seat5 },
       { key: "factories", label: "Factories at home", amount: facHome, count: nHome },
@@ -85340,7 +85492,8 @@
       { key: "level", label: `Difficulty: ${levelOf2(g2).name}`, amount: afterAir * tech2 * (hard - 1) },
       { key: "trait", label: gift.mulBy, amount: afterAir * tech2 * hard * (gift.mul - 1) },
       { key: "supplies", label: "Factories idle for want of supplies", amount: afterAir * tech2 * hard * gift.mul * (fed2 - 1) },
-      { key: "cabinet", label: "The war cabinet and its decrees", amount: afterAir * tech2 * hard * gift.mul * fed2 * (cabinet - 1) }
+      { key: "cabinet", label: "The war cabinet and its decrees", amount: afterAir * tech2 * hard * gift.mul * fed2 * (cabinet - 1) },
+      { key: "wider", label: "Men called up from their work", amount: afterAir * tech2 * hard * gift.mul * fed2 * cabinet * (called - 1) }
     ];
     const costs = upkeep(g2, nat);
     const upkeepTotal2 = costs.reduce((s, l) => s + l.amount, 0);
@@ -85374,7 +85527,7 @@
       const towns2 = civicSum(g2, nat, keepsStores(g2, nat));
       const trade2 = tradeIncome(g2, nat) + towns2.commerce + towns2.farms + towns2.tax + bargainMoney(g2, nat);
       const gift = traitMoney(g2, nat);
-      return (sum3 * footShare(g2, nat, n.atWar.length ? warFooting(g2, nat) ?? 1 : peaceFooting(g2, nat) ?? PRODUCTION.peaceIncome) + trade2 + gift.flat) * (1 - seaIncomeLoss(g2, nat)) * (1 - airIncomeLoss(g2, nat)) * techMul(g2, nat, "industry") * incomeMul(g2, nat) * gift.mul * supIncome(g2, nat) * govMul(g2, nat, "income");
+      return (sum3 * footShare(g2, nat, n.atWar.length ? warFooting(g2, nat) ?? 1 : peaceFooting(g2, nat) ?? PRODUCTION.peaceIncome) + trade2 + gift.flat) * (1 - seaIncomeLoss(g2, nat)) * (1 - airIncomeLoss(g2, nat)) * techMul(g2, nat, "industry") * incomeMul(g2, nat) * gift.mul * supIncome(g2, nat) * govMul(g2, nat, "income") * widerMul(g2, nat);
     }
     let fac = 0;
     for (const r of g2.regions) if (r.ctrl === nat) fac += r.owner === nat ? r.fac : r.fac * PRODUCTION.occupiedIncome;
@@ -88906,9 +89059,9 @@
       if (k.report.includes(c)) dOld += x * Math.min(R3.widest, R3.drift * corpsKnown(g2, c, g2.human).age);
     }
     dOld = w > 0 ? dOld / w : 0;
-    const part = band2.doubt > 0 ? Math.round(dOld / band2.doubt * 10) * 10 : 0;
+    const part2 = band2.doubt > 0 ? Math.round(dOld / band2.doubt * 10) * 10 : 0;
     const them = (x) => x === 1 ? "the one corps" : `the ${count4(x).toLowerCase()} corps`;
-    const narrow = nn && !old ? `Identify ${them(nn)} the staff cannot see, and it can give one figure in place of this band.` : nn ? `Identify ${them(nn)} the staff cannot see, and the band closes to about ${Math.max(10, Math.min(90, part))}% of its width; fresh reports on the rest close it altogether.` : `Fresh reports on ${them(old)} known from old ones would turn this band into one figure.`;
+    const narrow = nn && !old ? `Identify ${them(nn)} the staff cannot see, and it can give one figure in place of this band.` : nn ? `Identify ${them(nn)} the staff cannot see, and the band closes to about ${Math.max(10, Math.min(90, part2))}% of its width; fresh reports on the rest close it altogether.` : `Fresh reports on ${them(old)} known from old ones would turn this band into one figure.`;
     return {
       exact: false,
       odds: band2.mid,
@@ -93120,7 +93273,7 @@
     const want = Math.max(share / FIELD_HOLD, whole2 ? Math.min(now, share * FIELD_HOLD) : now);
     return want / now;
   }
-  function pursuitScale(cs, part, plain2, cap22, mul2, share, of2 = 1) {
+  function pursuitScale(cs, part2, plain2, cap22, mul2, share, of2 = 1) {
     const m = cs.map((c) => men(c)), tot = m.reduce((a, b) => a + b, 0);
     if (tot <= 0 || mul2 <= 0) return 1;
     const want = Math.max(share / mul2, of2 * (cs.reduce((a, _c, i) => a + m[i] * Math.min(cap22, plain2[i]), 0) / tot)) * tot;
@@ -93128,28 +93281,28 @@
     for (let n = 0; n <= cs.length + 1; n++) {
       let held3 = 0, free2 = 0;
       cs.forEach((_c, i) => {
-        if (k * part[i] >= cap22) held3 += m[i] * cap22;
-        else free2 += m[i] * part[i];
+        if (k * part2[i] >= cap22) held3 += m[i] * cap22;
+        else free2 += m[i] * part2[i];
       });
       if (free2 <= 1e-12) break;
       const next = Math.max(0, (want - held3) / free2);
       if (Math.abs(next - k) < 1e-9) break;
       k = next;
     }
-    const billAt = (s) => cs.reduce((a, _c, i) => a + m[i] * Math.min(cap22, s * part[i]), 0);
-    const most = cs.reduce((a, _c, i) => a + (part[i] > 0 ? m[i] * cap22 : 0), 0), near2 = 1e-9 * Math.max(1, want);
+    const billAt = (s) => cs.reduce((a, _c, i) => a + m[i] * Math.min(cap22, s * part2[i]), 0);
+    const most = cs.reduce((a, _c, i) => a + (part2[i] > 0 ? m[i] * cap22 : 0), 0), near2 = 1e-9 * Math.max(1, want);
     if (want < most - near2 && Math.abs(billAt(k) - want) > near2) {
-      const order2 = cs.map((_c, i) => i).filter((i) => part[i] > 0).sort((x, y) => cap22 / part[x] - cap22 / part[y]);
-      let held3 = 0, free2 = order2.reduce((a, i) => a + m[i] * part[i], 0);
+      const order2 = cs.map((_c, i) => i).filter((i) => part2[i] > 0).sort((x, y) => cap22 / part2[x] - cap22 / part2[y]);
+      let held3 = 0, free2 = order2.reduce((a, i) => a + m[i] * part2[i], 0);
       for (const i of order2) {
-        const at4 = cap22 / part[i];
+        const at4 = cap22 / part2[i];
         const s = free2 > 1e-12 ? Math.max(0, (want - held3) / free2) : at4;
         if (s <= at4) {
           k = s;
           break;
         }
         held3 += m[i] * cap22;
-        free2 -= m[i] * part[i];
+        free2 -= m[i] * part2[i];
         k = at4;
       }
     }
@@ -96839,11 +96992,11 @@
       const want = c.divs * c.str;
       let got = 0;
       for (const x of made2) {
-        const has2 = x.divs * x.str, part = Math.min(has2, want - got);
-        if (part <= 0) continue;
-        got += part;
-        if (has2 - part < 1e-9) removeCorps(g2, x);
-        else x.str = (has2 - part) / x.divs;
+        const has2 = x.divs * x.str, part2 = Math.min(has2, want - got);
+        if (part2 <= 0) continue;
+        got += part2;
+        if (has2 - part2 < 1e-9) removeCorps(g2, x);
+        else x.str = (has2 - part2) / x.divs;
       }
       c.str = got / c.divs;
       g2.supplyDirty = true;
@@ -99934,27 +100087,27 @@
   }
   function airPage(g2, id, region = -1) {
     if (!airWar(g2) || !g2.human) return null;
-    const part = id.split(":");
+    const part2 = id.split(":");
     if (id === "airfield") return airfieldPage(g2, region);
     if (id === "raids") return raidsPage(g2);
-    if (part[0] === "group") return groupPage(g2, Number(part[1]));
-    if (part[0] === "raid" && isKind(part[1])) return targetsPage(g2, part[1], part[2] === void 0 ? -1 : Number(part[2]));
-    if (part[0] === "plan" && isKind(part[1])) return planPage(g2, part[1], Number(part[2]), ids(part[3]));
-    if (part[0] === "scout") return scoutPage(g2, Number(part[1]));
-    if (part[0] === "rebase") return rebasePage(g2, Number(part[1]));
-    if (part[0] === "aboard") return aboardPage(g2, Number(part[1]));
-    if (part[0] === "wings") return wingsPage(g2, Number(part[1]));
-    if (part[0] === "search") return searchPage(g2, Number(part[1]));
+    if (part2[0] === "group") return groupPage(g2, Number(part2[1]));
+    if (part2[0] === "raid" && isKind(part2[1])) return targetsPage(g2, part2[1], part2[2] === void 0 ? -1 : Number(part2[2]));
+    if (part2[0] === "plan" && isKind(part2[1])) return planPage(g2, part2[1], Number(part2[2]), ids(part2[3]));
+    if (part2[0] === "scout") return scoutPage(g2, Number(part2[1]));
+    if (part2[0] === "rebase") return rebasePage(g2, Number(part2[1]));
+    if (part2[0] === "aboard") return aboardPage(g2, Number(part2[1]));
+    if (part2[0] === "wings") return wingsPage(g2, Number(part2[1]));
+    if (part2[0] === "search") return searchPage(g2, Number(part2[1]));
     if (id === "airreports") return raidReportsPage(g2);
-    if (part[0] === "airreport") return raidReportPage(g2, Number(part[1]));
-    if (part[0] === "crews") return crewsPage(g2, Number(part[1]));
+    if (part2[0] === "airreport") return raidReportPage(g2, Number(part2[1]));
+    if (part2[0] === "crews") return crewsPage(g2, Number(part2[1]));
     return null;
   }
   function airAct(g2, action, fought2) {
     if (!airWar(g2) || !g2.human) return null;
-    const part = action.split(":");
-    if (part[0] === "raid" && isKind(part[1]) && part.length >= 4) {
-      const kind = part[1], target = Number(part[2]), list6 = ids(part[3]);
+    const part2 = action.split(":");
+    if (part2[0] === "raid" && isKind(part2[1]) && part2.length >= 4) {
+      const kind = part2[1], target = Number(part2[2]), list6 = ids(part2[3]);
       const first2 = g2.airFleets.find((f) => f.id === list6[0]);
       const from2 = first2 ? groupAt(g2, first2) : null;
       const h0 = g2.headlines.length;
@@ -99970,47 +100123,47 @@
         ...fought2 ? { after: afterCard(g2, rep, fought2) } : {}
       };
     }
-    if (part[0] === "crews" && part.length >= 3 && (part[2] === "school" || part[2] === "bonds" || part[2] === "split")) {
-      const f = g2.airFleets.find((x) => x.id === Number(part[1]));
-      const ok2 = !!f && crewsShown(g2, f) && orderCrews(g2, part[2]);
-      return { ok: ok2, note: ok2 ? `Crews who finish their tour: ${ORDER_WORDS[part[2]]}.` : "That order cannot be given now.", open: `crews:${part[1]}` };
+    if (part2[0] === "crews" && part2.length >= 3 && (part2[2] === "school" || part2[2] === "bonds" || part2[2] === "split")) {
+      const f = g2.airFleets.find((x) => x.id === Number(part2[1]));
+      const ok2 = !!f && crewsShown(g2, f) && orderCrews(g2, part2[2]);
+      return { ok: ok2, note: ok2 ? `Crews who finish their tour: ${ORDER_WORDS[part2[2]]}.` : "That order cannot be given now.", open: `crews:${part2[1]}` };
     }
-    if (part[0] === "search") {
-      const r = orderSearch(g2, Number(part[1]), Number(part[2]));
-      return { ok: r.ok, note: r.text, open: `group:${part[1]}` };
+    if (part2[0] === "search") {
+      const r = orderSearch(g2, Number(part2[1]), Number(part2[2]));
+      return { ok: r.ok, note: r.text, open: `group:${part2[1]}` };
     }
-    if (part[0] === "job") {
-      const id = Number(part[1]), key8 = part.slice(2).join(":");
+    if (part2[0] === "job") {
+      const id = Number(part2[1]), key8 = part2.slice(2).join(":");
       const ok2 = orderGroupJob(g2, id, key8);
       return { ok: ok2, note: ok2 ? `${g2.airFleets.find((f) => f.id === id)?.name ?? "The group"} has its new orders.` : "That order cannot be given now.", open: `group:${id}` };
     }
-    if (part[0] === "scout") {
-      const r = orderScout(g2, Number(part[1]), Number(part[2]));
-      return { ok: r.ok, note: r.text, open: `group:${part[1]}` };
+    if (part2[0] === "scout") {
+      const r = orderScout(g2, Number(part2[1]), Number(part2[2]));
+      return { ok: r.ok, note: r.text, open: `group:${part2[1]}` };
     }
-    if (part[0] === "airbase") {
-      const wing = g2.airFleets.find((f) => f.id === Number(part[1]) && f.ship !== void 0);
-      const grp2 = g2.airFleets.find((f) => f.id === Number(part[1])), to = g2.regions[Number(part[2])];
+    if (part2[0] === "airbase") {
+      const wing = g2.airFleets.find((f) => f.id === Number(part2[1]) && f.ship !== void 0);
+      const grp2 = g2.airFleets.find((f) => f.id === Number(part2[1])), to = g2.regions[Number(part2[2])];
       const sea = !!grp2 && !!to && overOcean(g2, grp2, to);
-      const ok2 = orderAirBase(g2, Number(part[1]), Number(part[2]));
+      const ok2 = orderAirBase(g2, Number(part2[1]), Number(part2[2]));
       const where = to ? placeName2(to.name) : "its new airfield";
-      return { ok: ok2, note: ok2 ? wing ? `The ${wing.name} flies ashore to ${where}.` : sea ? `The group is shipped across the ocean to ${where}.` : `The group moves to ${where}.` : wing ? "It cannot fly ashore there now." : sea ? "It cannot be shipped there now." : "It cannot move there now.", open: `group:${part[1]}` };
+      return { ok: ok2, note: ok2 ? wing ? `The ${wing.name} flies ashore to ${where}.` : sea ? `The group is shipped across the ocean to ${where}.` : `The group moves to ${where}.` : wing ? "It cannot fly ashore there now." : sea ? "It cannot be shipped there now." : "It cannot move there now.", open: `group:${part2[1]}` };
     }
-    if (part[0] === "ferry" && ferryOn(g2)) {
-      const route = orderFerryTo(g2, Number(part[1]), Number(part[2]));
-      const f = g2.airFleets.find((y) => y.id === Number(part[1]));
-      const where = g2.regions[Number(part[2])]?.name ?? "that airfield";
-      return { ok: !!route, note: route ? f?.way ? `${f.name} sets off for ${where}: ${route.words}` : `${f?.name ?? "The group"} reaches ${where}.` : "There is no way there now.", open: `group:${part[1]}` };
+    if (part2[0] === "ferry" && ferryOn(g2)) {
+      const route = orderFerryTo(g2, Number(part2[1]), Number(part2[2]));
+      const f = g2.airFleets.find((y) => y.id === Number(part2[1]));
+      const where = g2.regions[Number(part2[2])]?.name ?? "that airfield";
+      return { ok: !!route, note: route ? f?.way ? `${f.name} sets off for ${where}: ${route.words}` : `${f?.name ?? "The group"} reaches ${where}.` : "There is no way there now.", open: `group:${part2[1]}` };
     }
-    if (part[0] === "ferryoff" && ferryOn(g2)) {
-      const ok2 = orderFerryOff(g2, Number(part[1]));
-      return { ok: ok2, note: ok2 ? "Called off: it stays at the field it has reached." : "It is not on its way anywhere.", open: `group:${part[1]}` };
+    if (part2[0] === "ferryoff" && ferryOn(g2)) {
+      const ok2 = orderFerryOff(g2, Number(part2[1]));
+      return { ok: ok2, note: ok2 ? "Called off: it stays at the field it has reached." : "It is not on its way anywhere.", open: `group:${part2[1]}` };
     }
-    if (part[0] === "aboard") {
-      const id = Number(part[1]), fleet = g2.fleets.find((c) => c.id === Number(part[2]));
+    if (part2[0] === "aboard") {
+      const id = Number(part2[1]), fleet = g2.fleets.find((c) => c.id === Number(part2[2]));
       const name = g2.airFleets.find((f) => f.id === id)?.name ?? "The wing";
-      const ok2 = orderAboard(g2, id, Number(part[2]));
-      return { ok: ok2, note: ok2 ? `The ${name} is back aboard the ${fleet?.name ?? "fleet"}.` : "It cannot go aboard there now.", open: ok2 && !g2.airFleets.some((f) => f.id === id) ? `wings:${part[2]}` : `group:${id}` };
+      const ok2 = orderAboard(g2, id, Number(part2[2]));
+      return { ok: ok2, note: ok2 ? `The ${name} is back aboard the ${fleet?.name ?? "fleet"}.` : "It cannot go aboard there now.", open: ok2 && !g2.airFleets.some((f) => f.id === id) ? `wings:${part2[2]}` : `group:${id}` };
     }
     return null;
   }
@@ -111267,9 +111420,9 @@
         faceOn = p * LAND.aspect.front[0] * plateOn * take3 * (u.side === "att" ? f : 1 / f) * DT;
       }
       if (this.pierce && (spill || t.kind === "arm")) {
-        const part = spill ? spill.part : this.pierceShare(u, t);
-        const rest = !spill && part < 1 && (u.team || LAND.pierce.foot.includes(u.kind)) ? { roll: roll4, part: 1 - part } : void 0;
-        return { dmg: dmg * part, nerve: nm * nerveMul, front: aspect === "front", aspect, ground, screen, faceOn: faceOn * part, ...parts2, ...rest ? { rest } : {} };
+        const part2 = spill ? spill.part : this.pierceShare(u, t);
+        const rest = !spill && part2 < 1 && (u.team || LAND.pierce.foot.includes(u.kind)) ? { roll: roll4, part: 1 - part2 } : void 0;
+        return { dmg: dmg * part2, nerve: nm * nerveMul, front: aspect === "front", aspect, ground, screen, faceOn: faceOn * part2, ...parts2, ...rest ? { rest } : {} };
       }
       return { dmg, nerve: nm * nerveMul, front: aspect === "front", aspect, ground, screen, faceOn, ...parts2 };
     }
@@ -111920,12 +112073,12 @@
      * block's is, and only what is left of it stands as its division stands. A team wiped out is all worn and counts
      * nothing in the running or the fresh, whatever its division.
      */
-    asItsLine(u, whole2, part) {
+    asItsLine(u, whole2, part2) {
       if (!this.teamsRule || !ownArm2(u)) return null;
       const line = this.ownLine(u);
       if (!line.length) return null;
       const all = line.reduce((a, p) => a + whole2(p), 0);
-      return all > 0 ? line.reduce((a, p) => a + part(p), 0) / all : null;
+      return all > 0 ? line.reduce((a, p) => a + part2(p), 0) / all : null;
     }
     brokenShare(s) {
       const running = (u) => u.state === "routing" || u.state === "gone";
@@ -117704,8 +117857,8 @@
       how("astray").length ? `sent ${list6(how("astray"))} after a feint` : ""
     ].filter(Boolean);
     if (parts2.length) out.push(`The ${o.adj} controllers ${list6(parts2)}.`);
-    const late = o.meet.filter(([, h]) => h === "late").map(([n]) => n), missed = o.meet.filter(([, h]) => h === "missed").map(([n]) => n);
-    const m = late.length && missed.length ? `${list6(late)} came late to the rendezvous and ${list6(missed)} missed it` : late.length ? `${list6(late)} came late to the rendezvous` : missed.length ? `${list6(missed)} missed the rendezvous` : "";
+    const late = o.meet.filter(([, h]) => h === "late").map(([n]) => n), missed2 = o.meet.filter(([, h]) => h === "missed").map(([n]) => n);
+    const m = late.length && missed2.length ? `${list6(late)} came late to the rendezvous and ${list6(missed2)} missed it` : late.length ? `${list6(late)} came late to the rendezvous` : missed2.length ? `${list6(missed2)} missed the rendezvous` : "";
     if (m) out.push(`The escort: ${m}.`);
     const l = [o.well.length ? `well led: ${list6(o.well)}` : "", o.ragged.length ? `ragged: ${list6(o.ragged)}` : ""].filter(Boolean);
     if (l.length) out.push(`On the day, ${l.join("; ")}.`);
@@ -119098,9 +119251,9 @@
       }
       const len = Math.max(1, dist(s.from[0], s.from[1], s.to[0], s.to[1]));
       const left = dist(u.x, u.y, s.to[0], s.to[1]), p = clamp013(1 - left / len);
-      const part = u.n * reachOf4(u) * s.k / S4.passes;
+      const part2 = u.n * reachOf4(u) * s.k / S4.passes;
       if (p > s.p) {
-        const owe = this.fireEach * part * (p - s.p);
+        const owe = this.fireEach * part2 * (p - s.p);
         this.fireDue.set(u.id, (this.fireDue.get(u.id) ?? 0) + owe);
         s.p = p;
         if (this.troops.law.reach) {
@@ -119112,9 +119265,9 @@
       s.done++;
       s.run = false;
       s.p = 0;
-      this.strafed += part;
+      this.strafed += part2;
       if (this.troops.law.reach) {
-        this.booked.set(u.corps, (this.booked.get(u.corps) ?? 0) + part);
+        this.booked.set(u.corps, (this.booked.get(u.corps) ?? 0) + part2);
         if (this.ended.get(u.corps) === "caught") this.ended.delete(u.corps);
       }
       const mid = [(s.from[0] + s.to[0]) / 2, (s.from[1] + s.to[1]) / 2];
@@ -121637,9 +121790,9 @@
       let rest = groups.find((g2) => g2[0].id === null && g2[0].worth === 1);
       if (!rest) groups.push(rest = []);
       while (left > 1e-9) {
-        const part = Math.min(1, left);
-        rest.push({ id: null, worth: 1, part });
-        left -= part;
+        const part2 = Math.min(1, left);
+        rest.push({ id: null, worth: 1, part: part2 });
+        left -= part2;
       }
     }
     return groups;
@@ -126104,10 +126257,10 @@
       for (const t of o.takes) {
         const has2 = left.get(t.id) ?? t.men;
         if (has2 <= 0) continue;
-        const part = o.rest === "stay" ? Math.min(has2, Math.max(o.men - got, 0)) : has2;
-        got += part;
-        left.set(t.id, has2 - part);
-        if (part >= has2) out.push({ id: t.id, men: has2 });
+        const part2 = o.rest === "stay" ? Math.min(has2, Math.max(o.men - got, 0)) : has2;
+        got += part2;
+        left.set(t.id, has2 - part2);
+        if (part2 >= has2) out.push({ id: t.id, men: has2 });
       }
     }
     return out;
@@ -131038,6 +131191,8 @@
       shoreFree: shoreFreeSet(s),
       // (Release 2, berths.ts) Whether a raid on a harbour goes for the big ships and a computer's fleet in a tense peace spends some months at sea (the switch as set: it reads in the grand campaign).
       berths: berthsSet(s),
+      // (Release 2, wider.ts) Whether the player of a smaller country may call up more of its people than the yearly classes bring (the switch as set: it reads in the grand campaign).
+      widerCall: widerSet(s),
       // (Release 2, roads.ts) Whether the computer's Japan chooses among several plans of war, the choice differing from war to war (the switch as set: it reads on the whole-world chart, at the stops that keep no book, and never for a player's Japan).
       roads: roadsSet(s),
       wingByDate: wingByDateOn(s),
@@ -137668,6 +137823,16 @@ ${standing6}`,
         });
       }
     }
+    const w = widerView(s);
+    if (w) {
+      const t = widerWords(w), why = up ? w.why : "It is not your month.", could = !w.why || w.wants === "capital";
+      rows.push({
+        nat: s.human,
+        title: "A wider call-up",
+        lines: [could ? `${t.brings} ${t.costs}` : "", t.gone ?? "", why ?? ""].filter(Boolean),
+        buttons: [{ label: "CALL UP MORE", act: "men:wider", ok: !why, danger: true, tip: why ?? `${t.brings} ${t.costs} The next such call can go out ${WIDER.gap} months after. It cannot be undone, and you are asked twice.` }]
+      });
+    }
     return {
       id: "men",
       title: "THE RESERVE OF MEN",
@@ -137947,8 +138112,8 @@ ${standing6}`,
   }
   function page(id, region = -1) {
     const s = game();
-    const part = id.split(":");
-    const p = id === "repairs" ? repairsPage(s) : id === "lorries" ? lorriesPage(s) : id === "atom" ? atomPage2(s) : id === "staff" ? staffPage(s) : id === "cabinet" ? cabinetPage(s) : id === "men" ? menPage(s) : id === "trade" ? tradePage(s) : id === "towns" ? townsPage(s) : id === "home" ? homePage(s) : part[0] === "town" ? townPage(s, Number(part[1])) : id === "spies" ? spiesPage(s, region) : id === "spyreport" ? spyReportPage(s) : id === "crossings" ? crossingsPage(s) : id === "lastact" ? lastActPage(s) : id === "forces" ? forcesPage(s) : id === "reports" ? reportsPage(s) : id === "diary" ? diaryPage(s) : part[0] === "battle" ? battleReportPage(s, Number(part[1])) : id === "goals" ? goalsPage(s) : id === "heroes" ? heroesPage(s) : part[0] === "fleet" ? fleetPage(s, Number(part[1])) : part[0] === "fleetattack" ? fleetAttackPage(s, Number(part[1]), Number(part[2])) : part[0] === "shell" ? shellPage(s, Number(part[1]), Number(part[2])) : airPage(s, id, region) ? airPage(s, id, region) : id === "airfield" ? airfieldPage2(s, region) : part[0] === "raid" ? raidPage(s, part[1], Number(part[2])) : part[0] === "rebase" ? rebasePage2(s, Number(part[1])) : part[0] === "fold" ? foldPage(s, Number(part[1])) : id === "offers" ? offersPage(s) : id === "abroad" ? abroadPage(s) : id === "peace" ? peacePage(s) : id === "south" ? southPage(s) : null;
+    const part2 = id.split(":");
+    const p = id === "repairs" ? repairsPage(s) : id === "lorries" ? lorriesPage(s) : id === "atom" ? atomPage2(s) : id === "staff" ? staffPage(s) : id === "cabinet" ? cabinetPage(s) : id === "men" ? menPage(s) : id === "trade" ? tradePage(s) : id === "towns" ? townsPage(s) : id === "home" ? homePage(s) : part2[0] === "town" ? townPage(s, Number(part2[1])) : id === "spies" ? spiesPage(s, region) : id === "spyreport" ? spyReportPage(s) : id === "crossings" ? crossingsPage(s) : id === "lastact" ? lastActPage(s) : id === "forces" ? forcesPage(s) : id === "reports" ? reportsPage(s) : id === "diary" ? diaryPage(s) : part2[0] === "battle" ? battleReportPage(s, Number(part2[1])) : id === "goals" ? goalsPage(s) : id === "heroes" ? heroesPage(s) : part2[0] === "fleet" ? fleetPage(s, Number(part2[1])) : part2[0] === "fleetattack" ? fleetAttackPage(s, Number(part2[1]), Number(part2[2])) : part2[0] === "shell" ? shellPage(s, Number(part2[1]), Number(part2[2])) : airPage(s, id, region) ? airPage(s, id, region) : id === "airfield" ? airfieldPage2(s, region) : part2[0] === "raid" ? raidPage(s, part2[1], Number(part2[2])) : part2[0] === "rebase" ? rebasePage2(s, Number(part2[1])) : part2[0] === "fold" ? foldPage(s, Number(part2[1])) : id === "offers" ? offersPage(s) : id === "abroad" ? abroadPage(s) : id === "peace" ? peacePage(s) : id === "south" ? southPage(s) : null;
     if (p && id === "atom" && s.human) {
       const a = s.nations[s.human]?.atom;
       if (a && (a.bombs ?? 0) > 0) a.seen = s.turn;
@@ -137970,7 +138135,7 @@ ${standing6}`,
         p.top = [...p.top, { label: bar.label, act: bar.act, ok: true, tip: bar.tip }];
       }
     }
-    const card = p && part[0] === "plan" ? raidCardOf(s, part[1], Number(part[2]), (part[3] ?? "").split(".").filter(Boolean).map(Number).filter((n) => Number.isFinite(n))) : null;
+    const card = p && part2[0] === "plan" ? raidCardOf(s, part2[1], Number(part2[2]), (part2[3] ?? "").split(".").filter(Boolean).map(Number).filter((n) => Number.isFinite(n))) : null;
     if (p && card) {
       return { ok: true, ...p, headline: "", note: "", top: [], card };
     }
@@ -138095,7 +138260,7 @@ ${standing6}`,
   function act(action, region = -1, fought2) {
     const s = game();
     const h0 = s.headlines.length;
-    const part = action.split(":");
+    const part2 = action.split(":");
     let ok2 = false, note4 = "";
     let fly2 = null;
     let flies = [];
@@ -138115,9 +138280,9 @@ ${standing6}`,
         if (strafe) note4 = !note4 ? strafe : flown2.notes.length ? `${strafe} ${note4}` : `${note4} ${strafe}`;
         if (!fought2 && flies.length > 0 && airPage(s, `airreport:${air2.report}`)) open3 = `airreport:${air2.report}`;
       }
-      if (air2.ok && part[0] === "search") {
-        const grp2 = s.airFleets.find((x) => x.id === Number(part[1]));
-        const sea = s.seas[Number(part[2])];
+      if (air2.ok && part2[0] === "search") {
+        const grp2 = s.airFleets.find((x) => x.id === Number(part2[1]));
+        const sea = s.seas[Number(part2[2])];
         const ship2 = grp2?.ship !== void 0 ? s.fleets.find((f) => f.id === grp2.ship) : void 0;
         const from2 = ship2 ? s.seas[ship2.zone] : void 0;
         if (grp2 && sea) {
@@ -138140,32 +138305,32 @@ ${standing6}`,
       }
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, ...air2.after ? { after: air2.after } : {}, view: view2() };
     }
-    if (part[0] === "offers") {
+    if (part2[0] === "offers") {
       const calls = offerCalls(game, view2);
-      if (part[1] === "ask") {
-        offersAsked = `${part[2] === "decline" ? "decline" : "take"}:${s.turn}`;
+      if (part2[1] === "ask") {
+        offersAsked = `${part2[2] === "decline" ? "decline" : "take"}:${s.turn}`;
         return { ok: true, note: "", fly: fly2, flies, open: open3, view: view2() };
       }
       offersAsked = "";
-      if (part[1] === "back") return { ok: true, note: "", fly: fly2, flies, open: open3, view: view2() };
-      const ids2 = part[1] === "all" ? "all" : [Number(part[2])];
-      const take3 = part[1] === "take" || part[1] === "all" && part[2] === "take";
+      if (part2[1] === "back") return { ok: true, note: "", fly: fly2, flies, open: open3, view: view2() };
+      const ids2 = part2[1] === "all" ? "all" : [Number(part2[2])];
+      const take3 = part2[1] === "take" || part2[1] === "all" && part2[2] === "take";
       const r = take3 ? calls.offerTake(ids2) : calls.offerDecline(ids2);
       return { ok: r.ok, note: r.said, fly: fly2, flies, open: r.offers.count ? "" : "close", view: r.view };
     }
-    if (part[0] === "parley") {
+    if (part2[0] === "parley") {
       const up = humanUp(s) && !onEve(s);
-      const r = part[1] === "accept" ? parleyAccept(s, part[2] ?? "", up) : part[1] === "ask" ? parleyAsk(s, part[2] ?? "", up) : { ok: false, said: "" };
+      const r = part2[1] === "accept" ? parleyAccept(s, part2[2] ?? "", up) : part2[1] === "ask" ? parleyAsk(s, part2[2] ?? "", up) : { ok: false, said: "" };
       return { ok: r.ok, note: r.said, fly: fly2, flies, open: r.ok && !parleyHas(s) ? "close" : "", view: view2() };
     }
-    if (part[0] === "south") {
-      const up = humanUp(s) && !onEve(s), what = part[1] === "go" || part[1] === "stop" || part[1] === "first" ? part[1] : null;
-      const r = !up ? { ok: false, said: ROADS.seat.says.notMonth } : what ? seatOrder(s, what, Number(part[2] ?? -1)) : { ok: false, said: "" };
+    if (part2[0] === "south") {
+      const up = humanUp(s) && !onEve(s), what = part2[1] === "go" || part2[1] === "stop" || part2[1] === "first" ? part2[1] : null;
+      const r = !up ? { ok: false, said: ROADS.seat.says.notMonth } : what ? seatOrder(s, what, Number(part2[2] ?? -1)) : { ok: false, said: "" };
       return { ok: r.ok, note: r.said, fly: fly2, flies, open: "", view: view2() };
     }
-    if (part[0] === "probe") {
-      const who = s.corps.find((c) => c.id === Number(part[1])), target = s.regions[Number(part[2])];
-      const force3 = (part[3] ?? "").split(".").map(Number).filter((n) => Number.isFinite(n));
+    if (part2[0] === "probe") {
+      const who = s.corps.find((c) => c.id === Number(part2[1])), target = s.regions[Number(part2[2])];
+      const force3 = (part2[3] ?? "").split(".").map(Number).filter((n) => Number.isFinite(n));
       const chanceOf = () => {
         try {
           const look = target && force3.length ? attackOutlook(s, attackers(s, force3, target.id), target) : null;
@@ -138184,16 +138349,16 @@ ${standing6}`,
       } else note4 = "The line cannot be probed now.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "fold") {
-      const keep3 = Number(part[1]), gone = Number(part[2]);
+    if (part2[0] === "fold") {
+      const keep3 = Number(part2[1]), gone = Number(part2[2]);
       const a = s.corps.find((c) => c.id === keep3), b = s.corps.find((c) => c.id === gone);
       const names = a && b ? [a.name, b.name] : null;
       ok2 = !!names && orderFold(s, keep3, gone);
       note4 = ok2 && names ? `${names[1]} is folded into ${names[0]}. Its cadre waits in the arsenal.` : "They cannot be folded together now.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: ok2 ? "close" : open3, view: view2() };
     }
-    if (part[0] === "repair") {
-      if (part[1] === "all") {
+    if (part2[0] === "repair") {
+      if (part2[1] === "all") {
         let done = [];
         try {
           done = repairCalls.all?.(s) ?? [];
@@ -138203,7 +138368,7 @@ ${standing6}`,
         ok2 = done.length > 0;
         note4 = ok2 ? `Repaired: ${listNames2(done)}.` : "Nothing could be repaired.";
       } else {
-        const at4 = Number(part[1]);
+        const at4 = Number(part2[1]);
         const v = repairView2(s, at4);
         try {
           ok2 = !!repairCalls.order?.(s, at4);
@@ -138214,22 +138379,22 @@ ${standing6}`,
       }
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "home") {
-      if (part[1] === "order") {
-        const key8 = part.slice(2).join(":");
+    if (part2[0] === "home") {
+      if (part2[1] === "order") {
+        const key8 = part2.slice(2).join(":");
         const offer = arsenalOffers(s, -1).find((o) => o.key === key8);
         const b = orderArsenal(s, key8, -1);
         ok2 = !!b;
         if (b) noteOwnOrder(s, b, key8, -1, offer?.label ?? b.name);
         note4 = b ? `${b.name} ordered. Due ${turnToDate(b.eta).label}.` : !humanUp(s) ? "It is not your month." : offer?.why ?? "That cannot be ordered now.";
-      } else if (part[1] === "cancel") {
+      } else if (part2[1] === "cancel") {
         const was = s.human ? queueOf(s, s.human).slice() : [];
-        ok2 = orderCancelBuild(s, Number(part[2]));
-        if (ok2) forgetOwnOrder(Number(part[2]));
+        ok2 = orderCancelBuild(s, Number(part2[2]));
+        if (ok2) forgetOwnOrder(Number(part2[2]));
         const off2 = s.human ? was.filter((q) => !queueOf(s, s.human).includes(q)).map((q) => queuedName(s, q)) : [];
         const offWords = off2.length > 1 ? `${off2.slice(0, -1).join(", ")} and ${off2[off2.length - 1]}` : off2[0] ?? "";
         note4 = ok2 ? `The order is taken back and the money returned.${off2.length ? ` ${offWords.charAt(0).toUpperCase()}${offWords.slice(1)}, queued behind it, ${off2.length === 1 ? "comes" : "come"} off the queue too: nothing had been paid.` : ""}` : "An order can only be taken back in the month it was placed.";
-      } else if (part[1] === "again") {
+      } else if (part2[1] === "again") {
         const plan = againPlan(s);
         const placed3 = [], out = plan ? plan.out.slice() : [];
         for (const it of humanUp(s) && plan ? plan.go : []) {
@@ -138244,24 +138409,24 @@ ${standing6}`,
       }
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "civic" && part[2] === "yard") {
-      const at4 = Number(part[1]);
+    if (part2[0] === "civic" && part2[2] === "yard") {
+      const at4 = Number(part2[1]);
       const me = s.human, r = s.regions[at4];
       const why = !me ? "There is no player." : !humanUp(s) ? "It is not your month." : whyNotYard(s, me, at4) ?? (s.nations[me].pp < CIVIC.yard.cost ? "The treasury cannot cover it." : null);
       ok2 = !why && !!me && buyYard(s, me, at4);
       note4 = ok2 ? `${townName(r)} now has two gangs of builders.` : why ?? "That cannot be built now.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "civic" && part[2] === "shelter") {
-      const at4 = Number(part[1]);
+    if (part2[0] === "civic" && part2[2] === "shelter") {
+      const at4 = Number(part2[1]);
       const me = s.human, r = s.regions[at4];
       const why = !me ? "There is no player." : !humanUp(s) ? "It is not your month." : whyNotShelter(s, me, at4) ?? (s.nations[me].pp < CIVIC.shelters.cost ? "The treasury cannot cover it." : null);
       ok2 = !why && !!me && buyShelter(s, me, at4);
       note4 = ok2 ? `${townName(r)} has dug its air-raid shelters.` : why ?? "That cannot be dug now.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "civic" && part[2] === "evac") {
-      const at4 = Number(part[1]);
+    if (part2[0] === "civic" && part2[2] === "evac") {
+      const at4 = Number(part2[1]);
       const me = s.human, r = s.regions[at4];
       const why = !me ? "There is no player." : !humanUp(s) ? "It is not your month." : whyNotEvacuate(s, me, at4);
       const to = !why && me ? evacuateWorks(s, me, at4) : null;
@@ -138269,8 +138434,8 @@ ${standing6}`,
       note4 = to ? `A factory leaves ${townName(r)} by train for ${townName(to)}.` : why ?? "The works cannot be moved now.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "civic" && part[2] === "gov") {
-      const at4 = Number(part[1]), kind = part[3];
+    if (part2[0] === "civic" && part2[2] === "gov") {
+      const at4 = Number(part2[1]), kind = part2[3];
       const me = s.human, r = s.regions[at4];
       const why = !me ? "There is no player." : !humanUp(s) ? "It is not your month." : whyNotGovernor(s, me, at4, kind) ?? (s.nations[me].pp < CIVIC.governors.cost ? "The treasury cannot cover it." : null);
       ok2 = !why && !!me && appointGovernor(s, me, at4, kind);
@@ -138278,16 +138443,16 @@ ${standing6}`,
       note4 = ok2 ? `${name || "A governor"}, a ${governorWord(kind)}, now governs ${townName(r)}.` : why ?? "No governor can be named now.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "civic") {
-      const at4 = Number(part[1]);
-      const before = townBuildings(s, at4)?.offers.find((o) => o.line === part[2]);
-      const b = orderBuilding(s, at4, part[2]);
+    if (part2[0] === "civic") {
+      const at4 = Number(part2[1]);
+      const before = townBuildings(s, at4)?.offers.find((o) => o.line === part2[2]);
+      const b = orderBuilding(s, at4, part2[2]);
       ok2 = !!b;
       note4 = b ? `${before?.label ?? "The building"} ordered at ${townBuildings(s, at4)?.town ?? s.regions[at4]?.name ?? "the town"}. Due ${turnToDate(b.eta).label}.` : before?.why ?? "That cannot be built now.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "men") {
-      if (part[1] === "early") {
+    if (part2[0] === "men") {
+      if (part2[1] === "early") {
         const c = callUpOf(s);
         const why = c ? c.early.why : "The reserve of men is counted in the grand campaign.";
         const asking = `${action}:${s.turn}`;
@@ -138298,25 +138463,38 @@ ${standing6}`,
         cabinetAsked = "";
         ok2 = !why && orderEarlyClass(s);
         note4 = ok2 ? "The next class is called up early." : why ?? "They cannot be called up now.";
-      } else if (part[1] === "hold") {
-        const hold4 = part[2] === "1";
+      } else if (part2[1] === "wider") {
+        const w = widerView(s);
+        const why = !w ? "A wider call-up is not open to your country." : !humanUp(s) || onEve(s) ? "It is not your month." : w.why;
+        const asking = `${action}:${s.turn}`;
+        if (!why && w && cabinetAsked !== asking) {
+          cabinetAsked = asking;
+          const t = widerWords(w);
+          return { ok: false, note: `${t.brings} ${t.costs} It cannot be undone. Press it again to call them up.`, fly: fly2, flies, open: open3, view: view2() };
+        }
+        cabinetAsked = "";
+        const came = why ? 0 : callWider(s);
+        ok2 = came > 0;
+        note4 = ok2 ? `${came.toLocaleString("en")} men leave their work and join the reserve.` : why ?? "They cannot be called up now.";
+      } else if (part2[1] === "hold") {
+        const hold4 = part2[2] === "1";
         ok2 = orderCallUp(s, hold4);
         note4 = ok2 ? hold4 ? "The standing call-up is held: no new corps are raised from the reserve until you let it run again." : "The standing call-up runs again." : "That cannot be changed now.";
       }
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
     if (action === "open:crossings") return { ok: true, note: "", fly: fly2, flies, open: "crossings", view: view2() };
-    if (part[0] === "crossing") {
+    if (part2[0] === "crossing") {
       try {
-        ok2 = !!seaCalls.plan && (part[1] === "none" ? seaCalls.plan(s, null, null) : seaCalls.plan(s, Number(part[1]), Number(part[2])));
+        ok2 = !!seaCalls.plan && (part2[1] === "none" ? seaCalls.plan(s, null, null) : seaCalls.plan(s, Number(part2[1]), Number(part2[2])));
       } catch {
         ok2 = false;
       }
-      note4 = ok2 ? part[1] === "none" ? "The plan is dropped." : `The crossing to ${s.regions[Number(part[2])]?.name ?? "that shore"} is your plan. Staffs you have handed the navy or the air war now prepare it.` : "It cannot be changed now.";
+      note4 = ok2 ? part2[1] === "none" ? "The plan is dropped." : `The crossing to ${s.regions[Number(part2[2])]?.name ?? "that shore"} is your plan. Staffs you have handed the navy or the air war now prepare it.` : "It cannot be changed now.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: "crossings", view: view2() };
     }
-    if (part[0] === "history") {
-      const stop = Number(part[1]), to = dialStops().find((x) => x.stop === stop);
+    if (part2[0] === "history") {
+      const stop = Number(part2[1]), to = dialStops().find((x) => x.stop === stop);
       let why = dialStops().length ? "There is no such stop on the dial." : "These rules have no history dial.";
       try {
         why = dialCalls.whyNot && to ? dialCalls.whyNot(s, stop) : why;
@@ -138330,9 +138508,9 @@ ${standing6}`,
       note4 = ok2 ? `The history dial stands at ${to?.name ?? stop} now. The other countries feel it from next month.` : why ?? "The dial cannot be turned now.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "depth" || part[0] === "desk" || part[0] === "cap") {
-      if (part[0] === "depth") {
-        const to = DEPTH.depths.find((d) => d.id === part[1]);
+    if (part2[0] === "depth" || part2[0] === "desk" || part2[0] === "cap") {
+      if (part2[0] === "depth") {
+        const to = DEPTH.depths.find((d) => d.id === part2[1]);
         let bill = [];
         try {
           bill = to && !to.cabinet && !cabinetIsOff(s) ? cabinetBillOf(s) : [];
@@ -138348,60 +138526,60 @@ ${standing6}`,
         cabinetAsked = "";
         let stands2 = false;
         try {
-          stands2 = commandOf(s)?.depth === part[1];
+          stands2 = commandOf(s)?.depth === part2[1];
         } catch {
           stands2 = false;
         }
-        ok2 = !stands2 && orderDepth(s, part[1]);
+        ok2 = !stands2 && orderDepth(s, part2[1]);
         note4 = ok2 ? `You play at ${to?.name ?? "that depth"} now.${to && to.staff.length ? ` Your staff runs ${to.staff.map((k) => lowFirst(deskDef(k)?.name ?? k)).join(", ")}.` : " Everything is on your own desk."}` : "The campaign stands at that depth already.";
-      } else if (part[0] === "desk" && part[1] === "build+towns") {
+      } else if (part2[0] === "desk" && part2[1] === "build+towns") {
         const both = ["build", "towns"].filter((k) => staffRunsDesk(s, k));
-        ok2 = part[2] === "own" && both.map((k) => orderDesk(s, k, false)).some(Boolean);
+        ok2 = part2[2] === "own" && both.map((k) => orderDesk(s, k, false)).some(Boolean);
         const named7 = both.length > 1 ? "Recruitment, and towns and trade, are" : `${deskDef(both[0] ?? "build")?.name ?? ""} is`;
         note4 = ok2 ? `${named7} on your own desk again. What your staff ordered this month stands.` : "Recruitment, and towns and trade, are on your own desk already.";
-      } else if (part[0] === "desk") {
-        const def = deskDef(part[1]), staff = part[2] === "staff";
-        ok2 = !!def && orderDesk(s, part[1], staff);
+      } else if (part2[0] === "desk") {
+        const def = deskDef(part2[1]), staff = part2[2] === "staff";
+        ok2 = !!def && orderDesk(s, part2[1], staff);
         note4 = !def ? "" : ok2 ? staff ? `${runsLine(def.lead, def.name).replace(/\.$/, "")} from now on.` : `${def.name} is on your own desk again. What your staff ordered this month stands.` : staff ? `Your staff runs ${lowFirst(def.name)} already.` : `${def.name} is on your own desk already.`;
       } else {
-        ok2 = orderStaffCap(s, Number(part[1]));
-        note4 = ok2 ? `Your staff may spend up to ${Number(part[1])}% of the treasury in a month.` : "";
+        ok2 = orderStaffCap(s, Number(part2[1]));
+        note4 = ok2 ? `Your staff may spend up to ${Number(part2[1])}% of the treasury in a month.` : "";
       }
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "marked") {
-      setMarked(s, part[1] === "on");
+    if (part2[0] === "marked") {
+      setMarked(s, part2[1] === "on");
       ok2 = true;
       note4 = markedOn(s) ? "The marked army is on: an enemy army that takes one of your towns wears a red tag on the map until you beat it." : "The marked army is off: no army is marked, and none is shown marked. The marks already given are kept.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "nicknames") {
-      setNicknames(s, part[1] === "on");
+    if (part2[0] === "nicknames") {
+      setNicknames(s, part2[1] === "on");
       ok2 = true;
       note4 = nicknamesOn(s) ? "Earned names are on: a corps that wins three hard fights is given a name by its own army, and the name goes on its flag." : "Earned names are off: no corps is given a new one, and none is shown on the flags. The names already earned are kept.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "airnames") {
-      setAirNames(s, part[1] === "on");
+    if (part2[0] === "airnames") {
+      setAirNames(s, part2[1] === "on");
       ok2 = true;
       note4 = airNamesOn(s) ? "Air units' own names are on: each new air group is named the way its own air force numbered and named its units. The groups you have keep their names." : "Air units' own names are off: new air groups are named as before. The groups you have keep their names.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "secretwar") {
-      ok2 = orderSecretWar(s, part[1] === "on");
+    if (part2[0] === "secretwar") {
+      ok2 = orderSecretWar(s, part2[1] === "on");
       note4 = !ok2 ? "The secret war can be switched only in the campaign's first month." : secretWarOn(s) ? "The secret war is on: your service opens the war with agents at work on the map, hunts the enemy's agents on your ground, steals orders and can turn enemy agents, and every country at war with you spies on you." : "The secret war is off: you recruit and send agents as before, and the enemy's saboteurs are only a chance each month.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "rearguardrule") {
-      setRearguard(s, part[1] === "on");
+    if (part2[0] === "rearguardrule") {
+      setRearguard(s, part2[1] === "on");
       ok2 = true;
       note4 = rearguardOn(s) ? `Rearguards are on: a corps of ${REARGUARD.most} divisions or fewer can be ordered to HOLD AS REARGUARD from its card. It holds where it stands until your next month, and an enemy who attacks it loses time.` : "Rearguards are off: every rearguard stands down.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "rearguard") {
-      const id = Number(part[1]);
+    if (part2[0] === "rearguard") {
+      const id = Number(part2[1]);
       const name = s.corps.find((c) => c.id === id)?.name ?? "The corps";
-      if (part[2] === "off") {
+      if (part2[2] === "off") {
         ok2 = orderStandDown(s, id);
         note4 = ok2 ? `${name} stands down: it is free to march again.` : "It is not a rearguard.";
       } else {
@@ -138411,175 +138589,181 @@ ${standing6}`,
       }
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "seaminesrule" || part[0] === "heavyseasrule" || part[0] === "shadowrelayrule") {
-      const on2 = part[1] === "on";
-      if (part[0] === "seaminesrule") setSeaMines(s, on2);
-      else if (part[0] === "heavyseasrule") setHeavySeas(s, on2);
+    if (part2[0] === "seaminesrule" || part2[0] === "heavyseasrule" || part2[0] === "shadowrelayrule") {
+      const on2 = part2[1] === "on";
+      if (part2[0] === "seaminesrule") setSeaMines(s, on2);
+      else if (part2[0] === "heavyseasrule") setHeavySeas(s, on2);
       else setShadowRelay(s, on2);
       ok2 = true;
-      note4 = part[0] === "seaminesrule" ? seaMinesOn(s) ? "Mines at sea are on: a fleet with destroyers, cruisers or submarines can lay a field from its page, across a narrow sea or off an enemy harbour." : "Mines at sea are off: every field is gone." : part[0] === "heavyseasrule" ? heavySeasOn(s) ? "Heavy seas are on: gales blow under a closed sky at sea, mostly in winter. Ships can sail into a gale but not on through it, and convoys through one are late." : "Heavy seas are off: no gale blows at sea." : shadowRelayOn(s) ? "The shadow relay is on: a shadow's fuel lasts three months on station, and then a fresh cruiser fleet from harbour takes over without losing contact." : on2 ? "The shadow relay will work once shadowing is on." : "The shadow relay is off: shadows stay on station as long as they keep contact.";
+      note4 = part2[0] === "seaminesrule" ? seaMinesOn(s) ? "Mines at sea are on: a fleet with destroyers, cruisers or submarines can lay a field from its page, across a narrow sea or off an enemy harbour." : "Mines at sea are off: every field is gone." : part2[0] === "heavyseasrule" ? heavySeasOn(s) ? "Heavy seas are on: gales blow under a closed sky at sea, mostly in winter. Ships can sail into a gale but not on through it, and convoys through one are late." : "Heavy seas are off: no gale blows at sea." : shadowRelayOn(s) ? "The shadow relay is on: a shadow's fuel lasts three months on station, and then a fresh cruiser fleet from harbour takes over without losing contact." : on2 ? "The shadow relay will work once shadowing is on." : "The shadow relay is off: shadows stay on station as long as they keep contact.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "beatreachrule") {
-      setBeatReach(s, part[1] === "on");
+    if (part2[0] === "beatreachrule") {
+      setBeatReach(s, part2[1] === "on");
       ok2 = true;
       note4 = beatReachOn(s) ? "A moved fleet's beat in reach is on: whenever a fleet's base moves, it patrols a sea it can reach from its new base." : "A moved fleet's beat in reach is off: a moved fleet keeps the beat it had, wherever its new base is.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "seekoncerule") {
-      setSeekOnce(s, part[1] === "on");
+    if (part2[0] === "seekoncerule") {
+      setSeekOnce(s, part2[1] === "on");
       ok2 = true;
       note4 = seekOnceOn(s) ? "One battle sought a month is on: a fleet that attacked, by your order or at a month's end, seeks no other battle that month. It can still be attacked." : "One battle sought a month is off: a fleet at sea can seek battle again in its allies' months.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "rousedrule") {
-      setRoused(s, part[1] === "on");
+    if (part2[0] === "rousedrule") {
+      setRoused(s, part2[1] === "on");
       ok2 = true;
       note4 = rousedSet(s) ? "America's patience is on: America enters the war when its patience is used up, not on a date. Conquests by the Axis and Japan and American ships sunk wear it away; war made on America by the Axis ends it at once. The foreign office shows how it stands. At the history dial's stops By the book and Close to history America still enters in December 1941." : "America's patience is off: America enters the war in December 1941, as it did.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "shorefreerule") {
-      setShoreFree(s, part[1] === "on");
+    if (part2[0] === "shorefreerule") {
+      setShoreFree(s, part2[1] === "on");
       ok2 = true;
       note4 = (shoreFreeSet(s) ? PACIFIC?.says.shoreFreeOn : PACIFIC?.says.shoreFreeOff) ?? "Pacific landings by your own ships reads only on the whole-world map.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "berthsrule") {
-      setBerths(s, part[1] === "on");
+    if (part2[0] === "berthsrule") {
+      setBerths(s, part2[1] === "on");
       ok2 = true;
       note4 = berthsSet(s) ? BERTHS.says.on : BERTHS.says.off;
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "roadsrule") {
-      setRoads(s, part[1] === "on");
+    if (part2[0] === "widerrule") {
+      setWider(s, part2[1] === "on");
+      ok2 = true;
+      note4 = widerSet(s) ? WIDER.says.on : WIDER.says.off;
+      return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
+    }
+    if (part2[0] === "roadsrule") {
+      setRoads(s, part2[1] === "on");
       ok2 = true;
       note4 = s.flags.open === 1 ? roadsSet(s) ? ROADS.says.on : ROADS.says.off : ROADS.says.nowhere;
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "parleyrule") {
-      setParley(s, part[1] === "on");
+    if (part2[0] === "parleyrule") {
+      setParley(s, part2[1] === "on");
       ok2 = true;
       note4 = parleySet(s) ? parleyWords(PARLEY.says.on, { months: PARLEY.months, truce: PARLEY.truce }) : PARLEY.says.off;
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "carrierstrikerule") {
-      setCarrierStrike(s, part[1] === "on");
+    if (part2[0] === "carrierstrikerule") {
+      setCarrierStrike(s, part2[1] === "on");
       ok2 = true;
       note4 = carrierStrikeOn(s) ? "Carrier strikes on harbours are on: a carrier fleet's page lists the enemy harbours its aircraft reach, and one order sails it there and sends its wings in." : "Carrier strikes on harbours are off.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "wingbydaterule") {
-      setWingByDate(s, part[1] === "on");
+    if (part2[0] === "wingbydaterule") {
+      setWingByDate(s, part2[1] === "on");
       ok2 = true;
       note4 = wingByDateOn(s) ? "Carrier wings by date are on: a navy's carriers change their mix of aircraft on the dates the record gives (Britain's from August 1942). New room fills as losses are made good, in harbour." : "Carrier wings by date are off: every navy's carriers keep one mix of aircraft for the whole war.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "fleetstrike") {
-      const id = Number(part[1]), r = Number(part[2]);
+    if (part2[0] === "fleetstrike") {
+      const id = Number(part2[1]), r = Number(part2[2]);
       const name = s.fleets.find((x) => x.id === id)?.name ?? "The fleet";
       const done = orderCarrierStrikeFleet(s, id, r);
       ok2 = !!done;
       note4 = done ? `The ${name} sails ${seaWhere(s.seas[done.zone]?.name ?? "sea")}, and its aircraft will strike ${s.regions[r]?.name ?? "the harbour"} with this month's air war.` : strikeHarbours(s, id, () => true).find((h) => h.region === r)?.why ?? whyNotCarrierStrike(s, id, r) ?? "It cannot strike that harbour now.";
-      return { ok: ok2, note: note4, fly: fly2, flies, open: `fleet:${part[1]}`, view: view2() };
+      return { ok: ok2, note: note4, fly: fly2, flies, open: `fleet:${part2[1]}`, view: view2() };
     }
-    if (part[0] === "fleetbookbase") {
-      const id = Number(part[1]), f = s.fleets.find((x) => x.id === id);
+    if (part2[0] === "fleetbookbase") {
+      const id = Number(part2[1]), f = s.fleets.find((x) => x.id === id);
       const to = f ? bookBaseOf(s, f) : null;
       ok2 = !!to && orderRebase(s, id, to.region.id);
       note4 = ok2 ? `Its new home port is ${to.region.name}.` : "It cannot move its base there now.";
-      return { ok: ok2, note: note4, fly: fly2, flies, open: `fleet:${part[1]}`, view: view2() };
+      return { ok: ok2, note: note4, fly: fly2, flies, open: `fleet:${part2[1]}`, view: view2() };
     }
-    if (part[0] === "fleetscuttle") {
-      const id = Number(part[1]), fl = s.fleets.find((x) => x.id === id);
+    if (part2[0] === "fleetscuttle") {
+      const id = Number(part2[1]), fl = s.fleets.find((x) => x.id === id);
       const name = fl?.name ?? "The fleet";
       const asking = `${s.seed}:${action}:${s.turn}`;
       if (fl && adrift(fl) && fl.nat === s.human && scuttleAsked !== asking) {
         scuttleAsked = asking;
-        return { ok: false, note: `Scuttle the ${name}? Its ships go down at sea and are lost for good, and it cannot be undone. Press it again to scuttle it.`, fly: fly2, flies, open: `fleet:${part[1]}`, view: view2() };
+        return { ok: false, note: `Scuttle the ${name}? Its ships go down at sea and are lost for good, and it cannot be undone. Press it again to scuttle it.`, fly: fly2, flies, open: `fleet:${part2[1]}`, view: view2() };
       }
       scuttleAsked = "";
       ok2 = orderScuttle(s, id);
       note4 = ok2 ? `The ${name} is scuttled.` : "It cannot be scuttled: only a fleet with no harbour it can reach may be.";
-      return { ok: ok2, note: note4, fly: fly2, flies, open: ok2 ? "close" : `fleet:${part[1]}`, view: view2() };
+      return { ok: ok2, note: note4, fly: fly2, flies, open: ok2 ? "close" : `fleet:${part2[1]}`, view: view2() };
     }
-    if (part[0] === "fleetstrikebase") {
-      const id = Number(part[1]), r = Number(part[2]);
+    if (part2[0] === "fleetstrikebase") {
+      const id = Number(part2[1]), r = Number(part2[2]);
       ok2 = orderRebase(s, id, r);
       note4 = ok2 ? `Its new home port is ${s.regions[r]?.name ?? "there"}.` : "It cannot move its base there now.";
-      return { ok: ok2, note: note4, fly: fly2, flies, open: `fleet:${part[1]}`, view: view2() };
+      return { ok: ok2, note: note4, fly: fly2, flies, open: `fleet:${part2[1]}`, view: view2() };
     }
-    if (part[0] === "fleetmines") {
-      const id = Number(part[1]), z = Number(part[2]);
+    if (part2[0] === "fleetmines") {
+      const id = Number(part2[1]), z = Number(part2[2]);
       const name = s.fleets.find((x) => x.id === id)?.name ?? "The fleet";
       const why = whyNotMinesFleet(s, id, z);
       ok2 = !why && orderMinesFleet(s, id, z);
       note4 = ok2 ? `${name} sails to lay a minefield ${seaWhere(s.seas[z]?.name ?? "sea")}. Enemy ships there may lose a ship each month until they sweep it.` : why ?? "It cannot lay mines there now.";
-      return { ok: ok2, note: note4, fly: fly2, flies, open: `fleet:${part[1]}`, view: view2() };
+      return { ok: ok2, note: note4, fly: fly2, flies, open: `fleet:${part2[1]}`, view: view2() };
     }
-    if (part[0] === "shadowrule" || part[0] === "voyagelogrule" || part[0] === "rearbridgesrule") {
-      const on2 = part[1] === "on";
-      if (part[0] === "shadowrule") setShadow(s, on2);
-      else if (part[0] === "voyagelogrule") setVoyageLog(s, on2);
+    if (part2[0] === "shadowrule" || part2[0] === "voyagelogrule" || part2[0] === "rearbridgesrule") {
+      const on2 = part2[1] === "on";
+      if (part2[0] === "shadowrule") setShadow(s, on2);
+      else if (part2[0] === "voyagelogrule") setVoyageLog(s, on2);
       else setRearBridges(s, on2);
       ok2 = true;
-      note4 = part[0] === "shadowrule" ? shadowOn(s) ? "Shadowing is on: a fleet of cruisers can be set on an enemy fleet from its page. It follows it, keeps it identified for you and reports where it goes each month." : "Shadowing is off: every shadow ends where it stands." : part[0] === "voyagelogrule" ? voyageOn(s) ? "The voyage log is on: each fleet writes where it was and what it fought at every month's end, on its page." : "The voyage log is off: nothing more is written, and the logs are kept for when it is back on." : rearBridgesOn(s) ? "Rearguards blow the bridges: a rearguard lays charges on the bridges behind it, and if its province is lost they go up almost every time." : on2 ? "Rearguards will blow the bridges once rearguards are on." : "Rearguards no longer lay charges: bridges behind them go up on the usual chance.";
+      note4 = part2[0] === "shadowrule" ? shadowOn(s) ? "Shadowing is on: a fleet of cruisers can be set on an enemy fleet from its page. It follows it, keeps it identified for you and reports where it goes each month." : "Shadowing is off: every shadow ends where it stands." : part2[0] === "voyagelogrule" ? voyageOn(s) ? "The voyage log is on: each fleet writes where it was and what it fought at every month's end, on its page." : "The voyage log is off: nothing more is written, and the logs are kept for when it is back on." : rearBridgesOn(s) ? "Rearguards blow the bridges: a rearguard lays charges on the bridges behind it, and if its province is lost they go up almost every time." : on2 ? "Rearguards will blow the bridges once rearguards are on." : "Rearguards no longer lay charges: bridges behind them go up on the usual chance.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "sailorsrule") {
-      const on2 = part[1] === "on";
+    if (part2[0] === "sailorsrule") {
+      const on2 = part2[1] === "on";
       setSailors(s, on2);
       ok2 = true;
       note4 = sailorsOn(s) ? "Sailor rules are on: in fleet actions fought live on the sea field, men go into the water when a ship goes down, and the side left holding the water picks up who it can." : on2 ? "Sailor rules work in the grand campaign only." : "Sailor rules are off.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "ownwaterrule") {
-      const on2 = part[1] === "on";
+    if (part2[0] === "ownwaterrule") {
+      const on2 = part2[1] === "on";
       setOwnWater(s, on2);
       ok2 = true;
       note4 = ownWaterOn(s) ? "Friendly torpedoes are watched: in fleet actions fought live on the sea field, a destroyer holds its torpedoes while one of its own ships is in their way, and ships keep out of the way of their own side's torpedoes." : on2 ? "Watching for friendly torpedoes works in the grand campaign only." : "Friendly torpedoes are no longer watched.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "fleetshadow") {
-      const id = Number(part[1]);
+    if (part2[0] === "fleetshadow") {
+      const id = Number(part2[1]);
       const name = s.fleets.find((x) => x.id === id)?.name ?? "The fleet";
-      if (part[2] === "off") {
+      if (part2[2] === "off") {
         ok2 = stopShadowFleet(s, id);
         note4 = ok2 ? `${name} stops shadowing: it stays where it is, under your orders.` : "It is not shadowing anything.";
       } else {
-        const why = whyNotShadowFleet(s, id, Number(part[2]));
-        ok2 = !why && orderShadowFleet(s, id, Number(part[2]));
+        const why = whyNotShadowFleet(s, id, Number(part2[2]));
+        ok2 = !why && orderShadowFleet(s, id, Number(part2[2]));
         const f = s.fleets.find((x) => x.id === id);
         note4 = ok2 && f ? `${name}: ${shadowLine(s, f)}` : why ?? "It cannot shadow that fleet now.";
       }
-      return { ok: ok2, note: note4, fly: fly2, flies, open: `fleet:${part[1]}`, view: view2() };
+      return { ok: ok2, note: note4, fly: fly2, flies, open: `fleet:${part2[1]}`, view: view2() };
     }
-    if (part[0] === "teamsrule") {
-      setTeams(s, part[1] === "on");
+    if (part2[0] === "teamsrule") {
+      setTeams(s, part2[1] === "on");
       ok2 = true;
       note4 = teamsOn(s) ? "Machine gun and mortar brigades are on: you and every other power can raise them, the way artillery is raised. They fight beside your corps, never alone: the machine guns stiffen a defence against men on foot, the mortars break up the works an attack goes in against." : "Machine gun and mortar brigades are off: no new ones can be raised. Brigades already raised stay with their armies.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "fromwaitrule") {
-      ok2 = setFromWait(s, part[1] === "on");
+    if (part2[0] === "fromwaitrule") {
+      ok2 = setFromWait(s, part2[1] === "on");
       note4 = !ok2 ? FROMWAIT_ROW.refused : fromWaitOn(s) ? FROMWAIT_ROW.on : FROMWAIT_ROW.off;
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "fleetwhyrule") {
-      setFleetWhy(s, part[1] === "on");
+    if (part2[0] === "fleetwhyrule") {
+      setFleetWhy(s, part2[1] === "on");
       ok2 = true;
       note4 = fleetWhyOn(s) ? "The admirals give their reasons: from their next month each fleet they order says on its page why it is where it is." : "The admirals give no reasons: their month ends in one line of news, as before.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "taskforcerule") {
-      setTaskForce(s, part[1] === "on");
+    if (part2[0] === "taskforcerule") {
+      setTaskForce(s, part2[1] === "on");
       ok2 = true;
       note4 = taskForceOn(s) ? "Task forces are on: send a fleet out on a job, then MAKE IT A TASK FORCE on its page. It refits when worn and goes back to that job when fit, until you change it." : "Task forces are off: every fleet does what you last told it, and no more.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "taskforce") {
-      const id = Number(part[1]);
+    if (part2[0] === "taskforce") {
+      const id = Number(part2[1]);
       const name = s.fleets.find((x) => x.id === id)?.name ?? "The fleet";
-      if (part[2] === "off") {
+      if (part2[2] === "off") {
         ok2 = releaseTaskForce(s, id);
         note4 = ok2 ? `${name} is no longer a task force: it stays where it is, under your orders.` : "It is not a task force.";
       } else {
@@ -138588,185 +138772,185 @@ ${standing6}`,
         const f = s.fleets.find((x) => x.id === id);
         note4 = ok2 && f ? `${name} is a task force: ${taskLine(s, f).replace(/^Task force: /, "")}` : why ?? "It cannot be made a task force now.";
       }
-      return { ok: ok2, note: note4, fly: fly2, flies, open: `fleet:${part[1]}`, view: view2() };
+      return { ok: ok2, note: note4, fly: fly2, flies, open: `fleet:${part2[1]}`, view: view2() };
     }
-    if (part[0] === "breakuprule") {
-      setBreakUp(s, part[1] === "on");
+    if (part2[0] === "breakuprule") {
+      setBreakUp(s, part2[1] === "on");
       ok2 = true;
       note4 = breakUpOn(s) ? "Breaking corps up is on: pick divisions on a corps' card in the tray and SPLIT OFF makes them a corps of their own; REJOIN puts them back." : "Breaking corps up is off: a corps moves and fights whole.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "breakup") {
-      const c = s.corps.find((x) => x.id === Number(part[1]) && !x.dead);
-      const slots = (part[2] ?? "").split(",").filter((x) => x !== "").map(Number);
+    if (part2[0] === "breakup") {
+      const c = s.corps.find((x) => x.id === Number(part2[1]) && !x.dead);
+      const slots = (part2[2] ?? "").split(",").filter((x) => x !== "").map(Number);
       const why = whyNotBreakUp(s, c, slots);
       const made2 = !why && c ? breakUp(s, c, slots) : null;
       ok2 = !!made2;
       note4 = made2 && c ? `${made2.name} ${made2.divs === 1 ? "is" : "are"} split off from ${c.name}, and stand${made2.divs === 1 ? "s" : ""} at ${s.regions[c.reg]?.name ?? "the same place"} as a corps of ${made2.divs === 1 ? "its" : "their"} own.` : why ?? "Those divisions cannot be split off now.";
       return { ok: ok2, note: note4, fly: fly2, flies: [], open: "", made: made2?.id ?? -1, view: view2() };
     }
-    if (part[0] === "rejoin") {
-      const a = s.corps.find((x) => x.id === Number(part[1]) && !x.dead), b = s.corps.find((x) => x.id === Number(part[2]) && !x.dead);
+    if (part2[0] === "rejoin") {
+      const a = s.corps.find((x) => x.id === Number(part2[1]) && !x.dead), b = s.corps.find((x) => x.id === Number(part2[2]) && !x.dead);
       const why = whyNotRejoin(s, a, b);
       const name = a?.name ?? "";
       ok2 = !why && !!a && !!b && rejoin(s, a, b);
       note4 = ok2 && b ? `${name} rejoins ${b.name}: ${b.divs} division${b.divs === 1 ? "" : "s"} together again.` : why ?? "They cannot be put back together now.";
-      return { ok: ok2, note: note4, fly: fly2, flies: [], open: "", joined: ok2 ? Number(part[2]) : -1, view: view2() };
+      return { ok: ok2, note: note4, fly: fly2, flies: [], open: "", joined: ok2 ? Number(part2[2]) : -1, view: view2() };
     }
-    if (part[0] === "fleetattackrule") {
-      setFleetAttack(s, part[1] === "on");
+    if (part2[0] === "fleetattackrule") {
+      setFleetAttack(s, part2[1] === "on");
       ok2 = true;
       note4 = fleetAttackOn(s) ? "Fleet attacks are on: drop one of your fleets on an enemy fleet in reach, and the battle is fought at once, at any odds." : "Fleet attacks are off: fleets meet only at the month's end, where an admiral thinks the odds good enough.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "townqueuerule") {
-      setTownQueue(s, part[1] === "on");
+    if (part2[0] === "townqueuerule") {
+      setTownQueue(s, part2[1] === "on");
       ok2 = true;
       note4 = townQueueOn(s) ? "Building queues are on: a town can be given its next buildings in order, and each is ordered for you at the opening of your month, once the builders there are free and the treasury can pay, at that day's price." : "Building queues are off, and every queue is gone. Nothing on them had been paid.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "queue" || part[0] === "unqueue") {
-      const at4 = Number(part[1]), r = s.regions[at4], me = s.human;
+    if (part2[0] === "queue" || part2[0] === "unqueue") {
+      const at4 = Number(part2[1]), r = s.regions[at4], me = s.human;
       const town = townBuildings(s, at4)?.town ?? r?.name ?? "the town";
       if (!me || !humanUp(s) || onEve(s)) {
         ok2 = false;
         note4 = "It is not your month.";
-      } else if (part[0] === "queue") {
-        const why = whyNotQueue(s, me, at4, part[2]);
-        const q = why ? null : addQueue(s, me, at4, part[2]);
+      } else if (part2[0] === "queue") {
+        const why = whyNotQueue(s, me, at4, part2[2]);
+        const q = why ? null : addQueue(s, me, at4, part2[2]);
         ok2 = !!q;
         note4 = q ? `${upFirst7(queuedName(s, q))} is queued. It is ordered for you at the opening of a month, once the builders at ${town} are free and the treasury can pay, at that day's price.` : why ?? "That cannot be queued now.";
       } else {
-        const q = queuedAt(s, me, at4)[Number(part[2])];
-        ok2 = !!q && dropQueue(s, me, at4, Number(part[2]));
+        const q = queuedAt(s, me, at4)[Number(part2[2])];
+        ok2 = !!q && dropQueue(s, me, at4, Number(part2[2]));
         note4 = ok2 && q ? `${upFirst7(queuedName(s, q))} comes off the queue. Nothing had been paid for it.` : "That is not on the queue.";
       }
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "citydefencesrule") {
-      setCityDefences(s, part[1] === "on");
+    if (part2[0] === "citydefencesrule") {
+      setCityDefences(s, part2[1] === "on");
       ok2 = true;
       note4 = cityDefencesOn(s) ? "Searchlights to build beside the anti-aircraft guns. By night the guns fire almost blind unless Fighter control's radar lays them; searchlights help the radar-laid guns and the night fighters, and fail under cloud and against very large raids. A garrison digs in to the town it holds, a month at a time for up to three months" + (flakGroundOn(s) ? ", and the town's heavy guns fire on attacking tanks: if the town is stormed, one level of them is lost with it." : ".") : "Off, the guns are as good by night as by day, and a town is only as strong as its walls and forts.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "settledtownsrule") {
-      setSettledTowns(s, part[1] === "on");
+    if (part2[0] === "settledtownsrule") {
+      setSettledTowns(s, part2[1] === "on");
       ok2 = true;
       note4 = settledTownsOn(s) ? "Conquered towns settle: a few months after you take a town, every kind of building and works can go up there. Its schools, drill grounds and trade houses then serve you as at home; its pay stays at the conquered share." : "Conquered towns stay as they were: of the buildings only administration and medicine can go up there, and no factories, shipyards or fortifications.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "secondyardrule") {
-      setYards(s, part[1] === "on");
+    if (part2[0] === "secondyardrule") {
+      setYards(s, part2[1] === "on");
       ok2 = true;
       note4 = yardsOn(s) ? `A city or a capital can be given a second builders' yard for ${shown(CIVIC.yard.cost).toLocaleString("en-US")}, paid once: two of its buildings then go up at the same time, never two levels of one line. Press SECOND YARD on its BUILD board.` : "Every town puts up one building at a time. A yard already paid for stays with its town and works again if this is switched back on.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "towntitlesrule") {
-      setTitles(s, part[1] === "on");
+    if (part2[0] === "towntitlesrule") {
+      setTitles(s, part2[1] === "on");
       ok2 = true;
       note4 = titlesOn(s) ? "A town with all three buildings of one kind (a market hall, a merchant quarter and an exchange) earns a title, such as market town, college town or garrison town, and that kind of building does a fifth more there. The title shows on the BUILD board." : "Towns carry no titles, and every building does as much in one town as in another of its size.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "bombedbuildingsrule") {
-      setBombed(s, part[1] === "on");
+    if (part2[0] === "bombedbuildingsrule") {
+      setBombed(s, part2[1] === "on");
       ok2 = true;
       note4 = bombedOn(s) ? "A heavy bombing raid can bring one of a town's buildings down a level. What came down lies in rubble and is rebuilt for half its price, in half the time. Farms lie outside the towns and are never hit." : "Bombs damage a town's pay until it is repaired, but its buildings stand.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "railtownsrule") {
-      setRailTowns(s, part[1] === "on");
+    if (part2[0] === "railtownsrule") {
+      setRailTowns(s, part2[1] === "on");
       ok2 = true;
       note4 = railTownsOn(s) ? "Towns on a working railway get their materials by train: town buildings cost 10% less there, and at a junction of four lines or more 20% less and a month sooner. Where a town's line is cut, its building slows until engineers relay it." : "A town builds at the same price and speed whatever its railway.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "evacworksrule") {
-      setEvacWorks(s, part[1] === "on");
+    if (part2[0] === "evacworksrule") {
+      setEvacWorks(s, part2[1] === "on");
       ok2 = true;
       note4 = evacWorksOn(s) ? `With the enemy at a town's door, one of its factories a month can go by train to the safest town your lines reach: ${CIVIC.evac.months} months without its output, and it works again there. Press EVACUATE on the town's BUILD board.` : "Factories stay where they are. Those already on the trains still arrive.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "builderssoldiersrule") {
-      setBuildersSoldiers(s, part[1] === "on");
+    if (part2[0] === "builderssoldiersrule") {
+      setBuildersSoldiers(s, part2[1] === "on");
       ok2 = true;
       note4 = buildersSoldiersOn(s) ? `Raising ${CIVIC.raise.many} corps or more at one town in a month takes the men off its building sites: what is going up there will be a month later.` : "Raising corps takes no men off the building sites.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "townsgrowrule") {
-      setTownsGrow(s, part[1] === "on");
+    if (part2[0] === "townsgrowrule") {
+      setTownsGrow(s, part2[1] === "on");
       ok2 = true;
       note4 = townsGrowOn(s) ? `A busy town grows: once every plot is built, at level ${CIVIC.grow.levels} on average, it opens a new plot after ${CIVIC.grow.months} months, up to ${CIVIC.grow.most} more. A town in ruins or held by an enemy does not grow.` : "Towns keep the plots they began the war with. Plots already grown are kept and come back if this is switched on again.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "governorsrule") {
-      setGovernors(s, part[1] === "on");
+    if (part2[0] === "governorsrule") {
+      setGovernors(s, part2[1] === "on");
       ok2 = true;
       note4 = governorsOn(s) ? `A town can be given a governor for ${shown(CIVIC.governors.cost).toLocaleString("en-US")}, paid once: a builder (buildings go up faster), a merchant (the town earns more) or a hard-liner (order when the war goes badly). Name one on a town's BUILD board.` : "Towns run themselves. Governors already named come back if this is switched on again.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "sheltersrule") {
-      setShelters(s, part[1] === "on");
+    if (part2[0] === "sheltersrule") {
+      setShelters(s, part2[1] === "on");
       ok2 = true;
       note4 = sheltersOn(s) ? `A town can dig air-raid shelters for ${shown(CIVIC.shelters.cost).toLocaleString("en-US")}, paid once: a raid is then half as likely to bring one of its buildings down. Dig them on a town's BUILD board.` : "No town digs shelters. Shelters already dug come back if this is switched on again.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "truereachrule") {
-      ok2 = setTrueReach(s, part[1] === "on");
+    if (part2[0] === "truereachrule") {
+      ok2 = setTrueReach(s, part2[1] === "on");
       note4 = !ok2 ? "Whether supply ships need a way through can be set only in the first month of a campaign begun in September 1939." : trueReach(s) ? "Supply ships now need a way through: a port is fed only by ships that can sail there by seas open to them, its allies' too, so a port the enemy cuts off by sea lives on its own stores." : "Supply ships no longer need a way through: ports are fed as before.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "columns") {
-      ok2 = setColumns(s, part[1] === "on");
+    if (part2[0] === "columns") {
+      ok2 = setColumns(s, part2[1] === "on");
       note4 = !ok2 ? "Supply columns can be switched only in the campaign's first month." : columnsOn(s) ? "Supply columns are on: each month lorries carry the supplies from the railhead to the armies beyond it, and enemy aircraft and partisans can catch them on the road." : "Supply columns are off: the armies beyond the railhead are fed as before.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "logistics") {
-      const which = part[1];
+    if (part2[0] === "logistics") {
+      const which = part2[1];
       const label = which === "lorryShift" ? "Moving the lorries" : which === "wagons" ? "Horse-drawn wagons" : "Forward dumps";
-      ok2 = (which === "lorryShift" || which === "wagons" || which === "dumps") && setLogistics(s, which, part[2] === "on");
+      ok2 = (which === "lorryShift" || which === "wagons" || which === "dumps") && setLogistics(s, which, part2[2] === "on");
       note4 = !ok2 ? `${label} can be switched only in the campaign's first month.` : `${label} ${logisticsSet(s, which) ? `${which === "dumps" ? "are" : which === "wagons" ? "are" : "is"} on${columnsOn(s) ? "" : " (they work only with the supply columns on)"}.` : `${which === "lorryShift" ? "is" : "are"} off.`}`;
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "crewrollrule") {
-      ok2 = setCrewRoll(s, part[1] === "on");
+    if (part2[0] === "crewrollrule") {
+      ok2 = setCrewRoll(s, part2[1] === "on");
       note4 = crewRollOn(s) ? "Bomber crews by name: a bomber group's page has THE CREWS, its bombers one by one with the missions each has flown and how near each crew is to the end of its tour." : "Bomber crews by name are off: the group's page has no list of its crews. Their tours go on as before.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "diaryrule") {
-      ok2 = setDiary(s, part[1] === "on");
+    if (part2[0] === "diaryrule") {
+      ok2 = setDiary(s, part2[1] === "on");
       note4 = diaryOn(s) ? "The war diary is on: as each of your months opens, one entry for the month gone, its best and its worst, in the news and on THE WAR DIARY (from the month's report)." : "The war diary is off, and what was set down in it is gone.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "heldlinerule") {
-      ok2 = setHeld(s, part[1] === "on");
+    if (part2[0] === "heldlinerule") {
+      ok2 = setHeld(s, part2[1] === "on");
       note4 = heldOn(s) ? "Held the line is on: a corps that holds its ground when the attack had three chances in four of carrying it, or better, earns the medal, and its morale settles a little higher for the rest of the war. The same for every army." : "Held the line is off: no medal is given, and those given are taken back.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "wornoutrule") {
-      ok2 = setWorn(s, part[1] === "on");
+    if (part2[0] === "wornoutrule") {
+      ok2 = setWorn(s, part2[1] === "on");
       note4 = wornOn(s) ? `Worn out in the line is on: every month a corps fights, or marches or goes without supply with the enemy next door, it loses a little of its edge, up to ${Math.round(WORN.most * 100)}% weaker. A whole month in supply with no march and no fight brings it all back, even in the line. The same for every army.` : "Worn out in the line is off: every corps has its edge back.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "splitsalerule") {
-      ok2 = setSplitSale(s, part[1] === "on") === (part[1] === "on");
+    if (part2[0] === "splitsalerule") {
+      ok2 = setSplitSale(s, part2[1] === "on") === (part2[1] === "on");
       note4 = splitSaleOn(s) ? `Split the sale is on: when bids stand from both sides for a neutral's goods, the seller may sell half to each. Each side's best bidder takes half the goods for half its bid, and neither side's patience with the seller falls for it.${bargainRules(s) ? "" : " It works only with Neutral war sales on."}` : "Split the sale is off: a neutral sells each of its goods to one buyer.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "borderwatchrule") {
-      ok2 = setWatch(s, part[1] === "on") === (part[1] === "on");
+    if (part2[0] === "borderwatchrule") {
+      ok2 = setWatch(s, part2[1] === "on") === (part2[1] === "on");
       note4 = watchOn(s) ? `The border watch is on: a country at peace outside both alliances may pay ${Math.round(WATCH.share * 100)}% of its income a month to man its frontier. While it does, nobody catches it by surprise, and a great power needs ${WATCH.odds === 2 ? "twice" : `${WATCH.odds} times`} the odds before it presses a claim on its ground.` : "The border watch is off: no country keeps one, and none is paid for.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "surplusrule") {
-      ok2 = setSurplus(s, part[1] === "on") === (part[1] === "on");
+    if (part2[0] === "surplusrule") {
+      ok2 = setSurplus(s, part2[1] === "on") === (part2[1] === "on");
       note4 = surplusOn(s) ? `Surplus arms are on: a smaller country may buy a great power's older fighters or tanks at ${Math.round(SURPLUS.price * 100)}% of their price new, from any great power at war with nobody. They arrive ${SURPLUS.months.ftr} to ${SURPLUS.months.arm} months later, ${Math.round(SURPLUS.worn * 100)}% of them fit to fight. See ARMS AND THE BORDER in the foreign office.` : "Surplus arms are off: nothing new is bought from old stocks. What is on the way still comes.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "vetcadresrule" || part[0] === "rushrule" || part[0] === "refillrule") {
-      const on2 = part[1] === "on";
-      if (part[0] === "vetcadresrule") {
+    if (part2[0] === "vetcadresrule" || part2[0] === "rushrule" || part2[0] === "refillrule") {
+      const on2 = part2[1] === "on";
+      if (part2[0] === "vetcadresrule") {
         ok2 = setVetCadres(s, on2) === on2;
         note4 = vetCadresOn(s) ? `Veteran cadres are on: a new corps can be raised round men from a corps that is ${grade(CADRE.minXp).toLowerCase()} or better. The new corps starts with some of their experience; the old one gives ${Math.round(CADRE.str * 100)}% of its men and can give again after ${CADRE.every} months. Press VETERANS on a corps' card on the TROOPS board.` : "Veteran cadres are off: new corps are raised from new men. A corps already forming round veterans still forms.";
-      } else if (part[0] === "rushrule") {
+      } else if (part2[0] === "rushrule") {
         ok2 = setRush(s, on2) === on2;
         note4 = rushOn(s) ? `Rush orders are on: a corps that is forming can be brought on a month sooner for ${Math.round(RUSH.price * 100)}% of a new corps' price, at most ${Math.round(RUSH.most * 100)}% of its months, and it starts a little greener. Press RUSH on its card.` : "Rush orders are off: corps form in their own time. Months already cut stay cut.";
       } else {
@@ -138775,12 +138959,12 @@ ${standing6}`,
       }
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "retrainrule" || part[0] === "owncorpsrule" || part[0] === "traitsrule") {
-      const on2 = part[1] === "on";
-      if (part[0] === "retrainrule") {
+    if (part2[0] === "retrainrule" || part2[0] === "owncorpsrule" || part2[0] === "traitsrule") {
+      const on2 = part2[1] === "on";
+      if (part2[0] === "retrainrule") {
         ok2 = setRetrain(s, on2) === on2;
         note4 = retrainOn(s) ? `Retraining is on: a corps standing quiet at home can be retrained as another arm, infantry as tanks or cavalry as motorised infantry. It keeps its name, its record and its men, and ${Math.round(RETRAIN.keep * 100)}% of its experience, for ${Math.round(RETRAIN.price * 100)}% of a new corps' price. Press RETRAIN on its card.` : "Retraining is off: a corps keeps its arm. One already retraining finishes.";
-      } else if (part[0] === "owncorpsrule") {
+      } else if (part2[0] === "owncorpsrule") {
         ok2 = setOwnCorps(s, on2) === on2;
         note4 = ownCorpsOn(s) ? `Build your own corps is on: pick a new corps' size on its card, ${SIZES2.least} to ${SIZES2.most} divisions, each at its share of the price. A corps bigger than its arm's usual takes ${SIZES2.slower === 1 ? "a month" : `${SIZES2.slower} months`} longer for each extra division.` : "Build your own corps is off: new corps are raised at their arm's usual size. Those already ordered form as ordered.";
       } else {
@@ -138789,12 +138973,12 @@ ${standing6}`,
       }
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "habitsrule" || part[0] === "handdownrule" || part[0] === "groupsrule") {
-      const on2 = part[1] === "on";
-      if (part[0] === "habitsrule") {
+    if (part2[0] === "habitsrule" || part2[0] === "handdownrule" || part2[0] === "groupsrule") {
+      const on2 = part2[1] === "on";
+      if (part2[0] === "habitsrule") {
         ok2 = setOldHabits(s, on2) === on2;
         note4 = oldHabitsOn(s) ? `Old habits are on: a corps that has just retrained fights its first battle the old way, ${Math.round((1 - HABITS.mul) * 100)}% weaker, unless a general who knows its new arm leads it. One battle and it has learned.` : "Old habits are off: a retrained corps fights as its new arm from the first.";
-      } else if (part[0] === "handdownrule") {
+      } else if (part2[0] === "handdownrule") {
         ok2 = setHandDown(s, on2) === on2;
         note4 = handDownOn(s) ? `Hand-me-down guns are on: a corps that retrains leaves its old guns in the depot there, and the next corps of that arm raised there within ${HAND_DOWN.months} months costs ${Math.round(HAND_DOWN.off * 100)}% less.` : "Hand-me-down guns are off: every new corps is paid for in full. The guns already in the depots stay there.";
       } else {
@@ -138803,57 +138987,57 @@ ${standing6}`,
       }
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "lend") {
+    if (part2[0] === "lend") {
       const nat = s.human;
       let why = !nat || !humanUp(s) || onEve(s) ? "It is not your month." : null;
-      const back = part[1] === "back";
-      const c = s.corps.find((x) => x.id === Number(back ? part[2] : part[1]));
+      const back = part2[1] === "back";
+      const c = s.corps.find((x) => x.id === Number(back ? part2[2] : part2[1]));
       const pair2 = c && back ? groupOf(s, c) : null;
       const lentName = pair2?.to.lent?.name ?? "lent division";
-      if (!why) why = back ? orderCallBack(s, Number(part[2])) : orderLend(s, Number(part[1]), Number(part[2]));
+      if (!why) why = back ? orderCallBack(s, Number(part2[2])) : orderLend(s, Number(part2[1]), Number(part2[2]));
       if (!why && c) {
-        const to = back ? pair2?.to : s.corps.find((x) => x.id === Number(part[2]));
+        const to = back ? pair2?.to : s.corps.find((x) => x.id === Number(part2[2]));
         note4 = back ? `The ${lentName} is back with ${pair2?.from.name ?? "its own corps"}.` : `${c.name} lends the ${to?.lent?.name ?? "division"} to ${to?.name ?? "its battle group"}.`;
       }
       ok2 = why === null;
       if (why) note4 = why;
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "retrain" || part[0] === "trait") {
+    if (part2[0] === "retrain" || part2[0] === "trait") {
       const nat = s.human;
       let why = !nat || !humanUp(s) || onEve(s) ? "It is not your month." : null;
-      const back = part[1] === "back";
-      const id = Number(back ? part[2] : part[1]);
+      const back = part2[1] === "back";
+      const id = Number(back ? part2[2] : part2[1]);
       const c = s.corps.find((x) => x.id === id);
-      if (!why && part[0] === "retrain") {
-        why = back ? cancelRetrain(s, id) : orderRetrain(s, id, part[2]);
-        if (!why && c) note4 = back ? `${c.name} is back from retraining; the money is returned.` : `${c.name} retrains as ${ARM_WORDS[part[2]] ?? part[2]}, ready by ${turnToDate(c.retrain.eta).label}.`;
+      if (!why && part2[0] === "retrain") {
+        why = back ? cancelRetrain(s, id) : orderRetrain(s, id, part2[2]);
+        if (!why && c) note4 = back ? `${c.name} is back from retraining; the money is returned.` : `${c.name} retrains as ${ARM_WORDS[part2[2]] ?? part2[2]}, ready by ${turnToDate(c.retrain.eta).label}.`;
       } else if (!why) {
-        why = orderTrait(s, id, part[2]);
-        if (!why && c) note4 = `${c.name} takes up ${TRAITS2.list[part[2]].name.toLowerCase()}: ${Math.round(TRAITS2.gain * 100)}% stronger there.`;
+        why = orderTrait(s, id, part2[2]);
+        if (!why && c) note4 = `${c.name} takes up ${TRAITS2.list[part2[2]].name.toLowerCase()}: ${Math.round(TRAITS2.gain * 100)}% stronger there.`;
       }
       ok2 = why === null;
       if (why) note4 = why;
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "vetraise" || part[0] === "rush" || part[0] === "refill") {
+    if (part2[0] === "vetraise" || part2[0] === "rush" || part2[0] === "refill") {
       const nat = s.human;
       let why = !nat || !humanUp(s) || onEve(s) ? "It is not your month." : null;
-      if (!why && part[0] === "vetraise") {
-        const t = vetTerms(s, nat, part[1], region);
-        why = whyNoVet(s, nat, part[1]);
-        const sized = part[2] !== void 0 && ownCorpsOn(s) ? Number(part[2]) : null;
-        if (!why && sized !== null && sized !== PRODUCTION.builds[part[1]]?.divs) why = whyNoSize(s, nat, part[1], sized, region);
-        const b = why ? null : sized !== null ? orderVetSized(s, nat, part[1], region, sized) : orderVetCorps(s, nat, part[1], region);
+      if (!why && part2[0] === "vetraise") {
+        const t = vetTerms(s, nat, part2[1], region);
+        why = whyNoVet(s, nat, part2[1]);
+        const sized = part2[2] !== void 0 && ownCorpsOn(s) ? Number(part2[2]) : null;
+        if (!why && sized !== null && sized !== PRODUCTION.builds[part2[1]]?.divs) why = whyNoSize(s, nat, part2[1], sized, region);
+        const b = why ? null : sized !== null ? orderVetSized(s, nat, part2[1], region, sized) : orderVetCorps(s, nat, part2[1], region);
         if (!why && !b) why = "That corps cannot be raised here now.";
         if (b && t) note4 = `${b.name} forms by ${turnToDate(b.eta).label}, round veterans of ${t.donor.name}.`;
-      } else if (!why && part[0] === "rush") {
-        const b = s.nations[nat].queue.find((x) => x.id === Number(part[1]));
-        why = orderRush(s, nat, Number(part[1]));
+      } else if (!why && part2[0] === "rush") {
+        const b = s.nations[nat].queue.find((x) => x.id === Number(part2[1]));
+        why = orderRush(s, nat, Number(part2[1]));
         if (!why && b) note4 = `${b.name} is rushed: it now forms by ${turnToDate(b.eta).label}.`;
-      } else if (!why && part[0] === "refill") {
-        const back = part[1] === "back";
-        const id = Number(back ? part[2] : part[1]);
+      } else if (!why && part2[0] === "refill") {
+        const back = part2[1] === "back";
+        const id = Number(back ? part2[2] : part2[1]);
         const c = s.corps.find((x) => x.id === id);
         why = back ? cancelRefill(s, id) : orderRefill(s, id);
         if (!why && c) note4 = back ? `${c.name}'s replacements are called back, and the money returned.` : `Replacements reach ${c.name} whole as your next month opens.`;
@@ -138862,58 +139046,58 @@ ${standing6}`,
       if (why) note4 = why;
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "watch" && (part[1] === "on" || part[1] === "off")) {
+    if (part2[0] === "watch" && (part2[1] === "on" || part2[1] === "off")) {
       const nat = s.human;
-      const why = !nat || !humanUp(s) || onEve(s) ? "It is not your month." : orderWatch(s, nat, part[1] === "on");
+      const why = !nat || !humanUp(s) || onEve(s) ? "It is not your month." : orderWatch(s, nat, part2[1] === "on");
       ok2 = why === null;
-      note4 = why ?? (part[1] === "on" ? `The border watch is kept: men on every road in, at ${moneyWords(watchCost(s, nat))} a month.` : "The border watch stands down.");
+      note4 = why ?? (part2[1] === "on" ? `The border watch is kept: men on every road in, at ${moneyWords(watchCost(s, nat))} a month.` : "The border watch stands down.");
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "surplus" && part[1] === "buy") {
+    if (part2[0] === "surplus" && part2[1] === "buy") {
       const nat = s.human;
-      const why = !nat || !humanUp(s) || onEve(s) ? "It is not your month." : orderSurplus(s, nat, part[2], part[3]);
+      const why = !nat || !humanUp(s) || onEve(s) ? "It is not your month." : orderSurplus(s, nat, part2[2], part2[3]);
       ok2 = why === null;
-      note4 = why ?? `Ordered from ${theName2(s, part[2])}'s old stocks: ${part[3] === "ftr" ? `${surplusCount()} fighters arrive in ${SURPLUS.months.ftr} months` : `a corps of tanks arrives in ${SURPLUS.months.arm} months`}. If ${theName2(s, part[2])} goes to war first, it keeps them and the money comes back.`;
+      note4 = why ?? `Ordered from ${theName2(s, part2[2])}'s old stocks: ${part2[3] === "ftr" ? `${surplusCount()} fighters arrive in ${SURPLUS.months.ftr} months` : `a corps of tanks arrives in ${SURPLUS.months.arm} months`}. If ${theName2(s, part2[2])} goes to war first, it keeps them and the money comes back.`;
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "bargainsrule") {
-      ok2 = setBargains(s, part[1] === "on") === (part[1] === "on");
+    if (part2[0] === "bargainsrule") {
+      ok2 = setBargains(s, part2[1] === "on") === (part2[1] === "on");
       note4 = bargainRules(s) ? "Neutral war sales are on: a country outside the war sells its goods (Swedish iron ore, Turkish chrome, Spanish wolfram, Argentine beef and the rest) to one country at war for a term, for money every month. When a term ends the countries at war bid and the seller chooses; where you are the seller, you choose." : "Neutral war sales are off: no neutral sells to the countries at war, and no bids are made.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "interceptsrule") {
-      ok2 = setIntercepts(s, part[1] === "on");
+    if (part2[0] === "interceptsrule") {
+      ok2 = setIntercepts(s, part2[1] === "on");
       note4 = interceptsOn(s) ? "Radio intercepts are on: when an enemy staff orders a main effort against you, and your codebreakers have built more of the Intelligence branch than it has of counter-intelligence, you may overhear the order where your front touches it. An enemy that has turned one of your agents can feed you a false one, and a false one always comes through unusually clear." : "Radio intercepts are off: you learn an enemy's plans only from an agent on its books or from an ally.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "hospitalsrule") {
-      ok2 = setHosp(s, part[1] === "on");
+    if (part2[0] === "hospitalsrule") {
+      ok2 = setHosp(s, part2[1] === "on");
       note4 = hospOn(s) ? `Field hospitals are on: of what a corps loses in battle, about ${Math.round(HOSP.wounded * 100)} in 100 are wounded who can come back. While the corps is in supply about ${Math.round(HOSP.back * 100)} in 100 of them rejoin it each month, free, and more with a Medicine building near; cut off, some are lost. The same for every army.` : "Field hospitals are off: battle losses are gone for good, and only new drafts refill a corps.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "dumpfiresrule") {
-      ok2 = setDumpFires(s, part[1] === "on");
-      note4 = dumpFiresOn(s) ? `Supply dumps that burn are on: a forward dump badly bombed burns on the map, and the corps that draw their supply on it have ${FIRES.slow === 1 ? "one move" : `${FIRES.slow} moves`} less the month after. The same for every army.` : part[1] === "on" && !dumpsOn(s) ? "Supply dumps that burn need the forward dumps, which a war takes only as it opens. This war has none, so they stay off. They reach new wars." : "Supply dumps that burn are off: a bombed dump loses what burned, and no more.";
+    if (part2[0] === "dumpfiresrule") {
+      ok2 = setDumpFires(s, part2[1] === "on");
+      note4 = dumpFiresOn(s) ? `Supply dumps that burn are on: a forward dump badly bombed burns on the map, and the corps that draw their supply on it have ${FIRES.slow === 1 ? "one move" : `${FIRES.slow} moves`} less the month after. The same for every army.` : part2[1] === "on" && !dumpsOn(s) ? "Supply dumps that burn need the forward dumps, which a war takes only as it opens. This war has none, so they stay off. They reach new wars." : "Supply dumps that burn are off: a bombed dump loses what burned, and no more.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "pressedtanksrule") {
-      ok2 = setPressed(s, part[1] === "on");
+    if (part2[0] === "pressedtanksrule") {
+      ok2 = setPressed(s, part2[1] === "on");
       note4 = pressedOn(s) ? "Captured tanks are pressed into service: after a battle won, the beaten side's tanks left on the field that can be got running again join the winner's armour that fought, in its colours, and wear out for want of spare parts. The same for every army." : "Captured tanks are not pressed into service: a win shows a few of them in the winner's paint, and no more.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "atomrule") {
-      ok2 = setAtom(s, part[1] === "on");
+    if (part2[0] === "atomrule") {
+      ok2 = setAtom(s, part2[1] === "on");
       note4 = !ok2 ? "The atomic project is part of the grand campaign only." : atomOn(s) ? "The atomic project is on: three steps of the Industry branch, then atomic plants that take a share of your earnings for years. Open THE ATOMIC PROJECT." : "The atomic project is off: its research leaves the tree, and no plants draw.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "atom") {
+    if (part2[0] === "atom") {
       const nat = s.human;
-      const r = Number(part[2]);
-      if (part[1] === "back") {
+      const r = Number(part2[2]);
+      if (part2[1] === "back") {
         if (nat) cancelAtomStrike(s);
         ok2 = true;
         note4 = "The bomb stays in hand.";
-      } else if (part[1] === "seen") {
+      } else if (part2[1] === "seen") {
         const a = nat ? s.nations[nat]?.atom : void 0;
         if (a && (a.bombs ?? 0) > 0) a.seen = s.turn;
         ok2 = true;
@@ -138922,23 +139106,23 @@ ${standing6}`,
       } else if (!nat || !humanUp(s) || onEve(s)) {
         ok2 = false;
         note4 = "It is not your month.";
-      } else if (part[1] === "begin") {
+      } else if (part2[1] === "begin") {
         const why = whyNotAtomPlants(s);
         ok2 = !why && orderAtomPlants(s);
         note4 = ok2 ? "" : why ?? "The plants cannot be started now.";
-      } else if (part[1] === "site") {
+      } else if (part2[1] === "site") {
         ok2 = orderAtomSite(s, r);
         note4 = ok2 ? `The plants will stand at ${townName(s.regions[r])}.` : "The plants cannot stand there.";
-      } else if (part[1] === "pace") {
-        ok2 = orderAtomPace(s, part[2]);
-        note4 = ok2 ? `The plants draw at ${part[2]} pace: ${Math.round((ATOM.plants.pace[part[2]] ?? 0) * 100)}% of your earnings every month.` : "";
-      } else if (part[1] === "pause" || part[1] === "resume") {
-        ok2 = orderAtomPause(s, part[1] === "pause");
-        note4 = ok2 ? part[1] === "pause" ? "The plants are stopped: they draw nothing, and their work stands." : "The plants draw their share again." : "";
-      } else if (part[1] === "making") {
-        ok2 = orderAtomMaking(s, part[2] === "on");
-        note4 = ok2 ? part[2] === "on" ? "The plants make more bombs." : "The plants make no more bombs." : "";
-      } else if (part[1] === "arm") {
+      } else if (part2[1] === "pace") {
+        ok2 = orderAtomPace(s, part2[2]);
+        note4 = ok2 ? `The plants draw at ${part2[2]} pace: ${Math.round((ATOM.plants.pace[part2[2]] ?? 0) * 100)}% of your earnings every month.` : "";
+      } else if (part2[1] === "pause" || part2[1] === "resume") {
+        ok2 = orderAtomPause(s, part2[1] === "pause");
+        note4 = ok2 ? part2[1] === "pause" ? "The plants are stopped: they draw nothing, and their work stands." : "The plants draw their share again." : "";
+      } else if (part2[1] === "making") {
+        ok2 = orderAtomMaking(s, part2[2] === "on");
+        note4 = ok2 ? part2[2] === "on" ? "The plants make more bombs." : "The plants make no more bombs." : "";
+      } else if (part2[1] === "arm") {
         const already = s.nations[nat].atom?.armed?.[0] === s.turn && s.nations[nat].atom?.armed?.[1] === r;
         const why = already ? null : whyNotAtomStrike(s, r);
         ok2 = already || !why && orderAtomStrike(s, r);
@@ -138950,56 +139134,56 @@ ${standing6}`,
             return "";
           }
         })()}`;
-      } else if (part[1] === "disarm") {
+      } else if (part2[1] === "disarm") {
         ok2 = cancelAtomStrike(s);
         note4 = ok2 ? "The bomb stays in hand." : "";
       }
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3 || (ok2 ? "atom" : ""), view: view2() };
     }
-    if (part[0] === "lorries") {
+    if (part2[0] === "lorries") {
       const nat = s.human;
       if (!nat || !humanUp(s) || onEve(s)) {
         ok2 = false;
         note4 = "It is not your month.";
-      } else if (part[1] === "first") {
-        ok2 = setLorryFirst(s, nat, part[2] ?? "");
-        note4 = ok2 ? `From next month your lorries go first to the columns facing ${s.nations[part[2]]?.name ?? part[2]}, the biggest concentrations first.` : "The lorries cannot be sent there.";
+      } else if (part2[1] === "first") {
+        ok2 = setLorryFirst(s, nat, part2[2] ?? "");
+        note4 = ok2 ? `From next month your lorries go first to the columns facing ${s.nations[part2[2]]?.name ?? part2[2]}, the biggest concentrations first.` : "The lorries cannot be sent there.";
       } else {
         ok2 = setLorryFirst(s, nat, "");
         note4 = ok2 ? "From next month every front gets the same share of what it needs." : "";
       }
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "dump") {
+    if (part2[0] === "dump") {
       const nat = s.human;
       if (!nat || !humanUp(s) || onEve(s)) {
         ok2 = false;
         note4 = "It is not your month.";
-      } else if (part[1] === "cancel") {
-        ok2 = cancelDump(s, nat, Number(part[2]));
+      } else if (part2[1] === "cancel") {
+        ok2 = cancelDump(s, nat, Number(part2[2]));
         note4 = ok2 ? "The dump is cancelled and the money paid back." : "";
       } else {
-        const at4 = Number(part[1]);
+        const at4 = Number(part2[1]);
         const why = whyNoDump(s, nat, at4);
         ok2 = why === null && orderDump(s, nat, at4);
         note4 = ok2 ? `A dump at ${s.regions[at4].name} is ordered: a column brings it up from the railhead next month.` : why ?? "";
       }
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "cabinet") {
+    if (part2[0] === "cabinet") {
       const v = governmentOf(s);
-      if (part[1] === "tab") {
-        cabinetTab = part[2] === "table" || part[2] === "decrees" || part[2] === "minutes" ? part[2] : "now";
+      if (part2[1] === "tab") {
+        cabinetTab = part2[2] === "table" || part2[2] === "decrees" || part2[2] === "minutes" ? part2[2] : "now";
         return { ok: true, note: "", fly: fly2, flies, open: open3, view: view2() };
       }
-      if (part[1] === "office") {
-        const canFall = part[2] === "fall";
+      if (part2[1] === "office") {
+        const canFall = part2[2] === "fall";
         ok2 = orderOffice(s, canFall);
         note4 = ok2 ? canFall ? "Your office is no longer secure: a cabinet left with no trust in you for months running will fall." : "Your office is secure: the cabinet still doubts and withholds, but it never falls." : canFall ? "Your office can be brought down already." : "Your office is secure already.";
         return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
       }
-      if (part[1] === "switch") {
-        const on2 = part[2] === "on";
+      if (part2[1] === "switch") {
+        const on2 = part2[2] === "on";
         if (!on2) {
           let bill = [];
           try {
@@ -139019,8 +139203,8 @@ ${standing6}`,
         note4 = ok2 ? on2 ? "The war cabinet sits again, as it was left. It will set its next directive in a few months." : "The war cabinet is switched off. Switch it on again from MENU, OPTIONS." : on2 ? "The war cabinet is sitting already." : "The war cabinet is switched off already.";
         return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
       }
-      if (part[1] === "promise") {
-        const region2 = Number(part[2]), months4 = Number(part[3]);
+      if (part2[1] === "promise") {
+        const region2 = Number(part2[2]), months4 = Number(part2[3]);
         const why = whyNotOrderPromise(s, region2, months4);
         const terms2 = why ? null : promiseTermsOf(s, region2, months4);
         const asking2 = `${action}:${s.turn}`;
@@ -139033,22 +139217,22 @@ ${standing6}`,
         note4 = ok2 ? `Your word is given: ${terms2?.town ?? "the town"} by the end of ${terms2 ? turnToDate(terms2.due).label : "the time named"}.` : why ?? "That promise cannot be made now.";
         return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
       }
-      if (part[1] === "takeback") {
+      if (part2[1] === "takeback") {
         const why = whyNotTakeBackPromise(s);
         ok2 = !why && orderTakeBack(s);
         note4 = ok2 ? "You have taken your word back. The cabinet makes a note of it." : why ?? "There is no promise to take back.";
         return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
       }
-      if (part[1] === "sack" || part[1] === "standby") {
+      if (part2[1] === "sack" || part2[1] === "standby") {
         const name = v?.head?.name ?? "the general";
-        if (part[1] === "sack") {
+        if (part2[1] === "sack") {
           const asking2 = `${action}:${s.turn}`;
           if (cabinetAsked !== asking2) {
             cabinetAsked = asking2;
             return { ok: false, note: `Dismiss ${name}? He leaves the army for good. Press it again to do it.`, fly: fly2, flies, open: open3, view: view2() };
           }
           cabinetAsked = "";
-          ok2 = orderSack(s, Number(part[2]));
+          ok2 = orderSack(s, Number(part2[2]));
           note4 = ok2 ? `${name} is dismissed. The cabinet has its head.` : "He cannot be dismissed now.";
         } else {
           const why = whyNotStandByGeneral(s);
@@ -139057,31 +139241,31 @@ ${standing6}`,
         }
         return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
       }
-      const spends = part[1] === "appoint" ? v?.appointCost ?? 0 : part[1] === "decree" ? (() => {
-        const t = v?.tracks.find((x) => x.id === part[2]);
-        const i = Number(part[3]);
+      const spends = part2[1] === "appoint" ? v?.appointCost ?? 0 : part2[1] === "decree" ? (() => {
+        const t = v?.tracks.find((x) => x.id === part2[2]);
+        const i = Number(part2[3]);
         return t && i > t.at ? t.steps[i]?.cost ?? 0 : 0;
       })() : 0;
-      const refused = part[1] === "appoint" ? whyNotAppointMinister(s, part[2], part[3]) : part[1] === "decree" ? whyNotOrderDecree(s, part[2], Number(part[3])) : "x";
+      const refused = part2[1] === "appoint" ? whyNotAppointMinister(s, part2[2], part2[3]) : part2[1] === "decree" ? whyNotOrderDecree(s, part2[2], Number(part2[3])) : "x";
       const asking = `${action}:${s.turn}`;
       if (spends > 0 && !refused && cabinetAsked !== asking) {
         cabinetAsked = asking;
         return { ok: false, note: `That spends ${spends} political capital of the ${Math.floor(v?.capital ?? 0)} you hold. Press it again to carry it.`, fly: fly2, flies, open: open3, view: view2() };
       }
       cabinetAsked = "";
-      if (part[1] === "appoint") {
-        const why = whyNotAppointMinister(s, part[2], part[3]);
-        const seat5 = v?.seats.find((x) => x.id === part[2]);
-        const who = seat5?.options.find((o) => o.id === part[3])?.name ?? "The new minister";
-        ok2 = !why && orderAppoint(s, part[2], part[3]);
+      if (part2[1] === "appoint") {
+        const why = whyNotAppointMinister(s, part2[2], part2[3]);
+        const seat5 = v?.seats.find((x) => x.id === part2[2]);
+        const who = seat5?.options.find((o) => o.id === part2[3])?.name ?? "The new minister";
+        ok2 = !why && orderAppoint(s, part2[2], part2[3]);
         note4 = ok2 ? `${who} takes office${seat5 ? ` as ${seat5.name}` : ""}.` : why ?? "That appointment cannot be made now.";
-      } else if (part[1] === "decree") {
-        const step2 = Number(part[3]);
-        const why = whyNotOrderDecree(s, part[2], step2);
-        const track = v?.tracks.find((x) => x.id === part[2]);
-        ok2 = !why && orderDecree(s, part[2], step2);
+      } else if (part2[1] === "decree") {
+        const step2 = Number(part2[3]);
+        const why = whyNotOrderDecree(s, part2[2], step2);
+        const track = v?.tracks.find((x) => x.id === part2[2]);
+        ok2 = !why && orderDecree(s, part2[2], step2);
         note4 = ok2 ? `Decreed: ${track?.steps[step2]?.name ?? "the new measure"}${track ? ` (${track.name})` : ""}.` : why ?? "That cannot be decreed now.";
-      } else if (part[1] === "aside") {
+      } else if (part2[1] === "aside") {
         const why = whyNotSetAsideDirective(s);
         const title = v?.directive?.title ?? "The directive";
         ok2 = !why && orderSetAside(s);
@@ -139089,38 +139273,38 @@ ${standing6}`,
       }
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "trade") {
-      const who = s.nations[part[2]]?.name ?? part[2];
-      if (part[1] === "sign") {
-        const why = tradeLedger(s)?.offers.find((o) => o.nat === part[2])?.why ?? null;
-        ok2 = orderTrade(s, part[2]);
+    if (part2[0] === "trade") {
+      const who = s.nations[part2[2]]?.name ?? part2[2];
+      if (part2[1] === "sign") {
+        const why = tradeLedger(s)?.offers.find((o) => o.nat === part2[2])?.why ?? null;
+        ok2 = orderTrade(s, part2[2]);
         note4 = ok2 ? `A trade agreement is signed with ${who}.` : why ?? "That agreement cannot be signed now.";
-      } else if (part[1] === "end") {
-        ok2 = orderEndTrade(s, part[2]);
+      } else if (part2[1] === "end") {
+        ok2 = orderEndTrade(s, part2[2]);
         note4 = ok2 ? `The trade agreement with ${who} is ended.` : "That cannot be done now.";
       }
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "liesrule") {
-      ok2 = setLiesRule(s, part[1] === "on");
+    if (part2[0] === "liesrule") {
+      ok2 = setLiesRule(s, part2[1] === "on");
       note4 = liesOn(s) ? "False reports are on: the enemy's counter-intelligence plants false news on your agents, and what they swallow stands on your map and in your odds until it is checked. The intelligence report grades every line." : "False reports are off: every report of your agents is true, as before.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "dummyrule" || part[0] === "armsrule" || part[0] === "swaprule") {
-      const on2 = part[1] === "on";
-      ok2 = part[0] === "dummyrule" ? setDummyRule(s, on2) : part[0] === "armsrule" ? setArmsRule(s, on2) : setSwapRule(s, on2);
-      note4 = part[0] === "dummyrule" ? dummyOn(s) ? `Dummy armies are on: in the secret service, set out rubber tanks and a radio unit on a province of yours on the front, for ${dummyCost().toLocaleString("en-US")}, and the enemy beside it sends its reserves that way.` : "Dummy armies are off: the enemy weighs only what is really there." : part[0] === "armsrule" ? armsOn(s) ? `Arming the resistance is on: an agent in occupied ground can call for rifles for the partisans, for ${armsCost().toLocaleString("en-US")}.` : "Arming the resistance is off: the partisans fight as before." : swapOn(s) ? "Prisoner swaps are on: an agent of yours caught abroad is held, and can be traded home for an enemy agent you hold." : "Prisoner swaps are off: an agent caught is lost, and one arrested is ended, as before.";
+    if (part2[0] === "dummyrule" || part2[0] === "armsrule" || part2[0] === "swaprule") {
+      const on2 = part2[1] === "on";
+      ok2 = part2[0] === "dummyrule" ? setDummyRule(s, on2) : part2[0] === "armsrule" ? setArmsRule(s, on2) : setSwapRule(s, on2);
+      note4 = part2[0] === "dummyrule" ? dummyOn(s) ? `Dummy armies are on: in the secret service, set out rubber tanks and a radio unit on a province of yours on the front, for ${dummyCost().toLocaleString("en-US")}, and the enemy beside it sends its reserves that way.` : "Dummy armies are off: the enemy weighs only what is really there." : part2[0] === "armsrule" ? armsOn(s) ? `Arming the resistance is on: an agent in occupied ground can call for rifles for the partisans, for ${armsCost().toLocaleString("en-US")}.` : "Arming the resistance is off: the partisans fight as before." : swapOn(s) ? "Prisoner swaps are on: an agent of yours caught abroad is held, and can be traded home for an enemy agent you hold." : "Prisoner swaps are off: an agent caught is lost, and one arrested is ended, as before.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "spydroprule" || part[0] === "spycoverrule" || part[0] === "spyradiorule") {
-      const on2 = part[1] === "on";
-      ok2 = part[0] === "spydroprule" ? setDropRule(s, on2) : part[0] === "spycoverrule" ? setCoverRule(s, on2) : setRadioRule(s, on2);
-      note4 = part[0] === "spydroprule" ? dropOn(s) ? `Night drops are on: an agent can be parachuted onto foreign ground within a bomber's reach of one of your airfields, at work the same month, for ${dropCost().toLocaleString("en-US")}; the landing adds ${dropRiskPct()}% to the chance of being caught in the first month.` : "Night drops are off: agents go by road." : part[0] === "spycoverrule" ? coverOn(s) ? "Cover stories are on: each agent can work as a diplomat, a journalist or a businessman, each with its own risks and openings, or plain as before." : "Cover stories are off: every agent works plain, as before." : radioOn(s) ? `Radio hunters are on: an agent abroad reports often, or rarely and safer with last month's news; a country can build radio-detection vans for ${vansCost().toLocaleString("en-US")}.` : "Radio hunters are off: agents report as before and no vans are on the roads.";
+    if (part2[0] === "spydroprule" || part2[0] === "spycoverrule" || part2[0] === "spyradiorule") {
+      const on2 = part2[1] === "on";
+      ok2 = part2[0] === "spydroprule" ? setDropRule(s, on2) : part2[0] === "spycoverrule" ? setCoverRule(s, on2) : setRadioRule(s, on2);
+      note4 = part2[0] === "spydroprule" ? dropOn(s) ? `Night drops are on: an agent can be parachuted onto foreign ground within a bomber's reach of one of your airfields, at work the same month, for ${dropCost().toLocaleString("en-US")}; the landing adds ${dropRiskPct()}% to the chance of being caught in the first month.` : "Night drops are off: agents go by road." : part2[0] === "spycoverrule" ? coverOn(s) ? "Cover stories are on: each agent can work as a diplomat, a journalist or a businessman, each with its own risks and openings, or plain as before." : "Cover stories are off: every agent works plain, as before." : radioOn(s) ? `Radio hunters are on: an agent abroad reports often, or rarely and safer with last month's news; a country can build radio-detection vans for ${vansCost().toLocaleString("en-US")}.` : "Radio hunters are off: agents report as before and no vans are on the roads.";
       return { ok: ok2, note: note4, fly: fly2, flies, open: open3, view: view2() };
     }
-    if (part[0] === "air") {
-      const f = s.airFleets.find((x) => x.id === Number(part[1]));
-      const m = part[2], t = Number(part[3]);
+    if (part2[0] === "air") {
+      const f = s.airFleets.find((x) => x.id === Number(part2[1]));
+      const m = part2[2], t = Number(part2[3]);
       const sea = m === "strike" || m === "seapatrol";
       const before = f && t >= 0 ? previewAirOrder(s, f.id, m, t) : null;
       const lossOf2 = (a) => {
@@ -139129,88 +139313,88 @@ ${standing6}`,
         return f.bmr >= 1 ? (x.op + x.fighters) / f.bmr : 0;
       };
       const meets = before && !before.why ? { aa: before.aa, meet: before.def.find((x) => x.f.ftr * x.w >= 1)?.f.nat ?? "", loss: lossOf2(before) } : { aa: 0, meet: "", loss: 0 };
-      ok2 = orderAir(s, Number(part[1]), m, t);
+      ok2 = orderAir(s, Number(part2[1]), m, t);
       note4 = ok2 ? t >= 0 ? `${f?.name ?? "The group"} will fly against ${placeName2(airPlace(s, m, t))} when the month ends.` : `${f?.name ?? "The group"}: ${MISSION[m].label.toLowerCase()}.` : "That order cannot be given now.";
       if (ok2 && f && t >= 0) {
         const p = sea ? s.seas[t] : s.regions[t];
         fly2 = { from: f.base, x: p.x, y: p.y, nat: f.nat, bombers: m !== "superiority" && f.bmr >= 1, escort: m !== "night" && f.ftr >= 1, region: sea ? -1 : t, meetFrom: -1, night: m === "night", ...meets };
       }
-    } else if (part[0] === "airbase") {
-      ok2 = orderAirBase(s, Number(part[1]), Number(part[2]));
-      note4 = ok2 ? `The group moves to ${s.regions[Number(part[2])] ? placeName2(s.regions[Number(part[2])].name) : "its new airfield"}.` : "It cannot move there now.";
-    } else if (part[0] === "fleet") {
-      ok2 = orderFleet(s, Number(part[1]), Number(part[2]), part[3]);
-      note4 = ok2 ? `${fleetView(s, Number(part[1]))?.doing ?? "The order is given"}.` : fleetWhyId(s, Number(part[1])) || "That order cannot be given now.";
-      return { ok: ok2, note: note4, fly: fly2, flies: [], open: `fleet:${part[1]}`, view: view2() };
-    } else if (part[0] === "fleetstaff") {
-      ok2 = handBackFleet(s, Number(part[1]));
-      const fw = s.fleets.find((x) => x.id === Number(part[1])), plan = fw ? bookBaseOf(s, fw) : null;
-      note4 = ok2 ? `${fleetView(s, Number(part[1]))?.name ?? "The fleet"} is your admirals' to sail again from next month${plan ? `, and goes to ${plan.region.name} as the staff's plan has it` : ""}.` : "It cannot be handed back now.";
-      return { ok: ok2, note: note4, fly: fly2, flies: [], open: `fleet:${part[1]}`, view: view2() };
-    } else if (part[0] === "fleetescort") {
-      ok2 = orderEscort(s, Number(part[1]), part.slice(2).join(":"));
-      note4 = ok2 ? `${fleetView(s, Number(part[1]))?.doing ?? "The fleet is bound to the lane"}.` : fleetWhyId(s, Number(part[1])) || "It cannot escort that lane now.";
-      return { ok: ok2, note: note4, fly: fly2, flies: [], open: `fleet:${part[1]}`, view: view2() };
-    } else if (part[0] === "fleetshell") {
-      const rep2 = orderBombard(s, Number(part[1]), Number(part[2]), part[3]);
+    } else if (part2[0] === "airbase") {
+      ok2 = orderAirBase(s, Number(part2[1]), Number(part2[2]));
+      note4 = ok2 ? `The group moves to ${s.regions[Number(part2[2])] ? placeName2(s.regions[Number(part2[2])].name) : "its new airfield"}.` : "It cannot move there now.";
+    } else if (part2[0] === "fleet") {
+      ok2 = orderFleet(s, Number(part2[1]), Number(part2[2]), part2[3]);
+      note4 = ok2 ? `${fleetView(s, Number(part2[1]))?.doing ?? "The order is given"}.` : fleetWhyId(s, Number(part2[1])) || "That order cannot be given now.";
+      return { ok: ok2, note: note4, fly: fly2, flies: [], open: `fleet:${part2[1]}`, view: view2() };
+    } else if (part2[0] === "fleetstaff") {
+      ok2 = handBackFleet(s, Number(part2[1]));
+      const fw = s.fleets.find((x) => x.id === Number(part2[1])), plan = fw ? bookBaseOf(s, fw) : null;
+      note4 = ok2 ? `${fleetView(s, Number(part2[1]))?.name ?? "The fleet"} is your admirals' to sail again from next month${plan ? `, and goes to ${plan.region.name} as the staff's plan has it` : ""}.` : "It cannot be handed back now.";
+      return { ok: ok2, note: note4, fly: fly2, flies: [], open: `fleet:${part2[1]}`, view: view2() };
+    } else if (part2[0] === "fleetescort") {
+      ok2 = orderEscort(s, Number(part2[1]), part2.slice(2).join(":"));
+      note4 = ok2 ? `${fleetView(s, Number(part2[1]))?.doing ?? "The fleet is bound to the lane"}.` : fleetWhyId(s, Number(part2[1])) || "It cannot escort that lane now.";
+      return { ok: ok2, note: note4, fly: fly2, flies: [], open: `fleet:${part2[1]}`, view: view2() };
+    } else if (part2[0] === "fleetshell") {
+      const rep2 = orderBombard(s, Number(part2[1]), Number(part2[2]), part2[3]);
       ok2 = !!rep2;
-      note4 = rep2 ? rep2.result : previewBombard(s, Number(part[1]), Number(part[2]), part[3])?.why ?? "The coast cannot be shelled now.";
-      return { ok: ok2, note: note4, fly: fly2, flies: [], open: "", shell: ok2 ? Number(part[2]) : -1, view: view2() };
-    } else if (part[0] === "fleetattack") {
+      note4 = rep2 ? rep2.result : previewBombard(s, Number(part2[1]), Number(part2[2]), part2[3])?.why ?? "The coast cannot be shelled now.";
+      return { ok: ok2, note: note4, fly: fly2, flies: [], open: "", shell: ok2 ? Number(part2[2]) : -1, view: view2() };
+    } else if (part2[0] === "fleetattack") {
       const sea0 = lastSeaReport(s);
-      const out = orderFleetAttackNow(s, Number(part[1]), Number(part[2]));
+      const out = orderFleetAttackNow(s, Number(part2[1]), Number(part2[2]));
       ok2 = !!out;
-      note4 = out ? out.text : previewFleetAttack(s, Number(part[1]), Number(part[2]))?.why ?? "That fleet cannot be attacked now.";
+      note4 = out ? out.text : previewFleetAttack(s, Number(part2[1]), Number(part2[2]))?.why ?? "That fleet cannot be attacked now.";
       const fought3 = ok2 ? seaFightsSince(s, sea0) : null;
-      const zone = out?.report?.zone ?? (out ? s.fleets.find((f) => f.id === Number(part[1]))?.zone ?? -1 : -1);
+      const zone = out?.report?.zone ?? (out ? s.fleets.find((f) => f.id === Number(part2[1]))?.zone ?? -1 : -1);
       return { ok: ok2, note: note4, fly: fly2, flies: [], open: "", seaFight: ok2 ? zone : -1, outcome: out?.outcome ?? "", sunk: fought3?.sunk ?? [], view: view2() };
-    } else if (part[0] === "fleetsplit") {
-      const made2 = orderSplit(s, Number(part[1]), { [part[2]]: Number(part[3]) });
+    } else if (part2[0] === "fleetsplit") {
+      const made2 = orderSplit(s, Number(part2[1]), { [part2[2]]: Number(part2[3]) });
       ok2 = made2 >= 0;
-      note4 = ok2 ? `${fleetView(s, made2)?.name ?? "A new fleet"} is formed from ${fleetView(s, Number(part[1]))?.name ?? "the fleet"}.` : whyNotSplit(s, Number(part[1]), { [part[2]]: Number(part[3]) }) ?? "Those ships cannot be split off now.";
-      return { ok: ok2, note: note4, fly: fly2, flies: [], open: `fleet:${part[1]}`, made: made2, view: view2() };
-    } else if (part[0] === "fleetsplitmany") {
-      const take3 = shipsLeftBehind(part[2] ?? "");
-      const made2 = orderSplit(s, Number(part[1]), take3);
+      note4 = ok2 ? `${fleetView(s, made2)?.name ?? "A new fleet"} is formed from ${fleetView(s, Number(part2[1]))?.name ?? "the fleet"}.` : whyNotSplit(s, Number(part2[1]), { [part2[2]]: Number(part2[3]) }) ?? "Those ships cannot be split off now.";
+      return { ok: ok2, note: note4, fly: fly2, flies: [], open: `fleet:${part2[1]}`, made: made2, view: view2() };
+    } else if (part2[0] === "fleetsplitmany") {
+      const take3 = shipsLeftBehind(part2[2] ?? "");
+      const made2 = orderSplit(s, Number(part2[1]), take3);
       ok2 = made2 >= 0;
       const left = Object.entries(take3).map(([c, n]) => `${n} ${SHIP_WORD[c]?.[n === 1 ? 0 : 1] ?? c}`).join(", ");
-      note4 = ok2 ? `${cap1(left)} stay${Object.values(take3).reduce((a, b) => a + b, 0) === 1 ? "s" : ""} behind as ${fleetView(s, made2)?.name ?? "a squadron of their own"}.` : whyNotSplit(s, Number(part[1]), take3) ?? "Those ships cannot be split off now.";
+      note4 = ok2 ? `${cap1(left)} stay${Object.values(take3).reduce((a, b) => a + b, 0) === 1 ? "s" : ""} behind as ${fleetView(s, made2)?.name ?? "a squadron of their own"}.` : whyNotSplit(s, Number(part2[1]), take3) ?? "Those ships cannot be split off now.";
       return { ok: ok2, note: note4, fly: fly2, flies: [], open: "", made: made2, view: view2() };
-    } else if (part[0] === "fleetmerge") {
-      ok2 = orderMerge(s, Number(part[1]), Number(part[2]));
-      note4 = ok2 ? `The fleets are joined as ${fleetView(s, Number(part[2]))?.name ?? "one"}.` : "They cannot be joined now.";
-      return { ok: ok2, note: note4, fly: fly2, flies: [], open: ok2 ? `fleet:${part[2]}` : `fleet:${part[1]}`, joined: ok2 ? Number(part[2]) : -1, view: view2() };
-    } else if (part[0] === "cash") {
-      const award2 = s.stories.awards[Number(part[1]) - 1];
-      const why = award2 ? whyNotCash(s, award2, part[2]) : "There is no such honour.";
-      ok2 = orderCash(s, Number(part[1]), part[2]);
+    } else if (part2[0] === "fleetmerge") {
+      ok2 = orderMerge(s, Number(part2[1]), Number(part2[2]));
+      note4 = ok2 ? `The fleets are joined as ${fleetView(s, Number(part2[2]))?.name ?? "one"}.` : "They cannot be joined now.";
+      return { ok: ok2, note: note4, fly: fly2, flies: [], open: ok2 ? `fleet:${part2[2]}` : `fleet:${part2[1]}`, joined: ok2 ? Number(part2[2]) : -1, view: view2() };
+    } else if (part2[0] === "cash") {
+      const award2 = s.stories.awards[Number(part2[1]) - 1];
+      const why = award2 ? whyNotCash(s, award2, part2[2]) : "There is no such honour.";
+      ok2 = orderCash(s, Number(part2[1]), part2[2]);
       note4 = ok2 ? "" : why || "That cannot be done now.";
     } else if (action === "spy:recruit") {
       const a = orderRecruitAgent(s);
       ok2 = !!a;
       note4 = a ? `${a.name} joins the service.` : "No agent could be recruited.";
-    } else if (part[0] === "spy" && part[1] === "send") {
-      const why = whyNotSendAgent(s, Number(part[2]), region);
-      ok2 = orderSendAgent(s, Number(part[2]), region);
+    } else if (part2[0] === "spy" && part2[1] === "send") {
+      const why = whyNotSendAgent(s, Number(part2[2]), region);
+      ok2 = orderSendAgent(s, Number(part2[2]), region);
       note4 = ok2 ? `The agent sets out for ${s.regions[region]?.name ?? "the province"}.` : why ?? "The agent cannot go there.";
-    } else if (part[0] === "spy" && part[1] === "drop") {
-      const why = s.human ? whyNotDrop(s, s.human, Number(part[2]), region) : "There is nobody at the table.";
-      ok2 = why === null && dropAgent(s, s.human, Number(part[2]), region);
+    } else if (part2[0] === "spy" && part2[1] === "drop") {
+      const why = s.human ? whyNotDrop(s, s.human, Number(part2[2]), region) : "There is nobody at the table.";
+      ok2 = why === null && dropAgent(s, s.human, Number(part2[2]), region);
       note4 = ok2 ? `Dropped over ${s.regions[region] ? placeName2(s.regions[region].name) : "the province"} tonight: at work there this month.` : why ?? "The agent cannot be dropped there.";
-    } else if (part[0] === "spy" && part[1] === "cover") {
-      const why = s.human ? whyNotCover(s, s.human, Number(part[2]), part[3]) : "There is nobody at the table.";
-      ok2 = why === null && takeCover(s, s.human, Number(part[2]), part[3]);
+    } else if (part2[0] === "spy" && part2[1] === "cover") {
+      const why = s.human ? whyNotCover(s, s.human, Number(part2[2]), part2[3]) : "There is nobody at the table.";
+      ok2 = why === null && takeCover(s, s.human, Number(part2[2]), part2[3]);
       note4 = ok2 ? "" : why ?? "The agent cannot take that cover now.";
-    } else if (part[0] === "spy" && part[1] === "radio") {
-      const why = s.human ? whyNotRadio(s, s.human, Number(part[2]), part[3]) : "There is nobody at the table.";
-      ok2 = why === null && setRadio(s, s.human, Number(part[2]), part[3]);
+    } else if (part2[0] === "spy" && part2[1] === "radio") {
+      const why = s.human ? whyNotRadio(s, s.human, Number(part2[2]), part2[3]) : "There is nobody at the table.";
+      ok2 = why === null && setRadio(s, s.human, Number(part2[2]), part2[3]);
       note4 = ok2 ? "" : why ?? "The agent cannot change how it reports now.";
     } else if (action === "spy:vans") {
       const why = s.human ? whyNotVans(s, s.human) : "There is nobody at the table.";
       ok2 = why === null && buildVans(s, s.human);
       note4 = ok2 ? "Radio-detection vans are on the roads: your hunters find enemy agents more often." : why ?? "The vans cannot be built now.";
-    } else if (part[0] === "spyrep" && part[1] === "photo") {
-      const at4 = Number(part[2]);
+    } else if (part2[0] === "spyrep" && part2[1] === "photo") {
+      const at4 = Number(part2[2]);
       let said = "";
       for (const f of s.airFleets) {
         if (f.nat !== s.human || !s.regions[at4]) continue;
@@ -139226,27 +139410,27 @@ ${standing6}`,
       const why = s.human ? whyNotDummy(s, s.human, region) : "There is nobody at the table.";
       ok2 = why === null && !!buildDummy(s, s.human, region);
       note4 = ok2 ? `A dummy army stands ${s.regions[region] ? inOrAt(s.regions[region]) : "there"} now.` : why ?? "No dummy army can be set out there.";
-    } else if (part[0] === "spy" && part[1] === "arms") {
-      const why = s.human ? whyNotArm(s, s.human, Number(part[2])) : "There is nobody at the table.";
-      ok2 = why === null && armPartisans(s, s.human, Number(part[2]));
+    } else if (part2[0] === "spy" && part2[1] === "arms") {
+      const why = s.human ? whyNotArm(s, s.human, Number(part2[2])) : "There is nobody at the table.";
+      ok2 = why === null && armPartisans(s, s.human, Number(part2[2]));
       note4 = ok2 ? "Rifles are dropped to the partisans tonight: they ambush more enemy supply columns for months." : why ?? "No rifles can be dropped now.";
-    } else if (part[0] === "spy" && part[1] === "swap") {
-      const why = s.human ? whyNotSwap(s, s.human, Number(part[2])) : "There is nobody at the table.";
-      ok2 = why === null && swapAgent(s, s.human, Number(part[2]));
+    } else if (part2[0] === "spy" && part2[1] === "swap") {
+      const why = s.human ? whyNotSwap(s, s.human, Number(part2[2])) : "There is nobody at the table.";
+      ok2 = why === null && swapAgent(s, s.human, Number(part2[2]));
       note4 = ok2 ? "" : why ?? "That trade cannot be made now.";
-    } else if (part[0] === "spy" && part[1] === "mission") {
-      ok2 = orderAgentMission(s, Number(part[2]), part[3]);
+    } else if (part2[0] === "spy" && part2[1] === "mission") {
+      ok2 = orderAgentMission(s, Number(part2[2]), part2[3]);
       note4 = ok2 ? "The agent has new orders." : "The agent cannot take that work now.";
-    } else if (part[0] === "spy" && part[1] === "turn") {
-      const why = whyNotTurnAgent(s, Number(part[2]));
-      ok2 = orderTurn(s, Number(part[2]));
+    } else if (part2[0] === "spy" && part2[1] === "turn") {
+      const why = whyNotTurnAgent(s, Number(part2[2]));
+      ok2 = orderTurn(s, Number(part2[2]));
       note4 = ok2 ? "" : why ?? "The agent cannot be turned now.";
-    } else if (part[0] === "spy" && part[1] === "arrest") {
-      const why = whyNotArrestAgent(s, Number(part[2]));
-      ok2 = orderArrest(s, Number(part[2]));
+    } else if (part2[0] === "spy" && part2[1] === "arrest") {
+      const why = whyNotArrestAgent(s, Number(part2[2]));
+      ok2 = orderArrest(s, Number(part2[2]));
       note4 = ok2 ? "" : why ?? "The agent cannot be arrested now.";
-    } else if (part[0] === "spy" && part[1] === "retire") {
-      ok2 = orderRetireAgent(s, Number(part[2]));
+    } else if (part2[0] === "spy" && part2[1] === "retire") {
+      ok2 = orderRetireAgent(s, Number(part2[2]));
       note4 = ok2 ? "The agent has left the service." : "";
     } else if (action === "fog:off" || action === "fog:on") {
       ok2 = orderFog(s, action === "fog:on");
@@ -140573,6 +140757,9 @@ ${standing6}`,
     // (Release 2, berths.ts: Ships in harbour, 22 December 2026. Built switched off: its ship list row ships OFF until
     // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
     berthsrule: (s) => setBerths(s, true),
+    // (Release 2, wider.ts: A wider call-up, 22 December 2026. Built switched off: its ship list row ships OFF until it
+    // has been seen on the Mac, so this is reached only when that row is turned on or a run asks by name.)
+    widerrule: (s) => setWider(s, true),
     // (Release 2, roads.ts: Japan's war plans, 16 December 2026. Built switched off: its ship list row ships OFF until
     // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
     roadsrule: (s) => setRoads(s, true),
