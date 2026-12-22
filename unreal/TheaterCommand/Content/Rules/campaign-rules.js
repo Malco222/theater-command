@@ -136956,7 +136956,7 @@ ${standing6}`,
     const cards = [];
     const cap22 = me.capital >= 0 ? me.capital : s.regions.find((r) => r.ctrl === me.id)?.id ?? -1;
     const num11 = (n) => Math.round(n).toLocaleString("en-US");
-    const count4 = (n, one2, many) => `${num11(n)} ${n === 1 ? one2 : many}`;
+    const count4 = (n, one2, many) => `${num11(n)} ${Math.round(n) === 1 ? one2 : many}`;
     const mine5 = s.corps.filter((c) => !c.dead && c.nat === me.id);
     const places2 = new Set(mine5.map((c) => c.reg)).size;
     const divs = mine5.reduce((n, c) => n + c.divs, 0);
