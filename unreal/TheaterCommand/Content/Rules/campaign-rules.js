@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of bc4bde746 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 14ccc0d0a 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -103010,6 +103010,28 @@
       _leash: "A vehicle takes a gap up to 'leash' metres further out from her block's box than a man on foot does (as far as the ring round it).",
       leash: 25
     },
+    trunks: {
+      _about: "Big trees (release 2, the switch 'bigtrees'; Brian, 22 December 2026). The 3D field hands its trunks over (LiveBattle.trunks): a drawn vehicle goes round every one thicker than she can push over, stands clear of them, and goes through one only where there is no way round. Looks only.",
+      _push: "The radius at chest height, metres, of the thickest tree a vehicle pushes over: on tracks 'tracks' (US Army FM 5-102: a medium tank single trees up to 30 cm thick) by the square root of her hull's length by width over 'size' (a Sherman's), from least to most times; on wheels 'wheels'; a gun none. The same numbers as LandTopple::PushesOver in the 3D game (tests/land-big-trees.test.ts holds the two together).",
+      tracks: 0.15,
+      size: 17,
+      least: 0.6,
+      most: 1.15,
+      wheels: 0.05,
+      _soft: "The models on wheels.",
+      soft: ["Truck", "FlakTruck", "ArmouredCar", "SdKfz222", "M8", "Jeep", "Kubelwagen", "GAZ67", "Kurogane", "Fiat508", "FieldCar", "Motorcycle", "R75", "M72", "WLA", "M20", "Alce", "Rikuo"],
+      _way: "She looks 'look' metres ahead along her way and keeps 'side' metres past her side clear; her way is found again when her place has moved 'again' metres. 'off': the most she is put off a trunk in a step, metres. 'stand': the room round her place. 'jam': one that holds her so many seconds she goes through. 'slow': the more she slows while her nose is off such a way (a power of the turn's cosine).",
+      look: 34,
+      side: 0.05,
+      slow: 6,
+      again: 4,
+      off: 0.25,
+      stand: 0.3,
+      jam: 2.5,
+      _going: "What a way costs besides its length, each metre of it: over a bank no gate or lane opens, through a house, through a trunk, close by one (none 'room' metres off it).",
+      _lane: "'lane': a tree in a lane or a gate, which goes over with the bank as she comes through.",
+      going: { bank: 3, house: 20, trunk: 12, lane: 3, near: 1.2, room: 0.9 }
+    },
     hulls: {
       _about: "Hulls apart (AI-2): no tank, half-track, lorry, car or gun is drawn inside another. Each is a box its model's length by its width, metres (measured from the 3D game's own models; 'tank', 'lorry' and 'gun' where the model is not named), 'pad' more each way. A vehicle on the move steers round one standing in her way (by at most 'steer' radians), slows behind one going her way ahead of her, and halts short of one standing on her place; and after each step any two still touching are pushed apart, no one further than 'most' metres a step (a wreck never moves). Each tank's own place in her block stands at least tanks.apart metres from her mates' (the rules' wreck places, moved apart where two lie closer). Looks only.",
       pad: 0.3,
@@ -103362,6 +103384,315 @@
     }
   };
 
+  // ../../src/battle/land/trunks.ts
+  var SQUARE = 8;
+  var STEP = 0.75;
+  var SWING3 = 14;
+  var SIDE = 96;
+  var Trunks = class {
+    /** list: x, y, radius at the foot and radius at chest height of each, metres, one after another. */
+    constructor(list6, w, h) {
+      /** How many stand in the field. */
+      __publicField(this, "n");
+      __publicField(this, "x");
+      __publicField(this, "y");
+      __publicField(this, "r");
+      /** How thick each is at a man's chest, 1.3 m up, its radius: what a vehicle pushes over goes by this, what it takes up at the foot by r. */
+      __publicField(this, "chest");
+      /** Gone over (Trunks.fell). */
+      __publicField(this, "down");
+      /** The thickest one's radius. */
+      __publicField(this, "most");
+      __publicField(this, "cols");
+      __publicField(this, "rows");
+      __publicField(this, "first");
+      __publicField(this, "order");
+      const N = Math.floor(list6.length / 4), X = [], Y = [], R3 = [], H = [];
+      let most = 0;
+      for (let i = 0; i < N; i++) {
+        const x = list6[4 * i], y = list6[4 * i + 1], r = list6[4 * i + 2], c = list6[4 * i + 3];
+        if (!(x >= 0 && y >= 0 && x <= w && y <= h && r > 0 && r < 5 && c > 0)) continue;
+        X.push(x);
+        Y.push(y);
+        R3.push(r);
+        H.push(c);
+        most = Math.max(most, r);
+      }
+      this.n = X.length;
+      this.most = most;
+      this.x = Float32Array.from(X);
+      this.y = Float32Array.from(Y);
+      this.r = Float32Array.from(R3);
+      this.chest = Float32Array.from(H);
+      this.down = new Uint8Array(this.n);
+      this.cols = Math.max(1, Math.ceil(w / SQUARE));
+      this.rows = Math.max(1, Math.ceil(h / SQUARE));
+      const at4 = (i) => Math.min(this.rows - 1, Math.floor(this.y[i] / SQUARE)) * this.cols + Math.min(this.cols - 1, Math.floor(this.x[i] / SQUARE));
+      this.first = new Uint32Array(this.cols * this.rows + 1);
+      this.order = new Uint32Array(this.n);
+      for (let i = 0; i < this.n; i++) this.first[at4(i) + 1]++;
+      for (let k = 0; k < this.cols * this.rows; k++) this.first[k + 1] += this.first[k];
+      const fill11 = this.first.slice();
+      for (let i = 0; i < this.n; i++) this.order[fill11[at4(i)]++] = i;
+    }
+    /** Every standing trunk thicker than lim whose middle lies in a box, till each says stop (true). */
+    within(x0, y0, x1, y1, lim, each3) {
+      const c0 = Math.max(0, Math.floor(x0 / SQUARE)), c1 = Math.min(this.cols - 1, Math.floor(x1 / SQUARE));
+      const r0 = Math.max(0, Math.floor(y0 / SQUARE)), r13 = Math.min(this.rows - 1, Math.floor(y1 / SQUARE));
+      for (let r = r0; r <= r13; r++) for (let k = this.first[r * this.cols + c0], e = this.first[r * this.cols + c1 + 1]; k < e; k++) {
+        const i = this.order[k];
+        if (this.down[i] || this.chest[i] <= lim || this.x[i] < x0 || this.x[i] > x1 || this.y[i] < y0 || this.y[i] > y1) continue;
+        if (each3(i)) return;
+      }
+    }
+    /** Whether a run from (x0, y0) to (x1, y1), 'half' metres either side of it, is clear of trunks thicker than lim (but those she goes through: thru). */
+    leg(x0, y0, x1, y1, half, lim, thru) {
+      const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy, pad = half + this.most;
+      let clear = true;
+      this.within(Math.min(x0, x1) - pad, Math.min(y0, y1) - pad, Math.max(x0, x1) + pad, Math.max(y0, y1) + pad, lim, (i) => {
+        const px = this.x[i] - x0, py = this.y[i] - y0, k = l2 > 0 ? Math.max(0, Math.min(1, (px * dx + py * dy) / l2)) : 0;
+        const ex = px - k * dx, ey = py - k * dy, room2 = half + this.r[i];
+        if (ex * ex + ey * ey >= room2 * room2 || k === 0 && px * dx + py * dy <= 0 || thru?.has(i)) return false;
+        clear = false;
+        return true;
+      });
+      return clear;
+    }
+    /** A point brought clear of the trunks thicker than lim by 'room' metres: a place she can stand. */
+    clear(x, y, room2, lim) {
+      for (let pass = 0; pass < 8; pass++) {
+        let worst2 = 0.01, wx = 0, wy = 0;
+        const pad = room2 + this.most;
+        this.within(x - pad, y - pad, x + pad, y + pad, lim, (i) => {
+          const dx = x - this.x[i], dy = y - this.y[i], d = Math.hypot(dx, dy), in1 = room2 + this.r[i] - d;
+          if (in1 > worst2) {
+            worst2 = in1;
+            const k = d > 1e-6 ? in1 / d : 0;
+            wx = d > 1e-6 ? dx * k : in1;
+            wy = d > 1e-6 ? dy * k : 0;
+          }
+        });
+        if (!wx && !wy) break;
+        x += wx * 1.02;
+        y += wy * 1.02;
+      }
+      return [x, y];
+    }
+    /**
+     * How far a hull (its middle, the way it points, half its length and width) is to go so as to touch no trunk thicker
+     * than lim: out of the one it is deepest in, by the least way, and again; at most 'most' metres. Null where it touches
+     * none.
+     */
+    off(x, y, face, hl, hw, lim, most, thru) {
+      const fx = Math.sin(face), fy = Math.cos(face), R3 = Math.hypot(hl, hw) + this.most;
+      let sx = 0, sy = 0, any = false;
+      for (let pass = 0; pass < 4; pass++) {
+        let worst2 = 5e-3, mx = 0, my = 0;
+        this.within(x + sx - R3, y + sy - R3, x + sx + R3, y + sy + R3, lim, (i) => {
+          if (thru?.has(i)) return;
+          const dx = this.x[i] - x - sx, dy = this.y[i] - y - sy, along = dx * fx + dy * fy, across = dx * fy - dy * fx;
+          const al = Math.abs(along), ac = Math.abs(across), r = this.r[i];
+          if (al >= hl + r || ac >= hw + r) return;
+          let depth, ax, ay;
+          if (al <= hl && ac <= hw) {
+            if (hw - ac <= hl - al) {
+              depth = hw - ac + r;
+              ax = 0;
+              ay = across < 0 ? 1 : -1;
+            } else {
+              depth = hl - al + r;
+              ax = along < 0 ? 1 : -1;
+              ay = 0;
+            }
+          } else {
+            const ex = Math.max(0, al - hl), ey = Math.max(0, ac - hw), e = Math.hypot(ex, ey);
+            depth = r - e;
+            if (depth <= 0) return;
+            ax = (along < 0 ? 1 : -1) * (ex / e);
+            ay = (across < 0 ? 1 : -1) * (ey / e);
+          }
+          if (depth > worst2) {
+            worst2 = depth;
+            mx = (ax * fx + ay * fy) * depth;
+            my = (ax * fy - ay * fx) * depth;
+          }
+        });
+        if (!mx && !my) break;
+        any = true;
+        sx += mx;
+        sy += my;
+      }
+      if (!any) return null;
+      const d = Math.hypot(sx, sy), k = d > most ? most / d : 1;
+      return [sx * k, sy * k];
+    }
+    /**
+     * What goes over under a hull on the move all the same, there being no way round it: each trunk thicker than lim that it
+     * has driven well into (FELLS), as the 3D game sees it (LandTopple's Meet). Called once she has been put off the rest.
+     */
+    fell(x, y, face, hl, hw, lim) {
+      const fx = Math.sin(face), fy = Math.cos(face), R3 = Math.hypot(hl, hw) + this.most;
+      this.within(x - R3, y - R3, x + R3, y + R3, lim, (i) => {
+        const dx = this.x[i] - x, dy = this.y[i] - y, ex = Math.abs(dx * fx + dy * fy) - hl, ey = Math.abs(dx * fy - dy * fx) - hw;
+        const into2 = this.r[i] - (ex > 0 || ey > 0 ? Math.hypot(Math.max(0, ex), Math.max(0, ey)) : Math.max(ex, ey));
+        if (into2 >= Math.max(FELLS.least, FELLS.share * this.r[i])) this.down[i] = 1;
+      });
+    }
+    /** Every standing trunk thicker than lim within R metres of a point. */
+    about(x, y, R3, lim) {
+      const out = /* @__PURE__ */ new Set();
+      this.within(x - R3, y - R3, x + R3, y + R3, lim, (i) => {
+        if (Math.hypot(this.x[i] - x, this.y[i] - y) < R3) out.add(i);
+      });
+      return out;
+    }
+    /**
+     * A way from (x0, y0) to (x1, y1) for a hull 'half' metres either side of its middle, round the trunks thicker than
+     * lim: over squares of STEP metres, the least of its length and what it crosses (go), then pulled straight wherever a
+     * straight run is no dearer. Its points after the first, and the trunks it has to go through where no way leads round.
+     * Undefined where the river shuts her in.
+     */
+    way(x0, y0, x1, y1, half, lim, go, ground, lane) {
+      const X0 = Math.min(x0, x1) - SWING3, Y0 = Math.min(y0, y1) - SWING3;
+      const C5 = Math.min(SIDE, Math.ceil((Math.abs(x1 - x0) + 2 * SWING3) / STEP) + 1), R3 = Math.min(SIDE, Math.ceil((Math.abs(y1 - y0) + 2 * SWING3) / STEP) + 1), N = C5 * R3;
+      const cost = new Float32Array(N).fill(go.room), span2 = half + go.room, soft = lane ? new Uint8Array(N) : null;
+      this.within(X0 - span2 - this.most, Y0 - span2 - this.most, X0 + C5 * STEP + span2 + this.most, Y0 + R3 * STEP + span2 + this.most, lim, (i) => {
+        const x = this.x[i], y = this.y[i], r = this.r[i], reach3 = r + span2, falls = lane?.(i) === true;
+        const c0 = Math.max(0, Math.ceil((x - reach3 - X0) / STEP)), c1 = Math.min(C5 - 1, Math.floor((x + reach3 - X0) / STEP));
+        const r0 = Math.max(0, Math.ceil((y - reach3 - Y0) / STEP)), r13 = Math.min(R3 - 1, Math.floor((y + reach3 - Y0) / STEP));
+        for (let q = r0; q <= r13; q++) for (let c = c0; c <= c1; c++) {
+          const d = Math.hypot(X0 + c * STEP - x, Y0 + q * STEP - y) - r - half, k2 = q * C5 + c;
+          if (falls) {
+            if (d < HARD && soft) soft[k2] = 1;
+          } else if (d < cost[k2]) cost[k2] = d;
+        }
+      });
+      for (let k2 = 0; k2 < N; k2++) {
+        const d = cost[k2];
+        let v = d < HARD ? go.trunk : soft?.[k2] ? go.lane ?? 0 : d < go.room ? go.near * (go.room - d) / go.room : 0;
+        const g3 = ground?.(X0 + k2 % C5 * STEP, Y0 + Math.floor(k2 / C5) * STEP);
+        if (g3 === "river") v = Infinity;
+        else if (g3 === "house") v = Math.max(v, go.house);
+        else if (g3 === "bank") v += go.bank;
+        cost[k2] = 1 + v;
+      }
+      const at4 = (x, y) => Math.max(0, Math.min(R3 - 1, Math.round((y - Y0) / STEP))) * C5 + Math.max(0, Math.min(C5 - 1, Math.round((x - X0) / STEP)));
+      const s = at4(x0, y0), g2 = at4(x1, y1);
+      if (s === g2) return { pts: [[x1, y1]], thru: /* @__PURE__ */ new Set() };
+      if (cost[s] === Infinity) cost[s] = 1;
+      const gs = new Float32Array(N).fill(Infinity), from2 = new Int32Array(N).fill(-1), shut = new Uint8Array(N), gc = g2 % C5, gr = (g2 - gc) / C5;
+      const h = (i) => {
+        const c = i % C5, dx = Math.abs(c - gc), dy = Math.abs((i - c) / C5 - gr);
+        return STEP * (Math.max(dx, dy) + 0.4142 * Math.min(dx, dy));
+      };
+      const hi = [], hv = [];
+      const push = (i, v) => {
+        let k2 = hi.length;
+        hi.push(i);
+        hv.push(v);
+        while (k2 > 0) {
+          const p = k2 - 1 >> 1;
+          if (hv[p] <= v) break;
+          hi[k2] = hi[p];
+          hv[k2] = hv[p];
+          k2 = p;
+        }
+        hi[k2] = i;
+        hv[k2] = v;
+      };
+      const pop = () => {
+        const top = hi[0], li = hi.pop(), lv = hv.pop();
+        if (hi.length) {
+          let k2 = 0;
+          for (; ; ) {
+            const a = 2 * k2 + 1, b = a + 1;
+            let c = k2, cv = lv;
+            if (a < hi.length && hv[a] < cv) {
+              c = a;
+              cv = hv[a];
+            }
+            if (b < hi.length && hv[b] < cv) c = b;
+            if (c === k2) break;
+            hi[k2] = hi[c];
+            hv[k2] = hv[c];
+            k2 = c;
+          }
+          hi[k2] = li;
+          hv[k2] = lv;
+        }
+        return top;
+      };
+      gs[s] = 0;
+      push(s, h(s));
+      while (hi.length) {
+        const i = pop();
+        if (shut[i]) continue;
+        shut[i] = 1;
+        if (i === g2) break;
+        const c = i % C5, r = (i - c) / C5;
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+          const cc = c + a, rr = r + b;
+          if (!a && !b || cc < 0 || rr < 0 || cc >= C5 || rr >= R3) continue;
+          const j = rr * C5 + cc;
+          if (shut[j] || cost[j] === Infinity) continue;
+          const v = gs[i] + STEP * (a && b ? 1.4142 : 1) * 0.5 * (cost[i] + cost[j]);
+          if (v < gs[j]) {
+            gs[j] = v;
+            from2[j] = i;
+            push(j, v + h(j));
+          }
+        }
+      }
+      if (!shut[g2]) return void 0;
+      const cells = [g2];
+      for (let i = g2; i !== s; ) {
+        i = from2[i];
+        cells.push(i);
+      }
+      cells.reverse();
+      const X = (i) => X0 + i % C5 * STEP, Y = (i) => Y0 + Math.floor(i / C5) * STEP;
+      const run = (ax, ay, bx, by2) => {
+        const d = Math.hypot(bx - ax, by2 - ay), n = Math.max(1, Math.ceil(d / (STEP * 0.75)));
+        let sum3 = 0;
+        for (let k2 = 0; k2 <= n; k2++) {
+          const v = cost[at4(ax + (bx - ax) * k2 / n, ay + (by2 - ay) * k2 / n)];
+          sum3 += k2 && k2 < n ? v : v / 2;
+        }
+        return sum3 / n * d;
+      };
+      const pts = [];
+      let P2 = [x0, y0], k = 0;
+      const last = cells.length - 1;
+      while (k < last) {
+        let j = k + 1;
+        for (let q = last; q > k + 1; q = q - k > 8 ? q - 3 : q - 1) {
+          const tx = q === last ? x1 : X(cells[q]), ty = q === last ? y1 : Y(cells[q]);
+          if (run(P2[0], P2[1], tx, ty) <= gs[cells[q]] - gs[cells[k]] + 0.35) {
+            j = q;
+            break;
+          }
+        }
+        P2 = j === last ? [x1, y1] : [X(cells[j]), Y(cells[j])];
+        pts.push(P2);
+        k = j;
+      }
+      const thru = /* @__PURE__ */ new Set();
+      let A2 = [x0, y0];
+      for (const B3 of pts) {
+        const dx = B3[0] - A2[0], dy = B3[1] - A2[1], l2 = dx * dx + dy * dy || 1, pad = half + this.most;
+        this.within(Math.min(A2[0], B3[0]) - pad, Math.min(A2[1], B3[1]) - pad, Math.max(A2[0], B3[0]) + pad, Math.max(A2[1], B3[1]) + pad, lim, (i) => {
+          const px = this.x[i] - A2[0], py = this.y[i] - A2[1], t = Math.max(0, Math.min(1, (px * dx + py * dy) / l2));
+          if (Math.hypot(px - t * dx, py - t * dy) < half + this.r[i] - THRU) thru.add(i);
+        });
+        A2 = B3;
+      }
+      return { pts, thru };
+    }
+  };
+  var HARD = 0.08;
+  var THRU = 0.12;
+  var FELLS = { share: 0.6, least: 0.25 };
+
   // ../../src/battle/land/tactics.ts
   var BOOK2 = drill_default.book;
   function schoolOf2(nat) {
@@ -103491,6 +103822,8 @@
     shots: void 0,
     cyc: void 0,
     via: void 0,
+    wind: void 0,
+    jam: void 0,
     viaFor: void 0,
     viaAt: void 0,
     wayDry: void 0,
@@ -103714,6 +104047,10 @@
       /** The 3D field's houses and stone walls (solidsOn), filed by BOX_CELL square: the drawn men keep clear of them. */
       __publicField(this, "boxes", []);
       __publicField(this, "boxAt", /* @__PURE__ */ new Map());
+      /** The 3D field's tree trunks (trunksOn; none: the vehicles drive as they always did). */
+      __publicField(this, "trunks", null);
+      /** The thickest trunk each vehicle pushes over (its radius): pushes. */
+      __publicField(this, "pushOf", /* @__PURE__ */ new Map());
       /** Shells in flight (HITS-5): [x, y, when it lands]; men near it duck as it bursts. */
       __publicField(this, "bursts", []);
       /** Where each wreck lies as drawn (the rules' wreck id to where her tank fell): she burns where she stood. */
@@ -104422,6 +104759,7 @@
         v.slotAt = s;
         v.pose = "parked";
       });
+      if (this.trunks) this.clearTrunks(sq);
       if (u.kind === "mot") {
         if (sq.phase === "hold" || sq.phase === "startline" || sq.phase === "fight" || sq.phase === "pinned" || !sq.veh.length) {
           sq.down = true;
@@ -104763,7 +105101,11 @@
         }
       } else {
         const gun2 = veh && m.role === "lorry" ? this.toFetch(sq, m) : void 0;
-        const want = gun2 ? bearing2(m.x, m.y, gun2.x, gun2.y) : (m.lvDir > 0 ? 0 : Math.PI) + m.lvA;
+        let want = gun2 ? bearing2(m.x, m.y, gun2.x, gun2.y) : (m.lvDir > 0 ? 0 : Math.PI) + m.lvA;
+        if (veh && this.trunks) {
+          const far = gun2 ? Math.hypot(gun2.x - m.x, gun2.y - m.y) : DR.trunks.look, p = this.wind(sq, m, [m.x + Math.sin(want) * far, m.y + Math.cos(want) * far]);
+          if (p) want = bearing2(m.x, m.y, p[0], p[1]);
+        }
         const rate2 = (m.role === "tank" ? TURN.tank : veh ? TURN.wheels : m.pose === "ride" ? TURN.ride : TURN.foot) * DT;
         m.face = turnTo(m.face, want, rate2);
         const go = t >= m.lvGo;
@@ -104777,6 +105119,7 @@
           m.y += Math.cos(m.face) * s;
         } else m.v = 0;
       }
+      if (veh && this.trunks) this.offTrunks(sq, m, x0, y0);
       m.spot = [m.x, m.y];
       m.slotAt = [m.x, m.y];
       m.went = Math.hypot(m.x - x0, m.y - y0) / DT;
@@ -105282,7 +105625,7 @@
      * most DR.hulls.steer, to the side it is not on; keeps behind one going her way ahead of her (cap: her step no longer
      * than the room); and halts short of one standing on her place (stop).
      */
-    steer(sq, m, way, d) {
+    steer(sq, m, way, d, last = true) {
       const H = DR.hulls, g2 = this.hullGrid, out = { way, cap: Infinity, stop: false };
       if (!g2) return out;
       const [L3, W2] = this.hullOf(sq, m), hl = L3 / 2 + H.pad, hw = W2 / 2 + H.pad;
@@ -105300,7 +105643,7 @@
         const room2 = hw + rc + H.clear;
         if (Math.abs(across) >= room2) continue;
         const goes = !o.fixed && (om.went ?? 0) > Math.max(0.5, 0.8 * m.v) && Math.cos(wrap((om.pose === "reverse" ? om.face + Math.PI : om.face) - way)) > 0.7;
-        if (goes || Math.abs(d - along) < ra + hl && Math.abs(across) < rc + hw) {
+        if (goes || last && Math.abs(d - along) < ra + hl && Math.abs(across) < rc + hw) {
           const gap = along - ra - hl - (goes ? 1.5 : 0.5);
           out.cap = Math.min(out.cap, Math.max(0, gap));
           if (!goes && gap < 0.05) out.stop = true;
@@ -105322,6 +105665,11 @@
           if (gap < 0.05) out.stop = true;
           turn2 = 0;
         }
+      }
+      const T2 = this.trunks;
+      if (turn2 && T2) {
+        const lim = this.pushes(sq, m), on2 = near2 + hl + 2, open3 = (a) => T2.leg(m.x, m.y, m.x + Math.sin(way + a) * on2, m.y + Math.cos(way + a) * on2, W2 / 2, lim, m.wind?.thru);
+        if (!open3(turn2) && open3(wide3) && (!this.wet || dry(wide3))) turn2 = wide3;
       }
       const fg = this.footGrid;
       if (fg) {
@@ -106858,6 +107206,11 @@
         if (s > best.v) best = { x: cx, y: cy, kind: c.kind, v: s };
       }
       if (best.v === -Infinity) best = { x: clamp9(p[0], 3, f.w - 3), y: clamp9(p[1], 3, f.h - 3), kind: "none", v: 0 };
+      if (this.trunks && VEHICLE.has(m.role)) {
+        const at4 = this.stand(sq, m, [best.x, best.y]);
+        best.x = at4[0];
+        best.y = at4[1];
+      }
       return best;
     }
     /** How much shelter a point gives a man (or a tank: a crest is her hull-down) facing 'dir'. */
@@ -107259,6 +107612,7 @@
      */
     follow(sq, m, s, pose, mul2 = 1, pace2 = sq.speed, slack = 0) {
       const v = pace2, on2 = v > 0.4, [hx, hy] = fwd(sq.heading);
+      if (!on2 && this.trunks && VEHICLE.has(m.role)) s = this.stand(sq, m, s);
       const off2 = Math.hypot(s[0] - m.x, s[1] - m.y), behind3 = (s[0] - m.x) * hx + (s[1] - m.y) * hy;
       const lead2 = on2 ? v * 1.5 + clamp9(-behind3, 0, 10) : 0;
       m.spot = [s[0] + hx * lead2, s[1] + hy * lead2];
@@ -109097,7 +109451,7 @@
         if (!own && i > 0) return;
         const s = toWorld(u, u.face, own ? (i - (sq.veh.length - 1) / 2) * 16 : 0, -u.d / 2 - 50);
         if (Math.hypot(s[0] - tr.slotAt[0], s[1] - tr.slotAt[1]) > 20) {
-          tr.spot = s;
+          tr.spot = this.stand(sq, tr, s);
           tr.slotAt = s;
           tr.pose = "drive";
           tr.v = 4;
@@ -110070,6 +110424,7 @@
         const x0 = m.x, y0 = m.y;
         walkOne(m);
         if (this.boxes.length) this.clearOf(m);
+        if (this.trunks && VEHICLE.has(m.role)) this.offTrunks(sq, m, x0, y0);
         m.went = Math.hypot(m.x - x0, m.y - y0) / DT;
         if (m.role === "tank") m.way = Math.max(m.went, (m.way ?? 0) - TANK_SHED * DT);
         if (this.b.trucks && m.role === "lorry") {
@@ -110105,7 +110460,8 @@
           if (this.wet) this.offWater(m);
         }
         const gaps = this.b.gates.length > 0 || this.b.lanes.length > 0;
-        const via = MOVING.has(m.pose) && (veh ? gaps || this.wet : gaps) ? this.via(sq, m) : null;
+        const gap = MOVING.has(m.pose) && (veh ? gaps || this.wet : gaps) ? this.via(sq, m) : null;
+        const bend = veh && this.trunks && m.v > 0 && MOVING.has(m.pose) && !(m.role === "lorry" && sq.hop !== void 0) ? this.wind(sq, m, gap ?? m.spot) : null, via = bend ?? gap;
         const dx = (via ? via[0] : m.spot[0]) - m.x, dy = (via ? via[1] : m.spot[1]) - m.y, d = Math.hypot(dx, dy);
         if (m.v > 0 && (d > 0.05 || MOVING.has(m.pose))) {
           let s = Math.min(d, m.v * DT);
@@ -110113,12 +110469,12 @@
           if (d > 0.3) {
             let way = Math.atan2(dx, dy);
             if (veh && this.hullGrid) {
-              const st = this.steer(sq, m, way, d);
+              const st = this.steer(sq, m, way, d, !bend);
               if (st.way !== way) sw = way = st.way;
               cap18 = st.cap;
               stop = st.stop;
             }
-            if (m.role === "tank" && m.pose === "drive" && d < 30 && Math.abs(wrap(way - m.face)) > 1.9) {
+            if (m.role === "tank" && m.pose === "drive" && (bend ? Math.hypot(m.spot[0] - m.x, m.spot[1] - m.y) : d) < 30 && Math.abs(wrap(way - m.face)) > 1.9) {
               m.pose = "reverse";
               m.v = Math.min(m.v, 4);
               s = Math.min(d, m.v * DT);
@@ -110126,7 +110482,7 @@
             const want = way + (m.pose === "reverse" ? Math.PI : 0), f0 = m.face;
             m.face = turnTo(m.face, want, rate2);
             const c = Math.cos(wrap(want - m.face));
-            s = Math.min(d, m.v * DT * (c <= 0 ? 0 : veh ? Math.max(c, 0.15) : c));
+            s = Math.min(d, m.v * DT * (c <= 0 ? 0 : veh ? Math.max(bend ? c ** DR.trunks.slow : c, 0.15) : c));
             if (m.role === "lorry") s = Math.min(s, Math.max(0, 16 * DT - 0.85 * Math.abs(wrap(m.face - f0))));
           }
           if (m.role === "tank") s = Math.min(s, ((m.way ?? 0) + TANK_GAIN * DT) * DT);
@@ -110384,6 +110740,158 @@
       if (this.wet && VEHICLE.has(m.role) && r < R3 + DR.ways.ringRiver && !this.clearLeg(m.x, m.y, x, y, 0)) return;
       m.x = x;
       m.y = y;
+    }
+    // ---- Big trees (release 2): the vehicles go round the trunks they cannot push over ----------------------------------
+    /** The radius of the thickest trunk she pushes over (DR.trunks): by her size on tracks, little on wheels, a gun none. */
+    pushes(sq, m) {
+      let r = this.pushOf.get(m);
+      if (r === void 0) {
+        const K3 = DR.trunks, ml = m.ml?.split("|")[0], wheels = m.role === "lorry" ? !ml || K3.soft.includes(ml) : !!ml && K3.soft.includes(ml);
+        const [L3, W2] = this.hullOf(sq, m);
+        r = m.role === "gun" && !ml ? 0 : wheels ? K3.wheels : K3.tracks * clamp9(Math.sqrt(L3 * W2 / K3.size), K3.least, K3.most);
+        this.pushOf.set(m, r);
+      }
+      return r;
+    }
+    /** A trunk in a lane or a gate of the hedge goes over with the bank as she comes through: she passes it by only where that is easy. */
+    inLane(i) {
+      const T2 = this.trunks, x = T2.x[i], y = T2.y[i], R3 = LAND.crossing.width / 2 + T2.r[i];
+      for (const l of [this.b.lanes, this.b.gates]) for (const g2 of l) if (Math.abs(g2.x - x) < R3 && Math.abs(g2.y - y) < R3) return true;
+      return false;
+    }
+    /** Where she stands for a place: it, or the nearest clear of the big trees as she faces with her block. */
+    stand(sq, m, p) {
+      const T2 = this.trunks, f = this.b.field;
+      if (!T2) return p;
+      const [L3, W2] = this.hullOf(sq, m), o = T2.off(p[0], p[1], sq.u.face, L3 / 2 + DR.trunks.stand, W2 / 2 + DR.trunks.stand, this.pushes(sq, m), 12);
+      return o ? [clamp9(p[0] + o[0], 1, f.w - 1), clamp9(p[1] + o[1], 1, f.h - 1)] : p;
+    }
+    /**
+     * The next point on her way round the big trees between her and where she makes for, or null where the straight way is
+     * clear. She looks DR.trunks.look metres on; a way once found she keeps, its side of each tree with it, and only adds to
+     * its end as her place moves on with her block: she looks for a new one where that end no longer leads there.
+     */
+    wind(sq, m, to) {
+      const T2 = this.trunks, K3 = DR.trunks, f = this.b.field, dx = to[0] - m.x, dy = to[1] - m.y, d = Math.hypot(dx, dy);
+      if (d < 0.5) {
+        m.wind = void 0;
+        return null;
+      }
+      const W2 = this.hullOf(sq, m)[1], half = W2 / 2 + K3.side, lim = this.pushes(sq, m), look = Math.min(d, K3.look);
+      let w = m.wind;
+      const end = () => {
+        const [x, y] = T2.clear(m.x + dx / d * look, m.y + dy / d * look, half + 0.1, lim);
+        return [clamp9(x, 1, f.w - 1), clamp9(y, 1, f.h - 1)];
+      };
+      const open3 = (x0, y0, p) => T2.leg(x0, y0, p[0], p[1], half, lim, w?.thru) && (!this.wet || this.clearLeg(x0, y0, p[0], p[1], half)) && (!this.b.hedges.length || !this.b.hedgeMeet(x0, y0, p[0], p[1]));
+      if (w) {
+        while (w.pts.length && (Math.hypot(w.pts[0][0] - m.x, w.pts[0][1] - m.y) < 0.8 || w.pts.length > 1 && open3(m.x, m.y, w.pts[1]))) w.pts.shift();
+        if (!w.pts.length) w = m.wind = void 0;
+        else if (farther(to[0] - w.to[0], to[1] - w.to[1], K3.again)) {
+          const last = w.pts[w.pts.length - 1], was = w.pts.length > 1 ? w.pts[w.pts.length - 2] : [m.x, m.y], e = end();
+          const on2 = (e[0] - last[0]) * (last[0] - was[0]) + (e[1] - last[1]) * (last[1] - was[1]) > 0 && w.pts.length < 8;
+          if (on2 && open3(last[0], last[1], e)) {
+            w.pts.push(e);
+            w.to = [to[0], to[1]];
+          } else w = m.wind = void 0;
+        }
+      }
+      if (!w) {
+        const e = end();
+        if (T2.leg(m.x, m.y, e[0], e[1], half, lim)) return null;
+        const found2 = this.windFrom(m, e, half, lim);
+        if (!found2) return null;
+        w = m.wind = { ...found2, to: [to[0], to[1]] };
+      }
+      return w.pts[0];
+    }
+    /** Her way round the big trees to a point (Trunks.way): over no river, and through a bank or a house only where nothing else is left. */
+    windFrom(m, e, half, lim) {
+      const b = this.b, f = b.field, x0 = Math.min(m.x, e[0]) - 16, x1 = Math.max(m.x, e[0]) + 16, y0 = Math.min(m.y, e[1]) - 16, y1 = Math.max(m.y, e[1]) + 16;
+      const segs = /* @__PURE__ */ new Set(), g2 = this.bankSegs(), R3 = half + 0.5;
+      if (g2) for (let c = Math.floor(x0 / 25); c <= Math.floor(x1 / 25); c++) for (let r = Math.floor(y0 / 25); r <= Math.floor(y1 / 25); r++) for (const s of g2.get(c * 4096 + r) ?? []) segs.add(s);
+      const banks = [...segs], ways = banks.length ? [...b.gates, ...b.lanes].filter((q) => q.x > x0 && q.x < x1 && q.y > y0 && q.y < y1) : [];
+      const houses = this.boxes.filter((q) => !q.wall && Math.abs(q.x - (x0 + x1) / 2) < (x1 - x0) / 2 + q.hl && Math.abs(q.y - (y0 + y1) / 2) < (y1 - y0) / 2 + q.hl);
+      const ground = this.wet || banks.length || houses.length ? (x, y) => {
+        if (this.wet && riverAt(groundOf5(f, x, y))) return "river";
+        for (const q of houses) {
+          const [u, v] = this.inBox(q, [x, y]);
+          if (Math.abs(u) < q.hl + half && Math.abs(v) < q.hd + half) return "house";
+        }
+        for (const s of banks) {
+          const dx = s[2] - s[0], dy = s[3] - s[1], l2 = dx * dx + dy * dy, k = l2 > 0 ? clamp9(((x - s[0]) * dx + (y - s[1]) * dy) / l2, 0, 1) : 0, qx = s[0] + dx * k - x, qy = s[1] + dy * k - y;
+          if (qx * qx + qy * qy < R3 * R3) return ways.some((q) => !farther(q.x - x, q.y - y, R3 + 0.5)) ? null : "bank";
+        }
+        return null;
+      } : void 0;
+      return this.trunks.way(m.x, m.y, e[0], e[1], half, lim, DR.trunks.going, ground, banks.length ? (i) => this.inLane(i) : void 0);
+    }
+    /**
+     * After each step: a vehicle touching a big tree is put off it, by the least way and no further than DR.trunks.off a
+     * step. One she has driven well into all the same (no way round it) goes over, as the 3D game fells it; and one that has
+     * held her DR.trunks.jam seconds she then drives through.
+     */
+    offTrunks(sq, m, x0, y0) {
+      const T2 = this.trunks, K3 = DR.trunks;
+      if (m.fell !== void 0) return;
+      const goes = MOVING.has(m.pose) && m.v > 0, touches2 = this.putOff(sq, m, K3.off, m.wind?.thru);
+      if (!goes) {
+        m.wind = void 0;
+        m.jam = void 0;
+        return;
+      }
+      const [L3, W2] = this.hullOf(sq, m), lim = this.pushes(sq, m);
+      T2.fell(m.x, m.y, this.hullFace(m), L3 / 2, W2 / 2, lim);
+      if (!touches2 || Math.hypot(m.x - x0, m.y - y0) > 0.05) {
+        if (m.jam !== void 0) m.jam = Math.max(0, m.jam - DT) || void 0;
+        return;
+      }
+      m.jam = (m.jam ?? 0) + DT;
+      if (m.jam < K3.jam) return;
+      m.jam = void 0;
+      m.wind = { pts: [[m.spot[0], m.spot[1]]], to: [m.spot[0], m.spot[1]], thru: T2.about(m.x, m.y, Math.hypot(L3, W2) / 2 + 1.5, lim) };
+    }
+    /** Puts a vehicle off the big trees she touches, 'most' metres at the most (the men seated in a lorry with her). Whether she touched any. */
+    putOff(sq, m, most, thru) {
+      const f = this.b.field, [L3, W2] = this.hullOf(sq, m), o = this.trunks.off(m.x, m.y, this.hullFace(m), L3 / 2, W2 / 2, this.pushes(sq, m), most, thru);
+      if (!o) return false;
+      const x = clamp9(m.x + o[0], 1, f.w - 1), y = m.y < 0 || m.y > f.h ? m.y : clamp9(m.y + o[1], 1, f.h - 1), dx = x - m.x, dy = y - m.y;
+      if (!dx && !dy || this.wet && riverAt(groundOf5(f, x, y))) return true;
+      m.x = x;
+      m.y = y;
+      if (m.v === 0 || !MOVING.has(m.pose)) m.spot = [x, y];
+      if (m.role === "lorry" && sq.veh.includes(m)) {
+        for (const q of sq.men) if (q.pose === "mounted" && q.fell === void 0 && this.lorryOf(sq, q) === m) {
+          q.x += dx;
+          q.y += dy;
+          q.spot = [q.x, q.y];
+        }
+      }
+      return true;
+    }
+    /** A block's vehicles put clear of the big trees where they stand, at once (as the field is laid). */
+    clearTrunks(sq) {
+      for (const m of sq.men) if (VEHICLE.has(m.role) && m.fell === void 0) this.putOff(sq, m, 12);
+      for (const m of sq.veh) if (m.fell === void 0) this.putOff(sq, m, 12);
+    }
+    /**
+     * The 3D field's tree trunks as it laid them (LiveBattle.trunks): x, y, radius at the foot and at chest height of each, metres,
+     * one after another. From now on every drawn vehicle goes round those she cannot push over, and those standing now are put clear at once.
+     * Looks only: the fight never reads them. A list given again replaces the last. How many were taken.
+     */
+    trunksOn(list6) {
+      const f = this.b.field, T2 = new Trunks(list6, f.w, f.h);
+      this.trunks = T2.n ? T2 : null;
+      for (const sq of this.squads.values()) {
+        for (const m of [...sq.men, ...sq.veh]) m.wind = void 0;
+        if (this.trunks) this.clearTrunks(sq);
+      }
+      if (this.trunks && this.b.t <= 0) for (let i = 0; i < 4; i++) {
+        this.hullsApart(Infinity);
+        this.hullGrid = null;
+        for (const sq of this.squads.values()) this.clearTrunks(sq);
+      }
+      return T2.n;
     }
     // ---- What the 3D game reads ---------------------------------------------------------------------------------------
     /**
@@ -132356,7 +132864,7 @@
     const v = r1(wrapDeg(x));
     return v >= 360 ? 0 : v;
   };
-  var STEP = 2;
+  var STEP2 = 2;
   var SIZE = 2e4;
   var CLEAR2 = 100;
   var LETHAL = 6.4;
@@ -133045,7 +133553,7 @@
         beats.splice(i--, 1);
       }
     }
-    const tEnd = Math.ceil((Math.max(...beats.map((x) => x.to), ...events.map((x) => x.t), ...runs.map((r) => r.last)) + 4) / STEP) * STEP;
+    const tEnd = Math.ceil((Math.max(...beats.map((x) => x.to), ...events.map((x) => x.t), ...runs.map((r) => r.last)) + 4) / STEP2) * STEP2;
     if (!lastPlan && tEnd + TRACK_SPARE > END) return { staged: null, last: tEnd, end: END };
     events.sort((a, b) => a.t - b.t || (a.what === "sea:torpedoHit" || a.what === "sea:depthChargeHit" ? 0 : 1) - (b.what === "sea:torpedoHit" || b.what === "sea:depthChargeHit" ? 0 : 1));
     const contactT = events.find((e) => e.what === "sea:torpedo" || e.what === "sea:sonar" || e.what === "sea:report")?.t ?? null;
@@ -133110,7 +133618,7 @@
     };
     const views = [];
     let lastZones = "", ei = 0;
-    for (let t = 0; t <= tEnd + 1e-9; t += STEP) {
+    for (let t = 0; t <= tEnd + 1e-9; t += STEP2) {
       const evs = [];
       while (ei < events.length && events[ei].t <= t + 1e-9) {
         const e = events[ei++];
@@ -133216,7 +133724,7 @@
       recording: true,
       key: key8,
       seed: hash32(`${m.seed}:${m.turn}:${key8}`),
-      step: STEP,
+      step: STEP2,
       field: field4,
       views,
       after: { lines: caption, level: "", winner: "", seconds: tEnd }
