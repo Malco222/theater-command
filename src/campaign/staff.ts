@@ -2154,14 +2154,20 @@ function build(g: Game, nat: string, skip?: FrontOpts['skip']): PlanPhase | null
     phase.name = `Building up: ${prep.name}`;
     phase.from = flag(g, `st:opAt:${nat}`);
     if (p) {
-      const first = p.ours.filter((id) => allied(g, nat, g.regions[id].ctrl));
+      // (A chance the staff made up for itself, 'Countries take their chance': until war is declared its army comes up
+      // on its own side of the frontier, and never on ground a friend is already fighting that war from. As first built
+      // Italy, at peace, railed its motorised army into German-held Liege the month before it declared on France.)
+      const foes = isOpeningOp(prep) ? targets(g, nat, prep) : [];
+      const first = p.ours.filter((id) => allied(g, nat, g.regions[id].ctrl) && (g.regions[id].ctrl === nat || !foes.some((e) => atWar(g, g.regions[id].ctrl, e))));
       const way = axis(g, nat, p);
       const door = way.length ? g.byName[way[0]] : null;
       const second = new Set<number>();
       for (const id of first) for (const j of g.regions[id].nb) if (g.regions[j].ctrl === nat && !first.includes(j) && j !== n.capital) second.add(j);
       phase.assembly = [...first, ...second].map((id) => g.regions[id].name);
       // The fast troops gather opposite the way in.
-      const at = door ? first.filter((id) => door.nb.includes(id)) : [];
+      let at = door ? first.filter((id) => door.nb.includes(id)) : [];
+      // (Where that way in lies off a friend's ground, they come up to the staff's own frontier with him.)
+      if (foes.length && !at.length) at = first.filter((id) => g.regions[id].nb.some((j) => foes.includes(g.regions[j].ctrl)));
       const beside = first.filter((id) => !at.includes(id) && at.some((a) => g.regions[a].nb.includes(id)));
       phase.armour = [...at, ...beside].slice(0, 3).map((id) => g.regions[id].name);
       // Occupation troops stay in the great cities of beaten countries, away from where the army is gathering.

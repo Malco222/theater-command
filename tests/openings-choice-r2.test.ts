@@ -283,6 +283,27 @@ describe('at peace', () => {
     } finally { openingWatch.tell = null; }
   });
 
+  it('a country at peace brings its army up on its own ground, never on ground a friend fights that war from', () => {
+    const g = opened('FRA');
+    fighting(g);
+    const k = opsOf(g, 'ITA').findIndex((o) => o.id === 'opening:FRA');
+    g.flags['st:op:ITA'] = k + 1;
+    g.flags['st:opAt:ITA'] = g.turn;
+    // (Little to be had in Africa, and an army at home: the front she weighs is the one in Europe.)
+    for (const c of g.corps) if (g.regions[c.reg].overseas) c.divs = c.nat === 'ITA' ? 0.05 : 0.1; else if (c.nat === 'ITA') c.divs *= 3;
+    // Italy is at peace, and Germany, her friend, fights France along the Rhine: the front a war would open has both.
+    const line = prospect(g, 'ITA', opsOf(g, 'ITA')[k], undefined)!;
+    expect(line.ours.some((id) => g.regions[id].ctrl === 'GER')).toBe(true);
+    // (A month's orders are kept once given: a copy of the game reads them afresh.)
+    const ph = staffPhase(clone(g), 'ITA')!;
+    expect(ph.posture).toBe('redeploy');
+    expect(ph.assembly!.length).toBeGreaterThan(0);
+    for (const nm of [...ph.assembly!, ...ph.armour!]) expect(g.byName[nm].ctrl).toBe('ITA');
+    // Her fast troops stand at the French frontier itself, wherever the war's best way in would lie.
+    expect(ph.armour!.length).toBeGreaterThan(0);
+    expect(ph.armour!.some((nm) => g.byName[nm].nb.some((j) => g.regions[j].ctrl === 'FRA'))).toBe(true);
+  });
+
   it('with the rule off the same staff in the same months makes up nothing', () => {
     const g = opened('FRA', 1, false);
     for (let m = 0; m < 12; m++) { if (m) g.turn++; fighting(g); decide(g, 'ITA'); expect(g.flags['st:op:ITA'] ?? 0).toBeLessThanOrEqual(ops('ITA').length); }
