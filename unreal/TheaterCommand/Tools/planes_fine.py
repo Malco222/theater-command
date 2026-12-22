@@ -2,15 +2,16 @@
 Brian, 15 December 2026: "use blender of whatever you need to help improving the graphics to make it look even more
 realistic"). The aircraft modeller's newer He 111, Ju 87 Stuka, Il-2 Sturmovik and twin-engined plain bomber
 (battle-models/air/{He111,Stuka,Sturmovik,Bomber}.json, 21 November 2026), and since 22 December the same folder's
-Lancaster, brought into the game as models of their own names beside today's, as the finer B-17 was
-(Content/Models/B17Fine.json, row b17Fine):
+Lancaster and its three newer carrier aircraft (Dauntless, Kate, Val), brought into the game as models of their own names
+beside today's, as the finer B-17 was (Content/Models/B17Fine.json, row b17Fine):
 
     python3 Tools/planes_fine.py <the modeller's air folder> Content/Models     write He111Fine.json, StukaFine.json,
-                                                                                 SturmovikFine.json, BomberFine.json and
-                                                                                 LancasterFine.json
-    /home/user/blender-env/venv/bin/python Tools/plane_shade.py Content/Models/{He111,Stuka,Sturmovik,Bomber,Lancaster}Fine.json
+                                                                                 SturmovikFine.json, BomberFine.json,
+                                                                                 LancasterFine.json, DauntlessFine.json,
+                                                                                 KateFine.json and ValFine.json
+    /home/user/blender-env/venv/bin/python Tools/plane_shade.py Content/Models/{He111,Stuka,Sturmovik,Bomber,Lancaster,Dauntless,Kate,Val}Fine.json
     (--only=Lancaster: that one alone; the others' files as they are)
-    python3 Tools/planes_fine.py --check Content/Models                         check the five files, change nothing
+    python3 Tools/planes_fine.py --check Content/Models                         check the eight files, change nothing
 
 Each file is checked against everything the game reads from an aircraft's file (Campaign/CampaignMiniatures.cpp's
 BuildRaw, Battle/AirBattle.cpp's readers of the airscrews, the bay, the tally and the blur, Battle/AirUnitColours.cpp,
@@ -36,6 +37,16 @@ modeller's, byte for byte, until plane_shade.py adds its "shade" lists):
   its two top corners out through the raked glass, two black points beside the nose; it goes 0.22 m aft with its dials,
   inside the glass and still ahead of the control wheel. Her black underside (1B1C1E) is right and is kept: Bomber Command's night
   bombers were Dark Green and Dark Earth above, Special Night black under and up the sides, fins and all.
+- Dauntless, Kate (22 December 2026, evening; with the Val, the last three the game flew from the modeller's files of
+  19 November): their wing markings, laid by the modeller on the middle of the whole chord, so their after edges ran
+  over the hinge onto the aileron (0.02 m of the Dauntless's stars, 0.23 m of the Kate's red discs, which are 1.4 m
+  across on a main wing 1.51 m deep). Each is laid again as the Stuka's crosses are: the same span station and size, on
+  the middle of the main wing's own chord, on its skin. Their colours and far shapes are the modeller's.
+- Dauntless again: her two men's heads, helmets and eyes, laid inside out as in every one of the modeller's files with
+  such men (Battle/AirGlass.h). The others' sit behind painted glass, and are turned as they are read with the row that
+  opens it (flyGlass); her gunner sits in the open behind a hood slid forward, seen with every row off, and would be the far
+  inside of a hollow head. Both hers are turned here, by that same law, before the shade is baked.
+- Val: nothing. Copied as handed over (her discs lie on her main wing by 0.04 m).
 - Sturmovik: her far shape. It carries the near shape's eight RS-82 rockets whole, 996 triangles each, 7,968 of her far
   shape's 16,050: an 82 mm rocket is a tenth of a pixel at 300 m. Each is drawn there as a six-sided rod with a pointed
   nose, 22 triangles, of the rocket's own length, girth, paint and part. Her near shape keeps them as made.
@@ -61,7 +72,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lay_wing_marks  # noqa: E402  (its skin finder: tris_at_y, chord_at, skin)
 
-NAMES = ("He111", "Stuka", "Sturmovik", "Bomber", "Lancaster")
+NAMES = ("He111", "Stuka", "Sturmovik", "Bomber", "Lancaster", "Dauntless", "Kate", "Val")
+SECOND = ("Lancaster", "Dauntless", "Kate", "Val")    # (those brought in on 22 December 2026; the first four on the 15th)
 NIGHT = ("Lancaster",)    # (the night bombers among them: a black underside asked of these, and of these only)
 # (the modeller's files as handed over, 21 November 2026: sha256 and size, checked before anything is read)
 HANDED = {
@@ -70,6 +82,9 @@ HANDED = {
     "Sturmovik": ("ce856ec466a005916db28d56dfd0569ff4bc931ca2374ca573b083c617471a27", 3860010),
     "Bomber": ("1cab70fe019789c7f8e1cf38d62faee032b998191a0f0424697f1fae6dad159f", 4233785),
     "Lancaster": ("93622e2ea8fee160b6098e082dc995fdc9246434a1c1743e044b7a0b425830ff", 5487229),
+    "Dauntless": ("6971f30f397c1ae919ba2d744b83690f3d9ff9ad89126c2e2544280f5fb2edcf", 3282870),
+    "Kate": ("4f309475538efbd7fdafefc8c5a914df654f08bff16494d1fd55b31afa4ae2e6", 4157513),
+    "Val": ("cbaf44f3097cef76872e45aed7fe45a74ceff9aa1814807bf60c919ca3593ae8", 3941889),
 }
 FAR_MOST = 12000          # (a far shape's triangles at most: the finer B-17's is 20,514, today's He 111's 3,834)
 COAT_FROM_HE111 = ("upper", "upper2", "under", "nose", "boss", "frame", "line", "stain", "rivet", "rivet_under", "seam", "seam_under")
@@ -410,6 +425,73 @@ def thin_lancaster_far(D):
     return far, said
 
 
+MEN = ("skin", "suit", "vest", "leather", "goggles", "boot", "head")
+
+
+def men_right_side_out(D):
+    """The near shape's men's pieces laid inside out, turned right side out: Battle/AirGlass.cpp's own law (Turned), done in
+    the file for an aircraft whose gunner sits in the open, where no row need be on for him to be seen. A piece is what
+    joins at the same places (0.1 mm) in one paint; one of 20 triangles or more, whole (four in five of its edges shared by
+    two), whose facings point into it has its facings turned about and its triangles wound the other way."""
+    names = D["paint_names"]
+    N = dict(D["near"])
+    P = np.array(N["points"], float).reshape(-1, 3)
+    F = np.array(N["facings"], float).reshape(-1, 3)
+    T = np.array(N["triangles"], int).reshape(-1, 3)
+    paint = np.array(N["paints"], int)
+    men = [names.index(n) for n in MEN if n in names]
+    rows = [t for t in range(len(T)) if paint[T[t, 0]] in men and paint[T[t, 0]] == paint[T[t, 1]] == paint[T[t, 2]]]
+    place, root = {}, []
+
+    def at(i):
+        k = tuple(int(v) for v in np.rint(P[i] * 1e4)) + (int(paint[i]),)
+        if k not in place:
+            place[k] = len(root)
+            root.append(len(root))
+        return place[k]
+
+    def top(a):
+        while root[a] != a:
+            root[a] = root[root[a]]
+            a = root[a]
+        return a
+    three = {t: [at(i) for i in T[t]] for t in rows}
+    for a, b, c in three.values():
+        root[top(b)] = top(a)
+        root[top(c)] = top(a)
+    pieces = {}
+    for t in rows:
+        pieces.setdefault(top(three[t][0]), []).append(t)
+    turned = []
+    for piece in pieces.values():
+        if len(piece) < 20:
+            continue
+        edges = {}
+        for t in piece:
+            for k in range(3):
+                e = tuple(sorted((three[t][k], three[t][(k + 1) % 3])))
+                if e[0] != e[1]:
+                    edges[e] = edges.get(e, 0) + 1
+        if 5 * sum(1 for n in edges.values() if n == 2) < 4 * len(edges):
+            continue
+        Q = P[T[piece]]
+        way = np.cross(Q[:, 1] - Q[:, 0], Q[:, 2] - Q[:, 0])
+        way *= np.where(np.sum(way * F[T[piece]].sum(axis=1), axis=1) < 0.0, -1.0, 1.0)[:, None]
+        middles = Q.mean(axis=1)
+        if np.sum((middles - middles.mean(axis=0)) * way) < 0.0:
+            turned += piece
+    points = np.unique(T[turned])
+    assert len(turned) > 0 and not np.isin(np.delete(T, turned, axis=0), points).any(), "whole pieces of the men only"
+    facings, tris = list(N["facings"]), list(N["triangles"])
+    for i in points:
+        for k in range(3):
+            facings[3 * i + k] = -facings[3 * i + k] if facings[3 * i + k] else 0.0
+    for t in turned:
+        tris[3 * t + 1], tris[3 * t + 2] = tris[3 * t + 2], tris[3 * t + 1]
+    N["facings"], N["triangles"] = facings, tris
+    return N, "her two men's heads, helmets and eyes turned right side out (%d triangles)" % len(turned)
+
+
 # ---- Checks
 
 def check(D, name, log):
@@ -525,6 +607,14 @@ def bring(src_folder, models, names=NAMES, log=print):
             marks, s = lay_on_main_wing(D)
             text = put(text, "marks", marks)
             said.append("her wing crosses on her main wing: " + "; ".join(s))
+        if name in ("Dauntless", "Kate"):
+            marks, s = lay_on_main_wing(D)
+            text = put(text, "marks", marks)
+            said.append("her wing markings on her main wing, clear of the aileron's hinge: " + "; ".join(s))
+        if name == "Dauntless":
+            near, s = men_right_side_out(D)
+            text = put(text, "near", near)
+            said.append(s)
         if name == "Sturmovik":
             far, s = rods_for_far_load(D)
             text = put(text, "far", far)
@@ -537,7 +627,7 @@ def bring(src_folder, models, names=NAMES, log=print):
             text = put(text, "far", far)
             said.append(s)
         if said:
-            about = D["about"] + " Brought into the game by Tools/planes_fine.py (%s): " % ("22 December 2026" if name == "Lancaster" else "15 December 2026") + "; ".join(said) + "."
+            about = D["about"] + " Brought into the game by Tools/planes_fine.py (%s): " % ("22 December 2026" if name in SECOND else "15 December 2026") + "; ".join(said) + "."
             text = put_string(text, "about", about)
         Out = json.loads(text)
         # (nothing else changed: every other key the modeller's)
