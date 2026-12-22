@@ -58,6 +58,12 @@ describe('the switches', () => {
     const at = (f: string, w: string): boolean => readFileSync(`unreal/TheaterCommand/Source/TheaterCommand/Campaign/${f}`, 'utf8').includes(w);
     expect(at('CampaignPlayerController.cpp', 'Map->ShowSkies(View.Skies)')).toBe(true);
     expect(at('CampaignGameMode.cpp', 'Table->ShowSkies(Now.Skies)')).toBe(true);
+    // (The zones' plates come up with the pages a raid is planned on, by the ids the bridge gives those pages.)
+    TC.start({ human: 'GER', view: 'grand', world: true, from: 1 });
+    for (const [page, word] of [['raids', '== TEXT("raids")'], ['plan:bomb:100', 'StartsWith(TEXT("plan:"))'], ['weather', '== TEXT("weather")']]) {
+      if (page !== 'weather') expect(TC.page(page).id.startsWith(page)).toBe(true);
+      expect(at('CampaignPlayerController.cpp', `Page.Id${word.startsWith('=') ? ' ' : '.'}${word}`)).toBe(true);
+    }
   });
 });
 
