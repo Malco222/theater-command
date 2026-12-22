@@ -439,6 +439,13 @@ private:
 	 * blow's (LastStrike); by default none, as today. */
 	bool bLimpLooks = false;
 	TMap<int32, FString> LastStrike;
+	/** (the ocean plan's step 16, 22 December) -TheaterSeaTurrets=1, only with the finer ships (-TheaterSeaFineShips=1), whose
+	 * models have turrets of their own: each warship's turrets trained on the ship she fires at, at their own pace and no
+	 * further round than they go (TrainTurrets, Battle/ShipTurrets), run back as they fire, and a salvo's flashes at their
+	 * muzzles, one turret after another (FlashTurrets), in place of the fixed places along her deck; by default, as today. */
+	bool bTurrets = false;
+	void TrainTurrets(const SeaShow::ShipOut& Ship);
+	void FlashTurrets();
 	/** The side of her that a hit's Fx (its Normal) names, as the stage draws her (AAirStage::SideOf): 0 where none. */
 	double StruckSide(const SeaShow::Fx& E) const;
 	TArray<TPair<FString, FString>> KeptShipShade;

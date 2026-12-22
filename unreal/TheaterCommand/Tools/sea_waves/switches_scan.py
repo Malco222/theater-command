@@ -60,7 +60,7 @@ TABLE = [
     ("TheaterSeaEyeRide", "off", "off", "extra", "14", False),
     ("TheaterSeaIntoSun", "off", "off", "extra", "14", False),
     ("TheaterSeaCoast", "off", "off", "extra", "14", False),
-    ("TheaterSeaTurrets=", "0, 1 (1 after the Mac check)", "0", "own", "16", False),
+    ("TheaterSeaTurrets=", "0, 1 (only with -TheaterSeaFineShips=1, whose models have turrets of their own; refused, off, without it)", "0", "with FineShips", "16", True),
     ("TheaterSeaStepDown=", "0; 1 whenever the tier is 1 or more", "0", "1", "15", False),
     # (the shore guns plan, sea-scene/shore-guns/plan.md section 1: a coast shelled from the sea; the scene's own switch read
     # from R1, where SeaFeed reads a recording's coast, shore events and beats' shots only under it; the rest by their round)
@@ -85,6 +85,9 @@ TABLE = [
     # (the dramatic splashes: the shells', bombs', near misses' and hits' naval columns; and a torpedo's, the air scene's too)
     ("TheaterSeaSplashes=", "0, 1 (naval columns of water by the shell's calibre)", "0", "own", "splashes", True),
     ("TheaterSeaTorpedoColumn=", "0, 1 (a torpedo's column against a ship's side; Pearl Harbor and Midway too)", "0", "own", "splashes", True),
+    # (the finer ships of 22 December: the battle modeller's finished models in three forms, and how many at once in the nearest)
+    ("TheaterSeaFineShips=", "0, 1 (each ship's finer model where the game has one)", "0", "own", "fine ships", True),
+    ("TheaterSeaFineNear=", "2 (0 to 8: the most ships at once in the nearest form)", "2", "with FineShips", "fine ships", True),
     # (the ship detail plan, round 1: the ships at sea, review pictures until the art director's Mac check, and the reel's two)
     ("TheaterSeaShipLight=", "0 or off; 1 or on (the file's shade on each point, the ships' top light 0.10); or a top light from 0.0 to 0.30 to at most four places (0.08, 0.12, the map's 0.26); anything else refused, off", "0", "review", "R1.3", True),
     ("TheaterSeaShipSkin=", "0, 1 (the rust ramp and the ruled salt, M_MapSurface's own wear on the sea's steel ink)", "0", "review", "R1.4", True),

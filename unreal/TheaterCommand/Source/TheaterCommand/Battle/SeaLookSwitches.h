@@ -22,7 +22,7 @@ namespace SeaLookSwitches
 		/** Its value at tier 0 (release 1.5's sea). */
 		const char* Today;
 		/** What turns it on: a tier ("1", "2", "3"), "tier" (it is the tier), "own" (independent of the tier), "with
-		 * Swell", "with Day", "with Shore" or "with FreeEye" (only with that switch), "review" (review pictures only),
+		 * Swell", "with Day", "with Shore", "with FreeEye" or "with FineShips" (only with that switch), "review" (review pictures only),
 		 * "extra" (one at a time) or "none". */
 		const char* OnAt;
 		/** The plan's step that builds it. */
@@ -67,7 +67,7 @@ namespace SeaLookSwitches
 		{ "TheaterSeaEyeRide", "off", "extra", "14", false },
 		{ "TheaterSeaIntoSun", "off", "extra", "14", false },
 		{ "TheaterSeaCoast", "off", "extra", "14", false },
-		{ "TheaterSeaTurrets=", "0", "own", "16", false },
+		{ "TheaterSeaTurrets=", "0", "with FineShips", "16", true },
 		{ "TheaterSeaStepDown=", "0", "1", "15", false },
 		// (the shore guns plan, sea-scene/shore-guns/plan.md: a coast shelled from the sea, its own rounds R1 to R5. The scene's
 		// own switch is read from R1: SeaFeed reads a recording's coast, its shore events and its beats' shots only under it,
@@ -99,6 +99,11 @@ namespace SeaLookSwitches
 		// torpedo's, which the air scene reads too, at Pearl Harbor and Midway. Each its own; off, no row and no draw differs)
 		{ "TheaterSeaSplashes=", "0", "own", "splashes", true },
 		{ "TheaterSeaTorpedoColumn=", "0", "own", "splashes", true },
+		// (the finer ships of 22 December, Battle/ShipFineMesh: each ship drawn with the battle modeller's finished model where the
+		// game has one for her, near, middle and far by how long she stands in the picture; how many at once in the nearest form,
+		// for the Mac's frame check; and, above, the turrets of those ships trained on what they fire at, step 16)
+		{ "TheaterSeaFineShips=", "0", "own", "fine ships", true },
+		{ "TheaterSeaFineNear=", "2", "with FineShips", "fine ships", true },
 		// (the ship detail plan, round 1: the ships at sea, each for review pictures until the art director's Mac check; the
 		// light, the file's shade on each point and the top light, which takes a value (off or 0, none; 1 or on, 0.10; or a
 		// top light from 0.0 to 0.30: TakeReviewNumber); the skin, the rust ramp and the material's own wear; the shade,

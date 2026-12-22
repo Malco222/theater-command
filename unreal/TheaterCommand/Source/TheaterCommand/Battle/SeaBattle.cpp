@@ -11,8 +11,10 @@
 #include "Battle/SeaShow.h"
 #include "Battle/SeaSplashRows.h" // (the sea's dramatic splashes: which row a column of water is drawn by)
 #include "Battle/SeaWordsCore.h"
+#include "Battle/ShipFineMesh.h" // (the finer ships, 22 December)
 #include "Battle/ShipGuns.h"
 #include "Battle/ShipPaintCore.h" // (the ship detail plan, round 1: the ships' paint at sea)
+#include "Battle/ShipTurrets.h" // (the ocean plan's step 16: the turrets trained)
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -113,6 +115,18 @@ struct FSeaBattleState
 		FString Part;
 	};
 	std::map<int, FGunOf> GunsOf;
+	/** (-TheaterSeaTurrets=1.) Each warship's turrets by her key: as her finer model has them (none, where she is drawn with
+	 * an older one), as they lie now, those that fired this step, and her guns' calibre and class as her last salvo told them. */
+	struct FTurretsOf
+	{
+		std::vector<ShipTurrets::Mount> Mounts;
+		std::vector<FString> Names;
+		ShipTurrets::Battery Guns;
+		std::vector<ShipTurrets::Shot> Fired;
+		double Calibre = 0.0;
+		std::string Class;
+	};
+	std::map<int, FTurretsOf> TurretsOf;
 };
 
 namespace SeaParts
@@ -1841,6 +1855,21 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 	}
 	bLimpLooks = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaLimpLooks=");
 	LastStrike.Reset();
+	// (the finer ships of 22 December, each off by default until the Mac's frame check and the art director pass it.
+	// -TheaterSeaFineShips=1: each ship drawn with the battle modeller's finished model where the game has one for her, set on
+	// the stage below before a ship is laid; -TheaterSeaFineNear=, the most of them at once in the nearest form, 2 unsaid.
+	// -TheaterSeaTurrets=1: their turrets trained on what they fire at; without the finer ships there are no turrets to turn,
+	// so it is refused and taken as off.)
+	const bool bFineShips = SeaLookSwitches::TakeOnOff(SeaLook, "TheaterSeaFineShips=");
+	const SeaLookSwitches::Number FineNear = SeaLookSwitches::TakeReviewNumber(SeaLook, "TheaterSeaFineNear=", bFineShips, 1.0f, 8.0f);
+	{
+		bool bRefused = false;
+		bTurrets = SeaLookSwitches::TakeOnOffWhere(SeaLook, "TheaterSeaTurrets=", bFineShips, &bRefused);
+		if (bRefused)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Sea battle: -TheaterSeaTurrets=1 refused: it turns the finer ships' turrets, and -TheaterSeaFineShips=1 is not on. Taken as off."));
+		}
+	}
 	// (funnel smoke wherever the kit has its own "funnel" kind; with a kit before it, none: the air trail borrowed for it
 	// stood as a fence of streaks behind a ship, the first Mac frames of 21 November. "-TheaterSeaNoFunnels" for none.)
 	bFunnels = SeaParts::HasFunnelSmoke<FBattleEffects>() && !FParse::Param(FCommandLine::Get(), TEXT("TheaterSeaNoFunnels"));
@@ -2017,6 +2046,14 @@ bool ASeaBattle::OpenOn(const FString& Text, const FString& InKey, const FString
 		UE_LOG(LogTheater, Display, TEXT("Sea battle: the ships' paint at sea: the file's shade %s, the top light %s, the rust ramp %s."),
 			bShipLight ? TEXT("on") : TEXT("off"), *TopLightSaid,
 			bShipSkin ? *FString::Printf(TEXT("on, with the wooden decks held and the steel ink's own wear at %.1f (its blot mottle, no chips)"), ShipPaintCore::SeaFirstLookWear) : TEXT("off"));
+	}
+	// (the finer ships, set last, since each is painted and iced as the lines above have set the stage; in a picture run the
+	// nearest form is read in the frame that wants it, so that no still catches a ship before it is in hand)
+	if (bFineShips)
+	{
+		const int32 NearMost = FineNear.Typed.empty() || FineNear.bRefused ? 2 : FMath::RoundToInt32(FineNear.Value);
+		Stage->SetFineShips(true, NearMost, !ShotFolder.IsEmpty() && !bMonthScene);
+		UE_LOG(LogTheater, Display, TEXT("Sea battle: the finer ships, at most %d at once in the nearest form; their turrets %s."), NearMost, bTurrets ? TEXT("train on what they fire at") : TEXT("lie stowed"));
 	}
 
 	// The paint: the wakes and tracks see-through and unlit (M_Highlight, by each point's alpha), the aircraft as the
@@ -2957,6 +2994,10 @@ void ASeaBattle::LayAndSteer()
 		{
 			LastSeen.Add(Ship.Key, FVector4(At.X, At.Y, Ship.Heading, DrawnLong.Contains(Ship.Key) ? DrawnLong[Ship.Key] : Ship.Long));
 		}
+		if (bTurrets)
+		{
+			TrainTurrets(Ship);
+		}
 		// A boat's deck gun and a merchant's gun drawn laid as the show lays it (the review of 23 November: the model's gun
 		// stood stowed while its rounds flew off trained), run back as it fires (a tenth of a second) and out again (half a
 		// second more), a merchant's other gun lying stowed (TrainGun); and a boat told down or under, her hits' looks put out
@@ -2977,6 +3018,80 @@ void ASeaBattle::LayAndSteer()
 				Stage->PutOut(Ship.Key, S.BattleT);
 			}
 		}
+	}
+}
+
+void ASeaBattle::TrainTurrets(const SeaShow::ShipOut& Ship)
+{
+	FSeaBattleState& S = *State;
+	if (Ship.Class == "ss" || Ship.Class == "mv")
+	{
+		return; // (one gun, the show's own: LayAndSteer)
+	}
+	auto Known = S.TurretsOf.find(Ship.Key);
+	if (Known == S.TurretsOf.end())
+	{
+		FSeaBattleState::FTurretsOf Found;
+		TArray<FStageTurret> Has;
+		Stage->Turrets(Ship.Key, Has);
+		for (const FStageTurret& Each : Has)
+		{
+			Found.Mounts.push_back(ShipTurrets::Mount{ Each.Rest, Each.Least, Each.Most });
+			Found.Names.push_back(Each.Mount);
+		}
+		Known = S.TurretsOf.emplace(Ship.Key, std::move(Found)).first;
+	}
+	FSeaBattleState::FTurretsOf& Hers = Known->second;
+	Hers.Fired.clear();
+	if (Hers.Mounts.empty() || Ship.Doing == SeaShow::Fate::Sinking)
+	{
+		return; // (one going down: her turrets as they stood)
+	}
+	const bool bBattleship = Ship.Class == "bb" || Ship.Class == "bc", bDestroyer = Ship.Class == "dd" || Ship.Class == "de";
+	const SeaShow::ShipOut* On = Ship.Aim >= 0 ? S.Show.Ship(Ship.Aim) : nullptr;
+	ShipTurrets::Told Told;
+	Told.T = S.BattleT;
+	Told.bAim = On != nullptr;
+	Told.Bearing = On ? FMath::RadiansToDegrees(FMath::Atan2(On->At.X - Ship.At.X, On->At.Y - Ship.At.Y)) - Ship.Heading : 0.0;
+	Told.FiredAt = Ship.FiredAt;
+	ShipTurrets::Step(Hers.Guns, Hers.Mounts, Told, ShipTurrets::RateOf(bBattleship, bDestroyer), ShipTurrets::RippleOf(bBattleship, bDestroyer), Hers.Fired);
+	for (size_t K = 0; K < Hers.Mounts.size(); ++K)
+	{
+		const ShipTurrets::Turret& Is = Hers.Guns.Turrets[K];
+		Stage->TrainGun(Ship.Key, Hers.Names[K], Hers.Mounts[K].Rest + Is.Off, Ship.Elevation, ShipTurrets::BackOf(Is, S.BattleT, ShipTurrets::RunOutOf(bBattleship, bDestroyer)));
+	}
+}
+
+void ASeaBattle::FlashTurrets()
+{
+	FBattleEffects* Kit = Effects.Get();
+	for (std::pair<const int, FSeaBattleState::FTurretsOf>& Each : State->TurretsOf)
+	{
+		FSeaBattleState::FTurretsOf& Hers = Each.second;
+		for (const ShipTurrets::Shot& One : Hers.Fired)
+		{
+			TArray<FVector> Muzzles;
+			FVector Bore = FVector::UpVector;
+			bool bNear = false;
+			if (!Kit || !Stage->TurretMuzzles(Each.first, Hers.Names[static_cast<size_t>(One.Which)], Muzzles, Bore, bNear))
+			{
+				continue;
+			}
+			// (the row as a salvo's flashes along her deck have it, PlayEffects. One of it a turret, whose smoke is her whole
+			// turret's: at her middle barrel, or between two; near, a small flash at each of the others as well)
+			const TCHAR* Row = (bFieldDay && SeaParts::HasSeaLamps<FBattleEffects>()) || bGunSmoke ? SeaParts::NavalRow(Hers.Calibre, Hers.Class) :
+				Hers.Calibre >= 180.0 ? TEXT("howitzer") : TEXT("tank_gun");
+			const int32 Middle = Muzzles.Num() / 2;
+			Kit->Muzzle(Muzzles.Num() % 2 == 1 || bNear ? Muzzles[Middle] : (Muzzles[Middle - 1] + Muzzles[Middle]) * 0.5, Bore, Row, TEXT("water"));
+			for (int32 K = 0; bNear && K < Muzzles.Num(); ++K)
+			{
+				if (K != Middle)
+				{
+					Kit->Muzzle(Muzzles[K], Bore, TEXT("ship_aa"), TEXT("water"));
+				}
+			}
+		}
+		Hers.Fired.clear();
 	}
 }
 
@@ -3189,8 +3304,16 @@ void ASeaBattle::PlayEffects(bool bSkip)
 				}
 				break;
 			}
+			// (-TheaterSeaTurrets=1: a ship whose turrets train flashes at their own muzzles, each as it fires: FlashTurrets)
+			const auto Trained = S.TurretsOf.find(E.Key);
+			const bool bOwnFlash = Trained != S.TurretsOf.end() && !Trained->second.Mounts.empty();
+			if (bOwnFlash)
+			{
+				Trained->second.Calibre = E.Size;
+				Trained->second.Class = E.What;
+			}
 			// Her turrets' flashes along her deck, laid toward the target and up; her guns heard after the flash.
-			if (const SeaShow::ShipOut* From = S.Show.Ship(E.Key); From && Kit)
+			if (const SeaShow::ShipOut* From = S.Show.Ship(E.Key); From && Kit && !bOwnFlash)
 			{
 				const FVector2D Bow = Ahead(From->Heading);
 				const FVector2D ToAim = (FVector2D(E.Aim.X, E.Aim.Y) - FVector2D(From->At.X, From->At.Y)).GetSafeNormal();
@@ -3334,6 +3457,10 @@ void ASeaBattle::PlayEffects(bool bSkip)
 		}
 	}
 	S.Show.Effects.clear();
+	if (bTurrets && !bSkip)
+	{
+		FlashTurrets();
+	}
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -7140,6 +7267,12 @@ void ASeaBattle::ReelCount(double Took)
 			++Parts;
 			Far += Mesh->IsMeshSectionVisible(1) ? 1 : 0;
 		}
+	}
+	TArray<UShipFineComponent*> FineMeshes; // (the finer ships' parts, each with a mesh of its own form)
+	Stage->GetComponents(FineMeshes);
+	for (const UShipFineComponent* Fine : FineMeshes)
+	{
+		Parts += Fine && Fine->IsVisible() && Fine->WasRecentlyRendered(0.1f) ? 1 : 0;
 	}
 #if THEATER_SEA_REEL_DRAW_CALLS
 	const int32 Calls = GNumDrawCallsRHI[0], Prims = GNumPrimitivesDrawnRHI[0];
