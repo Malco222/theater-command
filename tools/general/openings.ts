@@ -9,6 +9,7 @@
 //   node dist/general-openings.mjs --seed=1 --months=48 --fog=1         ('The enemy under your fog' on as well)
 //   node dist/general-openings.mjs --seed=1 --months=48 --stop=5        (another stop of the history dial)
 //   node dist/general-openings.mjs --seed=1 --months=48 --human=FRA     (a seat that only ends its months: the news it is given)
+//   node dist/general-openings.mjs --load=war.save.json --months=12      (a saved war carried on, its seat only ending its months, its switches as saved)
 //   --taste=1 prints what each great power's staff was dealt; --v=1 every reading that passed.
 
 import { createHash } from 'node:crypto';
@@ -25,18 +26,28 @@ type Call = (...a: unknown[]) => any;
 const TC = (globalThis as unknown as { TC: Record<string, Call> }).TC;
 const arg = (k: string, d: string): string => { const a = process.argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
 const seed = Number(arg('seed', '1')), months = Number(arg('months', '48')), on = arg('on', '1') === '1', fog = arg('fog', '0') === '1';
-const stop = Number(arg('stop', '0')), showTaste = arg('taste', '0') === '1', verbose = arg('v', '0') === '1', human = arg('human', '');
+const stop = Number(arg('stop', '0')), showTaste = arg('taste', '0') === '1', verbose = arg('v', '0') === '1', saved = arg('load', '');
+let human = arg('human', '');
 
 const cpp = readFileSync('unreal/TheaterCommand/Source/TheaterCommand/Release2Ship.cpp', 'utf8');
 const acts: string[] = [];
 for (const m of cpp.matchAll(/\{ TEXT\("(\w+)"\), EKind::CampaignRule, TEXT\("[^"]*"\), TEXT\("(?:[^"\\]|\\.)*"\), TEXT\("([\w:]+)"\), (true|false)/g)) if (m[3] === 'true') acts.push(m[2]);
 
-TC.start({ human: human || null, view: 'grand', seed, world: true });
-TC.r2Ship(acts.filter((x) => x !== 'openingsrule' && x !== 'stafffogrule'));
-const g: Game = loadGame(TC.save().text)!;
+let g: Game;
+if (saved) {
+  // (A saved war, with the switches it was saved with: --on=0 alone turns the chances off in it.)
+  g = loadGame(readFileSync(saved, 'utf8'))!;
+  if (!g) throw new Error(`${saved}: not a saved war`);
+  human = g.human ?? '';
+  if (!on) delete g.flags.openings;
+} else {
+  TC.start({ human: human || null, view: 'grand', seed, world: true });
+  TC.r2Ship(acts.filter((x) => x !== 'openingsrule' && x !== 'stafffogrule'));
+  g = loadGame(TC.save().text)!;
+  if (on) g.flags.openings = 1; else delete g.flags.openings;
+  if (fog) g.flags.staffFog = 1; else delete g.flags.staffFog;
+}
 if (stop) g.flags.hist = stop;
-if (on) g.flags.openings = 1; else delete g.flags.openings;
-if (fog) g.flags.staffFog = 1; else delete g.flags.staffFog;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const when = (t: number): string => { const d = turnToDate(t); return `${MONTHS[d.month]} ${d.year}`; };
@@ -44,7 +55,7 @@ const log: string[] = [];
 const count: Record<string, number> = {};
 openingWatch.tell = (e) => {
   count[e.what] = (count[e.what] ?? 0) + 1;
-  const why = e.why === 'help' ? `to help ${e.friend}` : e.why === 'tied' ? `tied ${(e.tied ?? 0).toFixed(2)} against ${e.with ?? '?'}` : '';
+  const why = e.why === 'took' ? `it holds ${e.friend}` : e.why === 'help' ? `to help ${e.friend}` : e.why === 'tied' ? `tied ${(e.tied ?? 0).toFixed(2)} against ${e.with ?? '?'}` : '';
   log.push(`  ${when(e.turn)}  ${e.nat} ${e.what === 'attack' ? 'opens an offensive on' : e.what === 'local' ? 'strikes at a weak point of' : e.what === 'effort' ? 'names a main effort against' : e.what === 'up' ? 'brings its army up against' : e.what === 'off' ? 'stands down from' : 'declares war on'} ${e.on}${why ? ` (${why}${e.ask !== undefined ? `, odds x${e.ask.toFixed(2)}` : ''})` : ''}`);
 };
 
@@ -73,8 +84,8 @@ function peaceRows(): void {
 const t0 = Date.now();
 const wars: string[] = [];
 const news: string[] = [];
-const TOLD = /takes its chance|take the weight off|draw his army off|bringing its army up|stood its army down|comes in to take|has watched/;
-if (human) { for (let k = 0; !humanUp(g) && k < 400; k++) stepAI(g); beginHuman(g); }
+const TOLD = /takes its chance|take the weight off|draw his army off|bringing its army up|stood its army down|comes in to take|has watched|means to take back/;
+if (human && !saved) { for (let k = 0; !humanUp(g) && k < 400; k++) stepAI(g); beginHuman(g); }
 for (let m = 0; m < months && (!human || g.nations[human]?.alive); m++) {
   const from = g.headlines.length;
   if (verbose && m % 3 === 0) peaceRows();
@@ -89,7 +100,7 @@ for (let m = 0; m < months && (!human || g.nations[human]?.alive); m++) {
   }
 }
 const md5 = createHash('md5').update(saveGame(g)).digest('hex').slice(0, 10);
-console.log(`seed ${seed}${human ? ` human ${human}` : ''} months ${months} stop ${g.flags.hist ?? 3} chances ${on ? 'ON' : 'off'} fog ${fog ? 'ON' : 'off'} ${((Date.now() - t0) / 1000).toFixed(1)}s save ${md5} | ${Object.keys(count).sort().map((k) => `${k} ${count[k]}`).join(', ') || 'no chance taken'}`);
+console.log(`${saved ? `${saved} carried on,` : `seed ${seed}`}${human ? ` human ${human}` : ''} months ${months} stop ${g.flags.hist ?? 3} chances ${g.flags.openings === 1 ? 'ON' : 'off'} fog ${g.flags.staffFog === 1 ? 'ON' : 'off'} ${((Date.now() - t0) / 1000).toFixed(1)}s save ${md5} | ${Object.keys(count).sort().map((k) => `${k} ${count[k]}`).join(', ') || 'no chance taken'}`);
 for (const l of log) console.log(l);
 if (human) { console.log(` what ${human} was told${g.nations[human]?.alive ? '' : ' (it fell)'}:`); for (const l of news) console.log(l); }
 console.log(' wars declared:');

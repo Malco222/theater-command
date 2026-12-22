@@ -76,12 +76,13 @@
     "again": 6
   },
   "atPeace": {
-    "_about": "A country at peace with the one it watches. 'odds': the strength ratio in prospect on the frontier it takes to bring the army up (0.9 of it) and to march; 'keep': while the army comes up the opening holds for as long as the army watched looks taken up to this share of the staff's eye; 'helpFrom': a friend's trouble this deep is a reason by itself, weighed by the staff's loyalty; 'push': months the war is pressed once begun; 'boost': a great choice the staff already has against a country (open.json) is taken up this much likelier, at the most, while that country's army is taken up. 'alone': a country outside both sides has nobody's war to cover it, so it goes only where its own field army is at least this share of what the country it watches still has free (its army as known, less the part taken up).",
+    "_about": "A country at peace with the one it watches. 'odds': the strength ratio in prospect on the frontier it takes to bring the army up (0.9 of it) and to march; 'keep': while the army comes up the opening holds for as long as the army watched looks taken up to this share of the staff's eye; 'helpFrom': a friend's trouble this deep is a reason by itself, weighed by the staff's loyalty; 'push': months the war is pressed once begun; 'boost': a great choice the staff already has against a country (open.json) is taken up this much likelier, at the most, while that country's army is taken up. 'alone': a country outside both sides has nobody's war to cover it, so it goes only where its own field army is at least this share of what the country it watches still has free (its army as known, less the part taken up). 'took': a country that made war on a member of a side, beat it and still holds any of its ground is that side's enemy, also once nobody is at war with it any more: a member staff whose loyalty is at least this, and whose field army is at least 'alone' of what the taker has free, goes for it on that account alone, by the same lines (the odds on the frontier, the warning, the army coming up), for as long as the country holds that ground.",
     "odds": 1.15,
     "keep": 0.75,
     "helpFrom": 0.55,
     "push": 3,
     "boost": 1,
-    "alone": 0.5
+    "alone": 0.5,
+    "took": 0.35
   }
 }
