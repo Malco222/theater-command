@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 14ccc0d0a 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 58b5711e5 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -103567,7 +103567,10 @@
           } else if (d < cost[k2]) cost[k2] = d;
         }
       });
-      for (let k2 = 0; k2 < N; k2++) {
+      const known = new Uint8Array(N);
+      const dear = (k2) => {
+        if (known[k2]) return cost[k2];
+        known[k2] = 1;
         const d = cost[k2];
         let v = d < HARD ? go.trunk : soft?.[k2] ? go.lane ?? 0 : d < go.room ? go.near * (go.room - d) / go.room : 0;
         const g3 = ground?.(X0 + k2 % C5 * STEP, Y0 + Math.floor(k2 / C5) * STEP);
@@ -103575,11 +103578,12 @@
         else if (g3 === "house") v = Math.max(v, go.house);
         else if (g3 === "bank") v += go.bank;
         cost[k2] = 1 + v;
-      }
+        return cost[k2];
+      };
       const at4 = (x, y) => Math.max(0, Math.min(R3 - 1, Math.round((y - Y0) / STEP))) * C5 + Math.max(0, Math.min(C5 - 1, Math.round((x - X0) / STEP)));
       const s = at4(x0, y0), g2 = at4(x1, y1);
       if (s === g2) return { pts: [[x1, y1]], thru: /* @__PURE__ */ new Set() };
-      if (cost[s] === Infinity) cost[s] = 1;
+      if (dear(s) === Infinity) cost[s] = 1;
       const gs = new Float32Array(N).fill(Infinity), from2 = new Int32Array(N).fill(-1), shut = new Uint8Array(N), gc = g2 % C5, gr = (g2 - gc) / C5;
       const h = (i) => {
         const c = i % C5, dx = Math.abs(c - gc), dy = Math.abs((i - c) / C5 - gr);
@@ -103634,7 +103638,7 @@
           const cc = c + a, rr = r + b;
           if (!a && !b || cc < 0 || rr < 0 || cc >= C5 || rr >= R3) continue;
           const j = rr * C5 + cc;
-          if (shut[j] || cost[j] === Infinity) continue;
+          if (shut[j] || dear(j) === Infinity) continue;
           const v = gs[i] + STEP * (a && b ? 1.4142 : 1) * 0.5 * (cost[i] + cost[j]);
           if (v < gs[j]) {
             gs[j] = v;
@@ -103655,7 +103659,7 @@
         const d = Math.hypot(bx - ax, by2 - ay), n = Math.max(1, Math.ceil(d / (STEP * 0.75)));
         let sum3 = 0;
         for (let k2 = 0; k2 <= n; k2++) {
-          const v = cost[at4(ax + (bx - ax) * k2 / n, ay + (by2 - ay) * k2 / n)];
+          const v = dear(at4(ax + (bx - ax) * k2 / n, ay + (by2 - ay) * k2 / n));
           sum3 += k2 && k2 < n ? v : v / 2;
         }
         return sum3 / n * d;

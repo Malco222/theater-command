@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 14ccc0d0a 2026-12-22. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 58b5711e5 2026-12-22. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -4184,7 +4184,10 @@
           } else if (d < cost[k2]) cost[k2] = d;
         }
       });
-      for (let k2 = 0; k2 < N; k2++) {
+      const known = new Uint8Array(N);
+      const dear = (k2) => {
+        if (known[k2]) return cost[k2];
+        known[k2] = 1;
         const d = cost[k2];
         let v = d < HARD ? go.trunk : soft?.[k2] ? go.lane ?? 0 : d < go.room ? go.near * (go.room - d) / go.room : 0;
         const g2 = ground?.(X0 + k2 % C * STEP, Y0 + Math.floor(k2 / C) * STEP);
@@ -4192,11 +4195,12 @@
         else if (g2 === "house") v = Math.max(v, go.house);
         else if (g2 === "bank") v += go.bank;
         cost[k2] = 1 + v;
-      }
+        return cost[k2];
+      };
       const at = (x, y) => Math.max(0, Math.min(R - 1, Math.round((y - Y0) / STEP))) * C + Math.max(0, Math.min(C - 1, Math.round((x - X0) / STEP)));
       const s = at(x0, y0), g = at(x1, y1);
       if (s === g) return { pts: [[x1, y1]], thru: /* @__PURE__ */ new Set() };
-      if (cost[s] === Infinity) cost[s] = 1;
+      if (dear(s) === Infinity) cost[s] = 1;
       const gs = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), shut = new Uint8Array(N), gc = g % C, gr = (g - gc) / C;
       const h = (i) => {
         const c = i % C, dx = Math.abs(c - gc), dy = Math.abs((i - c) / C - gr);
@@ -4251,7 +4255,7 @@
           const cc = c + a, rr = r + b;
           if (!a && !b || cc < 0 || rr < 0 || cc >= C || rr >= R) continue;
           const j = rr * C + cc;
-          if (shut[j] || cost[j] === Infinity) continue;
+          if (shut[j] || dear(j) === Infinity) continue;
           const v = gs[i] + STEP * (a && b ? 1.4142 : 1) * 0.5 * (cost[i] + cost[j]);
           if (v < gs[j]) {
             gs[j] = v;
@@ -4272,7 +4276,7 @@
         const d = Math.hypot(bx - ax, by2 - ay), n = Math.max(1, Math.ceil(d / (STEP * 0.75)));
         let sum = 0;
         for (let k2 = 0; k2 <= n; k2++) {
-          const v = cost[at(ax + (bx - ax) * k2 / n, ay + (by2 - ay) * k2 / n)];
+          const v = dear(at(ax + (bx - ax) * k2 / n, ay + (by2 - ay) * k2 / n));
           sum += k2 && k2 < n ? v : v / 2;
         }
         return sum / n * d;
