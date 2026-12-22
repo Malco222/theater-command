@@ -227,6 +227,7 @@ import { thePlace } from '../../../src/campaign/bombers';
 import { kitLine, pressedOn, setPressed } from '../../../src/campaign/pressed';
 import { diaryEntries, diaryOn, setDiary } from '../../../src/campaign/diary';
 import { chanceWords as heldChanceWords, heldOn, heldRibbon, setHeld } from '../../../src/campaign/heldline';
+import { ARMISTICE, armisticeArmyOn, setArmisticeArmy } from '../../../src/campaign/armistice';
 import { setWorn, wornLine, wornOn, WORN } from '../../../src/campaign/wornout';
 import { HOSP, hospOn, setHosp, woundedLine } from '../../../src/campaign/fieldhospitals';
 import { interceptsOn, setIntercepts } from '../../../src/campaign/intercepts';
@@ -1248,6 +1249,8 @@ function drawView(step = false) {
     crewRoll: crewRollOn(s),
     // (Release 2) The war diary (diary.ts), the 'held the line' medal (heldline.ts) and supply dumps that burn (dumpfires.ts).
     warDiary: diaryOn(s), heldLine: heldOn(s), dumpFires: dumpFiresOn(s),
+    // (Release 2, armistice.ts) Whether the armistice leaves Vichy France an army at home.
+    armisticeArmy: armisticeArmyOn(s),
     // (Release 2, batch 3) Worn out in the line (wornout.ts).
     wornOut: wornOn(s),
     // (Release 2, batch 3) Field hospitals (fieldhospitals.ts).
@@ -9799,6 +9802,15 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'Held the line is off: no medal is given, and those given are taken back.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'armisticearmyrule') {
+    // (Release 2, armistice.ts) The Armistice Army, switched in any month; it acts on the day France signs.
+    ok = setArmisticeArmy(s, part[1] === 'on');
+    const signed = !s.nations.FRA?.alive || !!s.nations.VIC?.alive;
+    note = armisticeArmyOn(s)
+      ? `The Armistice Army is on: if France signs an armistice, the French troops standing in the south stay under arms for the new government at Vichy, up to ${ARMISTICE.army.most} divisions without tanks or heavy guns, and one corps guards its capital.${signed ? ' In this war France has already fallen, so nothing changes.' : ''}`
+      : `The Armistice Army is off: an armistice disbands every French corps in France, and Vichy France is left with its troops overseas only.${signed && s.nations.VIC?.alive ? ' The army Vichy France has now stays.' : ''}`;
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'wornoutrule') {
     // (Release 2, wornout.ts) Worn out in the line, switched in any month.
     ok = setWorn(s, part[1] === 'on');
@@ -11538,6 +11550,8 @@ Object.assign((globalThis as Record<string, unknown>).TC as object, offerCalls(g
 // (Release 2) The war diary, the 'held the line' medal and supply dumps that burn: TC.<name>(on) at any time; the options page uses act('<id>rule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).warDiary = (on: boolean) => { const s = game(); setDiary(s, !!on); return { on: diaryOn(s) }; };
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).heldLine = (on: boolean) => { const s = game(); setHeld(s, !!on); return { on: heldOn(s) }; };
+// (Release 2, armistice.ts) The Armistice Army: TC.armisticeArmy(on) at any time; the options page uses act('armisticearmyrule:on' / ':off').
+((globalThis as Record<string, unknown>).TC as Record<string, unknown>).armisticeArmy = (on: boolean) => { const s = game(); setArmisticeArmy(s, !!on); return { on: armisticeArmyOn(s) }; };
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).dumpFires = (on: boolean) => { const s = game(); setDumpFires(s, !!on); return { on: dumpFiresOn(s) }; };
 // (Release 2, batch 3) Worn out in the line: TC.wornOut(on) at any time; the options page uses act('wornoutrule:on' / ':off').
 ((globalThis as Record<string, unknown>).TC as Record<string, unknown>).wornOut = (on: boolean) => { const s = game(); setWorn(s, !!on); return { on: wornOn(s) }; };
@@ -11602,6 +11616,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   crewrollrule: (s) => setCrewRoll(s, true) && crewRollOn(s),
   diaryrule: (s) => setDiary(s, true) && diaryOn(s),
   heldlinerule: (s) => setHeld(s, true) && heldOn(s),
+  // (Release 2, armistice.ts: the Armistice Army, switched in any month; it acts on the day France signs, so a war
+  // where France has fallen is left as it is.)
+  armisticearmyrule: (s) => setArmisticeArmy(s, true) && armisticeArmyOn(s),
   dumpfiresrule: (s) => setDumpFires(s, true) && dumpFiresOn(s),
   // (Release 2, game.ts trueReach: true reach on the old chart, taken only as a September 1939 war opens
   // (trueReachSettable), so an older war and a later start are left as they are. The design director's 480-war fairness

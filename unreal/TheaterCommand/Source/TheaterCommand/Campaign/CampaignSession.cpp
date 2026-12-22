@@ -1510,6 +1510,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("crewRoll"), Out.bCrewRoll); // (release 2, airpages.ts)
 	Object->TryGetBoolField(TEXT("warDiary"), Out.bWarDiary); // (release 2, diary.ts)
 	Object->TryGetBoolField(TEXT("heldLine"), Out.bHeldLine); // (release 2, heldline.ts)
+	Object->TryGetBoolField(TEXT("armisticeArmy"), Out.bArmisticeArmy); // (release 2, armistice.ts)
 	Object->TryGetBoolField(TEXT("dumpFires"), Out.bDumpFires); // (release 2, dumpfires.ts)
 	Object->TryGetBoolField(TEXT("trueReachOn"), Out.bTrueReachOn); // (release 2, game.ts trueReach)
 	Object->TryGetBoolField(TEXT("trueReachCan"), Out.bTrueReachCan);

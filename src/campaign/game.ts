@@ -92,6 +92,7 @@ import { heldTheLine, heldWords } from './heldline';
 import { edge, wornMonth } from './wornout';
 import { hospOn, woundedBook, woundedMonth } from './fieldhospitals';
 import { diaryMonth } from './diary';
+import { armisticeArmy, armisticeArmyOn, armyNews, guardSeat } from './armistice';
 
 /** Rules for campaigning deep inside the Soviet Union. See data/campaign/east.json. */
 export const EASTERN = eastData as unknown as {
@@ -4540,10 +4541,15 @@ export function capitulate(g: Game, nat: string, by: string, said?: string): voi
   delete X.freedOn;
   // The far side (ruling 199(b)): its forces on far ground that passes into keeping stay at their posts and answer to the keeper.
   const keeping = keptForces(g, nat, by, armistice ? (r) => r.vichy : undefined);
+  // (Release 2, armistice.ts, behind its switch) The Armistice Army: the French corps standing on the ground the new
+  // government keeps at home stay under arms for it too, as far as the terms allow. Without it all of them are struck
+  // off, and Vichy France stands from its first day with no soldier at home.
+  const army = armistice && armisticeArmyOn(g) ? armisticeArmy(g, nat) : null;
   for (const c of g.corps.filter((c) => c.nat === nat)) {
     const at = g.regions[c.reg];
     // The Army of Africa stays at its posts and answers to the new government.
     if (armistice && at.vichy && at.overseas && at.ctrl === 'FRA') { c.nat = 'VIC'; c.hold = true; numbersUnderFlag(g, c); continue; }
+    if (army?.kept.includes(c)) { c.nat = 'VIC'; c.hold = true; numbersUnderFlag(g, c); continue; }
     removeCorps(g, c);
   }
   endVoyages(g, nat);
@@ -4589,7 +4595,9 @@ export function capitulate(g: Game, nat: string, by: string, said?: string): voi
     // (Its distances are counted the month it has a capital, as every other country's are on the day it is drawn:
     // a beaten Vichy corps falls back toward Auvergne whatever year the campaign began in.)
     if (cap) { cap.cap = true; V.capital = cap.id; g.capDist.VIC = capitalDistances(g, cap.id); }
-    headline(g, 'fall', 'France signs an armistice. The north and the Atlantic coast are occupied; a new government at Vichy keeps the south.', 'FRA', undefined, { arm: 'land', won: by, lost: 'FRA' });
+    // (Release 2, armistice.ts) One corps of the army it keeps at home stands at its seat.
+    if (cap && army) guardSeat(g, army, cap, (c, to) => relocate(g, c, to));
+    headline(g, 'fall', `France signs an armistice. The north and the Atlantic coast are occupied; a new government at Vichy keeps the south.${army ? armyNews(army) : ''}`, 'FRA', undefined, { arm: 'land', won: by, lost: 'FRA' });
   } else {
     headline(g, 'fall', said ?? `${theName(X, true)} capitulates to ${theName(g.nations[by])}.`, nat, undefined, { arm: 'land', won: by, lost: nat });
   }
