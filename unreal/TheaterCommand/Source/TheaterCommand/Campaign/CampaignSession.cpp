@@ -3258,6 +3258,26 @@ FMonthResult FCampaignSession::ReadMonth(const TSharedPtr<FJsonObject>& Object, 
 			}
 		}
 	}
+	// ---- (release 2, tc.UI.MomentBanner) The declarations of war and the events, each with whose it is and its own title:
+	// the rules have always sent them ("headlines"), and the big moments' banner is told from them.
+	const TArray<TSharedPtr<FJsonValue>>* Every = nullptr;
+	if (Object->TryGetArrayField(TEXT("headlines"), Every))
+	{
+		for (const TSharedPtr<FJsonValue>& Value : *Every)
+		{
+			const TSharedPtr<FJsonObject> Entry = Value->AsObject();
+			FString Kind;
+			if (!Entry.IsValid() || !Entry->TryGetStringField(TEXT("kind"), Kind) || (Kind != TEXT("war") && Kind != TEXT("event")))
+			{
+				continue;
+			}
+			FNewsCard& Line = (Kind == TEXT("war") ? Out.Wars : Out.Events).AddDefaulted_GetRef();
+			Entry->TryGetStringField(TEXT("nat"), Line.Tag);
+			Entry->TryGetStringField(TEXT("head"), Line.Title);
+			Entry->TryGetStringField(TEXT("text"), Line.Text);
+		}
+	}
+	// ---- (end release 2)
 	Object->TryGetStringField(TEXT("fallen"), Out.Fallen);
 	// (Release 2; Brian, 24 November 2026 18:30Z) The units handed over to him as his month opened.
 	const TArray<TSharedPtr<FJsonValue>>* ReadyList = nullptr;

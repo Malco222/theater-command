@@ -7303,7 +7303,8 @@ namespace
 					// the left and the chips on the right, whatever their widths today, and folds onto a second line
 					// sooner than cross either or lose its end.)
 					+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top)
-					.Padding(TAttribute<FMargin>::CreateLambda([this]() { return NoticeGap(nullptr); }))
+					// (release 2, tc.UI.MomentBanner: and under a big moment's banner while one stands)
+					.Padding(TAttribute<FMargin>::CreateLambda([this]() { FMargin Gap = NoticeGap(nullptr); Gap.Top += MomentRoom(); return Gap; }))
 					[
 						Piece(SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(24.0f, 10.0f))
 						.Visibility_Lambda([this]()
@@ -7378,6 +7379,59 @@ namespace
 							// ---- (end release 2)
 						])
 					]
+
+					// ---- (release 2, tc.UI.MomentBanner; Brian, 16 December 2026: "very choppy, clunky, and hard to navigate and
+					// get really immersed in it") A big moment of the month: a slim banner at the top of the map, the flag, the
+					// headline, the place, one line and the keys it answers to. It dims nothing and no click falls on it; it
+					// keeps to the same gap as the news line, which stands under it meanwhile; it leaves by itself.
+					+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top)
+					.Padding(TAttribute<FMargin>::CreateLambda([this]() { return NoticeGap(nullptr); }))
+					[
+						Piece(SAssignNew(MomentPiece, SBorder).BorderImage(&PanelBrush).Padding(FMargin(22.0f, 9.0f, 26.0f, 10.0f))
+						.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetMomentBanner() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
+						.BorderBackgroundColor_Lambda([this]() { return FSlateColor(FLinearColor(1.0f, 1.0f, 1.0f, Controller.IsValid() ? Controller->GetMomentBannerShown() : 0.0f)); })
+						.ColorAndOpacity_Lambda([this]() { return FLinearColor(1.0f, 1.0f, 1.0f, Controller.IsValid() ? Controller->GetMomentBannerShown() : 0.0f); })
+						[
+							SNew(SHorizontalBox)
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 16.0f, 0.0f)
+							[
+								SNew(SBox).WidthOverride(48.0f).HeightOverride(32.0f)
+								[
+									SNew(SImage).Image_Lambda([this]() { const FMomentBanner* Up = Controller.IsValid() ? Controller->GetMomentBanner() : nullptr; return FlagBrush(Up ? Up->Tag : FString()); })
+								]
+							]
+							+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+							[
+								SNew(SVerticalBox)
+								+ SVerticalBox::Slot().AutoHeight()
+								[
+									SNew(STextBlock).Font(Serif(TEXT("Bold"), 19.0f, 40))
+									.WrapTextAt_Lambda([this]() { return MomentWide(); })
+									.ColorAndOpacity_Lambda([this]() { const FMomentBanner* Up = Controller.IsValid() ? Controller->GetMomentBanner() : nullptr; return FSlateColor(Up && !Up->bGood ? Alarm : BrightBrass); })
+									.Text_Lambda([this]() { const FMomentBanner* Up = Controller.IsValid() ? Controller->GetMomentBanner() : nullptr; return Up ? FText::FromString(Up->Head) : FText::GetEmpty(); })
+								]
+								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 3.0f, 0.0f, 0.0f)
+								[
+									SNew(STextBlock).Font(Typed(12)).ColorAndOpacity(Cream).LineHeightPercentage(1.1f)
+									.WrapTextAt_Lambda([this]() { return MomentWide(); })
+									.Text_Lambda([this]() { const FMomentBanner* Up = Controller.IsValid() ? Controller->GetMomentBanner() : nullptr; return Up ? FText::FromString(Up->Line) : FText::GetEmpty(); })
+								]
+								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 6.0f, 0.0f, 0.0f)
+								[
+									SNew(STextBlock).Font(Typed(10)).ColorAndOpacity(Brass)
+									.WrapTextAt_Lambda([this]() { return MomentWide(); })
+									.Text_Lambda([this]()
+									{
+										const FMomentBanner* Up = Controller.IsValid() ? Controller->GetMomentBanner() : nullptr;
+										if (!Up) { return FText::GetEmpty(); }
+										const FString Keys = Controller->GetMomentBannerKeys();
+										return FText::FromString(Up->Place.IsEmpty() ? Keys : Up->Place.ToUpper() + TEXT("      ") + Keys);
+									})
+								]
+							]
+						])
+					]
+					// ---- (end release 2)
 
 					// The adviser: the first steps of a campaign, each ticked as it is done. He can be sent away.
 					// (Release 2: the map gets the screen.) He stands 12 under the date card, whatever its height now, and
@@ -11845,6 +11899,34 @@ namespace
 			}
 			return FMargin(From, 112.0f, FMath::Max(Whole - To, 0.0f), 0.0f);
 		}
+
+		// ---- (release 2, tc.UI.MomentBanner)
+		/** How wide a line of the big moment's banner may be: the news line's gap less the banner's margins and its flag, and never a long way across the screen. */
+		float MomentWide() const
+		{
+			float Width = 800.0f;
+			NoticeGap(&Width);
+			return FMath::Clamp(Width - 116.0f, 200.0f, 620.0f);
+		}
+
+		/** The room the banner takes at the top of the gap while one stands, for the news line under it; nothing otherwise. */
+		float MomentRoom() const
+		{
+			if (!Controller.IsValid() || !Controller->GetMomentBanner() || !ScreenRoot.IsValid() || !MomentPiece.IsValid())
+			{
+				return 0.0f;
+			}
+			Follow(ScreenRoot);
+			Follow(MomentPiece);
+			const FGeometry& Frame = PlaceOf(*ScreenRoot);
+			const FGeometry& Its = PlaceOf(*MomentPiece);
+			if (Its.GetLocalSize().Y < 1.0f)
+			{
+				return 0.0f;
+			}
+			return static_cast<float>(Frame.AbsoluteToLocal(Its.GetAbsolutePosition() + Its.GetAbsoluteSize()).Y - Frame.AbsoluteToLocal(Its.GetAbsolutePosition()).Y) + 10.0f;
+		}
+		// ---- (end release 2)
 
 		/** Whether a widget is on the screen now: it, and every box it stands in up to the screen's own, is shown. */
 		bool IsShownNow(const TSharedRef<SWidget>& Widget) const
@@ -26102,6 +26184,7 @@ namespace
 		TArray<TWeakPtr<SWidget>> FootPieces; // (release 2) the panels along the screen's foot that can reach up to it
 		int32 ShownAdviser = -1;
 		TSharedPtr<SHorizontalBox> WatchStrip;
+		TSharedPtr<SBorder> MomentPiece; // (release 2, tc.UI.MomentBanner) the big moment's banner: the news line stands under it
 		TWeakPtr<SWidget> TopDoorsPiece; // (release 2) the doors, the guide and the menu, and the end of the month: the date strip keeps clear of them
 		TWeakPtr<SWidget> SlimMenuPiece; // (release 2, tc.UI.SlimBar) the slim bar's MENU button: the menu hangs under it
 		TWeakPtr<SWidget> TopLeftPiece; // the calendar plate, and

@@ -653,7 +653,7 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 {
 	FCampaignSession* Session = Player.GetSession();
 	const ACampaignMapActor* Map = Player.GetMap();
-	bMissing = bMute = bError = bSaidWhy = bMonth = bPan = bLook = false;
+	bMissing = bMute = bError = bSaidWhy = bMonth = bPan = bLook = bFilm = false;
 	bAir = bAirDid = bAirHandBack = false;
 	AirWait.Reset();
 	bLand = bLandDid = bLandHandBack = false;
@@ -1130,6 +1130,8 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		else if (Key == TEXT("space")) { Player.PressSpace(); }
 		else if (Key == TEXT("t")) { Player.ToggleDayNight(); }
 		else if (Key == TEXT("r")) { Player.OpenReports(); }
+		else if (Key == TEXT("k")) { Player.KeyMoment(); bFilm = Player.GetNewsreel().bOn; } // (release 2, tc.UI.MomentBanner: the banner's film or card; the picture is taken while the film runs)
+		else if (Key == TEXT("g")) { Player.PressGo(); } // (release 2: SHOW ME, TAKE ME THERE, or the banner's place)
 		else if (Key == TEXT("1"))
 		{
 			// (release 2, tc.UI.BuildDoor: the key 1 as its binding gives it, OpenScreen1: the BUILD door with the switch on, else the arsenal)
@@ -2132,7 +2134,7 @@ bool FStepPlayer::Tick(ACampaignPlayerController& Player, float DeltaSeconds)
 		const bool bBusy = Player.IsBusyForSteps() && (!bAir || bAirHandBack) && (!bLand || bLandHandBack);
 		// (release 2, tc.UI.BattlePortraits: a foot soldier's card waits for the battle's man, read aside, to stand in it)
 		const bool bMenComing = !bAir && !bLand && Player.GetMap() && Player.GetMap()->AreBattlePortraitsComing();
-		if (Clock < Settle || (bBusy && Clock < (bMonth ? 120.0f : 20.0f)) || (bMenComing && Clock < 20.0f)
+		if (Clock < Settle || (bBusy && Clock < (bMonth ? 120.0f : bFilm ? 5.5f : 20.0f)) || (bMenComing && Clock < 20.0f)
 			|| (!AirWait.IsEmpty() && Clock < AirWaitMost() && AirWaiting())
 			|| (!LandWait.IsEmpty() && Clock < 900.0f && LandWaiting()))
 		{
