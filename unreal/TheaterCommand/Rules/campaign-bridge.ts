@@ -91,7 +91,7 @@ import { COMMAND, SKILLS, corpsOf, fit, generalOf, rankOf, vacant, waiting, whyN
 import { STORIES, awardTitle, citation, designation, diaryText, fameOf, grade, honourDef, honoursOf, isGuards, stat, takeOver } from '../../../src/campaign/stories';
 import { KIND, MEN_PER_DIV, TERRAIN_DEF } from '../../../src/campaign/types';
 import { MANPOWER } from '../../../src/campaign/manpower';
-import { GOALS, GOAL_KEYS, goalChecks, goalEnds, goalState, goalWhen, judgeGoals, openGoals } from '../../../src/campaign/goals';
+import { GOALS, GOAL_KEYS, GOAL_NAME, adoptGoals, goalBarred, goalChecks, goalEnds, goalOf, goalState, goalWhen, judgeGoals, openGoals, type GoalCheck, type GoalKey } from '../../../src/campaign/goals';
 import { isOpen, startOpen } from '../../../src/campaign/staff';
 import { airPiece } from '../../../src/campaign/airversion';
 import { customCalls } from './custom-bridge';
@@ -190,11 +190,11 @@ import {
   type Deed, type Lesson, type Moment, type Notebook,
 } from '../../../src/campaign/lessons';
 import { cutThroughGuns } from '../../../src/campaign/rails';
-import type { BattleReport, Build, Corps, Game, Kind, Posture, Region } from '../../../src/campaign/types';
+import type { BattleReport, Build, Corps, Game, Kind, Nation, Posture, Region } from '../../../src/campaign/types';
 import { seaWhat, seaWhere } from '../../../src/campaign/sea-words';
 import { patrolLoss } from '../../../src/campaign/seapatrol';
 import { bargainCalls } from './bargains-look';
-import { bargainRules, setBargains, setSplitSale, splitSaleOn, SPLIT } from '../../../src/campaign/bargains';
+import { bargainRules, heldOf, rowById, setBargains, setSplitSale, splitSaleOn, SPLIT } from '../../../src/campaign/bargains';
 import { WATCH, keepsWatch, orderWatch, setWatch, watchCost, watchOn, whyNoWatch } from '../../../src/campaign/watch';
 import { SURPLUS, orderSurplus, setSurplus, surplusBuyer, surplusCount, surplusOffers, surplusOn, surplusOrders, type SurplusKind } from '../../../src/campaign/surplus';
 import {
@@ -2396,7 +2396,7 @@ function starts() {
         aims: side.nat && group.from === 1
           ? GOAL_KEYS.map((key) => {
             const goal = GOALS[side.nat!]?.[key];
-            return goal ? `${key === 'short' ? 'Short campaign' : 'Long campaign'}: ${goal.text}` : '';
+            return goal ? `${upFirst(GOAL_NAME[key])}: ${goal.text}` : '';
           }).filter(Boolean)
           : [],
       })),
@@ -2692,6 +2692,8 @@ function load(text: string) {
   swapAsked = ''; wreckAsked = ''; offersAsked = ''; // (nothing asked in the campaign being left is remembered in this one)
   fallenNation = null;
   forgetOwnOrders();
+  // (Release 2, goals.ts: a war saved before the smaller countries had goals takes them up where it stands.)
+  if (g.human) adoptGoals(g, g.human);
   // (The campaign playtest of 22 December 2026, its patch: the first card after a load counted the month before again,
   // Germany's 13 battles as 22.) The month's mark a save carries: what the card that closes this month is counted from.
   const bookKept = bookOfSave(g);
@@ -4311,13 +4313,17 @@ function endMonth() {
   // (not when the country itself has fallen: that is told in its own way, and there is no playing on)
   if (me0 && s.nations[me0] && !fallen) {
     GOAL_KEYS.forEach((key, i) => {
-      const now = goalState(s, key), goal = GOALS[me0]?.[key];
+      const now = goalState(s, key), goal = goalOf(s, me0, key);
       if (!goal || goals0[i] !== 'open' || (now !== 'won' && now !== 'lost')) return;
+      // (Release 2: the bold campaign is an offer. One that runs out untaken is a line of the month's news and the
+      // page's "Not taken up", and no card: there is nothing to mourn.)
+      if (key === 'bold' && now === 'lost') return;
+      const longOpen = key === 'short' && goalState(s, 'long') === 'open' && !!goalOf(s, me0, 'long');
       announce.unshift({
         nat: me0, title: now === 'won' ? `VICTORY: ${goal.title.toUpperCase()}` : `${goal.title.toUpperCase()}: THE CHANCE IS GONE`,
-        text: now === 'won' ? `${goal.text} It is done. The ${key === 'short' ? 'short' : 'long'} campaign is won.` : `${goal.text} It was not to be: the ${key === 'short' ? 'short' : 'long'} campaign is lost.`,
-        more: now === 'won' ? (key === 'short' ? 'The war goes on, and the long campaign is still to win. You can play on as long as you like.' : 'You can play on as long as you like.') : 'The war goes on, and you can play on as long as you like.',
-        kicker: `${key === 'short' ? 'The short campaign' : 'The long campaign'} \u00B7 ${turnToDate(month0).label}`,
+        text: now === 'won' ? `${goal.text} It is done. The ${GOAL_NAME[key]} is won.` : `${goal.text} It was not to be: the ${GOAL_NAME[key]} is lost.`,
+        more: now === 'won' ? (longOpen ? 'The war goes on, and the long campaign is still to win. You can play on as long as you like.' : 'You can play on as long as you like.') : 'The war goes on, and you can play on as long as you like.',
+        kicker: `The ${GOAL_NAME[key]} \u00B7 ${turnToDate(month0).label}`,
         facts: goalChecks(s, me0, goal).slice(0, 3).map((c) => ({ label: c.label, value: c.done ? 'done' : 'not done' })),
         region: capitalOfNat(me0), good: now === 'won', ending: true,
       });
@@ -4371,10 +4377,10 @@ function endMonth() {
       `${held} province${held === 1 ? '' : 's'} under your flag${held > own ? `, ${held - own} more than your own country` : held < own ? `, ${own - held} of your own in other hands` : ''}. ${divs} division${divs === 1 ? '' : 's'} in the field.`,
     ];
     for (const key of GOAL_KEYS) {
-      const goal = GOALS[me.id]?.[key];
-      if (!goal || goalState(s, key) !== 'open') continue;
+      const goal = goalOf(s, me.id, key);
+      if (!goal || goalState(s, key) !== 'open' || goalBarred(s, me.id, goal)) continue;
       const checks = goalChecks(s, me.id, goal);
-      lines.push(`${key === 'short' ? 'The short campaign' : 'The long campaign'}: ${checks.filter((c) => c.done).length} of ${checks.length} done, ${goalWhen(goal, (t: number) => turnToDate(t).label)}.`);
+      lines.push(`The ${GOAL_NAME[key]}: ${checks.filter((c) => c.done).length} of ${checks.length} done, ${goalWhen(goal, (t: number) => turnToDate(t).label)}.`);
       break;
     }
     const months = s.turn - 1;
@@ -5530,6 +5536,8 @@ function todoOf(s: Game): { k: string; t: string; tip: string; tone?: number }[]
   const out: { k: string; t: string; tip: string; tone?: number }[] = [];
   const me = s.human && s.nations[s.human]?.alive ? s.nations[s.human] : null;
   if (!me || !humanUp(s) || onEve(s)) return out;
+  // (Release 2) The next step toward his nearest open goal, where the map does not already say it: first in the list.
+  try { const row = goalRow(s, me); if (row) out.push(row); } catch { /* a campaign without goals */ }
   // A general waiting for a command while a corps he may take has nobody.
   const open = vacant(s, me.id).filter((c) => !c.dead);
   const free = open.length ? waiting(s, me.id).filter((x) => open.some((c) => !whyNotAssign(s, x, c))) : [];
@@ -6700,6 +6708,101 @@ function shellPage(s: Game, id: number, region: number): Page | null {
   };
 }
 
+/** The side a country stands with, for the end of a sentence: "the League", "the Allies". */
+const sideWords = (n: Nation): string => { const b = bloc(n); return b === 'league' ? LEAGUE.name : b === 'axis' ? 'the Axis' : b === 'allies' ? 'the Allies' : 'nobody'; };
+
+/**
+ * How one thing a goal asks for stands today, as the objectives page says it under the tick: who holds the city, how
+ * many divisions there are, and for a thing still open the screen that deals with it (release 2: the goals of the
+ * smaller countries ask for armies, leagues and trade contracts, which no "GO THERE" answers).
+ */
+function goalLine(s: Game, me: string, c: GoalCheck): string {
+  const r = c.place !== undefined ? s.regions[c.place] : undefined;
+  const n = (x: number): string => (Math.round(x * 10) / 10).toLocaleString('en-US');
+  const who = c.who && s.nations[c.who] ? theName(s, c.who) : '';
+  switch (c.kind) {
+    case 'hold': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? `Held by ${theName(s, r.ctrl)}.` : `In the hands of ${theName(s, r.ctrl)}: it must be yours or an ally's.`;
+    case 'own': return !r ? (c.done ? 'Done.' : 'Not yet.') : c.done ? 'Under your flag.' : allied(s, me, r.ctrl) ? `${upFirst(theName(s, r.ctrl))} keeps it: it must be under your own flag.` : `In the hands of ${theName(s, r.ctrl)}: it must be under your own flag.`;
+    case 'all': {
+      const lost = c.names ?? [];
+      return c.done ? 'All of them are under your flag.' : `${listNames(lost.slice(0, 3))}${lost.length > 3 ? ` and ${lost.length - 3} more` : ''} ${lost.length === 1 ? 'is' : 'are'} in other hands. Take ${lost.length === 1 ? 'it' : 'them'} back before the day and the goal still stands.`;
+    }
+    case 'land': return c.done ? `${n(c.have ?? 0)} today.` : `${n(c.have ?? 0)} today: ${n((c.need ?? 0) - (c.have ?? 0))} more to take.`;
+    case 'div': return c.done ? `${n(c.have ?? 0)} today, forts not counted.` : `${n(c.have ?? 0)} today, forts not counted: ${n((c.need ?? 0) - (c.have ?? 0))} more to raise. Open ${orderDoor()} to raise them.`;
+    case 'league': {
+      if (c.done) return `Both are members of ${LEAGUE.name}.`;
+      const mine = !!s.nations[me]?.league, theirs = !!(c.who && s.nations[c.who]?.league);
+      return mine ? `${upFirst(who)} is not a member yet: invite it in DIPLOMACY.`
+        : theirs ? `${upFirst(who)} is a member of ${LEAGUE.name} and you are not: join it in DIPLOMACY, under YOUR COUNTRY'S PATH.`
+        : `Open DIPLOMACY and look under YOUR COUNTRY'S PATH: found ${LEAGUE.name} with ${who}, or join it once it stands and invite ${who}.`;
+    }
+    case 'pact': return c.done ? `You stand with ${s.nations[me] ? sideWords(s.nations[me]) : 'others'}.` : `You stand alone. Open DIPLOMACY and look under YOUR COUNTRY'S PATH: ${LEAGUE.name}, the Axis or the Allies.`;
+    case 'trade': {
+      const sold = c.have ?? 0, year = c.need ?? 12;
+      if (c.done) return sold >= year ? `${sold} months sold: a year's worth counts, with or without a buyer on the day.` : 'A buyer has it.';
+      return `No buyer today${sold ? `, and ${sold} month${sold === 1 ? '' : 's'} sold so far` : ''}. The bids come on its trade card, at your capital on the map: choose a buyer there. A contract running on the day counts, and so do ${year} months sold by then.`;
+    }
+    case 'beaten': return c.done ? 'Beaten.' : c.who && s.nations[me]?.atWar.includes(c.who) ? 'Still in the war.' : `You are at peace with ${who}: that war is yours to start, in DIPLOMACY.`;
+    case 'ashore': return c.done ? 'Ashore.' : `Not yet. Your ships carry ${s.nations[me]?.sealift ?? 0} corps a month.`;
+    default: return c.done ? 'Done.' : 'Not yet.';
+  }
+}
+
+/**
+ * The next step toward the player's nearest open goal, for the head of the chief's list (release 2; the campaign
+ * playtest of 22 December 2026: a waiting small country had no next step at all, and Germany in 1944, with only "beat
+ * the Soviet Union" left and at peace with it, was told of idle trading houses). Only what the map does not already
+ * say: an army, a league or a contract still short, and an objective held by a country he is at peace with while he
+ * fights nobody else for the goal. A war in hand needs no row. The bold campaign is an offer and never a chore.
+ */
+function goalRow(s: Game, me: Nation): { k: string; t: string; tip: string } | null {
+  for (const key of ['short', 'long'] as GoalKey[]) {
+    const goal = goalOf(s, me.id, key);
+    if (!goal || goalState(s, key) !== 'open' || goalBarred(s, me.id, goal)) continue;
+    const open = goalChecks(s, me.id, goal).filter((c) => !c.done);
+    if (!open.length) continue; // (everything holds and only the day is awaited: the next goal has the next step)
+    const head = `The ${GOAL_NAME[key]}, ${goal.title}: ${goal.text}`;
+    const fit = (t: string, short: string): string => (t.length <= 34 ? t : short);
+    const pick = (kind: GoalCheck['kind']): GoalCheck | undefined => open.find((c) => c.kind === kind);
+    const league = pick('league'), trade = pick('trade'), pact = pick('pact'), div = pick('div');
+    if (league) return { k: 'page:goals', t: fit(`YOUR GOAL: A LEAGUE WITH ${(s.nations[league.who!]?.name ?? '').toUpperCase()}`, 'YOUR GOAL NEEDS A LEAGUE'), tip: `${head} ${goalLine(s, me.id, league)}` };
+    // (A contract is his to sign only while bids stand: with none there is nothing to press, and the next thing is named.)
+    const bids = trade ? (goal.trade ?? []).map((id) => ({ row: rowById(s, id), n: Object.keys(heldOf(s, id)?.round?.bids ?? {}).length })).find((x) => x.row && x.n > 0) : undefined;
+    if (trade && bids) return { k: 'page:goals', t: 'YOUR GOAL: CHOOSE A BUYER', tip: `${head} ${bids.n === 1 ? 'One bid stands' : `${upFirst(inWords(bids.n))} bids stand`} for your ${bids.row!.name}, and nothing is sold until you choose: its trade card is at your capital on the map.` };
+    // (Only a buyer is awaited, and no bid stands yet: the next campaign has the next step.)
+    if (open.every((c) => c.kind === 'trade')) continue;
+    if (pact) return { k: 'page:goals', t: 'YOUR GOAL: DO NOT STAND ALONE', tip: `${head} ${goalLine(s, me.id, pact)}` };
+    if (div) {
+      const short = Math.ceil((div.need ?? 0) - (div.have ?? 0));
+      return { k: 'page:goals', t: `${short} DIVISION${short === 1 ? '' : 'S'} SHORT OF YOUR GOAL`, tip: `${head} You have ${Math.floor(div.have ?? 0)} of the ${div.need}. Open ${orderDoor()} to raise more.` };
+    }
+    // The country that stands between him and each thing still open: its holder, or the nation to beat. While he is
+    // at war with one of them the map says what to do. With none, the list names the one whose war is his to start: a
+    // nation to beat, or one that holds a city his own flag must fly over. (A city an ally's flag would do for is left
+    // out: neutral America is not told to march on Paris.)
+    const foeOf = (c: GoalCheck): string | null => (c.kind === 'beaten' ? c.who ?? null : (c.kind === 'hold' || c.kind === 'own') && c.place !== undefined ? s.regions[c.place].ctrl : null);
+    const stands = open.map((c) => ({ c, foe: foeOf(c) })).filter((x) => x.foe && x.foe !== me.id && s.nations[x.foe]?.alive);
+    if (stands.length && !stands.some((x) => me.atWar.includes(x.foe!))) {
+      const may = new Set(declarable(s));
+      const x = stands.find((y) => y.c.kind !== 'hold' && may.has(y.foe!));
+      if (x) {
+        const them = theName(s, x.foe!), last = open.length === 1 ? 'last ' : '';
+        if (x.c.kind === 'beaten') return { k: 'page:goals', t: fit(`${last.toUpperCase()}OBJECTIVE: ${them.toUpperCase()}`, 'YOUR OBJECTIVE IS AT PEACE'), tip: `${head} Your ${last}objective is ${them}, and you are at peace with it. That war is yours to start: open DIPLOMACY.` };
+        const town = s.regions[x.c.place!];
+        return { k: `goto:${town.id}`, t: fit(`${last.toUpperCase()}OBJECTIVE: ${town.name.toUpperCase()}`, 'YOUR OBJECTIVE IS AT PEACE'), tip: `${head} Your ${last}objective is ${town.name}, which ${them} holds, and you are at peace with ${them}. That war is yours to start: open DIPLOMACY.` };
+      }
+    }
+    const ashore = pick('ashore');
+    if (ashore && me.atWar.length) {
+      // (The playtest's America: 83 corps at home in 1945, for want of knowing what its ships carry.)
+      const home = s.corps.filter((c) => c.nat === me.id && !c.dead && c.kind !== 'fort' && (s.regions[c.reg].first ?? s.regions[c.reg].owner) === me.id && !s.regions[c.reg].overseas).length;
+      return { k: 'page:goals', t: 'OBJECTIVE: AN ARMY ASHORE', tip: `${head} ${ashore.label} is still to come. ${home === 1 ? 'One corps stands' : `${home} corps stand`} at home, and your ships carry ${me.sealift} a month. Troopships, ordered in ${orderDoor()}, carry more.` };
+    }
+    return null; // (a war in hand, or ground to win back: the map says it)
+  }
+  return null;
+}
+
 /** What winning means: the player's short campaign and his long one, each thing they ask for ticked or not, and how long is left. */
 function goalsPage(s: Game): Page | null {
   const me = s.human;
@@ -6708,24 +6811,26 @@ function goalsPage(s: Game): Page | null {
   const sections: Page['sections'] = [];
   let open = 0, wonAny = 0;
   for (const key of GOAL_KEYS) {
-    const goal = GOALS[me]?.[key];
+    const goal = goalOf(s, me, key);
     if (!goal) continue;
-    const state = goalState(s, key);
+    const barred = goalBarred(s, me, goal);
+    const state = goalState(s, key) === 'open' && barred ? 'out' : goalState(s, key);
     const checks = goalChecks(s, me, goal);
     const done = checks.filter((c) => c.done).length;
     const left = goalEnds(goal) - s.turn;
     if (state === 'open') open++;
     if (state === 'won') wonAny++;
-    const standing = state === 'won' ? 'Won.' : state === 'lost' ? 'Lost: its time ran out, or the country fell.' : state === 'out' ? 'Not in play in this campaign.'
+    const standing = state === 'won' ? 'Won.' : state === 'lost' ? (key === 'bold' && s.nations[me]?.alive ? 'Not taken up: its time ran out.' : 'Lost: its time ran out, or the country fell.')
+      : state === 'out' ? (barred && goal.trade?.length ? 'Not in play while trade contracts are switched off: the switch is Neutral war sales, in OPTIONS.' : 'Not in play in this campaign.')
       : `${done} of ${checks.length} done, ${goalWhen(goal, date)}${goal.outlast === undefined && left >= 0 ? ` (${left} month${left === 1 ? '' : 's'} left)` : ''}.`;
     sections.push({
-      heading: `${key === 'short' ? 'THE SHORT CAMPAIGN' : 'THE LONG CAMPAIGN'}  \u00B7  ${goal.title.toUpperCase()}`,
-      text: `${goal.text}\n${standing}`,
+      heading: `THE ${GOAL_NAME[key].toUpperCase()}  \u00B7  ${goal.title.toUpperCase()}`,
+      text: `${goal.text}${key === 'bold' && state === 'open' ? '\nAn offer, never a duty: nothing is lost by leaving it.' : ''}\n${standing}`,
       rows: checks.map((c) => {
-        const r = s.byName[c.label];
+        const r = c.place !== undefined && (c.kind === 'hold' || c.kind === 'own' || !c.done) ? s.regions[c.place] : undefined;
         return {
           nat: r ? r.ctrl : '', title: `${c.done ? '\u2713' : '\u25CB'}  ${c.label}`,
-          lines: [r ? (c.done ? `Held by ${theName(s, r.ctrl)}.` : `In the hands of ${theName(s, r.ctrl)}: it must be yours or an ally's.`) : c.done ? 'Done.' : 'Not yet.'],
+          lines: [goalLine(s, me, c)],
           buttons: r ? [{ label: 'GO THERE', act: `goto:region:${r.id}`, ok: true, tip: 'Looks at the place on the map.' }] : [],
         };
       }),
@@ -6886,13 +6991,22 @@ function briefing() {
   }
   // His first objective.
   for (const key of GOAL_KEYS) {
-    const goal = GOALS[me.id]?.[key];
-    if (!goal || goalState(s, key) !== 'open') continue;
-    const next = goalChecks(s, me.id, goal).find((c) => !c.done && s.byName[c.label]);
-    const r = next ? s.byName[next.label] : null;
+    const goal = goalOf(s, me.id, key);
+    if (!goal || goalState(s, key) !== 'open' || goalBarred(s, me.id, goal)) continue;
+    const checks = goalChecks(s, me.id, goal);
+    const next = checks.find((c) => !c.done && (c.kind === 'hold' || c.kind === 'own') && c.place !== undefined);
+    const r = next ? s.regions[next.place!] : null;
+    // (Release 2: a goal of the smaller countries may ask for no ground at all. Then the first thing still open is named,
+    // with the screen that deals with it, and the other goals are counted: they are on the same page.)
+    const first = r ? null : (['league', 'trade', 'pact', 'div'] as GoalCheck['kind'][]).map((kind) => checks.find((c) => !c.done && c.kind === kind)).find(Boolean) ?? null;
+    const beginWith = (c: GoalCheck): string => (c.kind === 'league' ? `Begin with ${theName(s, c.who ?? '')}: found ${LEAGUE.name} together in DIPLOMACY, under YOUR COUNTRY'S PATH.`
+      : c.kind === 'trade' ? 'Begin with a buyer: the bids come on the trade card at your capital.'
+      : c.kind === 'pact' ? 'Begin by choosing your friends: DIPLOMACY, under YOUR COUNTRY\'S PATH.'
+      : `Begin with the army: you have ${Math.floor(c.have ?? 0)} of the ${c.need} divisions, and ${orderDoor()} raises more.`);
+    const others = GOAL_KEYS.filter((k) => k !== key && goalState(s, k) === 'open' && !!goalOf(s, me.id, k)).length;
     cards.push({
       region: r ? r.id : cap, zoom: 0.4, turn: 6, title: `YOUR OBJECTIVE  \u00B7  ${goal.title.toUpperCase()}`,
-      text: `${goal.text}${r ? ` Begin with ${r.name}, which ${theName(s, r.ctrl)} holds.` : ''} The O key shows how it stands at any time.`,
+      text: `${goal.text}${r ? ` Begin with ${r.name}, which ${theName(s, r.ctrl)} holds.` : first ? ` ${beginWith(first)}` : ''} The O key shows how it stands at any time${first && others ? `, with your ${others === 1 ? 'other goal' : `${inWords(others)} other goals`}` : ''}.`,
     });
     break;
   }
