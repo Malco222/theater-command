@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 17c71d29 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 48d51924 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -141484,8 +141484,8 @@ ${standing6}`,
     // (Release 2, berths.ts: Ships in harbour, 22 December 2026. Built switched off: its ship list row ships OFF until
     // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
     berthsrule: (s) => setBerths(s, true),
-    // (Release 2, takenheld.ts: Taken ground must be held, 22 December 2026. Built switched off: its ship list row ships OFF
-    // until Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
+    // (Release 2, takenheld.ts: Taken ground must be held, 22 December 2026. Its ship list row ships ON since Brian chose it that
+    // day. The rule itself is off until this or the options row turns it on.)
     takenheldrule: (s) => setTaken(s, true),
     // (Release 2, wider.ts: A wider call-up, 22 December 2026. Built switched off: its ship list row ships OFF until it
     // has been seen on the Mac, so this is reached only when that row is turned on or a run asks by name.)
