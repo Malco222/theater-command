@@ -1015,7 +1015,7 @@ namespace LandTree
 		Dice R(Seed);
 		// How far a limb reaches at a height (0 its lowest, 1 the top): a spire a little full below its middle.
 		auto Reach = [&T](double V) { return T.Reach * (0.06 + 0.94 * std::pow(std::max(0.0, 1.0 - V), 0.82)) * (0.86 + 0.14 * std::min(1.0, V * 7.0)); };
-		auto Soft = [&T](const Vec& P) { return Way(Vec{ P.X, P.Y, 0.28 * std::hypot(P.X, P.Y) + 0.1 }); };
+		auto Soft = [](const Vec& P) { return Way(Vec{ P.X, P.Y, 0.28 * std::hypot(P.X, P.Y) + 0.1 }); };
 		// Light: dark near its stem and low down, its limbs' ends and its top in the open.
 		auto Shade = [&](double Tone, double Dim) {
 			return [&T, &Reach, Leaf, Tone, Dim, bSnow](const Vec& P, double) {
