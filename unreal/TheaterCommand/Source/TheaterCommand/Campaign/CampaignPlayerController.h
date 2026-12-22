@@ -2290,6 +2290,9 @@ private:
 	TWeakObjectPtr<AArmyPiece> RingedPiece;
 	TWeakObjectPtr<AArmyPiece> HoverPiece; // the piece the pointer rests on, if it can be picked up
 	TWeakObjectPtr<AArmyPiece> HeldPiece; // the piece the left button went down on
+	// (Release 2, tc.Map.Trackpad) an army's flag pressed and not yet taken in hand: a click or a short hold takes it, a slide moves the map
+	TWeakObjectPtr<AArmyPiece> WaitingFlag;
+	double WaitingFlagSince = 0.0;
 	// (Release 2; Brian 23 November 2026 22:23Z) One of the player's fleets the left button went down on: carried like a
 	// flag, and let go over a sea it sails there, or over an enemy fleet it attacks it (the attack card first). And
 	// whether it was the fleet in hand already, so a plain click on it puts it down.

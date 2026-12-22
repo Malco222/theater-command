@@ -6719,6 +6719,11 @@ void ACampaignPlayerController::OpenHowToPlay()
 		TEXT("In the army's tray you can leave some corps behind, say what it does if attacked (stand, dig in or fall back), and send it BY SEA from a port. Beyond its march, a right-click on a place with a station dot sends it by rail along the lit lines, which takes its whole month.\n")
 		TEXT("What stands round an army's base says what it is about: sandbags and wire when it is dug in behind its fieldworks (a short row while it is still digging), tents and a fire when it is in camp and resting, ")
 		TEXT("a lorry and crates while supply reaches it, and a red barred board when it is cut off. The dotted line to where an army would go has a ring for each province on the way, and ends in red where there would be a battle."));
+	if (IsTrackpadStyle())
+	{
+		// (release 2, tc.Map.Trackpad: a slide that begins on a flag moves the map; a short hold takes the flag in hand)
+		Guide.Sections.Last().Body = Guide.Sections.Last().Body.Replace(TEXT("or drag the flag there."), TEXT("or hold the flag a moment and drag it there."));
+	}
 	Add(TEXT("WAR AND PEACE"),
 		TEXT("Marching onto amber ground means declaring war. The game first tells you who that country's friends are and what will follow, and nothing happens unless you say yes.\n")
 		TEXT("DIPLOMACY shows who is at war, where every neutral stands between the Axis and the Allies, and lets you court a neutral with political capital. ")
@@ -10015,6 +10020,7 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 		PressGate = HoverGate; // (latched now: while the button is held the hover says no padlock)
 		HeldPiece.Reset();
 		HeldFleetPiece.Reset();
+		WaitingFlag.Reset();
 		bHeldWasInHand = false;
 		bFleetWasInHand = false;
 		bAgentHeld = false;
@@ -10052,7 +10058,19 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 		else if (!bBusy && !IsAnswering())
 		{
 			const bool bAlreadyInHand = PointedPiece && ArmyRegion != INDEX_NONE && RingedPiece.Get() == PointedPiece;
-			bHeldWasInHand = Hold(PointedPiece) && bAlreadyInHand;
+			// (Release 2, tc.Map.Trackpad; the owner plays on a trackpad, where a slide with the button down begins wherever the
+			// fingers are.) A press on a flag not yet in hand waits: let go, it is a click and takes the army up; held still a
+			// quarter of a second, it is taken up and can be carried; slid before that, the map moves. An army in hand is
+			// carried at once, as ever.
+			if (IsTrackpadStyle() && !bAlreadyInHand && CanPickUp(PointedPiece))
+			{
+				WaitingFlag = PointedPiece;
+				WaitingFlagSince = FPlatformTime::Seconds();
+			}
+			else
+			{
+				bHeldWasInHand = Hold(PointedPiece) && bAlreadyInHand;
+			}
 		}
 	}
 	if (bLeftHeld && IsInputKeyDown(EKeys::LeftMouseButton) && bHaveMouse)
@@ -10060,6 +10078,17 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 		if (!bDragging && FVector2D::Distance(Mouse, PressPosition) > 6.0)
 		{
 			bDragging = true;
+			WaitingFlag.Reset(); // (release 2, tc.Map.Trackpad: a slide that began on a flag is the map's)
+		}
+		if (WaitingFlag.IsValid() && FPlatformTime::Seconds() - WaitingFlagSince >= 0.25)
+		{
+			// (release 2, tc.Map.Trackpad: held still: the army is in his hand, and follows it)
+			AArmyPiece* Waited = WaitingFlag.Get();
+			WaitingFlag.Reset();
+			if (!IsTableBusy() && !IsAnswering())
+			{
+				Hold(Waited);
+			}
 		}
 		if (bDragging && HeldPiece.IsValid())
 		{
@@ -10170,6 +10199,14 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 				PutDownFleet(); // (a plain click on the fleet already in hand puts it down again)
 			}
 		}
+		else if (WaitingFlag.IsValid())
+		{
+			// (release 2, tc.Map.Trackpad: a plain click on a flag takes the army up)
+			if (!IsTableBusy() && !IsAnswering())
+			{
+				Hold(WaitingFlag.Get());
+			}
+		}
 		else if (HeldPiece.IsValid())
 		{
 			if (bDragging)
@@ -10230,6 +10267,7 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 		PressGate = INDEX_NONE;
 		HeldPiece.Reset();
 		HeldFleetPiece.Reset();
+		WaitingFlag.Reset();
 	}
 
 	// A flag the pointer rests on shows it can be picked up.
