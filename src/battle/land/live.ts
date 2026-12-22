@@ -166,28 +166,28 @@ export class LiveKeeper {
   private lists = new Map<number, Kept[]>();
   /** The step being looked at (begin), as every man seen in it is stamped. */
   private look = 0;
+  /** The track of the man last seen (block files it by his place in the list). */
+  private now?: Kept;
 
   /** Opens one step's look: whoever is not seen before gone() has left. */
   begin(): void { this.look++; }
 
   /** One block's men as the drill lists them this step (fo: its spotters). */
   block(t: number, b: number, men: MenOut[], fo: boolean): void {
-    const at = r2(t), key = b * 2 + (fo ? 1 : 0);
+    const key = b * 2 + (fo ? 1 : 0);
     let l = this.lists.get(key);
     if (!l) this.lists.set(key, (l = []));
     for (let i = 0; i < men.length; i++) {
       const m = men[i], was = l[i];
-      l[i] = this.man(at, b, m, fo, was !== undefined && was.who.k === m.k && was.who.j === m.j ? was : this.men.get(keyOf(b, m, fo)));
+      this.see(t, b, m, fo, was !== undefined && was.who.k === m.k && was.who.j === m.j ? was : undefined);
+      l[i] = this.now!;
     }
     l.length = men.length;
   }
 
-  see(t: number, b: number, m: MenOut, fo: boolean): void {
-    this.man(r2(t), b, m, fo, this.men.get(keyOf(b, m, fo)));
-  }
-
-  /** One man, on the track he has already (none: a new one). Every man is looked at ten times a battle second, so nothing is made here for one who has not changed. */
-  private man(at: number, b: number, m: MenOut, fo: boolean, k: Kept | undefined): Kept {
+  /** One man, on his track where the caller has it at hand. Every man is looked at ten times a battle second, so nothing is made here for one who has not changed. */
+  see(t: number, b: number, m: MenOut, fo: boolean, k = this.men.get(keyOf(b, m, fo))): void {
+    const at = r2(t);
     const x = r1(m.x), y = r1(m.y), f = r3(m.f);
     if (!k) {
       const p = [at, x, y, f], ch = chOf(at, m);
@@ -214,7 +214,7 @@ export class LiveKeeper {
     }
     k.out = undefined;
     k.seen = this.look;
-    return k;
+    this.now = k;
   }
 
   /** The recorder's line test: keep the previous point if the line from the last kept point to this one misses any point between. */
