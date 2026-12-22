@@ -27,7 +27,7 @@ import { liftDates } from './lift';
 import { RES, fuelAir, fuelMet, fuelSlows, hungerLost, resourcesTick, shortAttack, shortDefence, supDrafts, suppliesMet, willLost } from './resources';
 import { armDrafts, armShares, armWants, riflesMonth } from './rifles';
 import { crown, warGoesOn } from './domination';
-import { colonyLarder, homeComing, inExile, newHome, newHomeWorth, sailAway } from './exile';
+import { colonyLarder, exileMonth, inExile, newHome, newHomeWorth, sailAway } from './exile';
 import { afterFall, recordFall, rememberWars, retaken, standsFreed } from './liberation';
 import { honour } from './guarantees';
 import { MORALE, forceMorale, heart, moraleBattle, moraleCapital, moraleMonth, moraleWord, nerve, raiseMorale, restedDrafts, restedMonth, restedOrg } from './morale';
@@ -7599,7 +7599,7 @@ export function startPhase(g: Game, nat: string): void {
   for (const x of growTowns(g, nat)) if (nat === g.human) headline(g, 'info', x.words, nat, x.region);
   engineersMonth(g, nat);
   if (nat !== g.human) n.pp = Math.min(n.pp, PRODUCTION.aiBank[canBuildYet(g, nat) ? 1 : 0]);
-  homeComing(g, nat);
+  exileMonth(g, nat);
   n.armyPeak = Math.max(n.armyPeak, armySize(g, nat));
   if (tempo) g.flags[`tempo:${nat}:${g.turn}`] = 1;
   storyMonth(g, nat);

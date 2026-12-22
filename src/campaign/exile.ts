@@ -26,7 +26,7 @@ import type { Game, Region } from './types';
 import { FAR_FIRST, farOn } from './world';
 
 interface Rules {
-  least: number; hold: number; purse: number; works: number; court: number; men: number; gold: number;
+  least: number; gone: number; hold: number; purse: number; works: number; court: number; men: number; gold: number;
   says: { on: string; off: string };
   lines: { sails: string; moves: string; back: string; ends: string };
 }
@@ -84,8 +84,8 @@ function behind(g: Game, nat: string, at: Region): number {
 
 /**
  * Where the player's government would sail if his capital fell today, or null: the switch off, a country that is not
- * his, too little left overseas, or, for one led from its colonies already, half of them lost. The best free port, by the town itself, the
- * colony behind it and the troops in it; never one with an enemy army round it or beside it.
+ * his, too little left overseas, or, for one led from its colonies already, half of them lost. The best free port, by
+ * the town itself, the colony behind it and the troops in it; never one with an enemy army round it or beside it.
  */
 export function seatFor(g: Game, nat: string): Region | null {
   if (!exileSet(g) || nat !== g.human || !farOn(g) || g.flags.open !== 1) return null;
@@ -160,6 +160,19 @@ export function homeComing(g: Game, nat: string): boolean {
   headline(g, 'event', fill(EXILE.lines.back, { Home: theName(n, true), adj: n.adj, seat: from?.name ?? '' }), nat, old.id);
   handedOver(g, was);
   return true;
+}
+
+/**
+ * As his month opens: the way home, or the way out. A country of strong will does not give in when its home ground is
+ * gone (Britain's army and Empire fight on past the loss of the islands), and was left with a capital in enemy hands,
+ * no town to raise a corps in and a tenth of its colonies' pay. Its government sails as well once the capital and
+ * `gone` of the home country are the enemy's, and moves on from a seat in the colonies that has fallen.
+ */
+export function exileMonth(g: Game, nat: string): void {
+  if (nat !== g.human || homeComing(g, nat)) return;
+  const n = g.nations[nat], seat = g.regions[n?.capital ?? -1];
+  if (!n?.alive || !seat || !exileSet(g) || !atWar(g, nat, seat.ctrl)) return;
+  if (inExile(g, nat) || homeLost(g, nat) >= EXILE.gone) sailAway(g, nat, seat.ctrl);
 }
 
 /**

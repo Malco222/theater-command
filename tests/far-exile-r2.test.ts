@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import '../unreal/TheaterCommand/Rules/campaign-bridge';
 import { canRaise, income, provinceYield } from '../src/campaign/economy';
 import { fallWarning } from '../src/campaign/danger';
-import { EXILE, abroad, colonyLarder, homeComing, inExile, seatFor, setExile } from '../src/campaign/exile';
+import { EXILE, abroad, colonyLarder, exileMonth, homeComing, inExile, seatFor, setExile } from '../src/campaign/exile';
 import { addCorps, allied, armySize, atWar, capitulate, capture, checkCollapse, computeSupply, createGame, declareWar, homeLost, homeOf, homeTaken, removeCorps, victorOf } from '../src/campaign/game';
 import { classNow, homeShare } from '../src/campaign/manpower';
 import { loadGame, saveGame } from '../src/campaign/save';
@@ -31,7 +31,7 @@ function seated(nat: string, on = true): Game {
 const text: Record<string, string> = {};
 /** A fresh copy of that war for each test. */
 const war = (nat: string, on = true): Game => { const g = loadGame(text[nat])!; setExile(g, on); computeSupply(g); return g; };
-beforeAll(() => { for (const nat of ['NED', 'DEN', 'FRA']) text[nat] = saveGame(seated(nat)); }, 240_000);
+beforeAll(() => { for (const nat of ['NED', 'DEN', 'FRA', 'UK']) text[nat] = saveGame(seated(nat)); }, 240_000);
 
 const home = (g: Game, nat: string): Region[] => g.regions.filter((r) => r.owner === nat && !r.overseas);
 const isles = (g: Game, nat: string): Region[] => g.regions.filter((r) => r.owner === nat && r.overseas);
@@ -104,6 +104,32 @@ describe('the home country falls', () => {
     const seat = seatFor(g, 'NED')!;
     expect(seat.port).toBe(true);
     expect(seat.name).not.toBe('Batavia');
+  });
+});
+
+describe('a country that does not give in', () => {
+  it('Britain, its islands lost and its army whole, is led from the Empire from the next month', () => {
+    const go = (on: boolean): Game => {
+      const g = war('UK', on);
+      const cap = g.regions[g.nations.UK.capital];
+      for (const r of home(g, 'UK')) if (r !== cap) r.ctrl = 'GER';
+      exileMonth(g, 'UK');
+      expect(inExile(g, 'UK'), 'not while London stands').toBe(false);
+      cap.ctrl = 'GER';
+      exileMonth(g, 'UK');
+      expect(g.nations.UK.alive).toBe(true);
+      return g;
+    };
+    expect(inExile(go(false), 'UK')).toBe(false);
+    const g = go(true);
+    expect(inExile(g, 'UK')).toBe(true);
+    const seat = g.regions[g.nations.UK.capital];
+    expect(seat.overseas && seat.port && seat.ctrl === 'UK').toBe(true);
+    // And on from there, should that port fall too.
+    seat.ctrl = 'GER';
+    exileMonth(g, 'UK');
+    expect(g.regions[g.nations.UK.capital].ctrl).toBe('UK');
+    expect(g.nations.UK.capital).not.toBe(seat.id);
   });
 });
 
