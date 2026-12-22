@@ -316,6 +316,50 @@ describe('the player\'s seat', () => {
     expect(g.headlines.some((x) => /any more\.$/.test(x.text))).toBe(false);
   });
 
+  it('his sale waits for a first bid: Spain\'s wolfram opens to Germany once it has a way, not empty in 1939', () => {
+    const g = playing('ESP', 3);
+    const h = (): BargainHeld | undefined => heldOf(g, 'esp-wolfram');
+    const row = rowById(g, 'esp-wolfram')!;
+    const news = (): string[] => g.headlines.map((x) => x.text).filter((t) => t.includes('Spanish wolfram'));
+    // Britain and France may bid, and neither makes a bid worth having: no round, no news, nothing on the map.
+    expect(h()?.buyer ?? null).toBeNull();
+    g.turn++;
+    bargainsMonth(g);
+    expect(biddersOf(g, row)).not.toContain('GER');
+    expect(biddersOf(g, row).length).toBeGreaterThan(0);
+    expect(h()?.round).toBeUndefined();
+    expect(news()).toEqual([]);
+    expect(bargainsView(g, 'ESP').some((v) => v.id === row.id)).toBe(false);
+    // A save from before this rule holds the empty round: it closes with one line, and he is not asked to choose from nobody.
+    g.bargains!.rows[row.id] = { buyer: null, price: 0, since: g.turn, until: g.turn, way: 'none', seas: [], lost: 0, share: 0, round: { opened: g.turn, bids: {} } };
+    g.turn++;
+    bargainsMonth(g);
+    expect(h()!.round).toBeUndefined();
+    expect(news()).toEqual(['Nobody bids for your Spanish wolfram yet.']);
+    g.turn++;
+    bargainsMonth(g);
+    expect(news()).toHaveLength(1);
+    // France falls and Germany stands on the Pyrenees: the round opens with its bid, and he can sell to it.
+    for (const r of g.regions) if (r.ctrl === 'FRA' && !r.overseas) r.ctrl = 'GER';
+    g.turn++;
+    bargainsMonth(g);
+    expect(h()!.round?.opened).toBe(g.turn);
+    expect(h()!.round!.bids.GER).toBeGreaterThanOrEqual(BARGAINS.bid.floor);
+    expect(news().at(-1)).toMatch(/^The countries at war are bidding for your Spanish wolfram\. /);
+    expect(orderSellTo(g, row.id, 'GER')).toBeNull();
+    expect(h()!.buyer).toBe('GER');
+  });
+
+  it('a computer\'s seller still opens a round that nobody bids in: the player may bid in it as a buyer', () => {
+    const g = playing('UK', 3);
+    const row = rowById(g, 'esp-wolfram')!;
+    const h: BargainHeld = heldOf(g, row.id) ?? (g.bargains!.rows[row.id] = { buyer: null, price: 0, since: g.turn, until: g.turn, way: 'none', seas: [], lost: 0, share: 0 });
+    h.buyer = null; h.until = g.turn; delete h.round;
+    bargainsMonth(g);
+    expect(heldOf(g, row.id)!.round).toEqual({ opened: g.turn, bids: {} });
+    expect(placeBid(g, 'UK', row.id, BARGAINS.bid.floor)).toBeNull();
+  });
+
   it('a buyer in the player\'s hands bids by steps, in the month the round opens', () => {
     const g = playing('UK', 3);
     const row = rowById(g, 'tur-chrome')!;

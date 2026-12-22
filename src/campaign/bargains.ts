@@ -374,17 +374,23 @@ function setTerm(g: Game, row: BargainRow, buyer: string | null, price: number, 
 /** What the player clicks on the 3D map to open the bids: the brass letter over the seller's capital (BargainLayer.cpp's seal). */
 const letterAt = (g: Game, S: Nation): string => { const at = g.regions[S.capital]?.name; return at ? `the brass letter over ${at}` : 'the brass letter on the map'; };
 
-/** Opens a round of bids, if anybody can bid: the computer's bids go in at once; the player bids on the card this month. */
+/**
+ * Opens a round of bids, if anybody can bid: the computer's bids go in at once; the player bids on the card this month.
+ * The player's own sale waits for a first bid. A round of his that opened with none would stay open until he sold to
+ * nobody for a year, and a buyer whose way opens later could not come into it (Spain's wolfram, October 1939: Britain and
+ * France may bid and offer nothing, and Germany has no way through France until the summer).
+ */
 function openRound(g: Game, row: BargainRow, ctx: TradeCtx): void {
   const bidders = biddersOf(g, row, ctx);
   if (!bidders.length) return;
-  const h = held(g, row.id);
-  h.round = { opened: g.turn, bids: {} };
+  const h = held(g, row.id), bids: Record<string, number> = {};
   for (const b of bidders) {
     if (b === g.human) continue;
     const p = computerBid(g, row, b, bidders);
-    if (p > 0) h.round.bids[b] = p;
+    if (p > 0) bids[b] = p;
   }
+  if (row.seller === g.human && !Object.keys(bids).length) return;
+  h.round = { opened: g.turn, bids };
   const me = g.human, S = g.nations[row.seller];
   if (!me) return;
   if (me === row.seller) headline(g, 'info', `The countries at war are bidding for ${yours(row)}. Click ${letterAt(g, S)} to choose a buyer, or sell to nobody.`, me, S.capital);
@@ -520,11 +526,12 @@ export function bargainsMonth(g: Game): void {
     }
     // A round opened last month closes: the computer's seller chooses; the player's waits for him, reminded once.
     // (The player's closes by itself once nobody is left to sell to: every bid made can no longer be taken, or none was
-    // made and nobody can bid. A new round opens at once if others can bid, or in the first month that anyone can.)
-    let lapsed = false;
+    // made (a save from before his sale waited for a first bid). A new round opens at once if others bid, or in the first
+    // month that anyone does.)
+    let lapsed: 'gone' | 'never' | null = null;
     if (st.round && st.round.opened < g.turn && row.seller === g.human && !Object.keys(standing(g, row, st.round.bids, ctx)).length) {
-      lapsed = Object.keys(st.round.bids).length > 0 || !biddersOf(g, row, ctx).length;
-      if (lapsed) delete st.round;
+      lapsed = Object.keys(st.round.bids).length ? 'gone' : 'never';
+      delete st.round;
     }
     if (st.round && st.round.opened < g.turn) {
       if (row.seller === g.human) {
@@ -551,7 +558,7 @@ export function bargainsMonth(g: Game): void {
     if (!st.round && g.turn >= st.until) openRound(g, row, ctx);
     if (lapsed && !st.round && !st.buyer) {
       const peace = !Object.values(g.nations).some((n) => n.alive && n.atWar.length);
-      headline(g, 'info', `${peace ? 'The war is over: nobody' : 'Nobody'} bids for ${yours(row)} any more.`, row.seller, S.capital);
+      headline(g, 'info', `${peace ? 'The war is over: nobody' : 'Nobody'} bids for ${yours(row)}${lapsed === 'gone' || peace ? ' any more' : ' yet'}.`, row.seller, S.capital);
     }
     // A term that has run out ends, whether a round has opened for the next or nobody can bid for one.
     if (st.buyer && g.turn > st.until) endTerm(g, row, st, `${S.name}'s term with ${theName(g.nations[st.buyer])} for ${row.name} is over${st.round ? '; a new round of bids is open' : ', and nobody bids for another'}.`);
