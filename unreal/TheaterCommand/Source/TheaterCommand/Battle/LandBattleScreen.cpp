@@ -9,6 +9,8 @@
 #include "Fonts/CompositeFont.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
@@ -125,6 +127,20 @@ namespace
 		return Action == TEXT("general:allback:yes") || Action == TEXT("general:allback:no");
 	}
 
+	/** Whether each name on his screen finds room of its own (release 2, the trial word "tagroom"; LandTags.h).
+	 * -TheaterLandNoTagRoom: as before, for a picture of the two. */
+	bool TagRoomOn()
+	{
+		FString Trial;
+		if (!FParse::Value(FCommandLine::Get(), TEXT("TheaterLandTrial="), Trial, false) || FParse::Param(FCommandLine::Get(), TEXT("TheaterLandNoTagRoom")))
+		{
+			return false;
+		}
+		TArray<FString> Words;
+		Trial.Replace(TEXT(" "), TEXT("")).ParseIntoArray(Words, TEXT(","), true);
+		return Words.ContainsByPredicate([](const FString& Word) { return Word.Equals(TEXT("tagroom"), ESearchCase::IgnoreCase) || Word.Equals(TEXT("all"), ESearchCase::IgnoreCase); });
+	}
+
 	/** What may go to the engine's batcher. It stops the game on the render thread ("RenderBatch.NumIndices > 0") when a
 	 * batch comes out with no triangle in it, so nothing that can make none is handed over: a box with no area, words
 	 * with no ink in them, a line with no length; nor any place that is not a number. The first few of each kind that the
@@ -210,6 +226,7 @@ namespace
 void SLandBattleScreen::Construct(const FArguments& Args)
 {
 	Battle = Args._Battle;
+	bTagRoom = TagRoomOn();
 	SetVisibility(EVisibility::Visible);
 }
 
@@ -372,6 +389,30 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		// "RenderBatch.NumIndices > 0". His screen's layers 1 to 3 are mostly lines, and a line can come out empty; a
 		// box cannot. One pixel under the top bar's corner, all but clear.)
 		FSlateDrawElement::MakeBox(OutDrawElements, LayerId, Geometry.ToPaintGeometry(FVector2D(1.0, 1.0), FSlateLayoutTransform(FVector2D(0.0, 0.0))), &Solid, ESlateDrawEffect::None, FLinearColor(0.0f, 0.0f, 0.0f, 0.02f));
+		// (the dispatches' plates, for his names to keep clear of: the same lines at the same places as they are drawn
+		// further down)
+		NewsBoxes.Reset();
+		if (bTagRoom && !S.bCard)
+		{
+			const FSlateFontInfo NewsFace = Typed(10.0f);
+			const double NewsRoom = FMath::Clamp(Size.X * 0.5, 320.0, 760.0);
+			double NewsY = 66.0 + 4.0;
+			for (int32 K = static_cast<int32>(W.Lines.size()) - 1; K >= 0 && NewsBoxes.Num() < 3; --K)
+			{
+				const LandDesk::Line& L = W.Lines[static_cast<size_t>(K)];
+				for (const FString& Text : Wrap(Wide(L.Text), NewsFace, NewsRoom))
+				{
+					if (NewsBoxes.Num() >= 3)
+					{
+						break;
+					}
+					// (one all but faded has let go of its place already)
+					const double Wd = L.Age < 0.97 ? WideOf(Text, NewsFace) + 16.0 : 0.0;
+					NewsBoxes.Add(FSlateRect(18.0f, static_cast<float>(NewsY), static_cast<float>(18.0 + Wd), static_cast<float>(NewsY + 19.0)));
+					NewsY += 20.0;
+				}
+			}
+		}
 		CardsH = PaintGeneral(Geometry, OutDrawElements, LayerId);
 		LayerId += 18;
 	}
@@ -380,6 +421,7 @@ int32 SLandBattleScreen::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		// (away from his screen, the film or a card up: no plate left over for when he comes back, till the pointer moves)
 		HoverBlock = -1;
 		TagBoxes.Reset();
+		Tags.Reset();
 	}
 
 	// ---- The top bar: the battle's name and place at the left, the clock at the right, the bar in the middle. ----
@@ -1106,6 +1148,9 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	// 20:52Z, so the cards keep the row's whole width)
 	const double FieldBottom = (bHand || Clip.Deploying() ? OrdersY : RowY) - 6.0;
 	const double FieldTop = 72.0;
+	// (the setup step's words, on the desk strip under the title band)
+	const TCHAR* const SetupWords[] = { TEXT("Drag your units anywhere on your ground (the brass line), then begin the battle. The clock waits."),
+		TEXT("Units in the woods, inside the green lines, start hidden from the enemy until it comes close or they open fire.") };
 
 	// ---- Each unit's ground from high up: its real frontage washed on the ground in its side's colour, soft, fading as
 	// the eye comes down (the art director, 18:29Z: the pin's stem no longer ends over empty ground). Filled a scan line
@@ -1299,94 +1344,8 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		}
 	}
 
-	// ---- The ring round each block in hand, its stalk and its paper tag. ----
-	for (const FLandGeneralShown::Mark& M : G.Marks)
-	{
-		const LandCommand::Tag* T = Clip.TagOf(M.Block);
-		if (!T)
-		{
-			continue;
-		}
-		const FVector2D Top = Local(M.X, M.Y), Foot = Local(M.FootX, M.FootY);
-		if (M.bCorners)
-		{
-			TArray<FVector2D> Ring;
-			for (int32 K = 0; K <= 4; ++K)
-			{
-				Ring.Add(Local(M.Corners[(K % 4) * 2], M.Corners[(K % 4) * 2 + 1]));
-			}
-			Lines(Ring, BrightBrass, 2.0f, 3);
-		}
-		const bool bFoe = !T->bMine;
-		const FSlateFontInfo Face = Typed(11.0f, true, 0);
-		const FString Name = !T->bKnown ? FString(TEXT("?")) : Wide(T->Short.empty() ? T->Name : T->Short).ToUpper();
-		FString OwnerWords, StateWords;
-		FLinearColor OwnerPaper = Track, OwnerInk = Cream, StatePaper = Track, StateInk = Cream;
-		double Air = -1.0;
-		if (!bFoe)
-		{
-			OwnerOf(*T, OwnerWords, OwnerPaper, OwnerInk, Air);
-			StateOf(*T, StateWords, StatePaper, StateInk);
-		}
-		else if (T->bVague && T->bKnown)
-		{
-			// (found by its fire, its men not yet plain: the historian's check, 22 November)
-			StateWords = TEXT("FIRE SEEN");
-			StatePaper = Slate;
-			StateInk = Cream;
-		}
-		// (his own, hidden in woods from the enemy: the forest mark after its name)
-		const bool bWoods = !bFoe && T->bHidden;
-		const double TreeW = bWoods ? 20.0 : 0.0;
-		const double TH = 21.0;
-		const double NameW = WideOf(Name, Face);
-		const double OwnerW = DrawChip(OwnerWords, OwnerPaper, OwnerInk, Air, 0.0, 0.0, TH, false, 0);
-		const double StateW = DrawChip(StateWords, StatePaper, StateInk, -1.0, 0.0, 0.0, TH, false, 0);
-		const double TW = NameW + 12.0 + TreeW + OwnerW + StateW;
-		// (kept inside the field: above the foot, under the top bar, inside the edges; pinned at the edge with a small arrow
-		// toward its unit where the unit is off it: the UI director, 18:26Z)
-		const double WantX = Top.X - TW * 0.5, WantY = Top.Y - TH;
-		const double TX = FMath::Clamp(WantX, 8.0, FMath::Max(8.0, Size.X - TW - 8.0));
-		const double TY = FMath::Clamp(WantY, FieldTop, FMath::Max(FieldTop, FieldBottom - TH - 4.0));
-		const bool bPinned = FMath::Abs(TX - WantX) > 0.5 || FMath::Abs(TY - WantY) > 0.5;
-		if (!bPinned)
-		{
-			Lines({ Foot, Top }, (bFoe ? Slate : Brass) * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 1.5f, 3);
-			Fill(Foot.X - 2.0, Foot.Y - 2.0, 4.0, 4.0, bFoe ? Slate : Brass, 3);
-		}
-		else
-		{
-			// (the arrow: from the tag's edge nearest the unit, the way to it)
-			const FVector2D Mid(TX + TW * 0.5, TY + TH * 0.5);
-			const FVector2D Way = (Top - Mid).GetSafeNormal();
-			if (!Way.IsNearlyZero())
-			{
-				const double Reach = FMath::Min(FMath::Abs(Way.X) > 1e-6 ? (TW * 0.5) / FMath::Abs(Way.X) : 1e9, FMath::Abs(Way.Y) > 1e-6 ? (TH * 0.5) / FMath::Abs(Way.Y) : 1e9);
-				const FVector2D Base = Mid + Way * (Reach + 2.0), Tip = Base + Way * 9.0, Across(-Way.Y, Way.X);
-				Lines({ Base + Across * 5.0, Tip, Base - Across * 5.0, Base + Across * 5.0 }, bFoe ? Slate : BrightBrass, 2.0f, 6);
-			}
-		}
-		if (T->bChosen)
-		{
-			Fill(TX - 2.0, TY - 2.0, TW + 4.0, TH + 4.0 + 4.0, BrightBrass, 4);
-		}
-		Fill(TX, TY, TW, TH, bFoe ? Slate : Paper, 5);
-		Write(Name, TX + 6.0, TY + 2.0, Face, bFoe ? Cream : DeskInk, 6);
-		if (bWoods)
-		{
-			Forest(TX + NameW + 9.0, TY + 1.5, 18.0, LeafInk, 6);
-		}
-		const double ChipX = TX + NameW + 12.0 + TreeW;
-		DrawChip(OwnerWords, OwnerPaper, OwnerInk, Air, ChipX, TY, TH, true, 6);
-		DrawChip(StateWords, StatePaper, StateInk, -1.0, ChipX + OwnerW, TY, TH, true, 6);
-		// (its strength, a thin bar under the tag: what is left of it)
-		if (T->bKnown)
-		{
-			Fill(TX, TY + TH, TW, 3.0, Leather, 5);
-			Fill(TX, TY + TH, TW * FMath::Clamp(T->Str, 0.0, 1.0), 3.0, bFoe ? Cream : T->Mor < 0.4 ? Amber : Brass, 6);
-		}
-		TagBoxes.Add({ FSlateRect(static_cast<float>(TX - 2.0), static_cast<float>(TY - 2.0), static_cast<float>(TX + TW + 2.0), static_cast<float>(TY + TH + 5.0)), M.Block });
-	}
+	// (what stands on the field besides his units' names, which keep clear of it: LandTags)
+	std::vector<LandTags::Box> Taken;
 
 	// ---- The corps coming up from next door (neighbours join the fight, release 2): who, where and how soon. ----
 	for (const FLandGeneralShown::Comer& C : G.Comers)
@@ -1428,6 +1387,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			const FVector2D Base = At + Way * (Reach + 3.0), Tip = Base + Way * 14.0;
 			Lines({ Base + Across * 8.0, Tip, Base - Across * 8.0, Base + Across * 8.0 }, N.bMine ? BrightBrass : Cream, 2.5f, 7);
 		}
+		Taken.push_back({ CX - 1.0, CY - 1.0, CX + CW + 1.0, CY + CH + 1.0 });
 		Fill(CX - 1.0, CY - 1.0, CW + 2.0, CH + 2.0, N.bMine ? Brass : Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.6f), 7);
 		Fill(CX, CY, CW, CH, PaperInk, 8);
 		Write(Name, CX + 8.0, CY + 3.0, NameFace, WordInk, 9);
@@ -1438,6 +1398,188 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	// words, which end at 128; worked out here so the despatch paper can stand under it)
 	UTextureRenderTarget2D* const Film = Scene->CornerPicture();
 	const double FilmW = FMath::Clamp(Size.X * 0.22, 240.0, 420.0), FilmH = FilmW * 9.0 / 16.0, FilmX = 18.0, FilmY = FieldTop + 3.0 * 20.0 + 8.0;
+
+	// ---- Where each name stands: over its unit, or in the nearest free place where another name or a message is there
+	// (release 2, "tagroom"; Brian's Mac pictures of 22 December). ----
+	const double TagH = 21.0, TagBar = 3.0;
+	auto TagWidth = [&](const LandCommand::Tag& T)
+	{
+		const FString Name = !T.bKnown ? FString(TEXT("?")) : Wide(T.Short.empty() ? T.Name : T.Short).ToUpper();
+		FString OwnerWords, StateWords;
+		FLinearColor OwnerPaper = Track, OwnerInk = Cream, StatePaper = Track, StateInk = Cream;
+		double Air = -1.0;
+		if (T.bMine)
+		{
+			OwnerOf(T, OwnerWords, OwnerPaper, OwnerInk, Air);
+			StateOf(T, StateWords, StatePaper, StateInk);
+		}
+		else if (T.bVague && T.bKnown)
+		{
+			StateWords = TEXT("FIRE SEEN");
+		}
+		return WideOf(Name, Typed(11.0f, true, 0)) + 12.0 + (T.bMine && T.bHidden ? 20.0 : 0.0) + DrawChip(OwnerWords, OwnerPaper, OwnerInk, Air, 0.0, 0.0, TagH, false, 0)
+			+ DrawChip(StateWords, StatePaper, StateInk, -1.0, 0.0, 0.0, TagH, false, 0);
+	};
+	std::vector<LandTags::Want> Wants;
+	if (bTagRoom)
+	{
+		for (const FSlateRect& News : NewsBoxes)
+		{
+			if (News.Right > News.Left)
+			{
+				Taken.push_back({ News.Left, News.Top, News.Right, News.Bottom });
+			}
+		}
+		if (Film)
+		{
+			Taken.push_back({ FilmX - 2.0, FilmY - 2.0, FilmX + FilmW + 2.0, FilmY + FilmH + 2.0 });
+		}
+		// (his kept views' chips under the clock, and the spotter's lines under them: as they are drawn further down)
+		const double ViewsW = 24.0 * LandGeneralEye::ViewCount + 4.0 * (LandGeneralEye::ViewCount - 1) + WideOf(TEXT("VIEWS"), Typed(10.0f, true, 30)) + 17.0;
+		Taken.push_back({ Size.X - 22.0 - ViewsW, 74.0, Size.X - 16.0, 104.0 });
+		if (SpotterLines.Num() > 0)
+		{
+			Taken.push_back({ SpotterLeft, 104.0, Size.X - 16.0, SpotterBottom });
+		}
+		if (Clip.Deploying())
+		{
+			const FSlateFontInfo SetupFace = Serif(TEXT("Regular"), 13.0f);
+			for (int32 K = 0; K < (G.WoodsField.empty() ? 1 : 2); ++K)
+			{
+				const double SetupW = WideOf(SetupWords[K], SetupFace);
+				Taken.push_back({ Size.X * 0.5 - SetupW * 0.5 - 10.0, 76.0 + 26.0 * K, Size.X * 0.5 + SetupW * 0.5 + 10.0, 100.0 + 26.0 * K });
+			}
+		}
+		if (!S.Note.empty())
+		{
+			// (the short note in the middle, over the foot: OnPaint draws it 94 above his cards, or his orders where they show)
+			const double NoteW = WideOf(Wide(S.Note), Typed(10.5f, true)), NoteY = (bHand && !Clip.Deploying() && !G.bAllBack ? OrdersY : RowY) - 94.0;
+			Taken.push_back({ Size.X * 0.5 - NoteW * 0.5 - 6.0, NoteY, Size.X * 0.5 + NoteW * 0.5 + 6.0, NoteY + 20.0 });
+		}
+		for (const FLandGeneralShown::Mark& M : G.Marks)
+		{
+			const LandCommand::Tag* T = Clip.TagOf(M.Block);
+			if (!T)
+			{
+				continue;
+			}
+			const FVector2D Top = Local(M.X, M.Y);
+			LandTags::Want One;
+			One.Block = M.Block;
+			One.W = TagWidth(*T);
+			One.H = TagH + TagBar;
+			One.X = Top.X - One.W * 0.5;
+			One.Y = Top.Y - TagH;
+			One.bMine = T->bMine;
+			Wants.push_back(One);
+		}
+		const double Since = TagsAt >= 0.0 ? FMath::Clamp(S.Real - TagsAt, 0.0, 0.25) : 0.0;
+		TagsAt = S.Real;
+		Tags.Lay(Wants, Taken, { 8.0, FieldTop, Size.X - 8.0, FieldBottom - 1.0 }, Since);
+	}
+
+	// ---- The ring round each block in hand, its stalk and its paper tag. ----
+	size_t Nth = 0;
+	for (const FLandGeneralShown::Mark& M : G.Marks)
+	{
+		const LandCommand::Tag* T = Clip.TagOf(M.Block);
+		if (!T)
+		{
+			continue;
+		}
+		const FVector2D Top = Local(M.X, M.Y), Foot = Local(M.FootX, M.FootY);
+		if (M.bCorners)
+		{
+			TArray<FVector2D> Ring;
+			for (int32 K = 0; K <= 4; ++K)
+			{
+				Ring.Add(Local(M.Corners[(K % 4) * 2], M.Corners[(K % 4) * 2 + 1]));
+			}
+			Lines(Ring, BrightBrass, 2.0f, 3);
+		}
+		const bool bFoe = !T->bMine;
+		const FSlateFontInfo Face = Typed(11.0f, true, 0);
+		const FString Name = !T->bKnown ? FString(TEXT("?")) : Wide(T->Short.empty() ? T->Name : T->Short).ToUpper();
+		FString OwnerWords, StateWords;
+		FLinearColor OwnerPaper = Track, OwnerInk = Cream, StatePaper = Track, StateInk = Cream;
+		double Air = -1.0;
+		if (!bFoe)
+		{
+			OwnerOf(*T, OwnerWords, OwnerPaper, OwnerInk, Air);
+			StateOf(*T, StateWords, StatePaper, StateInk);
+		}
+		else if (T->bVague && T->bKnown)
+		{
+			// (found by its fire, its men not yet plain: the historian's check, 22 November)
+			StateWords = TEXT("FIRE SEEN");
+			StatePaper = Slate;
+			StateInk = Cream;
+		}
+		// (his own, hidden in woods from the enemy: the forest mark after its name)
+		const bool bWoods = !bFoe && T->bHidden;
+		const double TreeW = bWoods ? 20.0 : 0.0;
+		const double TH = TagH;
+		const double NameW = WideOf(Name, Face);
+		const double OwnerW = DrawChip(OwnerWords, OwnerPaper, OwnerInk, Air, 0.0, 0.0, TH, false, 0);
+		const double StateW = DrawChip(StateWords, StatePaper, StateInk, -1.0, 0.0, 0.0, TH, false, 0);
+		const double TW = NameW + 12.0 + TreeW + OwnerW + StateW;
+		// (kept inside the field: above the foot, under the top bar, inside the edges; pinned at the edge with a small arrow
+		// toward its unit where the unit is off it: the UI director, 18:26Z)
+		const double WantX = Top.X - TW * 0.5, WantY = Top.Y - TH;
+		double TX = FMath::Clamp(WantX, 8.0, FMath::Max(8.0, Size.X - TW - 8.0));
+		double TY = FMath::Clamp(WantY, FieldTop, FMath::Max(FieldTop, FieldBottom - TH - 4.0));
+		bool bPinned = FMath::Abs(TX - WantX) > 0.5 || FMath::Abs(TY - WantY) > 0.5;
+		FVector2D Tie = Top;
+		if (bTagRoom && Nth < Tags.Last().size())
+		{
+			// (standing aside, its stalk runs from its unit to the edge of it nearest the unit)
+			const LandTags::Place& Own = Tags.Last()[Nth++];
+			TX = Own.X;
+			TY = Own.Y;
+			bPinned = Own.bEdge;
+			if (Own.bAside)
+			{
+				Tie = FVector2D(FMath::Clamp(Foot.X, TX + 6.0, FMath::Max(TX + 6.0, TX + TW - 6.0)), Foot.Y < TY ? TY : TY + TH);
+			}
+		}
+		if (!bPinned)
+		{
+			Lines({ Foot, Tie }, (bFoe ? Slate : Brass) * FLinearColor(1.0f, 1.0f, 1.0f, 0.8f), 1.5f, 3);
+			Fill(Foot.X - 2.0, Foot.Y - 2.0, 4.0, 4.0, bFoe ? Slate : Brass, 3);
+		}
+		else
+		{
+			// (the arrow: from the tag's edge nearest the unit, the way to it)
+			const FVector2D Mid(TX + TW * 0.5, TY + TH * 0.5);
+			const FVector2D Way = (Top - Mid).GetSafeNormal();
+			if (!Way.IsNearlyZero())
+			{
+				const double Reach = FMath::Min(FMath::Abs(Way.X) > 1e-6 ? (TW * 0.5) / FMath::Abs(Way.X) : 1e9, FMath::Abs(Way.Y) > 1e-6 ? (TH * 0.5) / FMath::Abs(Way.Y) : 1e9);
+				const FVector2D Base = Mid + Way * (Reach + 2.0), Tip = Base + Way * 9.0, Across(-Way.Y, Way.X);
+				Lines({ Base + Across * 5.0, Tip, Base - Across * 5.0, Base + Across * 5.0 }, bFoe ? Slate : BrightBrass, 2.0f, 6);
+			}
+		}
+		if (T->bChosen)
+		{
+			Fill(TX - 2.0, TY - 2.0, TW + 4.0, TH + 4.0 + 4.0, BrightBrass, 4);
+		}
+		Fill(TX, TY, TW, TH, bFoe ? Slate : Paper, 5);
+		Write(Name, TX + 6.0, TY + 2.0, Face, bFoe ? Cream : DeskInk, 6);
+		if (bWoods)
+		{
+			Forest(TX + NameW + 9.0, TY + 1.5, 18.0, LeafInk, 6);
+		}
+		const double ChipX = TX + NameW + 12.0 + TreeW;
+		DrawChip(OwnerWords, OwnerPaper, OwnerInk, Air, ChipX, TY, TH, true, 6);
+		DrawChip(StateWords, StatePaper, StateInk, -1.0, ChipX + OwnerW, TY, TH, true, 6);
+		// (its strength, a thin bar under the tag: what is left of it)
+		if (T->bKnown)
+		{
+			Fill(TX, TY + TH, TW, 3.0, Leather, 5);
+			Fill(TX, TY + TH, TW * FMath::Clamp(T->Str, 0.0, 1.0), 3.0, bFoe ? Cream : T->Mor < 0.4 ? Amber : Brass, 6);
+		}
+		TagBoxes.Add({ FSlateRect(static_cast<float>(TX - 2.0), static_cast<float>(TY - 2.0), static_cast<float>(TX + TW + 2.0), static_cast<float>(TY + TH + 5.0)), M.Block });
+	}
 
 	// ---- His despatch riders (the rider ahead, release 2): a motorcycle mark where each rides; a click on one reads out his
 	// despatch beside him. ----
@@ -1632,10 +1774,10 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 	// ---- The setup step's word, on the desk strip under the title band: one line in sentence case, then the woods'. ----
 	if (Clip.Deploying())
 	{
-		TArray<FString> Said = { TEXT("Drag your units anywhere on your ground (the brass line), then begin the battle. The clock waits.") };
+		TArray<FString> Said = { SetupWords[0] };
 		if (!G.WoodsField.empty())
 		{
-			Said.Add(TEXT("Units in the woods, inside the green lines, start hidden from the enemy until it comes close or they open fire."));
+			Said.Add(SetupWords[1]);
 		}
 		double SY = 76.0;
 		const FSlateFontInfo Face = Serif(TEXT("Regular"), 13.0f);
@@ -1643,7 +1785,8 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		{
 			const double WW = WideOf(Said[K], Face);
 			Fill(Size.X * 0.5 - WW * 0.5 - 10.0, SY, WW + 20.0, 24.0, Plate, 10);
-			Write(Said[K], Size.X * 0.5 - WW * 0.5, SY + 3.0, Face, K == 0 ? BrightBrass : Leaf, 11);
+			// (its letters' tails inside its plate: 3 lower they hung out of it)
+			Write(Said[K], Size.X * 0.5 - WW * 0.5, SY + (bTagRoom ? 0.0 : 3.0), Face, K == 0 ? BrightBrass : Leaf, 11);
 			SY += 26.0;
 		}
 	}
