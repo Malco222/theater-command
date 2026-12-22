@@ -108,3 +108,31 @@ describe('Turkey\'s capital is Ankara', () => {
     expect(istanbul.vp).toBe(3);
   });
 });
+
+// Mac pictures, 16 December 2026: a Swedish war read in from a save showed no ore card at Stockholm and no lane from
+// Narvik. A war begun or read in is laid out by the game mode's own steps (LayOutWar), not by the month's picture
+// (ShowWarRest), and those steps had never been told of the bargains.
+describe('the 3D game: a war read in from a save shows what a month\'s picture shows', () => {
+  const src = (p: string): string => (readFileSync(new URL(`../unreal/TheaterCommand/Source/TheaterCommand/Campaign/${p}`, import.meta.url), 'utf8') as string);
+  /** The body of a function, from its first line to the brace that closes it at the margin (or at this indent). */
+  const body = (text: string, head: string, indent = ''): string => {
+    const at = text.indexOf(head);
+    expect(at, head).toBeGreaterThan(-1);
+    return text.slice(at, text.indexOf(`\n${indent}}`, at));
+  };
+  const table = src('CampaignPlayerController.cpp');
+  it('the trade book is read as the war is entered, the war before forgotten first', () => {
+    expect(body(table, 'void ACampaignPlayerController::EnterCampaign()')).toContain('BargainLayer::EnterWar(this);');
+    const enter = body(src('BargainLayer.cpp'), 'void EnterWar(ACampaignPlayerController* Player)', '\t');
+    expect(enter.indexOf('Impl::Clear(S);')).toBeGreaterThan(-1);
+    expect(enter.indexOf('ShowOnMap(Player);')).toBeGreaterThan(enter.indexOf('S.Open = Bargains::FOpenCard();'));
+  });
+  it('and every other piece of the month\'s picture has its place in the laying out', () => {
+    const month = body(table, 'void ACampaignPlayerController::ShowWarRest(const FCampaignView& View)');
+    const laid = body(src('CampaignGameMode.cpp'), 'void ACampaignGameMode::LayOutWar()');
+    const pieces = [...new Set([...month.matchAll(/Map->((?:Show|Set)\w+)\(/g)].map((m) => m[1]))];
+    expect(pieces.length).toBeGreaterThan(15);
+    // (ShowSides: the sides view, drawn only while it is up; LayOutWar warms it as WarmSides)
+    expect(pieces.filter((p) => p !== 'ShowSides' && !laid.includes(`Table->${p}(`))).toEqual([]);
+  });
+});

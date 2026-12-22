@@ -328,6 +328,7 @@ void ACampaignGameMode::LayOutWar()
 		Table->ShowBuildings(Now.RegionWorks);
 		Table->ShowAirfieldSigns(Now.Airfields);
 		Table->ShowLanes(Now.Lanes);
+		Table->ShowColumns(Now.Columns, Now.Dumps); // (release 2, columns.ts and logistics.ts: a war read in showed no supply columns until its next picture, and kept those of the war before)
 		Table->ShowFreeCapitals(Now.FreeCapitals);
 		Table->ShowShroud(Now.Unseen, Now.Glimpsed);
 		Table->ShowMud(Now.bMud ? Now.WeatherGround : TArray<int32>());
