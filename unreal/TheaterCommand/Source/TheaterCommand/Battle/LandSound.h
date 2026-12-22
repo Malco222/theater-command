@@ -130,7 +130,9 @@ namespace LandSound
 		 * share for its players, so the ear hears what the core reckoned. The scene sets bSnow, then tells the core how
 		 * the field lies once it is laid (LieUnderSnow, 0 to 1); told again, the distances are reckoned afresh. */
 		bool bSnow = false;
-		void LieUnderSnow(double Lying);
+		/** The engines join them where the rules hear a tank less far for the snow (the rules' snowquiet; the recording's
+		 * field.quiet, 1 elsewhere): the mix's withTheRule families carry that share, the rules' own figure. */
+		void LieUnderSnow(double Lying, double RulesQuiet = 1.0);
 		/** The share of its distances a family carries now: the mix's carry for a deadened family, 1 for any other. */
 		double SnowCarry(const std::string& FamilyName) const;
 		bool SnowDeadens() const { return bSnowNow; }
@@ -262,7 +264,8 @@ namespace LandSound
 		// (snow: the families' distances as the mix gives them, which families the snow takes, from how much snow lying,
 		// and the share they carry; bSnowNow while this field's are deadened)
 		std::map<std::string, Family> FamiliesDry;
-		std::vector<std::string> SnowFamilies;
+		std::vector<std::string> SnowFamilies, SnowEngines;
+		double SnowEnginesBy = 1.0;
 		double SnowFrom = 0.5, SnowCarryBy = 0.5;
 		bool bSnowNow = false;
 		std::map<std::string, int> Limits;

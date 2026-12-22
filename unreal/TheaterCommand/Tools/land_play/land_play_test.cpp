@@ -991,7 +991,7 @@ int main(int argc, char** argv)
 	const double SnowOnField = Field.SnowLying();
 	const double SnowTold = !SnowAsked ? 0.0 : std::string(SnowAsked) == "field" ? SnowOnField : std::clamp(std::atof(SnowAsked), 0.0, 1.0);
 	Mix.bSnow = SnowAsked != nullptr;
-	Mix.LieUnderSnow(SnowTold);
+	Mix.LieUnderSnow(SnowTold, Rec.Ground.Quiet);
 	std::printf("snow's quiet (release 2): %s; snow lying on this field %.2f, the mixer told %.2f (deadens from %.2f): %s\n", Mix.bSnow ? "ON" : "off", SnowOnField, SnowTold, Mix.SnowLyingFrom(),
 		Mix.SnowDeadens() ? "rifles and machine guns carry a share as far" : "every distance as the mix gives it");
 	std::FILE* TakesDump = std::getenv("LAND_PLAY_TAKES_DUMP") ? std::fopen(std::getenv("LAND_PLAY_TAKES_DUMP"), "w") : nullptr;
@@ -3461,6 +3461,24 @@ int main(int argc, char** argv)
 				{
 					for (const double Far : { 20.0, 100.0, 300.0, 1000.0 }) bRestAsBefore = bRestAsBefore && Snowed.LossDb(Family, Far) == Dry.LossDb(Family, Far);
 				}
+				// (and where the rules hear a tank less far for the snow, their snowquiet, the engines join them by the
+				// rules' own share, whatever it is, and nothing else moves; told no share again, they carry as dry)
+				bool bEnginesByTheRules = true;
+				for (const double Rules : { 0.5, 0.7 })
+				{
+					Snowed.LieUnderSnow(1.0, Rules);
+					bEnginesByTheRules = bEnginesByTheRules && Snowed.SnowCarry("engines") == Rules && Snowed.SnowCarry("lorries") == Rules && Snowed.SnowCarry("small_arms") == Carry && Snowed.SnowCarry("big_guns") == 1.0 && Snowed.SnowCarry("voices") == 1.0;
+					for (const double Far : { 20.0, 100.0, 300.0, 600.0 })
+					{
+						bEnginesByTheRules = bEnginesByTheRules && std::fabs(Snowed.LossDb("engines", Far * Rules) - Dry.LossDb("engines", Far)) < 1e-9 && std::fabs(Snowed.LossDb("lorries", Far * Rules) - Dry.LossDb("lorries", Far)) < 1e-9
+							&& std::fabs(Snowed.LossDb("mg", Far * Carry) - Dry.LossDb("mg", Far)) < 1e-9 && Snowed.LossDb("explosions", Far) == Dry.LossDb("explosions", Far);
+					}
+				}
+				// (the rules' share on a field the snow does not deaden: nothing)
+				Snowed.LieUnderSnow(0.0, 0.5);
+				bEnginesByTheRules = bEnginesByTheRules && Snowed.SnowCarry("engines") == 1.0 && Snowed.LossDb("engines", 300.0) == Dry.LossDb("engines", 300.0);
+				Snowed.LieUnderSnow(1.0);
+				bEnginesByTheRules = bEnginesByTheRules && Snowed.LossDb("engines", 300.0) == Dry.LossDb("engines", 300.0) && Snowed.LossDb("small_arms", 300.0 * Carry) == Dry.LossDb("small_arms", 300.0);
 				// (the same shots into both: a rifle 500 m off is heard dry and is out of hearing under snow; a rifle 200 m
 				// off is on a close recording dry and on a far one under snow, as it would be dry from twice as far; a
 				// rifle 60 m off and a tank's gun 1,000 m off are heard on both)
@@ -3515,6 +3533,7 @@ int main(int argc, char** argv)
 				if (!bThinIsDry) Fault("snow's quiet: snow lying under the mix's cut deadened a sound");
 				if (!bCarried) Fault("snow's quiet: under deep snow a rifle's, a machine gun's or a sniper's loss over the carried share of a distance was not its dry loss over the whole of it");
 				if (!bRestAsBefore) Fault("snow's quiet: under deep snow a family the mix does not name (a gun, a blast, an engine, a voice) lost more or less than it does dry");
+				if (!bEnginesByTheRules) Fault("snow's quiet: with the rules' share told, the engines and lorries did not carry just that share, or another family moved");
 				if (!bFarGone) Fault("snow's quiet: a rifle 500 m off was not heard dry, or was not out of hearing under deep snow");
 				if (!bMidOnFar) Fault("snow's quiet: a rifle 200 m off was not on a close recording dry and a far one under deep snow");
 				if (!bNearHeard) Fault("snow's quiet: a rifle 60 m off was not heard on a close recording under deep snow");

@@ -141,6 +141,14 @@ export const LAND = {
    * - Reconnaissance by fire: a block told to fire on a stretch of cover (the player's land:fire at a point; the
    *   computer's attack once it has been ambushed, at the cover ahead in its lane) strikes a block hidden within
    *   'search.reach' metres of it at 'search.blow', and finds it about 'search.odds' times in 'search.every' seconds.
+   * - Snow deadens the field (release 2, off unless the battle is opened with it, LandBattle.hush; Brian, 28 November 2026:
+   *   "in winter, gunfire and engines carry half as far, so ambushes get closer before they're heard"; the design
+   *   director's ruling DD-0236, form 2): where snow lies on the field at 'snow.from' or more (the depth at which the 3D
+   *   game's ground answers shells and tracks as snow), a tank moving in cover is heard only 'snow.heard' as far. His
+   *   half, and a cautious one: over 5 to 35 cm of fresh soft snow a sharp sound near the ground was 10 to 19 dB weaker
+   *   at 60 m and about 20 at 100 (6 dB is half the distance). It is fresh snow's figure for all snow, the row's one
+   *   simplification: over old crusted snow, and on still nights of hard frost, sound carries farther, and the game has no
+   *   fact for either. The 3D game's sound takes its half from here (tests/land-snowquiet.test.ts).
    */
   hide: {
     sight: { foot: 60, wheels: 150, tracks: 150, guns: 100, fixed: 0 } as Record<Motion, number>,
@@ -153,6 +161,7 @@ export const LAND = {
     hedge: { near: HEDGE_NEAR, gap: 3 },
     staff: { blocks: 2, ahead: 400, back: 100, across: 200 },
     guns: { ahead: 100, back: 250, across: 300 },
+    snow: { from: 0.5, heard: 0.5 },
   },
   /**
    * Line of sight (release 2; the land playtest's AI-6 and GROUND-1, 15 December 2026: "the rules have no line of

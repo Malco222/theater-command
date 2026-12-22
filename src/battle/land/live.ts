@@ -31,6 +31,7 @@ import type { Drill, Mark, MenBlock, MenOut, Round, Solid } from './drill';
 import { PIECES, openSteppe, ticketOf, type SetPiece, type Steppe } from './pieces';
 import { withSnipers } from './snipers';
 import { AFV_PER_DIV } from './wrecks';
+import { snowLying, type SnowField } from './snow';
 
 /** A kept point may be left out where the straight line from the last kept one misses the man by less than this (the recorder's). */
 export const KEEP_M = 0.10;
@@ -430,6 +431,14 @@ export interface LiveOpts {
    */
   soundranging?: boolean;
   /**
+   * Snow deadens the field (release 2, a real rule; Brian, 28 November 2026; the rules' sim.hush, LAND.hide.snow): where
+   * snow lies deep on this field a tank moving in cover is heard half as far. The snow is reckoned here once (snow.ts) and
+   * sent in the header (field.snow), so the field drawn and the field fought on are one. Off unless true.
+   */
+  snowquiet?: boolean;
+  /** The looks the 3D game has on ("climate,rice,...", or "all"), which its winters are reckoned by: for snowquiet alone. */
+  looksOn?: string;
+  /**
    * Men who leave the field are seen leaving (release 2, looks only; Brian, 25 November 17:11Z: "some soldiers freeze
    * and then disapear"; Drill.exits): routing men run on past the field's edge, and the men of a block that has left
    * the fight stay in the feed, marked `lv`, until each is past his own edge. Off unless true.
@@ -701,6 +710,8 @@ export class LiveBattle {
    * least 1, to a tenth), so the 3D game lays the old wrecks at the battle's own scale; null where no armour is drawn.
    */
   private wreckPer: number | null = null;
+  /** Snow deadens the field (LiveOpts.snowquiet): the snow lying on this field, 0 to 1, reckoned once; null with it off. */
+  private snow: number | null = null;
   /** The player's looks switches the header reads (worn uniforms, mud remembered, scarred ground, old wrecks). */
   private looks: { worn: boolean; mud: boolean; scars: boolean; wrecks: boolean; wet: boolean } = { worn: true, mud: true, scars: true, wrecks: true, wet: true };
   /** The place's own dress passed on to the 3D game (release 2, LiveOpts.island): a campaign battle's only. */
@@ -815,6 +826,8 @@ export class LiveBattle {
         ...((mls) => (mls.length ? { mls } : {}))(this.drill.modelsFor(u)),
       };
     });
+    // (snow deadens the field: the snow is reckoned off the header the 3D game is about to read, and told to both)
+    if (opts.snowquiet === true) sim.snowOn((this.snow = snowLying(this.header() as unknown as SnowField, opts.looksOn)));
     this.look();
   }
 
@@ -849,6 +862,9 @@ export class LiveBattle {
         ...(this.steppe ? { steppe: this.steppe } : {}),
         // (the 3D look the campaign names for this ground, release 2 on its "island" option: LandScape reads it first)
         ...(this.island && t.look ? { look: t.look } : {}),
+        // (snow deadens the field, release 2: the snow lying here, which the 3D game lays as it is sent; and, where the
+        // rules hear a tank in cover less far for it, the share, for the 3D game's own engine sounds)
+        ...(this.snow !== null ? { snow: this.snow } : {}), ...(this.sim.hush < 1 ? { quiet: this.sim.hush } : {}),
       },
       // (SCREEN-7: the rules' own day, which a city's or a capital's built ground lengthens, sim.ts: the 3D tug of war's
       // end-of-day pull runs on it)

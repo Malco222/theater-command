@@ -465,6 +465,7 @@ namespace LandSound
 		}
 		const Json& Sn = Ac["snow"];
 		if (Sn["families"].IsArray()) SnowFamilies = Takes(Sn["families"]);
+		if (Sn["withTheRule"].IsArray()) SnowEngines = Takes(Sn["withTheRule"]);
 		SnowFrom = Sn["lyingFrom"].Num(SnowFrom);
 		SnowCarryBy = std::clamp(Sn["carry"].Num(SnowCarryBy), 0.1, 1.0);
 		const Json& Ec = Ac["echo"];
@@ -520,30 +521,38 @@ namespace LandSound
 		return std::min(TravelMost, Far / std::max(1.0, FtbSpeed)) / std::max(0.05, Speed * std::max(0.01, Life));
 	}
 
-	void Mixer::LieUnderSnow(double Lying)
+	void Mixer::LieUnderSnow(double Lying, double RulesQuiet)
 	{
 		// Release 2 (bSnow, land.acoustics.snow): fresh snow soaks up the sharp near sounds, so on a field lying under
 		// it the families the mix names (rifles and machine guns) are heard half as far; a heavy gun's thump and a
-		// shell's burst pass over it. Off, and never deadened before, nothing is touched: the distances are the mix's own.
+		// shell's burst pass over it. The engines' families only where the rules hear a tank less far too (snowquiet), by
+		// the rules' own share: what he hears and what the rules hear are one fact. Off, and never deadened before,
+		// nothing is touched: the distances are the mix's own.
 		if (!bSnow && !bSnowNow) return;
 		Families = FamiliesDry;
 		bSnowNow = bSnow && Lying >= SnowFrom && SnowCarryBy < 1.0 && !SnowFamilies.empty();
+		SnowEnginesBy = bSnowNow ? std::clamp(RulesQuiet, 0.1, 1.0) : 1.0;
 		if (!bSnowNow) return;
-		for (const std::string& Name : SnowFamilies)
+		for (const std::vector<std::string>* Names : { &SnowFamilies, &SnowEngines })
 		{
-			auto It = Families.find(Name);
-			if (It == Families.end()) continue;
-			It->second.Full *= SnowCarryBy;
-			It->second.Silent *= SnowCarryBy;
-			// (a family with far takes: the far recording from half as far, as the sound is as weak there)
-			if (It->second.FarFrom < 1e8) It->second.FarFrom *= SnowCarryBy;
+			for (const std::string& Name : *Names)
+			{
+				auto It = Families.find(Name);
+				if (It == Families.end()) continue;
+				const double By = SnowCarry(Name);
+				It->second.Full *= By;
+				It->second.Silent *= By;
+				// (a family with far takes: the far recording from half as far, as the sound is as weak there)
+				if (It->second.FarFrom < 1e8) It->second.FarFrom *= By;
+			}
 		}
 	}
 
 	double Mixer::SnowCarry(const std::string& FamilyName) const
 	{
-		if (!bSnowNow) return 1.0;
-		return std::find(SnowFamilies.begin(), SnowFamilies.end(), FamilyName) != SnowFamilies.end() && FamiliesDry.count(FamilyName) ? SnowCarryBy : 1.0;
+		if (!bSnowNow || !FamiliesDry.count(FamilyName)) return 1.0;
+		if (std::find(SnowFamilies.begin(), SnowFamilies.end(), FamilyName) != SnowFamilies.end()) return SnowCarryBy;
+		return std::find(SnowEngines.begin(), SnowEngines.end(), FamilyName) != SnowEngines.end() ? SnowEnginesBy : 1.0;
 	}
 
 	double Mixer::LossDb(const std::string& FamilyName, double Far) const
