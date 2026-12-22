@@ -4190,6 +4190,11 @@ void ACampaignPlayerController::PressToDo(int32 Index)
 	{
 		OpenArsenal();
 	}
+	else if (Screen == TEXT("diplomacy"))
+	{
+		// (Release 2: a bloc that fights his small country's enemy would take it in. YOUR COUNTRY'S PATH heads the page.)
+		OpenDiplomacy();
+	}
 }
 
 const FHomeAlarm* ACampaignPlayerController::GetAlarm() const
