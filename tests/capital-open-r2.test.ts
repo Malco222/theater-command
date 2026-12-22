@@ -164,6 +164,41 @@ describe('a great power, whose capital alone does not end it', () => {
     expect(rows[0].reach).toEqual(plain.reach);
     expect(rows[0].capital).toBe('In the same month it can go on to Berlin, your capital: nothing stands on its road, and it is stronger than your troops in the city.');
   });
+
+  it('that row\'s help is the help for the capital, and a press sends it to the city, not at the army', () => {
+    // (The playtest's Greece, February 1941: "Right-click Salonika to send it" sent five corps at the army that had
+    // taken it; they lost, and Athens fell that month. Sent to Athens they held it.)
+    const g = germany();
+    const row = homeAlarms(g, 'GER')[0];
+    const berlin = seatOf(g, 'GER');
+    expect(row.capital).toBeDefined();
+    expect(row.help).toMatchObject({ region: at(g, 'Neumark').id, months: 0, name: 'III Corps at Neumark', to: berlin.id });
+    expect(row.lines[2]).toBe('Nearest help for Berlin: III Corps at Neumark, in reach this month.');
+    expect(row.hand).toBe('III Corps is in hand. Right-click Berlin to march in.');
+  });
+
+  it('with no help but the troops on the road themselves, the row sends nobody away', () => {
+    const g = germany();
+    const berlin = seatOf(g, 'GER');
+    for (const c of [...g.corps]) if (c.nat === 'GER' && c.reg !== berlin.id) { const r = g.regions[c.reg]; c.dead = true; r.units = r.units.filter((u) => u !== c); if (r.garr) r.garr = r.garr.filter((u) => u !== c); g.corps.splice(g.corps.indexOf(c), 1); }
+    const row = homeAlarms(g, 'GER').find((a) => a.region === at(g, 'Hesse').id)!;
+    expect(row.capital).toBeDefined();
+    // (Left to itself the row would send the garrison of Berlin out against the army at Kassel.)
+    expect(row.help).toBeNull();
+    expect(row.lines[2]).toBe('No other army of yours can come in time. A new corps takes 5 months.');
+    expect(row.hand).toBe('');
+  });
+
+  it('is the grand campaign\'s alone: a scripted campaign opens as history set it, with no band', () => {
+    // Germany's first day of 1939: the Polish army at Poznan (5 divisions) outweighs III Corps at Neumark and the
+    // garrison of Berlin (4). The scripted campaign's opening card is left as it was.
+    const g = createGame(25, 'GER');
+    expect(g.flags.open).not.toBe(1);
+    expect(openRoad(g, 'GER')).toBeNull();
+    expect(reading(g, 'GER')?.open ?? null).toBeNull();
+    g.flags.open = 1;
+    expect(openRoad(g, 'GER')).toMatchObject({ by: 'POL', from: at(g, 'Poznan').id, via: at(g, 'Neumark').id });
+  });
 });
 
 describe('the 3D game is sent the row as the rules have it', () => {

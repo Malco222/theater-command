@@ -120,7 +120,9 @@ export interface OpenRoad {
 
 export function openRoad(g: Game, nat: string, seen: Uint8Array = sightOf(g, nat)): OpenRoad | null {
   const n = g.nations[nat];
-  if (!n || n.capital < 0) return null;
+  // (The grand campaign's alone: a scripted campaign opens as history set it, the Polish army at Poznan two marches
+  // from Berlin on Germany's first day, and its cards are left as they were.)
+  if (g.flags.open !== 1 || !n || n.capital < 0) return null;
   const seat = g.regions[n.capital];
   const ours = (u: Corps): boolean => !u.dead && allied(g, u.nat, nat);
   const weight = (cs: Corps[]): number => cs.reduce((sum, u) => sum + u.divs * u.str, 0);
@@ -648,10 +650,9 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
   }
   out.sort((a, b) => far(a.region) - far(b.region) || a.region - b.region);
   // (Release 2; the campaign playtest of 22 December 2026.) The capital lies open to an army two marches off: said
-  // first. Where that army has a row already, standing on his home ground, the row is the one: its own sentences,
-  // reach and help stand, and a sentence after the second names the capital. Else it has a row of its own, 'open',
-  // with the help that can come to the capital (never the troops already on that road, whose leaving would open it
-  // wider) and the city as what a press sends that help to.
+  // first. Where that army has a row already, standing on his home ground, the row is the one: its own sentences and
+  // reach stand, and a sentence after the second names the capital. Else it has a row of its own, 'open'. Either way
+  // the help is the help that can come to the capital, and the city is what a press sends it to.
   try {
     const now = reading(g, nat, kept.sight(nat));
     const road = now?.open ?? null;
@@ -661,19 +662,27 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
       const it = many ? 'they' : 'it';
       const ends = now.how === 'taken' && now.sure ? ` If ${city} falls, ${theName(n)} is out of the war.` : '';
       const old = out.findIndex((a) => a.region === road.from && a.by === road.by);
+      // (The help that can come to the capital: never the troops already on that road, whose leaving would open it wider.)
+      if (!all) all = helpers(g, nat);
+      const help = nearestHelp(g, nat, seat.id, all.filter((h) => h.region !== seat.id && h.region !== road.via), rails, true, kept);
+      const helpLine = !help ? '' : help.months === 0 ? `Nearest help for ${city}: ${help.name}, in reach this month.`
+        : `Nearest help for ${city}: ${help.name}, ${monthsWord(help.months)} by ${help.rail ? 'rail' : 'road'}.`;
       if (old >= 0) {
         const row: HomeAlarm = { ...out[old], capital: `In the same month ${it} can go on to ${city}, your capital${road.bare ? ', which stands empty' : ''}: ${roadBars(g, road, many)}.${ends}` };
+        // (The playtest's Greece, February 1941: the row's own help was five corps and "Right-click Salonika", an
+        // attack on the army that had taken it, which lost and left Athens open; the same five sent to Athens held
+        // it. So where help can come to the capital, the row's help and its press are for the capital. Where none
+        // can, its own stands, to fight that army where it is, unless that help is the troops on the road
+        // themselves, in the capital or the province between: the row never sends those away.)
+        if (help) { row.help = help; row.lines = [row.lines[0], row.lines[1], helpLine]; row.hand = handLine(g, help, seat, 'empty'); }
+        else if (row.help && (row.help.region === seat.id || row.help.region === road.via)) { row.help = null; row.lines = [row.lines[0], row.lines[1], `No other army of yours can come in time. A new corps takes ${monthsWord(raise)}.`]; row.hand = ''; }
         out.splice(old, 1);
         out.unshift(row);
       } else {
-        if (!all) all = helpers(g, nat);
-        const help = nearestHelp(g, nat, seat.id, all.filter((h) => h.region !== seat.id && h.region !== road.via), rails, true, kept);
         const whom = /^An? /.test(who) ? `${who[0].toLowerCase()}${who.slice(1)}` : who;
         const s1 = road.bare ? `${city} stands empty, two marches from ${whom} at ${g.regions[road.from].name}.` : `${city} lies open to ${whom} at ${g.regions[road.from].name}, two marches off.`;
         const s2 = `Next month ${it} can reach the city: ${roadBars(g, road, many)}.${ends}`;
-        const s3 = !help ? `No other army of yours can come in time. A new corps takes ${monthsWord(raise)}.`
-          : help.months === 0 ? `Nearest help for ${city}: ${help.name}, in reach this month.`
-          : `Nearest help for ${city}: ${help.name}, ${monthsWord(help.months)} by ${help.rail ? 'rail' : 'road'}.`;
+        const s3 = help ? helpLine : `No other army of yours can come in time. A new corps takes ${monthsWord(raise)}.`;
         out.unshift({ case: 'open', region: road.from, by: road.by, reach: [seat.id], help, raise, lines: [s1, s2, s3], hand: help ? handLine(g, help, seat, 'empty') : '' });
       }
     }
