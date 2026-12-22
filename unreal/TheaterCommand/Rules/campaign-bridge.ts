@@ -3434,11 +3434,12 @@ function barredSeas(s: Game, f: Game['fleets'][number]): number[] {
  * how long it would take, the road, and the line for the pointer. All of it is the rules' own (marches.ts); for more
  * than one corps the line speaks of them together. Nothing in the game is changed by asking.
  */
-function marchPlanOf(ids: number[], to: number, army = '', armyIds: number[] = []) {
+function marchPlanOf(ids: number[], to: number, army = '', armyIds: number[] = [], together = false) {
   const none = { ok: false, spent: false, now: false, months: 0, road: [] as number[], line: '' };
   try {
     const s = game();
     const cs = corpsById(s, ids).filter((c) => canOrder(s, c));
+    if (together) return togetherPlan(s, cs, to);
     const lead = cs[0];
     if (!lead || !s.regions[to]) return none;
     const p = planMarch(s, lead, to);
@@ -3453,6 +3454,39 @@ function marchPlanOf(ids: number[], to: number, army = '', armyIds: number[] = [
     }
     return { ok: p.ok, spent: p.spent, now: p.now, months, road: p.road, line };
   } catch { return none; }
+}
+
+/** (Release 2, tc.UI.GroupOrder) What a joint order answers where the place is not his or a friend's. */
+const TOGETHER_ONLY_MARCH = 'Several armies in hand march only onto ground that is yours or a friend\'s. An attack, or a march onto other ground, is ordered army by army, with its odds in front of you: Esc puts the armies down.';
+
+/**
+ * (Release 2, tc.UI.GroupOrder; Brian, 16 December 2026, of the campaign: "very choppy, clunky"; the plan he answered
+ * "yes to all": "Send several armies together. Pick a few, give one order, and they all march".) Several armies in
+ * hand and one order: whether it can go to that place, about how many months the slowest of them takes, and where it
+ * cannot, the reason. A joint order is a march and nothing else: onto his own ground or a friend's, by this month's
+ * road for those it carries there and as a march that carries on for the rest (marches.ts). It never attacks, never
+ * takes ground and never asks a country at peace for war: those are ordered army by army, where the odds are shown.
+ * Nothing in the game is changed by asking.
+ */
+function togetherPlan(s: Game, cs: Corps[], to: number) {
+  const no = (line: string) => ({ ok: false, spent: false, now: false, months: 0, road: [] as number[], line });
+  const place = s.regions[to];
+  if (!place || !s.human) return no('');
+  if (!cs.length) return no('None of the armies in hand takes an order this month.');
+  if (!allied(s, s.human, place.ctrl)) return no(TOGETHER_ONLY_MARCH);
+  const going = cs.filter((c) => c.reg !== to);
+  if (!going.length) return no('They are there already.');
+  // (his own ground with an enemy army standing on it is an attack all the same, and is ordered army by army)
+  if (going.some((c) => reach(s, c).get(to)?.attack)) return no(TOGETHER_ONLY_MARCH);
+  let months = 0, can = 0, now = true, why = '';
+  for (const c of going) {
+    const p = planMarch(s, c, to);
+    if (!p.ok) { why ||= p.line; continue; }
+    can++;
+    if (!p.now) { now = false; months = Math.max(months, p.months); }
+  }
+  if (!can) return no(why || 'None of them can march there.');
+  return { ok: true, spent: going.every((c) => c.ap <= 0), now, months, road: [] as number[], line: '' };
 }
 
 /** (Version 65) The swap last offered: asked once, done when the same march is ordered again. */
@@ -3512,6 +3546,8 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
   const gets = (c: Corps): boolean => { const e = reach(s, c).get(to); return !!e && !e.attack && to !== c.reg; };
   const sent = [...order.filter(gets), ...order.filter((c) => !gets(c))];
   const from = new Set(sent.map((c) => c.reg));
+  // (Release 2, tc.UI.GroupOrder) Where each stood as the order was given: corps from more than one province are several armies.
+  const stoodAt = new Map(sent.map((c) => [c.id, c.reg] as const));
   for (const c of sent) {
     const m = reach(s, c);
     const end = m.get(to);
@@ -3532,7 +3568,9 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
         }
         continue;
       }
-      trySwap(c);
+      // (Release 2, tc.UI.GroupOrder) Several armies and one order: no change of places is offered, since "order the
+      // march again" would be asked of a hand already put down. The corps is named below as one that stayed.
+      if (from.size <= 1) trySwap(c);
       continue;
     }
     forgetMarch(s, [c.id]); // (a new order ends a standing march)
@@ -3540,12 +3578,14 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
     for (let at = to; at !== c.reg && at >= 0; at = m.get(at)!.prev) path.unshift(at);
     const n = orderMove(s, c, to);
     if (n > 0) moved.push({ id: c.id, path: path.slice(0, n) });
-    else trySwap(c);
+    else if (from.size <= 1) trySwap(c);
   }
   if (kept.length) {
     // One sentence answers the press, of everyone whose march is kept. (a) It set off this month and goes on; (b) it
     // was laid for next month, nobody having stirred yet. A march that arrives says nothing: the piece moving is the answer.
-    const { who, many } = whoOf(kept, army, armyIds), place = s.regions[to].name;
+    const armies = new Set(kept.map((c) => stoodAt.get(c.id))).size;
+    // (Release 2, tc.UI.GroupOrder) Several armies sent by one order are said of together: "3 armies are on the march to ...".
+    const { who, many } = armies > 1 ? { who: `${armies} armies`, many: true } : whoOf(kept, army, armyIds), place = s.regions[to].name;
     const said = setOff
       ? `${leading(who)} ${many ? 'are' : 'is'} on the march to ${place}: ${inMonths(keptMonths)} more, going on as each month opens. Any other order ends the march.`
       : `${leading(who)} will march to ${place} from next month, ${inMonths(keptMonths)}. Any other order ends the march.`;
@@ -3560,6 +3600,25 @@ function move(ids: number[], to: number, army = '', armyIds: number[] = []) {
   for (const r of from) {
     const alone = r !== to && moved.length ? leftAloneAt(s, r) : '';
     if (alone) note = note ? `${note} ${alone}` : alone;
+  }
+  // (Release 2, tc.UI.GroupOrder) Of several armies sent by one order, the corps that stayed where they stood are
+  // named, with the first one's reason: one order never leaves an army behind without a word.
+  if (from.size > 1) {
+    const gone = new Set(moved.map((m) => m.id)), marching = new Set(kept.map((c) => c.id));
+    // Where every army that went arrives this month, nothing is kept and the kept march's sentence is not said: one
+    // sentence says that they went, since several pieces move at once and not all of them in his sight.
+    if (!kept.length && moved.length) {
+      const went = new Set(moved.map((m) => stoodAt.get(m.id))).size;
+      const said = `${went === 1 ? 'One army has' : `${went} armies have`} marched to ${placeName(s.regions[to].name)}.`;
+      note = note ? `${said} ${note}` : said;
+    }
+    const stayed = sent.filter((c) => c.reg !== to && c.reg === stoodAt.get(c.id) && !gone.has(c.id) && !marching.has(c.id));
+    if (stayed.length) {
+      let why = '';
+      try { const p = planMarch(s, stayed[0], to); why = p.ok ? '' : p.line; } catch { why = ''; }
+      const left = `${stayed.length === 1 ? `${shortName(stayed[0].name)} has` : `${stayed.length} corps have`} stayed where ${stayed.length === 1 ? 'it' : 'they'} stood${why ? `: ${why}` : `: ${placeName(s.regions[to].name, true)} has no room for ${stayed.length === 1 ? 'it' : 'them'} this month.`}`;
+      note = note ? `${note} ${left}` : left;
+    }
   }
   // (The playtest, 22 December 2026: an order that moved nobody and said nothing.) Where nobody went and nothing else
   // was said, the rules' own refusal is the answer: "Guns cannot take ground alone. Send infantry or tanks in with them."

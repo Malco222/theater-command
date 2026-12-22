@@ -2704,6 +2704,23 @@ FMarchPlan FCampaignSession::PlanMarch(const TArray<int32>& CorpsIds, int32 Regi
 	return Plan;
 }
 
+FMarchPlan FCampaignSession::PlanTogether(const TArray<int32>& CorpsIds, int32 RegionId)
+{
+	FMarchPlan Plan;
+	TSharedPtr<FJsonObject> Object;
+	// (the fifth word asks of them together; the army's name and its corps, the third and fourth, are not used for it)
+	if (CorpsIds.Num() == 0 || !CallRules(TEXT("marchPlan"), FString::Printf(TEXT("[[%s],%d,\"\",[],true]"), *IdList(CorpsIds), RegionId), Object))
+	{
+		return Plan;
+	}
+	Object->TryGetBoolField(TEXT("ok"), Plan.bOk);
+	Object->TryGetBoolField(TEXT("spent"), Plan.bSpent);
+	Object->TryGetBoolField(TEXT("now"), Plan.bNow);
+	Object->TryGetNumberField(TEXT("months"), Plan.Months);
+	Object->TryGetStringField(TEXT("line"), Plan.Line);
+	return Plan;
+}
+
 TArray<FCorpsMove> FCampaignSession::Move(const TArray<int32>& CorpsIds, int32 RegionId, FString* OutNote, const FString& Army, const TArray<int32>& ArmyIds)
 {
 	TSharedPtr<FJsonObject> Object;

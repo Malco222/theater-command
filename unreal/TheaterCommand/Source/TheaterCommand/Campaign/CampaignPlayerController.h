@@ -1726,6 +1726,18 @@ public:
 	void OpenDispatches();
 	/** (Release 2, tc.UI.DispatchLog) The DISPATCHES page is offered. The notices are kept either way. */
 	static bool IsDispatchLogStyle();
+	/**
+	 * (Release 2, tc.UI.GroupOrder; Brian, 16 December 2026, of the campaign: "very choppy, clunky"; the plan he answered
+	 * "yes to all": "Send several armies together. Pick a few, give one order, and they all march".) With an army in
+	 * hand, Shift and a click on another of his armies takes that one in hand as well, and the same again lets it go:
+	 * each wears the ring. A right-click on his own ground or a friend's then marches them all there (OrderTogether).
+	 * False where no army of his stands in the field at that province, or none is in hand: the click is an ordinary one.
+	 */
+	bool JoinHand(int32 RegionId);
+	/** (Release 2, tc.UI.GroupOrder) The armies in hand, the first one counted: 1 with that one alone, 0 with none. */
+	int32 ArmiesInHand() const { return ArmyRegion == INDEX_NONE ? 0 : HasAlongside() ? Alongside.Num() + 1 : 1; }
+	/** (Release 2, tc.UI.GroupOrder) Shift and a click takes another army in hand beside the one in hand. */
+	static bool IsGroupOrderStyle();
 	/** The question at the month's end, put once a month when armies at the front have had no orders. */
 	struct FEndAsk
 	{
@@ -2399,6 +2411,21 @@ private:
 		FString When;
 	};
 	TArray<FKeptNotice> KeptNotices;
+	// (release 2, tc.UI.GroupOrder) The provinces of the armies in hand beside the army in hand; the province that one
+	// stood in as they joined it (once another army is in hand, or this one has moved, they are in hand no longer); and
+	// their pieces on the table, which wear the ring.
+	TArray<int32> Alongside;
+	int32 AlongsideLead = INDEX_NONE;
+	TArray<TWeakObjectPtr<AArmyPiece>> AlongsidePieces;
+	bool HasAlongside() const { return Alongside.Num() > 0 && ArmyRegion != INDEX_NONE && ArmyRegion == AlongsideLead; }
+	/** Their corps in the field now, read from the view as they are asked for: none is kept from an earlier month. */
+	TArray<int32> AlongsideCorps() const;
+	/** The ring taken off the pieces that wore it and put on those of the armies in hand beside the first. */
+	void RingAlongside();
+	/** One order to every army in hand: a march onto his own ground or a friend's, and nothing else. */
+	void OrderTogether(int32 RegionId, const FVector* CarriedFrom);
+	/** Its answer, on the game thread: the marches shown, the rules' sentence said, and the armies put down. bKept: a march that carries on was among them. */
+	void AfterTogether(int32 RegionId, const TArray<FCorpsMove>& Marches, const FString& Said, bool bKept, const TOptional<FVector>& Carried);
 	FMemorialShow Memorial;
 	FString DispatchText;
 	double DispatchUntil = 0.0;
