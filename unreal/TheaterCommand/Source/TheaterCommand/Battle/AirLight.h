@@ -59,10 +59,27 @@ namespace AirLight
 		 * triangles kept. */
 		int From = 0;
 		int Kept = 0;
+		/** The small pieces left out before it was taken down, and their triangles (Lighten's Speck): 0 for a shape
+		 * that came down whole. From counts what was left. */
+		int Specks = 0;
+		int SpeckTriangles = 0;
 	};
 
-	/** The shape taken down to at most MostTriangles (it is given back whole, with its facings, if it has no more). */
-	Made Lighten(const Shape& In, int MostTriangles, double CreaseDegrees = 50.0);
+	/** A pixel at LightFromM through the battle's own lens (55 degrees across a frame drawn 1,077 pixels wide): a piece
+	 * of an aircraft smaller than this every way is at most a pixel from where its light shape is first drawn. */
+	constexpr double SpeckM = 1.45;
+
+	/**
+	 * The shape taken down to at most MostTriangles (it is given back whole, with its facings, if it has no more).
+	 *
+	 * Speck (0: never; the game gives SpeckM) is for a shape that will not come down to what was asked. The game's far shapes carry their
+	 * marks: a national mark is thin slabs laid one on another and a painted number is two-sided ribbons
+	 * (FMiniatureMesh::Slab, PaintedNumerals), and neither gives up a triangle (a join there would tear or turn one
+	 * over). The Fw 190's far shape on Brian's Mac, 16 December 2026: 3,392 triangles, 848 asked, 908 kept, so no light
+	 * shape was made and every Fw 190 past LightFromM kept her far shape. Such a shape is taken down again without its
+	 * pieces under Speck on every side. A shape that comes down whole is not touched: it is, to the bit, what it was.
+	 */
+	Made Lighten(const Shape& In, int MostTriangles, double CreaseDegrees = 50.0, double Speck = 0.0);
 
 	/** How far apart two shapes are: the farthest any of A's points lies from B's surface, and the mean of those. */
 	struct Apart

@@ -6536,7 +6536,10 @@ namespace AirParts
 					In.Tones.push_back(ToneOf(Colour));
 				}
 				const double Began = FPlatformTime::Seconds();
-				const AirLight::Made Made = AirLight::Lighten(In, Most);
+				// (AirLight::SpeckM: a far shape that will not come down with its marks on it is taken down again without
+				// its pieces under a pixel there. The Fw 190's on Brian's Mac, 16 December 2026: her crosses' slabs and her
+				// number's ribbons give up no triangle, 908 kept of 848 asked, so none was made. AIR-SCENE.md item 108.)
+				const AirLight::Made Made = AirLight::Lighten(In, Most, 50.0, AirLight::SpeckM);
 				// (one it could not take down to what was asked is one whose far shape it cannot read, and it comes out
 				// torn (the rebuilt SM.79's of 23 November, 1,524 of 1,500, her fuselage gone to spikes): none is made,
 				// and her copies past LightFromM keep her far shape)
@@ -6561,6 +6564,11 @@ namespace AirParts
 					Light.Triangles.Append(Made.Triangles.data(), static_cast<int32>(Made.Triangles.size()));
 					UE_LOG(LogTheater, Display, TEXT("Air battle: %s's light shape for its copies past %.0f m, %d triangles from its far shape's %d (%d asked), in %.1f ms."),
 						*ShapeKey, AirLight::LightFromM, Made.Kept, Far->Triangles.Num() / 3, Most, (FPlatformTime::Seconds() - Began) * 1000.0);
+					if (Made.Specks > 0)
+					{
+						UE_LOG(LogTheater, Display, TEXT("Air battle: %s's far shape would not come down whole, so its light shape is made without its %d pieces under %.2f m (%d triangles: its marks and its smallest fittings, each under a pixel from there)."),
+							*ShapeKey, Made.Specks, AirLight::SpeckM, Made.SpeckTriangles);
+					}
 				}
 			}
 		}
