@@ -427,7 +427,12 @@ describe('ships and shipyards', () => {
     const g = grand();
     rich(g, 'UK', 2000);
     const lift = g.nations.UK.sealift;
-    for (let k = 0; k < ARSENAL.lift.most; k++) arrive(g, 'UK', orderOffer(g, 'UK', 'ship:tp'));
+    // (The campaign playtest, 22 December 2026.) The card says what his ships carry today, and counts up as lots arrive.
+    const yard = g.regions[offer(g, 'UK', 'ship:tp').at].name;
+    expect(offer(g, 'UK', 'ship:tp').note).toBe(`Built at ${yard}. Your ships carry ${lift} corps a month now.`);
+    arrive(g, 'UK', orderOffer(g, 'UK', 'ship:tp'));
+    expect(offer(g, 'UK', 'ship:tp').note).toMatch(new RegExp(`Your ships carry ${lift + 1} corps a month now\\.$`));
+    for (let k = 1; k < ARSENAL.lift.most; k++) arrive(g, 'UK', orderOffer(g, 'UK', 'ship:tp'));
     expect(g.nations.UK.sealift).toBe(lift + ARSENAL.lift.most);
     expect(offer(g, 'UK', 'ship:tp').why).toMatch(/troopships/);
     expect(orderOffer(g, 'UK', 'ship:tp')).toBeNull();
