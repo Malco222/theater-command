@@ -8587,6 +8587,12 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 	// month being played or shown, an order being answered, a war being laid, and any run the step player drives.
 	const bool bUnderWay = GetViewTarget() != GetPawn() || IsFightingLive() || IsBusyForSteps() || bMonthTurning || Afterwards.Num() > 0 || !Opening.Laying.IsEmpty() || bScripted;
 	TheaterSpeed::NoteTable(Opening.bVisible, bUnderWay);
+	if (const ACampaignCameraPawn* const TableEye = Cast<ACampaignCameraPawn>(GetPawn()))
+	{
+		// (release 2, tc.Speed.HighMap)
+		const bool bScene = GetViewTarget() != TableEye;
+		TheaterSpeed::TrimHighMap(TableEye->GetDistance(), bScene, bScene && TActorIterator<ALandBattle>(GetWorld()));
+	}
 	TheaterSpeed::NoteFrame(DeltaTime, GetWorld()); // ("-TheaterSpeedLog": what the frame costs)
 	{
 		// (release 2, tc.Speed.Tell) The Mac's own reasons for a slow game: on the start screen the title band says them

@@ -179,6 +179,10 @@ namespace
 		TEXT("tc.Speed.SizeLeast"), 0.85f,
 		TEXT("tc.Speed.Size: the least the picture is drawn at, as a share of its own size each way (0.7 to 1)."));
 
+	TAutoConsoleVariable<int32> CVarHighMap(
+		TEXT("tc.Speed.HighMap"), 0,
+		TEXT("0 draws the campaign's table the same way from every height, as before. 1, from high up: the railways are not handed to the graphics chip where their ink has faded to nothing (over 12,500), and over 14,000 the chip is no longer asked of each model whether another hides it, for on a table looked down on none does. The same picture. 2: as 1, and over 16,000 the lamp throws no shadows: from there only the pieces' poles and plates still throw one, a pixel or two long. It changes the picture that little: not on without the art director's pair. In any run, so that -TheaterTime can price it."));
+
 	TAutoConsoleVariable<int32> CVarPace(
 		TEXT("tc.Speed.Pace"), 0,
 		TEXT("0 leaves the frames as tc.Speed.FrameCap has them, as before. 1 keeps a steady pace by the Mac's own word on its heat: while the Mac is cool nothing is touched; when it says it is warming (moderate, 1 of 4) the game holds itself to tc.Speed.PaceWarm frames a second, and when it says heavy (2 of 4) or worse, to tc.Speed.PaceHot. A step is lifted again once the Mac has said the lower level for tc.Speed.PaceRest seconds together, and twice as long each time it warms again soon after one was lifted; a lifted step the game cannot hold is taken back (tc.Speed.PaceTrial). A Mac with no fan slows its own chip about half a minute after it says heavy, by a quarter to nearly a half: a game that asks less of it before then keeps an even pace where it had 60 and then a fall. The same picture either way. Where the machine does not tell its heat, nothing is done."));
@@ -327,6 +331,20 @@ namespace
 	float SizeOwn = 0.0f; // (...r.ScreenPercentage as the game set it by itself; 0: not read yet)
 	float SizeLaid = 0.0f; // (...and as this file last laid it: anything else read back is somebody's new setting)
 	double SizeFrameLast = 0.0; // (...when its last frame was)
+	/** tc.Speed.HighMap: a setting laid while the eye is high, and how it stood before. */
+	struct FHighTrim
+	{
+		const TCHAR* Name;
+		const TCHAR* Trimmed;
+		int32 From; // (the switch's least value that lays it)
+		double Above; // (the eye's height it is laid over; lifted 1,500 under it)
+		bool bLaid = false;
+		FString Was;
+		EConsoleVariableFlags By = ECVF_SetByScalability;
+	};
+	FHighTrim HighTrims[] = {
+		{ TEXT("r.AllowOcclusionQueries"), TEXT("0"), 1, 14000.0 },
+		{ TEXT("r.ShadowQuality"), TEXT("0"), 2, 16000.0 } };
 	int32 PaceLevel = 0; // (tc.Speed.Pace: the step in force: 0 none, 1 the warm pace, 2 the hot one)
 	int32 PaceHeat = -1; // (...the heat it was last told: the Mac's own word, or tc.Speed.PaceTry's)
 	int32 PaceRelapses = 0; // (...how many times running the Mac warmed again soon after a step was lifted, to three)
@@ -1184,6 +1202,51 @@ namespace TheaterSpeed
 					UE_LOG(LogTheater, Warning, TEXT("Speed: tc.Speed.TidyAside found no console variable called %s"), EveryName);
 				}
 			}
+		}
+	}
+
+	bool HighMap()
+	{
+		return CVarHighMap.GetValueOnGameThread() > 0;
+	}
+
+	void TrimHighMap(double Height, bool bScene, bool bLandBattle)
+	{
+		if (bLandBattle)
+		{
+			return; // (the battle sets the same settings for itself and puts them back as it found them, laid or not)
+		}
+		const int32 Asked = CVarHighMap.GetValueOnGameThread();
+		for (FHighTrim& Trim : HighTrims)
+		{
+			const bool bWant = Asked >= Trim.From && !bScene && Height > (Trim.bLaid ? Trim.Above - 1500.0 : Trim.Above);
+			if (bWant == Trim.bLaid)
+			{
+				continue;
+			}
+			IConsoleVariable* const Variable = IConsoleManager::Get().FindConsoleVariable(Trim.Name);
+			if (!Variable)
+			{
+				continue;
+			}
+			const uint32 Rank = static_cast<uint32>(Variable->GetFlags()) & static_cast<uint32>(ECVF_SetByMask);
+			if (bWant)
+			{
+				if (Rank > static_cast<uint32>(ECVF_SetByCode))
+				{
+					continue; // (set by hand or by -TheaterSet: it stands)
+				}
+				// (at the rank it has, so that nothing is held against its quality group: as tc.Speed.LeanLand lays its own)
+				Trim.Was = Variable->GetString();
+				Trim.By = static_cast<EConsoleVariableFlags>(FMath::Max(Rank, static_cast<uint32>(ECVF_SetByScalability)));
+				Variable->Set(Trim.Trimmed, Trim.By);
+			}
+			else if (Rank <= static_cast<uint32>(ECVF_SetByCode) && Variable->GetString() == Trim.Trimmed)
+			{
+				Variable->Set(*Trim.Was, static_cast<EConsoleVariableFlags>(FMath::Max(Rank, static_cast<uint32>(Trim.By))));
+			}
+			Trim.bLaid = bWant;
+			UE_LOG(LogTheater, Display, TEXT("Speed: the eye %.0f over the table: %s %s (tc.Speed.HighMap)"), Height, Trim.Name, *Variable->GetString());
 		}
 	}
 

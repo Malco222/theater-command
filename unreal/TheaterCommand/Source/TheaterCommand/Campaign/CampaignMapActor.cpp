@@ -18446,6 +18446,16 @@ void ACampaignMapActor::UpdateForCamera(float CameraDistance, float CameraYaw, c
 			SleeperShown = Sleeper;
 			SleeperInk->SetScalarParameterValue(TEXT("Opacity"), Sleeper);
 		}
+		// (release 2, tc.Speed.HighMap: an ink of no strength was still drawn, every railway of the world, on every pixel
+		// it lies on; the model is put away whole, and its twin over the seam with it)
+		if (RailMesh)
+		{
+			const bool bRailsSeen = !TheaterSpeed::HighMap() || Rail > 0.0f || Sleeper > 0.0f;
+			if (RailMesh->IsVisible() != bRailsSeen)
+			{
+				RailMesh->SetVisibility(bRailsSeen);
+			}
+		}
 	}
 
 	// (The gun lines go from the height where the bases' own pieces can no longer be told apart. A line goes with its

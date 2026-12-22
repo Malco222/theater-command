@@ -273,6 +273,14 @@ class APlayerController;
  *                         still reads as it was laid and whose quality group has not been laid again since: one
  *                         changed since is left and named, and the line counts what was read back. Not laid where the battle keeps the map's light (-TheaterLandMapLight). It
  *                         changes the picture a little: off until the art director has passed the pairs.
+ *   tc.Speed.HighMap      0 (default): nothing, as before. 1: from high up the railways, whose ink has faded to nothing
+ *                         over 12,500, are not drawn at all, and over 14,000 the graphics chip is not asked of every
+ *                         model whether another hides it (r.AllowOcclusionQueries 0, as a land battle has it). The same
+ *                         picture. 2: as 1, and over 16,000 the lamp throws no shadows (r.ShadowQuality 0): from there
+ *                         only the pieces' poles and plates still throw one. Each is laid at the rank it has and put
+ *                         back 1,500 lower, or as a sea or air battle takes the view. Off until the hot Mac has priced
+ *                         it on the whole-world view (43.3 frames a second at its lowest, settled hot, 28 November,
+ *                         where 45 are asked), and 2 until the art director's pair.
  * And the log's line on held frames, each five seconds: the cap in force, how long the engine waited each frame to
  * keep to it and by how much its waits overran what it asked, and in how many frames the game's window was in front.
  * And the log's line on the machine itself, each five seconds, on a Mac: the system's own word on its heat (nominal,
@@ -301,6 +309,11 @@ namespace TheaterSpeed
 	/** tc.Speed.Waste: what the table is doing, told by the player's tick just before NoteFrame: whether the start screen
 	 * is up, and whether something is under way that is watched with no hand on it (a battle, the month, a film). */
 	void NoteTable(bool bStartScreen, bool bUnderWay);
+
+	/** tc.Speed.HighMap: whether it is on; and its settings laid or lifted for the eye's height over the table, told once a
+	 * frame by the player's tick with whether a battle's or a raid's camera has the view, and whether it is a land battle's. */
+	bool HighMap();
+	void TrimHighMap(double Height, bool bScene, bool bLandBattle);
 
 	/** Once a frame, from the player's controller: keeps the frame count, and writes the summary when it is due. */
 	void NoteFrame(float DeltaSeconds, UWorld* World);
