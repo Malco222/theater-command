@@ -4,11 +4,15 @@
 // seconds to locate them and what they lost while not located, on against off, and how many battles ended another way.
 // Nothing is tuned after it.
 //
+//   tickets <tickets.json>                                      battles of his own with guns on both sides, in every country
 //   fight <tickets.json> <out.jsonl> <seeds> <part>/<parts>     every ticket fought on and off, one line a pair; resumable
 //   table <out.jsonl> [...]
 //
-// The tickets come from tools/land-luck (measure.mjs tickets <tickets.json> 36 96). HEDGES and HEDGE_DIR as there: with
+// tools/land-luck's tickets (measure.mjs tickets <tickets.json> 36 96) serve too, but few of those armies bring guns (15 of
+// 219 on 22 December 2026), and only a battery is ranged: they show how often it comes up in a war. HEDGES and HEDGE_DIR as there: with
 // them the fields have the hedges, gates and walls the 3D game lays, which batteries hide behind.
+import '../unreal/TheaterCommand/Rules/campaign-bridge';
+import '../unreal/TheaterCommand/Rules/custom-bridge';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { latLonOf } from '../src/battle/air/sky';
@@ -105,8 +109,26 @@ function table(files: string[]): void {
   console.log(`\nwith no battery found so, off and on fought the same battle in ${P.filter((p) => !p.on.found.length && p.same).length} of ${P.filter((p) => !p.on.found.length).length}${bad.length ? ` (NOT in ${bad.map((p) => p.id).join(', ')})` : ''}`);
 }
 
+/** Battles of his own as his game's table opens them, guns with both armies: every country, tanks or none, even odds and not. */
+function tickets(out: string): void {
+  const TC = (globalThis as unknown as { TC: Record<string, (...a: unknown[]) => unknown> }).TC, items: Item[] = [];
+  const mixes: [string, Record<string, number>, Record<string, number>][] = [
+    ['i2g1vi2g1', { inf: 2, art: 1 }, { inf: 2, art: 1 }], ['i3g1vi2g1', { inf: 3, art: 1 }, { inf: 2, art: 1 }],
+    ['a1i2g1vi3g1', { arm: 1, inf: 2, art: 1 }, { inf: 3, art: 1 }], ['a1i1g1va1i1g1', { arm: 1, inf: 1, art: 1 }, { arm: 1, inf: 1, art: 1 }],
+  ];
+  let n = 0;
+  for (const place of ['pomorze', 'maine', 'valdai', 'sidi-barrani', 'algiers', 'calabria', 'orel', 'panama']) for (const [name, a, d] of mixes) for (const [ta, td] of [[1, 1], [3, 1], [1, 2]] as const) {
+    const pair = [['GER', 'FRA'], ['USA', 'GER'], ['SOV', 'GER'], ['UK', 'ITA'], ['GER', 'SOV']][n++ % 5];
+    const look = TC.customLook({ domain: 'land', place, size: 'great', role: 'att', seed: 1939, luck: true, me: { nat: pair[0], kit: 3, train: ta, buys: a }, them: { nat: pair[1], kit: 3, train: td, buys: d, works: n % 3 ? 0 : 1 } }) as { ticket: Item['ticket'] | null; live: Record<string, unknown> };
+    if (look.ticket) items.push({ id: `guns:${place}:${name}:${ta}${td}${n % 3 ? '' : ':dug'}`, tags: [look.ticket.place.terrain], odds: look.ticket.reckoning.odds, ticket: look.ticket, live: { designYears: look.live.designYears, kitYears: look.live.kitYears } });
+  }
+  writeFileSync(out, JSON.stringify(items));
+  console.log(`${items.length} tickets, ${items.filter((x) => (['att', 'def'] as Side[]).every((s) => x.ticket[s].forces.some((f) => f.kind === 'art'))).length} with guns on both sides`);
+}
+
 const [what, ...rest] = process.argv.slice(2);
 if (what === 'table') table(rest);
+else if (what === 'tickets') tickets(rest[0]);
 else if (what === 'fight') {
   const [tickets, out, seeds, part] = rest, [me, of] = part.split('/').map(Number);
   const items = JSON.parse(readFileSync(tickets, 'utf8')) as Item[];
@@ -118,4 +140,4 @@ else if (what === 'fight') {
     const same = JSON.stringify([on.w, on.how, on.sec, on.la, on.ld]) === JSON.stringify([off.w, off.how, off.sec, off.la, off.ld]);
     appendFileSync(out, JSON.stringify({ id: x.id, tags: x.tags, odds: x.odds, s, h, on, off, same } satisfies Pair) + '\n');
   }
-} else console.error('fight <tickets.json> <out.jsonl> <seeds> <part>/<parts> | table <out.jsonl> [...]');
+} else console.error('tickets <tickets.json> | fight <tickets.json> <out.jsonl> <seeds> <part>/<parts> | table <out.jsonl> [...]');

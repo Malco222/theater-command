@@ -2792,6 +2792,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     if (this.ai.def && !this.ticket.def.human) this.layAmbush('def');
     // Sniper teams (release 2): the computer's take their cover first, then they hide with the rest.
     for (const s of ['att', 'def'] as Side[]) if (this.ai[s] && !this.ticket[s].human && this.units.some((u) => u.team === 'snp' && u.side === s)) this.laySnipers(s);
+    // Sound ranging (release 2): the computer's batteries take cover near where they stand, his own go where he puts them.
+    if (this.ranging) for (const s of ['att', 'def'] as Side[]) if (this.ai[s] && !this.ticket[s].human) this.coverGuns(s);
     for (const u of this.units) this.markHid(u);
     // Night patrol (release 2): settled now, with the posts laid and hidden, before either staff first thinks.
     if (this.patrol) this.patrolOut();
@@ -2838,6 +2840,33 @@ export class LandBattle implements BattleSim<LandUnit> {
       laid.push(p.u);
     }
     return laid;
+  }
+
+  /**
+   * Sound ranging (release 2; LandBattle.ranging): a computer army's batteries (its guns and mortar teams) go into the
+   * nearest woods or hedge within LAND.hide.guns of where they were drawn up, before the clock starts, inside their own
+   * ground and clear of every other block. Where none lies near, or dug in already, a battery stays where it is.
+   */
+  private coverGuns(side: Side): void {
+    const H = LAND.hide.guns, dir = side === 'att' ? 1 : -1, z = this.field.zones[side];
+    const own = this.units.filter((u) => u.side === side && live(u));
+    const room: [number, number, number, number] = [
+      Math.min(z[0], ...own.map((u) => u.x - u.w / 2)), Math.min(z[1], ...own.map((u) => u.y - u.d / 2)),
+      Math.max(z[2], ...own.map((u) => u.x + u.w / 2)), Math.max(z[3], ...own.map((u) => u.y + u.d / 2)),
+    ];
+    const cell = this.hedgeMap ? Math.min(this.field.cell, HEDGE_CELL) : this.field.cell;
+    for (const u of own) {
+      if (u.kind !== 'art' || (u.team && u.team !== 'mor') || u.dug || this.inCover(u)) continue;
+      let best: { x: number; y: number; far: number } | null = null;
+      for (let dy = -H.back; dy <= H.ahead; dy += cell) for (let dx = -H.across; dx <= H.across; dx += cell) {
+        const x = u.x + dx, y = u.y + dir * dy, far = Math.hypot(dx, dy);
+        if (best && far >= best.far) continue;
+        if (coverAt(this.field, x, y) !== 'woods' && !this.onHedge(x, y)) continue;
+        if (this.standWhy(u, x, y, room) !== null) continue;
+        best = { x, y, far };
+      }
+      if (best) this.place(u, best.x, best.y);
+    }
   }
 
   /**
