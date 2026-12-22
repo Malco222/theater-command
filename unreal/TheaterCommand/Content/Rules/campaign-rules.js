@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 385ec989 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 4eb88cf8 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -55357,7 +55357,7 @@
     let reps = null;
     for (const id of u.edge) {
       const t = g2.regions[id];
-      if (lineShut(g2, nat, t)) continue;
+      if (lineShut(g2, nat, t) || pastStores(g2, nat, t)) continue;
       if (!reps) {
         const seen2 = /* @__PURE__ */ new Set();
         reps = g2.corps.filter((c) => !c.dead && M2.counts(c, f) && !seen2.has(`${c.nat}:${c.kind}`) && !!seen2.add(`${c.nat}:${c.kind}`));
@@ -55595,7 +55595,7 @@
     for (const id of f.edge) {
       const t = g2.regions[id];
       if (f.depth[id] !== 1 || beside && !beside.nb.includes(id) || !atWar(g2, nat, fieldCtrl(g2, t)) || !hostileUnits(g2, t, nat).length) continue;
-      if (lineShut(g2, nat, t)) continue;
+      if (lineShut(g2, nat, t) || pastStores(g2, nat, t)) continue;
       const doors = t.nb.filter((j) => (ours2.has(j) || beside && j === beside.id) && allied(g2, nat, fieldCtrl(g2, g2.regions[j])));
       if (!doors.length) continue;
       const front = [], back = [];
@@ -70517,9 +70517,11 @@
 
   // ../../src/campaign/ai.ts
   var PLAN = plan_historical_default;
-  var moveCorps2 = (g2, c, to) => !lineShut(g2, c.nat, to) && !offFront(g2, c, to) && !offHome(c, to) && !lastGuard(g2, c) && moveCorps(g2, c, to);
+  var shutTo = (g2, nat, r) => lineShut(g2, nat, r) || pastStores(g2, nat, r) && atWar(g2, nat, ctl(g2, r));
+  var strays = (g2, c, to) => pastStores(g2, c.nat, to) && !pastStores(g2, c.nat, g2.regions[c.reg]);
+  var moveCorps2 = (g2, c, to) => !shutTo(g2, c.nat, to) && !strays(g2, c, to) && !offFront(g2, c, to) && !offHome(c, to) && !lastGuard(g2, c) && moveCorps(g2, c, to);
   var blocked2 = (g2, c, to, from2 = c.reg) => blocked(g2, c, to, from2) || offFront(g2, c, to) || offHome(c, to) || lastGuard(g2, c);
-  var railCorps = (g2, c, to) => !offFront(g2, c, to) && !offHome(c, to) && !lastGuard(g2, c) && railMove(g2, c, to);
+  var railCorps = (g2, c, to) => !strays(g2, c, to) && !offFront(g2, c, to) && !offHome(c, to) && !lastGuard(g2, c) && railMove(g2, c, to);
   var shoreWave = (g2, r, nat, force3) => {
     const left = fitCount(g2, r, nat, force3);
     return { left, wave: left < force3.length ? fitWave(g2, r, nat, force3) : force3 };
@@ -70703,6 +70705,7 @@
     rested2 = [];
     const kept4 = reliefFirst(g2, nat);
     standBy2 = new Set(kept4);
+    kept4.push(...toStores(g2, nat));
     try {
       campaignMoves(g2, nat);
     } finally {
@@ -70714,6 +70717,37 @@
       standBy2 = /* @__PURE__ */ new Set();
       frontsClear();
     }
+  }
+  function toStores(g2, nat) {
+    const went = [];
+    if (!farOn(g2) || nat === g2.human || !g2.nations[nat].atWar.length) return went;
+    ensureSupply(g2);
+    const fed2 = fedNextMonth(g2, nat);
+    const out = g2.corps.filter((c) => c.nat === nat && !c.dead && c.kind !== "fort" && !c.hold && !c.airborne && !c.town && c.joint === void 0 && c.bookWorks === void 0 && c.ap > 0 && !fed2[c.reg] && byLorry(g2.regions[c.reg]));
+    if (!out.length) return went;
+    const road = (r) => allied(g2, nat, ctl(g2, r)) && !hostileUnits(g2, r, nat).length;
+    const d = new Int16Array(g2.regions.length).fill(-1);
+    const q = [];
+    for (const r of g2.regions) if (fed2[r.id] && byLorry(r) && road(r)) {
+      d[r.id] = 0;
+      q.push(r.id);
+    }
+    for (let i = 0; i < q.length; i++) for (const j of g2.regions[q[i]].nb) if (d[j] < 0 && road(g2.regions[j])) {
+      d[j] = d[q[i]] + 1;
+      q.push(j);
+    }
+    for (const c of out.sort((a, b) => d[a.reg] - d[b.reg] || a.id - b.id)) {
+      const was = c.reg;
+      for (let step2 = 0; step2 < 6 && c.ap > 0 && d[c.reg] > 0; step2++) {
+        const next = g2.regions[c.reg].nb.map((j) => g2.regions[j]).filter((r) => d[r.id] >= 0 && d[r.id] < d[c.reg] && fits(g2, r, nat, [c], { rows: placed(g2, r, nat).length }) && !blocked2(g2, c, r)).sort((a, b) => friendlyUnits(g2, a, nat).length - friendlyUnits(g2, b, nat).length || a.id - b.id)[0];
+        if (!next || !moveCorps2(g2, c, next)) break;
+      }
+      if (c.reg !== was && !c.hold) {
+        c.hold = true;
+        went.push(c);
+      }
+    }
+    return went;
   }
   function reliefFirst(g2, nat) {
     const kept4 = [];
@@ -70839,7 +70873,7 @@
     if (!after) {
       for (const r of g2.regions) {
         if (!n.alive) return;
-        if (r.units.length || !within3(r) || !atWar(g2, nat, r.ctrl) || !townHeld(g2, r) || lineShut(g2, nat, r)) continue;
+        if (r.units.length || !within3(r) || !atWar(g2, nat, r.ctrl) || !townHeld(g2, r) || shutTo(g2, nat, r)) continue;
         const size = townSize(g2, r);
         if (!garrisonOf(r).length && size !== "capital" && size !== "city") continue;
         const inside2 = garrisonOf(r).reduce((s, c) => s + c.divs * c.str, 0) + guardOf(g2, r);
@@ -73054,7 +73088,7 @@
             const kept4 = door2 !== null && wave <= 2 && KIND[c.kind].mobile && !massed.has(c.id) && door2[c.reg] >= 0 && door2[c.reg] <= c.ap;
             for (const j of g2.regions[c.reg].nb) {
               const r = g2.regions[j];
-              if (failed.has(j) || halt.has(r.name) || only && !only.has(r.name) || !enemies.has(ctl(g2, r)) || !atWar(g2, nat, ctl(g2, r)) || notYet(r.name) || lineShut(g2, nat, r)) continue;
+              if (failed.has(j) || halt.has(r.name) || only && !only.has(r.name) || !enemies.has(ctl(g2, r)) || !atWar(g2, nat, ctl(g2, r)) || notYet(r.name) || shutTo(g2, nat, r)) continue;
               if (kept4 && !axis2.has(r.name)) continue;
               if (blocked2(g2, c, r)) continue;
               let list6 = cand.get(j);
@@ -73149,7 +73183,7 @@
         for (const j of g2.regions[c.reg].nb) {
           const r = g2.regions[j];
           const lord = ctl(g2, r);
-          if (failed.has(j) || !P2.enemies.has(lord) || !atWar(g2, nat, lord) || aside(g2, r, nat) || blocked2(g2, c, r) || lineShut(g2, nat, r)) continue;
+          if (failed.has(j) || !P2.enemies.has(lord) || !atWar(g2, nat, lord) || aside(g2, r, nat) || blocked2(g2, c, r) || shutTo(g2, nat, r)) continue;
           let list6 = cand.get(j);
           if (!list6) cand.set(j, list6 = []);
           list6.push(c);
@@ -73201,7 +73235,7 @@
       if (scope && !scope.has(c.reg)) continue;
       for (const j of g2.regions[c.reg].nb) {
         const r = g2.regions[j];
-        if (halt.has(r.name) || only && !only.has(r.name) || !enemies.has(ctl(g2, r)) || !atWar(g2, nat, ctl(g2, r)) || blocked2(g2, c, r) || lineShut(g2, nat, r)) continue;
+        if (halt.has(r.name) || only && !only.has(r.name) || !enemies.has(ctl(g2, r)) || !atWar(g2, nat, ctl(g2, r)) || blocked2(g2, c, r) || shutTo(g2, nat, r)) continue;
         let list6 = cand.get(j);
         if (!list6) cand.set(j, list6 = []);
         list6.push(c);
@@ -73535,7 +73569,7 @@
       if (!n.alive || quiet) return;
       if (scope && !scope.has(r.id)) continue;
       const shut = besieged(g2, r) && allied(g2, nat, r.ctrl);
-      if (!atWar(g2, nat, ctl(g2, r)) || !lost(r) || !shut && (late(r) || g2.turn - r.since > COUNTER_WINDOW) || !hostileUnits(g2, r, nat).length || !allowed(g2, r) || lineShut(g2, nat, r)) continue;
+      if (!atWar(g2, nat, ctl(g2, r)) || !lost(r) || !shut && (late(r) || g2.turn - r.since > COUNTER_WINDOW) || !hostileUnits(g2, r, nat).length || !allowed(g2, r) || shutTo(g2, nat, r)) continue;
       const kept4 = isOpen(g2) ? massed : null;
       const near2 = g2.corps.filter((c) => c.nat === nat && !c.hold && c.kind !== "fort" && c.ap > 0 && !c.fought && c.org >= 0.6 && !kept4?.has(c.id) && g2.regions[c.reg].nb.includes(r.id) && !offFront(g2, c, r) && !offHome(c, r));
       const free2 = guardsStay(g2, nat, near2);
@@ -87479,7 +87513,11 @@
     g2.corps.forEach((c, i) => {
       c.supplied = fed2[i];
     });
-    if (!grown) for (const [k, v] of Object.entries(d.supply ?? {})) g2.supply[k] = Uint8Array.from(v, (ch) => ch === "2" ? 2 : ch === "1" ? 1 : 0);
+    if (!grown) for (const [k, v] of Object.entries(d.supply ?? {})) {
+      const pic = Uint8Array.from(v, (ch) => ch === "2" ? 2 : ch === "1" ? 1 : 0);
+      sameSources(g2.supply[k], pic);
+      g2.supply[k] = pic;
+    }
     resetRailheads(g2);
     g2.supplyDirty = grown || !!d.dirty;
     if (g2.flags.open === 1 && !Object.values(g2.supply).some((t) => t.includes(2))) g2.supplyDirty = true;
@@ -90749,7 +90787,7 @@
     return refillOn(g2);
   }
   var mine3 = (g2, nat) => budgeted(g2) && nat === g2.human && !!g2.nations[nat]?.alive && byHand(g2, nat, "build");
-  var draftsReach = (g2, c) => c.supplied && !onPortStores(g2, c) && !shutIn(g2, c) && !inPocket(g2, c);
+  var draftsReach = (g2, c) => c.supplied && !onPortStores(g2, c) && !shutIn(g2, c) && !onStores(g2, c);
   function couldGive(g2, c) {
     return !c.dead && c.kind !== "fort" && !isTeam(c) && !c.vol && !c.raised && !c.fortress && c.garr !== 1 && !c.school && !c.retrain && !(c.leave !== void 0 && c.leave > g2.turn) && c.xp >= CADRE.minXp - 1e-9 && c.str >= CADRE.minStr - 1e-9 && draftsReach(g2, c);
   }
@@ -91631,6 +91669,73 @@
     share: 0.25,
     _share: "D: about a quarter of a mostly-foot army taken as it fell back with its road open and a faster enemy behind (Second Alamein, about 30,000 of 116,000: the total L, the split U). Taken of each corps' men on foot who do not ride, as a share of men, never a draw on whole corps. Refit once the split is read."
   };
+
+  // ../../data/campaign/cutoff.json
+  var cutoff_default = {
+    _about: "How far stores travel by road on the far side's overseas ground (src/campaign/cutoff.ts), the whole-world map only.",
+    _road: "Provinces of road past the last railway that an army can be fed over from a source that is itself refilled. A province of inner Africa is 200 to 400 km across, so three are among the longest lorry lines of the war there (the British from Nairobi and Garissa toward Mogadishu and Harar in 1941, as remembered, not looked up). At four, lorries from Tripoli still fed an army at Khartoum over the Sahara. In five saved wars of 22 December 2026 only a handful of corps outside Italy's in Africa stood further out than this (the Fezzan, Mao, Fort-Archambault, Wau, Lekemti).",
+    _depot: "Provinces past its own country's border that a depot nothing refills can feed an army in. The Italian army in Ethiopia went no further than this in 1940 (Kassala, Gallabat, Moyale, British Somaliland) for want of petrol and tyres, and held posts all over its own colonies, Bender Cassim at the far tip of Somalia among them.",
+    _stock: "What a cut-off depot holds, in divisions fed for a month. Six depots with 30 each keep the 17 or so divisions of Italian East Africa for about ten months, and carry over the border for half of that. The record: the air command there had stocks for a war of about six months (Wikipedia, 'East African campaign', read 22 December 2026), the Duke of Aosta was short of ammunition, petrol and above all tyres from the first day (the British official history, volume I, chapter IX), and the army broke in the spring of 1941, nine to eleven months in.",
+    _fade: "With the stores spent: the share of its strength an army living off its colony loses each month, the share of its full size below which it does not melt, and the most order its rest brings back. Estimates of ours: the colonial battalions of Italian East Africa melted away by desertion as the campaign went against them, and Gondar still had to be stormed in November 1941.",
+    road: 3,
+    depot: 1,
+    stock: 30,
+    refill: 0.25,
+    fade: 0.1,
+    floor: 0.25,
+    order: 0.6
+  };
+
+  // ../../src/campaign/cutoff.ts
+  var CUTOFF = cutoff_default;
+  var depotEaten = (id) => `dep:${id}`;
+  var depotMeal = (id) => `depm:${id}`;
+  var depotCarry = (eaten) => 1 + Math.ceil(CUTOFF.depot * Math.max(0, 1 - eaten / (5 * CUTOFF.stock)));
+  var depotSpent = (eaten) => eaten >= 10 * CUTOFF.stock;
+  function trimRoads(regions, ok2, seeds, cuts, carry, lorry, own, rails, left) {
+    const near2 = new Uint8Array(ok2.length);
+    const take3 = (j, ring2) => {
+      near2[j] = 1;
+      ring2.push(j);
+    };
+    let ring = [];
+    for (const s of seeds) if (!near2[s] && !cuts.includes(s)) take3(s, ring);
+    for (let step2 = 0; ring.length; step2++) {
+      for (let i = 0; i < ring.length; i++) {
+        const joined3 = rails(ring[i]);
+        for (const j of regions[ring[i]].nb) if (ok2[j] && !near2[j] && (!lorry(regions[j]) || step2 === 0 && joined3.includes(j))) take3(j, ring);
+      }
+      if (left) for (const a of ring) left[a] = CUTOFF.road - step2;
+      if (step2 === CUTOFF.road) break;
+      const next = [];
+      for (const a of ring) for (const j of regions[a].nb) if (ok2[j] && !near2[j]) take3(j, next);
+      ring = next;
+    }
+    const alone = cuts.map((_, i) => i).filter((i) => !near2[cuts[i]]);
+    const by2 = alone.length ? new Int16Array(ok2.length).fill(-1) : null;
+    if (by2) {
+      ring = [];
+      for (let far = Math.max(...alone.map((i) => carry[i])); far > 0; far--) {
+        const next = [];
+        for (const a of ring) for (const j of regions[a].nb) if (ok2[j] && !near2[j]) {
+          take3(j, next);
+          by2[j] = by2[a];
+        }
+        for (const i of alone) if (carry[i] === far && !near2[cuts[i]]) {
+          take3(cuts[i], next);
+          by2[cuts[i]] = cuts[i];
+        }
+        for (let i = 0; i < next.length; i++) for (const j of regions[next[i]].nb) if (ok2[j] && !near2[j] && own(regions[j])) {
+          take3(j, next);
+          by2[j] = by2[next[i]];
+        }
+        if (left) for (const a of next) left[a] = far - 1;
+        ring = next;
+      }
+    }
+    for (let j = 0; j < ok2.length; j++) if (ok2[j] && !near2[j]) ok2[j] = 0;
+    return by2;
+  }
 
   // ../../data/campaign/desert.json
   var desert_default = {
@@ -92739,11 +92844,92 @@
   var storesHeldKey = (id) => `stores:held:${id}`;
   var storesAtKeys = [];
   var storesAtKey = (id) => storesAtKeys[id] ?? (storesAtKeys[id] = `stores:at:${id}`);
-  function drawSupply(g2, id, pass, seeds, heads, wide3, long, deep, sand, rail2) {
+  var byLorry = (r) => r.overseas && r.id >= FAR_FIRST;
+  var drawnFrom = /* @__PURE__ */ new WeakMap();
+  function sameSources(drawn, pic) {
+    const from2 = drawn && drawnFrom.get(drawn);
+    if (from2) drawnFrom.set(pic, from2);
+  }
+  var onDepotStores = (g2, c) => (drawnFrom.get(g2.supply[c.nat])?.by?.[c.reg] ?? -1) >= 0;
+  var offTheLand = (g2, c) => ((d) => d >= 0 && depotSpent(g2.flags[depotEaten(d)] ?? 0))(drawnFrom.get(g2.supply[c.nat])?.by?.[c.reg] ?? -1);
+  var onStores = (g2, c) => inPocket(g2, c) || onDepotStores(g2, c);
+  var soonCarry = (g2, from2) => from2.cuts.map((d) => depotCarry((g2.flags[depotEaten(d)] ?? 0) + (g2.flags[depotMeal(d)] ?? 0)));
+  function fedNextMonth(g2, nat) {
+    const ok2 = g2.supply[nat], from2 = drawnFrom.get(ok2);
+    if (!from2?.by) return ok2;
+    const carry = soonCarry(g2, from2);
+    if (sameBytes(carry, from2.carry)) return ok2;
+    const next = ok2.slice();
+    trimRoads(g2.regions, next, from2.seeds, from2.cuts, carry, byLorry, (r) => r.owner === nat, railsAt);
+    return next;
+  }
+  function depotsMonth(g2, nat) {
+    const n = g2.nations[nat], from2 = n?.alive && farOn(g2) ? drawnFrom.get(g2.supply[nat]) : void 0;
+    if (!from2 || !from2.cuts.length) return;
+    const full2 = 10 * CUTOFF.stock, news3 = { first: [], half: [], spent: [], full: [] };
+    let mouths2 = 0;
+    if (from2.by && n.atWar.length) {
+      for (const c of g2.corps) if (!c.dead && c.nat === nat && from2.by[c.reg] >= 0) mouths2 += 10 * c.divs * c.str;
+    }
+    const alone = (d) => !!from2.by && from2.by[d] >= 0 && n.atWar.length > 0;
+    const meal = Math.round(mouths2 / Math.max(1, from2.cuts.filter((d) => alone(d) && (g2.flags[depotEaten(d)] ?? 0) < full2).length));
+    for (const [i, d] of from2.cuts.entries()) {
+      const key8 = depotEaten(d), was = g2.flags[key8];
+      if (alone(d)) {
+        g2.flags[key8] = Math.min(full2, (was ?? 0) + meal);
+        g2.flags[depotMeal(d)] = meal;
+        if (was === void 0) news3.first.push(d);
+      } else if (was !== void 0) {
+        delete g2.flags[depotMeal(d)];
+        if (was > full2 * CUTOFF.refill) g2.flags[key8] = Math.round(was - full2 * CUTOFF.refill);
+        else {
+          delete g2.flags[key8];
+          news3.full.push(d);
+        }
+      }
+      if (!depotSpent(was ?? 0) && depotSpent(g2.flags[key8] ?? 0)) news3.spent.push(d);
+      const carry = depotCarry(g2.flags[key8] ?? 0);
+      if (carry === from2.carry[i]) continue;
+      g2.supplyDirty = true;
+      if (carry < from2.carry[i] && carry === 1) news3.half.push(d);
+    }
+    from2.soon = void 0;
+    if (nat === g2.human) {
+      const names = (at4) => listAnd4(at4.map((d) => g2.regions[d].name));
+      const say3 = (at4, text) => {
+        if (at4.length) headline(g2, "battle", text, nat, at4[0], { arm: "land" });
+      };
+      say3(news3.first, `No ship reaches ${names(news3.first)} any more: your troops there live on what is in store, and no replacements come from home.`);
+      say3(news3.half, `Half the stores at ${names(news3.half)} are gone: no lorry goes over the border any more, and troops beyond it go hungry.`);
+      say3(news3.spent, `The stores at ${names(news3.spent)} are spent: your troops there live off the land, and about ${Math.round(100 * CUTOFF.fade)} in 100 of them are lost each month until your ships can reach them again.`);
+      say3(news3.full, `The stores at ${names(news3.full)} are full again.`);
+    }
+    if (g2.supplyDirty) computeSupply(g2);
+  }
+  var pastStores = (g2, nat, r) => nat !== g2.human && g2.nations[nat].atWar.length > 0 && storesEnd(g2, nat, r, true);
+  function storesEnd(g2, nat, r, staff = false) {
+    if (!byLorry(r) || !farOn(g2)) return false;
+    const ok2 = g2.supply[nat], from2 = ok2 && drawnFrom.get(ok2);
+    if (!from2 || !from2.seeds.length) return false;
+    const open3 = from2.open, quay = (p) => !!open3 && p.port && p.seas.some((z) => open3[z]), own = (p) => p.owner === nat;
+    if (quay(r)) return false;
+    const view3 = staff ? from2.soon ?? (from2.soon = { carry: soonCarry(g2, from2) }) : from2.now ?? (from2.now = { carry: from2.carry });
+    if (!view3.left || !view3.fed) {
+      view3.fed = ok2.slice();
+      view3.left = new Uint8Array(ok2.length);
+      view3.by = trimRoads(g2.regions, view3.fed, from2.seeds, from2.cuts, view3.carry, byLorry, own, railsAt, view3.left);
+    }
+    const { fed: fed2, left, by: by2 } = view3;
+    if (fed2[r.id]) return false;
+    if (r.nb.some((j) => ok2[j])) return !r.nb.some((j) => fed2[j] && (left[j] > 0 || own(r) && by2 && by2[j] >= 0));
+    if (!view3.could) trimRoads(g2.regions, view3.could = new Uint8Array(ok2.length).fill(1), [...from2.seeds, ...g2.regions.filter(quay).map((p) => p.id)], from2.cuts, view3.carry, byLorry, own, railsAt);
+    return !view3.could[r.id];
+  }
+  function drawSupply(g2, id, pass, seeds, heads, cuts, carry, wide3, long, deep, sand, rail2) {
     const size = g2.regions.length;
     const ok2 = new Uint8Array(size);
     const q = [];
-    let east = false, desert = false;
+    let east = false, desert = false, over = false;
     for (const at4 of seeds) {
       ok2[at4] = wide3 ? 2 : 1;
       q.push(at4);
@@ -92757,15 +92943,17 @@
         q.push(j);
         if (deep[j]) east = true;
         if (sand[j]) desert = true;
+        if (!over && byLorry(g2.regions[j])) over = true;
       }
     }
+    const by2 = over ? trimRoads(g2.regions, ok2, seeds, cuts, carry, byLorry, (r) => r.owner === id, railsAt) : null;
     const reach3 = east ? reachInto(g2, id, ok2, long, deep, rail2) : new Float32Array(size);
     if (desert) {
       const head = new Float32Array(size).fill(-1);
       for (let i = 0; i < heads.length; i += 2) head[heads[i]] = heads[i + 1];
       desertLines(g2, ok2, head, sand, reach3);
     }
-    return { ok: ok2, reach: reach3, east };
+    return { ok: ok2, reach: reach3, east, by: by2 };
   }
   var trueReach = (g2) => farOn(g2) || g2.flags.open === 1 && g2.flags.trueReach === 1;
   var trueReachSettable = (g2) => g2.flags.open === 1 && g2.turn === 1 && g2.flags.openFrom === void 0;
@@ -92994,6 +93182,7 @@
       const friend2 = friendOf3(id);
       const seeds = [];
       const heads = [];
+      const cuts = [], carry = [];
       const sunk = convoyDrag(g2, id);
       const open3 = lanesOf(id);
       let mates = null;
@@ -93019,25 +93208,36 @@
         if (!depot && !quay) continue;
         if (field4 && r.ctrl === id && pocketDry(g2, r, id)) continue;
         seeds.push(r.id);
+        if (depot && !quay && !r.cap && r.fac < 3 && r.id >= FAR_FIRST) {
+          cuts.push(r.id);
+          carry.push(depotCarry(g2.flags[depotEaten(r.id)] ?? 0));
+        }
         heads.push(r.id, depot || !r.overseas ? 0 : (DESERT.ports[r.name] ?? DESERT.port) + sunk);
       }
+      const lands2 = cuts.length ? g2.regions.filter((r) => r.owner === id && r.id >= FAR_FIRST).map((r) => r.id) : cuts;
       const kept4 = book3.drawn.get(id);
-      if (kept4 && sameBytes(kept4.seeds, seeds) && sameBytes(kept4.heads, heads) && railHolds(kept4.rail) && roadsHold(kept4, friend2, road)) {
+      if (kept4 && sameBytes(kept4.seeds, seeds) && sameBytes(kept4.heads, heads) && sameBytes(kept4.cuts, cuts) && sameBytes(kept4.carry, carry) && sameBytes(kept4.lands, lands2) && railHolds(kept4.rail) && roadsHold(kept4, friend2, road)) {
         if (supplyCheck) {
           const pass2 = maskOf(friend2, road);
           if (!sameBytes(pass2, kept4.mask)) throw new Error(`roads kept for ${id} in month ${g2.turn} differ from fresh ones`);
-          const fresh6 = drawSupply(g2, id, pass2, seeds, heads, wide3, long, deep, sand, rail2);
+          const fresh6 = drawSupply(g2, id, pass2, seeds, heads, cuts, carry, wide3, long, deep, sand, rail2);
           if (!sameBytes(fresh6.ok, kept4.ok) || !sameBytes(fresh6.reach, kept4.reach)) throw new Error(`supply picture kept for ${id} in month ${g2.turn} differs from a fresh one`);
+        }
+        const from2 = drawnFrom.get(kept4.ok);
+        if (from2 && from2.open !== open3) {
+          from2.open = open3;
+          from2.now = from2.soon = void 0;
         }
         g2.supply[id] = kept4.ok;
         g2.reach[id] = kept4.reach;
         continue;
       }
       const pass = maskOf(friend2, road);
-      const drawn = drawSupply(g2, id, pass, seeds, heads, wide3, long, deep, sand, rail2);
+      const drawn = drawSupply(g2, id, pass, seeds, heads, cuts, carry, wide3, long, deep, sand, rail2);
+      drawnFrom.set(drawn.ok, { seeds, cuts, carry, open: open3, by: drawn.by });
       g2.supply[id] = drawn.ok;
       g2.reach[id] = drawn.reach;
-      book3.drawn.set(id, { mask: pass, friend: friend2, at: logEnd, seeds, heads, ...drawn, rail: drawn.east ? rail2 : null });
+      book3.drawn.set(id, { mask: pass, friend: friend2, at: logEnd, seeds, heads, cuts, carry, lands: lands2, ...drawn, rail: drawn.east ? rail2 : null });
     }
     for (const c of g2.corps) c.supplied = !g2.nations[c.nat].atWar.length || !!g2.supply[c.nat]?.[c.reg];
     const none4 = truly ? new Uint8Array(g2.seas.length) : null;
@@ -97036,6 +97236,7 @@
     pocketMonth(g2, nat);
     tellSettled(g2, nat);
     computeSupply(g2);
+    depotsMonth(g2, nat);
     cutOffNews2(g2);
     columnsMonth(g2, nat);
     const slowed = slowedByFire(g2, nat);
@@ -97057,11 +97258,11 @@
     const friendlyTo2 = (h) => h === nat || allied(g2, h, nat);
     const ward = (c) => restedMonth(g2, c) ? ((w) => hospOn(g2) ? { drafts: 1, org: w.org } : w)(hospitalWorth(hospitalNear(g2, c, friendlyTo2))) : { drafts: 1, org: 0 };
     const stored = new Set(army2.filter((c) => onPortStores(g2, c)));
-    const wantOf = (c) => c.supplied && !stored.has(c) && !(c.lean && nat === g2.human) && !shutIn(g2, c) && !inPocket(g2, c) ? Math.min(Math.max(0, (c.full ?? 1) * ownShare(c) - c.str) * c.divs, 0.2 * drafts * restedDrafts(g2, c) * ward(c).drafts * c.divs * lineStrength(g2, c).mul * columnShare(g2, c) * (g2.regions[c.reg].overseas ? DESERT.replace : 1)) : 0;
+    const wantOf = (c) => c.supplied && !stored.has(c) && !(c.lean && nat === g2.human) && !shutIn(g2, c) && !onStores(g2, c) ? Math.min(Math.max(0, (c.full ?? 1) * ownShare(c) - c.str) * c.divs, 0.2 * drafts * restedDrafts(g2, c) * ward(c).drafts * c.divs * lineStrength(g2, c).mul * columnShare(g2, c) * (g2.regions[c.reg].overseas ? DESERT.replace : 1)) : 0;
     if (hospOn(g2)) {
-      for (const c of army2) if (c.wd) woundedMonth(g2, c, c.supplied && !stored.has(c) && !shutIn(g2, c) && !inPocket(g2, c), (c.full ?? 1) * ownShare(c) - c.str, hospitalNear(g2, c, friendlyTo2));
+      for (const c of army2) if (c.wd) woundedMonth(g2, c, c.supplied && !stored.has(c) && !shutIn(g2, c) && !onStores(g2, c), (c.full ?? 1) * ownShare(c) - c.str, hospitalNear(g2, c, friendlyTo2));
     }
-    const refilled = refillMonth(g2, nat, (c) => c.supplied && !stored.has(c) && !shutIn(g2, c) && !inPocket(g2, c));
+    const refilled = refillMonth(g2, nat, (c) => c.supplied && !stored.has(c) && !shutIn(g2, c) && !onStores(g2, c));
     const want = army2.map((c) => c.vol || refilled.has(c.id) ? 0 : wantOf(c));
     const volWant = army2.map((c) => c.vol ? wantOf(c) : 0);
     armWants(g2, nat, army2, want);
@@ -97081,7 +97282,7 @@
       if (far) witherDrop(g2, c);
       if (c.supplied && !stored.has(c)) {
         if (fortRow(g2, c)) crewFed(g2, c);
-        if (far && !shutIn(g2, c) && !inPocket(g2, c)) witherFed(g2, c);
+        if (far && !shutIn(g2, c) && !onStores(g2, c)) witherFed(g2, c);
         const give = arm2 ? arm2.give[i] : want[i] * share;
         if (give > 0) {
           drafted(g2, c, c.str, give / c.divs);
@@ -97098,6 +97299,10 @@
         const rest = ((c.fought ? 0.25 : 0.45) + restedOrg(g2, c) + ward(c).org) * lineStrength(g2, c).mul * columnShare(g2, c) * (1 - (1 - EASTERN.winter.rest) * bite) * cmdRally(g2, c);
         if (!(far && withered(g2, c))) c.org = Math.min(1, c.org + (owed ? rest * (1 - BUDGET.debt.rest * owed) : rest));
         if (owed) c.str *= 1 - BUDGET.debt.desert * owed;
+        if (far && offTheLand(g2, c)) {
+          c.str = Math.max(Math.min(c.str, CUTOFF.floor * (c.full ?? 1)), c.str * (1 - CUTOFF.fade));
+          c.org = Math.min(c.org, CUTOFF.order);
+        }
       } else {
         const isle = far ? witherAt(g2, c, enemyAshore(g2, c)) : null;
         const was = isle ? { org: c.org, str: c.str } : null;
@@ -130231,6 +130436,18 @@
     const z = prize(s, region);
     return z && (z.income > 0 || z.incomeNow > 0 || z.vp > 0 || z.factories > 0 || z.oil > 0 || z.capitalOf || z.frees) ? z.line : "";
   }
+  function hungryLine(s, region) {
+    try {
+      const r = s.regions[region];
+      if (!s.human || !r || !s.nations[s.human].atWar.length) return "";
+      ensureSupply(s);
+      if (!storesEnd(s, s.human, r)) return "";
+      return `No supplies would reach you at ${r.name}: on this ground lorries carry them ${numberWord2(CUTOFF.road)} provinces past the last railway or port, and a depot no ship reaches feeds only its own country's ground and ${CUTOFF.depot === 1 ? "one province" : `${numberWord2(CUTOFF.depot)} provinces`} past the border, while its stores last.`;
+    } catch {
+      return "";
+    }
+  }
+  var cardPrize = (s, region) => [prizeLine(s, region), hungryLine(s, region)].filter(Boolean).join(" ");
   function agentsOnMap(s, up) {
     const none4 = { agents: [], agentMarks: [] };
     try {
@@ -132134,22 +132351,22 @@
       for (const r of fresh6) {
         const sides = [...r.att, ...r.def];
         if (!sides.some((x) => ours2(x.nat))) continue;
-        const said = [];
+        const said = /* @__PURE__ */ new Map();
         sides.forEach((side6, i) => {
-          const parts2 = [];
           for (const cls of ["bb", "cv", "ca", "dd", "ss"]) {
             const n = side6.sunk[cls] ?? 0;
             if (n <= 0) continue;
             const ships = cls === "bb" || cls === "cv" ? (side6.hulls ?? []).filter((h) => h.cls === cls) : [];
             sunk.push({ zone: r.zone, nat: side6.nat, cls, n, ...ships.length ? { ships } : {} });
-            parts2.push(`${n} ${SHIP_WORD[cls][n === 1 ? 0 : 1]}`);
+            if (!said.has(side6.nat)) said.set(side6.nat, {});
+            const all = said.get(side6.nat);
+            all[cls] = (all[cls] ?? 0) + n;
           }
-          if (parts2.length) said.push(`${adj(side6.nat)} ships sunk: ${parts2.join(", ")}.`);
           const big = ["bb", "cv", "ca"].find((cls) => (side6.sunk[cls] ?? 0) > 0);
           const who = nats.indexOf(side6.nat);
           if (big && who >= 0) s.flags[`wreck:${r.id}:${i}`] = ((r.turn * 100 + who) * 10 + (big === "bb" ? 1 : big === "cv" ? 2 : 3)) * 1e3 + r.zone;
         });
-        if (said.length) lostIn2.set(r.id, said.join(" "));
+        if (said.size) lostIn2.set(r.id, [...said].map(([nat, all]) => `${adj(nat)} ships sunk: ${["bb", "cv", "ca", "dd", "ss"].filter((cls) => all[cls]).map((cls) => `${all[cls]} ${SHIP_WORD[cls][all[cls] === 1 ? 0 : 1]}`).join(", ")}.`).join(" "));
       }
     } catch {
     }
@@ -133286,7 +133503,7 @@
       tone: "",
       verdict: "",
       soften: null,
-      prize: prizeLine(s, to),
+      prize: cardPrize(s, to),
       allies: [...new Set(picked.filter((c) => c.nat !== s.human).map((c) => s.nations[c.nat]?.name ?? c.nat))],
       mass: mass2?.note ?? "",
       massIds: mass2?.ids ?? [],
@@ -133390,7 +133607,7 @@
       even,
       region: to,
       // What taking the place is worth, in a sentence, for the screen that asks whether to attack.
-      prize: prizeLine(s, to),
+      prize: cardPrize(s, to),
       attack: a.A,
       defence: seenOdds !== a.odds && seenOdds > 0 ? a.A / seenOdds : a.D,
       odds: seenOdds,
@@ -133668,7 +133885,7 @@
       laterSays: m.prepared ? `${verdictOf(m.prepared, "storm").word}. ${m.ifSiege}` : "",
       holder: r.ctrl,
       holderName: s.nations[r.ctrl]?.name ?? r.ctrl,
-      prize: prizeLine(s, to),
+      prize: cardPrize(s, to),
       allies: [],
       attackers: going2.map((c) => ({ id: c.id, name: corpsNamed2(s, c.nat, c.name), kind: c.kind, divs: c.divs, men: men(c), gen: generalOf(s, c)?.name ?? null })),
       defenders: [],
@@ -136685,7 +136902,8 @@ ${standing6}`,
     const rows = plan.towns.map((t) => ({
       nat: "",
       title: `${t.town}  ·  ${t.pct}% IN RUINS${t.hit ? "  ·  HIT THIS MONTH" : ""}`,
-      lines: [`It pays ${moneyWords(t.lost)} a month less.  ·  Repair ${moneyWords(t.cost)}, done at once.  ·  Pays for itself in ${monthsWords(t.months)}.`, ...t.why && !t.poor ? [t.why] : []],
+      // (A small town's damage can cost next to nothing: then the months it would take to pay back are no help to anyone.)
+      lines: [shown(t.lost) > 0 ? `It pays ${moneyWords(t.lost)} a month less.  ·  Repair ${moneyWords(t.cost)}, done at once.  ·  Pays for itself in ${monthsWords(t.months)}.` : `The damage hardly touches what it pays.  ·  Repair ${moneyWords(t.cost)}, done at once.`, ...t.why && !t.poor ? [t.why] : []],
       buttons: [
         { label: `REPAIR · ${moneyWords(t.cost)}`, act: `repair:${t.region}`, ok: up && t.why === null, tip: !up ? "It is not your month." : t.why ?? "The town pays in full again from this month." },
         { label: "GO THERE", act: `goto:region:${t.region}`, ok: true, tip: "Looks at the place on the map." }
