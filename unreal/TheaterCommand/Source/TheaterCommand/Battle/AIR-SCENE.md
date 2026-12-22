@@ -3005,3 +3005,29 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_glass_test (every aircraft file, the look, the source), air_glass_material.py (the material's nodes against
    AirGlass::Look). Unreal-only: AirBattle.cpp and .h, AirBattleState.h, LandLive.cpp, Release2Ship.cpp, build_content.py.
    Look for: the bombardier in a clear nose, two pilots behind their windows, no sky through a hull, the glass still there.
+113. **Fighters press their attacks** (`flyPressOn`, "Fighters press their attacks", ships on; release 2 pass 4, 22
+   December 2026; `Show::SetPressOn`; Brian, 11 December: "the fighters fly around aimlessly").
+   Cause: the battle turns a raid for home on the spot as it bombs. The bombers drawn cannot; they fly on and rally on
+   their lead (`BoxFrame`, `RallyFrame`), 2.5 km from the battle's place for them at once and 13 to 14 km some minutes
+   later on the made-up raid lancaster-1944. Escorts out of a fight already followed the bombers as flown; every fighter
+   in a fight took its perch, pass, guard, duel and place to join from the battle's place, an empty piece of sky.
+   On: `LayFlown` lays each bomber box as it is flown once a frame (where, which way, how fast, how far from the
+   battle's place), and everything a fighter in a fight measures from its bombers is measured from that: `ShareOut`,
+   `PilotFight`, `Pressing`, `ComeIn`, `FlyPass`, `FlyGuard`, `FlyDuel`, `FlyAway`, the hit-and-run of item 16's
+   `AirShowHitRun.inl`, and the place a new fighter comes in at (3,200 m behind the box, 900 beside, 600 over). The
+   passes themselves are as they were: in, break, out, climb to the perch, in again, each fighter at his own time.
+   A second fault, on strikes at sea: a sweep's duel was flown about its bombers' middle, on fleet-us-1944 7.6 km behind
+   and 4 km below, so the Hellcats turned away and dived as the fight opened and first fired at 46.8 air s. On, an escort
+   duels about its bombers only while they are within 3 km (`EscortFightM`) of the fight, else about the fight: 24.9 s.
+   Measured, one play each at 60 frames a second, share of a group's firing time with a fighter within 1.5 km of its
+   box: lancaster-1944 20 to 84 in 100, wellington 35 to 98, bremen-b17 51 to 79; longest with none within 2.5 km:
+   169 to 4 s, 180 to 2, 80 to 11. Losses to guns seen struck on lancaster-1944: 18 of 38 to 32 of 38.
+   Not mended: strikes at sea still have gaps of one to two minutes. The battle has one group fire on two boxes 7 km
+   apart in height (torpedo planes on the water, dive bombers at 7,200 m), and few fighters can be by only one. Dive and
+   torpedo bombers fly no rally, so after the turn they too are drawn 2 to 5 km from the battle's place.
+   A fighter flown close through a bomber on lancaster-day (about 8 passes in 100, by air_press_test's measure) is as
+   common with the row off. Off, every aircraft and effect is as it was, to the bit, on Bremen, Oahu and Midway.
+   Tests: air_press_test (data/lancaster-day, fleet-us-1944 and lancaster-1944), the pass probe's gate with
+   AIR_PASS_PRESS=1, air_show_test with AIR_SHOW_PRESS_ON=1. Unreal-only: AirBattle.cpp, LandLive.cpp, Release2Ship.cpp.
+   Switches: `-TheaterAirPressOn`, `-TheaterAirNoPressOn`. Look for: after the bombs, the fighters still in among the
+   bombers as they turn, not a crowd wheeling kilometres off.
