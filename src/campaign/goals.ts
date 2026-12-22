@@ -70,8 +70,12 @@ export const GOALS = data.nations as unknown as Record<string, Partial<Record<Go
 /** How the screens name each goal: "the short campaign", "THE BOLD CAMPAIGN". */
 export const GOAL_NAME: Record<GoalKey, string> = { short: 'short campaign', long: 'long campaign', bold: 'bold campaign' };
 
-/** The set the smallest countries share: who takes it, and each goal with {Name} and {Capital} still to fill in. */
-export const SHARED = (data as unknown as { shared: { nations: string[] } & Partial<Record<GoalKey, Goal>> }).shared;
+/**
+ * The set the smallest countries share: who takes it, and each goal with {Name} and {Capital} still to fill in.
+ * 'apart' gives one of them a row of its own in place of the shared one (the playtest of 22 December 2026: Estonia
+ * never took two provinces in five wars, its only ways out being Leningrad and Latvia, so its bold campaign is its own).
+ */
+export const SHARED = (data as unknown as { shared: { nations: string[]; apart?: Record<string, Partial<Record<GoalKey, Goal>>> } & Partial<Record<GoalKey, Goal>> }).shared;
 
 /** Months of a trade contract sold that stand for one running on the day (Goal.trade). */
 export const TRADE_YEAR = 12;
@@ -91,13 +95,13 @@ export const landOf = (g: Game, nat: string): number => g.regions.reduce((n, r) 
 export const beganWith = (g: Game, nat: string): Region[] => g.regions.filter((r) => (r.first ?? r.owner) === nat && g.flags[`goal:gone:${r.id}`] !== 1);
 
 /**
- * A nation's goal as this campaign reads it: its own row of the data, or for one of the smallest the shared row with
- * the country's name and capital filled in and its counts made numbers.
+ * A nation's goal as this campaign reads it: its own row of the data, or for one of the smallest the shared row (or
+ * the one the set keeps apart for it) with the country's name and capital filled in and its counts made numbers.
  */
 export function goalOf(g: Game, nat: string, key: GoalKey): Goal | undefined {
   const own = GOALS[nat]?.[key];
   if (own || GOALS[nat] || !SHARED.nations.includes(nat)) return own;
-  const row = SHARED[key], n = g.nations[nat];
+  const row = SHARED.apart?.[nat]?.[key] ?? SHARED[key], n = g.nations[nat];
   if (!row || !n) return undefined;
   const cap = g.regions[n.capital]?.name ?? n.name;
   const fill = (t: string): string => t.replace(/\{Name\}/g, theName(n)).replace(/\{Capital\}/g, cap);
