@@ -341,7 +341,7 @@ function prisonMonth(g: Game, nat: string): void {
       }
       if (draw(g, g.turn, 'shot', h.agent.id) < S.shot) {
         list.splice(list.indexOf(h), 1);
-        const text = `Agent ${h.agent.name}, caught ${inOrAt(r)}, has been shot by the ${by.adj}.`;
+        const text = `Agent ${h.agent.name}, caught ${inOrAt(r)}, has been shot by the ${by.adj} authorities.`;
         note(g, h.agent, h.at, 'shot', text, false);
         headline(g, 'event', text, nat, h.at);
       }

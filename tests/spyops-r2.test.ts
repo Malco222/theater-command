@@ -212,6 +212,7 @@ describe('prisoner swaps', () => {
     opsMonth(g, 'UK');
     expect(heldOf(g, 'UK').some((h) => h.agent.id === shot.id)).toBe(false);
     expect(g.intel.agents.includes(shot)).toBe(false);
+    expect(g.headlines.map((h) => h.text)).toContain(`Agent ${shot.name}, caught at Berlin, has been shot by the German authorities.`);
     expect(g.intel.agents.includes(term)).toBe(true);
     SPYOPS.swap.shot = 0;
     const freed = hold('Rome', 'ITA', g.turn);
