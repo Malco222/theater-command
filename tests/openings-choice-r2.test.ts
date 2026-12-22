@@ -791,6 +791,32 @@ describe('standing by a friend', () => {
     });
   });
 
+  // (The same four wars: three German fast corps a month on their way to Bucharest were railed back for their own
+  // staff's summer offensive, and Romania fell two months later.)
+  it('a corps on its way to a friend is not taken for its own staff\'s offensive', () => {
+    loyal(1, () => {
+      // Germany's first month: its army closes up on Poland, and Slovakia fights that war beside it.
+      const g = opened(null);
+      expect(standsBy(g, 'GER')!.has('SVK')).toBe(true);
+      const slovakia = g.regions.find((r) => r.owner === 'SVK' && r.ctrl === 'SVK')!;
+      const byPoland = (x: Game, id: number): boolean => x.regions[id].owner === 'POL' || x.regions[id].nb.some((j) => x.regions[j].owner === 'POL');
+      // A corps in the rear that the staff brings up to the Polish front this month, found on a copy of the war.
+      const dry = clone(g);
+      const at = new Map(dry.corps.map((c) => [c.id, c.reg]));
+      runAI(dry, 'GER');
+      const up = dry.corps.find((c) => c.nat === 'GER' && !c.dead && !byPoland(dry, at.get(c.id)!) && byPoland(dry, c.reg));
+      expect(up).toBeDefined();
+      // On its way to Slovakia since last month, the same corps goes on there, and the offensive goes without it.
+      const c = g.corps.find((q) => q.id === up!.id)!;
+      g.flags[`hlp:${c.id}`] = g.turn - 1;
+      g.flags[`hlpTo:${c.id}`] = slovakia.id;
+      runAI(g, 'GER');
+      expect(g.regions[c.reg].owner).toBe('SVK');
+      expect(g.flags[`hlp:${c.id}`]).toBe(g.turn);
+      expect(g.flags[`hlpTo:${c.id}`]).toBeUndefined();
+    });
+  });
+
   it('tells the player when the help is for his own line, once in a while, and nobody else\'s help', () => {
     const g = opened('FRA');
     const at = g.regions.find((r) => r.owner === 'FRA' && r.ctrl === 'FRA')!;
