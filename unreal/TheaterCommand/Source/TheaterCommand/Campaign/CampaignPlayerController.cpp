@@ -601,14 +601,17 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			Add(TEXT("enemydummyrule"), TEXT("The enemy's dummy armies"), TEXT("A computer-led staff at war with you sets out dummy armies as you can, by the same rule and at the same price: rubber tanks, empty tents and a radio unit playing an army's traffic. It does it on a quiet sector, to hide a weak place you threaten or to hold your reserves far from where its real blow will fall, and not twice running in the same place. Your forward posts report one as corps not confirmed, and your attack odds count it. An air photograph or a battle there finds it out at once; your forward posts see through it in time, an agent of yours at work there or next door much sooner. It works only while Dummy armies and False reports are on. Switched off, only you set out dummy armies. It can be switched in any month."),
 				Now.bStaffDummies ? TEXT("ON") : TEXT("OFF"), Now.bStaffDummies);
 			// (Release 2, staffchecks.ts; the same ask, piece 4.)
-			Add(TEXT("dummycheckrule"), TEXT("The enemy checks your dummy armies"), TEXT("Your dummy army now does more, and the enemy does more about it. While a computer-led staff believes one, it will not attack that province at odds it would otherwise have taken, and one corps will not walk into an empty province that has one. A staff that wants the ground checks the report first: one corps probes the line, or a patrol goes forward where nobody real stands there; its service sends a watcher to that ground; with fog on raids its aircraft photograph it; and any battle there shows it what really stands in the province. Each finds the dummy army out, but a probe or a patrol costs it a month before the attack. Once the enemy has seen through a dummy army in a province, no staff of his believes another there for six months, so you cannot set one out there in that time. It works only while Dummy armies is on. Switched off, a dummy army only draws his reserves, as before. It can be switched in any month."),
+			Add(TEXT("dummycheckrule"), TEXT("The enemy checks your dummy armies"), TEXT("Your dummy army now does more, and the enemy does more about it. While a computer-led staff believes one, it will not attack that province at odds it would otherwise have taken, and one corps will not walk into an empty province that has one. A staff that wants the ground checks the report first: one corps probes the line, or a patrol goes forward where nobody real stands there; its service sends a watcher to that ground; with Scout before you raid on, its aircraft photograph it; and any battle there shows it what really stands in the province. Each finds the dummy army out, but a probe or a patrol costs it a month before the attack. Once the enemy has seen through a dummy army in a province, no staff of his believes another there for six months, so you cannot set one out there in that time. It works only while Dummy armies is on. Switched off, a dummy army only draws his reserves, as before. It can be switched in any month."),
 				Now.bStaffChecks ? TEXT("ON") : TEXT("OFF"), Now.bStaffChecks);
 			// (Release 2, staffretools.ts; the same ask, piece 5.)
 			Add(TEXT("retoolsrule"), TEXT("The enemy retools"), TEXT("Two of your own orders, given by computer-led countries by your rules and at your prices. Between campaigns, at peace or after two quiet months with nobody near its capital, a great power's staff turns its most seasoned idle infantry corps into tanks while it has fewer than one tank or motorised corps to every five on foot: one corps at a time, where tanks can be trained, well behind the front. It works while Retrain a corps is on. And a smaller country that is at war, or sees two or more corps of an army at war on its border, buys a great power's older tanks, or fighters if it has an airfield and none, from the seller your Surplus arms rule would give it, never from your own stocks. It works while Surplus arms is on. You are told when a country arms against you, or because of your army on its border. Switched off, no computer-led country gives either order. It can be switched in any month."),
 				Now.bStaffRetools ? TEXT("ON") : TEXT("OFF"), Now.bStaffRetools);
 			// (Release 2, staffknows.ts; Brian 16 December 2026: the computer under the player's own fog of war.)
-			Add(TEXT("stafffogrule"), TEXT("The enemy under your fog"), TEXT("Computer-led countries see of your armies only what you could see in their place. An army beside their lines is an estimate, one province behind it a head count, and deeper nothing, unless a battle, an agent or a photograph has identified it. Allies share what they see. What a staff cannot see it has to reckon from the size of an army as anyone may know it, so reserves kept out of sight can surprise it, and a landing can come ashore against more than it reckoned. Their admirals know of your fleets what a search of the sea has found, so a fleet at sea can go unseen. For now their air staffs still read the true map. Off, every staff reads the true map, as it did before."),
+			Add(TEXT("stafffogrule"), TEXT("The enemy under your fog"), TEXT("Computer-led countries see of your armies only what you could see in their place. An army beside their lines is an estimate, one province behind it a head count, and deeper nothing, unless a battle, an agent or a photograph has identified it. Allies share what they see. What a staff cannot see it has to reckon from the size of an army as anyone may know it, so reserves kept out of sight can surprise it, and a landing can come ashore against more than it reckoned. Their admirals know of your fleets what a search of the sea has found, so a fleet at sea can go unseen. Their air staffs base their fighters by the airfields their side has seen and the groups it has met in the air. Off, every staff reads the true map, as it did before."),
 				Now.bStaffFog ? TEXT("ON") : TEXT("OFF"), Now.bStaffFog);
+			// (Release 2, airfog.ts; Brian 24 November 2026: "you should be able to bomb a german city but you dont know what your up against without doing recon".)
+			Add(TEXT("raidfogrule"), TEXT("Scout before you raid"), TEXT("Over a place out of your sight, the raid card tells you only what you know of its fighters, its guns and its damage, with the month you last saw them, and gives your losses as a range. Send a group to scout it from the air and you see the place, and the ground beside it, this month and next; what it saw is remembered for a year. You can always raid without looking: the fog hides what is there, it never forbids. Computer-led air staffs live by the same rule: they photograph a target before they bomb it, weigh a raid on what they know, and can be surprised. Off, the raid card shows the fighters and guns of every target in reach as they are, to you and to them."),
+				Now.bRaidFog ? TEXT("ON") : TEXT("OFF"), Now.bRaidFog);
 			// (Release 2, opening.ts; Brian 16 December 2026: opportunistic countries, a different war each time, allies that help.)
 			Add(TEXT("openingsrule"), TEXT("Countries take their chance"), TEXT("A computer-led staff that sees an army taken up in one theatre strikes it in another. At war with you, it attacks your thinner front on shorter odds than it would otherwise ask. At peace, a country that stands with your enemies brings its army up to your frontier; you are warned, and it declares war when the army is up unless you have manned that frontier or freed your army. Allies, yours too, attack to draw an enemy off a hard-pressed friend. How sharp each staff's eye is, how much it will risk and how faithful a friend it is are dealt afresh each war, and each goes by what its own side can see. It works from History's shape upward on the history dial. Off, every staff decides as it did before."),
 				Now.bOpenings ? TEXT("ON") : TEXT("OFF"), Now.bOpenings);
@@ -968,6 +971,25 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		if (FCampaignSession* Session = GetSession())
 		{
 			const bool bOn = Session->GetView().bStaffFog;
+			FString Note;
+			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
+			{
+				ShowWar(Session->GetView(), TArray<FCorpsMove>());
+			}
+			if (!Note.IsEmpty())
+			{
+				Notify(Note, 6.0);
+			}
+		}
+		++Opening.Revision;
+		return; // (kept by the campaign, not with the options)
+	}
+	else if (Id == TEXT("raidfogrule"))
+	{
+		// (Release 2, airfog.ts; Brian 24 November 2026: scout before you raid) In any month.
+		if (FCampaignSession* Session = GetSession())
+		{
+			const bool bOn = Session->GetView().bRaidFog;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{

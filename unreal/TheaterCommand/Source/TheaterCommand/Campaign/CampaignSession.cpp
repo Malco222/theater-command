@@ -1418,6 +1418,7 @@ FCampaignView FCampaignSession::ReadView(const TSharedPtr<FJsonObject>& Object)
 	Object->TryGetBoolField(TEXT("staffChecks"), Out.bStaffChecks); // (release 2, staffchecks.ts: the enemy checks your dummy armies)
 	Object->TryGetBoolField(TEXT("staffRetools"), Out.bStaffRetools); // (release 2, staffretools.ts: the enemy retools)
 	Object->TryGetBoolField(TEXT("staffFog"), Out.bStaffFog); // (release 2, staffknows.ts: the enemy under your fog)
+	Object->TryGetBoolField(TEXT("raidFog"), Out.bRaidFog); // (release 2, airfog.ts: scout before you raid)
 	Object->TryGetBoolField(TEXT("openings"), Out.bOpenings); // (release 2, opening.ts: countries take their chance)
 	const TSharedPtr<FJsonObject>* Designs = nullptr;
 	if (Object->TryGetObjectField(TEXT("designs"), Designs))

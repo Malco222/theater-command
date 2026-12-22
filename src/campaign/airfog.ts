@@ -15,12 +15,14 @@
 // The same code serves the player's card and every staff, of every nation alike.
 
 import type { AirFleet, AirMission, Game } from './types';
-import { AIRWAR, assessAir, carrierOf, fighterReach, fightersInReach, forecastAir, gunsAt, km, kmTo, seenAgo, type AirAssess, type AirForecast, type KnownDefence } from './air';
+import { AIR, AIRWAR, assessAir, carrierOf, fighterReach, fightersInReach, forecastAir, gunsAt, km, kmTo, seenAgo, type AirAssess, type AirForecast, type KnownDefence } from './air';
 import { SIGHT, fogOn, sightOf } from './intel';
-import { fleetKnown } from './carriers';
+import { fleetFound, fleetKnown } from './carriers';
+import { fieldKnown, roomBuilt } from './fieldstate';
+import { STAFF_FOG, underFog } from './staffknows';
 import { damageOf } from './citydamage';
 import { characterOf } from './staff';
-import { atWar } from './game';
+import { allied, atWar } from './game';
 import { scout } from './airwar';
 
 const F = () => AIRWAR.fog;
@@ -35,6 +37,17 @@ export const raidFogShipped = (): boolean => F().on === true;
 export function setRaidFog(g: Game, on: boolean): void {
   if (on) g.flags.rfog = 1;
   else delete g.flags.rfog;
+}
+
+/**
+ * The Options switch and the release 2 ship list ('Scout before you raid'), in any month of a grand campaign. Switched on
+ * in the middle of a war, the player's side notes at once what it has in sight; every staff does as its month opens.
+ */
+export function switchRaidFog(g: Game, on: boolean): boolean {
+  if (g.flags.open !== 1) return false;
+  setRaidFog(g, on);
+  if (on) rememberSkies(g, g.human);
+  return raidFogOn(g) === on;
 }
 
 /** The raids whose target is a province: those the fog lies on. A strike at sea has its own search (carriers.ts). */
@@ -226,6 +239,62 @@ export function staffScouts(g: Game, nat: string, mine: AirFleet[], targets: num
       break;
     }
   }
+}
+
+// ---- Where a staff reckons the enemy's aircraft to be (The enemy under your fog, staffknows.ts) --------------------
+
+/** One enemy air group as a staff reckons it: the group where it is known to be, or a field's likely load where nothing is known. */
+export type SkyReckoned = Pick<AirFleet, 'nat' | 'name' | 'base' | 'ftr' | 'bmr' | 'parent' | 'ship' | 'ashore' | 'raised'> & { how: 'seen' | 'met' | 'field' };
+
+/**
+ * The enemy's air force as a computer staff knows it, by the player's own rules: the groups on fields its side has in
+ * full sight or an agent stands at (the player's map gives him those, their number and their aircraft),
+ * and carrier wings whose fleet has been found; the groups its side met in the air in the last months, on the fields
+ * they flew from then and as strong as they went home; and every other airfield an enemy holds, which is on everyone's
+ * map with its size, at the load such a field has as a rule (stafffog.json 'air'). Null where the staff reads the true
+ * map: the switch off, the player's country, the fog lifted.
+ */
+export function skiesReckoned(g: Game, nat: string): SkyReckoned[] | null {
+  if (!underFog(g, nat)) return null;
+  const A = STAFF_FOG.air, sight = sightOf(g, nat);
+  const out: SkyReckoned[] = [];
+  // (Known by the one gate every reader of an airfield uses, fieldstate.ts fieldKnown: in full sight, or an agent there.)
+  const seenAt = (id: number): boolean => fieldKnown(g, nat, id, sight);
+  const known = new Set<number>(), fields = new Set<number>();
+  for (const f of g.airFleets) {
+    if (!atWar(g, nat, f.nat) || f.ftr + f.bmr <= 0) continue;
+    if (f.ship !== undefined) { const c = carrierOf(g, f); if (!c || fleetFound(g, c, nat) === 'none') continue; }
+    else if (!seenAt(f.base)) continue;
+    known.add(f.id);
+    out.push({ nat: f.nat, name: f.name, base: f.base, ftr: f.ftr, bmr: f.bmr, parent: f.parent, ship: f.ship, ashore: f.ashore, raised: f.raised, how: 'seen' });
+  }
+  // Those it met: the last report of each that its side was in, the newest first.
+  for (let i = g.airReports.length - 1; i >= 0 && g.airReports[i].turn > g.turn - A.met; i--) {
+    const r = g.airReports[i];
+    for (const [side, other] of [[r.att, r.def], [r.def, r.att]] as const) {
+      if (!other.some((x) => x.nat === nat || allied(g, x.nat, nat)) && !(side === r.att && (r.defNat === nat || allied(g, r.defNat, nat)))) continue;
+      for (const x of side) {
+        if (x.id === undefined || x.at || x.base === undefined || x.base < 0 || known.has(x.id) || !atWar(g, nat, x.nat)) continue;
+        known.add(x.id);
+        // (Its field has been taken since, or is in sight and it is not there: it has gone where nobody knows.)
+        if (!atWar(g, nat, g.regions[x.base].ctrl) || seenAt(x.base)) continue;
+        const ftr = Math.max(0, x.ftr - x.lostFtr), bmr = Math.max(0, x.bmr - x.lostBmr);
+        if (ftr + bmr <= 0) continue;
+        fields.add(x.base);
+        out.push({ nat: x.nat, name: '', base: x.base, ftr, bmr, how: 'met' });
+      }
+    }
+  }
+  // The rest of his airfields: their places and sizes are on the map, what stands on them is not.
+  for (const r of g.regions) {
+    if (!r.ctrl || !atWar(g, nat, r.ctrl) || fields.has(r.id) || seenAt(r.id)) continue;
+    const holds = roomBuilt(g, r.id);
+    if (holds <= 0) continue;
+    const cap = g.nations[r.ctrl]?.capital === r.id;
+    const fill = AIR.production[r.ctrl] ? (cap ? A.fill.capital : r.overseas ? A.fill.far : r.owner === r.ctrl ? A.fill.home : A.fill.held) : cap ? A.fill.small : 0;
+    if (fill > 0) out.push({ nat: r.ctrl, name: '', base: r.id, ftr: holds * fill * A.fighters, bmr: holds * fill * (1 - A.fighters), how: 'field' });
+  }
+  return out;
 }
 
 // ---- The card's words --------------------------------------------------------------------------------------------

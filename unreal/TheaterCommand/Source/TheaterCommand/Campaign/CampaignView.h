@@ -1610,6 +1610,8 @@ struct FCampaignView
 	bool bStaffRetools = false;
 	/** (Release 2, staffknows.ts) 'The enemy under your fog': computer staffs read the enemy by what their side sees and has identified, by the player's own rules of sight. */
 	bool bStaffFog = false;
+	/** (Release 2, airfog.ts) 'Scout before you raid': the raid card and every air staff know of a target's fighters and guns only what their side has seen. */
+	bool bRaidFog = false;
 	/** (Release 2, opening.ts) 'Countries take their chance': a staff that sees an army taken up elsewhere strikes it; allies attack to help a hard-pressed friend. */
 	bool bOpenings = false;
 	TMap<FString, FIntVector> DesignYears; // by nation: the year its tank, fighter and bomber designs have reached
