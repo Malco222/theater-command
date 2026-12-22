@@ -1553,6 +1553,7 @@ struct FCampaignView
 	bool bCarrierStrike = false; // (release 2, harbourstrike.ts) a carrier fleet's page offers a strike on an enemy harbour (the switch as set)
 	bool bRoused = false; // (release 2, roused.ts) America's entry waits on its patience, not on a date (the switch as set)
 	bool bParley = false; // (release 2, parley.ts) a beaten enemy signs a peace for the asking (the switch as set)
+	bool bTakenHeld = false; // (release 2, takenheld.ts) taken ground nobody holds goes back to its people (the switch as set)
 	bool bShoreFree = false; // (release 2, pacific.ts) a landing in the Pacific is bound by the country's own shipping, not history's dated landing ships (the switch as set)
 	bool bBerths = false; // (release 2, berths.ts) a raid on a harbour goes for the big ships, and a computer's fleet in a tense peace spends some months at sea (the switch as set)
 	bool bWiderCall = false; // (release 2, wider.ts) the player of a smaller country may call up more of its people, at a price in income and political capital (the switch as set)

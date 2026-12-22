@@ -141,6 +141,7 @@ import type { AtomPace } from '../../../src/campaign/types';
 import { anchorLine, carrierStrikeOn, setCarrierStrike, strikeHarbours, whyNotCarrierStrike } from '../../../src/campaign/harbourstrike';
 import { rousedSet, rousedView, rousedWarLine, setRoused } from '../../../src/campaign/roused';
 import { PARLEY, parleyAccept, parleyAsk, parleyHas, parleySet, parleyView, parleyWarLine, setParley } from '../../../src/campaign/parley';
+import { TAKEN, setTaken, takenCard, takenRow, takenSet } from '../../../src/campaign/takenheld';
 import { PACIFIC as PACIFIC_RULES, setShoreFree, shoreFreeSet } from '../../../src/campaign/pacific';
 import { BERTHS, berthsSet, setBerths } from '../../../src/campaign/berths';
 import { CUTOFF } from '../../../src/campaign/cutoff';
@@ -1254,6 +1255,8 @@ function drawView(step = false) {
     parley: parleySet(s),
     // (Release 2, pacific.ts) Whether a landing in the Pacific is bound by the country's own shipping and not by history's dated landing ships (the switch as set: it reads on the whole-world chart, at the stops that keep no book).
     shoreFree: shoreFreeSet(s),
+    // (Release 2, takenheld.ts) Whether taken ground nobody holds goes back to its people (the switch as set: it reads beyond Europe on the whole-world chart, at the stops that keep no book).
+    takenHeld: takenSet(s),
     // (Release 2, berths.ts) Whether a raid on a harbour goes for the big ships and a computer's fleet in a tense peace spends some months at sea (the switch as set: it reads in the grand campaign).
     berths: berthsSet(s),
     // (Release 2, wider.ts) Whether the player of a smaller country may call up more of its people than the yearly classes bring (the switch as set: it reads in the grand campaign).
@@ -5001,6 +5004,9 @@ function province(id: number) {
       // (the UI director's HUD read, 22 November: the ground's line ends with a full stop like the lines under it; the
       // rules keep it without one, for the browser's heading and the odds table's value)
       if (says) lines.push(/[.!?]$/.test(says) ? says : `${says}.`);
+      // (Release 2, takenheld.ts) His own ground with nobody near it, and when it is lost.
+      const thin = takenCard(s, r);
+      if (thin) lines.push(thin);
       // (Damaged cities) Only where the player could know it: his own side's town, or one he has eyes on.
       const ruin = repairView(s, r.id);
       if (ruin && ruin.damage > 0 && (!me || allied(s, r.ctrl, me) || sight(s)[r.id] > 0)) lines.push(`${ruin.town} is ${ruin.pct}% in ruins${ruin.hit ? ', hit this month' : ''}: it pays ${r.ctrl === me ? 'you' : 'its holder'} that much less until it is repaired.`);
@@ -5763,6 +5769,9 @@ function todoOf(s: Game): { k: string; t: string; tip: string; tone?: number }[]
       });
     }
   } catch { /* the list stands without the row */ }
+  // (Release 2, takenheld.ts) Ground of his that nobody holds goes back to its people: a press goes where one corps would hold the most of it.
+  const thin = takenRow(s);
+  if (thin) out.push({ k: `goto:${thin.reg}`, tone: thin.tone, t: thin.t, tip: thin.tip });
   // Trade: a route cut, or a trading house idle with a country ready to sign.
   const book = pictureTrade(s);
   if (book) {
@@ -9055,6 +9064,13 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     note = (shoreFreeSet(s) ? PACIFIC_RULES?.says.shoreFreeOn : PACIFIC_RULES?.says.shoreFreeOff) ?? 'Pacific landings by your own ships reads only on the whole-world map.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'takenheldrule') {
+    // (Release 2, takenheld.ts) Taken ground must be held, switched in any month. Built switched off, for Brian to choose.
+    setTaken(s, part[1] === 'on');
+    ok = true;
+    note = takenSet(s) ? parleyWords(TAKEN.says.on, { months: numberWord(TAKEN.months) }) : TAKEN.says.off;
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'berthsrule') {
     // (Release 2, berths.ts) Ships in harbour, switched in any month. Built switched off, for Brian to choose.
     setBerths(s, part[1] === 'on');
@@ -11107,6 +11123,9 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, berths.ts: Ships in harbour, 22 December 2026. Built switched off: its ship list row ships OFF until
   // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
   berthsrule: (s) => setBerths(s, true),
+  // (Release 2, takenheld.ts: Taken ground must be held, 22 December 2026. Built switched off: its ship list row ships OFF
+  // until Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
+  takenheldrule: (s) => setTaken(s, true),
   // (Release 2, wider.ts: A wider call-up, 22 December 2026. Built switched off: its ship list row ships OFF until it
   // has been seen on the Mac, so this is reached only when that row is turned on or a run asks by name.)
   widerrule: (s) => setWider(s, true),

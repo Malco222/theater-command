@@ -31,6 +31,7 @@ import { liftMonth, pacificOpening, pacificSides, pactBinds } from './pacific';
 import { commonCauseMonth } from './commoncause';
 import { rousedDue, rousedMonth, rousedWar, rousedWords } from './roused';
 import { parleyMonth, truceBars, truceMonth } from './parley';
+import { takenMonth } from './takenheld';
 
 export interface DiploEvent {
   id: string; from: number; to: number; if?: string[]; text: string;
@@ -1020,6 +1021,9 @@ export function monthlyDiplomacy(g: Game): void {
   }
   romeWavers(g);
   romeWaversOwn(g);
+  // Taken ground must be held (release 2, takenheld.ts): what nobody has held for long enough goes back to its people,
+  // before the peace talks read who has lost what. Nothing with its switch off.
+  takenMonth(g);
   // Peace by asking (release 2, parley.ts): the month's count for each war the player fights that the rule reads, an
   // offer made or withdrawn, a truce run out. Nothing with its switch off, and nothing with nobody at the table.
   parleyMonth(g);
