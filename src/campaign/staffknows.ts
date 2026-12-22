@@ -276,7 +276,14 @@ export function unseenSpread(g: Game, eye: StaffEye, of: string): Map<number, nu
   const N = g.regions.length;
   const dist = new Int8Array(N).fill(-1);
   let ring: number[] = [];
-  for (const r of g.regions) if (r.ctrl && r.ctrl !== of && atWar(g, r.ctrl, of)) { dist[r.id] = 0; ring.push(r.id); }
+  // (Whether a holder is at war with it is asked once a holder, not once a province.)
+  const foe = new Map<string, boolean>();
+  for (const r of g.regions) {
+    if (!r.ctrl || r.ctrl === of) continue;
+    let w = foe.get(r.ctrl);
+    if (w === undefined) foe.set(r.ctrl, (w = atWar(g, r.ctrl, of)));
+    if (w) { dist[r.id] = 0; ring.push(r.id); }
+  }
   for (let d = 1; d <= U.near && ring.length; d++) {
     const next: number[] = [];
     for (const id of ring) for (const j of g.regions[id].nb) if (dist[j] < 0) { dist[j] = d; next.push(j); }

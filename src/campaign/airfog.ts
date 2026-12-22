@@ -154,7 +154,11 @@ export function skyKnown(g: Game, nat: string, t: number, sight?: Uint8Array): S
  * where none were ever seen.
  */
 export function knownDefence(g: Game, nat: string, t: number, end: 'low' | 'high', sight?: Uint8Array): KnownDefence {
-  const S = sight ?? sightOf(g, nat);
+  return bothEnds(g, nat, t, sight ?? sightOf(g, nat))[end];
+}
+
+/** Both ends of the band for one target, from one reading of what the side knows (the two differ only in what they add to it). */
+function bothEnds(g: Game, nat: string, t: number, S: Uint8Array): Ends {
   const k = skyKnown(g, nat, t, S);
   const sure = (f: AirFleet): boolean => {
     if (f.ship === undefined) return S[f.base] === SIGHT.full;
@@ -163,10 +167,23 @@ export function knownDefence(g: Game, nat: string, t: number, end: 'low' | 'high
   };
   // The fighters known for sure in reach are counted by name, with their own distance: the rest of what was seen is extra.
   const known = fightersInReach(g, t, nat).filter(sure).reduce((s, f) => s + f.ftr, 0);
-  const extra = end === 'high' && k.near > 0 ? Math.max(0, k.near - known) : 0;
-  const aa = k.guns >= 0 ? k.guns : end === 'high' ? F().gunsUnknown : 0;
-  return { sure, extra, extraNat: g.regions[t].ctrl, aa, ruined: Math.max(0, k.ruin), seen: k.guns, ago: k.ago };
+  const at = (end: 'low' | 'high'): KnownDefence => {
+    const extra = end === 'high' && k.near > 0 ? Math.max(0, k.near - known) : 0;
+    const aa = k.guns >= 0 ? k.guns : end === 'high' ? F().gunsUnknown : 0;
+    return { sure, extra, extraNat: g.regions[t].ctrl, aa, ruined: Math.max(0, k.ruin), seen: k.guns, ago: k.ago };
+  };
+  return { low: at('low'), high: at('high') };
 }
+interface Ends { low: KnownDefence; high: KnownDefence }
+
+/**
+ * One staff's look at one moment (the speed pass of 22 December 2026: a month's end weighed the same sight thousands
+ * of times over). Its sight, drawn once, and the two ends of the band for each target it has worked out from that
+ * sight. A staff that weighs many raids with nothing flown in between makes one and hands it to each weighing
+ * (staffWeigh), which then reads what a fresh sight would have told it. The moment anything flies, it makes another.
+ */
+export interface StaffLook { sight: Uint8Array; ends: Map<number, Ends> }
+export const staffLook = (g: Game, nat: string): StaffLook => ({ sight: sightOf(g, nat), ends: new Map() });
 
 /** A mission weighed on one side's knowledge: the forecast at both ends of the band (one and the same in sight). */
 export interface FoggedForecast {
@@ -183,8 +200,9 @@ export function weighKnown(g: Game, nat: string, fleets: AirFleet[], m: AirMissi
     const one = { a, fc: a.why ? null : forecastAir(g, a, m, t) };
     return { live: true, lo: one, hi: one };
   }
+  const E = bothEnds(g, nat, t, S!);
   const end = (e: 'low' | 'high') => {
-    const a = assessAir(g, fleets, m, t, knownDefence(g, nat, t, e, S));
+    const a = assessAir(g, fleets, m, t, E[e]);
     return { a, fc: a.why ? null : forecastAir(g, a, m, t) };
   };
   return { live: false, lo: end('low'), hi: end('high') };
@@ -208,11 +226,23 @@ export const staffReads = (g: Game, nat: string): number => F().reads[characterO
  * its sight, its own knowledge read at its own point in the band. The assessment returned is the high end's (whether
  * the mission can be flown is the same at both ends).
  */
-export function staffWeigh(g: Game, nat: string, fleets: AirFleet[], m: AirMission, t: number, sight?: Uint8Array): { a: AirAssess; fc: AirForecast | null } {
-  if (!raidFogOn(g)) { const a = assessAir(g, fleets, m, t); return { a, fc: a.why ? null : forecastAir(g, a, m, t) }; }
-  const w = weighKnown(g, nat, fleets, m, t, sight);
-  if (w.live || !w.lo.fc || !w.hi.fc) return w.hi;
-  return { a: w.hi.a, fc: bandAt(w.lo.fc, w.hi.fc, staffReads(g, nat)) };
+export function staffWeigh(g: Game, nat: string, fleets: AirFleet[], m: AirMission, t: number, by?: Uint8Array | StaffLook): { a: AirAssess; fc: AirForecast | null } {
+  const plain = (): { a: AirAssess; fc: AirForecast | null } => { const a = assessAir(g, fleets, m, t); return { a, fc: a.why ? null : forecastAir(g, a, m, t) }; };
+  if (!raidFogOn(g)) return plain();
+  // (The sight is drawn only where the fog can lie on this raid at all, and once for a staff's whole look.)
+  if (!LAND.has(m) || !g.regions[t] || !fogOn(g, nat)) return plain();
+  const look = by && !(by instanceof Uint8Array) ? by : null;
+  const S = look ? look.sight : by instanceof Uint8Array ? by : sightOf(g, nat);
+  if (S[t] === SIGHT.full) return plain();
+  let E = look?.ends.get(t);
+  if (!E) { E = bothEnds(g, nat, t, S); look?.ends.set(t, E); }
+  const end = (d: KnownDefence): { a: AirAssess; fc: AirForecast | null } => { const a = assessAir(g, fleets, m, t, d); return { a, fc: a.why ? null : forecastAir(g, a, m, t) }; };
+  // (A staff that reads the high end of the band needs the high end alone.)
+  const hi = end(E.high), at = staffReads(g, nat);
+  if (at >= 1 || !hi.fc) return hi;
+  const lo = end(E.low);
+  if (!lo.fc) return hi;
+  return { a: hi.a, fc: bandAt(lo.fc, hi.fc, at) };
 }
 
 /** True where a staff should look again before it raids a place: out of its sight, and never seen or last seen 'stale' months ago or more. */

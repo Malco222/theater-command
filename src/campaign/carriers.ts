@@ -20,7 +20,7 @@ import {
   AIR, AIRWAR, CARRIERS, afloat, airFleetsOf, airPool, airRange, airWar, assessAir, carrierOf, carrierRules, fieldRoom, fly, forecastAir, homeOf, isOffensive, joinPilots, poolIn,
   kmToSea, shipsInPort, whyNotBase, whyNotMission, type AirAssess,
 } from './air';
-import { raidFogOn, staffWeigh } from './airfog';
+import { raidFogOn, staffLook, staffWeigh, type StaffLook } from './airfog';
 import { allied, atWar, headline } from './game';
 import { INTEL, agentsOf, atWork, fogOn } from './intel';
 import { CLASSES, FLEETS, NAVY, airOver, atSea, fleetName, fleetPower, fleetReach, fleetsOf, inPassage, keptByHand, orderedTo, passageWhy, sail, seaReckoned, seaSide, shipCount, shipList, surfaceShips, zoneOf } from './navy';
@@ -793,18 +793,28 @@ interface Blow { m: AirMission; t: number; fleets: AirFleet[]; v: number }
 function bestBlow(g: Game, nat: string, lead: AirFleet, escorts: AirFleet[], hit: Set<string>, sure = false, trade = false): Blow | null {
   const A = CARRIERS.ai;
   let best: Blow | null = null;
+  let seen: StaffLook | null = null;
   const weigh = (m: AirMission, t: number): void => {
     if (hit.has(`${m}:${t}`) || whyNotMission(g, lead, m, t)) return;
     let fleets = [lead];
     // (Fog on raids, airfog.ts, its switch on: a harbour out of its sight is weighed on what the staff knows of the
     // fighters and guns there, as the player's raid card is. A strike at sea has its own search, and reads as before.)
-    const look = (): AirAssess => (raidFogOn(g) ? staffWeigh(g, nat, fleets, m, t).a : assessAir(g, fleets, m, t));
-    let a = look();
+    // (One weighing gives both the assessment and the forecast, and one look serves every target this group weighs:
+    // nothing flies while it chooses. airfog.ts StaffLook.)
+    const foggy = raidFogOn(g);
+    const by = foggy && m === 'harbour' ? (seen ??= staffLook(g, nat)) : undefined;
+    let w = foggy ? staffWeigh(g, nat, fleets, m, t, by) : null;
+    let a = w ? w.a : assessAir(g, fleets, m, t);
     if (a.why) return;
     // The fighters go only where fighters will meet the bombers: otherwise they stay over their own ships and airfields.
     const with_ = escorts.filter((e) => whyNotMission(g, e, m, t) === null);
-    if (a.D >= 1 && with_.length) { fleets = [lead, ...with_]; a = look(); if (a.why) return; }
-    const fc = raidFogOn(g) ? staffWeigh(g, nat, fleets, m, t).fc : forecastAir(g, a, m, t);
+    if (a.D >= 1 && with_.length) {
+      fleets = [lead, ...with_];
+      w = foggy ? staffWeigh(g, nat, fleets, m, t, by) : null;
+      a = w ? w.a : assessAir(g, fleets, m, t);
+      if (a.why) return;
+    }
+    const fc = w ? w.fc : forecastAir(g, a, m, t);
     if (!fc || fc.success < A.success || fc.bomberLoss > A.loss) return;
     const v = fc.worth + fc.foeLoss - fc.ftrLoss - fc.bmrLoss;
     if (v > A.worth && (!best || v > best.v)) best = { m, t, fleets, v };

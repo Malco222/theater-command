@@ -31,7 +31,7 @@ import { openCarriers } from './carriers';
 import { fieldCtrl, openSieges, raiseGarrisons, startGarrisons } from './siege';
 import { SIGHT, agentsOf, atWork, knowsBooks, oddsBand } from './intel';
 import { STAFF_FOG, genericDiv, reckonSeen, staffEye, underFog, unseenAt } from './staffknows';
-import { OPENINGS, OPENING_OP, isOpeningOp, keepReadings, openingBoost, openingEffort, openingFor, openingOps, openingTold, pounceRead, pounceTold, type Opening } from './opening';
+import { OPENINGS, OPENING_OP, atOnce, isOpeningOp, keepReadings, openingBoost, openingEffort, openingFor, openingOps, openingTold, pounceRead, pounceTold, type Opening } from './opening';
 import { interceptEffort } from './intercepts';
 import { startEngineers } from './engineers';
 import { openMorale } from './morale';
@@ -1518,17 +1518,20 @@ export function probing(g: Game, nat: string): { enemies: Set<string>; odds: num
   // (Countries take their chance, release 2, opening.ts: a staff that sees an enemy's army taken up elsewhere does
   // not wait for the front to go quiet before it strikes at his weak points. Never with that switch off.)
   let seen: Map<string, Opening> | undefined;
-  for (const e of n.atWar) {
-    if (!g.nations[e]?.alive) continue;
-    const quiet = quietWith(g, nat, e);
-    const at = flag(g, `st:probe:${nat}:${e}`);
-    const step = at && g.turn - at <= I.effort ? flag(g, `st:probeK:${nat}:${e}`) : I.after.filter((m) => quiet >= m).length;
-    if (step) { enemies.add(e); k = Math.max(k, step); }
-    if (g.flags.openings === 1 && OPENINGS.atWar.local) {
-      const O = openingFor(g, nat, { enemies: [e] });
-      if (O) { (seen ??= new Map()).set(e, O); if (!step) { enemies.add(e); k = Math.max(k, 1); } }
+  // (One moment for the whole round of readings: nothing moves while a staff looks at its enemies. opening.ts atOnce.)
+  atOnce(g, () => {
+    for (const e of n.atWar) {
+      if (!g.nations[e]?.alive) continue;
+      const quiet = quietWith(g, nat, e);
+      const at = flag(g, `st:probe:${nat}:${e}`);
+      const step = at && g.turn - at <= I.effort ? flag(g, `st:probeK:${nat}:${e}`) : I.after.filter((m) => quiet >= m).length;
+      if (step) { enemies.add(e); k = Math.max(k, step); }
+      if (g.flags.openings === 1 && OPENINGS.atWar.local) {
+        const O = openingFor(g, nat, { enemies: [e] });
+        if (O) { (seen ??= new Map()).set(e, O); if (!step) { enemies.add(e); k = Math.max(k, 1); } }
+      }
     }
-  }
+  });
   return k ? { enemies, odds: I.local[Math.min(k, I.local.length) - 1], most: I.locals, step: k, ...(seen ? { seen } : {}) } : null;
 }
 
