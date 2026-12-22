@@ -3413,19 +3413,26 @@ export class LandBattle implements BattleSim<LandUnit> {
 
   /**
    * (sight) Whether a block on its way at one it cannot see stands and fights another it does see: that one is fighting
-   * still, and within the share LAND.los.stand of the reach it closes to. It never walks past an enemy under its fire.
+   * still, and within the share LAND.los.stand of the reach it closes to ('within' metres where given). It never walks
+   * past an enemy under its fire.
    */
-  private standsTo(u: LandUnit, t: LandUnit): boolean {
+  private standsTo(u: LandUnit, t: LandUnit, within = this.closeTo(u) * LAND.los.stand): boolean {
     if (!LAND.los.stand || u.engaged === undefined || u.engaged === t.id || u.kind === 'art') return false;
     const e = this.unit(u.engaged);
-    return !!e && fighting(e) && !e.hid && this.gap(u, e) <= this.closeTo(u) * LAND.los.stand && !this.wet(u, u.x, u.y);
+    return !!e && fighting(e) && !e.hid && this.gap(u, e) <= within && !this.wet(u, u.x, u.y);
   }
 
   /** (sight) Close fighting among trees, houses and hedges (LAND.los.close): what a block's blow is worth there, or 1. */
   private closeIn(u: LandUnit, t: LandUnit, gu: Ground): number {
     const C = LAND.los.close;
     if (u.team || (MOTION[u.kind] !== 'foot' && u.kind !== 'mot') || t.kind === 'arm' || this.gap(u, t) > C.within) return 1;
-    return C.ground.includes(gu) || C.ground.includes(coverAt(this.field, t.x, t.y)) || this.onHedge(u.x, u.y) || this.onHedge(t.x, t.y) ? C.punch : 1;
+    return this.closeGround(u, t, gu) ? C.punch : 1;
+  }
+
+  /** (sight) Whether either of two blocks stands among trees or houses (LAND.los.close.ground), or on a hedge line. */
+  private closeGround(u: LandUnit, t: LandUnit, gu: Ground = coverAt(this.field, u.x, u.y)): boolean {
+    const g = LAND.los.close.ground;
+    return g.includes(gu) || g.includes(coverAt(this.field, t.x, t.y)) || this.onHedge(u.x, u.y) || this.onHedge(t.x, t.y);
   }
 
   /**
@@ -4058,9 +4065,11 @@ export class LandBattle implements BattleSim<LandUnit> {
         // Line of sight on (LAND.los): a block that cannot see its target where it would stand walks on at it until it
         // can (guns and support teams stand: they fire from far back, or not at all).
         const blind = this.sight && u.kind !== 'art' && this.gap(u, t) <= far && !this.wet(u, u.x, u.y) && !this.canSee(u, t) && !this.standsTo(u, t);
-        const at = blind ? [t.x, t.y] as [number, number] : this.gap(u, t) > far || this.wet(u, u.x, u.y) ? this.lanePoint(u, t, want) : null;
+        // (nor, among trees, houses and hedges, does it walk on past one on top of it, as no block on the march does)
+        const held = this.sight && this.standsTo(u, t, LAND.los.pass) && this.closeGround(u, this.unit(u.engaged!)!);
+        const at = held ? null : blind ? [t.x, t.y] as [number, number] : this.gap(u, t) > far || this.wet(u, u.x, u.y) ? this.lanePoint(u, t, want) : null;
         if (at) { u.path = this.route(u, at[0], at[1]); to = u.path[0]; if (this.standRule) u.stoodFor = undefined; }
-        else { u.path = []; to = null; if (this.standRule) u.stoodFor = t.id; }
+        else { u.path = []; to = null; if (this.standRule) u.stoodFor = held ? undefined : t.id; }
       }
     } else if (u.order && u.path.length) {
       // A block on the march stops when an enemy is on top of it, unless it is running or pulling out. One that can no

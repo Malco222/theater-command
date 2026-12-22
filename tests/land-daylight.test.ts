@@ -5,12 +5,14 @@
 //
 // What must hold. Off: nothing of it (tests/land-sight.test.ts holds the battles to the last figure). On: a staff's
 // attack goes on at a block gone to ground where it was last seen, finds it or finds nobody, and never knows more; a
-// block in a fight with an enemy it sees does not walk past it; guns fire by the map at half weight where nobody sees,
+// block in a fight with an enemy it sees does not walk past it; an attack that has found one enemy of a line comes on
+// along its front, not all at that one; guns fire by the map at half weight where nobody sees,
 // and no straight blow ever passes a shut line; foot fight harder close in among trees and houses, both sides alike;
 // the day runs longer, and at its end a defence close to breaking gives up its ground; few battles in woods and
 // streets end on the clock, a strong attack still takes them; and the drill, watching, changes nothing.
 import { describe, expect, it } from 'vitest';
 import { LAND, LandBattle, sampleTicket, withTeams, type LandUnit } from '../src/battle/land';
+import { thinkFor } from '../src/battle/land/ai';
 import { GROUNDS, type LandField, type LandPlace } from '../src/battle/land/field';
 import { livePiece, liveTicket } from '../src/battle/land/live';
 import type { FieldTicket, Side } from '../src/battle/core/types';
@@ -131,6 +133,46 @@ describe('on its way at an enemy it cannot see', () => {
     expect(met.a.engaged).toBe(met.e.id);
     expect(met.moved).toBeLessThan(5);
     expect(alone.moved).toBeGreaterThan(8);
+  });
+});
+
+describe('an attack that has found little of their line', () => {
+  it('comes on along its front: a block far to one side of the one enemy found goes forward in its own lane, not across the field; the line found, or off, straight at him', () => {
+    const orders = (sight: boolean, found: number): { kind: string; dx: number; lane: number; dy: number }[] => {
+      const { b } = duel(500);
+      b.sight = sight;
+      b.style.att = null;
+      const line = (b.units as LandUnit[]).filter((u) => u.side === 'def' && u.kind !== 'art' && u.kind !== 'fort');
+      line.forEach((u, i) => { u.x = 2600 - i * 40; u.y = 1500; u.home = [u.x, u.y]; if (i < found) delete u.hid; else u.hid = true; });
+      for (const u of b.units as LandUnit[]) if (u.side === 'def' && !line.includes(u)) u.hid = true;
+      const mine = (b.units as LandUnit[]).filter((u) => u.side === 'att' && u.kind === 'inf');
+      mine.forEach((u, i) => { u.x = 300 + i * 300; u.y = 700; u.order = null; u.path = []; u.engaged = undefined; });
+      b.staffing = true; thinkFor(b, 'att'); b.staffing = false;
+      return mine.map((u) => ({ kind: u.order?.kind ?? 'none', dx: Math.round(Math.abs((u.order?.x ?? u.x) - u.x)), lane: Math.min(...line.slice(0, found).map((f) => Math.abs(f.x - u.x))), dy: (u.order?.y ?? u.y) - u.y }));
+    };
+    const few = orders(true, 1);
+    expect(few.some((o) => o.lane > LAND.los.front)).toBe(true);
+    for (const o of few) if (o.lane > LAND.los.front) { expect(o.kind).toBe('move'); expect(o.dx).toBe(0); expect(o.dy).toBeGreaterThan(100); } else expect(o.kind).toBe('attack');
+    for (const all of [orders(true, 99), orders(false, 1)]) for (const o of all) expect(o.kind).toBe('attack');
+  });
+
+  it('among trees no block walks on past an enemy on top of it, whoever it was sent at; in the open it goes on, as ever', () => {
+    const go = (woods: boolean): number => {
+      const { b, a, d } = duel(40, false);
+      const far = (b.units as LandUnit[]).find((u) => u.side === 'def' && u.kind === 'inf' && u !== d)!;
+      if (woods) lay(b, 'woods', 1000, 600, 2000, 1400);
+      // beside it, a little ahead; its target far on
+      d.x = a.x + 100; d.y = a.y; d.home = [d.x, d.y]; d.face = -Math.PI / 2;
+      far.x = a.x; far.y = a.y + 700; far.home = [far.x, far.y];
+      a.order = { kind: 'attack', x: far.x, y: far.y, target: far.id };
+      expect(b.gap(a, d)).toBeLessThan(LAND.los.pass);
+      const at = [a.x, a.y];
+      for (let i = 0; i < 30; i++) b.step();
+      expect(a.engaged).toBe(d.id);
+      return Math.hypot(a.x - at[0], a.y - at[1]);
+    };
+    expect(go(true)).toBeLessThan(3);
+    expect(go(false)).toBeGreaterThan(8);
   });
 });
 

@@ -241,6 +241,29 @@ function teamUp(b: LandBattle, side: Side, u: LandUnit, foes: LandUnit[]): void 
   if (dir * (y - u.y) > 40) b.command({ do: 'move', units: [u.id], x: up.x, y, face: dir > 0 ? 0 : Math.PI }, side);
 }
 
+/**
+ * An attacking block sent in at an enemy. Line of sight on, while the attack has found less than half of their line
+ * (the rest hidden before it), a block sent at one out of its own lane (LAND.los.front metres to either side) goes
+ * forward in its lane until it finds one there or is level with him, and only then turns in on his flank: the army
+ * comes on along its front and finds their line, instead of every block crossing the field to the one enemy in sight
+ * and crowding streets where two of them could see him.
+ */
+function goIn(b: LandBattle, side: Side, u: LandUnit, t: LandUnit, foes: LandUnit[], together?: number): void {
+  const F = LAND.los.front;
+  if (b.sight && F > 0 && Math.abs(t.x - u.x) > F && foes.filter(ofLine).length < 0.5 * b.units.filter((f) => f.side !== side && ok(f) && ofLine(f)).length) {
+    const met = foes.find((f) => f.id === u.engaged && ofLine(f)), near = foes.filter((f) => ofLine(f) && Math.abs(f.x - u.x) <= F);
+    if (met || near.length) { by(b, side, u, met ?? inLane(u, near), together); return; }
+    const dir = side === 'att' ? 1 : -1, level = dir * (t.y - u.y);
+    if (level > 60) {
+      if (u.order?.kind !== 'move') b.command({ do: 'move', units: [u.id], x: u.x, y: u.y + dir * Math.min(LAND.hide.staff.ahead, level) }, side);
+      return;
+    }
+  }
+  by(b, side, u, t, together);
+}
+/** A block of an army's line: not its guns or teams, nor its works. */
+const ofLine = (f: LandUnit): boolean => f.kind !== 'art' && f.kind !== 'fort';
+
 /** Guns come up until the enemy is in reach, and stand. */
 function gunsUp(b: LandBattle, side: Side, u: LandUnit, foes: LandUnit[]): void {
   const near = foes.reduce((m, f) => Math.min(m, b.gap(u, f)), Infinity);
@@ -328,7 +351,7 @@ function plain(b: LandBattle, side: Side, mine: LandUnit[], foes: LandUnit[]): v
       // The nearer end of their line.
       const left = sorted[0], right = sorted[sorted.length - 1];
       t = dist(u.x, u.y, left.x, left.y) < dist(u.x, u.y, right.x, right.y) ? left : right;
-    } else t = inLane(u, foes);
+    } else { goIn(b, side, u, inLane(u, foes), foes); continue; }
     by(b, side, u, t);
   }
 }
@@ -528,7 +551,7 @@ function planned(b: LandBattle, side: Side, s: Style, mine: LandUnit[], foes: La
   const pinFoot = rest.filter((u) => role(u) === 'pin' && !isMobile(u));
   for (const u of pinFoot) {
     if (u.order?.kind === 'withdraw' || hasTarget(u, foes)) continue;
-    by(b, side, u, inLane(u, foes), u.id);
+    goIn(b, side, u, inLane(u, foes), foes, u.id);
     P.group[u.id] = u.id;
   }
   for (const u of rest) {
@@ -540,7 +563,7 @@ function planned(b: LandBattle, side: Side, s: Style, mine: LandUnit[], foes: La
       const partner = pinFoot.filter((f) => ok(f) && f.order?.kind === 'attack').reduce<LandUnit | null>((m, f) => (!m || Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m), null);
       const t = partner ? foes.find((f) => f.id === partner.order!.target) : undefined;
       if (partner && t) { P.group[u.id] = partner.id; by(b, side, u, t, partner.id); }
-      else by(b, side, u, inLane(u, foes));
+      else goIn(b, side, u, inLane(u, foes), foes);
       continue;
     }
     if (r === 'main' && going) {
@@ -551,8 +574,9 @@ function planned(b: LandBattle, side: Side, s: Style, mine: LandUnit[], foes: La
         const foot = rest.filter((f) => role(f) === 'main' && !isMobile(f) && ok(f));
         const partner = foot.reduce<LandUnit | null>((m, f) => (!m || Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m), null);
         const t = partner?.order?.kind === 'attack' ? foes.find((f) => f.id === partner.order!.target) : undefined;
-        by(b, side, u, t ?? mainTarget(b, P, partner ?? u, foes), foot.length ? MAIN : undefined);
-      } else by(b, side, u, mainTarget(b, P, u, foes), MAIN);
+        if (t) by(b, side, u, t, MAIN);
+        else goIn(b, side, u, mainTarget(b, P, partner ?? u, foes), foes, foot.length ? MAIN : undefined);
+      } else goIn(b, side, u, mainTarget(b, P, u, foes), foes, MAIN);
     }
   }
   if (!s.plan) return;

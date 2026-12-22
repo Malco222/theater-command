@@ -183,7 +183,11 @@ export const LAND = {
    * - An attack knows where a block that went to ground was last seen, and goes on at that place till it finds it, or
    *   gets there and nobody is there ('press': 1 on, 0 off).
    * - A block that cannot see the one it is sent at, and is in a fight with another within 'stand' of the reach it
-   *   closes to, stands and fights that one, never walks past it under its fire (0: walks on).
+   *   closes to, stands and fights that one, never walks past it under its fire (0: walks on); and among trees, houses
+   *   and hedges it never walks past one within 'pass' metres (a grenade's throw), whoever it was sent at.
+   * - While an attack has found less than half of their line, a block sent at one more than 'front' metres to one side
+   *   goes forward in its own lane till it finds one there or is level with him, then turns in on his flank (ai.ts goIn;
+   *   0: straight at him, the whole army at the one enemy in sight).
    * - Guns and mortar teams with nobody seen to fire on fire by the map, where an enemy is known to stand or was last
    *   seen, at 'area' of their blow (a place, not a seen target: the rules' own figure, LAND.smoke.share and
    *   LAND.hide.locate.fire; 0: they wait). Straight fire never passes a shut line.
@@ -202,7 +206,7 @@ export const LAND = {
     hedge: { hedgerow: 3.5, bank: 3.5, garden: 1.8, wall: 1.6 } as Record<string, number>,
     bank: { hedgerow: 'woods', bank: 'woods', garden: 'rough', wall: 'rock' } as Record<string, Ground>,
     calm: 30, clear: 150,
-    press: 1, stand: 1, area: 0.5,
+    press: 1, stand: 1, pass: 30, area: 0.5, front: 250,
     close: { within: 60, punch: 1.5, ground: ['woods', 'buildings', 'industry', 'suburb', 'blown'] as Ground[] },
     day: 1.25,
     night: { bar: 0.6, over: 0.15, near: 200 },
