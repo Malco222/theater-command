@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Battle/LandTags.h"
 #include "CoreMinimal.h"
 #include "Styling/SlateBrush.h"
 #include "Widgets/SLeafWidget.h"
@@ -83,6 +84,12 @@ private:
 		int32 Block = -1;
 	};
 	mutable TArray<FTagBox> TagBoxes;
+	/** Each name's own room on his screen (release 2, the trial word "tagroom"; LandTags.h): whether it is on, the names'
+	 * places from one frame to the next, the real second they were last laid, and the dispatches' plates this frame. */
+	bool bTagRoom = false;
+	mutable LandTags::Layout Tags;
+	mutable double TagsAt = -1.0;
+	mutable TArray<FSlateRect> NewsBoxes;
 	/** The general's mouse button held (-1 none): his drags are his, not the camera's look aside. */
 	int32 GeneralHeld = -1;
 	/** His view's keys held (W A S D and the arrows, Q E), a bit each; and the middle button sliding the view. */

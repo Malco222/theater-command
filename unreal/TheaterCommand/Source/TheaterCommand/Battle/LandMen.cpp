@@ -3379,6 +3379,14 @@ namespace LandMen
 			if (Pose == "walk" || Pose == "run" || Pose == "advance" || Pose == "creep" || Pose == "flee") Use(Pose.c_str(), Stance::Gait, Up);
 			else if (Pose == "crawl") Use("crawl", Stance::Gait, Prone);
 			else if (Pose == "idle") Use("idle", Stance::Loop, Up);
+			else if (Pose == "cower" && !LowCover(Cover) && Cover != "rough" && Role != "crew" && S.ClipIndex("cower_flat") >= 0)
+			{
+				// Under fire with nothing to crouch behind (release 2's "crouch", LandMenCrouch.h: his file has the pose
+				// only with it on): flat on his face, as he lay to fire; he crawls where he still moves. A gun's crew
+				// stay down behind their gun.
+				if (bMoving) Use("crawl", Stance::Gait, Prone);
+				else Use("cower_flat", Stance::Loop, Prone);
+			}
 			else if (Pose == "cower") Use("cower", Stance::Loop, Kneel);
 			else if (Pose == "fire_stand" || Pose == "throw_grenade") { Use("fire_stand", Stance::Hold, Up); St.bFiring = true; }
 			else if (Pose == "fire_kneel" || Pose == "wait") { Use("fire_kneel", Stance::Hold, Kneel); St.bFiring = true; }
@@ -5642,7 +5650,9 @@ namespace LandMen
 				{
 					const Stance& O = Mn.Stances[B - 1];
 					// (a gunner's waiting stance is by his cover too: lying in the open, kneeling behind something low)
-					if (O.bMoving == bMoving && O.Pose == Cg.Pose && (S.Weapon != "lmg" || LowCover(O.Cover) == LowCover(Cg.Cover))) Like = &O;
+					// (and a man's under fire: flat in the open, crouched behind something)
+					const bool bByCover = S.Weapon == "lmg" || Cg.Pose == "cower";
+					if (O.bMoving == bMoving && O.Pose == Cg.Pose && (!bByCover || (LowCover(O.Cover) == LowCover(Cg.Cover) && (Cg.Pose != "cower" || (O.Cover == "rough") == (Cg.Cover == "rough"))))) Like = &O;
 				}
 				Stance St = Like ? *Like : StanceOf(S, Tr.Role, Cg.Pose, bMoving, Mn.Serves, Cg.Cover);
 				St.T = Cg.T;
