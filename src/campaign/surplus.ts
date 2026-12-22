@@ -41,8 +41,21 @@ export function setSurplus(g: Game, on: boolean): boolean {
   return surplusOn(g);
 }
 
-/** True where this country may buy surplus: the switch, the grand campaign's budget, a smaller power, the player's own order. */
-export const surplusBuyer = (g: Game, nat: string): boolean => surplusOn(g) && budgeted(g) && !majorsOf(g).includes(nat) && !!g.nations[nat]?.alive && byHand(g, nat, 'build');
+// (Release 2, staffretools.ts 'The enemy retools'; Brian, 15 December 2026 13:54Z "do all 3": the computer opponent
+// plans like a general with what December added.) A threatened smaller country's own staff buys as the player can,
+// while that switch is on. The hand is held only while the staff's own rule runs, so nobody else's order is ever
+// placed for a computer's country.
+let staffHand: string | null = null;
+/** Runs a computer staff's own surplus order: for its own country, never the player's. */
+export function asSurplusStaff<T>(g: Game, nat: string, run: () => T): T | null {
+  if (nat === g.human || !g.nations[nat]?.alive) return null;
+  const was = staffHand;
+  staffHand = nat;
+  try { return run(); } finally { staffHand = was; }
+}
+
+/** True where this country may buy surplus: the switch, the grand campaign's budget, a smaller power, the player's own order (or its own staff's, in that rule). */
+export const surplusBuyer = (g: Game, nat: string): boolean => surplusOn(g) && budgeted(g) && !majorsOf(g).includes(nat) && !!g.nations[nat]?.alive && (byHand(g, nat, 'build') || (staffHand === nat && nat !== g.human));
 
 /**
  * The great powers that would sell this country their old stocks, the buyer's allies first, then the nearest, capital

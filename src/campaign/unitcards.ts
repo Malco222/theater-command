@@ -94,6 +94,16 @@ export function asStaff<T>(g: Game, nat: string, run: () => T): T | null {
   staffHand = nat;
   try { return run(); } finally { staffHand = was; }
 }
+/**
+ * (Release 2, staffretools.ts 'The enemy retools', the same ask's piece 5) The same hand, held while a staff's order runs
+ * under another rule's own switch (`on`): a corps of its own sent to retrain. Never for the player's country.
+ */
+export function asStaffUnder<T>(g: Game, nat: string, on: boolean, run: () => T): T | null {
+  if (!on || nat === g.human || !g.nations[nat]?.alive) return null;
+  const was = staffHand;
+  staffHand = nat;
+  try { return run(); } finally { staffHand = was; }
+}
 /** True where these orders may be given for this country now: by the player at his own desk, or by its staff in its own rule. */
 const mayOrder = (g: Game, nat: string): boolean => mine(g, nat) || (staffHand === nat && nat !== g.human && budgeted(g) && !!g.nations[nat]?.alive);
 
@@ -384,7 +394,7 @@ export const retrainKinds = (c: Corps): Kind[] => (RETRAIN.from.includes(c.kind)
 /** Why this corps cannot be retrained as this arm now; null when it can. */
 export function whyNoRetrain(g: Game, c: Corps, to: Kind): string | null {
   if (!retrainOn(g)) return 'Retraining is switched off in Options.';
-  if (c.dead || !mine(g, c.nat)) return 'Only your own corps can be retrained.';
+  if (c.dead || !mayOrder(g, c.nat)) return 'Only your own corps can be retrained.';
   if (c.retrain) return `It is retraining as ${ARM_WORDS[c.retrain.to] ?? c.retrain.to} already, until ${turnToDate(c.retrain.eta).label}.`;
   if (!RETRAIN.from.includes(c.kind) || isTeam(c) || c.kind === 'fort') return 'Only infantry, mountain, motorised, armoured and cavalry corps can be retrained.';
   if (!RETRAIN.kinds.includes(to) || to === c.kind) return `It cannot be retrained as ${ARM_WORDS[to] ?? to}.`;

@@ -20,7 +20,8 @@
 import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import openData from '../../data/campaign/open.json';
 import { allied, atWar, corpsBase, roomless } from './game';
-import { corpsKnown, fogOn } from './intel';
+import { SIGHT, corpsKnown, fogOn } from './intel';
+import { genericDiv, reckonSeen, unseenAt, type StaffEye } from './staffknows';
 import { fieldCtrl } from './siege';
 import { roomAt } from './islands';
 import { KIND, TERRAIN_DEF, type Corps, type Game, type Region } from './types';
@@ -89,9 +90,13 @@ export interface Reckoning {
  * every enemy corps within the marches of the place, those the plan's other landings are aimed at with them, so `ours`
  * counts every row of the plan that lands within the ground theirs is counted from: in full on a beach within the
  * marches, at the reserve's share on his ground beyond in one piece with it, as it would defend its own beach).
+ * `eye` (The enemy under your fog, release 2, staffknows.ts): a computer staff's own picture. With it the enemy is
+ * counted as that staff knows him and not as he is: a corps it has a report of at that report's figures, the rest of
+ * an army in sight as its estimate or its count, reckoned as infantry, and on ground it cannot see whatever it reckons
+ * his unseen divisions there to be. Who holds the ground, and its own side's corps, it knows as anyone does.
  * Null where the rules have no such test.
  */
-export function reckon(g: Game, nat: string, at: Region, force: Corps[], follow = 0, seen?: (c: Corps) => number, also?: ReadonlySet<string>, beside?: { c: Corps; at: Region }[]): Reckoning | null {
+export function reckon(g: Game, nat: string, at: Region, force: Corps[], follow = 0, seen?: (c: Corps) => number, also?: ReadonlySet<string>, beside?: { c: Corps; at: Region }[], eye?: StaffEye | null): Reckoning | null {
   const S = STRENGTH;
   if (!S) return null;
   const N = g.regions.length, M = S.months;
@@ -143,6 +148,7 @@ export function reckon(g: Game, nat: string, at: Region, force: Corps[], follow 
     for (const u of r.units) {
       if (!field(u) || mine.has(u.id)) continue;
       if (ours(u.nat)) { if (far[id] >= 0) { out.friends += stands(g, u, r); out.divs.ours += u.divs * u.str; } continue; }
+      if (eye) continue; // under the fog the enemy is counted below, from the staff's own picture
       if (!foe(u.nat)) continue;
       const share = seen ? seen(u) : 1;
       if (share <= 0) continue;
@@ -152,6 +158,30 @@ export function reckon(g: Game, nat: string, at: Region, force: Corps[], follow 
       if (far[id] >= 0) { out.near += counts * p; out.corps++; }
       else if (counts > 0) { out.reserve += counts * p; out.behind++; }
       out.divs.theirs += counts * share * u.divs * u.str;
+    }
+    if (eye) {
+      // The same shares, on what this staff knows. A group it has only estimated or counted, and what it reckons
+      // to stand where it sees nothing, is in the line where an enemy of that country holds the ground beside it.
+      const put = (e: string, p: number, divs: number, L: { tied: boolean; here: boolean }, n: number): void => {
+        const atHome = !!S.own && !r.overseas && r.owner === e && !host.has(e);
+        const counts = far[id] >= 0 ? (L.tied && !L.here ? S.line : 1) : L.tied || atHome ? 0 : door.has(e) ? S.door ?? S.reserve : S.reserve;
+        if (far[id] >= 0) { out.near += counts * p; out.corps += n; }
+        else if (counts > 0) { out.reserve += counts * p; out.behind += n; }
+        out.divs.theirs += counts * divs;
+      };
+      const lineOf = (e: string, units: boolean): { tied: boolean; here: boolean } => {
+        let tied = units && r.units.some((u) => !u.dead && atWar(g, e, u.nat)), here = tied;
+        for (const j of r.nb) if (atWar(g, e, held[j])) { tied = true; if (far[j] >= 0) here = true; }
+        return { tied, here: here || r.id === at.id };
+      };
+      for (const x of reckonSeen(g, eye, r, (u) => field(u) && foe(u.nat) && !mine.has(u.id))) {
+        if (x.corps) put(x.nat, strikes(g, x.corps) * x.mul, x.divs, inLine(x.corps, r), 1);
+        else put(x.nat, x.divs * genericDiv(g, x.nat) * KIND.inf.atk, x.divs, lineOf(x.nat, true), x.n);
+      }
+      if (eye.sight[id] === SIGHT.none && foe(r.ctrl)) {
+        const divs = unseenAt(g, eye, r.ctrl, id);
+        if (divs > 0) put(r.ctrl, divs * genericDiv(g, r.ctrl) * KIND.inf.atk, divs, lineOf(r.ctrl, false), 0);
+      }
     }
   }
   out.theirs = out.near + out.reserve;

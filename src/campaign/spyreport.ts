@@ -27,6 +27,7 @@ import { allied, atWar, headline } from './game';
 import { inOrAt } from './towns';
 import { INTEL, abroad, agentsOf, atWork, intelRules, note, rankOf, skillOf } from './intel';
 import { hasVans, lateNews } from './spycraft';
+import { enemyDummiesLive } from './staffdummy';
 
 export const LIES = data as unknown as {
   ci: { base: number; vans: number; great: number; most: number; strong: number; fair: number };
@@ -107,10 +108,10 @@ function viewOf(g: Game, a: Agent): number[] {
 }
 
 /** A country's troops in the field in a province (not fortress troops, not a town's garrison). */
-const troopsOf = (g: Game, nat: string, reg: number): Corps[] => g.regions[reg].units.filter((c) => !c.dead && c.nat === nat && c.kind !== 'fort');
+export const troopsOf = (g: Game, nat: string, reg: number): Corps[] => g.regions[reg].units.filter((c) => !c.dead && c.nat === nat && c.kind !== 'fort');
 
 /** How many divisions a usual corps of this country has, at least 1. */
-function usualDivs(g: Game, nat: string): number {
+export function usualDivs(g: Game, nat: string): number {
   let sum = 0, n = 0;
   for (const c of g.corps) if (!c.dead && c.nat === nat && c.kind !== 'fort') { sum += c.divs; n++; }
   return Math.max(1, Math.round(n ? sum / n : 3));
@@ -123,9 +124,11 @@ const onHisFront = (g: Game, me: string, reg: number): boolean => g.regions[reg]
 function goneNow(g: Game, x: Ghost): string {
   const me = g.human;
   if (!me) return 'gone';
+  // (The enemy's dummy armies, staffdummy.ts: packed away with their switch off; they stand their own rule's months.)
+  if (x.dummy !== undefined && !enemyDummiesLive(g)) return 'gone';
   const r = g.regions[x.reg];
   if (r.ctrl === me || allied(g, r.ctrl, me) || !troopsOf(g, x.nat, x.reg).length) return 'gone';
-  if (x.turn + LIES.keep <= g.turn) return 'old';
+  if (x.dummy !== undefined ? x.dummy < g.turn : x.turn + LIES.keep <= g.turn) return 'old';
   return '';
 }
 
@@ -142,7 +145,25 @@ export function ghostAt(g: Game, reg: number, viewer: string | null = g.human): 
   return { corps: list.reduce((s, x) => s + x.corps, 0), divs: list.reduce((s, x) => s + x.divs, 0), list };
 }
 
-const agentOf = (g: Game, x: Ghost): Agent | undefined => g.intel.agents.find((a) => a.id === x.by && a.nat === g.human);
+/** The agent of his a plant was fed to: none for a dummy army, which his forward posts report (staffdummy.ts). */
+const agentOf = (g: Game, x: Ghost): Agent | undefined => (x.dummy !== undefined ? undefined : g.intel.agents.find((a) => a.id === x.by && a.nat === g.human));
+
+/** Who reported a ghost, and how they knew, for the map's tag and the report: an agent of his, or his forward posts. */
+export function ghostSource(g: Game, x: Ghost): { from: string; how: string } {
+  if (x.dummy !== undefined) return { from: 'Your forward posts', how: 'seen across the line, heard on the radio' };
+  const by = agentOf(g, x);
+  return { from: by ? `Agent ${by.name}` : 'An agent', how: `${x.eyes ? 'seen with own eyes' : 'heard next door'}${x.late ? ", last month's news" : ''}` };
+}
+
+/** "Agent Thimble reported", "your forward posts reported", or "reported" where the agent is gone. */
+const reportedBy = (g: Game, x: Ghost): string => {
+  if (x.dummy !== undefined) return 'your forward posts reported';
+  const by = agentOf(g, x);
+  return by ? `Agent ${by.name} reported` : 'reported';
+};
+
+/** What a ghost found out turns out to have been: a plant on an agent, or a dummy army. */
+const falseWord = (g: Game, x: Ghost): string => `a ${g.nations[x.nat].adj} ${x.dummy !== undefined ? 'dummy army' : 'plant'}`;
 
 /** The grade the service gives a ghost: the same as a true line from the same source would get. */
 export function ghostGrade(g: Game, x: Ghost): Grade {
@@ -161,8 +182,13 @@ function record(g: Game, a: Agent | undefined, field: 'wrong' | 'saw'): void {
   r[field]++;
 }
 
+/** An agent of his who saw through a plant or a dummy army has it on its record. */
+export function creditSaw(g: Game, a: Agent): void {
+  record(g, a, 'saw');
+}
+
 /** Stamps a ghost false: found out by an air photograph, a second agent, a battle there, or by taking the ground. */
-function foundOut(g: Game, x: Ghost, how: NonNullable<Ghost['out']>['how'], text: string): void {
+export function foundOut(g: Game, x: Ghost, how: NonNullable<Ghost['out']>['how'], text: string): void {
   x.out = { turn: g.turn, how, text };
   const a = agentOf(g, x);
   record(g, a, 'wrong');
@@ -214,8 +240,9 @@ export function liesMonth(g: Game, nat: string): void {
     all.push(x);
   }
   // A second agent standing where a live ghost stands looks for it: found out, or agreed with.
+  // (A dummy army is no plant on an agent: it is seen through at its own odds, staffdummy.ts enemyDummyMonth.)
   for (const x of all) {
-    if (x.out || goneNow(g, x)) continue;
+    if (x.out || x.dummy !== undefined || goneNow(g, x)) continue;
     for (const b of mine) {
       if (b.id === x.by || b.reg !== x.reg || x.agree === b.id) continue;
       const ci = ciOf(g, x.nat);
@@ -240,8 +267,13 @@ export function noteFought(g: Game, corps: Corps[]): void {
   if (!liesOn(g) || !g.intel.ghosts?.length) return;
   for (const x of g.intel.ghosts) {
     if (x.out || goneNow(g, x) || !corps.some((c) => c.reg === x.reg && c.nat === x.nat)) continue;
-    const by = agentOf(g, x), real = troopsOf(g, x.nat, x.reg);
-    foundOut(g, x, 'battle', `The battle ${inOrAt(g.regions[x.reg])} met ${real.length} corps, ${real.reduce((s, c) => s + c.divs, 0)} divisions, not the ${ghostWords(x)} ${by ? `Agent ${by.name} reported` : 'reported'} there: a ${g.nations[x.nat].adj} plant.`);
+    const real = troopsOf(g, x.nat, x.reg);
+    // (The enemy's dummy armies, release 2: a dummy army is reported BESIDE the real corps, and "met 5 corps, not the 3
+    // reported" read as if the report had been too small. Its sentence says the further corps were the dummy army.)
+    const divs = real.reduce((s, c) => s + c.divs, 0);
+    foundOut(g, x, 'battle', x.dummy !== undefined
+      ? `The battle ${inOrAt(g.regions[x.reg])} met ${real.length} corps, ${divs} division${divs === 1 ? '' : 's'} and no more: the further ${ghostWords(x)} ${reportedBy(g, x)} there were ${falseWord(g, x)}.`
+      : `The battle ${inOrAt(g.regions[x.reg])} met ${real.length} corps, ${divs} divisions, not the ${ghostWords(x)} ${reportedBy(g, x)} there: ${falseWord(g, x)}.`);
   }
 }
 
@@ -250,10 +282,16 @@ export function checkLies(g: Game, photographed: Set<number>): void {
   if (!liesOn(g) || !g.intel.ghosts?.length) return;
   for (const x of g.intel.ghosts) {
     if (x.out || goneNow(g, x) || !photographed.has(x.reg)) continue;
-    const by = agentOf(g, x), real = troopsOf(g, x.nat, x.reg);
-    foundOut(g, x, 'air', `An air photograph ${inOrAt(g.regions[x.reg])} found ${real.length} corps, ${real.reduce((s, c) => s + c.divs, 0)} divisions, not the ${ghostWords(x)} ${by ? `Agent ${by.name} reported` : 'reported'}: the rest were rubber tanks and empty tents, a ${g.nations[x.nat].adj} plant.`);
+    const real = troopsOf(g, x.nat, x.reg);
+    const divs = real.reduce((s, c) => s + c.divs, 0);
+    foundOut(g, x, 'air', x.dummy !== undefined
+      ? `An air photograph ${inOrAt(g.regions[x.reg])} found ${real.length ? `${real.length} corps, ${divs} division${divs === 1 ? '' : 's'} and no more` : 'no troops at all'}: the further ${ghostWords(x)} ${reportedBy(g, x)} were rubber tanks and empty tents, ${falseWord(g, x)}.`
+      : `An air photograph ${inOrAt(g.regions[x.reg])} found ${real.length} corps, ${divs} divisions, not the ${ghostWords(x)} ${reportedBy(g, x)}: the rest were rubber tanks and empty tents, ${falseWord(g, x)}.`);
   }
 }
+
+/** A dummy army's source in the report's words: his forward posts, never an agent. */
+const POSTS = 'Your forward posts \u00B7 seen across the line, heard on the radio';
 
 /** A ghost's record for the report: how sure, and the words of its source. */
 export function sourceWords(g: Game, a: Agent | undefined, eyes: boolean, late: boolean): string {
@@ -276,12 +314,13 @@ export function ghostShare(g: Game, reg: number, defenders: Corps[], viewer: str
 /** The attack card's line for a ghost counted in its odds. */
 export function ghostTicket(g: Game, gh: { corps: number; divs: number; list: Ghost[] }): TicketLine {
   const x = gh.list[0], a = agentOf(g, x);
-  const who = gh.list.length > 1 ? 'Your agents report' : a ? `Agent ${a.name} reports` : 'A report says';
+  const posts = gh.list.filter((y) => y.dummy !== undefined).length;
+  const who = posts === gh.list.length ? 'Your forward posts report' : posts ? 'Your agents and your forward posts report' : gh.list.length > 1 ? 'Your agents report' : a ? `Agent ${a.name} reports` : 'A report says';
   const grade = gh.list.map((y) => ghostGrade(g, y)).sort((p, q) => GRADE_PIPS[q] - GRADE_PIPS[p])[0];
   return {
     label: 'Reported',
     value: `${who} ${ghostWords({ corps: gh.corps, divs: gh.divs, kind: gh.list.every((y) => y.kind === 'arm') ? 'arm' : 'inf' })} more here: ${grade.toLowerCase()}, not checked`,
-    effect: 'Counted in these odds. An air photograph, a second agent there or a probe would show whether they are there.',
+    effect: posts === gh.list.length ? 'Counted in these odds. An air photograph, an agent of yours at work there or a probe would show whether they are there.' : 'Counted in these odds. An air photograph, a second agent there or a probe would show whether they are there.',
   };
 }
 
@@ -332,34 +371,40 @@ export function reportView(g: Game, photographed: Set<number>): ReportView | nul
   for (const a of mine) for (const reg of viewOf(g, a)) view.add(reg);
   const live = ghostsOf(g, me);
   const lines: ReportLine[] = [];
+  const lineFor = (reg: number, nat: string): void => {
+    const r = g.regions[reg];
+    const real = troopsOf(g, nat, reg);
+    const ghosts = live.filter((x) => x.reg === reg && x.nat === nat);
+    const x = ghosts[0];
+    // (A dummy army comes from his forward posts, staffdummy.ts: no agent's name is on it.)
+    const posts = !!x && x.dummy !== undefined;
+    const a = x ? agentOf(g, x) : sourceFor(g, mine, reg);
+    const eyes = x ? x.eyes : !!a && a.reg === reg;
+    const late = x ? !!x.late : !!a && lateNews(g, a);
+    const grade = gradeOf(trustOf(g, a, nat, eyes, late, !!x && x.agree !== undefined));
+    const corps = real.length + ghosts.reduce((s, y) => s + y.corps, 0);
+    const armoured = real.filter((c) => c.kind === 'arm').length + ghosts.filter((y) => y.kind === 'arm').reduce((s, y) => s + y.corps, 0);
+    const divs = Math.round(real.reduce((s, c) => s + c.divs, 0) + ghosts.reduce((s, y) => s + y.divs, 0));
+    const fought = real.some((c) => g.intel.how?.[c.id] === 'battle' && g.intel.known?.[c.id] === g.turn);
+    const sure = !ghosts.length && (photographed.has(reg) || fought);
+    const doubt = !sure && grade === 'DOUBTFUL' && a ? `${a.name} ${eyes ? 'saw it, but its cover is thin here and the enemy is good at this' : 'heard it next door: nobody has seen it with their own eyes'}${late ? ", and it is last month's news" : ''}.` : '';
+    lines.push({
+      reg, place: r.name, nat, what: forceWords(corps, armoured, divs), source: posts ? POSTS : sourceWords(g, a, eyes, late), grade,
+      checked: sure ? 'CONFIRMED' : 'NOT YET', why: sure ? (photographed.has(reg) ? 'An air photograph this month shows it as reported.' : 'Your troops fought it this month: it is as reported.') : doubt,
+      open: !sure && atWar(g, me, nat),
+    });
+  };
   for (const reg of [...view].sort((x, y) => x - y)) {
     const r = g.regions[reg];
     const nats = [...new Set(r.units.filter((c) => !c.dead && c.kind !== 'fort' && !allied(g, c.nat, me)).map((c) => c.nat))].sort();
-    for (const nat of nats) {
-      const real = troopsOf(g, nat, reg);
-      const ghosts = live.filter((x) => x.reg === reg && x.nat === nat);
-      const x = ghosts[0];
-      const a = x ? agentOf(g, x) : sourceFor(g, mine, reg);
-      const eyes = x ? x.eyes : !!a && a.reg === reg;
-      const late = x ? !!x.late : !!a && lateNews(g, a);
-      const grade = gradeOf(trustOf(g, a, nat, eyes, late, !!x && x.agree !== undefined));
-      const corps = real.length + ghosts.reduce((s, y) => s + y.corps, 0);
-      const armoured = real.filter((c) => c.kind === 'arm').length + ghosts.filter((y) => y.kind === 'arm').reduce((s, y) => s + y.corps, 0);
-      const divs = Math.round(real.reduce((s, c) => s + c.divs, 0) + ghosts.reduce((s, y) => s + y.divs, 0));
-      const fought = real.some((c) => g.intel.how?.[c.id] === 'battle' && g.intel.known?.[c.id] === g.turn);
-      const sure = !ghosts.length && (photographed.has(reg) || fought);
-      const doubt = !sure && grade === 'DOUBTFUL' && a ? `${a.name} ${eyes ? 'saw it, but its cover is thin here and the enemy is good at this' : 'heard it next door: nobody has seen it with their own eyes'}${late ? ", and it is last month's news" : ''}.` : '';
-      lines.push({
-        reg, place: r.name, nat, what: forceWords(corps, armoured, divs), source: sourceWords(g, a, eyes, late), grade,
-        checked: sure ? 'CONFIRMED' : 'NOT YET', why: sure ? (photographed.has(reg) ? 'An air photograph this month shows it as reported.' : 'Your troops fought it this month: it is as reported.') : doubt,
-        open: !sure && atWar(g, me, nat),
-      });
-    }
+    for (const nat of nats) lineFor(reg, nat);
   }
+  // (What his forward posts report of a dummy army where no agent of his has the ground in view: its own line.)
+  for (const x of live) if (x.dummy !== undefined && !view.has(x.reg)) lineFor(x.reg, x.nat);
   for (const x of g.intel.ghosts ?? []) {
     if (!x.out || x.out.turn < g.turn - 1) continue;
     const a = agentOf(g, x);
-    lines.push({ reg: x.reg, place: g.regions[x.reg].name, nat: x.nat, what: ghostWords(x), source: sourceWords(g, a, x.eyes, !!x.late), grade: ghostGrade(g, x), checked: 'FALSE', why: x.out.text, open: false });
+    lines.push({ reg: x.reg, place: g.regions[x.reg].name, nat: x.nat, what: ghostWords(x), source: x.dummy !== undefined ? POSTS : sourceWords(g, a, x.eyes, !!x.late), grade: ghostGrade(g, x), checked: 'FALSE', why: x.out.text, open: false });
   }
   const order = { 'NOT YET': 0, CONFIRMED: 1, FALSE: 2 } as const;
   lines.sort((p, q) => order[p.checked] - order[q.checked] || GRADE_PIPS[p.grade] - GRADE_PIPS[q.grade] || (p.place < q.place ? -1 : p.place > q.place ? 1 : 0) || (p.nat < q.nat ? -1 : 1));
