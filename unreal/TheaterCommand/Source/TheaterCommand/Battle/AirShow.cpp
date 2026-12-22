@@ -152,6 +152,19 @@ namespace AirShow
 			S.Long = Model == "Bf109" ? 8.6 : Model == "Zero" ? 9.1 : bD520 ? 8.8 : 9.4;
 			Engines({ 0.0 }, S.Long * 0.42, 0.0);
 		}
+		// The gunners whose guns stand well away from the windows above (1.5 m and more), where their files' sockets have them,
+		// less the middle of her near shape's box, so that their tracers leave their own guns (AIR-SCENE.md item 110): the
+		// Lancaster's mid-upper turret, aft of her wing; the plain bomber's dorsal turret; the Nell's two on her back; the
+		// Betty's dorsal blister; the Wellington's beam windows; the Stuka's rear gun. The other aircraft are as they were:
+		// those the shipped recordings fly, and the He 111.
+		auto Gunner = [&S](const char* Window, double X, double Y, double Z) { S.Stations[Window] = Vec(X, Y, Z); };
+		if (bFighter) {}
+		else if (Model == "Lancaster") Gunner("top", -3.85, 0.0, 1.46);
+		else if (Model == "Bomber" || Model.rfind("Bomber:", 0) == 0) Gunner("top", -2.08, 0.0, 1.04);
+		else if (Model == "G3M" || Model == "Nell") { Gunner("top", 1.45, 0.0, 1.40); Gunner("radio", -2.65, 0.0, 1.52); }
+		else if (Model == "G4M" || Model == "Betty") Gunner("radio", -2.05, 0.0, 0.60);
+		else if (Model == "Wellington") { Gunner("waistL", -1.83, -1.50, -0.82); Gunner("waistR", -1.83, 1.50, -0.82); }
+		else if (Model == "Stuka") Gunner("top", -1.00, 0.0, 1.03);
 		if (!S.Stations.count("cockpit")) S.Stations["cockpit"] = Vec(bFighter ? -0.5 : S.Long * 0.35, 0.0, 1.0);
 		return S;
 	}
@@ -4707,7 +4720,10 @@ namespace AirShow
 			K.Gam = std::min(K.Gam, -55.0 * Deg);
 			Fly(C, K, Dt, false);
 			C.Spd = std::min(C.Spd, 115.0); // (the dive brakes)
-			if (C.P.Z < GroundAt(C.P.X, C.P.Y) + 600.0 || C.StepT > 60.0)
+			// (her bomb goes at 600 m; the clock is only for a dive that never gets there. At 60 s it cut short true ones, the
+			// last of a long line of dive bombers with 7 km to come down: 6 of 19 Helldivers let go at up to 940 m and
+			// levelled off at up to 760. The longest of them takes 63 s)
+			if (C.P.Z < GroundAt(C.P.X, C.P.Y) + 600.0 || C.StepT > 90.0)
 			{
 				Drop(C, false);
 				C.Step = Phase::Pull;
@@ -8140,6 +8156,18 @@ namespace AirShow
 		Release(E, Best);
 	}
 
+	namespace
+	{
+		// How far round a gunner's arc runs, degrees, clockwise from its first way to its second. An arc from 0 to 360 is
+		// the whole way round (the Lancaster's mid-upper turret, the Nell's dorsal): read as the remainder of 360, it was no
+		// arc at all, and no fighter was ever in it.
+		double YawSpan(const Gun& Row)
+		{
+			const double Round = Row.Yaw1 - Row.Yaw0;
+			return std::fabs(Round) >= 360.0 ? 360.0 : std::fmod(Round + 360.0, 360.0);
+		}
+	}
+
 	const std::vector<Show::MountAt>& Show::MountsOf(const Craft& C, const Loadout& L) const
 	{
 		auto [Kept, bNew] = MountsKept.try_emplace(std::make_pair(&L, std::make_pair(C.Model, C.bFighter)));
@@ -8151,7 +8179,10 @@ namespace AirShow
 		auto ChoicesOf = [](const Gun& Row) -> std::vector<std::string>
 		{
 			if (!Row.bArc) return { "top", "ball", "chin", "radio" };
-			double Mid = Row.Yaw0 + std::fmod(Row.Yaw1 - Row.Yaw0 + 360.0, 360.0) * 0.5;
+			// (all the way round, a turret's from 0 to 360: no way of its own to look, a power turret's windows, or the belly's
+			// where it only looks down; YawSpan)
+			if (YawSpan(Row) >= 360.0) return Row.Pitch1 <= 0.0 ? std::vector<std::string>{ "ball" } : std::vector<std::string>{ "top", "radio" };
+			double Mid = Row.Yaw0 + YawSpan(Row) * 0.5;
 			Mid = std::fmod(Mid + 360.0, 360.0);
 			if (Mid < 45.0 || Mid >= 315.0) return { "nose", "chin" };
 			if (Mid < 135.0) return { "waistR" };
@@ -8278,7 +8309,7 @@ namespace AirShow
 		const double Pitch = std::atan2(Fz, std::sqrt(Fx_ * Fx_ + Fy * Fy)) / Deg;
 		if (Row.bArc)
 		{
-			const double Span_ = std::fmod(Row.Yaw1 - Row.Yaw0 + 360.0, 360.0);
+			const double Span_ = YawSpan(Row);
 			const double Into = std::fmod(Yaw - Row.Yaw0 + 360.0, 360.0);
 			if (!(Into <= Span_ && Pitch >= Row.Pitch0 && Pitch <= Row.Pitch1)) return false;
 		}

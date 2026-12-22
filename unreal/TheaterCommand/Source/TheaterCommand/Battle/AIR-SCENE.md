@@ -2882,6 +2882,33 @@ with what they send (nothing of it is in any recording today, so every golden st
    Release2Ship.cpp (the row's words). Not seen on the Mac yet. Look for: a deep-chested Lancaster with a tall framed
    canopy, round glazed turrets and fine panel lines; airscrews on their spinners; nothing popping at 300 to 450 m.
 
+108. **A far shape that will not come down with its marks** (release 2 pass 4, 22 December 2026, branch air4/own; a
+   fault mended, no row and no switch). Brian's Mac, 16 December, with the rows of pass 3 on and with them off:
+   "Fw190:GER's light shape left unmade (908 triangles kept of 848 asked)". So every Fw 190 past LightFromM kept her far
+   shape, 3,392 triangles where 848 were meant: in a raid met by 160 of them, some 400,000 triangles a frame for
+   aircraft a few pixels across. The cause is not her file (its far part alone comes down, 746 of 747): it is her
+   marks. The miniatures lay them on the far shape after the model's own points: a cross is three pairs of thin slabs
+   one on another (FMiniatureMesh::Slab: a top, an underside and walls 6 mm high), a painted number is ribbons drawn
+   both ways round (PaintedNumerals). A join in either would tear it or turn a triangle over, so neither gives up a
+   triangle, and with some 700 of them the rest cannot reach what was asked. Rebuilt in the cloud from the miniatures'
+   own sums (Tools/air_show/air_light_marks_test.cpp): numbered 5 she is 3,392 triangles and 848 are asked, as the Mac
+   logged; this copy keeps 935 where the Mac kept 908 (the game also lays a flat mark onto the curve of the skin).
+   The mend: `AirLight::Lighten` takes a speck size, and the game gives `AirLight::SpeckM`, 1.45 m, a pixel at
+   LightFromM. A shape that will not come down whole is taken down again without its pieces under that size on every
+   side: her six crosses and two numbers, and her own smallest fittings. She then comes down (847 of 848) and lies
+   within 0.42 m, 0.29 of a pixel, of her far shape, marks and all; so for every number from 1 to 30. A shape that
+   comes down whole is not touched, to the bit: every model file's light shape is what it was (air_light_test, all
+   files, both compilers, the same numbers). The log says so once a shape: "... would not come down whole, so its light
+   shape is made without its N pieces under 1.45 m". A far shape the taking down cannot read at all (the SM.79's of
+   23 November) is still left unmade, with the old warning.
+   Known and left: a marked shape that does come down whole spends part of what was asked on its marks (the Fw 190
+   numbered 7: 0.77 m from her far shape, a hair over half a pixel); that is today's look for every aircraft with a
+   light shape and is not changed here. "Speed: model MustangBare was read late, in the frame that asked" (the speed
+   thread's line, Display): the silver Mustang's file is not on the list read ahead of a battle, so it is read once,
+   120 ms, as the raid's shapes are made ready under the opening's black; nothing is seen of it, and it is left.
+   Unreal-only: AirBattle.cpp's `LightOf` (the call's two more arguments and one log line). Tests:
+   air_light_marks_test (9 checks), air_light_test and air_light_screws_test as before.
+
 109. **A man at every gun** (release 2 pass 4, 22 December 2026, branch air4/crew; Brian, 26 November: every gun position
    on an aircraft manned). Counted, the finer B-17 drew nobody at her two cheek guns or her radio room gun, and the
    finer He 111 nobody at her belly gondola's guns. `Tools/plane_crew.py` adds, at the end of a near shape's lists, a
@@ -2900,3 +2927,21 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: plane_crew.py --check, and every test that reads her file. Unreal-only: AirBattle.cpp, B17SheenRead's count of
    her near points (147166). Look for: a second man behind the bombardier through the nose glass and the starboard cheek
    window.
+
+110. **Gunners of the bombers the recordings do not fly** (release 2 pass 4, 22 December 2026, branch air4/types). Faults
+   mended for everyone, no row, all in AirShow.cpp; nothing Unreal-only. The three recordings fly B-17s and carrier
+   aircraft, and none of what follows touches those.
+   A turret that turns all the way round never fired: its arc, 0 to 360 degrees in guns.ts, was read as the remainder of
+   360, nothing (`Show::Bears`, `Show::MountsOf`; now `YawSpan`). So the Lancaster's mid-upper turret and the Nell's
+   dorsal turret were silent in every battle. Such an arc now has a power turret's window, on her back.
+   Guns fired from the wrong place: `ShapeOf` lays every bomber's windows by one rule, and the plain bomber's dorsal
+   turret was 5.7 m from its gun, the Stuka's rear gun 3.5 m, the Wellington's beam guns 2.5 m, the Nell's two dorsal
+   guns 2.3 m, the Betty's dorsal 1.6 m (the Lancaster's mid-upper would have been 8.6 m). Each now stands at its
+   file's sockets less the near box's middle. Not moved, for a decision, because recordings or pinned reports fly them:
+   the He 111's forward belly gun (4.7 m), the B-17's ball turret (4.1 m) and the rear gunners of the carrier
+   aircraft (2.6 to 4.1 m).
+   Dive bombers let go too high: a dive ended at 600 m or after 60 seconds, and the last of a long line (one model to an
+   aircraft, from 7 km) ran out of time: 6 of 19 Helldivers dropped at up to 940 m. The clock is now 90 s; the longest
+   such dive takes 63.
+   Test: air_gunners_test, with data/lancaster-day.json and data/fleet-us-1944.json. Look for: a Lancaster under attack firing from the turret aft of
+   her wing, her tracers leaving the turret.
