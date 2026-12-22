@@ -508,6 +508,11 @@ int main(int Argc, char** Argv)
 			In >> Words.Look >> Words.Lat >> Words.Lon >> Words.Month;
 			Words.Trial = "climate,city,builtcells,rivers,rice,america,plain";
 		}
+		// (LAND_TOPPLE_TRIAL: more of the looks on trial, "leaftrees")
+		if (const char* More = std::getenv("LAND_TOPPLE_TRIAL"))
+		{
+			Words.Trial += (Words.Trial.empty() ? "" : ",") + std::string(More);
+		}
 		ReadKits(Content, Words);
 		const LandField::Ground G(Words);
 		std::printf("\n== %s: %s, %s\n", Name.c_str(), Rec.Title.c_str(), G.LookWord());

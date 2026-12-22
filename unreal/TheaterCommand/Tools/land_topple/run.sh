@@ -15,6 +15,8 @@ mkdir -p "$OUT/obj"
 STRICT="-std=c++20 -O2 -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion -Werror -I$SRC"
 CORE_FLAGS="-std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I$SRC"
 CORES="LandJson LandFeed LandPlay LandSight LandCrater LandKit Fates LandField LandHouse LandSteppe LandScape LandDesert LandMed LandTropic LandFarm LandSnow LandDry LandAsia LandAmerica LandPlain LandCity"
+# (the trees grown leaf by leaf, where the tree has them)
+[ -f "$SRC/Battle/LandTree.cpp" ] && CORES="$CORES LandTree"
 # (a core is compiled again only when it or a header is newer than its object)
 NEWEST="$(ls -t "$SRC"/Battle/Land*.h "$SRC"/Battle/Fates.h | head -1)"
 build() {
