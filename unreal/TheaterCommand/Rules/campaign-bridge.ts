@@ -5628,6 +5628,8 @@ function declare(on: string) {
   const s = game();
   const h0 = s.headlines.length;
   const ok = humanUp(s) && orderDeclare(s, on);
+  // (HOLD THIS LINE) An army posted beside a neighbour he has just declared war on stands beside the enemy from this press on.
+  if (ok) { try { settleStands(s); } catch { /* it wakes as the next month opens */ } }
   // (Rules 84.2.5; the UI director, 17 November: one voice after a press.) What the declaration brought at once, as the
   // rules head it ("Britain stands by Canada", "Britain stays out of Canada's war"): the paper answers the press with it.
   const note = s.headlines.slice(h0).filter((h) => !!(h as { head?: string }).head).map((h) => `${(h as { head?: string }).head}. ${h.text}`).join(' ');
