@@ -48,7 +48,7 @@ The first run built `r2-pacific-door` from the branch as it stood before these t
 10. **Fight on from the colonies** (rule `exile`, ship row OFF, added 22 December): the same four places (`exilerule`,
     `exile`, `bExile`), and rule code in `src/campaign/exile.ts`.
 
-11. **Taken ground must be held** (rule `takenheld`, ship row OFF until Brian chooses, added 22 December): the same four
+11. **Taken ground must be held** (rule `takenheld`, ship row ON since 22 December, Brian's choice): the same four
     places (`takenheldrule`, `takenHeld`, `bTakenHeld`), and rule code in `src/campaign/takenheld.ts`. Beside it, with
     no C++: how far an army is fed inside China (`data/campaign/cutoff.json`).
 
@@ -99,11 +99,11 @@ bring it into view say so and let the log line stand as the proof.
 | `berthsrule` | Ships in harbour | hidden in a normal run, OFF |
 | `widerrule` | A wider call-up | hidden in a normal run, OFF |
 | `exilerule` | Fight on from the colonies | hidden in a normal run, OFF |
-| `takenheldrule` | Taken ground must be held | hidden in a normal run, OFF |
+| `takenheldrule` | Taken ground must be held | shows in a normal run too, ON |
 
 Press `fromwaitrule` on and off once (`OFF#n` then `ON#n`, counted from the log line). Pass: the eight rows are
 there with their words whole, and the press turns the first one on and off. Then one run with
-`-TheaterR2RowsAsShipped`: the rows marked hidden must **not** be on the page, and the two marked ON must be there and
+`-TheaterR2RowsAsShipped`: the rows marked hidden must **not** be on the page, and the three marked ON must be there and
 read ON. If the Pacific thread's note
 with the head says a row now ships ON, that row must be there and read ON in both runs.
 
@@ -148,8 +148,7 @@ more.", and the room shows the truce, 24 of 24 months. The month then ends with 
 
 ## T4c. Two places with no troops near, seated as Japan (short, two pictures)
 
-`saves/jap-1940-09-two-places-bare.json.gz` is Japan in September 1940 with Taken ground must be held already on (its
-row may still ship OFF). Foochow and Wenchow have stood two months with none of its troops in them or next door.
+`saves/jap-1940-09-two-places-bare.json.gz` is Japan in September 1940 with Taken ground must be held already on. Foochow and Wenchow have stood two months with none of its troops in them or next door.
 
 ```bash
 gunzip -kc "$P/Tools/pacific_run/saves/jap-1940-09-two-places-bare.json.gz" > "$W/steps/jap-bare.json"

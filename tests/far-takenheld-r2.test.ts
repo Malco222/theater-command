@@ -1,10 +1,10 @@
-// Taken ground must be held (release 2, src/campaign/takenheld.ts; built switched off on 22 December 2026, for Brian to
-// choose). Found by playing Japan on the whole-world map: a player sent his whole army forward, left Peking, Tientsin
+// Taken ground must be held (release 2, src/campaign/takenheld.ts; built on 22 December 2026 and shipped
+// on since Brian chose it that day). Found by playing Japan on the whole-world map: a player sent his whole army forward, left Peking, Tientsin
 // and Shanghai without a soldier near them, and overran China in a year. With the switch on, a province inside another
 // people's own country with none of the holder's side's troops in it or beside it for three months goes back to them.
 // Here: the switch and where it reads; what holds ground and what does not; the months, the return and the railway;
 // what the player is told, on his list, on the page and in the news; that it is nothing while off; that the computer's
-// Japan already keeps its ground by it; and the C++ rows, shipping OFF.
+// Japan already keeps its ground by it; and the C++ rows, shipping ON.
 import { vi, beforeAll, describe, expect, it } from 'vitest';
 vi.hoisted(() => { (globalThis as unknown as { TC_FAR: number }).TC_FAR = 1; });
 // @ts-ignore node's own module: the tree's type check loads three's types only
@@ -189,8 +189,8 @@ describe('what the player is told', () => {
 
 describe('the C++ that names it', () => {
   const src = (f: string): string => readFileSync(`unreal/TheaterCommand/Source/TheaterCommand/${f}`, 'utf8') as string;
-  it('has its ship list row OFF, its options row, and the picture\'s field read', () => {
-    expect(src('Release2Ship.cpp')).toMatch(/TEXT\("takenheld"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("takenheldrule"\), false,/);
+  it('has its ship list row ON, its options row, and the picture\'s field read', () => {
+    expect(src('Release2Ship.cpp')).toMatch(/TEXT\("takenheld"\), EKind::CampaignRule, TEXT\(""\), TEXT\(""\), TEXT\("takenheldrule"\), true,/);
     const pc = src('Campaign/CampaignPlayerController.cpp');
     expect(pc.split('TEXT("takenheldrule")').length - 1).toBe(3);
     expect(pc).toContain('Id == TEXT("takenheldrule") ? Now.bTakenHeld');

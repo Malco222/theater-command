@@ -9065,7 +9065,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'takenheldrule') {
-    // (Release 2, takenheld.ts) Taken ground must be held, switched in any month. Built switched off, for Brian to choose.
+    // (Release 2, takenheld.ts) Taken ground must be held, switched in any month. On since Brian chose it on 22 December.
     setTaken(s, part[1] === 'on');
     ok = true;
     note = takenSet(s) ? parleyWords(TAKEN.says.on, { months: numberWord(TAKEN.months) }) : TAKEN.says.off;
@@ -11123,8 +11123,8 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   // (Release 2, berths.ts: Ships in harbour, 22 December 2026. Built switched off: its ship list row ships OFF until
   // Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
   berthsrule: (s) => setBerths(s, true),
-  // (Release 2, takenheld.ts: Taken ground must be held, 22 December 2026. Built switched off: its ship list row ships OFF
-  // until Brian has chosen, so this is reached only when that row is turned on or a run asks by name.)
+  // (Release 2, takenheld.ts: Taken ground must be held, 22 December 2026. Its ship list row ships ON since Brian chose it that
+  // day. The rule itself is off until this or the options row turns it on.)
   takenheldrule: (s) => setTaken(s, true),
   // (Release 2, wider.ts: A wider call-up, 22 December 2026. Built switched off: its ship list row ships OFF until it
   // has been seen on the Mac, so this is reached only when that row is turned on or a run asks by name.)

@@ -1,4 +1,4 @@
-// Taken ground must be held (release 2, built 22 December 2026, its own switch). Found by playing Japan on the
+// Taken ground must be held (release 2, built 22 December 2026, on since Brian chose it that day). Found by playing Japan on the
 // whole-world map: once a province was taken it stayed taken with nobody in it, so a player's Japan sent all of its
 // army forward, left Peking, Tientsin and Shanghai without a soldier within a hundred kilometres, and overran China
 // in a year. The computer's staffs have named garrisons for what they take since November (staff.ts garrisonMonth);
