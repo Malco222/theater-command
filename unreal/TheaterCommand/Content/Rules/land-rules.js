@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 402ef365 2026-12-16. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of dfde272ed 2026-12-22. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -339,6 +339,27 @@
      * hedge as rough); men and guns only, never from the air. With hiding on, a block in cover that has gone 'calm'
      * seconds unstruck and not firing, with no enemy within 'clear' metres, hides again (AI-5; a sniper team's slip,
      * LAND.snipers.slip's secs and clear). The card prices none of it (b418): it is the field's own.
+     * Ending battles in daylight (22 December 2026: with sight on, the main effort stood on its start line all day when
+     * the block it was sent at had gone to ground, and attacks in streets and woods met too late for the clock):
+     * - An attack knows where a block that went to ground was last seen, and goes on at that place till it finds it, or
+     *   gets there and nobody is there ('press': 1 on, 0 off).
+     * - A block that cannot see the one it is sent at, and is in a fight with another within 'stand' of the reach it
+     *   closes to, stands and fights that one, never walks past it under its fire (0: walks on); and among trees, houses
+     *   and hedges it never walks past one within 'pass' metres (a grenade's throw), whoever it was sent at.
+     * - While an attack has found less than half of their line, a block sent at one more than 'front' metres to one side
+     *   goes forward in its own lane till it finds one there or is level with him, then turns in on his flank (ai.ts goIn;
+     *   0: straight at him, the whole army at the one enemy in sight).
+     * - Guns and mortar teams with nobody seen to fire on fire by the map, where an enemy is known to stand or was last
+     *   seen, at 'area' of their blow (a place, not a seen target: the rules' own figure, LAND.smoke.share and
+     *   LAND.hide.locate.fire; 0: they wait). Straight fire never passes a shut line.
+     * - Close fighting: foot and lorried infantry within 'close.within' metres (the hidden man's sight, LAND.hide.sight)
+     *   strike men and guns 'close.punch' as hard where either stands on 'close.ground' or lines a hedge: grenades and
+     *   submachine guns, either side alike. A knob.
+     * - The day runs 'day' times as long: an army that has to find its enemy first meets him later (in a city's streets
+     *   by about a minute). In the open the battle is over before it.
+     * - At nightfall a defence at 'night.bar' of its breaking point or more, 'night.over' nearer to it than the attack to
+     *   its own, with the attack's line still within 'night.near' metres of it, gives up its ground in the dark; else it
+     *   holds, as ever (knobs).
      */
     los: {
       every: 1,
@@ -350,7 +371,15 @@
       hedge: { hedgerow: 3.5, bank: 3.5, garden: 1.8, wall: 1.6 },
       bank: { hedgerow: "woods", bank: "woods", garden: "rough", wall: "rock" },
       calm: 30,
-      clear: 150
+      clear: 150,
+      press: 1,
+      stand: 1,
+      pass: 30,
+      area: 0.5,
+      front: 250,
+      close: { within: 60, punch: 1.5, ground: ["woods", "buildings", "industry", "suburb", "blown"] },
+      day: 1.25,
+      night: { bar: 0.6, over: 0.15, near: 200 }
     },
     /**
      * Night patrol (release 2; Brian, 22 November 17:33Z: "lets do all three but make it where we can toggle it off if
@@ -1740,14 +1769,14 @@
           });
         }
       }
-      const pointAt = (sv) => {
+      const pointAt2 = (sv) => {
         let k = 1;
         while (k < pts.length - 1 && along[k] < sv) k++;
         const q = Math.max(0, Math.min(1, (sv - along[k - 1]) / (along[k] - along[k - 1] || 1)));
         return [pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * q, pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * q];
       };
       const fromHeart = (sv) => {
-        const [x, y] = pointAt(sv);
+        const [x, y] = pointAt2(sv);
         return Math.hypot(x - heart.x, y - heart.y);
       };
       for (const p of [...plans].sort((a, b) => fromHeart(a.s) - fromHeart(b.s) || a.s - b.s).slice(0, cap)) for (const e of p.ends) span2(p.s, e);
@@ -2222,7 +2251,7 @@
   function thinkFor(b, side) {
     const round = b.measured ? flanksNow(b, side) : null;
     const mine = b.units.filter((u) => u.side === side && ok(u) && u.kind !== "fort" && !u.taken && !round?.has(u.id));
-    const foes = b.units.filter((u) => u.side !== side && ok(u) && !u.hid);
+    const foes = b.units.filter((u) => u.side !== side && ok(u) && (!u.hid || side === "att" && b.lostTrack(u) !== null));
     if (!foes.length) {
       if (side === "att" && b.units.some((u) => u.side !== side && ok(u))) probe(b, side, mine);
       if (side === "att" && b.hide && b.ambushed.has(side)) searchCover(b, side, mine);
@@ -2340,6 +2369,31 @@
   };
   var hasTarget = (u, foes) => u.order?.kind === "attack" && foes.some((f) => f.id === u.order.target);
   var inLane = (u, foes) => foes.reduce((best, f) => Math.abs(f.x - u.x) + 0.3 * Math.abs(f.y - u.y) < Math.abs(best.x - u.x) + 0.3 * Math.abs(best.y - u.y) ? f : best, foes[0]);
+  function teamUp(b, side, u, foes) {
+    if (!b.sight || u.team !== "mg" || u.order || u.hid || u.waits && !u.waits.free) return;
+    if (foes.some((f) => !f.hid && b.gap(u, f) <= reachOf(u) && b.canSee(u, f))) return;
+    const up = b.units.filter((f) => f.side === side && ok(f) && isFoot(f) && !f.team && f.engaged !== void 0).reduce((m, f) => !m || dist(f.x, f.y, u.x, u.y) < dist(m.x, m.y, u.x, u.y) ? f : m, null);
+    if (!up) return;
+    const dir = side === "att" ? 1 : -1, y = up.y - dir * ((up.d + u.d) / 2 + 30);
+    if (dir * (y - u.y) > 40) b.command({ do: "move", units: [u.id], x: up.x, y, face: dir > 0 ? 0 : Math.PI }, side);
+  }
+  function goIn(b, side, u, t, foes, together) {
+    const F = LAND.los.front;
+    if (b.sight && F > 0 && Math.abs(t.x - u.x) > F && foes.filter(ofLine).length < 0.5 * b.units.filter((f) => f.side !== side && ok(f) && ofLine(f)).length) {
+      const met = foes.find((f) => f.id === u.engaged && ofLine(f)), near = foes.filter((f) => ofLine(f) && Math.abs(f.x - u.x) <= F);
+      if (met || near.length) {
+        by(b, side, u, met ?? inLane(u, near), together);
+        return;
+      }
+      const dir = side === "att" ? 1 : -1, level = dir * (t.y - u.y);
+      if (level > 60) {
+        if (u.order?.kind !== "move") b.command({ do: "move", units: [u.id], x: u.x, y: u.y + dir * Math.min(LAND.hide.staff.ahead, level) }, side);
+        return;
+      }
+    }
+    by(b, side, u, t, together);
+  }
+  var ofLine = (f) => f.kind !== "art" && f.kind !== "fort";
   function gunsUp(b, side, u, foes) {
     const near = foes.reduce((m, f) => Math.min(m, b.gap(u, f)), Infinity);
     const reach = reachOf(u);
@@ -2347,6 +2401,7 @@
       const cy = foes.reduce((s, f) => s + f.y, 0) / foes.length;
       b.command({ do: "move", units: [u.id], x: u.x, y: Math.min(cy - reach * 0.75, u.y + 400) }, side);
     }
+    teamUp(b, side, u, foes);
   }
   function snipersUp(b, side, u, mine, foes) {
     if (u.order?.kind === "withdraw" || u.waits && !u.waits.free) return;
@@ -2411,7 +2466,10 @@
       if (isMobile(u)) {
         const left = sorted[0], right2 = sorted[sorted.length - 1];
         t = dist(u.x, u.y, left.x, left.y) < dist(u.x, u.y, right2.x, right2.y) ? left : right2;
-      } else t = inLane(u, foes);
+      } else {
+        goIn(b, side, u, inLane(u, foes), foes);
+        continue;
+      }
       by(b, side, u, t);
     }
   }
@@ -2524,7 +2582,7 @@
   }
   var mainNow = (b, P) => P.main.map((id) => b.unit(id)).find((f) => !!f && ok(f)) ?? null;
   function mainTarget(b, P, u, foes) {
-    const stretch = P.main.map((id) => b.unit(id)).filter((f) => !!f && ok(f));
+    const stretch = P.main.map((id) => b.unit(id)).filter((f) => !!f && ok(f) && (!b.sight || foes.includes(f)));
     if (stretch.length) return stretch.reduce((m, f) => Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m, stretch[0]);
     return inLane(u, foes);
   }
@@ -2566,7 +2624,7 @@
     const pinFoot = rest.filter((u) => role(u) === "pin" && !isMobile(u));
     for (const u of pinFoot) {
       if (u.order?.kind === "withdraw" || hasTarget(u, foes)) continue;
-      by(b, side, u, inLane(u, foes), u.id);
+      goIn(b, side, u, inLane(u, foes), foes, u.id);
       P.group[u.id] = u.id;
     }
     for (const u of rest) {
@@ -2579,7 +2637,7 @@
         if (partner && t2) {
           P.group[u.id] = partner.id;
           by(b, side, u, t2, partner.id);
-        } else by(b, side, u, inLane(u, foes));
+        } else goIn(b, side, u, inLane(u, foes), foes);
         continue;
       }
       if (r === "main" && going) {
@@ -2589,8 +2647,9 @@
           const foot = rest.filter((f) => role(f) === "main" && !isMobile(f) && ok(f));
           const partner = foot.reduce((m, f) => !m || Math.abs(f.x - u.x) < Math.abs(m.x - u.x) ? f : m, null);
           const t2 = partner?.order?.kind === "attack" ? foes.find((f) => f.id === partner.order.target) : void 0;
-          by(b, side, u, t2 ?? mainTarget(b, P, partner ?? u, foes), foot.length ? MAIN : void 0);
-        } else by(b, side, u, mainTarget(b, P, u, foes), MAIN);
+          if (t2) by(b, side, u, t2, MAIN);
+          else goIn(b, side, u, mainTarget(b, P, partner ?? u, foes), foes, foot.length ? MAIN : void 0);
+        } else goIn(b, side, u, mainTarget(b, P, u, foes), foes, MAIN);
       }
     }
     if (!s.plan) return;
@@ -2675,6 +2734,7 @@
         snipersUp(b, side, u, mine, foes);
         continue;
       }
+      if (u.team === "mg" && u.order?.kind !== "withdraw" && !skip?.has(u.id)) teamUp(b, side, u, foes);
       if (u.kind === "art" || u.order?.kind === "withdraw" || skip?.has(u.id)) continue;
       if (u.hid && u.reserve !== "held") continue;
       if (u.reserve === "held") {
@@ -3235,21 +3295,21 @@
       }
       return false;
     };
-    const held = [];
+    const held2 = [];
     if (side === "def" && lines[0].length >= 4) {
       for (let n2 = Math.max(1, Math.floor(lines[0].length / 4)); n2 > 0; n2--) {
         const count = (c) => lines[0].filter((u) => u.corps === c).length;
         let at = -1;
         for (let i = lines[0].length - 1; i >= 0; i--) if (at < 0 || count(lines[0][i].corps) > count(lines[0][at].corps)) at = i;
-        held.unshift(...lines[0].splice(at, 1));
+        held2.unshift(...lines[0].splice(at, 1));
       }
     }
     if (lo === void 0 || hi === void 0) {
       place(lines[0], front, false);
       const wide2 = place(lines[1], front - dir * 110, true);
-      if (held.length) {
-        place(held, front - dir * (wide2 || !lines[1].length ? 110 : 170), false);
-        for (const u of held) u.reserve = "held";
+      if (held2.length) {
+        place(held2, front - dir * (wide2 || !lines[1].length ? 110 : 170), false);
+        for (const u of held2) u.reserve = "held";
       }
       place(lines[2], front - dir * 230, false);
       return;
@@ -3264,8 +3324,8 @@
     const wide = rows.length <= 1 && lines[1].length > 0 && wingsAt(lines[1]) !== null;
     if (wide) rows.push({ us: lines[1], at: 110, first: true, wings: true });
     else cut2(lines[1], 110);
-    cut2(held, wide || !lines[1].length ? 110 : 170);
-    for (const u of held) u.reserve = "held";
+    cut2(held2, wide || !lines[1].length ? 110 : 170);
+    for (const u of held2) u.reserve = "held";
     cut2(lines[2], 230);
     const deep = (us) => Math.max(...us.map((u) => u.d));
     const steps = (gap) => {
@@ -6402,7 +6462,7 @@
           if (lag >= 0.25) m.lagTo = t + lag;
         }
       }
-      let held = null;
+      let held2 = null;
       for (const m of up) {
         if (m.lagTo === void 0) continue;
         if (t >= m.lagTo - 1e-6) {
@@ -6410,9 +6470,9 @@
           this.freshNow.add(m);
           continue;
         }
-        (held ?? (held = [])).push([m, { pose: m.pose, v: m.v, spot: m.spot, cover: m.cover, aim: m.aim, until: m.until, slotAt: m.slotAt, el: m.el, rapid: m.rapid, hidden: m.hidden, rushed: m.rushed, shot: m.shot, sentry: m.sentry }]);
+        (held2 ?? (held2 = [])).push([m, { pose: m.pose, v: m.v, spot: m.spot, cover: m.cover, aim: m.aim, until: m.until, slotAt: m.slotAt, el: m.el, rapid: m.rapid, hidden: m.hidden, rushed: m.rushed, shot: m.shot, sentry: m.sentry }]);
       }
-      return held;
+      return held2;
     }
     /** Whether a man takes his block's phase up this think: its first, or (squad life) his own moment for it just come. */
     fresh(sq, m) {
@@ -6586,7 +6646,7 @@
         this.mounted(sq);
         return;
       }
-      const held = this.life ? this.lags(sq, was) : null;
+      const held2 = this.life ? this.lags(sq, was) : null;
       switch (ph) {
         case "column":
           this.column(sq);
@@ -6625,7 +6685,7 @@
         default:
           break;
       }
-      if (held) for (const [m, snap] of held) Object.assign(m, snap);
+      if (held2) for (const [m, snap] of held2) Object.assign(m, snap);
       this.ambush(sq);
       this.officer(sq);
       for (const m of sq.men) if (m.fell === void 0 && !m.job && MOVING.has(m.pose) && Math.hypot(m.x - m.spot[0], m.y - m.spot[1]) < 0.3) this.arrive(sq, m);
@@ -8450,8 +8510,8 @@
     }
     /** A trooper's horse holder: the one at the end of his four, else the nearest still standing. */
     holderOf(sq, m) {
-      const held = sq.men.filter((h) => h.role === "holder" && !h.pr && this.stands(sq, h));
-      return held.find((h) => Math.floor(h.k / 4) === Math.floor(m.k / 4)) ?? this.nearest(held, m)?.[0];
+      const held2 = sq.men.filter((h) => h.role === "holder" && !h.pr && this.stands(sq, h));
+      return held2.find((h) => Math.floor(h.k / 4) === Math.floor(m.k / 4)) ?? this.nearest(held2, m)?.[0];
     }
     /** The lorry a lorried man rides in: his own, by his place on the tray. */
     lorryOf(sq, m) {
@@ -11315,6 +11375,76 @@
     return ownTeams(look).ticket;
   }
 
+  // ../../data/campaign/realluck.json
+  var realluck_default = {
+    _about: "Luck like real battles (Brian, 22 December 2026, 'Yes, like real battles'; the land playtest's ODDS-6, ODDS-7 and ODDS-8; src/battle/land/realluck.ts and src/campaign/realluck.ts; the campaign's switch 'realLuck', Options realluckrule). Two halves of one thing. The card: an attack in the field wins as often as attacks at like odds did in the record's 457 engagements (winchance.json: 1 to 1 wins 56%, 2 to 1 78%, 3 to 1 85%, no odds make it sure). The field: nobody rigs the fight. What luck decides is how much each army will take before it quits, drawn afresh for every battle, as in the record (McQuie, Clark 1954: armies quit at anything from a few men in a hundred to forty). The attack wins where the defence reaches its point first. This file is the only calibration: tools/land-luck/run.sh fights the battles again and prints the table by odds, and tools/land-luck/run.sh fit works these numbers out afresh. Nothing here reads a date, a flag or what really happened.",
+    _sigma: "How far one army's breaking point strays from the middle, as the spread of its logarithm: about two armies in three stand within a factor of 1.8 of it. The historian's reading of the record is 0.82 for all battles together (spread.json 'tail'); part of that is the odds, which 'exchange' below carries here, and the rest is this.",
+    sigma: 0.6,
+    _hold: "No army quits before it has lost this share of its strength, nor fights on past the second.",
+    hold: [0.02, 0.45],
+    _middle: "The middle of the two breaking points. 'level' is the size they share, set so that a beaten army's average loss stays where it was (17 in 100 for an attack, 21 for a defence). 'attack' is the attack's part of the difference that carries the card's chance (the defence has the rest). So an army attacking against the odds, or holding against them, stands for more than one with everything on its side: a strong army called off at the first check has lost a small share, as in the record and as the staff's own bill has it (0.14 over the odds). 'held' keeps a middle inside sense, 'chance' the card's chances it is read for.",
+    middle: { level: 0.137, attack: 0.3, held: [0.025, 0.42], chance: [0.03, 0.97] },
+    _exchange: "Measured on the field, not chosen: how much faster the attack is worn than the defence. Its logarithm is 'even' less 'odds' times the logarithm of the card's odds (1.83: a little under Lanchester's square, twice the strength wears the enemy about three and a half times as fast), and 'ground' what each ground adds that the card does not price. tools/land-luck/run.sh fit prints them; these are from 627 battles with line of sight on and the tanks counted on the card, as the game ships (22 December 2026).",
+    exchange: { even: 0.044, odds: 1.832, ground: { plains: 0.128, forest: 0.482, hills: 0.26, desert: 0.134 } },
+    _staff: "HAND IT TO THE STAFF in the middle of a fight. They settle it from the same two breaking points: what each army has left against how fast each is being worn, so a battle all but lost cannot be thrown again on fresh luck. 'noise' is what the rest of the day can still change (the spread of the logarithm), 'seen' how much of its breaking point the two armies must have lost between them before the staff go by the fight itself and not the card.",
+    staff: { noise: 0.35, seen: 1 },
+    _town: "Storming a town itself, which the staff always settle. The middle road, by cause: the walls and the guard are already in the odds, and the men inside have nowhere to go, so an attack is not handed the town by a garrison that quits early, as a field army may; but the stormers themselves may be stopped at any odds. So the low end is the record's (nothing is sure) and the high end is halfway from the old run's 1.15 to the record's 2.74. 1 to 1 wins 38%, 1.5 to 1 59%, 2 to 1 69%, 3 to 1 79%; nothing under 0.62 wins. Before: nothing under 1.04, sure from 1.85.",
+    town: { dice: [0, 1.945] },
+    _bill: "The campaign books a beaten army's losses about what they were, times how far its own breaking point stood from the usual, so no two defeats cost the same and the after card agrees with the field. 'fought' is the usual for an army beaten on the field, as a share of its middle (measured: an army that is beaten is more often one that broke early), so the average bill does not move.",
+    bill: { fought: { att: 0.7, def: 0.9 } }
+  };
+
+  // ../../src/battle/land/realluck.ts
+  var REALLUCK = realluck_default;
+  var held = (x, [lo, hi]) => Math.min(hi, Math.max(lo, x));
+  function zOf(p) {
+    const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
+    const b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572];
+    const c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
+    const d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
+    const pl = 0.02425;
+    if (p < pl) {
+      const q2 = Math.sqrt(-2 * Math.log(p));
+      return (((((c[0] * q2 + c[1]) * q2 + c[2]) * q2 + c[3]) * q2 + c[4]) * q2 + c[5]) / ((((d[0] * q2 + d[1]) * q2 + d[2]) * q2 + d[3]) * q2 + 1);
+    }
+    if (p > 1 - pl) {
+      const q2 = Math.sqrt(-2 * Math.log(1 - p));
+      return -(((((c[0] * q2 + c[1]) * q2 + c[2]) * q2 + c[3]) * q2 + c[4]) * q2 + c[5]) / ((((d[0] * q2 + d[1]) * q2 + d[2]) * q2 + d[3]) * q2 + 1);
+    }
+    const q = p - 0.5, r = q * q;
+    return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+  }
+  function shareUnder(z) {
+    const t = 1 / (1 + 0.2316419 * Math.abs(z)), d = 0.3989422804014327 * Math.exp(-z * z / 2);
+    const q = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
+    return z >= 0 ? 1 - q : q;
+  }
+  var cardChance = (odds, dice) => held((dice[1] - 1.2 / Math.max(1e-6, odds)) / (dice[1] - dice[0]), [0, 1]);
+  var exchangeAt = (odds, terrain) => REALLUCK.exchange.even - REALLUCK.exchange.odds * Math.log(held(odds, [0.1, 8])) + (REALLUCK.exchange.ground[terrain] ?? 0);
+  var pointAt = (u, middle) => held(middle * Math.exp(REALLUCK.sigma * zOf(held(u, [1e-9, 1 - 1e-9]))), REALLUCK.hold);
+  var leftOf = (s, point) => Math.max(2e-3, point * (1 - Math.min(1, Math.max(s.running, s.worn / point))));
+  function wearing(att, def, before) {
+    const k = Math.min(1, (att.worn / att.middle + def.worn / def.middle) / 2 / REALLUCK.staff.seen);
+    return (1 - k) * before + k * Math.log((att.worn + 5e-3) / (def.worn + 5e-3));
+  }
+  var outlast = (att, def, before, noise2 = 0) => Math.log(leftOf(def, def.point)) - Math.log(leftOf(att, att.point)) + wearing(att, def, before) + REALLUCK.staff.noise * noise2;
+  function chanceFrom(att, def, before) {
+    const points = (s) => {
+      if (s.point !== void 0) return [s.point];
+      const from = held(shareUnder(Math.log(Math.max(1e-6, s.worn) / s.middle) / REALLUCK.sigma), [0, 0.995]), n = 24;
+      return Array.from({ length: n }, (_, i) => pointAt(from + (1 - from) * (i + 0.5) / n, s.middle));
+    };
+    const A = points(att), D2 = points(def);
+    let p = 0;
+    for (const a of A) for (const d of D2) p += shareUnder(-outlast({ ...att, point: a }, { ...def, point: d }, before) / REALLUCK.staff.noise);
+    return p / (A.length * D2.length);
+  }
+  function verdictR(k, win, roll3) {
+    const bar = 1 - cardChance(k.odds, k.dice), at = win ? bar + (1 - bar) * roll3 : bar * roll3;
+    const R = k.odds * (k.dice[0] + (k.dice[1] - k.dice[0]) * at);
+    return win ? Math.max(1.2, R) : Math.min(1.19, R);
+  }
+
   // ../../src/battle/land/sight.ts
   var WOODS = GROUNDS.indexOf("woods");
   var WORKS = GROUNDS.indexOf("works");
@@ -11630,12 +11760,12 @@
   var motionOf = (u) => u.team === "snp" ? "foot" : MOTION[u.kind];
   function breakLine(why, who, past = false) {
     if (why.by === "running") return past ? `${who} broke: half of it was running or gone, and the rest would not stand alone.` : `${who} breaks: half of it is running or gone, and the rest will not stand alone.`;
-    const pays = why.side === "att" ? "as much as an attack will pay before it is called off" : "as much as a defence will pay before it gives up the ground";
+    const pays = why.drawn ? why.side === "att" ? "all it would pay that day before the attack was called off" : "all it would pay that day before it gave up the ground" : why.side === "att" ? "as much as an attack will pay before it is called off" : "as much as a defence will pay before it gives up the ground";
     const still = why.stillSteady === "all" ? ", though every part of it was still steady" : why.stillSteady === "most" ? ", though most of it was still steady" : "";
     return `${who} ${past ? "was spent when it had lost" : "is spent: it has lost"} about ${Math.round(why.worn * 100)}% of its men along the whole line, ${pays}${still}.`;
   }
   function warnLine(why) {
-    return why.nearer === "running" ? "Your army is near breaking: nearly half of it is running or gone. Pull back the worn, or hand it to the staff." : `Your army is near breaking: its losses along the whole line are near what ${why.side === "att" ? "an attack" : "a defence"} will pay. Withdraw, or hand it to the staff.`;
+    return why.nearer === "running" ? "Your army is near breaking: nearly half of it is running or gone. Pull back the worn, or hand it to the staff." : `Your army is near breaking: its losses along the whole line are near what ${why.drawn ? "it" : why.side === "att" ? "an attack" : "a defence"} will ${why.drawn ? "stand today" : "pay"}. Withdraw, or hand it to the staff.`;
   }
   var LandBattle = class {
     constructor(ticket) {
@@ -11771,12 +11901,7 @@
       __publicField(this, "hedgeSegs", /* @__PURE__ */ new Map());
       /** The sides that have been ambushed: their attack fires on the cover ahead from then (LAND.hide.search). */
       __publicField(this, "ambushed", /* @__PURE__ */ new Set());
-      /**
-       * Measured armour (release 2; Brian, 22 November 04:03Z to 04:16Z; armour.ts, LAND.armour): a tank's or a gun's blow on
-       * a tank weighs what its gun gets through the face it strikes at that range. Off unless whoever opens the field turns
-       * it on; off, nothing here is read.
-       */
-      __publicField(this, "measured", false);
+      __publicField(this, "measuredOn", false);
       /**
        * Hold until relieved (release 2; Brian, 22 November 12:48Z; "Hold until relieved" below): a block on foot may be told
        * to dig in and wait for a corps coming up from next door. Off unless whoever opens the field turns it on (the 2D
@@ -12163,15 +12288,15 @@
       deploy(this.units, "att", this.field);
       deploy(this.units, "def", this.field);
       if (joining.length) this.comeOn(joining);
-      const St = this.field.stream, held = this.units.filter((u) => u.side === "def");
+      const St = this.field.stream, held2 = this.units.filter((u) => u.side === "def");
       if (St?.lie === "up") {
         const xAt = (y) => St.course.reduce((m, p) => Math.abs(p[1] - y) < Math.abs(m[1] - y) ? p : m)[0];
-        const west = held.filter((u) => u.x < xAt(u.y)).length;
-        this.flankOnRiver = west === 0 || west === held.length;
+        const west = held2.filter((u) => u.x < xAt(u.y)).length;
+        this.flankOnRiver = west === 0 || west === held2.length;
         if (this.flankOnRiver) this.flankHold = LAND.hold.stream;
       } else if (St?.lie === "across" && St.join) {
         const xs = St.join.course.map((p) => p[0]).filter((x) => x >= 0 && x <= this.field.w), west = St.join.course[0][0] < this.field.w / 2;
-        this.flankOnRiver = xs.length > 0 && held.every((u) => west ? u.x > Math.max(...xs) : u.x < Math.min(...xs));
+        this.flankOnRiver = xs.length > 0 && held2.every((u) => west ? u.x > Math.max(...xs) : u.x < Math.min(...xs));
         if (this.flankOnRiver) this.flankHold = LAND.hold.join;
       }
       for (const u of this.units) u.cover = groundAt(this.field, u.x, u.y);
@@ -12187,6 +12312,30 @@
           this.airLeft[s] = Math.floor(a.strikes);
         }
       }
+    }
+    /**
+     * Measured armour (release 2; Brian, 22 November 04:03Z to 04:16Z; armour.ts, LAND.armour): a tank's or a gun's blow on
+     * a tank weighs what its gun gets through the face it strikes at that range. Off unless whoever opens the field turns
+     * it on; off, nothing here is read.
+     *
+     * Where the card has counted how good each side's tanks are (Reckoning.tanks, release 2, campaign/tankcard.ts), the
+     * shells here are that term: turning this on lays the blocks at the power before it, so it is never counted twice, and
+     * turning it off gives it back. Set before the clock starts. A ticket without the term: nothing moves.
+     */
+    get measured() {
+      return this.measuredOn;
+    }
+    set measured(on) {
+      const k = this.ticket.reckoning.tanks;
+      if (on !== this.measuredOn && k) for (const s of ["att", "def"]) {
+        const f = on ? 1 / Math.max(1e-6, k[s]) : Math.max(1e-6, k[s]);
+        this.power[s] *= f;
+        for (const u of this.allBlocks()) if (u.side === s) {
+          u.power0 *= f;
+          if (u.priced !== void 0) u.priced *= f;
+        }
+      }
+      this.measuredOn = on;
     }
     /**
      * What a defender standing on its own ground takes of a blow: set per ground, and for a river or fortress works,
@@ -12467,7 +12616,7 @@
         const any = this.coming.some((c) => c.u.side === u.side && c.u.corps !== u.corps && c.u.kind !== "art") || this.units.some((r) => this.helps(r, u));
         return any ? "Each corps coming up relieves one block, and each is spoken for." : "No help is coming up from next door.";
       }
-      if (d.due > this.ticket.limit) return "Help could not reach it before the day is out.";
+      if (d.due > this.dayEnds) return "Help could not reach it before the day is out.";
       return null;
     }
     /**
@@ -13102,17 +13251,17 @@
       const slot = (p) => p.id === u.id && !p.smoke === !smoke;
       const was = this.pending.find(slot);
       if (this.staffing && was?.held && key !== void 0 && was.key === key) return;
-      const held = { t: r33(from), unit: u.id, due: r33(from + this.fallbackWait(u)) };
-      this.wireHeld.push(held);
+      const held2 = { t: r33(from), unit: u.id, due: r33(from + this.fallbackWait(u)) };
+      this.wireHeld.push(held2);
       this.pending = this.pending.filter((p) => !slot(p));
-      if (held.due <= this.t + 1e-9) {
+      if (held2.due <= this.t + 1e-9) {
         if (!smoke) delete u.orderAt;
         go();
-        held.went = r33(this.t);
+        held2.went = r33(this.t);
         return;
       }
-      this.pending.push(smoke ? { at: held.due, id: u.id, go, smoke, key, held } : { at: held.due, id: u.id, go, key, held });
-      if (!smoke) u.orderAt = held.due;
+      this.pending.push(smoke ? { at: held2.due, id: u.id, go, smoke, key, held: held2 } : { at: held2.due, id: u.id, go, key, held: held2 });
+      if (!smoke) u.orderAt = held2.due;
     }
     /**
      * The wires as a side sees them: the defence its own, and everyone everything where the view is unfogged (no side, or
@@ -13238,7 +13387,7 @@
         case "attack": {
           const t = this.unit(c.target);
           const all = mine(c.units);
-          if (!t || t.side === by2 || !live2(t) || t.hid || !all.length) return false;
+          if (!t || t.side === by2 || !live2(t) || t.hid && !(this.staffing && this.lostTrack(t)) || !all.length) return false;
           hands(all);
           const lone = all.some((u) => u.team !== "snp") ? all.filter((u) => u.team === "snp") : [];
           for (const u of lone) give(u, () => {
@@ -13501,7 +13650,8 @@
       delete u.searchR;
       delete u.cut;
       const t = o.kind === "attack" && o.target !== void 0 ? this.unit(o.target) : void 0;
-      const at = t ? this.lanePoint(u, t, this.closeTo(u)) : [o.x, o.y];
+      const lost = t ? this.lostTrack(t) : null;
+      const at = lost ?? (t ? this.lanePoint(u, t, this.closeTo(u)) : [o.x, o.y]);
       u.path = at ? this.route(u, at[0], at[1]) : [];
     }
     /** How near a block closes on what it attacks before it stands and fights: well inside its reach. */
@@ -14250,6 +14400,7 @@
     reveal(u, how, by2) {
       if (!u.hid) return;
       delete u.hid;
+      delete u.lostAt;
       if (how === "fired") u.unloc = Math.round((this.t + LAND.hide.locate.secs) * 1e3) / 1e3;
       const mineFound = this.ticket[u.side].human, theirs = this.ticket[other(u.side)].human;
       if (theirs) u.found = true;
@@ -14425,7 +14576,7 @@
           if (u.hid && u.search && this.hide) this.reveal(u, "fired");
           continue;
         }
-        const blind = !!t.hid;
+        const mapped = this.sight && this.suspect(u, t), blind = !!t.hid;
         if (this.contactAt === null && u.kind !== "art") this.contactAt = this.t;
         if (u.hid && u.team === "snp") this.snipeFromHiding(u, t);
         else if (u.hid) {
@@ -14451,6 +14602,7 @@
         }
         const blow = this.blow(u, t);
         const struck = blow.dmg;
+        if (mapped && !blind) blow.dmg *= LAND.los.area;
         if (this.phones && this.wires.length) this.wireBlow(u, t);
         if (blind) {
           const F = LAND.hide.search;
@@ -14458,8 +14610,8 @@
           if (this.rng.next() < 1 - (1 - F.odds) ** (DT / F.every)) this.reveal(t, "searched", u);
         }
         if (this.airLeft[u.side] > 0) {
-          const full = blow.dmg / blow.screen, held = full * this.airOn[u.side].share, raw = held / blow.ground;
-          blow.dmg = (full - held) * blow.screen;
+          const full = blow.dmg / blow.screen, held2 = full * this.airOn[u.side].share, raw = held2 / blow.ground;
+          blow.dmg = (full - held2) * blow.screen;
           this.airBank[u.side].set(t.id, (this.airBank[u.side].get(t.id) ?? 0) + raw);
           this.airLedger[u.side].withheld += raw;
           kept.set(t.id, (kept.get(t.id) ?? 0) + raw);
@@ -14710,6 +14862,16 @@
           }
         }
       }
+      if (!best && LAND.los.area > 0) {
+        for (const e of this.units) {
+          if (e.side === u.side || !live2(e) || !this.suspect(u, e)) continue;
+          const d = this.gap(u, e);
+          if (d <= reach && d < score) {
+            score = d;
+            best = e;
+          }
+        }
+      }
       return best;
     }
     /** The field's lines of sight: made the first time they are asked for, once the clock has started (hedges are in). */
@@ -14755,6 +14917,14 @@
       return this.direct(u, e) ? this.canSee(u, e) : this.watched(u.side, e);
     }
     /**
+     * (sight) Whether fire from far back may be laid on a block nobody sees, by the map: on where it is known to stand, or
+     * was last seen before it went to ground (LAND.los.area: fired at a place, not a seen target). Never straight fire.
+     */
+    suspect(u, e) {
+      if (!this.sight || !(LAND.los.area > 0) || this.direct(u, e)) return false;
+      return e.hid ? !!this.lostTrack(e) : !this.watched(u.side, e);
+    }
+    /**
      * A blow struck straight across a hedge bank the target lines (LAND.los.bank): what it takes there, the better of its
      * ground's (as groundTake reckons it) and the bank's; its ground's where it lines none, or the blow comes from far
      * back, or it is a vehicle. Men and guns only.
@@ -14786,9 +14956,35 @@
         if (u.calm < O.calm) continue;
         delete u.calm;
         u.hid = true;
+        u.lostAt = [u.x, u.y];
         const where = this.inWoods(u) ? "the woods" : "the hedges";
         this.say({ what: "land:hidden", unit: u.id, side: u.side, text: this.ticket[u.side].human ? `${this.named(u)} has gone to ground in ${where}.` : "", x: u.x, y: u.y });
       }
+    }
+    /** (sight) Where a block gone to ground again was last seen by the other side; null where it is not hidden, or was never seen. */
+    lostTrack(t) {
+      return this.sight && LAND.los.press > 0 && t.hid && t.lostAt ? t.lostAt : null;
+    }
+    /**
+     * (sight) Whether a block on its way at one it cannot see stands and fights another it does see: that one is fighting
+     * still, and within the share LAND.los.stand of the reach it closes to ('within' metres where given). It never walks
+     * past an enemy under its fire.
+     */
+    standsTo(u, t, within = this.closeTo(u) * LAND.los.stand) {
+      if (!LAND.los.stand || u.engaged === void 0 || u.engaged === t.id || u.kind === "art") return false;
+      const e = this.unit(u.engaged);
+      return !!e && fighting2(e) && !e.hid && this.gap(u, e) <= within && !this.wet(u, u.x, u.y);
+    }
+    /** (sight) Close fighting among trees, houses and hedges (LAND.los.close): what a block's blow is worth there, or 1. */
+    closeIn(u, t, gu) {
+      const C = LAND.los.close;
+      if (u.team || MOTION[u.kind] !== "foot" && u.kind !== "mot" || t.kind === "arm" || this.gap(u, t) > C.within) return 1;
+      return this.closeGround(u, t, gu) ? C.punch : 1;
+    }
+    /** (sight) Whether either of two blocks stands among trees or houses (LAND.los.close.ground), or on a hedge line. */
+    closeGround(u, t, gu = coverAt(this.field, u.x, u.y)) {
+      const g = LAND.los.close.ground;
+      return g.includes(gu) || g.includes(coverAt(this.field, t.x, t.y)) || this.onHedge(u.x, u.y) || this.onHedge(t.x, t.y);
     }
     /**
      * How far a tank or lorry block stands ahead of its group's slowest foot block, toward the enemy (going in together);
@@ -14921,8 +15117,8 @@
       if (!e) return;
       const blow = this.blow(u, e, rest);
       if (this.airLeft[u.side] > 0) {
-        const full = blow.dmg / blow.screen, held = full * this.airOn[u.side].share, raw = held / blow.ground;
-        blow.dmg = (full - held) * blow.screen;
+        const full = blow.dmg / blow.screen, held2 = full * this.airOn[u.side].share, raw = held2 / blow.ground;
+        blow.dmg = (full - held2) * blow.screen;
         this.airBank[u.side].set(e.id, (this.airBank[u.side].get(e.id) ?? 0) + raw);
         this.airLedger[u.side].withheld += raw;
         kept.set(e.id, (kept.get(e.id) ?? 0) + raw);
@@ -15114,6 +15310,7 @@
         if (u.team && t.kind === "arm" && !this.pierce) p *= LAND.teams[u.team].armour;
       }
       if (u.kind === "arm" && LAND.tanksClose.ground.includes(gu)) p *= LAND.tanksClose.punch;
+      if (this.sight) p *= this.closeIn(u, t, gu);
       if (u.kind === "arm" && motionOf(t) === "foot" && this.closed(u)) p *= LAND.closed.foot;
       const rise = this.sight ? this.lines().heightAt(uAt[0], uAt[1]) - this.lines().heightAt(tAt[0], tAt[1]) : heightAt(this.field, uAt[0], uAt[1]) - heightAt(this.field, tAt[0], tAt[1]);
       if (rise > LAND.height.over) p *= LAND.height.up;
@@ -15236,8 +15433,8 @@
       const lands = this.drill?.shelled(x, y, by2.id, t.id, k);
       if (lands !== void 0) ev.t = lands;
       if (!armour && !inRiver(ground)) {
-        if (lands !== void 0 && lands > this.t + 1e-6) this.cratersDue.push({ x, y, r: CRATER[cal] / 2, until: this.ticket.limit, at: lands, cal });
-        else this.craters.push({ id: -(this.craters.length + 1), kind: "crater", x, y, r: CRATER[cal] / 2, until: this.ticket.limit, at: lands ?? at, cal });
+        if (lands !== void 0 && lands > this.t + 1e-6) this.cratersDue.push({ x, y, r: CRATER[cal] / 2, until: this.dayEnds, at: lands, cal });
+        else this.craters.push({ id: -(this.craters.length + 1), kind: "crater", x, y, r: CRATER[cal] / 2, until: this.dayEnds, at: lands ?? at, cal });
       }
     }
     /**
@@ -15249,7 +15446,7 @@
       const [across, along] = wreckOffset(t.id, n, t.w, t.d);
       const c = Math.cos(t.face), s = Math.sin(t.face);
       const x = clamp(t.x + across * c + along * s, 2, this.field.w - 2), y = clamp(t.y - across * s + along * c, 2, this.field.h - 2);
-      const z = { id: this.wrecks.length + 1, kind: "wreck", x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, r: LAND.wreck.r, until: this.ticket.limit, side: t.side, at: Math.round(this.t * 10) / 10, unit: t.id };
+      const z = { id: this.wrecks.length + 1, kind: "wreck", x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, r: LAND.wreck.r, until: this.dayEnds, side: t.side, at: Math.round(this.t * 10) / 10, unit: t.id };
       this.wrecks.push(z);
       return z;
     }
@@ -15328,14 +15525,28 @@
             t = next;
           }
         }
+        const lost = t && live2(t) ? this.lostTrack(t) : null;
         if (!t || !live2(t)) {
           u.order = null;
           u.path = [];
+        } else if (lost && dist(u.x, u.y, lost[0], lost[1]) < 30) {
+          delete t.lostAt;
+          u.order = null;
+          u.path = [];
+        } else if (lost) {
+          if (this.standsTo(u, t)) {
+            u.path = [];
+            to = null;
+          } else {
+            u.path = this.route(u, lost[0], lost[1]);
+            to = u.path[0];
+          }
         } else {
           const want = this.closeTo(u);
           const far = this.standRule && u.stoodFor === t.id ? want + (reachOf(u) - want) / 2 : want;
-          const blind = this.sight && u.kind !== "art" && this.gap(u, t) <= far && !this.wet(u, u.x, u.y) && !this.canSee(u, t);
-          const at = blind ? [t.x, t.y] : this.gap(u, t) > far || this.wet(u, u.x, u.y) ? this.lanePoint(u, t, want) : null;
+          const blind = this.sight && u.kind !== "art" && this.gap(u, t) <= far && !this.wet(u, u.x, u.y) && !this.canSee(u, t) && !this.standsTo(u, t);
+          const held2 = this.sight && this.standsTo(u, t, LAND.los.pass) && this.closeGround(u, this.unit(u.engaged));
+          const at = held2 ? null : blind ? [t.x, t.y] : this.gap(u, t) > far || this.wet(u, u.x, u.y) ? this.lanePoint(u, t, want) : null;
           if (at) {
             u.path = this.route(u, at[0], at[1]);
             to = u.path[0];
@@ -15343,7 +15554,7 @@
           } else {
             u.path = [];
             to = null;
-            if (this.standRule) u.stoodFor = t.id;
+            if (this.standRule) u.stoodFor = held2 ? void 0 : t.id;
           }
         }
       } else if (u.order && u.path.length) {
@@ -15916,6 +16127,7 @@
         nearer,
         worn: r33(b.worn),
         spent: this.spentOf(s),
+        ...this.ticket.reckoning.spread?.real ? { drawn: true } : {},
         ...this.led ? { ledger: r33(this.ledgerShare(s)) } : {},
         running: r33(b.running),
         breaks: LAND.breaks,
@@ -15982,6 +16194,20 @@
     givingGround(u) {
       return !!u.gives && (u.order?.kind === "withdraw" || u.state === "routing");
     }
+    /** When the day is done: the ticket's limit, longer with line of sight on (LAND.los.day). What is timed by the day's share (joiners, an attack's latest start) keeps to the ticket's. */
+    get dayEnds() {
+      return this.sight ? Math.round(this.ticket.limit * LAND.los.day) : this.ticket.limit;
+    }
+    /**
+     * Who has the ground when night falls with neither army broken: the defence, as ever; with line of sight on, the
+     * attack where it clearly has the better of the day and stands at the defence's line (LAND.los.night).
+     */
+    nightfall() {
+      const N = LAND.los.night;
+      if (!this.sight || this.bar.def < N.bar || this.bar.def - this.bar.att < N.over) return "def";
+      const up = this.units.some((u) => u.side === "att" && u.kind !== "art" && fighting2(u) && this.units.some((e) => e.side === "def" && e.kind !== "art" && fighting2(e) && this.gap(u, e) <= N.near));
+      return up ? "att" : "def";
+    }
     judge() {
       for (const s of ["att", "def"]) {
         const fall = this.falling[s] !== null;
@@ -16018,10 +16244,10 @@
           return;
         }
       }
-      if (this.t >= this.ticket.limit) {
+      if (this.t >= this.dayEnds) {
         if (this.falling.def !== null) this.finish("att", "withdrew");
         else if (this.falling.att !== null) this.finish("def", "withdrew");
-        else this.finish("def", "time");
+        else this.finish(this.nightfall(), "time");
       }
     }
     /**
@@ -16094,7 +16320,7 @@
       const line = this.practice && this.ticket.def.human ? "Your line" : this.practice ? "Their line" : `The ${this.ticket.def.adj} line`;
       const told = (how === "rout" || how === "spent") && why && why.by !== "none";
       const lines = [
-        how === "rout" ? this.brokeAfter(loser, told ? why : void 0) : how === "spent" ? this.spentAfter(loser, why) : how === "withdrew" && this.falling[loser] !== null ? `${this.army(loser)} fell back behind the ground it started from, to fight another day.` : how === "withdrew" ? `${this.army(loser)} withdrew from the field.` : how === "time" ? `${line} held until the day was done.` : how === "destroyed" ? `${this.army(loser)} was driven from the field.` : this.staffLine()
+        how === "rout" ? this.brokeAfter(loser, told ? why : void 0) : how === "spent" ? this.spentAfter(loser, why) : how === "withdrew" && this.falling[loser] !== null ? `${this.army(loser)} fell back behind the ground it started from, to fight another day.` : how === "withdrew" ? `${this.army(loser)} withdrew from the field.` : how === "time" && winner === "att" ? `${line} was close to breaking when the day was done, and gave up its ground in the night.` : how === "time" ? `${line} held until the day was done.` : how === "destroyed" ? `${this.army(loser)} was driven from the field.` : this.staffLine()
       ];
       if (how !== "objective") lines.push(lost.att < 1e-4 && lost.def < 1e-4 ? "Neither side lost any of its strength." : told ? `By the day's end, ${how === "rout" ? "counting the rout, " : ""}${this.sideOf("att", "attack")} had lost ${pct(lost.att)} of its strength in all, ${this.sideOf("def", "defence")} ${pct(lost.def)}.` : `${cap(this.sideOf("att", "attack"))} lost ${pct(lost.att)} of its strength, ${this.sideOf("def", "defence")} ${pct(lost.def)}.`);
       else if (this.contactAt !== null) lines.push(`Before you handed the battle to the staff, ${this.sideOf("att", "attack")} had lost ${pct(lost.att)} of its strength on the field, and ${this.sideOf("def", "defence")} ${pct(lost.def)}.`);
@@ -16161,7 +16387,7 @@
       const ended = `${side[0].toUpperCase()}${side.slice(1)} ${s === "att" ? "was called off" : "gave up the ground"} ${span2} of fighting`;
       if (!why || why.by === "none") return `${ended}.`;
       const still = why.stillSteady === "all" ? ", though every part of it was still steady" : why.stillSteady === "most" ? ", though most of it was still steady" : "";
-      return `${ended}: it had lost about ${Math.round(why.worn * 100)}% of its men along the whole line, as much as ${s === "att" ? "an attack" : "a defence"} will pay${still}.`;
+      return `${ended}: it had lost about ${Math.round(why.worn * 100)}% of its men along the whole line, ${why.drawn ? "all it would pay that day" : `as much as ${s === "att" ? "an attack" : "a defence"} will pay`}${still}.`;
     }
     brokeAfter(s, why) {
       const sec = this.t - (this.contactAt ?? this.t), who = this.army(s);
@@ -16185,6 +16411,8 @@
      * STAFF's question (ruling 226(5)).
      */
     chanceNow() {
+      const real = this.staffReads(this.ticket.reckoning.odds);
+      if (real !== null) return real;
       const k = this.ticket.reckoning, sh = this.standingShares(this.dueNow());
       if (k.odds * k.dice[0] >= RATIO.carry) return 1;
       if (k.odds * k.dice[1] < RATIO.carry) return 0;
@@ -16196,11 +16424,35 @@
      * where the card did not know the defence (b453), so HAND IT TO THE STAFF gives a range and never the true chance.
      */
     chanceAt(card) {
+      const real = this.staffReads(card);
+      if (real !== null) return real;
       const k = this.ticket.reckoning, bal = this.standing(this.dueNow()), r = bal.att / Math.max(1e-6, bal.def) / Math.max(1e-6, k.odds);
       if (card * k.dice[0] >= RATIO.carry) return 1;
       if (card * k.dice[1] < RATIO.carry) return 0;
       const now = card * r;
       return Math.max(0, Math.min(1, (k.dice[1] - RATIO.carry / Math.max(1e-6, now)) / (k.dice[1] - k.dice[0])));
+    }
+    /**
+     * Luck like real battles (realluck.ts), a fight already begun: a side as the staff find it. Before the armies met, null:
+     * the staff throw the card's own chance. 'known' where its breaking point may be read.
+     */
+    asItStands(s, known) {
+      const S = this.ticket.reckoning.spread;
+      if (!S?.real || this.contactAt === null) return null;
+      return { worn: this.wornShare(s), running: this.brokenShare(s) / LAND.breaks, middle: known ? S.real.mid[s] : S.shown?.[s] ?? S.real.mid[s], ...known ? { point: S.W[s] } : {} };
+    }
+    /** The staff's chance from here at a card's odds under luck like real battles, as the player's own staff can know it: his army's state, and the enemy's as far as it shows. Null without it. */
+    staffReads(card) {
+      const h = { att: !!this.ticket.att.human, def: !!this.ticket.def.human };
+      const att = this.asItStands("att", h.att && !h.def), def = this.asItStands("def", h.def && !h.att);
+      return att && def ? chanceFrom(att, def, exchangeAt(card, this.ticket.place.terrain)) : null;
+    }
+    /** Where the staff take the battle from here under luck like real battles: whoever would quit first, on the two breaking points the battle was drawn with, never a fresh throw. Null without it, or before the armies met. */
+    staffSettles() {
+      const k = this.ticket.reckoning, att = this.asItStands("att", true), def = this.asItStands("def", true);
+      if (!att || !def) return null;
+      const day = outlast(att, def, exchangeAt(k.odds, this.ticket.place.terrain), zOf(this.rng.next()));
+      return verdictR(k, day < 0, this.rng.next());
     }
     /** Hand it to the staff (ruling 217(4), the button named in b348): the rest is rolled on the dice, at the ratio then standing. */
     toDice() {
@@ -16209,7 +16461,7 @@
       for (const s of ["att", "def"]) if (this.airOn[s]) this.airSettled[s] = this.airLeft[s];
       this.payAir();
       this.payWaits();
-      const R = diceNow(k.odds, k.dice, this.standingShares(), this.rng.next());
+      const R = this.staffSettles() ?? diceNow(k.odds, k.dice, this.standingShares(), this.rng.next());
       this.finish(R >= RATIO.carry ? "att" : "def", "objective", R);
     }
     // ---- Air support ------------------------------------------------------------------------------------------------
@@ -16499,7 +16751,7 @@
       if (on) ev.on = on.id;
       this.events.push(ev);
       this.drill?.shelled(x, y);
-      if (!armour && !inRiver(ground)) this.craters.push({ id: -(this.craters.length + 1), kind: "crater", x, y, r: CRATER.bomb / 2, until: this.ticket.limit, at, cal: "bomb" });
+      if (!armour && !inRiver(ground)) this.craters.push({ id: -(this.craters.length + 1), kind: "crater", x, y, r: CRATER.bomb / 2, until: this.dayEnds, at, cal: "bomb" });
     }
     /**
      * The words a strafing run leaves in the dispatches, for the player's side only and never naming a block he does not
@@ -16671,7 +16923,7 @@
     view(as) {
       const ev = this.events;
       this.events = [];
-      return { t: this.t, limit: this.ticket.limit, units: this.units, balance: this.standing(), events: ev, zones: this.wrecks.concat(this.craters).map((z) => ({ ...z })), ai: { ...this.ai }, over: this.over, breaking: { att: this.shownBar("att", as), def: this.shownBar("def", as) }, breakingBy: { att: this.causeAs("att", as), def: this.causeAs("def", as) }, contact: this.contactAt, ...this.setup ? { setup: this.setup } : {}, ...this.falling.att !== null || this.falling.def !== null ? { fallBack: { att: this.falling.att !== null, def: this.falling.def !== null } } : {}, ...this.airView(), ...this.planView(), ...this.comingView(), ...this.riderView(), ...this.patrolView(as), ...this.cutView(as), ...this.screenView(as), ...this.phonesView(as), ...this.bearerView(as) };
+      return { t: this.t, limit: this.dayEnds, units: this.units, balance: this.standing(), events: ev, zones: this.wrecks.concat(this.craters).map((z) => ({ ...z })), ai: { ...this.ai }, over: this.over, breaking: { att: this.shownBar("att", as), def: this.shownBar("def", as) }, breakingBy: { att: this.causeAs("att", as), def: this.causeAs("def", as) }, contact: this.contactAt, ...this.setup ? { setup: this.setup } : {}, ...this.falling.att !== null || this.falling.def !== null ? { fallBack: { att: this.falling.att !== null, def: this.falling.def !== null } } : {}, ...this.airView(), ...this.planView(), ...this.comingView(), ...this.riderView(), ...this.patrolView(as), ...this.cutView(as), ...this.screenView(as), ...this.phonesView(as), ...this.bearerView(as) };
     }
     /** Air support's part of the view, only where a side has fighters on call. */
     airView() {
@@ -17455,7 +17707,7 @@
         },
         // (SCREEN-7: the rules' own day, which a city's or a capital's built ground lengthens, sim.ts: the 3D tug of war's
         // end-of-day pull runs on it)
-        limit: this.sim.ticket.limit,
+        limit: this.sim.dayEnds,
         contact: null,
         end: 0,
         blocks: this.blocks,
