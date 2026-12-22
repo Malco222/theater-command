@@ -198,9 +198,10 @@ import { addQueue, dropQueue, nextQueued, queueHeads, queueOf, queuedAt, queuedN
 import { cityDefences, cityDefencesOn, flakGroundOn, lightsAt, radarLays, setCityDefences, townWorksAt } from '../../../src/campaign/citydefences';
 // (Rules 84.3.3) FIRST COMMAND: the first hour's ten staff notes, one list for both games.
 import {
-  BOMBING, CLOSING, FIRST_COMMAND, LESSONS, LESSON_DOOR, LESSON_GROUPS, LESSON_NAMES, LESSON_SETTING, TIPS, allDone, bringBack, closingOwed, currentLesson, doneCount,
-  firstCommand, isDone, lessonDeed, lessonWords, lessonsAgain, lessonsOn, namedWords, pickupPlace, putAway, readNotebook, showAgain, siegeOf, waitingCount,
-  type Deed, type Lesson, type Moment, type Notebook,
+  BOMBING, CLOSING, FIRST_COMMAND, LESSONS, LESSON_DOOR, LESSON_GROUPS, LESSON_NAMES, LESSON_SETTING, MORE, MORE_LABEL, TIPS, allDone, bringBack, closingOwed,
+  currentLesson, currentMore, doneCount, firstCommand, isDone, lessonDeed, lessonWords, lessonsAgain, lessonsOn, moreDeed, moreOpen, namedWords, notesWanted, pickupPlace,
+  putAway, readNotebook, showAgain, siegeOf, waitingCount,
+  type Deed, type Due, type Lesson, type Moment, type MoreDeed, type Notebook,
 } from '../../../src/campaign/lessons';
 import { cutThroughGuns } from '../../../src/campaign/rails';
 import type { BattleReport, Build, Corps, Game, Kind, Nation, Posture, Region } from '../../../src/campaign/types';
@@ -11217,11 +11218,19 @@ let lessonTip: { id: string; turn: number; acts: number } | null = null;
 /** How many of his lines were cut through no guns when his month was last open (-1: not yet counted in this campaign). */
 let lessonCuts = -1;
 
+/** The one of the four notes after the ten that the desk shows, or ''; and the month in which one was last done or put away: the next waits it out. */
+let moreShown = '', moreLast = -1;
+
 /** A campaign begun or read in: nothing of the last one's notes stands on the desk. */
 function lessonsBegin(first: boolean): void {
   lessonStamps = []; lessonTip = null; lessonCuts = -1;
+  moreShown = ''; moreLast = -1;
   if (first) {
+    // (As the browser's lessonsBegun: a player who had switched the notes off and comes back through FIRST COMMAND has
+    // them in its campaign again, and in no other until he says so.)
+    const off = !lessonBook.on;
     if (allDone(lessonBook)) lessonsAgain(lessonBook);
+    if (off) lessonBook.set = false;
     lessonBook.on = true;
     lessonBookChanged = true;
   }
@@ -11236,6 +11245,39 @@ function lessonDid(s: Game, deed: Deed, m: LessonMoment = {}): void {
   if (!got.length) return;
   lessonBookChanged = true;
   for (const l of got) if (!lessonStamps.includes(l.id)) lessonStamps.push(l.id);
+}
+
+/** Stamps the one of the four notes after the ten that a deed earns. */
+function moreDid(s: Game, deed: MoreDeed): void {
+  const l = lessonUp(s) ? moreDeed(s, lessonBook, deed) : null;
+  if (!l) return;
+  moreLast = s.turn;
+  lessonBookChanged = true;
+  if (!lessonStamps.includes(l.id)) lessonStamps.push(l.id);
+}
+
+/** An agent of his who can be sent somewhere this month: the one the note on agents points at. */
+function freeAgent(s: Game): { id: number; reg: number } | null {
+  return s.intel.agents.find((a) => a.nat === s.human && a.ready <= s.turn && s.regions[a.reg].nb.some((to) => whyNotSendAgent(s, a.id, to) === null)) ?? null;
+}
+
+/** Whether the report has a line not yet checked, and he can check one this month: from the air, or with a patrol from his front. */
+function canCheckReport(s: Game): boolean {
+  const open = new Set((liesOn(s) ? reportView(s, photographedNow(s))?.lines ?? [] : []).filter((l) => l.open).map((l) => l.reg));
+  return open.size > 0 && (patrolPlaces(s).some((p) => p.ok) || raidStopsFor(s, 'recon', -1).some((t) => !t.sea && open.has(t.id)));
+}
+
+/** Whether the moment of one of the four notes after the ten stands before him now, on the pages this game has. */
+function moreStands(s: Game, due: Due): boolean {
+  const me = s.human;
+  if (!me) return false;
+  try {
+    if (due === 'goals') return GOAL_KEYS.some((k) => goalOf(s, me, k) !== undefined);
+    if (due === 'town') return homeFrontOn() && buildDoorOn() && civicReady(s, me) > 0;
+    if (due === 'agent') return freeAgent(s) !== null;
+    if (due === 'report') return canCheckReport(s);
+  } catch { /* (no such page in this campaign: its note does not come) */ }
+  return false;
 }
 
 /** A tip is shown once, the first time its moment comes; the march's only once the march lesson is done. */
@@ -11274,6 +11316,8 @@ function deedsSince(was: DeedMark, how: 'march' | 'rail' | ''): void {
   const queue = s.nations[me]?.queue ?? [];
   const ordered = queue.some((b) => !was.queue.has(b.id));
   if (ordered) lessonDid(s, 'order');
+  // (The four after the ten: a building ordered in a town, whichever page it was ordered on.)
+  if (queue.some((b) => !was.queue.has(b.id) && (b.what === 'civic' || b.what === 'work'))) moreDid(s, 'town');
   // A march kept from month to month (trap 3: even one whose first leg rides the railway is a march), or the army
   // in hand moved: by a march, or by the train it was ordered onto.
   const kept = [...keptMarches(s)].filter((k) => !was.kept.has(k));
@@ -11298,6 +11342,23 @@ function playerOrder<A extends unknown[], R>(fn: (...a: A) => R, how: 'march' | 
     if (was) { try { deedsSince(was, how); } catch { /* (the notes never stop an order) */ } }
     return out;
   };
+}
+/** A page he opens, with the deed of the note on goals read: GOALS opened. */
+function pageWithNotes(id: string, region = -1) {
+  const out = page(id, region);
+  if (out && id === 'goals' && g) { try { moreDid(g, 'goals'); } catch { /* (the notes never keep a page shut) */ } }
+  return out;
+}
+/** An act of his, with the deeds of the notes on agents and reports read: an agent sent (by road or by night), a line of the report checked. */
+function actWithNotes(...a: Parameters<typeof act>): ReturnType<typeof act> {
+  const out = act(...a);
+  try {
+    if (out.ok && g) {
+      if (/^spy:(send|drop):/.test(a[0])) moreDid(g, 'agent');
+      else if (/^spyrep:(photo|patrol):/.test(a[0])) moreDid(g, 'check');
+    }
+  } catch { /* (nor stop an order) */ }
+  return out;
 }
 /** The calls of the page actions that are the staff's work, not his: a depth, a desk or the staff's purse. */
 const staffAct = (action: unknown): boolean => typeof action === 'string' && /^(depth|desk|cap):/.test(action);
@@ -11354,9 +11415,9 @@ try {
  * `open`: the page it sends the player to is open, and a lesson with words for that says them (lesson 10 in the
  * ARSENAL asks for the artillery corps: a note never asks for what is already done, the UI director, build 1640).
  */
-function lessonShown(s: Game, l: Lesson, open = false) {
+function lessonShown(s: Game, l: Lesson, open = false, of = LESSONS.length) {
   const w = lessonWords(s, l, LESSON_GAME, '', open);
-  return { kind: 'lesson', id: l.id, n: l.n, of: LESSONS.length, head: w.head, text: w.text, deed: w.deed, does: l.does, due: l.due };
+  return { kind: 'lesson', id: l.id, n: l.n, of, head: w.head, text: w.text, deed: w.deed, does: l.does, due: l.due };
 }
 
 /** The army lesson 4 points at when none is in hand: one of his with a move left beside the enemy (the browser's flag). */
@@ -11381,6 +11442,7 @@ function lessonNow(moment: LessonMoment = {}) {
   const on = lessonsOn(s, lessonBook), up = lessonUp(s);
   let note: Record<string, unknown> | null = null;
   let laid: Record<string, unknown> | null = null;
+  moreShown = '';
   if (on && up) {
     if (m.inHand!.length && s.corps.some((c) => m.inHand!.includes(c.id) && !c.dead && c.nat === s.human && canOrder(s, c))) lessonDid(s, 'pick', m);
     if (!lessonBook.tips.includes('cut')) {
@@ -11404,6 +11466,13 @@ function lessonNow(moment: LessonMoment = {}) {
     } else if (closingOwed(s, lessonBook)) {
       const w = lessonWords(s, { ...LESSONS[0], text: CLOSING.text, deed: '' }, LESSON_GAME);
       note = { kind: 'closing', id: CLOSING.id, n: 0, of: LESSONS.length, head: CLOSING.head, text: w.text, deed: '', does: '', due: '' };
+    } else {
+      // (After the ten and their closing note: one of the four, a month at a time.)
+      const more = currentMore(s, lessonBook, (due) => moreStands(s, due), moreLast);
+      if (more) {
+        moreShown = more.id;
+        note = { ...lessonShown(s, more, false, MORE.length), region: more.due === 'agent' ? freeAgent(s)?.reg ?? -1 : -1 };
+      }
     }
   }
   const stamped = lessonStamps;
@@ -11424,16 +11493,24 @@ function lessonDeedOf(deed: string, moment: LessonMoment = {}) {
  * What the player does with the notes: 'later' puts the note away (it waits in the Guide), 'back:<id>' brings one
  * back, 'again:<id>' arms a lesson done for its next moment (SHOW ME AGAIN), 'all' the ten from the first, 'on' and
  * 'off' the setting, 'close' the closing note, and 'tip' puts the tip away. Answers as lessonNow does.
+ * (The setting is his own once he has pressed it, or asked for a note by name, as the browser has it (firsthour.ts):
+ * until 22 December 2026 this file never said so, and in any war but FIRST COMMAND's the Guide's ON brought no note.)
+ * 'field' is the practice battle's STAFF NOTES FROM THE FIRST: notes he had switched off are as they come again, in FIRST
+ * COMMAND's campaign alone, and his own war is not taught from the first lesson because he practised a battle.
  */
 function lessonAct(action: string, moment: LessonMoment = {}) {
   const s = game();
   const [what, id = ''] = action.split(':');
-  if (what === 'later') { const l = lessonsOn(s, lessonBook) ? currentLesson(s, lessonBook, { card: !!moment.card, inHand: moment.inHand ?? [] }) : null; if (l && l.id !== 'month') putAway(lessonBook, l.id); }
-  else if (what === 'back') bringBack(lessonBook, id);
-  else if (what === 'again') showAgain(lessonBook, id);
+  if (what === 'later') { const l = lessonsOn(s, lessonBook) ? currentLesson(s, lessonBook, { card: !!moment.card, inHand: moment.inHand ?? [] }) : null; if (l && l.id !== 'month') putAway(lessonBook, l.id); else if (!l && moreShown) { putAway(lessonBook, moreShown); moreLast = s.turn; } }
+  else if (what === 'back' || what === 'again') {
+    if (what === 'back') bringBack(lessonBook, id); else showAgain(lessonBook, id);
+    if (MORE.some((l) => l.id === id)) moreLast = -1; // (asked for by name: it does not wait for next month)
+    if (!notesWanted(s, lessonBook)) { lessonBook.on = true; lessonBook.set = true; }
+  }
   else if (what === 'all') lessonsAgain(lessonBook);
-  else if (what === 'on' || what === 'off') lessonBook.on = what === 'on';
-  else if (what === 'close') { if (!lessonBook.done.includes(CLOSING.id)) lessonBook.done.push(CLOSING.id); }
+  else if (what === 'on' || what === 'off') { lessonBook.on = what === 'on'; lessonBook.set = true; }
+  else if (what === 'field') { if (!lessonBook.on) { lessonBook.on = true; lessonBook.set = false; } }
+  else if (what === 'close') { if (!lessonBook.done.includes(CLOSING.id)) lessonBook.done.push(CLOSING.id); moreLast = s.turn; }
   else if (what === 'tip') { lessonTip = null; return lessonNow(moment); }
   else return lessonNow(moment);
   lessonBookChanged = true;
@@ -11446,15 +11523,16 @@ function lessonNotebook(kept?: unknown) {
   return { book: lessonBook, door: { ...LESSON_DOOR, done: allDone(lessonBook), line: allDone(lessonBook) ? LESSON_DOOR.again : LESSON_DOOR.fresh }, campaign: FIRST_COMMAND, setting: LESSON_SETTING };
 }
 
-const WORD_COUNT = ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
-/** The Guide's first page: the ten lessons, each done, waiting or to come, under its month in FIRST COMMAND. */
+const WORD_COUNT = ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen'];
+/** The Guide's first page: the ten lessons, each done, waiting or to come, under its month in FIRST COMMAND, and the four notes after them. */
 function lessonGuide(moment: LessonMoment = {}) {
   const s = g;
   const first = !!s && firstCommand(s);
   let cur = '';
-  try { cur = s && lessonsOn(s, lessonBook) ? currentLesson(s, lessonBook, { card: !!moment.card, inHand: moment.inHand ?? [] })?.id ?? '' : ''; } catch { cur = ''; }
-  const waiting = LESSONS.filter((l) => !isDone(lessonBook, l.id) && (lessonBook.later.includes(l.id) || l.id === cur));
-  const done = doneCount(lessonBook);
+  try { cur = s && lessonsOn(s, lessonBook) ? currentLesson(s, lessonBook, { card: !!moment.card, inHand: moment.inHand ?? [] })?.id ?? moreShown : ''; } catch { cur = ''; }
+  const all = [...LESSONS, ...MORE];
+  const waiting = all.filter((l) => !isDone(lessonBook, l.id) && (lessonBook.later.includes(l.id) || l.id === cur));
+  const done = all.filter((l) => isDone(lessonBook, l.id)).length;
   const state = `${done ? `${WORD_COUNT[done]} done.` : 'None done yet.'}${waiting.length ? ` ${waiting.length === 1 ? 'One is' : `${WORD_COUNT[waiting.length]} are`} waiting for you.` : ''}`;
   let lit = false;
   const row = (l: Lesson) => {
@@ -11462,8 +11540,11 @@ function lessonGuide(moment: LessonMoment = {}) {
     if (waiting.includes(l)) { const glow = !lit; lit = true; return { id: l.id, n: l.n, head: l.head, state: 'now', lit: glow }; }
     return { id: l.id, n: l.n, head: l.head, state: 'later', lit: false };
   };
-  const groups = LESSON_GROUPS.map((gr, k) => ({ label: first ? gr.label : gr.plain, rows: LESSONS.slice(gr.from, LESSON_GROUPS[k + 1]?.from ?? LESSONS.length).map(row) }));
-  return { first, label: first ? 'THE GUIDE · FIRST COMMAND' : 'THE GUIDE', head: 'The ten lessons', state, groups, on: lessonBook.on, setting: LESSON_SETTING, waiting: waitingCount(lessonBook) };
+  const groups = [
+    ...LESSON_GROUPS.map((gr, k) => ({ label: first ? gr.label : gr.plain, rows: LESSONS.slice(gr.from, LESSON_GROUPS[k + 1]?.from ?? LESSONS.length).map(row) })),
+    { label: MORE_LABEL, rows: MORE.map(row) },
+  ];
+  return { first, label: first ? 'THE GUIDE · FIRST COMMAND' : 'THE GUIDE', head: 'The ten lessons, and four more', state, groups, on: s ? notesWanted(s, lessonBook) : lessonBook.on, setting: LESSON_SETTING, waiting: waitingCount(lessonBook) };
 }
 
 /**
@@ -11553,7 +11634,7 @@ const battleTable = battleCalls({ game, attack: playerOrder(attack), raid: (k, t
 (globalThis as Record<string, unknown>).TC = {
   digest, find,
   raidsFlown, fleetInHand, warFleetAttack, briefing, sack: sackGeneral, drafts: draftsFor, school: schoolFor, evePlanGo, towns: townsList, join: joinArmyAt, sendBack, seaAt: (x: number, y: number) => { try { return { sea: seaUnder(x, y, game()) }; } catch { return { sea: seaUnder(x, y) }; } },
-  land, work: playerOrder(work), force, forceOrder: playerOrder(forceOrder), seaReach, bySeaWhy, ship, landingPlan, landOn: playerOrder(landOn, 'march'), record, roll, stance, railReach, rail: playerOrder(sayWhyInside(rail, 'said', (r) => !r.moved.length, (s, cs, [ids, to]) => railTip(ids, to).no || stayLine(s, cs)), 'rail'), railShow, railTip, province, raise: playerOrder(raise), fortify: playerOrder(fortify), cancel, declare, warPlan, diplomacy, court: courtNation, path: takePathOf, invite: inviteNation, page, act: playerOrder(act, '', (action) => !staffAct(action)), abilities, research, tech, techStart, techStop, teams, bureau, generals, assign, promote: promoteIn, relieve: relieveOf, skill: skillUp, ledger, arsenal, order: playerOrder(order), starts, grand, nationsBook, start, save, peek, peekChart, load, view, reach: reachHand, marchPlan: lookOut(marchPlanOf), nextArmy: nextArmyOf, stand: standOf, hold: holdOf, stands: standsOf, stageGuns, stageCut, stageRecon, stageAgent, stageCaught, agentWhy, move: playerOrder(sayWhyInside(goOut(move), 'note', (r) => !r.moved.length, garrisonOrPlace), 'march'), previewAttack: lookOut(preview), attack: playerOrder(goOut(attack)), takeOutlook: lookOut(takeOutlook), take: playerOrder(goOut(take), 'march'), stormLook, storm: playerOrder(storm), gateAsk, gateOrder, gateLeft: gateLeftOf, approach: approachHand, garrisonWhy, sallyLook, sally: playerOrder(sally), endMonth: endMonthWithLessons, lead: lookOut(leadOf),
+  land, work: playerOrder(work), force, forceOrder: playerOrder(forceOrder), seaReach, bySeaWhy, ship, landingPlan, landOn: playerOrder(landOn, 'march'), record, roll, stance, railReach, rail: playerOrder(sayWhyInside(rail, 'said', (r) => !r.moved.length, (s, cs, [ids, to]) => railTip(ids, to).no || stayLine(s, cs)), 'rail'), railShow, railTip, province, raise: playerOrder(raise), fortify: playerOrder(fortify), cancel, declare, warPlan, diplomacy, court: courtNation, path: takePathOf, invite: inviteNation, page: pageWithNotes, act: playerOrder(actWithNotes, '', (action) => !staffAct(action)), abilities, research, tech, techStart, techStop, teams, bureau, generals, assign, promote: promoteIn, relieve: relieveOf, skill: skillUp, ledger, arsenal, order: playerOrder(order), starts, grand, nationsBook, start, save, peek, peekChart, load, view, reach: reachHand, marchPlan: lookOut(marchPlanOf), nextArmy: nextArmyOf, stand: standOf, hold: holdOf, stands: standsOf, stageGuns, stageCut, stageRecon, stageAgent, stageCaught, agentWhy, move: playerOrder(sayWhyInside(goOut(move), 'note', (r) => !r.moved.length, garrisonOrPlace), 'march'), previewAttack: lookOut(preview), attack: playerOrder(goOut(attack)), takeOutlook: lookOut(takeOutlook), take: playerOrder(goOut(take), 'march'), stormLook, storm: playerOrder(storm), gateAsk, gateOrder, gateLeft: gateLeftOf, approach: approachHand, garrisonWhy, sallyLook, sally: playerOrder(sally), endMonth: endMonthWithLessons, lead: lookOut(leadOf),
   // (Rules 84.3.3) FIRST COMMAND's notes, the Guide's list, the notebook, and the card lesson 1 lies on.
   lessonNow, lessonDeed: lessonDeedOf, lessonAct, notebook: lessonNotebook, guide: lessonGuide, openingCard,
   // The played battles (battle-bridge.ts): the field's own sims on the shared clock, each settled through the player's

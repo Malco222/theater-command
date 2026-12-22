@@ -193,6 +193,8 @@ public:
 	bool GetAgentSpot(int32 Index, FVector2D& OutSpot) const;
 	/** The agent in hand: where the foot of his base is just now, and how tall he stands. False with none in hand, or from so high that he is a sign. */
 	bool GetAgentInHandStand(FVector& OutFoot, double& OutHigh) const;
+	/** (Release 2, the guided start: the staff note on agents) The same of any agent of his, in hand or not. */
+	bool GetAgentStandOf(int32 AgentId, FVector& OutFoot, double& OutHigh) const;
 	/**
 	 * (Release 2; Brian, 8 December 2026: "i want a country icon over a spy so you can see them better and know which
 	 * country they are from".) Where each agent's flag hangs over the table: over the crown of his hat from where he plays,

@@ -867,7 +867,8 @@ struct FLessonAim
 {
 	enum EKind : uint8 { Nothing, Screen, Ground };
 	EKind Kind = Nothing;
-	/** On the screen: "giveorders", "line", "end", "send", "siege", "depth", "arsenal", "fly", "otherraid", "act:<the act>". */
+	/** On the screen: "giveorders", "line", "end", "send", "siege", "depth", "arsenal", "fly", "otherraid", "act:<the act>";
+	 * and for the four notes after the ten "goals", "spies", "slimmenu", "townbuild". */
 	FName Name;
 	/** On the ground: the frame, already 6 px clear of the thing it frames, in the viewport's pixels; and the ground under
 	 * the thing in the world, whose height the frame is laid at. */

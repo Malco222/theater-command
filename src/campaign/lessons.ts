@@ -8,6 +8,7 @@
 //   lessonDeed(g, book, does, m)    a deed reported by name ('pick', 'march', 'attack', 'end', ...): the lesson it earns, stamped
 //   lessonWords(g, l, names)        its heading, sentences and deed line, filled in from the campaign in hand
 //   firstCommand(g)                 true in the campaign that FIRST COMMAND opened
+//   MORE, currentMore, moreDeed     the four notes after the ten, the 3D game's: goals, a town, an agent, a report
 //
 // Which lessons are done (the notebook) is kept with the player, not with the save, so a second campaign does not
 // teach them again unless he asks. Nothing here moves a piece or takes a control: a note waits until its deed is done.
@@ -22,9 +23,13 @@ import { canOrder, humanUp, myAirGroups, onEve, raidTargetsFor, reach } from './
 import type { Corps, Game, Region } from './types';
 
 /** How an interface reports a deed: what the player did, by its name in the list. */
-export type Deed = 'card' | 'pick' | 'march' | 'attack' | 'end' | 'line' | 'siege' | 'rail' | 'raid' | 'order';
+export type Deed = 'card' | 'pick' | 'march' | 'attack' | 'end' | 'line' | 'siege' | 'rail' | 'raid' | 'order' | MoreDeed;
+/** The deeds of the four notes after the ten (MORE): GOALS opened, a building ordered in a town, an agent sent, a report checked. */
+export type MoreDeed = 'goals' | 'town' | 'agent' | 'check';
 /** When a lesson's moment comes, by its name in the list. */
-export type Due = 'card' | 'army' | 'reach' | 'foe' | 'month' | 'siege' | 'train' | 'bombers';
+export type Due = 'card' | 'army' | 'reach' | 'foe' | 'month' | 'siege' | 'train' | 'bombers' | MoreDue;
+/** When the moment of one of the four after the ten comes: goals are set, a town can take a building, an agent is free to go, a report can be checked. */
+export type MoreDue = 'goals' | 'town' | 'agent' | 'report';
 
 export interface Lesson {
   id: string;
@@ -51,6 +56,13 @@ export interface LessonGroup { from: number; label: string; plain: string }
 
 type Raw = Omit<Lesson, 'n' | 'does' | 'due'> & { does: string; due: string };
 export const LESSONS: Lesson[] = (data.lessons as Raw[]).map((l, i) => ({ ...l, n: i + 1, does: l.does as Deed, due: l.due as Due }));
+/**
+ * The four notes after the ten and their closing note, for what the 3D game gained since (goals, the towns' numbers and
+ * buildings, agents, reports that may be false). They are numbered in a list of their own, and never counted among the
+ * ten: FIRST COMMAND is still done when its ten are.
+ */
+export const MORE: Lesson[] = (data.more.notes as Raw[]).map((l, i) => ({ ...l, n: i + 1, does: l.does as Deed, due: l.due as Due }));
+export const MORE_LABEL = data.more.label as string;
 export const CLOSING = data.closing as { id: string; head: string; text: string };
 export const TIPS = data.tips as Tip[];
 export const LESSON_GROUPS = data.groups as LessonGroup[];
@@ -83,7 +95,7 @@ export const freshNotebook = (): Notebook => ({ on: true, set: false, done: [], 
 export function readNotebook(raw: unknown): Notebook {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Partial<Notebook>;
   // (Only names the list knows: a lesson taken out of a later list is forgotten, not counted.)
-  const known = new Set([...LESSONS.map((l) => l.id), CLOSING.id]), tips = new Set(TIPS.map((t) => t.id));
+  const known = new Set([...LESSONS, ...MORE].map((l) => l.id).concat(CLOSING.id)), tips = new Set(TIPS.map((t) => t.id));
   const ids = (x: unknown, of: Set<string>): string[] => (Array.isArray(x) ? [...new Set(x.filter((s): s is string => typeof s === 'string' && of.has(s)))] : []);
   // (A notebook kept before b434 with the notes off was switched off by its player: the setting stays his.)
   return { on: o.on !== false, set: o.set === true || o.on === false, done: ids(o.done, known), later: ids(o.later, known), tips: ids(o.tips, tips) };
@@ -97,7 +109,7 @@ export interface Moment {
   ended?: number;
 }
 
-export const lessonById = (id: string): Lesson | undefined => LESSONS.find((l) => l.id === id);
+export const lessonById = (id: string): Lesson | undefined => LESSONS.find((l) => l.id === id) ?? MORE.find((l) => l.id === id);
 export const isDone = (book: Notebook, id: string): boolean => book.done.includes(id);
 export const allDone = (book: Notebook): boolean => LESSONS.every((l) => isDone(book, l.id));
 export const doneCount = (book: Notebook): number => LESSONS.filter((l) => isDone(book, l.id)).length;
@@ -250,6 +262,30 @@ export function lessonDeed(g: Game, book: Notebook, does: Deed, m: Moment = {}):
 // (Lesson 9 is earned by the deed, a raid ordered with bombers and a target, whatever its kind: the design director, 06:21Z. The airfield raid exists only with its switch.)
 export const BOMBING: readonly string[] = ['bomb', 'night', 'ground', 'line', 'town', 'harbour', 'strike', 'fleet', 'airfield'];
 
+// ---- The four after the ten --------------------------------------------------------------------------------------
+
+/** True once the four after the ten may come: the ten done and the closing note closed, while the notes are on. */
+export const moreOpen = (g: Game, book: Notebook): boolean => lessonsOn(g, book) && allDone(book) && isDone(book, CLOSING.id);
+
+/**
+ * The note after the ten that is due: the first in the list's order whose months have gone by and whose moment, which
+ * only the interface that knows those pages can tell (`stands`), is here; not one done or put away. One comes a month:
+ * `last` is the month in which one was last done, put away or closed (the closing note too), and the next waits it out.
+ */
+export function currentMore(g: Game, book: Notebook, stands: (due: Due) => boolean, last = -1): Lesson | null {
+  if (!moreOpen(g, book) || last >= g.turn || !humanUp(g) || onEve(g)) return null;
+  return MORE.find((l) => !isDone(book, l.id) && !book.later.includes(l.id) && g.turn - seat(g) >= (l.months ?? 0) && stands(l.due)) ?? null;
+}
+
+/** A deed of one of the four, reported by name: once they may come it is done whether its note has come or not. Returns the note stamped. */
+export function moreDeed(g: Game, book: Notebook, does: MoreDeed): Lesson | null {
+  const l = moreOpen(g, book) ? MORE.find((x) => x.does === does && !isDone(book, x.id)) : undefined;
+  if (!l) return null;
+  book.done.push(l.id);
+  bringBack(book, l.id);
+  return l;
+}
+
 /** Puts the note away with LATER: it waits in the Guide, and the next lesson due comes up. */
 export function putAway(book: Notebook, id: string): void {
   if (!book.later.includes(id) && !isDone(book, id)) book.later.push(id);
@@ -260,11 +296,13 @@ export function bringBack(book: Notebook, id: string): void {
 }
 /** SHOW ME AGAIN: a lesson done is armed again for the next time its moment comes. */
 export function showAgain(book: Notebook, id: string): void {
-  book.done = book.done.filter((x) => x !== id && x !== CLOSING.id);
+  // (One of the four after the ten leaves the ten and their closing note as they stand.)
+  const more = MORE.some((l) => l.id === id);
+  book.done = book.done.filter((x) => x !== id && (more || x !== CLOSING.id));
   bringBack(book, id);
   book.on = true;
 }
-/** All ten again, from the first (the door's FIRST COMMAND once they are done: "The ten lessons again."). */
+/** All ten again, from the first, and the four after them (the door's FIRST COMMAND once they are done: "The ten lessons again."). */
 export function lessonsAgain(book: Notebook): void {
   book.done = [];
   book.later = [];

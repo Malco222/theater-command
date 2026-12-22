@@ -20086,9 +20086,14 @@ bool ACampaignMapActor::GetAgentSpot(int32 Index, FVector2D& OutSpot) const
 
 bool ACampaignMapActor::GetAgentInHandStand(FVector& OutFoot, double& OutHigh) const
 {
+	return GetAgentStandOf(AgentInHand, OutFoot, OutHigh);
+}
+
+bool ACampaignMapActor::GetAgentStandOf(int32 AgentId, FVector& OutFoot, double& OutHigh) const
+{
 	for (const FAgentStand& Stand : AgentStands)
 	{
-		if (!Stand.bMark && Stand.Id == AgentInHand && Stand.Holder && bAgentFigures && bPiecesShown)
+		if (!Stand.bMark && Stand.Id == AgentId && Stand.Holder && bAgentFigures && bPiecesShown)
 		{
 			OutFoot = Stand.Holder->GetComponentLocation();
 			OutHigh = AgentHigh();

@@ -6835,6 +6835,11 @@ void ACampaignPlayerController::OpenHowToPlay()
 	Add(TEXT("A MONTH"),
 		TEXT("Each turn is one month. Give your orders, then press END THE MONTH, or Enter. The other nations move, and the month's news is shown at the top right. ")
 		TEXT("Every corps has a few moves each month: marching through friendly ground costs one, and entering enemy ground costs more."));
+	// (The guided start's December pass: country goals, a town's number and the secret service had a clause or an old line here.)
+	Add(TEXT("WHAT WINNING MEANS"),
+		TEXT("GOALS (O), under the small map, shows what your country plays for. Every country has a short campaign and a long one, each with its own list and its own date, and many have a bold one beside them: an offer, never a duty. ")
+		TEXT("A tick marks what is done, and GO THERE looks at a place on the list.\n")
+		TEXT("Goals only judge the war, they never steer it. Win one or miss one, and you can play on."));
 	Add(TEXT("MOVING AND ATTACKING"),
 		TEXT("Click one of your flags to pick the army up. Ground it can march to lightens, ground it can attack turns red, and a neutral country's ground beside it turns amber. A dashed amber line marks how deep the enemy you can see could strike next month, fainter and finer round an ally's or a neutral's ground. ")
 		TEXT("Click where it should go and click again to send it, or drag the flag there. An attack first shows both armies and the odds: SEND THEM IN fights it, CALL IT OFF does not. Esc puts the army down.\n")
@@ -6862,9 +6867,29 @@ void ACampaignPlayerController::OpenHowToPlay()
 		TEXT("Marching onto amber ground means declaring war. The game first tells you who that country's friends are and what will follow, and nothing happens unless you say yes.\n")
 		TEXT("DIPLOMACY shows who is at war, where every neutral stands between the Axis and the Allies, and lets you court a neutral with political capital. ")
 		TEXT("A small country chooses its own path there: join a side, stand alone, or found the League with a willing neighbour."));
-	Add(TEXT("SPIES, THE FOG OF WAR AND THE LAST ACT"),
+	{
+		// (Each of the service's newer tools is named only where its switch is on, as the war stands.)
+		const FCampaignSession* Told = GetSession();
+		const bool bReports = Told && Told->GetView().bSpyLies, bDrops = Told && Told->GetView().bSpyDrop, bDummies = Told && Told->GetView().bOpsDummy;
+		FString Spies = IsSlimBarStyle()
+			? TEXT("In the grand campaign your agents see where your armies cannot. SPIES, in the MENU on the top bar, opens THE SECRET SERVICE: ")
+			: TEXT("In the grand campaign your agents see where your armies cannot. SPIES, on the top bar, opens THE SECRET SERVICE: ");
+		Spies += TEXT("recruit agents there, and give each its work: watching, reading a government's books, sabotage, or guarding at home.\n")
+			TEXT("Your agents stand on the map. Click one to pick it up, then right-click the province it should go to: it is at work there next month.");
+		Spies += bDrops ? TEXT(" A night drop by parachute, for a price, has it there at once, with more danger.") : TEXT("");
+		if (bReports)
+		{
+			Spies += TEXT("\nNot all they hear is true, because the enemy plants false news. The INTELLIGENCE REPORT, a button in the same room, says of every army they report how sure it is. ")
+				TEXT("One that nobody has checked stands on the map with a question mark and a REPORTED tag. Before you march on it, PHOTOGRAPH IT sends aircraft to look now, or SEND A PATROL sends men across from your front by night, back next month.");
+		}
+		Spies += bDummies ? TEXT("\nYou can fool the enemy the same way: a DUMMY ARMY of rubber tanks, set out from that room on your own front, draws the enemy's reserves toward it for a few months, or until it is seen through.") : TEXT("");
+		FDocumentSection& Section = Guide.Sections.AddDefaulted_GetRef();
+		Section.Heading = TEXT("YOUR SPIES");
+		Section.Body = Spies;
+	}
+	Add(TEXT("THE FOG OF WAR AND THE LAST ACT"),
 		TEXT("In the grand campaign you see only what your armies and your agents can see. A foreign army far off shows as a flag with a question mark, or not at all. ")
-		TEXT("DIPLOMACY has a door to THE SECRET SERVICE, where you recruit agents, send them to the province selected on the map, and give them work: watching, reading a government's books, sabotage, or guarding at home. The fog can be lifted there if you would rather see everything.\n")
+		TEXT("If you would rather see everything, the fog can be lifted in THE SECRET SERVICE.\n")
 		TEXT("When the war between the alliances is decided, DIPLOMACY gains a door to THE LAST ACT. You can take the victory and keep the peace, or choose World Domination, where every nation still standing fights every other."));
 	// (Release 2, tc.UI.BuildDoor; the campaign playtest of 22 December 2026: the Guide named the ARSENAL, a door the
 	// one BUILD door hides. Each sentence is said whole for either case, as THE TABLE's is for the trackpad.)
@@ -6893,6 +6918,20 @@ void ACampaignPlayerController::OpenHowToPlay()
 		FDocumentSection& Section = Guide.Sections.AddDefaulted_GetRef();
 		Section.Heading = ArmsHeading();
 		Section.Body = Arms;
+	}
+	if (IsTownStandingStyle() || IsBuildDoorStyle())
+	{
+		FDocumentSection& Section = Guide.Sections.AddDefaulted_GetRef();
+		Section.Heading = TEXT("YOUR TOWNS");
+		Section.Body = IsTownStandingStyle()
+			? TEXT("The number on the tag by a town's name, 1 to 9, says what the town is worth: what it pays its country each month, and how much it counts toward winning the war. Each notch at the tag's foot is a factory.")
+			: TEXT("");
+		if (IsBuildDoorStyle())
+		{
+			Section.Body += Section.Body.IsEmpty() ? TEXT("") : TEXT("\n");
+			Section.Body += TEXT("BUILD lists every town you hold with the building your staff would choose there, what it costs and what it does; the arrow at the end of a town's row shows the others. ")
+				TEXT("A town puts up one building at a time. In a city or a capital you can pay once for a second builders' yard, and two go up together.");
+		}
 	}
 	Add(TEXT("OIL AND SUPPLIES"),
 		TEXT("In the grand campaign a great power keeps stocks of oil and of supplies. The two gauges under the treasury show how full the depots are and how many months they will last; rest the mouse on one to read where it comes from and where it goes. ")
@@ -8247,12 +8286,14 @@ void ACampaignPlayerController::AskLessons()
 	// (and the practice battle's STAFF NOTES FROM THE FIRST turned them on from the first: the map's on too)
 	else if (FieldNotesStore::TakeOnAsked())
 	{
-		LessonActsOwed.Insert(FString(TEXT("on")), 0);
+		// ("field": notes he had switched off are on again; an ordinary war of his is not taught from the first lesson for it)
+		LessonActsOwed.Insert(FString(TEXT("field")), 0);
 	}
 	// What is owed first, in the order it was done; then the desk as the screen stands now. Every lesson stamped on
 	// the way is gathered, for the note on the screen to take its stamp. (Lesson 10's note says its words for the
-	// ARSENAL while the ARSENAL is open: the UI director, build 1640.)
-	Session->SetLessonPageOpen(bArsenalOpen);
+	// ARSENAL while the ARSENAL is open: the UI director, build 1640. Behind the one BUILD door, tc.UI.BuildDoor, that room
+	// is THE HOME FRONT.)
+	Session->SetLessonPageOpen(bArsenalOpen || (IsBuildDoorStyle() && IsHomeFrontOpen()));
 	TArray<FString> Stamped;
 	FLessonDesk Desk;
 	for (const TPair<FString, bool>& Deed : LessonDeedsOwed)
@@ -8586,6 +8627,56 @@ void ACampaignPlayerController::AimLesson()
 		}
 		return Aim.Kind == FLessonAim::Ground;
 	};
+	// (Release 2, the guided start: the note on agents.) An agent of his framed whole: the one in that province first.
+	auto FrameAgent = [&](int32 Region) -> bool
+	{
+		for (int32 Pass = 0; Pass < 2; ++Pass)
+		{
+			for (const FViewAgent& Agent : Session->GetView().Agents)
+			{
+				FVector Foot = FVector::ZeroVector;
+				double High = 0.0;
+				FVector2D Low, Crown;
+				if ((Pass == 0) != (Agent.Region == Region) || !Map->GetAgentStandOf(Agent.Id, Foot, High)
+					|| !ProjectWorldLocationToScreen(Foot, Low) || !ProjectWorldLocationToScreen(Foot + FVector(0.0, 0.0, High), Crown))
+				{
+					continue;
+				}
+				// (as GetAgentInHandBox: about half as wide on the screen as he is tall, the near half of his base under his feet)
+				const double Tall = FMath::Abs(Low.Y - Crown.Y);
+				const FBox2D Box = FBox2D(FVector2D(Low.X - 0.4 * Tall, FMath::Min(Low.Y, Crown.Y)), FVector2D(Low.X + 0.4 * Tall, FMath::Max(Low.Y, Crown.Y) + 0.2 * Tall)).ExpandBy(6.0 * S);
+				if (Box.Min.X < 0.0 || Box.Min.Y < 0.0 || Box.Max.X > Width || Box.Max.Y > Height
+					|| FrameOnScreen.ContainsByPredicate([&Box](const FBox2D& Panel) { return Panel.Intersect(Box); })
+					|| (LessonNoteOnScreen.bIsValid && LessonNoteOnScreen.Intersect(Box)))
+				{
+					continue; // (one he can see and click)
+				}
+				Aim.Kind = FLessonAim::Ground;
+				Aim.Box = Box;
+				Aim.Foot = Foot;
+				return true;
+			}
+		}
+		return false;
+	};
+	// The first of the report's checks that can be ordered now, as its button's act; empty where none can.
+	auto FirstCheckOnPage = [&]() -> FString
+	{
+		for (const FPageSection& Section : Page.Sections)
+		{
+			for (const FPageRow& Row : Section.Rows)
+			{
+				for (const FPageButton& Button : Row.Buttons)
+				{
+					if (Button.bOk && (Button.Act.StartsWith(TEXT("spyrep:photo:")) || Button.Act.StartsWith(TEXT("spyrep:patrol:"))))
+					{
+						return Button.Act;
+					}
+				}
+			}
+		}
+		return FString();
+	};
 	if (Session && Map.IsValid() && !IsLessonQuiet() && !Session->GetView().Human.IsEmpty())
 	{
 		const FString& Human = Session->GetView().Human;
@@ -8634,10 +8725,29 @@ void ACampaignPlayerController::AimLesson()
 				}
 				// ---- (release 2, tc.UI.BuildDoor; Brian, 16 December 2026: "i still dont find an easy place to build units?")
 				// Through the BUILD door the board stands where the arsenal stood: the pointer is on its first RAISE that can be
-				// given (the board names it "order"), while the desk is his own.
-				else if (Id == TEXT("build") && IsBuildDoorStyle() && IsHomeFrontOpen() && !(Build && Build->bStaff))
+				// given (the board names it "order"). (While the staff has the desk too: what he orders there by hand goes out.)
+				else if (Id == TEXT("build") && IsBuildDoorStyle() && IsHomeFrontOpen())
 				{
 					OnScreen(TEXT("order"));
+				}
+				// ---- (end release 2)
+				// ---- (release 2, the guided start: the four notes after the ten)
+				else if (Id == TEXT("town") && IsHomeFrontOpen())
+				{
+					OnScreen(TEXT("townbuild")); // (the first BUILD on the board that can be pressed)
+				}
+				else if (Id == TEXT("report") && bPageOpen && Page.Id == TEXT("spies"))
+				{
+					OnScreen(TEXT("act:open:spyreport"));
+				}
+				else if (Id == TEXT("report") && bPageOpen && Page.Id == TEXT("spyreport"))
+				{
+					// (PHOTOGRAPH IT or SEND A PATROL, whichever comes first on the page and can be given)
+					const FString First = FirstCheckOnPage();
+					if (!First.IsEmpty())
+					{
+						OnScreen(FName(*(TEXT("act:") + First)));
+					}
 				}
 				// ---- (end release 2)
 			}
@@ -8700,8 +8810,32 @@ void ACampaignPlayerController::AimLesson()
 			}
 			else if (Id == TEXT("build"))
 			{
-				OnScreen(Build && Build->bStaff ? TEXT("depth") : TEXT("arsenal"));
+				// (Behind the one BUILD door his own orders go out while the staff has the desk: the door itself, then.)
+				OnScreen(Build && Build->bStaff && !IsBuildDoorStyle() ? TEXT("depth") : TEXT("arsenal"));
 			}
+			// ---- (release 2, the guided start: the four notes after the ten)
+			else if (Id == TEXT("goals"))
+			{
+				OnScreen(TEXT("goals"));
+			}
+			else if (Id == TEXT("town"))
+			{
+				OnScreen(TEXT("arsenal"));
+			}
+			else if (Id == TEXT("agent"))
+			{
+				// "Click one on the map": the agent in the province the note names, or the first of his that he can see; with one
+				// in his hand the ground is his to choose; and where none can be seen, the room that lists them all.
+				if (AgentInHand == INDEX_NONE && !FrameAgent(LessonNote.Region))
+				{
+					OnScreen(IsSlimBarStyle() && !bSlimMenuOpen ? TEXT("slimmenu") : TEXT("spies"));
+				}
+			}
+			else if (Id == TEXT("report"))
+			{
+				OnScreen(IsSlimBarStyle() && !bSlimMenuOpen ? TEXT("slimmenu") : TEXT("spies"));
+			}
+			// ---- (end release 2)
 		}
 	}
 	LessonAim = Aim;
@@ -9593,7 +9727,7 @@ void ACampaignPlayerController::PlayerTick(float DeltaTime)
 		}
 		if (const FCampaignSession* Seen = GetSession())
 		{
-			uint32 Key = (LessonCardOpen() ? 1u : 0u) | (bWatching ? 2u : 0u) | (Seen->GetView().bHumanUp ? 4u : 0u) | (bArsenalOpen ? 8u : 0u);
+			uint32 Key = (LessonCardOpen() ? 1u : 0u) | (bWatching ? 2u : 0u) | (Seen->GetView().bHumanUp ? 4u : 0u) | (bArsenalOpen ? 8u : 0u) | (IsHomeFrontOpen() ? 16u : 0u);
 			Key = HashCombine(Key, GetTypeHash(Seen->GetView().Turn));
 			for (const int32 Id : PickedCorps)
 			{

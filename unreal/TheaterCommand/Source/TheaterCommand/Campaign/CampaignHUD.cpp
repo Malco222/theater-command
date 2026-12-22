@@ -6602,6 +6602,14 @@ namespace
 			L.StateY = Y;
 			Y += 22.0;
 			const double RowW = 640.0 - 2.0 * Pad;
+			// (The guided start, December: with the four notes after the ten the rows stand a little closer, so that the page
+			// still fits the table at screen size LARGE, where it is 900 units high.)
+			int32 RowsAll = 0;
+			for (const auto& Rows : Guide.Groups)
+			{
+				RowsAll += Rows.Num();
+			}
+			const double RowHigh = RowsAll > 10 ? 34.0 : 38.0, RowGap = RowsAll > 10 ? 5.0 : 6.0;
 			for (int32 Group = 0; Group < Guide.Groups.Num(); ++Group)
 			{
 				Y += 14.0;
@@ -6617,7 +6625,7 @@ namespace
 				{
 					if (Index > 0)
 					{
-						Y += 6.0;
+						Y += RowGap;
 					}
 					FRowLaid& Each = L.Rows.AddDefaulted_GetRef();
 					Each.Row = Guide.Groups[Group][Index];
@@ -6635,7 +6643,7 @@ namespace
 					{
 						Each.Names.Add(FString());
 					}
-					Each.High = 38.0 + (Each.Names.Num() - 1) * L.NameStep;
+					Each.High = RowHigh + (Each.Names.Num() - 1) * L.NameStep;
 					const double Middle = Y + Each.High * 0.5;
 					if (bDone)
 					{
@@ -7602,7 +7610,7 @@ namespace
 										SNew(SBox)
 										.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetSession() && Controller->GetSession()->GetView().PageIds.Contains(TEXT("spies")) ? EVisibility::Visible : EVisibility::Collapsed; })
 										[
-											MakeDoor(9, TEXT("SPIES"), TEXT("The secret service: your agents, where they are and what they report, and recruiting more. The number is the enemy agents your hunters have uncovered, and your agents newly at work this month."), [this]() { Controller->OpenPage(TEXT("spies")); }, [this]() { return Controller->GetSpiesWaiting(); })
+											Aimed(TEXT("spies"), MakeDoor(9, TEXT("SPIES"), TEXT("The secret service: your agents, where they are and what they report, and recruiting more. The number is the enemy agents your hunters have uncovered, and your agents newly at work this month."), [this]() { Controller->OpenPage(TEXT("spies")); }, [this]() { return Controller->GetSpiesWaiting(); }))
 										]
 									]
 									+ SHorizontalBox::Slot().AutoWidth()
@@ -7784,7 +7792,7 @@ namespace
 									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)
 									[
 										SNew(SHorizontalBox)
-										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 3.0f, 0.0f)[MapButton(TEXT("GOALS"), TEXT("What winning means for your country, and how far you have got. (O)"), [this]() { Controller->OpenGoals(); })]
+										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 3.0f, 0.0f)[Aimed(TEXT("goals"), MapButton(TEXT("GOALS"), TEXT("What winning means for your country, and how far you have got. (O)"), [this]() { Controller->OpenGoals(); }))]
 										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 0.0f, 0.0f)[MapButton(TEXT("CAPITAL"), TEXT("Look at your capital. (C, or Home)"), [this]() { Controller->GoToCapital(); })]
 									]
 									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)
@@ -7807,7 +7815,7 @@ namespace
 										SNew(SHorizontalBox)
 										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(0.0f, 0.0f, 3.0f, 0.0f)[MapButton(TEXT("FORCES"), TEXT("Every army, fleet and airfield you command, each with a way to go to it. (L)"), [this]() { Controller->OpenForces(); })]
 										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 3.0f, 0.0f)[MapButton(TEXT("REPORT"), TEXT("What every nation did last month, each with a way to go and look. (R)"), [this]() { Controller->OpenReports(); })]
-										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 0.0f, 0.0f)[MapButton(TEXT("GOALS"), TEXT("What winning means for your country, and how far you have got. (O)"), [this]() { Controller->OpenGoals(); })]
+										+ SHorizontalBox::Slot().FillWidth(1.0f).Padding(3.0f, 0.0f, 0.0f, 0.0f)[Aimed(TEXT("goals"), MapButton(TEXT("GOALS"), TEXT("What winning means for your country, and how far you have got. (O)"), [this]() { Controller->OpenGoals(); }))]
 									]
 									+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 5.0f, 0.0f, 0.0f)
 									[
@@ -15070,7 +15078,10 @@ namespace
 				}
 				// (Release 2, tc.UI.SlimBar) The tall doors put away for the slim row, switched on OPTIONS in the middle of a war,
 				// keep the place they last stood at: a door in a row that is put away is not pointed at.
-				if (const TSharedPtr<SWidget> Door = Each.Value.Pin(); ACampaignPlayerController::IsSlimBarStyle() && Door.IsValid() && !IsShownNow(Door.ToSharedRef()))
+				// (And the doors that stand in two places, one of them put away: GOALS over and under the small map, SPIES in the
+				// round doors and in the slim row's MENU.)
+				const bool bTwoPlaces = Each.Key == TEXT("goals") || Each.Key == TEXT("spies");
+				if (const TSharedPtr<SWidget> Door = Each.Value.Pin(); (bTwoPlaces || ACampaignPlayerController::IsSlimBarStyle()) && Door.IsValid() && !IsShownNow(Door.ToSharedRef()))
 				{
 					continue;
 				}
@@ -15316,7 +15327,7 @@ namespace
 					]
 					+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(4.0f, 0.0f, 0.0f, 0.0f)
 					[
-						MenuDoor
+						Aimed(TEXT("slimmenu"), MenuDoor)
 					]
 				];
 		}
@@ -15394,7 +15405,7 @@ namespace
 							SNew(SBox)
 							.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->GetSession() && Controller->GetSession()->GetView().PageIds.Contains(TEXT("spies")) ? EVisibility::Visible : EVisibility::Collapsed; })
 							[
-								SlimRow(9, TEXT("SPIES"), TEXT(""), TEXT("The secret service: your agents, where they are and what they report, and recruiting more. The number is the enemy agents your hunters have uncovered, and your agents newly at work this month."), [this]() { Controller->OpenPage(TEXT("spies")); }, [this]() { return SlimSpies(); })
+								Aimed(TEXT("spies"), SlimRow(9, TEXT("SPIES"), TEXT(""), TEXT("The secret service: your agents, where they are and what they report, and recruiting more. The number is the enemy agents your hunters have uncovered, and your agents newly at work this month."), [this]() { Controller->OpenPage(TEXT("spies")); }, [this]() { return SlimSpies(); }))
 							]
 						]
 						+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 5.0f)
@@ -19383,9 +19394,10 @@ namespace
 		 * and what the province pays each month; its plots as marks (built in brass with its level, going up with a brass
 		 * edge, free with the kit's line); the building the staff would choose for it, what that costs and does, and BUILD;
 		 * or what is going up, when it is due, and TAKE IT BACK in the month it was ordered. The chevron unfolds the town's
-		 * other buildings and its plan; the sight shows the place on the map.
+		 * other buildings and its plan; the sight shows the place on the map. bAim: its BUILD is the one the staff note on
+		 * towns points at (the guided start), the first on the board that can be pressed.
 		 */
-		TSharedRef<SWidget> HomeTownRow(const FHomeTown& Town, bool bUnfolded)
+		TSharedRef<SWidget> HomeTownRow(const FHomeTown& Town, bool bUnfolded, bool bAim)
 		{
 			const FTownLook& Look = TownLook();
 			const FHomeLook& Home = HomeLook();
@@ -19469,6 +19481,10 @@ namespace
 				Middle->AddSlot().AutoHeight()[HomeName(TEXT("civic-") + Best.Line, Best.Label, FString::Printf(TEXT("%s  \u00B7  %s"), *Cash(Best.Cost), *HomeMonths(Best.Months)), Cream)];
 				Middle->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)[HomeWords(Best.bOk || Best.Why.IsEmpty() ? Best.Effect : Best.Why)];
 				Order = Build(Best, Town.Town, false);
+				if (bAim)
+				{
+					Order = Aimed(TEXT("townbuild"), Order);
+				}
 			}
 			else
 			{
@@ -19911,6 +19927,7 @@ namespace
 			};
 			TSharedRef<SVerticalBox> Towns = SNew(SVerticalBox);
 			int32 Fit = 0, Listed = 0;
+			bool bBuildAimed = false; // (the guided start: the staff note on towns points at the first BUILD that can be pressed)
 			for (const FHomeTown& Town : Board.Towns)
 			{
 				const bool bCan = Town.State == TEXT("ready") || Town.State == TEXT("short");
@@ -19922,7 +19939,9 @@ namespace
 				if (Listed < Most)
 				{
 					++Listed;
-					Towns->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 6.0f)[HomeTownRow(Town, Unfolded == Town.Region)];
+					const bool bFirstBuild = !bBuildAimed && !Town.bGoing && Town.bBest && Town.Best.bOk;
+					bBuildAimed |= bFirstBuild;
+					Towns->AddSlot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 6.0f)[HomeTownRow(Town, Unfolded == Town.Region, bFirstBuild)];
 				}
 			}
 			if (Fit == 0)
