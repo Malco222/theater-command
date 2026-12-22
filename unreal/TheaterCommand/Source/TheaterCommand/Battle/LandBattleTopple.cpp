@@ -5,7 +5,9 @@
 // to is torn as a hedge cutter tears it (TearBank, MakeBreaches's own). Looks only: nothing in any fight reads it.
 //
 // "-TheaterLandTrial=knockdown" turns it on (the ship list's "knockdown" row); without it nothing here is filled, asked or
-// drawn. With "bigtrees" besides, the trees too thick for a vehicle stand, and the rules' drill is told where they are. "-TheaterLandKnockDownCopies=N": how many of the field's great copies are touched in one frame (3).
+// drawn. "-TheaterLandKnockDownCopies=N": how many of the field's great copies are touched in one frame (3).
+// With "bigtrees" besides (its own row), the trees too thick for a vehicle stay up, and the rules' drill is told where they
+// stand, so that it drives her round them (TrunksForTheRules).
 
 #include "Battle/LandBattle.h"
 
@@ -160,7 +162,7 @@ FString ALandBattle::TrunksForTheRules()
 	{
 		return FString();
 	}
-	// (a hedged country has some forty thousand: four plain numbers each, in centimetres off the field's corner)
+	// (a hedged country has some forty thousand: four plain numbers each, metres from the field's corner, to the centimetre)
 	FString Out;
 	Out.Reserve(static_cast<int32>(All.size()) * 24 + 2);
 	Out.AppendChar(TEXT('['));
