@@ -298,6 +298,11 @@ namespace
 		// (AAirBattle's AirRowsRead); its key begins "fly" so it is never sent to the land rules. Off here and in
 		// Release2Ship.cpp until its Mac pictures are seen; -TheaterAirGlass on for a run, -TheaterAirNoGlass off.)
 		{ TEXT("flyGlass"), TEXT("See-through glass: the crews in their aircraft"), TEXT("In the battle in the air, the glass of an aircraft near you is clear: you see the bombardier in the nose, the pilots at their windows, the gunners in their turrets and a fighter pilot's head in his canopy, with the sky and the sun caught in the panes. Off: glass painted solid blue."), TEXT("TheaterAirNoGlass"), false, TEXT("TheaterAirGlass") },
+		// (Guns and turrets follow their fire, release 2, pass 4 of 22 December 2026, AIR-SCENE.md item 115: the turrets and hand
+		// guns drawn never moved, so a top turret fired aft with its barrels ahead. Looks only. Off here and in Release2Ship.cpp
+		// until its Mac pictures; -TheaterAirGunsTurn turns it on for a run, -TheaterAirNoGunsTurn off; it needs flyGunTrue. The
+		// air battle reads it once as a battle opens; its key begins "fly" so it is never sent to the land rules.)
+		{ TEXT("flyGunsTurn"), TEXT("Guns and turrets follow their fire"), TEXT("In the battle in the air, a bomber's turrets and hand guns near you turn to the fighter each gunner is firing at, no faster than a man or a turret can, and go back to rest after. Needs \"Gunners' fire true to their guns\". Off: they stay as modelled, whichever way their fire goes."), TEXT("TheaterAirNoGunsTurn"), false, TEXT("TheaterAirGunsTurn") },
 		// (Earned colours, Brian 25 November 03:27Z: "unique colorings or markings like the tuskegee airmen". Off until the
 		// art director has scored the Mac's stills (the historian checked the palette twice); -TheaterAirUnitColours turns it
 		// on for a run, -TheaterAirNoUnitColours off. The air battle reads it (Battle/AirBattleUnitColours.cpp); never sent to the
