@@ -147,8 +147,8 @@ int main(int Argc, char** Argv)
 	const std::string Models = Argv[1], Source = Argv[2];
 
 	std::printf("G1 the aircraft files: glass triangles see-through, wall triangles drawn facing in as well\n");
-	const char* Crewed[] = { "B17Fine", "Betty", "Bf109", "BomberFine", "C202", "CarrierFighter", "D520", "Dauntless", "Devastator", "Fighter", "Fw190", "He111Fine", "Hellcat", "Hurricane", "Kate",
-		"LancasterFine", "LeO451", "Me262", "Mustang", "MustangBare", "Nell", "Pe2", "SM79", "Spitfire", "StukaFine", "SturmovikFine", "Val", "Warhawk", "Wellington", "Wildcat", "Yak", "Zero" };
+	const char* Crewed[] = { "B17Fine", "Betty", "Bf109", "BomberFine", "C202", "CarrierFighter", "D520", "Dauntless", "DauntlessFine", "Devastator", "Fighter", "Fw190", "He111Fine", "Hellcat", "Hurricane", "Kate", "KateFine",
+		"LancasterFine", "LeO451", "Me262", "Mustang", "MustangBare", "Nell", "Pe2", "SM79", "Spitfire", "StukaFine", "SturmovikFine", "Val", "ValFine", "Warhawk", "Wellington", "Wildcat", "Yak", "Zero" };
 	for (const char* Name : Crewed)
 	{
 		Craft Made;
@@ -209,7 +209,7 @@ int main(int Argc, char** Argv)
 		Craft Hair = Made;
 		for (size_t K = 0; K < Hair.Points.size(); ++K) Hair.Points[K] += (K % 3 == 0 ? 1.0 : -1.0) * 1.0e-9;
 		const AirGlass::Opened Off = AirGlass::Open(Are, Hair.Paints, Hair.Points, Hair.Facings, Hair.Triangles);
-		const bool bRight = std::set<std::string>{ "Dauntless", "Kate", "Val" }.count(Name) == 1; // (these three files' men are right already)
+		const bool bRight = std::set<std::string>{ "Dauntless", "DauntlessFine", "Kate", "Val" }.count(Name) == 1; // (the three of 19 November's men are right already; the finer Dauntless's, her gunner in the open, are turned in her file: Tools/planes_fine.py)
 		const AirGlass::Opened Again = AirGlass::Open(Are, After.Paints, After.Points, After.Facings, After.Triangles);
 		Check(NotMen == 0 && Got.Turned.empty() == bRight && Off.Turned == Got.Turned && Off.Panes == Got.Panes && Again.Turned.empty() && Again.Panes == Got.Panes && Again.Lining == Got.Lining,
 			std::string(Name) + ": her men right side out", std::to_string(Got.Turned.size()) + " triangles of theirs turned");

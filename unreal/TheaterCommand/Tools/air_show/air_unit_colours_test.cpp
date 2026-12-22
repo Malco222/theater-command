@@ -75,6 +75,7 @@ namespace
 		{ "He111Fine", { false, 2, 1 } }, { "StukaFine", { false, 1, 1 } }, { "SturmovikFine", { false, 1, 1 } }, { "BomberFine", { false, 2, 1 } },
 		// (and the Lancaster of 22 December, the same row: four engines, two fins)
 		{ "LancasterFine", { false, 4, 2 } },
+		{ "DauntlessFine", { false, 1, 1 } }, { "KateFine", { false, 1, 1 } }, { "ValFine", { false, 1, 1 } },
 			// (the silver Mustang, Content/Models/MustangBare.json, the Battle rules card's "Silver Mustang": her bare metal
 			// file, drawn in place of Mustang.json with the row on; one engine, one fin)
 			{ "MustangBare", { true, 1, 1 } },

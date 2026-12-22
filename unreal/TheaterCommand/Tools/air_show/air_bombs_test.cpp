@@ -246,7 +246,7 @@ namespace
 		const std::map<std::string, int> Lets = { { "B17", 12 }, { "B17Fine", 12 }, { "Lancaster", 14 }, { "LancasterFine", 14 }, { "He111", 8 }, { "He111Fine", 8 }, { "Betty", 4 },
 			{ "SM79", 5 }, { "SturmovikFine", 4 }, { "Nell", 2 }, { "Wellington", 9 }, { "Pe2", 4 }, { "LeO451", 6 }, { "Bomber", 6 }, { "BomberFine", 6 } };
 		const std::map<std::string, std::string> Whose = { { "Lancaster", "UK" }, { "LancasterFine", "UK" }, { "Wellington", "UK" }, { "He111", "GER" }, { "He111Fine", "GER" }, { "StukaFine", "GER" }, { "Bomber", "GER" },
-			{ "BomberFine", "USA" }, { "Betty", "JAP" }, { "Nell", "JAP" }, { "Kate", "JAP" }, { "Val", "JAP" }, { "SM79", "ITA" }, { "Pe2", "SOV" }, { "SturmovikFine", "SOV" }, { "LeO451", "FRA" } };
+			{ "BomberFine", "USA" }, { "Betty", "JAP" }, { "Nell", "JAP" }, { "Kate", "JAP" }, { "KateFine", "JAP" }, { "Val", "JAP" }, { "ValFine", "JAP" }, { "SM79", "ITA" }, { "Pe2", "SOV" }, { "SturmovikFine", "SOV" }, { "LeO451", "FRA" } };
 		std::vector<std::string> Files;
 		for (const auto& Each : std::filesystem::directory_iterator(Models)) if (Each.path().extension() == ".json") Files.push_back(Each.path().stem().string());
 		std::sort(Files.begin(), Files.end());

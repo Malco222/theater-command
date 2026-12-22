@@ -227,6 +227,10 @@ namespace
 			{ "B5N", "Kate", { { "top", { "turret.1" } } } },
 			{ "D3A", "Val", { { "top", { "turret.1" } } } },
 			{ "SBD", "Dauntless", { { "top", { "turret.1", "turret.2" } } } },
+			// (and by their finer files, the row flyPlanesFine on)
+			{ "B5N", "KateFine", { { "top", { "turret.1" } } } },
+			{ "D3A", "ValFine", { { "top", { "turret.1" } } } },
+			{ "SBD", "DauntlessFine", { { "top", { "turret.1", "turret.2" } } } },
 			{ "TBD", "Devastator", { { "top", { "turret.1" } } } },
 			{ "Stuka", "StukaFine", { { "top", { "turret.1" } } } },
 			{ "Sturmovik", "SturmovikFine", { { "top", { "turret.1" } } } },
@@ -298,9 +302,12 @@ namespace
 				Files[Each.File] = Read;
 			}
 			const AirFeed::Json& J = Files[Each.File];
+			const std::string Whose = Each.File;
+			AirShow::SetFinePlanes(Whose == "KateFine" || Whose == "ValFine" || Whose == "DauntlessFine");
 			const AirShow::Shape Off = AirShow::ShapeOf(Each.Model, false);
 			AirShow::Shape On = Off;
 			AirShow::LayTrueGuns(On, Each.Model);
+			AirShow::SetFinePlanes(false);
 			const bool bOwn = std::string(Each.File) != "BomberFine" || std::string(Each.Model).rfind("Bomber", 0) == 0;
 			const double Fit = bOwn ? 1.0 : Off.Span / 19.8; // (AAirBattle::ShapeFor: a stand-in to the battle's span)
 			double Worst = 0.0, WorstOff = 0.0, WorstGun = 0.0;

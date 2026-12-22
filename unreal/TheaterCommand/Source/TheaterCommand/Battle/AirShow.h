@@ -495,17 +495,17 @@ namespace AirShow
 	/**
 	 * The finer bombers and attack aircraft (the Battle rules card's "Finer bombers and attack aircraft", row flyPlanesFine):
 	 * whether this battle draws the He 111, the Stuka, the Sturmovik, the plain twin-engined bomber and (22 December)
-	 * the Lancaster from the modeller's
+	 * the Lancaster, the Dauntless, the Kate and the Val from the modeller's
 	 * newer files, set once as an air battle begins (AAirBattle::PlanesFineRead) and read by ShapeOf, whose He 111, Stuka,
 	 * plain bomber and Lancaster then have their engines where those files' sockets put them (spans, lengths and gunners' stations
-	 * the same). Off unless set.
+	 * the same), and by LayTrueGuns, whose Dauntless then has her finer file's guns and their travel. Off unless set.
 	 */
 	void SetFinePlanes(bool bOn);
 	bool FinePlanes();
-	/** The model file of the five when bFine: "He111Fine", "StukaFine", "SturmovikFine", "LancasterFine", and "BomberFine" for "Bomber" or a
+	/** The model file of the eight when bFine: "He111Fine", "StukaFine", "SturmovikFine", "LancasterFine", "DauntlessFine", "KateFine", "ValFine", and "BomberFine" for "Bomber" or a
 	 * nation's stand-in "Bomber:<nation>"; any other name, or bFine false, its own. (Apart from FileOf, which is the B-17's.) */
 	std::string FinePlaneFileOf(const std::string& Kind, bool bFine);
-	/** Whether a shape's name ("He111Fine:GER") is one of the five finer files' (their close-up copies are counted). */
+	/** Whether a shape's name ("He111Fine:GER") is one of the eight finer files' (their close-up copies are counted). */
 	bool IsFinePlaneShape(const std::string& ShapeKey);
 	/** Where a slot of a group's formation lies (the flyover frames its lead three by it). */
 	Vec SlotOf(const Group& G, int Slot);

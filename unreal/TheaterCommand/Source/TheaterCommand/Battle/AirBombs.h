@@ -762,13 +762,13 @@ namespace AirBombs
 		}
 		static const std::pair<const char*, const char*> ByModel[] = {
 			{ "b17", "us-500" }, { "b17fine", "us-500" }, { "b24", "us-500" }, { "b25", "us-500" }, { "b26", "us-500" }, { "b29", "us-500" },
-			{ "avenger", "us-500" }, { "tbf", "us-500" }, { "devastator", "us-500" }, { "dauntless", "us-1000" }, { "sbd", "us-1000" },
+			{ "avenger", "us-500" }, { "tbf", "us-500" }, { "devastator", "us-500" }, { "dauntless", "us-1000" }, { "dauntlessfine", "us-1000" }, { "sbd", "us-1000" },
 			{ "helldiver", "us-1000" },
 			{ "lancaster", "gb-1000" }, { "lancasterfine", "gb-1000" }, { "halifax", "gb-1000" }, { "stirling", "gb-1000" }, { "wellington", "gb-500" }, { "blenheim", "gb-500" },
 			{ "he111", "de-250" }, { "he111fine", "de-250" }, { "ju88", "de-250" }, { "do17", "de-250" }, { "stuka", "de-500" },
 			{ "stukafine", "de-500" }, { "ju87", "de-500" },
-			{ "betty", "jp-250" }, { "g4m", "jp-250" }, { "nell", "jp-250" }, { "g3m", "jp-250" }, { "val", "jp-250" }, { "d3a", "jp-250" },
-			{ "kate", "jp-800" }, { "b5n", "jp-800" },
+			{ "betty", "jp-250" }, { "g4m", "jp-250" }, { "nell", "jp-250" }, { "g3m", "jp-250" }, { "val", "jp-250" }, { "valfine", "jp-250" }, { "d3a", "jp-250" },
+			{ "kate", "jp-800" }, { "katefine", "jp-800" }, { "b5n", "jp-800" },
 			{ "sturmovik", "su-100" }, { "sturmovikfine", "su-100" }, { "il2", "su-100" }, { "pe2", "su-100" },
 			{ "sm79", "it-250" },
 		};

@@ -69,7 +69,7 @@ namespace AirShow
 	std::string FinePlaneFileOf(const std::string& Kind, bool bFine)
 	{
 		if (!bFine) return Kind;
-		if (Kind == "He111" || Kind == "Stuka" || Kind == "Sturmovik" || Kind == "Lancaster") return Kind + "Fine";
+		if (Kind == "He111" || Kind == "Stuka" || Kind == "Sturmovik" || Kind == "Lancaster" || Kind == "Dauntless" || Kind == "Kate" || Kind == "Val") return Kind + "Fine";
 		// (the plain twin-engined bomber, by its own name or as a nation's stand-in, "Bomber:SOV")
 		if (Kind == "Bomber" || Kind.rfind("Bomber:", 0) == 0) return "BomberFine";
 		return Kind;
@@ -77,7 +77,7 @@ namespace AirShow
 
 	bool IsFinePlaneShape(const std::string& ShapeKey)
 	{
-		for (const char* Each : { "He111Fine:", "StukaFine:", "SturmovikFine:", "BomberFine:", "LancasterFine:" })
+		for (const char* Each : { "He111Fine:", "StukaFine:", "SturmovikFine:", "BomberFine:", "LancasterFine:", "DauntlessFine:", "KateFine:", "ValFine:" })
 		{
 			if (ShapeKey.rfind(Each, 0) == 0) return true;
 		}
@@ -131,6 +131,9 @@ namespace AirShow
 		else if (Model == "Pe2" || Model == "Pe-2") { S.Span = 17.2; S.Long = 12.7; Engines({ -2.3, 2.3 }, 4.3, -0.3); Bomber(12.7, 1.4); }
 		else if (Model == "LeO451" || Model == "LeO 451") { S.Span = 22.5; S.Long = 17.2; Engines({ -2.75, 2.75 }, 6.0, -0.7); Bomber(17.2, 1.6); }
 		else if (Model == "SM79" || Model == "SM.79") { S.Span = 21.2; S.Long = 16.2; S.Engines = { Vec(5.5, -2.6, -0.7), Vec(7.1, 0.0, -0.15), Vec(5.5, 2.6, -0.7) }; Bomber(16.2, 1.8); }
+		// (the carrier aircraft keep these numbers with the finer files too, the row flyPlanesFine on: a fighter's aim is
+		// taken at them, and the finer Dauntless's own socket, 0.35 m from hers here, changed which aircraft fell first over
+		// Midway. Fire and smoke start from here, inside each one's cowling: 0.07 m from the Kate's socket, 0.15 the Val's)
 		else if (Model == "B5N" || Model == "B6N") { S.Span = 15.5; S.Long = 10.3; Engines({ 0.0 }, 4.4, 0.0); Bomber(10.3, 1.2); }
 		else if (Model == "D3A" || Model == "D4Y") { S.Span = 14.4; S.Long = 10.2; Engines({ 0.0 }, 4.4, 0.0); Bomber(10.2, 1.2); S.bDive = true; }
 		else if (Model == "SBD" || Model == "SB2C" || Model == "Skua") { S.Span = 12.7; S.Long = 10.1; Engines({ 0.0 }, 4.3, 0.0); Bomber(10.1, 1.2); S.bDive = true; }
@@ -213,12 +216,16 @@ namespace AirShow
 				{ "Kate", { { { "turret.1", -1.23, 0.0, 0.71 } }, -0.20 } },
 				{ "Val", { { { "turret.1", -0.30, 0.0, 0.82 } }, 0.10 } },
 				{ "Dauntless", { { { "turret.1", -1.58, 0.07, 1.15 }, { "turret.2", -1.58, -0.07, 1.15 } }, 0.15 } },
+				// (her finer file's, DauntlessFine.json, while the row flyPlanesFine is on: her gunner sits half a metre farther
+				// forward, and her box's middle is higher, her fin and mast taller. The finer Kate's and Val's are as above)
+				{ "DauntlessFine", { { { "turret.1", -1.07, 0.075, 0.76 }, { "turret.2", -1.07, -0.075, 0.76 } }, -0.29 } },
 				{ "Devastator", { { { "turret.1", -1.75, 0.0, 0.69 } }, -0.55 } },
 				{ "Stuka", { { { "turret.1", -1.00, 0.0, 1.03 } }, 0.10 } },
 				{ "Sturmovik", { { { "turret.1", -1.05, 0.0, 1.09 } }, 0.05 } },
 				{ "Bomber", { { { "turret.1", 7.52, 0.0, -0.39 }, { "turret.2", -2.08, 0.0, 1.04 } }, -0.20 } },
 			};
-			const auto Its = Every.find(TrueNameOf(Model));
+			auto Its = bFinePlanes ? Every.find(TrueNameOf(Model) + "Fine") : Every.end();
+			if (Its == Every.end()) Its = Every.find(TrueNameOf(Model));
 			return Its == Every.end() ? nullptr : &Its->second;
 		}
 	}
@@ -8807,7 +8814,9 @@ namespace AirShow
 				// (the row "flyGunsTurn": the gun her file has there, as the scene finds it, AirTurret::MountAt. Two of the rules'
 				// guns on the one gun she has, a Betty's two on her back: one gunner, and he can be on one fighter)
 				const bool bOwn = TrueGunsOf(C.Model) != nullptr;
-				const std::vector<AirTurret::Placed>* const Laws = AirTurret::LawsOf(bOwn ? TrueNameOf(C.Model) : "Bomber");
+				// (an aircraft with guns in today's file and in her finer one has a law for each: the row flyPlanesFine)
+				const std::vector<AirTurret::Placed>* Laws = bOwn && bFinePlanes ? AirTurret::LawsOf(TrueNameOf(C.Model) + "Fine") : nullptr;
+				if (!Laws) Laws = AirTurret::LawsOf(bOwn ? TrueNameOf(C.Model) : "Bomber");
 				const double Fit = bOwn ? 1.0 : C.Form.Span / 19.8;
 				double Least = 0.4 * Fit;
 				if (Laws) for (const AirTurret::Placed& Each : *Laws)

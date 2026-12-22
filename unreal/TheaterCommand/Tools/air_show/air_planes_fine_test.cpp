@@ -18,6 +18,10 @@
 // byte, and LancasterFine.json with it on, her four engines on her file's sockets, her underside black in both (she flew
 // by night), her far shape thinned by Tools/planes_fine.py to the others' bound.
 //
+// Since that evening (AIR-SCENE.md item 117) the carrier aircraft are the sixth, seventh and eighth: the Dauntless, the
+// Kate and the Val, whose files of 19 November already carried guns, men and glass. The Kate's and the Val's guns stand where
+// they did; the Dauntless's stand where her finer file has them with the row on, and where they did with it off.
+//
 //   air_planes_fine_test <Content/Models> <Source/TheaterCommand>
 
 #include "Battle/AirBombs.h"
@@ -33,6 +37,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -174,6 +179,10 @@ namespace
 		{ "SturmovikFine", 3743219u, 0x983ec3b324443914ull }, { "BomberFine", 4437354u, 0x73090ffd4bfb92b4ull },
 		// (the Lancaster, 22 December 2026: today's as it stood at 8b1610ac7)
 		{ "Lancaster", 1699488u, 0x7bb57f39aa2b222aull }, { "LancasterFine", 5609472u, 0xf15ec02880161190ull },
+		// (the carrier aircraft, 22 December 2026: today's as they stood at 07e481b7f)
+		{ "Dauntless", 2054242u, 0x23caa930cf24a1b3ull }, { "DauntlessFine", 3440732u, 0x339f6b261e1bca73ull },
+		{ "Kate", 3974101u, 0xa66404ffabe6906bull }, { "KateFine", 4365631u, 0x787e8a3e25ffaed6ull },
+		{ "Val", 3880666u, 0x996465a36e0bfd0cull }, { "ValFine", 4139518u, 0x440ea09f4b0b23b1ull },
 	};
 
 	/** The flight core's engines for the four before the row was there (AirShow.cpp at fb268aacc). */
@@ -182,6 +191,8 @@ namespace
 		if (Model == "He111") return { AirShow::Vec(1.6, -3.4, 0.0), AirShow::Vec(1.6, 3.4, 0.0) };
 		if (Model == "Stuka") return { AirShow::Vec(4.6, 0.0, 0.0) };
 		if (Model == "Lancaster") return { AirShow::Vec(1.8, -8.9, 0.3), AirShow::Vec(1.8, -4.2, 0.3), AirShow::Vec(1.8, 4.2, 0.3), AirShow::Vec(1.8, 8.9, 0.3) };
+		if (Model == "B5N" || Model == "D3A") return { AirShow::Vec(4.4, 0.0, 0.0) };
+		if (Model == "SBD") return { AirShow::Vec(4.3, 0.0, 0.0) };
 		return { AirShow::Vec(1.5, -3.0, 0.0), AirShow::Vec(1.5, 3.0, 0.0) };
 	}
 
@@ -209,7 +220,9 @@ int main(int Argc, char** Argv)
 		return 2;
 	}
 	const std::string Models = Argv[1], Source = Argv[2];
-	const char* const Five[] = { "He111", "Stuka", "Sturmovik", "Bomber", "Lancaster" };
+	const char* const Eight[] = { "He111", "Stuka", "Sturmovik", "Bomber", "Lancaster", "Dauntless", "Kate", "Val" };
+	// (the battle's names for the three carrier aircraft, AAirBattle::ModelFor's; the others' are their files')
+	const std::map<std::string, std::string> Called = { { "Dauntless", "SBD" }, { "Kate", "B5N" }, { "Val", "D3A" } };
 	std::string Why;
 
 	// ---- The files.
@@ -222,8 +235,9 @@ int main(int Argc, char** Argv)
 		Check(bRead && Text.size() == P.Size && Print(Text) == P.Hash, What.c_str(), std::to_string(Text.size()) + " bytes, " + Hex(Print(Text)));
 	}
 	Check(!std::filesystem::exists(Models + "/Fine") && !std::filesystem::exists(Models + "/Old/He111.json") && !std::filesystem::exists(Models + "/Old/Bomber.json")
-			&& !std::filesystem::exists(Models + "/Old/Lancaster.json"),
-		"no other file of the five the readers could take instead");
+			&& !std::filesystem::exists(Models + "/Old/Lancaster.json") && !std::filesystem::exists(Models + "/Old/Dauntless.json")
+			&& !std::filesystem::exists(Models + "/Old/Kate.json") && !std::filesystem::exists(Models + "/Old/Val.json"),
+		"no other file of the eight the readers could take instead");
 
 	// ---- Which file each model is read from.
 	std::printf("Which file each model is read from (AirShow::FinePlaneFileOf, which AAirBattle::ModelFor asks)\n");
@@ -244,26 +258,27 @@ int main(int Argc, char** Argv)
 			}
 		}
 		Check(MovedOff == 0, "row off: every model its own file", std::to_string(Files) + " files");
-		bool bFive = true;
-		for (const char* F : Five) bFive = bFive && AirShow::FinePlaneFileOf(F, true) == std::string(F) + "Fine" && std::filesystem::exists(Models + "/" + F + "Fine.json");
-		Check(MovedOn == 5 && bFive, "row on: the five, and only they, to their finer files", std::to_string(Files) + " files; moved:" + List);
+		bool bEight = true;
+		for (const char* F : Eight) bEight = bEight && AirShow::FinePlaneFileOf(F, true) == std::string(F) + "Fine" && std::filesystem::exists(Models + "/" + F + "Fine.json");
+		Check(MovedOn == 8 && bEight, "row on: the eight, and only they, to their finer files", std::to_string(Files) + " files; moved:" + List);
 		Check(AirShow::FinePlaneFileOf("Bomber:SOV", true) == "BomberFine" && AirShow::FinePlaneFileOf("Bomber:SOV", false) == "Bomber:SOV"
 				&& AirShow::FinePlaneFileOf("B17", true) == "B17" && AirShow::FinePlaneFileOf("He111Fine", true) == "He111Fine" && AirShow::FinePlaneFileOf("He 111", true) == "He 111",
 			"a nation's stand-in bomber to the finer plain bomber on, as it was off; the B-17's and every other name its own");
 		Check(AirShow::IsFinePlaneShape("He111Fine:GER") && AirShow::IsFinePlaneShape("BomberFine:SOV@19.8|SB") && AirShow::IsFinePlaneShape("StukaFine:GER|shade100")
-				&& AirShow::IsFinePlaneShape("SturmovikFine:SOV") && AirShow::IsFinePlaneShape("LancasterFine:UK|shade100") && !AirShow::IsFinePlaneShape("Lancaster:UK") && !AirShow::IsFinePlaneShape("He111:GER") && !AirShow::IsFinePlaneShape("Bomber:SOV") && !AirShow::IsFinePlaneShape("B17Fine:USA"),
-			"the close-up bound counts the five finer files' shapes and no other (the finer B-17 her own bound)");
+				&& AirShow::IsFinePlaneShape("SturmovikFine:SOV") && AirShow::IsFinePlaneShape("LancasterFine:UK|shade100") && AirShow::IsFinePlaneShape("DauntlessFine:USA") && AirShow::IsFinePlaneShape("KateFine:JAP|shade100") && AirShow::IsFinePlaneShape("ValFine:JAP")
+				&& !AirShow::IsFinePlaneShape("Kate:JAP") && !AirShow::IsFinePlaneShape("Val:JAP") && !AirShow::IsFinePlaneShape("Dauntless:USA") && !AirShow::IsFinePlaneShape("Lancaster:UK") && !AirShow::IsFinePlaneShape("He111:GER") && !AirShow::IsFinePlaneShape("Bomber:SOV") && !AirShow::IsFinePlaneShape("B17Fine:USA"),
+			"the close-up bound counts the eight finer files' shapes and no other (the finer B-17 her own bound)");
 	}
 
 	// ---- The flight core's shapes.
 	std::printf("The flight core's shapes (AirShow::ShapeOf)\n");
 	{
-		// Every model's shape the same, row off and on, but the He 111's, the Stuka's, the plain bomber's and the Lancaster's engines.
+		// Every model's shape the same, row off and on, but the He 111's, the Stuka's, the plain bomber's, and the Lancaster's engines (the three carrier aircraft keep theirs: what is flown is aimed at them).
 		AirShow::SetFinePlanes(false);
 		std::vector<std::string> Kinds;
 		for (const auto& Entry : std::filesystem::directory_iterator(Models))
 			if (Entry.path().extension() == ".json") Kinds.push_back(Entry.path().stem().string());
-		for (const char* Extra : { "Bomber:SOV", "Bomber:POL", "SB", "Ki21", "Dive:GER", "Torpedo:FRA" }) Kinds.push_back(Extra);
+		for (const char* Extra : { "Bomber:SOV", "Bomber:POL", "SB", "Ki21", "Dive:GER", "Torpedo:FRA", "SBD", "B5N", "D3A", "B6N", "D4Y", "SB2C", "TBD", "Skua" }) Kinds.push_back(Extra);
 		std::sort(Kinds.begin(), Kinds.end());
 		std::vector<AirShow::Shape> Off;
 		for (const std::string& K : Kinds) Off.push_back(AirShow::ShapeOf(K, false));
@@ -284,7 +299,7 @@ int main(int Argc, char** Argv)
 		bool bBack = true;
 		for (size_t K = 0; K < Kinds.size(); ++K) bBack = bBack && SameShape(AirShow::ShapeOf(Kinds[K], false), Off[K], true, Why);
 		Check(bBack, "row off again: every shape as before");
-		for (const char* F : { "He111", "Stuka", "Bomber", "Lancaster" })
+		for (const char* F : { "He111", "Stuka", "Bomber", "Lancaster", "SBD", "B5N", "D3A" })
 		{
 			const std::vector<AirShow::Vec> Was = EnginesBefore(F), Is = AirShow::ShapeOf(F, false).Engines;
 			bool bSame = Was.size() == Is.size();
@@ -296,8 +311,9 @@ int main(int Argc, char** Argv)
 
 	// ---- Each finer file.
 	std::printf("Each finer file: engines, airscrews, lines, triangles\n");
-	for (const char* F : Five)
+	for (const char* F : Eight)
 	{
+		const std::string Model = Called.count(F) ? Called.at(F) : std::string(F);
 		const std::string Kind = std::string(F) + "Fine";
 		std::string Text;
 		AirFeed::Json J;
@@ -307,7 +323,7 @@ int main(int Argc, char** Argv)
 		Check(bRead, (Kind + ".json read").c_str(), Why);
 		if (!bRead) continue;
 		AirShow::SetFinePlanes(true);
-		const AirShow::Shape On = AirShow::ShapeOf(F, false);
+		const AirShow::Shape On = AirShow::ShapeOf(Model, false);
 		AirShow::SetFinePlanes(false);
 		const std::vector<AirShow::Vec> Want = EnginesOfFile(J, N);
 		std::string Line;
@@ -321,6 +337,14 @@ int main(int Argc, char** Argv)
 			std::snprintf(Each, sizeof Each, "her socket engine.1 less her box's middle %.2f %.2f %.2f", Want.empty() ? 0.0 : Want[0].X, Want.empty() ? 0.0 : Want[0].Y, Want.empty() ? 0.0 : Want[0].Z);
 			Line = Each;
 			Check(bAll, "SturmovikFine: one engine socket, in her nose", Line);
+		}
+		else if (Called.count(F))
+		{
+			// (hers as with the row off, a fighter's aim being taken at it: near enough her socket that her fire starts inside her cowling)
+			const double Off = Want.size() == 1 && On.Engines.size() == 1 ? (On.Engines[0] - Want[0]).Length() : 1e9;
+			char Each[96];
+			std::snprintf(Each, sizeof Each, "%.2f m from her file's socket (at most 0.4)", Off);
+			Check(Off <= 0.4 && SameVec(On.Engines[0], EnginesBefore(Model)[0]), (Kind + ": row on, her engine where it was").c_str(), Each);
 		}
 		else
 		{
@@ -346,11 +370,48 @@ int main(int Argc, char** Argv)
 		Check(AirUnitColours::LinesTakeCoat(Kind) && !AirUnitColours::LinesTakeCoat(F), (Kind + ": her rivet and seam lines take the coat's colour; today's file's never").c_str());
 		// Triangles: her far shape light, and a full formation's worst case (each within the close-up bound near, the rest far).
 		const size_t NearT = N.Triangles.size() / 3, FarT = Fa.Triangles.size() / 3;
-		const int Formation = std::string(F) == "He111" ? 27 : std::string(F) == "Stuka" ? 30 : std::string(F) == "Sturmovik" ? 12 : std::string(F) == "Lancaster" ? 120 : 27;
+		const int Formation = std::string(F) == "He111" ? 27 : std::string(F) == "Stuka" ? 30 : std::string(F) == "Sturmovik" ? 12 : std::string(F) == "Lancaster" ? 120 : Called.count(F) ? 72 : 27;
 		const size_t Worst = static_cast<size_t>(std::min(Formation, 8)) * NearT + static_cast<size_t>(std::max(0, Formation - 8)) * FarT;
 		char Tri[200];
 		std::snprintf(Tri, sizeof Tri, "near %zu, far %zu; %d in formation, 8 near and the rest far: %zu triangles", NearT, FarT, Formation, Worst);
 		Check(FarT <= 12000u && NearT <= 80000u, (Kind + ": far shape at most 12,000 triangles, near at most 80,000").c_str(), Tri);
+		if (Called.count(F))
+		{
+			// The carrier aircraft: the same load by either file's name; one rear gun position in each file, a law of its own for each;
+			// the guns where today's file has them with the row off, and where the finer has them with it on.
+			const char* const Flag = Model == "SBD" ? "USA" : "JAP";
+			bool bLoads = true;
+			for (const bool bTorpedo : { false, true })
+				bLoads = bLoads && AirBombs::LoadFor(Kind, Flag, bTorpedo).Sort == AirBombs::LoadFor(F, Flag, bTorpedo).Sort && AirBombs::LoadFor(F, "any", bTorpedo).Sort >= 0
+					&& AirBombs::LoadFor(Kind, "any", false).Sort == AirBombs::LoadFor(F, "any", false).Sort;
+			Check(bLoads && AirBombs::LoadFor(Kind, "any", false).Sort == AirBombs::KindNamed(Model == "SBD" ? "us-1000" : Model == "B5N" ? "jp-800" : "jp-250"), (Kind + ": the same bomb and torpedo by either file's name").c_str());
+			std::string OldText;
+			AirFeed::Json OldJ;
+			ShapeRead OldN;
+			const bool bOld = ReadText(Models + "/" + F + ".json", OldText) && AirFeed::Parse(OldText, OldJ, Why) && ReadShape(OldJ, "near", OldN);
+			Check(bOld, (std::string(F) + ".json read").c_str(), Why);
+			for (const bool bFine : { false, true })
+			{
+				AirShow::SetFinePlanes(bFine);
+				AirShow::Shape Laid = AirShow::ShapeOf(Model, false);
+				AirShow::LayTrueGuns(Laid, Model);
+				double WorstIn = 0.0;
+				int Guns = 0;
+				for (const AirFeed::Json& P : (bFine ? J : OldJ)["sockets"].Items)
+				{
+					const std::string Name = P["name"].Str("");
+					if (Name.rfind("turret.", 0) != 0) continue;
+					const ShapeRead& Of = bFine ? N : OldN;
+					const AirShow::Vec Want_At(P["at"].At(0).Num() - Of.Middle[0], P["at"].At(1).Num() - Of.Middle[1], P["at"].At(2).Num() - Of.Middle[2]);
+					WorstIn = std::max(WorstIn, Laid.Guns.count(Name) ? (Laid.Guns.at(Name) - Want_At).Length() : 1e9);
+					++Guns;
+				}
+				char Off[96];
+				std::snprintf(Off, sizeof Off, "%d muzzles, the farthest %.3f m from its file's", Guns, WorstIn);
+				Check(Guns == (Model == "SBD" ? 2 : 1) && WorstIn <= 0.02, (Model + (bFine ? ": row on, her rear gun where the finer file has it" : ": row off, her rear gun where today's file has it")).c_str(), Off);
+			}
+			AirShow::SetFinePlanes(false);
+		}
 		if (std::string(F) != "Lancaster") continue;
 		// The Lancaster: a night bomber in both files, so her earned colours are toned for the night with the row off and on
 		// alike; two bay doors and a load to hide; the British 1,000 lb by either name; three turrets, eight guns.
@@ -393,8 +454,9 @@ int main(int Argc, char** Argv)
 		Check(Count(Battle, "if (Made.bPlanesFine && !Made.bNearMade)") == 1 && Count(Battle, "Made.bPlanesFine = AirShow::IsFinePlaneShape(AirParts::Narrow(ShapeKey));") == 1
 				&& Count(Battle, "TEXT(\"TheaterAirPlanesFineNear=\")") == 1 && Count(Battle, "if (!Made.bFine || Made.bNearMade)") == 1,
 			"their close-up copies bounded apart (-TheaterAirPlanesFineNear=N), the finer B-17's bound as it was");
-		Check(Count(Battle, "TEXT(\"He111Fine\"), TEXT(\"StukaFine\"), TEXT(\"SturmovikFine\"), TEXT(\"BomberFine\"), TEXT(\"LancasterFine\") };") == 1, "the row off, with a warning, if any of the five files is missing");
-		for (const char* F : Five)
+		Check(Count(Battle, "TEXT(\"He111Fine\"), TEXT(\"StukaFine\"), TEXT(\"SturmovikFine\"), TEXT(\"BomberFine\"), TEXT(\"LancasterFine\"),") == 1
+				&& Count(Battle, "TEXT(\"DauntlessFine\"), TEXT(\"KateFine\"), TEXT(\"ValFine\") };") == 1, "the row off, with a warning, if any of the eight files is missing");
+		for (const char* F : Eight)
 		{
 			const std::string Named = std::string(F) + ".json";
 			Check(Count(Battle, Named) == 0 && Count(Land, Named) == 0, ("nothing in the battles names " + Named).c_str());

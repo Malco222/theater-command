@@ -18,7 +18,8 @@
  *   from the eye and the engine does not draw it: through the glass the sky would show where her side should be (3 to 7
  *   parts in 100 of what is seen through the panes, 16 in 100 through the B-17's cockpit, counted by rays). Those walls,
  *   near a pane and with their backs to it, are drawn a second time facing in, in the file's own cockpit paint.
- * And its MEN are put right side out (Open's Turned): in all the files but three (the Dauntless, the Kate, the Val) the men's heads, flying helmets and most boots are
+ * And its MEN are put right side out (Open's Turned): in all the files but four (the older Dauntless, Kate and Val, and
+ * the finer Dauntless, whose gunner sits in the open and is turned in her file by Tools/planes_fine.py) the men's heads, flying helmets and most boots are
  * laid inside out, every one of their facings pointing into them (counted on all of them, 22 December 2026), so the engine
  * draws the far inside of a hollow head. Nobody saw it through painted glass. The files are the modeller's and are left.
  * Only a file whose glass has somebody behind it (men, and an inside) is opened: an older file with nothing in it keeps

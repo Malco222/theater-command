@@ -149,7 +149,7 @@ namespace AirTurret
 	using namespace Workings;
 
 	/** A hand gun her file shuts in: the lowest it can be laid stands more than HeldInDeg over level across more than half of
-	 * its train. A Kate's, a Val's, a Stuka's and a Pe-2's rear gun, under canopies modelled closed where their gunners flew
+	 * its train. A Kate's, a Val's (the older files' and the finer ones'), a Stuka's and a Pe-2's rear gun, under canopies modelled closed where their gunners flew
 	 * with them slid open: laid by its travel such a gun could not be brought down to a fighter coming in level or from
 	 * below, and its gunner would sit silent through most passes. The show gives it no law (AirShow.cpp, MountsOf): he
 	 * fires as he does with the row "flyGunsTurn" off and his gun is drawn as modelled, until the file opens his canopy.

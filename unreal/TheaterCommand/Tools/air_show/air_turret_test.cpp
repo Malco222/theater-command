@@ -317,7 +317,7 @@ namespace
 		// (as AAirBattle::ModelFor finds them; the rest are the plain bomber's, to their own span)
 		static const std::map<std::string, const char*> Named = { { "B17", "B17Fine" }, { "Lancaster", "LancasterFine" }, { "He111", "He111Fine" }, { "Stuka", "StukaFine" }, { "Sturmovik", "SturmovikFine" },
 			{ "G4M", "Betty" }, { "Betty", "Betty" }, { "G3M", "Nell" }, { "Nell", "Nell" }, { "Wellington", "Wellington" }, { "Pe2", "Pe2" }, { "Pe-2", "Pe2" }, { "LeO451", "LeO451" }, { "LeO 451", "LeO451" },
-			{ "SM79", "SM79" }, { "SM.79", "SM79" }, { "B5N", "Kate" }, { "D3A", "Val" }, { "SBD", "Dauntless" }, { "TBD", "Devastator" } };
+			{ "SM79", "SM79" }, { "SM.79", "SM79" }, { "B5N", "KateFine" }, { "D3A", "ValFine" }, { "SBD", "DauntlessFine" }, { "TBD", "Devastator" } };
 		const auto Its = Named.find(Model);
 		return Its == Named.end() ? "BomberFine" : Its->second;
 	}
@@ -539,13 +539,22 @@ namespace
 		}
 	}
 
+	/** The name AirTurretLaws.h keeps a file's laws by: its own less "Fine", but its whole name where the older file has guns
+	 * of its own as well (the Dauntless, the Kate, the Val: today's flown with the row flyPlanesFine off, the finer with it on). */
+	std::string LawNameOf(const std::string& File, const std::vector<Craft>& Every)
+	{
+		if (File.size() <= 4 || File.compare(File.size() - 4, 4, "Fine") != 0) return File;
+		const std::string Less = File.substr(0, File.size() - 4);
+		for (const Craft& C : Every) if (C.Name == Less) return File;
+		return Less;
+	}
+
 	/** Battle/AirTurretLaws.h, made from the files: each gun position's law as the show keeps it. */
 	void Laws(const std::vector<Craft>& Every)
 	{
 		for (const Craft& C : Every)
 		{
-			std::string Name = C.Name;
-			if (Name.size() > 4 && Name.compare(Name.size() - 4, 4, "Fine") == 0) Name.resize(Name.size() - 4);
+			const std::string Name = LawNameOf(C.Name, Every);
 			for (const AirTurret::Mount& M : C.Is.Mounts)
 			{
 				const Vec At = M.Middle - C.Middle;
@@ -562,15 +571,14 @@ namespace
 		}
 	}
 
-	void Travels(const std::map<std::string, const Craft*>& Files)
+	void Travels(const std::map<std::string, const Craft*>& Files, const std::vector<Craft>& Every)
 	{
 		std::printf("T3a the show's table of travels\n");
 		int Mounts = 0, Off = 0;
 		std::string First;
 		for (const auto& Each : Files)
 		{
-			std::string Name = Each.first;
-			if (Name.size() > 4 && Name.compare(Name.size() - 4, 4, "Fine") == 0) Name.resize(Name.size() - 4);
+			const std::string Name = LawNameOf(Each.first, Every);
 			const std::vector<AirTurret::Placed>* const Has = AirTurret::LawsOf(Name);
 			const std::vector<AirTurret::Mount>& Is = Each.second->Is.Mounts;
 			bool bSame = Has && Has->size() == Is.size();
@@ -584,20 +592,19 @@ namespace
 			}
 			if (!bSame && !Off++) First = Each.first;
 		}
-		Check(Off == 0 && Mounts == 46, "every gun position's travel in Battle/AirTurretLaws.h is its file's (else make it again: --laws)", std::to_string(Mounts) + " mounts" + (Off ? "; not " + First : ""));
+		Check(Off == 0 && Mounts == 49, "every gun position's travel in Battle/AirTurretLaws.h is its file's (else make it again: --laws)", std::to_string(Mounts) + " mounts" + (Off ? "; not " + First : ""));
 		// (the hand guns their files shut in, AirTurret::HeldIn: the show gives them no law, so their gunners fire as with the
 		// row off and they are drawn as modelled. By the files and by the table alike; a file that opens a canopy changes this
 		// line, and is to)
 		std::string Held, HeldTable;
 		for (const auto& Each : Files)
 		{
-			std::string Name = Each.first;
-			if (Name.size() > 4 && Name.compare(Name.size() - 4, 4, "Fine") == 0) Name.resize(Name.size() - 4);
+			const std::string Name = LawNameOf(Each.first, Every);
 			for (const AirTurret::Mount& M : Each.second->Is.Mounts) if (AirTurret::HeldIn(M)) Held += (Held.empty() ? "" : ", ") + Name + " " + M.Name;
 			if (const std::vector<AirTurret::Placed>* const Has = AirTurret::LawsOf(Name))
 				for (const AirTurret::Placed& P : *Has) if (AirTurret::HeldIn(P.Is)) HeldTable += (HeldTable.empty() ? "" : ", ") + Name + " " + P.Is.Name;
 		}
-		Check(Held == "Kate flexgun.1, Pe2 flexgun.1, Stuka flexgun.1, Val flexgun.1" && HeldTable == Held, "the hand guns shut in by a canopy modelled closed, left as they are with the row off: a Kate's, a Pe-2's, a Stuka's and a Val's rear gun, and no other", Held + (HeldTable == Held ? "" : "; by the table " + HeldTable));
+		Check(Held == "Kate flexgun.1, KateFine flexgun.1, Pe2 flexgun.1, Stuka flexgun.1, Val flexgun.1, ValFine flexgun.1" && HeldTable == Held, "the hand guns shut in by a canopy modelled closed, left as they are with the row off: a Kate's, a Pe-2's, a Stuka's and a Val's rear gun, by today's files and the finer alike, and no other", Held + (HeldTable == Held ? "" : "; by the table " + HeldTable));
 	}
 
 	void Flights(int Argc, char** Argv, const std::map<std::string, const Craft*>& Files)
@@ -608,6 +615,13 @@ namespace
 			std::string Text, Why;
 			AirFeed::Recording Rec;
 			if (!ReadText(Argv[K], Text) || !AirFeed::ReadRecording(Text, Rec, Why)) { Check(false, std::string(Argv[K]) + " reads", Why); continue; }
+			// (a raid of carrier aircraft with the row flyPlanesFine on, as it ships: the Dauntless, the Kate and the Val have guns in
+			// today's files and in the finer, each with its own law. The others with it off, as they always were here: with it on,
+			// lancaster-day fails "the sky is no quieter" below, 31,454 gun-frames to 46,252, and did before these three came; found
+			// 22 December, a matter of the Lancaster's own guns and engines, for whoever turns flyGunsTurn on)
+			const bool bCarrier = Text.find("\"SBD\"") != std::string::npos || Text.find("\"B5N\"") != std::string::npos || Text.find("\"D3A\"") != std::string::npos;
+			AirShow::SetFinePlanes(bCarrier);
+			std::printf("  %s, flown with the row flyPlanesFine %s\n", Rec.Key.c_str(), bCarrier ? "on" : "off");
 			const Flown Off = Fly(Rec, false, Files), On = Fly(Rec, true, Files);
 			char Said[360];
 			// (the first frame in which a gunner's fire could move anything: a burst given him, or a round of his on the ground; and
@@ -699,9 +713,9 @@ int main(int Argc, char** Argv)
 	if (bLaws) { Laws(Every); return 0; }
 	if (bMeasure) { Measure(Argc, Argv, ByName); return 0; }
 	Files(Every);
-	Check(Every.size() == 16 && ByName.count("B17Fine") && ByName.count("LancasterFine"), "sixteen aircraft files with gunners", std::to_string(Every.size()));
+	Check(Every.size() == 19 && ByName.count("B17Fine") && ByName.count("LancasterFine"), "nineteen aircraft files with gunners (sixteen aircraft; the Dauntless, the Kate and the Val by today's file and the finer)", std::to_string(Every.size()));
 	if (ByName.count("B17Fine") && ByName.count("LancasterFine")) Laying(*ByName["B17Fine"], *ByName["LancasterFine"]);
-	Travels(ByName);
+	Travels(ByName, Every);
 	Flights(Argc, Argv, ByName);
 	Scene(Argv[2]);
 	std::printf("%d failed\n", Bad);

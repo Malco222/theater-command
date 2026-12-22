@@ -582,10 +582,10 @@ $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" 
   -o "$OUT/air_plane_shade_test"
 "$OUT/air_plane_shade_test" "$SRC" "$ROOT/Content" || STATUS=1
 # ---- The finer bombers and attack aircraft (release 2 pass 3, 15 December 2026, AIR-SCENE.md item 100; the Battle rules
-# card's flyPlanesFine). air_planes_fine_test: today's He 111, Stuka, Sturmovik and plain bomber files and the modeller's
-# finer four (Tools/planes_fine.py) pinned, which file each model is read from with the row off and on, the flight core's
+# card's flyPlanesFine; the Lancaster item 107, the Dauntless, Kate and Val item 117). air_planes_fine_test: today's
+# eight files and the modeller's finer eight (Tools/planes_fine.py) pinned, which file each model is read from with the row off and on, the flight core's
 # engines on the finer files' sockets, their airscrews, lines and triangles, and the game's side from its source. Since
-# 22 December the Lancaster is the fifth (AIR-SCENE.md item 107). ----
+# 22 December the Lancaster is the fifth, and the three carrier aircraft the sixth to the eighth. ----
 $CXX ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
   "$HERE/air_planes_fine_test.cpp" "$SRC/Battle/AirUnitColours.cpp" "$SRC/Battle/AirScrew.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
   -o "$OUT/air_planes_fine_test"
