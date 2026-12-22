@@ -52,7 +52,9 @@ import { airPiece, nightGunShare, whyNotField, wrecked } from './airversion';
 import { cityDefences, cityNight, lightsAt, lightsFloor, markNightRaid } from './citydefences';
 import { FIELD, burnedRoom, damageField, fieldKnown, fieldRules, fieldShut, fieldTier, planFieldHit, type FieldBlow, type FieldHit } from './fieldstate';
 import { sightOf } from './intel';
-import { raidFogOn, rememberSkies, staffScouts, staffWeigh } from './airfog';
+import { raidFogOn, rememberSkies, skiesReckoned, staffScouts, staffWeigh } from './airfog';
+import { reckonSeen, staffEye, underFog } from './staffknows';
+import { characterOf } from './staff';
 import { RESEARCH } from './research';
 import { AMBUSH, ambushAt, flyingOrder, orderLapsed, ordersDue } from './secretwar';
 import { armedAt, atomRaidWorth, strikeFlown } from './atom';
@@ -4066,7 +4068,8 @@ function baseByThreat(g: Game, nat: string, mine: AirFleet[], beaches: number[],
   if (!places.length) return;
   const at = new Map(places.map((id, i) => [id, i]));
   const ask = new Float64Array(places.length);
-  for (const e of g.airFleets) {
+  // (The enemy under your fog, staffknows.ts: the enemy's groups as this staff knows them, where it does.)
+  for (const e of (skiesReckoned(g, nat) as AirFleet[] | null) ?? g.airFleets) {
     if (!atWar(g, nat, e.nat) || e.ftr + e.bmr <= 0) continue;
     const R = reach(e, g), w = airWeight(g, e.nat) ?? 1;
     // Its fighters and bombers go for troops; only its bombers for cities and works.
@@ -4565,7 +4568,18 @@ function planSky(g: Game, nat: string, mine: AirFleet[], skies: number[]): PlanS
   const reaches = (f: AirFleet, t: number): boolean => whyNotMission(g, f, 'superiority', t) === null;
   const land = (): AirFleet[] => mine.filter((f) => !afloat(f) && !named.has(f.id));
   const from = new Map<number, Map<number, number>>();
-  const over = (t: number): Map<number, number> => { let m = from.get(t); if (!m) { m = fightersOverFrom(g, t, nat); from.set(t, m); } return m; };
+  // (The enemy under your fog, staffknows.ts: which field the fighters come from it knows only of the fields it sees whole,
+  // by the gate that chooses its airfield raids. That the sky over a shore is denied the player's own landing card tells him.)
+  const sees = underFog(g, nat) ? sightOf(g, nat) : null;
+  const over = (t: number): Map<number, number> => {
+    let m = from.get(t);
+    if (!m) {
+      m = fightersOverFrom(g, t, nat);
+      if (sees) for (const b of [...m.keys()]) if (!fieldKnown(g, nat, b, sees)) m.delete(b);
+      from.set(t, m);
+    }
+    return m;
+  };
   const done = new Set<number>();
   let flown = 0;
   for (const s of shores) {
@@ -4670,7 +4684,9 @@ function raidStaff(g: Game, nat: string, mine: AirFleet[], ph?: PlanPhase | null
       if (atWar(g, nat, r.ctrl) && r.units.some((u) => !u.dead && atWar(g, nat, u.nat))) front.set(j, (front.get(j) ?? 0) + c.divs);
     }
   }
-  const foes = (r: Region): number => r.units.reduce((s, u) => s + (!u.dead && atWar(g, nat, u.nat) ? u.divs : 0), 0);
+  // (The enemy under your fog, staffknows.ts: his divisions there as this staff reckons them.)
+  const eye = staffEye(g, nat, characterOf(g, nat));
+  const foes = (r: Region): number => (eye ? reckonSeen(g, eye, r, (u) => atWar(g, nat, u.nat)).reduce((s, x) => s + x.divs, 0) : r.units.reduce((s, u) => s + (!u.dead && atWar(g, nat, u.nat) ? u.divs : 0), 0));
   // The air force comes to a front only where the armies are fighting: a quiet front stays quiet in the air too.
   // A stretch of front is live where a battle has been fought on it or beside it since last month, or where this
   // nation's staff has an offensive under way against the troops that hold it.

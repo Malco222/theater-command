@@ -1,11 +1,12 @@
 # The enemy plans like a general (release 2; Brian, 15 December 2026 13:54Z: "do all 3"; his card picks of 15:14Z and
-# 16:52Z put the five skills into the Play game). Run with the release 2 ship list (it turns the five on) beside
-# -TheaterShots=<folder> -TheaterSteps=<this file, an ABSOLUTE path>, in Brian's window (1441 by 878). Each step's
-# picture is step-NNN.png, NNN the step's number.
-# The three saves beside this file were made by the cloud with the same rules and the whole ship list on, each a war in
-# which the player had only ended his months: France (seed 3) at February 1940, the Soviet Union (seed 3) at October
-# 1941, Germany (seed 1) at December 1939. The cloud played each from its save as these steps do (load, press, end the
-# month) and read the words named below; the pictures themselves are only known from the Mac.
+# 16:52Z put the five skills into the Play game; those of 16 December 04:57Z and 22 December 02:08Z the two rules after
+# them). Run with the release 2 ship list (it turns the seven on) beside -TheaterShots=<folder> -TheaterSteps=<this
+# file, an ABSOLUTE path>, in Brian's window (1441 by 878). Each step's picture is step-NNN.png, NNN the step's number.
+# The four saves beside this file were made by the cloud (tools/general/scenes.ts, which also checks them on any tree)
+# with the same rules and the whole ship list on, each a war in which the player had only ended his months: France
+# (seed 3) at February 1940, the Soviet Union (seed 3) at October 1941, Germany (seed 1) at December 1939, Britain
+# (seed 1) at February 1940. The cloud played each from its save as these steps do (load, press, end the month) and
+# read the words named below; the pictures themselves are only known from the Mac.
 
 # ---- He checks your dummy armies (staffchecks.ts) ----
 # 001: France, February 1940: one French corps and a fort in Alsace, German corps in Baden and the Saar beside it
@@ -85,13 +86,42 @@ open-page	news
 # 030: back to the map
 close
 
-# ---- The five switches ----
-# 031: the menu
+# ---- Countries take their chance (opening.ts), and the enemy under your fog (staffknows.ts) ----
+# 031: Britain, February 1940 (seed 1): France is about to be fought over in Belgium; Italy is at peace with her army
+# at home
+load	general-frontier-uk-feb1940.save.json
+# 032: Piedmont, on the French frontier, from the middle height: Italian corps on their own side of it
+look-at	Piedmont middle
+# 033: March 1940. Germany goes into the Low Countries, and a red card, AN ARMY ON YOUR FRONTIER: "Italy is bringing
+# its army up to the frontiers of France and its allies, yours among them: its staff reckons France's army is taken up
+# against Germany. It may declare war as soon as next month. Man the frontier you share with it, or see that army
+# freed, and it will think again."
+end-month
+# 034: the month's report, with that line
+open-page	news
+# 035: back to the map
+close
+# 036: April 1940, nobody having manned that frontier: "Italy declares war on France. It has watched France's army
+# taken up against Germany, and takes its chance." The same day it is at war with Britain, and in Egypt its corps
+# stand in Sidi Barrani
+end-month
+# 037: the month's report, with that line
+open-page	news
+# 038: back to the map
+close
+# 039: Sidi Barrani: Italian corps over the Egyptian frontier
+look-at	Sidi Barrani middle
+
+# ---- The seven switches ----
+# 040: the menu
 press	MENU
-# 032: its OPTIONS page
+# 041: its OPTIONS page
 press	OPTIONS
-# 033: the first of the five rows, ON: The enemy prepares
+# 042: the first of the seven rows, ON: The enemy prepares
 scroll-to	The enemy prepares
-# 034: the last of them, ON: The enemy retools (between them: The enemy's spies serve his general, The enemy's dummy
-# armies, The enemy checks your dummy armies)
+# 043: the fifth, ON: The enemy retools (between them: The enemy's spies serve his general, The enemy's dummy armies,
+# The enemy checks your dummy armies)
 scroll-to	The enemy retools
+# 044: the last of them, ON: Countries take their chance (above it: The enemy under your fog and, from the update
+# that carries the sea, air and spies fog, Scout before you raid)
+scroll-to	Countries take their chance

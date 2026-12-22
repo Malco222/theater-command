@@ -156,7 +156,7 @@ import { setVoyageLog, voyageLines, voyageOn } from '../../../src/campaign/voyag
 import { ownWaterOn, sailorsOn, setOwnWater, setSailors } from '../../../src/battle/sea/ticket';
 import { oddsWord } from '../../../src/campaign/seaplan';
 import { raidMenu as raidKinds, raidTargetsFor as raidStopsFor } from '../../../src/campaign/turn';
-import { raidFogOn, skyKnown } from '../../../src/campaign/airfog';
+import { raidFogOn, skyKnown, switchRaidFog } from '../../../src/campaign/airfog';
 import { cityOrders as ordersBook, inMonths as readyWhen, type CityOrders as CityBook } from '../../../src/campaign/orders';
 import { inOrAt, townName } from '../../../src/campaign/towns';
 import { aboutMonths, advanceMarches, enemyReach, farGround, farRoad, forgetMarch, marchMonths, marchOf, marchState, orderMarch, planMarch } from '../../../src/campaign/marches';
@@ -1320,6 +1320,8 @@ function drawView(step = false) {
     staffRetools: staffRetoolsOn(s),
     // (Release 2, staffknows.ts: the enemy under your fog.)
     staffFog: staffFogOn(s),
+    // (Release 2, airfog.ts: scout before you raid, the fog on raids.)
+    raidFog: raidFogOn(s),
     openings: openingsOn(s), // (release 2, opening.ts: countries take their chance)
     // Research teams of the player's with nothing to do: they never choose their own work, so the game says so.
     idle: panel(() => s.human ? pictureIdle(s, s.human) : 0),
@@ -9821,8 +9823,19 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const on = part[1] === 'on';
     ok = setStaffFog(s, on);
     note = staffFogOn(s)
-      ? 'The enemy under your fog: computer-led countries now see of your armies only what you could see in their place. An army beside their lines is an estimate, one province behind it a head count, and deeper nothing, unless a battle, an agent or a photograph has identified it. Allies share what they see, and the rest a staff has to reckon. For now this covers armies and landings: their fleets and air staffs still read the true map.'
+      ? 'The enemy under your fog: computer-led countries now see of your armies only what you could see in their place. An army beside their lines is an estimate, one province behind it a head count, and deeper nothing, unless a battle, an agent or a photograph has identified it. Allies share what they see, and the rest a staff has to reckon. Their admirals know of your fleets what a search of the sea has found. Their air staffs base their fighters by the airfields their side has seen and the groups it has met. Their secret services know of your agents only the ones they have met.'
       : 'The enemy under your fog is off: every computer-led staff reads the true map again, as it did before.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'raidfogrule') {
+    // (Release 2, airfog.ts; Brian 24 November 2026: "you should be able to bomb a german city but you dont know what your
+    // up against without doing recon. If a squadron does a recon mission it should lift the fog of war for that area for 2
+    // turns"; and 16 December 2026: "have the same type of fog of war impact".) In any month.
+    const on = part[1] === 'on';
+    ok = switchRaidFog(s, on);
+    note = raidFogOn(s)
+      ? 'Scout before you raid is on: over a place out of your sight the raid card says only what you know of its fighters and guns, and gives your losses as a range. A reconnaissance flight shows the place this month and next, and what it saw is remembered. Computer-led air staffs live by the same rule: they photograph a target before they bomb it, and can be surprised.'
+      : 'Scout before you raid is off: the raid card shows the fighters and guns of every target in reach as they are, to you and to every computer-led air staff.';
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'openingsrule') {
@@ -11103,6 +11116,7 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   dummycheckrule: (s) => setStaffChecks(s, true),
   retoolsrule: (s) => setStaffRetools(s, true),
   stafffogrule: (s) => setStaffFog(s, true),
+  raidfogrule: (s) => switchRaidFog(s, true),
   openingsrule: (s) => setOpenings(s, true),
   dummyrule: (s) => setDummyRule(s, true),
   armsrule: (s) => setArmsRule(s, true),

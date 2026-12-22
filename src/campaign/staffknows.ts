@@ -15,6 +15,9 @@
 // what its side can see, and spreads the rest over the ground that country holds out of its sight, thicker where
 // that country has another war's front. So a country seen to be at war elsewhere is reckoned thin here, and a staff
 // can be wrong: reserves kept out of sight are a surprise to it, as they would be to the player.
+// At sea an admiral goes by what a search has found, as the player does: navy.ts fleetReckoned and seaReckoned.
+// In the air a staff goes by the fields it sees, the groups it has met and, before a raid, its own photographs:
+// airfog.ts skiesReckoned and the fog on raids.
 // Like poker: until now the computer played with the player's cards face up. Now it sees the cards on the table and
 // what its spies tell it.
 //
@@ -36,6 +39,8 @@ export const STAFF_FOG = data as unknown as {
   few: number;
   typical: number;
   unseen: { near: number; home: number; held: number; far: number; front: number; capital: number };
+  sea: { few: number; small: number; fleet: number; boats: number };
+  air: { met: number; fill: { home: number; held: number; far: number; capital: number; small: number }; fighters: number };
 };
 
 // ---- The switch -------------------------------------------------------------------------------------------
@@ -176,6 +181,12 @@ export function genericDiv(g: Game, nat: string): number {
   const A = STAFF_FOG.assume;
   return Math.sqrt(0.15 + 0.85 * A.org) * g.nations[nat].quality * (0.85 + 0.4 * A.xp) * techMul(g, nat, 'infantry');
 }
+
+/**
+ * What a staff takes so many corps of a country to be worth where it has only their number, in the measure of a
+ * division of infantry (to be multiplied by the kind's figure): the count times its guess of divisions to a corps.
+ */
+export const countWorth = (g: Game, eye: StaffEye, of: string, corps: number): number => corps * typicalOf(g, eye, of) * genericDiv(g, of);
 
 /** Divisions to a corps of a country, as this staff would guess from a bare count: the mean of that country's corps its side has a report of, or failing those of its own. */
 function typicalOf(g: Game, eye: StaffEye, of: string): number {

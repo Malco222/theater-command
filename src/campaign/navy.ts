@@ -6,6 +6,7 @@
 import { chartDist, seaDist } from './wrap';
 import { byHand } from './depth';
 import { SIGHT, sightOf } from './intel';
+import { STAFF_FOG, underFog } from './staffknows';
 import mapData from '../generated/campaign-map.json';
 import americasMap from '../generated/world-americas.json';
 import wholeMap from '../generated/world-whole.json';
@@ -23,7 +24,7 @@ import { turnToDate, type TicketLine, type VictoryLevel } from '../core/ticket';
 import { AIR, CARRIERS, airPool, airRange, assessAir, carrierRules, fieldNear, groupOverSea, groupsOver, hasAirfield, km, nearRow, seaKm, skyDenies, skyOver, skyReach } from './air';
 import { dayShare, oddsOf, skyAtSea, skySupport, weatherOn, zoneOfSea } from './weather';
 import { galeConvoyLoss, galeLaneLoss, galeSeas } from './heavyseas';
-import { capOver, deckWorth, fleetFound, fleetKnown, syncWings, wingShare, wingStep } from './carriers';
+import { SIZE_FEW, SIZE_SMALL, capOver, deckWorth, fleetFound, fleetKnown, syncWings, wingShare, wingStep } from './carriers';
 import { COMMAND } from './commanders';
 import { nameLosses, nameSide } from './hulls';
 import { storyConvoy, storyEdge, storySea } from './stories';
@@ -640,6 +641,47 @@ export function seaSide(g: Game, z: number, nat: string, hostile: boolean, form:
   // (A fleet in passage crosses the sea and holds none of it: release 2, the far chart. SeaPicture.afloat reads the same.)
   for (const f of g.fleets) if (f.zone === z && holdsSea(f) && (hostile ? atWar(g, f.nat, nat) : allied(g, f.nat, nat) && (!beside || beside(f.nat)))) ships += fleetPower(g, f);
   const air = airOver(g, z, nat, hostile, beside) * NAVY.air.weight;
+  return { ships, air, total: ships + air };
+}
+
+// ---- The enemy under your fog, release 2 (staffknows.ts): what an admiral knows of enemy ships ------------
+// Until then a computer staff saw every enemy fleet at sea, and its strength to the last destroyer. With the switch on
+// it goes by the search of the sea, as the player does (carriers.ts fleetFound): a fleet its side has identified is
+// weighed as it is, one it has only a report of by the word the player reads for it, and one nobody has found is not
+// there as far as he knows. He may sail into it, as the player may.
+
+/** True where a country knows of an enemy fleet at all: found, or reported. Always, with the switch off and for the player's own admirals. */
+export const fleetSpotted = (g: Game, f: Fleet, nat: string): boolean => !underFog(g, nat) || fleetKnown(g, f, nat) !== 'none';
+
+/** What a ship of a navy weighs in a fleet action, one with another, as a naval yearbook has it: nothing of how worn or how led it is today. */
+function yearbookShip(g: Game, nat: string): number {
+  let p = 0, n = 0;
+  for (const f of g.fleets) if (f.nat === nat) for (const c of CLASSES) if (c !== 'ss') { p += f.ships[c] * NAVY.classes[c].power; n += f.ships[c]; }
+  return n > 0 ? (p / n) * quality(g, nat) * traitFleet(g, nat) : 0;
+}
+
+/** What a country takes an enemy fleet to weigh in a fleet action: its true weight with the switch off, and where its side has it identified. */
+export function fleetReckoned(g: Game, f: Fleet, nat: string): number {
+  const known = underFog(g, nat) ? fleetKnown(g, f, nat) : 'exact';
+  if (known === 'exact') return fleetPower(g, f);
+  if (known === 'none') return 0;
+  const n = surfaceShips(f), S = STAFF_FOG.sea;
+  if (n > 0) return (n <= SIZE_FEW ? S.few : n <= SIZE_SMALL ? S.small : S.fleet) * yearbookShip(g, f.nat);
+  return shipCount(f.ships) > 0 ? S.boats * NAVY.classes.ss.power * quality(g, f.nat) * traitFleet(g, f.nat) : 0;
+}
+
+/** The boats a country takes to be out in an enemy fleet of submarines: those there with the switch off or where it is identified. */
+const boatsReckoned = (g: Game, f: Fleet, nat: string): number => {
+  const known = underFog(g, nat) ? fleetKnown(g, f, nat) : 'exact';
+  return known === 'exact' ? boatsOut(g, f) : known === 'none' ? 0 : f.ships.ss > 0 ? STAFF_FOG.sea.boats : 0;
+};
+
+/** The enemy's strength in a sea as a country reckons it: seaSide's with the switch off. (His aircraft over it are in the player's picture of a sea whole, and in this one.) */
+export function seaReckoned(g: Game, z: number, nat: string): SeaBalance {
+  if (!underFog(g, nat)) return seaSide(g, z, nat, true);
+  let ships = 0;
+  for (const f of g.fleets) if (f.zone === z && holdsSea(f) && atWar(g, f.nat, nat)) ships += fleetReckoned(g, f, nat);
+  const air = airOver(g, z, nat, true, null) * NAVY.air.weight;
   return { ships, air, total: ships + air };
 }
 
@@ -6596,7 +6638,8 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
     // (Release 2, fleetwhy.ts) What weighed most in the sea chosen, and whether enemy bombers kept it out of any sea.
     let bestWhy = '', shy = 0;
     for (const z of tied ? [f.station] : reach) {
-      const e = seaSide(g, z, nat, true);
+      // (The enemy under your fog, release 2: the enemy his side has found, here and in the quarry below.)
+      const e = seaReckoned(g, z, nat);
       const own = seaSide(g, z, nat, false).total + (f.zone === z && atSea(f) ? 0 : mine);
       // Keep out of water the enemy's bombers command, unless the homeland is being invaded across it and there is a fighting chance.
       const invaded = invadedHere(g, z, nat) && own >= 0.5 * e.total;
@@ -6605,7 +6648,7 @@ export function navalAI(g: Game, nat: string, orders?: { fleet: string; zone: st
       if (f.struck && f.struck[2] === z && g.turn - f.struck[0] <= CARRIERS.ai.shy && !invaded && carrierRules(g)) continue;
       // Enemy surface ships that could be brought to battle here. Submarines are no quarry for a battle fleet.
       let quarry = 0;
-      for (const x of g.fleets) if (x.zone === z && atSea(x) && surfaceShips(x) > 0 && atWar(g, x.nat, nat)) quarry += fleetPower(g, x);
+      for (const x of g.fleets) if (x.zone === z && atSea(x) && surfaceShips(x) > 0 && atWar(g, x.nat, nat)) quarry += fleetReckoned(g, x, nat);
       let v = 0;
       // (each reason's weight, and its words for the admirals' note: the heaviest is the one given)
       let top = 0, why = '';
@@ -6674,9 +6717,9 @@ function huntingGround(g: Game, f: Fleet, seas: number[]): number {
   for (const z of seas) {
     let subs = 0;
     for (const x of g.fleets) {
-      if (x.zone !== z || !atSea(x) || !atWar(g, x.nat, f.nat)) continue;
+      if (x.zone !== z || !atSea(x) || !atWar(g, x.nat, f.nat) || !fleetSpotted(g, x, f.nat)) continue;
       if (surfaceShips(x) > 0) return -1;
-      subs += boatsOut(g, x);
+      subs += boatsReckoned(g, x, f.nat);
     }
     if (subs > most) { most = subs; best = z; }
   }
@@ -6700,9 +6743,9 @@ export function huntingSea(g: Game, f: Fleet, seas: number[]): number {
   for (const z of seas) {
     let subs = 0, surface = false;
     for (const x of g.fleets) {
-      if (x.zone !== z || !atSea(x) || !atWar(g, x.nat, f.nat)) continue;
+      if (x.zone !== z || !atSea(x) || !atWar(g, x.nat, f.nat) || !fleetSpotted(g, x, f.nat)) continue;
       if (surfaceShips(x) > 0) { surface = true; break; }
-      subs += boatsOut(g, x);
+      subs += boatsReckoned(g, x, f.nat);
     }
     if (surface || subs <= 0) continue;
     let there = 0;

@@ -30,7 +30,7 @@ import { PRODUCTION, buildPick, corpsCost, lineFactories } from './economy';
 import { SIGHT, sightOf } from './intel';
 import { planAt } from './plannow';
 import { fieldCtrl } from './siege';
-import { effortsOf } from './staff';
+import { effortsOf, oddsAs } from './staff';
 import { isTeam } from './teams';
 import {
   asStaff, battleGroupsOn, endGroup, groupOf, lendOnTrial, orderLend, orderRefill, orderRush, orderVetCorps, refillOn, refillTerms, rushOn, rushPrice,
@@ -255,7 +255,7 @@ export function staffGroups(g: Game, nat: string, pool: Corps[], free: Corps[], 
         break;
       }
       if (pairs.length && pairs[pairs.length - 1][1] === to.id) {
-        odds = assess(g, pool, target).odds;
+        odds = oddsAs(g, nat, assess(g, pool, target).odds, target);
         if (odds >= need) break;
       }
     }

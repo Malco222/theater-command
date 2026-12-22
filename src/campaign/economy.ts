@@ -44,6 +44,7 @@ import { raiseMorale } from './morale';
 import { WORLD_MAP, armyIdle, peaceFooting, shoreOf, warFooting, warWorkLeft } from './world';
 import { footLabel, footLineStays, footShare } from './footing';
 import { bargainCost, bargainGoodsMoney, bargainMoney, bargainRules, bargainSales } from './bargains';
+import { staffKnows } from './staffknows';
 
 export interface BuildSpec { label: string; divs: number; cost: number; months: number; blurb: string }
 
@@ -795,7 +796,8 @@ export function gunsWanted(g: Game, nat: string): boolean {
   if (guns >= G.most || guns * G.per >= rest) return false;
   let dug = 0;
   for (const c of g.corps) {
-    if (c.dead || !c.dug || !n.atWar.includes(c.nat) || !g.regions[c.reg].nb.some((j) => g.regions[j].ctrl === nat)) continue;
+    // (The enemy under your fog, release 2, staffknows.ts: a line is known to be dug in once its corps are identified.)
+    if (c.dead || !c.dug || !n.atWar.includes(c.nat) || !g.regions[c.reg].nb.some((j) => g.regions[j].ctrl === nat) || staffKnows(g, nat, c).level === 'none') continue;
     if (++dug >= G.facing) return true;
   }
   return false;

@@ -28,7 +28,7 @@ import { plannedStrike } from './carriers';
 import { readinessMonth } from './readiness';
 import { roadsBlowDay, roadsMonth, roadsTold } from './roads';
 import { shoreOpen, stopOf, stormHeldBy, unitsFree } from './history';
-import { RIVALS, afterDeclaring, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, isOpen, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, builtUp, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
+import { RIVALS, afterDeclaring, characterOf, coastRules, coastWatch, decide, doorQuay, frontAshore, fronts, heedsCard, holdsAshore, isOpen, keepsDoor, joinsOn, lodgment, mainFirst, neighbourAcrossTheWater, oceanRuns, oddsAs, builtUp, onTheAttack, onTheDay, opensNow, opensOn, opensSoon, ownFront, probed, probing, quayGuests, rivalRules, seaBase, seaFoe, staffPhase, strengthAsked, temper, theatreStaff, descentAsks, freed, garrisonMonth, attackMembers, rearMonth } from './staff';
 import { STRENGTH, followUp } from './ashore';
 import { HOP_AIMS, firstOnRun, hopAims, hopShores, laneOn, pacificGround } from './pacific';
 import { beyondEurope, enemyAtTheDoor, farOn, oceanShares, overseasOf, shoreOf, type OverseasRules } from './world';
@@ -46,8 +46,8 @@ import { isTeam, TEAMS } from './teams';
 import { aiRepair } from './repairs';
 import { aiFieldRepair } from './fieldstate';
 import { REARGUARD, rearguardOn, staffRearguard } from './rearguard';
-import { SIGHT, divisionsBand, oddsBand, sightOf } from './intel';
-import { STAFF_FOG, genericDiv, reckonSeen, staffEye, staffLooks, underFog, unseenAt, type StaffEye } from './staffknows';
+import { SIGHT, divisionsBand, sightOf } from './intel';
+import { STAFF_FOG, genericDiv, reckonSeen, staffEye, staffKnows, staffLooks, underFog, unseenAt, type StaffEye } from './staffknows';
 import { openingTold } from './opening';
 import {
   DEFENCE, EASTERN, aidOf, allied, assess, atWar, collapseScore, fortRows, corpsBase, declareWar, ensureSupply, evacuate, fights, friendlyUnits, placed, roomless, frontage, gunsMayFollow, gunsRule, havensOf, headline,
@@ -1859,7 +1859,7 @@ bookReckoning.why = (g, nat, force, to, sea) => {
     const odds = shoreOdds(g, nat, force, to);
     return odds < D.odds ? `the staff's own odds for a landing, ${odds.toFixed(2)} of ${D.odds}` : null;
   }
-  const ask = temper(g, nat).minOdds, odds = assess(g, force, to).odds;
+  const ask = temper(g, nat).minOdds, odds = oddsAs(g, nat, assess(g, force, to).odds, to);
   return odds < ask ? `the staff's own odds, ${odds.toFixed(2)} of ${ask.toFixed(2)}` : null;
 };
 
@@ -1955,7 +1955,7 @@ function landings(g: Game, nat: string, ph: PlanPhase, within?: Set<number>): vo
           if (why) { frontWatch.tell?.({ nat, what: 'wait', front: k === undefined ? '' : N.plan.fronts[k].id, force, to, from, why }); force = whole; continue; }
           if (wave !== force) for (const x of wave) if (!force.includes(x)) sailed.add(x);
           force = wave;
-        } else if (hostileUnits(g, to, nat).length && assess(g, force, to, landingOpts(g, force, to)).odds < (L.minOdds ?? 1.2)) { force = whole; continue; }
+        } else if (hostileUnits(g, to, nat).length && assessAs(g, nat, force, to, landingOpts(g, force, to)).odds < (L.minOdds ?? 1.2)) { force = whole; continue; }
         const res = landCorps(g, force, to);
         ok = res.ok && !!res.taken;
         if (res.ok && !res.taken) break; // beaten off: the corps is back in port and has had its month
@@ -2229,7 +2229,7 @@ function frontsMonth(g: Game, nat: string, N: FrontsNow, plans: PlanPhase | null
           continue;
         }
       } else {
-        const odds = hostileUnits(g, shore, nat).length ? assess(g, wave, shore, landingOpts(g, wave, shore)).odds : Infinity;
+        const odds = hostileUnits(g, shore, nat).length ? assessAs(g, nat, wave, shore, landingOpts(g, wave, shore)).odds : Infinity;
         if (odds < (f.minOdds ?? 1.2)) { waits(`the odds, ${odds.toFixed(2)}`); continue; }
       }
       const spent = wave.map((x) => x.ap);
@@ -3164,20 +3164,9 @@ export const atkPower = (g: Game, c: Corps): number => corpsBase(g, c) * KIND[c.
 /** The staff's eye for this country's choices, or null where it reads the true map. */
 const eyeOf = (g: Game, nat: string): StaffEye | null => staffEye(g, nat, characterOf(g, nat));
 
-/**
- * The odds of an attack as this staff reads them: the player's own band of odds for that target this month (intel.ts
- * oddsBand: it holds the truth, and is as wide as the defenders are little known), read at the point where a staff
- * of its character reads a band. The true odds where every defender is identified, and with the switch off.
- */
-export function oddsAs(g: Game, nat: string, odds: number, target: Region): number {
-  if (!(odds > 0) || !Number.isFinite(odds) || !underFog(g, nat)) return odds;
-  const b = oddsBand(g, hostileUnits(g, target, nat), odds, target.id, nat);
-  if (b.exact) return odds;
-  const strong = odds / b.lo, weak = odds / b.hi;
-  return odds / (weak + (STAFF_FOG.reads[characterOf(g, nat)] ?? 0.5) * (strong - weak));
-}
+export { oddsAs };
 
-/** assess() with the odds as this staff reads them (oddsAs): the same object, untouched, where it reads the truth. */
+/** assess() with the odds as this staff reads them (staff.ts oddsAs): the same object, untouched, where it reads the truth. */
 function assessAs(g: Game, nat: string, force: Corps[], target: Region, opts?: Parameters<typeof assess>[3]): ReturnType<typeof assess> {
   const a = assess(g, force, target, opts);
   const odds = oddsAs(g, nat, a.odds, target);
@@ -3206,6 +3195,15 @@ function seenAtk(g: Game, nat: string, e: Region, eye: StaffEye | null, keep: (u
   return out.sort((a, b) => b - a);
 }
 
+/**
+ * The real defenders' share of what a staff thinks stands in a province with a dummy army of the player's
+ * (staffchecks.ts realShare): under the fog the real ones are those it reckons with itself, not the true corps.
+ */
+function shareAs(g: Game, nat: string, target: Region, rubber: number): number {
+  const eye = eyeOf(g, nat);
+  return realShare(g, hostileUnits(g, target, nat), rubber, eye ? seenAtk(g, nat, target, eye, () => true).reduce((s, p) => s + p, 0) : undefined);
+}
+
 /** A corps that may go onto this enemy-held ground: guns and engineers follow a fighting corps there, they never lead (ruling 211(a), the grand campaign). */
 const mayEnter = (g: Game, c: Corps, to: Region): boolean => !gunsRule(g) || fights(c) || gunsMayFollow(g, c, to);
 
@@ -3222,6 +3220,13 @@ export function notTanksAlone(g: Game, pick: Corps[], pool: Corps[], target: Reg
     return lead ? notTanksAlone(g, [...pick, lead], pool, target) : null;
   }
   if (g.flags.open !== 1 || !pick.some((c) => c.kind === 'arm') || pick.some((c) => isFoot(c))) return pick;
+  // (The enemy under your fog, release 2, staffknows.ts: what guns an army has is known only of corps the staff has a
+  // report of. Against one it has not identified the strongest infantry to hand goes in with the tanks, in case.)
+  const nat = pick[0].nat;
+  if (underFog(g, nat) && hostileUnits(g, target, nat).some((u) => u.kind !== 'fort' && staffKnows(g, nat, u).level === 'none')) {
+    const men = pool.filter((c) => isFoot(c) && !pick.includes(c)).sort((a, b) => atkPower(g, b) - atkPower(g, a))[0];
+    return men ? [...pick, men] : pick;
+  }
   const at = assess(g, pick, target).faced?.antiTank;
   if (!at) return pick;
   // (The marks are met at their printed value: 0.58 less 0.08 is a half, whatever the machine's arithmetic makes of it.)
@@ -3461,7 +3466,7 @@ function attacks(g: Game, nat: string, objs: string[], enemies: Set<string>, min
           const least = main ? Math.max(1, pool.filter((c) => fast(c)).length) : 1;
           // (Release 2, staffchecks.ts) With a dummy army of the player's there, the odds are taken against the army the
           // staff thinks it faces: the real defenders' share of it. 1 with none, and with the switch off.
-          const share = rubber.has(j) ? realShare(g, hostileUnits(g, target, nat), rubber.get(j)!) : 1;
+          const share = rubber.has(j) ? shareAs(g, nat, target, rubber.get(j)!) : 1;
           let pick: Corps[] | null = null, odds = 0, ready = 0;
           for (let k = least; k <= pool.length; k++) {
             const a = assessAs(g, nat, pool.slice(0, k), target);
@@ -3564,7 +3569,7 @@ function localAttacks(g: Game, nat: string): void {
       const pool = limitAttackers(g, avail, target).sort((a, b) => atkPower(g, b) - atkPower(g, a));
       if (!pool.length) continue;
       // (Release 2, staffchecks.ts) The odds against the army the staff thinks it faces: 1 with no dummy army there.
-      const share = rubber.has(j) ? realShare(g, hostileUnits(g, target, nat), rubber.get(j)!) : 1;
+      const share = rubber.has(j) ? shareAs(g, nat, target, rubber.get(j)!) : 1;
       let pick: Corps[] = pool, odds = 0;
       for (let k = 1; k <= pool.length; k++) {
         odds = assessAs(g, nat, pool.slice(0, k), target).odds * share;
