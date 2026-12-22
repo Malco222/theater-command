@@ -174,7 +174,11 @@ export class Trunks {
         if (falls) { if (d < HARD && soft) soft[k] = 1; } else if (d < cost[k]) cost[k] = d;
       }
     });
-    for (let k = 0; k < N; k++) {
+    // (Only for the squares the search comes to: asking the ground is the dear part of a way.)
+    const known = new Uint8Array(N);
+    const dear = (k: number): number => {
+      if (known[k]) return cost[k];
+      known[k] = 1;
       const d = cost[k];
       let v = d < HARD ? go.trunk : soft?.[k] ? go.lane ?? 0 : d < go.room ? (go.near * (go.room - d)) / go.room : 0;
       const g = ground?.(X0 + (k % C) * STEP, Y0 + Math.floor(k / C) * STEP);
@@ -182,11 +186,12 @@ export class Trunks {
       else if (g === 'house') v = Math.max(v, go.house);
       else if (g === 'bank') v += go.bank;
       cost[k] = 1 + v;
-    }
+      return cost[k];
+    };
     const at = (x: number, y: number): number => Math.max(0, Math.min(R - 1, Math.round((y - Y0) / STEP))) * C + Math.max(0, Math.min(C - 1, Math.round((x - X0) / STEP)));
     const s = at(x0, y0), g = at(x1, y1);
     if (s === g) return { pts: [[x1, y1]], thru: new Set() };
-    if (cost[s] === Infinity) cost[s] = 1;
+    if (dear(s) === Infinity) cost[s] = 1;
     // The least way over the squares (a binary heap by the way so far and the least still to go).
     const gs = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), shut = new Uint8Array(N), gc = g % C, gr = (g - gc) / C;
     const h = (i: number): number => { const c = i % C, dx = Math.abs(c - gc), dy = Math.abs((i - c) / C - gr); return STEP * (Math.max(dx, dy) + 0.4142 * Math.min(dx, dy)); };
@@ -217,7 +222,7 @@ export class Trunks {
         const cc = c + a, rr = r + b;
         if ((!a && !b) || cc < 0 || rr < 0 || cc >= C || rr >= R) continue;
         const j = rr * C + cc;
-        if (shut[j] || cost[j] === Infinity) continue;
+        if (shut[j] || dear(j) === Infinity) continue;
         const v = gs[i] + STEP * (a && b ? 1.4142 : 1) * 0.5 * (cost[i] + cost[j]);
         if (v < gs[j]) { gs[j] = v; from[j] = i; push(j, v + h(j)); }
       }
@@ -231,7 +236,7 @@ export class Trunks {
     const run = (ax: number, ay: number, bx: number, by: number): number => {
       const d = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(d / (STEP * 0.75)));
       let sum = 0;
-      for (let k = 0; k <= n; k++) { const v = cost[at(ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n)]; sum += k && k < n ? v : v / 2; }
+      for (let k = 0; k <= n; k++) { const v = dear(at(ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n)); sum += k && k < n ? v : v / 2; }
       return (sum / n) * d;
     };
     const pts: [number, number][] = [];
