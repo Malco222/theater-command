@@ -1658,8 +1658,10 @@ namespace AirRadio
 			++LineCount;
 			LastLine = LineCount;
 			SpeakEnd = RealNow + L->Secs;
-			FreeAt = SpeakEnd + Roll.U(0.15, 0.5);
-			AnswerAt = SpeakEnd + Roll.U(0.15, 0.3);
+			// (a breath between men: about half a second, an answer a little sooner. The Mac's ride over Bremen, 16 December
+			// 2026, had a median of 0.37 s between lines, shortest 0.16, and sounded stitched: Brian, "choppy and robitic")
+			FreeAt = SpeakEnd + Roll.U(0.4, 0.85);
+			AnswerAt = SpeakEnd + Roll.U(0.25, 0.45);
 			M.Said[Work.Cue] = RealNow;
 			HeardAt[Work.Cue] = RealNow;
 			if (Starts(Work.Cue, "escort.")) M.Said["escort*"] = RealNow;

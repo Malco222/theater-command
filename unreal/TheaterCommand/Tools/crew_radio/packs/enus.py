@@ -25,7 +25,10 @@ ACTORS = {
     "f2": ("1005", "ANG", 3.2),
     "f3": ("1014", "ANG", 3.4),
 }
-VOICES = {seat: dict(tts="zipvoice", actor=a, emo=e, wps=w) for seat, (a, e, w) in ACTORS.items()}
+# Spoken by Pocket TTS (render.py), whole and at its own quick pace, through a lightly driven set (Brian, 16 December:
+# "the voices sound choppy and robitic. how do we get them to sound more natural and smoth"). The pace column is the
+# old ZipVoice recipe's and is not used by Pocket.
+VOICES = {seat: dict(tts="pocket", actor=a, emo=e, radio="light") for seat, (a, e, w) in ACTORS.items()}
 
 ALL = list(range(1, 13))
 CREWS = {
