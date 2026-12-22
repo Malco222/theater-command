@@ -42,11 +42,18 @@ modeller's, byte for byte, until plane_shade.py adds its "shade" lists):
   over the hinge onto the aileron (0.02 m of the Dauntless's stars, 0.23 m of the Kate's red discs, which are 1.4 m
   across on a main wing 1.51 m deep). Each is laid again as the Stuka's crosses are: the same span station and size, on
   the middle of the main wing's own chord, on its skin. Their colours and far shapes are the modeller's.
-- Dauntless again: her two men's heads, helmets and eyes, laid inside out as in every one of the modeller's files with
-  such men (Battle/AirGlass.h). The others' sit behind painted glass, and are turned as they are read with the row that
-  opens it (flyGlass); her gunner sits in the open behind a hood slid forward, seen with every row off, and would be the far
-  inside of a hollow head. Both hers are turned here, by that same law, before the shade is baked.
-- Val: nothing. Copied as handed over (her discs lie on her main wing by 0.04 m).
+- Dauntless again, and the Sturmovik (hers on 22 December, a week after she came in): their two men's heads, helmets and
+  eyes, laid inside out as in every one of the modeller's files with such men (Battle/AirGlass.h). The others' sit
+  behind painted glass, and are turned as they are read with the row that opens it (flyGlass); the Dauntless's gunner sits
+  in the open behind a hood slid forward and the Sturmovik's in an open cockpit behind the armoured hood, seen with every
+  row off, and each would be the far inside of a hollow head (so the Sturmovik's stood in the game from 16 December). Both
+  men of each are turned here, by that same law, before the shade is baked.
+- Val: nothing but her men's heads (below). Otherwise as handed over (her discs lie on her main wing by 0.04 m).
+- Sturmovik, Dauntless, Kate, Val: the backs of their men's heads. The modeller's man is a face, a neck and a helmet that is a shell
+  open below and cut away behind from the ears down, with nothing inside it: from behind, a hollow helmet stands over a
+  thin neck with the sky between them (Brian, 22 December 2026, of the finer Dauntless's gunner, who sits in the open:
+  "the gunners helmet isnt attached to this head"). The back of each head is laid in, in the helmet's own leather
+  (backs_of_heads below); nothing of the modeller's is changed.
 - Sturmovik: her far shape. It carries the near shape's eight RS-82 rockets whole, 996 triangles each, 7,968 of her far
   shape's 16,050: an 82 mm rocket is a tenth of a pixel at 300 m. Each is drawn there as a six-sided rod with a pointed
   nose, 22 triangles, of the rocket's own length, girth, paint and part. Her near shape keeps them as made.
@@ -58,7 +65,7 @@ the game reads by name (upper, upper2, under, nose, boss, blade, blur, glass, ri
 engine and a spin part prop.N for each, inside her span; a bay of two doors with their pivots, axes and limits where
 she has bomb doors; her span her shape's; her underside a day finish, not black (the Lancaster's a night
 finish, black); every wing marking wholly on her wing; her far shape at most FAR_MOST
-triangles.
+triangles; and of the Sturmovik, the Dauntless, the Kate and the Val, the back of a head in each of her crew's helmets.
 """
 import hashlib
 import json
@@ -492,6 +499,172 @@ def men_right_side_out(D):
     return N, "her two men's heads, helmets and eyes turned right side out (%d triangles)" % len(turned)
 
 
+OPEN = ("Dauntless", "Sturmovik")   # (those with a man who sits in the open, seen with every row off: their men turned here)
+HEADS = ("Sturmovik", "Dauntless", "Kate", "Val")   # (the files whose men's heads are closed behind here)
+HEAD_INSIDE = 0.003       # (the back of a head lies this far inside the least reach of its helmet's shell behind the ears)
+HEAD_BEHIND = 0.012       # (and begins this far behind the middle of the head: behind the after edge of the face)
+HEAD_RINGS, HEAD_AROUND = 6, 16
+
+
+def pieces_in(P, T, paint, which):
+    """The pieces in one paint: lists of triangles that join at the same places (0.1 mm), as men_right_side_out joins them."""
+    rows = [t for t in range(len(T)) if paint[T[t, 0]] == which and paint[T[t, 1]] == which and paint[T[t, 2]] == which]
+    place, root = {}, []
+
+    def at(i):
+        k = tuple(int(v) for v in np.rint(P[i] * 1e4))
+        if k not in place:
+            place[k] = len(root)
+            root.append(len(root))
+        return place[k]
+
+    def top(a):
+        while root[a] != a:
+            root[a] = root[root[a]]
+            a = root[a]
+        return a
+    three = {t: [at(i) for i in T[t]] for t in rows}
+    for a, b, c in three.values():
+        root[top(b)] = top(a)
+        root[top(c)] = top(a)
+    pieces = {}
+    for t in rows:
+        pieces.setdefault(top(three[t][0]), []).append(t)
+    return [pieces[k] for k in sorted(pieces, key=lambda k: min(pieces[k]))], three
+
+
+def helmets_of(D):
+    """Each man's helmet in the near shape: (its triangles, the middle and radius of the ball that fits its points best, the
+    way he faces, level). A helmet is a piece in leather of 300 triangles or more, between 0.15 and 0.30 m each way, with
+    a face: the largest piece in skin whose middle lies within 0.12 m of the helmet's."""
+    names = D["paint_names"]
+    N = D["near"]
+    P = np.array(N["points"], float).reshape(-1, 3)
+    T = np.array(N["triangles"], int).reshape(-1, 3)
+    paint = np.array(N["paints"], int)
+    if "leather" not in names or "skin" not in names:
+        return []
+    faces = [np.unique(T[piece]) for piece in pieces_in(P, T, paint, names.index("skin"))[0]]
+    out = []
+    for piece in pieces_in(P, T, paint, names.index("leather"))[0]:
+        points = np.unique(T[piece])
+        size = P[points].max(axis=0) - P[points].min(axis=0)
+        if len(piece) < 300 or size.min() < 0.15 or size.max() > 0.30:
+            continue
+        fit = np.linalg.lstsq(np.c_[2.0 * P[points], np.ones(len(points))], np.sum(P[points] ** 2, axis=1), rcond=None)[0]
+        middle = fit[:3]
+        radius = math.sqrt(fit[3] + float(middle @ middle))
+        near = [f for f in faces if np.linalg.norm(P[f].mean(axis=0) - middle) < 0.12]
+        if not near:
+            continue
+        ahead = P[max(near, key=len)].mean(axis=0) - middle
+        ahead[2] = 0.0
+        out.append((piece, middle, radius, ahead / np.linalg.norm(ahead)))
+    return out
+
+
+def backs_of_heads(D):
+    """Each man's head in the near shape closed behind. His helmet is a shell open below and cut away behind from the ears
+    down, and there is nothing in it but the back of his face and the top of his neck: seen from behind, a hollow helmet
+    over a thin neck. The back of his head is laid in, in the helmet's leather: the part of a ball about the helmet's
+    middle that lies HEAD_BEHIND and more behind it (behind his face's after edge), HEAD_INSIDE inside the least reach of
+    the shell there, so it lies under the shell wherever there is shell and is seen only below its edge, down to where
+    his neck goes into it; and a flat wall across its front, behind his face, so that nothing is seen through from ahead
+    either. Its points come after the modeller's, its triangles after his, in the helmet's part; none of his is changed."""
+    names = D["paint_names"]
+    N = dict(D["near"])
+    assert "shade" not in N, "the shade is baked after this, over these points too"
+    P = np.array(N["points"], float).reshape(-1, 3)
+    T = np.array(N["triangles"], int).reshape(-1, 3)
+    part = np.array(N["part"], int)
+    leather = names.index("leather")
+    lists = {k: list(N[k]) for k in ("points", "facings", "paints", "triangles", "blend", "soot", "wear", "part")}
+    men = helmets_of(D)
+    assert len(men) == D["crew"], "a helmet for each of her crew (%d found, %d crew)" % (len(men), D["crew"])
+    added = 0
+    for piece, middle, _, ahead in men:
+        shell = np.unique(T[piece])
+        back, up = -ahead, np.array([0.0, 0.0, 1.0])
+        side = np.cross(back, up)
+        behind = shell[(P[shell] - middle) @ ahead < -HEAD_BEHIND]
+        radius = float(np.linalg.norm(P[behind] - middle, axis=1).min()) - HEAD_INSIDE
+        assert 0.07 < radius < 0.12, "a head's size"
+        most = math.acos(HEAD_BEHIND / radius)
+        of_part = int(np.bincount(part[shell]).argmax())
+        first = len(lists["points"]) // 3
+        new_points, new_facings = [], []
+
+        def lay(point, facing):
+            new_points.append([round(float(v), 3) for v in point])
+            new_facings.append([round(float(v), 2) for v in facing])
+            return first + len(new_points) - 1
+        pole = lay(middle + radius * back, back)
+        rings = []
+        for k in range(1, HEAD_RINGS + 1):
+            a = most * k / HEAD_RINGS
+            ring = []
+            for j in range(HEAD_AROUND):
+                b = 2.0 * math.pi * j / HEAD_AROUND
+                way = math.cos(a) * back + math.sin(a) * (math.cos(b) * side + math.sin(b) * up)
+                ring.append(lay(middle + radius * way, way))
+            rings.append(ring)
+        wall_middle = lay(middle + radius * math.cos(most) * back, ahead)
+        wall = [lay(new_points[i - first], ahead) for i in rings[-1]]
+        tris = []
+        for j in range(HEAD_AROUND):
+            n = (j + 1) % HEAD_AROUND
+            tris.append((pole, rings[0][j], rings[0][n]))
+            for k in range(HEAD_RINGS - 1):
+                tris.append((rings[k][j], rings[k + 1][j], rings[k + 1][n]))
+                tris.append((rings[k][j], rings[k + 1][n], rings[k][n]))
+            tris.append((wall_middle, wall[n], wall[j]))
+        Q, F = np.array(new_points), np.array(new_facings)
+        for a, b, c in tris:
+            # (wound as it faces, as the modeller's own triangles are)
+            A, B, C = Q[a - first], Q[b - first], Q[c - first]
+            if np.cross(B - A, C - A) @ (F[a - first] + F[b - first] + F[c - first]) < 0.0:
+                b, c = c, b
+            lists["triangles"] += [a, b, c]
+        for point, facing in zip(new_points, new_facings):
+            lists["points"] += point
+            lists["facings"] += facing
+            lists["paints"].append(leather)
+            lists["part"].append(of_part)
+            for k in ("blend", "soot", "wear"):
+                lists[k].append(N[k][int(shell[0])])
+        added += len(tris)
+    N.update(lists)
+    return N, "the backs of her %s men's heads laid in under their helmets, in the helmets' leather (%d triangles)" % (
+        {2: "two", 3: "three"}.get(len(men), str(len(men))), added)
+
+
+def heads_closed(D):
+    """How many of the near shape's helmets have the back of a head in them (a whole piece in leather, every edge of it
+    shared by two triangles, all of it within the helmet's ball), and how many helmets there are."""
+    names = D["paint_names"]
+    N = D["near"]
+    P = np.array(N["points"], float).reshape(-1, 3)
+    T = np.array(N["triangles"], int).reshape(-1, 3)
+    men = helmets_of(D)
+    if not men:
+        return 0, 0
+    pieces, three = pieces_in(P, T, np.array(N["paints"], int), names.index("leather"))
+    whole = []
+    for piece in pieces:
+        if len(piece) < 100:
+            continue
+        edges = {}
+        for t in piece:
+            for k in range(3):
+                e = tuple(sorted((three[t][k], three[t][(k + 1) % 3])))
+                edges[e] = edges.get(e, 0) + 1
+        if all(n == 2 for n in edges.values()):
+            whole.append(np.unique(T[piece]))
+    closed = sum(1 for _, middle, radius, _ in men
+                 if any(np.linalg.norm(P[w] - middle, axis=1).max() < radius for w in whole))
+    return closed, len(men)
+
+
 # ---- Checks
 
 def check(D, name, log):
@@ -574,6 +747,9 @@ def check(D, name, log):
                     half = r * math.sqrt(1 - f * f)
                     worst = min(worst, (xs.max() - (x + half)) if len(xs) else -1, ((x - half) - xs.min()) if len(xs) else -1)
                 need(worst >= 0.0, "wing marking at y %+.2f wholly on the wing (%.2f m off)" % (y, -worst))
+    if name in [n + "Fine" for n in HEADS]:
+        closed, helmets = heads_closed(D)
+        need(helmets == D.get("crew") and closed == helmets, "the back of a head in each of her crew's helmets (%d of %d, %s crew)" % (closed, helmets, D.get("crew")))
     for what in bad:
         log("  FAIL %s: %s" % (name, what))
     return not bad
@@ -611,10 +787,15 @@ def bring(src_folder, models, names=NAMES, log=print):
             marks, s = lay_on_main_wing(D)
             text = put(text, "marks", marks)
             said.append("her wing markings on her main wing, clear of the aileron's hinge: " + "; ".join(s))
-        if name == "Dauntless":
+        later = "" if name in SECOND else " (22 December 2026)"
+        if name in OPEN:
             near, s = men_right_side_out(D)
             text = put(text, "near", near)
-            said.append(s)
+            said.append(s + later)
+        if name in HEADS:
+            near, s = backs_of_heads(json.loads(text))
+            text = put(text, "near", near)
+            said.append(s + later)
         if name == "Sturmovik":
             far, s = rods_for_far_load(D)
             text = put(text, "far", far)

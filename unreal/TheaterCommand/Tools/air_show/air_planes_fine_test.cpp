@@ -176,13 +176,13 @@ namespace
 		{ "He111", 1023441u, 0x61927daadf32f42eull }, { "Stuka", 703628u, 0x44b4174492434893ull },
 		{ "Sturmovik", 639092u, 0xc935c41c92a07830ull }, { "Bomber", 936081u, 0x81b951e0be627671ull },
 		{ "He111Fine", 5598924u, 0x37e9b8d01b6212a9ull }, { "StukaFine", 4123476u, 0x43dccc098fb61c09ull },
-		{ "SturmovikFine", 3743219u, 0x983ec3b324443914ull }, { "BomberFine", 4437354u, 0x73090ffd4bfb92b4ull },
+		{ "SturmovikFine", 3762468u, 0x9a62d72a05f7744dull }, { "BomberFine", 4437354u, 0x73090ffd4bfb92b4ull },
 		// (the Lancaster, 22 December 2026: today's as it stood at 8b1610ac7)
 		{ "Lancaster", 1699488u, 0x7bb57f39aa2b222aull }, { "LancasterFine", 5609472u, 0xf15ec02880161190ull },
 		// (the carrier aircraft, 22 December 2026: today's as they stood at 07e481b7f)
-		{ "Dauntless", 2054242u, 0x23caa930cf24a1b3ull }, { "DauntlessFine", 3440732u, 0x339f6b261e1bca73ull },
-		{ "Kate", 3974101u, 0xa66404ffabe6906bull }, { "KateFine", 4365631u, 0x787e8a3e25ffaed6ull },
-		{ "Val", 3880666u, 0x996465a36e0bfd0cull }, { "ValFine", 4139518u, 0x440ea09f4b0b23b1ull },
+		{ "Dauntless", 2054242u, 0x23caa930cf24a1b3ull }, { "DauntlessFine", 3459143u, 0xa0d4c6fa771a62e3ull },
+		{ "Kate", 3974101u, 0xa66404ffabe6906bull }, { "KateFine", 4393137u, 0xc51cd127f9c08451ull },
+		{ "Val", 3880666u, 0x996465a36e0bfd0cull }, { "ValFine", 4157975u, 0x11d6f772df39548bull },
 	};
 
 	/** The flight core's engines for the four before the row was there (AirShow.cpp at fb268aacc). */
