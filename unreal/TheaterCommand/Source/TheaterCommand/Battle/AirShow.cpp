@@ -8140,6 +8140,18 @@ namespace AirShow
 		Release(E, Best);
 	}
 
+	namespace
+	{
+		// How far round a gunner's arc runs, degrees, clockwise from its first way to its second. An arc from 0 to 360 is
+		// the whole way round (the Lancaster's mid-upper turret, the Nell's dorsal): read as the remainder of 360, it was no
+		// arc at all, and no fighter was ever in it.
+		double YawSpan(const Gun& Row)
+		{
+			const double Round = Row.Yaw1 - Row.Yaw0;
+			return std::fabs(Round) >= 360.0 ? 360.0 : std::fmod(Round + 360.0, 360.0);
+		}
+	}
+
 	const std::vector<Show::MountAt>& Show::MountsOf(const Craft& C, const Loadout& L) const
 	{
 		auto [Kept, bNew] = MountsKept.try_emplace(std::make_pair(&L, std::make_pair(C.Model, C.bFighter)));
@@ -8151,7 +8163,10 @@ namespace AirShow
 		auto ChoicesOf = [](const Gun& Row) -> std::vector<std::string>
 		{
 			if (!Row.bArc) return { "top", "ball", "chin", "radio" };
-			double Mid = Row.Yaw0 + std::fmod(Row.Yaw1 - Row.Yaw0 + 360.0, 360.0) * 0.5;
+			// (all the way round, a turret's from 0 to 360: no way of its own to look, a power turret's windows, or the belly's
+			// where it only looks down; YawSpan)
+			if (YawSpan(Row) >= 360.0) return Row.Pitch1 <= 0.0 ? std::vector<std::string>{ "ball" } : std::vector<std::string>{ "top", "radio" };
+			double Mid = Row.Yaw0 + YawSpan(Row) * 0.5;
 			Mid = std::fmod(Mid + 360.0, 360.0);
 			if (Mid < 45.0 || Mid >= 315.0) return { "nose", "chin" };
 			if (Mid < 135.0) return { "waistR" };
@@ -8278,7 +8293,7 @@ namespace AirShow
 		const double Pitch = std::atan2(Fz, std::sqrt(Fx_ * Fx_ + Fy * Fy)) / Deg;
 		if (Row.bArc)
 		{
-			const double Span_ = std::fmod(Row.Yaw1 - Row.Yaw0 + 360.0, 360.0);
+			const double Span_ = YawSpan(Row);
 			const double Into = std::fmod(Yaw - Row.Yaw0 + 360.0, 360.0);
 			if (!(Into <= Span_ && Pitch >= Row.Pitch0 && Pitch <= Row.Pitch1)) return false;
 		}
