@@ -9,6 +9,7 @@
 #include "Battle/AirBattleUnitColours.inl"
 #include "Battle/AirBombRacks.h"
 #include "Battle/AirBombs.h"
+#include "Battle/AirGlass.h"
 #include "Battle/AirGround.h"
 #include "Battle/AirLight.h"
 #include "Battle/AirLand.h"
@@ -1394,6 +1395,12 @@ static void AirRowsRead(FAirBattleState& S)
 				static_cast<int32>(AirBombs::Kinds().size()));
 		}
 	}
+	// (aircraft glass seen through, 22 December 2026: Battle/AirGlass.h's flyGlass, AIR-SCENE.md item 112; said as its
+	// material is found, in Open)
+	if (S.GlassOn < 0)
+	{
+		S.GlassOn = FLandLive::RuleNow(TEXT("flyGlass")) ? 1 : 0;
+	}
 }
 
 // (development only, no row) "-TheaterAirTrailM=<metres>": the day's vapour-trail height for this run in place of AirFeed's
@@ -1693,6 +1700,45 @@ bool AAirBattle::Open(const FString& Why)
 				UE_LOG(LogTheater, Display, TEXT("Air battle: light from the sky and the cloud below on aircraft: on (the Battle rules card's row flySkyFill, or -TheaterAirSkyFill): every aircraft ink on M_AirPaint, strength %.2f, sky %.2f of the sun's, below %.2f of the light from below (its lamp dark, its light in the fill), sunlit side holds %.2f back, bare metal mirrors %.2f (-TheaterAirSkyFill=strength,sky,below,sunhold,mirror)."),
 					FillStrength, FillSkyShare, FillBelowShare, FillSunHold, FillMirror);
 			}
+		}
+	}
+	// (the row flyGlass, Battle/AirGlass.h, AIR-SCENE.md item 112: the panes' own see-through material, M_AirGlass. Off,
+	// nothing here runs and nothing is said. One missing or older than this build turns the row off, said once: every
+	// aircraft keeps her painted glass.)
+	GlassInk = nullptr;
+	GlassSkyWas = FLinearColor(-1.0f, -1.0f, -1.0f);
+	GlassBelowWas = FLinearColor(-1.0f, -1.0f, -1.0f);
+	if (S.GlassOn == 1)
+	{
+		UMaterialInterface* PaneBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Campaign/Materials/M_AirGlass.M_AirGlass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		UMaterialInstanceDynamic* PaneMade = PaneBase ? UMaterialInstanceDynamic::Create(PaneBase, this) : nullptr;
+		// (the stale-asset sentinel, never set by the game: an M_AirGlass built before this build's nodes holds another)
+		if (!PaneMade || FMath::Abs(PaneMade->K2_GetScalarParameterValue(TEXT("GlassEdition")) - static_cast<float>(AirGlass::Edition)) > 0.001f)
+		{
+			UE_LOG(LogTheater, Warning, TEXT("Air battle: see-through glass: on, but /Game/Campaign/Materials/M_AirGlass is %s (run TC_REBUILD=M_AirGlass Tools/build_content.sh with the editor closed): every aircraft keeps her painted glass."),
+				PaneMade ? TEXT("older than this build") : TEXT("missing"));
+			S.GlassOn = 0;
+		}
+		else
+		{
+			// (its numbers, for stills without a rebuild: -TheaterAirGlassLook=veil,face,rim,glint, each optional)
+			AirGlass::Tune PaneLook;
+			FString PaneAsked;
+			if (FParse::Value(FCommandLine::Get(), TEXT("TheaterAirGlassLook="), PaneAsked, false))
+			{
+				std::string PaneWhy;
+				if (!AirGlass::ParseLook(std::string(TCHAR_TO_UTF8(*PaneAsked)), PaneLook, PaneWhy))
+				{
+					UE_LOG(LogTheater, Warning, TEXT("Air battle: see-through glass: -TheaterAirGlassLook=%s: %s."), *PaneAsked, UTF8_TO_TCHAR(PaneWhy.c_str()));
+				}
+			}
+			PaneMade->SetScalarParameterValue(TEXT("GlassVeil"), static_cast<float>(PaneLook.Veil));
+			PaneMade->SetScalarParameterValue(TEXT("GlassFace"), static_cast<float>(PaneLook.Face));
+			PaneMade->SetScalarParameterValue(TEXT("GlassRim"), static_cast<float>(PaneLook.Rim));
+			GlassGlint = PaneLook.Glint * AirGlass::GlintLight;
+			GlassInk = PaneMade;
+			UE_LOG(LogTheater, Display, TEXT("Air battle: see-through glass: on (the Battle rules card's row flyGlass, or -TheaterAirGlass): the panes of an aircraft near the eye on M_AirGlass, tint %.2f, mirroring %.2f looked at squarely and %.2f at the rim, sun's glint %.2f (-TheaterAirGlassLook=veil,face,rim,glint); far shapes keep painted glass."),
+				PaneLook.Veil, PaneLook.Face, PaneLook.Rim, PaneLook.Glint);
 		}
 	}
 	Effects = MakeUnique<FBattleEffects>();
@@ -2856,6 +2902,7 @@ void AAirBattle::LightTheBattle()
 		}
 	}
 	SkyFillSet(UnderScale); // (the row flySkyFill: nothing with it off)
+	GlassLightSet(UnderScale); // (the row flyGlass: nothing with it off)
 }
 
 void AAirBattle::KeepTheTableHidden()
@@ -5424,6 +5471,36 @@ void AAirBattle::SkyFillSet(double UnderScale)
 	}
 }
 
+void AAirBattle::GlassLightSet(double UnderScale)
+{
+	// The row "flyGlass" (AIR-SCENE.md item 112): what the panes mirror, the sky above and the deck, sea or ground below as
+	// the day's light where the eye is has them (AirSheen::FillOf at its own numbers, whether the row flySkyFill is on or
+	// not), and the sun's glint; set only when it has moved enough to see.
+	if (!State.IsValid() || State->GlassOn != 1 || !GlassInk)
+	{
+		return;
+	}
+	const bool bNight = State->Board.bNight;
+	const bool bOverLand = State->Board.StageKey.empty() && !State->Board.Land.empty();
+	AirSheen::Rgb Above, Under;
+	AirSheen::FillOf(7.0, WeatherSky, UnderScale * AirSheen::UnderOf(WeatherBounce, bNight), WeatherBounce, bNight, bOverLand, AirSheen::FillTune(), Above, Under);
+	const FLinearColor SkyNow(static_cast<float>(Above.R), static_cast<float>(Above.G), static_cast<float>(Above.B), 0.0f);
+	const FLinearColor BelowNow(static_cast<float>(Under.R), static_cast<float>(Under.G), static_cast<float>(Under.B), 0.0f);
+	// (the glint as strong as the sun is where the eye is: none under a whole deck, none by night)
+	const FVector Sun = TowardSun().GetSafeNormal();
+	const FLinearColor SunNow(static_cast<float>(Sun.X), static_cast<float>(Sun.Y), static_cast<float>(Sun.Z), bNight ? 0.0f : static_cast<float>(GlassGlint * FMath::Clamp(static_cast<double>(WeatherSun), 0.0, 1.0)));
+	if (SkyNow.Equals(GlassSkyWas, 0.002f) && BelowNow.Equals(GlassBelowWas, 0.002f) && SunNow.Equals(GlassSunWas, 0.002f))
+	{
+		return;
+	}
+	GlassSkyWas = SkyNow;
+	GlassBelowWas = BelowNow;
+	GlassSunWas = SunNow;
+	GlassInk->SetVectorParameterValue(TEXT("GlassSky"), SkyNow);
+	GlassInk->SetVectorParameterValue(TEXT("GlassBelow"), BelowNow);
+	GlassInk->SetVectorParameterValue(TEXT("GlassSun"), SunNow);
+}
+
 FString AAirBattle::ModelFor(const FString& Model, const FString& Nation, bool bFighter) const
 {
 	// The battle's model names (the unit table's, and the carrier aircraft's), as the miniature kit knows them: a
@@ -5516,6 +5593,10 @@ namespace AirParts
 		/** A far shape's airscrews' blades, one piece a screw as Screws (the row "flyPropSpin": taken out of the far shape
 		 * with its blur disc, TakeFarScrews), drawn standing still for an engine stopped and feathered. */
 		TArray<FPiece> StillBlades;
+		/** The row "flyGlass" (Battle/AirGlass.h): the near shape's panes, taken out of it to be drawn see-through, and the
+		 * walls about them drawn a second time facing in. Empty with the row off, and for a file with nobody behind its
+		 * glass. */
+		FPiece Panes, Lining;
 		/** Its kill slots, for an ace's victories (the file's tally.kills; AirBattleTally.cpp): read when an ace first
 		 * needs them, from its file (Kind) as its points were brought in (Middle, Fit). */
 		FAirTallySide Kills;
@@ -6150,6 +6231,100 @@ namespace AirParts
 		}
 	}
 
+	/**
+	 * (the row "flyGlass", Battle/AirGlass.h) A near shape's panes lifted out of it into a piece of their own, and the walls
+	 * about them laid again facing in, in the file's cockpit paint, and her men put right side out: last of all, once its airscrews and its bay are out. A
+	 * file whose glass has nobody behind it, or whose points are not the shape's, is left as it was. True when opened.
+	 */
+	static bool TakePanes(FShape& Shape, const FMiniatureMesh& Made, const FString& Kind, const FVector& Middle, double Fit, double U)
+	{
+		FString Text;
+		if (!(Fit > 0.0) || Shape.Points.Num() != Made.Vertices.Num() || Shape.Normals.Num() != Shape.Points.Num() || Shape.Colors.Num() != Shape.Points.Num()
+			|| !FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Models") / (Kind + TEXT(".json")))))
+		{
+			return false;
+		}
+		const std::string FileText(TCHAR_TO_UTF8(*Text));
+		const std::vector<int> FilePaints = AirScrew::NearPaints(FileText);
+		if (FilePaints.empty() || static_cast<int32>(FilePaints.size()) > Shape.Points.Num())
+		{
+			return false;
+		}
+		const AirGlass::Paints Are = AirGlass::PaintsOf(FileText);
+		std::vector<double> At, Out;
+		At.reserve(static_cast<size_t>(Shape.Points.Num()) * 3);
+		Out.reserve(static_cast<size_t>(Shape.Points.Num()) * 3);
+		for (int32 K = 0; K < Shape.Points.Num(); ++K)
+		{
+			const FVector Place = Shape.Points[K] / (U * Fit) + Middle / U; // (in the file's own metres, as ShapeOf took them)
+			At.insert(At.end(), { Place.X, Place.Y, Place.Z });
+			Out.insert(Out.end(), { Shape.Normals[K].X, Shape.Normals[K].Y, Shape.Normals[K].Z });
+		}
+		const std::vector<int> Corners(Shape.Triangles.GetData(), Shape.Triangles.GetData() + Shape.Triangles.Num());
+		const AirGlass::Opened Found = AirGlass::Open(Are, FilePaints, At, Out, Corners);
+		if (!Found.bOpen)
+		{
+			return false;
+		}
+		// (her men's heads, helmets and boots right side out, before anybody sees them: AirGlass::Opened::Turned)
+		for (const int Triangle : Found.Turned)
+		{
+			const int32 Second = Shape.Triangles[Triangle * 3 + 1];
+			Shape.Triangles[Triangle * 3 + 1] = Shape.Triangles[Triangle * 3 + 2];
+			Shape.Triangles[Triangle * 3 + 2] = Second;
+		}
+		for (const int Point : Found.TurnedPoints)
+		{
+			Shape.Normals[Point] = -Shape.Normals[Point];
+		}
+		const double Inset = AirGlass::LiningInsetM * U * Fit;
+		auto Lift = [&Shape, Inset](const std::vector<int>& Which, FShape::FPiece& Into, bool bInward, const FColor& Within)
+		{
+			TMap<int32, int32> Remap;
+			for (const int Triangle : Which)
+			{
+				int32 Three[3] = { 0, 0, 0 };
+				for (int32 C = 0; C < 3; ++C)
+				{
+					const int32 Corner = Shape.Triangles[Triangle * 3 + C];
+					const int32* Was = Remap.Find(Corner);
+					if (!Was)
+					{
+						Was = &Remap.Add(Corner, Into.Points.Num());
+						Into.Points.Add(bInward ? Shape.Points[Corner] - Shape.Normals[Corner] * Inset : Shape.Points[Corner]);
+						Into.Normals.Add(bInward ? -Shape.Normals[Corner] : Shape.Normals[Corner]);
+						Into.Colors.Add(bInward ? Within : Shape.Colors[Corner]);
+					}
+					Three[C] = *Was;
+				}
+				if (bInward)
+				{
+					Into.Triangles.Append({ Three[0], Three[2], Three[1] });
+				}
+				else
+				{
+					Into.Triangles.Append({ Three[0], Three[1], Three[2] });
+				}
+			}
+		};
+		Lift(Found.Panes, Shape.Panes, false, FColor::White);
+		Lift(Found.Lining, Shape.Lining, true, FColor(Are.Lining[0], Are.Lining[1], Are.Lining[2], 255));
+		TArray<int32> Kept;
+		Kept.Reserve(Shape.Triangles.Num());
+		size_t Next = 0;
+		for (int32 T = 0; T + 2 < Shape.Triangles.Num(); T += 3)
+		{
+			if (Next < Found.Panes.size() && Found.Panes[Next] == T / 3)
+			{
+				++Next;
+				continue;
+			}
+			Kept.Append({ Shape.Triangles[T], Shape.Triangles[T + 1], Shape.Triangles[T + 2] });
+		}
+		Shape.Triangles = MoveTemp(Kept);
+		return true;
+	}
+
 	/** (Store, the row "flyBombLook": with no doors to open, the part of this name, slung under her, is lifted out as the
 	 * racked load is, to be hung as the real one and to go when it falls; null, as before, only a bay is) */
 	static void TakeBay(FShape& Shape, const FMiniatureMesh& Made, const FString& Kind, const FVector& Middle, double Fit, double U, const TCHAR* Store = nullptr)
@@ -6774,6 +6949,12 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 	{
 		ShapeKey += TEXT("|hang");
 	}
+	// (and with "See-through glass" on, its material found, a shape of its own, its panes and its lining apart from it)
+	const bool bGlass = State && State->GlassOn == 1 && GlassInk;
+	if (bGlass)
+	{
+		ShapeKey += TEXT("|glass");
+	}
 	// (her corners' light for her sheen: the same baked shade the miniatures lay on her colour, at the same strength)
 	const double SheenShadeBy = bShade ? State->PlaneShadeStrength : 0.0;
 	TMap<FString, AirParts::FShape>& Shapes = AirParts::Shapes();
@@ -6895,6 +7076,13 @@ FString AAirBattle::ShapeFor(const FString& Model, const FString& Nation, bool b
 					UE_LOG(LogTheater, Display, TEXT("Air battle: airscrews a soft blur: %s's far shape keeps its blades but not its blur disc (no haze to draw in its place)."), *ShapeKey);
 				}
 				Shapes.Add(ShapeKey + TEXT("|far"), MoveTemp(Away));
+				// (the row "flyGlass": her panes out of her near shape, and the walls about them lined; after all else is out, and
+				// only for one with a far shape too: PlaneNear draws the panes, and one shape alone is never handed to it)
+				if (bGlass && AirParts::TakePanes(Near, Made, Kind, Middle, Fit, UnitsPerMetre))
+				{
+					UE_LOG(LogTheater, Display, TEXT("Air battle: see-through glass: %s: %d triangles of glass see-through, %d of wall about them drawn facing in as well."),
+						*ShapeKey, Near.Panes.Triangles.Num() / 3, Near.Lining.Triangles.Num() / 3);
+				}
 			}
 		}
 		FMiniatureMesh::bTorpedoLoad = false;
@@ -7065,6 +7253,20 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 			Mesh->CreateMeshSection(4, Near->Racked.Points, Near->Racked.Triangles, Near->Racked.Normals, AirParts::UvOf(Near->Racked.Sheen, Near->Racked.Points.Num()), Near->Racked.Colors, TArray<FProcMeshTangent>(), false);
 			Mesh->SetMaterial(4, InkFor(Made->Shape, false));
 		}
+		// (the row "flyGlass": her panes see-through, section 7, sorted among the see-through things as her airscrews' discs
+		// are; and the walls about them facing in, section 8, on her own ink)
+		if (GlassInk && Near->Panes.Triangles.Num() > 0)
+		{
+			Mesh->CreateMeshSection(7, Near->Panes.Points, Near->Panes.Triangles, Near->Panes.Normals, TArray<FVector2D>(), Near->Panes.Colors, TArray<FProcMeshTangent>(), false);
+			Mesh->SetMaterial(7, GlassInk);
+			Mesh->SetTranslucentSortPriority(ScrewSort());
+			if (Near->Lining.Triangles.Num() > 0)
+			{
+				Mesh->CreateMeshSection(8, Near->Lining.Points, Near->Lining.Triangles, Near->Lining.Normals, TArray<FVector2D>(), Near->Lining.Colors, TArray<FProcMeshTangent>(), false);
+				Mesh->SetMaterial(8, InkFor(Made->Shape, false));
+			}
+			Made->bGlass = true;
+		}
 		Made->bBay = Near->Doors.Num() == 2;
 		Made->BayShown = 0.0;
 		// (its airscrews, each a disc of its own on the aircraft at its hub, turned about its shaft as it flies)
@@ -7162,6 +7364,15 @@ void AAirBattle::PlaneNear(int32 Key, UProceduralMeshComponent* Mesh, bool bNear
 			Mesh->SetMeshSectionVisible(4, bNear && !Made->bBombsGone);
 		}
 	}
+	// (the row "flyGlass": her panes and their lining with her near shape; her far one's glass is painted)
+	if (Made->bGlass)
+	{
+		Mesh->SetMeshSectionVisible(7, bNear);
+		if (Mesh->GetNumSections() > 8)
+		{
+			Mesh->SetMeshSectionVisible(8, bNear);
+		}
+	}
 	// (the row "flyBombLook": her hanging load hidden as she changes shape; Draw shows it, that same frame, when it is to
 	// be seen)
 	if (!Made->Hung.IsEmpty() && Mesh->GetNumSections() > 4)
@@ -7221,7 +7432,7 @@ void AAirBattle::ResortScrews()
 				Disc->SetTranslucentSortPriority(Order);
 			}
 		}
-		if (Pair.Value.bFarScrews)
+		if (Pair.Value.bFarScrews || Pair.Value.bGlass) // (the row "flyGlass": her panes sorted the same)
 		{
 			if (TObjectPtr<UProceduralMeshComponent>* Mesh = Planes.Find(Pair.Key); Mesh && *Mesh)
 			{
@@ -7656,6 +7867,11 @@ void AAirBattle::WarmUp()
 	if (BareInk)
 	{
 		Quad(TEXT("AirWarmBare"), BareInk.Get(), true, true);
+	}
+	// (the row flyGlass: the panes' shader the same; null with it off)
+	if (GlassInk)
+	{
+		Quad(TEXT("AirWarmGlass"), GlassInk.Get(), false, true);
 	}
 }
 

@@ -270,6 +270,11 @@ struct FAirBattleState
 	// "flyBombLook" read once as the battle opens (AirRowsRead): -1 not yet read, 0 off (every bomb the plain grey rod,
 	// to the byte), 1 on. Looks only: nothing the rules count reads it. ----
 	int BombLookOn = -1;
+	// ---- Aircraft glass seen through (22 December 2026; Brian's Mac of 16 December shows the B-17's nose a solid blue cone
+	// with her crew modelled behind it; AIR-SCENE.md item 112, Battle/AirGlass.h). The row "flyGlass" read once as the
+	// battle opens (AirRowsRead): -1 not yet read, 0 off (glass painted solid, as before) or its material not in the
+	// build, 1 on. Looks only: nothing the rules count reads it. ----
+	int GlassOn = -1;
 	// ---- The camera (11 December 2026, Brian's items 13, 14, 15 and 25 after his play of a 3D air battle; the camera
 	// helper, AirBattleCamera.cpp). Each row of the Battle rules card read once as the battle opens
 	// (AAirBattle::CameraRowsRead); off, nothing here is set and the scene is as it was. ----

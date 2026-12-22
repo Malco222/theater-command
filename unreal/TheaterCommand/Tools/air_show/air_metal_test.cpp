@@ -677,7 +677,7 @@ int main(int Argc, char** Argv)
 		Check(Count(Battle, "\tHideTheTable();\n\tLayDeckShade();\n") == 1 && Battle.find("\tSheenSunSet();", Battle.find("\tHideTheTable();\n\tLayDeckShade();\n")) - Battle.find("\tHideTheTable();\n\tLayDeckShade();\n") < 400,
 			"the glare guard's and the fill's sun set after HideTheTable, where the key light is aimed");
 		Check(Count(Battle, "CopiesFor(CopiesKey, Lit->bShadow, Still, bLight ? PlaneInk.Get() : InkFor(Lit->Shape, true))") == 1
-				&& Count(Battle, "StillOf(this, *From, bLight ? PlaneInk.Get() : InkFor(Shape, true),") == 1 && Count(Battle, "InkFor(Made->Shape, false)") == 3
+				&& Count(Battle, "StillOf(this, *From, bLight ? PlaneInk.Get() : InkFor(Shape, true),") == 1 && Count(Battle, "InkFor(Made->Shape, false)") == 4 // (the fourth the row flyGlass's lining)
 				&& Count(Battle, "InkFor(ShapeKey, false)") == 1 && Count(Battle, "if (SheenInk)\n\t{\n\t\tQuad(TEXT(\"AirWarmSheen\")") == 1,
 			"every section and copy of her shapes on InkFor; her inks warmed under the black");
 	}

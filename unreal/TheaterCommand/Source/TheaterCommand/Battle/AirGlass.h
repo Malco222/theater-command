@@ -1,0 +1,122 @@
+#pragma once
+
+#include "Battle/AirSheen.h"
+
+#include <string>
+#include <vector>
+
+/**
+ * Aircraft glass that can be seen through (release 2, the Battle rules card's row "flyGlass"; AIR-SCENE.md item 112).
+ * Plain C++, so that the cloud test (Tools/air_show/air_glass_test.cpp) reads the same files by the same law as the game.
+ *
+ * Brian's Mac, 16 December 2026: the finer B-17's nose is a solid blue cone, though her file carries her whole crew behind
+ * it. The game painted glass as one more opaque paint. With the row on, an aircraft's near shape is drawn in three:
+ * - all of it but its glass, on the inks it always had;
+ * - its PANES (Open's Panes), every triangle whose three corners are painted `glass` or `glint`, on a see-through material
+ *   of their own, M_AirGlass (Tools/build_content.py, build_air_glass), whose sums are Look;
+ * - its LINING (Open's Lining): the files are single-skinned, so the far wall behind a pane, seen from inside, faces away
+ *   from the eye and the engine does not draw it: through the glass the sky would show where her side should be (3 to 7
+ *   parts in 100 of what is seen through the panes, 16 in 100 through the B-17's cockpit, counted by rays). Those walls,
+ *   near a pane and with their backs to it, are drawn a second time facing in, in the file's own cockpit paint.
+ * And its MEN are put right side out (Open's Turned): in all the files but three (the Dauntless, the Kate, the Val) the men's heads, flying helmets and most boots are
+ * laid inside out, every one of their facings pointing into them (counted on all of them, 22 December 2026), so the engine
+ * draws the far inside of a hollow head. Nobody saw it through painted glass. The files are the modeller's and are left.
+ * Only a file whose glass has somebody behind it (men, and an inside) is opened: an older file with nothing in it keeps
+ * its painted glass, as every far shape does. Nothing here depends on a date, a draw or a counted result.
+ */
+namespace AirGlass
+{
+	/** M_AirGlass's stale-asset sentinel, its scalar "GlassEdition": never set by the game. Whoever changes the material's
+	 * nodes changes its default and this together. */
+	constexpr double Edition = 1.0;
+
+	/** What a file's paint is to the glass, by its name in "paint_names". */
+	enum class Sort : unsigned char
+	{
+		Other, // small fittings and lines: not lined
+		Pane,  // glass, glint
+		Man,   // skin, suit, vest, leather, goggles, boot, head
+		Wall,  // the skin, the frames and the cockpit's own walls: lined where they turn their backs to a pane
+	};
+
+	struct Paints
+	{
+		std::vector<Sort> Of; // by paint number; empty for a file without names
+		/** Which paints are the cockpit's own (inside, room), by number. */
+		std::vector<bool> Within;
+		/** The lining's colour (sRGB): the file's `inside`, else its `room`, darkened by LiningKept. */
+		unsigned char Lining[3] = { 40, 46, 46 };
+		Sort At(int Paint) const { return Paint >= 0 && static_cast<size_t>(Paint) < Of.size() ? Of[static_cast<size_t>(Paint)] : Sort::Other; }
+		bool IsWithin(int Paint) const { return Paint >= 0 && static_cast<size_t>(Paint) < Within.size() && Within[static_cast<size_t>(Paint)]; }
+	};
+
+	/** A model file's paints, from its text ("paint_names", "colours"). */
+	Paints PaintsOf(const std::string& FileText);
+
+	/** How far from a pane a wall is lined, metres; and the share of the cockpit paint's sRGB value the lining keeps (the
+	 * inside of a hull is in shadow, and nothing in the scene shades it). */
+	constexpr double LinedWithinM = 1.2;
+	constexpr double LiningKept = 0.8;
+	/** How far inside its wall the lining lies, metres: never on the same plane, so neither the shadow maps nor a picture
+	 * can mistake one for the other. */
+	constexpr double LiningInsetM = 0.005;
+
+	/** The least triangles of a man's piece that may be turned right side out. */
+	constexpr int TurnedLeast = 20;
+
+	struct Opened
+	{
+		/** Whether this aircraft's glass is opened: it has panes, men and an inside. */
+		bool bOpen = false;
+		/** Triangle numbers (a triangle's place in the list given, its first corner's over 3), rising; no triangle in both. */
+		std::vector<int> Panes, Lining;
+		/** The triangles of its men's pieces laid inside out, to be wound the other way, and those pieces' points, whose
+		 * facings turn about; both rising. */
+		std::vector<int> Turned, TurnedPoints;
+		/** How many of its points are men's and its cockpit's. */
+		int Men = 0, Inside = 0;
+	};
+
+	/**
+	 * What of a near shape is glass and what is lined. PointPaints: the file's near paints, in the order its points were
+	 * brought in (a point past them, a marking laid after the file's, is neither). Points and Facings: x, y, z each, in
+	 * metres, one a point of the shape at least as many as PointPaints; any frame, for only distances and turns are read.
+	 * Triangles: the shape's as they now stand (its airscrews and its bay already lifted out), three corners each, wound
+	 * either way: a triangle faces the way its corners' facings say, as FMiniatureMesh::Face winds it.
+	 * A man's piece (what joins at the same places, 0.1 mm, in one paint) is turned when it is whole (TurnedLeast triangles
+	 * or more, and four in five of its edges shared by two) and its facings point into it (its volume, summed by them, is
+	 * less than nothing).
+	 * A wall is lined when its middle lies within LinedWithinM of a pane's middle, behind that pane, with its back to it.
+	 */
+	Opened Open(const Paints& Are, const std::vector<int>& PointPaints, const std::vector<double>& Points, const std::vector<double>& Facings, const std::vector<int>& Triangles);
+
+	/** The material's numbers (M_AirGlass's "Glass..." parameters; -TheaterAirGlassLook=veil,face,rim,glint). */
+	struct Tune
+	{
+		/** How much of what is behind a pane its tint takes, looked at squarely (0 clear, 1 today's solid paint). */
+		double Veil = 0.16;
+		/** How much of the sky or the cloud it mirrors, looked at squarely (two faces of Perspex, 4 % each) and at its rim. */
+		double Face = 0.08, Rim = 0.85;
+		/** How bright the sun's glint off it is (1; 0 none). */
+		double Glint = 1.0;
+	};
+
+	/** Parses -TheaterAirGlassLook= into T: each number optional and clamped (veil, face, rim 0..1, glint 0..4); false, and
+	 * Why, for anything not read whole. */
+	bool ParseLook(const std::string& Words, Tune& T, std::string& Why);
+
+	/** The sun's glint at Glint 1, in the scene's units (a white wall square to the key's 7 gives back 2.2). */
+	constexpr double GlintLight = 4.0;
+
+	struct Seen
+	{
+		/** The material's emissive and opacity: the picture is Light x Share + what is behind x (1 - Share). */
+		AirSheen::Rgb Light;
+		double Share = 0.0;
+	};
+
+	/** M_AirGlass's sums, in its nodes' order: a pane of colour Albedo (linear) facing N, seen from E, the sun toward S;
+	 * Sun the glint's strength (Tune::Glint x GlintLight by day, 0 by night); Sky and Below the two halves of the world's
+	 * light (AirSheen::FillOf). */
+	Seen Look(const AirSheen::Rgb& Albedo, const AirSheen::Vec3& N, const AirSheen::Vec3& E, const AirSheen::Vec3& S, double Sun, const AirSheen::Rgb& Sky, const AirSheen::Rgb& Below, const Tune& T);
+}

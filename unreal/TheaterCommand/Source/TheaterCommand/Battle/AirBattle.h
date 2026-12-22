@@ -238,6 +238,8 @@ private:
 		FString Hung;
 		int32 HungAway = 0;
 		bool bHungShown = false;
+		/** The row "flyGlass": her near shape's panes are see-through (section 7; section 8 the walls about them, facing in). */
+		bool bGlass = false;
 		/** Drawn this frame as a copy (AS1: PlaneCopies), its own mesh hidden; as a copy of its light shape (past
 		 * AirLight::LightFromM); and where it was drawn the frame before, as a copy or on its own mesh, for the copies'
 		 * motion (bWas false: not drawn the frame before). */
@@ -661,6 +663,15 @@ private:
 	/** The fill last set on the inks (none yet this battle: below 0), and its sky's green last told the log. */
 	FLinearColor FillSkyWas = FLinearColor(-1.0f, -1.0f, -1.0f), FillBelowWas = FLinearColor(-1.0f, -1.0f, -1.0f);
 	float FillLogged = -1.0f;
+	/** The row "flyGlass" (Battle/AirGlass.h, AIR-SCENE.md item 112): the panes' see-through ink, M_AirGlass; null with the
+	 * row off or its material missing or older than this build. */
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> GlassInk;
+	/** What the panes mirror and the sun's glint in them, set by LightTheBattle as the day's light where the eye is changes;
+	 * as last set (none yet this battle: below 0), and the glint's strength for this run (-TheaterAirGlassLook=). */
+	void GlassLightSet(double UnderScale);
+	FLinearColor GlassSkyWas = FLinearColor(-1.0f, -1.0f, -1.0f), GlassBelowWas = FLinearColor(-1.0f, -1.0f, -1.0f), GlassSunWas = FLinearColor(0.0f, 0.0f, 0.0f, -1.0f);
+	double GlassGlint = 0.0;
 	/** Whether PlaneInk and PlaneWornInk are themselves M_AirPaint's (the row flySkyFill on: every aircraft is lit
 	 * alike), not M_MapSurface's. */
 	bool bPlaneInksAir = false;
