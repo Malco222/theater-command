@@ -776,5 +776,24 @@ for F in "$@"; do
     STATUS=1
   fi
 done
+
+# ---- Guns and turrets follow their fire (release 2 pass 4, 22 December 2026; the Battle rules card's flyGunsTurn, shipped
+# off; Battle/AirTurret, AIR-SCENE.md item 115). air_turret_test: every turret and hand gun of every aircraft file, turned
+# over its travel (no muzzle in her own hull, on the line it is given, never past its limits), the laying, and three raids
+# flown with the row off and on: the same flight and effects to the last bit, and the guns drawn on their fire; the scene's
+# side from its source. Built and run with clang++ too where it is. ----
+for C in "$CXX" clang++; do
+  command -v "$C" > /dev/null 2>&1 || continue
+  if ! $C ${AIR_SHOW_FLAGS:-} -std=c++20 -O2 -Wall -Wextra -Wshadow -Werror -I"$SRC" \
+    "$HERE/air_turret_test.cpp" "$SRC/Battle/AirTurret.cpp" "$SRC/Battle/LandJson.cpp" "$SRC/Battle/AirShow.cpp" "$SRC/Battle/AirShowTroops.cpp" "$SRC/Battle/AirMarks.cpp" "$SRC/Battle/ShipGuns.cpp" "$SRC/Battle/AirSky.cpp" "$SRC/Battle/AirFeed.cpp" "$SRC/Battle/AirDesk.cpp" "$SRC/Battle/AirGround.cpp" "$SRC/Effects/TheaterFxCore.cpp" \
+    -o "$OUT/air_turret_test"; then echo "FAIL: air_turret_test does not build with $C"; STATUS=1; continue; fi
+  if "$OUT/air_turret_test" "$ROOT/Content/Models" "$SRC" "$HERE/data/lancaster-day.json" "$HERE/data/fleet-us-1944.json" "$ROOT/Content/Data/AirBattles/bremen-b17.json" > "$OUT/air_turret_test.txt"; then
+    echo "pass: every turret and hand gun turns to its fire, clear of her own hull, and the row changes no flight ($C)"
+  else
+    echo "FAIL: guns and turrets that follow their fire ($C; $OUT/air_turret_test.txt):"
+    grep "FAIL" "$OUT/air_turret_test.txt" || true
+    STATUS=1
+  fi
+done
 echo "tracks in $OUT"
 exit $STATUS

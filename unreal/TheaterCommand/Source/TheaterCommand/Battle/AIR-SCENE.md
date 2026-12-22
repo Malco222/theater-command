@@ -3061,3 +3061,37 @@ with what they send (nothing of it is in any recording today, so every golden st
    Tests: air_shots_test (`--table`, `--falls`, `--rounds` for the measures) and run.sh's last block; air_show_test's opening
    now flies the formation rows the play does (it showed every raid's boxes loose). Look for: a big level raid's opening, the whole
    box in the picture, its top squadrons under the upper bar.
+
+115. **Guns and turrets follow their fire** (release 2 pass 4, 22 December 2026, branch air6/turrets; the row `flyGunsTurn`, shipped OFF until
+   its Mac pictures; `-TheaterAirGunsTurn` / `-TheaterAirNoGunsTurn`; it needs item 111's `flyGunTrue`, and says so in the
+   log where that is off). Fault: item 111 fires each gunner's burst from his own gun, but the gun drawn never moved: a
+   B-17's top turret fired aft with its barrels ahead.
+   With the row on, each turret and hand gun of a NEAR bomber (sixteen aircraft files, 46 mounts: 14 turrets, 32 hand
+   guns) is a piece of its own, section 9 on, turned about the file's own pivot to the line its gunner has laid. The law
+   is Battle/AirTurret, plain C++: the line swings no faster than he lays it (40 degrees a second a turret, 50 a hand
+   gun), stays 1.5 s after his last burst, and goes back to rest. A shape coming near has its guns where they should be at once.
+   Limits: a turret's lift limits in the files are read as heights over level (they are the arcs of the rules' guns.ts;
+   the guns are modelled a little up or down). Hand guns are free parts with no limits in the files: 75 degrees to each
+   side, 45 down, 60 up, judged, not sourced. `Clear` then holds each mount's muzzles out of her own hull, as a real
+   turret's cams did: the files' limits alone let a B-17's chin turret, a Lancaster's nose and tail and both of a
+   LeO 451's turrets put their muzzles inside her. It also keeps a hand gun's breech and its gunner's forearms, which are
+   part of the gun, from coming out through her side: a B-17's waist guns so get 65 degrees one way and 35 the other. Her
+   tail guns could then hardly move, so they turn at their mount alone, 30 degrees each way, and what is behind it, shut in
+   and out of sight, stays as modelled (`bShut`). It does not look at the barrel between mount and muzzle.
+   How the line gets there: `AirShow::PlaneOut::GunLines`, filled only with the row on (`TellGunLines`): the line fired
+   this frame, else the line laid, else, for a bomber within 600 m of the eye, the line to the fighter within 2,000 m
+   coming at his box and in his arc, so that his gun is on it when he opens fire. Read out only: nothing in the flight reads it.
+   His tracers are drawn from the turned muzzle, moved in the scene (`GunSwung`; the frame before's, as effects play first).
+   With `flyGlass` on as well, a turret's own panes turn with it inside section 7 and stay see-through, and the lining
+   of its walls goes into its piece.
+   Known: the show gives a gunner a new fighter at once, so a gun can trail its own tracers for up to about two seconds. A hand
+   gunner's forearms are part of his gun's piece and swing with it, his body is not: at wide angles they part from him
+   (plain in a sketch of a B-17's waist at 50 degrees). Far shapes keep their guns at rest. The He 111's beam guns are
+   not in her file. Fighters are never touched.
+   Cost, on: one more piece drawn for each gun position of each near bomber (nine for a B-17), and 12,131 points
+   worked again in a frame in which all nine move (14,460, and the panes' 2,158, with `flyGlass`); none at rest. The frame time is for the Mac to say.
+   Tests: air_turret_test (every aircraft file swept over its travel, the laying, three raids flown with the row off and
+   on to the same last bit, the scene's side from its source). Unreal-only: AirBattle.cpp and .h, AirBattleState.h,
+   LandLive.cpp, Release2Ship.cpp.
+   Look for: the B-17's top and ball turrets on their own tracers, no gap where a turret stands, none turning the wrong
+   way, no gun through her fuselage.

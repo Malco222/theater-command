@@ -45,6 +45,8 @@ namespace
 		if (RowEnv("AIR_SHOW_GUN_TRUE")) S.SetGunTrue(true);
 		// (and AIR_SHOW_PRESS_ON=1 "Fighters press their attacks", Show::SetPressOn)
 		if (RowEnv("AIR_SHOW_PRESS_ON")) S.SetPressOn(true);
+		// (AIR_SHOW_GUNS_TURN=1 "Guns and turrets follow their fire", Show::SetGunsTurn: read out only, so every track is the same)
+		if (RowEnv("AIR_SHOW_GUNS_TURN")) S.SetGunsTurn(true);
 	}
 
 	/**

@@ -275,6 +275,10 @@ struct FAirBattleState
 	// battle opens (AirRowsRead): -1 not yet read, 0 off (glass painted solid, as before) or its material not in the
 	// build, 1 on. Looks only: nothing the rules count reads it. ----
 	int GlassOn = -1;
+	// ---- Guns and turrets follow their fire (22 December 2026; the B-17's top turret fired aft with its barrels drawn ahead;
+	// AIR-SCENE.md item 115, Battle/AirTurret.h). The row "flyGunsTurn" read once as the battle opens (GunsTurnRead): 0 off
+	// (every gun as modelled, as before), 1 on. Looks only: nothing the rules count reads it. ----
+	int GunsTurnOn = 0;
 	// ---- The camera (11 December 2026, Brian's items 13, 14, 15 and 25 after his play of a 3D air battle; the camera
 	// helper, AirBattleCamera.cpp). Each row of the Battle rules card read once as the battle opens
 	// (AAirBattle::CameraRowsRead); off, nothing here is set and the scene is as it was. ----

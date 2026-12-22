@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Async/Future.h"
+#include "Battle/AirTurret.h"
 #include "Effects/BattleEffects.h"
 #include "GameFramework/Actor.h"
 #include "AirBattle.generated.h"
@@ -240,6 +241,11 @@ private:
 		bool bHungShown = false;
 		/** The row "flyGlass": her near shape's panes are see-through (section 7; section 8 the walls about them, facing in). */
 		bool bGlass = false;
+		/** The row "flyGunsTurn": her near shape's guns are pieces of their own (section 9 on, one a mount, Battle/AirTurret);
+		 * how each stands, and the air time they were last stepped (below 0: not since she came near). */
+		bool bGuns = false;
+		std::vector<AirTurret::Laid> GunsLaid;
+		double GunsAt = -1.0;
 		/** Drawn this frame as a copy (AS1: PlaneCopies), its own mesh hidden; as a copy of its light shape (past
 		 * AirLight::LightFromM); and where it was drawn the frame before, as a copy or on its own mesh, for the copies'
 		 * motion (bWas false: not drawn the frame before). */
@@ -839,6 +845,12 @@ private:
 	TMap<int32, FBattleEffects*> GunKits;
 	/** Each aircraft's nation (by its key), for its tracers' colour. */
 	TMap<int32, FString> GunNations;
+	/** The row "flyGunsTurn": how far each gun's muzzle, turned, is from where it was modelled, by the gun's key, as last drawn
+	 * (engine units, in the world): its tracers are drawn from there. Empty with the row off. */
+	TMap<int32, FVector> GunSwung;
+	/** A near aircraft's guns turned to their fire (section 9 on, and her turrets' panes in section 7), drawn again only when
+	 * they have moved. */
+	void TurnGuns(FPlaneMade& Made, UProceduralMeshComponent* Mesh, const AirShow::PlaneOut& P, const FQuat& Attitude);
 	/** Each ship's name (else her class), by her key, and the battleships and carriers (the guns-fire-back picture's
 	 * ship and its log line). */
 	TMap<int32, FString> ShipNames;

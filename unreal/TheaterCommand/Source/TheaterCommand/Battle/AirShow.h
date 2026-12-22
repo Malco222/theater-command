@@ -404,6 +404,17 @@ namespace AirShow
 		 * for, or her falling out of her box, says she is (0 a bare nose); -1 where none has named her, or the loss she
 		 * fell for named none. For her nose art only (Battle/AirNoseArt): the show never reads it. */
 		int NamedArt = -1;
+		/** (the row "flyGunsTurn", Show::SetGunsTurn; empty with it off, and for a fighter) Her gunners with a fighter in their
+		 * sights this frame, or watching one come in, for the guns drawn on her to follow (Battle/AirTurret): the key of the mount's first Gun effect and
+		 * how many guns it has; where they are, and the way they are laid, or fired this frame, in her own frame (X forward, Y
+		 * right, Z up). */
+		struct GunLine
+		{
+			int Key = 0, Of = 1;
+			Vec At, Way;
+			bool bFiring = false;
+		};
+		std::vector<GunLine> GunLines;
 	};
 
 	/** The small things drawn in one mesh: a parachute, a piece of a wreck, a bomb or a torpedo. */
@@ -1135,6 +1146,17 @@ namespace AirShow
 		 */
 		void SetGunTrue(bool bOn) { bGunTrue = bOn; MountsKept.clear(); }
 		bool GunTrue() const { return bGunTrue; }
+		/**
+		 * "Guns and turrets follow their fire" (release 2 pass 4, 22 December 2026; AIR-SCENE.md item 115). On, each bomber's
+		 * PlaneOut::GunLines tells which way every gunner with a fighter in his sights has his gun, for the scene to turn the gun
+		 * it draws. Read out only: nothing in the show asks for it, so every flight, stream and hit is the same on as off. It
+		 * needs SetGunTrue, whose guns stand where the file has them. Off here; the air battle sets it from the row "flyGunsTurn".
+		 */
+		void SetGunsTurn(bool bOn) { bGunsTurn = bOn; }
+		bool GunsTurn() const { return bGunsTurn; }
+		/** (SetGunsTurn) How far off a gunner with nobody in reach follows a fighter coming at his box with his gun, so that it is
+		 * on him when he opens fire; reckoned only for a bomber this near the eye (past it she has no gun drawn that turns). */
+		double GunWatchM = 2000.0, GunWatchEyeM = 600.0;
 		bool GunLine() const { return bGunLine; }
 		double GunLineM = 5.0, GunLineWait = 0.75;
 		/** (SetGunLine) Whether a loss whose time is up still waits for a window's line to clear (Advance): GiveGunners
@@ -1748,6 +1770,8 @@ namespace AirShow
 			Vec Vel, Off;
 		};
 		std::map<int, FlownBox> Flown;
+		bool bGunsTurn = false;             // (SetGunsTurn)
+		void TellGunLines(const Craft& C, PlaneOut& P) const;
 		bool bShipFlak = false;             // (SetShipFlak)
 		long PilotSteps = 0;                 // the pilots' steps flown so far (Craft::PlaceStep)
 		bool bGunLine = true;                // (SetGunLine: on for everyone, a fault mended; off only in a test)
@@ -2082,6 +2106,8 @@ namespace AirShow
 		void GiveGunners();
 		/** Whether a mount bears on Foe: inside its arc and its reach, the line clear of its own aircraft. */
 		bool Bears(const Craft& C, const MountAt& M, const Loadout& L, const Craft& Foe) const;
+		/** Bears, but for how far off: whether what lies Rel of her is in the mount's arc, and his line there clear of her. */
+		bool InArc(const Craft& C, const MountAt& M, const Vec& Rel) const;
 		/** Whether a line out of a window (its own frame) clears its own fuselage, fin and wings; with Dt, as she will
 		 * lie that many seconds on as well, rolling and turning as she is. */
 		static bool OwnClear(const Craft& C, const Vec& Station, const Vec& Way, double Dt = 0.0);
