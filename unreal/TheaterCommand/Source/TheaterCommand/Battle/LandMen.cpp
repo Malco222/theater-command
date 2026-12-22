@@ -3265,7 +3265,9 @@ namespace LandMen
 		Turnover TurnoverOf(const Soldier& S, Class From, Class To, bool bOffQuick) const
 		{
 			Turnover T;
-			const int Kneel = S.ClipIndex("kneel_down"), Stand = S.ClipIndex("stand_up"), ProneIx = S.ClipIndex("go_prone");
+			// (KneelIx, never Kneel: that is the class, and a clip of that name here hid it, so no man's kneeling down or standing
+			// up from a knee was ever played, and one going from a knee to the ground began it on his feet)
+			const int KneelIx = S.ClipIndex("kneel_down"), Stand = S.ClipIndex("stand_up"), ProneIx = S.ClipIndex("go_prone");
 			const float ProneLong = ProneIx >= 0 ? S.Clips[static_cast<size_t>(ProneIx)].Long : 1.9f;
 			// go_prone is on one knee about half way down (its knee_down event): a kneeling man starts there, and a man
 			// lying gets up to one knee by playing it back to there.
@@ -3277,9 +3279,9 @@ namespace LandMen
 					if (E.Fx == "knee_down") { KneeAt = E.T; break; }
 				}
 			}
-			if (From == Up && To == Kneel && Kneel >= 0)
+			if (From == Up && To == Kneel && KneelIx >= 0)
 			{
-				T.Clip = Kneel; T.From = 0.f; T.To = S.Clips[static_cast<size_t>(Kneel)].Long; T.Natural = T.To; T.Least = 0.25;
+				T.Clip = KneelIx; T.From = 0.f; T.To = S.Clips[static_cast<size_t>(KneelIx)].Long; T.Natural = T.To; T.Least = 0.25;
 			}
 			else if (From == Kneel && To == Up && Stand >= 0)
 			{
