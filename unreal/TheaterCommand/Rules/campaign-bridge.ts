@@ -1496,7 +1496,7 @@ function glanceStr(s: Game, c: Corps, see: GlanceSight): number {
 function glanceDamage(s: Game, id: number, see: GlanceSight, seen: Uint8Array) {
   const r = s.regions[id];
   if (!see.own && !see.ally && !see.agent && !(seen[id] > 0)) return null;
-  const ruin = repairView(s, id);
+  const ruin = repairView(s, id, false); // (the share in ruins alone: what a repair would bring back is not reckoned for every town at every look)
   let lost = 0;
   try { lost = r.fac > 0 ? Math.max(0, r.fac - workingFactories(s, r)) : 0; } catch { lost = 0; }
   const town = ruin && ruin.damage > 0 ? ruin.pct : 0;
@@ -2840,7 +2840,7 @@ interface RepairLike { region: number; town: string; province: string; damage: n
 interface RepairAllLike { towns: RepairLike[]; pick: RepairLike[]; cost: number; gain: number; all: number; short: number }
 const repairCalls = {
   on: rulesByName['setCityDamage'] as ((g: Game, on: boolean) => boolean) | undefined,
-  view: rulesByName['cityDamage'] as ((g: Game, region: number) => RepairLike | null) | undefined,
+  view: rulesByName['cityDamage'] as ((g: Game, region: number, gain?: boolean) => RepairLike | null) | undefined,
   mine: rulesByName['damagedCities'] as ((g: Game) => RepairLike[]) | undefined,
   plan: rulesByName['repairAllOutlook'] as ((g: Game) => RepairAllLike | null) | undefined,
   marks: rulesByName['damageMarks'] as ((g: Game) => { region: number; town: string; damage: number; holder: string; hit: boolean }[]) | undefined,
@@ -2886,7 +2886,7 @@ function openFieldTargets(g: Game): void {
 function startGunsLoaded(g: Game): void {
   if (startGunsOnLoad(g, majorsOf(g))) headline(g, 'info', "Anti-aircraft guns now stand round each great power's capital and its two chief factory towns.", g.human ?? undefined);
 }
-const repairView = (g: Game, region: number): RepairLike | null => { try { return repairCalls.view?.(g, region) ?? null; } catch { return null; } };
+const repairView = (g: Game, region: number, gain = true): RepairLike | null => { try { return repairCalls.view?.(g, region, gain) ?? null; } catch { return null; } };
 const damagedOfMine = (g: Game): RepairLike[] => { try { return repairCalls.mine?.(g) ?? []; } catch { return []; } };
 /** A town is said to be in ruins from two fifths of it; below that it is damaged (the campaign playtest of 22 December 2026). */
 const inRuins = (t: { pct: number }): boolean => t.pct >= 40;
