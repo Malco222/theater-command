@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 9cdf4a4d4 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 3fc191355 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -103132,6 +103132,19 @@
     tankmg: {
       _about: "A tank's machine guns, seen firing (release 2; Brian, 25 November 2026, 15:55Z: 'i never see the machine guns on the tanks firing'; 15:56Z: 'i dont want it to be all the time as thats unrealistic with ammo'). Looks only (ruling 217), the drill's own dice; on only where asked (Drill tankmg: the 3D game's switch)."
     },
+    ownpace: {
+      _about: "Each man his own spacing and pace (release 2; Brian, 22 December 2026: 'i want each person to feel like their own person and not unified group running with the same look and feel'). Looks only (ruling 217), the drill's own dice; on only where asked (Drill ownpace: the 3D game's switch). gap: the gaps along a squad's line, as shares [least, most] of sections.space, each its own (their middle is 1, so the line is as long as before); back: metres a man may stand ahead of or behind the line; file: on the march in files, metres he may be off his file and off his rank; key: metres a whole squad may stand off its even place across and along. pace: a man's own pace on the move as a share of his block's; spell: that pace again, changed every 'every' [least, most] seconds of his own; lag: the metres he lets himself fall behind his place before he closes up; close: how fast he then closes up, as a share of the block's pace; ahead: the metres he may get ahead of his place before he eases off.",
+      gap: [0.7, 1.3],
+      back: 2.2,
+      file: [0.45, 0.8],
+      key: [5, 7],
+      pace: [0.82, 1.18],
+      spell: [0.88, 1.12],
+      every: [3, 7],
+      lag: [3, 8],
+      close: [1.15, 1.4],
+      ahead: [3, 6]
+    },
     exits: {
       _about: "Men who leave the field are seen leaving (release 2; Brian, 25 November 2026, 17:11Z: 'some soldiers freeze and then disapear'). Looks only (ruling 217), the drill's own dice; on only where asked (Drill exits: the 3D game's switch). The men of a routing block run on past the field's edge. The men of a block that has left the fight (fled off the field, or withdrawn at its out line) stay drawn, each going for his own edge: a withdrawn block's man gets up and turns in his own moment, 0 to 'rise' battle seconds after it left, and runs at his own 'pace' [least, most] metres a battle second; vehicles drive at their block's pace. Each is dropped from the list once 'past' metres beyond his edge, or 'cap' battle seconds after his block left. The men who serve one weapon (a machine gun's or a launcher's number two and bearers, a support team's crew, a towed gun's crew) leave with it: its moment, its drift and its pace, each up to 'lag' battle seconds of his own behind it. A support team's weapon that stood set up is first taken down, kneeling at it, over 'down' [least, most] battle seconds (in a rout it is snatched up within 'rise'); every support team's weapon is carried off at a run (fleeing, in a rout) at its own pace within 'carry' [least, most] metres a battle second, its crew with it, the team's weapons spread over that span so no two of its crews go at one pace (a towed gun's crews likewise over 'pace').",
       past: 8,
@@ -103502,7 +103515,8 @@
     hug: void 0,
     hp: void 0,
     low: void 0,
-    lowAt: void 0
+    lowAt: void 0,
+    closing: void 0
   };
   var DR = drill_default;
   var mix = (n) => {
@@ -103789,6 +103803,15 @@
        * the rest dead. Never carried (no bearers), never up again. Looks only. Off unless asked: every man falls dead.
        */
       __publicField(this, "fallen");
+      /**
+       * Each man his own spacing and pace (release 2; Brian, 22 December 2026: "i want each person to feel like their own
+       * person and not unified group running with the same look and feel"): the gaps along a squad's line are uneven, each
+       * man stands his own bit ahead of or behind it, no file on the march is ruled straight, and on the move each goes at a
+       * pace of his own, slackening and picking up, falls back his own few metres before he makes them up, and makes them up
+       * his own way. Looks only (DR.ownpace): the rules never read it, and a battle ends the same with it on or off. Off
+       * unless asked.
+       */
+      __publicField(this, "ownpace");
       /** Squad life: the men taking up their block's phase this think (their lag just over), as on a fresh phase. */
       __publicField(this, "freshNow", /* @__PURE__ */ new Set());
       __publicField(this, "sup", new Suppression());
@@ -103822,6 +103845,7 @@
       this.exits = !!opts.exits;
       this.teamwork = !!opts.teamwork;
       this.fallen = !!opts.fallen;
+      this.ownpace = !!opts.ownpace;
       this.byBook = opts.book ?? (this.platoons || this.life);
       this.scale = opts.scale !== void 0 && Number.isFinite(opts.scale) && opts.scale > 0 ? opts.scale : null;
       for (const u of b.units) {
@@ -106501,7 +106525,22 @@
         side5 = r % 2 ? outer : -outer;
         rank2 = Math.floor(r / 2) + 1;
       }
+      if (this.ownpace) return [ka + side5 * this.along(sq, m, side5, rank2) * S4.space, kl2 - rank2 * S4.space * 0.35 + this.offLine(sq, m, DR.ownpace.back)];
       return [ka + side5 * rank2 * S4.space + m.jx * 0.25, kl2 - rank2 * S4.space * 0.35 + m.jy * 0.3];
+    }
+    /**
+     * Each man his own spacing: how far out along his squad's arm the man of this rank stands, in even places: the gaps
+     * inside him added up, each its own (DR.ownpace.gap), the same for every man of the arm, so none changes places.
+     */
+    along(sq, m, side5, rank2) {
+      const [lo, hi] = DR.ownpace.gap;
+      let out = 0;
+      for (let r = 1; r <= rank2; r++) out += lo + (hi - lo) * roll(this.seed, sq.u.id, grp(m), r * 2 + (side5 > 0 ? 1 : 0), 521);
+      return out;
+    }
+    /** Each man his own spacing: his own bit ahead of the line (more than 0) or behind it, up to so many metres. */
+    offLine(sq, m, most) {
+      return (roll(this.seed, sq.u.id, m.n, 522) * 2 - 1) * most;
     }
     /**
      * The men who keep by a weapon or an officer (Man.pr), each step: an automatic weapon's or a launcher's number two
@@ -106695,7 +106734,12 @@
       }
       if (sec && tpl === "column" && u.kind !== "arm" && u.kind !== "art") {
         const i2 = Math.max(0, M2.all.indexOf(m)), nf = Math.max(2, Math.ceil(M2.all.length / S4.files));
-        return [(i2 % nf - (nf - 1) / 2) * 2.5 + m.jx * 0.15, u.d / 2 - 4 - Math.floor(i2 / nf) * 3];
+        const at4 = [(i2 % nf - (nf - 1) / 2) * 2.5, u.d / 2 - 4 - Math.floor(i2 / nf) * 3];
+        if (this.ownpace) {
+          const [fa, fl] = DR.ownpace.file;
+          return [at4[0] + this.offLine(sq, m, fa), at4[1] + (roll(this.seed, u.id, m.n, 523) * 2 - 1) * fl];
+        }
+        return [at4[0] + m.jx * 0.15, at4[1]];
       }
       if (sec && m.j !== void 0) return this.inSection(sq, m, tpl === "rest" ? "rest" : "line");
       const sp = N.spacing * (band2 === 0 ? DR.xp.bunch : band2 === 2 ? DR.xp.spread : 1) * (sec ? 2 : 1);
@@ -106725,6 +106769,10 @@
       const outer = side5 * Math.min(half, u.w / 4 + span2 / 2);
       const a = outer - side5 * (n > 1 ? span2 * i / (n - 1) : 0);
       const l = u.d / 2 - 4 + (i % 2 ? sec ? -(sq.tier === 2 ? S4.platoon.rows : S4.rows) : -3 : 0) + m.jy * 0.5;
+      if (this.ownpace && sec) {
+        const [ga, gl] = DR.ownpace.key;
+        return [a + this.offLine(sq, m, ga), l + (roll(this.seed, u.id, m.n, 523) * 2 - 1) * gl];
+      }
       return [a + m.jx * 0.4, l];
     }
     /**
@@ -107167,13 +107215,34 @@
       const jog = this.exits && sq.phase === "flee" && !VEHICLE.has(m.role) && !CARRIED.has(pose) ? v * (0.5 + 0.2 * roll(this.seed, sq.u.id, m.n, 501)) : 0;
       const ahead2 = on2 && behind3 < -8 - v * 1.5 - slack;
       if (ahead2 && jog > 0) m.spot = [m.x + hx * (jog * 1.5 + 3), m.y + hy * (jog * 1.5 + 3)];
-      m.v = on2 ? ahead2 ? jog : v * (behind3 > 6 ? 1.4 * mul2 : behind3 > 2 ? 1.1 : behind3 < -2 ? 0.85 : 1) : off2 > 1 ? 2.5 : 0;
+      const own = this.ownpace && on2 && !ahead2 && !VEHICLE.has(m.role) && !CREWED.has(m.role) && !CARRIED.has(pose) && !m.pr;
+      m.v = own ? v * this.paceOf(sq, m, behind3, mul2) : on2 ? ahead2 ? jog : v * (behind3 > 6 ? 1.4 * mul2 : behind3 > 2 ? 1.1 : behind3 < -2 ? 0.85 : 1) : off2 > 1 ? 2.5 : 0;
       m.pose = pose === "walk" && m.v > 2.5 ? "run" : pose === "creep" && m.v > 2.8 ? "advance" : pose === "crawl" && m.v > 1.6 ? "creep" : pose;
       m.v = Math.min(m.v, m.role === "tank" ? tankTop(sq) : m.role === "lorry" || m.role === "gun" ? 16 : pose === "ride" ? 14 : CATCH_UP);
       if (m.v === 0) {
         m.spot = [m.x, m.y];
         this.arrive(sq, m);
       }
+    }
+    /**
+     * Each man his own pace (DR.ownpace): his pace on the move as a share of his block's, from how far behind his place he
+     * is. In step with it he goes a little faster or slower than it, his own way for a spell of his own; he lets himself
+     * fall back his own few metres (lag) before he closes up, at his own rate, till he is level; and he eases off once his
+     * own few metres ahead. Far behind, he runs as any man does.
+     */
+    paceOf(sq, m, behind3, mul2) {
+      const O = DR.ownpace, id = sq.u.id, of2 = ([lo, hi], salt) => lo + (hi - lo) * roll(this.seed, id, m.n, salt);
+      const lag = of2(O.lag, 524), ahead2 = of2(O.ahead, 525);
+      if (behind3 > lag + 4) {
+        m.closing = true;
+        return 1.4 * mul2;
+      }
+      if (behind3 > lag) m.closing = true;
+      else if (behind3 < 0.5) m.closing = false;
+      if (m.closing) return of2(O.close, 526);
+      if (behind3 < -ahead2) return 0.85;
+      const every = of2(O.every, 527), win = Math.floor(this.b.t / every + roll(this.seed, id, m.n, 528));
+      return of2(O.pace, 529) * (O.spell[0] + (O.spell[1] - O.spell[0]) * roll(this.seed, id, m.n, win, 530));
     }
     /** Sends a man to a place near p (the best shelter there unless 'open'), at a pace, in a pose. */
     go(sq, m, p, pose, pace2, until, dir, reach3) {
