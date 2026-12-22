@@ -15,6 +15,7 @@
 // what its side can see, and spreads the rest over the ground that country holds out of its sight, thicker where
 // that country has another war's front. So a country seen to be at war elsewhere is reckoned thin here, and a staff
 // can be wrong: reserves kept out of sight are a surprise to it, as they would be to the player.
+// At sea an admiral goes by what a search has found, as the player does: navy.ts fleetReckoned and seaReckoned.
 // Like poker: until now the computer played with the player's cards face up. Now it sees the cards on the table and
 // what its spies tell it.
 //
@@ -36,6 +37,7 @@ export const STAFF_FOG = data as unknown as {
   few: number;
   typical: number;
   unseen: { near: number; home: number; held: number; far: number; front: number; capital: number };
+  sea: { few: number; small: number; fleet: number; boats: number };
 };
 
 // ---- The switch -------------------------------------------------------------------------------------------

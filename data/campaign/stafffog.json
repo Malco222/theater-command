@@ -23,5 +23,12 @@
     "far": 0.3,
     "front": 3,
     "capital": 12
+  },
+  "sea": {
+    "_about": "How many ships an admiral takes a fleet to be that his side has only a report of: the player reads 'a few ships', 'a small fleet', 'a fleet' or 'submarines' and no more (carriers.ts sizeWord), and so does he. Each ship is reckoned at the mean of that navy's own (what a navy has is in every naval yearbook); a fleet nobody has found is not reckoned at all, and one identified is weighed as it is. (G: the middle of the fleets at sea behind each word in measured wars: tools/general/seafog.ts.)",
+    "few": 2,
+    "small": 13,
+    "fleet": 40,
+    "boats": 24
   }
 }

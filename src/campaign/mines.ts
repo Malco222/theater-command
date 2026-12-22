@@ -17,7 +17,7 @@
 import data from '../../data/campaign/mines.json';
 import { Rng, hashString } from '../core/rng';
 import { allied, atWar, headline } from './game';
-import { NAVY, atSea, fleetName, fleetPower, fleetReach, inPassage, passageNext, passageWhy, sail, shipCount } from './navy';
+import { NAVY, atSea, fleetName, fleetReach, fleetReckoned, fleetSpotted, inPassage, passageNext, passageWhy, sail, shipCount } from './navy';
 import { seaWhere } from './sea-words';
 import { loseStars, mendStars } from './stars';
 import type { Fleet, Game, ShipClass } from './types';
@@ -198,7 +198,8 @@ export function aiMines(g: Game, nat: string): void {
     .sort((a, b) => b.ready - a.ready || a.id - b.id);
   if (!layers.length) return;
   const have = new Set((g.mines ?? []).filter((m) => m.nat === nat).map((m) => m.z));
-  const foes = g.fleets.filter((e) => shipCount(e.ships) > 0 && atWar(g, nat, e.nat)).sort((a, b) => fleetPower(g, b) - fleetPower(g, a) || a.id - b.id);
+  // (The enemy under your fog, release 2: the fleets its side has found, by what it takes them to be.)
+  const foes = g.fleets.filter((e) => shipCount(e.ships) > 0 && atWar(g, nat, e.nat) && fleetSpotted(g, e, nat)).sort((a, b) => fleetReckoned(g, b, nat) - fleetReckoned(g, a, nat) || a.id - b.id);
   const want: number[] = [];
   for (const e of foes) if (!want.includes(e.home)) want.push(e.home);
   for (const e of foes) if (atSea(e) && g.seas[e.zone]?.narrow && !want.includes(e.zone)) want.push(e.zone);

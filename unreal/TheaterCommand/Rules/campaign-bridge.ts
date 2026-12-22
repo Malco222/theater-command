@@ -9566,7 +9566,7 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     const on = part[1] === 'on';
     ok = setStaffFog(s, on);
     note = staffFogOn(s)
-      ? 'The enemy under your fog: computer-led countries now see of your armies only what you could see in their place. An army beside their lines is an estimate, one province behind it a head count, and deeper nothing, unless a battle, an agent or a photograph has identified it. Allies share what they see, and the rest a staff has to reckon. For now this covers armies and landings: their fleets and air staffs still read the true map.'
+      ? 'The enemy under your fog: computer-led countries now see of your armies only what you could see in their place. An army beside their lines is an estimate, one province behind it a head count, and deeper nothing, unless a battle, an agent or a photograph has identified it. Allies share what they see, and the rest a staff has to reckon. Their admirals know of your fleets what a search of the sea has found. For now their air staffs still read the true map.'
       : 'The enemy under your fog is off: every computer-led staff reads the true map again, as it did before.';
     return { ok, note, fly, flies, open, view: view() };
   }
