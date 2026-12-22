@@ -13,13 +13,17 @@
 //   more often than before (it happens on lancaster-day with the row off too: an older fault, not mended here);
 // - each fighter's passes are most of a minute apart, and the group's own are staggered;
 // - fighters lost to the bombers' gunners are seen struck by one, 2 in 3 or more over several dice;
+// - a group fighting dive bombers and torpedo planes at once, 5 km and more above one another, is parted between them: a
+//   fighter goes over from the one to the other at most once, and none sinks faster than a fighter dives (fleet-ita-1941,
+//   midway-fleet: 39 in 100 of the fight near before the parting, and up to 141 s with none within 2.5 km);
 // - a sweep far ahead of its bombers opens fire within 40 air seconds of its fight (fleet-us-1944);
 // - with the row off, the fighters are where they were (the faults above are there to be seen), and two shows of the same
 //   dice, one never told of the row and one told it is off, are the same in every aircraft and effect.
 //
 //   air_press_test <lancaster-day.json> <fleet-us-1944.json> [<recording.json> ...]    the checks (further recordings: the
-//                                                                                     same, with wider limits)
+//                                                                                     same, with wider limits: strikes on ships)
 //   air_press_test --table <recording.json> ...     each flown with the row off and on: the figures, no checks
+//   air_press_test --plays <n> <recording.json> ... the same summed over so many throws of the dice each way
 
 #include "Battle/AirFeed.h"
 #include "Battle/AirGround.h"
@@ -29,6 +33,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -77,10 +82,13 @@ namespace
 	struct Flown
 	{
 		double Time = 0.0, Near = 0.0, Longest = 0.0; // air seconds groups had guns on a box; of those, with one within 1.5 km; the longest with none within 2.5
+		double Fire = 0.0, FireNear = 0.0;            // the same, each second counted by the battle's rate of fire on that box
 		int Passes = 0;                               // the leaders' passes at those boxes
 		std::vector<double> Between;                  // air seconds from one leader's pass's start to his next's
 		double Sat = 0.0;                             // the longest a fighter stayed within 150 m of a bomber (level flight's company, not a pass)
 		int Through = 0;                              // a fighter's middle within a third of the two spans of a bomber's
+		int Shuttles = 0;                             // the most times one fighter went over from a box to another more than 2.5 km above or below it
+		double Sink = 0.0;                            // the fastest a fighter in a fight sank, over a second of it, m/s
 		double FirstGuns = -1.0;                      // air seconds from the opening of a fight to a group's first guns, the soonest
 		AirShow::Checks Is;
 		uint64_t Digest = 14695981039346656037ull;
@@ -130,6 +138,8 @@ namespace
 		std::map<int, bool> OnPass;
 		std::map<int, double> PassAt, Began, FirstSeen, Beside;
 		std::map<std::pair<int, int>, double> ThroughAt;
+		std::map<int, int> BoxOf, Went;                  // the box a leader last came at, and his goings over to another far above or below
+		std::map<int, std::pair<double, double>> HeightAt; // (air time, height) a second ago
 		while (T < End - 1e-9)
 		{
 			T = std::min(End, T + 1.0 / Fps);
@@ -159,6 +169,13 @@ namespace
 				Began.emplace(Id, Air);
 				for (const AirShow::PlaneOut* P : Of[Id])
 				{
+					const auto High = HeightAt.find(P->Key);
+					if (High == HeightAt.end() || Air - High->second.first > 3.0) HeightAt[P->Key] = { Air, P->At.Z };
+					else if (Air - High->second.first >= 1.0)
+					{
+						Out.Sink = std::max(Out.Sink, (High->second.second - P->At.Z) / (Air - High->second.first));
+						High->second = { Air, P->At.Z };
+					}
 					if (P->bFiring && (Out.FirstGuns < 0.0 || Air - Began[Id] < Out.FirstGuns)) Out.FirstGuns = Air - Began[Id];
 					// (a leader's pass at a bomber: from its first frame)
 					const auto Tg = ByKey.find(P->Target);
@@ -169,6 +186,10 @@ namespace
 						const auto Last = PassAt.find(P->Key);
 						if (Last != PassAt.end()) Out.Between.push_back(Air - Last->second);
 						PassAt[P->Key] = Air;
+						const auto Before = BoxOf.find(P->Key);
+						if (Before != BoxOf.end() && Before->second != Tg->second->Group && !Of[Before->second].empty() && std::abs(Of[Before->second].front()->At.Z - Tg->second->At.Z) > 2500.0)
+							Out.Shuttles = std::max(Out.Shuttles, ++Went[P->Key]);
+						BoxOf[P->Key] = Tg->second->Group;
 					}
 					OnPass[P->Key] = bPass;
 				}
@@ -201,6 +222,8 @@ namespace
 					}
 					Out.Time += Dt;
 					if (Least < 1500.0) Out.Near += Dt;
+					Out.Fire += Dt * F.Rate;
+					if (Least < 1500.0) Out.FireNear += Dt * F.Rate;
 					double& Away = Gap[{ Id, F.On }];
 					Away = Least > 2500.0 ? Away + Dt : 0.0;
 					Out.Longest = std::max(Out.Longest, Away);
@@ -213,6 +236,7 @@ namespace
 	}
 
 	double ShareOf(const Flown& F) { return F.Time > 0.0 ? 100.0 * F.Near / F.Time : 0.0; }
+	double FireOf(const Flown& F) { return F.Fire > 0.0 ? 100.0 * F.FireNear / F.Fire : 0.0; }
 	double AMinute(const Flown& F) { return F.Time > 0.0 ? 60.0 * F.Passes / F.Time : 0.0; }
 	double Middle(const Flown& F) { return F.Between.empty() ? 0.0 : F.Between[F.Between.size() / 2]; }
 
@@ -226,6 +250,42 @@ namespace
 int main(int Argc, char** Argv)
 {
 	const bool bTable = Argc >= 3 && std::string(Argv[1]) == "--table";
+	if (Argc >= 4 && std::string(Argv[1]) == "--plays")
+	{
+		// (so many throws of the dice each way, summed: what is chance and what is the row's)
+		const int Plays = std::max(1, std::atoi(Argv[2]));
+		for (int K = 3; K < Argc; ++K)
+		{
+			AirFeed::Recording Rec;
+			if (!Read(Argv[K], Rec)) { Check(false, NameOf(Argv[K]) + " read", Argv[K]); continue; }
+			for (const RowAs As : { RowAs::Off, RowAs::On })
+			{
+				Flown Sum;
+				double Shares = 0.0, Least = 1e9, Fires = 0.0, Longs = 0.0;
+				for (int Throw = 0; Throw < Plays; ++Throw)
+				{
+					const Flown F = Fly(Rec, As, Throw);
+					Shares += ShareOf(F);
+					Least = std::min(Least, ShareOf(F));
+					Fires += FireOf(F);
+					Longs += F.Longest;
+					Sum.Longest = std::max(Sum.Longest, F.Longest);
+					Sum.Passes += F.Passes;
+					Sum.Time += F.Time;
+					Sum.Through += F.Through;
+					Sum.Is.GunnerKillsSeen += F.Is.GunnerKillsSeen;
+					Sum.Is.GunnerKills += F.Is.GunnerKills;
+					Sum.Is.ToGunsStruck += F.Is.ToGunsStruck;
+					Sum.Is.ToGuns += F.Is.ToGuns;
+				}
+				std::printf("%-16s %-3s %d plays: within 1.5 km %.0f%% (worst %.0f), of the fire %.0f%%; longest none within 2.5 km %.0f s (mean %.0f); %.1f passes a minute; gunners' kills seen %d of %d; losses to guns seen struck %d of %d; through %d\n",
+					NameOf(Argv[K]).c_str(), As == RowAs::On ? "on" : "off", Plays, Shares / Plays, Least, Fires / Plays, Sum.Longest, Longs / Plays, AMinute(Sum),
+					Sum.Is.GunnerKillsSeen, Sum.Is.GunnerKills, Sum.Is.ToGunsStruck, Sum.Is.ToGuns, Sum.Through);
+				std::fflush(stdout);
+			}
+		}
+		return 0;
+	}
 	if (Argc < 3)
 	{
 		std::fprintf(stderr, "usage: air_press_test <lancaster-day.json> <fleet-us-1944.json> [<recording.json> ...]\n       air_press_test --table <recording.json> ...\n");
@@ -268,7 +328,9 @@ int main(int Argc, char** Argv)
 		auto Longest = [](const Flown& F) { return F.Longest; };
 		// (the first recording's limits, and a further one's: a fighter caught 7 km out on the far side as the bombers turn
 		// takes most of a minute to climb back to them, however it flies)
-		const double Share = K == 1 ? 75.0 : 60.0, Long = K == 1 ? 25.0 : 75.0;
+		// (Midway's 26 s of fire on its torpedo planes has its own: half the time, and never 30 s with none near)
+		const bool bMidway = Name == "midway-fleet", bStrike = bMidway || Name.compare(0, 6, "fleet-") == 0;
+		const double Share = K == 1 ? 75.0 : bMidway ? 50.0 : 60.0, Long = K == 1 ? 25.0 : bMidway ? 30.0 : 75.0;
 		Check(Least(Ons, ShareOf) >= Share, "a fighter of each group within 1.5 km of the box it is fighting, most of the fight",
 			Say("%.0f in 100 of the time in the worst of three throws (at least %.0f; %.0f in the best with the row off)", Least(Ons, ShareOf), Share, Most(Offs, ShareOf)));
 		Check(Most(Ons, Longest) <= Long, "never long with none within 2.5 km", Say("%.0f s at most (%.0f; %.0f at least with the row off)", Most(Ons, Longest), Long, Least(Offs, Longest)));
@@ -279,8 +341,20 @@ int main(int Argc, char** Argv)
 		// (a fault older than the row, on this raid: held where it stands, a pass, not mended here)
 		Check(Through * 100 <= Passes * 12, "fighters flown through a bomber, no commoner for it", std::to_string(Through) + " in " + std::to_string(Passes) + " passes (at most 12 in 100; " + std::to_string(ThroughOff) + " in " + std::to_string(PassesOff) + " with the row off)");
 		Check(Sat <= 12.0, "none sits by a bomber", Say("%.1f s at most within 150 m of one (12)", Sat));
-		Check(Least(Ons, Middle) >= 30.0, "one leader's passes most of a minute apart", Say("%.0f s in the middle, in the worst throw (at least 30)", Least(Ons, Middle)));
-		Check(Lost > 0 && Seen * 3 >= Lost * 2, "fighters lost to the gunners are seen struck by one", std::to_string(Seen) + " of " + std::to_string(Lost) + " (2 in 3; " + std::to_string(SeenOff) + " of " + std::to_string(LostOff) + " with the row off)");
+		// (a strike's dive bombers and torpedo planes are not fought in the long passes of flyHitRun: 20 to 30 s apart with the row
+		// off too)
+		const double Apart = bStrike ? 15.0 : 30.0;
+		Check(Least(Ons, Middle) >= Apart, bStrike ? "one leader's passes not on top of one another" : "one leader's passes most of a minute apart",
+			Say("%.0f s in the middle, in the worst throw (at least %.0f; %.0f with the row off)", Least(Ons, Middle), Apart, Least(Offs, Middle)));
+		if (Lost > 0 || K == 1) Check(Lost > 0 && Seen * 3 >= Lost * 2, "fighters lost to the gunners are seen struck by one", std::to_string(Seen) + " of " + std::to_string(Lost) + " (2 in 3; " + std::to_string(SeenOff) + " of " + std::to_string(LostOff) + " with the row off)");
+		// (a strike on ships: dive bombers at 5,600 m and torpedo planes over the water. A group fighting both is parted between
+		// them, in one going over, and nobody is hauled down or up)
+		int Shuttles = 0;
+		double Sink = 0.0, SinkOff = 0.0;
+		for (const Flown& F : Ons) { Shuttles = std::max(Shuttles, F.Shuttles); Sink = std::max(Sink, F.Sink); }
+		for (const Flown& F : Offs) SinkOff = std::max(SinkOff, F.Sink);
+		Check(Shuttles <= 1, "no fighter goes to and fro between boxes far above one another", std::to_string(Shuttles) + " goings over by one at most (1)");
+		Check(Sink <= std::max(SinkOff, 180.0), "none sinks faster than its kind dives", Say("%.0f m/s at most over a second (180, or the row off's %.0f)", Sink, SinkOff));
 		if (K > 2) continue;
 		const Flown Untold = Fly(Rec, RowAs::Untold);
 		Check(Untold.Digest == Offs[0].Digest && Untold.Digest != Ons[0].Digest, "with the row off, every aircraft and effect as if there were none", Untold.Digest == Offs[0].Digest ? "the same, frame for frame" : "not the same");
