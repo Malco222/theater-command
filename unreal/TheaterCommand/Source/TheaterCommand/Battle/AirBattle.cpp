@@ -4608,7 +4608,13 @@ void AAirBattle::Tick(float DeltaSeconds)
 	// (the row "flyTimeCut", Brian, 22 December 2026: "the bombers are still flying to fast past the clouds": the clock's
 	// own fast run, until the formations meet and on the way home, is flown behind a black and never seen: AirDesk::TimeCut.
 	// While the black stands or moves nothing is eased, the pace taken at once as off a hold; off, as it was)
+	const bool bCutWas = S.bTimeCut && S.Cut.Running();
 	const double Asked = S.bTimeCut ? S.Cut.Step(Clocked, S.Clock.PlayerRun(), S.Clock.FastShare(), S.Clock.Home(), Real, S.Board.Scale) : Clocked;
+	if (bCutWas && !S.Cut.Running())
+	{
+		// (for the Mac: in a live battle the hidden run asks four times the rules' work a frame; how long the black stood)
+		UE_LOG(LogTheater, Display, TEXT("Air battle: a cut ends: %.1f air minutes flown behind the black in %.1f real seconds"), S.Cut.AirPassed() / 60.0, S.Cut.Took());
+	}
 	if (S.bTimeCut && S.Cut.Cover() > 0.0)
 	{
 		S.Pace.Step(0.0, Real);

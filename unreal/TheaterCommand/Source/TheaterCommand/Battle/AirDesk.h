@@ -97,10 +97,15 @@ namespace AirDesk
 		const std::string& Says() const { return Words; }
 		/** The fast run is on behind it (the black coming down or whole): the screen's top-left tag is its words then. */
 		bool Running() const { return bRunning; }
+		/** The cut that runs, or the last: the real seconds it took from its first darkening, and the air seconds flown under
+		 * its whole black (for the log: how long a live battle's black stood). */
+		double Took() const { return RealS; }
+		double AirPassed() const { return AirS; }
 
 	private:
 		double Black = 0.0;
 		double AirS = 0.0; // air seconds flown under the black in this cut
+		double RealS = 0.0; // real seconds this cut has run, its darkening too
 		bool bRunning = false;
 		std::string Words;
 	};

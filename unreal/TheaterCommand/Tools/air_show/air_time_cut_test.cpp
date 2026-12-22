@@ -93,6 +93,7 @@ namespace
 		Check(UnderFrames > 0 && std::fabs(UnderLeast - Real * 10.0 * Cut.Under) < 1e-12, "under the whole black the battle is flown at the clock's x10 times " + Num(Cut.Under, 0), Num(UnderLeast * 60.0, 1) + " battle seconds a real second");
 		const long Minutes = static_cast<long>(UnderFrames * Real * 10.0 * Cut.Under * Scale / 60.0);
 		Check(Cut.Running() && Cut.Says() == "THE FORMATIONS CLOSE \xC2\xB7 " + std::to_string(Minutes) + " MINUTES LATER", "its words count the air minutes passed over", Cut.Says());
+		Check(std::fabs(Cut.Took() - 600 * Real) < 1e-9 && std::fabs(Cut.AirPassed() - UnderFrames * Real * 10.0 * Cut.Under * Scale) < 1e-6, "and it keeps what the log tells as it ends: the real seconds it has run and the air seconds flown under it", Num(Cut.Took(), 2) + " s, " + Num(Cut.AirPassed(), 0) + " air s");
 		// (the formations meet: the player's pace at once, the black lifting over InS)
 		Head.Contact = 100.0;
 		double LiftMost = 0.0, LiftS = 0.0;
@@ -267,6 +268,8 @@ namespace
 			&& Count(Battle, "const double Run = S.bPaceEase ? S.Pace.Step(Asked, Real) : Asked;") == 1,
 			"one gate in the tick: off, the clock's seconds go on as they did");
 		Check(Count(Battle, "if (S.bTimeCut && S.Cut.Cover() > 0.0)\n\t{\n\t\tS.Pace.Step(0.0, Real);") == 1, "nothing eased while the black stands or moves (the ease taken at once, as off a hold)");
+		Check(Count(Battle, "const bool bCutWas = S.bTimeCut && S.Cut.Running();") == 1 && Count(Battle, "TEXT(\"Air battle: a cut ends: %.1f air minutes flown behind the black in %.1f real seconds\"), S.Cut.AirPassed() / 60.0, S.Cut.Took());") == 1,
+			"the log tells each cut as it ends: the air minutes flown and the real seconds it took");
 		Check(Count(Screen, "const float CutA = S.bTimeCut ? static_cast<float>(FMath::Clamp(S.Cut.Cover(), 0.0, 1.0)) : 0.0f;") == 1 && Count(Screen, "Centred(Wide(S.Cut.Says()), ") == 1
 			&& Count(Screen, "if (CutA >= 0.999f)\n\t\t{\n\t\t\treturn LayerId + 2;") == 1, "the screen draws the black, the raid's title and the cut's words; whole, nothing else");
 		Check(Count(Desk, "FastNow = Share; // (for the row \"flyTimeCut\", TimeCut: read only)") == 1, "the clock only tells the cut where it stands: its own step is as it was");

@@ -2185,8 +2185,9 @@ namespace AirDesk
 		// (the clock is in its fast run, or easing into it after a strike: a clock held, in the flyover or over asks none)
 		if (Share > 0.0 && Asked > 0.0)
 		{
-			if (!bRunning && Black <= 0.0) AirS = 0.0; // (a new cut)
+			if (!bRunning && Black <= 0.0) AirS = RealS = 0.0; // (a new cut)
 			bRunning = true;
+			RealS += Real;
 			double Run = Player; // (the picture goes dark at the player's own pace: nothing races while it can be seen)
 			if (Black < 1.0) Black = std::min(1.0, Black + Real / std::max(OutS, 0.01));
 			else

@@ -3172,6 +3172,7 @@ with what they send (nothing of it is in any recording today, so every golden st
    Look for, in a battle he starts himself: the black within a second of taking command, the title and the minutes
    counting, the picture back as the fighters arrive, and no moment in which the clouds race. In a LIVE battle (the
    rules fed each frame, `Feed`) the hidden run asks four times the rules' work a frame: if the feed cannot keep up the
-   black only stands longer (the battle time is held to what is fed); time it. What it does NOT change: how fast the
+   black only stands longer (the battle time is held to what is fed); the log tells each cut as it ends ("Air battle: a
+   cut ends: N air minutes flown behind the black in S real seconds"). What it does NOT change: how fast the
    clouds pass at the player's own pace. The decks' tops stand some 2.5 km under a box in the rules' MED band (4,500 m);
    a real B-17 box had 5.6 km of air under it. Drawing heavy day bombers higher is not built.
