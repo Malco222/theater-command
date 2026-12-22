@@ -1,4 +1,4 @@
-// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 3fc191355 2026-12-22. Do not edit: run Tools/build_land_rules.sh.
+// The land battle rules, bundled from the browser prototype (src/battle, data/battle) as of 67c63261b 2026-12-22. Do not edit: run Tools/build_land_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -977,6 +977,43 @@
      *   near: how near a hedge line the point picked must lie, metres: the hedge line's own (LAND.hide.hedge.near).
      */
     cutters: { from: 59, share: 0.6, secs: 6, width: 3.2, near: HEDGE_NEAR },
+    /**
+     * Hedges slow men on foot, and vehicles clear the way (release 2; Brian, 22 December 2026 21:01Z: "have it that the
+     * soldiers can run through hedge rows faster when they are knocked down vs not", "so there is an advantage of having
+     * vechicles clear a pay" (a path); LandBattle.crossing): off unless the battle is opened with it. Before, a block on
+     * foot walked through a hedge as if none were there. With it, on a field with hedges:
+     * - While its middle lies within 'band' metres of a standing hedge across its way, a block on foot goes at 'pace' of its
+     *   pace, by the hedge's kind: men climb the bank and push through the bushes a few at a time. A stone wall slows no
+     *   one, as before: nothing here knocks one down, and the walled fields of the south have no gates (the land battle
+     *   thread's check, 22 December: they would slow every attack there and give nobody's tanks a use).
+     * - A block of tanks, or of lorried men not yet in contact, that drives through a hedge flattens a lane for each of its
+     *   vehicles, 'width' metres wide, which stays for the battle and serves both sides.
+     * - Each gap within the block's front lets the men within 'serves' metres of it either side go through at their own
+     *   pace: a block with half its front served loses half as much, and one with its whole front served loses nothing. A
+     *   gateway or a cut is one narrow way (45 in 100 crossings have one within half the block's width: were it enough for
+     *   the whole block, nobody would need a tank); a lane comes with its neighbours', trodden flat. So the gain is for men
+     *   who follow their tanks.
+     * - The day is longer by 'day' where there are such hedges, as a city's is for its streets (LAND.city.clock): the attack
+     *   has the same ground to win and goes over it more slowly. Without it 14 in 100 ran out of day in place of 9;
+     *   with it as many as before.
+     * The figures are this game's judgment, measured on and off (tools/crossing-gate.ts, 336 battles in hedged country): the
+     * attack won 58.6 in 100 with it and 61.9 without, where the odds card gives it 56.8. A block of a few
+     * hundred men loses about 7 seconds of battle time, some half a minute of the day, at a Norman bank with no gap.
+     *   lane: looked for every so many ticks; how far ahead of a vehicle block's front its lanes are laid out for the drawn
+     *     vehicles to steer by; how far apart two gaps are kept; how far to one side its vehicle must have been eased for
+     *     its lane to be laid afresh; and how far ahead of its middle, of its own depth, the hedge may still lie as its
+     *     lanes open to men on foot (its first vehicles are through by then).
+     *   climb: looks only, the drawn man's own pace within 'reach' metres of the bank, by kind as 'pace' is.
+     */
+    crossing: {
+      band: HEDGE_NEAR,
+      serves: { gate: 15, lane: 35 },
+      width: 4,
+      day: 1.06,
+      pace: { hedgerow: 0.4, bank: 0.4, garden: 0.65 },
+      lane: { every: 5, ahead: 30, apart: 6, stray: 15, open: 0.15 },
+      climb: { reach: 1.8, pace: { hedgerow: 0.3, bank: 0.3, garden: 0.5 } }
+    },
     /**
      * Smoke on call (release 2; Brian, 22 November 14:19Z: "a section lays a smoke line to cover a crossing, when and where
      * the player orders it"; the design director's ruling 242, S1-A to S6, amended 17:45Z from the historian's answers;
@@ -4285,6 +4322,8 @@
        * bigger ones, a sniper team beside a company's rifles, gets the men its own fire earned in time, not never.
        */
       __publicField(this, "owing", /* @__PURE__ */ new Map());
+      /** Where the drawn vehicles went over a bank (tread). Empty while the switch is off. */
+      __publicField(this, "trodden", []);
       __publicField(this, "hitLate", /* @__PURE__ */ new Map());
       /** Model kills whose round is already booked this step (a shell's, Drill.shelled): when it lands, by 'block:model'. */
       __publicField(this, "landAt", /* @__PURE__ */ new Map());
@@ -7526,6 +7565,7 @@
       }
       if (best >= r) return;
       for (const gt of this.b.gates) if (Math.abs(gt.x - px) < 8 && Math.abs(gt.y - py) < 8 && Math.hypot(gt.x - px, gt.y - py) < (gt.width ?? 3) / 2 + 1) return;
+      for (const gt of this.b.lanes) if (Math.abs(gt.x - px) < 8 && Math.abs(gt.y - py) < 8 && Math.hypot(gt.x - px, gt.y - py) < gt.width / 2 + 1) return;
       let nx = px - bx, ny = py - by2;
       const side = (m.x - bx) * nx + (m.y - by2) * ny;
       if (Math.hypot(nx, ny) < 1e-6 || side < 0) {
@@ -7772,7 +7812,7 @@
         m.viaAt = [m.x, m.y];
         m.via = veh ? this.wayFor(sq, m) : this.gateFor(sq, m);
       }
-      while (m.via?.length && Math.hypot(m.via[0][0] - m.x, m.via[0][1] - m.y) < (veh ? this.b.gates.length ? DR.ways.reach[0] : DR.ways.reach[1] : 0.4)) {
+      while (m.via?.length && Math.hypot(m.via[0][0] - m.x, m.via[0][1] - m.y) < (veh ? this.b.gates.length || this.b.lanes.length ? DR.ways.reach[0] : DR.ways.reach[1] : 0.4)) {
         m.via.shift();
         if (!m.via.length) {
           m.viaAt = [m.x, m.y];
@@ -7782,8 +7822,19 @@
       }
       return m.via?.[0] ?? null;
     }
+    /**
+     * Through the hedges (LAND.crossing): where a drawn vehicle goes over a bank the 3D game flattens it, in one of the
+     * rules' lanes or not (a towed gun, a jeep, a tank eased out of her way), so the drawn men run through there, and make
+     * for the lanes one went through. Looks only: the fight never reads it.
+     */
+    tread(x0, y0, x1, y1) {
+      const k = this.b.hedgeMeet(x0, y0, x1, y1);
+      if (!k || k.kind === "wall") return;
+      for (const g of this.b.lanes) if (Math.abs(g.x - k.x) < 3 && Math.abs(g.y - k.y) < 3) g.flat = true;
+      if (!this.trodden.some((g) => Math.abs(g.x - k.x) < 2 && Math.abs(g.y - k.y) < 2)) this.trodden.push({ x: k.x, y: k.y, width: LAND.crossing.width });
+    }
     gateFor(sq, m, veh = false) {
-      const g = this.b.gateOn(m.x, m.y, m.spot[0], m.spot[1]);
+      const g = this.b.gateOn(m.x, m.y, m.spot[0], m.spot[1], 0, veh);
       if (!g) return void 0;
       const [lx, ly] = this.leash(sq, [g.x, g.y], veh ? DR.ways.leash : 0);
       if (Math.hypot(lx - g.x, ly - g.y) > 0.5) return void 0;
@@ -10669,7 +10720,8 @@
           this.offBank(sq, m);
           if (this.wet) this.offWater(m);
         }
-        const via = MOVING.has(m.pose) && (veh ? this.b.gates.length > 0 || this.wet : this.b.gates.length > 0) ? this.via(sq, m) : null;
+        const gaps = this.b.gates.length > 0 || this.b.lanes.length > 0;
+        const via = MOVING.has(m.pose) && (veh ? gaps || this.wet : gaps) ? this.via(sq, m) : null;
         const dx = (via ? via[0] : m.spot[0]) - m.x, dy = (via ? via[1] : m.spot[1]) - m.y, d = Math.hypot(dx, dy);
         if (m.v > 0 && (d > 0.05 || MOVING.has(m.pose))) {
           let s = Math.min(d, m.v * DT);
@@ -10694,6 +10746,10 @@
             if (m.role === "lorry") s = Math.min(s, Math.max(0, 16 * DT - 0.85 * Math.abs(wrap(m.face - f0))));
           }
           if (m.role === "tank") s = Math.min(s, ((m.way ?? 0) + TANK_GAIN * DT) * DT);
+          if (this.b.crossing && !veh && s > 0) {
+            const c = this.b.climbAt(m.x, m.y, this.trodden);
+            if (c < 1) s *= Math.min(1, c * (0.75 + 0.5 * roll(this.seed, u.id, m.n, 601)));
+          }
           if (stop) {
             s = 0;
             m.spot = [m.x, m.y];
@@ -10740,6 +10796,7 @@
               }
             }
             const nx = m.x + ux * s, ny = m.y + uy * s;
+            if (veh && this.b.crossing && this.b.hedges.length) this.tread(m.x, m.y, nx, ny);
             const on = this.exits && sq.phase === "flee";
             const [ylo, yhi] = this.exits ? this.leftEdge(m) : [1, f.h - 1];
             m.x = clamp2(nx, 1, f.w - 1);
@@ -12077,7 +12134,10 @@
   var OPEN_GROUND2 = ["open", "field", "road", "bridge", "marsh"];
   var GATE_CELL = 25;
   var GATE_REACH = 120;
+  var HEDGE_KINDS = ["hedgerow", "bank", "garden", "wall"];
+  var kindOf = (k) => Math.max(0, HEDGE_KINDS.indexOf(k));
   var NO_SEGS = [];
+  var NO_LANES = [];
   var HEDGE_BAR = 0.75;
   var HEDGE_GAP = 1.25;
   function segHit(ax, ay, bx, by2, cx, cy, dx, dy) {
@@ -12412,6 +12472,19 @@
       __publicField(this, "bars", null);
       /** How many times the barred cells have been laid afresh (a gap opened): a way found before is looked for again. */
       __publicField(this, "barsLaid", 0);
+      /**
+       * Hedges slow men on foot, and vehicles clear the way (release 2, a real rule; Brian, 22 December 2026; LAND.crossing;
+       * "Through the hedges" below). Off unless whoever opens the field turns it on; off, nothing below is read.
+       */
+      __publicField(this, "crossing", false);
+      /** The field has a hedge that slows men on foot: a field of stone walls alone has none. */
+      __publicField(this, "hedged", false);
+      /** Every lane the vehicles have flattened, or are about to (Lane.open). Empty while the switch is off. */
+      __publicField(this, "lanes", []);
+      /** The lanes by GATE_REACH square (lanesIn). */
+      __publicField(this, "laneCells", null);
+      /** The player has been told once what a flattened hedge does for his men. */
+      __publicField(this, "laneTold", false);
       /** Every screen laid this battle (smoke on call), in the order laid: standing while t < until. Empty while the switch is off. */
       __publicField(this, "screens", []);
       /**
@@ -13345,6 +13418,128 @@
       if (!this.cutters || !this.cuts.length) return {};
       const l = this.cuts.filter((c) => as === void 0 || c.side === as || c.known);
       return l.length ? { cuts: l.map((c) => ({ t0: c.t0, t1: c.t1, unit: c.unit, x: c.x, y: c.y, yaw: c.yaw, width: c.width })) } : {};
+    }
+    // ---- Through the hedges (release 2) -------------------------------------------------------------------------------
+    //
+    // Brian, 22 December 2026 21:01Z: "have it that the soldiers can run through hedge rows faster when they are knocked
+    // down vs not", "so there is an advantage of having vechicles clear a pay" (LAND.crossing). A standing hedge slows a
+    // block on foot; one its side's or the enemy's vehicles have driven through does not, over as much of its front as the
+    // lanes serve. The lanes are laid out where the block's vehicles are drawn (the drill's own places for a tank platoon),
+    // a little ahead of it, so the drawn vehicles drive through there (gateOn) and the 3D game knocks the hedge down in the
+    // same places (its LandTopple). Geometry only: nothing here draws on the dice.
+    /** Goes on foot: its kind, a support team's men, and lorried men once they have been in contact (they are down by then). */
+    afoot(u) {
+      return !!u.team || motionOf(u) === "foot" || u.kind === "mot" && !!u.met;
+    }
+    /** Drives, and flattens what it drives through: tanks, and lorried men till they get down. */
+    drives(u) {
+      return !u.team && (u.kind === "arm" || u.kind === "mot" && !u.met);
+    }
+    /** The hedge a straight way from (x0, y0) to (x1, y1) meets first, with its kind and the way it runs: null where none. */
+    hedgeMeet(x0, y0, x1, y1) {
+      let bk = Infinity, bs = null;
+      for (let c = Math.floor(Math.min(x0, x1) / GATE_CELL); c <= Math.floor(Math.max(x0, x1) / GATE_CELL); c++)
+        for (let r = Math.floor(Math.min(y0, y1) / GATE_CELL); r <= Math.floor(Math.max(y0, y1) / GATE_CELL); r++)
+          for (const s of this.hedgeSegs.get(c * 4096 + r) ?? NO_SEGS) {
+            const k = segHit(x0, y0, x1, y1, s[0], s[1], s[2], s[3]);
+            if (k !== null && k < bk) {
+              bk = k;
+              bs = s;
+            }
+          }
+      if (!bs) return null;
+      const l = Math.hypot(bs[2] - bs[0], bs[3] - bs[1]);
+      return l > 0 ? { x: x0 + (x1 - x0) * bk, y: y0 + (y1 - y0) * bk, hx: (bs[2] - bs[0]) / l, hy: (bs[3] - bs[1]) / l, kind: HEDGE_KINDS[bs[4]] } : null;
+    }
+    /** The share of its own pace a block on foot keeps at the hedge across its way (heading 'head'), 1 where there is none. */
+    hedgePace(u, head) {
+      if (!this.onHedge(u.x, u.y)) return 1;
+      const C = LAND.crossing, [ax, ay] = ahead(head);
+      const m = this.hedgeMeet(u.x - ax * C.band, u.y - ay * C.band, u.x + ax * C.band, u.y + ay * C.band);
+      if (!m) return 1;
+      const low = C.pace[m.kind] ?? 1;
+      return low + (1 - low) * this.servedAt(u, m, head);
+    }
+    /** How much of a block's front the gaps in the hedge before it serve, 0 to 1 (LAND.crossing.serves either side of each). */
+    servedAt(u, m, head) {
+      const { gate, lane } = LAND.crossing.serves, half = Math.max(1, u.w / 2), ax = Math.cos(head), ay = -Math.sin(head), spans = [];
+      const add = (g, S) => {
+        if (Math.abs(g.x - m.x) > half + S || Math.abs(g.y - m.y) > half + S) return;
+        const dx = g.x - m.x, dy = g.y - m.y, on = dx * m.hx + dy * m.hy;
+        if (Math.abs(dx * m.hy - dy * m.hx) > 6 + 0.25 * Math.abs(on)) return;
+        const a = dx * ax + dy * ay, lo = Math.max(-half, a - S), hi = Math.min(half, a + S);
+        if (hi > lo) spans.push([lo, hi]);
+      };
+      for (const g of this.gates) add(g, gate);
+      for (const l of this.lanes) if (l.open) add(l, lane);
+      spans.sort((p, q) => p[0] - q[0]);
+      let sum = 0, to = -half;
+      for (const [lo, hi] of spans) if (hi > to) {
+        sum += hi - Math.max(lo, to);
+        to = hi;
+      }
+      return Math.min(1, sum / (2 * half));
+    }
+    /**
+     * Once the blocks have moved, twice a second: a vehicle block on its way has its lanes laid through the hedge ahead of
+     * it, one before each of its vehicles, but where a gap stands already; as it drives through they open to men on foot,
+     * and the ones it turned away from are dropped.
+     */
+    laneOn(before, moved) {
+      if (Math.round(this.t / DT) % LAND.crossing.lane.every) return;
+      const C = LAND.crossing;
+      for (const u of this.units) {
+        if (!live2(u) || !this.drives(u)) continue;
+        const b0 = before.get(u.id), b1 = moved.get(u.id);
+        if (!b0 || !b1 || b0[0] === b1[0] && b0[1] === b1[1]) continue;
+        const l = Math.hypot(b1[0] - b0[0], b1[1] - b0[1]), dx = (b1[0] - b0[0]) / l, dy = (b1[1] - b0[1]) / l, on = u.d / 2 + C.lane.ahead;
+        let opened;
+        for (const g of this.lanes) if (!g.open && g.unit === u.id && (b1[0] - g.x) * g.over[0] + (b1[1] - g.y) * g.over[1] >= -u.d * C.lane.open) {
+          g.open = true;
+          opened ?? (opened = g);
+        }
+        if (opened) this.laneWord(u, opened);
+        if (!this.hedgeMeet(b1[0], b1[1], b1[0] + dx * on, b1[1] + dy * on) && !this.lanes.some((g) => !g.open && g.unit === u.id)) continue;
+        const n = Math.max(1, u.figures0), gap = n > 1 ? clamp((u.w - 20) / (n - 1), 30, 50) : 0;
+        for (let i = 0; i < Math.max(1, u.figures); i++) {
+          const a = clamp((i % 2 ? -1 : 1) * Math.ceil(i / 2) * gap * 0.75, -u.w * 0.45, u.w * 0.45), x = b1[0] + dy * a, y = b1[1] - dx * a;
+          const m = this.hedgeMeet(x, y, x + dx * on, y + dy * on);
+          if (!m || m.kind === "wall") continue;
+          const by2 = (g) => Math.abs(g.x - m.x) < C.lane.apart && Math.abs(g.y - m.y) < C.lane.apart;
+          if (this.gates.some(by2) || this.lanes.some(by2)) continue;
+          const had = this.lanes.findIndex((g) => !g.open && g.unit === u.id && g.seat === i);
+          if (had >= 0 && Math.hypot(this.lanes[had].x - m.x, this.lanes[had].y - m.y) < C.lane.stray) continue;
+          if (had >= 0) this.lanes.splice(had, 1);
+          const side = -m.hy * dx + m.hx * dy < 0 ? -1 : 1;
+          this.lanes.push({ x: m.x, y: m.y, yaw: Math.atan2(m.hy, m.hx), width: C.width, kind: "lane", unit: u.id, seat: i, over: [-m.hy * side, m.hx * side], open: false });
+          this.laneCells = null;
+        }
+      }
+      for (let i = this.lanes.length - 1; i >= 0; i--) {
+        const g = this.lanes[i], u = g.open ? void 0 : this.unit(g.unit);
+        if (!g.open && (!u || !live2(u) || !this.drives(u) || dist(u.x, u.y, g.x, g.y) > u.w / 2 + u.d / 2 + 2 * C.lane.ahead)) {
+          this.lanes.splice(i, 1);
+          this.laneCells = null;
+        }
+      }
+    }
+    /** The lanes in one GATE_REACH square of the field, filed afresh when one is laid or dropped: there may be hundreds, and every man asks. */
+    lanesIn(c, r) {
+      if (!this.laneCells) {
+        this.laneCells = /* @__PURE__ */ new Map();
+        for (const g of this.lanes) {
+          const k = Math.floor(g.x / GATE_REACH) * 4096 + Math.floor(g.y / GATE_REACH), l = this.laneCells.get(k);
+          if (l) l.push(g);
+          else this.laneCells.set(k, [g]);
+        }
+      }
+      return this.laneCells.get(c * 4096 + r) ?? NO_LANES;
+    }
+    /** Told once a battle, for the player's own vehicles: what the hedge they have just flattened does for his men. */
+    laneWord(u, g) {
+      if (this.laneTold || !this.ticket[u.side].human) return;
+      this.laneTold = true;
+      this.say({ what: "land:lane", unit: u.id, side: u.side, text: `${this.named(u)} has flattened a way through the hedge. Men on foot get through there much faster.`, x: g.x, y: g.y });
     }
     // ---- The bocage (release 2) ---------------------------------------------------------------------------------------
     //
@@ -14458,8 +14653,9 @@
       this.hedgeMap = keep.length ? map : null;
       this.bars = null;
       this.hedgeSegs.clear();
+      this.hedged = keep.some((h) => (LAND.crossing.pace[HEDGE_KINDS[kindOf(h.kind)]] ?? 1) < 1);
       for (const h of keep) for (let i = 1; i < h.points.length; i++) {
-        const [ax, ay] = h.points[i - 1], [bx, by2] = h.points[i], seg = [ax, ay, bx, by2];
+        const [ax, ay] = h.points[i - 1], [bx, by2] = h.points[i], seg = [ax, ay, bx, by2, kindOf(h.kind)];
         for (let c = Math.floor(Math.min(ax, bx) / GATE_CELL); c <= Math.floor(Math.max(ax, bx) / GATE_CELL); c++)
           for (let r = Math.floor(Math.min(ay, by2) / GATE_CELL); r <= Math.floor(Math.max(ay, by2) / GATE_CELL); r++) {
             const k = c * 4096 + r, l = this.hedgeSegs.get(k);
@@ -14496,13 +14692,17 @@
      * metres out): the gate nearest where it meets it, within GATE_REACH, that he can walk to straight. Null where his way
      * meets no hedge, or no gate serves: he climbs the bank there.
      */
-    gateOn(x0, y0, x1, y1, skip = 0) {
+    gateOn(x0, y0, x1, y1, skip = 0, drives = false) {
       const at = this.hedgeCross(x0, y0, x1, y1, skip);
       if (!at || Math.hypot(at[0] - x1, at[1] - y1) < 0.75) return null;
       const near = [];
       for (const g of this.gates) {
         const dx = g.x - at[0], dy = g.y - at[1];
         if (!farther(dx, dy, GATE_REACH)) near.push({ g, d: Math.hypot(dx, dy) });
+      }
+      if (this.lanes.length) for (let c = Math.floor(at[0] / GATE_REACH) - 1, c1 = c + 2; c <= c1; c++) for (let r = Math.floor(at[1] / GATE_REACH) - 1, r13 = r + 2; r <= r13; r++) for (const g of this.lanesIn(c, r)) {
+        const dx = g.x - at[0], dy = g.y - at[1];
+        if ((drives || g.flat) && !farther(dx, dy, GATE_REACH)) near.push({ g, d: Math.hypot(dx, dy) });
       }
       near.sort((a, b) => a.d - b.d);
       for (const { g } of near) {
@@ -14523,6 +14723,28 @@
         }
       }
       return best <= LAND.hide.hedge.near ? dir : null;
+    }
+    /**
+     * The share of his own pace a man on foot at (x, y) keeps, climbing the hedge there (LAND.crossing.climb; looks only,
+     * the drill's): 1 clear of every hedge, in a gate or a cut, and where a drawn vehicle went over it ('trodden').
+     */
+    climbAt(x, y, trodden) {
+      if (!this.crossing || !this.onHedge(x, y)) return 1;
+      const C = LAND.crossing.climb, c = Math.floor(x / GATE_CELL), r = Math.floor(y / GATE_CELL);
+      let best = C.reach, kind = -1;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of this.hedgeSegs.get((c + i) * 4096 + r + j) ?? NO_SEGS) {
+        const d = segGap(x, y, s[0], s[1], s[2], s[3]);
+        if (d < best) {
+          best = d;
+          kind = s[4];
+        }
+      }
+      if (kind < 0) return 1;
+      const through2 = (g) => {
+        const w = (g.width ?? 3) / 2 + 0.6;
+        return Math.abs(g.x - x) < w + C.reach && Math.abs(g.y - y) < w + C.reach && Math.hypot(g.x - x, g.y - y) < w + 1;
+      };
+      return this.gates.some(through2) || trodden.some(through2) ? 1 : C.pace[HEDGE_KINDS[kind]] ?? 1;
     }
     /** On a hedge line (within LAND.hide.hedge.near of one), where the field has hedges. */
     onHedge(x, y) {
@@ -15148,13 +15370,14 @@
       if (this.bearers) this.carry();
       for (const u of this.units) if (live2(u)) this.nerve(u);
       const at = () => new Map(this.units.map((u) => [u.id, [u.x, u.y]]));
-      const before = this.cutters && this.hedges.length ? at() : null;
+      const before = (this.cutters || this.crossing) && this.hedges.length ? at() : null;
       const tanks = this.phones && this.wires.length ? this.units.filter((u) => u.side === "att" && u.kind === "arm" && live2(u)).map((u) => [u, u.x, u.y]) : null;
       if (this.escort) this.overruns();
       for (const u of this.units) if (live2(u)) this.move(u);
       const moved = before ? at() : null;
       this.spread();
-      if (before) this.cutOn(before, moved);
+      if (before && this.cutters) this.cutOn(before, moved);
+      if (before && this.crossing) this.laneOn(before, moved);
       if (tanks) this.wireTanks(tanks);
       if (this.hide && this.ranging) this.soundRange();
       if (this.hide) this.spotHidden();
@@ -16143,6 +16366,7 @@
         v *= u.pinK ?? 1;
         u.pinSpent = Math.round(((u.pinSpent ?? 0) + DT) * 1e3) / 1e3;
       }
+      if (this.crossing && !run && this.hedges.length && this.afoot(u)) v *= this.hedgePace(u, head);
       const d = dist(u.x, u.y, to[0], to[1]);
       const stepLen = Math.min(d, v * DT);
       const [ax, ay] = ahead(head);
@@ -16698,9 +16922,10 @@
     givingGround(u) {
       return !!u.gives && (u.order?.kind === "withdraw" || u.state === "routing");
     }
-    /** When the day is done: the ticket's limit, longer with line of sight on (LAND.los.day). What is timed by the day's share (joiners, an attack's latest start) keeps to the ticket's. */
+    /** When the day is done: the ticket's limit, longer with line of sight on (LAND.los.day), and where hedges slow men on foot (LAND.crossing.day). What is timed by the day's share (joiners, an attack's latest start) keeps to the ticket's. */
     get dayEnds() {
-      return this.sight ? Math.round(this.ticket.limit * LAND.los.day) : this.ticket.limit;
+      const day = this.sight ? Math.round(this.ticket.limit * LAND.los.day) : this.ticket.limit;
+      return this.crossing && this.hedged ? Math.round(day * LAND.crossing.day) : day;
     }
     /**
      * Who has the ground when night falls with neither army broken: the defence, as ever; with line of sight on, the
@@ -18616,6 +18841,7 @@
       if (opts.cutters !== false) sim.cutters = true;
       if (opts.smoke !== false) sim.smoke = true;
       if (opts.bocage) sim.bocage = true;
+      if (opts.crossing === true) sim.crossing = true;
       if (opts.phones !== false) sim.phones = true;
       if (opts.bearers !== false) sim.bearers = true;
       if (opts.stand === true) sim.standRule = true;
@@ -19058,7 +19284,8 @@
         soundranging: opts?.soundranging === true,
         shellwise: opts?.shellwise === true,
         snowquiet: opts?.snowquiet === true,
-        looksOn: opts?.looksOn
+        looksOn: opts?.looksOn,
+        crossing: opts?.crossing === true
       });
       return live3.header();
     },
@@ -19136,6 +19363,7 @@
         shellwise: o.shellwise === true,
         snowquiet: o.snowquiet === true,
         looksOn: o.looksOn,
+        crossing: o.crossing === true,
         ...o.kitYears ? { kitYears: o.kitYears } : {}
       });
       return live3.header();
