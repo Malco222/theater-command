@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 35899110 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 230a02fb 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -42595,10 +42595,10 @@
     if (damageOf(g2, r) <= 0) return 0;
     return Math.max(DAMAGE.repair.least, tenth2(lostPay(g2, r, nat) * DAMAGE.repair.months));
   }
-  function repairGain(g2, nat, regions) {
+  function repairGain(g2, nat, regions, was) {
     const ids2 = regions.filter((id) => g2.flags[damageKey(id)] !== void 0);
     if (!ids2.length) return 0;
-    const now = income(g2, nat);
+    const now = was ?? income(g2, nat);
     const kept4 = ids2.map((id) => g2.flags[damageKey(id)]);
     for (const id of ids2) g2.flags[damageKey(id)] = 0;
     try {
@@ -42626,7 +42626,7 @@
     if (why) return why;
     return g2.nations[nat].pp < repairCost(g2, r, nat) ? POOR : null;
   }
-  function repairView(g2, region, viewer = g2.human) {
+  function repairView(g2, region, viewer = g2.human, now) {
     const r = g2.regions[region];
     if (!r) return null;
     const d = damageOf(g2, r);
@@ -42635,7 +42635,7 @@
     const nat = viewer ?? r.ctrl;
     const mine5 = r.ctrl === nat;
     const cost = d > 0 ? repairCost(g2, r, r.ctrl) : 0;
-    const lost = mine5 && d > 0 ? repairGain(g2, nat, [r.id]) : 0;
+    const lost = mine5 && d > 0 ? repairGain(g2, nat, [r.id], now) : 0;
     const why = viewer === null ? "Only the country that holds a town repairs it." : d > 0 ? whyNotRepair(g2, viewer, region) : `${townName(r)} was repaired this month.`;
     return {
       region,
@@ -42657,7 +42657,8 @@
   function damagedTowns(g2, nat) {
     if (!damageRules(g2) || !g2.flags["dmg:any"]) return [];
     const out = [];
-    for (const r of g2.regions) if (r.ctrl === nat && damageOf(g2, r) > 0) out.push(repairView(g2, r.id, nat));
+    let now;
+    for (const r of g2.regions) if (r.ctrl === nat && damageOf(g2, r) > 0) out.push(repairView(g2, r.id, nat, now ?? (now = income(g2, nat))));
     return out.sort((a, b) => b.lost - a.lost || b.pct - a.pct || a.region - b.region);
   }
   function townsDamaged(g2) {
@@ -131880,7 +131881,7 @@
   function glanceDamage(s, id, see, seen2) {
     const r = s.regions[id];
     if (!see.own && !see.ally && !see.agent && !(seen2[id] > 0)) return null;
-    const ruin = repairView2(s, id);
+    const ruin = (pictureDepth > 0 && see.own ? pictureDamaged(s).find((t) => t.region === id) : null) ?? repairView2(s, id);
     let lost = 0;
     try {
       lost = r.fac > 0 ? Math.max(0, r.fac - workingFactories(s, r)) : 0;
