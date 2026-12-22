@@ -38,7 +38,7 @@ export const LIES = data as unknown as {
   keep: number;
   trust: { start: number; rank: number; ci: number; eyes: number; near: number; late: number; fooled: number; agree: number };
   grades: { sure: number; likely: number; possible: number };
-  card: { apart: number };
+  card: { apart: number; wide: number };
 };
 const P = LIES.plant, T = LIES.trust;
 
@@ -316,10 +316,14 @@ export function ghostShare(g: Game, reg: number, defenders: Corps[], viewer: str
 /** The chance of taking the ground, from the low end of the staff's band to the high: one figure where they agree. */
 export interface ChanceBand { lo: number; hi: number }
 
-/** A chance in the card's words: "no chance", "about 45%", "20 to 60%", "certain". */
+/** True where a band is so wide that its ends say nothing: from a long shot to a near certainty. */
+export const anyonesGuess = (c: ChanceBand): boolean => c.hi - c.lo > LIES.card.wide;
+
+/** A chance in the card's words: "no chance", "about 45%", "20 to 60%", "certain", and "anyone's guess" where the band says nothing. */
 export function bandWords(c: ChanceBand): string {
   const pct = (p: number): number => (p >= 0.9995 ? 100 : p <= 0.0005 ? 0 : Math.min(99, Math.max(1, Math.round(p * 100))));
   const lo = pct(c.lo), hi = pct(c.hi);
+  if (anyonesGuess(c)) return "anyone's guess";
   return lo !== hi ? `${lo} to ${hi}%` : lo === 0 ? 'no chance' : lo === 100 ? 'certain' : `about ${lo}%`;
 }
 
