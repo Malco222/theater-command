@@ -11,7 +11,7 @@
 // capital and is weighed as one beside it. It is said in the band, and first among the alarms of his home ground with
 // the nearest help a press picks up. Display only: no rule is changed, nothing is written and no dice are thrown.
 import { describe, expect, it } from 'vitest';
-import { fallWarning, homeAlarms, openRoad, reading, withinReach } from '../src/campaign/danger';
+import { SEAT_SORTIE, fallWarning, homeAlarms, openRoad, reading, withinReach } from '../src/campaign/danger';
 import { addCorps, atWar, createGame, setWar } from '../src/campaign/game';
 import { saveGame } from '../src/campaign/save';
 import { startOpen } from '../src/campaign/staff';
@@ -185,7 +185,7 @@ describe('a great power, whose capital alone does not end it', () => {
     expect(row.capital).toBeDefined();
     // (Left to itself the row would send the garrison of Berlin out against the army at Kassel.)
     expect(row.help).toBeNull();
-    expect(row.lines[2]).toBe('No other army of yours can come in time. A new corps takes 5 months.');
+    expect(row.lines[2]).toBe('No other army of yours can come: the army at Berlin must hold your capital. A new corps takes 5 months.');
     expect(row.hand).toBe('');
   });
 
@@ -198,6 +198,84 @@ describe('a great power, whose capital alone does not end it', () => {
     expect(reading(g, 'GER')?.open ?? null).toBeNull();
     g.flags.open = 1;
     expect(openRoad(g, 'GER')).toMatchObject({ by: 'POL', from: at(g, 'Poznan').id, via: at(g, 'Neumark').id });
+  });
+});
+
+describe('the army that holds the capital is not sent out against the odds', () => {
+  // The playtest's Greece, March 1941: "Nearest help: the army at Athens ... Right-click Thessaly", with two more
+  // German corps at Patras. It won at Thessaly and Athens fell that month; kept where it was, the city held. A row
+  // sends the capital's own army out only where that leaves the city safe: no other enemy army in sight beside it,
+  // no army two marches off that outweighs its road, and the army it is sent against far the weaker.
+  /** Romania's own month, one army of its own, in Bucharest; a Yugoslav army at Oltenia beside it, on Romanian ground. */
+  const staged = (mine: number, theirs: number): Game => {
+    const g = startOpen(createGame(7, 'ROM'));
+    for (let k = 0; !humanUp(g) && k < 80; k++) stepAI(g);
+    beginHuman(g);
+    if (!atWar(g, 'ROM', 'YUG')) setWar(g, 'ROM', 'YUG');
+    for (const c of [...g.corps]) if (c.nat === 'ROM') { const r = g.regions[c.reg]; c.dead = true; r.units = r.units.filter((u) => u !== c); if (r.garr) r.garr = r.garr.filter((u) => u !== c); }
+    put(g, 'ROM', 'inf', mine, 'Bucharest');
+    if (theirs > 0) put(g, 'YUG', 'inf', theirs, 'Oltenia');
+    return g;
+  };
+  const rowAt = (g: Game, name: string) => homeAlarms(g, 'ROM').find((a) => a.region === at(g, name).id)!;
+  const KEEP = 'No other army of yours can come: 3rd Army at Bucharest must hold your capital. A new corps takes 5 months.';
+
+  it('goes out against an army far weaker, with no other enemy near', () => {
+    const g = staged(6, 1);
+    expect(6 >= 1 * SEAT_SORTIE).toBe(true);
+    const row = rowAt(g, 'Oltenia');
+    expect(row.help).toMatchObject({ region: seatOf(g).id, months: 0, to: at(g, 'Oltenia').id });
+    expect(row.lines[2]).toBe('Nearest help: 3rd Army at Bucharest, in reach this month.');
+    expect(row.hand).toBe('3rd Army is in hand. Right-click Oltenia to send it.');
+  });
+
+  it('is kept in the city against an army that is not far the weaker', () => {
+    const g = staged(6, 3);
+    expect(6 >= 3 * SEAT_SORTIE).toBe(false);
+    const row = rowAt(g, 'Oltenia');
+    expect(row.help).toBeNull();
+    expect(row.lines[2]).toBe(KEEP);
+    expect(row.hand).toBe('');
+    // At the very weight that is enough, it goes.
+    const even = staged(6, 2);
+    expect(rowAt(even, 'Oltenia').help?.region).toBe(seatOf(even).id);
+  });
+
+  it('is kept in the city while a second enemy army stands beside it', () => {
+    const g = staged(6, 1);
+    addCorps(g, 'YUG', 'Second Army', 'inf', 1, 'Ploiesti', {});
+    expect(seatOf(g).nb).toContain(at(g, 'Ploiesti').id);
+    for (const name of ['Oltenia', 'Ploiesti']) {
+      const row = rowAt(g, name);
+      expect(row.help, name).toBeNull();
+      expect(row.lines[2], name).toBe(KEEP);
+      expect(row.hand, name).toBe('');
+    }
+  });
+
+  it('another army of his is named in its place', () => {
+    const g = staged(6, 3);
+    const far = at(g, 'Moldavia');
+    expect(seatOf(g).nb.includes(far.id) || at(g, 'Oltenia').nb.includes(far.id)).toBe(false);
+    addCorps(g, 'ROM', '4th Army', 'inf', 4, 'Moldavia', {});
+    const row = rowAt(g, 'Oltenia');
+    expect(row.help).toMatchObject({ region: far.id, name: '4th Army at Moldavia' });
+    expect(row.lines[2]).toMatch(/^Nearest help: 4th Army at Moldavia, /);
+    expect(row.hand).toMatch(/^4th Army is in hand\. /);
+  });
+
+  it('nor is it sent to take back empty ground while an enemy army stands beside the city', () => {
+    const g = staged(6, 0);
+    at(g, 'Oltenia').ctrl = 'YUG';
+    const alone = rowAt(g, 'Oltenia');
+    expect(alone.case).toBe('empty');
+    expect(alone.lines[2]).toBe('3rd Army at Bucharest can march in and take it back this month.');
+    addCorps(g, 'YUG', 'Second Army', 'inf', 1, 'Ploiesti', {});
+    const row = rowAt(g, 'Oltenia');
+    expect(row.help).toBeNull();
+    expect(row.lines[2]).toBe('No other army of yours can reach it: 3rd Army at Bucharest must hold your capital. A new corps takes 5 months.');
+    // The one enemy army beside the city is far the weaker, and nothing else is near: against it the army may go.
+    expect(rowAt(g, 'Ploiesti').help?.region).toBe(seatOf(g).id);
   });
 });
 

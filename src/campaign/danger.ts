@@ -578,6 +578,30 @@ function handLine(g: Game, help: NonNullable<HomeAlarm['help']>, r: Region, cure
   return `${held} is in hand. Right-click ${g.regions[help.to].name} to send it on towards ${r.name}.`;
 }
 
+/** How many times its own weight the army that holds the capital must have over an enemy before a row sends it out against him. */
+export const SEAT_SORTIE = 3;
+
+/**
+ * (Release 2; the campaign playtest of 22 December 2026: Greece, March 1941, "Nearest help: the army at Athens ...
+ * Right-click Thessaly", with two more German corps at Patras. It won at Thessaly and Athens fell that month; kept
+ * where it was, the city held another month. Of 13 such months, following the row lost the country sooner in 3 and
+ * later in 1, where the enemy was a seventh of the army.) True where the help a row would name is the army that
+ * holds the capital and sending it out is no help: another enemy army he can see stands beside the city, an army two
+ * marches off outweighs the road to it (openRoad), or the army it would be sent against is not far the weaker
+ * (SEAT_SORTIE times its weight, in divisions at their strength). The row then names the next nearest, or says to
+ * keep it there.
+ */
+function holdsTheSeat(g: Game, nat: string, help: NonNullable<HomeAlarm['help']>, target: Region, foes: Corps[], seen: Uint8Array, open: boolean): boolean {
+  const cap = g.nations[nat]?.capital ?? -1;
+  if (cap < 0 || help.region !== cap || target.id === cap) return false;
+  if (open) return true;
+  const threat = (u: Corps): boolean => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, nat) && (!gunsRule(g) || fights(u));
+  if (g.regions[cap].nb.some((j) => j !== target.id && !!seen[j] && g.regions[j].units.some(threat))) return true;
+  const weight = (cs: Corps[]): number => cs.reduce((sum, u) => sum + u.divs * u.str, 0);
+  const mine = g.regions[cap].units.filter((c) => help.corps.includes(c.id) && (!gunsRule(g) || fights(c)));
+  return weight(foes.filter(threat)) * SEAT_SORTIE > weight(mine);
+}
+
 /**
  * The alarms of a nation's home ground (its own provinces, not those overseas): every province of it where an enemy
  * army stands, nearest the capital first; then every province of it still in enemy hands with no troops of theirs in
@@ -599,6 +623,9 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
   const rails = new Map<number, Set<number>>();
   const kept = keptNow(g, nat, seen);
   const out: HomeAlarm[] = [], empty: Region[] = [];
+  // (Whether an army two marches off outweighs the road to the capital: asked once, and only where a row needs it.)
+  let roadKnown: boolean | null = null;
+  const roadOpen = (): boolean => { if (roadKnown === null) { try { roadKnown = !!openRoad(g, nat, kept.sight(nat)); } catch { roadKnown = false; } } return roadKnown; };
   for (const r of g.regions) {
     if (r.owner !== nat || r.overseas) continue;
     const held = allied(g, nat, r.ctrl);
@@ -625,7 +652,14 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
     const reachIds = fighting ? r.nb.filter((j) => { const x = g.regions[j]; return x.owner === nat && !x.overseas && allied(g, nat, x.ctrl); }) : [];
     reachIds.sort((a, b) => Number(b === cap) - Number(a === cap) || far(a) - far(b) || a - b);
     if (!all) all = helpers(g, nat);
-    const help = nearestHelp(g, nat, r.id, all, rails, false, kept);
+    let help = nearestHelp(g, nat, r.id, all, rails, false, kept);
+    // (Release 2) The army that holds the capital is not sent out where that leaves the city in danger: the next
+    // nearest is named, or the row says to keep it there.
+    let stay = '';
+    if (help && holdsTheSeat(g, nat, help, r, foes, kept.sight(nat), roadOpen())) {
+      stay = help.name;
+      help = nearestHelp(g, nat, r.id, all.filter((h) => h.region !== cap), rails, false, kept);
+    }
     // The words.
     const { who, many } = enemyWords(g, r.id, by, nat, inTown, kept.sight(nat));
     const town = townName(r);
@@ -642,7 +676,7 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
     const s2 = !named.length ? '' : named.length === 1 ? `Next month ${many ? 'they' : 'it'} can reach ${named[0]}.`
       : named.length === 2 ? `Next month ${many ? 'they' : 'it'} can reach ${named[0]} or ${named[1]}.`
       : `Next month ${many ? 'they' : 'it'} can reach ${named[0]}${named[0].includes(',') ? ',' : ''} and ${named.length - 1} more towns of yours.`;
-    const s3 = !help ? `No army of yours can come. A new corps takes ${monthsWord(raise)}.`
+    const s3 = !help ? (stay ? `No other army of yours can come: ${stay} must hold your capital. A new corps takes ${monthsWord(raise)}.` : `No army of yours can come. A new corps takes ${monthsWord(raise)}.`)
       : help.months === 0 ? `Nearest help: ${help.name}, in reach this month.`
       : `Nearest help: ${help.name}, ${monthsWord(help.months)} by ${help.rail ? 'rail' : 'road'}.`;
     const hand = help ? handLine(g, help, r, inTown ? 'storm' : 'attack') : '';
@@ -693,11 +727,17 @@ export function homeAlarms(g: Game, nat: string | null = g.human, seen?: Uint8Ar
   empty.sort((a, b) => far(a.id) - far(b.id) || a.id - b.id);
   for (const r of empty) {
     if (!all) all = helpers(g, nat);
-    const help = nearestHelp(g, nat, r.id, all, rails, true, kept);
+    let help = nearestHelp(g, nat, r.id, all, rails, true, kept);
+    // (Release 2: nor is the army that holds the capital sent to take back empty ground while the city is in danger.)
+    let stay = '';
+    if (help && holdsTheSeat(g, nat, help, r, [], kept.sight(nat), roadOpen())) {
+      stay = help.name;
+      help = nearestHelp(g, nat, r.id, all.filter((h) => h.region !== cap), rails, true, kept);
+    }
     const adj = g.nations[r.ctrl]?.adj ?? 'enemy';
     const s1 = `${r.name}, on your home ground, is still in ${adj} hands, with no troops in it.`;
     const who = help ? `${help.name[0].toUpperCase()}${help.name.slice(1)}` : '';
-    const s3 = !help ? `No army of yours can reach it. A new corps takes ${monthsWord(raise)}.`
+    const s3 = !help ? (stay ? `No other army of yours can reach it: ${stay} must hold your capital. A new corps takes ${monthsWord(raise)}.` : `No army of yours can reach it. A new corps takes ${monthsWord(raise)}.`)
       : help.months === 0 ? `${who} can march in and take it back this month.`
       : `${who} can march in and take it back in ${monthsWord(help.months)}, by ${help.rail ? 'rail' : 'road'}.`;
     const hand = help ? handLine(g, help, r, 'empty') : '';
