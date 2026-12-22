@@ -173,7 +173,7 @@ import { FAR_PATHS } from '../../../src/campaign/far-rows';
 import { warGoesOn } from '../../../src/campaign/domination';
 import { atSea as fleetAtSea, shipCount as shipsIn } from '../../../src/campaign/navy';
 import { fleetKnown as fleetKnownTo, fleetsSeen, seaPicture as seaPictureOf } from '../../../src/campaign/carriers';
-import { airfieldsSeen, announcements, attackOutlook, openingForce, pocketAt, softenOptions, orderProbe, foldChoicesAt, orderFold, fieldworksLeft, rivalStaff, swapChoices, orderSwap, jointForce, whyNotAttack, corpsDetail, corpsKnownAs, fallenCapitalAt, flownRaids, knowledgeOf, nationsFallen, playerFell, playerLost, prize as prizeOfPlace, townIn, towns as townsOfMap } from '../../../src/campaign/turn';
+import { airfieldsSeen, announcements, attackOutlook, openingForce, seatHeldBack, pocketAt, softenOptions, orderProbe, foldChoicesAt, orderFold, fieldworksLeft, rivalStaff, swapChoices, orderSwap, jointForce, whyNotAttack, corpsDetail, corpsKnownAs, fallenCapitalAt, flownRaids, knowledgeOf, nationsFallen, playerFell, playerLost, prize as prizeOfPlace, townIn, towns as townsOfMap } from '../../../src/campaign/turn';
 import { STARTS } from './starts';
 import grandData from '../../../data/campaign/grand.json';
 // (the history book's dated arrivals, for the city panel's "Arriving" rows: the same rows game.ts reads as each month opens)
@@ -3732,12 +3732,20 @@ function preview(ids: number[], to: number, open = false, glance = false) {
   // it is not said twice. Since Version 61 that is the one "Dug in" line, which carries the works, the day's luck
   // and what the attack takes off them.)
   const saidAlready = [...(look?.lines ?? []), ...a.lines].some((l) => l.label === 'Prepared defence' || (l.label === 'Dug in' && /even chance/.test(l.effect ?? '')));
-  const mass = massNote(s, corps, to, look?.odds ?? a.odds);
+  let mass = massNote(s, corps, to, look?.odds ?? a.odds);
+  // (Release 2, seat.ts) The army that holds his capital, which the staff leaves at home where its going would open the
+  // city: said where the card says what it brought in, and on the offer to send everyone, which would take it out.
+  let back: ReturnType<typeof seatHeldBack> = null;
+  try { back = glance ? null : seatHeldBack(s, corps, s.regions[to]); } catch { back = null; }
+  const seat = back && s.human ? s.regions[s.nations[s.human].capital].name : '';
+  const seatWhy = !back ? '' : back.why.beside !== undefined ? `an enemy army stands at ${s.regions[back.why.beside].name}, beside the city` : `an enemy army at ${s.regions[back.why.road!.from].name} is two marches from the city`;
+  if (back && mass) mass = { ...mass, note: `${mass.note} That would take your army out of ${seat}, your capital, while ${seatWhy}.` };
   // (Version 63) What was brought in over the pick, in a sentence.
   let opened = '';
   if (pickedIds.length && look) {
     const mine = corpsById(s, pickedIds), mineLook = mine.length ? attackOutlook(s, mine, s.regions[to]) : null;
     opened = `The staff has brought in every corps the roads will carry. ${corps.length === 1 ? 'One corps goes' : `${corps.length} corps go`} in at ${look.odds.toFixed(2)} to 1${mineLook ? `, where the ${mine.length === 1 ? 'corps' : `${mine.length} corps`} you picked ${mine.length === 1 ? 'reads' : 'read'} ${mineLook.odds.toFixed(2)} to 1` : ''}.`;
+    if (back) opened = opened.replace('The staff has brought in every corps the roads will carry.', `The staff has brought in every corps the roads will carry, except your army in ${seat}: it holds your capital, and ${seatWhy}.`);
   }
   const pct = {
     chancePct: oddsPct(look?.chance ?? 0), chancePctLo: oddsPct(look?.chanceLo ?? look?.chance ?? 0), chancePctHi: oddsPct(look?.chanceHi ?? look?.chance ?? 0), hasChance: !!look, mass: mass?.note ?? '', massIds: mass?.ids ?? [],

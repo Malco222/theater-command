@@ -29,6 +29,7 @@ import { specOf } from './economy';
 import { COLLAPSE, allied, armySize, atWar, capitalLost, exhausted, fights, gunsRule, homeLost, homeTaken, railReachFor, termsOf, theName, victorOf } from './game';
 import { armyOf } from './joint';
 import { sightOf } from './intel';
+import { openRoad, type OpenRoad } from './seat';
 import { standsFreed } from './liberation';
 import { farGround, planMarch, type GroundOf } from './marches';
 import { RES, willLost } from './resources';
@@ -97,58 +98,8 @@ function atTheGates(g: Game, nat: string, seat: number, invaded = false): { by: 
   return best ? { by: best.by, from: best.from } : null;
 }
 
-/**
- * The capital lies open: an enemy army two provinces from it by land that outweighs, in divisions at their strength,
- * all of his side on its road, the troops in the province between and those in the capital together. Forts march
- * nowhere and, under the guns rule, guns and engineers take no ground alone: neither is an attacker, and both defend.
- * Ground of a country at peace bars the road. Only an army the viewer can see is counted (`seen`, his sightOf): the
- * warning never tells him of one the fog hides. Of several, the one that outweighs its road by most.
- */
-export interface OpenRoad {
-  /** The enemy army's flag (the heaviest there), where it stands, and the province between it and the capital. */
-  by: string;
-  from: number;
-  via: number;
-  /** Its weight, and the weight of his side on its road: in the province between and in the capital. */
-  foe: number;
-  own: number;
-  /** His side's corps in the province between (none where it is the enemy's ground). */
-  barred: number;
-  /** Nobody of his side stands in the capital, in the field or inside the town. */
-  bare: boolean;
-}
-
-export function openRoad(g: Game, nat: string, seen: Uint8Array = sightOf(g, nat)): OpenRoad | null {
-  const n = g.nations[nat];
-  // (The grand campaign's alone: a scripted campaign opens as history set it, the Polish army at Poznan two marches
-  // from Berlin on Germany's first day, and its cards are left as they were.)
-  if (g.flags.open !== 1 || !n || n.capital < 0) return null;
-  const seat = g.regions[n.capital];
-  const ours = (u: Corps): boolean => !u.dead && allied(g, u.nat, nat);
-  const weight = (cs: Corps[]): number => cs.reduce((sum, u) => sum + u.divs * u.str, 0);
-  const inSeat = [...seat.units, ...(seat.garr ?? [])].filter(ours);
-  let best: OpenRoad | null = null, most = 0;
-  for (const mid of seat.nb) {
-    const via = g.regions[mid];
-    const held = allied(g, nat, via.ctrl);
-    if (!held && !atWar(g, via.ctrl, nat)) continue;
-    const onRoad = held ? [...via.units, ...(via.garr ?? [])].filter(ours) : [];
-    const own = weight(onRoad) + weight(inSeat);
-    for (const far of via.nb) {
-      if (far === seat.id || seat.nb.includes(far) || !seen[far]) continue;
-      const foes = g.regions[far].units.filter((u) => !u.dead && u.kind !== 'fort' && atWar(g, u.nat, nat) && (!gunsRule(g) || fights(u)));
-      const foe = weight(foes);
-      if (!foes.length || foe <= own) continue;
-      const by = new Map<string, number>();
-      for (const u of foes) by.set(armyOf(u), (by.get(armyOf(u)) ?? 0) + u.divs * u.str);
-      const over = foe / (own + 0.1);
-      if (best && over <= most) continue;
-      most = over;
-      best = { by: [...by.keys()].sort((a, b) => by.get(b)! - by.get(a)! || (a < b ? -1 : 1))[0], from: far, via: mid, foe, own, barred: onRoad.length, bare: !inSeat.length };
-    }
-  }
-  return best;
-}
+// (The capital lies open: openRoad and its OpenRoad live in seat.ts, which turn.ts can read too; given out again here.)
+export { openRoad, type OpenRoad } from './seat';
 
 /** What bars an open road, as a clause: "only one corps at Oltenia stands on its road". `they` where the enemy is said in the plural. */
 function roadBars(g: Game, road: OpenRoad, they: boolean): string {
