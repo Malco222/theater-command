@@ -493,9 +493,10 @@ function musterMonth(g: Game, nat: string, op: Op, W: { terms: Terms; pressed: b
       const at = g.byName[row[5]];
       if (!at || !allied(g, nat, at.ctrl)) {
         // (A landing force whose own quay is not Japan's gathers on the first of the plan's quays that is; any other row waits for its ground.)
-        // (Of those, the one fewest of the plan's rows are posted to: an island's room is soon full.)
-        const posted = (nm: string): number => rows.filter((j) => all[j][5] === nm).length;
-        place = landing.has(row[2]) ? (op.quays ?? []).filter((nm) => g.byName[nm]?.ctrl === nat).sort((a, b) => posted(a) - posted(b))[0] : undefined;
+        // (The first of them, Hainan: an island, where a force that waits is drawn into no other war. As first built
+        // it took the quay fewest rows were posted to, Canton, and the Kawaguchi Detachment marched off into the war
+        // in China: the staff was never ready again.)
+        place = landing.has(row[2]) ? (op.quays ?? []).find((nm) => g.byName[nm]?.ctrl === nat) : undefined;
         if (!place) continue;
       }
       const worth = rowWorth(row);

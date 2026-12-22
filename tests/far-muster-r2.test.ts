@@ -5,7 +5,7 @@
 //
 // Whole-world wars nobody plays, started as the bridge starts them with the ship list of far-roads-same-save-r2 and
 // the switch put on by its act (the ship list writes its own `r2:<id>` flag: the act is the switch). Held here:
-//   1. seed 3, whose staff begins to prepare in 1940 on Britain's other war: nothing of the plan forms before it
+//   1. seed 23, whose staff begins to prepare in 1940 on Britain's other war: nothing of the plan forms before it
 //      prepares; no row comes twice, on its call or again on its date; the lift ends at the record's figure and never
 //      above it, and is not given on the date; nothing of it is free (Japan's men under arms and in reserve together
 //      do not rise by more than the classes that came of age); the month it begins, its reserve of men and its
@@ -16,7 +16,7 @@
 //      the lift stays where it was; given cause afterwards, each row forms once;
 //   4. a player's Japan with the switch on: the same save as with it off, every month through the dates (but for the
 //      switch's own flag).
-// (A tuning pass of roads.json may move seed 3's months: the months named here move with it, the rest must hold.)
+// (A tuning pass of roads.json may move seed 23's months: the months named here move with it, the rest must hold.)
 import { vi } from 'vitest';
 vi.hoisted(() => { (globalThis as any).TC_FAR = 1; });
 import { describe, expect, it } from 'vitest';
@@ -60,8 +60,8 @@ const arms = (g: Game): number => g.corps.filter((c) => c.nat === J && !c.dead).
 const named = (g: Game, names: string[]): Record<string, number> => Object.fromEntries(names.map((nm) => [nm, g.corps.filter((c) => c.nat === J && !c.dead && c.name === nm).length + (g.atSea ?? []).filter((v) => v.nat === J && !g.corps.includes(v.corps) && v.corps.name === nm).length]));
 
 describe('the muster: a staff with cause in 1940 gathers its landing forces and its shipping then, and pays for them', () => {
-  it('seed 3: nothing before it prepares, no row twice, the lift whole and never more, nothing free; and a save made mid-preparation is the same war', () => {
-    const g = start(3, null, true);
+  it('seed 23: nothing before it prepares, no row twice, the lift whole and never more, nothing free; and a save made mid-preparation is the same war', () => {
+    const g = start(23, null, true);
     expect(roadsOn(g)).toBe(true);
     // (One row re-forms a regiment that stands on the map from the first day under the same name, the 4th Tank Regiment: it is not counted by name.)
     const rows = musterList(g), names = rows.map((r) => r.name).filter((nm) => !g.corps.some((c) => c.nat === J && c.name === nm));
