@@ -50,7 +50,7 @@
 import data from '../../data/campaign/roads.json';
 import type { Game } from './types';
 import { allied, atWar, bloc, collapseScore, datedRows, declareWar, headline, rowComes } from './game';
-import { liftHook, rowHooks } from './musterhooks';
+import { liftHook, planHook, roadHooks, rowHooks } from './musterhooks';
 import { leash, stopOf } from './history';
 import { PACIFIC, freezeAt, readyRules, type ReadyRules } from './pacific';
 import { drawMen, menLeft, returnMen } from './manpower';
@@ -59,8 +59,8 @@ import { rousedAt, rousedOn } from './roused';
 import { shoreOf } from './world';
 import { fleetsOf, orderedTo, shipCount } from './navy';
 import { plannedStrike } from './carriers';
-import { asGoes, characterOf, launch, monthly, ops, roadHooks, type Op } from './staff';
-import { planHook, sailedKey, type FollowOn, type PlanFront } from './planfronts';
+import { asGoes, characterOf, launch, monthly, ops, type Op } from './staff';
+import { sailedKey, type FollowOn, type PlanFront } from './planfronts';
 import { armyOnQuays, gatherFleet, weighed, type Readiness } from './readiness';
 
 /** What a road reads on the map, each from 0 to 1 (`roadTerms`). */

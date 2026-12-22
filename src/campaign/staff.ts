@@ -58,6 +58,7 @@ import { openBargains } from './bargains';
 import { openLegions } from './legions';
 import { openQuality } from './units';
 import type { PlanFront } from './planfronts';
+import { roadHooks } from './musterhooks';
 import { BEATREACH_STAGE } from './stage';
 
 interface Temper { attackAt: number; persist: number; minOdds: number }
@@ -295,18 +296,6 @@ const draw = (g: Game, ...key: (string | number)[]): number => hashString(`${g.s
  * month is a throw of its own.
  */
 export const monthly = (g: Game, ...key: (string | number)[]): number => new Rng(hashString(`${g.seed}:${key.join(':')}`)).next();
-
-/**
- * What Japan's war plans change in a staff's reading (release 2, roads.ts, which sets them as it loads; null and
- * unread until then, and they answer null wherever that rule does not read): `way`, whom a great choice declares on
- * in the place of history's list, and `off`, the shores its landings are kept off though it is at war with their
- * holder (`asGoes`); `press`, how much harder a staff presses its fronts (`temper`).
- */
-export const roadHooks: {
-  way: ((g: Game, nat: string, op: { id: string }) => string[] | null) | null;
-  off: ((g: Game, nat: string, op: { id: string }) => string[]) | null;
-  press: ((g: Game, nat: string) => { attackAt: number; minOdds: number } | null) | null;
-} = { way: null, off: null, press: null };
 
 /** The character of a staff: how readily it attacks, and when it names a main effort. */
 export type Character = 'bold' | 'cautious' | 'opportunist';

@@ -1,9 +1,12 @@
-// The muster's hooks (Japan's war plans, roads.ts; release 2, behind that rule's switch). A leaf file with no imports
-// of its own, so that game.ts and pacific.ts can ask and roads.ts can answer whatever order the game's files load in.
+// The hooks of Japan's war plans (roads.ts; release 2, behind that rule's switch). A leaf file that imports types alone,
+// so that staff.ts, planfronts.ts, game.ts and pacific.ts can ask and roads.ts can answer whatever order the game's files
+// load in.
 // All are null until roads.ts loads, and answer "the date stands" wherever that rule does not read: with its switch
 // off, and at stops 1 and 2 of the history dial, nothing changes.
 
 import type { Game } from './types';
+import type { Op } from './staff';
+import type { PlanFront } from './planfronts';
 
 /**
  * The dated rows (game.ts expeditions, rowComes). Where the rule reads, the landing forces a war plan needs are dated
@@ -24,3 +27,22 @@ export const liftHook: {
   own: ((g: Game, nat: string, i: number, add: number) => number | false | undefined) | null;
   month: ((g: Game) => void) | null;
 } = { own: null, month: null };
+
+/**
+ * What Japan's war plans change in a staff's reading (release 2, roads.ts, which sets them as it loads; null and
+ * unread until then, and they answer null wherever that rule does not read): `way`, whom a great choice declares on
+ * in the place of history's list, and `off`, the shores its landings are kept off though it is at war with their
+ * holder (`asGoes`); `press`, how much harder a staff presses its fronts (`temper`).
+ */
+export const roadHooks: {
+  way: ((g: Game, nat: string, op: { id: string }) => string[] | null) | null;
+  off: ((g: Game, nat: string, op: { id: string }) => string[]) | null;
+  press: ((g: Game, nat: string) => { attackAt: number; minOdds: number } | null) | null;
+} = { way: null, off: null, press: null };
+
+/**
+ * A plan as this war has it (release 2, Japan's war plans: roads.ts sets it as it loads; null and unread until then,
+ * and it answers null wherever that rule does not read): the plan's choice as it goes on the road taken, and its
+ * fronts as that road has them.
+ */
+export const planHook: { read: ((g: Game, nat: string, op: Op) => { op: Op; fronts: PlanFront[] } | null) | null } = { read: null };
