@@ -61,7 +61,7 @@ Tools/map_feel/cards.steps.txt (Sweden), cards-ger.steps.txt (Germany), this fil
   (card cost - Treasury.Money; Treasury.Net in the grand campaign, else Gross)
 - Buttons: "RAISE IT IN %s", "BUILD A FACTORY WORKS IN %s · %d MONTHS", "OPEN RESEARCH", "BUY ABROAD"; tooltip on the
   lit works card: "This is the factory works the locked card asked for."
-- Heads: "Tanks need a town with %s." / "Fighters need a town with %s, bombers %d." then " Your best is %s with %d"
+- Heads: "Tanks need a town with %s." (or, 22 December, "Tanks need the technology %s and a town with %s." where the tank card is held by its technology as well, so head and card agree) / "Fighters need a town with %s, bombers %d." then " Your best is %s with %d"
   + ": build a factory works there." | ": build a factory works in %s." | "."; or " None of your towns has a factory"
   + ":" works part. Smaller power, both wings locked: the rules' own sentence(s).
 - Stepper: "×1 ×2 ×3", "They form side by side.", "2 or more here this month delay this town's buildings a month."

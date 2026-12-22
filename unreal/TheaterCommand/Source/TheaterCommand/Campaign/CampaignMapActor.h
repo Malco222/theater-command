@@ -1396,6 +1396,8 @@ private:
 	TArray<FVector> StagedPoints; // the points of that model, from its middle: an aircraft's picture is fitted to them
 	/** Stands the studio's camera where the model last staged fills this share of the picture, its middle in the middle. */
 	void FitStudioCamera(USceneCaptureComponent2D* Camera, const FVector& Middle, double HighOverWide, double Fill, const FVector& From);
+	/** Stands the studio's camera for a man's small picture: his helmet's top just under the picture's top, and down from there (FeetZ: the ground under him, from the stage's middle). */
+	void FrameStudioFigure(USceneCaptureComponent2D* Camera, const FVector& Middle, double HighOverWide, const FVector& From, double FeetZ);
 	bool bShowAircraft = false; // the model turning in the tray is an aircraft
 	double RaidHeldAt = -1.0;
 	FLinearColor WashNight = FLinearColor(0.36f, 0.38f, 0.44f); // what the washes are multiplied by under the moon

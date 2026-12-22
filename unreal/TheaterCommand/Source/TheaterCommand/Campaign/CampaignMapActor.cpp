@@ -15125,6 +15125,53 @@ void ACampaignMapActor::FitStudioCamera(USceneCaptureComponent2D* Camera, const 
 	Camera->SetRelativeLocationAndRotation(Eye, Looks);
 }
 
+void ACampaignMapActor::FrameStudioFigure(USceneCaptureComponent2D* Camera, const FVector& Middle, double HighOverWide, const FVector& From, double FeetZ)
+{
+	// (Release 2, the Mac's pictures of 22 December 2026: a battle figure's small picture and the turning one, framed on
+	// his roundness as a tank's is, showed a standing man from the boots to the collar, his head out of the picture. A
+	// man is framed as a portrait is: the top of his helmet a little under the picture's top, and down from there as
+	// much of him as the small pictures were meant to hold (a standing man to about the knee, a kneeling man whole). It
+	// goes by his top and by the ground under his feet, FeetZ from the stage's middle, and not by the box of his points,
+	// so a point of his file below the ground cannot lower the picture again. Found as FitStudioCamera finds its fit:
+	// tried over until it settles.)
+	const FRotator Looks = (-From).Rotation();
+	const FRotationMatrix Axes(Looks);
+	const FVector Ahead = Axes.GetUnitAxis(EAxis::X), Upward = Axes.GetUnitAxis(EAxis::Z);
+	const double TanHigh = FMath::Tan(FMath::DegreesToRadians(Camera->FOVAngle * 0.5)) * HighOverWide;
+	const double ShareOfHim = 0.72;   // of a standing man's height in the picture
+	const double LeastOfHim = 125.0;  // centimetres of him in the picture at the least
+	const double HeadRoom = 0.07;     // of the picture's height, over his helmet
+	double HelmetZ = FeetZ + 177.0;
+	if (StagedPoints.Num() > 0)
+	{
+		HelmetZ = -1.0e9;
+		for (const FVector& Point : StagedPoints)
+		{
+			HelmetZ = FMath::Max(HelmetZ, Point.Z);
+		}
+	}
+	const double HeadToFoot = FMath::Max(HelmetZ - FeetZ, 60.0);
+	const double OfHim = FMath::Min(FMath::Max(ShareOfHim * HeadToFoot, LeastOfHim), HeadToFoot / (1.0 - 2.0 * HeadRoom));
+	const double PictureHigh = OfHim / (1.0 - HeadRoom);
+	// (the two heights on his own upright that the picture's top and foot must meet)
+	const FVector Edge[2] = { FVector(0.0, 0.0, HelmetZ + HeadRoom * PictureHigh), FVector(0.0, 0.0, HelmetZ + HeadRoom * PictureHigh - PictureHigh) };
+	FVector Aim = FVector::ZeroVector;
+	double Back = FMath::Max(PictureHigh * 0.5, 1.0) / TanHigh;
+	for (int32 Try = 0; Try < 8; ++Try)
+	{
+		double Seen[2];
+		for (int32 Which = 0; Which < 2; ++Which)
+		{
+			const FVector Off = Edge[Which] - Aim;
+			Seen[Which] = (Off | Upward) / FMath::Max(Back + (Off | Ahead), 1.0);
+		}
+		Aim += Upward * ((Seen[0] + Seen[1]) * 0.5 * Back);
+		Back *= FMath::Clamp((Seen[0] - Seen[1]) * 0.5 / TanHigh, 0.2, 5.0);
+	}
+	const FVector Eye = Middle + Aim + From * Back;
+	Camera->SetRelativeLocationAndRotation(Eye, Looks);
+}
+
 void ACampaignMapActor::AimStudioCamera(USceneCaptureComponent2D* Camera, const FVector& Middle, double Radius)
 {
 	// From in front, a little to one side and above: the three-quarter view a model is photographed from.
@@ -15218,6 +15265,11 @@ void ACampaignMapActor::ShootPortrait(const FString& Model, bool bLarge, double 
 		const FVector Middle = PortraitMesh->GetRelativeLocation(), Eye = Middle + From * Back;
 		PortraitCamera->SetRelativeLocationAndRotation(Eye, (Middle - Eye).Rotation());
 	}
+	else if (PortraitBackdrop && PortraitBackdrop->IsVisible())
+	{
+		// (a battle figure, StageModel's backdrop out behind him: his head in his small picture, from the same quarter)
+		FrameStudioFigure(PortraitCamera, PortraitMesh->GetRelativeLocation(), 112.0 / 184.0, FVector(-0.78, -0.5, 0.36).GetSafeNormal(), PortraitBackdrop->GetRelativeLocation().Z - PortraitMesh->GetRelativeLocation().Z);
+	}
 	FString What = Model, Owner;
 	Model.Split(TEXT(":"), &What, &Owner);
 	const bool bAircraft = FMiniatureMesh::VehicleAloft(What) > 0.0;
@@ -15272,6 +15324,11 @@ void ACampaignMapActor::SetShowpiece(const FString& Model)
 		ShowTarget->UpdateResourceImmediate(true);
 	}
 	AimStudioCamera(ShowCamera, ShowMesh->GetRelativeLocation(), Radius);
+	if (ShowBackdrop && ShowBackdrop->IsVisible())
+	{
+		// (a battle figure turning in the tray: his head in the picture, as in his small one)
+		FrameStudioFigure(ShowCamera, ShowMesh->GetRelativeLocation(), 260.0 / 420.0, FVector(-0.78, -0.5, 0.36).GetSafeNormal(), ShowBackdrop->GetRelativeLocation().Z - ShowMesh->GetRelativeLocation().Z);
+	}
 	ShowCamera->TextureTarget = ShowTarget;
 	{
 		FString What = Model, Owner;

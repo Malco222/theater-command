@@ -2974,7 +2974,24 @@ FString ACampaignPlayerController::CardFamilyLine(bool bAir, int32 Here)
 			return FString();
 		}
 		Need = *Needed;
-		Head = FString::Printf(TEXT("Tanks need a town with %s."), *CardWhyFactories(Need));
+		// (The Mac's pictures of 22 December 2026: Sweden's head said "a town with 2 factories" and its tank card "Needs
+		// the technology Tank arm": two reasons, and nowhere a word that both hold. Where the design offices hold the card
+		// as well, the head names both, the technology first as the card does, so the card's line is the head's first
+		// step. The technology's name is read from the rules' own sentence, as CardFixFor reads it.)
+		FString TechHeld;
+		const FString TechWords(TEXT("Needs the technology "));
+		if (Tanks->Why.StartsWith(TechWords))
+		{
+			TechHeld = Tanks->Why.RightChop(TechWords.Len());
+			int32 TechStop = TechHeld.Find(TEXT(". Open Research"));
+			if (TechStop == INDEX_NONE)
+			{
+				TechStop = TechHeld.Find(TEXT("."));
+			}
+			TechHeld = (TechStop == INDEX_NONE ? TechHeld : TechHeld.Left(TechStop)).TrimStartAndEnd();
+		}
+		Head = TechHeld.IsEmpty() ? FString::Printf(TEXT("Tanks need a town with %s."), *CardWhyFactories(Need))
+			: FString::Printf(TEXT("Tanks need the technology %s and a town with %s."), *TechHeld, *CardWhyFactories(Need));
 	}
 	else
 	{
