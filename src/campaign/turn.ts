@@ -101,6 +101,7 @@ import { galeNews } from './heavyseas';
 import { orderRearguard, standDown as standRearDown, whyNotRearguard } from './rearguard';
 import { minesKnown, whatYouFace } from './facing';
 import { SUPPORT, type FaceLine } from './support';
+import { STAND_LINE, TANKS_LINE } from './tankcard';
 import './far-rows'; // the far side's rows are laid over the data before anything reads it (off unless stage.json says so)
 import EVE from '../../data/campaign/eve.json';
 import { airWarMonth } from './aircampaigns';
@@ -636,8 +637,9 @@ function outlookOf(g: Game, believed: Assessment, target: Region, going: Corps[]
     if (isFlakLine(l) && k.none.length) return flakFog();
     return l;
   // (Guns alone, ruling 211(a): before the battle the row is left out while any defender is not identified, and the
-  // odds speak alone; the fog wins, the design director's log b357. After it they have been seen.)
-  }).filter((l) => !k.none.length || !(l.label === 'Machine guns' || l.label === 'Tanks alone' || l.label === 'Guns alone' || l.label === 'Who pays' || (l.label === 'Minefields' && !minesKnown(g, target, g.human))));
+  // odds speak alone; the fog wins, the design director's log b357. After it they have been seen. The same for the
+  // defenders' tanks and what they are, tankcard.ts.)
+  }).filter((l) => !k.none.length || !(l.label === 'Machine guns' || l.label === 'Tanks alone' || l.label === 'Guns alone' || l.label === 'Who pays' || l.label === TANKS_LINE || l.label === STAND_LINE || (l.label === 'Minefields' && !minesKnown(g, target, g.human))));
   // Tanks with no infantry beside them, against guns that are not known: the most they could take (ruling 164(c)).
   const loneMost = k.none.length && a.faced?.antiTank && a.faced.shock !== null ? SUPPORT.antiTank.alone.cut * (1 - a.faced.antiTank.cover) : 0;
   if (loneMost >= 0.005) {

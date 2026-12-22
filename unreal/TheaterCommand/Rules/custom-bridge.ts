@@ -31,13 +31,14 @@
 //           me: { nat, kit?, train?, buys?, works? }, them: { nat, kit?, train?, buys?, works? } }
 // A side's buys: { inf: 2, arm: 1, ... } on land, { ftr: 2, bmr: 3 } in the air; null or absent: the computer picks.
 
-import { addCorps, computeSupply, createGame, frontage, setWar, DEFENCE } from '../../../src/campaign/game';
+import { addCorps, assess, computeSupply, createGame, frontage, setWar, DEFENCE } from '../../../src/campaign/game';
 import { startOpen } from '../../../src/campaign/staff';
 import { PRODUCTION, corpsName } from '../../../src/campaign/economy';
 import { ARSENAL } from '../../../src/campaign/arsenal';
 import { STACK, type Corps, type Game, type Kind, type Region } from '../../../src/campaign/types';
 import { landTicket } from '../../../src/battle/land/ticket';
 import { kitYear } from '../../../src/campaign/tech';
+import { setTankStand, setTankWorth, tankStandOn, tankWorthOn } from '../../../src/campaign/tankcard';
 import { staffOnly } from '../../../src/battle/land/offered';
 import { foundAirFleet } from '../../../src/campaign/air';
 import { riverBetween } from '../../../src/campaign/rivers';
@@ -58,7 +59,25 @@ export interface CustomSpec {
   domain: Domain; place: string; size: string; role: Role; kind?: string; seed?: number; me: CustomSide; them: CustomSide;
   /** Fought with luck like real battles (release 2, src/campaign/realluck.ts). The table's own call lays it (customCalls); absent, as the rules stood before it. */
   luck?: boolean;
+  /** The campaign switches it follows, by their Options ids (CUSTOM_RULES). */
+  rules?: string[];
 }
+
+/**
+ * The campaign switches a battle of your own follows, by their Options ids: those the spec names in 'rules', so its card is
+ * reckoned as a war's is. The table's own call names them (customCalls). An id not here is a war's alone and is passed
+ * over; no 'rules', and the sandbox is the one it always was.
+ */
+export const CUSTOM_RULES: Record<string, { set: (g: Game) => unknown; on: (g: Game) => boolean }> = {
+  tankstandrule: { set: (g) => setTankStand(g, true), on: tankStandOn },
+  tankworthrule: { set: (g) => setTankWorth(g, true), on: tankWorthOn },
+};
+/**
+ * Those rules as the table fights a battle of his own: each on, as it ships, unless the war he has open was given the
+ * switch and he has turned it off there ('r2:' and its id: campaign-bridge.ts r2Ship).
+ */
+export const customRules = (war: Game | null): string[] =>
+  Object.keys(CUSTOM_RULES).filter((id) => !war || war.flags['r2:' + id] !== 1 || CUSTOM_RULES[id].on(war));
 
 const TECH = techData as unknown as {
   eras: string[];
@@ -449,6 +468,7 @@ function buildSandbox(raw: CustomSpec): Sandbox | null {
   g.turn = turnOf(KITS[Math.max(0, Math.min(3, tier - 1))].year, place.month);
   g.flags.custom = 1;
   if (spec.luck) setRealLuck(g, true);
+  for (const id of raw.rules ?? []) CUSTOM_RULES[id]?.set(g);
   g.human = attNat;
   g.order = [attNat, defNat, ...g.order.filter((x) => x !== attNat && x !== defNat)];
   g.phase = 0;
@@ -513,6 +533,12 @@ export function customLook(raw: CustomSpec) {
   const p = LAND_PLACES.find((x) => x.id === box.spec.place)!;
   // (no fog in a battle of his own: both sides' armies are known, so the odds are the card's own, never a staff's band)
   const { seen: _seen, ...reckoning } = t.reckoning;
+  // (the card's words on whose tanks are the better name his and theirs: told to the side he takes, not the attack's)
+  if (!meAtt && tankWorthOn(box.g)) {
+    box.g.human = box.defNat;
+    t.lines = assess(box.g, box.att, box.target).lines;
+    box.g.human = box.attNat;
+  }
   const ticket = {
     ...t,
     reckoning,
@@ -598,13 +624,17 @@ export function customAirSettle(g: Game, kind: string, target: number, ids: numb
 /**
  * The calls the table takes. 'luck' answers whether a land battle of his own is fought with luck like real battles: the
  * war he has open says so where he switched it, and with none open it is on, as it ships.
+ * 'rules': the campaign switches a land battle of his own follows (customRules).
  */
-export function customCalls(h: { luck?: () => boolean; airStartOn?: (g: Game, kind: string, target: number, ids: number[], nat: string, me: Role, settle?: (fought?: FoughtAir) => unknown) => unknown }) {
+export function customCalls(h: { luck?: () => boolean; rules?: () => string[]; airStartOn?: (g: Game, kind: string, target: number, ids: number[], nat: string, me: Role, settle?: (fought?: FoughtAir) => unknown) => unknown }) {
   return {
     customOffer,
     customArmy: (spec: CustomSpec, who?: 'me' | 'them') => customArmy(spec, who === 'me' ? 'me' : 'them'),
     customCheck,
-    customLook: (spec: CustomSpec) => customLook(spec && spec.luck === undefined && h.luck ? { ...spec, luck: h.luck() } : spec),
+    customLook: (spec: CustomSpec) => customLook(spec && {
+      ...spec, ...(spec.luck === undefined && h.luck ? { luck: h.luck() } : {}),
+      ...(spec.rules === undefined && h.rules ? { rules: h.rules() } : {}),
+    }),
     customWhy,
     customAirStart(spec: CustomSpec) {
       const box = airSandbox(spec);

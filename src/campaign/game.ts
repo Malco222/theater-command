@@ -53,6 +53,7 @@ import { barred, barredKind, combinedArms, groundAttack, groundDefence, groundLi
 import { SUPPORT, antiTank, assaultFire, footShare, machineGuns, mortars, snipedIn, tollFor, tollOf, whoPaid, type Faced, type Facing } from './support';
 import { teamFire, teamFireLine, teamFireOn, type TeamFire } from './teamfire';
 import { isTeam, TEAMS, teamsIn } from './teams';
+import { readerOf, standLine, standMul, tankLine, tankStandOn, tankTerm, tankWorthOn, type TankTerm, type Weighed } from './tankcard';
 import { ENGINEERING, blocked, bridgeDown, bridgesOnCapture, downBetween, noCrossing, riverBetween, riverName, worksName } from './rivers';
 import { engineersMonth, liftMines, minesAt, sappers } from './engineers';
 import { CAUSE_WORDS, cutCause, cutOn, hastyLeft, lineSince, onNet, railCut, railOnCapture, railheadOf, railsAt, resetRailheads } from './rails';
@@ -1826,6 +1827,10 @@ export interface Assessment {
    * Unset with the switch off, in a fight that is not a field battle, and where neither side brings teams.
    */
   teamFire?: TeamFire;
+  /** With "Tanks can hold against tanks" (tankcard.ts): what the defending armour's worth was multiplied by against this attack's armour, already in D; the ticket shares the defence out by it. Unset where it is 1. */
+  stand?: number;
+  /** With "The odds count how good the tanks are" (tankcard.ts): what each side's strength was multiplied by for its tanks against the other's, already in A, D and odds. The field weighs its own shells and is laid at the power before it (Reckoning.tanks). */
+  tanks?: TankTerm;
 }
 
 /** How an attack arrives: over land, or (sea) from landing craft at that share of its strength. */
@@ -2137,6 +2142,18 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     cmdA += p * lead;
     A += p * lead;
   }
+  // Tanks on the card (release 2, tankcard.ts, behind their two switches; both off, nothing here moves): each side as its
+  // corps and lent divisions weigh on the field (ticket.ts sideOf). Not in a town's streets: no tank battle is fought there.
+  const standOn = !town && tankStandOn(g), worthOn = !town && tankWorthOn(g);
+  const tanksA: Weighed[] = [];
+  if (standOn || worthOn) for (const c of attackers) {
+    if (barred(g, c, target) || (land && noCrossing(g, c.kind, c.reg, target.id))) continue;
+    const w = corpsBase(g, c) * KIND[c.kind].atk;
+    tanksA.push({ nat: c.nat, kind: c.kind, w });
+    if (grpA.includes(c)) tanksA.push({ nat: c.nat, kind: lentDiv(g, c)!.kind, w: w * lentShare(g, c, (k) => KIND[k].atk) });
+  }
+  // (a) What a defending armoured corps is worth beside its worth against men on foot, by the share of the attack that is armour.
+  const stand = standOn ? standMul(tanksA) : 1;
   // A relieving army (the grand campaign): the garrison of the town it has come to free sallies out to meet it.
   const sally = town || opts.sally ? { power: 0, corps: 0 } : sortiePower(g, target, attNat);
   if (sally.power > 0) A += sally.power;
@@ -2153,7 +2170,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   let crewP = 0, townP = 0;
   let D = 0, thin = 1, readyD = 0, dugD = 0, worksD = 0, tiredD = 0, tiredMost = 0;
   // (What one division of an arm is worth holding this ground, beside these arms: a battle group's lent division, as above.)
-  const armHeld = (k: Kind): number => KIND[k].def * (town ? 1 : groundDefence(g, k, target) * (armsD ? (k === 'arm' ? armsD.armour : isFoot({ kind: k } as Corps, true) ? armsD.infantry : 1) : 1));
+  const armHeld = (k: Kind): number => KIND[k].def * (k === 'arm' ? stand : 1) * (town ? 1 : groundDefence(g, k, target) * (armsD ? (k === 'arm' ? armsD.armour : isFoot({ kind: k } as Corps, true) ? armsD.infantry : 1) : 1));
   let coastOut = false;
   for (const d of defenders) {
     // (By the book the record's figure for a place holds its fortress troops: they man the coast works, and add
@@ -2164,6 +2181,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     const behind = !town ? TERRAIN_DEF[target.terrain] : crew ? crewWalls : walls;
     if (town) { const b = corpsBase(g, d) * KIND[d.kind].def; townP += b; if (crew) crewP += b; }
     let p = corpsBase(g, d) * KIND[d.kind].def * behind;
+    if (stand !== 1 && d.kind === 'arm') p *= stand;
     if (wide && !town) {
       const suits = groundDefence(g, d.kind, target);
       if (suits !== 1) p *= suits;
@@ -2279,11 +2297,18 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   // their fire before the lines meet wears the line it falls on. Last of all, so the power before it is the field's.
   const teamFx = teamFireOn(g) && land && !town && !opts.sally && defenders.length > 0 ? teamFire({
     att: attackers.filter((c) => !(wide && (barred(g, c, target) || noCrossing(g, c.kind, c.reg, target.id)))).map((c) => [c.kind, corpsBase(g, c) * KIND[c.kind].atk]),
-    def: defenders.map((d) => [d.kind, corpsBase(g, d) * KIND[d.kind].def * (1 + 0.25 * Math.min(1, worksOf(d)))]),
+    def: defenders.map((d) => [d.kind, corpsBase(g, d) * KIND[d.kind].def * (stand !== 1 && d.kind === 'arm' ? stand : 1) * (1 + 0.25 * Math.min(1, worksOf(d)))]),
     guard: guarded > 0 ? guardPower(g, target) * 1.25 : 0,
     odds: A / D, terrain: target.terrain, fort: served && target.fort && fortFaced > 0 ? target.fort.lv : 0,
   }) : null;
   if (teamFx) { A *= teamFx.att; D = Math.max(D * teamFx.def, 0.01); }
+  // (b) How good each side's tanks are against the other's (release 2, tankcard.ts, behind its switch): the last word on
+  // the odds, as the field's shells are the last on its blows. The field takes it back out and fires them (Reckoning.tanks).
+  const tanksFx = worthOn && tanksA.some((x) => x.kind === 'arm') ? tankTerm(g, tanksA, defenders.flatMap((d): Weighed[] => {
+    const held = (k: Kind): number => KIND[k].def * (k === 'arm' ? stand : 1), w = corpsBase(g, d) * held(d.kind) * (1 + 0.25 * Math.min(1, worksOf(d))), ld = lentDiv(g, d);
+    return [{ nat: d.nat, kind: d.kind, w }, ...(ld ? [{ nat: d.nat, kind: ld.kind, w: w * lentShare(g, d, held) }] : [])];
+  }), guarded > 0 ? guardPower(g, target) * 1.25 : 0) : null;
+  if (tanksFx) { A *= tanksFx.att; D = Math.max(D * tanksFx.def, 0.01); }
 
   const sum = (cs: Corps[]) => cs.reduce((s, c) => s + men(c), 0).toLocaleString('en-US');
   if (town) {
@@ -2603,6 +2628,8 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   // (In the grand campaign WHAT YOU FACE says why, and the ticket keeps the figure alone: ruling 149(e).)
   if (armorShock) lines.push(at ? { label: 'Armor', value: `Tank attack up ${Math.round(25 * (1 - at.strength))}%` } : { label: 'Armor', value: 'Tanks against a defence without armor', effect: 'Tank attack up 25%' });
   if (armorStuck) lines.push({ label: 'Armor', value: 'Tanks in close country', effect: 'Tank attack cut to 60%' });
+  if (stand !== 1 && defHasArmor) { const l = standLine(stand, readerOf(g, aN, dN)); if (l) lines.push(l); }
+  if (tanksFx) { const l = tankLine(tanksFx, readerOf(g, aN, dN)); if (l) lines.push(l); }
   if (streets) lines.push({ label: 'Armor', value: 'Tanks in the streets of the town', effect: `Tank attack cut to ${Math.round(SIEGE.assault.armour * 100)}%` });
   if (streets && flak > 0) lines.push(flakLine(flak));
   if (hasty) lines.push({ label: 'A hasty assault', value: 'The army has only just come up to the town: it goes in off the march', effect: `Attack cut to ${Math.round(rushed * 100)}%. Next month the assault is made ready and goes in at full weight` });
@@ -2645,7 +2672,7 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
   const overrun = gunsRule(g) && !town && !guarded && defenders.some((c) => c.kind === 'art' || isTeam(c)) && defenders.every((c) => c.kind === 'art' || c.kind === 'eng' || isTeam(c));
   if (overrun) lines.push(GUNS_OVERRUN);
   if (overrun) dice = today;
-  return { A, D, odds: overrun ? Math.max(A / D, OVERRUN_ODDS / dice[0]) : A / D, lines, defenders, dice, ...(dice !== today ? { luck: today } : {}), prepared, works, wear, weight, tired, faced, ...(overrun ? { overrun } : {}), ...(guarded > 0 ? { guard: guarded } : {}), ...(close ? { air: close } : {}), ...(teamFx ? { teamFire: teamFx } : {}) };
+  return { A, D, odds: overrun ? Math.max(A / D, OVERRUN_ODDS / dice[0]) : A / D, lines, defenders, dice, ...(dice !== today ? { luck: today } : {}), prepared, works, wear, weight, tired, faced, ...(overrun ? { overrun } : {}), ...(guarded > 0 ? { guard: guarded } : {}), ...(close ? { air: close } : {}), ...(teamFx ? { teamFire: teamFx } : {}), ...(stand !== 1 ? { stand } : {}), ...(tanksFx ? { tanks: tanksFx } : {}) };
 }
 
 function reportUnit(c: Corps): ReportUnit {

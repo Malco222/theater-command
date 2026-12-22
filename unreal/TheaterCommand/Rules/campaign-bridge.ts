@@ -94,12 +94,13 @@ import { MANPOWER } from '../../../src/campaign/manpower';
 import { GOALS, GOAL_KEYS, goalChecks, goalEnds, goalState, goalWhen, judgeGoals, openGoals } from '../../../src/campaign/goals';
 import { isOpen, startOpen } from '../../../src/campaign/staff';
 import { airPiece } from '../../../src/campaign/airversion';
-import { customCalls } from './custom-bridge';
+import { customCalls, customRules } from './custom-bridge';
 import { crossesToWhole, loadGame, peekSave, saveChart, saveGame } from '../../../src/campaign/save';
 import { ashoreSays } from '../../../src/campaign/ashore';
 import { guardSays } from '../../../src/campaign/guard';
 import { carried, gunsByResearchOn, setGunsByResearch } from '../../../src/campaign/support';
 import { realLuckOn, setRealLuck } from '../../../src/campaign/realluck';
+import { setTankStand, setTankWorth, tankStandOn, tankWorthOn } from '../../../src/campaign/tankcard';
 import { briefTicket } from '../../../src/campaign/facing';
 import { guardMen, guardOf, garrisonOf, previewSally, salliers } from '../../../src/campaign/siege';
 import { GROUND, groundRules, groundSays } from '../../../src/campaign/ground';
@@ -1244,6 +1245,8 @@ function drawView(step = false) {
     gunsByResearch: gunsByResearchOn(s),
     // (Release 2, realluck.ts; the land playtest's ODDS-6 to ODDS-8, Brian 22 December 2026) Luck like real battles.
     realLuck: realLuckOn(s),
+    // (Release 2, tankcard.ts; the land playtest's ODDS-5 and ODDS-2) Whether tanks hold against tanks, and whether the odds count how good each side's are.
+    tankStand: tankStandOn(s), tankWorth: tankWorthOn(s),
     // (Release 2, bargains.ts; Brian 8 December 2026) Whether the neutrals sell their goods to the countries at war.
     bargains: bargainRules(s),
     // (Release 2; Brian 8 December 2026 23:03Z, "do all 3") Split the sale, the border watch, surplus arms: the switches as set.
@@ -9380,6 +9383,24 @@ function act(action: string, region = -1, fought?: FoughtAir) {
       : 'Luck like real battles is off: luck moves a battle by a fifth at most, so a small edge nearly always wins, and a beaten army always loses about the same share.';
     return { ok, note, fly, flies, open, view: view() };
   }
+  if (part[0] === 'tankstandrule') {
+    // (Release 2, tankcard.ts; the land playtest of 15 December 2026, ODDS-5) Tanks can hold against tanks, switched in any month.
+    const on = part[1] === 'on';
+    ok = setTankStand(s, on) === on;
+    note = tankStandOn(s)
+      ? 'Tanks can hold against tanks: a defending tank corps counts for as much as an attacking one, and a little more for firing from cover, against the part of an attack that is itself tanks. Two equal tank armies meet at about even odds. Against men on foot nothing changes.'
+      : 'Tanks can hold against tanks is off: a defending tank corps counts for less than half of an attacking one, whatever it meets.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'tankworthrule') {
+    // (Release 2, tankcard.ts; the land playtest of 15 December 2026, ODDS-2) The odds count how good the tanks are, switched in any month.
+    const on = part[1] === 'on';
+    ok = setTankWorth(s, on) === on;
+    note = tankWorthOn(s)
+      ? "The odds count how good the tanks are: where tanks meet tanks, whose guns get through whose armour is in the odds before the battle, as it is in the battle itself. Each country's tanks are the ones it has researched."
+      : 'The odds do not count how good the tanks are: a tank corps is a tank corps on the card, and the difference shows only in the battle.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
   if (part[0] === 'interceptsrule') {
     // (Release 2, intercepts.ts) Radio intercepts, switched in any month. Words only.
     ok = setIntercepts(s, part[1] === 'on');
@@ -10622,7 +10643,7 @@ const battleTable = battleCalls({ game, attack: playerOrder(attack), raid: (k, t
   ...battleTable,
   // (release 2) A battle of your own (custom-bridge.ts): two sides, a treasury each, fought on a war of their own.
   // (Luck like real battles there too: on, unless the war he has open was given the switch and he has turned it off.)
-  ...customCalls({ airStartOn: battleTable.airStartOn, luck: () => !g || g.flags['r2:realluckrule'] !== 1 || realLuckOn(g) }),
+  ...customCalls({ airStartOn: battleTable.airStartOn, luck: () => !g || g.flags['r2:realluckrule'] !== 1 || realLuckOn(g), rules: () => customRules(g) }),
   // (release 2 and the 1.5.1 patch: the general's battle of a garrison in hand is looked at, and settled, with it out of its town)
   battleLook: lookOut(battleTable.battleLook), battleSettleLand: goOut(battleTable.battleSettleLand),
 };
@@ -10793,6 +10814,10 @@ const R2_SHIP: Record<string, (s: Game) => boolean> = {
   gunsbyresearchrule: (s) => setGunsByResearch(s, true),
   // (Release 2, realluck.ts; the land playtest's ODDS-6 to ODDS-8, Brian 22 December 2026: luck like real battles, switched in any month, so an older war takes it too.)
   realluckrule: (s) => setRealLuck(s, true),
+  // (Release 2, tankcard.ts; the land playtest's ODDS-5 and ODDS-2: tanks hold against tanks, and the odds count how good
+  // each side's tanks are; each switched in any month, so an older war takes them too.)
+  tankstandrule: (s) => setTankStand(s, true),
+  tankworthrule: (s) => setTankWorth(s, true),
   // (Release 2, spycraft.ts: Brian's yes of 9 December 2026 17:59Z to three spy ideas, each switched in any month of a
   // grand campaign: the night drop, cover stories, radio hunters.)
   spydroprule: (s) => setDropRule(s, true),

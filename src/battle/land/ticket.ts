@@ -183,9 +183,12 @@ export function landTicket(g: Game, chosen: Corps[], target: Region): FieldTicke
   // defence, its bar at the middle. The safety net reads the card (offered.ts), never the truth behind it.
   const band = oddsBand(g, a.defenders, a.odds, target.id, g.human);
   const cardAir = (a as { air?: CardAir }).air;
-  const weighDef = (c: Corps): number => corpsBase(g, c) * KIND[c.kind].def * (1 + 0.25 * Math.min(1, worksOf(c)));
+  // (Tanks that hold against tanks, release 2, tankcard.ts: the defending armour's share of the defence is what the card
+  // counted it for against this attack. Exactly as it was with the switch off.)
+  const standing = (k: Kind): number => KIND[k].def * (k === 'arm' && a.stand ? a.stand : 1);
+  const weighDef = (c: Corps): number => corpsBase(g, c) * standing(c.kind) * (1 + 0.25 * Math.min(1, worksOf(c)));
   // (What one division of an arm is worth on each side, for a battle group's lent division: its arm's attack, or its defence.)
-  const atkArm = (k: Kind): number => KIND[k].atk, defArm = (k: Kind): number => KIND[k].def;
+  const atkArm = (k: Kind): number => KIND[k].atk, defArm = standing;
   const t: FieldTicket<LandPlace> = {
     domain: 'land', kind: 'field', seed: fieldSeed(g, target, attNat),
     turn: g.turn, date: date.label, title: `The Battle of ${target.name}`, place,
@@ -193,7 +196,7 @@ export function landTicket(g: Game, chosen: Corps[], target: Region): FieldTicke
     // game.ts): the field lays the river before those, and no others.
     att: { ...sideOf(g, attNat, going, (c) => corpsBase(g, c) * KIND[c.kind].atk, atkArm, crossing ? (c) => !!riverBetween(g, c.reg, target.id) : undefined), ...onCall(cardAir?.att) },
     def: { ...withGuard(g, target, a.guard ?? 0, sideWeight(g, a.defenders, weighDef, defArm), sideOf(g, defNat, a.defenders, weighDef, defArm)), ...onCall(cardAir?.def) },
-    reckoning: { A: a.A, D: a.D, odds: a.odds, dice: [a.dice[0], a.dice[1]], even: evenOdds(a.dice), ...(a.luck ? { luck: [a.luck[0], a.luck[1]] as [number, number] } : {}), ...(band.exact ? {} : { seen: band.mid }), ...(a.teamFire ? { teamFire: { att: a.teamFire.att, def: a.teamFire.def } } : {}) },
+    reckoning: { A: a.A, D: a.D, odds: a.odds, dice: [a.dice[0], a.dice[1]], even: evenOdds(a.dice), ...(a.luck ? { luck: [a.luck[0], a.luck[1]] as [number, number] } : {}), ...(band.exact ? {} : { seen: band.mid }), ...(a.teamFire ? { teamFire: { att: a.teamFire.att, def: a.teamFire.def } } : {}), ...(a.tanks ? { tanks: { att: a.tanks.att, def: a.tanks.def } } : {}) },
     // (Support teams on the card, release 2 behind `teams`: the card's term for them rides with the reckoning, so the field
     // lays its blocks at the power before it: Reckoning.teamFire, read by sim.ts only when own-team blocks are on the ticket.)
     lines: a.lines, limit: LAND.limit,

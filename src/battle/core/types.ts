@@ -89,6 +89,13 @@ export interface Reckoning {
    * would take it off twice. Absent with the switch off: the field is laid at A and A / odds, as it always was.
    */
   teamFire?: { att: number; def: number };
+  /**
+   * "The odds count how good the tanks are" (release 2, the campaign's switch tankWorth; campaign/tankcard.ts): what the
+   * card multiplied each side's strength by for its tanks against the other's, already in A, D and odds. A field that
+   * weighs the shells itself (LandBattle.measured) is laid at the power before it: the shells are that term. Absent with
+   * the switch off, and where no tanks meet: the field is laid at A and A / odds, as it always was.
+   */
+  tanks?: { att: number; def: number };
   /** The field spread's draw (release 2, stage.json 'spread', bench-only): absent unless the switch is on. */
   spread?: SpreadReckoning;
 }
