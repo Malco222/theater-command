@@ -3197,6 +3197,171 @@ def build_air_glass_or_tell():
             unreal.log_error("Theater Command: and the half-built M_AirGlass could not be removed:\n" + traceback.format_exc())
 
 
+AIR_TEXTURES = "/Game/Campaign/Textures/Air"
+HULL_SHEETS = [("B17New", sheet, kind) for sheet in "AB" for kind in ("Colour", "Normal", "Finish")]
+
+
+def hull_texture(name, sheet, kind):
+    """One of an aircraft's painted sheets (row flyB17New), written by tools/b17-next/game.py beside her model in
+    Content/Models/Hull and brought in as /Game/Campaign/Textures/Air/T_<name>_<sheet>_<kind>. Colour as a picture file
+    keeps it; the normal map as one (its green runs down the sheet, as the engine counts it); the finish plain numbers
+    (green her roughness, blue her metal). All six kept whole in memory while a battle flies her: a mesh made as the
+    game runs tells the streamer nothing of how close it is seen."""
+    import os
+    source = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), "Models", "Hull", f"{name}_{sheet}_{kind}.png")
+    if not os.path.isfile(source):
+        raise RuntimeError(f"{source} is missing")
+    asset = f"T_{name}_{sheet}_{kind}"
+    task = unreal.AssetImportTask()
+    task.set_editor_property("filename", source)
+    task.set_editor_property("destination_path", AIR_TEXTURES)
+    task.set_editor_property("destination_name", asset)
+    task.set_editor_property("automated", True)
+    task.set_editor_property("replace_existing", True)
+    task.set_editor_property("save", False)
+    asset_tools.import_asset_tasks([task])
+    texture = unreal.load_asset(f"{AIR_TEXTURES}/{asset}")
+    if texture is None:
+        raise RuntimeError(f"{AIR_TEXTURES}/{asset} was not imported")
+    settings = unreal.TextureCompressionSettings
+    texture.set_editor_property("srgb", kind == "Colour")
+    texture.set_editor_property("compression_settings", settings.TC_NORMALMAP if kind == "Normal" else settings.TC_BC7)
+    texture.set_editor_property("flip_green_channel", False)
+    texture.set_editor_property("never_stream", True)
+    eal.save_asset(texture.get_path_name(), only_if_is_dirty=False)
+    unreal.log(f"Theater Command: wrote {texture.get_path_name()}")
+    return texture
+
+
+def build_air_hull(name="M_AirHull", ink=False):
+    """AN AIRCRAFT WEARING PAINTED SHEETS (release 2, the Battle rules card's row flyB17New, AIR-SCENE item 119; Brian, 22
+    December 2026: "can you redo the b-17 bombers"). Her skin close to is a mesh of its own (Battle/AirHull) that reads
+    three pictures by its first texture coordinate: her colour, times each point's own (as a picture file keeps it: Power
+    2.2, as M_MapSurface's), her rivets, seams and dents, and her finish (green her roughness, blue her metal). C++ makes
+    one instance a sheet. Over that, M_AirPaint's two laws: the glare guard, where a low sun mirrors in her skin her
+    finish goes back to flat paint's ("SheenSun", set by the game), and the light of the sky above and the cloud, sea or
+    ground below on the side the sun does not reach ("FillSky", "FillBelow", "FillSun"), here by her rivets' own facing.
+    ink (M_AirHullInk): the paint laid over her, a country's star, her number, a group's colours: each point's colour as
+    it is given, darkened and lightened as the sheet under it is about its own middle, so seams, rivets and wear show
+    through it ("InkThrough" how much), with the skin's own bumps and finish.
+    "HullEdition" is the game's stale-asset sentinel, never set by it (Battle/AirHull.h, AirHull::Edition): change both
+    with any change to these nodes. Tools/air_show/air_hull_material.py runs them on plain numbers."""
+    sheets = {kind: unreal.load_asset(f"{AIR_TEXTURES}/T_B17New_A_{kind}") for kind in ("Colour", "Normal", "Finish")}
+    if None in sheets.values():
+        raise RuntimeError(f"{AIR_TEXTURES}'s sheets are not there: TC_REBUILD=M_AirHull brings them in")
+    m = new_material(name)
+
+    def sheet(kind, x, y, **more):
+        return node(m, unreal.MaterialExpressionTextureSampleParameter2D, x, y, parameter_name=kind, texture=sheets[kind],
+                    sampler_type=sampler_for(sheets[kind]), **more)
+    own = sheet("Colour", -2400, 0)
+    finish_of = sheet("Finish", -2400, 700)
+    points = node(m, unreal.MaterialExpressionPower, -2200, -300, const_exponent=2.2)
+    connect(node(m, unreal.MaterialExpressionVertexColor, -2400, -300), "", points, "Base")
+    if ink:
+        # (the sheet's light here over its light about here, from a far smaller picture of it: 1 on plain paint, under 1
+        # in a seam, over 1 on a worn edge)
+        light = node(m, unreal.MaterialExpressionConstant3Vector, -2400, 450, constant=unreal.LinearColor(0.3, 0.59, 0.11, 0.0))
+
+        def lit(of, x, y):
+            n = node(m, unreal.MaterialExpressionDotProduct, x, y)
+            connect(of, "RGB", n, "A")
+            connect(light, "", n, "B")
+            return n
+        round_it = sheet("Colour", -2400, 200, mip_value_mode=unreal.TextureMipValueMode.TMVM_MIP_BIAS, const_mip_value=5.0)
+        least = node(m, unreal.MaterialExpressionMax, -2000, 250)
+        _feed(m, least, "A", lit(round_it, -2200, 250))
+        _feed(m, least, "B", 0.004)
+        share = node(m, unreal.MaterialExpressionDivide, -1850, 100)
+        connect(lit(own, -2200, 50), "", share, "A")
+        connect(least, "", share, "B")
+        kept = node(m, unreal.MaterialExpressionMin, -1550, 100)
+        _feed(m, kept, "A", lerp(m, 1.0, share, scalar(m, "InkThrough", 0.7, -1850, 250), -1700, 100))
+        _feed(m, kept, "B", 1.35)
+        paint = times(m, points, kept, -1400, 0)
+    else:
+        paint = times(m, points, (own, "RGB"), -1400, 0)
+    paint = times(m, paint, scalar(m, "HullTone", 1.0, -1400, 150), -1250, 0)
+    to_property(paint, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    relief = lerp(m, node(m, unreal.MaterialExpressionConstant3Vector, -2400, 1300, constant=unreal.LinearColor(0.0, 0.0, 1.0, 0.0)),
+                  (sheet("Normal", -2400, 1100), "RGB"), scalar(m, "HullRelief", 1.0, -2200, 1300), -2000, 1150)
+    to_property(relief, "", unreal.MaterialProperty.MP_NORMAL)
+
+    # THE GLARE GUARD (M_AirPaint's): how much of a low sun she mirrors to the eye here, 0 to 1.
+    sun = vector(m, "SheenSun", (0.0, 0.0, 0.0, 0.0), -1500, 2600)
+    facing = node(m, unreal.MaterialExpressionVertexNormalWS, -1500, 2750)
+    eye = node(m, unreal.MaterialExpressionCameraVectorWS, -1500, 2900)
+    n_dot_s = node(m, unreal.MaterialExpressionDotProduct, -1300, 2650)
+    connect(facing, "", n_dot_s, "A")
+    connect(sun, "", n_dot_s, "B")
+    mirror_way = plus(m, times(m, facing, times(m, n_dot_s, 2.0, -1150, 2650), -1000, 2700), times(m, sun, -1.0, -1150, 2600), -850, 2650)
+    mirror = node(m, unreal.MaterialExpressionDotProduct, -700, 2700)
+    connect(eye, "", mirror, "A")
+    connect(mirror_way, "", mirror, "B")
+    sun_up = node_from(m, unreal.MaterialExpressionComponentMask, sun, -1300, 3000, r=False, g=False, b=True, a=False)
+    low = one_in(m, unreal.MaterialExpressionSaturate,
+                 times(m, plus(m, times(m, sun_up, -1.0, -1150, 3000), scalar(m, "SheenLowSun", 0.5, -1150, 3100), -1000, 3000), 4.1667, -850, 3000), -700, 3000)
+    glare = times(m, one_in(m, unreal.MaterialExpressionSaturate, times(m, plus(m, mirror, -0.9, -550, 2700), 10.0, -400, 2700), -250, 2700),
+                  scalar(m, "SheenGlare", 1.0, -400, 2620), -100, 2700)
+    guard = one_in(m, unreal.MaterialExpressionSaturate, times(m, glare, low, -100, 2850), 50, 2900)
+
+    # Her finish: the sheet's, no smoother than "SheenFloor", and flat paint's where the guard says.
+    rough = node(m, unreal.MaterialExpressionMax, -1000, 700)
+    _feed(m, rough, "A", (finish_of, "G"))
+    _feed(m, rough, "B", scalar(m, "SheenFloor", 0.45, -1200, 800))
+    to_property(lerp(m, rough, scalar(m, "Roughness", 0.9, -1000, 850), guard, 350, 700), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    to_property(lerp(m, scalar(m, "SheenSpec", 0.25, -1000, 950), scalar(m, "Specular", 0.15, -1000, 1050), guard, 350, 950), "", unreal.MaterialProperty.MP_SPECULAR)
+    metal = lerp(m, (finish_of, "B"), 0.0, guard, 350, 1100)
+    to_property(metal, "", unreal.MaterialProperty.MP_METALLIC)
+
+    # THE FILL (M_AirPaint's, row flySkyFill): nothing until the game sets it.
+    bumped = node(m, unreal.MaterialExpressionPixelNormalWS, 300, 3050)
+    fill_sky = vector(m, "FillSky", (0.0, 0.0, 0.0, 0.0), 300, 3200)
+    fill_below = vector(m, "FillBelow", (0.0, 0.0, 0.0, 0.0), 300, 3350)
+    fill_sun = vector(m, "FillSun", (0.0, 0.0, 0.0, 0.0), 300, 3500)
+    face_up = node_from(m, unreal.MaterialExpressionComponentMask, bumped, 450, 3200, r=False, g=False, b=True, a=False)
+    lit_round = lerp(m, fill_below, fill_sky, plus(m, times(m, face_up, 0.5, 600, 3200), 0.5, 750, 3200), 900, 3250)
+    n_dot_fill = node(m, unreal.MaterialExpressionDotProduct, 450, 3500)
+    connect(bumped, "", n_dot_fill, "A")
+    connect(fill_sun, "", n_dot_fill, "B")
+    held = one_in(m, unreal.MaterialExpressionOneMinus,
+                  times(m, one_in(m, unreal.MaterialExpressionSaturate, times(m, n_dot_fill, 2.0, 600, 3500), 750, 3500), (fill_sun, "A"), 900, 3500), 1050, 3500)
+    diffuse_fill = times(m, times(m, times(m, paint, lit_round, 1100, 3250), held, 1250, 3300),
+                         one_in(m, unreal.MaterialExpressionOneMinus, metal, 650, 2450), 1400, 3300)
+    n_dot_v = node(m, unreal.MaterialExpressionDotProduct, 300, 3800)
+    connect(bumped, "", n_dot_v, "A")
+    connect(eye, "", n_dot_v, "B")
+    mirrored = node(m, unreal.MaterialExpressionSubtract, 750, 3800)
+    connect(times(m, bumped, times(m, n_dot_v, 2.0, 450, 3800), 600, 3800), "", mirrored, "A")
+    connect(eye, "", mirrored, "B")
+    mirror_up = node_from(m, unreal.MaterialExpressionComponentMask, mirrored, 900, 3800, r=False, g=False, b=True, a=False)
+    mirror_half = one_in(m, unreal.MaterialExpressionSaturate, plus(m, times(m, mirror_up, 0.5, 1050, 3800), 0.5, 1200, 3800), 1350, 3800)
+    mirror_fill = times(m, times(m, times(m, paint, lerp(m, fill_below, fill_sky, mirror_half, 1500, 3700), 1650, 3700), metal, 1800, 3750),
+                        scalar(m, "FillMirror", 1.0, 1650, 3850), 1950, 3750)
+    # (times "HullEdition", 1, the sentinel: wired, so that the asset keeps it)
+    to_property(times(m, plus(m, diffuse_fill, mirror_fill, 2100, 3300), scalar(m, "HullEdition", 1.0, 2100, 3450), 2250, 3300), "",
+                unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(m)
+
+
+def build_air_hull_or_tell(name, ink):
+    """M_AirHull (with her six sheets brought in first) and M_AirHullInk are the row flyB17New's alone: without either the
+    row says so once and today's B-17 flies. Whatever goes wrong is told, and the rest of the content is built as before."""
+    import traceback
+    try:
+        if not ink:
+            for each in HULL_SHEETS:
+                hull_texture(*each)
+        build_air_hull(name, ink)
+    except Exception:
+        unreal.log_error(f"Theater Command: {name} was not built (today's finer B-17 flies in the new one's place):\n" + traceback.format_exc())
+        try:
+            if eal.does_asset_exist(f"{MATERIALS}/{name}"):
+                eal.delete_asset(f"{MATERIALS}/{name}")
+        except Exception:
+            unreal.log_error(f"Theater Command: and the half-built {name} could not be removed:\n" + traceback.format_exc())
+
+
 def build_land_worn_or_tell():
     """M_LandWorn (M_MapSurface with the soot and the worn paint, see build_map_surface) is the ground battle's alone and
     only with tc.Look.Worn on; without it the switch leaves the vehicles their even coat, said once. Whatever goes wrong
@@ -3570,11 +3735,14 @@ REBUILD = os.environ.get("TC_REBUILD", "")
 # once when missing; TC_REBUILD=M_AirPaint after a change to M_MapSurface or to its "if air:" block.)
 # (M_AirGlass, an aircraft's panes seen through (row flyGlass), the same: built once when missing; TC_REBUILD=M_AirGlass
 # after a change to build_air_glass.)
+# (M_AirHull and M_AirHullInk, an aircraft's painted skin close to and the paint laid over it (row flyB17New), the same:
+# built once when missing; TC_REBUILD=M_AirHull,M_AirHullInk after a change to build_air_hull or to her sheets in
+# Content/Models/Hull, which M_AirHull's build brings in again.)
 # (The wind and the clouds' shadows, release 2, 23 November: M_LandBlades, the grass, corn and trees the wind bends, and
 # M_LandCloudShade, the clouds' shadows on the field, the same; they and M_LandSurface, M_LandLeaves and M_LandStalks read
 # Tools/land_look/T_LandCloudWind.png: TC_REBUILD=M_LandBlades,M_LandCloudShade,M_LandSurface,M_LandLeaves,M_LandStalks
 # once, and again after make_sky_textures.py.)
-for name, build in (("M_MapSurface", build_map_surface), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
+for name, build in (("M_MapSurface", build_map_surface), ("M_LandSteel", build_land_steel_or_tell), ("M_AirPaint", build_air_paint_or_tell), ("M_AirGlass", build_air_glass_or_tell), ("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False)), ("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True)), ("M_LandWorn", build_land_worn_or_tell), ("M_LandCrowd", build_land_crowd_or_tell), ("M_LandManWorn", lambda: build_land_men_worn_or_tell("M_LandManWorn", False)), ("M_LandCrowdWorn", lambda: build_land_men_worn_or_tell("M_LandCrowdWorn", True)), ("M_LandSurface", build_land_surface_or_tell), ("M_LandLeaves", build_land_leaves_or_tell), ("M_LandShade", build_land_shade_or_tell), ("M_LandStalks", build_land_stalks_or_tell), ("M_LandBlades", build_land_blades_or_tell), ("M_LandCloudShade", build_land_cloud_shade_or_tell), ("M_Solid", build_solid), ("M_Highlight", build_highlight), ("M_ScrewHaze", build_screw_haze_or_tell), ("M_CloudTurned", build_cloud_turned_or_tell), ("M_LandFall", build_land_fall_or_tell), ("M_Flag", build_flag), ("M_Land", build_land), ("M_Sea", build_sea), ("M_Wake", build_wake), ("M_FlakSmoke", build_flak_smoke), ("M_Beam", build_beam), ("M_FlakLit", build_flak_lit), ("M_Glow", build_glow), ("M_Cloud", build_cloud), ("M_DeckShade", build_deck_shade), ("M_StageSea", build_stage_sea), ("M_HitMark", build_hit_mark), ("M_UnderSea", build_under_sea), ("M_SkyDome", build_sky_dome), ("M_NightSky", build_night_sky)):
     if REBUILD == "all" or name in REBUILD.split(",") or not eal.does_asset_exist(f"{MATERIALS}/{name}"):
         # (a material after the 15 pinned ones is built in a try of its own: a fault in a new one never stops the
         # pinned materials, which the run before it has already written. The release 2 ocean plan, step 13)

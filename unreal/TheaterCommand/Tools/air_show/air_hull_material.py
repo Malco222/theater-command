@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""M_AirHull's and M_AirHullInk's nodes on plain numbers (row flyB17New; AIR-SCENE item 119).
+
+Runs Tools/build_content.py's own build_air_hull() on air_metal_material.py's stand-in nodes. An aircraft that wears
+painted sheets keeps M_AirPaint's two laws, the glare guard and the fill, so on the cases of air_metal_grid that both can
+hold (a point with a finish of its own, no worn chips) her roughness, specular, metal and emissive are AirSheen::Law's and
+FillLaw's to the last figure: a node wired to the wrong pin or a number changed on one side alone fails here. And the
+paint laid over her: its own colour on plain skin, darker in a seam, never more than a third lighter on a worn edge.
+No Unreal here. Usage:
+    air_metal_grid > grid.txt
+    python3 -I -B Tools/air_show/air_hull_material.py Tools/build_content.py grid.txt
+"""
+import importlib.util
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+_spec = importlib.util.spec_from_file_location("air_metal_material", os.path.join(HERE, "air_metal_material.py"))
+metal = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(metal)
+_metal_ev = metal.ev
+
+
+def ev(n, ctx, memo):
+    """air_metal_material's evaluator taught these materials' own kinds."""
+    if id(n) in memo:
+        return memo[id(n)]
+
+    def pin(p):
+        if p in n.ins:
+            s, o = n.ins[p]
+            return metal.pick(ev(s, ctx, memo), s.kind, o)
+        return n.consts[p]
+    if n.kind == "MaterialExpressionVertexColor":
+        r = ctx["points"]
+    elif n.kind == "MaterialExpressionPower":
+        r = metal.op(lambda a, b: a ** b, pin("Base"), n.props["const_exponent"])
+    elif n.kind == "MaterialExpressionDivide":
+        r = metal.op(lambda a, b: a / b, pin("A"), pin("B"))
+    elif n.kind == "MaterialExpressionMin":
+        r = metal.op(min, pin("A"), pin("B"))
+    elif n.kind == "MaterialExpressionConstant3Vector":
+        r = n.props["constant"][:3]
+    elif n.kind == "MaterialExpressionPixelNormalWS":
+        r = ctx["N"]
+    elif n.kind == "MaterialExpressionTextureSampleParameter2D":
+        r = ctx[n.props["parameter_name"] + (" about" if "const_mip_value" in n.props else "")]
+    else:
+        return _metal_ev(n, ctx, memo)
+    memo[id(n)] = r
+    return r
+
+
+_metal_pick = metal.pick
+metal.ev = ev  # (its own calls for a node's inputs come here too, and a picture's "RGB" is all of it)
+metal.pick = lambda value, kind, o: _metal_pick(value, kind, "" if o == "RGB" else o)
+
+
+class Unreal(metal.Unreal):
+    class MaterialProperty(metal.Unreal.MaterialProperty):
+        MP_BASE_COLOR = "colour"
+        MP_NORMAL = "normal"
+
+    class TextureMipValueMode:
+        TMVM_MIP_BIAS = "bias"
+
+    @staticmethod
+    def LinearColor(*rgba):
+        return rgba
+
+    @staticmethod
+    def load_asset(path):
+        return path
+
+
+def build(src, name, ink):
+    start = src.index("\ndef build_air_hull(") + 1
+    body = src[start:src.index("\ndef build_air_hull_or_tell", start)]
+    metal.block_of = lambda _: "import builtins\nbuiltins._hull_env = dict(globals())\n"
+    metal.build("")
+    import builtins
+    env = dict(builtins._hull_env)
+    del builtins._hull_env
+    made, kept = {}, {}
+
+    def to_property(s, o, prop):
+        if prop in kept:
+            raise ValueError("%s connected twice" % prop)
+        kept[prop] = (s, o)
+
+    def new_material(named):
+        made["name"] = named
+        return None
+    env.update(unreal=Unreal(), new_material=new_material, finish=lambda m: made.update(finished=True), to_property=to_property,
+               AIR_TEXTURES="/Air", sampler_for=lambda t: "how " + t)
+    exec(compile(body, "build_content.py build_air_hull", "exec"), env)
+    env["build_air_hull"](name, ink)
+    if made != {"name": name, "finished": True}:
+        raise ValueError("it made %s" % made)
+    return kept
+
+
+def nodes_of(out):
+    seen = {}
+
+    def walk(n):
+        if id(n) not in seen:
+            seen[id(n)] = n
+            for s, _ in n.ins.values():
+                walk(s)
+    for s, _ in out.values():
+        walk(s)
+    return seen.values()
+
+
+def main(argv):
+    if len(argv) != 2:
+        print(__doc__, file=sys.stderr)
+        return 2
+    with open(argv[0]) as f:
+        src = f.read()
+    bad = 0
+
+    def check(ok, what):
+        nonlocal bad
+        bad += 0 if ok else 1
+        print("  %s %s" % ("ok  " if ok else "FAIL", what))
+
+    def run(out, ctx):
+        memo = {}
+        return {k: metal.pick(ev(s, ctx, memo), s.kind, o) for k, (s, o) in out.items()}
+    hull, ink = build(src, "M_AirHull", False), build(src, "M_AirHullInk", True)
+    feeds = ["colour", "emissive", "metal", "normal", "rough", "spec"]
+    check(sorted(hull) == feeds and sorted(ink) == feeds, "both feed colour, normal, roughness, specular, metal and their own light")
+    check(src.count('("M_AirHull", lambda: build_air_hull_or_tell("M_AirHull", False))') == 1 and src.count('("M_AirHullInk", lambda: build_air_hull_or_tell("M_AirHullInk", True))') == 1,
+          "both in the build's list of materials, by their own names")
+    known = {"SheenSun", "SheenLowSun", "SheenGlare", "SheenFloor", "SheenSpec", "Roughness", "Specular", "FillSky", "FillBelow", "FillSun", "FillMirror",
+             "HullTone", "HullRelief", "HullEdition"}
+    for named, out, more in (("M_AirHull", hull, set()), ("M_AirHullInk", ink, {"InkThrough"})):
+        params = {n.param: n.default for n in nodes_of(out) if n.param}
+        sheets = sorted({n.props["parameter_name"] for n in nodes_of(out) if n.kind == "MaterialExpressionTextureSampleParameter2D"})
+        check(set(params) == known | more and params["HullEdition"] == 1.0 and sheets == ["Colour", "Finish", "Normal"], "%s: the numbers and pictures the game knows, edition 1" % named)
+
+    def ctx_of(x):
+        tune, inks, s, e, n, u, v = x[0:7], x[7:9], tuple(x[9:12]), tuple(x[12:15]), tuple(x[15:18]), x[18], x[19]
+        params = {"Roughness": inks[0], "Specular": inks[1], "SheenFloor": tune[1], "SheenSpec": tune[2], "SheenGlare": tune[5],
+                  "SheenSun": s + (0.0,), "FillSky": tuple(x[28:31]) + (0.0,), "FillBelow": tuple(x[31:34]) + (0.0,), "FillSun": s + (x[34],), "FillMirror": x[35]}
+        return {"N": n, "E": e, "points": (1.0, 1.0, 1.0), "params": params, "Normal": (0.0, 0.0, 1.0),
+                "Colour": tuple(x[25:28]), "Colour about": tuple(x[25:28]), "Finish": (1.0, 0.9 - u, v)}
+    worst, cases, guarded = 0.0, 0, 0
+    with open(argv[1]) as f:
+        for line in f:
+            x = [float(t) for t in line.split()]
+            gain, metal_all, metal_from, graze, u, v, chips = x[0], x[3], x[4], x[6], x[18], x[19], x[20]
+            if gain != 1.0 or metal_all != 1.0 or graze != 0.0 or chips != 0.0 or not 0.05 <= u <= 0.78 or 0.0 < v < metal_from + 0.05:
+                continue
+            got = run(hull, ctx_of(x))
+            worst = max([worst, abs(got["rough"] - x[22]), abs(got["spec"] - x[23]), abs(got["metal"] - x[24])] + [abs(a - b) for a, b in zip(got["emissive"], x[36:39])])
+            guarded += 1 if abs(got["rough"] - max(0.9 - u, x[1])) > 1e-6 else 0
+            cases += 1
+    check(cases > 200 and guarded > 20 and worst <= 1e-9, "her finish and her light are M_AirPaint's laws: %d cases (%d where the low sun's guard speaks), worst difference %.3g" % (cases, guarded, worst))
+    plain = {"N": (0.0, 0.0, 1.0), "E": (0.0, 0.6, 0.8), "points": (0.5, 0.25, 1.0), "params": {}, "Normal": (0.1, 0.2, 0.97), "Colour": (0.06, 0.06, 0.04),
+             "Colour about": (0.06, 0.06, 0.04), "Finish": (1.0, 0.5, 0.0)}
+    linear = tuple(c ** 2.2 for c in plain["points"])
+    near = lambda a, b: max(abs(p - q) for p, q in zip(a, b)) <= 1e-12
+    got = run(hull, plain)
+    check(near(got["colour"], tuple(a * b for a, b in zip(plain["Colour"], linear))) and near(got["normal"], plain["Normal"]) and got["emissive"] == (0.0, 0.0, 0.0),
+          "her colour is the sheet's times the point's, her facing the sheet's, and with nothing set she gives no light of her own")
+    seam = dict(plain, Colour=(0.012, 0.012, 0.008))
+    edge = dict(plain, Colour=(0.5, 0.5, 0.5))
+    even, dark, pale = (run(ink, c)["colour"] for c in (plain, seam, edge))
+    check(near(even, linear) and all(0.3 * a < b < 0.6 * a for a, b in zip(linear, dark)) and near(pale, tuple(1.35 * a for a in linear)),
+          "paint laid over her: its own colour on plain skin, %.2f of it in a seam a fifth as light, 1.35 at the most on a worn edge" % (dark[0] / linear[0]))
+    print("air_hull_material: %s" % ("FAILED" if bad else "ok"))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
