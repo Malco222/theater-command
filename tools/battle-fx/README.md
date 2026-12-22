@@ -2157,8 +2157,8 @@ mist gone by 9 s, and 2.5 km off no mist at all.
   passes them; heights `crown_m` to `spout_m`:
   `sea_heavy11` (11 and 12 inch, 40 to 55 m), `sea_heavy` (14 to 16 inch, 55 to 75 m), `sea_heavy18` (18 inch, 65 to
   85 m), `sea_medium` (8 inch, 30 to 42 m), `sea_light` (4.7 to 6 inch, 16 to 24 m), `sea_small` (a submarine's or a
-  merchant's deck gun, 10 to 15 m), `sea_torpedo` (against her side, 32 to 46 m, North Carolina's "height of the stacks"
-  by an estimate the historian has to confirm: dark and oily low, a narrow white head leaning over her) and `sea_bomb250` (a 250 kg bomb's burst under the water beside
+  merchant's deck gun, 10 to 15 m), `sea_torpedo` (against her side, 46 to 60 m since round 4, 32 to 46 before; above her
+  funnels, an estimate the historian has to confirm: dark and oily low, a broad white head leaning over her) and `sea_bomb250` (a 250 kg bomb's burst under the water beside
   her, 32 to 46 m). No muzzle row and no old size row is touched.
 - **A column that stands** (`Battle::StandOf`). A size whose own `spout` row has `hang_s` throws its column the way
   `sea_splash` does: up in `rise_s` (a 50 m column's; a smaller one sooner by the root of its height), near its height
