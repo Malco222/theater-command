@@ -2296,7 +2296,7 @@ export class LandBattle implements BattleSim<LandUnit> {
   // ---- The tick -----------------------------------------------------------------------------------------------------
 
   /** The squad brain, made the first time it is asked for (drill.ts). */
-  drillOn(opts?: { sections?: boolean; platoons?: boolean; book?: boolean; life?: boolean; hatches?: boolean; seasoned?: boolean; leaders?: boolean; tankmind?: boolean; tankmg?: boolean; exits?: boolean; teamwork?: boolean; fallen?: boolean; scale?: boolean | number }): Drill {
+  drillOn(opts?: { sections?: boolean; platoons?: boolean; book?: boolean; life?: boolean; hatches?: boolean; seasoned?: boolean; shellwise?: boolean; leaders?: boolean; tankmind?: boolean; tankmg?: boolean; exits?: boolean; teamwork?: boolean; fallen?: boolean; scale?: boolean | number }): Drill {
     if (this.drill) return this.drill;
     const { scale, ...rest } = opts ?? {};
     // True: the battle's own N; a number: that N (a recording or a test that sets its own).
@@ -3967,6 +3967,12 @@ export class LandBattle implements BattleSim<LandUnit> {
   }
 
   /**
+   * A block's experience as it stands now: less while the loss of its leaders to a sniper team is felt (sniper teams,
+   * release 2: LAND.snipers.lead). Its nerve reads it, and so do its men under a far gun's shells (Drill.shellwise).
+   */
+  xpNow(u: LandUnit): number { return u.leadTo !== undefined && this.t < u.leadTo ? u.xp * (u.leadK ?? 1) : u.xp; }
+
+  /**
    * 'from' is who struck it this tick and how hard. Each model it loses goes to the one of them owed most (LandUnit.owed:
    * the harm each striker has done it, less a model's worth for each model given), the first of equals; a gun or a tank
    * given a model lands a shell there. So guns are seen firing in their share of the harm, not only where they did the
@@ -3990,10 +3996,8 @@ export class LandBattle implements BattleSim<LandUnit> {
     const before = t.str, had = t.figures;
     t.str = Math.max(0, t.str - share * t.str0);
     const lost = (before - t.str) / t.str0;
-    // Sniper teams (release 2): its leaders shot (LAND.snipers.lead), it steadies on part of its experience.
-    const xpNow = t.leadTo !== undefined && this.t < t.leadTo ? t.xp * (t.leadK ?? 1) : t.xp;
     // (Under the field spread's N, step 1b, a block reads the reference army's steadiness: its quality acts at the army.)
-    const steady = this.refNerve ? REF_NERVE.steady : 1 - LAND.nerve.xp * xpNow - LAND.nerve.general * this.generalOf(t.side);
+    const steady = this.refNerve ? REF_NERVE.steady : 1 - LAND.nerve.xp * this.xpNow(t) - LAND.nerve.general * this.generalOf(t.side);
     t.mor = Math.max(0, t.mor - lost * LAND.nerve.perLoss[t.side] * nerveMul * Math.max(0.3, steady));
     // The field spread's army ledger (step 1b, form 13A): the block's loss at its own experience and its side's general,
     // weighed by the parts of m read at the army, over its side's power.
