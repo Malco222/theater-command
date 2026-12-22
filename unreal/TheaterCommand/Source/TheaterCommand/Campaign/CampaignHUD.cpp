@@ -19635,12 +19635,22 @@ namespace
 		 * (CardFixFor, no town of the board's in mind, so it is never RAISE IT IN: the card says where it forms), with its GO
 		 * button under it; a corps that can be ordered has x1 x2 x3 under it, its price and its press following the count
 		 * (the board's own order that many times: RaiseFromHomeTimes). bAim marks the first that can be given, for lesson 10.
+		 *
+		 * (The Mac's pictures of Tuesday 22 December 2026.) With CardWhy a card that cannot be ordered is slim: its name and
+		 * figures with a short GO button beside them (the quiet RAISE where the fix has no button or a long one, which
+		 * keeps a line of its own), and under them, over the card's whole width, what is missing. Before, such a card
+		 * stood four lines tall (the name, where it would form, and the missing thing wrapped onto two lines beside a
+		 * RAISE that could not be pressed, with the GO button on a line of its own), and the list showed two cards and
+		 * the head of a third where Brian had been told about five. Where it would form is in the card's tip now: it
+		 * matters once the card can be ordered, and then it is on the card's face as before. The months of saving end
+		 * at the months: what the treasury gains a month is in the board's first tile.
 		 */
 		TSharedRef<SWidget> HomeRaiseCard(const FHomeRaise& Offer, bool bWhy, bool bBuilders, bool bAim)
 		{
 			const FTownLook& Look = TownLook();
 			const FString HomeKey = FString(TEXT("home|")) + Offer.Key;
 			const bool bTimes = bWhy && Offer.bOk && Offer.Key.StartsWith(TEXT("corps:"));
+			const bool bSlimCard = bWhy && !Offer.bOk;
 			FCardFix Fix;
 			if (bWhy && !Offer.bOk && Controller.IsValid())
 			{
@@ -19667,8 +19677,8 @@ namespace
 			{
 				Words->AddSlot().AutoHeight()[HomeName(FString(), Offer.Label, FString::Printf(TEXT("%s  \u00B7  %s"), *Cash(Offer.Cost), *HomeMonths(Offer.Months)), Offer.bOk ? Cream : Muted, true)];
 			}
-			// Where it forms, unless the note says so already.
-			if (!Offer.Where.IsEmpty() && !Offer.Note.Contains(Offer.Where))
+			// Where it forms, unless the note says so already. (A slim card says it in its tip.)
+			if (!bSlimCard && !Offer.Where.IsEmpty() && !Offer.Note.Contains(Offer.Where))
 			{
 				Words->AddSlot().AutoHeight().Padding(0.0f, 1.0f, 0.0f, 0.0f)
 				[
@@ -19676,25 +19686,7 @@ namespace
 					.Font(Serif(TEXT("Regular"), 11.0f)).ColorAndOpacity(Offer.bOk ? Cream : Muted).AutoWrapText(true)
 				];
 			}
-			if (bWhy && !Offer.bOk)
-			{
-				if (!Offer.Note.IsEmpty())
-				{
-					Words->AddSlot().AutoHeight().Padding(0.0f, 1.0f, 0.0f, 0.0f)[HomeWords(Offer.Note)];
-				}
-				if (!Fix.Line.IsEmpty())
-				{
-					Words->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
-					[
-						SNew(STextBlock).Text(FText::FromString(Fix.Line)).Font(Serif(TEXT("Regular"), 11.0f)).ColorAndOpacity(Cream).AutoWrapText(true)
-					];
-				}
-				if (!Fix.Button.IsEmpty())
-				{
-					Words->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 5.0f, 0.0f, 0.0f)[CardGoButton(Fix)];
-				}
-			}
-			else
+			if (!bSlimCard)
 			{
 				Words->AddSlot().AutoHeight().Padding(0.0f, 1.0f, 0.0f, 0.0f)[HomeWords(Offer.bOk || Offer.Why.IsEmpty() ? Offer.Note : Offer.Why)];
 			}
@@ -19716,6 +19708,44 @@ namespace
 				}
 			};
 			TSharedRef<SWidget> Button = HomeOrderButton(TEXT("RAISE"), Offer.bOk, Offer.bOk ? Offer.Note : Offer.Why, Order, true);
+			if (bSlimCard)
+			{
+				// What is missing: the fix's own line, or with no fix the rules' reason, or failing that the note.
+				FString SlimLine = !Fix.Line.IsEmpty() ? Fix.Line : !Offer.Why.IsEmpty() ? Offer.Why : Offer.Note;
+				const int32 SavingAt = SlimLine.Find(TEXT(" of saving at +"), ESearchCase::CaseSensitive);
+				if (SavingAt != INDEX_NONE)
+				{
+					SlimLine = SlimLine.Left(SavingAt) + TEXT(" of saving.");
+				}
+				FString SlimTip = Offer.Note;
+				if (!Offer.Where.IsEmpty() && !Offer.Note.Contains(Offer.Where))
+				{
+					SlimTip = (Offer.Group == TEXT("navy") ? FString::Printf(TEXT("Built in %s."), *Offer.Where) : FString::Printf(TEXT("Forms in %s."), *Offer.Where)) + (Offer.Note.IsEmpty() ? FString() : FString(TEXT(" ")) + Offer.Note);
+				}
+				// A short GO button (OPEN RESEARCH, BUY ABROAD) stands beside the name; a long one (RAISE IT IN a town, BUILD A
+				// FACTORY WORKS IN a town and its months) would push the name out of the card, so it keeps its own line.
+				const bool bSlimBeside = !Fix.Button.IsEmpty() && Fix.Button.Len() <= 16;
+				TSharedRef<SWidget> SlimSide = bSlimBeside ? CardGoButton(Fix) : Button;
+				TSharedRef<SVerticalBox> SlimWhole = SNew(SVerticalBox)
+					+ SVerticalBox::Slot().AutoHeight()
+					[
+						SNew(SHorizontalBox)
+						+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center)[Words]
+						+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(10.0f, 0.0f, 0.0f, 0.0f)[SlimSide]
+					];
+				if (!SlimLine.IsEmpty())
+				{
+					SlimWhole->AddSlot().AutoHeight().Padding(0.0f, 2.0f, 0.0f, 0.0f)
+					[
+						SNew(STextBlock).Text(FText::FromString(SlimLine)).Font(Serif(TEXT("Regular"), 11.0f)).ColorAndOpacity(Fix.Line.IsEmpty() ? Muted : Cream).AutoWrapText(true)
+					];
+				}
+				if (!Fix.Button.IsEmpty() && !bSlimBeside)
+				{
+					SlimWhole->AddSlot().AutoHeight().HAlign(HAlign_Left).Padding(0.0f, 5.0f, 0.0f, 0.0f)[CardGoButton(Fix)];
+				}
+				return SNew(SBorder).BorderImage(&Look.Tile).Padding(FMargin(12.0f, 6.0f, 10.0f, 7.0f)).ToolTipText(FText::FromString(SlimTip))[SlimWhole];
+			}
 			return SNew(SBorder).BorderImage(&Look.Tile).Padding(FMargin(12.0f, 6.0f, 10.0f, 7.0f))
 				[
 					SNew(SHorizontalBox)
@@ -20126,7 +20156,13 @@ namespace
 				[
 					SNew(STextBlock).Text(FText::FromString(bDoor ? TEXT("Raise corps, wings and ships") : TEXT("Raise forces"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream) // (release 2, tc.UI.BuildDoor)
 				]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)[Again]
+				// (The Mac's pictures of Tuesday 22 December 2026.) Through the BUILD door the ORDER AGAIN box stands only once
+				// there is something to repeat: with nothing raised yet its three lines of explanation took the room of a
+				// card from the list under it. (A collapsed child takes none, its slot's padding neither.)
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)
+				[
+					SNew(SBox).Visibility(bDoor && !Board.bAgain ? EVisibility::Collapsed : EVisibility::Visible)[Again]
+				]
 				// (The Mac's pictures of 22 December 2026: with nothing on order the list of forces had six tenths of the
 				// column and showed two cards, over four tenths left bare under "On order". The forces have all the room
 				// now, and what is on order only what its own lines need, to about three of them before it scrolls.)
