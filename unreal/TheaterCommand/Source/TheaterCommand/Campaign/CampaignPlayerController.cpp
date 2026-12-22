@@ -793,6 +793,13 @@ TArray<FGameOption> ACampaignPlayerController::GetOptions() const
 			// (Release 2, spyreport.ts; Brian 9 December 2026 23:04Z, ghosts picked 10 December 13:00Z.)
 			Add(TEXT("liesrule"), TEXT("False reports"), TEXT("Enemy counter-spies feed your agents armies that are not there, more often the stronger their counter-intelligence and the greener your agent. The secret service's INTELLIGENCE REPORT grades each sighting from SURE to DOUBTFUL by the source, never by whether it is true. An army only reported stands on your map as a pale ghost with a question mark and counts in your attack odds until an air photograph, a second agent or a battle checks it. It can be switched in any month."),
 				Now.bSpyLies ? TEXT("ON") : TEXT("OFF"), Now.bSpyLies);
+			// (Release 2, spychecks.ts; Brian 22 December 2026 02:54Z "go": three ways to check a report.)
+			Add(TEXT("prisonersrule"), TEXT("Prisoners talk"), TEXT("After a battle you win, attacking or holding, the prisoners name the enemy armies in the provinces beside it. Those armies are identified for the month, a false report there is found out, and the intelligence report stamps the rest CONFIRMED. Only for your own corps' battles. It can be switched in any month."),
+				Now.bSpyPrisoners ? TEXT("ON") : TEXT("OFF"), Now.bSpyPrisoners);
+			Add(TEXT("patrolsrule"), TEXT("Night patrols"), TEXT("Look at an enemy army beside your front, or open the intelligence report, and press SEND A PATROL. The corps beside it sends men across by night and keeps its moves. They come back next month with the truth of what stands there, unless they are caught, which is likelier in open country than in woods or hills. The enemy is then on his guard: your attacks there are a little weaker that month and the next. A probe answers at once, but costs moves and more men. It can be switched in any month."),
+				Now.bSpyPatrols ? TEXT("ON") : TEXT("OFF"), Now.bSpyPatrols);
+			Add(TEXT("papersrule"), TEXT("Neutral newspapers"), TEXT("In the intelligence report, have the Stockholm or Lisbon papers read for a little money each month, while their country is neutral. They write of enemy armies far out of your sight: about half of it is so, the rest is propaganda, and all of it is graded DOUBTFUL. A story stands on your map as a pale army with a question mark until a photograph, an agent, a patrol or prisoners check it. It works only while False reports is on. It can be switched in any month."),
+				Now.bSpyPapers ? TEXT("ON") : TEXT("OFF"), Now.bSpyPapers);
 			// (Release 2, staffcards.ts; Brian 15 December 2026 13:54Z "do all 3": the computer opponent plans like a general.)
 			Add(TEXT("preparesrule"), TEXT("The enemy prepares"), TEXT("Computer-led countries use the unit cards as you do, by the same rules and at the same prices. They send replacements at once to the worn corps of an attack, their tank corps in contact take an infantry division from the corps beside them, they rush new units while an enemy stands near their capital, and they raise new corps round veterans. Each only while that order's own switch is on. Your allies' staffs do the same. Switched off, they leave all four to you. It can be switched in any month."),
 				Now.bStaffPrepares ? TEXT("ON") : TEXT("OFF"), Now.bStaffPrepares);
@@ -1372,14 +1379,17 @@ void ACampaignPlayerController::PressOption(const FString& Id)
 		++Opening.Revision;
 		return; // (kept by the campaign, not with the options)
 	}
-	else if (Id == TEXT("dummyrule") || Id == TEXT("armsrule") || Id == TEXT("swaprule") || Id == TEXT("liesrule"))
+	else if (Id == TEXT("dummyrule") || Id == TEXT("armsrule") || Id == TEXT("swaprule") || Id == TEXT("liesrule")
+		|| Id == TEXT("prisonersrule") || Id == TEXT("patrolsrule") || Id == TEXT("papersrule"))
 	{
 		// (Release 2, spyops.ts; Brian 9 December 2026: yes to Dummy armies, Arm the resistance, Prisoner swaps) Each in any month.
 		// (Release 2, spyreport.ts; Brian 10 December 2026) False reports, the same way.
+		// (Release 2, spychecks.ts; Brian 22 December 2026) Prisoners talk, Night patrols, Neutral newspapers, the same way.
 		if (FCampaignSession* Session = GetSession())
 		{
 			const FCampaignView& Was = Session->GetView();
-			const bool bOn = Id == TEXT("dummyrule") ? Was.bOpsDummy : Id == TEXT("armsrule") ? Was.bOpsArms : Id == TEXT("swaprule") ? Was.bOpsSwap : Was.bSpyLies;
+			const bool bOn = Id == TEXT("dummyrule") ? Was.bOpsDummy : Id == TEXT("armsrule") ? Was.bOpsArms : Id == TEXT("swaprule") ? Was.bOpsSwap
+				: Id == TEXT("prisonersrule") ? Was.bSpyPrisoners : Id == TEXT("patrolsrule") ? Was.bSpyPatrols : Id == TEXT("papersrule") ? Was.bSpyPapers : Was.bSpyLies;
 			FString Note;
 			if (Session->Act(FString::Printf(TEXT("%s:%s"), *Id, bOn ? TEXT("off") : TEXT("on")), INDEX_NONE, Note))
 			{
@@ -12004,6 +12014,20 @@ void ACampaignPlayerController::LayOutLook()
 	Tray.Subtitle = FText::FromString(CampaignText::Phrases(FString::Printf(TEXT("%s army at %s  \u00B7  %s"), *Adjective, *Where, bCalm && Reported > 0 ? *Calm : *Size)));
 	Tray.PendingButton = FText::GetEmpty();
 	Tray.JoinButton = FText::GetEmpty();
+	// (Release 2, spychecks.ts 'Night patrols'; Brian 22 December 2026 "go") An enemy army beside his front can be checked by
+	// a patrol, from here: the same order as the intelligence report's button.
+	Tray.PatrolButton = FText::GetEmpty();
+	Tray.PatrolTip = FText::GetEmpty();
+	Tray.bPatrolCan = false;
+	Tray.PatrolRegion = INDEX_NONE;
+	const FPatrolPlace* PatrolHere = View.bSpyPatrols && !bMine && !View.Allied.Contains(LookNation) ? View.PatrolAt.Find(LookRegion) : nullptr;
+	if (PatrolHere)
+	{
+		Tray.PatrolButton = FText::FromString(PatrolHere->bOut ? TEXT("PATROL OUT") : TEXT("SEND A PATROL"));
+		Tray.PatrolTip = FText::FromString(PatrolHere->Tip);
+		Tray.bPatrolCan = PatrolHere->bCan;
+		Tray.PatrolRegion = LookRegion;
+	}
 	// (Ruling 176: a unit that takes no orders says why. Fortress troops never march, and the rules' sentence says so.)
 	const bool bAllFortress = bMine && !Tray.Cards.ContainsByPredicate([](const FTrayCard& Each) { return Each.KindId != TEXT("fort"); });
 	FString RulesSay;
@@ -12973,6 +12997,7 @@ void ACampaignPlayerController::RefreshOrders()
 	}
 	// Allied corps standing beside the army that could be asked to march with it.
 	Tray.JoinButton = FText::GetEmpty();
+	Tray.PatrolButton = FText::GetEmpty(); // (release 2, spychecks.ts: only on an army looked at)
 	if (const FString* Could = View.Joins.Find(ArmyRegion))
 	{
 		Tray.JoinButton = FText::FromString(FString::Printf(TEXT("ASK %s CORPS TO JOIN"), *Could->ToUpper()));

@@ -97,6 +97,14 @@ struct FCorpsChoice
 	bool bOn = false;
 };
 
+/** (Release 2, spychecks.ts 'Night patrols') An enemy army beside the player's front: whether a patrol can go there now, or why not, and what it costs. */
+struct FPatrolPlace
+{
+	bool bCan = false;
+	bool bOut = false; // a patrol of his is there now, back as next month opens
+	FString Tip;
+};
+
 struct FViewCorps
 {
 	int32 Id = INDEX_NONE;
@@ -1603,6 +1611,10 @@ struct FCampaignView
 	// (Release 2, spyreport.ts; Brian 10 December 2026) False reports: enemy counter-spies feed his agents armies that are
 	// not there; the intelligence report grades each sighting. Its own switch on the options page, any month.
 	bool bSpyLies = false;
+	// (Release 2, spychecks.ts; Brian 22 December 2026 "go") Three ways to check a report: prisoners talk, night patrols,
+	// neutral newspapers. Each its own switch on the options page, any month; and the enemy armies a patrol could go to.
+	bool bSpyPrisoners = false, bSpyPatrols = false, bSpyPapers = false;
+	TMap<int32, FPatrolPlace> PatrolAt;
 	/** (Release 2, staffcards.ts) 'The enemy prepares': computer staffs use the unit cards' orders for their own countries. */
 	bool bStaffPrepares = false;
 	/** (Release 2, spystaff.ts) 'The enemy's spies serve his general': a staff's main effort gets an agent behind its sector and the watchers on it. */

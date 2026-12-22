@@ -11533,6 +11533,21 @@ namespace
 						]
 					];
 				}
+				// (Release 2, spychecks.ts 'Night patrols') An enemy army beside his front: men sent across by night to see what is there.
+				if (Army.bLook && !Army.PatrolButton.IsEmpty())
+				{
+					TrayOrders->AddSlot().Padding(22.0f, 0.0f, 0.0f, 0.0f)
+					[
+						SNew(SBox).ToolTipText(Army.PatrolTip)
+						[
+							SNew(SButton).ButtonStyle(Army.bPatrolCan ? &EndMonthStyle : &PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false).IsEnabled(Army.bPatrolCan)
+							.OnClicked_Lambda([this, PatrolTo = Army.PatrolRegion]() { if (Controller.IsValid()) { Controller->UnitCardOrder(FString::Printf(TEXT("spyrep:patrol:%d"), PatrolTo)); } return FReply::Handled(); })
+							[
+								SNew(STextBlock).Text(Army.PatrolButton).Font(SmallCaps()).ColorAndOpacity(Army.bPatrolCan ? BrightBrass : Muted)
+							]
+						]
+					];
+				}
 				TrayOrders->AddSlot().Padding(Army.PendingButton.IsEmpty() ? 22.0f : 0.0f, 0.0f, 8.0f, 0.0f)
 				[
 					OrderButton(Army.bLook ? TEXT("CLOSE") : TEXT("PUT DOWN"), false, [this, bLook = Army.bLook]() { if (Controller.IsValid()) { if (bLook) { Controller->StopLooking(); } else { Controller->PutDownArmy(); } } })
