@@ -144,6 +144,11 @@ namespace FieldNotesStore
 		return FeatureOn() && FParse::Param(FCommandLine::Get(), TEXT("TheaterPracticeNotes"));
 	}
 
+	bool GivenOne()
+	{
+		return Words() != nullptr && Book().bGiven;
+	}
+
 	void StartOver()
 	{
 		if (!PracticeOn() || !Words())
@@ -152,7 +157,7 @@ namespace FieldNotesStore
 		}
 		Book().StartOver();
 		Save();
-		UE_LOG(LogTheater, Display, TEXT("Field notes: PRACTISE WITH STAFF NOTES: from the first note again, the campaign map's owed on"));
+		UE_LOG(LogTheater, Display, TEXT("Field notes: STAFF NOTES FROM THE FIRST: from the first note again, the campaign map's owed on"));
 	}
 
 	bool TakeOnAsked()

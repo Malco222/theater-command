@@ -52,10 +52,15 @@ namespace FieldNotes
 		std::vector<std::string> Seen;
 		/** The closing note has been shown. */
 		bool bClosed = false;
+		/** At least one note has ever been put in front of him, done or not: the practice card offers them "from the first"
+		 * only then (the UI director's mark, 28 November 2026). Written the first time one is raised, and never unwritten:
+		 * StartOver and ArmAgain clear what is done, not that he was given them. A notebook from before it was kept has
+		 * none: there, a note done or the closing note shown says so. */
+		bool bGiven = false;
 		/** NOTES OFF pressed in a battle: the campaign map's staff notes are still to be turned off (one switch), kept
 		 * in the notebook so that a game quit from the battle still owes it at the next start. */
 		bool bMapOffOwed = false;
-		/** The practice battle's PRACTISE WITH STAFF NOTES pressed on the front door (release 2): the campaign map's are
+		/** The practice battle's STAFF NOTES FROM THE FIRST pressed on the front door (release 2): the campaign map's are
 		 * still to be turned on (one switch), owed as the off is. */
 		bool bMapOnOwed = false;
 
@@ -67,8 +72,8 @@ namespace FieldNotes
 		bool AllDone(const Words& W) const;
 		/** On again; when every note was done, all of them armed again (FIRST COMMAND's rule for its ten). */
 		void ArmAgain(const Words& W);
-		/** From the first note again (the practice battle's PRACTISE WITH STAFF NOTES): on, none done, the closing note
-		 * not yet shown, and the map's owed on in place of any off. The tips seen stay seen. */
+		/** From the first note again (the practice battle's STAFF NOTES FROM THE FIRST): on, none done, the closing note
+		 * not yet shown, and the map's owed on in place of any off. The tips seen stay seen, and that he was given one. */
 		void StartOver();
 	};
 

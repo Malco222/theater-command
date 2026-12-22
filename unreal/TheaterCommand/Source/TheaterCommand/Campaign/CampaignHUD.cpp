@@ -24850,17 +24850,33 @@ namespace
 				}
 				return FReply::Handled();
 			};
+			// (release 2, -TheaterPracticeNotes beside -TheaterFieldNotes; the UI director, 28 November 02:16Z: "the way in
+			// must be the press the eye lands on". With the notes' row on, the card is the one lit press on this page: a brass
+			// edge, and at its foot the press's own words, as the custom battle's. No key cap, for no key opens it: ENTER does
+			// nothing on this page, and cannot be given to this card alone, since the scenarios' cards stand on the page above
+			// it, any of them as likely his choice, and the card itself is below them, out of sight till he scrolls.)
+			const bool bLit = FieldNotesStore::PracticeOn();
+			if (bLit)
+			{
+				Body->AddSlot().AutoHeight().Padding(0.0f, 9.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("FIGHT THE BATTLE"))).Font(Font(TEXT("Bold"), 13, 200)).ColorAndOpacity(BrightBrass)
+				];
+			}
 			// The card, pressed anywhere, opens the battle.
-			const TSharedRef<SWidget> Card = SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(14.0f, 10.0f, 14.0f, 12.0f)).IsFocusable(false)
+			const TSharedRef<SWidget> Card = SNew(SButton).ButtonStyle(bLit ? &PickedCard : &PlainButton).ContentPadding(FMargin(14.0f, 10.0f, 14.0f, 12.0f)).IsFocusable(false)
 				.OnClicked_Lambda([Open]() { return Open(false); })
 				[
 					Body
 				];
 			// (release 2, -TheaterPracticeNotes beside -TheaterFieldNotes; Brian's yes, 28 November 00:09Z: the practice
 			// battle is where the staff notes are learnt without a campaign at stake. Under the card, never inside its button
-			// (the pre-check's note: one press, one battle): a line that says whether they come with it as it stands, and
-			// STAFF NOTES FROM THE FIRST, which begins them again from the first note and opens the battle. The UI
-			// director's and the design director's words, 28 November.)
+			// (the pre-check's note: one press, one battle): till he has been given a staff note, one line, that they come
+			// with it; once he has, the line that they can start again and STAFF NOTES FROM THE FIRST, which begins them again
+			// from the first note and opens the battle: the second press, an outline, its words in full cream, no key of its
+			// own. Read each frame, for the practice battle this card opens is where the first is given. With the notes
+			// turned off before any was given neither would be true, so neither is said: the Guide turns them on. The UI
+			// director's words and rule, 28 November 02:16Z.)
 			if (!FieldNotesStore::PracticeOn())
 			{
 				return Card;
@@ -24873,20 +24889,20 @@ namespace
 					+ SVerticalBox::Slot().AutoHeight().Padding(14.0f, 8.0f, 14.0f, 0.0f)
 					[
 						SNew(STextBlock).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Brass).AutoWrapText(true).LineHeightPercentage(1.15f)
+						.Visibility_Lambda([]() { return FieldNotesStore::GivenOne() || FieldNotesStore::Shown() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })
 						.Text_Lambda([]()
 						{
-							const FieldNotes::Words* Notes = FieldNotesStore::Words();
-							const bool bComing = FieldNotesStore::Shown() && Notes && !FieldNotesStore::Book().AllDone(*Notes);
-							return FText::FromString(bComing ? TEXT("Your staff notes come with it, one short note at a time.")
-								: TEXT("Your staff notes can start again from the first, one short note at a time. They come back on the campaign map too."));
+							return FText::FromString(FieldNotesStore::GivenOne() ? TEXT("Your staff notes can start again from the first, one short note at a time.")
+								: TEXT("Your staff notes come with it, one short note at a time."));
 						})
 					]
 					+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left).Padding(14.0f, 6.0f, 14.0f, 0.0f)
 					[
 						SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(10.0f, 4.0f)).IsFocusable(false)
+						.Visibility_Lambda([]() { return FieldNotesStore::GivenOne() ? EVisibility::Visible : EVisibility::Collapsed; })
 						.OnClicked_Lambda([Open]() { return Open(true); })
 						[
-							SNew(STextBlock).Text(FText::FromString(TEXT("STAFF NOTES FROM THE FIRST"))).Font(Font(TEXT("Bold"), 11, 140)).ColorAndOpacity(BrightBrass)
+							SNew(STextBlock).Text(FText::FromString(TEXT("STAFF NOTES FROM THE FIRST"))).Font(Font(TEXT("Bold"), 11, 140)).ColorAndOpacity(Cream)
 						]
 					];
 		}

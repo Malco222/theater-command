@@ -201,6 +201,8 @@ namespace FieldNotes
 		B.Done = Strings(Root["done"]);
 		B.Seen = Strings(Root["seen"]);
 		B.bClosed = Root["closed"].Truth(false);
+		// (a notebook from before "given" was kept: a note done, or the closing note shown, says that he was given one)
+		B.bGiven = Root["given"].Truth(false) || !B.Done.empty() || B.bClosed;
 		B.bMapOffOwed = Root["mapOff"].Truth(false);
 		B.bMapOnOwed = Root["mapOn"].Truth(false) && !B.bMapOffOwed;
 		return B;
@@ -209,7 +211,7 @@ namespace FieldNotes
 	std::string WriteBook(const Book& B)
 	{
 		return std::string("{\"on\":") + (B.bOn ? "true" : "false") + ",\"done\":" + Listed(B.Done) + ",\"seen\":" + Listed(B.Seen)
-			+ ",\"closed\":" + (B.bClosed ? "true" : "false") + (B.bMapOffOwed ? ",\"mapOff\":true" : "") + (B.bMapOnOwed ? ",\"mapOn\":true" : "") + "}\n";
+			+ ",\"closed\":" + (B.bClosed ? "true" : "false") + (B.bMapOffOwed ? ",\"mapOff\":true" : "") + (B.bMapOnOwed ? ",\"mapOn\":true" : "") + (B.bGiven ? ",\"given\":true" : "") + "}\n";
 	}
 
 	// ---- The desk ----
@@ -372,7 +374,10 @@ namespace FieldNotes
 			if (!B.IsDone(N.Id) && !Has(LaterNow, N.Id) && Eligible(N, F))
 			{
 				Raise(static_cast<int>(K), F);
-				return false;
+				// (the first ever put in front of him is written down: the practice card then offers them from the first)
+				const bool bFirst = !B.bGiven;
+				B.bGiven = true;
+				return bFirst;
 			}
 		}
 		if (B.AllDone(W) && !B.bClosed && !W.Closing.Heading.empty())

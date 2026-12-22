@@ -2,7 +2,7 @@
 // (-TheaterStaffWhisper, StaffWhisper.h): ALandBattle's part. It begins the desk once his
 // general's screen first comes up, reads the battle's facts for it each frame (his screen, the setup step, his view,
 // his hand, his orders, the pace, the unit under his pointer, the clock), and writes the notebook out when a note is
-// stamped or the notes are turned off. The note itself is drawn by SLandBattleScreen (FieldNotes.h has the rest).
+// stamped, the first is ever given, or the notes are turned off. The note itself is drawn by SLandBattleScreen (FieldNotes.h has the rest).
 
 #include "Battle/LandBattle.h"
 
@@ -22,6 +22,7 @@ namespace
 		}
 		Kept.bOn = Now.bOn;
 		Kept.bClosed = Kept.bClosed || Now.bClosed;
+		Kept.bGiven = Kept.bGiven || Now.bGiven;
 		FieldNotesStore::Save();
 	}
 

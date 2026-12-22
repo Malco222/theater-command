@@ -8244,7 +8244,7 @@ void ACampaignPlayerController::AskLessons()
 	{
 		LessonActsOwed.Insert(FString(TEXT("off")), 0);
 	}
-	// (and the practice battle's PRACTISE WITH STAFF NOTES turned them on from the first: the map's on too)
+	// (and the practice battle's STAFF NOTES FROM THE FIRST turned them on from the first: the map's on too)
 	else if (FieldNotesStore::TakeOnAsked())
 	{
 		LessonActsOwed.Insert(FString(TEXT("on")), 0);

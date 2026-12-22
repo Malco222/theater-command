@@ -424,9 +424,24 @@ int main(int Argc, char** Argv)
 			Check(Guard != std::string::npos && Press != std::string::npos && Guard < Press, "STAFF NOTES FROM THE FIRST only with its row on");
 			Check(Made != std::string::npos && Made < Guard && Practice.find("Body\n\t\t\t\t];", Made) < Guard,
 				"the card's own button is shut before the line and the press, so they are never a button inside its button");
-			Check(Practice.find("TEXT(\"Your staff notes come with it, one short note at a time.\")") != std::string::npos
-				&& Practice.find("TEXT(\"Your staff notes can start again from the first, one short note at a time. They come back on the campaign map too.\")") != std::string::npos,
-				"the practice line's two sayings, the directors' words");
+			// (the card's two states, by whether a staff note was ever given: before, the one line and no second press; after,
+			// the line that they can start again and the press. The UI director's words, 28 November 02:16Z.)
+			Check(Practice.find("FieldNotesStore::GivenOne() ? TEXT(\"Your staff notes can start again from the first, one short note at a time.\")\n\t\t\t\t\t\t\t\t: TEXT(\"Your staff notes come with it, one short note at a time.\")") != std::string::npos
+				&& Practice.find("They come back on the campaign map too") == std::string::npos,
+				"the practice line's two sayings: they come with it till one was given, they can start again once one was");
+			const size_t Shown = Practice.rfind(".Visibility_Lambda([]() { return FieldNotesStore::GivenOne() ? EVisibility::Visible : EVisibility::Collapsed; })", Press);
+			Check(Shown != std::string::npos && Shown > Guard && Practice.find("SNew(SButton)", Shown) > Press, "STAFF NOTES FROM THE FIRST stands only once a staff note was given, asked each frame");
+			Check(Practice.find(".Visibility_Lambda([]() { return FieldNotesStore::GivenOne() || FieldNotesStore::Shown() ? EVisibility::HitTestInvisible : EVisibility::Collapsed; })") != std::string::npos,
+				"the line is never false: with the notes off and none ever given, it is not said");
+			// (one bright press: the card's own begin, brass edged and in bright brass; the second an outline in full cream; no
+			// key cap on either, for no key opens them)
+			const size_t Lit = Practice.find("const bool bLit = FieldNotesStore::PracticeOn();"), Begin = Practice.find("TEXT(\"FIGHT THE BATTLE\")");
+			Check(Lit != std::string::npos && Lit < Made && Practice.find("ButtonStyle(bLit ? &PickedCard : &PlainButton)", Made) < Guard, "the card is brass edged with its row on, and plain, as it was, with it off");
+			Check(Begin != std::string::npos && Begin > Practice.find("if (bLit)", Lit) && Begin < Made && Practice.substr(Begin, Practice.find('\n', Begin) - Begin).find("ColorAndOpacity(BrightBrass)") != std::string::npos,
+				"its begin is in bright brass at the card's foot, only with its row on");
+			Check(Press != std::string::npos && Practice.substr(Press, Practice.find('\n', Press) - Press).find("ColorAndOpacity(Cream)") != std::string::npos && Practice.rfind("ButtonStyle(&PlainButton)", Press) > Guard,
+				"STAFF NOTES FROM THE FIRST is the second press: an outline, its words in full cream");
+			Check(Practice.find("KeyCap(") == std::string::npos, "no key cap on the card: no key opens it");
 			Check(Practice.find("Open(true)") != std::string::npos && Practice.find("Open(false)") != std::string::npos, "the press opens the battle with the notes over, the card as before without");
 			const size_t Over = Practice.find("FieldNotesStore::StartOver()"), Spawn = Practice.find("SpawnActor<ALandBattle>");
 			Check(Over != std::string::npos && Spawn != std::string::npos && Over < Spawn && Practice.find("TActorIterator<ALandBattle>(World)") < Over,
@@ -612,6 +627,25 @@ int main(int Argc, char** Argv)
 		Check(OverRead.bMapOnOwed && OverRead.bOn && OverRead.Done.empty(), "the map's owed on, kept across a quit");
 		Check(FieldNotes::WriteBook(FieldNotes::Book()).find("mapOn") == std::string::npos, "none owed on: the notebook as before");
 		Check(!FieldNotes::ReadBook("{\"on\":false,\"mapOff\":true,\"mapOn\":true}").bMapOnOwed, "owed both ways (a hand-made notebook): the off stands");
+
+		// (given: written the first time a note is put in front of him, done or not; kept through the notes begun again and
+		// armed again; read back; a notebook from before it was kept says so by a note done or the closing note shown)
+		Check(!FieldNotes::Book().bGiven && !FieldNotes::ReadBook("").bGiven && !FieldNotes::ReadBook("{\"on\":true}").bGiven, "given: a new player's notebook has been given none");
+		Check(FieldNotes::WriteBook(FieldNotes::Book()).find("given") == std::string::npos, "given: none given, the notebook as before");
+		FieldNotes::Book Given;
+		Given.bGiven = true;
+		Check(FieldNotes::ReadBook(FieldNotes::WriteBook(Given)).bGiven, "given: read back as written, though no note was done");
+		Given.StartOver();
+		Check(Given.bGiven && FieldNotes::ReadBook(FieldNotes::WriteBook(Given)).bGiven, "given: kept through STAFF NOTES FROM THE FIRST");
+		for (const FieldNotes::Note& N : W.Notes)
+		{
+			Given.MarkDone(N.Id);
+		}
+		Given.ArmAgain(W);
+		Check(Given.Done.empty() && Given.bGiven, "given: kept when FIRST COMMAND arms them all again");
+		Check(FieldNotes::ReadBook("{\"on\":true,\"done\":[\"look\"],\"seen\":[],\"closed\":false}").bGiven, "given: an old notebook with a note done was given one");
+		Check(FieldNotes::ReadBook("{\"on\":true,\"done\":[],\"seen\":[],\"closed\":true}").bGiven, "given: an old notebook whose closing note was shown was given one");
+		Check(!FieldNotes::ReadBook("{\"on\":false,\"done\":[],\"seen\":[\"fight\"],\"closed\":false}").bGiven, "given: an old notebook with only the attack card's tip seen was not");
 		FieldNotes::Desk Again2;
 		Again2.Begin(W, Over, true);
 		FieldNotes::Facts First;
@@ -633,15 +667,17 @@ int main(int Argc, char** Argv)
 		P.Frames(0.5);
 		Check(P.Up() == "ground", "setting out: the first note is the ground's (" + P.Up() + ")");
 		Check(P.Desk.Now().Number == 1 && P.Desk.Now().Of == 7, "1 OF 7");
+		Check(P.Saved.bGiven && P.Saved.Done.empty() && P.Saves == 1, "given: the first note ever put in front of him is written down as it goes up");
 		P.F.Placed = 1;
 		P.Frames(0.2);
 		Check(!P.Desk.Now().bStamped, "a deed done in the note's first second does not stamp it yet");
 		P.Frames(1.0);
-		Check(P.Desk.Now().bStamped && P.Saved.IsDone("ground") && P.Saves == 1, "a unit set down: stamped DONE and saved");
+		Check(P.Desk.Now().bStamped && P.Saved.IsDone("ground") && P.Saves == 2, "a unit set down: stamped DONE and saved");
 		P.Frames(2.0);
 		Check(P.Up() == "-", "the stamp goes in two seconds at most, then a quiet");
 		P.Frames(1.5);
 		Check(P.Up() == "look", "the view's note next, while he still sets out (" + P.Up() + ")");
+		Check(P.Saves == 2, "given: written once, not with every note");
 		P.F.LookX += 10.0;
 		P.Frames(2.0);
 		Check(!P.Desk.Now().bStamped, "10 m is not a look round");

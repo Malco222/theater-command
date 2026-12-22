@@ -6,8 +6,8 @@
 
 /**
  * Field notes' engine side (release 2): the switch, the words file and the player's notebook (FieldNotes.h is the plain
- * part). One notebook for the whole game, read once and written whenever a note is stamped, a tip seen or the notes
- * turned off: the battle's desk and the campaign's attack card share it.
+ * part). One notebook for the whole game, read once and written whenever a note is stamped, the first is ever given, a
+ * tip seen or the notes turned off: the battle's desk and the campaign's attack card share it.
  *
  * - Shown only with -TheaterFieldNotes on the command line (the ship list's row "fieldnotes", OFF until Brian's Mac and
  *   the UI director pass it).
@@ -42,7 +42,10 @@ namespace FieldNotesStore
 	/** The practice battle with the staff notes (release 2): the ship list's row "practicenotes" (-TheaterPracticeNotes),
 	 * which works only beside the field notes' own row. */
 	bool PracticeOn();
-	/** PRACTISE WITH STAFF NOTES pressed: the notes from the first again (Book::StartOver), written out; the campaign
+	/** The practice card may offer them from the first: the words read, and one was given to him at some time (Book's
+	 * bGiven). Asked each frame the card shows, for the battle it opens is where the first is given. */
+	bool GivenOne();
+	/** STAFF NOTES FROM THE FIRST pressed: the notes from the first again (Book::StartOver), written out; the campaign
 	 * map's staff notes owed on (TakeOnAsked, once), the one switch. */
 	void StartOver();
 	bool TakeOnAsked();
