@@ -9,6 +9,7 @@ Lancaster, brought into the game as models of their own names beside today's, as
                                                                                  SturmovikFine.json, BomberFine.json and
                                                                                  LancasterFine.json
     /home/user/blender-env/venv/bin/python Tools/plane_shade.py Content/Models/{He111,Stuka,Sturmovik,Bomber,Lancaster}Fine.json
+    /home/user/blender-env/venv/bin/python Tools/plane_crew.py Content/Models   the He 111's belly gunner (and the B-17's two men)
     (--only=Lancaster: that one alone; the others' files as they are)
     python3 Tools/planes_fine.py --check Content/Models                         check the five files, change nothing
 

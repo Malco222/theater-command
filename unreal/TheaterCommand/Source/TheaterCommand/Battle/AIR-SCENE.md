@@ -2881,3 +2881,21 @@ with what they send (nothing of it is in any recording today, so every golden st
    Unreal-only: AirBattle.cpp (the list of files that must be in the build, now five), LandLive.cpp and
    Release2Ship.cpp (the row's words). Not seen on the Mac yet. Look for: a deep-chested Lancaster with a tall framed
    canopy, round glazed turrets and fine panel lines; airscrews on their spinners; nothing popping at 300 to 450 m.
+
+109. **A man at every gun** (release 2 pass 4, 22 December 2026, branch air4/crew; Brian, 26 November: every gun position
+   on an aircraft manned). The finer B-17 drew nobody at her two cheek guns or her radio room gun, and the finer He 111
+   nobody at her belly gondola's guns. `Tools/plane_crew.py` adds, at the end of each near shape's lists, copies of men
+   already in the file, their arms and legs bent at the joints to the new place: the B-17's navigator, seated behind the
+   bombardier at the starboard cheek gun (one man serves both), and her radio operator, facing aft with his head up under
+   the hatch's glass; the He 111's belly gunner, lying in the gondola with his hands on the rear gun. Each belongs to the
+   body, his forearms, gloves and grips to his gun's part, as the waist gunners'. No row, no switch: they are in the files
+   the rows `b17Fine` and `flyPlanesFine` read, and nothing that was in those files moved. The far shapes are as they were
+   (they draw no waist gunner either). Their shade is plane_shade.py's own law for their points alone; the B-17's finish
+   file (item 101) has their points too. Do not run plane_shade.py over the two files again (see plane_crew.py).
+   Cost: 6,662 triangles a close-up B-17 (142,896 to 149,558), 53,296 for eight; 3,090 a He 111 (76,017 to 79,107).
+   Known: the He 111's belly gunner cannot be seen from outside, as her gondola's windows are glass laid on whole skin;
+   opening them is the modeller's work. Under the radio hatch's glass the B-17 has whole skin too, 0.25 m down: the
+   operator's head and hands stand up through it, the rest of him is under it. Tests: plane_crew.py --check, and every
+   test that reads the two files. Unreal-only: AirBattle.cpp, B17SheenRead's count of her near points (149929). Look
+   for: a second man behind the bombardier through the nose glass and the cheek windows, and a head behind the gun in the
+   hatch on her back.
