@@ -253,10 +253,13 @@ export function aiSqueeze(g: Game, nat: string): void {
   const h = hardness(g, nat), stop = A.stop + A.span * h;
   const land = occupiedLand(g, nat);
   if (!land.length) return;
+  // (It keeps the peace along the roads its own lorries took last month: a band there costs the front more than the
+  // province could give. What the player reads on his own columns' roads, a staff reads on its own.)
+  const roads = new Set((g.columns?.[nat] ?? []).flatMap((run) => run.path));
   let on = 0;
   for (const r of land) {
     if (!squeezed(g, r)) continue;
-    if (!n.atWar.length || angerOf(g, r) >= stop) easeLand(g, nat, r.id); else on++;
+    if (!n.atWar.length || angerOf(g, r) >= stop || roads.has(r.id)) easeLand(g, nat, r.id); else on++;
   }
   if (!n.atWar.length) return;
   const short = (n.res?.oilMet ?? 1) < 1 || (n.res?.supMet ?? 1) < 1 || n.pp < A.poor * upkeep(g, nat).reduce((t, l) => t + l.amount, 0);
@@ -265,7 +268,7 @@ export function aiSqueeze(g: Game, nat: string): void {
   const fresh: Region[] = [];
   for (const r of land) {
     if (fresh.length >= Math.min(A.each, room)) break;
-    if (squeezed(g, r) || angerOf(g, r) > A.again || r.since >= g.turn) continue;
+    if (squeezed(g, r) || angerOf(g, r) > A.again || r.since >= g.turn || roads.has(r.id)) continue;
     if (squeezeLand(g, nat, r.id) === null) fresh.push(r);
   }
   // (The people tell their own side of it.)

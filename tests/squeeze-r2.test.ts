@@ -180,6 +180,17 @@ describe('the computer countries', () => {
     const stop = SQUEEZE.ai.stop + SQUEEZE.ai.span * hardness(g, 'GER') + SQUEEZE.month;
     for (const o of Object.values(g.occ ?? {})) expect(o.anger).toBeLessThanOrEqual(stop);
   });
+  it('take nothing more along the roads of their own supply columns', () => {
+    const { g } = held();
+    for (const r of g.regions.filter((x) => x.owner === 'POL')) { r.ctrl = 'GER'; r.since = 1; }
+    g.nations.GER.pp = 0;
+    const land = occupiedLand(g, 'GER'), road = land.slice(0, 3).map((r) => r.id);
+    expect(land.length).toBeGreaterThan(3);
+    g.columns = { GER: [{ path: road, divs: 3, lorries: 300, lost: 0, share: 1, hits: [] }] };
+    expect(squeezeLand(g, 'GER', road[0])).toBeNull(); // (one ordered before the lorries came that way is lifted)
+    for (let k = 0; k < 14; k++) { aiSqueeze(g, 'GER'); for (const id of road) expect(squeezed(g, g.regions[id])).toBe(false); squeezeMonth(g); g.turn++; }
+    expect(Object.keys(g.occ ?? {}).length).toBeGreaterThan(0);
+  });
   it('leave the player\'s own land to the player', () => {
     const { g, r } = held();
     g.human = 'GER'; g.nations.GER.pp = 0;

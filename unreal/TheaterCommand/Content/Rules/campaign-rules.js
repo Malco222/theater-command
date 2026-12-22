@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 7f960482 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 835d20d66 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -53051,8 +53051,8 @@
     factory: 0.35,
     _words: "The anger as the player reads it: each word from its figure up.",
     words: [[0, "QUIET"], [15, "SULLEN"], [40, "ANGRY"], [70, "SEETHING"]],
-    _ai: "The computer's staffs, by the same rules, on their own ground only. How hard a country squeezes is drawn from the campaign's seed for each country, so it differs from war to war: from 'least' to 'most' (0 to 1). A country at war thinks of it 'calm' times that share of the months, always that share when its troops went short of oil or supplies last month or its treasury is under 'poor' months of its upkeep; it takes at most 'each' provinces a month, the richest first, and never more than that share of all it occupies. It lifts the order when the anger there reaches 'stop' + 'span' times its hardness, and does not come back until it has died down to 'again'.",
-    ai: { least: 0.15, most: 0.85, calm: 0.35, poor: 1, each: 2, stop: 30, span: 40, again: 10 }
+    _ai: "The computer's staffs, by the same rules, on their own ground only. How hard a country squeezes is drawn from the campaign's seed for each country, so it differs from war to war: from 'least' to 'most' (0 to 1). A country at war thinks of it 'calm' times that share of the months, always that share when its troops went short of oil or supplies last month or its treasury is under 'poor' months of its upkeep; it takes at most 'each' provinces a month, the richest first, and never more than that share of all it occupies. It lifts the order when the anger there reaches 'stop' + 'span' times its hardness (16 to 36: a loan of two to five months, the ones that pay, and never so long that the partisans begin to strike), and does not come back until it has died down to 'again'. It takes nothing more along the roads its own supply columns used last month, where a band would cost its front more than the province could give.",
+    ai: { least: 0.15, most: 0.85, calm: 0.35, poor: 1, each: 2, stop: 12, span: 28, again: 10 }
   };
 
   // ../../src/campaign/squeeze.ts
@@ -53213,10 +53213,11 @@
     const h = hardness(g2, nat), stop = A2.stop + A2.span * h;
     const land2 = occupiedLand(g2, nat);
     if (!land2.length) return;
+    const roads = new Set((g2.columns?.[nat] ?? []).flatMap((run) => run.path));
     let on2 = 0;
     for (const r of land2) {
       if (!squeezed(g2, r)) continue;
-      if (!n.atWar.length || angerOf(g2, r) >= stop) easeLand(g2, nat, r.id);
+      if (!n.atWar.length || angerOf(g2, r) >= stop || roads.has(r.id)) easeLand(g2, nat, r.id);
       else on2++;
     }
     if (!n.atWar.length) return;
@@ -53226,7 +53227,7 @@
     const fresh6 = [];
     for (const r of land2) {
       if (fresh6.length >= Math.min(A2.each, room2)) break;
-      if (squeezed(g2, r) || angerOf(g2, r) > A2.again || r.since >= g2.turn) continue;
+      if (squeezed(g2, r) || angerOf(g2, r) > A2.again || r.since >= g2.turn || roads.has(r.id)) continue;
       if (squeezeLand(g2, nat, r.id) === null) fresh6.push(r);
     }
     const heard = g2.human ? fresh6.filter((r) => same3(g2, g2.human, r.owner)) : [];
@@ -55316,7 +55317,7 @@
     gale: 0.05,
     heard: 2,
     raid: { cost: 3, reach: 4, base: 0.45, fleet: 0.2, guard: 0.2, least: 0.1, top: 0.8 },
-    _ai: "The computer's staffs, by the same rules and on what they know: a country at war with aircraft sets up at most one station a month where it would better the forecast for most of the skies it flies or fights under, when its treasury holds 'times' its price, 'chance' of the time a month (its own draw, so no two wars run alike), and at most 'most' at once. It raids a station it has heard of the same way, 'raids' of the time, where the odds are 'odds' or better.",
+    _ai: "The computer's staffs, by the same rules and on what they know: a country at war with aircraft sets up at most one station a month where it would better the forecast for most of the skies it flies or fights under, when its treasury holds 'times' its price, 'chance' of the time a month (its own draw, so no two wars run alike), and at most 'most' at once; a ship only off its side's own coasts, or where its side has a fleet at sea. It raids a station it has heard of the same way, 'raids' of the time, where the odds are 'odds' or better.",
     ai: { times: 4, chance: 0.35, most: 4, raids: 0.3, odds: 0.4 }
   };
 
@@ -55520,13 +55521,13 @@
     for (const r of g2.regions) {
       const h = r.seas.length && same4(g2, r.ctrl, nat) ? helps.get(zoneOfRegion(g2, r.id)) : void 0;
       if (!h || taken2.has(`post:${r.id}`)) continue;
-      out.push({ kind: "post", at: r.id, zone: zoneOfRegion(g2, r.id), helps: h, risk: r.nb.filter((j) => atWar(g2, nat, g2.regions[j].ctrl)).length, far: r.x + r.y });
+      out.push({ kind: "post", at: r.id, zone: zoneOfRegion(g2, r.id), helps: h, risk: r.nb.filter((j) => atWar(g2, nat, g2.regions[j].ctrl)).length, out: 0, far: r.x + r.y });
     }
     for (const s of g2.seas) {
       const h = near2[s.id] > 0 ? helps.get(zoneOfSea(g2, s.id)) : void 0;
       if (!h || taken2.has(`ship:${s.id}`)) continue;
       const seen2 = fleetsAt(g2, s.id, (x) => same4(g2, x, nat)) > 0;
-      out.push({ kind: "ship", at: s.id, zone: zoneOfSea(g2, s.id), helps: h, risk: seen2 ? fleetsAt(g2, s.id, (x) => atWar(g2, x, nat)) : 0, far: s.x + s.y });
+      out.push({ kind: "ship", at: s.id, zone: zoneOfSea(g2, s.id), helps: h, risk: seen2 ? fleetsAt(g2, s.id, (x) => atWar(g2, x, nat)) : 0, out: near2[s.id], far: s.x + s.y });
     }
     out.sort((a, b) => b.helps.length - a.helps.length || Math.min(1, a.risk) - Math.min(1, b.risk) || (a.kind === b.kind ? 0 : a.kind === "post" ? -1 : 1) || a.risk - b.risk || a.far - b.far || a.at - b.at);
     const count4 = /* @__PURE__ */ new Map();
@@ -55603,7 +55604,8 @@
     if (!n?.alive || !n.atWar.length || !g2.airFleets.some((f) => f.nat === nat && f.ftr + f.bmr > 0)) return;
     const A2 = WXS.ai;
     if (n.pp >= A2.times * WXS.post.cost && stationsOf(g2, nat).length < A2.most && draw6(g2, g2.turn, "build", nat) < A2.chance) {
-      const site = stationSites(g2, nat, 1).find((s) => s.risk === 0 && n.pp >= A2.times * WXS[s.kind].cost);
+      const safe = (s) => s.risk === 0 && (s.out <= 1 || fleetsAt(g2, s.at, (x) => same4(g2, x, nat)) > 0);
+      const site = stationSites(g2, nat, Infinity).find((s) => safe(s) && n.pp >= A2.times * WXS[s.kind].cost);
       if (site) orderStation(g2, nat, site.kind, site.at);
     }
     if (n.pp >= A2.times * WXS.raid.cost && draw6(g2, g2.turn, "hunt", nat) < A2.raids) {

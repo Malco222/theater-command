@@ -215,6 +215,8 @@ export interface StationSite {
   helps: number[];
   /** Enemy fleets known to be at sea there (a ship), or enemy ground next door (a post). */
   risk: number;
+  /** How many seas out from a harbour of its side a ship would lie: 1 is off its own coast. 0 for a post. */
+  out: number;
 }
 
 /** The zones, of those this country flies or fights under, whose forecast is not yet good. */
@@ -240,14 +242,14 @@ export function stationSites(g: Game, nat: string, perZone = 2): StationSite[] {
   for (const r of g.regions) {
     const h = r.seas.length && same(g, r.ctrl, nat) ? helps.get(zoneOfRegion(g, r.id)) : undefined;
     if (!h || taken.has(`post:${r.id}`)) continue;
-    out.push({ kind: 'post', at: r.id, zone: zoneOfRegion(g, r.id), helps: h, risk: r.nb.filter((j) => atWar(g, nat, g.regions[j].ctrl)).length, far: r.x + r.y });
+    out.push({ kind: 'post', at: r.id, zone: zoneOfRegion(g, r.id), helps: h, risk: r.nb.filter((j) => atWar(g, nat, g.regions[j].ctrl)).length, out: 0, far: r.x + r.y });
   }
   for (const s of g.seas) {
     const h = near[s.id] > 0 ? helps.get(zoneOfSea(g, s.id)) : undefined;
     if (!h || taken.has(`ship:${s.id}`)) continue;
     // (Only what his own ships would meet there: an enemy fleet he has no ship near is not told him here.)
     const seen = fleetsAt(g, s.id, (x) => same(g, x, nat)) > 0;
-    out.push({ kind: 'ship', at: s.id, zone: zoneOfSea(g, s.id), helps: h, risk: seen ? fleetsAt(g, s.id, (x) => atWar(g, x, nat)) : 0, far: s.x + s.y });
+    out.push({ kind: 'ship', at: s.id, zone: zoneOfSea(g, s.id), helps: h, risk: seen ? fleetsAt(g, s.id, (x) => atWar(g, x, nat)) : 0, out: near[s.id], far: s.x + s.y });
   }
   out.sort((a, b) => b.helps.length - a.helps.length || Math.min(1, a.risk) - Math.min(1, b.risk) || (a.kind === b.kind ? 0 : a.kind === 'post' ? -1 : 1) || a.risk - b.risk || a.far - b.far || a.at - b.at);
   const count = new Map<string, number>();
@@ -330,7 +332,9 @@ export function aiStations(g: Game, nat: string): void {
   if (!n?.alive || !n.atWar.length || !g.airFleets.some((f) => f.nat === nat && f.ftr + f.bmr > 0)) return;
   const A = WXS.ai;
   if (n.pp >= A.times * WXS.post.cost && stationsOf(g, nat).length < A.most && draw(g, g.turn, 'build', nat) < A.chance) {
-    const site = stationSites(g, nat, 1).find((s) => s.risk === 0 && n.pp >= A.times * WXS[s.kind].cost);
+    // (A lone ship far out is a ship lost: the staff sends one beyond its own coasts only where it has a fleet at sea.)
+    const safe = (s: StationSite): boolean => s.risk === 0 && (s.out <= 1 || fleetsAt(g, s.at, (x) => same(g, x, nat)) > 0);
+    const site = stationSites(g, nat, Infinity).find((s) => safe(s) && n.pp >= A.times * WXS[s.kind].cost);
     if (site) orderStation(g, nat, site.kind, site.at);
   }
   if (n.pp >= A.times * WXS.raid.cost && draw(g, g.turn, 'hunt', nat) < A.raids) {

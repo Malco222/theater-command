@@ -205,6 +205,28 @@ describe('the computer countries', () => {
     }
     expect(JSON.stringify(wars[0].wx)).not.toBe(JSON.stringify(wars[1].wx));
   });
+  it('send no lone ship far out: only off their side\'s own coasts, or where it has a fleet at sea', () => {
+    const g = seat();
+    g.nations.GER.pp = 1000;
+    let ships = 0, kept = 0;
+    for (let k = 0; k < 60; k++) {
+      const before = new Set(stationsOf(g, 'GER').map((s) => `${s.kind}:${s.at}`));
+      const sites = new Map(stationSites(g, 'GER', Infinity).map((s) => [`${s.kind}:${s.at}`, s]));
+      aiStations(g, 'GER');
+      for (const s of stationsOf(g, 'GER')) {
+        if (before.has(`${s.kind}:${s.at}`)) continue;
+        kept++;
+        if (s.kind !== 'ship') continue;
+        ships++;
+        const fleet = g.fleets.some((f) => f.stance !== 'port' && f.zone === s.at && ['GER', 'ITA'].includes(f.nat));
+        expect(sites.get(`ship:${s.at}`)!.out <= 1 || fleet).toBe(true);
+      }
+      delete g.wx;
+      g.turn++;
+    }
+    expect(kept).toBeGreaterThan(5);
+    expect(ships).toBeGreaterThan(0);
+  });
   it('never touch the player\'s own', () => {
     const g = seat();
     aiStations(g, 'UK');

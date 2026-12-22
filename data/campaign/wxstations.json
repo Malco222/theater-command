@@ -25,6 +25,6 @@
   "gale": 0.05,
   "heard": 2,
   "raid": { "cost": 3, "reach": 4, "base": 0.45, "fleet": 0.2, "guard": 0.2, "least": 0.1, "top": 0.8 },
-  "_ai": "The computer's staffs, by the same rules and on what they know: a country at war with aircraft sets up at most one station a month where it would better the forecast for most of the skies it flies or fights under, when its treasury holds 'times' its price, 'chance' of the time a month (its own draw, so no two wars run alike), and at most 'most' at once. It raids a station it has heard of the same way, 'raids' of the time, where the odds are 'odds' or better.",
+  "_ai": "The computer's staffs, by the same rules and on what they know: a country at war with aircraft sets up at most one station a month where it would better the forecast for most of the skies it flies or fights under, when its treasury holds 'times' its price, 'chance' of the time a month (its own draw, so no two wars run alike), and at most 'most' at once; a ship only off its side's own coasts, or where its side has a fleet at sea. It raids a station it has heard of the same way, 'raids' of the time, where the odds are 'odds' or better.",
   "ai": { "times": 4, "chance": 0.35, "most": 4, "raids": 0.3, "odds": 0.4 }
 }
