@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>B-17 today and new</title>
+<meta name="claude:search" content="A 3D viewer of a Second World War B-17 bomber flying over clouds. Drag to turn it, pinch or scroll to come closer, jump to the nose, engines, gunners or tail, and slide between the older game model and a newly built, fully painted one.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Stencil+One&family=Saira:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--olive:#3f402a;--deep:#26271a;--yellow:#e6a92b;--white:#f3f1e6}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:#8fa9c4;color:var(--white);font:16px/1.4 Saira,system-ui,sans-serif;overflow:hidden}
+#view{flex:1 1 0;position:relative;overflow:hidden;touch-action:none}
+canvas{display:block;position:absolute;inset:0;width:100%;height:100%}
+header{position:absolute;left:12px;top:12px;max-width:min(340px,calc(100vw - 24px));background:var(--olive);padding:10px 14px 11px;border-radius:4px;box-shadow:inset 0 0 0 2px #0003;pointer-events:none}
+h1{margin:0;font:400 32px/1.05 "Saira Stencil One",Saira,sans-serif}
+header p{margin:4px 0 0;font-size:15px}
+footer{flex:none;background:var(--olive);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between}
+.set{display:flex;background:var(--deep);border-radius:4px}
+.spots{padding-right:28px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 34px),transparent);overflow-x:auto;scrollbar-width:none;flex:1 1 320px;background:none;gap:6px}
+button{font:600 15px/1 Saira,system-ui,sans-serif;color:var(--white);background:none;border:0;border-radius:4px;min-height:44px;padding:0 14px;white-space:nowrap;cursor:pointer}
+.spots button,#props{background:var(--deep);flex:none}
+.set button{flex:1 0 auto}
+button[aria-pressed=true]{background:var(--yellow);color:#1b1b10}
+button:focus-visible{outline:3px solid var(--white);outline-offset:-3px}
+#bar{position:absolute;top:0;bottom:0;width:44px;margin-left:-22px;cursor:ew-resize;touch-action:none;display:none}
+#bar::before{content:"";position:absolute;left:20px;width:4px;top:0;bottom:0;background:var(--white)}
+#bar i{position:absolute;left:0;top:50%;width:44px;height:44px;margin-top:-22px;border-radius:50%;background:var(--yellow);color:#1b1b10;display:grid;place-items:center;font:600 20px/1 Saira,sans-serif}
+.tag{position:absolute;top:50%;background:var(--olive);padding:4px 10px;border-radius:4px;font-size:14px;display:none;pointer-events:none;margin-top:44px}
+#wait{position:fixed;inset:0;display:grid;place-content:center;gap:12px;background:#8fa9c4;color:#1b1b10;text-align:center;padding:20px}
+#wait b{font-size:18px}
+#wait div{width:min(300px,70vw);height:10px;background:#fff8;border-radius:5px;overflow:hidden;margin:auto}
+#wait div i{display:block;height:100%;width:0;background:var(--olive)}
+@media(max-width:600px){h1{font-size:26px}header p{font-size:14px}footer{gap:8px}.set:not(.spots){flex:1 1 auto}}
+</style>
+</head>
+<body>
+<div id="view">
+<div id="bar" role="slider" tabindex="0" aria-label="Slide between today's B-17 and the new one" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><i>↔</i></div>
+<span class="tag" id="tagA">Today</span><span class="tag" id="tagB">New</span>
+<header><h1>B-17</h1><p id="say">New model. Drag to turn it, pinch or scroll to come closer.</p></header>
+</div>
+<footer>
+  <div class="set" id="which" role="group" aria-label="Which B-17">
+    <button id="m-old" data-m="old">Today</button><button id="m-both" data-m="both">Slide between</button><button id="m-new" data-m="new">New</button>
+  </div>
+  <div class="set spots" id="spots" role="group" aria-label="Look at"></div>
+  <button id="props" aria-pressed="false">Stop propellers</button>
+</footer>
+<div id="wait"><b id="msg">Rolling out the B-17</b><div><i id="done"></i></div></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+
+const $ = id => document.getElementById(id);
+const say = {
+  old: "Today's model, as it is in your game now.",
+  both: 'Left of the line is today, right of it is new. Drag the line.',
+  new: 'New model. Drag to turn it, pinch or scroll to come closer.'
+};
+// camera, looked at (x ahead of her, y up, z to her right)
+const spots = {
+  'Whole plane': [[24, 5.5, -20], [-1.2, .4, -1]],
+  Nose: [[12.6, 1.5, -4.4], [6.3, .3, 0]],
+  Cockpit: [[8.6, 3.0, -4.2], [4.6, 1.1, 0]],
+  Engines: [[10.2, 1.5, -8.6], [4.2, -.1, -4.6]],
+  'Top gunner': [[6.6, 3.6, -3.2], [3.1, 1.75, 0]],
+  'Waist gunner': [[-4.4, 1.1, -4.7], [-5.2, .15, 0]],
+  'Ball turret': [[-.4, -2.7, -4.2], [-2.8, -1.1, 0]],
+  Tail: [[-18.4, 2.6, -5.2], [-12.2, .7, 0]],
+  Underneath: [[7, -11, -13], [-.5, -.3, -1]]
+};
+const small = Math.min(screen.width, screen.height) < 700;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+try {
+  const R = new T.WebGLRenderer({antialias: true, powerPreference: 'high-performance'});
+  R.setPixelRatio(Math.min(devicePixelRatio, 2));
+  R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.shadowMap.autoUpdate = false;
+  // the same film the still pictures are printed on, with its stronger contrast
+  T.ShaderChunk.tonemapping_pars_fragment = T.ShaderChunk.tonemapping_pars_fragment.replace(
+    'vec3 CustomToneMapping( vec3 color ) { return color; }',
+    `vec3 CustomToneMapping( vec3 color ) {
+      vec3 c = AgXToneMapping( color );
+      c = pow( c, vec3( 1.32 ) ) * 1.12;
+      float g = dot( c, vec3( .2126, .7152, .0722 ) );
+      return saturate( mix( vec3( g ), c, 1.18 ) );
+    }`);
+  R.toneMapping = T.CustomToneMapping; R.toneMappingExposure = 1;
+  $('view').prepend(R.domElement);
+
+  // ---- files, with real progress
+  const N = small || R.capabilities.maxTextureSize < 4096 ? 2048 : 4096;
+  const sheets = ['skinA', 'skinB'].flatMap(s => [`${s}_colour_${N}.webp`, `${s}_normal_${N}.jpg`, `${s}_orm_2048.webp`]);
+  const names = ['new.glb', 'old.glb', 'light.bin', 'sky.jpg', 'star.png', '11.png', ...sheets];
+  const expect = (N === 4096 ? 9.5 : 6.5) * 1e6; let got = 0;
+  const F = {};
+  await Promise.all(names.map(async n => {
+    const r = await fetch(n); if (!r.ok) throw Error(n + ' did not load');
+    const rd = r.body.getReader(), parts = [];
+    for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length; $('done').style.width = Math.min(96, got / expect * 100) + '%'; }
+    F[n] = new Blob(parts);
+  }));
+  const picture = async (n, colour) => {
+    const t = new T.Texture(await createImageBitmap(F[n], {imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none'}));
+    t.flipY = false; t.anisotropy = 8; if (colour) t.colorSpace = T.SRGBColorSpace; t.needsUpdate = true; return t;
+  };
+
+  // ---- air: one round sky behind her, the same sky as her light, and the sun
+  const S = new T.Scene();
+  {
+    const h = new Uint16Array(await F['light.bin'].arrayBuffer()), q = new Uint16Array(512 * 256 * 4);
+    for (let i = 0, j = 0; i < h.length; i += 3, j += 4) { q[j] = h[i]; q[j + 1] = h[i + 1]; q[j + 2] = h[i + 2]; q[j + 3] = 15360; }
+    const t = new T.DataTexture(q, 512, 256, T.RGBAFormat, T.HalfFloatType);
+    t.mapping = T.EquirectangularReflectionMapping; t.minFilter = t.magFilter = T.LinearFilter; t.needsUpdate = true;
+    const pm = new T.PMREMGenerator(R); S.environment = pm.fromEquirectangular(t).texture; S.environmentIntensity = .85; t.dispose();
+    const u = URL.createObjectURL(F['sky.jpg']);
+    const sky = await new T.TextureLoader().loadAsync(u); sky.mapping = T.EquirectangularReflectionMapping; sky.colorSpace = T.SRGBColorSpace; S.background = sky;
+  }
+  const sun = new T.DirectionalLight(0xfff0d8, 7.6);
+  { const e = 20 * Math.PI / 180, a = -100 * Math.PI / 180; sun.position.set(Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)).multiplyScalar(40).add(new T.Vector3(-2, 0, 0)); }
+  sun.target.position.set(-2, 0, 0); sun.castShadow = true; sun.shadow.mapSize.setScalar(small ? 2048 : 4096);
+  Object.assign(sun.shadow.camera, {left: -14, right: 14, top: 9, bottom: -9, near: 15, far: 65}); sun.shadow.bias = -.0004; sun.shadow.normalBias = .02;
+  S.add(sun, sun.target);
+
+  // ---- the two machines
+  const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder);
+  const load = async n => (await L.parseAsync(await F[n].arrayBuffer(), '')).scene;
+  const fresh = await load('new.glb'), today = await load('old.glb');
+  const clear = o => { // panes: almost nothing of their own, only what the sky throws back
+    const m = o.material; m.color.set(0); m.transparent = true; m.opacity = m.name === 'glassdark' ? .45 : .1; m.roughness = .04; m.metalness = 0; m.envMapIntensity = 1.5;
+    m.blending = T.CustomBlending; m.blendSrc = T.OneFactor; m.blendDst = T.OneMinusSrcAlphaFactor; m.depthWrite = false; m.vertexColors = false; m.side = T.FrontSide; m.needsUpdate = true; o.renderOrder = 3;
+  };
+  const meshes = root => { const a = []; root.traverse(o => o.isMesh && a.push(o)); return a; };
+  for (const s of ['skinA', 'skinB']) {
+    const [c, n, o] = await Promise.all([picture(`${s}_colour_${N}.webp`, true), picture(`${s}_normal_${N}.jpg`), picture(`${s}_orm_2048.webp`)]);
+    for (const m of meshes(fresh)) if (m.material.name === s) {
+      Object.assign(m.material, {map: c, normalMap: n, roughnessMap: o, metalnessMap: o, roughness: 1, metalness: 1}); m.material.normalScale.set(1, -1); m.material.needsUpdate = true;
+    }
+  }
+  for (const m of meshes(fresh)) if (m.material.name.startsWith('glass')) clear(m); else m.castShadow = m.receiveShadow = true;
+  const pics = {star: await picture('star.png', true), 11: await picture('11.png', true)};
+  for (const m of meshes(today)) {
+    const n = m.material.name;
+    if (pics[n]) { m.material.map = pics[n]; m.material.polygonOffset = true; m.material.polygonOffsetFactor = -2; m.material.polygonOffsetUnits = -2; m.receiveShadow = true; m.renderOrder = 1; m.material.needsUpdate = true; }
+    else if (n === 'disc') { m.material.depthWrite = false; m.renderOrder = 4; }
+    else m.castShadow = m.receiveShadow = true;
+  }
+  S.add(fresh, today);
+
+  // ---- airscrews: still blades, or a turning blur
+  const disc = (() => {
+    const c = document.createElement('canvas'), w = c.width = c.height = 512, g = c.getContext('2d'), d = g.createImageData(w, w);
+    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) {
+      const X = (x + .5) / w * 2 - 1, Y = (y + .5) / w * 2 - 1, r = Math.hypot(X, Y); if (r > 1) continue;
+      let a = (Math.atan2(Y, X) / (2 * Math.PI) * 3 + 6) % 1; a = Math.min(a, 1 - a);          // three blades, each smeared
+      const smear = Math.exp(-((a / .13) ** 2)), i = (y * w + x) * 4, tip = r > .94 && r < .995;
+      d.data.set(tip ? [214, 160, 40] : [22, 22, 24], i);
+      d.data[i + 3] = 255 * Math.min(1, (tip ? .07 : .08) + smear * (tip ? .34 : .40)) * Math.min(1, (1 - r) * 60) * Math.min(1, Math.max(0, (r - .10) * 14));
+    }
+    g.putImageData(d, 0, 0); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
+    return new T.MeshBasicMaterial({map: t, transparent: true, depthWrite: false, side: T.DoubleSide, toneMapped: false});
+  })();
+  const hubs = [[5.12, .05, -6.08], [5.58, -.10, -3.06], [5.58, -.10, 3.06], [5.12, .05, 6.08]], discs = [];
+  hubs.forEach((p, i) => { const m = new T.Mesh(new T.CircleGeometry(1.765, 72), disc), g = new T.Group(); m.rotation.y = Math.PI / 2; m.renderOrder = 4; g.add(m); g.position.set(...p); g.rotation.x = i; fresh.add(g); discs.push(g); });
+  const blades = meshes(fresh).filter(m => /^(blade|tip)$/.test(m.material.name)), oldDiscs = [], oldBlades = [];
+  today.traverse(o => { if (o.name.startsWith('discs')) oldDiscs.push(o); if (o.name.startsWith('blades')) oldBlades.push(o); });
+  let turning = true;
+  const airscrews = () => { discs.forEach(o => o.visible = turning); blades.forEach(o => o.visible = !turning); oldDiscs.forEach(o => o.visible = turning); oldBlades.forEach(o => o.visible = !turning); $('props').textContent = turning ? 'Stop propellers' : 'Start propellers'; shade(); };
+
+  // ---- looking about
+  const C = new T.PerspectiveCamera(38, 1, .15, 400), O = new OrbitControls(C, R.domElement);
+  O.enableDamping = true; O.dampingFactor = .07; O.minDistance = 1.4; O.maxDistance = 90; O.zoomSpeed = .8; O.rotateSpeed = .7; O.autoRotate = !calm; O.autoRotateSpeed = .5;
+  let W = 1, H = 1, fly = null, mode = 'new', cut = .5, spot = 'Whole plane';
+  const far = () => Math.max(1, 1.35 / Math.max(C.aspect, .45));       // a tall phone stands further back
+  const place = n => { const [a, b] = spots[n], t = new T.Vector3(...b), p = new T.Vector3(...a); return [p.sub(t).multiplyScalar(n === 'Whole plane' || n === 'Underneath' ? far() : Math.min(far(), 1.5)).add(t), t]; };
+  const go = (n, now) => {
+    spot = n; const [p, t] = place(n);
+    for (const b of $('spots').children) b.setAttribute('aria-pressed', b.textContent === n);
+    if (now || calm) { C.position.copy(p); O.target.copy(t); O.update(); } else fly = {p0: C.position.clone(), t0: O.target.clone(), p, t, k: 0};
+    O.autoRotate = !calm && n === 'Whole plane';
+  };
+  for (const n in spots) { const b = document.createElement('button'); b.textContent = n; b.id = 'spot-' + n.toLowerCase().replaceAll(' ', '-'); b.onclick = () => go(n); $('spots').append(b); }
+  O.addEventListener('start', () => { O.autoRotate = false; fly = null; });
+
+  let shaded = null;
+  const shade = () => { shaded = null; };
+  const show = m => { // her shadows are worked out only when something changes
+    fresh.visible = m === 'new'; today.visible = m === 'old';
+    if (shaded !== m) { R.shadowMap.needsUpdate = true; shaded = m; }
+  };
+  const choose = m => {
+    mode = m; for (const b of $('which').children) b.setAttribute('aria-pressed', b.dataset.m === m);
+    $('say').textContent = say[m]; const on = m === 'both' ? 'block' : 'none';
+    $('bar').style.display = $('tagA').style.display = $('tagB').style.display = on; slide(cut);
+  };
+  const slide = v => {
+    cut = Math.min(.97, Math.max(.03, v)); const x = cut * W;
+    $('bar').style.left = x + 'px'; $('bar').setAttribute('aria-valuenow', Math.round(cut * 100));
+    $('tagA').style.right = W - x + 30 + 'px'; $('tagB').style.left = x + 30 + 'px';
+  };
+  $('which').onclick = e => e.target.dataset.m && choose(e.target.dataset.m);
+  $('props').onclick = () => { turning = !turning; airscrews(); };
+  $('bar').onpointerdown = e => { $('bar').setPointerCapture(e.pointerId); $('bar').onpointermove = q => slide((q.clientX - $('view').getBoundingClientRect().left) / W); };
+  $('bar').onpointerup = $('bar').onpointercancel = () => { $('bar').onpointermove = null; };
+  $('bar').onkeydown = e => { const d = {ArrowLeft: -.04, ArrowRight: .04}[e.key]; if (d) { slide(cut + d); e.preventDefault(); } };
+
+  const size = () => {
+    W = $('view').clientWidth; H = $('view').clientHeight;
+    R.setSize(W, H, false); C.aspect = W / H; C.updateProjectionMatrix(); slide(cut);
+  };
+  new ResizeObserver(size).observe($('view')); size(); airscrews(); choose('new'); go('Whole plane', true);
+
+  const clock = new T.Clock();
+  const draw = dt => {
+    if (fly) {
+      fly.k = Math.min(1, fly.k + dt / 1.5); const s = fly.k * fly.k * (3 - 2 * fly.k);
+      const a = fly.p0.clone().sub(fly.t0), b = fly.p.clone().sub(fly.t), r = a.length() + (b.length() - a.length()) * s;        // swing round her, never through her
+      const sa = new T.Spherical().setFromVector3(a), sb = new T.Spherical().setFromVector3(b); let d = sb.theta - sa.theta; d = ((d + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+      O.target.lerpVectors(fly.t0, fly.t, s); C.position.setFromSphericalCoords(r + Math.sin(Math.PI * s) * 2, sa.phi + (sb.phi - sa.phi) * s, sa.theta + d * s).add(O.target);
+      if (fly.k === 1) fly = null;
+    }
+    O.update();
+    if (turning) discs.forEach((g, i) => g.rotation.x += dt * (7 + i * .6));
+    const w = W, h = H;
+    if (mode === 'both') {
+      const x = Math.round(cut * w); R.setScissorTest(true);
+      R.setScissor(0, 0, x, h); show('old'); R.render(S, C);
+      R.setScissor(x, 0, w - x, h); show('new'); R.render(S, C); R.setScissorTest(false);
+    } else { show(mode); R.render(S, C); }
+  };
+  window.look = {go, choose, draw, stop: () => R.setAnimationLoop(null), C, O, S, R, slide, airscrews: v => { turning = v; airscrews(); }};
+  R.setAnimationLoop(() => draw(Math.min(clock.getDelta(), .1)));
+  $('done').style.width = '100%'; $('wait').remove();
+} catch (e) {
+  $('msg').textContent = 'The 3D view could not start here. Try the newest Safari or Chrome. (' + e.message + ')';
+  console.error(e);
+}
+</script>
+</body>
+</html>

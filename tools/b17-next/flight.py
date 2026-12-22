@@ -12,14 +12,16 @@ import stage as G, sky as K, shape as S
 SUN = (20.0, -100.0)          # height and bearing of the sun over the made-up clouds
 WORK = "/home/user/look"
 # view: camera, looked at, lens, roll, turn of the sky, height and bearing of the sun over HER
-V = {"hero": dict(at=(27.0, -23.0, 6.2), to=(0.4, -1.6, 0.9), lens=46, turn=-30.0),
+V = {"hero": dict(at=(27.0, -23.0, 6.2), to=(-0.6, -3.0, 0.6), lens=43, turn=-30.0),
      # the very place his Mac's picture of a bomb run was taken from (worked out from the picture: wing tips, nose, fin, turrets)
-     "game": dict(at=(25.5, 96.4, -27.07), to=(1.72, 0, 1.37), lens=132.66, roll=0.86, turn=205.0),
-     "low": dict(at=(24.0, -19.0, -2.6), to=(1.2, -1.9, 0.75), lens=42, turn=-35.0),
+     "game": dict(at=(25.5, 96.4, -27.07), to=(1.72, 0, 1.37), lens=132.66, roll=0.86, turn=205.0, ev=-0.3),
+     "low": dict(at=(24.0, -19.0, -2.6), to=(0.4, -3.1, 0.95), lens=39, turn=-35.0, ev=-0.15),
      "nose": dict(at=(13.4, -5.2, 1.3), to=(5.6, -0.4, .45), lens=48, turn=20.0),
-     "tail": dict(at=(-22.5, -11.5, 5.4), to=(-5.0, 0.6, 1.0), lens=48, turn=-30),
+     "tail": dict(at=(-22.5, -11.5, 5.4), to=(-5.0, 0.6, 1.0), lens=46, turn=62),
      "waist": dict(at=(-3.0, -9.0, 1.7), to=(-4.6, 0, 0.25), lens=50, turn=0),
      "engine": dict(at=(10.4, -8.2, 1.7), to=(3.9, -4.3, -0.1), lens=50, turn=0),
+     # five of them in a loose box, the nearest one filling the left of the picture
+     "fleet": dict(at=(23.0, -27.0, 3.4), to=(-9.0, 4.0, 2.2), lens=40, turn=-38.0, more=[(-54.8, 25.3, 11.7, 2), (-56.7, 106.6, 10.4, -2), (-98.8, 114.2, 27.1, 3), (-122.5, 38.7, 9.1, 1), (-172.3, 145.9, 20.6, 2), (-100.5, 234.8, 32.2, 0), (-253.5, 120.6, 46.2, 1), (-251.3, 164.3, 4.5, -1)]),
      "under": dict(at=(8.0, -17.0, -10.5), to=(0.2, -0.4, 0.0), lens=46, turn=0)}
 
 
@@ -30,6 +32,15 @@ def image(name, I):
     q = np.ones((h, w, 4), np.float32); q[..., :3] = I[::-1]
     im.pixels.foreach_set(q.ravel()); im.update(); im.pack()
     return im
+
+
+def more(obs, spots):
+    """others of her box: the same machine standing elsewhere (x, y, z, bank)"""
+    c = bpy.data.collections.new("her")
+    for ob in [o for o in bpy.context.scene.collection.objects if o.type in ("MESH", "EMPTY")]: c.objects.link(ob)
+    for x, y, z, b in spots:
+        e = bpy.data.objects.new("mate", None); e.instance_type = "COLLECTION"; e.instance_collection = c
+        e.location = (x, -y, z); e.rotation_euler = (math.radians(b), 0, 0); bpy.context.scene.collection.objects.link(e)
 
 
 def air(v, w, h, strength=0.85, sun=6.2):
@@ -166,6 +177,7 @@ def main():
     v = V[view]
     if which == "new": new(o("--tex", WORK + "/tex360"))
     else: old_scene()
+    if v.get("more"): more(None, v["more"])
     air(v, w, h)
     G.camera(v["at"], v["to"], v["lens"], v.get("roll", 0))
     sc = G.cycles(w, h, spp, 7)

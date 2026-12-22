@@ -321,6 +321,8 @@ def fuselage(kit):
     kit.add("fuselage", "skinA", "plane", P, n, fix(P, n, tri), uv_hull(P[:, 0], tt), np.stack([P[:, 0], girth(P[:, 0], tt)], 1), kind=K_HULL)
     for nm, mat in (("inside", "inside"), ("edge", "frame")):
         t = F[G == names.index(nm)]
+        if nm == "inside":          # in the sharp corners under the windscreen the lining would come through the skin
+            c = V[t].mean(1); t = t[~((c[:, 0] > 5.45) & (c[:, 0] < 5.95) & (np.abs(c[:, 1]) > 0.60) & (c[:, 2] > 0.62))]
         p, nn, q = smooth_normals(V, t, 40)
         kit.add("fuselage." + nm, mat, "plane", p, nn, q)
     for w in W:
@@ -458,6 +460,7 @@ def wings(kit):
         q0 = S.wing(yy, 0 * yy, 1)[:, 0]; q1 = S.wing(yy, 0 * yy + 1, 1)[:, 0]
         cc = np.clip((q0 - cen[:, 0]) / np.maximum(q0 - q1, 1e-6), 0, 1)
         up = cen[:, 2] > 0.5 * (S.wing(yy, cc, 1)[:, 2] + S.wing(yy, cc, -1)[:, 2])
+        up |= cc > 0.9992                                        # the blunt edge at the very back goes with the upper skin
         inside = cen[:, 1] < 0.501
         for top, sel in ((1, up & ~inside), (-1, ~up & ~inside)):
             tr = tri[sel]; uu, iv = np.unique(tr, return_inverse=True); pp = p[uu]; q = iv.reshape(-1, 3)

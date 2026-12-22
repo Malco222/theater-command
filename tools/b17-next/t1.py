@@ -8,4 +8,4 @@ D.everything(kit)
 n={}
 for p in kit.pieces: n[p.name.split('.')[0]]=n.get(p.name.split('.')[0],0)+len(p.T); assert not np.isnan(p.P).any() and not np.isnan(p.N).any(), p.name
 print(time.time()-t, sum(n.values()), n)
-import pickle; pickle.dump(kit, open('/home/user/look/kit.pkl','wb'))
+import pickle; pickle.dump(kit, open('/home/user/look/kit.pkl.part', 'wb')); import os; os.replace('/home/user/look/kit.pkl.part', '/home/user/look/kit.pkl')

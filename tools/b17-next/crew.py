@@ -4,8 +4,8 @@ import numpy as np
 from skimage.measure import marching_cubes
 from mesh import smooth_normals
 
-COL = {"jacket": (0.105, 0.050, 0.026), "fleece": (0.27, 0.19, 0.105), "trousers": (0.095, 0.085, 0.045), "boots": (0.035, 0.022, 0.015), "gloves": (0.07, 0.035, 0.02),
-       "helmet": (0.060, 0.030, 0.018), "face": (0.52, 0.29, 0.19), "mask": (0.075, 0.085, 0.070), "vest": (0.62, 0.38, 0.03), "strap": (0.33, 0.30, 0.22), "lens": (0.015, 0.018, 0.02), "rimm": (0.12, 0.10, 0.07)}
+COL = {"jacket": (0.044, 0.033, 0.024), "fleece": (0.20, 0.155, 0.10), "trousers": (0.075, 0.072, 0.045), "boots": (0.035, 0.022, 0.015), "gloves": (0.038, 0.026, 0.018),
+       "helmet": (0.034, 0.025, 0.018), "face": (0.52, 0.29, 0.19), "mask": (0.075, 0.085, 0.070), "vest": (0.62, 0.38, 0.03), "strap": (0.33, 0.30, 0.22), "lens": (0.015, 0.018, 0.02), "rimm": (0.12, 0.10, 0.07)}
 NAMES = list(COL)
 
 
@@ -34,7 +34,7 @@ def man(pelvis, chest, head, look, hands, elbows, knees, feet, vest=True, mask=T
         cap(sh[i], elbows[i], 0.073, 0.060, "jacket", 0.03)
         e = V(elbows[i]); w = e + (hh[i] - e) * 0.86
         cap(e, w, 0.060, 0.047, "jacket", 0.02)
-        cap(w - (hh[i] - e) * 0.05, w + (hh[i] - e) * 0.02, 0.055, 0.055, "fleece", 0.008)
+        cap(w - (hh[i] - e) * 0.05, w + (hh[i] - e) * 0.02, 0.055, 0.055, "gloves", 0.010)
         cap(w, hh[i], 0.040, 0.044, "gloves", 0.012)
         hip = pelvis + rt * (0.09 if i == 0 else -0.09) - up * 0.02
         cap(hip, knees[i], 0.092, 0.072, "trousers", 0.04)

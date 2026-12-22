@@ -368,7 +368,7 @@ def work(A, kd, P, col, rgh, met, hgt, info, px, chord, BOX):
             # ---- height
             cut = max(1 - seam / (ln * 1.6), 0.0)
             h -= 0.0011 * min(1.0, 0.0016 / ln) * cut
-            h += 0.00085 * ramp * np.sqrt(rv) if rv > 0 else 0.0
+            h += 0.00058 * ramp * np.sqrt(rv) if rv > 0 else 0.0
             h += 0.0011 * can
             fine = fbm(x * 90, y * 90, z * 90, 2) - 0.5
             h += 0.00006 * fine * (2.0 if fab else 1.0)
