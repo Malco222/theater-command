@@ -264,6 +264,7 @@ struct FMomentBanner
 	bool bTold = false; // it has a card of its own (Told)
 	FAnnouncement Told;
 	FYearCard Year; // valid for a new year
+	bool bResult = false; // (release 2, tc.UI.ResultRibbon) the result of a battle he sent in: K opens its card again
 };
 
 /**
@@ -1738,6 +1739,18 @@ public:
 	int32 ArmiesInHand() const { return ArmyRegion == INDEX_NONE ? 0 : HasAlongside() ? Alongside.Num() + 1 : 1; }
 	/** (Release 2, tc.UI.GroupOrder) Shift and a click takes another army in hand beside the one in hand. */
 	static bool IsGroupOrderStyle();
+	/**
+	 * (Release 2, tc.UI.ResultRibbon; Brian, 16 December 2026, of the campaign: "very choppy, clunky, and hard to navigate
+	 * and get really immersed in it"; the campaign audit's G5, "the battle result appears on the map".) After SEND THEM IN
+	 * the attack card puts itself down: the smoke rises on the map where the battle was fought, the ground changes hands
+	 * under his eye, and the result stands as a ribbon at the top of the map (the moment banner's own strip, so it needs
+	 * tc.UI.MomentBanner): who won, where, and what it cost. K opens the battle's whole card again; Enter, Esc and Space
+	 * put the ribbon away as they put the card away before; every click goes to the map. A battle he fought himself
+	 * keeps its card. -TheaterResultRibbon for a run, and a run that takes pictures has the ribbon only with it.
+	 */
+	static bool IsResultRibbonStyle();
+	/** (Release 2, tc.UI.ResultRibbon) A battle's result stands on the ribbon at this moment. */
+	bool IsResultUp() const;
 	/** The question at the month's end, put once a month when armies at the front have had no orders. */
 	struct FEndAsk
 	{
@@ -2692,6 +2705,15 @@ private:
 	void GatherMoments();
 	void TickMoments(float DeltaTime);
 	void ForgetMoments();
+	// ---- (release 2, tc.UI.ResultRibbon)
+	FFaceOff ResultCard; // the card of the result on the ribbon, as it stood when the battle had been fought: K opens it again
+	FString ResultWhen; // the month it was fought in: a result not read before the month's end is not told in the next
+	bool bOwnFight = false; // the result being told is of a battle he fought himself (LiveHandBack): its card stays up
+	/** The resolved card put down and its result told on the ribbon, in DISPATCHES, and by the moment it has earned. */
+	void ShowResultRibbon(bool bWon);
+	/** Enter, Esc and Space with a result on the ribbon: it is put away and the key goes no further. False with none up. */
+	bool PutAwayResult();
+	// ---- (end release 2)
 	void GoToMoment();
 	// ---- (end release 2)
 	bool bAdviserWanted = true; // the staff officer of the opening months

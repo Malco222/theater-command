@@ -3710,6 +3710,24 @@ bool ACampaignPlayerController::IsGroupOrderStyle()
 	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterGroupOrder"));
 	return bAsked || CVarGroupOrder.GetValueOnGameThread() != 0;
 }
+
+// ---- (release 2, tc.UI.ResultRibbon)
+namespace
+{
+	// (Release 2; Brian, 16 December 2026: "very choppy, clunky, and hard to navigate and get really immersed in it"; the
+	// campaign audit's G5: every attack ended on a card that held the screen until a key put it down, ten times in a great
+	// power's month.) After SEND THEM IN the card puts itself down and the result stands as a ribbon at the top of the map.
+	// -TheaterResultRibbon for a run; the ship list's row "resultribbon" sets it.
+	TAutoConsoleVariable<int32> CVarResultRibbon(
+		TEXT("tc.UI.ResultRibbon"), 0,
+		TEXT("1 after SEND THEM IN the attack card puts itself down and the battle's result stands as a ribbon at the top of the map (who won, where, the losses): K opens the whole card again, Enter, Esc or Space put the ribbon away, clicks go to the map; needs tc.UI.MomentBanner; a battle fought by hand keeps its card; 0 the result stands on the card until CONTINUE, as before (as -TheaterResultRibbon)."));
+}
+
+bool ACampaignPlayerController::IsResultRibbonStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterResultRibbon"));
+	return bAsked || CVarResultRibbon.GetValueOnGameThread() != 0;
+}
 // ---- (end release 2)
 
 void ACampaignPlayerController::OpenBuildDoor()
@@ -6863,6 +6881,12 @@ void ACampaignPlayerController::OpenHowToPlay()
 		// (release 2, tc.UI.GroupOrder: several armies and one order, said at the end of MOVING AND ATTACKING)
 		Guide.Sections.Last().Body += TEXT(" To send several armies with one order, pick one up, hold Shift and click the others: each wears the ring. A right-click on ground of yours or a friend's then marches them all there, this month or over the months. An attack is still ordered army by army, with its odds in front of you.");
 	}
+	if (IsResultRibbonStyle() && IsMomentBannerStyle())
+	{
+		// (release 2, tc.UI.ResultRibbon: where a battle's result is told, said where SEND THEM IN is said)
+		Guide.Sections.Last().Body = Guide.Sections.Last().Body.Replace(TEXT("SEND THEM IN fights it, CALL IT OFF does not."),
+			TEXT("SEND THEM IN fights it, CALL IT OFF does not. Once it is fought the card puts itself down: the smoke rises where they fought, and a ribbon at the top of the map says who won and what it cost. K opens the battle's whole card again, and Enter puts the ribbon away."));
+	}
 	Add(TEXT("WAR AND PEACE"),
 		TEXT("Marching onto amber ground means declaring war. The game first tells you who that country's friends are and what will follow, and nothing happens unless you say yes.\n")
 		TEXT("DIPLOMACY shows who is at war, where every neutral stands between the Axis and the Allies, and lets you court a neutral with political capital. ")
@@ -7056,6 +7080,10 @@ void ACampaignPlayerController::EnterKey()
 	{
 		return; // (Speed, b414 mark 1: an order is still being answered, and a hurried second press is not another order)
 	}
+	if (PutAwayResult())
+	{
+		return; // (release 2, tc.UI.ResultRibbon: Enter put the result's card down before, and now puts its ribbon away; it ends no month)
+	}
 	// (Rules 84.3.1; the second playtester's check of 84.3.) The map's own Enter never takes the press that put a card
 	// down, nor one hurried after it: Enter on CALL IT OFF or Esc, and a second Enter at once, opened the question
 	// before the month's end. A card put down by the mouse leaves it free.
@@ -7079,6 +7107,10 @@ void ACampaignPlayerController::EscapeKey()
 	{
 		return; // (as Enter)
 	}
+	if (PutAwayResult())
+	{
+		return; // (release 2, tc.UI.ResultRibbon: as Enter)
+	}
 	const bool bCardUp = IsCardUp();
 	Escape();
 	if (bCardUp)
@@ -7092,6 +7124,10 @@ void ACampaignPlayerController::SpaceKey()
 	if (IsAnswering())
 	{
 		return; // (as Enter)
+	}
+	if (PutAwayResult())
+	{
+		return; // (release 2, tc.UI.ResultRibbon: as Enter)
 	}
 	const bool bCardUp = IsCardUp();
 	SpaceBar();
@@ -16921,7 +16957,9 @@ void ACampaignPlayerController::LiveHandBack(int32 RegionId, const TArray<int32>
 		return;
 	}
 	FaceOffSince = FPlatformTime::Seconds(); // (the result card's half second before Enter, as after SEND THEM IN)
+	bOwnFight = true; // (release 2, tc.UI.ResultRibbon: he fought it himself, and its result keeps its card)
 	AfterFight(RegionId, false, false, false, Result);
+	bOwnFight = false;
 }
 
 namespace
@@ -17278,7 +17316,88 @@ void ACampaignPlayerController::AfterFight(int32 RegionId, bool bMarch, bool bSt
 	{
 		SelectRegion(RegionId);
 	});
+
+	// ---- (release 2, tc.UI.ResultRibbon) The battle was sent in, not fought by hand: its card puts itself down and the
+	// result is told on the map. A run that takes pictures keeps the card (its steps press CONTINUE) unless it asks.
+	static const bool bRibbonAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterResultRibbon"));
+	if (IsResultRibbonStyle() && IsMomentBannerStyle() && !bOwnFight && (!bScripted || bRibbonAsked))
+	{
+		ShowResultRibbon(Result.bTaken || Result.bSiege || Result.bFell);
+	}
+	// ---- (end release 2)
 }
+
+// ---- (release 2, tc.UI.ResultRibbon)
+
+void ACampaignPlayerController::ShowResultRibbon(bool bWon)
+{
+	const FCampaignSession* Session = GetSession();
+	if (!Session || !Map.IsValid() || !FaceOff.bVisible || !FaceOff.bResolved)
+	{
+		return;
+	}
+	const FString Where = Map->GetData().Regions.IsValidIndex(FaceOff.Region) ? Map->GetData().Regions[FaceOff.Region].Name : FString();
+	const FString Title = FaceOff.ResultTitle.ToString();
+	const FString Detail = FaceOff.ResultDetail.ToString().Replace(TEXT("  "), TEXT(" "));
+
+	// The whole card is kept as it stands, for K; and the result in a sentence, for DISPATCHES (as a notice is kept).
+	ResultCard = FaceOff;
+	ResultWhen = Session->GetView().Date;
+	{
+		FKeptNotice& Kept = KeptNotices.AddDefaulted_GetRef();
+		Kept.Text = (Where.IsEmpty() ? Title : Title + TEXT(" at ") + Where) + TEXT(". ") + Detail;
+		Kept.When = ResultWhen;
+		if (KeptNotices.Num() > 30)
+		{
+			KeptNotices.RemoveAt(0);
+		}
+	}
+
+	// The ribbon: the winner's flag, the result and the place, and the outcome with its price. It goes before any moment
+	// of the month still waiting, and takes the place of an earlier battle's ribbon (that one is in DISPATCHES).
+	FMomentBanner Strip;
+	Strip.bResult = true;
+	Strip.Tag = bWon ? FaceOff.OurTag : FaceOff.TheirTag;
+	Strip.Head = (Where.IsEmpty() ? Title : Title + TEXT(" at ") + Where).ToUpper();
+	Strip.Line = Detail;
+	Strip.Region = FaceOff.Region;
+	Strip.bGood = bWon;
+	MomentBanners.RemoveAll([](const FMomentBanner& Old) { return Old.bResult; });
+	MomentBanners.Insert(Strip, 0);
+	MomentBannerAge = 0.0f;
+	MomentBannerLeft = 0.0;
+
+	// The card goes down as CONTINUE put it down (CloseFaceOff), the second smoke apart: the field has only now begun to smoke.
+	BattleMusicUntil = FPlatformTime::Seconds() + 6.0;
+	const bool bMoment = bMomentDue;
+	bMomentDue = false;
+	FaceOff.bVisible = false;
+	if (bMoment)
+	{
+		StartMoment(FaceOff.Region); // (a capital taken, a great battle won: the eye drops to the place, and the ribbon stands once it is handed back)
+	}
+}
+
+bool ACampaignPlayerController::IsResultUp() const
+{
+	const FMomentBanner* Moment = GetMomentBanner();
+	return Moment && Moment->bResult;
+}
+
+bool ACampaignPlayerController::PutAwayResult()
+{
+	if (!IsResultUp())
+	{
+		return false;
+	}
+	MomentBannerLast = MomentBanners[0]; // (K just after it still opens the battle's card)
+	MomentBannerLeft = FPlatformTime::Seconds();
+	MomentBanners.RemoveAt(0);
+	MomentBannerAge = 0.0f;
+	KeyShutAt = FPlatformTime::Seconds(); // (the map's own Enter waits its half second, as after a card put down by a key)
+	return true;
+}
+// ---- (end release 2)
 
 void ACampaignPlayerController::CloseFaceOff()
 {
@@ -18870,6 +18989,8 @@ void ACampaignPlayerController::ForgetMoments()
 	MomentBannerAge = 0.0f;
 	MomentBannerLast = FMomentBanner();
 	MomentBannerLeft = 0.0;
+	ResultCard = FFaceOff(); // (release 2, tc.UI.ResultRibbon)
+	ResultWhen.Reset();
 	MomentHolders.Reset();
 	MomentAtWar.Reset();
 }
@@ -18903,6 +19024,11 @@ FString ACampaignPlayerController::GetMomentBannerKeys() const
 	{
 		return FString();
 	}
+	if (Moment->bResult)
+	{
+		// (release 2, tc.UI.ResultRibbon)
+		return IsMomentGoFree() ? TEXT("K  \u00B7  THE BATTLE'S CARD      G  \u00B7  GO THERE      ENTER  \u00B7  CARRY ON") : TEXT("K  \u00B7  THE BATTLE'S CARD      ENTER  \u00B7  CARRY ON");
+	}
 	const FString Press = Moment->Film.Num() > 0 ? TEXT("K  \u00B7  PLAY THE NEWSREEL")
 		: Moment->bTold ? TEXT("K  \u00B7  THE FULL CARD")
 		: Moment->Year.bValid ? TEXT("K  \u00B7  THE YEAR'S CARD")
@@ -18921,11 +19047,23 @@ void ACampaignPlayerController::TickMoments(float DeltaTime)
 		ForgetMoments();
 		return;
 	}
+	// (release 2, tc.UI.ResultRibbon) A battle's result not read before the month was ended is not told in the next:
+	// DISPATCHES has it.
+	if (MomentBanners[0].bResult)
+	{
+		const FCampaignSession* Teller = GetSession();
+		if (bMonthTurning || !Teller || Teller->GetView().Date != ResultWhen)
+		{
+			MomentBanners.RemoveAt(0);
+			MomentBannerAge = 0.0f;
+			return;
+		}
+	}
 	if (!IsMomentBannerFree())
 	{
 		return; // (it waits where it was: its time runs only while it can be seen)
 	}
-	if (MomentBannerAge <= 0.0f)
+	if (MomentBannerAge <= 0.0f && !MomentBanners[0].bResult) // (a battle's result has had its own sound: AfterFight)
 	{
 		CampaignSounds::Play(this, MomentBanners[0].Year.bValid ? TEXT("stamp") : MomentBanners[0].bGood ? TEXT("victory") : TEXT("defeat"), 0.3f);
 	}
@@ -18958,7 +19096,17 @@ void ACampaignPlayerController::KeyMoment()
 		return;
 	}
 	MomentBannerLeft = 0.0;
-	if (Pressed.Film.Num() > 0)
+	if (Pressed.bResult)
+	{
+		// (release 2, tc.UI.ResultRibbon) The battle's whole card, as it stood when the battle had been fought: CONTINUE on it.
+		if (ResultCard.bResolved && !IsCardUp())
+		{
+			FaceOff = ResultCard;
+			FaceOff.bVisible = true;
+			FaceOffSince = FPlatformTime::Seconds();
+		}
+	}
+	else if (Pressed.Film.Num() > 0)
 	{
 		PlayNewsreel(LastReelDate, Pressed.Film);
 	}

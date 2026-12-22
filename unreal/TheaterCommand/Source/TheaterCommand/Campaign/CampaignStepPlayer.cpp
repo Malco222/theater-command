@@ -1158,7 +1158,7 @@ void FStepPlayer::Act(ACampaignPlayerController& Player, const FStep& Step)
 		// A key of the keyboard, by the hand that key is bound to.
 		const FString Key = Step.Target.ToLower();
 		if (Key == TEXT("tab")) { Player.PressTab(); }
-		else if (Key == TEXT("enter") || Key == TEXT("return")) { bMonth = !Player.IsTableBusy() && !Player.GetEndAsk().bVisible; Player.PressEnter(); }
+		else if (Key == TEXT("enter") || Key == TEXT("return")) { bMonth = !Player.IsTableBusy() && !Player.GetEndAsk().bVisible && !Player.IsResultUp(); Player.PressEnter(); } // (release 2, tc.UI.ResultRibbon: with a battle's result on the ribbon, Enter puts it away and ends no month)
 		else if (Key == TEXT("esc") || Key == TEXT("escape")) { Player.PressEscape(); }
 		else if (Key == TEXT("space")) { Player.PressSpace(); }
 		else if (Key == TEXT("t")) { Player.ToggleDayNight(); }
