@@ -41,6 +41,7 @@ import { kitYear } from '../../../src/campaign/tech';
 import { staffOnly } from '../../../src/battle/land/offered';
 import { foundAirFleet } from '../../../src/campaign/air';
 import { riverBetween } from '../../../src/campaign/rivers';
+import { realLuckFor, setRealLuck } from '../../../src/campaign/realluck';
 import { airAct } from '../../../src/campaign/airpages';
 import { afterCard, type FoughtAir } from '../../../src/campaign/airfought';
 import techData from '../../../data/campaign/tech.json';
@@ -53,7 +54,11 @@ type Domain = 'land' | 'air';
 type Role = 'att' | 'def';
 
 export interface CustomSide { nat: string; kit?: number; train?: number; buys?: Record<string, number> | null; works?: number }
-export interface CustomSpec { domain: Domain; place: string; size: string; role: Role; kind?: string; seed?: number; me: CustomSide; them: CustomSide }
+export interface CustomSpec {
+  domain: Domain; place: string; size: string; role: Role; kind?: string; seed?: number; me: CustomSide; them: CustomSide;
+  /** Fought with luck like real battles (release 2, src/campaign/realluck.ts). The table's own call lays it (customCalls); absent, as the rules stood before it. */
+  luck?: boolean;
+}
 
 const TECH = techData as unknown as {
   eras: string[];
@@ -443,6 +448,7 @@ function buildSandbox(raw: CustomSpec): Sandbox | null {
   const tier = Math.max(attSide.kit ?? 3, defSide.kit ?? 3);
   g.turn = turnOf(KITS[Math.max(0, Math.min(3, tier - 1))].year, place.month);
   g.flags.custom = 1;
+  if (spec.luck) setRealLuck(g, true);
   g.human = attNat;
   g.order = [attNat, defNat, ...g.order.filter((x) => x !== attNat && x !== defNat)];
   g.phase = 0;
@@ -517,6 +523,8 @@ export function customLook(raw: CustomSpec) {
     hist: 4,
     attempt: 0,
   };
+  // (Luck like real battles: the enemy's bar is shown against the odds he was shown, which here are the true ones)
+  if (ticket.reckoning.spread?.real) ticket.reckoning.spread = realLuckFor(ticket);
   const designYears: Record<string, number> = {}, kitYears: Record<string, number> = {};
   for (const [nat, s] of [[box.attNat, box.spec.role === 'att' ? box.spec.me : box.spec.them], [box.defNat, box.spec.role === 'att' ? box.spec.them : box.spec.me]] as const) {
     designYears[nat] = KITS[Math.max(0, Math.min(3, (s.kit ?? 3) - 1))].year;
@@ -587,12 +595,16 @@ export function customAirSettle(g: Game, kind: string, target: number, ids: numb
   g.human = rep.defNat;
   try { return { ...out, after: afterCard(g, rep, fought) }; } finally { g.human = was; }
 }
-export function customCalls(h: { airStartOn?: (g: Game, kind: string, target: number, ids: number[], nat: string, me: Role, settle?: (fought?: FoughtAir) => unknown) => unknown }) {
+/**
+ * The calls the table takes. 'luck' answers whether a land battle of his own is fought with luck like real battles: the
+ * war he has open says so where he switched it, and with none open it is on, as it ships.
+ */
+export function customCalls(h: { luck?: () => boolean; airStartOn?: (g: Game, kind: string, target: number, ids: number[], nat: string, me: Role, settle?: (fought?: FoughtAir) => unknown) => unknown }) {
   return {
     customOffer,
     customArmy: (spec: CustomSpec, who?: 'me' | 'them') => customArmy(spec, who === 'me' ? 'me' : 'them'),
     customCheck,
-    customLook,
+    customLook: (spec: CustomSpec) => customLook(spec && spec.luck === undefined && h.luck ? { ...spec, luck: h.luck() } : spec),
     customWhy,
     customAirStart(spec: CustomSpec) {
       const box = airSandbox(spec);

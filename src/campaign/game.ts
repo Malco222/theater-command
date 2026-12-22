@@ -45,6 +45,7 @@ import placesData from '../../data/campaign/places.json';
 import defenceData from '../../data/campaign/defence.json';
 import winData from '../../data/campaign/winchance.json';
 import pursuitData from '../../data/campaign/pursuit.json';
+import { billSpread, realLuckOn, townLuck } from './realluck';
 import { unitsDecide } from './units';
 import { columnShare, columnsMonth } from './columns';
 import rivalsData from '../../data/campaign/rivals.json';
@@ -1886,13 +1887,16 @@ export interface FieldBill {
  */
 export const FIELD_HOLD = 1.15;
 
-/** Scales a side's planned loss shares so its whole bill stands within FIELD_HOLD of the field's (1 with no field). */
-function fieldScale(cs: Corps[], planned: number[], share: number | undefined, whole: boolean): number {
+/**
+ * Scales a side's planned loss shares so its whole bill stands within FIELD_HOLD of the field's (1 with no field).
+ * 'own': how far a beaten army's own bill stands from the usual, where the staff settled the rest (realluck.ts; else 1).
+ */
+function fieldScale(cs: Corps[], planned: number[], share: number | undefined, whole: boolean, own = 1): number {
   if (share === undefined) return 1;
   const m = cs.map((c) => men(c)), tot = m.reduce((a, b) => a + b, 0);
   const now = tot > 0 ? cs.reduce((a, _c, i) => a + m[i] * planned[i], 0) / tot : 0;
   if (now <= 1e-9) return 1;
-  const want = Math.max(share / FIELD_HOLD, whole ? Math.min(now, share * FIELD_HOLD) : now);
+  const want = Math.max(share / FIELD_HOLD, whole ? Math.min(now, share * FIELD_HOLD) : now * own);
   return want / now;
 }
 
@@ -2222,7 +2226,9 @@ export function assess(g: Game, attackers: Corps[], target: Region, opts: Attack
     : prepared > 0 ? [FIELD_DICE[0] + (DEFENCE.prepared.dice[0] - FIELD_DICE[0]) * prepared, FIELD_DICE[1] + (DEFENCE.prepared.dice[1] - FIELD_DICE[1]) * prepared] : FIELD_DICE;
   // With the honest win chance (release 2), an attack in the field is decided by the record's wider luck; today's run
   // still sets what the day costs (resolveBattle). Towns keep today's luck, and so do guns caught alone (below).
-  let dice: [number, number] = winChanceOn(g) && !town ? luckOf(prepared) : today;
+  // (Luck like real battles, realluck.ts: the same in any grand campaign, and a town is stormed on a run between the two.)
+  const real = realLuckOn(g);
+  let dice: [number, number] = (real || winChanceOn(g)) && !town ? luckOf(prepared) : real ? townLuck() : today;
   // The town's own guard stands with whoever is inside. Where nobody is inside, it fights beside the army in the field,
   // behind its walls, and the town falls with the field (ruling 232): the fortress works, where they already stand
   // against every attacker, are not counted for it twice.
@@ -3138,6 +3144,10 @@ function ticketAfter(lines: TicketLine[]): TicketLine[] {
   } : l));
 }
 
+/** The seed the field ticket of an attack on this place this month carries, and the attacks this side has already made on it (its attempt): landTicket's key, for what reads the same draw. */
+export const fieldSeed = (g: Game, target: Region, attNat: string): number => hashString(`field:${g.seed}:${g.turn}:${target.id}:${attNat}`) >>> 0;
+export const attemptsOn = (g: Game, target: Region, attNat: string): number => g.reports.filter((x) => x.turn === g.turn && x.region === target.id && x.attNat === attNat).length;
+
 export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts: AttackOpts = {}): BattleReport {
   let a = assess(g, attackers, target, opts);
   // The grand campaign: the fight may be for the town itself, or to raise the siege of a town of the attackers' own side.
@@ -3201,7 +3211,10 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   const billed = a.luck ? a.odds * (a.luck[0] + (a.luck[1] - a.luck[0]) * throwAt) : rolled;
   const R = opts.fought ?? rolled;
   // (A field fought out is billed at its own result's share of the way, read in today's run.)
-  const RL = opts.fought === undefined ? billed
+  // (With luck like real battles the field's own result is what it is billed at: how it stood when he left it is the
+  // level the report gives, and what each side lost is held to the field's figures below.)
+  const real = realLuckOn(g);
+  const RL = opts.fought === undefined ? billed : real ? opts.fought
     : a.luck ? a.odds * (a.luck[0] + (a.luck[1] - a.luck[0]) * clamp((opts.fought / Math.max(1e-6, a.odds) - a.dice[0]) / (a.dice[1] - a.dice[0]), 0, 1)) : opts.fought;
   const attU = attackers.map(reportUnit), defU = defenders.map(reportUnit);
   const attGens = attackers.map((c) => generalOf(g, c)), defGens = defenders.map((c) => generalOf(g, c));
@@ -3223,14 +3236,17 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   const attPart = (c: Corps, i: number, w = attW[i]): number => attFrac * w * tollFor(a.faced?.toll, c) * cmdLoss(g, c);
   // The bill an army beaten on the field pays is the rules' own at the staff's roll, the odds SEND THEM IN uses, never
   // the field's: the dice set the odds and the player's hand the result (the design director, b476(2)).
-  const attPlain = (c: Corps): number => attackLoss(billed) * (town ? SIEGE.assault.loss : 1) * (1 + (DEFENCE.prepared.losses.attacker - 1) * ready) * tollFor(a.faced?.toll, c) * cmdLoss(g, c);
+  const attPlain = (c: Corps): number => attackLoss(billed) * (town ? SIEGE.assault.loss : 1) * (1 + (DEFENCE.prepared.losses.attacker - 1) * ready) * tollFor(a.faced?.toll, c) * cmdLoss(g, c) * own.att;
+  // Luck like real battles: a beaten army's bill by its own breaking point this day, the one the field ticket carries
+  // (its seed and attempt, as landTicket keys them). 1 with the switch off, and for a battle with no luck in it.
+  const own = real && a.luck ? billSpread(fieldSeed(g, target, attNat), attemptsOn(g, target, attNat), !!opts.field?.broke) : { att: 1, def: 1 };
   // An army that pulled out after contact and lost the day pays that bill times its bar squared, or its field loss (b474).
   const pulled = (s: 'att' | 'def'): number | null => (opts.field?.pulled?.side === s ? Math.min(1, Math.max(0, opts.field.pulled.bar)) ** 2 : null);
   const attOut = pulled('att');
-  const attK = !opts.field ? 1
+  const attK = !opts.field ? (R < 1.2 ? own.att : 1)
     : opts.field.broke === 'att' && R < 1.2 ? pursuitScale(attackers, attackers.map((c, i) => attPart(c, i)), attackers.map((c) => attPlain(c)), 0.6, 1, opts.field.att)
       : attOut !== null && R < 1.2 ? pursuitScale(attackers, attackers.map((c, i) => attPart(c, i)), attackers.map((c) => attPlain(c)), 0.6, 1, opts.field.att, attOut)
-      : fieldScale(attackers, attackers.map((c, i) => Math.min(0.6, attFrac * attW[i] * tollFor(a.faced?.toll, c) * cmdLoss(g, c))), opts.field.att, opts.field.whole);
+      : fieldScale(attackers, attackers.map((c, i) => Math.min(0.6, attFrac * attW[i] * tollFor(a.faced?.toll, c) * cmdLoss(g, c))), opts.field.att, opts.field.whole, R < 1.2 ? own.att : 1);
   attackers.forEach((c, i) => {
     const before = men(c), had = c.str;
     c.str *= 1 - Math.min(0.6, attFrac * attW[i] * attK * tollFor(a.faced?.toll, c) * cmdLoss(g, c));
@@ -3252,12 +3268,12 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   const defPart = (c: Corps, i: number, w = defW[i]): number => defFrac * w * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caught) * stood * cmdLoss(g, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready);
   // The same result at the staff's roll (b476(2)).
   const caughtRolled = win && mobile && target.terrain === DESERT.terrain && !target.fort && !unitsDecide(g) ? DESERT.retreat[billed >= 2 ? 1 : 0] : 1;
-  const defPlain = (c: Corps): number => defenceLoss(billed) * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caughtRolled) * stood * cmdLoss(g, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready);
+  const defPlain = (c: Corps): number => defenceLoss(billed) * (win && mobile ? 1.3 : 1) * (KIND[c.kind].mobile ? 1 : caughtRolled) * stood * cmdLoss(g, c) * (1 - (1 - DEFENCE.prepared.losses.defender) * ready) * own.def;
   const defOut = pulled('def');
-  const defK = !opts.field ? 1
+  const defK = !opts.field ? (win ? own.def : 1)
     : opts.field.broke === 'def' && win ? pursuitScale(defenders, defenders.map((c, i) => defPart(c, i)), defenders.map((c) => defPlain(c)), 0.8, a.weight, opts.field.def)
       : defOut !== null && win ? pursuitScale(defenders, defenders.map((c, i) => defPart(c, i)), defenders.map((c) => defPlain(c)), 0.8, a.weight, opts.field.def, defOut)
-      : fieldScale(defenders, defenders.map((c, i) => Math.min(0.8, defPart(c, i)) * a.weight), opts.field.def, opts.field.whole);
+      : fieldScale(defenders, defenders.map((c, i) => Math.min(0.8, defPart(c, i)) * a.weight), opts.field.def, opts.field.whole, win ? own.def : 1);
   defenders.forEach((c, i) => {
     const before = men(c), had = c.str;
     // (The grand campaign: a light blow costs the defence in proportion to its weight. Everywhere else the weight is 1.)
@@ -3289,7 +3305,10 @@ export function resolveBattle(g: Game, attackers: Corps[], target: Region, opts:
   // (Who carried the ground is the throw's; how far, today's run's. Off, they are one and the same.)
   // (Pyrrhic: the attackers lost the larger share of the men they brought, never merely more heads; the land playtest's
   // ODDS-9, as the field's own after card now reckons it.)
-  const level: VictoryLevel = win ? (RL >= 3 ? 'Heroic victory' : RL >= 2 ? 'Decisive victory' : attLost * defHad > defLost * attHad ? 'Pyrrhic victory' : 'Close victory') : RL >= 0.8 ? 'Close defeat' : 'Decisive defeat';
+  // (Luck like real battles: an army that quits early leaves the winner the dearer day more often, and the pursuit's bill
+  // comes after it; a day he fought out himself keeps the name his own after card gave it.)
+  const dear = real && opts.field?.whole ? opts.field.att > opts.field.def : attLost * defHad > defLost * attHad;
+  const level: VictoryLevel = win ? (RL >= 3 ? 'Heroic victory' : RL >= 2 ? 'Decisive victory' : dear ? 'Pyrrhic victory' : 'Close victory') : RL >= 0.8 ? 'Close defeat' : 'Decisive defeat';
   const affected = new Set(defenders.map((c) => c.nat));
   // (Release 2, rearguard.ts; the design director's 19:18Z) The attackers fought the rearguards in one fight and share
   // its delay, each losing it once: in full where the rearguards held, half where they were broken. The time is lost

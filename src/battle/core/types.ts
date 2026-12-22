@@ -57,6 +57,8 @@ export interface SpreadReckoning {
   move?: number;
   /** Step 1b, choice 13: the army nerve ledger. Each side's residual draw, and which parts of m it reads; the parts it does not read stay at the block. */
   ledger?: { draw: Record<Side, number>; m: Record<NervePart, boolean> };
+  /** Luck like real battles (realluck.ts): the middles the two break points were drawn about, for the staff's chance once the fight is on. Absent under the older bench-only spread. */
+  real?: { mid: Record<Side, number> };
 }
 
 /** The campaign's own reckoning of the fight: the field is balanced to it, so that the odds mean the same thing on both. */
@@ -520,6 +522,8 @@ export interface BreakCause {
    * reads (the mask).
    */
   spent: number;
+  /** Luck like real battles: 'spent' is this army's own point, drawn for the battle, so the words say so. */
+  drawn?: true;
   /** Under the field spread's army ledger (step 1b): the ledger's share of its mark, which fills the bar in place of worn / spent. */
   ledger?: number;
   /** The share of its power in blocks running or fled from the field, each counted whole as it started. */
