@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of ed39b360f 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 82c0af82c 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -50781,7 +50781,9 @@
     const N = g2.regions.length;
     const cost = new Float32Array(N).fill(1e9);
     const from2 = new Int16Array(N).fill(-1);
-    const step2 = (r) => 1 + (GOING[r.terrain] ?? 0) + (r.fort && r.fort.vs.includes(nat) && worksAgainst(g2, r, nat) ? 2.5 * r.fort.lv : 0) + 0.2 * r.units.length;
+    const eye = staffEye(g2, nat, characterOf(g2, nat));
+    const crowd = (r) => eye && eye.sight[r.id] === SIGHT.none ? r.ctrl ? unseenAt(g2, eye, r.ctrl, r.id) / STAFF_FOG.typical : 0 : r.units.length;
+    const step2 = (r) => 1 + (GOING[r.terrain] ?? 0) + (r.fort && r.fort.vs.includes(nat) && worksAgainst(g2, r, nat) ? 2.5 * r.fort.lv : 0) + 0.2 * crowd(r);
     const open3 = [];
     const doors = f.edge.filter((id) => f.depth[id] === 1);
     const push = (id) => {
@@ -50850,9 +50852,10 @@
       if (f.depth[r.id] < 1) continue;
       if (near2[r.id] === 0 || near2[r.id] === 1 || near2[r.id] === 2 && f.depth[r.id] === 1) out.add(r.name);
     }
+    const eye = staffEye(g2, nat, characterOf(g2, nat));
     for (const id of f.edge) {
       const r = g2.regions[id];
-      const held3 = r.units.reduce((s, u) => s + (atWar(g2, nat, u.nat) ? u.divs * u.str : 0), 0);
+      const held3 = eye ? reckonSeen(g2, eye, r, (u) => atWar(g2, nat, u.nat)).reduce((s, x) => s + x.divs, 0) + (eye.sight[id] === SIGHT.none && r.ctrl && atWar(g2, nat, r.ctrl) ? unseenAt(g2, eye, r.ctrl, id) : 0) : r.units.reduce((s, u) => s + (atWar(g2, nat, u.nat) ? u.divs * u.str : 0), 0);
       const round5 = r.nb.map((j) => g2.regions[j]);
       const bulge = round5.filter((x) => allied(g2, nat, fieldCtrl(g2, x))).length > round5.filter((x) => atWar(g2, nat, fieldCtrl(g2, x))).length;
       if (r.cap || r.vp >= 2 || held3 <= OPEN.weak || bulge) out.add(r.name);
@@ -51225,6 +51228,13 @@
     return out;
   }
   var busyElsewhere = (g2, e, nat) => Object.keys(g2.nations).some((x) => x !== nat && x !== e && Math.max(g2.nations[e]?.lastFight[x] ?? -99, g2.nations[x].lastFight[e] ?? -99) >= g2.turn - RIVALS.effort.busy);
+  function oddsAs(g2, nat, odds2, target) {
+    if (!(odds2 > 0) || !Number.isFinite(odds2) || !underFog(g2, nat)) return odds2;
+    const b = oddsBand(g2, hostileUnits(g2, target, nat), odds2, target.id, nat);
+    if (b.exact) return odds2;
+    const strong = odds2 / b.lo, weak = odds2 / b.hi;
+    return odds2 / (weak + (STAFF_FOG.reads[characterOf(g2, nat)] ?? 0.5) * (strong - weak));
+  }
   function sector(g2, nat, f, least, beside) {
     const ours2 = new Set(f.ours);
     const prize2 = objectives(g2, f).slice(0, 8);
@@ -51255,7 +51265,7 @@
       back.sort((a, b) => atkP(g2, b) - atkP(g2, a) || a.id - b.id);
       const force3 = limitAttackers(g2, [...front, ...back.slice(0, room2)], t);
       if (!force3.length) continue;
-      const odds2 = assess(g2, force3, t).odds;
+      const odds2 = oddsAs(g2, nat, assess(g2, force3, t).odds, t);
       if (odds2 < least) continue;
       const score = Math.min(odds2, 3) + t.vp * 2 + (t.cap ? 8 : 0) + (prize2.includes(t.name) ? 2 : 0);
       if (!best || score > best.score || score === best.score && t.id < best.target.id) best = { target: t, odds: odds2, score };
@@ -52259,6 +52269,7 @@
     if (!mine5.length) return out;
     const ids2 = Object.keys(g2.nations);
     const want = new Uint8Array(g2.seas.length);
+    const eye = staffEye(g2, nat, characterOf(g2, nat));
     let fresh6 = false, any = false;
     for (const e of [...n.atWar].sort()) {
       const x = g2.nations[e];
@@ -52268,12 +52279,13 @@
         gripsWatch.tell?.({ turn: g2.turn, nat, foe: e });
         continue;
       }
-      if (quietWith(g2, e, nat) >= (D4.abroad ?? 3) || SLOT.some((s) => ids2[flag2(g2, `st:foe:${e}${s}`) - 1] === nat)) fresh6 = true;
+      const told2 = !eye || plansKnown(g2, e, nat) !== null;
+      if (quietWith(g2, e, nat) >= (D4.abroad ?? 3) || told2 && SLOT.some((s) => ids2[flag2(g2, `st:foe:${e}${s}`) - 1] === nat)) fresh6 = true;
       const d = new Int16Array(g2.seas.length).fill(-1);
       const q = [];
       for (const r of g2.regions) {
         if (!r.port || !r.seas.length) continue;
-        if (r.ctrl !== e && !(allied(g2, e, r.ctrl) && r.units.some((u) => u.nat === e && !u.dead && u.kind !== "fort"))) continue;
+        if (r.ctrl !== e && !(allied(g2, e, r.ctrl) && (!eye || eye.sight[r.id] !== SIGHT.none) && r.units.some((u) => u.nat === e && !u.dead && u.kind !== "fort"))) continue;
         for (const z of r.seas) if (d[z] < 0) {
           d[z] = 1;
           q.push(z);
@@ -59181,7 +59193,7 @@
           break;
         }
         if (pairs3.length && pairs3[pairs3.length - 1][1] === to.id) {
-          odds2 = assess(g2, pool, target).odds;
+          odds2 = oddsAs(g2, nat, assess(g2, pool, target).odds, target);
           if (odds2 >= need) break;
         }
       }
@@ -59527,12 +59539,14 @@
     return ghostsOf(g2).filter((x) => x.dummy !== void 0 && (nat === void 0 || x.nat === nat));
   }
   var worth2 = (c) => c.divs * Math.max(0.05, c.str);
-  function hisBeside(g2, me, reg, sight2) {
+  function hisBeside(g2, me, reg, sight2, eye) {
     const rubber = new Set(dummiesOf(g2, me).map((d) => d.reg));
+    const his = (c) => !c.dead && c.nat === me && c.kind !== "fort" && c.town === void 0;
     let n = 0;
     for (const j of g2.regions[reg].nb) {
       if (sight2[j] !== SIGHT.full) continue;
-      for (const c of g2.regions[j].units) if (!c.dead && c.nat === me && c.kind !== "fort" && c.town === void 0) n += worth2(c);
+      if (eye) for (const x of reckonSeen(g2, eye, g2.regions[j], his)) n += x.divs;
+      else for (const c of g2.regions[j].units) if (his(c)) n += worth2(c);
       if (rubber.has(j)) n += SPYOPS.dummy.corps * usualDivs(g2, me);
     }
     return n;
@@ -59581,12 +59595,13 @@
     const spent = new Set(ghostsOf(g2).filter((x) => x.nat === nat).map((x) => x.reg));
     for (const x of g2.intel.ghosts ?? []) if (x.nat === nat && x.dummy !== void 0 && x.out) spent.add(x.reg);
     const sight2 = sightOf(g2, nat);
+    const eye = staffEye(g2, nat, characterOf(g2, nat));
     const struck = struckLately(g2, nat);
     const front = [];
     for (const r of g2.regions) {
       if (r.ctrl !== nat || doors.has(r.id) || spent.has(r.id) || resting2(g2, r.id) || !troopsOf(g2, nat, r.id).length || r.nb.some((j) => struck.has(j))) continue;
       const faces = r.nb.some((j) => g2.regions[j].ctrl === me);
-      const his = hisBeside(g2, me, r.id, sight2);
+      const his = hisBeside(g2, me, r.id, sight2, eye);
       if (faces || his > 0) front.push({ reg: r.id, his, own: ownAt(g2, nat, r.id), faces });
     }
     if (sectors.length) {
@@ -62623,7 +62638,7 @@
       const odds3 = shoreOdds(g2, nat, force3, to);
       return odds3 < D4.odds ? `the staff's own odds for a landing, ${odds3.toFixed(2)} of ${D4.odds}` : null;
     }
-    const ask = temper(g2, nat).minOdds, odds2 = assess(g2, force3, to).odds;
+    const ask = temper(g2, nat).minOdds, odds2 = oddsAs(g2, nat, assess(g2, force3, to).odds, to);
     return odds2 < ask ? `the staff's own odds, ${odds2.toFixed(2)} of ${ask.toFixed(2)}` : null;
   };
   function hopsReading(g2, nat, to) {
@@ -62692,7 +62707,7 @@
               for (const x of wave) if (!force3.includes(x)) sailed.add(x);
             }
             force3 = wave;
-          } else if (hostileUnits(g2, to, nat).length && assess(g2, force3, to, landingOpts(g2, force3, to)).odds < (L3.minOdds ?? 1.2)) {
+          } else if (hostileUnits(g2, to, nat).length && assessAs(g2, nat, force3, to, landingOpts(g2, force3, to)).odds < (L3.minOdds ?? 1.2)) {
             force3 = whole2;
             continue;
           }
@@ -62927,7 +62942,7 @@
             continue;
           }
         } else {
-          const odds2 = hostileUnits(g2, shore, nat).length ? assess(g2, wave, shore, landingOpts(g2, wave, shore)).odds : Infinity;
+          const odds2 = hostileUnits(g2, shore, nat).length ? assessAs(g2, nat, wave, shore, landingOpts(g2, wave, shore)).odds : Infinity;
           if (odds2 < (f.minOdds ?? 1.2)) {
             waits2(`the odds, ${odds2.toFixed(2)}`);
             continue;
@@ -63712,13 +63727,6 @@
   }
   var atkPower = (g2, c) => corpsBase(g2, c) * KIND[c.kind].atk;
   var eyeOf = (g2, nat) => staffEye(g2, nat, characterOf(g2, nat));
-  function oddsAs(g2, nat, odds2, target) {
-    if (!(odds2 > 0) || !Number.isFinite(odds2) || !underFog(g2, nat)) return odds2;
-    const b = oddsBand(g2, hostileUnits(g2, target, nat), odds2, target.id, nat);
-    if (b.exact) return odds2;
-    const strong = odds2 / b.lo, weak = odds2 / b.hi;
-    return odds2 / (weak + (STAFF_FOG.reads[characterOf(g2, nat)] ?? 0.5) * (strong - weak));
-  }
   function assessAs(g2, nat, force3, target, opts) {
     const a = assess(g2, force3, target, opts);
     const odds2 = oddsAs(g2, nat, a.odds, target);
@@ -63748,6 +63756,11 @@
       return lead2 ? notTanksAlone(g2, [...pick5, lead2], pool, target) : null;
     }
     if (g2.flags.open !== 1 || !pick5.some((c) => c.kind === "arm") || pick5.some((c) => isFoot(c))) return pick5;
+    const nat = pick5[0].nat;
+    if (underFog(g2, nat) && hostileUnits(g2, target, nat).some((u) => u.kind !== "fort" && staffKnows(g2, nat, u).level === "none")) {
+      const men2 = pool.filter((c) => isFoot(c) && !pick5.includes(c)).sort((a, b) => atkPower(g2, b) - atkPower(g2, a))[0];
+      return men2 ? [...pick5, men2] : pick5;
+    }
     const at4 = assess(g2, pick5, target).faced?.antiTank;
     if (!at4) return pick5;
     const strength3 = Math.round(at4.strength * 1e6) / 1e6;
@@ -72339,6 +72352,10 @@
     else if (me && was === me) headline(g2, "info", `${plain2} Your term is over.`, me, capOf2(g2, row2.seller));
     else if (named3(row2) && buyer !== was) headline(g2, "event", plain2, row2.seller, capOf2(g2, row2.seller));
   }
+  var letterAt = (g2, S4) => {
+    const at4 = g2.regions[S4.capital]?.name;
+    return at4 ? `the brass letter over ${at4}` : "the brass letter on the map";
+  };
   function openRound(g2, row2, ctx) {
     const bidders = biddersOf(g2, row2, ctx);
     if (!bidders.length) return;
@@ -72351,8 +72368,8 @@
     }
     const me = g2.human, S4 = g2.nations[row2.seller];
     if (!me) return;
-    if (me === row2.seller) headline(g2, "info", `The countries at war are bidding for your ${row2.name}. Choose a buyer in the trade office, or sell to nobody.`, me, S4.capital);
-    else if (bidders.includes(me)) headline(g2, "info", `${S4.name} is selling ${row2.name} for a year. Make your offer this month in the trade office.`, me, S4.capital);
+    if (me === row2.seller) headline(g2, "info", `The countries at war are bidding for your ${row2.name}. Click ${letterAt(g2, S4)} to choose a buyer, or sell to nobody.`, me, S4.capital);
+    else if (bidders.includes(me)) headline(g2, "info", `${S4.name} is selling ${row2.name} for a year. Click ${letterAt(g2, S4)} to make your offer this month.`, me, S4.capital);
   }
   function endTerm(g2, row2, h, why) {
     if (h.buyer && g2.human && (g2.human === h.buyer || g2.human === row2.seller)) headline(g2, "info", why, g2.human, capOf2(g2, row2.seller));
@@ -72463,7 +72480,7 @@
           if (st.round.reminded === void 0) {
             st.round.reminded = g2.turn;
             const n = Object.keys(st.round.bids).length;
-            warning(g2, "Bids are waiting", `${n === 0 ? "No bid stands" : n === 1 ? "One bid stands" : `${n} bids stand`} for your ${row2.name}. Nothing is sold until you choose a buyer, or nobody, in the trade office.`, g2.human, S4.capital);
+            warning(g2, "Bids are waiting", `${n === 0 ? "No bid stands" : n === 1 ? "One bid stands" : `${n} bids stand`} for your ${row2.name}. Nothing is sold until you choose a buyer, or nobody. Click ${letterAt(g2, S4)}.`, g2.human, S4.capital);
           }
           continue;
         }
@@ -76103,7 +76120,7 @@
   var SUPPORT_TECH = support_default.tech;
   function facesTanks(g2, nat) {
     const foes = g2.nations[nat]?.atWar ?? [];
-    return foes.length > 0 && g2.corps.some((c) => !c.dead && c.kind === "arm" && foes.includes(c.nat));
+    return foes.length > 0 && g2.corps.some((c) => !c.dead && c.kind === "arm" && foes.includes(c.nat) && staffKnows(g2, nat, c).level !== "none");
   }
   function staffPick(g2, nat, turn2 = g2.turn, spy = false) {
     const s = techOf(g2, nat);
@@ -84436,7 +84453,7 @@
     if (guns2 >= G5.most || guns2 * G5.per >= rest) return false;
     let dug = 0;
     for (const c of g2.corps) {
-      if (c.dead || !c.dug || !n.atWar.includes(c.nat) || !g2.regions[c.reg].nb.some((j) => g2.regions[j].ctrl === nat)) continue;
+      if (c.dead || !c.dug || !n.atWar.includes(c.nat) || !g2.regions[c.reg].nb.some((j) => g2.regions[j].ctrl === nat) || staffKnows(g2, nat, c).level === "none") continue;
       if (++dug >= G5.facing) return true;
     }
     return false;
