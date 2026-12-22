@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of bdd470b5 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 385ec989 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -48454,7 +48454,7 @@
     };
   }
   function widerHint(g2, nat, why) {
-    if (!why || nat !== g2.human || !widerOn(g2) || !/^The reserve (has not the men|is \S+ m[ae]n short)/.test(why)) return why;
+    if (!why || nat !== g2.human || !widerOn(g2) || !/^The reserve (has not the men|of men cannot fill|is \S+ m[ae]n short)/.test(why)) return why;
     const v = widerView(g2);
     if (!v || v.why && !v.wants) return why;
     return `${why} You can call up more of your people: press MEN IN RESERVE.${v.why ? ` ${v.why}` : ""}`;
