@@ -1554,6 +1554,7 @@ struct FCampaignView
 	bool bCrewRoll = false; // (release 2, airpages.ts; Brian 27 November 2026 05:23Z) a bomber group's crews page
 	bool bWarDiary = false; // (release 2, diary.ts; Brian 27 November 2026 13:40Z) the war diary
 	bool bHeldLine = false; // (release 2, heldline.ts; Brian 27 November 2026 13:40Z) the 'held the line' medal
+	bool bArmisticeArmy = false; // (release 2, armistice.ts; the playtest's find of 22 December 2026) the armistice leaves Vichy France an army at home
 	bool bDumpFires = false; // (release 2, dumpfires.ts; Brian 27 November 2026 13:40Z) supply dumps that burn
 	bool bTrueReachOn = false, bTrueReachCan = false; // (release 2, game.ts trueReach; the design director's gate 27 November 2026 15:53Z) true reach, and whether it can still be switched (a September 1939 war's first month)
 	bool bWornOut = false; // (release 2, wornout.ts; Brian 27 November 2026 17:10Z) worn out in the line
