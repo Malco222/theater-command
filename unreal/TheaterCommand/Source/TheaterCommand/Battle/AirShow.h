@@ -958,6 +958,21 @@ namespace AirShow
 		void SetGoHome(bool bOn) { bGoHome = bOn; }
 		bool GoHome() const { return bGoHome; }
 		/**
+		 * Fighters press their attacks (release 2 pass 4, 22 December 2026; AIR-SCENE.md item 113). The battle turns a raid
+		 * for home on the spot, the moment it has bombed; the bombers drawn fly on, turn as a box can on their lead (Rally),
+		 * and are up to 13 km from the battle's own place for them for five minutes. Their escort out of a fight flew by
+		 * them as drawn (RallyFrame); every fighter in a fight flew his passes, his perch, his guard and his duels about
+		 * the battle's empty place, and the bombers' losses came due with nobody near them. On, a fighter in a fight flies
+		 * about the box as it is drawn (LayFlown, AsFlown), and the next of a group coming into such a fight comes in behind
+		 * it. Who is lost and when stay the battle's. Off here (every test and probe as it was, to the byte); the air battle
+		 * sets it from the Battle rules card's row "flyPressOn".
+		 */
+		void SetPressOn(bool bOn) { bPressOn = bOn; Flown.clear(); }
+		bool PressesOn() const { return bPressOn; }
+		/** (SetPressOn) An escort's fight is about its bombers while they are no farther than this from the middle of the
+		 * two groups fighting; farther off, as a sweep's is, about that middle. */
+		double EscortFightM = 3000.0;
+		/**
 		 * Varied shoot-downs (the Battle rules card's "Varied shoot-downs", FLandLive's rule "flyFallLooks"; Brian, 11
 		 * December 2026: "I don't want every air battle to be the same"). On, each Fall effect carries what the effects
 		 * kit needs to draw the way down the battle ruled rather than one of three: Nth its look (0 to 3, the battle's
@@ -1708,6 +1723,16 @@ namespace AirShow
 		bool bNoStall = false;               // (SetNoStall)
 		bool bBoxApart = false;             // (SetBoxApart)
 		bool bGunTrue = false;              // (SetGunTrue)
+		bool bPressOn = false;              // (SetPressOn)
+		/** (SetPressOn) A box flown away from the battle's own place for it: the group as drawn (its place, height and
+		 * heading), its way, and how far that place is from the battle's. Laid once a frame, only for boxes on their lead
+		 * after their bombs: empty with the row off, and before any box has bombed. */
+		struct FlownBox
+		{
+			Group As;
+			Vec Vel, Off;
+		};
+		std::map<int, FlownBox> Flown;
 		bool bShipFlak = false;             // (SetShipFlak)
 		long PilotSteps = 0;                 // the pilots' steps flown so far (Craft::PlaceStep)
 		bool bGunLine = true;                // (SetGunLine: on for everyone, a fault mended; off only in a test)
@@ -2132,6 +2157,17 @@ namespace AirShow
 		 * (the last fallen out), the frame it last had flown on at its way (Band::KeepZero), never the battle's own,
 		 * kilometres off and already turned for home. */
 		bool BoxFrame(const Group& G, Vec& Zero, double& Face, Vec& Vel) const;
+		/** (SetPressOn) The boxes flown away from the battle's place for them, laid for this frame. */
+		void LayFlown();
+		/** (SetPressOn) A group as it is drawn, for a fighter flying about it: the group itself with the row off, and
+		 * wherever the two are one place. And its velocity so. */
+		const Group& AsFlown(const Group& G) const;
+		Vec FlownVelocity(int GroupId) const;
+		/** (SetPressOn) The box a fighter group's fight is about, where that is drawn away from the battle's place for it:
+		 * the box it guards, else the box it is fighting, else the box its enemy guards. Null with the row off, and wherever
+		 * the two are one place. And how far the fight is drawn from the battle's place for it. */
+		const FlownBox* FlownAbout(const Group& G) const;
+		Vec FlownOff(const Group& G) const { const FlownBox* B = FlownAbout(G); return B ? B->Off : Vec(); }
 		/** How fast a box's frame turns now (radians an air second): its lead's turn while it turns for home
 		 * (RallyFrame), else its heading's between the views either side of now. */
 		double BoxTurnRate(int GroupId) const;

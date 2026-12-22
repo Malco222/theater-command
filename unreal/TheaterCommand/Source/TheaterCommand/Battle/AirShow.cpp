@@ -1541,6 +1541,15 @@ namespace AirShow
 				if (bIntoFight)
 				{
 					At = Vec(G.X, G.Y, G.Alt) - F * 3200.0 + RightOf(G.Face) * (((K / 2) % 2 ? 900.0 : -900.0) + (K % 2 ? 70.0 : -70.0)) + Up * 600.0;
+					// (SetPressOn: a fight about a box drawn away from the battle's place for it: from behind and above that
+					// box as it flies, not kilometres off at the battle's)
+					const auto Its = Flown.find(G.Engaged);
+					if (Its != Flown.end())
+					{
+						const Group& Box = Its->second.As;
+						Frame.Face = Box.Face;
+						At = Vec(Box.X, Box.Y, Box.Alt) - Ahead(Box.Face) * 3200.0 + RightOf(Box.Face) * (((K / 2) % 2 ? 900.0 : -900.0) + (K % 2 ? 70.0 : -70.0)) + Up * 600.0;
+					}
 					At.Z = std::max(At.Z, GroundAt(At.X, At.Y) + 400.0);
 				}
 				Role Doing = Role::Slot;
@@ -1568,7 +1577,7 @@ namespace AirShow
 					}
 					bStreamed = InStream(At, RallyLead || bKept ? LeadVel : GroupVelocity(G.Id), 35.0, bTight && bSmooth && bBoxKeep);
 					if (!bTaken && !bStreamed) break;
-					At = At - F * Clear;
+					At = At - (bIntoFight ? Ahead(Frame.Face) : F) * Clear;
 				}
 				if (bStreamed) break;
 				// (the tight combat box, mended: made farther back, still clear of one out of her place at her lane's height,
@@ -3055,7 +3064,8 @@ namespace AirShow
 		for (Mark& M_ : Marks)
 		{
 			auto EIt = Now.find(M_.Id);
-			const Vec At = EIt == Now.end() ? Vec() : Vec(EIt->second.X, EIt->second.Y, EIt->second.Alt);
+			const Group* As = EIt == Now.end() ? nullptr : &AsFlown(EIt->second);
+			const Vec At = As ? Vec(As->X, As->Y, As->Alt) : Vec();
 			while (M_.Have > M_.Want)
 			{
 				// (one not in the middle of a pass or a chase, the farthest from this enemy; one going in from far off,
@@ -3084,7 +3094,8 @@ namespace AirShow
 			{
 				auto EIt = Now.find(M_.Id);
 				if (EIt == Now.end()) continue;
-				double Cost = Len(L->P - Vec(EIt->second.X, EIt->second.Y, EIt->second.Alt));
+				const Group& As = AsFlown(EIt->second);
+				double Cost = Len(L->P - Vec(As.X, As.Y, As.Alt));
 				// (the enemy short of its share first; a four stays together)
 				if (M_.Have >= M_.Want) Cost += 1e6;
 				for (const Craft* O : Leaders) if (O != L && O->Flight == L->Flight && O->TargetGroup == M_.Id) Cost -= 1500.0;
@@ -3432,7 +3443,7 @@ namespace AirShow
 		if (C.bGuard && FlyGuard(C, G, Dt)) return true;
 		auto EIt = Now.find(C.TargetGroup);
 		if (EIt == Now.end() || !Fights(G, C.TargetGroup)) return false;
-		const Group& E = EIt->second;
+		const Group& E = AsFlown(EIt->second); // (SetPressOn: the box where it is drawn)
 		// A box of bombers, or aircraft caught on the ground: passes. Fighters in the air: a fight.
 		const auto Up_ = Aloft.find(E.Id);
 		if (!E.bFighter || Up_ == Aloft.end() || Up_->second <= 0)
@@ -3853,8 +3864,9 @@ namespace AirShow
 		// The fighters of that group going in on that box now (a wingman goes in with his leader): all of them, or
 		// those who as they are closing will be at its gunners' reach within so many seconds.
 		const auto EIt = Now.find(Box);
-		const Vec Middle = EIt != Now.end() ? Vec(EIt->second.X, EIt->second.Y, EIt->second.Alt) : Vec();
-		const Vec Bv = GroupVelocity(Box);
+		const Group* As = EIt != Now.end() ? &AsFlown(EIt->second) : nullptr;
+		const Vec Middle = As ? Vec(As->X, As->Y, As->Alt) : Vec();
+		const Vec Bv = FlownVelocity(Box);
 		int Going = 0;
 		for (int Key_ : MembersOf(GroupId))
 		{
@@ -3907,8 +3919,8 @@ namespace AirShow
 			if (Each.first.first != G.Id || Each.second <= 0) continue;
 			const auto EIt = Now.find(Box);
 			if (EIt == Now.end() || EIt->second.bFighter || !Fights(G, Box)) continue;
-			const Group& E = EIt->second;
-			const Vec Middle(E.X, E.Y, E.Alt), Bv = GroupVelocity(Box);
+			const Group& E = AsFlown(EIt->second);
+			const Vec Middle(E.X, E.Y, E.Alt), Bv = FlownVelocity(Box);
 			// (as many going in as its gunners are owed; of the leaders free to go, the one who could be firing on it
 			// soonest)
 			auto Free = [this, &Middle](const Craft& O)
@@ -3947,7 +3959,7 @@ namespace AirShow
 			if (Each.first.first != G.Id || Each.second <= 0) continue;
 			const auto EIt = Now.find(Box);
 			if (EIt == Now.end() || EIt->second.bFighter || !Fights(G, Box) || GoingIn(G.Id, Box, 12.0) >= Each.second) continue;
-			const Group& E = EIt->second;
+			const Group& E = AsFlown(EIt->second);
 			const Vec Middle(E.X, E.Y, E.Alt);
 			int NextFlight = 0;
 			for (int Key_ : MembersOf(G.Id)) NextFlight = std::max(NextFlight, Crafts.find(Key_)->second.Flight + 1);
@@ -4077,7 +4089,7 @@ namespace AirShow
 		// and round and round there.
 		Vec Way = C.Side == 0 ? Vec(G.X - TargetX, G.Y - TargetY, 0.0) : Vec(TargetX - G.X, TargetY - G.Y, 0.0);
 		Way = Norm(Way, Ahead(G.Face + Pi));
-		const Vec Stand = Vec(G.X, G.Y, std::max(G.Alt - 400.0, GroundAt(G.X, G.Y) + 400.0)) + Way * 2600.0;
+		const Vec Stand = Vec(G.X, G.Y, std::max(G.Alt - 400.0, GroundAt(G.X, G.Y) + 400.0)) + FlownOff(G) + Way * 2600.0;
 		const double Wv = AirT * 2.0 * Pi / 40.0 + C.Weave;
 		Cmd K = Steer(C, Stand + Vec(std::sin(Wv), std::cos(Wv), 0.0) * 500.0, GroupVelocity(G.Id), 0.06, 95.0, 128.0);
 		Ease(C, K, 50.0 * Deg);
@@ -4208,8 +4220,8 @@ namespace AirShow
 	{
 		auto BIt = Now.find(G.With);
 		if (BIt == Now.end()) return false;
-		const Group& Bx = BIt->second;
-		const Vec Box(Bx.X, Bx.Y, Bx.Alt), Fb = Ahead(Bx.Face), Rb = RightOf(Bx.Face), Bv = GroupVelocity(Bx.Id);
+		const Group& Bx = AsFlown(BIt->second); // (SetPressOn: his bombers where they are drawn, as an escort out of a fight has them)
+		const Vec Box(Bx.X, Bx.Y, Bx.Alt), Fb = Ahead(Bx.Face), Rb = RightOf(Bx.Face), Bv = FlownVelocity(Bx.Id);
 		Craft* T = C.Step == Phase::Chase && C.Target >= 0 ? Find(C.Target) : nullptr;
 		if (C.Step == Phase::Chase)
 		{
@@ -4318,7 +4330,7 @@ namespace AirShow
 		}
 		Band& B = Bands[G.Id];
 		Wave& W = B.Waves[E.Id];
-		const Vec Box(E.X, E.Y, E.Alt), Fb = Ahead(E.Face), Rb = RightOf(E.Face), Bv = GroupVelocity(E.Id);
+		const Vec Box(E.X, E.Y, E.Alt), Fb = Ahead(E.Face), Rb = RightOf(E.Face), Bv = FlownVelocity(E.Id);
 		const double Fast = C.VMax, Slow = 111.0;
 		const std::string Named = PassOn(G, E.Id);
 		const bool bSternKind = Named == "astern" || Named == "close" || Named == "below";
@@ -4551,9 +4563,19 @@ namespace AirShow
 		auto BIt = G.With >= 0 ? Now.find(G.With) : Now.end();
 		if (BIt != Now.end())
 		{
-			Middle = Vec(BIt->second.X, BIt->second.Y, BIt->second.Alt);
-			Anchor = G.With;
+			// (SetPressOn: never bombers far from the fight. A sweep that met the enemy 8 km ahead of its torpedo planes and
+			// 4 km over them was called back to them as the fight opened: its Hellcats turned their backs on the Zeros and
+			// dived 1,500 m, and nobody fired for 47 s)
+			const Vec Box(BIt->second.X, BIt->second.Y, BIt->second.Alt);
+			if (!bPressOn || Len(Box - Middle) < EscortFightM)
+			{
+				Middle = Box;
+				Anchor = G.With;
+			}
 		}
+		// (SetPressOn: where the box it is about is drawn, and going its way)
+		const FlownBox* About = FlownAbout(G);
+		if (About) Middle += About->Off;
 		Craft* T = C.Target >= 0 ? Find(C.Target) : nullptr;
 		if (T && (!Live(*T) || T->Side == C.Side || T->Doing == Role::Ground || !T->bFighter)) T = nullptr;
 		const bool bBusy = C.Step == Phase::Run || C.Burst > 0.0 || (T && Len(T->P - C.P) < 500.0);
@@ -4569,7 +4591,7 @@ namespace AirShow
 		// Drawn too far from the fight: back toward it, and another enemy.
 		if (Len(C.P - Middle) > 4200.0 && C.Burst <= 0.0)
 		{
-			Cmd K = Steer(C, Middle, GroupVelocity(Anchor), 0.05, 111.0, C.VMax);
+			Cmd K = Steer(C, Middle, About ? About->Vel : GroupVelocity(Anchor), 0.05, 111.0, C.VMax);
 			MindGround(C, K);
 			Fly(C, K, Dt, true);
 			C.Task = "positioning";
@@ -6367,6 +6389,55 @@ namespace AirShow
 		Ref.Face = Face;
 		Zero = L->P - (SlotPlace(Ref, L->Slot) - Vec(G.X, G.Y, G.Alt));
 		return true;
+	}
+
+	void Show::LayFlown()
+	{
+		Flown.clear();
+		if (!bPressOn) return;
+		for (const auto& Pair : Now)
+		{
+			const Group& G = Pair.second;
+			if (G.bFighter) continue;
+			FlownBox Box;
+			Vec Zero;
+			double Face = 0.0;
+			if (!BoxFrame(G, Zero, Face, Box.Vel)) continue;
+			Box.As = G;
+			Box.As.X = Zero.X;
+			Box.As.Y = Zero.Y;
+			Box.As.Alt = Zero.Z;
+			Box.As.Face = Face;
+			Box.Off = Zero - Vec(G.X, G.Y, G.Alt);
+			Flown.emplace(Pair.first, Box);
+		}
+	}
+
+	const Group& Show::AsFlown(const Group& G) const
+	{
+		if (Flown.empty()) return G;
+		const auto It = Flown.find(G.Id);
+		return It == Flown.end() ? G : It->second.As;
+	}
+
+	Vec Show::FlownVelocity(int GroupId) const
+	{
+		const auto It = Flown.find(GroupId);
+		return It == Flown.end() ? GroupVelocity(GroupId) : It->second.Vel;
+	}
+
+	const Show::FlownBox* Show::FlownAbout(const Group& G) const
+	{
+		if (Flown.empty()) return nullptr;
+		auto It = Flown.find(G.With);
+		if (It == Flown.end()) It = Flown.find(G.Engaged);
+		for (const Fire& F : G.Firing) if (It == Flown.end()) It = Flown.find(F.On);
+		if (It == Flown.end())
+		{
+			const auto E = Now.find(G.Engaged);
+			if (E != Now.end()) It = Flown.find(E->second.With);
+		}
+		return It == Flown.end() ? nullptr : &It->second;
 	}
 
 	bool Show::Rally(Craft& C, const Group& G, Band& B, double Dt)
@@ -9687,6 +9758,7 @@ namespace AirShow
 		}
 		// The bursts that have struck: their damage begins (before the pilots fly, so nobody fires on at one going down).
 		BeginDamage();
+		LayFlown(); // (SetPressOn: the boxes as they are drawn, for the fighters about them)
 		for (auto& Pair : Now) Reconcile(Pair.second, Bands[Pair.first]);
 		// Groups the battle no longer shows: whatever is left of them goes home.
 		for (auto& Pair : Crafts) if (!Now.count(Pair.second.Group)) Leave(Pair.second);
