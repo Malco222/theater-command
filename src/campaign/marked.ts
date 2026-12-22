@@ -23,8 +23,14 @@ export function setMarked(g: Game, on: boolean): void {
   else delete g.flags.marked;
 }
 
-/** "The German XIX Corps". */
-const named = (g: Game, c: Corps): string => `The ${g.nations[c.nat]?.adj ?? c.nat} ${c.name}`;
+/**
+ * "The German XIX Corps". A corps named for its country is not given the country twice: "The British Troops in Egypt",
+ * not "The British British Troops in Egypt" (the campaign playtest of 22 December 2026).
+ */
+const named = (g: Game, c: Corps): string => {
+  const adj = g.nations[c.nat]?.adj ?? c.nat;
+  return c.name.toLowerCase().startsWith(`${adj.toLowerCase()} `) ? `The ${c.name}` : `The ${adj} ${c.name}`;
+};
 const placeOf = (g: Game, c: Corps): string => g.regions[c.mark?.place ?? -1]?.name ?? 'your town';
 
 /** The enemy corps the player sees marked: alive, and still at war with him. */

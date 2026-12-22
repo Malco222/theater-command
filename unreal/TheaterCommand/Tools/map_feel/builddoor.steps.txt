@@ -20,7 +20,7 @@ key	space
 # 003: the key 1: THE HOME FRONT board, 1380 by 888, whole on the window. Must show: the head "THE HOME FRONT · SWEDEN ·
 # SEPTEMBER 1939", its headline, and at its head TRADE AGREEMENTS (where offered), ALL FORCES and CLOSE; the four tiles;
 # the staff strip; "Build in your towns, richest first" on the left with each town's BUILD; "Raise corps, wings and ships"
-# on the right: ORDER AGAIN, then (in cream, over THE ARMY) "Tanks need a town with 2 factories. ..." and the aircraft
+# on the right: ORDER AGAIN, then (in cream, over THE ARMY) "Tanks need the technology Tank arm and a town with 2 factories. ..." (both hold for Sweden) and the aircraft
 # line in the rules' own words where both wings are locked; each card with "Forms in Stockholm." (or the town the rules
 # pick) under its name and price; corps it can order with x1 x2 x3 under them, x1 lit; "On order" at the foot
 key	1

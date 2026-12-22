@@ -19,7 +19,8 @@ close
 # 005: TROOPS: Stockholm's board. Must show: the armour card (and any other locked one) with a plain line on its face,
 # "Needs 2 factories here. Stockholm has N." (or the rules' own sentence where the factories are not what holds it), and
 # under it RAISE IT IN <TOWN> (another Swedish town has them) or BUILD A FACTORY WORKS IN <TOWN> · N MONTHS; at the head,
-# under the brass rule, "Tanks need a town with 2 factories. Your best is ..." where no Swedish town has two. Every card
+# under the brass rule, "Tanks need the technology Tank arm and a town with 2 factories. Your best is ..." where no Swedish town has two (the
+# technology named first while the card says "Needs the technology Tank arm"; without it, "Tanks need a town with 2 factories. ..."). Every card
 # that can be ordered has x1 x2 x3 under it, x1 lit.
 press	TROOPS
 # 006: x2 on the first card that has one: x2 lit, the card's price doubled, "They form side by side." under it (and the

@@ -4424,6 +4424,31 @@ namespace
 			const FLinearColor StandingCut = FLinearColor(FColor::FromHex(TEXT("0E0B08"))).CopyWithNewOpacity(0.9f);
 			TArray<FVector2D> StandingLine; // (one list for every cord and mark drawn this frame)
 			int32 StandingBareShown = 0;
+			// (The Mac's pictures of 22 December 2026: a town's tag lay across an airfield's badge, at Vienna and Newcastle.
+			// The badges of airfields and of harbours are drawn after the names, so a plate laid down could not know of them.
+			// Where each will be drawn is worked out here first, as the plates' loop below works it out, for a tag to keep
+			// clear of. None with the tags off: the plates lie as they did.)
+			TArray<FBox2D> FieldRooms;
+			if (bStandingTags)
+			{
+				const FSlateFontInfo RoomFont = Font(TEXT("Bold"), 13);
+				for (const FTownPlate& Badged : Plates)
+				{
+					if (!Badged.bAirfield && !Badged.bHarbour)
+					{
+						continue;
+					}
+					const double CountWide = Measure->Measure(Badged.Name, RoomFont).X;
+					const double RoomWide = Badged.bAirfield ? 11.0 + 22.0 * 0.68 * 1.5 + 4.0 + CountWide + 6.0 : 31.0 + CountWide;
+					const double RoomHigh = Badged.bAirfield ? 22.0 : 17.0;
+					const FVector2D RoomAt(Badged.At.X / Scale - RoomWide * 0.5, Badged.At.Y / Scale);
+					const FBox2D RoomBox(RoomAt, RoomAt + FVector2D(RoomWide, RoomHigh));
+					if (!UnderFrame(Frame, RoomBox))
+					{
+						FieldRooms.Add(RoomBox);
+					}
+				}
+			}
 			auto StandingTagSize = [&](const FTownPlate& Each) -> FVector2D
 			{
 				if (!bStandingTags || Each.Standing <= 0)
@@ -4512,10 +4537,16 @@ namespace
 				{
 					return false;
 				}
-				const FVector2D TagAt(Middle.X - TagSize.X * 0.5, Middle.Y);
-				const FBox2D Room(TagAt - FVector2D(2.0, 7.0), TagAt + TagSize + FVector2D(2.0, 2.0));
+				FVector2D TagAt(Middle.X - TagSize.X * 0.5, Middle.Y);
+				FBox2D Room(TagAt - FVector2D(2.0, 7.0), TagAt + TagSize + FVector2D(2.0, 2.0));
+				// (22 December 2026: where an airfield's or a harbour's badge will be drawn there, the tag hangs under it)
+				if (const FBox2D* Badge = FieldRooms.FindByPredicate([&Room](const FBox2D& Field) { return Field.Intersect(Room); }))
+				{
+					TagAt.Y = Badge->Max.Y + 8.0;
+					Room = FBox2D(TagAt - FVector2D(2.0, 7.0), TagAt + TagSize + FVector2D(2.0, 2.0));
+				}
 				auto Crosses = [&Room](const FBox2D& Other) { return Other.Intersect(Room); };
-				if (UnderFrame(Frame, Room) || Taken.ContainsByPredicate(Crosses) || Badges.ContainsByPredicate(Crosses) || Colours.ContainsByPredicate(Crosses))
+				if (UnderFrame(Frame, Room) || Taken.ContainsByPredicate(Crosses) || Badges.ContainsByPredicate(Crosses) || FieldRooms.ContainsByPredicate(Crosses) || Colours.ContainsByPredicate(Crosses))
 				{
 					return false;
 				}
@@ -5161,6 +5192,34 @@ namespace
 					}
 					return false;
 				};
+				// ---- (release 2, tc.Map.TownStanding; the Mac's pictures of 22 December 2026) Where the tag would hang across an
+				// airfield's or a harbour's badge, the plate steps aside with it, as it does from an army's colours: down by
+				// twice its height at most, or to the right by its own width at most, the shorter way; and only where it then
+				// stands clear of every name, badge, flag and the frame. (Where it cannot, it stays where it was.)
+				if (TagLeft > 0.0)
+				{
+					const FBox2D TagRoom(Corner + FVector2D(-TagLeft - 2.0, 1.0), Corner + FVector2D(-1.0, TagFoot + 2.0));
+					if (const FBox2D* Badge = FieldRooms.FindByPredicate([&TagRoom](const FBox2D& Field) { return Field.Intersect(TagRoom); }))
+					{
+						const double Aside = Badge->Max.X - (Corner.X - 3.0 - TagLeft) + 1.0, Under = Badge->Max.Y - (Corner.Y - 2.0) + 1.0;
+						FVector2D Stepped = Corner;
+						if (Under <= High * 2.0 && Under <= Aside)
+						{
+							Stepped.Y += Under;
+						}
+						else if (Aside <= Wide)
+						{
+							Stepped.X += Aside;
+						}
+						const FBox2D SteppedRoom(Stepped - FVector2D(3.0 + TagLeft, 2.0), Stepped + FVector2D(AllWide + 3.0, FMath::Max(AllHigh, TagFoot) + 2.0));
+						auto Meets = [&SteppedRoom](const FBox2D& Field) { return Field.Intersect(SteppedRoom); };
+						if (Stepped != Corner && !Crowded(SteppedRoom) && !FieldRooms.ContainsByPredicate(Meets) && !Colours.ContainsByPredicate(Meets))
+						{
+							Corner = Stepped;
+						}
+					}
+				}
+				// ---- (end release 2)
 				// (where the plate under the name has no room, the name is still drawn alone if it has)
 				bool bGlancePlate = Each.bGlance;
 				FBox2D Box(Corner - FVector2D(3.0 + TagLeft, 2.0), Corner + FVector2D(AllWide + 3.0, FMath::Max(AllHigh, TagFoot) + 2.0));
@@ -7327,7 +7386,9 @@ namespace
 					}))
 					[
 						SNew(SBox).WidthOverride(360.0f)
-						.Visibility_Lambda([this]() { return AdviserShown() ? EVisibility::Visible : EVisibility::Collapsed; })
+						// (release 2, tc.UI.OnePanel, 22 December 2026: the MONEY board stands on the screen's foot now, where its
+						// top would lie across this box's last lines: one panel at a time, the chief steps aside while it is up)
+						.Visibility_Lambda([this]() { return AdviserShown() && !OnePanelLedgerUp() ? EVisibility::Visible : EVisibility::Collapsed; })
 						[
 							SNew(SBorder).BorderImage(&PanelBrush).Padding(FMargin(18.0f, 12.0f, 14.0f, 13.0f))
 							.OnMouseButtonDown_Lambda([](const FGeometry&, const FPointerEvent&) { return FReply::Handled(); })
@@ -8900,8 +8961,12 @@ namespace
 							{
 								return FMargin(2.0f); // (SBorder's own, as before)
 							}
+							// (The Mac's pictures of 22 December 2026: the board ran off the screen's foot. Slate sets a centred child at
+							// half the height left over, plus the top margin, less the bottom one: so a top margin of all the height
+							// left over sent the board down by half of it again. Half the height left over is the margin that stands
+							// the board on the foot's own margin: (High - Board) / 2 + (High - Board) / 2 - 24 = High - 24 - Board.)
 							const double High = ScreenRoot.IsValid() ? ScreenRoot->GetTickSpaceGeometry().GetLocalSize().Y : 0.0;
-							const double Top = FMath::Max(24.0, (High > 200.0 ? High : 900.0) - 24.0 - OnePanelLedgerSize().Y);
+							const double Top = FMath::Max(24.0, ((High > 200.0 ? High : 900.0) - OnePanelLedgerSize().Y) * 0.5);
 							return FMargin(24.0f, static_cast<float>(Top), 24.0f, 24.0f);
 						})
 						.Visibility_Lambda([this]() { return EaseVisibility(EaseLedger, Controller.IsValid() && Controller->IsLedgerOpen()); }) // (release 2, tc.UI.Ease: it fades in and out)
@@ -19338,7 +19403,10 @@ namespace
 					SNew(STextBlock).Text(FText::FromString(bDoor ? TEXT("Raise corps, wings and ships") : TEXT("Raise forces"))).Font(Serif(TEXT("Regular"), 18.0f)).ColorAndOpacity(Cream) // (release 2, tc.UI.BuildDoor)
 				]
 				+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 0.0f, 0.0f, 8.0f)[Again]
-				+ SVerticalBox::Slot().FillHeight(0.6f)
+				// (The Mac's pictures of 22 December 2026: with nothing on order the list of forces had six tenths of the
+				// column and showed two cards, over four tenths left bare under "On order". The forces have all the room
+				// now, and what is on order only what its own lines need, to about three of them before it scrolls.)
+				+ SVerticalBox::Slot().FillHeight(1.0f)
 				[
 					SAssignNew(HomeRaiseScroll, SScrollBox) + SScrollBox::Slot().Padding(0.0f, 0.0f, 12.0f, 0.0f)[Raise]
 				]
@@ -19355,9 +19423,12 @@ namespace
 						.Text(FText::FromString(Board.Orders.Num() > 1 ? FString(TEXT("the soonest ready first")) : FString()))
 					]
 				]
-				+ SVerticalBox::Slot().FillHeight(0.4f)
+				+ SVerticalBox::Slot().AutoHeight()
 				[
-					SAssignNew(HomeOrdersScroll, SScrollBox) + SScrollBox::Slot().Padding(0.0f, 0.0f, 12.0f, 0.0f)[Orders]
+					SNew(SBox).MaxDesiredHeight(150.0f)
+					[
+						SAssignNew(HomeOrdersScroll, SScrollBox) + SScrollBox::Slot().Padding(0.0f, 0.0f, 12.0f, 0.0f)[Orders]
+					]
 				];
 
 			Whole->AddSlot().FillHeight(1.0f).Padding(0.0f, 14.0f, 0.0f, 0.0f)
