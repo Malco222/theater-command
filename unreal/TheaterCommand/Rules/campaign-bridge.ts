@@ -111,7 +111,7 @@ import { SPYCRAFT, buildVans, coverOn, dropAgent, dropCost, dropOn, dropRiskPct,
 import { secretWarOn, secretWarSettable } from '../../../src/campaign/secretwar';
 import { adrift, baseTargets, cutOff, cutOffHomeTip, cutOffLine, struckLine, bookBaseOf, fleetReach, harbourFor, landingTargets, passageWhy, safeHarbour, seaAt as seaUnder, seaReading, seekOnceOn, setSeekOnce, beatReachOn, setBeatReach, voyageMonths, whyNotLand, whyNotShip, whyNotShipAll } from '../../../src/campaign/navy';
 import { gateBar, gateSpot, gateViews } from '../../../src/campaign/gates';
-import { armyHolds, armyRound, armyStands, atFront, frontIdle, holdArmy, nextArmy, roundCount, roundQuestion, roundWords, settleStands, standArmy, wokenArmies } from '../../../src/campaign/round';
+import { armyHolds, armyRound, armyStands, atFront, frontIdle, heldArmies, holdArmy, holdRear, nextArmy, rearToPost, releaseHolds, roundCount, roundQuestion, roundWords, settleStands, standArmy, wokenArmies } from '../../../src/campaign/round';
 import { AIR, MISSION, SHIP_AIR_TIP, airRange, airTargets, fightersOver, flakGuns, forecastAir, gunsAt as gunsRound, gunsStop, km as airKm, moveTargets, noneSeen, overOcean, seenAgo, skyOver, standingGuns, whyNotMission } from '../../../src/campaign/air';
 import type { AirMission, Stance } from '../../../src/campaign/types';
 import { DIFFICULTY } from '../../../src/campaign/difficulty';
@@ -3185,12 +3185,23 @@ function holdOf(reg: number, on: boolean) {
   const holds = holdsWord(s, reg);
   let stands = '';
   try { stands = armyStands(s, reg) ?? ''; } catch { stands = ''; }
-  const note = !changed ? ''
-    : !on ? 'The order to hold is taken back: this army waits for orders again.'
-      : front ? 'This army holds its line. It asks for no more orders until you give it one or take this back.'
-        : 'This army holds its line. It asks for no more orders until you give it one, or an enemy comes next door.';
+  const note = !changed ? '' : holdNote(on, front);
   return { changed, holds, stands, note, view: view() };
 }
+
+/** What an order to hold means where it was given, or its taking back, in a sentence for the notice line. */
+const holdNote = (on: boolean, front: boolean): string =>
+  !on ? 'The order to hold is taken back: this army waits for orders again.'
+    : front ? 'This army holds its line. It asks for no more orders until you give it one or take this back.'
+      : 'This army holds its line. It asks for no more orders until you give it one, or an enemy comes next door.';
+
+/**
+ * True where the game in hand offers HOLD THIS LINE (release 2, tc.UI.HoldOrder): the 3D game sets
+ * globalThis.TC_HOLD_ORDER before the rules load (CampaignSession.cpp, beside TC_BUILD_DOOR), so that the pages the
+ * rules lay out offer the order only where the army's own card does. Where it is not set no page offers it; an
+ * order already given is shown and can be taken back, as on the card.
+ */
+const holdOrderOn = (): boolean => !!(globalThis as { TC_HOLD_ORDER?: unknown }).TC_HOLD_ORDER;
 
 /**
  * (For the photographer only.) Cuts a province's railway by the rules' own cutRail, with a cause; or, with `how`
@@ -7191,6 +7202,20 @@ function goalsPage(s: Game): Page | null {
 }
 
 /** Every force the player commands, each with a way to go to it: his armies by where they stand, his fleets, his airfields. */
+/**
+ * (Release 2, HOLD THIS LINE) The two presses at the head of the FORCES page: the whole rear told to hold, and every
+ * such order taken back. Each shows only while it would do something, with its count on the button.
+ */
+function holdTop(s: Game, offer: boolean, up: boolean): PageButton[] {
+  const out: PageButton[] = [];
+  try {
+    const rear = offer ? rearToPost(s).length : 0, held = up ? heldArmies(s).length : 0;
+    if (rear > 0) out.push({ label: `HOLD THE REAR: ${rear} ${rear === 1 ? 'ARMY' : 'ARMIES'}`, act: 'postrear', ok: true, tip: `${rear === 1 ? 'One army stands' : `${rear} armies stand`} where no enemy is next door. One press tells ${rear === 1 ? 'it' : 'them all'} to hold: ${rear === 1 ? 'it asks' : 'they ask'} for no more orders, month after month, until you give one or an enemy comes next door. Armies beside the enemy are left to you.` });
+    if (held > 0) out.push({ label: `TAKE BACK ${held} HOLD ${held === 1 ? 'ORDER' : 'ORDERS'}`, act: 'postnone', ok: true, tip: `${held === 1 ? 'One army holds its line' : `${held} armies hold their lines`}. One press takes ${held === 1 ? 'the order' : 'every such order'} back, and ${held === 1 ? 'it waits' : 'they wait'} for your orders again.` });
+  } catch { /* rules without the order */ }
+  return out;
+}
+
 function forcesPage(s: Game): Page | null {
   const me = s.human;
   if (!me) return null;
@@ -7199,10 +7224,18 @@ function forcesPage(s: Game): Page | null {
   const places = new Map<number, Corps[]>();
   for (const c of s.corps) if (!c.dead && c.nat === me) places.set(c.reg, [...(places.get(c.reg) ?? []), c]);
   let canMove = 0;
+  // (Release 2, HOLD THIS LINE; the plan's part 5: "Armies you've posted stay posted and stop asking for orders every
+  // month".) The list says which armies hold their line, posts one or takes its order back, and posts the whole
+  // rear at one press: the Soviet Union's twenty-one armies in September 1939 are one press, not forty.
+  const offer = up && holdOrderOn();
+  let holding = 0;
   const armies: PageRow[] = [...places.entries()].map(([reg, cs]) => {
     const moving = cs.filter((c) => up && canOrder(s, c) && c.ap > 0);
     const field = cs.filter((c) => c.kind !== 'fort');
-    if (moving.length) canMove++;
+    const holds = holdsWord(s, reg);
+    const front = holds ? atFront(s, reg) : false;
+    if (holds === 'all' || holds === 'some') holding++;
+    if (moving.length && holds !== 'all') canMove++;
     const gen = cs.map((c) => generalOf(s, c)?.name).find(Boolean);
     const kinds = new Map<string, number>();
     for (const c of field) kinds.set(KIND[c.kind]?.label ?? c.kind, (kinds.get(KIND[c.kind]?.label ?? c.kind) ?? 0) + c.divs);
@@ -7210,12 +7243,19 @@ function forcesPage(s: Game): Page | null {
     // "1 infantry divisions"; the kinds' words as a division is named, "armoured" and "engineer".)
     // (The words are offers-look.ts's DIV_WORD, which the offers page reads too.)
     const what = [...kinds.entries()].map(([k, n]) => `${n} ${DIV_WORD[k] ?? k.toLowerCase()} division${n === 1 ? '' : 's'}`).join(', ');
+    const held = holds === 'all' ? `It holds this line and asks for no orders until you give it one${front ? '' : ', or an enemy comes next door'}.`
+      : holds === 'some' ? 'Part of it holds this line and asks for no orders.' : '';
+    const buttons: PageButton[] = [{ label: 'GO THERE', act: `goto:army:${reg}`, ok: true, tip: 'Looks at the army and picks it up.' }];
+    if (offer && (holds === 'none' || holds === 'some')) buttons.push({ label: 'HOLD THIS LINE', act: `posthold:${reg}:1`, ok: true, tip: `This army stays where it is and asks for no more orders, month after month, until you give it one${front ? ' or take this back' : ', or an enemy comes next door'}.` });
+    // (An order given can always be taken back here, as on the army's card: also where the game no longer offers it.)
+    if (up && (holds === 'all' || holds === 'some')) buttons.push({ label: 'TAKE THE ORDER BACK', act: `posthold:${reg}:0`, ok: true, tip: 'This army waits for your orders again, every month.' });
     return {
-      sort: (moving.length ? 0 : 1) * 1e6 - cs.reduce((n, c) => n + men(c), 0) / 1000,
+      // (those that still ask come first; an army that holds its line asks for nothing, and is listed after them)
+      sort: (moving.length && holds !== 'all' ? 0 : 1) * 1e6 - cs.reduce((n, c) => n + men(c), 0) / 1000,
       row: {
         nat: me, title: `${s.regions[reg].name}${gen ? `  ·  ${gen}` : ''}`,
-        lines: [`${cs.length} corps, ${num(cs.reduce((n, c) => n + men(c), 0))} men${what ? `: ${what}` : ''}.`, moving.length ? `${moving.length} corps can still move this month.` : up ? 'It has used its month, or holds its ground.' : ''].filter(Boolean),
-        buttons: [{ label: 'GO THERE', act: `goto:army:${reg}`, ok: true, tip: 'Looks at the army and picks it up.' }],
+        lines: [`${cs.length} corps, ${num(cs.reduce((n, c) => n + men(c), 0))} men${what ? `: ${what}` : ''}.`, held || (moving.length ? `${moving.length} corps can still move this month.` : up ? 'It has used its month, or holds its ground.' : '')].filter(Boolean),
+        buttons,
       },
     };
   }).sort((a, b) => a.sort - b.sort).map((x) => x.row);
@@ -7237,9 +7277,13 @@ function forcesPage(s: Game): Page | null {
   }));
   return {
     id: 'forces', title: 'YOUR FORCES', headline: `${armies.length} arm${armies.length === 1 ? 'y' : 'ies'}, ${fleets.length} fleet${fleets.length === 1 ? '' : 's'}, ${fields.length} airfield${fields.length === 1 ? '' : 's'} with aircraft`,
-    note: up ? (canMove ? `${canMove} of your armies can still move this month. They are listed first.` : 'Every army has used its month.') : 'It is not your month.',
+    note: (up ? (canMove ? `${canMove} of your armies can still move this month. They are listed first.` : holding ? 'No army is waiting for an order.' : 'Every army has used its month.') : 'It is not your month.')
+      + (holding ? ` ${holding === 1 ? 'One army holds its line and asks' : `${holding} armies hold their lines and ask`} for no orders.` : ''),
     // (Version 72) The crossings of a defended sea, and the plan the player names among them: the grand campaign only.
-    top: seaCalls.crossings && s.flags.open === 1 ? [{ label: 'SEA CROSSINGS', act: 'open:crossings', ok: true, tip: 'Each enemy shore your army cannot march to: the safest way over, what bars it, and what would make it safer. Name one as your plan.' }] : [],
+    top: [
+      ...(seaCalls.crossings && s.flags.open === 1 ? [{ label: 'SEA CROSSINGS', act: 'open:crossings', ok: true, tip: 'Each enemy shore your army cannot march to: the safest way over, what bars it, and what would make it safer. Name one as your plan.' }] : []),
+      ...holdTop(s, offer, up),
+    ],
     sections: [
       { heading: 'ARMIES', text: armies.length ? '' : 'You have no army in the field.', rows: armies },
       { heading: 'FLEETS', text: fleets.length ? '' : 'You have no fleet.', rows: fleets },
@@ -9199,6 +9243,28 @@ function act(action: string, region = -1, fought?: FoughtAir) {
     try { why = dialCalls.whyNot && to ? dialCalls.whyNot(s, stop) : why; } catch { /* as it was */ }
     try { ok = !why && !!dialCalls.order && dialCalls.order(s, stop); } catch { ok = false; }
     note = ok ? `The history dial stands at ${to?.name ?? stop} now. The other countries feel it from next month.` : why ?? 'The dial cannot be turned now.';
+    return { ok, note, fly, flies, open, view: view() };
+  }
+  if (part[0] === 'posthold' || part[0] === 'postrear' || part[0] === 'postnone') {
+    // (Release 2, HOLD THIS LINE, from the FORCES page.) One army told to hold or its order taken back; the whole
+    // rear told to hold at one press; every such order taken back. A new order is given only where the game in hand
+    // offers it on the army's own card; one given can always be taken back.
+    try {
+      if (part[0] === 'posthold') {
+        const reg = Number(part[1]), on = part[2] === '1';
+        ok = Number.isInteger(reg) && !!s.regions[reg] && humanUp(s) && !onEve(s) && (!on || holdOrderOn()) && holdArmy(s, reg, on) > 0;
+        note = ok ? holdNote(on, atFront(s, reg)) : on ? 'That army cannot be told to hold now.' : 'That army has no order to hold.';
+      } else if (part[0] === 'postrear') {
+        const n = holdOrderOn() ? holdRear(s).length : 0;
+        ok = n > 0;
+        note = !ok ? 'No army in the rear is waiting to be told.'
+          : `${n === 1 ? 'One army in the rear holds its line' : `${n} armies in the rear hold their lines`} now. ${n === 1 ? 'It asks' : 'They ask'} for no more orders until you give one, or an enemy comes next door.`;
+      } else {
+        const n = releaseHolds(s).length;
+        ok = n > 0;
+        note = !ok ? 'No army has an order to hold.' : `${n === 1 ? 'The order to hold is taken back: one army waits' : `Every order to hold is taken back: ${n} armies wait`} for your orders again.`;
+      }
+    } catch { ok = false; note = 'That order cannot be given now.'; }
     return { ok, note, fly, flies, open, view: view() };
   }
   if (part[0] === 'depth' || part[0] === 'desk' || part[0] === 'cap') {
