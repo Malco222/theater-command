@@ -8223,12 +8223,13 @@ namespace
 										.Visibility_Lambda([this, Tray]() { const FArmyTray* Info = Tray(); return Info && Info->bVisible && !Info->bLook && !Info->bFleet && Controller.IsValid() && Controller->GetSession() && Controller->GetSession()->GetView().bHumanUp ? EVisibility::Visible : EVisibility::Collapsed; })
 										+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0.0f, 0.0f, 9.0f, 0.0f)
 										[
-											SNew(STextBlock).Text(FText::FromString(TEXT("This month:"))).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Muted)
+											// (release 2, tc.UI.HoldOrder: an army that holds its line has an order with no month in it)
+											SNew(STextBlock).Text_Lambda([this]() { return FText::FromString(Controller.IsValid() && Controller->IsHoldingLine() ? TEXT("Standing order:") : TEXT("This month:")); }).Font(Font(TEXT("Italic"), 10)).ColorAndOpacity(Muted)
 										]
 										+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 										[
 											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
-											.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsStandingThisMonth() ? EVisibility::Collapsed : EVisibility::Visible; })
+											.Visibility_Lambda([this]() { return Controller.IsValid() && (Controller->IsStandingThisMonth() || Controller->IsHoldingLine()) ? EVisibility::Collapsed : EVisibility::Visible; })
 											.ToolTipText(FText::FromString(TEXT("This army stays where it is this month and is asked for no more orders: NEXT ARMY passes it by. It can still be given an order.")))
 											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->StandThisMonth(); } return FReply::Handled(); })
 											[
@@ -8238,13 +8239,39 @@ namespace
 										+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 										[
 											SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
-											.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsStandingThisMonth() ? EVisibility::Visible : EVisibility::Collapsed; })
+											.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsStandingThisMonth() && !Controller->IsHoldingLine() ? EVisibility::Visible : EVisibility::Collapsed; })
 											.ToolTipText(FText::FromString(TEXT("This army stands this month. Press to take that back: it waits for orders again.")))
 											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->StandThisMonth(); } return FReply::Handled(); })
 											[
 												SNew(STextBlock).Text(FText::FromString(TEXT("STANDING THIS MONTH"))).Font(SmallCaps()).ColorAndOpacity(BrightBrass)
 											]
 										]
+										// ---- (release 2, tc.UI.HoldOrder; Brian, 16 December 2026, of the campaign: "very choppy, clunky"; the
+										// plan's "'Hold this line' orders that last. Armies you've posted stay posted and stop asking for orders
+										// every month".) HOLD THIS LINE beside it: the same order with no month in it. The lit one stands
+										// wherever an army holds, with the switch off too, so that an order given can always be taken back;
+										// while it stands, the two for this month step aside.
+										+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(6.0f, 0.0f, 0.0f, 0.0f)
+										[
+											SNew(SButton).ButtonStyle(&PlainButton).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
+											.Visibility_Lambda([this]() { return Controller.IsValid() && ACampaignPlayerController::IsHoldOrderStyle() && !Controller->IsHoldingLine() ? EVisibility::Visible : EVisibility::Collapsed; })
+											.ToolTipText(FText::FromString(TEXT("This army stays where it is from now on and is asked for no more orders: NEXT ARMY passes it by every month, until you give it an order or take this back. Posted where no enemy stands next door, it asks again in the month one comes there.")))
+											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->HoldThisLine(); } return FReply::Handled(); })
+											[
+												SNew(STextBlock).Text(FText::FromString(TEXT("HOLD THIS LINE"))).Font(SmallCaps()).ColorAndOpacity(Muted)
+											]
+										]
+										+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
+										[
+											SNew(SButton).ButtonStyle(&EndMonthStyle).ContentPadding(FMargin(11.0f, 4.0f)).IsFocusable(false)
+											.Visibility_Lambda([this]() { return Controller.IsValid() && Controller->IsHoldingLine() ? EVisibility::Visible : EVisibility::Collapsed; })
+											.ToolTipText(FText::FromString(TEXT("This army holds its line and asks for no orders. Press to take that back: it waits for orders again.")))
+											.OnClicked_Lambda([this]() { if (Controller.IsValid()) { Controller->HoldThisLine(); } return FReply::Handled(); })
+											[
+												SNew(STextBlock).Text(FText::FromString(TEXT("HOLDING THIS LINE"))).Font(SmallCaps()).ColorAndOpacity(BrightBrass)
+											]
+										]
+										// ---- (end release 2)
 									]
 								]
 								+ SVerticalBox::Slot().AutoHeight().Padding(0.0f, 3.0f, 8.0f, 0.0f)

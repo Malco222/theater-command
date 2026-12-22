@@ -3241,6 +3241,24 @@ bool ACampaignPlayerController::IsMomentBannerStyle()
 	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterMomentBanner"));
 	return bAsked || CVarMomentBanner.GetValueOnGameThread() != 0;
 }
+
+// ---- (release 2, tc.UI.HoldOrder)
+namespace
+{
+	// (Release 2; Brian, 16 December 2026: "i want the overall campaign game play to be world class and easy, intuitive,
+	// and fun. right now its very choppy, clunky"; the plan he answered "yes to all": "'Hold this line' orders that last.
+	// Armies you've posted stay posted and stop asking for orders every month".) HOLD THIS LINE on an army's card, beside
+	// STAND THIS MONTH. -TheaterHoldOrder for a run; the ship list's row "holdorder" sets it.
+	TAutoConsoleVariable<int32> CVarHoldOrder(
+		TEXT("tc.UI.HoldOrder"), 0,
+		TEXT("1 offers HOLD THIS LINE on an army's card beside STAND THIS MONTH: the army leaves the round of armies in every month until it is given another order, the order is taken back, or an enemy comes next door to a line posted in the rear; 0 STAND THIS MONTH alone, as before (as -TheaterHoldOrder). An order already given can be taken back either way."));
+}
+
+bool ACampaignPlayerController::IsHoldOrderStyle()
+{
+	static const bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("TheaterHoldOrder"));
+	return bAsked || CVarHoldOrder.GetValueOnGameThread() != 0;
+}
 // ---- (end release 2)
 
 void ACampaignPlayerController::OpenBuildDoor()
@@ -6316,6 +6334,11 @@ void ACampaignPlayerController::OpenHowToPlay()
 		// (release 2, tc.Map.Trackpad: a slide that begins on a flag moves the map; a short hold takes the flag in hand)
 		Guide.Sections.Last().Body = Guide.Sections.Last().Body.Replace(TEXT("or drag the flag there."), TEXT("or hold the flag a moment and drag it there."));
 	}
+	if (IsHoldOrderStyle())
+	{
+		// (release 2, tc.UI.HoldOrder: the order that lasts, said where STAND THIS MONTH is said)
+		Guide.Sections.Last().Body = Guide.Sections.Last().Body.Replace(TEXT("tells it to wait where it is. "), TEXT("tells it to wait where it is, and HOLD THIS LINE keeps it there in every month until you order it again. "));
+	}
 	Add(TEXT("WAR AND PEACE"),
 		TEXT("Marching onto amber ground means declaring war. The game first tells you who that country's friends are and what will follow, and nothing happens unless you say yes.\n")
 		TEXT("DIPLOMACY shows who is at war, where every neutral stands between the Axis and the Allies, and lets you court a neutral with political capital. ")
@@ -6965,6 +6988,34 @@ bool ACampaignPlayerController::IsStandingThisMonth() const
 {
 	return bHandStands && ArmyRegion != INDEX_NONE;
 }
+
+// ---- (release 2, tc.UI.HoldOrder)
+void ACampaignPlayerController::HoldThisLine()
+{
+	FCampaignSession* Session = GetSession();
+	if (!Session || ArmyRegion == INDEX_NONE || PickedCorps.Num() == 0)
+	{
+		return;
+	}
+	// (The order is the rules' own, kept in the game and so in its saves, as the order to stand is. The notice is the
+	// rules' sentence: it says what ends the order where it was given.)
+	const bool bWas = bHandHolds;
+	FString HoldNote;
+	bHandHolds = Session->Hold(ArmyRegion, !bWas, HoldNote) == TEXT("all");
+	bHandStands = Session->Stands(ArmyRegion) == TEXT("all");
+	++Tray.Revision;
+	CampaignSounds::Play(this, TEXT("click"), 0.6f);
+	if (!HoldNote.IsEmpty())
+	{
+		Notify(HoldNote, 6.0);
+	}
+}
+
+bool ACampaignPlayerController::IsHoldingLine() const
+{
+	return bHandHolds && ArmyRegion != INDEX_NONE;
+}
+// ---- (end release 2)
 
 void ACampaignPlayerController::AnswerEndAsk(bool bShowMe)
 {
@@ -12978,6 +13029,7 @@ void ACampaignPlayerController::RefreshOrders()
 	HandComesOut.Reset();
 	HandStays.Reset();
 	bHandStands = ArmyRegion != INDEX_NONE && Session && Session->Stands(ArmyRegion) == TEXT("all");
+	bHandHolds = ArmyRegion != INDEX_NONE && Session && Session->Holds(ArmyRegion) == TEXT("all"); // (release 2, tc.UI.HoldOrder)
 	KeptPlanRegion = -2; // (whatever was planned was planned for another hand)
 	if (bBySea)
 	{

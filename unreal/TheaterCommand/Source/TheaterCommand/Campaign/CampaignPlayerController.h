@@ -1686,6 +1686,15 @@ public:
 	/** The army in hand is told to stand this month, or the order is taken back: it leaves the round until the next month. */
 	void StandThisMonth();
 	bool IsStandingThisMonth() const;
+	/**
+	 * (Release 2, tc.UI.HoldOrder; Brian, 16 December 2026, of the campaign: "very choppy, clunky"; the plan's "'Hold this
+	 * line' orders that last".) The army in hand is told to hold its line, or the order is taken back: it leaves the round
+	 * of armies in every month until he gives it another order, or an enemy comes next door to a line posted in the rear.
+	 */
+	void HoldThisLine();
+	bool IsHoldingLine() const;
+	/** (Release 2, tc.UI.HoldOrder) HOLD THIS LINE is offered on an army's card. An order already given can be taken back either way. */
+	static bool IsHoldOrderStyle();
 	/** The question at the month's end, put once a month when armies at the front have had no orders. */
 	struct FEndAsk
 	{
@@ -2403,6 +2412,7 @@ private:
 	int32 RaidCardTurn = 0;
 	bool bRewatching = false; // the month is being watched again from its card
 	bool bHandStands = false; // (ruling 88) the army in hand has been told to stand this month: the rules keep the order, with the saved game
+	bool bHandHolds = false; // (release 2, tc.UI.HoldOrder) the army in hand has been told to hold its line: the rules keep that order too
 	TArray<int32> RoundSeen; // the provinces the round of armies has been to since it last began
 	TArray<FString> ToDoSeen; // (release 2, tc.UI.NextAll) the screens of the month's list Tab has opened since its round last began
 	/** (tc.UI.NextAll) Tab past the armies: opens the next row of the month's list, or says the round is done. False where it did nothing. */
