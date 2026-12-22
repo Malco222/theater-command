@@ -9,8 +9,10 @@
 // with, so the war nobody plays is also played on to its thirty-fourth month, through the strike south (month 30 on
 // this seed) and four months of its landings and fronts, and its save held against the same head's.
 //
-// With the switch ON the rule reads nothing in those first twelve months but its own flag (no road has a force on its
-// quays before the plan's rows stand, in month 27): with that flag struck the save is the same.
+// With the switch ON the rule writes nothing in those first twelve months but its own flag: this seed's staff has no
+// cause to prepare in them (the muster, 22 December 2026: its press stays under its favoured road's bar, and no
+// force of the plan stands before it prepares): with that flag struck the save is the same. (A seed whose staff
+// prepares in 1940 differs from the month it begins: tests/far-muster-r2.test.ts.)
 //
 // The fixture was written by this file itself on the untouched tree (ROADS_BASE=write); it is never written in an
 // ordinary run, and a run that finds none fails.

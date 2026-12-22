@@ -63,6 +63,7 @@ import { drawnLine, formedLine, joinedLine, nationDone, notFormedLine, rowDone, 
 import { govCapital, govMonth, govMul, judgeDirective } from './government';
 import { footHold } from './footing';
 import { MANPOWER, classArrives, drawMen, menLeft, menRules, menSpare, menWarning, menWords, poolAtStart, raisable } from './manpower';
+import { rowHooks } from './musterhooks';
 import { legionDrafts } from './legions';
 import { draftsMul } from './difficulty';
 import { traitAttack, traitDefence, traitDrafts, traitLevy, traitNames } from './traits';
@@ -5202,6 +5203,9 @@ const rowLanded = (g: Game, name: string): boolean => ((setup as any).expedition
  */
 const bookWaitsNow = (g: Game, owner: string): boolean => g.flags[`book:${owner}`] === undefined && !leavingThreat(g, owner);
 
+/** The dated rows, as laid (the far side's over the old chart's): read by the muster. */
+export const datedRows = (): any[] => ((setup as any).expeditions as any[]) ?? [];
+
 /**
  * Whether a dated row of `nat`'s (row `j` of the dated rows) is still to come, read from its own state as `expeditions`
  * reads it before the half year, writing nothing: 'ended' (sent, struck or closed, or its time over: its months out,
@@ -5214,12 +5218,17 @@ const bookWaitsNow = (g: Game, owner: string): boolean => g.flags[`book:${owner}
  * in the same order: a gate added there before the half year is added here too.
  */
 export function rowComes(g: Game, nat: string, j: number): 'notYet' | 'due' | 'ended' {
-  const row = (((setup as any).expeditions as any[]) ?? [])[j];
+  let row = (((setup as any).expeditions as any[]) ?? [])[j];
   if (!row || row[1] !== nat) return 'notYet';
   if (g.flags[`sent:${j}`]) return 'ended';
+  // (Japan's war plans, the muster: a row the staff has not called is still to come from its date on, whatever holds
+  // it; one it has called comes from that month. `rowHooks`; null everywhere else.)
+  const M = rowHooks.when?.(g, nat, j, row) ?? null;
+  if (M && 'hold' in M) return g.turn >= row[0] ? 'due' : 'notYet';
+  if (M?.place) { row = [...row]; row[5] = M.place; }
   const { booked, o } = rowWords(g, nat, row);
   const fromWar = g.flags.open === 1 && !!o.war && o.after !== undefined;
-  if (!fromWar && g.turn < row[0]) return 'notYet';
+  if (!fromWar && g.turn < (M ? M.at : row[0])) return 'notYet';
   if (o.open && g.flags.open !== 1) return 'notYet';
   if (o.stops && !(o.stops as number[]).includes(stopOf(g))) return 'notYet';
   if (shipsItsOwn(g, nat)) return 'notYet';
@@ -6441,6 +6450,13 @@ function expeditions(g: Game, nat: string, take?: number): void {
   try {
   ((setup as any).expeditions as any[] ?? []).forEach((row, i) => {
     if (take !== undefined && i !== take) return;
+    // (Japan's war plans, the muster, roads.ts: where that rule reads, a landing force of the plan forms when the
+    // staff calls it, not on its date. Uncalled it waits, and from its date on the wait is written so that no half
+    // year runs against it; called, the month of the call stands in the place of its date, and it gathers on the
+    // quay the staff names where its own is not Japan's. `rowHooks`: null for every row where the rule does not read.)
+    const M = row[1] === nat && !g.flags[`sent:${i}`] ? rowHooks.when?.(g, nat, i, row) ?? null : null;
+    if (M && 'hold' in M) { if (g.turn >= row[0]) waitRow(g, i); return; }
+    if (M?.place) { row = [...row]; row[5] = M.place; }
     // (The row's words as this month reads them: `rowWords`, which `rowComes` reads too.)
     const { booked, o } = rowWords(g, nat, row);
     // (Every gate below that keeps a row from coming before its half year is read in the same order by `rowComes`,
@@ -6449,7 +6465,7 @@ function expeditions(g: Game, nat: string, take?: number): void {
     const fromWar = g.flags.open === 1 && !!o.war && o.after !== undefined;
     // (The far side: a fallen country's row raised in the place itself comes under its ground's keeper: `keptLevy`.)
     const kept = row[1] !== nat && keptLevy(g, nat, row);
-    if ((row[1] !== nat && !kept) || (!fromWar && g.turn < row[0])) return;
+    if ((row[1] !== nat && !kept) || (!fromWar && g.turn < (M ? M.at : row[0]))) return;
     // A row marked 'open' belongs to the grand campaign alone: history's campaigns keep the order of battle they were measured with.
     if (o.open && g.flags.open !== 1) return;
     // A row marked with stops is a row of the book's own record (ruling 234, riders b579 and b581): it comes only at those stops.
