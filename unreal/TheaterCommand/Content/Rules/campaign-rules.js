@@ -1,4 +1,4 @@
-// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of fb1105b18 2026-12-22. Do not edit: run Tools/build_rules.sh.
+// The campaign rules, bundled from the browser prototype (src/campaign, data/campaign) as of 8785ddb2e 2026-12-22. Do not edit: run Tools/build_rules.sh.
 "use strict";
 (() => {
   var __defProp = Object.defineProperty;
@@ -65913,7 +65913,7 @@
       out.push("The men in the works are not hurt, and they dig the works back a month at a time: bomb in the month you attack.");
     } else if (kind === "ground") {
       const dug = g2.regions[target].units.some((u) => !u.dead && u.dug && atWar(g2, nat, u.nat));
-      out.push(`The troops at ${placeName(place3)} should lose about ${pct7(fc.cut)} of their organisation${dug ? " (less where they are dug in)" : ""}, and some of their men and guns. They fight the weaker for it until they have rested: attack while it lasts.`);
+      out.push(`The troops at ${placeName(place3)} should lose about ${pct7(fc.cut)} of their organisation${dug ? " (less where they are dug in)" : ""}, and some of their men and guns. They fight the weaker for it until they have rested, so an attack this month meets them at their weakest.`);
     }
     return out;
   }
@@ -68949,7 +68949,7 @@
       }
       value += months5 * divs * AIRWAR.line.value;
       const took = Math.min(months5, held5), left = Math.max(0, held5 - months5);
-      result = took >= 0.05 ? `The bombing took ${monthsWord4(took)} off the fieldworks at ${placeName(r.name)}, which leaves ${left < 0.05 ? "nothing of them" : `${monthsWord4(left)} of work in them`}. The troops there dig them back a month at a time: attack while it lasts.` : "Too few bombers got through to break up the works.";
+      result = took >= 0.05 ? `The bombing took ${monthsWord4(took)} off the fieldworks at ${placeName(r.name)}, which leaves ${left < 0.05 ? "nothing of them" : `${monthsWord4(left)} of work in them`}. The troops there dig them back a month at a time, so an attack this month meets the least of them.` : "Too few bombers got through to break up the works.";
     } else if (m === "ground") {
       const G5 = AIRWAR.ground;
       const r = g2.regions[target];
@@ -70576,11 +70576,12 @@
   function offers(g2, nat, sel = -1) {
     return listOffers(g2, nat, sel).map((o) => ({ ...o, poor: o.why === POOR2 }));
   }
+  var NO_MEN = "The reserve has not the men";
   function listOffers(g2, nat, sel) {
     const n = g2.nations[nat];
     const out = [];
     const poor = (cost) => n.pp < cost ? POOR2 : null;
-    const noMen = (divs) => raisable(g2, nat, divs) < 1 ? `The reserve has not the men: this takes ${menWords(divs * MEN_PER_DIV)} and ${menWords(menLeft(g2, nat) * MEN_PER_DIV)} are left. ${menWords(classNow(g2, nat, govMul(g2, nat, "men")) * MEN_PER_DIV)} come of age each month.` : null;
+    const noMen = (divs) => raisable(g2, nat, divs) < 1 ? `${NO_MEN}: this takes ${menWords(divs * MEN_PER_DIV)} and ${menWords(menLeft(g2, nat) * MEN_PER_DIV)} are left. ${menWords(classNow(g2, nat, govMul(g2, nat, "men")) * MEN_PER_DIV)} come of age each month.` : null;
     const menFor = (divs) => menRules(g2) ? { men: divs * MEN_PER_DIV } : {};
     const r = g2.regions[sel];
     const gate = (key8) => {
@@ -72232,7 +72233,8 @@
       else g2.flags[rubbleKey(l.id, r.id)] = rubble - 1;
     }
     const title = titlesOn(g2) && lv === CIVIC.titles.level && titleOf(l.id) ? ` ${townName(r)} is now a ${titleOf(l.id).toLowerCase()}.` : "";
-    return `The ${l.levels[lv - 1].toLowerCase()} at ${townName(r)} is ${rubble > 0 ? "rebuilt" : "finished"}.${title}`;
+    const what = l.levels[lv - 1].toLowerCase();
+    return `The ${what} at ${townName(r)} ${what.endsWith("s") ? "are" : "is"} ${rubble > 0 ? "rebuilt" : "finished"}.${title}`;
   }
   var ZERO = { commerce: 0, farms: 0, tax: 0, sup: 0, research: 0, drafts: 0, trade: 0, pc: 0, houses: 0, count: 0 };
   function civicSum(g2, nat, keeps = false) {
@@ -74736,7 +74738,10 @@
     if (on2) g2.flags.marked = 1;
     else delete g2.flags.marked;
   }
-  var named4 = (g2, c) => `The ${g2.nations[c.nat]?.adj ?? c.nat} ${c.name}`;
+  var named4 = (g2, c) => {
+    const adj = g2.nations[c.nat]?.adj ?? c.nat;
+    return c.name.toLowerCase().startsWith(`${adj.toLowerCase()} `) ? `The ${c.name}` : `The ${adj} ${c.name}`;
+  };
   var placeOf3 = (g2, c) => g2.regions[c.mark?.place ?? -1]?.name ?? "your town";
   function marksOf(g2) {
     return g2.corps.filter((c) => !!c.mark && !c.dead);
@@ -75262,7 +75267,9 @@
       c.rival = r.id;
       note3(g2, c, "rival", target.id, r.id);
       moment2(g2, 5, "rival", c, target.id, { x: lead2.name });
-      headline(g2, "info", `${c.name} and the ${g2.nations[lead2.nat].adj} ${lead2.name} have now met ${m[0]} times. The men on both sides know who is in front of them.`, c.nat, target.id);
+      const theirAdj = g2.nations[lead2.nat].adj;
+      const foeName = lead2.name.toLowerCase().startsWith(`${theirAdj.toLowerCase()} `) ? lead2.name : `${theirAdj} ${lead2.name}`;
+      headline(g2, "info", `${c.name} and the ${foeName} have now met ${m[0]} times. The men on both sides know who is in front of them.`, c.nat, target.id);
     }
   }
   function storyFallen(g2, c, how, by2, reg) {
@@ -90595,7 +90602,7 @@
     const t = sizeTerms(g2, nat, kind, divs);
     const cost = handDownPrice(g2, nat, kind, region, t.cost);
     if (g2.nations[nat].pp < cost) return `A corps of ${divs} division${divs === 1 ? "" : "s"} costs ${money3(cost)}; the treasury has ${money3(g2.nations[nat].pp)}.`;
-    if (menLeft(g2, nat) < divs - 1e-9) return `The reserve of men cannot fill ${divs} divisions.`;
+    if (menLeft(g2, nat) < divs - 1e-9) return `The reserve of men cannot fill ${divs} division${divs === 1 ? "" : "s"}.`;
     return null;
   }
   function orderSizedCorps(g2, nat, kind, region, divs) {
@@ -98883,6 +98890,11 @@
     return `The staff settles every battle ${said}: the field cannot fight one at the card's odds.`;
   }
 
+  // ../../src/campaign/doorwords.ts
+  var buildDoorOn = () => !!globalThis.TC_BUILD_DOOR;
+  var orderDoor = () => buildDoorOn() ? "BUILD" : "the ARSENAL";
+  var townsDoor = () => buildDoorOn() ? "BUILD" : "THE HOME FRONT";
+
   // ../../src/campaign/airpages.ts
   var num5 = (n) => Math.round(n).toLocaleString("en-US");
   var pct13 = (x) => `${Math.round(x * 100)}%`;
@@ -98917,7 +98929,7 @@
       headline: !c.field ? "No aircraft can be based here" : c.hidden ? "What flies from here is not known" : rows.length ? `${rows.length} air group${rows.length === 1 ? "" : "s"} based here` : "No air group is based here",
       note: `${c.note} ${c.build} Aircraft take off from an airfield and come back to it. A fighter group patrols its sky, sticks with a bomber group as escort, ${closeRules(g2) ? "flies ground support for the armies, " : ""}or rests; any group can fly one raid a month, planned from its target.`,
       top: [{ label: "PLAN A RAID", act: "open:raids", ok: up, tip: "Pick the kind of raid, then the target: you see the chance of success and the losses to expect, then choose which groups fly it together." }, reportsDoor(g2)],
-      sections: [{ heading: "THE AIR GROUPS", text: rows.length || c.hidden ? "" : c.field ? "Order aircraft from the ARSENAL, or move a group here from another airfield." : "", rows }]
+      sections: [{ heading: "THE AIR GROUPS", text: rows.length || c.hidden ? "" : c.field ? `Order aircraft from ${orderDoor()}, or move a group here from another airfield.` : "", rows }]
     };
   }
   function groupPage(g2, id) {
@@ -99033,9 +99045,9 @@
     const me = g2.human;
     if (g2.corps.some((c) => c.nat === me && !c.dead && isEngineer(c))) return ": an engineer corps can lay one there.";
     const etas = g2.nations[me].queue.filter((b) => b.what === "corps" && b.kind === "eng").map((b) => b.eta).sort((a, b) => a - b);
-    if (etas.length > 1) return `: an engineer corps can lay one there. You have ${etas.length} on order in the ARSENAL, the first due ${turnToDate(etas[0]).label}.`;
-    if (etas.length === 1) return `: an engineer corps can lay one there. You have one on order in the ARSENAL, due ${turnToDate(etas[0]).label}.`;
-    if (offers(g2, me).some((o) => o.key === "corps:eng")) return ": an engineer corps can lay one there. You have none: raise one in the ARSENAL.";
+    if (etas.length > 1) return `: an engineer corps can lay one there. You have ${etas.length} on order in ${orderDoor()}, the first due ${turnToDate(etas[0]).label}.`;
+    if (etas.length === 1) return `: an engineer corps can lay one there. You have one on order in ${orderDoor()}, due ${turnToDate(etas[0]).label}.`;
+    if (offers(g2, me).some((o) => o.key === "corps:eng")) return `: an engineer corps can lay one there. You have none: raise one in ${orderDoor()}.`;
     return ".";
   }
   var reachNothing = (g2) => raidMenu(g2).every((k) => raidTargetsFor(g2, k.key, -1).length === 0);
@@ -99245,7 +99257,7 @@
       note: "A carrier is a floating airfield: its fighters and strike aircraft go where the fleet goes. At sea they reach every coast of the sea the fleet is in, the ground inland of it, and the seas next to it. The fighters cover the fleet; the strike aircraft go for a fleet your side has found, ships in a harbour, or a target ashore. New aircraft come aboard only in harbour, and a carrier that is sunk takes most of its aircraft with it.",
       top: [{ label: "PLAN A STRIKE", act: "open:raids", ok: up && mine5, tip: "Pick the kind of raid, then the target: you see the chance of success and the losses to expect before you give the order." }],
       sections: [
-        { heading: "THE WINGS", text: rows.length ? "" : ashore.length ? "None aboard." : "Carriers are built in the ARSENAL, in a port with a great yard.", rows },
+        { heading: "THE WINGS", text: rows.length ? "" : ashore.length ? "None aboard." : `Carriers are built in ${orderDoor()}, in a port with a great yard.`, rows },
         ...ashore.length ? [{ heading: "ASHORE", text: "", rows: ashore }] : []
       ]
     };
@@ -133733,6 +133745,7 @@
       mine: fresh6.some((r) => r.defNat === s.human || s.regions[r.region]?.ctrl === s.human)
     };
   }
+  var SUNK_ORDER = ["bb", "cv", "ca", "dd", "ss"];
   function seaFightsSince(s, since) {
     const fresh6 = s.seaReports.filter((r) => r.id > since);
     const adj = (nat) => s.nations[nat]?.adj ?? nat;
@@ -133746,20 +133759,25 @@
         const sides = [...r.att, ...r.def];
         if (!sides.some((x) => ours2(x.nat))) continue;
         const said = [];
+        const lostBy = /* @__PURE__ */ new Map();
         sides.forEach((side5, i) => {
-          const parts2 = [];
-          for (const cls of ["bb", "cv", "ca", "dd", "ss"]) {
+          for (const cls of SUNK_ORDER) {
             const n = side5.sunk[cls] ?? 0;
             if (n <= 0) continue;
             const ships = cls === "bb" || cls === "cv" ? (side5.hulls ?? []).filter((h) => h.cls === cls) : [];
             sunk.push({ zone: r.zone, nat: side5.nat, cls, n, ...ships.length ? { ships } : {} });
-            parts2.push(`${n} ${SHIP_WORD[cls][n === 1 ? 0 : 1]}`);
+            const tally = lostBy.get(side5.nat) ?? {};
+            tally[cls] = (tally[cls] ?? 0) + n;
+            lostBy.set(side5.nat, tally);
           }
-          if (parts2.length) said.push(`${adj(side5.nat)} ships sunk: ${parts2.join(", ")}.`);
           const big = ["bb", "cv", "ca"].find((cls) => (side5.sunk[cls] ?? 0) > 0);
           const who = nats.indexOf(side5.nat);
           if (big && who >= 0) s.flags[`wreck:${r.id}:${i}`] = ((r.turn * 100 + who) * 10 + (big === "bb" ? 1 : big === "cv" ? 2 : 3)) * 1e3 + r.zone;
         });
+        for (const [nat, tally] of lostBy) {
+          const parts2 = SUNK_ORDER.filter((cls) => (tally[cls] ?? 0) > 0).map((cls) => `${tally[cls]} ${SHIP_WORD[cls][tally[cls] === 1 ? 0 : 1]}`);
+          if (parts2.length) said.push(`${adj(nat)} ships sunk: ${parts2.join(", ")}.`);
+        }
         if (said.length) lostIn2.set(r.id, said.join(" "));
       }
     } catch {
@@ -134080,12 +134098,31 @@
     const flags = s.flags;
     if (lastMonth) flags.monthReport = lastMonth;
     if (lastCard) flags.monthCard = lastCard;
+    if (monthBook) {
+      const back = (at4, had, keep3) => Math.max(0, at4 - Math.max(0, had - keep3));
+      flags.monthBook = {
+        ...monthBook,
+        r: back(monthBook.r, s.reports.length, KEEP_REPORTS),
+        s: back(monthBook.s, s.seaReports.length, KEEP_SEA),
+        a: back(monthBook.a, s.airReports.length, KEEP_SEA),
+        shore: back(monthBook.shore, (s.shoreReports ?? []).length, KEEP_SEA)
+      };
+    }
     try {
       return { text: saveGame(s) };
     } finally {
       delete flags.monthReport;
       delete flags.monthCard;
+      delete flags.monthBook;
     }
+  }
+  function bookOfSave(s) {
+    const flags = s.flags;
+    const b = flags.monthBook;
+    delete flags.monthBook;
+    const count4 = (x) => typeof x === "number" && Number.isInteger(x) && x >= 0;
+    const fine = !!b && count4(b.turn) && b.turn <= s.turn && count4(b.h) && b.h <= s.headlines.length && count4(b.r) && b.r <= s.reports.length && count4(b.s) && b.s <= s.seaReports.length && count4(b.a) && b.a <= s.airReports.length && count4(b.shore) && b.shore <= (s.shoreReports ?? []).length && Array.isArray(b.before) && b.before.length === s.regions.length && b.before.every((x) => typeof x === "string") && Array.isArray(b.warring) && b.warring.every((x) => typeof x === "string") && Array.isArray(b.orders);
+    return fine ? b : null;
   }
   function reportOfSave(s) {
     const flags = s.flags;
@@ -134125,10 +134162,11 @@
     offersAsked = "";
     fallenNation = null;
     forgetOwnOrders();
+    const bookKept2 = bookOfSave(g);
     const kept6 = reportOfSave(g);
     lastMonth = kept6.report;
     lastReel = -9;
-    monthBook = null;
+    monthBook = bookKept2;
     lastCard = kept6.card;
     if (g.human && !humanUp(g)) {
       runOthers(g, null);
@@ -134222,6 +134260,7 @@
       return [];
     }
   };
+  var inRuins = (t) => t.pct >= 40;
   var leftAloneAt = (g2, region) => {
     try {
       return leadCalls.leftAlone?.(g2, region) ?? "";
@@ -136097,6 +136136,7 @@ ${next.text}` : ""}` : next ? next.also : "";
                 const t = sizeTerms(s, me, kind, d);
                 const own = d === spec2.divs;
                 const no = own ? null : whyNoSize(s, me, kind, d, id);
+                const arms = o?.why && !o.poor && !o.why.startsWith(NO_MEN) ? o.why : null;
                 return {
                   // (the old guns in this depot take their share off every size: release 2, 'Hand-me-down guns')
                   divs: d,
@@ -136104,8 +136144,8 @@ ${next.text}` : ""}` : next ? next.also : "";
                   months: own ? spec2.months : t?.months ?? spec2.months,
                   keep: budgeted(s) ? shown(corpsUpkeep(kind, d, 1)) : 0,
                   // (another size's own price is its own yes: the arm's offer being short of money says nothing of it)
-                  ok: own ? up && !!o && !o.why && here : up && !!o && (!o.why || o.poor) && here && !no,
-                  why: own ? why : !up ? "It is not your month." : !o ? "It cannot be ordered now." : o.why && !o.poor ? o.why : !here ? `${short}.${o.at >= 0 ? ` Raise it at ${s.regions[o.at].name}.` : ""}` : no ?? ""
+                  ok: own ? up && !!o && !o.why && here : up && !!o && !arms && here && !no,
+                  why: own ? why : !up ? "It is not your month." : !o ? "It cannot be ordered now." : arms ? arms : !here ? `${short}.${o.at >= 0 ? ` Raise it at ${s.regions[o.at].name}.` : ""}` : no ?? ""
                 };
               })
             } : {}
@@ -136879,10 +136919,11 @@ ${next.text}` : ""}` : next ? next.also : "";
       }
     } catch {
     }
-    const ruins = pictureDamaged(s).filter((t) => t.why === null);
+    const ruins = pictureDamaged(s).filter((t) => t.why === null && shown(t.lost) > 0);
     if (ruins.length) {
-      const one2 = `${ruins[0].town.toUpperCase()} IS IN RUINS`;
-      out.push({ k: "page:repairs", t: ruins.length > 1 ? `${ruins.length} TOWNS IN RUINS` : one2.length <= 34 ? one2 : "A TOWN IS IN RUINS", tip: `${listNames2(ruins.map((t) => `${t.town} (${t.pct}%)`))}: ${ruins.length > 1 ? "they pay" : "it pays"} that much less until repaired. Open DAMAGED TOWNS to repair them.` });
+      const word3 = ruins.every(inRuins) ? "IN RUINS" : "DAMAGED";
+      const one2 = `${ruins[0].town.toUpperCase()} IS ${word3}`;
+      out.push({ k: "page:repairs", t: ruins.length > 1 ? `${ruins.length} TOWNS ${word3}` : one2.length <= 34 ? one2 : `A TOWN IS ${word3}`, tip: `${listNames2(ruins.map((t) => `${t.town} (${t.pct}%)`))}: ${ruins.length > 1 ? "they pay" : "it pays"} that much less until repaired. Open DAMAGED TOWNS to repair them.` });
     }
     try {
       const room2 = pictureSpies(s);
@@ -136916,7 +136957,7 @@ ${next.text}` : ""}` : next ? next.also : "";
       out.push({
         k: "arsenal",
         t: "NOTHING IS ON ORDER",
-        tip: `Nothing is being raised or built, and there is ${inHand(me.pp).toLocaleString("en-US")} in the treasury. Open the ARSENAL to order corps, aircraft, ships or works.`
+        tip: `Nothing is being raised or built, and there is ${inHand(me.pp).toLocaleString("en-US")} in the treasury. Open ${orderDoor()} to order corps, aircraft, ships or works.`
       });
     }
     if (homeFrontOn()) {
@@ -136937,13 +136978,13 @@ ${next.text}` : ""}` : next ? next.also : "";
         out.push({
           k: "page:home",
           t: `${can2 === 1 ? "A TOWN CAN BUILD" : `${can2} TOWNS CAN BUILD`}${waits2.length ? `  ·  ${waits2.length} WAITING` : ""}`,
-          tip: `${can2 === 1 ? "One of your towns has" : `${can2} of your towns have`} the builders free and something the treasury can pay for: it holds ${inHand(me.pp).toLocaleString("en-US")}. Open THE HOME FRONT to build in each with one press.${waitWords2}`
+          tip: `${can2 === 1 ? "One of your towns has" : `${can2} of your towns have`} the builders free and something the treasury can pay for: it holds ${inHand(me.pp).toLocaleString("en-US")}. Open ${townsDoor()} to build in each with one press.${waitWords2}`
         });
       } else if (waits2.length) {
         out.push({
           k: "page:home",
           t: waits2.length === 1 ? "A QUEUED BUILDING WAITS" : `${waits2.length} QUEUED BUILDINGS WAIT`,
-          tip: `The treasury holds ${inHand(me.pp).toLocaleString("en-US")}.${waitWords2} Each is ordered for you at the opening of a month once it can be paid for. Open THE HOME FRONT to see the queues.`
+          tip: `The treasury holds ${inHand(me.pp).toLocaleString("en-US")}.${waitWords2} Each is ordered for you at the opening of a month once it can be paid for. Open ${townsDoor()} to see the queues.`
         });
       }
     }
@@ -137257,9 +137298,9 @@ ${next.text}` : ""}` : next ? next.also : "";
       id: "airfield",
       title: `THE AIRFIELDS AT ${r.name.toUpperCase()}`,
       headline: here.length ? `${here.length} air group${here.length === 1 ? "" : "s"} based here` : "No air group is based here",
-      note: `${level > 0 ? `Airfields of level ${level}.` : "Rough landing grounds only."} Aircraft take off from here and come back here. Fighters left to support the armies also guard this sky against raids. Bombers are sent on raids you plan: you pick the target, see the odds and the likely losses, and decide which groups fly it together. Better airfields are built from the ARSENAL with this province selected.`,
+      note: `${level > 0 ? `Airfields of level ${level}.` : "Rough landing grounds only."} Aircraft take off from here and come back here. Fighters left to support the armies also guard this sky against raids. Bombers are sent on raids you plan: you pick the target, see the odds and the likely losses, and decide which groups fly it together. Better airfields are built from ${orderDoor()} with this province selected.`,
       top: [],
-      sections: [{ heading: "THE AIR GROUPS", text: here.length ? "" : "Order aircraft in the ARSENAL, or move a group here from another airfield.", rows }]
+      sections: [{ heading: "THE AIR GROUPS", text: here.length ? "" : `Order aircraft in ${orderDoor()}, or move a group here from another airfield.`, rows }]
     };
   }
   function raidPage(s, mission, id) {
@@ -138205,8 +138246,10 @@ ${standing6}`,
     const lost = plan.towns.reduce((t, x) => t + x.lost, 0);
     const rows = plan.towns.map((t) => ({
       nat: "",
-      title: `${t.town}  ·  ${t.pct}% IN RUINS${t.hit ? "  ·  HIT THIS MONTH" : ""}`,
-      lines: [`It pays ${moneyWords(t.lost)} a month less.  ·  Repair ${moneyWords(t.cost)}, done at once.  ·  Pays for itself in ${monthsWords(t.months)}.`, ...t.why && !t.poor ? [t.why] : []],
+      title: `${t.town}  ·  ${t.pct < 1 ? "UNDER 1" : t.pct}% ${inRuins(t) ? "IN RUINS" : "DAMAGED"}${t.hit ? "  ·  HIT THIS MONTH" : ""}`,
+      // (The same playtest: "Pays for itself in 3197.1 months" for a town losing 0 a month.) Damage that costs nothing
+      // shown is said so, with no month count.
+      lines: [shown(t.lost) > 0 ? `It pays ${moneyWords(t.lost)} a month less.  ·  Repair ${moneyWords(t.cost)}, done at once.  ·  Pays for itself in ${monthsWords(t.months)}.` : `The damage costs you nothing a month yet.  ·  Repair ${moneyWords(t.cost)}, done at once.`, ...t.why && !t.poor ? [t.why] : []],
       buttons: [
         { label: `REPAIR · ${moneyWords(t.cost)}`, act: `repair:${t.region}`, ok: up && t.why === null, tip: !up ? "It is not your month." : t.why ?? "The town pays in full again from this month." },
         { label: "GO THERE", act: `goto:region:${t.region}`, ok: true, tip: "Looks at the place on the map." }
@@ -138215,7 +138258,7 @@ ${standing6}`,
     return {
       id: "repairs",
       title: "DAMAGED TOWNS",
-      headline: plan.towns.length ? `${plan.towns.length} town${plan.towns.length === 1 ? "" : "s"} in ruins, costing ${moneyWords(lost)} a month` : "Every one of your towns stands whole",
+      headline: plan.towns.length ? `${plan.towns.length} town${plan.towns.length === 1 ? "" : "s"} ${plan.towns.some(inRuins) ? "in ruins" : "damaged"}, costing ${moneyWords(lost)} a month` : "Every one of your towns stands whole",
       note: "Bombs, shells and the fighting leave a town partly in ruins, and it pays that much less until it is repaired: its factories, land, harbour and buildings. A repair costs a few months of what the damage costs, is paid and done at once, and can be taken back in the month it was ordered.",
       top: [{ label: `REPAIR ALL YOU CAN AFFORD · ${moneyWords(plan.cost)}`, act: "repair:all", ok: up && plan.pick.length > 0, tip: plan.pick.length ? `Repairs ${plan.pick.length} town${plan.pick.length === 1 ? "" : "s"}, the ones whose damage costs you most first: ${moneyWords(plan.gain)} a month more.${plan.short ? ` ${plan.short} more must wait for money.` : ""}` : "The treasury cannot cover a repair now." }],
       sections: [{ heading: "THE TOWNS, THE ONES THAT COST YOU MOST FIRST", text: rows.length ? "" : "Nothing to repair.", rows }]
@@ -141605,6 +141648,12 @@ ${standing6}`,
   try {
     const have = LESSON_NAMES[LESSON_GAME] ?? (LESSON_NAMES[LESSON_GAME] = []);
     for (const pair2 of LESSON_NAMES_3D) if (!have.some(([was]) => was === pair2[0])) have.push(pair2);
+    if (buildDoorOn()) {
+      for (const pair2 of [
+        ["Winter is for building: open the ARSENAL and place one order.", "Winter is for building: open BUILD and place one order."],
+        ["in the ARSENAL", "in BUILD"]
+      ]) if (!have.some(([was]) => was === pair2[0])) have.push(pair2);
+    }
   } catch {
   }
   function lessonShown(s, l, open3 = false) {
