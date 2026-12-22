@@ -390,6 +390,8 @@ const reach = (f: { nat: string; name: string; parent?: string; ship?: number; a
 };
 /** True for a raid the escorts fly their longest for (ruling 187(a)): by day against industry and railways, or a town. */
 const raidJob = (m: string): 'raid' | undefined => (m === 'bomb' || m === 'town' ? 'raid' : undefined);
+/** The farthest any of a group's aircraft go on this mission (km): whyNotMission refuses it every province beyond, whatever is there. */
+export const farthest = (g: Game, f: AirFleet, m: AirMission): number => { const R = reach(f, g, raidJob(m)); return Math.max(R.ftrRange, R.bmrRange); };
 /**
  * A command's own quality, where its row has one and still stands by it. A nation with a 'rise' row (the far side:
  * America's Pacific commands start below the nation's figure) reads the nation's once its air force has come of age:
