@@ -173,7 +173,7 @@ import { NAVY, subScene } from '../../../src/campaign/navy';
 import { subSceneOf } from './sub-scene'; // D1 (ruling 241): the month's submarine scene, staged; look only
 import { chanceOn, headline, offersOn, setTrueReach, trueReach, trueReachSettable } from '../../../src/campaign/game';
 // (Rules 84.2.6) Britain by the name the news gives her, every name's article where it follows a word, and a dominion's mother country.
-import { ENGINEERS_ALONE, GUNS_ALONE, corpsNamed, gunsRule, newsName, placeName, theWords } from '../../../src/campaign/game';
+import { ENGINEERS_ALONE, GUNS_ALONE, corpsNamed, gunsRule, handsUpIn, newsName, placeName, theWords } from '../../../src/campaign/game';
 import { CHART_NOW, answersOf, attachWorld, closedCountry, motherLine, patronOf } from '../../../src/campaign/world';
 import { islandOf, refusedWhole, roomSays, stayBehind, swapOffer } from '../../../src/campaign/islands';
 import { FAR_PATHS } from '../../../src/campaign/far-rows';
@@ -5744,6 +5744,22 @@ function todoOf(s: Game): { k: string; t: string; tip: string; tone?: number }[]
     // besieging army in hand at the town, where its own card carries STORM <TOWN>.)
     if (theirs.length) out.push({ k: `siege:${theirs[0].region}`, t: theirs.length === 1 ? `YOU BESIEGE ${theirs[0].town.toUpperCase()}` : `YOU BESIEGE ${theirs.length} TOWNS`, tip: `${theirs.map((v) => v.town).slice(0, 4).join(', ')}. Starve it out, or storm it: a press takes your army there in hand, and STORM on its card attacks the town.` });
   } catch { /* a campaign from history has no sieges */ }
+  // His corps that hunger takes this month or next: they carry stores for about three months, then lay down their arms.
+  // (One shut in a besieged town is that town's row, above.)
+  try {
+    ensureSupply(s);
+    const shut = new Set(pictureSieges(s).filter((v) => v.by && v.holder === me.id).map((v) => v.region));
+    const starving = s.corps.filter((c) => !c.dead && c.nat === me.id && !shut.has(c.reg)).map((c) => ({ c, left: handsUpIn(s, c) }))
+      .filter((x): x is { c: Corps; left: number } => x.left !== null && x.left <= 2).sort((a, b) => a.left - b.left || b.c.divs * b.c.str - a.c.divs * a.c.str);
+    const now = starving.filter((x) => x.left <= 1), named = (now.length ? now : starving), n = starving.length;
+    if (n) {
+      const who = listNames(named.map((x) => `${x.c.name} ${inOrAt(s.regions[x.c.reg])}`));
+      out.push({
+        k: `goto:${named[0].c.reg}`, tone: now.length ? 2 : 1, t: n === 1 ? 'A CORPS HAS NO SUPPLIES' : `${n} CORPS HAVE NO SUPPLIES`,
+        tip: `${upFirst(theWords(who))} will lay down ${named.length === 1 ? 'its' : 'their'} arms when ${now.length ? 'this month' : 'next month'} ends${now.length && n > now.length ? `, and ${n - now.length === 1 ? 'another corps' : `${inWords(n - now.length)} more corps`} a month later` : ''}. March ${n === 1 ? 'it' : 'them'} back to ground your supplies reach, or take the ground that cuts the road.`,
+      });
+    }
+  } catch { /* the list stands without the row */ }
   // Trade: a route cut, or a trading house idle with a country ready to sign.
   const book = pictureTrade(s);
   if (book) {

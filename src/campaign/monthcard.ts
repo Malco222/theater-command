@@ -978,7 +978,7 @@ export function monthCard(g: Game, mark: MonthMark, viewer: string | null = g.hu
     const escorts = /^The escorts of (?:the )?(.+?) sinks? /.exec(h.text);
     if (escorts && ships) row.line = `Sunk by escorts of the ${escorts[1]}.`;
     const arms = /^Cut off and out of supply, (.+?) lays? down (?:its|their) arms(?: at ([^:.]+))?(?:: (?:.+?, )?([\d,]+) men)?\./.exec(h.text);
-    if (arms) { row.line = `${cap(arms[1])} lays down its arms${arms[2] ? ` at ${arms[2]}` : ''}.`; if (arms[3]) row.figures = [{ n: arms[3], label: side(h.lost) || mine(h.nat) ? 'men lost' : 'prisoners' }]; }
+    if (arms) { row.line = `${cap(arms[1])} ${/^\d+ of your corps$/.test(arms[1]) ? 'lay down their' : 'lays down its'} arms${arms[2] ? ` at ${arms[2]}` : ''}.`; if (arms[3]) row.figures = [{ n: arms[3], label: side(h.lost) || mine(h.nat) ? 'men lost' : 'prisoners' }]; }
     used.add(h);
     // What it weighs: the men of a ring or of an army that lays down its arms; the ships a line of news names.
     const menNamed = Number((ring?.[2] ?? arms?.[3] ?? '0').replace(/,/g, ''));

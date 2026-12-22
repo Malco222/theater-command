@@ -1911,6 +1911,13 @@ export const men = (c: Corps): number => Math.round(c.divs * c.str * MEN_PER_DIV
 const UNFED = 0.4;
 /** How many months a corps in this order holds out on what it carries once it is cut off (a fresh one: three). */
 export const monthsUnfed = (org = 1): number => Math.max(1, Math.ceil(org / UNFED));
+/**
+ * The months a corps with no supplies has left before it lays down its arms, this month counted: 1 where the end of
+ * this month is its last. Null for one that is fed, and for one that goes hungry and holds on: a fortress crew on its
+ * works' own stores, and an island garrison that withers to a floor. (What startPhase will do, said ahead of it.)
+ */
+export const handsUpIn = (g: Game, c: Corps): number | null =>
+  (c.supplied || fortRow(g, c) || (farOn(g) && witherAt(g, c, enemyAshore(g, c))) ? null : monthsUnfed(c.org));
 
 function airOf(g: Game, nats: Set<string>, enemies: Set<string>): number {
   let s = 0;
@@ -7541,12 +7548,23 @@ export function startPhase(g: Game, nat: string): void {
   }
   // A town whose last defenders laid down their arms this month falls.
   siegeFalls(g, nat);
+  // (The player's own small corps are told of together, in one line: the memorial wall says that each is gone, not why.)
+  const his: { name: string; at: string; reg: number }[] = [];
+  let hisMen = 0;
   for (const [reg, lost] of starved) {
     // Small parties are not news, unless they are the end of an army the newsreel has already said was surrounded.
-    if (lost.men <= 30000 && g.flags[`ring:${reg}`] === undefined) continue;
+    if (lost.men <= 30000 && g.flags[`ring:${reg}`] === undefined) {
+      if (nat === g.human) { for (const name of lost.names) his.push({ name, at: g.regions[reg].name, reg }); hisMen += lost.men; }
+      continue;
+    }
     const place = g.regions[reg].name;
     if (lost.names.length === 1) headline(g, 'battle', `Cut off and out of supply, ${lost.names[0]} lays down its arms at ${place}.`, nat, reg, { arm: 'land', lost: nat });
     else headline(g, 'battle', `Cut off and out of supply, the ${n.adj} army at ${place} lays down its arms: ${lost.names.length} corps, ${lost.men.toLocaleString('en-US')} men.`, nat, reg, { arm: 'land', lost: nat });
+  }
+  if (his.length === 1) headline(g, 'battle', `Cut off and out of supply, ${his[0].name} lays down its arms at ${his[0].at}.`, nat, his[0].reg, { arm: 'land', lost: nat });
+  else if (his.length) {
+    const told = his.slice(0, his.length > 4 ? 3 : 4).map((x) => `${x.name} at ${x.at}`), more = his.length - told.length;
+    headline(g, 'battle', `Cut off and out of supply, ${his.length} of your corps lay down their arms: ${told.join(', ')}${more ? ` and ${more} more` : ''}, ${hisMen.toLocaleString('en-US')} men.`, nat, his[0].reg, { arm: 'land', lost: nat });
   }
   // Replacements can spend the treasury to the last point: a rounding error below nothing is not a debt.
   n.pp = budgeted(g) ? (n.pp > -1e-9 ? Math.max(0, n.pp) : Math.max(-credit, n.pp)) : Math.max(0, n.pp);

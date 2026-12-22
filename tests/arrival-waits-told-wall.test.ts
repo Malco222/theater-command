@@ -177,6 +177,8 @@ describe('a corps of the mask on the memorial wall: section 8 point 1', () => {
     expect(said(g, 2)).toEqual([
       'The Test Army is due in Magdeburg this month, formed from your Test Corps, which is at the front in Polesie. The arrival waits, and forms the month after that corps leaves the front.',
       "Test Corps is struck off the army's list and written on the memorial wall.",
+      // (And why, in the month's news: the player's own small corps are told of too, tests/hunger-told-r2.test.ts.)
+      'Cut off and out of supply, Test Corps lays down its arms at Polesie.',
     ]);
     expect(c.dead).toBe(true);
     expect(wall(g)).toEqual(['GER Test Corps 2 starved']);
