@@ -1344,85 +1344,39 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		}
 	}
 
-	// (what stands on the field besides his units' names, which keep clear of it: LandTags)
-	std::vector<LandTags::Box> Taken;
-
-	// ---- The corps coming up from next door (neighbours join the fight, release 2): who, where and how soon. ----
-	for (const FLandGeneralShown::Comer& C : G.Comers)
-	{
-		const LandCommand::Neighbour& N = C.What;
-		const FVector2D At = Local(C.X, C.Y);
-		// (his own by name, with its men; the enemy's his staff has word of, only what it is)
-		const FString Name = N.bMine ? (N.Name.empty() ? FString(TEXT("YOUR NEIGHBOURS")) : Wide(N.Name).ToUpper())
-			: FString::Printf(TEXT("ENEMY %s"), N.Kind == "arm" ? TEXT("ARMOUR") : N.Kind == "art" ? TEXT("GUNS") : N.Kind == "mot" ? TEXT("MOTORISED") : TEXT("INFANTRY"));
-		const int32 Secs = FMath::Max(0, FMath::CeilToInt32(N.In));
-		const FString When = N.In <= 0.5 ? FString(TEXT("ARRIVING")) : FString::Printf(TEXT("IN %d:%02d"), Secs / 60, Secs % 60);
-		const FString Under = N.bMine
-			? (N.Men > 0 ? FString::Printf(TEXT("COMING UP %s  \u00B7  %s MEN"), *When, *FText::AsNumber(N.Men).ToString()) : FString::Printf(TEXT("COMING UP %s"), *When))
-			: FString::Printf(TEXT("REPORTED  \u00B7  %s"), *When);
-		const FSlateFontInfo NameFace = Typed(11.0f, true, 30), UnderFace = Typed(10.5f, true, 0);
-		const double CW = FMath::Max(WideOf(Name, NameFace), WideOf(Under, UnderFace)) + 16.0, CH = 38.0;
-		const bool bSoon = N.In < 30.0;
-		const FLinearColor PaperInk = N.bMine ? Paper : Slate, WordInk = N.bMine ? DeskInk : Cream;
-		const FLinearColor SoonInk = !bSoon ? WordInk : N.bMine ? Alarm : Amber;
-		double CX = At.X - CW * 0.5, CY = At.Y - CH * 0.5;
-		if (C.bThere)
-		{
-			// (over the place it walks on: a stalk down to a ring on the ground there)
-			CY = At.Y - CH - 34.0;
-			Lines({ FVector2D(At.X, CY + CH), At }, (N.bMine ? Brass : Slate) * FLinearColor(1.0f, 1.0f, 1.0f, 0.85f), 1.5f, 7);
-			TArray<FVector2D> Ring;
-			for (int32 K = 0; K <= 16; ++K)
-			{
-				const double A = 2.0 * UE_DOUBLE_PI * K / 16.0;
-				Ring.Add(At + FVector2D(FMath::Cos(A) * 10.0, FMath::Sin(A) * 5.5));
-			}
-			Lines(Ring, N.bMine ? BrightBrass : Cream, 2.0f, 7);
-		}
-		else
-		{
-			// (at the screen's margin: an arrow off the chip's edge, the way to it)
-			const FVector2D Way(C.WayX, C.WayY), Across(-C.WayY, C.WayX);
-			const double Reach = FMath::Min(FMath::Abs(Way.X) > 1e-6 ? CW * 0.5 / FMath::Abs(Way.X) : 1e9, FMath::Abs(Way.Y) > 1e-6 ? CH * 0.5 / FMath::Abs(Way.Y) : 1e9);
-			const FVector2D Base = At + Way * (Reach + 3.0), Tip = Base + Way * 14.0;
-			Lines({ Base + Across * 8.0, Tip, Base - Across * 8.0, Base + Across * 8.0 }, N.bMine ? BrightBrass : Cream, 2.5f, 7);
-		}
-		Taken.push_back({ CX - 1.0, CY - 1.0, CX + CW + 1.0, CY + CH + 1.0 });
-		Fill(CX - 1.0, CY - 1.0, CW + 2.0, CH + 2.0, N.bMine ? Brass : Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.6f), 7);
-		Fill(CX, CY, CW, CH, PaperInk, 8);
-		Write(Name, CX + 8.0, CY + 3.0, NameFace, WordInk, 9);
-		Write(Under, CX + 8.0, CY + 19.0, UnderFace, SoonInk, 9);
-	}
-
 	// (the film in a corner's window, release 2, where it is up: under the three news lines at the left and the setup's
 	// words, which end at 128; worked out here so the despatch paper can stand under it)
 	UTextureRenderTarget2D* const Film = Scene->CornerPicture();
 	const double FilmW = FMath::Clamp(Size.X * 0.22, 240.0, 420.0), FilmH = FilmW * 9.0 / 16.0, FilmX = 18.0, FilmY = FieldTop + 3.0 * 20.0 + 8.0;
 
+	// What a corps coming up from next door says of itself on its chip, and the chip's width and height.
+	auto ComerSaid = [&](const LandCommand::Neighbour& N, FString& OutName, FString& OutUnder)
+	{
+		// (his own by name, with its men; the enemy's his staff has word of, only what it is)
+		OutName = N.bMine ? (N.Name.empty() ? FString(TEXT("YOUR NEIGHBOURS")) : Wide(N.Name).ToUpper())
+			: FString::Printf(TEXT("ENEMY %s"), N.Kind == "arm" ? TEXT("ARMOUR") : N.Kind == "art" ? TEXT("GUNS") : N.Kind == "mot" ? TEXT("MOTORISED") : TEXT("INFANTRY"));
+		const int32 Secs = FMath::Max(0, FMath::CeilToInt32(N.In));
+		const FString When = N.In <= 0.5 ? FString(TEXT("ARRIVING")) : FString::Printf(TEXT("IN %d:%02d"), Secs / 60, Secs % 60);
+		OutUnder = N.bMine
+			? (N.Men > 0 ? FString::Printf(TEXT("COMING UP %s  \u00B7  %s MEN"), *When, *FText::AsNumber(N.Men).ToString()) : FString::Printf(TEXT("COMING UP %s"), *When))
+			: FString::Printf(TEXT("REPORTED  \u00B7  %s"), *When);
+		return FVector2D(FMath::Max(WideOf(OutName, Typed(11.0f, true, 30)), WideOf(OutUnder, Typed(10.5f, true, 0))) + 16.0, 38.0);
+	};
+
 	// ---- Where each name stands: over its unit, or in the nearest free place where another name or a message is there
 	// (release 2, "tagroom"; Brian's Mac pictures of 22 December). ----
-	const double TagH = 21.0, TagBar = 3.0;
-	auto TagWidth = [&](const LandCommand::Tag& T)
-	{
-		const FString Name = !T.bKnown ? FString(TEXT("?")) : Wide(T.Short.empty() ? T.Name : T.Short).ToUpper();
-		FString OwnerWords, StateWords;
-		FLinearColor OwnerPaper = Track, OwnerInk = Cream, StatePaper = Track, StateInk = Cream;
-		double Air = -1.0;
-		if (T.bMine)
-		{
-			OwnerOf(T, OwnerWords, OwnerPaper, OwnerInk, Air);
-			StateOf(T, StateWords, StatePaper, StateInk);
-		}
-		else if (T.bVague && T.bKnown)
-		{
-			StateWords = TEXT("FIRE SEEN");
-		}
-		return WideOf(Name, Typed(11.0f, true, 0)) + 12.0 + (T.bMine && T.bHidden ? 20.0 : 0.0) + DrawChip(OwnerWords, OwnerPaper, OwnerInk, Air, 0.0, 0.0, TagH, false, 0)
-			+ DrawChip(StateWords, StatePaper, StateInk, -1.0, 0.0, 0.0, TagH, false, 0);
-	};
 	std::vector<LandTags::Want> Wants;
+	std::vector<LandTags::Box> Taken;
 	if (bTagRoom)
 	{
+		for (const FLandGeneralShown::Comer& C : G.Comers)
+		{
+			// (the corps coming up, drawn further down: over the place it walks on, or at the margin)
+			FString ComerName, ComerUnder;
+			const FVector2D At = Local(C.X, C.Y), Chip = ComerSaid(C.What, ComerName, ComerUnder);
+			const double CX = At.X - Chip.X * 0.5, CY = C.bThere ? At.Y - Chip.Y - 34.0 : At.Y - Chip.Y * 0.5;
+			Taken.push_back({ CX - 1.0, CY - 1.0, CX + Chip.X + 1.0, CY + Chip.Y + 1.0 });
+		}
 		for (const FSlateRect& News : NewsBoxes)
 		{
 			if (News.Right > News.Left)
@@ -1456,39 +1410,29 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			const double NoteW = WideOf(Wide(S.Note), Typed(10.5f, true)), NoteY = (bHand && !Clip.Deploying() && !G.bAllBack ? OrdersY : RowY) - 94.0;
 			Taken.push_back({ Size.X * 0.5 - NoteW * 0.5 - 6.0, NoteY, Size.X * 0.5 + NoteW * 0.5 + 6.0, NoteY + 20.0 });
 		}
-		for (const FLandGeneralShown::Mark& M : G.Marks)
-		{
-			const LandCommand::Tag* T = Clip.TagOf(M.Block);
-			if (!T)
-			{
-				continue;
-			}
-			const FVector2D Top = Local(M.X, M.Y);
-			LandTags::Want One;
-			One.Block = M.Block;
-			One.W = TagWidth(*T);
-			One.H = TagH + TagBar;
-			One.X = Top.X - One.W * 0.5;
-			One.Y = Top.Y - TagH;
-			One.bMine = T->bMine;
-			Wants.push_back(One);
-		}
-		const double Since = TagsAt >= 0.0 ? FMath::Clamp(S.Real - TagsAt, 0.0, 0.25) : 0.0;
-		TagsAt = S.Real;
-		Tags.Lay(Wants, Taken, { 8.0, FieldTop, Size.X - 8.0, FieldBottom - 1.0 }, Since);
 	}
 
 	// ---- The ring round each block in hand, its stalk and its paper tag. ----
+	// (with "tagroom" walked twice: once to measure every name, then, each with its place, to draw them)
+	const size_t MarkCount = G.Marks.size();
 	size_t Nth = 0;
-	for (const FLandGeneralShown::Mark& M : G.Marks)
+	for (size_t Turn = bTagRoom ? 0 : MarkCount; Turn < 2 * MarkCount; ++Turn)
 	{
+		const bool bMeasure = Turn < MarkCount;
+		if (bTagRoom && Turn == MarkCount)
+		{
+			const double Since = TagsAt >= 0.0 ? FMath::Clamp(S.Real - TagsAt, 0.0, 0.25) : 0.0;
+			TagsAt = S.Real;
+			Tags.Lay(Wants, Taken, { 8.0, FieldTop, Size.X - 8.0, FieldBottom - 1.0 }, Since);
+		}
+		const FLandGeneralShown::Mark& M = G.Marks[Turn % MarkCount];
 		const LandCommand::Tag* T = Clip.TagOf(M.Block);
 		if (!T)
 		{
 			continue;
 		}
 		const FVector2D Top = Local(M.X, M.Y), Foot = Local(M.FootX, M.FootY);
-		if (M.bCorners)
+		if (M.bCorners && !bMeasure)
 		{
 			TArray<FVector2D> Ring;
 			for (int32 K = 0; K <= 4; ++K)
@@ -1518,7 +1462,7 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		// (his own, hidden in woods from the enemy: the forest mark after its name)
 		const bool bWoods = !bFoe && T->bHidden;
 		const double TreeW = bWoods ? 20.0 : 0.0;
-		const double TH = TagH;
+		const double TH = 21.0;
 		const double NameW = WideOf(Name, Face);
 		const double OwnerW = DrawChip(OwnerWords, OwnerPaper, OwnerInk, Air, 0.0, 0.0, TH, false, 0);
 		const double StateW = DrawChip(StateWords, StatePaper, StateInk, -1.0, 0.0, 0.0, TH, false, 0);
@@ -1526,6 +1470,12 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 		// (kept inside the field: above the foot, under the top bar, inside the edges; pinned at the edge with a small arrow
 		// toward its unit where the unit is off it: the UI director, 18:26Z)
 		const double WantX = Top.X - TW * 0.5, WantY = Top.Y - TH;
+		if (bMeasure)
+		{
+			// (its strength's bar under it takes 3 more)
+			Wants.push_back({ M.Block, WantX, WantY, TW, TH + 3.0, T->bMine });
+			continue;
+		}
 		double TX = FMath::Clamp(WantX, 8.0, FMath::Max(8.0, Size.X - TW - 8.0));
 		double TY = FMath::Clamp(WantY, FieldTop, FMath::Max(FieldTop, FieldBottom - TH - 4.0));
 		bool bPinned = FMath::Abs(TX - WantX) > 0.5 || FMath::Abs(TY - WantY) > 0.5;
@@ -1579,6 +1529,45 @@ double SLandBattleScreen::PaintGeneral(const FGeometry& Geometry, FSlateWindowEl
 			Fill(TX, TY + TH, TW * FMath::Clamp(T->Str, 0.0, 1.0), 3.0, bFoe ? Cream : T->Mor < 0.4 ? Amber : Brass, 6);
 		}
 		TagBoxes.Add({ FSlateRect(static_cast<float>(TX - 2.0), static_cast<float>(TY - 2.0), static_cast<float>(TX + TW + 2.0), static_cast<float>(TY + TH + 5.0)), M.Block });
+	}
+
+	// ---- The corps coming up from next door (neighbours join the fight, release 2): who, where and how soon. ----
+	for (const FLandGeneralShown::Comer& C : G.Comers)
+	{
+		const LandCommand::Neighbour& N = C.What;
+		const FVector2D At = Local(C.X, C.Y);
+		FString Name, Under;
+		const FVector2D Chip = ComerSaid(N, Name, Under);
+		const double CW = Chip.X, CH = Chip.Y;
+		const bool bSoon = N.In < 30.0;
+		const FLinearColor PaperInk = N.bMine ? Paper : Slate, WordInk = N.bMine ? DeskInk : Cream;
+		const FLinearColor SoonInk = !bSoon ? WordInk : N.bMine ? Alarm : Amber;
+		double CX = At.X - CW * 0.5, CY = At.Y - CH * 0.5;
+		if (C.bThere)
+		{
+			// (over the place it walks on: a stalk down to a ring on the ground there)
+			CY = At.Y - CH - 34.0;
+			Lines({ FVector2D(At.X, CY + CH), At }, (N.bMine ? Brass : Slate) * FLinearColor(1.0f, 1.0f, 1.0f, 0.85f), 1.5f, 7);
+			TArray<FVector2D> Ring;
+			for (int32 K = 0; K <= 16; ++K)
+			{
+				const double A = 2.0 * UE_DOUBLE_PI * K / 16.0;
+				Ring.Add(At + FVector2D(FMath::Cos(A) * 10.0, FMath::Sin(A) * 5.5));
+			}
+			Lines(Ring, N.bMine ? BrightBrass : Cream, 2.0f, 7);
+		}
+		else
+		{
+			// (at the screen's margin: an arrow off the chip's edge, the way to it)
+			const FVector2D Way(C.WayX, C.WayY), Across(-C.WayY, C.WayX);
+			const double Reach = FMath::Min(FMath::Abs(Way.X) > 1e-6 ? CW * 0.5 / FMath::Abs(Way.X) : 1e9, FMath::Abs(Way.Y) > 1e-6 ? CH * 0.5 / FMath::Abs(Way.Y) : 1e9);
+			const FVector2D Base = At + Way * (Reach + 3.0), Tip = Base + Way * 14.0;
+			Lines({ Base + Across * 8.0, Tip, Base - Across * 8.0, Base + Across * 8.0 }, N.bMine ? BrightBrass : Cream, 2.5f, 7);
+		}
+		Fill(CX - 1.0, CY - 1.0, CW + 2.0, CH + 2.0, N.bMine ? Brass : Cream * FLinearColor(1.0f, 1.0f, 1.0f, 0.6f), 7);
+		Fill(CX, CY, CW, CH, PaperInk, 8);
+		Write(Name, CX + 8.0, CY + 3.0, Typed(11.0f, true, 30), WordInk, 9);
+		Write(Under, CX + 8.0, CY + 19.0, Typed(10.5f, true, 0), SoonInk, 9);
 	}
 
 	// ---- His despatch riders (the rider ahead, release 2): a motorcycle mark where each rides; a click on one reads out his
